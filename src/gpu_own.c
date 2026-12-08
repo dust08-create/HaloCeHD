@@ -270,15 +270,15 @@ GO_GR __attribute__((optimize("Os"))) void GC_STD gown_clear(u32 n, const s32 *r
     } while (++i < n);
 }
 
-/* clr_fix (41_clear.asm, from gm_sky): the colour clear A3 dropped, for the screen bands with no opaque occluder (occ_sky_tiles:
- * 0 none open, n band rects, -1 mostly open = the full clear) */
-static s32 gown_rc[8 * 4];
+/* clr_fix (41_clear.asm, from gm_sky): the colour clear A3 dropped, for the screen tiles with no opaque occluder (occ_clear_tiles, #516:
+ * 0 none open, n exact tile-run rects (at most 16), -1 mostly open = the full clear) */
+static s32 gown_rc[16 * 4];
 u32 gown_clrfix(u32 color)
 {
     s32 n = -1;
     if (occ_valid) {
-        const s32 *tc;                                           /* the window's cached tiles (occ_sky_tiles, #503): copied, the clamp edits */
-        n = occ_sky_tiles(&tc);
+        const s32 *tc;                                           /* the window's cached tiles (occ_clear_tiles): copied, the clamp edits */
+        n = occ_clear_tiles(&tc);
         if (n > 0) __builtin_memcpy(gown_rc, tc, (u32)n * 16u);
     }
     if (n < 0) {

@@ -265,115 +265,149 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
 }
 
 /* ------------------------------------------------------------------------------------
- * SKY TILES from the CPU buffer (built before render_sky). The sky can
- * only show where no BSP1 occluder covers a texel (q == 0); dilated by one texel (partly
- * covered border texels), per band of OH/8 rows the column span of such texels becomes
- * one inclusive scissor rect (8 = the hardware window count).
- *   ret 0 = no sky visible (skip the model), n = rects in rc (D3DRECT x4 each),
+ * SKY / CLEAR TILES from the CPU buffer (built before render_sky; #516, D-arch-167). The sky can only show where no BSP1
+ * occluder covers a texel (q == 0): a tile of the hi-Z (occ_hiz_build, 8x8 texels, 32 x 18) has an open texel exactly when
+ * its minimum q is 0, so the tiles are read from there (576 u16) instead of scanning the 72 KB buffer.
+ * Rects are built in tile units (inclusive), then converted to viewport pixels: one texel of dilation (partly covered
+ * border texels) and 2 px of pad, clamped to the viewport.
+ *   clear: the exact open-tile runs per tile row, merged downward while the row repeats, at most CLR_RECTS; more than
+ *          that: the sky's rects.
+ *   sky:   at most SKY_RECTS (D3DSCISSORS_MAX): up to 8 exact; 9-12 the pair whose merge adds the least area, repeated;
+ *          more: one span per tile row, then the least-area merge of neighbouring rows.
+ * The run building is scalar bit work (ctz / clz on a 32-bit row mask): 576 tiles, a few hundred operations a window,
+ * so SIMD would not pay for its setup. No popcount builtin (it may become a libgcc call).
+ *   ret 0 = no sky visible (skip the model and the clear), n = rects in rc (D3DRECT x4 each),
  *   -1 = draw it whole (most of the view is open / no buffer)
  * ------------------------------------------------------------------------------------ */
-#define SKY_BANDS 8
-static u8 sky_open[OH][OW / 8];
-static s16 sky_lo[OH], sky_hi[OH];       /* per row leftmost / rightmost open texel (none: OW / -1) */
-static const u8 popc8[256] = {
-#define P2(n) n, n + 1, n + 1, n + 2
-#define P4(n) P2(n), P2(n + 1), P2(n + 1), P2(n + 2)
-#define P6(n) P4(n), P4(n + 1), P4(n + 1), P4(n + 2)
-    P6(0), P6(1), P6(1), P6(2)
-#undef P2
-#undef P4
-#undef P6
-};          /* bit per texel: open after dilation */
+#define SKY_RECTS 8
+#define CLR_RECTS 16
+#define TR_MAX 32                         /* exact tile rects tracked: more than CLR_RECTS means the clear takes the sky's */
+struct trect { u8 x0, y0, x1, y1; };      /* inclusive tile coordinates */
+static s32 clr_rc[CLR_RECTS * 4];         /* the clear's rects of the last occ_sky_rects (copied into the window cache) */
+static s32 clr_n;                         /* its count: 0 none, -1 the full clear, n rects */
+static u32 clr_keep __attribute__((used));   /* its area, per mille of the viewport (statics: asm reads struct occ_stats at fixed offsets) */
+
+static s32 tr_area(const struct trect *r) { return (s32)(r->x1 - r->x0 + 1) * (r->y1 - r->y0 + 1); }
+/* the exact rects of the open tiles (row masks rm, bit x = tile x): runs per row, a run that repeats the previous row's
+ * x span extends that rect; TR_MAX + 1 when there are more rects than TR_MAX */
+static int tr_runs(const u32 *rm, struct trect *R)
+{
+    int ty, k = 0;
+    for (ty = 0; ty < TH; ty++) {
+        u32 m = rm[ty];
+        while (m) {
+            int a = __builtin_ctz(m), len, i;
+            u32 inv = ~(m >> a);
+            len = inv ? __builtin_ctz(inv) : 32 - a;
+            m = len >= 32 ? 0u : m & ~(((1u << len) - 1u) << a);
+            for (i = 0; i < k; i++)
+                if (R[i].y1 == ty - 1 && R[i].x0 == a && R[i].x1 == a + len - 1) { R[i].y1 = (u8)ty; break; }
+            if (i < k) continue;
+            if (k == TR_MAX) return TR_MAX + 1;
+            R[k].x0 = (u8)a; R[k].x1 = (u8)(a + len - 1); R[k].y0 = R[k].y1 = (u8)ty; k++;
+        }
+    }
+    return k;
+}
+/* one span (leftmost .. rightmost open tile) per non-empty row, equal spans of consecutive rows joined */
+static int tr_rows(const u32 *rm, struct trect *R)
+{
+    int ty, k = 0;
+    for (ty = 0; ty < TH; ty++) {
+        u32 m = rm[ty];
+        int lo, hi;
+        if (!m) continue;
+        lo = __builtin_ctz(m); hi = 31 - __builtin_clz(m);
+        if (k && R[k - 1].y1 == ty - 1 && R[k - 1].x0 == lo && R[k - 1].x1 == hi) R[k - 1].y1 = (u8)ty;
+        else { R[k].x0 = (u8)lo; R[k].x1 = (u8)hi; R[k].y0 = R[k].y1 = (u8)ty; k++; }
+    }
+    return k;
+}
+/* merge down to `target` rects: each step joins the pair (adj: neighbours in the list only) whose bounding box adds the least area */
+static int tr_merge(struct trect *R, int k, int target, int adj)
+{
+    while (k > target) {
+        s32 best = 0x7FFFFFFF; int bi = 0, bj = 1, i, j;
+        for (i = 0; i < k - 1; i++)
+            for (j = i + 1; j < (adj ? i + 2 : k); j++) {
+                int x0 = R[i].x0 < R[j].x0 ? R[i].x0 : R[j].x0, y0 = R[i].y0 < R[j].y0 ? R[i].y0 : R[j].y0;
+                int x1 = R[i].x1 > R[j].x1 ? R[i].x1 : R[j].x1, y1 = R[i].y1 > R[j].y1 ? R[i].y1 : R[j].y1;
+                s32 c = (x1 - x0 + 1) * (y1 - y0 + 1) - tr_area(&R[i]) - tr_area(&R[j]);
+                if (c < best) { best = c; bi = i; bj = j; }
+            }
+        if (R[bj].x0 < R[bi].x0) R[bi].x0 = R[bj].x0;
+        if (R[bj].y0 < R[bi].y0) R[bi].y0 = R[bj].y0;
+        if (R[bj].x1 > R[bi].x1) R[bi].x1 = R[bj].x1;
+        if (R[bj].y1 > R[bi].y1) R[bi].y1 = R[bj].y1;
+        for (i = bj; i < k - 1; i++) R[i] = R[i + 1];
+        k--;
+    }
+    return k;
+}
+/* a tile rect -> a viewport pixel rect (x0, y0, x1, y1 exclusive): one texel dilation, outward conversion, 2 px pad, clamped; returns its area */
+static u32 tr_px(const struct trect *t, const s32 *vp, s32 *o)
+{
+    int c0 = clampi(t->x0 * TS - 1, 0, OW - 1), c1 = clampi(t->x1 * TS + TS, 0, OW - 1);
+    int r0 = clampi(t->y0 * TS - 1, 0, OH - 1), r1 = clampi(t->y1 * TS + TS, 0, OH - 1);
+    o[0] = clampi(vp[0] + (c0 * vp[2]) / OW - 2, vp[0], vp[0] + vp[2]);
+    o[2] = clampi(vp[0] + ((c1 + 1) * vp[2] + OW - 1) / OW + 2, vp[0], vp[0] + vp[2]);
+    o[1] = clampi(vp[1] + (r0 * vp[3]) / OH - 2, vp[1], vp[1] + vp[3]);
+    o[3] = clampi(vp[1] + ((r1 + 1) * vp[3] + OH - 1) / OH + 2, vp[1], vp[1] + vp[3]);
+    return (u32)((o[2] - o[0]) * (o[3] - o[1]));
+}
 s32 occ_sky_rects(const s32 *vp, s32 *rc)
 {
     CV_SCOPE(CV_SKY);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
-    int y, x, b, n = 0;
-    u32 t0 = PF_R0(CULL), open = 0, area = 0, varea;
+    struct trect R[TR_MAX + 1];
+    u32 rm[TH];
+    int ty, tx, k, n = 0, kc;
+    u32 t0 = PF_R0(CULL), open = 0, area = 0, carea = 0, varea;
     T0D_EV(6);
+    clr_n = -1; clr_keep = 1000;
     if (!occ_valid || vp[2] <= 0 || vp[3] <= 0) return -1;
 #ifdef OCC_HYB
     if (hyb_used) return -1;                   /* (D5): GPU depth from last frame's ranges -> stock full clear / sky */
 #endif
-    /* open texels, dilated: a row's open mask OR its neighbours (x +-1, y +-1) */
-    for (y = 0; y < OH; y++) {                 /* outside the written span all open; inside 8 texels a
-                                                * step (MMX compare + pmovmskb), bit k of byte x = texel 8x + k */
-        const u16 *row = occ_zb + y * OW;
-        u8 *m = sky_open[y];
-        int b0 = zx0[y] >> 3, b1 = zx1[y] >> 3;
-        if (zx0[y] > zx1[y]) { b0 = OW / 8; b1 = OW / 8 - 1; }
-        for (x = 0; x < b0; x++) m[x] = 0xFF;
-        for (x = b1 + 1; x < OW / 8; x++) m[x] = 0xFF;
-        open += (u32)(OW / 8 - (b1 - b0 + 1)) * 8u;
-        if (b0 <= b1) {
-            const u16 *r = row + b0 * 8; u8 *mo = m + b0; int nb = b1 - b0 + 1;
-            __asm__ volatile(
-                "pxor   %%mm7, %%mm7\n\t"
-                "1:\n\t"
-                "movq   (%[r]), %%mm0\n\t"
-                "movq   8(%[r]), %%mm1\n\t"
-                "pcmpeqw %%mm7, %%mm0\n\t"
-                "pcmpeqw %%mm7, %%mm1\n\t"
-                "packsswb %%mm1, %%mm0\n\t"
-                "pmovmskb %%mm0, %%eax\n\t"
-                "movb   %%al, (%[o])\n\t"
-                "add    $16, %[r]\n\t"
-                "inc    %[o]\n\t"
-                "dec    %[n]\n\t"
-                "jnz    1b\n\t"
-                "emms\n\t"
-                : [r] "+r"(r), [o] "+r"(mo), [n] "+r"(nb)
-                :
-                : "eax", "memory", "cc");
-            for (x = b0; x <= b1; x++) open += popc8[m[x]];
-        }
-        {   /* the row's leftmost / rightmost open texel (bands below: min / max over their rows) */
-            int l = 0, r = OW / 8 - 1;
-            while (l < OW / 8 && !m[l]) l++;
-            if (l == OW / 8) { sky_lo[y] = OW; sky_hi[y] = -1; }
-            else {
-                while (!m[r]) r--;
-                sky_lo[y] = (s16)(l * 8 + __builtin_ctz(m[l]));
-                sky_hi[y] = (s16)(r * 8 + 31 - __builtin_clz(m[r]));
-            }
-        }
+    if (!hiz_ok) { occ_hiz_build(); if (!hiz_ok) return -1; }   /* a raster since the build made the tiles stale: rebuild them */
+    for (ty = 0; ty < TH; ty++) {              /* row masks of the open tiles (min q == 0), and their count */
+        u32 m = 0, c;
+        for (tx = 0; tx < TW; tx++) if (!hiz[ty * TW + tx]) m |= 1u << tx;
+        rm[ty] = m;
+        for (c = m; c; c &= c - 1u) open++;
     }
-    occ_st.sky_tex = open;
-    if (open == 0) { PF_R1(CULL, t0); occ_st.sky_n = 0; occ_st.sky_keep = 0; return 0; }
-    for (b = 0; b < SKY_BANDS; b++) {
-        int y0 = b * OH / SKY_BANDS, y1 = (b + 1) * OH / SKY_BANDS - 1;
-        int yy0 = y0 > 0 ? y0 - 1 : 0, yy1 = y1 < OH - 1 ? y1 + 1 : OH - 1;
-        int c0 = OW, c1 = -1;
-        for (y = yy0; y <= yy1; y++) {
-            if (sky_lo[y] < c0) c0 = sky_lo[y];
-            if (sky_hi[y] > c1) c1 = sky_hi[y];
-        }
-        if (c1 < 0) continue;
-        c0 = c0 > 0 ? c0 - 1 : 0; c1 = c1 < OW - 1 ? c1 + 1 : OW - 1;
-        rc[4 * n + 0] = vp[0] + (c0 * vp[2]) / OW - 2;
-        rc[4 * n + 2] = vp[0] + ((c1 + 1) * vp[2] + OW - 1) / OW + 2;
-        rc[4 * n + 1] = vp[1] + (yy0 * vp[3]) / OH - 2;
-        rc[4 * n + 3] = vp[1] + ((yy1 + 1) * vp[3] + OH - 1) / OH + 2;
-        rc[4 * n + 0] = clampi(rc[4 * n + 0], vp[0], vp[0] + vp[2]); rc[4 * n + 2] = clampi(rc[4 * n + 2], vp[0], vp[0] + vp[2]);
-        rc[4 * n + 1] = clampi(rc[4 * n + 1], vp[1], vp[1] + vp[3]); rc[4 * n + 3] = clampi(rc[4 * n + 3], vp[1], vp[1] + vp[3]);
-        area += (u32)((rc[4 * n + 2] - rc[4 * n + 0]) * (rc[4 * n + 3] - rc[4 * n + 1]));
-        n++;
-    }
-    PF_R1(CULL, t0);
+    occ_st.sky_tex = open * (TS * TS);
+    if (open == 0) { PF_R1(CULL, t0); occ_st.sky_n = 0; occ_st.sky_keep = 0; clr_n = 0; clr_keep = 0; return 0; }
     varea = (u32)vp[2] * (u32)vp[3];
+    if (open * 10u > (u32)(TW * TH) * 9u) {    /* > 90% of the tiles open: whole */
+        PF_R1(CULL, t0); occ_st.sky_keep = 1000; occ_st.sky_n = 99; return -1;
+    }
+    kc = tr_runs(rm, R);                       /* the clear's exact rects (kept when there are at most CLR_RECTS) */
+    if (kc <= CLR_RECTS) {
+        for (k = 0; k < kc; k++) carea += tr_px(&R[k], vp, clr_rc + 4 * k);
+        clr_n = kc;
+    }
+    if (kc > SKY_RECTS) {                      /* the sky: pair merge for 9-12, row spans first above that */
+        int rows = kc > 12;
+        if (rows) kc = tr_rows(rm, R);
+        kc = tr_merge(R, kc, SKY_RECTS, rows);
+    }
+    for (n = 0; n < kc; n++) area += tr_px(&R[n], vp, rc + 4 * n);
     if (area > varea) area = varea;
+    if (clr_n < 0) { __builtin_memcpy(clr_rc, rc, (u32)n * 16u); clr_n = n; carea = area; }   /* too many exact rects: the sky's */
+    if (carea > varea) carea = varea;
+    clr_keep = varea ? (carea * 1000u) / varea : 1000;
+    PF_R1(CULL, t0);
     occ_st.sky_keep = varea ? (area * 1000u) / varea : 1000;   /* (< 2^32 up to 4 Mpx) */
-    if (n == 0) { occ_st.sky_n = 0; return 0; }
-    if (area * 10u > varea * 9u) { occ_st.sky_n = 99; return -1; }  /* > 90% open: whole */
     occ_st.sky_n = (u32)n;
     return n;
 }
 
 /* ------------------------------------------------------------------------------------
  * Sky / clear tiles, once per window (#503, D-arch-157): occ_sky_tiles computes occ_sky_rects on its first call for a
- * (window, viewport) and returns the cached rects after; occ_sky_get (the sky draw hook) copies them out, whichever of clr_fix / the sky
+ * (window, viewport) and returns the cached rects after; occ_clear_tiles returns the cached clear rects; occ_sky_get (the sky draw hook) copies them out, whichever of clr_fix / the sky
  * comes first in the window (the first one computes).
  * ------------------------------------------------------------------------------------ */
-static struct { u32 id; s32 n; s32 vp[6]; s32 rc[SKY_BANDS * 4]; } skc;   /* id: the occ_win_id it was computed in, zero when empty; vp: device +0xB00 words */
+static struct { u32 id; s32 n, cn; s32 vp[6]; s32 rc[SKY_RECTS * 4]; s32 crc[CLR_RECTS * 4]; } skc;   /* id: the occ_win_id it was computed in, zero when empty; vp: device +0xB00 words; cn: the clear's count */
 static inline int skc_hit(const s32 *vp)       /* cached for this window and viewport */
 {
     return skc.id == occ_win_id && !((skc.vp[0] ^ vp[0]) | (skc.vp[1] ^ vp[1]) | (skc.vp[2] ^ vp[2]) | (skc.vp[3] ^ vp[3]) | (skc.vp[4] ^ vp[4]) | (skc.vp[5] ^ vp[5]));
@@ -384,11 +418,20 @@ s32 occ_sky_tiles(const s32 **rc)
     for (i = 0; i < 6u; i++) vp[i] = (s32)dev[(0xB00u >> 2) + i];
     if (!skc_hit(vp)) {
         skc.n = occ_sky_rects(vp, skc.rc);
+        skc.cn = clr_n;
+        if (clr_n > 0) __builtin_memcpy(skc.crc, clr_rc, (u32)clr_n * 16u);
         __builtin_memcpy(skc.vp, vp, sizeof vp);
         skc.id = occ_win_id;
     }
     *rc = skc.rc;
     return skc.n;
+}
+s32 occ_clear_tiles(const s32 **rc)           /* the colour clear's rects (gown_clrfix): 0 none, n rects, -1 the full clear */
+{
+    const s32 *sk;
+    (void)occ_sky_tiles(&sk);                 /* (computes the window's tiles when they are not cached yet) */
+    *rc = skc.crc;
+    return skc.cn;
 }
 s32 occ_sky_get(const s32 *vp, s32 *rc)      /* the sky draw hook (46_sky.asm, under occ_xsave): this window's tiles, computed here when clr_fix has not */
 {
