@@ -8,9 +8,9 @@ Release cave: <span title="6548 bytes">6.39 KB</span> (includes alignment).
 ## Routines
 
 - `kernel_init` — kernel_init enters cave 0x3B5000 from the initial 0x15CB1 CALL before device creation (src/asm/10_core_hooks.asm:10)
-- `ui_map_load_hook` — ui_map_load_hook: continues the original map load and injects the mod options when the HUD map is loaded (src/asm/20_menu.asm:96)
-- `mod_opts_save` — mod_opts_save: reads the edited selectors back into settings when the player accepts and leaves an options page (src/asm/20_menu.asm:133)
-- `gdi2_dispatch` — gdi2_dispatch: stub of the help-line and edit-list update (src/asm/20_menu.asm:147)
+- `ui_map_load_hook` — ui_map_load_hook: continues the original map load and injects the mod options when the HUD map is loaded (src/asm/20_menu.asm:79)
+- `mod_opts_save` — mod_opts_save: reads the edited selectors back into settings when the player accepts and leaves an options page (src/asm/20_menu.asm:116)
+- `gdi2_dispatch` — gdi2_dispatch: stub of the help-line and edit-list update (src/asm/20_menu.asm:130)
 - `hud_draw_hook` — hud_draw_hook: switches from the main RT to the sharp HUD layout, enlarging the world first when the selected wide-frame path needs it (src/asm/10_core_hooks.asm:1143)
 - `kx_export` — kx_export: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:45)
 - `sse_sqrt` — sse_sqrt: calculates a square root for geometric helpers using the console’s supported scalar floating-point instruction (src/helpers.h:16)

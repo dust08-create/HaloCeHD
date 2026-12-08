@@ -1848,6 +1848,7 @@ res_halo_apply	res_apply_sites
 res_halo_apply	res_site_value
 res_request_for_map	bc_add
 res_request_for_map	dyn_request
+res_request_for_map	ui_map_pick
 res_switch	aa1x_alloc
 res_switch	bc_add
 res_switch	clear_front_buffers

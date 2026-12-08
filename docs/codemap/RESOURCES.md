@@ -9,13 +9,13 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **res_modes** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:72`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + ((RES_MODE_COUNT == 5) - 1) * (1) * <span title="1 bytes">1 B</span> + (1) * (10) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute (address; indirect access unknown)`, `src/asm/30_res_modes.asm:787 res_request_for_map`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/20_menu.asm:130 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute (address; indirect access unknown)`, `src/asm/30_res_modes.asm:787 res_request_for_map`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/20_menu.asm:130 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
 - **res_mode_dyn** — asm data; exactly like 480P WIDE (hybrid), HUD/UI at 720p.
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:88`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (10) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/asm/33_dyn_res.asm:62 dyn_write_mode`
+  - Writers (candidate): `src/asm/33_dyn_res.asm:55 dyn_write_mode`
 - **g_boot_pp** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:136`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(16) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -29,8 +29,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_res_tmp** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:141`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (-((%%n - %%o) - ($ - %%n)) * ((%%n - %%o) - ($ - %%n))) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (-((%%n - %%o) - ($ - %%n)) * ((%%n - %%o) - ($ - %%n))) * (1) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/30_res_modes.asm:563 res_site_value`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/33_dyn_res.asm:223 dyn_tick`
-  - Writers (candidate): `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/30_res_modes.asm:563 res_site_value`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/33_dyn_res.asm:223 dyn_tick`
+  - Readers (candidate): `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/30_res_modes.asm:563 res_site_value`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/33_dyn_res.asm:216 dyn_tick`
+  - Writers (candidate): `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/30_res_modes.asm:563 res_site_value`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/33_dyn_res.asm:216 dyn_tick`
 - **viewport_phys** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:530`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (6) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -49,10 +49,10 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ms_ss** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:550`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (10) * <span title="1 bytes">1 B</span> + ((MS_IDX_COUNT == 10) - 1) * (1) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`
-  - Writers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/20_menu.asm:130 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`
+  - Writers (candidate): `src/asm/20_menu.asm:130 gdi2_dispatch (address; indirect access unknown)`
 - **g_ovl_iss** — asm data;
-  - Allocation / declaration / doc: `src/asm/30_res_modes.asm:916`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/30_res_modes.asm:883`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/49_gpu_markers.asm:250 gpu_frame`
   - Writers (candidate): `src/asm/49_gpu_markers.asm:1 ovl_gmark`, `src/asm/49_gpu_markers.asm:250 gpu_frame`
@@ -76,20 +76,20 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/asm/33_dyn_res.asm
 
 - **dyn_max_tab** — asm data;
-  - Allocation / declaration / doc: `src/asm/33_dyn_res.asm:418`; owner: `src/asm/33_dyn_res.asm`; size/formula: <code>(1) * (5) * <span title="2 bytes">2 B</span></code>
+  - Allocation / declaration / doc: `src/asm/33_dyn_res.asm:411`; owner: `src/asm/33_dyn_res.asm`; size/formula: <code>(1) * (5) * <span title="2 bytes">2 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/33_dyn_res.asm:17 dyn_request`, `src/asm/33_dyn_res.asm:223 dyn_tick (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/33_dyn_res.asm:223 dyn_tick (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/33_dyn_res.asm:17 dyn_request`, `src/asm/33_dyn_res.asm:216 dyn_tick (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/33_dyn_res.asm:216 dyn_tick (address; indirect access unknown)`
 - **dyn_min_tab** — asm data;
-  - Allocation / declaration / doc: `src/asm/33_dyn_res.asm:421`; owner: `src/asm/33_dyn_res.asm`; size/formula: <code>(1) * (9) * <span title="2 bytes">2 B</span></code>
+  - Allocation / declaration / doc: `src/asm/33_dyn_res.asm:414`; owner: `src/asm/33_dyn_res.asm`; size/formula: <code>(1) * (9) * <span title="2 bytes">2 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/33_dyn_res.asm:17 dyn_request`
   - Writers (candidate): none observed
 - **g_dyn_win** — asm data;
-  - Allocation / declaration / doc: `src/asm/33_dyn_res.asm:443`; owner: `src/asm/33_dyn_res.asm`; size/formula: <code>(8) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/33_dyn_res.asm:436`; owner: `src/asm/33_dyn_res.asm`; size/formula: <code>(8) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/33_dyn_res.asm:223 dyn_tick`
-  - Writers (candidate): `src/asm/33_dyn_res.asm:223 dyn_tick`
+  - Readers (candidate): `src/asm/33_dyn_res.asm:216 dyn_tick`
+  - Writers (candidate): `src/asm/33_dyn_res.asm:216 dyn_tick`
 
 ## src/asm/42_gov_glue_ab.asm
 

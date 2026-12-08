@@ -30,17 +30,17 @@ sweep_uv_hook	label	src/asm/10_core_hooks.asm	1336	(0xD431D-0xD43F8). Routes to 
 sweep_uv_scaled	label	src/asm/10_core_hooks.asm	1373	This maps 640x480-space UVs to 1280x720 backbuffer pillarbox coordinates.
 apply_static_patches	label	src/asm/11_patch_table.asm	9	============================================================================
 static_patch_table	label	src/asm/11_patch_table.asm	63	-
-mod_menu_boot_init	label	src/asm/20_menu.asm	87	boot: allocate scratch (called from kernel_init) -> ui_boot (src/ui_inject.c)
-ui_map_load_hook	label	src/asm/20_menu.asm	96	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
-mod_opts_save	label	src/asm/20_menu.asm	133	ui_opts_save (fastcall, ECX) copies the spinners into the settings and returns 1 when the page was found.
-gdi2_dispatch	label	src/asm/20_menu.asm	147	+ spinner value, with the AA skip. res_modes and ms_ss (30_res_modes.asm) are the AA skip's data; ui_gdi2 is stdcall (pops the 12 B).
+mod_menu_boot_init	label	src/asm/20_menu.asm	70	boot: allocate scratch (called from kernel_init) -> ui_boot (src/ui_inject.c)
+ui_map_load_hook	label	src/asm/20_menu.asm	79	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
+mod_opts_save	label	src/asm/20_menu.asm	116	ui_opts_save (fastcall, ECX) copies the spinners into the settings and returns 1 when the page was found.
+gdi2_dispatch	label	src/asm/20_menu.asm	130	+ spinner value, with the AA skip. res_modes and ms_ss (30_res_modes.asm) are the AA skip's data; ui_gdi2 is stdcall (pops the 12 B).
 res_site_table	label	src/asm/30_res_modes.asm	188	-
 res_compute	label	src/asm/30_res_modes.asm	237	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
 res_site_value	label	src/asm/30_res_modes.asm	563	writes the value for the current g_res_* into [EDI] (len per kind)
 res_apply_sites	label	src/asm/30_res_modes.asm	689	EAX != 0 -> verify stock/expected bytes first (boot), count mismatches
 res_boot_init	label	src/asm/30_res_modes.asm	765	boot: called from kernel_init (WP handled here)
 res_request_for_map	label	src/asm/30_res_modes.asm	787	res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
-aa_copy_hook	label	src/asm/30_res_modes.asm	870	to the whole front buffer (= SetBackBufferScale of later XDKs).
+aa_copy_hook	label	src/asm/30_res_modes.asm	837	to the whole front buffer (= SetBackBufferScale of later XDKs).
 createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
 present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
 dbg_overlay_late	label	src/asm/31_present_pacing.asm	124	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
@@ -52,16 +52,16 @@ ip_render_wrap	label	src/asm/31_present_pacing.asm	369	CALL 0xBCB30 @0xBD977 (re
 res_switch	label	src/asm/32_res_switch.asm	3	res_switch: EAX = effective mode
 res_gpu_idle	label	src/asm/32_res_switch.asm	242	flush + wait until the GPU fetched everything (Put == GET); EAX / ECX / EDX clobbered
 res_halo_apply	label	src/asm/32_res_switch.asm	266	g_halo_noq) and the resolution site table for the current g_res_* state.
-dyn_request	label	src/asm/33_dyn_res.asm	17	called inside res_request_for_map (pushad frame there): EBX = mode in/out
-dyn_write_mode	label	src/asm/33_dyn_res.asm	62	res_mode_dyn W/H from g_dyn_H
-dyn_set_level	label	src/asm/33_dyn_res.asm	81	EAX = new H -> apply without a D3D reset
-tsc_calibrate	label	src/asm/33_dyn_res.asm	116	(733 until the first measurement). Preserves all registers.
-dyn_clock	label	src/asm/33_dyn_res.asm	151	-
-quarter_resize	label	src/asm/33_dyn_res.asm	159	> (H/2-1)<<12 | (W/2-1), pitch bits kept
-dyn_test_shot	label	src/asm/33_dyn_res.asm	189	sweep = shot at MAX, every level down to MIN (36-line steps), MAX again
-dyn_test_step	label	src/asm/33_dyn_res.asm	197	-
-dyn_tick	label	src/asm/33_dyn_res.asm	223	within the min/max of the menu setting; idle while loading / switching.
-clear_front_buffers	label	src/asm/33_dyn_res.asm	455	the depth block; AA mode keeps its fronts there too).
+dyn_request	label	src/asm/33_dyn_res.asm	17	called inside res_request_for_map (pushad frame there, after ui_map_pick): EBX = mode in/out
+dyn_write_mode	label	src/asm/33_dyn_res.asm	55	res_mode_dyn W/H from g_dyn_H
+dyn_set_level	label	src/asm/33_dyn_res.asm	74	EAX = new H -> apply without a D3D reset
+tsc_calibrate	label	src/asm/33_dyn_res.asm	109	(733 until the first measurement). Preserves all registers.
+dyn_clock	label	src/asm/33_dyn_res.asm	144	-
+quarter_resize	label	src/asm/33_dyn_res.asm	152	> (H/2-1)<<12 | (W/2-1), pitch bits kept
+dyn_test_shot	label	src/asm/33_dyn_res.asm	182	sweep = shot at MAX, every level down to MIN (36-line steps), MAX again
+dyn_test_step	label	src/asm/33_dyn_res.asm	190	-
+dyn_tick	label	src/asm/33_dyn_res.asm	216	within the min/max of the menu setting; idle while loading / switching.
+clear_front_buffers	label	src/asm/33_dyn_res.asm	448	the depth block; AA mode keeps its fronts there too).
 gown_ab	label	src/asm/34_msaa_resolve.asm	52	EAX / ECX / EDX and EFLAGS (the C side is general-regs-only: no x87 / SSE state touched).
 gown_ae	label	src/asm/34_msaa_resolve.asm	65	-
 resolve_alloc	label	src/asm/34_msaa_resolve.asm	99	MSAA modes: allocate the 1x resolve surface (C, from the fb pool); called after every res_switch, a no-op without MSAA.
@@ -1761,6 +1761,7 @@ ui_aa_skip	func	src/ui_menu.c	131	unusable entry. Called with the row's option i
 ui_edit_list	func	src/ui_menu.c	166	gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused]
 ui_help	func	src/ui_menu.c	188	gdi fn 2 on a mod page: help line = help_base[page][focused row] + spinner value, after the AA skip
 ui_gdi2	func	src/ui_menu.c	213	the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX)
+ui_map_pick	func	src/ui_opts.c	369	-
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-

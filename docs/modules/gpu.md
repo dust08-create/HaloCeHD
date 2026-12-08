@@ -28,6 +28,7 @@ GPU ownership does not decide which visual work the governor may shed.
 Features bracket work with `gpu_ctx_save/restore` and `gown_begin/end`; raw writers use `push_*` and `gown_report`.
 `res_switch` calls `gown_res_begin/end`, recreates mode-dependent resources and updates generations.
 `gpu_mark`/`gspan_begin/end` issue timing reports; `gspan_frame` consumes completed spans (`gpu_span.c`, `src/asm/49_gpu_markers.asm`).
+`res_request_for_map` (30_res_modes.asm) takes the map type's res / msaa from `ui_map_pick` (src/ui_opts.c, #513): the early-out for the loading override stays asm, and `dyn_request` (33_dyn_res.asm, still called in the pushad frame, EBX = mode in/out) tests the effective `set_dyn` instead of the map type.
 popts_hotkey: BACK+L3 sets cm_req (TELEM; #51)
 
 ## Budgets
