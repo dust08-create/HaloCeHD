@@ -3415,7 +3415,10 @@ tl_poll	tl_rm
 tl_poll	tl_ro
 tl_poll	tl_scene
 tl_poll	tl_send
+tl_poll	tl_txfree
+tl_poll	tl_up_ackflush
 tl_poll	tl_upload
+tl_poll	tl_xfer_open
 tl_pong	tl_copy
 tl_pong	tl_send
 tl_pong	tl_ticks
@@ -3460,8 +3463,11 @@ tl_socket_open	tl_zero
 tl_stack_lim	kx_export
 tl_udpin	telem_dpc_cmd
 tl_unlink	kx_export
+tl_up_ackflush	tl_up_send
 tl_up_flush	kx_export
-tl_up_reply	tl_send
+tl_up_reply	tl_up_ackflush
+tl_up_reply	tl_up_send
+tl_up_send	tl_send
 tl_upload	kx_export
 tl_upload	tl_copy
 tl_upload	tl_crc_upd

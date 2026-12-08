@@ -628,66 +628,70 @@ tl_flush_batch	func	src/dev/telem.c	264	-
 tl_rec	func	src/dev/telem.c	282	-
 tl_event	func	src/dev/telem.c	288	-
 tl_socket_open	func	src/dev/telem.c	300	Hardware: W5:10013. Discovery is PC -> console by unicast hello.)
-tl_overlaps	func	src/dev/telem.c	347	-
-tl_ro	func	src/dev/telem.c	348	-
-tl_codepoke	func	src/dev/telem.c	353	-
-tl_poll	func	src/dev/telem.c	372	-
-tl_readable	func	src/dev/telem.c	488	-
-tl_crc_upd	func	src/dev/telem.c	508	-
-tl_up_flush	func	src/dev/telem.c	524	-
-tl_up_reply	func	src/dev/telem.c	532	-
-tl_upload	func	src/dev/telem.c	538	-
-tl_launch_prep	func	src/dev/telem.c	580	(telem_file_tick) restores HalReturnToFirmware's first bytes (the mod's cold-boot trap) and makes the call.
-tl_ticks	func	src/dev/telem.c	607	-
-tl_fopen	func	src/dev/telem.c	609	-
-tl_fopen2	func	src/dev/telem.c	610	-
-tl_rec_save	func	src/dev/telem.c	618	-
-tl_play_load	func	src/dev/telem.c	636	-
-tl_recplay_update	func	src/dev/telem.c	652	-
-tl_input0	func	src/dev/telem.c	674	-
-telem_input	func	src/dev/telem.c	700	real or fake pad for the n reads of a press; after that the pad is as it was (neutral for a fake).
-tl_dir	func	src/dev/telem.c	709	-
-tl_get	func	src/dev/telem.c	743	-
-tl_rename	func	src/dev/telem.c	786	-
-tl_unlink	func	src/dev/telem.c	795	-
-tl_rm	func	src/dev/telem.c	798	FTP_KEEP_*). st 0 ok, 1 bad name, 2 kept, 3 open failed (not there / a directory / in use), 4 delete refused. A file tl_get holds open is closed first.
-tl_rename_over	func	src/dev/telem.c	828	the destination and rename without replace (*via = 1). The status (of the retry when there was one).
-tl_scene_copy	func	src/dev/telem.c	837	-
-tl_scene	func	src/dev/telem.c	865	-
-tl_pong	func	src/dev/telem.c	905	u8 rec on, u8 play on, u16 last rec no, u32 rec samples, u32 play idx, u32 play n, u32 game ticks, u32 rec err
-telem_dpc_cmd	func	src/dev/telem.c	928	-
-telem_crash_send	func	src/dev/telem.c	956	-
-fr_kimport	func	src/dev/telem.c	985	-
-tl_fhex	func	src/dev/telem.c	997	-
-tl_fstr	func	src/dev/telem.c	1005	-
-tl_fatal_send	func	src/dev/telem.c	1007	one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry
-tl_stack_lim	func	src/dev/telem.c	1033	Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4].
-tl_fcapture	func	src/dev/telem.c	1047	-
-tl_freport	func	src/dev/telem.c	1071	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
-tl_fsend	func	src/dev/telem.c	1138	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
-telem_fatal_trap	func	src/dev/telem.c	1156	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
-tl_crc	func	src/dev/telem.c	1192	-
-tl_fsave	func	src/dev/telem.c	1203	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
-tl_kbc_rec	func	src/dev/telem.c	1214	-
-telem_kbc	func	src/dev/telem.c	1228	-
-telem_hang_rec	func	src/dev/telem.c	1238	tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it.
-tl_kbc_patch	func	src/dev/telem.c	1247	-
-telem_kbc_unhook	func	src/dev/telem.c	1260	-
-tl_kbc_arm	func	src/dev/telem.c	1276	-
-tl_kbc_tick	func	src/dev/telem.c	1312	a 'K' report once the PC is heard; the record is cleared when both are done
-tl_self_prep	func	src/dev/telem.c	1350	-
-telem_relaunch_arm	func	src/dev/telem.c	1355	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
-cbsp_call	func	src/dev/telem.c	1371	-
-cbsp_scall	func	src/dev/telem.c	1380	-
-cbsp_rnd	func	src/dev/telem.c	1388	-
-cbsp_selftest	func	src/dev/telem.c	1389	-
-telem_net_tick	func	src/dev/telem.c	1449	-
-telem_frame	func	src/dev/telem.c	1504	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1565	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1589	-
-nm_acc	func	src/dev/telem.c	1605	-
-nm_racc	func	src/dev/telem.c	1611	-
-tu_acc	func	src/dev/telem.c	1619	-
+tl_overlaps	func	src/dev/telem.c	349	-
+tl_ro	func	src/dev/telem.c	350	-
+tl_codepoke	func	src/dev/telem.c	355	-
+tl_txfree	func	src/dev/telem.c	374	-
+tl_poll	func	src/dev/telem.c	383	(its reply would be dropped: telem_tx_drop); it is read next call.
+tl_readable	func	src/dev/telem.c	501	-
+tl_crc_upd	func	src/dev/telem.c	521	-
+tl_up_flush	func	src/dev/telem.c	537	-
+tl_up_send	func	src/dev/telem.c	548	-
+tl_up_ackflush	func	src/dev/telem.c	554	-
+tl_up_reply	func	src/dev/telem.c	558	-
+tl_upload	func	src/dev/telem.c	564	-
+tl_launch_prep	func	src/dev/telem.c	606	(telem_file_tick) restores HalReturnToFirmware's first bytes (the mod's cold-boot trap) and makes the call.
+tl_ticks	func	src/dev/telem.c	633	-
+tl_fopen	func	src/dev/telem.c	635	-
+tl_fopen2	func	src/dev/telem.c	636	-
+tl_rec_save	func	src/dev/telem.c	644	-
+tl_play_load	func	src/dev/telem.c	662	-
+tl_recplay_update	func	src/dev/telem.c	678	-
+tl_input0	func	src/dev/telem.c	700	-
+telem_input	func	src/dev/telem.c	726	real or fake pad for the n reads of a press; after that the pad is as it was (neutral for a fake).
+tl_dir	func	src/dev/telem.c	735	-
+tl_xfer_open	func	src/dev/telem.c	769	-
+tl_get	func	src/dev/telem.c	770	-
+tl_rename	func	src/dev/telem.c	813	-
+tl_unlink	func	src/dev/telem.c	822	-
+tl_rm	func	src/dev/telem.c	825	FTP_KEEP_*). st 0 ok, 1 bad name, 2 kept, 3 open failed (not there / a directory / in use), 4 delete refused. A file tl_get holds open is closed first.
+tl_rename_over	func	src/dev/telem.c	855	the destination and rename without replace (*via = 1). The status (of the retry when there was one).
+tl_scene_copy	func	src/dev/telem.c	864	-
+tl_scene	func	src/dev/telem.c	892	-
+tl_pong	func	src/dev/telem.c	932	u8 rec on, u8 play on, u16 last rec no, u32 rec samples, u32 play idx, u32 play n, u32 game ticks, u32 rec err
+telem_dpc_cmd	func	src/dev/telem.c	955	-
+telem_crash_send	func	src/dev/telem.c	983	-
+fr_kimport	func	src/dev/telem.c	1012	-
+tl_fhex	func	src/dev/telem.c	1024	-
+tl_fstr	func	src/dev/telem.c	1032	-
+tl_fatal_send	func	src/dev/telem.c	1034	one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry
+tl_stack_lim	func	src/dev/telem.c	1060	Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4].
+tl_fcapture	func	src/dev/telem.c	1074	-
+tl_freport	func	src/dev/telem.c	1098	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
+tl_fsend	func	src/dev/telem.c	1165	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
+telem_fatal_trap	func	src/dev/telem.c	1183	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
+tl_crc	func	src/dev/telem.c	1219	-
+tl_fsave	func	src/dev/telem.c	1230	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
+tl_kbc_rec	func	src/dev/telem.c	1241	-
+telem_kbc	func	src/dev/telem.c	1255	-
+telem_hang_rec	func	src/dev/telem.c	1265	tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it.
+tl_kbc_patch	func	src/dev/telem.c	1274	-
+telem_kbc_unhook	func	src/dev/telem.c	1287	-
+tl_kbc_arm	func	src/dev/telem.c	1303	-
+tl_kbc_tick	func	src/dev/telem.c	1339	a 'K' report once the PC is heard; the record is cleared when both are done
+tl_self_prep	func	src/dev/telem.c	1377	-
+telem_relaunch_arm	func	src/dev/telem.c	1382	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
+cbsp_call	func	src/dev/telem.c	1398	-
+cbsp_scall	func	src/dev/telem.c	1407	-
+cbsp_rnd	func	src/dev/telem.c	1415	-
+cbsp_selftest	func	src/dev/telem.c	1416	-
+telem_net_tick	func	src/dev/telem.c	1476	-
+telem_frame	func	src/dev/telem.c	1531	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1592	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1616	-
+nm_acc	func	src/dev/telem.c	1632	-
+nm_racc	func	src/dev/telem.c	1638	-
+tu_acc	func	src/dev/telem.c	1646	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
@@ -2476,70 +2480,70 @@ dir_all	py	tools/xbox_agent.py	453	-
 c_rm	py	tools/xbox_agent.py	471	-
 c_restart	py	tools/xbox_agent.py	513	-
 c_reload_config	py	tools/xbox_agent.py	517	-
-tick	py	tools/xbox_agent.py	528	-
-progress_scope	py	tools/xbox_agent.py	529	-
-upload_state	py	tools/xbox_agent.py	540	-
-set_upload_state	py	tools/xbox_agent.py	546	-
-launch_problem	py	tools/xbox_agent.py	556	-
-upload	py	tools/xbox_agent.py	566	-
-verify_upload	py	tools/xbox_agent.py	609	-
-console_release	py	tools/xbox_agent.py	649	-
-download_or_release	py	tools/xbox_agent.py	655	-
-console_get1	py	tools/xbox_agent.py	660	-
-console_probe	py	tools/xbox_agent.py	671	-
-c_upload	py	tools/xbox_agent.py	693	-
-c_scene_copy	py	tools/xbox_agent.py	695	-
-keep_good	py	tools/xbox_agent.py	709	-
-seed_dev_record	py	tools/xbox_agent.py	716	-
-c_launch_net	py	tools/xbox_agent.py	726	-
-pong	py	tools/xbox_agent.py	733	-
-console_identity	py	tools/xbox_agent.py	735	-
-check_fallback	py	tools/xbox_agent.py	766	-
-c_good_tag	py	tools/xbox_agent.py	772	-
-c_set_good	py	tools/xbox_agent.py	775	-
-c_deploy_fault	py	tools/xbox_agent.py	788	-
-c_deploy_net	py	tools/xbox_agent.py	812	-
-c_load_map	py	tools/xbox_agent.py	864	-
-c_record	py	tools/xbox_agent.py	885	-
-c_play	py	tools/xbox_agent.py	888	-
-download	py	tools/xbox_agent.py	897	-
-c_dir	py	tools/xbox_agent.py	943	-
-c_get	py	tools/xbox_agent.py	953	-
-c_bench	py	tools/xbox_agent.py	956	-
-c_sweep	py	tools/xbox_agent.py	976	-
-c_eping	py	tools/xbox_agent.py	1005	-
-c_epeek	py	tools/xbox_agent.py	1011	-
-c_ereset	py	tools/xbox_agent.py	1016	-
-c_vpad	py	tools/xbox_agent.py	1021	-
-c_rumble	py	tools/xbox_agent.py	1024	-
-c_press	py	tools/xbox_agent.py	1029	-
-c_io	py	tools/xbox_agent.py	1045	-
-c_install_task	py	tools/xbox_agent.py	1055	-
-c_dump	py	tools/xbox_agent.py	1094	-
-build_syms	py	tools/xbox_agent.py	1119	-
-sym_addr	py	tools/xbox_agent.py	1132	-
-peek_bytes	py	tools/xbox_agent.py	1137	-
-poke_bytes	py	tools/xbox_agent.py	1141	-
-c_settings	py	tools/xbox_agent.py	1166	-
-guard_event	py	tools/xbox_agent.py	1204	-
-guard_eping	py	tools/xbox_agent.py	1207	-
-guard_loop	py	tools/xbox_agent.py	1210	-
-c_guard	py	tools/xbox_agent.py	1231	-
-c_autorecover	py	tools/xbox_agent.py	1235	-
-c_crashtest	py	tools/xbox_agent.py	1238	-
-c_erelaunch	py	tools/xbox_agent.py	1241	-
-c_ccmd	py	tools/xbox_agent.py	1245	-
-c_mbench	py	tools/xbox_agent.py	1248	-
-_summ	py	tools/xbox_agent.py	1259	-
-c_matrix	py	tools/xbox_agent.py	1277	-
-status_dict	py	tools/xbox_agent.py	1306	-
-housekeeping	py	tools/xbox_agent.py	1317	-
-housekeeping_loop	py	tools/xbox_agent.py	1335	-
-write_status	py	tools/xbox_agent.py	1341	-
-busy_status	py	tools/xbox_agent.py	1359	-
-write_heartbeat	py	tools/xbox_agent.py	1362	-
-hb_log	py	tools/xbox_agent.py	1378	-
-status_loop	py	tools/xbox_agent.py	1382	-
-fail_inflight	py	tools/xbox_agent.py	1402	-
-mailbox	py	tools/xbox_agent.py	1414	-
-keys	py	tools/xbox_agent.py	1448	-
+tick	py	tools/xbox_agent.py	530	-
+progress_scope	py	tools/xbox_agent.py	531	-
+upload_state	py	tools/xbox_agent.py	542	-
+set_upload_state	py	tools/xbox_agent.py	548	-
+launch_problem	py	tools/xbox_agent.py	558	-
+upload	py	tools/xbox_agent.py	568	-
+verify_upload	py	tools/xbox_agent.py	611	-
+console_release	py	tools/xbox_agent.py	651	-
+download_or_release	py	tools/xbox_agent.py	657	-
+console_get1	py	tools/xbox_agent.py	662	-
+console_probe	py	tools/xbox_agent.py	673	-
+c_upload	py	tools/xbox_agent.py	695	-
+c_scene_copy	py	tools/xbox_agent.py	697	-
+keep_good	py	tools/xbox_agent.py	711	-
+seed_dev_record	py	tools/xbox_agent.py	718	-
+c_launch_net	py	tools/xbox_agent.py	728	-
+pong	py	tools/xbox_agent.py	735	-
+console_identity	py	tools/xbox_agent.py	737	-
+check_fallback	py	tools/xbox_agent.py	768	-
+c_good_tag	py	tools/xbox_agent.py	774	-
+c_set_good	py	tools/xbox_agent.py	777	-
+c_deploy_fault	py	tools/xbox_agent.py	790	-
+c_deploy_net	py	tools/xbox_agent.py	814	-
+c_load_map	py	tools/xbox_agent.py	866	-
+c_record	py	tools/xbox_agent.py	887	-
+c_play	py	tools/xbox_agent.py	890	-
+download	py	tools/xbox_agent.py	899	-
+c_dir	py	tools/xbox_agent.py	945	-
+c_get	py	tools/xbox_agent.py	955	-
+c_bench	py	tools/xbox_agent.py	958	-
+c_sweep	py	tools/xbox_agent.py	978	-
+c_eping	py	tools/xbox_agent.py	1007	-
+c_epeek	py	tools/xbox_agent.py	1013	-
+c_ereset	py	tools/xbox_agent.py	1018	-
+c_vpad	py	tools/xbox_agent.py	1023	-
+c_rumble	py	tools/xbox_agent.py	1026	-
+c_press	py	tools/xbox_agent.py	1031	-
+c_io	py	tools/xbox_agent.py	1047	-
+c_install_task	py	tools/xbox_agent.py	1057	-
+c_dump	py	tools/xbox_agent.py	1096	-
+build_syms	py	tools/xbox_agent.py	1121	-
+sym_addr	py	tools/xbox_agent.py	1134	-
+peek_bytes	py	tools/xbox_agent.py	1139	-
+poke_bytes	py	tools/xbox_agent.py	1143	-
+c_settings	py	tools/xbox_agent.py	1168	-
+guard_event	py	tools/xbox_agent.py	1206	-
+guard_eping	py	tools/xbox_agent.py	1209	-
+guard_loop	py	tools/xbox_agent.py	1212	-
+c_guard	py	tools/xbox_agent.py	1233	-
+c_autorecover	py	tools/xbox_agent.py	1237	-
+c_crashtest	py	tools/xbox_agent.py	1240	-
+c_erelaunch	py	tools/xbox_agent.py	1243	-
+c_ccmd	py	tools/xbox_agent.py	1247	-
+c_mbench	py	tools/xbox_agent.py	1250	-
+_summ	py	tools/xbox_agent.py	1261	-
+c_matrix	py	tools/xbox_agent.py	1279	-
+status_dict	py	tools/xbox_agent.py	1308	-
+housekeeping	py	tools/xbox_agent.py	1319	-
+housekeeping_loop	py	tools/xbox_agent.py	1337	-
+write_status	py	tools/xbox_agent.py	1343	-
+busy_status	py	tools/xbox_agent.py	1361	-
+write_heartbeat	py	tools/xbox_agent.py	1364	-
+hb_log	py	tools/xbox_agent.py	1380	-
+status_loop	py	tools/xbox_agent.py	1384	-
+fail_inflight	py	tools/xbox_agent.py	1404	-
+mailbox	py	tools/xbox_agent.py	1416	-
+keys	py	tools/xbox_agent.py	1450	-
