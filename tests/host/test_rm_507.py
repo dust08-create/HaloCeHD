@@ -25,7 +25,7 @@ class FakeConsole:
         s.files = dict(files); s.dirs = list(dirs); s.budget = budget; s.kn = kn; s.sent = []; s.q = []
     def online(s, within=5.0): return True
     def entries(s): return sorted(['%s\t%d\tf' % (n, len(b)) for n, b in s.files.items()] + ['%s\t0\td' % d for d in s.dirs])
-    def send(s, data):
+    def send(s, data, **k):
         s.sent.append(data); k = data[:1]; body = data[1:]
         if k == b'Z':
             path, rest = body.split(b'\0', 1); skip = struct.unpack('<I', rest[:4])[0] if len(rest) >= 4 and s.kn.get('paging', True) else 0
@@ -156,8 +156,8 @@ class Remove(AgentCase):
 
     def test_an_error_status_mid_listing_is_an_error_not_the_end(s):
         con = s.console(); real = con.send
-        def send(data):
-            real(data)
+        def send(data, **k):
+            real(data, **k)
             if data[:1] == b'Z' and struct.unpack('<I', data[-4:])[0] > 0: con.q[-1] = ('dir', (0xC0000001, ''))
         con.send = send
         with s.assertRaisesRegex(RuntimeError, 'status 0xC0000001'): s.ag.dir_all('')

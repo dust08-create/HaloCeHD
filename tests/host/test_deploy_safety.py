@@ -450,10 +450,10 @@ class Wire(unittest.TestCase):
     def test_download_drops_a_stale_reply_and_a_single_stale_error(self):
         self.put('x.bin', 5000)
         orig = self.ag.NET.send; fired = []
-        def send(b):
+        def send(b, **k):                                                                # (**k: the agent's hello thread calls NET.send(..., all_adapters=...) once the test runs past 1 s)
             if b[:1] == b'G' and not fired:                                              # replies of an EARLIER read arrive first: past-the-end 0 B chunk of a 500 B file, then an error status
                 fired.append(1); self.ag.NET.getq.put(((1024, 500, 0), b'')); self.ag.NET.getq.put(((2048, 0, -1), b''))
-            orig(b)
+            orig(b, **k)
         p = os.path.join(self.tmp, 'stale.bin')
         with mock.patch.object(self.ag.NET, 'send', side_effect=send):
             out = self.ag.download('x.bin', p, window=4, limit=20, stall=10)
