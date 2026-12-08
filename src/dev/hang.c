@@ -69,7 +69,8 @@ static const char *bg_tag;                 /* hg_boot's tag, for hg_ini */
 static struct bg_rec bg_r;
 static char bg_me[BG_ID];
 static const char bg_path[] = "\\??\\D:\\h720boot.flg", bg_good[] = "\\??\\D:\\good.xbe";
-u32 hg_isp, hg_seq;                        /* #594: hg_isr's ESP once per second (the frame [edx ecx eax EIP CS EFLAGS]); this boot's sequence number (bg_rec.seq) */
+u32 hg_pgat = 60u, hg_tries, hg_drop;      /* #594: Present the hang page is reserved at (ini hang_pg=, default 60, 30..600); D: write tries so far; records not saved because an unwritten earlier one holds the page */
+u32 hg_isp, hg_seq;                       /* #594: hg_isr's ESP once per second (the frame [edx ecx eax EIP CS EFLAGS]); this boot's sequence number (bg_rec.seq) */
 static const u32 *hg_bcp;                  /* #594: asm g_bc (the breadcrumb ring, 32 x [frame code v1 v2]), handed in by ini_load through hg_boot */
 static u32 bg_tick(void) { return *(volatile u32 *)kx_export(156); }   /* KeTickCount (ms) */
 /* key=<digits> at a line start of the (cleaned) ini text; def when absent */
@@ -166,7 +167,8 @@ void hg_ini(const u8 *ini)
 #if defined(PLAYTEST) && !defined(TELEM)
     if (!lim) lim = 10u;                                                      /* D-arch-169: a playtest build refuses hang_s=0 (the default limit stays armed); ptagent / telem keep 0 as a dev switch */
 #endif
-    hg_disk_slow = bg_key(ini, "disk_slow=", 3u);                  /* #258 (dev builds only: the file is) */
+    hg_pgat = bg_key(ini, "hang_pg=", 60u); if (hg_pgat < 30u) hg_pgat = 30u; if (hg_pgat > 600u) hg_pgat = 600u;   /* #594: the Present the hang page is reserved at */
+    hg_disk_slow = bg_key(ini, "disk_slow=", 3u);                /* #258 (dev builds only: the file is) */
     hg_idle = 0; hg_limit = lim; hg_early_ph = 0;                             /* #192: the ini's limit takes over (idle first: an interrupt in between sees a fresh count); the pre-Present x12 counts from here */
     if (!lim) hg_stop();                                                      /* hang_s=0: the gate back to the kernel, watchdog off as before */
     hg_arm();                                                                 /* #183: armed before the flag-file I/O (a hung open / read / write is caught too); a no-op when hg_early did it */
@@ -203,11 +205,12 @@ dash:   for (i = 0; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0;
 arm: hg_stage = HS_GUARD;
 }
 /* asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once */
-static u32 hg_pend;                        /* #594: a hang record sits in the page and its D: write did not land yet (retried every 1024 Presents) */
+static u32 hg_pend;                        /* #594: a hang record sits in the page and its D: write did not land yet (retried every 1024 Presents, at most HG_TRIES tries in all) */
+#define HG_TRIES 4u
 static void hg_page_arm(void);
 void hg_tick(void)
 { DEV_SCOPE();
-    if (hg_beat == 599u || (hg_pend && !(hg_beat & 0x3FFu))) hg_page_arm();                  /* #594: Present 600 (menus up): the hang page, and the previous boot's record to D: */
+    if (hg_beat == hg_pgat - 1u || (hg_pend && !(hg_beat & 0x3FFu))) hg_page_arm();          /* #594: the hang page (default Present 60: a freeze at ~474 must be recorded; a boot-time reservation gave no video) and the previous boot's record to D: */
     if (!hg_beat++ && hg_stage < HS_PRESENT) { hg_stage = HS_PRESENT; if (bg_on == 1u) bg_write(); }   /* #192: the first Present: one bounded record write (stage 4, HS_PRESENT) while the attempt is pending */
     if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { hg_stage = HS_HEALTHY; bg_on = 2; bg_r.state = 0; bg_write(); } else if (bg_on == 2u && bg_r.strikes && bg_tick() - bg_t0 >= 300000u) { bg_r.strikes = 0; bg_write(); }   /* stable: forgiven */
 }
@@ -241,11 +244,18 @@ struct hg_rec {
     u32 bc[HR_BC];                          /* g_bc raw (the newest entry has the highest frame; tools/crashlog.py orders it) */
 };
 static u32 *hg_pg, hg_nest;
+static u32 hg_crc(const u8 *p, u32 n)      /* CRC-32 (fx_crc's, bit for bit): the ISR's own, so the fire path never leaves this file's no-sse / no-mmx region */
+{
+    u32 c = 0xFFFFFFFFu, i, k;
+    for (i = 0; i < n; i++) { c ^= p[i]; for (k = 0; k < 8u; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
+    return ~c;
+}
 static void hg_save(void)
 {
     struct hg_rec *r; const u32 *f = (const u32 *)hg_isp, *s; u32 i; const u8 *e;
     u8 (__attribute__((stdcall)) *valid)(const void *);
     if (!hg_pg || !f || hg_nest++) return;
+    if (hg_pg[0] == HR_MAGIC) { hg_drop++; return; }                               /* an earlier record is still unwritten: keep the first, count this one as dropped */
     hg_pg[0] = 0;
     r = (struct hg_rec *)(hg_pg + 4);
     for (i = 0; i < sizeof *r / 4u; i++) ((u32 *)r)[i] = 0;
@@ -266,7 +276,7 @@ static void hg_save(void)
     }
     if (bg_tag) for (i = 0; i < 23u && bg_tag[i] && bg_tag[i] != ')'; i++) r->tag[i] = bg_tag[i];
     if (hg_bcp) for (i = 0; i < HR_BC; i++) r->bc[i] = hg_bcp[i];
-    hg_pg[1] = sizeof *r; hg_pg[2] = fx_crc((const u8 *)r, sizeof *r); hg_pg[0] = HR_MAGIC;
+    hg_pg[1] = sizeof *r; hg_pg[2] = hg_crc((const u8 *)r, sizeof *r); hg_pg[0] = HR_MAGIC;
 }
 /* ---- the D:\crashes two-slot writer (moved from pt_crash.c, #321 / #323: the one proven on hardware and on the simulated volume), shared by the playtest stop record and the hang record ---- */
 #define HG_DIR "\\??\\D:\\crashes"
@@ -357,9 +367,10 @@ static void hg_page_arm(void)             /* Present 600, and a retry while a D:
     }
     hg_pend = 0;
     if (hg_pg[0] != HR_MAGIC) return;
-    if (hg_pg[1] != sizeof(struct hg_rec) || fx_crc((const u8 *)(hg_pg + 4), sizeof(struct hg_rec)) != hg_pg[2]) hg_pg[0] = 0;   /* torn: not read again */
+    if (hg_pg[1] != sizeof(struct hg_rec) || hg_crc((const u8 *)(hg_pg + 4), sizeof(struct hg_rec)) != hg_pg[2]) hg_pg[0] = 0;   /* torn: not read again */
     else if (hg_report((const struct hg_rec *)(hg_pg + 4))) hg_pg[0] = 0;
-    else hg_pend = 1;                                                                /* not written (busy, full, no folder): the page keeps it */
+    else if (++hg_tries < HG_TRIES) hg_pend = 1;                                     /* not written (busy, full, no folder): the page keeps it, retried */
+                                                                                     /* after HG_TRIES tries: dropped from this boot's retries, the page STILL keeps it (the next boot tries again) */
 }
 #if defined(RCTEST_HANG)
 /* H720_RCTEST=HANG_PASSIVE | HANG_DISPATCH | HANG_FXBUSY | HANG_HIGH[:FRAMES] (the hardware proof of the hang record; never in a shipped build: only that environment switch adds it, flavour.rs).

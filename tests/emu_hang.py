@@ -90,7 +90,8 @@ class Boot:
         E.w32(0x1D66DC, EMU_STUB + 0xD040); E.stubs[EMU_STUB + 0xD040] = ('MmFreeContiguousMemory', 1, lambda a: 0)
         if ram: E.mu.mem_write(0x80F01000, ram)
         kx(165, 'MmAllocateContiguousMemory', 1, contig); kx(178, 'MmPersistContiguousMemory', 3, lambda a: s.calls.append('persist'))
-        kx(49, 'HalReturnToFirmware', 1, hrtf); kx(174, 'MmIsAddressValid', 1, lambda a: 1 if 0x500000 <= a[0] < 0x510000 or 0x6D0000 <= a[0] < 0x6E0000 else 0); kx(103, 'KeGetCurrentIrql', 0, lambda a: s.irql)
+        kx(49, 'HalReturnToFirmware', 1, hrtf); s.bad = 0                                                                         # #594: addresses from here up are refused by MmIsAddressValid (a stack page that is not mapped)
+        kx(174, 'MmIsAddressValid', 1, lambda a: 1 if (0x500000 <= a[0] < 0x510000 or 0x6D0000 <= a[0] < 0x6E0000) and not (s.bad and a[0] >= s.bad) else 0); kx(103, 'KeGetCurrentIrql', 0, lambda a: s.irql)
         # (no KeInitializeTimerEx / KeInitializeDpc / KeSetTimerEx / KeCancelTimer stubs any more: the watchdog must not use a timer or a DPC)
         E.stubs[RESET] = ('RESET', 0, lambda a: (s.calls.append('RESET'), E.mu.emu_stop()) and 0)   # reached by a jmp: never returns
         if tag is not None:                                                               # another build tag (BUILD_TAG text inside s_cr_head)
@@ -167,10 +168,10 @@ def hrec(pg):
     return dict(ver=w[0], eip=w[1], cs=w[2], eflags=w[3], esp=w[4], eax=w[5], ecx=w[6], edx=w[7], irql=w[8], beat=w[9], idle=w[10], limit=w[11], hold=w[12], fxb=w[13],
                 ints=w[14], fired=w[15], mode=w[16], stage=w[17], seq=w[18], tick=w[19], halo=w[20], kern=w[21], idt30=w[22:24], idt2=w[24:26], nst=w[26], st=w[27:27 + 64],
                 tag=pg[16 + 4 * 91:16 + 4 * 91 + 24].split(b'\0')[0], bc=w[97:97 + 128])
-def hang_to_disk(spin, ini=b'', **kw):
+def hang_to_disk(spin, ini=b'', n=600, **kw):
     """boot, reach Present 600 (the page is reserved), plant the interrupted stack and the breadcrumb ring, unmap the NV2A window (a read there in the fire path would fault the
     run: the record path must be memory only), spin until the ISR fires; returns (boot, ms to the reset)"""
-    b = Boot({}, ini=ini); b.present(600, ms=70000, mapgen=2); b.E.mu.mem_unmap(0xFD000000, 0x1000000)
+    b = Boot({}, ini=ini); b.present(n, ms=70000, mapgen=2); b.E.mu.mem_unmap(0xFD000000, 0x1000000)
     b.E.mu.mem_write(STK0, b''.join(struct.pack('<I', 0xC0DE0000 + i) for i in range(70)))
     b.E.mu.mem_write(b.S['g_bc'], b''.join(struct.pack('<I', 0xB0000000 + i) for i in range(128)))
     spin(b); r = dispatch_loop(b, **kw)
@@ -218,13 +219,28 @@ check('#594 interrupted with DF=1 (mid `std; rep movs`): the record is intact (C
 bf, msf = hang_to_disk(lambda b: b.E.w32(b.S['OCC_fx_busy'], 1), max_ms=70000); rf = hrec(hpage(bf))
 check('#594 the fx_busy class: the limit is x6 (60 s: %s ms), the record has fx_busy 1 and the 60 s limit; classified, not a missing record' % msf, msf is not None and 60000 <= msf <= 61010 and rf and rf['fxb'] == 1 and rf['idle'] == 60 and rf['limit'] == 10, (msf, rf and rf['idle']))
 bt = Boot({}); bt.present(1); mt = dispatch_loop(bt)
-check('#594 a hang before Present 600 has no page: no record (the page is reserved at 600), the reset still fires', mt is not None and bt.allocs == [] and 'RESET' in bt.calls, bt.allocs)
+check('#594 a hang before Present 60 has no page: no record (the page is reserved at Present 60), the reset still fires', mt is not None and bt.allocs == [] and 'RESET' in bt.calls, bt.allocs)
+bp = Boot({}); bp.present(59); a59 = list(bp.allocs); bp.present(1)
+check('#594 the hang page is reserved at the 60th Present (default hang_pg=60), not at 600 (a freeze at ~474 must be recorded)', a59 == [] and bp.allocs == [0x06001000], (a59, bp.allocs))
+bp = Boot({}, ini=b'hang_pg=5\r\n'); bp.present(29); a29 = list(bp.allocs); bp.present(1)
+bq = Boot({}, ini=b'hang_pg=9999\r\n'); bq.present(599); a599 = list(bq.allocs); bq.present(1)
+check('#594 ini hang_pg is clamped to 30..600 (5 -> 30, 9999 -> 600)', a29 == [] and bp.allocs == [0x06001000] and a599 == [] and bq.allocs == [0x06001000], (a29, bp.allocs, a599, bq.allocs))
+b3h, m3 = hang_to_disk(lambda b: None, n=300); r3 = hrec(hpage(b3h))
+check('#594 a hang at about Present 300 (the msaa_menu=9 class: a freeze mid-menu) leaves a record that the next boot writes (%s ms)' % m3, m3 is not None and r3 is not None and r3['beat'] == 301 and r3['idle'] == 10, (m3, r3 and r3['beat']))
+n3h = Boot(b3h.disk(), ram=hpage(b3h)); n3h.present(60)
+check('#594 ... and that next boot writes it at Present 60 (crash.log slot + D:\\crashes report), page cleared', len(read_reports(D(n3h).get(CRL, b''))) == 1 and D(n3h).get(C1, b'').startswith(b'HANG SEQ=') and hrec(hpage(n3h)) is None)
+bs, ms_ = hang_to_disk(lambda b: setattr(b, 'bad', 0x6D1000) or None); rs = hrec(hpage(bs))
+check('#594 stack validation: with the second stack page refused, the walk stops at the crossing (61 words, 244 bytes from 0x6D0F0C to the page edge), the record is still complete', rs is not None and rs['nst'] == 61 and list(rs['st'][:61]) == [0xC0DE0000 + i for i in range(61)] and not any(rs['st'][61:]), rs and rs['nst'])
 bad = bytearray(ram); bad[16 + 40] ^= 1; bb = Boot(b.disk(), ram=bytes(bad)); bb.present(600, ms=70000, mapgen=2)
 check('#594 a record with a bad CRC is dropped without a write: nothing on D:\\crashes, the page cleared (never read twice)', C1 not in D(bb) and CRL not in D(bb) and struct.unpack('<I', hpage(bb)[:4])[0] == 0, list(D(bb)))
 bro = Boot(b.disk(), ram=ram, ro=True); bro.present(600, ms=70000, mapgen=2)
 check('#594 a failed D: write (read-only volume) keeps the record in the page; it is retried (every 1024 Presents) and lands once D: is writable again', hrec(hpage(bro)) is not None and C1 not in D(bro), list(D(bro)))
 bro.fs.ro.discard('d'); bro.present(1024, ms=70000)
 check('#594 ... retried after 1024 Presents: written, the page cleared', hrec(hpage(bro)) is None and C1 in D(bro) and CRL in D(bro), list(D(bro)))
+bcap = Boot(b.disk(), ram=ram, ro=True); bcap.present(5000, ms=70000, mapgen=2)
+check('#594 the next-boot write is tried at most 4 times (Present 60, then every 1024 Presents), then no more this boot; the record stays in the page for the next boot', bcap.u32('OCC_hg_tries') == 4 and hrec(hpage(bcap)) is not None and hpage(bcap) == ram, bcap.u32('OCC_hg_tries'))
+bdr = Boot(b.disk(), ram=ram, ro=True); bdr.present(100, ms=70000, mapgen=2); dispatch_loop(bdr)
+check('#594 a new hang while an earlier record is still unwritten: the first record is kept byte for byte, the drop is counted (hg_drop 1), the reset still fires', hpage(bdr) == ram and bdr.u32('OCC_hg_drop') == 1 and 'RESET' in bdr.calls, bdr.u32('OCC_hg_drop'))
 print('== D-arch-169 (#594): a playtest build refuses hang_s=0; ptagent / telem keep 0 as a dev switch (the real ini path, hg_ini)')
 bz = Boot({}, ini=b'hang_s=0\r\n')
 if _flv == 'playtest':
