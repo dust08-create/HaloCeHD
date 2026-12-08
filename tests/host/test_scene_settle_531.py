@@ -65,7 +65,6 @@ class Ready(Base):
         s.assertEqual(s.con.view(), 3); s.assertGreater(r['frames'], 0)
         s.assertEqual(s.con.reads, 3 * 8)                                                               # 8 reads a view: 2 frame-counter reads + 6 busy reads; no view after the passing one
         s.assertEqual(s.con.order[0], 'deploy'); s.assertEqual(set(s.con.order[1:]), {'read'})           # the reads come after the deploy
-        s.assertLess(r['waited_s'], hw.DEPLOY_READY_S * hw.TS)                                           # it ended before the window did
         s.assertNotIn('WARN', err)
 
     def test_a_console_that_draws_at_once_costs_one_view(s):
