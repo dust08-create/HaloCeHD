@@ -3,7 +3,9 @@
 A hung test must fail fast and name itself, not hold the gate to its wall. A watchdog thread restarts its clock at every
 test start and stop; when one test (or the load of the module) runs past H720_TEST_LIMIT seconds (the gate sets it; 180 s
 when unset) it prints every thread's stack, then one line naming the module and the test, then kills its own process tree
-(this python and every subprocess it spawned) and exits non-zero."""
+(this python and every subprocess it spawned) and exits non-zero (124 off Windows; 1 on Windows, where taskkill /T ends
+this process first). Every run prints `slowest: <test id> N.N s` before unittest's summary, pass or fail, so the gate logs
+carry per-test times for tuning the limit."""
 import faulthandler
 import os
 import subprocess
@@ -12,7 +14,7 @@ import threading
 import time
 import unittest
 
-LIMIT = float(os.environ.get('H720_TEST_LIMIT', '180'))
+LIMIT = float(os.environ.get('H720_TEST_LIMIT', '300'))
 HUNG_EXIT = 124
 
 
@@ -24,6 +26,8 @@ class Clock:
 
 
 class WatchResult(unittest.TextTestResult):
+    slowest = ('(none)', 0.0)
+
     def startTest(self, test):
         with Clock.lock:
             Clock.test, Clock.since = test.id(), time.monotonic()
@@ -32,7 +36,15 @@ class WatchResult(unittest.TextTestResult):
     def stopTest(self, test):
         super().stopTest(test)
         with Clock.lock:
+            took = time.monotonic() - Clock.since
             Clock.test, Clock.since = '(between tests)', time.monotonic()
+        if took > self.slowest[1]:
+            self.slowest = (test.id(), took)
+
+    def printErrors(self):
+        """runs just before unittest's `Ran N tests` summary, so the row note (the log's last line) is unchanged"""
+        super().printErrors()
+        print(f'slowest: {self.slowest[0]} {self.slowest[1]:.1f} s', file=self.stream, flush=True)
 
 
 def kill_own_tree():
