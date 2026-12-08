@@ -18,6 +18,7 @@ Every job ends with a cold reboot at the lease release (the bridge runs it after
 --restore TAG: after the last command, also after a failed one or a job error, put the default build back (img319_job.restore: set_good t291cpta, ensure_build TAG retry + require_deployed, health; it prints `restore ...` lines and a RESTORE FAILED line); the job's rc stays the failing command's, or 3 when only the restore failed.
 set_good and ensure_build carry their own job-mode deadline (about 155 s / the deploy wait), still inside the job's ticket budget.
 #425: 'menu_ready' brings the console to a DRAWN main menu from the attract demo / a bare background / a level (START, START, B as needed, to_menu in a level) and fails the job when the footer-rule screenshot reading (hw.menu_widget_view) shows no widget; 'menu_path NAME' (profile | mod_options | page1..page4 | resolution) does menu_ready, then walks the 411/412 presses with one such look per stage. Fit estimates: img319_job TYPICAL_S / hw.menu_path_s.
+#526: every step (and the release, a --restore) prints `<< rc N, W s` (W = its wall) and appends a row to agent/step_wall.tsv (phase_table.py ranks them); the running job rewrites jobs/<id>.progress.json (step i/n, command, ETA, used_s) which the bridge merges into status.json.
 #283: 'profile stock|owner [WAIT_S]' puts the console in a hardware profile (stock = slow disk mode 1 + g_slow_pm 1910, owner = disk off + 1000), prints one `profile {json}` line
 (before / after / in_force) and fails unless both are in force; 'profile status' prints the live state. The job puts both back when it ends, also after a failed command.
 A reboot (ensure_build, relaunch, a crash) resets the profile: give `profile` after the last one. tools/measure/stock_profile.py has the details."""
@@ -30,6 +31,7 @@ import hw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stock_profile as SP                                                    # (#283: tools/measure is sys.path[0], the script's own directory)
 import img319_job as IJ                                                        # (#328: restore())
+import phase_table as PT                                                       # (#526: per-step wall rows, live progress)
 LOADERS = ('to_game', 'scene-load', 'scene-prepare')                          # #328: commands after which the console is in a level (wait-map is meaningful)
 argv = sys.argv[1:]; restore_tag = None
 if '--restore' in argv:                                                       # #328: --restore TAG
@@ -91,36 +93,52 @@ env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')                 # 
 if restore_tag and hw.JOB_SOFT:                                                # #417: the restore's time is reserved: the commands' own soft end is that much earlier (the restore runs here, up to the job's soft end)
     env['HW_JOB_SOFT'] = '%.3f' % (hw.JOB_SOFT - IJ.restore_s(hw))
 rc = 0
+JID = os.environ.get('HW_JOB_ID') or 'nojob'                                   # #526: the step log's job and ticket (the bridge sets HW_JOB_ID; a hand run is `nojob`)
+_m = hw.TICKET_ID.match(JID)
+def _price(c):                                                                 # the fit price of one command (typical x margin; worst case for deploys and loaders), for the live ETA
+    return IJ.command_s(hw, c, cmd_at(c))
+SL = PT.StepLog(hw.AG, JID, int(_m.group(1)) if _m else None, cmds, price=_price, word=lambda c: c[cmd_at(c)])
+def step_end(rc):
+    """#526: `<< rc N, W s` (W: the step's wall, 1 decimal) and its row in agent/step_wall.tsv"""
+    w = SL.end(rc); print('<< rc %s, %.1f s' % (rc, w), flush=True)
 prof = SP.JobProfile(SP.HwConsole(hw), out=lambda m: print(m, flush=True))     # #283: `profile stock|owner|status`; what it changed goes back below
 try:
-    for c in cmds:
+    for si, c in enumerate(cmds, 1):
         print('>>', ' '.join(c), flush=True)
-        if c[0] == 'sleep': time.sleep(float(c[1])); continue
         if c[0] == 'keep': continue
+        SL.begin(si, c)                                                            # #526: the step's wall, its step_wall.tsv row and the live <job>.progress.json
+        if c[0] == 'sleep': time.sleep(float(c[1])); step_end(0); continue
         if c[0] == 'profile':
             hw.OWNER, hw.TOKEN = 'pm', t                                           # (in this process: the peeks and pokes of the profile run under the job's lease)
-            rc = prof.command(c[1:]); print('<< rc', rc, flush=True)
+            rc = prof.command(c[1:]); step_end(rc)
             if rc: break
             continue
         if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
         k = cmd_at(c)
         if c[k] == 'scene-load': c = c[:k] + ['scene-prepare'] + c[k + 1:]
         rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
-        print('<< rc', rc, flush=True)
+        step_end(rc)
         if rc: break
 except Exception as e:                                                         # (an OSError from subprocess.call, a bad sleep argument): the rc stays failed, the restore and the release below still run
     print('job error', repr(e), flush=True); rc = rc or 1
+    if SL.cur: step_end(rc)                                                    # (the step that raised still gets its row)
 finally:
     if prof.found is not None:                                                      # #283: both knobs back, after a failed command too (the console may be down: then it says so and rc stays failed)
         hw.OWNER, hw.TOKEN = 'pm', t
         rc = prof.restore_all() or rc
     if restore_tag:                                                                 # #328: the default build back after a failed command too (the profile first: the deploy reboots the console)
         hw.OWNER, hw.TOKEN = 'pm', t
+        SL.begin_extra(len(cmds) + 2, 'restore', 'restore')
         try: r = IJ.restore(hw, lambda m: print(m, flush=True), build=restore_tag)
         except Exception as e: print('restore FAILED: %r' % (e,), flush=True); r = 3
+        step_end(r)
         if r: print('RESTORE FAILED: the console may not run %s / dev.xbe may not be %s (see the restore lines above)' % (restore_tag, restore_tag), flush=True)
         rc = rc or r
 if not (cmds and cmds[-1][:1] == ['keep']):                             # release the lease unless the last command is 'keep'
+    SL.begin_extra(len(cmds) + 1, 'release', 'release')
+    rel_rc = 0
     try: hw.OWNER, hw.TOKEN = 'pm', t; print('release', hw.release('pm', t), flush=True)
-    except Exception as e: print('release failed', e, flush=True)
+    except Exception as e: print('release failed', e, flush=True); rel_rc = 1
+    step_end(rel_rc)
+SL.progress('done', len(cmds), 'finished', 0.0)                                  # (the bridge's own lease clean-up may still follow: it sets phase `releasing` itself)
 sys.exit(rc)
