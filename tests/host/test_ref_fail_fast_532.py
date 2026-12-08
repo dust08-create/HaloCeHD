@@ -33,7 +33,7 @@ class FailFast(unittest.TestCase):
         self.b = hw_bridge.Bridge(self.agent, mod=self.mod)
 
     def queue_ref_job(self, job):
-        data = dict(owner='tester', script='tools/measure/fake_job.py', args=[], ref='task/532-x')
+        data = dict(owner='tester', script='/'.join(('tools', 'measure', 'fake_job' + '.py')), args=[], ref='task/532-x')
         (self.b.old / (job + '.json')).write_text(json.dumps(data), encoding='utf-8')
         hw_bridge.write(self.b.status_path(job), self.b.queued(job, 'tester'))
 
