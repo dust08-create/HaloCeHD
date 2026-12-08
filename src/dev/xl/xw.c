@@ -74,6 +74,8 @@ static u32 xw_ev[4] __attribute__((aligned(4)));
 static xw_setev_t xw_setev;
 static xw_wait_t xw_waitf;
 static u32 xw_nt;                         /* the last NTSTATUS the worker saw */
+u32 xw_tm[6];                             /* worker microseconds: put file open / folders / guard, put data writes, put flush, put rename, get data reads, (spare) */
+u32 xw_dbg[8];                           /* the last size query: status, end of file lo / hi, allocation (class 34), then the same for class 5 */
 static u32 xw_info;
 
 /* ------------------------------------------------------------------------------------------------------------ DPC half */
@@ -275,9 +277,14 @@ static u32 xw_flush(void *h)
 }
 static u32 xw_size(void *h, u32 *lo)                    /* 1 and the size (< 4 GiB) */
 {
-    struct tl_iosb io; u32 info[6]; s32 r;
-    xw_busy(1); r = ((k_qinfo_t)kx_export(211))(h, &io, info, sizeof info, 5); xw_busy(-1);   /* FileStandardInformation: allocation (8), end of file (8) */
-    xw_nt = (u32)r;
+    struct tl_iosb io; u32 info[16], i; s32 r;
+    for (i = 0; i < 16u; i++) info[i] = 0;
+    xw_busy(1); r = ((k_qinfo_t)kx_export(211))(h, &io, info, 56, 34); xw_busy(-1);          /* FileNetworkOpenInformation: 4 times (32), allocation (8), end of file (8), attributes */
+    xw_nt = (u32)r; xw_dbg[0] = (u32)r; xw_dbg[1] = info[10]; xw_dbg[2] = info[11]; xw_dbg[3] = info[8];
+    if (r >= 0 && !info[11]) { *lo = info[10]; return 1; }
+    for (i = 0; i < 16u; i++) info[i] = 0;
+    xw_busy(1); r = ((k_qinfo_t)kx_export(211))(h, &io, info, 24, 5); xw_busy(-1);           /* FileStandardInformation: allocation (8), end of file (8) */
+    xw_nt = (u32)r; xw_dbg[4] = (u32)r; xw_dbg[5] = info[2]; xw_dbg[6] = info[3]; xw_dbg[7] = info[0];
     if (r < 0 || info[3]) return 0;
     *lo = info[2]; return 1;
 }
@@ -598,7 +605,7 @@ static u32 xw_ps_step(struct xw_ps *s)                     /* a small field is c
         xw_ps_set(s, 1, s->nm, (s->nlen + 3u) & ~3u);
         return 0;
     case 1:
-        st = xw_ps_begin(s);
+        { u32 t0 = rdtsc32(); st = xw_ps_begin(s); xw_tm[0] += (rdtsc32() - t0) / pf_k(); }
         if (st) return st;
         if (s->size) { xw_ps_set(s, 2, 0, s->size); return 0; }
         xw_ps_set(s, 4, s->cr, 4);
@@ -608,8 +615,11 @@ static u32 xw_ps_step(struct xw_ps *s)                     /* a small field is c
         return 0;
     case 4:
         if (*(u32 *)s->cr != ~s->crc) return xw_ps_drop(s, XW_E_CRC);
-        if (!xw_flush(s->h)) return xw_ps_drop(s, XW_E_WRITE);
-        { s32 r = xw_rename_over(s->h, s->fin, s->fl); if (r < 0) return xw_ps_drop(s, (u32)r); }
+        { u32 t0 = rdtsc32(), ok = xw_flush(s->h), t1 = rdtsc32(); s32 r = 0;
+          xw_tm[2] += (t1 - t0) / pf_k();
+          if (!ok) return xw_ps_drop(s, XW_E_WRITE);
+          r = xw_rename_over(s->h, s->fin, s->fl); xw_tm[3] += (rdtsc32() - t1) / pf_k();
+          if (r < 0) return xw_ps_drop(s, (u32)r); }
         xw_close(s->h); s->h = 0; s->files++;
         xw_ps_set(s, 0, s->hd, 16);
         return 0;
@@ -623,7 +633,7 @@ static u32 xw_feed(const u8 *p, u32 n)
         if (s->ph == 5) return 0;                           /* after END: the rest is the block's zero tail */
         if (s->ph == 2) {
             m = s->need - s->got; if (m > n) m = n;
-            if (!xw_io(s->h, 1, (void *)p, m)) return xw_ps_drop(s, XW_E_WRITE);
+            { u32 t0 = rdtsc32(), ok = xw_io(s->h, 1, (void *)p, m); xw_tm[1] += (rdtsc32() - t0) / pf_k(); if (!ok) return xw_ps_drop(s, XW_E_WRITE); }
             s->crc = xw_crc(s->crc, p, m); s->got += m; p += m; n -= m;
             if (s->got == s->need) {
                 u32 pad = (4u - (s->size & 3u)) & 3u;
@@ -687,7 +697,7 @@ static u32 xw_gen(u8 *d, u32 n)
         }
         if (g->ph == 1) {
             m = g->rem < n ? g->rem : n;
-            if (!xw_io(g->h, 0, d, m)) return XW_E_READ;
+            { u32 t0 = rdtsc32(), ok = xw_io(g->h, 0, d, m); xw_tm[4] += (rdtsc32() - t0) / pf_k(); if (!ok) return XW_E_READ; }
             g->crc = xw_crc(g->crc, d, m); g->rem -= m; d += m; n -= m;
             if (!g->rem) {
                 u32 pad = (4u - (g->size & 3u)) & 3u;
@@ -732,7 +742,7 @@ static u32 xw_get(struct xw_job *j)
         if (!pl) { j->v0 = i; return XW_E_NAME; }
         r = xw_open(p, pl, &h, 0x80100000u, 1, 0x60, 0x80, 3);
         if (r < 0) { j->v0 = i; return (u32)r; }
-        if (!xw_size(h, &sz)) { xw_close(h); j->v0 = i; return XW_E_READ; }
+        if (!xw_size(h, &sz)) { xw_close(h); j->v0 = i; j->v1 = xw_nt; xl_cpy(j->res, xw_dbg, 32); j->rl = 32; return XW_E_READ; }
         xw_close(h);
         w->gsz[i] = sz;
         tot += 16u + ((nl + 3u) & ~3u) + sz + ((4u - (sz & 3u)) & 3u) + 4u;

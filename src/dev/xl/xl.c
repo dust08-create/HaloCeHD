@@ -181,6 +181,7 @@ static u32 xl_op_status(u8 *r)
     for (k = 0, i = 56; k < 10u; k++, i += 4u) *(u32 *)(r + i) = xl_cnt[k];
     *(u32 *)(r + i) = xw_up; i += 4;                                                  /* #629: the worker state, then its counters (see xw_cnt) */
     for (k = 0; k < 12u; k++, i += 4u) *(u32 *)(r + i) = xw_cnt[k];
+    for (k = 0; k < 6u; k++, i += 4u) *(u32 *)(r + i) = xw_tm[k];
     return i;
 }
 static u32 xl_op_peek(const u8 *q, u32 n, u8 *r)
