@@ -1419,7 +1419,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void ui_aa_skip(u32 r, u32 sp, const u32 *rm, const u8 *ss)` — `src/ui_menu.c:131`; unusable entry. Called with the row's option index r (not a link).; flavour: all
 - `static void ui_help(u32 w, const u32 *rm, const u8 *ss)` — `src/ui_menu.c:188`; gdi fn 2 on a mod page: help line = help_base[page][focused row] + spinner value, after the AA skip; flavour: all
 - `void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)` — `src/ui_menu.c:213`; the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX); flavour: all
-- `u32 ui_map_pick(void)` — `src/ui_opts.c:369`; ; flavour: all
+- `u32 ui_map_pick(void)` — `src/ui_opts.c:375`; ; flavour: all
 ## timing
 
 - `static void bu_rdtsc(u32 *lo, u32 *hi)` — `src/dev/burst.c:123`; Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.; flavour: ((defined(TELEM))) && (all)

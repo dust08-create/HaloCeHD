@@ -1153,7 +1153,7 @@ SETTINGS = {
     'vsyn3_menu': ('set_vsync_menu', ['on', 'soft', 'adaptive']), 'vsyn3_sp': ('set_vsync_sp', ['on', 'soft', 'adaptive']),
     'vsyn3_mp': ('set_vsync_mp', ['on', 'soft', 'adaptive']),
     'fps_menu': ('set_fps_menu', ['30', '60']), 'fps_sp': ('set_fps_sp', ['30', '60']), 'fps_mp': ('set_fps_mp', ['30', '60']),
-    'dynres_sp': ('set_dyn_sp', _OO), 'dynres_mp': ('set_dyn_mp', _OO),
+    'dynres_menu': ('set_dyn_menu', _OO), 'dynres_sp': ('set_dyn_sp', _OO), 'dynres_mp': ('set_dyn_mp', _OO),
     'dynres_max': ('set_dyn_max', ['720', '648', '576', '540', '468']), 'dynres_min': ('set_dyn_min', ['360', '432', '468', '540', '576', '720', '324', '288', '252']),
     'texture_filter_menu': ('set_texf_menu', ['default', 'aniso2', 'aniso4']), 'texture_filter_sp': ('set_texf_sp', ['default', 'aniso2', 'aniso4']),
     'texture_filter_mp': ('set_texf_mp', ['default', 'aniso2', 'aniso4']),

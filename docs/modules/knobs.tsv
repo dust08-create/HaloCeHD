@@ -89,6 +89,7 @@ seam_tcfd	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, change
 seam_tcoff	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
 seam_wmode	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
 set_dyn_max	fixed	-	owner setting (mod menu / ini)
+set_dyn_menu	fixed	-	owner setting (mod menu / ini)
 set_dyn_min	fixed	-	owner setting (mod menu / ini)
 set_dyn_mp	fixed	-	owner setting (mod menu / ini)
 set_dyn_sp	fixed	-	owner setting (mod menu / ini)

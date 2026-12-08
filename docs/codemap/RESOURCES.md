@@ -4682,7 +4682,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 
 ## src/ui_menu.c
 
-- **aa_row_res** — array; per AA row: the RESOLUTION setting of that map type and its DYNAMIC RESOLUTION setting (no dynamic resolution in the main menu)
+- **aa_row_res** — array; per AA row: the RESOLUTION setting of that map type and its DYNAMIC RESOLUTION setting (the main menu has its own, #514)
   - Allocation / declaration / doc: `src/ui_menu.c:41`; owner: `src/ui_menu.c`; size/formula: `(UI_AA_ROWS) * sizeof(u8*const)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/ui_menu.c:131 ui_aa_skip`

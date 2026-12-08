@@ -37,9 +37,9 @@ _Static_assert(UI_RES_MODES == 5 && RES_BOOT_MODE == 3, "RES_MODE_COUNT / RES_BO
  * (root_live_apply) never ran and is gone. Anything but links in the root page's rows must bring it back. */
 _Static_assert(UI_ROOT_ALL_LINKS, "root page rows are all links: root_live_apply (deleted, #413) would be needed");
 
-/* per AA row: the RESOLUTION setting of that map type and its DYNAMIC RESOLUTION setting (no dynamic resolution in the main menu) */
+/* per AA row: the RESOLUTION setting of that map type and its DYNAMIC RESOLUTION setting (the main menu has its own, #514) */
 static u8 *const aa_row_res[UI_AA_ROWS] = { &set_res_menu, &set_res_sp, &set_res_mp };
-static u8 *const aa_row_dyn[UI_AA_ROWS] = { 0, &set_dyn_sp, &set_dyn_mp };
+static u8 *const aa_row_dyn[UI_AA_ROWS] = { &set_dyn_menu, &set_dyn_sp, &set_dyn_mp };
 /* per AA row: the value last seen, 0xFF = not focused yet (reset by ui_opts_init) */
 u8 aa_prev[4] UI_A4 = { 0xFF, 0xFF, 0xFF, 0xFF };
 

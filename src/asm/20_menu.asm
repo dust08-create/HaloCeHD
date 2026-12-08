@@ -41,7 +41,7 @@
 ; the template names, the settings bytes (set_*) and g_ip_en. C owns the data; this file keeps `equ` aliases for what its code and the other
 ; parts read, and the literal counts below, which ui_opts.c mirrors with _Static_asserts. TO ADD AN OPTION: see ui_opts.c.
 ; ---------------------------------------------------------------------------
-%define MOD_OPT_COUNT  24                 ; ui_opts.c UI_OPT_COUNT
+%define MOD_OPT_COUNT  25                ; ui_opts.c UI_OPT_COUNT
 %define OPT_SZ         20
 %define AA_LIST_ID     2                  ; mod_lists index of list_msaa
 mod_lists       equ OCC_mod_lists
