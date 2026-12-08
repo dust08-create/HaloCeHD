@@ -279,8 +279,7 @@ stats_rec_free:
     xchg    eax, [OCC_occ_rec]
     test    eax, eax
     jz      .x
-    push    eax
-    FR_KCALL call, KIMP_EXFREEPOOL, fr_pool_free                 ; stdcall (1)
+    REC_FREE                                                     ; (dv_pool_free in the dev flavours: dv_mem)
 .x: popad
     ret
 g_gmark:      db 1

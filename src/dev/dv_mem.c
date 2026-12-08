@@ -141,6 +141,7 @@ void WS_STDCALL fr_contig_free(u32 va) { s32 d, m; va=fr_untrack(va,&d,&m); (*(v
 void *WS_STDCALL dv_pool_alloc(u32 n) { void *p; m64_dev++; p = fr_pool_alloc(n); m64_dev--; return p; }
 u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 { u32 p; m64_dev++; p = fr_contig_alloc(n, lo, hi, align, prot); m64_dev--; return p; }
+void WS_STDCALL dv_pool_free(u32 va, u32 n) { (void)n; fr_pool_free(va); }       /* (the table knows the size) */
 void WS_STDCALL dv_contig_free(u32 va, u32 n) { (void)n; fr_contig_free(va); }   /* (the table knows the size) */
 #else
 void *WS_STDCALL dv_pool_alloc(u32 n)
@@ -148,6 +149,11 @@ void *WS_STDCALL dv_pool_alloc(u32 n)
     void *p = (*(void *(WS_STDCALL **)(u32))0x1D66A0)(n);          /* ExAllocatePool */
     if (p) dv_book((s32)dv_pool_sz(n));
     return p;
+}
+void WS_STDCALL dv_pool_free(u32 va, u32 n)                         /* n = the size allocated (the caller keeps it) */
+{
+    (*(void (WS_STDCALL **)(u32))0x1D677C)(va);                    /* ExFreePool */
+    dv_book(-(s32)dv_pool_sz(n));
 }
 u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 {

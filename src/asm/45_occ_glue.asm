@@ -176,7 +176,7 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     cmp     dword [OCC_occ_rec], 0
     jne     .b3
     push    OCC_REC_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    REC_ALLOC                         ; (dev memory in the dev flavours, dv_mem)
     mov     [OCC_occ_rec], eax
 .b3:
 %ifdef TELEM
