@@ -444,10 +444,11 @@ RM_ARCHIVE = 'archive/console-1207'                                             
 def rm_refusal(name):
     """why D:\\<name> may not be removed (None when it may): a bare file name only, none of the kept files, not a game folder"""
     if not isinstance(name, str) or not name.strip(): return 'empty name'
-    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name or len(name) > 45 or not name.isascii(): return '%r: a bare file name in the game folder only' % name
-    if name.lower().startswith('default'): return '%s starts with "default" (owner 12-07: anything with default stays)' % name
-    if name.lower() in RM_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
-    if name.lower() in RM_KEEP_DIRS: return '%s is a game folder' % name
+    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name or len(name) > 45 or not name.isascii() or name[-1] in '. ': return '%r: a bare file name in the game folder only (no trailing dot or space)' % name
+    low = name.lower().rstrip('. ')
+    if low.startswith('default'): return '%s starts with "default" (owner 12-07: anything with default stays)' % name
+    if low in RM_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
+    if low in RM_KEEP_DIRS: return '%s is a game folder' % name
     return None
 def dir_all(path='', timeout=4, pages=200):
     """every entry [name, size, 'f'|'d'] of a console folder, as many 'Z' pages as it takes (#517: the console sends whole entries from `skip` on; status 0 = the reply was full, 0x80000006 = the end).
@@ -464,7 +465,8 @@ def dir_all(path='', timeout=4, pages=200):
         if any(l[0] in seen for l in lines if len(l) == 3): raise RuntimeError('the console lists the same entries again: its build has no listing offset (#517): deploy a build with it')
         for l in lines:
             if len(l) == 3: seen.add(l[0]); ents.append(l)
-        if st & 0x80000000 or not lines: return ents, st & 0xFFFFFFFF, pg + 1
+        if st not in (0, 0x80000006): raise RuntimeError('listing of %r failed after %d entries: console status 0x%08X' % (path, len(ents), st))      # a mid-listing error is no end
+        if st or not lines: return ents, st, pg + 1
     raise RuntimeError('listing of %r not finished after %d pages' % (path, pages))
 def c_rm(a):
     """{'names': [bare names]}: for each name in the console's game folder: its size from the listing, download over 'G' into RM_ARCHIVE (project folder), the local size must equal the listed
@@ -490,8 +492,13 @@ def c_rm(a):
         got = os.path.getsize(part); r['archived_bytes'] = got
         if got != size: r['skipped'] = 'archive size %d != listed size %d: not deleted' % (got, size); continue
         dest, k = os.path.join(adir, real), 0
-        while os.path.exists(dest) and os.path.getsize(dest) != size: k += 1; dest = os.path.join(adir, '%s.%d' % (real, k))      # an older copy of another size stays: this one gets a numeric suffix
-        os.replace(part, dest); r['archive'] = RM_ARCHIVE + '/' + os.path.basename(dest)
+        with open(part, 'rb') as fh: new = fh.read()
+        def same(p):
+            with open(p, 'rb') as fh: return fh.read() == new
+        while os.path.exists(dest) and not same(dest): k += 1; dest = os.path.join(adir, '%s.%d' % (real, k))      # an existing archive file is never overwritten: other content (same size or not) gets a numeric suffix
+        if os.path.exists(dest): os.remove(part)                                                                       # identical copy already archived
+        else: os.replace(part, dest)
+        r['archive'] = RM_ARCHIVE + '/' + os.path.basename(dest)
         NET.send(b'D' + real.encode('latin-1') + b'\0'); rep = NET.wait('del', lambda d: True, 5)
         if rep is None: r['skipped'] = 'no reply to the delete (this console build has no delete (#517)?): archived, not known deleted'; continue
         if rep[0]: r['skipped'] = 'the console refused the delete: status %d (1 bad name, 2 kept, 3 open failed, 4 delete refused), NTSTATUS 0x%08X' % (rep[0], rep[1]); continue

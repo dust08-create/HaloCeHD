@@ -2702,12 +2702,13 @@ def rm_job_s(files=0):
 
 
 def rm_refusal(name):
-    """#507/#517: why D:\<name> may not be removed (None = may be): a bare file name, none of the kept files or game folders (the agent and the console check the same again)"""
+    """#507/#517: why D:\\<name> may not be removed (None = may be): a bare file name, none of the kept files or game folders (the agent and the console check the same again)"""
     if not isinstance(name, str) or not name.strip(): return 'empty name'
-    if any(c in name for c in '/\:*?"<>|') or name.startswith('.') or '..' in name or len(name) > 45 or not name.isascii(): return '%r: a bare file name in the game folder only' % name
-    if name.lower().startswith('default'): return '%s starts with "default" (owner 12-07: anything with default stays)' % name
-    if name.lower() in RM_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
-    if name.lower() in RM_KEEP_DIRS: return '%s is a game folder' % name
+    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name or len(name) > 45 or not name.isascii() or name[-1] in '. ': return '%r: a bare file name in the game folder only (no trailing dot or space)' % name
+    low = name.lower().rstrip('. ')
+    if low.startswith('default'): return '%s starts with "default" (owner 12-07: anything with default stays)' % name
+    if low in RM_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
+    if low in RM_KEEP_DIRS: return '%s is a game folder' % name
     return None
 
 

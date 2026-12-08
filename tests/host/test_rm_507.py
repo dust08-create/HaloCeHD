@@ -116,7 +116,7 @@ class Remove(AgentCase):
 
     def test_refusals_come_before_anything_is_sent(s):
         con = s.console()
-        for n in ('default.xbe', 'DEFAULT.tbn', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'maps', 'XDemos', '../x', 'a/b', 'a\\b', '.hidden', '', 'x' * 50):
+        for n in ('default.xbe', 'DEFAULT.tbn', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'maps', 'XDemos', '../x', 'a/b', 'a\\b', '.hidden', '', 'x' * 50, 'dev.xbe.', 'dev.xbe ', 'old1.xbe.', 'good.xbe. .'):
             with s.assertRaises(ValueError, msg=n): s.ag.c_rm({'names': ['old1.xbe', n]})
         s.assertEqual(con.sent, [])
 
@@ -141,6 +141,27 @@ class Remove(AgentCase):
         with s.assertRaisesRegex(RuntimeError, 'not the game folder'): s.ag.c_rm({'names': ['x.txt']})
         s.assertEqual([d for d in con.sent if d[:1] == b'D'], [])
 
+    def test_an_archive_of_the_same_size_but_other_content_is_never_overwritten(s):
+        s.console(); os.makedirs(os.path.dirname(s.archived('x')), exist_ok=True)
+        with open(s.archived('old2.xbe'), 'wb') as f: f.write(b'X' * 40)
+        r = s.ag.c_rm({'names': ['old2.xbe']}); s.assertEqual(r['files'][0]['archive'], 'archive/console-1207/old2.xbe.1')
+        with open(s.archived('old2.xbe'), 'rb') as f: s.assertEqual(f.read(), b'X' * 40)
+        with open(s.archived('old2.xbe.1'), 'rb') as f: s.assertEqual(f.read(), b'2' * 40)
+
+    def test_an_identical_archive_is_reused_not_duplicated(s):
+        s.console(); os.makedirs(os.path.dirname(s.archived('x')), exist_ok=True)
+        with open(s.archived('old2.xbe'), 'wb') as f: f.write(b'2' * 40)
+        r = s.ag.c_rm({'names': ['old2.xbe']}); s.assertTrue(r['files'][0]['deleted']); s.assertEqual(r['files'][0]['archive'], 'archive/console-1207/old2.xbe')
+        s.assertFalse(os.path.exists(s.archived('old2.xbe.1'))); s.assertFalse(os.path.exists(s.archived('old2.xbe.part')))
+
+    def test_an_error_status_mid_listing_is_an_error_not_the_end(s):
+        con = s.console(); real = con.send
+        def send(data):
+            real(data)
+            if data[:1] == b'Z' and struct.unpack('<I', data[-4:])[0] > 0: con.q[-1] = ('dir', (0xC0000001, ''))
+        con.send = send
+        with s.assertRaisesRegex(RuntimeError, 'status 0xC0000001'): s.ag.dir_all('')
+
     def test_an_older_archive_of_another_size_is_kept_and_the_new_one_gets_a_suffix(s):
         s.console(); os.makedirs(os.path.dirname(s.archived('x')), exist_ok=True)
         with open(s.archived('old1.xbe'), 'wb') as f: f.write(b'older')
@@ -155,7 +176,7 @@ class HostSide(unittest.TestCase):
         with mock.patch.dict(os.environ, {'HW_AGENT_DIR': tempfile.mkdtemp(prefix='rm507h_'), 'HW_AGENT_PORT': '0'}):
             ag = importlib.util.module_from_spec(spec); spec.loader.exec_module(ag)
         s.assertEqual(ag.RM_KEEP_FILES, hw.RM_KEEP_FILES); s.assertEqual(ag.RM_KEEP_DIRS, hw.RM_KEEP_DIRS)
-        for n in ('old.xbe', 'default.xbe', 'maps', 'a/b', 'x', 'x' * 50): s.assertEqual(bool(ag.rm_refusal(n)), bool(hw.rm_refusal(n)), n)
+        for n in ('old.xbe', 'default.xbe', 'maps', 'a/b', 'x', 'x' * 50, 'dev.xbe.', 'old.xbe ', 'maps.'): s.assertEqual(bool(ag.rm_refusal(n)), bool(hw.rm_refusal(n)), n)
         c = (ROOT / 'src' / 'dev' / 'telem.c').read_text(encoding='latin-1'); body = c[c.index('static void tl_rm(u8 *buf, s32 n, struct ws_sockaddr_in *to)' + chr(10) + '{'):]; body = body[:body.index(chr(10) + '}' + chr(10))]
         for n in hw.RM_KEEP_FILES + hw.RM_KEEP_DIRS:                             # every kept name that does not start with "default" is in the console's own list
             if not n.startswith('default'): s.assertIn('"%s"' % n, body, n)

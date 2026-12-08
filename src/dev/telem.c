@@ -806,6 +806,8 @@ static void tl_rm(u8 *buf, s32 n, struct ws_sockaddr_in *to)
     }
     nm[i] = 0; lc[i] = 0;
     if (!i || nm[0] == '.' || ((s32)(5 + i) < n && buf[5 + i])) st = 1;          /* empty, a leading dot, or longer than 45 */
+    if (i && (nm[i - 1] == '.' || nm[i - 1] == ' ')) st = 1;                       /* a trailing dot or space: the file system may fold "dev.xbe." onto "dev.xbe" */
+    { u32 e = i; while (e && (lc[e - 1] == '.' || lc[e - 1] == ' ')) e--; lc[e] = 0; }   /* the keep list compares without them anyway */
     if (!st) {
         static const char dflt[] = "default";
         for (j = 0; j < 7u && lc[j] == dflt[j]; j++) ;
