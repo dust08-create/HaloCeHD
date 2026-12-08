@@ -473,21 +473,31 @@ static PRISTINE: LazyLock<(PathBuf, Vec<String>)> = LazyLock::new(|| {
         .current_dir(root())
         .output()
         .expect("git ls-files");
-    let mut rels = Vec::new();
-    for rel in String::from_utf8(out.stdout).expect("utf8 paths").split('\0').filter(|r| !r.is_empty()) {
-        let (from, to) = (root().join(rel), t.join(rel));
-        if from.is_file() {
-            std::fs::create_dir_all(to.parent().expect("parent")).expect("dir");
-            std::fs::copy(&from, &to).expect("copy");
-            if !rel.starts_with("docs/") {
-                // linked into every test tree: read-only, so a write through a link fails instead of spreading
-                let mut perm = std::fs::metadata(&to).expect("metadata").permissions();
-                perm.set_readonly(true);
-                std::fs::set_permissions(&to, perm).expect("read-only");
-            }
-            rels.push(rel.to_owned());
-        }
+    let listing = String::from_utf8(out.stdout).expect("utf8 paths");
+    let rels: Vec<String> = listing.split('\0').filter(|r| !r.is_empty() && root().join(r).is_file()).map(str::to_owned).collect();
+    let dirs: BTreeSet<PathBuf> = rels.iter().map(|rel| t.join(rel).parent().expect("parent").to_path_buf()).collect();
+    for dir in &dirs {
+        std::fs::create_dir_all(dir).expect("dir");
     }
+    // the first test of every process waits for this copy, and each fresh file is slow to write (the virus scanner): in parallel
+    let workers = 8;
+    std::thread::scope(|s| {
+        for w in 0..workers {
+            let (t, rels) = (&t, &rels);
+            s.spawn(move || {
+                for rel in rels.iter().skip(w).step_by(workers) {
+                    let (from, to) = (root().join(rel), t.join(rel));
+                    std::fs::copy(&from, &to).expect("copy");
+                    if !rel.starts_with("docs/") {
+                        // linked into every test tree: read-only, so a write through a link fails instead of spreading
+                        let mut perm = std::fs::metadata(&to).expect("metadata").permissions();
+                        perm.set_readonly(true);
+                        std::fs::set_permissions(&to, perm).expect("read-only");
+                    }
+                }
+            });
+        }
+    });
     (t, rels)
 });
 
