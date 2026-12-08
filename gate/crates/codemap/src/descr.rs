@@ -137,6 +137,15 @@ pub fn read(root: &Path) -> Result<(Vec<Desc>, HashMap<String, usize>), String> 
     let mut list = Vec::new();
     let mut at = HashMap::new();
     let n = rows.len();
+    let mut first_row: HashMap<String, usize> = HashMap::new();
+    for (k, r) in rows.iter().enumerate() {
+        let id = r.first().cloned().flatten().unwrap_or_default();
+        if let Some(&j) = first_row.get(&id) {
+            let what = if rows[j] == *r { "exact duplicate; `codemap --fix-drift` drops it" } else { "different text; keep one" };
+            return Err(format!("duplicate description ids: {id} (rows {} and {} after the header, {what})", j + 1, k + 1));
+        }
+        first_row.insert(id, k);
+    }
     for r in rows {
         let mut it = r.into_iter();
         let d = Desc {
@@ -156,6 +165,86 @@ pub fn read(root: &Path) -> Result<(Vec<Desc>, HashMap<String, usize>), String> 
         return Err("duplicate description ids".into());
     }
     Ok((list, at))
+}
+
+/// The first row whose id is below the id before it (descriptions.tsv is sorted by id in byte order, #552: two branches
+/// adding different rows then merge without a conflict, as each row lands between its own neighbours).
+#[must_use]
+pub fn first_unsorted(rows: &[Desc]) -> Option<usize> {
+    (1..rows.len()).find(|&i| rows[i].id < rows[i - 1].id)
+}
+
+/// The `--check` error for an unsorted file, naming the first out-of-order row and the fix.
+#[must_use]
+pub fn unsorted_error(rows: &[Desc], fix: &str) -> Option<String> {
+    let i = first_unsorted(rows)?;
+    Some(format!(
+        "descriptions.tsv not sorted by id: row {} `{}` comes before `{}` (the file is in byte order of the id column; run: {fix})",
+        i + 1,
+        rows[i].id,
+        rows[i - 1].id
+    ))
+}
+
+/// descriptions.tsv text with its rows in stable byte order of the id column: the header first, each row (one line)
+/// kept as written, blank lines dropped. A new row appended anywhere is moved to its sorted place.
+///
+/// # Errors
+/// A row that spans lines (a quoted newline) or a result that no longer reads back as the same rows.
+pub fn sorted_text(text: &str) -> Result<String, String> {
+    sorted_dedup(text).map(|(t, _)| t)
+}
+
+/// [`sorted_text`] that also drops EXACT duplicate rows (the same id and a byte-identical line; a union merge of a
+/// branch in the old append order with a re-sorted main leaves both copies), keeping the first, and says how many.
+/// Rows with the same id and different text are kept (the check reports them).
+///
+/// # Errors
+/// As [`sorted_text`].
+pub fn sorted_dedup(text: &str) -> Result<(String, usize), String> {
+    let text = py::newlines(text);
+    let mut lines = text.lines();
+    let head = lines.next().unwrap_or_default();
+    let mut seen = std::collections::HashSet::new();
+    let all: Vec<&str> = lines.filter(|l| !l.is_empty()).collect();
+    let mut body: Vec<&str> = all.iter().copied().filter(|l| seen.insert(*l)).collect();
+    let dropped = all.len() - body.len();
+    body.sort_by(|a, b| a.split('\t').next().cmp(&b.split('\t').next()));
+    let out = if body.is_empty() { format!("{head}\n") } else { format!("{head}\n{}\n", body.join("\n")) };
+    if py::dict_rows(&out).1.len() != body.len() {
+        return Err("descriptions.tsv has a row that spans lines; sort it by hand".into());
+    }
+    Ok((out, dropped))
+}
+
+/// `text` with `row` (one tab-separated line) added at its sorted place, never at the end.
+///
+/// # Errors
+/// As [`sorted_text`].
+pub fn insert_row(text: &str, row: &str) -> Result<String, String> {
+    let mut t = py::newlines(text);
+    if !t.ends_with('\n') {
+        t.push('\n');
+    }
+    t.push_str(row);
+    sorted_text(&t)
+}
+
+/// Sort docs/codemap/descriptions.tsv in place when it is not in id order, dropping exact duplicate rows; returns
+/// (file changed, exact duplicates dropped).
+///
+/// # Errors
+/// Unreadable, unsortable or unwritable.
+pub fn sort_file(root: &Path) -> Result<(bool, usize), String> {
+    let path = root.join("docs/codemap/descriptions.tsv");
+    let text = py::read_raw(&path)?;
+    let (sorted, dropped) = sorted_dedup(&text)?;
+    if sorted == text {
+        return Ok((false, 0));
+    }
+    let mut wrote = Vec::new();
+    crate::check::write_if(&path, &sorted, &mut wrote)?;
+    Ok((true, dropped))
 }
 
 pub const PLACEHOLDERS: [&str; 2] = [
@@ -225,6 +314,55 @@ mod tests {
             bad.agent_text = Some(agent);
             assert!(errors(&[bad]).iter().any(|e| e.contains("repeats owner")));
         }
+    }
+
+    const TSV: &str = "id\tkind\towner_text\tagent_text\nb:x\tbuffer\to1\ta1\nd:x\tbuffer\to2\ta2\n";
+
+    #[test]
+    fn rows_are_inserted_at_their_sorted_place_and_an_unsorted_file_is_sorted() {
+        let t = insert_row(TSV, "c:x\tbuffer\to3\ta3").expect("insert");
+        assert_eq!(t, "id\tkind\towner_text\tagent_text\nb:x\tbuffer\to1\ta1\nc:x\tbuffer\to3\ta3\nd:x\tbuffer\to2\ta2\n");
+        let t = insert_row(TSV, "a:x\tbuffer\to0\ta0\n").expect("insert first");
+        assert!(t.starts_with("id\tkind\towner_text\tagent_text\na:x\t"), "{t}");
+        let t = insert_row(TSV, "e:x\tbuffer\to4\ta4").expect("insert last");
+        assert!(t.ends_with("d:x\tbuffer\to2\ta2\ne:x\tbuffer\to4\ta4\n"), "{t}");
+        // an already sorted file is returned unchanged; blank lines go; equal ids keep their order (stable)
+        assert_eq!(sorted_text(TSV).expect("sorted"), TSV);
+        let messy = "id\tkind\to\ta\nz\tk\t1\t1\n\nm\tk\t2\t2\nz\tk\t3\t3\n";
+        assert_eq!(sorted_text(messy).expect("sorted"), "id\tkind\to\ta\nm\tk\t2\t2\nz\tk\t1\t1\nz\tk\t3\t3\n");
+    }
+
+    #[test]
+    fn exact_duplicate_rows_are_dropped_and_different_text_is_kept() {
+        let h = "id\tkind\towner_text\tagent_text";
+        let dup = format!("{h}\nm\tk\t2\t2\nz\tk\t1\t1\nm\tk\t2\t2\nz\tk\t9\t9\n");
+        let (t, n) = sorted_dedup(&dup).expect("dedup");
+        assert_eq!(n, 1);
+        assert_eq!(t, format!("{h}\nm\tk\t2\t2\nz\tk\t1\t1\nz\tk\t9\t9\n"));
+        assert_eq!(sorted_dedup(TSV).expect("clean").1, 0);
+        assert_eq!(sorted_text(&format!("{h}\n")).expect("header only"), format!("{h}\n"));
+        let exact = format!("{h}\nm\tk\t2\t2\nm\tk\t2\t2\n");
+        let d2 = std::env::temp_dir().join(format!("descr-exact-{}", std::process::id()));
+        std::fs::create_dir_all(d2.join("docs/codemap")).expect("dir");
+        std::fs::write(d2.join("docs/codemap/descriptions.tsv"), exact).expect("write");
+        let e2 = read(&d2).expect_err("exact duplicate");
+        let _ = std::fs::remove_dir_all(&d2);
+        assert!(e2.contains("exact duplicate") && e2.contains("--fix-drift"), "{e2}");
+        // the two z rows differ: reading the file still names the id and both rows
+        let dir = std::env::temp_dir().join(format!("descr-dup-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("docs/codemap")).expect("dir");
+        std::fs::write(dir.join("docs/codemap/descriptions.tsv"), &t).expect("write");
+        let e = read(&dir).expect_err("duplicate ids");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(e.contains("duplicate description ids: z") && e.contains("rows 2 and 3"), "{e}");
+    }
+
+    #[test]
+    fn unsorted_file_is_an_error_naming_the_first_out_of_order_row() {
+        let ids = |v: &[&str]| -> Vec<Desc> { v.iter().map(|i| Desc { id: (*i).into(), ..Desc::default() }).collect() };
+        assert_eq!(unsorted_error(&ids(&["a", "b", "c"]), "FIX"), None);
+        let e = unsorted_error(&ids(&["a", "c", "b", "d"]), "FIX").expect("error");
+        assert!(e.contains("not sorted by id") && e.contains("row 3 `b`") && e.contains("`c`") && e.contains("run: FIX"), "{e}");
     }
 
     #[test]

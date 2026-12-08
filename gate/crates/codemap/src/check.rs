@@ -87,13 +87,16 @@ fn missing_rows(ix: &Index, items: &Items, at: &HashMap<String, usize>) -> Vec<S
     // #498: the agent text starts from the routine's leading comment (marked DRAFT) when it has one, so the two texts differ.
     let mut rows = vec![
         concat!(
-            "add these rows to docs/codemap/descriptions.tsv (tab separated), then replace both texts (as printed they fail as placeholders): ",
+            "add these rows to docs/codemap/descriptions.tsv at their sorted place by id (tab separated; `codemap --fix-drift` sorts the file), then replace both texts (as printed they fail as placeholders): ",
             "write the OWNER text yourself (plain words, what it does for the player or the build, at most 320 characters) and rewrite the AGENT text ",
             "(it may start from the DRAFT: the leading comment; it must not repeat the owner text):"
         )
             .to_owned(),
     ];
-    rows.extend(items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| {
+    // in id order, the order of the file (#552): paste them anywhere, `codemap --fix-drift` moves each to its sorted place
+    let mut missing: Vec<&descr::Item> = items.list.iter().filter(|i| !at.contains_key(&i.id)).collect();
+    missing.sort_by(|a, b| a.id.cmp(&b.id));
+    rows.extend(missing.into_iter().map(|i| {
         let text = if i.kind == "function" { descr::PLACEHOLDERS[0] } else { descr::PLACEHOLDERS[1] };
         let draft = match i.raw {
             Raw::Func(n) => ix.symbols.get(n).map(|s| s.summary.as_str()),
@@ -415,6 +418,12 @@ pub fn fix_drift(root: &Path) -> Outcome {
         Ok(r) => (r.moved, r.ambiguous, None),
         Err(e) => (Vec::new(), Vec::new(), Some(e)),
     };
+    // descriptions.tsv in id order first (#552): a row pasted anywhere lands at its sorted place
+    let (sorted, sort_err) = match descr::sort_file(root) {
+        Ok((s, d)) => ((s, d), None),
+        Err(e) => ((false, 0), Some(e)),
+    };
+    let (sorted, dropped) = sorted;
     let first = check(root);
     let mut o = if first.ok || !first.drift_only {
         first
@@ -451,6 +460,14 @@ pub fn fix_drift(root: &Path) -> Outcome {
         o.lines.push("codemap: citations not moved (the text is on several lines; set the line by hand):".to_owned());
         o.lines.extend(ambiguous.iter().map(|a| format!("  {a}")));
     }
+    if sorted {
+        let drop = if dropped > 0 { format!(", dropped {dropped} exact duplicate row(s)") } else { String::new() };
+        o.lines.insert(0, format!("codemap: docs/codemap/descriptions.tsv was not clean; sorted it by id{drop}, commit it"));
+        o.regenerated += 1;
+    }
+    if let Some(e) = sort_err {
+        o.lines.push(format!("codemap: sorting descriptions.tsv failed: {e}"));
+    }
     if let Some(e) = moved_err {
         o.lines.push(format!("codemap: re-anchoring citations failed: {e}"));
     }
@@ -458,7 +475,7 @@ pub fn fix_drift(root: &Path) -> Outcome {
     if !o.ok && (rows || o.stale_sizes) {
         o.lines.push(format!(
             "next (in this order): {}{}`git add -A src && git commit` (size evidence binds to HEAD), then `gate --fix-codemap`, then commit docs/codemap",
-            if rows { "1. append the descriptions.tsv rows printed above and replace their two texts; 2. " } else { "" },
+            if rows { "1. add the descriptions.tsv rows printed above (any place: `codemap --fix-drift` sorts them by id) and replace their two texts; 2. " } else { "" },
             if rows { "" } else { "1. " },
         ));
     }
@@ -513,6 +530,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
             *hints = missing_rows(&ix, &items, &desc_at);
         }
         errors.extend(descr::errors(&descs));
+        errors.extend(descr::unsorted_error(&descs, FIX_DRIFT));
         let have: BTreeSet<&str> = descs.iter().map(|d| d.id.as_str()).collect();
         let want: BTreeSet<&str> = items.list.iter().map(|i| i.id.as_str()).collect();
         errors.extend(want.difference(&have).map(|k| format!("missing description: {k}")));

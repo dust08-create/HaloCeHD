@@ -17,6 +17,9 @@ case $REF in origin/*) git fetch -q origin "${REF#origin/}";; esac
 git merge --no-edit "$REF" || { echo "merge_main: conflicts outside the generated code map files; resolve and commit, then rerun" >&2; exit 1; }
 gate() { if [ -n "${GATE_CMD:-}" ]; then $GATE_CMD "$@"; else cargo run --release -q -p gate --manifest-path gate/Cargo.toml -- "$@"; fi; }
 if gate codemap --check >/dev/null 2>&1; then echo "merge_main: code map still current after the merge"; exit 0; fi
+# sort descriptions.tsv and drop its exact duplicate rows first (#552): a union merge of an old-order branch leaves both
+# copies, and --fix-codemap's regeneration cannot read a file with duplicate ids
+gate codemap --fix-drift >/dev/null 2>&1 || true
 gate --fix-codemap || echo "merge_main: gate --fix-codemap exited non-zero (normal when citations moved); the final check decides"
 gate codemap --fix-drift || true
 git add docs/codemap

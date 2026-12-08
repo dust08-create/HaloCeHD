@@ -1527,7 +1527,7 @@ fn prep(o: &Opts) -> Result<(), String> {
                 let d = drift.borrow();
                 let r = d.as_ref().ok_or("code map step did not run")?;
                 if r.missing_descriptions {
-                    return Err("append the descriptions.tsv rows printed above to docs/codemap/descriptions.tsv and replace BOTH texts of each \
+                    return Err("add the descriptions.tsv rows printed above to docs/codemap/descriptions.tsv (any place: `codemap --fix-drift` sorts them by id) and replace BOTH texts of each \
                                 (as printed they fail as placeholders), commit, re-run `gate prep`"
                         .to_owned());
                 }

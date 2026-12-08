@@ -788,6 +788,24 @@ fn rename_is_one_command() {
     let _ = std::fs::remove_dir_all(&t);
 }
 
+/// #552: a rename that moves an id's place (`hg_stop` -> `hg_aaa_stop` sorts before `hg_arm`) leaves descriptions.tsv sorted.
+#[test]
+fn rename_that_moves_an_id_keeps_descriptions_sorted() {
+    let t = copy_tree("rename_moves");
+    let (old, new) = ("hg_stop", "hg_aaa_stop");
+    assert!(rename_in_src(&t.join("src"), old, new) >= 1);
+    let rep = codemap::rename::rename(&t, &[(old.into(), new.into())]).expect("rename");
+    assert!(rep.notes.iter().any(|n| n.contains("descriptions.tsv")), "{:?}", rep.notes);
+    let text = std::fs::read_to_string(t.join("docs/codemap/descriptions.tsv")).expect("descriptions.tsv");
+    let ids: Vec<&str> = text.lines().skip(1).map(|l| l.split('\t').next().expect("id")).collect();
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "descriptions.tsv must stay sorted by id after a rename");
+    let at = |id: &str| ids.iter().position(|i| *i == id).expect("row");
+    assert!(at("function:src/dev/hang.c:hg_aaa_stop") < at("function:src/dev/hang.c:hg_arm"), "the renamed row moved to its sorted place");
+    let after = check::check(&t);
+    assert!(after.ok, "{}", after.lines.join("\n"));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
 fn replace_old(text: &str, old: &str) -> bool {
     regex::Regex::new(&format!(r"\b{old}\b")).expect("regex").is_match(text)
 }
@@ -863,6 +881,32 @@ fn rename_refusals_write_nothing() {
     let e = codemap::rename::rename(&t, &pair("hg_arm", "hg_gate")).expect_err("collision");
     assert!(e.contains("second row") && e.contains("function:src/dev/hang.c:hg_gate"), "{e}");
     assert_eq!(docs_state(&t), before);
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #552: an unsorted file with exact duplicate rows (a union merge of an old-order branch with the re-sorted main) is
+/// sorted and deduplicated by `fix_drift`; the same id with different text stays an error naming the id.
+#[test]
+fn fix_drift_sorts_and_drops_exact_duplicate_description_rows() {
+    let t = copy_tree("descr_dup");
+    let p = t.join("docs/codemap/descriptions.tsv");
+    let text = std::fs::read_to_string(&p).expect("descriptions.tsv");
+    let lines: Vec<&str> = text.lines().collect();
+    let mut body: Vec<&str> = lines[1..].to_vec();
+    body.reverse();
+    let dups = [lines[5], lines[100], lines[200]];
+    body.extend(dups);
+    std::fs::write(&p, format!("{}\n{}\n", lines[0], body.join("\n"))).expect("write");
+    assert!(!check::check(&t).ok, "unsorted and duplicated must fail");
+    let o = check::fix_drift(&t);
+    assert!(o.ok, "{}", o.lines.join("\n"));
+    assert!(o.lines.iter().any(|l| l.contains("dropped 3 exact duplicate")), "{}", o.lines.join("\n"));
+    assert_eq!(std::fs::read_to_string(&p).expect("descriptions.tsv"), text, "back to the committed, sorted file");
+    // the same id with other text is not an exact duplicate: kept, and the error names the id
+    let id = lines[5].split('\t').next().expect("id");
+    std::fs::write(&p, format!("{text}{id}\tfunction\tother owner\tother agent\n")).expect("write");
+    let o = check::fix_drift(&t);
+    assert!(!o.ok && o.lines.iter().any(|l| l.contains("duplicate description ids") && l.contains(id)), "{}", o.lines.join("\n"));
     let _ = std::fs::remove_dir_all(&t);
 }
 
