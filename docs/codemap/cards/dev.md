@@ -14,6 +14,7 @@ Release cave: <span title="25936 bytes">25.3 KB</span> (includes alignment).
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `hl_service` — Arms or disarms the recorder (src/dev/hl315.c:125)
 - 287 more supporting routines; request `--card dev --routine NAME` for a contract.
+- 284 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -32,6 +33,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 Calls: build (67), crash (15), culler (22), filesystem (11), frame (1), geaa (3), governor (5), gpu (25), memory (19), playtest (5), profiling (9).
 Called by: build (5), crash (17), culler (10), frame (4), geaa (5), governor (3), gpu (7), memory (5), playtest (26), profiling (3).
+Called by: build (5), crash (16), culler (8), frame (4), geaa (5), governor (3), gpu (7), memory (5), playtest (26), profiling (3).
 
 ## Buffers and lifetime
 

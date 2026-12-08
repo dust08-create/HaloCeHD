@@ -21,7 +21,6 @@ call crash->culler:occ_xsave	crash calls culler's undeclared occ_xsave (grandfat
 call crash->dev:put_hex8_a	crash calls dev's undeclared put_hex8_a (grandfathered, #113)
 call crash->dev:str_copy	crash calls dev's undeclared str_copy (grandfathered, #113)
 call crash->dev:telem_crash_send	crash calls dev's undeclared telem_crash_send (grandfathered, #113)
-call crash->dev:telem_hang_rec	crash calls dev's undeclared telem_hang_rec (grandfathered, #113)
 call crash->dev:telem_kexec	crash calls dev's undeclared telem_kexec (grandfathered, #113)
 call crash->dev:telem_relaunch_arm	crash calls dev's undeclared telem_relaunch_arm (grandfathered, #113)
 call crash->dev:tl_fhex	crash calls dev's undeclared tl_fhex (grandfathered, #113)
