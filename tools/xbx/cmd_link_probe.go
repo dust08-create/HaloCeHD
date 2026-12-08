@@ -34,10 +34,13 @@ Arguments:
   --interval D   time between pings (default: probe_interval_ms)
   --wait D       a ping with no reply after this counts as unanswered (default: probe_reply_wait_ms)
   --silence D    gaps between replies longer than this are listed (default: probe_silence_ms)
-  --dest IP      where to send (default 255.255.255.255: the console has no ARP for us before it
-                 has heard us; use the console IP only to test unicast)
+  --dest IP      where to send (default: the directed broadcast of the console's subnet, e.g.
+                 192.168.12.255: the console has not heard us yet, so no unicast)
+  --unicast      after the first reply, send to console_ip instead of the broadcast
   --dest-port N  destination port if not the console_port (testing against a fake console)
-  --bind IP      the PC adapter address to send from (default: agent/config.json "bind", else any)
+  --bind IP      the PC adapter address to bind and send from. Default: agent/config.json "bind",
+                 else the adapter whose subnet holds console_ip. No such adapter: refused (exit 2),
+                 naming the adapters found.
   --timeout D    (global) how long to wait for the first reply before exiting 3
 
 Example:
@@ -50,7 +53,8 @@ Exit codes: 0 probe finished; 1 failed (socket error); 2 refused (port 7720 busy
 			iv := fs.Duration("interval", 0, "ping interval")
 			wait := fs.Duration("wait", 0, "unanswered after")
 			sil := fs.Duration("silence", 0, "silence threshold")
-			dest := fs.String("dest", "255.255.255.255", "destination IP")
+			dest := fs.String("dest", "", "destination IP (default: the adapter subnet's directed broadcast)")
+			unicast := fs.Bool("unicast", false, "switch to unicast to console_ip after the first reply")
 			bind := fs.String("bind", "", "local adapter IP")
 			destPort := fs.Int("dest-port", 0, "destination port (default: the local port)")
 			return func(c *Ctx, _ []string) int {
@@ -91,14 +95,28 @@ Exit codes: 0 probe finished; 1 failed (socket error); 2 refused (port 7720 busy
 					return c.Fail(err.Error())
 				}
 				cip := net.ParseIP(cfg.ConsoleIP).To4()
-				dip := net.ParseIP(*dest).To4()
-				if cip == nil || dip == nil {
-					return c.Refuse("bad-ip", fmt.Sprintf("console_ip %q or --dest %q is not an IPv4 address", cfg.ConsoleIP, *dest), nil)
+				if cip == nil {
+					return c.Refuse("bad-ip", fmt.Sprintf("console_ip %q is not an IPv4 address", cfg.ConsoleIP), nil)
 				}
 				b := *bind
 				if b == "" {
 					b = cfg.Bind
 				}
+				ads, err := listAdapters()
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				link, err := selectLink(ads, cip, b)
+				if err != nil {
+					return c.Refuse("no-adapter", err.Error(), nil)
+				}
+				dip := link.Broadcast
+				if *dest != "" {
+					if dip = net.ParseIP(*dest).To4(); dip == nil {
+						return c.Refuse("bad-ip", fmt.Sprintf("--dest %q is not an IPv4 address", *dest), nil)
+					}
+				}
+				b = link.Local.String()
 				if *destPort == 0 {
 					*destPort = port
 				}
@@ -158,12 +176,15 @@ Exit codes: 0 probe finished; 1 failed (socket error); 2 refused (port 7720 busy
 					case p := <-rxc:
 						if info, ok := parsePong(p.data); ok {
 							first, t0 = info, p.at
+							if *unicast {
+								to.IP = cip
+							}
 							break phase1
 						}
 					case <-tick.C:
 						if time.Now().After(deadline) {
 							c.Detail = "no reply"
-							return c.downResult(timeout, cfg.ConsoleIP, *dest)
+							return c.downResult(timeout, cfg.ConsoleIP, fmt.Sprintf("%s:%d from %s (%s)", to.IP, *destPort, link.Local, link.Adapter))
 						}
 						_ = send(helloPacket(cip))
 						_ = send(pingPacket())
@@ -226,7 +247,7 @@ func isAddrInUse(err error) bool {
 	}
 	// Windows: WSAEADDRINUSE 10048 ("Only one usage of each socket address").
 	s := err.Error()
-	return strings.Contains(s, "Only one usage") || strings.Contains(s, "address already in use")
+	return strings.Contains(s, "Only one usage") || strings.Contains(s, "forbidden by its access permissions") || strings.Contains(s, "address already in use")
 }
 
 func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string) int {
