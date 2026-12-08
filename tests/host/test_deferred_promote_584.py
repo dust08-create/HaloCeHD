@@ -263,7 +263,7 @@ class Deferred(T.Wire):
         self.assertIsNone(self.pend()); self.assertFalse([o for o in self.fake.ops if o.startswith('X')]); self.dev_untouched()
 
     # ---- 6: hw.ensure_build over a pending promote (the real hw code and the real agent code; only hw's reads of a live lease / log are faked, as test_restore_460 does) ----
-    def hw_env(self):
+    def hw_env(self, hold=3.0):
         import json
         import hw
         a = self.ag; root = Path(a.PROJ)
@@ -288,7 +288,7 @@ class Deferred(T.Wire):
         def agent(cmd, wait=30, resumable=False, retries=0, io_s=0.0, **kw):
             sent.append((cmd, dict(kw)))
             if cmd != 'deploy_net': raise AssertionError(cmd)
-            return self.ag.c_deploy_net(dict(kw, wait_boot=20, promote_after=3.0))       # the REAL deploy; only the hold is shortened (production 30 s)
+            return self.ag.c_deploy_net(dict(kw, wait_boot=20, promote_after=hold))       # the REAL deploy; only the hold is shortened (production 30 s)
         for n, v in (('agent', agent), ('status', lambda: self.ag.status_dict()), ('_snap', lambda *x, **k: {'build': (self.ag.NET.st.get('pong') or {}).get('build')}),
                      ('known_bad_refusal', lambda *x, **k: None), ('_last_deploy', lambda xbe: None), ('_pong_names', lambda tag: True),
                      ('_wait_drawn', lambda secs: {'drawn': None, 'note': 'fake'})):
@@ -296,15 +296,15 @@ class Deferred(T.Wire):
         return hw, sent
 
     def test_hw_ensure_build_returns_with_the_promote_pending_and_counts_it_as_deployed(self):
-        self.console(T.xbe('t300c')); hw, sent = self.hw_env()
+        self.console(T.xbe('t300c')); hw, sent = self.hw_env(hold=20.0)
         t0 = time.time(); out = hw.ensure_build('t200b', require_deployed=True); dt = time.time() - t0
         self.assertEqual([c for c, k in sent], ['deploy_net']); self.assertTrue(sent[0][1]['defer_promote'])                      # hw asks for the deferral by default
         self.assertTrue(out['deployed']); self.assertEqual(out['promote'], 'pending'); self.assertEqual(out['reset_build'], 't200b')
-        self.assertLess(dt, 2.9, 'ensure_build waited out the 3 s hold'); self.dev_untouched()
+        self.assertLess(dt, 19.0, 'ensure_build waited out the 20 s hold'); self.dev_untouched()
         self.assertEqual(hw.pending_promote(), 't200b'); self.assertIsNone(hw.reset_build())                                      # dev.xbe's record is still the old one: nothing promoted yet
         again = hw.ensure_build('t200b', require_deployed=True)                                                                  # the build runs and its promote is pending: nothing to deploy
         self.assertTrue(again['deployed']); self.assertEqual([c for c, k in sent], ['deploy_net'])
-        self.wait_due(); self.ag.promo_tick(); self.assertEqual(hw.reset_build(), 't200b'); self.assertIsNone(hw.pending_promote())
+        self.pend()['due'] = time.time(); self.wait_due(); self.ag.promo_tick(); self.assertEqual(hw.reset_build(), 't200b'); self.assertIsNone(hw.pending_promote())
 
     def test_hw_learns_of_a_later_refusal_and_does_not_call_the_build_deployed(self):
         """M3: a refusal comes back on a later command's result; hw logs it, and ensure_build (require_deployed) deploys again instead of trusting the earlier deployed: true"""
