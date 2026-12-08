@@ -893,6 +893,34 @@ if 'tex_filter_hook' in S:
         E.mu.mem_write(S['set_pstats'], bytes([ps])); E.mu.mem_write(S['g_gmark'], bytes([ps])); E.w32(S['g_vw_cyc'], 0); E.call(S['vis_result_hook'], eax=10); vw.append(E.r32(S['g_vw_cyc']) > 0)
     del E.stubs[0x063460]
     print('    VIS WAIT accumulates: perf stats off %s, on %s' % tuple(vw))
+    # #503: the sky/clear tiles are computed once per window (occ_sky_tiles) and the sky hook only reads them (occ_sky_peek); the real C code runs
+    ZB, VPA, OWc, OHc = 0x80300000, DEV + 0xB00, 256, 144
+    E.w32(0x192390, DEV); E.w32(S['occ_zb'], ZB); E.w32(S['occ_valid'], 1); E.w32(S['occ_win_id'], 40)
+    for i, v in enumerate((0, 0, 1280, 720, 0, 0x3F800000)): E.w32(VPA + 4 * i, v)
+    E.mu.mem_write(ZB, b'\x01\x00' * (OWc * OHc))                       # left half closed, right half open: write all, then open the right half
+    for y in range(OHc): E.mu.mem_write(ZB + y * OWc * 2 + 256, b'\0' * 256)
+    E.mu.mem_write(S['zx0'], bytes(OHc)); E.mu.mem_write(S['zx1'], bytes([OWc - 1]) * OHc)
+    RCD = 0x80310000                                                    # direct occ_sky_rects, scratch rects
+    E.call(S['occ_sky_rects'], args=[VPA, RCD])
+    n_direct = E.mu.reg_read(UC_X86_REG_EAX) & 0xffffffff; n_direct = n_direct - (1 << 32) if n_direct >> 31 else n_direct
+    rect_d = E.mem(RCD, 16 * max(n_direct, 0))
+    E.call(S['occ_sky_tiles'], args=[RCD + 0x100]); n1 = E.mu.reg_read(UC_X86_REG_EAX); n1 = n1 - (1 << 32) if n1 >> 31 else n1
+    rect_1 = E.mem(E.r32(RCD + 0x100), 16 * max(n1, 0))
+    E.mu.mem_write(ZB, b'\x01\x00' * (OWc * OHc))                       # poison: everything closed; a recompute would now give 0
+    E.call(S['occ_sky_tiles'], args=[RCD + 0x100]); n2 = E.mu.reg_read(UC_X86_REG_EAX); n2 = n2 - (1 << 32) if n2 >> 31 else n2
+    E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); n3 = E.mu.reg_read(UC_X86_REG_EAX); n3 = n3 - (1 << 32) if n3 >> 31 else n3
+    print('    sky tiles: direct n %d, first %d (== direct, same rects %s), second %d (cached, computed once %s), peek %d (same rects %s)'
+          % (n_direct, n1, rect_1 == rect_d, n2, n2 == n1, n3, E.mem(RCD + 0x200, 16 * max(n3, 0)) == rect_d))
+    E.w32(S['occ_win_id'], 41); E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); p_new = E.mu.reg_read(UC_X86_REG_EAX)
+    E.call(S['occ_sky_tiles'], args=[RCD + 0x100]); n4 = E.mu.reg_read(UC_X86_REG_EAX)
+    print('    next window: peek before compute -> %d (want -1), tiles recompute -> %d (want 0, all closed)' % (p_new - (1 << 32) if p_new >> 31 else p_new, n4))
+    E.w32(VPA + 8, 640); E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); p_vp = E.mu.reg_read(UC_X86_REG_EAX)
+    print('    viewport mismatch: peek -> %d (want -1)' % (p_vp - (1 << 32) if p_vp >> 31 else p_vp))
+    E.w32(VPA + 8, 1280); E.w32(S['occ_valid'], 0)
+    E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); pv = E.mu.reg_read(UC_X86_REG_EAX)
+    E.mu.mem_write(ZB, b'\x01\x00' * 0)
+    E.call(S['occ_sky_rects'], args=[VPA, RCD]); rv = E.mu.reg_read(UC_X86_REG_EAX)
+    print('    occ_valid=0: peek %d, occ_sky_rects %d (want -1, -1)' % (pv - (1 << 32) if pv >> 31 else pv, rv - (1 << 32) if rv >> 31 else rv))
     # #404: flare visibility in C (gpu_resolve.c vis_result / vis_poll) through the asm stub, with D3D's status call stubbed (stock code, not ours)
     vs = {'ready': True, 'cnt': 800}; keep = E.stubs[0x1810F0]
     def vget(a):
