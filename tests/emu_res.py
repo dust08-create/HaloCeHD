@@ -904,10 +904,10 @@ if 'tex_filter_hook' in S:
     get = lambda: sg((E.call(S['occ_sky_get'], args=[VPA, RCD + 0x200]), E.mu.reg_read(UC_X86_REG_EAX))[1])
     til = lambda: sg((E.call(S['occ_sky_tiles'], args=[RCD + 0x100]), E.mu.reg_read(UC_X86_REG_EAX))[1])
     n1 = get(); rect_1 = E.mem(RCD + 0x200, 16 * max(n1, 0))           # order A: the sky first, no clr_fix yet: it computes
-    E.mu.mem_write(ZB, b' ' * (OWc * OHc))                       # poison: everything closed; a recompute would now give 0
+    E.mu.mem_write(ZB, b'\x01\x00' * (OWc * OHc))                       # poison: everything closed; a recompute would now give 0
     n2 = til(); n3 = get(); rect_3 = E.mem(RCD + 0x200, 16 * max(n3, 0))   # clr_fix after it: cached; the sky again: cached
     E.w32(S['occ_win_id'], 41); n4 = til(); n5 = get()                  # order B: clr_fix first (computes, all closed -> 0), the sky hits it
-    for y in range(OHc): E.mu.mem_write(ZB + y * OWc * 2 + 256, b' ' * 256)   # open the right half again: only a recompute would see it
+    for y in range(OHc): E.mu.mem_write(ZB + y * OWc * 2 + 256, b'\0' * 256)   # open the right half again: only a recompute would see it
     n6 = get()
     E.w32(VPA + 8, 640); n7 = get()                                     # another viewport recomputes
     E.w32(VPA + 8, 1280); E.w32(S['occ_valid'], 0); n8 = get()
