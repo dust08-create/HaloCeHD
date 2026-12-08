@@ -12,6 +12,7 @@ Estimates are typical times x 1.3 (img319_job.TYPICAL_S, source and date there),
 #417: BEFORE the lease, the job is refused (rc 2, nothing sent) when its commands (seconds per command: ensure_build ~420, set_good ~155, to_game / scene-load ~612 worst cases; peek ~1.6, buttons ~1.8, poke ~0.7, health ~4, screenshot ~5 (fetch=true ~18), menu_path page1 ~130 typical x1.3, #446; settle/get/put 30: p95, #422)
 plus, with --restore, the restore (~620 s) do not fit the ticket time left to the job's soft end (the bridge's HW_JOB_SOFT: ticket budget 30 min + waivers, minus what the ticket used). The default per-command --budget (150 s)
 is no cause: a loader or deploy carries its own step deadline, but only up to that soft end, so a job that has 261 s of ticket left cannot run a ~612 s menu load (job 411): give the job its own small ticket slice or a waiver, not a bigger --budget.
+#529: the restore reserved with --restore is max(1.2 x p90, the largest) of the last 20 measured clean restores (agent/step_wall.tsv `restore` rows, else the hk-*restore* jobs of hw_log.jsonl; floor 200 s, ~620 s without data); a separate hk- restore job reserves nothing. A command priced above its own per-call --budget (default 150 s) REFUSES the job (rc 2, nothing sent, no lease; also at `--fit`: `REFUSED: per-call budget ... add --budget 900 before ensure_build`; sleep / keep / release / profile and the commands that set their own deadline in job mode (ensure_build, set_good, to_game, scene-load, rm, deploy_fault: read from hw.py) are exempt; each command is its own hw.py process with its own budget, so a long step does not shrink the next one's). Every price of one `--fit` report comes from one snapshot, so the verdict always matches the printed total. In a job one deploy step waits at most hw.DEPLOY_STEP_CAP_S (300 s), then ends Pending: `ensure_build again` attaches.
 --no-fit-check skips this check. With --restore the restore time is reserved: the commands' soft end is set that much earlier, so they cannot use it up.
 Job files are `<id>.json` in agent/jobs (a `.request.json` is never picked up). First button presses after a boot must follow `health` directly: a screenshot or idle gap lets the attract demo start and eats them.
 Every job ends with a cold reboot at the lease release (the bridge runs it after the job; it is not part of the commands above).
@@ -80,7 +81,10 @@ bad = IJ.scene_problem(hw, cmds, cmd_at)                                       #
 if bad: print('hw_cmds_job: refused: ' + bad, file=sys.stderr); sys.exit(2)
 if fit_only: sys.exit(0 if IJ.fit_report(hw, cmds, restore_tag, fit_ticket, cmd_at=cmd_at, continuation=at) else 2)   # #446: the same estimate and ledger as the check below; no lease, nothing sent
 fit_check = '--no-fit-check' not in argv
-bad = IJ.fit_problem(hw, cmds, restore_tag, hw.JOB_SOFT, cmd_at=cmd_at) if fit_check and not at else None
+bad = None
+if fit_check and not at:                                                       # #529: one pricing for both checks: the ticket time and the per-call --budget
+    _rows, _run, _link, _rest = IJ.fit_plan(hw, cmds, restore_tag, cmd_at)
+    bad = (IJ.time_problem(_run + _link, _rest, hw.JOB_SOFT - time.time()) if hw.JOB_SOFT is not None else None) or IJ.budget_refusal(hw, cmds, cmd_at, _rows)
 if bad:                                                                        # #417: before the lease: a job whose commands + restore cannot fit its ticket time is refused, not started
     print('hw_cmds_job: refused: ' + bad, file=sys.stderr); sys.exit(2)
 try:

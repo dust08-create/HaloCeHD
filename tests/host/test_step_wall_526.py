@@ -65,7 +65,7 @@ class Progress(unittest.TestCase):
             sl.begin(1, cmds[0]); clk.adv(50)
             doc = sl.progress('commands', 1, 'ensure_build tag=t1', sl.eta(1))
             self.assertEqual((doc['step'], doc['n'], doc['used_s'], doc['eta_s']), (1, 3, 50.0, 124.0))      # 150 - 50 run + 20 + 4
-            on_disk = json.load(open(os.path.join(ag, 'jobs', '526-x.progress.json')))
+            with open(os.path.join(ag, 'jobs', '526-x.progress.json'), encoding='utf-8') as f: on_disk = json.load(f)
             self.assertEqual(on_disk, doc)
             self.assertIsNone(make_log(ag, cmds, price=lambda c: 1 / 0)[0].eta(1))                         # an unpriced command: no ETA, no guess
 
