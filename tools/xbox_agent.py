@@ -95,7 +95,7 @@ from fr_log import Recorder
 
 # packet kinds the PC sends: one heard from any address but the console's is our own send looping back. 'K' is both the PC's code
 # poke and the console's crash report (from the console's address); without a local IPv4 (tx key '') only this list catches the loopback.
-OWN_KINDS = (b'H', b'C', b'P', b'M', b'W', b'U', b'L', b'X', b'Y', b'G', b'E', b'I', b'O', b'Q', b'Z', b'F', b'K')
+OWN_KINDS = (b'H', b'C', b'P', b'M', b'W', b'U', b'L', b'X', b'Y', b'G', b'E', b'I', b'O', b'Q', b'Z', b'F', b'K', b'D')
 
 BOOT_WARN_N, BOOT_WARN_S = 2, 30                 # #311: a deploy is suspect when more than this many boots answered, or the new build took longer than this (s) to come back
 class BootLog:
@@ -261,6 +261,8 @@ class Net:
                 s._notify('emerg', data[5:]); continue
             if k == b'z' and len(data) >= 9:                       # telem23 directory listing
                 s._notify('dir', (struct.unpack_from('<I', data, 5)[0], data[9:].decode('latin-1'))); continue
+            if k == b'd' and len(data) >= 13:                      # #517: delete reply (status, NTSTATUS)
+                s._notify('del', struct.unpack_from('<II', data, 5)); continue
             if k == b'g' and len(data) >= 17:
                 s.getq.put((struct.unpack_from('<IIi', data, 5), data[17:])); continue
             if k == b'f' and len(data) >= 16:                      # task 014: scene copy reply
@@ -435,185 +437,72 @@ def c_fetch_shots(a):
             import pngio; n = os.path.basename(pngio.shot_to_png(os.path.join(out, n))[0])
         got.append(n)
     f.quit(); return {'fetched': got, 'dir': out}
-def c_deploy_ftp(a):
-    """{'xbe': 'mod/builds/<tag>.xbe', 'ini': optional local ini, 'launch': true, 'wait_game': 180}
-    in game -> reboot -> dashboard FTP -> default.xbe (old one kept as default_prev.xbe) -> launch -> wait for telemetry"""
-    if not CFG['halo_dir']: raise RuntimeError('config.json halo_dir not set')
-    xbe = ppath(a['xbe']); assert os.path.exists(xbe), xbe
-    steps = []
-    if NET.online(4):
-        NET.cmd(5, 0); steps.append('reboot sent')
-        wait_until(lambda: not NET.online(3), 15, 0.5)
-    if not wait_until(ftp_up, float(a.get('wait_ftp', 120)), 3.0): raise RuntimeError('dashboard FTP never came up')
-    steps.append('ftp up')
-    d = CFG['halo_dir'].rstrip('/'); f = ftp(30)
-    names = [n.split('/')[-1] for n in f.nlst(d)]
-    if 'default.xbe' in names:
-        if 'default_prev.xbe' in names: f.delete(d + '/default_prev.xbe')
-        f.rename(d + '/default.xbe', d + '/default_prev.xbe'); steps.append('default.xbe -> default_prev.xbe')
-    with open(xbe, 'rb') as i: f.storbinary('STOR %s/default.xbe' % d, i)
-    rs = f.size(d + '/default.xbe'); steps.append('uploaded %d bytes' % rs)
-    if rs != os.path.getsize(xbe): raise RuntimeError('size mismatch after upload: %s vs %d' % (rs, os.path.getsize(xbe)))
-    if a.get('ini'):
-        with open(ppath(a['ini']), 'rb') as i: f.storbinary('STOR %s/halo_hd.ini' % d, i)
-        steps.append('ini uploaded')
-    f.quit()
-    with open(os.path.join(AG, 'deployed.txt'), 'w') as f: f.write('%s %s\n' % (datetime.datetime.now().isoformat(), a['xbe']))
-    if a.get('launch', True):
-        steps.append('launch: ' + json.dumps(c_launch({})))
-        ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)
-        steps.append('telemetry back' if ok else 'telemetry NOT back (needs a level loaded? check the screen)')
-    return {'steps': steps}
-# ---- #507: the game folder over the dashboard FTP (the telemetry 'Z' listing is one ~1000 B datagram with no paging, and there is no console delete) ----
-DASH_KEEP_FILES = ('default.xbe', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'default.tbn', 'fanart.jpg', 'icon.png')    # never removed (hw.py keeps the same list: tests/host/test_rm_507.py)
-DASH_KEEP_DIRS = ('maps', 'bink', 'xdemos', '_resources')                       # the game's own folders (any name is also refused when it is a directory)
-DASH_ARCHIVE = 'archive/console-1207'                                           # under the project folder: local only, never on GitHub
-def dash_refusal(name):
+# ---- #517: the game folder over the telemetry link: a paged listing, an archive of each file, then a delete (the console boots straight into dev.xbe: there is no dashboard FTP) ----
+RM_KEEP_FILES = ('default.xbe', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'default.tbn', 'fanart.jpg', 'icon.png')    # never removed (hw.py and src/dev/telem.c tl_rm keep the same: tests/host/test_rm_507.py)
+RM_KEEP_DIRS = ('maps', 'bink', 'xdemos', '_resources')                         # the game's own folders (a directory is also refused by the console)
+RM_ARCHIVE = 'archive/console-1207'                                             # under the project folder: local only, never on GitHub
+def rm_refusal(name):
     """why D:\\<name> may not be removed (None when it may): a bare file name only, none of the kept files, not a game folder"""
     if not isinstance(name, str) or not name.strip(): return 'empty name'
-    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name: return '%r: a bare file name in the game folder only' % name
+    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name or len(name) > 45 or not name.isascii(): return '%r: a bare file name in the game folder only' % name
     if name.lower().startswith('default'): return '%s starts with "default" (owner 12-07: anything with default stays)' % name
-    if name.lower() in DASH_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
-    if name.lower() in DASH_KEEP_DIRS: return '%s is a game folder' % name
+    if name.lower() in RM_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
+    if name.lower() in RM_KEEP_DIRS: return '%s is a game folder' % name
     return None
-def dash_isdir(f, path):
-    try: f.cwd(path); return True
-    except ftplib.error_perm: return False
-    finally:
-        try: f.cwd('/')
-        except Exception: pass
-def dash_find_dir(f, depth=4, cap=400):
-    """FTP paths of ALL folders holding dev.xbe and good.xbe: breadth first from the FTP root (the dashboard's drive letters), at most `cap` folders looked at"""
-    q, seen, found = [('', 0)], 0, []
-    while q and seen < cap:
-        p, dp = q.pop(0); seen += 1
-        try: names = [n.split('/')[-1] for n in f.nlst(p or '/')]
-        except ftplib.error_perm: continue
-        low = {n.lower() for n in names}
-        if 'dev.xbe' in low and 'good.xbe' in low: found.append(p or '/'); continue
-        if dp >= depth: continue
-        for n in names:
-            c = p.rstrip('/') + '/' + n
-            if n not in ('.', '..') and dash_isdir(f, c): q.append((c, dp + 1))
-    return found
-def dash_entries(f, path):
-    """[[name, size, 'f'|'d']] of an FTP folder, sorted; a file whose SIZE fails has size None (unknown: never deletable)"""
-    out = []
-    for n in sorted(x.split('/')[-1] for x in f.nlst(path)):
-        c = path.rstrip('/') + '/' + n
-        if n in ('.', '..'): continue
-        if dash_isdir(f, c): out.append([n, None, 'd']); continue
-        try: sz = f.size(c)
-        except ftplib.Error: sz = None
-        out.append([n, sz, 'f'])
-    return out
-def dash_norm_dir(d):
-    """'/E/Games/Halo' from any spelling; ValueError for a '..' component"""
-    if d is None: return None
-    d = str(d).replace('\\', '/').strip()
-    if any(x == '..' for x in d.split('/')): raise ValueError('dir %r: no ..' % d)
-    return '/' + d.strip('/') if d.strip('/') else None
-def dash_known_dir(a):
-    """the game folder known BEFORE the reboot: dir= of the call, config halo_dir, else the last folder this agent found (agent/dash_dir.txt); None when none"""
-    d = a.get('dir') or CFG['halo_dir']
-    if not d:
-        try:
-            with open(os.path.join(AG, 'dash_dir.txt')) as fh: d = fh.read().strip()
-        except OSError: d = None
-    return dash_norm_dir(d)
-def dash_wait(wait_s, went_silent, game_polls=3):
-    """#517: after the reboot command, wait for the dashboard FTP, but fail fast with the true reason when the console is back IN THE GAME instead (job 507-b, 12-07: the cold reboot
-    was followed 5 s later by BOOT #2 presents=25, the game answered the whole 120 s, FTP never came up). The dashboard sends no telemetry, so a heard datagram (game_polls polls in a row,
-    ~3 s apart) after the reboot means the game is up. Returns None when the FTP is up, else the reason text."""
-    t0 = time.time(); heard = 0
-    while time.time() - t0 < wait_s:
-        if ftp_up(): return None
-        heard = heard + 1 if NET.online(3) else 0
-        if heard >= game_polls:
-            return ('the console is back in the game, not at the dashboard: telemetry answers %.0f s after the reboot command%s and the dashboard FTP is not up (a cold reboot now boots the game; '
-                    'the reboot-to-dashboard route does not work on this console state: no dashboard access from here, the owner reaches it by hand)'
-                    % (time.time() - t0, '' if went_silent else ' (the game never went silent: the reboot command may not have run)'))
-        time.sleep(1.0)
-    return 'dashboard FTP never came up (the console did not reach the dashboard)'
-def dash_session(a, work):
-    """reboot to the dashboard (as c_deploy_ftp does), run work(ftp, dir, res) over FTP, then ALWAYS try to start dev.xbe again and wait for the telemetry, whatever went wrong after the
-    reboot. The folder is taken from dir= / halo_dir / agent/dash_dir.txt before the reboot, else found over FTP. One reboot for the whole list. An error is raised after the relaunch, with what was done."""
-    steps, res, err, f = [], {}, None, None
-    d = dash_known_dir(a); rebooted = False
-    if NET.online(4):
-        NET.cmd(5, 0); rebooted = True; steps.append('reboot sent'); went_silent = wait_until(lambda: not NET.online(3), 15, 0.5)
-    in_game = False
-    try:
-        if rebooted:
-            why = dash_wait(float(a.get('wait_ftp', 120)), went_silent)          # #517: the telemetry answering again = the console is in the game, not at the dashboard
-            if why: in_game = why.startswith('the console is back in the game'); raise RuntimeError(why)
-        elif not wait_until(ftp_up, float(a.get('wait_ftp', 120)), 3.0): raise RuntimeError('dashboard FTP never came up (the console did not reach the dashboard)')
-        steps.append('ftp up'); f = ftp(30)
-        if not d:
-            found = dash_find_dir(f)
-            if not found: raise RuntimeError('halo_dir not found: no folder under the FTP root holds dev.xbe and good.xbe')
-            if len(found) > 1: raise RuntimeError('halo_dir ambiguous: %s all hold dev.xbe and good.xbe: pass dir=' % ', '.join(found))
-            d = found[0]
-            try:
-                with open(os.path.join(AG, 'dash_dir.txt'), 'w') as fh: fh.write(d + '\n')
-            except OSError: pass
-        res['dir'] = d; res['halo_dir_set'] = bool(CFG['halo_dir'])
-        work(f, d, res)
-    except Exception as e: err = e
-    finally:
-        try:
-            if f: f.quit()
-        except Exception: pass
-    if in_game: steps.append('no relaunch: the game is already running (telemetry heard)')
-    elif d:
-        try:
-            steps.append('launch: ' + json.dumps(c_launch({'xbe': d + '/dev.xbe'})))
-            ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)
-            steps.append('telemetry back' if ok else 'telemetry NOT back (check the screen)')
-        except Exception as e: steps.append('LAUNCH FAILED: %r (the console is on the dashboard: launch dev.xbe by hand)' % (e,))
-    else: steps.append('CONSOLE LEFT AT THE DASHBOARD: the game folder is unknown: launch dev.xbe by hand' if rebooted else 'no relaunch: the game folder is unknown')
-    res['steps'] = steps
-    if err: raise RuntimeError('%s | done: %s' % (err, json.dumps(res)))
-    return res
-def c_dash_ls(a):
-    """{'path': optional FTP folder, 'dir': optional game folder}: full listing of the game folder (or `path`) over the dashboard FTP; without dir and halo_dir the folder is found
-    (`dir` in the result = the value for config.json halo_dir). Reboots to the dashboard and starts dev.xbe again."""
-    if '..' in str(a.get('path') or '').replace('\\', '/').split('/'): raise ValueError('path: no ..')
-    dash_known_dir(a)                                                                   # a bad dir= is refused before the reboot
-    def work(f, d, res): res['path'] = a.get('path') or d; res['entries'] = dash_entries(f, res['path']); res['count'] = len(res['entries'])
-    return dash_session(a, work)
-def c_dash_rm(a):
-    """{'names': [bare names], 'dir': optional}: for each name: SIZE, RETR into DASH_ARCHIVE (project folder), the local size must equal the FTP size, only then DELE. A refused name (dash_refusal),
-    a directory, a missing file or a size mismatch is left alone and says why. All names are checked BEFORE the reboot; one reboot for the list."""
+def dir_all(path='', timeout=4, pages=200):
+    """every entry [name, size, 'f'|'d'] of a console folder, as many 'Z' pages as it takes (#517: the console sends whole entries from `skip` on; status 0 = the reply was full, 0x80000006 = the end).
+    A console build without the skip count answers the first page again: that is an error here, never an endless loop. Returns (entries, last status, pages)."""
+    ents, seen, st = [], set(), 0
+    for pg in range(pages):
+        got = None
+        for _ in range(2):                                                    # a lost datagram: ask once more
+            NET.send(b'Z' + path.encode('latin-1') + b'\0' + struct.pack('<I', len(ents)))
+            got = NET.wait('dir', lambda d: True, timeout)
+            if got is not None: break
+        if got is None: raise RuntimeError('no reply to the listing of %r (after %d entries)' % (path, len(ents)))
+        st, txt = got; lines = [l.split('\t') for l in txt.split('\n') if l]
+        if any(l[0] in seen for l in lines if len(l) == 3): raise RuntimeError('the console lists the same entries again: its build has no listing offset (#517): deploy a build with it')
+        for l in lines:
+            if len(l) == 3: seen.add(l[0]); ents.append(l)
+        if st & 0x80000000 or not lines: return ents, st & 0xFFFFFFFF, pg + 1
+    raise RuntimeError('listing of %r not finished after %d pages' % (path, pages))
+def c_rm(a):
+    """{'names': [bare names]}: for each name in the console's game folder: its size from the listing, download over 'G' into RM_ARCHIVE (project folder), the local size must equal the listed
+    size, only then the console's 'D' delete, then the listing again must not show it. A refused name (rm_refusal) stops everything before anything is sent; a directory, a missing or empty
+    file or a size mismatch is left alone and says why. No reboot."""
     names = a.get('names') or []
     if isinstance(names, str): names = [x for x in names.split(',') if x]
     if not names or len(names) > 60: raise ValueError('names: 1..60 bare file names')
     for n in names:
-        why = dash_refusal(n)
+        why = rm_refusal(n)
         if why: raise ValueError('refused, nothing sent: ' + why)
-    adir = ppath(DASH_ARCHIVE); dash_known_dir(a)                                       # a bad dir= is refused before the reboot
-    def work(f, d, res):
-        res['files'] = []; have = {x.split('/')[-1].lower(): x.split('/')[-1] for x in f.nlst(d)}
-        if 'dev.xbe' not in have or 'good.xbe' not in have:                              # the folder is not the game folder: nothing is deleted in it
-            raise RuntimeError('%s does not hold dev.xbe and good.xbe: not the game folder, nothing deleted' % d)
-        for n in names:
-            r = {'name': n, 'deleted': False}; res['files'].append(r); real = have.get(n.lower()); remote = d.rstrip('/') + '/' + (real or n)
-            if not real: r['skipped'] = 'not in the folder'; continue
-            if dash_isdir(f, remote): r['skipped'] = 'a directory'; continue
-            try: size = f.size(remote)
-            except ftplib.Error as e: r['skipped'] = 'SIZE failed: %s' % e; continue
-            if not size: r['skipped'] = 'FTP size %r (empty or unknown): not archived, not deleted' % (size,); continue
-            buf = io.BytesIO(); f.retrbinary('RETR ' + remote, buf.write); data = buf.getvalue(); r['ftp_size'] = size; r['archived_bytes'] = len(data)
-            if len(data) != size: r['skipped'] = 'archive size %d != FTP size %d: not deleted' % (len(data), size); continue
-            os.makedirs(adir, exist_ok=True); part = os.path.join(adir, real + '.part')
-            with open(part, 'wb') as o: o.write(data)
-            if os.path.getsize(part) != size: r['skipped'] = 'local file %d B != FTP size %d: not deleted' % (os.path.getsize(part), size); continue
-            dest, k = os.path.join(adir, real), 0
-            while os.path.exists(dest) and os.path.getsize(dest) != size: k += 1; dest = os.path.join(adir, '%s.%d' % (real, k))      # an older copy of another size stays: this one gets a numeric suffix
-            os.replace(part, dest); r['archive'] = DASH_ARCHIVE + '/' + os.path.basename(dest)
-            f.delete(remote); r['deleted'] = True
-        res['remaining'] = [e[0] for e in dash_entries(f, d)]
-    return dash_session(a, work)
+    need_console(); adir = ppath(RM_ARCHIVE); ents = dir_all('')[0]; have = {e[0].lower(): e for e in ents}; out = {'files': []}
+    if 'dev.xbe' not in have or 'good.xbe' not in have: raise RuntimeError('the listing has no dev.xbe and good.xbe: not the game folder, nothing deleted')
+    for n in names:
+        r = {'name': n, 'deleted': False}; out['files'].append(r); e = have.get(n.lower())
+        if not e: r['skipped'] = 'not in the folder'; continue
+        if e[2] != 'f': r['skipped'] = 'a directory'; continue
+        real = e[0]; size = int(e[1]); r['listed_size'] = size
+        if not size: r['skipped'] = 'size 0: not archived, not deleted'; continue
+        os.makedirs(adir, exist_ok=True); part = os.path.join(adir, real + '.part')
+        try: download_or_release(real, part, 600)
+        except Exception as ex: r['skipped'] = 'archive download failed: %s: not deleted' % ex; continue
+        got = os.path.getsize(part); r['archived_bytes'] = got
+        if got != size: r['skipped'] = 'archive size %d != listed size %d: not deleted' % (got, size); continue
+        dest, k = os.path.join(adir, real), 0
+        while os.path.exists(dest) and os.path.getsize(dest) != size: k += 1; dest = os.path.join(adir, '%s.%d' % (real, k))      # an older copy of another size stays: this one gets a numeric suffix
+        os.replace(part, dest); r['archive'] = RM_ARCHIVE + '/' + os.path.basename(dest)
+        NET.send(b'D' + real.encode('latin-1') + b'\0'); rep = NET.wait('del', lambda d: True, 5)
+        if rep is None: r['skipped'] = 'no reply to the delete (this console build has no delete (#517)?): archived, not known deleted'; continue
+        if rep[0]: r['skipped'] = 'the console refused the delete: status %d (1 bad name, 2 kept, 3 open failed, 4 delete refused), NTSTATUS 0x%08X' % (rep[0], rep[1]); continue
+        r['deleted'] = True
+    out['remaining'] = [e[0] for e in dir_all('')[0]]
+    for r in out['files']:
+        if r['deleted'] and r['name'].lower() in {x.lower() for x in out['remaining']}: r['deleted'] = False; r['skipped'] = 'still listed after the delete'
+    out['count'] = len(out['remaining'])
+    bad = [r['name'] for r in out['files'] if not r['deleted']]
+    if bad: out['not_deleted'] = bad
+    return out
 def c_restart(a):
     log('restart requested'); time.sleep(0.5)
     if os.environ.get('HALO720_SUPERVISED'): os._exit(3)               # agent_supervisor.pyw starts it again (new code)
@@ -1045,8 +934,11 @@ def download(name, local, window=GET_WINDOW, limit=600, stall=GET_STALL_S):
     dt = time.time() - t0
     return {'name': name, 'local': local, 'bytes': len(data), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01)), 'window': window}
 def c_dir(a):
-    """{'path': '\\Device\\Harddisk0\\Partition1\\Games'} (or relative to the game folder): directory listing"""
-    need_console(); NET.send(b'Z' + a.get('path', '').encode('latin-1') + b'\0')
+    """{'path': '\\Device\\Harddisk0\\Partition1\\Games'} (or relative to the game folder): directory listing; 'all': true pages through the whole folder (#517; one page is ~1000 B, 'skip' starts later)"""
+    need_console()
+    if a.get('all'):
+        ents, st, pages = dir_all(a.get('path', ''), a.get('timeout', 4)); return {'status': hex(st), 'entries': ents, 'pages': pages}
+    NET.send(b'Z' + a.get('path', '').encode('latin-1') + b'\0' + (struct.pack('<I', int(a['skip'])) if a.get('skip') else b''))
     r = NET.wait('dir', lambda d: True, a.get('timeout', 4))
     if r is None: raise RuntimeError('no reply')
     st, txt = r

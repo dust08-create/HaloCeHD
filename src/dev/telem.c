@@ -323,6 +323,7 @@ static void tl_pong(struct ws_sockaddr_in *to);
 static void tl_get(u8 *buf, s32 n);
 static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static void tl_dir(u8 *buf, s32 n, struct ws_sockaddr_in *to);
+static void tl_rm(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static u32 tl_readable(u32 addr, u32 len);
 static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to);
 /* ---- Code poke. The stock image's code is read-only: .text VA 0x11000..0x180E40 (XBE flags 0x16 = executable, not writable) and
@@ -441,6 +442,9 @@ static void tl_poll(void)
         } else if (buf[4] == 'Z' && n >= 6) {    /* 'Z' path -> 'z' u32 status + "name\tsize\tattr\n"... (<= 1000 bytes) */
             if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
             if (tl_rep) tl_dir(buf, n, &from);
+        } else if (buf[4] == 'D' && n >= 6) {    /* 'D' name -> 'd' u32 status, u32 NTSTATUS: delete D:\<name> (#517; tl_rm keeps the boot files) */
+            if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
+            if (tl_rep) tl_rm(buf, n, &from);
         } else if (buf[4] == 'G' && n >= 10) {
             if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
             tl_get(buf, n);
@@ -703,27 +707,31 @@ void telem_input(u8 *st, u32 port)
 /* PC 'G' <u32 offset> <name>: read up to 1024 bytes of D:\<name> -> 'g' u32 offset, u32 size, s32 status, data */
 typedef s32 (KS *k_qdir_t)(void *, void *, void *, void *, struct tl_iosb *, void *, u32, u32, void *, u32);
 static void tl_dir(u8 *buf, s32 n, struct ws_sockaddr_in *to)
-{
-    char nm[112]; u32 i, k = 9, first = 1; void *h = 0; s32 r; struct tl_iosb io; u8 *rep = tl_rep;
+{   /* #517: 'Z' path\0 [u32 skip]: the entries from number `skip` on, whole entries only (a cut entry would break the paging). status 0 = more may follow (the reply was full), 0x80000006 = the end */
+    char nm[112]; u32 i, k = 9, first = 1, idx = 0, skip = 0, full = 0; void *h = 0; s32 r; struct tl_iosb io; u8 *rep = tl_rep;
     static u8 dbuf[1024];
     for (i = 0; i < 110u && (s32)(5 + i) < n && buf[5 + i]; i++) nm[i] = (char)buf[5 + i];
     nm[i] = 0;
+    if ((s32)(5 + i + 5) <= n) skip = *(u32 *)(buf + 6 + i);
     r = tl_fopen2(nm, &h, 0x00100001u, 1, 0x21);              /* FILE_LIST_DIRECTORY | SYNCHRONIZE, open, directory + sync */
-    while (r >= 0 && k < 1000u) {
+    while (r >= 0 && !full) {
         u8 *e = dbuf; u32 nl;
         r = ((k_qdir_t)kx_export(207))(h, 0, 0, 0, &io, dbuf, sizeof dbuf, 1, 0, first);   /* FileDirectoryInformation */
         first = 0;
         if (r < 0) break;
         for (;;) {
             nl = *(u32 *)(e + 60);
-            for (i = 0; i < nl && k < 1000u; i++) rep[k++] = e[64 + i];
-            if (k < 1012u) {
-                u32 sz = *(u32 *)(e + 40), at = *(u32 *)(e + 56), d;
+            if (idx >= skip) {
+                u32 sz, at, d, m = 0; char t[12];
+                if (k + nl + 16u > 1020u) { full = 1; break; }       /* this one does not fit whole: the PC asks again from here */
+                for (i = 0; i < nl; i++) rep[k++] = e[64 + i];
+                sz = *(u32 *)(e + 40); at = *(u32 *)(e + 56);
                 rep[k++] = '\t';
-                { char t[12]; u32 m = 0; d = sz; do { t[m++] = (char)('0' + d % 10u); d /= 10u; } while (d && m < 11u); while (m) rep[k++] = (u8)t[--m]; }
+                d = sz; do { t[m++] = (char)('0' + d % 10u); d /= 10u; } while (d && m < 11u); while (m) rep[k++] = (u8)t[--m];
                 rep[k++] = '\t'; rep[k++] = (at & 0x10u) ? 'd' : 'f'; rep[k++] = '\n';
             }
-            if (!*(u32 *)e || k >= 1000u) break;
+            idx++;
+            if (!*(u32 *)e) break;
             e += *(u32 *)e;
         }
     }
@@ -785,6 +793,34 @@ static s32 tl_rename(void *h, const char *to, u32 replace)
     return ((k_setinfo_t)kx_export(226))(h, &io, &ri, 16, 10);  /* NtSetInformationFile, FileRenameInformation */
 }
 static void tl_unlink(void *h) { struct tl_iosb io; u32 del = 1; ((k_setinfo_t)kx_export(226))(h, &io, &del, 1, 13); }   /* FileDispositionInformation: delete on close */
+/* #517: 'D' name\0 -> 'd' u32 st, u32 NTSTATUS. Deletes the FILE D:\<name> (delete on close): a bare name only, never the boot chain, config or the game's own files or folders (the PC checks the same list: tools/hw.py
+ * FTP_KEEP_*). st 0 ok, 1 bad name, 2 kept, 3 open failed (not there / a directory / in use), 4 delete refused. A file tl_get holds open is closed first. */
+static void tl_rm(u8 *buf, s32 n, struct ws_sockaddr_in *to)
+{
+    static const char *const keep[] = { "dev.xbe", "good.xbe", "test.xbe", "halo_hd.ini", "h720boot.flg", "crash.log", "fanart.jpg", "icon.png", "maps", "bink", "xdemos", "_resources", 0 };
+    char nm[48], lc[48]; u32 i, j, st = 0; s32 r = 0; void *h = 0; u8 *rep = tl_rep; struct tl_iosb io;
+    for (i = 0; i < 46u && (s32)(5 + i) < n && buf[5 + i]; i++) {
+        char c = (char)buf[5 + i];
+        if (c < 0x20 || c > 0x7e || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') st = 1;
+        nm[i] = c; lc[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+    }
+    nm[i] = 0; lc[i] = 0;
+    if (!i || nm[0] == '.' || ((s32)(5 + i) < n && buf[5 + i])) st = 1;          /* empty, a leading dot, or longer than 45 */
+    if (!st) {
+        static const char dflt[] = "default";
+        for (j = 0; j < 7u && lc[j] == dflt[j]; j++) ;
+        if (j == 7u) st = 2;                                                       /* default.xbe, default.tbn and anything else starting with "default" */
+        for (j = 0; !st && keep[j]; j++) { const char *q = keep[j]; for (i = 0; lc[i] && lc[i] == q[i]; i++) ; if (!lc[i] && !q[i]) st = 2; }
+    }
+    if (!st) {
+        if (tl_gh) { ((k_close_t)kx_export(187))(tl_gh); tl_gh = 0; tl_gcur[0] = 0; }
+        r = tl_fopen(nm, &h, 0x00110000u, 1);                                      /* DELETE | SYNCHRONIZE, open existing, non-directory file */
+        if (r < 0) st = 3;
+        else { u32 del = 1; r = ((k_setinfo_t)kx_export(226))(h, &io, &del, 1, 13); if (r < 0) st = 4; ((k_close_t)kx_export(187))(h); }
+    }
+    *(u32 *)rep = TL_MAGIC; rep[4] = 'd'; *(u32 *)(rep + 5) = st; *(u32 *)(rep + 9) = (u32)r;
+    tl_send(rep, 13, to);
+}
 /* rename the open file h over dst (replace). If the kernel refuses the replace with a NAME COLLISION (0xC0000035, only that): delete
  * the destination and rename without replace (*via = 1). The status (of the retry when there was one). */
 static s32 tl_rename_over(void *h, const char *dst, u32 *via)
