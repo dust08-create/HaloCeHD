@@ -228,7 +228,7 @@ class LoadPrices(Base):
         s.assertEqual(s.price('to_game', 'c40'), 180.0); s.assertEqual(IJ.command_s(hw, ['--budget', '600', 'to_game', 'c40'], 2), 180.0)
 
     def test_a_scene_is_priced_from_its_scenes_map_and_never_below_the_floor_or_above_the_cap(s):
-        s.walls('scene', 'c40', 'menu', [20, 20, 20]); s.assertEqual(s.price('scene-load', 'battle1'), IJ.LOAD_FLOOR_S)
+        s.walls('scene', 'c40', 'menu', [20, 20, 20]); s.walls('to_game', 'c40', 'menu', [20, 20, 20]); s.assertEqual(s.price('scene-load', 'battle1'), IJ.LOAD_FLOOR_S)
         s.walls('to_game', 'a10', 'menu', [9999] * 5); s.assertEqual(s.price('to_game', 'a10'), hw.to_game_step_s(100, 'menu'))
 
     def test_unreadable_bytes_and_nan_inf_rows_do_not_spoil_the_price(s):

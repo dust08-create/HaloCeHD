@@ -159,20 +159,7 @@ def load_wall_s(hw, kind, m, worst):
     """#480: (s, why) the fit check prices one `to_game` / `scene` (scene-load = scene-prepare) of map `m` at: the p90 of the last LOAD_LAST_N finished loads via the menus (via `menu` or, #579, `highlight`) of that map
     (agent/load_wall.tsv in hw.AG, written by hw.to_game / hw.scene_prepare: iso, kind, map, via, wall s; unreadable bytes replaced, nan / inf / non-positive rows skipped), floored at LOAD_FLOOR_S and never above `worst` (the step deadline); fewer than LOAD_MIN_N samples,
     no map or no file: `worst`. The step deadline stays the run-time cap (hw._step_deadline), so a slower load is stopped by it, never by the estimate"""
-    rows = []
-    try:
-        with open(os.path.join(hw.AG, 'load_wall.tsv'), errors='replace') as f:           # (the writer's own path: hw._load_wall_note)
-            for ln in f:
-                p = ln.rstrip('\n').split('\t')
-                if len(p) >= 5 and p[1] == kind and p[2] == m and p[3] in ('menu', 'highlight'):
-                    try: v = float(p[4])
-                    except ValueError: continue
-                    if math.isfinite(v) and v > 0: rows.append(v)
-    except (OSError, TypeError): pass
-    rows = rows[-LOAD_LAST_N:]
-    if not m or len(rows) < LOAD_MIN_N: return worst, 'worst case %.0f s (%d %s loads of %s on record, %d needed)' % (worst, len(rows), kind, m or '?', LOAD_MIN_N)
-    w = sorted(rows); p = w[min(len(w) - 1, int(math.ceil(LOAD_PCT * len(w))) - 1)]
-    return min(worst, max(LOAD_FLOOR_S, p)), 'p90 %.0f s of the last %d %s loads of %s (median %.0f s, max %.0f s), floor %.0f s, worst case %.0f s' % (p, len(w), kind, m, w[len(w) // 2], w[-1], LOAD_FLOOR_S, worst)
+    return hw.load_wall_s(kind, m, worst)                                          # #597: the function itself lives in hw.py (the run-time check calls it too: hw.to_game_price_s)
 
 
 def scene_table(hw):
@@ -408,12 +395,17 @@ def ensure_prices(hw, cmds, cmd_at=lambda c: 0, state=False):
 
 
 def load_price(hw, c, k=0):
-    """#480: (s, why) of a to_game / scene-load / scene-prepare command: the p90 of the measured walls of its map (load_wall_s), else the step deadline (the run-time cap, the old price)"""
-    n = c[k]; worst = hw.to_game_step_s(100, 'menu') + (0 if n == 'to_game' else 3 * hw.cmd_s(10))
+    """#480 / #597: (s, why) of a to_game / scene-load / scene-prepare command: the p90 of the measured walls of its map (load_wall_s), else the step deadline (the run-time cap, the old price).
+    #597: a to_game is priced by hw.to_game_price_s, the SAME function the run-time up-front check calls (via=highlight / pc as given, else the dearer menu price, which covers the highlight's
+    fall-back and the auto path); a scene is never priced below the to_game it runs (so the run-time refusal of that to_game cannot fire for a job the fit passed)"""
+    n = c[k]
     if n == 'to_game':
-        m = _first_arg(c, k, 'map'); return load_wall_s(hw, 'to_game', hw.short(m) if m else None, worst)
+        m = _first_arg(c, k, 'map'); v = _arg(c, k, 'via'); return hw.to_game_price_s(m, v if v in ('highlight', 'pc') else 'menu')
+    worst = hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
     tab = scene_table(hw) or {}; nm = _first_arg(c, k, 'name'); m = (tab.get(nm) or {}).get('map') if nm else None
-    return load_wall_s(hw, 'scene', hw.short(m) if m else None, worst)
+    sc = load_wall_s(hw, 'scene', hw.short(m) if m else None, worst)
+    tg = hw.to_game_price_s(m, 'menu') if m else (0.0, '')
+    return (tg[0], tg[1] + ' (the to_game inside it)') if tg[0] > sc[0] else sc
 
 
 def command_s(hw, c, k=0):
