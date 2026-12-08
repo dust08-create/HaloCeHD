@@ -971,7 +971,7 @@ fn sizes_present_outputs_are_byte_identical() {
     assert!(!o.lines.iter().any(|l| l.contains("no size evidence")), "{:?}", o.lines);
     let d = check::load(&t).expect("load");
     let cards = check::all_cards(&d).expect("cards");
-    assert!(!cards.is_empty());
+    assert!(cards.len() > 1, "{} cards", cards.len());
     for (m, text) in cards {
         let disk = py::newlines(&std::fs::read_to_string(t.join(format!("docs/codemap/cards/{m}.md"))).expect("card"));
         assert_eq!(disk, text, "card {m}");
@@ -1000,7 +1000,7 @@ fn no_sizes_file_is_no_size_evidence() {
     assert!(errs.iter().all(|l| l.contains("note")), "{errs:?}");
     let d = check::load(&t).expect("load");
     let cards = check::all_cards(&d).expect("cards");
-    assert!(!cards.is_empty());
+    assert!(cards.len() > 1, "{} cards", cards.len());
     for (m, text) in &cards {
         assert!(text.contains("Release cave: n/a (includes alignment)."), "{m}");
         let disk = py::newlines(&std::fs::read_to_string(t.join(format!("docs/codemap/cards/{m}.md"))).expect("card"));
