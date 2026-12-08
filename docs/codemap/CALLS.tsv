@@ -633,6 +633,7 @@ gov_frame	gov_can_rest
 gov_frame	gov_gpu_est
 gov_frame	gov_gpu_evidence
 gov_frame	gov_phase_us
+gov_frame	gov_reset
 gov_frame	gov_sb_can
 gov_frame	gov_sb_go
 gov_frame	gov_sig

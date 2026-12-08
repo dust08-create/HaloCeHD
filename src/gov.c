@@ -5,7 +5,7 @@
  *
  * Per frame (gov_frame, from the asm gov_step): the frame's CPU busy time (frame - every wait), the
  * CPU time spent waiting on the GPU, the GPU span (window begin -> Present, frame-2; 0 = unknown), the
- * target frame time (the mode's FRAME RATE) and 'active' (0 = menu / loading: frozen). Also, written
+ * target frame time (the mode's FRAME RATE) and 'active' (0 = loading: frozen; the main menu is governed, reset at each menu <-> map boundary, D-arch-156). Also, written
  * by the asm side:
  *   gov_meter[lever]  CPU us per frame of OUR extra work behind a CPU lever (light per-draw clip), measured
  *                     directly; [0] = the culler's total (governor M0: no lever behind it any more, GL_OCC reserved -
@@ -54,6 +54,8 @@
  * CPU-bound with GPU headroom (no resolution cut traded for its GPU fill; a step that leaves the frame GPU-bound is reverted).
  * Extending: a lever = an entry in gl[] (kind, linked phases, visual cost, max) + the asm that applies gov_lv[i];
  * GK_RES-style continuous levers with their own model get a case in gov_cont_*. */
+#include "stock/stock.h"                 /* STK_MAP_TYPE */
+void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
 #define GL_OCC   0                        /* Reserved culler-lever slot. Keep the index for the CPU meter and telemetry;
  * the culler remains enabled independently of governor pressure. */
 #define GL_LTRI  1                        /* light per-draw clip: 1 multi-rect off, 2 triangle clip off */
@@ -1145,11 +1147,14 @@ static u32 gov_windows;                  /* telem: windows closed (a decision wa
 #ifdef PLAYTEST
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);   /* frame-time ring for state.txt (playtest.c) */
 #endif
+static u32 gov_ui_map;                   /* the last frame's map was the UI map (main menu) */
 void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 {
     PF_GOV_SCOPE();                                                      /* the governor's own CPU (pf.c PQ_GOV) */
     FR_SCOPE(gov_frame);
     u32 i, cpu, gpu, gw, lim, bn, over, under, sbmem;
+    { u32 ui = *(volatile u16 *)STK_MAP_TYPE == 2u;                      /* D-arch-156: the menu is governed, but never shares learning with a map */
+      if (ui != gov_ui_map) { gov_ui_map = ui; gov_reset(); } }
     pf_frame(frame_us, cpu_us, gpu_wait_us, active);                     /* close the frame's attribution buckets */
 #ifdef PLAYTEST
     pt_frame(frame_us, cpu_us, gpu_us);
@@ -1519,7 +1524,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
 }
 #endif
 
-/* governor back to the boot state (tests; map changes could use it too) */
+/* governor back to the boot state: at every main menu <-> map boundary (gov_frame, D-arch-156) and in tests */
 void gov_reset(void)
 {
     u32 i, k;
