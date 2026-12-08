@@ -82,7 +82,7 @@ static u8 fx_dbuf[2048] __attribute__((aligned(8)));                   /* direct
 static void fx_note(s32 st) { fx_last = (u32)st; if ((u32)st == ST_CORRUPT1 || (u32)st == ST_CORRUPT2) fx_corrupt = 1; }
 static u32 fx_len(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
 static void fx_hex(u8 *d, u32 v) { u32 i; for (i = 0; i < 8u; i++) d[i] = (u8)"0123456789ABCDEF"[v >> (28u - 4u * i) & 15u]; }
-static u32 fx_crc(const u8 *p, u32 n)
+static u32 __attribute__((target("no-sse,no-mmx"))) fx_crc(const u8 *p, u32 n)   /* integer only on purpose: hang.c's clock ISR (hg_save, no FPU state saved) calls it (#594) */
 {
     u32 c = 0xFFFFFFFFu, i, k;
     for (i = 0; i < n; i++) { c ^= p[i]; for (k = 0; k < 8u; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }

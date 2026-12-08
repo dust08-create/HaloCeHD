@@ -244,12 +244,6 @@ struct hg_rec {
     u32 bc[HR_BC];                          /* g_bc raw (the newest entry has the highest frame; tools/crashlog.py orders it) */
 };
 static u32 *hg_pg, hg_nest;
-static u32 hg_crc(const u8 *p, u32 n)      /* CRC-32 (fx_crc's, bit for bit): the ISR's own, so the fire path never leaves this file's no-sse / no-mmx region */
-{
-    u32 c = 0xFFFFFFFFu, i, k;
-    for (i = 0; i < n; i++) { c ^= p[i]; for (k = 0; k < 8u; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
-    return ~c;
-}
 static void hg_save(void)
 {
     struct hg_rec *r; const u32 *f = (const u32 *)hg_isp, *s; u32 i; const u8 *e;
@@ -276,7 +270,7 @@ static void hg_save(void)
     }
     if (bg_tag) for (i = 0; i < 23u && bg_tag[i] && bg_tag[i] != ')'; i++) r->tag[i] = bg_tag[i];
     if (hg_bcp) for (i = 0; i < HR_BC; i++) r->bc[i] = hg_bcp[i];
-    hg_pg[1] = sizeof *r; hg_pg[2] = hg_crc((const u8 *)r, sizeof *r); hg_pg[0] = HR_MAGIC;
+    hg_pg[1] = sizeof *r; hg_pg[2] = fx_crc((const u8 *)r, sizeof *r);          /* (fx_crc is declared no-sse / no-mmx: the ISR saves no FPU state) */ hg_pg[0] = HR_MAGIC;
 }
 /* ---- the D:\crashes two-slot writer (moved from pt_crash.c, #321 / #323: the one proven on hardware and on the simulated volume), shared by the playtest stop record and the hang record ---- */
 #define HG_DIR "\\??\\D:\\crashes"
@@ -367,7 +361,7 @@ static void hg_page_arm(void)             /* Present 600, and a retry while a D:
     }
     hg_pend = 0;
     if (hg_pg[0] != HR_MAGIC) return;
-    if (hg_pg[1] != sizeof(struct hg_rec) || hg_crc((const u8 *)(hg_pg + 4), sizeof(struct hg_rec)) != hg_pg[2]) hg_pg[0] = 0;   /* torn: not read again */
+    if (hg_pg[1] != sizeof(struct hg_rec) || fx_crc((const u8 *)(hg_pg + 4), sizeof(struct hg_rec)) != hg_pg[2]) hg_pg[0] = 0;   /* torn: not read again */
     else if (hg_report((const struct hg_rec *)(hg_pg + 4))) hg_pg[0] = 0;
     else if (++hg_tries < HG_TRIES) hg_pend = 1;                                     /* not written (busy, full, no folder): the page keeps it, retried */
                                                                                      /* after HG_TRIES tries: dropped from this boot's retries, the page STILL keeps it (the next boot tries again) */
