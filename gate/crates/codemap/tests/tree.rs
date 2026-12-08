@@ -788,7 +788,7 @@ fn rename_is_one_command() {
     let _ = std::fs::remove_dir_all(&t);
 }
 
-/// #552: a rename that moves an id's place (hg_stop -> hg_aaa_stop sorts before hg_arm) leaves descriptions.tsv sorted.
+/// #552: a rename that moves an id's place (`hg_stop` -> `hg_aaa_stop` sorts before `hg_arm`) leaves descriptions.tsv sorted.
 #[test]
 fn rename_that_moves_an_id_keeps_descriptions_sorted() {
     let t = copy_tree("rename_moves");
