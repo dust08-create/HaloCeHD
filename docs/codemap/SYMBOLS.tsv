@@ -588,8 +588,8 @@ rs_go	func	src/dev/rsurv.c	106	before the reset
 rs_markers_check	func	src/dev/rsurv.c	166	the next boot
 rs_compare	func	src/dev/rsurv.c	183	-
 rs_compare_b	func	src/dev/rsurv.c	232	-
-rs_early	func	src/dev/rsurv.c	237	-
-rs_tick	func	src/dev/rsurv.c	243	-
+rs_early	func	src/dev/rsurv.c	238	-
+rs_tick	func	src/dev/rsurv.c	244	-
 s291_s7e	func	src/dev/s291.c	26	CALL 0x7E530 (ESI = ctx {node array, u16 count at +4}; the callee has no stack arguments): time it (native), count it per call site (the return address), keep e
 s291_s7e_c	func	src/dev/s291.c	46	-
 s9_patches	func	src/dev/s291.c	56	-

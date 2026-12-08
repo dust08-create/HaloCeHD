@@ -7,8 +7,8 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 
 ## Routines
 
-- `rs_early` — rs_early: as soon as the disk is usable on boot, compares RAM with what the previous run saved (src/dev/rsurv.c:237)
-- `rs_tick` — rs_tick: once per frame, starts the survival probe when the PC asked for it, and does the next-boot compare if the early one did not run (src/dev/rsurv.c:243)
+- `rs_early` — rs_early: as soon as the disk is usable on boot, compares RAM with what the previous run saved (src/dev/rsurv.c:238)
+- `rs_tick` — rs_tick: once per frame, starts the survival probe when the PC asked for it, and does the next-boot compare if the early one did not run (src/dev/rsurv.c:244)
 - `rs_compare` — rs_compare: on the next boot, hashes every RAM page again, compares with the saved table and writes the survival result file (src/dev/rsurv.c:183)
 - `rs_compare_b` — rs_compare_b: runs the next-boot compare with the file-busy flag raised, and skips it on a kernel without the file calls (src/dev/rsurv.c:232)
 - `rs_fail` — rs_fail: records why the probe stopped, closes the file (src/dev/rsurv.c:103)
@@ -68,7 +68,10 @@ Called by: dev (1), filesystem (1).
 ## Technique
 
 ```text
-  Shared helpers; no independent pipeline.
+  Reserve marker blocks
+  Hash every page, save table, reset
+  Next boot: hash again, compare with the table
+  Check marker blocks
 ```
 
 Facts are conservative static candidates; unknown means unresolved.

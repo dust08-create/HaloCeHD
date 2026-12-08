@@ -1914,7 +1914,7 @@ rs_compare	rs_rd
 rs_compare	rs_total_pages
 rs_compare	rs_wr
 rs_compare	tl_fopen
-rs_compare_b	kx_has
+rs_compare_b	kx_export
 rs_compare_b	rs_compare
 rs_early	rs_compare_b
 rs_fail	kx_export

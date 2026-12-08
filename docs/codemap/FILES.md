@@ -98,7 +98,7 @@
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/psub.c` (251 lines): psub.c - #268 (#260 slice 2b): MEASURE-ONLY half-step test for the 60 Hz player sub-tick, the C port of the #264 asm (git tag
   psub_call, psub_phys, psub_cnt1, psub_cnt2, psub_anim, ps_done, ps_zero, ps_takeoff, psub_call_c, psub_phys_c, ps_patches, ps_store, psub_service
-- `src/dev/rsurv.c` (249 lines): rsurv.c - #611 (#609 D1, P1): the RAM survival map. TELEM builds only (telem / study / ptagent); the release has none of it (<span title="0 bytes">0 B</span>). docs/modules/dump.md.
+- `src/dev/rsurv.c` (250 lines): rsurv.c - #611 (#609 D1, P1): the RAM survival map. TELEM builds only (telem / study / ptagent); the release has none of it (<span title="0 bytes">0 B</span>). docs/modules/dump.md.
   rs_pat, rs_hash_page, rs_rdtsc, rs_hash_chunk, rs_total_pages, rs_img, rs_fill_markers, rs_wr, rs_rd, rs_fail, rs_go, rs_markers_check, rs_compare, rs_compare_b, rs_early, rs_tick
 - `src/dev/s291.c` (136 lines): s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on hardware. TELEM builds only: #included by telem.c; the release and
   s291_s7e, s291_s7e_c, s9_patches, s9_store, s9_zero, s9_calibrate, s291_service, s291_frame
