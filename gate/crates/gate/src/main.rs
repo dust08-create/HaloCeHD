@@ -740,8 +740,7 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     // 048i: the longest job of every gate run that changes gate/ (about 110 s of compile from cold), so it starts first; a
     // fresh target dir gains nothing from incremental state or debug info (cold compile 136 -> 110 s, 1.5 GB -> 134 MB)
     jobs.extend(self_test_jobs(tree, &cargo, &manifest, &target("selftest")));
-    let clippy =
-        [&cargo, "clippy", "--workspace", "--all-targets", "--manifest-path", &manifest, "--", "-D", "warnings", "-F", "unsafe_code"];
+    let clippy: Vec<&str> = std::iter::once(cargo.as_str()).chain(clippy_args(&manifest)).collect();
     jobs.push(Job::new("gate clippy", &clippy, tree, 60).env("CARGO_TARGET_DIR", &target("clippy")).env("CARGO_INCREMENTAL", "0"));
     let deps = |f: &String| f.ends_with("Cargo.toml") || f.ends_with("Cargo.lock") || f.ends_with("deny.toml");
     if changed.iter().any(|f| f.starts_with("gate/") && deps(f)) {
@@ -1358,6 +1357,31 @@ fn refuse_dirty(who: &str, allow: bool) -> Option<ExitCode> {
     }
 }
 
+/// The arguments of the gate's own clippy after the cargo binary: the `gate clippy` row and the prep step both use this one list (#498).
+fn clippy_args(manifest: &str) -> [&str; 10] {
+    ["clippy", "--workspace", "--all-targets", "--manifest-path", manifest, "--", "-D", "warnings", "-F", "unsafe_code"]
+}
+
+/// #498 (#442): the dirty-tree rule for prep, after the code map was regenerated: `Ok` when clean (or `allow`); when only
+/// generated docs/codemap files are dirty, the one-line "commit them" refusal; otherwise the generic one-line-per-path
+/// refusal. `regen` regenerates the code map first (prep passes `fix_drift`), so a regenerated map is never a surprise.
+fn prep_dirty(root: &Path, allow: bool, regen: &mut dyn FnMut(&Path)) -> Result<(), String> {
+    if allow || ctx::dirty::scan(root)?.tracked.is_empty() {
+        return ctx::dirty::enforce(root, allow);
+    }
+    regen(root);
+    let rep = ctx::dirty::scan(root)?;
+    let only_map = !rep.tracked.is_empty()
+        && rep.tracked.iter().all(|l| l.get(3..).is_some_and(|p| p.trim_matches('"').starts_with("docs/codemap/")));
+    if only_map {
+        return Err(format!(
+            "only the generated code map is uncommitted ({} file(s) under docs/codemap/): commit the regenerated code map, then rerun prep",
+            rep.tracked.len()
+        ));
+    }
+    ctx::dirty::enforce(root, false)
+}
+
 /// One step of `gate prep`: its name and what it does (`Err` carries the fix).
 type PrepStep<'a> = (&'static str, Box<dyn FnMut() -> Result<(), String> + 'a>);
 
@@ -1396,8 +1420,27 @@ fn prep_cmd(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Some(code) = refuse_dirty("gate prep", o.allow_dirty) {
-        return code;
+    let root = match repo_root() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("gate prep: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let _tree = match lock::guard_tree(&root, "gate prep") {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("gate prep: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut regen = |r: &Path| {
+        println!("prep: tree is dirty; regenerating the code map first, so the refusal can say what to commit");
+        codemap::check::fix_drift(r).lines.iter().for_each(|l| println!("{l}"));
+    };
+    if let Err(e) = prep_dirty(&root, o.allow_dirty, &mut regen) {
+        eprintln!("gate prep: REFUSED: {e}");
+        return ExitCode::from(2);
     }
     match prep(&o) {
         Ok(()) => ExitCode::SUCCESS,
@@ -1484,9 +1527,7 @@ fn prep_clippy(root: &Path, base: &str) -> Result<(), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = root.join("gate/Cargo.toml");
     let st = std::process::Command::new(&cargo)
-        .args(["clippy", "--workspace", "--all-targets", "--manifest-path"])
-        .arg(&manifest)
-        .args(["--", "-D", "warnings", "-F", "unsafe_code"])
+        .args(clippy_args(&manifest.to_string_lossy()))
         .env("CARGO_TARGET_DIR", root.join("gate/target/clippy"))
         .env("CARGO_INCREMENTAL", "0")
         .current_dir(root)
@@ -1604,6 +1645,15 @@ fn main() -> ExitCode {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
+    };
+    // #498: one prep or gate run per worktree (they share its target dirs)
+    let _tree = match repo_root().map(|r| lock::guard_tree(&r, "gate")) {
+        Ok(Ok(g)) => Some(g),
+        Ok(Err(e)) => {
+            eprintln!("gate: {e}");
+            return ExitCode::from(2);
+        }
+        Err(_) => None,
     };
     if !o.static_only
         && !o.fix_codemap
@@ -1874,6 +1924,47 @@ c	d
         assert_eq!(*ran.borrow(), ["one", "two"], "step three must not run");
         let mut ok = vec![step("a", Ok(())), step("b", Ok(()))];
         assert!(run_steps(&mut ok).is_ok());
+    }
+
+    /// #498: prep and the gate's clippy row run one command line (the step cannot pass what the gate fails).
+    #[test]
+    fn prep_clippy_is_the_gates_clippy() {
+        let a = clippy_args("m/Cargo.toml");
+        assert_eq!(a[..3], ["clippy", "--workspace", "--all-targets"]);
+        assert!(a.windows(2).any(|w| w == ["-D", "warnings"]) && a.windows(2).any(|w| w == ["-F", "unsafe_code"]) && a.contains(&"m/Cargo.toml"));
+    }
+
+    /// #498 (#442): a dirty tree is first regenerated; only generated docs/codemap files left dirty give the one-line
+    /// "commit the regenerated code map" refusal, anything else the generic refusal; a clean tree never regenerates.
+    /// Real git repositories, the real dirty scan.
+    #[test]
+    fn prep_dirty_names_the_regenerated_code_map() {
+        let git = |d: &Path, a: &[&str]| {
+            let o = std::process::Command::new("git").arg("-C").arg(d).args(a).output().unwrap();
+            assert!(o.status.success(), "{a:?}: {}", String::from_utf8_lossy(&o.stderr));
+        };
+        let d = std::env::temp_dir().join(format!("gate-prep-dirty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("docs/codemap")).unwrap();
+        std::fs::create_dir_all(d.join("src")).unwrap();
+        std::fs::write(d.join("docs/codemap/FILES.md"), "one\n").unwrap();
+        std::fs::write(d.join("src/a.c"), "int a;\n").unwrap();
+        git(&d, &["init", "-q"]);
+        git(&d, &["-c", "user.name=t", "-c", "user.email=t@t", "add", "-A"]);
+        git(&d, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]);
+        let calls = std::cell::Cell::new(0);
+        let mut regen = |_: &Path| calls.set(calls.get() + 1);
+        assert!(prep_dirty(&d, false, &mut regen).is_ok());
+        assert_eq!(calls.get(), 0, "a clean tree is not regenerated here");
+        std::fs::write(d.join("docs/codemap/FILES.md"), "two\n").unwrap();
+        let e = prep_dirty(&d, false, &mut regen).unwrap_err();
+        assert_eq!(calls.get(), 1, "the map is regenerated before the refusal");
+        assert!(e.contains("commit the regenerated code map, then rerun prep") && !e.contains('\n'), "{e}");
+        std::fs::write(d.join("src/a.c"), "int b;\n").unwrap();
+        let e = prep_dirty(&d, false, &mut regen).unwrap_err();
+        assert!(e.contains("tracked file(s) changed") && e.contains("src/a.c"), "a source change keeps the generic refusal: {e}");
+        assert!(prep_dirty(&d, true, &mut regen).is_ok(), "--allow-dirty passes");
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

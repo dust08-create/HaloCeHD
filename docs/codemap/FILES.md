@@ -292,6 +292,8 @@
   pool_dir, pool_size, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
+- `tools/decision.py` (74 lines): Prints the issue and comment lines that state one owner decision (#498), for reviewers.
+  pattern, find, fetch, main
 - `tools/deploy_safety.py` (127 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
   git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, parse_boot_flg, known_bad_problem, default_build_problem
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
@@ -302,7 +304,7 @@
   base, is_target, chain, scopes, in_scope, is_orphan, orphans, stale_dirs, process_list, kill, sweep, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5831 lines): !/usr/bin/env python3
+- `tools/hw.py` (5832 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (631 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
@@ -332,7 +334,7 @@
   parser, Runner, main
 - `tools/sup_lock.py` (74 lines): sup_lock.py - supervisor lock with ownership and heartbeat (#444). The lock file holds "pid token" (token = random, unique per
   new_token, pid_alive, read_lock, _now, lock_held, write_lock, owns, release, acquire, Beat
-- `tools/sysutil.py` (206 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
+- `tools/sysutil.py` (205 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
   lock_nb, lock_wait, note_path, read_note, write_note, _table, parent_of, alive, ancestors, descendants, kill_tree, new_group_kwargs, kill_group, tool, link_file, python
 - `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
   parse, pct, summary, dump_windows, dump_events, jsummary, csv

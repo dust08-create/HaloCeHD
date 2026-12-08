@@ -163,6 +163,9 @@ pub const PLACEHOLDERS: [&str; 2] = [
     "The meaning and update timing of this stored value or allocation are not established.",
 ];
 
+/// The prefix `gate prep` prints on an agent text drafted from the leading comment (#498): a row that keeps it was not rewritten.
+pub const DRAFT_MARK: &str = "draft, rewrite:";
+
 /// `description_errors(descriptions)`.
 #[must_use]
 pub fn errors(rows: &[Desc]) -> Vec<String> {
@@ -176,6 +179,9 @@ pub fn errors(rows: &[Desc]) -> Vec<String> {
         let norm: Vec<String> = [row.owner(), row.agent()].iter().map(|t| py::casefold(&py::squash(py::strip(t)))).collect();
         if PLACEHOLDERS.iter().any(|s| norm.iter().any(|t| t.contains(&py::casefold(s)))) {
             errors.push(format!("placeholder description: {key}"));
+        }
+        if norm.iter().any(|t| t.starts_with(DRAFT_MARK)) {
+            errors.push(format!("unrewritten DRAFT description: {key}"));
         }
         if !norm[0].is_empty() && norm[1].contains(&norm[0]) {
             errors.push(format!("agent repeats owner description: {key}"));
