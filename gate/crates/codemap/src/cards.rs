@@ -30,14 +30,14 @@ fn p(t: &str) -> Result<String, String> {
 /// # Errors
 /// An unknown module or routine, or a missing record.
 pub fn card(recs: &Records, views: &Views, shape: &Shape, module: &str, routine: Option<&str>) -> Result<String, String> {
-    card_budget(recs, views, shape, module, routine, 2200)
+    card_budget(recs, views, shape, module, routine, 2200, 1300)
 }
 
 fn get<'a>(recs: &'a Records, k: &str) -> Result<&'a Rec, String> {
     recs.get(k).ok_or_else(|| format!("'{k}'"))
 }
 
-fn card_budget(recs: &Records, views: &Views, shape: &Shape, module: &str, routine: Option<&str>, budget: usize) -> Result<String, String> {
+fn card_budget(recs: &Records, views: &Views, shape: &Shape, module: &str, routine: Option<&str>, budget: usize, hook_budget: usize) -> Result<String, String> {
     let m: &Brief = &shape.modules.iter().find(|(k, _)| k == module).ok_or_else(|| format!("'{module}'"))?.1;
     let base = "../../..";
     let refl = |path: &str, label: &str| format!("[{label}]({base}/{path})");
@@ -87,7 +87,7 @@ fn card_budget(recs: &Records, views: &Views, shape: &Shape, module: &str, routi
         hooks.push("| none in patch table | — | — |".into());
     }
     let mut sections: Vec<(Vec<String>, usize, String)> =
-        vec![(hooks, 1300, refl("docs/codemap/hooks.tsv", "All hook facts, saves, paths and callbacks"))];
+        vec![(hooks, hook_budget, refl("docs/codemap/hooks.tsv", "All hook facts, saves, paths and callbacks"))];
     let mut calls = Vec::new();
     for (label, outward) in [("Calls", true), ("Called by", false)] {
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -198,8 +198,14 @@ fn card_budget(recs: &Records, views: &Views, shape: &Shape, module: &str, routi
     }
     let result = lines.join("\n") + "\n";
     let n = py::len(&result);
-    if routine.is_none() && n >= 6000 && budget > 0 {
-        return card_budget(recs, views, shape, module, None, budget.saturating_sub(n - 5900));
+    if routine.is_none() && n >= 6000 {
+        // trim the helper list first, then the hook table (its overflow points at hooks.tsv); a card still over is reported by --check
+        if budget > 0 {
+            return card_budget(recs, views, shape, module, None, budget.saturating_sub(n - 5900), hook_budget);
+        }
+        if hook_budget > 0 {
+            return card_budget(recs, views, shape, module, None, 0, hook_budget.saturating_sub(n - 5900));
+        }
     }
     Ok(result)
 }
