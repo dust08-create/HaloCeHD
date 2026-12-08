@@ -243,3 +243,20 @@ void occ_cull_ranges(void)
 done:
     PF_R1(CULL, t0);
 }
+
+/* ---- occ_on_tick (#511, D-arch-156): popts_hotkey's one call per Present that decides g_occ_on. The main menu (map type 2) never runs the culler;
+ * GEAA selected forces it on (as FRINGE: SEAM grows its edge set from the culler's walk); else the menu's OCCLUSION CULLING is applied when it changes
+ * (so a telemetry poke of g_occ_on sticks) and once more when GEAA or the menu was just left. Inside popts_hotkey's pushad frame: no SSE / MMX. ---- */
+u8 g_occ_on = 2;                                  /* 0 off, 1 cull, 2 cull + partial scissor (asm readers: 45_occ_glue, 46_sky, 61_stats, 62_telem) */
+u8 g_occ_last = 1;                                /* set_occ last applied (0xFF on the menu: re-apply on the way out) */
+u8 g_seam_occ;                                    /* the GEAA force was applied: re-apply set_occ when GEAA is left */
+extern u8 set_occ, g_seam_menu;
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+void occ_on_tick(void)
+{
+    if (*(volatile u16 *)STK_MAP_TYPE == 2u) { g_occ_on = 0; g_occ_last = 0xFFu; return; }
+    if (g_seam_menu) { g_occ_on = 2; g_seam_occ = 1; g_occ_last = set_occ; return; }
+    if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; }
+}
+#pragma GCC pop_options

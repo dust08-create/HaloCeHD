@@ -322,7 +322,6 @@ s_ab_gov:     db 'GOV', 0
 g_gov_en:     db 1                            ; governor enabled (A/B)
 g_popts_on:   db 0                            ; ADAPTIVE QUALITY master (set from set_popts)
 g_popts_last: db 0xFF                         ; set_popts last applied (0xFF: apply on the first frame)
-g_occ_last:   db 1                            ; set_occ last applied
 POPT_ALL    equ 0xFF                          ; every PERF OPT (CLR, LSC, SKY, AT, CONE, LTRI, GOV; 0x20 unused since )
 POPT_ALWAYS equ 0x5F                          ; governor CLR LSC SKY AT CONE LTRI (no visual change; SHD 0x20 gone)
 POPT_ADAPT  equ 0x80                          ; governor GOV (light lever; ADAPTIVE QUALITY only)
