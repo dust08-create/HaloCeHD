@@ -3,8 +3,7 @@
 Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save`, `push_begin`). Keep mod commands consistent with the stock D3D device (`gown_begin/end`); Manage render modes, resolution changes and presentation resources (`res_switch`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="28797 bytes">28.1 KB</span> (includes alignment).
-Release cave: <span title="31618 bytes">30.9 KB</span> (includes alignment).
+Release cave: <span title="28781 bytes">28.1 KB</span> (includes alignment).
 
 ## Routines
 
@@ -15,8 +14,6 @@ Release cave: <span title="31618 bytes">30.9 KB</span> (includes alignment).
 - `clr_hook` — clr_hook: applies the current safe frame-clear decision while preserving the depth and stencil information needed by drawing (src/asm/41_clear.asm:9)
 - `at_flush` — at_flush: enables a zero-alpha rejection optimization only for compatible transparent draws after deferred state is flushed (src/asm/48_alpha_test.asm:22)
 - `zoom_vsc_hook` — zoom_vsc_hook: corrects screen-texture transforms so zoom effects stay centred under anamorphic or reduced-resolution rendering (src/asm/50_zoom.asm:1)
-- `aa_copy_hook` — aa_copy_hook: adjusts the presentation copy for internal scaling and the optional single-sample composite (src/asm/30_res_modes.asm:870)
-- 195 more supporting routines; request `--card gpu --routine NAME` for a contract.
 - 196 more supporting routines; request `--card gpu --routine NAME` for a contract.
 
 ## Hooks
@@ -35,7 +32,6 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: crash (3), culler (25), dev (7), frame (2), fx (2), governor (4), memory (16), profiling (2).
-Calls: crash (3), culler (25), dev (7), frame (1), fx (2), governor (4), memory (17), profiling (2).
 Called by: build (5), culler (50), dev (25), frame (19), geaa (50), governor (5), hal (2), memory (5), shadows (7).
 
 ## Buffers and lifetime

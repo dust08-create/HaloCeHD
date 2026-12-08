@@ -242,7 +242,7 @@
   shb_tsc, shb_x_walk, shb_x_blur, shb_x_bindback, shb_texg, shb_texg_restore, shb_seek, shb_obj_hit, shb_walk_start, shb_setup, shb_blurs, shb_scratch, shb_tss, shb_cbind, shb_idle, shb_cast_walk, shb_frame_walk, shb_rdraw, shb_put, shb_putd, shb_tick
 - `src/shotfs.c` (343 lines): shotfs.c - stage A: screenshots (D:\screenshots) and playtest bug snapshots (D:\bugs) that survive a full drive,
   ss_cat, ss_dec4, ss_open, ss_close, ss_unlink, ss_rm, ss_bit, ss_set, ss_used, ss_pool_get, ss_boot, ss_gap, ss_num, ss_pfx, ss_account, ss_scan, ss_space_ok, ss_space, ss_del_item, ss_del_oldest, ss_room, ss_pick, ss_fail, ss_shot_begin, ss_shot_end, ss_occ_note, ss_bug_new, ss_poll
-- `src/stock/stock.h` (132 lines): L0 owns stock addresses, layouts, integer/pointer casts and calling contracts.
+- `src/stock/stock.h` (133 lines): L0 owns stock addresses, layouts, integer/pointer casts and calling contracts.
   stk_ptr, stk_off, stk_rd32, stk_rd16, stk_rdf, stk_dev, stk_frame, stk_dev_scis, stk_dev_vp, stk_d3d_set_scissors, stk_d3d_set_rt, stk_d3d_set_vp, stk_shadow, stk_cam, stk_bsp_ib, stk_slot_base, stk_vtype_stride
 - `src/stock/thunks_shadows.asm` (241 lines): L0 stock/ calling-convention thunks for features/shadows (B2; asm only in stock/). One thunk per
   shd_ccall, shd_t_walk, shd_t_blur, shd_t_texsel, shd_t_rdraw, shb_t_walk, shb_t_setup, shb_t_cbind, shb_t_bbind, shb_t_cdraw, shb_t_obj
@@ -262,8 +262,7 @@
   check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (1023 lines): !/usr/bin/env python3
-- `tests/emu_res.py` (961 lines): !/usr/bin/env python3
+- `tests/emu_res.py` (1044 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
 - `tests/emu_telem.py` (1215 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
