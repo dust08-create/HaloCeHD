@@ -302,6 +302,8 @@ t163_ccu	label	src/dev/62_telem.asm	1194	CALL 0x531B0 @0x5D9A8 (render_player_wi
 t163_vis	label	src/dev/62_telem.asm	1213	(t163_check already clamped the cluster to -1 when it could)
 t163_rw	label	src/dev/62_telem.asm	1234	t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
 tu_wrap	label	src/dev/63_tick_study.asm	88	type-update study: 0x90950 (object type update dispatcher, stdcall handle) cycles by type x drawn x far -> OCC_tu_acc
+ap_rd	func	src/dev/apic_probe.c	6	-
+ap_run	func	src/dev/apic_probe.c	7	-
 bu_rdtsc	func	src/dev/burst.c	123	Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.
 bu_free_all	func	src/dev/burst.c	125	-
 bu_end	func	src/dev/burst.c	137	-
