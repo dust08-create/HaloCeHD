@@ -2970,13 +2970,27 @@ SHOT_ERR = {1: 'disk full (no room for the shot even after deleting the oldest s
             3: 'could not create / rename the file', 4: 'a write failed (disk full during the write); the .tmp was deleted'}
 
 
+SHOT_PRUNE_EVERY, SHOT_PRUNE_KEEP = 20, 20      # #530: after a fetched shot whose number is a multiple of 20 the console folder is pruned to the newest 20 (one poke + poll, no listing; ~1 per 20 shots)
+
+
+def _shot_prune(keep):
+    """#530: the console deletes the oldest screenshots down to `keep` (the poke mailbox of shots prune, without its two 9-symbol status reads); the number deleted is not read"""
+    a0, _ = _resolve('ss_prune_keep')
+    with _Sent('shot prune'):
+        poke(a0, struct.pack('<I', int(keep)).hex(), verify=False)
+        end = _end(30)
+        while time.time() < end:
+            nap(0.5)
+            if _u32(a0) == 0xFFFFFFFF: return
+    raise HwError('shot prune: the console did not finish in 30 s')
+
+
 def screenshot(fetch=False):
     """BACK+BLACK screenshot -> D:\\screenshots\\shotNNNN.bmp (3.7 MB). Task 033a: the file is named from the console's g_shot_last
     (g_shot_count tells it was written); a refused shot reports ss_err (disk full / folder limit / create / write failed). A build
     without those symbols: the old listing before / after (best effort: a listing holds ~40 names). fetch: get it into mod/screenshots/"""
     need(); c0 = _sym_u32('g_shot_count')
     if c0 is not None:
-        e0 = _sym_u32('ss_err')
         out = agent('screenshot', 15); end = _end(14); c = c0
         while time.time() < end:
             nap(0.5); c = _sym_u32('g_shot_count')
@@ -2985,7 +2999,11 @@ def screenshot(fetch=False):
             n = _sym_u32('g_shot_last')
             if n is None: raise HwError('screenshot: this build has no g_shot_last (pre-033a build)')
             out['file'] = 'screenshots\\shot%04d.bmp' % n; out['shot'] = n
-            if fetch: out['fetched'] = get(out['file'])
+            if fetch:
+                out['fetched'] = get(out['file'])                   # #530: no folder listing (get takes the size from the BMP header after the transfer)
+                if n % SHOT_PRUNE_EVERY == 0:                       # fetched: the console copy is spare; bounded folder at ~1 poke per 20 shots
+                    try: _shot_prune(SHOT_PRUNE_KEEP); out['pruned_to'] = SHOT_PRUNE_KEEP
+                    except HwError as e: out['prune_error'] = str(e)[:160]
         else:
             e = _sym_u32('ss_err'); out['file'] = None
             out['note'] = 'no shot written: ' + (SHOT_ERR.get(e) or 'no new shot seen in 14 s (the combo was not taken: a failure line shows for 2 s, a key capture, or the game thread is busy)')
@@ -3238,7 +3256,7 @@ def get(name, local=None, overwrite=False):
     png_here = os.path.splitext(here)[0] + '.png'
     if (os.path.exists(here) or (is_shot and os.path.exists(png_here))) and not overwrite: raise HwError('%s exists: overwrite=true or another local=' % here)
     size = None
-    if not n.startswith('\\'):
+    if not n.startswith('\\') and not is_shot:        # #530: a shot is not listed first: its size is checked against its own BMP header below
         parent = n.rsplit('\\', 1)[0] if '\\' in n else ''
         ents = _ls(parent, missing_ok=True); hit = [e for e in ents if e[0].lower() == base.lower()]
         if hit: size = int(hit[0][1])
@@ -3247,6 +3265,14 @@ def get(name, local=None, overwrite=False):
     wait = 15 + (size if size is not None else 4 << 20) / 1024.0 / GET_KBS
     r = agent('get', wait, io_s=(size if size is not None else 4 << 20) / 1048576.0 * MOUNT_S_PER_MB, name=n, local=rel, limit=wait * TS)   # #402: the agent stops reading before this call gives up (else it keeps downloading for its default 600 s and the next command meets 'agent busy')
     if size is not None and r.get('bytes') != size: raise HwError('get %s: %s bytes, the listing said %d' % (n, r.get('bytes'), size))
+    if is_shot and DRY is None and size is None and os.path.isfile(here):      # #530: the console writes 'BM' + u32 size at +2 (54 + w*h*4): the file must be exactly that long
+        with open(here, 'rb') as f: hd = f.read(6)
+        want = struct.unpack_from('<I', hd, 2)[0] if len(hd) == 6 and hd[:2] == b'BM' else None
+        if want is None or r.get('bytes') != want or os.path.getsize(here) != want:
+            have = os.path.getsize(here)
+            try: os.remove(here)
+            except OSError: pass
+            raise HwError('get %s: %s bytes transferred, %d on disk, the BMP header says %s (short transfer: nothing kept)' % (n, r.get('bytes'), have, want))
     out = {'name': n, 'local': here, 'bytes': r.get('bytes'), 'seconds': r.get('seconds'),
            'kb_s': round(r.get('bytes', 0) / 1024.0 / max(r.get('seconds') or 0.01, 0.01))}
     if is_shot and DRY is None and os.path.isfile(here):             # lossless PNG, stdlib; an unreadable BMP stays as it is. 'bytes' stays the transfer size
