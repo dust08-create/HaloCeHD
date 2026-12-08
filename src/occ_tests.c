@@ -367,3 +367,35 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
     occ_st.sky_n = (u32)n;
     return n;
 }
+
+/* ------------------------------------------------------------------------------------
+ * Sky / clear tiles, once per window (#503, D-arch-157): occ_sky_tiles computes occ_sky_rects on its first call for a
+ * (window, viewport) and returns the cached rects after; occ_sky_get (the sky draw hook) copies them out, whichever of clr_fix / the sky
+ * comes first in the window (the first one computes).
+ * ------------------------------------------------------------------------------------ */
+static struct { u32 id; s32 n; s32 vp[6]; s32 rc[SKY_BANDS * 4]; } skc;   /* id: the occ_win_id it was computed in, zero when empty; vp: device +0xB00 words */
+static inline int skc_hit(const s32 *vp)       /* cached for this window and viewport */
+{
+    return skc.id == occ_win_id && !((skc.vp[0] ^ vp[0]) | (skc.vp[1] ^ vp[1]) | (skc.vp[2] ^ vp[2]) | (skc.vp[3] ^ vp[3]) | (skc.vp[4] ^ vp[4]) | (skc.vp[5] ^ vp[5]));
+}
+s32 occ_sky_tiles(const s32 **rc)
+{
+    s32 vp[6]; u32 i; const volatile u32 *dev = *(u32 *volatile *)0x192390u;     /* g_pDevice */
+    for (i = 0; i < 6u; i++) vp[i] = (s32)dev[(0xB00u >> 2) + i];
+    if (!skc_hit(vp)) {
+        skc.n = occ_sky_rects(vp, skc.rc);
+        __builtin_memcpy(skc.vp, vp, sizeof vp);
+        skc.id = occ_win_id;
+    }
+    *rc = skc.rc;
+    return skc.n;
+}
+s32 occ_sky_get(const s32 *vp, s32 *rc)      /* the sky draw hook (46_sky.asm, under occ_xsave): this window's tiles, computed here when clr_fix has not */
+{
+    const s32 *tc; s32 n;
+    (void)vp;                                 /* (occ_sky_tiles reads the same device viewport words) */
+    if (!occ_valid) return -1;
+    n = occ_sky_tiles(&tc);
+    if (n > 0) __builtin_memcpy(rc, tc, (u32)n * 16u);
+    return n;
+}
