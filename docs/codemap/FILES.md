@@ -254,7 +254,7 @@
   ui_cp, ui_zero, ui_tagid, ui_salloc, ui_clone, ui_wbytes, ui_ustr, ui_child, ui_row_label, ui_page, ui_wp_off, ui_wp_on, ui_build, ui_inject, ui_boot
 - `src/ui_menu.c` (220 lines): ui_menu.c - the ui module's MOD OPTIONS menu events (#413, slice U3 of #55; #included by occ.c after ui_inject.c).
   ui_page_of, ui_row_spinner, ui_opts_init, ui_opts_save, ui_aa_ok, ui_aa_skip, ui_edit_list, ui_help, ui_gdi2
-- `src/ui_opts.c` (379 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
+- `src/ui_opts.c` (385 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
   ui_map_pick
 - `tests/emu_fs.py` (514 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs

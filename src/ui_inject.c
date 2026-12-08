@@ -38,8 +38,8 @@
 enum { PK_SCREEN, PK_MENU, PK_HEADER, PK_HELP_DEF, PK_USTR_MAIN, PK_USTR_HELP, PK_ROWS, PK_LABELS = PK_ROWS + UI_PAGE_MAXR,
        PAGE_K = PK_LABELS + UI_PAGE_MAXR };
 #define K_TOTAL         (K_PAGES + UI_PAGE_COUNT * PAGE_K)
-_Static_assert(K_TOTAL == 113, "K_TOTAL (20_menu.asm): the new-tag count");
-_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 11 && UI_PAGE_COUNT == 5, "the page / list counts the numbering above is built from");
+_Static_assert(K_TOTAL == 131, "K_TOTAL (20_menu.asm): the new-tag count");
+_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 11 && UI_PAGE_COUNT == 6, "the page / list counts the numbering above is built from");
 
 /* the state: the scratch block and its bump pointer, the template data pointers, the data pointer and kind of every new tag, the menu tag
  * per page (the asm dispatch), the first help string per page row (6 per page) and the edit list's tag id */
@@ -52,8 +52,8 @@ u32 g_page_menu_tag[UI_PAGE_COUNT];          /* menu tag id per page (init / sav
 u16 g_help_base[UI_PAGE_COUNT * UI_PAGE_MAXR] UI_A2;   /* first help string per page row */
 u32 g_edit_list_tag;
 static u32 mod_newtags;                      /* the copy of the tag array (983 + K_TOTAL entries) */
-_Static_assert(sizeof(g_new_data) == 452, "g_new_data: 4 B per new tag");
-_Static_assert(sizeof(g_help_base) == 60 && sizeof(g_page_menu_tag) == 20, "help_base 30 words, page_menu_tag 5");
+_Static_assert(sizeof(g_new_data) == 524, "g_new_data: 4 B per new tag");
+_Static_assert(sizeof(g_help_base) == 72 && sizeof(g_page_menu_tag) == 24, "help_base 36 words, page_menu_tag 6");
 
 typedef u32 __attribute__((may_alias)) ui_w32;
 typedef u16 __attribute__((may_alias)) ui_w16;
