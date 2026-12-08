@@ -262,7 +262,7 @@
   check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (1197 lines): !/usr/bin/env python3
+- `tests/emu_res.py` (1199 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
 - `tests/emu_telem.py` (1236 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, _occ, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub ...
