@@ -1,7 +1,7 @@
 # Registered pure values (#199, check 5a of #56, `gate check integ`, check reuse). Kept by the PM; the gate reads it.
 # name<TAB>kind<TAB>field<TAB>filler<TAB>why
 # kind fn: a pure function; only its filler may call it, everyone else reads the field.
-# kind in: a raw input (hex address); only its filler may spell it or a #define alias of it (C and headers; asm is not read).
+# kind in: a raw input (hex address); only its filler may spell it or a #define alias of it (C and headers; asm is read by the reuse_asm check, #448).
 # kind tick: a root of the tick path (a function or a file whose functions are all roots; field and filler are `-`);
 #   nothing reachable from it over call edges may name a context struct (the part of a field before the dot).
 # tests/integ_reuse_baseline.txt grandfathers today's sites and only shrinks.

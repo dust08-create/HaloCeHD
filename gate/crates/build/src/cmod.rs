@@ -27,6 +27,48 @@ pub const OCC_OFF_FR: i64 = 0x1_5980;
 pub const OCC_OFF_PT: i64 = 0x1_2980;
 /// Study C offset; keeps 64-byte alignment.
 pub const OCC_OFF_STUDY: i64 = 0x1_70C0;
+/// The cave offsets this binary was compiled with, by constant name.
+pub const COMPILED_OFFSETS: [(&str, i64); 5] =
+    [("OCC_OFF", OCC_OFF), ("OCC_OFF_DEBUG", OCC_OFF_DEBUG), ("OCC_OFF_FR", OCC_OFF_FR), ("OCC_OFF_PT", OCC_OFF_PT), ("OCC_OFF_STUDY", OCC_OFF_STUDY)];
+
+/// `Ok` when every `pub const OCC_OFF*: i64 = 0x...;` line of `src` (a `cmod.rs` text) equals what this binary was
+/// compiled with; `Err` is the one-line refusal (#488). Cargo's mtime check missed a merged `cmod.rs` on `OneDrive` and
+/// the stale binary built main's offset; this compares content at run time, so it cannot go stale itself.
+///
+/// # Errors
+/// A constant differs, or is missing from `src`.
+pub fn check_offsets(src: &str) -> Result<(), String> {
+    let found = |name: &str| -> Option<i64> {
+        let pre = format!("pub const {name}: i64 = ");
+        let v = src.lines().find_map(|l| l.strip_prefix(pre.as_str()))?.trim_end_matches(';').replace('_', "");
+        i64::from_str_radix(v.strip_prefix("0x")?, 16).ok()
+    };
+    for (name, built) in COMPILED_OFFSETS {
+        match found(name) {
+            Some(s) if s == built => {}
+            Some(s) => {
+                return Err(format!(
+                    "h720-build is STALE: it was compiled with {name} = 0x{built:X} but gate/crates/build/src/cmod.rs now says 0x{s:X} \
+                    (cargo missed the change). Fix: `touch gate/crates/build/src/cmod.rs` and re-run."
+                ));
+            }
+            None => return Err(format!("h720-build: cannot read {name} from gate/crates/build/src/cmod.rs; rebuild h720-build")),
+        }
+    }
+    Ok(())
+}
+
+/// [`check_offsets`] on the `cmod.rs` of the tree `root`; a root without that file (a stripped tree) is not checked.
+///
+/// # Errors
+/// See [`check_offsets`].
+pub fn check_fresh(root: &str) -> Result<(), String> {
+    match std::fs::read_to_string(Path::new(root).join("gate/crates/build/src/cmod.rs")) {
+        Ok(src) => check_offsets(&src),
+        Err(_) => Ok(()),
+    }
+}
+
 /// The standalone builder's default room; the build passes the flavour's.
 pub const OCC_MAX: i64 = 0x2_4000;
 
@@ -578,6 +620,17 @@ mod tests {
 
     #[test]
     fn offsets_and_symbols() {
+        let own = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/cmod.rs")).unwrap();
+        // #488: a binary compiled with other offsets than the source's refuses; the source's own text passes
+        assert!(check_offsets(&own).is_ok());
+        let line = own.lines().find(|l| l.starts_with("pub const OCC_OFF: i64 = ")).unwrap();
+        let stale = own.replace(line, &format!("pub const OCC_OFF: i64 = 0x{:X};", OCC_OFF + 0x40));
+        let e = check_offsets(&stale).unwrap_err();
+        assert!(
+            e.contains("STALE") && e.contains(&format!("0x{OCC_OFF:X}")) && e.contains(&format!("0x{:X}", OCC_OFF + 0x40)) && e.contains("touch"),
+            "{e}"
+        );
+        assert!(check_offsets("nothing").unwrap_err().contains("cannot read"));
         assert_eq!(occ_off::<&str>(&[]), OCC_OFF);
         assert_eq!(occ_off(&["TELEM", "PLAYTEST", "PTAGENT"]), OCC_OFF_DEBUG);
         assert_eq!(occ_off(&["TELEM", "FLIGHTREC", "TICKSTUDY"]), OCC_OFF_STUDY);

@@ -1,0 +1,9 @@
+# reuse_asm (#448, D-arch-129, docs/modules/pure.tsv): `raw T path:label` spells the registered raw input T, or an equ / %define alias of it, in assembly, in any spelling (hex, 0h, $, h suffix, decimal); `-` is a directive or a macro body. The filler is C, so every asm site is a finding.
+# A baseline only shrinks: take the value from C through the hook's C entry, or move the code to C (D-arch-129), then delete the row. A new key is fixed, not baselined.
+raw 0x2FAD20 src/asm/10_core_hooks.asm:-	spells 0x2FAD20 (fc_w.split) as PLAYER_COUNT_PTR in assembly; the filler fc_players is C: take the value from fc_w.split through the hook's C entry, or move the code to C
+raw 0x2FAD20 src/asm/10_core_hooks.asm:scope_text_gate	spells 0x2FAD20 (fc_w.split) as PLAYER_COUNT_PTR in assembly; the filler fc_players is C: take the value from fc_w.split through the hook's C entry, or move the code to C
+raw 0x2FAD20 src/asm/35_hybrid_480w.asm:hy_rtt_begin	spells 0x2FAD20 (fc_w.split) as 0x2FAD20 in assembly; the filler fc_players is C: take the value from fc_w.split through the hook's C entry, or move the code to C
+raw 0x2FAD20 src/asm/80_data.asm:-	spells 0x2FAD20 (fc_w.split) as PLAYER_COUNT_PTR2 in assembly; the filler fc_players is C: take the value from fc_w.split through the hook's C entry, or move the code to C
+raw 0x2FAD20 src/asm/80_data.asm:render_skip_gate	spells 0x2FAD20 (fc_w.split) as PLAYER_COUNT_PTR2 in assembly; the filler fc_players is C: take the value from fc_w.split through the hook's C entry, or move the code to C
+raw 0x2FC6C0 src/asm/40_gpu_timing.asm:vsm_hook	spells 0x2FC6C0 (fc_w.mirror) as 0x2FC6C0 in assembly; the filler fc_window is C: take the value from fc_w.mirror through the hook's C entry, or move the code to C
+raw 0x2FC6C0 src/asm/46_sky.asm:sky_probe	spells 0x2FC6C0 (fc_w.mirror) as 0x2FC6C0 in assembly; the filler fc_window is C: take the value from fc_w.mirror through the hook's C entry, or move the code to C

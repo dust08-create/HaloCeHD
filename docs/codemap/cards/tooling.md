@@ -25,6 +25,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `boot` — boot: runs the memory-limit boot parser against supplied settings and development image size (tests/emu_mem64.py:85)
 - `cfn` — cfn: calls an exported memory-limit routine and returns its emulated integer result (tests/emu_mem64.py:83)
 - 752 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 760 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
