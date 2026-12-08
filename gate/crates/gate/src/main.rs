@@ -874,7 +874,7 @@ fn emu_jobs(
 }
 
 /// Prints the table and the totals (also written to the log dir); true when nothing failed.
-fn report(rows: &mut [Row], o: &Opts, t0: Instant, waited: Duration, logdir: &Path) -> bool {
+fn report(rows: &mut [Row], o: &Opts, t0: Instant, waited: Duration, logdir: &Path, delta: &str) -> bool {
     rows.sort_by(|a, b| a.name.cmp(&b.name));
     let wall = t0.elapsed().as_secs_f64();
     let count = |v: Verdict| rows.iter().filter(|r| r.verdict == v).count();
@@ -886,8 +886,8 @@ fn report(rows: &mut [Row], o: &Opts, t0: Instant, waited: Duration, logdir: &Pa
         waited.as_secs_f64()
     );
     let table = runner::table(rows);
-    println!("\n{table}{summary}\nlogs: {}", logdir.display());
-    let _ = std::fs::write(logdir.join("summary.txt"), format!("{table}{summary}\n"));
+    println!("\n{table}{summary}\n{delta}\nlogs: {}", logdir.display());
+    let _ = std::fs::write(logdir.join("summary.txt"), format!("{table}{summary}\n{delta}\n"));
     nf == 0
 }
 
@@ -1272,7 +1272,8 @@ fn gate(o: &Opts) -> Result<bool, String> {
     if let Some(wt) = &head_wt {
         git::worktree_remove(&root, wt);
     }
-    let ok = report(&mut rows, o, t0, lock.waited, &logdir);
+    let delta = builds::release_delta(&sides, if o.builds { "no release build in this run: no product code changed" } else { "--no-builds" });
+    let ok = report(&mut rows, o, t0, lock.waited, &logdir, &delta);
     let branch = git::git(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     let branch = branch_label(&branch, &root);
     log_run(&runs_path(), &run_line(unix_now(), &branch, &head, &rows, t0.elapsed().as_secs_f64()));
@@ -1334,7 +1335,7 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
     for (name, why) in STATIC_SKIPS {
         rows.push(Row::new(name, Verdict::Skip, format!("--static: {why}")));
     }
-    let ok = report(&mut rows, o, t0, Duration::ZERO, &logdir);
+    let ok = report(&mut rows, o, t0, Duration::ZERO, &logdir, "release delta: n/a (--static builds nothing)");
     let skipped: Vec<&str> = STATIC_SKIPS.iter().map(|(n, _)| *n).collect();
     println!(
         "gate --static: {} in {:.1} s; skipped (need a build or run only in the full gate): {}. Not a merge verdict: run the full gate.",
@@ -1902,7 +1903,7 @@ c	d
         assert_eq!(dirty.verdict, Verdict::Fail, "a rerun on uncommitted regenerated files must not pass");
         assert!(dirty.note.contains("commit docs/codemap"), "{}", dirty.note);
         let o = Opts { base: "a".into(), head: "b".into(), jobs: 1, wall: 1, builds: false, fix_codemap: false, static_only: false, allow_dirty: false };
-        assert!(!report(&mut [row], &o, Instant::now(), Duration::ZERO, &d), "the gate exits non-zero");
+        assert!(!report(&mut [row], &o, Instant::now(), Duration::ZERO, &d, "release delta: n/a (test)"), "the gate exits non-zero");
         let _ = std::fs::remove_dir_all(d);
     }
 
