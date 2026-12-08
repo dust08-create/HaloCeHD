@@ -276,7 +276,7 @@
   level, qid, legacy, gt_block
 - `tests/uc_native.py` (449 lines): !/usr/bin/env python3
   _RuleT, _FilterT, _owned_private, private_dir, _compilers, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
-- `tools/agent_cmd.py` (71 lines): !/usr/bin/env python3
+- `tools/agent_cmd.py` (75 lines): !/usr/bin/env python3
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
@@ -306,7 +306,7 @@
   base, is_target, chain, scopes, in_scope, is_orphan, orphans, stale_dirs, process_list, kill, sweep, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (6278 lines): !/usr/bin/env python3
+- `tools/hw.py` (6306 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, agent_dir_check, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec ...
 - `tools/hw_bridge.py` (744 lines): !/usr/bin/env python3
   git_err, check_ref, scan_agent_calls, _command_consts, agent_calls, live_commands, missing_commands, _rm_readonly, now, read, write, Bridge, handler, main
@@ -344,5 +344,5 @@
   beat_age, Watch, state_dir, state_path, heartbeat_path, read_busy
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1558 lines): !/usr/bin/env python3
+- `tools/xbox_agent.py` (1759 lines): !/usr/bin/env python3
   ppath, load_cfg, log, ip_bytes, local_ipv4s, link_local, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, rm_refusal, dir_all, c_rm, c_restart, c_reload_config, tick ...
