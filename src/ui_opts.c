@@ -317,7 +317,7 @@ enum {
 struct ui_page { const u16 *title; const u16 *link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };
 _Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: 12 + 4 * PAGE_MAXR (read by ui_menu.c / ui_inject.c)");
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
-    { s_header, h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0, 0 } },
+    { s_header, h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0 } },
     { s_pg_res, h_lk1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, 0, 0 } },
     { s_pg_aa,  h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
     { s_pg_fps, h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
