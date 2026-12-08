@@ -2870,6 +2870,16 @@ def reset_build():
     except (OSError, ValueError, IndexError): return None
 
 
+def pending_promote():
+    """#584: the tag whose promote to dev.xbe is pending (the agent's status.promote.pending), else None. The build runs; dev.xbe is not it yet and the agent promotes it
+    after the hold or before any relaunch, so for 'is it deployed' a pending tag counts."""
+    try: return ((status().get('promote') or {}).get('pending') or {}).get('tag')
+    except (HwError, AttributeError): return None
+def default_or_pending():
+    """#584: reset_build(), or the pending tag when a promote is pending (the build that will be dev.xbe before anything relaunches)"""
+    return pending_promote() or reset_build()
+
+
 def _boot_record(why):
     """#72: after a failed deploy, read D:\\h720boot.flg (the console boot guard's record, src/dev/hang.c) and log it. A string for the
     error: what the guard says was attempted / known bad, or why it could not be read (a looping console does not answer)."""
@@ -3093,8 +3103,8 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         _settle_mark('deploy of %s' % tag)
         log('hw', 'ensure_build', {'tag': tag}, {'attached': cid}); attached = cid
     v = _snap()
-    default = reset_build()
-    side = _sidecar_tag(tag)                                           # #328: the running image reports its BUILD_TAG (the sidecar's tag: t261mrpta-os for the file t261mrpta), not the file name
+    default = default_or_pending()                                     # #584: a pending promote counts as deployed (the agent settles it before any relaunch)
+    side = _sidecar_tag(tag)                                          # #328: the running image reports its BUILD_TAG (the sidecar's tag: t261mrpta-os for the file t261mrpta), not the file name
     if v['build'] and v['build'] in tuple(x for x in (tag, side) if x) and (not require_deployed or default == tag):
         last = None if attached else _last_deploy(xbe)       # a deploy that finished before this call looked
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
@@ -3125,7 +3135,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     bad = known_bad_refusal(tag, meta.get('tag'))                                # #319: a tag the boot guard struck out boots good.xbe from dev.xbe at once; #328: it keys on the sidecar's tag (the image's BUILD_TAG)
     if bad: raise NotSent('not sent: %s: %s' % (tag, bad))
     def deploy():
-        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'strict': True} if boot_strict else {}))
+        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, defer_promote=True, **({'strict': True} if boot_strict else {}))     # #584: returns on the first answer; the agent promotes after the hold / before a relaunch
         except (Pending, NotSent): raise                                         # still running / never sent: no failed boot to read
         except HwError as e:                                                     # #72: why did it fail? the console's own boot record
             if e.args and not _fallback_refusal(e): e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
@@ -3145,8 +3155,10 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
             t_dep = time.time(); set_good(fb); r = deploy()
         _settle_mark('deploy of %s' % tag)
     finally: del _VPAD[:]                                                       # the reboot clears vpad
-    default = reset_build()
+    pend = r.get('promote') == 'pending'                                          # #584: the deploy's own answer (status.json may lag a second)
+    default = tag if pend else reset_build()
     out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'was': v['build'], 'steps': r.get('steps')}
+    if pend: out['promote'] = 'pending'
     _deploy_wall_note(tag, time.time() - t_dep, 'ok')                               # #468: every finished deploy, from its first send (promoted or not: the upload took this long)
     bt = deploy_boots(r.get('steps'))
     if bt:

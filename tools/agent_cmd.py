@@ -19,6 +19,10 @@ def val(v):
         except ValueError: return v
 def map_sym(name):
     dep = open(os.path.join(AG, 'deployed.txt')).read().split()[-1]          # mod/builds/<tag>.xbe
+    try:                                                                     # #584: while a promote is pending the RUNNING build is the pending one, not the last promoted
+        with open(os.path.join(AG, 'status.json')) as f: pend = ((json.load(f).get('promote') or {}).get('pending') or {}).get('tag')
+        if pend: dep = 'mod/builds/%s.xbe' % pend
+    except (OSError, ValueError, AttributeError): pass
     dep = dep.replace('\\', '/')
     if dep.startswith('mod/'): dep = os.path.relpath(MOD, os.path.dirname(MOD)).replace('\\', '/') + dep[3:]   # mod/ = this checkout
     mp = os.path.join(os.path.dirname(MOD), os.path.splitext(dep)[0] + '.map')

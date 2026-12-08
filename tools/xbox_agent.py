@@ -932,11 +932,12 @@ def record_deployed(xbe):
 # ---- #584: the deferred promote ----
 # c_deploy_net(defer_promote=true) returns on the first answer of the new build; dev.xbe (the autoboot) stays the OLD build until the hold is over. The rules (#72 / #86 / #494 stay as they were):
 #  - PENDING is one record (PROMO['pend']) persisted to PROMO_STATE (tmp + replace) so it survives an agent restart; a restart restarts the hold on the agent's own watch.
-#  - the hold watch (promo_note_pong) sees EVERY pong: another build, a reboot (is_new_boot: boot id / presents back) or a silence over HOLD_GAP_S s = never promoted.
+#  - the hold watch (promo_note_pong) sees EVERY pong: another build, a reboot (is_new_boot: boot id / presents back) = never promoted. A silence is not a refusal; nothing answering at the promote time is.
 #  - it is settled (promoted when due and healthy, else refused) by promo_tick (mailbox idle), and BEFORE any command that boots something else (promo_settle): never carried across a relaunch.
 #  - a refusal / result is a note, drained into the result of the next command (promote_notes) and logged as PROMOTE lines.
 PROMO_STATE = WR.state_path(AG, 'promote_pending')
-HOLD_GAP_S = 30                                    # a pong gap longer than this in the hold = the build stopped (a map load is silent for ~10-20 s); a module constant so tests/host can shorten it
+HOLD_GAP_S = 30                                    # only the restart rule: a saved record whose last answer is older than this is refused (a reboot in the gap cannot be ruled out). A silence in the hold itself is NOT a refusal (a level load is silent for 10-20 s)
+FINAL_PONG_S = 20                                  # the promote waits up to this long for the build to answer (a level load may still be running at the due time)
 PROMO_SAVE_S = 5                                   # the watch rewrites its base (boot id / presents) this often, so a restarted agent can tell a reboot from the same boot
 PROMO = {'pend': None, 'notes': [], 'w': None, 'mk': None}
 PLOCK = threading.RLock()
@@ -1007,10 +1008,9 @@ def promo_problem(final):
     with PLOCK: pend, w, mk = PROMO['pend'], dict(PROMO['w'] or {}), PROMO['mk']
     now = time.time()
     if w.get('bad'): return w['bad']
-    if now - w['last'] > HOLD_GAP_S: return 'the build has not answered for %.0f s' % (now - w['last'])
-    if w['max_gap'] > HOLD_GAP_S: return 'the build was silent for %.0f s during the hold' % w['max_gap']
-    if not final: return None
-    q = pong(3)
+    if not final: return None                                           # a silence (a level load) is not a refusal: only what answers afterwards is judged (note_pong), and the live pong below
+    t_end = time.time() + FINAL_PONG_S; q = pong(3)
+    while not q and time.time() < t_end: q = pong(3)
     if not q or q.get('build') != pend['tag']: return 'the build does not answer as %s at the promote (last pong %s)' % (pend['tag'], q and q.get('build'))
     with PLOCK: w = PROMO['w']
     if w and w['bad']: return w['bad']
@@ -1039,11 +1039,15 @@ def promo_finish():
         promo_clear(); return promo_note('promote of %s FAILED (%s: %s); dev.xbe is not trusted until a verified deploy; steps %s' % (pend['tag'], type(e).__name__, e, steps))
     promo_clear(); promo_note('promoted %s to dev.xbe after %.0f s up' % (pend['tag'], time.time() - pend['since']))
 def promo_settle(why='a command that boots something else'):
-    """before a relaunch / deploy / set_good / reboot: promote when the hold is over and healthy, refuse otherwise (replaced before the hold ended). Never leaves a pending behind."""
+    """before a relaunch / deploy / set_good / reboot: waits out the rest of the hold, then promotes when healthy, refuses when not (other build, reboot, loop, changed file, no answer). Never leaves a pending behind."""
     with PLOCK: pend = PROMO['pend']
     if pend is None: return
-    left = pend['due'] - time.time()
-    if left > 0: return promo_refuse('%s came %.0f s before the %.0f s hold ended (the build was replaced)' % (why, left, pend['hold']))
+    t_end = pend['due']                                                 # D-proc-136: the promote is always before a relaunch: wait out the rest of the hold (at most `hold`), watching for a bad build
+    while time.time() < t_end:
+        with PLOCK:
+            w = PROMO['w']; bad = w and w['bad']
+        if bad: return promo_refuse(bad)
+        time.sleep(min(0.2, max(0.0, t_end - time.time())))
     promo_finish()
 def promo_tick():
     """the mailbox loop when idle: refuse early a build that stopped / rebooted, promote when the hold is over"""

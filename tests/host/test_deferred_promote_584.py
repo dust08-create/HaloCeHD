@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'tools')); sys.path.insert(0, str(HERE.parents[1] / 'tools' / 'measure'))
 import test_deploy_safety as T
 
 DS = T.DS
@@ -24,6 +24,7 @@ class Deferred(T.Wire):
         super().setUp()
         a = self.ag
         self.addCleanup(setattr, a, 'HOLD_GAP_S', a.HOLD_GAP_S); a.HOLD_GAP_S = self.GAP
+        self.addCleanup(setattr, a, 'FINAL_PONG_S', a.FINAL_PONG_S); a.FINAL_PONG_S = 1.5
         a.PROMO.update(pend=None, w=None, mk=None, notes=[])
         for p in (a.PROMO_STATE, a.PROMO_STATE + '.tmp'):
             try: os.remove(p)
@@ -94,13 +95,20 @@ class Deferred(T.Wire):
         self.assertTrue(a.upload_state()['dev.xbe']['verified'])                      # #494: the record of the promote upload is verified
         r = self.cmd('status'); self.assertTrue(r['ok']); self.assertRegex(' '.join(r['promote_notes']), 'promoted t200b to dev.xbe')
 
-    def test_a_relaunch_before_the_hold_ended_refuses_the_promote_and_says_so(self):
-        self.console(T.xbe('t300c')); self.defer(hold=30)
-        r = self.cmd('launch_net', name='good.xbe')                                   # boots something else, 30 s early
-        self.assertTrue(r['ok'], r); self.assertIsNone(self.pend()); self.dev_untouched()
-        self.assertRegex(' '.join(r['promote_notes']), r'NOT promoted t200b: launch_net came .*before the 30 s hold ended')
-        self.assertNotIn('FG dev.xbe', self.fake.ops); self.assertLess(self.fake.ops.index('X test.xbe'), self.fake.ops.index('X good.xbe'))
+    def test_a_relaunch_during_the_hold_waits_out_the_hold_then_promotes_then_launches(self):
+        """D-proc-136: the promote is always before a relaunch, not refused because the relaunch came early (a deploy followed by a relaunch is the normal job)"""
+        self.console(T.xbe('t300c')); self.defer(hold=2.5)
+        t0 = time.time(); r = self.cmd('launch_net', name='good.xbe'); dt = time.time() - t0
+        self.assertTrue(r['ok'], r); self.assertGreater(dt, 1.5, 'the relaunch did not wait for the hold'); self.assertIsNone(self.pend())
+        self.assertEqual(self.fake.files['dev.xbe'], T.xbe('t200b')); self.assertRegex(' '.join(r['promote_notes']), 'promoted t200b to dev.xbe')
+        ops = self.fake.ops; self.assertLess(ops.index('FG dev.xbe'), ops.index('X good.xbe')); self.assertLess(max(i for i, o in enumerate(ops) if o == 'UC'), ops.index('X good.xbe'))
         self.assertIsNone(self.cmd('status').get('promote_notes'))                    # reported once
+
+    def test_a_relaunch_during_the_hold_of_an_unhealthy_build_is_not_promoted_but_still_runs(self):
+        self.console(T.xbe('t300c'), loops=3); self.defer(hold=2.5)
+        r = self.cmd('launch_net', name='good.xbe'); self.assertTrue(r['ok'], r)
+        self.assertIsNone(self.pend()); self.dev_untouched(); self.assertRegex(' '.join(r['promote_notes']), 'NOT promoted t200b: the build rebooted')
+        self.assertIn('X good.xbe', self.fake.ops); self.assertNotIn('FG dev.xbe', self.fake.ops)
 
     def test_every_boot_command_settles_first(self):
         for c in ({'cmd': 'launch_net'}, {'cmd': 'deploy_net'}, {'cmd': 'set_good'}, {'cmd': 'reboot'}, {'cmd': 'erelaunch'}, {'cmd': 'ereset'}, {'cmd': 'crashtest'}, {'cmd': 'launch'},
@@ -118,33 +126,42 @@ class Deferred(T.Wire):
         self.assertRegex(' '.join(r['promote_notes']), 'promoted t200b')
 
     def test_a_new_deploy_settles_the_old_one_first(self):
-        self.build('t400d'); self.console(T.xbe('t300c')); self.defer(hold=30)
+        self.build('t400d'); self.console(T.xbe('t300c')); self.defer(hold=1.5)
         out = self.ag.run_cmd('t', {'cmd': 'deploy_net', 'xbe': 'mod/builds/t400d.xbe', 'wait_boot': 20, 'promote_after': 30, 'defer_promote': True})
         self.assertTrue(out['ok'], out); self.assertEqual(self.pend()['tag'], 't400d')
-        self.assertRegex(' '.join(out['promote_notes']), 'NOT promoted t200b'); self.dev_untouched()
-        self.assertEqual(self.fake.files['good.xbe'], T.xbe('t300c'))                  # the replaced build never became the fallback either
+        self.assertRegex(' '.join(out['promote_notes']), 'promoted t200b'); self.assertEqual(self.fake.files['dev.xbe'], T.xbe('t200b'))
+        self.assertEqual(self.fake.files['good.xbe'], T.xbe('t100a'))                  # the new deploy's fallback check saw the settled state
 
     def test_set_good_settles_first(self):
-        self.console(T.xbe('t300c')); self.defer(hold=30)
+        self.console(T.xbe('t300c')); self.defer(hold=1.0)
         r = self.cmd('set_good', xbe='mod/builds/t100a.xbe'); self.assertTrue(r['ok'], r)
-        self.assertIsNone(self.pend()); self.assertRegex(' '.join(r['promote_notes']), 'NOT promoted t200b')
-        self.assertEqual(self.fake.files['good.xbe'], T.xbe('t100a'))
+        self.assertIsNone(self.pend()); self.assertRegex(' '.join(r['promote_notes']), 'promoted t200b')
+        self.assertEqual(self.fake.files['dev.xbe'], T.xbe('t200b')); self.assertEqual(self.fake.files['good.xbe'], T.xbe('t100a'))
 
     # ---- 3: a build that stops, reboots, is replaced or changed is NEVER promoted ----
     def test_a_build_that_stops_answering_is_never_promoted(self):
-        self.console(T.xbe('t300c')); self.defer(hold=30)
+        self.console(T.xbe('t300c')); self.defer(hold=1.0)
         self.fake.silent_until = time.time() + 1000                                    # hung
-        t0 = time.time()
-        while self.pend() and time.time() - t0 < self.GAP + 5: self.ag.promo_tick(); time.sleep(0.2)
+        self.ag.promo_tick(); self.assertIsNotNone(self.pend(), 'a silence alone is not a refusal before the due time')
+        self.wait_due(); self.ag.promo_tick()
         self.assertIsNone(self.pend()); self.dev_untouched(); self.assertNotIn('FG dev.xbe', self.fake.ops)
-        self.assertRegex(' '.join(self.ag.promo_take_notes()), r'NOT promoted t200b: the build has not answered for')
+        self.assertRegex(' '.join(self.ag.promo_take_notes()), r'NOT promoted t200b: the build does not answer as t200b')
 
-    def test_a_hung_build_is_refused_at_the_next_command_even_when_no_tick_ran(self):
-        self.console(T.xbe('t300c')); self.defer(hold=0.3); self.wait_due()
-        self.fake.silent_until = time.time() + 1000; time.sleep(self.GAP + 0.5)
+    def test_a_silence_of_a_level_load_with_the_same_boot_returning_still_promotes(self):
+        """the common job shape: load_map right after the deploy. The console is silent longer than the old gap, then the same boot answers again"""
+        self.console(T.xbe('t300c')); self.defer(hold=1.0)
+        self.fake.silent_until = time.time() + self.GAP + 1.0; time.sleep(self.GAP + 1.5)           # silent past HOLD_GAP_S, then back (no reboot: same presents counter)
+        t0 = time.time()
+        while not self.ag.NET.online(2) and time.time() - t0 < 10: time.sleep(0.1)
+        self.assertTrue(self.ag.NET.online(2), 'the fake did not come back'); self.wait_due(); self.ag.promo_tick()
+        self.assertIsNone(self.pend()); self.assertEqual(self.fake.files['dev.xbe'], T.xbe('t200b')); self.assertRegex(' '.join(self.ag.promo_take_notes()), 'promoted t200b')
+
+    def test_a_hung_build_is_refused_at_the_relaunch_after_the_wait(self):
+        self.console(T.xbe('t300c')); self.defer(hold=0.5)
+        self.fake.silent_until = time.time() + 1000
         with mock.patch.object(self.ag, 'need_console', lambda: None):
             r = self.cmd('launch_net', name='good.xbe', boot_wait=0.5)
-        self.assertIsNone(self.pend()); self.dev_untouched(); self.assertRegex(' '.join(r['promote_notes']), 'NOT promoted t200b: the build has not answered')
+        self.assertIsNone(self.pend()); self.dev_untouched(); self.assertRegex(' '.join(r['promote_notes']), 'NOT promoted t200b: the build does not answer')
 
     def test_a_build_that_reboots_after_its_first_answer_is_never_promoted(self):
         self.console(T.xbe('t300c'), loops=3); self.defer(hold=1.0)
@@ -197,6 +214,59 @@ class Deferred(T.Wire):
         self.console(T.xbe('t300c'), disk_short=7168)
         with self.assertRaises(DS.Unsafe): self.defer()
         self.assertIsNone(self.pend()); self.assertFalse([o for o in self.fake.ops if o.startswith('X')]); self.dev_untouched()
+
+    # ---- 6: hw.ensure_build over a pending promote (the real hw code and the real agent code; only hw's reads of a live lease / log are faked, as test_restore_460 does) ----
+    def hw_env(self):
+        import json
+        import hw
+        a = self.ag; root = Path(a.PROJ)
+        for d in ('inbox', 'done'): os.makedirs(os.path.join(a.AG, d), exist_ok=True)
+        for n, txt in ((hw.MOCK_MARK, 'mock'), ('hw_log.jsonl', '')):
+            with open(os.path.join(a.AG, n), 'w') as f: f.write(txt)
+        for t in ('t100a', 't200b'):
+            self.build(t, flags={'telem': True})
+            for e in ('.map', '.syms', '.nm'):
+                with open(os.path.join(self.builds, t + e), 'w') as f: f.write('')
+        bud = root / 'console_budget.tsv'; bud.write_text('default\tt100a\n')
+        saved = {k: getattr(hw, k) for k in ('AG', 'TS', 'DEADLINE', 'OWNER', 'TOKEN', 'BUDGET_FILE')}; env = os.environ.get('HW_DATA_DIR')
+        hw.AG, hw.TS, hw.DEADLINE, hw.BUDGET_FILE = a.AG, 0.02, None, str(bud); os.environ['HW_DATA_DIR'] = a.MOD
+        def undo():
+            for k, v in saved.items(): setattr(hw, k, v)
+            os.environ.pop('HW_DATA_DIR') if env is None else os.environ.__setitem__('HW_DATA_DIR', env)
+        self.addCleanup(undo)
+        lease = hw.acquire('t584', 'test', ttl=900); hw.OWNER, hw.TOKEN = 't584', lease['token']
+        sent = []
+        def agent(cmd, wait=30, resumable=False, retries=0, io_s=0.0, **kw):
+            sent.append((cmd, dict(kw)))
+            if cmd != 'deploy_net': raise AssertionError(cmd)
+            return self.ag.c_deploy_net(dict(kw, wait_boot=20, promote_after=3.0))       # the REAL deploy; only the hold is shortened (production 30 s)
+        for n, v in (('agent', agent), ('status', lambda: self.ag.status_dict()), ('_snap', lambda *x, **k: {'build': (self.ag.NET.st.get('pong') or {}).get('build')}),
+                     ('known_bad_refusal', lambda *x, **k: None), ('_last_deploy', lambda xbe: None), ('_pong_names', lambda tag: True),
+                     ('_wait_drawn', lambda secs: {'drawn': None, 'note': 'fake'})):
+            p = mock.patch.object(hw, n, v); p.start(); self.addCleanup(p.stop)
+        return hw, sent
+
+    def test_hw_ensure_build_returns_with_the_promote_pending_and_counts_it_as_deployed(self):
+        self.console(T.xbe('t300c')); hw, sent = self.hw_env()
+        t0 = time.time(); out = hw.ensure_build('t200b', require_deployed=True); dt = time.time() - t0
+        self.assertEqual([c for c, k in sent], ['deploy_net']); self.assertTrue(sent[0][1]['defer_promote'])                      # hw asks for the deferral by default
+        self.assertTrue(out['deployed']); self.assertEqual(out['promote'], 'pending'); self.assertEqual(out['reset_build'], 't200b')
+        self.assertLess(dt, 2.9, 'ensure_build waited out the 3 s hold'); self.dev_untouched()
+        self.assertEqual(hw.pending_promote(), 't200b'); self.assertIsNone(hw.reset_build())                                      # dev.xbe's record is still the old one: nothing promoted yet
+        again = hw.ensure_build('t200b', require_deployed=True)                                                                  # the build runs and its promote is pending: nothing to deploy
+        self.assertTrue(again['deployed']); self.assertEqual([c for c, k in sent], ['deploy_net'])
+        self.wait_due(); self.ag.promo_tick(); self.assertEqual(hw.reset_build(), 't200b'); self.assertIsNone(hw.pending_promote())
+
+    def test_agent_cmd_map_sym_follows_the_pending_tag(self):
+        import json
+        import agent_cmd
+        self.console(T.xbe('t300c')); self.defer(hold=30)
+        with open(os.path.join(self.ag.AG, 'deployed.txt'), 'w') as f: f.write('2026-12-08T10:00:00 mod/builds/t100a.xbe\n')
+        with open(os.path.join(self.ag.AG, 'status.json'), 'w') as f: json.dump(self.ag.status_dict(), f)
+        for t, sym in (('t100a', 0x111), ('t200b', 0x222)):
+            with open(os.path.join(self.builds, t + '.map'), 'w') as f: f.write('%08X g_sym\n' % sym)
+        with mock.patch.object(agent_cmd, 'AG', self.ag.AG), mock.patch.object(agent_cmd, 'MOD', self.ag.PROJ + os.sep + 'mod'):
+            self.assertEqual(agent_cmd.map_sym('g_sym'), 0x222)
 
     # ---- 5: status shows the pending promote ----
     def test_status_shows_the_pending_promote(self):
