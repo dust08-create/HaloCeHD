@@ -272,6 +272,18 @@ class MergeMainScript(unittest.TestCase):
         self.assertIn("Regenerate code map after merging main", git(self.repo, "log", "-1", "--format=%s").stdout)
         self.assertNotIn("Claude", git(self.repo, "log", "-1", "--format=%B").stdout)
 
+    def test_descriptions_are_sorted_before_fix_codemap_runs(self):
+        """#552: `codemap --fix-drift` (sort + drop exact duplicate rows) runs before the five-build `--fix-codemap`,
+        whose regeneration cannot read a descriptions.tsv with duplicate ids."""
+        r = self.run_script("main")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(self.log) as f:
+            calls = [c for c in f.read().split("\n") if c]
+        self.assertIn("--fix-codemap", calls)
+        self.assertIn("codemap --fix-drift", calls)
+        self.assertLess(calls.index("codemap --fix-drift"), calls.index("--fix-codemap"), calls)
+        self.assertEqual(calls[-1], "codemap --check", calls)
+
     def test_failing_final_check_exits_1_with_recovery_steps_and_staged_files(self):
         r = self.run_script("main", never_ok=True)
         self.assertEqual(r.returncode, 1)

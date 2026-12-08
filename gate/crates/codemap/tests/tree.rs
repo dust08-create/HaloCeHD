@@ -788,6 +788,24 @@ fn rename_is_one_command() {
     let _ = std::fs::remove_dir_all(&t);
 }
 
+/// #552: a rename that moves an id's place (hg_stop -> hg_aaa_stop sorts before hg_arm) leaves descriptions.tsv sorted.
+#[test]
+fn rename_that_moves_an_id_keeps_descriptions_sorted() {
+    let t = copy_tree("rename_moves");
+    let (old, new) = ("hg_stop", "hg_aaa_stop");
+    assert!(rename_in_src(&t.join("src"), old, new) >= 1);
+    let rep = codemap::rename::rename(&t, &[(old.into(), new.into())]).expect("rename");
+    assert!(rep.notes.iter().any(|n| n.contains("descriptions.tsv")), "{:?}", rep.notes);
+    let text = std::fs::read_to_string(t.join("docs/codemap/descriptions.tsv")).expect("descriptions.tsv");
+    let ids: Vec<&str> = text.lines().skip(1).map(|l| l.split('\t').next().expect("id")).collect();
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "descriptions.tsv must stay sorted by id after a rename");
+    let at = |id: &str| ids.iter().position(|i| *i == id).expect("row");
+    assert!(at("function:src/dev/hang.c:hg_aaa_stop") < at("function:src/dev/hang.c:hg_arm"), "the renamed row moved to its sorted place");
+    let after = check::check(&t);
+    assert!(after.ok, "{}", after.lines.join("\n"));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
 fn replace_old(text: &str, old: &str) -> bool {
     regex::Regex::new(&format!(r"\b{old}\b")).expect("regex").is_match(text)
 }

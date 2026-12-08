@@ -141,7 +141,8 @@ pub fn read(root: &Path) -> Result<(Vec<Desc>, HashMap<String, usize>), String> 
     for (k, r) in rows.iter().enumerate() {
         let id = r.first().cloned().flatten().unwrap_or_default();
         if let Some(&j) = first_row.get(&id) {
-            return Err(format!("duplicate description ids: {id} (rows {} and {} after the header, different text; keep one)", j + 1, k + 1));
+            let what = if rows[j] == *r { "exact duplicate; `codemap --fix-drift` drops it" } else { "different text; keep one" };
+            return Err(format!("duplicate description ids: {id} (rows {} and {} after the header, {what})", j + 1, k + 1));
         }
         first_row.insert(id, k);
     }
@@ -209,7 +210,7 @@ pub fn sorted_dedup(text: &str) -> Result<(String, usize), String> {
     let mut body: Vec<&str> = all.iter().copied().filter(|l| seen.insert(*l)).collect();
     let dropped = all.len() - body.len();
     body.sort_by(|a, b| a.split('\t').next().cmp(&b.split('\t').next()));
-    let out = format!("{head}\n{}\n", body.join("\n"));
+    let out = if body.is_empty() { format!("{head}\n") } else { format!("{head}\n{}\n", body.join("\n")) };
     if py::dict_rows(&out).1.len() != body.len() {
         return Err("descriptions.tsv has a row that spans lines; sort it by hand".into());
     }
@@ -339,6 +340,14 @@ mod tests {
         assert_eq!(n, 1);
         assert_eq!(t, format!("{h}\nm\tk\t2\t2\nz\tk\t1\t1\nz\tk\t9\t9\n"));
         assert_eq!(sorted_dedup(TSV).expect("clean").1, 0);
+        assert_eq!(sorted_text(&format!("{h}\n")).expect("header only"), format!("{h}\n"));
+        let exact = format!("{h}\nm\tk\t2\t2\nm\tk\t2\t2\n");
+        let d2 = std::env::temp_dir().join(format!("descr-exact-{}", std::process::id()));
+        std::fs::create_dir_all(d2.join("docs/codemap")).expect("dir");
+        std::fs::write(d2.join("docs/codemap/descriptions.tsv"), exact).expect("write");
+        let e2 = read(&d2).expect_err("exact duplicate");
+        let _ = std::fs::remove_dir_all(&d2);
+        assert!(e2.contains("exact duplicate") && e2.contains("--fix-drift"), "{e2}");
         // the two z rows differ: reading the file still names the id and both rows
         let dir = std::env::temp_dir().join(format!("descr-dup-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("docs/codemap")).expect("dir");

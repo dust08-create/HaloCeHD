@@ -475,7 +475,7 @@ pub fn fix_drift(root: &Path) -> Outcome {
     if !o.ok && (rows || o.stale_sizes) {
         o.lines.push(format!(
             "next (in this order): {}{}`git add -A src && git commit` (size evidence binds to HEAD), then `gate --fix-codemap`, then commit docs/codemap",
-            if rows { "1. append the descriptions.tsv rows printed above and replace their two texts; 2. " } else { "" },
+            if rows { "1. add the descriptions.tsv rows printed above (any place: `codemap --fix-drift` sorts them by id) and replace their two texts; 2. " } else { "" },
             if rows { "" } else { "1. " },
         ));
     }

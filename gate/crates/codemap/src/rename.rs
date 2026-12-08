@@ -275,6 +275,8 @@ pub fn rename(root: &Path, pairs: &[(String, String)]) -> Result<Report, String>
                     return Err(format!("{rel}: renaming would make a second row '{d}': the new name already has one; merge or delete one by hand first"));
                 }
             }
+            // a renamed id may change its place: keep descriptions.tsv in id order (#552)
+            let new = if rel.ends_with("descriptions.tsv") { crate::descr::sorted_text(&new)? } else { new };
             rep.notes.push(format!("{rel}: {k} mention(s) renamed"));
             edits.push((f, new));
         }
