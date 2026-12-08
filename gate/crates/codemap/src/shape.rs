@@ -379,7 +379,7 @@ pub fn validate_figures(ix: &Index, figures: &[(String, Value)]) -> Result<Vec<S
                     if !defined_here {
                         let n = regex::escape(sym);
                         let pat = format!(r"(?m)(?:^\s*[#%]define\s+{n}\b|^\s*{n}\s+(?:equ|=)|\b{n}\s*[:;=\[])");
-                        if !regex::Regex::new(&pat).is_ok_and(|re| re.is_match(&joined)) {
+                        if !regex::Regex::new(&pat).is_ok_and(|re| re.is_match(joined)) {
                             errors.push(format!("missing figure symbol: {sym}"));
                         }
                     }
@@ -389,7 +389,7 @@ pub fn validate_figures(ix: &Index, figures: &[(String, Value)]) -> Result<Vec<S
                     let v =
                         u128::from_str_radix(h, 16).map_err(|_| format!("invalid literal for int() with base 16: {}", py::repr_str(a)))?;
                     let pat = format!(r"(?i)0x0*{v:x}\b");
-                    if !regex::Regex::new(&pat).is_ok_and(|re| re.is_match(&joined)) {
+                    if !regex::Regex::new(&pat).is_ok_and(|re| re.is_match(joined)) {
                         errors.push(format!("missing figure address: {a}"));
                     }
                 }
@@ -735,7 +735,6 @@ fn verification(doc: &str) -> &'static str {
 }
 
 /// `synthesize(index, items, records, availability, flow, views)`; the flow and size facts reach it through `views`.
-/// `evaluator` is the `Sizes` of `ix` the caller already built (building it reads every source file).
 ///
 /// # Errors
 /// Any gate error (stale figures, attribution, capacity, digest, coverage), joined as Python's ValueError.
@@ -747,9 +746,9 @@ pub fn synthesize(
     flow: &Value,
     views: &Views,
     builder: &Builder,
-    evaluator: &Sizes,
 ) -> Result<Shape, String> {
     let root = &ix.root;
+    let evaluator = Sizes::new(ix);
     let modules = crate::descr::modules(root)?;
     let names: Vec<String> = modules.iter().map(|(m, _)| m.clone()).collect();
     let measured = read_sizes(root)?;

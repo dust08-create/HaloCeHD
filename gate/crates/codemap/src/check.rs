@@ -52,7 +52,7 @@ fn page_data(ix: Index, items: Items, descs: Vec<Desc>, desc_at: HashMap<String,
             links.push(("overview".into(), r.id.clone()));
         }
     }
-    let shape = shape::synthesize(&ix, &items, &recs, &av, &flow, &views, &builder, &sizes)?;
+    let shape = shape::synthesize(&ix, &items, &recs, &av, &flow, &views, &builder)?;
     Ok(Data { ix, items, descs, desc_at, flow, builder, badges: av, recs, links, views, shape })
 }
 
