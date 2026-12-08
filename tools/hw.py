@@ -1885,18 +1885,37 @@ def _wait_drawn(secs=DRAWN_WAIT_S):
 DEPLOY_READY_S = 20          # #531: the most the post-deploy readiness wait takes (console s): it replaces the `sleep 12` / `sleep 15` a job plan put after ensure_build
 
 
-def _wait_deploy_ready(out):
-    """#531 (#487 S6): after a deploy the console is rebooting onto the new build. Wait for the cheap readiness signal that already exists (peeks only, no screenshot): the
-    game thread answers (_settle, first telemetry command), gov_gi_seq ticks per presented frame and the mean GPU busy estimate is a drawn picture (_wait_drawn, #157). Returns as
-    soon as one view passes, so a console that is up in 5 s costs about one view (~2.4 s), not a fixed sleep. Never fails the deploy: out['ready'] holds the view (drawn True / False /
-    None = cannot tell) and the seconds waited; a console that never answers is NotSent from _settle, which marks the console unsettled again so the NEXT telemetry command refuses it."""
+READY_VIEW_S = 2.4           # #531: real s one drawn view takes (6 reads 0.4 s apart + the peeks): the readiness wait ends after the view that was running when its window closed
+
+
+def deploy_ready_s():
+    """#531: the most real s the post-deploy readiness wait of ensure_build takes: its window plus the view that ends it (the step deadline and the fit price count it)"""
+    return DEPLOY_READY_S * TS + READY_VIEW_S
+
+
+def _pong_names(tag):
+    """#531: True when the console's last pong is fresh and names build `tag` (or the sidecar tag the image reports, #328): the NEW image is up and answering. Local read of status.json, sends nothing."""
+    st = status(); p = st.get('pong') or {}; age = st.get('pong_age_s')
+    return bool(p.get('build')) and p['build'] in (tag, _sidecar_tag(tag)) and age is not None and age < 6
+
+
+def _wait_deploy_ready(out, tag):
+    """#531 (#487 S6): after a deploy the console is rebooting onto the new build. First wait (passive, inside the window) for a fresh pong that names the NEW build tag: until then the
+    symbols cannot be resolved (no tag) or would be the old build's (a stale tag). Then the cheap readiness signal that already exists (peeks only, no screenshot): the game thread answers
+    (_settle, first telemetry command), gov_gi_seq ticks per presented frame and the mean GPU busy estimate is a drawn picture (_wait_drawn, #157). Returns as soon as one view passes, so a
+    console that is up in 5 s costs about one view (~2.4 s), not a fixed sleep. Never fails the deploy: out['ready'] holds the view (drawn True / False / None = cannot tell) and the seconds
+    waited; stderr gets a WARN unless drawn. A console that never answers is NotSent from _settle, which (one wait per marker) already removed its marker: only the note is kept."""
     if DRY is not None: return
-    t0 = time.time()
-    try: w = _wait_drawn(DEPLOY_READY_S)
-    except NotSent as e:
-        _settle_mark('deploy: no live reply'); w = {'drawn': None, 'note': 'no live reply: %s' % str(e)[:160]}
+    t0 = time.time(); end = _end(DEPLOY_READY_S); win = _Win(end)
+    try:
+        while not _pong_names(tag):
+            if not win.open(): raise HwError('no fresh pong naming build %s in %.0f s: the new image is not up (or has no telemetry)' % (tag, DEPLOY_READY_S))
+            nap(1.0)
+        w = _wait_drawn(max(0.0, (end - time.time()) / TS))
+    except NotSent as e: w = {'drawn': None, 'note': 'no live reply: %s' % str(e)[:160]}
     except HwError as e: w = {'drawn': None, 'note': 'readiness wait failed: %s' % str(e)[:160]}
     out['ready'] = dict(w, waited_s=round(time.time() - t0, 1))
+    if w.get('drawn') is not True: print('hw.py: WARN deploy of %s: console not seen drawn and ticking (drawn=%s%s); the next command may find it still booting' % (tag, w.get('drawn'), ', ' + str(w['note']) if w.get('note') else ''), file=sys.stderr)
 
 
 DRAWN_RECHECK_NAP_S = 3.0       # #253: the console s the drawn re-read waits after a low reading (the attract video / a fade is a transition, not a black menu)
@@ -2819,7 +2838,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     n, cur = _top(); want = DEPLOY_WAIT * TS + MAILBOX_S + MARGIN
     if cur and cur.get('ttl', TTL) < want:
         raise NotSent('not sent: a deploy can take %d s but the lease ttl is %d s: lease renew ttl=%d first' % (want, cur['ttl'], max(600, want + 60)))
-    _step_deadline(DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build')      # #275: a job waits out the deploy (its own deadline, not the 150 s call budget), within the job's soft end
+    _step_deadline(DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN + deploy_ready_s(), 'ensure_build')      # #275: a job waits out the deploy (its own deadline, not the 150 s call budget), within the job's soft end
     for cid, x in _deploys():
         if x != xbe: _wait_deploy_end(cid, x, 'ensure_build ' + tag); continue         # #529: a deploy of another build (one cut at the step cap is still in flight): wait for it, then go on with this one
         end = time.time() + DEPLOY_WAIT * TS + MAILBOX_S
@@ -2843,7 +2862,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     if v['build'] and v['build'] in tuple(x for x in (tag, side) if x) and (not require_deployed or default == tag):
         last = None if attached else _last_deploy(xbe)       # a deploy that finished before this call looked
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
-        if attached: _wait_deploy_ready(out)                           # #531: the deploy this call waited out
+        if attached: _wait_deploy_ready(out, tag)                          # #531: the deploy this call waited out
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
     if last and not last[1].get('ok') and not retry and dflt and tag == dflt:                # #460: a failed deploy of the standing default build never blocks restoring it
@@ -2891,7 +2910,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     if bt:
         out['boots'] = bt.get('boots'); out['back_after_s'] = bt.get('back_after_s')
         if bt.get('warn'): print('hw.py: WARN boot loop: %s (deploy of %s; the BOOT lines in agent.log name each boot)' % (bt['warn'], tag), file=sys.stderr)
-    _wait_deploy_ready(out)                                                     # #531: a live, ticking, drawn console before the call returns (no `sleep 12` in the plan)
+    _wait_deploy_ready(out, tag)                                                  # #531: a live, ticking, drawn console before the call returns (no `sleep 12` in the plan)
     log('hw', 'ensure_build', {'tag': tag}, out)
     if require_deployed and default != tag:
         raise HwError('ensure_build: HDD reset build is %r, not %s; deployment not confirmed (deployed.txt)' % (default, tag))

@@ -1,12 +1,16 @@
 """#531 (#487 S6): the post-deploy readiness wait of ensure_build, the carousel walk of the difference, and the paused state a scene records. The real ensure_build (mock agent
-folder of test_deploy_468), the real _wait_drawn / _drawn_view, the real menu_plan / _to_game_menu presses and the real scene_save / scene_load code run; only the console
-(the memory reads, the deploy command, the screen snapshot, the buttons) is supplied."""
+folder of test_deploy_468), the real _wait_deploy_ready / _wait_drawn / _drawn_view / _settle, the real menu_plan / _to_game_menu presses and the real scene_save / scene_load code run;
+only the console (the memory reads, the deploy command, the pong in status.json, the screen snapshot, the buttons) is supplied."""
+import io
+import json
 import os
 import struct
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
 
@@ -17,56 +21,96 @@ from test_deploy_468 import Base, TAG
 
 
 class Console:
-    """the console's memory for the readiness reads: gov_gi_seq ticks `step` per read, gov_gpu_busy_last is `busy` (us)"""
-    def __init__(s, step=100, busy=10 ** 9): s.seq, s.step, s.busy, s.reads, s.order = 0, step, busy, 0, []
+    """the console's memory for the readiness reads. A view reads gov_gi_seq at its start and end and gov_gpu_busy_last 6 times between: view k (1 based) is read number 2k-1 / 2k of the
+    seq. Until view `drawn_at` the console shows no frames and no busy picture; from it on, frames tick and the busy estimate is a drawn picture."""
+    def __init__(s, drawn_at=1, pong=None): s.seq, s.seq_reads, s.drawn_at, s.reads, s.order, s.pong = 0, 0, drawn_at, 0, [], pong
+    def view(s): return max(1, (s.seq_reads + 1) // 2)
     def resolve(s, name):
         if name not in ('gov_gpu_busy_last', 'gov_gi_seq'): raise AssertionError(name)
-        return {'gov_gpu_busy_last': 0x1000, 'gov_gi_seq': 0x1004}[name], name
+        if s.pong and not s.pong(): raise AssertionError('symbols resolved before the new build answered')       # (the old build's addresses on the new image)
+        return {'gov_gpu_busy_last': 0x201000, 'gov_gi_seq': 0x201004}[name], name
     def u32(s, a):
         s.reads += 1; s.order.append('read')
-        if a == 0x1004: s.seq += s.step; return s.seq
-        return s.busy
+        if a == 0x201004:
+            s.seq_reads += 1
+            if s.view() >= s.drawn_at: s.seq += 100
+            return s.seq
+        return 10 ** 9 if s.view() >= s.drawn_at else 0
 
 
 class Ready(Base):
+    def pong(s, build, age=1.0):
+        (s.ag / 'status.json').write_text(json.dumps({'in_game': True, 'pong_age_s': age, 'busy': None, 'pong': {'build': build} if build else {}}))
+
+    def named(s):
+        p = json.loads((s.ag / 'status.json').read_text()); return p['pong'].get('build') == TAG and p['pong_age_s'] < 6
+
     def setUp(s):
-        super().setUp(); s.con = Console(); s.deploys = 0
+        super().setUp(); s.con = Console(pong=s.named); s.deploys = 0; s.pong(TAG)
         def deploy(cmd, *a, **k):
             s.assertEqual(cmd, 'deploy_net'); s.deploys += 1; s.con.order.append('deploy'); return {'steps': []}
         (s.ag / 'deployed.txt').write_text('2026-12-07T10:00:00 mod/builds/%s.xbe\n' % TAG)
-        for n, v in (('agent', deploy), ('_resolve', lambda a: s.con.resolve(a)), ('_u32', lambda a: s.con.u32(a))):
+        s.agent = deploy
+        for n, v in (('agent', lambda *a, **k: s.agent(*a, **k)), ('_resolve', lambda a: s.con.resolve(a)), ('_u32', lambda a: s.con.u32(a))):
             p = mock.patch.object(hw, n, v); p.start(); s.addCleanup(p.stop)
 
-    def test_a_fresh_deploy_waits_for_a_ticking_drawn_console_not_a_fixed_sleep(s):
-        t0 = time.time(); out = hw.ensure_build(TAG); wall = time.time() - t0
-        s.assertTrue(out['deployed']); r = out['ready']
-        s.assertIs(r['drawn'], True); s.assertGreater(r['frames'], 0); s.assertEqual(r['reads'], 1)       # the first view passed: one view, no more
-        s.assertEqual(s.con.order[0], 'deploy'); s.assertEqual(set(s.con.order[1:]), {'read'})              # the reads come after the deploy
-        s.assertLess(wall, 5.0); s.assertLess(r['waited_s'], hw.DEPLOY_READY_S)                              # (TS 0.02: a fixed 12 console s would be 0.24 s real, a 20 s window 0.4 s)
+    def run_ensure(s):
+        err = io.StringIO()
+        with redirect_stderr(err): out = hw.ensure_build(TAG)
+        return out, err.getvalue()
 
-    def test_a_console_that_ticks_but_draws_black_ends_the_window_not_the_deploy(s):
-        s.con.busy = 0
-        out = hw.ensure_build(TAG)
+    def test_the_wait_ends_on_the_drawn_signal_after_exactly_n_views(s):
+        s.con.drawn_at = 3
+        out, err = s.run_ensure(); r = out['ready']
+        s.assertTrue(out['deployed']); s.assertIs(r['drawn'], True); s.assertEqual(r['reads'], 3)        # views 1 and 2 showed a black, frozen console: the third ended it
+        s.assertEqual(s.con.view(), 3); s.assertGreater(r['frames'], 0)
+        s.assertEqual(s.con.reads, 3 * 8)                                                               # 8 reads a view: 2 frame-counter reads + 6 busy reads; no view after the passing one
+        s.assertEqual(s.con.order[0], 'deploy'); s.assertEqual(set(s.con.order[1:]), {'read'})           # the reads come after the deploy
+        s.assertLess(r['waited_s'], hw.DEPLOY_READY_S * hw.TS)                                           # it ended before the window did
+        s.assertNotIn('WARN', err)
+
+    def test_a_console_that_draws_at_once_costs_one_view(s):
+        out, err = s.run_ensure(); s.assertEqual(out['ready']['reads'], 1); s.assertIs(out['ready']['drawn'], True)
+
+    def test_a_console_that_ticks_but_never_draws_waits_the_window_warns_and_the_deploy_stands(s):
+        s.con.drawn_at = 10 ** 6
+        out, err = s.run_ensure()
         s.assertTrue(out['deployed']); s.assertIs(out['ready']['drawn'], False); s.assertGreater(out['ready']['reads'], 1)
-        s.assertGreaterEqual(out['ready']['waited_s'], hw.DEPLOY_READY_S * hw.TS * 0.9)                      # it waited the whole window, then returned
+        s.assertGreaterEqual(out['ready']['waited_s'], hw.DEPLOY_READY_S * hw.TS * 0.9); s.assertIn('WARN deploy of %s' % TAG, err)
 
-    def test_a_console_whose_frame_counter_does_not_tick_is_not_ready(s):
-        s.con.step = 0
-        out = hw.ensure_build(TAG)
-        s.assertIs(out['ready']['drawn'], False); s.assertEqual(out['ready']['frames'], 0)
+    def test_no_pong_tag_is_not_ready_yet_not_cannot_tell(s):
+        s.pong(None)
+        out, err = s.run_ensure(); r = out['ready']
+        s.assertTrue(out['deployed']); s.assertIsNone(r['drawn']); s.assertIn('no fresh pong naming build %s' % TAG, r['note'])
+        s.assertEqual(s.con.reads, 0); s.assertGreaterEqual(r['waited_s'], hw.DEPLOY_READY_S * hw.TS * 0.9)   # it kept looking for the whole window, and read nothing
+        s.assertIn('WARN', err)
 
-    def test_a_build_without_the_symbols_cannot_tell_and_the_deploy_stands(s):
-        def no_sym(a): raise hw.HwError('symbol %s not in builds/x.map/.syms' % a)
-        with mock.patch.object(hw, '_resolve', no_sym):
-            out = hw.ensure_build(TAG)
-        s.assertTrue(out['deployed']); s.assertIsNone(out['ready']['drawn']); s.assertIn('cannot run', out['ready']['note'])
+    def test_the_old_builds_stale_pong_is_never_used_to_peek_the_new_image(s):
+        s.pong('t_old_build'); s.con.pong = None                       # (no tripwire in the symbol lookup: the wait itself must not get there)
+        out, err = s.run_ensure()
+        s.assertIsNone(out['ready']['drawn']); s.assertEqual(s.con.reads, 0)
+        s.pong(TAG, age=30.0)                                           # the right tag, but a pong 30 s old: the same build that was running before the deploy
+        out, err = s.run_ensure(); s.assertIsNone(out['ready']['drawn']); s.assertEqual(s.con.reads, 0)
 
-    def test_a_console_that_never_answers_marks_it_unsettled_for_the_next_command(s):
-        def dead(a): raise hw.NotSent('not sent: the console gave no reply to a read for 120 s')
-        with mock.patch.object(hw, '_u32', dead):
-            out = hw.ensure_build(TAG)
+    def test_the_new_build_answering_late_ends_the_wait_and_only_then_are_symbols_read(s):
+        s.pong('t_old_build')
+        def deploy_then_new_image(cmd, *a, **k):
+            threading.Timer(0.15, lambda: s.pong(TAG)).start(); return {'steps': []}              # the new image answers 0.15 s after the deploy returned
+        s.agent = deploy_then_new_image
+        out, err = s.run_ensure(); r = out['ready']                    # (the console's tripwire raises if a symbol is resolved before the pong names TAG)
+        s.assertIs(r['drawn'], True); s.assertGreaterEqual(r['waited_s'], 0.1); s.assertEqual(r['reads'], 1)
+
+    def test_a_console_that_never_answers_runs_the_real_settle_once_and_leaves_no_marker(s):
+        def deploy_then_silence(cmd, wait=30, resumable=False, retries=0, io_s=0.0, **a):
+            if cmd == 'deploy_net': return {'steps': []}
+            if cmd in hw.SETTLE_CMDS: hw._settle()                    # _agent1's own order: the settle wait first, then the mailbox
+            raise hw.NoReply('no reply')
+        s.agent = deploy_then_silence
+        with mock.patch.object(hw, '_u32', lambda a: struct.unpack('<I', hw._peek(a, 4))[0]):             # (the real _u32: through _peek and the mailbox command)
+            t0 = time.time(); out, err = s.run_ensure(); wall = time.time() - t0
         s.assertTrue(out['deployed']); s.assertIsNone(out['ready']['drawn']); s.assertIn('no live reply', out['ready']['note'])
-        s.assertTrue(os.path.isfile(hw._settle_path()))                                                      # the next telemetry command waits for a live reply again
+        s.assertFalse(os.path.exists(hw._settle_path()))               # one wait per marker: the readiness wait must not mark the console unsettled again (a second 120 s for the next command)
+        s.assertLess(wall, hw.SETTLE_S * hw.TS * 1.9)                  # one settle wait, not two
 
     def test_a_console_already_on_the_build_waits_for_nothing(s):
         with mock.patch.object(hw, '_snap', lambda *a, **k: {'build': TAG}):
@@ -77,6 +121,11 @@ class Ready(Base):
         hw._menu_last_set('c20', 2)
         hw.ensure_build(TAG)
         rec = hw._menu_rec(); s.assertIsNone(rec['last']); s.assertEqual(rec['diff'], 2)                     # the level is unknown again, the chosen difficulty stays
+
+    def test_the_price_and_the_step_deadline_count_the_wait(s):
+        import img319_job as IJ
+        s.assertEqual(hw.deploy_ready_s(), hw.DEPLOY_READY_S * hw.TS + hw.READY_VIEW_S)
+        s.assertEqual(IJ.deploy_worst_s(hw), hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN + hw.deploy_ready_s())
 
 
 class Carousel(unittest.TestCase):
