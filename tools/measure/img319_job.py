@@ -369,13 +369,14 @@ def call_budget(hw, c, k):
     return float(hw.BUDGET)
 
 
-def budget_problems(hw, cmds, cmd_at=lambda c: 0):
-    """#529: [text] one line per command whose fit price is above its own per-call --budget (r5b / r5c: a ~650 s deploy step under the default 150 s budget was refused at run time, the fit said FITS). Each line names the flag to add"""
-    out = []; pr = ensure_prices(hw, cmds, cmd_at)
+def budget_problems(hw, cmds, cmd_at=lambda c: 0, rows=None):
+    """#529: [text] one line per command whose fit price is above its own per-call --budget (r5b / r5c: a ~650 s deploy step under the default 150 s budget was refused at run time, the fit said FITS). Each line names the flag to add.
+    `rows` = the [(text, s)] of one fit_plan (the same prices as the report's total); None: priced here"""
+    out = []; rows = fit_plan(hw, cmds, None, cmd_at)[0] if rows is None else rows
     for i, c in enumerate(cmds):
         k = cmd_at(c); n = c[k]
         if n in BUDGET_EXEMPT: continue
-        price = pr[i][0] if pr[i] else command_s(hw, c, k); b = call_budget(hw, c, k)
+        price = rows[i][1]; b = call_budget(hw, c, k)
         if price <= b: continue
         out.append('per-call budget: `%s` is priced at %.0f s but its call budget is %.0f s: add --budget %.0f before %s' % (' '.join(c)[:70], price, b, BUDGET_FLAG_MAX_S, n) if price <= BUDGET_FLAG_MAX_S else
                    'per-call budget: `%s` is priced at %.0f s, above the largest --budget (%.0f s): split it' % (' '.join(c)[:70], price, BUDGET_FLAG_MAX_S))
@@ -389,9 +390,10 @@ def link_allowance(hw, cmds, cmd_at=lambda c: 0):
     return LINK_ALLOWANCE_S if k else 0.0
 
 
-def fit_plan(hw, cmds, restore_tag, cmd_at=lambda c: 0):
-    """#446: ([(command text, s)], commands s, link allowance s, restore s): the one estimate the bridge-side check (fit_problem) and `hw_cmds_job --fit` share"""
-    pr = ensure_prices(hw, cmds, cmd_at)
+def fit_plan(hw, cmds, restore_tag, cmd_at=lambda c: 0, prices=None):
+    """#446: ([(command text, s)], commands s, link allowance s, restore s): the one estimate the bridge-side check (fit_problem) and `hw_cmds_job --fit` share.
+    #529: `prices` = a list from ensure_prices taken once by the caller (fit_report), so one report never reads status.json twice"""
+    pr = ensure_prices(hw, cmds, cmd_at) if prices is None else prices
     rows = [(' '.join(c), pr[i][0] if pr[i] else command_s(hw, c, cmd_at(c))) for i, c in enumerate(cmds)]
     return rows, sum(s for _, s in rows), link_allowance(hw, cmds, cmd_at), (restore_s(hw) if restore_tag else 0.0)
 
@@ -402,7 +404,18 @@ def fit_problem(hw, cmds, restore_tag, soft, now=None, cmd_at=lambda c: 0):
     or its restore was refused for lack of ticket time and left the console on the test build."""
     if soft is None: return None
     left = soft - (now if now is not None else time.time())
-    _, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at); run += link
+    _, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at)
+    return time_problem(run + link, rest, left)
+
+
+def budget_refusal(hw, cmds, cmd_at=lambda c: 0, rows=None):
+    """#529: None, or the refusal text when a command is priced above its own per-call --budget (each line names the flag to add): the job would be refused at run time after it had spent console time (r5b lost 806 s that way)"""
+    bad = budget_problems(hw, cmds, cmd_at, rows)
+    return ('per-call budget: %d command(s) cannot run inside their own --budget; nothing sent. ' % len(bad) + ' | '.join(b.replace('per-call budget: ', '', 1) for b in bad)) if bad else None
+
+
+def time_problem(run, rest, left):
+    """#529: None when `run` (commands + link allowance) + `rest` (restore) fit in `left` s, else the refusal text of fit_problem; one place, so a report's verdict is computed from its own printed numbers"""
     if run + rest <= left: return None
     return ('the job may need %.0f s (commands %.0f s%s) but has %.0f s of its ticket budget left (D-proc-88); nothing sent. Shorten it%s, or run the restore as an hk- job'
             % (run + rest, run, ' + restore %.0f s reserved up front' % rest if rest else '', max(0.0, left), ' (drop --restore)' if rest else ''))
@@ -434,13 +447,15 @@ def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, con
     """#446: print the per-command estimates, the total, the ticket time left and FITS / REFUSED; True when it fits. Sends nothing to the console. The ledger is the real agent dir's
     hw_log.jsonl (ledger_dir); without it the answer is REFUSED (budget_used would count 0 s used and say FITS). continuation = the job id of an `@JOB` plan: the real run skips the fit check then
     (it continues a leased job), so the verdict is for information"""
-    rows, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at)
+    pr = ensure_prices(hw, cmds, cmd_at)                                       # #529: the one read of status.json; every number below (rows, total, verdict) comes from this snapshot
+    rows, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at, prices=pr)
     if continuation: out('@%s continuation: the real run skips the fit check (it reuses that lease); the verdict below is information only' % continuation)
     for text, s in rows: out('%7.1f s  %s' % (s, text[:100]))
-    for (text, sec), pw in zip(rows, ensure_prices(hw, cmds, cmd_at)):
+    for (text, sec), pw in zip(rows, pr):
         if pw: out('ensure_build priced at %.0f s: %s' % (pw[0], pw[1]))
     if rest: out('restore reserved at %.0f s: %s' % (rest, restore_wall_s(hw)[1]))
-    for w in budget_problems(hw, cmds, cmd_at): out('WARN ' + w)
+    over = budget_problems(hw, cmds, cmd_at, rows)
+    for w in over: out('REFUSED ' + w)
     for c in cmds:
         if c[cmd_at(c)] in LOADER_CMDS: out('%s priced at %.0f s: %s' % (c[cmd_at(c)], *load_price(hw, c, cmd_at(c))))
     out('commands %.0f s + link allowance %.0f s%s = %.0f s (the lease release, ~%.0f s, runs inside the 60 s margin)' % (run, link, ' + restore %.0f s' % rest if rest else '', run + link + rest, RELEASE_S))
@@ -451,7 +466,7 @@ def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, con
     except hw.HwError as e:                                                    # (NotSent is an HwError: the ticket has no time at all)
         out('ticket #%d: %s' % (ticket, e)); out('REFUSED'); return False
     out('ticket #%d: used %.0f s of %.0f s, the job would get a %.0f s cap, %.0f s to its soft end (the bridge refuses a plan above that)' % (ticket, b['used_s'], b['allowed_s'], b['cap_s'], left))
-    bad = fit_problem(hw, cmds, restore_tag, left, now=0.0, cmd_at=cmd_at)
+    bad = time_problem(run + link, rest, left) or budget_refusal(hw, cmds, cmd_at, rows)       # (the verdict is computed from the printed total: no second pricing)
     out('REFUSED: ' + bad if bad else 'FITS (%.0f s of %.0f s)' % (run + link + rest, left)); return bad is None
 
 

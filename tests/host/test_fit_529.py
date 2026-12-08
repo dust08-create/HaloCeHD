@@ -1,12 +1,14 @@
 """#529 (#487 S4): the fit check prices the restore from measured walls, checks every command against its own per-call --budget, and a job deploy step is capped.
 Fixture TSV / jsonl ledgers in a temp agent dir (HW_AGENT_DIR); no console, no lease."""
 import json
+import re
 import os
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools')); sys.path.insert(0, str(ROOT / 'tools' / 'measure'))
@@ -93,11 +95,10 @@ class BudgetCheck(Base):
         s.assertEqual(IJ.budget_problems(hw, split('ensure_build tag=t409r2pta'), cmd_at), [])
         s.assertEqual(len(IJ.budget_problems(hw, split('--budget 100 ensure_build tag=t409r2pta'), cmd_at)), 1)
 
-    def test_fit_report_prints_warn_lines_and_still_fits_the_ticket_level(s):
-        (s.ag / 'hw_log.jsonl').write_text('')
-        out = []; ok = IJ.fit_report(hw, split('ensure_build tag=tx ;; health'), None, 529, cmd_at=cmd_at, out=out.append)
-        s.assertTrue(ok, out); s.assertTrue(any(x.startswith('WARN per-call budget') and 'add --budget 900 before ensure_build' in x for x in out), out)
-        s.assertTrue(out[-1].startswith('FITS'))
+    def test_budget_refusal_names_the_flag_and_exempts_sleep_keep_release_profile(s):
+        why = IJ.budget_refusal(hw, split('ensure_build tag=tx ;; sleep 600 ;; keep'), cmd_at)
+        s.assertIsNotNone(why); s.assertIn('per-call budget', why); s.assertIn('add --budget 900 before ensure_build', why)
+        s.assertIsNone(IJ.budget_refusal(hw, split('--budget 900 ensure_build tag=tx ;; sleep 600 ;; profile status ;; release'), cmd_at))
 
 
 class TicketLevel(unittest.TestCase):
@@ -125,11 +126,30 @@ class TicketLevel(unittest.TestCase):
         s.assertFalse([x for x in out if x.startswith('WARN')], out)
         s.assertTrue(any(x.startswith('restore reserved at 207 s: p90 207 s') for x in out), out)
 
-    def test_r5b_plan_fits_but_warns_about_its_150_s_budget(s):
+    def test_r5b_plan_is_refused_for_its_150_s_budget_with_the_flag_to_add(s):
         ok, out = s.fit('--budget 150 ' + s.PLAN)
-        s.assertTrue(ok, out); w = [x for x in out if x.startswith('WARN')]
-        s.assertTrue(any('add --budget 900 before ensure_build' in x for x in w), w); s.assertTrue(any('before to_game' in x for x in w), w)
+        s.assertFalse(ok, out); s.assertTrue(out[-1].startswith('REFUSED: per-call budget'), out)
+        s.assertIn('add --budget 900 before ensure_build', out[-1]); s.assertIn('before to_game', out[-1])
+        s.assertTrue(any(x.startswith('REFUSED per-call budget') for x in out[:-1]), out)
         s.assertEqual(IJ.restore_s(hw), 207.0)
+
+    def test_the_verdict_matches_the_printed_total_even_when_status_changes_between_reads(s):
+        """status.json flips between reads (the console runs the tag, then not): one snapshot per report, so total and verdict agree"""
+        plan = '--budget 900 ensure_build tag=t409r2pta ;; --budget 900 ensure_build tag=t409r2pta ;; health'
+        for first in ((None), ('t409r2pta', 't409r2pta')):
+            calls = []
+            def flip(h, first=first, calls=calls):
+                calls.append(1); return first if len(calls) % 2 else (('t409r2pta', 't409r2pta') if first is None else None)
+            with mock.patch.object(IJ, 'deployed_state', flip):
+                for used in range(0, 1800, 150):
+                    (s.ag / 'hw_log.jsonl').write_text(json.dumps(dict(ts=1e9, kind='job', cmd='start', args=dict(job='409-a', ticket=409, cap=1800))) + '\n'
+                                                       + json.dumps(dict(ts=1e9 + used, kind='job', cmd='end', args=dict(job='409-a', ticket=409), seconds=used)) + '\n')
+                    ok, out = s.fit(plan)
+                    m = re.search(r'= (\d+) s \(the lease', ' '.join(out)); total = float(m.group(1))
+                    f = re.match(r'FITS \((\d+) s of (\d+) s\)', out[-1])
+                    s.assertEqual(ok, f is not None, out)
+                    if f: s.assertLessEqual(float(f.group(1)), float(f.group(2)) + 1); s.assertAlmostEqual(float(f.group(1)), total, delta=1)
+                    else: s.assertTrue(out[-1].startswith('REFUSED'), out)
 
 
 class DeployStepCap(unittest.TestCase):
