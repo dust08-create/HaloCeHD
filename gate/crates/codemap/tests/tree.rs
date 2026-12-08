@@ -318,7 +318,7 @@ fn capture_reads_builds_and_writes_only_compact_input() {
 fn cards_are_small_complete_renderings_and_can_add_contract() {
     let d = &*DATA;
     for (m, text) in check::all_cards(d).expect("cards") {
-        assert!(py::len(&text) < 6000, "{m}");
+        assert!(py::len(&text) < check::CARD_LIMIT, "{m}");
         let committed = py::read_text(&root().join(format!("docs/codemap/cards/{m}.md"))).expect("committed card");
         assert_eq!(text, committed, "{m}");
     }
@@ -472,6 +472,47 @@ fn drift_only_is_regenerated() {
     assert_eq!(std::fs::read(&sym).expect("SYMBOLS.tsv"), good);
     // a clean map is left alone
     assert_eq!(check::fix_drift(&t).regenerated, 0);
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #491: a union merge leaves two `@tag`/`@commit` rows for one build; `--check` must refuse that sizes.tsv and name the fix.
+#[test]
+fn duplicated_sizes_rows_fail_the_check() {
+    let t = copy_tree("sizes-dup");
+    let path = t.join(shape::SIZES);
+    let good = std::fs::read_to_string(&path).expect("sizes.tsv");
+    let ok = check::check(&t);
+    assert!(ok.ok, "{}", ok.lines.join("
+"));
+    let row = good.lines().find(|l| l.contains("\t@tag\t")).expect("@tag row");
+    std::fs::write(&path, good.replacen(row, &format!("{row}
+{row}"), 1)).expect("write");
+    let o = check::check(&t);
+    assert!(!o.ok, "{}", o.lines.join("
+"));
+    assert!(o.lines.iter().any(|l| l.contains("rows differ from their own round trip")), "{:?}", o.lines);
+    assert!(o.lines.iter().any(|l| l.starts_with("fix:") && l.contains("--fix-codemap")), "{:?}", o.lines);
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #497: a card of 6000 characters or more fails `--check` with a fix line (a purpose too long to trim drives the real check).
+#[test]
+fn oversize_card_fails_the_check() {
+    let t = copy_tree("card-size");
+    assert!(check::check(&t).ok, "clean copy");
+    let doc = t.join("docs/modules/culler.md");
+    let good = std::fs::read_to_string(&doc).expect("culler.md");
+    let long = "Decide filler words that nobody trims. ".repeat(80);
+    std::fs::write(&doc, good.replacen("## Purpose
+
+", &format!("## Purpose
+
+{long}
+"), 1)).expect("write");
+    let o = check::check(&t);
+    assert!(!o.ok, "{}", o.lines.join("
+"));
+    assert!(o.lines.iter().any(|l| l.contains("card too long: culler") && l.contains("fix:")), "{:?}", o.lines);
     let _ = std::fs::remove_dir_all(&t);
 }
 
@@ -637,6 +678,48 @@ fn missing_descriptions_are_not_drift_and_all_listed() {
     assert!(!check::fix_drift(&t).ok, "a missing description must not be papered over");
     let e = check::write_all(&t).expect_err("write must fail");
     assert_eq!(e.matches("missing description:").count(), missing, "write lists all, check lists {missing}: {e} (rows {r1:?} {r2:?})");
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #498: the rows printed for a missing description carry the routine's leading comment as the agent-text DRAFT and the
+/// owner-text placeholder; the two texts differ, the file is not written, and the rows pasted unchanged still fail.
+#[test]
+fn missing_description_rows_carry_the_leading_comment_as_a_draft() {
+    let t = copy_tree("draft");
+    let p = t.join("docs/codemap/descriptions.tsv");
+    let text = std::fs::read_to_string(&p).expect("descriptions.tsv");
+    let kept: Vec<&str> = text.lines().filter(|l| !l.starts_with("function:")).collect();
+    assert!(kept.len() < text.lines().count());
+    std::fs::write(&p, kept.join("\n") + "\n").expect("write");
+    let before = std::fs::read(&p).expect("read");
+    let o = check::check(&t);
+    let rows: Vec<&String> = o.lines.iter().filter(|l| l.trim_start().starts_with("function:")).collect();
+    assert!(!rows.is_empty(), "{}", o.lines.join("\n"));
+    assert!(o.lines.iter().any(|l| l.contains("write the OWNER text yourself")), "the field to write is named");
+    let drafted: Vec<&&String> = rows.iter().filter(|r| r.contains("DRAFT, rewrite: ")).collect();
+    assert!(!drafted.is_empty(), "some routine has a leading comment: {}", o.lines.join("\n"));
+    for r in &drafted {
+        let f: Vec<&str> = r.trim_start().split('\t').collect();
+        assert_eq!(f.len(), 4, "{r}");
+        assert_eq!(f[2], descr::PLACEHOLDERS[0], "the owner text stays the placeholder: {r}");
+        assert_ne!(f[2], f[3]);
+    }
+    assert_eq!(std::fs::read(&p).expect("read"), before, "the check never writes rows");
+    // an owner text written but the DRAFT kept as the agent text still fails
+    let d = drafted[0].trim_start().split('\t').collect::<Vec<_>>();
+    let half = format!("{}{}\t{}\tWrites the thing for the player.\t{}\n", kept.join("\n") + "\n", d[0], d[1], d[3]);
+    std::fs::write(&p, half).expect("write");
+    let o = check::check(&t);
+    assert!(o.lines.iter().any(|l| l.contains("unrewritten DRAFT description")), "{}", o.lines.join("\n"));
+    // pasting the printed rows unchanged still fails as placeholders
+    let mut pasted = kept.join("\n") + "\n";
+    for r in &rows {
+        pasted += r.trim_start();
+        pasted.push('\n');
+    }
+    std::fs::write(&p, pasted).expect("write");
+    let o = check::check(&t);
+    assert!(o.lines.iter().any(|l| l.contains("placeholder description: function:")), "{}", o.lines.join("\n"));
     let _ = std::fs::remove_dir_all(&t);
 }
 

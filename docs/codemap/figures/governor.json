@@ -23,7 +23,7 @@
           "citations": [
             {
               "file": "src/gov.c",
-              "line": 1148,
+              "line": 1151,
               "text": "void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "gov_frame"
             }
@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/gov.c",
-              "line": 1167,
+              "line": 1172,
               "text": "gov_allow &= ~((1u << GL_SPEC) | (1u << GL_OCC) | GBIT(GL_SEAM));   /* / governor M0: reserved slots, never allowed (level forced 0 below) */"
             }
           ],
@@ -48,7 +48,7 @@
           "citations": [
             {
               "file": "src/gov.c",
-              "line": 1196,
+              "line": 1201,
               "text": "if (gf_frame(frame_us, cpu_us, gpu_us, target_us)) return;           /* the fast lane (a plan being judged: the window waits) */"
             }
           ],
@@ -88,18 +88,18 @@
         },
         {
           "file": "src/gov.c",
-          "line": 1148,
+          "line": 1151,
           "text": "void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "gov_frame"
         },
         {
           "file": "src/gov.c",
-          "line": 1167,
+          "line": 1172,
           "text": "gov_allow &= ~((1u << GL_SPEC) | (1u << GL_OCC) | GBIT(GL_SEAM));   /* / governor M0: reserved slots, never allowed (level forced 0 below) */"
         },
         {
           "file": "src/gov.c",
-          "line": 1196,
+          "line": 1201,
           "text": "if (gf_frame(frame_us, cpu_us, gpu_us, target_us)) return;           /* the fast lane (a plan being judged: the window waits) */"
         }
       ]
@@ -158,7 +158,7 @@
     "citations": [
       {
         "file": "src/asm/42_gov_glue_ab.asm",
-        "line": 324,
+        "line": 322,
         "text": "g_gov_en:     db 1                            ; governor enabled (A/B)",
         "symbol": "g_gov_en"
       }
@@ -171,7 +171,7 @@
       "citations": [
         {
           "file": "src/gov.c",
-          "line": 1148,
+          "line": 1151,
           "text": "void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "gov_frame"
         }

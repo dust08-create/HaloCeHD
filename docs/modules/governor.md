@@ -37,6 +37,11 @@ Per-frame GPU work: measurement and feature levers are scene dependent; a fixed 
 ## Rules
 
 - D-arch-1: scheduling (a module separate from the governor) selects when and by which path work runs before the governor reduces eligible work; both use one cost model. [no check yet]
+- D-arch-126 (owner 12-06, #316): `occ_decal`'s cost is split by purpose. The stacking limit (no more than 2 overlapping decals; a performance knob) and the governor's decal LOD count as governor time; the occlusion test counts as culling. Quote: "Count as governor time, this should be a performance knob to not draw overlapping decals up to the limit of 2 overlapping, if you mean culling the decals then that should be under culling." The decal code is split by owning module (D-arch-131, #434).
+- D-arch-146 (owner 12-07, #434, Q2): the decal stacking limit stays under ADAPTIVE QUALITY as today and its time is governor time. Quote: "yes this should stay as part of the adaptive quality knob scaling".
+- D-arch-156 (owner, #471 / #512): the governor is active on the main menu (map type 2, `STK_MAP_TYPE`); only a loading screen (`g_loading_override`) freezes it. `gov_frame` calls `gov_reset` at every main menu <-> map boundary, so menu learning never reaches gameplay and gameplay learning never reaches the menu. Owner-visible: every map entered from the menu starts at boot lever levels. [check: `emu_telem`]
+- D-arch-160 to D-arch-162: the governor requests memory contract changes for elastic knobs and tracks them as knobs; see [memory](memory.md) for the chain governor, memory, scheduler, owner, governor.
+- Knob classes (`docs/modules/knobs.tsv`): `lever` changes frame cost and trades some quality; `fixed` has no frame-cost effect (debug, correctness, owner settings); `opt` (D-arch-138, owner 12-07, #435, Q4) is for always-on exact optimizations, such as `nmx_on`, `obi_on` and the scissors, which have no visible or gameplay effect (D-arch-130). D-arch-147 (#434, Q3, owner 12-07): the class also covers always-on optimizations whose visible change the owner judges negligible; each such knob names the owner's OK in its knobs.tsv row. Quote: "yes for what I deem negligible enough can just be always on". The gate's lever check does not accept the class yet (`gate/crates/checks/src/integ/lever.rs`, #434 S1).
 
 ## Design
 

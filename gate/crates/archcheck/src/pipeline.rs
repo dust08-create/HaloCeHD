@@ -290,6 +290,45 @@ pub fn files(read: &dyn Fn(&str) -> Option<String>) -> Pipeline {
     p
 }
 
+/// The pinned pipeline files of the tree: the shim, the build crate's manifest and each of its sources by name.
+const PINNED_MODULES: [&str; 13] =
+    ["cli", "cmod", "dirty", "elfhash", "flavour", "fr", "image", "json", "lib", "main", "proc", "toolpath", "xbe"];
+
+/// `Ok` when the derived pipeline of the tree (read through `read`) is exactly the pinned one (#488: `gate prep` runs
+/// this, so a new build module fails there instead of only in the full gate's `real_pipeline_is_pinned`). A new module
+/// of the build crate must be added to [`PINNED_MODULES`] on purpose, so a change to what counts as product shows in review.
+///
+/// # Errors
+/// The pipeline differs from the pin (lists the unpinned and the missing files), or the `.py` literals or wide
+/// triggers changed.
+pub fn check_pinned(read: &dyn Fn(&str) -> Option<String>) -> Result<(), String> {
+    let got = files(read);
+    let mut want: BTreeSet<String> = [ENTRY.to_owned(), format!("{RUST_CRATE}/Cargo.toml")].into();
+    want.extend(PINNED_MODULES.iter().map(|m| format!("{RUST_CRATE}/src/{m}.rs")));
+    let mut msg = Vec::new();
+    for f in got.files.difference(&want) {
+        msg.push(format!("unpinned pipeline file {f}"));
+    }
+    for f in want.difference(&got.files) {
+        msg.push(format!("pinned file {f} is not in the pipeline"));
+    }
+    if got.py_literals != BTreeSet::from(["tests/emu_res.py".to_owned()]) {
+        msg.push(format!("the .py literals changed: {:?}", got.py_literals));
+    }
+    if !got.wide.is_empty() {
+        msg.push(format!("dynamic-import triggers: {:?}", got.wide));
+    }
+    if msg.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{}
+Fix: add the module to PINNED_MODULES in gate/crates/archcheck/src/pipeline.rs (and the build.md doc), commit, re-run",
+        msg.join("
+")
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -459,28 +498,23 @@ mod tests {
     #[test]
     fn real_pipeline_holds_the_known_modules() {
         let root = repo_root();
-        let got = files(&|p: &str| std::fs::read_to_string(root.join(p)).ok());
-        for f in ["tools/build.py", "gate/crates/build/Cargo.toml", "gate/crates/build/src/lib.rs", "gate/crates/build/src/image.rs"] {
-            assert!(got.files.contains(f), "{f} missing from {:?}", got.files);
-        }
-        // today's pipeline stays narrow; the build reads tests/emu_res.py by a literal path, so that file is product
-        assert!(got.wide.is_empty(), "{:?}", got.wide);
-        assert!(got.covers("tests/emu_res.py"), "{:?}", got.py_literals);
+        check_pinned(&|p: &str| std::fs::read_to_string(root.join(p)).ok()).unwrap();
     }
 
-    /// Pins the derived pipeline of the tree exactly: a new import into the build (or a dropped one) must update this
-    /// list on purpose, so a change to what counts as product is visible in review (048d follow-up; the Rust build
-    /// since 048h, the shim tools/build.py imports no tools module).
+    /// #488: a new module of the build crate that nobody pinned fails the check (what `gate prep` runs).
     #[test]
-    fn real_pipeline_is_pinned() {
+    fn an_unpinned_build_module_fails_the_pin() {
         let root = repo_root();
-        let got = files(&|p: &str| std::fs::read_to_string(root.join(p)).ok());
-        let mut want: BTreeSet<String> = ["tools/build.py".to_owned(), format!("{RUST_CRATE}/Cargo.toml")].into();
-        for m in ["cli", "cmod", "elfhash", "flavour", "fr", "image", "json", "lib", "main", "proc", "toolpath", "xbe"] {
-            want.insert(format!("{RUST_CRATE}/src/{m}.rs"));
-        }
-        assert_eq!(got.files, want);
-        assert_eq!(got.py_literals, BTreeSet::from(["tests/emu_res.py".to_owned()]));
-        assert!(got.wide.is_empty(), "{:?}", got.wide);
+        let disk = |p: &str| std::fs::read_to_string(root.join(p)).ok();
+        let lib = disk("gate/crates/build/src/lib.rs").unwrap() + "
+pub mod brand_new;
+";
+        let read = |p: &str| match p {
+            "gate/crates/build/src/lib.rs" => Some(lib.clone()),
+            "gate/crates/build/src/brand_new.rs" => Some(String::new()),
+            _ => disk(p),
+        };
+        let e = check_pinned(&read).unwrap_err();
+        assert!(e.contains("unpinned pipeline file gate/crates/build/src/brand_new.rs") && e.contains("PINNED_MODULES"), "{e}");
     }
 }

@@ -68,7 +68,7 @@ pub fn load(root: &Path) -> Result<Data, String> {
     let missing: Vec<String> =
         items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| format!("missing description: {}", i.id)).collect();
     if !missing.is_empty() {
-        let rows = missing_rows(&items, &at);
+        let rows = missing_rows(&ix, &items, &at);
         return Err(format!(
             "{} description(s) missing from docs/codemap/descriptions.tsv:\n  {}\n{}",
             missing.len(),
@@ -82,15 +82,30 @@ pub fn load(root: &Path) -> Result<Data, String> {
 
 /// The exact rows to append to docs/codemap/descriptions.tsv for the items that have none (tab separated:
 /// id, kind, owner_text, agent_text; the owner text is at most 320 characters, the agent text must not repeat it).
-fn missing_rows(items: &Items, at: &HashMap<String, usize>) -> Vec<String> {
-    // #458: both texts are the placeholder the check rejects, so a row pasted unchanged fails (never a stub that passes)
+fn missing_rows(ix: &Index, items: &Items, at: &HashMap<String, usize>) -> Vec<String> {
+    // #458: the owner text is the placeholder the check rejects, so a row pasted unchanged fails (never a stub that passes).
+    // #498: the agent text starts from the routine's leading comment (marked DRAFT) when it has one, so the two texts differ.
     let mut rows = vec![
-        "add these rows to docs/codemap/descriptions.tsv (tab separated), then replace both texts (as printed they fail as placeholders):"
+        concat!(
+            "add these rows to docs/codemap/descriptions.tsv (tab separated), then replace both texts (as printed they fail as placeholders): ",
+            "write the OWNER text yourself (plain words, what it does for the player or the build, at most 320 characters) and rewrite the AGENT text ",
+            "(it may start from the DRAFT: the leading comment; it must not repeat the owner text):"
+        )
             .to_owned(),
     ];
     rows.extend(items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| {
         let text = if i.kind == "function" { descr::PLACEHOLDERS[0] } else { descr::PLACEHOLDERS[1] };
-        format!("  {}	{}	{text}	{text}", i.id, i.kind)
+        let draft = match i.raw {
+            Raw::Func(n) => ix.symbols.get(n).map(|s| s.summary.as_str()),
+            Raw::Buf(n) => ix.resources.get(n).and_then(|r| r.summary.as_deref()),
+            _ => None,
+        }
+        .map(|d| d.replace(char::is_control, " "))
+        .filter(|d| !d.trim().is_empty());
+        match draft {
+            Some(d) => format!("  {}	{}	{text}	DRAFT, rewrite: {}", i.id, i.kind, d.trim()),
+            None => format!("  {}	{}	{text}	{text}", i.id, i.kind),
+        }
     }));
     rows
 }
@@ -344,6 +359,9 @@ pub fn verify_links<S: std::hash::BuildHasher>(d: &Data, hrefs: &[String], ids: 
     Ok(links.len())
 }
 
+/// A card must stay below this many characters (the agent reads it whole).
+pub const CARD_LIMIT: usize = 6000;
+
 /// Every card, module -> text.
 ///
 /// # Errors
@@ -377,6 +395,8 @@ pub struct Outcome {
     pub lines: Vec<String>,
     pub ok: bool,
     pub stale_sizes: bool,
+    /// sizes.tsv fails its own round trip (a union merge or hand edit, #491, #505): regenerating it is the cure
+    pub sizes_round_trip: bool,
     /// the only errors are derived files (hooks.tsv, cards, reports) out of date with the tree, as line numbers move:
     /// `codemap --write` fixes them (a description, flow, figure or size-evidence error is never drift)
     pub drift_only: bool,
@@ -456,6 +476,21 @@ fn stale_report_files(ix: &Index, root: &Path, generator: &str) -> Result<Vec<St
     Ok(out)
 }
 
+/// sizes.tsv must be exactly what `write_sizes` would serialise from what `read_sizes` reads: a union merge that
+/// leaves two `@tag`/`@commit` rows for one build, a row from each side, or a hand edit reorders or reformats rows
+/// and fails here (#491). It does not prove the sizes are current for src/ (the source_sha256 digest does).
+#[must_use]
+pub fn sizes_round_trip_error(root: &Path) -> Option<String> {
+    let path = root.join(shape::SIZES);
+    let raw = std::fs::read_to_string(&path).ok()?;
+    let fix = format!("run: {FIX_SIZES}");
+    match shape::read_sizes(root) {
+        Ok(m) if shape::sizes_text(&m) == py::newlines(&raw) => None,
+        Ok(_) => Some(format!("stale {} (rows differ from their own round trip; {fix})", shape::SIZES)),
+        Err(e) => Some(format!("{}: {e} ({fix})", shape::SIZES)),
+    }
+}
+
 /// `codemap --check`.
 #[must_use]
 pub fn check(root: &Path) -> Outcome {
@@ -471,10 +506,11 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     let mut hints: Vec<String> = Vec::new();
     let run = |errors: &mut Vec<String>, lines: &mut Vec<String>, stale_sizes: &mut bool, hints: &mut Vec<String>| -> Result<(), String> {
         let ix = index::build(root, None)?;
+        errors.extend(sizes_round_trip_error(root));
         let items = descr::inventory(&ix)?;
         let (descs, desc_at) = descr::read(root)?;
         if items.list.iter().any(|i| !desc_at.contains_key(&i.id)) {
-            *hints = missing_rows(&items, &desc_at);
+            *hints = missing_rows(&ix, &items, &desc_at);
         }
         errors.extend(descr::errors(&descs));
         let have: BTreeSet<&str> = descs.iter().map(|d| d.id.as_str()).collect();
@@ -523,6 +559,12 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
                 if cur.as_deref() != Some(text.as_str()) {
                     errors.push(format!("stale card: {m} (run: {FIX_WRITE})"));
                 }
+                if py::len(&text) >= CARD_LIMIT {
+                    errors.push(format!(
+                        "card too long: {m} is {} characters, limit {CARD_LIMIT} (fix: shorten docs/modules/{m}.md rule lines or the hook descriptions, then run: {FIX_WRITE})",
+                        py::len(&text)
+                    ));
+                }
             }
             links = verify(&data)?;
             summary = counts(&data.ix, &data.items, &data.descs);
@@ -559,6 +601,9 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
             "fix: cited lines moved; run: {FIX_DRIFT} (re-anchors figure and flow citations by their text; works on an uncommitted tree)"
         ));
     }
+    if errors.iter().any(|e| e.contains("rows differ from their own round trip")) {
+        lines.push(format!("fix: sizes.tsv has duplicate, reordered or reformatted rows (a merge or hand edit); regenerate it: {FIX_SIZES}"));
+    }
     if stale_sizes {
         lines.push(format!(
             "fix: the size evidence predates this src/ tree (sizes.tsv source_sha256); commit src/ first (the evidence binds to HEAD), then run: {FIX_SIZES}"
@@ -568,7 +613,8 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     }
     let drift_only = !errors.is_empty() && !stale_sizes && errors.iter().all(|e| e.contains(FIX_WRITE));
     let missing_descriptions = lines.iter().any(|l| l.contains("add these rows to docs/codemap/descriptions.tsv"));
-    Outcome { ok: errors.is_empty(), lines, stale_sizes, drift_only, regenerated: 0, missing_descriptions }
+    let sizes_round_trip = errors.iter().any(|e| e.strip_prefix(shape::SIZES).is_some() || e.strip_prefix("stale ").is_some_and(|r| r.starts_with(shape::SIZES)));
+    Outcome { ok: errors.is_empty(), lines, stale_sizes, sizes_round_trip, drift_only, regenerated: 0, missing_descriptions }
 }
 
 pub(crate) fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), String> {

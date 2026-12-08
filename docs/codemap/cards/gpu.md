@@ -4,6 +4,7 @@ Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="28797 bytes">28.1 KB</span> (includes alignment).
+Release cave: <span title="31618 bytes">30.9 KB</span> (includes alignment).
 
 ## Routines
 
@@ -16,6 +17,7 @@ Release cave: <span title="28797 bytes">28.1 KB</span> (includes alignment).
 - `zoom_vsc_hook` — zoom_vsc_hook: corrects screen-texture transforms so zoom effects stay centred under anamorphic or reduced-resolution rendering (src/asm/50_zoom.asm:1)
 - `aa_copy_hook` — aa_copy_hook: adjusts the presentation copy for internal scaling and the optional single-sample composite (src/asm/30_res_modes.asm:870)
 - 195 more supporting routines; request `--card gpu --routine NAME` for a contract.
+- 196 more supporting routines; request `--card gpu --routine NAME` for a contract.
 
 ## Hooks
 
@@ -33,6 +35,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: crash (3), culler (25), dev (7), frame (2), fx (2), governor (4), memory (16), profiling (2).
+Calls: crash (3), culler (25), dev (7), frame (1), fx (2), governor (4), memory (17), profiling (2).
 Called by: build (5), culler (50), dev (25), frame (19), geaa (50), governor (5), hal (2), memory (5), shadows (7).
 
 ## Buffers and lifetime
@@ -67,6 +70,8 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - D-geaa-8: keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
 - D-geaa-9: a crash-197 fix keeps the triple-buffer benefit in every present mode (ON / SOFT / ADAPTIVE / OFF); stock functions may change as needed for proper triple buffering. [no check yet]
 - Restore exactly the GPU state classes touched by each ownership region. [no check yet]
+- D-arch-139 (owner 12-07, #435, Q5): the PBJ cache belongs to gpu.
+- D-arch-140 (owner 12-07, #435, Q6): the HUD scaling hooks belong to gpu.
 
 ## Mechanical flags
 
@@ -76,7 +81,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - dyn_tick: 195 lines, 31 branches (threshold 120 lines / 20 branches)
 - 22 buffers with unknown size
 - 3 hooks without named containing stock functions
-- 3 rules with no check
+- 5 rules with no check
 
 ## Technique
 

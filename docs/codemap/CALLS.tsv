@@ -633,6 +633,7 @@ gov_frame	gov_can_rest
 gov_frame	gov_gpu_est
 gov_frame	gov_gpu_evidence
 gov_frame	gov_phase_us
+gov_frame	gov_reset
 gov_frame	gov_sb_can
 gov_frame	gov_sb_go
 gov_frame	gov_sig
@@ -695,7 +696,7 @@ gown_clear	gown_clear_real
 gown_clrfix	gown_begin
 gown_clrfix	gown_clamp_rects
 gown_clrfix	gown_end
-gown_clrfix	occ_sky_rects
+gown_clrfix	occ_sky_tiles
 gown_dpc_hook	gown_who
 gown_dpc_stub	gown_dpc_hook
 gown_end	gown_region_done
@@ -1419,7 +1420,10 @@ occ_shadow	vt_mark
 occ_shadow	vt_recent
 occ_shadow_gate	occ_shadow
 occ_shadow_gate	shd_lod_skip
+occ_sky_get	occ_sky_tiles
 occ_sky_rects	clampi
+occ_sky_tiles	occ_sky_rects
+occ_sky_tiles	skc_hit
 occ_sphere	box_hidden
 occ_sphere	view
 occ_src_cpu	occ_scen_raster
@@ -3061,7 +3065,7 @@ shot_fail	bc_add
 shot_gpu_copy	fb_pool_alloc
 shot_gpu_copy	gpu_idle
 sky_decide	sky_build_rects
-sky_draw_hook	occ_sky_rects
+sky_draw_hook	occ_sky_get
 sky_draw_hook	occ_xrest
 sky_draw_hook	occ_xsave
 sky_draw_hook	scis_n

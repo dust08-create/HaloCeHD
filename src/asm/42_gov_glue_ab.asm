@@ -153,9 +153,7 @@ gov_step:                                     ; EAX = frame time (TSC)
     ; (governor M0, stats OCC MTR, telem met0) is the profiling module's pf_us[PQ_CULL] (src/pf.c; the asm reads pf_cull_us)
     mov     eax, [g_lgt_last_us]              ; light per-draw clip (incl. multi-rect)
     mov     [OCC_gov_meter + 4], eax
-    xor     ecx, ecx                          ; active: not in the main menu / a loading screen
-    cmp     word [MAP_TYPE_ADDR], 2
-    je      .a2
+    xor     ecx, ecx                          ; active: not in a loading screen (the main menu counts, D-arch-156)
     cmp     dword [g_loading_override], 0
     jne     .a2
     inc     ecx

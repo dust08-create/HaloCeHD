@@ -919,10 +919,6 @@ if 'tex_filter_hook' in S:
         after = [tuple(E.r32(TSS + st * 0x80 + k * 4) for k in (13, 14, 15, 18)) for st in range(4)]
         print('    filter opt %d: during flush (mag,min,mip,aniso) %s  restored %s' % (opt, seen[0], after == [(2, 2, 1, 1), (2, 2, 1, 1), (2, 2, 1, 1), (2, 1, 1, 1)]))
     E.mu.mem_write(S['set_texfilt'], b'\x00')
-    # v2.10 stable: the perf experiments (depth pre-pass, sky last, fast scope, queue/z-only hooks) are gone
-    print('\n== v2.10 experiment sites back to stock')
-    for a, n in ((0x54790, 5), (0x7E603, 6), (0x1820A0, 5), (0x182D58, 5), (0x6C467, 5), (0x6F028, 5), (0x7F210, 7), (0x182DC8, 5), (0x182E48, 5), (0x1817F0, 5), (0x181922, 5), (0x186086, 5)):
-        print('    %s stock %s' % (hex(a), E.mem(a, n) == stockbytes(a, n)))
     # GPU timing (PERF STATS) markers / accounting / overlay (GPU probe removed in v2.10-stable2)
     print('\n== v2.10 GPU timing (PERF STATS)')
     for a, t, n in ((0x5D4DD, 0x17FCC0, 'gm_sky'), (0x5D4E2, 0xD80C0, 'gm_prep'), (0x5D4EC, 0x5B760, 'gm_obj'), (0x5D4F6, 0x54740, 'gm_bsp1'), (0x5D4FB, 0x60560, 'gm_bsp1e'),
@@ -976,6 +972,31 @@ if 'tex_filter_hook' in S:
     for ps in (0, 1):
         E.mu.mem_write(S['set_pstats'], bytes([ps])); E.mu.mem_write(S['g_gmark'], bytes([ps])); E.w32(S['g_vw_cyc'], 0); E.call(S['vis_result_hook'], eax=10); vw.append(E.r32(S['g_vw_cyc']) > 0)
     print('    VIS WAIT accumulates: perf stats off %s, on %s' % tuple(vw))
+    # #503: the sky/clear tiles are computed once per window (occ_sky_tiles) and the sky hook (occ_sky_get) computes only when clr_fix has not; the real C code runs
+    ZB, VPA, OWc, OHc = 0x80300000, DEV + 0xB00, 256, 144
+    E.w32(0x192390, DEV); E.w32(S['occ_zb'], ZB); E.w32(S['occ_valid'], 1); E.w32(S['occ_win_id'], 40)
+    for i, v in enumerate((0, 0, 1280, 720, 0, 0x3F800000)): E.w32(VPA + 4 * i, v)
+    E.mu.mem_write(ZB, b'\x01\x00' * (OWc * OHc))                       # left half closed, right half open: write all, then open the right half
+    for y in range(OHc): E.mu.mem_write(ZB + y * OWc * 2 + 256, b'\0' * 256)
+    E.mu.mem_write(S['zx0'], bytes(OHc)); E.mu.mem_write(S['zx1'], bytes([OWc - 1]) * OHc)
+    RCD = 0x80340000                                                    # direct occ_sky_rects, scratch rects
+    E.call(S['occ_sky_rects'], args=[VPA, RCD])
+    n_direct = E.mu.reg_read(UC_X86_REG_EAX) & 0xffffffff; n_direct = n_direct - (1 << 32) if n_direct >> 31 else n_direct
+    rect_d = E.mem(RCD, 16 * max(n_direct, 0))
+    sg = lambda v: v - (1 << 32) if v >> 31 else v
+    get = lambda: sg((E.call(S['occ_sky_get'], args=[VPA, RCD + 0x200]), E.mu.reg_read(UC_X86_REG_EAX))[1])
+    til = lambda: sg((E.call(S['occ_sky_tiles'], args=[RCD + 0x100]), E.mu.reg_read(UC_X86_REG_EAX))[1])
+    n1 = get(); rect_1 = E.mem(RCD + 0x200, 16 * max(n1, 0))           # order A: the sky first, no clr_fix yet: it computes
+    E.mu.mem_write(ZB, b'\x01\x00' * (OWc * OHc))                       # poison: everything closed; a recompute would now give 0
+    n2 = til(); n3 = get(); rect_3 = E.mem(RCD + 0x200, 16 * max(n3, 0))   # clr_fix after it: cached; the sky again: cached
+    E.w32(S['occ_win_id'], 41); n4 = til(); n5 = get()                  # order B: clr_fix first (computes, all closed -> 0), the sky hits it
+    for y in range(OHc): E.mu.mem_write(ZB + y * OWc * 2 + 256, b'\0' * 256)   # open the right half again: only a recompute would see it
+    n6 = get()
+    E.w32(VPA + 8, 640); n7 = get()                                     # another viewport recomputes
+    E.w32(VPA + 8, 1280); E.w32(S['occ_valid'], 0); n8 = get()
+    E.call(S['occ_sky_rects'], args=[VPA, RCD]); rv = sg(E.mu.reg_read(UC_X86_REG_EAX))
+    print('    sky tiles: direct n %d; sky first %d == direct, same rects %s; then clr_fix %d, sky %d cached (computed once %s, same rects %s); next window clr_fix first %d (want 0), sky %d (want 0), sky after the buffer changed %d (want 0, cached); other viewport %d (want >0, recomputed); occ_valid=0 get %d rects %d (want -1 -1)'
+          % (n_direct, n1, rect_1 == rect_d, n2, n3, n2 == n1 and n3 == n1, rect_3 == rect_d, n4, n5, n6, n7, n8, rv))
     # #404: flare visibility in C (gpu_resolve.c vis_result / vis_poll) through the asm stub, with D3D's status call stubbed (stock code, not ours)
     vs = {'ready': True, 'cnt': 800}; keep = E.stubs[0x1810F0]
     def vget(a):

@@ -26,7 +26,7 @@
   t0d_rw, t0d_pr, cv0_p0, hyb_p0, gm_wb, gm_sky, gm_prep, gm_obj, gm_bsp1, gm_bsp1e, gm_lgt, gm_dc1, gm_shd, gm_dc2, gm_spl, gm_lmap, gm_p2, gm_p3, gm_p4, gm_trs, gm_p6, gm_bspe, gm_tr1, gm_wat, gm_tr2, gm_fog, gm_post, gm_common, scope_wrap, vsm_hook, nup_hook
 - `src/asm/41_clear.asm` (167 lines): A3: drop the redundant COLOUR clear of the main target at window
   clr_hook, clr_fix, popts_hotkey
-- `src/asm/42_gov_glue_ab.asm` (345 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
+- `src/asm/42_gov_glue_ab.asm` (343 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
   gov_tick, gov_step, stats_tier, stats_rec_free, popts_update
 - `src/asm/43_lights.asm` (420 lines): A1: scissor the dynamic light passes. dynamic lights 0x93C00 and
   lsc_544d0, lsc_547a0, lsc_common, lgt_rdraw, lgt_volume, scis_n
@@ -124,7 +124,7 @@
   fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
 
-- `src/gov.c` (1553 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
+- `src/gov.c` (1558 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
   gb_step, gov_gpu_busy, gov_gpu_evidence, gcs_apply, cl_est_ft, cl_est, lr_own, lr_start, lr_put, lr_judge, lr_pv, gov_sig, gov_room, lr_eff, gov_wins, gov_phase_us, gl_radf, gov_gpu_est, gl_pred, gov_can_rest, gov_omni_us, gov_aqf, gov_can_shed, gov_sb_can, gov_gpu_lever_left, gr_on, gr_p, gr_hy, gr_scene, gr_predict, gr_predict_s, gr_lvnow, gr_hpush, gr_med, gr_set, gr_judge, gu_frame, gr_cut_n, gr_cut_to, gr_down ...
 - `src/gpu_arena.c` (592 lines): gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owner
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind
@@ -198,8 +198,8 @@
   rt_reset, span4, span4t, raster, occ_hiz_build, rec, box_hidden, box_hidden0
 - `src/occ_scenery.c` (546 lines): occ_scenery.c - scenery occluder cache + raster, debug dump header, decals, particles.
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
-- `src/occ_tests.c` (369 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
-  vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
+- `src/occ_tests.c` (401 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
+  vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects, skc_hit, occ_sky_tiles, occ_sky_get
 - `src/pf.c` (456 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
   pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_rdmsr, pf_wrmsr, pf_pmc_rd, pf_pmc_prog, pf_pmc_boot, pf_tl_pmc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
 - `src/pf.h` (395 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
@@ -263,8 +263,9 @@
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
 - `tests/emu_res.py` (1023 lines): !/usr/bin/env python3
+- `tests/emu_res.py` (961 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
-- `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
+- `tests/emu_telem.py` (1215 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
 - `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3
   check, csum, imp, send, parse, rx
@@ -292,6 +293,8 @@
   pool_dir, pool_size, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
+- `tools/decision.py` (74 lines): Prints the issue and comment lines that state one owner decision (#498), for reviewers.
+  pattern, find, fetch, main
 - `tools/deploy_safety.py` (127 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
   git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, parse_boot_flg, known_bad_problem, default_build_problem
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
@@ -302,7 +305,7 @@
   base, is_target, chain, scopes, in_scope, is_orphan, orphans, stale_dirs, process_list, kill, sweep, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5762 lines): !/usr/bin/env python3
+- `tools/hw.py` (5895 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (631 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
@@ -332,13 +335,13 @@
   parser, Runner, main
 - `tools/sup_lock.py` (74 lines): sup_lock.py - supervisor lock with ownership and heartbeat (#444). The lock file holds "pid token" (token = random, unique per
   new_token, pid_alive, read_lock, _now, lock_held, write_lock, owns, release, acquire, Beat
-- `tools/sysutil.py` (206 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
+- `tools/sysutil.py` (205 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
   lock_nb, lock_wait, note_path, read_note, write_note, _table, parent_of, alive, ancestors, descendants, kill_tree, new_group_kwargs, kill_group, tool, link_file, python
 - `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
-- `tools/watchdog_rule.py` (28 lines): watchdog_rule.py - when the supervisor kills a running agent (#453). Pure: time and the status.json content are passed in.
-  Watch
+- `tools/watchdog_rule.py` (63 lines): watchdog_rule.py - when the supervisor kills a running agent (#453). Pure: time and the status.json content are passed in.
+  beat_age, Watch, state_dir, state_path, heartbeat_path, read_busy
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1372 lines): !/usr/bin/env python3
-  ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, tick, progress_scope, upload, verify_upload ...
+- `tools/xbox_agent.py` (1574 lines): !/usr/bin/env python3
+  ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, dash_refusal, dash_isdir, dash_find_dir, dash_entries, dash_norm_dir, dash_known_dir ...

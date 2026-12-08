@@ -85,7 +85,7 @@ cap_thread.start()
 while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed() and not lost:
     t0 = time.time()
     p = subprocess.Popen([py, os.path.join(MOD, 'tools', 'xbox_agent.py'), '--quiet'], cwd=MOD, env=env, creationflags=0x08000000)
-    log('agent started, pid', p.pid); wd = watchdog_rule.Watch()
+    log('agent started, pid', p.pid); wd = watchdog_rule.Watch(); busy = None
     while p.poll() is None:
         if os.path.exists(os.path.join(AG, 'stop.flag')) or self_changed(): p.terminate(); break
         rf = os.path.join(AG, 'restart.flag')
@@ -94,12 +94,12 @@ while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed() a
             try: os.remove(rf)
             except OSError: pass
             break
-        sf = os.path.join(AG, 'status.json')
-        try: age = time.time() - os.path.getmtime(sf)
-        except OSError: age = 0
-        try:
-            with open(sf) as f: busy = json.load(f).get('busy')
-        except (OSError, ValueError, AttributeError): busy = None            # (a half-written or stale file: the age rule still applies)
+        sf = os.path.join(AG, 'status.json'); hbf = watchdog_rule.heartbeat_path(AG)
+        def mt(f):
+            try: return os.path.getmtime(f)
+            except OSError: return None
+        age = watchdog_rule.beat_age(time.time(), mt(sf), mt(hbf))      # #494: a held status.json must not look like a dead agent
+        busy = watchdog_rule.read_busy(hbf, sf, busy)                   # #494: cmd + progress from the heartbeat too (a held status.json froze the counter); a torn read keeps the last one
         why = wd.decide(time.monotonic(), age, busy) if time.time() - t0 > 60 else None
         if why: log('watchdog: %s -> kill' % why); p.kill(); break
         if beat.tick() == 'lost': lost = True; p.terminate(); break      # our own child only: the new owner manages its agent

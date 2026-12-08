@@ -3,7 +3,7 @@
 Measure the work limiting frame rate (`gov_frame`). Choose quality or CPU-work changes that can improve the frame (`gov_frame`); Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 
 State: default-on in release · g_gov_en=1. verification not recorded.
-Release cave: <span title="30893 bytes">30.2 KB</span> (includes alignment).
+Release cave: <span title="30933 bytes">30.2 KB</span> (includes alignment).
 
 ## Routines
 
@@ -12,11 +12,7 @@ Release cave: <span title="30893 bytes">30.2 KB</span> (includes alignment).
 - `nmx_wrap` — nmx_wrap: avoids rebuilding unchanged node matrices and measures actual rebuilds for later reuse decisions (src/asm/53_cpu_levers.asm:222)
 - `aip_wrap` — aip_wrap: skips eligible perception updates at the selected reduction rate and measures updates that still run (src/asm/53_cpu_levers.asm:261)
 - `ptl_new_wrap` — ptl_new_wrap: keeps only the configured fraction of new particles when the controller reduces particle workload (src/asm/53_cpu_levers.asm:6)
-- `ld_vbl` — ld_vbl: measures the game’s wait for display synchronization (src/asm/47_waits_limiter.asm:104)
-- `ld_slp` — ld_slp: measures the game’s sleep interval for frame pacing statistics (src/asm/47_waits_limiter.asm:177)
-- `w10_end` — w10_end: closes command-buffer pressure timing and resumes the stock wait path (src/asm/47_waits_limiter.asm:78)
-- `ld_bot` — ld_bot: measures time blocked in the graphics buffer wait helper without changing its return value (src/asm/47_waits_limiter.asm:11)
-- 89 more supporting routines; request `--card governor --routine NAME` for a contract.
+- 93 more supporting routines; request `--card governor --routine NAME` for a contract.
 
 ## Hooks
 
@@ -58,33 +54,35 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_gm_cheap_set=1` (src/asm/42_gov_glue_ab.asm:290)
-- `g_gm_kick=0` (src/asm/42_gov_glue_ab.asm:292)
-- `g_gov_en=1` (src/asm/42_gov_glue_ab.asm:324)
+- `g_gm_cheap_set=1` (src/asm/42_gov_glue_ab.asm:288)
+- `g_gm_kick=0` (src/asm/42_gov_glue_ab.asm:290)
+- `g_gov_en=1` (src/asm/42_gov_glue_ab.asm:322)
 - `g_pf_dist=0x40` (src/asm/53_cpu_levers.asm:215)
-- `gov_shd_en=0 (C zero initialization)` (src/gov.c:106)
-- `gov_res_aim=86u` (src/gov.c:185)
-- `gov_res_up=80u` (src/gov.c:203)
-- `gov_hist_head=12u` (src/gov.c:251)
-- `gov_sig_def=5u` (src/gov.c:297)
-- `gov_sig_pct=2u` (src/gov.c:297)
-- `gcs_hold=2000000u` (src/gov.c:301)
-- `seam_sbgl=0 (C zero initialization)` (src/gov.c:561)
-- `seam_sbgo=0 (C zero initialization)` (src/gov.c:561)
+- `gov_shd_en=0 (C zero initialization)` (src/gov.c:108)
+- `gov_res_aim=86u` (src/gov.c:187)
+- `gov_res_up=80u` (src/gov.c:205)
+- `gov_hist_head=12u` (src/gov.c:253)
+- `gov_sig_def=5u` (src/gov.c:299)
+- `gov_sig_pct=2u` (src/gov.c:299)
+- `gcs_hold=2000000u` (src/gov.c:303)
+- `seam_sbgl=0 (C zero initialization)` (src/gov.c:563)
+- `seam_sbgo=0 (C zero initialization)` (src/gov.c:563)
 More: [Module controls and context](../../../docs/modules/governor.md).
 
 ## Rules and check status
 
 - D-arch-1: scheduling (a module separate from the governor) selects when and by which path work runs before the governor reduces eligible work; both use one cost model. [no check yet]
+- D-arch-126 (owner 12-06, #316): `occ_decal`&#x27;s cost is split by purpose. The stacking limit (no more than 2 overlapping decals; a performance knob) and the governor&#x27;s decal LOD count as governor time; the occlusion test counts as culling. Quote: &quot;Count as governor time, this should be a performance knob to not draw overlapping decals up to the limit of 2 overlapping, if you mean culling the decals then that should be under culling.&quot; The decal code is split by owning module (D-arch-131, #434).
+More: [All module rules](../../../docs/modules/governor.md).
 
 ## Mechanical flags
 
-- gov_frame: 324 lines, 136 branches (threshold 120 lines / 20 branches)
-- gov_step: 186 lines, 25 branches (threshold 120 lines / 20 branches)
+- gov_frame: 326 lines, 137 branches (threshold 120 lines / 20 branches)
+- gov_step: 184 lines, 24 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)
 - 5 buffers with unknown size
 - 7 hooks without named containing stock functions
-- 1 rules with no check
+- 5 rules with no check
 
 ## Technique
 

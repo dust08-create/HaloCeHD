@@ -12,6 +12,8 @@
 // Input errors are Err values with Python's message; the remaining expects state invariants (a static regex).
 #![allow(clippy::missing_panics_doc)]
 
+/// #452: the build crate's dirty-tree rule, reached by the gate through the crate it already depends on.
+pub use build::dirty;
 pub mod ask;
 pub mod commentdiff;
 pub mod pack;

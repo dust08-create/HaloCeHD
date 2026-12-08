@@ -464,6 +464,137 @@ def c_deploy_ftp(a):
         ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)
         steps.append('telemetry back' if ok else 'telemetry NOT back (needs a level loaded? check the screen)')
     return {'steps': steps}
+# ---- #507: the game folder over the dashboard FTP (the telemetry 'Z' listing is one ~1000 B datagram with no paging, and there is no console delete) ----
+DASH_KEEP_FILES = ('default.xbe', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'default.tbn', 'fanart.jpg', 'icon.png')    # never removed (hw.py keeps the same list: tests/host/test_rm_507.py)
+DASH_KEEP_DIRS = ('maps', 'bink', 'xdemos', '_resources')                       # the game's own folders (any name is also refused when it is a directory)
+DASH_ARCHIVE = 'archive/console-1207'                                           # under the project folder: local only, never on GitHub
+def dash_refusal(name):
+    """why D:\\<name> may not be removed (None when it may): a bare file name only, none of the kept files, not a game folder"""
+    if not isinstance(name, str) or not name.strip(): return 'empty name'
+    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name: return '%r: a bare file name in the game folder only' % name
+    if name.lower().startswith('default'): return '%s starts with "default" (owner 12-07: anything with default stays)' % name
+    if name.lower() in DASH_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
+    if name.lower() in DASH_KEEP_DIRS: return '%s is a game folder' % name
+    return None
+def dash_isdir(f, path):
+    try: f.cwd(path); return True
+    except ftplib.error_perm: return False
+    finally:
+        try: f.cwd('/')
+        except Exception: pass
+def dash_find_dir(f, depth=4, cap=400):
+    """FTP paths of ALL folders holding dev.xbe and good.xbe: breadth first from the FTP root (the dashboard's drive letters), at most `cap` folders looked at"""
+    q, seen, found = [('', 0)], 0, []
+    while q and seen < cap:
+        p, dp = q.pop(0); seen += 1
+        try: names = [n.split('/')[-1] for n in f.nlst(p or '/')]
+        except ftplib.error_perm: continue
+        low = {n.lower() for n in names}
+        if 'dev.xbe' in low and 'good.xbe' in low: found.append(p or '/'); continue
+        if dp >= depth: continue
+        for n in names:
+            c = p.rstrip('/') + '/' + n
+            if n not in ('.', '..') and dash_isdir(f, c): q.append((c, dp + 1))
+    return found
+def dash_entries(f, path):
+    """[[name, size, 'f'|'d']] of an FTP folder, sorted; a file whose SIZE fails has size None (unknown: never deletable)"""
+    out = []
+    for n in sorted(x.split('/')[-1] for x in f.nlst(path)):
+        c = path.rstrip('/') + '/' + n
+        if n in ('.', '..'): continue
+        if dash_isdir(f, c): out.append([n, None, 'd']); continue
+        try: sz = f.size(c)
+        except ftplib.Error: sz = None
+        out.append([n, sz, 'f'])
+    return out
+def dash_norm_dir(d):
+    """'/E/Games/Halo' from any spelling; ValueError for a '..' component"""
+    if d is None: return None
+    d = str(d).replace('\\', '/').strip()
+    if any(x == '..' for x in d.split('/')): raise ValueError('dir %r: no ..' % d)
+    return '/' + d.strip('/') if d.strip('/') else None
+def dash_known_dir(a):
+    """the game folder known BEFORE the reboot: dir= of the call, config halo_dir, else the last folder this agent found (agent/dash_dir.txt); None when none"""
+    d = a.get('dir') or CFG['halo_dir']
+    if not d:
+        try:
+            with open(os.path.join(AG, 'dash_dir.txt')) as fh: d = fh.read().strip()
+        except OSError: d = None
+    return dash_norm_dir(d)
+def dash_session(a, work):
+    """reboot to the dashboard (as c_deploy_ftp does), run work(ftp, dir, res) over FTP, then ALWAYS try to start dev.xbe again and wait for the telemetry, whatever went wrong after the
+    reboot. The folder is taken from dir= / halo_dir / agent/dash_dir.txt before the reboot, else found over FTP. One reboot for the whole list. An error is raised after the relaunch, with what was done."""
+    steps, res, err, f = [], {}, None, None
+    d = dash_known_dir(a); rebooted = False
+    if NET.online(4):
+        NET.cmd(5, 0); rebooted = True; steps.append('reboot sent'); wait_until(lambda: not NET.online(3), 15, 0.5)
+    try:
+        if not wait_until(ftp_up, float(a.get('wait_ftp', 120)), 3.0): raise RuntimeError('dashboard FTP never came up (the console did not reach the dashboard)')
+        steps.append('ftp up'); f = ftp(30)
+        if not d:
+            found = dash_find_dir(f)
+            if not found: raise RuntimeError('halo_dir not found: no folder under the FTP root holds dev.xbe and good.xbe')
+            if len(found) > 1: raise RuntimeError('halo_dir ambiguous: %s all hold dev.xbe and good.xbe: pass dir=' % ', '.join(found))
+            d = found[0]
+            try:
+                with open(os.path.join(AG, 'dash_dir.txt'), 'w') as fh: fh.write(d + '\n')
+            except OSError: pass
+        res['dir'] = d; res['halo_dir_set'] = bool(CFG['halo_dir'])
+        work(f, d, res)
+    except Exception as e: err = e
+    finally:
+        try:
+            if f: f.quit()
+        except Exception: pass
+    if d:
+        try:
+            steps.append('launch: ' + json.dumps(c_launch({'xbe': d + '/dev.xbe'})))
+            ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)
+            steps.append('telemetry back' if ok else 'telemetry NOT back (check the screen)')
+        except Exception as e: steps.append('LAUNCH FAILED: %r (the console is on the dashboard: launch dev.xbe by hand)' % (e,))
+    else: steps.append('CONSOLE LEFT AT THE DASHBOARD: the game folder is unknown: launch dev.xbe by hand' if rebooted else 'no relaunch: the game folder is unknown')
+    res['steps'] = steps
+    if err: raise RuntimeError('%s | done: %s' % (err, json.dumps(res)))
+    return res
+def c_dash_ls(a):
+    """{'path': optional FTP folder, 'dir': optional game folder}: full listing of the game folder (or `path`) over the dashboard FTP; without dir and halo_dir the folder is found
+    (`dir` in the result = the value for config.json halo_dir). Reboots to the dashboard and starts dev.xbe again."""
+    if '..' in str(a.get('path') or '').replace('\\', '/').split('/'): raise ValueError('path: no ..')
+    dash_known_dir(a)                                                                   # a bad dir= is refused before the reboot
+    def work(f, d, res): res['path'] = a.get('path') or d; res['entries'] = dash_entries(f, res['path']); res['count'] = len(res['entries'])
+    return dash_session(a, work)
+def c_dash_rm(a):
+    """{'names': [bare names], 'dir': optional}: for each name: SIZE, RETR into DASH_ARCHIVE (project folder), the local size must equal the FTP size, only then DELE. A refused name (dash_refusal),
+    a directory, a missing file or a size mismatch is left alone and says why. All names are checked BEFORE the reboot; one reboot for the list."""
+    names = a.get('names') or []
+    if isinstance(names, str): names = [x for x in names.split(',') if x]
+    if not names or len(names) > 60: raise ValueError('names: 1..60 bare file names')
+    for n in names:
+        why = dash_refusal(n)
+        if why: raise ValueError('refused, nothing sent: ' + why)
+    adir = ppath(DASH_ARCHIVE); dash_known_dir(a)                                       # a bad dir= is refused before the reboot
+    def work(f, d, res):
+        res['files'] = []; have = {x.split('/')[-1].lower(): x.split('/')[-1] for x in f.nlst(d)}
+        if 'dev.xbe' not in have or 'good.xbe' not in have:                              # the folder is not the game folder: nothing is deleted in it
+            raise RuntimeError('%s does not hold dev.xbe and good.xbe: not the game folder, nothing deleted' % d)
+        for n in names:
+            r = {'name': n, 'deleted': False}; res['files'].append(r); real = have.get(n.lower()); remote = d.rstrip('/') + '/' + (real or n)
+            if not real: r['skipped'] = 'not in the folder'; continue
+            if dash_isdir(f, remote): r['skipped'] = 'a directory'; continue
+            try: size = f.size(remote)
+            except ftplib.Error as e: r['skipped'] = 'SIZE failed: %s' % e; continue
+            if not size: r['skipped'] = 'FTP size %r (empty or unknown): not archived, not deleted' % (size,); continue
+            buf = io.BytesIO(); f.retrbinary('RETR ' + remote, buf.write); data = buf.getvalue(); r['ftp_size'] = size; r['archived_bytes'] = len(data)
+            if len(data) != size: r['skipped'] = 'archive size %d != FTP size %d: not deleted' % (len(data), size); continue
+            os.makedirs(adir, exist_ok=True); part = os.path.join(adir, real + '.part')
+            with open(part, 'wb') as o: o.write(data)
+            if os.path.getsize(part) != size: r['skipped'] = 'local file %d B != FTP size %d: not deleted' % (os.path.getsize(part), size); continue
+            dest, k = os.path.join(adir, real), 0
+            while os.path.exists(dest) and os.path.getsize(dest) != size: k += 1; dest = os.path.join(adir, '%s.%d' % (real, k))      # an older copy of another size stays: this one gets a numeric suffix
+            os.replace(part, dest); r['archive'] = DASH_ARCHIVE + '/' + os.path.basename(dest)
+            f.delete(remote); r['deleted'] = True
+        res['remaining'] = [e[0] for e in dash_entries(f, d)]
+    return dash_session(a, work)
 def c_restart(a):
     log('restart requested'); time.sleep(0.5)
     if os.environ.get('HALO720_SUPERVISED'): os._exit(3)               # agent_supervisor.pyw starts it again (new code)
@@ -487,6 +618,35 @@ def progress_scope(fn):
         finally: PROGRESS[0] = None
     run.__name__ = fn.__name__; run.__doc__ = fn.__doc__
     return run
+import watchdog_rule as WR
+if os.environ.get('HW_AGENT_DIR') and not os.environ.get('HW_STATE_DIR'): os.environ['HW_STATE_DIR'] = AG      # an isolated test agent keeps its state in its own folder, never in the live one's
+UPSTATE = WR.state_path(AG, 'upload_state')       # #494: {name: {'crc', 'verified'}}: set unverified BEFORE the first byte of an upload, verified only when verify_upload passed. Outside OneDrive (tmp + replace works there); survives an agent restart
+HEARTBEAT = WR.heartbeat_path(AG)                 # #494: the watchdog's liveness + busy signal (supervisor reads it), same path as the supervisor's (watchdog_rule.heartbeat_path)
+def upload_state():
+    """the record of every upload, {} when there is none yet, or None = UNKNOWN (the file is missing, torn or not an object: nothing can be said about any upload)"""
+    try:
+        with open(UPSTATE) as f: d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError): return None
+def set_upload_state(name, crc, verified):
+    d = upload_state() or {}; d[name] = {'crc': '0x%08x' % crc, 'verified': bool(verified)}
+    tmp = UPSTATE + '.tmp'
+    for i in range(5):
+        try:
+            with open(tmp, 'w') as f: json.dump(d, f, indent=1)
+            os.replace(tmp, UPSTATE); return
+        except OSError: time.sleep(0.1 * (i + 1))
+    if not verified: raise DS.Unsafe('upload %s: the upload record %s cannot be written, so an interrupted upload could not be told from a good one: nothing uploaded' % (name, UPSTATE))
+    log('upload record of %s not written (%s): it stays unverified, so it will not be launched' % (name, UPSTATE))
+def launch_problem(name):
+    """#494: why launching D:/name is refused, or None. A file whose upload began and was not verified to the end (an agent restart, a failed upload) is never launched. The deploy
+    target dev.xbe also needs a VERIFIED record: with the record file missing or unreadable (UNKNOWN) it is refused too. Other names (good.xbe ...) launch unless recorded unverified."""
+    d = upload_state(); r = (d or {}).get(name)
+    if r is not None and not r.get('verified'):
+        return 'D:/%s was being uploaded (crc %s) and that upload was never verified (interrupted by an agent restart, or failed): treat the deploy as failed, not launching it; restore the known good build' % (name, r.get('crc'))
+    if name.lower() == 'dev.xbe' and not (r and r.get('verified')):
+        return 'D:/dev.xbe has no verified upload record (%s): not launching an unknown build; deploy a known good build first' % ('record file missing or unreadable' if d is None else 'no entry')
+    return None
 @progress_scope
 def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
     with open(local, 'rb') as f: data = f.read()
@@ -498,6 +658,7 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
             except queue.Empty: return None
             if r[0] == ord(op): return r
         return None
+    set_upload_state(name, crc, False)                      # #494: before the console sees anything
     while not NET.upq.empty(): NET.upq.get_nowait()
     r = None
     for _ in range(5):
@@ -527,6 +688,7 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
     if not r: raise RuntimeError('upload close: no answer')
     if r[1]: raise RuntimeError('upload close: status %d (3 CRC, 4 size, 6 write) crc 0x%x want 0x%x' % (r[1], r[2], crc))
     how = verify_upload(name, data, crc, r[2])
+    set_upload_state(name, crc, True)
     dt = time.time() - t0
     return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01)), 'verified': how}
 def verify_upload(name, data, crc, closed_crc):
@@ -636,23 +798,37 @@ def keep_good(name, timeout=30):
     try: m, via, st, val = NET.fileq.get(timeout=timeout)
     except queue.Empty: return {'reply': False}
     return {'reply': True, 'status': st, 'value': '0x%x' % val, 'via': via}
+def seed_dev_record(name):
+    """#494: dev.xbe has no upload record (fresh state folder, first run after this change, an unreadable record file). Not trusted: the console's own file is identified (console_identity: size + last
+    chunk, else the whole-file crc) and recorded VERIFIED only when it is byte-identical to a known, not banned build (builds/<tag>.xbe + .json). Returns None when seeded, else the refusal text.
+    A dev.xbe whose upload was cut off (the 12-07 17:28 incident) matches no known build and stays refused. Once per agent life in practice: the record then exists."""
+    crc, tag, why = console_identity(name, whole=True)         # dev.xbe is the one file read back whole (#86): a cut-off or damaged middle has the right size and last chunk
+    if crc is None or not tag:
+        return 'D:/%s has no upload record and is not any known build (%s): not launching; deploy a known good build (ensure_build) first' % (name, why or 'unknown')
+    banned = DS.banned_crcs(os.path.join(MOD, 'builds'))
+    if crc in banned: return 'D:/%s has no upload record and is the banned build %s: not launching; deploy a known good build first' % (name, banned[crc])
+    set_upload_state(name, crc, True); log('upload record of %s seeded from the console: build %s (crc 0x%08x)' % (name, tag, crc)); return None
 def c_launch_net(a):
-    need_console(); NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
+    need_console(); name = a.get('name', 'dev.xbe'); bad = launch_problem(name)
+    if bad and name.lower() == 'dev.xbe' and (upload_state() or {}).get(name) is None: bad = seed_dev_record(name)     # no record at all (first run after the update, a lost record file): ask the console
+    if bad: raise DS.Unsafe(bad)
+    NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
     gone = wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
     return {'console_went_silent': gone}
 def pong(timeout=3):
     NET.send(b'P'); return NET.wait('pong', lambda d: True, timeout)
-def console_identity(name, new_crc=None):
+def console_identity(name, new_crc=None, whole=False):
     """(crc, tag, why): what D:\\name on the console holds, matched to the known builds. By size first (two 'G' reads, any file size): one
     known build of that size and it is not the build being deployed = that build. The whole file is read back (~20 s) only when the size
-    cannot say: several known builds of that size, the new build among them, or a console that cannot report a size. why = None when known."""
+    cannot say: several known builds of that size, the new build among them, or a console that cannot report a size. why = None when known.
+    whole=True never takes the size shortcut: the file is read back whole and matched by crc (#86: size + last chunk cannot see a wrong middle)."""
     builds = os.path.join(MOD, 'builds')
     try: sz, off, tail = console_probe(name)
     except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
     if sz != UNKNOWN_SIZE:
         cand = DS.known_crcs(builds, sz)
         if not cand: return None, None, 'not any known build (%d B)' % sz
-        if len(cand) == 1 and new_crc not in cand:
+        if len(cand) == 1 and new_crc not in cand and not whole:
             crc, tag = next(iter(cand.items()))
             try:
                 with open(os.path.join(builds, tag + '.xbe'), 'rb') as f: known = f.read()
@@ -1243,19 +1419,43 @@ def housekeeping_loop():                    # task 197q: OWN thread. It ran insi
         try: housekeeping()
         except Exception as e: log('housekeeping failed', e)
         time.sleep(600)
+WS_FAIL = [-1e9]                            # monotonic time of the last logged write_status failure
 def write_status(d):
-    """status.json via tmp + replace; OneDrive / AV can hold the target for a moment (WinError 5): retry, then write in place"""
+    """status.json via tmp + replace; OneDrive / AV can hold the target for a moment (WinError 5): retry. #480: NEVER write the target in place (a reader saw it empty or torn: job 409-r2d,
+    'Expecting value'): when the replace stays refused the last good file stays and this snapshot is dropped (the next one, a second later, tries again). Returns True when written."""
     tgt = os.path.join(AG, 'status.json'); tmp = tgt + '.tmp'
-    with open(tmp, 'w') as f: json.dump(d, f, indent=1)
-    for i in range(5):
-        try: os.replace(tmp, tgt); return
+    for k in range(2):                                      # a leftover tmp of a failed round is replaced; one held by OneDrive / AV is removed and rewritten once, else this snapshot is dropped
+        try:
+            with open(tmp, 'w') as f: json.dump(d, f, indent=1)
+            break
+        except OSError:
+            if k: return False
+            try: os.remove(tmp)
+            except OSError: return False
+    for i in range(8):
+        try: os.replace(tmp, tgt); return True
         except PermissionError: time.sleep(0.05 * (i + 1))
-    with open(tgt, 'w') as f: json.dump(d, f, indent=1)
+    return False
 import faulthandler
 FAULT = [None]                              # the open %TEMP% file for faulthandler (set in __main__)
 def busy_status():
     """the status.json 'busy' field: the running command + its progress counter (None unless a transfer loop is running)"""
     return dict(BUSY, progress=PROGRESS[0])
+def write_heartbeat(busy=None):
+    """one tick of the heartbeat {pid, t, busy: {cmd, since, progress}}; never raises. tmp + replace (outside OneDrive, so it works), else in place, else a utime touch (moves the mtime only);
+    nothing landing = no beat (the watchdog then kills after HEARTBEAT_S as for a hung agent). The supervisor treats a torn read as unknown"""
+    body = json.dumps({'pid': os.getpid(), 't': round(time.time(), 1), 'busy': busy if busy is not None else busy_status()})
+    tmp = HEARTBEAT + '.tmp'
+    try:
+        with open(tmp, 'w') as f: f.write(body)
+        os.replace(tmp, HEARTBEAT); return True
+    except OSError: pass
+    try:
+        with open(HEARTBEAT, 'w') as f: f.write(body)
+        return True
+    except OSError:
+        try: os.utime(HEARTBEAT, None); return True
+        except OSError: return False
 HB_LOG = os.path.join(os.environ.get('TEMP') or os.path.expanduser('~'), 'halo720_agent_hb.log')   # outside OneDrive: agent.log stalls with it (#453)
 def hb_log(msg):
     try:
@@ -1271,9 +1471,11 @@ def status_loop():                          # own thread: a long command (sweep,
             try: faulthandler.dump_traceback_later(30, repeat=True, file=FAULT[0])
             except Exception: FAULT[0] = None
         if os.path.exists(os.path.join(AG, 'stop.flag')): log('stop.flag: exiting'); os._exit(0)
+        write_heartbeat()                                   # #494: first, and independent of status.json
         try:
             d = status_dict(); d['busy'] = busy_status()
-            write_status(d)
+            if not write_status(d) and time.monotonic() - WS_FAIL[0] > 60.0:      # #480: the last good status.json stays; one line a minute
+                WS_FAIL[0] = time.monotonic(); log('status.json not replaced (held by OneDrive / AV?): the last good file stays')
         except Exception as e: log('status write failed', e)
         dt = time.monotonic() - t0
         if dt > 5.0: hb_log('status write took %.1f s' % dt)

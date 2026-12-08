@@ -46,6 +46,9 @@ def check(snap, now, need):
 
 
 cmds = split(sys.argv[1:])
+import img319_job as IJ                                                          # #480: a scene-load of a name that is no scene is refused before the lease
+for c in cmds:
+    if c[:1] == ['scene-load'] and len(c) > 1: IJ.require_scenes(hw, [c[1]], 'scene-load')
 tok = hw.acquire('pm', task='e1bguard', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
 print('lease {"token": "%s"}' % t, flush=True)
 hw.OWNER, hw.TOKEN = 'pm', t

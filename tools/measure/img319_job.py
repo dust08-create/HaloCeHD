@@ -8,6 +8,7 @@ failure STOPS the job (no further deploy, no restore: the console is looping) an
 build is put back (set_good t291cpta, ensure_build t261mrpta retry), then the lease release (itself a cold relaunch).
 Outcome lines (grep OUTCOME): `OUTCOME <tag> CLEAN n/n`, `... LOOP ... OWNER POWER CYCLE NEEDED` (only when no pong / no advancing presents), `... TAG MISMATCH` (alive, other build tag: the TAG must equal the file name and the sidecar tag; an -Os build is tagged <tag>-os by the builder unless the tag already ends so). Exit 0 = all clean."""
 import argparse
+import json
 import math
 import os
 import sys
@@ -150,6 +151,79 @@ def deploy_wall_s(hw, tag=None):
     return s, 'p90 %.0f s of the last %d deploys (median %.0f s, max %.0f s), floor %.0f s, worst case %.0f s' % (p, len(w), w[len(w) // 2], w[-1], DEPLOY_FLOOR_S, worst)
 
 
+LOAD_LAST_N, LOAD_MIN_N, LOAD_PCT, LOAD_FLOOR_S = 30, 3, 0.9, 60.0              # #480: the last 30 finished loads of the map (via the menus), at least 3, nearest-rank p90, never priced below 60 s
+
+
+def load_wall_s(hw, kind, m, worst):
+    """#480: (s, why) the fit check prices one `to_game` / `scene` (scene-load = scene-prepare) of map `m` at: the p90 of the last LOAD_LAST_N finished loads via the menus of that map
+    (agent/load_wall.tsv in hw.AG, written by hw.to_game / hw.scene_prepare: iso, kind, map, via, wall s; unreadable bytes replaced, nan / inf / non-positive rows skipped), floored at LOAD_FLOOR_S and never above `worst` (the step deadline); fewer than LOAD_MIN_N samples,
+    no map or no file: `worst`. The step deadline stays the run-time cap (hw._step_deadline), so a slower load is stopped by it, never by the estimate"""
+    rows = []
+    try:
+        with open(os.path.join(hw.AG, 'load_wall.tsv'), errors='replace') as f:           # (the writer's own path: hw._load_wall_note)
+            for ln in f:
+                p = ln.rstrip('\n').split('\t')
+                if len(p) >= 5 and p[1] == kind and p[2] == m and p[3] == 'menu':
+                    try: v = float(p[4])
+                    except ValueError: continue
+                    if math.isfinite(v) and v > 0: rows.append(v)
+    except (OSError, TypeError): pass
+    rows = rows[-LOAD_LAST_N:]
+    if not m or len(rows) < LOAD_MIN_N: return worst, 'worst case %.0f s (%d %s loads of %s on record, %d needed)' % (worst, len(rows), kind, m or '?', LOAD_MIN_N)
+    w = sorted(rows); p = w[min(len(w) - 1, int(math.ceil(LOAD_PCT * len(w))) - 1)]
+    return min(worst, max(LOAD_FLOOR_S, p)), 'p90 %.0f s of the last %d %s loads of %s (median %.0f s, max %.0f s), floor %.0f s, worst case %.0f s' % (p, len(w), kind, m, w[len(w) // 2], w[-1], LOAD_FLOOR_S, worst)
+
+
+def scene_table(hw):
+    """#480: {scene name: record} of agent/hw_scenes.json (the scene names are its keys, not map names), or None when no such file is found (hw's agent dir, else the ledger's)"""
+    for d in (hw.AG, ledger_dir(hw)):
+        if d and os.path.isfile(os.path.join(d, 'hw_scenes.json')):
+            try:
+                with open(os.path.join(d, 'hw_scenes.json')) as f: t = json.load(f)
+                if isinstance(t, dict): return t
+            except (OSError, ValueError): pass
+    return None
+
+
+def _first_arg(c, k, key):
+    """the value of `key=V`, else the first bare (no `=`, no `--`) argument after the command name at k, else None"""
+    v = _arg(c, k, key)
+    if v: return v
+    for x in c[k + 1:]:
+        if '=' not in x and not x.startswith('--'): return x
+    return None
+
+
+def scene_names_problem(hw, names, what='scene-load'):
+    """#480 review: None, or the refusal text when one of `names` is not a key of agent/hw_scenes.json (the shared check: hw_cmds_job and the jobs that load scenes through hw.scene_prepare / the Rig, which call it
+    BEFORE hw.acquire). No scenes file found: None"""
+    tab = scene_table(hw)
+    if tab is None: return None
+    for n in names:
+        if n not in tab:
+            return '%s: %r is not a scene (agent/hw_scenes.json): the scene names are %s; a map name such as c40 is not one (to_game takes a map)' % (what, n, ' '.join(sorted(tab)))
+    return None
+
+
+def require_scenes(hw, names, what='scene-load'):
+    """#480 review: exit 2 (nothing sent, no lease) when scene_names_problem finds a name that is no scene; the jobs call it before taking the lease"""
+    bad = scene_names_problem(hw, names, what)
+    if bad: print('refused: ' + bad, file=sys.stderr); sys.exit(2)
+
+
+def scene_problem(hw, cmds, cmd_at=lambda c: 0):
+    """#480: None, or the refusal text of the first scene-load / scene-prepare naming a scene that is not a key of agent/hw_scenes.json (job 465-a: `scene-load b30`, a MAP, was accepted and failed on
+    the console). Lists the valid names. No file found: None (nothing to judge by)"""
+    tab = scene_table(hw)
+    if tab is None: return None
+    for c in cmds:
+        k = cmd_at(c)
+        if c[k] not in ('scene-load', 'scene-prepare'): continue
+        bad = scene_names_problem(hw, [_first_arg(c, k, 'name')], '`%s`' % ' '.join(c))
+        if bad: return bad
+    return None
+
+
 def restore_s(hw):
     """#417/#422: s the restore (set_good + a deploy wait + health) reserves before the commands run: the measured maxima, ~620 s (was 600 from the step deadlines)"""
     return sum(RESTORE_MAX_S) + RESTORE_SLACK_S
@@ -206,6 +280,15 @@ def ensure_prices(hw, cmds, cmd_at=lambda c: 0, state=False):
     return out
 
 
+def load_price(hw, c, k=0):
+    """#480: (s, why) of a to_game / scene-load / scene-prepare command: the p90 of the measured walls of its map (load_wall_s), else the step deadline (the run-time cap, the old price)"""
+    n = c[k]; worst = hw.to_game_step_s(100, 'menu') + (0 if n == 'to_game' else 3 * hw.cmd_s(10))
+    if n == 'to_game':
+        m = _first_arg(c, k, 'map'); return load_wall_s(hw, 'to_game', hw.short(m) if m else None, worst)
+    tab = scene_table(hw) or {}; nm = _first_arg(c, k, 'name'); m = (tab.get(nm) or {}).get('map') if nm else None
+    return load_wall_s(hw, 'scene', hw.short(m) if m else None, worst)
+
+
 def command_s(hw, c, k=0):
     """#417/#422/#446: s one hw_cmds_job command is expected to need (its own job-mode step deadline for deploys and loaders; the typical time x FIT_MARGIN for peek / poke / buttons /
     screenshot / health / menu_ready / menu_path; PLAIN_S for the rest); k = index of the command name in `c`"""
@@ -214,8 +297,8 @@ def command_s(hw, c, k=0):
     if n in ('keep', 'release'): return 0.0
     if n == 'ensure_build': return deploy_wall_s(hw, _ensure_tag(c, k))[0]               # (the deploy price; fit_plan prices one the console already runs at the health cost: ensure_prices)
     if n == 'set_good': return hw.cmd_s(150) + 10
-    if n == 'to_game': return hw.to_game_step_s(100, 'menu')
-    if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
+    if n in ('ftp-ls', 'ftp-rm'): return hw.ftp_job_s(len([x for x in (c[k + 1].split('=', 1)[-1].split(',') if n == 'ftp-rm' and len(c) > k + 1 else []) if x]))                                 # #507: reboot to the dashboard + FTP + relaunch + the wait for the telemetry
+    if n in ('to_game', 'scene-load', 'scene-prepare'): return load_price(hw, c, k)[0]
     if n == 'wait-map': return float(c[k + 1]) * hw.TS + hw.cmd_s(10) if len(c) > k + 1 and c[k + 1].replace('.', '', 1).isdigit() else 60 * hw.TS + hw.cmd_s(10)
     if n == 'menu_path':
         name = c[k + 1].split('=', 1)[-1] if len(c) > k + 1 else None
@@ -286,6 +369,8 @@ def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, con
     for text, s in rows: out('%7.1f s  %s' % (s, text[:100]))
     for (text, sec), pw in zip(rows, ensure_prices(hw, cmds, cmd_at)):
         if pw: out('ensure_build priced at %.0f s: %s' % (pw[0], pw[1]))
+    for c in cmds:
+        if c[cmd_at(c)] in LOADER_CMDS: out('%s priced at %.0f s: %s' % (c[cmd_at(c)], *load_price(hw, c, cmd_at(c))))
     out('commands %.0f s + link allowance %.0f s%s = %.0f s (the lease release, ~%.0f s, runs inside the 60 s margin)' % (run, link, ' + restore %.0f s' % rest if rest else '', run + link + rest, RELEASE_S))
     d = ledger_dir(hw)
     if d is None: out('no ledger: agent/hw_log.jsonl not found (set HW_AGENT_DIR to the checkout agent dir); the ticket time used is unknown'); out('REFUSED'); return False

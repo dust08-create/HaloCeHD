@@ -11,6 +11,7 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
                           (#72: the agent refuses, nothing uploaded, when D:\\good.xbe is the same build, unknown or banned; refuses to launch an
                           upload whose crc / byte count the console does not confirm; a failed deploy logs D:\\h720boot.flg. good_build = what
                           good.xbe is; set_good TAG = install a known build as the fallback; the default build must be a fresh build of main)
+  python3 tools/hw.py ftp-ls [path= dir=] / ftp-rm NAME[,NAME...] [dir=]   (#507, jobs only: the whole game folder / remove files over the dashboard FTP after archiving them to archive/console-1207/; one reboot)
   python3 tools/hw.py --owner w5 --token T deploy_fault TAG [fault=tail|short]   (#86, hw-bridge jobs only: a damaged upload as D:\\fault_test.xbe that must be refused)
   python3 tools/hw.py release_orphan JOB   (#275, bridge jobs only: the bridge frees the lease a FINISHED job JOB (any ticket) left behind, before it starts the next job)
   python3 tools/hw.py release_stale   (#111, bridge jobs only, no token: release a lease whose holder job ended, if that lease was taken by a job of this job's ticket)
@@ -1392,12 +1393,15 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
     return r['result']
 
 
+STATUS_READ_S = 10.0                               # #480: the reader retries a missing / empty / torn status.json this long (real s); the agent never writes it in place any more (job 409-r2d: 3 s was too short)
+
+
 def status():
     """agent/status.json (rewritten every second by the agent); a stopped agent shows as stale in _snap"""
     if DRY is not None: return DRY.status()
-    try: return read_json(P('status.json'))
-    except FileNotFoundError: raise HwError('no %s for 3 s: is xbox_agent.py running on the PC?' % P('status.json'))
-    except (OSError, ValueError) as e: raise HwError('status.json unreadable for 3 s: %s' % e)
+    try: return read_json(P('status.json'), STATUS_READ_S)
+    except FileNotFoundError: raise HwError('no %s for %.0f s: is xbox_agent.py running on the PC?' % (P('status.json'), STATUS_READ_S))
+    except (OSError, ValueError) as e: raise HwError('status.json unreadable for %.0f s: %s' % (STATUS_READ_S, e))
 
 
 # ------------------------------------------------------------------------------------------------ L1 primitives
@@ -2180,6 +2184,20 @@ def wait_map(timeout=60.0):
     raise HwError('wait-map: after %.0f s the console still reports %s (screen %s), not a map' % (time.time() - t0, (v or {}).get('map') or 'no map', (v or {}).get('screen')))
 
 
+LINK_WAIT_S = 45                                   # #480: console s to_game waits for the telemetry link (a pong that names a map) before it sends, and once more after a load_map the agent refused for lack of one
+
+
+def _wait_link(end, max_s=LINK_WAIT_S):
+    """#480: wait (passive, bounded by `max_s` console s and `end`) until the console is heard AND its pong names a map. Right after a fresh deploy the console is up before the telemetry
+    link is: a load_map then fails in the agent with 'last pong map None' (job 409-r2c, after ensure_build + sleep 20). True when the link is up."""
+    w = _Win(min(end, _end(max_s)))
+    while True:
+        keep(); st = status(); v = _view(st, st, True)
+        if v['console_heard'] and v['map']: return True
+        if not w.open(): return False
+        nap(1.0)
+
+
 def _wait_ticking(end):
     w = _Win(end)
     while w.open():
@@ -2201,7 +2219,7 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
     budget; in job mode (JOB) the step carries its own deadline (_step_deadline).
     START is pressed at most once: when a load_map was not taken while the console sat on the ui map (the title:
     ASSUMPTIONS title_load), or for a pause menu with --start-pause."""
-    need(); t0 = time.time()
+    need(); t0 = tl0 = time.time()
     if via not in ('pc', 'menu', 'auto'): raise HwError('via=%s: pc (PC load_map), menu (the real menus, task 044) or auto (menu from the ui map, pc inside a level)' % via)
     try: players = int(players)
     except ValueError: raise HwError('players 1..4')
@@ -2217,7 +2235,9 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
         out = dict(map=want, difficulty=DIFFS[dv], loaded=loaded or bool(sent), attempts=attempt, seconds=round(time.time() - t0, 1), via=via, notes=notes)
         if players != 1: out.update(players=players, ports=seats)
         if via == 'pc': _menu_last_set(want)                                              # the carousel opens on the last level played, any load (HW 11-11)
+        if loaded: _load_wall_note('to_game', want, via, out['seconds'])                  # #480: the price of the next fit check
         log('hw', 'to_game', {'map': m, 'difficulty': difficulty, 'players': players, 'via': via}, out); return out
+    if not _wait_link(_end(LINK_WAIT_S)): raise HwError('to_game %s: no telemetry link (a pong with a map) after %d s: not sent (a fresh deploy may still be booting; wait or health first)' % (m, LINK_WAIT_S))
     if via == 'auto':
         scr = _snap()['screen']
         if players == 1 and want in LEVELS and scr == 'menu': via = 'menu'                # the menus only from the ui map / title
@@ -2226,7 +2246,7 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
             if scr == 'menu': notes.append('auto: %s is not reachable through the one-player campaign menus: PC load_map from the ui map '
                                            '(the attract timer may bounce it back to the menu)' % (want if players == 1 else '%d players' % players))
     if timeout is None: timeout = 300 if via == 'menu' else 150
-    dn = _step_deadline(to_game_step_s(timeout, via), 'to_game')                       # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3)
+    dn = _step_deadline(to_game_step_s(timeout, via) - (time.time() - tl0), 'to_game')                       # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3)
     if dn: notes.append(dn)
     end = _end(timeout)
     if via == 'menu':
@@ -2281,8 +2301,8 @@ def release_room():
 
 def to_game_step_s(timeout, via):
     """real s of the job-mode step deadline of to_game: the call's own bound (timeout console s + 20 mailbox round trips); via menu also the MENU_RELAUNCHES
-    relaunches menu_room counts (#225 B3), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with)"""
-    return timeout * TS + 20 * MAILBOX_S + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via == 'menu' else 0)
+    relaunches menu_room counts (#225 B3), + the wait for the telemetry link (#480: LINK_WAIT_S, which to_game spends before its step deadline starts, so the deadline is this minus the wait already spent), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with)"""
+    return timeout * TS + 20 * MAILBOX_S + LINK_WAIT_S * TS + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via == 'menu' else 0)
 
 
 def menu_gate_allow():
@@ -2514,6 +2534,7 @@ def _wait_game(end):
 
 def _to_game_loop(m, want, dv, difficulty, fresh, end, notes, sent, started, done, players=1, seats=(0,)):
     stale = []                                      # a one-player start came up split: the request globals are stale (task 023)
+    linkwait = []                                   # #480: the one resend after waiting for the telemetry link
     for attempt in range(1, 4):
         keep(); v = _live_snap()
         _vpad()
@@ -2531,6 +2552,16 @@ def _to_game_loop(m, want, dv, difficulty, fresh, end, notes, sent, started, don
         except (NotSent, Unknown): raise
         except HwError as e:
             ok = False; notes.append(str(e)[:120])
+            if 'pong map None' in str(e) and not linkwait and _wait_link(end):  # #480: the agent sent its L packet and then saw no pong with a map (409-r2c): the load may be IN PROGRESS, so not a refusal
+                linkwait.append(1)
+                if _wait_map(want, min(end, _end(LINK_WAIT_S))): ok = True; notes.append('telemetry link came up: the load had landed, load_map not sent again')
+                else:
+                    v = _snap()                                                 # still not in `want`: resend only when the console is not mid-load (the menu, or a level that is running)
+                    if v['map'] != want and (v['screen'] == 'menu' or v['ticks_advancing']):
+                        notes.append('telemetry link came up, %s not loaded: load_map sent again' % want)
+                        try: agent('load_map', 25, map=m, difficulty=DIFFS[dv], timeout=15); ok = True
+                        except (NotSent, Unknown): raise
+                        except HwError as e2: notes.append(str(e2)[:120])
         if not ok: ok = _wait_map(want, min(end, _end(10)))                    # a slow load: give it 10 s more
         if not ok:
             v = _snap()
@@ -2654,6 +2685,64 @@ def deploy_fault(tag, fault='tail'):
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
+FTP_KEEP_FILES = ('default.xbe', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'default.tbn', 'fanart.jpg', 'icon.png')   # #507: = xbox_agent.DASH_KEEP_FILES (a host test keeps them equal)
+FTP_KEEP_DIRS = ('maps', 'bink', 'xdemos', '_resources')
+FTP_BASE_S = 15 + 120 + 60 + 30 + 180 + 30     # console s of an ftp command with no file: the reboot (15), the FTP wait (120), connect + folder search (60), the listing (30), the telemetry wait (180), margin (30)
+FTP_FILE_S = 40                                 # per removed file: SIZE + RETR of up to a 3.5 MB file at a pessimistic ~100 KB/s (35 s) + DELE (no FTP speed was measured yet: a job log line corrects this)
+
+
+def ftp_job_wait(files=0):
+    """console s the agent may need for an ftp-ls (files=0) or an ftp-rm of `files` files: the sum of its own bounds (the agent has no other limit)"""
+    return FTP_BASE_S + FTP_FILE_S * files
+
+
+def ftp_job_s(files=0):
+    """real s one ftp-ls / ftp-rm needs (the job price table uses it)"""
+    return cmd_s(ftp_job_wait(files)) + 10
+
+
+def ftp_refusal(name):
+    """#507: why D:\\<name> may not be removed (None = may be): a bare file name, none of the kept files or game folders (the agent checks the same again, and a directory)"""
+    if not isinstance(name, str) or not name.strip(): return 'empty name'
+    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name: return '%r: a bare file name in the game folder only' % name
+    if name.lower().startswith('default'): return '%s starts with "default" (owner 12-07: anything with default stays)' % name
+    if name.lower() in FTP_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
+    if name.lower() in FTP_KEEP_DIRS: return '%s is a game folder' % name
+    return None
+
+
+def ftp_ls(path='', dir=''):
+    """#507, jobs only (HW_JOB=1): the WHOLE game folder (or `path`) over the dashboard FTP, which the telemetry `ls` cannot give (one ~1000 B reply, no paging). Reboots to the dashboard
+    and starts dev.xbe again (~120-180 s). `dir` in the reply is the FTP path of the game folder (config.json halo_dir, which the PM sets)."""
+    if not JOB: raise NotSent('not sent: ftp-ls reboots the console to the dashboard: only from a hw-bridge job (HW_JOB=1)')
+    for k, v in (('path', path), ('dir', dir)):
+        if '..' in str(v).replace('\\', '/').split('/'): raise NotSent('not sent: ftp-ls %s=%r: no ..' % (k, v))
+    need(); note = _step_deadline(ftp_job_s(), 'ftp-ls')
+    a = {}
+    if path: a['path'] = path
+    if dir: a['dir'] = dir
+    r = agent('dash_ls', ftp_job_wait(), **a); log('hw', 'ftp-ls', a, r)
+    return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
+
+
+def ftp_rm(names, dir=''):
+    """#507, jobs only (HW_JOB=1): remove files from the game folder over the dashboard FTP, one reboot for the whole list. Every name is checked here BEFORE anything is sent
+    (ftp_refusal); the agent archives each file into archive/console-1207/ first (RETR, size = the FTP size) and deletes only then; a mismatch leaves that file."""
+    if not JOB: raise NotSent('not sent: ftp-rm deletes console files: only from a hw-bridge job (HW_JOB=1)')
+    lst = [x for x in (names.split(',') if isinstance(names, str) else list(names)) if x]
+    if not lst or len(lst) > 60: raise NotSent('not sent: ftp-rm NAME[,NAME...]: 1..60 file names')   # (the time cap below is the real limit)
+    for n in lst:
+        why = ftp_refusal(n)
+        if why: raise NotSent('not sent: ftp-rm refuses %s' % why)
+    if '..' in str(dir).replace('\\', '/').split('/'): raise NotSent('not sent: ftp-rm dir=%r: no ..' % dir)
+    if ftp_job_wait(len(lst)) > JOB_BUDGET_MAX: raise NotSent('not sent: ftp-rm of %d files may need %d s, over the %g s job cap: split the list' % (len(lst), ftp_job_wait(len(lst)), JOB_BUDGET_MAX))
+    need(); note = _step_deadline(ftp_job_s(len(lst)), 'ftp-rm')
+    a = {'names': lst}
+    if dir: a['dir'] = dir
+    r = agent('dash_rm', ftp_job_wait(len(lst)), **a); log('hw', 'ftp-rm', a, r)
+    return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
+
+
 def deploy_boots(steps):
     """#311: the ('boots', {...}) step of a deploy_net result (xbox_agent.boot_summary: boots, back_after_s, flaps, seen, warn), or None (an older agent,
     or a deploy that stopped before it)"""
@@ -2672,7 +2761,8 @@ def _sidecar_tag(tag):
 
 def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, boot_strict=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
-    already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
+    already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True (not for the standing default build, #460: a restore
+    is never blocked by the failure it repairs; the earlier error is printed).
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
     running test/RAM image when the recorded HDD reset build differs (or is unknown). #311: the result carries `boots` and
     `back_after_s` (the agent's BOOT lines in agent.log say which build answered when); more than 2 boots or a return after 30 s prints a WARN line,
@@ -2700,7 +2790,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
             raise Pending('deploy %s still running; run ensure_build %s again to attach' % (cid, tag))
         del _VPAD[:]
         if t_send and r.get('ok'): _deploy_wall_note(tag, time.time() - t_send, 'ok', cid)
-        if not r.get('ok'): raise HwError('deploy %s failed: %s; boot record: %s' % (cid, r.get('error'), _boot_record('deploy %s' % cid)))
+        if not r.get('ok'): raise _restore_after_failed_deploy(tag, HwError('deploy %s failed: %s; boot record: %s' % (cid, r.get('error'), _boot_record('deploy %s' % cid))))
         _settle_mark('deploy of %s' % tag)
         log('hw', 'ensure_build', {'tag': tag}, {'attached': cid}); attached = cid
     v = _snap()
@@ -2711,7 +2801,9 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
-    if last and not last[1].get('ok') and not retry:
+    if last and not last[1].get('ok') and not retry and dflt and tag == dflt:                # #460: a failed deploy of the standing default build never blocks restoring it
+        print('hw.py: the last deploy of %s (%s) failed: %s; restoring the default build anyway' % (tag, last[0], str(last[1].get('error'))[:200]), file=sys.stderr)
+    elif last and not last[1].get('ok') and not retry:
         raise HwError('the last deploy of %s (%s) failed: %s; retry=true to deploy again' % (tag, last[0], str(last[1].get('error'))[:200]))
     missing = ['builds/%s%s' % (tag, ext) for ext in ('.xbe', '.map', '.syms', '.nm', '.json')
                if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + ext))]
@@ -2740,7 +2832,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
             m = re.search(r'deploy_net (\S+) still running', str(e)); _deploy_wall_note(tag, time.time() - t_dep, 'pending', m.group(1) if m else '')
             raise
         except HwError as e:
-            if not _fallback_refusal(e): raise
+            if not _fallback_refusal(e): raise _restore_after_failed_deploy(tag, e)
             fb = _fallback_for(tag)                                  # #275: good.xbe holds this very build (another author's deploy moved the console on): a different known-good
             _step_deadline(cmd_s(150) + DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build fallback')     # build becomes the fallback, then the deploy goes ahead (nothing was uploaded)
             log('hw', 'ensure_build', {'tag': tag}, {'good_was': tag, 'set_good': fb})
@@ -2777,16 +2869,48 @@ def _deploy_wall_note(tag, wall, outcome='ok', cid=''):
     except OSError: pass
 
 
+def _load_wall_note(kind, m, via, wall):
+    """#480: one line `iso<TAB>kind<TAB>map<TAB>via<TAB>wall_s` in agent/load_wall.tsv for a level load that FINISHED (kind `to_game`: the whole call; `scene`: the whole scene-prepare, load + core-load;
+    via `menu` = the real menus from the ui map, `pc` = a PC load_map). img319_job.load_wall_s prices the fit check from the last ones. Never fails the call"""
+    if DRY is not None: return
+    try:
+        with open(os.path.join(AG, 'load_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%s\t%s\t%.1f\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), kind, short(m), via, wall))
+    except OSError: pass
+
+
+RESTORING = [False]
+def _interrupted_deploy(e):
+    """#494: the failure text of a deploy that was cut (agent restart: AgentRestarted) or refused after its upload (xbox_agent DS.Unsafe: 'not launching', 'never verified'): the console may run, or be
+    about to run, something that was never verified"""
+    t = str(e); return 'AgentRestarted' in t or 'not launching' in t or 'never verified' in t
+
+
+def _restore_after_failed_deploy(tag, err):
+    """#494 done-when 2: an interrupted / unverified deploy is a FAILED deploy, and the console goes back to the known good build (the standing default, ensure_build's own #460 path, retry=True so the
+    earlier failure does not block it) instead of staying on whatever booted. Returns the error to raise, with the outcome appended. Never recurses; a failed restore is named, not hidden."""
+    dflt = budget_config()[1]
+    if RESTORING[0] or not dflt or tag == dflt or not _interrupted_deploy(err): return err
+    RESTORING[0] = True
+    try:
+        try:
+            r = ensure_build(dflt, retry=True); note = 'restored the known good build %s (%s)' % (dflt, 'already running' if not r.get('steps') else 'deployed')
+        except (HwError, NotSent, Pending) as e2: note = 'RESTORE of %s FAILED: %s' % (dflt, str(e2)[:300])
+    finally: RESTORING[0] = False
+    log('hw', 'restore_after_failed_deploy', {'tag': tag, 'default': dflt}, {'note': note})
+    return err.__class__('%s; %s' % (err.args[0] if err.args else err, note), *err.args[1:])
+
+
 def _fallback_refusal(e):
     """#275: the agent's refusal of a deploy whose build is what D:\\good.xbe already holds (deploy_safety.fallback_problem): nothing was uploaded"""
     return 'the boot guard would have no different fallback' in str(e)
 
 
 def _fallback_for(tag):
-    """#275: the build to install as good.xbe so a deploy of `tag` can go ahead: ONLY the standing default build (docs/console_budget.tsv, a fresh build of main,
+    """#275: the build to install as good.xbe so a deploy of `tag` can go ahead: ONLY the standing default build (docs/console_budget.tsv; #460: when `tag` IS the default, HK_SET_GOOD), a fresh build of main,
     #72), and only when it passes deploy_safety.default_build_problem, is not `tag`, is not banned and has builds/<t>.xbe + .json of a net agent and a clean
     tree. Anything else (no default, the default is `tag`, a failed check) is the error and nothing is sent: the build the console happens to run is not known good."""
-    t = budget_config()[1]; why = None
+    t = budget_config()[1]; why = None; std = True
+    if t and t == tag and tag != HK_SET_GOOD: t, std = HK_SET_GOOD, False      # #460: restoring the default while good.xbe holds it: the standing restore fallback (HK_SET_GOOD) takes its place, so the default is never its own fallback
     if not t: why = 'there is no standing default build in docs/console_budget.tsv'
     elif t == tag: why = 'the standing default build is %s itself' % tag
     elif t in BANNED_DEFAULTS: why = '%s is banned' % t
@@ -2798,7 +2922,7 @@ def _fallback_for(tag):
         fl = (meta or {}).get('flags', {})
         if meta is None or not os.path.isfile(os.path.join(data_dir(), 'builds', t + '.xbe')): why = 'builds/%s.xbe + .json are missing or unreadable' % t
         elif meta.get('dirty') or not (fl.get('telem') or fl.get('agent')): why = 'builds/%s is a dirty tree or has no net agent' % t
-        else:
+        elif std:
             bad = DS.default_build_problem(t, os.path.join(data_dir(), 'builds'), MOD, reset_build())
             if bad: why = 'the default build %s fails its check: %s' % (t, bad)
     if why: raise HwError('ensure_build: D:\\good.xbe holds %s and the fallback cannot be replaced: %s; nothing was sent: set_good a known-good build' % (tag, why))
@@ -3087,7 +3211,8 @@ def ls(path='', strict=False):
     out = {'path': 'D:\\' + p if not p.startswith('\\') else p, 'entries': ents, 'count': cnt, 'sha1': sha, 'maybe_truncated': trunc, 'complete': not trunc}
     log('hw', 'ls', {'path': path}, out)
     if strict and trunc:
-        raise HwError('ls %s: the listing may be cut (%d entries, >%d B of names; the console has no paging): list its subfolders, or probe the names you expect with `get`' % (out['path'], cnt, LS_TRUNC_B))
+        raise HwError('ls %s: the listing may be cut (%d entries, >%d B of names; the console has no paging): `ftp-ls` (job mode) lists the whole game folder over the dashboard FTP, or list its subfolders, or probe the names you expect with `get`' % (out['path'], cnt, LS_TRUNC_B))
+    if trunc: out['hint'] = 'maybe_truncated: hw.py ftp-ls (job mode, dashboard FTP, one reboot) lists the whole folder'   # #507
     return out
 
 
@@ -3096,6 +3221,7 @@ def _local(rel):
     rel = str(rel).replace('\\', '/')
     if os.path.isabs(rel) or rel.startswith('/') or any(p == '..' or ':' in p for p in rel.split('/')): raise HwError('local=%s: a path relative to %s (e.g. mod/telemetry/x.bin)' % (rel, proj()))
     if rel == 'mod' or rel.startswith('mod/'): rel = modrel() + rel[3:]     # mod/ = this checkout, whatever its folder name
+    else: rel = modrel() + '/' + (rel if rel.lower() == 'telemetry' or rel.lower().startswith('telemetry/') else 'telemetry/' + rel)    # #462: any other relative path is under this checkout's telemetry/ (gitignored), never the project root or a dirty checkout
     here = os.path.join(proj(), *rel.split('/'))
     if not os.path.realpath(here).startswith(os.path.realpath(proj()) + os.sep):    # also a symlink out of proj()
         raise HwError('local=%s: resolves outside %s' % (rel, proj()))
@@ -3329,6 +3455,9 @@ def _deathless_handback():
     except HwError as e: return {'error': str(e)[:160]}
 
 
+LOAD_SETTLE_S = 6                                  # #480: real s after a level load before the core-load: `to_game ;; wait-map ;; sleep 6` is the working recipe (job 409-hwD died without the 6 s)
+
+
 def scene_prepare(name, sc=None, paused_load=False, current_state=None, via='auto', deathless=True):
     """Prepare a job's saved scene from any screen/map, retrying one confirmed core-load failure.
     Prefer agent/hw_scenes.json's map/difficulty/pose; sc supplies legacy sweep defaults.
@@ -3342,14 +3471,15 @@ def scene_prepare(name, sc=None, paused_load=False, current_state=None, via='aut
     if d is None: raise HwError('scene %s: no difficulty in agent/hw_scenes.json nor in the scenes file (load each scene at ITS difficulty)' % name)
     dname = DIFFS[d] if isinstance(d, int) and 0 <= d < 4 else (d or 'normal')
     st = current_state if current_state is not None else state(False)
-    loads = 0
+    loads = 0; t0 = time.time(); fromscr = st.get('screen')
     if st.get('screen') != 'game' or st.get('map') != m:
-        to_game(m, dname, via=via); loads += 1; time.sleep(3)
+        to_game(m, dname, via=via); loads += 1; time.sleep(LOAD_SETTLE_S)
     for attempt in range(2):
         if paused_load: pause()
         loads += 1
         try:
             r = scene_load(name, expect=sc.get('expect') or rec.get('pos'), tol=sc.get('tol', 0.05), deathless=deathless)
+            if loads > 1 or fromscr != 'game': _load_wall_note('scene', m, 'menu' if fromscr == 'menu' else 'pc', time.time() - t0)   # #480
             return {'map': m, 'difficulty': dname, 'load': r, 'loads': loads}
         except CoreLoadFailed:
             if attempt: raise
@@ -5565,6 +5695,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'get': [('name', R), ('local', None), ('overwrite', 'false')], 'pull-crashes': [('local', 'mod/telemetry/console/crashes')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
     'ensure_build': [('tag', R), ('retry', 'false')],
     'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
+    'ftp-ls': [('path', ''), ('dir', '')], 'ftp-rm': [('names', R), ('dir', '')],
     'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [], 'menu_ready': [], 'menu_path': [('name', R)],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
@@ -5665,6 +5796,8 @@ def run(sub, a, flags):
     if sub == 'good_build': return good_build()
     if sub == 'set_good': return set_good(a['tag'])
     if sub == 'deploy_fault': return deploy_fault(a['tag'], a['fault'])
+    if sub == 'ftp-ls': return ftp_ls(a['path'], a['dir'])
+    if sub == 'ftp-rm': return ftp_rm(a['names'], a['dir'])
     if sub == 'ensure_build': return ensure_build(a['tag'], _b(a['retry']), flags.get('--require-deployed', False), boot_strict=flags.get('--boot-strict', False))
     if sub == 'to_menu': return to_menu()
     if sub == 'menu_ready': return menu_ready()

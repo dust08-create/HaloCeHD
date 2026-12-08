@@ -17,7 +17,7 @@ use crate::fr;
 use crate::proc::{Fail, Res, check_call, check_output, hx, with_tool};
 
 pub const ORG: i64 = 0x3B_5000;
-/// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: the `cave_check` test pins it); #397 (the fb pool, resolution state and loading override moved to C) lowered every offset by the asm shrink rounded down to 64 B (release / playtest / ptagent 0x1C0, telem 0x240, study 0x240; each keeps 0x2CC to 0x818 B of asm free), and the `cave_check` pin followed to 0x1C5C0; #403 (the resolve surface, per-frame resolve, 1x composite and tiling patch moved to C: asm -2160 B release / playtest / ptagent, -2208 B telem) lowered them again by 0x840 (telem 0x880; study follows the playtest ones), the pin to 0x1BD80; #404 (flare visibility moved to C: asm -948 B release, -984 B playtest / ptagent, -1020 B telem) lowered release by 0x380 and the others by 0x3C0, the pin to 0x1B9C0; #411 (the ui registry and settings moved to `src/ui_opts.c`: asm about -13 KB) lowered every offset by 0x3300, the pin to 0x186C0; #412 (the menu injection moved to `src/ui_inject.c`: asm -3712 B release / telem / study / ptagent, -3728 B playtest) lowered every offset by 0xE80, the pin to 0x17840; #408 (the hybrid UI state moved to `src/gpu_hybrid.c`: asm -864 B release, -880 B telem) lowered every offset by 0x340, the pin to 0x17500. #413 (the menu events and the AA skip moved to `src/ui_menu.c`: asm -848 B release / telem / ptagent, -832 B playtest, -864 B study) lowered the merged offsets again (release / playtest 0x400, telem / study / ptagent 0x440: the merged asm shrank by 1024 B release / playtest, 1104 to 1116 B the others, each keeps its asm-free margin), the pin to 0x170C0. #409 (the hybrid temp, render-to-temp and upscale moved to `src/gpu_hybrid.c`, `hy_direct` and the swizzled temp deleted: asm -3024 B release / playtest, -3008 B telem / study / ptagent) lowered every offset by 0xBC0, the pin to 0x16510. Re-derived after the #466 merge from the merged asm sizes (release 0xFF08, playtest 0x11A70, telem 0x14834, study 0x15F44, ptagent 0x145D0): each offset is main's minus 0xBC0, 64-byte aligned, the asm free 0x350 to 0x8B0.
+/// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: the `cave_check` test pins it); #397 (the fb pool, resolution state and loading override moved to C) lowered every offset by the asm shrink rounded down to 64 B (release / playtest / ptagent 0x1C0, telem 0x240, study 0x240; each keeps 0x2CC to 0x818 B of asm free), and the `cave_check` pin followed to 0x1C5C0; #403 (the resolve surface, per-frame resolve, 1x composite and tiling patch moved to C: asm -2160 B release / playtest / ptagent, -2208 B telem) lowered them again by 0x840 (telem 0x880; study follows the playtest ones), the pin to 0x1BD80; #404 (flare visibility moved to C: asm -948 B release, -984 B playtest / ptagent, -1020 B telem) lowered release by 0x380 and the others by 0x3C0, the pin to 0x1B9C0; #411 (the ui registry and settings moved to `src/ui_opts.c`: asm about -13 KB) lowered every offset by 0x3300, the pin to 0x186C0; #412 (the menu injection moved to `src/ui_inject.c`: asm -3712 B release / telem / study / ptagent, -3728 B playtest) lowered every offset by 0xE80, the pin to 0x17840; #408 (the hybrid UI state moved to `src/gpu_hybrid.c`: asm -864 B release, -880 B telem) lowered every offset by 0x340, the pin to 0x17500. #413 (the menu events and the AA skip moved to `src/ui_menu.c`: asm -848 B release / telem / ptagent, -832 B playtest, -864 B study) lowered the merged offsets again (release / playtest 0x400, telem / study / ptagent 0x440: the merged asm shrank by 1024 B release / playtest, 1104 to 1116 B the others, each keeps its asm-free margin), the pin to 0x170C0. #409 (the hybrid temp, render-to-temp and upscale moved to `src/gpu_hybrid.c`, `hy_direct` and the swizzled temp deleted: asm -3024 B release / playtest, -3008 B telem / study / ptagent) lowered every offset by 0xBC0, the pin to 0x16510. Re-derived after the merge of main b5e7edef (#503, #512, #488) from the merged asm sizes (release 0xFF04, playtest 0x11A5C, telem 0x1482C, study 0x15F3C, ptagent 0x145D0; main's #512 / #503 changes moved them by 0 to 0x14 B, under one 64 B step): each offset is main's minus 0xBC0, 64-byte aligned, the asm free 0x364 to 0x8B0 (release 0x3FC, playtest 0x364, telem 0x594, study 0x5C4, ptagent 0x8B0).
 pub const OCC_OFF: i64 = 0x1_0300;
 /// TELEM (ptagent included) C offset.
 pub const OCC_OFF_DEBUG: i64 = 0x1_4E80;
@@ -27,6 +27,48 @@ pub const OCC_OFF_FR: i64 = 0x1_4DC0;
 pub const OCC_OFF_PT: i64 = 0x1_1DC0;
 /// Study C offset; keeps 64-byte alignment.
 pub const OCC_OFF_STUDY: i64 = 0x1_6500;
+/// The cave offsets this binary was compiled with, by constant name.
+pub const COMPILED_OFFSETS: [(&str, i64); 5] =
+    [("OCC_OFF", OCC_OFF), ("OCC_OFF_DEBUG", OCC_OFF_DEBUG), ("OCC_OFF_FR", OCC_OFF_FR), ("OCC_OFF_PT", OCC_OFF_PT), ("OCC_OFF_STUDY", OCC_OFF_STUDY)];
+
+/// `Ok` when every `pub const OCC_OFF*: i64 = 0x...;` line of `src` (a `cmod.rs` text) equals what this binary was
+/// compiled with; `Err` is the one-line refusal (#488). Cargo's mtime check missed a merged `cmod.rs` on `OneDrive` and
+/// the stale binary built main's offset; this compares content at run time, so it cannot go stale itself.
+///
+/// # Errors
+/// A constant differs, or is missing from `src`.
+pub fn check_offsets(src: &str) -> Result<(), String> {
+    let found = |name: &str| -> Option<i64> {
+        let pre = format!("pub const {name}: i64 = ");
+        let v = src.lines().find_map(|l| l.strip_prefix(pre.as_str()))?.trim_end_matches(';').replace('_', "");
+        i64::from_str_radix(v.strip_prefix("0x")?, 16).ok()
+    };
+    for (name, built) in COMPILED_OFFSETS {
+        match found(name) {
+            Some(s) if s == built => {}
+            Some(s) => {
+                return Err(format!(
+                    "h720-build is STALE: it was compiled with {name} = 0x{built:X} but gate/crates/build/src/cmod.rs now says 0x{s:X} \
+                    (cargo missed the change). Fix: `touch gate/crates/build/src/cmod.rs` and re-run."
+                ));
+            }
+            None => return Err(format!("h720-build: cannot read {name} from gate/crates/build/src/cmod.rs; rebuild h720-build")),
+        }
+    }
+    Ok(())
+}
+
+/// [`check_offsets`] on the `cmod.rs` of the tree `root`; a root without that file (a stripped tree) is not checked.
+///
+/// # Errors
+/// See [`check_offsets`].
+pub fn check_fresh(root: &str) -> Result<(), String> {
+    match std::fs::read_to_string(Path::new(root).join("gate/crates/build/src/cmod.rs")) {
+        Ok(src) => check_offsets(&src),
+        Err(_) => Ok(()),
+    }
+}
+
 /// The standalone builder's default room; the build passes the flavour's.
 pub const OCC_MAX: i64 = 0x2_4000;
 
@@ -578,6 +620,17 @@ mod tests {
 
     #[test]
     fn offsets_and_symbols() {
+        let own = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/cmod.rs")).unwrap();
+        // #488: a binary compiled with other offsets than the source's refuses; the source's own text passes
+        assert!(check_offsets(&own).is_ok());
+        let line = own.lines().find(|l| l.starts_with("pub const OCC_OFF: i64 = ")).unwrap();
+        let stale = own.replace(line, &format!("pub const OCC_OFF: i64 = 0x{:X};", OCC_OFF + 0x40));
+        let e = check_offsets(&stale).unwrap_err();
+        assert!(
+            e.contains("STALE") && e.contains(&format!("0x{OCC_OFF:X}")) && e.contains(&format!("0x{:X}", OCC_OFF + 0x40)) && e.contains("touch"),
+            "{e}"
+        );
+        assert!(check_offsets("nothing").unwrap_err().contains("cannot read"));
         assert_eq!(occ_off::<&str>(&[]), OCC_OFF);
         assert_eq!(occ_off(&["TELEM", "PLAYTEST", "PTAGENT"]), OCC_OFF_DEBUG);
         assert_eq!(occ_off(&["TELEM", "FLIGHTREC", "TICKSTUDY"]), OCC_OFF_STUDY);
