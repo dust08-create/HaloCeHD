@@ -359,6 +359,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/hang.c"                       /* boot guard + hang watchdog (dev flavours only) */
 #endif
 #if defined(TELEM)
+#include "dev/apic_probe.c"                 /* #599: read-only local APIC / NMI facts into globals, once (telem / study / ptagent) */
 #include "dev/telem.c"                      /* debug builds only (-DTELEM) */
 #include "dev/camo.c"                       /* BACK+L3 active-camo test switch (#51; debug builds) */
 #endif
