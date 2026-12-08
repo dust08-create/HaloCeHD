@@ -1447,6 +1447,7 @@ ov_build_new	ov_d_idle
 ov_build_new	ov_d_load
 ov_build_new	ov_d_occ
 ov_build_new	ov_d_state
+ov_build_new	ov_dev_mem
 ov_build_new	ov_dev_net
 ov_build_new	ov_dev_tag
 ov_build_new	ov_n_detail
@@ -1477,6 +1478,8 @@ ov_d_state	ov_sl
 ov_d_state	ov_tag_tears
 ov_d_state	ov_tenths
 ov_d_state	pf_put
+ov_dev_mem	ov_mb
+ov_dev_mem	pf_put
 ov_dev_net	ov_dec
 ov_dev_net	ov_sl
 ov_dev_net	pf_put
@@ -1486,6 +1489,7 @@ ov_gms	pf_ms
 ov_line2	ov_dec
 ov_line2	ov_sl
 ov_line2	pf_put
+ov_mb	ov_tenths
 ov_n_detail	ov_avg
 ov_n_detail	ov_dash
 ov_n_detail	ov_dec
@@ -1498,6 +1502,8 @@ ov_n_detail	ov_us
 ov_n_detail	pf_put
 ov_n_l1	ov_dec
 ov_n_l1	ov_line2
+ov_n_l1	ov_mb
+ov_n_l1	ov_sl
 ov_n_l1	ov_tenths
 ov_n_l1	pf_put
 ov_n_l2	ov_wms

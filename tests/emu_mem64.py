@@ -289,6 +289,21 @@ check('KBC page: its wall chunk handed back, the fixed page reserved, 4 KB dev, 
 d1 = dv_live()
 check('dv_page_alloc booked the KBC page in dv_mem (4 KB), which the ledger never sees (the kernel export, not the slot)', d1 == (0x1000, 0), '%s' % (d1,))
 check('dv_mem + dv_img = the mem64 dev total (dev_kb): both ledgers hold the same dev memory', (dv_live()[0] + 0xFFF >> 12) * 4 + (DEV_IMG >> 10) == st()['dev_kb'], '%d KB vs %d KB' % ((dv_live()[0] + 0xFFF >> 12) * 4 + (DEV_IMG >> 10), st()['dev_kb']))
+# 9b. #467 the stats MEM lines (pf_ov.c): top MEM = ALL - DEV (what a release build would show), the DEV page's `MEM ALL .. DEV ..`
+E.mu.mem_write(S['OCC_st_mmstats'] if 'OCC_st_mmstats' in S else S['st_mmstats'], struct.pack('<3I', 36, K.total, K.free_pages()))
+E.w32(S['OCC_dv_img'], DEV_IMG)                    # (10_core_hooks stores it at boot; this harness boots m64_boot directly)
+E.mu.mem_write(S['OCC_pf_ov_lv'], b'\x03'); E.call(S['stats_build'])
+pg_ = [l for l in E.mem(S['st_text'], 8192).decode('utf-16-le').split('\0')[:40]]
+top_ = re.search(r'MEM (\d+)\.(\d)/(\d+)MB', ' '.join(pg_)); all_ = re.search(r'MEM ALL (\d+)\.(\d) DEV (\d+)\.(\d)MB', ' '.join(pg_))
+dev_pg = (dv_live()[0] + DEV_IMG + 0xFFF) >> 12; all_pg = K.total - K.free_pages() - rd('m64_held') * 16
+tenths = lambda pg: pg * 10 >> 8
+check('stats DEV page: `MEM ALL a DEV d` = used incl. the wall-excluded pages, dev = dv_mem + dv_img in pages', bool(all_) and int(all_[1]) * 10 + int(all_[2]) == tenths(all_pg) and int(all_[3]) * 10 + int(all_[4]) == tenths(dev_pg), '%s' % (all_ and all_[0],))
+check('stats top MEM = ALL - DEV, over the 64 MB budget (a release build would show the same)', bool(top_ and all_) and int(top_[1]) * 10 + int(top_[2]) == tenths(all_pg - dev_pg) and int(top_[3]) == BUDGET >> 8
+      and abs(int(top_[1]) * 10 + int(top_[2]) - tenths(BUDGET - K.free_pages())) <= 1, '%s' % (top_ and top_[0],))
+E.mu.mem_write(S['OCC_pf_ov_lv'], b'\x00')
+E.w32(S['OCC_occ_rec'], 0x80F00000); E.mu.mem_write(S['OCC_pf_ov_lv'], b'\x03'); E.call(S['stats_build']); E.w32(S['OCC_occ_rec'], 0); E.mu.mem_write(S['OCC_pf_ov_lv'], b'\x00')   # the culler test recorder pool (asm-allocated, DEV level only) counts as dev: +96 pages in the DEV term
+rp_ = re.search(r'MEM ALL (\d+)\.(\d) DEV (\d+)\.(\d)MB', ' '.join(E.mem(S['st_text'], 8192).decode('utf-16-le').split('\0')[:40]))
+check('stats DEV term includes the culler test recorder pool (384 KB = 96 pages) while occ_rec is set', bool(rp_) and int(rp_[3]) * 10 + int(rp_[4]) == tenths(dev_pg + 96), '%s' % (rp_ and rp_[0],))
 # 10. m64_frame catches up a skipped (busy) balance
 wr('m64_busy', 1); wr('m64_dev', 1); va = cfn('fr_pool_alloc', 256 << 10); wr('m64_dev', 0); wr('m64_busy', 0)
 skipped = st()['busy_skip']
