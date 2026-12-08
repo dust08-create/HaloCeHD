@@ -304,7 +304,7 @@
   base, is_target, chain, scopes, in_scope, is_orphan, orphans, stale_dirs, process_list, kill, sweep, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5969 lines): !/usr/bin/env python3
+- `tools/hw.py` (5988 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, agent_dir_check, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec ...
 - `tools/hw_bridge.py` (706 lines): !/usr/bin/env python3
   git_err, check_ref, agent_calls, live_commands, missing_commands, _rm_readonly, now, read, write, Bridge, handler, main
