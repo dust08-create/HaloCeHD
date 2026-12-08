@@ -342,5 +342,5 @@
   beat_age, Watch, state_dir, state_path, heartbeat_path, read_busy
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1492 lines): !/usr/bin/env python3
-  ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, rm_refusal, dir_all, c_rm, c_restart, c_reload_config, tick, progress_scope ...
+- `tools/xbox_agent.py` (1513 lines): !/usr/bin/env python3
+  ppath, load_cfg, log, ip_bytes, local_ipv4s, link_local, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, rm_refusal, dir_all, c_rm, c_restart, c_reload_config, tick ...
