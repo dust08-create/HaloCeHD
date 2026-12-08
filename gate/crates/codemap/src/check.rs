@@ -420,9 +420,10 @@ pub fn fix_drift(root: &Path) -> Outcome {
     };
     // descriptions.tsv in id order first (#552): a row pasted anywhere lands at its sorted place
     let (sorted, sort_err) = match descr::sort_file(root) {
-        Ok(s) => (s, None),
-        Err(e) => (false, Some(e)),
+        Ok((s, d)) => ((s, d), None),
+        Err(e) => ((false, 0), Some(e)),
     };
+    let (sorted, dropped) = sorted;
     let first = check(root);
     let mut o = if first.ok || !first.drift_only {
         first
@@ -460,7 +461,8 @@ pub fn fix_drift(root: &Path) -> Outcome {
         o.lines.extend(ambiguous.iter().map(|a| format!("  {a}")));
     }
     if sorted {
-        o.lines.insert(0, "codemap: docs/codemap/descriptions.tsv was not in id order; sorted it, commit it".to_owned());
+        let drop = if dropped > 0 { format!(", dropped {dropped} exact duplicate row(s)") } else { String::new() };
+        o.lines.insert(0, format!("codemap: docs/codemap/descriptions.tsv was not clean; sorted it by id{drop}, commit it"));
         o.regenerated += 1;
     }
     if let Some(e) = sort_err {

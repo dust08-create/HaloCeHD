@@ -866,6 +866,32 @@ fn rename_refusals_write_nothing() {
     let _ = std::fs::remove_dir_all(&t);
 }
 
+/// #552: an unsorted file with exact duplicate rows (a union merge of an old-order branch with the re-sorted main) is
+/// sorted and deduplicated by `fix_drift`; the same id with different text stays an error naming the id.
+#[test]
+fn fix_drift_sorts_and_drops_exact_duplicate_description_rows() {
+    let t = copy_tree("descr_dup");
+    let p = t.join("docs/codemap/descriptions.tsv");
+    let text = std::fs::read_to_string(&p).expect("descriptions.tsv");
+    let lines: Vec<&str> = text.lines().collect();
+    let mut body: Vec<&str> = lines[1..].to_vec();
+    body.reverse();
+    let dups = [lines[5], lines[100], lines[200]];
+    body.extend(dups);
+    std::fs::write(&p, format!("{}\n{}\n", lines[0], body.join("\n"))).expect("write");
+    assert!(!check::check(&t).ok, "unsorted and duplicated must fail");
+    let o = check::fix_drift(&t);
+    assert!(o.ok, "{}", o.lines.join("\n"));
+    assert!(o.lines.iter().any(|l| l.contains("dropped 3 exact duplicate")), "{}", o.lines.join("\n"));
+    assert_eq!(std::fs::read_to_string(&p).expect("descriptions.tsv"), text, "back to the committed, sorted file");
+    // the same id with other text is not an exact duplicate: kept, and the error names the id
+    let id = lines[5].split('\t').next().expect("id");
+    std::fs::write(&p, format!("{text}{id}\tfunction\tother owner\tother agent\n")).expect("write");
+    let o = check::fix_drift(&t);
+    assert!(!o.ok && o.lines.iter().any(|l| l.contains("duplicate description ids") && l.contains(id)), "{}", o.lines.join("\n"));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
 /// #205: a run that fails after it began writing (here: an unrelated function lost its description, so the derived
 /// files cannot be regenerated) puts every file back.
 #[test]

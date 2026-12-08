@@ -137,6 +137,14 @@ pub fn read(root: &Path) -> Result<(Vec<Desc>, HashMap<String, usize>), String> 
     let mut list = Vec::new();
     let mut at = HashMap::new();
     let n = rows.len();
+    let mut first_row: HashMap<String, usize> = HashMap::new();
+    for (k, r) in rows.iter().enumerate() {
+        let id = r.first().cloned().flatten().unwrap_or_default();
+        if let Some(&j) = first_row.get(&id) {
+            return Err(format!("duplicate description ids: {id} (rows {} and {} after the header, different text; keep one)", j + 1, k + 1));
+        }
+        first_row.insert(id, k);
+    }
     for r in rows {
         let mut it = r.into_iter();
         let d = Desc {
@@ -183,16 +191,29 @@ pub fn unsorted_error(rows: &[Desc], fix: &str) -> Option<String> {
 /// # Errors
 /// A row that spans lines (a quoted newline) or a result that no longer reads back as the same rows.
 pub fn sorted_text(text: &str) -> Result<String, String> {
+    sorted_dedup(text).map(|(t, _)| t)
+}
+
+/// [`sorted_text`] that also drops EXACT duplicate rows (the same id and a byte-identical line; a union merge of a
+/// branch in the old append order with a re-sorted main leaves both copies), keeping the first, and says how many.
+/// Rows with the same id and different text are kept (the check reports them).
+///
+/// # Errors
+/// As [`sorted_text`].
+pub fn sorted_dedup(text: &str) -> Result<(String, usize), String> {
     let text = py::newlines(text);
     let mut lines = text.lines();
     let head = lines.next().unwrap_or_default();
-    let mut body: Vec<&str> = lines.filter(|l| !l.is_empty()).collect();
+    let mut seen = std::collections::HashSet::new();
+    let all: Vec<&str> = lines.filter(|l| !l.is_empty()).collect();
+    let mut body: Vec<&str> = all.iter().copied().filter(|l| seen.insert(*l)).collect();
+    let dropped = all.len() - body.len();
     body.sort_by(|a, b| a.split('\t').next().cmp(&b.split('\t').next()));
     let out = format!("{head}\n{}\n", body.join("\n"));
     if py::dict_rows(&out).1.len() != body.len() {
         return Err("descriptions.tsv has a row that spans lines; sort it by hand".into());
     }
-    Ok(out)
+    Ok((out, dropped))
 }
 
 /// `text` with `row` (one tab-separated line) added at its sorted place, never at the end.
@@ -208,20 +229,21 @@ pub fn insert_row(text: &str, row: &str) -> Result<String, String> {
     sorted_text(&t)
 }
 
-/// Sort docs/codemap/descriptions.tsv in place when it is not in id order; true when the file changed.
+/// Sort docs/codemap/descriptions.tsv in place when it is not in id order, dropping exact duplicate rows; returns
+/// (file changed, exact duplicates dropped).
 ///
 /// # Errors
 /// Unreadable, unsortable or unwritable.
-pub fn sort_file(root: &Path) -> Result<bool, String> {
+pub fn sort_file(root: &Path) -> Result<(bool, usize), String> {
     let path = root.join("docs/codemap/descriptions.tsv");
     let text = py::read_raw(&path)?;
-    let sorted = sorted_text(&text)?;
+    let (sorted, dropped) = sorted_dedup(&text)?;
     if sorted == text {
-        return Ok(false);
+        return Ok((false, 0));
     }
     let mut wrote = Vec::new();
     crate::check::write_if(&path, &sorted, &mut wrote)?;
-    Ok(true)
+    Ok((true, dropped))
 }
 
 pub const PLACEHOLDERS: [&str; 2] = [
@@ -307,6 +329,23 @@ mod tests {
         assert_eq!(sorted_text(TSV).expect("sorted"), TSV);
         let messy = "id\tkind\to\ta\nz\tk\t1\t1\n\nm\tk\t2\t2\nz\tk\t3\t3\n";
         assert_eq!(sorted_text(messy).expect("sorted"), "id\tkind\to\ta\nm\tk\t2\t2\nz\tk\t1\t1\nz\tk\t3\t3\n");
+    }
+
+    #[test]
+    fn exact_duplicate_rows_are_dropped_and_different_text_is_kept() {
+        let h = "id\tkind\towner_text\tagent_text";
+        let dup = format!("{h}\nm\tk\t2\t2\nz\tk\t1\t1\nm\tk\t2\t2\nz\tk\t9\t9\n");
+        let (t, n) = sorted_dedup(&dup).expect("dedup");
+        assert_eq!(n, 1);
+        assert_eq!(t, format!("{h}\nm\tk\t2\t2\nz\tk\t1\t1\nz\tk\t9\t9\n"));
+        assert_eq!(sorted_dedup(TSV).expect("clean").1, 0);
+        // the two z rows differ: reading the file still names the id and both rows
+        let dir = std::env::temp_dir().join(format!("descr-dup-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("docs/codemap")).expect("dir");
+        std::fs::write(dir.join("docs/codemap/descriptions.tsv"), &t).expect("write");
+        let e = read(&dir).expect_err("duplicate ids");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(e.contains("duplicate description ids: z") && e.contains("rows 2 and 3"), "{e}");
     }
 
     #[test]

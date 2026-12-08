@@ -164,6 +164,33 @@ class CodemapMerge(unittest.TestCase):
         self.assertEqual(r.returncode, 1, "appended rows must conflict without union, or the test proves nothing: " + r.stdout)
         self.assertIn(DESCR, r.stdout)
 
+    def test_old_order_branch_merging_resorted_main_with_union_leaves_exact_duplicates_only(self):
+        """#552 round 2: a branch still in the old append order merges main's re-sorted file with union (merge_main.sh).
+
+        The union keeps both orders, so exact duplicate lines remain and nothing is lost; `codemap --fix-drift` drops
+        the exact duplicates and sorts (rust test `fix_drift_sorts_and_drops_exact_duplicate_description_rows`).
+        """
+        old = "".join(f"function:f{i}\tfunction\towner {i}\tagent {i}\n" for i in (4, 2, 6, 1, 5, 3))
+        head = "id\tkind\towner_text\tagent_text\n"
+        write(self.repo, DESCR, head + old)
+        self.commit("old append order")
+        git(self.repo, "branch", "-f", "feature", "main")
+        resorted = "".join(f"function:f{i}\tfunction\towner {i}\tagent {i}\n" for i in range(1, 7))
+        write(self.repo, DESCR, head + resorted + "function:main_new\tfunction\tmain owner\tmain agent\n")
+        self.commit("main re-sorts and adds a row")
+        git(self.repo, "checkout", "-q", "feature")
+        write(self.repo, DESCR, head + old + "function:branch_new\tfunction\tbranch owner\tbranch agent\n")
+        self.commit("feature appends a row")
+        self.assertEqual(git(self.repo, "merge", "--no-edit", "main").returncode, 0)
+        lines = read(self.repo, DESCR).splitlines()[1:]
+        ids = [ln.split("\t")[0] for ln in lines]
+        # the union may leave both orders (it did on the real file); whatever it leaves is exact duplicate lines only
+        self.assertEqual(len(set(lines)), len(set(ids)), "every duplicated id is an exact duplicate line")
+        for i in range(1, 7):
+            self.assertIn(f"function:f{i}\tfunction\towner {i}\tagent {i}", lines)
+        self.assertIn("function:branch_new\tfunction\tbranch owner\tbranch agent", lines)
+        self.assertIn("function:main_new\tfunction\tmain owner\tmain agent", lines)
+
     def test_every_generated_file_is_listed(self):
         """The attributes cover what `gate codemap --write` generates (reports, hooks, cards) and sizes.tsv."""
         with open(os.path.join(ROOT, ".gitattributes")) as f:
