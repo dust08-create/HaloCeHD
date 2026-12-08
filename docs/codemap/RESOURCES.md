@@ -114,7 +114,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ab_slots** — asm data;
   - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:309`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span></code>
   - Flavour: (defined(TELEM)) \|\| (!(defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/41_clear.asm:83 popts_hotkey`, `src/asm/61_stats.asm:52 stats_build (address; indirect access unknown)`, `src/dev/62_telem.asm:19 telem_boot`
+  - Readers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/41_clear.asm:81 popts_hotkey`, `src/asm/61_stats.asm:52 stats_build (address; indirect access unknown)`, `src/dev/62_telem.asm:19 telem_boot`
   - Writers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/61_stats.asm:52 stats_build (address; indirect access unknown)`
 - **s_ab_outl** — asm data;
   - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:319`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (bytes(&#x27;OUTLINE&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
@@ -272,7 +272,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **OCC_occ_zb** — allocation via fr_pool_alloc;
   - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:129`; owner: `src/asm/45_occ_glue.asm`; size/formula: `OCC_ZB_BYTES`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:86 occ_collect`, `src/asm/60_debug_tools.asm:841 occ_dump_write`, `src/dev/burst.c:212 bu_g0snap`, `src/dev/gocc.c:222 gocc_calib`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/dev/occ_hyb.c:567 hyb_verify`, `src/occ.c:229 occ_frame`, `src/occ_cull.c:85 tri_exact`, `src/occ_raster.c:113 raster`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_raster.c:27 rt_reset`, `src/occ_raster.c:327 box_hidden0`, `src/occ_tests.c:174 obj_rect0`, `src/occ_tests.c:287 occ_sky_rects`, `src/seam.c:1414 se_occq`, `src/seam.c:1421 se_cand_probe`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:86 occ_collect`, `src/asm/60_debug_tools.asm:841 occ_dump_write`, `src/dev/burst.c:212 bu_g0snap`, `src/dev/gocc.c:222 gocc_calib`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/dev/occ_hyb.c:567 hyb_verify`, `src/occ.c:230 occ_frame`, `src/occ_cull.c:85 tri_exact`, `src/occ_raster.c:113 raster`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_raster.c:27 rt_reset`, `src/occ_raster.c:327 box_hidden0`, `src/occ_tests.c:174 obj_rect0`, `src/occ_tests.c:287 occ_sky_rects`, `src/seam.c:1414 se_occq`, `src/seam.c:1421 se_cand_probe`
   - Writers (candidate): `src/asm/45_occ_glue.asm:86 occ_collect`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/seam.c:1421 se_cand_probe`
 - **OCC_occ_log** — allocation via fr_pool_alloc;
   - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:136`; owner: `src/asm/45_occ_glue.asm`; size/formula: `OCC_LOG_N * 12`
@@ -2950,40 +2950,40 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/occ.c
 
 - **cR** — array;
-  - Allocation / declaration / doc: `src/occ.c:123`; owner: `src/occ.c`; size/formula: `(3) * sizeof(float)`
+  - Allocation / declaration / doc: `src/occ.c:124`; owner: `src/occ.c`; size/formula: `(3) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/gocc.c:128 gocc_post`, `src/dev/gocc.c:261 gocc_fill`, `src/occ.c:177 view`, `src/occ_draw.c:14 proj_setup`
-  - Writers (candidate): `src/occ.c:229 occ_frame`, `src/occ_draw.c:14 proj_setup`
+  - Readers (candidate): `src/dev/gocc.c:128 gocc_post`, `src/dev/gocc.c:261 gocc_fill`, `src/occ.c:178 view`, `src/occ_draw.c:14 proj_setup`
+  - Writers (candidate): `src/occ.c:230 occ_frame`, `src/occ_draw.c:14 proj_setup`
 - **cU** — array;
-  - Allocation / declaration / doc: `src/occ.c:123`; owner: `src/occ.c`; size/formula: `(3) * sizeof(float)`
+  - Allocation / declaration / doc: `src/occ.c:124`; owner: `src/occ.c`; size/formula: `(3) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/gocc.c:128 gocc_post`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:177 view`, `src/occ_draw.c:14 proj_setup`
-  - Writers (candidate): `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:229 occ_frame`, `src/occ_draw.c:14 proj_setup`
+  - Readers (candidate): `src/dev/gocc.c:128 gocc_post`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:178 view`, `src/occ_draw.c:14 proj_setup`
+  - Writers (candidate): `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:230 occ_frame`, `src/occ_draw.c:14 proj_setup`
 - **cF** — array;
-  - Allocation / declaration / doc: `src/occ.c:123`; owner: `src/occ.c`; size/formula: `(3) * sizeof(float)`
+  - Allocation / declaration / doc: `src/occ.c:124`; owner: `src/occ.c`; size/formula: `(3) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/gocc.c:128 gocc_post`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:177 view`, `src/occ_draw.c:14 proj_setup`
-  - Writers (candidate): `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:229 occ_frame`, `src/occ_draw.c:14 proj_setup`
+  - Readers (candidate): `src/dev/gocc.c:128 gocc_post`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:178 view`, `src/occ_draw.c:14 proj_setup`
+  - Writers (candidate): `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:230 occ_frame`, `src/occ_draw.c:14 proj_setup`
 - **cP** — array;
-  - Allocation / declaration / doc: `src/occ.c:123`; owner: `src/occ.c`; size/formula: `(3) * sizeof(float)`
+  - Allocation / declaration / doc: `src/occ.c:124`; owner: `src/occ.c`; size/formula: `(3) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/gocc.c:128 gocc_post`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:177 view`, `src/occ_draw.c:14 proj_setup`, `src/occ_tests.c:90 box8`
-  - Writers (candidate): `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:229 occ_frame`, `src/occ_draw.c:14 proj_setup`
+  - Readers (candidate): `src/dev/gocc.c:128 gocc_post`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:178 view`, `src/occ_draw.c:14 proj_setup`, `src/occ_tests.c:90 box8`
+  - Writers (candidate): `src/dev/occ_hyb.c:178 hy_cam_match`, `src/occ.c:230 occ_frame`, `src/occ_draw.c:14 proj_setup`
 - **ocs** — array; classes, [15] rows rasterized
-  - Allocation / declaration / doc: `src/occ.c:134`; owner: `src/occ.c`; size/formula: `(20) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/occ.c:135`; owner: `src/occ.c`; size/formula: `(20) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/occ_cull.c:154 tri_hidden`, `src/occ_draw.c:27 vproj_miss`, `src/occ_draw.c:48 vproj`, `src/occ_level.c:289 cull_early_impl`
   - Writers (candidate): `src/occ_cull.c:154 tri_hidden`, `src/occ_draw.c:27 vproj_miss`, `src/occ_draw.c:48 vproj`, `src/occ_level.c:289 cull_early_impl`
 - **zx0** — array; window wrote, hi-Z / sky rects skip the untouched texels (the buffer stays all-zero outside the spans)
-  - Allocation / declaration / doc: `src/occ.c:212`; owner: `src/occ.c`; size/formula: `(OH) * sizeof(u8)`
+  - Allocation / declaration / doc: `src/occ.c:213`; owner: `src/occ.c`; size/formula: `(OH) * sizeof(u8)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ.c:214 zspan`, `src/occ.c:229 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
-  - Writers (candidate): `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/occ.c:214 zspan`, `src/occ.c:229 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
+  - Readers (candidate): `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
+  - Writers (candidate): `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
 - **zx1** — array; window wrote, hi-Z / sky rects skip the untouched texels (the buffer stays all-zero outside the spans)
-  - Allocation / declaration / doc: `src/occ.c:212`; owner: `src/occ.c`; size/formula: `(OH) * sizeof(u8)`
+  - Allocation / declaration / doc: `src/occ.c:213`; owner: `src/occ.c`; size/formula: `(OH) * sizeof(u8)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ.c:214 zspan`, `src/occ.c:229 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
-  - Writers (candidate): `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/occ.c:214 zspan`, `src/occ.c:229 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`
+  - Readers (candidate): `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
+  - Writers (candidate): `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`
 
 ## src/occ_cull.c
 
@@ -3209,13 +3209,13 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pf_cyc** — array;
   - Allocation / declaration / doc: `src/pf.c:115`; owner: `src/pf.c`; size/formula: `(PQ_LIVE) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ.c:92 occ_ov_syms`, `src/occ_level.c:289 cull_early_impl`, `src/pf.c:164 pf_rect_cyc`, `src/pf.c:170 pf_rec_cyc`, `src/pf.c:177 pf_cull_cyc`, `src/pf.c:298 pf_gov_end`, `src/pf.c:338 pf_frame`, `src/pf.h:105 pf_sp_leave`, `src/pf.h:114 pf_rg_enter`, `src/pf.h:121 pf_rg_leave`, `src/pf.h:142 pf_lf_leave`, `src/pf.h:153 pf_lw_t1`
-  - Writers (candidate): `src/occ.c:92 occ_ov_syms`, `src/occ_level.c:289 cull_early_impl`, `src/pf.c:164 pf_rect_cyc`, `src/pf.c:170 pf_rec_cyc`, `src/pf.c:298 pf_gov_end`, `src/pf.c:338 pf_frame`, `src/pf.h:105 pf_sp_leave`, `src/pf.h:114 pf_rg_enter`, `src/pf.h:121 pf_rg_leave`, `src/pf.h:142 pf_lf_leave`, `src/pf.h:153 pf_lw_t1`
+  - Readers (candidate): `src/occ.c:93 occ_ov_syms`, `src/occ_level.c:289 cull_early_impl`, `src/pf.c:164 pf_rect_cyc`, `src/pf.c:170 pf_rec_cyc`, `src/pf.c:177 pf_cull_cyc`, `src/pf.c:298 pf_gov_end`, `src/pf.c:338 pf_frame`, `src/pf.h:105 pf_sp_leave`, `src/pf.h:114 pf_rg_enter`, `src/pf.h:121 pf_rg_leave`, `src/pf.h:142 pf_lf_leave`, `src/pf.h:153 pf_lw_t1`
+  - Writers (candidate): `src/occ.c:93 occ_ov_syms`, `src/occ_level.c:289 cull_early_impl`, `src/pf.c:164 pf_rect_cyc`, `src/pf.c:170 pf_rec_cyc`, `src/pf.c:298 pf_gov_end`, `src/pf.c:338 pf_frame`, `src/pf.h:105 pf_sp_leave`, `src/pf.h:114 pf_rg_enter`, `src/pf.h:121 pf_rg_leave`, `src/pf.h:142 pf_lf_leave`, `src/pf.h:153 pf_lw_t1`
 - **pf_cnt** — array;
   - Allocation / declaration / doc: `src/pf.c:116`; owner: `src/pf.c`; size/formula: `(PQ_LIVE) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ.c:92 occ_ov_syms`, `src/pf.c:164 pf_rect_cyc`, `src/pf.c:170 pf_rec_cyc`, `src/pf.c:320 pf_overhead`, `src/pf.c:338 pf_frame`, `src/pf.h:105 pf_sp_leave`, `src/pf.h:114 pf_rg_enter`, `src/pf.h:137 pf_lf_enter`, `src/pf.h:154 pf_lw_enter`
-  - Writers (candidate): `src/occ.c:92 occ_ov_syms`, `src/pf.c:320 pf_overhead`, `src/pf.c:338 pf_frame`, `src/pf.h:105 pf_sp_leave`, `src/pf.h:114 pf_rg_enter`, `src/pf.h:137 pf_lf_enter`, `src/pf.h:154 pf_lw_enter`
+  - Readers (candidate): `src/occ.c:93 occ_ov_syms`, `src/pf.c:164 pf_rect_cyc`, `src/pf.c:170 pf_rec_cyc`, `src/pf.c:320 pf_overhead`, `src/pf.c:338 pf_frame`, `src/pf.h:105 pf_sp_leave`, `src/pf.h:114 pf_rg_enter`, `src/pf.h:137 pf_lf_enter`, `src/pf.h:154 pf_lw_enter`
+  - Writers (candidate): `src/occ.c:93 occ_ov_syms`, `src/pf.c:320 pf_overhead`, `src/pf.c:338 pf_frame`, `src/pf.h:105 pf_sp_leave`, `src/pf.h:114 pf_rg_enter`, `src/pf.h:137 pf_lf_enter`, `src/pf.h:154 pf_lw_enter`
 - **pf_t0** — array;
   - Allocation / declaration / doc: `src/pf.c:122`; owner: `src/pf.c`; size/formula: `(PF_NS) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -3239,8 +3239,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pf_us** — array; (the asm readers of the culler value, 61_stats MTR and 45_occ_glue per-second sum, name it pf_cull_us = &pf_us[PQ_CULL]: defined beside the ovf_* symbols in occ
   - Allocation / declaration / doc: `src/pf.c:126`; owner: `src/pf.c`; size/formula: `(PQ_LIVE) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/t0d.c:604 t0d_mframe`, `src/dev/telem.c:1466 telem_frame`, `src/gov.c:1151 gov_frame`, `src/occ.c:92 occ_ov_syms`, `src/pf.c:338 pf_frame`, `src/pf_ov.c:371 ov_n_detail`
-  - Writers (candidate): `src/occ.c:92 occ_ov_syms`, `src/pf.c:320 pf_overhead`, `src/pf.c:338 pf_frame`, `src/pf_ov.c:371 ov_n_detail`, `src/pf_ov.c:502 pf_ov_build`
+  - Readers (candidate): `src/dev/t0d.c:604 t0d_mframe`, `src/dev/telem.c:1466 telem_frame`, `src/gov.c:1151 gov_frame`, `src/occ.c:93 occ_ov_syms`, `src/pf.c:338 pf_frame`, `src/pf_ov.c:371 ov_n_detail`
+  - Writers (candidate): `src/occ.c:93 occ_ov_syms`, `src/pf.c:320 pf_overhead`, `src/pf.c:338 pf_frame`, `src/pf_ov.c:371 ov_n_detail`, `src/pf_ov.c:502 pf_ov_build`
 - **pf_ws** — array;
   - Allocation / declaration / doc: `src/pf.c:127`; owner: `src/pf.c`; size/formula: `(PQ_LIVE) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -3269,13 +3269,13 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pf_ps** — array; pf_pn counts the samples of a sample row (GPU_BUSY: the read-back samples of GPU_BUSY and GPU_SPAN, GPU_PERIOD, OVL_GPU: their own). The asm adds to them by the
   - Allocation / declaration / doc: `src/pf.c:134`; owner: `src/pf.c`; size/formula: `(PQ_LIVE) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_resolve.c:241 vis_result`, `src/occ.c:92 occ_ov_syms`, `src/pf.c:338 pf_frame`, `src/pf.c:407 pf_wsamples`
-  - Writers (candidate): `src/gpu_resolve.c:241 vis_result`, `src/occ.c:92 occ_ov_syms`, `src/pf.c:338 pf_frame`, `src/pf_ov.c:454 ov_new_reset`
+  - Readers (candidate): `src/gpu_resolve.c:241 vis_result`, `src/occ.c:93 occ_ov_syms`, `src/pf.c:338 pf_frame`, `src/pf.c:407 pf_wsamples`
+  - Writers (candidate): `src/gpu_resolve.c:241 vis_result`, `src/occ.c:93 occ_ov_syms`, `src/pf.c:338 pf_frame`, `src/pf_ov.c:454 ov_new_reset`
 - **pf_pn** — array; pf_pn counts the samples of a sample row (GPU_BUSY: the read-back samples of GPU_BUSY and GPU_SPAN, GPU_PERIOD, OVL_GPU: their own). The asm adds to them by the
   - Allocation / declaration / doc: `src/pf.c:134`; owner: `src/pf.c`; size/formula: `(PQ_LIVE) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ.c:92 occ_ov_syms`, `src/pf.c:407 pf_wsamples`
-  - Writers (candidate): `src/occ.c:92 occ_ov_syms`, `src/pf.c:407 pf_wsamples`
+  - Readers (candidate): `src/occ.c:93 occ_ov_syms`, `src/pf.c:407 pf_wsamples`
+  - Writers (candidate): `src/occ.c:93 occ_ov_syms`, `src/pf.c:407 pf_wsamples`
 - **pf_gph_us** — array;
   - Allocation / declaration / doc: `src/pf.c:139`; owner: `src/pf.c`; size/formula: `(PF_GPH_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
