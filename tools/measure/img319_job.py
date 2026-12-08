@@ -400,7 +400,7 @@ def load_price(hw, c, k=0):
     fall-back and the auto path); a scene is never priced below the to_game it runs (so the run-time refusal of that to_game cannot fire for a job the fit passed)"""
     n = c[k]
     if n == 'to_game':
-        m = _first_arg(c, k, 'map'); v = _arg(c, k, 'via'); return hw.to_game_price_s(m, v if v in ('highlight', 'pc') else 'menu')
+        m = _first_arg(c, k, 'map'); v = _arg(c, k, 'via'); return hw.to_game_price_s(m, 'pc' if v == 'pc' else 'menu')       # #597 F1: highlight is priced as the menu walk: its fall-back (the walk, after the presses) is never refused at run time, so the fit must pay for it
     worst = hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
     tab = scene_table(hw) or {}; nm = _first_arg(c, k, 'name'); m = (tab.get(nm) or {}).get('map') if nm else None
     sc = load_wall_s(hw, 'scene', hw.short(m) if m else None, worst)

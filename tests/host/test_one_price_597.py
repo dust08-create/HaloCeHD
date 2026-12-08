@@ -66,8 +66,9 @@ class RunTimeRoom(Base):
 
     def fit(s, *cmd): return IJ.command_s(hw, list(cmd), 0)
 
-    def test_highlight_run_time_asks_exactly_what_the_fit_prices_with_and_without_data(s):
-        s.assertEqual(s.asked('highlight'), s.fit('to_game', 'c40', 'via=highlight'))                 # no data: the highlight plan's own worst case
+    def test_highlight_run_time_asks_exactly_what_the_fit_prices_with_data_and_never_more_without(s):
+        s.assertEqual(s.asked('highlight'), hw.highlight_room())                                       # no data: the highlight plan's own worst case ...
+        s.assertLessEqual(s.asked('highlight'), s.fit('to_game', 'c40', 'via=highlight'))               # ... which the fit (it also pays for the menu fall-back) never undercuts
         s.walls('c40', 'highlight', [54, 58, 60, 54, 55])
         s.assertEqual(s.asked('highlight'), s.fit('to_game', 'c40', 'via=highlight')); s.assertEqual(s.fit('to_game', 'c40', 'via=highlight'), hw.LOAD_FLOOR_S)
 
@@ -91,11 +92,53 @@ class RunTimeRoom(Base):
             for left in (price - 20, price + 20, 435, 530):
                 try: s.asked('highlight', left=left); refused = False
                 except hw.NotSent: refused = True
-                s.assertEqual(refused, price > left, (data, left, price))                             # refused at run time exactly when the fit price does not fit
+                if refused: s.assertGreater(price, left, (data, left, price))                         # refused at run time only when the fit price does not fit either
+                if left >= price: s.assertFalse(refused, (data, left, price))                          # a job the fit passes is never refused
 
-    def test_without_data_the_job_is_refused_by_both_when_it_does_not_fit(s):
-        price = s.fit('to_game', 'a30', 'via=highlight')
-        with s.assertRaises(hw.NotSent): s.asked('highlight', m='a30', left=price - 30)
+    def test_without_data_a_budget_below_the_highlight_room_is_refused(s):
+        with s.assertRaises(hw.NotSent): s.asked('highlight', m='a30', left=hw.highlight_room() - 30)
+
+    def test_the_fit_pays_for_the_menu_fallback_of_a_highlight(s):
+        s.assertEqual(s.fit('to_game', 'c40', 'via=highlight'), hw.to_game_price_s('c40', 'menu')[0])
+        s.walls('c40', 'menu', [600] * 5); s.assertEqual(s.fit('to_game', 'c40', 'via=highlight'), 600.0)
+
+
+class WalkConsole(Console):
+    """the ui map; a lost 2nd press makes the highlight fail, the B x 3 follows, then the menu walk (its plan) loads c40"""
+    def __init__(s, plan_len): super().__init__(fail_at=1); s.plan_len, s.after_b = plan_len, 0
+
+    def press(s, b, *a, **k):
+        if s.fail_at is not None and len(s.log) == s.fail_at: s.fail_at = None; s.log.append('FAIL ' + b); raise hw.HwError('press lost')
+        s.log.append(b)
+        if s.log[-3:] == ['B', 'B', 'B']: s.after_b = 0; return
+        if 'B' in s.log: s.after_b += 1
+        if s.after_b == s.plan_len: s.map, s.diff = 'c40', 1
+
+
+class HighlightFallsBackIntoTheWalk(RunTimeRoom):
+    """F1: the highlight passed its own room, the presses are sent, then it fails and the REAL _to_game_menu runs inside the deadline to_game set (the highlight step): never refused half-way"""
+    def run_fallback(s):
+        con = WalkConsole(len(hw.menu_plan('c40', 1, hw.MENU_DIFF_START, None))); s.patch_console(con)
+        hw.JOB, hw.JOB_SOFT = True, None; s.addCleanup(setattr, hw, 'JOB', False); s.addCleanup(setattr, hw, 'JOB_SOFT', None)
+        t0 = time.time(); hw.DEADLINE = t0 + hw.to_game_step_s(hw.highlight_timeout_s(), 'highlight'); first = hw.DEADLINE
+        notes, sent = [], []
+        with mock.patch.object(hw, '_wait_game', lambda end: con.map == 'c40'), mock.patch.object(hw, '_menu_rec', lambda: {}):
+            r = hw._to_game_highlight('c40', 'c40', 1, 'normal', False, t0 + hw.highlight_timeout_s(), notes, sent, lambda loaded, a: {'loaded': loaded, 'notes': notes})
+        return r, notes, con, first
+
+    def test_no_data(s):
+        r, notes, con, first = s.run_fallback()
+        s.assertTrue(r['loaded']); s.assertTrue(any('full menu walk' in n for n in notes)); s.assertTrue(any('highlight fall-back' in n for n in notes)); s.assertGreater(hw.DEADLINE, first)
+        s.assertEqual(con.map, 'c40')
+
+    def test_a_p90_above_the_highlight_step(s):
+        s.walls('c40', 'menu', [600] * 5); s.assertGreater(hw.to_game_price_s('c40', 'menu')[0], hw.to_game_step_s(hw.highlight_timeout_s(), 'highlight'))
+        r, notes, con, first = s.run_fallback()
+        s.assertTrue(r['loaded']); s.assertGreater(hw.DEADLINE, first)
+
+    def test_a_walk_with_no_presses_sent_is_still_refused_up_front(s):
+        s.patch_console(Console()); hw.DEADLINE = time.time() + 100
+        with s.assertRaises(hw.NotSent): hw._to_game_menu('c40', 'c40', 1, 'normal', False, time.time() + 9999, [], [], lambda l, a: {})
 
 
 class OwnPlan(Base):
@@ -160,13 +203,26 @@ class InBridgeJob(Base):
         env = mock.patch.dict(os.environ, {'HW_JOB_ID': '597-t', 'HW_JOB_END': '%.3f' % (s.t + 1000)}); env.start(); s.addCleanup(env.stop)
 
     def test_a_running_job_is_seen_and_a_job_that_is_not_running_is_not(s):
-        s.assertTrue(hw.in_bridge_job(s.t)); s.status.write_text(json.dumps({'state': 'failed'})); s.assertFalse(hw.in_bridge_job(s.t + 30))
+        s.assertTrue(hw.in_bridge_job(s.t)); s.status.write_text(json.dumps({'state': 'failed'})); s.assertFalse(hw.in_bridge_job(s.t + 25))
 
-    def test_an_unreadable_status_file_keeps_a_job_seen_running(s):
-        s.assertTrue(hw.in_bridge_job(s.t)); s.status.write_text('{"state": "run')               # a truncated write
+    def test_a_readable_non_running_status_clears_the_grace(s):
+        s.assertTrue(hw.in_bridge_job(s.t)); s.status.write_text(json.dumps({'state': 'failed'})); s.assertFalse(hw.in_bridge_job(s.t + 25, read=True))
+        s.assertNotIn((hw.AG, '597-t'), hw._JOBOK)
+        with mock.patch.object(hw, 'read_json', side_effect=PermissionError('locked')): s.assertFalse(hw.in_bridge_job(s.t + 26, read=True))   # the end of the job is not undone by a later unreadable read
+
+    def test_an_unreadable_status_file_keeps_a_job_seen_running_for_reads_only(s):
+        s.assertEqual(hw.JOBOK_GRACE_S, 30.0); s.assertTrue(hw.in_bridge_job(s.t)); s.status.write_text('{"state": "run')               # a truncated write
         with mock.patch.object(hw, 'read_json', side_effect=PermissionError('locked')):
-            s.assertTrue(hw.in_bridge_job(s.t + 30))                                                # the cache (20 s) is over: the file is read, fails, the grace holds
-            s.assertFalse(hw.in_bridge_job(s.t + hw.JOBOK_GRACE_S + 5))                              # ... but not for ever
+            s.assertTrue(hw.in_bridge_job(s.t + 25, read=True))                                     # the cache (20 s) is over: the file is read, fails, the grace holds for a read
+            s.assertFalse(hw.in_bridge_job(s.t + 25))                                               # ... never for a write
+            s.assertFalse(hw.in_bridge_job(s.t + hw.JOBOK_GRACE_S + 5, read=True))                  # ... and not for ever
+
+    def test_need_job_gives_the_grace_to_a_peek_but_not_to_a_poke(s):
+        s.assertTrue(hw.in_bridge_job(s.t))
+        with mock.patch.object(hw, 'read_json', side_effect=PermissionError('locked')), mock.patch.object(hw.time, 'time', lambda: s.t + 25):
+            hw.need_job('agent peek'); hw.need_job('agent health')
+            with s.assertRaises(hw.NotSent): hw.need_job('agent poke')
+            with s.assertRaises(hw.NotSent): hw.need_job('agent load_map')
 
     def test_a_job_never_seen_running_is_not_a_job_when_its_file_is_unreadable(s):
         s.status.write_text('not json'); s.assertFalse(hw.in_bridge_job(s.t))
@@ -180,17 +236,29 @@ class InBridgeJob(Base):
 
 class ReadyWhilePromoting(Base):
     """584-a: ensure_build's readiness wait met `agent busy ['running: deferred_promote']` (the #584 promote uploads dev.xbe, ~40 s), waited it out and warned. The real _wait_deploy_ready runs; only status() (the agent's answer) and the drawn view are scripted."""
-    def run_ready(s, st, drawn):
-        out = {}; st = dict(st, pong_age_s=0.5); errs = []
-        with mock.patch.object(hw, 'status', lambda *a, **k: st), mock.patch.object(hw, '_wait_drawn', drawn), mock.patch.object(hw, 'nap', lambda *a: None), \
+    def setUp(s): super().setUp(); hw.TS = 0.05                                                       # (the 20 s window is 1 s)
+
+    def run_ready(s, st, drawn, polls=None):
+        """st: the status dict, or a function of the poll number (so a promote can finish); polls counts status() reads"""
+        out = {}; n = []
+        def status(*a, **k): n.append(1); return dict(st(len(n)) if callable(st) else st, pong_age_s=0.5)
+        with mock.patch.object(hw, 'status', status), mock.patch.object(hw, '_wait_drawn', drawn), mock.patch.object(hw, 'nap', lambda *a: time.sleep(0.01)), \
              mock.patch.object(hw, '_sidecar_tag', lambda t: None), mock.patch('sys.stderr') as err:
             t0 = time.time(); hw._wait_deploy_ready(out, 't584pta'); errs = ''.join(str(c.args[0]) for c in err.write.call_args_list)
         return out['ready'], errs, time.time() - t0
 
-    def test_a_pending_promote_counts_as_alive_and_nothing_is_waited(s):
-        def drawn(*a): raise AssertionError('the drawn view must not be asked while the agent promotes')
+    def test_a_promote_still_pending_at_the_window_end_is_alive_but_not_settled(s):
+        def drawn(*a): raise AssertionError('no drawn view while the agent still promotes')
         r, errs, took = s.run_ready({'pong': {'build': 't584pta'}, 'promote': {'pending': {'tag': 't584pta'}}}, drawn)
-        s.assertTrue(r['promote']); s.assertNotIn('WARN', errs); s.assertLess(took, 2)
+        s.assertTrue(r['promote']); s.assertFalse(r['settled']); s.assertIn('picture was not looked at', r['note']); s.assertNotIn('WARN', errs)
+        s.assertLess(took, hw.DEPLOY_READY_S * hw.TS + 1.5)                                         # bounded by the window, not by the promote
+
+    def test_when_the_promote_finishes_the_picture_is_looked_at(s):
+        seen = []
+        def drawn(*a): seen.append(a); return {'drawn': True}
+        st = lambda i: {'pong': {'build': 't584pta'}, 'promote': {'pending': {'tag': 't584pta'}} if i < 6 else {}}
+        r, errs, _ = s.run_ready(st, drawn)
+        s.assertEqual(len(seen), 1); s.assertEqual(r['drawn'], True); s.assertNotIn('promote', r); s.assertNotIn('WARN', errs)
 
     def test_a_busy_deferred_promote_answer_from_the_view_is_alive_too(s):
         def drawn(*a): raise hw.NotSent("not sent: the agent is busy ['running: deferred_promote']")

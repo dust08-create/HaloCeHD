@@ -403,7 +403,7 @@ MOCK_MARK = 'hw_mock_agent'                                  # #110 S2: the test
 REAL_AGENT_FILES = ('config.json', 'bridge_token.txt', 'supervisor.lock')   # files only the real PC agent / bridge dir has: a dir with one is never a mock
 OUTSIDE_OK = ('assumptions', 'log', 'inflight', 'lease', 'console-up')   # #110 S2: read-only status / lease-file commands that run outside a job (state and health send mailbox commands: job only)
 _JOBOK = {}                                                  # (agent dir, job id) -> time it was last seen running
-JOBOK_GRACE_S = 120.0                                        # #597: an unreadable status file counts as "still running" this long after the last time it was read as running
+JOBOK_GRACE_S = 30.0                                         # #597 F4: an unreadable status file counts as "still running" (for reads only) this long after the last time it was read as running (the bridge rewrites it every 2 s)
 
 
 def mock_agent_dir():
@@ -412,7 +412,10 @@ def mock_agent_dir():
     return os.path.isfile(P(MOCK_MARK)) and not any(os.path.exists(P(f)) for f in REAL_AGENT_FILES)
 
 
-def in_bridge_job(now=None):
+READ_CMDS = ('peek', 'peek_many', 'epeek', 'get', 'ping', 'eping', 'dir', 'good_tag', 'health', 'screenshot')   # #597 F4: agent commands that only read; in_bridge_job(read=True) holds through a status file unreadable for a moment (a write is never sent on that grace)
+
+
+def in_bridge_job(now=None, read=False):
     """#110 S2: this process runs inside a job the bridge started: HW_JOB_ID + HW_JOB_END in the env, the end not passed, and the bridge's own status file
     jobs/<id>.status.json says 'running' (the bridge writes it before it spawns the job): setting the two variables by hand is not enough"""
     jid, end = os.environ.get('HW_JOB_ID'), os.environ.get('HW_JOB_END')
@@ -425,8 +428,8 @@ def in_bridge_job(now=None):
     if now - seen < 20: return True
     try: st = read_json(P('jobs', jid + '.status.json'), 2.0)
     except (OSError, ValueError):                  # #597: the bridge rewrites this file every 2 s (publish_progress, os.replace on OneDrive): a read that fails for a moment, in a job seen running
-        return now - seen < JOBOK_GRACE_S           # minutes ago, is not the end of the job (592-d: scene-load died on its peek, after a write was sent); never seen running: not a job
-    if not (isinstance(st, dict) and st.get('state') == 'running'): return False
+        return read and now - seen < JOBOK_GRACE_S  # seconds ago, is not the end of the job for a READ (592-d: scene-load died on its peek, after a write was sent); a write, or a job never seen running: not a job
+    if not (isinstance(st, dict) and st.get('state') == 'running'): _JOBOK.pop((AG, jid), None); return False
     _JOBOK[(AG, jid)] = now; return True
 
 
@@ -448,7 +451,7 @@ def job_running(jid):
 
 def need_job(what):
     """#110 S2: NotSent unless a bridge job runs this (or the dir is a test's mock agent): console time is only spent in jobs, which are charged to a ticket"""
-    if mock_agent_dir() or in_bridge_job(): return
+    if mock_agent_dir() or in_bridge_job(read=what.startswith('agent ') and what[6:] in READ_CMDS): return      # #597 F4: only a read command gets the status-file grace; a write never does
     raise NotSent('not sent: %s touches the console outside a bridge job (D-proc-88, #110): write agent/jobs/<ticket>-<name>.json (see tools/measure/hw_cmds_job.py); '
                   'only %s run outside one' % (what, ' / '.join(OUTSIDE_OK)))
 
@@ -1924,7 +1927,12 @@ def _wait_deploy_ready(out, tag):
         while not _pong_names(tag):
             if not win.open(): raise HwError('no fresh pong naming build %s in %.0f s: the new image is not up (or has no telemetry)' % (tag, DEPLOY_READY_S))
             nap(1.0)
-        if _promote_pending(tag): w = {'drawn': None, 'note': 'the agent is running the deferred promote of %s: the fresh pong names the build, so it is alive (#597)' % tag, 'promote': True}
+        promo = False
+        while _promote_pending(tag):                                     # #597 F5: the agent's own dev.xbe upload (#584) answers every peek `busy`: wait for it inside this window (no price change), then look at the picture
+            promo = True
+            if not win.open(): break
+            nap(1.0)
+        if promo and _promote_pending(tag): w = {'drawn': None, 'note': 'the agent was still running the deferred promote of %s when the %d s window ended: the fresh pong names the build, so it is alive, but its picture was not looked at (#597)' % (tag, DEPLOY_READY_S), 'promote': True}
         else:
             w = _wait_drawn(max(0.0, (end - time.time()) / TS))
         settled = not cut and w.get('drawn') is False                   # #568: a fresh pong named the build and the whole window ran, undrawn: it settled (a retry would see the same); drawn None / deadline cut / no pong: not settled
@@ -2453,7 +2461,7 @@ def to_game_price_s(m, via):
     """#597: (s, why) THE price of one to_game of map `m` (None: unknown) via menu / highlight / pc: the fit check (img319_job.load_price) and the run-time up-front check (_room in
     _to_game_highlight / _to_game_menu) both call this, so a job the fit passes is never refused at run time by its own price. menu / highlight: the measured p90 of the map's loads
     (load_wall_s), the step deadline of the default timeout when there is no data; pc: that step deadline (no PC-load rows are priced)"""
-    worst = to_game_step_s(highlight_timeout_s() if via == 'highlight' else 100 if via == 'menu' else 150, via)       # (menu: the 100 console s the fit has always priced a walk at, #417)
+    worst = highlight_room() if via == 'highlight' else to_game_step_s(100 if via == 'menu' else 150, via)       # (menu: the 100 console s the fit has always priced a walk at, #417; highlight: its own room, which is below its step deadline by the link wait the call already spent)
     if via in ('menu', 'highlight'): return load_wall_s('to_game', short(m) if m else None, worst)
     return worst, 'step deadline %.0f s (via %s)' % (worst, via)
 
@@ -2729,8 +2737,12 @@ def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
         if attempt == 1:                                         # task 164: refuse BEFORE the first press when the whole sequence cannot fit
             sd = _menu_rec().get('diff')
             pl = menu_plan(want, dv, MENU_DIFF_START if sd is None else sd)
-            _room(to_game_price_s(m, 'menu')[0], 'to_game %s via menu (%d presses%s + the load start)'      # #597: the fit check's own price
-                  % (m, len(pl), ' + leaving the level' if v['screen'] == 'game' else ''))
+            if sent:                                             # #597 F1: the fall-back of a highlight that already passed its own room (presses sent): never refused half-way through the menus; the walk gets its own step deadline and bound
+                dn = _step_deadline(to_game_step_s(300, 'menu'), 'to_game'); end = max(end, _end(300))
+                if dn: notes.append('highlight fall-back: ' + dn)
+            else:
+                _room(to_game_price_s(m, 'menu')[0], 'to_game %s via menu (%d presses%s + the load start)'      # #597: the fit check's own price
+                      % (m, len(pl), ' + leaving the level' if v['screen'] == 'game' else ''))
         _vpad()
         if v['screen'] == 'game':
             _menu_last_set(v['map'])                             # the carousel opens on the level last played (the difficulty list: unchanged)
