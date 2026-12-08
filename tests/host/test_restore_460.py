@@ -38,7 +38,7 @@ class Restore(unittest.TestCase):
         s.lease = hw.acquire('t460', 'test', ttl=900); hw.OWNER, hw.TOKEN = 't460', s.lease['token']
         s.good, s.calls, s.last, s.dev, s.promote_old = 'unset', [], None, None, False
         for n, v in (('_snap', lambda *a, **k: {'build': 'other'}), ('known_bad_refusal', lambda *a, **k: None), ('agent', s.console),
-                     ('_last_deploy', lambda xbe: s.last)):
+                     ('_last_deploy', lambda xbe: s.last), ('_wait_drawn', lambda secs: {'drawn': None, 'note': 'this fake console answers deploy / set_good only (the readiness wait is #531\'s test)'})):
             p = mock.patch.object(hw, n, v); p.start(); s.addCleanup(p.stop)
         s.dbp = mock.Mock(return_value=None)                                                                              # the git-tree check of a fresh default build: recorded, not run
         p = mock.patch.object(DS, 'default_build_problem', s.dbp); p.start(); s.addCleanup(p.stop)

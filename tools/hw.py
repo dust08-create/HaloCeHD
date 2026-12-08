@@ -1217,6 +1217,7 @@ def _settle_mark(why):
     """#275: the console was just deployed or rebooted (its game thread may not answer yet although status.json shows it): the next telemetry command, of
     whichever process, first waits for a live reply (_settle). A file, because every hw.py call is its own process and the next job is another one."""
     if DRY is not None: return
+    _menu_last_forget()                                    # #531: a reboot: the carousel may not open where we last left it (not proven on hardware): the next menu walk is the full one
     try:
         tmp = _settle_path() + '.tmp'
         with open(tmp, 'w') as f: json.dump({'t': time.time(), 'why': why}, f)
@@ -1881,6 +1882,23 @@ def _wait_drawn(secs=DRAWN_WAIT_S):
         if _is_drawn(d) or not w.open(): return dict(d, drawn=_is_drawn(d), reads=n)
 
 
+DEPLOY_READY_S = 20          # #531: the most the post-deploy readiness wait takes (console s): it replaces the `sleep 12` / `sleep 15` a job plan put after ensure_build
+
+
+def _wait_deploy_ready(out):
+    """#531 (#487 S6): after a deploy the console is rebooting onto the new build. Wait for the cheap readiness signal that already exists (peeks only, no screenshot): the
+    game thread answers (_settle, first telemetry command), gov_gi_seq ticks per presented frame and the mean GPU busy estimate is a drawn picture (_wait_drawn, #157). Returns as
+    soon as one view passes, so a console that is up in 5 s costs about one view (~2.4 s), not a fixed sleep. Never fails the deploy: out['ready'] holds the view (drawn True / False /
+    None = cannot tell) and the seconds waited; a console that never answers is NotSent from _settle, which marks the console unsettled again so the NEXT telemetry command refuses it."""
+    if DRY is not None: return
+    t0 = time.time()
+    try: w = _wait_drawn(DEPLOY_READY_S)
+    except NotSent as e:
+        _settle_mark('deploy: no live reply'); w = {'drawn': None, 'note': 'no live reply: %s' % str(e)[:160]}
+    except HwError as e: w = {'drawn': None, 'note': 'readiness wait failed: %s' % str(e)[:160]}
+    out['ready'] = dict(w, waited_s=round(time.time() - t0, 1))
+
+
 DRAWN_RECHECK_NAP_S = 3.0       # #253: the console s the drawn re-read waits after a low reading (the attract video / a fade is a transition, not a black menu)
 DRAWN_RECHECK_S = 20.0          # #253: console s one re-read may take: the nap, one view (~2.4 s) and one screenshot + fetch (~12 s) with slack; release_room counts it per reboot
 PICTURE_LIT_LEVEL, PICTURE_MIN_LIT = 12, 0.02   # #253: a screenshot pixel is lit at max(r, g, b) >= 12; a picture is >= 2 % lit pixels (a black screen is 0 everywhere)
@@ -2268,15 +2286,20 @@ MENU_DIFF_START = 1          # the difficulty list opens on the profile's saved 
 MENU_NAP = dict(START=2.0, A=2.5, B=1.5, LEFT=1.0, RIGHT=1.0, UP=0.5, DOWN=0.5)
 
 
-def menu_plan(want, dv, start_diff=MENU_DIFF_START):
+def menu_plan(want, dv, start_diff=MENU_DIFF_START, last=None):
     """pure: the button sequence [(button, nap_s)] from the title / attract video / main menu to map `want` at difficulty dv
     (task 044 recipe, HW 2026-11-08; #156, owner 11-30): START (title / attract -> main menu; harmless on the main menu), A = Campaign,
     A = the first profile, the level carousel does NOT wrap and opens on a level we cannot know: LEFT len(LEVELS) times (stops at the
     first level, whatever it opened on), then RIGHT LEVELS.index(want) times, A, the difficulty list opens on the profile difficulty
-    (UP / DOWN, wraps), A."""
+    (UP / DOWN, wraps), A.
+    #531 (#487 S6): `last` = the level the carousel is known to open on (_menu_last, only when the record is trusted): walk the difference only, RIGHT / LEFT
+    (index(want) - index(last)) times, nothing when it is the same level. last=None (unknown, or not in LEVELS): the full walk."""
     if want not in LEVELS: raise HwError('via=menu: %s is not a campaign level (%s)' % (want, ' '.join(LEVELS)))
     seq = [('START', None), ('A', None), ('A', None)]
-    seq += [('LEFT', None)] * len(LEVELS) + [('RIGHT', None)] * LEVELS.index(want)
+    if last in LEVELS:
+        d = LEVELS.index(want) - LEVELS.index(last)
+        seq += [('RIGHT' if d > 0 else 'LEFT', None)] * abs(d)
+    else: seq += [('LEFT', None)] * len(LEVELS) + [('RIGHT', None)] * LEVELS.index(want)
     seq.append(('A', None))
     k = (dv - start_diff) % 4
     seq += [('DOWN', None)] * k if k <= 2 else [('UP', None)]
@@ -2344,6 +2367,15 @@ def _menu_last_set(m, dv=_KEEP_DIFF):
     try:
         with open(P('hw_menu_last.json'), 'w') as f:
             json.dump({'last': m, 'diff': rec.get('diff') if dv is _KEEP_DIFF else dv, 'ts': time.time()}, f)
+    except OSError: pass
+
+
+def _menu_last_forget():
+    """#531: the carousel start is unknown again (the console rebooted): drop the recorded level, keep the difficulty the menus chose"""
+    rec = _menu_rec()
+    if rec.get('last') is None: return
+    try:
+        with open(P('hw_menu_last.json'), 'w') as f: json.dump({'last': None, 'diff': rec.get('diff'), 'ts': time.time()}, f)
     except OSError: pass
 
 
@@ -2502,7 +2534,8 @@ def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
             to_menu(); notes.append('left the level via the pause menu')
         if _snap()['screen'] != 'menu': raise HwError('via=menu: console screen is not the menu')
         if _unsplit_menu(notes): _vpad()                         # (the relaunch cleared the virtual pads)
-        sd = _menu_rec().get('diff'); plan = menu_plan(want, dv, MENU_DIFF_START if sd is None else sd); sent.append(attempt)
+        rec = _menu_rec(); sd = rec.get('diff')
+        plan = menu_plan(want, dv, MENU_DIFF_START if sd is None else sd, rec.get('last') if attempt == 1 else None); sent.append(attempt)   # #531: the difference from the known level (first attempt only: a failed one leaves the carousel anywhere)
         notes.append('menu plan (diff=%s): %s' % (sd, ' '.join(b for b, _ in plan)))
         if attempt > 1:
             for b in ('B', 'B', 'B'): press(b, 6, 6); nap(MENU_NAP['B'])          # a half-way menu from the failed attempt
@@ -2810,6 +2843,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     if v['build'] and v['build'] in tuple(x for x in (tag, side) if x) and (not require_deployed or default == tag):
         last = None if attached else _last_deploy(xbe)       # a deploy that finished before this call looked
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
+        if attached: _wait_deploy_ready(out)                           # #531: the deploy this call waited out
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
     if last and not last[1].get('ok') and not retry and dflt and tag == dflt:                # #460: a failed deploy of the standing default build never blocks restoring it
@@ -2857,6 +2891,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     if bt:
         out['boots'] = bt.get('boots'); out['back_after_s'] = bt.get('back_after_s')
         if bt.get('warn'): print('hw.py: WARN boot loop: %s (deploy of %s; the BOOT lines in agent.log name each boot)' % (bt['warn'], tag), file=sys.stderr)
+    _wait_deploy_ready(out)                                                     # #531: a live, ticking, drawn console before the call returns (no `sleep 12` in the plan)
     log('hw', 'ensure_build', {'tag': tag}, out)
     if require_deployed and default != tag:
         raise HwError('ensure_build: HDD reset build is %r, not %s; deployment not confirmed (deployed.txt)' % (default, tag))
@@ -3582,6 +3617,11 @@ def scene_load(name, expect=None, tol=0.01, deathless=True):
     if verified:
         a = L['after']; _slot_put({'scene': n, 'map': v['map'], 'build': v['build'], 'pos': a.get('pos'), 'yaw': a.get('yaw'), 'pitch': a.get('pitch'),
                                    'owner': OWNER, 't': iso(time.time()), 'note': 'the slot holds scene %s (position verified)' % n})
+    if rec and rec.get('paused') is not None:                                      # #531: report (never fail) when the loaded game is not in the state the scene was saved in
+        try:
+            now = bool(_snap().get('paused'))
+            if now != rec['paused']: notes.append('scene %s was saved %s but the game is %s after the load' % (n, 'paused' if rec['paused'] else 'running', 'paused' if now else 'running'))
+        except HwError as e: notes.append('paused state not checked: %s' % str(e)[:80])
     out = dict(L, scene=n, file='D:\\' + fn, copy={'seconds': cp['seconds'], 'bytes': cp.get('value'), 'via': cp.get('via')}, verified=verified)
     if deathless: out['deathless'] = set_deathless(True)   # again after the load: the core may carry the old byte
     out['notes'] = list(out.get('notes') or []) + notes
@@ -3613,6 +3653,7 @@ def scene_save(name, overwrite=False, from_slot=False):
         if size2 != CORE_SIZE and not (size2 is None and trunc2):
             raise HwError('scene-save: the console reported the copy done, but D:\\%s is %s in the listing (want 0x%X B)' % (fn, 'missing' if size2 is None else '%d B' % size2, CORE_SIZE))
     rec = {k: c.get(k) for k in ('map', 'build', 'difficulty', 'pos', 'yaw', 'pitch')}; rec.update(owner=OWNER, t=iso(time.time()))
+    rec['paused'] = bool(v.get('paused'))                                  # #531 (#487 S6): the game state the scene was saved in (the pong ticks flat = game_speed 0, _snap; not read from the console again)
     _scenes_set(n, rec)
     out = {'scene': n, 'file': 'D:\\' + fn, 'size': size2, 'replaced': size is not None, 'copy': {'seconds': cp['seconds'], 'bytes': cp.get('value'), 'via': cp.get('via')}, 'record': rec}
     log('hw', 'scene_save', {'name': n, 'overwrite': overwrite}, out); return out
