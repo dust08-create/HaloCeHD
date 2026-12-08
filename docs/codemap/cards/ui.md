@@ -3,7 +3,7 @@
 Hold the MOD OPTIONS registry and the settings bytes in one place (which options exist, their value lists, pages, help and label text, ini keys, and the `set_*` bytes every other part reads), and inject the MOD OPTIONS menu into the stock `ui.map` tags after every map load. .
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="4034 bytes">3.94 KB</span> (includes alignment).
+Release cave: <span title="4061 bytes">3.97 KB</span> (includes alignment).
 
 ## Routines
 
@@ -11,7 +11,7 @@ Release cave: <span title="4034 bytes">3.94 KB</span> (includes alignment).
 - `ui_inject` — ui_inject: after each map load, adds the MOD OPTIONS menu when the loaded map is the stock UI map (src/ui_inject.c:333)
 - `ui_gdi2` — ui_gdi2: the game-data-input handler of the menus: edit list description or mod page help (src/ui_menu.c:213)
 - `ui_opts_save` — ui_opts_save: reads the edited selectors back into the settings (src/ui_menu.c:91)
-- `ui_map_pick` — ui_map_pick: picks the resolution, anti-aliasing, v-sync, frame rate, texture filter and dynamic resolution setting that belongs to the map type (menu, campaign or multiplayer) (src/ui_opts.c:369)
+- `ui_map_pick` — ui_map_pick: picks the resolution, anti-aliasing, v-sync, frame rate, texture filter and dynamic resolution setting that belongs to the map type (menu, campaign or multiplayer) (src/ui_opts.c:375)
 - `ui_boot` — ui_boot: reserves the boot memory block the menu injection builds in (src/ui_inject.c:366)
 - `ui_ustr` — ui_ustr: builds a string-list tag from a list of text pointers (src/ui_inject.c:82)
 - `ui_aa_ok` — ui_aa_ok: says whether an AA type is usable in a resolution mode (src/ui_menu.c:117)
@@ -42,34 +42,34 @@ Called by: build (4), gpu (1).
 ## Buffers and lifetime
 
 - `g_ui_scratch`: <span title="196608 bytes">192 KB</span>; allocated at boot
-- `nt`: <span title="35072 bytes">34.2 KB</span>; unknown
+- `nt`: <span title="35648 bytes">34.8 KB</span>; unknown
 - `d`: <span title="480 bytes">480 B</span>; unknown
 - `s`: <span title="256 bytes">256 B</span>; unknown
 - `kids`: <span title="160 bytes">160 B</span>; unknown
+- `g_new_isustr`: <span title="131 bytes">131 B</span>; static in the cave
 - `d`: <span title="120 bytes">120 B</span>; unknown
 - `d`: <span title="120 bytes">120 B</span>; unknown
-- `g_new_isustr`: <span title="113 bytes">113 B</span>; static in the cave
 - `kids`: <span title="80 bytes">80 B</span>; unknown
 - `g_tmpl_data`: <span title="52 bytes">52 B</span>; static in the cave
 - `s`: <span title="28 bytes">28 B</span>; unknown
-- `g_page_menu_tag`: <span title="20 bytes">20 B</span>; static in the cave
+- `g_page_menu_tag`: <span title="24 bytes">24 B</span>; static in the cave
 - `aa_row_dyn`: <span title="12 bytes">12 B</span>; static in the cave
 - `aa_row_res`: <span title="12 bytes">12 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `set_res_menu=3` (src/ui_opts.c:206)
-- `set_res_sp=3` (src/ui_opts.c:207)
-- `set_res_mp=3` (src/ui_opts.c:208)
-- `set_msaa_menu=0 (C zero initialization)` (src/ui_opts.c:209)
-- `set_msaa_sp=0 (C zero initialization)` (src/ui_opts.c:210)
-- `set_msaa_mp=0 (C zero initialization)` (src/ui_opts.c:211)
-- `set_filter=0 (C zero initialization)` (src/ui_opts.c:212)
-- `set_stats=0 (C zero initialization)` (src/ui_opts.c:213)
-- `set_shot=0 (C zero initialization)` (src/ui_opts.c:214)
-- `set_vsync_menu=0 (C zero initialization)` (src/ui_opts.c:215)
-- `set_vsync_sp=0 (C zero initialization)` (src/ui_opts.c:216)
+- `set_res_menu=3` (src/ui_opts.c:209)
+- `set_res_sp=3` (src/ui_opts.c:210)
+- `set_res_mp=3` (src/ui_opts.c:211)
+- `set_msaa_menu=0 (C zero initialization)` (src/ui_opts.c:212)
+- `set_msaa_sp=0 (C zero initialization)` (src/ui_opts.c:213)
+- `set_msaa_mp=0 (C zero initialization)` (src/ui_opts.c:214)
+- `set_filter=0 (C zero initialization)` (src/ui_opts.c:215)
+- `set_stats=0 (C zero initialization)` (src/ui_opts.c:216)
+- `set_shot=0 (C zero initialization)` (src/ui_opts.c:217)
+- `set_vsync_menu=0 (C zero initialization)` (src/ui_opts.c:218)
+- `set_vsync_sp=0 (C zero initialization)` (src/ui_opts.c:219)
 More: [Module controls and context](../../../docs/modules/ui.md).
 
 ## Rules and check status
@@ -81,7 +81,7 @@ More: [All module rules](../../../docs/modules/ui.md).
 
 - ui_page: 108 lines, 24 branches (threshold 120 lines / 20 branches)
 - 1 hooks without named containing stock functions
-- 1 rules with no check
+- 2 rules with no check
 
 ## Technique
 

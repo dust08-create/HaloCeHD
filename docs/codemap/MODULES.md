@@ -3837,7 +3837,7 @@ flowchart LR
 ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
 
 - Exports / asm entry labels (source candidates): `ui_map_pick`
-- Exported data (source candidates): `g_ip_en`, `set_dyn`, `set_dyn_max`, `set_dyn_min`, `set_dyn_mp`, `set_dyn_sp`, `set_filter`, `set_fps`, `set_fps_menu`, `set_fps_mp`, `set_fps_sp`, `set_msaa_menu`, `set_msaa_mp`, `set_msaa_sp`, `set_occ`, `set_popts`, `set_pstats`, `set_res_menu`, `set_res_mp`, `set_res_sp`, `set_shot`, `set_stats`, `set_texf_menu`, `set_texf_mp`, `set_texf_sp`, `set_texfilt`, `set_vsync`, `set_vsync_menu`, `set_vsync_mp`, `set_vsync_sp`
+- Exported data (source candidates): `g_ip_en`, `set_dyn`, `set_dyn_max`, `set_dyn_menu`, `set_dyn_min`, `set_dyn_mp`, `set_dyn_sp`, `set_filter`, `set_fps`, `set_fps_menu`, `set_fps_mp`, `set_fps_sp`, `set_msaa_menu`, `set_msaa_mp`, `set_msaa_sp`, `set_occ`, `set_popts`, `set_pstats`, `set_res_menu`, `set_res_mp`, `set_res_sp`, `set_shot`, `set_stats`, `set_texf_menu`, `set_texf_mp`, `set_texf_sp`, `set_texfilt`, `set_vsync`, `set_vsync_menu`, `set_vsync_mp`, `set_vsync_sp`
 - Calls modules: none observed
 - Called by modules: `src/asm/30_res_modes.asm`
 - Reads (candidate): `i`, `set_dyn_mp`, `set_dyn_sp`

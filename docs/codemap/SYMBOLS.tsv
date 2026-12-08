@@ -1755,7 +1755,7 @@ ui_aa_skip	func	src/ui_menu.c	131	unusable entry. Called with the row's option i
 ui_edit_list	func	src/ui_menu.c	166	gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused]
 ui_help	func	src/ui_menu.c	188	gdi fn 2 on a mod page: help line = help_base[page][focused row] + spinner value, after the AA skip
 ui_gdi2	func	src/ui_menu.c	213	the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX)
-ui_map_pick	func	src/ui_opts.c	369	-
+ui_map_pick	func	src/ui_opts.c	375	-
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-
