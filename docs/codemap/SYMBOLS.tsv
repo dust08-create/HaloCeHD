@@ -574,6 +574,22 @@ psub_phys_c	func	src/dev/psub.c	178	psub_phys's body while a half step runs: ctx
 ps_patches	func	src/dev/psub.c	196	-
 ps_store	func	src/dev/psub.c	209	-
 psub_service	func	src/dev/psub.c	217	-
+rs_pat	func	src/dev/rsurv.c	40	-
+rs_hash_page	func	src/dev/rsurv.c	42	one page: 2 x 32-bit lanes (a = sum, b = sum of sums: position sensitive), 0 for an all-zero page, else bit 0 set. Scalar: the loop is bound by the memory read,
+rs_rdtsc	func	src/dev/rsurv.c	52	-
+rs_hash_chunk	func	src/dev/rsurv.c	53	-
+rs_total_pages	func	src/dev/rsurv.c	61	-
+rs_img	func	src/dev/rsurv.c	70	-
+rs_fill_markers	func	src/dev/rsurv.c	76	-
+rs_wr	func	src/dev/rsurv.c	91	-
+rs_rd	func	src/dev/rsurv.c	97	-
+rs_fail	func	src/dev/rsurv.c	103	-
+rs_go	func	src/dev/rsurv.c	106	before the reset
+rs_markers_check	func	src/dev/rsurv.c	166	the next boot
+rs_compare	func	src/dev/rsurv.c	183	-
+rs_compare_b	func	src/dev/rsurv.c	232	-
+rs_early	func	src/dev/rsurv.c	237	-
+rs_tick	func	src/dev/rsurv.c	243	-
 s291_s7e	func	src/dev/s291.c	26	CALL 0x7E530 (ESI = ctx {node array, u16 count at +4}; the callee has no stack arguments): time it (native), count it per call site (the return address), keep e
 s291_s7e_c	func	src/dev/s291.c	46	-
 s9_patches	func	src/dev/s291.c	56	-
@@ -766,13 +782,14 @@ fz_wbegin	func	src/fsx.c	494	5 Halo's slots were missing (the mod's files are go
 fz_wend	func	src/fsx.c	513	bytes = the file size. Closes h. 1 = the cache file is in place.
 fx_ini_vs3	func	src/fsx.c	532	digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON).
 fx_ini_clean	func	src/fsx.c	543	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
-fx_ini_load	func	src/fsx.c	566	-
+fx_ini_load	func	src/fsx.c	568	-
 fx_ini_load	func	src/fsx.c	570	-
-fx_ini_load0	func	src/fsx.c	571	-
-fx_ini_save	func	src/fsx.c	593	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
-fx_log_mark	func	src/fsx.c	630	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
-fx_slot_write	func	src/fsx.c	639	-
-fx_log_write	func	src/fsx.c	658	-
+fx_ini_load	func	src/fsx.c	575	-
+fx_ini_load0	func	src/fsx.c	576	-
+fx_ini_save	func	src/fsx.c	598	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
+fx_log_mark	func	src/fsx.c	635	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
+fx_slot_write	func	src/fsx.c	644	-
+fx_log_write	func	src/fsx.c	663	-
 gb_step	func	src/gov.c	151	-
 gov_gpu_busy	func	src/gov.c	163	-
 gov_gpu_evidence	func	src/gov.c	231	dyn_tick, not gov_lv[GL_RES]

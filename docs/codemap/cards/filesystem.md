@@ -13,19 +13,18 @@ Release cave: <span title="17611 bytes">17.2 KB</span> (includes alignment).
 - `fz_busy` — fz_busy: checks whether stock Halo is busy loading so mod cache access can wait instead of competing for the drive (src/fsx.c:307)
 - `fx_crc` — fx_crc: calculates a checksum so saved settings, caches or logs can be checked for incomplete or damaged data (src/fsx.c:85)
 - `fz_rbad` — fz_rbad: deletes a cache file that failed validation and removes its directory entry so it will be rebuilt (src/fsx.c:419)
-- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:658)
+- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:663)
 - `fx_flush` — fx_flush: requests that an open file’s data and metadata reach disk before a report or cache write is committed (src/fsx.c:215)
 - `fz_dirp` — fz_dirp: builds the path to the mod’s cache folder or one cache file when a cache operation is requested (src/fsx.c:298)
 - `fx_hex` — fx_hex: writes a number in hexadecimal when building a settings checksum or diagnostic report (src/fsx.c:84)
 - `fx_rd` — fx_rd: reads up to the requested number of bytes and returns how many were received, with zero on end of file or error (src/fsx.c:206)
-- `fx_ini_load` — fx_ini_load: release wrapper (src/fsx.c:570)
+- `fx_ini_load` — fx_ini_load: development (TELEM) wrapper that reads the settings, runs the boot guard and then the RAM survival compare (src/fsx.c:575)
 - `ss_bug_new` — ss_bug_new: creates a new numbered problem-snapshot or crash-report folder (src/shotfs.c:305)
 - `ss_shot_begin` — ss_shot_begin: makes room and opens a temporary screenshot file (src/shotfs.c:262)
 - `ss_shot_end` — ss_shot_end: finishes a successful screenshot by renaming the temporary file to its final name (src/shotfs.c:282)
 - `fz_init` — fz_init: prepares the cache folder on first use and verifies stock reserved cache storage (src/fsx.c:376)
-- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:593)
-- `ss_boot` — ss_boot: prepares capture-directory tracking storage before it is needed (src/shotfs.c:84)
-- 61 more supporting routines; request `--card filesystem --routine NAME` for a contract.
+- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:598)
+- 63 more supporting routines; request `--card filesystem --routine NAME` for a contract.
 
 ## Hooks
 
@@ -35,8 +34,8 @@ Release cave: <span title="17611 bytes">17.2 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (14), crash (2).
-Called by: crash (24), dev (11), geaa (37), playtest (3).
+Calls: build (14), crash (3), dump (1).
+Called by: crash (24), dev (12), geaa (37), playtest (3).
 
 ## Buffers and lifetime
 

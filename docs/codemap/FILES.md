@@ -72,7 +72,7 @@
   cv_book, cv_enter, cv_leave, cv0_walk, cv_us16, cv_hist, cv_split_frame, cv_tl, cv_lin_w, cv_ts, cv_ok, cv_rec, cv_report, cv_put_at, cv_resolve, cv_poll, cv_age, cv_frame_hit, cv_ranges_hit, cv0_mark, cv0_pt_p0, cv0_pt_p1, cv0_pt_e, cv_frame_reset, cv_clear, cv0_frame
 - `src/dev/disk_model.h` (74 lines): disk_model.h - #258 (D-proc-101, D-arch-68/69): the virtual hard drive of the slow-disk simulation, a PURE function of its inputs: no kernel
   dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep, dkb_stale
-- `src/dev/disk_sim.c` (501 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
+- `src/dev/disk_sim.c` (502 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
   ds_probe, dk_us, dk_clear, dk_wrap, dk_wait, dk_sys, dk_wr2, dk_resolve, dk_install, dk_restore, dk_fail, dk_set_mode, dk_stop, dk_watch, dkb_open, dkb_end, dkb_tick, dk_tick
 - `src/dev/dv_mem.c` (176 lines): dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST builds only: the release has none of it, <span title="0 bytes">0 B</span>, D-arch-151).
   dv_pool_sz, dv_book, dv_dev, fr_track, fr_check_word, fr_check_mem, fr_pool_alloc, fr_contig_alloc, fr_untrack, fr_unbook, fr_pool_free, fr_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_page_alloc
@@ -98,6 +98,8 @@
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/psub.c` (251 lines): psub.c - #268 (#260 slice 2b): MEASURE-ONLY half-step test for the 60 Hz player sub-tick, the C port of the #264 asm (git tag
   psub_call, psub_phys, psub_cnt1, psub_cnt2, psub_anim, ps_done, ps_zero, ps_takeoff, psub_call_c, psub_phys_c, ps_patches, ps_store, psub_service
+- `src/dev/rsurv.c` (249 lines): rsurv.c - #611 (#609 D1, P1): the RAM survival map. TELEM builds only (telem / study / ptagent); the release has none of it (<span title="0 bytes">0 B</span>). docs/modules/dump.md.
+  rs_pat, rs_hash_page, rs_rdtsc, rs_hash_chunk, rs_total_pages, rs_img, rs_fill_markers, rs_wr, rs_rd, rs_fail, rs_go, rs_markers_check, rs_compare, rs_compare_b, rs_early, rs_tick
 - `src/dev/s291.c` (136 lines): s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on hardware. TELEM builds only: #included by telem.c; the release and
   s291_s7e, s291_s7e_c, s9_patches, s9_store, s9_zero, s9_calibrate, s291_service, s291_frame
 - `src/dev/scall.c` (79 lines): scall.c - #286 (#260 slice 2e): a dev-only, poke-driven call of the level-script commands the PC cannot otherwise reach: switch_bsp and a device's position.
@@ -122,7 +124,7 @@
 
 - `src/fr_state.c` (42 lines): no resident bytes or instructions outside --telem. Included after the basic types.
   fr_scope_end
-- `src/fsx.c` (701 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
+- `src/fsx.c` (706 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
   fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
 
@@ -184,7 +186,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (394 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (395 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (262 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges, occ_on_tick

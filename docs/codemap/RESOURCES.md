@@ -1887,6 +1887,69 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/dev/psub.c:101 ps_done`, `src/dev/psub.c:116 ps_zero`, `src/dev/psub.c:217 psub_service`
   - Writers (candidate): `src/dev/psub.c:101 ps_done`, `src/dev/psub.c:116 ps_zero`, `src/dev/psub.c:217 psub_service`
 
+## src/dev/rsurv.c
+
+- **off7** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:135`; owner: `src/dev/rsurv.c`; size/formula: `(2) * sizeof(const u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:106 rs_go`
+  - Writers (candidate): `src/dev/rsurv.c:106 rs_go`
+- **rs_xbe** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:29`; owner: `src/dev/rsurv.c`; size/formula: `(24) * sizeof(char)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:106 rs_go`
+  - Writers (candidate): `src/dev/rsurv.c:106 rs_go`
+- **rs_buf** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:32`; owner: `src/dev/rsurv.c`; size/formula: `(RS_CH) * sizeof(u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:106 rs_go`, `src/dev/rsurv.c:183 rs_compare`
+  - Writers (candidate): `src/dev/rsurv.c:106 rs_go`, `src/dev/rsurv.c:183 rs_compare`
+- **rs_now** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:32`; owner: `src/dev/rsurv.c`; size/formula: `(RS_CH) * sizeof(u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:183 rs_compare`
+  - Writers (candidate): `src/dev/rsurv.c:183 rs_compare`
+- **rs_bmc** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:32`; owner: `src/dev/rsurv.c`; size/formula: `(RS_CH / 16u) * sizeof(u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:183 rs_compare`
+  - Writers (candidate): `src/dev/rsurv.c:183 rs_compare`
+- **rs_hdr** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:32`; owner: `src/dev/rsurv.c`; size/formula: `(128) * sizeof(u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:106 rs_go`, `src/dev/rsurv.c:166 rs_markers_check`, `src/dev/rsurv.c:183 rs_compare`
+  - Writers (candidate): `src/dev/rsurv.c:106 rs_go`, `src/dev/rsurv.c:183 rs_compare`
+- **rs_rhdr** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:32`; owner: `src/dev/rsurv.c`; size/formula: `(128) * sizeof(u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:183 rs_compare`
+  - Writers (candidate): `src/dev/rsurv.c:166 rs_markers_check`, `src/dev/rsurv.c:183 rs_compare`
+- **rs_mkphys** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:33`; owner: `src/dev/rsurv.c`; size/formula: `(RS_NM) * sizeof(u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:106 rs_go`
+  - Writers (candidate): `src/dev/rsurv.c:76 rs_fill_markers`
+- **rs_mkn** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:33`; owner: `src/dev/rsurv.c`; size/formula: `(RS_NM) * sizeof(u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:106 rs_go`
+  - Writers (candidate): `src/dev/rsurv.c:76 rs_fill_markers`
+- **rs_off0** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:35`; owner: `src/dev/rsurv.c`; size/formula: `(2) * sizeof(const u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:106 rs_go`, `src/dev/rsurv.c:183 rs_compare`
+  - Writers (candidate): `src/dev/rsurv.c:106 rs_go`, `src/dev/rsurv.c:183 rs_compare`
+- **rs_win** — array;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:36`; owner: `src/dev/rsurv.c`; size/formula: `(RS_NM) * (2) * sizeof(const u32)`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/rsurv.c:76 rs_fill_markers`
+  - Writers (candidate): none observed
+- **va** — allocation via dv_contig_alloc;
+  - Allocation / declaration / doc: `src/dev/rsurv.c:84`; owner: `src/dev/rsurv.c`; size/formula: `RS_MKPG * 0x1000u`
+  - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM))) && (defined(TELEM)); lifetime: unknown (inspect free/reset path)
+  - Readers (candidate): none observed
+  - Writers (candidate): `src/dev/rsurv.c:76 rs_fill_markers`
+
 ## src/dev/s291.c
 
 - **s9_site** — array;
@@ -2327,23 +2390,23 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **fx_ini_path** — array; ====== the ini ===========================================================================================================
   - Allocation / declaration / doc: `src/fsx.c:527`; owner: `src/fsx.c`; size/formula: `sizeof(fx_ini_path) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:571 fx_ini_load0`, `src/fsx.c:593 fx_ini_save`
-  - Writers (candidate): `src/fsx.c:571 fx_ini_load0`, `src/fsx.c:593 fx_ini_save`
+  - Readers (candidate): `src/fsx.c:576 fx_ini_load0`, `src/fsx.c:598 fx_ini_save`
+  - Writers (candidate): `src/fsx.c:576 fx_ini_load0`, `src/fsx.c:598 fx_ini_save`
 - **fx_crash_path** — array;
-  - Allocation / declaration / doc: `src/fsx.c:617`; owner: `src/fsx.c`; size/formula: `sizeof(fx_crash_path) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/fsx.c:622`; owner: `src/fsx.c`; size/formula: `sizeof(fx_crash_path) (inferred array bounds)`
   - Flavour: (defined(FX_DEV)) \|\| (!(defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hang.c:335 hg_report`
   - Writers (candidate): `src/dev/hang.c:335 hg_report`
 - **fx_debug_path** — array;
-  - Allocation / declaration / doc: `src/fsx.c:617`; owner: `src/fsx.c`; size/formula: `sizeof(fx_debug_path) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/fsx.c:622`; owner: `src/fsx.c`; size/formula: `sizeof(fx_debug_path) (inferred array bounds)`
   - Flavour: (defined(FX_DEV)) \|\| (!(defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **at** — array;
-  - Allocation / declaration / doc: `src/fsx.c:665`; owner: `src/fsx.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/fsx.c:670`; owner: `src/fsx.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (!(!defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:709 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:121 hy_enter`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:182 hy_rtt_begin`, `src/gpu_hybrid.c:232 hy_upscale`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin` (+16; see source)
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:709 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin`, `src/gpu_hybrid.c:359 hybrid_end`, `src/gpu_hybrid.c:373 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload` (+11; see source)
+  - Readers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:709 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:644 fx_slot_write`, `src/gpu_hybrid.c:121 hy_enter`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:182 hy_rtt_begin`, `src/gpu_hybrid.c:232 hy_upscale`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin` (+16; see source)
+  - Writers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:709 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:644 fx_slot_write`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin`, `src/gpu_hybrid.c:359 hybrid_end`, `src/gpu_hybrid.c:373 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload` (+11; see source)
 
 ## src/gov.c
 
@@ -4794,7 +4857,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `t0d_snap_seq` at `src/dev/t0d.c:151` ((T0D_SEQN) * sizeof(u32))
 - `t0d_xb` at `src/dev/t0d.c:157` ((512) * (4) * sizeof(float))
 - `telem_map_req` at `src/dev/telem.c:166` ((64) * sizeof(char))
-- `fx_debug_path` at `src/fsx.c:617` (sizeof(fx_debug_path) (inferred array bounds))
+- `fx_debug_path` at `src/fsx.c:622` (sizeof(fx_debug_path) (inferred array bounds))
 - `gov_cl_est` at `src/gov.c:296` ((CL_N) * sizeof(u32))
 - `gov_gf_ord` at `src/gov.c:980` ((GF_NP) * sizeof(u8))
 - `mm_t0` at `src/gpu_arena.c:305` ((5u * MM_NB) * sizeof(struct gsurf))
