@@ -487,6 +487,35 @@ def progress_scope(fn):
         finally: PROGRESS[0] = None
     run.__name__ = fn.__name__; run.__doc__ = fn.__doc__
     return run
+import watchdog_rule as WR
+if os.environ.get('HW_AGENT_DIR') and not os.environ.get('HW_STATE_DIR'): os.environ['HW_STATE_DIR'] = AG      # an isolated test agent keeps its state in its own folder, never in the live one's
+UPSTATE = WR.state_path(AG, 'upload_state')       # #494: {name: {'crc', 'verified'}}: set unverified BEFORE the first byte of an upload, verified only when verify_upload passed. Outside OneDrive (tmp + replace works there); survives an agent restart
+HEARTBEAT = WR.heartbeat_path(AG)                 # #494: the watchdog's liveness + busy signal (supervisor reads it), same path as the supervisor's (watchdog_rule.heartbeat_path)
+def upload_state():
+    """the record of every upload, {} when there is none yet, or None = UNKNOWN (the file is missing, torn or not an object: nothing can be said about any upload)"""
+    try:
+        with open(UPSTATE) as f: d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError): return None
+def set_upload_state(name, crc, verified):
+    d = upload_state() or {}; d[name] = {'crc': '0x%08x' % crc, 'verified': bool(verified)}
+    tmp = UPSTATE + '.tmp'
+    for i in range(5):
+        try:
+            with open(tmp, 'w') as f: json.dump(d, f, indent=1)
+            os.replace(tmp, UPSTATE); return
+        except OSError: time.sleep(0.1 * (i + 1))
+    if not verified: raise DS.Unsafe('upload %s: the upload record %s cannot be written, so an interrupted upload could not be told from a good one: nothing uploaded' % (name, UPSTATE))
+    log('upload record of %s not written (%s): it stays unverified, so it will not be launched' % (name, UPSTATE))
+def launch_problem(name):
+    """#494: why launching D:/name is refused, or None. A file whose upload began and was not verified to the end (an agent restart, a failed upload) is never launched. The deploy
+    target dev.xbe also needs a VERIFIED record: with the record file missing or unreadable (UNKNOWN) it is refused too. Other names (good.xbe ...) launch unless recorded unverified."""
+    d = upload_state(); r = (d or {}).get(name)
+    if r is not None and not r.get('verified'):
+        return 'D:/%s was being uploaded (crc %s) and that upload was never verified (interrupted by an agent restart, or failed): treat the deploy as failed, not launching it; restore the known good build' % (name, r.get('crc'))
+    if name.lower() == 'dev.xbe' and not (r and r.get('verified')):
+        return 'D:/dev.xbe has no verified upload record (%s): not launching an unknown build; deploy a known good build first' % ('record file missing or unreadable' if d is None else 'no entry')
+    return None
 @progress_scope
 def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
     with open(local, 'rb') as f: data = f.read()
@@ -498,6 +527,7 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
             except queue.Empty: return None
             if r[0] == ord(op): return r
         return None
+    set_upload_state(name, crc, False)                      # #494: before the console sees anything
     while not NET.upq.empty(): NET.upq.get_nowait()
     r = None
     for _ in range(5):
@@ -527,6 +557,7 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
     if not r: raise RuntimeError('upload close: no answer')
     if r[1]: raise RuntimeError('upload close: status %d (3 CRC, 4 size, 6 write) crc 0x%x want 0x%x' % (r[1], r[2], crc))
     how = verify_upload(name, data, crc, r[2])
+    set_upload_state(name, crc, True)
     dt = time.time() - t0
     return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01)), 'verified': how}
 def verify_upload(name, data, crc, closed_crc):
@@ -636,23 +667,37 @@ def keep_good(name, timeout=30):
     try: m, via, st, val = NET.fileq.get(timeout=timeout)
     except queue.Empty: return {'reply': False}
     return {'reply': True, 'status': st, 'value': '0x%x' % val, 'via': via}
+def seed_dev_record(name):
+    """#494: dev.xbe has no upload record (fresh state folder, first run after this change, an unreadable record file). Not trusted: the console's own file is identified (console_identity: size + last
+    chunk, else the whole-file crc) and recorded VERIFIED only when it is byte-identical to a known, not banned build (builds/<tag>.xbe + .json). Returns None when seeded, else the refusal text.
+    A dev.xbe whose upload was cut off (the 12-07 17:28 incident) matches no known build and stays refused. Once per agent life in practice: the record then exists."""
+    crc, tag, why = console_identity(name, whole=True)         # dev.xbe is the one file read back whole (#86): a cut-off or damaged middle has the right size and last chunk
+    if crc is None or not tag:
+        return 'D:/%s has no upload record and is not any known build (%s): not launching; deploy a known good build (ensure_build) first' % (name, why or 'unknown')
+    banned = DS.banned_crcs(os.path.join(MOD, 'builds'))
+    if crc in banned: return 'D:/%s has no upload record and is the banned build %s: not launching; deploy a known good build first' % (name, banned[crc])
+    set_upload_state(name, crc, True); log('upload record of %s seeded from the console: build %s (crc 0x%08x)' % (name, tag, crc)); return None
 def c_launch_net(a):
-    need_console(); NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
+    need_console(); name = a.get('name', 'dev.xbe'); bad = launch_problem(name)
+    if bad and name.lower() == 'dev.xbe' and (upload_state() or {}).get(name) is None: bad = seed_dev_record(name)     # no record at all (first run after the update, a lost record file): ask the console
+    if bad: raise DS.Unsafe(bad)
+    NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
     gone = wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
     return {'console_went_silent': gone}
 def pong(timeout=3):
     NET.send(b'P'); return NET.wait('pong', lambda d: True, timeout)
-def console_identity(name, new_crc=None):
+def console_identity(name, new_crc=None, whole=False):
     """(crc, tag, why): what D:\\name on the console holds, matched to the known builds. By size first (two 'G' reads, any file size): one
     known build of that size and it is not the build being deployed = that build. The whole file is read back (~20 s) only when the size
-    cannot say: several known builds of that size, the new build among them, or a console that cannot report a size. why = None when known."""
+    cannot say: several known builds of that size, the new build among them, or a console that cannot report a size. why = None when known.
+    whole=True never takes the size shortcut: the file is read back whole and matched by crc (#86: size + last chunk cannot see a wrong middle)."""
     builds = os.path.join(MOD, 'builds')
     try: sz, off, tail = console_probe(name)
     except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
     if sz != UNKNOWN_SIZE:
         cand = DS.known_crcs(builds, sz)
         if not cand: return None, None, 'not any known build (%d B)' % sz
-        if len(cand) == 1 and new_crc not in cand:
+        if len(cand) == 1 and new_crc not in cand and not whole:
             crc, tag = next(iter(cand.items()))
             try:
                 with open(os.path.join(builds, tag + '.xbe'), 'rb') as f: known = f.read()
@@ -1265,6 +1310,21 @@ FAULT = [None]                              # the open %TEMP% file for faulthand
 def busy_status():
     """the status.json 'busy' field: the running command + its progress counter (None unless a transfer loop is running)"""
     return dict(BUSY, progress=PROGRESS[0])
+def write_heartbeat(busy=None):
+    """one tick of the heartbeat {pid, t, busy: {cmd, since, progress}}; never raises. tmp + replace (outside OneDrive, so it works), else in place, else a utime touch (moves the mtime only);
+    nothing landing = no beat (the watchdog then kills after HEARTBEAT_S as for a hung agent). The supervisor treats a torn read as unknown"""
+    body = json.dumps({'pid': os.getpid(), 't': round(time.time(), 1), 'busy': busy if busy is not None else busy_status()})
+    tmp = HEARTBEAT + '.tmp'
+    try:
+        with open(tmp, 'w') as f: f.write(body)
+        os.replace(tmp, HEARTBEAT); return True
+    except OSError: pass
+    try:
+        with open(HEARTBEAT, 'w') as f: f.write(body)
+        return True
+    except OSError:
+        try: os.utime(HEARTBEAT, None); return True
+        except OSError: return False
 HB_LOG = os.path.join(os.environ.get('TEMP') or os.path.expanduser('~'), 'halo720_agent_hb.log')   # outside OneDrive: agent.log stalls with it (#453)
 def hb_log(msg):
     try:
@@ -1280,6 +1340,7 @@ def status_loop():                          # own thread: a long command (sweep,
             try: faulthandler.dump_traceback_later(30, repeat=True, file=FAULT[0])
             except Exception: FAULT[0] = None
         if os.path.exists(os.path.join(AG, 'stop.flag')): log('stop.flag: exiting'); os._exit(0)
+        write_heartbeat()                                   # #494: first, and independent of status.json
         try:
             d = status_dict(); d['busy'] = busy_status()
             if not write_status(d) and time.monotonic() - WS_FAIL[0] > 60.0:      # #480: the last good status.json stays; one line a minute

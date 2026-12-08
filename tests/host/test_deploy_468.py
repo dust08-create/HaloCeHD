@@ -104,8 +104,11 @@ class WallSample(Base):
         hw.DEADLINE = time.time() + 0.4
         with s.assertRaises(hw.Pending): hw.ensure_build(TAG)
         hw.DEADLINE = None; cid = s.sent()[0]['id']; s.age_send(170)
-        threading.Timer(0.2, s.finish, (cid,)).start()                              # the agent finishes while ensure_build waits on the deploy it attached to
-        with mock.patch.object(hw, '_snap', lambda *a, **k: {'build': TAG}):
+        real_wait = hw.wait_result
+        def finish_while_waiting(c, end, *a, **k):                                   # the agent finishes while ensure_build waits on the deploy it attached to: triggered by the
+            s.assertEqual(c, cid); threading.Timer(0.2, s.finish, (cid,)).start()    # wait itself (a timer started earlier raced _deploys() reading the inbox file under load)
+            return real_wait(c, end, *a, **k)
+        with mock.patch.object(hw, '_snap', lambda *a, **k: {'build': TAG}), mock.patch.object(hw, 'wait_result', finish_while_waiting):
             out = hw.ensure_build(TAG)
         s.assertEqual(out['attached'], cid)
         rows = s.rows(); s.assertEqual([r[4] for r in rows], ['pending', 'ok']); s.assertEqual({r[5] for r in rows}, {cid})

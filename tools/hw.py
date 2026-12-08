@@ -2731,7 +2731,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
             raise Pending('deploy %s still running; run ensure_build %s again to attach' % (cid, tag))
         del _VPAD[:]
         if t_send and r.get('ok'): _deploy_wall_note(tag, time.time() - t_send, 'ok', cid)
-        if not r.get('ok'): raise HwError('deploy %s failed: %s; boot record: %s' % (cid, r.get('error'), _boot_record('deploy %s' % cid)))
+        if not r.get('ok'): raise _restore_after_failed_deploy(tag, HwError('deploy %s failed: %s; boot record: %s' % (cid, r.get('error'), _boot_record('deploy %s' % cid))))
         _settle_mark('deploy of %s' % tag)
         log('hw', 'ensure_build', {'tag': tag}, {'attached': cid}); attached = cid
     v = _snap()
@@ -2773,7 +2773,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
             m = re.search(r'deploy_net (\S+) still running', str(e)); _deploy_wall_note(tag, time.time() - t_dep, 'pending', m.group(1) if m else '')
             raise
         except HwError as e:
-            if not _fallback_refusal(e): raise
+            if not _fallback_refusal(e): raise _restore_after_failed_deploy(tag, e)
             fb = _fallback_for(tag)                                  # #275: good.xbe holds this very build (another author's deploy moved the console on): a different known-good
             _step_deadline(cmd_s(150) + DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build fallback')     # build becomes the fallback, then the deploy goes ahead (nothing was uploaded)
             log('hw', 'ensure_build', {'tag': tag}, {'good_was': tag, 'set_good': fb})
@@ -2817,6 +2817,28 @@ def _load_wall_note(kind, m, via, wall):
     try:
         with open(os.path.join(AG, 'load_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%s\t%s\t%.1f\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), kind, short(m), via, wall))
     except OSError: pass
+
+
+RESTORING = [False]
+def _interrupted_deploy(e):
+    """#494: the failure text of a deploy that was cut (agent restart: AgentRestarted) or refused after its upload (xbox_agent DS.Unsafe: 'not launching', 'never verified'): the console may run, or be
+    about to run, something that was never verified"""
+    t = str(e); return 'AgentRestarted' in t or 'not launching' in t or 'never verified' in t
+
+
+def _restore_after_failed_deploy(tag, err):
+    """#494 done-when 2: an interrupted / unverified deploy is a FAILED deploy, and the console goes back to the known good build (the standing default, ensure_build's own #460 path, retry=True so the
+    earlier failure does not block it) instead of staying on whatever booted. Returns the error to raise, with the outcome appended. Never recurses; a failed restore is named, not hidden."""
+    dflt = budget_config()[1]
+    if RESTORING[0] or not dflt or tag == dflt or not _interrupted_deploy(err): return err
+    RESTORING[0] = True
+    try:
+        try:
+            r = ensure_build(dflt, retry=True); note = 'restored the known good build %s (%s)' % (dflt, 'already running' if not r.get('steps') else 'deployed')
+        except (HwError, NotSent, Pending) as e2: note = 'RESTORE of %s FAILED: %s' % (dflt, str(e2)[:300])
+    finally: RESTORING[0] = False
+    log('hw', 'restore_after_failed_deploy', {'tag': tag, 'default': dflt}, {'note': note})
+    return err.__class__('%s; %s' % (err.args[0] if err.args else err, note), *err.args[1:])
 
 
 def _fallback_refusal(e):
