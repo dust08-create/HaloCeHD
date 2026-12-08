@@ -57,12 +57,14 @@ class RestorePrice(Base):
         s.steps([150] * (IJ.RESTORE_MIN_N - 1)); s.assertEqual(IJ.restore_s(hw), s.OLD)
         s.assertIn('worst case', IJ.restore_wall_s(hw)[1])
 
-    def test_step_rows_give_p90_with_a_floor_never_above_the_old_value(s):
-        s.steps([150] * 18 + [190, 190]); s.assertEqual(IJ.restore_s(hw), 200.0)        # p90 190: the 200 s floor
-        s.steps([150] * 15 + [250] * 5); s.assertEqual(IJ.restore_s(hw), 250.0)
+    def test_step_rows_give_1_2_p90_or_the_largest_wall_with_a_floor_never_above_the_old_value(s):
+        s.steps([100] * 20); s.assertEqual(IJ.restore_s(hw), 200.0)                      # 1.2 x 100 = 120: the 200 s floor
+        s.steps([150] * 17 + [190] * 3); s.assertAlmostEqual(IJ.restore_s(hw), 228.0)   # 1.2 x p90 190
+        s.steps([150] * 15 + [250] * 5); s.assertAlmostEqual(IJ.restore_s(hw), 300.0)
+        s.steps([100] * 19 + [400]); s.assertEqual(IJ.restore_s(hw), 400.0)              # p90 is 100 s, but the slowest clean restore of the window was 400 s
         s.steps([150] * 15 + [900] * 5); s.assertEqual(IJ.restore_s(hw), s.OLD)
-        s.steps([900] * 30 + [210] * 20); s.assertEqual(IJ.restore_s(hw), 210.0)       # only the last 20 count
-        s.assertIn('p90 210 s', IJ.restore_wall_s(hw)[1])
+        s.steps([900] * 30 + [210] * 20); s.assertAlmostEqual(IJ.restore_s(hw), 252.0)   # only the last 20 count
+        s.assertIn('1.2 x p90 210 s', IJ.restore_wall_s(hw)[1]); s.assertIn('largest clean wall 210 s', IJ.restore_wall_s(hw)[1])
 
     def test_failed_steps_and_other_words_are_ignored(s):
         s.steps([100] * 30, rc='1'); s.assertEqual(IJ.restore_s(hw), s.OLD)
@@ -70,35 +72,47 @@ class RestorePrice(Base):
 
     def test_hk_restore_jobs_are_the_fallback_ledger(s):
         jobs = [('hk-restore-%d' % i, 0, w) for i, w in enumerate([166, 166, 172, 172, 184, 202, 205, 207])] + [('hk-restore-x', 1, 493.0), ('hk-071-default', 0, 999.0), ('409-r5b', 0, 999.0)]
-        s.hk(jobs); s.assertEqual(IJ.restore_s(hw), 207.0)                              # today's data: p90 of the clean restores
-        s.steps([300] * 6); s.assertEqual(IJ.restore_s(hw), 300.0)                      # step rows win when present
+        s.hk(jobs); s.assertAlmostEqual(IJ.restore_s(hw), 248.4)                        # today's data: 1.2 x p90 (207 s) of the clean restores
+        s.steps([300] * 6); s.assertAlmostEqual(IJ.restore_s(hw), 360.0)                     # step rows win when present
 
     def test_the_restore_is_reserved_only_with_restore(s):
         s.steps([210] * 10)
         rows, run, link, rest = IJ.fit_plan(hw, split('health'), None, cmd_at); s.assertEqual(rest, 0.0)
-        rows, run, link, rest = IJ.fit_plan(hw, split('health'), 't261mrpta', cmd_at); s.assertEqual(rest, 210.0)
+        rows, run, link, rest = IJ.fit_plan(hw, split('health'), 't261mrpta', cmd_at); s.assertAlmostEqual(rest, 252.0)
 
 
 class BudgetCheck(Base):
     def walls(s, ws, size=3200000):
-        (s.ag / 'deploy_wall.tsv').write_text(''.join('2026-12-07T10:00:%02d\tt%d\t%d\t%.1f\n' % (i % 60, i, size, w) for i, w in enumerate(ws)))
+        (s.ag / 'deploy_wall.tsv').write_text(''.join(('2026-12-07T10:00:%02d' + chr(9) + 't%d' + chr(9) + '%d' + chr(9) + '%.1f' + chr(10)) % (i % 60, i, size, w) for i, w in enumerate(ws)))
 
-    def test_r5b_style_plan_warns_for_the_150_s_budget(s):
-        out = IJ.budget_problems(hw, split('ensure_build tag=t409r2pta retry=true ;; sleep 12 ;; to_game map=c40 ;; wait-map 90 ;; poke addr=x hex=01 ;; screenshot fetch=true'), cmd_at)
-        s.assertEqual(len(out), 2, out)                                                   # the deploy (420 s worst case) and to_game (step deadline); the shot, poke, sleep fit 150 s
-        s.assertIn('add --budget 900 before ensure_build', out[0]); s.assertIn('add --budget 900 before to_game', out[1])
+    def test_the_exempt_commands_are_read_from_hw_py_and_pinned(s):
+        own = IJ.step_deadline_cmds(hw)
+        s.assertTrue({'ensure_build', 'set_good', 'to_game', 'scene-load', 'scene-prepare'} <= own, own)
+        s.assertFalse({'wait-map', 'health', 'screenshot', 'peek', 'poke', 'menu_path', 'menu_ready', 'get', 'put'} & own, own)
+        with open(hw.__file__, encoding='utf-8') as f: text = f.read()
+        s.assertIn("_step_deadline(DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build')", text)     # (the source the list is derived from)
 
-    def test_a_budget_flag_silences_it_and_the_measured_price_is_used(s):
-        plan = '--budget 900 ensure_build tag=t409r2pta retry=true ;; --budget 900 to_game map=c40'
+    def test_commands_with_their_own_deadline_pass_under_the_default_budget(s):
+        plan = 'ensure_build tag=t409r2pta retry=true ;; sleep 12 ;; to_game map=c40 ;; set_good t291cpta ;; scene-load battle1'
         s.assertEqual(IJ.budget_problems(hw, split(plan), cmd_at), [])
-        s.walls([100] * 30)                                                               # measured p90 100 s: floor 150 s, not above the 150 s default budget
-        s.assertEqual(IJ.budget_problems(hw, split('ensure_build tag=t409r2pta'), cmd_at), [])
-        s.assertEqual(len(IJ.budget_problems(hw, split('--budget 100 ensure_build tag=t409r2pta'), cmd_at)), 1)
+        s.assertIsNone(IJ.budget_refusal(hw, split(plan), cmd_at))
 
-    def test_budget_refusal_names_the_flag_and_exempts_sleep_keep_release_profile(s):
-        why = IJ.budget_refusal(hw, split('ensure_build tag=tx ;; sleep 600 ;; keep'), cmd_at)
-        s.assertIsNotNone(why); s.assertIn('per-call budget', why); s.assertIn('add --budget 900 before ensure_build', why)
-        s.assertIsNone(IJ.budget_refusal(hw, split('--budget 900 ensure_build tag=tx ;; sleep 600 ;; profile status ;; release'), cmd_at))
+    def test_a_command_without_its_own_deadline_above_its_budget_is_refused_with_the_flag(s):
+        out = IJ.budget_problems(hw, split('ensure_build tag=t409r2pta ;; wait-map 200 ;; poke addr=x hex=01 ;; screenshot fetch=true'), cmd_at)
+        s.assertEqual(len(out), 1, out); s.assertIn('add --budget 900 before wait-map', out[0])
+        s.assertEqual(IJ.budget_problems(hw, split('--budget 900 wait-map 200'), cmd_at), [])
+        s.assertEqual(len(IJ.budget_problems(hw, split('--budget 100 menu_ready'), cmd_at)), 0 if IJ.command_s(hw, ['menu_ready']) <= 100 else 1)
+        s.assertIn('split it', IJ.budget_problems(hw, split('--budget 900 wait-map 2000'), cmd_at)[0])
+
+    def test_budget_refusal_exempts_sleep_keep_release_profile(s):
+        why = IJ.budget_refusal(hw, split('wait-map 200 ;; sleep 600 ;; keep'), cmd_at)
+        s.assertIsNotNone(why); s.assertIn('per-call budget', why); s.assertIn('add --budget 900 before wait-map', why)
+        s.assertIsNone(IJ.budget_refusal(hw, split('--budget 900 wait-map 200 ;; sleep 600 ;; profile status ;; release'), cmd_at))
+
+    def test_budget_refusal_uses_the_rows_it_is_given_and_never_re_prices(s):
+        rows = [('wait-map 90', 1000.0)]                                                  # a snapshot price above the budget decides, not the live price (105 s)
+        s.assertIsNotNone(IJ.budget_refusal(hw, split('wait-map 90'), cmd_at, rows))
+        s.assertIsNone(IJ.budget_refusal(hw, split('wait-map 90'), cmd_at))
 
 
 class TicketLevel(unittest.TestCase):
@@ -123,15 +137,15 @@ class TicketLevel(unittest.TestCase):
     def test_fits_at_3000_s_with_the_restore_priced_from_history(s):
         ok, out = s.fit('--budget 900 ' + s.PLAN.replace(';; to_game', ';; --budget 900 to_game'), restore='t261mrpta')
         s.assertTrue(ok, out); s.assertTrue(out[-1].startswith('FITS'), out)
-        s.assertFalse([x for x in out if x.startswith('WARN')], out)
-        s.assertTrue(any(x.startswith('restore reserved at 207 s: p90 207 s') for x in out), out)
+        s.assertFalse([x for x in out if 'REFUSED' in x], out)
+        s.assertTrue(any(x.startswith('restore reserved at 248 s: max(1.2 x p90 207 s') for x in out), out)
 
     def test_r5b_plan_is_refused_for_its_150_s_budget_with_the_flag_to_add(s):
-        ok, out = s.fit('--budget 150 ' + s.PLAN)
+        ok, out = s.fit('--budget 150 ' + s.PLAN.replace('wait-map 90', 'wait-map 200'))
         s.assertFalse(ok, out); s.assertTrue(out[-1].startswith('REFUSED: per-call budget'), out)
-        s.assertIn('add --budget 900 before ensure_build', out[-1]); s.assertIn('before to_game', out[-1])
+        s.assertIn('add --budget 900 before wait-map', out[-1]); s.assertNotIn('before ensure_build', out[-1]); s.assertNotIn('before to_game', out[-1])
         s.assertTrue(any(x.startswith('REFUSED per-call budget') for x in out[:-1]), out)
-        s.assertEqual(IJ.restore_s(hw), 207.0)
+        s.assertAlmostEqual(IJ.restore_s(hw), 248.4)
 
     def test_the_verdict_matches_the_printed_total_even_when_status_changes_between_reads(s):
         """status.json flips between reads (the console runs the tag, then not): one snapshot per report, so total and verdict agree"""
@@ -172,6 +186,43 @@ class DeployStepCap(unittest.TestCase):
             s.assertAlmostEqual(seen[0], hw.DEPLOY_WAIT + 5.0, delta=2.0); s.assertNotIn('step cap', str(cm.exception))
         finally:
             for k, v in saved.items(): setattr(hw, k, v)
+
+
+class OtherDeployInFlight(unittest.TestCase):
+    """review MED-2: a deploy of X left in flight (cut at the step cap) must not make the next ensure_build / set_good of Y raise: they wait for it, then run"""
+    XBE = 'mod/builds/tx.xbe'
+
+    def patched(s, **kw):
+        names = ('need', '_deploys', 'wait_result', '_top', '_step_deadline', '_settle_mark', '_snap', 'agent', 'log', 'DRY', 'JOB', 'DEADLINE', 'budget_config')
+        saved = {k: getattr(hw, k) for k in names}
+        def undo():
+            for k, v in saved.items(): setattr(hw, k, v)
+        s.addCleanup(undo)
+        for k, v in dict(need=lambda *a, **k: None, _top=lambda: (0, None), _step_deadline=lambda *a, **k: None, _settle_mark=lambda *a, **k: None, log=lambda *a, **k: None,
+                         DRY=None, JOB=True, DEADLINE=None, budget_config=lambda: ({}, None)).items(): setattr(hw, k, v)
+        for k, v in kw.items(): setattr(hw, k, v)
+
+    def test_ensure_build_of_another_tag_waits_for_the_deploy_then_goes_on(s):
+        waited = []; live = [[('cX', s.XBE)]]
+        class Stop(Exception): pass
+        def deploys(): return live[0]
+        def wr(cid, end): waited.append(cid); live[0] = []; return {'ok': True}
+        def snap(*a, **k): raise Stop()                                              # the deploy of Y itself starts after this point: reaching it is the proof
+        s.patched(_deploys=deploys, wait_result=wr, _snap=snap)
+        with s.assertRaises(Stop): hw.ensure_build('ty')
+        s.assertEqual(waited, ['cX'])
+
+    def test_ensure_build_of_another_tag_is_pending_when_the_deploy_outlasts_the_wait(s):
+        def wr(cid, end): raise hw._Timeout()
+        s.patched(_deploys=lambda: [('cX', s.XBE)], wait_result=wr)
+        with s.assertRaises(hw.Pending) as cm: hw.ensure_build('ty')
+        s.assertIn('still deploying', str(cm.exception)); s.assertIn('ensure_build ty again', str(cm.exception))
+
+    def test_set_good_waits_for_the_deploy_before_it_sends(s):
+        order = []; saved_isfile = os.path.isfile
+        s.patched(_deploys=lambda: [('cX', s.XBE)], wait_result=lambda cid, end: order.append('wait') or {'ok': True}, agent=lambda *a, **k: order.append('send') or {'ok': 1})
+        os.path.isfile = lambda p: True; s.addCleanup(lambda: setattr(os.path, 'isfile', saved_isfile))
+        hw.set_good('tgood'); s.assertEqual(order, ['wait', 'send'])
 
 
 if __name__ == '__main__':

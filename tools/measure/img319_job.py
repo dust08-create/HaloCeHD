@@ -11,6 +11,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -225,7 +226,8 @@ def scene_problem(hw, cmds, cmd_at=lambda c: 0):
 
 
 RESTORE_LAST_N, RESTORE_MIN_N, RESTORE_PCT, RESTORE_FLOOR_S = 20, 5, 0.9, 200.0   # #529: the last 20 clean restores, at least 5, nearest-rank p90, never priced below 200 s (12-07: hk- restores 166 - 207 s)
-RESTORE_MAX_WORD = 'restore'                                                    # the step word of an in-job restore row in step_wall.tsv (hw_cmds_job: SL.begin_extra(.., 'restore', ..))
+RESTORE_P90_MARGIN = 1.2                                                        # the restore price is 1.2 x p90, or the largest clean wall of the window when that is more (p90 of a short window is its second-largest value)
+RESTORE_MAX_WORD ='restore'                                                    # the step word of an in-job restore row in step_wall.tsv (hw_cmds_job: SL.begin_extra(.., 'restore', ..))
 
 
 def restore_walls(hw):
@@ -265,7 +267,8 @@ def restore_wall_s(hw):
     worst = sum(RESTORE_MAX_S) + RESTORE_SLACK_S; rows = restore_walls(hw)[-RESTORE_LAST_N:]
     if len(rows) < RESTORE_MIN_N: return worst, 'worst case %.0f s (%d clean restores on record, %d needed)' % (worst, len(rows), RESTORE_MIN_N)
     w = sorted(rows); p = w[min(len(w) - 1, int(math.ceil(RESTORE_PCT * len(w))) - 1)]
-    return min(worst, max(RESTORE_FLOOR_S, p)), 'p90 %.0f s of the last %d clean restores (median %.0f s, max %.0f s), floor %.0f s, worst case %.0f s' % (p, len(w), w[len(w) // 2], w[-1], RESTORE_FLOOR_S, worst)
+    s = min(worst, max(RESTORE_FLOOR_S, RESTORE_P90_MARGIN * p, w[-1]))             # (review MED-3: 1.2 x p90, or the slowest clean restore of the window when that is more)
+    return s, 'max(%.1f x p90 %.0f s, largest clean wall %.0f s) of the last %d clean restores (median %.0f s), floor %.0f s, worst case %.0f s' % (RESTORE_P90_MARGIN, p, w[-1], len(w), w[len(w) // 2], RESTORE_FLOOR_S, worst)
 
 
 def restore_s(hw):
@@ -369,13 +372,34 @@ def call_budget(hw, c, k):
     return float(hw.BUDGET)
 
 
+_OWN_DEADLINE = {}
+
+
+def step_deadline_cmds(hw):
+    """#529 review: the set of hw_cmds_job command words that move their own call deadline in job mode (hw._step_deadline: ensure_build, set_good, to_game, scene-load / scene-prepare, rm, deploy_fault),
+    read from the `_step_deadline(..., 'word')` calls in hw.py itself, so a new one is exempt from the per-call check without a second list. They run under the default 150 s budget."""
+    src = getattr(hw, '__file__', None)
+    if src not in _OWN_DEADLINE:
+        words = set()
+        try:
+            with open(src, encoding='utf-8', errors='replace') as f: text = f.read()
+            for w in re.findall(r"_step_deadline\(.*?,\s*'([A-Za-z_-]+)[ ']", text):
+                words.add(w)
+                if w == 'scene-load': words.add('scene-prepare')                 # (hw_cmds_job runs scene-load as scene-prepare)
+        except (OSError, TypeError): pass
+        _OWN_DEADLINE[src] = frozenset(words)
+    return _OWN_DEADLINE[src]
+
+
 def budget_problems(hw, cmds, cmd_at=lambda c: 0, rows=None):
     """#529: [text] one line per command whose fit price is above its own per-call --budget (r5b / r5c: a ~650 s deploy step under the default 150 s budget was refused at run time, the fit said FITS). Each line names the flag to add.
+    Commands that set their own deadline (step_deadline_cmds) are exempt. Every hw_cmds_job command is its own hw.py process with its own deadline (now + its --budget), so a long step does NOT shrink the budget of the commands after it:
+    there is no cross-command remaining budget to compute, and each command is checked against its own flag only.
     `rows` = the [(text, s)] of one fit_plan (the same prices as the report's total); None: priced here"""
-    out = []; rows = fit_plan(hw, cmds, None, cmd_at)[0] if rows is None else rows
+    out = []; rows = fit_plan(hw, cmds, None, cmd_at)[0] if rows is None else rows; own = step_deadline_cmds(hw)
     for i, c in enumerate(cmds):
         k = cmd_at(c); n = c[k]
-        if n in BUDGET_EXEMPT: continue
+        if n in BUDGET_EXEMPT or n in own: continue
         price = rows[i][1]; b = call_budget(hw, c, k)
         if price <= b: continue
         out.append('per-call budget: `%s` is priced at %.0f s but its call budget is %.0f s: add --budget %.0f before %s' % (' '.join(c)[:70], price, b, BUDGET_FLAG_MAX_S, n) if price <= BUDGET_FLAG_MAX_S else
@@ -390,12 +414,12 @@ def link_allowance(hw, cmds, cmd_at=lambda c: 0):
     return LINK_ALLOWANCE_S if k else 0.0
 
 
-def fit_plan(hw, cmds, restore_tag, cmd_at=lambda c: 0, prices=None):
+def fit_plan(hw, cmds, restore_tag, cmd_at=lambda c: 0, prices=None, restore=None):
     """#446: ([(command text, s)], commands s, link allowance s, restore s): the one estimate the bridge-side check (fit_problem) and `hw_cmds_job --fit` share.
     #529: `prices` = a list from ensure_prices taken once by the caller (fit_report), so one report never reads status.json twice"""
     pr = ensure_prices(hw, cmds, cmd_at) if prices is None else prices
     rows = [(' '.join(c), pr[i][0] if pr[i] else command_s(hw, c, cmd_at(c))) for i, c in enumerate(cmds)]
-    return rows, sum(s for _, s in rows), link_allowance(hw, cmds, cmd_at), (restore_s(hw) if restore_tag else 0.0)
+    return rows, sum(s for _, s in rows), link_allowance(hw, cmds, cmd_at), ((restore if restore is not None else restore_s(hw)) if restore_tag else 0.0)
 
 
 def fit_problem(hw, cmds, restore_tag, soft, now=None, cmd_at=lambda c: 0):
@@ -448,12 +472,13 @@ def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, con
     hw_log.jsonl (ledger_dir); without it the answer is REFUSED (budget_used would count 0 s used and say FITS). continuation = the job id of an `@JOB` plan: the real run skips the fit check then
     (it continues a leased job), so the verdict is for information"""
     pr = ensure_prices(hw, cmds, cmd_at)                                       # #529: the one read of status.json; every number below (rows, total, verdict) comes from this snapshot
-    rows, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at, prices=pr)
+    rw = restore_wall_s(hw) if restore_tag else None                           # (the restore's price and its printed reason: one read)
+    rows, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at, prices=pr, restore=rw[0] if rw else None)
     if continuation: out('@%s continuation: the real run skips the fit check (it reuses that lease); the verdict below is information only' % continuation)
     for text, s in rows: out('%7.1f s  %s' % (s, text[:100]))
     for (text, sec), pw in zip(rows, pr):
         if pw: out('ensure_build priced at %.0f s: %s' % (pw[0], pw[1]))
-    if rest: out('restore reserved at %.0f s: %s' % (rest, restore_wall_s(hw)[1]))
+    if rw: out('restore reserved at %.0f s: %s' % (rest, rw[1]))
     over = budget_problems(hw, cmds, cmd_at, rows)
     for w in over: out('REFUSED ' + w)
     for c in cmds:
