@@ -128,6 +128,42 @@ class CodemapMerge(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0, "the scenario must conflict without merge=union, or the test proves nothing")
         self.assertIn("CONFLICT", r.stdout)
 
+    def test_sorted_descriptions_merge_cleanly_without_union(self):
+        """#552: with the rows sorted by id, two branches adding different ids merge with no merge=union (GitHub ignores it).
+
+        git merge-tree with an empty --attr-source ignores .gitattributes, as GitHub's merge does. Rows added in
+        append order collide at the end of the file; rows at their sorted place do not.
+        """
+        empty_tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        probe = git(self.repo, "--attr-source=" + empty_tree, "merge-tree", "--write-tree", "HEAD", "HEAD")
+        if probe.returncode != 0:
+            self.skipTest("git without merge-tree --write-tree / --attr-source: " + probe.stderr.strip())
+
+        def merge(a_rows, b_rows):
+            git(self.repo, "checkout", "-q", "-B", "a", "main")
+            write(self.repo, DESCR, a_rows)
+            self.commit("a adds a row")
+            git(self.repo, "checkout", "-q", "-B", "b", "main")
+            write(self.repo, DESCR, b_rows)
+            self.commit("b adds a row")
+            return git(self.repo, "--attr-source=" + empty_tree, "merge-tree", "--write-tree", "--name-only", "--no-messages", "a", "b")
+
+        lines = BASE_DESCR.splitlines(keepends=True)
+        row_a, row_b = "function:f1a\tfunction\tA owner\tA agent\n", "function:f5a\tfunction\tB owner\tB agent\n"
+        sorted_a = "".join(lines[:2]) + row_a + "".join(lines[2:])
+        sorted_b = "".join(lines[:6]) + row_b + "".join(lines[6:])
+        r = merge(sorted_a, sorted_b)
+        self.assertEqual(r.returncode, 0, "sorted rows at different places must merge without union: " + r.stdout + r.stderr)
+        merged = git(self.repo, "show", r.stdout.split()[0] + ":" + DESCR).stdout.splitlines()
+        ids = [ln.split("\t")[0] for ln in merged]
+        self.assertEqual(ids[1:], sorted(ids[1:]), "the merged file stays sorted")
+        self.assertIn(row_a.strip(), merged)
+        self.assertIn(row_b.strip(), merged)
+        # control: both rows appended at the end (the old append order) conflict without union
+        r = merge(BASE_DESCR + row_a, BASE_DESCR + row_b)
+        self.assertEqual(r.returncode, 1, "appended rows must conflict without union, or the test proves nothing: " + r.stdout)
+        self.assertIn(DESCR, r.stdout)
+
     def test_every_generated_file_is_listed(self):
         """The attributes cover what `gate codemap --write` generates (reports, hooks, cards) and sizes.tsv."""
         with open(os.path.join(ROOT, ".gitattributes")) as f:
