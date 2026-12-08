@@ -373,7 +373,7 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
  * (window, viewport) and returns the cached rects after; occ_sky_peek (the sky draw hook) only reads, general registers
  * only (no xsave, no emms), -1 = stock draw when nothing is cached for this window / viewport.
  * ------------------------------------------------------------------------------------ */
-static struct { u32 id; s32 n; s32 vp[6]; s32 rc[SKY_BANDS * 4]; } skc;   /* id: occ_win_id it was computed in (0 = none); vp: device +0xB00 words */
+static struct { u32 id; s32 n; s32 vp[6]; s32 rc[SKY_BANDS * 4]; } skc;   /* id: the occ_win_id it was computed in, zero when empty; vp: device +0xB00 words */
 static inline int skc_hit(const s32 *vp)       /* cached for this window and viewport */
 {
     return skc.id == occ_win_id && !((skc.vp[0] ^ vp[0]) | (skc.vp[1] ^ vp[1]) | (skc.vp[2] ^ vp[2]) | (skc.vp[3] ^ vp[3]) | (skc.vp[4] ^ vp[4]) | (skc.vp[5] ^ vp[5]));
