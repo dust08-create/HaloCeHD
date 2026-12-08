@@ -54,6 +54,8 @@
  * CPU-bound with GPU headroom (no resolution cut traded for its GPU fill; a step that leaves the frame GPU-bound is reverted).
  * Extending: a lever = an entry in gl[] (kind, linked phases, visual cost, max) + the asm that applies gov_lv[i];
  * GK_RES-style continuous levers with their own model get a case in gov_cont_*. */
+#include "stock/stock.h"                 /* STK_MAP_TYPE */
+void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
 #define GL_OCC   0                        /* Reserved culler-lever slot. Keep the index for the CPU meter and telemetry;
  * the culler remains enabled independently of governor pressure. */
 #define GL_LTRI  1                        /* light per-draw clip: 1 multi-rect off, 2 triangle clip off */
@@ -1145,8 +1147,6 @@ static u32 gov_windows;                  /* telem: windows closed (a decision wa
 #ifdef PLAYTEST
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);   /* frame-time ring for state.txt (playtest.c) */
 #endif
-#include "stock/stock.h"                 /* STK_MAP_TYPE */
-void gov_reset(void);
 static u32 gov_ui_map;                   /* the last frame's map was the UI map (main menu) */
 void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 {

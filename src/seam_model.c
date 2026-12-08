@@ -1319,7 +1319,7 @@ SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)
  * frame is BELOW the framerate target, and only down to a perceived-quality FLOOR.
  * TRIGGER (sb_frame, seam_frame_begin = before the frame's models are recorded; inputs = gov_frame's numbers of the last frame, gov_pf_*:
  * frame us, CPU busy us, the last GPU span (age <= 32 frames) and the target = the mode's FRAME RATE, 33333 / 16667 us; 0 while
- * inactive: menu / loading / a > 250 ms stall -> the level holds). work = max(CPU busy, GPU span), as the governor's 'limit'.
+ * inactive: loading / a > 250 ms stall -> the level holds). work = max(CPU busy, GPU span), as the governor's 'limit'.
  *   BELOW TARGET = this frame AND the fast average (1/4) of the frame time > SB_LATE (105%) of the target (the governor's GE_LATE line),
  *   AND the work > SB_WORK (92%, the governor's 'over') - a late frame from pacing alone (vblank quantisation, a hitch) does not shed.
  *   Then, the raise hold (6 frames: the GPU span is 2 late) over and something eligible left: L jumps to the smallest 'next drop' of the
@@ -1472,7 +1472,7 @@ SE_NI void sb_frame(void)
     if (sb_pfn == gov_pf_n) goto out;         /* (no new frame judged: hold) */
     sb_pfn = gov_pf_n;
     T = gov_pf_tgt;
-    if (!T) goto out;                         /* (menu / loading / a stall: hold - the standalone target override too) */
+    if (!T) goto out;                         /* (loading / a stall: hold - the standalone target override too) */
     if (seam_sbud) T = seam_sbud;
     fr = gov_pf_fr < 1000000u ? gov_pf_fr : 1000000u; cpu = gov_pf_cpu < 1000000u ? gov_pf_cpu : 1000000u;
     gpu = gov_pf_gage <= 32u && gov_pf_gpu < 1000000u ? gov_pf_gpu : 0u;
