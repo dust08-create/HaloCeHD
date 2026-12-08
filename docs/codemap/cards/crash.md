@@ -23,8 +23,7 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 - `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
 - `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:344)
 - `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:271)
-- 49 more supporting routines; request `--card crash --routine NAME` for a contract.
-- 45 more supporting routines; request `--card crash --routine NAME` for a contract.
+- 51 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
 
@@ -35,9 +34,7 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (8), culler (2), dev (16), filesystem (24), memory (6), playtest (2).
-Called by: build (1), dev (14), filesystem (2), governor (3), gpu (3), memory (3), playtest (14).
-Calls: build (6), culler (2), dev (17), filesystem (21), memory (1), playtest (2).
-Called by: build (1), dev (15), filesystem (2), governor (2), gpu (3), memory (3), playtest (14).
+Called by: build (1), dev (15), filesystem (2), governor (3), gpu (3), memory (3), playtest (14).
 
 ## Buffers and lifetime
 
