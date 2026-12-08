@@ -246,7 +246,7 @@ static void xl_cold(void)
 static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
 {
     const u8 *q = udp + 8; u8 *rb = xl_m->rb, *r = rb + XL_HDR; struct xl_sess *s; struct xl_cent *c;
-    u32 op, session, seq, now, rl, due;
+    u32 op, session, seq, now, rl, due, hard = 0;
     DEV_SCOPE();
     if (n < XL_HDR || *(const u32 *)q != XL_MAGIC || q[4] != XL_VER) { xl_cnt[4]++; return; }
     op = q[5]; session = *(const u32 *)(q + 8); seq = *(const u32 *)(q + 12);
@@ -279,13 +279,17 @@ static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     case 5: rl = xl_op_cpoke(q + XL_HDR, n - XL_HDR, r); break;
     case 6:
         if (n - XL_HDR < 4u || *(const u32 *)(q + XL_HDR) != 0x544F4F42u) { *(u32 *)r = XL_E_BAD; rl = 4; }   /* 'BOOT' */
-        else *(u32 *)r = 0, rl = 4;
+        else {                                                                      /* mode 0: the game thread's reboot request (the mod's cold-boot path, SMC reset); mode 1: the 0xCF9 reset from here */
+            u32 mode = n - XL_HDR >= 8u ? *(const u32 *)(q + XL_HDR + 4) : 0u;
+            if (mode > 1u) { *(u32 *)r = XL_E_BAD; rl = 4; }
+            else { *(u32 *)r = 0; rl = 4; if (mode) hard = 1; else telem_reboot_req = 1; }
+        }
         break;
     default: *(u32 *)r = XL_E_OP; rl = 4; break;
     }
     if (XL_HDR + rl <= XL_CMAX) { c->seq = seq; c->len = (u16)(XL_HDR + rl); xl_cpy(c->d, rb, XL_HDR + rl); }
     xl_send(rb, XL_HDR + rl);
-    if (op == 6u && *(u32 *)r == 0) {                                               /* cold reset: let the reply reach the NIC first (as telem_crash_send) */
+    if (hard) {                                            /* cold reset: let the reply reach the NIC first (as telem_crash_send) */
         u8 *inst = XN_INST; volatile u32 t = 0;
         if (inst) ((xn_txdpc_t)0x1B40D4)(inst);
         while (t < 4000000u) t++;
