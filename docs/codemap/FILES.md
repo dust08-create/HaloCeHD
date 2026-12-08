@@ -32,7 +32,7 @@
   lsc_544d0, lsc_547a0, lsc_common, lgt_rdraw, lgt_volume, scis_n
 - `src/asm/45_occ_glue.asm` (2257 lines): CPU OCCLUSION BUFFER (measurement; FULL stats + BACK+R3): src/occ.c.
   occ_active, bsp_collect, occ_fhook, occ_collect, occ_depth, occ_src_gpu, occ_src_cpu, occ_finish, occ_nop, occ_cb, occ_vbdesc, occ_cull, occ_pub, seam_bsp_stub, occ_xsave, occ_xrest, o2_bsp1, o2_sub, o3_sub, shd_pre, obj_grp, obj_sortw, fx_wrap, fx_sub, ptl_s0, dec_wrap, obj_wrap, ip_mark, obj_draw, scen_begin, scen_end, mdl_ctx, fp_wpn, fp_arm, fp_fwd, part_wrap, ea_blh, ea_ath, rd_any, sphere_scissor
-- `src/asm/46_sky.asm` (445 lines): A4 SKY TILES: render_sky 0x17FCC0 draws the sky model (CALL
+- `src/asm/46_sky.asm` (443 lines): A4 SKY TILES: render_sky 0x17FCC0 draws the sky model (CALL
   sky_decide, sky_build_rects, sky_probe, sky_draw_hook
 - `src/asm/47_waits_limiter.asm` (245 lines): LOAD stats: CPU time spent blocked per frame, by cause.
   ld_bot, gw_book, w3_spin, w10_spin, w10_end, ld_vbl, lim_wrap, ld_slp, ld_frame
@@ -198,8 +198,8 @@
   rt_reset, span4, span4t, raster, occ_hiz_build, rec, box_hidden, box_hidden0
 - `src/occ_scenery.c` (546 lines): occ_scenery.c - scenery occluder cache + raster, debug dump header, decals, particles.
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
-- `src/occ_tests.c` (369 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
-  vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
+- `src/occ_tests.c` (399 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
+  vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects, skc_hit, occ_sky_tiles, occ_sky_peek
 - `src/pf.c` (456 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
   pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_rdmsr, pf_wrmsr, pf_pmc_rd, pf_pmc_prog, pf_pmc_boot, pf_tl_pmc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
 - `src/pf.h` (395 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
@@ -262,7 +262,7 @@
   check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (940 lines): !/usr/bin/env python3
+- `tests/emu_res.py` (968 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
 - `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...

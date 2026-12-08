@@ -562,7 +562,7 @@ CPU OCCLUSION BUFFER (measurement; FULL stats + BACK+R3): src/occ.c.
 - Exports / asm entry labels (source candidates): `bsp_collect`, `dec_wrap`, `ea_ath`, `ea_blh`, `fp_arm`, `fp_fwd`, `fp_wpn`, `fx_sub`, `fx_wrap`, `ip_mark`, `mdl_ctx`, `o2_bsp1`, `o2_sub`, `o3_sub`, `obj_draw`, `obj_grp`, `obj_sortw`, `obj_wrap`, `occ_active`, `occ_cb`, `occ_collect`, `occ_cull`, `occ_depth`, `occ_fhook`, `occ_finish`, `occ_nop`, `occ_pub`, `occ_src_cpu`, `occ_src_gpu`, `occ_vbdesc`, `occ_xrest`, `occ_xsave`, `part_wrap`, `ptl_s0`, `rd_any`, `scen_begin`, `scen_end`, `seam_bsp_stub`, `shd_pre`, `sphere_scissor`
 - Exported data (source candidates): `dec_res`, `fx_res`, `fxs_part`, `g_fp_src`, `g_fx_exp`, `g_in_obj`, `g_lgt_cur`, `g_lgt_last_k`, `g_lgt_last_m`, `g_lgt_last_n`, `g_lgt_last_t`, `g_lgt_last_us`, `g_lgt_live`, `g_lgt_mr`, `g_lgt_multi`, `g_lgt_near`, `g_lgt_nst`, `g_lgt_skipd`, `g_lgt_tc`, `g_lgt_tcyc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_last_c`, `g_lsc_last_k`, `g_lsc_last_n`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `g_occ_on`, `k_box_edges`, `k_cone_edges`, `k_cone_k`, `k_cone_m`, `k_cone_oct`, `k_cone_vert`, `k_cone_zc`, `k_half_pi`, `k_hemi_max`, `k_lgt_axes`, `k_lgt_back`, `k_lgt_m`, `k_lgt_near2` (+107; see source)
 - Calls modules: `src/asm/43_lights.asm`, `src/dev/dv_mem.c`, `src/dev/ea_skin.c`, `src/dev/gocc.c`, `src/dev/occ_hyb.c`, `src/fb_pool.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_scenery.c`, `src/occ_tests.c`, `src/seam.c`, `src/seam_model.c`
-- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/43_lights.asm`, `src/asm/46_sky.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/51_fb_pool.asm`, `src/asm/53_cpu_levers.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/playtest/64_playtest.asm`, `src/stock/thunks_shadows.asm`
+- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/43_lights.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/51_fb_pool.asm`, `src/asm/53_cpu_levers.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/playtest/64_playtest.asm`, `src/stock/thunks_shadows.asm`
 - Reads (candidate): `dec_res`, `ea_act`, `ea_cur`, `ea_ovr`, `ea_skin`, `ea_st`, `fx_res`, `fxs_part`, `g_fp_src`, `g_fx_exp`, `g_in_obj`, `g_lgt_cur`, `g_lgt_mr`, `g_lgt_multi`, `g_lgt_tc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `g_occ_on`, `g_popts_eff`, `g_popts_on`, `g_seam_menu`, `g_seam_on`, `g_tl_burn`, `g_vis_late`, `gocc_copy`, `gocc_cva`, `gocc_stage`, `gocc_va`, `gov_occ_path`, `gov_shd_lv`, `ip_frame`, `ip_seen`, `k_cone_k`, `k_cone_m`, `k_cone_oct`, `k_cone_vert`, `k_cone_zc`, `k_half_pi`, `k_hemi_max`, `k_lsc_1`, `k_lsc_2`, `k_lsc_eps`, `k_lsc_m1`, `k_lsc_znear`, `lsc_bnd`, `lsc_box`, `lsc_bx0`, `lsc_bx1`, `lsc_by0` (+96; see source)
 - Writes (candidate, includes pointer arguments): `dec_res`, `ea_cur`, `ea_ovr`, `ea_st`, `fx_res`, `fxs_part`, `g_fp_src`, `g_in_obj`, `g_lgt_multi`, `g_lgt_tc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `g_vis_late`, `g_vis_late_l`, `gocc_copy`, `gocc_cva`, `gocc_va`, `lsc_bnd`, `lsc_bx0`, `lsc_bx1`, `lsc_by0`, `lsc_by1`, `lsc_cn`, `lsc_cs`, `lsc_cu`, `lsc_cx0`, `lsc_cx1`, `lsc_cy0`, `lsc_cy1`, `lsc_fp`, `lsc_marea`, `lsc_mb`, `lsc_mbest`, `lsc_mbi`, `lsc_mbj`, `lsc_mi`, `lsc_mn`, `lsc_mused`, `lsc_pn`, `lsc_po`, `lsc_rad`, `lsc_rr`, `lsc_ss`, `lsc_tedge`, `lsc_ti`, `lsc_tmp`, `lsc_tskip`, `lsc_tx0`, `lsc_tx1` (+33; see source)
 - Address references (indirect access unknown): `b`, `cx`, `k`, `k_box_edges`, `k_cone_edges`, `lsc_ltab`, `lsc_pa`, `lsc_pb`, `lsc_rect`, `mn`, `obj_rc`, `sk`
@@ -594,39 +594,39 @@ flowchart LR
   n7["src/asm/43_lights.asm"]
   n0 --> n7
   n7 --> n0
-  n8["src/asm/46_sky.asm"]
+  n8["src/asm/49_gpu_markers.asm"]
   n8 --> n0
-  n9["src/asm/49_gpu_markers.asm"]
+  n9["src/asm/51_fb_pool.asm"]
   n9 --> n0
-  n10["src/asm/51_fb_pool.asm"]
+  n10["src/asm/53_cpu_levers.asm"]
   n10 --> n0
-  n11["src/asm/53_cpu_levers.asm"]
+  n11["src/asm/60_debug_tools.asm"]
   n11 --> n0
-  n12["src/asm/60_debug_tools.asm"]
+  n12["src/asm/70_crash.asm"]
   n12 --> n0
-  n13["src/asm/70_crash.asm"]
+  n13["src/dev/62_telem.asm"]
   n13 --> n0
-  n14["src/dev/62_telem.asm"]
+  n14["src/dev/63_tick_study.asm"]
   n14 --> n0
-  n15["src/dev/63_tick_study.asm"]
-  n15 --> n0
-  n16["src/dev/dv_mem.c"]
+  n15["src/dev/dv_mem.c"]
+  n0 --> n15
+  n16["src/dev/ea_skin.c"]
   n0 --> n16
-  n17["src/dev/ea_skin.c"]
+  n17["src/dev/gocc.c"]
   n0 --> n17
-  n18["src/dev/gocc.c"]
+  n18["src/dev/occ_hyb.c"]
   n0 --> n18
-  n19["src/dev/occ_hyb.c"]
+  n19["src/fb_pool.c"]
   n0 --> n19
-  n20["src/fb_pool.c"]
+  n20["src/occ.c"]
   n0 --> n20
-  n21["src/occ.c"]
+  n21["src/occ_cull.c"]
   n0 --> n21
-  n22["src/occ_cull.c"]
+  n22["src/occ_level.c"]
   n0 --> n22
-  n23["src/occ_level.c"]
+  n23["src/occ_objects.c"]
   n0 --> n23
-  n24["src/occ_objects.c"]
+  n24["src/occ_scenery.c"]
   n0 --> n24
 ```
 Diagram shows 24 neighbours; lists above include more.
@@ -636,7 +636,7 @@ A4 SKY TILES: render_sky 0x17FCC0 draws the sky model (CALL
 
 - Exports / asm entry labels (source candidates): `sky_build_rects`, `sky_decide`, `sky_draw_hook`, `sky_probe`
 - Exported data (source candidates): `g_sky_last_c`, `g_sky_last_p`, `g_sky_last_r`, `g_sky_last_s`, `g_sky_nrect`, `g_sky_nrect_p0`, `g_sky_pend`, `g_sky_probes`, `g_sky_scissored`, `g_sky_skip_now`, `g_sky_skipped`, `g_sky_streak`, `g_sky_tiles`, `g_sky_wait`, `occ_sky_rc`, `occ_sky_res`, `sky_c0`, `sky_c1`, `sky_cnt`, `sky_h`, `sky_need`, `sky_quad`, `sky_qx0`, `sky_qx1`, `sky_qy0`, `sky_qy1`, `sky_rects`, `sky_tmp`, `sky_ts`, `sky_vis`, `sky_w`, `sky_zero`
-- Calls modules: `src/asm/43_lights.asm`, `src/asm/45_occ_glue.asm`, `src/occ_tests.c`
+- Calls modules: `src/asm/43_lights.asm`, `src/occ_tests.c`
 - Called by modules: `src/asm/40_gpu_timing.asm`
 - Reads (candidate): `g_occ_on`, `g_popts_eff`, `g_sky_nrect`, `g_sky_pend`, `g_sky_probes`, `g_sky_scissored`, `g_sky_skip_now`, `g_sky_skipped`, `g_sky_streak`, `g_sky_wait`, `occ_sky_res`, `occ_valid`, `sky_c0`, `sky_c1`, `sky_cnt`, `sky_h`, `sky_need`, `sky_quad`, `sky_tmp`, `sky_vis`, `sky_w`
 - Writes (candidate, includes pointer arguments): `g_sky_nrect`, `g_sky_nrect_p0`, `g_sky_pend`, `g_sky_probes`, `g_sky_scissored`, `g_sky_skip_now`, `g_sky_skipped`, `g_sky_streak`, `g_sky_tiles`, `g_sky_wait`, `lsc_mused`, `occ_sky_res`, `sky_c0`, `sky_c1`, `sky_h`, `sky_need`, `sky_qx0`, `sky_qx1`, `sky_qy0`, `sky_qy1`, `sky_tmp`, `sky_vis`, `sky_w`
@@ -654,10 +654,8 @@ flowchart LR
   n1 --> n0
   n2["src/asm/43_lights.asm"]
   n0 --> n2
-  n3["src/asm/45_occ_glue.asm"]
+  n3["src/occ_tests.c"]
   n0 --> n3
-  n4["src/occ_tests.c"]
-  n0 --> n4
 ```
 
 ## src/asm/47_waits_limiter.asm
@@ -3040,12 +3038,12 @@ flowchart LR
 ## src/occ_tests.c
 occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
 
-- Exports / asm entry labels (source candidates): `occ_bsp1_check`, `occ_light`, `occ_obj_rect`, `occ_sky_rects`, `occ_sphere`
+- Exports / asm entry labels (source candidates): `occ_bsp1_check`, `occ_light`, `occ_obj_rect`, `occ_sky_peek`, `occ_sky_rects`, `occ_sky_tiles`, `occ_sphere`
 - Exported data (source candidates): `occ_chk_i`, `occ_mism`, `occ_vt_on`
 - Calls modules: `src/dev/t0d.c`, `src/helpers.h`, `src/occ.c`, `src/occ_raster.c`
 - Called by modules: `src/asm/43_lights.asm`, `src/asm/45_occ_glue.asm`, `src/asm/46_sky.asm`, `src/gpu_own.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_scenery.c`, `src/seam_pf.c`
-- Reads (candidate): `b8_0`, `b8k`, `cP`, `h`, `hiz`, `hiz_ok`, `hizx`, `hyb_used`, `k`, `nrng`, `occ_chk_i`, `occ_frame_no`, `occ_mism`, `occ_rbc`, `occ_st`, `occ_valid`, `occ_vt_on`, `occ_zb`, `popc8`, `rng`, `rtype_sph`, `sky_hi`, `sky_lo`, `sky_open`, `struct`, `sxk`, `syk`, `tx0`, `ty1`, `v`, `zx0`, `zx1`
-- Writes (candidate, includes pointer arguments): `b8_0`, `h`, `hiz`, `hizx`, `hyb_used`, `k`, `occ_chk_i`, `occ_mism`, `occ_st`, `rtype`, `sky_hi`, `sky_lo`, `ty1`, `v`, `zx0`
+- Reads (candidate): `b8_0`, `b8k`, `cP`, `h`, `hiz`, `hiz_ok`, `hizx`, `hyb_used`, `i`, `k`, `nrng`, `occ_chk_i`, `occ_frame_no`, `occ_mism`, `occ_rbc`, `occ_st`, `occ_valid`, `occ_vt_on`, `occ_win_id`, `occ_zb`, `popc8`, `rng`, `rtype_sph`, `skc`, `sky_hi`, `sky_lo`, `sky_open`, `struct`, `sxk`, `syk`, `tx0`, `ty1`, `v`, `zx0`, `zx1`
+- Writes (candidate, includes pointer arguments): `b8_0`, `h`, `hiz`, `hizx`, `hyb_used`, `i`, `k`, `occ_chk_i`, `occ_mism`, `occ_st`, `rtype`, `skc`, `sky_hi`, `sky_lo`, `ty1`, `v`, `zx0`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
