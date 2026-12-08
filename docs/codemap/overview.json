@@ -284,7 +284,7 @@
               "label": "select + emit AA lines",
               "citation": {
                 "file": "src/seam.c",
-                "line": 2147,
+                "line": 2150,
                 "symbol": "seam_post",
                 "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
               }
@@ -293,7 +293,7 @@
           "citations": [
             {
               "file": "src/seam.c",
-              "line": 2147,
+              "line": 2150,
               "symbol": "seam_post",
               "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
             }
@@ -522,7 +522,7 @@
         },
         {
           "file": "src/seam.c",
-          "line": 2147,
+          "line": 2150,
           "symbol": "seam_post",
           "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
         },
