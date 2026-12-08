@@ -24,7 +24,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `Kernel` — Kernel: models physical-page occupancy and top-down contiguous allocation for stock-memory simulation tests (tests/emu_mem64.py:25)
 - `boot` — boot: runs the memory-limit boot parser against supplied settings and development image size (tests/emu_mem64.py:85)
 - `cfn` — cfn: calls an exported memory-limit routine and returns its emulated integer result (tests/emu_mem64.py:83)
-- 800 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 804 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
