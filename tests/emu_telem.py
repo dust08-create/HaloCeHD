@@ -196,6 +196,23 @@ if wins:
 evs = [r for p, _ in sent if p[4] == 5 for r in [p[16 + 64 * i: 16 + 64 * (i + 1)] for i in range(struct.unpack_from('<H', p, 6)[0])] if r[0] == 3]
 check('client event recorded', any(r[1] == 3 for r in evs))
 
+print('== D-arch-156: the main menu is governed, reset at each menu <-> map boundary, a loading screen is frozen')
+def _mt(v): E.mu.mem_write(0x2DEA24, struct.pack('<H', v))
+def _lv1(): return E.r32(S['OCC_gov_lv'] + 4)
+_mt(2); frame()                                  # map 0 -> 2 (the boundary frame resets)
+check('map type 2 (main menu): frame is active (target passed on)', E.r32(S['OCC_gov_pf_tgt']) == 33333, E.r32(S['OCC_gov_pf_tgt']))
+E.w32(S['OCC_gov_lv'] + 4, 2); frame()
+check('menu frame without a boundary: levers kept', _lv1() == 2, _lv1())
+_mt(0); E.w32(S['OCC_gov_lv'] + 4, 2); frame()
+check('map type 2 -> 0 (menu to map): gov_reset, levers back to 0', _lv1() == 0, _lv1())
+E.w32(S['OCC_gov_lv'] + 4, 2); frame()
+check('map frame without a boundary: levers kept', _lv1() == 2, _lv1())
+_mt(2); frame()
+check('map type 0 -> 2 (map to menu): gov_reset, levers back to 0', _lv1() == 0, _lv1())
+E.w32(S['g_loading_override'], 1); frame()
+check('loading override on the menu: frame inactive (target 0)', E.r32(S['OCC_gov_pf_tgt']) == 0, E.r32(S['OCC_gov_pf_tgt']))
+E.w32(S['g_loading_override'], 0); _mt(0); frame()
+
 print('== commands from the PC')
 cmd(1, 1910); frame()
 check('cmd 1: slow factor -> g_slow_pm 1910', E.r32(S['g_slow_pm']) == 1910)
