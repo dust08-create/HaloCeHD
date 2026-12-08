@@ -973,7 +973,7 @@ if 'tex_filter_hook' in S:
         E.mu.mem_write(S['set_pstats'], bytes([ps])); E.mu.mem_write(S['g_gmark'], bytes([ps])); E.w32(S['g_vw_cyc'], 0); E.call(S['vis_result_hook'], eax=10); vw.append(E.r32(S['g_vw_cyc']) > 0)
     print('    VIS WAIT accumulates: perf stats off %s, on %s' % tuple(vw))
     # #503 / #516: the sky + clear tiles come from the hi-Z tiles of the CPU buffer, computed once per window (occ_sky_tiles / occ_clear_tiles / occ_sky_get); the real C code runs
-    import random, numpy as np
+    import random
     ZB, VPA, OWc, OHc, VW, VH = 0x80300000, DEV + 0xB00, 256, 144, 1280, 720
     E.w32(0x192390, DEV); E.w32(S['occ_zb'], ZB); E.w32(S['occ_valid'], 1); E.w32(S['occ_win_id'], 40)
     for i, v in enumerate((0, 0, VW, VH, 0, 0x3F800000)): E.w32(VPA + 4 * i, v)
@@ -982,8 +982,9 @@ if 'tex_filter_hook' in S:
     sg = lambda v: v - (1 << 32) if v >> 31 else v
     eax = lambda: sg(E.mu.reg_read(UC_X86_REG_EAX) & 0xffffffff)
     rects = lambda a, n: [struct.unpack('<4i', E.mem(a + 16 * i, 16)) for i in range(max(n, 0))]
-    def setzb(a):                                                       # a raster wrote the buffer: the tiles are stale (raster() clears hiz_ok)
-        E.mu.mem_write(ZB, np.ascontiguousarray(a, dtype='<u2').tobytes()); E.w32(S['hiz_ok'], 0)
+    full = lambda v: [[v] * OWc for _ in range(OHc)]                    # the buffer as rows of texels: 0 = open (q 0), 1 = closed
+    def setzb(Z):                                                       # a raster wrote the buffer: the tiles are stale (raster() clears hiz_ok)
+        E.mu.mem_write(ZB, b''.join(struct.pack('<%dH' % OWc, *r) for r in Z)); E.w32(S['hiz_ok'], 0)
     get = lambda: (E.call(S['occ_sky_get'], args=[VPA, RCD + 0x200]), eax())[1]
     til = lambda: (E.call(S['occ_sky_tiles'], args=[RCD + 0x100]), eax())[1]
     def clr():
@@ -992,11 +993,15 @@ if 'tex_filter_hook' in S:
     cl = lambda v, lo, hi: max(lo, min(hi, v))
     def boxpx(c0, r0, c1, r1):                                          # texels (inclusive, dilated + clamped) -> viewport pixels: the C conversion
         return (cl((c0 * VW) // OWc - 2, 0, VW), cl((r0 * VH) // OHc - 2, 0, VH), cl(((c1 + 1) * VW + OWc - 1) // OWc + 2, 0, VW), cl(((r1 + 1) * VH + OHc - 1) // OHc + 2, 0, VH))
-    def mask_of(rs):
-        m = np.zeros((VH, VW), bool)
-        for x0, y0, x1, y1 in rs: m[y0:y1, x0:x1] = True
+    def mask_of(rs):                                                    # a pixel mask: one int (bit per column) per row
+        m = [0] * VH
+        for x0, y0, x1, y1 in rs:
+            bits = ((1 << (x1 - x0)) - 1) << x0
+            for y in range(y0, y1): m[y] |= bits
         return m
-    def open_tiles(a): return a.reshape(18, 8, 32, 8).min(axis=(1, 3)) == 0
+    area = lambda m: sum(bin(r).count('1') for r in m)
+    uncovered = lambda need, m: any(n & ~r for n, r in zip(need, m))
+    def open_tiles(Z): return [[any(Z[ty * 8 + j][tx * 8 + i] == 0 for j in range(8) for i in range(8)) for tx in range(32)] for ty in range(18)]
     def need_mask(ot):                                                  # every open tile, dilated one texel, in pixels (what must stay covered)
         return mask_of([boxpx(max(tx * 8 - 1, 0), max(ty * 8 - 1, 0), min(tx * 8 + 8, OWc - 1), min(ty * 8 + 8, OHc - 1)) for ty in range(18) for tx in range(32) if ot[ty][tx]])
     def exact_rects(ot):                                                # the exact tile runs, merged downward (the reference of tr_runs)
@@ -1011,48 +1016,56 @@ if 'tex_filter_hook' in S:
                     if r[3] == ty - 1 and r[0] == a and r[2] == tx - 1: r[3] = ty; break
                 else: R.append([a, ty, tx - 1, ty])
         return R
-    def old_bands(a):                                                   # the #503 mask scan's 8 full-width bands, for the area comparison
-        o = a == 0; rs = []
-        lo = [int(np.argmax(r)) if r.any() else OWc for r in o]; hi = [OWc - 1 - int(np.argmax(r[::-1])) if r.any() else -1 for r in o]
+    def old_bands(Z):                                                   # the #503 mask scan's 8 full-width bands, for the area comparison
+        rs = []
+        lo = [r.index(0) if 0 in r else OWc for r in Z]; hi = [OWc - 1 - r[::-1].index(0) if 0 in r else -1 for r in Z]
         for b in range(8):
             y0, y1 = b * OHc // 8, (b + 1) * OHc // 8 - 1; yy0, yy1 = max(y0 - 1, 0), min(y1 + 1, OHc - 1)
             c0, c1 = min(lo[yy0:yy1 + 1]), max(hi[yy0:yy1 + 1])
             if c1 < 0: continue
             rs.append(boxpx(max(c0 - 1, 0), yy0, min(c1 + 1, OWc - 1), yy1))
         return mask_of(rs)
+    def fill(Z, y0, y1, x0, x1, v):
+        for y in range(y0, y1):
+            Z[y][x0:x1] = [v] * (x1 - x0)
     rng = random.Random(516)
     pats = {}
-    z = np.ones((OHc, OWc), '<u2'); z[:, 128:] = 0; pats['half'] = z                          # left half closed, right half open
-    z = np.ones((OHc, OWc), '<u2')
-    for x in range(OWc): z[:int(30 + x * 0.35), x] = 0
-    pats['slant'] = z                                                                         # a slanted horizon
-    z = np.ones((OHc, OWc), '<u2'); z[40:70, 100:150] = 0; z[20:30, 30:45] = 0; z[100:110, 200:230] = 0; pats['skylight'] = z   # holes in a closed ceiling
-    z = np.ones((OHc, OWc), '<u2'); z[:72, :] = 0
-    for c, h in ((3, 3), (8, 5), (13, 2), (18, 6), (23, 4), (28, 1)): z[h * 8:72, c * 8:c * 8 + 8] = 1   # pillars on open air above a ground
-    pats['pillars'] = z
-    ct = np.array([[rng.random() < 0.55 for _ in range(32)] for _ in range(18)]); z = np.where(np.repeat(np.repeat(ct, 8, 0), 8, 1), 1, 0).astype('<u2'); pats['scatter'] = z   # random closed tiles
+    Z = full(1); fill(Z, 0, OHc, 128, OWc, 0); pats['half'] = Z                                # left half closed, right half open
+    Z = full(1)
+    for x in range(OWc):
+        for y in range(int(30 + x * 0.35)): Z[y][x] = 0
+    pats['slant'] = Z                                                                         # a slanted horizon
+    Z = full(1); fill(Z, 40, 70, 100, 150, 0); fill(Z, 20, 30, 30, 45, 0); fill(Z, 100, 110, 200, 230, 0); pats['skylight'] = Z   # holes in a closed ceiling
+    Z = full(1); fill(Z, 0, 72, 0, OWc, 0)
+    for c, h in ((3, 3), (8, 5), (13, 2), (18, 6), (23, 4), (28, 1)): fill(Z, h * 8, 72, c * 8, c * 8 + 8, 1)   # pillars on open air above a ground
+    pats['pillars'] = Z
+    Z = full(1)
+    for ty in range(18):
+        for tx in range(32):
+            if rng.random() >= 0.55: fill(Z, ty * 8, ty * 8 + 8, tx * 8, tx * 8 + 8, 0)
+    pats['scatter'] = Z                                                                       # random open tiles
     kinds = {}
-    for pi, (name, a) in enumerate(pats.items()):
+    for pi, (name, Z) in enumerate(pats.items()):
         E.w32(S['occ_win_id'], 100 + pi); E.w32(S['hiz_ok'], 1)                                # (a stale tile set of the last pattern is still marked valid ...)
-        setzb(a); ot = open_tiles(a); kex = len(exact_rects(ot)); need = need_mask(ot)          # ... until the raster that wrote this one cleared the mark: the sky must rebuild it
+        setzb(Z); ot = open_tiles(Z); kex = len(exact_rects(ot)); need = need_mask(ot)          # ... until the raster that wrote this one cleared the mark: the sky must rebuild it
         ns = get(); sk = rects(RCD + 0x200, ns); nc, cr = clr()
         assert E.r32(S['hiz_ok']) == 1, name + ': the tiles were rebuilt'
         assert 0 < ns <= 8, '%s: sky n %d (want 1..8)' % (name, ns)
         sm, cm = mask_of(sk), mask_of(cr)
-        assert not (need & ~sm).any(), name + ': the sky rects cover every open tile (dilated)'
-        assert not (need & ~cm).any(), name + ': the clear rects cover every open tile (dilated)'
-        if kex <= 8: assert ns == kex and (sm == need).all(), '%s: <= 8 exact rects: the sky is the exact cover (n %d, exact %d)' % (name, ns, kex)
-        if kex <= 16: assert nc == kex and (cm == need).all(), '%s: the clear is the exact tile area (n %d, exact %d)' % (name, nc, kex)
+        assert not uncovered(need, sm), name + ': the sky rects cover every open tile (dilated)'
+        assert not uncovered(need, cm), name + ': the clear rects cover every open tile (dilated)'
+        if kex <= 8: assert ns == kex and sm == need, '%s: <= 8 exact rects: the sky is the exact cover (n %d, exact %d)' % (name, ns, kex)
+        if kex <= 16: assert nc == kex and cm == need, '%s: the clear is the exact tile area (n %d, exact %d)' % (name, nc, kex)
         else: assert nc == ns and cr == sk, name + ': more than 16 exact rects: the clear takes the sky\'s'
-        ob = old_bands(a); kinds[name] = kex
-        if name in ('slant', 'skylight'): assert sm.sum() < ob.sum(), '%s: sky area %d below the old bands %d' % (name, sm.sum(), ob.sum())
-        print('    sky tiles %-8s open tiles %3d exact rects %3d: sky n %d area %5.2f%% (old bands %5.2f%%), clear n %d area %5.2f%% (need %5.2f%%)' % (name, ot.sum(), kex, ns, 100 * sm.mean(), 100 * ob.mean(), nc, 100 * cm.mean(), 100 * need.mean()))
+        ob = old_bands(Z); kinds[name] = kex; tot = float(VW * VH)
+        if name in ('slant', 'skylight'): assert area(sm) < area(ob), '%s: sky area %d below the old bands %d' % (name, area(sm), area(ob))
+        print('    sky tiles %-8s open tiles %3d exact rects %3d: sky n %d area %5.2f%% (old bands %5.2f%%), clear n %d area %5.2f%% (need %5.2f%%)' % (name, sum(map(sum, ot)), kex, ns, 100 * area(sm) / tot, 100 * area(ob) / tot, nc, 100 * area(cm) / tot, 100 * area(need) / tot))
     assert any(9 <= k <= 12 for k in kinds.values()) and any(k > 16 for k in kinds.values()), 'the patterns reach the pair merge (9-12 exact rects) and the row spans / clear fallback (> 16): %s' % kinds
     # once per window: the sky first computes, clr_fix after it and the sky again read the cache even when the buffer changed under it
     E.w32(S['occ_win_id'], 40); setzb(pats['half'])
     E.call(S['occ_sky_rects'], args=[VPA, RCD]); n_direct = eax(); rect_d = E.mem(RCD, 16 * max(n_direct, 0))
     n1 = get(); rect_1 = E.mem(RCD + 0x200, 16 * max(n1, 0))           # order A: the sky first, no clr_fix yet: it computes
-    setzb(np.ones((OHc, OWc)))                                          # poison: everything closed; a recompute would now give 0
+    setzb(full(1))                                                      # poison: everything closed; a recompute would now give 0
     n2 = til(); n3 = get(); rect_3 = E.mem(RCD + 0x200, 16 * max(n3, 0)); nc3, cr3 = clr()   # clr_fix after it: cached; the sky again: cached
     E.w32(S['occ_win_id'], 41); n4 = til(); n5 = get(); nc4, _ = clr()   # order B: clr_fix first (computes, all closed -> 0), the sky hits it
     setzb(pats['half'])                                                 # open the right half again: only a recompute would see it
@@ -1064,9 +1077,9 @@ if 'tex_filter_hook' in S:
     assert (n4, n5, nc4, n6) == (0, 0, 0, 0), 'next window all closed: 0 for sky and clear, and the cache holds when the buffer changes later: %s' % ((n4, n5, nc4, n6),)
     assert n7 > 0, 'another viewport recomputes'
     # 0 / -1: nothing open, mostly open (> 90 % of the tiles), no buffer, the GPU depth (hybrid)
-    E.w32(S['occ_win_id'], 200); setzb(np.ones((OHc, OWc))); n8 = get(); nc8, _ = clr()
+    E.w32(S['occ_win_id'], 200); setzb(full(1)); n8 = get(); nc8, _ = clr()
     assert (n8, nc8) == (0, 0), 'all closed: no sky, no clear'
-    E.w32(S['occ_win_id'], 201); z = np.zeros((OHc, OWc)); z[:16, :16] = 1; setzb(z); n9 = get(); nc9, _ = clr()
+    E.w32(S['occ_win_id'], 201); Z = full(0); fill(Z, 0, 16, 0, 16, 1); setzb(Z); n9 = get(); nc9, _ = clr()
     assert (n9, nc9) == (-1, -1), 'more than 90 % of the tiles open: the whole sky and the full clear'
     E.w32(S['occ_win_id'], 202); setzb(pats['half']); E.w32(S['occ_valid'], 0); n10 = get(); E.call(S['occ_sky_rects'], args=[VPA, RCD]); rv = eax()
     assert (n10, rv) == (-1, -1), 'no culler buffer: -1'
