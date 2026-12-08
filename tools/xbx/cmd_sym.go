@@ -25,6 +25,7 @@ Arguments:
   --tag TAG     build tag, e.g. m1971pta (default: the newest builds/*.nm)
   --exact       names must match exactly (no substring fallback)
   --limit N     at most N results per query (default 20)
+  --max-gap N   an address more than N bytes above the nearest symbol has "no symbol" (default: data/timings.tsv sym_max_gap_bytes)
 
 Example:
   xbx sym slw_nop
@@ -35,9 +36,20 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 			tag := fs.String("tag", "", "build tag")
 			exact := fs.Bool("exact", false, "exact names only")
 			limit := fs.Int("limit", 20, "results per query")
+			gap := fs.Int("max-gap", 0, "an address farther than this above its symbol has no symbol (default: data/timings.tsv sym_max_gap_bytes)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
 					return c.Refuse("no-query", "give a symbol name or a 0x address (see: xbx sym --help)", nil)
+				}
+				tm, err := loadTimings()
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				maxGap := *gap
+				if maxGap <= 0 {
+					if maxGap, err = tm.Int("sym_max_gap_bytes"); err != nil {
+						return c.Fail(err.Error())
+					}
 				}
 				t, err := loadSymTab(*tag)
 				if err != nil {
@@ -62,7 +74,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 						if err != nil {
 							return c.Refuse("bad-address", fmt.Sprintf("%q is not a hex address", q), nil)
 						}
-						if s, off, ok := t.Nearest(uint32(a)); ok {
+						if s, off, ok := t.Nearest(uint32(a)); ok && off <= uint32(maxGap) {
 							r.Hits = append(r.Hits, hit{s, off})
 						}
 					} else {

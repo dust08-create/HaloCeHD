@@ -44,6 +44,10 @@ func realMain(args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "xbx: %v\n(see: xbx --help)\n", err)
 		return ExitRefused
 	}
+	if c.Ticket != "" && !allDigits(c.Ticket) {
+		fmt.Fprintf(errw, "xbx: ticket %q must be digits, e.g. --ticket 625\n", c.Ticket)
+		return ExitRefused
+	}
 	if len(rest) == 0 || rest[0] == "--help" || rest[0] == "-h" {
 		printRootHelp(out)
 		return ExitOK
@@ -57,7 +61,7 @@ func realMain(args []string, out, errw io.Writer) int {
 	}
 	cmd, args2 := resolve(rest)
 	if cmd == nil {
-		return unknown(errw, rest)
+		return unknown(out, errw, rest)
 	}
 	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -135,11 +139,30 @@ func resolve(rest []string) (*Cmd, []string) {
 	return nil, nil
 }
 
-func unknown(errw io.Writer, rest []string) int {
+func allDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
+}
+
+func unknown(out, errw io.Writer, rest []string) int {
 	var sub []string
 	for _, n := range sortedNames() {
 		if strings.HasPrefix(n, rest[0]+" ") {
 			sub = append(sub, n)
+		}
+	}
+	for _, a := range rest[1:] {
+		if len(sub) > 0 && (a == "--help" || a == "-h") {
+			fmt.Fprintf(out, "xbx %s: subcommands\n", rest[0])
+			for _, n := range sub {
+				fmt.Fprintf(out, "  %-14s %s\n", n, registry[n].Summary)
+			}
+			fmt.Fprintf(out, "xbx %s SUB --help gives the details.\n", rest[0])
+			return ExitOK
 		}
 	}
 	if len(sub) > 0 {
@@ -161,7 +184,7 @@ func printRootHelp(w io.Writer) {
 func printHelpFor(out, errw io.Writer, rest []string) int {
 	cmd, _ := resolve(rest)
 	if cmd == nil {
-		return unknown(errw, rest)
+		return unknown(out, errw, append(append([]string{}, rest...), "--help"))
 	}
 	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)

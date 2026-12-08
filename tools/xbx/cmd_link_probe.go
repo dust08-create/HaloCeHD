@@ -15,7 +15,7 @@ func init() {
 	register(&Cmd{
 		Name:    "link probe",
 		Summary: "measure the PC-console link with the old telem ping (UDP 7720): loss per direction, RTT spread, silences",
-		Usage:   "xbx link probe [--duration D] [--interval D] [--dest IP] [--bind IP]",
+		Usage:   "xbx link probe [--duration D] [--interval D] [--dest IP] [--unicast] [--bind IP]",
 		Help: `
 Sends the old telem hello and then one ping per interval for the duration, and records every
 reply. Reports: pings sent, replies, late replies, unanswered pings and loss percent; RTT min,
@@ -23,10 +23,12 @@ average, p50, p90, p99 and max; every silence (a gap between replies longer than
 so multi-second dropouts show up) with what the console's own counters say about it; and an
 estimate of loss per direction from the console's rx counter (PC to console: pings that did not
 arrive; console to PC: pongs that did not come back). The old pong has no sequence number, so
-a reply is matched to the newest ping still waiting: a reply delayed past one interval can be credited to
-a later ping and show a short RTT; the silence list is the evidence that does not depend on it.
+a reply is matched to the newest ping still waiting: a reply delayed past one interval can be
+credited to a later ping and show a short RTT; the silence list is the evidence that does not
+depend on it. Replies from any address other than console_ip (or 169.254.x) are ignored.
 
-It binds UDP 7720 on the PC. The old agent (tools/xbox_agent.py) holds that port while it runs:
+It binds UDP 7720 on the PC, on the adapter whose subnet holds console_ip (so a virtual
+adapter is never used). The old agent (tools/xbox_agent.py) holds that port while it runs:
 stop it first, or xbx refuses (exit 2) with nothing sent. The PM does that; do not stop it yourself.
 
 Arguments:
@@ -34,10 +36,10 @@ Arguments:
   --interval D   time between pings (default: probe_interval_ms)
   --wait D       a ping with no reply after this counts as unanswered (default: probe_reply_wait_ms)
   --silence D    gaps between replies longer than this are listed (default: probe_silence_ms)
-  --dest IP      where to send (default: the directed broadcast of the console's subnet, e.g.
-                 192.168.12.255: the console has not heard us yet, so no unicast)
+  --dest IP      where to send (default: data/timings.tsv probe_dest, 255.255.255.255: XNet answers
+                 only the limited broadcast, not the subnet's directed one)
   --unicast      after the first reply, send to console_ip instead of the broadcast
-  --dest-port N  destination port if not the console_port (testing against a fake console)
+  --dest-port N  destination port, only to test against a fake console (default: the console_port, 7720)
   --bind IP      the PC adapter address to bind and send from. Default: agent/config.json "bind",
                  else the adapter whose subnet holds console_ip. No such adapter: refused (exit 2),
                  naming the adapters found.
@@ -46,17 +48,17 @@ Arguments:
 Example:
   xbx --ticket 625 link probe --duration 10m --json
 
-Exit codes: 0 probe finished; 1 failed (socket error); 2 refused (port 7720 busy: old agent running);
-3 console down (no reply within --timeout).`,
+Exit codes: 0 probe finished; 1 failed (socket error); 2 refused (port 7720 busy: old agent running;
+no adapter on the console's subnet); 3 console down (no reply within --timeout).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			dur := fs.Duration("duration", 0, "probe length")
 			iv := fs.Duration("interval", 0, "ping interval")
 			wait := fs.Duration("wait", 0, "unanswered after")
 			sil := fs.Duration("silence", 0, "silence threshold")
-			dest := fs.String("dest", "", "destination IP (default: the adapter subnet's directed broadcast)")
+			dest := fs.String("dest", "", "destination IP (default: data probe_dest)")
 			unicast := fs.Bool("unicast", false, "switch to unicast to console_ip after the first reply")
 			bind := fs.String("bind", "", "local adapter IP")
-			destPort := fs.Int("dest-port", 0, "destination port (default: the local port)")
+			destPort := fs.Int("dest-port", 0, "destination port (default: the console_port; for tests against a fake console)")
 			return func(c *Ctx, _ []string) int {
 				t, err := loadTimings()
 				if err != nil {
@@ -70,24 +72,22 @@ Exit codes: 0 probe finished; 1 failed (socket error); 2 refused (port 7720 busy
 					*v = d
 					return err
 				}
+				p := probeParams{Duration: *dur, Interval: *iv, Wait: *wait, Silence: *sil, Unicast: *unicast}
 				if err := errors.Join(
-					def(dur, func() (time.Duration, error) { return t.Seconds("probe_duration_s") }),
-					def(iv, func() (time.Duration, error) { return t.Millis("probe_interval_ms") }),
-					def(wait, func() (time.Duration, error) { return t.Millis("probe_reply_wait_ms") }),
-					def(sil, func() (time.Duration, error) { return t.Millis("probe_silence_ms") }),
+					def(&p.Duration, func() (time.Duration, error) { return t.Seconds("probe_duration_s") }),
+					def(&p.Interval, func() (time.Duration, error) { return t.Millis("probe_interval_ms") }),
+					def(&p.Wait, func() (time.Duration, error) { return t.Millis("probe_reply_wait_ms") }),
+					def(&p.Silence, func() (time.Duration, error) { return t.Millis("probe_silence_ms") }),
+					def(&p.HelloEvery, func() (time.Duration, error) { return t.Millis("probe_hello_ms") }),
+					def(&p.Drain, func() (time.Duration, error) { return t.Millis("probe_drain_ms") }),
 				); err != nil {
-					return c.Fail(err.Error())
-				}
-				helloEvery, err := t.Millis("probe_hello_ms")
-				if err != nil {
 					return c.Fail(err.Error())
 				}
 				port, err := t.Int("console_port")
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				timeout, err := c.DefaultTimeout()
-				if err != nil {
+				if p.Timeout, err = c.DefaultTimeout(); err != nil {
 					return c.Fail(err.Error())
 				}
 				cfg, err := loadConfig()
@@ -110,17 +110,25 @@ Exit codes: 0 probe finished; 1 failed (socket error); 2 refused (port 7720 busy
 				if err != nil {
 					return c.Refuse("no-adapter", err.Error(), nil)
 				}
-				dip := link.Broadcast
-				if *dest != "" {
-					if dip = net.ParseIP(*dest).To4(); dip == nil {
-						return c.Refuse("bad-ip", fmt.Sprintf("--dest %q is not an IPv4 address", *dest), nil)
+				d := *dest
+				if d == "" {
+					d = t["probe_dest"]
+				}
+				var dip net.IP
+				switch d {
+				case "console":
+					dip = cip
+				case "directed":
+					dip = link.Broadcast
+				default:
+					if dip = net.ParseIP(d).To4(); dip == nil {
+						return c.Refuse("bad-ip", fmt.Sprintf("destination %q is not an IPv4 address (data probe_dest or --dest)", d), nil)
 					}
 				}
-				b = link.Local.String()
 				if *destPort == 0 {
 					*destPort = port
 				}
-				conn, err := net.ListenPacket("udp4", net.JoinHostPort(b, strconv.Itoa(port)))
+				conn, err := net.ListenPacket("udp4", net.JoinHostPort(link.Local.String(), strconv.Itoa(port)))
 				if err != nil {
 					if isAddrInUse(err) {
 						return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: the old agent (xbox_agent.py) is probably running; the PM stops it before a probe", port), nil)
@@ -129,110 +137,17 @@ Exit codes: 0 probe finished; 1 failed (socket error); 2 refused (port 7720 busy
 				}
 				defer conn.Close()
 				to := &net.UDPAddr{IP: dip, Port: *destPort}
-
-				type rx struct {
-					at   time.Time
-					data []byte
-					from net.IP
+				if !c.JSON {
+					p.Progress = func(s string) { c.Errorf("%s\n", s) }
 				}
-				rxc := make(chan rx, 4096)
-				go func() {
-					buf := make([]byte, 2048)
-					for {
-						n, from, err := conn.ReadFrom(buf)
-						if err != nil {
-							if ne, ok := err.(net.Error); ok && ne.Timeout() {
-								continue
-							}
-							if errors.Is(err, net.ErrClosed) {
-								return
-							}
-							continue // Windows reports ICMP port-unreachable here; keep reading
-						}
-						pkt := rx{at: time.Now(), data: append([]byte(nil), buf[:n]...)}
-						if ua, ok := from.(*net.UDPAddr); ok {
-							pkt.from = ua.IP
-						}
-						select {
-						case rxc <- pkt:
-						default:
-						}
-					}
-				}()
-				send := func(p []byte) error { _, err := conn.WriteTo(p, to); return err }
-
-				// Phase 1: hello + ping until the first pong.
-				var first pongInfo
-				var t0 time.Time
-				deadline := time.Now().Add(timeout)
-				tick := time.NewTicker(helloEvery)
-				defer tick.Stop()
-				if err := errors.Join(send(helloPacket(cip)), send(pingPacket())); err != nil {
-					return c.Fail("send: " + err.Error())
+				rep, err := runProbe(conn, to, cip, p)
+				if errors.Is(err, errConsoleDown) {
+					c.Detail = "no reply"
+					return c.downResult(p.Timeout, cfg.ConsoleIP, fmt.Sprintf("%s:%d from %s (%s)", dip, *destPort, link.Local, link.Adapter))
 				}
-			phase1:
-				for {
-					select {
-					case p := <-rxc:
-						if info, ok := parsePong(p.data); ok {
-							first, t0 = info, p.at
-							if *unicast {
-								to.IP = cip
-							}
-							break phase1
-						}
-					case <-tick.C:
-						if time.Now().After(deadline) {
-							c.Detail = "no reply"
-							return c.downResult(timeout, cfg.ConsoleIP, fmt.Sprintf("%s:%d from %s (%s)", to.IP, *destPort, link.Local, link.Adapter))
-						}
-						_ = send(helloPacket(cip))
-						_ = send(pingPacket())
-					}
+				if err != nil {
+					return c.Fail(err.Error())
 				}
-
-				// Phase 2: one ping per interval, matched to replies in order.
-				var sent []sentPing
-				var got []gotPong
-				since := func(at time.Time) time.Duration { return at.Sub(t0) }
-				pingT := time.NewTicker(*iv)
-				defer pingT.Stop()
-				end := t0.Add(*dur)
-				drainUntil := end.Add(*wait)
-				lastNote := t0
-				if err := send(pingPacket()); err == nil {
-					sent = append(sent, sentPing{T: 0})
-				}
-				for {
-					select {
-					case p := <-rxc:
-						info, ok := parsePong(p.data)
-						if !ok {
-							continue
-						}
-						at := since(p.at)
-						g := gotPong{T: at, RTT: -1, pongInfo: info}
-						if i := matchPong(sent, at, *wait); i >= 0 {
-							sent[i].Matched = true
-							g.RTT = at - sent[i].T
-						}
-						got = append(got, g)
-					case now := <-pingT.C:
-						if now.Before(end) {
-							if err := send(pingPacket()); err == nil {
-								sent = append(sent, sentPing{T: since(now)})
-							}
-						} else if now.After(drainUntil) {
-							goto done
-						}
-						if !c.JSON && now.Sub(lastNote) >= time.Minute {
-							lastNote = now
-							c.Errorf("probe %s: %d pings, %d replies\n", since(now).Round(time.Second), len(sent), len(got))
-						}
-					}
-				}
-			done:
-				rep := analyze(sent, got, *dur, *sil, first)
 				c.Detail = fmt.Sprintf("sent=%d lost=%d longest_silence=%.1fs", rep.Sent, rep.Lost, rep.LongestS)
 				c.Emit(map[string]any{"ok": true, "report": rep}, rep.text())
 				return ExitOK
