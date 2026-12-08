@@ -6,7 +6,10 @@ Exact ID match (D-arch-16 never matches D-arch-160 or D-arch-16-b) over the body
 open and closed, read with `gh issue list --json` (or from a saved gh JSON file with --json: how the host test runs, no
 network). One line per match: `#N <title> (body|comment <url>): <the line>`. Exit 0 with matches, 1 with none.
 """
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import deploy_safety as DS                                    # win_flags(): no console window on Windows (#151)
 
 REPO = 'dust08-create/HaloCeHD'
 
@@ -31,7 +34,7 @@ def find(issues, decision_id):
 
 def fetch(repo):
     r = subprocess.run(['gh', 'issue', 'list', '-R', repo, '--state', 'all', '--limit', '2000',
-                        '--json', 'number,title,url,body,comments'], capture_output=True, text=True, encoding='utf-8')
+                        '--json', 'number,title,url,body,comments'], capture_output=True, text=True, encoding='utf-8', creationflags=DS.win_flags())
     if r.returncode != 0:
         sys.exit('decision.py: gh failed: ' + r.stderr.strip())
     return json.loads(r.stdout)
