@@ -681,6 +681,48 @@ fn missing_descriptions_are_not_drift_and_all_listed() {
     let _ = std::fs::remove_dir_all(&t);
 }
 
+/// #498: the rows printed for a missing description carry the routine's leading comment as the agent-text DRAFT and the
+/// owner-text placeholder; the two texts differ, the file is not written, and the rows pasted unchanged still fail.
+#[test]
+fn missing_description_rows_carry_the_leading_comment_as_a_draft() {
+    let t = copy_tree("draft");
+    let p = t.join("docs/codemap/descriptions.tsv");
+    let text = std::fs::read_to_string(&p).expect("descriptions.tsv");
+    let kept: Vec<&str> = text.lines().filter(|l| !l.starts_with("function:")).collect();
+    assert!(kept.len() < text.lines().count());
+    std::fs::write(&p, kept.join("\n") + "\n").expect("write");
+    let before = std::fs::read(&p).expect("read");
+    let o = check::check(&t);
+    let rows: Vec<&String> = o.lines.iter().filter(|l| l.trim_start().starts_with("function:")).collect();
+    assert!(!rows.is_empty(), "{}", o.lines.join("\n"));
+    assert!(o.lines.iter().any(|l| l.contains("write the OWNER text yourself")), "the field to write is named");
+    let drafted: Vec<&&String> = rows.iter().filter(|r| r.contains("DRAFT, rewrite: ")).collect();
+    assert!(!drafted.is_empty(), "some routine has a leading comment: {}", o.lines.join("\n"));
+    for r in &drafted {
+        let f: Vec<&str> = r.trim_start().split('\t').collect();
+        assert_eq!(f.len(), 4, "{r}");
+        assert_eq!(f[2], descr::PLACEHOLDERS[0], "the owner text stays the placeholder: {r}");
+        assert_ne!(f[2], f[3]);
+    }
+    assert_eq!(std::fs::read(&p).expect("read"), before, "the check never writes rows");
+    // an owner text written but the DRAFT kept as the agent text still fails
+    let d = drafted[0].trim_start().split('\t').collect::<Vec<_>>();
+    let half = format!("{}{}\t{}\tWrites the thing for the player.\t{}\n", kept.join("\n") + "\n", d[0], d[1], d[3]);
+    std::fs::write(&p, half).expect("write");
+    let o = check::check(&t);
+    assert!(o.lines.iter().any(|l| l.contains("unrewritten DRAFT description")), "{}", o.lines.join("\n"));
+    // pasting the printed rows unchanged still fails as placeholders
+    let mut pasted = kept.join("\n") + "\n";
+    for r in &rows {
+        pasted += r.trim_start();
+        pasted.push('\n');
+    }
+    std::fs::write(&p, pasted).expect("write");
+    let o = check::check(&t);
+    assert!(o.lines.iter().any(|l| l.contains("placeholder description: function:")), "{}", o.lines.join("\n"));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
 #[test]
 fn changed_caption_evidence_fails() {
     let mut figs = figures();
