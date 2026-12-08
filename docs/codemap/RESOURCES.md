@@ -318,52 +318,52 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/asm/46_sky.asm
 
 - **occ_sky_rc** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:391`; owner: `src/asm/46_sky.asm`; size/formula: <code>(8 * 4) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:393`; owner: `src/asm/46_sky.asm`; size/formula: <code>(8 * 4) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:308 sky_draw_hook (address; indirect access unknown)`
   - Writers (candidate): `src/asm/46_sky.asm:308 sky_draw_hook (address; indirect access unknown)`
 - **sky_quad** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:404`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (8) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:406`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (8) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:212 sky_probe`
   - Writers (candidate): none observed
 - **sky_ts** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:407`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:409`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:31 sky_decide (address; indirect access unknown)`
   - Writers (candidate): `src/asm/46_sky.asm:31 sky_decide (address; indirect access unknown)`
 - **sky_rects** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:411`; owner: `src/asm/46_sky.asm`; size/formula: <code>(SKY_G * 4) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:413`; owner: `src/asm/46_sky.asm`; size/formula: <code>(SKY_G * 4) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:101 sky_build_rects (address; indirect access unknown)`, `src/asm/46_sky.asm:308 sky_draw_hook (address; indirect access unknown)`
   - Writers (candidate): `src/asm/46_sky.asm:101 sky_build_rects (address; indirect access unknown)`, `src/asm/46_sky.asm:308 sky_draw_hook (address; indirect access unknown)`
 - **g_sky_tiles** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:415`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:417`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): `src/asm/46_sky.asm:31 sky_decide`
 - **g_sky_pend** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:426`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:428`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:31 sky_decide`
   - Writers (candidate): `src/asm/46_sky.asm:212 sky_probe`, `src/asm/46_sky.asm:31 sky_decide`
 - **g_sky_wait** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:429`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:431`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:212 sky_probe`
   - Writers (candidate): `src/asm/46_sky.asm:212 sky_probe`, `src/asm/46_sky.asm:31 sky_decide`
 - **g_sky_streak** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:432`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:434`; owner: `src/asm/46_sky.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:31 sky_decide`
   - Writers (candidate): `src/asm/46_sky.asm:31 sky_decide`
 - **sky_vis** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:435`; owner: `src/asm/46_sky.asm`; size/formula: <code>(SKY_G * SKY_G) * (1) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:437`; owner: `src/asm/46_sky.asm`; size/formula: <code>(SKY_G * SKY_G) * (1) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:101 sky_build_rects`
   - Writers (candidate): `src/asm/46_sky.asm:31 sky_decide`
 - **sky_need** — asm data;
-  - Allocation / declaration / doc: `src/asm/46_sky.asm:438`; owner: `src/asm/46_sky.asm`; size/formula: <code>(SKY_G * SKY_G) * (1) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/46_sky.asm:440`; owner: `src/asm/46_sky.asm`; size/formula: <code>(SKY_G * SKY_G) * (1) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/46_sky.asm:101 sky_build_rects`
   - Writers (candidate): `src/asm/46_sky.asm:101 sky_build_rects`
@@ -4709,7 +4709,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `s_ab_outl` at `src/asm/42_gov_glue_ab.asm:321` ((1) * (bytes('OUTLINE', 0)) * <span title="1 bytes">1 B</span>)
 - `s_ab_gov` at `src/asm/42_gov_glue_ab.asm:323` ((1) * (bytes('GOV', 0)) * <span title="1 bytes">1 B</span>)
 - `lsc_sbuf` at `src/asm/45_occ_glue.asm:2139` ((8 * 4) * (1) * <span title="4 bytes">4 B</span>)
-- `g_sky_tiles` at `src/asm/46_sky.asm:415` ((1) * (4) * <span title="4 bytes">4 B</span>)
+- `g_sky_tiles` at `src/asm/46_sky.asm:417` ((1) * (4) * <span title="4 bytes">4 B</span>)
 - `gm_set_names` at `src/asm/49_gpu_markers.asm:238` ((1) * (8) * <span title="4 bytes">4 B</span>)
 - `s_gms0` at `src/asm/49_gpu_markers.asm:239` ((1) * (bytes('ALL', 0)) * <span title="1 bytes">1 B</span>)
 - `s_gms1` at `src/asm/49_gpu_markers.asm:240` ((1) * (bytes('OLD', 0)) * <span title="1 bytes">1 B</span>)

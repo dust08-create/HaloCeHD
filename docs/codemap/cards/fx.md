@@ -3,7 +3,7 @@
 Reduce unnecessary light shading through conservative scissor bounds (`lgt_rdraw`). Measure sky visibility and skip covered sky work (`sky_probe`); Preserve stock appearance while avoiding work outside contributing pixels.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="3281 bytes">3.2 KB</span> (includes alignment).
+Release cave: <span title="3289 bytes">3.21 KB</span> (includes alignment).
 
 ## Routines
 
@@ -28,7 +28,7 @@ Release cave: <span title="3281 bytes">3.2 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: culler (7).
+Calls: culler (9).
 Called by: culler (3), gpu (2).
 
 ## Buffers and lifetime

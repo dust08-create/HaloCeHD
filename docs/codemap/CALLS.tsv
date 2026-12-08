@@ -1411,7 +1411,7 @@ occ_shadow	vt_mark
 occ_shadow	vt_recent
 occ_shadow_gate	occ_shadow
 occ_shadow_gate	shd_lod_skip
-occ_sky_peek	skc_hit
+occ_sky_get	occ_sky_tiles
 occ_sky_rects	clampi
 occ_sky_tiles	occ_sky_rects
 occ_sky_tiles	skc_hit
@@ -3057,7 +3057,9 @@ shot_fail	bc_add
 shot_gpu_copy	fb_pool_alloc
 shot_gpu_copy	gpu_idle
 sky_decide	sky_build_rects
-sky_draw_hook	occ_sky_peek
+sky_draw_hook	occ_sky_get
+sky_draw_hook	occ_xrest
+sky_draw_hook	occ_xsave
 sky_draw_hook	scis_n
 slow_rpt	telem_burn_pt
 sls_lutdone	sls_key
