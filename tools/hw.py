@@ -3788,6 +3788,35 @@ def _deathless_handback():
 LOAD_SETTLE_S = 6                                  # #480: real s after a level load before the core-load: `to_game ;; wait-map ;; sleep 6` is the working recipe (job 409-hwD died without the 6 s)
 
 
+ZOOM_BUTTON, ZOOM_PRESS_MAX = 'R3', 6          # #558: the in-game zoom press (Halo CE default pad: right stick click; read back after every press, so a remapped pad is reported, not assumed)
+
+
+def _weapon_state(local=0):
+    """#558: the held weapon and its zoom level of local player `local`, read only (about 6 peeks). The RE ledger chains: unit handle = dword at [PCONTROL] + 0x10 + 0x40 * local,
+    zoom = s16 at +0x24 of that entry (-1 = not zoomed), unit object +0x2A2 = held slot (s16, -1 none), +0x2A8 + 4 * slot = weapon object handle, weapon object dword +0 = the weapon's tag id.
+    Returns {'weapon': tag id or None, 'slot': s16, 'zoom': s16} (weapon None when no unit or empty hand; slot / zoom None when there is no unit)."""
+    c = _u32(PCONTROL)
+    if not c: raise HwError('weapon state: no player control globals [0x%X] (not in a game)' % PCONTROL)
+    e = _peek(c + 0x10 + 0x40 * int(local), 0x28); u, zoom = struct.unpack_from('<I', e)[0], struct.unpack_from('<h', e, 0x24)[0]
+    if u == 0xFFFFFFFF: return {'weapon': None, 'slot': None, 'zoom': None}
+    o, _ = _object(u); ub = _peek(o + 0x2A2, 0x2A8 + 16 - 0x2A2); slot = struct.unpack_from('<h', ub)[0]
+    if not 0 <= slot < 4: return {'weapon': None, 'slot': slot, 'zoom': zoom}
+    wh = struct.unpack_from('<I', ub, 6 + 4 * slot)[0]
+    if wh == 0xFFFFFFFF: return {'weapon': None, 'slot': slot, 'zoom': zoom}
+    wo, _ = _object(wh, 'weapon')
+    return {'weapon': _u32(wo), 'slot': slot, 'zoom': zoom}
+
+
+def _restore_zoom(want, now):
+    """#558: step the zoom from `now` to `want` with the in-game zoom button (one press, then read back; the level cycles -1, 0 .. count-1, -1; a held-zoom weapon or a
+    remapped pad leaves it unchanged = stop and report). Returns {'zoom': level read last, 'presses': n, 'ok': bool, 'state': the last weapon state}"""
+    n = 0
+    while now['zoom'] != want and n < ZOOM_PRESS_MAX:
+        press(ZOOM_BUTTON, 3, 6); n += 1; before = now['zoom']; now = _weapon_state()
+        if now['zoom'] == before: break
+    return {'zoom': now['zoom'], 'presses': n, 'ok': now['zoom'] == want, 'state': now}
+
+
 def scene_prepare(name, sc=None, paused_load=False, current_state=None, via='auto', deathless=True):
     """Prepare a job's saved scene from any screen/map, retrying one confirmed core-load failure.
     Prefer agent/hw_scenes.json's map/difficulty/pose; sc supplies legacy sweep defaults.
@@ -3883,8 +3912,23 @@ def scene_load(name, expect=None, tol=0.01, deathless=True):
             now = bool(_snap().get('paused'))
             if now != rec['paused']: notes.append('scene %s was saved %s but the game is %s after the load' % (n, 'paused' if rec['paused'] else 'running', 'paused' if now else 'running'))
         except HwError as e: notes.append('paused state not checked: %s' % str(e)[:80])
+    w = None
+    if rec and rec.get('zoom') is not None:                                        # #558: the held weapon and its zoom (an older scene has no keys: not checked)
+        try:
+            now = _weapon_state(); same = (rec.get('weapon'), rec.get('slot')) == (now['weapon'], now['slot'])
+            w = {'saved': {k: rec.get(k) for k in ('weapon', 'slot', 'zoom')}, 'now': now, 'match': same and now['zoom'] == rec['zoom']}
+            if not same: notes.append('scene %s: weapon saved id %s slot %s, now id %s slot %s (not restored: no safe weapon switch)' % (n, rec.get('weapon'), rec.get('slot'), now['weapon'], now['slot']))
+            elif now['zoom'] != rec['zoom']:
+                notes.append('scene %s: zoom saved %s, now %s' % (n, rec['zoom'], now['zoom']))
+                if bool(_snap().get('paused')): notes.append('zoom not restored: the game is paused (the zoom press needs running ticks)')
+                else:
+                    z = _restore_zoom(rec['zoom'], now); w['now'] = z.pop('state'); w['zoom_restore'] = z; w['match'] = z['ok']
+                    notes.append('zoom restored to %s with %d press(es)' % (rec['zoom'], z['presses']) if z['ok'] else
+                                 'zoom NOT restored: level %s after %d press(es) of %s (wanted %s)' % (z['zoom'], z['presses'], ZOOM_BUTTON, rec['zoom']))
+        except HwError as e: w = {'error': str(e)[:120]}; notes.append('weapon / zoom not checked: %s' % str(e)[:80])
     out = dict(L, scene=n, file='D:\\' + fn, copy={'seconds': cp['seconds'], 'bytes': cp.get('value'), 'via': cp.get('via')}, verified=verified)
     if deathless: out['deathless'] = set_deathless(True)   # again after the load: the core may carry the old byte
+    if w is not None: out['weapon'] = w
     out['notes'] = list(out.get('notes') or []) + notes
     log('hw', 'scene_load', {'name': n, 'expect': expect}, out); return out
 
@@ -3915,6 +3959,8 @@ def scene_save(name, overwrite=False, from_slot=False):
             raise HwError('scene-save: the console reported the copy done, but D:\\%s is %s in the listing (want 0x%X B)' % (fn, 'missing' if size2 is None else '%d B' % size2, CORE_SIZE))
     rec = {k: c.get(k) for k in ('map', 'build', 'difficulty', 'pos', 'yaw', 'pitch')}; rec.update(owner=OWNER, t=iso(time.time()))
     rec['paused'] = bool(v.get('paused'))                                  # #531 (#487 S6): the game state the scene was saved in (the pong ticks flat = game_speed 0, _snap; not read from the console again)
+    try: ws = _weapon_state(); rec.update(weapon=ws['weapon'], slot=ws['slot'], zoom=ws['zoom'])   # #558: the held weapon (tag id) + slot + zoom level of the live game (also for from_slot)
+    except HwError as e: rec['weapon_note'] = str(e)[:80]
     _scenes_set(n, rec)
     out = {'scene': n, 'file': 'D:\\' + fn, 'size': size2, 'replaced': size is not None, 'copy': {'seconds': cp['seconds'], 'bytes': cp.get('value'), 'via': cp.get('via')}, 'record': rec}
     log('hw', 'scene_save', {'name': n, 'overwrite': overwrite}, out); return out
