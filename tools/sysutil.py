@@ -175,7 +175,6 @@ def tool(kind):
         dirs.append(os.path.join(d, 'toolchain', 'bin')); up = os.path.dirname(d)
         if up == d: break
         d = up
-    dirs.append(r'C:\h720\toolchain\bin')
     for d in dirs:
         for prefix in ('i686-elf-', 'i386-elf-'):
             f = os.path.join(d, prefix + bare + '.exe')
