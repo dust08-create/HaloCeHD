@@ -180,9 +180,9 @@
     "label": "default-on in release \u00b7 g_occ_on=2",
     "citations": [
       {
-        "file": "src/asm/45_occ_glue.asm",
-        "line": 1064,
-        "text": "g_occ_on:    db 2                             ; 0 off, 1 cull, 2 cull + partial scissor",
+        "file": "src/occ_cull.c",
+        "line": 250,
+        "text": "u8 g_occ_on = 2;                                  /* 0 off, 1 cull, 2 cull + partial scissor (asm readers: 45_occ_glue, 46_sky, 61_stats, 62_telem) */",
         "symbol": "g_occ_on"
       }
     ]
