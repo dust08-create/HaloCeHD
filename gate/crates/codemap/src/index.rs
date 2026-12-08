@@ -214,7 +214,15 @@ impl Index {
 /// Blank every character except newlines, one space per byte.
 #[must_use]
 pub fn blank(s: &str) -> String {
-    s.chars().map(|c| if c == '\n' { "\n".to_owned() } else { " ".repeat(c.len_utf8()) }).collect()
+    let mut o = String::with_capacity(s.len());
+    for c in s.chars() {
+        if c == '\n' {
+            o.push('\n');
+        } else {
+            o.extend(std::iter::repeat_n(' ', c.len_utf8()));
+        }
+    }
+    o
 }
 
 /// `masked(text)`: comments and literals blanked, positions and newlines kept.
@@ -571,7 +579,7 @@ fn c_scan(rel: &str, text: &str) -> (Vec<Sym>, Vec<Glob>) {
 }
 
 fn blank_all(line: &str) -> String {
-    line.chars().map(|c| " ".repeat(c.len_utf8())).collect()
+    " ".repeat(line.len())
 }
 
 /// `asm_scan(rel, text)`.
@@ -837,6 +845,14 @@ pub fn fnmatch(name: &str, pat: &str) -> bool {
                 None => i < n.len() && n[i] == '[' && go(n, p, i + 1, j + 1),
             },
             c => i < n.len() && n[i] == c && go(n, p, i + 1, j + 1),
+        }
+    }
+    // the two shapes the module globs take, without the backtracking matcher: a literal, and a literal then one `*`
+    if !pat.contains(['?', '[']) {
+        match pat.find('*') {
+            None => return name == pat,
+            Some(i) if i + 1 == pat.len() => return name.starts_with(&pat[..i]),
+            Some(_) => {}
         }
     }
     let n: Vec<char> = name.chars().collect();

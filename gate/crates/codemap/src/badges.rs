@@ -42,13 +42,14 @@ pub fn ordered_names(mask: u8) -> Vec<String> {
 #[derive(Debug, Clone, Default)]
 pub struct Badges {
     pub files: HashMap<String, u8>,
-    pub lines: HashMap<(String, usize), u8>,
+    /// file -> the flavour bits of each line, indexed by the 1-based line number (slot 0 is unused; a line past the end has none)
+    pub lines: HashMap<String, Vec<u8>>,
 }
 
 impl Badges {
     #[must_use]
     pub fn line(&self, file: &str, line: usize) -> u8 {
-        self.lines.get(&(file.to_owned(), line)).copied().unwrap_or(0)
+        self.lines.get(file).and_then(|v| v.get(line)).copied().unwrap_or(0)
     }
     #[must_use]
     pub fn file(&self, file: &str) -> u8 {
@@ -405,6 +406,8 @@ impl Walk<'_> {
         let dir = re!(r"^\s*[#%](ifdef|ifndef|if|elifdef|elifndef|elif|else|endif)\b\s*(.*)");
         let mut stack: Vec<(bool, bool)> = Vec::new();
         let mut on = true;
+        // this file's line marks, taken out of the table while it is walked (an include never re-enters a file of the trail)
+        let mut per_line: Option<Vec<u8>> = None;
         let parent = path.rfind('/').map_or("", |i| &path[..i]);
         for (ln0, line) in py::splitlines(&f.text).iter().enumerate() {
             let ln = ln0 + 1;
@@ -437,7 +440,11 @@ impl Walk<'_> {
             if !on {
                 continue;
             }
-            *self.out.lines.entry((path.to_owned(), ln)).or_default() |= self.bit;
+            let marks = per_line.get_or_insert_with(|| std::mem::take(self.out.lines.entry(path.to_owned()).or_default()));
+            if marks.len() <= ln {
+                marks.resize(ln + 1, 0);
+            }
+            marks[ln] |= self.bit;
             if let Some(inc) = re!(r#"^\s*[#%]include\s+"([^"]+)""#).captures(line) {
                 let target = normpath(&join(parent, &inc[1]));
                 if self.ix.files.contains_key(&target) {
@@ -458,6 +465,9 @@ impl Walk<'_> {
             if let Some(u) = re!(r"^\s*[#%]undef\s+(\w+)").captures(line) {
                 env.remove(&u[1]);
             }
+        }
+        if let Some(v) = per_line {
+            self.out.lines.insert(path.to_owned(), v);
         }
         Ok(())
     }

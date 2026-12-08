@@ -87,9 +87,13 @@ class OtherJobsRefuseToo(Base):
 class SceneLoadFromMenu(Base):
     def test_scene_prepare_from_the_menu_loads_the_scenes_map_itself_then_settles_then_loads_the_scene(s):
         calls = []
+        me = threading.get_ident(); real_sleep = time.sleep
+        def own_sleep(t):                                                         # only this thread's naps are recorded; other threads (the later() timers) get the real sleep
+            if threading.get_ident() == me: calls.append(('sleep', t))
+            else: real_sleep(t)
         with mock.patch.object(hw, 'to_game', lambda m, d, **k: calls.append(('to_game', m, d, k.get('via')))), \
              mock.patch.object(hw, 'scene_load', lambda *a, **k: calls.append(('scene_load', a[0])) or {'ok': 1}), \
-             mock.patch.object(hw.time, 'sleep', lambda t: calls.append(('sleep', t))):
+             mock.patch.object(hw.time, 'sleep', own_sleep):
             r = hw.scene_prepare('battle1', current_state={'screen': 'menu', 'map': 'ui'})
         s.assertEqual(calls, [('to_game', 'c40', 'normal', 'auto'), ('sleep', 6), ('scene_load', 'battle1')])
         s.assertEqual(r['map'], 'c40'); s.assertEqual(r['loads'], 2)
