@@ -307,7 +307,8 @@ pub fn derive(
             definition_files = ix
                 .files
                 .iter()
-                .filter(|(f, v)| f.starts_with("src/") && *f != file && r.is_match(&v.text))
+                // every alternative of the pattern spells the entry or the stripped name, so a file without either is skipped unscanned
+                .filter(|(f, v)| f.starts_with("src/") && *f != file && (v.text.contains(&entry) || v.text.contains(&stripped)) && r.is_match(&v.text))
                 .map(|(f, _)| f.as_str())
                 .collect();
         }
@@ -336,7 +337,7 @@ pub fn derive(
             let pat = format!(r"(?m)^\s*(\w+)\s+({}\s*,[^;\n]+)", regex::escape(&entry));
             let r = regex::Regex::new(&pat).map_err(|e| e.to_string())?;
             for (f, v) in &ix.files {
-                if !f.starts_with("src/") || f == file {
+                if !f.starts_with("src/") || f == file || !v.text.contains(&entry) {
                     continue;
                 }
                 for call in r.captures_iter(&v.text) {

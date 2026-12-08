@@ -52,7 +52,7 @@ fn page_data(ix: Index, items: Items, descs: Vec<Desc>, desc_at: HashMap<String,
             links.push(("overview".into(), r.id.clone()));
         }
     }
-    let shape = shape::synthesize(&ix, &items, &recs, &av, &flow, &views, &builder)?;
+    let shape = shape::synthesize(&ix, &items, &recs, &av, &flow, &views, &builder, &sizes)?;
     Ok(Data { ix, items, descs, desc_at, flow, builder, badges: av, recs, links, views, shape })
 }
 
@@ -303,6 +303,7 @@ pub fn verify_links<S: std::hash::BuildHasher>(d: &Data, hrefs: &[String], ids: 
         links.push(format!("phase:{}", e.get("to").str()));
     }
     links.extend(model::view_references(&d.views));
+    let mut line_counts: HashMap<&str, usize> = HashMap::new();
     for r in &d.recs.list {
         links.extend(r.children.iter().chain(&r.callers).chain(&r.callees).cloned());
         if let Some(p) = &r.parent {
@@ -311,7 +312,7 @@ pub fn verify_links<S: std::hash::BuildHasher>(d: &Data, hrefs: &[String], ids: 
         if r.kind == "function"
             && let Some(f) = &r.file
         {
-            let n = sources(f).map(|t| py::splitlines(t).len());
+            let n = sources(f).map(|t| *line_counts.entry(f.as_str()).or_insert_with(|| py::splitlines(t).len()));
             if !n.is_some_and(|n| 1 <= r.line && r.line <= r.end && r.end <= n) {
                 return Err(format!("missing/truncated source: {}", r.id));
             }

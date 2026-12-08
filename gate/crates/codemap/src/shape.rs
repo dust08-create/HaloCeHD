@@ -320,6 +320,7 @@ fn cited(lines: &[String], r: &Value) -> bool {
 /// A malformed address (Python's `int(x, 16)` raises).
 pub fn validate_figures(ix: &Index, figures: &[(String, Value)]) -> Result<Vec<String>, String> {
     let mut errors = Vec::new();
+    let mut read_once: HashMap<String, (Vec<String>, String)> = HashMap::new();
     for (module, spec) in figures {
         let mut extra: Vec<&Value> = spec.get("state").get("citations").arr().iter().collect();
         for cost in spec.get("costs").arr() {
@@ -365,11 +366,14 @@ pub fn validate_figures(ix: &Index, figures: &[(String, Value)]) -> Result<Vec<S
             }
             for r in refs {
                 let path = r.get("file").str();
-                let lines = lines_of(&ix.root, path);
-                if !cited(&lines, r) {
+                let (lines, joined) = read_once.entry(path.to_owned()).or_insert_with(|| {
+                    let lines = lines_of(&ix.root, path);
+                    let joined = lines.join("\n");
+                    (lines, joined)
+                });
+                if !cited(lines, r) {
                     errors.push(format!("stale figure citation: {module} {}", r.repr()));
                 }
-                let joined = lines.join("\n");
                 if let Some(sym) = r.get("symbol").as_str().filter(|s| !s.is_empty()) {
                     let defined_here = ix.by_name.get(sym).is_some_and(|v| v.iter().any(|&i| ix.symbols[i].file == path));
                     if !defined_here {
@@ -536,6 +540,7 @@ pub fn controls(ix: &Index, av: &Badges, modules: &[(String, Vec<String>)]) -> V
         }
     }
     let mut rows: Vec<(Knob, Vec<String>)> = Vec::new();
+    let mut by_file: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let explicit_re = re!(r"(?i)knob|poke|A/B|default|toggle|option|override|tuning|enabled|[01]\s*[=:]?\s*(?:off|on)|0\s*=|1\s*=");
     let suffix_re = re!(r"_(?:st|stat|bytes|count|fail|peak|cur|last|gen|cyc|sum|ptr|base|end|va|lv|us)$");
@@ -546,7 +551,8 @@ pub fn controls(ix: &Index, av: &Badges, modules: &[(String, Vec<String>)]) -> V
         if EXCLUDED.contains(&g.name.as_str()) || seen.contains(&g.name) {
             continue;
         }
-        let text = py::splitlines(&ix.files[&g.file].text).get(g.line.wrapping_sub(1)).map_or_else(String::new, |s| (*s).to_owned());
+        let file_lines = by_file.entry(g.file.as_str()).or_insert_with(|| py::splitlines(&ix.files[&g.file].text));
+        let text = file_lines.get(g.line.wrapping_sub(1)).map_or_else(String::new, |s| (*s).to_owned());
         let (note, code) = if g.file.ends_with(".asm") {
             text.find(';').map_or((String::new(), text.clone()), |p| (py::strip(&text[p + 1..]).to_owned(), text[..p].to_owned()))
         } else if let Some(c) = re!(r"/\*(.*?)\*/|/\*(.*)|//(.*)").captures(&text) {
@@ -729,6 +735,7 @@ fn verification(doc: &str) -> &'static str {
 }
 
 /// `synthesize(index, items, records, availability, flow, views)`; the flow and size facts reach it through `views`.
+/// `evaluator` is the `Sizes` of `ix` the caller already built (building it reads every source file).
 ///
 /// # Errors
 /// Any gate error (stale figures, attribution, capacity, digest, coverage), joined as Python's ValueError.
@@ -740,6 +747,7 @@ pub fn synthesize(
     flow: &Value,
     views: &Views,
     builder: &Builder,
+    evaluator: &Sizes,
 ) -> Result<Shape, String> {
     let root = &ix.root;
     let modules = crate::descr::modules(root)?;
@@ -785,7 +793,6 @@ pub fn synthesize(
         }
     }
     let hook_facts = hooks::read_hooks(root)?;
-    let evaluator = Sizes::new(ix);
     let mut ledger: HashMap<i128, String> = HashMap::new();
     for (a, row) in model::ledger(root)? {
         ledger.insert(a, row.get("name").cloned().unwrap_or_default());
@@ -838,6 +845,8 @@ pub fn synthesize(
             *release_bytes.entry((f, p)).or_default() += s.bytes;
         }
     }
+    let mut owners: HashMap<&str, Option<&str>> = HashMap::new();
+    let mut sizeof_eq: HashMap<&str, Vec<(String, String)>> = HashMap::new();
     let mut result = Vec::new();
     let mut full_modules: Vec<(String, Value)> = Vec::new();
     for (module, fig) in &figures {
@@ -871,20 +880,26 @@ pub fn synthesize(
         let buffers: Vec<&crate::model::MemRow> = views.memory.iter().filter(|r| r.module == *module).collect();
         let mut state_buffers = Vec::new();
         for g in &ix.globals {
-            if owner(&g.file, &modules) != Some(module.as_str()) || !g.dims.is_empty() {
+            let who = *owners.entry(g.file.as_str()).or_insert_with(|| owner(&g.file, &modules));
+            if who != Some(module.as_str()) || !g.dims.is_empty() {
                 continue;
             }
             let typ = g.typ.replace("static ", "").replace("const ", "");
             let typ = py::strip(&typ);
-            let pat = format!(r"sizeof\(\s*(?:{}|{})\s*\)\s*==\s*(\d+)[uU]?", regex::escape(typ), regex::escape(&g.name));
             let text = &ix.files[&g.file].text;
-            if let Some(c) = regex::Regex::new(&pat).ok().and_then(|r| r.captures(text)) {
-                state_buffers.push(StateBuffer {
-                    name: g.name.clone(),
-                    bytes: c[1].parse().unwrap_or(0),
-                    file: g.file.clone(),
-                    line: g.line,
+            let found = if typ.is_empty() || typ.contains(')') {
+                // a type the one-scan table cannot represent: the pattern per global
+                let pat = format!(r"sizeof\(\s*(?:{}|{})\s*\)\s*==\s*(\d+)[uU]?", regex::escape(typ), regex::escape(&g.name));
+                regex::Regex::new(&pat).ok().and_then(|r| r.captures(text).map(|c| c[1].to_owned()))
+            } else {
+                // every `sizeof(X) == N` of the file once (the first whose X is the type or the name is the match)
+                let table = sizeof_eq.entry(g.file.as_str()).or_insert_with(|| {
+                    re!(r"sizeof\(\s*([^)]*?)\s*\)\s*==\s*(\d+)[uU]?").captures_iter(text).map(|c| (c[1].to_owned(), c[2].to_owned())).collect()
                 });
+                table.iter().find(|(x, _)| x.as_str() == typ || *x == g.name).map(|(_, n)| n.clone())
+            };
+            if let Some(n) = found {
+                state_buffers.push(StateBuffer { name: g.name.clone(), bytes: n.parse().unwrap_or(0), file: g.file.clone(), line: g.line });
             }
         }
         let built: BTreeSet<String> = functions.iter().flat_map(|(k, _)| recs.badges(k)).collect();

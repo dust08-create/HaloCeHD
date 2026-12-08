@@ -749,6 +749,7 @@ pub fn build_views(ix: &Index, items: &Items, recs: &mut Records, av: &Badges, f
         r"(?i)alloc|CreateTexture|Create.*Surface|CreateRenderTarget|SetRenderTarget|setrt|Clear|clrfix|CopyRects|copyrect|free|release|gsurf_bind|rt_bind|rt_set|SetTexture|memset"
     );
     let mut operations: Vec<Op> = Vec::new();
+    let mut lines_of: HashMap<&str, Vec<&str>> = HashMap::new();
     for (source, sites) in &sites_by_id {
         let Some(it) = items.get(source) else { continue };
         let Raw::Func(si) = it.raw else { continue };
@@ -762,7 +763,7 @@ pub fn build_views(ix: &Index, items: &Items, recs: &mut Records, av: &Badges, f
                 .filter(|(_, _, o)| !offs.contains(o))
                 .map(|(n, l, _)| (l, source.clone(), format!("{n} (unresolved call target)"))),
         );
-        let text = py::splitlines(&ix.files[&raw.file].text);
+        let text = &*lines_of.entry(raw.file.as_str()).or_insert_with(|| py::splitlines(&ix.files[&raw.file].text));
         for (line, target, name) in cands {
             if !op_re.is_match(&name) {
                 continue;
