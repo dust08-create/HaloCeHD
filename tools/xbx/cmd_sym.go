@@ -87,7 +87,11 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					}
 					if len(r.Hits) == 0 {
 						code = ExitFailed
-						fmt.Fprintf(&b, "%s: no match\n", q)
+						if strings.HasPrefix(strings.ToLower(q), "0x") {
+							fmt.Fprintf(&b, "%s: no symbol within %d bytes below it\n", q, maxGap)
+						} else {
+							fmt.Fprintf(&b, "%s: no match\n", q)
+						}
 					}
 					for _, h := range r.Hits {
 						if strings.HasPrefix(strings.ToLower(q), "0x") {
