@@ -1099,11 +1099,11 @@ label zoom_vsc_hook	1
 lines src/asm/00_header.asm	255
 lines src/asm/10_core_hooks.asm	932
 lines src/asm/11_patch_table.asm	382
-lines src/asm/20_menu.asm	85
-lines src/asm/30_res_modes.asm	756
+lines src/asm/20_menu.asm	68
+lines src/asm/30_res_modes.asm	724
 lines src/asm/31_present_pacing.asm	405
 lines src/asm/32_res_switch.asm	385
-lines src/asm/33_dyn_res.asm	417
+lines src/asm/33_dyn_res.asm	410
 lines src/asm/34_msaa_resolve.asm	148
 lines src/asm/35_hybrid_480w.asm	120
 lines src/asm/36_tex_filter.asm	106

@@ -129,3 +129,4 @@ rate_step	fixed	-	#330 rating build only (H720_RATE, owner-test playtest): the o
 rate_n	fixed	-	#330 rating build only: the rated lever's max step (read-only)
 ov_rel	fixed	-	S5c (#351): a poke of 1 on a dev image builds the stats page as the release tier does, for the hardware cost measurement; text only, no frame-cost effect
 ov_hint	fixed	-	#465 (D-arch-150): ticks left of the BACK+DOWN stats hint line (4 at a level change, one per 1 s page build); text only, no frame-cost effect
+set_dyn	fixed	-	the map type's DYNAMIC RES choice (ui_map_pick, #513): an owner setting copied per map change, not a governor lever
