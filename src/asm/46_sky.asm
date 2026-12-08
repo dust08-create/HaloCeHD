@@ -314,14 +314,12 @@ sky_draw_hook:
     test    byte [g_popts_eff], POPT_SKY
     jz      .a4
     pushad
-    call    occ_xsave
     mov     eax, [D3D_DEV_PTR]
     add     eax, 0xB00
     push    occ_sky_rc
     push    eax
-    call    OCC_occ_sky_rects
+    call    OCC_occ_sky_peek
     add     esp, 8
-    call    occ_xrest
     mov     [occ_sky_res], eax                ; NOT in EAX - 0xA26B0 takes
     popad                                     ; EAX (and ECX) as inputs (crash 0xB5B7D)
     cmp     dword [occ_sky_res], 0
