@@ -107,16 +107,60 @@ class LaunchGuard(unittest.TestCase):
         A.c_launch_net({'name': 'dev.xbe'}); A.c_launch_net({'name': 'good.xbe'})
         self.assertEqual(len(self.sent), 2)
 
-    def test_missing_empty_and_torn_record_files_refuse_dev_xbe_but_not_good_xbe(self):
+    def console_with(self, files):
+        """a console holding D:\<name> = bytes: only the 'G' read (console_get1) is replaced; console_identity / console_probe / the known-build match are the real ones"""
+        def get1(name, off, timeout=None, tries=None):
+            b = files.get(name)
+            return None if b is None else (len(b), 0, b[off:off + 1024])
+        return mock.patch.object(A, 'console_get1', get1)
+
+    def builds(self, tags=('tgood',), sizes=None):
+        d = tempfile.mkdtemp(prefix='b494_'); os.makedirs(os.path.join(d, 'builds'))
+        for t in tags:
+            data = (t.encode() * 3000)[:3000 + len(t)]
+            open(os.path.join(d, 'builds', t + '.xbe'), 'wb').write(data); json.dump({'tag': t}, open(os.path.join(d, 'builds', t + '.json'), 'w'))
+        return d
+    def xbe(self, t): return (t.encode() * 3000)[:3000 + len(t)]
+
+    def test_no_record_dev_xbe_is_seeded_only_from_a_known_build_on_the_console(self):
+        mod = self.builds(('tgood', 'tother'))
         for label, content in (('missing', None), ('empty', ''), ('torn', '{"dev.xbe": {"crc": "0x1", "verif'), ('not an object', '[1]')):
-            with self.subTest(label):
+            with self.subTest(label), mock.patch.object(A, 'MOD', mod):
                 try: os.remove(A.UPSTATE)
                 except OSError: pass
                 if content is not None: open(A.UPSTATE, 'w').write(content)
-                self.assertIsNone(A.upload_state())
+                self.assertIsNone(A.upload_state()) if content is not None else None
                 del self.sent[:]
-                with self.assertRaises(DS.Unsafe): A.c_launch_net({'name': 'dev.xbe'})
-                self.assertEqual(self.sent, []); A.c_launch_net({'name': 'good.xbe'}); self.assertEqual(len(self.sent), 1)
+                with self.console_with({'dev.xbe': self.xbe('tgood')}): A.c_launch_net({'name': 'dev.xbe'})          # byte-identical to a known build: launches, and is recorded
+                self.assertEqual(len(self.sent), 1); self.assertTrue(A.upload_state()['dev.xbe']['verified'])
+                with self.console_with({}): A.c_launch_net({'name': 'dev.xbe'})                                          # the record now stands: no console read needed
+                self.assertEqual(len(self.sent), 2)
+
+    def test_a_cut_off_or_unknown_dev_xbe_with_no_record_is_refused_naming_the_fix(self):
+        mod = self.builds(('tgood',))
+        for label, held in (('upload cut off (shorter)', self.xbe('tgood')[:-1000]), ('same size, other bytes', b'z' * len(self.xbe('tgood'))), ('unreadable', None)):
+            with self.subTest(label), mock.patch.object(A, 'MOD', mod):
+                try: os.remove(A.UPSTATE)
+                except OSError: pass
+                del self.sent[:]
+                with self.console_with({} if held is None else {'dev.xbe': held}), mock.patch.object(A, 'download_or_release', side_effect=RuntimeError('cannot read')):
+                    with self.assertRaises(DS.Unsafe) as c: A.c_launch_net({'name': 'dev.xbe'})
+                self.assertIn('deploy a known good build', str(c.exception)); self.assertEqual(self.sent, []); self.assertFalse(os.path.exists(A.UPSTATE))
+
+    def test_a_banned_build_on_the_console_is_not_seeded(self):
+        mod = self.builds(tuple(DS.BANNED_BUILDS))
+        with mock.patch.object(A, 'MOD', mod), self.console_with({'dev.xbe': self.xbe(next(iter(DS.BANNED_BUILDS)))}):
+            with self.assertRaises(DS.Unsafe) as c: A.c_launch_net({'name': 'dev.xbe'})
+        self.assertIn('banned', str(c.exception)); self.assertEqual(self.sent, [])
+
+    def test_an_unverified_record_is_not_overridden_by_the_console_check(self):
+        mod = self.builds(('tgood',)); A.set_upload_state('dev.xbe', 1, False)
+        with mock.patch.object(A, 'MOD', mod), self.console_with({'dev.xbe': self.xbe('tgood')}):
+            with self.assertRaises(DS.Unsafe) as c: A.c_launch_net({'name': 'dev.xbe'})
+        self.assertIn('never verified', str(c.exception))
+
+    def test_good_xbe_without_a_record_launches(self):
+        A.c_launch_net({'name': 'good.xbe'}); self.assertEqual(len(self.sent), 1)
 
     def test_record_written_by_tmp_and_replace(self):
         with mock.patch('os.replace', wraps=os.replace) as rp: A.set_upload_state('dev.xbe', 1, True)

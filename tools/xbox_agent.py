@@ -667,8 +667,19 @@ def keep_good(name, timeout=30):
     try: m, via, st, val = NET.fileq.get(timeout=timeout)
     except queue.Empty: return {'reply': False}
     return {'reply': True, 'status': st, 'value': '0x%x' % val, 'via': via}
+def seed_dev_record(name):
+    """#494: dev.xbe has no upload record (fresh state folder, first run after this change, an unreadable record file). Not trusted: the console's own file is identified (console_identity: size + last
+    chunk, else the whole-file crc) and recorded VERIFIED only when it is byte-identical to a known, not banned build (builds/<tag>.xbe + .json). Returns None when seeded, else the refusal text.
+    A dev.xbe whose upload was cut off (the 12-07 17:28 incident) matches no known build and stays refused. Once per agent life in practice: the record then exists."""
+    crc, tag, why = console_identity(name)
+    if crc is None or not tag:
+        return 'D:/%s has no upload record and is not any known build (%s): not launching; deploy a known good build (ensure_build) first' % (name, why or 'unknown')
+    banned = DS.banned_crcs(os.path.join(MOD, 'builds'))
+    if crc in banned: return 'D:/%s has no upload record and is the banned build %s: not launching; deploy a known good build first' % (name, banned[crc])
+    set_upload_state(name, crc, True); log('upload record of %s seeded from the console: build %s (crc 0x%08x)' % (name, tag, crc)); return None
 def c_launch_net(a):
-    need_console(); bad = launch_problem(a.get('name', 'dev.xbe'))
+    need_console(); name = a.get('name', 'dev.xbe'); bad = launch_problem(name)
+    if bad and name.lower() == 'dev.xbe' and (upload_state() or {}).get(name) is None: bad = seed_dev_record(name)     # no record at all (first run after the update, a lost record file): ask the console
     if bad: raise DS.Unsafe(bad)
     NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
     gone = wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
