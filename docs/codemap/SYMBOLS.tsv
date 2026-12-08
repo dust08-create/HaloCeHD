@@ -432,24 +432,33 @@ gc_val	func	src/dev/gocc.c	221	-
 gocc_calib	func	src/dev/gocc.c	222	-
 gocc_fill	func	src/dev/gocc.c	261	-
 gpass_run	func	src/dev/gpu_pass.c	30	-
-bg_tick	func	src/dev/hang.c	75	-
-bg_key	func	src/dev/hang.c	77	key=<digits> at a line start of the (cleaned) ini text; def when absent
-bg_eq	func	src/dev/hang.c	87	-
-bg_fb	func	src/dev/hang.c	88	-
-bg_write	func	src/dev/hang.c	90	-
-bg_launch	func	src/dev/hang.c	102	-
-hg_gate	func	src/dev/hang.c	113	-
-hg_set	func	src/dev/hang.c	119	-
-hg_cur	func	src/dev/hang.c	126	-
-hg_arm	func	src/dev/hang.c	135	-
-hg_boot	func	src/dev/hang.c	148	Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini.
-hg_ini	func	src/dev/hang.c	159	(may quick-reboot into the fallback: nothing is patched yet)
-hg_tick	func	src/dev/hang.c	203	asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once
-bg_end	func	src/dev/hang.c	208	-
-hg_planned	func	src/dev/hang.c	210	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
-hg_crashed	func	src/dev/hang.c	217	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
-hg_sec	func	src/dev/hang.c	222	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
-hg_stop	func	src/dev/hang.c	240	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
+bg_tick	func	src/dev/hang.c	74	-
+bg_key	func	src/dev/hang.c	76	key=<digits> at a line start of the (cleaned) ini text; def when absent
+bg_eq	func	src/dev/hang.c	86	-
+bg_fb	func	src/dev/hang.c	87	-
+bg_write	func	src/dev/hang.c	89	-
+bg_launch	func	src/dev/hang.c	101	-
+hg_gate	func	src/dev/hang.c	112	-
+hg_set	func	src/dev/hang.c	118	-
+hg_cur	func	src/dev/hang.c	125	-
+hg_arm	func	src/dev/hang.c	134	-
+hg_boot	func	src/dev/hang.c	147	Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini.
+hg_ini	func	src/dev/hang.c	158	(may quick-reboot into the fallback: nothing is patched yet)
+hg_tick	func	src/dev/hang.c	208	-
+bg_end	func	src/dev/hang.c	214	-
+hg_planned	func	src/dev/hang.c	216	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
+hg_crashed	func	src/dev/hang.c	223	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
+hg_save	func	src/dev/hang.c	244	-
+hg_path	func	src/dev/hang.c	274	-
+hg_s	func	src/dev/hang.c	281	-
+hg_h	func	src/dev/hang.c	282	-
+hg_rep_write	func	src/dev/hang.c	286	1 = on D:, 0 = not. The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in place. Full storage (< 64 M
+hg_text	func	src/dev/hang.c	312	the record as text (tools/crashlog.py parses it; every number is 8 hex digits). Returns the length.
+hg_report	func	src/dev/hang.c	331	-
+hg_page_arm	func	src/dev/hang.c	344	-
+rc_test_frame	func	src/dev/hang.c	370	-
+hg_sec	func	src/dev/hang.c	382	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
+hg_stop	func	src/dev/hang.c	398	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
 hl_tsc	func	src/dev/hl315.c	43	"(the ""memory"" clobbers keep the compiler from moving the reads across the calls and stores they bracket)"
 hl_rdpmc	func	src/dev/hl315.c	44	-
 hl_push	func	src/dev/hl315.c	45	-
@@ -666,28 +675,27 @@ tl_fcapture	func	src/dev/telem.c	1047	-
 tl_freport	func	src/dev/telem.c	1071	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
 tl_fsend	func	src/dev/telem.c	1138	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
 telem_fatal_trap	func	src/dev/telem.c	1156	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
-tl_crc	func	src/dev/telem.c	1192	-
-tl_fsave	func	src/dev/telem.c	1203	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
-tl_kbc_rec	func	src/dev/telem.c	1214	-
-telem_kbc	func	src/dev/telem.c	1228	-
-telem_hang_rec	func	src/dev/telem.c	1238	tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it.
-tl_kbc_patch	func	src/dev/telem.c	1247	-
-telem_kbc_unhook	func	src/dev/telem.c	1260	-
-tl_kbc_arm	func	src/dev/telem.c	1276	-
-tl_kbc_tick	func	src/dev/telem.c	1312	a 'K' report once the PC is heard; the record is cleared when both are done
-tl_self_prep	func	src/dev/telem.c	1350	-
-telem_relaunch_arm	func	src/dev/telem.c	1355	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
-cbsp_call	func	src/dev/telem.c	1371	-
-cbsp_scall	func	src/dev/telem.c	1380	-
-cbsp_rnd	func	src/dev/telem.c	1388	-
-cbsp_selftest	func	src/dev/telem.c	1389	-
-telem_net_tick	func	src/dev/telem.c	1449	-
-telem_frame	func	src/dev/telem.c	1504	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1565	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1589	-
-nm_acc	func	src/dev/telem.c	1605	-
-nm_racc	func	src/dev/telem.c	1611	-
-tu_acc	func	src/dev/telem.c	1619	-
+tl_crc	func	src/dev/telem.c	1191	-
+tl_fsave	func	src/dev/telem.c	1202	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
+tl_kbc_rec	func	src/dev/telem.c	1213	-
+telem_kbc	func	src/dev/telem.c	1227	-
+tl_kbc_patch	func	src/dev/telem.c	1234	#594 (D-arch-168): the watchdog's hang record is hang.c's memory-only record in every dev flavour (hg_save, hg_page_arm); telem_hang_rec (this file's NV2A-readi
+telem_kbc_unhook	func	src/dev/telem.c	1247	-
+tl_kbc_arm	func	src/dev/telem.c	1263	-
+tl_kbc_tick	func	src/dev/telem.c	1299	a 'K' report once the PC is heard; the record is cleared when both are done
+tl_self_prep	func	src/dev/telem.c	1337	-
+telem_relaunch_arm	func	src/dev/telem.c	1342	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
+cbsp_call	func	src/dev/telem.c	1358	-
+cbsp_scall	func	src/dev/telem.c	1367	-
+cbsp_rnd	func	src/dev/telem.c	1375	-
+cbsp_selftest	func	src/dev/telem.c	1376	-
+telem_net_tick	func	src/dev/telem.c	1436	-
+telem_frame	func	src/dev/telem.c	1491	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1552	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1576	-
+nm_acc	func	src/dev/telem.c	1592	-
+nm_racc	func	src/dev/telem.c	1598	-
+tu_acc	func	src/dev/telem.c	1606	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
@@ -1269,13 +1277,10 @@ pc_export	func	src/playtest/pt_crash.c	33	-
 pc_save	func	src/playtest/pt_crash.c	41	-
 pc_stop_ex	func	src/playtest/pt_crash.c	53	the patched exports land here with the retail layout: return address, code, p1..p4
 pc_stop_bc	func	src/playtest/pt_crash.c	54	-
-pc_path	func	src/playtest/pt_crash.c	58	-
-pc_s	func	src/playtest/pt_crash.c	65	-
-pc_h	func	src/playtest/pt_crash.c	66	-
-pc_write	func	src/playtest/pt_crash.c	71	(the caller keeps the page for the next boot). The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in 
-pc_page_arm	func	src/playtest/pt_crash.c	106	write it to D:\crashes, then clear it (only after the write succeeded).
-pt_kbc_arm	func	src/playtest/pt_crash.c	122	-
-rc_test_frame	func	src/playtest/pt_crash.c	134	-
+pc_write	func	src/playtest/pt_crash.c	59	"record uses it too. The text is the same: ""P323 SEQ=n"", then the body from t + 17."
+pc_page_arm	func	src/playtest/pt_crash.c	74	write it to D:\crashes, then clear it (only after the write succeeded).
+pt_kbc_arm	func	src/playtest/pt_crash.c	90	-
+rc_test_frame	func	src/playtest/pt_crash.c	102	-
 rate_maxv	func	src/playtest/pt_rate.c	25	-
 rate_move	func	src/playtest/pt_rate.c	40	pad: d > 0 = BACK + RIGHT (one reduction down), d < 0 = BACK + LEFT (one up); clamped
 rate_apply	func	src/playtest/pt_rate.c	46	-
@@ -1769,13 +1774,17 @@ _spy	py	tests/emu_fs.py	418	-
 dmap_boot	py	tests/emu_fs.py	468	-
 crumbs	py	tests/emu_fs.py	488	-
 check	py	tests/emu_hang.py	23	-
-Boot	py	tests/emu_hang.py	37	-
-dispatch_loop	py	tests/emu_hang.py	123	-
-mark_crash	py	tests/emu_hang.py	226	-
-flag_writes	py	tests/emu_hang.py	242	-
-kx_run	py	tests/emu_hang.py	328	-
-st	py	tests/emu_hang.py	396	-
-recx	py	tests/emu_hang.py	472	-
+Boot	py	tests/emu_hang.py	39	-
+dispatch_loop	py	tests/emu_hang.py	135	-
+hpage	py	tests/emu_hang.py	161	-
+hrec	py	tests/emu_hang.py	162	-
+hang_to_disk	py	tests/emu_hang.py	170	-
+D	py	tests/emu_hang.py	195	-
+mark_crash	py	tests/emu_hang.py	296	-
+flag_writes	py	tests/emu_hang.py	312	-
+kx_run	py	tests/emu_hang.py	398	-
+st	py	tests/emu_hang.py	467	-
+recx	py	tests/emu_hang.py	534	-
 check	py	tests/emu_mem64.py	16	-
 Kernel	py	tests/emu_mem64.py	25	-
 slot	py	tests/emu_mem64.py	56	-
@@ -1951,9 +1960,15 @@ holder	py	tools/cpu_slots.py	102	-
 acquire	py	tools/cpu_slots.py	106	-
 slot	py	tools/cpu_slots.py	119	-
 main	py	tools/cpu_slots.py	122	-
-read_reports	py	tools/crashlog.py	17	-
-render_report	py	tools/crashlog.py	53	-
-save_reports	py	tools/crashlog.py	88	-
+read_reports	py	tools/crashlog.py	19	-
+load_symbols	py	tools/crashlog.py	59	-
+symbolize	py	tools/crashlog.py	85	-
+_order_bc	py	tools/crashlog.py	95	-
+parse_hang	py	tools/crashlog.py	106	-
+render_hang	py	tools/crashlog.py	126	-
+render_report	py	tools/crashlog.py	150	-
+main	py	tools/crashlog.py	187	-
+save_reports	py	tools/crashlog.py	213	-
 pattern	py	tools/decision.py	17	-
 find	py	tools/decision.py	21	-
 fetch	py	tools/decision.py	38	-
