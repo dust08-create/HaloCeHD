@@ -360,7 +360,7 @@ const char n_newtag[] UI_A2 = "ui\\mod720\\mod_options";                 /* the 
 
 /* ---- ui_map_pick (#513, D-arch-156): the registry's first accessor. res_request_for_map's one call per map change (inside its pushad frame):
  * picks the map type's setting of each per-map option, SP / MP / MENU (STK_MAP_TYPE 1 = MP, 2 = MENU, anything else = SP, as the asm did), writes
- * the effective bytes set_vsync, set_fps, set_texfilt and set_dyn (0 in the main menu: dyn_request tests it), and returns res | msaa << 8 for the
+ * the effective bytes set_vsync, set_fps, set_texfilt and set_dyn (the map type's DYNAMIC RES, the main menu's own set_dyn_menu included: dyn_request tests it), and returns res | msaa << 8 for the
  * asm to range-check and request. Integer-only, runs once per map change. SIMD: rejected: scalar table lookup, runs once per map change. ---- */
 static u8 *const map_pick[5][3] UI_A4 = {   /* {SP, MP, MENU} per option */
     { &set_res_sp,   &set_res_mp,   &set_res_menu },
@@ -379,7 +379,7 @@ u32 ui_map_pick(void)
     set_vsync = *map_pick[2][i];
     set_fps = *map_pick[3][i];
     set_texfilt = *map_pick[4][i];
-    set_dyn = i == 2u ? 0u : i ? set_dyn_mp : set_dyn_sp;
+    set_dyn = i == 2u ? set_dyn_menu : i ? set_dyn_mp : set_dyn_sp;
     return *map_pick[0][i] | (u32)*map_pick[1][i] << 8;
 }
 #pragma GCC pop_options
