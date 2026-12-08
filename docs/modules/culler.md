@@ -26,6 +26,7 @@ The governor does not own the player's culler enable choice (`GL_OCC` is reserve
 `occ_draw` sees BSP geometry; `occ_objects` checks object bounds; `occ_cull` and `o3_sub` wrap later draws (`src/asm/45_occ_glue.asm`).
 The collision BSP recursion enters `cbsp_node` through the 0x88B91 patch (`src/asm/52_cbsp.asm`, patch table).
 occ.c includes dev/camo.c (TELEM; #51)
+`occ_on_tick` (occ_cull.c, called once per Present by `popts_hotkey`) owns `g_occ_on`: map type 2 (main menu) writes 0 every tick (D-arch-156), GEAA selected writes 2, else the OCCLUSION CULLING setting is applied when it changes or when the menu or GEAA was just left.
 
 ## Budgets
 
