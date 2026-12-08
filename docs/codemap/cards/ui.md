@@ -3,7 +3,7 @@
 Hold the MOD OPTIONS registry and the settings bytes in one place (which options exist, their value lists, pages, help and label text, ini keys, and the `set_*` bytes every other part reads), and inject the MOD OPTIONS menu into the stock `ui.map` tags after every map load. .
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="3916 bytes">3.82 KB</span> (includes alignment).
+Release cave: <span title="4034 bytes">3.94 KB</span> (includes alignment).
 
 ## Routines
 
@@ -11,6 +11,7 @@ Release cave: <span title="3916 bytes">3.82 KB</span> (includes alignment).
 - `ui_inject` — ui_inject: after each map load, adds the MOD OPTIONS menu when the loaded map is the stock UI map (src/ui_inject.c:333)
 - `ui_gdi2` — ui_gdi2: the game-data-input handler of the menus: edit list description or mod page help (src/ui_menu.c:213)
 - `ui_opts_save` — ui_opts_save: reads the edited selectors back into the settings (src/ui_menu.c:91)
+- `ui_map_pick` — ui_map_pick: picks the resolution, anti-aliasing, v-sync, frame rate, texture filter and dynamic resolution setting that belongs to the map type (menu, campaign or multiplayer) (src/ui_opts.c:369)
 - `ui_boot` — ui_boot: reserves the boot memory block the menu injection builds in (src/ui_inject.c:366)
 - `ui_ustr` — ui_ustr: builds a string-list tag from a list of text pointers (src/ui_inject.c:82)
 - `ui_aa_ok` — ui_aa_ok: says whether an AA type is usable in a resolution mode (src/ui_menu.c:117)
@@ -24,10 +25,8 @@ Release cave: <span title="3916 bytes">3.82 KB</span> (includes alignment).
 - `ui_child` — ui_child: copies a child-widget reference and sets its target tag and optional vertical offset (src/ui_inject.c:99)
 - `ui_page` — ui_page: builds one MOD OPTIONS page (title, help, rows, menu, screen) (src/ui_inject.c:109)
 - `ui_row_label` — ui_row_label: chooses the label shown for a page row, an option label or a linked page title (src/ui_inject.c:106)
-- `ui_wbytes` — ui_wbytes: counts the bytes of a UTF-16 string including its terminator (src/ui_inject.c:79)
-- `ui_wp_off` — ui_wp_off: disables interrupts and CR0 write protection so tag memory can be edited (src/ui_inject.c:219)
-- `ui_zero` — ui_zero: clears bytes with rep stosb (src/ui_inject.c:65)
-- 4 more supporting routines; request `--card ui --routine NAME` for a contract.
+- `ui_wp_on` — ui_wp_on: restores CR0 after the tag memory edits (src/ui_inject.c:225)
+- 6 more supporting routines; request `--card ui --routine NAME` for a contract.
 
 ## Hooks
 
@@ -38,7 +37,7 @@ Release cave: <span title="3916 bytes">3.82 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: no observed cross-module calls.
-Called by: build (4).
+Called by: build (4), gpu (1).
 
 ## Buffers and lifetime
 

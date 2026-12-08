@@ -130,11 +130,11 @@ PART 3  DISPLAY & RENDER
 
 - Exports / asm entry labels (source candidates): `aa_copy_hook`, `res_apply_sites`, `res_boot_init`, `res_compute`, `res_request_for_map`, `res_site_table`, `res_site_value`
 - Exported data (source candidates): `aa_copy_p1`, `aa_copy_ret`, `g_ana`, `g_bbscale_x`, `g_bbscale_y`, `g_boot_pp`, `g_cur_flags`, `g_cur_physH`, `g_cur_physW`, `g_hd`, `g_ir`, `g_ir_flip`, `g_ovl_fr`, `g_ovl_iss`, `g_ovl_t0`, `g_ovl_w0`, `g_pp`, `g_req_msaa`, `g_res_343`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_bbcount`, `g_res_caps`, `g_res_fallbacks`, `g_res_flags`, `g_res_forced`, `g_res_last_hr`, `g_res_ms`, `g_res_msidx`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_switches`, `g_res_tmp`, `g_res_xoff`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `k_0_15`, `k_0_45`, `k_0_5`, `k_0_99`, `k_1_01`, `k_343_u`, `k_343_v`, `ms_samples`, `ms_ss`, `ms_types` (+3; see source)
-- Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/70_crash.asm`
+- Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/70_crash.asm`, `src/ui_opts.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/20_menu.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/51_fb_pool.asm`, `src/dev/62_telem.asm`
-- Reads (candidate): `aa_copy_p1`, `aa_copy_ret`, `constants_vec23_2x`, `g_aa1x_pres`, `g_ana`, `g_bbscale_x`, `g_bbscale_y`, `g_force_plain`, `g_hd`, `g_ir`, `g_ir_flip`, `g_loading_override`, `g_req_msaa`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_flags`, `g_res_forced`, `g_res_ms`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_tmp`, `g_res_xoff`, `g_seam_force`, `g_seam_on`, `g_uv_inset_u`, `g_uv_inset_v`, `k_0_15`, `k_0_45`, `k_0_5`, `k_0_99`, `k_1_01`, `k_343_u`, `k_343_v`, `loading_scale`, `loading_x_off`, `ms_ss`, `ms_types`, `res_modes`, `scale_factor`, `scale_x`, `set_filter`, `set_fps`, `set_fps_menu`, `set_fps_mp`, `set_fps_sp`, `set_msaa_menu`, `set_msaa_mp`, `set_msaa_sp`, `set_res_menu`, `set_res_mp`, `set_res_sp`, `set_texf_menu`, `set_texf_mp`, `set_texf_sp`, `set_texfilt`, `set_vsync_menu`, `set_vsync_mp` (+2; see source)
-- Writes (candidate, includes pointer arguments): `aa_copy_p1`, `aa_copy_ret`, `g_ana`, `g_ana_1mik`, `g_ana_ik`, `g_ana_k`, `g_hd`, `g_ir`, `g_loading_req`, `g_req_msaa`, `g_res_343`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_bbcount`, `g_res_caps`, `g_res_flags`, `g_res_forced`, `g_res_ms`, `g_res_msidx`, `g_res_pending`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_tmp`, `g_res_xoff`, `g_seam_menu`, `g_sun_hx`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `set_vsync`, `viewport_full`, `viewport_loading`, `viewport_phys`, `viewport_scaled`, `viewport_sniper`, `viewport_sniper_numbers`
-- Address references (indirect access unknown): `f1`, `ok`, `res_modes`
+- Reads (candidate): `aa_copy_p1`, `aa_copy_ret`, `constants_vec23_2x`, `g_aa1x_pres`, `g_ana`, `g_bbscale_x`, `g_bbscale_y`, `g_force_plain`, `g_hd`, `g_ir`, `g_ir_flip`, `g_loading_override`, `g_req_msaa`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_flags`, `g_res_forced`, `g_res_ms`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_tmp`, `g_res_xoff`, `g_seam_force`, `g_seam_on`, `g_uv_inset_u`, `g_uv_inset_v`, `k_0_15`, `k_0_45`, `k_0_5`, `k_0_99`, `k_1_01`, `k_343_u`, `k_343_v`, `loading_scale`, `loading_x_off`, `ms_ss`, `ms_types`, `res_modes`, `scale_factor`, `scale_x`, `set_filter`, `x_offset`
+- Writes (candidate, includes pointer arguments): `aa_copy_p1`, `aa_copy_ret`, `g_ana`, `g_ana_1mik`, `g_ana_ik`, `g_ana_k`, `g_hd`, `g_ir`, `g_loading_req`, `g_req_msaa`, `g_res_343`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_bbcount`, `g_res_caps`, `g_res_flags`, `g_res_forced`, `g_res_ms`, `g_res_msidx`, `g_res_pending`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_tmp`, `g_res_xoff`, `g_seam_menu`, `g_sun_hx`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `viewport_full`, `viewport_loading`, `viewport_phys`, `viewport_scaled`, `viewport_sniper`, `viewport_sniper_numbers`
+- Address references (indirect access unknown): `ok`, `res_modes`
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
@@ -158,6 +158,8 @@ flowchart LR
   n0 --> n6
   n7["src/dev/62_telem.asm"]
   n7 --> n0
+  n8["src/ui_opts.c"]
+  n0 --> n8
 ```
 
 ## src/asm/31_present_pacing.asm
@@ -272,7 +274,7 @@ DYNAMIC RESOLUTION . Mode 6 = 480P WIDE's hybrid path with a variable
 - Exported data (source candidates): `dyn_max_tab`, `dyn_min_tab`, `g_cal_t0`, `g_cal_tsc0`, `g_dyn_H`, `g_dyn_bad`, `g_dyn_changes`, `g_dyn_ema`, `g_dyn_fps`, `g_dyn_gdiv`, `g_dyn_good`, `g_dyn_hitch`, `g_dyn_last`, `g_dyn_maxH`, `g_dyn_minH`, `g_dyn_n`, `g_dyn_probe`, `g_dyn_since`, `g_dyn_skip`, `g_dyn_sum`, `g_dyn_tcount`, `g_dyn_test`, `g_dyn_tsc`, `g_dyn_tseq`, `g_dyn_up_wait`, `g_dyn_valid`, `g_dyn_win`, `g_fps_acc`, `k_dyn_drop`
 - Calls modules: `src/asm/30_res_modes.asm`, `src/asm/32_res_switch.asm`, `src/asm/60_debug_tools.asm`
 - Called by modules: `src/asm/30_res_modes.asm`, `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/60_debug_tools.asm`
-- Reads (candidate): `dyn_max_tab`, `dyn_min_tab`, `g_cal_t0`, `g_cal_tsc0`, `g_dyn_H`, `g_dyn_changes`, `g_dyn_force`, `g_dyn_fps`, `g_dyn_gdiv`, `g_dyn_good`, `g_dyn_maxH`, `g_dyn_minH`, `g_dyn_n`, `g_dyn_probe`, `g_dyn_skip`, `g_dyn_sum`, `g_dyn_tcount`, `g_dyn_test`, `g_dyn_tsc`, `g_dyn_tseq`, `g_dyn_up_wait`, `g_dyn_valid`, `g_dyn_win`, `g_gov_en`, `g_hy_active`, `g_loading_override`, `g_res_H`, `g_res_W`, `g_res_cur`, `g_res_pending`, `g_res_tmp`, `gov_gpu_lim`, `gov_gpu_med`, `gov_policy`, `gov_res_cut_ok`, `set_dyn_max`, `set_dyn_min`, `set_dyn_mp`, `set_dyn_sp`, `set_fps`
+- Reads (candidate): `dyn_max_tab`, `dyn_min_tab`, `g_cal_t0`, `g_cal_tsc0`, `g_dyn_H`, `g_dyn_changes`, `g_dyn_force`, `g_dyn_fps`, `g_dyn_gdiv`, `g_dyn_good`, `g_dyn_maxH`, `g_dyn_minH`, `g_dyn_n`, `g_dyn_probe`, `g_dyn_skip`, `g_dyn_sum`, `g_dyn_tcount`, `g_dyn_test`, `g_dyn_tsc`, `g_dyn_tseq`, `g_dyn_up_wait`, `g_dyn_valid`, `g_dyn_win`, `g_gov_en`, `g_hy_active`, `g_loading_override`, `g_res_H`, `g_res_W`, `g_res_cur`, `g_res_pending`, `g_res_tmp`, `gov_gpu_lim`, `gov_gpu_med`, `gov_policy`, `gov_res_cut_ok`, `set_dyn`, `set_dyn_max`, `set_dyn_min`, `set_fps`
 - Writes (candidate, includes pointer arguments): `g_cal_t0`, `g_cal_tsc0`, `g_cur_dynH`, `g_dyn_H`, `g_dyn_changes`, `g_dyn_ema`, `g_dyn_good`, `g_dyn_maxH`, `g_dyn_n`, `g_dyn_probe`, `g_dyn_skip`, `g_dyn_sum`, `g_dyn_tcount`, `g_dyn_tsc`, `g_dyn_tseq`, `g_dyn_up_wait`, `g_dyn_valid`, `g_dyn_win`, `g_halo_noq`, `g_res_tmp`, `g_resolve_push`, `gov_res_cut_ok`, `res_mode_dyn`, `set_vsync`
 - Address references (indirect access unknown): `dyn_max_tab`, `n`
 - Frame phases (call reachability, conditional): `GM_PRESENT`
@@ -3834,13 +3836,21 @@ flowchart LR
 ## src/ui_opts.c
 ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
 
-- Exports / asm entry labels (source candidates): none observed
-- Exported data (source candidates): `g_ip_en`, `set_dyn_max`, `set_dyn_min`, `set_dyn_mp`, `set_dyn_sp`, `set_filter`, `set_fps`, `set_fps_menu`, `set_fps_mp`, `set_fps_sp`, `set_msaa_menu`, `set_msaa_mp`, `set_msaa_sp`, `set_occ`, `set_popts`, `set_pstats`, `set_res_menu`, `set_res_mp`, `set_res_sp`, `set_shot`, `set_stats`, `set_texf_menu`, `set_texf_mp`, `set_texf_sp`, `set_texfilt`, `set_vsync`, `set_vsync_menu`, `set_vsync_mp`, `set_vsync_sp`
+- Exports / asm entry labels (source candidates): `ui_map_pick`
+- Exported data (source candidates): `g_ip_en`, `set_dyn`, `set_dyn_max`, `set_dyn_min`, `set_dyn_mp`, `set_dyn_sp`, `set_filter`, `set_fps`, `set_fps_menu`, `set_fps_mp`, `set_fps_sp`, `set_msaa_menu`, `set_msaa_mp`, `set_msaa_sp`, `set_occ`, `set_popts`, `set_pstats`, `set_res_menu`, `set_res_mp`, `set_res_sp`, `set_shot`, `set_stats`, `set_texf_menu`, `set_texf_mp`, `set_texf_sp`, `set_texfilt`, `set_vsync`, `set_vsync_menu`, `set_vsync_mp`, `set_vsync_sp`
 - Calls modules: none observed
-- Called by modules: none observed
-- Reads (candidate): none observed
-- Writes (candidate, includes pointer arguments): none observed
+- Called by modules: `src/asm/30_res_modes.asm`
+- Reads (candidate): `i`, `set_dyn_mp`, `set_dyn_sp`
+- Writes (candidate, includes pointer arguments): `i`, `set_dyn`, `set_fps`, `set_texfilt`, `set_vsync`
 - Address references (indirect access unknown): none observed
-- Frame phases (call reachability, conditional): unknown / outside indexed frame paths
+- Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/ui_opts.c"]
+  n1["src/asm/30_res_modes.asm"]
+  n1 --> n0
+```

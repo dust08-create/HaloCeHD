@@ -382,8 +382,8 @@ res_compute:
 .nsfrc:
     pop     ecx
 %endif
-    push    ecx                               ; g_seam_menu = what the menu (and the telem override) asks for; the governor
-    mov     cl, [OCC_g_seam_on]               ; gates g_seam_on per frame from it at lever step 7 (gov_step, 42_gov_glue_ab.asm)
+    push    ecx                               ; g_seam_menu = what the menu (and the telem override) asks for (occ_on_tick reads it: the culler rule)
+    mov     cl, [OCC_g_seam_on]
     mov     [OCC_g_seam_menu], cl
     pop     ecx
     mov     eax, [ms_types + eax*4]
@@ -791,42 +791,9 @@ res_request_for_map:
     ret
 .go:
     pushad
-    movzx   ecx, byte [set_res_sp]
-    movzx   edx, byte [set_msaa_sp]
-    mov     bh, [set_vsync_sp]            ; vsync per map type (governor triple buffering always)
-    mov     ax, [MAP_TYPE_ADDR]
-    cmp     ax, 1
-    jne     .notmp
-    movzx   ecx, byte [set_res_mp]
-    movzx   edx, byte [set_msaa_mp]
-    mov     bh, [set_vsync_mp]
-.notmp:
-    cmp     ax, 2
-    jne     .notui
-    movzx   ecx, byte [set_res_menu]
-    movzx   edx, byte [set_msaa_menu]
-    mov     bh, [set_vsync_menu]
-.notui:
-    mov     [set_vsync], bh
-    push    eax
-    mov     al, [set_fps_sp]              ; frame rate target per map type
-    cmp     word [MAP_TYPE_ADDR], 1
-    jne     .f1
-    mov     al, [set_fps_mp]
-.f1:cmp     word [MAP_TYPE_ADDR], 2
-    jne     .f2
-    mov     al, [set_fps_menu]
-.f2:mov     [set_fps], al
-    ; TEXTURE FILTER per map type
-    mov     al, [set_texf_sp]
-    cmp     word [MAP_TYPE_ADDR], 1
-    jne     .t1
-    mov     al, [set_texf_mp]
-.t1:cmp     word [MAP_TYPE_ADDR], 2
-    jne     .t2
-    mov     al, [set_texf_menu]
-.t2:mov     [set_texfilt], al
-    pop     eax
+    call    OCC_ui_map_pick               ; src/ui_opts.c: the map type's res | msaa << 8; writes set_vsync / set_fps / set_texfilt / set_dyn
+    movzx   ecx, al
+    movzx   edx, ah
     mov     [g_req_msaa], edx
     cmp     ecx, RES_MODE_COUNT
     jb      .ok

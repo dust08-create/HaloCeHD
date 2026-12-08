@@ -6,15 +6,15 @@
   kernel_init, resolve_kernel_exports, install_mem_handler_patch, mem_handler_replacement, patch_mem_limit_signature, install_cold_boot_handler, cold_boot_handler, smc_reset_polled, install_widget_hook, install_text_uv_hook, text_uv_inset_hook, install_render_quad_hook, render_quad_hook, install_postgame_text_hook, postgame_stats_wrapper, widget_scale_entry, install_cinematic_title_hook, cinematic_title_hook, install_element_hook, element_wrapper, install_meter_hook, meter_wrapper, hud_draw_hook, install_scope_text_suppress, scope_text_gate, install_loading_hook, loading_screen_wrapper, sweep_uv_hook, sweep_uv_scaled
 - `src/asm/11_patch_table.asm` (477 lines): STATIC PATCH TABLE
   apply_static_patches, static_patch_table
-- `src/asm/20_menu.asm` (154 lines): PART 2  MOD OPTIONS MENU
+- `src/asm/20_menu.asm` (137 lines): PART 2  MOD OPTIONS MENU
   mod_menu_boot_init, ui_map_load_hook, mod_opts_save, gdi2_dispatch
-- `src/asm/30_res_modes.asm` (923 lines): PART 3  DISPLAY & RENDER
+- `src/asm/30_res_modes.asm` (890 lines): PART 3  DISPLAY & RENDER
   res_site_table, res_compute, res_site_value, res_apply_sites, res_boot_init, res_request_for_map, aa_copy_hook
 - `src/asm/31_present_pacing.asm` (451 lines): createdevice_hook:
   createdevice_hook, present_hook, dbg_overlay_late, late_upscale, vsync_apply, vbl_hook, ip_tick_wrap, ip_render_wrap
 - `src/asm/32_res_switch.asm` (444 lines): res_switch: EAX = effective mode
   res_switch, res_gpu_idle, res_halo_apply
-- `src/asm/33_dyn_res.asm` (489 lines): DYNAMIC RESOLUTION . Mode 6 = 480P WIDE's hybrid path with a variable
+- `src/asm/33_dyn_res.asm` (482 lines): DYNAMIC RESOLUTION . Mode 6 = 480P WIDE's hybrid path with a variable
   dyn_request, dyn_write_mode, dyn_set_level, tsc_calibrate, dyn_clock, quarter_resize, dyn_test_shot, dyn_test_step, dyn_tick, clear_front_buffers
 - `src/asm/34_msaa_resolve.asm` (190 lines): MSAA RESOLVE FOR SCREEN EFFECTS
   gown_ab, gown_ae, resolve_alloc, aa1x_alloc, aa1x_present, vis_result_hook, msaa_resolve, screen_tex_hook
@@ -252,8 +252,8 @@
   ui_cp, ui_zero, ui_tagid, ui_salloc, ui_clone, ui_wbytes, ui_ustr, ui_child, ui_row_label, ui_page, ui_wp_off, ui_wp_on, ui_build, ui_inject, ui_boot
 - `src/ui_menu.c` (220 lines): ui_menu.c - the ui module's MOD OPTIONS menu events (#413, slice U3 of #55; #included by occ.c after ui_inject.c).
   ui_page_of, ui_row_spinner, ui_opts_init, ui_opts_save, ui_aa_ok, ui_aa_skip, ui_edit_list, ui_help, ui_gdi2
-- `src/ui_opts.c` (352 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
-
+- `src/ui_opts.c` (379 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
+  ui_map_pick
 - `tests/emu_fs.py` (514 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
