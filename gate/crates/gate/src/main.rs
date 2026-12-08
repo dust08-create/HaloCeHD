@@ -492,6 +492,13 @@ fn fix_codemap(o: &Opts) -> Result<bool, String> {
 /// Rough seconds alone of one host test module, for longest-first ordering only.
 const HOST_EST: u32 = 5;
 
+/// #572: seconds one host test (or the load of its module) may run before `tests/host/gate_run.py` dumps every thread's
+/// stack, names the module and the test, and kills the module's process tree. Measured: a whole module passed in at most
+/// 397 s under -j 12 load (`test_check_isa`, 5 tests of about 13 s alone, so about 80 s each at worst; `test_codemap_merge`
+/// 11 tests, at most 113 s in all; the other modules at most 60 s in all). 180 s is over twice the slowest single test and
+/// well under the 600 s wall, so a hang costs 3 min, not the wall, and a loaded run is not false-killed.
+const HOST_TEST_LIMIT_SECS: u32 = 180;
+
 /// The tool host tests that run only when their tool changes (#374 S3): test file -> the files it exercises (a path ending
 /// in `/` is a folder). A change to one of them, or to the test file itself, runs the test; any other change is a SKIP row.
 /// The other `tests/host` modules (process and tooling rules) always run.
@@ -533,8 +540,9 @@ fn host_jobs(tree: &Path, exe: &str, changed: &[String], rows: &mut Vec<Row>) ->
             continue;
         }
         let py = sys::python();
-        let argv = [py.as_str(), "-m", "unittest", "discover", "-s", "tests/host", "-p", n];
-        jobs.push(Job::new(format!("host {stem}"), &argv, tree, HOST_EST).env("H720_GATE", exe));
+        let argv = [py.as_str(), "tests/host/gate_run.py", "-s", "tests/host", "-p", n];
+        let limit = HOST_TEST_LIMIT_SECS.to_string();
+        jobs.push(Job::new(format!("host {stem}"), &argv, tree, HOST_EST).env("H720_GATE", exe).env("H720_TEST_LIMIT", &limit));
     }
     jobs
 }
@@ -1817,6 +1825,49 @@ mod tests {
         assert_eq!(ran, ["host test_push_hook", "host test_routing"]);
         let (ran, _) = run(&["tests/host/test_deploy_safety.py"]);
         assert_eq!(ran, ["host test_deploy_safety", "host test_push_hook"]);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// #572: a hanging host test (and the subprocess it spawned) is killed at its limit, not at the wall, and the row names
+    /// the module and the test. The real `tests/host/gate_run.py` runs a fixture module with a 3 s limit.
+    #[test]
+    fn hung_host_test_is_killed_at_its_limit_and_named() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let d = std::env::temp_dir().join(format!("gate-hung-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let pidfile = d.join("child.pid");
+        std::fs::write(
+            d.join("test_hang_fixture.py"),
+            [
+                "import subprocess, sys, time, unittest",
+                "class T(unittest.TestCase):",
+                "    def test_quick(self):",
+                "        pass",
+                "    def test_sleeps_forever(self):",
+                "        p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'])",
+                &format!("        open(r'{}', 'w').write(str(p.pid))", pidfile.display()),
+                "        time.sleep(300)",
+                "",
+            ]
+            .join("\n"),
+        )
+        .unwrap();
+        let py = sys::python();
+        let shim = root.join("tests/host/gate_run.py");
+        let argv = [py.as_str(), shim.to_str().unwrap(), "-s", d.to_str().unwrap(), "-p", "test_hang_fixture.py"];
+        let job = Job::new("host test_hang_fixture", &argv, &d, 1).env("H720_TEST_LIMIT", "3");
+        let t0 = Instant::now();
+        let rows = runner::run(vec![job], 1, Instant::now() + Duration::from_secs(120), "120 s", &d);
+        assert!(t0.elapsed().as_secs() < 60, "killed at its limit, not at the 120 s wall: {:?}", t0.elapsed());
+        let row = &rows[0];
+        assert_eq!(row.verdict, Verdict::Fail);
+        let log = std::fs::read_to_string(d.join("host_test_hang_fixture.log")).unwrap();
+        assert!(log.contains("HUNG: host test_hang_fixture: test test_hang_fixture.T.test_sleeps_forever ran "), "{log}");
+        assert!(row.note.contains("HUNG: host test_hang_fixture"), "{}", row.note);
+        // the subprocess the hung test spawned died with it
+        let pid: u32 = std::fs::read_to_string(&pidfile).unwrap().trim().parse().unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!sys::process_table().iter().any(|(p, _)| *p == pid), "orphan {pid} survived");
         let _ = std::fs::remove_dir_all(d);
     }
 
