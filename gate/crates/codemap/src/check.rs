@@ -395,6 +395,8 @@ pub struct Outcome {
     pub lines: Vec<String>,
     pub ok: bool,
     pub stale_sizes: bool,
+    /// sizes.tsv fails its own round trip (a union merge or hand edit, #491, #505): regenerating it is the cure
+    pub sizes_round_trip: bool,
     /// the only errors are derived files (hooks.tsv, cards, reports) out of date with the tree, as line numbers move:
     /// `codemap --write` fixes them (a description, flow, figure or size-evidence error is never drift)
     pub drift_only: bool,
@@ -477,7 +479,8 @@ fn stale_report_files(ix: &Index, root: &Path, generator: &str) -> Result<Vec<St
 /// sizes.tsv must be exactly what `write_sizes` would serialise from what `read_sizes` reads: a union merge that
 /// leaves two `@tag`/`@commit` rows for one build, a row from each side, or a hand edit reorders or reformats rows
 /// and fails here (#491). It does not prove the sizes are current for src/ (the source_sha256 digest does).
-fn sizes_round_trip_error(root: &Path) -> Option<String> {
+#[must_use]
+pub fn sizes_round_trip_error(root: &Path) -> Option<String> {
     let path = root.join(shape::SIZES);
     let raw = std::fs::read_to_string(&path).ok()?;
     let fix = format!("run: {FIX_SIZES}");
@@ -610,7 +613,8 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     }
     let drift_only = !errors.is_empty() && !stale_sizes && errors.iter().all(|e| e.contains(FIX_WRITE));
     let missing_descriptions = lines.iter().any(|l| l.contains("add these rows to docs/codemap/descriptions.tsv"));
-    Outcome { ok: errors.is_empty(), lines, stale_sizes, drift_only, regenerated: 0, missing_descriptions }
+    let sizes_round_trip = errors.iter().any(|e| e.strip_prefix(shape::SIZES).is_some() || e.strip_prefix("stale ").is_some_and(|r| r.starts_with(shape::SIZES)));
+    Outcome { ok: errors.is_empty(), lines, stale_sizes, sizes_round_trip, drift_only, regenerated: 0, missing_descriptions }
 }
 
 pub(crate) fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), String> {
