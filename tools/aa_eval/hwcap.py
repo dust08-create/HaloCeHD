@@ -91,14 +91,15 @@ def sleep(s):
 
 # ---------------------------------------------------------------------------------------------------------- state reads
 def read_settings():
-    specs = [('set_res_sp', 0x18), ('g_res_W', 8), ('g_res_msidx', 5), ('g_dyn_force', 4),
+    specs = [('g_res_W', 8), ('g_res_msidx', 5), ('g_dyn_force', 4),
              ('g_gov_en', 1), ('OCC_telem_applied', 4)]
     specs += [(sym, n) for sym, n in [('g_seam_on', 1), ('g_seam_force', 1), ('seam_dbg', 4), ('seam_st', 4)] if have(sym)]
+    set_syms = ('set_res_sp', 'set_msaa_sp', 'set_stats', 'set_dyn_sp', 'set_pstats')
+    specs += [(sym, 1) for sym in set_syms if have(sym)]
     addrs = {sym: hw._resolve(sym)[0] for sym, _ in specs}
     got = hw._peek_many([(addrs[sym], n) for sym, n in specs], batch=True)
     data = {sym: got[addrs[sym]] for sym, _ in specs}
-    b = data['set_res_sp']
-    v = {'set_res_sp': b[0], 'set_msaa_sp': b[3], 'set_stats': b[6], 'set_dyn_sp': b[0x0D], 'set_pstats': b[0x17]}
+    v = {sym: data.get(sym, bytes(1))[0] for sym in set_syms}
     wh = data['g_res_W']; v['g_res_W'] = int.from_bytes(wh[:4], 'little'); v['g_res_H'] = int.from_bytes(wh[4:], 'little')
     for sym in ('g_res_msidx', 'g_dyn_force', 'g_gov_en', 'OCC_telem_applied', 'g_seam_on', 'g_seam_force', 'seam_dbg', 'seam_st'):
         v['seam_runs' if sym == 'seam_st' else sym] = int.from_bytes(data.get(sym, bytes(4))[:4], 'little')
