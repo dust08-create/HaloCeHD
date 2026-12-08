@@ -3,19 +3,19 @@
 Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save`, `push_begin`). Keep mod commands consistent with the stock D3D device (`gown_begin/end`); Manage render modes, resolution changes and presentation resources (`res_switch`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="28665 bytes">28 KB</span> (includes alignment).
+Release cave: <span title="28692 bytes">28 KB</span> (includes alignment).
 
 ## Routines
 
-- `gown_clear` — gown_clear: limits clears to the valid colour-and-depth intersection before calling the original clear routine (src/gpu_own.c:263)
+- `gown_clear` — gown_clear: limits clears to the valid colour-and-depth intersection before calling the original clear routine (src/gpu_own.c:262)
 - `gm_sky` — gm_sky at 0x5D4DD calls occ_fhook and clear correction before stock sky 0x17FCC0 (src/asm/40_gpu_timing.asm:304)
 - `gm_bsp1e` — gm_bsp1e: updates hidden-triangle and sky decisions after the first world pass, then continues with the next original stage (src/asm/40_gpu_timing.asm:346)
-- `vsm_hook` — vsm_hook: copies the exact camera-projection values sent by stock Halo so mod drawing uses the same view (src/asm/40_gpu_timing.asm:495)
+- `vsm_hook` — vsm_hook: copies the exact camera-projection values sent by stock Halo so mod drawing uses the same view (src/asm/40_gpu_timing.asm:482)
 - `at_flush` — at_flush: enables a zero-alpha rejection optimization only for compatible transparent draws after deferred state is flushed (src/asm/48_alpha_test.asm:22)
 - `clr_hook` — clr_hook: asm glue for target 0 at window begin (src/asm/41_clear.asm:5)
 - `zoom_vsc_hook` — zoom_vsc_hook: corrects screen-texture transforms so zoom effects stay centred under anamorphic or reduced-resolution rendering (src/asm/50_zoom.asm:1)
 - `aa_copy_hook` — aa_copy_hook: adjusts the presentation copy for internal scaling and the optional single-sample composite (src/asm/30_res_modes.asm:837)
-- 196 more supporting routines; request `--card gpu --routine NAME` for a contract.
+- 197 more supporting routines; request `--card gpu --routine NAME` for a contract.
 
 ## Hooks
 
@@ -32,8 +32,8 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: crash (3), culler (26), dev (7), frame (2), fx (2), governor (4), memory (16), profiling (2), ui (1).
-Called by: build (5), culler (50), dev (25), frame (19), geaa (50), governor (5), hal (2), memory (5), shadows (7).
+Calls: crash (3), culler (25), dev (7), frame (2), fx (2), governor (4), memory (16), profiling (2), ui (1).
+Called by: build (5), culler (41), dev (25), frame (19), geaa (50), governor (5), hal (2), memory (5), shadows (7).
 
 ## Buffers and lifetime
 

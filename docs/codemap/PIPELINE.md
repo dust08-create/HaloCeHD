@@ -8,7 +8,7 @@ Conditional / mirror windows may repeat or skip stages. GOR ids identify ownersh
 
 ```mermaid
 flowchart LR
-  p0["WB / SKY: fb_pool_alloc, gm_sky, gm_wb, b42_clear"]
+  p0["WB / SKY: gm_sky, gm_wb, b42_clear, gown_clrfix"]
   p1["PREP / OBJ: gm_obj, gm_prep, gpu_mark, gown_meth"]
   p0 --> p1
   p2["BSP1 / FLR: gm_bsp1, gm_bsp1e, gpu_mark, sky_probe"]
@@ -29,7 +29,7 @@ flowchart LR
   p8 --> p9
   p10["TR2 / FOG: gm_fog, gm_tr2, gpu_mark, gown_meth"]
   p9 --> p10
-  p11["POST / SCOPEA: gm_post, scope_wrap, gocc_post, gpass_run"]
+  p11["POST / SCOPEA: gm_post, scope_wrap, gpass_run, gpu_mark"]
   p10 --> p11
   p12["SCOPEB / PRESENT: fb_pool_alloc, fb_pool_free, present_hook, scope_wrap"]
   p11 --> p12
@@ -67,32 +67,31 @@ flowchart LR
   p1 --> p2
 ```
 
-- `seam_bsp_stub` — `src/asm/45_occ_glue.asm:390`; phases: none observed; regions: none observed
+- `seam_bsp_stub` — `src/asm/45_occ_glue.asm:35`; phases: none observed; regions: none observed
 - `seam_post` — `src/seam.c:2147`; phases: none observed; regions: `GOR_SCPOST`, `GOR_SEAM`
 ## culler
 
 ```mermaid
 flowchart LR
   p0["WB: occ_xrest, occ_xsave"]
-  p1["SKY: gocc_frame_pass, gocc_frame_read, gocc_frame_read2, occ_active"]
+  p1["SKY: occ_clear_tiles, occ_cull_early, occ_fhook, occ_frame"]
   p0 --> p1
-  p2["FLR: occ_cull, occ_cull_ranges, occ_xrest, occ_xsave"]
+  p2["FLR: occ_cull, occ_cull_ranges, occ_cull_win, occ_xrest"]
   p1 --> p2
   p3["LGT: occ_xrest, occ_xsave"]
   p2 --> p3
-  p4["POST: gocc_post, occ_xrest, occ_xsave"]
+  p4["POST: occ_xrest, occ_xsave"]
   p3 --> p4
-  p5["PRESENT: occ_dump_prep, occ_dump_write, occ_on_tick, occ_pub"]
+  p5["PRESENT: occ_dump_prep, occ_dump_write, occ_on_tick, occ_present"]
   p4 --> p5
 ```
 
-- `gocc_post` — `src/dev/gocc.c:128`; phases: `GM_POST`; regions: `GOR_GOCC`
-- `gocc_frame_pass` — `src/dev/gocc.c:54`; phases: `GM_SKY`; regions: `GOR_GOCC`
+- `occ_bsp_collect` — `src/occ_cull.c:317`; phases: none observed; regions: none observed
 ## telemetry
 
 ```mermaid
 flowchart LR
-  p0["WB / SKY: fr_assert, fr_contig_alloc, fr_fb_note, fr_pool_alloc"]
+  p0["WB / SKY: t0d_chunk, t0d_col_begin, t0d_col_end, telem_burn_pt"]
   p1["PREP / OBJ: telem_burn_pt"]
   p0 --> p1
   p2["BSP1 / FLR: telem_burn_pt"]
@@ -137,7 +136,7 @@ flowchart LR
 
 ## Ordering evidence
 
-- `seam_bsp_stub` @ `0x058DB1` → `src/asm/45_occ_glue.asm:390` (src/asm/11_patch_table.asm:66)
+- `seam_bsp_stub` @ `0x058DB1` → `src/asm/45_occ_glue.asm:35` (src/asm/11_patch_table.asm:66)
 - `ui_map_load_hook` @ `0x058DD5` → `src/asm/20_menu.asm:79` (src/asm/11_patch_table.asm:143)
 - `ui_opts_init` @ `EVT_TABLE + 3*4` → `src/ui_menu.c:64` (src/asm/11_patch_table.asm:145)
 - `mod_opts_save` @ `EVT_TABLE + 4*4` → `src/asm/20_menu.asm:116` (src/asm/11_patch_table.asm:147)
@@ -153,7 +152,7 @@ flowchart LR
 - `gm_sky` @ `0x05D4DE` → `src/asm/40_gpu_timing.asm:304` (src/asm/11_patch_table.asm:169)
 - `gm_prep` @ `0x05D4E3` → `src/asm/40_gpu_timing.asm:330` (src/asm/11_patch_table.asm:170)
 - `gm_obj` @ `0x05D4ED` → `src/asm/40_gpu_timing.asm:331` (src/asm/11_patch_table.asm:171)
-- `bsp_collect` @ `0x05D4F2` → `src/asm/45_occ_glue.asm:32` (src/asm/11_patch_table.asm:172)
+- `occ_bsp_collect` @ `0x05D4F2` → `src/occ_cull.c:317` (src/asm/11_patch_table.asm:172)
 - `gm_bsp1` @ `0x05D4F7` → `src/asm/40_gpu_timing.asm:340` (src/asm/11_patch_table.asm:173)
 - `gm_bsp1e` @ `0x05D4FC` → `src/asm/40_gpu_timing.asm:346` (src/asm/11_patch_table.asm:174)
 - `gm_lmap` @ `0x05D6C8` → `src/asm/40_gpu_timing.asm:362` (src/asm/11_patch_table.asm:175)
@@ -174,7 +173,7 @@ flowchart LR
 - `gm_wat` @ `0x05D854` → `src/asm/40_gpu_timing.asm:370` (src/asm/11_patch_table.asm:191)
 - `gm_tr2` @ <code>0x05D85B</code> → `src/asm/40_gpu_timing.asm:371` (src/asm/11_patch_table.asm:192)
 - `gm_fog` @ `0x05D871` → `src/asm/40_gpu_timing.asm:372` (src/asm/11_patch_table.asm:193)
-- `gown_clear` @ `0x1830A1` → `src/gpu_own.c:263` (src/asm/11_patch_table.asm:196)
+- `gown_clear` @ `0x1830A1` → `src/gpu_own.c:262` (src/asm/11_patch_table.asm:196)
 - `lsc_544d0` @ `0x093DA5` → `src/asm/43_lights.asm:22` (src/asm/11_patch_table.asm:198)
 - `lsc_547a0` @ `0x093EE3` → `src/asm/43_lights.asm:27` (src/asm/11_patch_table.asm:199)
 - `sky_draw_hook` @ `0x18014D` → `src/asm/46_sky.asm:308` (src/asm/11_patch_table.asm:200)
@@ -213,50 +212,50 @@ flowchart LR
 - `shb_t_bbind` @ `0x06A887` → `src/stock/thunks_shadows.asm:201` (src/asm/11_patch_table.asm:262)
 - `shb_t_cdraw` @ `0x05B60D` → `src/stock/thunks_shadows.asm:208` (src/asm/11_patch_table.asm:263)
 - `shb_t_obj` @ `0x05B72D` → `src/stock/thunks_shadows.asm:217` (src/asm/11_patch_table.asm:264)
-- `o2_sub` @ `0x0663E6` → `src/asm/45_occ_glue.asm:461` (src/asm/11_patch_table.asm:265)
-- `o2_sub` @ `0x0769BB` → `src/asm/45_occ_glue.asm:461` (src/asm/11_patch_table.asm:266)
-- `o2_sub` @ `0x075770` → `src/asm/45_occ_glue.asm:461` (src/asm/11_patch_table.asm:267)
-- `o2_sub` @ `0x0761EE` → `src/asm/45_occ_glue.asm:461` (src/asm/11_patch_table.asm:268)
-- `shd_pre` @ `0x05A98F` → `src/asm/45_occ_glue.asm:596` (src/asm/11_patch_table.asm:269)
-- `obj_grp` @ `0x05A825` → `src/asm/45_occ_glue.asm:627` (src/asm/11_patch_table.asm:270)
-- `fx_wrap` @ `0x05E32F` → `src/asm/45_occ_glue.asm:654` (src/asm/11_patch_table.asm:271)
-- `mdl_ctx` @ `0x0A2964` → `src/asm/45_occ_glue.asm:895` (src/asm/11_patch_table.asm:272)
-- `fx_sub` @ `0x0A250A` → `src/asm/45_occ_glue.asm:681` (src/asm/11_patch_table.asm:273)
-- `dec_wrap` @ `0x07C1BF` → `src/asm/45_occ_glue.asm:753` (src/asm/11_patch_table.asm:274)
-- `ptl_s0` @ `0x05A35C` → `src/asm/45_occ_glue.asm:728` (src/asm/11_patch_table.asm:276)
-- `part_wrap` @ `0x0A25F0` → `src/asm/45_occ_glue.asm:930` (src/asm/11_patch_table.asm:278)
-- `fp_wpn` @ `0x0D8DFB` → `src/asm/45_occ_glue.asm:908` (src/asm/11_patch_table.asm:279)
-- `fp_arm` @ `0x0D8E6D` → `src/asm/45_occ_glue.asm:914` (src/asm/11_patch_table.asm:280)
-- `obj_sortw` @ `0x05B776` → `src/asm/45_occ_glue.asm:635` (src/asm/11_patch_table.asm:281)
-- `o2_bsp1` @ `0x078655` → `src/asm/45_occ_glue.asm:430` (src/asm/11_patch_table.asm:282)
-- `obj_wrap` @ `0x05B6F7` → `src/asm/45_occ_glue.asm:800` (src/asm/11_patch_table.asm:283)
+- `o2_sub` @ `0x0663E6` → `src/asm/45_occ_glue.asm:106` (src/asm/11_patch_table.asm:265)
+- `o2_sub` @ `0x0769BB` → `src/asm/45_occ_glue.asm:106` (src/asm/11_patch_table.asm:266)
+- `o2_sub` @ `0x075770` → `src/asm/45_occ_glue.asm:106` (src/asm/11_patch_table.asm:267)
+- `o2_sub` @ `0x0761EE` → `src/asm/45_occ_glue.asm:106` (src/asm/11_patch_table.asm:268)
+- `shd_pre` @ `0x05A98F` → `src/asm/45_occ_glue.asm:241` (src/asm/11_patch_table.asm:269)
+- `obj_grp` @ `0x05A825` → `src/asm/45_occ_glue.asm:272` (src/asm/11_patch_table.asm:270)
+- `fx_wrap` @ `0x05E32F` → `src/asm/45_occ_glue.asm:299` (src/asm/11_patch_table.asm:271)
+- `mdl_ctx` @ `0x0A2964` → `src/asm/45_occ_glue.asm:540` (src/asm/11_patch_table.asm:272)
+- `fx_sub` @ `0x0A250A` → `src/asm/45_occ_glue.asm:326` (src/asm/11_patch_table.asm:273)
+- `dec_wrap` @ `0x07C1BF` → `src/asm/45_occ_glue.asm:398` (src/asm/11_patch_table.asm:274)
+- `ptl_s0` @ `0x05A35C` → `src/asm/45_occ_glue.asm:373` (src/asm/11_patch_table.asm:276)
+- `part_wrap` @ `0x0A25F0` → `src/asm/45_occ_glue.asm:575` (src/asm/11_patch_table.asm:278)
+- `fp_wpn` @ `0x0D8DFB` → `src/asm/45_occ_glue.asm:553` (src/asm/11_patch_table.asm:279)
+- `fp_arm` @ `0x0D8E6D` → `src/asm/45_occ_glue.asm:559` (src/asm/11_patch_table.asm:280)
+- `obj_sortw` @ `0x05B776` → `src/asm/45_occ_glue.asm:280` (src/asm/11_patch_table.asm:281)
+- `o2_bsp1` @ `0x078655` → `src/asm/45_occ_glue.asm:75` (src/asm/11_patch_table.asm:282)
+- `obj_wrap` @ `0x05B6F7` → `src/asm/45_occ_glue.asm:445` (src/asm/11_patch_table.asm:283)
 - `lim_wrap` @ `0x0BD984` → `src/asm/47_waits_limiter.asm:133` (src/asm/11_patch_table.asm:284)
 - `ip_tick_wrap` @ `0x0FAB12` → `src/asm/31_present_pacing.asm:347` (src/asm/11_patch_table.asm:285)
-- `ea_blh` @ <code>0x07039B</code> → `src/asm/45_occ_glue.asm:1028` (src/asm/11_patch_table.asm:292)
-- `ea_ath` @ <code>0x07040B</code> → `src/asm/45_occ_glue.asm:1037` (src/asm/11_patch_table.asm:293)
+- `ea_blh` @ <code>0x07039B</code> → `src/asm/45_occ_glue.asm:673` (src/asm/11_patch_table.asm:292)
+- `ea_ath` @ <code>0x07040B</code> → `src/asm/45_occ_glue.asm:682` (src/asm/11_patch_table.asm:293)
 - `ip_render_wrap` @ `0x0BD978` → `src/asm/31_present_pacing.asm:369` (src/asm/11_patch_table.asm:317)
 - `vbl_hook` @ `0x0BB4E1` → `src/asm/31_present_pacing.asm:310` (src/asm/11_patch_table.asm:319)
 - `lim_wrap` @ `0x0BCA57` → `src/asm/47_waits_limiter.asm:133` (src/asm/11_patch_table.asm:320)
 - `lim_wrap` @ `0x109294` → `src/asm/47_waits_limiter.asm:133` (src/asm/11_patch_table.asm:321)
 - `lim_wrap` @ `0x1093C8` → `src/asm/47_waits_limiter.asm:133` (src/asm/11_patch_table.asm:322)
-- `rd_any` @ `0x0663FB` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:323)
-- `rd_any` @ `0x07A995` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:324)
-- `rd_any` @ `0x0624EE` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:325)
-- `rd_any` @ `0x062298` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:326)
-- `rd_any` @ `0x076773` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:327)
-- `rd_any` @ `0x076F44` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:328)
-- `rd_any` @ `0x077915` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:329)
-- `rd_any` @ `0x077A5D` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:330)
-- `rd_any` @ `0x0737F3` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:331)
-- `rd_any` @ `0x073A79` → `src/asm/45_occ_glue.asm:1069` (src/asm/11_patch_table.asm:332)
+- `rd_any` @ `0x0663FB` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:323)
+- `rd_any` @ `0x07A995` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:324)
+- `rd_any` @ `0x0624EE` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:325)
+- `rd_any` @ `0x062298` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:326)
+- `rd_any` @ `0x076773` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:327)
+- `rd_any` @ `0x076F44` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:328)
+- `rd_any` @ `0x077915` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:329)
+- `rd_any` @ `0x077A5D` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:330)
+- `rd_any` @ `0x0737F3` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:331)
+- `rd_any` @ `0x073A79` → `src/asm/45_occ_glue.asm:710` (src/asm/11_patch_table.asm:332)
 - `clr_hook` @ `0x07E9AC` → `src/asm/41_clear.asm:5` (src/asm/11_patch_table.asm:334)
-- `scope_wrap` @ `0x06C461` → `src/asm/40_gpu_timing.asm:466` (src/asm/11_patch_table.asm:336)
+- `scope_wrap` @ `0x06C461` → `src/asm/40_gpu_timing.asm:453` (src/asm/11_patch_table.asm:336)
 - `settex_hook` @ `0x181951` → `src/asm/36_tex_filter.asm:102` (src/asm/11_patch_table.asm:338)
 - `flare_ana_hook` @ `0x063E81` → `src/asm/35_hybrid_480w.asm:138` (src/asm/11_patch_table.asm:340)
 - `sun_ray_stub` @ `0x07244D` → `src/asm/35_hybrid_480w.asm:158` (src/asm/11_patch_table.asm:345)
 - `zoom_vsc_hook` @ `0x06BC92` → `src/asm/50_zoom.asm:1` (src/asm/11_patch_table.asm:348)
-- `vsm_hook` @ `0x07E40C` → `src/asm/40_gpu_timing.asm:495` (src/asm/11_patch_table.asm:349)
-- `nup_hook` @ `0x07E5CA` → `src/asm/40_gpu_timing.asm:533` (src/asm/11_patch_table.asm:350)
+- `vsm_hook` @ `0x07E40C` → `src/asm/40_gpu_timing.asm:482` (src/asm/11_patch_table.asm:349)
+- `nup_hook` @ `0x07E5CA` → `src/asm/40_gpu_timing.asm:520` (src/asm/11_patch_table.asm:350)
 - `c36_hook` @ `0x07B743` → `src/seam_model.c:293` (src/asm/11_patch_table.asm:351)
 - `vp_halo_hook` @ `0x07E98D + 1` → `src/asm/35_hybrid_480w.asm:115` (src/asm/11_patch_table.asm:352)
 - `aa1x_setup_hook` @ `0x18544C + 1` → `src/gpu_resolve.c:190` (src/asm/11_patch_table.asm:353)

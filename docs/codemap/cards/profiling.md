@@ -3,26 +3,26 @@
 Own every timer, counter and meter of the product (D-arch-86, #317): each quantity is measured once, in one place, and every reader (governor, stats overlay, telemetry record, measure jobs) reads that one value. Feature code places one-line site macros and never touches a counter.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="6328 bytes">6.18 KB</span> (includes alignment).
+Release cave: <span title="6428 bytes">6.28 KB</span> (includes alignment).
 
 ## Routines
 
 - `pf_k` — pf_k: gives the one measured processor-clock rate (ticks per microsecond) as a divisor that is never zero (src/pf.h:65)
-- `pf_now` — pf_now: reads the low part of the processor clock (src/pf.h:32)
 - `pf_rec_cyc` — pf_rec_cyc: the GEAA record path&#x27;s CPU cycles of the frame so far (the sampled record leaf scaled by its exact call count plus the contrast poll), for the SEAM value and the dev readers that run before the frame closes (src/pf.c:170)
-- `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:338)
-- `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:428)
-- `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:310)
-- `pf_ov_sync` — pf_ov_sync: every frame, clamps the menu top level to the build, makes the live level follow a changed top and derives set_pstats (src/pf_ov.c:541)
+- `pf_now` — pf_now: reads the low part of the processor clock (src/pf.h:32)
+- `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:350)
+- `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:440)
+- `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:322)
 - `pf_ov_cycle` — pf_ov_cycle: BACK+DOWN steps the live level from OFF up to the menu top and back to OFF, and rebuilds the page at once (src/pf_ov.c:548)
+- `pf_ov_sync` — pf_ov_sync: every frame, clamps the menu top level to the build, makes the live level follow a changed top and derives set_pstats (src/pf_ov.c:541)
+- `pf_cull_sum` — Adds one frame of the culler&#x27;s CPU time to the sums the stats page averages over its second (src/pf.c:180)
 - `pf_ov_build` — pf_ov_build: builds the whole statistics text once a second for the overlay (src/pf_ov.c:524)
 - `pf_to_us` — pf_to_us: converts processor cycles to microseconds with the measured clock rate, never an assumed one (src/pf.h:64)
 - `ov_text` — ov_text: builds and wraps the stats page text for the live level (src/pf_ov.c:517)
-- `pf_wsamples` — pf_wsamples: publishes the window means of the GPU read-back sample rows and phase columns (src/pf.c:407)
-- `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:448)
+- `pf_wsamples` — pf_wsamples: publishes the window means of the GPU read-back sample rows and phase columns (src/pf.c:419)
+- `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:460)
 - `ov_dec` — ov_dec: appends an unsigned decimal number to the overlay text (src/pf_ov.c:69)
-- `pf_lw_t1` — pf_lw_t1: the end of a timed call of a sampled net leaf: books the elapsed cycles minus the waits booked inside it (src/pf.h:153)
-- 68 more supporting routines; request `--card profiling --routine NAME` for a contract.
+- 69 more supporting routines; request `--card profiling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -42,7 +42,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: build (6), dev (3).
-Called by: culler (8), dev (9), geaa (34), governor (6), gpu (2).
+Called by: culler (7), dev (9), geaa (34), governor (6), gpu (2).
 
 ## Buffers and lifetime
 
@@ -54,12 +54,11 @@ Called by: culler (8), dev (9), geaa (34), governor (6), gpu (2).
 - `s291_x`: <span title="104 bytes">104 B</span>; static in the cave
 - `s291_c`: <span title="52 bytes">52 B</span>; static in the cave
 - `s291_n`: <span title="52 bytes">52 B</span>; static in the cave
+- `g_oc_sum`: <span title="16 bytes">16 B</span>; static in the cave
 - `pf_gm`: <span title="12 bytes">12 B</span>; static in the cave
 - `pf_gs`: <span title="12 bytes">12 B</span>; static in the cave
 - `pf_tmp`: <span title="12 bytes">12 B</span>; static in the cave
 - `cull_time`: <span title="8 bytes">8 B</span>; static in the cave
-- `ov_fine`: size unknown; static in the cave
-- `pf_cnt`: size unknown; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)

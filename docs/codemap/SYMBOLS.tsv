@@ -111,10 +111,10 @@ gm_wat	label	src/asm/40_gpu_timing.asm	370	-
 gm_tr2	label	src/asm/40_gpu_timing.asm	371	-
 gm_fog	label	src/asm/40_gpu_timing.asm	372	-
 gm_post	label	src/asm/40_gpu_timing.asm	373	-
-gm_common	label	src/asm/40_gpu_timing.asm	452	-
-scope_wrap	label	src/asm/40_gpu_timing.asm	466	markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
-vsm_hook	label	src/asm/40_gpu_timing.asm	495	Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
-nup_hook	label	src/asm/40_gpu_timing.asm	533	reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
+gm_common	label	src/asm/40_gpu_timing.asm	439	-
+scope_wrap	label	src/asm/40_gpu_timing.asm	453	markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
+vsm_hook	label	src/asm/40_gpu_timing.asm	482	Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
+nup_hook	label	src/asm/40_gpu_timing.asm	520	reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
 clr_hook	label	src/asm/41_clear.asm	5	colour clear is owed to clr_fix). Glue only: target 0 (DI), inside render_window's window begin (g_wb_flag from gm_wb).
 clr_fix	label	src/asm/41_clear.asm	30	dropped (gown_clrfix, C: the culler's open tiles, or the full clear with no buffer this window).
 popts_hotkey	label	src/asm/41_clear.asm	44	perf_disable; also applies the menu's OCCLUSION CULLING and runs the remaining BACK combos (A/B slots, stats tier)
@@ -129,46 +129,36 @@ lsc_common	label	src/asm/43_lights.asm	31	-
 lgt_rdraw	label	src/asm/43_lights.asm	224	(lsc_vrect) when CPU-bound / over the clip budget / a big or unreadable list.
 lgt_volume	label	src/asm/43_lights.asm	316	else the sphere's cube (world axes, +-radius). g_lgt_cur = 1 while it draws.
 scis_n	label	src/asm/43_lights.asm	373	(callers are the light / sky scissor paths only - no shadow path is left)
-occ_active	label	src/asm/45_occ_glue.asm	12	-
-bsp_collect	label	src/asm/45_occ_glue.asm	32	skipped when occ_fhook already ran it for this window
-occ_fhook	label	src/asm/45_occ_glue.asm	74	code path for both sources.
-occ_collect	label	src/asm/45_occ_glue.asm	86	-
-occ_depth	label	src/asm/45_occ_glue.asm	236	-
-occ_src_gpu	label	src/asm/45_occ_glue.asm	252	-
-occ_src_cpu	label	src/asm/45_occ_glue.asm	255	-
-occ_finish	label	src/asm/45_occ_glue.asm	274	-
-occ_nop	label	src/asm/45_occ_glue.asm	284	-
-occ_cb	label	src/asm/45_occ_glue.asm	286	-
-occ_vbdesc	label	src/asm/45_occ_glue.asm	318	-
-occ_cull	label	src/asm/45_occ_glue.asm	342	-
-occ_pub	label	src/asm/45_occ_glue.asm	355	-
-seam_bsp_stub	label	src/asm/45_occ_glue.asm	390	P2a: switch_bsp success tail, every flavour. Preserve the displaced store and all caller state.
-occ_xsave	label	src/asm/45_occ_glue.asm	410	-
-occ_xrest	label	src/asm/45_occ_glue.asm	420	-
-o2_bsp1	label	src/asm/45_occ_glue.asm	430	-
-o2_sub	label	src/asm/45_occ_glue.asm	461	first (occ_cull_early aligned the copies), EAX = visible count; nothing visible = skipped.
-o3_sub	label	src/asm/45_occ_glue.asm	528	(id, first, vb), EAX = triangles) -> the early-culled compact copy, exactly as o2_sub.
-shd_pre	label	src/asm/45_occ_glue.asm	596	batch consumes the verdict of its PROBE walk (which ran this gate), so a culled shadow takes no atlas slot and is never drawn.
-obj_grp	label	src/asm/45_occ_glue.asm	627	BACK+R3 mode 1 or 2 (mode 0 = all occlusion work off, for A/B).
-obj_sortw	label	src/asm/45_occ_glue.asm	635	-
-fx_wrap	label	src/asm/45_occ_glue.asm	654	hidden (occ_fx); BACK+L3 toggles g_fx_exp = skip those (EXPERIMENT, not conservative).
-fx_sub	label	src/asm/45_occ_glue.asm	681	SEAM on -> seam_rec_tr records the part (transparent silhouettes; ctx, part, shader, in_obj | fp_src << 8).
-ptl_s0	label	src/asm/45_occ_glue.asm	728	the caller's radius local is at [entry esp + 4 + 36 + 0x30].
-dec_wrap	label	src/asm/45_occ_glue.asm	753	flags 1 = occlusion test (BACK+R3 on), 2 = stacking limit (PERF OPTS on, no buffer needed)
-obj_wrap	label	src/asm/45_occ_glue.asm	800	-
-ip_mark	label	src/asm/45_occ_glue.asm	846	renders, plus their attachments). All registers kept (flags are free at this call boundary).
-obj_draw	label	src/asm/45_occ_glue.asm	864	person, or any other render_model user). Jumped to with [esp] = ret, [esp+4] = the arg.
-scen_begin	label	src/asm/45_occ_glue.asm	872	-
-scen_end	label	src/asm/45_occ_glue.asm	883	-
-mdl_ctx	label	src/asm/45_occ_glue.asm	895	(arg 3: node matrices, node count, object sphere) for part_wrap.
-fp_wpn	label	src/asm/45_occ_glue.asm	908	EAX / ECX and the return value untouched.
-fp_arm	label	src/asm/45_occ_glue.asm	914	-
-fp_fwd	label	src/asm/45_occ_glue.asm	919	-
-part_wrap	label	src/asm/45_occ_glue.asm	930	part + 0x44). Hidden world sphere of the part -> not drawn (ret 0x1C). BACK+R3 mode 2.
-ea_blh	label	src/asm/45_occ_glue.asm	1028	@0x7040A (ECX = 0x40300 SET_ALPHA_TEST_ENABLE): push 0 with ea_skin bit 2. Outside a wrap: the original call (one compare).
-ea_ath	label	src/asm/45_occ_glue.asm	1037	-
-rd_any	label	src/asm/45_occ_glue.asm	1069	-
-sphere_scissor	label	src/asm/45_occ_glue.asm	1078	than the viewport. SSE scratch registers saved/restored.
+occ_fhook	label	src/asm/45_occ_glue.asm	11	keep every register (pushad) and run the C inside one xmm save (occ_xsave / occ_xrest: scalar SSE is fine in there).
+occ_cull	label	src/asm/45_occ_glue.asm	20	-
+occ_pub	label	src/asm/45_occ_glue.asm	27	-
+seam_bsp_stub	label	src/asm/45_occ_glue.asm	35	P2a: switch_bsp success tail, every flavour. Preserve the displaced store and all caller state.
+occ_xsave	label	src/asm/45_occ_glue.asm	55	-
+occ_xrest	label	src/asm/45_occ_glue.asm	65	-
+o2_bsp1	label	src/asm/45_occ_glue.asm	75	-
+o2_sub	label	src/asm/45_occ_glue.asm	106	first (occ_cull_early aligned the copies), EAX = visible count; nothing visible = skipped.
+o3_sub	label	src/asm/45_occ_glue.asm	173	(id, first, vb), EAX = triangles) -> the early-culled compact copy, exactly as o2_sub.
+shd_pre	label	src/asm/45_occ_glue.asm	241	batch consumes the verdict of its PROBE walk (which ran this gate), so a culled shadow takes no atlas slot and is never drawn.
+obj_grp	label	src/asm/45_occ_glue.asm	272	BACK+R3 mode 1 or 2 (mode 0 = all occlusion work off, for A/B).
+obj_sortw	label	src/asm/45_occ_glue.asm	280	-
+fx_wrap	label	src/asm/45_occ_glue.asm	299	hidden (occ_fx); BACK+L3 toggles g_fx_exp = skip those (EXPERIMENT, not conservative).
+fx_sub	label	src/asm/45_occ_glue.asm	326	SEAM on -> seam_rec_tr records the part (transparent silhouettes; ctx, part, shader, in_obj | fp_src << 8).
+ptl_s0	label	src/asm/45_occ_glue.asm	373	the caller's radius local is at [entry esp + 4 + 36 + 0x30].
+dec_wrap	label	src/asm/45_occ_glue.asm	398	flags 1 = occlusion test (BACK+R3 on), 2 = stacking limit (PERF OPTS on, no buffer needed)
+obj_wrap	label	src/asm/45_occ_glue.asm	445	-
+ip_mark	label	src/asm/45_occ_glue.asm	491	renders, plus their attachments). All registers kept (flags are free at this call boundary).
+obj_draw	label	src/asm/45_occ_glue.asm	509	person, or any other render_model user). Jumped to with [esp] = ret, [esp+4] = the arg.
+scen_begin	label	src/asm/45_occ_glue.asm	517	-
+scen_end	label	src/asm/45_occ_glue.asm	528	-
+mdl_ctx	label	src/asm/45_occ_glue.asm	540	(arg 3: node matrices, node count, object sphere) for part_wrap.
+fp_wpn	label	src/asm/45_occ_glue.asm	553	EAX / ECX and the return value untouched.
+fp_arm	label	src/asm/45_occ_glue.asm	559	-
+fp_fwd	label	src/asm/45_occ_glue.asm	564	-
+part_wrap	label	src/asm/45_occ_glue.asm	575	part + 0x44). Hidden world sphere of the part -> not drawn (ret 0x1C). BACK+R3 mode 2.
+ea_blh	label	src/asm/45_occ_glue.asm	673	@0x7040A (ECX = 0x40300 SET_ALPHA_TEST_ENABLE): push 0 with ea_skin bit 2. Outside a wrap: the original call (one compare).
+ea_ath	label	src/asm/45_occ_glue.asm	682	-
+rd_any	label	src/asm/45_occ_glue.asm	710	-
+sphere_scissor	label	src/asm/45_occ_glue.asm	719	than the viewport. SSE scratch registers saved/restored.
 sky_decide	label	src/asm/46_sky.asm	31	tile probes for this window -> g_sky_skip_now / g_sky_nrect + sky_rects
 sky_build_rects	label	src/asm/46_sky.asm	101	span -> sky_rects (D3DRECT, D3D viewport pixels), g_sky_nrect (0 = everything)
 sky_probe	label	src/asm/46_sky.asm	212	complete; per tile count the samples left at the far plane
@@ -422,17 +412,6 @@ fr_kimport	func	src/dev/fr.c	194	Runtime imports are range / absent-export check
 fr_beacon	func	src/dev/fr.c	209	Winsock, file I/O, drain loop or frame-dependent deadline in this DPC.
 fr_timer_start	func	src/dev/fr.c	215	-
 fr_timer_stop	func	src/dev/fr.c	227	-
-gocc_kick	func	src/dev/gocc.c	34	-
-gocc_surf	func	src/dev/gocc.c	35	-
-gocc_init	func	src/dev/gocc.c	45	-
-gocc_frame_pass	func	src/dev/gocc.c	54	the culler's frame hook, before occ_frame (GPU state: Halo's window begin + clear done)
-gocc_frame_read	func	src/dev/gocc.c	79	right after: wait for the fence, read the buffer back (stage 1: check the clear value)
-gocc_post	func	src/dev/gocc.c	128	-
-gocc_frame_read2	func	src/dev/gocc.c	171	culler hook: the copy of last frame if the GPU is done (else nothing - the CPU raster runs as before)
-gc_bin	func	src/dev/gocc.c	214	-
-gc_val	func	src/dev/gocc.c	221	-
-gocc_calib	func	src/dev/gocc.c	222	-
-gocc_fill	func	src/dev/gocc.c	261	-
 gpass_run	func	src/dev/gpu_pass.c	30	-
 bg_tick	func	src/dev/hang.c	75	-
 bg_key	func	src/dev/hang.c	77	key=<digits> at a line start of the (cleaned) ini text; def when absent
@@ -530,24 +509,24 @@ hy_qbytes	func	src/dev/occ_hyb.c	250	-
 hy_alloc	func	src/dev/occ_hyb.c	256	-
 hy_body_alloc	func	src/dev/occ_hyb.c	269	-
 hy_elig	func	src/dev/occ_hyb.c	276	eligibility of this frame at E (count = render_windows' 2nd argument: player windows + the overlay); 8 reason counters
-hy_select	func	src/dev/occ_hyb.c	295	last 32 hybrid frames locks hybrid out for 300 frames
-hy_state	func	src/dev/occ_hyb.c	307	the shared D3D state of both insertion points (inside gown_begin + gpu_ctx_save): target k, viewport, Z clear, states, shader
-hy_submit_head	func	src/dev/occ_hyb.c	328	(b) HEAD: the pass now through D3D, kicked
-hy_body	func	src/dev/occ_hyb.c	358	(a) the body for slot 0: state-free (header). Returns the end VA, 0 = does not fit
-hy_code	func	src/dev/occ_hyb.c	387	-
-hy_pop	func	src/dev/occ_hyb.c	388	-
-hyb_e	func	src/dev/occ_hyb.c	391	E = CALL render_windows @0xBCCC9 (40_gpu_timing.asm t0d_rw), once a frame
-hyb_slot_arm	func	src/dev/occ_hyb.c	452	(a) reservation: gm_post of window 0 (after TR2 / fog), frame N, for N+1 (buffer k of N+1)
-hyb_present	func	src/dev/occ_hyb.c	484	the asm's g_res_pending (-1 none): a mode switch right after this Present re-creates the quarter our colour header points at
-hy_fetch	func	src/dev/occ_hyb.c	498	-
-hy_herode	func	src/dev/occ_hyb.c	509	-
-hy_row	func	src/dev/occ_hyb.c	517	row y of the converted (and eroded) GPU depth -> hr_out; rows are produced in order 0..OH-1
-hy_lat	func	src/dev/occ_hyb.c	529	-
-hy_which	func	src/dev/occ_hyb.c	537	-
-hyb_collect	func	src/dev/occ_hyb.c	540	the deadline (45_occ_glue.asm occ_depth, gm_sky, before the walk): 1 = occ_zb holds the GPU depth (the BSP raster is skipped)
-hyb_verify	func	src/dev/occ_hyb.c	567	VERIFY (hyb_on 1), after the CPU raster + scenery + hi-Z of the same window: per texel GPU q vs CPU q (tolerance 1 + q / 64)
-hyb_late_poll	func	src/dev/occ_hyb.c	594	occ_cull_ranges (after BSP1): a late frame's fence landed by now? (sizes V3's progressive collection)
-hyb_frame	func	src/dev/occ_hyb.c	603	occ_publish (end of frame, before occ_last = occ_st): estimates, lateness window, the per-frame code
+hy_select	func	src/dev/occ_hyb.c	294	last 32 hybrid frames locks hybrid out for 300 frames
+hy_state	func	src/dev/occ_hyb.c	306	the shared D3D state of both insertion points (inside gown_begin + gpu_ctx_save): target k, viewport, Z clear, states, shader
+hy_submit_head	func	src/dev/occ_hyb.c	327	(b) HEAD: the pass now through D3D, kicked
+hy_body	func	src/dev/occ_hyb.c	357	(a) the body for slot 0: state-free (header). Returns the end VA, 0 = does not fit
+hy_code	func	src/dev/occ_hyb.c	386	-
+hy_pop	func	src/dev/occ_hyb.c	387	-
+hyb_e	func	src/dev/occ_hyb.c	390	E = CALL render_windows @0xBCCC9 (40_gpu_timing.asm t0d_rw), once a frame
+hyb_slot_arm	func	src/dev/occ_hyb.c	451	(a) reservation: gm_post of window 0 (after TR2 / fog), frame N, for N+1 (buffer k of N+1)
+hyb_present	func	src/dev/occ_hyb.c	483	the asm's g_res_pending (-1 none): a mode switch right after this Present re-creates the quarter our colour header points at
+hy_fetch	func	src/dev/occ_hyb.c	497	-
+hy_herode	func	src/dev/occ_hyb.c	508	-
+hy_row	func	src/dev/occ_hyb.c	516	row y of the converted (and eroded) GPU depth -> hr_out; rows are produced in order 0..OH-1
+hy_lat	func	src/dev/occ_hyb.c	528	-
+hy_which	func	src/dev/occ_hyb.c	536	-
+hyb_collect	func	src/dev/occ_hyb.c	539	the deadline (45_occ_glue.asm occ_depth, gm_sky, before the walk): 1 = occ_zb holds the GPU depth (the BSP raster is skipped)
+hyb_verify	func	src/dev/occ_hyb.c	566	VERIFY (hyb_on 1), after the CPU raster + scenery + hi-Z of the same window: per texel GPU q vs CPU q (tolerance 1 + q / 64)
+hyb_late_poll	func	src/dev/occ_hyb.c	593	occ_cull_ranges (after BSP1): a late frame's fence landed by now? (sizes V3's progressive collection)
+hyb_frame	func	src/dev/occ_hyb.c	602	occ_publish (end of frame, before occ_last = occ_st): estimates, lateness window, the per-frame code
 prof_check	func	src/dev/prof.c	104	-
 prof_hzero	func	src/dev/prof.c	112	-
 prof_hcfg	func	src/dev/prof.c	121	-
@@ -616,8 +595,10 @@ t0d_snapshot	func	src/dev/t0d.c	559	the atomic window: one frame end's copy of e
 t0d_gframe	func	src/dev/t0d.c	569	(owner decision 1): GPU / CPU load of every published frame, the same numbers with the culler on and off
 t0d_msp_begin	func	src/dev/t0d.c	596	TSC minus Halo's collection inside it, and the meter cycles it added
 t0d_msp_end	func	src/dev/t0d.c	597	-
-t0d_mframe	func	src/dev/t0d.c	604	-
-t0d_frame	func	src/dev/t0d.c	619	end of frame (occ_publish, before occ_st is cleared)
+t0d_col_begin	func	src/dev/t0d.c	606	native = wall minus the burns inside in t0d_col_cyc, the slack (a) variant)
+t0d_col_end	func	src/dev/t0d.c	611	-
+t0d_mframe	func	src/dev/t0d.c	617	-
+t0d_frame	func	src/dev/t0d.c	632	end of frame (occ_publish, before occ_st is cleared)
 tl_mb_read	func	src/dev/telem.c	150	-
 tl_at	func	src/dev/telem.c	184	-
 tl_zero	func	src/dev/telem.c	212	-
@@ -892,38 +873,38 @@ hybrid_begin	func	src/gpu_hybrid.c	322	Start of the 3D view (single player view 
 hybrid_end	func	src/gpu_hybrid.c	359	Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state.
 cine_overlay	func	src/gpu_hybrid.c	373	put the scaled bounds and rects back, and the full viewport.
 vp_halo	func	src/gpu_hybrid.c	381	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854
-gown_bump	func	src/gpu_own.c	123	-
-gown_begin	func	src/gpu_own.c	130	-
-gown_end	func	src/gpu_own.c	145	-
-gown_landed	func	src/gpu_own.c	166	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
-gown_rawok	func	src/gpu_own.c	169	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
-gown_report	func	src/gpu_own.c	174	-
-gown_idle	func	src/gpu_own.c	182	back. -> 1 = pushed
-gown_stamp	func	src/gpu_own.c	192	-
-gown_rt_size	func	src/gpu_own.c	206	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
-gown_clamp_rects	func	src/gpu_own.c	238	-
-gown_clear_real	func	src/gpu_own.c	259	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
-gown_clear	func	src/gpu_own.c	263	-
-gown_clr_hook	func	src/gpu_own.c	282	-
-gown_clrfix	func	src/gpu_own.c	290	-
-b42_clear	func	src/gpu_own.c	318	-
-gown_tkind	func	src/gpu_own.c	337	-
-gown_unbind	func	src/gpu_own.c	351	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
-gown_res_begin	func	src/gpu_own.c	362	-
-gown_res_end	func	src/gpu_own.c	372	-
-gown_ckf	func	src/gpu_own.c	397	-
-gown_who	func	src/gpu_own.c	409	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
-gown_inpage	func	src/gpu_own.c	419	-
-gown_meth	func	src/gpu_own.c	430	-
-gown_replay	func	src/gpu_own.c	462	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
-gown_scan	func	src/gpu_own.c	487	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
-gown_begin_chk	func	src/gpu_own.c	518	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
-gown_region_done	func	src/gpu_own.c	535	-
-gown_frame	func	src/gpu_own.c	557	draws, indices, replayed indices
-gown_pbj_race	func	src/gpu_own.c	567	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
-gown_dpc_hook	func	src/gpu_own.c	579	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
-gown_ckf	func	src/gpu_own.c	610	-
-gown_pbj_race	func	src/gpu_own.c	611	-
+gown_bump	func	src/gpu_own.c	122	-
+gown_begin	func	src/gpu_own.c	129	-
+gown_end	func	src/gpu_own.c	144	-
+gown_landed	func	src/gpu_own.c	165	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
+gown_rawok	func	src/gpu_own.c	168	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
+gown_report	func	src/gpu_own.c	173	-
+gown_idle	func	src/gpu_own.c	181	back. -> 1 = pushed
+gown_stamp	func	src/gpu_own.c	191	-
+gown_rt_size	func	src/gpu_own.c	205	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
+gown_clamp_rects	func	src/gpu_own.c	237	-
+gown_clear_real	func	src/gpu_own.c	258	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
+gown_clear	func	src/gpu_own.c	262	-
+gown_clr_hook	func	src/gpu_own.c	281	-
+gown_clrfix	func	src/gpu_own.c	289	-
+b42_clear	func	src/gpu_own.c	317	-
+gown_tkind	func	src/gpu_own.c	336	-
+gown_unbind	func	src/gpu_own.c	350	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
+gown_res_begin	func	src/gpu_own.c	361	-
+gown_res_end	func	src/gpu_own.c	371	-
+gown_ckf	func	src/gpu_own.c	396	-
+gown_who	func	src/gpu_own.c	408	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
+gown_inpage	func	src/gpu_own.c	418	-
+gown_meth	func	src/gpu_own.c	429	-
+gown_replay	func	src/gpu_own.c	461	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
+gown_scan	func	src/gpu_own.c	486	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
+gown_begin_chk	func	src/gpu_own.c	517	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
+gown_region_done	func	src/gpu_own.c	534	-
+gown_frame	func	src/gpu_own.c	556	draws, indices, replayed indices
+gown_pbj_race	func	src/gpu_own.c	566	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
+gown_dpc_hook	func	src/gpu_own.c	578	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
+gown_ckf	func	src/gpu_own.c	609	-
+gown_pbj_race	func	src/gpu_own.c	610	-
 push_begin	func	src/gpu_push.c	44	-
 push_emit	func	src/gpu_push.c	56	-
 push_hdr	func	src/gpu_push.c	57	-
@@ -947,9 +928,10 @@ aa1x_begin	func	src/gpu_resolve.c	164	end of hy_upscale (state restored): the re
 aa1x_present	func	src/gpu_resolve.c	177	present_hook before D3D_PRESENT (the stub tests g_aa1x_on): targets back; Present copies from S (aa1x_setup_hook)
 aa1x_setup_hook	func	src/gpu_resolve.c	190	esi for StartPush; edx and ecx are reloaded from the stack), and C keeps ebx / esi / edi / ebp.
 tile1080_apply	func	src/gpu_resolve.c	199	become NOPs. Called every res_switch (idempotent); CR0.WP off around the stores, as crash_rel.c rc_patch.
-vis_get	func	src/gpu_resolve.c	226	-
-vis_result	func	src/gpu_resolve.c	241	as a wait (FLARE_WAIT, g_wait_all, g_wait_run: phase CPU does not count it); in the dev flavours the dev scopes inside it are taken out.
-vis_poll	func	src/gpu_resolve.c	261	gm_bsp1e (before the culler): collect the late reports of the previous frame (the stub keeps every register)
+gres_vis_latch	func	src/gpu_resolve.c	223	-
+vis_get	func	src/gpu_resolve.c	227	-
+vis_result	func	src/gpu_resolve.c	242	as a wait (FLARE_WAIT, g_wait_all, g_wait_run: phase CPU does not count it); in the dev flavours the dev scopes inside it are taken out.
+vis_poll	func	src/gpu_resolve.c	262	gm_bsp1e (before the culler): collect the late reports of the previous frame (the stub keeps every register)
 tf_stage	func	src/gpu_rs.c	64	-
 gspan_slot	func	src/gpu_span.c	41	-
 gspan_mark	func	src/gpu_span.c	46	-
@@ -1036,8 +1018,8 @@ view	func	src/occ.c	178	-
 dec_normal	func	src/occ.c	187	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
 proj	func	src/occ.c	194	view -> screen x, y (buffer pixels) and q
 zspan	func	src/occ.c	215	-
-occ_frame	func	src/occ.c	230	-
-occ_publish	func	src/occ.c	294	-
+occ_frame	func	src/occ.c	228	-
+occ_publish	func	src/occ.c	286	-
 occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
 occ_restore_win	func	src/occ_cull.c	70	for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
@@ -1046,12 +1028,25 @@ tri_hidden	func	src/occ_cull.c	154	-
 tri_hidden0	func	src/occ_cull.c	166	-
 occ_cull_ranges	func	src/occ_cull.c	213	-
 occ_on_tick	func	src/occ_cull.c	256	-
+occ_kick	func	src/occ_cull.c	286	KickOff (0x188180, ECX = the device 0x18F800): hand the GPU what is queued (the inline-asm form of src/dev's old gocc_kick, as gpu_push.c push_kick)
+occ_bsp_collect	func	src/occ_cull.c	317	-
+occ_nop	func	src/occ_cull.c	325	-
+occ_walk_cb	func	src/occ_cull.c	329	EAX / ECX / EDX are reloaded. Runs inside occ_win_begin's xmm save. Replaces occ_cb + occ_vbdesc.
+occ_halo_collect	func	src/occ_cull.c	354	Halo's 0x542F0 (BSP1 surface collection; no inputs)
+occ_walk	func	src/occ_cull.c	360	[0x2D2B84], begin cb, draw cb, end cb, transparent cb; ret 0x14), our callbacks rasterize and draw nothing
+occ_src_cpu	func	src/occ_cull.c	368	-
+occ_depth	func	src/occ_cull.c	381	fence passed (never a wait), then the walk always (SEAM's ranges, the env cull's input)
+occ_pools	func	src/occ_cull.c	389	one pool: allocated once, kept (a failed ExAllocatePool leaves the slot 0 and the next window tries again)
+occ_collect	func	src/occ_cull.c	411	buffer clear (occ_frame). Returns 1 when this window has a depth buffer to fill (occ_valid)
+occ_win_begin	func	src/occ_cull.c	430	-
+occ_cull_win	func	src/occ_cull.c	441	after BSP1 (gm_bsp1e)
+occ_present	func	src/occ_cull.c	452	per frame (present tick, dbg_present_tick)
 proj_setup	func	src/occ_draw.c	14	-
 vproj_miss	func	src/occ_draw.c	27	-
 vproj	func	src/occ_draw.c	48	-
 raster_clip	func	src/occ_draw.c	61	-
 occ_draw	func	src/occ_draw.c	95	-
-occ_objects	func	src/occ_draw.c	163	object bounding spheres (render list 0x2D1FDC, datum +0x50 centre, +0x5C radius)
+occ_objects	func	src/occ_draw.c	160	object bounding spheres (render list 0x2D1FDC, datum +0x50 centre, +0x5C radius)
 hslot	func	src/occ_level.c	25	-
 tv_reset	func	src/occ_level.c	66	-
 range_copy	func	src/occ_level.c	78	tv still points at the temporal bytes, so the draw/occluder paths need no changes.
@@ -1108,14 +1103,14 @@ occ_scen_begin	func	src/occ_scenery.c	104	-
 occ_scen_part	func	src/occ_scenery.c	149	part_wrap: one opaque part of the current object (ctx = render_model's, shader = arg 1)
 occ_scen_end	func	src/occ_scenery.c	240	obj_draw after the stock draw
 occ_scen_raster	func	src/occ_scenery.c	259	occ_fhook, after the BSP walk: rasterize the cached scenery drawn last frame, nearest first
-occ_dump_prep	func	src/occ_scenery.c	333	-
-flr	func	src/occ_scenery.c	362	-
-dec_ghash	func	src/occ_scenery.c	363	-
-dec_match	func	src/occ_scenery.c	366	-
-dch_alloc	func	src/occ_scenery.c	396	-
-dch_slot	func	src/occ_scenery.c	408	-
-occ_decal	func	src/occ_scenery.c	418	-
-occ_ptl_pre	func	src/occ_scenery.c	530	matching Halo's too-small-to-see skip. Returns 1 to skip.
+occ_dump_prep	func	src/occ_scenery.c	330	-
+flr	func	src/occ_scenery.c	359	-
+dec_ghash	func	src/occ_scenery.c	360	-
+dec_match	func	src/occ_scenery.c	363	-
+dch_alloc	func	src/occ_scenery.c	393	-
+dch_slot	func	src/occ_scenery.c	405	-
+occ_decal	func	src/occ_scenery.c	415	-
+occ_ptl_pre	func	src/occ_scenery.c	527	matching Halo's too-small-to-see skip. Returns 1 to skip.
 vt_key	func	src/occ_tests.c	17	-
 vt_recent	func	src/occ_tests.c	18	-
 vt_mark	func	src/occ_tests.c	26	-
@@ -1143,23 +1138,24 @@ occ_sky_get	func	src/occ_tests.c	437	-
 pf_scale	func	src/pf.c	156	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
 pf_rect_cyc	func	src/pf.c	164	-
 pf_rec_cyc	func	src/pf.c	170	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
-pf_cull_cyc	func	src/pf.c	177	-
-pf_rdmsr	func	src/pf.c	187	-
-pf_wrmsr	func	src/pf.c	188	-
-pf_pmc_rd	func	src/pf.c	189	-
-pf_pmc_prog	func	src/pf.c	190	-
-pf_pmc_boot	func	src/pf.c	195	-
-pf_tl_pmc	func	src/pf.c	200	-
-pf_gov_end	func	src/pf.c	298	-
-pf_gov_begin	func	src/pf.c	304	-
-pf_clear	func	src/pf.c	310	-
-pf_overhead	func	src/pf.c	320	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
-pf_wdelta	func	src/pf.c	331	-
-pf_frame	func	src/pf.c	338	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
-pf_wsamples	func	src/pf.c	407	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
-pf_window	func	src/pf.c	428	the governor's window closed (gov_frame_core): publish its means / maxima
-pf_put	func	src/pf.c	447	wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
-pf_ms	func	src/pf.c	448	-
+pf_cull_sum	func	src/pf.c	180	-
+pf_cull_cyc	func	src/pf.c	189	-
+pf_rdmsr	func	src/pf.c	199	-
+pf_wrmsr	func	src/pf.c	200	-
+pf_pmc_rd	func	src/pf.c	201	-
+pf_pmc_prog	func	src/pf.c	202	-
+pf_pmc_boot	func	src/pf.c	207	-
+pf_tl_pmc	func	src/pf.c	212	-
+pf_gov_end	func	src/pf.c	310	-
+pf_gov_begin	func	src/pf.c	316	-
+pf_clear	func	src/pf.c	322	-
+pf_overhead	func	src/pf.c	332	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
+pf_wdelta	func	src/pf.c	343	-
+pf_frame	func	src/pf.c	350	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+pf_wsamples	func	src/pf.c	419	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
+pf_window	func	src/pf.c	440	the governor's window closed (gov_frame_core): publish its means / maxima
+pf_put	func	src/pf.c	459	wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
+pf_ms	func	src/pf.c	460	-
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
 pf_clk	func	src/pf.h	45	-
 pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the variable is valid from boot: asm g_tsc_per_us is an alias of it).
@@ -1179,11 +1175,11 @@ dev_end	func	src/pf.h	235	-
 dev_clock	func	src/pf.h	258	GPU waits and cpu_slow burns remain in the section that incurred them.
 dev_frame	func	src/pf.h	266	intentional). The burn points already subtract the booked waits.
 dev_cond_end	func	src/pf.h	278	-
-gpu_wait_clock	func	src/pf.h	300	-
-rt_tsc	func	src/pf.h	305	-
-s291_leave	func	src/pf.h	325	-
-s291_pc	func	src/pf.h	336	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
-s291_memo	func	src/pf.h	340	-
+gpu_wait_clock	func	src/pf.h	299	-
+rt_tsc	func	src/pf.h	304	-
+s291_leave	func	src/pf.h	324	-
+s291_pc	func	src/pf.h	335	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
+s291_memo	func	src/pf.h	339	-
 ov_dec	func	src/pf_ov.c	69	text
 ov_us	func	src/pf_ov.c	77	-
 ov_tenths	func	src/pf_ov.c	84	-
@@ -1808,25 +1804,26 @@ run	py	tests/emu_relcrash.py	64	-
 Syms	py	tests/emu_res.py	17	-
 load_syms	py	tests/emu_res.py	23	-
 Emu	py	tests/emu_res.py	37	-
-sites	py	tests/emu_res.py	123	-
-stockbytes	py	tests/emu_res.py	135	-
-apply	py	tests/emu_res.py	138	-
-createtex	py	tests/emu_res.py	169	-
-getsurf	py	tests/emu_res.py	170	-
-quad2	py	tests/emu_res.py	417	-
-hy_ctx	py	tests/emu_res.py	453	-
-hy_state	py	tests/emu_res.py	467	-
-hy_run	py	tests/emu_res.py	493	-
-present_tail	py	tests/emu_res.py	585	-
-kalloc2	py	tests/emu_res.py	607	-
-ifb	py	tests/emu_res.py	619	-
-frames	py	tests/emu_res.py	683	-
-model	py	tests/emu_res.py	695	-
-model60	py	tests/emu_res.py	707	-
-st_lines	py	tests/emu_res.py	723	-
-st_page	py	tests/emu_res.py	724	-
-st_lv	py	tests/emu_res.py	731	-
-press	py	tests/emu_res.py	732	-
+occ_glue_check	py	tests/emu_res.py	117	-
+sites	py	tests/emu_res.py	216	-
+stockbytes	py	tests/emu_res.py	228	-
+apply	py	tests/emu_res.py	231	-
+createtex	py	tests/emu_res.py	262	-
+getsurf	py	tests/emu_res.py	263	-
+quad2	py	tests/emu_res.py	510	-
+hy_ctx	py	tests/emu_res.py	546	-
+hy_state	py	tests/emu_res.py	560	-
+hy_run	py	tests/emu_res.py	586	-
+present_tail	py	tests/emu_res.py	678	-
+kalloc2	py	tests/emu_res.py	700	-
+ifb	py	tests/emu_res.py	712	-
+frames	py	tests/emu_res.py	776	-
+model	py	tests/emu_res.py	788	-
+model60	py	tests/emu_res.py	800	-
+st_lines	py	tests/emu_res.py	816	-
+st_page	py	tests/emu_res.py	817	-
+st_lv	py	tests/emu_res.py	824	-
+press	py	tests/emu_res.py	825	-
 _virt_tsc	py	tests/emu_telem.py	20	-
 _intr	py	tests/emu_telem.py	30	-
 check	py	tests/emu_telem.py	48	-

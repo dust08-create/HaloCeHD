@@ -7,8 +7,8 @@ Release cave: <span title="8162 bytes">7.97 KB</span> (includes alignment).
 
 ## Routines
 
-- `fb_pool_alloc` — fb_pool_alloc: serves aligned surface backing from the reserved pool and falls back to the kernel allocator when the pool cannot hold the request (src/fb_pool.c:61)
 - `fb_pool_free` — fb_pool_free: releases surface backing, telling pool blocks from blocks obtained directly from the kernel (src/fb_pool.c:83)
+- `fb_pool_alloc` — fb_pool_alloc: serves aligned surface backing from the reserved pool and falls back to the kernel allocator when the pool cannot hold the request (src/fb_pool.c:61)
 - `mm_tex` — mm_tex: returns the texture header of one slot (128 map or 64 quadrant) in a batch grant (src/gpu_arena.c:355)
 - `ar_hb` — ar_hb: finds the first stored frame header for one stock offscreen target (src/gpu_arena.c:79)
 - `arena_switch` — arena_switch applies the optional S2 offscreen layout during GPU-idle res_halo_apply (src/gpu_arena.c:241)
@@ -34,7 +34,7 @@ Release cave: <span title="8162 bytes">7.97 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (3), crash (3), culler (8), dev (5), gpu (5).
-Called by: build (3), crash (1), culler (10), dev (19), frame (3), governor (1), gpu (16), playtest (2), shadows (10).
+Called by: build (3), crash (1), culler (4), dev (19), frame (3), governor (1), gpu (16), playtest (2), shadows (10).
 
 ## Buffers and lifetime
 

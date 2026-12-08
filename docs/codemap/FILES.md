@@ -22,7 +22,7 @@
   hybrid_alloc, hybrid_free, hy_rtt_begin, hy_rtt_present, hy_upscale, hybrid_begin, hybrid_end, cine_overlay_hook, vp_halo_hook, flare_ana_hook, sun_ray_stub
 - `src/asm/36_tex_filter.asm` (124 lines): TEXTURE FILTER (ANTI-ALIASING page): CALL 0x1862B0 @0x187366 (D3D's
   tex_filter_hook, tf_eligible, settex_hook
-- `src/asm/40_gpu_timing.asm` (551 lines): GPU TIMING (PERF STATS overlay)
+- `src/asm/40_gpu_timing.asm` (538 lines): GPU TIMING (PERF STATS overlay)
   t0d_rw, t0d_pr, cv0_p0, hyb_p0, gm_wb, gm_sky, gm_prep, gm_obj, gm_bsp1, gm_bsp1e, gm_lgt, gm_dc1, gm_shd, gm_dc2, gm_spl, gm_lmap, gm_p2, gm_p3, gm_p4, gm_trs, gm_p6, gm_bspe, gm_tr1, gm_wat, gm_tr2, gm_fog, gm_post, gm_common, scope_wrap, vsm_hook, nup_hook
 - `src/asm/41_clear.asm` (107 lines): Colour clear of the main target (#592, D-arch-157/167): the decision is C (gpu_own.c gown_clr_hook / gown_clrfix).
   clr_hook, clr_fix, popts_hotkey
@@ -30,8 +30,8 @@
   gov_tick, gov_step, stats_tier, stats_rec_free, popts_update
 - `src/asm/43_lights.asm` (420 lines): A1: scissor the dynamic light passes. dynamic lights 0x93C00 and
   lsc_544d0, lsc_547a0, lsc_common, lgt_rdraw, lgt_volume, scis_n
-- `src/asm/45_occ_glue.asm` (2257 lines): CPU OCCLUSION BUFFER (measurement; FULL stats + BACK+R3): src/occ.c.
-  occ_active, bsp_collect, occ_fhook, occ_collect, occ_depth, occ_src_gpu, occ_src_cpu, occ_finish, occ_nop, occ_cb, occ_vbdesc, occ_cull, occ_pub, seam_bsp_stub, occ_xsave, occ_xrest, o2_bsp1, o2_sub, o3_sub, shd_pre, obj_grp, obj_sortw, fx_wrap, fx_sub, ptl_s0, dec_wrap, obj_wrap, ip_mark, obj_draw, scen_begin, scen_end, mdl_ctx, fp_wpn, fp_arm, fp_fwd, part_wrap, ea_blh, ea_ath, rd_any, sphere_scissor
+- `src/asm/45_occ_glue.asm` (1898 lines): CPU OCCLUSION BUFFER (measurement; FULL stats + BACK+R3): src/occ.c.
+  occ_fhook, occ_cull, occ_pub, seam_bsp_stub, occ_xsave, occ_xrest, o2_bsp1, o2_sub, o3_sub, shd_pre, obj_grp, obj_sortw, fx_wrap, fx_sub, ptl_s0, dec_wrap, obj_wrap, ip_mark, obj_draw, scen_begin, scen_end, mdl_ctx, fp_wpn, fp_arm, fp_fwd, part_wrap, ea_blh, ea_ath, rd_any, sphere_scissor
 - `src/asm/46_sky.asm` (445 lines): A4 SKY TILES: render_sky 0x17FCC0 draws the sky model (CALL
   sky_decide, sky_build_rects, sky_probe, sky_draw_hook
 - `src/asm/47_waits_limiter.asm` (245 lines): LOAD stats: CPU time spent blocked per frame, by cause.
@@ -80,9 +80,7 @@
   ea_dd, ea_far, ea_sel, ea_key, ea_pre, ea_post
 - `src/dev/fr.c` (237 lines): Included by telem / study (FLIGHTREC) builds.
   fr_enter, fr_exit, fr_header, fr_send, fr_frame, fr_assert, fr_guard_step, fr_fb_note, fr_fb_poison, fr_read_asm, fr_peak, fr_load, fr_flush_loads, fr_arena_peaks, fr_kimport, fr_beacon, fr_timer_start, fr_timer_stop
-- `src/dev/gocc.c` (317 lines): gocc.c - governor GPU OCCLUDER BUFFER (study, debug builds; included from occ.c under TELEM).
-  gocc_kick, gocc_surf, gocc_init, gocc_frame_pass, gocc_frame_read, gocc_post, gocc_frame_read2, gc_bin, gc_val, gocc_calib, gocc_fill
-- `src/dev/gpu_pass.c` (51 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
+- `src/dev/gpu_pass.c` (51 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM), the
   gpass_run
 - `src/dev/hang.c` (249 lines): Included by playtest, ptagent, telem and study builds.
   bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
@@ -92,7 +90,7 @@
   i303_zero, i303_pmc1, i303_row
 - `src/dev/mem64.c` (388 lines): stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
   m64_kb_of, m64_round, m64_cex, m64_kfree, m64_query, m64_target, m64_take, m64_publish, m64_balance, m64_is_dev, m64_account, m64_failed, m64_fail, m64_irq_off, m64_irq_on, m64_cls, m64_led, m64_h, m64_probed, m64_track, m64_untrack, m64_lowwater, m64_w_cex, m64_w_contig, m64_w_pool, m64_vr_find, m64_w_vm, m64_free_note, m64_w_free_contig, m64_w_free_pool, m64_w_free_vm, m64_w_pool_tag, m64_w_sys, m64_w_free_sys, m64_hook_slots, m64_largest, m64_sample, m64_frame, m64_kbc, m64_kbc_done ...
-- `src/dev/occ_hyb.c` (621 lines): occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
+- `src/dev/occ_hyb.c` (620 lines): occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
   hs_glin, hs_record, hs_fill, hs_gmap, hs_slotword, hy_cam_from, hy_feq, hy_cam_match, hy_cam_e, hy_rows_of, hy_use, hy_ix, hy_nt, hyb_snap, hy_qbytes, hy_alloc, hy_body_alloc, hy_elig, hy_select, hy_state, hy_submit_head, hy_body, hy_code, hy_pop, hyb_e, hyb_slot_arm, hyb_present, hy_fetch, hy_herode, hy_row, hy_lat, hy_which, hyb_collect, hyb_verify, hyb_late_poll, hyb_frame
 - `src/dev/prof.c` (186 lines): Included by telem / study / ptagent (TELEM) builds.
   prof_check, prof_hzero, prof_hcfg, prof_service
@@ -102,7 +100,7 @@
   s291_s7e, s291_s7e_c, s9_patches, s9_store, s9_zero, s9_calibrate, s291_service, s291_frame
 - `src/dev/scall.c` (79 lines): scall.c - #286 (#260 slice 2e): a dev-only, poke-driven call of the level-script commands the PC cannot otherwise reach: switch_bsp and a device's position.
   sc_call, sc_service
-- `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
+- `src/dev/t0d.c` (676 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
 - `src/dev/telem.c` (1626 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rm, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
@@ -134,7 +132,7 @@
   gpu_ctx_save, gc_vs_reselect, gpu_ctx_vs_restore, gpu_vs_keep, gpu_vs_fix, gpu_ps_program, gpu_ctx_restore
 - `src/gpu_hybrid.c` (389 lines): gpu_hybrid.c - the hybrid: 480P WIDE / DYNAMIC resolution (the 3D view at internal resolution, HUD and menus at 720p) and the 480P ANA viewport map
   hy_arg, hy_scale_short, hy_pair, hy_snapshot, hy_apply, vp_scale_x, hy_enter, hybrid_ana, hybrid_alloc, hybrid_free, hy_rtt_begin, hy_rtt_end, hy_upscale, hy_upscale_entry, hy_rtt_present, hybrid_begin, hybrid_end, cine_overlay, vp_halo
-- `src/gpu_own.c` (612 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
+- `src/gpu_own.c` (611 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
   gown_bump, gown_begin, gown_end, gown_landed, gown_rawok, gown_report, gown_idle, gown_stamp, gown_rt_size, gown_clamp_rects, gown_clear_real, gown_clear, gown_clr_hook, gown_clrfix, b42_clear, gown_tkind, gown_unbind, gown_res_begin, gown_res_end, gown_ckf, gown_who, gown_inpage, gown_meth, gown_replay, gown_scan, gown_begin_chk, gown_region_done, gown_frame, gown_pbj_race, gown_dpc_hook, gown_ckf, gown_pbj_race
 - `src/gpu_push.c` (98 lines): gpu_push.c - (3): bounded-chunk push-buffer writer on top of D3D's MakeSpace (R-B6; #included by
   push_begin, push_emit, push_hdr, push_end, push_packet, push_data, push_kick
@@ -142,8 +140,8 @@
   gquad_fvf, gquad_draw
 - `src/gpu_res.c` (76 lines): gpu_res.c - resolution-switch state, the screen-alias sync and the loading-screen override (gpu module; #included by occ.c after fb_pool.c).
   sync_screen_alias, loading_tick, loading_present
-- `src/gpu_resolve.c` (274 lines): gpu_resolve.c - the MSAA resolve surface, the per-frame resolve, the 1x composite and flare visibility (gpu module; #included by occ.c after gpu_own.c).
-  rs_size, rs_header, resolve_alloc, aa1x_free, aa1x_alloc, resolve_free, msaa_resolve, aa1x_begin, aa1x_present, aa1x_setup_hook, tile1080_apply, vis_get, vis_result, vis_poll
+- `src/gpu_resolve.c` (275 lines): gpu_resolve.c - the MSAA resolve surface, the per-frame resolve, the 1x composite and flare visibility (gpu module; #included by occ.c after gpu_own.c).
+  rs_size, rs_header, resolve_alloc, aa1x_free, aa1x_alloc, resolve_free, msaa_resolve, aa1x_begin, aa1x_present, aa1x_setup_hook, tile1080_apply, gres_vis_latch, vis_get, vis_result, vis_poll
 - `src/gpu_rs.c` (72 lines): Render-state/pixel-shader encodings and stage helper shared by seam.c and
   tf_stage
 - `src/gpu_span.c` (89 lines): gpu_span.c - (4): GPU span meter for mod passes (#included by occ.c after gpu_push.c, release and telem
@@ -184,11 +182,11 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (394 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (385 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
-- `src/occ_cull.c` (262 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
-  occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges, occ_on_tick
-- `src/occ_draw.c` (190 lines): occ_draw.c - SSE projection + view-space vertex cache, raster_clip, occ_draw, occ_objects.
+- `src/occ_cull.c` (465 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
+  occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges, occ_on_tick, occ_kick, occ_bsp_collect, occ_nop, occ_walk_cb, occ_halo_collect, occ_walk, occ_src_cpu, occ_depth, occ_pools, occ_collect, occ_win_begin, occ_cull_win, occ_present
+- `src/occ_draw.c` (187 lines): occ_draw.c - SSE projection + view-space vertex cache, raster_clip, occ_draw, occ_objects.
   proj_setup, vproj_miss, vproj, raster_clip, occ_draw, occ_objects
 - `src/occ_level.c` (468 lines): occ_level.c - early env cull: range bounds + chunk boxes cache, compact index lists (occ_sub / occ_sub3).
   hslot, tv_reset, range_copy, range_aux, range_sid, range_fp, rk_fullhash, range_slot, range_hidbytes, range_box, range_class, cull_early_impl, occ_cull_early, occ_sub, occ_sub3
@@ -198,13 +196,13 @@
   pbj_lin, pbj_track, pbj_seen, pbj_gpos_at, pbj_gpos, pbj_glin, pbj_free, pbj_new, pbj_gen_flush, pbj_init, pbj_seg_ok, pbj_pick, pbj_commit
 - `src/occ_raster.c` (408 lines): occ_raster.c - triangle raster into the depth buffer (span4 / raster), tile hi-Z, the test recorder, box_hidden.
   rt_reset, span4, span4t, raster, occ_hiz_build, rec, box_hidden, box_hidden0
-- `src/occ_scenery.c` (546 lines): occ_scenery.c - scenery occluder cache + raster, debug dump header, decals, particles.
+- `src/occ_scenery.c` (543 lines): occ_scenery.c - scenery occluder cache + raster, debug dump header, decals, particles.
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
 - `src/occ_tests.c` (445 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, tr_area, tr_runs, tr_rows, tr_merge, tr_px, occ_sky_rects, skc_hit, occ_sky_tiles, occ_clear_tiles, occ_sky_get
-- `src/pf.c` (456 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
-  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_rdmsr, pf_wrmsr, pf_pmc_rd, pf_pmc_prog, pf_pmc_boot, pf_tl_pmc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
-- `src/pf.h` (395 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
+- `src/pf.c` (468 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
+  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_sum, pf_cull_cyc, pf_rdmsr, pf_wrmsr, pf_pmc_rd, pf_pmc_prog, pf_pmc_boot, pf_tl_pmc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
+- `src/pf.h` (394 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
 - `src/pf_ov.c` (554 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
   ov_dec, ov_us, ov_tenths, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_seam_line, ov_wrap, ov_line2, ov_dash, ov_wms, ov_gms, ov_pct, ov_ph, ov_mb, ov_n_l1, ov_n_l2, ov_n_l3, ov_tag_tears, ov_d_state, ov_d_load, ov_d_cpu, ov_phs, ov_d_gpu, ov_d_idle, ov_d_gov, ov_d_occ, ov_n_detail, ov_dev_mem, ov_dev_tag, ov_dev_net, ov_new_reset, ov_build_new, ov_text, pf_ov_build, ov_set_lv, pf_ov_sync, pf_ov_cycle
@@ -264,8 +262,8 @@
   check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (1199 lines): !/usr/bin/env python3
-  Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
+- `tests/emu_res.py` (1292 lines): !/usr/bin/env python3
+  Syms, load_syms, Emu, occ_glue_check, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
 - `tests/emu_telem.py` (1236 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, _occ, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub ...
 - `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3
