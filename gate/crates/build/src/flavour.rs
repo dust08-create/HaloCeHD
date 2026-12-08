@@ -96,6 +96,25 @@ impl Flags {
                 }
             }
         }
+        // #594 (D-arch-168): the hang record's hardware proof, H720_RCTEST=HANG_PASSIVE | HANG_DISPATCH | HANG_FXBUSY | HANG_HIGH (optionally :FRAMES), in every dev flavour
+        // (playtest, ptagent, telem); never a shipped build, the manifest does not carry it. src/dev/hang.c rc_test_frame spins at that class after RCTEST_FRAMES frames.
+        if matches!(self.flavour(), "playtest" | "ptagent" | "telem") {
+            let v = std::env::var("H720_RCTEST").unwrap_or_default();
+            let (kind, frames) = v.split_once(':').unwrap_or((v.as_str(), ""));
+            let class = match kind {
+                "HANG_PASSIVE" => Some(1),
+                "HANG_DISPATCH" => Some(2),
+                "HANG_FXBUSY" => Some(3),
+                "HANG_HIGH" => Some(4),
+                _ => None,
+            };
+            if let Some(c) = class {
+                d.push(format!("RCTEST_HANG={c}"));
+                if frames.parse::<u32>().is_ok() {
+                    d.push(format!("RCTEST_FRAMES={frames}"));
+                }
+            }
+        }
         // #330: a rating build (H720_RATE=rad|dec|res|shd|geaa|ip|ptl|tl|ai) pins that one lever under the owner's BACK + D-pad (src/playtest/pt_rate.c);
         // owner-test playtest / ptagent only, never in the manifest (name such a tag ...r330<lever>o...)
         if let Some(n) = rate_lever(&std::env::var("H720_RATE").unwrap_or_default()).filter(|_| self.owner_test && self.playtest) {

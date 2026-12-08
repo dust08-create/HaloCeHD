@@ -868,7 +868,7 @@
           "evidence": [
             {
               "file": "src/dev/telem.c",
-              "line": 1504,
+              "line": 1491,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)"
             }
           ]
@@ -896,7 +896,7 @@
           "evidence": [
             {
               "file": "src/dev/hang.c",
-              "line": 222,
+              "line": 387,
               "text": "void __attribute__((used)) hg_sec(void)"
             }
           ]
