@@ -72,9 +72,18 @@ def scan_agent_calls(text):
         if not (isinstance(n, ast.Call) and n.args): continue
         f = n.func
         if (isinstance(f, ast.Name) and f.id == 'agent') or (isinstance(f, ast.Attribute) and f.attr == 'agent'):
-            a = n.args[0]
-            if isinstance(a, ast.Constant) and isinstance(a.value, str) and re.fullmatch(r'[A-Za-z0-9_]+', a.value): names.add(a.value)
+            names.update(_command_consts(n.args[0]))
     return names, 'ast'
+
+
+def _command_consts(a):
+    """#577: the command-name str constants of a first argument: the literal itself, or both arms of a (nested) ternary: agent('cpoke' if x else 'poke'"""
+    if isinstance(a, ast.IfExp): return _command_consts(a.body) | _command_consts(a.orelse)
+    if isinstance(a, ast.Constant) and isinstance(a.value, str) and re.fullmatch(r'[A-Za-z0-9_]+', a.value): return {a.value}
+    return set()
+
+
+_SCAN_CACHE = {}    # #577: path -> ((mtime_ns, size), names, how); the bridge process scans tools/hw.py twice per ref job at about 0.6 s each
 
 
 def agent_calls(*files, paths=None):
@@ -82,7 +91,12 @@ def agent_calls(*files, paths=None):
     #577: paths, if a dict, gets file -> 'ast' or 'regex' (which scan ran)"""
     names = set()
     for f in files:
-        try: found, how = scan_agent_calls(Path(f).read_text(encoding='utf-8', errors='replace'))
+        try:
+            p = Path(f); st = p.stat(); key = (st.st_mtime_ns, st.st_size); hit = _SCAN_CACHE.get(str(p.resolve()))
+            if hit and hit[0] == key: found, how = hit[1], hit[2]
+            else:
+                found, how = scan_agent_calls(p.read_text(encoding='utf-8', errors='replace'))
+                _SCAN_CACHE[str(p.resolve())] = (key, found, how)
         except OSError: continue
         names.update(found)
         if paths is not None: paths[str(f)] = how

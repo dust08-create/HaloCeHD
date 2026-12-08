@@ -93,6 +93,21 @@ class FailFast(unittest.TestCase):
         self.assertEqual(hw_bridge.agent_calls(good, bad, paths=paths), {'c2', 'c5'})
         self.assertEqual(paths, {str(good): 'ast', str(bad): 'regex'})
 
+    def test_ternary_command_names_both_arms_and_is_refused_577(self):
+        (self.ref / 'tools' / 'hw.py').write_text("agent('ping', 10)\nagent('tern_a' if code else ('tern_b' if x else 'ping'), 5)\n", encoding='utf-8')
+        A.publish_commands(str(self.agent / 'commands.json'))
+        st = self.run_ref('532-tern')
+        self.assertEqual((st['state'], st['rc'], st['budget']), ('failed', 2, 'refused'), st)
+        self.assertIn('tern_a', st['error']); self.assertIn('tern_b', st['error'])
+
+    def test_scan_cache_rescans_a_changed_file_577(self):
+        f = self.ref / 'c.py'; f.write_text("agent('one', 1)\n", encoding='utf-8')
+        self.assertEqual(hw_bridge.agent_calls(f), {'one'})
+        with mock.patch.object(hw_bridge, 'scan_agent_calls', wraps=hw_bridge.scan_agent_calls) as m:
+            self.assertEqual(hw_bridge.agent_calls(f), {'one'}); self.assertEqual(m.call_count, 0)    # unchanged: cached
+            f.write_text("agent('two', 1)\nagent('three', 1)\n", encoding='utf-8')
+            self.assertEqual(hw_bridge.agent_calls(f), {'two', 'three'}); self.assertEqual(m.call_count, 1)
+
     def test_wrong_agent_dir_is_one_clear_line(self):
         hw.AG = str(Path(self.tmp.name) / 'nowhere' / 'agent')
         with self.assertRaises(hw.HwError) as c: hw.need()
