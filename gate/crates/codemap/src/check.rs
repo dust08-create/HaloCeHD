@@ -344,6 +344,9 @@ pub fn verify_links<S: std::hash::BuildHasher>(d: &Data, hrefs: &[String], ids: 
     Ok(links.len())
 }
 
+/// A card must stay below this many characters (the agent reads it whole).
+pub const CARD_LIMIT: usize = 6000;
+
 /// Every card, module -> text.
 ///
 /// # Errors
@@ -537,6 +540,12 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
                 let cur = std::fs::read_to_string(root.join(format!("docs/codemap/cards/{m}.md"))).ok().map(|t| py::newlines(&t));
                 if cur.as_deref() != Some(text.as_str()) {
                     errors.push(format!("stale card: {m} (run: {FIX_WRITE})"));
+                }
+                if py::len(&text) >= CARD_LIMIT {
+                    errors.push(format!(
+                        "card too long: {m} is {} characters, limit {CARD_LIMIT} (fix: shorten docs/modules/{m}.md rule lines or the hook descriptions, then run: {FIX_WRITE})",
+                        py::len(&text)
+                    ));
                 }
             }
             links = verify(&data)?;
