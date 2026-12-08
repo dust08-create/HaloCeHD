@@ -218,8 +218,6 @@ static inline void zspan(int y, int xl, int xr)
     if (xr > zx1[y]) zx1[y] = (u8)xr;
 }
 static void proj_setup(void);
-static void gocc_calib(void);
-static void gocc_fill(void);
 #ifdef OCC_HYB
 extern u32 hyb_used;                      /* (occ_hyb.c): this window's occ_zb is the GPU depth */
 static u32 hy_primary;                    /* window 0, not the mirror pass (occ_frame) */
@@ -248,9 +246,6 @@ u32 occ_frame(void)
     hy_primary = *(volatile const s16 *)0x2FC6C0 == 0 && *(volatile const s16 *)0x2FC6C2 == 0;
 #endif
     if (!occ_zb) return 0;
-#ifdef TELEM
-    { gocc_calib(); }   /* governor stage 3: last frame's CPU buffer vs the GPU depth */
-#endif
     FC_USE();                                          /* fc_window (occ_restore_win) filled fc_w for this window; the basis is valid for mirrors too */
     for (i = 0; i < 3; i++) { cP[i] = fc_w.pv.pos[i]; cF[i] = fc_w.pv.fwd[i]; cU[i] = fc_w.pv.up[i]; cR[i] = fc_w.pv.right[i]; }
     for (i = 0; i < 5; i++) {
@@ -279,9 +274,6 @@ u32 occ_frame(void)
             }
     for (i = 0; i < OH; i++) { zx0[i] = 0xFF; zx1[i] = 0; }
     occ_valid = 1;
-#ifdef TELEM
-    { gocc_fill(); }     /* governor stage 4: the buffer from last frame's GPU depth */
-#endif
     return 1;
 }
 
@@ -365,7 +357,6 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #endif
 #include "seam.c"                       /* SEAM (every flavour; the AA menu entry SEAM, ) */
 #ifdef TELEM
-#include "dev/gocc.c"                       /* governor GPU occluder study (debug builds) */
 #include "dev/gpu_pass.c"                   /* (6): empty pass at gm_post behind the gpass_on poke (debug builds) */
 #include "dev/t0d.c"                        /* governor stage T0d measurements behind the t0d_on poke (debug builds) */
 #include "dev/cv0.c"                        /* culler v2 V0 meters behind the cv0_on poke (debug builds) */

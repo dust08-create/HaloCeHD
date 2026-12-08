@@ -111,6 +111,99 @@ if R: R.call(R.S['apply_static_patches'])
 print('static mismatches', E.r32(S['static_patch_mismatches']))
 E.call(S['res_boot_init'])
 print('site mismatches (boot verify)', E.r32(S['g_res_site_mismatch']))
+# ===== #606 / #55 O1: the culler's window / frame glue (occ_fhook, bsp_collect, occ_cull, occ_pub) through the real asm stubs + C, Halo's collection 0x542F0 and
+# walk 0x54010 (a hand-written walker that calls the draw callback with seeded lists), KickOff 0x188180 and the ExAllocatePool slot 0x1D66A0 stubbed. The hash
+# must be equal on main and on the branch, release and telem (the author runs both builds and posts the four hashes; no gate suite covers the culler).
+def occ_glue_check():
+    import hashlib, random
+    rnd = random.Random(606); hh = hashlib.sha256(); trace = []
+    LOG, VB, IBS, IB, DESC, SHD, PLS, POOL = 0x80500000, 0x80600000, 0x80630000, 0x80620000, 0x80640000, 0x80650000, 0x80700000, 0x80800000
+    NV = 4096
+    reg = lambda n: S[n]
+    # the culler's state: camera + frustum (0x2FC6C8, 0x2FC7FC), the window words, the player count, the BSP lists
+    f = lambda *v: b''.join(struct.pack('<f', x) for x in v)
+    E.mu.mem_write(0x2FC6C8, f(0, 0, 0) + f(1, 0, 0) + f(0, 0, 1))
+    E.mu.mem_write(0x2FC7FC, f(0, 0, 0) + f(100, -50, -28) + f(100, 50, -28) + f(100, 50, 28) + f(100, -50, 28))
+    E.w32(0x2FAD20, PLS); E.w32(0x1F8C70, 1000)
+    E.mu.mem_write(VB, b''.join(f(rnd.uniform(4, 90), rnd.uniform(-60, 60), rnd.uniform(-30, 30)) + bytes(20) for _ in range(NV)))   # stride 32
+    E.mu.mem_write(IB, b''.join(struct.pack('<H', rnd.randrange(NV)) for _ in range(3 * 700)))
+    E.w32(0x27FBB0, IBS); E.w32(IBS + 4, IB)
+    for i, b in enumerate((0, 200, 400)): E.w32(0x27CBA8 + 12 * i, b)
+    for t, st in ((3, 32), (7, 8)): E.mu.mem_write(0x1E0AB4 + 2 * t, struct.pack('<h', st))
+    E.w32(VB + 0x20000 + 4, VB & 0x7FFFFFFF)                                    # the vertex buffer record: [+4] = the data without bit 31
+    def desc(i, typ, vc, ptr):
+        a = DESC + 0x40 * i; E.mu.mem_write(a, struct.pack('<h', typ)); E.w32(a + 4, vc); E.w32(a + 0x10, ptr); return a
+    d_ok, d_big, d_bads, d_badt, d_noptr = desc(0, 3, NV, VB + 0x20000), desc(1, 3, 0x20000, VB + 0x20000), desc(2, 7, NV, VB + 0x20000), desc(3, 12, NV, VB + 0x20000), desc(4, 3, NV, 0)
+    for i, fl in enumerate((0, 1, 0, 0)): E.w32(SHD + 0x40 * i + 0x28, fl)
+    runs = [(SHD, 0x11, 0, 0, 40, d_ok), (SHD + 0x40, 0x22, 1, 0, 25, d_ok), (SHD, 0x33, -1 & 0xFFFFFFFF, 0, 9, d_ok), (SHD, 0x44, 0, 4, 0, d_ok),
+            (SHD, 0x55, 2, 0, 300, d_big), (SHD, 0x66, 0, 0, 7, d_bads), (SHD, 0x77, 0, 0, 7, d_badt), (SHD, 0x88, 0, 0, 7, d_noptr), (SHD, 0x99, 0, 0, 7, 0)]
+    # Halo's walk 0x54010 (stack: k, begin cb, draw cb, end cb, transparent cb; ret 0x14): logs ECX / EAX / k, calls begin, the draw cb per seeded run
+    # (callee-saved registers loaded with sentinels, read back after each), end; the draw cb pops its 4 stack arguments (fastcall / stdcall)
+    p32 = lambda v: struct.pack('<I', v & 0xFFFFFFFF)
+    mov_r = lambda r, v: bytes([0xB8 + r]) + p32(v)
+    st_r = lambda r, a: bytes([0x89, 0x05 | (r << 3)]) + p32(a)
+    call_esp = lambda d: bytes([0xFF, 0x54, 0x24, d])
+    c = b'\xFF\x05' + p32(LOG) + st_r(1, LOG + 4) + st_r(0, LOG + 8) + bytes([0x8B, 0x54, 0x24, 4]) + st_r(2, LOG + 12) + b'\x55\x57\x56\x53' + call_esp(24)   # (keeps the caller's EBP / EDI / ESI / EBX like Halo's walk)
+    for i, (shd, lm, rid, first, count, ds) in enumerate(runs):
+        c += mov_r(3, 0xB1B1B1B1) + mov_r(6, 0xE5E5E5E5) + mov_r(7, 0xD1D1D1D1) + mov_r(5, 0xB9B9B9B9)
+        c += b''.join(b'\x68' + p32(v) for v in (ds, count, first, rid)) + mov_r(1, shd) + mov_r(2, lm) + call_esp(44)
+        c += st_r(3, LOG + 0x20 + 0x10 * i) + st_r(6, LOG + 0x24 + 0x10 * i) + st_r(7, LOG + 0x28 + 0x10 * i) + st_r(5, LOG + 0x2C + 0x10 * i)
+    c += call_esp(32) + b'\x5B\x5E\x5F\x5D\xC2\x14\x00'
+    E.mu.mem_write(0x54010, c)
+    state = {'bsp1': 1, 'pool': POOL, 'sizes': []}
+    def collect(a): E.w32(0x2D2B80, state['bsp1']); E.w32(0x2D2B84, 0); E.w32(0x38BE10, 5); return 0
+    def alloc(a):
+        p = state['pool']; state['sizes'].append(a[0]); state['pool'] = (p + a[0] + 0xFF) & ~0xFF
+        E.mu.mem_write(p, b'\xAA' * a[0]); return p
+    E.stubs[0x542F0] = ('collect', 0, collect); E.stubs[0x188180] = ('KickOff', 0, None); E.stubs[EMU_STUB + 0x100] = ('ExAlloc', 1, alloc)
+    E.w32(0x1D66A0, EMU_STUB + 0x100)
+    for n in ('occ_zb', 'occ_log', 'occ_log_cap', 'occ_cbuf', 'occ_sctri', 'occ_rbc', 'occ_pcache', 'occ_rec', 'occ_log_n', 'occ_mism', 'g_oc_n', 'g_vis_late', 'g_vis_late_l', 'occ_valid'): E.w32(S[n], 0)
+    for i in range(4): E.w32(S['g_oc_sum'] + 4 * i, 0)
+    bsp_col = S['occ_bsp_collect'] if 'occ_bsp_collect' in S else S['bsp_collect']
+    SENT = [(UC_X86_REG_EBX, 0xA1A1A1A1), (UC_X86_REG_ESI, 0xA2A2A2A2), (UC_X86_REG_EDI, 0xA3A3A3A3), (UC_X86_REG_EBP, 0xA4A4A4A4)]
+    XS = [(UC_X86_REG_XMM0 + i, (0x0102030405060708 * (i + 1)) << 64 | (0x1112131415161718 + i)) for i in range(8)]
+    def digest(*parts):
+        for p in parts: hh.update(p if isinstance(p, bytes) else repr(p).encode())
+    def snap(tag):
+        zb = E.r32(S['occ_zb']); lg = E.r32(S['occ_log']); n = E.r32(S['occ_log_n']); pc = E.r32(S['occ_pcache'])
+        digest(tag, [E.r32(S[k]) for k in ('occ_valid', 'g_occ_mm_l', 'occ_mism', 'occ_log_n', 'occ_log_cap', 'occ_rec_on', 'g_oc_n', 'g_vis_late', 'g_vis_late_l')],
+               E.mem(S['g_occ_early'], 1), [E.r32(S['g_oc_sum'] + 4 * i) == [E.r32(S['pf_cull_us']) * E.r32(S['gov_tsc_us']), E.r32(S['ovf_c_bsp']), E.r32(S['ovf_c_scn']), E.r32(S['ovf_c_env'])][i] for i in range(4)],   # (the sums are TSC meters: their values depend on the instructions run, so the hash takes only "= the published value")
+               [int(E.r32(S[k]) != 0) for k in ('occ_zb', 'occ_log', 'occ_cbuf', 'occ_sctri', 'occ_rbc', 'occ_pcache', 'occ_rec')],
+               E.mem(zb, 72 * 1024) if zb else b'', E.mem(lg, 12 * min(n, 4096)) if lg and n else b'', E.mem(pc, 2048 * 40) if pc else b'', E.mem(IB, 6 * 700), E.mem(0x2D2B80, 8), state['sizes'])
+    def hook(name, addr):
+        for r, v in SENT: E.mu.reg_write(r, v)
+        for r, v in XS: E.mu.reg_write(r, v)
+        E.log.clear(); E.mu.mem_write(LOG, bytes(0x200))
+        E.call(addr)
+        got = [E.mu.reg_read(r) for r, v in SENT]
+        assert got == [v for r, v in SENT], '%s clobbered a callee-saved register: %s' % (name, [hex(g) for g in got])
+        assert [E.mu.reg_read(r) for r, v in XS] == [v for r, v in XS], '%s changed xmm0-7' % name
+        assert E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000, '%s left ESP at %x' % (name, E.mu.reg_read(UC_X86_REG_ESP))
+        lg = E.mem(LOG, 0x20 + 0x10 * len(runs))
+        walked = struct.unpack('<I', lg[:4])[0]
+        if walked: assert all(lg[0x20 + 0x10 * i:0x30 + 0x10 * i] == struct.pack('<4I', 0xB1B1B1B1, 0xE5E5E5E5, 0xD1D1D1D1, 0xB9B9B9B9) for i in range(len(runs))), 'the draw callback clobbered a callee-saved register'
+        digest(name, [l[0] for l in E.log], lg[:16], lg[0x20:])
+        snap(name)
+        if os.environ.get('OCC_GLUE_TRACE'): print('   ', name, [l[0] for l in E.log], hh.copy().hexdigest()[:8])
+        return walked
+    wins = [  # (name, g_occ_on, mirror, window idx, players, bsp1 flag after Halo's collection, set_pstats)
+        ('screen', 2, 0, 0, 1, 1, 0), ('split p2', 2, 0, 1, 2, 1, 0), ('present A', ),
+        ('mirror', 2, 1, 0, 1, 1, 0), ('no bsp1', 2, 0, 0, 1, 0, 0), ('culler off', 0, 0, 0, 1, 1, 0), ('screen, mism, rec', 1, 0, 0, 1, 1, 1), ('present B', )]
+    nwin = npres = 0; walks = []; valid = []
+    for w in wins:
+        if len(w) == 1:
+            E.w32(S['g_vis_late'], 5 + 4 * npres); E.w32(S['occ_mism'], 3 * (1 - npres)); E.mu.mem_write(S['set_pstats'], bytes([npres]))
+            hook(w[0] + ' occ_pub', S['occ_pub']); npres += 1; continue
+        name, on, mir, idx, pl, bsp1, ps = w
+        E.mu.mem_write(S['g_occ_on'], bytes([on])); E.mu.mem_write(0x2FC6C0, struct.pack('<HH', mir, idx)); E.w32(PLS + 0x24, pl)
+        E.mu.mem_write(0x2FC6EC, bytes([mir])); E.mu.mem_write(S['set_pstats'], bytes([ps])); state['bsp1'] = bsp1; E.w32(0x2D2B80, 1)
+        walks.append(hook(name + ' occ_fhook', S['occ_fhook'])); valid.append(E.r32(S['occ_valid']))
+        hook(name + ' bsp_collect', bsp_col); hook(name + ' occ_cull', S['occ_cull']); nwin += 1
+    for a in (0x542F0, 0x188180, EMU_STUB + 0x100): del E.stubs[a]
+    print('  #606 culler glue: %d windows, %d presents, walks %s, occ_valid %s, pools %s' % (nwin, npres, walks, valid, state['sizes']))
+    print('  #606 culler glue hash %s' % hh.hexdigest()[:32])
+occ_glue_check()
+if os.environ.get('OCC_GLUE_ONLY'): sys.exit(0)
 # 1. boot (720P) memory == v2.2 static memory, except known new patch sites
 known = set()
 for a, n in [(0x7EF86, 4), (0x7FB7B, 4), (0x9C4C7, 1), (0x9E27B, 1), (0xC74E4, 1), (0xC7557, 1), (0xC8ED6, 1), (0x58DD5, 4), (0x20903C, 8), (0x208938, 4)]:

@@ -219,7 +219,8 @@ void tile1080_apply(void)
 static u32 vis_cnt, vis_ts[2];                /* the status call's out values (count; 64-bit timestamp) */
 static u32 vis_cache[VIS_MAXID];              /* the last completed count of an id */
 static u32 vis_pend[VIS_WORDS];               /* bitmap: the id's report was late, a vis_poll still collects it */
-u32 g_vis_late, g_vis_late_l;                 /* late reads this period / last period (45_occ_glue.asm occ_pub latches; the stats page) */
+u32 g_vis_late, g_vis_late_l;                 /* late reads this period / last period (gres_vis_latch, once a frame from occ_present; the stats page) */
+void gres_vis_latch(void) { g_vis_late_l = g_vis_late; g_vis_late = 0; }   /* (general registers only) */
 u32 g_vis_force;                              /* ini vis_div=N overrides it (0 = auto; nothing writes it now: owner question on #404) */
 u32 g_vis_dbg_exp, g_vis_dbg_raw;             /* the biggest test of the period (= the sun): expected / raw count (cleared by the stats page; not shown) */
 

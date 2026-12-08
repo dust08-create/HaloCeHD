@@ -101,9 +101,6 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
     u8 last = (u8)(occ_frame_no - 1u);
     if (!occ_valid || !idx || !vb) return;
     if (mode == 2) { occ_st.askip++; return; }
-#ifdef TELEM
-    { extern u32 gocc_used; if (mode == 0 && gocc_used) return; }   /* governor occluders come from the GPU depth */
-#endif
 #ifdef OCC_HYB
     if (mode == 0 && hyb_used) { occ_st.rdraws++; return; }   /* BSP occluders are in the GPU depth (the walk still records the range) */
 #endif

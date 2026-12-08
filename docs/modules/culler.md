@@ -8,12 +8,12 @@ Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`
 
 ## Owns
 
-The `occ*` visibility files, `gocc.c`, `cv0.c` and the two assembly glue files are listed in the module map.
+The `occ*` visibility files, `cv0.c` and the two assembly glue files are listed in the module map.
 `OW=256`, `OH=144`, `zbuf` and camera/object globals are declared in `src/occ.c`.
 Camera position/forward/up are at 0x2FC6C8/0x2FC6D4/0x2FC6E0; object table is at [0x2FC6AC] (`CAM_POS`, `OBJ_TAB`).
 Opaque BSP draw call 0x78654 redirects the stock 0x7A2F0 draw; caster culling owns 0x5A98E (`occ_draw` glue, `shd_pre`, patch table).
 
-Files: `src/asm/45_occ_glue.asm`, `src/asm/52_cbsp.asm`, `src/dev/cv0.c`, `src/dev/gocc.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_draw.c`, `src/dev/occ_hyb.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_raster.c`, `src/occ_scenery.c`, `src/occ_tests.c`.
+Files: `src/asm/45_occ_glue.asm`, `src/asm/52_cbsp.asm`, `src/dev/cv0.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_draw.c`, `src/dev/occ_hyb.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_raster.c`, `src/occ_scenery.c`, `src/occ_tests.c`.
 
 ## Does NOT own
 
@@ -50,7 +50,7 @@ Depth image: 256 × 144 × 2 = 73,728 B (`OW`, `OH`, `zbuf`). Per-frame GPU work
 
 Depth keys are reciprocal distance: larger is nearer; rasterization biases occluders away and tests use a conservative near bound (`QK`, `occ_raster.c`, `occ_cull.c`).
 Alpha-tested geometry cannot safely fill holes as opaque occluders (`occ_draw`). Visibility is per window, so restoration and publishing must follow the window hooks (`occ_restore`, `occ_publish`).
-The software path, scenery proxies and later-pass tests are distinct stages (`occ_scenery.c`, `occ_level.c`, `occ_objects.c`). The dev GPU and hybrid paths are experiments, controlled by `gocc_stage` and `hyb_on`; `cv0_on` gates their measurement support (`gocc.c`, `occ_hyb.c`, `cv0.c`).
+The software path, scenery proxies and later-pass tests are distinct stages (`occ_scenery.c`, `occ_level.c`, `occ_objects.c`). The dev hybrid path is an experiment, controlled by `hyb_on`; `cv0_on` gates its measurement support (`occ_hyb.c`, `cv0.c`). The GPU-rendered occluder study (`gocc.c`, `gocc_stage`) was deleted (D-arch-175, #606).
 The per-part bound cache (`part_info`, `occ_objects.c`) takes its radius with one `sse_sqrt` (D-arch-31, #170; always on, no toggle): it replaced a 30-step Newton loop (about 30 `divss` per cache fill). The caller `occ_part` runs inside the xmm save of `45_occ_glue.asm`. The stored radius is `sqrt(r2) * 1.001 + 0.001`; the old loop was within 1 ulp of the root, so the stored radius differs by at most 2 ulp, except a one-vertex part (r2 = 0) where the old loop left a 2^-30 residue. `emu_occsqrt` proves it through the real compiled function (`--base` also compares the old build's cache entries and `occ_st` counters).
 The per-node bound radius in `occ_part` is `occ_node_r` (`helpers.h`): one `sqrtss` times a 1.0000005 round-up (never below the exact root, so no false cull), `d < 1e-6` gives 0; it replaced a 24-step Newton divide loop per used node (#292, #218 S1; result: docs/measure/292_result.md; host test: the retired test_occ_sqrt (#379)).
 Culler work may move between CPU and GPU, but arbitrary visibility suppression is not a governor lever (`GL_OCC`, `gov_occ_path`).

@@ -139,7 +139,7 @@ u32 t0d_margin_us = 100;                  /* PC poke (F1; 0.1 ms): virtually rea
                                            * stock slack + W */
 u32 t0d_reset;                            /* PC poke (F2): 1 = clear every T0d result at the end of this frame (also
                                            * done when t0d_on changes); back to 0 when done */
-u32 t0d_col_t0, t0d_col_cyc, t0d_col_b0;  /* asm (occ_fhook): TSC around Halo's 0x542F0 call (native: minus region burns), summed until pt_fh */
+u32 t0d_col_t0, t0d_col_cyc, t0d_col_b0;  /* t0d_col_begin / _end (occ_collect): TSC around Halo's 0x542F0 call (native: minus region burns), summed until pt_fh */
 u32 t0d_msc;                              /* the same, summed for the M0 meter spans (never reset; differences only) */
 static u32 m_t0, m_c0, m_m0, m_cyc[4], m_col; /* the open span's start (TSC, t0d_msc, meter); this frame: fh / cl / pub / inside */
 u32 t0d_clk_req;                          /* PC poke: 1 = one clock-bound check at the end of this frame (slot 0x734) */
@@ -600,6 +600,19 @@ void t0d_msp_end(u32 which)
     if (which > 2u) return;
     m_cyc[which] += t - m_t0 - col; m_col += col;
     { s32 dm = (s32)(pf_cull_cyc() - m_m0); m_cyc[3] += dm > 0 ? (u32)dm : 0u; }   /* (the sampled leaf's estimate can step back by a few cycles) */
+}
+/* Halo's own BSP1 collection 0x542F0 inside occ_collect (src/occ_cull.c, only while t0d_on != 0): its wall TSC (summed in t0d_msc for the M0 spans,
+ * native = wall minus the burns inside in t0d_col_cyc, the slack (a) variant) */
+void t0d_col_begin(void)
+{ DEV_SCOPE();
+    t0d_col_t0 = rdtsc32();
+    t0d_col_b0 = t0d_src.burn ? *t0d_src.burn : 0u;      /* region points inside Halo's collection burn: t0d wants it native */
+}
+void t0d_col_end(void)
+{ DEV_SCOPE();
+    u32 dt = rdtsc32() - t0d_col_t0;
+    t0d_msc += dt;
+    t0d_col_cyc += dt - (t0d_src.burn ? *t0d_src.burn : 0u) + t0d_col_b0;
 }
 static void t0d_mframe(u32 k)
 {

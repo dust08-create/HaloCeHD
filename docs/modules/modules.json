@@ -14,7 +14,6 @@
     "src/occ_raster.c",
     "src/occ_scenery.c",
     "src/occ_tests.c",
-    "src/dev/gocc.c",
     "src/dev/cv0.c",
     "src/asm/45_occ_glue.asm",
     "src/asm/52_cbsp.asm"

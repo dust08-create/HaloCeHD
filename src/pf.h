@@ -296,8 +296,7 @@ static inline __attribute__((always_inline)) void dev_cond_end(struct dev_cond_s
  * Wired at telem_boot; u32 differences intentionally wrap. */
 volatile const u32 *gpu_wait_src;
 u32 cull_time[2]; /* cumulative culler wall / GPU-wait cycles, exclusive CV scopes */
-extern volatile u32 gocc_wait_cyc; /* older GOCC study's disjoint report spin (normally disabled) */
-static inline u32 gpu_wait_clock(void) { return (gpu_wait_src ? *gpu_wait_src : 0u) + gocc_wait_cyc; }
+static inline u32 gpu_wait_clock(void) { return gpu_wait_src ? *gpu_wait_src : 0u; }
 #define GPU_WAIT(x) x
 __asm__(".text\nslw_nop:\n    ret\n");
 void slw_nop(void);

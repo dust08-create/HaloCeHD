@@ -260,3 +260,203 @@ void occ_on_tick(void)
     if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; }
 }
 #pragma GCC pop_options
+
+/* ---- the per-window / per-frame glue (was 45_occ_glue.asm occ_active .. occ_pub, #606 slice O1 of #55; D-arch-132, D-arch-158). The asm keeps three
+ * stubs (occ_fhook, occ_cull, occ_pub: HOOK_ENTER, pushad, occ_xsave, call C, occ_xrest, popad) that call these three entries, so everything below
+ * runs inside one xmm save (scalar SSE is fine). ORDER IS PART OF THE CONTRACT: occ_restore_win before any gate; occ_valid = 0 before the gate;
+ * g_occ_early = 1 before Halo's collection 0x542F0 and the BSP1 flag (0x2D2B80) test after it; the pool allocations in this order. ---- */
+#define OCC_ZB_BYTES_C   (256u * 144u * 2u)               /* occ_zb */
+#define OCC_LOG_N        32768u                            /* undo log entries (struct ulog, 12 B) */
+#define OCC_CBUF_BYTES   ((32768u * 3u + 8u) * 2u)         /* compact lists (occ_level.c CMAX + 8 u16) */
+#define OCC_PCACHE_BYTES (2048u * 40u)                     /* part cache (occ_objects.c PC_BITS, struct pinfo) */
+#define OCC_SCTRI_BYTES  (16384u * 6u + 12288u * 12u + 6144u * 24u)   /* Indexed scenery cache (occ_scenery.c SC_POOL) */
+#define OCC_RBC_BYTES    (2048u * 60u + 262144u + 4096u * 8u)         /* env range bounds cache + visible bytes (occ_level.c RB_POOL) */
+#define OCC_REC_BYTES    (16384u * 24u)                    /* debug test records (occ_raster.c OREC_N, struct orec) */
+#define OCC_BSP1_ON      (*(volatile const u8 *)0x2D2B80)  /* BSP1 is drawn this window (written by Halo's 0x542F0) */
+#define OCC_CAM_MIRROR   (*(volatile const u8 *)0x2FC6EC)
+extern u16 *occ_cbuf;
+extern float *occ_sctri;
+extern struct pinfo *occ_pcache;
+extern struct rbox *occ_rbc;
+extern u8 set_pstats;
+extern u32 gov_occ_path;                                   /* gov.c: OCC_PATH_*; 1 = GPU */
+void occ_cull_early(void);
+void occ_scen_raster(void);
+void push_kick(void);                                      /* gpu_push.c: KickOff on the device */
+void gres_vis_latch(void);                                 /* gpu_resolve.c: late-read counter latch */
+void pf_cull_sum(u32 c_bsp, u32 c_scn, u32 c_env);         /* pf.c: the stats page's per-second culler sums */
+#ifdef OCC_HYB
+u32 hyb_collect(void);
+void hyb_verify(void);
+#endif
+#ifdef TELEM
+void t0d_msp_begin(void);
+void t0d_msp_end(u32 which);
+void t0d_col_begin(void);
+void t0d_col_end(void);
+void cv0_walk(u32 on);
+#define OCC_M0_BEGIN() do { if (t0d_on & 64u) t0d_msp_begin(); } while (0)   /* governor M0 meter cross-check (src/dev/t0d.c) */
+#define OCC_M0_END(k) do { if (t0d_on & 64u) t0d_msp_end(k); } while (0)     /* 0 occ_win_begin, 1 occ_cull_win, 2 occ_present's restore */
+#else
+#define OCC_M0_BEGIN() ((void)0)
+#define OCC_M0_END(k) ((void)0)
+#endif
+
+u8 g_occ_early;                                    /* occ_win_begin collected this window's BSP1 surfaces: occ_bsp_collect skips Halo's own call */
+u32 g_occ_mm_l;                                    /* last frame's BSP1 draw mismatch count (occ_present latches; occ_finish gates on it) */
+/* the patch row 0x5D4F2 (CALL 0x542F0 @0x5D4F1, render_window between render_objects and BSP1) points here (D-arch-121). 0x542F0 takes no inputs; it is
+ * called only when occ_win_begin did not already run it for this window. General registers only (no xmm save around it); ebx / esi / edi / ebp are kept
+ * by this compiler and by 0x542F0. */
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+void occ_bsp_collect(void)
+{
+    FR_SCOPE(occ_bsp_collect);
+    if (!g_occ_early) __asm__ volatile ("call *%0" :: "r"(0x0542F0u) : "eax", "ecx", "edx", "memory", "cc");
+    g_occ_early = 0;
+}
+#pragma GCC pop_options
+
+static void occ_nop(void) { }
+/* the BSP walk's draw callback (Halo 0x54010 calls it as draw_cb: ECX = shader, EDX = the run's lightmap word (unused), stack id, first, count, desc;
+ * the callee pops them = fastcall). Halo keeps only EBX / EBP / ESI live across the call (read at 0x541C0 -> 0x54225 -> 0x5423A), all callee-saved here;
+ * EAX / ECX / EDX are reloaded. Runs inside occ_win_begin's xmm save. Replaces occ_cb + occ_vbdesc. */
+static void __attribute__((fastcall, used)) occ_walk_cb(const u32 *shader, u32 lm, s32 id, s32 first, s32 count, const u32 *desc)
+{
+    u32 alpha = shader[0x28 / 4] & 1u, dyn, vc, p;
+    s32 type, stride;
+    const u16 *idx;
+    (void)lm;
+    if (count <= 0 || id == -1) return;
+    dyn = *(volatile const u32 *)0x27FBB0;
+    if (!dyn) return;
+    idx = (const u16 *)((((u32)*(volatile const s32 *)(0x27CBA8u + (u32)id * 12u) + (u32)first) * 6u) + *(volatile const u32 *)(dyn + 4u));
+    if (!desc) return;                                                    /* (the vertex buffer desc, as the old occ_vbdesc) */
+    type = *(const s16 *)desc;
+    if ((u32)type > 11u) return;
+    stride = *(volatile const s16 *)(0x1E0AB4u + (u32)type * 2u);
+    if ((u32)stride < 12u) return;
+    vc = desc[1];
+    if (vc > 0x10000u) vc = 0;
+    occ_vcount = vc;
+    p = desc[4];
+    if (!p) return;
+    p = *(const u32 *)(p + 4u);
+    if (!p) return;
+    occ_bsp_range((u16 *)idx, (u32)count, (const u8 *)(p | 0x80000000u), (u32)stride, alpha);
+}
+/* Halo's 0x542F0 (BSP1 surface collection; no inputs) */
+static inline void occ_halo_collect(void)
+{
+    __asm__ volatile ("call *%0" :: "r"(0x0542F0u) : "eax", "ecx", "edx", "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+}
+/* the CPU depth source: this window's BSP1 surfaces through Halo's 0x54010 (ECX = surface ids 0x38BE14, EAX = their count 0x38BE10; stack: list k =
+ * [0x2D2B84], begin cb, draw cb, end cb, transparent cb; ret 0x14), our callbacks rasterize and draw nothing */
+static void occ_walk(void)
+{
+    u32 n = *(volatile const u32 *)0x38BE10, ids = 0x38BE14u, k = *(volatile const u32 *)0x2D2B84;
+    __asm__ volatile ("push $0\n\tpush %[nop]\n\tpush %[cb]\n\tpush %[nop]\n\tpush %[k]\n\tcall *%[fn]"
+                      : "+a"(n), "+c"(ids)
+                      : [nop] "i"(occ_nop), [cb] "i"(occ_walk_cb), [k] "r"(k), [fn] "r"(0x054010u)
+                      : "edx", "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+}
+static void occ_src_cpu(void)
+{
+#ifdef TELEM
+    if (cv0_on) cv0_walk(1);                       /* the range walk's own time (src/dev/cv0.c CV_WALK) */
+#endif
+    occ_walk();
+#ifdef TELEM
+    if (cv0_on) cv0_walk(0);
+#endif
+    occ_scen_raster();                             /* + the scenery drawn last frame, then the hi-Z */
+}
+/* the window's depth source -> occ_zb + hi-Z (governor M0, OCC_PATH_*: append-only values): the CPU raster, or with the hybrid path the GPU depth if its
+ * fence passed (never a wait), then the walk always (SEAM's ranges, the env cull's input) */
+static void occ_depth(void)
+{
+#ifdef OCC_HYB
+    if (gov_occ_path == 1u) { hyb_collect(); occ_src_cpu(); hyb_verify(); return; }
+#endif
+    occ_src_cpu();                                 /* (M0: nothing selects the GPU path; there was no producer: occ_src_gpu always answered 'not ready') */
+}
+/* one pool: allocated once, kept (a failed ExAllocatePool leaves the slot 0 and the next window tries again) */
+static u32 occ_pools(void)
+{
+    if (!occ_zb) { occ_zb = EXALLOC_OCC(OCC_ZB_BYTES_C); if (!occ_zb) return 0; }
+    if (!occ_log) {
+        occ_log = EXALLOC_OCC(OCC_LOG_N * 12u);
+        if (!occ_log) return 0;
+        occ_log_cap = OCC_LOG_N;
+        if (!occ_cbuf) occ_cbuf = EXALLOC_OCC(OCC_CBUF_BYTES);       /* (0 = no compaction, culling still works) */
+    }
+    if (!occ_sctri) occ_sctri = EXALLOC_OCC(OCC_SCTRI_BYTES);
+    if (!occ_rbc) occ_rbc = EXALLOC_OCC(OCC_RBC_BYTES);
+    if (!occ_pcache) {
+        u32 *z = EXALLOC_OCC(OCC_PCACHE_BYTES), i;
+        if (z) {
+            for (i = 0; i < OCC_PCACHE_BYTES / 4u; i++) z[i] = 0;    /* zeroed before it is published */
+            occ_pcache = (struct pinfo *)z;
+        }
+    }
+    occ_rec_on = set_pstats;                       /* test recorder (FULL stats only) */
+    if (occ_rec_on && !occ_rec) occ_rec = EXALLOC_OCC(OCC_REC_BYTES);
+    return 1;
+}
+/* window start: undo the last window's degenerate triangles, Halo's BSP1 collection (moved ahead of render_objects), the pools, the camera and the
+ * buffer clear (occ_frame). Returns 1 when this window has a depth buffer to fill (occ_valid) */
+static u32 occ_collect(void)
+{
+    occ_restore_win();                             /* the window context (fctx.c) + SEAM's snapshot + the undo: for every rendered window, BSP or not */
+    occ_valid = 0;
+    if (!g_occ_on || OCC_CAM_MIRROR) return 0;     /* OCCLUSION CULLING off / the mirror pass (the BSP1 flag is not known yet) */
+    g_occ_early = 1;                               /* collect this window's BSP1 surfaces */
+#ifdef TELEM
+    if (t0d_on) t0d_col_begin();
+#endif
+    occ_halo_collect();                            /* before render_objects; stock collects afterward, leaving the list for BSP1 */
+#ifdef TELEM
+    if (t0d_on) t0d_col_end();
+#endif
+    if (!OCC_BSP1_ON) return 0;                    /* a BSP-less shot: no list, no buffer (#305) */
+    if (!occ_pools()) return 0;
+    push_kick();                                   /* hand the GPU what is queued before ms of CPU work (no idle bubble) */
+    occ_frame();                                   /* shared core: camera from Halo's render camera, buffer clear */
+    return occ_valid != 0;
+}
+void occ_win_begin(void)
+{
+    FR_SCOPE(occ_win_begin);
+    OCC_M0_BEGIN();
+    if (occ_collect()) {
+        occ_depth();
+        if (g_occ_mm_l == 0) occ_cull_early();     /* env triangles culled NOW (BSP1 included), unless last frame's BSP1 drew other ranges */
+    }
+    OCC_M0_END(0);
+}
+/* after BSP1 (gm_bsp1e) */
+void occ_cull_win(void)
+{
+    FR_SCOPE(occ_cull_win);
+    OCC_M0_BEGIN();
+    if (occ_valid) {
+        push_kick();                               /* BSP1's draws to the GPU first (it idled during the cull: BSP1 +0.5 ms) */
+        occ_cull_ranges();
+    }
+    OCC_M0_END(1);
+}
+/* per frame (present tick, dbg_present_tick) */
+void occ_present(void)
+{
+    FR_SCOPE(occ_present);
+    gres_vis_latch();
+    OCC_M0_BEGIN();
+    occ_restore();                                 /* Halo's index lists back as they were */
+    OCC_M0_END(2);
+    occ_publish();
+    occ_valid = 0;
+    if (set_pstats) pf_cull_sum(occ_last.c_bsp, occ_last.c_scn, occ_last.c_env);   /* the overlay's culler CPU: the average over its second (FULL only) */
+    g_occ_mm_l = occ_mism;
+    occ_mism = 0;
+    g_occ_early = 0;
+}

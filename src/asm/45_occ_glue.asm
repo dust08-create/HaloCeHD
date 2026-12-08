@@ -3,387 +3,32 @@
 ; buffer; the later env passes (other 0x7A2F0 sites) and the object spheres are
 ; tested against it. Nothing is culled yet.
 ; ---------------------------------------------------------------------------
-OCC_ZB_BYTES equ 256 * 144 * 2
-OCC_LOG_N    equ 32768                        ; undo log entries (12 B)
-OCC_CBUF_BYTES equ (32768 * 3 + 8) * 2          ; compact lists (occ.c CMAX)
-OCC_PCACHE_BYTES equ 2048 * 40                  ; part cache (occ.c PC_BITS, struct pinfo)
-OCC_SCTRI_BYTES equ 16384 * 6 + 12288 * 12 + 6144 * 24   ; Indexed scenery cache (occ.c SC_POOL)
-OCC_REC_BYTES equ 16384 * 24                    ; debug test records (occ.c OREC_N)
-occ_active:                                   ; -> ZF=0 when culling may run this window
-    push    eax
-    xor     eax, eax
-    cmp     byte [0x2D2B80], 0                ; BSP1 enabled this window
-    je      .x
-    jmp     .p
-.pre:
-    push    eax
-    xor     eax, eax
-.p:
-    cmp     byte [g_occ_on], 0                ; OCCLUSION CULLING (the player's; governor M0: the governor never turns it off -
-    je      .x                                ; the old level-4 'governor shed the culler' test is gone)
-    cmp     byte [CAM_MIRROR], 0
-    jne     .x
-    inc     eax
-.x: test    eax, eax
-    pop     eax
-    ret
-; CALL 0x542F0 @0x5D4F1 (BSP1 surface collection, between render_objects and BSP1):
-; skipped when occ_fhook already ran it for this window
-bsp_collect:
-    HOOK_ENTER bsp_collect
-    cmp     byte [g_occ_early], 0
-    HOOK_TAILCC e, 0x0542F0, bsp_collect
-    mov     byte [g_occ_early], 0
-    HOOK_EXIT bsp_collect
-    ret
-g_occ_early: db 0
-; governor M0  meter cross-check, TELEM only and only with OCC_t0d_on bit 64 (src/dev/t0d.c T_M block): the wall-clock
-; span of occ_fhook (minus Halo's own 0x542F0 collection), occ_cull and occ_pub's restore, to check the per-frame culler
-; meter pf_us[PQ_CULL] (pf_cull_cyc()) against. Release / playtest: nothing.
-%macro M0_SPAN_BEGIN 0
-%ifdef TELEM
-    test    byte [OCC_t0d_on], 64
-    jz      %%n
-    call    occ_xsave
-    call    OCC_t0d_msp_begin
-    call    occ_xrest
-%%n:
-%endif
-%endmacro
-%macro M0_SPAN_END 1                          ; 0 occ_fhook, 1 occ_cull, 2 occ_pub restore
-%ifdef TELEM
-    test    byte [OCC_t0d_on], 64
-    jz      %%n
-    call    occ_xsave
-    push    %1
-    call    OCC_t0d_msp_end
-    add     esp, 4
-    call    occ_xrest
-%%n:
-%endif
-%endmacro
-; window start (render_objects): undo the last window's degenerate triangles, then fill this window's depth buffer and
-; run the level-triangle cull. governor M0 (design r1 §3, ): the shared core plus a depth source -
-;   occ_collect    shared core: undo, Halo's BSP1 surface collection (0x542F0, moved here in ), pools, the camera
-;                  and the buffer clear (occ_frame)
-;   occ_depth      the window's depth source -> occ_zb + hi-Z: the CPU raster (occ_src_cpu) or, from M1, the GPU
-;                  micro-frame (occ_src_gpu); the governor's gov_occ_path picks (M0: always CPU, nothing writes it)
-;   occ_finish     shared tests that run now: the level-triangle cull of BSP1 (cull_early)
-; Everything downstream of occ_zb (object / part / decal / light / shadow / particle tests, sky rects, occ_cull) is one
-; code path for both sources.
-occ_fhook:
+OCC_ZB_BYTES equ 256 * 144 * 2                   ; (occ_cull.c OCC_ZB_BYTES_C; 60_debug_tools reads this one)
+; The culler's per-window / per-frame control flow lives in src/occ_cull.c (#606, slice O1 of #55): occ_win_begin (the culling gate, Halo's BSP1
+; collection, the pools, the depth source, the early cull), occ_walk_cb (the BSP walk callback), occ_cull_win (the post-BSP1 cull), occ_present
+; (restore, publish, the mismatch latch) and occ_bsp_collect (the patch row 0x5D4F2 targets it directly). These are the three hook stubs: they
+; keep every register (pushad) and run the C inside one xmm save (occ_xsave / occ_xrest: scalar SSE is fine in there).
+occ_fhook:                                    ; window start (gm_sky, before the stock sky)
     HOOK_ENTER occ_fhook
     pushad
-    M0_SPAN_BEGIN
-    call    occ_collect
-    jz      .x                                ; no usable camera / buffer this window
-    call    occ_depth
-    call    occ_finish
-.x: M0_SPAN_END 0
+    call    occ_xsave
+    call    OCC_occ_win_begin
+    call    occ_xrest
     popad
     HOOK_EXIT occ_fhook
     ret
-occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)
-    call    occ_xsave
-    call    OCC_occ_restore_win               ; the window context (fctx.c) + the undo
-    call    occ_xrest
-    mov     dword [OCC_occ_valid], 0
-    call    occ_active.pre                    ; (BSP1 flag not known yet)
-    jz      .x                                ; (governor M0: the 'visible recently' skips are always on, occ_tests.c occ_vt_on)
-    mov     byte [g_occ_early], 1             ; collect this window's BSP1 surfaces
-%ifdef TELEM
-    cmp     dword [OCC_t0d_on], 0             ; : TSC of Halo's own collection (slack (a) variant)
-    je      .t0
-    push    eax
-    push    edx
-    rdtsc
-    mov     [OCC_t0d_col_t0], eax
-    mov     eax, [g_tl_burn]                  ; region points inside Halo's collection burn: t0d wants it native
-    mov     [OCC_t0d_col_b0], eax
-    pop     edx
-    pop     eax
-.t0:
-%endif
-    call    0x0542F0                          ; Collect before render_objects; stock collects afterward, leaving
-%ifdef TELEM
-    pushfd
-    cmp     dword [OCC_t0d_on], 0
-    je      .t1
-    push    eax
-    push    edx
-    rdtsc
-    sub     eax, [OCC_t0d_col_t0]
-    add     [OCC_t0d_msc], eax                ; (the M0 meter spans leave Halo's collection out too; wall, like them)
-    sub     eax, [g_tl_burn]                  ; native = wall - the burns inside
-    add     eax, [OCC_t0d_col_b0]
-    add     [OCC_t0d_col_cyc], eax
-    pop     edx
-    pop     eax
-.t1:popfd
-%endif
-    cmp     byte [0x2D2B80], 0                ; last frame's list with a potentially reused dynamic IB
-    je      .x
-    cmp     dword [OCC_occ_zb], 0
-    jne     .a
-    push    OCC_ZB_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc                        ; ExAllocatePool (kernel import slot)
-    mov     [OCC_occ_zb], eax
-    test    eax, eax
-    jz      .x
-.a: cmp     dword [OCC_occ_log], 0
-    jne     .b
-    push    OCC_LOG_N * 12
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
-    mov     [OCC_occ_log], eax
-    test    eax, eax
-    jz      .x
-    mov     dword [OCC_occ_log_cap], OCC_LOG_N
-    cmp     dword [OCC_occ_cbuf], 0           ; compact index lists
-    jne     .b
-    push    OCC_CBUF_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
-    mov     [OCC_occ_cbuf], eax               ; (0 = no compaction, culling still works)
-.b: cmp     dword [OCC_occ_sctri], 0          ; scenery occluder triangles
-    jne     .b1
-    push    OCC_SCTRI_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
-    mov     [OCC_occ_sctri], eax
-.b1:cmp     dword [OCC_occ_rbc], 0            ; env range bounds cache (2048 x 60 B) + visible bytes
-    jne     .b0
-    push    2048 * 60 + 262144 + 4096 * 8     ; (governor aux 256 KB) (occ.c RB_POOL: boxes + /79 temporal bytes + chunk boxes + visible table)
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
-    mov     [OCC_occ_rbc], eax
-.b4:                                          ; no first-person pools (fpc 170 KB + fpt 110 KB: FP occluder
-                                              ; dropped in , never used) - title heap back for the game
-.b0:cmp     dword [OCC_occ_pcache], 0         ; part bounds cache (zeroed)
-    jne     .b2
-    push    OCC_PCACHE_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
-    test    eax, eax
-    jz      .b2
-    mov     edi, eax
-    mov     ecx, OCC_PCACHE_BYTES / 4
-    push    eax
-    xor     eax, eax
-    rep     stosd
-    pop     eax
-    mov     [OCC_occ_pcache], eax
-.b2:mov     al, [set_pstats]                  ; test recorder (FULL stats only)
-    movzx   eax, al
-    mov     [OCC_occ_rec_on], eax
-    test    eax, eax
-    jz      .b3
-    cmp     dword [OCC_occ_rec], 0
-    jne     .b3
-    push    OCC_REC_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
-    mov     [OCC_occ_rec], eax
-.b3:
-%ifdef TELEM
-    cmp     dword [OCC_gocc_stage], 0         ; governor GPU occluder study: our pass + fence + readback
-    je      .g9
-%ifdef FLIGHTREC
-    inc     dword [OCC_m64_dev]               ; the study's buffers are dev memory (mem64 accounting)
-%endif
-    cmp     dword [OCC_gocc_va], 0
-    jne     .g8
-    push    0x404
-    push    0x4000
-    push    0x07FFAFFF
-    push    0
-    push    0x24000                           ; 2 x 72 KB (colour R5G6B5, depth LIN_D16)
-    call    fb_pool_alloc
-    mov     [OCC_gocc_va], eax
-    test    eax, eax
-    jz      .g7d
-.g8:cmp     dword [OCC_gocc_cva], 0
-    jne     .g6
-    push    4                                 ; PAGE_READWRITE: CACHED (stage 2 targets, ping-pong: the CPU reads them)
-    push    0x4000
-    push    0x07FFAFFF
-    push    0
-    push    0x48000                           ; 2 x 147 KB A8R8G8B8
-    call    OCC_dv_contig_alloc               ; dev memory (dv_mem)
-    mov     [OCC_gocc_cva], eax
-.g6:cmp     dword [OCC_gocc_copy], 0
-    jne     .g7
-    push    0x24000                           ; (stage 2: 147 KB A8R8G8B8 staging)
-    call    OCC_dv_pool_alloc                 ; (cached) dev memory (dv_mem)
-    mov     [OCC_gocc_copy], eax
-.g7:
-%ifdef FLIGHTREC
-    dec     dword [OCC_m64_dev]
-%endif
-    call    occ_xsave
-    call    OCC_gocc_frame_pass
-    call    OCC_gocc_frame_read
-    call    OCC_gocc_frame_read2
-    call    occ_xrest
-    jmp     .g9
-.g7d:
-%ifdef FLIGHTREC
-    dec     dword [OCC_m64_dev]
-%endif
-.g9:
-%endif
-    mov     ecx, D3D_DEV                      ; hand the GPU what is queued
-    call    D3D_KICKOFF                       ; before ms of CPU work (no idle bubble)
-    call    occ_xsave
-    call    OCC_occ_frame                     ; shared core: camera from Halo's render camera, buffer clear
-    call    occ_xrest
-.x: cmp     dword [OCC_occ_valid], 0          ; (ZF = 1: nothing to fill)
-    ret
-occ_depth:                                    ; governor M0: the depth source (OCC_gov_occ_path, src/gov.c; append-only values)
-    cmp     dword [OCC_gov_occ_path], 1       ; OCC_PATH_GPU
-    jne     occ_src_cpu                       ; CPU (M0: always - nothing selects the GPU path yet)
-%ifdef OCC_HYB
-    call    occ_xsave                         ; the deadline - the GPU depth into occ_zb if its fence passed (never a
-    call    OCC_hyb_collect                   ; wait); then the walk always (SEAM's ranges, the env cull's input), the BSP raster
-    call    occ_xrest                         ; only if the depth was not ready (occ_draw mode 0 tests hyb_used), scenery + hi-Z
-    call    occ_src_cpu
-    call    occ_xsave
-    call    OCC_hyb_verify                    ; VERIFY mode (hyb_on 1): GPU vs CPU per texel
-    call    occ_xrest
-    ret
-%endif
-    call    occ_src_gpu
-    jz      occ_src_cpu                       ; GPU depth not ready: the CPU raster now, same window (r1 §4.5)
-    ret
-occ_src_gpu:                                  ; GPU depth source (micro-frame collect + readback): no producer before M1
-    xor     eax, eax                          ; ZF = 1: not ready
-    ret
-occ_src_cpu:                                  ; CPU depth source: this window's BSP1 surfaces via 0x54010 (our callbacks
-%ifdef TELEM
-    CV0_CALL1 OCC_cv0_walk, dword 1                 ; the range walk's own time (src/dev/cv0.c CV_WALK)
-%endif
-    mov     ecx, 0x38BE14                     ; rasterize, nothing is drawn), as 0x54740: surfaces, count, list
-    mov     eax, [0x38BE10]
-    push    0
-    push    occ_nop
-    push    occ_cb
-    push    occ_nop
-    push    dword [0x2D2B84]
-    call    0x054010
-%ifdef TELEM
-    CV0_CALL1 OCC_cv0_walk, dword 0
-%endif
-    call    occ_xsave                         ; + the scenery drawn last frame, then the hi-Z
-    call    OCC_occ_scen_raster
-    call    occ_xrest
-    ret
-occ_finish:                                   ; env triangles culled NOW (BSP1 included), unless last
-    cmp     dword [g_occ_mm_l], 0             ; frame's BSP1 drew other ranges (governor M0: never shed by the governor -
-    jne     .x                                ; always enabled by the culler)
-    call    occ_xsave
-    call    OCC_occ_cull_early
-    call    occ_xrest
-.x: ret
-
-
-ALIGN 4
-occ_nop:
-    ret
-occ_cb:                                       ; stdcall (list id, first, count, desc), ECX shader
-    pushad                                    ; [esp+36] id, +40 first, +44 count, +48 desc
-    mov     ebx, [ecx + 0x28]                 ; shader flags: bit 0 = alpha tested
-    and     ebx, 1
-    mov     ebp, [esp + 44]
-    test    ebp, ebp
-    jle     .x
-    mov     ecx, [esp + 36]
-    cmp     ecx, -1
-    je      .x
-    imul    ecx, ecx, 12
-    mov     ecx, [0x27CBA8 + ecx]
-    add     ecx, [esp + 40]
-    imul    ecx, ecx, 6
-    mov     edx, [0x27FBB0]
-    test    edx, edx
-    jz      .x
-    add     ecx, [edx + 4]
-    mov     edx, [esp + 48]
-    call    occ_vbdesc                        ; EDX desc -> EDX vb, ESI stride, [OCC_occ_vcount]
-    jz      .x
-    call    occ_xsave
-    push    ebx
-    push    esi
-    push    edx
-    push    ebp
-    push    ecx
-    call    OCC_occ_bsp_range
-    add     esp, 20
-    call    occ_xrest
-.x: popad
-    ret     0x10
-occ_vbdesc:                                   ; EDX = vertex buffer desc -> ZF=1 on failure
-    test    edx, edx
-    jz      .f
-    movsx   eax, word [edx]
-    cmp     eax, 11
-    ja      .f
-    movsx   esi, word [0x1E0AB4 + eax*2]
-    cmp     esi, 12
-    jb      .f
-    mov     eax, [edx + 4]                    ; vertex count
-    cmp     eax, 0x10000
-    jbe     .c
-    xor     eax, eax
-.c: mov     [OCC_occ_vcount], eax
-    mov     edx, [edx + 0x10]
-    test    edx, edx
-    jz      .f
-    mov     edx, [edx + 4]
-    test    edx, edx
-    jz      .f
-    or      edx, 0x80000000
-    ret                                       ; (ZF = 0 from the OR)
-.f: xor     eax, eax                          ; ZF = 1
-    ret
 occ_cull:                                     ; after BSP1 (gm_bsp1e)
     pushad
-    M0_SPAN_BEGIN
-    cmp     dword [OCC_occ_valid], 0          ; (governor M0: never shed by the governor - always enabled by the culler)
-    je      .x
-    mov     ecx, D3D_DEV                      ; BSP1's draws to the GPU first
-    call    D3D_KICKOFF                       ; (it idled during the cull: BSP1 +0.5 ms)
     call    occ_xsave
-    call    OCC_occ_cull_ranges
+    call    OCC_occ_cull_win
     call    occ_xrest
-.x: M0_SPAN_END 1
     popad
     ret
 occ_pub:                                      ; per frame (present tick)
     pushad
-    mov     eax, [g_vis_late]
-    mov     [g_vis_late_l], eax
-    mov     dword [g_vis_late], 0
-    M0_SPAN_BEGIN
     call    occ_xsave
-    call    OCC_occ_restore                   ; Halo's index lists back as they were
-%ifdef TELEM
-    call    occ_xrest                         ; (the span's end calls C with its own xmm save)
-    M0_SPAN_END 2
-    call    occ_xsave
-%endif
-    call    OCC_occ_publish
+    call    OCC_occ_present
     call    occ_xrest
-    mov     dword [OCC_occ_valid], 0
-    cmp     byte [set_pstats], 0              ; the overlay's culler CPU is the average over its second
-    je      .noc                              ; (FULL only: nothing is summed while the stats are hidden)
-    mov     eax, [OCC_pf_cull_us]             ; the profiling module's one culler value (us), as TSC (the sums below are TSC; .avg divides)
-    imul    eax, [g_tsc_per_us]
-    add     [g_oc_sum], eax
-    mov     eax, [OCC_ovf_c_bsp]
-    add     [g_oc_sum + 4], eax
-    mov     eax, [OCC_ovf_c_scn]
-    add     [g_oc_sum + 8], eax
-    mov     eax, [OCC_ovf_c_env]
-    add     [g_oc_sum + 12], eax
-    inc     dword [g_oc_n]
-.noc:    xor     eax, eax
-    xchg    eax, [OCC_occ_mism]
-    mov     [g_occ_mm_l], eax
-    mov     byte [g_occ_early], 0
     popad
     ret
 ; P2a: switch_bsp success tail, every flavour. Preserve the displaced store and all caller state.
@@ -1055,12 +700,8 @@ ALIGN 4
 obj_rc:      dd 0, 0, 0, 0                    ; visible-part rect (D3DRECT)
     FR_GUARD_END obj_rc
 obj_res:     dd 0
-g_occ_mm_l:  dd 0
-    FR_GUARD_BEGIN g_oc_sum
-g_oc_sum:    dd 0, 0, 0, 0                    ; culler TSC per stats second: total, BSP, SCN, ENV (occ_pub, FULL)
-    FR_GUARD_END g_oc_sum
-g_oc_n:      dd 0                             ; frames in that sum
-o2_mode:     db 0
+g_oc_sum     equ OCC_g_oc_sum                 ; culler TSC per stats second: total, BSP, SCN, ENV (src/pf.c pf_cull_sum; 61_stats.asm reads them: TRANSITIONAL)
+g_oc_n       equ OCC_g_oc_n                   ; frames in that sum
 g_occ_on     equ OCC_g_occ_on                 ; 0 off, 1 cull, 2 cull + partial scissor (occ_cull.c occ_on_tick)
              align 4
     FR_GUARD_BEGIN occ_xmm

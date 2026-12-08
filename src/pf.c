@@ -173,6 +173,18 @@ PF_CO u32 pf_rec_cyc(void)
     return pf_scale(pf_cyc[PQ_GEAA_REC], n, (n + PF_REC_MASK) >> PF_REC_SH) + pf_cyc[PQ_GEAA_CTR];
 }
 u32 pf_seam_ovl;
+/* the stats overlay's culler CPU: the sum of one stats second, in TSC (61_stats.asm .avg divides by g_oc_n; its address table reads these through the
+ * asm equ aliases g_oc_sum / g_oc_n). Total (the profiling module's one culler value, us -> TSC), then the BSP / scenery / env parts of occ_last (TSC).
+ * TRANSITIONAL until the 61_stats slice of #55 moves the page's readers to C. Called once per frame by occ_present while PERF STATS is FULL. */
+u32 g_oc_sum[4], g_oc_n;
+void pf_cull_sum(u32 c_bsp, u32 c_scn, u32 c_env)
+{
+    g_oc_sum[0] += pf_us[PQ_CULL] * pf_tsc_us;
+    g_oc_sum[1] += c_bsp;
+    g_oc_sum[2] += c_scn;
+    g_oc_sum[3] += c_env;
+    g_oc_n++;
+}
 #ifdef TELEM
 PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }   /* (dev readers: t0d, cv0; release reads pf_us[PQ_CULL] only) */
 #endif

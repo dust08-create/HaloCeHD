@@ -169,7 +169,7 @@ static_patch_table:
     PATCH_D32 0x05D4DE, 0x17FCC0 - (0x05D4DD + 5), gm_sky - (0x05D4DD + 5)
     PATCH_D32 0x05D4E3, 0x0D80C0 - (0x05D4E2 + 5), gm_prep - (0x05D4E2 + 5)
     PATCH_D32 0x05D4ED, 0x05B760 - (0x05D4EC + 5), gm_obj - (0x05D4EC + 5)
-    PATCH_D32 0x05D4F2, 0x0542F0 - (0x05D4F1 + 5), bsp_collect - (0x05D4F1 + 5)  ;
+    PATCH_D32 0x05D4F2, 0x0542F0 - (0x05D4F1 + 5), OCC_occ_bsp_collect - (0x05D4F1 + 5)  ; occ_cull.c (D-arch-121)
     PATCH_D32 0x05D4F7, 0x054740 - (0x05D4F6 + 5), gm_bsp1 - (0x05D4F6 + 5)
     PATCH_D32 0x05D4FC, 0x060560 - (0x05D4FB + 5), gm_bsp1e - (0x05D4FB + 5)
     PATCH_D32 0x05D6C8, 0x0769D0 - (0x05D6C7 + 5), gm_lmap - (0x05D6C7 + 5)
