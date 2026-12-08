@@ -1,0 +1,17 @@
+key	value	unit	note
+default_timeout_s	20	s	global --timeout default (design: console commands give up after this)
+seat_cap_min	30	min	console time per ticket (D-proc-88)
+seat_ttl_min	20	min	a seat nobody renews expires after this
+log_retries	3	count	xbx.log.tsv append attempts (OneDrive stalls writes)
+log_retry_ms	200	ms	pause between log attempts
+log_write_timeout_ms	1500	ms	one log attempt is abandoned after this
+console_port	7720	port	old telem port: link probe uses it until the xl link exists
+probe_duration_s	60	s	link probe default length
+probe_interval_ms	200	ms	link probe: one ping per interval
+probe_reply_wait_ms	1000	ms	a ping with no reply after this counts as lost
+probe_silence_ms	2000	ms	a gap between replies longer than this is listed as a silence
+probe_hello_ms	1000	ms	hello repeat while waiting for the first reply
+seat_junk_s	5	s	an empty or unparsable seat.lock older than this is stale (a taker died mid-write)
+sym_max_gap_bytes	65536	bytes	sym 0xADDR: no symbol if the nearest one is farther below than this
+probe_drain_ms	300	ms	link probe: replies to the opening hello/pings are drained for this long of quiet before measuring
+probe_dest	255.255.255.255	addr	link probe destination, sent from the adapter on the console subnet. XNet answers only the limited broadcast (HW 12-08 16:40: the directed one gets no reply). Also: console = unicast console_ip, directed = the subnet broadcast, or any IPv4 address
