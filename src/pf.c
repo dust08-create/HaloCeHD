@@ -108,6 +108,7 @@ _Static_assert(PQ_SND == PFI_SND && PQ_NETG == PFI_NETG && PQ_NETF == PFI_NETF &
 #define PQ_CULL_LAST PQ_CULL_RECT
 #endif
 _Static_assert(PQ_CULL_TRI == PQ_CULL_RECT + 1 && PQ_CULL_RAS == PQ_CULL_RECT + 2 && PQ_CULL_HYB == PQ_CULL_RECT + 3 || PQT_CULL_TRI > PF_LEVEL, "pf.c: the culler's parts are contiguous rows of pf_q.h");
+_Static_assert(PQ_CULL_DEC == PQ_DEC_BOX + 1 && PQ_GOV_DEC == PQ_DEC_BOX + 2, "pf.c: the decal meters are contiguous rows of pf_q.h");
 _Static_assert(PQ_REST == PF_SITE_LAST + 5 && PQ_CULL == PF_SITE_LAST + 1 && PQ_TICK == 4, "pf.c: the legacy fa_* aliases need the bucket order of pf_q.h");
 
 u32 pf_tsc_us = 733;                                 /* the ONE TSC per us (#370): valid from boot (733 until measured); asm tsc_calibrate writes it directly (asm g_tsc_per_us is an alias, gov_tsc_us the patch name) */
@@ -166,7 +167,6 @@ static u32 pf_leaf_cyc(u32 q)                         /* a PF_LEAF's cycles x ca
     u32 n = pf_cnt[q];
     return pf_scale(pf_cyc[q], n, (n + 7u) >> 3);
 }
-#define pf_rect_cyc() pf_leaf_cyc(PQ_CULL_RECT)          /* obj_rect0 */
 /* the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll */
 PF_CO u32 pf_rec_cyc(void)
 {
@@ -175,7 +175,7 @@ PF_CO u32 pf_rec_cyc(void)
 }
 u32 pf_seam_ovl;
 #ifdef TELEM
-PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }   /* (dev readers: t0d, cv0; release reads pf_us[PQ_CULL] only) */
+PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_leaf_cyc(PQ_CULL_RECT); }   /* (dev readers: t0d, cv0; release reads pf_us[PQ_CULL] only) */
 #endif
 
 #ifdef TELEM
@@ -357,13 +357,10 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 #ifdef TELEM
         pf_stamps_rect_last = 2u * (((pf_cnt[PQ_CULL_RECT] + 7u) >> 3) + ((pf_cnt[PQ_CULL_DEC] + 7u) >> 3) + ((pf_cnt[PQ_DEC_BOX] + 7u) >> 3) + ((pf_cnt[PQ_GOV_DEC] + 7u) >> 3));
 #endif
-        pf_cyc[PQ_CULL_DEC] = pf_leaf_cyc(PQ_CULL_DEC);   /* the decal leaves (#542): scaled in place; the occlusion test is culling, the LOD and the stacking limit are governor time (D-arch-126) */
-        pf_cyc[PQ_DEC_BOX] = pf_leaf_cyc(PQ_DEC_BOX);
-        pf_cyc[PQ_GOV_DEC] = pf_leaf_cyc(PQ_GOV_DEC);
-        pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_DEC]; pf_cyc[PQ_GOV] += pf_cyc[PQ_GOV_DEC];
-        pf_us[PQ_CULL_DEC] = pf_cyc[PQ_CULL_DEC] / k; pf_us[PQ_DEC_BOX] = pf_cyc[PQ_DEC_BOX] / k; pf_us[PQ_GOV_DEC] = pf_cyc[PQ_GOV_DEC] / k;
-        pf_cyc[PQ_CULL_DEC] = pf_cyc[PQ_DEC_BOX] = pf_cyc[PQ_GOV_DEC] = 0; pf_cnt[PQ_CULL_DEC] = pf_cnt[PQ_DEC_BOX] = pf_cnt[PQ_GOV_DEC] = 0;
-        pf_cyc[PQ_CULL_RECT] = pf_rect_cyc();             /* (the leaf scaled in place) */
+        for (i = PQ_DEC_BOX; i <= PQ_GOV_DEC; i++) pf_cyc[i] = pf_leaf_cyc(i);   /* the decal leaves (#542; contiguous in pf_q.h), scaled in place */
+        pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_DEC]; pf_cyc[PQ_GOV] += pf_cyc[PQ_GOV_DEC];   /* the occlusion test is culling, the LOD and the stacking limit are governor time (D-arch-126) */
+        for (i = PQ_DEC_BOX; i <= PQ_GOV_DEC; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = pf_cnt[i] = 0; }
+        pf_cyc[PQ_CULL_RECT] = pf_leaf_cyc(PQ_CULL_RECT);             /* (the leaf scaled in place) */
         pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_RECT];          /* (spans + the scaled leaf) */
 #ifdef TELEM
         pf_cull_last_cyc = pf_cyc[PQ_CULL]; pf_ras_last = pf_cyc[PQ_CULL_RAS];   /* latched for the dev readers that run after this close (dbg_present_tick: gov_tick before occ_publish) */

@@ -12,7 +12,7 @@
  *                    Halo's dynamic index buffer, so the later env passes skip its pixels;
  *                    the originals are logged and put back by occ_restore (end of frame /
  *                    next window), never left behind
- *   occ_sphere, occ_aabb: hidden tests for objects, lights, shadow volumes
+ *   occ_sphere, occ_dec_test: hidden tests for objects, lights, shadow volumes
  * ------------------------------------------------------------------------------------ */
 #define MAXR 1024
 struct range { u16 *idx; u32 ntri; const u8 *vb; u32 stride; u32 vcount; u16 *cidx; u32 cn; };

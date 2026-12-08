@@ -109,7 +109,7 @@ static __attribute__((noinline)) u32 box8(const float *b, float *o)
 /* The decal box entry (fx_decal.c; the culler owns this test, #542 S1, D-arch-126), built like occ_light: b = x0 x1 y0 y1 z0 z1 (Halo's AABB layout) of one decal,
  * d = its datum, first = its first vertex (the two identify it for the temporal skip). 1 = hidden. A decal found visible is not tested again for 3-8 frames (vt).
  * CULL_DEC (REL, under CULL; 1 decal in 8 timed, exact counts) times the key, the skip test and the box projection; the hi-Z scan after it is CULL_RECT's own leaf,
- * so it is not counted twice. The verdicts are those of the former occ_aabb: behind the camera = hidden (frust), a corner nearer than ZN = drawn. */
+ * so it is not counted twice. The verdicts are those of the former box test: behind the camera = hidden (frust), a corner nearer than ZN = drawn. */
 u32 occ_dec_test(const float *b, const u8 *d, u32 first)
 {
     float o[6];

@@ -1,4 +1,4 @@
-/* fx_decal.c - the fx module's decal entry (#542 = S1 of #434, D-arch-131): fx_decal() replaces occ_decal, one owner per concern.
+/* fx_decal.c - the fx module's decal entry (#542 = S1 of #434, D-arch-131): fx_decal() replaces the old decal entry of occ_scenery.c, one owner per concern.
  * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and helpers are declared there and in the files included before this one).
  *   fx        fx_decal (the entry), dec_box (the box cache and the decal's box, centre and size: once per decal), dec_stacked (the stacking limit)
  *   culler    occ_dec_test (occ_tests.c): the occlusion test of the box, meter CULL_DEC under CULL
