@@ -125,9 +125,9 @@ clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps)
 popts_hotkey	label	src/asm/41_clear.asm	83	-
 gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
 gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
-stats_tier	label	src/asm/42_gov_glue_ab.asm	249	not DEV = window begin + end only, DEV = all)
-stats_rec_free	label	src/asm/42_gov_glue_ab.asm	277	-
-popts_update	label	src/asm/42_gov_glue_ab.asm	299	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
+stats_tier	label	src/asm/42_gov_glue_ab.asm	247	not DEV = window begin + end only, DEV = all)
+stats_rec_free	label	src/asm/42_gov_glue_ab.asm	275	-
+popts_update	label	src/asm/42_gov_glue_ab.asm	297	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
 lsc_544d0	label	src/asm/43_lights.asm	22	-
 lsc_547a0	label	src/asm/43_lights.asm	27	-
 lsc_common	label	src/asm/43_lights.asm	31	-
@@ -828,12 +828,12 @@ gf_adopt	func	src/gov.c	1049	-
 gf_plan	func	src/gov.c	1060	-
 gf_judge	func	src/gov.c	1090	-
 gf_frame	func	src/gov.c	1118	every frame (gov_frame, after the window sums): 1 = the window governor waits (a plan is being judged)
-gov_frame	func	src/gov.c	1148	-
-gw16	func	src/gov.c	1484	-
-gwhy_push	func	src/gov.c	1485	-
-gov_frame	func	src/gov.c	1497	-
-gov_frame	func	src/gov.c	1515	-
-gov_reset	func	src/gov.c	1523	governor back to the boot state (tests; map changes could use it too)
+gov_frame	func	src/gov.c	1151	-
+gw16	func	src/gov.c	1489	-
+gwhy_push	func	src/gov.c	1490	-
+gov_frame	func	src/gov.c	1502	-
+gov_frame	func	src/gov.c	1520	-
+gov_reset	func	src/gov.c	1528	governor back to the boot state: at every main menu <-> map boundary (gov_frame, D-arch-156) and in tests
 ar_page	func	src/gpu_arena.c	78	-
 ar_hb	func	src/gpu_arena.c	79	-
 ar_place	func	src/gpu_arena.c	81	-
@@ -1671,21 +1671,21 @@ ss_bug_new	func	src/shotfs.c	305	room (limit, free space for 'need' bytes: oldes
 ss_poll	func	src/shotfs.c	331	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
 stk_ptr	func	src/stock/stock.h	14	-
 stk_off	func	src/stock/stock.h	15	-
-stk_rd32	func	src/stock/stock.h	83	-
-stk_rd16	func	src/stock/stock.h	84	-
-stk_rdf	func	src/stock/stock.h	85	-
-stk_dev	func	src/stock/stock.h	86	-
-stk_frame	func	src/stock/stock.h	87	-
-stk_dev_scis	func	src/stock/stock.h	88	-
-stk_dev_vp	func	src/stock/stock.h	90	-
-stk_d3d_set_scissors	func	src/stock/stock.h	92	-
-stk_d3d_set_rt	func	src/stock/stock.h	94	-
-stk_d3d_set_vp	func	src/stock/stock.h	96	-
-stk_shadow	func	src/stock/stock.h	98	-
-stk_cam	func	src/stock/stock.h	99	-
-stk_bsp_ib	func	src/stock/stock.h	111	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
-stk_slot_base	func	src/stock/stock.h	112	-
-stk_vtype_stride	func	src/stock/stock.h	113	-
+stk_rd32	func	src/stock/stock.h	84	-
+stk_rd16	func	src/stock/stock.h	85	-
+stk_rdf	func	src/stock/stock.h	86	-
+stk_dev	func	src/stock/stock.h	87	-
+stk_frame	func	src/stock/stock.h	88	-
+stk_dev_scis	func	src/stock/stock.h	89	-
+stk_dev_vp	func	src/stock/stock.h	91	-
+stk_d3d_set_scissors	func	src/stock/stock.h	93	-
+stk_d3d_set_rt	func	src/stock/stock.h	95	-
+stk_d3d_set_vp	func	src/stock/stock.h	97	-
+stk_shadow	func	src/stock/stock.h	99	-
+stk_cam	func	src/stock/stock.h	100	-
+stk_bsp_ib	func	src/stock/stock.h	112	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
+stk_slot_base	func	src/stock/stock.h	113	-
+stk_vtype_stride	func	src/stock/stock.h	114	-
 shd_ccall	label	src/stock/thunks_shadows.asm	8	clobbered (the thunks hold them in their pushad frame); xmm0-7 kept (SSE1 movups; the Pentium III has no SSE2).
 shd_t_walk	label	src/stock/thunks_shadows.asm	36	CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
 shd_t_blur	label	src/stock/thunks_shadows.asm	73	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
@@ -1819,41 +1819,41 @@ _exalloc	py	tests/emu_telem.py	124	-
 hello	py	tests/emu_telem.py	129	-
 cmd	py	tests/emu_telem.py	130	-
 frame	py	tests/emu_telem.py	140	-
-kpoke	py	tests/emu_telem.py	244	-
-wpoke	py	tests/emu_telem.py	247	-
-_code_store	py	tests/emu_telem.py	253	-
-_ro_store	py	tests/emu_telem.py	301	-
-ro_wpoke	py	tests/emu_telem.py	302	-
-kexport	py	tests/emu_telem.py	341	-
-k_create	py	tests/emu_telem.py	348	-
-k_write	py	tests/emu_telem.py	362	-
-k_read	py	tests/emu_telem.py	365	-
-k_qinfo	py	tests/emu_telem.py	371	-
-k_close	py	tests/emu_telem.py	373	-
-k_flush	py	tests/emu_telem.py	379	-
-k_setinfo	py	tests/emu_telem.py	380	-
-hang_run	py	tests/emu_telem.py	433	-
-up	py	tests/emu_telem.py	444	-
-scene_p	py	tests/emu_telem.py	464	-
-scn	py	tests/emu_telem.py	466	-
-snap	py	tests/emu_telem.py	470	-
-untouched	py	tests/emu_telem.py	471	-
-stray	py	tests/emu_telem.py	472	-
-xstate	py	tests/emu_telem.py	679	-
-tick	py	tests/emu_telem.py	680	-
-inp	py	tests/emu_telem.py	681	-
-xget	py	tests/emu_telem.py	716	-
-vp_set	py	tests/emu_telem.py	729	-
-vp_want	py	tests/emu_telem.py	730	-
-vp_inj	py	tests/emu_telem.py	731	-
-vp_n	py	tests/emu_telem.py	732	-
-xgdc_stub	py	tests/emu_telem.py	738	-
-gdc	py	tests/emu_telem.py	740	-
-rd	py	tests/emu_telem.py	803	-
-ntcreate	py	tests/emu_telem.py	849	-
-ntwrite	py	tests/emu_telem.py	854	-
-bp_reset	py	tests/emu_telem.py	872	-
-point	py	tests/emu_telem.py	874	-
+kpoke	py	tests/emu_telem.py	260	-
+wpoke	py	tests/emu_telem.py	263	-
+_code_store	py	tests/emu_telem.py	269	-
+_ro_store	py	tests/emu_telem.py	317	-
+ro_wpoke	py	tests/emu_telem.py	318	-
+kexport	py	tests/emu_telem.py	357	-
+k_create	py	tests/emu_telem.py	364	-
+k_write	py	tests/emu_telem.py	378	-
+k_read	py	tests/emu_telem.py	381	-
+k_qinfo	py	tests/emu_telem.py	387	-
+k_close	py	tests/emu_telem.py	389	-
+k_flush	py	tests/emu_telem.py	395	-
+k_setinfo	py	tests/emu_telem.py	396	-
+hang_run	py	tests/emu_telem.py	449	-
+up	py	tests/emu_telem.py	460	-
+scene_p	py	tests/emu_telem.py	480	-
+scn	py	tests/emu_telem.py	482	-
+snap	py	tests/emu_telem.py	486	-
+untouched	py	tests/emu_telem.py	487	-
+stray	py	tests/emu_telem.py	488	-
+xstate	py	tests/emu_telem.py	695	-
+tick	py	tests/emu_telem.py	696	-
+inp	py	tests/emu_telem.py	697	-
+xget	py	tests/emu_telem.py	732	-
+vp_set	py	tests/emu_telem.py	745	-
+vp_want	py	tests/emu_telem.py	746	-
+vp_inj	py	tests/emu_telem.py	747	-
+vp_n	py	tests/emu_telem.py	748	-
+xgdc_stub	py	tests/emu_telem.py	754	-
+gdc	py	tests/emu_telem.py	756	-
+rd	py	tests/emu_telem.py	819	-
+ntcreate	py	tests/emu_telem.py	865	-
+ntwrite	py	tests/emu_telem.py	870	-
+bp_reset	py	tests/emu_telem.py	888	-
+point	py	tests/emu_telem.py	890	-
 check	py	tests/emu_xnet.py	24	-
 csum	py	tests/emu_xnet.py	30	-
 imp	py	tests/emu_xnet.py	39	-
