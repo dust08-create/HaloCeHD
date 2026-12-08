@@ -1,6 +1,5 @@
 phase	symbol
 GM_POST	seam_post
-GM_POST	gocc_post
 GM_POST	burst_post
 GM_POST	gm_post
 GM_SCOPEA	scope_wrap

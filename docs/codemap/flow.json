@@ -631,8 +631,8 @@
     {
       "id": "postentry",
       "title": "7 · gm_post / stock sun glow",
-      "owner_text": "gm_post at 0x05D8C1 marks GM_POST=22 and calls stock sun glow 0x0606B0 before fa_s_seam. TELEM gocc_post/gpass_run can run before glow; the plain path tail-calls glow through gm_common.",
-      "agent_text": "gm_post marks GM_POST=22. Optional gocc_post/gpass_run run before stock 0x0606B0; gm_post .after calls that stock glow before fa_s_seam. The plain path tail-calls glow through gm_common.",
+      "owner_text": "gm_post at 0x05D8C1 marks GM_POST=22 and calls stock sun glow 0x0606B0 before fa_s_seam. TELEM gpass_run can run before glow; the plain path tail-calls glow through gm_common.",
+      "agent_text": "gm_post marks GM_POST=22. Optional gpass_run runs before stock 0x0606B0; gm_post .after calls that stock glow before fa_s_seam. The plain path tail-calls glow through gm_common.",
       "entries": [
         {
           "id": "function:src/asm/40_gpu_timing.asm:gm_post",
@@ -650,25 +650,6 @@
               "file": "src/asm/11_patch_table.asm",
               "line": 177,
               "text": "PATCH_D32 0x05D8C2, 0x0606B0 - (0x05D8C1 + 5), gm_post - (0x05D8C1 + 5)"
-            }
-          ]
-        },
-        {
-          "id": "function:src/dev/gocc.c:gocc_post",
-          "symbol": "gocc_post",
-          "module": "culler",
-          "conditional": true,
-          "gate": "dev build; occluder stage at least two and no multisample resolve",
-          "evidence": [
-            {
-              "file": "src/dev/gocc.c",
-              "line": 128,
-              "text": "void gocc_post(u32 W, u32 H)"
-            },
-            {
-              "file": "src/asm/40_gpu_timing.asm",
-              "line": 384,
-              "text": "call    OCC_gocc_post"
             }
           ]
         },

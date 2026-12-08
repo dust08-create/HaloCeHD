@@ -247,16 +247,6 @@
                 "symbol": "gm_post",
                 "text": "gm_post:"
               }
-            },
-            {
-              "module": "culler",
-              "label": "dev GPU readback",
-              "citation": {
-                "file": "src/dev/gocc.c",
-                "line": 128,
-                "symbol": "gocc_post",
-                "text": "void gocc_post(u32 W, u32 H)"
-              }
             }
           ],
           "citations": [
@@ -265,12 +255,6 @@
               "line": 373,
               "symbol": "gm_post",
               "text": "gm_post:"
-            },
-            {
-              "file": "src/dev/gocc.c",
-              "line": 128,
-              "symbol": "gocc_post",
-              "text": "void gocc_post(u32 W, u32 H)"
             }
           ],
           "highlight": true

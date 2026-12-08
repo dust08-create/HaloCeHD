@@ -267,7 +267,7 @@ fn pipeline(ix: &Index) -> String {
         if detail_post {
             nodes.extend(
                 [
-                    "POST 22: gm_post; gocc_post / gpass_run if telem",
+                    "POST 22: gm_post; gpass_run if telem",
                     "22: stock sun glow 0x606B0",
                     "22: seam_post / sc_post (GEAA + contrast)",
                     "22: burst_post if telem (last)",
