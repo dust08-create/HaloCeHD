@@ -1,6 +1,6 @@
 //! Integration checks (#84, slice S0 of #56): `gate check integ --base MB`. One job builds the codemap index once
 //! (lazily: a run whose checks are all SKIP never reads the tree) and runs every registered check on it; each check is
-//! one file under integ/ (asm, own, dup, dead, lever, reuse), SKIP stubs until its slice lands (asm #109, own #113, dup #115, dead #120, lever #133 are built; dead SKIPs while the analysis lists are absent). A check judges its
+//! one file under integ/ (asm, own, dup, dead, lever, reuse, reuse_asm), SKIP stubs until its slice lands (asm #109, own #113, dup #115, dead #120, lever #133 are built; dead SKIPs while the analysis lists are absent). A check judges its
 //! findings against its baseline with [`Ctx::judge_set`] or [`Ctx::judge_counts`] (rules in [`baseline`]); with
 //! `--write-baseline` the same call writes the baseline instead (a first write, or a shrink: never a growth).
 
@@ -174,7 +174,7 @@ fn verdict(fails: Vec<String>, pass: String, head: Option<&str>, mb: Option<&str
 type Run = fn(&Ctx) -> Outcome;
 
 /// The registered checks, in report order.
-pub const CHECKS: [(&str, Run); 7] = [
+pub const CHECKS: [(&str, Run); 8] = [
     (commit_emails::NAME, commit_emails::run),
     (asm::NAME, asm::run),
     (own::NAME, own::run),
@@ -182,6 +182,7 @@ pub const CHECKS: [(&str, Run); 7] = [
     (dead::NAME, dead::run),
     (lever::NAME, lever::run),
     (reuse::NAME, reuse::run),
+    (reuse::NAME_ASM, reuse::run_asm),
 ];
 
 /// Runs every check: (true when none FAILed, the report lines: `PASS|FAIL|SKIP name: ...` and a last totals line).
@@ -201,10 +202,13 @@ pub fn run_with(root: &Path, base: &str, write: bool, no_analysis: bool) -> (boo
     let mut lines = Vec::new();
     let (mut np, mut nf, mut ns) = (0, 0, 0);
     for (name, f) in CHECKS {
-        match f(&ctx) {
+        let t0 = std::time::Instant::now();
+        let outcome = f(&ctx);
+        let ms = t0.elapsed().as_millis();
+        match outcome {
             Outcome::Pass(note) => {
                 np += 1;
-                lines.push(format!("PASS {name}: {note}"));
+                lines.push(format!("PASS {name}: {note} ({ms} ms)"));
             }
             Outcome::Skip(why) => {
                 ns += 1;
@@ -212,7 +216,7 @@ pub fn run_with(root: &Path, base: &str, write: bool, no_analysis: bool) -> (boo
             }
             Outcome::Fail(fails) => {
                 nf += 1;
-                lines.push(format!("FAIL {name}: {} finding(s)", fails.len()));
+                lines.push(format!("FAIL {name}: {} finding(s) ({ms} ms)", fails.len()));
                 lines.extend(fails.into_iter().map(|l| format!("  {l}")));
             }
         }
@@ -259,8 +263,8 @@ mod tests {
         t.put("docs/modules/entries.toml", "");
         let (ok, lines) = run(&t.0, "HEAD", false);
         assert!(ok, "{lines:?}");
-        assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 2, "{lines:?}");
-        assert_eq!(lines.last().unwrap(), "integ: 5 PASS, 0 FAIL, 2 SKIP (base HEAD)");
+        assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 3, "{lines:?}");
+        assert_eq!(lines.last().unwrap(), "integ: 5 PASS, 0 FAIL, 3 SKIP (base HEAD)");
         // asm (#109), own (#113), dup (#115) and lever (#133) are built: nothing under src/ here, so they pass; dead (#120) skips with no analysis lists; every other stub still skips
         assert!(
             CHECKS
