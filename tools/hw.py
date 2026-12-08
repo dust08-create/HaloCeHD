@@ -2699,6 +2699,7 @@ def ftp_refusal(name):
     """#507: why D:\\<name> may not be removed (None = may be): a bare file name, none of the kept files or game folders (the agent checks the same again, and a directory)"""
     if not isinstance(name, str) or not name.strip(): return 'empty name'
     if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name: return '%r: a bare file name in the game folder only' % name
+    if name.lower().startswith('default'): return '%s starts with "default" (owner 12-07: anything with default stays)' % name
     if name.lower() in FTP_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
     if name.lower() in FTP_KEEP_DIRS: return '%s is a game folder' % name
     return None

@@ -130,6 +130,9 @@ class DashRm(AgentCase):
         for n in ('default.xbe', 'DEV.XBE', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'default.tbn', 'fanart.jpg', 'icon.png', 'maps', 'bink', 'XDemos', '_resources',
                   'maps/a.map', '..\\x', 'a:b', ''):
             with s.assertRaises(ValueError, msg=n): s.ag.c_dash_rm({'names': ['old1.xbe', n]})
+        for n in ('defaultv1.xbe', 'DefaultNewCavev2.xbe', 'default_hdd_patched.xbe', 'default.xbe_orig'):       # owner 12-07: anything with default stays
+            with s.assertRaisesRegex(ValueError, 'default', msg=n): s.ag.c_dash_rm({'names': [n]})
+            s.assertIn('default', hw.ftp_refusal(n))
         s.assertEqual(net.cmds, []); s.assertEqual(ftp.log, []); s.assertEqual(launched, [])
 
     def test_a_directory_and_a_missing_file_are_skipped_not_deleted(s):
