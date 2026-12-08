@@ -1126,6 +1126,9 @@ occ_bsp1_check	func	src/occ_tests.c	135	BSP1's own draw (CALL 0x7A2F0 @0x78654):
 occ_obj_rect	func	src/occ_tests.c	156	-
 obj_rect0	func	src/occ_tests.c	174	-
 occ_sky_rects	func	src/occ_tests.c	287	-
+skc_hit	func	src/occ_tests.c	377	-
+occ_sky_tiles	func	src/occ_tests.c	381	-
+occ_sky_get	func	src/occ_tests.c	393	-
 pf_scale	func	src/pf.c	156	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
 pf_rect_cyc	func	src/pf.c	164	-
 pf_rec_cyc	func	src/pf.c	170	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
