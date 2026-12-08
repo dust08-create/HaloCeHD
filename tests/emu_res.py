@@ -900,7 +900,7 @@ if 'tex_filter_hook' in S:
     E.mu.mem_write(ZB, b'\x01\x00' * (OWc * OHc))                       # left half closed, right half open: write all, then open the right half
     for y in range(OHc): E.mu.mem_write(ZB + y * OWc * 2 + 256, b'\0' * 256)
     E.mu.mem_write(S['zx0'], bytes(OHc)); E.mu.mem_write(S['zx1'], bytes([OWc - 1]) * OHc)
-    RCD = 0x80310000                                                    # direct occ_sky_rects, scratch rects
+    RCD = 0x80340000                                                    # direct occ_sky_rects, scratch rects
     E.call(S['occ_sky_rects'], args=[VPA, RCD])
     n_direct = E.mu.reg_read(UC_X86_REG_EAX) & 0xffffffff; n_direct = n_direct - (1 << 32) if n_direct >> 31 else n_direct
     rect_d = E.mem(RCD, 16 * max(n_direct, 0))
