@@ -233,6 +233,17 @@ pub fn cave_fit(root: &str, flags: &Flags, opt: &str, tag: &str, cave: Option<i6
     Ok((cave, i64::try_from(used.len()).unwrap_or(i64::MAX)))
 }
 
+/// The asm entry of a build (#545): `--src` made absolute (a relative path is the caller's cwd); a directory (`--src .` from the
+/// worktree root, `--src src`) names its `halo720.asm`, found in it or in its `src/`. Default `<root>/src/halo720.asm`.
+fn src_path(root: &str, arg: Option<&str>) -> String {
+    let Some(arg) = arg else { return abspath(&join(root, "src/halo720.asm")) };
+    let p = abspath(arg);
+    if !Path::new(&p).is_dir() {
+        return p;
+    }
+    [join(&p, "halo720.asm"), join(&p, "src/halo720.asm")].into_iter().find(|c| Path::new(c).is_file()).unwrap_or(p)
+}
+
 /// The build: writes the outputs and prints what `tools/build.py` printed, as it goes.
 ///
 /// # Errors
@@ -241,7 +252,7 @@ pub fn cave_fit(root: &str, flags: &Flags, opt: &str, tag: &str, cave: Option<i6
 pub fn build(root: &str, a: &Args) -> Res<()> {
     let tc = Toolchain::from_env();
     let opt = a.opt.as_str();
-    let src = abspath(a.src.as_deref().unwrap_or(&join(root, "src/halo720.asm")));
+    let src = src_path(root, a.src.as_deref());
     // the git snapshot, taken once
     let commit = git(root, &["rev-parse", "HEAD"]);
     let status = crate::dirty::scan(Path::new(root)); // #452: the one dirty-tree rule
@@ -438,6 +449,24 @@ fn install(tmp: &[String], finals: &[String]) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #545: a relative `--src` (file or directory) becomes the absolute asm file; the default is under the root.
+    #[test]
+    fn src_path_is_absolute() {
+        let d = std::env::temp_dir().join(format!("h720-src-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("src")).unwrap();
+        std::fs::write(d.join("src/halo720.asm"), "").unwrap();
+        let root = d.to_string_lossy().replace('\\', "/");
+        let want = abspath(&join(&root, "src/halo720.asm"));
+        assert_eq!(src_path(&root, None), want);
+        assert_eq!(src_path(&root, Some(&root)), want, "a directory names its src/halo720.asm");
+        assert_eq!(src_path(&root, Some(&join(&root, "src"))), want);
+        assert_eq!(src_path(&root, Some(&want)), want);
+        let rel = src_path(&root, Some("no/such.asm"));
+        assert!(Path::new(&rel).is_absolute() || rel.as_bytes().get(1) == Some(&b':'), "{rel}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     /// #372: the edge: exactly full fits, one byte more is over by one.
     #[test]

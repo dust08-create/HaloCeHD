@@ -477,9 +477,99 @@ pub fn compare(base: &Side, head: &Side) -> Vec<Row> {
         .collect()
 }
 
+/// The release sizes of one build (#545): the C module and the asm part from the build record, the image from the xbe.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct RelSize {
+    pub c: i64,
+    pub asm: i64,
+    pub image: i64,
+}
+
+/// The integer after `"key":` in the build record (`<flavour>.json`, written by `h720-build`).
+fn json_int(json: &str, key: &str) -> Option<i64> {
+    let at = json.find(&format!("\"{key}\":"))? + key.len() + 3;
+    let rest = json[at..].trim_start();
+    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '-')).unwrap_or(rest.len());
+    rest[..end].parse().ok()
+}
+
+/// The release sizes of the side's cached build, or why there is none.
+fn rel_size(side: &Side) -> Result<RelSize, String> {
+    let f = FLAVOURS[0].0;
+    let json = fs::read_to_string(side.out.join(format!("{f}.json"))).map_err(|_| format!("no {} release build", side.label))?;
+    let image = fs::metadata(xbe(&side.out, f)).map_err(|_| format!("no {} release build", side.label))?.len();
+    let get = |k: &str| json_int(&json, k).ok_or_else(|| format!("{} build record lacks {k}", side.label));
+    Ok(RelSize { c: get("occ_size")?, asm: get("asm_used")?, image: i64::try_from(image).unwrap_or(i64::MAX) })
+}
+
+/// The one printed line of the release byte delta, head vs base (#545). Reports only; never a verdict.
+#[must_use]
+pub fn delta_line(base: &Result<RelSize, String>, head: &Result<RelSize, String>) -> String {
+    match (base, head) {
+        (Ok(b), Ok(h)) => format!(
+            "release delta: C module 0x{:x} -> 0x{:x} ({:+} B); asm part 0x{:x} -> 0x{:x} ({:+} B); image {} -> {} B ({:+} B)",
+            b.c,
+            h.c,
+            h.c - b.c,
+            b.asm,
+            h.asm,
+            h.asm - b.asm,
+            b.image,
+            h.image,
+            h.image - b.image
+        ),
+        (Err(e), _) | (_, Err(e)) => format!("release delta: n/a ({e})"),
+    }
+}
+
+/// The delta line of a run: `sides` is the [`Side`]s the run built or cached (empty without builds).
+#[must_use]
+pub fn release_delta(sides: &[Side], why_none: &str) -> String {
+    match sides {
+        [b, h] => delta_line(&rel_size(b), &rel_size(h)),
+        _ => format!("release delta: n/a ({why_none})"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delta_line_format_and_na() {
+        let b = RelSize { c: 0x5d0a0, asm: 0xfdfc, image: 2_990_080 };
+        let h = RelSize { c: 0x5d220, asm: 0xfdfc, image: 2_990_080 };
+        assert_eq!(
+            delta_line(&Ok(b), &Ok(h)),
+            "release delta: C module 0x5d0a0 -> 0x5d220 (+384 B); asm part 0xfdfc -> 0xfdfc (+0 B); image 2990080 -> 2990080 B (+0 B)"
+        );
+        assert!(delta_line(&Ok(h), &Ok(b)).contains("(-384 B)"));
+        assert_eq!(delta_line(&Ok(b), &Err("no head release build".into())), "release delta: n/a (no head release build)");
+        assert_eq!(delta_line(&Err("no base release build".into()), &Ok(h)), "release delta: n/a (no base release build)");
+        assert_eq!(release_delta(&[], "--no-builds"), "release delta: n/a (--no-builds)");
+    }
+
+    #[test]
+    fn json_int_reads_the_record() {
+        let j = "{\n  \"asm_used\": 64988,\n  \"occ_size\": 381088,\n  \"image_end\": -1\n}";
+        assert_eq!(json_int(j, "asm_used"), Some(64988));
+        assert_eq!(json_int(j, "occ_size"), Some(381_088));
+        assert_eq!(json_int(j, "image_end"), Some(-1));
+        assert_eq!(json_int(j, "nope"), None);
+    }
+
+    #[test]
+    fn rel_size_reads_a_cache_dir_and_reports_a_missing_build() {
+        let d = std::env::temp_dir().join(format!("h720-545-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let side = Side { label: "head", sha: String::new(), out: d.clone(), wt: None, owned: false };
+        assert_eq!(rel_size(&side), Err("no head release build".to_owned()));
+        fs::write(d.join("release.json"), "{\n  \"asm_used\": 10,\n  \"occ_size\": 20\n}").unwrap();
+        fs::write(d.join("release.xbe"), [0u8; 7]).unwrap();
+        assert_eq!(rel_size(&side), Ok(RelSize { c: 20, asm: 10, image: 7 }));
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn cache_key_covers_pipeline_and_stock() {
