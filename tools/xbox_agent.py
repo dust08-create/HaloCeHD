@@ -65,7 +65,7 @@ CFG = load_cfg()
 
 LOG_LOCK = threading.Lock()
 def log(*a):
-    line = '%s %s' % (datetime.datetime.now().strftime('%H:%M:%S'), ' '.join(str(x) for x in a))
+    line = '%s %s' % (datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), ' '.join(str(x) for x in a))   # #544: the date too, so agent.log spans are unambiguous
     with LOG_LOCK:
         if not QUIET:
             try: print(line, flush=True)
@@ -86,6 +86,8 @@ def local_ipv4s():
         t = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); t.connect((CFG['console_ip'], PORT)); ips.add(t.getsockname()[0]); t.close()
     except OSError: pass
     return sorted(ip for ip in ips if not ip.startswith('127.') and not ip.startswith('169.254.'))
+
+def link_local(ip): return ip.startswith('169.254.')                     # #544: the console's own fallback source IP (telem.c) is never where to talk to it
 
 def prefix_len(a, b):
     x = struct.unpack('!I', ip_bytes(a))[0] ^ struct.unpack('!I', ip_bytes(b))[0]
@@ -173,9 +175,15 @@ class Net:
     def best_tx(s):
         """once the console is heard, talk only out of the adapter on its subnet (no duplicate commands)"""
         if not s.tx: return []
-        tgt = s.st['heard_from'] or CFG['console_ip']
-        best = max(s.tx, key=lambda ip: prefix_len(ip or '0.0.0.0', tgt))
-        return [s.tx[best]] if s.st['heard_from'] or prefix_len(best or '0.0.0.0', tgt) >= 16 else list(s.tx.values())
+        best = s.best_ip()
+        return [s.tx[best]] if s.st['heard_from'] or prefix_len(best or '0.0.0.0', s.target_ip()) >= 16 else list(s.tx.values())
+    def target_ip(s):
+        """#544: the address to match an adapter against: where the console was heard, never a link-local fallback source (169.254.x), else the configured console IP"""
+        h = s.st['heard_from']
+        return h if h and (not link_local(h) or h == CFG['console_ip']) else CFG['console_ip']
+    def best_ip(s):
+        tgt = s.target_ip()
+        return max(s.tx, key=lambda ip: prefix_len(ip or '0.0.0.0', tgt)) if s.tx else None
     def send(s, payload, all_adapters=False):
         if payload[:1] == b'X' or payload[:2] in (b'EB', b'EX') or (payload[:1] == b'C' and payload[1:2] == b'\x05'):
             GUARD['pause_until'] = time.time() + 150             # we asked for the silence (kexec / reboot)
@@ -201,13 +209,23 @@ class Net:
         name = os.path.join(TELEM_DIR, 'telem_%s.bin' % datetime.datetime.now().strftime('%Y%m%d_%H%M%S'))
         s.f = open(name, 'ab'); s.st['file'] = name; s.last_seq = None; s.st['batches'] = s.st['records'] = s.st['lost'] = 0
         log('capture ->', name)
+    def check_silence(s, now):
+        """silent 5 s after a packet: forget its address (hello on every adapter again) and log the evidence (#544): the last pong's counters, the age of
+        the last packet and pong, and the adapter. presents moving with rx flat = Wi-Fi broadcast loss; presents flat = a console stall."""
+        st = s.st
+        if not st['last_rx'] or st.get('silent') or now - st['last_rx'] <= 5.0: return
+        st['silent'] = True; p = st.get('pong') or {}
+        f = lambda k: p.get(k, '-')
+        log('console silent 5 s (was %s): since_last_pkt=%.1fs adapter=%s last_pong_age=%s pong rx=%s tx(uni+bc)=%s presents=%s sock_errors=%s build=%s: hello on all adapters'
+            % (st['heard_from'] or '-', now - st['last_rx'], s.best_ip() or '-', '%.1fs' % (now - st['last_pong']) if st['last_pong'] else '-',
+               f('rx'), f('tx'), f('presents'), f('sock_errors'), f('build')))
+        st['heard_from'] = None
     def loop(s):
         t_hello = t_ping = t_tx = 0
         while True:
             now = time.time()
             if now - t_tx > 30: s.refresh_tx(); t_tx = now
-            if s.st['heard_from'] and now - s.st['last_rx'] > 5.0:    # silent: forget its address, hello on every adapter again
-                log('console silent 5 s (was %s): hello on all adapters' % s.st['heard_from']); s.st['heard_from'] = None
+            s.check_silence(now)
             if now - t_hello > 1.0: s.hello(); t_hello = now
             if now - t_ping > 2.0: s.send(b'P'); t_ping = now      # also before the console is heard: it only talks when asked
             try: data, frm = s.rx.recvfrom(4096)
@@ -217,8 +235,11 @@ class Net:
             k = data[4:5]
             if k in OWN_KINDS and frm[0] != CFG['console_ip']: continue   # our own broadcasts looping back
             if frm[0] in s.tx: continue
-            s.st['last_rx'] = now
-            if s.st['heard_from'] != frm[0]:
+            s.st['last_rx'] = now; s.st['silent'] = False                   # any packet is proof of life, even from the fallback address
+            if s.st.get('src') != frm[0]:
+                log('console source IP %s -> %s%s' % (s.st.get('src') or '-', frm[0], ' (link-local fallback: not latched)' if link_local(frm[0]) and frm[0] != CFG['console_ip'] else ''))
+                s.st['src'] = frm[0]
+            if s.st['heard_from'] != frm[0] and not (link_local(frm[0]) and frm[0] != CFG['console_ip']):   # #544: never latch 169.254.x: hellos must keep carrying the console IP
                 s.st['heard_from'] = frm[0]; BOOTS.heard(); log('console heard at %s:%d' % frm)
             if k == b'R':
                 try: s.fr.append(data)
