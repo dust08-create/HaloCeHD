@@ -19,7 +19,7 @@ void epp_t1(void);
 void epp_t1e(void);
 void epp_t2(void);
 void epp_t2e(void);
-__asm__(".text\n.balign 4\n.globl epp_t1\nepp_t1:\n cli\n nop\n nop\n nop\n .byte 0xEB, 0xFE\n jmp *hg_reset\n.globl epp_t1e\nepp_t1e:\n"
+__asm__(".text\n.balign 4\n.globl epp_t1\nepp_t1:\n cli\n nop\n nop\n nop\n .byte 0xEB, 0xFE, 0x90, 0x90\n jmp *hg_reset\n.globl epp_t1e\nepp_t1e:\n"
         ".balign 4\n.globl epp_t2\nepp_t2:\n cli\n1: cmpl $0, 4(%eax)\n je 1b\n jmp *(%eax)\n.globl epp_t2e\nepp_t2e:\n");
 
 static void epp_spin(u32 ms)
