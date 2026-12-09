@@ -54,3 +54,41 @@ Z: budget (#249): `fz_admit` is the one admission for both kinds of file: the bu
 ## Open questions
 
 A separately measured worst-case file latency and per-producer memory high-water budget are not documented.
+
+## Console disk inventory (#700, D-proc-216, phase 1: inventory only, nothing moved yet)
+
+Every path a build or xbx writes on the console. Flavour: R = release, D = dev / playtest (`FX_DEV`), T = TELEM / dev-only code, X = xbx (PC side). Cap / rotation "NONE" is a gap phase 2 closes.
+The "new home" column is the proposal: one dev root `D:\h720dev\` with `crashes\`, `bugs\`, `logs\`, `scenes\`, `core\`, `telem\`, `xbx\` (agent scratch, wiped at seat release), `burst\`; release paths do not move. The boot chain files keep their fixed names in the root (see below).
+
+| Path | Writer (file) | Flavour | Owning folder | Cap / rotation | Proposed new home |
+|---|---|---|---|---|---|
+| `D:\screenshots\shotNNNN.bmp`, `occNNNN.bin` | `shotfs.c`, asm `s_shotpath` | R | `D:\screenshots` | shotfs caps (floor, entry count) | unchanged (release path) |
+| `D:\halo_hd.ini` | `fx_ini_save` (`fsx.c`) | R | root | fixed size, in place, crc | unchanged |
+| `D:\crash.log`, `D:\debug.log` | `fx_log_write` (`fsx.c`), `trap163.c` | D | root | 16 KiB (0x4000) per write; crash.log no longer written since #671; debug.log: one report per Present, size cap per call only | `D:\h720dev\logs\` |
+| `D:\crashes\<id>\report.txt` | `dw_boot.c` (`dw_report`) | D | `D:\crashes` | `DW_KEEP` 9 folders, oldest rotated; floor `DW_FLOOR_MB` | `D:\h720dev\crashes\` |
+| `D:\bugs\shotNNNN.bmp`, `occNNNN.bin` | `shotfs.c` (`SS_BUGDIR`) | D | `D:\bugs` | `bug_max` 100, 700 entries, 64 MiB floor | `D:\h720dev\bugs\` |
+| `D:\core\core.bin`, `core.tmp` | `telem.c` `tl_scene_do`, `dw_snap.c` | D/T | `D:\core` | one slot (overwritten); NONE for an orphan `core.tmp` | `D:\h720dev\core\` |
+| `D:\scene_<name>.bin` | `telem.c` (`tl_scene_do`, xbx `scene save`) | T | root | NONE (one file per saved name, name charset only) | `D:\h720dev\scenes\` |
+| `D:\telemNNNN.bin` | asm `telem_file_tick`, `telem.c` | T | root | NONE (new number per un-heard capture stop) | `D:\h720dev\telem\` |
+| `D:\recNNNN.inp` | `telem.c` (input recorder) | T | root | NONE | `D:\h720dev\telem\` |
+| `D:\burst\NNNN\hNN, fNN, burst.json` | `burst.c` | T | `D:\burst` | NONE on disk (RAM capped at `BU_MAXB` 12 MB; PC removes with RM cmd 4) | `D:\h720dev\burst\` |
+| `D:\dkbench.tmp` | `disk_sim.c` `dkb_*` | T | root | 16 MiB, delete-on-close | `D:\h720dev\` (or unchanged: it never outlives the bench) |
+| `Z:\h720\seam\*.sm`, `*.smm` | `fsx.c` `fz_*`, `seam_model_cache.c` | R | `Z:\h720\seam` | `FZ_BUDGET` 47 MiB LRU, `FZ_SMCAP` 6 MiB, 4 MiB floor | unchanged (Z:) |
+| `Z:\h720\snap0.bin`, `snap1.bin` | `dw_snap.c` (#681) | D | `Z:\h720` | two fixed 3,432,448 B slots, never grown | unchanged (Z:) |
+| `D:\h720boot.flg` | `hang.c` (`bg_*`, boot guard record) | D | root | one fixed record, in place | stays in root (read by every image at boot, before any folder logic) |
+| `D:\dev.xbe`, `D:\good.xbe`, `D:\test.xbe` | xbx `deploy` / `good set` (`cmd_deploy.go`, `cmd_good.go`), `xw.c` rename | X | root | three fixed names; xw `<name>.old` while a rename is in flight, deleted after | stay in root (fixed names the modchip and boot guard open: `bg_good`, dev.xbe launch) |
+| `D:\<name>.old` | `xw.c` rename-over (#631) | X | root | one per name, deleted on success; a failed move-back leaves it (XW_E_OLD) | stays beside its file |
+| `D:\halo_hd.ini.old` | xbx `deploy --ini` (`cmd_deploy.go`) | X | root | one copy, overwritten | `D:\h720dev\boot\` |
+| `D:\h720ini.bad` | #635 ini guard | X/D | root | not found in src/ or tools/xbx at this commit: writer unknown | to be named in phase 2 |
+| anything xbx `put` sends (`cmd_put.go`) | xbx `put` | X | wherever the agent says | NONE (an agent's own `big.bin`, test files stay) | `D:\h720dev\xbx\` only, wiped at seat release |
+
+Gaps for phase 2 (no cap today): `D:\scene_*.bin`, `D:\telemNNNN.bin`, `D:\recNNNN.inp`, `D:\burst\*`, an orphan `D:\core\core.tmp`, `debug.log` growth, and everything xbx `put` writes. The xbx PC-side caps in `tools/xbx/data/gc.tsv` cover only PC outputs, not the console disk.
+
+### One-time cleanup, 12-09 (#700 phase 1)
+
+Console root listed against the old PC mirror (stock files only) and the inventory above. Classes: (a) stock, (b) mod / dev, named in code or docs, (c) known stray, (d) unknown. Only (c) was deleted, after it was pulled to `archive/console_20261209/` (local only) and the counts and bytes matched. (d) was pulled and left in place for the owner.
+
+- (a) stock: bink, maps (24 `.map` files; the mirror's three extra entries are `.json` notes, not maps), XDemos, _resources, default.tbn, default.xbe_orig, default_hdd_patched.xbe, fanart.jpg, icon.png. default.xbe is NOT in the console root (the mirror has one): the mod runs as dev.xbe / good.xbe.
+- (b) mod / dev: dev.xbe, good.xbe, h720boot.flg, halo_hd.ini, halo_hd.ini.old, crash.log, debug.log, core/, crashes/ (4 report folders), bugs/ (capped by shotfs), screenshots/, the 10 `scene_*.bin` named in `tools/xbx/data/scenes.tsv`.
+- (c) deleted, 16 files + xlt/ + 2 files in crashes/ (30,499,272 B of file data; the volume gained 56,623,104 B counting allocation): scene_a30_walk_test, a30_mcp_spot, a30_script_walk, t631a, t631b, s681_test (6 x 3,428,352 B), rctest.bin, fault_test.xbe, rec0000..0003.inp, psub264 / psub276e / psub286s / psub286e.inp, crashes/crash0001.txt and crash0002.txt (the old slots #671 retired), xlt/ (40 bulk-test frames).
+- (d) left for the owner: scene_gpu2, sniper, int1, b30_warthog (not in scenes.tsv); defaultv1.xbe and defaultNewCavev2.xbe (old mod images); 13 `.inp` recordings (hwhold, oc206, zj_ctrl, zj_zoom1, zj_zoom2 and the `*_route` set); burst/ (3 folders, 134,082,266 B, no cap).
