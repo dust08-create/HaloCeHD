@@ -222,9 +222,10 @@ XLF static u32 xq_grab(u32 mode, u32 tag, u32 id)
 }
 
 /* ---- scene / map (a job over several Presents) */
-XLF static u32 xq_map_eq(const char *want)
+XLF static u32 xq_map_eq(const char *want)           /* the cell 0x2DE9E4 holds the SHORT name ("b30"): compared with the last part of levels\b30\b30 (hardware 12-09) */
 {
     const char *cur = (const char *)0x2DE9E4; u32 i;
+    for (i = 0; i < 63u && want[i]; i++) if (want[i] == '\\') { want += i + 1u; i = (u32)-1; }
     for (i = 0; i < 40u; i++) {
         char a = cur[i], b = want[i];
         if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
@@ -370,9 +371,10 @@ XLF static u32 xq_op_queue(const u8 *q, u32 n, u8 *r)
         if (o + 18u > n) return *(u32 *)r = XL_E_BAD, 4u;
         kind = q[o + 8]; dl = *(const u16 *)(q + o + 16);
         if (!kind || kind > XQ_FLUSH || dl > XQ_D || o + 18u + dl > n) return *(u32 *)r = XL_E_BAD, 4u;
+        if (kind != XQ_FLUSH) freeq = 1;                                             /* (reused below: 1 = a request with a non-flush entry) */
         o += 18u + dl;
     }
-    for (i = 0; i < XQ_N; i++) if (!s[i].used) freeq++;
+    { u32 res = freeq; freeq = 0; for (i = 0; i < XQ_N; i++) if (!s[i].used) freeq++; if (res && freeq) freeq--; }   /* the last slot is kept for a flush, so a full queue can always be cleared */
     if (freeq < cnt) { xq_stat[1]++; *(u32 *)r = XQ_E_FULL; *(u32 *)(r + 4) = 0; *(u32 *)(r + 8) = telem_presents; *(u32 *)(r + 12) = xq_in - xq_out; return 16u; }
     for (k = 0, o = 4; k < cnt; k++) {
         u32 frame = *(const u32 *)(q + o), id = *(const u32 *)(q + o + 4), dl = *(const u16 *)(q + o + 16), dup = 0; struct xq_e *e = 0;
