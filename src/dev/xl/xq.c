@@ -18,6 +18,7 @@
  *   7 FLUSH   drops every other entry still waiting, ends the pad holds and stops waiting for a scene / map job; a load Halo was already asked for (telem_map_go / map_name) is NOT cancelled
  *   (SCENE needs dlen >= 97 and a = 'L' / 'S', MAP dlen >= 1 and a non-empty name; the rest of d is zeroed and the texts end in NUL. A SHOT waits while a scene / map job runs or precache is set; a due entry
  *   that waits holds every later one back, so the client's order is kept. A map request that has not taken effect after 20 s reports MAPTO; it is never asked twice (D-proc-152: a load requested while the attract video plays is lost, so the PC makes sure the main menu is up first: one pad press ends the video).)
+ *   ATTRACT also patches the 73500 ms compare at 0x174635 (the title music, q_stop_title_music) beside the 75000 ms one at 0x174656; every scene / map job start switches both off.
  *   PAD fl bit 3 with bit 2: the release also clears the port's fake-pad mask bit. The mask otherwise stays set by design (the 120 s watchdog, PC cmd 13 or a reboot clears it; a real pad still wins).
  * Results (op 15 qstat, cursor = the last serial seen): {serial, id, status, value, frame applied}; a scene / map result comes when it is done (value = ms).
  * Op 16 gblk {u32 grab id, u32 first block, u16 count}: the console sends blocks of XW_BS bytes as op 17 datagrams {u32 id, u32 block, u32 tx shortfalls} + data, stateless (the PC asks
@@ -99,19 +100,19 @@ XLF static u32 xq_cwrite(u32 a, const u8 *d, u32 l)                             
 /* attract off: the 75000 ms idle compare at 0x174656 gets imm32 0xFFFFFFFF (an unsigned jae that cannot be reached); the bytes are checked first, stock or ours */
 /* one compare site: `cmp esi, imm32` (81 FE) at va - 2; 0 = checked (stock or ours) and set; the 73500 ms compare at 0x174635 only gates the title music (q_stop_title_music 0xCF450 at/after
  * 73.5 s, q_start below it), no video: it is patched too so an idle menu keeps its music as a fresh one has it */
-XLF static u32 xq_att_site(u32 va, u32 stockimm, u32 off)
+XLF static u32 xq_att_site(u32 va, u32 stockimm, u32 off, u32 wr)
 {
     const volatile u8 *p = (const volatile u8 *)(va - 2u); u32 cur;
     if (!xl_readable(va - 2u, 6u) || p[0] != 0x81 || p[1] != 0xFE) return XQ_R_ATT;
     cur = *(const volatile u32 *)(va);
     if (cur != stockimm && cur != 0xFFFFFFFFu) return XQ_R_ATT;
-    if (off != (cur == 0xFFFFFFFFu)) { u32 nv = off ? 0xFFFFFFFFu : stockimm; if (xq_cwrite(va, (const u8 *)&nv, 4)) return XQ_R_ATT; }
+    if (wr && off != (cur == 0xFFFFFFFFu)) { u32 nv = off ? 0xFFFFFFFFu : stockimm; if (xq_cwrite(va, (const u8 *)&nv, 4)) return XQ_R_ATT; }
     return 0;
 }
 XLF static u32 xq_attract(u32 off)
 {
-    u32 a = xq_att_site(XQ_ATT_VA, 0x124F8u, off), b = xq_att_site(0x174637u, 0x11F1Cu, off);
-    if (a || b) { xq_attr = 2; return XQ_R_ATT; }
+    if (xq_att_site(XQ_ATT_VA, 0x124F8u, off, 0) || xq_att_site(0x174637u, 0x11F1Cu, off, 0)) { xq_attr = 2; return XQ_R_ATT; }   /* both sites are checked before either is written: no half-patched state */
+    if (xq_att_site(XQ_ATT_VA, 0x124F8u, off, 1) || xq_att_site(0x174637u, 0x11F1Cu, off, 1)) { xq_attr = 2; return XQ_R_ATT; }
     xq_attr = off ? 1u : 0u;
     return 0;
 }
@@ -282,10 +283,10 @@ XLF static u32 xq_job_step(void)
     else if (e->a == 'L' && e->d[33]) map = (const char *)e->d + 33;
     if (xq_ph == 0) {
         if (e->kind == XQ_SCENE && !xq_name_ok(e->d)) { xq_done(XQ_R_NAME, 0); return 1; }
+        xq_attract(1);                                                               /* every scene / map job starts with the attract timers off, a same-map scene load too */
         if (e->b < 4u && map) *(volatile u16 *)0x2076FCu = (u16)e->b;                /* the new game's difficulty (xbox_agent c_load_map) */
         if (map && map[0] && (e->kind == XQ_MAP || !xq_map_eq(map))) {
             u32 i;
-            xq_attract(1);                                                           /* a load from the ui map is bounced by the attract timer */
             for (i = 0; i < 63u && map[i]; i++) telem_map_req[i] = map[i];
             telem_map_req[i] = 0; telem_map_go = 1;
             xq_oldeq = xq_map_eq(map); xq_tk0 = tl_ticks(); xq_t0 = ms; xq_ph = 1;
@@ -345,19 +346,21 @@ XLF static u32 xq_op_launch(const u8 *q, u32 n, u8 *r)
     c[i] = 0;
     for (k = 0; k < 3u; k++) { u32 j = 0; while (c[j] && c[j] == okn[k][j]) j++; if (!c[j] && !okn[k][j] && j) hit = 1; }
     if (!hit) return *(u32 *)r = XQ_E_NAME, 4u;
-    if (!xq_lreq) { for (k = 0; k <= i; k++) xq_lname[k] = c[k]; xq_lstat = 0; xq_lreq = 1; }
+    if (!xq_lreq) { for (k = 0; k <= i; k++) xq_lname[k] = c[k]; xq_lstat = 0; __asm__ volatile("" ::: "memory"); xq_lreq = 1; }   /* the name is complete before the flag */
     return *(u32 *)r = 0, 4u;
 }
 XLF static void xq_launch_now(void)
 {
-    char p[32]; u32 k = 0, i; void *h;
+    char p[32], nm[16]; u32 k = 0, i; void *h;
+    for (i = 0; i < 16u; i++) nm[i] = xq_lname[i];                                   /* the name is taken before the flag is cleared (a second op 18 cannot tear it) */
+    __asm__ volatile("" ::: "memory");
     xq_lreq = 0;
     for (i = 0; "\\??\\D:\\"[i]; i++) p[k++] = "\\??\\D:\\"[i];
-    for (i = 0; xq_lname[i]; i++) p[k++] = xq_lname[i];
+    for (i = 0; nm[i] && i < 15u; i++) p[k++] = nm[i];
     p[k] = 0;
     if (fx_open(p, k, &h, 0x80100000u, 1, 0x60, 0x80) < 0) { xq_lstat = 0x54; return; }   /* not there: no reboot into nothing */
     fx_close(h);
-    tl_launch_prep(xq_lname);
+    tl_launch_prep(nm);
     xq_lstat = telem_launch_req ? 1u : 0x55u;
 }
 
@@ -380,7 +383,7 @@ XLF static u32 xq_tick(void)
         for (i = 0; i < XQ_N; i++) {
             struct xq_e *e = &q[i];
             if (!e->used || (s32)(now - e->frame) < 0) continue;
-            if (hasbar && (s32)(e->seq - bar) >= 0) continue;
+            if (hasbar && (s32)(e->seq - bar) >= 0 && e->kind != XQ_FLUSH && !(e->kind == XQ_PAD && (e->fl & 4u))) continue;   /* a flush and a pad release are never held by the barrier */
             if (!b || (s32)(e->seq - b->seq) < 0) b = e;
         }
         if (!b) break;

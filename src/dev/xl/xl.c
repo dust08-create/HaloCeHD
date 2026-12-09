@@ -23,6 +23,7 @@
  *   (the next Present) checks that D:\<name> opens (else xq_lstat 0x54: no reboot), builds the LaunchDataPage (tl_launch_prep) and the asm telem_file_tick runs hg_planned + the quick reboot in the
  *   same Present, so the console goes silent within one frame (~35 ms) and the new image's hello (new boot id, its tag) answers about 20-35 s later. The status tail (after the xq words) has the
  *   launch word: byte 0 = 0 none / 1 requested and the page is set / 0x54 file missing / 0x55 no page, bit 8 = waiting for the game thread.
+ *   The PC must wait for any xw job (put, copy, rename, hash ...) to end before it sends op 18: the reboot cuts a running job off (a .tmp file stays), and nothing here waits for the worker.
  *   Boot guard (hang.c): hg_planned ends the launching image's attempt as BG_PLANNED (not bad). The launched image writes its own pending record ("test.xbe|tag", state 1) and the record is
  *   healthy after 60 s + 600 Presents + a load. If test.xbe dies before that, the modchip's next boot is dev.xbe (the old image): its id differs from the pending one, so nothing is marked bad and it
  *   boots on; only a crash-catcher relaunch of test.xbe itself marks "test.xbe|tag" bad and the second boot launches good.xbe. dev.xbe is never marked bad by a failed test.xbe.
