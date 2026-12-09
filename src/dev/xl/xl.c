@@ -74,6 +74,7 @@ XLD u32 xl_boot_id, xl_my_ip, xl_pc_ip, xl_last_arp;
 XLD u32 xl_cnt[10];                           /* rx, tx, replays, bad checksum, bad request, tx drops, arps, hellos, rx broadcast, no session */
 XLD u8  xl_pc_mac[6]; XLD u8 xl_pc_ok; XLD u16 xl_pc_port;   /* the last client: MAC from the frame's source, UDP port as the network order bytes */
 XLD static u32 xl_txi, xl_ipid;
+XLD u32 xl_heard, xl_qhalf; XLD static u32 xl_qacc;   /* #662: any xbx request heard ever; half-seconds since the last one (the overlay shows it; counted in xl_tick) */
 typedef u8 (KS *xl_valid_t)(void *);
 XLD static xl_valid_t xl_valid;
 
@@ -310,7 +311,7 @@ XLF static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     if (dst == 0xFFFFFFFFu) xl_cnt[8]++;
     if (op == 1u && n >= XL_HDR + 4u && *(const u32 *)(q + XL_HDR)) xl_my_ip = *(const u32 *)(q + XL_HDR);   /* the hello names the console's IP */
     else if (!xl_my_ip) xl_my_ip = dst != 0xFFFFFFFFu ? dst : telem_my_ip ? telem_my_ip : 0x144DFEA9u;       /* else the address it used, the old agent's, the default */
-    xl_cnt[0]++;
+    xl_cnt[0]++; xl_heard = 1; xl_qhalf = 0; xl_qacc = 0;
     now = rdtsc32();
     s = session ? xl_find(session, now, op == 1u) : 0;
     *(u32 *)rb = XL_MAGIC; rb[4] = (u8)XL_VER; rb[5] = (u8)op; *(u16 *)(rb + 6) = (u16)XL_F_REPLY; *(u32 *)(rb + 8) = session; *(u32 *)(rb + 12) = seq;
@@ -414,6 +415,7 @@ XLF static void xl_tick(void)
     if (!xw_up) xw_start();                                                         /* the worker: memory + thread, once, on the game thread at PASSIVE */
     now = t0;
     gap = now - xl_lastt; xl_lastt = now;
+    xl_qacc += gap; if (xl_qacc >= xl_us(XL_ARP_US)) { xl_qacc = 0; if (xl_qhalf < 7200u) xl_qhalf++; }   /* #662: one add and one compare per Present; a stall just undercounts */
     if (gap > xl_us(XL_ACT_US)) for (i = 0; i < XL_NSESS; i++) xl_m->s[i].act = 0;   /* a stall of 2 s or more: the 32-bit stamps may have wrapped (3.07 s), so no session is trusted as active; the next request re-arms it (#626 review) */
     for (i = 0; i < XL_NSESS; i++) {
         struct xl_sess *s = &xl_m->s[i];
