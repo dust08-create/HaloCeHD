@@ -14,7 +14,7 @@
  *   A slot file is created by its first write (its size is then fixed at SN_FILE: FILE_OPEN_IF never truncates, the later writes overwrite in place and the file never grows).
  *   crc = a word-wise multiply-rotate checksum over the payload (a torn write shows; not the CRC-32 polynomial, which costs 8x more cycles per word on this CPU).
  *   SIMD: the drip is kernel I/O from the immutable buffer (no copy). The one memcpy (hook) is dwsn_simd 0 = rep movsl, 1 = SSE (prefetch + movups load + movntps store, sfence, SSE1 only); MMX
- *   rejected (it needs an emms and would clobber the game's x87 state at that call site). The numbers decided which one stays: see docs/modules/dw.md.
+ *   rejected (it needs an emms and would clobber the game's x87 state at that call site). The numbers decided which one stays: see docs/modules/crash.md (rolling snapshot).
  *
  * Control (xbx poke, game thread, taken in the tick): dwsn_period (u32 s), dwsn_simd (0 / 1), dwsn_cmd:
  *   1 snapshot now (any time the game runs, no 60 s wait; the gameplay test still applies)   4 stock core_save (the SAME trigger, the hook lets it through: the "before" spike)
@@ -37,6 +37,7 @@
 #define SN_DONE   0xC0DE5A17u                              /* the "complete" mark (header state word) */
 extern u32 hg_hold;
 extern u32 g_loading_override;
+extern u8 g_loading_seen;
 u32 dwsn_period, dwsn_cmd, dwsn_simd = 1;
 u32 dwsn_r[32];
 u32 dw_snap_sw;                                            /* asm reads it right after dw_snap_cs: 1 = the D: write is skipped */
@@ -69,7 +70,7 @@ static u32 sn_path(u32 slot)
 static void sn_fail(u32 e)
 {
     if (sn_h) { fx_close(sn_h); sn_h = 0; }
-    if (sn_hd) { fx_close(sn_hd); sn_hd = 0; }
+    if (sn_hd) { fx_unlink(sn_hd); fx_close(sn_hd); sn_hd = 0; }   /* the restore's temp file: gone, core.bin untouched */
     dwsn_r[1] = e; dwsn_r[2] = fx_last; sn_st = 5; dwsn_r[0] = 5; sn_want = 0;
     if (fx_last == ST_DISKFULL) sn_adm = 2;               /* a full volume: no retry this boot */
 }
@@ -141,12 +142,27 @@ static void sn_copy(u8 *d, const u8 *s, u32 n)
         __asm__ volatile("cld; rep movsl" : "+D"(d), "+S"(s), "+c"(c) :: "memory", "cc");
     }
 }
+static u32 sn_stable(void)                                 /* the game-state part of stable gameplay (re-checked in the hook: the state may have changed since the request) */
+{
+    const u8 *g = *(const u8 *const *)0x2F8CA0;
+    if (!g || !g[0] || !g[1] || g[2]) return 0;
+    if (*(volatile u16 *)STK_MAP_TYPE == 2u || g_loading_override || g_loading_seen) return 0;
+    if (*(volatile u8 *)0x2E369D || *(volatile u8 *)0x2E369C || *(volatile u8 *)0x2E2CE0) return 0;
+    return 1;
+}
+static u32 sn_gameplay(u32 fus)                            /* stable gameplay: game time running, not paused / loading / UI map / map change pending / precaching */
+{
+    if (!sn_stable() || fus >= 250000u) return 0;
+    if (*(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6) return 0;
+    return 1;
+}
 void dw_snap_cs(const void *base, u32 size)
 {
     dw_snap_sw = 0;
     if (!sn_want) { dwsn_r[23]++; return; }
     sn_want = 0; sn_swal = 0;
-    if (sn_mode == 0u && sn_buf && base && size == SN_SIZE) {
+    /* not stable any more (a pause, a load, a map change since the request): dw_snap_sw stays 0, the stock D: write runs, the tick sees sn_swal 0 (error 13) */
+    if (sn_mode == 0u && sn_stable() && sn_buf && base && size == SN_SIZE) {
         u32 t = rdtsc32(), us;
         sn_simd_cur = dwsn_simd & 1u;
         sn_copy(sn_buf, (const u8 *)base, SN_SIZE);
@@ -156,15 +172,6 @@ void dw_snap_cs(const void *base, u32 size)
     sn_hooked = 1;
 }
 /* ---- the tick ---- */
-static u32 sn_gameplay(u32 fus)                            /* stable gameplay: game time running, not paused / loading / UI map / map change pending / precaching */
-{
-    const u8 *g = *(const u8 *const *)0x2F8CA0;
-    if (!g || !g[0] || !g[1] || g[2]) return 0;
-    if (*(volatile u16 *)STK_MAP_TYPE == 2u || g_loading_override || fus >= 250000u) return 0;
-    if (*(volatile u8 *)0x2E369D || *(volatile u8 *)0x2E369C || *(volatile u8 *)0x2E2CE0) return 0;
-    if (*(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6) return 0;
-    return 1;
-}
 static void sn_open_slot(void)
 {
     u32 *const pg = sn_pg;
@@ -246,7 +253,7 @@ static void sn_restore(u32 fus)
         if (sn_off >= SN_SIZE) {
             fx_close(sn_h); sn_h = 0;
             if (sn_crc != sn_rt) { dwsn_r[24] = 12; sn_fail(12); goto out; }
-            if (fx_open("\\??\\D:\\core\\core.bin", 20u, &sn_hd, 0x40100000u, 5 /* FILE_OVERWRITE_IF */, 0x60, 0x80) < 0) { dwsn_r[24] = 5; sn_fail(5); goto out; }
+            if (fx_open("\\??\\D:\\core\\core.tmp", 20u, &sn_hd, 0x40110000u, 5 /* FILE_OVERWRITE_IF; renamed over core.bin when whole */, 0x60, 0x80) < 0) { dwsn_r[24] = 5; sn_fail(5); goto out; }
             sn_off = 0; sn_st = 7; dwsn_r[0] = 7;
         }
         goto out;
@@ -258,6 +265,7 @@ static void sn_restore(u32 fus)
         sn_off += n;
         if (sn_off >= SN_SIZE) {
             if (!fx_flush(sn_hd)) { dwsn_r[24] = 7; sn_fail(7); goto out; }
+            if (fx_rename(sn_hd, "\\??\\D:\\core\\core.bin", 20u, 1) < 0) { dwsn_r[24] = 5; sn_fail(5); goto out; }   /* the real core.bin is never half written */
             fx_close(sn_hd); sn_hd = 0;
             *(volatile u8 *)0x2E36B6 = 1; sn_t0ms = sn_ms(); sn_st = 8; dwsn_r[0] = 8;
         }
@@ -311,7 +319,7 @@ void dw_snap_tick(u32 fus)
             dwsn_r[7] = fus;                               /* this interval holds the hook's copy and the rest of the (now D:-free) core_save */
             if (!sn_swal) { sn_fail(13); break; }          /* no buffer / a size mismatch: the stock D: write ran, nothing to drip */
             hg_hold++; sn_open_slot(); hg_hold--;
-        } else if (++sn_req_fr > 90u) { *(volatile u8 *)0x2E36B5 = 0; sn_fail(9); }
+        } else if (++sn_req_fr > 90u) { if (sn_want) *(volatile u8 *)0x2E36B5 = 0; sn_fail(9); }   /* the byte is ours only while the hook has not run */
         break;
     case 3: hg_hold++; sn_drip(fus); hg_hold--; break;
     case 4: hg_hold++; sn_close(); hg_hold--; break;

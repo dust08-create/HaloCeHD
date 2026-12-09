@@ -490,6 +490,10 @@ pt_snapshot:
     call    pt_write
     call    pt_in_gameplay
     jnz     .nocore
+    cmp     byte [0x2E36B5], 0            ; a core_save is already pending (the rolling snapshot's, #681): its hook would swallow this one
+    jne     .corebusy
+    cmp     byte [0x2E36B6], 0
+    jne     .corebusy
     mov     dword [g_pt_wait], PT_WAIT_FRAMES
     mov     byte [0x2E36B5], 1            ; Halo's core_save, next main-loop pass (game thread)
     mov     dword [g_pt_state], 1
@@ -503,6 +507,10 @@ pt_snapshot:
     jmp     .x
 .nocore:
     mov     dword [g_pt_corest], s_core_notgame
+    call    pt_finish
+    jmp     .x
+.corebusy:
+    mov     dword [g_pt_corest], s_core_busy
     call    pt_finish
     jmp     .x
 .fail:
@@ -1181,6 +1189,7 @@ s_pt_c2:        db ' frames, slowest chunk ', 0
 s_pt_c3:        db ' us; Halo core_save took ', 0
 s_pt_c4:        db ' ms', 0
 s_core_notgame: db 'core.bin: not saved (not in gameplay: menu, loading or map change)', 0
+s_core_busy:    db 'core.bin: not saved (another core save or load is pending; try again)', 0
 s_core_cleared: db 'core.bin: not saved (request cleared before Halo ran it, e.g. a map load)', 0
 s_core_timeout: db 'core.bin: not saved (Halo did not run core_save in time)', 0
 s_core_open:    db 'core.bin: nothing to copy (d:\core\core.bin missing: D: read-only?)', 0
