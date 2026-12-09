@@ -29,7 +29,7 @@ static u32 dw_path(char *d, const char *a, const char *b)   /* D:\crashes + \a +
     return n;
 }
 static const char *const dw_cname[] = { "?", "EXC", "KBCEX", "KBC", "HRTF", "HANG", "DRILL" };
-static const char *const dw_dname[] = { "none", "exception, access violation", "KeBugCheckEx", "PASSIVE spin", "DISPATCH spin", "held spin, fx_busy", "double fault", "KeBugCheckEx with a disk DMA in flight" };
+static const char *const dw_dname[] = { "none", "exception, access violation", "KeBugCheckEx", "PASSIVE spin", "DISPATCH spin", "held spin, fx_busy", "double fault", "KeBugCheckEx with a disk DMA in flight", "KeBugCheckEx with the DVD drive selected" };
 
 /* ---- the crash folders: names C<seq>-<xxxx>, rotation ---- */
 #define DW_NDIR 64u
@@ -107,7 +107,7 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
     d = dw_ps(d, "H7 CRASH REPORT v1 id="); d = dw_ps(d, id); d = dw_ps(d, " build=");
     for (i = 0; i < 23u && r->tag[i]; i++) *d++ = (u8)r->tag[i];
     d = dw_ps(d, "\ncause="); d = dw_ps(d, r->cause < 7u ? dw_cname[r->cause] : "?"); d = dw_ph(d, " code=", r->p[0]); d = dw_ph(d, " irql=", r->irql);
-    d = dw_ps(d, " drill="); d = dw_pn(d, r->drill); d = dw_ps(d, " ("); d = dw_ps(d, r->drill < 8u ? dw_dname[r->drill] : "?"); d = dw_ps(d, ")");
+    d = dw_ps(d, " drill="); d = dw_pn(d, r->drill); d = dw_ps(d, " ("); d = dw_ps(d, r->drill < 9u ? dw_dname[r->drill] : "?"); d = dw_ps(d, ")");
     d = dw_ph(d, " presents=", r->presents); d = dw_ph(d, " tick=", r->tick);
     d = dw_ph(d, "\neip=", r->regs[7]); d = dw_ph(d, " cs=", r->regs[8]); d = dw_ph(d, " eflags=", r->regs[9]); d = dw_ph(d, " esp=", r->regs[10]);
     if (r->cause == DW_CAUSE_KBCEX || r->cause == DW_CAUSE_KBC || r->cause == DW_CAUSE_HRTF) d = dw_ph(d, " caller=", r->p[5]);

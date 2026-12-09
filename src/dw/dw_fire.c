@@ -202,6 +202,7 @@ void dw_hang(u32 lim)
 #ifdef TELEM
 static void __attribute__((noinline)) dw_drill_exc(void) { __asm__ volatile("movl $0xD71, 0x10" ::: "memory"); }
 static void __attribute__((noinline)) dw_drill_kbc(void) { ((void (__attribute__((stdcall)) *)(u32, u32, u32, u32, u32))kx_export(96))(0x290u, 1u, 2u, 3u, 4u); }
+static void __attribute__((noinline)) dw_drill_dvd(void) { __asm__ volatile("outb %0,%w1" :: "a"((u8)0xB0), "Nd"(0x1F6u)); dw_drill_kbc(); }
 static void __attribute__((noinline, noreturn)) dw_drill_spin(void) { for (;;) __asm__ volatile("" ::: "memory"); }
 static void __attribute__((noinline, noreturn)) dw_drill_dispatch(void) { ((u8 (__attribute__((fastcall)) *)(u8))*(u32 *)0x1D66B8)(2); for (;;) __asm__ volatile("" ::: "memory"); }   /* KfRaiseIrql(DISPATCH_LEVEL) through the image's import slot */
 static void __attribute__((noinline, noreturn)) dw_drill_held(void) { fx_busy = 1; for (;;) __asm__ volatile("" ::: "memory"); }
@@ -225,6 +226,7 @@ void dw_tick(void)
     switch (d) {
     case DW_D_EXC: dw_drill_exc(); break;
     case DW_D_KBC: case DW_D_WRITE: dw_drill_kbc(); break;
+    case DW_D_DVDSEL: dw_drill_dvd(); break;
     case DW_D_HANG: dw_drill_spin();
     case DW_D_DISPATCH: dw_drill_dispatch();
     case DW_D_HELD: dw_drill_held();
