@@ -854,7 +854,7 @@ pt_coresave_hook:
     pop     eax
     push    dword [esp + 8]               ; base
     push    dword [esp + 8]               ; name
-    call    0x031160
+    call    dw_cs_hook                    ; core_save_file 0x031160 unless the rolling snapshot (#681) asked for this one (then a RAM copy, no D: write)
     pushad
     pushfd
     rdtsc

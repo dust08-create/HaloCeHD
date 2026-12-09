@@ -284,6 +284,35 @@ install_cold_boot_handler:
     pop     eax
     ret
 
+%ifdef HANGG
+; #681 (#659 S12): the call to core_save_file (0x31160) in Halo's main loop (0xBD69F; stdcall (name, base), EDI = size, AL = ok). dw_snap_cs(base, size) (C, dw_snap.c) copies the
+; live state into the snapshot buffer when the rolling snapshot asked for this save and sets dw_snap_sw: then the 3.4 MB D: write is skipped (return AL = 1). Any other core_save
+; (scene save, playtest bug snapshot) has no request: stock. PLAYTEST's pt_coresave_hook calls this too (its own timing around it).
+dw_cs_hook:
+    HOOK_ENTER dw_cs_hook
+    pushfd
+    pushad
+    cld
+    push    edi                               ; size
+    push    dword [esp + 4 + 36 + 8]          ; base (ret, name, base at entry; 36 bytes of saves and the pushed size)
+    call    OCC_dw_snap_cs
+    add     esp, 8
+    popad
+    popfd
+    cmp     dword [OCC_dw_snap_sw], 0
+    je      .real
+    mov     dword [OCC_dw_snap_sw], 0
+    mov     al, 1                             ; "saved"
+    HOOK_EXIT dw_cs_hook
+    ret     8
+.real:
+    push    dword [esp + 8]                   ; base
+    push    dword [esp + 8]                   ; name
+    call    0x031160
+    HOOK_EXIT dw_cs_hook
+    ret     8
+%endif
+
 cold_boot_handler:
     HOOK_ENTER cold_boot_handler
 %ifdef HANGG                                  ; #671: the dev flavours (playtest too, which had no trap report); OCC_dw_hrtf_trap is built in every one of them

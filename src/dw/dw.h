@@ -178,6 +178,9 @@ void dw_unhook(void);                                     /* before any quick re
 void dw_detect_arm(void);                                 /* dw_boot: the KeBugCheckEx / KeBugCheck patch (armed from boot) */
 void dw_report(void);                                     /* fx_ini_load, right after the ini: the previous boot's sealed record -> D:\crashes\<id>\report.txt */
 void dw_tick(void);                                       /* every governed frame: the streak reset and the drills */
+void dw_snap_tick(u32 frame_us);                          /* S12 (#681, dw_snap.c): every governed frame, from dw_frame */
+void dw_snap_cs(const void *base, u32 size);              /* asm dw_cs_hook (cdecl): core_save_file's base and size; sets dw_snap_sw = 1 when the D: write is to be skipped */
+extern u32 dw_snap_sw, dwsn_period;                       /* dwsn_period: ini snap= seconds between snapshots (0 = off), also a poke */
 void dw_hang(u32 lim);                                    /* hg_sec: the heartbeat limit expired -> dw_fire(HANG) with the ISR frame (returns only when dw is not armed) */
 void dw_drill_ini(u32 cls, u32 at);                       /* dw_boot: the ini drill (dwd=, dwd_at=) */
 extern u32 dw_drill;                                      /* poke: a drill class (DW_D_*) fires at the next frame */
