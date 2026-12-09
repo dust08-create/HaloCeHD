@@ -15,7 +15,10 @@
  *   4 MAP     d = map[64], b = difficulty: Halo's map_name (a reload too), attract off, the result comes when the level ticks
  *   5 POKE    b = address, d = the bytes (same refusals as op 4: 1 read-only, 2 unreadable, 3 empty, 4 our own pages)
  *   6 ATTRACT a = 1 off (the 75000 ms compare of q_bink_video_update 0x174656 patched), 0 stock
- *   7 FLUSH   drops every other entry still waiting and ends the pad holds (and a scene / map in progress)
+ *   7 FLUSH   drops every other entry still waiting, ends the pad holds and stops waiting for a scene / map job; a load Halo was already asked for (telem_map_go / map_name) is NOT cancelled
+ *   (SCENE needs dlen >= 97 and a = 'L' / 'S', MAP dlen >= 1 and a non-empty name; the rest of d is zeroed and the texts end in NUL. A SHOT waits while a scene / map job runs or precache is set; a due entry
+ *   that waits holds every later one back, so the client's order is kept. A map request that did not take effect after ~2 s of Presents is made again, 3 times, then MAPTO at 20 s.)
+ *   PAD fl bit 3 with bit 2: the release also clears the port's fake-pad mask bit. The mask otherwise stays set by design (the 120 s watchdog, PC cmd 13 or a reboot clears it; a real pad still wins).
  * Results (op 15 qstat, cursor = the last serial seen): {serial, id, status, value, frame applied}; a scene / map result comes when it is done (value = ms).
  * Op 16 gblk {u32 grab id, u32 first block, u16 count}: the console sends blocks of XW_BS bytes as op 17 datagrams {u32 id, u32 block, u32 tx shortfalls} + data, stateless (the PC asks
  * again for what it lacks, at most 96 frames in flight: the transmit pool is 128). A new grab ends the old one's blocks (status 0x51).
@@ -31,13 +34,14 @@
 #define XQ_R_MAPTO   0x63u
 #define XQ_R_CORETO  0x64u
 #define XQ_R_NOTGAME 0x65u
+#define XQ_R_BIG     0x69u                /* the front buffer is larger than 1280 x 720 */
 #define XQ_R_PORT    0x67u
 #define XQ_R_ATT     0x68u
 #define XQ_R_FLUSHED 0x70u
 enum { XQ_PAD = 1, XQ_SHOT, XQ_SCENE, XQ_MAP, XQ_POKE, XQ_ATTRACT, XQ_FLUSH };
 #define XQ_ATT_VA    0x174658u            /* the imm32 of `cmp esi, 0x124F8` at 0x174656 (re/names.tsv q_bink_video_update_attract) */
 
-struct xq_r { u32 serial, id, st, val, frame; };
+struct xq_r { volatile u32 serial; u32 id, st, val, frame; };
 struct xq_g { u32 id, state, w, h, mode, bytes, frame, tag, gpu_us, cpu_us, tot_us, pad; };
 XLD static struct xq_r xq_res[XQ_NR];
 XLD static struct xq_g xq_g;
@@ -45,7 +49,7 @@ XLD static u8 *xq_gbuf; XLD static u32 xq_gcap;
 XLD volatile u32 xq_in, xq_out, xq_seq, xq_rn;            /* queued (DPC) / taken (game thread) / sequence / results written */
 XLD u32 xq_stat[10];                                      /* queued, refused full, duplicate id, applied, pads, shots, scenes, maps, pokes, flushes */
 XLD static u32 xq_cntidle, xq_cntbusy, xq_busymax; XLD static xl_u64 xq_cycidle, xq_cycbusy;
-XLD static struct xq_e xq_act; XLD static u32 xq_acton, xq_ph, xq_t0, xq_ts, xq_tk0, xq_oldeq;   /* the scene / map in progress */
+XLD static struct xq_e xq_act; XLD static u32 xq_acton, xq_ph, xq_t0, xq_ts, xq_tk0, xq_oldeq, xq_tr, xq_pr, xq_nret;   /* the scene / map in progress */
 XLD static struct { u32 until, n0, minr, on; } xq_hold[4];
 XLD static u32 xq_attr;                                   /* 0 stock, 1 patched, 2 refused (the bytes were not what the RE says) */
 XLD static const volatile u32 *xq_tickp;
@@ -57,7 +61,9 @@ XLF static u32 xq_ms(void) { if (!xq_tickp) xq_tickp = (const volatile u32 *)kx_
 XLF static void xq_result(u32 id, u32 st, u32 val)
 {
     u32 s = xq_rn + 1u; struct xq_r *r = &xq_res[(s - 1u) & (XQ_NR - 1u)];
-    r->serial = 0; r->id = id; r->st = st; r->val = val; r->frame = telem_presents; r->serial = s; xq_rn = s;
+    r->serial = 0; __asm__ volatile("" ::: "memory");
+    r->id = id; r->st = st; r->val = val; r->frame = telem_presents;
+    __asm__ volatile("" ::: "memory"); r->serial = s; xq_rn = s;                      /* (the DPC reads serial first: the fields are complete when it matches) */
 }
 XLF static void xq_time(u32 cyc, u32 ran)
 {
@@ -78,13 +84,15 @@ XLF static u32 xq_status(u8 *r)
 }
 
 /* a code store through CR0.WP (as cpoke): the bytes are read back */
-XLF static void xq_cwrite(u32 a, const u8 *d, u32 l)
+XLF static u32 xq_cwrite(u32 a, const u8 *d, u32 l)                                  /* 0 = the bytes read back as written (#631 review L7) */
 {
-    u32 i, cr0, fl; volatile u8 *p = (volatile u8 *)a;
+    u32 i, cr0, fl, bad = 0; volatile u8 *p = (volatile u8 *)a;
     __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
     __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
     for (i = 0; i < l; i++) p[i] = d[i];
     __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+    for (i = 0; i < l; i++) if (p[i] != d[i]) bad = 1;
+    return bad;
 }
 /* attract off: the 75000 ms idle compare at 0x174656 gets imm32 0xFFFFFFFF (an unsigned jae that cannot be reached); the bytes are checked first, stock or ours */
 XLF static u32 xq_attract(u32 off)
@@ -95,8 +103,8 @@ XLF static u32 xq_attract(u32 off)
     if (p[0] != 0x81 || p[1] != 0xFE) { xq_attr = 2; return XQ_R_ATT; }
     for (i = 0; i < 4u; i++) { if (p[2 + i] != stock[i]) is_stock = 0; if (p[2 + i] != offb[i]) is_off = 0; }
     if (!is_stock && !is_off) { xq_attr = 2; return XQ_R_ATT; }
-    if (off && !is_off) xq_cwrite(XQ_ATT_VA, offb, 4);
-    else if (!off && is_off) xq_cwrite(XQ_ATT_VA, stock, 4);
+    if (off && !is_off && xq_cwrite(XQ_ATT_VA, offb, 4)) { xq_attr = 2; return XQ_R_ATT; }
+    if (!off && is_off && xq_cwrite(XQ_ATT_VA, stock, 4)) { xq_attr = 2; return XQ_R_ATT; }
     xq_attr = off ? 1u : 0u;
     return 0;
 }
@@ -107,7 +115,7 @@ XLF static u32 xq_pad(const struct xq_e *e)
     u32 port = e->a & 0xFFu, n; struct tl_vp_inj *j;
     if (port > 3u) return XQ_R_PORT;
     j = &telem_vp.inj[port];
-    if (e->fl & 4u) { j->n = 0; xq_hold[port].on = 0; return 0; }
+    if (e->fl & 4u) { j->n = 0; xq_hold[port].on = 0; if (e->fl & 8u) telem_vp.mask &= (u8)~(1u << port); return 0; }   /* release; fl bit 3 also clears the port's fake-pad mask bit (a script's end) */
     if (e->dlen < 18u) return XQ_R_PORT;
     tl_copy(j->pad, e->d, 18);
     if (e->fl & 2u) telem_vp.mask |= (u8)(1u << port);
@@ -163,15 +171,15 @@ XLF static u32 xq_grab(u32 mode, u32 tag, u32 id)
     sh = (const u32 *)sf; sz = sh[4];
     w = (sz & 0xFFFu) + 1u; h = ((sz >> 12) & 0xFFFu) + 1u;
     if (!sz || w < 64u || h < 64u || (w & 3u) || (h & 3u)) { GC_RELEASE(sf); return XQ_R_BB; }
-    if (h > 1080u && w == 1920u) h = 1080u;                                           /* 1080i frame buffers are 1088 rows */
+    if (w > 1280u || h > 720u) { GC_RELEASE(sf); return XQ_R_BIG; }                  /* 1080i (1920 x 1088) is refused: the buffer below is sized once for 1280 x 720 (#631 review L6, L9) */
     div = mode == 2u ? 1u : 2u;
     ow = w / div; oh = h / div;
     fw = mode == 1u ? ow / 2u : ow; fh = mode == 1u ? oh / 2u : oh;                  /* the final picture */
     bytes = fw * fh * 3u;
-    if (bytes > xq_gcap) {                                                           /* the CPU buffer (grows once; the pool is not given back) */
-        u8 *nb = EXALLOC(bytes);
-        if (!nb) { GC_RELEASE(sf); return XQ_R_MEM; }
-        xq_gbuf = nb; xq_gcap = bytes;
+    if (!xq_gbuf) {                                                                  /* the CPU buffer: full size, once; it is never reallocated */
+        xq_gbuf = EXALLOC(1280u * 720u * 3u);
+        if (!xq_gbuf) { GC_RELEASE(sf); return XQ_R_MEM; }
+        xq_gcap = 1280u * 720u * 3u;
     }
     pitch = (ow * 4u + 63u) & ~63u; need = (pitch * oh + 0xFFFu) & ~0xFFFu;
     va = fb_pool_alloc(need, 0, 0x07FFAFFFu, 0x4000u, 0x404u);                       /* as shot_gpu_copy: the frame-buffer pool first, the kernel next; freed below */
@@ -273,14 +281,18 @@ XLF static u32 xq_job_step(void)
             xq_attract(1);                                                           /* a load from the ui map is bounced by the attract timer */
             for (i = 0; i < 63u && map[i]; i++) telem_map_req[i] = map[i];
             telem_map_req[i] = 0; telem_map_go = 1;
-            xq_oldeq = xq_map_eq(map); xq_tk0 = tl_ticks(); xq_t0 = ms; xq_ph = 1;
+            xq_oldeq = xq_map_eq(map); xq_tk0 = tl_ticks(); xq_t0 = xq_tr = ms; xq_pr = telem_presents; xq_nret = 0; xq_ph = 1;
             return 1;
         }
         xq_ph = 3;
     }
     if (xq_ph == 1) {                                                                /* asked: the load itself runs in Halo's main loop (no Presents meanwhile) */
         if (telem_map_go) return 0;                                                  /* the asm has not taken the request yet */
-        if (xq_oldeq ? (tl_ticks() < xq_tk0 || ms - xq_t0 > 20000u) : xq_map_eq(map) || ms - xq_t0 > 20000u) { xq_ph = 2; xq_t0 = ms; }
+        if (xq_oldeq ? tl_ticks() < xq_tk0 : xq_map_eq(map)) { xq_ph = 2; xq_t0 = ms; }
+        else if (ms - xq_t0 > 20000u) { xq_done(XQ_R_MAPTO, 0); return 1; }
+        else if (xq_nret < 3u && ms - xq_tr > 2000u && telem_presents - xq_pr >= 30u) {   /* the request was taken but nothing loaded after ~2 s of moving Presents (map_name bounced while the attract video played): ask again, up to 3 times (#631 review L3) */
+            xq_nret++; xq_tr = ms; xq_pr = telem_presents; telem_map_go = 1; return 1;
+        }
         else return 0;
     }
     if (xq_ph == 2) {                                                                /* the level is named: ready when it ticks */
@@ -323,15 +335,20 @@ XLF static u32 xq_tick(void)
 {
     struct xq_e *q = xl_m->q; u32 i, ran = 0, heavy = 0, now = telem_presents;
     xq_holds();
-    if (xq_acton && xq_job_step()) ran = 1;
+    if (xq_acton && xq_job_step()) { ran = 1; heavy = 1; }                           /* a job step (a load, a copy) is the Present's heavy work (review M2) */
     if (xq_in == xq_out) return ran;
     for (;;) {
-        struct xq_e *b = 0;
+        struct xq_e *b = 0; u32 bar = 0, hasbar = 0, pre = *(volatile u8 *)0x2E2CE0;
+        for (i = 0; i < XQ_N; i++) {                                                 /* a due entry that has to wait is a barrier: nothing queued after it runs first (client order, review L5) */
+            struct xq_e *e = &q[i]; u32 wait;
+            if (!e->used || (s32)(now - e->frame) < 0) continue;
+            wait = (e->kind == XQ_SCENE || e->kind == XQ_MAP) ? (xq_acton || heavy) : e->kind == XQ_SHOT ? (xq_acton || pre || heavy) : 0u;   /* one scene / map at a time; no shot during a load or precache */
+            if (wait && (!hasbar || (s32)(e->seq - bar) < 0)) { bar = e->seq; hasbar = 1; }
+        }
         for (i = 0; i < XQ_N; i++) {
             struct xq_e *e = &q[i];
             if (!e->used || (s32)(now - e->frame) < 0) continue;
-            if ((e->kind == XQ_SCENE || e->kind == XQ_MAP) && xq_acton) continue;       /* one scene / map at a time */
-            if (heavy && (e->kind == XQ_SHOT || e->kind == XQ_SCENE || e->kind == XQ_MAP)) continue;
+            if (hasbar && (s32)(e->seq - bar) >= 0) continue;
             if (!b || (s32)(e->seq - b->seq) < 0) b = e;
         }
         if (!b) break;
@@ -371,7 +388,10 @@ XLF static u32 xq_op_queue(const u8 *q, u32 n, u8 *r)
         if (o + 18u > n) return *(u32 *)r = XL_E_BAD, 4u;
         kind = q[o + 8]; dl = *(const u16 *)(q + o + 16);
         if (!kind || kind > XQ_FLUSH || dl > XQ_D || o + 18u + dl > n) return *(u32 *)r = XL_E_BAD, 4u;
-        if (kind != XQ_FLUSH) freeq = 1;                                             /* (reused below: 1 = a request with a non-flush entry) */
+        if (kind == XQ_SCENE && (dl < 97u || ((*(const u16 *)(q + o + 10)) != 'L' && (*(const u16 *)(q + o + 10)) != 'S'))) return *(u32 *)r = XL_E_BAD, 4u;   /* name[33] + map[64] whole (review M1) */
+        if (kind == XQ_MAP && (dl < 1u || !q[o + 18])) return *(u32 *)r = XL_E_BAD, 4u;   /* an empty map name is refused */
+        if (kind == XQ_PAD && (dl < 18u) && !(q[o + 9] & 4u)) return *(u32 *)r = XL_E_BAD, 4u;
+        if (kind != XQ_FLUSH) freeq = 1;                                            /* (reused below: 1 = a request with a non-flush entry) */
         o += 18u + dl;
     }
     { u32 res = freeq; freeq = 0; for (i = 0; i < XQ_N; i++) if (!s[i].used) freeq++; if (res && freeq) freeq--; }   /* the last slot is kept for a flush, so a full queue can always be cleared */
@@ -383,7 +403,9 @@ XLF static u32 xq_op_queue(const u8 *q, u32 n, u8 *r)
         for (i = 0; i < XQ_N; i++) if (!s[i].used) { e = &s[i]; break; }
         e->frame = (q[o + 9] & 1u) ? telem_presents + frame : frame;
         e->id = id; e->seq = ++xq_seq; e->kind = q[o + 8]; e->fl = q[o + 9]; e->a = *(const u16 *)(q + o + 10); e->b = *(const u32 *)(q + o + 12); e->dlen = (u8)dl;
+        { u32 z; for (z = 0; z < XQ_D; z++) e->d[z] = 0; }                           /* nothing of an older entry is left behind dlen */
         xl_cpy(e->d, q + o + 18, dl);
+        if (e->kind == XQ_SCENE) { e->d[32] = 0; e->d[96] = 0; } else if (e->kind == XQ_MAP) e->d[63] = 0;   /* the name and the map text end in a NUL */
         o += 18u + dl;
         __asm__ volatile("" ::: "memory");
         e->used = 1; xq_in++; xq_stat[0]++; queued++;

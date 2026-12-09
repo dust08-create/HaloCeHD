@@ -50,7 +50,7 @@
 /* #631 (S6): one frame-queue entry (xq.c has the kinds and the rules): applies on the game thread at the first Present >= frame */
 #define XQ_N 64u
 #define XQ_D 104u
-struct xq_e { u32 frame, id, seq, b; u16 a; u8 kind, fl, used, dlen; u16 pad; u8 d[XQ_D]; };
+struct xq_e { u32 frame, id, seq, b; u16 a; u8 kind, fl; volatile u8 used; u8 dlen; u16 pad; u8 d[XQ_D]; };
 
 struct xl_cent { u32 seq; u16 len; u16 pad; u8 d[XL_CMAX]; };
 struct xl_sess { u32 id; u32 last; u8 act, pad[3]; struct xl_cent c[XL_NC]; };

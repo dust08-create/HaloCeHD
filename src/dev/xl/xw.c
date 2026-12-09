@@ -359,7 +359,10 @@ XLF static u32 xw_dircount(const char *p, u32 n)
     return cnt;
 }
 /* a name (n bytes, relative to D:\, '/' = '\') -> the NT path in o (>= 128 B), its length; 0 = refused */
-XLF static u32 xw_path(char *o, const u8 *nm, u32 n)
+XLF static u32 xw_pathc(char *o, const u8 *nm, u32 n, u32 cap);
+XLF static u32 xw_path(char *o, const u8 *nm, u32 n) { return xw_pathc(o, nm, n, 42u); }     /* read / delete / list: any FATX name (42) */
+XLF static u32 xw_wpath(char *o, const u8 *nm, u32 n) { return xw_pathc(o, nm, n, 38u); }    /* a write destination (put, copy, rename target): 38 so the .tmp / .old suffix still fits (#631 review L4) */
+XLF static u32 xw_pathc(char *o, const u8 *nm, u32 n, u32 cap)
 {
     static const char pre[] = "\\??\\D:\\";
     u32 i, k = 7, comp = 0;
@@ -370,7 +373,7 @@ XLF static u32 xw_path(char *o, const u8 *nm, u32 n)
         if (c == '/') c = '\\';
         if (c < 0x20u || c > 0x7Eu || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') return 0;
         if (c == '\\') { if (!comp || i + 1u == n) return 0; comp = 0; }
-        else { if (++comp > 38u) return 0; if (comp == 1u && c == '.') return 0; }                  /* no empty part, no leading dot ('.', '..', hidden); 38 so the .tmp / .old suffix still fits FATX's 42 (#631) */
+        else { if (++comp > cap) return 0; if (comp == 1u && c == '.') return 0; }                  /* no empty part, no leading dot ('.', '..', hidden); 38 so the .tmp / .old suffix still fits FATX's 42 (#631) */
         o[k++] = (char)c;
     }
     o[k] = 0;
@@ -524,7 +527,7 @@ XLF static u32 xw_room(const char *p, u32 pl, u32 size, u32 spacetoo)
 XLF static u32 xw_copy(struct xw_job *j)
 {
     char sp[128], dp[132]; u32 n1, n2, p1, p2, size, c = 0xFFFFFFFFu, moved = 0, st; const u8 *a = xw_arg(j, 0, &n1), *b = xw_arg(j, 1, &n2); void *hs, *hd; s32 r;
-    p1 = xw_path(sp, a, n1); p2 = xw_path(dp, b, n2);
+    p1 = xw_path(sp, a, n1); p2 = xw_wpath(dp, b, n2);
     if (!p1 || !p2) return XW_E_NAME;
     if (xw_prot(b, n2, 1)) return XW_E_PROT;
     r = xw_open(sp, p1, &hs, 0x80100000u, 1, 0x60, 0x80, 3);
@@ -554,7 +557,7 @@ XLF static u32 xw_copy(struct xw_job *j)
 XLF static u32 xw_rename(struct xw_job *j)
 {
     char sp[128], dp[128]; u32 n1, n2, p1, p2, isdir = j->a0 & 1u, st = 0; const u8 *a = xw_arg(j, 0, &n1), *b = xw_arg(j, 1, &n2); void *h; s32 r;
-    p1 = xw_path(sp, a, n1); p2 = xw_path(dp, b, n2);
+    p1 = xw_path(sp, a, n1); p2 = xw_wpath(dp, b, n2);
     if (!p1 || !p2) return XW_E_NAME;
     if (xw_prot(a, n1, 0) || xw_prot(b, n2, 1)) return XW_E_PROT;
     if (xw_dirl(dp, p2) > 7u) st = xw_mkdirs(dp, xw_dirl(dp, p2));                  /* (a parent folder that cannot be made shows as the rename error) */
@@ -593,7 +596,7 @@ XLF static u32 xw_ps_begin(struct xw_ps *s)                    /* the name is co
 {
     u32 i, dl, c, same; s32 r;
     for (i = 0; i < s->nlen; i++) if (s->nm[i] == 0) return XW_E_NAME;
-    s->fl = xw_path(s->fin, s->nm, s->nlen);
+    s->fl = xw_wpath(s->fin, s->nm, s->nlen);
     if (!s->fl) return XW_E_NAME;
     if (xw_prot(s->nm, s->nlen, 1)) return XW_E_PROT;
     {   /* the header's size must fit in what is left of the stream (data, pad, crc, the END record) before anything is allocated for it */
