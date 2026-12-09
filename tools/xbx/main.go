@@ -63,6 +63,7 @@ func realMain(args []string, out, errw io.Writer) int {
 			fmt.Fprintf(errw, "xbx: warning: %v\n", err)
 		}
 	}
+	gcAfterCommand(errw, cmd.Name)
 	return code
 }
 

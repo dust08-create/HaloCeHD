@@ -98,6 +98,7 @@ func appendLog(e logEntry) error {
 	path := filepath.Join(dir, logName)
 	for i := 0; i < n; i++ {
 		if err = appendOnce(path, e.line(), to); err == nil {
+			gcAfterWrite("log")
 			return nil
 		}
 		time.Sleep(gap)

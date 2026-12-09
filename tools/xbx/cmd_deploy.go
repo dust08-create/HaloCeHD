@@ -183,7 +183,7 @@ Exit codes: 0 deployed (or unchanged) and the new build held; 1 a step failed (a
 					return c.Refuse("no-symbols", err.Error(), nil)
 				}
 				if warn != "" {
-					fmt.Fprintln(os.Stderr, warn)
+					fmt.Fprintln(c.Err, warn)
 				}
 				var iniF *PutFile
 				if *ini != "" {
@@ -372,6 +372,7 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	if err != nil {
 		return failed(err, "the launch")
 	}
+	noteConsoleTag(map[bool]string{true: "dev", false: "test"}[devIsImg], img.Console, img.Tag)
 	say("the new boot said hello: build %q, boot id %08x, %.1f s after the request", boot.Hello.Tag, boot.Hello.Boot, boot.Took.Seconds())
 	t = time.Now()
 	if err := s.Hold(hold); err != nil {
@@ -400,6 +401,7 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 				return failed(err, "keeping the old dev.xbe as good.xbe (not promoted)")
 			}
 			say("the old dev.xbe is now good.xbe")
+			copyConsoleTag("dev", "good", loadImages()[crcKey(devCRC)].Tag)
 		}
 		if err := s.Rename("test.xbe", "dev.xbe", dl()); err != nil {
 			return failed(err, "renaming test.xbe to dev.xbe")
@@ -412,6 +414,7 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 			return failed(err, "checking dev.xbe after the promote")
 		}
 		mark("promote", t)
+		noteConsoleTag("dev", img.Console, img.Tag)
 		im := loadImages()
 		im[crcKey(img.CRC)] = imageEntry{Tag: img.Console, At: nowStamp()}
 		if err := saveImages(im); err != nil {

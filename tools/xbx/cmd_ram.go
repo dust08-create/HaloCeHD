@@ -53,7 +53,7 @@ Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (ba
 				}
 				file := *out
 				if file == "" {
-					file = fmt.Sprintf("ram_%08x_%x.bin", addr, n)
+					file = ramDefaultFile(fmt.Sprintf("ram_%08x_%x.bin", addr, n))
 				}
 				s, rc := c.Open(*bind)
 				if s == nil {

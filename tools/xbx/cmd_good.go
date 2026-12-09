@@ -167,6 +167,11 @@ Exit codes: 0 set and verified; 1 the console refused or the check failed; 2 ref
 				if crc != want {
 					return c.Fail(fmt.Sprintf("good.xbe on the console is crc %08x after the write, the source %s is %08x", crc, what, want))
 				}
+				if img != nil {
+					noteConsoleTag("good", img.Console, img.Tag)
+				} else {
+					copyConsoleTag("dev", "good", loadImages()[crcKey(devCRC)].Tag)
+				}
 				c.Detail = fmt.Sprintf("good.xbe=%08x from %s", crc, what)
 				c.Emit(map[string]any{"ok": true, "crc32": crcKey(crc), "size": size, "source": what}, fmt.Sprintf("good.xbe is now %s (crc32 %08x, %d bytes)\n", what, crc, size))
 				return ExitOK
