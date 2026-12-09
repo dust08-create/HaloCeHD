@@ -1498,9 +1498,9 @@ void telem_net_tick(void)
     telem_where = 0;                              /* back in Halo's code */
 }
 /* per frame, from gov_frame (same arguments) */
-static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
+static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 { DEV_SCOPE();
-    u32 i, wa;
+    u32 i, wa, w0;
     tl_fseq++;
     tl_socket_open();
     tl_poll();
@@ -1525,6 +1525,7 @@ static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u
         }
     }
     if (!telem_on) return;
+    w0 = rdtsc32();                               /* #633: the record writes below, xs.rec_* */
     {
         struct tl_frame *f = tl_rec();
         f->type = TLR_FRAME; f->seq = tl_fseq;
@@ -1556,6 +1557,15 @@ static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u
             c->fwd[0] = IP_OBS[8]; c->fwd[1] = IP_OBS[9]; c->fwd[2] = IP_OBS[10]; c->fov = IP_OBS[14];
         }
     }
+    w0 = rdtsc32() - w0; xs_rn++; xs_rsum += w0; if (w0 > xs_rmax) xs_rmax = w0;
+}
+/* #633: what telem_frame costs per Present as a whole (the socket / poll work, the capture edge, the record writes), split by capture off / on: xs.c counters xs.wr_* (calls,
+ * cycles, worst, the last). xs.rec_* (above) is the record writes alone: the two frame / cpu records written into the batch ring and, one Present in eight, the batch flush. */
+static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
+{
+    u32 t0 = rdtsc32(), dt, w = telem_on ? 1u : 0u;
+    telem_frame_b(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
+    dt = rdtsc32() - t0; xs_wlast = dt; xs_wn[w]++; xs_wsum[w] += dt; if (dt > xs_wmax[w]) xs_wmax[w] = dt;
 }
 
 /* at a window close, after gov_frame decided (called from the gov_frame wrapper) */
