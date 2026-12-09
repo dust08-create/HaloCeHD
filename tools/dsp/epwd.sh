@@ -27,7 +27,7 @@ if [ "$2" != go ]; then echo "dry run (add 'go' to fire)"; exit 0; fi
 B0=$($X status 2>&1 | grep -o "boot id [0-9a-f]*" | head -1)
 ST=$(($(date +%s%N) / 1000000))
 echo "LOCK request $(date +%T) (variant $1); the EP limit is 300 frames; $B0"
-$X poke 0xFE850088=u32:300 epp_req=u32:$((3 + $1)) > /dev/null
+$X poke 0xFE850088=u32:300 epp_req=u32:$1 > /dev/null
 T=$(date +%s)
 while [ $(( $(date +%s) - T )) -lt 90 ]; do
   sleep 1; N=$(( $(date +%s%N) / 1000000 - ST ))
