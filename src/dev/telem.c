@@ -806,11 +806,10 @@ u32 telem_fatal_trap(const u32 *sp, u32 eflags)
  * back by telem_kexec, because the kernel survives a quick reboot) and the hook records the stop:
  *   1. the binary capture + text report (code, p1..p4, caller, IRQL, CR2, breadcrumbs, bounded stack) into a PERSISTENT page at the fixed
  *      physical address KBC_PHYS (reserved at boot with MmAllocateContiguousMemoryEx(lo = hi = that page), uncached), magic + CRC-32;
- *   2. only if telem_kbc_mode bit 0: the same text to the PC as a 'K' crash report (XNet code: cannot be bounded if XNet itself is
- *      the corrupted part, so OFF by default);
+ *   2. (the 'K' crash report to the PC is gone, #634: the report stays on disk for `xbx crash pull`);
  *   3. the asm does WBINVD + the 0xCF9 full reset (cold: no kernel patch survives).
  * Next boot of a telem build: telem_kbc_boot reserves the same page before Halo runs; a valid record is written to
- * D:\crash.log history and sent as a 'K' report once the PC is heard, then cleared. A canary word block (+0xF00: magic, boot TSC, last
+ * D:\crash.log history, then cleared. A canary word block (+0xF00: magic, boot TSC, last
  * presents / ticks, updated every 30 Presents) says whether the page survived the reset at all and how far the dead session got.
  * telem_kbc_state: 1 page reserved, 2 hooks in, 4 previous record valid, 8 previous canary found, 0x10 record written to D:,
  * 0x20 record sent, 0x100 a hook was already present (stale; not installed), 0x200 page alloc failed, 0x400 bad record (CRC). */
@@ -832,7 +831,7 @@ static u32 tl_crc(const u8 *p, u32 n)
 /* from the asm entries (interrupts off): which 0 = KeBugCheckEx (sp[1..5] code, p1..p4), 1 = KeBugCheck (sp[1] code) */
 u32 telem_kbc_nest;                       /* entries of telem_kbc: a second one (a stop inside the report) goes straight to the reset */
 /* the record (shared by the bugcheck hook and the hang watchdog): text report into the persistent page, magic last; to the PC too
- * when telem_kbc_mode bit 0 or there is no page. The caller resets the box. */
+ * (no network copy any more). The caller resets the box. */
 /* Fatal contexts only write the existing persistent page; disk I/O waits for relaunch. */
 static void tl_fsave(const u8 *d, u32 k)
 {
@@ -929,7 +928,7 @@ static void tl_kbc_arm(u32 entry_ex, u32 entry)
 u32 telem_kbc_entry[2];                   /* asm telem_boot: kbc_entry_ex, kbc_entry (no kernel call at boot) */
 #pragma GCC pop_options
 /* every Present: the canary (every 30), then a previous record: D:\crash.log history (from Present 300: the file system is up), and
- * a 'K' report once the PC is heard; the record is cleared when both are done */
+ * the record is cleared only once fx_log_write returned 1 (up to 8 tries, 32 Presents apart; else it stays in the page) */
 static void tl_kbc_tick(void)
 {
     u32 *h, n;
@@ -939,15 +938,18 @@ static void tl_kbc_tick(void)
     if (!(telem_presents % 30u)) { h[0x3C2] = telem_presents; h[0x3C3] = fr_game_ticks; }
     if (!(telem_kbc_state & 4u) || telem_presents < 300u) return;
     n = telem_kbc_prev[3];
-    if (!(telem_kbc_state & 0x10u)) {
-        u8 *buf = tl_src.crash_buf ? *tl_src.crash_buf : 0;
-        if (buf) {
-            tl_copy(buf, telem_kbc_page + 16u, n);
-            fx_log_write("\\??\\D:\\crash.log", buf, n, 0x4000u, 0);
-        }
-        telem_kbc_state |= 0x10u;                                     /* (one attempt: never loop on a full disk) */
+    {
+        static u32 tries;
+        u8 *buf;
+        if (tries >= 8u || (telem_presents & 31u)) return;            /* a retry every 32 Presents, 8 at most (a full disk never loops) */
+        tries++;
+        buf = tl_src.crash_buf ? *tl_src.crash_buf : 0;
+        if (!buf) return;
+        tl_copy(buf, telem_kbc_page + 16u, n);
+        if (fx_log_write("\\??\\D:\\crash.log", buf, n, 0x4000u, 0) != 1u) return;   /* 0 = open failed, 2 = file call in flight: keep the record */
+        telem_kbc_state |= 0x10u;
+        h[0] = 0; telem_kbc_state &= ~4u;                             /* written to D:\crash.log: clear the record */
     }
-    h[0] = 0; telem_kbc_state &= ~4u;                                 /* the record is on D:\crash.log: clear it */
 }
 
 /* every Present (asm telem_file_tick): the network runs in menus and loads too, not only in a level */
