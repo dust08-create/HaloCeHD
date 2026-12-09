@@ -16,49 +16,10 @@ type probeParams struct {
 
 var errConsoleDown = errors.New("console down")
 
-// acceptSource: replies count only from console_ip, or from the 169.254.x link-local fallback
-// address the old agent also accepts.
-func acceptSource(from, console net.IP) bool {
-	if from == nil {
-		return false
-	}
-	if from.Equal(console) {
-		return true
-	}
-	f := from.To4()
-	return f != nil && f[0] == 169 && f[1] == 254
-}
-
-type rxPkt struct {
-	at   time.Time
-	data []byte
-	from net.IP
-}
-
 // runProbe sends the hello and pings through conn to `to` and measures. The caller closes conn
 // afterwards (that also ends the reader goroutine). errConsoleDown: no reply within Timeout.
 func runProbe(conn net.PacketConn, to *net.UDPAddr, cip net.IP, p probeParams) (Report, error) {
-	rxc := make(chan rxPkt, 4096)
-	go func() {
-		buf := make([]byte, 2048)
-		for {
-			n, from, err := conn.ReadFrom(buf)
-			if err != nil {
-				if errors.Is(err, net.ErrClosed) {
-					return
-				}
-				continue // Windows reports ICMP port-unreachable here; keep reading
-			}
-			pkt := rxPkt{at: time.Now(), data: append([]byte(nil), buf[:n]...)}
-			if ua, ok := from.(*net.UDPAddr); ok {
-				pkt.from = ua.IP
-			}
-			select {
-			case rxc <- pkt:
-			default:
-			}
-		}
-	}()
+	rxc := startRx(conn)
 	send := func(b []byte) error { _, err := conn.WriteTo(b, to); return err }
 	pongOf := func(r rxPkt) (pongInfo, bool) {
 		if !acceptSource(r.from, cip) {
