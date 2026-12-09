@@ -46,7 +46,9 @@
 #define BG_CRASH  3u                       /* healthy, then the crash catcher relaunched (hg_crashed): the only end that takes a strike */
 /* 100 B (#192: + stage, prev). Older records stay readable: 92 B (no stage fields: read as 0) is taken as is; an 88 B record reads as torn = cleared once.
  * stage = hg_stage at this record's last write; prev = the stage the PREVIOUS attempt's record held when this boot read it (what the last boot reached before it died) */
-struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; u32 strikes, stage, prev, seq; };   /* #594: seq = the boot sequence (104 B; a 92 / 100 B record reads with the missing fields 0) */
+/* #659 S16 (#635): ini_ok = bg_icrc of the last ini that was stable (0 = unknown), ini_cur = bg_icrc of the ini this attempt booted with, ist bit 0 = the default-ini rung ran in this crash streak
+ * (cleared when an attempt is stable). 116 B; a 92 / 100 / 104 B record reads with the missing fields 0 */
+struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; u32 strikes, stage, prev, seq, ini_ok, ini_cur, ist; };   /* #594: seq = the boot sequence */
 #define BG_OLD    92u                      /* the record before #192: magic .. strikes */
 /* #192 boot stages (hg_stage, one word, a plain store at each step; the record keeps the value at its last write: the pending write (2), the first Present (4), healthy (5), a planned / crash end).
  * No stores in kernel_init / telem_boot / crash_init: the asm-frozen check (integ asm, #109) forbids new asm lines there */
@@ -83,6 +85,20 @@ static u32 bg_key(const u8 *b, const char *key, u32 def)
         while (*b && *b++ != 0x0A) ;
     }
     return def;
+}
+/* crc of the cleaned ini text, never 0 (0 = "unknown" in bg_rec); a missing / empty ini is 1 */
+static u32 bg_icrc(const u8 *b) { u32 n = 0; while (b[n]) n++; return n ? fx_crc(b, n) | 1u : 1u; }
+static const char bg_ini[] = "\\??\\D:\\halo_hd.ini", bg_ibad[] = "\\??\\D:\\h720ini.bad";
+u32 hg_ifell, hg_iok;                      /* #635: this boot's ini rung: the old ini's bg_icrc (0 = none ran) and the last stable ini's; dw_report names the ini in the report and files h720ini.bad under the crash folder */
+/* The ini rung (D-arch-206): the failed ini aside as D:\h720ini.bad (evidence for the report, never a restore source), the file gone = the first boot's state (every key at its default).
+ * 1 = the file is gone, 0 = it could not be moved or deleted (nothing changed: the guard strikes as before) */
+static u32 bg_ini_aside(void)
+{
+    void *h; u32 ok = 0;
+    if (fx_open(bg_ini, sizeof bg_ini - 1u, &h, 0x00110000u, 1, 0x60, 0x80) < 0) return 0;
+    ok = fx_rename(h, bg_ibad, sizeof bg_ibad - 1u, 1) >= 0;
+    fx_close(h);
+    return ok || !fx_rm(bg_ini, sizeof bg_ini - 1u, 0);
 }
 static u32 bg_eq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 static u32 bg_fb(const char *s) { const char *p = "good.xbe|"; while (*p) if (*s++ != *p++) return 0; return 1; }   /* the fallback's id */
@@ -159,7 +175,7 @@ void hg_boot(const u32 *bc, const char *tag, u32 reset)
  * (may quick-reboot into the fallback: nothing is patched yet) */
 void hg_ini(const u8 *ini)
 {
-    struct fx_astr *img = (struct fx_astr *)kx_export(326); u32 i, k = 0, cut = 0, mine, good = 0, fl, same, n, lim;
+    struct fx_astr *img = (struct fx_astr *)kx_export(326); u32 i, k = 0, cut = 0, mine, good = 0, fl, same, n, lim, icrc, strike = 0;
     const char *tag = bg_tag;
     void *h;
     if (!hg_early_ph) return;
@@ -181,12 +197,23 @@ void hg_ini(const u8 *ini)
     mine = bg_fb(bg_me);
     if (fx_open(bg_path, sizeof bg_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { n = fx_rd(h, &bg_r, sizeof bg_r); if (n < BG_OLD) bg_r.magic = 0; else for (i = n; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0; fx_close(h); }   /* a 92 B record (before #192): the stage fields read 0 */
     if (bg_r.magic != BG_MAGIC) for (i = 0; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0;
+    icrc = bg_icrc(ini);                                                      /* #635: this boot's ini */
     hg_seq = ++bg_r.seq;                                                      /* #594: the boot sequence, in every record this boot writes (the hang record names it) */
     hg_prev = bg_r.prev = bg_r.stage;                                       /* #192: what the previous attempt's record last said; this boot's own stage replaces it at the next write */
     bg_r.cur[BG_ID - 1u] = 0; bg_r.bad[BG_ID - 1u] = 0;
     fl = bg_fb(bg_r.cur); same = bg_eq(bg_r.cur, bg_me); if (!same) bg_r.strikes = 0;
-    if (bg_r.state == 1u && same) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];      /* my attempt never got healthy */
-    else if (bg_r.state == 1u && fl && !mine) { bg_st = 4; goto dash; }                                   /* the fallback failed too */ else if (bg_r.state == BG_CRASH && same && ++bg_r.strikes >= 2u) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];   /* #150: a crash-marked end after healthy (good.xbe too): 2 in a row = bad */
+    if (bg_r.state == 1u && same) strike = 1;                                                              /* my attempt never got healthy */
+    else if (bg_r.state == 1u && fl && !mine) { bg_st = 4; goto dash; }                                   /* the fallback failed too */
+    else if (bg_r.state == BG_CRASH && same && ++bg_r.strikes >= 2u) strike = 1;                          /* #150: a crash-marked end after healthy (good.xbe too): 2 in a row = bad */
+    if (strike) {
+        /* #635 (D-arch-204 / 206): the first rung, BEFORE the strike: the attempt that just failed booted with THIS ini (ini_cur), a stable one is known (ini_ok != 0; after an upgrade or a lost record it is 0: no rung) and this is not it, a file exists, and the rung has
+         * not run in this streak (ist bit 0, cleared when an attempt is stable) -> the ini goes aside and the image gets one more try on the defaults. The next failure (file gone, or the bit set) strikes as always */
+        if (icrc != 1u && icrc == bg_r.ini_cur && bg_r.ini_ok && icrc != bg_r.ini_ok && !(bg_r.ist & 1u) && bg_ini_aside()) {
+            hg_ifell = icrc; hg_iok = bg_r.ini_ok; bg_r.ist |= 1u; bg_r.strikes = 0; fx_ini_state = 0;
+            *(u8 *)ini = 0; icrc = 1u;                                                                       /* the asm ini_load parses an empty text: every key at its default */
+            hg_limit = 10u; hg_idle = 0; hg_disk_slow = 3u; hg_arm();                                         /* ... the limits too (the old ini's hang_s / disk_slow were adopted above) */
+        } else for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];
+    }
     if (bg_eq(bg_r.bad, bg_me)) {
         if (!mine && fx_open(bg_good, sizeof bg_good - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { fx_close(h); good = 1; }
         if (good) {
@@ -195,11 +222,12 @@ void hg_ini(const u8 *ini)
             goto arm;                                                         /* (not written / returned: boot on, unguarded) */
         }
         bg_st = 5;
-dash:   for (i = 0; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0;
-        bg_r.prev = hg_prev; bg_r.seq = hg_seq;
+dash:   i = bg_r.ini_ok; for (k = 0; k < sizeof bg_r; k++) ((u8 *)&bg_r)[k] = 0;
+        bg_r.prev = hg_prev; bg_r.seq = hg_seq; bg_r.ini_ok = i; bg_r.ini_cur = icrc;
         if (bg_write() && hg_reset) ((void (*)(void))hg_reset)();           /* cold reset -> dashboard (never returns on HW) */
         goto arm;
     }
+    bg_r.ini_cur = icrc;
     bg_r.state = 1; for (i = 0; i < BG_ID; i++) bg_r.cur[i] = bg_me[i];
     if (bg_write()) { bg_on = 1; bg_st = 2; } else bg_st = 6;
 arm: hg_stage = HS_GUARD;
@@ -208,7 +236,7 @@ arm: hg_stage = HS_GUARD;
 void hg_tick(void)
 { DEV_SCOPE();
     if (!hg_beat++ && hg_stage < HS_PRESENT) { hg_stage = HS_PRESENT; if (bg_on == 1u) bg_write(); }   /* #192: the first Present: one bounded record write (stage 4, HS_PRESENT) while the attempt is pending */
-    if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { hg_stage = HS_HEALTHY; bg_on = 2; bg_r.state = 0; bg_write(); } else if (bg_on == 2u && bg_r.strikes && bg_tick() - bg_t0 >= 300000u) { bg_r.strikes = 0; bg_write(); }   /* stable: forgiven */
+    if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { hg_stage = HS_HEALTHY; bg_on = 2; if (!bg_r.ini_ok) bg_r.ini_ok = bg_r.ini_cur; bg_r.state = 0; bg_write(); } else if (bg_on == 2u && (bg_r.strikes || bg_r.ini_ok != bg_r.ini_cur) && bg_tick() - bg_t0 >= 300000u) { bg_r.strikes = 0; bg_r.ini_ok = bg_r.ini_cur; bg_r.ist = 0; bg_write(); }   /* #635: the ini is proven stable at 300 s (the first one ever, at healthy) */   /* stable: forgiven */
 }
 static void bg_end(u32 st, u32 strikes) { bg_on = 3; bg_r.state = st; bg_r.strikes = strikes; bg_write(); }   /* this attempt's last record */
 /* asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread) */

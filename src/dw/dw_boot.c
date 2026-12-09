@@ -122,6 +122,7 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
     d = dw_ph(d, "\nhg beat=", r->hg[0]); d = dw_ph(d, " idle_s=", r->hg[1]); d = dw_ph(d, " limit_s=", r->hg[2]); d = dw_ph(d, " hold=", r->hg[3]); d = dw_ph(d, " fx_busy=", r->hg[4]);
     d = dw_ph(d, " ints=", r->hg[5]); d = dw_ph(d, " fired=", r->hg[6]); d = dw_ph(d, " mode=", r->hg[7]); d = dw_ph(d, " stage=", r->hg[8]); d = dw_ph(d, " seq=", r->hg[9]);
     d = dw_ph(d, " halo=", r->hg[11]); d = dw_ph(d, " kern=", r->hg[12]); d = dw_ph(d, " exc_n=", r->hg[13]);
+    if (hg_ifell) { d = dw_ph(d, "\nini_suspect=1 old_crc=", hg_ifell); d = dw_ph(d, " stable_crc=", hg_iok); d = dw_ps(d, " action=default ini (the old one is ini.txt here; the guard did not strike the image)"); }   /* #635 */
     d = dw_ph(d, "\nidt6=", r->idt[0]); d = dw_ph(d, ":", r->idt[1]); d = dw_ph(d, " idt8=", r->idt[2]); d = dw_ph(d, ":", r->idt[3]); d = dw_ph(d, " idt30=", r->idt[4]); d = dw_ph(d, ":", r->idt[5]);
     d = dw_ph(d, "\ncr0=", r->cr0); d = dw_ph(d, " cr2=", r->cr2); d = dw_ph(d, " cr3=", r->cr3); d = dw_ph(d, " wait_cur=", r->wait_cur); d = dw_ph(d, " wait_t0=", r->wait_t0);
     d = dw_ps(d, "\nheads");
@@ -193,6 +194,10 @@ void dw_report(void)
     d = dw_text(d, e, r, id, b);
     w[DW_C_STAGE / 4u] = 0;                                                                      /* (the report carries the fatal path's last stage; this boot starts at 0) */
     ok =dw_write(id, b + DW_OFF_REPORT, (u32)(d - (b + DW_OFF_REPORT)));
+    if (ok && hg_ifell) {                                                                        /* #635: the ini the guard took out (h720ini.bad) is filed with the report as ini.txt; best effort, never a restore source */
+        void *h; static const char ib[] = "\\??\\D:\\h720ini.bad";
+        if (fx_open(ib, sizeof ib - 1u, &h, 0x00110000u, 1, 0x60, 0x80) >= 0) { fx_rename(h, dw_pb, dw_path(dw_pb, id, "ini.txt"), 1); fx_close(h); }
+    }
     if (ok) {
         u32 k, z; char *q = (char *)(w + DW_C_LASTID / 4u);
         w[DW_C_CSEQ / 4u] = dw_dseq + 1u; w[DW_C_REPORTED / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_OK;

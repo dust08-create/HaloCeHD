@@ -577,31 +577,31 @@ else:
     # (b) the stage word on a normal boot
     b = Boot({})
     check('#192 (b) after ini_load: stage 3 (the boot guard decided); the pending record on D: carries 2 (written inside hg_ini), prev 0 (no earlier record); 100 B',
-          b.u32('OCC_hg_stage') == 3 and recx(b) == (104, 2, 0), (b.u32('OCC_hg_stage'), recx(b)))
+          b.u32('OCC_hg_stage') == 3 and recx(b) == (116, 2, 0), (b.u32('OCC_hg_stage'), recx(b)))
     w0 = flag_writes(b); b.present(1)
-    check('#192 (b) the first Present: stage 4, one record write carrying it (state stays pending)', b.u32('OCC_hg_stage') == 4 and recx(b) == (104, 4, 0) and b.rec()[1] == 1 and flag_writes(b) == w0 + 1, (recx(b), flag_writes(b) - w0))
+    check('#192 (b) the first Present: stage 4, one record write carrying it (state stays pending)', b.u32('OCC_hg_stage') == 4 and recx(b) == (116, 4, 0) and b.rec()[1] == 1 and flag_writes(b) == w0 + 1, (recx(b), flag_writes(b) - w0))
     b.present(5, ms=30000); w1 = flag_writes(b)
     check('#192 (b) later Presents: no further write, stage stays 4', flag_writes(b) == w1 and b.u32('OCC_hg_stage') == 4)
     b.present(600, ms=70000, mapgen=2)
-    check('#192 (b) healthy: stage 5, the record carries it (state 0)', b.u32('OCC_hg_stage') == 5 and recx(b) == (104, 5, 0) and b.rec()[1] == 0, recx(b))
+    check('#192 (b) healthy: stage 5, the record carries it (state 0)', b.u32('OCC_hg_stage') == 5 and recx(b) == (116, 5, 0) and b.rec()[1] == 0, recx(b))
     # (c) the next boot reports where the previous one stopped
     nxt = Boot(b.disk())
-    check('#192 (c) next boot after a healthy run: its record says prev 5 (healthy), its own stage 2', recx(nxt) == (104, 2, 5), recx(nxt))
+    check('#192 (c) next boot after a healthy run: its record says prev 5 (healthy), its own stage 2', recx(nxt) == (116, 2, 5), recx(nxt))
     s7 = Boot({}); s7.present(1); s7d = s7.disk()                                       # reached the first Present, then reset / power cycle
     n7 = Boot(s7d); good7 = dict(s7d); good7[GOOD] = b'GOODXBE'; f7 = Boot(good7)
-    check('#192 (c) a boot that stopped after the first Present: the next boot reports prev 4 (also when it falls back to good.xbe: written before the launch)', recx(n7) == (104, 2, 4) and f7.launched == DIR + b';good.xbe' and recx(f7)[2] == 4, (recx(n7), recx(f7)))
+    check('#192 (c) a boot that stopped after the first Present: the next boot reports prev 4 (also when it falls back to good.xbe: written before the launch)', recx(n7) == (116, 2, 4) and f7.launched == DIR + b';good.xbe' and recx(f7)[2] == 4, (recx(n7), recx(f7)))
     s3 = Boot({}); n3 = Boot(s3.disk())
-    check('#192 (c) a boot that stopped before the first Present (record written at stage 2): prev 2', recx(n3) == (104, 2, 2), recx(n3))
+    check('#192 (c) a boot that stopped before the first Present (record written at stage 2): prev 2', recx(n3) == (116, 2, 2), recx(n3))
     dd = Boot(gp, leaf=b'good.xbe')
-    check('#192 (c) the dashboard path (the fallback hung too: cleared record, cold reset) still carries prev (2)', 'RESET' in dd.calls and recx(dd) == (104, 2, 2), (dd.calls[-2:], recx(dd)))
+    check('#192 (c) the dashboard path (the fallback hung too: cleared record, cold reset) still carries prev (2)', 'RESET' in dd.calls and recx(dd) == (116, 2, 2), (dd.calls[-2:], recx(dd)))
     # the bytes the host side parses (tools/xbx/bootrec.go parseBootRec): the layout offsets 92 / 96
     raw = bytes(n7.fs.files[FLG][1])
-    check('#192 (c) the record bytes: stage at 92, prev at 96 (what xbx reads as the record stage / prev stage)', len(raw) == 104 and struct.unpack('<II', raw[92:100]) == (2, 4), raw[88:].hex())
+    check('#192 (c) the record bytes: stage at 92, prev at 96 (what xbx reads as the record stage / prev stage)', len(raw) == 116 and struct.unpack('<II', raw[92:100]) == (2, 4), raw[88:].hex())
     # compatibility: a 92 B record (before #192) is read as it is (state / strikes honoured), the stage fields 0; an 88 B one is still torn
     fk = [k for k in hung if k.lower() == FLG][0]                                       # (the disk's key keeps the path's own case)
     old = dict(hung); old[fk] = old[fk][:92]
     o = Boot(dict(old, **{GOOD: b'GOODXBE'}))
-    check('#192 compat: a 92 B pending record of an older build is honoured (own attempt pending -> good.xbe), prev 0, rewritten at 100 B', o.launched == DIR + b';good.xbe' and recx(o) == (104, 2, 0), (o.launched, recx(o)))
+    check('#192 compat: a 92 B pending record of an older build is honoured (own attempt pending -> good.xbe), prev 0, rewritten at 100 B', o.launched == DIR + b';good.xbe' and recx(o) == (116, 2, 0), (o.launched, recx(o)))
     old88 = dict(hung); old88[fk] = old88[fk][:88]; o = Boot(dict(old88, **{GOOD: b'GOODXBE'}))
     check('#192 compat: an 88 B record still reads as torn (cleared once: a normal boot)', o.launched is None and o.rec()[1] == 1, o.launched)
 print('\nALL OK' if not fails else 'FAILED: %d (%s)' % (len(fails), '; '.join(fails)))
