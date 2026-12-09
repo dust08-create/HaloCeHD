@@ -391,6 +391,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dw/dw_detect.c"                   /* #671 (#659 S2): the detectors armed from boot (KeBugCheck patch, exception, fatal HalReturnToFirmware, hang) */
 #include "dw/dw_fire.c"                     /* #671: the one fatal path: sealed record, quick reboot / SMC reset; the drills */
 #include "dw/dw_boot.c"                     /* #671: the next boot's report, crash ids, the rotated D:\crashes folders */
+#include "dw/dw_snap.c"                     /* #681 (#659 S12): the rolling scene snapshot on Z:, two fixed slots (the core_save hook + the per-frame drip) */
 #endif
 #if defined(FLIGHTREC)
 #include "dev/fr.c"                         /* telem-only flight recorder, after subsystem statics */
