@@ -164,3 +164,4 @@ Menu screen ids (xbx menu): the_main_menu, load_campaign_player_profile, solo_le
 Warp (jump to a named point of a level) is planned: #649.
 Looking: xbx shot (tiny 320x180), --size half or full only when detail matters; open the PNG path it prints.
 <!-- play-card:end -->
+- #685 (PC tooling only, release +0 B): `xbx seat take --wait N` queues up to N minutes, first come first served by request time (agent/seat.wait.* files, touched every poll, dropped after 20 s untouched), prints holder, expiry and queue place every 30 s on stderr; while a waiter exists only the head waiter takes a free or stale seat, and a renew never extends the holder past the oldest waiter's request plus one TTL. Tests in `seatwait_test.go`.

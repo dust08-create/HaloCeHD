@@ -11,12 +11,15 @@ func init() {
 	register(&Cmd{
 		Name:    "seat take",
 		Short:   "take the single console seat",
-		Summary: "take the single console seat (refuses at once if someone holds it)",
-		Usage:   "xbx --ticket N seat take [--holder NAME] [--ttl-min M] [--pid PID]",
+		Summary: "take the single console seat (refuses at once if held; --wait N queues)",
+		Usage:   "xbx --ticket N seat take [--holder NAME] [--ttl-min M] [--pid PID] [--wait N]",
 		Help: `
 Takes the console seat for a ticket. Only one holder at a time. If another live holder has it,
-xbx refuses at once (exit 2) and names the holder, the ticket and when the seat expires; it
-never waits. A seat is stale, and is taken over, when it has expired, the holder's PID is
+xbx refuses at once (exit 2) and names the holder, the ticket and when the seat expires, unless
+you pass --wait N: then it queues (first come, first served by request time), prints who holds
+the seat and your place in the queue every 30 s on stderr, and takes the seat when it is free,
+or refuses after N minutes. A renew never extends the holder past the oldest waiter's request
+plus one TTL, so the holder cannot starve the queue. A seat is stale, and is taken over, when it has expired, the holder's PID is
 gone, or the lock file is empty/unparsable for more than a few seconds. Taking again with the
 same holder and ticket renews the expiry.
 
@@ -28,6 +31,7 @@ Arguments:
   --ticket N     required, digits (global flag, or env XBX_TICKET)
   --holder NAME  who is taking it (default: env XBX_HOLDER, else "ticket-N")
   --ttl-min M    minutes until the seat expires, more than 0 (default: data/timings.tsv seat_ttl_min)
+  --wait N       wait up to N minutes for a held seat, in FIFO order (default 0: refuse at once)
   --pid PID      the long-lived process that holds the seat (your agent's PID). If given, the
                  seat counts as stale the moment that process is gone. Default 0: expiry only.
                  Do not pass xbx's own parent shell unless it lives as long as your work.
@@ -41,6 +45,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 			holder := fs.String("holder", "", "holder name")
 			ttl := fs.Int("ttl-min", 0, "minutes until expiry (default from data)")
 			pid := fs.Int("pid", 0, "PID of the holding process (0 = expiry only)")
+			wait := fs.Int("wait", 0, "wait up to N minutes for the seat (FIFO) instead of refusing at once")
 			return func(c *Ctx, _ []string) int {
 				if c.Ticket == "" {
 					return c.Refuse("no-ticket", "seat take needs --ticket N (or env XBX_TICKET)", nil)
@@ -78,9 +83,19 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 				}
 				life := time.Duration(ttlMin) * time.Minute
 				now := env.Now()
-				res, err := env.Take(Lock{Holder: h, Ticket: c.Ticket, PID: *pid, Taken: now.Unix(), Expires: now.Add(life).Unix()}, env.bookSeat)
+				want := Lock{Holder: h, Ticket: c.Ticket, PID: *pid, Taken: now.Unix(), Expires: now.Add(life).Unix()}
+				var res takeResult
+				if *wait > 0 {
+					res, err = env.TakeWait(want, env.bookSeat, time.Duration(*wait)*time.Minute, func(m string) { fmt.Fprintln(os.Stderr, "xbx: "+m) })
+				} else {
+					res, err = env.Take(want, env.bookSeat)
+				}
 				if err != nil {
 					return c.Fail(err.Error())
+				}
+				if res.Queue != nil {
+					return c.Refuse("seat-queued", fmt.Sprintf("ticket %s is waiting for the console seat and asked first; use --wait N to queue behind it", res.Queue.Ticket),
+						map[string]any{"queued_ticket": res.Queue.Ticket})
 				}
 				if res.Held != nil {
 					l := res.Held
