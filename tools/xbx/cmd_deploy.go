@@ -112,7 +112,7 @@ func init() {
 		Usage:   "xbx --ticket N deploy [--ini FILE] [--hold D] [--force] [--allow-dirty] TAG",
 		Help: `
 Deploys builds/TAG.xbe (with its builds/TAG.json) as a TRIAL: the new image runs from test.xbe
-and becomes dev.xbe only after it has held. dev.xbe and good.xbe are not touched until then, so
+and becomes dev.xbe only after it has held. dev.xbe stays until then, good.xbe always, so
 a build that dies early (before the boot guard's record is written) cannot leave the modchip
 booting a broken dev.xbe.
   0. a put that an interrupted run left on the console (it waits 60 s) is finished first, whatever
@@ -121,12 +121,9 @@ booting a broken dev.xbe.
      refused, exit 2: deploy it under a NEW tag); the console's dev.xbe, good.xbe, test.xbe and the
      ini are hashed, nothing identical is sent. dev.xbe already this image and running: "unchanged"
      (nothing sent, no reboot).
-  2. fallback: good.xbe must end up a different, known build. The old dev.xbe is copied to
-     good.xbe (at promote time) only if this tool put it there (agent/xbx_images.json: crc -> tag)
-     AND the console's boot record says that build was marked healthy (60 s, 600 Presents and a map
-     load; stage 5, state clear) and is not the recorded bad one. Anything else (stale record, another
-     build booted since, never healthy) leaves good.xbe alone; then good.xbe must exist and differ
-     from the new image, or the deploy is refused (--force: go on without).
+  2. fallback: deploy NEVER writes good.xbe, in any mode (a probe build once became the fallback
+     and looped too, #663). good.xbe changes only through an explicit 'xbx good set'. good.xbe must
+     already exist and differ from the new image, or the deploy is refused (--force: go on without).
   3. put: the image as test.xbe and the --ini as halo_hd.ini, those that differ, go up as ONE bundle
      (resumable). The old ini is first copied to halo_hd.ini.old. The console checks each file's crc
      before it renames it into place: a corrupt upload is refused and nothing changes.
@@ -139,8 +136,8 @@ booting a broken dev.xbe.
      answering, the boot id stays (an unplanned reboot fails the hold), Presents advance, and the
      boot record names test.xbe|TAG as the running attempt (so a fallback boot that happens to carry
      the same tag cannot pass; the hello alone has no image crc).
-  6. promote, only after a good hold: copy dev.xbe to good.xbe if step 2 allowed it, then rename
-     test.xbe to dev.xbe, verified by hash. A failed hold promotes nothing and says where things
+  6. promote, only after a good hold: rename test.xbe to dev.xbe, verified by hash (good.xbe is
+     not touched). A failed hold promotes nothing and says where things
      stand; the console is left on the trial or on whatever the boot guard fell back to.
 The deploy reports done only after the relaunched console has said hello and held. Resumable: run
 the same command again after any stop. Timing report: hash, put, boot, hold. Tunables: timings.tsv.
@@ -301,27 +298,13 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 		return ExitOK
 	}
 
-	// 2. the fallback, decided before anything boots (applied at the promote)
-	copyToGood := false
-	if !devIsImg {
-		oldTag := loadImages()[crcKey(devCRC)].Tag
-		switch {
-		case !devOK:
-		case devCRC == goodCRC:
-		case oldTag == "":
-			say("the old dev.xbe is not an image this tool deployed: not copied to good.xbe")
-		case !rec.HealthyAs(oldTag):
-			say("the console's boot record does not say %s was marked healthy (record: %q, state %d, stage %d): the old dev.xbe is not copied to good.xbe", oldTag, rec.Cur, rec.State, rec.Stage)
-		default:
-			copyToGood = true
-			say("the old dev.xbe (%s) was marked healthy: it becomes good.xbe at the promote", oldTag)
+	// 2. the fallback: deploy never writes good.xbe (only xbx good set does, #663), so it must
+	// already be a different build than the new image, or the deploy is refused.
+	if !devIsImg && !hasFallback(goodOK, goodCRC, img.CRC) {
+		if !force {
+			return c.Refuse("no-fallback", "the boot guard needs a different, known good.xbe to fall back to and there is none (good.xbe is missing or this very image): xbx good set ..., or --force", nil)
 		}
-		if !copyToGood && !(goodOK && goodCRC != img.CRC) {
-			if !force {
-				return c.Refuse("no-fallback", "the boot guard needs a different, known good.xbe to fall back to and there is none (good.xbe is missing or this very image, and the old dev.xbe is not a recorded healthy build): xbx good set ..., or --force", nil)
-			}
-			say("WARNING: no different good.xbe to fall back to (--force)")
-		}
+		say("WARNING: no different good.xbe to fall back to (--force)")
 	}
 
 	// 3. put: the trial image and the ini, one bundle
@@ -392,17 +375,6 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	// 6. promote
 	if file != "" {
 		t = time.Now()
-		if copyToGood {
-			crc, _, err := s.Copy("dev.xbe", "good.xbe", dl())
-			if err != nil || crc != devCRC {
-				if err == nil {
-					err = fmt.Errorf("the copy's crc %08x is not dev.xbe's %08x", crc, devCRC)
-				}
-				return failed(err, "keeping the old dev.xbe as good.xbe (not promoted)")
-			}
-			say("the old dev.xbe is now good.xbe")
-			copyConsoleTag("dev", "good", loadImages()[crcKey(devCRC)].Tag)
-		}
 		if err := s.Rename("test.xbe", "dev.xbe", dl()); err != nil {
 			return failed(err, "renaming test.xbe to dev.xbe")
 		}
@@ -424,4 +396,10 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	say("promoted: %s held for %v and is dev.xbe", img.Tag, hold)
 	result(true, "deployed", map[string]any{"boot_id": fmt.Sprintf("%08x", boot.Hello.Boot)})
 	return ExitOK
+}
+
+// hasFallback is the deploy's only rule about good.xbe: it must exist and differ from the new
+// image. Deploy never writes good.xbe; only an explicit xbx good set does (#663).
+func hasFallback(goodOK bool, goodCRC, imgCRC uint32) bool {
+	return goodOK && goodCRC != imgCRC
 }

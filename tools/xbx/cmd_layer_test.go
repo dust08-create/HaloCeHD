@@ -336,16 +336,16 @@ func TestCmdDeployTrialChain(t *testing.T) {
 	if code, out, errs = e.run("deploy", "--hold", "400ms", "t630pta1"); code != 0 || !strings.Contains(out, "unchanged") || e.f.reboots.Load() != 1 || e.f.putBlks.Load() != blocks {
 		t.Fatalf("unchanged deploy: %d %q %q (reboots %d)", code, out, errs, e.f.reboots.Load())
 	}
-	// second build: the guard marked t630pta1 healthy (60 s, stage 5): it becomes good.xbe at the promote
+	// second build: even with t630pta1 marked healthy it does NOT become good.xbe (#663)
 	e.f.setRec("test.xbe|t630pta1", 0, bgHealthy, "")
 	img2 := e.image("t630pta2", 2, "ptagent", true)
 	if code, out, errs = e.run("deploy", "--hold", "400ms", "t630pta2"); code != 0 {
 		t.Fatalf("deploy 2: %d %q %q", code, out, errs)
 	}
-	if !bytes.Equal(e.f.files["good.xbe"], img1) || !bytes.Equal(e.f.files["dev.xbe"], img2) || e.f.reboots.Load() != 2 {
-		t.Fatal("good.xbe must hold the previous healthy build and dev.xbe the new one")
+	if string(e.f.files["good.xbe"]) != "GOOD" || bytes.Equal(e.f.files["good.xbe"], img1) || !bytes.Equal(e.f.files["dev.xbe"], img2) || e.f.reboots.Load() != 2 {
+		t.Fatal("deploy must never write good.xbe; dev.xbe is the new one")
 	}
-	if code, out, _ := e.run("good", "show"); code != 0 || !strings.Contains(out, "t630pta1") || !strings.Contains(out, "t630pta2") || strings.Contains(out, "W2") == false {
+	if code, out, _ := e.run("good", "show"); code != 0 || !strings.Contains(out, "t630pta2") {
 		t.Fatalf("good show: %d %q", code, out)
 	}
 }
@@ -579,5 +579,35 @@ func TestBootWaitIs60sAndShortRecordsAreTorn(t *testing.T) {
 	}
 	if parseBootRec(b[:88]).OK {
 		t.Fatal("an 88 B record is torn for the guard: it must not be trusted")
+	}
+}
+
+// #663: deploy never writes good.xbe; with no different good.xbe it refuses (exit 2), --force goes on
+// and still leaves good.xbe missing.
+func TestCmdDeployNoGoodWriteAndNeedsFallback(t *testing.T) {
+	e := newCmdEnv(t)
+	e.rebooting("", nil)
+	e.f.files["dev.xbe"] = []byte("OLD DEV")
+	img := e.image("t663pta1", 1, "ptagent", true)
+	code, _, errs := e.run("deploy", "--hold", "300ms", "t663pta1")
+	if code != 2 || !strings.Contains(errs, "good.xbe") || e.f.putBlks.Load() != 0 {
+		t.Fatalf("no good.xbe: must refuse before sending: %d %q", code, errs)
+	}
+	e.f.files["good.xbe"] = img // equal to the new image: no different fallback
+	if code, _, errs = e.run("deploy", "--hold", "300ms", "t663pta1"); code != 2 {
+		t.Fatalf("good.xbe equals the image: must refuse: %d %q", code, errs)
+	}
+	delete(e.f.files, "good.xbe")
+	if code, out, errs := e.run("deploy", "--force", "--hold", "300ms", "t663pta1"); code != 0 {
+		t.Fatalf("--force: %d %q %q", code, out, errs)
+	}
+	if _, there := e.f.files["good.xbe"]; there {
+		t.Fatal("deploy --force must not create good.xbe")
+	}
+}
+
+func TestHasFallback(t *testing.T) {
+	if hasFallback(false, 0, 1) || hasFallback(true, 5, 5) || !hasFallback(true, 4, 5) {
+		t.Fatal("hasFallback: want exists-and-different")
 	}
 }

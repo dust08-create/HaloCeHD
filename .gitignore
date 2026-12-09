@@ -41,3 +41,7 @@ gate/target/
 
 # Stock EP (DOLBY) extraction: copyrighted game bytes, local only (tools/dsp/extract_ep.py)
 re/ep/local/
+
+# Local Go builds at the repo root (#663)
+/xbx.exe
+/*.exe
