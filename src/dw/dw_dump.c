@@ -93,6 +93,15 @@ static u32 dw_hash_c(const u32 *p, u32 *zero)                /* the bit-exact sc
     return dw_hfold(r, 8u);
 }
 static u32 dw_hash(const u32 *p, u32 *zero) { return dw_sse ? dw_hash_sse(p, zero) : dw_hash_c(p, zero); }
+static u32 dw_hash_safe(const u32 *p, u32 *zero)                /* the game thread's call (the dump job): interrupts off and the xmm state saved around the SSE hash */
+{
+    u32 fl, h;
+    if (!dw_sse) return dw_hash_c(p, zero);
+    __asm__ volatile("pushfl; popl %0; cli; fxsave %1" : "=&r"(fl), "=m"(*(u8 (*)[512])dw_fx) :: "memory");
+    h = dw_hash_sse(p, zero);
+    __asm__ volatile("fxrstor %0; pushl %1; popfl" :: "m"(*(u8 (*)[512])dw_fx), "r"(fl) : "memory", "cc");
+    return h;
+}
 static void dw_pcopy(void *d, const void *s, u32 n)           /* n bytes (a multiple of 4) */
 {
     u32 c = n >> 2;
@@ -350,14 +359,12 @@ static u32 dw_dstep(u32 *w, u32 maxpg)                        /* classify and st
         else if (pg < DW_STASH_PAGES && idx[pg] && sh[0] == DW_STASH_MAGIC) {
             const u32 *s = (const u32 *)(dw_dstash + 0x1000u + (u32)(idx[pg] - 1u) * 0x1000u);
             cls = DW_PC_STASH;
-            __asm__ volatile("fxsave %0" : "=m"(*(u8 (*)[512])dw_fx) :: "memory");
-            hv = dw_hash(s, &z);
-            __asm__ volatile("fxrstor %0" :: "m"(*(u8 (*)[512])dw_fx) : "memory");
+            hv = dw_hash_safe(s, &z);
             if (hv != t) cls = DW_PC_STASH_UNV;
             dw_dstore(w, s);
             if (w[DW_C_DM_STATE / 4u] != DW_DS_RUNNING) return 1;
         } else {
-            u8 *slot = dw_dbounce + dw_dnb * 0x1000u; u32 fl;
+            u8 *slot = dw_dbounce + dw_dnb * 0x1000u;
             if (dw_dmap_c != (pg >> 8)) {
                 dw_dunmap();
                 dw_dmapva = (u32)((dw_mmap_t)kx_export(177))((pg >> 8) << 20, 0x100000u, 4u);
@@ -366,9 +373,7 @@ static u32 dw_dstep(u32 *w, u32 maxpg)                        /* classify and st
             if (!dw_dmapva) cls = DW_PC_UNREAD;
             else {
                 dw_pcopy(slot, (const void *)(dw_dmapva + ((pg & 255u) << 12)), 0x1000u);
-                __asm__ volatile("pushfl; popl %0; cli; fxsave %1" : "=&r"(fl), "=m"(*(u8 (*)[512])dw_fx) :: "memory");
-                hv = dw_hash((const u32 *)slot, &z);
-                __asm__ volatile("fxrstor %0; pushl %1; popfl" :: "m"(*(u8 (*)[512])dw_fx), "r"(fl) : "memory", "cc");
+                hv = dw_hash_safe((const u32 *)slot, &z);
                 if (hv != t) cls = DW_PC_STALE;
                 else {
                     cls = DW_PC_VERIFIED;
