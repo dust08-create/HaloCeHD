@@ -160,7 +160,7 @@ func TestHelpSurface(t *testing.T) {
 			t.Errorf("%s is not in the help output", mine)
 		}
 	}
-	if n := strings.Count(out, "\n"); n > 85 { // #651 added the outputs and cleanup group and paragraph
+	if n := strings.Count(out, "\n"); n > 86 { // #651 added the outputs and cleanup group and paragraph; #673 the three dump readers (crash mem, bt, rings)
 		t.Errorf("the help is %d lines: it must stay one screen-ish", n)
 	}
 	if !strings.Contains(out, "scene save") || !strings.Contains(out, "xbx status --screen") {
