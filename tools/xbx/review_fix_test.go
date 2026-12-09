@@ -108,7 +108,7 @@ func TestDeployKeepsSymbols(t *testing.T) {
 	if _, err := deployKeepSymbols("t632sym", "t632sym", false); err != nil {
 		t.Fatal(err)
 	}
-	kept :=filepath.Join(e.agent, "syms", "t632sym", "t632sym.nm")
+	kept := filepath.Join(e.agent, "syms", "t632sym", "t632sym.nm")
 	if _, err := os.Stat(kept); err != nil {
 		t.Fatalf("the symbols were not kept: %v", err)
 	}
