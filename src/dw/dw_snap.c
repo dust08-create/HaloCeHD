@@ -91,11 +91,12 @@ static u32 sn_zfree(void)                                  /* free MiB on Z: (0 
 }
 static u32 sn_fsize(void *h)                               /* end-of-file of the open handle (FileStandardInformation) */
 {
-    u32 i[6]; struct fx_iosb io; i[2] = 0;
+    u32 i[16], k; struct fx_iosb io; s32 r;
+    for (k = 0; k < 16u; k++) i[k] = 0;
     io.status = 0; io.info = 0; fx_busy++;
-    ((fx_qvol_t)kx_export(211))(h, &io, i, 24, 5);
+    r = ((fx_qvol_t)kx_export(211))(h, &io, i, 56, 34);    /* FileNetworkOpenInformation (as xw.c xw_size): end of file at word 10 */
     fx_busy--;
-    return i[2];
+    return r >= 0 && !i[11] ? i[10] : 0u;
 }
 /* the first use: Z: usable, Z:\h720 made, the slots read, the space for the missing ones. 0 = ok */
 static u32 sn_admit(void)
