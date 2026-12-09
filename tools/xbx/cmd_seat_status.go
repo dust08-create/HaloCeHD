@@ -14,7 +14,7 @@ func init() {
 		Summary: "who holds the console seat, and console time used per ticket",
 		Usage:   "xbx seat status [--all]",
 		Help: `
-Shows the seat (free, held, or stale with the reason) and the console time used against the cap
+Shows the seat (free, held, or stale with the reason) and the console time used (information only, no cap)
 for the --ticket (or, with --all, for every ticket in the log). Always exits 0 when it can read
 the state; the answer is in the output (JSON: "state": "free" | "held" | "stale").
 
@@ -30,10 +30,6 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 			all := fs.Bool("all", false, "every ticket")
 			return func(c *Ctx, _ []string) int {
 				env, err := realSeatEnv()
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				t, err := loadTimings()
 				if err != nil {
 					return c.Fail(err.Error())
 				}
@@ -83,13 +79,9 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 				}
 				per := []map[string]any{}
 				for _, tk := range tickets {
-					capMin, err := capMinutes(t, tk)
-					if err != nil {
-						return c.Fail(err.Error())
-					}
 					u := used[tk]
-					per = append(per, map[string]any{"ticket": tk, "used_s": u, "cap_min": capMin, "left_s": int64(capMin)*60 - u})
-					fmt.Fprintf(&b, "ticket %s: console time %d min %d s of %d min (left %d min)\n", tk, u/60, u%60, capMin, (int64(capMin)*60-u)/60)
+					per = append(per, map[string]any{"ticket": tk, "used_s": u})
+					fmt.Fprintf(&b, "ticket %s: console time %d min %d s\n", tk, u/60, u%60)
 				}
 				res["tickets"] = per
 				c.Emit(res, b.String())

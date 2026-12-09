@@ -21,9 +21,7 @@ same holder and ticket renews the expiry.
 
 Console time is summed per ticket from the seat's hold times (written to agent/xbx.log.tsv when
 the seat is released or taken over; a booking that fails to write fails the command and the old
-lock stays). At the cap (data/timings.tsv seat_cap_min, 30 min; raised only by a line in
-data/seat_waivers.tsv) a take is refused. The seat's expiry never runs past the ticket's
-remaining budget.
+lock stays), for information only: there is no cap on console time (D-proc-151).
 
 Arguments:
   --ticket N     required, digits (global flag, or env XBX_TICKET)
@@ -36,7 +34,7 @@ Arguments:
 Example:
   xbx --ticket 625 seat take --holder author-625 --pid 12345
 
-Exit codes: 0 taken or renewed; 2 refused (held by someone else, time cap reached, no ticket,
+Exit codes: 0 taken or renewed; 2 refused (held by someone else, no ticket,
 bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			holder := fs.String("holder", "", "holder name")
@@ -73,32 +71,11 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 						return c.Fail(err.Error())
 					}
 				}
-				capMin, err := capMinutes(t, c.Ticket)
-				if err != nil {
-					return c.Fail(err.Error())
-				}
 				env, err := realSeatEnv()
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				entries, err := readLog()
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				used := consoleSeconds(entries)[c.Ticket]
-				// A lock of this ticket (live, expired or stale) is not in the log yet: count it before the cap check.
-				if cur, _ := env.Read(); cur != nil && cur.Ticket == c.Ticket {
-					used += env.HeldSeconds(cur)
-				}
-				if used >= int64(capMin)*60 {
-					return c.Refuse("time-cap", fmt.Sprintf("ticket %s has used %d min of console time, cap %d min (a waiver is a line the owner writes on the ticket; the PM adds it to data/seat_waivers.tsv)", c.Ticket, used/60, capMin),
-						map[string]any{"ticket": c.Ticket, "used_s": used, "cap_min": capMin})
-				}
-				left := int64(capMin)*60 - used
 				life := time.Duration(ttlMin) * time.Minute
-				if life > time.Duration(left)*time.Second {
-					life = time.Duration(left) * time.Second // the seat cannot outlive the ticket's budget
-				}
 				now := env.Now()
 				res, err := env.Take(Lock{Holder: h, Ticket: c.Ticket, PID: *pid, Taken: now.Unix(), Expires: now.Add(life).Unix()}, env.bookSeat)
 				if err != nil {
@@ -113,8 +90,8 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 				if res.Renewed {
 					verb = "renewed"
 				}
-				c.Emit(map[string]any{"ok": true, "seat": verb, "holder": h, "ticket": c.Ticket, "pid": *pid, "expires": res.Lock.Expires, "ticket_budget_left_s": left},
-					fmt.Sprintf("seat %s: holder %s, ticket %s, expires %s, ticket budget left %d min\n", verb, h, c.Ticket, time.Unix(res.Lock.Expires, 0).Format("15:04:05"), left/60))
+				c.Emit(map[string]any{"ok": true, "seat": verb, "holder": h, "ticket": c.Ticket, "pid": *pid, "expires": res.Lock.Expires},
+					fmt.Sprintf("seat %s: holder %s, ticket %s, expires %s\n", verb, h, c.Ticket, time.Unix(res.Lock.Expires, 0).Format("15:04:05")))
 				return ExitOK
 			}
 		},

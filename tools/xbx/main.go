@@ -28,7 +28,7 @@ Global flags (anywhere on the line):
 Exit codes:
   0  ok
   1  failed (tried and did not work)
-  2  refused with nothing sent (bad arguments, seat held by someone else, time cap reached)
+  2  refused with nothing sent (bad arguments, seat held by someone else)
   3  console down (no answer)
 
 Runtime state lives in the project's agent/ folder: seat.lock, xbx.log.tsv. Tunables live in

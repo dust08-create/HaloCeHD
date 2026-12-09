@@ -286,26 +286,6 @@ func consoleSeconds(entries []logEntry) map[string]int64 {
 	return sum
 }
 
-// capMinutes is the cap for a ticket: seat_cap_min unless data/seat_waivers.tsv raises it.
-func capMinutes(t Timings, ticket string) (int, error) {
-	capMin, err := t.Int("seat_cap_min")
-	if err != nil {
-		return 0, err
-	}
-	rows, err := loadDataTSV("seat_waivers.tsv")
-	if err != nil {
-		return 0, err
-	}
-	for _, r := range rows {
-		if r["ticket"] == ticket {
-			if n, err := strconv.Atoi(strings.TrimSpace(r["cap_min"])); err == nil && n > capMin {
-				capMin = n
-			}
-		}
-	}
-	return capMin, nil
-}
-
 func realSeatEnv() (seatEnv, error) {
 	d, err := agentDir()
 	if err != nil {

@@ -1,6 +1,5 @@
 key	value	unit	note
 default_timeout_s	20	s	global --timeout default (design: console commands give up after this)
-seat_cap_min	30	min	console time per ticket (D-proc-88)
 seat_ttl_min	20	min	a seat nobody renews expires after this
 log_retries	3	count	xbx.log.tsv append attempts (OneDrive stalls writes)
 log_retry_ms	200	ms	pause between log attempts
