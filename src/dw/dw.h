@@ -110,6 +110,8 @@
 #define DW_C_DM_MS      0x274u           /* KeTickCount ms from the job's start to its end */
 #define DW_C_DM_FRAMES  0x278u           /* frames (ticks) the job needed */
 #define DW_C_DM_MAXCYC  0x27Cu           /* the longest single tick of the job, TSC cycles */
+#define DW_C_HS_BKT     0x2C0u           /* 32 words: TSC cycles the identity-map hash pass spent per 4 MB of physical RAM (where the slow memory is) */
+#define DW_C_HS_NPASS2  0x2BCu           /* pages hashed through a user VA only (not in the identity map) */
 #define DW_C_T_PRES1    0x280u           /* KeTickCount at the first Present of this boot (minus DW_C_BOOT_TICK = kernel_init to first Present, ms) */
 #define DW_C_DM_DUMPS   0x284u           /* dumps completed since the arena was created */
 #define DW_C_DM_SKIP    0x288u           /* jobs skipped (floor, no hash table, ...) */

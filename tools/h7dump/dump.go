@@ -235,9 +235,8 @@ func (d *Dump) Class(pg uint32) byte {
 
 // Phys translates a virtual address of the crashed process (or a kernel identity address) to a physical one.
 func (d *Dump) Phys(va uint32) (uint32, bool) {
-	if va >= IdentityBase {
-		pa := va - IdentityBase
-		return pa, uint64(pa) < uint64(d.Hdr.Top)<<12
+	if va >= IdentityBase && uint64(va-IdentityBase) < uint64(d.Hdr.Top)<<12 {
+		return va - IdentityBase, true
 	}
 	pt, ok := d.PTs[int(va>>22)]
 	if !ok {

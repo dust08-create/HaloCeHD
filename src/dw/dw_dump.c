@@ -116,18 +116,21 @@ static void dw_pzero(void *d, u32 n)
 /* ---- the fatal side ---- */
 static void dw_ptcopy(u8 *b, u32 cr3, u32 top, u32 *fl)
 {
-    u32 *h = (u32 *)(b + DW_OFF_PTCOPY), *pd, n = 0, i, pa;
+    u32 *h = (u32 *)(b + DW_OFF_PTCOPY), *pd, n = 0, i, pa, sm;
     h[0] = 0; h[1] = cr3; h[2] = 0; h[3] = 0;
     pa = cr3 & 0xFFFFF000u;
     if (!cr3 || pa >= (top << 12) || !dw_pgok(DW_VA | pa)) { *fl |= DW_HF_PD_BAD; return; }
     pd = (u32 *)(b + DW_OFF_PTCOPY + 0x1000u);
     dw_pcopy(pd, (const void *)(DW_VA | pa), 0x1000u);
-    for (i = 0; i < 512u; i++) {                                        /* the user half: the process's VAs (the kernel half is the identity map) */
-        u32 e = pd[i], ppa = e & 0xFFFFF000u;
-        if (!(e & 1u) || (e & 0x80u)) continue;
-        if (ppa >= (top << 12) || !dw_pgok(DW_VA | ppa)) continue;
+    sm = (pd[768] & 1u) && (pd[768] & 0xFFFFF000u) == pa;                /* the NT self map: PDE 768 maps the page directory itself, so PT i is at 0xC0000000 + i * 4 KB (page tables are NOT in the identity map: t673pta2 hardware, MmIsAddressValid = 0 on them) */
+    for (i = 0; i < 1024u; i++) {                                       /* every 4 KB page table except the identity map (PDE 512 + k) and the self map; 4 MB entries (PSE) hold no RAM the dump needs */
+        u32 e = pd[i], ppa = e & 0xFFFFF000u, v;
+        if (!(e & 1u) || (e & 0x80u) || i == 768u || (i >= 512u && i - 512u < ((top + 1023u) >> 10))) continue;
+        if (ppa >= (top << 12)) continue;
+        v = sm ? 0xC0000000u + (i << 12) : (DW_VA | ppa);
+        if (!dw_pgok(v)) continue;
         if (n >= DW_PT_MAXPT) { *fl |= DW_HF_PT_FULL; break; }
-        dw_pcopy(b + DW_OFF_PTCOPY + 0x2000u + n * 0x1000u, (const void *)(DW_VA | ppa), 0x1000u);
+        dw_pcopy(b + DW_OFF_PTCOPY + 0x2000u + n * 0x1000u, (const void *)v, 0x1000u);
         h[4u + n] = i; n++;
     }
     h[2] = n; h[3] = *fl;
@@ -138,6 +141,7 @@ static u32 dw_stash_one(u8 *b, u32 *n, u32 pg, u16 *idx, u32 *seen, u32 *fl)   /
     u32 *d, *s = (u32 *)(DW_VA + (pg << 12)), i, o = 0;
     if (seen[pg >> 5] & (1u << (pg & 31u))) return 1;
     seen[pg >> 5] |= 1u << (pg & 31u);
+    if (!dw_pgok((u32)s)) return 1;                                      /* a page only the process maps (hashed through its VA): the next boot maps it by physical address, no stash */
     if (*n >= DW_STASH_MAX) { *fl |= DW_HF_STASH_FULL; return 0; }
     d = (u32 *)(b + DW_OFF_STASH + 0x1000u + *n * 0x1000u);
     dw_pcopy(d, s, 0x1000u);
@@ -174,7 +178,7 @@ done:
 }
 static void dw_hs(u32 *w)
 {
-    u8 *b = (u8 *)w; u32 *tab = (u32 *)(b + DW_OFF_HASH), top = dw_hs_top, pg, nh = 0, t0, t1, t2, fl = 0, z, ns = 0;
+    u8 *b = (u8 *)w; u32 *tab = (u32 *)(b + DW_OFF_HASH), top = dw_hs_top, pg, nh = 0, t0, t1, t2, fl = 0, z, ns = 0, t3;
     const struct dw_rec *r = (const struct dw_rec *)(b + DW_OFF_RECORD + DW_REC_HDR);
     if (!dw_dump_mode || !top || dw_htried) return;
     dw_htried = 1;
@@ -183,15 +187,31 @@ static void dw_hs(u32 *w)
     t0 = rdtsc32();
     dw_pcopy(b + DW_OFF_SNAP, b, 0x1000u);
     dw_pcopy(b + DW_OFF_SNAP + DW_SNAP_RINGS, b + DW_OFF_RINGS, DW_RINGS_SIZE);
+    w[DW_C_HS_NPASS2 / 4u] = 0;
     dw_ptcopy(b, r->cr3, top, &fl);
     if (dw_sse) fl |= DW_HF_SSE;
     t1 = rdtsc32();
     for (pg = 0; pg < top; pg++) {
         u32 va = DW_VA + (pg << 12);
-        if (pg - (DW_ARENA_PHYS >> 12) < (DW_ARENA_SIZE >> 12) || !dw_pgok(va)) { tab[pg] = 0; continue; }   /* the arena changes under us; a hole is a free page */
+        if (!(pg & 1023u)) w[DW_C_HS_BKT / 4u + (pg >> 10)] = rdtsc32();                              /* per 4 MB: the cycle stamp, turned into a delta below */
+        if (pg - (DW_ARENA_PHYS >> 12) < (DW_ARENA_SIZE >> 12) || !dw_pgok(va)) { tab[pg] = 0; continue; }   /* the arena changes under us; not in the identity map: pass 2 */
         tab[pg] = dw_hash((const u32 *)va, &z); nh++;
     }
     for (; pg < DW_HASH_PAGES; pg++) tab[pg] = 0;
+    t3 = rdtsc32();
+    for (pg = 0; pg < ((top + 1023u) >> 10); pg++) w[DW_C_HS_BKT / 4u + pg] = (pg + 1u < ((top + 1023u) >> 10) ? w[DW_C_HS_BKT / 4u + pg + 1u] : t3) - w[DW_C_HS_BKT / 4u + pg];
+    {                                                                    /* pass 2: the pages only the process maps (image, heaps, stacks), hashed through their user VA with the crashed CR3 still loaded */
+        const u32 *pt = (const u32 *)(b + DW_OFF_PTCOPY);
+        u32 j, k;
+        if (pt[0] == DW_PT_MAGIC) for (j = 0; j < pt[2]; j++) {
+            const u32 *p = (const u32 *)(b + DW_OFF_PTCOPY + 0x2000u + j * 0x1000u);
+            for (k = 0; k < 1024u; k++) {
+                u32 e = p[k], q = e >> 12, va = (pt[4u + j] << 22) | (k << 12);
+                if (!(e & 1u) || q >= top || tab[q] || q - (DW_ARENA_PHYS >> 12) < (DW_ARENA_SIZE >> 12) || !dw_pgok(va)) continue;
+                tab[q] = dw_hash((const u32 *)va, &z); nh++; w[DW_C_HS_NPASS2 / 4u]++;
+            }
+        }
+    }
     t2 = rdtsc32();
     dw_stash(b, tab, &fl, &ns);
     w[DW_C_HS_CYC_S / 4u] = rdtsc32() - t2;
