@@ -7,8 +7,8 @@ Release cave: <span title="17611 bytes">17.2 KB</span> (includes alignment).
 
 ## Routines
 
-- `fx_io` — fx_io: reads or writes the requested bytes and reports success only when the complete transfer finishes (src/fsx.c:183)
 - `fx_open` — fx_open: opens a requested file or folder with explicit access and creation rules (src/fsx.c:160)
+- `fx_io` — fx_io: reads or writes the requested bytes and reports success only when the complete transfer finishes (src/fsx.c:183)
 - `fx_close` — fx_close: closes a file handle after a settings, capture or report operation (src/fsx.c:174)
 - `fz_busy` — fz_busy: checks whether stock Halo is busy loading so mod cache access can wait instead of competing for the drive (src/fsx.c:307)
 - `fx_crc` — fx_crc: calculates a checksum so saved settings, caches or logs can be checked for incomplete or damaged data (src/fsx.c:85)
@@ -36,7 +36,7 @@ Release cave: <span title="17611 bytes">17.2 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (14), crash (2).
-Called by: crash (24), dev (11), geaa (37), playtest (3).
+Called by: crash (24), dev (13), geaa (37), playtest (3).
 
 ## Buffers and lifetime
 

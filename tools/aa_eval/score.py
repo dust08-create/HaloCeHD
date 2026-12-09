@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """score.py - static quality of AA candidates on one paused frame (docs/modules/tooling.md section 3).
 
-  python3 tools/aa_eval/score.py --dir caps/aa-r1/<scene>/static2 [--scene b30_battle] [--canaries] [--out result.json]   (hwcap session layout, below)
+  python3 tools/aa_eval/score.py --dir caps/aa-r1/<scene>/static2 [--scene b30_battle] [--canaries] [--out result.json]   (old hwcap session layout, archived in #634 S9, below)
   python3 tools/aa_eval/score.py --ref SS.png [--ref-rep SS_r1.png ...] --noaa NOAA.png [--noaa-rep NOAA_r1.png ...]
       --cand tfaa1x=TFAA.png[+TFAA_r1.png...] [--cand NAME=PATH ...] [--canaries] [--scene b30]
       [--hud default|none|boxes.json] [--depth depth.npy] [--ref-shift hw|none|auto|DX,DY] [--out result.json] [--crops DIR]
@@ -15,7 +15,7 @@ All images: the same frame (one paused scene, one camera), 1280x720 (any size wo
 references that are already on the grid (the synthetic scene, selftest); 'auto' measures the offset per frame (ECC).
 The residual offset after the move is reported (ref_phase.residual_px); > 0.1 px means the reference is suspect.
 
---dir DIR: a hwcap static set, <tag>.png per capture of ONE paused frame (aa-r0 static/, aa-r1 static/ or static2/): ref = ss4, noaa = noaa, every
+--dir DIR: an (old hwcap) static set, <tag>.png per capture of ONE paused frame (aa-r0 static/, aa-r1 static/ or static2/): ref = ss4, noaa = noaa, every
 other tag is a candidate; <tag>_rN.png is a repeat of <tag> (noaa_r1 / noaa_r2 / noaa_r3 -> --noaa-rep, ss4_r1 -> --ref-rep, penny_r1 -> a candidate
 repeat). A set without ss4 or noaa (the first aa-r1 r1static run: a reload does not reproduce a frame) is refused, never scored against another set's SS.
 
@@ -176,7 +176,7 @@ def crops(path, ref, noaa, cands, E, n=4, win=(48, 30), zoom=4):
 
 
 def load_set(d, ref='ss4', noaa='noaa'):
-    """a hwcap static directory -> (ref, [ref repeats], noaa, [noaa repeats], {cand: (img, [repeat imgs])}, names of the files used)"""
+    """an (old hwcap) static directory -> (ref, [ref repeats], noaa, [noaa repeats], {cand: (img, [repeat imgs])}, names of the files used)"""
     import glob, re
     tags = {}
     for f in sorted(glob.glob(os.path.join(d, '*.png'))):
@@ -196,7 +196,7 @@ def _imgs(spec):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--dir', help='a hwcap static set directory (ss4.png, noaa.png, <design>.png, *_rN.png repeats)')
+    ap.add_argument('--dir', help='an (old hwcap) static set directory (ss4.png, noaa.png, <design>.png, *_rN.png repeats)')
     ap.add_argument('--ref'); ap.add_argument('--ref-rep', action='append', default=[])
     ap.add_argument('--noaa'); ap.add_argument('--noaa-rep', action='append', default=[])
     ap.add_argument('--cand', action='append', default=[], help='NAME=PATH[+REPEAT...]')

@@ -3,7 +3,7 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="125282 bytes">122 KB</span> (includes alignment).
+Release cave: <span title="125285 bytes">122 KB</span> (includes alignment).
 
 ## Routines
 
@@ -76,7 +76,7 @@ More: [All module rules](../../../docs/modules/geaa.md).
 - sem_draw: 246 lines, 110 branches (threshold 120 lines / 20 branches)
 - sems_build: 146 lines, 59 branches (threshold 120 lines / 20 branches)
 - sb_frame: 116 lines, 75 branches (threshold 120 lines / 20 branches)
-- 52 buffers with unknown size
+- 55 buffers with unknown size
 - 10 rules with no check
 
 ## Technique

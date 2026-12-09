@@ -13,7 +13,7 @@ What it shows (python3 tools/aa_eval/seam_step.py):
     position, the measured LUT index error 0.039 px, S4's 0.035 px phase). A pixel whose centre is within that offset of the edge
     (d ~ 0: exactly where the aliased staircase steps and w is at its maximum 0.5) gets the WRONG SIDE from the hard LUT: it blends
     with its own side's neighbour = stays unblended, an isolated pixel 0.5 x contrast off, once per staircase step.
-  - LUT mode 1 (telem: `hw.py seam set mode=sigma v=-0.15`, a NEGATIVE sigma; se_lutfill): beta = Phi(d / sigma), alpha = w / max(beta, 1 - beta): the weight on the
+  - LUT mode 1 (telem: the old `hw.py seam set mode=sigma v=-0.15` (archived in #634 S9), a NEGATIVE sigma; se_lutfill): beta = Phi(d / sigma), alpha = w / max(beta, 1 - beta): the weight on the
     across-edge neighbour stays w whichever side the LUT believes near d = 0 (the rest goes to the own-side neighbour instead of the
     pixel itself). Same fetches, same shader: only the LUT's content changes.
 """
