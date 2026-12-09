@@ -23,6 +23,7 @@ func logLine(l MenuLog) string {
 func init() {
 	register(&Cmd{
 		Name:    "map",
+		Short:   "go to a level through the game's menus, or --direct",
 		Summary: "go to a level through the game's own menus (checked with the screen id), or --direct to load it at once",
 		Usage:   "xbx --ticket N map LEVEL [--diff D] [--look] [--direct]",
 		Help: `
@@ -45,7 +46,7 @@ Example:
   xbx --ticket 632 map a30 --look
   xbx --ticket 632 launch                  back to the main menu from a level
 
-Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down.`,
+Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			diff := fs.String("diff", "", "difficulty")
 			direct := fs.Bool("direct", false, "load the map at once, no menus")
@@ -59,6 +60,9 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				level, err := levelOf(pos[0])
 				if err != nil {
 					return c.Refuse("bad-map", err.Error(), nil)
+				}
+				if level == "ui" {
+					return c.Refuse("no-ui-load", "a direct load of the menu map leaves the bare background with no menu (#225, #579). To get back to the main menu use: xbx launch (map ui is refused before the console is touched)", nil)
 				}
 				d, err := diffOf(*diff)
 				if err != nil {
@@ -87,9 +91,6 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					return rc
 				}
 				defer s.Close()
-				if level == "ui" {
-					return c.Refuse("no-ui-load", "a direct load of the menu map leaves the bare background with no menu (#225, #579). To get back to the main menu use: xbx launch", nil)
-				}
 				if *direct {
 					r, err := s.DirectMap(level, d)
 					if err != nil {
@@ -152,7 +153,11 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				if err != nil {
 					if mf, ok := err.(*MenuFail); ok {
 						c.Detail = "menu stop " + mf.Why
-						return c.Fail(mf.Error())
+						msg := mf.Error()
+						if mf.Route == "carousel" {
+							msg += fmt.Sprintf("; a stale carousel start is the likely cause (xbx assumed it opened on %s; it opens on the level last played). Next: open the picture, read the highlighted level, run xbx map %s --from THAT_LEVEL", start, level)
+						}
+						return c.Fail(msg)
 					}
 					return c.Fatal(s, err)
 				}
@@ -164,7 +169,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					last, _, err = s.X.Status(s.Soon())
 					if err == nil {
 						if cerr := s.checkBoot(last.Boot, "the level load"); cerr != nil {
-							return c.Fail(cerr.Error())
+							return c.Fatal(s, cerr)
 						}
 					}
 					if err == nil && last.Map != "ui" && last.Map != "" && last.Ticks > 5 { // any level: a wrong one is reported below, not waited out
@@ -176,7 +181,13 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					writeMenuLast(last.Map) // what the carousel will open on next time
 				}
 				if last.Map != level {
-					return c.Fail(fmt.Sprintf("the menu route ended but the console's map is %q, not %q (waited %v)", last.Map, level, wait))
+					msg := fmt.Sprintf("the menu route ended but the console's map is %q, not %q (waited %v).", last.Map, level, wait)
+					if real := staleStart(levels, last.Map, cp); real != "" && real != start {
+						msg += fmt.Sprintf(" The carousel was not on %s: it opened on %s. Next: xbx map %s --from %s", start, real, level, real)
+					} else {
+						msg += fmt.Sprintf(" Next: xbx status --screen to see where the console is, then xbx map %s --from LEVEL_HIGHLIGHTED_ON_THE_SELECT_SCREEN (xbx shot shows it); if the console restarted, xbx crash ls", level)
+					}
+					return c.Fail(msg)
 				}
 				c.Detail = fmt.Sprintf("%s via menus %.1fs", level, time.Since(t0).Seconds())
 				fmt.Fprintf(&text, "map %s up through the menus in %.1f s (%d steps)\n", level, time.Since(t0).Seconds(), len(logs))
@@ -187,6 +198,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 	})
 	register(&Cmd{
 		Name:    "menu",
+		Short:   "show the screen id, or walk a menu route",
 		Summary: "which screen is up (the top widget's id), or walk a menu route from data/menus.tsv with each step checked",
 		Usage:   "xbx --ticket N menu [ROUTE] [--list] [--look]",
 		Help: `
@@ -200,7 +212,7 @@ Example:
   xbx --ticket 632 menu
   xbx --ticket 632 menu --list
 
-Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 console down.`,
+Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			list := fs.Bool("list", false, "list the routes")
 			look := fs.Bool("look", false, "a tiny picture after each step")

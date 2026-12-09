@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -311,18 +312,10 @@ func (m *mcpServer) send(r rpcResp) {
 	m.out.Write(append(b, '\n'))
 }
 
-// ticket is the server's --ticket / XBX_TICKET, else the ticket of whoever holds the seat now.
-func (m *mcpServer) ticket() string {
-	if m.c.Ticket != "" {
-		return m.c.Ticket
-	}
-	if env, err := realSeatEnv(); err == nil {
-		if cur, err := env.Read(); err == nil && cur != nil {
-			return cur.Ticket
-		}
-	}
-	return ""
-}
+// ticket is the server's --ticket / XBX_TICKET. There is no fallback to whoever holds the seat: the
+// seat holder's ticket would book one agent's console time to another's ticket (xbx mcp refuses to
+// start without one).
+func (m *mcpServer) ticket() string { return m.c.Ticket }
 
 func (m *mcpServer) serve(in io.Reader) {
 	sc := bufio.NewScanner(in)
@@ -409,6 +402,9 @@ func textBlock(s string) map[string]any { return map[string]any{"type": "text", 
 
 // call runs one tool: the command with --json, and a picture when it made one (or was asked to).
 func (m *mcpServer) call(t *mcpTool, a map[string]any) map[string]any {
+	if err := checkMCPArgs(t.Name, a); err != nil {
+		return map[string]any{"content": []any{textBlock(fmt.Sprintf("ticket %s: %s: %v", m.ticket(), t.Name, err))}, "isError": true}
+	}
 	argv, look, err := t.build(a)
 	if err != nil {
 		return map[string]any{"content": []any{textBlock(err.Error())}, "isError": true}
@@ -418,7 +414,13 @@ func (m *mcpServer) call(t *mcpTool, a map[string]any) map[string]any {
 	cc := &Ctx{Ticket: m.ticket(), Timeout: m.c.Timeout}
 	code, res, et := cc.sub(argv)
 	if code != 0 {
-		msg := fmt.Sprintf("xbx %s failed (exit %d): %s", strings.Join(argv, " "), code, et)
+		msg := fmt.Sprintf("ticket %s: xbx %s failed (exit %d): %s", m.ticket(), strings.Join(argv, " "), code, et)
+		if code == ExitCrashed {
+			msg += " (crashed: true; the game died and was relaunched: xbx crash ls, then crash pull --decode; do not retry in a loop)"
+		}
+		if bn, _ := res["boot_note"].(string); bn != "" {
+			msg += " (boot_note: " + bn + ")"
+		}
 		if code == ExitDown {
 			msg += " (the console is not answering: if it stays silent 60 s after a launch it is locked; do not retry in a loop)"
 		}
@@ -435,6 +437,7 @@ func (m *mcpServer) call(t *mcpTool, a map[string]any) map[string]any {
 		}
 	}
 	delete(res, "ok")
+	res["ticket"] = m.ticket()
 	b, _ := json.Marshal(res)
 	content := []any{textBlock(string(b))}
 	if path != "" {
@@ -445,4 +448,90 @@ func (m *mcpServer) call(t *mcpTool, a map[string]any) map[string]any {
 		}
 	}
 	return map[string]any{"content": content}
+}
+
+var mcpWordRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
+// checkMCPArgs validates a tool call before any command line is built: buttons against
+// data/pads.tsv, toggle and scene names against their tables and patterns, and no string argument
+// may start with "-" (it would be read as a flag, or as a global like --json, by the command line).
+func checkMCPArgs(tool string, a map[string]any) error {
+	for k, v := range a {
+		if s, ok := v.(string); ok && strings.HasPrefix(strings.TrimSpace(s), "-") {
+			return fmt.Errorf("argument %s=%q starts with \"-\": not accepted", k, s)
+		}
+		if l, ok := v.([]any); ok {
+			for _, e := range l {
+				if s := fmt.Sprint(e); strings.HasPrefix(strings.TrimSpace(s), "-") {
+					return fmt.Errorf("argument %s has an element %q starting with \"-\": not accepted", k, s)
+				}
+			}
+		}
+	}
+	if s := str(a, "buttons"); s != "" {
+		pm, err := loadPads()
+		if err != nil {
+			return err
+		}
+		for _, tok := range strings.Fields(s) {
+			for _, b := range splitButtons(tok) {
+				if _, ok := pm[strings.ToUpper(b)]; !ok {
+					return fmt.Errorf("no button %q (known: %s)", b, pm.names())
+				}
+			}
+		}
+	}
+	for _, k := range []string{"ls", "rs"} {
+		if _, err := parseStick(str(a, k)); err != nil {
+			return err
+		}
+	}
+	if s := str(a, "size"); s != "" && s != "tiny" && s != "half" && s != "full" {
+		return fmt.Errorf("size %q: want tiny, half or full", s)
+	}
+	if n, ok := num(a, "port"); a["port"] != nil && (!ok || n < 0 || n > 3) {
+		return fmt.Errorf("port %v: want 0 to 3", a["port"])
+	}
+	for _, k := range []string{"hold", "wait", "frames"} {
+		if a[k] != nil {
+			if n, ok := num(a, k); !ok || n < 0 {
+				return fmt.Errorf("%s %v: want a number of frames, 0 or more", k, a[k])
+			}
+		}
+	}
+	switch tool {
+	case "toggle":
+		ts, err := loadToggles()
+		if err != nil {
+			return err
+		}
+		found := false
+		var names []string
+		for _, t := range ts {
+			names = append(names, t.Name)
+			found = found || t.Name == str(a, "name")
+		}
+		if !found {
+			return fmt.Errorf("no toggle %q (known: %s)", str(a, "name"), strings.Join(names, " "))
+		}
+		if act := str(a, "action"); act != "on" && act != "off" && act != "show" {
+			return fmt.Errorf("action %q: want on, off or show", act)
+		}
+	case "scene":
+		if n := str(a, "name"); n != "" && !sceneNameRe.MatchString(n) {
+			return fmt.Errorf("scene name %q: letters, digits, _ and - only (1 to 32)", n)
+		}
+		if l := str(a, "level"); l != "" && !levelRe.MatchString(l) {
+			return fmt.Errorf("level %q: want a level name such as a30", l)
+		}
+	case "map":
+		if l := str(a, "level"); !levelRe.MatchString(l) {
+			return fmt.Errorf("level %q: want a level name such as a30", l)
+		}
+	case "menu":
+		if r := str(a, "route"); r != "" && !mcpWordRe.MatchString(r) {
+			return fmt.Errorf("route %q: want a route name of data/menus.tsv", r)
+		}
+	}
+	return nil
 }

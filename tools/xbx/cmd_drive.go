@@ -160,6 +160,7 @@ turns right). See: xbx help play.`
 func init() {
 	register(&Cmd{
 		Name:    "press",
+		Short:   "press pad buttons one after another",
 		Summary: "press buttons on the console's pad (each argument is one press, held --hold frames), optionally look after",
 		Usage:   "xbx --ticket N press BUTTONS... [--hold N] [--gap N] [--port N] [--shot SIZE]",
 		Help: `
@@ -170,7 +171,7 @@ last release and prints the PNG path.` + padHelp + `
 Example:
   xbx --ticket 632 press DOWN DOWN A --shot tiny
 
-Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no seat); 3 console down.`,
+Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(fs, false)
 			gap := fs.Int("gap", -1, "Presents between two presses (default: data/timings.tsv press_gap_frames)")
@@ -243,6 +244,7 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 	})
 	register(&Cmd{
 		Name:    "pad",
+		Short:   "hold buttons or sticks for N frames",
 		Summary: "hold buttons and/or sticks for N frames (walk, turn, aim), optionally look after",
 		Usage:   "xbx --ticket N pad [BUTTONS] [--ls X,Y] [--rs X,Y] [--for N] [--port N] [--no-wait] [--shot SIZE]",
 		Help: `
@@ -255,7 +257,7 @@ Example:
   xbx --ticket 632 pad --rs 1,0 --for 20 --shot tiny  turn right, then look
   xbx --ticket 632 pad FIRE --for 30                 fire for half a second
 
-Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or stick, no seat); 3 console down.`,
+Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or stick, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(fs, true)
 			hold := fs.Int("for", 0, "Presents (frames) to hold")
@@ -274,6 +276,7 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or st
 	})
 	register(&Cmd{
 		Name:    "shot",
+		Short:   "take a screenshot as a PNG on the PC",
 		Summary: "a picture of the console's screen, saved as a PNG on the PC (tiny 320x180 by default)",
 		Usage:   "xbx --ticket N shot [--size tiny|half|full] [--name FILE]",
 		Help: `
@@ -288,7 +291,7 @@ Example:
   xbx --ticket 632 shot
   xbx --ticket 632 shot --size half --name a30_cliff_check
 
-Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat); 3 console down.`,
+Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(flag.NewFlagSet("shot", flag.ContinueOnError), true) // the input flags are not offered; the pointers stay valid
 			fs.StringVar(f.size, "size", "tiny", "picture size: tiny 320x180, half 640x360, full 1280x720")
@@ -306,6 +309,7 @@ Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat
 	})
 	register(&Cmd{
 		Name:    "step",
+		Short:   "press, wait N frames, take a shot in one call",
 		Summary: "one live round trip: press, wait N frames, shot; prints the PNG path (0.4 s plus the frames)",
 		Usage:   "xbx --ticket N step [BUTTONS] [--ls X,Y] [--rs X,Y] [--hold N] [--wait N] [--size tiny|half|full]",
 		Help: `
@@ -317,7 +321,7 @@ Example:
   xbx --ticket 632 step DOWN
   xbx --ticket 632 step --ls 0,1 --hold 60 --wait 5       walk forward a second, look
 
-Exit codes: 0 done; 1 the console refused or failed; 2 refused; 3 console down.`,
+Exit codes: 0 done; 1 the console refused or failed; 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(fs, true)
 			return func(c *Ctx, pos []string) int { return runStep(c, f, pos, false, true, true) }

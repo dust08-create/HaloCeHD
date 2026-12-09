@@ -275,6 +275,7 @@ func (e *cmdEnv) image(tag string, seed int64, flavour string, telem bool) []byt
 	os.WriteFile(filepath.Join(e.builds, tag+".xbe"), img, 0o644)
 	meta, _ := json.Marshal(map[string]any{"tag": tag, "dirty": false, "flags": map[string]any{"telem": telem, "agent": telem, "flavour": flavour}})
 	os.WriteFile(filepath.Join(e.builds, tag+".json"), meta, 0o644)
+	os.WriteFile(filepath.Join(e.builds, tag+".nm"), []byte("00417000 T main_"+tag+"\n"), 0o644)
 	return img
 }
 

@@ -10,6 +10,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "poke",
+		Short:   "write console memory by address or symbol",
 		Summary: "write console memory, raw or by symbol, several targets in one call; --code for code bytes",
 		Usage:   "xbx --ticket N poke [--code] SPEC=TYPE:VALUE...",
 		Help: `

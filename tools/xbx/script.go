@@ -103,12 +103,13 @@ type StepLog struct {
 
 // RunSummary is the result of a script.
 type RunSummary struct {
-	OK     bool      `json:"ok"`
-	Script string    `json:"script"`
-	Steps  []StepLog `json:"steps"`
-	Looks  []string  `json:"looks"`
-	WallS  float64   `json:"wall_s"`
-	Failed int       `json:"failed_step,omitempty"`
+	OK      bool      `json:"ok"`
+	Script  string    `json:"script"`
+	Steps   []StepLog `json:"steps"`
+	Looks   []string  `json:"looks"`
+	WallS   float64   `json:"wall_s"`
+	Failed  int       `json:"failed_step,omitempty"`
+	Crashed bool      `json:"crashed,omitempty"`
 }
 
 func (r RunSummary) text() string {
@@ -207,6 +208,9 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 	step := 0
 	fail := func(sl StepLog) {
 		sum.OK = false
+		if sl.Code == ExitCrashed {
+			sum.Crashed = true
+		}
 		if sum.Failed == 0 {
 			sum.Failed = sl.Step
 		}
@@ -235,13 +239,13 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 				sl.Code, sl.Detail = code, et
 				break
 			}
-			hz := 60
-			if t, err := loadTimings(); err == nil {
-				if v, err := t.Int("present_hz"); err == nil {
-					hz = v
-				}
+			if n < 0 {
+				sl.Code, sl.Detail = ExitRefused, "wait N: N is a number of console frames (0 or more)"
+				break
 			}
-			time.Sleep(time.Duration(n) * time.Second / time.Duration(hz))
+			if n > 0 {
+				sl.Code, sl.Detail = c.waitFrames(n)
+			}
 		case "sleep":
 			d, err := time.ParseDuration(strings.Join(a[1:], ""))
 			if len(a) != 2 || err != nil || d < 0 || d > time.Minute {
@@ -318,4 +322,25 @@ func (c *Ctx) expect(a []string) (int, string) {
 		return ExitFailed, fmt.Sprintf("expected %s %q, the console shows %q", a[0], a[1], got)
 	}
 	return 0, ""
+}
+
+// waitFrames waits N console frames: it reads the console's Present counter (status) and waits on
+// the console until the counter has advanced by N, so a slow or stalled console waits longer and
+// the count is the console's, not the PC clock's. A console that stops ticking fails the wait.
+func (c *Ctx) waitFrames(n int) (code int, et string) {
+	code, res, et := c.sub([]string{"status"})
+	if code != 0 {
+		return code, et
+	}
+	st, _ := res["status"].(map[string]any)
+	p, ok := st["presents"].(float64)
+	if !ok {
+		return ExitFailed, "wait N: the status reply has no presents counter"
+	}
+	cc := *c
+	if need := time.Duration(n)*time.Second/60*2 + 20*time.Second; cc.Timeout < need {
+		cc.Timeout = need
+	}
+	code, _, et = cc.sub([]string{"wait", fmt.Sprintf("presents>=%d", uint32(p)+uint32(n))})
+	return code, et
 }

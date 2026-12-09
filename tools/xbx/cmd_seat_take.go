@@ -10,6 +10,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "seat take",
+		Short:   "take the single console seat",
 		Summary: "take the single console seat (refuses at once if someone holds it)",
 		Usage:   "xbx --ticket N seat take [--holder NAME] [--ttl-min M] [--pid PID]",
 		Help: `

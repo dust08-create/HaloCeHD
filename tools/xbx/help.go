@@ -23,6 +23,7 @@ var surfaceGroups = []helpGroup{
 	{"input and pictures", []string{"press", "pad", "shot", "step", "queue"}},
 	{"scenes and maps", []string{"scene ls", "scene load", "scene save", "map", "menu"}},
 	{"scripts", []string{"run", "replay"}},
+	{"crash and telemetry", []string{"crash ls", "crash pull", "crash decode", "telem ls", "telem pull", "telem tail"}},
 	{"mcp", []string{"mcp"}},
 }
 
@@ -33,27 +34,11 @@ const verifyHelp = `how to verify things
   bookmark  xbx scene save a30_cliff --note "where and why": reload it any time with scene load
   then open the PNG path the command printed (Read tool or an image viewer)`
 
-func shortSummary(s string) string {
-	for _, sep := range []string{"; ", " (", ", or ", ": "} {
-		if i := strings.Index(s, sep); i > 20 {
-			s = s[:i]
-		}
-	}
-	if len(s) > 78 {
-		if i := strings.LastIndex(s[:75], " "); i > 40 {
-			s = s[:i]
-		} else {
-			s = s[:75]
-		}
-	}
-	return s
-}
-
 // printSurface is `xbx help` with no command.
 func printSurface(w io.Writer) {
 	fmt.Fprintln(w, "xbx - drive the Halo720 console from the PC. One command per call, no daemon. xbx help COMMAND, or COMMAND --help, gives the details.")
 	fmt.Fprintln(w, "State: agent/ (seat.lock, xbx.log.tsv, one line per command); tunables and tables: tools/xbx/data/*.tsv.")
-	fmt.Fprintln(w, "Global flags: --ticket N (or env XBX_TICKET), --json, --timeout D. Exit: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down.")
+	fmt.Fprintln(w, "Global flags: --ticket N (or env XBX_TICKET), --json, --timeout D. Exit: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down, 4 the game CRASHED (JSON: crashed true; see xbx crash ls).")
 	used := map[string]bool{}
 	for _, g := range surfaceGroups {
 		fmt.Fprintf(w, "\n%s\n", g.Title)
@@ -63,7 +48,7 @@ func printSurface(w io.Writer) {
 				continue
 			}
 			used[n] = true
-			fmt.Fprintf(w, "  %-12s %s\n", n, shortSummary(c.Summary))
+			fmt.Fprintf(w, "  %-13s %s\n", n, c.Short)
 		}
 	}
 	var rest []string
@@ -76,7 +61,7 @@ func printSurface(w io.Writer) {
 		sort.Strings(rest)
 		fmt.Fprintln(w, "\nother")
 		for _, n := range rest {
-			fmt.Fprintf(w, "  %-12s %s\n", n, shortSummary(registry[n].Summary))
+			fmt.Fprintf(w, "  %-13s %s\n", n, registry[n].Short)
 		}
 	}
 	fmt.Fprintf(w, "\n%s\n\nxbx help play: the play card (controls, walking, cheats, bookmarks, the way to a level).\n", verifyHelp)

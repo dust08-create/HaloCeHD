@@ -44,8 +44,8 @@ func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay 
 		return ExitOK
 	}
 	last := sum.Steps[len(sum.Steps)-1]
-	if last.Code == ExitDown {
-		return ExitDown
+	if last.Code == ExitDown || last.Code == ExitCrashed {
+		return last.Code
 	}
 	return ExitFailed
 }
@@ -68,6 +68,7 @@ every step and the look paths: open two or three of them to confirm the script f
 func init() {
 	register(&Cmd{
 		Name:    "run",
+		Short:   "run a script of xbx command lines",
 		Summary: "run a script of xbx command lines in one process; look steps save pictures, the summary lists their paths",
 		Usage:   "xbx --ticket N run SCRIPT [--look-every N] [--size S] [--keep-going]",
 		Help: `
@@ -79,7 +80,7 @@ Example:
   xbx --ticket 632 run tools/xbx/scripts/camo.xbx
   xbx --ticket 632 run tools/xbx/scripts/menu_a30.xbx --look-every 3
 
-Exit codes: 0 every step ok; 1 a step failed (the run stopped); 2 refused (no script, bad script); 3 console down.`,
+Exit codes: 0 every step ok; 1 a step failed (the run stopped); 2 refused (no script, bad script); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			every := fs.Int("look-every", 0, "a picture after every Nth step")
 			keep := fs.Bool("keep-going", false, "do not stop at a failed step")
@@ -89,6 +90,7 @@ Exit codes: 0 every step ok; 1 a step failed (the run stopped); 2 refused (no sc
 	})
 	register(&Cmd{
 		Name:    "replay",
+		Short:   "run a script and look after every step",
 		Summary: "run a script and look after every step: the check that a recorded flow still goes the same way",
 		Usage:   "xbx --ticket N replay SCRIPT [--look-every N] [--size S] [--keep-going]",
 		Help: `

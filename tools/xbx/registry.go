@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -16,6 +17,7 @@ const (
 	ExitFailed  = 1 // tried and failed
 	ExitRefused = 2 // refused, nothing was sent to the console
 	ExitDown    = 3 // the console did not answer
+	ExitCrashed = 4 // the game crashed and the console relaunched it while xbx was waiting (JSON: crashed true)
 )
 
 // Ctx is what a command gets from the dispatcher.
@@ -32,6 +34,7 @@ type Ctx struct {
 // Cmd is one command: one file registers one of these from init().
 type Cmd struct {
 	Name    string // "seat take"
+	Short   string // one complete short phrase for the `xbx help` screen (no truncation anywhere)
 	Summary string // one line for the command list
 	Usage   string // "xbx seat take [flags]"
 	Help    string // what it does, arguments, an example, exit codes
@@ -64,15 +67,40 @@ func (c *Ctx) Printf(format string, a ...any) { fmt.Fprintf(c.Out, format, a...)
 // Errorf writes to stderr.
 func (c *Ctx) Errorf(format string, a ...any) { fmt.Fprintf(c.Err, format, a...) }
 
-// Emit prints v as one JSON object with --json, else the text.
+// withBootNote adds "boot_note" to a JSON object (every --json result carries it when the console
+// restarted since xbx last looked; a non-object value is left alone).
+func withBootNote(b []byte, note string) []byte {
+	if note == "" || len(b) < 2 || b[0] != '{' {
+		return b
+	}
+	nb, _ := json.Marshal(note)
+	var out bytes.Buffer
+	out.Write(bytes.TrimRight(b[:len(b)-1], " \t\r\n"))
+	if !bytes.HasSuffix(out.Bytes(), []byte("{")) {
+		out.WriteByte(',')
+	}
+	out.WriteString(`"boot_note":`)
+	out.Write(nb)
+	out.WriteByte('}')
+	return out.Bytes()
+}
+
+// Emit prints v as one JSON object with --json, else the text. The JSON carries boot_note when the
+// console restarted since xbx last looked.
 func (c *Ctx) Emit(v any, text string) {
 	if c.JSON {
-		b, err := json.MarshalIndent(v, "", "  ")
+		b, err := json.Marshal(v)
 		if err != nil {
 			fmt.Fprintf(c.Err, "xbx: json: %v\n", err)
 			return
 		}
-		fmt.Fprintf(c.Out, "%s\n", b)
+		b = withBootNote(b, c.BootNote)
+		var ind bytes.Buffer
+		if json.Indent(&ind, b, "", "  ") != nil {
+			ind.Reset()
+			ind.Write(b)
+		}
+		fmt.Fprintf(c.Out, "%s\n", ind.Bytes())
 		return
 	}
 	fmt.Fprint(c.Out, text)
@@ -95,14 +123,29 @@ func (c *Ctx) Refuse(code, msg string, extra map[string]any) int {
 	return ExitRefused
 }
 
-// Fail reports a failure (exit 1).
+// Fail reports a failure (exit 1), or a crash (exit 4, JSON crashed true) when the message is the
+// CRASHED + relaunched text: a crash is its own signal, never a plain failure.
 func (c *Ctx) Fail(msg string) int {
+	if strings.Contains(msg, crashedMarker) {
+		return c.Crashed(msg)
+	}
 	if c.JSON {
 		c.Emit(map[string]any{"ok": false, "error": msg}, "")
 	} else {
 		fmt.Fprintf(c.Err, "xbx: %s\n", msg)
 	}
 	return ExitFailed
+}
+
+// Crashed reports that the game crashed and the console relaunched it (exit 4).
+func (c *Ctx) Crashed(msg string) int {
+	c.Detail = "CRASHED"
+	if c.JSON {
+		c.Emit(map[string]any{"ok": false, "crashed": true, "error": msg}, "")
+	} else {
+		fmt.Fprintf(c.Err, "xbx: %s\n", msg)
+	}
+	return ExitCrashed
 }
 
 // parseIntermixed parses flags that may come before, between or after positional arguments.

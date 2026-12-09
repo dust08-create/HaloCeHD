@@ -196,7 +196,11 @@ func TestCmdScenes(t *testing.T) {
 	if last := fq.Scenes[len(fq.Scenes)-1]; last.A != 'S' || cstrAt(last.D, 0) != "a30_cliff" {
 		t.Fatalf("%+v", last)
 	}
-	b, _ := os.ReadFile(filepath.Join(dd, "scenes.tsv"))
+	tracked, _ := os.ReadFile(filepath.Join(dd, "scenes.tsv"))
+	if strings.Contains(string(tracked), "\na30_cliff\t") {
+		t.Fatalf("scene save must not touch the tracked data/scenes.tsv:\n%s", tracked)
+	}
+	b, _ := os.ReadFile(filepath.Join(os.Getenv("XBX_AGENT"), "scenes.local.tsv"))
 	if !strings.Contains(string(b), "a30_cliff\ta30\tlevels\\a30\\a30\t2\tthe cliff above the bridge\n") {
 		t.Fatalf("sidecar row missing or malformed:\n%s", b)
 	}
@@ -488,7 +492,7 @@ func TestWalkReportsCrash(t *testing.T) {
 		}
 	}
 	code, _, errs := e.run("map", "a30", "--from", "a30")
-	if code != 1 || !strings.Contains(errs, "CRASHED + relaunched") || !strings.Contains(errs, "xbx crash ls") || strings.Contains(errs, "did not change as expected") {
+	if code != ExitCrashed || !strings.Contains(errs, "CRASHED + relaunched") || !strings.Contains(errs, "xbx crash ls") || strings.Contains(errs, "did not change as expected") {
 		t.Fatalf("a boot id change mid-walk must be reported as a crash, not a back-out: %d %q", code, errs)
 	}
 	// the next command names the restart it was not told about

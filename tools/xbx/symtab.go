@@ -185,11 +185,11 @@ func loadSymTab(tag string) (*SymTab, error) {
 	}
 	t := &SymTab{Tag: tag}
 	got := 0
-	if err := scanFile(filepath.Join(bd, tag+".nm"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseNM(sc)...); return sc.Err() }); err == nil {
+	if err := scanFile(symFile(bd, tag, ".nm"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseNM(sc)...); return sc.Err() }); err == nil {
 		t.Sources = append(t.Sources, tag+".nm")
 		got++
 	}
-	if err := scanFile(filepath.Join(bd, tag+".map"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseMap(sc)...); return sc.Err() }); err == nil {
+	if err := scanFile(symFile(bd, tag, ".map"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseMap(sc)...); return sc.Err() }); err == nil {
 		t.Sources = append(t.Sources, tag+".map")
 		got++
 	}
@@ -209,4 +209,59 @@ func loadSymTab(tag string) (*SymTab, error) {
 	}
 	t.finish()
 	return t, nil
+}
+
+// symsDir is the durable per-tag symbol folder (agent/syms/<tag>/): a deploy copies the build's
+// .nm and .map there, so crash decode and symbol peeks work for every deployed tag even after
+// builds/ is cleaned.
+func symsDir(tag string) (string, error) {
+	a, err := agentDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(a, "syms", tag), nil
+}
+
+// symFile is the file to read for a tag: the durable copy when it exists, else builds/<tag><ext>.
+func symFile(buildsDir, tag, ext string) string {
+	if d, err := symsDir(tag); err == nil {
+		p := filepath.Join(d, tag+ext)
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return filepath.Join(buildsDir, tag+ext)
+}
+
+// keepSymbols copies builds/<fileTag>.nm and .map to agent/syms/<tag>/<tag>.* for the file's tag
+// and the tag the image reports. It refuses when neither file exists.
+func keepSymbols(bd, fileTag string, tags ...string) error {
+	var have []string
+	for _, ext := range []string{".nm", ".map"} {
+		if _, err := os.Stat(filepath.Join(bd, fileTag+ext)); err == nil {
+			have = append(have, ext)
+		}
+	}
+	if len(have) == 0 {
+		return fmt.Errorf("no builds/%s.nm or builds/%s.map in %s: a deployed build without symbols cannot be decoded after a crash (build it with the build tool, which writes them)", fileTag, fileTag, bd)
+	}
+	for _, tag := range append([]string{fileTag}, tags...) {
+		d, err := symsDir(tag)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+		for _, ext := range have {
+			b, err := os.ReadFile(filepath.Join(bd, fileTag+ext))
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(d, tag+ext), b, 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

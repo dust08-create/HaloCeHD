@@ -298,6 +298,7 @@ func newestCrashDir() (string, error) {
 func init() {
 	register(&Cmd{
 		Name:    "crash ls",
+		Short:   "list crash reports and the boot guard counters",
 		Summary: "list the crash reports on the console's disk and show its boot guard and crash counters",
 		Usage:   "xbx --ticket N crash ls",
 		Help: `
@@ -375,6 +376,7 @@ Exit codes: 0 listed; 1 failed; 2 refused (no seat); 3 console down.`,
 
 	register(&Cmd{
 		Name:    "crash pull",
+		Short:   "download the crash logs from the console, optionally decode",
 		Summary: "download crash.log and the crashes folder from the console, optionally decode them",
 		Usage:   "xbx --ticket N crash pull [--out DIR] [--decode]",
 		Help: `
@@ -459,6 +461,7 @@ Exit codes: 0 pulled (also when the console has no crash files); 1 failed; 2 ref
 
 	register(&Cmd{
 		Name:    "crash decode",
+		Short:   "decode crash reports and name the crash site",
 		Summary: "decode crash reports (a crash.log, a report file or a pulled folder) and name the crash site",
 		Usage:   "xbx crash decode [--tag TAG] [FILE|DIR...]",
 		Help: `

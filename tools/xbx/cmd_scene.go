@@ -13,6 +13,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "scene ls",
+		Short:   "list the saved scenes with level and note",
 		Summary: "list the scene library: name, level, difficulty, a one-line note (--console also checks the console's disk)",
 		Usage:   "xbx scene ls [--level L] [--console]",
 		Help: `
@@ -90,6 +91,7 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 	})
 	register(&Cmd{
 		Name:    "scene load",
+		Short:   "jump to a saved scene",
 		Summary: "load a saved scene: the full game state of that spot (loads its level first when needed)",
 		Usage:   "xbx --ticket N scene load NAME [--map LEVEL] [--diff D]",
 		Help: `
@@ -102,7 +104,7 @@ the console loads the level first when it is not the current one. Waits for the 
 Example:
   xbx --ticket 632 scene load a30_cliff
 
-Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, no seat); 3 console down.`,
+Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			mp := fs.String("map", "", "level of the scene when it has no row")
 			diff := fs.String("diff", "", "difficulty: easy, normal, hard, legendary (default: the row's, else unchanged)")
@@ -166,19 +168,20 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 	})
 	register(&Cmd{
 		Name:    "scene save",
+		Short:   "bookmark the current spot as a scene",
 		Summary: "bookmark the running level's full state as a scene, with a note (the way to mark a benchmark spot)",
 		Usage:   "xbx --ticket N scene save NAME [--note TEXT]",
 		Help: `
 Saves the game state of the running level (Halo's core save, then a copy to D:\scene_NAME.bin) and adds
-or updates the row of data/scenes.tsv (name, level, map, difficulty, note). Name it <level>_<zone or
-encounter> (a30_cliff): a name that does not start with the running level gets a warning. Commit the
-changed scenes.tsv so the next agent finds the bookmark; the .bin stays on the console.
+or updates the row of agent/scenes.local.tsv (local and untracked, so the checkout stays clean; name, level, map, difficulty, note). Name it <level>_<zone or
+encounter> (a30_cliff): a name that does not start with the running level gets a warning. A scene worth
+keeping for everyone is moved into data/scenes.tsv by the PM; the .bin stays on the console.
 Needs a level to be running (not the menu).
 
 Example:
   xbx --ticket 632 scene save a30_cliff --note "the cliff above the first bridge, looking at the sun"
 
-Exit codes: 0 saved; 1 the console failed the save (not in a level, core save busy); 2 refused; 3 console down.`,
+Exit codes: 0 saved; 1 the console failed the save (not in a level, core save busy); 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			note := fs.String("note", "", "one-line note: where this is and why it is worth coming back to")
 			bind := fs.String("bind", "", "PC adapter address")
@@ -216,20 +219,24 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 				if err != nil {
 					return c.Fatal(s, err)
 				}
-				rows, err := loadScenes()
+				all, err := loadScenes()
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				rows, err := loadLocalScenes()
 				if err != nil {
 					return c.Fail(err.Error())
 				}
 				row := SceneRow{Name: name, Level: st.Map, Map: mapPathOf(st.Map), Diff: diff, Note: *note}
-				if old, ok := findScene(rows, name); ok && *note == "" {
+				if old, ok := findScene(all, name); ok && *note == "" {
 					row.Note = old.Note
 				}
-				if err := saveScenes(upsertScene(rows, row)); err != nil {
-					return c.Fail("the scene is saved on the console but data/scenes.tsv could not be written: " + err.Error())
+				if err := saveLocalScenes(upsertScene(rows, row)); err != nil {
+					return c.Fail("the scene is saved on the console but agent/scenes.local.tsv could not be written: " + err.Error())
 				}
 				c.Detail = fmt.Sprintf("%s level %s %.1fs", name, st.Map, r.Wall)
 				c.Emit(map[string]any{"ok": true, "scene": name, "level": st.Map, "wall_s": r.Wall, "console_ms": r.Millis, "warning": strings.TrimSpace(warn)},
-					fmt.Sprintf("%sscene %s saved (level %s) in %.1f s; row written to data/scenes.tsv: commit it\n", warn, name, st.Map, r.Wall))
+					fmt.Sprintf("%sscene %s saved (level %s) in %.1f s; row written to agent/scenes.local.tsv (local, untracked: the checkout stays clean)\n", warn, name, st.Map, r.Wall))
 				return ExitOK
 			}
 		},

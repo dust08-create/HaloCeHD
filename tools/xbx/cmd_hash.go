@@ -9,6 +9,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "hash",
+		Short:   "crc32 and size of console files",
 		Summary: "crc32 and size of files on the console, optionally compared with local files",
 		Usage:   "xbx --ticket N hash [--against LOCALFILE] PATH...",
 		Help: `

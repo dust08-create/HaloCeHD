@@ -19,6 +19,9 @@ type CrashedErr struct {
 	During   string
 }
 
+// crashedMarker starts every CrashedErr message; Ctx.Fail turns a message with it into exit 4.
+const crashedMarker = "CRASHED + relaunched"
+
 func (e *CrashedErr) Error() string {
 	return fmt.Sprintf("CRASHED + relaunched: the console's boot id changed from %08x to %08x during %s. This is not a back-out to the menu: the game died and the crash catcher restarted it. See: xbx crash ls, then xbx crash pull --decode", e.Was, e.Now, e.During)
 }

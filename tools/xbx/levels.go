@@ -79,3 +79,23 @@ func writeMenuLast(level string) {
 		os.WriteFile(p, b, 0o644)
 	}
 }
+
+// staleStart works out where the carousel really opened, from the level the walk ended up in: it
+// opened on the level that is `presses` away from got (RIGHT = +1, LEFT = -1). That level is what
+// `--from` should have said. "" when got is not a carousel level.
+func staleStart(levels []string, got string, presses []string) string {
+	g := indexOf(levels, got)
+	if g < 0 || len(levels) == 0 {
+		return ""
+	}
+	d := 0
+	for _, p := range presses {
+		if p == "RIGHT" {
+			d++
+		} else if p == "LEFT" {
+			d--
+		}
+	}
+	n := len(levels)
+	return levels[((g-d)%n+n)%n]
+}

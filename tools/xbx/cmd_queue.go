@@ -8,6 +8,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "queue",
+		Short:   "show or flush the console's frame queue",
 		Summary: "the console's frame queue: depth, running scene or map job, last results; --flush drops what waits",
 		Usage:   "xbx --ticket N queue [--flush]",
 		Help: `

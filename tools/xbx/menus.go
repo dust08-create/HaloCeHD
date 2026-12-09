@@ -109,6 +109,11 @@ func (e *MenuFail) Error() string {
 	if e.Look != "" {
 		m += "; picture of it: " + e.Look
 	}
+	if e.Why == "not on the screen the step starts from" {
+		m += ". Next: xbx status --screen shows where the console is; from the main menu retry the route, from anywhere else xbx launch first (then xbx menu to confirm the_main_menu)"
+	} else {
+		m += ". Next: open the picture and compare it with the wanted screen; if the screen id did not change the press was dropped: xbx step A (or the right button) and look, then retry the route; if the console restarted, xbx crash ls"
+	}
 	return m
 }
 

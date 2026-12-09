@@ -9,6 +9,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "ls",
+		Short:   "list a folder on the console disk",
 		Summary: "list a folder on the console's disk (D:), optionally with everything below it",
 		Usage:   "xbx --ticket N ls [-R] [PATH]",
 		Help: `

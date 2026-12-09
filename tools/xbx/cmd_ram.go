@@ -15,6 +15,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "ram",
+		Short:   "capture console memory to a file",
 		Summary: "capture console memory to a file with pipelined peeks (ADDR LEN)",
 		Usage:   "xbx --ticket N ram [--out FILE] ADDR LEN",
 		Help: `

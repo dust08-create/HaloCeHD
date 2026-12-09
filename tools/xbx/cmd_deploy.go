@@ -63,6 +63,9 @@ func resolveImage(tag string, allowDirty bool) (*deployImage, error) {
 	if img.Size < 1<<20 {
 		return nil, fmt.Errorf("%s is only %d bytes: not a build", img.Path, img.Size)
 	}
+	if err := keepSymbols(bd, tag, img.Console); err != nil {
+		return nil, err
+	}
 	return img, nil
 }
 
@@ -81,6 +84,7 @@ func allDigitsOrWord(s string) bool {
 func init() {
 	register(&Cmd{
 		Name:    "deploy",
+		Short:   "trial-boot a build, hold it healthy, promote it to dev.xbe",
 		Summary: "trial-deploy a build: put it as test.xbe (+ini), launch it, tagged hello, health hold, then rename to dev.xbe; resumable",
 		Usage:   "xbx --ticket N deploy [--ini FILE] [--hold D] [--force] [--allow-dirty] TAG",
 		Help: `

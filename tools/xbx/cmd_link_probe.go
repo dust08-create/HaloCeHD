@@ -12,6 +12,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "link probe",
+		Short:   "measure link loss and round-trip time",
 		Summary: "measure the PC-console link with the old telem ping (UDP 7720): loss per direction, RTT spread, silences",
 		Usage:   "xbx link probe [--duration D] [--interval D] [--dest IP] [--unicast] [--bind IP]",
 		Help: `
