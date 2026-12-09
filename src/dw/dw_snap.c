@@ -37,7 +37,7 @@
 #define SN_DONE   0xC0DE5A17u                              /* the "complete" mark (header state word) */
 extern u32 hg_hold;
 extern u32 g_loading_override;
-u32 dwsn_period, dwsn_cmd, dwsn_simd;
+u32 dwsn_period, dwsn_cmd, dwsn_simd = 1;
 u32 dwsn_r[32];
 u32 dw_snap_sw;                                            /* asm reads it right after dw_snap_cs: 1 = the D: write is skipped */
 static u32 sn_swal, sn_st, sn_want, sn_mode, sn_hooked, sn_adm, sn_seq, sn_nslot;
@@ -126,14 +126,15 @@ static u32 sn_admit(void)
 static void sn_copy(u8 *d, const u8 *s, u32 n)
 {
     if (dwsn_simd == 1u) {
-        u32 i;
+        u32 i; u8 xs[80]; u8 *sv = (u8 *)(((u32)xs + 15u) & ~15u);   /* xmm0-3 kept: the call site is Halo's main loop */
+        __asm__ volatile("movups %%xmm0, (%0)\n\tmovups %%xmm1, 16(%0)\n\tmovups %%xmm2, 32(%0)\n\tmovups %%xmm3, 48(%0)" :: "r"(sv) : "memory");
         for (i = 0; i < n; i += 64u) {
             __asm__ volatile("prefetchnta 256(%0)\n\t"
                              "movups (%0), %%xmm0\n\tmovups 16(%0), %%xmm1\n\tmovups 32(%0), %%xmm2\n\tmovups 48(%0), %%xmm3\n\t"
                              "movntps %%xmm0, (%1)\n\tmovntps %%xmm1, 16(%1)\n\tmovntps %%xmm2, 32(%1)\n\tmovntps %%xmm3, 48(%1)"
                              :: "r"(s + i), "r"(d + i) : "memory", "xmm0", "xmm1", "xmm2", "xmm3");
         }
-        __asm__ volatile("sfence" ::: "memory");
+        __asm__ volatile("sfence\n\tmovups (%0), %%xmm0\n\tmovups 16(%0), %%xmm1\n\tmovups 32(%0), %%xmm2\n\tmovups 48(%0), %%xmm3" :: "r"(sv) : "memory", "xmm0", "xmm1", "xmm2", "xmm3");
     } else {
         u32 c = n >> 2;
         __asm__ volatile("cld; rep movsl" : "+D"(d), "+S"(s), "+c"(c) :: "memory", "cc");
@@ -169,7 +170,7 @@ static void sn_open_slot(void)
     u32 k; u32 at[2] = { 0, 0 };
     sn_slot = sn_sl_seq[0] <= sn_sl_seq[1] ? 0u : 1u;      /* the older generation (a missing / invalid one has seq 0) */
     k = sn_path(sn_slot);
-    if (fx_open(sn_pb, k, &sn_h, 0x40100000u, 3 /* FILE_OPEN_IF: never truncated, written in place */, 0x60, 0x80) < 0) { sn_fail(5); return; }
+    if (fx_open(sn_pb, k, &sn_h, 0xC0100000u /* + read attributes: the size query */, 3 /* FILE_OPEN_IF: never truncated, written in place */, 0x60, 0x80) < 0) { sn_fail(5); return; }
     sn_seq++; sn_sl_seq[sn_slot] = 0; sn_sl_ok[sn_slot] = 0;
     sn_hdr_fill(pg, 0u, sn_seq, 0);                        /* "writing": the slot is invalid from here until the last header */
     if (!fx_io(sn_h, 1, pg, SN_HDR, at)) { sn_fail(8); return; }
