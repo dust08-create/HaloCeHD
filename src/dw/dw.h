@@ -1,0 +1,127 @@
+/* dw.h - the debug watchdog / recovery module (#659 design, slice S1 #670): the fixed 4 MB arena layout shared with the Go reader (tools/h7dump).
+ * TELEM and PLAYTEST builds only (D-arch-176: release carries no debug code, 0 bytes). The macros below are the ONE source of the layout: tools/h7dump/layout_test.go
+ * parses every `#define DW_*` of this file and fails when the Go constants differ, so the two sides cannot drift.
+ *
+ * The arena: 4 MB at physical 0x04C00000 (76 MB, owner D-arch-192: the upper 64 MB, reserved by dw_boot right AFTER patch_mem_limit_signature widened the kernel's
+ * contiguous limit; the #668 probes: a cold boot refuses anything above 64 MB before that patch, the 56-60 MB band hung a quick reboot, 65-81 MB survives both the quick reboot and
+ * the SMC reset). Kernel VA = 0x80000000 + physical (contiguous memory is identity mapped there).
+ *
+ *   0x000000  4 KB    control block (DW_C_* word offsets below)
+ *   0x001000  60 KB   sealed crash record (S2, reserved)
+ *   0x010000  64 KB   private fatal stack (S2, reserved)
+ *   0x020000  128 KB  trace rings (this slice: six rings, DW_R_*; 0x2A000 bytes of the 128 KB used by the rings and their scratch)
+ *   0x040000  16 KB   EP area (S7, reserved)
+ *   0x044000  128 KB  page hash table (S4, reserved)
+ *   0x064000  300 KB  page directory / table copy (S4, reserved)
+ *   0x0AF000  rest    stash (S4, reserved)
+ * Every word is a little-endian u32. A ring is a power-of-two array of fixed records; `head` counts records ever written (never wraps in practice; the newest record is
+ * (head - 1) & (nent - 1)), kept in the ring table of the control block so a reader needs nothing but the arena bytes. */
+#ifndef DW_H
+#define DW_H
+#define DW_ARENA_PHYS   0x04C00000u
+#define DW_ARENA_SIZE   0x00400000u
+#define DW_MAGIC        0x31575744u      /* bytes 'D' 'W' 'W' '1' */
+#define DW_VERSION      1u
+#define DW_CTL_SIZE     0x1000u
+#define DW_OFF_RECORD   0x001000u
+#define DW_OFF_FSTACK   0x010000u
+#define DW_OFF_RINGS    0x020000u
+#define DW_OFF_EP       0x040000u
+#define DW_OFF_HASH     0x044000u
+#define DW_OFF_PTCOPY   0x064000u
+#define DW_OFF_STASH    0x0AF000u
+#define DW_CLEAR_SIZE   0x02A000u        /* the cold-boot clear: the control block through the end of the rings */
+
+/* control block: byte offsets of u32 words */
+#define DW_C_MAGIC      0x00u            /* written LAST at a cold init (the arena is valid only with magic + hdr_crc) */
+#define DW_C_VERSION    0x04u
+#define DW_C_SIZE       0x08u
+#define DW_C_PHYS       0x0Cu
+#define DW_C_BOOTSEQ    0x10u            /* boots since the arena was created (cold init = 1) */
+#define DW_C_SURVIVED   0x14u            /* boots that found the arena intact (a quick reboot / SMC reset kept it) */
+#define DW_C_FLAGS      0x18u            /* bit 0: this boot found the arena intact, bit 1: this boot created it */
+#define DW_C_HDRCRC     0x1Cu            /* crc over version .. phys and the ring table without the heads */
+#define DW_C_STAGE      0x20u            /* S2: the fatal path's stage word */
+#define DW_C_STATE      0x24u            /* S2: idle / pending / dumping / done */
+#define DW_C_HB_ISR     0x28u            /* S2: heartbeat of the clock ISR */
+#define DW_C_HB_PRESENT 0x2Cu            /* heartbeat of Present: dw_frame bumps it (one per governed frame) */
+#define DW_C_WAIT_CUR   0x30u            /* the wait site the CPU is in right now (DW_W_*), 0 = none */
+#define DW_C_WAIT_T0    0x34u            /* TSC low word at that wait's entry */
+#define DW_C_BOOT_TSC   0x38u            /* TSC low word at dw_boot */
+#define DW_C_BOOT_TICK  0x3Cu            /* KeTickCount at dw_boot */
+#define DW_C_COST       0x40u            /* metered cycles per record, six words in ring order (DW_R_*), x1: the warm-cache cost of one feed call, TSC cycles */
+#define DW_C_COST_N     0x58u            /* the meter's iterations per ring */
+#define DW_C_COST_BASE  0x5Cu            /* the empty meter loop, cycles per iteration (already subtracted from the six) */
+#define DW_C_ARENA_VA   0x60u            /* the arena's kernel VA of this boot */
+#define DW_C_BOOT_HEADS 0x68u            /* six words: the ring heads at this boot (records below them are the previous boot's, kept when the arena survived) */
+#define DW_C_COST_RAW   0x80u            /* six words: the same cost, the store sequence alone (the feed also carries a dev-ledger scope, dev_begin / dev_end, which books its own cost out, D-arch-170) */
+#define DW_C_RING_TAB   0x100u           /* DW_NRING_MAX ring descriptors of 16 bytes: off, nent, esize, head */
+#define DW_RING_DESC    16u
+#define DW_NRING        6u
+#define DW_NRING_MAX    16u
+
+#define DW_R_SCOPE      0u               /* 1024 x 8:  tsc, id (bit 31 = exit): HOOK_ENTER / HOOK_EXIT and FR_SCOPE (FLIGHTREC builds) */
+#define DW_R_GPU        1u               /* 256 x 32:  tsc, kind (DW_GK_*), presents issued, flips done, push cursor, a, b, c */
+#define DW_R_WAIT       2u               /* 256 x 16:  tsc, site (DW_W_*), dir (1 enter, 2 exit), cycles waited (exit) */
+#define DW_R_CRUMB      3u               /* 256 x 32:  tsc, frame, code, v1, v2, eflags, irql, 0 */
+#define DW_R_FRAME      4u               /* 256 x 32:  tsc, presents, frame us, cpu us, gpu us, hb_present, flags, 0 */
+#define DW_R_FOP        5u               /* 64  x 32:  tsc, op (DW_F_*), dir (1 enter, 2 exit), arg, status, fx_busy, frame, 0 */
+#define DW_SCOPE_N      1024u
+#define DW_GPU_N        256u
+#define DW_WAIT_N       256u
+#define DW_CRUMB_N      256u
+#define DW_FRAME_N      256u
+#define DW_FOP_N        64u
+#define DW_SCOPE_E      8u
+#define DW_GPU_E        32u
+#define DW_WAIT_E       16u
+#define DW_CRUMB_E      32u
+#define DW_FRAME_E      32u
+#define DW_FOP_E        32u
+#define DW_SCOPE_OFF    (DW_OFF_RINGS + 0x0000u)
+#define DW_GPU_OFF      (DW_OFF_RINGS + 0x2000u)
+#define DW_WAIT_OFF     (DW_OFF_RINGS + 0x4000u)
+#define DW_CRUMB_OFF    (DW_OFF_RINGS + 0x5000u)
+#define DW_FRAME_OFF    (DW_OFF_RINGS + 0x7000u)
+#define DW_FOP_OFF      (DW_OFF_RINGS + 0x9000u)
+#define DW_SCRATCH_OFF  (DW_OFF_RINGS + 0x9800u)   /* 4 KB scratch the boot meter writes into (never a ring) */
+
+#define DW_GK_KICK      1u               /* CDevice_KickOff (a = dev) */
+#define DW_GK_PRESENT   2u               /* the governed frame boundary (a = frame us, b = gpu us) */
+#define DW_GK_FENCE     3u               /* fence insert (S2+) */
+#define DW_W_BOT        1u               /* ld_bot: D3D_BlockOnTime */
+#define DW_W_W3         2u               /* w3_spin: Present's frames-in-flight spin */
+#define DW_W_W10        3u               /* w10_spin: MakeRequestedSpace's GET spin */
+#define DW_W_VBL        4u               /* ld_vbl: BlockUntilVerticalBlank */
+#define DW_W_LIM        5u               /* the frame limiter spin */
+#define DW_W_SLP        6u               /* Sleep */
+#define DW_F_OPEN       1u
+#define DW_F_CLOSE      2u
+#define DW_F_READ       3u
+#define DW_F_WRITE      4u
+#define DW_F_SETINFO    5u
+#define DW_F_FLUSH      6u
+#define DW_F_QVOL       7u
+#define DW_F_QDIR       8u
+#define DW_F_OTHER      9u
+
+#ifndef DW_NO_C
+#if defined(TELEM) || defined(PLAYTEST)
+void dw_boot(const u8 *ini);                              /* kernel_init, right after patch_mem_limit_signature (asm 10_core_hooks.asm), cdecl; ini = the cleaned ini text (dw=0: arena off) */
+void dw_scope(u32 id);                                    /* ring feeds: each one store sequence, no kernel calls (dw_trace.c) */
+void dw_gpu(u32 kind, u32 a, u32 b, u32 c);
+void dw_kick(u32 dev);                                    /* asm: the CDevice_KickOff hook (cdecl, one argument) */
+void dw_wait(u32 site, u32 dir);                          /* asm: the D3D wait sites, dir 1 = enter, 2 = exit (the cycles waited are taken here) */
+void dw_crumb(u32 code, u32 v1, u32 v2);                  /* asm bc_add (cdecl) */
+void dw_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);      /* gov_frame */
+void dw_fop(u32 op, u32 dir, u32 arg, u32 status);        /* fsx.c fx_* */
+extern u8 *dw_base;                                       /* the arena's kernel VA, 0 = not reserved */
+extern u32 dw_st[8];                                      /* [0] state (DW_ST_*), [1] allocator VA or 0, [2] survived, [3] bootseq, [4] boot cycles, [5] fault flags */
+#define DW_ST_NONE      0u
+#define DW_ST_FRESH     1u                                /* reserved, created this boot */
+#define DW_ST_KEPT      2u                                /* reserved, found intact (survived the reset) */
+#define DW_ST_REFUSED   3u                                /* the kernel refused the reservation */
+#define DW_ST_OFF       4u                                /* ini dw=0 */
+#endif
+#endif
+#endif

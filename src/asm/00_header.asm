@@ -317,6 +317,22 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
     rdtsc
 %endmacro
 
+; #670 (#659 S1): the dw arena's wait ring and wait word. DW_WAIT site, dir (1 = enter, 2 = exit): every register and EFLAGS kept; placed OUTSIDE the DEV_WAIT region of a site
+; (its own cost is booked as dev CPU by dw_wait's ledger scope, D-arch-170). Dev / playtest only; nothing in release.
+%macro DW_WAIT 2
+%ifdef HANGG
+    pushfd
+    pushad
+    cld
+    push dword %2
+    push dword %1
+    call OCC_dw_wait
+    add esp, 8
+    popad
+    popfd
+%endif
+%endmacro
+
 ; A real wait can be interrupted by a measured dev DPC. Its wall interval then
 ; includes that dev CPU, already booked by dev_end: remove it from the wait.
 %macro DEV_WAIT_BEGIN 1

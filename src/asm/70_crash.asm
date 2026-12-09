@@ -107,6 +107,14 @@ bc_add:
     mov     [g_bc + ebx + 8], edx
     mov     [g_bc + ebx + 12], ecx
     inc     dword [g_bc_next]
+%ifdef HANGG
+    push    ecx                           ; #670: the dw arena's crumb ring (dw_crumb(code, v1, v2), cdecl); the crumb is also kept in g_bc until S10
+    push    edx
+    push    eax
+    cld
+    call    OCC_dw_crumb
+    add     esp, 12
+%endif
     cmp     dword [g_debug_log], 0
     je      .x
     cmp     eax, BC_FLUSH_MIN
