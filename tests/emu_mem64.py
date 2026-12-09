@@ -324,5 +324,23 @@ E.w32(S['g_fbpool_base'], 0); E.w32(S['g_m64_fb'], 0xFFFFFFFF); K.fail_over = 0x
 E.call(S['fb_pool_init'])
 check('fb_pool_init with mem64 off: asks for FB_POOL_HUGE (42.5 MiB)', st()['fail_contig'] == fl + 1 and st()['last_fail_sz'] == 0x2A80000)
 K.fail_over = None
+# 13. #670: the dw arena (4 MB at 76 MB, dw_boot right after the memory-limit patch) is reserved BEFORE the wall: the wall must come up around it and count it as dev memory once
+if 'OCC_dw_boot' in S:
+    K = Kernel(PAGES); K.use(0, 2000); wr('m64_held', 0); wr('m64_dev_bytes', 0); wr('dv_mem', 0); wr('m64_on', 0)
+    E.mu.mem_map(0x84C00000, 0x400000); E.kx(156, 'KeTickCount', 0)                  # (the arena's kernel VA range, and the tick count variable dw_boot reads)
+    E.mu.mem_write(INI, b'dw=1\r\nhang_s=10\r\n\0'); cfn('dw_boot', INI)
+    check('dw arena reserved at 76 MB (fresh), 4 MB in dv_mem', rd('dw_base') == 0x84C00000 and dv_live()[0] == 0x400000, '%x %d' % (rd('dw_base'), dv_live()[0]))
+    check('the boot meter ran in its tail range only: 0x44000..0x3D0000 (EP-after, hash, page-table copy, stash) and the meter range after it are all zero',
+          not any(E.mem(0x84C00000 + 0x44000, 0x3D0000 - 0x44000)) and not any(E.mem(0x84C00000 + 0x3D0000, 0x1000)) and not any(E.mem(0x84C00000 + 0x3F0000, 0xA000)))
+    for o in (0x44000, 0x64000, 0xAF000, 0x3D0010, 0x3F0020): E.w32(0x84C00000 + o, 0xA5A5A5A5)       # a KEPT boot (second dw_boot on the intact arena) must not touch what S4 will keep there
+    kva = rd('dw_base'); K.free(kva); wr('dv_mem', 0); cfn('dw_boot', INI)    # (the reset: the kernel hands the block out again, the bytes are still there)
+    check('kept arena: dw_boot keeps the control block (state 2) and the meter does not run', E.r32(S['OCC_dw_st']) == 2 and rd('dw_base') == kva)
+    check('kept arena: sentinels in the S4 ranges (hash, page-table copy, stash) survive the boot', all(E.r32(0x84C00000 + o) == 0xA5A5A5A5 for o in (0x44000, 0x64000, 0xAF000, 0x3D0010, 0x3F0020)))
+    for o in (0x44000, 0x64000, 0xAF000, 0x3D0010, 0x3F0020): E.w32(0x84C00000 + o, 0)
+    r = boot('mem64=1\r\nm64_fbkb=0\r\n')
+    dvkb = (dv_live()[0] + 0xFFF >> 12) * 4 + (DEV_IMG >> 10)
+    check('with the arena carved out the wall still comes up (state 1, chunks held)', rd('m64_on') == 1 and st()['state'] == 1 and rd('m64_held') > 0, 'held %d chunks' % rd('m64_held'))
+    check('dv_mem + dv_img == M64_DEV_KB with the arena present (the arena counted once)', dvkb == st()['dev_kb'], '%d KB vs %d KB' % (dvkb, st()['dev_kb']))
+    check('the game still sees no more than the stock budget with the arena present', game_seen() <= BUDGET, '%d pages' % game_seen())
 print('FAILED' if fails else 'ALL OK')
 sys.exit(bool(fails))

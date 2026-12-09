@@ -41,6 +41,16 @@ kernel_init:
     ; Patch memory limit signature
     call    patch_mem_limit_signature
 
+%ifdef HANGG
+    ; #670 (#659 S1): the dw arena (4 MB at 76 MB, dev / playtest only), reserved right AFTER the limit patch (D-arch-192: a cold boot refuses
+    ; anything above 64 MB before it) and before mem64's wall, the FB pool and Halo's fixed blocks. dw_boot(ini); xmm saved for the C code.
+    call    occ_xsave
+    push    g_ini_buf
+    call    OCC_dw_boot
+    add     esp, 4
+    call    occ_xrest
+%endif
+
 %ifdef FLIGHTREC
     ; mem64 = the stock 64 MB budget (ini mem64=1): the wall of upper pages, BEFORE the FB pool and Halo's
     ; fixed XPhysicalAlloc blocks. Returns the FB pool size under mem64 (0 = none) or -1 (mem64 off: FB_POOL_HUGE).

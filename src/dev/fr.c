@@ -22,6 +22,7 @@ void fr_enter(u32 id)
     if (d < FR_NSTACK) fr_stack[d] = id; else fr_errors++;
     fr_depth = d + 1u; fr_current = id; fr_ids[fr_ring_i++ & 15u] = id;
     fr_unlock(f);
+    dw_scope(id);                                              /* #670: the dw arena's scope ring (1024 entries; inside this scope's ledger) */
 #ifdef GUARD
     if (d >= FR_NSTACK) fr_assert(id, (u32)&fr_depth, d);
 #endif
@@ -34,6 +35,7 @@ void fr_exit(u32 id)
     fr_depth = d; fr_current = d && d <= FR_NSTACK ? fr_stack[d - 1u] : 0;
     fr_ids[fr_ring_i++ & 15u] = id | 0x80000000u;
     fr_unlock(f);
+    dw_scope(id | 0x80000000u);
 #ifdef GUARD
     if (bad) fr_assert(id, (u32)&fr_depth, d);
 #endif
