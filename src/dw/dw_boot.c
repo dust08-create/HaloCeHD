@@ -29,7 +29,7 @@ static u32 dw_path(char *d, const char *a, const char *b)   /* D:\crashes + \a +
     return n;
 }
 static const char *const dw_cname[] = { "?", "EXC", "KBCEX", "KBC", "HRTF", "HANG", "DRILL" };
-static const char *const dw_dname[] = { "none", "exception (access violation)", "KeBugCheckEx", "PASSIVE spin", "DISPATCH spin", "held spin (fx_busy)", "double fault" };
+static const char *const dw_dname[] = { "none", "exception, access violation", "KeBugCheckEx", "PASSIVE spin", "DISPATCH spin", "held spin, fx_busy", "double fault" };
 
 /* ---- the crash folders: names C<seq>-<xxxx>, rotation ---- */
 #define DW_NDIR 64u
