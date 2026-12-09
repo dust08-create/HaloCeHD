@@ -23,6 +23,9 @@ Example:
   xbx --ticket 630 ls
   xbx --ticket 630 ls -R maps
 
+The console runs ONE job at a time (ls, rm, df, hash, put, get share its slot): while an earlier
+transfer is still held (it ends after 60 s without progress) this waits, then says the slot stayed busy.
+
 Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder); 2 refused (bad name, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			rec := fs.Bool("R", false, "recurse")

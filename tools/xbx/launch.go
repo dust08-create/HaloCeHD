@@ -1,11 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -17,15 +14,21 @@ type BootResult struct {
 	Took  time.Duration // from the reboot request to the hello
 }
 
-// Launch asks for the cold boot (xl reboot, mode 0: the game thread's SMC reset; the modchip
-// then boots dev.xbe) and waits for the hello of the new boot. wantTag != "" also demands that
+// Launch asks for the cold boot (file "": xl reboot, mode 0: the game thread's SMC reset; the modchip
+// then boots dev.xbe) or, with a file name, for the console's launch op of that file (test.xbe: a trial boot), and waits for the hello of the new boot. wantTag != "" also demands that
 // build tag: a console that comes up as another build (the boot guard fell back) is an error.
 // It reports done only after the relaunched console has said hello.
-func (s *Session) Launch(wantTag string) (*BootResult, error) {
+func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 	old := s.Hello.Boot
 	t0 := time.Now()
-	if err := s.X.Reboot(s.Soon()); err != nil {
-		return nil, err
+	var rerr error
+	if file == "" {
+		rerr = s.X.Reboot(s.Soon())
+	} else {
+		rerr = s.X.LaunchFile(file, s.Soon())
+	}
+	if rerr != nil {
+		return nil, rerr
 	}
 	limit, err := s.Timings.Seconds("deploy_boot_s")
 	if err != nil {
@@ -87,43 +90,3 @@ func (s *Session) Hold(d time.Duration) error {
 	}
 	return nil
 }
-
-// ---- builds that ran healthy
-
-type provenEntry struct {
-	Tag string `json:"tag"`
-	At  string `json:"at"`
-}
-
-func provenPath() (string, error) {
-	a, err := agentDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(a, "xbx_proven.json"), nil
-}
-
-// loadProven reads the record of images (by crc32 of the .xbe) that ran through a deploy's
-// health hold. Local only: it is what lets a later deploy keep the old dev.xbe as good.xbe.
-func loadProven() map[string]provenEntry {
-	m := map[string]provenEntry{}
-	p, err := provenPath()
-	if err != nil {
-		return m
-	}
-	if b, err := os.ReadFile(p); err == nil {
-		json.Unmarshal(b, &m)
-	}
-	return m
-}
-
-func saveProven(m map[string]provenEntry) error {
-	p, err := provenPath()
-	if err != nil {
-		return err
-	}
-	b, _ := json.MarshalIndent(m, "", "  ")
-	return os.WriteFile(p, b, 0o644)
-}
-
-func crcKey(crc uint32) string { return fmt.Sprintf("%08x", crc) }

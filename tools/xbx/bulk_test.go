@@ -401,7 +401,7 @@ func TestFaultFlags(t *testing.T) {
 // (before any hash job: the console runs one job at a time), then the deploy goes on.
 func TestCmdDeployResumesHeldPut(t *testing.T) {
 	e := newCmdEnv(t)
-	e.rebooting("")
+	e.rebooting("", nil)
 	e.f.files["dev.xbe"] = []byte("OLD DEV")
 	e.f.files["good.xbe"] = []byte("GOOD")
 	img := e.image("t630pta1", 7, "ptagent", true)
@@ -411,10 +411,45 @@ func TestCmdDeployResumesHeldPut(t *testing.T) {
 	}
 	stored := e.f.putBlks.Load()
 	code, out, errs = e.run("deploy", "--hold", "300ms", "t630pta1")
-	if code != 0 || !strings.Contains(out, "continued the interrupted put") || !bytes.Equal(e.f.files["dev.xbe"], img) || e.f.tag != "t630pta1" {
+	if code != 0 || !strings.Contains(out, "finished the interrupted put") || !bytes.Equal(e.f.files["dev.xbe"], img) || e.f.tag != "t630pta1" {
 		t.Fatalf("resumed deploy: %d\n%s\n%s", code, out, errs)
 	}
 	if more := e.f.putBlks.Load() - stored; more > int64(len(img)/fakeBS)-stored+60 {
 		t.Fatalf("the resumed deploy sent %d blocks, only %d were missing", more, int64(len(img)/fakeBS)-stored)
+	}
+}
+
+// ResumeHeld finishes a held put without being told its files (a rerun with other arguments), and
+// ends a held job whose local files changed.
+func TestResumeHeldWithoutFiles(t *testing.T) {
+	f := newFakeXL(t)
+	s := testSession(t, f)
+	data := randBytes(12, 300_000)
+	files := localTree(t, map[string][]byte{"halo_hd.ini": data})
+	parseFault("abort=50")
+	_, err := s.PutFiles(files, true)
+	parseFault("")
+	if !errors.Is(err, errFault) {
+		t.Fatal(err)
+	}
+	s2 := testSession2(t, f, s)
+	res, err := s2.ResumeHeld()
+	if err != nil || res == nil || !res.Resumed || !bytes.Equal(f.files["halo_hd.ini"], data) {
+		t.Fatalf("ResumeHeld: %+v %v", res, err)
+	}
+	if r, err := s2.ResumeHeld(); r != nil || err != nil {
+		t.Fatalf("nothing held now: %+v %v", r, err)
+	}
+	// a held job whose file changed here is ended, the slot is free again
+	files = localTree(t, map[string][]byte{"x.bin": randBytes(13, 300_000)})
+	parseFault("abort=50")
+	_, err = s.PutFiles(files, true)
+	parseFault("")
+	os.WriteFile(files[0].Local, []byte("changed"), 0o644)
+	if _, err := s2.ResumeHeld(); err == nil || !strings.Contains(err.Error(), "was ended") && !strings.Contains(err.Error(), "not what it was") {
+		t.Fatalf("changed file: %v", err)
+	}
+	if _, _, _, err := s2.HashIf("x.bin", dl(time.Second)); err != nil {
+		t.Fatalf("the job slot must be free: %v", err)
 	}
 }

@@ -39,7 +39,8 @@ type fakeXL struct {
 	putBlks    atomic.Int64 // put blocks stored
 	corrupt    atomic.Bool  // flip a byte of the next put: the console's crc check must refuse it
 	stallPut   func(blk int) bool
-	onBoot     func(f *fakeXL) // called at a reboot request (the new image's tag)
+	onBoot     func(f *fakeXL, file string) // called at a reboot (file "") or launch request
+	freeze     atomic.Bool                  // Presents stop advancing
 	helloProto uint16
 }
 
@@ -68,7 +69,7 @@ const (
 	fakeRB   = 768
 )
 
-var fakeOps = []string{"hello", "status", "peek", "poke", "cpoke", "reboot", "job", "poll", "jobend", "getreq", "getdata", "putdata", "putsync"}
+var fakeOps = []string{"hello", "status", "peek", "poke", "cpoke", "reboot", "job", "poll", "jobend", "getreq", "getdata", "putdata", "putsync", "launch"}
 
 func newFakeXL(t *testing.T) *fakeXL {
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: loop})
@@ -129,7 +130,7 @@ func put16(b []byte, v uint16) []byte { return binary.LittleEndian.AppendUint16(
 func (f *fakeXL) protected(name string, wr bool) bool {
 	l := strings.ToLower(name)
 	first := strings.SplitN(l, "/", 2)[0]
-	for _, d := range []string{"maps", "bink", "xdemos", "_resources", "default.xbe", "default.tbn", "test.xbe", "fanart.jpg", "icon.png"} {
+	for _, d := range []string{"maps", "bink", "xdemos", "_resources", "default.xbe", "default.tbn", "fanart.jpg", "icon.png"} {
 		if first == d {
 			return true
 		}
@@ -196,7 +197,9 @@ func (f *fakeXL) handle(op byte, session, seq uint32, q []byte, from *net.UDPAdd
 		r = put16(r, fakeBS)
 		r = put16(r, fakeRB)
 	case 2: // status
-		f.presents += 7
+		if !f.freeze.Load() {
+			f.presents += 7
+		}
 		r = put32(r, f.presents)
 		r = put32(r, 200)
 		r = put32(r, 300)
@@ -274,7 +277,12 @@ func (f *fakeXL) handle(op byte, session, seq uint32, q []byte, from *net.UDPAdd
 		}
 		f.reboots.Add(1)
 		if f.onBoot != nil {
-			go f.onBoot(f)
+			go f.onBoot(f, "")
+		}
+	case 14: // launch NAME
+		f.reboots.Add(1)
+		if f.onBoot != nil {
+			go f.onBoot(f, strings.TrimRight(string(q), "\x00"))
 		}
 	case 7:
 		r = f.opJob(q)
@@ -464,6 +472,18 @@ func (f *fakeXL) runSmall(j *fakeJob, a0, a1 uint32, names []string) {
 			return
 		}
 		j.v0, j.v1 = crc32.ChecksumIEEE(d), uint32(len(d))
+	case jobRename:
+		d, ok := f.files[names[0]]
+		if !ok {
+			fail(0xC0000034)
+			return
+		}
+		if f.protected(names[0], false) && !strings.EqualFold(names[0], "test.xbe") || f.protected(names[1], true) {
+			fail(stProt)
+			return
+		}
+		f.files[names[1]] = d
+		delete(f.files, names[0])
 	case jobCopy:
 		d, ok := f.files[names[0]]
 		if !ok {
@@ -660,4 +680,17 @@ var _ = bytes.Equal
 func (f *fakeXL) protoHello(v uint16) *fakeXL {
 	f.helloProto = v
 	return f
+}
+
+// setRec writes the boot guard's record (hang.c struct bg_rec, 104 B) into the fake's disk.
+func (f *fakeXL) setRec(cur string, state, stage uint32, bad string) {
+	b := make([]byte, 104)
+	binary.LittleEndian.PutUint32(b, bgMagic)
+	binary.LittleEndian.PutUint32(b[4:], state)
+	copy(b[8:48], cur)
+	copy(b[48:88], bad)
+	binary.LittleEndian.PutUint32(b[92:], stage)
+	f.mu.Lock()
+	f.files["h720boot.flg"] = b
+	f.mu.Unlock()
 }

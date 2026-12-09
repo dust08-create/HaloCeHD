@@ -81,29 +81,39 @@ func allDigitsOrWord(s string) bool {
 func init() {
 	register(&Cmd{
 		Name:    "deploy",
-		Summary: "put a build on the console and run it: hash check, one bundle (image + ini), launch, tagged hello, health hold, promote; resumable",
+		Summary: "trial-deploy a build: put it as test.xbe (+ini), launch it, tagged hello, health hold, then rename to dev.xbe; resumable",
 		Usage:   "xbx --ticket N deploy [--ini FILE] [--hold D] [--force] [--allow-dirty] TAG",
 		Help: `
-Deploys builds/TAG.xbe (with its builds/TAG.json) as the console's dev.xbe and runs it:
-  1. hash check: the console's dev.xbe, good.xbe and ini are hashed; nothing identical is sent.
-     If dev.xbe already is this image and the console already runs TAG (and an --ini is the same)
-     the deploy is "unchanged": nothing is sent and nothing reboots (about 1-2 s).
-  2. fallback: the boot guard falls from dev.xbe to good.xbe, so good.xbe must be a different, known
-     build. If the old dev.xbe is a build that ran healthy before (the record agent/xbx_proven.json,
-     written by step 6) it is copied to good.xbe on the console first; otherwise good.xbe must
-     exist and differ from the new image, or the deploy is refused (--force: go on without).
-  3. put: the image (as dev.xbe) and the --ini file (as halo_hd.ini), those that differ, go up as
-     ONE bundle with resume (a put cut off less than 60 s ago is continued from the console's
-     cursor). The console checks the crc of each file before it renames it over the old one: a
-     corrupt upload is refused and the old image stays.
-  4. launch: cold boot (xl reboot), then
-  5. wait for the hello of the new boot that carries TAG (the image's own build tag, from
-     builds/TAG.json); a boot with another tag is a failure (the boot guard fell back).
-  6. health hold (deploy_hold_s): status keeps answering, the boot id stays, Presents advance.
-     Then promote: the image's crc is recorded as proven, so the next deploy keeps it as good.xbe.
-The deploy reports done only after the relaunched console has said hello and held. It is
-resumable: run the same command again after any stop. Timing report: hash, put, boot, hold.
-Tunables (hold, boot wait): data/timings.tsv.
+Deploys builds/TAG.xbe (with its builds/TAG.json) as a TRIAL: the new image runs from test.xbe
+and becomes dev.xbe only after it has held. dev.xbe and good.xbe are not touched until then, so
+a build that dies early (before the boot guard's record is written) cannot leave the modchip
+booting a broken dev.xbe.
+  0. a put that an interrupted run left on the console (it waits 60 s) is finished first, whatever
+     files it holds: the console runs one job at a time, so nothing else can be sent before.
+  1. checks: the boot record D:\h720boot.flg (hang.c) must not list TAG as struck out (known bad:
+     refused, exit 2: deploy it under a NEW tag); the console's dev.xbe, good.xbe, test.xbe and the
+     ini are hashed, nothing identical is sent. dev.xbe already this image and running: "unchanged"
+     (nothing sent, no reboot).
+  2. fallback: good.xbe must end up a different, known build. The old dev.xbe is copied to
+     good.xbe (at promote time) only if this tool put it there (agent/xbx_images.json: crc -> tag)
+     AND the console's boot record says that build was marked healthy (60 s, 600 Presents and a map
+     load; stage 5, state clear) and is not the recorded bad one. Anything else (stale record, another
+     build booted since, never healthy) leaves good.xbe alone; then good.xbe must exist and differ
+     from the new image, or the deploy is refused (--force: go on without).
+  3. put: the image as test.xbe and the --ini as halo_hd.ini, those that differ, go up as ONE bundle
+     (resumable). The old ini is first copied to halo_hd.ini.old. The console checks each file's crc
+     before it renames it into place: a corrupt upload is refused and nothing changes.
+  4. launch test.xbe (the console's launch op: needs a dev build that has it, named "launch" in
+     'xbx link hello').
+  5. wait for the hello of the new boot that carries TAG, then hold (deploy_hold_s): status keeps
+     answering, the boot id stays (an unplanned reboot fails the hold), Presents advance, and the
+     boot record names test.xbe|TAG as the running attempt (so a fallback boot that happens to carry
+     the same tag cannot pass; the hello alone has no image crc).
+  6. promote, only after a good hold: copy dev.xbe to good.xbe if step 2 allowed it, then rename
+     test.xbe to dev.xbe, verified by hash. A failed hold promotes nothing and says where things
+     stand; the console is left on the trial or on whatever the boot guard fell back to.
+The deploy reports done only after the relaunched console has said hello and held. Resumable: run
+the same command again after any stop. Timing report: hash, put, boot, hold. Tunables: timings.tsv.
 
 Arguments:
   --ini FILE      also put this file as halo_hd.ini
@@ -203,32 +213,24 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	}
 	dl := func() time.Time { return time.Now().Add(s.Timeout) }
 
-	// 0. an interrupted deploy: the console may still hold its put job (one job at a time, so
-	// that comes before any hash job). Finish it from the console's own cursor first.
-	if st := loadPutState(); st != nil {
-		cands := [][]PutFile{{{Local: img.Path, Remote: "dev.xbe", Size: img.Size, CRC: img.CRC}}}
-		if iniF != nil {
-			cands = append(cands, []PutFile{cands[0][0], *iniF})
-		}
-		for _, cand := range cands {
-			if st.Full != streamKey(cand) || !s.putAlive(st.ID) {
-				continue
-			}
-			t0 := time.Now()
-			res, err := s.PutFiles(cand, true)
-			mark("resume-put", t0)
-			if err != nil {
-				return failed(err, "the resumed put")
-			}
-			if res.Resumed {
-				say("continued the interrupted put the console still held (%d bytes)", res.Total)
-			}
-			break
-		}
+	// 0. an interrupted deploy: finish the put the console still holds, before any other job
+	t := time.Now()
+	if res, err := s.ResumeHeld(); err != nil {
+		return failed(err, "the resumed put")
+	} else if res != nil {
+		mark("resume-put", t)
+		say("finished the interrupted put the console still held (%d bytes)", res.Total)
 	}
 
-	// 1. hash check
-	t := time.Now()
+	// 1. checks
+	t = time.Now()
+	rec, err := s.BootRec()
+	if err != nil {
+		return failed(err, "reading the boot record")
+	}
+	if rec.BadFor(img.Console) {
+		return c.Refuse("known-bad", fmt.Sprintf("the boot guard's record on the console lists %s as struck out (%q): it would boot the fallback at once; build and deploy it under a NEW tag", img.Console, rec.Bad), nil)
+	}
 	devCRC, devSize, devOK, err := s.HashIf("dev.xbe", dl())
 	if err != nil {
 		return failed(err, "hashing dev.xbe")
@@ -237,105 +239,148 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	if err != nil {
 		return failed(err, "hashing good.xbe")
 	}
-	var iniSame bool
+	testCRC, testSize, testOK, err := s.HashIf("test.xbe", dl())
+	if err != nil {
+		return failed(err, "hashing test.xbe")
+	}
+	var iniSame, iniThere bool
 	if iniF != nil {
 		c2, sz, ok, err := s.HashIf(iniF.Remote, dl())
 		if err != nil {
 			return failed(err, "hashing the ini")
 		}
+		iniThere = ok
 		iniSame = ok && c2 == iniF.CRC && int64(sz) == iniF.Size
 	}
 	mark("hash", t)
-	imgSame := devOK && devCRC == img.CRC && int64(devSize) == img.Size
+	devIsImg := devOK && devCRC == img.CRC && int64(devSize) == img.Size
 	running := s.Hello.Tag == img.Console
 	say("console runs build %q (boot id %08x); dev.xbe %s, good.xbe %s", s.Hello.Tag, s.Hello.Boot,
-		map[bool]string{true: "is this image", false: "differs"}[imgSame], map[bool]string{true: crcKey(goodCRC), false: "missing"}[goodOK])
-	if imgSame && running && (iniF == nil || iniSame) {
+		map[bool]string{true: "is this image", false: "differs"}[devIsImg], map[bool]string{true: crcKey(goodCRC), false: "missing"}[goodOK])
+	if devIsImg && running && (iniF == nil || iniSame) {
 		say("unchanged: dev.xbe already is %s and the console runs it; nothing sent, no reboot", img.Tag)
 		result(true, "unchanged", nil)
 		return ExitOK
 	}
 
-	// 2. fallback
-	needPut := !imgSame || (iniF != nil && !iniSame)
-	if !imgSame {
-		proven := loadProven()
+	// 2. the fallback, decided before anything boots (applied at the promote)
+	copyToGood := false
+	if !devIsImg {
+		oldTag := loadImages()[crcKey(devCRC)].Tag
 		switch {
-		case devOK && devCRC != img.CRC && devCRC != goodCRC && proven[crcKey(devCRC)].Tag != "":
-			t = time.Now()
-			crc, _, err := s.Copy("dev.xbe", "good.xbe", dl())
-			if err != nil || crc != devCRC {
-				if err == nil {
-					err = fmt.Errorf("the copy's crc %08x is not dev.xbe's %08x", crc, devCRC)
-				}
-				return failed(err, "keeping the old dev.xbe as good.xbe")
-			}
-			mark("keep-good", t)
-			say("kept the old dev.xbe (%s, ran healthy) as good.xbe", proven[crcKey(devCRC)].Tag)
-		case goodOK && goodCRC != img.CRC:
-			say("fallback: good.xbe %s stays (the old dev.xbe is not a recorded healthy build)", crcKey(goodCRC))
-		case !force:
-			return c.Refuse("no-fallback", "the boot guard needs a different, known good.xbe to fall back to and there is none (good.xbe is missing or this very image); put one with: xbx good set TAG, or --force", nil)
+		case !devOK:
+		case devCRC == goodCRC:
+		case oldTag == "":
+			say("the old dev.xbe is not an image this tool deployed: not copied to good.xbe")
+		case !rec.HealthyAs(oldTag):
+			say("the console's boot record does not say %s was marked healthy (record: %q, state %d, stage %d): the old dev.xbe is not copied to good.xbe", oldTag, rec.Cur, rec.State, rec.Stage)
 		default:
+			copyToGood = true
+			say("the old dev.xbe (%s) was marked healthy: it becomes good.xbe at the promote", oldTag)
+		}
+		if !copyToGood && !(goodOK && goodCRC != img.CRC) {
+			if !force {
+				return c.Refuse("no-fallback", "the boot guard needs a different, known good.xbe to fall back to and there is none (good.xbe is missing or this very image, and the old dev.xbe is not a recorded healthy build): xbx good set ..., or --force", nil)
+			}
 			say("WARNING: no different good.xbe to fall back to (--force)")
 		}
 	}
 
-	// 3. put: one bundle, resumable
-	if needPut {
-		var files []PutFile
-		if !imgSame {
-			files = append(files, PutFile{Local: img.Path, Remote: "dev.xbe", Size: img.Size, CRC: img.CRC})
+	// 3. put: the trial image and the ini, one bundle
+	var files []PutFile
+	if !devIsImg && !(testOK && testCRC == img.CRC && int64(testSize) == img.Size) {
+		files = append(files, PutFile{Local: img.Path, Remote: "test.xbe", Size: img.Size, CRC: img.CRC})
+	}
+	if iniF != nil && !iniSame {
+		files = append(files, *iniF)
+		if iniThere {
+			if _, _, err := s.Copy(iniF.Remote, iniF.Remote+".old", dl()); err != nil {
+				return failed(err, "keeping the old ini as halo_hd.ini.old")
+			}
+			say("the old ini is kept as halo_hd.ini.old")
 		}
-		if iniF != nil && !iniSame {
-			files = append(files, *iniF)
-		}
+	}
+	if len(files) > 0 {
 		t = time.Now()
 		res, err := s.PutFiles(files, true)
 		mark("put", t)
 		if err != nil {
 			var je *JobError
 			if errors.As(err, &je) {
-				say("the console refused the upload (%s); dev.xbe on the console is unchanged", stText(je.Status))
+				say("the console refused the upload (%s); nothing on the console changed", stText(je.Status))
 			}
 			return failed(err, "the put")
 		}
-		if res.Resumed {
-			say("continued the interrupted put the console still held")
-		}
 		say("put %d files, %d bytes: %.2f MB/s", res.Files, res.Stats.Bytes, res.Stats.MBps())
-		if !imgSame {
-			crc, size, err := s.Hash("dev.xbe", dl())
-			if err != nil {
-				return failed(err, "checking dev.xbe after the put")
-			}
-			if crc != img.CRC || int64(size) != img.Size {
-				return failed(fmt.Errorf("dev.xbe on the console is crc %08x size %d after the put, the image is %08x / %d", crc, size, img.CRC, img.Size), "checking dev.xbe after the put")
-			}
+	}
+	if !devIsImg {
+		crc, size, err := s.Hash("test.xbe", dl())
+		if err != nil {
+			return failed(err, "checking test.xbe after the put")
+		}
+		if crc != img.CRC || int64(size) != img.Size {
+			return failed(fmt.Errorf("test.xbe on the console is crc %08x size %d after the put, the image is %08x / %d", crc, size, img.CRC, img.Size), "checking test.xbe after the put")
 		}
 	}
 
-	// 4. launch and 5. the tagged hello
+	// 4. launch and 5. the tagged hello, the hold
+	file, leaf := "test.xbe", "test.xbe"
+	if devIsImg {
+		file, leaf = "", "dev.xbe" // a plain relaunch of the image that already is dev.xbe
+	}
 	t = time.Now()
-	boot, err := s.Launch(img.Console)
+	boot, err := s.Launch(img.Console, file)
 	mark("boot", t)
 	if err != nil {
 		return failed(err, "the launch")
 	}
 	say("the new boot said hello: build %q, boot id %08x, %.1f s after the request", boot.Hello.Tag, boot.Hello.Boot, boot.Took.Seconds())
-
-	// 6. hold and promote
 	t = time.Now()
 	if err := s.Hold(hold); err != nil {
+		say("dev.xbe and good.xbe were not touched; test.xbe stays on the console")
 		return failed(err, "the health hold (not promoted)")
 	}
-	mark("hold", t)
-	pv := loadProven()
-	pv[crcKey(img.CRC)] = provenEntry{Tag: img.Tag, At: time.Now().UTC().Format(time.RFC3339)}
-	if err := saveProven(pv); err != nil {
-		say("warning: the healthy-build record could not be written: %v", err)
+	rec2, err := s.BootRec()
+	if err != nil {
+		return failed(err, "reading the boot record after the hold")
 	}
-	say("promoted: %s held for %v and is recorded as a build that ran healthy", img.Tag, hold)
+	if !rec2.Running(leaf, img.Console) {
+		say("dev.xbe and good.xbe were not touched")
+		return failed(fmt.Errorf("the hello says %q, but the boot record names the running attempt %q (state %d, stage %d, bad %q): not the image that was launched", img.Console, rec2.Cur, rec2.State, rec2.Stage, rec2.Bad), "the boot record check (not promoted)")
+	}
+	mark("hold", t)
+
+	// 6. promote
+	if file != "" {
+		t = time.Now()
+		if copyToGood {
+			crc, _, err := s.Copy("dev.xbe", "good.xbe", dl())
+			if err != nil || crc != devCRC {
+				if err == nil {
+					err = fmt.Errorf("the copy's crc %08x is not dev.xbe's %08x", crc, devCRC)
+				}
+				return failed(err, "keeping the old dev.xbe as good.xbe (not promoted)")
+			}
+			say("the old dev.xbe is now good.xbe")
+		}
+		if err := s.Rename("test.xbe", "dev.xbe", dl()); err != nil {
+			return failed(err, "renaming test.xbe to dev.xbe")
+		}
+		crc, size, err := s.Hash("dev.xbe", dl())
+		if err != nil || crc != img.CRC || int64(size) != img.Size {
+			if err == nil {
+				err = fmt.Errorf("dev.xbe is crc %08x size %d after the rename, the image is %08x / %d", crc, size, img.CRC, img.Size)
+			}
+			return failed(err, "checking dev.xbe after the promote")
+		}
+		mark("promote", t)
+		im := loadImages()
+		im[crcKey(img.CRC)] = imageEntry{Tag: img.Console, At: nowStamp()}
+		if err := saveImages(im); err != nil {
+			say("warning: the image record could not be written: %v", err)
+		}
+	}
+	say("promoted: %s held for %v and is dev.xbe", img.Tag, hold)
 	result(true, "deployed", map[string]any{"boot_id": fmt.Sprintf("%08x", boot.Hello.Boot)})
 	return ExitOK
 }

@@ -26,7 +26,7 @@ soak_slow_ms	50	ms	status --soak: a command slower than this counts as slow (the
 wait_poll_ms	50	ms	wait: time between polls (20 Hz)
 toggle_verify_ms	2000	ms	toggle: how long to poll the state for the new value (an edge toggle is applied at the next Present)
 toggle_poll_ms	50	ms	toggle: time between state polls
-xl_max_piece	1024	bytes	longest peek piece in one datagram entry; a longer range is split over datagrams
+xl_max_piece	1384	bytes	longest peek piece in one datagram entry; a longer range is split over datagrams
 xl_rehello_max	2	count	"no session" replies answered with a new hello before a call fails
 port_busy_retries	10	count	UDP port still held by the previous xbx command: bind attempts before refusing
 port_busy_ms	100	ms	pause between those bind attempts

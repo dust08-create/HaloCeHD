@@ -37,6 +37,7 @@ sent again and the RTT.
 
 Arguments:
   --resume    skip identical files; continue an interrupted put
+  --boot-file allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe (refused otherwise: use deploy)
   --dry-run   show what would be sent and send nothing (still needs the seat, not the console)
   --fault F   self-test of the hardware proofs: crc (send a wrong crc for the first file: the console must
               refuse and keep the old file) or abort=N (stop after N blocks as if this process died; the
@@ -50,6 +51,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			resume := fs.Bool("resume", false, "skip identical files, continue an interrupted put")
 			dry := fs.Bool("dry-run", false, "show the plan only")
+			bootOK := fs.Bool("boot-file", false, "allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe")
 			bind := fs.String("bind", "", "PC adapter address")
 			fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
 			return func(c *Ctx, pos []string) int {
@@ -95,6 +97,11 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 						}
 						seen[f.Remote] = f.Local
 						files = append(files, f)
+					}
+				}
+				for _, f := range files {
+					if bootFile(f.Remote) && !*bootOK {
+						return c.Refuse("boot-file", fmt.Sprintf("%s is a boot file: a raw put could replace what the console boots. Use xbx deploy (a trial launch, then promote) or xbx good set; --boot-file allows it anyway", f.Remote), nil)
 					}
 				}
 				if len(files) == 0 {

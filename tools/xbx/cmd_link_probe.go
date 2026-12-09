@@ -58,6 +58,10 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 			bind := fs.String("bind", "", "local adapter IP")
 			destPort := fs.Int("dest-port", 0, "destination port (default: the console_port; for tests against a fake console)")
 			return func(c *Ctx, _ []string) int {
+				if code, ok := c.RequireSeat(); !ok {
+					return code
+				}
+				defer c.keepSeat()()
 				t, err := loadTimings()
 				if err != nil {
 					return c.Fail(err.Error())

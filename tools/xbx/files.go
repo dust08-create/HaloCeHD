@@ -155,15 +155,14 @@ func (s *Session) Copy(from, to string, deadline time.Time) (crc, size uint32, e
 // ---- put
 
 // putState is the resume record of an interrupted put: the console keeps a put job alive for 60 s
-// without blocks, and the same id picks it up where it stopped.
+// without blocks, and the same id picks it up where it stopped. The files are kept too, so a
+// rerun of another command (deploy without --ini, say) can still finish the held stream.
 type putState struct {
-	Full   string   `json:"full"` // identity of the whole input: the files, sizes and crcs
-	Sent   []string `json:"sent"` // the files of the stream (those the console did not already hold)
-	ID     uint32   `json:"job"`
-	Total  int64    `json:"total"`
-	Taken  int64    `json:"taken"`
-	Tag    string   `json:"tag,omitempty"`
-	Reason string   `json:"note,omitempty"`
+	Full  string    `json:"full"` // identity of the whole input: the files, sizes and crcs
+	ID    uint32    `json:"job"`
+	Total int64     `json:"total"`
+	Taken int64     `json:"taken"`
+	Files []PutFile `json:"files"` // the files of the stream (those the console did not already hold)
 }
 
 func putStatePath() (string, error) {
@@ -222,6 +221,16 @@ type PutResult struct {
 	StartedF int // files in the stream
 }
 
+// bootFile: a name the console boots from. A raw put to one of them is refused unless the caller
+// says so (--boot-file); deploy and good set write them on purpose.
+func bootFile(remote string) bool {
+	switch strings.ToLower(remote) {
+	case "dev.xbe", "good.xbe", "test.xbe", "rescue.xbe":
+		return true
+	}
+	return false
+}
+
 // PutFiles sends files as one bundle. With resume, a file that the console already holds with
 // the same size and crc is skipped, and a put job that an earlier, interrupted run left on the
 // console is picked up where it stopped. The console writes each file as <name>.tmp and renames
@@ -229,76 +238,98 @@ type PutResult struct {
 func (s *Session) PutFiles(files []PutFile, resume bool) (*PutResult, error) {
 	res := &PutResult{}
 	full := streamKey(files)
-	var src *bundleSrc
-	var id uint32
-	var sent []PutFile
 	if resume {
 		// 1. a put the console still holds (a one-job console: look before any other job is sent)
-		if st := loadPutState(); st != nil && st.Full == full && len(st.Sent) > 0 {
-			var sel []PutFile
-			for _, f := range files {
-				for _, n := range st.Sent {
-					if f.Remote == n {
-						sel = append(sel, f)
-					}
-				}
-			}
-			if len(sel) == len(st.Sent) {
-				if b, err := newBundle(sel); err == nil && b.total == st.Total {
-					if s.putAlive(st.ID) {
-						src, id, sent, res.Resumed = b, st.ID, sel, true
-					} else {
-						b.Close()
-					}
-				}
+		if st := loadPutState(); st != nil && st.Full == full {
+			if r, err := s.attach(st, res); r || err != nil {
+				return res, err
 			}
 		}
 		// 2. otherwise: what the console already holds is not sent again
-		if src == nil {
-			var todo []PutFile
-			for _, f := range files {
-				crc, size, ok, err := s.HashIf(f.Remote, s.Soon())
-				if err != nil {
-					return res, err
-				}
-				if ok && int64(size) == f.Size && crc == f.CRC {
-					res.Skipped = append(res.Skipped, f.Remote)
-					continue
-				}
-				todo = append(todo, f)
+		var todo []PutFile
+		for _, f := range files {
+			crc, size, ok, err := s.HashIf(f.Remote, s.Soon())
+			if err != nil {
+				return res, err
 			}
-			sent = todo
+			if ok && int64(size) == f.Size && crc == f.CRC {
+				res.Skipped = append(res.Skipped, f.Remote)
+				continue
+			}
+			todo = append(todo, f)
 		}
-	} else {
-		sent = files
+		files = todo
 	}
-	if len(sent) == 0 {
+	if len(files) == 0 {
 		return res, nil
 	}
 	if s.Hello.BulkBS == 0 || s.Hello.BulkRB == 0 {
 		return res, fmt.Errorf("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
 	}
-	if src == nil {
-		var err error
-		if src, err = newBundle(sent); err != nil {
-			return res, err
-		}
+	src, err := newBundle(files)
+	if err != nil {
+		return res, err
 	}
 	defer src.Close()
-	res.Total, res.StartedF = src.total, len(sent)
-	t0 := time.Now()
-	if id == 0 {
-		id = jobID()
-		if err := s.X.Submit(id, jobPut, uint32(src.total), uint32(len(sent)), nil, s.Bulk, s.Soon()); err != nil {
-			return res, err
-		}
-		st := &putState{Full: full, ID: id, Total: src.total, Taken: time.Now().Unix()}
-		for _, f := range sent {
-			st.Sent = append(st.Sent, f.Remote)
-		}
-		savePutState(st)
+	id := jobID()
+	// the record first, then the submit: a death between them leaves a record of a job the console
+	// never saw, which the next run finds dead and ignores; the other order could lose a live job
+	st := &putState{Full: full, ID: id, Total: src.total, Taken: time.Now().Unix(), Files: files}
+	savePutState(st)
+	if err := s.X.Submit(id, jobPut, uint32(src.total), uint32(len(files)), nil, s.Bulk, s.Soon()); err != nil {
+		savePutState(nil)
+		return res, err
 	}
-	res.JobID = id
+	return res, s.runPut(src, files, id, res)
+}
+
+// attach finishes the put job of st if the console still holds it. true: it did (res is filled).
+// A held job whose files changed here is ended, and the error says so.
+func (s *Session) attach(st *putState, res *PutResult) (bool, error) {
+	if len(st.Files) == 0 || !s.putAlive(st.ID) {
+		return false, nil
+	}
+	for _, f := range st.Files {
+		if size, crc, err := crcFile(f.Local); err != nil || size != f.Size || crc != f.CRC {
+			s.X.JobEnd(st.ID, s.Soon())
+			savePutState(nil)
+			return true, fmt.Errorf("the console held an interrupted put, but %s is not what it was (changed or gone): the job was ended; run the command again", f.Local)
+		}
+	}
+	src, err := newBundle(st.Files)
+	if err != nil || src.total != st.Total {
+		if src != nil {
+			src.Close()
+		}
+		s.X.JobEnd(st.ID, s.Soon())
+		savePutState(nil)
+		return true, fmt.Errorf("the held put cannot be rebuilt from the local files: the job was ended; run the command again")
+	}
+	defer src.Close()
+	res.Resumed = true
+	return true, s.runPut(src, st.Files, st.ID, res)
+}
+
+// ResumeHeld finishes a put the console still holds from an interrupted run, whatever files the
+// next command is about (so a rerun with other arguments never hits the busy job slot). It does
+// nothing when there is none.
+func (s *Session) ResumeHeld() (*PutResult, error) {
+	res := &PutResult{}
+	st := loadPutState()
+	if st == nil {
+		return nil, nil
+	}
+	ok, err := s.attach(st, res)
+	if !ok && err == nil {
+		return nil, nil
+	}
+	return res, err
+}
+
+// runPut sends the stream of job id and waits for the console to commit it.
+func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResult) error {
+	res.Total, res.StartedF, res.JobID = src.total, len(sent), id
+	t0 := time.Now()
 	err := s.X.putStream(id, src, int(src.total), s.Hello.BulkBS, s.Hello.BulkRB, s.Bulk, &res.Stats, time.Time{})
 	if err != nil {
 		var je *JobError
@@ -306,12 +337,12 @@ func (s *Session) PutFiles(files []PutFile, resume bool) (*PutResult, error) {
 		case errors.As(err, &je):
 			savePutState(nil)
 		case errors.Is(err, errTimeout), errors.Is(err, errFault):
-			// the console may come back: keep the state, a rerun with --resume picks the job up
+			// the console may come back: keep the state, a rerun picks the job up
 		default:
 			s.X.JobEnd(id, time.Now().Add(2*time.Second))
 			savePutState(nil)
 		}
-		return res, err
+		return err
 	}
 	r, err := s.X.WaitJob(id, false, s.Bulk, s.Soon())
 	res.Stats.Dur = time.Since(t0)
@@ -320,17 +351,17 @@ func (s *Session) PutFiles(files []PutFile, resume bool) (*PutResult, error) {
 		if errors.As(err, &je) {
 			savePutState(nil)
 		}
-		return res, err
+		return err
 	}
 	savePutState(nil)
 	if int(r.V0) != len(sent) || int64(r.V1) != src.total {
-		return res, fmt.Errorf("the console reports %d files / %d bytes written, expected %d / %d", r.V0, r.V1, len(sent), src.total)
+		return fmt.Errorf("the console reports %d files / %d bytes written, expected %d / %d", r.V0, r.V1, len(sent), src.total)
 	}
 	res.Files = len(sent)
 	for _, f := range sent {
 		res.Stats.Bytes += f.Size
 	}
-	return res, nil
+	return nil
 }
 
 // putAlive: the console still holds put job id (queued or running).
@@ -505,4 +536,11 @@ func localFiles(local, remote string, isDir bool) ([]PutFile, error) {
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].Remote < out[j].Remote })
 	return out, err
+}
+
+// Rename moves a console file over another name (the console renames over an existing target,
+// keeping the old one aside until the new one has the name).
+func (s *Session) Rename(from, to string, deadline time.Time) error {
+	_, err := s.X.RunJob(jobRename, 0, 0, []string{from, to}, s.Bulk, deadline)
+	return err
 }

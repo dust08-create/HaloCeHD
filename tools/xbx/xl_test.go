@@ -30,7 +30,7 @@ func TestHelloStatusPeekPoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Tag != "tfake" || h.Boot != 0xB007 || len(h.Ops) != 13 || h.Ops[5].Name != "reboot" || h.Ops[12].Name != "putsync" || h.BulkBS != fakeBS || h.BulkRB != fakeRB || len(h.RO) != 4 || h.RO[0].Lo != fakeBase+0x800 {
+	if h.Tag != "tfake" || h.Boot != 0xB007 || len(h.Ops) != 14 || h.Ops[5].Name != "reboot" || h.Ops[12].Name != "putsync" || h.BulkBS != fakeBS || h.BulkRB != fakeRB || len(h.RO) != 4 || h.RO[0].Lo != fakeBase+0x800 {
 		t.Fatalf("hello parsed wrong: %+v", h)
 	}
 	st, _, err := x.Status(dl(2 * time.Second))

@@ -9,17 +9,23 @@ func init() {
 	register(&Cmd{
 		Name:    "launch",
 		Summary: "cold boot the console (dev.xbe) and wait for the new boot's hello",
-		Usage:   "xbx --ticket N launch [--tag TAG] [--no-wait]",
+		Usage:   "xbx --ticket N launch [--file NAME] [--tag TAG] [--no-wait]",
 		Help: `
 Sends the reboot request (xl op reboot, mode 0: the game thread's SMC cold boot; the modchip then
-boots dev.xbe, or good.xbe / rescue.xbe if the boot guard falls back) and waits for the hello of
+boots dev.xbe, or good.xbe if the boot guard falls back; then the dashboard: rescue.xbe is W2, not built) and waits for the hello of
 the new boot (a new boot id), up to data/timings.tsv deploy_boot_s. It reports done only after the
 relaunched console has said hello, and prints how long that took.
+With --file NAME the console's launch op boots D:NAME instead (test.xbe, dev.xbe or good.xbe).
 Needs the game thread to be alive: a hung game thread does not reboot (power cycle needed).
+"Console down" is ambiguous here: exit 3 after the request means the console went down and did not
+come back in time (a crash loop, a slow boot, a lost link: check the screen, then try link hello);
+exit 3 before any reply means the request itself was never answered, and the console may not have
+rebooted.
 Nothing in xbx launches or reboots by itself; a seat release never does.
 
 Arguments:
   --tag TAG    also demand that the new boot reports this build tag (exit 1 if it comes up as another build)
+  --file NAME  boot this file with the launch op (needs a build with it)
   --no-wait    return when the console accepted the request (what 'xbx reboot' does)
 
 Example:
@@ -29,6 +35,7 @@ Example:
 Exit codes: 0 the new boot said hello; 1 the console refused or came back as another build; 2 refused (no seat); 3 no reply (never said hello).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			tag := fs.String("tag", "", "demand this build tag")
+			file := fs.String("file", "", "boot this file with the launch op")
 			nowait := fs.Bool("no-wait", false, "do not wait for the new boot")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, _ []string) int {
@@ -45,7 +52,7 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 					return ExitOK
 				}
 				was := s.Hello.Tag
-				r, err := s.Launch(*tag)
+				r, err := s.Launch(*tag, *file)
 				if err != nil {
 					return c.Fatal(s, err)
 				}

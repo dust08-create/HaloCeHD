@@ -26,6 +26,8 @@ Example:
   xbx --ticket 630 rm xlt/old.bin
   xbx --ticket 630 rm -r xlt
 
+The console runs ONE job at a time: this waits for a held transfer to end (60 s without progress).
+
 Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are still tried); 2 refused (bad name, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			dir := fs.Bool("d", false, "PATH is an empty folder")

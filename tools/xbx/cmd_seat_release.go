@@ -19,7 +19,7 @@ written, the command fails and the lock stays. Releasing when nobody holds the s
 
 Arguments:
   --ticket N     the ticket you took the seat for, digits (global flag, or env XBX_TICKET)
-  --holder NAME  must match the take (default: env XBX_HOLDER, else "ticket-N")
+  --holder NAME  must match the take (default: env XBX_HOLDER, else the holder of this ticket's seat)
   --force        release a live seat held by someone else (the PM only)
   --why TEXT     required with --force; written to the log with the booked time
 
@@ -41,6 +41,13 @@ Exit codes: 0 released (or nothing held); 2 refused (live seat of another holder
 					return c.Refuse("no-ticket", "seat release needs --ticket N (or env XBX_TICKET)", nil)
 				}
 				h := *holder
+				if h == "" && os.Getenv("XBX_HOLDER") == "" && c.Ticket != "" { // default: the seat this ticket holds, whatever name took it
+					if e0, err := realSeatEnv(); err == nil {
+						if l0, err := e0.Read(); err == nil && l0 != nil && l0.Ticket == c.Ticket {
+							h = l0.Holder
+						}
+					}
+				}
 				if h == "" {
 					h = os.Getenv("XBX_HOLDER")
 				}

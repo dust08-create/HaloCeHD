@@ -49,14 +49,12 @@ type Session struct {
 	Timings  Timings
 	Bulk     bulkCfg
 	Port     int
+	stopSeat func()
 }
 
-// Open checks the seat, binds UDP 7721 on the console's adapter and says hello. A non-zero code
+// open2 binds UDP 7721 and says hello (the seat was checked by Open). A non-zero code
 // means the command must return it (2 refused, 1 failed, 3 console down). Close the session.
-func (c *Ctx) Open(bind string) (*Session, int) {
-	if code, ok := c.RequireSeat(); !ok {
-		return nil, code
-	}
+func (c *Ctx) open2(bind string) (*Session, int) {
 	t, err := loadTimings()
 	if err != nil {
 		return nil, c.Fail(err.Error())
@@ -136,7 +134,12 @@ func (c *Ctx) Open(bind string) (*Session, int) {
 	return s, 0
 }
 
-func (s *Session) Close() { s.X.Close() }
+func (s *Session) Close() {
+	if s.stopSeat != nil {
+		s.stopSeat()
+	}
+	s.X.Close()
+}
 
 // Down is the answer when a command's own deadline passed without a reply.
 func (c *Ctx) Down(s *Session, what string) int {
@@ -177,3 +180,20 @@ func (s *Session) Soon() time.Time { return time.Now().Add(s.Timeout) }
 
 // errorsIsDown: the error is "no reply" (the console is down), not a refusal by the console.
 func errorsIsDown(err error) bool { return errors.Is(err, errTimeout) }
+
+// Open checks the seat (and renews it: each command refreshes the lock, a long one keeps doing so
+// until Close), binds UDP 7721 on the console's adapter and says hello. A non-zero code means the
+// command must return it (2 refused, 1 failed, 3 console down). Close the session.
+func (c *Ctx) Open(bind string) (*Session, int) {
+	if code, ok := c.RequireSeat(); !ok {
+		return nil, code
+	}
+	stop := c.keepSeat()
+	s, code := c.open2(bind)
+	if s == nil {
+		stop()
+		return nil, code
+	}
+	s.stopSeat = stop
+	return s, 0
+}

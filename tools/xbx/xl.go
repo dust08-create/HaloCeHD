@@ -825,3 +825,15 @@ func (x *XL) Reboot(deadline time.Time) error {
 	_, err = check(res.Op, res)
 	return err
 }
+
+// LaunchFile asks the console to boot D:\NAME (test.xbe, dev.xbe or good.xbe) through its launch
+// op. The op comes from the hello's op table: a console build without it says so by name.
+// Wire format: payload = the file name, NUL terminated (xl.c launch op, #631); reply status 0 = going.
+func (x *XL) LaunchFile(name string, deadline time.Time) error {
+	res, err := x.callNamed("launch", append([]byte(name), 0), deadline)
+	if err != nil {
+		return err
+	}
+	_, err = check(res.Op, res)
+	return err
+}

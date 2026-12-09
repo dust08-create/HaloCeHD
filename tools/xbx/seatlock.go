@@ -331,3 +331,52 @@ func (e seatEnv) bookSeat(l *Lock, why string) error {
 	}
 	return appendLog(nowEntry(l.Ticket, seatTimeCmd, 0, 0, fmt.Sprintf("secs=%d id=%s %s", secs, l.ID(), clean(why))))
 }
+
+// Renew pushes the expiry of the live lock of ticket to now + ttl. A seat that is stale, or held
+// for another ticket, is left alone (nil, no error): renewing never revives a lapsed seat.
+func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
+	cur, err := e.Read()
+	if err != nil || cur == nil || cur.Ticket != ticket || e.StaleReason(cur) != "" {
+		return err
+	}
+	n := *cur
+	if x := e.Now().Add(ttl).Unix(); x > n.Expires {
+		n.Expires = x
+	}
+	return e.rewrite(n)
+}
+
+// seatTTL is the renew length: data/timings.tsv seat_ttl_min.
+func seatTTL() (time.Duration, error) {
+	t, err := loadTimings()
+	if err != nil {
+		return 0, err
+	}
+	m, err := t.Int("seat_ttl_min")
+	return time.Duration(m) * time.Minute, err
+}
+
+// keepSeat renews the seat now (every console command does) and again every quarter of the ttl
+// until stop is called, so a long command (soak, put, get, ram, deploy) never outlives its seat.
+func (c *Ctx) keepSeat() (stop func()) {
+	env, err := realSeatEnv()
+	ttl, err2 := seatTTL()
+	if err != nil || err2 != nil || c.Ticket == "" {
+		return func() {}
+	}
+	env.Renew(c.Ticket, ttl)
+	done := make(chan struct{})
+	go func() {
+		tk := time.NewTicker(ttl / 4)
+		defer tk.Stop()
+		for {
+			select {
+			case <-tk.C:
+				env.Renew(c.Ticket, ttl)
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() { close(done) }
+}

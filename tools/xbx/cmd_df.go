@@ -17,6 +17,8 @@ would leave less than 64 MiB free (D-proc-139), so the free figure minus 64 MiB 
 Example:
   xbx --ticket 630 df
 
+The console runs ONE job at a time: this waits for a held transfer to end (60 s without progress).
+
 Exit codes: 0 shown; 1 the console failed the job; 2 refused (no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			bind := fs.String("bind", "", "PC adapter address")
