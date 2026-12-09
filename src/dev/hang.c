@@ -198,7 +198,7 @@ void hg_ini(const u8 *ini)
     if (fx_open(bg_path, sizeof bg_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { n = fx_rd(h, &bg_r, sizeof bg_r); if (n < BG_OLD) bg_r.magic = 0; else for (i = n; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0; fx_close(h); }   /* a 92 B record (before #192): the stage fields read 0 */
     if (bg_r.magic != BG_MAGIC) for (i = 0; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0;
     icrc = bg_icrc(ini);                                                      /* #635: this boot's ini */
-    hg_seq = ++bg_r.seq;                                                    /* #594: the boot sequence, in every record this boot writes (the hang record names it) */
+    hg_seq = ++bg_r.seq;                                                      /* #594: the boot sequence, in every record this boot writes (the hang record names it) */
     hg_prev = bg_r.prev = bg_r.stage;                                       /* #192: what the previous attempt's record last said; this boot's own stage replaces it at the next write */
     bg_r.cur[BG_ID - 1u] = 0; bg_r.bad[BG_ID - 1u] = 0;
     fl = bg_fb(bg_r.cur); same = bg_eq(bg_r.cur, bg_me); if (!same) bg_r.strikes = 0;
@@ -206,9 +206,9 @@ void hg_ini(const u8 *ini)
     else if (bg_r.state == 1u && fl && !mine) { bg_st = 4; goto dash; }                                   /* the fallback failed too */
     else if (bg_r.state == BG_CRASH && same && ++bg_r.strikes >= 2u) strike = 1;                          /* #150: a crash-marked end after healthy (good.xbe too): 2 in a row = bad */
     if (strike) {
-        /* #635 (D-arch-204 / 206): the first rung, BEFORE the strike: the attempt that just failed booted with THIS ini (ini_cur), it is not the last stable one (ini_ok), a file exists, and the rung has
+        /* #635 (D-arch-204 / 206): the first rung, BEFORE the strike: the attempt that just failed booted with THIS ini (ini_cur), a stable one is known (ini_ok != 0; after an upgrade or a lost record it is 0: no rung) and this is not it, a file exists, and the rung has
          * not run in this streak (ist bit 0, cleared when an attempt is stable) -> the ini goes aside and the image gets one more try on the defaults. The next failure (file gone, or the bit set) strikes as always */
-        if (icrc != 1u && icrc == bg_r.ini_cur && icrc != bg_r.ini_ok && !(bg_r.ist & 1u) && bg_ini_aside()) {
+        if (icrc != 1u && icrc == bg_r.ini_cur && bg_r.ini_ok && icrc != bg_r.ini_ok && !(bg_r.ist & 1u) && bg_ini_aside()) {
             hg_ifell = icrc; hg_iok = bg_r.ini_ok; bg_r.ist |= 1u; bg_r.strikes = 0; fx_ini_state = 0;
             *(u8 *)ini = 0; icrc = 1u;                                                                       /* the asm ini_load parses an empty text: every key at its default */
             hg_limit = 10u; hg_idle = 0; hg_disk_slow = 3u; hg_arm();                                         /* ... the limits too (the old ini's hang_s / disk_slow were adopted above) */
