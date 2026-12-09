@@ -91,8 +91,8 @@ func readCrashReports(data []byte) []CrashReport {
 }
 
 var (
-	hexWord  = regexp.MustCompile(`\b[0-9A-Fa-f]{8}\b`)
-	keyHex   = regexp.MustCompile(`\b([A-Za-z_][A-Za-z_0-9.]*)=([0-9A-Fa-f]{8})\b`)
+	hexWord = regexp.MustCompile(`\b[0-9A-Fa-f]{8}\b`)
+	keyHex  = regexp.MustCompile(`\b([A-Za-z_][A-Za-z_0-9.]*)=([0-9A-Fa-f]{8})\b`)
 	// the tag becomes a file name (builds/<tag>.nm): only [A-Za-z0-9._-], so a report cannot name a path (#634 F5)
 	buildTag = regexp.MustCompile(`(?:\bbuild[ =])([A-Za-z0-9._-]+)`)
 )
