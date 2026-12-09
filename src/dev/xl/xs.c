@@ -39,7 +39,8 @@ struct xs_c { const char *n; const volatile void *p; u8 sz; };
 
 /* ---- the counters: one line each ---- */
 XLD u32 xs_pulls, xs_pcyc, xs_pmax;                    /* spull requests served, their DPC cycles (sum, wraps), the worst one */
-XLD u32 xs_wn[2], xs_wsum[2], xs_wmax[2], xs_wlast;    /* telem_frame (the stream writes), by capture off / on: calls, cycles, worst; the last one */
+XLD u32 xs_wn[2], xs_wsum[2], xs_wmax[2], xs_wlast;    /* telem_frame as a whole, by capture off / on: calls, cycles, worst; the last one */
+XLD u32 xs_rn, xs_rsum, xs_rmax;                       /* the record writes alone (capture on): Presents, cycles, worst (a flush and the first allocation show here) */
 #define XC(nm, v) { nm, &(v), (u8)sizeof(v) },
 static const struct xs_c xs_ct[] = {
     XC("presents", telem_presents) XC("frame_seq", tl_fseq)
@@ -59,6 +60,7 @@ static const struct xs_c xs_ct[] = {
     XC("xs.pulls", xs_pulls) XC("xs.pull_cyc", xs_pcyc) XC("xs.pull_max", xs_pmax)
     XC("xs.wr_off_n", xs_wn[0]) XC("xs.wr_off_cyc", xs_wsum[0]) XC("xs.wr_off_max", xs_wmax[0])
     XC("xs.wr_on_n", xs_wn[1]) XC("xs.wr_on_cyc", xs_wsum[1]) XC("xs.wr_on_max", xs_wmax[1]) XC("xs.wr_last", xs_wlast)
+    XC("xs.rec_n", xs_rn) XC("xs.rec_cyc", xs_rsum) XC("xs.rec_max", xs_rmax)
     XC("tsc_per_us", pf_tsc_us)
 };
 #define XS_NCT ((u32)(sizeof xs_ct / sizeof xs_ct[0]))

@@ -1500,7 +1500,7 @@ void telem_net_tick(void)
 /* per frame, from gov_frame (same arguments) */
 static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 { DEV_SCOPE();
-    u32 i, wa;
+    u32 i, wa, w0;
     tl_fseq++;
     tl_socket_open();
     tl_poll();
@@ -1525,6 +1525,7 @@ static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us,
         }
     }
     if (!telem_on) return;
+    w0 = rdtsc32();                               /* #633: the record writes below, xs.rec_* */
     {
         struct tl_frame *f = tl_rec();
         f->type = TLR_FRAME; f->seq = tl_fseq;
@@ -1556,9 +1557,10 @@ static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us,
             c->fwd[0] = IP_OBS[8]; c->fwd[1] = IP_OBS[9]; c->fwd[2] = IP_OBS[10]; c->fov = IP_OBS[14];
         }
     }
+    w0 = rdtsc32() - w0; xs_rn++; xs_rsum += w0; if (w0 > xs_rmax) xs_rmax = w0;
 }
-/* #633: what the stream writes cost per Present (this function = the frame / cpu record writes into the batch ring + the ring flushes), split by capture off / on: xs.c counters
- * xs.wr_* (calls, cycles, worst, the last). Two rdtsc per Present. */
+/* #633: what telem_frame costs per Present as a whole (the socket / poll work, the capture edge, the record writes), split by capture off / on: xs.c counters xs.wr_* (calls,
+ * cycles, worst, the last). xs.rec_* (above) is the record writes alone: the two frame / cpu records written into the batch ring and, one Present in eight, the batch flush. */
 static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 {
     u32 t0 = rdtsc32(), dt, w = telem_on ? 1u : 0u;
