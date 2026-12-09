@@ -8,11 +8,11 @@ Capture a focused camera-cluster failure record (`t163_*`).
 
 ## Owns
 
-`src/asm/70_crash.asm`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/crash_rel.c`, `src/dw/dw_detect.c`, `src/dw/dw_fire.c`, `src/dw/dw_boot.c`; breadcrumbs and crash context, boot-guard and timer state.
+`src/asm/70_crash.asm`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/crash_rel.c`, `src/dw/dw_detect.c`, `src/dw/dw_fire.c`, `src/dw/dw_boot.c`, `src/dw/dw_snap.c`; breadcrumbs and crash context, boot-guard and timer state.
 D3D PGRAPH fatal context is recorded at 0x18A630/0x18A760 by the GPU ownership layer (`gown_dpc_hook`, `src/gpu_own.c`).
 Camera trap watches cluster [0x2FEDC4], BSP [0x39BE58] and flood fault 0x533DA (`src/dev/trap163.c`).
 
-Files: `src/asm/70_crash.asm`, `src/crash_rel.c`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/dw/dw_detect.c`, `src/dw/dw_fire.c`, `src/dw/dw_boot.c`.
+Files: `src/asm/70_crash.asm`, `src/crash_rel.c`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/dw/dw_detect.c`, `src/dw/dw_fire.c`, `src/dw/dw_boot.c`, `src/dw/dw_snap.c`.
 
 ## Does NOT own
 
