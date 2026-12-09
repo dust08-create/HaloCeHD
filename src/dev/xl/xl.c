@@ -21,6 +21,8 @@
  * (tha = the PC's MAC, learned from the request frame), so the PC can send unicast.
  * Everything in the DPC path is integer code (no SSE / MMX: the interrupted thread's state is unknown). The one-ones-complement checksum is a
  * 32-bit add loop: MMX would need fnsave / frstor around it on a DPC (the game thread owns the x87 state), which costs more than the loop. */
+#define XLF __attribute__((section("xlcode")))      /* every xl / xw function (prefix added to each definition) */
+#define XLD __attribute__((section("xldata")))      /* every xl / xw writable static */
 #ifdef TELEM
 #pragma GCC push_options
 #pragma GCC target("general-regs-only")
@@ -44,21 +46,20 @@
 #define XL_E_BAD    0x11u
 #define XL_E_OP     0x12u
 #define XL_E_BIG    0x20u
-__attribute__((used, noinline)) void xl_span_beg(void) { __asm__ volatile("nop"); }   /* the first xl function: xl_guard's span starts here */
 
 struct xl_cent { u32 seq; u16 len; u16 pad; u8 d[XL_CMAX]; };
 struct xl_sess { u32 id; u32 last; u8 act, pad[3]; struct xl_cent c[XL_NC]; };
 struct xl_mem { u8 tx[XL_TXN * XL_TXSZ]; struct xl_sess s[XL_NSESS]; u8 rb[XL_TXSZ]; };
 
-static struct xl_mem *xl_m;
-u32 xl_ret = XL_HOOK_VA + 6u;             /* where the stub resumes the stock ip_input (read by the naked stub) */
-u32 xl_state;                             /* 0 not tried, 1 hook installed, 0xE000000n refused: n = 1 memory, 2 unreadable / entry bytes differ, 3 no read-back */
-u32 xl_boot_id, xl_my_ip, xl_pc_ip, xl_last_arp;
-u32 xl_cnt[10];                           /* rx, tx, replays, bad checksum, bad request, tx drops, arps, hellos, rx broadcast, no session */
-u8  xl_pc_mac[6]; u8 xl_pc_ok; u16 xl_pc_port;   /* the last client: MAC from the frame's source, UDP port as the network order bytes */
-static u32 xl_txi, xl_ipid;
+XLD static struct xl_mem *xl_m;
+XLD u32 xl_ret = XL_HOOK_VA + 6u;             /* where the stub resumes the stock ip_input (read by the naked stub) */
+XLD u32 xl_state;                             /* 0 not tried, 1 hook installed, 0xE000000n refused: n = 1 memory, 2 unreadable / entry bytes differ, 3 no read-back */
+XLD u32 xl_boot_id, xl_my_ip, xl_pc_ip, xl_last_arp;
+XLD u32 xl_cnt[10];                           /* rx, tx, replays, bad checksum, bad request, tx drops, arps, hellos, rx broadcast, no session */
+XLD u8  xl_pc_mac[6]; XLD u8 xl_pc_ok; XLD u16 xl_pc_port;   /* the last client: MAC from the frame's source, UDP port as the network order bytes */
+XLD static u32 xl_txi, xl_ipid;
 typedef u8 (KS *xl_valid_t)(void *);
-static xl_valid_t xl_valid;
+XLD static xl_valid_t xl_valid;
 
 /* the displaced entry bytes of xnet_ip_input, checked before the patch is written */
 static const u8 xl_stock[7] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C, 0x57 };
@@ -67,18 +68,18 @@ static const u32 xl_ro[8] = { TL_TEXT_LO, TL_TEXT_HI, TL_LIB_LO, TL_LIB_HI, TL_R
 static const char xl_opnames[] = "\001hello\0\002status\0\003peek\0\004poke\0\005cpoke\0\006reboot\0\007job\0\010poll\0\011jobend\0\012getreq\0\013getdata\0\014putdata\0\015putsync";
 #define XL_NOPS 13u
 
-static void xl_cpy(void *d, const void *s, u32 n)
+XLF static void xl_cpy(void *d, const void *s, u32 n)
 {
     u32 q = n >> 2;
     __asm__ volatile("cld; rep movsl" : "+D"(d), "+S"(s), "+c"(q) :: "memory");
     n &= 3u; __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
 }
-static u32 xl_us(u32 us)                  /* us -> TSC cycles; the rate is capped so 2 s (XL_ACT_US) cannot pass 2^32 */
+XLF static u32 xl_us(u32 us)                  /* us -> TSC cycles; the rate is capped so 2 s (XL_ACT_US) cannot pass 2^32 */
 {
     u32 k = pf_tsc_us ? pf_tsc_us : 733u;
     return us * (k > 2147u ? 2147u : k);
 }
-static u32 xl_readable(u32 a, u32 len)
+XLF static u32 xl_readable(u32 a, u32 len)
 {
     u32 p, last;
     if (!len) return 1;
@@ -93,7 +94,7 @@ static u32 xl_readable(u32 a, u32 len)
 
 /* ones-complement sum (not complemented) of n bytes on top of acc; 32-bit loads, the carries are caught in a u64 */
 typedef unsigned long long xl_u64;
-static u32 xl_sum(const u8 *b, u32 n, xl_u64 acc)
+XLF static u32 xl_sum(const u8 *b, u32 n, xl_u64 acc)
 {
     while (n >= 4u) { acc += *(const u32 *)b; b += 4; n -= 4u; }
     if (n >= 2u) { acc += *(const u16 *)b; b += 2; n -= 2u; }
@@ -102,14 +103,14 @@ static u32 xl_sum(const u8 *b, u32 n, xl_u64 acc)
     return (u32)acc;
 }
 /* UDP checksum over pseudo header (src, dst ip as stored, proto 17, udp length) + udp (checksum field as it is) */
-static u32 xl_udpsum(const u8 *ip, const u8 *udp, u32 ulen)
+XLF static u32 xl_udpsum(const u8 *ip, const u8 *udp, u32 ulen)
 {
     xl_u64 acc = (xl_u64)*(const u32 *)(ip + 12) + *(const u32 *)(ip + 16) + 0x1100u + (((ulen & 0xFFu) << 8) | (ulen >> 8));
     return xl_sum(udp, ulen, acc);
 }
 
 /* ---- transmit: a frame of our own pool into the XNet TX queue */
-static s32 xl_frame(const u8 *dmac, const u8 *pl, u32 n, u16 etype, u32 dip, u16 dport, u8 arp, const u8 *pl2, u32 n2)
+XLF static s32 xl_frame(const u8 *dmac, const u8 *pl, u32 n, u16 etype, u32 dip, u16 dport, u8 arp, const u8 *pl2, u32 n2)
 {
     u8 *inst = XN_INST, *slot = 0, *f, *ip, *udp; struct tl_pkt *p; struct xl_mem *m = xl_m; u32 i, k, sum, n1 = n; u8 irql;
     if (!inst || !m) return -1;
@@ -143,12 +144,12 @@ static s32 xl_frame(const u8 *dmac, const u8 *pl, u32 n, u16 etype, u32 dip, u16
     xl_cnt[1]++;
     return 0;
 }
-static s32 xl_send(const u8 *pl, u32 n)
+XLF static s32 xl_send(const u8 *pl, u32 n)
 {
     if (!xl_pc_ok || n > XL_HDR + XL_MAXP || !xl_my_ip) return -1;
     return xl_frame(xl_pc_mac, pl, n, 0x0800u, xl_pc_ip, xl_pc_port, 0, 0, 0);
 }
-static void xl_arp(void)
+XLF static void xl_arp(void)
 {
     if (!xl_pc_ok || !xl_my_ip) return;
     xl_last_arp = rdtsc32();
@@ -157,7 +158,7 @@ static void xl_arp(void)
 #include "xw.c"                           /* #629: the worker thread and the bulk path (ops 7 .. 13) */
 
 /* ---- ops: each fills r (the reply payload after the header), returns its length; r[0..3] is the status */
-static u32 xl_op_hello(const u8 *q, u32 n, u8 *r)
+XLF static u32 xl_op_hello(const u8 *q, u32 n, u8 *r)
 {
     u32 i = 0, k;
     (void)q; (void)n;
@@ -172,7 +173,7 @@ static u32 xl_op_hello(const u8 *q, u32 n, u8 *r)
     *(u16 *)(r + i) = (u16)XW_BS; *(u16 *)(r + i + 2) = (u16)XW_RB; i += 4;          /* bulk block size and ring blocks (after the ranges) */
     return i;
 }
-static u32 xl_op_status(u8 *r)
+XLF static u32 xl_op_status(u8 *r)
 {
     u32 k, i;
     *(u32 *)r = 0; *(u32 *)(r + 4) = telem_presents; *(u32 *)(r + 8) = tl_ticks(); *(u32 *)(r + 12) = *(u32 *)0x1F8C70u;
@@ -182,9 +183,10 @@ static u32 xl_op_status(u8 *r)
     *(u32 *)(r + i) = xw_up; i += 4;                                                  /* #629: the worker state, then its counters (see xw_cnt) */
     for (k = 0; k < 12u; k++, i += 4u) *(u32 *)(r + i) = xw_cnt[k];
     for (k = 0; k < 6u; k++, i += 4u) *(u32 *)(r + i) = xw_tm[k];
+    *(u32 *)(r + i) = (u32)xw_prio; i += 4;                                           /* the worker's previous priority (8 = normal: it now runs at 7) */
     return i;
 }
-static u32 xl_op_peek(const u8 *q, u32 n, u8 *r)
+XLF static u32 xl_op_peek(const u8 *q, u32 n, u8 *r)
 {
     u32 cnt, k, need = 8, o = 8; const u8 *e;
     if (n < 4u) return *(u32 *)r = XL_E_BAD, 4u;
@@ -202,25 +204,23 @@ static u32 xl_op_peek(const u8 *q, u32 n, u8 *r)
 }
 __attribute__((used, noinline)) u32 xl_rx(const struct tl_pkt *pk);
 __attribute__((naked)) void xl_ipin(void);
-/* a plain poke may not touch what keeps the link alive: the pages of the hook stub and of xl_rx (and the one after it, xl_rx has the handler inlined), xl_m */
-__attribute__((used, noinline)) void xl_span_beg(void);
-__attribute__((used, noinline)) void xl_span_end(void);
+/* a plain poke may not touch what keeps the link alive. Every xl / xw function is in the section `xlcode` and every writable static in `xldata` (XLF / XLD below), so the
+ * linker's __start_ / __stop_ symbols (C-identifier section names) bound them whatever order the compiler chooses; plus the allocations (xl_m, xw) and xl_tick's page. */
+extern u8 __start_xlcode[], __stop_xlcode[], __start_xldata[], __stop_xldata[];
 static void xl_tick(void);
-static u32 xl_guard(u32 a, u32 l)
+XLF static u32 xl_guard(u32 a, u32 l)
 {
-    u32 e = a + l - 1u, lo = (u32)xl_span_beg, hi = (u32)xl_span_end, t;
+    u32 e = a + l - 1u, t;
     if (e < a) return 1;
     if (xl_m && a < (u32)xl_m + sizeof *xl_m && e >= (u32)xl_m) return 1;
     if (xw && a < (u32)xw + sizeof *xw && e >= (u32)xw) return 1;
-    t = (u32)xl_ipin; if (t < lo) lo = t; if (t > hi) hi = t;                          /* the span from the first to the last xl function (the two markers, the stub, xl_rx), whole pages: */
-    t = (u32)xl_rx; if (t < lo) lo = t; if (t + 0x2000u > hi) hi = t + 0x2000u;        /* a compiler layout change cannot uncover the handler or the worker (#626 review); xl_rx has the handler and the ops inlined (about 5 KB) */
-    lo &= ~0xFFFu; hi = (hi + 0xFFFu) & ~0xFFFu;
-    if (a < hi && e >= lo) return 1;
-    t = (u32)xl_tick & ~0xFFFu;                                                          /* the game-thread half (install, worker start) sits elsewhere */
+    if (a < (u32)__stop_xlcode && e >= (u32)__start_xlcode) return 1;
+    if (a < (u32)__stop_xldata && e >= (u32)__start_xldata) return 1;
+    t = (u32)xl_tick & ~0xFFFu;                                                          /* xl_tick is in the section too; its page(s) as well */
     if (a < t + 0x2000u && e >= t) return 1;
     return 0;
 }
-static u32 xl_op_poke(const u8 *q, u32 n, u8 *r)
+XLF static u32 xl_op_poke(const u8 *q, u32 n, u8 *r)
 {
     u32 cnt, k, o = 8; u32 used;
     if (n < 4u) return *(u32 *)r = XL_E_BAD, 4u;
@@ -244,7 +244,7 @@ static u32 xl_op_poke(const u8 *q, u32 n, u8 *r)
     }
     return (o + 3u) & ~3u;
 }
-static u32 xl_op_cpoke(const u8 *q, u32 n, u8 *r)
+XLF static u32 xl_op_cpoke(const u8 *q, u32 n, u8 *r)
 {
     u32 a, l, st = 0, i, cr0, fl; volatile u8 *p;
     if (n < 8u) return *(u32 *)r = XL_E_BAD, 4u;
@@ -265,7 +265,7 @@ static u32 xl_op_cpoke(const u8 *q, u32 n, u8 *r)
 }
 
 /* ---- one request */
-static struct xl_sess *xl_find(u32 id, u32 now, u32 create)
+XLF static struct xl_sess *xl_find(u32 id, u32 now, u32 create)
 {
     struct xl_mem *m = xl_m; u32 i, best = 0, age = 0, a;
     for (i = 0; i < XL_NSESS; i++) if (m->s[i].id == id) return &m->s[i];
@@ -277,7 +277,7 @@ static struct xl_sess *xl_find(u32 id, u32 now, u32 create)
     { struct xl_sess *s = &m->s[best]; u32 j; u8 *z = (u8 *)s; for (j = 0; j < sizeof *s; j++) z[j] = 0; s->id = id; }
     return &m->s[best];
 }
-static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
+XLF static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
 {
     const u8 *q = udp + 8; u8 *rb = xl_m->rb, *r = rb + XL_HDR; struct xl_sess *s; struct xl_cent *c;
     u32 op, session, seq, now, rl, due, dst, nocache;
@@ -329,7 +329,7 @@ static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
 }
 
 /* the hook's C half: 1 = consumed */
-__attribute__((used, noinline)) u32 xl_rx(const struct tl_pkt *pk)
+XLF __attribute__((used, noinline)) u32 xl_rx(const struct tl_pkt *pk)
 {
     const u8 *ip = pk->ip, *udp; u32 len = pk->len, tot, ul;
     if (len < 28u + XL_HDR || ip[0] != 0x45 || ip[9] != 17 || (ip[6] & 0x3Fu) || ip[7] || ip[22] != (u8)(XL_PORT >> 8) || ip[23] != (u8)XL_PORT) return 0;
@@ -340,7 +340,7 @@ __attribute__((used, noinline)) u32 xl_rx(const struct tl_pkt *pk)
     xl_handle(ip, udp, ul - 8u);
     return 1;
 }
-__attribute__((naked)) void xl_ipin(void)         /* entry of xnet_ip_input: ecx = instance, [esp+4] = pkt */
+XLF __attribute__((naked)) void xl_ipin(void)         /* entry of xnet_ip_input: ecx = instance, [esp+4] = pkt */
 {
     __asm__("pushl %ecx\n\t"
             "pushl %edx\n\t"
@@ -360,7 +360,7 @@ __attribute__((naked)) void xl_ipin(void)         /* entry of xnet_ip_input: ecx
 }
 
 /* the game thread, once per Present: install once; keep the sessions' active flags and the ARP announce going */
-static void xl_install(void)
+XLF static void xl_install(void)
 {
     u32 i, cr0, fl, rel; volatile u8 *p = (volatile u8 *)XL_HOOK_VA; struct xl_mem *m;
     xl_valid = (xl_valid_t)kx_export(174);
@@ -377,8 +377,8 @@ static void xl_install(void)
     __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
     xl_state = (p[0] == 0xE9 && *(volatile u32 *)(p + 1) == rel) ? 1u : 0xE0000003u;
 }
-static u32 xl_lastt;
-static void xl_tick(void)
+XLD static u32 xl_lastt;
+XLF static void xl_tick(void)
 {
     u32 i, now, act = 0, gap;
     if (!xl_state) xl_install();
@@ -394,8 +394,7 @@ static void xl_tick(void)
     }
     if (act && now - xl_last_arp > xl_us(XL_ARP_US)) xl_arp();
 }
-__attribute__((used, noinline)) void xl_span_end(void) { __asm__ volatile("nop"); }   /* the last xl function: xl_guard's span ends here */
 #pragma GCC pop_options
 #else
-static inline void xl_tick(void) {}
+XLF static inline void xl_tick(void) {}
 #endif

@@ -4,9 +4,9 @@
  *  - the receive DPC (xl_handle -> xw_op_*): job submit / poll / end, the block server (get) and the block sink (put). No file call, no wait: it only
  *    moves bytes between the datagram and a 1 MB ring (XW_RB blocks of XW_BS) and sets an event.
  *  - the worker (xw_sys, one system thread, own handles, bounded waits): runs one job at a time from the slot xw->j: ls, rm, df, hash, copy, rename,
- *    mkdir, put (bundle stream in), get (bundle stream out). It never touches fx_* state (fx_dbuf / fx_pb are the game thread's); it only raises fx_busy
- *    with an atomic add around each kernel file call (the crash filter and the hang limit read it), and it waits while Halo's core save / load or
- *    precache runs (bytes 0x2E36B5 / 0x2E36B6 / 0x2E2CE0).
+ *    mkdir, put (bundle stream in), get (bundle stream out). It never touches fx_* state (fx_dbuf / fx_pb, fx_busy: fx_busy means the GAME thread is in a
+ *    mod file call, it silences the crash log and stretches the hang limit, so the worker counts its own calls in xw_fio), runs below normal priority, and it
+ *    waits (a jobend ends the wait) while Halo's core save / load or precache runs (bytes 0x2E36B5 / 0x2E36B6 / 0x2E2CE0).
  *
  * Stream (put and get, one format, a single file is a bundle of one): {record}* END.  record = 16 B {u32 'XLBF', u32 size, u16 nlen, u16 flags, u32 0}
  * + name (nlen, NUL padded to 4) + data (size) + pad to 4 + u32 crc32 of the data.  END = 16 B {u32 'XLBE', u32 file count, 0, 0}.  The names are relative
@@ -67,26 +67,26 @@ struct xw {
     u8 dbuf[2048] __attribute__((aligned(8)));
     u8 ring[XW_RING];
 };
-static struct xw *xw;
-u32 xw_up;                                /* 0 not tried, 1 thread running, 0xE000000n: 1 memory, 2 thread */
-u32 xw_cnt[12];                           /* jobs, put blocks, put dup, put refused, put bad length, get blocks, get not ready, get tx shortfall, syncs, get requests, last job status, worker loops */
-static u32 xw_ev[4] __attribute__((aligned(4)));
-static xw_setev_t xw_setev;
-static xw_wait_t xw_waitf;
-static u32 xw_nt;                         /* the last NTSTATUS the worker saw */
-u32 xw_tm[6];                             /* worker microseconds: put file open / folders / guard, put data writes, put flush, put rename, get data reads, (spare) */
-u32 xw_dbg[8];                           /* the last size query: status, end of file lo / hi, allocation (class 34), then the same for class 5 */
-static u32 xw_info;
+XLD static struct xw *xw;
+XLD u32 xw_up;                                /* 0 not tried, 1 thread running, 0xE000000n: 1 memory, 2 thread */
+XLD u32 xw_cnt[12];                           /* jobs, put blocks, put dup, put refused, put bad length, get blocks, get not ready, get tx shortfall, syncs, get requests, last job status, worker loops */
+XLD static u32 xw_ev[4] __attribute__((aligned(4)));
+XLD static xw_setev_t xw_setev;
+XLD static xw_wait_t xw_waitf;
+XLD static u32 xw_nt;                         /* the last NTSTATUS the worker saw */
+XLD u32 xw_tm[6];                             /* worker microseconds: put file open / folders / guard, put data writes, put flush, put rename, get data reads, (spare) */
+XLD u32 xw_dbg[8];                           /* the last size query: status, end of file lo / hi, allocation (class 34), then the same for class 5 */
+XLD static u32 xw_info;
 
 /* ------------------------------------------------------------------------------------------------------------ DPC half */
 #define XW_BIT(w, s)  ((w)->bits[(s) >> 5] >> ((s) & 31u) & 1u)
-static u32 xw_job_hdr(struct xw *w, u8 *r, u32 id)           /* the common head of a poll / sync reply */
+XLF static u32 xw_job_hdr(struct xw *w, u8 *r, u32 id)           /* the common head of a poll / sync reply */
 {
     struct xw_job *j = &w->j;
     *(u32 *)r = 0; *(u32 *)(r + 4) = id; *(u32 *)(r + 8) = j->state; *(u32 *)(r + 12) = j->st; *(u32 *)(r + 16) = j->rdy;
     return 20;
 }
-static u32 xw_op_job(const u8 *q, u32 n, u8 *r)
+XLF static u32 xw_op_job(const u8 *q, u32 n, u8 *r)
 {
     struct xw *w = xw; struct xw_job *j; u32 cmd, id, i;
     if (!w || xw_up != 1u) return *(u32 *)r = XW_E_NOWK, 4u;
@@ -118,7 +118,7 @@ static u32 xw_op_job(const u8 *q, u32 n, u8 *r)
     xw_job_hdr(w, r, id);
     return 20;
 }
-static u32 xw_op_poll(const u8 *q, u32 n, u8 *r)
+XLF static u32 xw_op_poll(const u8 *q, u32 n, u8 *r)
 {
     struct xw *w = xw; struct xw_job *j; u32 id, st, rl = 0;
     if (!w || xw_up != 1u) return *(u32 *)r = XW_E_NOWK, 4u;
@@ -132,7 +132,7 @@ static u32 xw_op_poll(const u8 *q, u32 n, u8 *r)
     *(u32 *)(r + 28) = rl; *(u32 *)(r + 32) = w->rxc; *(u32 *)(r + 36) = w->comm; *(u32 *)(r + 40) = w->ack; *(u32 *)(r + 44) = w->prod;
     return 48u + rl;
 }
-static u32 xw_op_jend(const u8 *q, u32 n, u8 *r)
+XLF static u32 xw_op_jend(const u8 *q, u32 n, u8 *r)
 {
     struct xw *w = xw; struct xw_job *j; u32 id;
     if (!w || xw_up != 1u) return *(u32 *)r = XW_E_NOWK, 4u;
@@ -146,7 +146,7 @@ static u32 xw_op_jend(const u8 *q, u32 n, u8 *r)
 }
 /* get: payload {u32 job, u32 first block, u16 count, u16 0, u32 ack}; the data goes out as op 11 datagrams {u32 job, u32 block, u32 tx shortfalls} + the block.
  * Nothing is sent back when every asked block went out; otherwise one reply (status 0x32) says how far the worker is. */
-static u32 xw_op_getreq(const u8 *q, u32 n, u8 *r, u32 session, u32 seq)
+XLF static u32 xw_op_getreq(const u8 *q, u32 n, u8 *r, u32 session, u32 seq)
 {
     struct xw *w = xw; u32 id, first, cnt, ackb, k, prod, b, len, short_ = 0, miss = 0; u8 hb[28];
     if (!w || xw_up != 1u) return *(u32 *)r = XW_E_NOWK, 4u;
@@ -178,7 +178,7 @@ static u32 xw_op_getreq(const u8 *q, u32 n, u8 *r, u32 session, u32 seq)
     return 24;
 }
 /* put: payload {u32 job, u32 block} + the block. No reply. */
-static u32 xw_op_putdata(const u8 *q, u32 n)
+XLF static u32 xw_op_putdata(const u8 *q, u32 n)
 {
     struct xw *w = xw; u32 id, blk, want, slot, comm;
     if (n < 8u) return 0;
@@ -203,7 +203,7 @@ static u32 xw_op_putdata(const u8 *q, u32 n)
     return 0;
 }
 /* put sync: payload {u32 job}; reply {0, job, state, st, rdy, rxc, comm, nblk, tx shortfalls, 32 B bitmap of the blocks rxc .. rxc+255} */
-static u32 xw_op_putsync(const u8 *q, u32 n, u8 *r)
+XLF static u32 xw_op_putsync(const u8 *q, u32 n, u8 *r)
 {
     struct xw *w = xw; u32 id, i, x, lim;
     if (!w || xw_up != 1u) return *(u32 *)r = XW_E_NOWK, 4u;
@@ -219,27 +219,30 @@ static u32 xw_op_putsync(const u8 *q, u32 n, u8 *r)
 }
 
 /* ------------------------------------------------------------------------------------------------------------ worker half */
-static void xw_busy(s32 d) { __atomic_fetch_add(&fx_busy, (u32)d, __ATOMIC_RELAXED); }
-static u32 xw_crc(u32 c, const u8 *p, u32 n)
+XLD s32 xw_prio;                              /* KeSetPriorityThread's return: the previous priority (8 = normal) */
+XLD u32 xw_fio;                             /* the worker's own "in a file call" count: NOT fx_busy (that one means the game thread is in a mod file call: it silences the crash log and stretches the hang limit 6x) */
+XLF static void xw_busy(s32 d) { __atomic_fetch_add(&xw_fio, (u32)d, __ATOMIC_RELAXED); }
+XLF static u32 xw_crc(u32 c, const u8 *p, u32 n)
 {
     const u32 *t = xw->crct;
     while (n--) c = t[(c ^ *p++) & 255u] ^ (c >> 8);
     return c;
 }
-static u32 xw_wait(u32 ms)                 /* 1 = the event, 0 = timed out */
+XLF static u32 xw_wait(u32 ms)                 /* 1 = the event, 0 = timed out */
 {
     s32 to[2];
     to[0] = -(s32)(ms * 10000u); to[1] = -1;
     return xw_waitf(xw_ev, 0, 0, 0, to) == 0;
 }
-static u32 xw_core(void) { return *(volatile u8 *)0x2E36B5 | *(volatile u8 *)0x2E36B6 | *(volatile u8 *)0x2E2CE0; }   /* core save / load / precache */
-static u32 xw_gate(void)                   /* wait (bounded) while Halo's own file work runs: 1 = clear */
+XLF static u32 xw_core(void) { return *(volatile u8 *)0x2E36B5 | *(volatile u8 *)0x2E36B6 | *(volatile u8 *)0x2E2CE0; }   /* core save / load / precache */
+XLF static u32 xw_gate(void)                   /* wait (bounded) while Halo's own file work runs: 1 = clear */
 {
     u32 t;
-    for (t = 0; t < 3000u && xw_core(); t++) xw_wait(10);
-    return !xw_core();
+    for (t = 0; t < 3000u && xw_core() && !xw->abort; t++) xw_wait(10);                   /* a jobend (abort) ends the wait */
+    return !xw_core() && !xw->abort;
 }
-static s32 xw_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr, u32 share)
+XLF static u32 xw_gst(void) { return xw->abort ? XW_E_ABORT : XW_E_CORE; }               /* why xw_gate said no */
+XLF static s32 xw_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr, u32 share)
 {
     struct tl_astr nm; struct tl_oattr oa; struct tl_iosb io; s32 r;
     nm.len = (u16)n; nm.max = (u16)(n + 1u); nm.buf = (char *)p; oa.root = 0; oa.name = &nm; oa.attr = 0x40;
@@ -251,15 +254,15 @@ static s32 xw_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opt
     if (r < 0) *h = 0;
     return r;
 }
-static void xw_close(void *h) { xw_busy(1); ((k_close_t)kx_export(187))(h); xw_busy(-1); }
-static s32 xw_setinfo(void *h, void *info, u32 len, u32 cls)
+XLF static void xw_close(void *h) { xw_busy(1); ((k_close_t)kx_export(187))(h); xw_busy(-1); }
+XLF static s32 xw_setinfo(void *h, void *info, u32 len, u32 cls)
 {
     struct tl_iosb io; s32 r;
     xw_busy(1); r = ((k_setinfo_t)kx_export(226))(h, &io, info, len, cls); xw_busy(-1);
     xw_nt = (u32)r; return r;
 }
-static void xw_unlink(void *h) { u32 d = 1; xw_setinfo(h, &d, 1, 13); }
-static u32 xw_io(void *h, u32 wr, void *p, u32 n)       /* 1 = all n moved (sequential, the file position) */
+XLF static void xw_unlink(void *h) { u32 d = 1; xw_setinfo(h, &d, 1, 13); }
+XLF static u32 xw_io(void *h, u32 wr, void *p, u32 n)       /* 1 = all n moved (sequential, the file position) */
 {
     struct tl_iosb io; s32 r;
     io.status = 0; io.info = 0;
@@ -269,13 +272,13 @@ static u32 xw_io(void *h, u32 wr, void *p, u32 n)       /* 1 = all n moved (sequ
     xw_nt = (u32)r;
     return r >= 0 && io.info == n;
 }
-static u32 xw_flush(void *h)
+XLF static u32 xw_flush(void *h)
 {
     struct tl_iosb io; s32 r;
     xw_busy(1); r = ((k_flush_t)kx_export(198))(h, &io); xw_busy(-1);
     xw_nt = (u32)r; return r >= 0;
 }
-static u32 xw_size(void *h, u32 *lo)                    /* 1 and the size (< 4 GiB) */
+XLF static u32 xw_size(void *h, u32 *lo)                    /* 1 and the size (< 4 GiB) */
 {
     struct tl_iosb io; u32 info[16], i; s32 r;
     for (i = 0; i < 16u; i++) info[i] = 0;
@@ -288,19 +291,30 @@ static u32 xw_size(void *h, u32 *lo)                    /* 1 and the size (< 4 G
     if (r < 0 || info[3]) return 0;
     *lo = info[2]; return 1;
 }
-static s32 xw_rename_over(void *h, const char *dst, u32 n)       /* the open file h over the full path dst; a name collision: delete the target, rename again */
+XLF static s32 xw_rename_over(void *h, const char *dst, u32 n)       /* the open file h over the full path dst; a name collision: delete the target, rename again */
 {
-    struct { u32 repl; void *root; struct tl_astr name; } ri; s32 r; void *hx;
+    struct { u32 repl; void *root; struct tl_astr name; } ri; s32 r, rr; void *hx, *hy; char ob[140];
     ri.repl = 1; ri.root = 0; ri.name.len = (u16)n; ri.name.max = (u16)(n + 1u); ri.name.buf = (char *)dst;
     r = xw_setinfo(h, &ri, 16, 10);
-    if (r == (s32)0xC0000035 && xw_open(dst, n, &hx, 0x00110000u, 1, 0x60, 0x80, 3) >= 0) {
-        xw_unlink(hx); xw_close(hx);
-        ri.repl = 0;
-        r = xw_setinfo(h, &ri, 16, 10);
-    }
+    if (r != (s32)0xC0000035 || n > 128u) return r;
+    /* the kernel refuses to replace: the old file goes aside first (<dst>.old), the new one takes the name, and only then the old one is deleted. A boot file (dev.xbe) is
+     * never without a copy: a failed second rename puts the old one back. */
+    xl_cpy(ob, dst, n); xl_cpy(ob + n, ".old", 5);
+    if (xw_open(ob, n + 4u, &hy, 0x00110000u, 1, 0x60, 0x80, 3) >= 0) { xw_unlink(hy); xw_close(hy); }       /* a stale <dst>.old from an earlier cut */
+    if (xw_open(dst, n, &hx, 0x00110000u, 1, 0x60, 0x80, 3) < 0) { ri.repl = 0; return xw_setinfo(h, &ri, 16, 10); }
+    ri.name.len = (u16)(n + 4u); ri.name.max = (u16)(n + 5u); ri.name.buf = ob; ri.repl = 0;
+    rr = xw_setinfo(hx, &ri, 16, 10);                                                                         /* the old file -> <dst>.old */
+    if (rr < 0) { xw_close(hx); return rr; }
+    ri.name.len = (u16)n; ri.name.max = (u16)(n + 1u); ri.name.buf = (char *)dst; ri.repl = 0;
+    r = xw_setinfo(h, &ri, 16, 10);                                                                           /* the new file -> dst */
+    if (r < 0) {
+        ri.name.len = (u16)n; ri.name.buf = (char *)dst; ri.repl = 0;
+        xw_setinfo(hx, &ri, 16, 10);                                                                          /* back: the old file is dst again */
+    } else xw_unlink(hx);                                                                                     /* done: the old copy goes */
+    xw_close(hx);
     return r;
 }
-static u32 xw_qdir(void *h, u32 first)                   /* one directory call into xw->dbuf: bytes (0 = no more) */
+XLF static u32 xw_qdir(void *h, u32 first)                   /* one directory call into xw->dbuf: bytes (0 = no more) */
 {
     struct tl_iosb io; s32 r;
     io.status = 0; io.info = 0;
@@ -308,7 +322,7 @@ static u32 xw_qdir(void *h, u32 first)                   /* one directory call i
     xw_nt = (u32)r;
     return r < 0 ? 0u : io.info;
 }
-static u32 xw_free(unsigned long long *av, unsigned long long *tot)
+XLF static u32 xw_free(unsigned long long *av, unsigned long long *tot)
 {
     void *h; u32 i[6]; struct tl_iosb io; s32 r; u32 bpu;
     if (xw_open("\\??\\D:\\", 7, &h, 0x00100001u, 1, 0x21, 0x10, 3) < 0) return 0;
@@ -323,7 +337,7 @@ static u32 xw_free(unsigned long long *av, unsigned long long *tot)
     return 1;
 }
 /* entries in folder p (n chars): the count, or 0xFFFFFFFF when it does not exist */
-static u32 xw_dircount(const char *p, u32 n)
+XLF static u32 xw_dircount(const char *p, u32 n)
 {
     void *h; u32 first = 1, cnt = 0, got;
     if (xw_open(p, n, &h, 0x00100001u, 1, 0x21, 0x10, 3) < 0) return 0xFFFFFFFFu;
@@ -342,7 +356,7 @@ static u32 xw_dircount(const char *p, u32 n)
     return cnt;
 }
 /* a name (n bytes, relative to D:\, '/' = '\') -> the NT path in o (>= 128 B), its length; 0 = refused */
-static u32 xw_path(char *o, const u8 *nm, u32 n)
+XLF static u32 xw_path(char *o, const u8 *nm, u32 n)
 {
     static const char pre[] = "\\??\\D:\\";
     u32 i, k = 7, comp = 0;
@@ -359,8 +373,8 @@ static u32 xw_path(char *o, const u8 *nm, u32 n)
     o[k] = 0;
     return k;
 }
-static u32 xw_lc(u8 c) { return c >= 'A' && c <= 'Z' ? c | 0x20u : c; }
-static u32 xw_has(const u8 *a, u32 n, const char *b)     /* the first part of a (up to '\' or '/'), or all of it, equals b, case-insensitive; `whole` below */
+XLF static u32 xw_lc(u8 c) { return c >= 'A' && c <= 'Z' ? c | 0x20u : c; }
+XLF static u32 xw_has(const u8 *a, u32 n, const char *b)     /* the first part of a (up to '\' or '/'), or all of it, equals b, case-insensitive; `whole` below */
 {
     u32 i;
     for (i = 0; i < n && a[i] != '\\' && a[i] != '/'; i++) if (!b[i] || xw_lc(a[i]) != (u32)(u8)b[i]) return 0;
@@ -368,7 +382,7 @@ static u32 xw_has(const u8 *a, u32 n, const char *b)     /* the first part of a 
 }
 /* protected names (the boot chain, the game's folders): rm / rename source / write over them is refused. wr: the write of the PC's own deploy
  * files (dev.xbe, good.xbe, rescue.xbe, the ini, the boot flag) is allowed, the game's own files and folders are not. */
-static u32 xw_prot(const u8 *nm, u32 n, u32 wr)
+XLF static u32 xw_prot(const u8 *nm, u32 n, u32 wr)
 {
     static const char *const dirs[] = { "maps", "bink", "xdemos", "_resources", "default.xbe", "default.tbn", "test.xbe", "fanart.jpg", "icon.png", 0 };
     static const char *const own[] = { "dev.xbe", "good.xbe", "rescue.xbe", "halo_hd.ini", "ini.old", "h720boot.flg", "crash.log", 0 };
@@ -379,23 +393,27 @@ static u32 xw_prot(const u8 *nm, u32 n, u32 wr)
     if (!wr && root) for (i = 0; own[i]; i++) if (xw_has(nm, n, own[i])) return 1;
     return 0;
 }
-static u32 xw_dirl(const char *p, u32 n)                   /* length of the folder part of the file path p (7 = D:\ itself) */
+XLF static u32 xw_dirl(const char *p, u32 n)                   /* length of the folder part of the file path p (7 = D:\ itself) */
 {
     u32 i, dl = 7;
     for (i = 8; i < n; i++) if (p[i] == '\\') dl = i;
     return dl;
 }
-static u32 xw_eq(const char *a, const char *b, u32 n)
+XLF static u32 xw_eq(const char *a, const char *b, u32 n)
 {
     u32 i;
     for (i = 0; i < n; i++) if (a[i] != b[i]) return 0;
     return 1;
 }
-static u32 xw_mkdirs(const char *p, u32 n)                 /* every folder up to p[0..n) (n = a folder path's length): 0 ok, else the status */
+static u32 xw_room(const char *p, u32 pl, u32 size, u32 spacetoo);
+XLF static u32 xw_mkdirs(const char *p, u32 n)                 /* every folder up to p[0..n) (n = a folder path's length): 0 ok, else the status */
 {
-    u32 i; void *h; s32 r;
+    u32 i, st; void *h; s32 r;
     for (i = 8; i <= n; i++) {
         if (i < n && p[i] != '\\') continue;
+        if (xw_open(p, i, &h, 0x00100001u, 1 /* FILE_OPEN */, 0x21, 0x10, 3) >= 0) { xw_close(h); continue; }   /* there already */
+        st = xw_room(p, i, 0, 1);                                                  /* a new folder is a new entry of its parent, and needs the space floor (D-proc-139) */
+        if (st) return st;
         r = xw_open(p, i, &h, 0x00100001u, 3 /* FILE_OPEN_IF */, 0x21, 0x10, 3);
         if (r < 0) return (u32)r;
         xw_close(h);
@@ -404,7 +422,7 @@ static u32 xw_mkdirs(const char *p, u32 n)                 /* every folder up to
 }
 
 /* ---- jobs */
-static const u8 *xw_arg(struct xw_job *j, u32 k, u32 *n)   /* the k-th NUL-separated name of the request */
+XLF static const u8 *xw_arg(struct xw_job *j, u32 k, u32 *n)   /* the k-th NUL-separated name of the request */
 {
     u32 i = 0, s = 0;
     for (;;) {
@@ -414,7 +432,7 @@ static const u8 *xw_arg(struct xw_job *j, u32 k, u32 *n)   /* the k-th NUL-separ
         s = i + 1u;
     }
 }
-static u32 xw_ls(struct xw_job *j)
+XLF static u32 xw_ls(struct xw_job *j)
 {
     char p[128]; u32 n, pl, skip = j->a0, idx = 0, cnt = 0, first = 1, o = 0, more = 0; const u8 *nm = xw_arg(j, 0, &n); void *h; s32 r;
     if (!n || (n == 1u && nm[0] == '.')) { xl_cpy(p, "\\??\\D:\\", 8); pl = 7; }
@@ -447,7 +465,7 @@ out:
     j->rl = o; j->v0 = cnt; j->v1 = more;
     return 0;
 }
-static u32 xw_rm(struct xw_job *j)
+XLF static u32 xw_rm(struct xw_job *j)
 {
     char p[128]; u32 n, pl, isdir = j->a0 & 1u; const u8 *nm = xw_arg(j, 0, &n); void *h; s32 r;
     pl = xw_path(p, nm, n);
@@ -459,7 +477,7 @@ static u32 xw_rm(struct xw_job *j)
     xw_close(h);
     return r < 0 ? (u32)r : 0u;
 }
-static u32 xw_df(struct xw_job *j)
+XLF static u32 xw_df(struct xw_job *j)
 {
     unsigned long long av, tot;
     if (!xw_free(&av, &tot)) return XW_E_READ;
@@ -467,7 +485,7 @@ static u32 xw_df(struct xw_job *j)
     *(u32 *)j->res = (u32)tot; *(u32 *)(j->res + 4) = (u32)(tot >> 32); j->rl = 8;
     return 0;
 }
-static u32 xw_hash(struct xw_job *j)
+XLF static u32 xw_hash(struct xw_job *j)
 {
     char p[128]; u32 n, pl, c = 0xFFFFFFFFu, tot = 0, m; const u8 *nm = xw_arg(j, 0, &n); void *h; s32 r;
     pl = xw_path(p, nm, n);
@@ -476,7 +494,7 @@ static u32 xw_hash(struct xw_job *j)
     if (r < 0) return (u32)r;
     for (;;) {
         struct tl_iosb io; s32 rr; io.status = 0; io.info = 0;
-        if (!xw_gate()) { xw_close(h); return XW_E_CORE; }
+        if (!xw_gate()) { xw_close(h); return xw_gst(); }
         xw_busy(1); rr = ((k_read_t)kx_export(219))(h, 0, 0, 0, &io, xw->ring, 0x10000u, 0); xw_busy(-1);
         m = rr >= 0 ? io.info : 0u;
         if (rr == (s32)0xC0000011 || (rr >= 0 && !m)) break;
@@ -489,7 +507,7 @@ static u32 xw_hash(struct xw_job *j)
     return 0;
 }
 /* guard for a new file of `size` bytes at the full path p: 0 ok */
-static u32 xw_room(const char *p, u32 pl, u32 size, u32 spacetoo)
+XLF static u32 xw_room(const char *p, u32 pl, u32 size, u32 spacetoo)
 {
     unsigned long long av, tot; u32 dl = xw_dirl(p, pl), c;
     if (spacetoo) {
@@ -500,7 +518,7 @@ static u32 xw_room(const char *p, u32 pl, u32 size, u32 spacetoo)
     if (c != 0xFFFFFFFFu && c >= XW_ENTCAP) return XW_E_FULL;
     return 0;
 }
-static u32 xw_copy(struct xw_job *j)
+XLF static u32 xw_copy(struct xw_job *j)
 {
     char sp[128], dp[132]; u32 n1, n2, p1, p2, size, c = 0xFFFFFFFFu, moved = 0, st; const u8 *a = xw_arg(j, 0, &n1), *b = xw_arg(j, 1, &n2); void *hs, *hd; s32 r;
     p1 = xw_path(sp, a, n1); p2 = xw_path(dp, b, n2);
@@ -517,7 +535,7 @@ static u32 xw_copy(struct xw_job *j)
     if (r < 0) { xw_close(hs); return (u32)r; }
     while (moved < size && !st) {
         u32 m = size - moved > 0x10000u ? 0x10000u : size - moved;
-        if (!xw_gate()) st = XW_E_CORE;
+        if (!xw_gate()) st = xw_gst();
         else if (xw->abort) st = XW_E_ABORT;
         else if (!xw_io(hs, 0, xw->ring, m)) st = XW_E_READ;
         else if (!xw_io(hd, 1, xw->ring, m)) st = XW_E_WRITE;
@@ -530,13 +548,14 @@ static u32 xw_copy(struct xw_job *j)
     j->v0 = ~c; j->v1 = moved;
     return st;
 }
-static u32 xw_rename(struct xw_job *j)
+XLF static u32 xw_rename(struct xw_job *j)
 {
     char sp[128], dp[128]; u32 n1, n2, p1, p2, isdir = j->a0 & 1u, st = 0; const u8 *a = xw_arg(j, 0, &n1), *b = xw_arg(j, 1, &n2); void *h; s32 r;
     p1 = xw_path(sp, a, n1); p2 = xw_path(dp, b, n2);
     if (!p1 || !p2) return XW_E_NAME;
     if (xw_prot(a, n1, 0) || xw_prot(b, n2, 1)) return XW_E_PROT;
     if (xw_dirl(dp, p2) > 7u) st = xw_mkdirs(dp, xw_dirl(dp, p2));                  /* (a parent folder that cannot be made shows as the rename error) */
+    if (!st) st = xw_room(dp, p2, 0, 1);                                              /* the target's folder: the 700-entry cap and the 64 MiB floor */
     if (st) return st;
     r = xw_open(sp, p1, &h, 0x00110000u | (isdir ? 1u : 0u), 1, isdir ? 0x21u : 0x60u, isdir ? 0x10u : 0x80u, 3);
     if (r < 0) return (u32)r;
@@ -544,7 +563,7 @@ static u32 xw_rename(struct xw_job *j)
     xw_close(h);
     return r < 0 ? (u32)r : 0u;
 }
-static u32 xw_mkdir(struct xw_job *j)
+XLF static u32 xw_mkdir(struct xw_job *j)
 {
     char p[128]; u32 n, pl; const u8 *nm = xw_arg(j, 0, &n);
     pl = xw_path(p, nm, n);
@@ -555,25 +574,33 @@ static u32 xw_mkdir(struct xw_job *j)
 
 /* ---- put: the stream parser */
 struct xw_ps {
-    u32 ph, need, got, size, crc, files, nlen, pad, fl, tl, dirl, dirc, expect;
+    u32 ph, need, got, size, crc, files, nlen, pad, fl, tl, dirl, dirc, expect, pos;      /* pos: stream bytes consumed so far */
     u8 *dst; void *h;
     u8 hd[16], nm[124], pd[4], cr[4];
     char fin[132], tmp[136], dir[132];
 };
-static struct xw_ps xw_ps;
-static void xw_ps_set(struct xw_ps *s, u32 ph, u8 *dst, u32 need) { s->ph = ph; s->dst = dst; s->need = need; s->got = 0; }
-static u32 xw_ps_drop(struct xw_ps *s, u32 st)             /* a failed file: the .tmp goes */
+XLD static struct xw_ps xw_ps;
+XLF static void xw_ps_set(struct xw_ps *s, u32 ph, u8 *dst, u32 need) { s->ph = ph; s->dst = dst; s->need = need; s->got = 0; }
+XLF static u32 xw_ps_drop(struct xw_ps *s, u32 st)             /* a failed file: the .tmp goes */
 {
     if (s->h) { xw_unlink(s->h); xw_close(s->h); s->h = 0; }
     return st;
 }
-static u32 xw_ps_begin(struct xw_ps *s)                    /* the name is complete: guard, folders, the .tmp file open */
+XLF static u32 xw_ps_begin(struct xw_ps *s)                    /* the name is complete: guard, folders, the .tmp file open */
 {
     u32 i, dl, c, same; s32 r;
     for (i = 0; i < s->nlen; i++) if (s->nm[i] == 0) return XW_E_NAME;
     s->fl = xw_path(s->fin, s->nm, s->nlen);
     if (!s->fl) return XW_E_NAME;
     if (xw_prot(s->nm, s->nlen, 1)) return XW_E_PROT;
+    {   /* the header's size must fit in what is left of the stream (data, pad, crc, the END record) before anything is allocated for it */
+        u32 rem = xw->total - s->pos, tail = ((4u - (s->size & 3u)) & 3u) + 4u + 16u;
+        if (s->pos > xw->total || s->size > rem || tail > rem - s->size) return XW_E_STREAM;
+    }
+    if (s->size >= 0x4000u) {                                                            /* the space floor again for a big file (the job start checked the whole stream) */
+        unsigned long long av, tot;
+        if (!xw_free(&av, &tot) || av < (unsigned long long)XW_FLOOR + s->size) return XW_E_SPACE;
+    }
     dl = xw_dirl(s->fin, s->fl);
     same = s->dirl == dl && s->dirc != 0xFFFFFFFFu && xw_eq(s->dir, s->fin, dl);
     if (!same && dl > 7u) { c = xw_mkdirs(s->fin, dl); if (c) return c; }
@@ -592,7 +619,7 @@ static u32 xw_ps_begin(struct xw_ps *s)                    /* the name is comple
     if (s->size >= 0x4000u) { u32 al[2]; al[0] = s->size; al[1] = 0; xw_setinfo(s->h, al, 8, 19); }      /* FileAllocationInformation: the clusters in one go (a refusal is not an error) */
     return 0;
 }
-static u32 xw_ps_step(struct xw_ps *s)                     /* a small field is complete */
+XLF static u32 xw_ps_step(struct xw_ps *s)                     /* a small field is complete */
 {
     u32 st;
     switch (s->ph) {
@@ -628,7 +655,7 @@ static u32 xw_ps_step(struct xw_ps *s)                     /* a small field is c
     }
     return XW_E_STREAM;
 }
-static u32 xw_feed(const u8 *p, u32 n)
+XLF static u32 xw_feed(const u8 *p, u32 n)
 {
     struct xw_ps *s = &xw_ps; u32 m, st;
     while (n) {
@@ -636,7 +663,7 @@ static u32 xw_feed(const u8 *p, u32 n)
         if (s->ph == 2) {
             m = s->need - s->got; if (m > n) m = n;
             { u32 t0 = rdtsc32(), ok = xw_io(s->h, 1, (void *)p, m); xw_tm[1] += (rdtsc32() - t0) / pf_k(); if (!ok) return xw_ps_drop(s, XW_E_WRITE); }
-            s->crc = xw_crc(s->crc, p, m); s->got += m; p += m; n -= m;
+            s->crc = xw_crc(s->crc, p, m); s->got += m; p += m; n -= m; s->pos += m;
             if (s->got == s->need) {
                 u32 pad = (4u - (s->size & 3u)) & 3u;
                 if (pad) xw_ps_set(s, 3, s->pd, pad); else xw_ps_set(s, 4, s->cr, 4);
@@ -644,12 +671,12 @@ static u32 xw_feed(const u8 *p, u32 n)
             continue;
         }
         m = s->need - s->got; if (m > n) m = n;
-        xl_cpy(s->dst + s->got, p, m); s->got += m; p += m; n -= m;
+        xl_cpy(s->dst + s->got, p, m); s->got += m; p += m; n -= m; s->pos += m;
         if (s->got == s->need) { st = xw_ps_step(s); if (st) return st; }
     }
     return 0;
 }
-static u32 xw_put(struct xw_job *j)
+XLF static u32 xw_put(struct xw_job *j)
 {
     struct xw *w = xw; struct xw_ps *s = &xw_ps; u32 idle = 0, st, i;
     unsigned long long av, tot;
@@ -668,7 +695,7 @@ static u32 xw_put(struct xw_job *j)
             continue;
         }
         idle = 0;
-        if (!xw_gate()) return xw_ps_drop(s, XW_E_CORE);
+        if (!xw_gate()) return xw_ps_drop(s, xw_gst());
         k = rx - comm; slot = comm % XW_RB;
         if (k > XW_CH) k = XW_CH;
         if (k > XW_RB - slot) k = XW_RB - slot;
@@ -676,8 +703,13 @@ static u32 xw_put(struct xw_job *j)
         if (comm + k == w->nblk) bytes -= w->nblk * XW_BS - w->total;
         st = xw_feed(w->ring + slot * XW_BS, bytes);
         if (st) return xw_ps_drop(s, st);
-        for (i = 0; i < k; i++) { u32 b = (slot + i); __atomic_fetch_and(&w->bits[b >> 5], ~(1u << (b & 31u)), __ATOMIC_RELAXED); }
-        __atomic_store_n(&w->comm, comm + k, __ATOMIC_RELEASE);
+        {   /* clearing the slot bits and advancing comm is one step as far as the receive DPC is concerned: at DISPATCH_LEVEL it cannot run in between, so a duplicate of a block
+             * being consumed can no longer set a bit that the clear just passed (a stale bit made the next block of that slot look like a duplicate: a stall or a crc failure) */
+            u8 irql = K_RAISE(2);
+            for (i = 0; i < k; i++) { u32 b = (slot + i); w->bits[b >> 5] &= ~(1u << (b & 31u)); }
+            w->comm = comm + k;
+            K_LOWER(irql);
+        }
         xw_cnt[11]++;
     }
     if (s->ph != 5) return xw_ps_drop(s, XW_E_STREAM);                  /* the stream ended before its END record */
@@ -687,8 +719,8 @@ static u32 xw_put(struct xw_job *j)
 
 /* ---- get: the stream generator */
 struct xw_gs { u32 fi, nf, ph, rem, crc, segn, sego, size; void *h; u8 seg[160]; };
-static struct xw_gs xw_gs;
-static u32 xw_gen(u8 *d, u32 n)
+XLD static struct xw_gs xw_gs;
+XLF static u32 xw_gen(u8 *d, u32 n)
 {
     struct xw_gs *g = &xw_gs; struct xw *w = xw; struct xw_job *j = &w->j; u32 m, i;
     while (n) {
@@ -735,12 +767,12 @@ static u32 xw_gen(u8 *d, u32 n)
     }
     return 0;
 }
-static void xw_gclose(struct xw *w, u32 n)                    /* the handles the prescan kept and the data pass did not take */
+XLF static void xw_gclose(struct xw *w, u32 n)                    /* the handles the prescan kept and the data pass did not take */
 {
     u32 i;
     for (i = 0; i < n && i < 64u; i++) if (w->gh[i]) { xw_close(w->gh[i]); w->gh[i] = 0; }
 }
-static u32 xw_get(struct xw_job *j)
+XLF static u32 xw_get(struct xw_job *j)
 {
     struct xw *w = xw; struct xw_gs *g = &xw_gs; u32 nf = j->a0, i, tot = 16, idle = 0, lastack = 0, st = 0, nl;
     for (i = 0; i < sizeof *g; i++) ((u8 *)g)[i] = 0;
@@ -769,7 +801,7 @@ static u32 xw_get(struct xw_job *j)
             if (k > XW_RB - prod % XW_RB) k = XW_RB - prod % XW_RB;
             if (k > ack + XW_RB - prod) k = ack + XW_RB - prod;
             if (k > w->nblk - prod) k = w->nblk - prod;
-            if (!xw_gate()) { st = XW_E_CORE; break; }
+            if (!xw_gate()) { st = xw_gst(); break; }
             st = xw_gen(w->ring + (prod % XW_RB) * XW_BS, k * XW_BS);
             if (st) break;
             __atomic_store_n(&w->prod, prod + k, __ATOMIC_RELEASE);
@@ -784,12 +816,12 @@ static u32 xw_get(struct xw_job *j)
     return st;
 }
 
-static void xw_run(void)
+XLF static void xw_run(void)
 {
     struct xw *w = xw; struct xw_job *j = &w->j; u32 st;
     j->state = 2u;
     if (w->abort) st = XW_E_ABORT;
-    else if (!xw_gate()) st = XW_E_CORE;
+    else if (!xw_gate()) st = xw_gst();
     else switch (j->cmd) {
     case XW_LS: st = xw_ls(j); break;
     case XW_RM: st = xw_rm(j); break;
@@ -805,17 +837,18 @@ static void xw_run(void)
     j->st = st; xw_cnt[10] = st; w->xjob = 0;
     __atomic_store_n(&j->state, st ? 4u : 3u, __ATOMIC_RELEASE);
 }
-static void KS xw_sys(void *start, void *ctx)
+XLF static void KS xw_sys(void *start, void *ctx)
 {
     (void)start; (void)ctx;
     if (((xw_irql_t)kx_export(103))()) ((void (__attribute__((fastcall)) *)(u32))kx_export(161))(0);        /* KfLowerIrql(PASSIVE_LEVEL), as dk_sys */
+    xw_prio = ((s32 (KS *)(void *, s32))kx_export(148))(((void *(KS *)(void))kx_export(104))(), 7);   /* KeSetPriorityThread(KeGetCurrentThread(), 7): below normal (8), so file work yields to the game thread */
     for (;;) {
         xw_wait(100);
         if (xw->j.state == 1u) xw_run();
     }
 }
 /* the game thread (xl_install): the ring memory, the CRC table, the event and the thread */
-static void xw_start(void)
+XLF static void xw_start(void)
 {
     u32 i, k, c; void *h = 0; u32 id = 0; s32 st;
     xw = EXALLOC(sizeof *xw);
