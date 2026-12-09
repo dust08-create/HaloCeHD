@@ -31,7 +31,7 @@ u8 ov_rel;                                                /* dev --dbg-stats ima
 #endif
 #endif
 #if defined(PFDBG) || defined(TELEM) || defined(PLAYTEST)
-#define OV_DEVLINES 1                                     /* the lines of the top level: build tag, (telem) network, (--dbg-stats) the debug page */
+#define OV_DEVLINES 1                                     /* the lines of the top level: build tag, (telem) xl link, (--dbg-stats) the debug page */
 #endif
 #define OV_HINT_TICKS 4u                                  /* the hint stays up for 3 to 4 s: the forced build at the change, then a decrement per 1 s build */
 #ifndef OV_TEST_LINES
@@ -457,12 +457,12 @@ static u16 *ov_dev_tag(u16 *d)                          /* DEV level: the A/B sl
 }
 #endif
 #ifdef TELEM
-static u16 *ov_dev_net(u16 *d)                            /* DEV level, telem: the camo switch, the network state and the console's address with the packet counters */
+static u16 *ov_dev_net(u16 *d)                            /* DEV level, telem: the camo switch, the xl link state and the console's address with the request count */
 {
     u32 i;
     d = pf_put(d, "CAMO"); d = pf_put(d, cm_on ? " ON" : " OFF");   /* the BACK+L3 test switch (#51, src/dev/camo.c cm_on) */
     if (!xl_heard) d = pf_put(d, "  XBX -");                /* #662: the xl link (the old telem socket's NET state was removed in S9) */
-    else if (xl_qhalf <= 10u) { d = pf_put(d, "  LINK up "); d = ov_dec(d, xl_qhalf >> 1); *d++ = 's'; }   /* heard within 5 s */
+    else if (xl_qhalf < 10u) { d = pf_put(d, "  LINK up "); d = ov_dec(d, xl_qhalf >> 1); *d++ = 's'; }   /* heard within 5 s */
     else { d = pf_put(d, "  LINK quiet "); d = ov_dec(d, xl_qhalf >> 1); *d++ = 's'; }
     if (xl_my_ip) {
         d = pf_put(d, "  IP ");

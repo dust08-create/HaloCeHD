@@ -1127,7 +1127,7 @@ static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us,
     }
     if (tl_client.family) { tl_client_age += frame_us; if (tl_client_age > TL_HELLO_US) { tl_client.family = 0; telem_stat[1] = 0; } }
     wa = tl_src.wait_all ? *tl_src.wait_all : 0; tl_wait_pending = wa - tl_wait_prev; tl_wait_prev = wa;
-    if (telem_on !=telem_on_last) {
+    if (telem_on != telem_on_last) {
         telem_on_last = telem_on;
         if (telem_on) {
             if (!tl_ring) { tl_ring = EXALLOC(sizeof(struct tl_batch) * TL_RING); if (tl_ring) tl_zero(tl_ring, sizeof(struct tl_batch) * TL_RING); telem_ring_ptr = (u32)tl_ring; }
