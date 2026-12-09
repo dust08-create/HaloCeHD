@@ -21,7 +21,7 @@
 #define XW_BS        1280u                /* bytes per bulk block */
 #define XW_RB        768u                 /* ring blocks: 983,040 B */
 #define XW_RING      (XW_BS * XW_RB)
-#define XW_CH        32u                  /* blocks per file call (40 KB) */
+#define XW_CH        64u                  /* blocks per file call (80 KB) */
 #define XW_FLOOR     0x04000000u          /* 64 MiB kept free (shotfs.c SS_FLOOR) */
 #define XW_ENTCAP    700u                 /* entries per folder (shotfs.c SS_ENT_CAP) */
 #define XW_STALL_MS  60000u
@@ -63,7 +63,7 @@ struct xw {
     volatile u32 rxc, comm, ack, prod;    /* put: rxc (DPC) / comm (worker); get: ack (DPC) / prod (worker) */
     u32 bits[XW_RB / 32u];
     u32 crct[256];
-    u32 gsz[64]; u16 goff[64];
+    u32 gsz[64]; void *gh[64];
     u8 dbuf[2048] __attribute__((aligned(8)));
     u8 ring[XW_RING];
 };
@@ -569,14 +569,15 @@ static u32 xw_ps_drop(struct xw_ps *s, u32 st)             /* a failed file: the
 }
 static u32 xw_ps_begin(struct xw_ps *s)                    /* the name is complete: guard, folders, the .tmp file open */
 {
-    u32 i, dl, c; s32 r;
+    u32 i, dl, c, same; s32 r;
     for (i = 0; i < s->nlen; i++) if (s->nm[i] == 0) return XW_E_NAME;
     s->fl = xw_path(s->fin, s->nm, s->nlen);
     if (!s->fl) return XW_E_NAME;
     if (xw_prot(s->nm, s->nlen, 1)) return XW_E_PROT;
     dl = xw_dirl(s->fin, s->fl);
-    if (dl > 7u) { c = xw_mkdirs(s->fin, dl); if (c) return c; }
-    if (s->dirl == dl && s->dirc != 0xFFFFFFFFu && xw_eq(s->dir, s->fin, dl)) {          /* the same folder as the last file of this stream: its count + 1 */
+    same = s->dirl == dl && s->dirc != 0xFFFFFFFFu && xw_eq(s->dir, s->fin, dl);
+    if (!same && dl > 7u) { c = xw_mkdirs(s->fin, dl); if (c) return c; }
+    if (same) {                                                                          /* the same folder as the last file of this stream: its count + 1 */
         if (s->dirc >= XW_ENTCAP) return XW_E_FULL;
         s->dirc++;
     } else {
@@ -588,6 +589,7 @@ static u32 xw_ps_begin(struct xw_ps *s)                    /* the name is comple
     r = xw_open(s->tmp, s->tl, &s->h, 0x40110000u, 5 /* FILE_OVERWRITE_IF */, 0x60, 0x80, 0);
     if (r < 0) return (u32)r;
     s->crc = 0xFFFFFFFFu;
+    if (s->size >= 0x4000u) { u32 al[2]; al[0] = s->size; al[1] = 0; xw_setinfo(s->h, al, 8, 19); }      /* FileAllocationInformation: the clusters in one go (a refusal is not an error) */
     return 0;
 }
 static u32 xw_ps_step(struct xw_ps *s)                     /* a small field is complete */
@@ -615,7 +617,7 @@ static u32 xw_ps_step(struct xw_ps *s)                     /* a small field is c
         return 0;
     case 4:
         if (*(u32 *)s->cr != ~s->crc) return xw_ps_drop(s, XW_E_CRC);
-        { u32 t0 = rdtsc32(), ok = xw_flush(s->h), t1 = rdtsc32(); s32 r = 0;
+        { u32 t0 = rdtsc32(), ok = (s->size < 0x40000u && s->files + 1u < s->expect) ? 1u : xw_flush(s->h), t1 = rdtsc32(); s32 r = 0;   /* a flush per file only for big files and the last one (a flush costs ~18 ms) */
           xw_tm[2] += (t1 - t0) / pf_k();
           if (!ok) return xw_ps_drop(s, XW_E_WRITE);
           r = xw_rename_over(s->h, s->fin, s->fl); xw_tm[3] += (rdtsc32() - t1) / pf_k();
@@ -652,7 +654,7 @@ static u32 xw_put(struct xw_job *j)
     struct xw *w = xw; struct xw_ps *s = &xw_ps; u32 idle = 0, st, i;
     unsigned long long av, tot;
     for (i = 0; i < sizeof *s; i++) ((u8 *)s)[i] = 0;
-    s->dirc = 0xFFFFFFFFu;
+    s->dirc = 0xFFFFFFFFu; s->expect = j->a1;
     if (!xw_free(&av, &tot)) return XW_E_SPACE;
     if (av < (unsigned long long)XW_FLOOR + w->total) return XW_E_SPACE;
     xw_ps_set(s, 0, s->hd, 16);
@@ -724,13 +726,19 @@ static u32 xw_gen(u8 *d, u32 n)
             for (i = nl; i & 3u; i++) g->seg[16 + i] = 0;
             g->segn = 16u + i; g->sego = 0;
             if (g->size) {
-                r = xw_open(p, pl, &g->h, 0x80100000u, 1, 0x60, 0x80, 3);
-                if (r < 0) return (u32)r;
+                (void)pl; (void)r;
+                g->h = w->gh[g->fi]; w->gh[g->fi] = 0;
+                if (!g->h) return XW_E_READ;
                 g->ph = 1; g->rem = g->size; g->crc = 0xFFFFFFFFu;
             } else { *(u32 *)(g->seg + g->segn) = 0; g->segn += 4u; g->ph = 0; g->fi++; }
         }
     }
     return 0;
+}
+static void xw_gclose(struct xw *w, u32 n)                    /* the handles the prescan kept and the data pass did not take */
+{
+    u32 i;
+    for (i = 0; i < n && i < 64u; i++) if (w->gh[i]) { xw_close(w->gh[i]); w->gh[i] = 0; }
 }
 static u32 xw_get(struct xw_job *j)
 {
@@ -739,14 +747,14 @@ static u32 xw_get(struct xw_job *j)
     for (i = 0; i < nf; i++) {
         char p[132]; const u8 *nm = xw_arg(j, i, &nl); void *h; u32 sz, pl; s32 r;
         pl = xw_path(p, nm, nl);
-        if (!pl) { j->v0 = i; return XW_E_NAME; }
+        if (!pl) { j->v0 = i; xw_gclose(w, i); return XW_E_NAME; }
         r = xw_open(p, pl, &h, 0x80100000u, 1, 0x60, 0x80, 3);
-        if (r < 0) { j->v0 = i; return (u32)r; }
-        if (!xw_size(h, &sz)) { xw_close(h); j->v0 = i; j->v1 = xw_nt; xl_cpy(j->res, xw_dbg, 32); j->rl = 32; return XW_E_READ; }
-        xw_close(h);
+        if (r < 0) { j->v0 = i; xw_gclose(w, i); return (u32)r; }
+        if (!xw_size(h, &sz)) { xw_close(h); j->v0 = i; j->v1 = xw_nt; xl_cpy(j->res, xw_dbg, 32); j->rl = 32; xw_gclose(w, i); return XW_E_READ; }
+        if (sz) w->gh[i] = h; else xw_close(h);                               /* the handle stays open for the data pass */
         w->gsz[i] = sz;
         tot += 16u + ((nl + 3u) & ~3u) + sz + ((4u - (sz & 3u)) & 3u) + 4u;
-        if (tot > 0x7FFFF000u) return XW_E_FULL;
+        if (tot > 0x7FFFF000u) { xw_gclose(w, i + 1u); return XW_E_FULL; }
     }
     g->nf = nf;
     w->total = tot; w->nblk = (tot + XW_BS - 1u) / XW_BS; w->ack = 0; w->prod = 0;
@@ -772,6 +780,7 @@ static u32 xw_get(struct xw_job *j)
         if (!xw_wait(5)) { if ((idle += 5u) >= XW_STALL_MS) { st = XW_E_STALL; break; } }
     }
     if (g->h) { xw_close(g->h); g->h = 0; }
+    xw_gclose(w, nf);
     return st;
 }
 
