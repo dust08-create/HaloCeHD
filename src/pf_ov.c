@@ -253,7 +253,7 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (vs > 2u || ph[1] >= 1080u) vs = 0u;                 /* as vsync_apply: any other value and 1080I are always ON */
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
-    d = pf_put(d, "  MEM "); d = ov_mb(d, OV_USED_ALL - OV_DEV_PG); d = ov_sl(d, "/", M64_TOTAL(OV_A32(OVS_MMSTATS)[1]) >> 8); d = pf_put(d, "MB");   /* top MEM = ALL - DEV */
+    { u32 tp = M64_TOTAL(OV_A32(OVS_MMSTATS)[1]); d = pf_put(d, "  FREE "); d = ov_mb(d, tp - (OV_USED_ALL - OV_DEV_PG)); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - DEV): what the shipped game would have free */
     *d++ = 0;
     return d;
 }
