@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+// #671 (#659 S2): the dw module writes one folder per crash, D:\crashes\C<seq>-<crc16>\report.txt (the folder name is the crash id; nine kept, the tenth rotates the oldest out).
+// ls lists them with their ids, pull downloads every file below D:\crashes, decode names the id, cause, drill and site. D:\crash.log and the two-slot D:\crashes\crashNNNN.txt are the
+// old formats: still read when a console holds them, no longer written.
+//
 // crash ls / pull / decode. The console keeps crash reports on its disk: D:\crash.log (four
 // 16 KB slots, each "H720 CRASH OK len= crc= seq=" + a CRC-checked body: the crash catcher's
 // text, the bugcheck record, the hang record of the watchdog) and D:\crashes\crashNNNN.txt (two
@@ -131,8 +135,40 @@ func codeSym(t *SymTab, addr uint32) string {
 	return fmt.Sprintf("%s+%#x", s.Name, off)
 }
 
+// dwHeader reads the first lines of a dw report ("H7 CRASH REPORT v1 id=C0007-5A3C build=TAG", then "cause=HANG ... drill=3 (PASSIVE spin)"):
+// the crash id, the cause and the drill, or "" for a report of another format. src/dw/dw_boot.c writes them.
+var (
+	dwID    = regexp.MustCompile(`^H7 CRASH REPORT v\d+ id=(C\d+-[0-9A-Fa-f]{4})\b`)
+	dwCause = regexp.MustCompile(`(?m)^cause=([A-Z0-9]+)\b`)
+	dwDrill = regexp.MustCompile(`(?m)\bdrill=(\d+) \(([^)\n]*)\)`)
+)
+
+func dwHeader(text string) (id, cause, drill string) {
+	m := dwID.FindStringSubmatch(text)
+	if m == nil {
+		return "", "", ""
+	}
+	id = m[1]
+	if c := dwCause.FindStringSubmatch(text); c != nil {
+		cause = c[1]
+	}
+	if d := dwDrill.FindStringSubmatch(text); d != nil && d[1] != "0" {
+		drill = d[1] + " " + d[2]
+	}
+	return id, cause, drill
+}
+
+// crashIDName is a crash folder of the dw module: C<seq>-<4 hex>.
+var crashIDName = regexp.MustCompile(`^C\d+-[0-9A-Fa-f]{4}$`)
+
+// noRegs: the report says its registers are not a captured context (dw_text prints regs_valid=).
+var noRegs = regexp.MustCompile(`regs_valid=0{8}`)
+
 // DecodedCrash is the result of decoding one report.
 type DecodedCrash struct {
+	ID    string   `json:"id,omitempty"`    // the crash id (the folder name on D:\crashes)
+	Cause string   `json:"cause,omitempty"` // EXC, KBCEX, KBC, HRTF, HANG
+	Drill string   `json:"drill,omitempty"` // the drill class the build fired, when it was one
 	Tag   string   `json:"build"`
 	Title string   `json:"title"`
 	Site  string   `json:"site"`  // the best guess: sym+off
@@ -189,6 +225,7 @@ func decodeCrash(body []byte, t *SymTab) DecodedCrash {
 		}
 	}
 	d.Tag = reportTag(text)
+	d.ID, d.Cause, d.Drill = dwHeader(text)
 	d.Lines = append(d.Lines, pre...)
 	// values named on the header lines: eip=, caller=, ret=, ... each shown with its symbol; the first code one is the site
 	instack := false
@@ -241,12 +278,16 @@ func decodeCrash(body []byte, t *SymTab) DecodedCrash {
 		}
 		d.Lines = append(d.Lines, hits...)
 	}
+	if noRegs.MatchString(text) {
+		site = 0 // regs_valid=0: eip= is only a hint (the caller), the stack words are no site either; say unknown rather than guess
+		d.Why = "no registers were recorded (regs_valid=0)"
+	}
 	switch {
 	case site != 0 && t != nil:
 		d.Site, d.Why = codeSym(t, site), siteWhy
 	case site != 0:
 		d.Site, d.Why = fmt.Sprintf("%08x", site), siteWhy
-	default:
+	case d.Why == "":
 		d.Why = "no code address in the report resolves to a symbol"
 	}
 	return d
@@ -263,22 +304,38 @@ func crashFiles(args []string) ([]string, error) {
 			out = append(out, a)
 			continue
 		}
-		ents, err := os.ReadDir(a)
-		if err != nil {
+		if _, err := os.ReadDir(a); err != nil {
 			return nil, err
 		}
-		for _, e := range ents {
-			if !e.IsDir() {
-				out = append(out, filepath.Join(a, e.Name()))
-			}
+		crashTree(a, &out)
+		crashTree(filepath.Join(a, "crashes"), &out)
+	}
+	return out, nil
+}
+
+// crashTree appends the files of dir and the files of the crash folders (C<seq>-<hex>, one per crash id) below it.
+func crashTree(dir string, out *[]string) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		p := filepath.Join(dir, e.Name())
+		if !e.IsDir() {
+			*out = append(*out, p)
+			continue
 		}
-		if sub, err := os.ReadDir(filepath.Join(a, "crashes")); err == nil {
-			for _, e := range sub {
-				out = append(out, filepath.Join(a, "crashes", e.Name()))
+		if !crashIDName.MatchString(e.Name()) {
+			continue
+		}
+		if sub, err := os.ReadDir(p); err == nil {
+			for _, s := range sub {
+				if !s.IsDir() {
+					*out = append(*out, filepath.Join(p, s.Name()))
+				}
 			}
 		}
 	}
-	return out, nil
 }
 
 // newestCrashDir is the latest folder crash pull made under agent/crash.
@@ -338,9 +395,13 @@ Exit codes: 0 listed; 1 failed; 2 refused (no seat); 3 console down.`,
 					fmt.Fprintf(&b, "%10d  %-19s %s\n", e.Size, e.MTime, e.Path)
 				}
 				if len(files) == 0 {
-					b.WriteString("no crash.log and no crashes folder on the console's disk\n")
+					b.WriteString("no crash folder on the console's disk\n")
 				}
 				res := map[string]any{"ok": true, "build_tag": s.Hello.Tag, "files": files}
+				if ids := crashIDs(files); len(ids) > 0 {
+					fmt.Fprintf(&b, "crash ids (oldest first, the folder names): %s\n", strings.Join(ids, " "))
+					res["crash_ids"] = ids
+				}
 				if infos, err := s.X.Streams(s.Soon()); err == nil {
 					if bi, ok := findStream(infos, "boot"); ok {
 						if r, err := s.X.Pull(bi, 0, 0, s.Soon()); err == nil && r.Count == 1 {
@@ -536,9 +597,34 @@ func (s *Session) crashList() ([]LsEntry, error) {
 		return nil, err
 	}
 	if err == nil {
-		out = append(out, sub...)
+		for _, e := range sub {
+			out = append(out, e)
+			if e.Dir && crashIDName.MatchString(strings.TrimPrefix(e.Path, "crashes/")) { // a crash folder: its files too (report.txt)
+				if in, err := s.Ls(e.Path, s.Soon()); err == nil {
+					out = append(out, in...)
+				}
+			}
+		}
 	}
 	return out, nil
+}
+
+// crashSeq is the sequence number of a crash id C<seq>-<hex> (the digits, so C10000 sorts after C9999).
+func crashSeq(id string) uint64 {
+	n, _ := strconv.ParseUint(strings.TrimPrefix(strings.SplitN(id, "-", 2)[0], "C"), 10, 64)
+	return n
+}
+
+// crashIDs is the crash ids among the listed entries (the folder names), oldest first by sequence number.
+func crashIDs(files []LsEntry) []string {
+	var ids []string
+	for _, e := range files {
+		if n := strings.TrimPrefix(e.Path, "crashes/"); e.Dir && n != e.Path && crashIDName.MatchString(n) {
+			ids = append(ids, n)
+		}
+	}
+	sort.SliceStable(ids, func(i, j int) bool { return crashSeq(ids[i]) < crashSeq(ids[j]) })
+	return ids
 }
 
 // decodeFiles decodes every report of the files; tag overrides the report's own tag.
@@ -590,6 +676,13 @@ func decodeFiles(files []string, tag, _ string) (string, []DecodedCrash) {
 				b.WriteString(" (the report names no build: pass --tag; addresses are raw)\n")
 			default:
 				fmt.Fprintf(&b, " (no builds/%s.nm or .map here: addresses are raw)\n", t)
+			}
+			if d.ID != "" {
+				fmt.Fprintf(&b, "ID: %s   cause: %s", d.ID, d.Cause)
+				if d.Drill != "" {
+					fmt.Fprintf(&b, "   drill: %s", d.Drill)
+				}
+				b.WriteString("\n")
 			}
 			if d.Site != "" {
 				fmt.Fprintf(&b, "SITE: %s   (%s)\n", d.Site, d.Why)

@@ -3,7 +3,7 @@
 
 python3 tools/bug040_trap.py telemetry/crash_<time>.txt [builds/<tag>.map]   (map default: builds/<the report's tag>.map)
 
-The telem trap (src/dev/telem.c telem_fatal_trap) dumps 192 stack dwords from HalReturnToFirmware's entry. This prints the header, then
+Old-format reports only (the retired telem trap, "FATAL TRAP REPORT"); since #671 reports are D:/crashes/<id>/report.txt, read them with `xbx crash decode`. A report dumped 192 stack dwords from HalReturnToFirmware's entry. This prints the header, then
 every stack dword that is a known bugcheck code, a code address (the build's asm labels / C symbols, re/names.tsv for Halo, the
 kernel range 0x80010000+) or the 0xB0400076 test code. KeBugCheckEx(code, p1..p4) appears as a kernel return address followed by
 the code and its four parameters; the faulting EIP of the original exception sits in a trap frame further up (an address in Halo /

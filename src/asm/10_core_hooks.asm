@@ -286,17 +286,18 @@ install_cold_boot_handler:
 
 cold_boot_handler:
     HOOK_ENTER cold_boot_handler
-%ifdef TELEM                                  ; #261: was FLIGHTREC; OCC_telem_fatal_trap is built in every telem-set build now
+%ifdef HANGG                                  ; #671: the dev flavours (playtest too, which had no trap report); OCC_dw_hrtf_trap is built in every one of them
     ; : a kernel bugcheck reaches HalReturnToFirmware(4) with IF clear / IRQL HIGH, where the
-    ; SMBus write below never completes (silent hard lock). OCC_telem_fatal_trap reports a fatal context to the
-    ; PC ('K' crash report) and returns 1: skip the interrupt-driven SMBus write and reset at once.
+    ; SMBus write below never completes (silent hard lock). OCC_dw_hrtf_trap: an ordinary reboot request returns 0; a fatal context goes to the
+    ; one fatal path (dw_fire: sealed record, quick reboot or SMC reset) and does not return, or returns 1 when dw is not armed: skip the interrupt-driven SMBus write and reset at once.
     pushfd
     cli
     pushad
+    cld
     push    dword [esp + 32]                  ; EFLAGS at the trap
     lea     eax, [esp + 4 + 36]               ; entry ESP: [0] caller's return address, [1] routine
     push    eax
-    call    OCC_telem_fatal_trap
+    call    OCC_dw_hrtf_trap
     add     esp, 8
     mov     [esp + 28], eax                   ; -> EAX after popad
     popad

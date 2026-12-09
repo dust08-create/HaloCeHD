@@ -103,6 +103,7 @@ void dw_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
     if (!dw_base) return;
     DEV_SCOPE();
     dw_frame_raw(frame_us, cpu_us, gpu_us);
+    dw_tick();                                            /* S2 (#671): the streak reset and the drills (dw_fire.c) */
 }
 
 static inline __attribute__((always_inline)) void dw_fop_raw(u32 op, u32 dir, u32 arg, u32 status)

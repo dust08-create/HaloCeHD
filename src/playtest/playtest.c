@@ -16,18 +16,11 @@
 u16 pt_ft[PT_FT_N][3];                    /* frame, CPU busy, GPU (10 us units, saturating) */
 u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT_N - 1)) */
 
-#ifndef TELEM
-/* #261 (#166 slice 3): a kernel stop must end in a reset, never in a halt (the clock-ISR watchdog cannot run with interrupts off). #323 (D-arch-91 / D-arch-92): and it
- * leaves a record, as the dev builds do (telem.c has none in this flavour). The patch at frame 600, the record page and the next-boot writer: pt_crash.c. */
-#include "pt_crash.c"
-#endif
-
+/* #671 (#659 S2): the playtest kernel-stop record (pt_crash.c: the patch at frame 600, the record page, the two crash slots) is retired: a kernel stop, an exception and a hang all end in
+ * dw_fire (src/dw/), armed from boot, and the next boot writes D:\crashes\<id>\report.txt. */
 static inline u16 pt_u16(u32 us) { us /= 10u; return (u16)(us > 0xFFFFu ? 0xFFFFu : us); }
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
 {
-#ifndef TELEM
-    if (pt_ft_n == 600u && !(pt_kbc_n & 0x80000000u)) pt_kbc_arm();
-#endif
     DEV_SCOPE();
     u16 *e = pt_ft[pt_ft_n & (PT_FT_N - 1u)];
     e[0] = pt_u16(frame_us); e[1] = pt_u16(cpu_us); e[2] = pt_u16(gpu_us);

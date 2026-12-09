@@ -45,3 +45,4 @@ re/ep/local/
 # Local Go builds at the repo root (#663)
 /xbx.exe
 /*.exe
+/%SystemDrive%/
