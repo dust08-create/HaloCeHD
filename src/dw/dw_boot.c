@@ -118,7 +118,7 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
     d = dw_ps(d, "."); d = dw_pn(d, r->kver[1] >> 16); d = dw_ph(d, " pe_ts=", r->kts); d = dw_ph(d, " kbc_hook=", r->kbc_state); d = dw_ph(d, " regs_valid=", r->have);
     d = dw_ph(d, "\nboot=", r->boot); d = dw_ph(d, " fires=", r->fires); d = dw_ph(d, " streak=", r->streak); d = dw_ph(d, " survived=", w[DW_C_SURVIVED / 4u]);
     d = dw_ph(d, " dropped=", w[DW_C_DROPPED / 4u]); d = dw_ph(d, " rfail=", w[DW_C_RFAIL / 4u]); d = dw_ph(d, " stage=", w[DW_C_STAGE / 4u]); d = dw_ph(d, " fire_ms=", w[DW_C_FIRE_MS / 4u]);
-    d = dw_ph(d, "\nquiesce=", w[DW_C_QSTAT / 4u]); d = dw_ph(d, " idle_cyc=", w[DW_C_QIDLE / 4u]); d = dw_ph(d, " flush_cyc=", w[DW_C_QFLUSH / 4u]);
+    d = dw_ph(d, "\nquiesce=", w[DW_C_QSTAT / 4u]); d = dw_ph(d, " idle_cyc=", w[DW_C_QIDLE / 4u]); d = dw_ph(d, " flush_cyc=", w[DW_C_QFLUSH / 4u]); d = dw_ph(d, " sel=", w[DW_C_QSEL / 4u]);
     d = dw_ph(d, "\nhg beat=", r->hg[0]); d = dw_ph(d, " idle_s=", r->hg[1]); d = dw_ph(d, " limit_s=", r->hg[2]); d = dw_ph(d, " hold=", r->hg[3]); d = dw_ph(d, " fx_busy=", r->hg[4]);
     d = dw_ph(d, " ints=", r->hg[5]); d = dw_ph(d, " fired=", r->hg[6]); d = dw_ph(d, " mode=", r->hg[7]); d = dw_ph(d, " stage=", r->hg[8]); d = dw_ph(d, " seq=", r->hg[9]);
     d = dw_ph(d, " halo=", r->hg[11]); d = dw_ph(d, " kern=", r->hg[12]); d = dw_ph(d, " exc_n=", r->hg[13]);

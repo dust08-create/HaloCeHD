@@ -75,10 +75,11 @@
 #define DW_C_FIRE_MS    0xC8u            /* ms from the fatal path's entry to the reboot request (KeTickCount delta) */
 #define DW_C_RESULT_MS  0xCCu            /* ms the next-boot report pass took */
 #define DW_C_LASTID     0xD0u            /* the last report's folder name, 4 words (16 bytes, NUL padded) */
-#define DW_C_QSTAT      0xE0u            /* S3 (#672) disk quiesce of the last fire: bit 0 idle reached, 1 flush issued, 2 flush done, 3 skipped (a second try); bits 8..15 alt status at idle, 16..23 status after the flush, 24..31 error register */
+#define DW_C_QSTAT      0xE0u            /* S3 (#672) disk quiesce of the last fire: bit 0 idle reached (after the HDD select), 1 flush issued, 2 flush done (BSY clear, ERR clear), 3 a second try (kept: or-ed onto the first), 4 FLUSH CACHE EXT got ERR: FLUSH CACHE (0xE7) used; bits 8..15 alt status at idle, 16..23 status after the flush, 24..31 error register */
 #define DW_C_QIDLE      0xE4u            /* TSC cycles from the quiesce start until the drive was idle (or the limit) */
 #define DW_C_QFLUSH     0xE8u            /* TSC cycles the polled FLUSH CACHE EXT took (0 = not issued) */
-#define DW_C_RING_TAB   0x100u          /* DW_NRING_MAX ring descriptors of 16 bytes: off, nent, esize, head */
+#define DW_C_QSEL       0xECu            /* the drive-select register: bits 0..7 read before the quiesce changed it (0xA0 master / 0xB0 slave = the DVD was last), 8..15 read after the write of 0xA0 */
+#define DW_C_RING_TAB   0x100u           /* DW_NRING_MAX ring descriptors of 16 bytes: off, nent, esize, head */
 #define DW_RING_DESC    16u
 #define DW_NRING        6u
 #define DW_NRING_MAX    16u
@@ -143,9 +144,9 @@
 #define DW_STG_SMC      6u               /* SMC reset requested */
 #define DW_STG_DFSITE   0x80u            /* + n: the double fault's site read is at step n (dw_detect.c dw_dfs); a reset there shows the step */
 #define DW_STG_QUIESCE  8u               /* S3: the polled disk idle + cache flush before the reboot request (a reset here: the drive never answered inside the bound) */
-#define DW_Q_IDLE_LIM   0x10000000u      /* TSC cycles (0.37 s at 733 MHz) the idle poll may take; a DMA command ends by itself in ~10 ms with interrupts off (#668 probe 7) */
-#define DW_Q_FLUSH_LIM  0x20000000u      /* TSC cycles (0.73 s) the polled FLUSH CACHE EXT may take (probe 7: 0.09 ms) */
-#define DW_STG_NESTED   7u             /* a second fatal event inside the fatal path: straight to the reset */
+#define DW_Q_IDLE_LIM   0x10000000u      /* TSC ticks the idle polls may take (0x10000000 = 268 435 456: 0.37 s at the 733 MHz of a stock console, 0.19 s at this dev console's 1.4 GHz); a DMA command ends by itself in ~10 ms with interrupts off (#668 probe 7) */
+#define DW_Q_FLUSH_LIM  0x20000000u      /* TSC ticks the polled flush(es) may take (0x20000000: 0.73 s at 733 MHz, 0.38 s at 1.4 GHz; probe 7: 0.09 ms) */
+#define DW_STG_NESTED   7u              /* a second fatal event inside the fatal path: straight to the reset */
 #define DW_CAUSE_EXC    1u               /* unhandled exception (the top-level filter or the #UD gate) */
 #define DW_CAUSE_KBCEX  2u               /* KeBugCheckEx (an IDT[8] double fault ends here with code 0x7F, p1 8) */
 #define DW_CAUSE_KBC    3u               /* KeBugCheck */

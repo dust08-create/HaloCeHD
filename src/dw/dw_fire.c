@@ -27,30 +27,51 @@ struct dw_rec {                                             /* the sealed body; 
 
 static u8 dw_inb(u32 p) { u8 v; __asm__ volatile("inb %w1,%0" : "=a"(v) : "Nd"(p)); return v; }
 
-/* S3 (#672): the disk quiesce, once per boot, before any reboot request. Interrupts are off: the kernel issues no next command, so the DMA in flight ends by itself. Poll the IDE alternate
- * status (0x3F6, no side effect) and the bus-master status (0xFF62) until BSY, DRQ and the bus-master active bit are clear, then a polled FLUSH CACHE EXT (0xEA) and the status read that
- * clears its interrupt. Both are bounded by DW_Q_*_LIM (a missing or dead drive reads 0xFF: it ends at the bound), so this can never hold the reset. #668 probe 7: idle 0.08 / 10.3 ms, flush 0.09 ms.
- * A second entry (a fault inside this routine comes back through the nested path) skips it. No SIMD: polled port I/O. */
+/* S3 (#672): the disk quiesce, once per boot, before any reboot request. Interrupts are off: the kernel issues no next command, so the DMA in flight ends by itself.
+ *   1. poll the IDE alternate status (0x3F6, no side effect) until BSY and DRQ are clear; the bus-master active bit (0xFF62) is waited on too but is best effort: only the device gates the flush;
+ *   2. select the HDD: the kernel writes ((dev | 0xFA) << 4) to 0x1F6 (kernel 0x80029e14, 0x8002a051: master 0xA0, slave 0xB0), and the DVD is the slave on the same channel, so if its last command went
+ *      to the DVD, 0x3F6 and 0x1F7 report the DVD. The select byte read BEFORE the change goes in the report (DW_C_QSEL). Never changed while BSY. 4 reads of 0x3F6 (~400 ns), then BSY/DRQ again;
+ *   3. a polled FLUSH CACHE EXT (0xEA, LBA48), and on ERR (an LBA28-only drive aborts it) FLUSH CACHE (0xE7): a flush is only counted done when BSY is clear and ERR is not set. The status read clears the interrupt.
+ * Every wait is bounded by DW_Q_*_LIM (a missing or dead drive reads 0xFF: it ends at the bound), so this can never hold the reset. #668 probe 7: idle 0.08 / 10.3 ms, flush 0.09 ms.
+ * A second entry (a fault inside this routine comes back through the nested path) skips it and keeps the first attempt's evidence. No SIMD: polled port I/O. */
 static u32 dw_qtried;
+static u32 dw_qwait(u32 lim, u32 *a)                         /* alternate status until BSY and DRQ are clear (or the bound): 1 = idle */
+{
+    u32 t0 = rdtsc32();
+    while (((*a = dw_inb(0x3F6)) & 0x88u) && rdtsc32() - t0 < lim) ;
+    return !(*a & 0x88u);
+}
 static void dw_quiesce(u32 *w)
 {
-    u32 t0, t1, q = 0, a, st = 0, er = 0, tf = 0;
-    if (dw_qtried) { w[DW_C_QSTAT / 4u] = 8u; return; }
+    u32 t0, t1, q = 0, a = 0, st = 0, er = 0, tf = 0, sel = 0, i;
+    if (dw_qtried) { w[DW_C_QSTAT / 4u] |= 8u; return; }
     dw_qtried = 1;
     w[DW_C_STAGE / 4u] = DW_STG_QUIESCE;
     t0 = rdtsc32();
-    while ((((a = dw_inb(0x3F6)) & 0x88u) || (dw_inb(0xFF62) & 1u)) && rdtsc32() - t0 < DW_Q_IDLE_LIM) ;
+    if (dw_qwait(DW_Q_IDLE_LIM, &a)) {
+        while ((dw_inb(0xFF62) & 1u) && rdtsc32() - t0 < DW_Q_IDLE_LIM) ;   /* best effort: a stuck Active bit does not skip the flush */
+        sel = dw_inb(0x1F6);
+        __asm__ volatile("outb %0,%w1" :: "a"((u8)0xA0), "Nd"(0x1F6u));                                  /* the HDD (master) */
+        for (i = 0; i < 4u; i++) a = dw_inb(0x3F6);
+        sel |= dw_inb(0x1F6) << 8;
+        q = dw_qwait(DW_Q_IDLE_LIM, &a);
+    }
     t1 = rdtsc32() - t0;
-    if (!(a & 0x88u) && !(dw_inb(0xFF62) & 1u)) {
-        q = 1;
+    if (q) {
         __asm__ volatile("outb %0,%w1" :: "a"((u8)0xEA), "Nd"(0x1F7u));
         q |= 2u; t0 = rdtsc32();
         while (((a = dw_inb(0x3F6)) & 0x80u) && rdtsc32() - t0 < DW_Q_FLUSH_LIM) ;
-        tf = rdtsc32() - t0;
         st = dw_inb(0x1F7); er = dw_inb(0x1F1);
-        if (!(a & 0x80u)) q |= 4u;
+        if (!(a & 0x80u) && (st & 1u)) {                                                                  /* ERR: FLUSH CACHE EXT refused (LBA28 only): FLUSH CACHE */
+            q |= 0x10u;
+            __asm__ volatile("outb %0,%w1" :: "a"((u8)0xE7), "Nd"(0x1F7u));
+            while (((a = dw_inb(0x3F6)) & 0x80u) && rdtsc32() - t0 < DW_Q_FLUSH_LIM) ;
+            st = dw_inb(0x1F7); er = dw_inb(0x1F1);
+        }
+        tf = rdtsc32() - t0;
+        if (!(a & 0x80u) && !(st & 1u)) q |= 4u;
     }
-    w[DW_C_QIDLE / 4u] = t1; w[DW_C_QFLUSH / 4u] = tf;
+    w[DW_C_QIDLE / 4u] = t1; w[DW_C_QFLUSH / 4u] = tf; w[DW_C_QSEL / 4u] = sel;
     w[DW_C_QSTAT / 4u] = q | (a & 0xFFu) << 8 | st << 16 | er << 24;
 }
 
@@ -194,9 +215,11 @@ void dw_tick(void)
     if (hg_beat >= DW_HEALTHY_PRES && w[DW_C_STREAK / 4u]) w[DW_C_STREAK / 4u] = 0;   /* a boot that got this far is healthy: the quick reboot is allowed again */
 #ifdef TELEM
     d = dw_drill;
-    if (!d && dw_dini && hg_beat >= dw_dat && w[DW_C_DRILL / 4u] != (dw_dini << 16 | dw_dat)) { d = dw_dini; w[DW_C_DRILL / 4u] = dw_dini << 16 | dw_dat; }
+    if (!d && dw_dini && hg_beat >= dw_dat && w[DW_C_DRILL / 4u] != (dw_dini << 16 | dw_dat)) {
+        if (dw_dini == DW_D_WRITE && !(dw_inb(0xFF62) & 1u)) return;   /* an ini drill 7 waits for the DMA before it latches its spec, so it can still fire later */
+        d = dw_dini; w[DW_C_DRILL / 4u] = dw_dini << 16 | dw_dat; }
     if (!d) return;
-    if (d == DW_D_WRITE && !(dw_inb(0xFF62) & 1u)) return;   /* armed: waits (one port read per frame) until a DMA is in flight */
+    if (d == DW_D_WRITE && !(dw_inb(0xFF62) & 1u)) return;   /* a poke: armed, waits (one port read per frame) until a DMA is in flight */
     dw_drill = 0; dw_dr_cur = d;
     dw_crumb(0xD0u, d, hg_beat);
     switch (d) {
