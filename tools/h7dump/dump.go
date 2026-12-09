@@ -64,9 +64,9 @@ var ClassNames = [NClass]string{"free", "verified", "zero", "stash", "stale", "u
 // Header is the decoded header page.
 type Header struct {
 	Flags, Top, NData, FireBoot, DumpBoot, Reset, HSCycles, HashCycles uint32
-	Count                                                               [NClass]uint32
-	NStash, HSFlags, NHash, Bytes, MS, Mode, Fires                      uint32
-	ID, Tag                                                             string
+	Count                                                              [NClass]uint32
+	NStash, HSFlags, NHash, Bytes, MS, Mode, Fires                     uint32
+	ID, Tag                                                            string
 }
 
 // Record is the sealed crash record (struct dw_rec of src/dw/dw_fire.c).

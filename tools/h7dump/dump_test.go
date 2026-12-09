@@ -47,8 +47,10 @@ func synthDump(t *testing.T, flags uint32) []byte {
 	pt := f[DOffPT:]
 	put(pt, 0, PTMagic)
 	put(pt, 4, 0x4000)
-	put(pt, 8, 1)
-	put(pt, 16, 0) // dir[0] = PDE 0
+	put(pt, 8, 2)
+	put(pt, 16, 0)                  // dir[0] = PDE 0
+	put(pt, 20, 832)                // dir[1] = PDE 832 (0xD0000000: the kernel stacks, a page table outside the identity map, hardware t673pta3)
+	put(pt, 0x3000+4*0xA2, 0x10003) // VA 0xD00A2000 -> page 0x10
 	put(pt, 0x1000, 0x5003)
 	put(pt, 0x2000+4*0x2E3, 0x10003)
 	put(pt, 0x2000+4*0x2E4, 0x12003)
@@ -110,6 +112,9 @@ func TestOpenAndRead(t *testing.T) {
 	}
 	if _, good := d.Phys(0x80200000); good {
 		t.Fatal("identity address past RAM must not translate")
+	}
+	if pa, good := d.Phys(0xD00A2F00); !good || pa != 0x10F00 {
+		t.Fatalf("a kernel VA outside the identity range goes through its page table: %#x %v", pa, good)
 	}
 	if _, good := d.Phys(0x500000); good {
 		t.Fatal("a VA without a page table must not translate")
