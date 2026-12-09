@@ -723,7 +723,7 @@ HINT = 'BACK+DOWN: cycle stats'
 def st_lines(): return [l for l in E.mem(S['st_text'], 8192).decode('utf-16-le').split('\0')[:40]]
 def st_page():
     L = st_lines(); return L[:L.index('')] if '' in L else L
-assert STATS_TOP == (3 if 'OCC_telem_net_state' in S or 'telem_net_state' in S else 2), STATS_TOP        # (the build's top: DEV in dev flavours, DETAILED in release; a poke above it is clamped)
+assert STATS_TOP == (3 if 'OCC_xl_heard' in S or 'xl_heard' in S else 2), STATS_TOP        # (the build's top: DEV in dev flavours, DETAILED in release; a poke above it is clamped)
 assert HINT in st_page(), ('first page after boot carries the hint', st_page())
 E.mu.mem_write(S['set_stats'], b'\x00'); E.call(S['stats_tier'])
 print('  overlay:', ' / '.join(l for l in E.mem(S['st_text'], 512).decode('utf-16-le').split('\0')[:2]))
@@ -749,7 +749,7 @@ for top in range(1, STATS_TOP + 1):
         body = pg[:-1]
         if lv_ == 1: assert len(body) == 1 and body[0].startswith('FPS ') and 'VSYNC' not in body[0] and 'x' not in body[0], body        # FPS and nothing else
         if lv_ >= 2: assert 'VSYNC' in body[0] and any(x.startswith('CPU ') for x in body) and any(x.startswith('GPU ') for x in body), body       # (long lines wrap: the line count is not asserted)
-        if lv_ == 3: assert (any(' NET ' in x and ' LAN ' in x for x in body)) == ('telem_net_state' in S), body              # (telem: the NET / LAN line is on the DEV page)
+        if lv_ == 3: assert (any('CAMO' in x and ('LINK' in x or 'XBX -' in x) for x in body)) == ('xl_heard' in S or 'OCC_xl_heard' in S), body              # (telem: the CAMO / xl link line is on the DEV page)
         if lv_ < 3: assert not any(' NET ' in x or 'CAMO' in x for x in body), body                                    # (the DEV lines only on the DEV level)
     # the hint: shown by the forced build and the next three 1 s builds, gone at the fourth
     press(); press()                                      # top -> OFF -> FPS: a change shows the hint

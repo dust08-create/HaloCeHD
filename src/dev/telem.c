@@ -130,7 +130,6 @@ u8  telem_on_last;
 u8  telem_flush_req;                      /* 1 -> asm writes the ring to D:\telemNNNN.bin, clears */
 u32 telem_ring_ptr, telem_ring_head, telem_ring_n;  /* for the asm file writer */
 u32 telem_stat[4];                        /* overlay: batches sent, client (ip), last error (step << 16 | WSA code), socket errors */
-u32 telem_net_state;
 u32 telem_rx;                             /* datagrams received (any) */
 /* network (62_telem.asm tl_ipout / tl_udpin read and write these; network byte order) */
 u32 telem_my_ip;                          /* the console's LAN IP (PC hello 'H' + u32), source of our datagrams */
@@ -637,7 +636,7 @@ static void tl_pong(struct ws_sockaddr_in *to)
     *(u32 *)rep = TL_MAGIC; rep[4] = 'p'; tl_copy(rep + 5, telem_stat, 16);
     *(u32 *)(rep + 21) = telem_on | (tl_src.slow_pm ? *tl_src.slow_pm << 8 : 0);
     tl_copy(rep + 25, (void *)0x2DE9E4, 31);
-    *(u16 *)(rep + 57) = *(u16 *)0x2DEA24; *(u16 *)(rep + 59) = (u16)telem_net_state;
+    *(u16 *)(rep + 57) = *(u16 *)0x2DEA24; *(u16 *)(rep + 59) = 0;
     if (tl_src.tag) for (i = 0; i < 23u && tl_src.tag[i]; i++) rep[61 + i] = (u8)tl_src.tag[i];
     *(u32 *)(rep + 85) = telem_presents; *(u32 *)(rep + 89) = telem_up_got; *(u32 *)(rep + 93) = telem_up_size;
     *(u32 *)(rep + 97) = telem_rx; *(u32 *)(rep + 101) = telem_tx_uni + telem_tx_bc;
@@ -1109,7 +1108,6 @@ void telem_net_tick(void)
     tl_socket_open();
     tl_poll();
     if (tl_client.family && ++tl_client_ticks > 600u) { tl_client.family = 0; telem_stat[1] = 0; }   /* ~10 s of Presents */
-    telem_net_state = tl_client.family ? 3u : tl_sock != -1 ? 2u : HALO_NET_UP ? 1u : 0u;
     tl_recplay_update(tl_ticks());                /* toggles also take effect with no controller read */
     tl_at(TW_SEAM); seam_frame();                 /* before burst_frame (SEAM skips while the burst owns gspan_frame) */
     tl_at(TW_BURST); burst_frame();               /* after the PC's pokes of this Present (tl_poll) */
@@ -1129,7 +1127,6 @@ static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us,
     }
     if (tl_client.family) { tl_client_age += frame_us; if (tl_client_age > TL_HELLO_US) { tl_client.family = 0; telem_stat[1] = 0; } }
     wa = tl_src.wait_all ? *tl_src.wait_all : 0; tl_wait_pending = wa - tl_wait_prev; tl_wait_prev = wa;
-    telem_net_state = tl_client.family ? 3u : tl_sock != -1 ? 2u : HALO_NET_UP ? 1u : 0u;
     if (telem_on != telem_on_last) {
         telem_on_last = telem_on;
         if (telem_on) {
