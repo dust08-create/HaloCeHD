@@ -739,13 +739,13 @@ xq_tick	func	src/dev/xl/xq.c	368	the game thread, once per Present: 1 when somet
 xq_op_queue	func	src/dev/xl/xq.c	415	the receive DPC
 xq_op_qstat	func	src/dev/xl/xq.c	453	then u32 n and n results {serial, id, status, value, frame}}
 xq_op_gblk	func	src/dev/xl/xq.c	470	-
-xs_len	func	src/dev/xl/xs.c	110	-
-xs_recsz	func	src/dev/xl/xs.c	111	-
-xs_nf	func	src/dev/xl/xs.c	112	-
-xs_fld	func	src/dev/xl/xs.c	120	the k-th field that has a store (k < xs_nf)
-xl_op_sinfo	func	src/dev/xl/xs.c	127	-
-xs_ring	func	src/dev/xl/xs.c	151	the ring: matching records of whole batches [cursor, cursor + maxb) into d (cap bytes); returns the record count
-xl_op_spull	func	src/dev/xl/xs.c	181	-
+xs_len	func	src/dev/xl/xs.c	112	-
+xs_recsz	func	src/dev/xl/xs.c	113	-
+xs_nf	func	src/dev/xl/xs.c	114	-
+xs_fld	func	src/dev/xl/xs.c	122	the k-th field that has a store (k < xs_nf)
+xl_op_sinfo	func	src/dev/xl/xs.c	129	-
+xs_ring	func	src/dev/xl/xs.c	153	the ring: matching records of whole batches [cursor, cursor + maxb) into d (cap bytes); returns the record count
+xl_op_spull	func	src/dev/xl/xs.c	183	-
 xw_job_hdr	func	src/dev/xl/xw.c	84	-
 xw_op_job	func	src/dev/xl/xw.c	90	-
 xw_op_poll	func	src/dev/xl/xw.c	122	-
@@ -1784,7 +1784,7 @@ ss_shot_begin	func	src/shotfs.c	262	a handle on D:\screenshots\shotNNNN.tmp (wri
 ss_shot_end	func	src/shotfs.c	282	rename the .tmp of the number ss_cur to .bmp (fail = 0) or delete it; closes h. Returns ss_cur + 1 on success, 0 on failure.
 ss_occ_note	func	src/shotfs.c	296	the occ dump of the shot just written was created (ok) or deleted again by the asm side (not ok)
 ss_bug_new	func	src/shotfs.c	305	room (limit, free space for 'need' bytes: oldest snapshots are deleted, crash folders never); a crash folder only needs a name.
-ss_poll	func	src/shotfs.c	331	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
+ss_poll	func	src/shotfs.c	331	shots prune: poke ss_prune_keep = N (xbx poke); the console deletes the oldest shots down to N, a few per Present
 stk_ptr	func	src/stock/stock.h	14	-
 stk_off	func	src/stock/stock.h	15	-
 stk_rd32	func	src/stock/stock.h	85	-

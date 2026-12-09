@@ -3590,8 +3590,8 @@ xq_att_site	xl_readable
 xq_att_site	xq_cwrite
 xq_attract	xq_att_site
 xq_done	xq_result
-xq_grab	fb_pool_alloc
-xq_grab	fb_pool_free
+xq_grab	dv_contig_alloc
+xq_grab	dv_contig_free
 xq_grab	gown_begin
 xq_grab	gown_end
 xq_grab	gpu_vs_fix

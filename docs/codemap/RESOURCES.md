@@ -1993,12 +1993,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **telem_ring_head** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:131`; owner: `src/dev/telem.c`; size/formula: `sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:459 telem_file_tick`, `src/dev/telem.c:264 tl_flush_batch`, `src/dev/xl/xs.c:151 xs_ring`
+  - Readers (candidate): `src/dev/62_telem.asm:459 telem_file_tick`, `src/dev/telem.c:264 tl_flush_batch`, `src/dev/xl/xs.c:153 xs_ring`
   - Writers (candidate): `src/dev/telem.c:1120 telem_frame_b`, `src/dev/telem.c:264 tl_flush_batch`
 - **telem_ring_n** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:131`; owner: `src/dev/telem.c`; size/formula: `sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:459 telem_file_tick`, `src/dev/telem.c:1120 telem_frame_b`, `src/dev/telem.c:264 tl_flush_batch`, `src/dev/xl/xs.c:151 xs_ring`
+  - Readers (candidate): `src/dev/62_telem.asm:459 telem_file_tick`, `src/dev/telem.c:1120 telem_frame_b`, `src/dev/telem.c:264 tl_flush_batch`, `src/dev/xl/xs.c:153 xs_ring`
   - Writers (candidate): `src/dev/62_telem.asm:459 telem_file_tick`, `src/dev/telem.c:1120 telem_frame_b`, `src/dev/telem.c:264 tl_flush_batch`
 - **telem_stat** — array;
   - Allocation / declaration / doc: `src/dev/telem.c:132`; owner: `src/dev/telem.c`; size/formula: `(4) * sizeof(u32)`
@@ -2033,7 +2033,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **tl_ring** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:208`; owner: `src/dev/telem.c`; size/formula: `sizeof(struct tl_batch)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1120 telem_frame_b`, `src/dev/telem.c:264 tl_flush_batch`, `src/dev/xl/xs.c:151 xs_ring`
+  - Readers (candidate): `src/dev/telem.c:1120 telem_frame_b`, `src/dev/telem.c:264 tl_flush_batch`, `src/dev/xl/xs.c:153 xs_ring`
   - Writers (candidate): `src/dev/telem.c:1120 telem_frame_b`, `src/dev/telem.c:264 tl_flush_batch`
 - **fr_ring_i** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:662`; owner: `src/dev/telem.c`; size/formula: `sizeof(volatile u32)`
@@ -2244,9 +2244,9 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Flavour: ((defined(TELEM))) && (all); lifetime: unknown (inspect free/reset path)
   - Readers (candidate): none observed
   - Writers (candidate): `src/dev/xl/xq.c:173 xq_grab`
-- **va** — allocation via fb_pool_alloc;
+- **va** — allocation via dv_contig_alloc;
   - Allocation / declaration / doc: `src/dev/xl/xq.c:193`; owner: `src/dev/xl/xq.c`; size/formula: `need`
-  - Flavour: ((defined(TELEM))) && (all); lifetime: per-frame/transient (hint)
+  - Flavour: ((defined(TELEM))) && (all); lifetime: unknown (inspect free/reset path)
   - Readers (candidate): none observed
   - Writers (candidate): `src/dev/xl/xq.c:173 xq_grab`
 
@@ -2263,50 +2263,50 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/dev/telem.c:1183 telem_frame`
   - Writers (candidate): `src/dev/telem.c:1183 telem_frame`
 - **xs_ct** — array;
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:47`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_ct) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:48`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_ct) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/xl/xs.c:120 xs_fld`, `src/dev/xl/xs.c:181 xl_op_spull`
-  - Writers (candidate): `src/dev/xl/xs.c:181 xl_op_spull`
+  - Readers (candidate): `src/dev/xl/xs.c:122 xs_fld`, `src/dev/xl/xs.c:183 xl_op_spull`
+  - Writers (candidate): `src/dev/xl/xs.c:183 xl_op_spull`
 - **xs_f_frame** — array; the record schemas (one line per field)
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:71`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_frame) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:73`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_frame) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **xs_f_cpu** — array;
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:76`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_cpu) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:78`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_cpu) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **xs_f_win** — array;
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:81`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_win) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:83`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_win) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **xs_f_ph** — array;
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:87`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_ph) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:89`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_ph) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **xs_f_ev** — array;
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:88`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_ev) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:90`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_ev) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **xs_f_boot** — array;
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:89`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_boot) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:91`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_boot) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **xs_f_pf** — array;
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:95`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_pf) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:97`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_f_pf) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **xs_tab** — array;
-  - Allocation / declaration / doc: `src/dev/xl/xs.c:97`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_tab) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/xl/xs.c:99`; owner: `src/dev/xl/xs.c`; size/formula: `sizeof(xs_tab) (inferred array bounds)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/xl/xs.c:127 xl_op_sinfo`, `src/dev/xl/xs.c:181 xl_op_spull`
-  - Writers (candidate): `src/dev/xl/xs.c:127 xl_op_sinfo`, `src/dev/xl/xs.c:181 xl_op_spull`
+  - Readers (candidate): `src/dev/xl/xs.c:129 xl_op_sinfo`, `src/dev/xl/xs.c:183 xl_op_spull`
+  - Writers (candidate): `src/dev/xl/xs.c:129 xl_op_sinfo`, `src/dev/xl/xs.c:183 xl_op_spull`
 
 ## src/dev/xl/xw.c
 
@@ -4886,13 +4886,13 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `t0d_snap_seq` at `src/dev/t0d.c:151` ((T0D_SEQN) * sizeof(u32))
 - `t0d_xb` at `src/dev/t0d.c:157` ((512) * (4) * sizeof(float))
 - `telem_map_req` at `src/dev/telem.c:166` ((64) * sizeof(char))
-- `xs_f_frame` at `src/dev/xl/xs.c:71` (sizeof(xs_f_frame) (inferred array bounds))
-- `xs_f_cpu` at `src/dev/xl/xs.c:76` (sizeof(xs_f_cpu) (inferred array bounds))
-- `xs_f_win` at `src/dev/xl/xs.c:81` (sizeof(xs_f_win) (inferred array bounds))
-- `xs_f_ph` at `src/dev/xl/xs.c:87` (sizeof(xs_f_ph) (inferred array bounds))
-- `xs_f_ev` at `src/dev/xl/xs.c:88` (sizeof(xs_f_ev) (inferred array bounds))
-- `xs_f_boot` at `src/dev/xl/xs.c:89` (sizeof(xs_f_boot) (inferred array bounds))
-- `xs_f_pf` at `src/dev/xl/xs.c:95` (sizeof(xs_f_pf) (inferred array bounds))
+- `xs_f_frame` at `src/dev/xl/xs.c:73` (sizeof(xs_f_frame) (inferred array bounds))
+- `xs_f_cpu` at `src/dev/xl/xs.c:78` (sizeof(xs_f_cpu) (inferred array bounds))
+- `xs_f_win` at `src/dev/xl/xs.c:83` (sizeof(xs_f_win) (inferred array bounds))
+- `xs_f_ph` at `src/dev/xl/xs.c:89` (sizeof(xs_f_ph) (inferred array bounds))
+- `xs_f_ev` at `src/dev/xl/xs.c:90` (sizeof(xs_f_ev) (inferred array bounds))
+- `xs_f_boot` at `src/dev/xl/xs.c:91` (sizeof(xs_f_boot) (inferred array bounds))
+- `xs_f_pf` at `src/dev/xl/xs.c:97` (sizeof(xs_f_pf) (inferred array bounds))
 - `fx_debug_path` at `src/fsx.c:617` (sizeof(fx_debug_path) (inferred array bounds))
 - `gov_cl_est` at `src/gov.c:296` ((CL_N) * sizeof(u32))
 - `gov_gf_ord` at `src/gov.c:980` ((GF_NP) * sizeof(u8))

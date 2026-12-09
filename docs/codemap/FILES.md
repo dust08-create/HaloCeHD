@@ -112,7 +112,7 @@
   xl_cpy, xl_us, xl_readable, xl_sum, xl_udpsum, xl_frame, xl_send, xl_arp, xl_op_hello, xl_op_status, xl_op_peek, xl_guard, xl_op_poke, xl_op_cpoke, xl_find, xl_handle, xl_rx, xl_ipin, xl_install, xl_tick, xl_tick
 - `src/dev/xl/xq.c` (490 lines): xq.c - #631 (parent #624 S6): the xl frame queue, pad injection, framebuffer grab, scene / map load. #included by xl.c (after xw.c, inside its general-regs-only region),
   xq_ms, xq_result, xq_time, xq_status, xq_cwrite, xq_att_site, xq_attract, xq_pad, xq_holds, xq_poke, xq_idle, xq_grab, xq_map_eq, xq_map_ready, xq_name_ok, xq_done, xq_job_step, xq_op_launch, xq_launch_now, xq_tick, xq_op_queue, xq_op_qstat, xq_op_gblk
-- `src/dev/xl/xs.c` (206 lines): xs.c - #633 (parent #624 S8): the xl stream registry. #included by xl.c after xq.c (inside its general-regs-only region), TELEM builds only.
+- `src/dev/xl/xs.c` (208 lines): xs.c - #633 (parent #624 S8): the xl stream registry. #included by xl.c after xq.c (inside its general-regs-only region), TELEM builds only.
   xs_len, xs_recsz, xs_nf, xs_fld, xl_op_sinfo, xs_ring, xl_op_spull
 - `src/dev/xl/xw.c` (870 lines): xw.c - #629 (parent #624 S4): the xl worker thread and the bulk path. #included by xl.c (inside its general-regs-only region), TELEM builds only.
   xw_job_hdr, xw_op_job, xw_op_poll, xw_op_jend, xw_op_getreq, xw_op_putdata, xw_op_putsync, xw_busy, xw_crc, xw_wait, xw_core, xw_gate, xw_gst, xw_open, xw_close, xw_setinfo, xw_unlink, xw_io, xw_flush, xw_size, xw_rename_over, xw_qdir, xw_free, xw_dircount, xw_path, xw_wpath, xw_pathc, xw_lc, xw_has, xw_prot, xw_dirl, xw_eq, xw_mkdirs, xw_arg, xw_ls, xw_rm, xw_df, xw_hash, xw_room, xw_copy ...

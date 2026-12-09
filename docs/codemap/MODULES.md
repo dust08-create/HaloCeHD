@@ -1303,7 +1303,7 @@ dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST build
 - Exports / asm entry labels (source candidates): `dv_contig_alloc`, `dv_contig_free`, `dv_page_alloc`, `dv_pool_alloc`, `dv_pool_sz`, `fr_contig_alloc`, `fr_contig_free`, `fr_pool_alloc`, `fr_pool_free`
 - Exported data (source candidates): `dv_img`, `dv_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`
 - Calls modules: `src/dev/fr.c`, `src/dev/mem64.c`, `src/helpers.h`, `src/occ.c`
-- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/gpu_pass.c`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/dev/occ_hyb.c`, `src/dev/telem.c`, `src/playtest/64_playtest.asm`, `src/playtest/pt_crash.c`
+- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/gpu_pass.c`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/dev/occ_hyb.c`, `src/dev/telem.c`, `src/dev/xl/xq.c`, `src/playtest/64_playtest.asm`, `src/playtest/pt_crash.c`
 - Reads (candidate): `dv_mem`, `fr_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `i`, `k`, `m64_dev`, `m64_on`
 - Writes (candidate, includes pointer arguments): `dv_mem`, `fr_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `i`, `k`, `m64_dev`, `m64_on`
 - Address references (indirect access unknown): none observed
@@ -1339,14 +1339,16 @@ flowchart LR
   n9 --> n0
   n10["src/dev/telem.c"]
   n10 --> n0
-  n11["src/helpers.h"]
-  n0 --> n11
-  n12["src/occ.c"]
+  n11["src/dev/xl/xq.c"]
+  n11 --> n0
+  n12["src/helpers.h"]
   n0 --> n12
-  n13["src/playtest/64_playtest.asm"]
-  n13 --> n0
-  n14["src/playtest/pt_crash.c"]
+  n13["src/occ.c"]
+  n0 --> n13
+  n14["src/playtest/64_playtest.asm"]
   n14 --> n0
+  n15["src/playtest/pt_crash.c"]
+  n15 --> n0
 ```
 
 ## src/dev/ea_skin.c
@@ -1966,7 +1968,7 @@ xq.c - #631 (parent #624 S6): the xl frame queue, pad injection, framebuffer gra
 
 - Exports / asm entry labels (source candidates): none observed
 - Exported data (source candidates): `xq_busymax`, `xq_cntbusy`, `xq_cycbusy`, `xq_oldeq`, `xq_out`, `xq_ph`, `xq_rn`, `xq_seq`, `xq_t0`, `xq_tk0`, `xq_ts`
-- Calls modules: `src/dev/telem.c`, `src/dev/xl/xl.c`, `src/fb_pool.c`, `src/fsx.c`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/helpers.h`, `src/pf.h`
+- Calls modules: `src/dev/dv_mem.c`, `src/dev/telem.c`, `src/dev/xl/xl.c`, `src/fsx.c`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/helpers.h`, `src/pf.h`
 - Called by modules: `src/dev/xl/xl.c`
 - Reads (candidate): `g_resolve_state`, `g_vsk`, `h`, `i`, `k`, `okn`, `seq`, `struct`, `telem_launch_req`, `telem_map_go`, `telem_presents`, `telem_vp`, `xl_pc_ip`, `xq_busymax`, `xq_cntbusy`, `xq_cycbusy`, `xq_oldeq`, `xq_out`, `xq_ph`, `xq_rn`, `xq_seq`, `xq_t0`, `xq_tk0`, `xq_ts`
 - Writes (candidate, includes pointer arguments): `g_resolve_state`, `g_vsk`, `h`, `i`, `k`, `okn`, `seq`, `telem_map_go`, `telem_map_req`, `telem_vp`, `tl_vp_age`, `xl_pc_ip`, `xq_busymax`, `xq_cntbusy`, `xq_cycbusy`, `xq_oldeq`, `xq_out`, `xq_ph`, `xq_rn`, `xq_seq`, `xq_t0`, `xq_tk0`, `xq_ts`
@@ -1979,13 +1981,13 @@ xq.c - #631 (parent #624 S6): the xl frame queue, pad injection, framebuffer gra
 ```mermaid
 flowchart LR
   n0["src/dev/xl/xq.c"]
-  n1["src/dev/telem.c"]
+  n1["src/dev/dv_mem.c"]
   n0 --> n1
-  n2["src/dev/xl/xl.c"]
+  n2["src/dev/telem.c"]
   n0 --> n2
-  n2 --> n0
-  n3["src/fb_pool.c"]
+  n3["src/dev/xl/xl.c"]
   n0 --> n3
+  n3 --> n0
   n4["src/fsx.c"]
   n0 --> n4
   n5["src/gpu_ctx.c"]
@@ -2053,7 +2055,7 @@ fb_pool.c - the frame-buffer pool (memory module; #included by occ.c after gpu_c
 - Exports / asm entry labels (source candidates): `fb_pool_alloc`, `fb_pool_free`, `fb_pool_init`
 - Exported data (source candidates): `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_m64_fb`
 - Calls modules: `src/dev/fr.c`
-- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/dev/xl/xq.c`, `src/gpu_hybrid.c`, `src/gpu_resolve.c`, `src/gpu_surf.c`
+- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/gpu_hybrid.c`, `src/gpu_resolve.c`, `src/gpu_surf.c`
 - Reads (candidate): `at`, `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_m64_fb`
 - Writes (candidate, includes pointer arguments): `at`, `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_m64_fb`
 - Address references (indirect access unknown): none observed
@@ -2074,14 +2076,12 @@ flowchart LR
   n3 --> n0
   n4["src/dev/fr.c"]
   n0 --> n4
-  n5["src/dev/xl/xq.c"]
+  n5["src/gpu_hybrid.c"]
   n5 --> n0
-  n6["src/gpu_hybrid.c"]
+  n6["src/gpu_resolve.c"]
   n6 --> n0
-  n7["src/gpu_resolve.c"]
+  n7["src/gpu_surf.c"]
   n7 --> n0
-  n8["src/gpu_surf.c"]
-  n8 --> n0
 ```
 
 ## src/fctx.c
