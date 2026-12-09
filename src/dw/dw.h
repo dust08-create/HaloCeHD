@@ -193,6 +193,7 @@ extern u32 dw_drill;                                      /* poke: a drill class
 #define DW_D_DISPATCH   4u               /* a spin at DISPATCH_LEVEL */
 #define DW_D_HELD       5u               /* a spin with fx_busy set (a file call "in flight": the watchdog's longer limit) */
 #define DW_D_DF         6u               /* cli, ESP = 0x10, int3: a double fault (IDT[8]); needs the owner's GO */
+#define DW_D_WRITE      7u               /* KeBugCheckEx at the first frame that sees the drive's bus-master DMA active (poke before an `xbx put`: S3 #672 drill) */
 extern u32 dw_exc_n;
 extern u32 dw_kbc_state;                                  /* bit 0 KeBugCheckEx patched, 1 KeBugCheck patched, 2 a stale hook was found (left alone), 3 patch refused (no export) */
 extern u32 dw_nest, dw_fl0;

@@ -196,11 +196,12 @@ void dw_tick(void)
     d = dw_drill;
     if (!d && dw_dini && hg_beat >= dw_dat && w[DW_C_DRILL / 4u] != (dw_dini << 16 | dw_dat)) { d = dw_dini; w[DW_C_DRILL / 4u] = dw_dini << 16 | dw_dat; }
     if (!d) return;
+    if (d == DW_D_WRITE && !(dw_inb(0xFF62) & 1u)) return;   /* armed: waits (one port read per frame) until a DMA is in flight */
     dw_drill = 0; dw_dr_cur = d;
     dw_crumb(0xD0u, d, hg_beat);
     switch (d) {
     case DW_D_EXC: dw_drill_exc(); break;
-    case DW_D_KBC: dw_drill_kbc(); break;
+    case DW_D_KBC: case DW_D_WRITE: dw_drill_kbc(); break;
     case DW_D_HANG: dw_drill_spin();
     case DW_D_DISPATCH: dw_drill_dispatch();
     case DW_D_HELD: dw_drill_held();
