@@ -63,10 +63,33 @@ func resolveImage(tag string, allowDirty bool) (*deployImage, error) {
 	if img.Size < 1<<20 {
 		return nil, fmt.Errorf("%s is only %d bytes: not a build", img.Path, img.Size)
 	}
-	if err := keepSymbols(bd, tag, img.Console); err != nil {
-		return nil, err
-	}
 	return img, nil
+}
+
+// deployKeepSymbols keeps the image's symbols for crash decoding. Without builds/<tag>.nm or .map
+// a deploy is refused, unless noSymbols: then it returns a warning and the deploy goes on.
+// resolveImage does not call it, so good set (a rollback) works on a symbol-less build.
+func deployKeepSymbols(tag, console string, noSymbols bool) (string, error) {
+	bd, err := buildsDir()
+	if err != nil {
+		return "", err
+	}
+	if !symbolsPresent(bd, tag) {
+		if !noSymbols {
+			return "", keepSymbols(bd, tag, console) // refuses with the no-symbols message
+		}
+		return fmt.Sprintf("WARNING: no builds/%s.nm or .map: crashes of this build cannot be decoded", tag), nil
+	}
+	return "", keepSymbols(bd, tag, console)
+}
+
+func symbolsPresent(bd, tag string) bool {
+	for _, ext := range []string{".nm", ".map"} {
+		if _, err := os.Stat(filepath.Join(bd, tag+ext)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func allDigitsOrWord(s string) bool {
@@ -142,6 +165,7 @@ Exit codes: 0 deployed (or unchanged) and the new build held; 1 a step failed (a
 			dirty := fs.Bool("allow-dirty", false, "accept a dirty-tree build")
 			bind := fs.String("bind", "", "PC adapter address")
 			fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
+			noSyms := fs.Bool("no-symbols", false, "deploy a build without its symbols (its crashes cannot be decoded)")
 			return func(c *Ctx, pos []string) int {
 				if err := parseFault(*fault); err != nil {
 					return c.Refuse("bad-fault", err.Error(), nil)
@@ -153,6 +177,13 @@ Exit codes: 0 deployed (or unchanged) and the new build held; 1 a step failed (a
 				img, err := resolveImage(pos[0], *dirty)
 				if err != nil {
 					return c.Refuse("bad-image", err.Error(), nil)
+				}
+				warn, err := deployKeepSymbols(img.Tag, img.Console, *noSyms)
+				if err != nil {
+					return c.Refuse("no-symbols", err.Error(), nil)
+				}
+				if warn != "" {
+					fmt.Fprintln(os.Stderr, warn)
 				}
 				var iniF *PutFile
 				if *ini != "" {
