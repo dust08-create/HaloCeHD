@@ -10,7 +10,7 @@ import (
 )
 
 // D:\h720boot.flg, the boot guard's record (src/dev/hang.c struct bg_rec): u32 magic 'H7BG',
-// u32 state, char cur[40], char bad[40], u32 strikes, stage, prev, seq (92 / 100 / 104 B; the guard reads under 92 B as torn).
+// u32 state, char cur[40], char bad[40], u32 strikes, stage, prev, seq, ini_ok, ini_cur, ini streak bits (#635; 92 / 100 / 104 / 116 B; the guard reads under 92 B as torn).
 // cur and bad are "<leaf>|<tag>" with the leaf in lower case (dev.xbe, test.xbe, good.xbe).
 // state: 0 clear (the attempt got healthy, or a reset), 1 pending (never reached healthy),
 // 2 planned relaunch, 3 crash after healthy. stage 5 = healthy (60 s, 600 Presents and a map load).
