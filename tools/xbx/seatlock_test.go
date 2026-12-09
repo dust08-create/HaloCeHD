@@ -269,24 +269,23 @@ func TestKeepStopsAtClose(t *testing.T) {
 	} else {
 		stop()
 	}
-	// Count renews through the clock (every Renew reads it) instead of comparing file mtimes,
-	// whose resolution and timing are not deterministic on Windows.
-	var reads atomic.Int64
-	base := e.Now
-	e.Now = func() time.Time { reads.Add(1); return base() }
+	// Count the goroutine's ticks through a seam: independent of the clock, the file's mtime and
+	// whether a renew's claim lost a race under load.
+	var ticks atomic.Int64
+	seatTick = func() { ticks.Add(1) }
+	defer func() { seatTick = nil }()
 	stop := e.keep("630", time.Hour, 2*time.Millisecond)
-	r0 := reads.Load() // includes the immediate renew
 	deadline := time.Now().Add(10 * time.Second)
-	for reads.Load() < r0+4 && time.Now().Before(deadline) {
+	for ticks.Load() < 4 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
-	if reads.Load() < r0+4 {
+	if ticks.Load() < 4 {
 		t.Fatal("the periodic renew did not run")
 	}
 	stop() // waits for the goroutine
-	r1 := reads.Load()
+	r1 := ticks.Load()
 	time.Sleep(50 * time.Millisecond)
-	if reads.Load() != r1 {
+	if ticks.Load() != r1 {
 		t.Fatal("the renewing goroutine ran after stop")
 	}
 }

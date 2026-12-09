@@ -26,17 +26,19 @@ import (
 // owner log, and a file that is not named by the rule's pattern.
 
 type gcRule struct {
-	Kind     string
-	Folder   string // as written in the table: shots: | agent:SUB | builds:
-	Mode     string // files | dirs | rotate | tags | tagdirs
-	Pattern  string
-	Max      int64           // byte cap (0 = none)
-	Age      time.Duration   // age cap (0 = none)
-	Keep     int             // newest N units are never deleted (rotate: copies kept)
-	After    []string        // commands that run this kind when they finish
-	Dir      string          // resolved folder
-	SymsDir  string          // builds rule: a deployed build's symbols are copied here before it is deleted
-	Deployed map[string]bool // tags that were ever on the console
+	Kind      string
+	Folder    string // as written in the table: shots: | agent:SUB | builds:
+	Mode      string // files | dirs | rotate | tags | tagdirs
+	Pattern   string
+	Max       int64           // byte cap (0 = none)
+	Age       time.Duration   // age cap (0 = none)
+	Keep      int             // newest N units are never deleted (rotate: copies kept)
+	After     []string        // commands that run this kind when they finish
+	Dir       string          // resolved folder
+	SymsDir   string          // builds rule: a deployed build's symbols are copied here before it is deleted
+	Deployed  map[string]bool // tags that were ever on the console
+	Fresh     map[string]bool // tags whose symbols were copied in this run (shared by the builds and syms rules)
+	BuildsDir string          // syms rule: where a deployed tag's build would be
 }
 
 // gcRename is os.Rename; a test replaces it to make a rename fail.
@@ -373,7 +375,15 @@ func flavour(tag string) string {
 // what is older than Age, then delete oldest first until the total is within Max.
 func gcPlan(rule gcRule, units []gcUnit, now time.Time, protected map[string]bool) []gcUnit {
 	var del []gcUnit
-	if rule.Mode == "tags" || rule.Mode == "tagdirs" {
+	// tagdirs (agent/syms): capped by size and age like folders, but a tag on the console or proven,
+	// one copied in this run, and a deployed tag whose build is gone (this is its only copy) stay.
+	locked := func(u gcUnit) bool {
+		if rule.Mode != "tagdirs" {
+			return false
+		}
+		return protected[u.Name] || rule.Fresh[u.Name] || (rule.Deployed[u.Name] && !exists(filepath.Join(rule.BuildsDir, u.Name+".xbe")))
+	}
+	if rule.Mode == "tags" {
 		seen := map[string]int{}
 		for _, u := range units {
 			if protected[u.Name] {
@@ -392,13 +402,13 @@ func gcPlan(rule gcRule, units []gcUnit, now time.Time, protected map[string]boo
 	}
 	gone := make([]bool, len(units))
 	for i := len(units) - 1; i >= rule.Keep; i-- {
-		if rule.Age > 0 && now.Sub(units[i].Mod) > rule.Age {
+		if rule.Age > 0 && now.Sub(units[i].Mod) > rule.Age && !locked(units[i]) {
 			gone[i] = true
 			total -= units[i].Size
 		}
 	}
 	for i := len(units) - 1; i >= rule.Keep && rule.Max > 0 && total > rule.Max; i-- {
-		if !gone[i] {
+		if !gone[i] && !locked(units[i]) {
 			gone[i] = true
 			total -= units[i].Size
 		}
@@ -556,6 +566,9 @@ func gcRunRule(rule gcRule, roots []string, now time.Time, protected map[string]
 				res.Notes = append(res.Notes, "not deleted (symbols could not be kept: "+err.Error()+"): "+u.Name)
 				continue
 			}
+			if rule.Fresh != nil {
+				rule.Fresh[u.Name] = true // the syms rule must not delete it in this run
+			}
 		}
 		if !dry {
 			for _, p := range u.Paths {
@@ -637,14 +650,23 @@ func gcAll(rules []gcRule, only string, dry bool, now time.Time) []GCResult {
 	roots := gcRoots()
 	prot := gcProtectedTags()
 	var out []GCResult
+	fresh := map[string]bool{}
 	for _, r := range rules {
 		if only != "" && r.Kind != only {
 			continue
 		}
+		r.Fresh = fresh
 		if r.Mode == "tags" {
 			if a, err := agentDir(); err == nil {
 				r.SymsDir = filepath.Join(a, "syms")
 				r.Deployed = gcDeployedTags()
+			}
+		}
+		if r.Mode == "tagdirs" {
+			r.Deployed = gcDeployedTags()
+			r.BuildsDir = r.Dir // placeholder replaced below
+			if bd, err := gcResolve("builds:"); err == nil {
+				r.BuildsDir = bd
 			}
 		}
 		res := gcRunRule(r, roots, now, prot, dry)

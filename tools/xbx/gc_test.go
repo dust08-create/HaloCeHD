@@ -243,24 +243,34 @@ func TestGCSymsDirsAndStale(t *testing.T) {
 	root := t.TempDir()
 	syms := filepath.Join(root, "agent", "syms")
 	builds := filepath.Join(root, "builds")
-	gcWrite(t, filepath.Join(syms, "t1pta1", "t1pta1.nm"), 5, 5*time.Hour)
-	gcWrite(t, filepath.Join(syms, "t1pta2", "t1pta2.nm"), 5, 4*time.Hour)
-	gcWrite(t, filepath.Join(syms, "t1pta3", "t1pta3.nm"), 5, 3*time.Hour)
-	r := gcRule{Kind: "syms", Mode: "tagdirs", Pattern: "*", Dir: syms, Keep: 2}
-	gcRun(t, root, r, false, nil)
-	if names(syms) != "t1pta2,t1pta3" {
+	for tag, age := range map[string]time.Duration{"t1pta1": 200 * day, "t1pta2": 100 * day, "t1pta3": 10 * day, "t1pta4": 100 * day, "t1pta5": 100 * day, "t1pta6": 100 * day} {
+		gcWrite(t, filepath.Join(syms, tag, tag+".nm"), 5, age)
+	}
+	gcWrite(t, filepath.Join(builds, "t1pta6.xbe"), 5, 0) // its build still exists
+	r := gcRule{Kind: "syms", Mode: "tagdirs", Pattern: "*", Dir: syms, Age: 90 * day, BuildsDir: builds,
+		Deployed: map[string]bool{"t1pta1": true, "t1pta6": true}, Fresh: map[string]bool{"t1pta4": true}}
+	gcRun(t, root, r, false, map[string]bool{"t1pta5": true})
+	// pta1: deployed and its build is gone (the only copy): stays. pta2: old, never deployed: goes.
+	// pta3: young. pta4: copied this run. pta5: on the console. pta6: deployed but the build exists: old, goes.
+	if names(syms) != "t1pta1,t1pta3,t1pta4,t1pta5" {
 		t.Fatalf("syms: %q", names(syms))
 	}
+	// the size cap deletes oldest first among the unlocked
+	r.Max, r.Age = 5, 0
+	gcRun(t, root, r, false, map[string]bool{"t1pta5": true})
+	if names(syms) != "t1pta1,t1pta4,t1pta5" {
+		t.Fatalf("size cap: %q", names(syms))
+	}
 	// stale: builds/ has newer, different bytes under the same tag
-	gcWrite(t, filepath.Join(builds, "t1pta3.nm"), 0, 0)
-	os.WriteFile(filepath.Join(builds, "t1pta3.nm"), []byte("different"), 0o644)
-	os.Chtimes(filepath.Join(builds, "t1pta3.nm"), gcNow, gcNow)
-	if got := staleSyms(builds, syms); len(got) != 1 || got[0] != "t1pta3" {
+	gcWrite(t, filepath.Join(builds, "t1pta4.nm"), 0, 0)
+	os.WriteFile(filepath.Join(builds, "t1pta4.nm"), []byte("different"), 0o644)
+	os.Chtimes(filepath.Join(builds, "t1pta4.nm"), gcNow, gcNow)
+	if got := staleSyms(builds, syms); len(got) != 1 || got[0] != "t1pta4" {
 		t.Fatalf("stale: %v", got)
 	}
 	// same bytes, newer mtime: not stale
-	os.WriteFile(filepath.Join(builds, "t1pta3.nm"), make([]byte, 5), 0o644)
-	os.Chtimes(filepath.Join(builds, "t1pta3.nm"), gcNow, gcNow)
+	os.WriteFile(filepath.Join(builds, "t1pta4.nm"), make([]byte, 5), 0o644)
+	os.Chtimes(filepath.Join(builds, "t1pta4.nm"), gcNow, gcNow)
 	if got := staleSyms(builds, syms); len(got) != 0 {
 		t.Fatalf("same bytes reported stale: %v", got)
 	}
@@ -533,4 +543,51 @@ func TestGCShowsKindsWhoseFolderIsNotMadeYet(t *testing.T) {
 		t.Fatalf("%d %q %q", code, out.String(), errb.String())
 	}
 	_ = root
+}
+
+func TestKeepOnlyTheEvidenceFolders(t *testing.T) {
+	root, _ := keepEnv(t)
+	a := filepath.Join(root, "agent")
+	for _, f := range []string{"xbx_images.json", "xbx_console_tags.json", "bridge_token.txt", filepath.Join("jobs", "j1.json"), filepath.Join("syms", "t1pta1", "t1pta1.nm"), "xbx.log.tsv"} {
+		gcWrite(t, filepath.Join(a, f), 5, 0)
+		if code, msg := runKeep(filepath.Join(a, f)); code != ExitRefused || !exists(filepath.Join(a, f)) {
+			t.Errorf("keep agent/%s: %d %q", f, code, msg)
+		}
+	}
+	// a pull in agent/telem is evidence
+	tl := filepath.Join(a, "telem", "t_1", "x.csv")
+	gcWrite(t, tl, 5, 0)
+	if code, msg := runKeep(tl); code != ExitOK {
+		t.Fatalf("telem: %d %q", code, msg)
+	}
+}
+
+// The builds rule copies a deployed build's symbols (they keep the build's old age), then the syms
+// rule runs in the same pass and must not delete that copy.
+func TestSymsRuleKeepsWhatTheBuildsRuleJustCopied(t *testing.T) {
+	root := t.TempDir()
+	builds := filepath.Join(root, "builds")
+	syms := filepath.Join(root, "agent", "syms")
+	for _, ext := range []string{".xbe", ".nm", ".map"} {
+		gcWrite(t, filepath.Join(builds, "t1pta1"+ext), 5, 200*day)
+		gcWrite(t, filepath.Join(builds, "t1pta2"+ext), 5, time.Hour)
+	}
+	fresh := map[string]bool{}
+	dep := map[string]bool{"t1pta1": true}
+	br := gcRule{Kind: "builds", Mode: "tags", Pattern: "*", Dir: builds, Keep: 1, SymsDir: syms, Deployed: dep, Fresh: fresh}
+	sr := gcRule{Kind: "syms", Mode: "tagdirs", Pattern: "*", Dir: syms, Age: 90 * day, Max: 1, BuildsDir: builds, Deployed: dep, Fresh: fresh}
+	roots := []string{root}
+	if res := gcRunRule(br, roots, gcNow, nil, false); res.UnitsFreed != 1 || exists(filepath.Join(builds, "t1pta1.xbe")) {
+		t.Fatalf("builds: %+v", res)
+	}
+	gcRunRule(sr, roots, gcNow, nil, false)
+	if !exists(filepath.Join(syms, "t1pta1", "t1pta1.nm")) || !exists(filepath.Join(syms, "t1pta1", "t1pta1.map")) {
+		t.Fatal("the syms rule deleted the copy made in the same run")
+	}
+	// a later run (nothing fresh): the build is gone and the tag was deployed, so it is the only copy and stays
+	sr.Fresh = map[string]bool{}
+	gcRunRule(sr, roots, gcNow, nil, false)
+	if !exists(filepath.Join(syms, "t1pta1", "t1pta1.nm")) {
+		t.Fatal("a deployed tag's only symbols were deleted")
+	}
 }

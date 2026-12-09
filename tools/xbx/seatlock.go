@@ -373,6 +373,9 @@ func (c *Ctx) keepSeat() (stop func()) {
 	return env.keep(c.Ticket, ttl, ttl/4)
 }
 
+// seatTick is called by the keep goroutine at every tick, before the renew (a test counts ticks).
+var seatTick func()
+
 // keep renews now and then every `every` until stop. every <= 0 renews once and starts no ticker.
 func (e seatEnv) keep(ticket string, ttl, every time.Duration) (stop func()) {
 	e.Renew(ticket, ttl)
@@ -387,6 +390,9 @@ func (e seatEnv) keep(ticket string, ttl, every time.Duration) (stop func()) {
 		for {
 			select {
 			case <-tk.C:
+				if seatTick != nil {
+					seatTick()
+				}
 				e.Renew(ticket, ttl)
 			case <-done:
 				return

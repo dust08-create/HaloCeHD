@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"os"
@@ -22,7 +23,7 @@ output checks that output's caps, at most once a minute, and deletes the oldest 
 every kind now and prints what it freed. The caps are the table tools/xbx/data/gc.tsv (per kind: folder,
 byte cap, age cap, newest-N kept). Kinds: shots (screenshots), telem and crash (pulls), ram (captures),
 log (agent/xbx.log.tsv, rotated, 2 old copies kept), builds (every build tag but the proven ones, the newest
-images on the console and the newest 10 per flavour), syms (the kept symbol copies, same rule).
+images on the console and the newest 10 per flavour), syms (the kept symbol copies: 200 MB / 90 days).
 
 Never deleted: anything outside those folders (and outside the project and agent folders), any path with a
 keep/, .git or .claude part (case-insensitive), a folder that holds a keep/ folder, agent/scenes.local.tsv,
@@ -30,7 +31,8 @@ the owner log, seat.lock, config.json, anything in git. Screenshots and builds a
 and HaloCeHD/builds (gitignored): XBX_SHOTS and XBX_BUILDS are not cleaned. Builds on the console (agent/xbx_console_tags.json:
 dev, good, test, by build tag and by file name) and the proven tags are kept. Before a build that was ever
 deployed is deleted its .nm and .map are copied to agent/syms/TAG/; a never-deployed build goes without a copy.
-The syms rule then caps agent/syms (newest 10 per flavour, console tags always kept). To keep a file as evidence: xbx keep PATH --note "why".
+The syms rule then caps agent/syms by size (200 MB) and age (90 days); it never deletes the console and
+proven tags, a copy made in the same run, or a deployed tag's symbols while they are the only copy (its build is gone). To keep a file as evidence: xbx keep PATH --note "why".
 
 Arguments:
   --dry-run   list what would go, delete nothing
@@ -118,8 +120,8 @@ Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder 
 		Help: `
 Moves a screenshot, pull or capture (a file or a whole folder) out of the cleaned folders into agent/keep/
 and records when, from where and why in agent/keep/keep.tsv. Use it for evidence a ticket needs.
-PATH must be a file or folder inside a cleaned output folder (never the folder itself, never a .git path, never
-a git-tracked file); an existing kept file is never overwritten; if keep.tsv cannot be written nothing moves.
+PATH must be a file or folder inside an evidence folder: screenshots, telem, crash, ram or builds (never the
+folder itself, never agent/ or the log, syms, a .git path, a git-tracked file, or a path git cannot be asked about); an existing kept file is never overwritten; if keep.tsv cannot be written nothing moves.
 The note is required.
 
 Arguments:
@@ -174,14 +176,17 @@ func (c *Ctx) keepPath(arg, note string) int {
 	roots := gcRoots()
 	allowed := false
 	for _, r := range rules {
-		if isUnder(r.Dir, src) && gcSafe(roots, r.Dir, src) {
+		// only the evidence folders: never the log's agent/ folder, a rotate rule, or syms
+		if keepKinds[r.Kind] && r.Mode != "rotate" && isUnder(r.Dir, src) && gcSafe(roots, r.Dir, src) {
 			allowed = true
 		}
 	}
 	if !allowed {
 		return c.Refuse("not-an-output", "PATH must be a file or folder inside one of the cleaned output folders (see xbx gc --dry-run for the list); sources, roots, .git and anything else are never moved", nil)
 	}
-	if gitTracked(src, fi.IsDir()) {
+	if tracked, err := gitTracked(src, fi.IsDir()); err != nil {
+		return c.Refuse("git-unknown", "cannot tell whether git tracks "+src+": "+err.Error(), nil)
+	} else if tracked {
 		return c.Refuse("tracked", src+" is tracked by git: not an output", nil)
 	}
 	if err := os.MkdirAll(kd, 0o755); err != nil {
@@ -215,11 +220,27 @@ func (c *Ctx) keepPath(arg, note string) int {
 
 // gitTracked says whether git tracks path (or, for a folder, anything in it). No git, or not in a
 // repository, means not tracked.
-func gitTracked(path string, isDir bool) bool {
+// A path outside any repository (git says "not a git repository") cannot be tracked; any other git
+// error (no git, a broken repo) is returned and keep refuses.
+func gitTracked(path string, isDir bool) (bool, error) {
 	dir := filepath.Dir(path)
 	if isDir {
 		dir = path
 	}
+	var errb bytes.Buffer
+	cmd := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree")
+	cmd.Stderr = &errb
+	if err := cmd.Run(); err != nil {
+		if strings.Contains(errb.String(), "not a git repository") {
+			return false, nil
+		}
+		return false, fmt.Errorf("git: %v %s", err, strings.TrimSpace(errb.String()))
+	}
 	out, err := exec.Command("git", "-C", dir, "ls-files", "--", path).Output()
-	return err == nil && len(strings.TrimSpace(string(out))) > 0
+	if err != nil {
+		return false, err
+	}
+	return len(strings.TrimSpace(string(out))) > 0, nil
 }
+
+var keepKinds = map[string]bool{"shots": true, "telem": true, "crash": true, "ram": true, "builds": true}
