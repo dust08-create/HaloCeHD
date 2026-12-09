@@ -69,14 +69,15 @@ The "proposed home" column is a proposal, not a decision: one dev root `D:\h720d
 | `D:\screenshots\shotNNNN.tmp` | `shotfs.c:160, 272` | R | `D:\screenshots` | one in flight; renamed to .bmp or deleted on failure; a cut write's leftover is swept by the folder scan | unchanged |
 | `D:\halo_hd.ini` | `fx_ini_save` (`fsx.c`) | R | root | fixed size, in place, crc | unchanged |
 | `D:\debug.log` | `fx_log_write` (`fsx.c`), `trap163.c` | D | root | 4 slots x 16 KiB (`fsx.c:27-28`), rewritten in place; bounded | `D:\h720dev\logs\` |
-| `D:\crash.log` | asm crash filter (`70_crash.asm:236-244`), `fx_log_write` | D | root | 4 slots x 16 KiB. Still written by dev builds: the playtest fallback (no folder written) and the non-PTAGENT path. PTAGENT builds that write a crash folder go straight to the relaunch and skip it | `D:\h720dev\logs\` |
+| `D:\crash.log` | asm crash filter (`70_crash.asm:236-244`), `fx_log_write` | D | root | 4 slots x 16 KiB. Still written by dev builds: the playtest fallback (no folder written) and the non-PTAGENT path. PTAGENT builds that write a crash folder go straight to the relaunch and skip it. (`dw_boot.c:10`: dw reports no longer write it) | `D:\h720dev\logs\` |
 | `D:\crashes\<id>\report.txt` | `dw_boot.c` (`dw_report`) | D | `D:\crashes` | `DW_KEEP` 9 folders, oldest rotated; floor `DW_FLOOR_MB` | `D:\h720dev\crashes\` |
-| `D:\crashes\<id>\report.tmp` | `dw_boot.c:163` | D | `D:\crashes` | one in flight, renamed to report.txt | `D:\h720dev\crashes\` |
-| `D:\bugs\shotNNNN.bmp`, `occNNNN.bin` | `shotfs.c` (`SS_BUGDIR`) | D | `D:\bugs` | `bug_max` 100, `SS_ENT_CAP` entries, 64 MiB floor | `D:\h720dev\bugs\` |
+| `D:\crashes\<id>\report.tmp` | `dw_boot.c:164` | D | `D:\crashes` | one in flight, renamed to report.txt | `D:\h720dev\crashes\` |
+| `D:\crashes\<id>\ini.txt` | `dw_boot.c:197-199` (moves `h720ini.bad` there) | D | `D:\crashes` | rotated with the folder by `DW_KEEP` | `D:\h720dev\crashes\` |
+| `D:\bugs\NNNN\{screen.bmp, core.bin, state.txt}` | `64_playtest.asm` via `ss_bug_new` (`shotfs.c:305`) | D | `D:\bugs` | `bug_max` 100, `SS_ENT_CAP` 700 entries, 64 MiB floor. `core.bin` is about 3.4 MB (0x345000) each, so 100 snapshots is about 340 MB, the largest D: consumer | `D:\h720dev\bugs\` |
 | `D:\bugs\crash_NNNN\crash.txt`, `state.txt` | `pt_crash_write` (`70_crash.asm:234`) | D | `D:\bugs` | counted in `bug_max` / `SS_ENT_CAP` (a crash folder is an entry; the oldest bug folder goes first) | `D:\h720dev\bugs\` |
 | `D:\bugs\last_state.txt` | `pt_last_state` (`64_playtest.asm:1169`) | D | `D:\bugs` | one file, rewritten in place | `D:\h720dev\bugs\` |
 | `D:\core\core.bin`, `core.tmp` | `telem.c` `tl_scene_do`, `dw_snap.c` | D/T | `D:\core` | one slot (overwritten); NONE for an orphan `core.tmp` | `D:\h720dev\core\` |
-| `D:\scene_<name>.bin` | `telem.c` (`tl_scene_do`, xbx `scene save`) | T | root | NONE (one file per saved name, name charset only) | `D:\h720dev\scenes\` |
+| `D:\scene_<name>.bin`, `D:\scene_<name>.tmp` | `telem.c` (`tl_scene_do` ~612-620, xbx `scene save`); the `.tmp` is renamed to `.bin` when the copy is whole | T | root | NONE (one file per saved name, name charset only); an orphan `.tmp` of a cut copy has the same gap as `core.tmp` | `D:\h720dev\scenes\` |
 | `D:\telemNNNN.bin` | asm `telem_file_tick`, `telem.c` | T | root | NONE (new number per un-heard capture stop) | `D:\h720dev\telem\` |
 | `D:\recNNNN.inp` | `telem.c` (input recorder) | T | root | NONE | `D:\h720dev\telem\` |
 | `D:\burst\NNNN\hNN, fNN, burst.json` | `burst.c` | T | `D:\burst` | NONE on disk (RAM capped at `BU_MAXB` 12 MB; PC removes with RM cmd 4) | `D:\h720dev\burst\` |
@@ -90,7 +91,9 @@ The "proposed home" column is a proposal, not a decision: one dev root `D:\h720d
 | `D:\<name>.tmp` (xbx `put`) | `xw.c:539, 621` | X | wherever the put goes | one per file in flight; deleted when a file fails or the job ends without progress for 60 s | beside its file |
 | `D:\halo_hd.ini.old` | xbx `deploy --ini` (`cmd_deploy.go:128, 319`) | X | root | one copy, overwritten. LIVE | `D:\h720dev\boot\` |
 | `D:\rescue.xbe`, `D:\ini.old` | none: names only in the xw allowlist (`xw.c:394`) | X | root | STALE: `rescue.xbe` is "W2, not built" (`cmd_good.go:86`); `ini.old` is not the name deploy writes (`halo_hd.ini.old` is) | n/a; prune from the allowlist or keep as reserved names |
-| `D:\h720ini.bad` | `hang.c` ini rung (S16, #635; branch `task/635-ini-fallback`, pending merge) | D | root | one file, the failed ini set aside | `D:\h720dev\boot\` |
+| `D:\h720ini.bad` | `hang.c` ini rung (S16, merged #635) | D | root | one fixed name, one file, the failed ini set aside; moved into the crash folder as `ini.txt` when the report is written; if no report follows, it stays in the root | `D:\h720dev\boot\` |
 | anything xbx `put` sends (`cmd_put.go`) | xbx `put` | X | wherever the agent says | NONE (an agent's own `big.bin`, test files stay) | `D:\h720dev\xbx\` only, wiped at seat release |
+
+Class (c), known stray: the old `D:\crashes\crash000N.txt` slots from earlier builds are left alone (`dw_boot.c:10`); xbx gc and the owner delete them, the PC side does not.
 
 Gaps (no cap today): `D:\scene_*.bin`, `D:\telemNNNN.bin`, `D:\recNNNN.inp`, `D:\burst\*`, an orphan `D:\core\core.tmp`, and everything xbx `put` writes. The xbx PC-side caps in `tools/xbx/data/gc.tsv` cover only PC outputs, not the console disk.
