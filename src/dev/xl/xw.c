@@ -390,7 +390,7 @@ XLF static u32 xw_has(const u8 *a, u32 n, const char *b)     /* the first part o
  * files (dev.xbe, good.xbe, rescue.xbe, the ini, the boot flag) is allowed, the game's own files and folders are not. */
 XLF static u32 xw_prot(const u8 *nm, u32 n, u32 wr)
 {
-    static const char *const dirs[] = { "maps", "bink", "xdemos", "_resources", "default.xbe", "default.tbn", "test.xbe", "fanart.jpg", "icon.png", 0 };
+    static const char *const dirs[] = { "maps", "bink", "xdemos", "_resources", "default.xbe", "default.tbn", "fanart.jpg", "icon.png", 0 };
     static const char *const own[] = { "dev.xbe", "good.xbe", "rescue.xbe", "halo_hd.ini", "ini.old", "h720boot.flg", "crash.log", 0 };
     u32 i, root = 1;
     for (i = 0; i < n; i++) if (nm[i] == '\\' || nm[i] == '/') root = 0;

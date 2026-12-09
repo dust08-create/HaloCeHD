@@ -17,6 +17,15 @@
  * the header's total length against it at 0x1B2AA0, then overwrites it with the total length), +6 flags.
  * #629: ops 7 job, 8 poll, 9 jobend (a worker thread runs ls / rm / df / hash / copy / rename / mkdir / put / get), 10 getreq / 11 getdata, 12 putdata, 13 putsync
  * (the windowed bulk path, bundles, the storage guard): xw.c has the format and the rules. Ops 8 and >= 10 bypass the reply cache.
+ * #631: ops 14 queue, 15 qstat, 16 gblk (the reply data comes as op 17 datagrams), 18 launch: the frame queue, pads, grab, scene / map (xq.c has the wire format).
+ * OP 18 LAUNCH (a quick reboot into an image of the folder of the running xbe): payload = the file name, ASCII, at most 15 bytes, NUL ended or the end of the payload; only
+ *   "test.xbe", "dev.xbe", "good.xbe" (case ignored), anything else is refused with status 0x53 and nothing happens. Reply {u32 status}: 0 = accepted, sent BEFORE the reboot. The game thread
+ *   (the next Present) checks that D:\<name> opens (else xq_lstat 0x54: no reboot), builds the LaunchDataPage (tl_launch_prep) and the asm telem_file_tick runs hg_planned + the quick reboot in the
+ *   same Present, so the console goes silent within one frame (~35 ms) and the new image's hello (new boot id, its tag) answers about 20-35 s later. The status tail (after the xq words) has the
+ *   launch word: byte 0 = 0 none / 1 requested and the page is set / 0x54 file missing / 0x55 no page, bit 8 = waiting for the game thread.
+ *   Boot guard (hang.c): hg_planned ends the launching image's attempt as BG_PLANNED (not bad). The launched image writes its own pending record ("test.xbe|tag", state 1) and the record is
+ *   healthy after 60 s + 600 Presents + a load. If test.xbe dies before that, the modchip's next boot is dev.xbe (the old image): its id differs from the pending one, so nothing is marked bad and it
+ *   boots on; only a crash-catcher relaunch of test.xbe itself marks "test.xbe|tag" bad and the second boot launches good.xbe. dev.xbe is never marked bad by a failed test.xbe.
  * ARP: the console has no ARP responder, so on hello and then every 0.5 s while a session is active it sends an unsolicited ARP reply to the PC
  * (tha = the PC's MAC, learned from the request frame), so the PC can send unicast.
  * Everything in the DPC path is integer code (no SSE / MMX: the interrupted thread's state is unknown). The one-ones-complement checksum is a
@@ -70,8 +79,8 @@ XLD static xl_valid_t xl_valid;
 static const u8 xl_stock[7] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C, 0x57 };
 /* read-only ranges of the image (what a plain poke refuses): tl_ro's four ranges */
 static const u32 xl_ro[8] = { TL_TEXT_LO, TL_TEXT_HI, TL_LIB_LO, TL_LIB_HI, TL_RDATA_LO, TL_RDATA_HI, TL_DOLBY_LO, TL_DOLBY_HI };
-static const char xl_opnames[] = "\001hello\0\002status\0\003peek\0\004poke\0\005cpoke\0\006reboot\0\007job\0\010poll\0\011jobend\0\012getreq\0\013getdata\0\014putdata\0\015putsync\0\016queue\0\017qstat\0\020gblk\0\021gdata";
-#define XL_NOPS 17u
+static const char xl_opnames[] = "\001hello\0\002status\0\003peek\0\004poke\0\005cpoke\0\006reboot\0\007job\0\010poll\0\011jobend\0\012getreq\0\013getdata\0\014putdata\0\015putsync\0\016queue\0\017qstat\0\020gblk\0\021gdata\0\022launch";
+#define XL_NOPS 18u
 
 XLF static void xl_cpy(void *d, const void *s, u32 n)
 {
@@ -333,6 +342,7 @@ XLF static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     case 14: rl = xq_op_queue(q + XL_HDR, n - XL_HDR, r); break;
     case 15: rl = xq_op_qstat(q + XL_HDR, n - XL_HDR, r); break;
     case 16: rl = xq_op_gblk(q + XL_HDR, n - XL_HDR, r, session, seq); break;
+    case 18: rl = xq_op_launch(q + XL_HDR, n - XL_HDR, r); break;
     default: *(u32 *)r = XL_E_OP; rl = 4; break;
     }
     if (!rl) return;                                                                /* nothing to say (bulk data in, or every block of a request sent) */
