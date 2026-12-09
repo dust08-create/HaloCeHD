@@ -89,7 +89,7 @@ mod tests {
         assert!(!p(".gitignore"));
         assert!(!p(".gitattributes"));
         assert!(p("src/.keep"));
-        assert!(!p("tools/hw.py"));
+        assert!(!p("tools/helper.py"));
         assert!(!p("tests/host/test_x.py"));
         assert!(!p("docs/PROCESS.md"));
         assert!(!p("gate/Cargo.toml"));

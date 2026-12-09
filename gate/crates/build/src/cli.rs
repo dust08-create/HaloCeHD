@@ -58,7 +58,7 @@ options:
   --playtest            playtest build: release + bug snapshots / crash
                         capture (PLAYTEST, design PT1)
   --agent               with --playtest: AGENT-ONLY test build = playtest +
-                        the full telem set (network agent for tools/hw.py).
+                        the full telem set (the xl agent for tools/xbx).
                         NEVER give to testers; the tag must contain \"pta\"
   --owner-test          with --playtest / --telem: OWNER A/B build (OWNERTEST:
                         the owner pad switches); tag ends in \"o\" before the

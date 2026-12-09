@@ -436,11 +436,11 @@ mod tests {
                 "\"\"\"usage: python3 tools/build.py; see importlib docs\"\"\"\nimport subprocess\nimport x\nsubprocess.run(['nasm', '-f', 'bin'])\n",
             ),
             ("tools/x.py", ""),
-            ("tools/hw.py", ""),
+            ("tools/helper.py", ""),
         ]);
         assert!(p.wide.is_empty(), "{:?}", p.wide);
         assert!(p.covers("tools/x.py"));
-        assert!(!p.covers("tools/hw.py"));
+        assert!(!p.covers("tools/helper.py"));
     }
 
     #[test]

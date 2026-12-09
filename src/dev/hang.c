@@ -32,7 +32,7 @@
  *    Chain: IDT -> [prof_isr when the profiler is installed: it takes the gate and chains to hg_isr, prof_check accepts that] -> hg_isr -> kernel handler (hg_kern). hg_isr sends no EOI and keeps interrupts as the CPU left them (off).
  * 3. Boot path (#192): hg_boot (asm ini_load, first, before any D: I/O) arms the ISR with the flat default HG_BOOT_S (20 s, no x12), so a hang in the D: mount / ini read is reset;
  *    hg_ini (end of fsx.c fx_ini_load, the old body of hg_boot) adopts the ini's hang_s (0 = disarm) and runs the boot guard. hg_stage = one word, a store at each step (HS_*); bg_write copies it
- *    into the record (pending write, first Present, healthy, planned / crash end), hg_ini copies the old record's stage to bg_rec.prev: the next boot's report (crash_test_job --recover). */
+ *    into the record (pending write, first Present, healthy, planned / crash end), hg_ini copies the old record's stage to bg_rec.prev: the next boot's report (xbx reads it, tools/xbx/bootrec.go; was crash_test_job --recover). */
 #if defined(PLAYTEST) || defined(TELEM)
 #pragma GCC push_options
 #pragma GCC optimize("Os")

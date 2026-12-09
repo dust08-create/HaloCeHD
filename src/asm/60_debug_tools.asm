@@ -833,7 +833,7 @@ sft_create:     db 'SCREENSHOT FAILED: CANNOT CREATE FILE', 0
 sft_write:      db 'SCREENSHOT FAILED: WRITE ERROR', 0
     FR_GUARD_END sft_write
 ALIGN 4
-g_shot_last:    dd 0                      ; the number of the shot just written (hw.py / hwcap name the file from it)
+g_shot_last:    dd 0                      ; the number of the shot just written (xbx names the file from it; the old hw.py / hwcap did)
 
 ; occ_dump_write : D:\screenshots\occNNNN.bin (NNNN = the shot just written):
 ; header (occ.c struct odump), the 256x144 u16 occlusion buffer, the box-test records of the

@@ -184,7 +184,7 @@ u32 seam_pmc, seam_pmc1;                   /* pmc 1 = read the P6 counters aroun
 u32 seam_tcfd, seam_nopf;                  /* (A/B): tcfd 1 = a test list's faces are computed per listed edge (no face pass); nopf 1 = no software prefetch in the model selections */
 u32 seam_mbat;                             /* 1 = rigid world lines are batched: world-space ends into the clip ring, a few draws per frame (0 = per node, the default) */
 u32 seam_mbud;                             /* the model path's CPU budget per frame, us of sem_draw (0 = unlimited, the default: nothing shed, Halo's draw order) */
-/* (the SEAM tuning sweep, tools/aa_eval/seam_sweep.py; telem only, read / written by symbol, not in hw.py SM_POKES):
+/* (the SEAM tuning sweep, the old tools/aa_eval/seam_sweep.py, archived in #634 S9; telem only, read / written by symbol with xbx):
  * seam_drop = the temporal-artifact CANARY: forced line drops. Bits 0..7 = period N frames (0 = off), bits 8..11 = frames dropped per
  * period M (0 = 1), bits 12..15 = the sources dropped (bit 0 BSP, 1 rigid, 2 skinned, 3 first person; 0 = all). A frame with
  * occ_frame_no % N < M draws none of those sources (exactly as an ADAPTIVE step would: se_srcmask); seam_dropc counts the frames.

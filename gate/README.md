@@ -87,7 +87,7 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | seamtab, refcheck, re lint | `gate check seamtab` (src/seam_tab.h equals what tools/seam_progs.toml and the seam2 submission assemble to), `gate check refs` (authored file references resolve), `gate check relint` (re/names.tsv rows and its coverage of the named src/stock/stock.h symbols); crates/checks, Rust since 048g (were seam_gen.py --check, refcheck.py, re.py lint) | always |
 | fragcheck | `gate check frag` on merge-base..head (crates/checks frag, was tools/ctx/fragcheck.py): duplicate bodies, helper stems, new or grown resources without notes, GPU pushes outside an ownership region, stale living docs; a FAIL finding fails, WARN findings pass and are listed | always |
 | integ | `gate check integ --base MB` (crates/checks integ, #84): the integration checks asm, own, dup, dead, lever, reuse on one shared code map index; SKIP stubs until their slices of #56 land | always |
-| host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`): the kept rules tests test_push_hook, test_shell_exec_bit, test_no_window, test_codemap_merge, test_deploy_safety, test_deploy_boots, test_crash_test_job, test_routing, test_check_isa (#379; test_hw.py and its `hw tests K/N` shards are gone, D-proc-117). test_deploy_safety (tools/deploy_safety.py, xbox_agent.py, fr_log.py, hw.py, hw_bridge.py, measure/pte_job.py), test_deploy_boots (xbox_agent.py, hw.py, deploy_safety.py, fr_log.py), test_crash_test_job (tools/measure/crash_test_job.py, hw.py, deploy_safety.py) and test_routing (tools/pm/routing/) run only when one of their tool files or the test itself changed (#374 S3), else a SKIP row | always; the four tool tests when their files changed |
+| host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`): the kept rules tests test_push_hook, test_shell_exec_bit, test_no_window, test_codemap_merge, test_routing, test_check_isa (#379; the hw.py tests and the deploy / crash-job host tests went with the old console path, #634 S9). test_routing (tools/pm/routing/) runs only when its tool files or the test itself changed (#374 S3), else a SKIP row | always; test_routing when its files changed |
 | isa release, isa telem, isa ptagent | `tools/check_isa.py` on the head tree, one independent job per flavour (parallel, ~30 s each): every instruction of the asm and C module is Pentium III (MMX + SSE1, nothing above; #374 S3). The build does not run it. `test_check_isa` tests the tool on scratch asm | product code or tools/check_isa.py changed (not with `--no-builds`) |
 | build folders | `cargo test -p build --test folders`: the release build needs neither src/dev nor src/playtest (architecture rule, gate/crates/build/tests/folders.rs) | src/ changed; inside `gate tests` when gate/ changed (never twice), else SKIP |
 | gate tests | `cargo test --workspace` of this workspace (the checks' unit tests), with `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0` (a fresh target dir: cold compile 136 -> 110 s alone, 048i) | a gate/ file changed (#374 S3; else one SKIP row `gate tests`) |
@@ -122,9 +122,9 @@ Every full gate run (not `--static`) appends one line to a TSV outside the workt
 
 D-proc-78 keeps behaviour on hardware, so the gate runs only the emulator suites that guard what the console
 cannot recover from or report: a hang or crash before telemetry is up, a boot failure, a GPU lock-up, memory or
-arena corruption that bricks the run, the telemetry link itself. `emu_suites.toml` classifies every
+arena corruption that bricks the run. `emu_suites.toml` classifies every
 `tests/emu_*.py` once, as a KEEP row (the modules it covers, the flavours it runs on and the concrete reason); the table
-holds the six suites of D-proc-116/117 and no STRIP row (the others were deleted).
+holds the four suites left of D-proc-116/117 (emu_telem and emu_xnet went in #657) and no STRIP row (the others were deleted).
 
 Selection: a KEEP suite runs when a changed file is a product file owned (docs/modules/modules.json, the code map's
 first-match fnmatch) by one of its modules, its own file or a helper it loads, a build pipeline file, a product file
@@ -176,9 +176,9 @@ image, `.map` or `.syms`, or a failed build it needs: FAIL.
 | telem | telem 23.9, ptagent 20.8 | the telemetry protocol is the only report and the agent's upload path |
 | xnet | telem 0.5, ptagent 0.5 | the telemetry frame through Halo's real XNet: if it breaks, the PC hears nothing |
 
-Six suites since D-proc-116/117 (owner 12-05); the harness (`tests/emu_res.py`, `fatx_sim.py`, `uc_native.py`,
-`pf_ids.py`) is not a suite. A change to `gate/emu_suites.toml` selects all six: 99 PASS cold in a gate of 176 s wall
-(the six cost about 20 s of suite time on the longest pair). No new suite or check is added without a deletion.
+Four suites (six since D-proc-116/117, owner 12-05; emu_telem and emu_xnet were archived in #657); the harness (`tests/emu_res.py`, `fatx_sim.py`, `uc_native.py`,
+`pf_ids.py`) is not a suite. A change to `gate/emu_suites.toml` selects all of them (measured with six: 99 PASS cold in a gate of 176 s wall,
+about 20 s of suite time on the longest pair). No new suite or check is added without a deletion.
 
 ## The code map
 

@@ -160,7 +160,7 @@ fn tooling(task: &str) -> bool {
     let any = |_: &str, _: usize| true;
     let tool = count_alternatives(
         task,
-        &[(re!(r"(?i)(?:tools|tests)/"), &tools_ok), (re!(r"(?i)\bhw\.py\b"), &any), (re!(r"(?i)\b(?:job|jobs|console|measure)\b"), &any)],
+        &[(re!(r"(?i)(?:tools|tests)/"), &tools_ok), (re!(r"(?i)\bxbx\b"), &any), (re!(r"(?i)\b(?:job|jobs|console|measure)\b"), &any)],
     );
     let src_ok = no_before(".");
     let product = count_alternatives(task, &[(re!(r"src/"), &src_ok), (re!(r"\.(?:c|h|asm)\b"), &any)]);
@@ -492,7 +492,6 @@ pub fn build_pack(task: &str, root: &Path, max_tokens: i64, ix: Option<&Index>, 
     if tool_task {
         let mut rels: BTreeSet<String> = BTreeSet::new();
         rels.extend(index::list_dir(&root_dir, "tools", ".py"));
-        rels.extend(index::list_dir(&root_dir, "tools/measure", ".py"));
         let mut tools: Vec<(f64, String, String)> = Vec::new();
         for rel in rels {
             if mentioned.contains(&rel) {
@@ -760,8 +759,8 @@ mod tests {
     #[test]
     fn mentions_follow_python_backtracking() {
         assert_eq!(
-            mentions("Extend tools/measure/edgeaa_job.py and docs/ARCHITECTURE.md; the console job uses hw.py."),
-            ["tools/measure/edgeaa_job.py", "docs/ARCHITECTURE.md", "hw.py"]
+            mentions("Extend tools/jobs/shot_job.py and docs/ARCHITECTURE.md; the console job uses bridge.py."),
+            ["tools/jobs/shot_job.py", "docs/ARCHITECTURE.md", "bridge.py"]
         );
         assert_eq!(mentions("x.cpp a.c-b src/x.h/ y.json."), ["a.c", "y.json"]);
         assert_eq!(mentions("see tools/nope/gone.py"), ["tools/nope/gone.py"]);

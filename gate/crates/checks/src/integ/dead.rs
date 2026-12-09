@@ -11,7 +11,7 @@
 //! "Compiles it" = defined in that flavour's analysis objects: the analysis row writes `<flavour>.defs.txt` (every
 //! defined symbol, by name and by section name) next to the gc list; a symbol absent from a flavour's gc list is reached
 //! there when its defs list has it, and not compiled there otherwise. Findings are keyed by name (a compiler-numbered `x.7` by stem, flavours and count, see `keyed`); the reason lists the
-//! flavours. Symbols that only a tool reads (`tools/hw.py` reading the `.syms` file) are
+//! flavours. Symbols that only a tool reads (`tools/syms_reader.py` reading the `.syms` file) are
 //! live although the link cannot see it: `tests/integ_dead_allow.txt` lists them as `symbol<TAB>file<TAB>why`, and the
 //! check verifies the file exists and still names the symbol, and that some flavour still discards it (a stale allow is
 //! a symbol listed in no flavour at all, or a reader that no longer names it: FAIL, delete the row). Everything else goes through
@@ -276,8 +276,8 @@ mod tests {
         let Outcome::Fail(f) = judge(&t) else { panic!("a symbol reached in one flavour is not dead") };
         assert!(f.iter().any(|l| l.contains('a')), "{f:?}");
         // an allow row for a symbol that is gated (listed in some flavour) is not stale
-        t.put(ALLOW, "a\ttools/hw.py\tx\n");
-        std::fs::write(t.0.join("tools/hw.py"), "a\n").unwrap();
+        t.put(ALLOW, "a\ttools/syms_reader.py\tx\n");
+        std::fs::write(t.0.join("tools/syms_reader.py"), "a\n").unwrap();
         let Outcome::Fail(f) = judge(&t) else { panic!("b is still dead and baselined, a is gone from the baseline") };
         assert!(f.iter().all(|l| !l.contains("not discarded")), "{f:?}");
         std::fs::remove_file(t.0.join("builds/analysis/telem.defs.txt")).unwrap();
@@ -289,7 +289,7 @@ mod tests {
         let t = Tmp::new(tag);
         git(&t, &["init", "-q"]);
         t.put("tests/.keep", "");
-        t.put("tools/hw.py", "x = syms['tool_read'] + 1\n");
+        t.put("tools/syms_reader.py", "x = syms['tool_read'] + 1\n");
         lists_put(&t, "a\n", "a\n", "b\n");
         let Outcome::Pass(_) = run(&Ctx::new(&t.0, "HEAD", true)) else { panic!("first write") };
         git(&t, &["add", "-A"]);
@@ -336,19 +336,19 @@ mod tests {
         let t = repo("dead-allow");
         lists_put(&t, "a\ntool_read\n", "a\n", "b\n");
         assert!(matches!(judge(&t), Outcome::Fail(_)), "dead without an allow");
-        t.put(ALLOW, "# c\ntool_read\ttools/hw.py\tthe tool reads it through the .syms file\n");
+        t.put(ALLOW, "# c\ntool_read\ttools/syms_reader.py\tthe tool reads it through the .syms file\n");
         assert!(matches!(judge(&t), Outcome::Pass(_)), "{:?}", judge(&t));
         // the reader stops naming it
-        t.put("tools/hw.py", "x = 1\n");
+        t.put("tools/syms_reader.py", "x = 1\n");
         let Outcome::Fail(f) = judge(&t) else { panic!("an allow whose reader is gone must FAIL") };
         assert!(f[0].contains("no longer names it"), "{f:?}");
         // the reader is fine but the symbol is reached now (not in any list)
-        t.put("tools/hw.py", "x = syms['tool_read'] + 1\n");
+        t.put("tools/syms_reader.py", "x = syms['tool_read'] + 1\n");
         lists_put(&t, "a\n", "a\n", "b\n");
         let Outcome::Fail(f) = judge(&t) else { panic!("an allow for a live symbol must FAIL") };
         assert!(f[0].contains("not discarded by any analysis link"), "{f:?}");
         // a word match only: tool_read2 does not justify tool_read
-        t.put("tools/hw.py", "x = syms['tool_read2']\n");
+        t.put("tools/syms_reader.py", "x = syms['tool_read2']\n");
         lists_put(&t, "a\ntool_read\n", "a\n", "b\n");
         assert!(matches!(judge(&t), Outcome::Fail(_)), "whole identifier only");
     }
@@ -357,12 +357,12 @@ mod tests {
     fn bad_allow_rows_fail() {
         let t = repo("dead-badallow");
         for bad in [
-            "only_two\ttools/hw.py\n",
+            "only_two\ttools/syms_reader.py\n",
             "s\t\twhy\n",
             "s\t../x\twhy\n",
             "s\t/etc/passwd\twhy\n",
             "s\tnofile.py\twhy\n",
-            "a\ttools/hw.py\ty\na\ttools/hw.py\ty\n",
+            "a\ttools/syms_reader.py\ty\na\ttools/syms_reader.py\ty\n",
         ] {
             t.put(ALLOW, bad);
             assert!(matches!(judge(&t), Outcome::Fail(_)), "{bad:?}");

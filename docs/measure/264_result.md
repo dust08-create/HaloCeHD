@@ -1,6 +1,6 @@
 # #264 result: stock biped update vs two half steps (measure only)
 
-The measurement code of #264 was asm (the psub asm file and 13 patch-table lines); it lives only at tag `evidence/264-psub-asm` and is not on main (asm freeze, D-arch-18). #268 ported it to C: `src/dev/psub.c` (naked call-site stubs, run-time patches as tl_codepoke does); results of the re-measure: docs/measure/268_result.md.
+The measurement code of #264 was asm (the psub asm file and 13 patch-table lines); it lives only at tag `evidence/264-psub-asm` and is not on main (asm freeze, D-arch-18). #268 ported it to C: `src/dev/psub.c` (naked call-site stubs, run-time patches as the old tl_codepoke did, removed in #634 S9; the xl cpoke op does it now); results of the re-measure: docs/measure/268_result.md.
 
 Static classification: 46 provisional rows in re/names.tsv (task 264). Code: the psub asm file at the tag, now `src/dev/psub.c` (TELEM builds only, release bytes 0).
 Hardware: ptagent build t264pta, scenes beach and b30_battle (both map b30), one synthetic tl_xin recording (390 ticks: 30 neutral, 120 forward, run-jump, 57 forward, 30 neutral, standing jump, 57 neutral, 60 strafe right, 30 neutral), stock vs `psub_on = 1`. Runs started on different ticks; paths were aligned by cross-correlation (residual about one tick of phase, 0.075 u).

@@ -1,6 +1,6 @@
 # #276 result: psub (half-step) at the b30 elevator, the b30_battle jump and a10
 
-Code: `src/dev/psub.c` unchanged (#268). New tool: `tools/measure/psub276_job.py` (one hw-bridge job per run: ensure_build with the set_good fallback, arm, per-section try/except, a teleport helper that pokes the player object's position and velocity, a wait-for-control poll). `tools/measure/psub_read.py` now prints `nan` instead of dividing by zero for a standing recording.
+Code: `src/dev/psub.c` unchanged (#268). New tool (old console path, archived in #634 S9; not in the repo): `psub276_job.py` (one bridge job per run: ensure_build with the set_good fallback, arm, per-section try/except, a teleport helper that pokes the player object's position and velocity, a wait-for-control poll). `psub_read.py` now printed `nan` instead of dividing by zero for a standing recording.
 Hardware: ptagent build t268epta, ticket console time 1404 of 1800 s. Release bytes 0, no GPU work. Dumps (local only): `HaloCeHD/telemetry/276/`.
 
 ## What was measured

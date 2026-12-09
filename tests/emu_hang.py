@@ -601,9 +601,9 @@ else:
     check('#192 (c) a boot that stopped before the first Present (record written at stage 2): prev 2', recx(n3) == (104, 2, 2), recx(n3))
     dd = Boot(gp, leaf=b'good.xbe')
     check('#192 (c) the dashboard path (the fallback hung too: cleared record, cold reset) still carries prev (2)', 'RESET' in dd.calls and recx(dd) == (104, 2, 2), (dd.calls[-2:], recx(dd)))
-    # the bytes the host side parses (tools/deploy_safety.parse_boot_flg, tests/host/test_crash_test_job.py): the layout offsets 92 / 96
+    # the bytes the host side parses (tools/xbx/bootrec.go parseBootRec): the layout offsets 92 / 96
     raw = bytes(n7.fs.files[FLG][1])
-    check('#192 (c) the record bytes: stage at 92, prev at 96 (what crash_test_job --recover prints as stage / prev_stage)', len(raw) == 104 and struct.unpack('<II', raw[92:100]) == (2, 4), raw[88:].hex())
+    check('#192 (c) the record bytes: stage at 92, prev at 96 (what xbx's BootRec reads as stage / prev stage)', len(raw) == 104 and struct.unpack('<II', raw[92:100]) == (2, 4), raw[88:].hex())
     # compatibility: a 92 B record (before #192) is read as it is (state / strikes honoured), the stage fields 0; an 88 B one is still torn
     fk = [k for k in hung if k.lower() == FLG][0]                                       # (the disk's key keeps the path's own case)
     old = dict(hung); old[fk] = old[fk][:92]

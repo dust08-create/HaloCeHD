@@ -284,7 +284,7 @@ XLF static u32 xq_job_step(void)
     if (xq_ph == 0) {
         if (e->kind == XQ_SCENE && !xq_name_ok(e->d)) { xq_done(XQ_R_NAME, 0); return 1; }
         xq_attract(1);                                                               /* every scene / map job starts with the attract timers off, a same-map scene load too */
-        if (e->b < 4u && map) *(volatile u16 *)0x2076FCu = (u16)e->b;                /* the new game's difficulty (xbox_agent c_load_map) */
+        if (e->b < 4u && map) *(volatile u16 *)0x2076FCu = (u16)e->b;                /* the new game's difficulty (as the old xbox_agent c_load_map did, archived in #634 S9) */
         if (map && map[0] && (e->kind == XQ_MAP || !xq_map_eq(map))) {
             u32 i;
             for (i = 0; i < 63u && map[i]; i++) telem_map_req[i] = map[i];

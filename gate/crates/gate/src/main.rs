@@ -503,19 +503,7 @@ const HOST_TEST_LIMIT_SECS: u32 = 300;
 /// The tool host tests that run only when their tool changes (#374 S3): test file -> the files it exercises (a path ending
 /// in `/` is a folder). A change to one of them, or to the test file itself, runs the test; any other change is a SKIP row.
 /// The other `tests/host` modules (process and tooling rules) always run.
-const TOOL_TESTS: [(&str, &[&str]); 4] = [
-    ("test_deploy_safety.py", &[
-        "tools/deploy_safety.py",
-        "tools/xbox_agent.py",
-        "tools/fr_log.py",
-        "tools/hw.py",
-        "tools/hw_bridge.py",
-        "tools/measure/pte_job.py",
-    ]),
-    ("test_deploy_boots.py", &["tools/xbox_agent.py", "tools/hw.py", "tools/deploy_safety.py", "tools/fr_log.py"]),
-    ("test_crash_test_job.py", &["tools/measure/crash_test_job.py", "tools/hw.py", "tools/deploy_safety.py"]),
-    ("test_routing.py", &["tools/pm/routing/"]),
-];
+const TOOL_TESTS: [(&str, &[&str]); 1] = [("test_routing.py", &["tools/pm/routing/"])];
 
 /// The tool files of `test` that `changed` touches (empty: none, or `test` is not a tool test); the test file counts.
 fn tool_test_hit<'a>(test: &str, changed: &'a [String]) -> Option<Vec<&'a str>> {
@@ -1781,7 +1769,7 @@ mod tests {
     fn gate_self_tests_run_only_when_gate_changes() {
         let tree = Path::new("/nonexistent-gate-tree"); // no crates to read: the fail-safe single `gate tests` job
         let mut rows = Vec::new();
-        let jobs = tree_jobs(tree, &files(&["src/pf.c", "docs/modules/gate.md", "tools/hw.py"]), &mut rows).unwrap();
+        let jobs = tree_jobs(tree, &files(&["src/pf.c", "docs/modules/gate.md", "tools/xbx/main.go"]), &mut rows).unwrap();
         assert!(!jobs.iter().any(|j| j.name.starts_with("gate tests") || j.name == "gate clippy"), "no gate job without a gate change");
         let skip = |n: &str| rows.iter().find(|r| r.name == n).map(|r| (r.verdict, r.note.clone()));
         assert_eq!(skip("gate tests"), Some((Verdict::Skip, "nothing under gate/ changed".to_owned())));
@@ -1801,7 +1789,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("gate-host-sel-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("tests/host")).unwrap();
-        for t in ["test_deploy_safety", "test_deploy_boots", "test_crash_test_job", "test_routing", "test_push_hook"] {
+        for t in ["test_routing", "test_push_hook"] {
             std::fs::write(d.join(format!("tests/host/{t}.py")), "").unwrap();
         }
         let run = |changed: &[&str]| {
@@ -1814,18 +1802,12 @@ mod tests {
         };
         let (ran, skipped) = run(&["src/pf.c"]);
         assert_eq!(ran, ["host test_push_hook"]);
-        assert_eq!(skipped, ["host test_crash_test_job", "host test_deploy_boots", "host test_deploy_safety", "host test_routing"]);
-        // hw.py is shared by three tests; the routing folder and a test file select one each
-        let (ran, _) = run(&["tools/hw.py"]);
-        assert_eq!(ran, ["host test_crash_test_job", "host test_deploy_boots", "host test_deploy_safety", "host test_push_hook"]);
-        let (ran, _) = run(&["tools/hw_bridge.py"]);
-        assert_eq!(ran, ["host test_deploy_safety", "host test_push_hook"]);
-        let (ran, _) = run(&["tools/measure/pte_job.py"]);
-        assert_eq!(ran, ["host test_deploy_safety", "host test_push_hook"]);
+        assert_eq!(skipped, ["host test_routing"]);
+        // the routing folder and the test file each select the routing test
         let (ran, _) = run(&["tools/pm/routing/route.py"]);
         assert_eq!(ran, ["host test_push_hook", "host test_routing"]);
-        let (ran, _) = run(&["tests/host/test_deploy_safety.py"]);
-        assert_eq!(ran, ["host test_deploy_safety", "host test_push_hook"]);
+        let (ran, _) = run(&["tests/host/test_routing.py"]);
+        assert_eq!(ran, ["host test_push_hook", "host test_routing"]);
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -1921,7 +1903,7 @@ mod tests {
     fn isa_runs_for_product_or_its_own_tool() {
         assert!(isa_wanted(true, true, &files(&["src/pf.c"])));
         assert!(isa_wanted(true, false, &files(&["tools/check_isa.py"])));
-        assert!(!isa_wanted(true, false, &files(&["tools/hw.py"])));
+        assert!(!isa_wanted(true, false, &files(&["tools/xbx/main.go"])));
         assert!(!isa_wanted(false, true, &files(&["tools/check_isa.py"])), "--no-builds skips it");
     }
 

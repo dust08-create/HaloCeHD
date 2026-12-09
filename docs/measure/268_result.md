@@ -1,6 +1,6 @@
 # #268 result: half-step re-measure in C
 
-Code: `src/dev/psub.c` (C port of the #264 asm at tag `evidence/264-psub-asm`; naked call-site stubs, 12 run-time patches armed by the poke `psub_cmd` = 1 and restored by 2; TELEM builds only; release bytes +0, ptagent +2336 B). PC tools: `tools/measure/psub_job.py`, `psub_read.py`.
+Code: `src/dev/psub.c` (C port of the #264 asm at tag `evidence/264-psub-asm`; naked call-site stubs, 12 run-time patches armed by the poke `psub_cmd` = 1 and restored by 2; TELEM builds only; release bytes +0, ptagent +2336 B). PC tools (old console path, archived in #634 S9; not in the repo): `psub_job.py`, `psub_read.py`.
 Hardware: ptagent builds t268dpta (modes 0, 1) and t268epta (mode 2): mode 2 is compared with modes 0/1 of another build (cross-build; the two differ only in the mode-2 code), scene `beach` (b30) and `b30_battle` (b30, AI present), the #264 recording (390 ticks: forward, run-jump at 150, standing jump at 240, strafe 300-359), each run started by a core-load of the same scene. Every dump has exactly 390 player calls (trace) and the AI calls of the same 390 ticks.
 
 ## Install / restore
