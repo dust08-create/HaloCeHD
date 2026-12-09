@@ -97,6 +97,7 @@
   ],
   "crash": [
     "src/dev/apic_probe.c",
+    "src/dev/ep_probe.c",
     "src/dev/hang.c",
     "src/dev/trap163.c",
     "src/crash_rel.c",
