@@ -112,3 +112,41 @@ func TestCrashIDsSortBySequence(t *testing.T) {
 		t.Errorf("crashIDs = %v, want %v", got, want)
 	}
 }
+
+// crash pull skips the dumps and the in-progress dump.tmp by default; --dumps adds dump.h7d but never dump.tmp.
+func TestPullFilter(t *testing.T) {
+	list := []LsEntry{
+		{Path: "crashes/c1"}, {Path: "crashes/c1/report.txt"},
+		{Path: "crashes/c1/dump.h7d"}, {Path: "crashes/c1/dump.tmp"},
+	}
+	list[0].Dir = true
+	pick := func(dumps bool) []string {
+		var got []string
+		for _, e := range list {
+			if pullable(e, dumps) {
+				got = append(got, e.Path)
+			}
+		}
+		return got
+	}
+	if got := pick(false); !reflect.DeepEqual(got, []string{"crashes/c1/report.txt"}) {
+		t.Fatalf("default pull: %v", got)
+	}
+	if got := pick(true); !reflect.DeepEqual(got, []string{"crashes/c1/report.txt", "crashes/c1/dump.h7d"}) {
+		t.Fatalf("--dumps pull: %v", got)
+	}
+}
+
+// decodeFiles never reads a dump or dump.tmp.
+func TestDecodeSkipsDumps(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"dump.h7d", "dump.tmp"} {
+		p := filepath.Join(dir, n)
+		if err := os.WriteFile(p, []byte("junk"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if txt, list := decodeFiles([]string{p}, "", ""); txt != "" || len(list) != 0 {
+			t.Fatalf("%s was read: %q %v", n, txt, list)
+		}
+	}
+}
