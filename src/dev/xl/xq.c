@@ -97,16 +97,21 @@ XLF static u32 xq_cwrite(u32 a, const u8 *d, u32 l)                             
     return bad;
 }
 /* attract off: the 75000 ms idle compare at 0x174656 gets imm32 0xFFFFFFFF (an unsigned jae that cannot be reached); the bytes are checked first, stock or ours */
+/* one compare site: `cmp esi, imm32` (81 FE) at va - 2; 0 = checked (stock or ours) and set; the 73500 ms compare at 0x174635 only gates the title music (q_stop_title_music 0xCF450 at/after
+ * 73.5 s, q_start below it), no video: it is patched too so an idle menu keeps its music as a fresh one has it */
+XLF static u32 xq_att_site(u32 va, u32 stockimm, u32 off)
+{
+    const volatile u8 *p = (const volatile u8 *)(va - 2u); u32 cur;
+    if (!xl_readable(va - 2u, 6u) || p[0] != 0x81 || p[1] != 0xFE) return XQ_R_ATT;
+    cur = *(const volatile u32 *)(va);
+    if (cur != stockimm && cur != 0xFFFFFFFFu) return XQ_R_ATT;
+    if (off != (cur == 0xFFFFFFFFu)) { u32 nv = off ? 0xFFFFFFFFu : stockimm; if (xq_cwrite(va, (const u8 *)&nv, 4)) return XQ_R_ATT; }
+    return 0;
+}
 XLF static u32 xq_attract(u32 off)
 {
-    static const u8 stock[4] = { 0xF8, 0x24, 0x01, 0x00 }, offb[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
-    const volatile u8 *p = (const volatile u8 *)(XQ_ATT_VA - 2u); u32 i, is_stock = 1, is_off = 1;
-    if (!xl_readable(XQ_ATT_VA - 2u, 6u)) return XQ_R_ATT;
-    if (p[0] != 0x81 || p[1] != 0xFE) { xq_attr = 2; return XQ_R_ATT; }
-    for (i = 0; i < 4u; i++) { if (p[2 + i] != stock[i]) is_stock = 0; if (p[2 + i] != offb[i]) is_off = 0; }
-    if (!is_stock && !is_off) { xq_attr = 2; return XQ_R_ATT; }
-    if (off && !is_off && xq_cwrite(XQ_ATT_VA, offb, 4)) { xq_attr = 2; return XQ_R_ATT; }
-    if (!off && is_off && xq_cwrite(XQ_ATT_VA, stock, 4)) { xq_attr = 2; return XQ_R_ATT; }
+    u32 a = xq_att_site(XQ_ATT_VA, 0x124F8u, off), b = xq_att_site(0x174637u, 0x11F1Cu, off);
+    if (a || b) { xq_attr = 2; return XQ_R_ATT; }
     xq_attr = off ? 1u : 0u;
     return 0;
 }
