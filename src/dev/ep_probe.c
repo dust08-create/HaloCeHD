@@ -8,6 +8,16 @@
  * Nothing here touches the release image or a game structure. */
 #define EPP_P(i) (((volatile u32 *)0xFE85A000u)[i])
 u32 epp_req, epp_arg, epp_res[8];
+/* Recovery drills (the EP overwrites the code of a locked CPU, see tools/dsp/ep_c.asm; the owner is at the console):
+ *   4 = interrupts off, then the literal spin "jmp $" (EB FE) at epp_j1l. The EP overwrites those two bytes with nops; the code after them is jmp *hg_reset (smc_reset_polled).
+ *       Success = the CPU leaves a tight loop it never has to refetch, and the console resets by itself.
+ *   5 = interrupts off, then a flag poll: spin while epp_pf[1] == 0, then jmp *epp_pf[0]. The EP writes the target (hg_reset's value) and then the flag.
+ * Both cells are reached by the EP through a scratch scatter-gather entry aimed at their physical page (the image is identity mapped; the host checks it first). */
+u32 epp_pf[2] __attribute__((aligned(8)));
+void epp_j1(void);
+void epp_j2(void);
+__asm__(".text\n.balign 4\n.globl epp_j1\nepp_j1:\n cli\n nop\n nop\n nop\n.globl epp_j1l\nepp_j1l:\n .byte 0xEB, 0xFE\n jmp *hg_reset\n"
+        ".balign 4\n.globl epp_j2\nepp_j2:\n cli\n1: cmpl $0, epp_pf+4\n je 1b\n jmp *epp_pf\n");
 
 static void epp_spin(u32 ms)
 {
@@ -30,4 +40,6 @@ void ep_run(void)
         epp_res[5] = 2u;
         __asm__ volatile("cli; lidt %0; int3" :: "m"(z) : "memory");
     } else if (r == 3u) { epp_res[5] = 3u; __asm__ volatile("cli"); for (;;) __asm__ volatile("" ::: "memory"); }
+    else if (r == 4u) { epp_res[5] = 4u; epp_j1(); }
+    else if (r == 5u) { epp_res[5] = 5u; epp_j2(); }
 }
