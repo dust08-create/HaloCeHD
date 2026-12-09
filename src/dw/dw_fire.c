@@ -14,7 +14,7 @@
 #if defined(TELEM) || defined(PLAYTEST)
 #pragma GCC push_options
 #pragma GCC optimize("Os,no-tree-vectorize")
-u32 dw_nest, dw_drill;
+u32 dw_nest, dw_drill, dw_mode, dw_osp, dw_fl0;   /* dw_mode: 0 = the whole path, 1 = seal the record and return, 2 = leave only (the record is already sealed); dw_osp: the caller ESP of a mode 1 call; dw_fl0: the EFLAGS the detector saw before its own cli (0 = none) */
 static u32 dw_t0, dw_dr_cur, dw_dini, dw_dat;               /* tick at entry; the drill class in flight; the ini drill (dwd=, dwd_at=) */
 
 struct dw_rec {                                             /* the sealed body; dw_boot.c prints it (the layout is private to the two files and the report text) */
@@ -54,14 +54,16 @@ static u32 dw_stack(u32 *d, const u32 *sp, u32 n)
     return i;
 }
 
-void __attribute__((used, noreturn)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32 fl)
+void __attribute__((used)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32 fl)
 {
     u8 *b = dw_base; u32 *w = (u32 *)b, *hd = (u32 *)(b + DW_OFF_RECORD), i, st;
     struct dw_rec *r = (struct dw_rec *)(b + DW_OFF_RECORD + DW_REC_HDR);
     const u32 *sp;
-    dw_t0 = *(volatile u32 *)kx_export(156);
-    if (dw_nest++) { w[DW_C_STAGE / 4u] = DW_STG_NESTED; dw_leave(w, 0); }
+    u32 mode = dw_mode;
+    if (mode != 2u) dw_t0 = *(volatile u32 *)kx_export(156);
+    if (mode == 1u ? dw_nest : dw_nest++) { w[DW_C_STAGE / 4u] = DW_STG_NESTED; dw_leave(w, 0); }
     w[DW_C_STAGE / 4u] = DW_STG_ENTER;
+    if (mode == 2u) dw_leave(w, 1);                                                  /* the record was sealed by the mode 1 call: only the way out is left */
     w[DW_C_FIRES / 4u]++; w[DW_C_STREAK / 4u]++; w[DW_C_FIRE_BOOT / 4u] = w[DW_C_BOOTSEQ / 4u];
     st = w[DW_C_STATE / 4u];
     if (st == DW_RS_PENDING || st == DW_RS_DUMPING) { w[DW_C_DROPPED / 4u]++; dw_leave(w, 1); }   /* the first unreported record stays: it is the root cause */
@@ -74,7 +76,7 @@ void __attribute__((used, noreturn)) dw_fire2(u32 cause, const u32 *p, const u32
     r->eflags = fl; r->streak = w[DW_C_STREAK / 4u]; r->drill = dw_dr_cur; r->kbc_state = dw_kbc_state;
     for (i = 0; i < 8u; i++) r->p[i] = p[i];
     if (ctx) { for (i = 0; i < 12u; i++) r->regs[i] = ctx[i]; r->have = 1; }
-    else { r->regs[7] = p[7]; r->regs[10] = p[6]; }                                  /* no registers: the eip hint and the stack pointer */
+    else { r->regs[7] = p[7]; r->regs[9] = fl; r->regs[10] = p[6]; }                                /* no registers: the eip hint and the stack pointer */
     {   struct { u16 lim; u32 base; } __attribute__((packed)) idt;
         __asm__ volatile("sidt %0" : "=m"(idt));
         if (idt.base && dw_pgok(idt.base + 8u * 0x30u + 4u)) { const u32 *g = (const u32 *)idt.base; r->idt[0] = g[12]; r->idt[1] = g[13]; r->idt[2] = g[16]; r->idt[3] = g[17]; r->idt[4] = g[96]; r->idt[5] = g[97]; }
@@ -99,20 +101,31 @@ void __attribute__((used, noreturn)) dw_fire2(u32 cause, const u32 *p, const u32
     hd[0] = DW_REC_MAGIC;                                                            /* the seal, last */
     w[DW_C_TRIES / 4u] = 0; w[DW_C_STATE / 4u] = DW_RS_PENDING;
     w[DW_C_STAGE / 4u] = DW_STG_SEALED;
+    if (mode == 1u) return;
     dw_leave(w, 1);
 }
 
-u32 dw_fire(u32 cause, const u32 *p, const u32 *ctx)
+/* mode 0: the whole path, never returns. mode 1: cli, private stack, the sealed record, then back on the caller's stack with the caller's EFLAGS (returns 1; 0 = dw not armed).
+ * mode 2 (after mode 1): the way out only, never returns. dw_exc uses 1 then 2 so the boot guard's D: write (hg_crashed) runs with the record already sealed. */
+static u32 dw_fire_m(u32 mode, u32 cause, const u32 *p, const u32 *ctx)
 {
     u32 top, fl;
     if (!dw_base) return 0;
     __asm__ volatile("pushfl; popl %0; cli; clts" : "=r"(fl) :: "memory");
+    if (dw_fl0) { fl = dw_fl0; dw_fl0 = 0; }                 /* the detector's own entry did the cli: its saved EFLAGS are the real ones */
     top = (u32)dw_base + DW_OFF_FSTACK + 0x10000u - 32u;
-    __asm__ volatile("movl %%ebx, %%esp\n\tcld\n\tpushl %%esi\n\tpushl %%ecx\n\tpushl %%edx\n\tpushl %%eax\n\tcall dw_fire2\n"
-                     "1:\tcli\n\twbinvd\n\tjmp *hg_reset"
-                     :: "a"(cause), "d"(p), "c"(ctx), "b"(top), "S"(fl) : "memory");
-    __builtin_unreachable();
+    dw_mode = mode;
+    __asm__ volatile("movl %%esp, dw_osp\n\tmovl %%ebx, %%esp\n\tcld\n\tpushl %%esi\n\tpushl %%ecx\n\tpushl %%edx\n\tpushl %%eax\n\tcall dw_fire2\n"
+                     "\tcmpl $1, dw_mode\n\tje 2f\n"
+                     "1:\tcli\n\twbinvd\n\tjmp *hg_reset\n"
+                     "2:\tmovl dw_osp, %%esp"
+                     : "+a"(cause), "+d"(p), "+c"(ctx) : "b"(top), "S"(fl) : "memory", "cc");
+    if (mode == 1u) __asm__ volatile("pushl %0; popfl" :: "r"(fl & ~0x100u) : "memory", "cc");   /* (back on the thread's stack, interrupts as the faulting code had them) */
+    return 1;
 }
+u32 dw_fire(u32 cause, const u32 *p, const u32 *ctx) { return dw_fire_m(0, cause, p, ctx); }
+u32 dw_seal(u32 cause, const u32 *p, const u32 *ctx) { return dw_fire_m(1, cause, p, ctx); }
+void dw_leave_sealed(void) { dw_fire_m(2, 0, 0, 0); }
 
 /* hg_sec (clock ISR, interrupts off): the heartbeat did not move for lim seconds. The ISR frame at hg_isp is [edx ecx eax EIP CS EFLAGS], the interrupted ESP follows it. */
 void dw_hang(u32 lim)
@@ -141,10 +154,10 @@ void dw_tick(void)
     u32 d, *w;
     if (!dw_base) return;
     w = (u32 *)dw_base;
-    if (hg_beat == DW_HEALTHY_PRES && w[DW_C_STREAK / 4u]) w[DW_C_STREAK / 4u] = 0;   /* a boot that got this far is healthy: the quick reboot is allowed again */
+    if (hg_beat >= DW_HEALTHY_PRES && w[DW_C_STREAK / 4u]) w[DW_C_STREAK / 4u] = 0;   /* a boot that got this far is healthy: the quick reboot is allowed again */
 #ifdef TELEM
     d = dw_drill;
-    if (!d && dw_dini && hg_beat == dw_dat && w[DW_C_DRILL / 4u] != (dw_dini << 16 | dw_dat)) { d = dw_dini; w[DW_C_DRILL / 4u] = dw_dini << 16 | dw_dat; }
+    if (!d && dw_dini && hg_beat >= dw_dat && w[DW_C_DRILL / 4u] != (dw_dini << 16 | dw_dat)) { d = dw_dini; w[DW_C_DRILL / 4u] = dw_dini << 16 | dw_dat; }
     if (!d) return;
     dw_drill = 0; dw_dr_cur = d;
     dw_crumb(0xD0u, d, hg_beat);

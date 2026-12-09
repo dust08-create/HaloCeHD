@@ -17,7 +17,7 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os,no-tree-vectorize")
 #define DW_DIR "\\??\\D:\\crashes"
-static char dw_pa[56], dw_pb[56];
+static char dw_pa[160], dw_pb[160];
 static u8 *dw_ps(u8 *d, const char *s) { while (*s) *d++ = (u8)*s++; return d; }
 static u8 *dw_ph(u8 *d, const char *k, u32 v) { d = dw_ps(d, k); fx_hex(d, v); return d + 8; }       /* key + 8 hex digits */
 static u8 *dw_pn(u8 *d, u32 v) { char t[10]; u32 n = 0; do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v); while (n) *d++ = (u8)t[--n]; return d; }
@@ -32,7 +32,7 @@ static const char *const dw_cname[] = { "?", "EXC", "KBCEX", "KBC", "HRTF", "HAN
 static const char *const dw_dname[] = { "none", "exception (access violation)", "KeBugCheckEx", "PASSIVE spin", "DISPATCH spin", "held spin (fx_busy)", "double fault" };
 
 /* ---- the crash folders: names C<seq>-<xxxx>, rotation ---- */
-#define DW_NDIR 24u
+#define DW_NDIR 64u
 static struct { u32 seq; char nm[16]; } dw_dirs[DW_NDIR];
 static u32 dw_ndir, dw_dseq;
 static u32 dw_cb_dir(const u8 *e, void *ctx)
@@ -45,30 +45,48 @@ static u32 dw_cb_dir(const u8 *e, void *ctx)
     if (s > dw_dseq) dw_dseq = s;
     return 0;
 }
-static char dw_fl[8][16];
-static u32 dw_nfl;
+static char dw_fl[8][96];
+static u8 dw_fd[8];
+static u32 dw_nfl, dw_long;
 static u32 dw_cb_file(const u8 *e, void *ctx)
 {
     const char *nm = FXE_NAME(e); u32 nl = FXE_NLEN(e), k; (void)ctx;
-    if (nl < 15u && dw_nfl < 8u) { for (k = 0; k < nl; k++) dw_fl[dw_nfl][k] = nm[k]; dw_fl[dw_nfl][nl] = 0; dw_nfl++; }
+    if (nl >= 96u) { dw_long = 1; return 0; }                                                          /* a name the path buffer cannot hold: not deletable here */
+    if (dw_nfl < 8u) { for (k = 0; k < nl; k++) dw_fl[dw_nfl][k] = nm[k]; dw_fl[dw_nfl][nl] = 0; dw_fd[dw_nfl] = (FXE_ATTR(e) & 0x10u) != 0; dw_nfl++; }
     return 0;
 }
-static u32 dw_rmdir(const char *name)                       /* delete a crash folder: its files, then the folder. 0 = gone */
+static u32 dw_rmdir(const char *name)                       /* delete a crash folder: its entries (any count, eight per pass), then the folder. 0 = gone, 1 = left (a subfolder with content, a name too long, a file open elsewhere) */
 {
-    u32 n, i, bad = 0;
-    dw_nfl = 0; n = dw_path(dw_pa, name, 0);
-    fx_each(dw_pa, n, dw_cb_file, 0, 8u);
-    for (i = 0; i < dw_nfl; i++) { n = dw_path(dw_pa, name, dw_fl[i]); bad |= fx_rm(dw_pa, n, 0); }
+    u32 n, i, pass, ok;
+    for (pass = 0; pass < 64u; pass++) {
+        dw_nfl = 0; dw_long = 0; n = dw_path(dw_pa, name, 0);
+        if (fx_each(dw_pa, n, dw_cb_file, 0, 8u) == 0xFFFFFFFFu || !dw_nfl) break;
+        for (i = 0, ok = 0; i < dw_nfl; i++) { n = dw_path(dw_pa, name, dw_fl[i]); if (!fx_rm(dw_pa, n, dw_fd[i])) ok++; }
+        if (!ok) return 1;                                                                              /* no entry of this pass went: more passes would find the same ones */
+    }
     n = dw_path(dw_pa, name, 0);
-    return bad | fx_rm(dw_pa, n, 1);
+    return fx_rm(dw_pa, n, 1);
 }
-static u32 dw_scan(void)                                    /* the crash folders on D: into dw_dirs (dw_dseq = the highest sequence); the count, 0xFFFFFFFF = D:\crashes unusable */
+static u32 dw_has(const char *name)                         /* the folder holds a finished report.txt */
 {
-    u32 n, c;
+    void *h; u32 n = dw_path(dw_pa, name, "report.txt");
+    if (fx_open(dw_pa, n, &h, 0x00100001u, 1, 0x60, 0x80) < 0) return 0;
+    fx_close(h);
+    return 1;
+}
+static u32 dw_scan(void)                                    /* the crash folders that hold a report on D: into dw_dirs (dw_dseq = the highest sequence of any C<n>-xxxx folder); the count, 0xFFFFFFFF = D:\crashes unusable. A folder without a report (a failed write) is removed and not counted */
+{
+    u32 n, c, i;
     dw_ndir = 0; dw_dseq = 0;
     n = dw_path(dw_pa, 0, 0);
-    c = fx_each(dw_pa, n, dw_cb_dir, 0, 64u);
-    return c == 0xFFFFFFFFu ? c : dw_ndir;
+    c = fx_each(dw_pa, n, dw_cb_dir, 0, 200u);
+    if (c == 0xFFFFFFFFu) return c;
+    for (i = 0; i < dw_ndir; ) {
+        if (dw_has(dw_dirs[i].nm)) { i++; continue; }
+        dw_rmdir(dw_dirs[i].nm);
+        dw_dirs[i] = dw_dirs[--dw_ndir];
+    }
+    return dw_ndir;
 }
 
 /* ---- the report text ---- */
@@ -125,28 +143,30 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
 /* ---- the writer: rotate, make the folder, temp + rename ---- */
 static u32 dw_write(const char *id, const u8 *t, u32 len)
 {
-    void *h; u32 n, i, lim = 0; unsigned long long av;
+    void *h; u32 n, i, stuck = 0; unsigned long long av;
     n = dw_path(dw_pa, 0, 0);
     if (fx_open(dw_pa, n, &h, 0x00100001u, 3, 0x21, 0x10) < 0) return 0;                       /* D:\crashes, created when missing */
     i = fx_avail(h, &av); fx_close(h);
     if (i && av < ((unsigned long long)DW_FLOOR_MB << 20) + 0x1000u) return 0;                 /* the free-space floor: nothing is written below it */
     if (dw_scan() == 0xFFFFFFFFu) return 0;
-    while (dw_ndir >= DW_KEEP && lim++ < 8u) {                                                  /* oldest out until there is room for one more */
+    while (dw_ndir >= DW_KEEP) {                                                                /* oldest out until there is room for one more (each pass drops one entry: it ends at the cap) */
         u32 o = 0;
         for (i = 1; i < dw_ndir; i++) if (dw_dirs[i].seq < dw_dirs[o].seq) o = i;
-        if (dw_rmdir(dw_dirs[o].nm)) return 0;                                                  /* a folder that cannot be deleted: do not grow past the cap */
+        if (dw_rmdir(dw_dirs[o].nm)) stuck++;                                                   /* a folder that cannot be deleted is skipped: the next oldest goes instead */
         dw_dirs[o] = dw_dirs[--dw_ndir];
     }
+    if (stuck >= DW_KEEP) return 0;                                                             /* that many undeletable folders: do not grow */
     n = dw_path(dw_pa, id, 0);
     if (fx_open(dw_pa, n, &h, 0x00100001u, 3, 0x21, 0x10) < 0) return 0;                        /* D:\crashes\<id> */
     fx_close(h);
     n = dw_path(dw_pa, id, "report.tmp");
-    if (fx_open(dw_pa, n, &h, 0x40110000u, 5, 0x60, 0x80) < 0) return 0;
-    if (!fx_io(h, 1, (void *)t, len, 0) || !fx_flush(h)) { fx_unlink(h); fx_close(h); return 0; }
+    if (fx_open(dw_pa, n, &h, 0x40110000u, 5, 0x60, 0x80) < 0) { dw_rmdir(id); return 0; }      /* (a failed write leaves no empty folder) */
+    if (!fx_io(h, 1, (void *)t, len, 0) || !fx_flush(h)) { fx_unlink(h); fx_close(h); dw_rmdir(id); return 0; }
     n = dw_path(dw_pb, id, "report.txt");
     i = fx_rename(h, dw_pb, n, 0) >= 0;
     if (!i) fx_unlink(h);
     fx_close(h);
+    if (!i) dw_rmdir(id);
     return i;
 }
 
@@ -173,9 +193,9 @@ void dw_report(void)
     w[DW_C_STAGE / 4u] = 0;                                                                      /* (the report carries the fatal path's last stage; this boot starts at 0) */
     ok =dw_write(id, b + DW_OFF_REPORT, (u32)(d - (b + DW_OFF_REPORT)));
     if (ok) {
-        u32 k; char *q = (char *)(w + DW_C_LASTID / 4u);
+        u32 k, z; char *q = (char *)(w + DW_C_LASTID / 4u);
         w[DW_C_CSEQ / 4u] = dw_dseq + 1u; w[DW_C_REPORTED / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_OK;
-        for (k = 0; k < 16u; k++) q[k] = id[k] ? id[k] : 0;
+        for (k = 0, z = 0; k < 16u; k++) { if (!id[k]) z = 1; q[k] = z ? 0 : id[k]; }              /* the id up to its NUL, zeros after (no stack garbage) */
     } else if (++w[DW_C_TRIES / 4u] < DW_TRIES_MAX) { w[DW_C_STATE / 4u] = DW_RS_PENDING; w[DW_C_RESULT / 4u] = DW_RR_RETRY; }
     else { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_GAVE_UP; }
     w[DW_C_RESULT_MS / 4u] = *(volatile u32 *)kx_export(156) - t0;

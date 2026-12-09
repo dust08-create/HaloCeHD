@@ -21,9 +21,9 @@ static u8 dw_korig[2][6];                                   /* their original fi
 /* the stops: [esp] = the caller's return address, then the arguments (retail layout, stdcall). A stop never returns: dw_kbc_c ends in dw_fire's reboot; if it ever does return,
  * the SMC reset. The jump target of the patch is one of the two entries below (interrupts off, DF clear). */
 __asm__(".text\n"
-        ".globl dw_kbc_ex_entry\ndw_kbc_ex_entry:\n    cli\n    cld\n    pushl $0\n    jmp dw_kbc_join\n"
-        ".globl dw_kbc_entry\ndw_kbc_entry:\n    cli\n    cld\n    pushl $1\n"
-        "dw_kbc_join:\n    leal 4(%esp), %eax\n    pushl %eax\n    call dw_kbc_c\n"
+        ".globl dw_kbc_ex_entry\ndw_kbc_ex_entry:\n    pushfl\n    popl %ecx\n    cli\n    cld\n    pushl %ecx\n    pushl $0\n    jmp dw_kbc_join\n"
+        ".globl dw_kbc_entry\ndw_kbc_entry:\n    pushfl\n    popl %ecx\n    cli\n    cld\n    pushl %ecx\n    pushl $1\n"
+        "dw_kbc_join:\n    leal 8(%esp), %eax\n    pushl %eax\n    call dw_kbc_c\n"
         "1:  cli\n    wbinvd\n    jmp *hg_reset\n");
 void dw_kbc_ex_entry(void);
 void dw_kbc_entry(void);
@@ -34,14 +34,42 @@ static u32 dw_pgok(u32 a)                                   /* the dword at a is
     if ((u32)v == 0x80010000u || !a || (a & 3u)) return 0;
     return v((const void *)a) != 0;
 }
-void __attribute__((used, noreturn)) dw_kbc_c(const u32 *sp, u32 which)
+/* the base of the 32-bit TSS that GDT selector sel names (type 9 / 0xB, readable), 0 = not one. g / lim: the GDT */
+static u32 dw_tss(const u32 *g, u32 lim, u32 sel)
 {
-    u32 p[8], i;
+    const u32 *d; u32 b;
+    sel &= 0xFFFFu;
+    if ((sel & 4u) || sel < 8u || (sel | 7u) > lim) return 0;
+    d = g + (sel >> 3) * 2u;
+    if (!dw_pgok((u32)d) || ((d[1] >> 8) & 0x1Du) != 9u) return 0;
+    b = d[0] >> 16 | (d[1] & 0xFFu) << 16 | (d[1] & 0xFF000000u);
+    return b && dw_pgok(b) && dw_pgok(b + 0x50u) ? b : 0;
+}
+/* a double fault (KeBugCheckEx(0x7F, 8) from the IDT[8] task gate's handler): the faulting task is the DF TSS's backlink; its saved registers are the site. c = 12 CONTEXT-order words. 1 = found */
+static u32 dw_df_site(u32 *c)
+{
+    struct { u16 lim; u32 base; } __attribute__((packed)) gdt; u32 tr, cur, prev; const u32 *t;
+    __asm__ volatile("sgdt %0; str %1" : "=m"(gdt), "=r"(tr));
+    if (!gdt.base || !dw_pgok(gdt.base)) return 0;
+    cur = dw_tss((const u32 *)gdt.base, gdt.lim, tr);
+    if (!cur) return 0;
+    prev = dw_tss((const u32 *)gdt.base, gdt.lim, *(const u32 *)cur);          /* the backlink (low 16 bits of the first dword) */
+    if (!prev || prev == cur) return 0;
+    t = (const u32 *)prev;
+    c[7] = t[8]; c[9] = t[9]; c[5] = t[10]; c[4] = t[11]; c[3] = t[12]; c[2] = t[13]; c[10] = t[14]; c[6] = t[15]; c[1] = t[16]; c[0] = t[17];
+    c[8] = t[19] & 0xFFFFu; c[11] = t[20] & 0xFFFFu;
+    return 1;
+}
+void __attribute__((used, noreturn)) dw_kbc_c(const u32 *sp, u32 which, u32 fl)
+{
+    u32 p[8], c[12], i;
     for (i = 0; i < 8u; i++) p[i] = 0;
     p[5] = dw_pgok((u32)sp) ? sp[0] : 0;                    /* the caller's return address */
     if (dw_pgok((u32)(sp + 1))) p[0] = sp[1];
     if (!which) for (i = 1; i < 5u; i++) if (dw_pgok((u32)(sp + 1 + i))) p[i] = sp[1 + i];
     p[6] = (u32)sp; p[7] = p[5];
+    dw_fl0 = fl;
+    if (!which && p[0] == 0x7Fu && p[1] == 8u && dw_df_site(c)) { p[7] = c[7]; dw_fire(DW_CAUSE_KBCEX, p, c); }   /* the double fault names its site */
     dw_fire(which ? DW_CAUSE_KBC : DW_CAUSE_KBCEX, p, 0);
     for (;;) __asm__ volatile("cli; wbinvd; jmp *hg_reset");
 }
@@ -74,8 +102,8 @@ void dw_unhook(void)                                        /* the original byte
     __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
 }
 
-/* asm crash_filter and the #UD gate (through crash_filter), cdecl, game thread, interrupts as the faulting code had them. The boot guard's crash mark first (only at PASSIVE with
- * no mod file call in flight: hg_crashed checks), then the fatal path. EXCEPTION_RECORD: code +0, flags +4, address +0xC, info0 +0x14, info1 +0x18; CONTEXT: edi.. at +0x208. */
+/* asm crash_filter and the #UD gate (through crash_filter), cdecl, game thread, interrupts as the faulting code had them. The record is sealed first (dw_seal), then the boot guard's crash mark
+ * (only at PASSIVE with no mod file call in flight: hg_crashed checks), then the way out (dw_leave_sealed). EXCEPTION_RECORD: code +0, flags +4, address +0xC, info0 +0x14, info1 +0x18; CONTEXT: edi.. at +0x208. */
 u32 dw_exc(const u32 *ep)
 {
     const u32 *rec = (const u32 *)ep[0], *ctx = (const u32 *)ep[1];
@@ -84,8 +112,10 @@ u32 dw_exc(const u32 *ep)
     dw_exc_n++;
     for (i = 0; i < 12u; i++) c[i] = ctx[0x208u / 4u + i];
     p[0] = rec[0]; p[1] = rec[3]; p[2] = rec[5]; p[3] = rec[6]; p[4] = rec[1]; p[5] = 0; p[6] = c[10]; p[7] = c[7];
+    if (!dw_seal(DW_CAUSE_EXC, p, c)) return 0;             /* the record is sealed first: a stalled D: write in the guard mark cannot lose it (the hang watchdog then ends in the reset, the record stays pending) */
     hg_crashed();
-    return dw_fire(DW_CAUSE_EXC, p, c);
+    dw_leave_sealed();
+    return 0;
 }
 
 /* asm cold_boot_handler (HalReturnToFirmware trapped), cdecl: sp = the entry ESP ([0] the caller's return address, [1] the routine), eflags at the trap.
@@ -102,6 +132,7 @@ u32 dw_hrtf_trap(const u32 *sp, u32 eflags)
     }
     if (dw_planned) return 1;                               /* an intended reboot (PC cmd 5, hg_planned ran): the reset at once, no record */
     dw_fatal_n++;
+    dw_fl0 = eflags;
     for (i = 0; i < 8u; i++) p[i] = 0;
     p[0] = sp[1]; p[1] = sp[0]; p[5] = sp[0]; p[6] = (u32)sp; p[7] = sp[0];
     dw_fire(DW_CAUSE_HRTF, p, 0);

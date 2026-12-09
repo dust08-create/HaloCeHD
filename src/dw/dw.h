@@ -169,6 +169,8 @@ void dw_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);      /* gov_frame */
 void dw_fop(u32 op, u32 dir, u32 arg, u32 status);        /* fsx.c fx_* */
 /* S2 (#671): detection and the one fatal path (dw_detect.c, dw_fire.c, dw_boot.c) */
 u32 dw_fire(u32 cause, const u32 *p, const u32 *ctx);     /* THE fatal path: cli, private stack, sealed record, quick reboot (or the SMC reset). Returns 0 only when dw is not armed. p = 6 cause words, ctx = 12 CONTEXT-order registers (edi esi ebx edx ecx eax ebp eip cs eflags esp ss) or 0 */
+u32 dw_seal(u32 cause, const u32 *p, const u32 *ctx);          /* dw_fire up to the sealed record, then returns (dw_exc: the guard mark runs after the seal); finish with dw_leave_sealed */
+void dw_leave_sealed(void);                               /* after dw_seal: the quick reboot / SMC reset, never returns */
 u32 dw_exc(const u32 *exc_ptrs);                          /* asm crash_filter (cdecl): EXCEPTION_POINTERS -> dw_fire(EXC). Returns 0 (not armed) only */
 u32 dw_hrtf_trap(const u32 *sp, u32 eflags);              /* asm cold_boot_handler: 0 = an ordinary reboot request (continue), 1 = fatal and dw is not armed (reset at once); a fatal one with dw armed never returns */
 void dw_unhook(void);                                     /* before any quick reboot that is not a crash recovery (bg_launch, telem_kexec): the kernel's bytes and gates back */
@@ -186,7 +188,7 @@ extern u32 dw_drill;                                      /* poke: a drill class
 #define DW_D_DF         6u               /* cli, ESP = 0x10, int3: a double fault (IDT[8]); needs the owner's GO */
 extern u32 dw_exc_n;
 extern u32 dw_kbc_state;                                  /* bit 0 KeBugCheckEx patched, 1 KeBugCheck patched, 2 a stale hook was found (left alone), 3 patch refused (no export) */
-extern u32 dw_nest;
+extern u32 dw_nest, dw_fl0;
 extern u32 dw_planned;                                    /* hg_planned ran: the reboot in progress is intended, not a crash */
 extern u32 dw_fatal_n;                                   /* cold_boot_handler calls seen in a fatal context (the emulator tests read it) */
 extern u32 dw_scope_on;                                  /* poke: 1 = feed the scope ring (default 0) */

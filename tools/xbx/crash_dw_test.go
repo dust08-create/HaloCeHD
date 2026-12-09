@@ -88,3 +88,27 @@ func TestCrashFilesWalksCrashFolders(t *testing.T) {
 		t.Errorf("decode output lacks the ids:\n%s", text)
 	}
 }
+
+// regs_valid=0: the report holds no captured registers, so decode names no site (the eip= of such a report is only the caller hint).
+func TestDecodeNoRegistersNamesNoSite(t *testing.T) {
+	st := &SymTab{Tag: "t671pta2", Syms: []Sym{{Addr: 0x3D3D00, Name: "dw_drill_spin", Src: "nm", Kind: "t"}}}
+	txt := strings.Replace(dwSample, "stack n=", "kernel=1.0.5838.1 regs_valid=00000000\nstack n=", 1)
+	d := decodeCrash([]byte(txt), st)
+	if d.Site != "" || !strings.Contains(d.Why, "regs_valid=0") {
+		t.Errorf("site = %q why = %q, want no site", d.Site, d.Why)
+	}
+	txt = strings.Replace(txt, "regs_valid=00000000", "regs_valid=00000001", 1)
+	if d := decodeCrash([]byte(txt), st); !strings.HasPrefix(d.Site, "dw_drill_spin") {
+		t.Errorf("with registers the site must come back, got %q", d.Site)
+	}
+}
+
+func TestCrashIDsSortBySequence(t *testing.T) {
+	files := []LsEntry{
+		{Path: "crashes/C10000-AAAA", Dir: true}, {Path: "crashes/C9999-BBBB", Dir: true}, {Path: "crashes/C0002-CCCC", Dir: true},
+	}
+	want := []string{"C0002-CCCC", "C9999-BBBB", "C10000-AAAA"}
+	if got := crashIDs(files); !reflect.DeepEqual(got, want) {
+		t.Errorf("crashIDs = %v, want %v", got, want)
+	}
+}

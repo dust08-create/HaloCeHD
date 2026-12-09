@@ -161,6 +161,9 @@ func dwHeader(text string) (id, cause, drill string) {
 // crashIDName is a crash folder of the dw module: C<seq>-<4 hex>.
 var crashIDName = regexp.MustCompile(`^C\d+-[0-9A-Fa-f]{4}$`)
 
+// noRegs: the report says its registers are not a captured context (dw_text prints regs_valid=).
+var noRegs = regexp.MustCompile(`regs_valid=0{8}`)
+
 // DecodedCrash is the result of decoding one report.
 type DecodedCrash struct {
 	ID    string   `json:"id,omitempty"`    // the crash id (the folder name on D:\crashes)
@@ -275,12 +278,16 @@ func decodeCrash(body []byte, t *SymTab) DecodedCrash {
 		}
 		d.Lines = append(d.Lines, hits...)
 	}
+	if noRegs.MatchString(text) {
+		site = 0 // regs_valid=0: eip= is only a hint (the caller), the stack words are no site either; say unknown rather than guess
+		d.Why = "no registers were recorded (regs_valid=0)"
+	}
 	switch {
 	case site != 0 && t != nil:
 		d.Site, d.Why = codeSym(t, site), siteWhy
 	case site != 0:
 		d.Site, d.Why = fmt.Sprintf("%08x", site), siteWhy
-	default:
+	case d.Why == "":
 		d.Why = "no code address in the report resolves to a symbol"
 	}
 	return d
@@ -602,7 +609,13 @@ func (s *Session) crashList() ([]LsEntry, error) {
 	return out, nil
 }
 
-// crashIDs is the crash ids among the listed entries (the folder names), oldest first.
+// crashSeq is the sequence number of a crash id C<seq>-<hex> (the digits, so C10000 sorts after C9999).
+func crashSeq(id string) uint64 {
+	n, _ := strconv.ParseUint(strings.TrimPrefix(strings.SplitN(id, "-", 2)[0], "C"), 10, 64)
+	return n
+}
+
+// crashIDs is the crash ids among the listed entries (the folder names), oldest first by sequence number.
 func crashIDs(files []LsEntry) []string {
 	var ids []string
 	for _, e := range files {
@@ -610,6 +623,7 @@ func crashIDs(files []LsEntry) []string {
 			ids = append(ids, n)
 		}
 	}
+	sort.SliceStable(ids, func(i, j int) bool { return crashSeq(ids[i]) < crashSeq(ids[j]) })
 	return ids
 }
 

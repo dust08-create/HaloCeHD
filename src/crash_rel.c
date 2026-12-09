@@ -1,5 +1,5 @@
 /* crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
- * #included by occ.c before fsx.c in the release flavour only; the dev flavours have their own hooks (telem.c tl_kbc_arm, playtest.c pt_kbc_arm).
+ * #included by occ.c before fsx.c in the release flavour only; the dev flavours have the dw module's detectors (src/dw/dw_detect.c, #671).
  *
  * The retail KeBugCheckEx (export 96) and KeBugCheck (95) halt the CPU with interrupts off, so a stop locks the box until a power cycle.
  * rc_arm patches both exports once per boot (the first 6 bytes become push rc_reset; ret: interrupts off, CR0.WP clear around the stores)
