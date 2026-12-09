@@ -111,7 +111,9 @@ func writePNG(path string, w, h int, rgb []byte) error {
 	if err := png.Encode(&b, im); err != nil {
 		return err
 	}
-	return os.WriteFile(path, b.Bytes(), 0o644)
+	err := os.WriteFile(path, b.Bytes(), 0o644)
+	gcAfterWrite("shots")
+	return err
 }
 
 // Shot describes one picture.

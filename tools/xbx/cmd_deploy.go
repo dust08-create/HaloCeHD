@@ -183,7 +183,7 @@ Exit codes: 0 deployed (or unchanged) and the new build held; 1 a step failed (a
 					return c.Refuse("no-symbols", err.Error(), nil)
 				}
 				if warn != "" {
-					fmt.Fprintln(os.Stderr, warn)
+					fmt.Fprintln(c.Err, warn)
 				}
 				var iniF *PutFile
 				if *ini != "" {

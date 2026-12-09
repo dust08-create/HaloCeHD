@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -25,7 +26,10 @@ func lockFor(e seatEnv, holder, ticket string, pid int, ttl time.Duration) Lock 
 
 type booked struct{ ids []string }
 
-func (b *booked) book(old *Lock, why string) error { b.ids = append(b.ids, old.ID()+" "+why); return nil }
+func (b *booked) book(old *Lock, why string) error {
+	b.ids = append(b.ids, old.ID()+" "+why)
+	return nil
+}
 
 func noBook(*Lock, string) error { return nil }
 
@@ -265,23 +269,24 @@ func TestKeepStopsAtClose(t *testing.T) {
 	} else {
 		stop()
 	}
-	mt := func() time.Time {
-		st, err := os.Stat(e.path())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return st.ModTime()
+	// Count renews through the clock (every Renew reads it) instead of comparing file mtimes,
+	// whose resolution and timing are not deterministic on Windows.
+	var reads atomic.Int64
+	base := e.Now
+	e.Now = func() time.Time { reads.Add(1); return base() }
+	stop := e.keep("630", time.Hour, 2*time.Millisecond)
+	r0 := reads.Load() // includes the immediate renew
+	deadline := time.Now().Add(10 * time.Second)
+	for reads.Load() < r0+4 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
 	}
-	m0 := mt()
-	stop := e.keep("630", time.Hour, 5*time.Millisecond)
-	time.Sleep(60 * time.Millisecond)
-	if !mt().After(m0) {
+	if reads.Load() < r0+4 {
 		t.Fatal("the periodic renew did not run")
 	}
 	stop() // waits for the goroutine
-	m1 := mt()
-	time.Sleep(60 * time.Millisecond)
-	if !mt().Equal(m1) {
+	r1 := reads.Load()
+	time.Sleep(50 * time.Millisecond)
+	if reads.Load() != r1 {
 		t.Fatal("the renewing goroutine ran after stop")
 	}
 }

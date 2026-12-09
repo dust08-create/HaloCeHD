@@ -24,8 +24,15 @@ var surfaceGroups = []helpGroup{
 	{"scenes and maps", []string{"scene ls", "scene load", "scene save", "map", "menu"}},
 	{"scripts", []string{"run", "replay"}},
 	{"crash and telemetry", []string{"crash ls", "crash pull", "crash decode", "telem ls", "telem pull", "telem tail"}},
+	{"outputs and cleanup", []string{"gc", "keep"}},
 	{"mcp", []string{"mcp"}},
 }
+
+const outputsHelp = `outputs and cleanup
+  xbx cleans its own outputs as it writes them (caps in tools/xbx/data/gc.tsv): screenshots 300 MB / 3 days, pulls 200 MB / 14 days,
+  ram captures 1 GB, the command log rotated at 20 MB, old builds and symbol copies by count. Oldest go first; nothing needs a script.
+  xbx gc [--dry-run]   run every kind now and print before / freed / after
+  xbx keep PATH --note "why"   pin a screenshot or pull as evidence (moved to agent/keep/, never cleaned): do this before a ticket needs it`
 
 const verifyHelp = `how to verify things
   look      xbx shot (tiny 320x180 PNG, about 80 image tokens; --size half 300, full 1200 only when detail matters)
@@ -64,7 +71,7 @@ func printSurface(w io.Writer) {
 			fmt.Fprintf(w, "  %-13s %s\n", n, registry[n].Short)
 		}
 	}
-	fmt.Fprintf(w, "\n%s\n\nxbx help play: the play card (controls, walking, cheats, bookmarks, the way to a level).\n", verifyHelp)
+	fmt.Fprintf(w, "\n%s\n\n%s\n\nxbx help play: the play card (controls, walking, cheats, bookmarks, the way to a level).\n", verifyHelp, outputsHelp)
 }
 
 const (

@@ -1,0 +1,17 @@
+# Caps for xbx's own outputs (#651, D-proc-158). Owner can tune. 0 or - = no cap.
+# folder: shots: (HaloCeHD/screenshots or XBX_SHOTS) | builds: (HaloCeHD/builds) | agent:SUB (agent/SUB)
+# mode:   files  each file matching pattern (several globs joined with |) is a unit
+#         dirs   each sub-folder matching pattern is a unit
+#         rotate pattern is one file: over max_mb it becomes NAME.1, .1 -> .2 ... keep_newest old copies stay
+#         tags   a build tag (its .xbe, .nm, .map, .json, ...) is a unit; keep proven tags, the newest images on the console, and keep_newest per flavour
+#         tagdirs same rule for agent/syms/<tag>/
+# Order of deletion for files and dirs: never the newest keep_newest; then older than max_age_days; then oldest first until under max_mb.
+# after: commands that run this kind when they finish (writers of screenshots and the log call the cleaner themselves).
+kind	folder	mode	pattern	max_mb	max_age_days	keep_newest	after	note
+shots	shots:	files	*.png|*.bmp	300	3	20	-	screenshots (shot, step, pad, run looks, mcp, old tools)
+telem	agent:telem	dirs	*	200	14	3	telem pull	telemetry pulls
+crash	agent:crash	dirs	*	200	14	3	crash pull	crash pulls
+ram	agent:ram	files	ram_*.bin	1024	3	2	ram	ram captures
+log	agent:	rotate	xbx.log.tsv	20	-	2	-	command log
+builds	builds:	tags	*	-	-	10	deploy	build images with their .nm and .map
+syms	agent:syms	tagdirs	*	-	-	10	deploy	symbol copies kept at deploy
