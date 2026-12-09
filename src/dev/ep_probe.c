@@ -10,6 +10,7 @@
  *   4 = interrupts off, then the literal spin "jmp $" (EB FE) in code 1. The EP overwrites those two bytes with nops; the code after them is jmp *hg_reset (smc_reset_polled).
  *       Success = the CPU leaves a tight loop it never has to refetch, and the console resets by itself.
  *   5 = interrupts off, then a flag poll (code 2): spin while [page+4] == 0, then jmp *[page]. The EP writes the target (hg_reset's value) and then the flag.
+ *   7 = triple fault (the CPU stops). The page word at +8 is the heartbeat: ep_run bumps it once per Present once 6 has made the page; tools/dsp/ep_wd.asm watches it.
  * Nothing here touches the release image or a game structure. */
 #define EPP_P(i) (((volatile u32 *)0xFE85A000u)[i])
 u32 epp_req, epp_arg, epp_res[8], epp_pg;
@@ -40,6 +41,7 @@ static void epp_copy(u32 dst, const void *src, const void *end)
 void ep_run(void)
 {
     u32 r = epp_req;
+    if (epp_pg) ++*(volatile u32 *)(epp_pg + 8u);          /* the heartbeat word the EP watches (once per Present, from dk_tick) */
     if (!r) return;
     epp_req = 0;
     if (r == 1u) { epp_spin(epp_arg ? epp_arg : 2000u); epp_res[5] = 1u; }
@@ -52,6 +54,10 @@ void ep_run(void)
         epp_copy(epp_pg + 0x100u, epp_t1, epp_t1e);
         epp_copy(epp_pg + 0x200u, epp_t2, epp_t2e);
         epp_res[6] = epp_pg; epp_res[7] = epp_pg + 0x104u; epp_res[5] = 6u;
+    } else if (r == 7u) {                                  /* a stuck CPU by triple fault: null IDT limit, int3 (nothing but hardware gets it back) */
+        struct { u16 lim; u32 base; } __attribute__((packed)) z = { 0, 0 };
+        epp_res[5] = 7u;
+        __asm__ volatile("cli; lidt %0; int3" :: "m"(z) : "memory");
     } else if (r == 4u && epp_pg) { epp_res[5] = 4u; ((void (*)(void))(epp_pg + 0x100u))(); }
     else if (r == 5u && epp_pg) { epp_res[5] = 5u; __asm__ volatile("jmp *%1" :: "a"(epp_pg), "r"(epp_pg + 0x200u)); }
 }
