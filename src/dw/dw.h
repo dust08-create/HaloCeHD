@@ -138,7 +138,8 @@
 #define DW_STG_LEAVE    4u
 #define DW_STG_KEXEC    5u               /* quick reboot requested: HalReturnToFirmware(2) */
 #define DW_STG_SMC      6u               /* SMC reset requested */
-#define DW_STG_NESTED   7u               /* a second fatal event inside the fatal path: straight to the reset */
+#define DW_STG_DFSITE   0x80u            /* + n: the double fault's site read is at step n (dw_detect.c dw_dfs); a reset there shows the step */
+#define DW_STG_NESTED   7u              /* a second fatal event inside the fatal path: straight to the reset */
 #define DW_CAUSE_EXC    1u               /* unhandled exception (the top-level filter or the #UD gate) */
 #define DW_CAUSE_KBCEX  2u               /* KeBugCheckEx (an IDT[8] double fault ends here with code 0x7F, p1 8) */
 #define DW_CAUSE_KBC    3u               /* KeBugCheck */

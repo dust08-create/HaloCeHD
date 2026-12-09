@@ -29,6 +29,7 @@ static void __attribute__((noreturn)) dw_leave(u32 *w, u32 allow_kexec)
 {
     w[DW_C_FIRE_MS / 4u] = *(volatile u32 *)kx_export(156) - dw_t0;
     w[DW_C_STAGE / 4u] = DW_STG_LEAVE;
+    if (dw_isdf) { dw_isdf = 0; dw_df_tr(); }                /* a double fault: TR back on the interrupted task before the restart (#671) */
 #ifdef TELEM
     if (allow_kexec && telem_autorecover && tl_self_ldp && telem_kexec_addr && w[DW_C_STREAK / 4u] < DW_STREAK_MAX) {
         w[DW_C_STAGE / 4u] = DW_STG_KEXEC;
@@ -59,15 +60,20 @@ void __attribute__((used)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32
     u8 *b = dw_base; u32 *w = (u32 *)b, *hd = (u32 *)(b + DW_OFF_RECORD), i, st;
     struct dw_rec *r = (struct dw_rec *)(b + DW_OFF_RECORD + DW_REC_HDR);
     const u32 *sp;
-    u32 mode = dw_mode;
+    u32 mode = dw_mode, dfc[12];
     if (mode != 2u) dw_t0 = *(volatile u32 *)kx_export(156);
     if (mode == 1u ? dw_nest : dw_nest++) { w[DW_C_STAGE / 4u] = DW_STG_NESTED; dw_leave(w, 0); }
     w[DW_C_STAGE / 4u] = DW_STG_ENTER;
+    if (mode != 2u && cause == DW_CAUSE_KBCEX && p[0] == 0x7Fu && p[1] == 8u) dw_isdf = 1;
     if (mode == 2u) dw_leave(w, 1);                                                  /* the record was sealed by the mode 1 call: only the way out is left */
     w[DW_C_FIRES / 4u]++; w[DW_C_STREAK / 4u]++; w[DW_C_FIRE_BOOT / 4u] = w[DW_C_BOOTSEQ / 4u];
     st = w[DW_C_STATE / 4u];
     if (st == DW_RS_PENDING || st == DW_RS_DUMPING) { w[DW_C_DROPPED / 4u]++; dw_leave(w, 1); }   /* the first unreported record stays: it is the root cause */
     w[DW_C_STAGE / 4u] = DW_STG_RECORD;
+    if (!ctx && cause == DW_CAUSE_KBCEX && p[0] == 0x7Fu && p[1] == 8u && dw_df_site_on) {   /* a double fault (the IDT[8] task gate's KeBugCheckEx(0x7F, 8)): the site is the previous task's saved registers. Read here (private stack, nest guard set): a fault in this read ends in the reset, not a lock (#671) */
+        if (dw_df_site(dfc)) { ctx = dfc; }
+        w[DW_C_STAGE / 4u] = DW_STG_RECORD;
+    }
     hd[0] = 0;
     for (i = 0; i < sizeof *r / 4u; i++) ((u32 *)r)[i] = 0;
     r->ver = 1; r->cause = cause; r->boot = w[DW_C_BOOTSEQ / 4u]; r->fires = w[DW_C_FIRES / 4u]; r->tick = dw_t0; r->tsc = rdtsc32(); r->presents = hg_beat;
@@ -75,6 +81,7 @@ void __attribute__((used)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32
     __asm__ volatile("movl %%cr0, %0; movl %%cr2, %1; movl %%cr3, %2" : "=r"(r->cr0), "=r"(r->cr2), "=r"(r->cr3));
     r->eflags = fl; r->streak = w[DW_C_STREAK / 4u]; r->drill = dw_dr_cur; r->kbc_state = dw_kbc_state;
     for (i = 0; i < 8u; i++) r->p[i] = p[i];
+    if (ctx == dfc) r->p[7] = dfc[7];                                                /* the double fault's site is the eip hint */
     if (ctx) { for (i = 0; i < 12u; i++) r->regs[i] = ctx[i]; r->have = 1; }
     else { r->regs[7] = p[7]; r->regs[9] = fl; r->regs[10] = p[6]; }                                /* no registers: the eip hint and the stack pointer */
     {   struct { u16 lim; u32 base; } __attribute__((packed)) idt;
