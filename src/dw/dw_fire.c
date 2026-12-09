@@ -25,8 +25,38 @@ struct dw_rec {                                             /* the sealed body; 
     u32 st[DW_STACK_WORDS];
 };
 
+static u8 dw_inb(u32 p) { u8 v; __asm__ volatile("inb %w1,%0" : "=a"(v) : "Nd"(p)); return v; }
+
+/* S3 (#672): the disk quiesce, once per boot, before any reboot request. Interrupts are off: the kernel issues no next command, so the DMA in flight ends by itself. Poll the IDE alternate
+ * status (0x3F6, no side effect) and the bus-master status (0xFF62) until BSY, DRQ and the bus-master active bit are clear, then a polled FLUSH CACHE EXT (0xEA) and the status read that
+ * clears its interrupt. Both are bounded by DW_Q_*_LIM (a missing or dead drive reads 0xFF: it ends at the bound), so this can never hold the reset. #668 probe 7: idle 0.08 / 10.3 ms, flush 0.09 ms.
+ * A second entry (a fault inside this routine comes back through the nested path) skips it. No SIMD: polled port I/O. */
+static u32 dw_qtried;
+static void dw_quiesce(u32 *w)
+{
+    u32 t0, t1, q = 0, a, st = 0, er = 0, tf = 0;
+    if (dw_qtried) { w[DW_C_QSTAT / 4u] = 8u; return; }
+    dw_qtried = 1;
+    w[DW_C_STAGE / 4u] = DW_STG_QUIESCE;
+    t0 = rdtsc32();
+    while ((((a = dw_inb(0x3F6)) & 0x88u) || (dw_inb(0xFF62) & 1u)) && rdtsc32() - t0 < DW_Q_IDLE_LIM) ;
+    t1 = rdtsc32() - t0;
+    if (!(a & 0x88u) && !(dw_inb(0xFF62) & 1u)) {
+        q = 1;
+        __asm__ volatile("outb %0,%w1" :: "a"((u8)0xEA), "Nd"(0x1F7u));
+        q |= 2u; t0 = rdtsc32();
+        while (((a = dw_inb(0x3F6)) & 0x80u) && rdtsc32() - t0 < DW_Q_FLUSH_LIM) ;
+        tf = rdtsc32() - t0;
+        st = dw_inb(0x1F7); er = dw_inb(0x1F1);
+        if (!(a & 0x80u)) q |= 4u;
+    }
+    w[DW_C_QIDLE / 4u] = t1; w[DW_C_QFLUSH / 4u] = tf;
+    w[DW_C_QSTAT / 4u] = q | (a & 0xFFu) << 8 | st << 16 | er << 24;
+}
+
 static void __attribute__((noreturn)) dw_leave(u32 *w, u32 allow_kexec)
 {
+    dw_quiesce(w);
     w[DW_C_FIRE_MS / 4u] = *(volatile u32 *)kx_export(156) - dw_t0;
     w[DW_C_STAGE / 4u] = DW_STG_LEAVE;
     if (dw_isdf) { dw_isdf = 0; dw_df_tr(); }                /* a double fault: TR back on the interrupted task before the restart (#671) */
