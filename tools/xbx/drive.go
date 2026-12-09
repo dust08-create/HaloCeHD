@@ -215,7 +215,7 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 	}
 	r, q, err := s.X.WaitResult(last, wp, dl)
 	if err != nil {
-		return nil, err
+		return nil, s.crashOr(err, "the step")
 	}
 	for _, x := range q.Res {
 		if padID != 0 && x.ID == padID {

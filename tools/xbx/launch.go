@@ -53,6 +53,7 @@ func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 				return nil, fmt.Errorf("the console came back (boot id %08x) as build %q, not %q: the boot guard probably fell back to good.xbe; read the console's crash.log", h.Boot, h.Tag, wantTag)
 			}
 			s.Hello = h
+			writeBootLast(h.Boot)
 			return &BootResult{Hello: h, Took: time.Since(t0)}, nil
 		}
 		if err != nil && !errors.Is(err, errTimeout) {

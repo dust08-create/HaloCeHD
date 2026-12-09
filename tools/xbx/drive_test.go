@@ -467,3 +467,40 @@ func TestCmdStatusScreen(t *testing.T) {
 		t.Fatalf("%d %q", code, out)
 	}
 }
+
+func TestWalkReportsCrash(t *testing.T) {
+	menus := "campaign-open\t1\tthe_main_menu\tA\tcampaign\t\tmain to campaign\n" +
+		"campaign-open\t2\tcampaign\tA\tsolo_level_select_screen\t\tcarousel\n" +
+		"campaign-go\t1\tsolo_level_select_screen\tA\tdifficulty_select_list_screen\t\tpick\n" +
+		"campaign-go\t2\tdifficulty_select_list_screen\tA\t\t\tgo\n"
+	e, fq := newQEnv(t, menus, "")
+	e.f.mapName = "ui"
+	e.setScreen("the_main_menu")
+	n := 0
+	fq.onPad = func(fq *fakeQ, p fqPad) {
+		n++
+		switch n {
+		case 1:
+			e.setScreenLocked("campaign")
+		case 2: // the game dies and the crash catcher restarts it: a new boot id, no menu yet
+			fq.f.boot++
+			e.setScreenLocked("")
+		}
+	}
+	code, _, errs := e.run("map", "a30", "--from", "a30")
+	if code != 1 || !strings.Contains(errs, "CRASHED + relaunched") || !strings.Contains(errs, "xbx crash ls") || strings.Contains(errs, "did not change as expected") {
+		t.Fatalf("a boot id change mid-walk must be reported as a crash, not a back-out: %d %q", code, errs)
+	}
+	// the next command names the restart it was not told about
+	code, _, errs = e.run("status")
+	if code != 0 && code != 1 {
+		t.Fatal(code)
+	}
+	e.f.boot++
+	if _, _, errs = e.run("status"); !strings.Contains(errs, "CRASHED") {
+		t.Fatalf("status must name an unasked restart: %q", errs)
+	}
+	if _, _, errs = e.run("status"); strings.Contains(errs, "CRASHED") {
+		t.Fatalf("the note is shown once: %q", errs)
+	}
+}

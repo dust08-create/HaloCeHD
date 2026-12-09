@@ -64,6 +64,9 @@ func (s *Session) Screen() (Screen, error) {
 		return sc, err
 	}
 	sc.Map = st.Map
+	if err := s.checkBoot(st.Boot, "the menu walk"); err != nil {
+		return sc, err
+	}
 	r, err := s.X.Peek([]PeekReq{{topA, 4}, {actA, 1}}, s.Soon())
 	if err != nil {
 		return sc, err

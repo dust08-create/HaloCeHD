@@ -195,5 +195,6 @@ func (c *Ctx) Open(bind string) (*Session, int) {
 		return nil, code
 	}
 	s.stopSeat = stop
+	c.noteBoot(s)
 	return s, 0
 }

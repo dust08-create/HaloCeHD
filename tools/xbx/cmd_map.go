@@ -162,6 +162,11 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				var last StatusInfo
 				for time.Now().Before(end) {
 					last, _, err = s.X.Status(s.Soon())
+					if err == nil {
+						if cerr := s.checkBoot(last.Boot, "the level load"); cerr != nil {
+							return c.Fail(cerr.Error())
+						}
+					}
 					if err == nil && last.Map == level && last.Ticks > 5 {
 						break
 					}

@@ -20,12 +20,13 @@ const (
 
 // Ctx is what a command gets from the dispatcher.
 type Ctx struct {
-	Ticket  string
-	JSON    bool
-	Timeout time.Duration // 0 = not given: use DefaultTimeout()
-	Out     io.Writer
-	Err     io.Writer
-	Detail  string // set by the command: one short phrase for the log line
+	Ticket   string
+	JSON     bool
+	Timeout  time.Duration // 0 = not given: use DefaultTimeout()
+	Out      io.Writer
+	Err      io.Writer
+	Detail   string // set by the command: one short phrase for the log line
+	BootNote string // set when the console restarted since xbx last looked
 }
 
 // Cmd is one command: one file registers one of these from init().

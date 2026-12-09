@@ -86,6 +86,11 @@ func (s *Session) runJob(e qEntry) (*LoadRes, error) {
 	}
 	r, _, err := s.X.WaitResult(e.ID, qWait{Poll: cfg.Poll}, time.Now().Add(w))
 	if err != nil {
+		if st, _, serr := s.X.Status(s.Soon()); serr == nil {
+			if cerr := s.checkBoot(st.Boot, "the "+map[uint8]string{qkScene: "scene", qkMap: "map"}[e.Kind]+" load"); cerr != nil {
+				return nil, cerr
+			}
+		}
 		return nil, err
 	}
 	if r.St != 0 {

@@ -367,7 +367,7 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 	}
 	r, q, err := s.X.WaitResult(lastID, qWait{Poll: cfg.Poll}, dl)
 	if err != nil {
-		return nil, err
+		return nil, s.crashOr(err, "the presses")
 	}
 	for _, x := range q.Res {
 		for _, e := range es {
