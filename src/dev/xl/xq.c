@@ -17,7 +17,7 @@
  *   6 ATTRACT a = 1 off (the 75000 ms compare of q_bink_video_update 0x174656 patched), 0 stock
  *   7 FLUSH   drops every other entry still waiting, ends the pad holds and stops waiting for a scene / map job; a load Halo was already asked for (telem_map_go / map_name) is NOT cancelled
  *   (SCENE needs dlen >= 97 and a = 'L' / 'S', MAP dlen >= 1 and a non-empty name; the rest of d is zeroed and the texts end in NUL. A SHOT waits while a scene / map job runs or precache is set; a due entry
- *   that waits holds every later one back, so the client's order is kept. A map request that did not take effect after ~2 s of Presents is made again, 3 times, then MAPTO at 20 s.)
+ *   that waits holds every later one back, so the client's order is kept. A map request that has not taken effect after 20 s reports MAPTO; it is never asked twice (D-proc-152: a load requested while the attract video plays is lost, so the PC makes sure the main menu is up first: one pad press ends the video).)
  *   PAD fl bit 3 with bit 2: the release also clears the port's fake-pad mask bit. The mask otherwise stays set by design (the 120 s watchdog, PC cmd 13 or a reboot clears it; a real pad still wins).
  * Results (op 15 qstat, cursor = the last serial seen): {serial, id, status, value, frame applied}; a scene / map result comes when it is done (value = ms).
  * Op 16 gblk {u32 grab id, u32 first block, u16 count}: the console sends blocks of XW_BS bytes as op 17 datagrams {u32 id, u32 block, u32 tx shortfalls} + data, stateless (the PC asks
@@ -49,7 +49,7 @@ XLD static u8 *xq_gbuf; XLD static u32 xq_gcap;
 XLD volatile u32 xq_in, xq_out, xq_seq, xq_rn;            /* queued (DPC) / taken (game thread) / sequence / results written */
 XLD u32 xq_stat[10];                                      /* queued, refused full, duplicate id, applied, pads, shots, scenes, maps, pokes, flushes */
 XLD static u32 xq_cntidle, xq_cntbusy, xq_busymax; XLD static xl_u64 xq_cycidle, xq_cycbusy;
-XLD static struct xq_e xq_act; XLD static u32 xq_acton, xq_ph, xq_t0, xq_ts, xq_tk0, xq_oldeq, xq_tr, xq_pr, xq_nret;   /* the scene / map in progress */
+XLD static struct xq_e xq_act; XLD static u32 xq_acton, xq_ph, xq_t0, xq_ts, xq_tk0, xq_oldeq;   /* the scene / map in progress */
 XLD static struct { u32 until, n0, minr, on; } xq_hold[4];
 XLD static u32 xq_attr;                                   /* 0 stock, 1 patched, 2 refused (the bytes were not what the RE says) */
 XLD static const volatile u32 *xq_tickp;
@@ -283,7 +283,7 @@ XLF static u32 xq_job_step(void)
             xq_attract(1);                                                           /* a load from the ui map is bounced by the attract timer */
             for (i = 0; i < 63u && map[i]; i++) telem_map_req[i] = map[i];
             telem_map_req[i] = 0; telem_map_go = 1;
-            xq_oldeq = xq_map_eq(map); xq_tk0 = tl_ticks(); xq_t0 = xq_tr = ms; xq_pr = tl_ticks(); xq_nret = 0; xq_ph = 1;
+            xq_oldeq = xq_map_eq(map); xq_tk0 = tl_ticks(); xq_t0 = ms; xq_ph = 1;
             return 1;
         }
         xq_ph = 3;
@@ -292,9 +292,6 @@ XLF static u32 xq_job_step(void)
         if (telem_map_go) return 0;                                                  /* the asm has not taken the request yet */
         if (xq_oldeq ? tl_ticks() < xq_tk0 : xq_map_eq(map)) { xq_ph = 2; xq_t0 = ms; }
         else if (ms - xq_t0 > 20000u) { xq_done(XQ_R_MAPTO, 0); return 1; }
-        else if (xq_nret < 3u && ms - xq_tr > 2000u && tl_ticks() - xq_pr >= 60u) {   /* the request was taken but nothing loaded after ~2 s and 60 game ticks of the OLD level still running (a load that has started stops the ticks: re-asking then hung the console on hardware 12-09; map_name bounced while the attract video played): ask again, up to 3 times (#631 review L3) */
-            xq_nret++; xq_tr = ms; xq_pr = tl_ticks(); telem_map_go = 1; return 1;
-        }
         else return 0;
     }
     if (xq_ph == 2) {                                                                /* the level is named: ready when it ticks */
