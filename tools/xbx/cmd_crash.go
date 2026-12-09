@@ -103,8 +103,8 @@ var captureRegs = []string{"edi", "esi", "ebx", "edx", "ecx", "eax", "ebp", "eip
 
 // reportTag reads the build tag out of a report's text.
 func reportTag(text string) string {
-	if m := buildTag.FindStringSubmatch(text); m != nil {
-		return strings.TrimRight(m[1], ")")
+	if m := buildTag.FindStringSubmatch(text); m != nil && validTag.MatchString(m[1]) { // not ".." or "." (a path part)
+		return m[1]
 	}
 	return ""
 }

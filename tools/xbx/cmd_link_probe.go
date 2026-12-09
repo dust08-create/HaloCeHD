@@ -27,8 +27,7 @@ credited to a later ping and show a short RTT; the silence list is the evidence 
 depend on it. Replies from any address other than console_ip (or 169.254.x) are ignored.
 
 It binds UDP 7720 on the PC, on the adapter whose subnet holds console_ip (so a virtual
-adapter is never used). The old agent (tools/xbox_agent.py) holds that port while it runs:
-stop it first, or xbx refuses (exit 2) with nothing sent. The PM does that; do not stop it yourself.
+adapter is never used). Another program holding that port makes xbx refuse (exit 2) with nothing sent.
 
 Arguments:
   --duration D   how long to probe after the first reply (default: data/timings.tsv probe_duration_s)
@@ -121,7 +120,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				}
 				conn, err := bindUDP(link.Local, port)
 				if errors.Is(err, errPortBusy) {
-					return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: the old agent (xbox_agent.py) is probably running; the PM stops it before a probe", port), nil)
+					return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another program is probably holding it; stop that before a probe", port), nil)
 				}
 				if err != nil {
 					return c.Fail(err.Error())

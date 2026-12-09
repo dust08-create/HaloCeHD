@@ -24,7 +24,7 @@ type Sym struct {
 var mapLine = regexp.MustCompile(`^([0-9A-Fa-f]{8})\s+(\S+)\s*$`)
 
 // validTag is every build tag that may become a file name under builds/ or agent/syms/.
-var validTag = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+var validTag = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 
 // parseNM reads `nm` output: "003d2000 t slw_nop".
 func parseNM(sc *bufio.Scanner) []Sym {

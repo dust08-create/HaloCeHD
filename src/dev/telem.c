@@ -646,25 +646,6 @@ static void tl_pong(struct ws_sockaddr_in *to)
     tl_send(rep, sizeof rep, to);
 }
 
-/* the crash report (70_crash.asm crash_filter's text) goes to the PC too, before the file write (Hardware:
- * a level -> level switch left a 0-byte D:\crash.log and a dead console). 'HTLM' 'K' u16 part, u16 parts, text <= 1000.
- * The TX DPC may never run again (exception at DISPATCH_LEVEL), so the queue is drained here by calling it. */
-typedef void (__attribute__((thiscall)) *xn_txdpc_t)(void *inst);
-void telem_crash_send(const u8 *buf, u32 len)
-{
-    u8 rep[8 + 1000]; u32 parts = (len + 999u) / 1000u, i, k, n; u8 *inst = XN_INST;
-    if (!inst || !telem_pc_mac_ok) return;
-    if (parts > 60u) parts = 60u;
-    for (k = 0; k < 3; k++)                                       /* three times: UDP, no acks */
-        for (i = 0; i < parts; i++) {
-            n = len - i * 1000u; if (n > 1000u) n = 1000u;
-            *(u32 *)rep = TL_MAGIC; rep[4] = 'K'; rep[5] = 0; *(u16 *)(rep + 6) = (u16)i; tl_copy(rep + 8, buf + i * 1000u, n);
-            rep[5] = (u8)parts;
-            if (tl_raw_send(rep, 8 + n) < 0) { ((xn_txdpc_t)0x1B40D4)(inst); tl_raw_send(rep, 8 + n); }
-            ((xn_txdpc_t)0x1B40D4)(inst);                         /* drain to the NIC now */
-            { volatile u32 t = 0; while (t < 2000000u) t++; }            /* ~ms: let the NIC take it */
-        }
-}
 
 /* ---- : FATAL TRAP REPORT. Every flavour traps HalReturnToFirmware (10_core_hooks.asm cold_boot_handler:
  * SMBus LED, then PCI reset). A kernel bugcheck ends in HalReturnToFirmware(HalFatalErrorRebootRoutine) with interrupts off /
@@ -690,7 +671,6 @@ extern u32 fr_game_ticks;
 static void *fr_kimport(u32 ordinal);   /* fr.c: range / absent-export checked */
 #endif
 static u8 tl_fatal_buf[3584];
-u32 telem_fatal_spin = 2000000u;           /* delay per datagram (~ms on HW: let the NIC take it); emu tests set 1 */
 static u32 tl_fhex(u8 *d, u32 cap, u32 k, const char *tag, u32 v)
 {
     u32 i;
@@ -700,31 +680,6 @@ static u32 tl_fhex(u8 *d, u32 cap, u32 k, const char *tag, u32 v)
     return k;
 }
 static u32 tl_fstr(u8 *d, u32 cap, u32 k, const char *s) { while (*s && k < cap - 2u) d[k++] = (u8)*s++; return k; }
-/* one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry */
-static s32 tl_fatal_send(const u8 *b, u32 n)
-{
-    u8 *inst = XN_INST, *slot = 0, *f, *ip, *udp; struct tl_pkt *p; u32 i, k, sum;
-    if (!inst || !tl_tx || n > 1400u) return -1;
-    for (k = 0; k < 2u && !slot; k++) {
-        for (i = 0; i < TL_TXN; i++) if (!tl_tx[i * TL_TXSZ]) { slot = tl_tx + i * TL_TXSZ; break; }
-        if (!slot && !k) ((xn_txdpc_t)0x1B40D4)(inst);
-    }
-    if (!slot) return -1;
-    slot[0] = 1; p = (struct tl_pkt *)(slot + 4); f = slot + 32; ip = f + 14; udp = ip + 20;
-    for (i = 0; i < 6u; i++) { f[i] = telem_pc_mac[i]; f[6 + i] = inst[0x1C0 + i]; }
-    f[12] = 0x08; f[13] = 0x00;
-    for (i = 0; i < 20u; i++) ip[i] = 0;
-    ip[0] = 0x45; ip[2] = (u8)((28 + n) >> 8); ip[3] = (u8)(28 + n); ip[4] = (u8)(telem_tx_raw >> 8); ip[5] = (u8)telem_tx_raw; ip[8] = 64; ip[9] = 17;
-    *(u32 *)(ip + 12) = telem_my_ip ? telem_my_ip : 0x144DFEA9u; *(u32 *)(ip + 16) = telem_pc_ip;
-    for (sum = 0, i = 0; i < 10u; i++) sum += *(u16 *)(ip + 2 * i);
-    sum = (sum & 0xFFFF) + (sum >> 16); sum += sum >> 16; *(u16 *)(ip + 10) = (u16)~sum;
-    udp[0] = udp[2] = (u8)(TL_PORT >> 8); udp[1] = udp[3] = (u8)TL_PORT; udp[4] = (u8)((8 + n) >> 8); udp[5] = (u8)(8 + n); udp[6] = udp[7] = 0;
-    for (i = 0; i < n; i++) udp[8 + i] = b[i];
-    p->ip = ip; p->len = (u16)(28 + n); p->flags = 0x0800; p->next = 0; p->done = (void *)tl_tx_done;
-    XN_TXQ(inst, p, 0xFFFFFFFFu);
-    telem_tx_raw++;
-    return (s32)n;
-}
 /* bounds shared by text, binary capture and the CONTEXT search. No p4 dereference.
  * Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4]. */
 static u32 tl_stack_lim(const u32 *sp, u32 lim, u32 *base)
@@ -831,22 +786,6 @@ static u32 tl_freport(u8 *d, u32 cap, const char *title, const char *vn, const u
     d[k++] = '\n';
     return k;
 }
-/* the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand) */
-static void tl_fsend(const u8 *d, u32 k)
-{
-    u8 pkt[8 + 1000]; u8 *inst = XN_INST; u32 parts, part, n, i, rep;
-    if (!inst || !telem_pc_mac_ok || !tl_tx) return;
-    parts = (k + 999u) / 1000u;
-    for (rep = 0; rep < 3u; rep++)                                      /* UDP, no acks: three times (as telem_crash_send) */
-        for (part = 0; part < parts; part++) {
-            n = k - part * 1000u; if (n > 1000u) n = 1000u;
-            *(u32 *)pkt = TL_MAGIC; pkt[4] = 'K'; pkt[5] = (u8)parts; *(u16 *)(pkt + 6) = (u16)part;
-            for (i = 0; i < n; i++) pkt[8 + i] = d[part * 1000u + i];
-            (void)tl_fatal_send(pkt, 8 + n);
-            ((xn_txdpc_t)0x1B40D4)(inst);                               /* hand it to the NIC now */
-            { volatile u32 t = 0; while (t < telem_fatal_spin) t++; }
-        }
-}
 static void tl_fsave(const u8 *, u32);
 static void dk_restore(void);              /* disk_sim.c (#258): the HDD driver's dispatch pointers back before the reset */
 /* sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus */
@@ -859,7 +798,6 @@ u32 telem_fatal_trap(const u32 *sp, u32 eflags)
     tl_fcapture(tl_fatal_buf, sp, 192u);
     k = TL_CAPTURE + tl_freport(tl_fatal_buf + TL_CAPTURE, sizeof tl_fatal_buf - TL_CAPTURE, "BUG040 HRTF TRAP (task 076)", "routine ret", v, 2, sp, 192, eflags);
     tl_fsave(tl_fatal_buf, k);
-    tl_fsend(tl_fatal_buf, k);
     return 1;
 }
 
@@ -919,7 +857,6 @@ static void tl_kbc_rec(const char *title, const char *vn, const u32 *v, u32 nv, 
         k = tl_fhex(d, KBC_TEXT, k, "caller=", sp[0]); d[k++] = '\n';
         tl_fsave(d, k);
     }
-    if ((telem_kbc_mode & 1u) || !telem_kbc_page) tl_fsend(d, k);   /* (no page: the network is the only copy) */
 }
 void telem_kbc(const u32 *sp, u32 which, u32 eflags)
 {
@@ -1010,17 +947,7 @@ static void tl_kbc_tick(void)
         }
         telem_kbc_state |= 0x10u;                                     /* (one attempt: never loop on a full disk) */
     }
-    if (!(telem_kbc_state & 0x20u) && tl_client.family && telem_pc_mac_ok && tl_tx) {
-        u8 pkt[8 + 1000]; u32 parts = (n + 999u) / 1000u, part, m, i;
-        for (part = 0; part < parts; part++) {
-            m = n - part * 1000u; if (m > 1000u) m = 1000u;
-            *(u32 *)pkt = TL_MAGIC; pkt[4] = 'K'; pkt[5] = (u8)parts; *(u16 *)(pkt + 6) = (u16)part;
-            for (i = 0; i < m; i++) pkt[8 + i] = telem_kbc_page[16u + part * 1000u + i];
-            tl_send(pkt, 8 + m, 0);
-        }
-        telem_kbc_state |= 0x20u;
-    }
-    if ((telem_kbc_state & 0x30u) == 0x30u) { h[0] = 0; telem_kbc_state &= ~4u; }
+    h[0] = 0; telem_kbc_state &= ~4u;                                 /* the record is on D:\crash.log: clear it */
 }
 
 /* every Present (asm telem_file_tick): the network runs in menus and loads too, not only in a level */

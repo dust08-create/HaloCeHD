@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The old telem ping (tools/xbox_agent.py, UDP 7720): the PC sends "HTLM"+"H"+console IPv4 (hello,
+// The telem ping (UDP 7720): the PC sends "HTLM"+"H"+console IPv4 (hello,
 // the console latches the sender as its client) and "HTLM"+"P" (ping). The console answers a ping
 // with "HTLM"+"p" and a status block. The pong carries no sequence number, so replies are matched
 // to pings in order; the console's own rx counter (offset 97) is what tells the two directions apart.
@@ -33,7 +33,7 @@ func cstr(b []byte) string {
 	return string(b)
 }
 
-// parsePong decodes a 'p' packet as the old agent does (offsets from xbox_agent.py).
+// parsePong decodes a 'p' packet (offsets from the pong writer in src/dev/telem.c).
 func parsePong(d []byte) (pongInfo, bool) {
 	var p pongInfo
 	if len(d) < 25 || string(d[:4]) != string(telemMagic) || d[4] != 'p' {
