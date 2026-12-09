@@ -28,8 +28,9 @@ Never deleted: anything outside those folders (and outside the project and agent
 keep/, .git or .claude part (case-insensitive), a folder that holds a keep/ folder, agent/scenes.local.tsv,
 the owner log, seat.lock, config.json, anything in git. Screenshots and builds are always HaloCeHD/screenshots
 and HaloCeHD/builds (gitignored): XBX_SHOTS and XBX_BUILDS are not cleaned. Builds on the console (agent/xbx_console_tags.json:
-dev, good, test, by build tag and by file name) and the proven tags are kept, and a build is deleted only
-when agent/syms holds its symbols. To keep a file as evidence: xbx keep PATH --note "why".
+dev, good, test, by build tag and by file name) and the proven tags are kept. Before a build that was ever
+deployed is deleted its .nm and .map are copied to agent/syms/TAG/; a never-deployed build goes without a copy.
+The syms rule then caps agent/syms (newest 10 per flavour, console tags always kept). To keep a file as evidence: xbx keep PATH --note "why".
 
 Arguments:
   --dry-run   list what would go, delete nothing

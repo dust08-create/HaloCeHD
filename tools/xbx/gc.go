@@ -26,16 +26,17 @@ import (
 // owner log, and a file that is not named by the rule's pattern.
 
 type gcRule struct {
-	Kind    string
-	Folder  string // as written in the table: shots: | agent:SUB | builds:
-	Mode    string // files | dirs | rotate | tags | tagdirs
-	Pattern string
-	Max     int64         // byte cap (0 = none)
-	Age     time.Duration // age cap (0 = none)
-	Keep    int           // newest N units are never deleted (rotate: copies kept)
-	After   []string      // commands that run this kind when they finish
-	Dir     string        // resolved folder
-	SymsDir string        // builds rule: a build is only deleted when this folder holds its symbols
+	Kind     string
+	Folder   string // as written in the table: shots: | agent:SUB | builds:
+	Mode     string // files | dirs | rotate | tags | tagdirs
+	Pattern  string
+	Max      int64           // byte cap (0 = none)
+	Age      time.Duration   // age cap (0 = none)
+	Keep     int             // newest N units are never deleted (rotate: copies kept)
+	After    []string        // commands that run this kind when they finish
+	Dir      string          // resolved folder
+	SymsDir  string          // builds rule: a deployed build's symbols are copied here before it is deleted
+	Deployed map[string]bool // tags that were ever on the console
 }
 
 // gcRename is os.Rename; a test replaces it to make a rename fail.
@@ -54,18 +55,57 @@ func hasKeepDir(p string) bool {
 	return found
 }
 
-// symsHave says whether dir/<tag>/ holds a symbol file.
-func symsHave(dir, tag string) bool {
-	ents, err := os.ReadDir(filepath.Join(dir, tag))
-	if err != nil {
-		return false
-	}
-	for _, e := range ents {
-		if !e.IsDir() {
-			return true
+// keepBuildSyms copies the build's .nm and .map to dir/<tag>/<tag>.* unless that copy exists (the
+// copy made at deploy is the one that matches the console, so it is never replaced). A deployed
+// build with neither file has nothing to keep.
+func keepBuildSyms(dir string, u gcUnit) error {
+	d := filepath.Join(dir, u.Name)
+	for _, ext := range []string{".nm", ".map"} {
+		src := ""
+		for _, p := range u.Paths {
+			if filepath.Base(p) == u.Name+ext {
+				src = p
+			}
+		}
+		if src == "" || exists(filepath.Join(d, u.Name+ext)) {
+			continue
+		}
+		b, err := os.ReadFile(src)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(d, u.Name+ext), b, 0o644); err != nil {
+			return err
+		}
+		if fi, err := os.Stat(src); err == nil { // keep the build's age: the syms rule orders by it
+			os.Chtimes(filepath.Join(d, u.Name+ext), fi.ModTime(), fi.ModTime())
 		}
 	}
-	return false
+	return nil
+}
+
+// gcDeployedTags: every tag this tool ever put on the console (xbx_images.json, console tags).
+func gcDeployedTags() map[string]bool {
+	p := map[string]bool{}
+	a, err := agentDir()
+	if err != nil {
+		return p
+	}
+	m := map[string]imageEntry{}
+	if b, err := os.ReadFile(filepath.Join(a, "xbx_images.json")); err == nil {
+		json.Unmarshal(b, &m)
+	}
+	for _, e := range m {
+		p[e.Tag] = true
+	}
+	for _, ct := range loadConsoleTags() {
+		p[ct.Tag], p[ct.FileTag] = true, true
+	}
+	delete(p, "")
+	return p
 }
 
 // gcUnit is one thing that is deleted whole: a file, a folder, or every file of a build tag.
@@ -509,9 +549,13 @@ func gcRunRule(rule gcRule, roots []string, now time.Time, protected map[string]
 			res.Notes = append(res.Notes, "not deleted (holds a keep/ folder): "+u.Name)
 			continue
 		}
-		if rule.Mode == "tags" && rule.SymsDir != "" && !symsHave(rule.SymsDir, u.Name) {
-			res.Notes = append(res.Notes, "not deleted (agent/syms has no symbols for it): "+u.Name)
-			continue
+		if rule.Mode == "tags" && rule.SymsDir != "" && rule.Deployed[u.Name] && !dry {
+			// a build that was ever on the console: its symbols are kept before the build goes
+			if err := keepBuildSyms(rule.SymsDir, u); err != nil {
+				res.Failed++
+				res.Notes = append(res.Notes, "not deleted (symbols could not be kept: "+err.Error()+"): "+u.Name)
+				continue
+			}
 		}
 		if !dry {
 			for _, p := range u.Paths {
@@ -600,6 +644,7 @@ func gcAll(rules []gcRule, only string, dry bool, now time.Time) []GCResult {
 		if r.Mode == "tags" {
 			if a, err := agentDir(); err == nil {
 				r.SymsDir = filepath.Join(a, "syms")
+				r.Deployed = gcDeployedTags()
 			}
 		}
 		res := gcRunRule(r, roots, now, prot, dry)

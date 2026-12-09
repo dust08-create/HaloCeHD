@@ -431,12 +431,21 @@ func TestGCConsoleTagsAndSymsGuardTheBuilds(t *testing.T) {
 		}
 	}
 	syms := filepath.Join(root, "agent", "syms")
-	gcWrite(t, filepath.Join(syms, "t1pta2", "t1pta2.nm"), 5, 0) // only pta2 has symbols
-	r := gcRule{Kind: "builds", Mode: "tags", Pattern: "*", Dir: d, Keep: 1, SymsDir: syms}
+	r := gcRule{Kind: "builds", Mode: "tags", Pattern: "*", Dir: d, Keep: 1, SymsDir: syms, Deployed: map[string]bool{"t1pta2": true}}
+	// keep 1 per flavour: pta4 (newest) stays, pta1 is on the console; pta2 (was deployed) and pta3 (never) go
+	if res := gcRunRule(r, gcRoots(), gcNow, p, true); res.UnitsFreed != 2 || exists(filepath.Join(syms, "t1pta2")) || !exists(filepath.Join(d, "t1pta2.xbe")) {
+		t.Fatalf("dry run copied or deleted: %+v", res)
+	}
 	res := gcRunRule(r, gcRoots(), gcNow, p, false)
-	// keep 1 per flavour: pta4 (newest) stays, pta1 is on the console; pta2 goes (has symbols); pta3 has none
-	if exists(filepath.Join(d, "t1pta2.xbe")) || !exists(filepath.Join(d, "t1pta3.xbe")) || !exists(filepath.Join(d, "t1pta1.xbe")) || !exists(filepath.Join(d, "t1pta4.xbe")) || res.UnitsFreed != 1 {
+	if exists(filepath.Join(d, "t1pta2.xbe")) || exists(filepath.Join(d, "t1pta3.xbe")) || !exists(filepath.Join(d, "t1pta1.xbe")) || !exists(filepath.Join(d, "t1pta4.xbe")) || res.UnitsFreed != 2 {
 		t.Fatalf("builds: %+v %q", res, names(d))
+	}
+	// the deployed build's symbols were copied first, with the build's age; the never-deployed one has none
+	if !exists(filepath.Join(syms, "t1pta2", "t1pta2.nm")) || exists(filepath.Join(syms, "t1pta3")) {
+		t.Fatalf("syms: %q", names(syms))
+	}
+	if fi, _ := os.Stat(filepath.Join(syms, "t1pta2", "t1pta2.nm")); fi == nil || !fi.ModTime().Before(gcNow) {
+		t.Fatal("the copy lost the build's age")
 	}
 }
 
