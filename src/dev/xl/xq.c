@@ -283,7 +283,7 @@ XLF static u32 xq_job_step(void)
             xq_attract(1);                                                           /* a load from the ui map is bounced by the attract timer */
             for (i = 0; i < 63u && map[i]; i++) telem_map_req[i] = map[i];
             telem_map_req[i] = 0; telem_map_go = 1;
-            xq_oldeq = xq_map_eq(map); xq_tk0 = tl_ticks(); xq_t0 = xq_tr = ms; xq_pr = telem_presents; xq_nret = 0; xq_ph = 1;
+            xq_oldeq = xq_map_eq(map); xq_tk0 = tl_ticks(); xq_t0 = xq_tr = ms; xq_pr = tl_ticks(); xq_nret = 0; xq_ph = 1;
             return 1;
         }
         xq_ph = 3;
@@ -292,8 +292,8 @@ XLF static u32 xq_job_step(void)
         if (telem_map_go) return 0;                                                  /* the asm has not taken the request yet */
         if (xq_oldeq ? tl_ticks() < xq_tk0 : xq_map_eq(map)) { xq_ph = 2; xq_t0 = ms; }
         else if (ms - xq_t0 > 20000u) { xq_done(XQ_R_MAPTO, 0); return 1; }
-        else if (xq_nret < 3u && ms - xq_tr > 2000u && telem_presents - xq_pr >= 30u) {   /* the request was taken but nothing loaded after ~2 s of moving Presents (map_name bounced while the attract video played): ask again, up to 3 times (#631 review L3) */
-            xq_nret++; xq_tr = ms; xq_pr = telem_presents; telem_map_go = 1; return 1;
+        else if (xq_nret < 3u && ms - xq_tr > 2000u && tl_ticks() - xq_pr >= 60u) {   /* the request was taken but nothing loaded after ~2 s and 60 game ticks of the OLD level still running (a load that has started stops the ticks: re-asking then hung the console on hardware 12-09; map_name bounced while the attract video played): ask again, up to 3 times (#631 review L3) */
+            xq_nret++; xq_tr = ms; xq_pr = tl_ticks(); telem_map_go = 1; return 1;
         }
         else return 0;
     }
