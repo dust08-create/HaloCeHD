@@ -47,9 +47,14 @@
 #define XL_E_OP     0x12u
 #define XL_E_BIG    0x20u
 
+/* #631 (S6): one frame-queue entry (xq.c has the kinds and the rules): applies on the game thread at the first Present >= frame */
+#define XQ_N 64u
+#define XQ_D 104u
+struct xq_e { u32 frame, id, seq, b; u16 a; u8 kind, fl, used, dlen; u16 pad; u8 d[XQ_D]; };
+
 struct xl_cent { u32 seq; u16 len; u16 pad; u8 d[XL_CMAX]; };
 struct xl_sess { u32 id; u32 last; u8 act, pad[3]; struct xl_cent c[XL_NC]; };
-struct xl_mem { u8 tx[XL_TXN * XL_TXSZ]; struct xl_sess s[XL_NSESS]; u8 rb[XL_TXSZ]; };
+struct xl_mem { u8 tx[XL_TXN * XL_TXSZ]; struct xl_sess s[XL_NSESS]; u8 rb[XL_TXSZ]; struct xq_e q[XQ_N]; };
 
 XLD static struct xl_mem *xl_m;
 XLD u32 xl_ret = XL_HOOK_VA + 6u;             /* where the stub resumes the stock ip_input (read by the naked stub) */
@@ -65,8 +70,8 @@ XLD static xl_valid_t xl_valid;
 static const u8 xl_stock[7] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C, 0x57 };
 /* read-only ranges of the image (what a plain poke refuses): tl_ro's four ranges */
 static const u32 xl_ro[8] = { TL_TEXT_LO, TL_TEXT_HI, TL_LIB_LO, TL_LIB_HI, TL_RDATA_LO, TL_RDATA_HI, TL_DOLBY_LO, TL_DOLBY_HI };
-static const char xl_opnames[] = "\001hello\0\002status\0\003peek\0\004poke\0\005cpoke\0\006reboot\0\007job\0\010poll\0\011jobend\0\012getreq\0\013getdata\0\014putdata\0\015putsync";
-#define XL_NOPS 13u
+static const char xl_opnames[] = "\001hello\0\002status\0\003peek\0\004poke\0\005cpoke\0\006reboot\0\007job\0\010poll\0\011jobend\0\012getreq\0\013getdata\0\014putdata\0\015putsync\0\016queue\0\017qstat\0\020gblk\0\021gdata";
+#define XL_NOPS 17u
 
 XLF static void xl_cpy(void *d, const void *s, u32 n)
 {
@@ -156,6 +161,7 @@ XLF static void xl_arp(void)
     if (!xl_frame(xl_pc_mac, 0, 0, 0x0806u, xl_pc_ip, 0, 1, 0, 0)) xl_cnt[6]++;
 }
 #include "xw.c"                           /* #629: the worker thread and the bulk path (ops 7 .. 13) */
+#include "xq.c"                           /* #631: the frame queue, pads, grab, scene / map load (ops 14 .. 17) */
 
 /* ---- ops: each fills r (the reply payload after the header), returns its length; r[0..3] is the status */
 XLF static u32 xl_op_hello(const u8 *q, u32 n, u8 *r)
@@ -163,7 +169,7 @@ XLF static u32 xl_op_hello(const u8 *q, u32 n, u8 *r)
     u32 i = 0, k;
     (void)q; (void)n;
     *(u32 *)r = 0; *(u32 *)(r + 4) = xl_boot_id; *(u16 *)(r + 8) = (u16)XL_VER; *(u16 *)(r + 10) = (u16)XL_MAXP;
-    *(u32 *)(r + 12) = pf_tsc_us; *(u32 *)(r + 16) = xl_my_ip; *(u32 *)(r + 20) = 1u | (xw_up == 1u ? 2u : 0u);     /* caps bit 0: ARP announce, bit 1: the worker and bulk ops */
+    *(u32 *)(r + 12) = pf_tsc_us; *(u32 *)(r + 16) = xl_my_ip; *(u32 *)(r + 20) = 1u | (xw_up == 1u ? 2u : 0u) | 4u;     /* caps bit 0: ARP announce, bit 1: the worker and bulk ops, bit 2: the frame queue, pads and grab (#631) */
     for (k = 0; k < 24u; k++) r[24 + k] = (tl_src.tag && k < 23u && tl_src.tag[k]) ? (u8)tl_src.tag[k] : 0;   /* build tag, 24 B NUL padded */
     *(u16 *)(r + 48) = XL_NOPS;
     for (k = 0; k < sizeof xl_opnames; k++) r[50 + k] = (u8)xl_opnames[k];            /* {op, name, NUL} x XL_NOPS, the last NUL is the array's */
@@ -184,6 +190,8 @@ XLF static u32 xl_op_status(u8 *r)
     for (k = 0; k < 12u; k++, i += 4u) *(u32 *)(r + i) = xw_cnt[k];
     for (k = 0; k < 6u; k++, i += 4u) *(u32 *)(r + i) = xw_tm[k];
     *(u32 *)(r + i) = (u32)xw_prio; i += 4;                                           /* the worker's previous priority (8 = normal: it now runs at 7) */
+    *(u32 *)(r + i) = xw_fio; i += 4;                                                 /* #631: the worker's file calls in flight (was never read) */
+    i += xq_status(r + i);                                                            /* #631: the frame queue (xq.c) */
     return i;
 }
 XLF static u32 xl_op_peek(const u8 *q, u32 n, u8 *r)
@@ -252,6 +260,7 @@ XLF static u32 xl_op_cpoke(const u8 *q, u32 n, u8 *r)
     if (!l || l > 64u || l > n - 8u) st = 3;
     else if (a < TL_CODE_LO || a >= TL_CODE_HI || l > TL_CODE_HI - a) st = 1;
     else if (a < XL_HOOK_VA + 6u && a + l > XL_HOOK_VA) st = 5;                      /* our own hook site */
+    else if (xl_guard(a, l)) st = 6;                                                 /* our own code pages, the frame pool, the sessions (#631: the same guard as a plain poke; unreachable today, the code range ends below the cave) */
     else if (!xl_readable(a, l)) st = 2;
     if (!st) {
         __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
@@ -297,7 +306,7 @@ XLF static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     s->last = now; s->act = 1;
     due = now - xl_last_arp > xl_us(XL_ARP_US);
     c = &s->c[seq & (XL_NC - 1)];
-    nocache = op == 8u || op >= 10u;                                                /* the bulk data path and the polls are idempotent and always answered afresh */
+    nocache = op == 8u || (op >= 10u && op != 14u);                                 /* the bulk data path and the polls are idempotent and always answered afresh; the queue op (14) is not: its reply cache is what stops a resend from queueing twice (#631) */
     if (!nocache && c->len && c->seq == seq) {                                      /* a resent sequence: the stored reply, nothing executed */
         xl_cnt[2]++; if (op == 1u || due) xl_arp();
         xl_send(c->d, c->len); return;
@@ -321,6 +330,9 @@ XLF static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     case 10: rl = xw_op_getreq(q + XL_HDR, n - XL_HDR, r, session, seq); break;
     case 12: rl = xw_op_putdata(q + XL_HDR, n - XL_HDR); break;
     case 13: rl = xw_op_putsync(q + XL_HDR, n - XL_HDR, r); break;
+    case 14: rl = xq_op_queue(q + XL_HDR, n - XL_HDR, r); break;
+    case 15: rl = xq_op_qstat(q + XL_HDR, n - XL_HDR, r); break;
+    case 16: rl = xq_op_gblk(q + XL_HDR, n - XL_HDR, r, session, seq); break;
     default: *(u32 *)r = XL_E_OP; rl = 4; break;
     }
     if (!rl) return;                                                                /* nothing to say (bulk data in, or every block of a request sent) */
@@ -380,11 +392,12 @@ XLF static void xl_install(void)
 XLD static u32 xl_lastt;
 XLF static void xl_tick(void)
 {
-    u32 i, now, act = 0, gap;
+    u32 i, now, act = 0, gap, t0, ran;
     if (!xl_state) xl_install();
     if (xl_state != 1u) return;
+    t0 = rdtsc32();
     if (!xw_up) xw_start();                                                         /* the worker: memory + thread, once, on the game thread at PASSIVE */
-    now = rdtsc32();
+    now = t0;
     gap = now - xl_lastt; xl_lastt = now;
     if (gap > xl_us(XL_ACT_US)) for (i = 0; i < XL_NSESS; i++) xl_m->s[i].act = 0;   /* a stall of 2 s or more: the 32-bit stamps may have wrapped (3.07 s), so no session is trusted as active; the next request re-arms it (#626 review) */
     for (i = 0; i < XL_NSESS; i++) {
@@ -393,6 +406,8 @@ XLF static void xl_tick(void)
         act |= s->act;
     }
     if (act && now - xl_last_arp > xl_us(XL_ARP_US)) xl_arp();
+    ran = xq_tick();                                                                /* #631: the frame queue, once per Present */
+    xq_time(rdtsc32() - t0, ran);                                                   /* this whole function's cost: idle (nothing applied) and busy (a queue entry ran) */
 }
 #pragma GCC pop_options
 #else

@@ -41,6 +41,7 @@
 #define XW_E_READ    0x49u
 #define XW_E_WRITE   0x4Au
 #define XW_E_CMD     0x4Bu
+#define XW_E_OLD     0xC0F0004Cu          /* (#631, a negative NTSTATUS-shaped value so every caller's r < 0 test takes it) a rename over an existing file failed after the old file was moved aside AND the move back failed: the old file is at <dst>.old (named in the job result) */
 #define XW_MAGF      0x46424C58u          /* 'XLBF' */
 #define XW_MAGE      0x45424C58u          /* 'XLBE' */
 enum { XW_LS = 1, XW_RM, XW_DF, XW_HASH, XW_COPY, XW_RENAME, XW_PUT, XW_GET, XW_MKDIR };
@@ -309,8 +310,10 @@ XLF static s32 xw_rename_over(void *h, const char *dst, u32 n)       /* the open
     r = xw_setinfo(h, &ri, 16, 10);                                                                           /* the new file -> dst */
     if (r < 0) {
         ri.name.len = (u16)n; ri.name.buf = (char *)dst; ri.repl = 0;
-        xw_setinfo(hx, &ri, 16, 10);                                                                          /* back: the old file is dst again */
-    } else xw_unlink(hx);                                                                                     /* done: the old copy goes */
+        if (xw_setinfo(hx, &ri, 16, 10) < 0) {                                                                /* back: the old file is dst again; if that fails the old file stays at <dst>.old: a distinct status, and the job result names it (#631) */
+            xl_cpy(xw->j.res, ob, n + 4u); xw->j.rl = n + 4u; r = (s32)XW_E_OLD;
+        }
+    } else xw_unlink(hx);                                                                                  /* done: the old copy goes */
     xw_close(hx);
     return r;
 }
@@ -367,7 +370,7 @@ XLF static u32 xw_path(char *o, const u8 *nm, u32 n)
         if (c == '/') c = '\\';
         if (c < 0x20u || c > 0x7Eu || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') return 0;
         if (c == '\\') { if (!comp || i + 1u == n) return 0; comp = 0; }
-        else { if (++comp > 42u) return 0; if (comp == 1u && c == '.') return 0; }                  /* no empty part, no leading dot ('.', '..', hidden) */
+        else { if (++comp > 38u) return 0; if (comp == 1u && c == '.') return 0; }                  /* no empty part, no leading dot ('.', '..', hidden); 38 so the .tmp / .old suffix still fits FATX's 42 (#631) */
         o[k++] = (char)c;
     }
     o[k] = 0;
@@ -555,7 +558,7 @@ XLF static u32 xw_rename(struct xw_job *j)
     if (!p1 || !p2) return XW_E_NAME;
     if (xw_prot(a, n1, 0) || xw_prot(b, n2, 1)) return XW_E_PROT;
     if (xw_dirl(dp, p2) > 7u) st = xw_mkdirs(dp, xw_dirl(dp, p2));                  /* (a parent folder that cannot be made shows as the rename error) */
-    if (!st) st = xw_room(dp, p2, 0, 1);                                              /* the target's folder: the 700-entry cap and the 64 MiB floor */
+    if (!st) st = xw_room(dp, p2, 0, 0);                                              /* the target's folder: the 700-entry cap only; a pure rename allocates nothing, so it is exempt from the 64 MiB floor (#631; a new parent folder still meets the floor in xw_mkdirs) */
     if (st) return st;
     r = xw_open(sp, p1, &h, 0x00110000u | (isdir ? 1u : 0u), 1, isdir ? 0x21u : 0x60u, isdir ? 0x10u : 0x80u, 3);
     if (r < 0) return (u32)r;
