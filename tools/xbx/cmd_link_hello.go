@@ -6,19 +6,6 @@ import (
 	"strings"
 )
 
-func (s *Session) symsFor(specs ...string) (symLookup, error) {
-	for _, sp := range specs {
-		if needsSymbols(sp) {
-			t, err := s.Symbols()
-			if err != nil {
-				return nil, err
-			}
-			return tableLookup(t), nil
-		}
-	}
-	return nil, nil
-}
-
 func init() {
 	register(&Cmd{
 		Name:    "link hello",

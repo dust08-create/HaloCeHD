@@ -1,6 +1,5 @@
 key	value	unit	note
 default_timeout_s	20	s	global --timeout default (design: console commands give up after this)
-seat_cap_min	30	min	console time per ticket (D-proc-88)
 seat_ttl_min	20	min	a seat nobody renews expires after this
 log_retries	3	count	xbx.log.tsv append attempts (OneDrive stalls writes)
 log_retry_ms	200	ms	pause between log attempts
@@ -26,3 +25,32 @@ soak_slow_ms	50	ms	status --soak: a command slower than this counts as slow (the
 wait_poll_ms	50	ms	wait: time between polls (20 Hz)
 toggle_verify_ms	2000	ms	toggle: how long to poll the state for the new value (an edge toggle is applied at the next Present)
 toggle_poll_ms	50	ms	toggle: time between state polls
+xl_max_piece	1384	bytes	longest peek piece in one datagram entry; a longer range is split over datagrams
+xl_rehello_max	2	count	"no session" replies answered with a new hello before a call fails
+port_busy_retries	10	count	UDP port still held by the previous xbx command: bind attempts before refusing
+port_busy_ms	100	ms	pause between those bind attempts
+peek_max_len	65536	bytes	peek: refuse a LEN above this (--max-len overrides)
+job_poll_ms	10	ms	bulk: pause between polls of a running console job
+job_busy_ms	50	ms	bulk: pause between submits while the console's one job slot is busy
+job_req_max	1100	bytes	bulk: the longest name list of a job request (the console's request area is 1200 bytes after 16 bytes of header)
+bulk_inflight	96	blocks	get: at most this many blocks asked for and not yet received (HW #629: 128+ overran the console's 128-frame transmit pool)
+bulk_refill	64	blocks	get: ask for more when fewer than this are outstanding
+bulk_req_blocks	32	blocks	get: blocks per request datagram
+bulk_win_init	16	blocks	bulk window (blocks per round): start
+bulk_win_step	4	blocks	bulk window: growth after a clean round
+bulk_win_min	8	blocks	bulk window: floor
+bulk_win_max	256	blocks	bulk window: ceiling (also the put gap bitmap's reach)
+bulk_shrink_pct	75	percent	bulk window after a lossy round (Wi-Fi loss is not congestion: not halved)
+bulk_round_ms	500	ms	get: how long a round waits for its first data before it resends
+bulk_quiet_ms	150	ms	get: how long a round waits after each data block before it resends the rest
+bulk_notready_ms	2	ms	get: pause when the console's worker has not produced the blocks yet
+bulk_sync_ms	1000	ms	put: one sync request gives up after this (counted as a lossy round)
+bulk_idle_ms	5	ms	put: pause of a round with nothing to send (the console's ring is full)
+bulk_stall_s	60	s	bulk: no progress for this long ends the transfer (the console gives up at the same time)
+ram_piece	1384	bytes	ram capture: bytes per peek datagram (the reply must fit 1400 B: 8 + 4 + data)
+ram_inflight	32	count	ram capture: peeks in flight
+deploy_hold_s	6	s	deploy: health hold after the tagged hello: status must keep answering, Presents advance, the boot id stay
+deploy_hold_poll_ms	200	ms	deploy: status poll during the hold
+deploy_boot_s	60	s	deploy / launch: how long to wait for the relaunched console's hello
+deploy_hello_ms	250	ms	deploy / launch: pause between hello attempts while the console reboots
+deploy_job_s	120	s	deploy: command deadline for the put and the hash checks (a deploy is a chain, not one 20 s command)

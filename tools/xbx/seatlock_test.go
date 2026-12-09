@@ -185,3 +185,103 @@ func TestConsoleSecondsSumPerTicketAndCountADuplicateBookingOnce(t *testing.T) {
 		t.Fatalf("got %v", m)
 	}
 }
+
+func TestRenew(t *testing.T) {
+	e, ck := newEnv(t, nil)
+	read := func() *Lock {
+		l, err := e.Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	// another ticket's live lock is left alone
+	if _, err := e.Take(lockFor(e, "a", "700", 0, time.Minute), noBook); err != nil {
+		t.Fatal(err)
+	}
+	before := read().Expires
+	if err := e.Renew("630", time.Hour); err != nil || read().Expires != before {
+		t.Fatalf("another ticket's seat was changed: %v", err)
+	}
+	// our own live lock is extended, and never shortened
+	os.Remove(e.path())
+	e.Take(lockFor(e, "me", "630", 0, 10*time.Minute), noBook)
+	if err := e.Renew("630", 20*time.Minute); err != nil || read().Expires != ck.t.Add(20*time.Minute).Unix() {
+		t.Fatalf("not extended: %v %+v", err, read())
+	}
+	if err := e.Renew("630", time.Minute); err != nil || read().Expires != ck.t.Add(20*time.Minute).Unix() {
+		t.Fatalf("a renew must extend only: %+v", read())
+	}
+	if l := read(); l.Holder != "me" || l.Taken != ck.t.Unix() {
+		t.Fatalf("holder / taken changed: %+v", l)
+	}
+	// a stale lock is not revived
+	ck.t = ck.t.Add(time.Hour)
+	exp := read().Expires
+	if err := e.Renew("630", time.Hour); err != nil || read().Expires != exp {
+		t.Fatalf("a stale seat was revived: %+v", read())
+	}
+	// no lock: nothing is created
+	os.Remove(e.path())
+	if err := e.Renew("630", time.Hour); err != nil || exists(e.path()) {
+		t.Fatal("a renew created a seat")
+	}
+	// no claim file is left behind
+	if m, _ := filepath.Glob(e.path() + ".*"); len(m) != 0 {
+		t.Fatalf("left over: %v", m)
+	}
+}
+
+// A seat that someone takes while a renew is between its read and its write is not overwritten.
+func TestRenewNeverOverwritesANewerSeat(t *testing.T) {
+	e, _ := newEnv(t, nil)
+	e.Take(lockFor(e, "me", "630", 0, 10*time.Minute), noBook)
+	_, raw, _ := e.read()
+	// the steal happens after the renew's read: simulate it by replacing the file, then claiming the old bytes
+	stolen := lockFor(e, "thief", "999", 0, time.Hour)
+	if err := e.rewrite(stolen); err != nil {
+		t.Fatal(err)
+	}
+	if _, won, err := e.claim(raw); err != nil || won {
+		t.Fatalf("a claim of stale bytes must fail: %v %v", won, err)
+	}
+	if l, _ := e.Read(); l == nil || l.Holder != "thief" {
+		t.Fatalf("the newer seat was lost: %+v", l)
+	}
+	// and Renew itself on top of it leaves it alone (other ticket)
+	if err := e.Renew("630", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := e.Read(); l.Holder != "thief" {
+		t.Fatalf("overwritten: %+v", l)
+	}
+}
+
+func TestKeepStopsAtClose(t *testing.T) {
+	e, _ := newEnv(t, nil)
+	e.Take(lockFor(e, "me", "630", 0, time.Minute), noBook)
+	if stop := e.keep("630", time.Minute, 0); stop == nil { // every <= 0: no ticker, no panic
+		t.Fatal("nil stop")
+	} else {
+		stop()
+	}
+	mt := func() time.Time {
+		st, err := os.Stat(e.path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.ModTime()
+	}
+	m0 := mt()
+	stop := e.keep("630", time.Hour, 5*time.Millisecond)
+	time.Sleep(60 * time.Millisecond)
+	if !mt().After(m0) {
+		t.Fatal("the periodic renew did not run")
+	}
+	stop() // waits for the goroutine
+	m1 := mt()
+	time.Sleep(60 * time.Millisecond)
+	if !mt().Equal(m1) {
+		t.Fatal("the renewing goroutine ran after stop")
+	}
+}

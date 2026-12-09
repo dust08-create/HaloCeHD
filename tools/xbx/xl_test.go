@@ -2,204 +2,20 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"net"
-	"sync"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
-
-// fakeXL is a console that speaks the xl wire format over loopback: the hello, status, peek,
-// poke, cpoke and reboot ops, a per-session reply cache (a resent sequence is replayed, not
-// executed again) and optional loss in both directions. The client under test is the real XL.
-type fakeXL struct {
-	conn     *net.UDPConn
-	mu       sync.Mutex
-	mem      []byte // base fakeBase
-	cache    map[[2]uint32][]byte
-	sessions map[uint32]bool
-	execs    atomic.Int64 // ops executed (not replayed)
-	pokes    atomic.Int64
-	rx       atomic.Int64
-	dropReq  func(n int64) bool // drop request number n
-	dropRep  func(n int64) bool // drop reply number n
-	sent     atomic.Int64
-	reboots  atomic.Int64
-	tag      string
-}
-
-const fakeBase = 0x10000
-
-func newFakeXL(t *testing.T) *fakeXL {
-	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: loop})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &fakeXL{conn: c, mem: make([]byte, 0x1000), cache: map[[2]uint32][]byte{}, sessions: map[uint32]bool{}, tag: "tfake"}
-	go f.serve()
-	t.Cleanup(func() { c.Close() })
-	return f
-}
-
-func (f *fakeXL) addr() *net.UDPAddr { return f.conn.LocalAddr().(*net.UDPAddr) }
-
-func (f *fakeXL) inMem(a uint32, l int) bool {
-	return a >= fakeBase && int(a-fakeBase)+l <= len(f.mem) && l >= 0
-}
-
-func (f *fakeXL) serve() {
-	buf := make([]byte, 2048)
-	for {
-		n, from, err := f.conn.ReadFromUDP(buf)
-		if err != nil {
-			return
-		}
-		rn := f.rx.Add(1)
-		if f.dropReq != nil && f.dropReq(rn) {
-			continue
-		}
-		d := append([]byte(nil), buf[:n]...)
-		if n < xlHdr || string(d[:4]) != "XLNK" {
-			continue
-		}
-		op, session, seq := d[5], le32(d, 8), le32(d, 12)
-		f.mu.Lock()
-		rep := f.cache[[2]uint32{session, seq}]
-		if rep == nil {
-			rep = f.handle(op, session, seq, d[xlHdr:])
-			if len(rep) <= 176 {
-				f.cache[[2]uint32{session, seq}] = rep
-			}
-		}
-		f.mu.Unlock()
-		sn := f.sent.Add(1)
-		if f.dropRep != nil && f.dropRep(sn) {
-			continue
-		}
-		f.conn.WriteToUDP(rep, from)
-	}
-}
-
-func (f *fakeXL) handle(op byte, session, seq uint32, q []byte) []byte {
-	f.execs.Add(1)
-	r := make([]byte, 4, 1400)
-	put32 := func(b []byte, v uint32) []byte { return binary.LittleEndian.AppendUint32(b, v) }
-	put16 := func(b []byte, v uint16) []byte { return binary.LittleEndian.AppendUint16(b, v) }
-	reply := func(p []byte) []byte {
-		h := buildPkt(op, session, seq, p)
-		binary.LittleEndian.PutUint16(h[6:], 1)
-		return h
-	}
-	if op == opHello {
-		f.sessions[session] = true
-	} else if !f.sessions[session] {
-		return reply(put32(nil, xlENoSess))
-	}
-	switch op {
-	case opHello:
-		r = put32(r, 0xB007)
-		r = put16(r, 1)
-		r = put16(r, 1400)
-		r = put32(r, 1400)
-		r = append(r, q[:4]...)
-		r = put32(r, 1)
-		tag := make([]byte, 24)
-		copy(tag, f.tag)
-		r = append(r, tag...)
-		names := "\x01hello\x00\x02status\x00\x03peek\x00\x04poke\x00\x05cpoke\x00\x06reboot\x00"
-		r = put16(r, 6)
-		r = append(r, names...)
-		r = put16(r, 4)
-		for _, v := range []uint32{fakeBase + 0x800, fakeBase + 0x900, 0, 0, 0, 0, 0, 0} {
-			r = put32(r, v)
-		}
-	case opStatus:
-		r = put32(r, 100)
-		r = put32(r, 200)
-		r = put32(r, 300)
-		r = put32(r, 1)
-		r = put32(r, 0xB007)
-		m := make([]byte, 32)
-		copy(m, "b30")
-		r = append(r, m...)
-		for i := uint32(0); i < 10; i++ {
-			r = put32(r, 1000+i)
-		}
-	case opPeek:
-		cnt := int(le16(q, 0))
-		r = put16(r, uint16(cnt))
-		r = put16(r, 0)
-		for k := 0; k < cnt; k++ {
-			a, l := le32(q, 4+8*k), int(le16(q, 8+8*k))
-			if f.inMem(a, l) {
-				r = put16(r, 0)
-				r = put16(r, uint16(l))
-				r = append(r, f.mem[a-fakeBase:int(a-fakeBase)+l]...)
-			} else {
-				r = put16(r, 1)
-				r = put16(r, 0)
-			}
-		}
-	case opPoke:
-		cnt := int(le16(q, 0))
-		r = put16(r, uint16(cnt))
-		r = put16(r, 0)
-		o := 4
-		for k := 0; k < cnt; k++ {
-			a, l := le32(q, o), int(le16(q, o+4))
-			d := q[o+8 : o+8+l]
-			o += 8 + l
-			st := uint16(0)
-			switch {
-			case l == 0:
-				st = 3
-			case a < fakeBase+0x900 && a+uint32(l) > fakeBase+0x800:
-				st = 1
-			case !f.inMem(a, l):
-				st = 2
-			default:
-				copy(f.mem[a-fakeBase:], d)
-				f.pokes.Add(1)
-			}
-			r = put16(r, st)
-		}
-		for len(r)%4 != 0 {
-			r = append(r, 0)
-		}
-	case opCpoke:
-		a, l := le32(q, 0), int(le16(q, 4))
-		st := uint32(0)
-		if !f.inMem(a, l) {
-			st = 2
-		} else {
-			copy(f.mem[a-fakeBase:], q[8:8+l])
-		}
-		r = r[:0]
-		r = put32(r, st)
-		r = put16(r, uint16(l))
-		r = put16(r, 0)
-		if st == 0 {
-			r = append(r, f.mem[a-fakeBase:int(a-fakeBase)+l]...)
-		}
-	case opReboot:
-		if string(q[:4]) != "BOOT" || (len(q) >= 8 && le32(q, 4) != 0) {
-			return reply(put32(nil, xlEBad))
-		}
-		f.reboots.Add(1)
-	default:
-		return reply(put32(nil, xlEOp))
-	}
-	return reply(r)
-}
 
 func testXL(t *testing.T, f *fakeXL) *XL {
 	conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := rtoCfg{Init: 40 * time.Millisecond, Min: 10 * time.Millisecond, Max: 200 * time.Millisecond, K: 4}
+	cfg := testRTO(t)
 	x := newXL(conn, loop.To4(), f.addr(), f.addr(), cfg)
 	t.Cleanup(x.Close)
 	return x
@@ -214,7 +30,7 @@ func TestHelloStatusPeekPoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Tag != "tfake" || h.Boot != 0xB007 || len(h.Ops) != 6 || h.Ops[5].Name != "reboot" || len(h.RO) != 4 || h.RO[0].Lo != fakeBase+0x800 {
+	if h.Tag != "tfake" || h.Boot != 0xB007 || len(h.Ops) != 14 || h.Ops[5].Name != "reboot" || h.Ops[12].Name != "putsync" || h.BulkBS != fakeBS || h.BulkRB != fakeRB || len(h.RO) != 4 || h.RO[0].Lo != fakeBase+0x800 {
 		t.Fatalf("hello parsed wrong: %+v", h)
 	}
 	st, _, err := x.Status(dl(2 * time.Second))
@@ -269,10 +85,18 @@ func TestNoSessionRehello(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
-	f.sessions = map[uint32]bool{} // the console forgot us
+	f.sess = map[uint32]*fakeSess{} // the console forgot us
 	f.mu.Unlock()
 	if _, _, err := x.Status(dl(2 * time.Second)); err != nil {
 		t.Fatalf("status after a forgotten session: %v", err)
+	}
+	// and a poke after the console forgot us again executes exactly once (new hello, retry)
+	f.mu.Lock()
+	f.sess = map[uint32]*fakeSess{}
+	f.mu.Unlock()
+	sts, err := x.Poke([]PokeReq{{fakeBase + 8, []byte{7}}}, dl(2*time.Second))
+	if err != nil || sts[0] != 0 || f.pokes.Load() != 1 || f.mem[8] != 7 {
+		t.Fatalf("poke after re-hello: %v %v (executed %d times)", sts, err, f.pokes.Load())
 	}
 }
 
@@ -314,7 +138,7 @@ func TestPlanPeek(t *testing.T) {
 		reqs = append(reqs, PeekReq{uint32(i * 8), 4})
 	}
 	reqs = append(reqs, PeekReq{0x100000, 3000})
-	plan := planPeek(reqs)
+	plan := planPeek(reqs, 1024)
 	total := 0
 	for _, b := range plan {
 		if len(b) > xlMaxEntries {
@@ -332,12 +156,12 @@ func TestPlanPeek(t *testing.T) {
 	if total != 150*4+3000 {
 		t.Fatalf("pieces cover %d bytes", total)
 	}
-	// the long range is cut in pieces of at most xlMaxPiece, contiguous
+	// the long range is cut in pieces of at most 1024, contiguous
 	var last piece
 	for _, b := range plan {
 		for _, p := range b {
 			if p.idx == 150 {
-				if p.n > xlMaxPiece || (last.n != 0 && p.addr != last.addr+uint32(last.n)) {
+				if p.n > 1024 || (last.n != 0 && p.addr != last.addr+uint32(last.n)) {
 					t.Fatalf("bad piece %+v after %+v", p, last)
 				}
 				last = p
@@ -389,7 +213,7 @@ func TestPlanPokeLimits(t *testing.T) {
 }
 
 func TestRTOClamp(t *testing.T) {
-	e := &rttEst{cfg: rtoCfg{Init: 200 * time.Millisecond, Min: 30 * time.Millisecond, Max: 500 * time.Millisecond, K: 4}}
+	e := &rttEst{cfg: rtoCfg{Init: 200 * time.Millisecond, Min: 30 * time.Millisecond, Max: 500 * time.Millisecond, K: 4, MaxPiece: 1024, Rehello: 2}}
 	if e.RTO() != 200*time.Millisecond {
 		t.Fatalf("initial %v", e.RTO())
 	}
@@ -435,5 +259,138 @@ func TestParseHelloShort(t *testing.T) {
 	}
 	if _, err := parseStatus(make([]byte, 40)); err == nil {
 		t.Fatal("a short status must be an error")
+	}
+}
+
+// testRTO is the real timings.tsv with the timers shortened for loopback.
+func testRTO(t *testing.T) rtoCfg {
+	tm, err := loadTimings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadRTOCfg(tm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Init, cfg.Min, cfg.Max = 40*time.Millisecond, 10*time.Millisecond, 200*time.Millisecond
+	return cfg
+}
+
+func testBulkCfg(t *testing.T) bulkCfg {
+	tm, err := loadTimings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadBulkCfg(tm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Round, c.Quiet, c.SyncWait = 120*time.Millisecond, 40*time.Millisecond, 120*time.Millisecond
+	return c
+}
+
+// The op table comes from the hello: an op the console does not list is a clear error, and a
+// protocol version other than ours fails the hello.
+func TestOpTableFromHello(t *testing.T) {
+	f := newFakeXL(t)
+	x := testXL(t, f)
+	if _, err := x.op("peek"); err == nil {
+		t.Fatal("before the hello there is no op table")
+	}
+	if _, _, err := x.Hello(dl(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := x.op("putsync"); err != nil || n != 13 {
+		t.Fatalf("putsync = %d %v", n, err)
+	}
+	if _, err := x.op("frobnicate"); err == nil || !strings.Contains(err.Error(), "has no \"frobnicate\" op") || !strings.Contains(err.Error(), "putsync") {
+		t.Fatalf("a missing op must say what the console has: %v", err)
+	}
+	// an older console that lacks the bulk ops: peek still works, job refuses by name
+	f2 := newFakeXL(t)
+	old := fakeOps
+	fakeOps = fakeOps[:6]
+	defer func() { fakeOps = old }()
+	x2 := testXL(t, f2)
+	if _, _, err := x2.Hello(dl(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := x2.Submit(1, jobLs, 0, 0, []string{""}, testBulkCfg(t), dl(time.Second)); err == nil || !strings.Contains(err.Error(), `no "job" op`) {
+		t.Fatalf("submit on a console without the op: %v", err)
+	}
+}
+
+func TestHelloProtocolMismatch(t *testing.T) {
+	f := newFakeXL(t)
+	x := testXL(t, f)
+	h := f.protoHello(2)
+	_ = h
+	if _, _, err := x.Hello(dl(2 * time.Second)); err == nil || !strings.Contains(err.Error(), "protocol 2") {
+		t.Fatalf("a hello with another protocol must fail clearly: %v", err)
+	}
+}
+
+// Karn: after a resend the backed-off timer stays until a reply to a first send samples again.
+func TestKarnKeepsBackoff(t *testing.T) {
+	e := &rttEst{cfg: rtoCfg{Init: 100 * time.Millisecond, Min: 10 * time.Millisecond, Max: 800 * time.Millisecond, K: 4}}
+	for i := 0; i < 10; i++ {
+		e.sample(5 * time.Millisecond)
+	}
+	fast := e.RTO()
+	e.backoff(400 * time.Millisecond)
+	if got := e.RTO(); got != 400*time.Millisecond {
+		t.Fatalf("after a backoff the timer must stay at 400 ms (was %v), got %v", fast, got)
+	}
+	e.backoff(100 * time.Millisecond) // a smaller one does not lower it
+	if e.RTO() != 400*time.Millisecond {
+		t.Fatalf("backoff lowered: %v", e.RTO())
+	}
+	e.sample(5 * time.Millisecond) // a clean exchange
+	if e.RTO() >= 400*time.Millisecond {
+		t.Fatalf("a clean sample must end the backoff: %v", e.RTO())
+	}
+}
+
+// The command that had to resend leaves the timer backed off for the next one (through the real Do).
+func TestKarnThroughDo(t *testing.T) {
+	f := newFakeXL(t)
+	x := testXL(t, f)
+	if _, _, err := x.Hello(dl(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var drop atomic.Int64
+	drop.Store(1)
+	f.dropReq = func(int64) bool { return drop.Add(-1) >= 0 } // the first send of the next command is lost
+	before := x.RTO()
+	if _, _, err := x.Status(dl(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if after := x.RTO(); after <= before {
+		t.Fatalf("RTO %v before, %v after a resent command: the backoff was thrown away", before, after)
+	}
+}
+
+// A poke that times out in the middle reports the statuses of the datagrams already applied.
+func TestPokePartialOnTimeout(t *testing.T) {
+	f := newFakeXL(t)
+	x := testXL(t, f)
+	if _, _, err := x.Hello(dl(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var reqs []PokeReq
+	for i := 0; i < 100; i++ { // 2 datagrams of 64 + 36 entries
+		reqs = append(reqs, PokeReq{fakeBase + uint32(i), []byte{byte(i + 1)}})
+	}
+	var seen atomic.Int64
+	f.dropReq = func(int64) bool { return seen.Add(1) > 1 } // the second datagram never arrives
+	sts, err := x.Poke(reqs, dl(600*time.Millisecond))
+	if !errors.Is(err, errTimeout) {
+		t.Fatalf("want a timeout, got %v", err)
+	}
+	if len(sts) != 100 || sts[0] != 0 || sts[63] != 0 || sts[64] != pokeUnknown || sts[99] != pokeUnknown {
+		t.Fatalf("statuses %v", sts)
+	}
+	if f.mem[0] != 1 || f.mem[63] != 64 || f.mem[64] != 0 {
+		t.Fatal("the first datagram must be applied and the second not")
 	}
 }
