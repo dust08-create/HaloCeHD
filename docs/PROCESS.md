@@ -50,7 +50,7 @@ Each mechanical gate failure should cost an author one round. In the worktree ro
 - D-proc-67: WSL has 6 of 12 threads and 8 of 16 GB (`.wslconfig`); gate wall time must come down within that.
 - D-proc-23: numpy and Pillow in the PC's Python are approved (reinstall or upgrade needs no new question); any other Windows-side install needs the owner.
 - D-proc-36: code-understanding tools may be installed in WSL for evaluation without asking.
-- D-proc-34: the console-driving tools stay in the repository (`tools/hw.py`, `tools/xbox_agent.py`, `tools/hw_bridge.py`, `tools/agent_supervisor.pyw`, `tools/measure/`); the console is driven only through agent jobs.
+- D-proc-34: the console-driving tools stay in the repository (`tools/hw.py`, `tools/xbox_agent.py`, `tools/hw_bridge.py`, `tools/agent_supervisor.pyw`, `tools/measure/`); the console is driven only through agent jobs. SUPERSEDED by D-proc-142..144 (#624, #634): those tools and the job flow are archived locally, the console is driven only through `xbx`.
 
 ## Usage and scheduling
 

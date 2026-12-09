@@ -24,18 +24,14 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | `tools/seam_progs.toml`, `tools/seam_gen.py`, `tools/seam_count.py` | GEAA programs (`gate seamtab --write` generates src/seam_tab.h; seam_gen.py is the emulator's library) and edge inspection |
 | `tools/occ_proxy.py`, `tools/occ_view.py` | Build/inspect occluder proxies |
 | `tools/crashlog.py`, `tools/bug040_trap.py` | Decode crash/PGRAPH evidence |
-| `tools/telem_parse.py`, `tools/prof_attr.py`, `tools/prof_run.py` | Read telemetry/profiles; capture needs local transport configuration |
+| `tools/xbx` (Go; `xbx help`) | The only console path (D-proc-142..144): seat, link, status, peek/poke, files, deploy, launch, shots, scenes, crash and telemetry capture (`xbx telem`, `xbx crash`). The old hw.py / xbox_agent.py / hw_bridge.py / measure job flow was archived in #634 |
+| `tools/prof_attr.py` | Read profiles from a local image |
 | `tools/fr_log.py`, `tools/fr_view.py` | Read flight-recorder logs |
 | `tools/packet_make.py`, `tools/packet_check.py`, `tools/packet_runner.py` | Prepare, validate and run bounded implementation packets |
 | `tools/aa_eval/selftest.py` | Evaluator self-tests; scoring/temporal/registration helpers are in the same folder |
-| `tools/aa_eval/seam_eval.py`, `tools/aa_eval/seam_step.py`, `tools/aa_eval/seam_sweep.py`, `tools/aa_eval/sweep_console.py`, `tools/aa_eval/hwcap.py` | Retained AA sweep/capture clients; example configurations are in the adjacent examples folder |
-| `tools/hw.py` | Retained transport/simulation helpers still imported by host/emulator tests |
-| `tools/measure/hw_cmds_job.py`, `tools/measure/trap163_job.py` | Retained command/trap jobs; execution needs the external console runtime |
-| `tools/measure/t0d_read.py`, `tools/measure/t0d2_bench.py`, `tools/measure/t0d2_matrix.py`, `tools/measure/t0d2_model.py` | Read/compare T0d counters and replay the measurement model |
+| `tools/aa_eval/seam_eval.py`, `tools/aa_eval/seam_step.py` | Offline AA seam evaluators on files that `xbx` fetched |
 
 Optional image-analysis dependencies are in `tools/aa_eval/requirements-windows.txt`.
-Console/worker bridge installation is local infrastructure. The explicit direct
-profiler fallback requires `H720_AGENT_CMD` to name its external command script. Retained capture and
-transport clients require that environment; splitting pure helpers from transport
-is later work. Generated-map completion is a separate job. See
+The console is reached only through `xbx`; there is no bridge, job file or token any more.
+Generated-map completion is a separate job. See
 [context tools](ctx/README.md) for retrieval behavior and limitations.

@@ -215,26 +215,6 @@ crash_filter:
     call    put_mod_state
     ; breadcrumbs
     call    put_breadcrumbs
-%ifdef TELEM
-    pushad                                ; the report to the PC first (the file write can hang)
-    mov     eax, edi
-    sub     eax, [g_crash_buf]
-    push    eax
-    push    dword [g_crash_buf]
-    call    OCC_telem_crash_send
-    add     esp, 8
-%ifndef PTAGENT                               ; (agent build: report first, but relaunch only AFTER the crash
-    cmp     byte [OCC_telem_pc_mac_ok], 0     ; folder / flush / screenshot / crash.log below, so the evidence is on disk)
-    je      .nopc                             ; the PC has the report -> relaunch now (the file write
-    call    OCC_telem_relaunch_arm            ; below has hung before); else write the file first
-    test    eax, eax
-    jz      .nopc
-    HOOK_EXIT crash_filter
-    jmp     telem_kexec
-.nopc:
-%endif
-    popad
-%endif
 %ifdef PLAYTEST
     cmp     dword [OCC_fx_busy], 0        ; the same skip rule as the log: a mod file call in flight -> no folder (a kernel-range fault still
     jne     .wr                           ; writes crash.txt + state.txt; only its screenshot is skipped, )

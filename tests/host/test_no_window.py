@@ -22,7 +22,6 @@ WSL_SIDE = {
     'packet_runner.py': '`chunk` re-runs itself per packet and passes the caller console through (a hidden console would swallow the output)',
     'packet_check.py': 'clang syntax check of work packets; Linux toolchain, WSL only',
     'packet_make.py': 'makes work packets from the WSL checkout (git, clang)',
-    'measure/sim/gov_sim.py': 'gcc-built host simulation; Linux only',
     're/re.py': 'runs the gate binary (gate/target/release/gate[.exe]) and passes the caller console through',
 }
 

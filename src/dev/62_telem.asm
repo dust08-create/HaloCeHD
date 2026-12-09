@@ -658,8 +658,6 @@ tl_udpin:
     jne     .stock
     cmp     dword [eax + 8], 0x4D4C5448       ; 'HTLM'
     jne     .dl
-    cmp     byte [eax + 12], 'E'              ; emergency channel: answered here, in the DPC
-    je      .em
     push    ecx
     mov     ecx, [edx + 12]
     cmp     ecx, [OCC_telem_my_ip]            ; never learn ourselves
@@ -675,39 +673,6 @@ tl_udpin:
     DEV_END tl_udpin_dev
     HOOK_EXIT tl_udpin
     jmp 0x1B25C9
-.em:pushad                                    ; (DPC: never touch occ_xmm - the game thread may be inside it)
-    mov     ebp, esp
-    sub     esp, 128
-    and     esp, -16
-    movups  [esp], xmm0
-    movups  [esp + 16], xmm1
-    movups  [esp + 32], xmm2
-    movups  [esp + 48], xmm3
-    movups  [esp + 64], xmm4
-    movups  [esp + 80], xmm5
-    movups  [esp + 96], xmm6
-    movups  [esp + 112], xmm7
-    movzx   ecx, word [eax + 4]               ; UDP length (network order)
-    xchg    cl, ch
-    sub     ecx, 8
-    lea     edx, [eax + 8]
-    push    ecx
-    push    edx
-    call    OCC_telem_dpc_cmd
-    add     esp, 8
-    movups  xmm0, [esp]
-    movups  xmm1, [esp + 16]
-    movups  xmm2, [esp + 32]
-    movups  xmm3, [esp + 48]
-    movups  xmm4, [esp + 64]
-    movups  xmm5, [esp + 80]
-    movups  xmm6, [esp + 96]
-    movups  xmm7, [esp + 112]
-    mov     esp, ebp
-    popad
-    DEV_END tl_udpin_dev
-    HOOK_EXIT tl_udpin
-    jmp     0x1B25DA                          ; consumed (udp_input's exit)
 .stock:
     test    cl, 2                             ; displaced: test cl,2 / jnz deliver
     jnz     .dl

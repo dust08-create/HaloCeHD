@@ -91,9 +91,10 @@ func readCrashReports(data []byte) []CrashReport {
 }
 
 var (
-	hexWord  = regexp.MustCompile(`\b[0-9A-Fa-f]{8}\b`)
-	keyHex   = regexp.MustCompile(`\b([A-Za-z_][A-Za-z_0-9.]*)=([0-9A-Fa-f]{8})\b`)
-	buildTag = regexp.MustCompile(`(?:\bbuild[ =])(\S+)`)
+	hexWord = regexp.MustCompile(`\b[0-9A-Fa-f]{8}\b`)
+	keyHex  = regexp.MustCompile(`\b([A-Za-z_][A-Za-z_0-9.]*)=([0-9A-Fa-f]{8})\b`)
+	// the tag becomes a file name (builds/<tag>.nm): only [A-Za-z0-9._-], so a report cannot name a path (#634 F5)
+	buildTag = regexp.MustCompile(`(?:\bbuild[ =])([A-Za-z0-9._-]+)`)
 )
 
 const captureMagic = "BUG040 CAPTURE1\n"
@@ -102,8 +103,8 @@ var captureRegs = []string{"edi", "esi", "ebx", "edx", "ecx", "eax", "ebp", "eip
 
 // reportTag reads the build tag out of a report's text.
 func reportTag(text string) string {
-	if m := buildTag.FindStringSubmatch(text); m != nil {
-		return strings.TrimRight(m[1], ")")
+	if m := buildTag.FindStringSubmatch(text); m != nil && validTag.MatchString(m[1]) { // not ".." or "." (a path part)
+		return m[1]
 	}
 	return ""
 }
@@ -155,6 +156,13 @@ func decodeCrash(body []byte, t *SymTab) DecodedCrash {
 		text = string(body[256:])
 		if b[7] != 0 && b[6] <= 256 && b[11] <= 16 {
 			var parts []string
+			// b[9] counts the stack words that look like a trap context (src/dev/telem.c tl_fcapture): one is a
+			// fair read, several mean the first one is only a candidate, never an unwind (#634 F6)
+			label, why := "saved context: ", "eip of the saved trap context"
+			if b[9] > 1 {
+				label = fmt.Sprintf("saved context candidate (first of %d matches): ", b[9])
+				why = fmt.Sprintf("eip of the first of %d saved-context candidates", b[9])
+			}
 			for i, n := range captureRegs {
 				v := b[12+i]
 				if s := codeSym(t, v); s != "" {
@@ -163,10 +171,10 @@ func decodeCrash(body []byte, t *SymTab) DecodedCrash {
 					parts = append(parts, fmt.Sprintf("%s=%08x", n, v))
 				}
 				if n == "eip" && site == 0 && codeSym(t, v) != "" {
-					site, siteWhy = v, "eip of the saved trap context"
+					site, siteWhy = v, why
 				}
 			}
-			pre = append(pre, "saved context: "+strings.Join(parts, " "))
+			pre = append(pre, label+strings.Join(parts, " "))
 		}
 	}
 	if k := strings.Index(text, "HANG REC v1 "); k >= 0 {

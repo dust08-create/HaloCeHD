@@ -136,8 +136,7 @@
     "tools/ctx/*",
     "tools/re/*",
     "tools/re/doom3/*",
-    "tools/aa_eval/*",
-    "tools/measure/*"
+    "tools/aa_eval/*"
   ],
   "gate": [
     "gate/*"

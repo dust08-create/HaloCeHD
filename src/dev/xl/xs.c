@@ -15,8 +15,8 @@
  *   20 spull  {u16 idx, u16 maxb, u32 cursor} -> {status, u16 idx, u16 count, u32 first, u32 next, u32 head, u32 lost, u16 recsz, u8 kind, u8 0, u32 presents, count x record}
  *             first = the cursor of the first batch actually read (>= the asked one: it moves up when batches fell off), next = where to ask next.
  * The DPC runs on the one CPU: the game thread is never in the middle of a ring write while this runs, except one interrupted at its flush; the oldest batch of a full ring is
- * left out for that, and each batch's own header is checked against its number. A pull marks the capture as seen by a client (tl_client_seen_this_capture), so a capture stop does
- * not also write the ring to D:\telemNNNN.bin (the old PC receiver's rule).
+ * left out for that, and each batch's own header is checked against its number. A RING pull (not a counter or snapshot pull, #634 F2) marks the capture as seen by a client
+ * (tl_client_seen_this_capture), so a capture stop does not also write the ring to D:\telemNNNN.bin.
  * Types of a field: 1 u8, 2 u16, 3 u32, 4 s32, 5 f32, 6 char text (size bytes, NUL padded); size > the type's width = an array of them. */
 #define XT_U8   1
 #define XT_U16  2
@@ -42,6 +42,8 @@ XLD u32 xs_pulls, xs_pcyc, xs_pmax;                    /* spull requests served,
 XLD u32 xs_wn[2], xs_wsum[2], xs_wmax[2], xs_wlast;    /* telem_frame as a whole, by capture off / on: calls, cycles, worst; the last one */
 XLD u32 xs_rn, xs_rsum, xs_rmax;                       /* the record writes alone (capture on): Presents, cycles, worst (a flush and the first allocation show here) */
 #define XC(nm, v) { nm, &(v), (u8)sizeof(v) },
+/* #634 F1: a u64 counter is two u32 rows, name_lo and name_hi (a single 4-byte read of a cycle sum wraps in ~3 s at 1.4 GHz); little endian: the low word is first */
+#define XC64(nm, v) { nm "_lo", &(v), 4 }, { nm "_hi", (const volatile u8 *)&(v) + 4, 4 },
 static const struct xs_c xs_ct[] = {
     XC("presents", telem_presents) XC("frame_seq", tl_fseq)
     XC("telem.on", telem_on) XC("telem.on_last", telem_on_last) XC("ring.head", telem_ring_head) XC("ring.n", telem_ring_n) XC("ring.bseq", tl_bseq)
@@ -53,7 +55,7 @@ static const struct xs_c xs_ct[] = {
     XC("xw.last_st", xw_cnt[10]) XC("xw.loops", xw_cnt[11]) XC("xw.fio", xw_fio)
     XC("xq.queued", xq_stat[0]) XC("xq.full", xq_stat[1]) XC("xq.dupid", xq_stat[2]) XC("xq.applied", xq_stat[3]) XC("xq.pads", xq_stat[4])
     XC("xq.shots", xq_stat[5]) XC("xq.scenes", xq_stat[6]) XC("xq.maps", xq_stat[7]) XC("xq.pokes", xq_stat[8]) XC("xq.flushes", xq_stat[9])
-    XC("xq.idle_n", xq_cntidle) XC("xq.busy_n", xq_cntbusy) XC("xq.busy_max", xq_busymax) XC("xq.idle_cyc", xq_cycidle) XC("xq.busy_cyc", xq_cycbusy)
+    XC("xq.idle_n", xq_cntidle) XC("xq.busy_n", xq_cntbusy) XC("xq.busy_max", xq_busymax) XC64("xq.idle_cyc", xq_cycidle) XC64("xq.busy_cyc", xq_cycbusy)
     XC("hg.beat", hg_beat) XC("hg.ints", hg_ints) XC("hg.fired", hg_fired) XC("hg.idle", hg_idle) XC("hg.limit", hg_limit) XC("hg.drop", hg_drop)
     XC("hg.tries", hg_tries) XC("hg.seq", hg_seq) XC("hg.stage", hg_stage) XC("hg.prev", hg_prev) XC("bg.on", bg_on) XC("bg.st", bg_st)
     XC("crash.relaunches", telem_relaunches) XC("crash.kbc_state", telem_kbc_state) XC("crash.kbc_n", telem_kbc_n) XC("crash.fatal_n", telem_fatal_n)
@@ -150,10 +152,12 @@ XLF static u32 xs_ring(const struct xs_s *s, u32 cursor, u32 maxb, u8 *d, u32 ca
 {
     const struct tl_batch *ring = tl_ring; u32 h, n, avail, newest, oldest, b, cnt = 0, per = s->recsz, i;
     *lost = 0;
-    if (!ring) { *first = *next = *head = tl_bseq; return 0; }                  /* nothing held: the cursor snaps to where the next batch will be */
+    /* #634 F4: the ring holds nothing (never allocated, or a capture restart emptied it: tl_bseq goes on counting across a restart): the cursor snaps to where the next
+     * batch will be, and the batches the PC had not pulled before that are lost (a cursor ahead of tl_bseq = another boot: nothing is counted) */
+    if (!ring) { if ((s32)(tl_bseq - cursor) > 0) *lost = tl_bseq - cursor; *first = *next = *head = tl_bseq; return 0; }
     h = telem_ring_head; n = telem_ring_n;
     __asm__ volatile("" ::: "memory");
-    if (!n || h >= TL_RING) { *first = *next = *head = tl_bseq; return 0; }
+    if (!n || h >= TL_RING) { if ((s32)(tl_bseq - cursor) > 0) *lost = tl_bseq - cursor; *first = *next = *head = tl_bseq; return 0; }
     newest = ring[(h + TL_RING - 1u) % TL_RING].bseq;
     avail = n >= TL_RING ? TL_RING - 1u : n;                                   /* a full ring: the oldest slot may be the one the game thread is writing */
     oldest = newest - (avail - 1u);
@@ -182,7 +186,7 @@ XLF static u32 xl_op_spull(const u8 *q, u32 n, u8 *r)
     if (idx >= XS_N) { *(u32 *)r = XS_E_IDX; *(u32 *)(r + 4) = XS_N; return 8u; }
     s = &xs_tab[idx]; rs = xs_recsz(s);
     if (!rs || rs > XS_CAP) return *(u32 *)r = XL_E_BIG, 4u;
-    tl_client_seen_this_capture = 1;
+    if (s->kind == XK_RING) tl_client_seen_this_capture = 1;                   /* #634 F2: only a ring pull consumes the capture (a counter or snapshot pull does not) */
     first = next = head = telem_presents;
     if (s->kind == XK_RING) cnt = xs_ring(s, cursor, maxb ? maxb : 2u, r + XS_HDR, XS_CAP, &first, &next, &head, &lost);
     else {

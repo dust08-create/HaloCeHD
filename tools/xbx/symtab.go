@@ -23,6 +23,9 @@ type Sym struct {
 
 var mapLine = regexp.MustCompile(`^([0-9A-Fa-f]{8})\s+(\S+)\s*$`)
 
+// validTag is every build tag that may become a file name under builds/ or agent/syms/.
+var validTag = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+
 // parseNM reads `nm` output: "003d2000 t slw_nop".
 func parseNM(sc *bufio.Scanner) []Sym {
 	var out []Sym
@@ -182,6 +185,9 @@ func loadSymTab(tag string) (*SymTab, error) {
 		if tag, err = newestTag(bd); err != nil {
 			return nil, err
 		}
+	}
+	if !validTag.MatchString(tag) { // the tag is joined into builds/<tag>.nm: never a path (#634 F5)
+		return nil, fmt.Errorf("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag)
 	}
 	t := &SymTab{Tag: tag}
 	got := 0

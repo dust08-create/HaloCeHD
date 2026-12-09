@@ -8,7 +8,7 @@ An ID names the owner decision a rule comes from.
 - Cached artifacts are written only at load/pause; failed validation rebuilds an item rather than disabling it for the session. [no check yet]
 - Precompute and cache within the memory budget, targeting 64 MB; measure CPU/GPU trade-offs before acceptance. [no check yet]
 - Measure costs at runtime across supported clocks; stock hardware is the floor and faster hardware converts headroom into quality. [no check yet]
-- Validate performance at emulated stock CPU (g_slow_pm 1910), across CPU-bound and GPU-bound scenes and a 60 fps target with headroom, plus at least one overclocked configuration. [check: hardware profile job, tools/measure/stock_profile.py]
+- Validate performance at emulated stock CPU (g_slow_pm 1910), across CPU-bound and GPU-bound scenes and a 60 fps target with headroom, plus at least one overclocked configuration. [check: hardware profile through `xbx telem`; the old tools/measure/stock_profile.py job was archived in #634]
 - Verify changes to rendered output on hardware with inspected captures and performance evidence before merge. [no check yet]
 - Every GPU-state mutation uses gown_begin/end and exact touched classes; raw pushes use gown_report/rawok, never inside D3D draws; regions do not nest, D3D calls do not enter push groups, Clear rects clamp, and generation bumps invalidate replay. [no check yet]
 - Add every new GPU path to the GPU ownership inventory and validate CHECK mode on hardware. [no check yet]

@@ -1,1 +1,0 @@
-{"owner": "pm", "script": "tools/measure/hw_cmds_job.py", "args": ["state", ";;", "peek", "0x11000", "4"]}

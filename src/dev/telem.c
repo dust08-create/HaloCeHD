@@ -271,12 +271,7 @@ static void tl_flush_batch(void)
         telem_ring_head = (telem_ring_head + 1u) % TL_RING;
         if (telem_ring_n < TL_RING) telem_ring_n++;
     }
-    if (tl_sock != -1 && tl_client.family) {
-        struct ws_sockaddr_in to = tl_client; to.addr = 0xFFFFFFFFu;   /* broadcast: XNet cannot build a unicast frame (no ARP) */
-        to.port = (u16)((TL_PORT >> 8) | (TL_PORT << 8));              /* 255.255.255.255:7720 = the PC receiver's socket */
-        s32 r = tl_raw_send(&tl_cur, 16 + tl_cur.n * 64); (void)to;
-        if (r < 0) { telem_stat[3]++; telem_stat[2] = 0x40000u; } else telem_stat[0]++;
-    }
+    telem_stat[0]++;                      /* #634: batches made; they are no longer pushed to the PC over 7720 (xbx telem pulls them, xs.c) */
     tl_cur.n = 0;
 }
 static void *tl_rec(void)
@@ -293,7 +288,6 @@ static void tl_event(u8 ev, u8 a, u8 b, u32 v0, u32 v1, const char *text)
     if (text) { u32 i = 0; while (text[i] && i < 47) { e->text[i] = text[i]; i++; } }
 }
 
-static u8 *tl_rep;                        /* peek / poke reply buffer (9 + 1024, title heap, on first use) */
 static u32 tl_retry;
 /* (no console beacon: XNet refuses broadcast without SO_BROADCAST and setsockopt is not linked into Halo -
  *  Hardware: W5:10013. Discovery is PC -> console by unicast hello.) */
@@ -313,17 +307,12 @@ static void tl_socket_open(void)
     tl_event(6, 1, 0, (u32)tl_sock, telem_stat[2], "socket open");
 }
 
-/* PC -> console packets: 'HTLM' + kind. H hello. C command: u8 cmd, u8 pad[3], u32 val.
- *   cmd 1 slow factor per mille (1000 = off, 1910 = stock 733 on a 1.4 GHz), 2 toggle A/B slot val (0-3),
- *   3 capture (val 0/1), 4 set A/B slot (val = slot | on << 8). P ping -> console replies 'HTLM' 'p' + telem_stat. */
-static void tl_upload(u8 *buf, s32 n, struct ws_sockaddr_in *to);
+/* PC -> console packets on UDP 7720: 'HTLM' + kind. H hello, P ping -> the console replies 'HTLM' 'p' + telem_stat (xbx link probe).
+ * #634: nothing else is read from this port any more; the commands are xl ops (src/dev/xl, UDP 7721). The control words they used to set
+ * (telem_on, telem_hang_req, dk_req, tl_crash_test, telem_mbench_va, telem_autorecover ...) stay pokeable by symbol (xbx poke). */
 static void tl_launch_prep(const char *name);
 extern u32 dk_req;                         /* disk_sim.c (#258): the slow-disk mode request, mode + 1 */
 static void tl_pong(struct ws_sockaddr_in *to);
-static void tl_get(u8 *buf, s32 n);
-static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to);
-static void tl_dir(u8 *buf, s32 n, struct ws_sockaddr_in *to);
-static void tl_rm(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static u32 tl_readable(u32 addr, u32 len);
 static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to);
 /* ---- Code poke. The stock image's code is read-only: .text VA 0x11000..0x180E40 (XBE flags 0x16 = executable, not writable) and
@@ -350,25 +339,6 @@ static u32 tl_ro(u32 a, u32 l)                /* [a, a + l) touches a read-only 
     return tl_overlaps(a, l, TL_TEXT_LO, TL_TEXT_HI) || tl_overlaps(a, l, TL_LIB_LO, TL_LIB_HI) ||
            tl_overlaps(a, l, TL_RDATA_LO, TL_RDATA_HI) || tl_overlaps(a, l, TL_DOLBY_LO, TL_DOLBY_HI);
 }
-static void tl_codepoke(u8 *buf, s32 n, struct ws_sockaddr_in *from)
-{
-    u32 addr = *(u32 *)(buf + 5), len = *(u32 *)(buf + 9), st = 0, i, cr0, fl;
-    volatile u8 *p = (volatile u8 *)addr;
-    if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
-    if (!tl_rep) return;
-    if (!len || len > 51u || len > (u32)n - 13u) st = 3;
-    else if (addr < TL_CODE_LO || addr >= TL_CODE_HI || len > TL_CODE_HI - addr) st = 1;   /* the end is computed without u32 overflow */
-    else if (!tl_readable(addr, len)) st = 2;
-    if (!st) {
-        __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
-        __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-        for (i = 0; i < len; i++) p[i] = buf[13 + i];
-        __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
-        for (i = 0; i < len; i++) { tl_rep[10 + i] = p[i]; if (p[i] != buf[13 + i]) st = 4; }
-    }
-    *(u32 *)tl_rep = TL_MAGIC; tl_rep[4] = 'k'; *(u32 *)(tl_rep + 5) = addr; tl_rep[9] = (u8)st;
-    tl_send(tl_rep, 10u + ((st == 0 || st == 4) ? len : 0u), from);
-}
 static void tl_poll(void)
 {
     u8 sbuf[64], *buf = tl_rx ? tl_rx : sbuf; s32 bufn = tl_rx ? TL_RXN : (s32)sizeof sbuf;
@@ -392,89 +362,11 @@ static void tl_poll(void)
         }
         from.addr = 0xFFFFFFFFu;                  /* XNet has no ARP: only broadcast frames can be sent */
         from.port = (u16)((TL_PORT >> 8) | (TL_PORT << 8));   /* to the PC's fixed receive port (its hello comes from another socket) */
-        tl_client_age = 0; tl_client_ticks = 0; tl_client_seen_this_capture = 1; tl_vp_age = 0;
+        tl_client_age = 0; tl_client_ticks = 0;   /* (#634: no tl_vp_age here: the pads' watchdog belongs to xq; no seen-this-capture here: only a ring pull counts, xs.c) */
         if (buf[4] == 'H' && n >= 9 && *(u32 *)(buf + 5)) telem_my_ip = *(u32 *)(buf + 5);   /* hello carries our IP */
-        if (buf[4] == 'H') tl_pong(&from);       /* answer every hello (1/s), so the PC hears us at once */
-        if (buf[4] == 'C' && n >= 12) {
-            u8 cmd = buf[5]; u32 val = *(u32 *)(buf + 8);
-            if (cmd == 1 && tl_src.slow_pm) { if (val < 1000u) val = 1000u; if (val > 4000u) val = 4000u; *tl_src.slow_pm = val; tl_event(4, 0, 0, val, 0, "slow"); }
-            else if (cmd == 2 && val < 4u && tl_src.ab[val]) { *tl_src.ab[val] ^= 1; tl_event(5, (u8)val, *tl_src.ab[val], 0, 0, "ab toggle"); }
-            else if (cmd == 3) telem_on = val ? 1 : 0;
-            else if (cmd == 10 && tl_src.slow_mode) { *tl_src.slow_mode = val & 7u; tl_event(4, 1, 0, val, 0, "slow mode"); }   /* bit 2 region points */
-            else if (cmd == 11 && tl_src.memcyc) { *tl_src.memcyc = val > 2000u ? 2000u : val; tl_event(4, 2, 0, val, 0, "mem cycles"); }
-            else if (cmd == 12) telem_norumble = val ? 1 : 0;
-            else if (cmd == 13) { telem_vp.mask = (u8)(val & 15u); telem_vp.excl = (u8)(val >> 4 & 15u); }   /* val 1 = port 0 (as before) */
-            else if (cmd == 14) telem_apply_req = 1;
-            else if (cmd == 15) telem_autorecover = val ? 1 : 0;
-            else if (cmd == 16 && val == 0xC0FFEEu) tl_crash_test = 1;
-            else if (cmd == 18 && (val == 0x474E4148u || val == 0x32474E48u)) telem_hang_req = val == 0x474E4148u ? 1 : 2;   /* 'HANG' (deliberate game-thread hang, next Present); 'HNG2' (#184): the same at IRQL 2 (DISPATCH), interrupts on */
-            else if (cmd == 19 && val < 3u) dk_req = val + 1u;   /* #258: slow-disk simulation mode 0 off / 1 stock / 2 measure (next Present) */
-            else if (cmd == 17) telem_mbench_va = val;        /* governor read benchmark (telem_net_tick runs it) */   /* deliberate access violation (tests the relaunch) */
-            else if (cmd == 8) telem_rec_on = val ? 1 : 0;     /* record on / off */
-            else if (cmd == 9) { telem_play_file[0] = 0; telem_play_on = val ? 1 : 0; }   /* play last recording / stop */
-            else if (cmd == 5) telem_reboot_req = 1;   /* reboot: the mod turns it into a cold reset -> dashboard */
-            else if (cmd == 6) telem_shot_req = 1;     /* screenshot (D:\\screenshots, as BACK+BLACK) */
-            else if (cmd == 4 && (val & 0xFFu) < 4u && tl_src.ab[val & 0xFFu]) { *tl_src.ab[val & 0xFFu] = (val >> 8) & 1u; tl_event(5, (u8)(val & 0xFFu), (u8)((val >> 8) & 1u), 0, 0, "ab set"); }
-        } else if (buf[4] == 'P') {
-            tl_pong(&from);
-        } else if (buf[4] == 'U' && n >= 6) {
-            tl_upload(buf, n, &from);
-        } else if (buf[4] == 'L' && n >= 6) {    /* load a map ('levels\\a10\\a10'): asm calls Halo's map_name (0xBBDC0) */
-            u32 i; for (i = 0; i < 63u && (s32)(5 + i) < n && buf[5 + i]; i++) telem_map_req[i] = (char)buf[5 + i];
-            telem_map_req[i] = 0; if (i) telem_map_go = 1;
-        } else if (buf[4] == 'Y' && n >= 6) {    /* play D:\\<file> */
-            u32 i; for (i = 0; i < 47u && (s32)(5 + i) < n && buf[5 + i]; i++) telem_play_file[i] = (char)buf[5 + i];
-            telem_play_file[i] = 0; telem_play_req = 1;
-        } else if ((buf[4] == 'O' || buf[4] == 'Q') && n >= 8) {   /* port I/O: 'O' u16 port u8 size u32 val / 'Q' u16 port u8 size */
-            u16 port = *(u16 *)(buf + 5); u8 sz = buf[7]; u32 v = n >= 12 ? *(u32 *)(buf + 8) : 0; u8 rep[16];
-            if (buf[4] == 'O') {
-                if (sz == 1) __asm__ volatile ("outb %b0, %w1" :: "a"(v), "Nd"(port));
-                else if (sz == 2) __asm__ volatile ("outw %w0, %w1" :: "a"(v), "Nd"(port));
-                else __asm__ volatile ("outl %0, %w1" :: "a"(v), "Nd"(port));
-            }
-            if (sz == 1) { u8 r; __asm__ volatile ("inb %w1, %b0" : "=a"(r) : "Nd"(port)); v = r; }
-            else if (sz == 2) { u16 r; __asm__ volatile ("inw %w1, %w0" : "=a"(r) : "Nd"(port)); v = r; }
-            else __asm__ volatile ("inl %w1, %0" : "=a"(v) : "Nd"(port));
-            *(u32 *)rep = TL_MAGIC; rep[4] = 'q'; *(u16 *)(rep + 5) = port; rep[7] = sz; *(u32 *)(rep + 8) = v;
-            tl_send(rep, 12, &from);
-        } else if (buf[4] == 'I' && n >= 25) {    /* 'I' gamepad[18] u16 reads: input from the PC (menus, tests) */
-            tl_copy(telem_vp.inj[0].pad, buf + 5, 18); telem_vp.inj[0].n = *(u16 *)(buf + 23);   /* port 0 (other ports use the mailbox) */
-        } else if (buf[4] == 'Z' && n >= 6) {    /* 'Z' path -> 'z' u32 status + "name\tsize\tattr\n"... (<= 1000 bytes) */
-            if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
-            if (tl_rep) tl_dir(buf, n, &from);
-        } else if (buf[4] == 'D' && n >= 6) {    /* 'D' name -> 'd' u32 status, u32 NTSTATUS: delete D:\<name> (#517; tl_rm keeps the boot files) */
-            if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
-            if (tl_rep) tl_rm(buf, n, &from);
-        } else if (buf[4] == 'G' && n >= 10) {
-            if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
-            tl_get(buf, n);
-        } else if (buf[4] == 'F' && n >= 7) {    /* 'F' mode name: scene <-> core slot copy -> 'f' */
-            tl_scene(buf, n, &from);
-        } else if (buf[4] == 'X' && n >= 6) {    /* launch D:\<name> (kexec: LaunchDataPage + quick reboot) */
-            char nm[48]; u32 i; for (i = 0; i < 47u && (s32)(5 + i) < n && buf[5 + i]; i++) nm[i] = (char)buf[5 + i];
-            nm[i] = 0; if (i) tl_launch_prep(nm);
-        } else if (buf[4] == 'K' && n >= 13) {   /* code poke: write game code with CR0.WP cleared -> 'k' */
-            tl_codepoke(buf, n, &from);
-        } else if ((buf[4] == 'M' || buf[4] == 'W') && n >= 13) {
-            /* peek / poke (debug build): 'M' u32 addr, u32 len -> 'm' u32 addr + bytes (<= 1024);
-             * 'W' u32 addr, u32 len, bytes (<= 51: the receive buffer is 64 bytes) -> 'w' u32 addr + bytes
-             * read back. The PC takes addresses from the build's .map; a bad address faults the console.
-             * 'W' is a plain store, so a 'W' into the read-only code or data (tl_ro) would fault in the tl_copy below (hardware 11-23: a poke at
-             * 0x71D00 raised C0000005, write, EIP in this loop). Such a 'W' is refused with the empty reply, nothing written;
-             * game code goes through 'K' (tl_codepoke). */
-            u32 addr = *(u32 *)(buf + 5), len = *(u32 *)(buf + 9);
-            u32 wl = len > (u32)n - 13u ? (u32)n - 13u : len;   /* the bytes a 'W' would store */
-            u32 ro = buf[4] == 'W' && tl_ro(addr, wl);
-            if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
-            if (!ro && addr >= 0x10000u && tl_rep && tl_readable(addr, len > 1024u ? 1024u : len)) {
-                if (buf[4] == 'W') { if (len > (u32)n - 13u) len = (u32)n - 13u; tl_copy((void *)addr, buf + 13, len); }
-                if (len > 1024u) len = 1024u;
-                *(u32 *)tl_rep = TL_MAGIC; tl_rep[4] = buf[4] == 'W' ? 'w' : 'm'; *(u32 *)(tl_rep + 5) = addr; tl_copy(tl_rep + 9, (void *)addr, len);
-                tl_send(tl_rep, 9 + len, &from);
-            } else if (tl_rep) {                      /* unreadable: an empty reply (the PC zero-fills) */
-                *(u32 *)tl_rep = TL_MAGIC; tl_rep[4] = buf[4] == 'W' ? 'w' : 'm'; *(u32 *)(tl_rep + 5) = addr; tl_send(tl_rep, 9, &from);
-            }
-        }
+        /* #634: port 7720 now answers only the link-probe ping: 'H' hello / 'P' ping -> 'p' pong (xbx link probe). Every command that
+         * used to follow (C toggles, U/G/Z/D files, L map, Y play, F scene, X launch, K/M/W poke, O/Q port I/O, I pad) is gone: xbx does them over xl (7721). */
+        if (buf[4] == 'H' || buf[4] == 'P') tl_pong(&from);       /* answer every hello (1/s), so the PC hears us at once */
         tl_at(TW_POLL);
     }
 }
@@ -505,73 +397,7 @@ typedef s32 (KS *k_create_t)(void **, u32, struct tl_oattr *, struct tl_iosb *, 
 typedef s32 (KS *k_write_t)(void *, void *, void *, void *, struct tl_iosb *, const void *, u32, void *);
 typedef s32 (KS *k_close_t)(void *);
 
-static u32 tl_crc_upd(u32 c, const u8 *p, u32 n)          /* CRC-32 (zlib), c starts at 0 */
-{
-    c = ~c;
-    while (n--) { u32 k; c ^= *p++; for (k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
-    return ~c;
-}
-
-/* ---- upload a file into the game folder (PC 'U' packets, sequential, acked; see xbox_agent.py) ----
- *   'U' 'O' u32 size u32 crc32 name\0   open \??\D:\<name> (overwrite)       -> 'u' 'O' status, 0
- *   'U' 'D' u32 offset data[<=1024]       data at offset (must be the next one) -> 'u' 'D' status, next offset
- *   'U' 'C'                               flush, close, check size + CRC       -> 'u' 'C' status, crc
- * status 0 ok, 1 open failed (value = NTSTATUS), 2 out of order (value = next expected), 3 CRC, 4 size,
- * 5 no transfer, 6 write failed, 7 bad name, 8 no memory. Data is staged in a 64 KB heap buffer. */
-#define TL_UPBUF 0x10000u
-static struct { void *h; u32 size, crc_want, crc, got, nbuf, err; u8 *buf; } tl_up;
-u32 telem_up_got, telem_up_size;          /* overlay / pong */
-static u32 tl_up_flush(void)
-{
-    struct tl_iosb io; s32 r;
-    if (!tl_up.nbuf) return 0;
-    r = ((k_write_t)kx_export(236))(tl_up.h, 0, 0, 0, &io, tl_up.buf, tl_up.nbuf, 0);
-    tl_up.nbuf = 0;
-    return r < 0 ? (u32)r : 0;
-}
-static void tl_up_reply(struct ws_sockaddr_in *to, u8 op, u32 st, u32 val)
-{
-    u8 rep[16]; *(u32 *)rep = TL_MAGIC; rep[4] = 'u'; rep[5] = op; rep[6] = rep[7] = 0;
-    *(u32 *)(rep + 8) = st; *(u32 *)(rep + 12) = val;
-    tl_send(rep, sizeof rep, to);
-}
-static void tl_upload(u8 *buf, s32 n, struct ws_sockaddr_in *to)
-{
-    u8 op = buf[5];
-    if (op == 'O' && n >= 15) {
-        char path[80] = "\\??\\D:\\"; u32 i, k = 7; struct tl_astr nm; struct tl_oattr oa; struct tl_iosb io; s32 r;
-        if (tl_up.h) { tl_up_flush(); ((k_close_t)kx_export(187))(tl_up.h); tl_up.h = 0; }
-        for (i = 0; (s32)(14 + i) < n && buf[14 + i] && i < 47u; i++) {
-            char c = (char)buf[14 + i];
-            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-')) { tl_up_reply(to, op, 7, 0); return; }
-            path[k++] = c;
-        }
-        path[k] = 0;
-        if (!i) { tl_up_reply(to, op, 7, 0); return; }
-        if (!tl_up.buf) tl_up.buf = EXALLOC(TL_UPBUF);
-        if (!tl_up.buf) { tl_up_reply(to, op, 8, 0); return; }
-        nm.len = (u16)k; nm.max = (u16)(k + 1); nm.buf = path; oa.root = 0; oa.name = &nm; oa.attr = 0x40;
-        r = ((k_create_t)kx_export(190))(&tl_up.h, 0x40100000u, &oa, &io, 0, 0x80, 0, 5 /* FILE_OVERWRITE_IF */, 0x60);
-        if (r < 0) { tl_up.h = 0; tl_up_reply(to, op, 1, (u32)r); return; }
-        tl_up.size = *(u32 *)(buf + 6); tl_up.crc_want = *(u32 *)(buf + 10); tl_up.crc = 0; tl_up.got = 0; tl_up.nbuf = 0; tl_up.err = 0;
-        telem_up_size = tl_up.size; telem_up_got = 0;
-        tl_up_reply(to, op, 0, 0);
-    } else if (op == 'D' && n >= 10) {
-        u32 off = *(u32 *)(buf + 6), len = (u32)n - 10u;
-        if (!tl_up.h) { tl_up_reply(to, op, 5, 0); return; }
-        if (off != tl_up.got) { tl_up_reply(to, op, 2, tl_up.got); return; }   /* duplicate / gap: PC resends from got */
-        if (tl_up.nbuf + len > TL_UPBUF) { u32 e = tl_up_flush(); if (e) tl_up.err = e; }
-        tl_copy(tl_up.buf + tl_up.nbuf, buf + 10, len); tl_up.nbuf += len;
-        tl_up.crc = tl_crc_upd(tl_up.crc, buf + 10, len); tl_up.got += len; telem_up_got = tl_up.got;
-        tl_up_reply(to, op, tl_up.err ? 6 : 0, tl_up.got);
-    } else if (op == 'C') {
-        u32 e, st;
-        if (!tl_up.h) { tl_up_reply(to, op, 5, 0); return; }
-        e = tl_up_flush(); ((k_close_t)kx_export(187))(tl_up.h); tl_up.h = 0;
-        st = (e || tl_up.err) ? 6u : tl_up.got != tl_up.size ? 4u : tl_up.crc != tl_up.crc_want ? 3u : 0u;
-        tl_up_reply(to, op, st, tl_up.crc);
-    }
-}
+u32 telem_up_got, telem_up_size;          /* the pong still carries them (always 0 since #634: the 'U' upload is gone, xw.c puts files) */
 
 /* ---- kexec. XLaunchNewImage's recipe: LaunchDataPage (kernel variable, ordinal 164) = a persistent
  * contiguous page {u32 type 0xFFFFFFFF, u32 title 0, char path[520] "<dir of this xbe>;<name>", ...}, then
@@ -704,75 +530,13 @@ void telem_input(u8 *st, u32 port)
     if (j->n) { j->n--; tl_copy(st + 4, j->pad, 18); (*(u32 *)st)++; }
 }
 
-/* PC 'G' <u32 offset> <name>: read up to 1024 bytes of D:\<name> -> 'g' u32 offset, u32 size, s32 status, data */
-typedef s32 (KS *k_qdir_t)(void *, void *, void *, void *, struct tl_iosb *, void *, u32, u32, void *, u32);
-static void tl_dir(u8 *buf, s32 n, struct ws_sockaddr_in *to)
-{   /* #517: 'Z' path\0 [u32 skip]: the entries from number `skip` on, whole entries only (a cut entry would break the paging). status 0 = more may follow (the reply was full), 0x80000006 = the end */
-    char nm[112]; u32 i, k = 9, first = 1, idx = 0, skip = 0, full = 0; void *h = 0; s32 r; struct tl_iosb io; u8 *rep = tl_rep;
-    static u8 dbuf[1024];
-    for (i = 0; i < 110u && (s32)(5 + i) < n && buf[5 + i]; i++) nm[i] = (char)buf[5 + i];
-    nm[i] = 0;
-    if ((s32)(5 + i + 5) <= n) skip = *(u32 *)(buf + 6 + i);
-    r = tl_fopen2(nm, &h, 0x00100001u, 1, 0x21);              /* FILE_LIST_DIRECTORY | SYNCHRONIZE, open, directory + sync */
-    while (r >= 0 && !full) {
-        u8 *e = dbuf; u32 nl;
-        r = ((k_qdir_t)kx_export(207))(h, 0, 0, 0, &io, dbuf, sizeof dbuf, 1, 0, first);   /* FileDirectoryInformation */
-        first = 0;
-        if (r < 0) break;
-        for (;;) {
-            nl = *(u32 *)(e + 60);
-            if (idx >= skip) {
-                u32 sz, at, d, m = 0; char t[12];
-                if (k + nl + 16u > 1020u) { full = 1; break; }       /* this one does not fit whole: the PC asks again from here */
-                for (i = 0; i < nl; i++) rep[k++] = e[64 + i];
-                sz = *(u32 *)(e + 40); at = *(u32 *)(e + 56);
-                rep[k++] = '\t';
-                d = sz; do { t[m++] = (char)('0' + d % 10u); d /= 10u; } while (d && m < 11u); while (m) rep[k++] = (u8)t[--m];
-                rep[k++] = '\t'; rep[k++] = (at & 0x10u) ? 'd' : 'f'; rep[k++] = '\n';
-            }
-            idx++;
-            if (!*(u32 *)e) break;
-            e += *(u32 *)e;
-        }
-    }
-    if (h) ((k_close_t)kx_export(187))(h);
-    *(u32 *)rep = TL_MAGIC; rep[4] = 'z'; *(u32 *)(rep + 5) = (u32)r;
-    tl_send(rep, k, to);
-}
-static void *tl_gh; static char tl_gcur[112]; static u32 tl_gsize;   /* file scope: the scene copy closes the handle */
-static void tl_get(u8 *buf, s32 n)
-{
-    u8 *rep = tl_rep; char nm[112]; u32 i, off = *(u32 *)(buf + 5); struct tl_iosb io; s32 r = 0; u32 got = 0;
-    if (!rep) return;
-    for (i = 0; i < 110u && (s32)(9 + i) < n && buf[9 + i]; i++) nm[i] = (char)buf[9 + i];
-    nm[i] = 0;
-    for (i = 0; nm[i] == tl_gcur[i] && nm[i]; i++) ;
-    if (!tl_gh || nm[i] != tl_gcur[i]) {
-        u32 info[6];
-        if (tl_gh) { ((k_close_t)kx_export(187))(tl_gh); tl_gh = 0; }
-        r = tl_fopen(nm, &tl_gh, 0x80100000u, 1);
-        if (r < 0) tl_gh = 0;
-        else { tl_zero(info, sizeof info); tl_gsize = ((k_qinfo_t)kx_export(211))(tl_gh, &io, info, sizeof info, 5) >= 0 && info[2] ? info[2] : 0xFFFFFFFFu; tl_copy(tl_gcur, nm, 112); }
-        /* Hardware: the size query came back 0 -> size 0xFFFFFFFF = unknown: the PC reads until a short chunk */
-    }
-    if (tl_gh) {
-        u32 lo[2]; lo[0] = off; lo[1] = 0;
-        if (off < tl_gsize) { u32 want = tl_gsize - off > 1024u ? 1024u : tl_gsize - off; io.info = 0;
-            r = ((k_read_t)kx_export(219))(tl_gh, 0, 0, 0, &io, rep + 17, want, lo); got = r < 0 ? 0 : io.info;
-            if (r == (s32)0xC0000011) r = 0; }                   /* end of file: 0 bytes, not an error */
-    }
-    *(u32 *)rep = TL_MAGIC; rep[4] = 'g'; *(u32 *)(rep + 5) = off; *(u32 *)(rep + 9) = tl_gh ? tl_gsize : 0; *(u32 *)(rep + 13) = (u32)r;
-    if (tl_gh && got < 1024u) { ((k_close_t)kx_export(187))(tl_gh); tl_gh = 0; tl_gcur[0] = 0; }   /* the last chunk (short / EOF / error): do not hold the file share-read (it blocks Halo's own core_save write-open); a resend reopens */
-    tl_send(rep, 17 + got, 0);
-}
-
-/* ---- DEV SCENES. PC 'F' <mode> <name>\0 copies between the console's ONE core slot (d:\core\core.bin) and a
- * scene fixture D:\scene_<name>.bin (name [A-Za-z0-9_-]{1,32}); tools/hw.py scene-load / scene-save drive it.
- *   mode 'L' (load): scene -> core slot (hw.py then pokes core_load)      mode 'S' (save): core slot -> scene
- * Reply 'f' (16 B): mode, via, pad, u32 status, u32 value. status 0 ok (value = bytes), 1 bad request, 2 busy (a core
+/* ---- DEV SCENES (the xl frame queue, xq.c ops scene / map / good set, calls tl_scene_do; #634: the old 'F' packet is gone) copies between the console's ONE core slot (d:\core\core.bin) and a
+ * scene fixture D:\scene_<name>.bin (name [A-Za-z0-9_-]{1,32}), and promotes a build to good.xbe (mode 'G').
+ *   mode 'L' (load): scene -> core slot (the caller then pokes core_load)      mode 'S' (save): core slot -> scene
+ * status 0 ok (value = bytes), 1 bad request, 2 busy (a core
  * request byte pending), 3 source open failed (value = NTSTATUS), 4 source is not exactly
  * TL_CORE_SIZE bytes (value = bytes seen), 5 temp create failed, 6 read / write / flush failed, 7 rename failed,
- * 8 no memory. (An upload left open by a dead PC is closed first: the agent does one command at a time.)
+ * 8 no memory.
  * Safe by construction: the source is copied into a TEMP file next to the destination, the bytes are
  * COUNTED (the size query is not trusted, Hardware: ), flushed, and only then renamed over the destination
  * (ReplaceIfExists). The destination is therefore the old file or the complete new one. If the kernel refuses the
@@ -781,6 +545,9 @@ static void tl_get(u8 *buf, s32 n)
  * never touched. Runs on the game thread (tl_poll is called from Present) like Halo's own core_save / core_load,
  * so the two cannot overlap; the frame stalls for the 3.4 MB copy (dev builds only). */
 #define TL_CORE_SIZE 0x345000u
+#define TL_UPBUF 0x10000u                 /* the copy buffer (title heap, on first use) */
+static u8 *tl_scbuf;
+typedef s32 (KS *k_qdir_t)(void *, void *, void *, void *, struct tl_iosb *, void *, u32, u32, void *, u32);   /* NtQueryDirectoryFile (xw.c lists with it) */
 typedef s32 (KS *k_setinfo_t)(void *, struct tl_iosb *, void *, u32, u32);
 typedef s32 (KS *k_flush_t)(void *, struct tl_iosb *);
 static s32 tl_rename(void *h, const char *to, u32 replace)
@@ -793,36 +560,6 @@ static s32 tl_rename(void *h, const char *to, u32 replace)
     return ((k_setinfo_t)kx_export(226))(h, &io, &ri, 16, 10);  /* NtSetInformationFile, FileRenameInformation */
 }
 static void tl_unlink(void *h) { struct tl_iosb io; u32 del = 1; ((k_setinfo_t)kx_export(226))(h, &io, &del, 1, 13); }   /* FileDispositionInformation: delete on close */
-/* #517: 'D' name\0 -> 'd' u32 st, u32 NTSTATUS. Deletes the FILE D:\<name> (delete on close): a bare name only, never the boot chain, config or the game's own files or folders (the PC checks the same list: tools/hw.py
- * FTP_KEEP_*). st 0 ok, 1 bad name, 2 kept, 3 open failed (not there / a directory / in use), 4 delete refused. A file tl_get holds open is closed first. */
-static void tl_rm(u8 *buf, s32 n, struct ws_sockaddr_in *to)
-{
-    static const char *const keep[] = { "dev.xbe", "good.xbe", "test.xbe", "halo_hd.ini", "h720boot.flg", "crash.log", "fanart.jpg", "icon.png", "maps", "bink", "xdemos", "_resources", 0 };
-    char nm[48], lc[48]; u32 i, j, st = 0; s32 r = 0; void *h = 0; u8 *rep = tl_rep; struct tl_iosb io;
-    for (i = 0; i < 46u && (s32)(5 + i) < n && buf[5 + i]; i++) {
-        char c = (char)buf[5 + i];
-        if (c < 0x20 || c > 0x7e || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') st = 1;
-        nm[i] = c; lc[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
-    }
-    nm[i] = 0; lc[i] = 0;
-    if (!i || nm[0] == '.' || ((s32)(5 + i) < n && buf[5 + i])) st = 1;          /* empty, a leading dot, or longer than 45 */
-    if (i && (nm[i - 1] == '.' || nm[i - 1] == ' ')) st = 1;                       /* a trailing dot or space: the file system may fold "dev.xbe." onto "dev.xbe" */
-    { u32 e = i; while (e && (lc[e - 1] == '.' || lc[e - 1] == ' ')) e--; lc[e] = 0; }   /* the keep list compares without them anyway */
-    if (!st) {
-        static const char dflt[] = "default";
-        for (j = 0; j < 7u && lc[j] == dflt[j]; j++) ;
-        if (j == 7u) st = 2;                                                       /* default.xbe, default.tbn and anything else starting with "default" */
-        for (j = 0; !st && keep[j]; j++) { const char *q = keep[j]; for (i = 0; lc[i] && lc[i] == q[i]; i++) ; if (!lc[i] && !q[i]) st = 2; }
-    }
-    if (!st) {
-        if (tl_gh) { ((k_close_t)kx_export(187))(tl_gh); tl_gh = 0; tl_gcur[0] = 0; }
-        r = tl_fopen(nm, &h, 0x00110000u, 1);                                      /* DELETE | SYNCHRONIZE, open existing, non-directory file */
-        if (r < 0) st = 3;
-        else { u32 del = 1; r = ((k_setinfo_t)kx_export(226))(h, &io, &del, 1, 13); if (r < 0) st = 4; ((k_close_t)kx_export(187))(h); }
-    }
-    *(u32 *)rep = TL_MAGIC; rep[4] = 'd'; *(u32 *)(rep + 5) = st; *(u32 *)(rep + 9) = (u32)r;
-    tl_send(rep, 13, to);
-}
 /* rename the open file h over dst (replace). If the kernel refuses the replace with a NAME COLLISION (0xC0000035, only that): delete
  * the destination and rename without replace (*via = 1). The status (of the retry when there was one). */
 static s32 tl_rename_over(void *h, const char *dst, u32 *via)
@@ -836,7 +573,7 @@ static s32 tl_rename_over(void *h, const char *dst, u32 *via)
 }
 static u32 tl_scene_copy(const char *src, const char *tmp, const char *dst, u32 mkdir, u32 *val, u32 *via)
 {
-    void *hs = 0, *hd = 0, *hx = 0; struct tl_iosb io; s32 r; u32 total = 0, st = 0, keep = 0, n; u8 *b = tl_up.buf;
+    void *hs = 0, *hd = 0, *hx = 0; struct tl_iosb io; s32 r; u32 total = 0, st = 0, keep = 0, n; u8 *b = tl_scbuf;
     *val = 0; *via = 0;
     r = tl_fopen(src, &hs, 0x80100000u, 1 /* FILE_OPEN */);
     if (r < 0) { *val = (u32)r; return 3; }
@@ -867,10 +604,8 @@ static u32 tl_scene_do(u32 mode, const char *nm, u32 *valp, u32 *viap, u32 st)
 {
     char sc[64], src[64], tmp[64], dst[64]; u32 val = 0, via = 0;
     if (!st && (*(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6)) st = 2;               /* core_save / core_load pending */
-    if (!st && !tl_up.buf) { tl_up.buf = EXALLOC(TL_UPBUF); if (!tl_up.buf) st = 8; }
-    if (!st && tl_up.h) { ((k_close_t)kx_export(187))(tl_up.h); tl_up.h = 0; tl_up.nbuf = 0; }   /* the agent runs one command at a time: an open upload is an abandoned one; the buffer is ours now */
+    if (!st && !tl_scbuf) { tl_scbuf = EXALLOC(TL_UPBUF); if (!tl_scbuf) st = 8; }
     if (!st) {
-        if (tl_gh) { ((k_close_t)kx_export(187))(tl_gh); tl_gh = 0; tl_gcur[0] = 0; }   /* tl_get keeps its last file open (share-read): it would block the rename / delete */
         hg_hold++;                                                                     /* the copy stalls the frame (watchdog: long limit) */
         str_cat(sc, str_cat(sc, 0, "\\??\\D:\\scene_"), nm);                         /* \??\D:\scene_<name> */
         if (mode == 'G') {                                                             /* promote: D:\<name> -> D:\good.xbe (the boot-guard fallback) */
@@ -889,22 +624,6 @@ static u32 tl_scene_do(u32 mode, const char *nm, u32 *valp, u32 *viap, u32 st)
     }
     *valp = val; *viap = via;
     return st;
-}
-static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to)
-{
-    char nm[33]; u32 i, st, val = 0, via = 0, mode = buf[5]; u8 rep[16];
-    st = (mode == 'L' || mode == 'S' || mode == 'G') ? 0u : 1u;
-    for (i = 0; (s32)(6 + i) < n && buf[6 + i]; i++) {
-        char c = (char)buf[6 + i];
-        if (i >= 32u || !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || (c == '.' && mode == 'G'))) { st = 1; break; }
-        nm[i] = c;
-    }
-    nm[i < 32u ? i : 32u] = 0;
-    if (!i) st = 1;
-    st = tl_scene_do(mode, nm, &val, &via, st);
-    *(u32 *)rep = TL_MAGIC; rep[4] = 'f'; rep[5] = (u8)mode; rep[6] = (u8)via; rep[7] = 0;
-    *(u32 *)(rep + 8) = st; *(u32 *)(rep + 12) = val;
-    tl_send(rep, sizeof rep, to);
 }
 
 /* pong: 'p' + telem_stat[4] + flags (25 bytes, +), adds: map name[32] (cache header copy),
@@ -927,55 +646,6 @@ static void tl_pong(struct ws_sockaddr_in *to)
     tl_send(rep, sizeof rep, to);
 }
 
-/* EMERGENCY channel: runs in XNet's receive DPC (asm tl_udpin -> telem_dpc_cmd, xmm saved on the stack),
- * so it answers even when the game thread is hung (Hardware: a level -> level map_name froze the game).
- *   'HTLM' 'E' 'M' u32 addr u32 len  -> 'e' 'M' u32 addr + bytes (<= 1024): peek
- *   'HTLM' 'E' 'B'                   -> PCI reset (0xCF9 = 0x0E): cold reboot, at any IRQL
- *   'HTLM' 'E' 'P'                   -> 'e' 'P' + u32 presents, u32 net ticks... (liveness: is the game thread moving?) */
-static u8 tl_erep[10 + 1024];
-void telem_dpc_cmd(u8 *p, u32 n)
-{ DEV_SCOPE();
-    if (n < 6) return;
-    if (p[5] == 'M' && n >= 14) {
-        u32 addr = *(u32 *)(p + 6), len = *(u32 *)(p + 10);
-        if (addr < 0x10000u || !tl_readable(addr, len > 1024u ? 1024u : len)) return;
-        if (len > 1024u) len = 1024u;
-        *(u32 *)tl_erep = TL_MAGIC; tl_erep[4] = 'e'; tl_erep[5] = 'M'; *(u32 *)(tl_erep + 6) = addr; tl_copy(tl_erep + 10, (void *)addr, len);
-        tl_raw_send(tl_erep, 10 + len);
-    } else if (p[5] == 'P') {
-        *(u32 *)tl_erep = TL_MAGIC; tl_erep[4] = 'e'; tl_erep[5] = 'P';
-        *(u32 *)(tl_erep + 6) = telem_presents; *(u32 *)(tl_erep + 10) = tl_ticks(); *(u32 *)(tl_erep + 14) = *(u32 *)0x1F8C70;   /* Present count, game ticks, Halo's frame counter */
-        tl_copy(tl_erep + 18, (void *)0x2DE9E4, 32);
-        tl_raw_send(tl_erep, 50);
-    } else if (p[5] == 'X') {                 /* hung game -> quick reboot into this .xbe (forced: no 1200 check) */
-        u8 ar = telem_autorecover; u32 pr = telem_presents;
-        telem_autorecover = 1; if (telem_presents < 1200u) telem_presents = 1200u;
-        if (telem_relaunch_arm()) ((void (*)(void))telem_kexec_addr)();
-        telem_autorecover = ar; telem_presents = pr;
-    } else if (p[5] == 'B') {
-        __asm__ volatile ("movw $0xCF9, %%dx\n\tmovb $0x0E, %%al\n\toutb %%al, %%dx" ::: "eax", "edx");
-    }
-}
-
-/* the crash report (70_crash.asm crash_filter's text) goes to the PC too, before the file write (Hardware:
- * a level -> level switch left a 0-byte D:\crash.log and a dead console). 'HTLM' 'K' u16 part, u16 parts, text <= 1000.
- * The TX DPC may never run again (exception at DISPATCH_LEVEL), so the queue is drained here by calling it. */
-typedef void (__attribute__((thiscall)) *xn_txdpc_t)(void *inst);
-void telem_crash_send(const u8 *buf, u32 len)
-{
-    u8 rep[8 + 1000]; u32 parts = (len + 999u) / 1000u, i, k, n; u8 *inst = XN_INST;
-    if (!inst || !telem_pc_mac_ok) return;
-    if (parts > 60u) parts = 60u;
-    for (k = 0; k < 3; k++)                                       /* three times: UDP, no acks */
-        for (i = 0; i < parts; i++) {
-            n = len - i * 1000u; if (n > 1000u) n = 1000u;
-            *(u32 *)rep = TL_MAGIC; rep[4] = 'K'; rep[5] = 0; *(u16 *)(rep + 6) = (u16)i; tl_copy(rep + 8, buf + i * 1000u, n);
-            rep[5] = (u8)parts;
-            if (tl_raw_send(rep, 8 + n) < 0) { ((xn_txdpc_t)0x1B40D4)(inst); tl_raw_send(rep, 8 + n); }
-            ((xn_txdpc_t)0x1B40D4)(inst);                         /* drain to the NIC now */
-            { volatile u32 t = 0; while (t < 2000000u) t++; }            /* ~ms: let the NIC take it */
-        }
-}
 
 /* ---- : FATAL TRAP REPORT. Every flavour traps HalReturnToFirmware (10_core_hooks.asm cold_boot_handler:
  * SMBus LED, then PCI reset). A kernel bugcheck ends in HalReturnToFirmware(HalFatalErrorRebootRoutine) with interrupts off /
@@ -1001,7 +671,6 @@ extern u32 fr_game_ticks;
 static void *fr_kimport(u32 ordinal);   /* fr.c: range / absent-export checked */
 #endif
 static u8 tl_fatal_buf[3584];
-u32 telem_fatal_spin = 2000000u;           /* delay per datagram (~ms on HW: let the NIC take it); emu tests set 1 */
 static u32 tl_fhex(u8 *d, u32 cap, u32 k, const char *tag, u32 v)
 {
     u32 i;
@@ -1011,31 +680,6 @@ static u32 tl_fhex(u8 *d, u32 cap, u32 k, const char *tag, u32 v)
     return k;
 }
 static u32 tl_fstr(u8 *d, u32 cap, u32 k, const char *s) { while (*s && k < cap - 2u) d[k++] = (u8)*s++; return k; }
-/* one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry */
-static s32 tl_fatal_send(const u8 *b, u32 n)
-{
-    u8 *inst = XN_INST, *slot = 0, *f, *ip, *udp; struct tl_pkt *p; u32 i, k, sum;
-    if (!inst || !tl_tx || n > 1400u) return -1;
-    for (k = 0; k < 2u && !slot; k++) {
-        for (i = 0; i < TL_TXN; i++) if (!tl_tx[i * TL_TXSZ]) { slot = tl_tx + i * TL_TXSZ; break; }
-        if (!slot && !k) ((xn_txdpc_t)0x1B40D4)(inst);
-    }
-    if (!slot) return -1;
-    slot[0] = 1; p = (struct tl_pkt *)(slot + 4); f = slot + 32; ip = f + 14; udp = ip + 20;
-    for (i = 0; i < 6u; i++) { f[i] = telem_pc_mac[i]; f[6 + i] = inst[0x1C0 + i]; }
-    f[12] = 0x08; f[13] = 0x00;
-    for (i = 0; i < 20u; i++) ip[i] = 0;
-    ip[0] = 0x45; ip[2] = (u8)((28 + n) >> 8); ip[3] = (u8)(28 + n); ip[4] = (u8)(telem_tx_raw >> 8); ip[5] = (u8)telem_tx_raw; ip[8] = 64; ip[9] = 17;
-    *(u32 *)(ip + 12) = telem_my_ip ? telem_my_ip : 0x144DFEA9u; *(u32 *)(ip + 16) = telem_pc_ip;
-    for (sum = 0, i = 0; i < 10u; i++) sum += *(u16 *)(ip + 2 * i);
-    sum = (sum & 0xFFFF) + (sum >> 16); sum += sum >> 16; *(u16 *)(ip + 10) = (u16)~sum;
-    udp[0] = udp[2] = (u8)(TL_PORT >> 8); udp[1] = udp[3] = (u8)TL_PORT; udp[4] = (u8)((8 + n) >> 8); udp[5] = (u8)(8 + n); udp[6] = udp[7] = 0;
-    for (i = 0; i < n; i++) udp[8 + i] = b[i];
-    p->ip = ip; p->len = (u16)(28 + n); p->flags = 0x0800; p->next = 0; p->done = (void *)tl_tx_done;
-    XN_TXQ(inst, p, 0xFFFFFFFFu);
-    telem_tx_raw++;
-    return (s32)n;
-}
 /* bounds shared by text, binary capture and the CONTEXT search. No p4 dereference.
  * Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4]. */
 static u32 tl_stack_lim(const u32 *sp, u32 lim, u32 *base)
@@ -1142,22 +786,6 @@ static u32 tl_freport(u8 *d, u32 cap, const char *title, const char *vn, const u
     d[k++] = '\n';
     return k;
 }
-/* the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand) */
-static void tl_fsend(const u8 *d, u32 k)
-{
-    u8 pkt[8 + 1000]; u8 *inst = XN_INST; u32 parts, part, n, i, rep;
-    if (!inst || !telem_pc_mac_ok || !tl_tx) return;
-    parts = (k + 999u) / 1000u;
-    for (rep = 0; rep < 3u; rep++)                                      /* UDP, no acks: three times (as telem_crash_send) */
-        for (part = 0; part < parts; part++) {
-            n = k - part * 1000u; if (n > 1000u) n = 1000u;
-            *(u32 *)pkt = TL_MAGIC; pkt[4] = 'K'; pkt[5] = (u8)parts; *(u16 *)(pkt + 6) = (u16)part;
-            for (i = 0; i < n; i++) pkt[8 + i] = d[part * 1000u + i];
-            (void)tl_fatal_send(pkt, 8 + n);
-            ((xn_txdpc_t)0x1B40D4)(inst);                               /* hand it to the NIC now */
-            { volatile u32 t = 0; while (t < telem_fatal_spin) t++; }
-        }
-}
 static void tl_fsave(const u8 *, u32);
 static void dk_restore(void);              /* disk_sim.c (#258): the HDD driver's dispatch pointers back before the reset */
 /* sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus */
@@ -1170,7 +798,6 @@ u32 telem_fatal_trap(const u32 *sp, u32 eflags)
     tl_fcapture(tl_fatal_buf, sp, 192u);
     k = TL_CAPTURE + tl_freport(tl_fatal_buf + TL_CAPTURE, sizeof tl_fatal_buf - TL_CAPTURE, "BUG040 HRTF TRAP (task 076)", "routine ret", v, 2, sp, 192, eflags);
     tl_fsave(tl_fatal_buf, k);
-    tl_fsend(tl_fatal_buf, k);
     return 1;
 }
 
@@ -1179,11 +806,10 @@ u32 telem_fatal_trap(const u32 *sp, u32 eflags)
  * back by telem_kexec, because the kernel survives a quick reboot) and the hook records the stop:
  *   1. the binary capture + text report (code, p1..p4, caller, IRQL, CR2, breadcrumbs, bounded stack) into a PERSISTENT page at the fixed
  *      physical address KBC_PHYS (reserved at boot with MmAllocateContiguousMemoryEx(lo = hi = that page), uncached), magic + CRC-32;
- *   2. only if telem_kbc_mode bit 0: the same text to the PC as a 'K' crash report (XNet code: cannot be bounded if XNet itself is
- *      the corrupted part, so OFF by default);
+ *   2. (the 'K' crash report to the PC is gone, #634: the report stays on disk for `xbx crash pull`);
  *   3. the asm does WBINVD + the 0xCF9 full reset (cold: no kernel patch survives).
  * Next boot of a telem build: telem_kbc_boot reserves the same page before Halo runs; a valid record is written to
- * D:\crash.log history and sent as a 'K' report once the PC is heard, then cleared. A canary word block (+0xF00: magic, boot TSC, last
+ * D:\crash.log history, then cleared. A canary word block (+0xF00: magic, boot TSC, last
  * presents / ticks, updated every 30 Presents) says whether the page survived the reset at all and how far the dead session got.
  * telem_kbc_state: 1 page reserved, 2 hooks in, 4 previous record valid, 8 previous canary found, 0x10 record written to D:,
  * 0x20 record sent, 0x100 a hook was already present (stale; not installed), 0x200 page alloc failed, 0x400 bad record (CRC). */
@@ -1205,7 +831,7 @@ static u32 tl_crc(const u8 *p, u32 n)
 /* from the asm entries (interrupts off): which 0 = KeBugCheckEx (sp[1..5] code, p1..p4), 1 = KeBugCheck (sp[1] code) */
 u32 telem_kbc_nest;                       /* entries of telem_kbc: a second one (a stop inside the report) goes straight to the reset */
 /* the record (shared by the bugcheck hook and the hang watchdog): text report into the persistent page, magic last; to the PC too
- * when telem_kbc_mode bit 0 or there is no page. The caller resets the box. */
+ * (no network copy any more). The caller resets the box. */
 /* Fatal contexts only write the existing persistent page; disk I/O waits for relaunch. */
 static void tl_fsave(const u8 *d, u32 k)
 {
@@ -1230,7 +856,6 @@ static void tl_kbc_rec(const char *title, const char *vn, const u32 *v, u32 nv, 
         k = tl_fhex(d, KBC_TEXT, k, "caller=", sp[0]); d[k++] = '\n';
         tl_fsave(d, k);
     }
-    if ((telem_kbc_mode & 1u) || !telem_kbc_page) tl_fsend(d, k);   /* (no page: the network is the only copy) */
 }
 void telem_kbc(const u32 *sp, u32 which, u32 eflags)
 {
@@ -1303,7 +928,7 @@ static void tl_kbc_arm(u32 entry_ex, u32 entry)
 u32 telem_kbc_entry[2];                   /* asm telem_boot: kbc_entry_ex, kbc_entry (no kernel call at boot) */
 #pragma GCC pop_options
 /* every Present: the canary (every 30), then a previous record: D:\crash.log history (from Present 300: the file system is up), and
- * a 'K' report once the PC is heard; the record is cleared when both are done */
+ * the record is cleared only once fx_log_write returned 1 (up to 8 tries, 32 Presents apart; else it stays in the page) */
 static void tl_kbc_tick(void)
 {
     u32 *h, n;
@@ -1313,25 +938,18 @@ static void tl_kbc_tick(void)
     if (!(telem_presents % 30u)) { h[0x3C2] = telem_presents; h[0x3C3] = fr_game_ticks; }
     if (!(telem_kbc_state & 4u) || telem_presents < 300u) return;
     n = telem_kbc_prev[3];
-    if (!(telem_kbc_state & 0x10u)) {
-        u8 *buf = tl_src.crash_buf ? *tl_src.crash_buf : 0;
-        if (buf) {
-            tl_copy(buf, telem_kbc_page + 16u, n);
-            fx_log_write("\\??\\D:\\crash.log", buf, n, 0x4000u, 0);
-        }
-        telem_kbc_state |= 0x10u;                                     /* (one attempt: never loop on a full disk) */
+    {
+        static u32 tries;
+        u8 *buf;
+        if (tries >= 8u || (telem_presents & 31u)) return;            /* a retry every 32 Presents, 8 at most (a full disk never loops) */
+        tries++;
+        buf = tl_src.crash_buf ? *tl_src.crash_buf : 0;
+        if (!buf) return;
+        tl_copy(buf, telem_kbc_page + 16u, n);
+        if (fx_log_write("\\??\\D:\\crash.log", buf, n, 0x4000u, 0) != 1u) return;   /* 0 = open failed, 2 = file call in flight: keep the record */
+        telem_kbc_state |= 0x10u;
+        h[0] = 0; telem_kbc_state &= ~4u;                             /* written to D:\crash.log: clear the record */
     }
-    if (!(telem_kbc_state & 0x20u) && tl_client.family && telem_pc_mac_ok && tl_tx) {
-        u8 pkt[8 + 1000]; u32 parts = (n + 999u) / 1000u, part, m, i;
-        for (part = 0; part < parts; part++) {
-            m = n - part * 1000u; if (m > 1000u) m = 1000u;
-            *(u32 *)pkt = TL_MAGIC; pkt[4] = 'K'; pkt[5] = (u8)parts; *(u16 *)(pkt + 6) = (u16)part;
-            for (i = 0; i < m; i++) pkt[8 + i] = telem_kbc_page[16u + part * 1000u + i];
-            tl_send(pkt, 8 + m, 0);
-        }
-        telem_kbc_state |= 0x20u;
-    }
-    if ((telem_kbc_state & 0x30u) == 0x30u) { h[0] = 0; telem_kbc_state &= ~4u; }
 }
 
 /* every Present (asm telem_file_tick): the network runs in menus and loads too, not only in a level */
@@ -1515,7 +1133,7 @@ static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us,
         telem_on_last = telem_on;
         if (telem_on) {
             if (!tl_ring) { tl_ring = EXALLOC(sizeof(struct tl_batch) * TL_RING); if (tl_ring) tl_zero(tl_ring, sizeof(struct tl_batch) * TL_RING); telem_ring_ptr = (u32)tl_ring; }
-            telem_ring_head = telem_ring_n = 0; tl_client_seen_this_capture = tl_client.family ? 1u : 0u;
+            telem_ring_head = telem_ring_n = 0; tl_client_seen_this_capture = 0;   /* (#634 F2: only a ring pull, xs.c, sets it) */
             { char t[48] = "capture on net=? sock=? err=?"; t[14] = (char)('0' + (HALO_NET_UP ? 1 : 0)); t[21] = (char)('0' + (tl_sock != -1 ? 1 : 0)); t[27] = (char)('0' + (telem_stat[3] > 9 ? 9 : telem_stat[3]));
               tl_event(1, (u8)(tl_sock != -1), HALO_NET_UP, tl_src.slow_pm ? *tl_src.slow_pm : 0, tl_src.tsc_per_us ? *tl_src.tsc_per_us : 0, t); }
         } else {
