@@ -205,16 +205,19 @@ __attribute__((naked)) void xl_ipin(void);
 /* a plain poke may not touch what keeps the link alive: the pages of the hook stub and of xl_rx (and the one after it, xl_rx has the handler inlined), xl_m */
 __attribute__((used, noinline)) void xl_span_beg(void);
 __attribute__((used, noinline)) void xl_span_end(void);
+static void xl_tick(void);
 static u32 xl_guard(u32 a, u32 l)
 {
     u32 e = a + l - 1u, lo = (u32)xl_span_beg, hi = (u32)xl_span_end, t;
     if (e < a) return 1;
     if (xl_m && a < (u32)xl_m + sizeof *xl_m && e >= (u32)xl_m) return 1;
     if (xw && a < (u32)xw + sizeof *xw && e >= (u32)xw) return 1;
-    t = (u32)xl_ipin; if (t < lo) lo = t; if (t > hi) hi = t;                          /* the span from the first to the last xl function (the two markers + the stub + xl_rx), whole pages: */
-    t = (u32)xl_rx; if (t < lo) lo = t; if (t > hi) hi = t;                            /* a compiler layout change cannot uncover xl_handle or the worker (#626 review) */
-    lo &= ~0xFFFu; hi = (hi + 0x40u + 0xFFFu) & ~0xFFFu;
+    t = (u32)xl_ipin; if (t < lo) lo = t; if (t > hi) hi = t;                          /* the span from the first to the last xl function (the two markers, the stub, xl_rx), whole pages: */
+    t = (u32)xl_rx; if (t < lo) lo = t; if (t + 0x2000u > hi) hi = t + 0x2000u;        /* a compiler layout change cannot uncover the handler or the worker (#626 review); xl_rx has the handler and the ops inlined (about 5 KB) */
+    lo &= ~0xFFFu; hi = (hi + 0xFFFu) & ~0xFFFu;
     if (a < hi && e >= lo) return 1;
+    t = (u32)xl_tick & ~0xFFFu;                                                          /* the game-thread half (install, worker start) sits elsewhere */
+    if (a < t + 0x2000u && e >= t) return 1;
     return 0;
 }
 static u32 xl_op_poke(const u8 *q, u32 n, u8 *r)
