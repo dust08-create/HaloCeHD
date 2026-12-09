@@ -2,10 +2,10 @@
 # epdrill.sh 1|2 [go] : #660 round 2. Arms the EP (ep_c.asm) and starts a CPU lock drill; the EP then overwrites the locked CPU's code through a scratch DMA.
 #   1 = literal "jmp $" in a prepared page: the EP writes two nops over it, the code behind it is jmp *hg_reset.   2 = flag poll: the EP writes the target, then the flag.
 # Without "go" it only loads the EP image, asks the console to prepare the page (epp_req=6, harmless) and prints. With go it is DESTRUCTIVE: the CPU stays locked
-# (no xbx reply) until the EP's write frees it. The owner must be at the console. Needs the seat and the t660pta3 build.
+# (no xbx reply) until the EP's write frees it. The owner must be at the console. Needs the seat and the t660pta4 build.
 . "$(dirname "$0")/epcommon.sh"
 a() { printf '0x%x' $(($1)); }
-sym() { $X sym --tag t660pta3 --exact "$1" | grep -v '^#' | grep -o '^0x[0-9a-fA-F]*' | head -1; }
+sym() { $X sym --tag t660pta4 --exact "$1" | grep -v '^#' | grep -o '^0x[0-9a-fA-F]*' | head -1; }
 "$(dirname "$0")/epload.sh" "$(dirname "$0")/ep_c.asm" > /dev/null
 HR=$(LE $(sym hg_reset))
 $X poke epp_req=u32:6 > /dev/null; sleep 1
