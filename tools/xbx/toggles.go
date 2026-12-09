@@ -16,6 +16,8 @@ import (
 //   mode        level: write on/off, state is on when it reads the on value, off when it reads the off value
 //               edge:  the symbol is a request flag the game applies at the next frame (write "on" to
 //                      ask for a change); the state is on when it reads non-zero
+//               pulse: like edge, but the request is consumed by the game and the symbol goes back to 0 (checkpoint, revert): "on" writes it and the
+//                      toggle is verified when the game has taken it (the symbol reads 0 again); only "on" fires
 //   boot        the state after a boot ("off" unless the build says otherwise); shown by toggle --list
 //   note        what the toggle does and what makes a request get dropped
 
@@ -53,8 +55,8 @@ func parseToggles(rows []map[string]string) ([]Toggle, error) {
 		if _, ok := map[string]bool{"u8": true, "u16": true, "u32": true}[t.StateType]; !ok {
 			return nil, fmt.Errorf("%s: state_type %q: want u8, u16 or u32", where, t.StateType)
 		}
-		if t.Mode != "level" && t.Mode != "edge" {
-			return nil, fmt.Errorf("%s: mode %q: want level or edge", where, t.Mode)
+		if t.Mode != "level" && t.Mode != "edge" && t.Mode != "pulse" {
+			return nil, fmt.Errorf("%s: mode %q: want level, edge or pulse", where, t.Mode)
 		}
 		if t.Boot == "" {
 			t.Boot = "off"
@@ -93,7 +95,7 @@ func (t Toggle) stateOf(b []byte) string {
 	if !ok {
 		return "other"
 	}
-	if t.Mode == "edge" {
+	if t.Mode == "edge" || t.Mode == "pulse" {
 		if v != 0 {
 			return "on"
 		}

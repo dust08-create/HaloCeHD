@@ -14,29 +14,6 @@ import (
 
 func main() { os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr)) }
 
-const rootHelp = `xbx - drive the Halo720 console from the PC. One command per call; no daemon.
-
-Usage:
-  xbx [global flags] COMMAND [command flags] [args]
-  xbx help [COMMAND]        (or: xbx COMMAND --help)
-
-Global flags (anywhere on the line):
-  --ticket N     ticket number; or set env XBX_TICKET. Needed by seat take/release.
-  --json         print one JSON object instead of text
-  --timeout D    give-up time for console commands, e.g. 20s (default: data/timings.tsv default_timeout_s)
-
-Exit codes:
-  0  ok
-  1  failed (tried and did not work)
-  2  refused with nothing sent (bad arguments, seat held by someone else)
-  3  console down (no answer)
-
-Runtime state lives in the project's agent/ folder: seat.lock, xbx.log.tsv. Tunables live in
-tools/xbx/data/*.tsv. Every command appends one line to agent/xbx.log.tsv (see: xbx log --help).
-
-Commands:
-`
-
 func realMain(args []string, out, errw io.Writer) int {
 	c := &Ctx{Out: out, Err: errw, Ticket: os.Getenv("XBX_TICKET")}
 	rest, err := stripGlobals(c, args)
@@ -56,6 +33,9 @@ func realMain(args []string, out, errw io.Writer) int {
 		if len(rest) == 1 {
 			printRootHelp(out)
 			return ExitOK
+		}
+		if rest[1] == "play" {
+			return printPlay(out, errw)
 		}
 		return printHelpFor(out, errw, rest[1:])
 	}
@@ -173,13 +153,7 @@ func unknown(out, errw io.Writer, rest []string) int {
 	return ExitRefused
 }
 
-func printRootHelp(w io.Writer) {
-	fmt.Fprint(w, rootHelp)
-	for _, n := range sortedNames() {
-		fmt.Fprintf(w, "  %-14s %s\n", n, registry[n].Summary)
-	}
-	fmt.Fprintln(w, "\nxbx COMMAND --help gives the arguments, an example and the exit codes of one command.")
-}
+func printRootHelp(w io.Writer) { printSurface(w) }
 
 func printHelpFor(out, errw io.Writer, rest []string) int {
 	cmd, _ := resolve(rest)

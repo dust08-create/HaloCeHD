@@ -1,0 +1,223 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// map NAME: the game's own menus, driven live (D-proc-153). menu: where am I, or walk a route.
+
+func logLine(l MenuLog) string {
+	s := fmt.Sprintf("  %s step %d: press %s", l.Route, l.Step, l.Press)
+	if l.After != "" {
+		s += " -> " + l.After
+	}
+	if l.Look != "" {
+		s += "  [" + l.Look + "]"
+	}
+	return s
+}
+
+func init() {
+	register(&Cmd{
+		Name:    "map",
+		Summary: "go to a level through the game's own menus (checked with the screen id), or --direct to load it at once",
+		Usage:   "xbx --ticket N map LEVEL [--diff D] [--look] [--direct]",
+		Help: `
+The default way to a level is the menus: from the main menu the route map-LEVEL of data/menus.tsv is walked
+(each step: the screen it starts from, the presses, the screen it must reach; a wrong screen stops
+the walk with a picture of what is there). One pad press first ends a playing attract video
+(D-proc-152). From inside a level the menu map is loaded first.
+--direct is the dev fallback: the console's own map request, no menus, 10 to 20 s.
+--look saves a tiny picture after each menu step.
+
+Arguments:
+  LEVEL     a10 a30 a50 b30 b40 c10 c20 c40 d20 d40 (or levels\a30\a30)
+  --diff D  easy, normal, hard or legendary (default: unchanged)
+  --direct  load the map at once without the menus
+  --look    a picture after each step
+
+Example:
+  xbx --ticket 632 map a30 --look
+  xbx --ticket 632 map ui --direct          back to the main menu from a level
+
+Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down.`,
+		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+			diff := fs.String("diff", "", "difficulty")
+			direct := fs.Bool("direct", false, "load the map at once, no menus")
+			look := fs.Bool("look", false, "a tiny picture after each menu step")
+			bind := fs.String("bind", "", "PC adapter address")
+			return func(c *Ctx, pos []string) int {
+				if len(pos) != 1 {
+					return c.Refuse("usage", "want: map LEVEL", nil)
+				}
+				level, err := levelOf(pos[0])
+				if err != nil {
+					return c.Refuse("bad-map", err.Error(), nil)
+				}
+				d, err := diffOf(*diff)
+				if err != nil {
+					return c.Refuse("bad-diff", err.Error(), nil)
+				}
+				pm, err := loadPads()
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				var steps []MenuStep
+				if !*direct && level != "ui" {
+					m, err := loadMenus()
+					if err != nil {
+						return c.Fail(err.Error())
+					}
+					steps = m["map-"+level]
+					if len(steps) == 0 {
+						return c.Refuse("no-route", fmt.Sprintf("data/menus.tsv has no route map-%s (routes: %s); use --direct to load it without the menus", level, strings.Join(routeNames(m), ", ")), nil)
+					}
+				}
+				s, rc := c.Open(*bind)
+				if s == nil {
+					return rc
+				}
+				defer s.Close()
+				if *direct || level == "ui" {
+					r, err := s.DirectMap(level, d)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					c.Detail = fmt.Sprintf("%s direct %.1fs", level, r.Wall)
+					c.Emit(map[string]any{"ok": true, "level": level, "direct": true, "wall_s": r.Wall}, fmt.Sprintf("map %s loaded directly in %.1f s\n", level, r.Wall))
+					return ExitOK
+				}
+				t0 := time.Now()
+				st, _, err := s.X.Status(s.Soon())
+				if err != nil {
+					return c.Fatal(s, err)
+				}
+				var text strings.Builder
+				if st.Map != "ui" {
+					if _, err := s.DirectMap("ui", 0xFF); err != nil {
+						return c.Fatal(s, err)
+					}
+					fmt.Fprintf(&text, "was in level %s: loaded the menu map first\n", st.Map)
+				}
+				if _, err := s.EnsureMenu(pm, c.Ticket); err != nil {
+					return c.Fatal(s, err)
+				}
+				if d != 0xFF {
+					// the difficulty is a cell the walk's own menu choice sets; a direct request is not made from here
+					fmt.Fprintf(&text, "note: --diff is chosen by the menu route (data/menus.tsv), not forced\n")
+				}
+				logs, err := s.WalkMenu(pm, c.Ticket, steps, *look, func(l MenuLog) {
+					if !c.JSON {
+						c.Errorf("%s\n", logLine(l))
+					}
+				})
+				if err != nil {
+					if mf, ok := err.(*MenuFail); ok {
+						c.Detail = "menu stop " + mf.Why
+						return c.Fail(mf.Error())
+					}
+					return c.Fatal(s, err)
+				}
+				// the level is up when the console's map name is the level and it ticks
+				wait, _ := s.jobWait()
+				end := time.Now().Add(wait)
+				var last StatusInfo
+				for time.Now().Before(end) {
+					last, _, err = s.X.Status(s.Soon())
+					if err == nil && last.Map == level && last.Ticks > 5 {
+						break
+					}
+					time.Sleep(200 * time.Millisecond)
+				}
+				if last.Map != level {
+					return c.Fail(fmt.Sprintf("the menu route ended but the console's map is %q, not %q (waited %v)", last.Map, level, wait))
+				}
+				c.Detail = fmt.Sprintf("%s via menus %.1fs", level, time.Since(t0).Seconds())
+				fmt.Fprintf(&text, "map %s up through the menus in %.1f s (%d steps)\n", level, time.Since(t0).Seconds(), len(logs))
+				c.Emit(map[string]any{"ok": true, "level": level, "direct": false, "wall_s": time.Since(t0).Seconds(), "steps": logs}, text.String())
+				return ExitOK
+			}
+		},
+	})
+	register(&Cmd{
+		Name:    "menu",
+		Summary: "which screen is up (the top widget's id), or walk a menu route from data/menus.tsv with each step checked",
+		Usage:   "xbx --ticket N menu [ROUTE] [--list] [--look]",
+		Help: `
+Without ROUTE: prints the screen id (the name of the top UI widget, read with peeks: no picture) and the
+map name. An agent navigates by this: press, check the id, decide, press again; take a tiny shot only
+when the id is not enough.
+With ROUTE: walks that route of data/menus.tsv (--list shows them). A step that does not reach its
+screen stops with a picture. --look saves a tiny picture after each step.
+
+Example:
+  xbx --ticket 632 menu
+  xbx --ticket 632 menu --list
+
+Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 console down.`,
+		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+			list := fs.Bool("list", false, "list the routes")
+			look := fs.Bool("look", false, "a tiny picture after each step")
+			bind := fs.String("bind", "", "PC adapter address")
+			return func(c *Ctx, pos []string) int {
+				m, err := loadMenus()
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				if *list {
+					var b strings.Builder
+					for _, n := range routeNames(m) {
+						st := m[n]
+						fmt.Fprintf(&b, "%-14s %d steps: %s\n", n, len(st), st[0].Note)
+					}
+					c.Emit(map[string]any{"ok": true, "routes": routeNames(m)}, b.String())
+					return ExitOK
+				}
+				var steps []MenuStep
+				if len(pos) > 1 {
+					return c.Refuse("usage", "want: menu [ROUTE]", nil)
+				}
+				if len(pos) == 1 {
+					if steps = m[pos[0]]; len(steps) == 0 {
+						return c.Refuse("no-route", fmt.Sprintf("no route %q in data/menus.tsv (routes: %s)", pos[0], strings.Join(routeNames(m), ", ")), nil)
+					}
+				}
+				pm, err := loadPads()
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				s, rc := c.Open(*bind)
+				if s == nil {
+					return rc
+				}
+				defer s.Close()
+				if len(pos) == 0 {
+					sc, err := s.Screen()
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					c.Detail = sc.String()
+					c.Emit(map[string]any{"ok": true, "screen": sc}, "screen: "+sc.String()+"\n")
+					return ExitOK
+				}
+				logs, err := s.WalkMenu(pm, c.Ticket, steps, *look, func(l MenuLog) {
+					if !c.JSON {
+						c.Printf("%s\n", logLine(l))
+					}
+				})
+				if err != nil {
+					if mf, ok := err.(*MenuFail); ok {
+						return c.Fail(mf.Error())
+					}
+					return c.Fatal(s, err)
+				}
+				sc, _ := s.Screen()
+				c.Emit(map[string]any{"ok": true, "steps": logs, "screen": sc}, fmt.Sprintf("route %s done: %s\n", pos[0], sc.String()))
+				return ExitOK
+			}
+		},
+	})
+}

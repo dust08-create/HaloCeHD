@@ -103,6 +103,38 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					c.Emit(res, fmt.Sprintf("%s: %s (%s = %s)\n", t.Name, before, t.State, describeBytes(raw)))
 					return ExitOK
 				}
+				if t.Mode == "pulse" {
+					if act != "on" {
+						return c.Refuse("bad-action", fmt.Sprintf("%s is a one-shot request: only 'toggle %s on' fires it", t.Name, t.Name), nil)
+					}
+					sts, err := s.X.Poke([]PokeReq{{setAddr, t.On}}, s.Deadline)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					if sts[0] != 0 {
+						return c.Fail(fmt.Sprintf("toggle %s: writing %s (%#x): %s", t.Name, t.Symbol, setAddr, pokeStatusText(sts[0])))
+					}
+					verify, _ := s.Timings.Millis("toggle_verify_ms")
+					poll, _ := s.Timings.Millis("toggle_poll_ms")
+					wrote := time.Now()
+					for {
+						time.Sleep(poll)
+						last, raw, err := read()
+						if err != nil {
+							return c.Fatal(s, err)
+						}
+						if last == "off" {
+							c.Detail = fmt.Sprintf("%s fired, taken after %.0fms", t.Name, ms(time.Since(wrote)))
+							c.Emit(map[string]any{"ok": true, "toggle": t.Name, "wrote": true, "taken_ms": ms(time.Since(wrote)), "build_tag": s.Hello.Tag},
+								fmt.Sprintf("%s: request written, the game took it after %.0f ms\n", t.Name, ms(time.Since(wrote))))
+							return ExitOK
+						}
+						if time.Since(wrote) >= verify {
+							c.Detail = t.Name + " not taken"
+							return c.Fail(fmt.Sprintf("toggle %s: wrote %s but the game has not taken it after %.1f s (%s = %s). %s", t.Name, t.Symbol, time.Since(wrote).Seconds(), t.State, describeBytes(raw), t.Note))
+						}
+					}
+				}
 				if before == act {
 					c.Detail = fmt.Sprintf("%s already %s", t.Name, act)
 					res["state"], res["wrote"] = act, false

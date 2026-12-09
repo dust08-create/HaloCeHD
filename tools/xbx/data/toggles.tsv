@@ -1,3 +1,8 @@
 name	symbol	type	on	off	state	state_type	mode	boot	note
 # Switches on the console. Symbols resolve in the build map of the console's own build (the hello's tag).
 camo	cm_req	u32	1	1	cm_on	u32	edge	off	Active camo on the player (src/dev/camo.c, issue #51, D-proc-75; TELEM builds). Writing cm_req = 1 asks for a toggle that the game applies at the next Present: on calls Halo's cheat body 0x109A80, off clears the fields it set. cm_on reads 1 while the player's unit has the camo flag and a positive amount. The request is dropped outside a level (no player unit) and within 10 Presents of the previous one.
+god	0x2FAB50	u8	1	0			level	off	God mode: cheat_globals +0 (deathless, RE ledger cheat_globals 0x2FAB50): the player cannot die. Level mode; Halo may reset the cheat bytes on a map load, so set it again after a level change. D-proc-154.
+ammo	0x2FAB52	u8	1	0			level	off	Infinite ammo: cheat_globals +2 (RE ledger 0x2FAB50): weapons never run out. D-proc-154.
+clip	0x2FAB59	u8	1	0			level	off	Bottomless clip: cheat_globals +9 (RE ledger 0x2FAB50): no reload needed. D-proc-154.
+checkpoint	0x2E36A0	u8	1	0			pulse	off	Halo checkpoint now: sets main_game_save_req (0x2E36A0, RE ledger; the HS game_save request). Fire-and-verify: the main loop takes the request and clears it. Halo keeps only the latest checkpoint; scenes (xbx scene save) are the bookmarks that keep. D-proc-155.
+revert	0x2E369E	u8	1	0			pulse	off	Go back to Halo's latest checkpoint: sets main_game_revert_req (0x2E369E, RE ledger; main loop 0xBD5EB -> game_revert_internal 0x31AA0). D-proc-155.

@@ -13,7 +13,7 @@ func init() {
 	register(&Cmd{
 		Name:    "status",
 		Summary: "console status: build, boot id, map, frame counters, link counters; --soak polls at 50 Hz and reports loss and latency",
-		Usage:   "xbx --ticket N status [--soak D] [--hz N] [--slow D] [--bind IP]",
+		Usage:   "xbx --ticket N status [--screen] [--soak D] [--hz N] [--slow D] [--bind IP]",
 		Help: `
 One status request: Present count, tick and frame counters, network-up flag, boot id, the map
 name and the link's own counters (rx, tx, replayed requests, bad checksums, bad requests,
@@ -30,6 +30,7 @@ from first send to reply (min, avg, p50, p90, p99, max), polls slower than --slo
 time without any reply, and the last counters. #628 done-when: 0 lost and p99 under 50 ms.
 
 Arguments:
+  --screen     also the screen id: the name of the top UI widget (which menu page is up), read with peeks
   --soak D     poll for D, e.g. 10m
   --hz N       polls per second in --soak (default: data/timings.tsv soak_hz)
   --slow D     a poll slower than this counts as slow in the report (default: data/timings.tsv soak_slow_ms)
@@ -46,6 +47,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 			hz := fs.Int("hz", 0, "polls per second")
 			slow := fs.Duration("slow", 0, "slow poll threshold")
 			bind := fs.String("bind", "", "PC adapter address")
+			withScreen := fs.Bool("screen", false, "also read the screen id (the top UI widget: which menu page is up)")
 			return func(c *Ctx, _ []string) int {
 				s, code := c.Open(*bind)
 				if s == nil {
@@ -58,7 +60,17 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 						return c.Fatal(s, err)
 					}
 					c.Detail = fmt.Sprintf("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
-					c.Emit(map[string]any{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}, statusText(s.Hello.Tag, st, res.RTT))
+					txt := statusText(s.Hello.Tag, st, res.RTT)
+					out := map[string]any{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
+					if *withScreen {
+						sc, err := s.Screen()
+						if err != nil {
+							return c.Fatal(s, err)
+						}
+						out["screen"] = sc
+						txt += "screen: " + sc.String() + "\n"
+					}
+					c.Emit(out, txt)
 					return ExitOK
 				}
 				if *hz <= 0 {

@@ -1,0 +1,12 @@
+name	level	map	diff	note
+# One row per saved scene (the .bin is on the console, D:\scene_NAME.bin; never in the repo). Names: <level>_<zone or encounter>, e.g. a30_cliff. xbx scene save adds a row.
+beach	b30	levels\b30\b30	0	legacy (old hw.py): the beach landing
+flood1	c20	levels\c20\c20	1	legacy: first Flood room
+vista1	a30	levels\a30\a30	1	legacy: a30 vista
+battle1	c40	levels\c40\c40	1	legacy: c40 battle
+b30_battle	b30	levels\b30\b30	1	the b30 battle
+zoom_a30	a30	levels\a30\a30	1	legacy: a zoom test spot in a30
+zoom_a50	a50	levels\a50\a50	1	legacy: a zoom test spot in a50
+c40_mirror	c40	levels\c40\c40	1	legacy: mirror test spot in c40
+a30_sun	a30	levels\a30\a30	1	the sun in a30
+b30_elev	b30	levels\b30\b30	1	the b30 elevator

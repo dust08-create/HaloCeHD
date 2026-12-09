@@ -1,0 +1,3 @@
+route	step	expect	press	after	note
+# A route is numbered steps: when the screen is EXPECT (the top widget id; empty = no check), press PRESS (space separated; A+B together; NAME*3 three times), then the screen must become AFTER (empty = no check). xbx menu --list.
+ensure	1		WHITE		one press ends a playing attract video (D-proc-152); WHITE is unbound in the menus
