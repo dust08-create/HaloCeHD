@@ -1,0 +1,101 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+func init() {
+	register(&Cmd{
+		Name:    "rm",
+		Summary: "delete files (or folders) on the console's disk; the boot chain and the game's own files are protected",
+		Usage:   "xbx --ticket N rm [-d | -r] PATH...",
+		Help: `
+Deletes each PATH on the console. The console refuses (status "protected name") the game's own
+folders and files (maps, bink, xdemos, _resources, default.*, test.xbe, fanart.jpg, icon.png) and,
+for rm, the boot chain and its settings (dev.xbe, good.xbe, rescue.xbe, halo_hd.ini, ini.old,
+h720boot.flg, crash.log) in the root folder. A delete cannot be undone.
+
+Arguments:
+  -d   PATH is an empty folder
+  -r   PATH is a folder: delete everything below it (files, then folders, deepest first), then it
+
+Example:
+  xbx --ticket 630 rm xlt/old.bin
+  xbx --ticket 630 rm -r xlt
+
+Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are still tried); 2 refused (bad name, no seat); 3 console down.`,
+		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+			dir := fs.Bool("d", false, "PATH is an empty folder")
+			rec := fs.Bool("r", false, "delete a folder's contents too")
+			bind := fs.String("bind", "", "PC adapter address")
+			return func(c *Ctx, pos []string) int {
+				if len(pos) == 0 {
+					return c.Refuse("usage", "give at least one PATH (see: xbx rm --help)", nil)
+				}
+				var names []string
+				for _, p := range pos {
+					n := normRemote(p)
+					if n == "" {
+						return c.Refuse("bad-name", "refusing to delete the root of the disk", nil)
+					}
+					if err := checkRemoteName(n); err != nil {
+						return c.Refuse("bad-name", err.Error(), nil)
+					}
+					names = append(names, n)
+				}
+				s, rc := c.Open(*bind)
+				if s == nil {
+					return rc
+				}
+				defer s.Close()
+				code := ExitOK
+				var b strings.Builder
+				var rows []map[string]any
+				del := func(path string, isDir bool) error {
+					err := s.Rm(path, isDir, s.Soon())
+					row := map[string]any{"path": path, "dir": isDir, "ok": err == nil}
+					if err != nil {
+						if errorsIsDown(err) {
+							return err
+						}
+						code = ExitFailed
+						row["error"] = err.Error()
+						fmt.Fprintf(&b, "%s: %v\n", path, err)
+					} else {
+						fmt.Fprintf(&b, "deleted %s\n", path)
+					}
+					rows = append(rows, row)
+					return nil
+				}
+				for _, n := range names {
+					if *rec {
+						es, err := s.Walk(n, s.Soon())
+						if err != nil {
+							if errorsIsDown(err) {
+								return c.Fatal(s, err)
+							}
+							code = ExitFailed
+							fmt.Fprintf(&b, "%s: %v\n", n, err)
+							continue
+						}
+						sort.Slice(es, func(i, j int) bool { return len(es[i].Path) > len(es[j].Path) }) // deepest first
+						for _, e := range es {
+							if err := del(e.Path, e.Dir); err != nil {
+								return c.Fatal(s, err)
+							}
+						}
+					}
+					if err := del(n, *dir || *rec); err != nil {
+						return c.Fatal(s, err)
+					}
+				}
+				c.Detail = fmt.Sprintf("%d paths", len(names))
+				c.Emit(map[string]any{"ok": code == ExitOK, "results": rows}, b.String())
+				return code
+			}
+		},
+	})
+}

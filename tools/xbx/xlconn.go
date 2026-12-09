@@ -47,6 +47,7 @@ type Session struct {
 	HelloRTT time.Duration
 	Plan     linkPlan
 	Timings  Timings
+	Bulk     bulkCfg
 	Port     int
 }
 
@@ -68,34 +69,64 @@ func (c *Ctx) Open(bind string) (*Session, int) {
 	if err != nil {
 		return nil, c.Fail(err.Error())
 	}
+	bc, err := loadBulkCfg(t)
+	if err != nil {
+		return nil, c.Fail(err.Error())
+	}
 	port, err := t.Int("xl_port")
 	if err != nil {
 		return nil, c.Fail(err.Error())
 	}
-	plan, refusal, err := planLink(bind)
-	if refusal != "" {
-		return nil, c.Refuse(refusal, err.Error(), nil)
-	}
-	if err != nil {
-		return nil, c.Fail(err.Error())
-	}
-	conn, err := bindUDP(plan.Link.Local, port)
-	// The previous xbx command may still be closing its socket (seen on hardware, back to back): ask again for 1 s.
-	for i := 0; i < 10 && errors.Is(err, errPortBusy); i++ {
-		time.Sleep(100 * time.Millisecond)
+	var (
+		conn     net.PacketConn
+		plan     linkPlan
+		uni, bcA *net.UDPAddr
+	)
+	if linkOverride != nil { // tests: the real client over loopback to the fake console
+		var lerr error
+		conn, plan, uni, bcA, lerr = linkOverride(port)
+		if lerr != nil {
+			return nil, c.Fail(lerr.Error())
+		}
+	} else {
+		var refusal string
+		plan, refusal, err = planLink(bind)
+		if refusal != "" {
+			return nil, c.Refuse(refusal, err.Error(), nil)
+		}
+		if err != nil {
+			return nil, c.Fail(err.Error())
+		}
+		retries, err := t.Int("port_busy_retries")
+		if err != nil {
+			return nil, c.Fail(err.Error())
+		}
+		pause, err := t.Millis("port_busy_ms")
+		if err != nil {
+			return nil, c.Fail(err.Error())
+		}
 		conn, err = bindUDP(plan.Link.Local, port)
+		// The previous xbx command may still be closing its socket (seen on hardware, back to back): ask again.
+		for i := 0; i < retries && errors.Is(err, errPortBusy); i++ {
+			time.Sleep(pause)
+			conn, err = bindUDP(plan.Link.Local, port)
+		}
+		if errors.Is(err, errPortBusy) {
+			return nil, c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another xbx command is running (one at a time)", port), nil)
+		}
+		if err != nil {
+			return nil, c.Fail(err.Error())
+		}
+		uni, bcA = &net.UDPAddr{IP: plan.CIP, Port: port}, &net.UDPAddr{IP: net.IPv4bcast, Port: port}
 	}
-	if errors.Is(err, errPortBusy) {
-		return nil, c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another xbx command is running (one at a time)", port), nil)
-	}
-	if err != nil {
-		return nil, c.Fail(err.Error())
-	}
-	x := newXL(conn, plan.CIP, &net.UDPAddr{IP: plan.CIP, Port: port}, &net.UDPAddr{IP: net.IPv4bcast, Port: port}, rc)
-	s := &Session{X: x, Timeout: timeout, Deadline: time.Now().Add(timeout), Plan: plan, Timings: t, Port: port}
+	x := newXL(conn, plan.CIP, uni, bcA, rc)
+	s := &Session{X: x, Timeout: timeout, Deadline: time.Now().Add(timeout), Plan: plan, Timings: t, Bulk: bc, Port: port}
 	s.Hello, s.HelloRTT, err = x.Hello(s.Deadline)
 	if errors.Is(err, errTimeout) {
 		x.Close()
+		if v := x.foreignVer.Load(); v != 0 {
+			return nil, c.Fail(fmt.Sprintf("the console answers with xl protocol version %d, this xbx speaks %d: deploy a matching dev image", v, xlVer))
+		}
 		return nil, c.downResult(timeout, plan.Conf.ConsoleIP, fmt.Sprintf("255.255.255.255:%d from %s (%s)", port, plan.Link.Local, plan.Link.Adapter), port)
 	}
 	if err != nil {
@@ -134,3 +165,15 @@ func (s *Session) Symbols() (*SymTab, error) {
 	}
 	return t, nil
 }
+
+// linkOverride is the test seam of Open: when set, the socket and the console addresses come from
+// it instead of the adapter plan, so command tests run the real client against a fake console on
+// loopback. Never set outside tests.
+var linkOverride func(port int) (conn net.PacketConn, plan linkPlan, uni, bc *net.UDPAddr, err error)
+
+// Soon is a fresh deadline of one --timeout from now: each step of a longer command (a chain of
+// jobs, a transfer's closing wait) gets its own, instead of sharing the one set at open.
+func (s *Session) Soon() time.Time { return time.Now().Add(s.Timeout) }
+
+// errorsIsDown: the error is "no reply" (the console is down), not a refusal by the console.
+func errorsIsDown(err error) bool { return errors.Is(err, errTimeout) }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,28 +27,27 @@ const (
 	xlMaxP = 1400
 	xlVer  = 1
 
-	opHello  = 1
-	opStatus = 2
-	opPeek   = 3
-	opPoke   = 4
-	opCpoke  = 5
-	opReboot = 6
+	// The hello is the one op the client must know by number: it opens the session that carries the
+	// table of every other op (name -> number), so the rest are looked up by name (XL.op).
+	opHello = 1
 
 	xlENoSess = 0x10
 	xlEBad    = 0x11
 	xlEOp     = 0x12
 	xlEBig    = 0x20
 
-	xlMaxEntries = 64   // entries per peek / poke datagram (console limit)
-	xlMaxPiece   = 1024 // one peek piece; a longer range is split over datagrams
+	xlMaxEntries = 64 // entries per peek / poke datagram (console limit)
 )
 
 var errTimeout = errors.New("no reply before the deadline")
 
-// rtoCfg is the resend timer: smoothed RTT plus K times its variance, clamped to [Min, Max].
+// rtoCfg is the client's link tunables (data/timings.tsv): the resend timer (smoothed RTT plus K
+// times its variance, clamped to [Min, Max]), the longest peek piece and the re-hello limit.
 type rtoCfg struct {
 	Init, Min, Max time.Duration
 	K              int
+	MaxPiece       int // one peek piece; a longer range is split over datagrams
+	Rehello        int // "no session" replies answered with a new hello before the call fails
 }
 
 func loadRTOCfg(t Timings) (rtoCfg, error) {
@@ -65,16 +65,35 @@ func loadRTOCfg(t Timings) (rtoCfg, error) {
 	if c.K, err = t.Int("xl_rto_var_k"); err != nil {
 		return c, err
 	}
+	if c.MaxPiece, err = t.Int("xl_max_piece"); err != nil {
+		return c, err
+	}
+	if c.Rehello, err = t.Int("xl_rehello_max"); err != nil {
+		return c, err
+	}
 	return c, nil
 }
 
 // rttEst is the smoothed RTT estimator (RFC 6298 constants), safe for concurrent use.
+// Karn's rule: a reply after a resend gives no sample, and the backed-off timer of a command that
+// had to resend stays in force (boff) until a reply to a first send gives a sample again; a slow
+// link is not probed at the old, too short timer by every following command.
 type rttEst struct {
 	mu         sync.Mutex
 	cfg        rtoCfg
 	srtt, rvar time.Duration
+	boff       time.Duration // the backed-off timer, 0 = none
 	have       bool
 	samples    int
+}
+
+// backoff records that a command had to wait rto and resend.
+func (e *rttEst) backoff(rto time.Duration) {
+	e.mu.Lock()
+	if rto > e.boff {
+		e.boff = rto
+	}
+	e.mu.Unlock()
 }
 
 func (e *rttEst) sample(r time.Duration) {
@@ -91,16 +110,21 @@ func (e *rttEst) sample(r time.Duration) {
 		e.srtt = (7*e.srtt + r) / 8
 	}
 	e.samples++
+	e.boff = 0 // a clean exchange: the backoff of Karn's rule ends
 }
 
 // RTO is the current resend timer.
 func (e *rttEst) RTO() time.Duration {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.have {
-		return clampDur(e.cfg.Init, e.cfg.Min, e.cfg.Max)
+	base := e.cfg.Init
+	if e.have {
+		base = e.srtt + time.Duration(e.cfg.K)*e.rvar
 	}
-	return clampDur(e.srtt+time.Duration(e.cfg.K)*e.rvar, e.cfg.Min, e.cfg.Max)
+	if e.boff > base {
+		base = e.boff
+	}
+	return clampDur(base, e.cfg.Min, e.cfg.Max)
 }
 
 func clampDur(d, lo, hi time.Duration) time.Duration {
@@ -128,6 +152,7 @@ type xlResult struct {
 	Payload []byte        // after the header; the first 4 bytes are the status
 	RTT     time.Duration // first send to reply
 	Resends int
+	Op      byte // the op that was called
 }
 
 // XL is one session with the console. Do and Call are safe for concurrent use.
@@ -146,9 +171,39 @@ type XL struct {
 
 	helloMu sync.Mutex
 	Info    HelloInfo
+	ops     atomic.Pointer[map[string]byte] // op name -> number, from the last hello
+
+	sink       atomic.Pointer[bulkSink] // the one bulk transfer that takes the get data datagrams
+	foreignVer atomic.Uint32            // a reply seen with another protocol version (0 = none)
 
 	Sent   atomic.Int64 // datagrams sent
 	Resent atomic.Int64 // of which resends
+}
+
+// op is the number of the op called name in the console's hello. The table comes from the hello,
+// so the client never assumes a number; a console build without the op gets a clear error.
+func (x *XL) op(name string) (byte, error) {
+	m := x.ops.Load()
+	if m == nil {
+		return 0, errors.New("no hello yet: the op table is unknown")
+	}
+	if n, ok := (*m)[name]; ok {
+		return n, nil
+	}
+	have := make([]string, 0, len(*m))
+	for _, o := range x.Info.Ops {
+		have = append(have, o.Name)
+	}
+	return 0, fmt.Errorf("this console build (%q) has no %q op (it has: %s): deploy a newer dev image", x.Info.Tag, name, strings.Join(have, ", "))
+}
+
+// callNamed resolves the op by name and Calls it.
+func (x *XL) callNamed(name string, payload []byte, deadline time.Time) (xlResult, error) {
+	op, err := x.op(name)
+	if err != nil {
+		return xlResult{}, err
+	}
+	return x.Call(op, payload, deadline)
 }
 
 // newXL starts the receive dispatcher on conn. uni is where unicast goes (console_ip:7721),
@@ -183,10 +238,18 @@ func (x *XL) RTO() time.Duration { return x.est.RTO() }
 
 func (x *XL) handle(p rxPkt) {
 	d := p.data
-	if len(d) < xlHdr || string(d[:4]) != "XLNK" || d[4] != xlVer || binary.LittleEndian.Uint16(d[6:])&1 == 0 || !acceptSource(p.from, x.cip) {
+	if len(d) < xlHdr || string(d[:4]) != "XLNK" || binary.LittleEndian.Uint16(d[6:])&1 == 0 || !acceptSource(p.from, x.cip) {
+		return
+	}
+	if d[4] != xlVer {
+		x.foreignVer.Store(uint32(d[4]))
 		return
 	}
 	if binary.LittleEndian.Uint32(d[8:]) != x.session {
+		return
+	}
+	if s := x.sink.Load(); s != nil && (d[5] == s.dataOp || d[5] == s.reqOp) {
+		s.put(bulkPkt{op: d[5], p: d[xlHdr:], at: p.at})
 		return
 	}
 	seq := binary.LittleEndian.Uint32(d[12:])
@@ -266,7 +329,7 @@ func (x *XL) Do(op byte, payload []byte, deadline time.Time, bcast bool) (xlResu
 			if attempt == 0 { // a reply after a resend is ambiguous (Karn): no sample
 				x.est.sample(rtt)
 			}
-			return xlResult{Payload: r.payload, RTT: rtt, Resends: attempt}, nil
+			return xlResult{Payload: r.payload, RTT: rtt, Resends: attempt, Op: op}, nil
 		case <-t.C:
 		case <-x.done:
 			t.Stop()
@@ -275,6 +338,7 @@ func (x *XL) Do(op byte, payload []byte, deadline time.Time, bcast bool) (xlResu
 		if rto *= 2; rto > x.est.cfg.Max {
 			rto = x.est.cfg.Max
 		}
+		x.est.backoff(rto) // Karn: the next command starts from this timer until a clean exchange samples again
 		if !time.Now().Before(deadline) {
 			return xlResult{Resends: attempt + 1}, errTimeout
 		}
@@ -289,7 +353,7 @@ func (x *XL) Call(op byte, payload []byte, deadline time.Time) (xlResult, error)
 		if err != nil {
 			return res, err
 		}
-		if len(res.Payload) >= 4 && binary.LittleEndian.Uint32(res.Payload) == xlENoSess && tries < 2 {
+		if len(res.Payload) >= 4 && binary.LittleEndian.Uint32(res.Payload) == xlENoSess && tries < x.est.cfg.Rehello {
 			if _, _, err := x.Hello(deadline); err != nil {
 				return res, err
 			}
@@ -340,15 +404,17 @@ type Range struct {
 }
 
 type HelloInfo struct {
-	Boot  uint32   `json:"boot_id"`
-	Proto uint16   `json:"proto"`
-	MaxP  uint16   `json:"max_payload"`
-	TscUS uint32   `json:"tsc_per_us"`
-	MyIP  string   `json:"console_ip"`
-	Caps  uint32   `json:"caps"`
-	Tag   string   `json:"build_tag"`
-	Ops   []OpName `json:"ops"`
-	RO    []Range  `json:"read_only"`
+	Boot   uint32   `json:"boot_id"`
+	Proto  uint16   `json:"proto"`
+	MaxP   uint16   `json:"max_payload"`
+	TscUS  uint32   `json:"tsc_per_us"`
+	MyIP   string   `json:"console_ip"`
+	Caps   uint32   `json:"caps"`
+	Tag    string   `json:"build_tag"`
+	Ops    []OpName `json:"ops"`
+	RO     []Range  `json:"read_only"`
+	BulkBS int      `json:"bulk_block"` // bytes per bulk block (0: the console has no bulk path)
+	BulkRB int      `json:"bulk_ring"`  // blocks in the console's transfer ring
 }
 
 func parseHello(p []byte) (HelloInfo, error) {
@@ -378,6 +444,9 @@ func parseHello(p []byte) (HelloInfo, error) {
 			h.RO = append(h.RO, Range{le32(p, o), le32(p, o+4)})
 			o += 8
 		}
+		if o+4 <= len(p) { // the bulk geometry follows the ranges (#629)
+			h.BulkBS, h.BulkRB = int(le16(p, o)), int(le16(p, o+2))
+		}
 	}
 	return h, nil
 }
@@ -400,6 +469,14 @@ func (x *XL) Hello(deadline time.Time) (HelloInfo, time.Duration, error) {
 	if err != nil {
 		return h, res.RTT, err
 	}
+	if int(h.Proto) != xlVer {
+		return h, res.RTT, fmt.Errorf("the console speaks xl protocol %d, this xbx speaks %d: deploy a matching dev image (or use the xbx that matches it)", h.Proto, xlVer)
+	}
+	tbl := make(map[string]byte, len(h.Ops))
+	for _, o := range h.Ops {
+		tbl[o.Name] = byte(o.Op)
+	}
+	x.ops.Store(&tbl)
 	x.Info = h
 	x.unicast.Store(true)
 	return h, res.RTT, nil
@@ -479,11 +556,11 @@ func (s StatusInfo) field(name string) (num uint32, str string, isStr, ok bool) 
 var statusFieldNames = []string{"presents", "ticks", "frame", "netup", "boot", "map", "rx", "tx", "replay", "badsum", "badreq", "txdrop", "arps", "hellos", "bc", "nosess"}
 
 func (x *XL) Status(deadline time.Time) (StatusInfo, xlResult, error) {
-	res, err := x.Call(opStatus, nil, deadline)
+	res, err := x.callNamed("status", nil, deadline)
 	if err != nil {
 		return StatusInfo{}, res, err
 	}
-	p, err := check(opStatus, res)
+	p, err := check(res.Op, res)
 	if err != nil {
 		return StatusInfo{}, res, err
 	}
@@ -511,18 +588,18 @@ type piece struct {
 	n    int
 }
 
-// planPeek splits the requests into pieces of at most xlMaxPiece bytes and packs them into
+// planPeek splits the requests into pieces of at most maxPiece bytes and packs them into
 // datagrams: at most xlMaxEntries entries and a reply of at most xlMaxP bytes (8 + 4 per entry
 // + the data).
-func planPeek(reqs []PeekReq) [][]piece {
+func planPeek(reqs []PeekReq, maxPiece int) [][]piece {
 	var out [][]piece
 	var cur []piece
 	need := 8
 	for i, r := range reqs {
 		for off := 0; off < r.Len; {
 			n := r.Len - off
-			if n > xlMaxPiece {
-				n = xlMaxPiece
+			if n > maxPiece {
+				n = maxPiece
 			}
 			if len(cur) >= xlMaxEntries || need+4+n > xlMaxP {
 				out = append(out, cur)
@@ -578,12 +655,12 @@ func (x *XL) Peek(reqs []PeekReq, deadline time.Time) ([]PeekRes, error) {
 	for i, r := range reqs {
 		out[i] = PeekRes{Addr: r.Addr, Data: make([]byte, 0, r.Len)}
 	}
-	for _, batch := range planPeek(reqs) {
-		res, err := x.Call(opPeek, encodePeek(batch), deadline)
+	for _, batch := range planPeek(reqs, x.est.cfg.MaxPiece) {
+		res, err := x.callNamed("peek", encodePeek(batch), deadline)
 		if err != nil {
 			return nil, err
 		}
-		p, err := check(opPeek, res)
+		p, err := check(res.Op, res)
 		if err != nil {
 			return nil, err
 		}
@@ -628,6 +705,8 @@ func pokeStatusText(st uint16) string {
 		return "zero length"
 	case 4:
 		return "the console's own link memory (refused)"
+	case pokeUnknown:
+		return "no reply (the write may or may not have been applied)"
 	}
 	return fmt.Sprintf("status %d", st)
 }
@@ -654,6 +733,9 @@ func planPoke(reqs []PokeReq) ([][]int, error) {
 	return out, nil
 }
 
+// pokeUnknown marks a poke whose datagram got no (usable) reply: it may or may not have been applied.
+const pokeUnknown = 0xFFFF
+
 // Poke writes every request; the returned slice has one status per request (0 ok). Each datagram
 // is atomic as to parsing (the console parses all entries before it writes one) but several
 // datagrams are not atomic together.
@@ -663,6 +745,9 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 		return nil, err
 	}
 	out := make([]uint16, len(reqs))
+	for i := range out {
+		out[i] = pokeUnknown
+	}
 	for _, batch := range plan {
 		b := make([]byte, 4)
 		binary.LittleEndian.PutUint16(b, uint16(len(batch)))
@@ -672,16 +757,16 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 			binary.LittleEndian.PutUint16(h[4:], uint16(len(reqs[i].Data)))
 			b = append(append(b, h...), reqs[i].Data...)
 		}
-		res, err := x.Call(opPoke, b, deadline)
+		res, err := x.callNamed("poke", b, deadline)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
-		p, err := check(opPoke, res)
+		p, err := check(res.Op, res)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		if len(p) < 8+2*len(batch) || int(le16(p, 4)) != len(batch) {
-			return nil, fmt.Errorf("poke reply has the wrong shape (%d bytes for %d entries)", len(p), len(batch))
+			return out, fmt.Errorf("poke reply has the wrong shape (%d bytes for %d entries)", len(p), len(batch))
 		}
 		for k, i := range batch {
 			out[i] = le16(p, 8+2*k)
@@ -714,12 +799,12 @@ func (x *XL) Cpoke(addr uint32, data []byte, deadline time.Time) (uint32, []byte
 	b := make([]byte, 8, 8+len(data))
 	binary.LittleEndian.PutUint32(b, addr)
 	binary.LittleEndian.PutUint16(b[4:], uint16(len(data)))
-	res, err := x.Call(opCpoke, append(b, data...), deadline)
+	res, err := x.callNamed("cpoke", append(b, data...), deadline)
 	if err != nil {
 		return 0, nil, err
 	}
 	if len(res.Payload) < 8 {
-		if _, err := check(opCpoke, res); err != nil {
+		if _, err := check(res.Op, res); err != nil {
 			return 0, nil, err
 		}
 		return 0, nil, fmt.Errorf("cpoke reply of %d bytes is too short", len(res.Payload))
@@ -733,10 +818,10 @@ func (x *XL) Cpoke(addr uint32, data []byte, deadline time.Time) (uint32, []byte
 
 // Reboot asks for the game thread's cold boot (mode 0, the only mode the console takes).
 func (x *XL) Reboot(deadline time.Time) error {
-	res, err := x.Call(opReboot, []byte{'B', 'O', 'O', 'T', 0, 0, 0, 0}, deadline)
+	res, err := x.callNamed("reboot", []byte{'B', 'O', 'O', 'T', 0, 0, 0, 0}, deadline)
 	if err != nil {
 		return err
 	}
-	_, err = check(opReboot, res)
+	_, err = check(res.Op, res)
 	return err
 }

@@ -99,6 +99,17 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 				} else {
 					sts, err := s.X.Poke(reqs, s.Deadline)
 					if err != nil {
+						// A timeout in the middle: say which datagrams were applied before it. Poke is
+						// not atomic over several datagrams, so the owner must know what is already in.
+						for i, st := range sts {
+							if st == pokeUnknown {
+								continue
+							}
+							fmt.Fprintf(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
+						}
+						if b.Len() > 0 {
+							c.Errorf("xbx: poke stopped part way; these were answered before it (the others may or may not have been applied):\n%s", b.String())
+						}
 						return c.Fatal(s, err)
 					}
 					for i, st := range sts {

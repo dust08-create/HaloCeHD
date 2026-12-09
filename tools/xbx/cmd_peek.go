@@ -26,7 +26,7 @@ against another build), or either plus an offset: cm_on+0x4. LEN is the byte cou
 unreadable (and the exit code is 1); the others still return.
 
 Arguments:
-  --max-len N   refuse a LEN above N (default 65536)
+  --max-len N   refuse a LEN above N (default: data/timings.tsv peek_max_len)
 
 Example:
   xbx --ticket 628 peek cm_on cm_n_on 0x2e3594:2
@@ -34,7 +34,7 @@ Example:
 
 Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, no symbols for the console's build, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			maxLen := fs.Int("max-len", 65536, "longest range")
+			maxLen := fs.Int("max-len", 0, "longest range (0 = data/timings.tsv peek_max_len)")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
@@ -42,6 +42,15 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 				}
 				if code, ok := c.RequireSeat(); !ok {
 					return code
+				}
+				if *maxLen == 0 {
+					t, err := loadTimings()
+					if err != nil {
+						return c.Fail(err.Error())
+					}
+					if *maxLen, err = t.Int("peek_max_len"); err != nil {
+						return c.Fail(err.Error())
+					}
 				}
 				// Syntax errors are refused before anything is sent: parse with a resolver that cannot resolve.
 				for _, p := range pos {
@@ -97,15 +106,4 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 			}
 		},
 	})
-}
-
-// specsOf strips the :LEN / =VALUE suffix of each argument.
-func specsOf(args []string) []string {
-	var out []string
-	for _, a := range args {
-		sp, _, _ := strings.Cut(a, ":")
-		sp, _, _ = strings.Cut(sp, "=")
-		out = append(out, sp)
-	}
-	return out
 }

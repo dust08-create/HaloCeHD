@@ -185,3 +185,29 @@ func describeBytes(b []byte) string {
 	}
 	return s
 }
+
+// symsFor gives the symbol lookup of the console's own build if any of specs is a symbol name;
+// nil (and no error) when every spec is a raw address.
+func (s *Session) symsFor(specs ...string) (symLookup, error) {
+	for _, sp := range specs {
+		if needsSymbols(sp) {
+			t, err := s.Symbols()
+			if err != nil {
+				return nil, err
+			}
+			return tableLookup(t), nil
+		}
+	}
+	return nil, nil
+}
+
+// specsOf strips the :LEN / =VALUE suffix of each argument.
+func specsOf(args []string) []string {
+	var out []string
+	for _, a := range args {
+		sp, _, _ := strings.Cut(a, ":")
+		sp, _, _ = strings.Cut(sp, "=")
+		out = append(out, sp)
+	}
+	return out
+}
