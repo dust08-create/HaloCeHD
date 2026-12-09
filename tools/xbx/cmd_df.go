@@ -8,6 +8,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "df",
+		Short:   "free and total space of the console disk",
 		Summary: "free and total space of the console's disk",
 		Usage:   "xbx --ticket N df",
 		Help: `

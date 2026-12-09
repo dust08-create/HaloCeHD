@@ -1,0 +1,12 @@
+level	title
+# The campaign level carousel, left to right. It WRAPS (HW 12-08: ten LEFT presses are a full circle) and opens on the level last played from it, so the walk needs the start: agent/menu_last.json, set by xbx map, or --from.
+a10	The Pillar of Autumn
+a30	Halo
+a50	Truth and Reconciliation
+b30	The Silent Cartographer
+b40	Assault on the Control Room
+c10	343 Guilty Spark
+c20	The Library
+c40	Two Betrayals
+d20	Keyes
+d40	The Maw

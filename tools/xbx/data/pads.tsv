@@ -1,0 +1,29 @@
+name	kind	value	note
+# kind dig: value = bit of the XINPUT_GAMEPAD buttons word (u16). ana: value = index of the analog byte (A B X Y BLACK WHITE LT RT), pressed = 255. alias: value = the name it stands for.
+UP	dig	0x0001	D-pad up
+DOWN	dig	0x0002	D-pad down
+LEFT	dig	0x0004	D-pad left
+RIGHT	dig	0x0008	D-pad right
+START	dig	0x0010	Start (pause)
+BACK	dig	0x0020	Back
+L3	dig	0x0040	left stick click
+R3	dig	0x0080	right stick click
+A	ana	0	A
+B	ana	1	B
+X	ana	2	X
+Y	ana	3	Y
+BLACK	ana	4	black button
+WHITE	ana	5	white button
+LT	ana	6	left trigger
+RT	ana	7	right trigger
+JUMP	alias	A	Halo CE default: A jumps
+MELEE	alias	B	Halo CE default: B melee
+ACTION	alias	X	Halo CE default: X action (pick up, enter) and reload
+RELOAD	alias	X	Halo CE default: X reload
+SWAP	alias	Y	Halo CE default: Y swaps the weapon
+GRENADETYPE	alias	BLACK	Halo CE default: black switches the grenade type
+FLASHLIGHT	alias	WHITE	Halo CE default: white is the flashlight
+GRENADE	alias	LT	Halo CE default: left trigger throws a grenade
+FIRE	alias	RT	Halo CE default: right trigger fires
+CROUCH	alias	L3	Halo CE default: left stick click crouches
+ZOOM	alias	R3	Halo CE default: right stick click zooms

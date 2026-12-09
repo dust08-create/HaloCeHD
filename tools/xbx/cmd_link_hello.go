@@ -9,6 +9,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "link hello",
+		Short:   "show the console's hello: build, boot id, ops, RTT",
 		Summary: "open the xl link (UDP 7721) and show what the console says: build, boot id, ops, read-only ranges, unicast RTT",
 		Usage:   "xbx --ticket N link hello [--bind IP]",
 		Help: `

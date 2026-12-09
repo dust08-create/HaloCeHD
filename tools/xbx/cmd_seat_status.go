@@ -11,6 +11,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "seat status",
+		Short:   "show who holds the seat and time used per ticket",
 		Summary: "who holds the console seat, and console time used per ticket",
 		Usage:   "xbx seat status [--all]",
 		Help: `

@@ -11,6 +11,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "put",
+		Short:   "upload files or a folder to the console disk",
 		Summary: "upload files or a folder to the console's disk as one bundle, checked by crc, resumable",
 		Usage:   "xbx --ticket N put [--resume] [--dry-run] LOCAL... REMOTE",
 		Help: `

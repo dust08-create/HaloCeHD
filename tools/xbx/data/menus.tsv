@@ -1,0 +1,7 @@
+route	step	expect	press	after	note	settle
+# settle (ms, optional): pause once the AFTER screen is up (the level carousel ignores input while it slides in). A route is numbered steps: when the screen is EXPECT (the top widget id; empty = no check), press PRESS (space separated; A+B together; NAME*3 three times), then the screen must become AFTER (empty = no check). xbx menu --list.
+ensure	1		WHITE		one press ends a playing attract video (D-proc-152); WHITE does nothing on the main menu	
+campaign-open	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN	
+campaign-open	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile; the carousel slides in	2500
+campaign-go	1	solo_level_select_screen	A	difficulty_select_list_screen	pick the highlighted level	1500
+campaign-go	2	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)	

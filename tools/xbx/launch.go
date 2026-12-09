@@ -22,6 +22,9 @@ func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 	if err := s.requireSlotFree(); err != nil {
 		return nil, err
 	}
+	if st, _, err := s.X.Status(s.Soon()); err == nil {
+		rememberLevel(st.Map)
+	}
 	old := s.Hello.Boot
 	t0 := time.Now()
 	var rerr error
@@ -53,6 +56,7 @@ func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 				return nil, fmt.Errorf("the console came back (boot id %08x) as build %q, not %q: the boot guard probably fell back to good.xbe; read the console's crash.log", h.Boot, h.Tag, wantTag)
 			}
 			s.Hello = h
+			writeBootLast(h.Boot)
 			return &BootResult{Hello: h, Took: time.Since(t0)}, nil
 		}
 		if err != nil && !errors.Is(err, errTimeout) {

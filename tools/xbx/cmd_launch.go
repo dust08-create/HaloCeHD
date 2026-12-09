@@ -8,6 +8,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "launch",
+		Short:   "cold boot the console and wait for its hello",
 		Summary: "cold boot the console (dev.xbe) and wait for the new boot's hello",
 		Usage:   "xbx --ticket N launch [--file NAME] [--tag TAG] [--no-wait]",
 		Help: `

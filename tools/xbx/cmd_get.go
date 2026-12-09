@@ -11,6 +11,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "get",
+		Short:   "download files or a folder from the console disk",
 		Summary: "download files or a folder from the console's disk as one bundle, checked by crc, resumable by file",
 		Usage:   "xbx --ticket N get [--resume] REMOTE... LOCAL",
 		Help: `

@@ -27,6 +27,7 @@ func (s *Session) devHealth(devCRC uint32) (tag string, healthy bool, why string
 func init() {
 	register(&Cmd{
 		Name:    "good show",
+		Short:   "show the boot files and which builds they are",
 		Summary: "show the boot files: dev.xbe, good.xbe, rescue.xbe, the boot record, and which builds they are",
 		Usage:   "xbx --ticket N good show",
 		Help: `
@@ -90,6 +91,7 @@ Exit codes: 0 shown; 1 the console failed; 2 refused (no seat); 3 console down.`
 	})
 	register(&Cmd{
 		Name:    "good set",
+		Short:   "make a build the console's good.xbe",
 		Summary: "make a build the console's good.xbe (the boot guard's fallback)",
 		Usage:   "xbx --ticket N good set [--force] dev | TAG",
 		Help: `

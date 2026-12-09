@@ -10,6 +10,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "rm",
+		Short:   "delete files or folders on the console disk",
 		Summary: "delete files (or folders) on the console's disk; the boot chain and the game's own files are protected",
 		Usage:   "xbx --ticket N rm [-d | -r] PATH...",
 		Help: `

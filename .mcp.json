@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "xbx": {
+      "command": "${XBX_EXE:-../toolchain/bin/xbx.exe}",
+      "args": ["mcp"],
+      "env": { "XBX_TICKET": "${XBX_TICKET:-}" }
+    }
+  }
+}

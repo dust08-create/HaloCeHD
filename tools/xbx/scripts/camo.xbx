@@ -1,0 +1,13 @@
+# The camo recipe (docs/modules/dev.md, issue #51; D-proc-75): the beach scene, two camo-off pictures
+# as the control, camo on, a picture, camo off, a picture. One script, under 30 s.
+# Run: xbx --ticket N run tools/xbx/scripts/camo.xbx
+scene load beach
+wait 30
+look half
+look half
+toggle camo on
+wait 20
+look half
+toggle camo off
+wait 20
+look half

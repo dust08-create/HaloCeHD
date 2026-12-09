@@ -10,6 +10,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "sym",
+		Short:   "look up a symbol address or the symbol at an address",
 		Summary: "resolve a symbol name to an address, or an address to the nearest symbol",
 		Usage:   "xbx sym [--tag TAG] [--exact] [--limit N] NAME|0xADDR...",
 		Help: `

@@ -93,6 +93,7 @@ func (c cond) eval(st StatusInfo, mem uint32) (bool, string) {
 func init() {
 	register(&Cmd{
 		Name:    "wait",
+		Short:   "wait until status fields or memory meet conditions",
 		Summary: "wait until status fields or memory values meet conditions (map loaded, frame N, a flag set)",
 		Usage:   "xbx --ticket N wait [--timeout D] COND...",
 		Help: `

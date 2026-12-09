@@ -9,6 +9,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:    "seat release",
+		Short:   "give the seat back and book the console time",
 		Summary: "give the console seat back and book the console time to the ticket",
 		Usage:   "xbx --ticket N seat release [--holder NAME] [--force --why TEXT]",
 		Help: `

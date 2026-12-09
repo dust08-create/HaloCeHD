@@ -147,6 +147,7 @@ func telemOutDir(flagDir, tag string) (string, error) {
 func init() {
 	register(&Cmd{
 		Name:    "telem ls",
+		Short:   "list the console's streams and their fields",
 		Summary: "list the console's streams (telemetry, counters, profiler, boot record) and their fields",
 		Usage:   "xbx --ticket N telem ls [STREAM]",
 		Help: `
@@ -222,6 +223,7 @@ Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console d
 
 	register(&Cmd{
 		Name:    "telem pull",
+		Short:   "pull streams and write one TSV per stream",
 		Summary: "pull streams from the console, decode them by the console's schema, write one TSV per stream and summarise",
 		Usage:   "xbx --ticket N telem pull [--capture 20s] [--out DIR] [STREAM...]",
 		Help: `
@@ -299,6 +301,7 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 
 	register(&Cmd{
 		Name:    "telem tail",
+		Short:   "follow a stream live as decoded records",
 		Summary: "follow a stream live: new records as they arrive, decoded by the console's schema",
 		Usage:   "xbx --ticket N telem tail [--seconds N] [--fields a,b] [--capture] [STREAM]",
 		Help: `

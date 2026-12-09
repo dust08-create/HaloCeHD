@@ -57,3 +57,22 @@ deploy_job_s	120	s	deploy: command deadline for the put and the hash checks (a d
 telem_poll_ms	250	ms	telem pull / tail: pause between pulls of a running capture (the ring holds about 70 s)
 telem_maxb	2	batches	telem: ring batches asked per spull request (the console stops at a full datagram, 21 records of 64 B)
 telem_on_wait_ms	2000	ms	telem: how long to wait for the game thread to apply telem_on (it does at the next Present)
+press_hold_frames	6	frames	press / step: Presents a button is held (a menu reads it at least once; one press ends an attract video, #631)
+press_gap_frames	8	frames	press: Presents between two presses of one call
+step_wait_frames	10	frames	step: Presents between the release and the picture (the menu or the level has moved on)
+result_poll_ms	8	ms	frame queue: pause between result polls (qstat)
+hold_slack_ms	3000	ms	frame queue: extra wait on top of the hold's length at present_hz before a result wait gives up
+present_hz	60	Hz	console Presents per second (a hold is counted in Presents)
+grab_inflight	96	blocks	picture fetch: blocks asked for and not yet received (the console's transmit pool is 128 frames)
+grab_resend_ms	150	ms	picture fetch: ask again for a block that did not come in this time
+grab_total_s	20	s	picture fetch: give up after this long
+grab_run_blocks	64	blocks	picture fetch: blocks per request datagram
+screen_poll_ms	60	ms	menu / map: pause between screen id reads while waiting for a screen
+screen_wait_ms	4000	ms	menu: how long one step waits for the screen it expects
+menu_after_press_ms	250	ms	menu: pause after a press before the screen id is read
+scene_wait_s	90	s	scene load / save and map load: how long to wait for the console's result (other-map loads take 2 to 13 s, #631)
+ensure_menu_ms	700	ms	map / scene: pause after the one press that ends an attract video before the main menu is checked
+screen_top_addr	0x2E4000	addr	screen id: the cell with the pointer to the top UI widget (RE ledger: widget_render_all DAT_002e4000); the widget's name pointer is at +4 (q_is_string_equal 0xCEC30)
+screen_active_addr	0x2E4068	addr	screen id: the widget system's active byte (1 = up; 0xCEC30 reads it)
+difficulty_addr	0x2076FC	addr	scene save: the cell with the new game's difficulty (u16: 0 easy .. 3 legendary; xq.c job start writes it)
+menu_gap_frames	50	frames	menu walk: Presents between two presses of one step (the level carousel ignores a press while it slides: gap 8 and 24 lost most LEFTs, gap 60 lost none, HW 12-08)

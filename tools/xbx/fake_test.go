@@ -43,6 +43,10 @@ type fakeXL struct {
 	freeze     atomic.Bool                  // Presents stop advancing
 	lstat      uint32                       // the launch word of the status tail
 	helloProto uint16
+	// extra answers ops the base fake does not know (the frame queue: queue_test.go)
+	extra    func(f *fakeXL, op byte, session, seq uint32, q []byte, reply func(byte, []byte) []byte) ([][]byte, bool)
+	mapName  string   // the map name of the status reply ("" = b30)
+	extraOps []string // op names after the base ones (the frame queue)
 }
 
 type fakeEnt struct {
@@ -185,8 +189,9 @@ func (f *fakeXL) handle(op byte, session, seq uint32, q []byte, from *net.UDPAdd
 		tag := make([]byte, 24)
 		copy(tag, f.tag)
 		r = append(r, tag...)
-		r = put16(r, uint16(len(fakeOps)))
-		for i, n := range fakeOps {
+		ops := append(append([]string{}, fakeOps...), f.extraOps...)
+		r = put16(r, uint16(len(ops)))
+		for i, n := range ops {
 			r = append(r, byte(i+1))
 			r = append(r, n...)
 			r = append(r, 0)
@@ -207,7 +212,11 @@ func (f *fakeXL) handle(op byte, session, seq uint32, q []byte, from *net.UDPAdd
 		r = put32(r, 1)
 		r = put32(r, f.boot)
 		m := make([]byte, 32)
-		copy(m, "b30")
+		if f.mapName != "" {
+			copy(m, f.mapName)
+		} else {
+			copy(m, "b30")
+		}
 		r = append(r, m...)
 		for i := uint32(0); i < 10; i++ {
 			r = put32(r, 1000+i)
@@ -316,6 +325,11 @@ func (f *fakeXL) handle(op byte, session, seq uint32, q []byte, from *net.UDPAdd
 	case 13:
 		r = f.opPutsync(q)
 	default:
+		if f.extra != nil {
+			if out, ok := f.extra(f, op, session, seq, q, reply); ok {
+				return out
+			}
+		}
 		r = put32(nil, xlEOp)
 	}
 	rep := reply(op, r)
