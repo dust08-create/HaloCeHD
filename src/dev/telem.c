@@ -862,17 +862,10 @@ static u32 tl_scene_copy(const char *src, const char *tmp, const char *dst, u32 
     if (!st) *val = total;
     return st;
 }
-static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to)
+/* the copy of PC 'F' (and of the xl frame queue, #631): mode 'L' / 'S' / 'G', the name nm (already checked), the status (see above) and its value / via */
+static u32 tl_scene_do(u32 mode, const char *nm, u32 *valp, u32 *viap, u32 st)
 {
-    char nm[33], sc[64], src[64], tmp[64], dst[64]; u32 i, st, val = 0, via = 0, mode = buf[5]; u8 rep[16];
-    st = (mode == 'L' || mode == 'S' || mode == 'G') ? 0u : 1u;
-    for (i = 0; (s32)(6 + i) < n && buf[6 + i]; i++) {
-        char c = (char)buf[6 + i];
-        if (i >= 32u || !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || (c == '.' && mode == 'G'))) { st = 1; break; }
-        nm[i] = c;
-    }
-    nm[i < 32u ? i : 32u] = 0;
-    if (!i) st = 1;
+    char sc[64], src[64], tmp[64], dst[64]; u32 val = 0, via = 0;
     if (!st && (*(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6)) st = 2;               /* core_save / core_load pending */
     if (!st && !tl_up.buf) { tl_up.buf = EXALLOC(TL_UPBUF); if (!tl_up.buf) st = 8; }
     if (!st && tl_up.h) { ((k_close_t)kx_export(187))(tl_up.h); tl_up.h = 0; tl_up.nbuf = 0; }   /* the agent runs one command at a time: an open upload is an abandoned one; the buffer is ours now */
@@ -894,6 +887,21 @@ static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to)
         if (mode != 'G') st = tl_scene_copy(src, tmp, dst, mode == 'L', &val, &via);
         hg_hold--;
     }
+    *valp = val; *viap = via;
+    return st;
+}
+static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to)
+{
+    char nm[33]; u32 i, st, val = 0, via = 0, mode = buf[5]; u8 rep[16];
+    st = (mode == 'L' || mode == 'S' || mode == 'G') ? 0u : 1u;
+    for (i = 0; (s32)(6 + i) < n && buf[6 + i]; i++) {
+        char c = (char)buf[6 + i];
+        if (i >= 32u || !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || (c == '.' && mode == 'G'))) { st = 1; break; }
+        nm[i] = c;
+    }
+    nm[i < 32u ? i : 32u] = 0;
+    if (!i) st = 1;
+    st = tl_scene_do(mode, nm, &val, &via, st);
     *(u32 *)rep = TL_MAGIC; rep[4] = 'f'; rep[5] = (u8)mode; rep[6] = (u8)via; rep[7] = 0;
     *(u32 *)(rep + 8) = st; *(u32 *)(rep + 12) = val;
     tl_send(rep, sizeof rep, to);
