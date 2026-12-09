@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -93,9 +94,26 @@ func (s *Session) runJob(e qEntry) (*LoadRes, error) {
 	return &LoadRes{Millis: r.Val, Wall: time.Since(t0).Seconds()}, nil
 }
 
+// requireMenuUp refuses a load from the menu map while no menu widget is on screen: a direct load
+// from that state is lost or leaves the bare background (#225, #579). Recovery is xbx launch, never
+// a poke loop. Inside a level there is nothing to check.
+func (s *Session) requireMenuUp() error {
+	sc, err := s.Screen()
+	if err != nil {
+		return err
+	}
+	if sc.Map == "ui" && sc.ID == "" {
+		return errors.New("the console is in the " + stateNoMenu + ": a direct load from here is lost. Recover with: xbx launch (relaunches dev.xbe and brings the main menu up), then try again")
+	}
+	return nil
+}
+
 // DirectMap loads a level by the console's own map request (the dev fallback; the default way to a
 // level is the game's menus, xbx map NAME).
 func (s *Session) DirectMap(level string, diff uint32) (*LoadRes, error) {
+	if err := s.requireMenuUp(); err != nil {
+		return nil, err
+	}
 	d := make([]byte, 64)
 	copy(d, mapPathOf(level))
 	return s.runJob(qEntry{Frame: 1, ID: nextQID(), Kind: qkMap, Fl: qfRel, B: diff, D: d})
@@ -103,6 +121,9 @@ func (s *Session) DirectMap(level string, diff uint32) (*LoadRes, error) {
 
 // SceneLoad loads scene name; mapPath "" = the current map, else the level is loaded first.
 func (s *Session) SceneLoad(name, mapPath string, diff uint32) (*LoadRes, error) {
+	if err := s.requireMenuUp(); err != nil {
+		return nil, err
+	}
 	e, err := sceneEntry('L', name, mapPath, diff)
 	if err != nil {
 		return nil, err
@@ -119,16 +140,20 @@ func (s *Session) SceneSave(name string) (*LoadRes, error) {
 	return s.runJob(e)
 }
 
-// EnsureMenu makes sure a load will not be lost to the attract video: in the menu map, one press
-// ends a playing video (the route "ensure" of data/menus.tsv), then the main menu is checked.
-// Inside a level there is nothing to do. It returns a note for the log.
+// EnsureMenu makes sure a load will not be lost: in the menu map the menu widget must be on screen.
+// When it is not (an attract video plays, or the known bad state "ui map, no menu widget") one press
+// is sent (the route "ensure" of data/menus.tsv: it ends a video, D-proc-152) and the widget is
+// looked for again; still none = refused (recovery: xbx launch). Inside a level there is nothing to do.
 func (s *Session) EnsureMenu(pm PadMap, ticket string) (string, error) {
-	st, _, err := s.X.Status(s.Soon())
+	sc, err := s.Screen()
 	if err != nil {
 		return "", err
 	}
-	if st.Map != "ui" {
-		return "in level " + st.Map + ": no menu to check", nil
+	if sc.Map != "ui" {
+		return "in level " + sc.Map + ": no menu to check", nil
+	}
+	if sc.ID != "" {
+		return "the menu is up (" + sc.ID + ")", nil
 	}
 	m, err := loadMenus()
 	if err != nil {
@@ -141,5 +166,12 @@ func (s *Session) EnsureMenu(pm PadMap, ticket string) (string, error) {
 	if _, err := s.WalkMenu(pm, ticket, route, false, nil); err != nil {
 		return "", err
 	}
-	return "menu map: one press sent, the main menu is up", nil
+	wait, _ := s.Timings.Millis("ensure_menu_ms")
+	poll, _ := s.Timings.Millis("screen_poll_ms")
+	if _, ok, err := s.WaitScreen("*", wait, poll); err != nil {
+		return "", err
+	} else if !ok {
+		return "", s.requireMenuUp()
+	}
+	return "menu map: one press ended the video, the main menu is up", nil
 }

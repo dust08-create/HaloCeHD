@@ -29,7 +29,8 @@ func init() {
 The default way to a level is the menus: from the main menu the route map-LEVEL of data/menus.tsv is walked
 (each step: the screen it starts from, the presses, the screen it must reach; a wrong screen stops
 the walk with a picture of what is there). One pad press first ends a playing attract video
-(D-proc-152). From inside a level the menu map is loaded first.
+(D-proc-152). From inside a level the console is relaunched to the main menu first (a direct load of the menu map leaves no menu drawn: #225).
+--direct and scene load from the menu map first check a menu widget is on screen and refuse otherwise (recover: xbx launch).
 --direct is the dev fallback: the console's own map request, no menus, 10 to 20 s.
 --look saves a tiny picture after each menu step.
 
@@ -41,7 +42,7 @@ Arguments:
 
 Example:
   xbx --ticket 632 map a30 --look
-  xbx --ticket 632 map ui --direct          back to the main menu from a level
+  xbx --ticket 632 launch                  back to the main menu from a level
 
 Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
@@ -81,7 +82,10 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					return rc
 				}
 				defer s.Close()
-				if *direct || level == "ui" {
+				if level == "ui" {
+					return c.Refuse("no-ui-load", "a direct load of the menu map leaves the bare background with no menu (#225, #579). To get back to the main menu use: xbx launch", nil)
+				}
+				if *direct {
 					r, err := s.DirectMap(level, d)
 					if err != nil {
 						return c.Fatal(s, err)
@@ -97,10 +101,13 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				}
 				var text strings.Builder
 				if st.Map != "ui" {
-					if _, err := s.DirectMap("ui", 0xFF); err != nil {
+					if _, err := s.Launch("", ""); err != nil {
 						return c.Fatal(s, err)
 					}
-					fmt.Fprintf(&text, "was in level %s: loaded the menu map first\n", st.Map)
+					if _, ok, err := s.WaitScreen("the_main_menu", 30*time.Second, 300*time.Millisecond); err != nil || !ok {
+						return c.Fail("relaunched from level " + st.Map + " but the main menu did not come up")
+					}
+					fmt.Fprintf(&text, "was in level %s: relaunched to the main menu first\n", st.Map)
 				}
 				if _, err := s.EnsureMenu(pm, c.Ticket); err != nil {
 					return c.Fatal(s, err)

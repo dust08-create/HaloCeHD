@@ -20,7 +20,7 @@ var surfaceGroups = []helpGroup{
 	{"link and status", []string{"link hello", "link probe", "status", "wait", "log"}},
 	{"memory and toggles", []string{"peek", "poke", "sym", "ram", "toggle"}},
 	{"files and deploy", []string{"ls", "get", "put", "rm", "df", "hash", "deploy", "launch", "reboot", "good show", "good set"}},
-	{"input and pictures", []string{"press", "pad", "shot", "step"}},
+	{"input and pictures", []string{"press", "pad", "shot", "step", "queue"}},
 	{"scenes and maps", []string{"scene ls", "scene load", "scene save", "map", "menu"}},
 	{"scripts", []string{"run", "replay"}},
 	{"mcp", []string{"mcp"}},

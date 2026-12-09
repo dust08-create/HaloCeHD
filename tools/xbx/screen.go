@@ -35,7 +35,13 @@ type Screen struct {
 	Note   string `json:"note,omitempty"`
 }
 
+// stateNoMenu names the known bad state: the menu map up with no menu drawn (#225, #579).
+const stateNoMenu = "ui map, no menu widget"
+
 func (sc Screen) String() string {
+	if sc.ID == "" && sc.Map == "ui" {
+		return fmt.Sprintf("%s (map %q): relaunch with xbx launch, do not poke", stateNoMenu, sc.Map)
+	}
 	if sc.ID == "" {
 		return fmt.Sprintf("no menu widget (map %q)", sc.Map)
 	}

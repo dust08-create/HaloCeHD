@@ -121,7 +121,7 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 	if err != nil {
 		return nil, err
 	}
-	gap, err := s.Timings.Int("press_gap_frames")
+	gap, err := s.Timings.Int("menu_gap_frames")
 	if err != nil {
 		return nil, err
 	}

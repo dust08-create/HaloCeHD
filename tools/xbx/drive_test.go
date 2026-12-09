@@ -217,19 +217,19 @@ func TestCmdScenes(t *testing.T) {
 func cstrAt(d []byte, o int) string { return cstr(d[o:]) }
 
 func TestCmdSceneLoadEnsuresMenu(t *testing.T) {
-	menus := "ensure\t1\t\tWHITE\tthe_main_menu\tone press\n"
+	menus := "ensure\t1\t\tWHITE\t\tone press\n"
 	e, fq := newQEnv(t, menus, "")
 	e.f.mapName = "ui"
+	// the menu is up: no press, the load goes
 	e.setScreen("the_main_menu")
-	code, out, errs := e.run("scene", "load", "a30_sun")
-	if code != 0 {
-		t.Fatalf("%d %q %q", code, out, errs)
+	if code, out, errs := e.run("scene", "load", "a30_sun"); code != 0 || len(fq.Pads) != 0 || len(fq.Scenes) != 1 {
+		t.Fatalf("menu up: %d %q %q pads %d", code, out, errs, len(fq.Pads))
 	}
-	if len(fq.Pads) != 1 || fq.Pads[0].D[2+5] != 255 {
-		t.Fatalf("in the menu map one press (WHITE) must come before the load: %+v", fq.Pads)
-	}
-	if len(fq.Scenes) != 1 {
-		t.Fatal("no scene sent")
+	// no widget (a video plays): one press, the menu comes, the load goes
+	e.setScreen("")
+	fq.onPad = func(fq *fakeQ, p fqPad) { e.setScreenLocked("the_main_menu") }
+	if code, out, errs := e.run("scene", "load", "a30_sun"); code != 0 || len(fq.Pads) != 1 || fq.Pads[0].D[2+5] != 255 || len(fq.Scenes) != 2 {
+		t.Fatalf("video: %d %q %q pads %d", code, out, errs, len(fq.Pads))
 	}
 	// in a level: no press
 	fq.Pads = nil
@@ -265,8 +265,8 @@ func TestMenuWalkAndMap(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("map: %d %q %q", code, out, errs)
 	}
-	// ensure press, DOWN, DOWN, A, A
-	if len(fq.Pads) != 5 {
+	// DOWN, DOWN, A, A (the menu is up: no ensure press)
+	if len(fq.Pads) != 4 {
 		t.Fatalf("pads: %d", len(fq.Pads))
 	}
 	if !strings.Contains(out, "up through the menus") {
@@ -284,15 +284,41 @@ func TestMenuWalkAndMap(t *testing.T) {
 	if code, _, errs := e.run("map", "d40"); code != 2 || !strings.Contains(errs, "map-a30") {
 		t.Fatalf("a level without a route is refused and the routes are named: %d %q", code, errs)
 	}
-	// from inside a level the menu map is loaded first
+	// from inside a level the console is relaunched to the menu first (a direct ui load leaves no menu)
 	e.f.mapName = "b30"
 	fq.Maps = nil
 	e.setScreen("the_main_menu")
-	e.f.mapName = "b30"
-	fq.onScene = nil
+	e.f.files["dev.xbe"] = []byte("TAG:tfake\n")
+	e.rebooting("", func(f *fakeXL) { f.mapName = "ui" })
 	code, out, errs = e.run("map", "a30")
-	if code != 0 || len(fq.Maps) != 1 || cstr(fq.Maps[0].D) != `levels\ui\ui` {
-		t.Fatalf("in a level: the menu map first: %d %q %q %+v", code, out, errs, fq.Maps)
+	if code != 0 || len(fq.Maps) != 0 || e.f.reboots.Load() != 1 {
+		t.Fatalf("in a level: relaunch first, no ui map load: %d %q %q maps %+v reboots %d", code, out, errs, fq.Maps, e.f.reboots.Load())
+	}
+}
+
+func TestDirectLoadNeedsMenuWidget(t *testing.T) {
+	e, fq := newQEnv(t, "", "")
+	e.f.mapName = "ui"
+	e.setScreen("") // the known bad state: ui map, no menu widget
+	for _, args := range [][]string{{"map", "a30", "--direct"}, {"scene", "load", "a30_sun"}} {
+		code, _, errs := e.run(args...)
+		if code != 1 || !strings.Contains(errs, "ui map, no menu widget") || !strings.Contains(errs, "xbx launch") {
+			t.Fatalf("%v must refuse in the bad state and name the recovery: %d %q", args, code, errs)
+		}
+	}
+	if len(fq.Maps)+len(fq.Scenes) != 0 {
+		t.Fatalf("nothing may be queued: %+v %+v", fq.Maps, fq.Scenes)
+	}
+	if code, out, _ := e.run("status", "--screen"); code != 0 || !strings.Contains(out, "ui map, no menu widget") {
+		t.Fatalf("status names the state: %d %q", code, out)
+	}
+	if code, _, _ := e.run("map", "ui", "--direct"); code != 2 {
+		t.Fatalf("a direct load of the menu map is refused: %d", code)
+	}
+	// with the menu drawn the direct load goes through
+	e.setScreen("the_main_menu")
+	if code, _, errs := e.run("map", "a30", "--direct"); code != 0 {
+		t.Fatalf("%d %q", code, errs)
 	}
 }
 

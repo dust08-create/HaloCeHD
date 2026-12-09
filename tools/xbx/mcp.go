@@ -260,7 +260,7 @@ func mcpTools(card string) []mcpTool {
 			Description: "Go to a level through the game's own menus (checked with the screen id), for example a30. The menu route is in data/menus.tsv. Returns a picture of the level.",
 			Props: map[string]any{
 				"level":  map[string]any{"type": "string", "description": "a10 a30 a50 b30 b40 c10 c20 c40 d20 d40"},
-				"direct": map[string]any{"type": "boolean", "description": "dev fallback: load at once, no menus (map ui --direct returns to the main menu)"},
+				"direct": map[string]any{"type": "boolean", "description": "dev fallback: load at once, no menus (refused from the menu map when no menu is drawn: xbx launch first)"},
 			},
 			Required: []string{"level"},
 			build: func(a map[string]any) ([]string, bool, error) {

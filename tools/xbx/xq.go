@@ -161,8 +161,12 @@ type qWait struct {
 // WaitResult polls qstat until the entry id has a result. The info of that poll comes back with it
 // (the grab description is in it). errTimeout = the console never produced the result in time.
 func (x *XL) WaitResult(id uint32, w qWait, deadline time.Time) (QRes, *QInfo, error) {
+	// The reply lists the results after the cursor, oldest first, and holds about 24 of them: with
+	// cursor 0 the newest are cut off once more than 24 results exist (HW 12-08). After the first
+	// poll the cursor is the console's result count minus a window, so the newest always come.
+	cursor := uint32(0)
 	for {
-		q, err := x.Qstat(0, deadline)
+		q, err := x.Qstat(cursor, deadline)
 		if err != nil {
 			return QRes{}, nil, err
 		}
@@ -171,8 +175,11 @@ func (x *XL) WaitResult(id uint32, w qWait, deadline time.Time) (QRes, *QInfo, e
 				return r, q, nil
 			}
 		}
+		if q.Rn > 16 {
+			cursor = q.Rn - 16
+		}
 		if !time.Now().Before(deadline) {
-			return QRes{}, q, fmt.Errorf("the console gave no result for entry %d before the deadline: %w", id, errTimeout)
+			return QRes{}, q, fmt.Errorf("the console gave no result for entry %d before the deadline", id)
 		}
 		time.Sleep(w.Poll)
 	}
@@ -252,7 +259,7 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 	defer timer.Stop()
 	for ngot < nb {
 		if time.Now().After(end) {
-			return nil, fmt.Errorf("picture fetch: %d of %d blocks after %v: %w", ngot, nb, cfg.Total, errTimeout)
+			return nil, fmt.Errorf("picture fetch: %d of %d blocks after %v", ngot, nb, cfg.Total)
 		}
 		now := time.Now()
 		infl := 0

@@ -149,6 +149,7 @@ Cheats (toggles, verified): xbx toggle god on (cannot die), ammo on (infinite am
 Bookmarks: xbx scene save a30_cliff --note "where and why" marks the spot (the full game state);
   xbx scene ls shows the library by level; xbx scene load a30_cliff jumps back (0.4 s same map, 2 to 13 s other map).
 Way to a level: xbx map a30 walks the game's menus (main menu, then the campaign pages) checking the screen id
-  after each press; xbx menu says which screen is up; xbx map ui --direct goes back to the main menu.
+  after each press; xbx menu says which screen is up; xbx launch goes back to the main menu from a level.
+Known bad state "ui map, no menu widget" (xbx status --screen names it): direct loads are refused; the only recovery is xbx launch, never a poke loop.
 Looking: xbx shot (tiny 320x180), --size half or full only when detail matters; open the PNG path it prints.
 <!-- play-card:end -->
