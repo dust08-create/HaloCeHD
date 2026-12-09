@@ -80,6 +80,7 @@ static void dw_quiesce(u32 *w)
 static void __attribute__((noreturn)) dw_leave(u32 *w, u32 allow_kexec)
 {
     if (dw_hs_ok) dw_hs(w);                                  /* S4: the page hash + stash of the dump, before the quiesce (the disk is idled last, nearest to the reset) */
+    hg_hwstop();                                             /* #698: NIC receive DMA + APU engine off (hang.c), bounded, register writes only */
     dw_quiesce(w);
     w[DW_C_FIRE_MS / 4u] = *(volatile u32 *)kx_export(156) - dw_t0;
     w[DW_C_STAGE / 4u] = DW_STG_LEAVE;
