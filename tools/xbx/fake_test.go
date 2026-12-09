@@ -41,6 +41,7 @@ type fakeXL struct {
 	stallPut   func(blk int) bool
 	onBoot     func(f *fakeXL, file string) // called at a reboot (file "") or launch request
 	freeze     atomic.Bool                  // Presents stop advancing
+	lstat      uint32                       // the launch word of the status tail
 	helloProto uint16
 }
 
@@ -211,6 +212,10 @@ func (f *fakeXL) handle(op byte, session, seq uint32, q []byte, from *net.UDPAdd
 		for i := uint32(0); i < 10; i++ {
 			r = put32(r, 1000+i)
 		}
+		for len(r) < 272 {
+			r = append(r, 0)
+		}
+		r = put32(r, f.lstat)
 	case 3: // peek
 		cnt := int(le16(q, 0))
 		r = put16(r, uint16(cnt))
@@ -280,9 +285,14 @@ func (f *fakeXL) handle(op byte, session, seq uint32, q []byte, from *net.UDPAdd
 			go f.onBoot(f, "")
 		}
 	case 14: // launch NAME
-		f.reboots.Add(1)
-		if f.onBoot != nil {
-			go f.onBoot(f, strings.TrimRight(string(q), "\x00"))
+		if name := strings.TrimRight(string(q), "\x00"); f.files[name] == nil {
+			f.lstat = 0x54 // the file does not open: no reboot
+		} else {
+			f.lstat = 1
+			f.reboots.Add(1)
+			if f.onBoot != nil {
+				go f.onBoot(f, name)
+			}
 		}
 	case 7:
 		r = f.opJob(q)

@@ -312,20 +312,6 @@ func (e seatEnv) bookSeat(l *Lock, why string) error {
 	return appendLog(nowEntry(l.Ticket, seatTimeCmd, 0, 0, fmt.Sprintf("secs=%d id=%s %s", secs, l.ID(), clean(why))))
 }
 
-// Renew pushes the expiry of the live lock of ticket to now + ttl. A seat that is stale, or held
-// for another ticket, is left alone (nil, no error): renewing never revives a lapsed seat.
-func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
-	cur, err := e.Read()
-	if err != nil || cur == nil || cur.Ticket != ticket || e.StaleReason(cur) != "" {
-		return err
-	}
-	n := *cur
-	if x := e.Now().Add(ttl).Unix(); x > n.Expires {
-		n.Expires = x
-	}
-	return e.rewrite(n)
-}
-
 // seatTTL is the renew length: data/timings.tsv seat_ttl_min.
 func seatTTL() (time.Duration, error) {
 	t, err := loadTimings()
@@ -336,27 +322,76 @@ func seatTTL() (time.Duration, error) {
 	return time.Duration(m) * time.Minute, err
 }
 
+// Renew pushes the expiry of the live lock of ticket to now + ttl (never earlier than it was).
+// A seat that is stale, free or held for another ticket is left alone (nil, no error): renewing
+// never revives a lapsed seat. The lock is claimed (moved aside, as Release does) and checked
+// against the bytes that were read, and the new lock is created exclusively: a seat that someone
+// took, stole or released in between is never overwritten.
+func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
+	cur, raw, err := e.read()
+	if errors.Is(err, errNoLock) {
+		return nil
+	}
+	if err != nil || cur.Ticket != ticket || e.StaleReason(cur) != "" {
+		return err
+	}
+	tmp, won, err := e.claim(raw)
+	if err != nil || !won {
+		return err // the lock changed under us: leave the newer one alone
+	}
+	n := *cur
+	if x := e.Now().Add(ttl).Unix(); x > n.Expires {
+		n.Expires = x
+	}
+	b, _ := json.Marshal(n)
+	f, err := os.OpenFile(e.path(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		os.Remove(tmp) // someone took the free seat in the gap: theirs stands
+		return nil
+	}
+	_, werr := f.Write(append(b, '\n'))
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		os.Remove(e.path())
+		e.restore(tmp)
+		return werr
+	}
+	os.Remove(tmp)
+	return nil
+}
+
 // keepSeat renews the seat now (every console command does) and again every quarter of the ttl
-// until stop is called, so a long command (soak, put, get, ram, deploy) never outlives its seat.
+// until stop is called; stop waits for the renewing goroutine to end.
 func (c *Ctx) keepSeat() (stop func()) {
 	env, err := realSeatEnv()
 	ttl, err2 := seatTTL()
 	if err != nil || err2 != nil || c.Ticket == "" {
 		return func() {}
 	}
-	env.Renew(c.Ticket, ttl)
-	done := make(chan struct{})
+	return env.keep(c.Ticket, ttl, ttl/4)
+}
+
+// keep renews now and then every `every` until stop. every <= 0 renews once and starts no ticker.
+func (e seatEnv) keep(ticket string, ttl, every time.Duration) (stop func()) {
+	e.Renew(ticket, ttl)
+	if every <= 0 {
+		return func() {}
+	}
+	done, ended := make(chan struct{}), make(chan struct{})
 	go func() {
-		tk := time.NewTicker(ttl / 4)
+		defer close(ended)
+		tk := time.NewTicker(every)
 		defer tk.Stop()
 		for {
 			select {
 			case <-tk.C:
-				env.Renew(c.Ticket, ttl)
+				e.Renew(ticket, ttl)
 			case <-done:
 				return
 			}
 		}
 	}()
-	return func() { close(done) }
+	return func() { close(done); <-ended }
 }

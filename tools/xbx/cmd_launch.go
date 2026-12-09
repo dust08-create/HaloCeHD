@@ -16,6 +16,10 @@ boots dev.xbe, or good.xbe if the boot guard falls back; then the dashboard: res
 the new boot (a new boot id), up to data/timings.tsv deploy_boot_s. It reports done only after the
 relaunched console has said hello, and prints how long that took.
 With --file NAME the console's launch op boots D:NAME instead (test.xbe, dev.xbe or good.xbe).
+60 s RULE: if the console says nothing for 60 s after a launch or reboot it is locked (a build that
+dies early, before the boot guard can act, is not recovered by itself: the drills of 12-08 left the
+console silent until a power cycle) and needs a power cycle; dev.xbe boots again after it.
+A launch or reboot is refused while a put or get holds the console's job slot (one job at a time).
 Needs the game thread to be alive: a hung game thread does not reboot (power cycle needed).
 "Console down" is ambiguous here: exit 3 after the request means the console went down and did not
 come back in time (a crash loop, a slow boot, a lost link: check the screen, then try link hello);
@@ -45,6 +49,9 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 				}
 				defer s.Close()
 				if *nowait {
+					if err := s.requireSlotFree(); err != nil {
+						return c.Fail(err.Error())
+					}
 					if err := s.X.Reboot(s.Soon()); err != nil {
 						return c.Fatal(s, err)
 					}

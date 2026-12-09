@@ -826,14 +826,50 @@ func (x *XL) Reboot(deadline time.Time) error {
 	return err
 }
 
+// Launch status codes in the launch word of the status tail (xq.c xq_lstat): byte 0 = 0 none,
+// 1 requested and the page is set, 0x54 the file is missing (no reboot), 0x55 no launch page.
+const (
+	xlLaunchWordOff = 272 // offset of the launch word in the status payload (after the xw and xq tails)
+	xlLaunchNoFile  = 0x54
+	xlLaunchNoPage  = 0x55
+)
+
 // LaunchFile asks the console to boot D:\NAME (test.xbe, dev.xbe or good.xbe) through its launch
 // op. The op comes from the hello's op table: a console build without it says so by name.
-// Wire format: payload = the file name, NUL terminated (xl.c launch op, #631); reply status 0 = going.
+// Wire format: payload = the file name, NUL terminated; reply status 0 = accepted, sent BEFORE the
+// reboot. The game thread checks the file at the next Present: a refusal (0x54 missing, 0x55 no
+// page) shows in the status tail, so a few status reads follow the accept, and a refusal fails at
+// once instead of waiting out the boot timeout. A console that already went down is launching.
 func (x *XL) LaunchFile(name string, deadline time.Time) error {
 	res, err := x.callNamed("launch", append([]byte(name), 0), deadline)
 	if err != nil {
 		return err
 	}
-	_, err = check(res.Op, res)
-	return err
+	if _, err = check(res.Op, res); err != nil {
+		return err
+	}
+	for i := 0; i < 4; i++ {
+		time.Sleep(60 * time.Millisecond)
+		d := time.Now().Add(250 * time.Millisecond)
+		if d.After(deadline) {
+			d = deadline
+		}
+		r, err := x.callNamed("status", nil, d)
+		if err != nil {
+			return nil // silent: the console is rebooting
+		}
+		p, err := check(r.Op, r)
+		if err != nil || len(p) < xlLaunchWordOff+4 {
+			return nil // an older tail: nothing to read
+		}
+		switch w := le32(p, xlLaunchWordOff) & 0xFF; w {
+		case xlLaunchNoFile:
+			return fmt.Errorf("the console refused the launch: D:\\%s does not open (status %#x); nothing rebooted", name, w)
+		case xlLaunchNoPage:
+			return fmt.Errorf("the console refused the launch: no launch page could be made (status %#x); nothing rebooted", w)
+		case 1:
+			return nil
+		}
+	}
+	return nil
 }

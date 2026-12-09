@@ -19,6 +19,9 @@ type BootResult struct {
 // build tag: a console that comes up as another build (the boot guard fell back) is an error.
 // It reports done only after the relaunched console has said hello.
 func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
+	if err := s.requireSlotFree(); err != nil {
+		return nil, err
+	}
 	old := s.Hello.Boot
 	t0 := time.Now()
 	var rerr error
@@ -57,7 +60,7 @@ func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 		}
 		time.Sleep(pause)
 	}
-	return nil, fmt.Errorf("the console did not say hello within %v after the reboot request: %w", limit, errTimeout)
+	return nil, fmt.Errorf("the console did not say hello within %v after the reboot request: it is locked (a build that dies early is not recovered by itself) and needs a power cycle; dev.xbe boots again after it: %w", limit, errTimeout)
 }
 
 // Hold watches the new build for d: status must keep answering, the boot id stay the same and
@@ -87,6 +90,23 @@ func (s *Session) Hold(d time.Duration) error {
 	}
 	if p1 == p0 {
 		return fmt.Errorf("health hold: the Present counter stayed at %d for %v: the game thread is not running frames", p0, d)
+	}
+	return nil
+}
+
+// requireSlotFree refuses a reboot or launch while an xw job holds the console's job slot (a put or
+// get in flight would be cut off, a half-written .tmp left). It asks with a harmless df job: busy
+// after a short wait is a refusal; a console without the job op is not checked.
+func (s *Session) requireSlotFree() error {
+	op, err := s.X.op("job")
+	if err != nil || op == 0 {
+		return nil
+	}
+	cfg := s.Bulk
+	if _, err := s.X.RunJob(jobDf, 0, 0, nil, cfg, time.Now().Add(2*time.Second)); err != nil {
+		if errors.Is(err, errBusySlot) {
+			return fmt.Errorf("an xw job (put, get, ...) holds the console's job slot; a reboot or launch would cut it off: wait for it (it ends after 60 s without progress) or finish it with the same command and --resume")
+		}
 	}
 	return nil
 }

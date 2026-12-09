@@ -10,7 +10,7 @@ import (
 )
 
 // D:\h720boot.flg, the boot guard's record (src/dev/hang.c struct bg_rec): u32 magic 'H7BG',
-// u32 state, char cur[40], char bad[40], u32 strikes, stage, prev, seq (88 / 92 / 100 / 104 B).
+// u32 state, char cur[40], char bad[40], u32 strikes, stage, prev, seq (92 / 100 / 104 B; the guard reads under 92 B as torn).
 // cur and bad are "<leaf>|<tag>" with the leaf in lower case (dev.xbe, test.xbe, good.xbe).
 // state: 0 clear (the attempt got healthy, or a reset), 1 pending (never reached healthy),
 // 2 planned relaunch, 3 crash after healthy. stage 5 = healthy (60 s, 600 Presents and a map load).
@@ -33,7 +33,7 @@ type BootRec struct {
 
 func parseBootRec(b []byte) BootRec {
 	var r BootRec
-	if len(b) < 88 || le32(b, 0) != bgMagic {
+	if len(b) < 92 || le32(b, 0) != bgMagic {
 		return r
 	}
 	r.OK, r.State = true, le32(b, 4)
@@ -70,7 +70,7 @@ func (r BootRec) HealthyAs(tag string) bool {
 	return idMatch(r.Cur, "dev.xbe", tag) || idMatch(r.Cur, "test.xbe", tag)
 }
 
-// Reached: the record says the attempt of leaf|tag is the running one, at least at its first Present.
+// Running: the record says the attempt of leaf|tag is the running one, at least at its first Present.
 func (r BootRec) Running(leaf, tag string) bool {
 	return r.OK && idMatch(r.Cur, leaf, tag) && !idMatch(r.Bad, leaf, tag) && (!r.HasStg || r.Stage >= bgPresent) && (r.State == 0 || r.State == 1)
 }

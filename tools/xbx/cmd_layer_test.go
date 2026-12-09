@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -529,5 +530,53 @@ func TestRamPieceFitsPeekPiece(t *testing.T) {
 	xp, _ := tm.Int("xl_max_piece")
 	if rp > xp || 8+4+rp > xlMaxP {
 		t.Fatalf("ram_piece %d, xl_max_piece %d", rp, xp)
+	}
+}
+
+// The launch op accepts, then the game thread finds the file missing: the status tail says 0x54
+// and the launch fails at once (no boot-timeout wait, nothing rebooted).
+func TestCmdLaunchFileMissingFailsAtOnce(t *testing.T) {
+	e := newCmdEnv(t)
+	e.rebooting("", nil)
+	start := time.Now()
+	code, _, errs := e.run("launch", "--file", "test.xbe")
+	if code != 1 || !strings.Contains(errs, "does not open") || e.f.reboots.Load() != 0 || time.Since(start) > 5*time.Second {
+		t.Fatalf("launch of a missing file: %d %q (%v, %d reboots)", code, errs, time.Since(start), e.f.reboots.Load())
+	}
+}
+
+// A reboot or launch is refused while a put holds the one job slot.
+func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
+	e := newCmdEnv(t)
+	e.rebooting("", nil)
+	e.f.files["test.xbe"] = []byte("TAG:x\n")
+	loc := filepath.Join(t.TempDir(), "big.bin")
+	os.WriteFile(loc, randBytes(5, 300_000), 0o644)
+	if code, _, errs := e.run("put", "--fault", "abort=40", loc, "big.bin"); code != 1 {
+		t.Fatalf("held put: %d %q", code, errs)
+	}
+	for _, args := range [][]string{{"reboot"}, {"launch"}, {"launch", "--file", "test.xbe"}, {"launch", "--no-wait"}} {
+		code, _, errs := e.run(args...)
+		if code != 1 || !strings.Contains(errs, "job slot") || e.f.reboots.Load() != 0 {
+			t.Fatalf("%v with a put held: %d %q (%d reboots)", args, code, errs, e.f.reboots.Load())
+		}
+	}
+}
+
+func TestBootWaitIs60sAndShortRecordsAreTorn(t *testing.T) {
+	tm, err := loadTimings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := tm.Int("deploy_boot_s"); n != 60 {
+		t.Fatalf("deploy_boot_s = %d, the 60 s rule says 60", n)
+	}
+	b := make([]byte, 92)
+	binary.LittleEndian.PutUint32(b, bgMagic)
+	if !parseBootRec(b).OK {
+		t.Fatal("a 92 B record is the oldest the guard reads")
+	}
+	if parseBootRec(b[:88]).OK {
+		t.Fatal("an 88 B record is torn for the guard: it must not be trusted")
 	}
 }

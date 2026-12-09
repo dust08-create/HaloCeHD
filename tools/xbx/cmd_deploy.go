@@ -105,6 +105,9 @@ booting a broken dev.xbe.
      before it renames it into place: a corrupt upload is refused and nothing changes.
   4. launch test.xbe (the console's launch op: needs a dev build that has it, named "launch" in
      'xbx link hello').
+     60 s RULE: no hello within deploy_boot_s (60 s) after the launch means the console is locked and
+     needs a power cycle (a test image that dies early is not recovered by itself; the drills of
+     12-08 are the evidence); dev.xbe, untouched, boots again after it.
   5. wait for the hello of the new boot that carries TAG, then hold (deploy_hold_s): status keeps
      answering, the boot id stays (an unplanned reboot fails the hold), Presents advance, and the
      boot record names test.xbe|TAG as the running attempt (so a fallback boot that happens to carry
@@ -197,7 +200,7 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	}
 	failed := func(err error, where string) int {
 		if errorsIsDown(err) {
-			say("stopped at %s: the console stopped answering. Run the same deploy again to resume.", where)
+			say("stopped at %s: the console stopped answering. If this was the launch, 60 s of silence means it is locked: it needs a power cycle, and dev.xbe boots again after it. Otherwise run the same deploy again to resume.", where)
 			result(false, "down at "+where, nil)
 			return ExitDown
 		}
