@@ -114,6 +114,13 @@ void dw_boot(const u8 *ini)
     dw_base = b;
     if (dw_st[0] == DW_ST_FRESH) dw_meter(b);              /* a kept arena keeps the previous boot's metered cost (the meter only ever writes its own tail range, but skipping it also keeps the boot short) */
     dw_st[2] = w[DW_C_SURVIVED / 4u]; dw_st[3] = w[DW_C_BOOTSEQ / 4u];
+    dw_drill_ini(bg_key(ini, "dwd=", 0), bg_key(ini, "dwd_at=", 300));
+    dw_detect_arm();                                       /* S2: the KeBugCheckEx / KeBugCheck patch, armed from boot (it needs the arena, so it follows the reservation) */
+#ifdef TELEM
+    tl_self_prep();                                        /* S2: the launch page for dw_fire's quick reboot, now (hardware t671pta4: a hang before Present 60 had no page and took the 5 s SMC reset); telem.c repeats it at Present 60 (a no-op then) */
+#endif
+    dw_report();                                           /* S2: the previous boot's sealed record -> D:\crashes\<id>\report.txt (the ini is read and D: is mapped by now: ini_load runs first; the boot guard has decided) */
+    dw_tick();                                             /* S2: an ini drill with dwd_at=0 fires here, in kernel_init before the first Present (the early-boot classes; every other frame number fires from dw_frame) */
     dw_st[4] = rdtsc32() - t0;
 }
 #pragma GCC pop_options

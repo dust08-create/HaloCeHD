@@ -13,7 +13,9 @@
  *   0x040000  16 KB   EP area (S7, reserved)
  *   0x044000  128 KB  page hash table (S4, reserved)
  *   0x064000  300 KB  page directory / table copy (S4, reserved)
- *   0x0AF000  to 0x3D0000  stash (S4, reserved)
+ *   0x0AF000  4 KB    (free: the S4 sentinel of tests/emu_mem64.py)
+ *   0x0B0000  64 KB   next-boot report text buffer (S2 #671: dw_boot.c builds the report here, no allocation)
+ *   0x0C0000  to 0x3D0000  stash (S4, reserved)
  *   0x3D0000  tail    boot-meter scratch (DW_OFF_METER: a fake control block at +0 and fake rings at +0x20000..+0x2A000; nothing else may use 0x3D0000 and up)
  * Every word is a little-endian u32. A ring is a power-of-two array of fixed records; `head` counts records ever written (never wraps in practice; the newest record is
  * (head - 1) & (nent - 1)), kept in the ring table of the control block so a reader needs nothing but the arena bytes. */
@@ -30,7 +32,9 @@
 #define DW_OFF_EP       0x040000u
 #define DW_OFF_HASH     0x044000u
 #define DW_OFF_PTCOPY   0x064000u
-#define DW_OFF_STASH    0x0AF000u
+#define DW_OFF_REPORT   0x0B0000u
+#define DW_REPORT_SIZE  0x010000u
+#define DW_OFF_STASH    0x0C0000u
 #define DW_OFF_METER    0x3D0000u
 #define DW_CLEAR_SIZE  0x02A000u        /* the cold-boot clear: the control block through the end of the rings */
 
@@ -57,6 +61,20 @@
 #define DW_C_ARENA_VA   0x60u            /* the arena's kernel VA of this boot */
 #define DW_C_BOOT_HEADS 0x68u            /* six words: the ring heads at this boot (records below them are the previous boot's, kept when the arena survived) */
 #define DW_C_COST_RAW   0x80u            /* six words: the same cost, the store sequence alone (the feed also carries a dev-ledger scope, dev_begin / dev_end, which books its own cost out, D-arch-170) */
+/* S2 (#671): the fatal path's words, all in the part of the control block the header crc does not cover */
+#define DW_C_FIRES      0xA0u            /* fatal paths entered since the arena was created */
+#define DW_C_STREAK     0xA4u            /* fires in a row without a boot that reached Present DW_HEALTHY_PRES (the quick reboot is used while this is < DW_STREAK_MAX) */
+#define DW_C_CSEQ       0xA8u            /* the last crash id sequence number handed out (the id is C<seq>-<crc16 of the record>) */
+#define DW_C_DROPPED    0xACu            /* fires whose record was not sealed because an earlier one was still unreported */
+#define DW_C_TRIES      0xB0u            /* D: write tries of the pending report (at most DW_TRIES_MAX, then it is dropped) */
+#define DW_C_RFAIL      0xB4u            /* reports lost: the writer died or gave up */
+#define DW_C_DRILL      0xB8u            /* the drill spec (class << 16 | frame) already fired: an ini drill runs once per spec */
+#define DW_C_REPORTED   0xBCu            /* reports written to D: since the arena was created */
+#define DW_C_RESULT     0xC0u            /* what the last next-boot pass did (DW_RR_*) */
+#define DW_C_FIRE_BOOT  0xC4u            /* DW_C_BOOTSEQ of the boot that fired */
+#define DW_C_FIRE_MS    0xC8u            /* ms from the fatal path's entry to the reboot request (KeTickCount delta) */
+#define DW_C_RESULT_MS  0xCCu            /* ms the next-boot report pass took */
+#define DW_C_LASTID     0xD0u            /* the last report's folder name, 4 words (16 bytes, NUL padded) */
 #define DW_C_RING_TAB   0x100u           /* DW_NRING_MAX ring descriptors of 16 bytes: off, nent, esize, head */
 #define DW_RING_DESC    16u
 #define DW_NRING        6u
@@ -107,6 +125,38 @@
 #define DW_F_QDIR       8u
 #define DW_F_OTHER      9u
 
+/* the record (DW_OFF_RECORD): a 16 byte header [magic (written LAST), bytes, crc-32 of the body, 0] and the body (struct dw_rec in dw_fire.c) */
+#define DW_REC_MAGIC    0x31524D44u      /* bytes 'D' 'M' 'R' '1' */
+#define DW_REC_HDR      16u
+#define DW_RS_IDLE      0u               /* DW_C_STATE: nothing to report */
+#define DW_RS_PENDING   1u               /* a sealed record waits for the next boot's report */
+#define DW_RS_DUMPING   2u               /* the next boot is writing it: a boot that finds this state found a report writer that died (never repeated) */
+#define DW_RS_DONE      3u               /* reported (or given up) */
+#define DW_STG_ENTER    1u               /* DW_C_STAGE: the fatal path's progress; a reset in the middle shows where it died */
+#define DW_STG_RECORD   2u
+#define DW_STG_SEALED   3u
+#define DW_STG_LEAVE    4u
+#define DW_STG_KEXEC    5u               /* quick reboot requested: HalReturnToFirmware(2) */
+#define DW_STG_SMC      6u               /* SMC reset requested */
+#define DW_STG_NESTED   7u               /* a second fatal event inside the fatal path: straight to the reset */
+#define DW_CAUSE_EXC    1u               /* unhandled exception (the top-level filter or the #UD gate) */
+#define DW_CAUSE_KBCEX  2u               /* KeBugCheckEx (an IDT[8] double fault ends here with code 0x7F, p1 8) */
+#define DW_CAUSE_KBC    3u               /* KeBugCheck */
+#define DW_CAUSE_HRTF   4u               /* a fatal HalReturnToFirmware (cold_boot_handler) */
+#define DW_CAUSE_HANG   5u               /* the clock-ISR heartbeat watchdog (L1) */
+#define DW_CAUSE_DRILL  6u               /* (reserved) */
+#define DW_RR_NONE      0u               /* DW_C_RESULT */
+#define DW_RR_OK        1u               /* the report is on D: */
+#define DW_RR_RETRY     2u               /* the write failed: the record stays pending for another boot */
+#define DW_RR_GAVE_UP   3u               /* the write failed DW_TRIES_MAX times, or the record was bad: dropped */
+#define DW_RR_WRITER_DIED 4u             /* the previous boot found DW_RS_DUMPING */
+#define DW_KEEP         9u               /* crash folders kept on D:\crashes: the tenth rotates the oldest out */
+#define DW_TRIES_MAX    3u
+#define DW_STREAK_MAX   3u               /* fires in a row before the quick reboot is replaced by the SMC reset (the boot guard then decides) */
+#define DW_HEALTHY_PRES 1200u            /* Presents a boot must reach to clear the streak */
+#define DW_STACK_WORDS  256u
+#define DW_FLOOR_MB     64u              /* free space the volume must keep, MiB */
+
 #ifndef DW_NO_C
 #if defined(TELEM) || defined(PLAYTEST)
 void dw_boot(const u8 *ini);                              /* kernel_init, right after patch_mem_limit_signature (asm 10_core_hooks.asm), cdecl; ini = the cleaned ini text (dw=0: arena off) */
@@ -117,7 +167,29 @@ void dw_wait(u32 site, u32 dir);                          /* asm: the D3D wait s
 void dw_crumb(u32 code, u32 v1, u32 v2);                  /* asm bc_add (cdecl) */
 void dw_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);      /* gov_frame */
 void dw_fop(u32 op, u32 dir, u32 arg, u32 status);        /* fsx.c fx_* */
-extern u32 dw_scope_on;                                   /* poke: 1 = feed the scope ring (default 0) */
+/* S2 (#671): detection and the one fatal path (dw_detect.c, dw_fire.c, dw_boot.c) */
+u32 dw_fire(u32 cause, const u32 *p, const u32 *ctx);     /* THE fatal path: cli, private stack, sealed record, quick reboot (or the SMC reset). Returns 0 only when dw is not armed. p = 6 cause words, ctx = 12 CONTEXT-order registers (edi esi ebx edx ecx eax ebp eip cs eflags esp ss) or 0 */
+u32 dw_exc(const u32 *exc_ptrs);                          /* asm crash_filter (cdecl): EXCEPTION_POINTERS -> dw_fire(EXC). Returns 0 (not armed) only */
+u32 dw_hrtf_trap(const u32 *sp, u32 eflags);              /* asm cold_boot_handler: 0 = an ordinary reboot request (continue), 1 = fatal and dw is not armed (reset at once); a fatal one with dw armed never returns */
+void dw_unhook(void);                                     /* before any quick reboot that is not a crash recovery (bg_launch, telem_kexec): the kernel's bytes and gates back */
+void dw_detect_arm(void);                                 /* dw_boot: the KeBugCheckEx / KeBugCheck patch (armed from boot) */
+void dw_report(void);                                     /* fx_ini_load, right after the ini: the previous boot's sealed record -> D:\crashes\<id>\report.txt */
+void dw_tick(void);                                       /* every governed frame: the streak reset and the drills */
+void dw_hang(u32 lim);                                    /* hg_sec: the heartbeat limit expired -> dw_fire(HANG) with the ISR frame (returns only when dw is not armed) */
+void dw_drill_ini(u32 cls, u32 at);                       /* dw_boot: the ini drill (dwd=, dwd_at=) */
+extern u32 dw_drill;                                      /* poke: a drill class (DW_D_*) fires at the next frame */
+#define DW_D_EXC        1u               /* an access violation in the game thread (the top-level filter) */
+#define DW_D_KBC        2u               /* KeBugCheckEx(0x290, ...) */
+#define DW_D_HANG       3u               /* a PASSIVE spin, interrupts on */
+#define DW_D_DISPATCH   4u               /* a spin at DISPATCH_LEVEL */
+#define DW_D_HELD       5u               /* a spin with fx_busy set (a file call "in flight": the watchdog's longer limit) */
+#define DW_D_DF         6u               /* cli, ESP = 0x10, int3: a double fault (IDT[8]); needs the owner's GO */
+extern u32 dw_exc_n;
+extern u32 dw_kbc_state;                                  /* bit 0 KeBugCheckEx patched, 1 KeBugCheck patched, 2 a stale hook was found (left alone), 3 patch refused (no export) */
+extern u32 dw_nest;
+extern u32 dw_planned;                                    /* hg_planned ran: the reboot in progress is intended, not a crash */
+extern u32 dw_fatal_n;                                   /* cold_boot_handler calls seen in a fatal context (the emulator tests read it) */
+extern u32 dw_scope_on;                                  /* poke: 1 = feed the scope ring (default 0) */
 extern u8 *dw_base;                                      /* the arena's kernel VA, 0 = not reserved */
 extern u32 dw_st[8];                                      /* [0] state (DW_ST_*), [1] allocator VA or 0, [2] survived, [3] bootseq, [4] boot cycles, [5] fault flags */
 #define DW_ST_NONE      0u

@@ -1,0 +1,185 @@
+/* dw_fire.c - THE fatal path of the dw module (#659 design "One fatal path", slice S2 #671). TELEM and PLAYTEST builds only (release: none, D-arch-176). #included by occ.c after dw_detect.c.
+ *
+ * dw_fire(cause, p, ctx), from every detector (dw_detect.c, hang.c hg_sec):
+ *   1. interrupts off, CR0.TS cleared, switch to the private fatal stack (arena +0x10000, 64 KB): a stack overflow or a trashed ESP cannot take the record down with it;
+ *   2. a second entry (a fault inside this path) skips the record and goes straight to the reset;
+ *   3. the record: cause words, registers, control state, IDT entries, kernel version, the hang watchdog's state, the ring heads, the GPU ownership snapshot (memory only: NO NV2A read,
+ *      a CPU read of a wedged GPU never returns), 256 validated stack words. Sealed: the magic is written last (header [magic, bytes, crc-32 of the body, 0] at arena +0x1000), then
+ *      DW_C_STATE = pending. An earlier record that nobody reported yet is kept and the new one is dropped (DW_C_DROPPED): the first failure is the root cause;
+ *   4. leave: the quick reboot (telem_kexec: the kernel's own HalReturnToFirmware(2), 2.2-2.8 s to hello, works from the game thread, the clock ISR, a DPC and inside the KeBugCheckEx hook:
+ *      #668 probes 3/9) while the build has it (telem set), the launch page is ready and fewer than DW_STREAK_MAX fires happened in a row without a healthy boot; else wbinvd and the polled SMC
+ *      reset (hg_reset). It NEVER jumps to the kernel restart (0x8001df90: locks the console, #668 drill 3b) and never executes hlt.
+ * DW_C_STAGE advances at each step, so a reset in the middle shows where the path died. The record is read by the next boot (dw_boot.c dw_report).
+ * Cost: none until something dies; the drills below are one load per frame. SIMD: none, every path here is cold and the copies are short scalar loops. */
+#if defined(TELEM) || defined(PLAYTEST)
+#pragma GCC push_options
+#pragma GCC optimize("Os,no-tree-vectorize")
+u32 dw_nest, dw_drill;
+static u32 dw_t0, dw_dr_cur, dw_dini, dw_dat;               /* tick at entry; the drill class in flight; the ini drill (dwd=, dwd_at=) */
+
+struct dw_rec {                                             /* the sealed body; dw_boot.c prints it (the layout is private to the two files and the report text) */
+    u32 ver, cause, boot, fires, tick, tsc, presents, irql, cr0, cr2, cr3, eflags, streak, drill, kbc_state, have;
+    u32 p[8], regs[12], idt[6], kver[2], kts, hg[14], heads[DW_NRING], wait_cur, wait_t0, nst;
+    u32 gown_fatal[24], gown_dpc[24];
+    char tag[24];
+    u32 st[DW_STACK_WORDS];
+};
+
+static void __attribute__((noreturn)) dw_leave(u32 *w, u32 allow_kexec)
+{
+    w[DW_C_FIRE_MS / 4u] = *(volatile u32 *)kx_export(156) - dw_t0;
+    w[DW_C_STAGE / 4u] = DW_STG_LEAVE;
+#ifdef TELEM
+    if (allow_kexec && telem_autorecover && tl_self_ldp && telem_kexec_addr && w[DW_C_STREAK / 4u] < DW_STREAK_MAX) {
+        w[DW_C_STAGE / 4u] = DW_STG_KEXEC;
+        *(u8 **)kx_export(164) = tl_self_ldp;                /* LaunchDataPage: our own xbe (prepared at Present 60, telem.c tl_self_prep) */
+        telem_relaunches++;
+        __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(telem_kexec_addr) : "memory");   /* asm telem_kexec: unhooks, HalReturnToFirmware(2) */
+    }
+#endif
+    w[DW_C_STAGE / 4u] = DW_STG_SMC;
+    __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(hg_reset) : "memory");
+    for (;;) __asm__ volatile("" ::: "memory");
+}
+
+/* the stack words from sp that are readable: the first page and every page crossed are checked with MmIsAddressValid */
+static u32 dw_stack(u32 *d, const u32 *sp, u32 n)
+{
+    u32 i;
+    if (!sp || ((u32)sp & 3u)) return 0;
+    for (i = 0; i < n; i++) {
+        if ((!i || !(((u32)(sp + i)) & 0xFFFu)) && !dw_pgok((u32)(sp + i))) break;
+        d[i] = sp[i];
+    }
+    return i;
+}
+
+void __attribute__((used, noreturn)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32 fl)
+{
+    u8 *b = dw_base; u32 *w = (u32 *)b, *hd = (u32 *)(b + DW_OFF_RECORD), i, st;
+    struct dw_rec *r = (struct dw_rec *)(b + DW_OFF_RECORD + DW_REC_HDR);
+    const u32 *sp;
+    dw_t0 = *(volatile u32 *)kx_export(156);
+    if (dw_nest++) { w[DW_C_STAGE / 4u] = DW_STG_NESTED; dw_leave(w, 0); }
+    w[DW_C_STAGE / 4u] = DW_STG_ENTER;
+    w[DW_C_FIRES / 4u]++; w[DW_C_STREAK / 4u]++; w[DW_C_FIRE_BOOT / 4u] = w[DW_C_BOOTSEQ / 4u];
+    st = w[DW_C_STATE / 4u];
+    if (st == DW_RS_PENDING || st == DW_RS_DUMPING) { w[DW_C_DROPPED / 4u]++; dw_leave(w, 1); }   /* the first unreported record stays: it is the root cause */
+    w[DW_C_STAGE / 4u] = DW_STG_RECORD;
+    hd[0] = 0;
+    for (i = 0; i < sizeof *r / 4u; i++) ((u32 *)r)[i] = 0;
+    r->ver = 1; r->cause = cause; r->boot = w[DW_C_BOOTSEQ / 4u]; r->fires = w[DW_C_FIRES / 4u]; r->tick = dw_t0; r->tsc = rdtsc32(); r->presents = hg_beat;
+    r->irql = ((u8 (*)(void))kx_export(103))();
+    __asm__ volatile("movl %%cr0, %0; movl %%cr2, %1; movl %%cr3, %2" : "=r"(r->cr0), "=r"(r->cr2), "=r"(r->cr3));
+    r->eflags = fl; r->streak = w[DW_C_STREAK / 4u]; r->drill = dw_dr_cur; r->kbc_state = dw_kbc_state;
+    for (i = 0; i < 8u; i++) r->p[i] = p[i];
+    if (ctx) { for (i = 0; i < 12u; i++) r->regs[i] = ctx[i]; r->have = 1; }
+    else { r->regs[7] = p[7]; r->regs[10] = p[6]; }                                  /* no registers: the eip hint and the stack pointer */
+    {   struct { u16 lim; u32 base; } __attribute__((packed)) idt;
+        __asm__ volatile("sidt %0" : "=m"(idt));
+        if (idt.base && dw_pgok(idt.base + 8u * 0x30u + 4u)) { const u32 *g = (const u32 *)idt.base; r->idt[0] = g[12]; r->idt[1] = g[13]; r->idt[2] = g[16]; r->idt[3] = g[17]; r->idt[4] = g[96]; r->idt[5] = g[97]; }
+    }                                                                                /* idt: [0..1] IDT[6] (#UD), [2..3] IDT[8] (double fault), [4..5] IDT[0x30] (the clock) */
+    {   const u16 *kv = (const u16 *)kx_export(324); const u8 *kb = (const u8 *)0x80010000u;
+        if ((u32)kv != 0x80010000u && dw_pgok((u32)kv)) { r->kver[0] = (u32)kv[0] | (u32)kv[1] << 16; r->kver[1] = (u32)kv[2] | (u32)kv[3] << 16; }
+        r->kts = *(const u32 *)(kb + *(const u32 *)(kb + 0x3C) + 8u);                /* the kernel's PE TimeDateStamp */
+    }
+    r->hg[0] = hg_beat; r->hg[1] = hg_idle; r->hg[2] = hg_limit; r->hg[3] = hg_hold; r->hg[4] = fx_busy; r->hg[5] = hg_ints; r->hg[6] = hg_fired;
+    r->hg[7] = hg_early_ph | hg_armed << 1 | bg_on << 4 | bg_st << 8; r->hg[8] = hg_stage; r->hg[9] = hg_seq; r->hg[10] = dw_t0;
+    r->hg[11] = *(volatile u8 *)0x2E36B5 | (u32)*(volatile u8 *)0x2E36B6 << 8 | (u32)*(volatile u8 *)0x2E2CE0 << 16; r->hg[12] = hg_kern; r->hg[13] = dw_exc_n;
+    for (i = 0; i < DW_NRING; i++) r->heads[i] = w[DW_C_RING_TAB / 4u + i * 4u + 3u];
+    r->wait_cur = w[DW_C_WAIT_CUR / 4u]; r->wait_t0 = w[DW_C_WAIT_T0 / 4u];
+#ifdef TELEM
+    for (i = 0; i < 24u; i++) { r->gown_fatal[i] = gown_fatal[i]; r->gown_dpc[i] = gown_dpc[i]; }   /* the PGRAPH error snapshots of gpu_own.c (memory only; the CHECK mode exists in the telem set) */
+#endif
+    if (bg_tag) for (i = 0; i < 23u && bg_tag[i] && bg_tag[i] != ')'; i++) r->tag[i] = bg_tag[i];
+    sp = (const u32 *)(ctx ? ctx[10] : p[6]);
+    r->nst = dw_stack(r->st, sp, DW_STACK_WORDS);
+    hd[1] = sizeof *r; hd[2] = fx_crc((const u8 *)r, sizeof *r); hd[3] = 0;
+    __asm__ volatile("" ::: "memory");
+    hd[0] = DW_REC_MAGIC;                                                            /* the seal, last */
+    w[DW_C_TRIES / 4u] = 0; w[DW_C_STATE / 4u] = DW_RS_PENDING;
+    w[DW_C_STAGE / 4u] = DW_STG_SEALED;
+    dw_leave(w, 1);
+}
+
+u32 dw_fire(u32 cause, const u32 *p, const u32 *ctx)
+{
+    u32 top, fl;
+    if (!dw_base) return 0;
+    __asm__ volatile("pushfl; popl %0; cli; clts" : "=r"(fl) :: "memory");
+    top = (u32)dw_base + DW_OFF_FSTACK + 0x10000u - 32u;
+    __asm__ volatile("movl %%ebx, %%esp\n\tcld\n\tpushl %%esi\n\tpushl %%ecx\n\tpushl %%edx\n\tpushl %%eax\n\tcall dw_fire2\n"
+                     "1:\tcli\n\twbinvd\n\tjmp *hg_reset"
+                     :: "a"(cause), "d"(p), "c"(ctx), "b"(top), "S"(fl) : "memory");
+    __builtin_unreachable();
+}
+
+/* hg_sec (clock ISR, interrupts off): the heartbeat did not move for lim seconds. The ISR frame at hg_isp is [edx ecx eax EIP CS EFLAGS], the interrupted ESP follows it. */
+void dw_hang(u32 lim)
+{
+    const u32 *f = (const u32 *)hg_isp; u32 p[8], c[12], i;
+    if (!dw_base || !f) return;
+    for (i = 0; i < 12u; i++) c[i] = 0;
+    c[3] = f[0]; c[4] = f[1]; c[5] = f[2]; c[7] = f[3]; c[8] = f[4]; c[9] = f[5]; c[10] = hg_isp + 24u;
+    p[0] = hg_idle; p[1] = hg_limit; p[2] = lim; p[3] = hg_hold; p[4] = fx_busy; p[5] = *(volatile u32 *)0x2E36B5; p[6] = c[10]; p[7] = c[7];
+    dw_fire(DW_CAUSE_HANG, p, c);
+}
+
+/* ---- the drills (hardware proof of each class, telem set only: the pokes live there) ----
+ * `xbx poke dw_drill=u32:N` fires class N at the next governed frame; the ini keys dwd=N, dwd_at=F fire it once at Present F of that boot (an ini drill runs once per spec: the spec is kept
+ * in DW_C_DRILL, so the recovery boot does not fire it again). Every drill is its own noinline function, so the report's site names it. */
+#ifdef TELEM
+static void __attribute__((noinline)) dw_drill_exc(void) { __asm__ volatile("movl $0xD71, 0x10" ::: "memory"); }
+static void __attribute__((noinline)) dw_drill_kbc(void) { ((void (__attribute__((stdcall)) *)(u32, u32, u32, u32, u32))kx_export(96))(0x290u, 1u, 2u, 3u, 4u); }
+static void __attribute__((noinline, noreturn)) dw_drill_spin(void) { for (;;) __asm__ volatile("" ::: "memory"); }
+static void __attribute__((noinline, noreturn)) dw_drill_dispatch(void) { ((u8 (__attribute__((fastcall)) *)(u8))*(u32 *)0x1D66B8)(2); for (;;) __asm__ volatile("" ::: "memory"); }   /* KfRaiseIrql(DISPATCH_LEVEL) through the image's import slot */
+static void __attribute__((noinline, noreturn)) dw_drill_held(void) { fx_busy = 1; for (;;) __asm__ volatile("" ::: "memory"); }
+static void __attribute__((noinline, noreturn)) dw_drill_df(void) { __asm__ volatile("cli; movl $0x10, %%esp; int3" ::: "memory"); for (;;) ; }
+#endif
+void dw_tick(void)
+{
+    u32 d, *w;
+    if (!dw_base) return;
+    w = (u32 *)dw_base;
+    if (hg_beat == DW_HEALTHY_PRES && w[DW_C_STREAK / 4u]) w[DW_C_STREAK / 4u] = 0;   /* a boot that got this far is healthy: the quick reboot is allowed again */
+#ifdef TELEM
+    d = dw_drill;
+    if (!d && dw_dini && hg_beat == dw_dat && w[DW_C_DRILL / 4u] != (dw_dini << 16 | dw_dat)) { d = dw_dini; w[DW_C_DRILL / 4u] = dw_dini << 16 | dw_dat; }
+    if (!d) return;
+    dw_drill = 0; dw_dr_cur = d;
+    dw_crumb(0xD0u, d, hg_beat);
+    switch (d) {
+    case DW_D_EXC: dw_drill_exc(); break;
+    case DW_D_KBC: dw_drill_kbc(); break;
+    case DW_D_HANG: dw_drill_spin();
+    case DW_D_DISPATCH: dw_drill_dispatch();
+    case DW_D_HELD: dw_drill_held();
+    case DW_D_DF: dw_drill_df();
+    default: break;
+    }
+    dw_dr_cur = 0;
+#else
+    (void)d;
+#endif
+}
+void dw_drill_ini(u32 cls, u32 at) { dw_dini = cls; dw_dat = at; }
+
+#if defined(RCTEST_STOP) || defined(RCTEST_EXC)
+/* H720_RCTEST=STOP | EXC[:FRAMES] (never a shipped build: only that environment switch adds it): the forced kernel stop / access violation after RCTEST_FRAMES frames (gov_frame calls this every frame;
+ * moved here from the retired pt_crash.c, the release flavour has crash_rel.c's) */
+#ifndef RCTEST_FRAMES
+#define RCTEST_FRAMES 900
+#endif
+void rc_test_frame(void)
+{
+    static u32 n;
+    if (++n != (u32)RCTEST_FRAMES) return;
+#ifdef RCTEST_STOP
+    ((void (__attribute__((stdcall)) *)(u32, u32, u32, u32, u32))kx_export(96))(0x290u, 1u, 2u, 3u, 4u);
+#else
+    *(volatile u32 *)0 = 0x290u;                    /* an access violation in the game thread */
+#endif
+}
+#endif
+#pragma GCC pop_options
+#endif

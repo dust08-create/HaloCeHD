@@ -8,11 +8,11 @@ Capture a focused camera-cluster failure record (`t163_*`).
 
 ## Owns
 
-`src/asm/70_crash.asm`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/crash_rel.c`, `src/playtest/pt_crash.c`; breadcrumbs and crash context, boot-guard and timer state.
+`src/asm/70_crash.asm`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/crash_rel.c`, `src/dw/dw_detect.c`, `src/dw/dw_fire.c`, `src/dw/dw_boot.c`; breadcrumbs and crash context, boot-guard and timer state.
 D3D PGRAPH fatal context is recorded at 0x18A630/0x18A760 by the GPU ownership layer (`gown_dpc_hook`, `src/gpu_own.c`).
 Camera trap watches cluster [0x2FEDC4], BSP [0x39BE58] and flood fault 0x533DA (`src/dev/trap163.c`).
 
-Files: `src/asm/70_crash.asm`, `src/crash_rel.c`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/playtest/pt_crash.c`.
+Files: `src/asm/70_crash.asm`, `src/crash_rel.c`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/dw/dw_detect.c`, `src/dw/dw_fire.c`, `src/dw/dw_boot.c`.
 
 ## Does NOT own
 
@@ -70,3 +70,13 @@ APIC / NMI probe (#599, S5a of #593; `src/dev/apic_probe.c`, TELEM builds: telem
 
 Crash-197 receiver-scissor mechanism and exact-signature recovery acceptance are not documented as resolved in this checkout.
 A future matching PGRAPH LIMIT_COLOR/LIMIT_ZETA target-switch record reopens that bug; a different signature needs its own diagnosis.
+
+## dw crash path (#671, #659 S2; D-arch-181, D-arch-176, D-arch-190, D-arch-195)
+
+Dev and playtest only; release carries none of it (sha256 identical to main).
+Four detectors end in one fatal path, `dw_fire` (`src/dw/dw_fire.c`): the exception filter (`crash_filter` calls `dw_exc`), `KeBugCheckEx` / `KeBugCheck` (kernel exports 96/95, patched `push entry; ret` by `dw_detect_arm`, `src/dw/dw_detect.c`), the fatal `HalReturnToFirmware` trap (`cold_boot_handler` calls `dw_hrtf_trap`; a planned reboot, `hg_planned`, is no crash and writes no record), and the hang ISR (`hg_sec` calls `dw_hang`).
+`dw_fire` does cli, switches to the private 64 KB stack in the arena, seals a Tier-B record (header `DMR1` magic written last, crc32 of the body), then reboots: `telem_kexec` quick reboot while the streak is under `DW_STREAK_MAX` (3; cleared at Present 1200), else wbinvd and the polled SMC reset. A nested fire is stopped by `dw_nest`; an earlier record not yet reported is kept and the new one dropped (`DW_C_DROPPED`). Never jump to the kernel restart 0x8001df90 (#668: locks the console).
+The next boot (`dw_report`, end of `dw_boot`) builds a text report in the arena (`DW_OFF_REPORT` 0xB0000, 64 KB) and writes `D:\crashes\<id>\report.txt` (id `Cnnnn-<crc16>`; write to `report.tmp`, rename; 9 folders kept, the tenth rotates the oldest out; 64 MiB free-space floor). The state machine (idle, pending, dumping, done) flips to dumping before any file work, so a writer that dies is never repeated. The report names the kernel version (D-arch-190), eip/caller (`xbx crash decode` finds the site), gown snapshots, the rings and the stack.
+Hang limits (D-arch-195): `HG_BOOT_S` 8, and before the first Present min(`hang_s`, `HG_PRE_S` 8) (was `hang_s` x 12). Hardware: a spin in kernel_init is caught and the console is back in about 18 s.
+Drills (telem builds only): poke `dw_drill=u32:N`, or ini `dwd=N` and `dwd_at=F` (fires once per spec; `dwd_at=0` fires in `dw_boot`). 1 exception, 2 KeBugCheckEx, 3 PASSIVE spin, 4 DISPATCH spin, 5 held spin, 6 double fault (owner GO only: can lock the console). The boot guard still counts a drill in a not-yet-healthy attempt as a strike: wait for guard state 0 between drills or set `boot_guard=0`.
+The #594 hang page, the #634 KBC page (`telem.c`) and `pt_crash.c` are removed. `tools/crashlog.py` and `tests/emu_hang.py` describe the retired hang page and are obsolete.
