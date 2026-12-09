@@ -75,4 +75,4 @@ ensure_menu_ms	700	ms	map / scene: pause after the one press that ends an attrac
 screen_top_addr	0x2E4000	addr	screen id: the cell with the pointer to the top UI widget (RE ledger: widget_render_all DAT_002e4000); the widget's name pointer is at +4 (q_is_string_equal 0xCEC30)
 screen_active_addr	0x2E4068	addr	screen id: the widget system's active byte (1 = up; 0xCEC30 reads it)
 difficulty_addr	0x2076FC	addr	scene save: the cell with the new game's difficulty (u16: 0 easy .. 3 legendary; xq.c job start writes it)
-menu_gap_frames	24	frames	menu walk: Presents between two presses of one step (the level carousel ignores a press while it slides: 8 lost most of 10 LEFTs, HW 12-08)
+menu_gap_frames	50	frames	menu walk: Presents between two presses of one step (the level carousel ignores a press while it slides: gap 8 and 24 lost most LEFTs, gap 60 lost none, HW 12-08)

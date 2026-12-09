@@ -240,9 +240,11 @@ func TestCmdSceneLoadEnsuresMenu(t *testing.T) {
 }
 
 func TestMenuWalkAndMap(t *testing.T) {
-	menus := "ensure\t1\t\tWHITE\tthe_main_menu\tx\n" +
-		"map-a30\t1\tthe_main_menu\tDOWN*2 A\tcampaign\tmain to campaign\n" +
-		"map-a30\t2\tcampaign\tA\t\tstart\n" +
+	menus := "ensure\t1\t\tWHITE\t\tx\n" +
+		"campaign-open\t1\tthe_main_menu\tA\tcampaign\tmain to campaign\n" +
+		"campaign-open\t2\tcampaign\tA\tsolo_level_select_screen\tcarousel\n" +
+		"campaign-go\t1\tsolo_level_select_screen\tA\tdifficulty_select_list_screen\tpick\n" +
+		"campaign-go\t2\tdifficulty_select_list_screen\tA\t\tgo\n" +
 		"broken\t1\tthe_main_menu\tA\tnowhere\tnever reached\n"
 	e, fq := newQEnv(t, menus, "")
 	e.f.mapName = "ui"
@@ -253,6 +255,10 @@ func TestMenuWalkAndMap(t *testing.T) {
 			case "the_main_menu":
 				e.setScreenLocked("campaign")
 			case "campaign":
+				e.setScreenLocked("solo_level_select_screen")
+			case "solo_level_select_screen":
+				e.setScreenLocked("difficulty_select_list_screen")
+			case "difficulty_select_list_screen":
 				fq.f.mapName = "a30"
 			}
 		}
@@ -261,16 +267,22 @@ func TestMenuWalkAndMap(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "the_main_menu") {
 		t.Fatalf("menu: %d %q %q", code, out, errs)
 	}
-	code, out, errs = e.run("map", "a30", "--look")
+	if code, _, errs := e.run("map", "a30"); code != 2 || !strings.Contains(errs, "--from") {
+		t.Fatalf("an unknown carousel start is refused: %d %q", code, errs)
+	}
+	code, out, errs = e.run("map", "a30", "--from", "b30", "--look")
 	if code != 0 {
 		t.Fatalf("map: %d %q %q", code, out, errs)
 	}
-	// DOWN, DOWN, A, A (the menu is up: no ensure press)
-	if len(fq.Pads) != 4 {
-		t.Fatalf("pads: %d", len(fq.Pads))
+	// A, A, then the shortest way round the wrapping carousel b30 -> a30 (LEFT, LEFT), A, A
+	if len(fq.Pads) != 6 || binary.LittleEndian.Uint16(fq.Pads[2].D) != 4 || binary.LittleEndian.Uint16(fq.Pads[3].D) != 4 {
+		t.Fatalf("pads: %d %+v", len(fq.Pads), fq.Pads)
 	}
 	if !strings.Contains(out, "up through the menus") {
 		t.Fatalf("%q", out)
+	}
+	if got := readMenuLast(); got != "a30" {
+		t.Fatalf("the carousel start is remembered: %q", got)
 	}
 	if len(fq.Shots) < 2 {
 		t.Fatalf("--look must take a picture per step: %v", fq.Shots)
@@ -281,8 +293,8 @@ func TestMenuWalkAndMap(t *testing.T) {
 	if code != 1 || !strings.Contains(errs, "found \"campaign\"") || !strings.Contains(errs, "menufail_broken_1") {
 		t.Fatalf("a wrong screen stops the walk with a picture: %d %q", code, errs)
 	}
-	if code, _, errs := e.run("map", "d40"); code != 2 || !strings.Contains(errs, "map-a30") {
-		t.Fatalf("a level without a route is refused and the routes are named: %d %q", code, errs)
+	if code, _, errs := e.run("map", "zz9"); code != 2 || !strings.Contains(errs, "carousel") {
+		t.Fatalf("a level outside the carousel is refused: %d %q", code, errs)
 	}
 	// from inside a level the console is relaunched to the menu first (a direct ui load leaves no menu)
 	e.f.mapName = "b30"
@@ -319,6 +331,22 @@ func TestDirectLoadNeedsMenuWidget(t *testing.T) {
 	e.setScreen("the_main_menu")
 	if code, _, errs := e.run("map", "a30", "--direct"); code != 0 {
 		t.Fatalf("%d %q", code, errs)
+	}
+}
+
+func TestCarouselPresses(t *testing.T) {
+	lv := []string{"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}
+	for _, c := range []struct {
+		from, to string
+		want     string
+	}{{"c10", "a30", "LEFT LEFT LEFT LEFT"}, {"b30", "a30", "LEFT LEFT"}, {"a10", "d40", "LEFT"}, {"d40", "a10", "RIGHT"}, {"a30", "a30", ""}, {"a10", "c10", "RIGHT RIGHT RIGHT RIGHT RIGHT"}} {
+		got, err := carouselPresses(lv, c.from, c.to)
+		if err != nil || strings.Join(got, " ") != c.want {
+			t.Errorf("%s -> %s: %v %v, want %q", c.from, c.to, got, err, c.want)
+		}
+	}
+	if _, err := carouselPresses(lv, "zz", "a10"); err == nil {
+		t.Error("a level outside the carousel must fail")
 	}
 }
 

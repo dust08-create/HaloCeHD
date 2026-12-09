@@ -1,62 +1,7 @@
-route	step	expect	press	after	note
-# A route is numbered steps: when the screen is EXPECT (the top widget id; empty = no check), press PRESS (space separated; A+B together; NAME*3 three times), then the screen must become AFTER (empty = no check). xbx menu --list.
-ensure	1		WHITE		one press ends a playing attract video (D-proc-152); WHITE does nothing on the main menu
-map-a10	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-a10	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-a10	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-a10	4	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-a10	5	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-a30	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-a30	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-a30	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-a30	4		RIGHT*1		to a30
-map-a30	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-a30	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-a50	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-a50	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-a50	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-a50	4		RIGHT*2		to a50
-map-a50	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-a50	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-b30	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-b30	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-b30	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-b30	4		RIGHT*3		to b30
-map-b30	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-b30	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-b40	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-b40	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-b40	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-b40	4		RIGHT*4		to b40
-map-b40	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-b40	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-c10	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-c10	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-c10	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-c10	4		RIGHT*5		to c10
-map-c10	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-c10	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-c20	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-c20	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-c20	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-c20	4		RIGHT*6		to c20
-map-c20	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-c20	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-c40	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-c40	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-c40	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-c40	4		RIGHT*7		to c40
-map-c40	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-c40	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-d20	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-d20	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-d20	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-d20	4		RIGHT*8		to d20
-map-d20	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-d20	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
-map-d40	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN (the level carousel does not wrap; HW 12-08)
-map-d40	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile
-map-d40	3	solo_level_select_screen	LEFT*10		to the first level (a10), whatever the carousel opened on
-map-d40	4		RIGHT*9		to d40
-map-d40	5	solo_level_select_screen	A	difficulty_select_list_screen	pick the level
-map-d40	6	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)
+route	step	expect	press	after	note	settle
+# settle (ms, optional): pause once the AFTER screen is up (the level carousel ignores input while it slides in). A route is numbered steps: when the screen is EXPECT (the top widget id; empty = no check), press PRESS (space separated; A+B together; NAME*3 three times), then the screen must become AFTER (empty = no check). xbx menu --list.
+ensure	1		WHITE		one press ends a playing attract video (D-proc-152); WHITE does nothing on the main menu	
+campaign-open	1	the_main_menu	A	load_campaign_player_profile	main menu, CAMPAIGN	
+campaign-open	2	load_campaign_player_profile	A	solo_level_select_screen	the first profile; the carousel slides in	2500
+campaign-go	1	solo_level_select_screen	A	difficulty_select_list_screen	pick the highlighted level	
+campaign-go	2	difficulty_select_list_screen	A		start with the highlighted difficulty (the list opens on the profile difficulty)	

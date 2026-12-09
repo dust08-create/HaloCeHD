@@ -26,7 +26,7 @@ func init() {
 		Summary: "go to a level through the game's own menus (checked with the screen id), or --direct to load it at once",
 		Usage:   "xbx --ticket N map LEVEL [--diff D] [--look] [--direct]",
 		Help: `
-The default way to a level is the menus: from the main menu the route map-LEVEL of data/menus.tsv is walked
+The default way to a level is the menus: from the main menu campaign-open, the level carousel (shortest way round, it wraps) and campaign-go of data/menus.tsv are walked
 (each step: the screen it starts from, the presses, the screen it must reach; a wrong screen stops
 the walk with a picture of what is there). One pad press first ends a playing attract video
 (D-proc-152). From inside a level the console is relaunched to the main menu first (a direct load of the menu map leaves no menu drawn: #225).
@@ -37,6 +37,7 @@ the walk with a picture of what is there). One pad press first ends a playing at
 Arguments:
   LEVEL     a10 a30 a50 b30 b40 c10 c20 c40 d20 d40 (or levels\a30\a30)
   --diff D  easy, normal, hard or legendary (default: unchanged)
+  --from L  the level the carousel opens on (it wraps and opens on the level last played; remembered in agent/menu_last.json)
   --direct  load the map at once without the menus
   --look    a picture after each step
 
@@ -48,6 +49,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			diff := fs.String("diff", "", "difficulty")
 			direct := fs.Bool("direct", false, "load the map at once, no menus")
+			from := fs.String("from", "", "the level the carousel opens on (default: the level last played, remembered in agent/menu_last.json)")
 			look := fs.Bool("look", false, "a tiny picture after each menu step")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
@@ -66,16 +68,19 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				var steps []MenuStep
-				if !*direct && level != "ui" {
-					m, err := loadMenus()
-					if err != nil {
-						return c.Fail(err.Error())
-					}
-					steps = m["map-"+level]
-					if len(steps) == 0 {
-						return c.Refuse("no-route", fmt.Sprintf("data/menus.tsv has no route map-%s (routes: %s); use --direct to load it without the menus", level, strings.Join(routeNames(m), ", ")), nil)
-					}
+				levels, err := loadLevels()
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				m, err := loadMenus()
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				if !*direct && level != "ui" && indexOf(levels, level) < 0 {
+					return c.Refuse("no-route", fmt.Sprintf("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")), nil)
+				}
+				if *from != "" && indexOf(levels, *from) < 0 {
+					return c.Refuse("bad-from", fmt.Sprintf("--from %q: want one of %s", *from, strings.Join(levels, " ")), nil)
 				}
 				s, rc := c.Open(*bind)
 				if s == nil {
@@ -100,6 +105,17 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					return c.Fatal(s, err)
 				}
 				var text strings.Builder
+				// the carousel opens on the level last played from it (and wraps): where it stands is needed
+				start := *from
+				if start == "" && indexOf(levels, st.Map) >= 0 {
+					start = st.Map
+				}
+				if start == "" {
+					start = readMenuLast()
+				}
+				if indexOf(levels, start) < 0 {
+					return c.Refuse("no-start", "the carousel wraps and opens on the level last played, which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)", nil)
+				}
 				if st.Map != "ui" {
 					if _, err := s.Launch("", ""); err != nil {
 						return c.Fatal(s, err)
@@ -115,6 +131,18 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				if d != 0xFF {
 					// the difficulty is a cell the walk's own menu choice sets; a direct request is not made from here
 					fmt.Fprintf(&text, "note: --diff is chosen by the menu route (data/menus.tsv), not forced\n")
+				}
+				cp, err := carouselPresses(levels, start, level)
+				if err != nil {
+					return c.Fail(err.Error())
+				}
+				steps := append([]MenuStep{}, m["campaign-open"]...)
+				if len(cp) > 0 {
+					steps = append(steps, MenuStep{Route: "carousel", N: 1, Expect: "solo_level_select_screen", Press: cp, Note: start + " to " + level})
+				}
+				steps = append(steps, m["campaign-go"]...)
+				if len(steps) < 4 {
+					return c.Fail("data/menus.tsv needs the routes campaign-open and campaign-go")
 				}
 				logs, err := s.WalkMenu(pm, c.Ticket, steps, *look, func(l MenuLog) {
 					if !c.JSON {
@@ -138,6 +166,9 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						break
 					}
 					time.Sleep(200 * time.Millisecond)
+				}
+				if indexOf(levels, last.Map) >= 0 {
+					writeMenuLast(last.Map) // what the carousel will open on next time
 				}
 				if last.Map != level {
 					return c.Fail(fmt.Sprintf("the menu route ended but the console's map is %q, not %q (waited %v)", last.Map, level, wait))

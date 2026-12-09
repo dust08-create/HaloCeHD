@@ -22,6 +22,7 @@ type MenuStep struct {
 	Press  []string
 	After  string
 	Note   string
+	Settle time.Duration // extra pause once the After screen is up (a screen that slides in ignores input for a while)
 }
 
 func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
@@ -33,6 +34,13 @@ func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
 			return nil, fmt.Errorf("%s: route and a step number from 1 are required", where)
 		}
 		st := MenuStep{Route: r["route"], N: n, Expect: r["expect"], After: r["after"], Note: r["note"]}
+		if r["settle"] != "" {
+			ms, err := strconv.Atoi(r["settle"])
+			if err != nil || ms < 0 || ms > 20000 {
+				return nil, fmt.Errorf("%s: settle %q: want milliseconds, 0 to 20000", where, r["settle"])
+			}
+			st.Settle = time.Duration(ms) * time.Millisecond
+		}
 		for _, tok := range strings.Fields(r["press"]) {
 			base, rep, hasRep := strings.Cut(tok, "*")
 			k := 1
@@ -77,12 +85,13 @@ func routeNames(m map[string][]MenuStep) []string {
 
 // MenuLog is what one step did.
 type MenuLog struct {
-	Route  string `json:"route"`
-	Step   int    `json:"step"`
-	Press  string `json:"press"`
-	Before string `json:"screen_before"`
-	After  string `json:"screen_after"`
-	Look   string `json:"look,omitempty"`
+	Route   string `json:"route"`
+	Step    int    `json:"step"`
+	Press   string `json:"press"`
+	Before  string `json:"screen_before"`
+	After   string `json:"screen_after"`
+	Look    string `json:"look,omitempty"`
+	Retried bool   `json:"retried,omitempty"`
 }
 
 // MenuFail is a walk that stopped: where, what was found, and the picture saved at that moment.
@@ -162,9 +171,23 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 				return logs, err
 			}
 			l.After = sc.ID
+			if !ok && st.Expect != "" && sc.ID == st.Expect && len(seq) > 0 { // the press was not taken (the first input after a boot is): once more
+				if _, err := s.PressSeq(pm, ticket, 0, seq, cfg.PressHold, gap, "", 0); err != nil {
+					return logs, err
+				}
+				time.Sleep(settle)
+				l.Retried = true
+				if sc, ok, err = s.WaitScreen(st.After, wait, poll); err != nil {
+					return logs, err
+				}
+				l.After = sc.ID
+			}
 			if !ok {
 				return logs, &MenuFail{st.Route, st.N, st.After, sc.ID, snap(fmt.Sprintf("menufail_%s_%d", st.Route, st.N)), "the screen did not change as expected after the press"}
 			}
+		}
+		if st.Settle > 0 {
+			time.Sleep(st.Settle)
 		}
 		if look {
 			l.Look = snap(fmt.Sprintf("menu_%s_%d", st.Route, st.N))
