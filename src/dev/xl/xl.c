@@ -27,6 +27,7 @@
  *   Boot guard (hang.c): hg_planned ends the launching image's attempt as BG_PLANNED (not bad). The launched image writes its own pending record ("test.xbe|tag", state 1) and the record is
  *   healthy after 60 s + 600 Presents + a load. If test.xbe dies before that, the modchip's next boot is dev.xbe (the old image): its id differs from the pending one, so nothing is marked bad and it
  *   boots on; only a crash-catcher relaunch of test.xbe itself marks "test.xbe|tag" bad and the second boot launches good.xbe. dev.xbe is never marked bad by a failed test.xbe.
+ * #633: ops 19 sinfo, 20 spull: the stream registry (xs.c): every stream's name, record size and field schema, and any stream pulled by cursor (answered afresh, never cached).
  * ARP: the console has no ARP responder, so on hello and then every 0.5 s while a session is active it sends an unsolicited ARP reply to the PC
  * (tha = the PC's MAC, learned from the request frame), so the PC can send unicast.
  * Everything in the DPC path is integer code (no SSE / MMX: the interrupted thread's state is unknown). The one-ones-complement checksum is a
@@ -80,8 +81,8 @@ XLD static xl_valid_t xl_valid;
 static const u8 xl_stock[7] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C, 0x57 };
 /* read-only ranges of the image (what a plain poke refuses): tl_ro's four ranges */
 static const u32 xl_ro[8] = { TL_TEXT_LO, TL_TEXT_HI, TL_LIB_LO, TL_LIB_HI, TL_RDATA_LO, TL_RDATA_HI, TL_DOLBY_LO, TL_DOLBY_HI };
-static const char xl_opnames[] = "\001hello\0\002status\0\003peek\0\004poke\0\005cpoke\0\006reboot\0\007job\0\010poll\0\011jobend\0\012getreq\0\013getdata\0\014putdata\0\015putsync\0\016queue\0\017qstat\0\020gblk\0\021gdata\0\022launch";
-#define XL_NOPS 18u
+static const char xl_opnames[] = "\001hello\0\002status\0\003peek\0\004poke\0\005cpoke\0\006reboot\0\007job\0\010poll\0\011jobend\0\012getreq\0\013getdata\0\014putdata\0\015putsync\0\016queue\0\017qstat\0\020gblk\0\021gdata\0\022launch\0\023sinfo\0\024spull";
+#define XL_NOPS 20u
 
 XLF static void xl_cpy(void *d, const void *s, u32 n)
 {
@@ -172,6 +173,7 @@ XLF static void xl_arp(void)
 }
 #include "xw.c"                           /* #629: the worker thread and the bulk path (ops 7 .. 13) */
 #include "xq.c"                           /* #631: the frame queue, pads, grab, scene / map load (ops 14 .. 17) */
+#include "xs.c"                           /* #633: the stream registry: counters, the telem ring, the profiler and boot records with their schemas (ops 19, 20) */
 
 /* ---- ops: each fills r (the reply payload after the header), returns its length; r[0..3] is the status */
 XLF static u32 xl_op_hello(const u8 *q, u32 n, u8 *r)
@@ -179,7 +181,7 @@ XLF static u32 xl_op_hello(const u8 *q, u32 n, u8 *r)
     u32 i = 0, k;
     (void)q; (void)n;
     *(u32 *)r = 0; *(u32 *)(r + 4) = xl_boot_id; *(u16 *)(r + 8) = (u16)XL_VER; *(u16 *)(r + 10) = (u16)XL_MAXP;
-    *(u32 *)(r + 12) = pf_tsc_us; *(u32 *)(r + 16) = xl_my_ip; *(u32 *)(r + 20) = 1u | (xw_up == 1u ? 2u : 0u) | 4u;     /* caps bit 0: ARP announce, bit 1: the worker and bulk ops, bit 2: the frame queue, pads and grab (#631) */
+    *(u32 *)(r + 12) = pf_tsc_us; *(u32 *)(r + 16) = xl_my_ip; *(u32 *)(r + 20) = 1u | (xw_up == 1u ? 2u : 0u) | 4u | 8u;     /* caps bit 0: ARP announce, bit 1: the worker and bulk ops, bit 2: the frame queue, pads and grab (#631), bit 3: the stream registry (#633) */
     for (k = 0; k < 24u; k++) r[24 + k] = (tl_src.tag && k < 23u && tl_src.tag[k]) ? (u8)tl_src.tag[k] : 0;   /* build tag, 24 B NUL padded */
     *(u16 *)(r + 48) = XL_NOPS;
     for (k = 0; k < sizeof xl_opnames; k++) r[50 + k] = (u8)xl_opnames[k];            /* {op, name, NUL} x XL_NOPS, the last NUL is the array's */
@@ -344,6 +346,8 @@ XLF static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     case 15: rl = xq_op_qstat(q + XL_HDR, n - XL_HDR, r); break;
     case 16: rl = xq_op_gblk(q + XL_HDR, n - XL_HDR, r, session, seq); break;
     case 18: rl = xq_op_launch(q + XL_HDR, n - XL_HDR, r); break;
+    case 19: rl = xl_op_sinfo(q + XL_HDR, n - XL_HDR, r); break;
+    case 20: rl = xl_op_spull(q + XL_HDR, n - XL_HDR, r); break;
     default: *(u32 *)r = XL_E_OP; rl = 4; break;
     }
     if (!rl) return;                                                                /* nothing to say (bulk data in, or every block of a request sent) */

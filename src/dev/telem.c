@@ -1498,7 +1498,7 @@ void telem_net_tick(void)
     telem_where = 0;                              /* back in Halo's code */
 }
 /* per frame, from gov_frame (same arguments) */
-static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
+static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 { DEV_SCOPE();
     u32 i, wa;
     tl_fseq++;
@@ -1556,6 +1556,14 @@ static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u
             c->fwd[0] = IP_OBS[8]; c->fwd[1] = IP_OBS[9]; c->fwd[2] = IP_OBS[10]; c->fov = IP_OBS[14];
         }
     }
+}
+/* #633: what the stream writes cost per Present (this function = the frame / cpu record writes into the batch ring + the ring flushes), split by capture off / on: xs.c counters
+ * xs.wr_* (calls, cycles, worst, the last). Two rdtsc per Present. */
+static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
+{
+    u32 t0 = rdtsc32(), dt, w = telem_on ? 1u : 0u;
+    telem_frame_b(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
+    dt = rdtsc32() - t0; xs_wlast = dt; xs_wn[w]++; xs_wsum[w] += dt; if (dt > xs_wmax[w]) xs_wmax[w] = dt;
 }
 
 /* at a window close, after gov_frame decided (called from the gov_frame wrapper) */
