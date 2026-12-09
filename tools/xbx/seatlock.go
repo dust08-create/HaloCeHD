@@ -141,7 +141,8 @@ type takeResult struct {
 	Renewed bool  // the same holder and ticket took again: expiry moved
 	Evicted *Lock // a stale lock that was cleared to make room
 	Reason  string
-	Held    *Lock // set when refused: the live holder
+	Held    *Lock   // set when refused: the live holder
+	Queue   *waiter // set when refused only because an earlier waiter is first in line
 }
 
 // BookFunc books the console time of a lock that is about to go. If it fails, the lock stays.
@@ -150,11 +151,29 @@ type BookFunc func(old *Lock, why string) error
 // Take creates the lock exclusively. A live lock of someone else refuses (Held set). A stale
 // lock is claimed (renamed away), booked by book, then deleted; only the claimer books it.
 func (e seatEnv) Take(want Lock, book BookFunc) (takeResult, error) {
+	return e.takeAs(want, book, "")
+}
+
+// takeAs is Take for the waiter whose file is self ("" = not queued). While another waiter is
+// at the head of the queue, only a live renewal by the current holder goes through; anything
+// else comes back with Queue set.
+func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, error) {
 	var res takeResult
 	if err := os.MkdirAll(e.Dir, 0o755); err != nil {
 		return res, err
 	}
 	for attempt := 0; attempt < 4; attempt++ {
+		if ws := e.waiters(); len(ws) > 0 && ws[0].Path != self {
+			cur, _ := e.Read()
+			if cur == nil || cur.Holder != want.Holder || cur.Ticket != want.Ticket || e.StaleReason(cur) != "" {
+				res.Queue = &ws[0]
+				if cur != nil && e.StaleReason(cur) == "" {
+					res.Held = cur
+					res.Queue = nil
+				}
+				return res, nil
+			}
+		}
 		f, err := os.OpenFile(e.path(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
 			b, _ := json.Marshal(want)
@@ -178,6 +197,7 @@ func (e seatEnv) Take(want Lock, book BookFunc) (takeResult, error) {
 		why := e.StaleReason(cur)
 		if why == "" && cur.Holder == want.Holder && cur.Ticket == want.Ticket {
 			want.Taken = cur.Taken // renewing keeps the original start: console time is not reset
+			want.Expires = e.capForWaiters(want.Expires, cur.Expires, time.Duration(want.Expires-e.Now().Unix())*time.Second)
 			if err := e.rewrite(want); err != nil {
 				return res, err
 			}
@@ -340,8 +360,8 @@ func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
 		return err // the lock changed under us: leave the newer one alone
 	}
 	n := *cur
-	if x := e.Now().Add(ttl).Unix(); x > n.Expires {
-		n.Expires = x
+	if x := e.capForWaiters(e.Now().Add(ttl).Unix(), n.Expires, ttl); x > n.Expires {
+		n.Expires = x // a waiter caps this at its request + one TTL
 	}
 	b, _ := json.Marshal(n)
 	f, err := os.OpenFile(e.path(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
