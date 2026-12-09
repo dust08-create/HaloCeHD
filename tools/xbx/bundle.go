@@ -146,7 +146,11 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 			b.total += f.Size
 		}
 		tail := make([]byte, pad4(int(f.Size)), pad4(int(f.Size))+4)
-		add(binary.LittleEndian.AppendUint32(tail, f.CRC))
+		crc := f.CRC
+		if faultCRC && i == 0 {
+			crc ^= 0x1 // --fault crc: the console must refuse this stream
+		}
+		add(binary.LittleEndian.AppendUint32(tail, crc))
 	}
 	e := make([]byte, 16)
 	copy(e, bundleMagicE)

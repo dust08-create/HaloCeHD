@@ -359,3 +359,62 @@ func TestRamCaptureHoles(t *testing.T) {
 }
 
 var _ = atomic.Int64{}
+
+// --fault crc and --fault abort=N, the self-tests of the hardware proofs, work against the fake.
+func TestFaultFlags(t *testing.T) {
+	f := newFakeXL(t)
+	s := testSession(t, f)
+	f.files["dev.xbe"] = []byte("OLD")
+	data := randBytes(11, 200_000)
+	files := localTree(t, map[string][]byte{"dev.xbe": data})
+	if err := parseFault("crc"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.PutFiles(files, true)
+	parseFault("")
+	var je *JobError
+	if !errors.As(err, &je) || je.Status != stCRC || string(f.files["dev.xbe"]) != "OLD" {
+		t.Fatalf("--fault crc must be refused by the console: %v", err)
+	}
+	if err := parseFault("abort=60"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.PutFiles(files, true)
+	parseFault("")
+	if !errors.Is(err, errFault) || loadPutState() == nil {
+		t.Fatalf("--fault abort: %v", err)
+	}
+	s2 := testSession2(t, f, s)
+	res, err := s2.PutFiles(files, true)
+	if err != nil || !res.Resumed || !bytes.Equal(f.files["dev.xbe"], data) {
+		t.Fatalf("resume after the abort: %+v %v", res, err)
+	}
+	for _, bad := range []string{"abort=0", "abort=x", "crcc", "stall"} {
+		if parseFault(bad) == nil {
+			t.Fatalf("--fault %q must be refused", bad)
+		}
+	}
+	parseFault("")
+}
+
+// A deploy cut off in the middle of its put is run again: the held put job is finished first
+// (before any hash job: the console runs one job at a time), then the deploy goes on.
+func TestCmdDeployResumesHeldPut(t *testing.T) {
+	e := newCmdEnv(t)
+	e.rebooting("")
+	e.f.files["dev.xbe"] = []byte("OLD DEV")
+	e.f.files["good.xbe"] = []byte("GOOD")
+	img := e.image("t630pta1", 7, "ptagent", true)
+	code, out, errs := e.run("deploy", "--fault", "abort=300", "--hold", "300ms", "t630pta1")
+	if code != 1 || !strings.Contains(out+errs, "stopped on purpose") || string(e.f.files["dev.xbe"]) != "OLD DEV" {
+		t.Fatalf("interrupted deploy: %d %q %q", code, out, errs)
+	}
+	stored := e.f.putBlks.Load()
+	code, out, errs = e.run("deploy", "--hold", "300ms", "t630pta1")
+	if code != 0 || !strings.Contains(out, "continued the interrupted put") || !bytes.Equal(e.f.files["dev.xbe"], img) || e.f.tag != "t630pta1" {
+		t.Fatalf("resumed deploy: %d\n%s\n%s", code, out, errs)
+	}
+	if more := e.f.putBlks.Load() - stored; more > int64(len(img)/fakeBS)-stored+60 {
+		t.Fatalf("the resumed deploy sent %d blocks, only %d were missing", more, int64(len(img)/fakeBS)-stored)
+	}
+}

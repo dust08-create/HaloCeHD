@@ -305,7 +305,7 @@ func (s *Session) PutFiles(files []PutFile, resume bool) (*PutResult, error) {
 		switch {
 		case errors.As(err, &je):
 			savePutState(nil)
-		case errors.Is(err, errTimeout):
+		case errors.Is(err, errTimeout), errors.Is(err, errFault):
 			// the console may come back: keep the state, a rerun with --resume picks the job up
 		default:
 			s.X.JobEnd(id, time.Now().Add(2*time.Second))

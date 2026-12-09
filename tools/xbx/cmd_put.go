@@ -38,6 +38,9 @@ sent again and the RTT.
 Arguments:
   --resume    skip identical files; continue an interrupted put
   --dry-run   show what would be sent and send nothing (still needs the seat, not the console)
+  --fault F   self-test of the hardware proofs: crc (send a wrong crc for the first file: the console must
+              refuse and keep the old file) or abort=N (stop after N blocks as if this process died; the
+              same command run again continues the put)
 
 Example:
   xbx --ticket 630 put build/dev.xbe dev.xbe
@@ -48,7 +51,12 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 			resume := fs.Bool("resume", false, "skip identical files, continue an interrupted put")
 			dry := fs.Bool("dry-run", false, "show the plan only")
 			bind := fs.String("bind", "", "PC adapter address")
+			fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
 			return func(c *Ctx, pos []string) int {
+				if err := parseFault(*fault); err != nil {
+					return c.Refuse("bad-fault", err.Error(), nil)
+				}
+				defer parseFault("")
 				if len(pos) < 2 {
 					return c.Refuse("usage", "want LOCAL... REMOTE (see: xbx put --help)", nil)
 				}

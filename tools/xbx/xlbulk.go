@@ -203,9 +203,13 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 	if len(body)-16 > cfg.MaxReqName {
 		return fmt.Errorf("the job request carries %d bytes of names, over the console's %d", len(body)-16, cfg.MaxReqName)
 	}
+	sawBusy := false
 	for {
 		res, err := x.callNamed("job", body, deadline)
 		if err != nil {
+			if sawBusy && errors.Is(err, errTimeout) {
+				return errBusySlot
+			}
 			return err
 		}
 		st := uint32(0)
@@ -216,8 +220,9 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 		case 0:
 			return nil
 		case stBusy:
+			sawBusy = true
 			if !time.Now().Add(cfg.BusyEvery).Before(deadline) {
-				return fmt.Errorf("the console's job slot stayed busy: an earlier transfer is still running (it ends after 60 s without progress)")
+				return errBusySlot
 			}
 			time.Sleep(cfg.BusyEvery)
 		default:
@@ -649,6 +654,9 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			x.sendRaw(dataOp, buf[:8+hi-lo])
 		}
 		st.Sent += len(toSend)
+		if faultAbort > 0 && st.Sent >= faultAbort {
+			return errFault
+		}
 		t0 := time.Now()
 		_, p, err := sync()
 		if err != nil {
@@ -691,3 +699,5 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 	}
 	return nil
 }
+
+var errBusySlot = errors.New("the console's job slot stayed busy: an earlier transfer is still running (it ends after 60 s without progress; xbx put --resume continues a put)")

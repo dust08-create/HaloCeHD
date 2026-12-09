@@ -110,6 +110,8 @@ Arguments:
   --hold D        health hold (default: data/timings.tsv deploy_hold_s)
   --force         deploy although there is no different, known good.xbe to fall back to
   --allow-dirty   accept a build whose sidecar says the tree was dirty
+  --fault F       self-test: crc (the console must refuse the upload and keep the old dev.xbe) or abort=N (stop
+                  the put after N blocks as if this process died; run the same deploy again to resume)
 
 Example:
   xbx --ticket 630 deploy t630pta1
@@ -122,7 +124,12 @@ Exit codes: 0 deployed (or unchanged) and the new build held; 1 a step failed (a
 			force := fs.Bool("force", false, "deploy without a known fallback")
 			dirty := fs.Bool("allow-dirty", false, "accept a dirty-tree build")
 			bind := fs.String("bind", "", "PC adapter address")
+			fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
 			return func(c *Ctx, pos []string) int {
+				if err := parseFault(*fault); err != nil {
+					return c.Refuse("bad-fault", err.Error(), nil)
+				}
+				defer parseFault("")
 				if len(pos) != 1 {
 					return c.Refuse("usage", "want TAG (see: xbx deploy --help)", nil)
 				}
@@ -195,6 +202,30 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 		}
 	}
 	dl := func() time.Time { return time.Now().Add(s.Timeout) }
+
+	// 0. an interrupted deploy: the console may still hold its put job (one job at a time, so
+	// that comes before any hash job). Finish it from the console's own cursor first.
+	if st := loadPutState(); st != nil {
+		cands := [][]PutFile{{{Local: img.Path, Remote: "dev.xbe", Size: img.Size, CRC: img.CRC}}}
+		if iniF != nil {
+			cands = append(cands, []PutFile{cands[0][0], *iniF})
+		}
+		for _, cand := range cands {
+			if st.Full != streamKey(cand) || !s.putAlive(st.ID) {
+				continue
+			}
+			t0 := time.Now()
+			res, err := s.PutFiles(cand, true)
+			mark("resume-put", t0)
+			if err != nil {
+				return failed(err, "the resumed put")
+			}
+			if res.Resumed {
+				say("continued the interrupted put the console still held (%d bytes)", res.Total)
+			}
+			break
+		}
+	}
 
 	// 1. hash check
 	t := time.Now()
