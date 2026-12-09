@@ -492,7 +492,7 @@ Exit codes: 0 pulled (also when the console has no crash files); 1 failed; 2 ref
 				var names []string
 				dest := map[string]string{}
 				for _, e := range files {
-					if e.Dir || (!*dumps && strings.HasSuffix(strings.ToLower(e.Path), ".h7d")) {
+					if !pullable(e, *dumps) {
 						continue
 					}
 					names = append(names, e.Path)
@@ -630,12 +630,33 @@ func crashIDs(files []LsEntry) []string {
 	return ids
 }
 
+// isDumpFile is a full RAM dump (.h7d) or the writer's in-progress copy (.tmp): not a report.
+func isDumpFile(path string) bool {
+	p := strings.ToLower(path)
+	return strings.HasSuffix(p, ".h7d") || strings.HasSuffix(p, ".tmp")
+}
+
+// pullable says whether crash pull fetches e: never a directory or the in-progress dump.tmp, a .h7d only with --dumps.
+func pullable(e LsEntry, dumps bool) bool {
+	if e.Dir {
+		return false
+	}
+	p := strings.ToLower(e.Path)
+	if strings.HasSuffix(p, ".tmp") {
+		return false
+	}
+	return dumps || !strings.HasSuffix(p, ".h7d")
+}
+
 // decodeFiles decodes every report of the files; tag overrides the report's own tag.
 func decodeFiles(files []string, tag, _ string) (string, []DecodedCrash) {
 	var b strings.Builder
 	var list []DecodedCrash
 	cache := map[string]*SymTab{}
 	for _, f := range files {
+		if isDumpFile(f) {
+			continue
+		}
 		data, err := os.ReadFile(f)
 		if err != nil {
 			fmt.Fprintf(&b, "%s: %v\n", f, err)

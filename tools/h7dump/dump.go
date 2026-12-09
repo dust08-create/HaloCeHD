@@ -195,7 +195,25 @@ func Open(r io.ReaderAt) (*Dump, error) {
 	if n != h.NData {
 		return nil, fmt.Errorf("dump: the page map stores %d pages, the header says %d", n, h.NData)
 	}
+	if sz, known := readerSize(r); known {
+		if want := int64(DOffData) + int64(h.NData)*PageSize; sz < want {
+			return nil, fmt.Errorf("dump: truncated: %d bytes, the header needs %d", sz, want)
+		}
+	}
 	return d, nil
+}
+
+// readerSize reports the size of r when it can say (a file or a bytes reader).
+func readerSize(r io.ReaderAt) (int64, bool) {
+	switch v := r.(type) {
+	case interface{ Size() int64 }:
+		return v.Size(), true
+	case interface{ Stat() (os.FileInfo, error) }:
+		if fi, err := v.Stat(); err == nil {
+			return fi.Size(), true
+		}
+	}
+	return 0, false
 }
 
 func stored(c byte) bool { return c == PCVerified || c == PCStash || c == PCStashUnv }
@@ -267,7 +285,7 @@ func (d *Dump) ReadPhys(pa uint32, n int) ([]byte, []bool) {
 				ok[i+k] = true
 			}
 		case stored(cl):
-			if _, err := d.f.ReadAt(out[i:i+c], int64(DOffData)+int64(d.slot[pg])*PageSize+int64(off)); err == nil || err == io.EOF {
+			if n, err := d.f.ReadAt(out[i:i+c], int64(DOffData)+int64(d.slot[pg])*PageSize+int64(off)); n == c && (err == nil || err == io.EOF) {
 				for k := 0; k < c; k++ {
 					ok[i+k] = true
 				}

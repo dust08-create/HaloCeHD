@@ -163,6 +163,29 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+// a copy cut short of DOffData + NData*4096 is refused, and a reader that cannot report its size still never returns short data as good.
+func TestTruncatedDump(t *testing.T) {
+	b := synthDump(t, DFlagDone)
+	cut := b[:len(b)-100]
+	if _, err := Open(bytes.NewReader(cut)); err == nil || !strings.Contains(err.Error(), "truncated") {
+		t.Fatalf("a truncated dump must be refused, got %v", err)
+	}
+	d, err := Open(noSize{bytes.NewReader(cut)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.ReadPhys(0x12000, 4096); anyOK(ok) {
+		t.Fatal("a short read of a stored page must not be reported as data")
+	}
+	if b, ok := d.ReadPhys(0x10000, 4); !allOK(ok) || len(b) != 4 {
+		t.Fatalf("an intact page still reads: %v", ok)
+	}
+}
+
+type noSize struct{ r *bytes.Reader }
+
+func (n noSize) ReadAt(p []byte, off int64) (int, error) { return n.r.ReadAt(p, off) }
+
 func TestHexDumpMask(t *testing.T) {
 	s := HexDump(0x1000, []byte{0x41, 0x42, 0, 0}, []bool{true, true, false, true})
 	if !strings.Contains(s, "41 42 ?? 00") || !strings.Contains(s, "AB?.") {
