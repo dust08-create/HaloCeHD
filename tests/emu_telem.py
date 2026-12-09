@@ -2,6 +2,11 @@
 """v2.15 TELEMETRY tests (src/dev/telem.c + src/dev/62_telem.asm). Needs a --telem build.
 usage: emu_telem.py builds/<tag>.xbe builds/<tag>.map
 
+STALE since #634 (S9): the console no longer reads PC commands on UDP 7720 (only the H hello / P ping answer is left) and no longer pushes
+telemetry batches to the PC (xbx pulls them over xl, src/dev/xl/xs.c). This file still tests those packets (the stream, 'C' commands,
+K code poke, U upload, X kexec, L map, F scene, Y / G, I pad input, E emergency channel) and fails from the "capture, ring, hello, stream"
+section on. It needs a rewrite against the xl ops (or retiring with the Python emulators): follow-up of #634, not part of its done-when.
+
 Winsock stubs stand in for the XNET section; packets the console 'sends' are collected, packets the PC
 'sends' are queued for recvfrom. The file fallback goes through the same Nt* stubs as emu_dbg."""
 import sys, struct, os, re, json
