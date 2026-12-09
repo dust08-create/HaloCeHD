@@ -1,6 +1,6 @@
 /* burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
  * and ptagent; release / playtest have none of it). K consecutive real frames of live play, copied on the GPU into a ring
- * of own buffers, then written to D:\burst\NNNN\ for tools/hw.py `burst fetch`. The AA competition harness scores temporal
+ * of own buffers, then written to D:\burst\NNNN\ for `xbx get`. The AA competition harness scores temporal
  * designs on them in real motion (crawl, flicker, ghosting): docs/modules/dev.md.
  *
  * What is captured (src bits, burst_cfg[BC_SRC]):
@@ -36,8 +36,8 @@
  * freed as soon as its file is written; DONE / ERROR / IDLE hold no memory. An ARM not triggered within BU_ARM_MAX
  * Presents (~2 min at 30 fps) is freed (ERROR, err 3).
  *
- * Control (PC pokes, hw.py `burst`; the console clears the command word when it takes it, in telem_net_tick after Present):
- *   burst_cfg[8]  k, x, y, w, h, stride, src, cmd   (hw.py arm writes all 32 bytes in ONE poke: one 'W' packet, applied
+ * Control (PC pokes with xbx poke; the console clears the command word when it takes it, in telem_net_tick after Present):
+ *   burst_cfg[8]  k, x, y, w, h, stride, src, cmd   (arm writes all 32 bytes in ONE poke: one xl poke entry, applied
  *                 at once on the game thread; trigger / cancel write the cmd word only)
  *                 cmd 1 ARM (validate, allocate)  2 TRIGGER (capture from the next frame)  3 CANCEL (free, back to idle;
  *                 while copies may be in flight - capturing / fence - the free waits for the fence and >= 3 Presents)
@@ -55,7 +55,7 @@
  * Capture: TRIGGER -> burst_hook = 1. Frame i is taken on the Presents p with (p - first) % stride == 0 (stride 1 = every
  * frame); a frame whose hook was skipped (MSAA, window, split, crop outside the region) is not taken and the next
  * stride frame is tried (the JSON's present numbers show any gap). Per frame: present count, game tick, TSC, the
- * player's yaw / pitch ([[0x276794] + 0x1C / 0x20], what hw.py `player` reads, no new pokes), source row and
+ * player's yaw / pitch ([[0x276794] + 0x1C / 0x20], what xbx peek of the player reads, no new pokes), source row and
  * region, GPU span of each copy, CPU time of the hook call.
  * Cost meter: a span pair per copy (GSPAN_AA1(5) hook, GSPAN_AA1(6) final; ids 0..4 SEAM), so the burst
  * is never charged to the AA pass's span (SEAM's pair closes before burst_post starts). While burst_span is set this

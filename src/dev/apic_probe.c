@@ -1,5 +1,5 @@
 /* apic_probe.c - #599 (#593 S5a): READ-ONLY probe of the local APIC / NMI facts for the NMI watchdog. TELEM builds only (telem / study / ptagent); the release has none of it (0 B).
- * Once (ap_run, from disk_sim.c dk_tick) it fills the globals below; read them with hw.py peek (docs/modules/crash.md). No wrmsr, no APIC MMIO, no IDT write. */
+ * Once (ap_run, from disk_sim.c dk_tick) it fills the globals below; read them with xbx peek (docs/modules/crash.md). No wrmsr, no APIC MMIO, no IDT write. */
 u32 ap_done, ap_cpuid1_eax, ap_cpuid1_edx, ap_msr1b_lo, ap_msr1b_hi, ap_msrfe_lo, ap_msrfe_hi, ap_msr2ff_lo, ap_msr2ff_hi, ap_msr186;
 u32 ap_idt2_lo, ap_idt2_hi, ap_idt_base, ap_idt_lim;   /* IDT[2] gate (8 B) and the sidt result; ap_done bits: 1 CPUID, 2 IDT, 4 MSR 0x1B, 8 MTRR MSRs, 16 MSR 0x186 */
 

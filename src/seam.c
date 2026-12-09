@@ -67,7 +67,7 @@
  * seam_model_cache.c adds the pointer-free model kind on Z:\h720\seam\<map>.smm (D-arch-64, #249; v4 + builder version), atomic chunked I/O using fx_*.
  * Telem part (#ifdef TELEM, same file): pokes, the alignment probe and the depth sweep ported from seam2.c , the debug
  * mask (seam_dbg 1: lines solid magenta, no blend: the capture mask of plan §5.6), spans (GSPAN_AA1 0 lines, 3 state, 4 chain),
- * CPU times. Results / pokes: tools/hw.py `seam`. */
+ * CPU times. Results / pokes: by symbol with xbx peek / poke. */
 #include "helpers.h"
 #pragma GCC push_options
 #pragma GCC optimize("Os")
@@ -155,14 +155,14 @@
 #define SE_CBMAX      256u                                          /* BSP lines clipped per selection (kept for the exact reuse) */
 #define SE_CWMIN      0.06f                                         /* the clipped ends lie inside the guard: w >= 0.06 (guard 0.05), */
 #define SE_CGB        3.9f                                          /* |x|, |y| <= 3.9 w (guard 4 w) */
-/* -fix: live HW bisect of the 061 stages (telem `hw.py seam set flags <sum>`; SE_FLAGS is 0 in release / playtest, the tests fold away):
+/* -fix: live HW bisect of the 061 stages (telem: poke the flags sum with xbx; SE_FLAGS is 0 in release / playtest, the tests fold away):
  * NOALPHA = alpha-tested model parts are skipped as before 061 (SR_ALPHA, slog 1; no base map sampled), NOTR = fx_sub's transparent draws are
  * not recorded, NOCLIP = lines failing the line guard are dropped (NEAR) instead of clipped into the ring (BSP + rigid; the ring stays idle) */
 #define SE_FL_NOALPHA 0x10u
 #define SE_FL_NOTR    0x20u
 #define SE_FL_NOCLIP  0x40u
 
-/* ---- configuration: telem pokes (hw.py `seam set`), compile-time constants in release / playtest ---------------------------- */
+/* ---- configuration: telem pokes (xbx poke), compile-time constants in release / playtest ---------------------------- */
 #ifdef TELEM
 u32 seam_src = 15u;                        /* source mask: bit 0 BSP, bit 1 rigid, bit 2 skinned, bit 3 first person ; 0 = nothing drawn */
 u32 seam_sigma, seam_kov, seam_cap, seam_dbg, seam_cmd, seam_flags, seam_np, seam_lmin, seam_px, seam_py, seam_kb, seam_ko, seam_bud, seam_bus;
@@ -284,7 +284,7 @@ enum { SB_VERTS, SB_EDGES, SB_FACES, SB_TRIS, SB_NEED, SB_FULL, SB_BADV, SB_DEGE
  * scratch peak (bytes). P2a: HK calls, HKBUILD builds, HKSAME unchanged keys, HKFAIL refusals; HKWHY = PREWHY or
  * 8 old slot occupied, 9 leak stop, 10 pre disabled, 11 empty key; HKUS / HKMAX hook builds last / max us (also PREUS / PREMAX). */
 #ifdef TELEM
-u8  g_seam_force;                         /* telem override (hw.py seam on / off): 0 = follow the menu, 1 = force on, 2 = force off; res_compute combines it in */
+u8  g_seam_force;                         /* telem override (set by xbx): 0 = follow the menu, 1 = force on, 2 = force off; res_compute combines it in */
 #endif
 u8  g_seam_menu;                           /* Menu/telem request, equal to g_seam_on; read by 41_clear's culler rule. */
 u8  g_seam_on;                             /* the switch: res_compute sets it from the AA menu (index 9, ); telem pokes it too */
@@ -2417,7 +2417,7 @@ void seam_frame(void)
 { DEV_SCOPE();
     FR_SCOPE(seam_frame);
     u32 k, us, n, j, done, *ent;
-    if (seam_cmd & 64u) {                                             /* `hw.py seam slog clear`: a fresh skip log */
+    if (seam_cmd & 64u) {                                             /* poke seam_cmd bit 64: a fresh skip log */
         seam_cmd &= ~64u;
         memset(seam_slog, 0, sizeof seam_slog); seam_slog_n = 0;
     }

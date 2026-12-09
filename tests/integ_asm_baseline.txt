@@ -1119,9 +1119,9 @@ lines src/asm/52_cbsp.asm	156
 lines src/asm/53_cpu_levers.asm	297
 lines src/asm/60_debug_tools.asm	1451
 lines src/asm/61_stats.asm	211
-lines src/asm/70_crash.asm	512
+lines src/asm/70_crash.asm	492
 lines src/asm/80_data.asm	209
-lines src/dev/62_telem.asm	1105
+lines src/dev/62_telem.asm	1070
 lines src/dev/63_tick_study.asm	103
 lines src/halo720.asm	44
 lines src/playtest/64_playtest.asm	1104

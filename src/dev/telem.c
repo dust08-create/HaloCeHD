@@ -165,7 +165,7 @@ u8  telem_launch_req;                     /* LaunchDataPage ready -> asm restore
 u8  telem_map_go;                         /* asm calls map_name(telem_map_req) on the game thread */
 char telem_map_req[64];
 u32 telem_presents;                       /* telem_net_tick calls (every Present: menus, loads, game) */
-/* (telem only): breadcrumbs a hung game thread leaves behind, read with epeek from XNet's RX DPC (was hw.py health, archived in #634 S9; xbx status now
+/* (telem only): breadcrumbs a hung game thread leaves behind, read with epeek from XNet's RX DPC (xbx status now
  * when the game thread is stuck). telem_where = the telem step the game thread is in (TW_*; 0 = outside the telem code,
  * i.e. in Halo / D3D / another hook), telem_where_p = telem_presents when it was set. telem_rxlog = the last 8 PC
  * datagrams handled on the game thread: {presents, kind | sub << 8 | length << 16, payload bytes 5..12}. Writes only:
@@ -178,7 +178,7 @@ u32 telem_presents;                       /* telem_net_tick calls (every Present
 #define TW_BURST  5u
 #define TW_HANG   0xDEADu                 /* the deliberate hang (cmd 18) */
 u32 telem_where, telem_where_p, telem_rxlog[8][4], telem_rxlog_i;
-u8 telem_hang_req;                        /* the old PC cmd 18 (global: poke it by symbol, xbx poke) */
+u8 telem_hang_req;                        /* the old PC cmd 18 (global: xbx sets it by symbol) */
 u32 telem_bugcheck_req;                   /* T1 : poke 'BUGC' = KeBugCheckEx, 'IRQL' = bad read at DISPATCH (next Present) */
 u32 telem_fatal_n;                        /* cold_boot_handler calls seen in a fatal context (emu tests read it) */
 static void tl_at(u32 w) { telem_where = w; telem_where_p = telem_presents; }

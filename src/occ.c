@@ -148,7 +148,7 @@ void t0d_chunk(u32 ccls, u32 nvis, u32 ntest, u32 cyc, u32 ntri, u32 nfrust);
 extern u8 t0d_ra[], t0d_sco[];                  /* per range: alpha-tested (not an occluder); scenery occluders rasterized */
 extern u32 t0d_scn;
 /* (culler v2 V0, src/dev/cv0.c): exclusive-time cost split, only while the PC poke cv0_on != 0. Categories (cv0_st V_CAT
- * index; APPEND ONLY, tools/hw.py CV0_CATS): */
+ * index; APPEND ONLY, the PC reader's category list): */
 enum { CV_OUT, CV_FRAME, CV_RESTORE, CV_WALK, CV_BSP, CV_SCN, CV_HIZ, CV_SCREC, CV_EARLY, CV_RANGES, CV_ENVD, CV_SUB, CV_CHK,
        CV_OBJ, CV_PART, CV_DECAL, CV_PTL, CV_FX, CV_LIGHT, CV_SHADOW, CV_SKY, CV_HYB, CV_NCAT };
 extern u32 cv0_on;

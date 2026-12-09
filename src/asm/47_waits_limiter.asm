@@ -42,7 +42,7 @@ gw_book:
 
 ; (153 F2): the two CPU-waits-on-GPU inside D3D that no meter saw (booked as CPU busy = REST, so the governor
 ; overstated CPU exactly when GPU-bound). Both now go through gw_book; g_gw_w3 / g_gw_w10 are their own cumulative TSC
-; (append-only, never reset: hw.py / tests take deltas).
+; (append-only, never reset: PC tools (xbx peek) and tests take deltas).
 ; W3: JMP from D3D Present 0x185694 (ESI = device): 'at most two frames in flight' - presents issued dev+0x2B60 minus
 ; flips completed dev+0x2518 (the vblank DPC 0x18A270 / flip software method 0x18A430 increment it) >= 2. Stock loop body.
 w3_spin:

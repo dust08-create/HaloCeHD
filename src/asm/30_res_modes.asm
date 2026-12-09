@@ -373,7 +373,7 @@ res_compute:
     cmp     eax, SEAM_IDX                   ; SEAM kept (after the loading clamp; also at 1080I) ->
     sete    byte [OCC_g_seam_on]              ; SEAM (src/seam.c) after sun glow (gm_post), per frame, no reset
 %ifdef TELEM
-    push    ecx                               ; the telem override survives res_compute (hw.py seam on / off):
+    push    ecx                               ; the telem override survives res_compute (poke g_seam_force with xbx):
     mov     cl, [OCC_g_seam_force]            ; 0 = follow the menu, 1 = force on, 2 = force off (not in release / playtest)
     test    cl, cl
     jz      .nsfrc
