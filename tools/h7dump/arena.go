@@ -58,6 +58,14 @@ const (
 	RFop
 )
 
+// RingN, RingE and RingOff are the header's DW_*_N (records), DW_*_E (record bytes) and DW_*_OFF (arena offset) per ring, in ring-id order
+// (the reader takes the real values from the ring table; layout_test.go holds these equal to the header).
+var (
+	RingN   = [NRing]uint32{1024, 256, 256, 256, 256, 64}
+	RingE   = [NRing]uint32{8, 32, 16, 32, 32, 32}
+	RingOff = [NRing]uint32{OffRings + 0x0000, OffRings + 0x2000, OffRings + 0x4000, OffRings + 0x5000, OffRings + 0x7000, OffRings + 0x9000}
+)
+
 // RingNames in ring-id order.
 var RingNames = [NRing]string{"scope", "gpu", "wait", "crumb", "frame", "fop"}
 
@@ -102,7 +110,7 @@ func HdrCRC(b []byte) uint32 {
 // Parse checks the magic, version, size, phys and header crc of a capture that starts at the arena base and decodes the control block.
 func Parse(b []byte) (*Arena, error) {
 	if len(b) < OffRings {
-		return nil, fmt.Errorf("capture is %d bytes, need at least %#x (the control block and the rings)", len(b), ClearSize)
+		return nil, fmt.Errorf("capture is %d bytes, need at least %#x (the control block and the rings)", len(b), OffRings)
 	}
 	if u32(b, CMagic) != Magic {
 		return nil, fmt.Errorf("no arena magic (found %#x, want %#x)", u32(b, CMagic), uint32(Magic))

@@ -13,7 +13,8 @@
  *   0x040000  16 KB   EP area (S7, reserved)
  *   0x044000  128 KB  page hash table (S4, reserved)
  *   0x064000  300 KB  page directory / table copy (S4, reserved)
- *   0x0AF000  rest    stash (S4, reserved)
+ *   0x0AF000  to 0x3D0000  stash (S4, reserved)
+ *   0x3D0000  tail    boot-meter scratch (DW_OFF_METER: a fake control block at +0 and fake rings at +0x20000..+0x2A000; nothing else may use 0x3D0000 and up)
  * Every word is a little-endian u32. A ring is a power-of-two array of fixed records; `head` counts records ever written (never wraps in practice; the newest record is
  * (head - 1) & (nent - 1)), kept in the ring table of the control block so a reader needs nothing but the arena bytes. */
 #ifndef DW_H
@@ -30,7 +31,8 @@
 #define DW_OFF_HASH     0x044000u
 #define DW_OFF_PTCOPY   0x064000u
 #define DW_OFF_STASH    0x0AF000u
-#define DW_CLEAR_SIZE   0x02A000u        /* the cold-boot clear: the control block through the end of the rings */
+#define DW_OFF_METER    0x3D0000u
+#define DW_CLEAR_SIZE  0x02A000u        /* the cold-boot clear: the control block through the end of the rings */
 
 /* control block: byte offsets of u32 words */
 #define DW_C_MAGIC      0x00u            /* written LAST at a cold init (the arena is valid only with magic + hdr_crc) */
@@ -115,7 +117,8 @@ void dw_wait(u32 site, u32 dir);                          /* asm: the D3D wait s
 void dw_crumb(u32 code, u32 v1, u32 v2);                  /* asm bc_add (cdecl) */
 void dw_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);      /* gov_frame */
 void dw_fop(u32 op, u32 dir, u32 arg, u32 status);        /* fsx.c fx_* */
-extern u8 *dw_base;                                       /* the arena's kernel VA, 0 = not reserved */
+extern u32 dw_scope_on;                                   /* poke: 1 = feed the scope ring (default 0) */
+extern u8 *dw_base;                                      /* the arena's kernel VA, 0 = not reserved */
 extern u32 dw_st[8];                                      /* [0] state (DW_ST_*), [1] allocator VA or 0, [2] survived, [3] bootseq, [4] boot cycles, [5] fault flags */
 #define DW_ST_NONE      0u
 #define DW_ST_FRESH     1u                                /* reserved, created this boot */

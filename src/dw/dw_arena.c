@@ -14,10 +14,9 @@
  * loop is subtracted. DW_C_COST = the full feed call (with its dev-ledger scope), DW_C_COST_RAW = the store sequence alone. dev_total is restored afterwards. */
 #if defined(TELEM) || defined(PLAYTEST)
 #pragma GCC push_options
-#pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("no-tree-vectorize")
 #define DW_METER_N 48u                                      /* at most the smallest ring (DW_FOP_N = 64): the loop never wraps */
-#define DW_METER_FAKE 0x8F000u                              /* the scratch control block: arena offset 0x8F000 (the page-table copy range, S4, unused now); its rings land at 0xAF000.. (stash) */
+#define DW_METER_FAKE DW_OFF_METER                          /* the scratch control block: its own range at the arena's tail (dw.h), never one S4 uses; its rings land at +0x20000 */
 static u32 dw_crc(const u32 *w, u32 n) { u32 h = 0x5A17C0DEu, i; for (i = 0; i < n; i++) h = ((h << 7) | (h >> 25)) ^ (w[i] + i); return h; }
 static u32 dw_hdrcrc(const u8 *b)                           /* version .. phys, then the ring table without the heads (words 3 of each descriptor): the static part of the control block */
 {
@@ -53,7 +52,8 @@ static u32 dw_intact(const u8 *b)
 static void dw_meter(u8 *real)
 {
     u8 *fake = real + DW_METER_FAKE; u32 i, r = 0, t0, base, fl, tot;
-    u32 save = dev_total;
+    u32 save = dev_total, son = dw_scope_on;
+    dw_scope_on = 1u;                                       /* (the full dw_scope call is metered with the feed on) */
     __asm__ volatile("pushfl; popl %0; cli" : "=r"(fl) :: "memory");
     dw_clear(fake, DW_CTL_SIZE); dw_tab_init(fake);
     dw_base = fake;
@@ -74,7 +74,7 @@ static void dw_meter(u8 *real)
     DW_TIME(DW_R_FOP,   dw_fop_raw(DW_F_OTHER, 1, i, 0), dw_fop(DW_F_OTHER, 1, i, 0));
 #undef DW_TIME
     dw_base = real;
-    dw_wd = 0;
+    dw_wd = 0; dw_scope_on = son;
     dev_total = save;
     *(u32 *)(real + DW_C_COST_N) = DW_METER_N; *(u32 *)(real + DW_C_COST_BASE) = base;
     dw_clear(fake, DW_CTL_SIZE); dw_clear(fake + DW_OFF_RINGS, 0xA000u);   /* leave the scratch range clean for S4 */
@@ -112,7 +112,7 @@ void dw_boot(const u8 *ini)
     dw_irql_fn = (u32)kx_export(103);
     if (dw_irql_fn == 0x80010000u) dw_irql_fn = 0;
     dw_base = b;
-    dw_meter(b);
+    if (dw_st[0] == DW_ST_FRESH) dw_meter(b);              /* a kept arena keeps the previous boot's metered cost (the meter only ever writes its own tail range, but skipping it also keeps the boot short) */
     dw_st[2] = w[DW_C_SURVIVED / 4u]; dw_st[3] = w[DW_C_BOOTSEQ / 4u];
     dw_st[4] = rdtsc32() - t0;
 }

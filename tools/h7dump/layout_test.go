@@ -83,14 +83,16 @@ func TestLayoutMatchesHeader(t *testing.T) {
 	}
 	// the six rings: the header's record counts and sizes are what the ring table of a fresh arena must carry (SyntheticArena below uses them)
 	for i, n := range []string{"SCOPE", "GPU", "WAIT", "CRUMB", "FRAME", "FOP"} {
-		if _, ok := h["DW_"+n+"_N"]; !ok {
-			t.Errorf("ring %d: DW_%s_N missing in the header", i, n)
-		}
-		if _, ok := h["DW_"+n+"_E"]; !ok {
-			t.Errorf("ring %d: DW_%s_E missing in the header", i, n)
-		}
-		if _, ok := h["DW_"+n+"_OFF"]; !ok {
-			t.Errorf("ring %d: DW_%s_OFF missing in the header", i, n)
+		for _, c := range []struct {
+			suf string
+			go_ uint32
+		}{{"_N", RingN[i]}, {"_E", RingE[i]}, {"_OFF", RingOff[i]}} {
+			v, ok := h["DW_"+n+c.suf]
+			if !ok {
+				t.Errorf("ring %d: DW_%s%s missing in the header", i, n, c.suf)
+			} else if v != c.go_ {
+				t.Errorf("ring %d: DW_%s%s header %#x, Go %#x", i, n, c.suf, v, c.go_)
+			}
 		}
 	}
 	// every ring fits in the cleared range and no two rings overlap

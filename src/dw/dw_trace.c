@@ -7,7 +7,6 @@
  * SIMD: none. A record is 2..8 scalar stores into one cache line; MMX / SSE would cost an xsave and a state switch for 32 bytes. (The one bulk operation, the cold-boot clear, is in dw_arena.c.) */
 #if defined(TELEM) || defined(PLAYTEST)
 #pragma GCC push_options
-#pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("no-tree-vectorize")
 u8 *dw_base;
 u32 dw_st[8];
@@ -31,7 +30,8 @@ static inline __attribute__((always_inline)) void dw_scope_raw(u32 id)
     u32 *e = dw_rec(DW_R_SCOPE, DW_SCOPE_OFF, DW_SCOPE_N - 1u, 3);
     e[0] = rdtsc32(); e[1] = id;
 }
-void dw_scope(u32 id) { if (!dw_base) return; dw_scope_raw(id); }
+u32 dw_scope_on;                                      /* PC poke (xbx poke dw_scope_on 01000000), default 0: the scope ring is fed only while this is 1 (it costs ~0.6 ms / frame in telem, #670 review) */
+void dw_scope(u32 id) { if (!dw_base || !dw_scope_on) return; dw_scope_raw(id); }
 
 static inline __attribute__((always_inline)) void dw_gpu_raw(u32 kind, u32 pres, u32 flips, u32 cur, u32 a, u32 b, u32 c)
 {
