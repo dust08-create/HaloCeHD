@@ -120,6 +120,7 @@ void dw_boot(const u8 *ini)
 #ifdef TELEM
     tl_self_prep();                                        /* S2: the launch page for dw_fire's quick reboot, now (hardware t671pta4: a hang before Present 60 had no page and took the 5 s SMC reset); telem.c repeats it at Present 60 (a no-op then) */
 #endif
+    dw_dump_init(ini);                                     /* S4 (#673): ini dwdump=, RAM size, SSE flag, a dead dump writer of the last boot */
     dw_report();                                           /* S2: the previous boot's sealed record -> D:\crashes\<id>\report.txt (the ini is read and D: is mapped by now: ini_load runs first; the boot guard has decided) */
     dw_tick();                                             /* S2: an ini drill with dwd_at=0 fires here, in kernel_init before the first Present (the early-boot classes; every other frame number fires from dw_frame) */
     dw_st[4] = rdtsc32() - t0;

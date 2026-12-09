@@ -447,15 +447,17 @@ Exit codes: 0 listed; 1 failed; 2 refused (no seat); 3 console down.`,
 		Name:    "crash pull",
 		Short:   "download the crash logs from the console, optionally decode",
 		Summary: "download crash.log and the crashes folder from the console, optionally decode them",
-		Usage:   "xbx --ticket N crash pull [--out DIR] [--decode]",
+		Usage:   "xbx --ticket N crash pull [--out DIR] [--decode] [--dumps]",
 		Help: `
 Downloads D:\crash.log and every file under D:\crashes into DIR (default agent/crash/<tag>_<time>),
 checked by crc like get. Nothing is deleted on the console. With --decode the reports are decoded
-right after, as crash decode does.
+right after, as crash decode does. The full RAM dumps (dump.h7d, 70-100 MB each, #673) are skipped unless
+--dumps: read one with crash mem, crash bt and crash rings.
 
 Arguments:
   --out DIR   where the files go
   --decode    decode what was pulled
+  --dumps     also pull the full RAM dumps (dump.h7d)
 
 Example:
   xbx --ticket 633 crash pull --decode
@@ -464,6 +466,7 @@ Exit codes: 0 pulled (also when the console has no crash files); 1 failed; 2 ref
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			out := fs.String("out", "", "output folder")
 			dec := fs.Bool("decode", false, "decode after the pull")
+			dumps := fs.Bool("dumps", false, "also pull the full RAM dumps (dump.h7d)")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 0 {
@@ -489,7 +492,7 @@ Exit codes: 0 pulled (also when the console has no crash files); 1 failed; 2 ref
 				var names []string
 				dest := map[string]string{}
 				for _, e := range files {
-					if e.Dir {
+					if e.Dir || (!*dumps && strings.HasSuffix(strings.ToLower(e.Path), ".h7d")) {
 						continue
 					}
 					names = append(names, e.Path)

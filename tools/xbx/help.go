@@ -23,7 +23,7 @@ var surfaceGroups = []helpGroup{
 	{"input and pictures", []string{"press", "pad", "shot", "step", "queue"}},
 	{"scenes and maps", []string{"scene ls", "scene load", "scene save", "map", "menu"}},
 	{"scripts", []string{"run", "replay"}},
-	{"crash and telemetry", []string{"crash ls", "crash pull", "crash decode", "telem ls", "telem pull", "telem tail"}},
+	{"crash and telemetry", []string{"crash ls", "crash pull", "crash decode", "crash mem", "crash bt", "crash rings", "telem ls", "telem pull", "telem tail"}},
 	{"outputs and cleanup", []string{"gc", "keep"}},
 	{"mcp", []string{"mcp"}},
 }

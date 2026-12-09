@@ -197,6 +197,7 @@ void dw_report(void)
         u32 k, z; char *q = (char *)(w + DW_C_LASTID / 4u);
         w[DW_C_CSEQ / 4u] = dw_dseq + 1u; w[DW_C_REPORTED / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_OK;
         for (k = 0, z = 0; k < 16u; k++) { if (!id[k]) z = 1; q[k] = z ? 0 : id[k]; }              /* the id up to its NUL, zeros after (no stack garbage) */
+        dw_dump_arm(id, r->fires);                                                                /* S4 (#673): arm the full dump of this record (mode 2 runs it here) */
     } else if (++w[DW_C_TRIES / 4u] < DW_TRIES_MAX) { w[DW_C_STATE / 4u] = DW_RS_PENDING; w[DW_C_RESULT / 4u] = DW_RR_RETRY; }
     else { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_GAVE_UP; }
     w[DW_C_RESULT_MS / 4u] = *(volatile u32 *)kx_export(156) - t0;
