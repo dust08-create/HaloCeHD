@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -23,8 +24,12 @@ byte cap, age cap, newest-N kept). Kinds: shots (screenshots), telem and crash (
 log (agent/xbx.log.tsv, rotated, 2 old copies kept), builds (every build tag but the proven ones, the newest
 images on the console and the newest 10 per flavour), syms (the kept symbol copies, same rule).
 
-Never deleted: anything outside those folders, anything under a keep/ folder, agent/scenes.local.tsv, the
-owner log, anything in git. To keep a file as evidence: xbx keep PATH --note "why".
+Never deleted: anything outside those folders (and outside the project and agent folders), any path with a
+keep/, .git or .claude part (case-insensitive), a folder that holds a keep/ folder, agent/scenes.local.tsv,
+the owner log, seat.lock, config.json, anything in git. Screenshots and builds are always HaloCeHD/screenshots
+and HaloCeHD/builds (gitignored): XBX_SHOTS and XBX_BUILDS are not cleaned. Builds on the console (agent/xbx_console_tags.json:
+dev, good, test, by build tag and by file name) and the proven tags are kept, and a build is deleted only
+when agent/syms holds its symbols. To keep a file as evidence: xbx keep PATH --note "why".
 
 Arguments:
   --dry-run   list what would go, delete nothing
@@ -112,7 +117,9 @@ Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder 
 		Help: `
 Moves a screenshot, pull or capture (a file or a whole folder) out of the cleaned folders into agent/keep/
 and records when, from where and why in agent/keep/keep.tsv. Use it for evidence a ticket needs.
-PATH must be inside the project folder. The note is required.
+PATH must be a file or folder inside a cleaned output folder (never the folder itself, never a .git path, never
+a git-tracked file); an existing kept file is never overwritten; if keep.tsv cannot be written nothing moves.
+The note is required.
 
 Arguments:
   PATH      the file or folder to keep
@@ -121,8 +128,8 @@ Arguments:
 Example:
   xbx keep HaloCeHD/screenshots/xbx_651_20261208_101500_000_01.png --note "water pass visible"
 
-Exit codes: 0 kept (the new path is printed); 1 the move failed; 2 refused (no note, not inside the project,
-already under keep/, no such path).`,
+Exit codes: 0 kept (the new path is printed); 1 the move failed; 2 refused (no note, not inside a cleaned
+output folder, tracked by git, already under keep/, no such path).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			note := fs.String("note", "", "why it is kept")
 			return func(c *Ctx, pos []string) int {
@@ -132,45 +139,86 @@ already under keep/, no such path).`,
 				if strings.TrimSpace(*note) == "" {
 					return c.Refuse("no-note", `a kept file needs a reason: --note "why"`, nil)
 				}
-				src, err := filepath.Abs(pos[0])
-				if err != nil {
-					return c.Refuse("bad-path", err.Error(), nil)
-				}
-				if !exists(src) {
-					return c.Refuse("no-such-path", src+" does not exist", nil)
-				}
-				root, err := projectRoot()
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				a, err := agentDir()
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				if !isUnder(root, src) && !isUnder(a, src) {
-					return c.Refuse("outside", "PATH must be inside the project folder", nil)
-				}
-				kd := filepath.Join(a, "keep")
-				if isUnder(kd, src) {
-					return c.Refuse("already-kept", src+" is already under agent/keep", nil)
-				}
-				if err := os.MkdirAll(kd, 0o755); err != nil {
-					return c.Fail(err.Error())
-				}
-				now := time.Now()
-				dst := filepath.Join(kd, now.Format("20060102_150405")+"_"+filepath.Base(src))
-				if err := os.Rename(src, dst); err != nil {
-					return c.Fail("move failed: " + err.Error())
-				}
-				line := strings.Join([]string{now.Format(time.RFC3339), clean(c.Ticket), clean(src), clean(dst), clean(*note)}, "\t") + "\n"
-				if f, err := os.OpenFile(filepath.Join(kd, "keep.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-					f.WriteString(line)
-					f.Close()
-				}
-				c.Detail = "kept " + filepath.Base(src)
-				c.Emit(map[string]any{"ok": true, "from": src, "kept": dst, "note": *note}, fmt.Sprintf("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
-				return ExitOK
+				return c.keepPath(pos[0], *note)
 			}
 		},
 	})
+}
+
+// keepPath pins path: it must lie inside a cleaned folder (a gc rule's folder, below it, never the
+// folder itself), pass the same safety rules as a delete, and not be tracked by git. It goes to
+// agent/keep/ under a name that does not exist yet; keep.tsv is opened before the move and a
+// failed write moves the file back.
+func (c *Ctx) keepPath(arg, note string) int {
+	src, err := filepath.Abs(arg)
+	if err != nil {
+		return c.Refuse("bad-path", err.Error(), nil)
+	}
+	fi, err := os.Lstat(src)
+	if err != nil {
+		return c.Refuse("no-such-path", src+" does not exist", nil)
+	}
+	a, err := agentDir()
+	if err != nil {
+		return c.Fail(err.Error())
+	}
+	kd := filepath.Join(a, "keep")
+	if isUnder(kd, src) {
+		return c.Refuse("already-kept", src+" is already under agent/keep", nil)
+	}
+	rules, err := loadGCRules()
+	if err != nil {
+		return c.Fail(err.Error())
+	}
+	roots := gcRoots()
+	allowed := false
+	for _, r := range rules {
+		if isUnder(r.Dir, src) && gcSafe(roots, r.Dir, src) {
+			allowed = true
+		}
+	}
+	if !allowed {
+		return c.Refuse("not-an-output", "PATH must be a file or folder inside one of the cleaned output folders (see xbx gc --dry-run for the list); sources, roots, .git and anything else are never moved", nil)
+	}
+	if gitTracked(src, fi.IsDir()) {
+		return c.Refuse("tracked", src+" is tracked by git: not an output", nil)
+	}
+	if err := os.MkdirAll(kd, 0o755); err != nil {
+		return c.Fail(err.Error())
+	}
+	f, err := os.OpenFile(filepath.Join(kd, "keep.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return c.Fail("keep.tsv cannot be written, nothing was moved: " + err.Error())
+	}
+	defer f.Close()
+	now := time.Now()
+	stem := now.Format("20060102_150405.000") + "_" + filepath.Base(src)
+	dst := filepath.Join(kd, stem)
+	for i := 2; exists(dst); i++ { // never overwrite a kept file
+		dst = filepath.Join(kd, fmt.Sprintf("%s_%d", stem, i))
+	}
+	if err := os.Rename(src, dst); err != nil {
+		return c.Fail("move failed: " + err.Error())
+	}
+	line := strings.Join([]string{now.Format(time.RFC3339), clean(c.Ticket), clean(src), clean(dst), clean(note)}, "\t") + "\n"
+	if _, err := f.WriteString(line); err != nil {
+		if rerr := os.Rename(dst, src); rerr != nil {
+			return c.Fail(fmt.Sprintf("keep.tsv write failed (%v) and the file could not be moved back: it is at %s", err, dst))
+		}
+		return c.Fail("keep.tsv cannot be written, the file was moved back: " + err.Error())
+	}
+	c.Detail = "kept " + filepath.Base(src)
+	c.Emit(map[string]any{"ok": true, "from": src, "kept": dst, "note": note}, fmt.Sprintf("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
+	return ExitOK
+}
+
+// gitTracked says whether git tracks path (or, for a folder, anything in it). No git, or not in a
+// repository, means not tracked.
+func gitTracked(path string, isDir bool) bool {
+	dir := filepath.Dir(path)
+	if isDir {
+		dir = path
+	}
+	out, err := exec.Command("git", "-C", dir, "ls-files", "--", path).Output()
+	return err == nil && len(strings.TrimSpace(string(out))) > 0
 }

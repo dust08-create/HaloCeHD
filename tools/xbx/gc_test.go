@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -147,7 +149,7 @@ func TestKeepCommandPinsAgainstGC(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, "agent"), 0o755)
 	t.Setenv("XBX_ROOT", root)
 	t.Setenv("XBX_AGENT", filepath.Join(root, "agent"))
-	d := filepath.Join(root, "shots")
+	d := filepath.Join(root, "HaloCeHD", "screenshots")
 	p := filepath.Join(d, "evidence.png")
 	gcWrite(t, p, 10, 90*day)
 	gcWrite(t, filepath.Join(d, "junk.png"), 10, 90*day)
@@ -309,4 +311,217 @@ func TestGlobAnyMatchesAlternatives(t *testing.T) {
 	if !globAny("*.png|*.bmp", "a.bmp") || !globAny("*.png|*.bmp", "a.png") || globAny("*.png|*.bmp", "a.txt") {
 		t.Fatal("globAny")
 	}
+}
+
+// keepEnv is a project folder with the default output folders.
+func keepEnv(t *testing.T) (root, shots string) {
+	t.Helper()
+	root = t.TempDir()
+	os.MkdirAll(filepath.Join(root, "agent"), 0o755)
+	t.Setenv("XBX_ROOT", root)
+	t.Setenv("XBX_AGENT", filepath.Join(root, "agent"))
+	shots = filepath.Join(root, "HaloCeHD", "screenshots")
+	os.MkdirAll(shots, 0o755)
+	return
+}
+
+func runKeep(path string) (int, string) {
+	var out, errb strings.Builder
+	code := realMain([]string{"keep", path, "--note", "n"}, &out, &errb)
+	return code, errb.String()
+}
+
+func TestKeepRefusesWhatIsNotAnOutput(t *testing.T) {
+	root, shots := keepEnv(t)
+	src := filepath.Join(root, "HaloCeHD", "src", "main.c")
+	gcWrite(t, src, 5, 0)
+	gcWrite(t, filepath.Join(root, "HaloCeHD", ".git", "HEAD"), 5, 0)
+	gcWrite(t, filepath.Join(shots, ".git", "x.png"), 5, 0)
+	for _, p := range []string{root, filepath.Join(root, "HaloCeHD"), shots, src, filepath.Join(root, "HaloCeHD", ".git", "HEAD"), filepath.Join(shots, ".git", "x.png"), filepath.Join(root, "agent")} {
+		if code, msg := runKeep(p); code != ExitRefused || !strings.Contains(msg, "refused") {
+			t.Errorf("keep %s: code %d %q", p, code, msg)
+		}
+		if !exists(p) {
+			t.Errorf("%s was moved", p)
+		}
+	}
+}
+
+func TestKeepRefusesATrackedFile(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	root, shots := keepEnv(t)
+	p := filepath.Join(shots, "tracked.png")
+	gcWrite(t, p, 5, 0)
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-f", "tracked.png"}} {
+		cmd := exec.Command("git", append([]string{"-C", shots}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Skipf("git %v: %v %s", args, err, out)
+		}
+	}
+	if code, msg := runKeep(p); code != ExitRefused || !strings.Contains(msg, "tracked") || !exists(p) {
+		t.Fatalf("tracked: %d %q", code, msg)
+	}
+	_ = root
+}
+
+func TestKeepNeverOverwritesAndNeedsTheTsv(t *testing.T) {
+	root, shots := keepEnv(t)
+	for i := 0; i < 3; i++ { // the same name three times: three kept files
+		p := filepath.Join(shots, "same.png")
+		gcWrite(t, p, i+1, 0)
+		if code, msg := runKeep(p); code != ExitOK {
+			t.Fatalf("keep %d: %d %q", i, code, msg)
+		}
+	}
+	kept, _ := filepath.Glob(filepath.Join(root, "agent", "keep", "*same.png*"))
+	if len(kept) != 3 {
+		t.Fatalf("kept %v", kept)
+	}
+	// a tsv that cannot be opened: refuse to move
+	os.Remove(filepath.Join(root, "agent", "keep", "keep.tsv"))
+	os.Mkdir(filepath.Join(root, "agent", "keep", "keep.tsv"), 0o755)
+	p := filepath.Join(shots, "stay.png")
+	gcWrite(t, p, 5, 0)
+	if code, _ := runKeep(p); code != ExitFailed || !exists(p) {
+		t.Fatalf("a failed tsv must leave the file: %d", code)
+	}
+}
+
+func TestGCRotateRenameFailureChangesNothing(t *testing.T) {
+	root := t.TempDir()
+	d := filepath.Join(root, "agent")
+	gcWrite(t, filepath.Join(d, "xbx.log.tsv"), 300, 0)
+	gcWrite(t, filepath.Join(d, "xbx.log.tsv.1"), 11, 0)
+	gcWrite(t, filepath.Join(d, "xbx.log.tsv.2"), 22, 0)
+	gcRename = func(a, b string) error {
+		if strings.HasSuffix(a, "xbx.log.tsv") {
+			return errors.New("in use")
+		}
+		return os.Rename(a, b)
+	}
+	defer func() { gcRename = os.Rename }()
+	r := gcRule{Kind: "log", Mode: "rotate", Pattern: "xbx.log.tsv", Dir: d, Max: 200, Keep: 2}
+	res := gcRun(t, root, r, false, nil)
+	if res.Failed != 1 || fsize(filepath.Join(d, "xbx.log.tsv")) != 300 || fsize(filepath.Join(d, "xbx.log.tsv.1")) != 11 || fsize(filepath.Join(d, "xbx.log.tsv.2")) != 22 {
+		t.Fatalf("a failed first rename must change nothing: %+v %q", res, names(d))
+	}
+}
+
+func TestGCConsoleTagsAndSymsGuardTheBuilds(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XBX_ROOT", root)
+	t.Setenv("XBX_AGENT", filepath.Join(root, "agent"))
+	os.MkdirAll(filepath.Join(root, "agent"), 0o755)
+	noteConsoleTag("good", "metaone", "t1pta1")
+	noteConsoleTag("test", "t1pta9", "t1pta9")
+	p := gcProtectedTags()
+	if !p["metaone"] || !p["t1pta1"] || !p["t1pta9"] {
+		t.Fatalf("protected: %v", p)
+	}
+	copyConsoleTag("test", "dev", "x")
+	if loadConsoleTags()["dev"].FileTag != "t1pta9" {
+		t.Fatal("copy of a slot")
+	}
+	d := filepath.Join(root, "builds")
+	for _, tag := range []string{"t1pta1", "t1pta2", "t1pta3", "t1pta4"} {
+		for _, ext := range []string{".xbe", ".nm"} {
+			gcWrite(t, filepath.Join(d, tag+ext), 5, time.Duration(10-int(tag[len(tag)-1]-'0'))*time.Hour)
+		}
+	}
+	syms := filepath.Join(root, "agent", "syms")
+	gcWrite(t, filepath.Join(syms, "t1pta2", "t1pta2.nm"), 5, 0) // only pta2 has symbols
+	r := gcRule{Kind: "builds", Mode: "tags", Pattern: "*", Dir: d, Keep: 1, SymsDir: syms}
+	res := gcRunRule(r, gcRoots(), gcNow, p, false)
+	// keep 1 per flavour: pta4 (newest) stays, pta1 is on the console; pta2 goes (has symbols); pta3 has none
+	if exists(filepath.Join(d, "t1pta2.xbe")) || !exists(filepath.Join(d, "t1pta3.xbe")) || !exists(filepath.Join(d, "t1pta1.xbe")) || !exists(filepath.Join(d, "t1pta4.xbe")) || res.UnitsFreed != 1 {
+		t.Fatalf("builds: %+v %q", res, names(d))
+	}
+}
+
+func TestGCSkipsFoldersHoldingKeepAndMatchesCaseless(t *testing.T) {
+	root := t.TempDir()
+	if gcSafe([]string{root}, root, filepath.Join(root, "Keep", "a.png")) || gcSafe([]string{root}, root, filepath.Join(root, ".GIT", "a")) {
+		t.Fatal("case-folded parts")
+	}
+	d := filepath.Join(root, "telem")
+	gcWrite(t, filepath.Join(d, "a_1", "x.bin"), 5, 90*day)
+	gcWrite(t, filepath.Join(d, "a_1", "KEEP", "y.bin"), 5, 90*day)
+	gcWrite(t, filepath.Join(d, "b_1", "x.bin"), 5, 90*day)
+	r := gcRule{Kind: "telem", Mode: "dirs", Pattern: "*", Dir: d, Age: day}
+	gcRun(t, root, r, false, nil)
+	if names(d) != "a_1" {
+		t.Fatalf("left %q", names(d))
+	}
+}
+
+// The automatic path end to end: gcAfterWrite and gcAfterCommand through gc.tsv, the throttle,
+// gc_state.json and XBX_GC=off.
+func TestAutoCleanEndToEnd(t *testing.T) {
+	root, shots := keepEnv(t)
+	t.Setenv("XBX_GC", "")
+	data := t.TempDir()
+	os.WriteFile(filepath.Join(data, "gc.tsv"), []byte("kind\tfolder\tmode\tpattern\tmax_mb\tmax_age_days\tkeep_newest\tafter\tnote\n"+
+		"shots\tshots:\tfiles\t*.png\t-\t1\t0\t-\tx\n"+
+		"telem\tagent:telem\tdirs\t*\t-\t1\t0\ttelem pull\tx\n"), 0o644)
+	t.Setenv("XBX_DATA", data)
+	state := filepath.Join(root, "agent", "gc_state.json")
+
+	gcWrite(t, filepath.Join(shots, "old1.png"), 5, 5*day)
+	gcWrite(t, filepath.Join(shots, "new.png"), 5, 0)
+	os.Chtimes(filepath.Join(shots, "old1.png"), time.Now().Add(-5*day), time.Now().Add(-5*day))
+	os.Chtimes(filepath.Join(shots, "new.png"), time.Now(), time.Now())
+	gcAfterWrite("shots")
+	if exists(filepath.Join(shots, "old1.png")) || !exists(filepath.Join(shots, "new.png")) || !exists(state) {
+		t.Fatalf("first write: %q state %v", names(shots), exists(state))
+	}
+	// throttled: a second old file survives a second call inside the minute
+	gcWrite(t, filepath.Join(shots, "old2.png"), 5, 5*day)
+	os.Chtimes(filepath.Join(shots, "old2.png"), time.Now().Add(-5*day), time.Now().Add(-5*day))
+	gcAfterWrite("shots")
+	if !exists(filepath.Join(shots, "old2.png")) {
+		t.Fatal("the throttle did not hold")
+	}
+	// a stale state entry lets it run again
+	os.WriteFile(state, []byte(`{"shots":1}`), 0o644)
+	gcAfterWrite("shots")
+	if exists(filepath.Join(shots, "old2.png")) {
+		t.Fatal("an old state entry did not allow a scan")
+	}
+	// off switch
+	t.Setenv("XBX_GC", "off")
+	os.Remove(state)
+	gcWrite(t, filepath.Join(shots, "old3.png"), 5, 5*day)
+	os.Chtimes(filepath.Join(shots, "old3.png"), time.Now().Add(-5*day), time.Now().Add(-5*day))
+	gcAfterWrite("shots")
+	if !exists(filepath.Join(shots, "old3.png")) || exists(state) {
+		t.Fatal("XBX_GC=off still cleaned")
+	}
+	// after-command: only the kinds that name the command
+	t.Setenv("XBX_GC", "")
+	tel := filepath.Join(root, "agent", "telem", "t_1")
+	gcWrite(t, filepath.Join(tel, "a.csv"), 5, 0)
+	os.Chtimes(filepath.Join(tel, "a.csv"), time.Now().Add(-5*day), time.Now().Add(-5*day))
+	var w strings.Builder
+	gcAfterCommand(&w, "shot")
+	if !exists(tel) {
+		t.Fatal("a command that does not name telem cleaned it")
+	}
+	gcAfterCommand(&w, "telem pull")
+	if exists(tel) || !strings.Contains(w.String(), "gc telem: freed") {
+		t.Fatalf("telem pull: %q", w.String())
+	}
+}
+
+func TestGCShowsKindsWhoseFolderIsNotMadeYet(t *testing.T) {
+	root, _ := keepEnv(t)
+	data := t.TempDir()
+	os.WriteFile(filepath.Join(data, "gc.tsv"), []byte("kind\tfolder\tmode\tpattern\tmax_mb\tmax_age_days\tkeep_newest\tafter\tnote\nram\tagent:ram\tfiles\tram_*.bin\t1024\t3\t2\tram\tx\n"), 0o644)
+	t.Setenv("XBX_DATA", data)
+	var out, errb strings.Builder
+	if code := realMain([]string{"gc", "--dry-run"}, &out, &errb); code != ExitOK || !strings.Contains(out.String(), "ram") {
+		t.Fatalf("%d %q %q", code, out.String(), errb.String())
+	}
+	_ = root
 }

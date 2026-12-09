@@ -35,6 +35,37 @@ type gcRule struct {
 	Keep    int           // newest N units are never deleted (rotate: copies kept)
 	After   []string      // commands that run this kind when they finish
 	Dir     string        // resolved folder
+	SymsDir string        // builds rule: a build is only deleted when this folder holds its symbols
+}
+
+// gcRename is os.Rename; a test replaces it to make a rename fail.
+var gcRename = os.Rename
+
+// hasKeepDir says whether a folder holds a keep/ folder anywhere inside (a pinned file is there).
+func hasKeepDir(p string) bool {
+	found := false
+	filepath.WalkDir(p, func(q string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() && q != p && strings.EqualFold(d.Name(), "keep") {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
+// symsHave says whether dir/<tag>/ holds a symbol file.
+func symsHave(dir, tag string) bool {
+	ents, err := os.ReadDir(filepath.Join(dir, tag))
+	if err != nil {
+		return false
+	}
+	for _, e := range ents {
+		if !e.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 // gcUnit is one thing that is deleted whole: a file, a folder, or every file of a build tag.
@@ -78,7 +109,7 @@ func loadGCRules() ([]gcRule, error) {
 			return nil, err
 		}
 		dir, err := gcResolve(rule.Folder)
-		if err != nil || !exists(dir) {
+		if err != nil {
 			continue
 		}
 		rule.Dir = dir
@@ -131,11 +162,15 @@ func parseGCRow(r map[string]string) (gcRule, error) {
 
 // gcResolve turns shots: | builds: | agent:SUB into a folder.
 func gcResolve(folder string) (string, error) {
+	// shots: and builds: are always the project's own gitignored folders. XBX_SHOTS / XBX_BUILDS
+	// are not followed: a folder someone pointed them at (maybe inside git) is never cleaned.
 	switch {
-	case folder == "shots:":
-		return shotsDir()
-	case folder == "builds:":
-		return buildsDir()
+	case folder == "shots:", folder == "builds:":
+		r, err := projectRoot()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(r, "HaloCeHD", map[string]string{"shots:": "screenshots", "builds:": "builds"}[folder]), nil
 	case strings.HasPrefix(folder, "agent:"):
 		a, err := agentDir()
 		if err != nil {
@@ -178,7 +213,7 @@ func gcSafe(roots []string, dir, path string) bool {
 		return false
 	}
 	for _, part := range strings.Split(filepath.ToSlash(filepath.Clean(path)), "/") {
-		if part == "keep" || part == ".git" || part == ".claude" {
+		if strings.EqualFold(part, "keep") || strings.EqualFold(part, ".git") || strings.EqualFold(part, ".claude") {
 			return false
 		}
 	}
@@ -373,7 +408,70 @@ func gcProtectedTags() map[string]bool {
 			p[e.Tag] = true
 		}
 	}
+	for _, ct := range loadConsoleTags() {
+		p[ct.Tag], p[ct.FileTag] = true, true
+	}
+	delete(p, "")
 	return p
+}
+
+// agent/xbx_console_tags.json: what is on the console right now, as this tool put it there:
+// {"dev": {tag, file_tag}, "good": ..., "test": ...}. tag is what the build reports, file_tag the
+// builds/ name (they can differ). gc keeps both for every slot, in the builds and the syms rules.
+type consoleTag struct {
+	Tag     string `json:"tag"`
+	FileTag string `json:"file_tag"`
+	At      string `json:"at,omitempty"`
+}
+
+func consoleTagsPath() string {
+	a, err := agentDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(a, "xbx_console_tags.json")
+}
+
+func loadConsoleTags() map[string]consoleTag {
+	m := map[string]consoleTag{}
+	if p := consoleTagsPath(); p != "" {
+		if b, err := os.ReadFile(p); err == nil {
+			json.Unmarshal(b, &m)
+		}
+	}
+	return m
+}
+
+func saveConsoleTags(m map[string]consoleTag) {
+	p := consoleTagsPath()
+	if p == "" {
+		return
+	}
+	b, _ := json.MarshalIndent(m, "", "  ")
+	tmp := p + ".tmp"
+	if os.WriteFile(tmp, b, 0o644) == nil {
+		os.Rename(tmp, p)
+	}
+}
+
+// noteConsoleTag records that slot (dev, good or test) now holds the build tag / builds name fileTag.
+func noteConsoleTag(slot, tag, fileTag string) {
+	m := loadConsoleTags()
+	m[slot] = consoleTag{Tag: tag, FileTag: fileTag, At: nowStamp()}
+	saveConsoleTags(m)
+}
+
+// copyConsoleTag records slot to := what slot from holds (a console-side copy); when from is not
+// recorded the fallback tag is used for both names.
+func copyConsoleTag(from, to, fallback string) {
+	m := loadConsoleTags()
+	ct, ok := m[from]
+	if !ok {
+		ct = consoleTag{Tag: fallback, FileTag: fallback}
+	}
+	ct.At = nowStamp()
+	m[to] = ct
+	saveConsoleTags(m)
 }
 
 // ---- run ----
@@ -385,6 +483,9 @@ func gcRunRule(rule gcRule, roots []string, now time.Time, protected map[string]
 		return gcRotate(rule, roots, dry, res)
 	}
 	units, err := gcList(rule)
+	if os.IsNotExist(err) {
+		return res // the folder is not made yet: nothing to clean, but the kind still shows
+	}
 	if err != nil {
 		res.Notes = append(res.Notes, err.Error())
 		return res
@@ -402,6 +503,14 @@ func gcRunRule(rule gcRule, roots []string, now time.Time, protected map[string]
 		}
 		if !ok {
 			res.Notes = append(res.Notes, "not deleted (protected): "+u.Name)
+			continue
+		}
+		if (rule.Mode == "dirs" || rule.Mode == "tagdirs") && hasKeepDir(u.Paths[0]) {
+			res.Notes = append(res.Notes, "not deleted (holds a keep/ folder): "+u.Name)
+			continue
+		}
+		if rule.Mode == "tags" && rule.SymsDir != "" && !symsHave(rule.SymsDir, u.Name) {
+			res.Notes = append(res.Notes, "not deleted (agent/syms has no symbols for it): "+u.Name)
 			continue
 		}
 		if !dry {
@@ -451,22 +560,29 @@ func gcRotate(rule gcRule, roots []string, dry bool, res GCResult) GCResult {
 	if dry {
 		return res
 	}
+	// Safe order: the live file moves aside first; if that fails (another xbx has it open) nothing
+	// else has changed. Only then do the old copies shift, and the moved file becomes .1.
+	tmp := base + ".rot"
+	if err := gcRename(base, tmp); err != nil {
+		res.Failed++
+		return res
+	}
 	last := base + "." + strconv.Itoa(rule.Keep)
-	if s := size(last); s >= 0 && os.Remove(last) == nil {
-		res.UnitsFreed++
-		res.BytesFreed += s
-	}
-	for i := rule.Keep - 1; i >= 1; i-- {
-		os.Rename(base+"."+strconv.Itoa(i), base+"."+strconv.Itoa(i+1))
-	}
 	if rule.Keep >= 1 {
-		if err := os.Rename(base, base+".1"); err != nil {
-			res.Failed++ // another xbx has it open: rotate on a later command
+		if s := size(last); s >= 0 && os.Remove(last) == nil {
+			res.UnitsFreed++
+			res.BytesFreed += s
 		}
-	} else if s := size(base); os.Remove(base) == nil {
+		for i := rule.Keep - 1; i >= 1; i-- {
+			gcRename(base+"."+strconv.Itoa(i), base+"."+strconv.Itoa(i+1))
+		}
+		if err := gcRename(tmp, base+".1"); err != nil {
+			res.Failed++
+			gcRename(tmp, base) // put it back
+		}
+	} else if os.Remove(tmp) == nil {
 		res.UnitsFreed++
-		res.BytesFreed += s
-		res.BytesAfter -= s
+		res.BytesFreed += cur
 	}
 	res.BytesAfter = res.BytesBefore - res.BytesFreed
 	return res
@@ -480,6 +596,11 @@ func gcAll(rules []gcRule, only string, dry bool, now time.Time) []GCResult {
 	for _, r := range rules {
 		if only != "" && r.Kind != only {
 			continue
+		}
+		if r.Mode == "tags" {
+			if a, err := agentDir(); err == nil {
+				r.SymsDir = filepath.Join(a, "syms")
+			}
 		}
 		res := gcRunRule(r, roots, now, prot, dry)
 		if r.Kind == "syms" {
@@ -597,6 +718,7 @@ func gcAfterCommand(w io.Writer, cmd string) {
 }
 
 func gcAuto(w io.Writer, pick func(gcRule) bool) {
+	defer func() { recover() }() // cleaning must never fail the command that triggered it
 	if !gcEnabled() {
 		return
 	}
