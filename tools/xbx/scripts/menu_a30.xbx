@@ -1,0 +1,14 @@
+# From the main menu to a30 through the game's menus, god mode, a short walk, a bookmark. Look steps show
+# the screens (open two or three of the listed PNGs to confirm the flow). Needs the console on the main menu.
+expect screen the_main_menu
+look
+map a30 --look
+expect map a30
+toggle god on
+look
+pad --ls 0,1 --for 60
+look
+pad --rs 0.6,0 --for 20
+look
+scene save a30_script_walk --note "after a short walk from the start (menu_a30.xbx)"
+look

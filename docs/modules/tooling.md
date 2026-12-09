@@ -151,5 +151,7 @@ Bookmarks: xbx scene save a30_cliff --note "where and why" marks the spot (the f
 Way to a level: xbx map a30 walks the game's menus (main menu, then the campaign pages) checking the screen id
   after each press; xbx menu says which screen is up; xbx launch goes back to the main menu from a level.
 Known bad state "ui map, no menu widget" (xbx status --screen names it): direct loads are refused; the only recovery is xbx launch, never a poke loop.
+Menu screen ids (xbx menu): the_main_menu, load_campaign_player_profile, solo_level_select_screen (the level carousel: it WRAPS and opens on the level last played, so xbx map keeps the start in agent/menu_last.json), difficulty_select_list_screen.
+Warp (jump to a named point of a level) is planned: #649.
 Looking: xbx shot (tiny 320x180), --size half or full only when detail matters; open the PNG path it prints.
 <!-- play-card:end -->

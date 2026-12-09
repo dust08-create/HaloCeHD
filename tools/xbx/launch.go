@@ -22,6 +22,9 @@ func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 	if err := s.requireSlotFree(); err != nil {
 		return nil, err
 	}
+	if st, _, err := s.X.Status(s.Soon()); err == nil {
+		rememberLevel(st.Map)
+	}
 	old := s.Hello.Boot
 	t0 := time.Now()
 	var rerr error

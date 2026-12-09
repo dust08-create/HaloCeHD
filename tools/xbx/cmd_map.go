@@ -114,7 +114,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					start = readMenuLast()
 				}
 				if indexOf(levels, start) < 0 {
-					return c.Refuse("no-start", "the carousel wraps and opens on the level last played, which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)", nil)
+					return c.Refuse("no-start", "the carousel wraps and opens on the level last played (any map xbx saw a level in is remembered), which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)", nil)
 				}
 				if st.Map != "ui" {
 					if _, err := s.Launch("", ""); err != nil {
@@ -167,7 +167,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 							return c.Fail(cerr.Error())
 						}
 					}
-					if err == nil && last.Map == level && last.Ticks > 5 {
+					if err == nil && last.Map != "ui" && last.Map != "" && last.Ticks > 5 { // any level: a wrong one is reported below, not waited out
 						break
 					}
 					time.Sleep(200 * time.Millisecond)

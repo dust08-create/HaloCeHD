@@ -59,6 +59,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 					if err != nil {
 						return c.Fatal(s, err)
 					}
+					rememberLevel(st.Map)
 					c.Detail = fmt.Sprintf("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
 					txt := statusText(s.Hello.Tag, st, res.RTT)
 					out := map[string]any{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}

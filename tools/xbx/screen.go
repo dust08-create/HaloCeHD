@@ -64,6 +64,7 @@ func (s *Session) Screen() (Screen, error) {
 		return sc, err
 	}
 	sc.Map = st.Map
+	rememberLevel(st.Map)
 	if err := s.checkBoot(st.Boot, "the menu walk"); err != nil {
 		return sc, err
 	}

@@ -81,3 +81,11 @@ func (s *Session) crashOr(err error, during string) error {
 	}
 	return err
 }
+
+// rememberLevel records a campaign level the console is in: the level carousel opens on the level
+// last PLAYED (by any means, a scene load too), which is where the next menu walk starts.
+func rememberLevel(m string) {
+	if lv, err := loadLevels(); err == nil && indexOf(lv, m) >= 0 {
+		writeMenuLast(m)
+	}
+}
