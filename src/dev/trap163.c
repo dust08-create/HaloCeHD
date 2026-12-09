@@ -29,11 +29,11 @@
 #define T163_K_CL      4u                             /* [0x2FEDC4] differs from the snapshot in the main window */
 #define T163_K_UNREAD  8u                             /* the BSP pointer is null / its header unreadable (nothing to clamp: 0x539C0 reads it) */
 #define T163_K_LOADINR 0x10u                          /* a map load / BSP switch ran while render_windows was running */
-/* t163_st (APPEND ONLY; tools/hw.py T163_ST) */
+/* t163_st (APPEND ONLY; read with xbx peek) */
 enum { T163_WIN, T163_SNAPS, T163_CAPS, T163_OOR, T163_BSPCH, T163_CLCH, T163_MIRROR, T163_CLAMP, T163_NOSNAP, T163_WLOGS,
        T163_LOADS, T163_LOADINR, T163_LOGS, T163_LOGSKIP, T163_RENDERS, T163_FORCED, T163_ST_N };
 #define T163_CN 8u                                    /* capture ring */
-#define T163_CW 48u                                   /* dwords per capture (layout: hw.py T163_CAP) */
+#define T163_CW 48u                                   /* dwords per capture (layout: t163_cap, read with xbx ram) */
 #define T163_WN 32u                                   /* writer ring */
 #define T163_LN 8u                                    /* load ring */
 u32 t163_on;                                          /* poke: 1 = armed */
@@ -145,7 +145,7 @@ void t163_tick(void)
 {
     u8 *d; u32 k = 0, cap = 0x4000u - 128u, n, i, j;
     if (t163_logged == t163_ci) return;
-    if (t163_ci - t163_logged > T163_CN) t163_logged = t163_ci - T163_CN;   /* (older ones were overwritten: hw.py counts them) */
+    if (t163_ci - t163_logged > T163_CN) t163_logged = t163_ci - T163_CN;   /* (older ones were overwritten: the PC reader counts them) */
     if (t163_logp && telem_presents - t163_logp < 60u) return;
     d = tl_src.crash_buf ? *tl_src.crash_buf : 0;
     if (!d || fx_busy || t163_st[T163_LOGS] >= t163_logmax) { t163_st[T163_LOGSKIP]++; t163_logged = t163_ci; return; }

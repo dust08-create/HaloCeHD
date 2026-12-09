@@ -19,7 +19,7 @@
  *   8 EA_SORT    the object sort (occ_obj_sort, culler on): wrapped bipeds go to the END of their group, BACK TO FRONT
  *  16 EA_NOBLEND edge AA without the blend override (diagnostic: coverage then only meets the alpha test)
  * ea_near: hundredths of a world unit (default 300 = 3 units ~ 9 m). Requires the culler on (g_occ_on: scen_begin sets g_sem_datum).
- * Counters ea_st[EA_*] (hw.py-free, name order below). */
+ * Counters ea_st[EA_*] (name order below). */
 #define EA_ON       1u
 #define EA_NOAT     2u
 #define EA_NOGEAA   4u

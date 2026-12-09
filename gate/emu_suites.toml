@@ -1,8 +1,9 @@
 # The emulator suites in the gate (D-proc-78, D-proc-116/117; gate/crates/gate/src/emu.rs).
 #
-# Six suites remain (owner 12-05, D-proc-117): the ones that guard what the console cannot recover from or report: a
-# hang or crash before telemetry is up, a boot failure, memory that bricks the boot, the telemetry link itself. Every
-# other emulator suite was deleted (D-proc-116): behaviour is proven on the console. Harness files, not suites:
+# Four suites remain (six since owner 12-05, D-proc-117; emu_telem and emu_xnet tested the removed PC packets and were
+# archived in #634 S9 / #657): the ones that guard what the console cannot recover from or report: a hang or crash
+# before telemetry is up, a boot failure, memory that bricks the boot. Every other emulator suite was deleted
+# (D-proc-116): behaviour is proven on the console. Harness files, not suites:
 # tests/emu_res.py, fatx_sim.py, uc_native.py, pf_ids.py. No new emulator suite or check is added without a deletion.
 #
 # Every tests/emu_*.py is classified here exactly once; an unclassified suite, a stale name, a module that is not in
@@ -35,15 +36,3 @@ modules = ["crash", "filesystem", "stock", "build"]
 flavours = ["release"]
 why = "a release kernel stop must end in the SMC cold reboot (#290, D-arch-78): if the export patch or the polled reset breaks, a retail stop locks the console until a power cycle again"
 est = 5
-
-[keep.telem]
-modules = ["dev", "crash", "stock", "build"]
-flavours = ["telem", "ptagent"]
-why = "the telemetry protocol is the console's only report and the agent's upload path: if it breaks, nothing is reported and no new build reaches the console"
-est = 30
-
-[keep.xnet]
-modules = ["dev", "stock", "build"]
-flavours = ["telem", "ptagent"]
-why = "the telemetry frame on the wire through Halo's real XNet (telem1-9 sent an encrypted broadcast): if it breaks, the PC hears nothing, so the console cannot report it"
-est = 1

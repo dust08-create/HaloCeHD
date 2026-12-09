@@ -4,12 +4,12 @@
  * Question : what does the NV2A charge for doing SEAM's per-edge silhouette / crease test in the vertex program on a
  * static per-part edge VB (S-HYB / S-GPU), what does such a VB cost in memory, and what CPU is left for submitting the draws?
  *
- * `hw.py seam p2 [v=EDGES] [x=DRAWS]` pokes seam_p2d (draws per frame, default 64 = "nodes") and seam_p2 (edges, default 10000);
+ * An xbx poke of seam_p2d (draws per frame, default 64 = "nodes") and seam_p2 (edges, default 10000);
  * the hook (seam_post, after the model lines, SEAM's line state still set) then runs SEP_NV variants one after the other, SEP_K
  * measured frames each, on ONE synthetic edge VB (a cube-sphere of radius 1 m, 3 m in front of the camera: real face normals, a
  * closed silhouette, every 16th edge a crease), 2 vertices per edge, non-indexed line lists (DrawVertices 0x184230), split into
  * DRAWS ranges with one constant upload each (as a node would get):
- *   0 EMPTY  no draw: the span's own cost (subtracted by hw.py)
+ *   0 EMPTY  no draw: the span's own cost (subtracted by the PC reader)
  *   1 REF    today's LV-R program (16 instructions) on FLOAT3 positions, 12 B / vertex: the vertex cost SEAM pays today per line end
  *   2 F2     P2B (29 instructions): own position NORMSHORT4 (16-bit quantised, .w = crease) + two NORMPACKED3 face normals,
  *            16 B / vertex = 32 B / edge; the axis is the draw's

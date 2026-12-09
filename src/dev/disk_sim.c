@@ -1,7 +1,7 @@
 /* disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
  * telem.c, TELEM; release has none). Nothing here touches the I/O path: it only reads kernel objects and times timers.
  *
- * Armed by the poke ds_req = 1 (hw.py poke by symbol, like t163_on); telem_net_tick runs ds_probe once on the game thread
+ * Armed by the poke ds_req = 1 (xbx poke by symbol, like t163_on); telem_net_tick runs ds_probe once on the game thread
  * (PASSIVE_LEVEL, blocks about 0.1 s for the 100 timers) and clears ds_req. Results are read back with peeks of ds_*.
  *   Devices (ObReferenceObjectByName, kernel ordinal 247, type IoDeviceObjectType = ordinal 70):
  *     ds_r[i] = { NTSTATUS, DeviceObject, DriverObject, driver dword 5 (MajorFunction[IRP_MJ_READ], offset 0x14),
@@ -94,7 +94,7 @@ static void ds_probe(void)
  *   the head; the timer fires 0..1 clock tick late, so the head is forwarded when it is due within the 2 ms floor, early by under 2 ms (dm_sleep:
  *   the error is not carried; the next due time comes from the drive clock, not from when the forward happened). The forward calls the original
  *   handler with dk_cur = the IRP, so a re-dispatch of that same IRP from inside it (not expected) passes straight through.
- * Control: ini disk_slow=0|1|2 (off / stock / measure; read by hang.c hg_ini (bg_key) at boot, carried out by dk_tick after the arm delay), the poke dk_req = mode + 1 (hw.py poke,
+ * Control: ini disk_slow=0|1|2 (off / stock / measure; read by hang.c hg_ini (bg_key) at boot, carried out by dk_tick after the arm delay), the poke dk_req = mode + 1 (xbx poke,
  *   like ds_req), PC command 19 val = mode (telem.c). Any request clears the statistics and the drive clock. The statistics are the structs dk_c
  *   (control: state, err, mode, qpc hz, start IRQL before / after, arm state, a stale hook seen at resolve) and dk_s (counters), dk_dev / dk_devn (calls per device object: Partition1, Partition0, ..),
  *   dk_log (the raw fields of the first DK_LOG requests after a clear or after the poke dk_logn = 0, DK_LOGW words each: device, irp, stack location, its first dword, length, offset lo / hi,
@@ -399,7 +399,7 @@ void dk_watch(void)
  * status, model service time of the run's requests in us, applied delay in us, requests the hook saw during the test):
  *   0 seq read 256 KiB x 32 from 256 MiB   1 random read 4 KiB x 64 across dkb_rng MiB   2 the same sector 512 B x 64
  *   3 seq write 256 KiB x 64 (the 16 MiB fill)   4 seq write 4 KiB x 256   5 random write 4 KiB x 64 inside the 16 MiB
- * dkb_c = { ver, state (0 idle, 1 running, 2 done, 3 aborted: no buffer, or a reboot took it, 4 aborted: the disk mode changed during the run (#283)), test, ops, err_raw, err_file, mode, rng_mib }. The PC side (tools/measure/dkb_report.py)
+ * dkb_c = { ver, state (0 idle, 1 running, 2 done, 3 aborted: no buffer, or a reboot took it, 4 aborted: the disk mode changed during the run (#283)), test, ops, err_raw, err_file, mode, rng_mib }. The PC side (the old dkb_report.py, archived in #634 S9)
  * turns ticks into us per op and MB/s. The model columns (svc_us, added_us) are deltas of dk_s: requests of the game itself during the test are in them
  * too (the 5th word says how many requests the hook saw). */
 #define DKB_NT      6u

@@ -46,7 +46,7 @@
  *   Cost model (priors from the HW 120 A/B, learned by EMA where measured): S-CPU CPU = semh_kc us per candidate edge (prior 0.424),
  *   S-CPU GPU = 0.104 us per drawn line (S1), S-HYB CPU = semh_kn us per node (prior 8.3), S-HYB GPU = SEMH_KV us per submitted vertex
  *   (prior 0.117 = HW 1060-1275 us / 10k vertices; telem poke seam_hyv = us per 10k vertices).
- * Counters seam_hyc[SH_*] (every flavour; hw.py `seam status` -> hybrid). */
+ * Counters seam_hyc[SH_*] (every flavour; xbx peek, the hybrid block). */
 /* / line positions need subpixel accuracy at weapon distance. Keep q in float, even on small parts: 11/11/10-bit packing
  * can shift a near crease 0.13 px, outside the 0.08 px side band. Face data stays packed; programs unchanged. */
 static const u32 semh_decl2[] = { 0x20000000u, 0x40320000u, 0x40160001u, 0x40160002u, 0x40210003u, 0xFFFFFFFFu };   /* F2: FLOAT3 q, packed normals / distances; 48 B/edge */

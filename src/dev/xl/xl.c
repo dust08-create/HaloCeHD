@@ -12,7 +12,7 @@
  * op / session / sequence with flags bit 0 set; its payload starts with u32 status (0 ok). The PC picks the session id (nonzero) in its hello.
  * Per session the last 32 small replies are cached by sequence: a resent sequence replays the stored reply and is never executed again
  * (a reply over XL_CMAX bytes, i.e. a big peek, is not cached: peek is idempotent and is re-run).
- * Ops: 1 hello, 2 status, 3 peek (batched), 4 poke (batched), 5 cpoke (code poke, CR0.WP path of tl_codepoke), 6 reboot (mode 0 only: telem_reboot_req, the game thread's SMC cold boot; a 0xCF9 reset from the DPC locked the console on hardware, so it is gone).
+ * Ops: 1 hello, 2 status, 3 peek (batched), 4 poke (batched), 5 cpoke (code poke, CR0.WP path; the old telem 'K' tl_codepoke it replaced was removed in #634 S9), 6 reboot (mode 0 only: telem_reboot_req, the game thread's SMC cold boot; a 0xCF9 reset from the DPC locked the console on hardware, so it is gone).
  * pkt (the receive packet): +0 IP header pointer (the 14 B Ethernet header precedes it), +4 u16 the RECEIVED length from the IP header on (XNet checks
  * the header's total length against it at 0x1B2AA0, then overwrites it with the total length), +6 flags.
  * #629: ops 7 job, 8 poll, 9 jobend (a worker thread runs ls / rm / df / hash / copy / rename / mkdir / put / get), 10 getreq / 11 getdata, 12 putdata, 13 putsync

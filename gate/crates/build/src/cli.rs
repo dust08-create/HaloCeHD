@@ -58,7 +58,7 @@ options:
   --playtest            playtest build: release + bug snapshots / crash
                         capture (PLAYTEST, design PT1)
   --agent               with --playtest: AGENT-ONLY test build = playtest +
-                        the full telem set (network agent for tools/hw.py).
+                        the full telem set (the xl agent for tools/xbx).
                         NEVER give to testers; the tag must contain \"pta\"
   --owner-test          with --playtest / --telem: OWNER A/B build (OWNERTEST:
                         the owner pad switches); tag ends in \"o\" before the
@@ -757,7 +757,7 @@ mod tests {
         let v = json::parse(&o).unwrap();
         assert_eq!(v.get("tag"), Some(&Value::Str("t1-o3".into())));
         assert_eq!(v.get("occ_off"), Some(&Value::Int(cmod::OCC_OFF_FR)));
-        assert_eq!(v.get("cave_size"), Some(&Value::Int(0xC_D000)));
+        assert_eq!(v.get("cave_size"), Some(&Value::Int(0xD_1000)));
         assert_eq!(v.get("c_defines"), Some(&Value::strs(&["TELEM", "FLIGHTREC"])));
         let (_, o) = main(&argv(&["--info", "--defines", "", "--tag", "t-o3", "--opt", "Os"]));
         assert!(o.starts_with("{\"error\": \"tag optimization suffix conflicts"), "{o}");

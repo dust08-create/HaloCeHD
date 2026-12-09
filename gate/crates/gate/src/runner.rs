@@ -451,7 +451,7 @@ mod tests {
         for i in 0..100 {
             let _ = writeln!(text, "noise {i}");
         }
-        text.push_str("ERROR: test_x (test_deploy_safety.T)\nTraceback (most recent call last):\n  File \"t.py\", line 9\nAssertionError: boom\n");
+        text.push_str("ERROR: test_x (test_routing.T)\nTraceback (most recent call last):\n  File \"t.py\", line 9\nAssertionError: boom\n");
         text.push_str(&"y".repeat(500));
         text.push('\n');
         fs::write(&log, text).unwrap();

@@ -111,7 +111,7 @@ enum { SR_REC, SR_CAP, SR_SKIN, SR_MOVED, SR_ALPHA, SR_BAD, SR_TEST, SR_DRAW,
                                                    * rigid / FP-rigid draws, LODN nodes drawn without creases (screen radius under loda),
                                                    * LODS edges skipped by the length LOD (projected length under ~lodl px) */
 u32 seam_rst[SR_NST];
-/* the skinned / first-person block (hw.py seam status 'skin'; counted like seam_rst: telem always, else while measuring).
+/* the skinned / first-person block (the seam status 'skin' block; counted like seam_rst: telem always, else while measuring).
  * REC skinned draws recorded, FP first-person draws recorded (any kind), BIG objects over 64 nodes skipped, BUILD / EDGES / NBAT skinned
  * tables built, their kept edges and node-set batches, BAD tables refused (format), PARTS skinned part draws selected, NODES node
  * matrices composed, BATCH batches drawn, BSKIP batches skipped (a node outside the object's count), TEST edges tested, DRAW lines,
@@ -151,7 +151,7 @@ void sem_symbols(void)
 static void seh_begin(void);
 #endif
 #define SEM_TMAX(i, v) SEM_T(if ((v) > seam_rst[i]) seam_rst[i] = (v))
-/* the hook's 'rest' (all but the BSP gather / select) by CAUSE, telem (hw.py `seam status` -> rest): exclusive TSC attribution
+/* the hook's 'rest' (all but the BSP gather / select) by CAUSE, telem (seam status, the rest block): exclusive TSC attribution
  * (a nested cause's cycles leave its parent's), per frame -> {us sum, us max} per cause; frames in [0]. OTHER = rest minus the causes
  * (state save / restore, the BSP set, the stats). seh_* is
  * the worst-frame model-draw explainer; this is the housekeeping view (means and maxima). */
@@ -180,7 +180,7 @@ static u32 rk_cy[RK_N], rk_cur, rk_t0;
 SE_NI u32 rk_in(u32 c) { u32 t = rdtsc32(), w = gpu_wait_clock(), o = rk_cur; rk_cy[o] += t - rk_t0; rk_wc[o] += w - rk_w0; rk_t0 = t; rk_w0 = w; rk_cur = c; return o; }
 SE_NI void rk_out(u32 o) { u32 t = rdtsc32(), w = gpu_wait_clock(); rk_cy[rk_cur] += t - rk_t0; rk_wc[rk_cur] += w - rk_w0; rk_t0 = t; rk_w0 = w; rk_cur = o; }
 #define RK(c, x)      do { u32 rk_o_ = rk_in(c); x; rk_out(rk_o_); } while (0)
-u32 seam_hysp;                                /* telem poke: 1 = the S-HYB records drawn last, alone, in GPU span 2 (hw.py seam status spans.hyb;
+u32 seam_hysp;                                /* telem poke: 1 = the S-HYB records drawn last, alone, in GPU span 2 (seam status spans.hyb;
                                                * debug: the draw order changes; not with the P2 probe, which uses span id 2 too) */
 #define SEM_HYSP      seam_hysp
 u32 seam_pgoff;                               /* telem poke: 1 = no S-HYB program grouping (the old in-order draws: the emulator's A / B) */
@@ -318,7 +318,7 @@ static struct sem_part *sem_pfw; static u32 sem_pfwg;   /* the map warm-up's cur
 PF_CO u32 sem_pfok(const struct sem_part *p, const struct sem_rec *r);
 PF_CO void sem_pf(const struct se_fr *world);
 #ifdef TELEM
-/* (telem: hw.py seam status 'prefetch'): SCAN object slots tested, CAND candidates served, SPAWN objects seen created, BUILD / STREAM
+/* (telem: seam status 'prefetch'): SCAN object slots tested, CAND candidates served, SPAWN objects seen created, BUILD / STREAM
  * prefetch builds / streams, WARM warm-up streams, REF refused (the pool's free quarter), NV parts newly visible (first record after
  * SEM_PFGONE frames without one, or ever), NV0 of them with lines at once, NA / NAX no-AA frames of the arrivals (sum / longest: first
  * record until it has data), NAB runs abandoned (left the view without data), HIT arrivals whose table was prefetched and ready, LATE
@@ -1349,7 +1349,7 @@ SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)
  * Pokes: seam_sbud (EVERY flavour): 0 = on, judged against the governor's target; 1..999999 = on, judged against this target (us: a tuning /
  * test lever, e.g. 25000 at 30 fps makes the budget act); >= 1000000 = OFF. Telem: sbp sbw sbd sbe sbn sbb sbi (seam.c), sbh (object hold),
  * sbr (restore hold), sbt (late %), sbq (work %), sbu (restore %), sbm (memory: rebuild share %, >= 100 off), 078c: sbk (pool cap %), sbgs / sbgu
- * / sbgr (lever band / ramp), gov.c: sbgl (lever late %), sbgo (1 = GEAA first), sbgx (lever steps). Counters seam_sbs[SBS_*] (hw.py seam status ->
+ * / sbgr (lever band / ramp), gov.c: sbgl (lever late %), sbgo (1 = GEAA first), sbgx (lever steps). Counters seam_sbs[SBS_*] (seam status ->
  * budget). Memory: none new for objects (the instance table); BSP: 2-bit cell classes, 211 B (telem 900 B), bss. */
 /*  MODES (seam_sbud, every flavour): 0 = LEVER MODE (default): the budget is the governor's lever GL_SEAM
  *   (src/gov.c "GEAA BUDGET as a governor lever": order, gates, the probe / judge). Allowed only with ADAPTIVE QUALITY on; off -> level 0 at
@@ -1374,7 +1374,7 @@ SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)
 #define SB_UPH        6u
 #define SB_HYS        1u
 #define SB_LMAX       64u                     /* the level's cap (the largest key: SB_PROT - 1 or SB_BSZ, + SB_IGAP) */
-u32 seam_sbud;                                /* every flavour (above): a word like seam_tcoff, so tests and the PM can switch it; hw.py `seam set sbud` */
+u32 seam_sbud;                                /* every flavour (above): a word like seam_tcoff, so tests and the PM can switch it; xbx sets it by symbol */
 #ifdef TELEM
 #define SB_OH         (seam_sbh ? (seam_sbh < 63u ? seam_sbh : 63u) : 15u)
 #define SB_RH         (seam_sbr ? seam_sbr : 20u)
@@ -1385,7 +1385,7 @@ u32 seam_sbud;                                /* every flavour (above): a word l
 #define SB_GSTEP      (seam_sbgs ? (seam_sbgs < 32u ? seam_sbgs : 32u) : 4u)
 #define SB_GUPH       (seam_sbgu ? seam_sbgu : 2u)
 #define SB_GRH        (seam_sbgr ? seam_sbgr : 2u)
-/* counters (hw.py SM_SBS, same order): level now / max, the target, last frame / work us, the fast frame / slow work / fast CPU / fast GPU
+/* counters (the PC reader's list, same order): level now / max, the target, last frame / work us, the fast frame / slow work / fast CPU / fast GPU
  * averages, frames judged, frames below target (late), frames over by memory, floor hits (below target, nothing eligible left), raises,
  * raises by frame time / by memory, restores, the back-off, frames shedding, why (this frame: 1 below target, 2 memory, 4 floor, 8 BSP
  * stage on, 16 GPU-bound, 32 lever mode, 64 the BSP stage joined CPU-bound) and why at the last raise, then per frame + sum: eligible records,
@@ -2185,7 +2185,7 @@ SE_NI void sem_pmframe(void)
 #define SEM_PM1(i)    do { } while (0)
 #endif
 #ifdef TELEM
-/* item 1, THE SPIKE EXPLAINER (telem only; hw.py `seam status` -> `spike`). Hardware: (h67t): single frames with rigid / skinned
+/* item 1, THE SPIKE EXPLAINER (telem only; seam status `spike`). Hardware: (h67t): single frames with rigid / skinned
  * usmax 13 - 56 ms in the Flood crowd / the Covenant battle while the means are 0.5 - 2.3 ms. seam_hst:
  *  - four histograms of 7 buckets (< 1, 1-2, 2-4, 4-8, 8-16, 16-32, >= 32 ms): the rigid us of a frame (SR_US's figure: everything of the
  *    model path that is not skinned, incl. the recording hooks and the build queue), the skinned us (SK_US), their sum, and the whole
@@ -2267,7 +2267,7 @@ SE_NI u32 sem_bflush(const struct se_fr *world, u32 cap)
     return n;
 }
 #ifdef TELEM
-/* , the read probe (`hw.py seam cmd mode=vbprobe`, result in `seam status` vbprobe): is Halo's model VB memory slow to READ
+/* , the read probe (seam cmd mode vbprobe, result in `seam status` vbprobe): is Halo's model VB memory slow to READ
  * for the CPU (write-combined / uncached), as the HW split suggests (the selection is memory-bound)? For the record with the most
  * vertices: one dword per 32 B (the select's own pattern: a vertex per line) over n vertices of the VB, twice in a row, and the same
  * over n lines of that part's table in the SEAM pool, twice. Cached memory: the second pass costs a few cycles per read whatever the

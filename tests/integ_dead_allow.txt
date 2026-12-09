@@ -1,7 +1,1 @@
 # tool-read symbols the analysis link cannot see (#120): symbol<TAB>file that reads it<TAB>why. The dead check FAILs a row whose file no longer names the symbol or whose symbol no link discards now: delete it then.
-pf_nbk	tools/hw.py	hw.py reads it by name from the .syms file (frame attribution table size)
-pf_nsite	tools/hw.py	hw.py reads it by name from the .syms file (frame attribution site count)
-lr_ntab	tools/hw.py	hw.py reads it by name from the .syms file (size of the lr_tab registry)
-seam_res	tools/hw.py	hw.py reads the seam probe block through its symbol
-ss_prune_done	tools/hw.py	hw.py reads the shot prune mailbox by symbol
-ss_prune_keep	tools/hw.py	hw.py writes the shot prune mailbox by symbol (shots prune keep=N)

@@ -44,6 +44,7 @@ XLD u32 xs_rn, xs_rsum, xs_rmax;                       /* the record writes alon
 #define XC(nm, v) { nm, &(v), (u8)sizeof(v) },
 /* #634 F1: a u64 counter is two u32 rows, name_lo and name_hi (a single 4-byte read of a cycle sum wraps in ~3 s at 1.4 GHz); little endian: the low word is first */
 #define XC64(nm, v) { nm "_lo", &(v), 4 }, { nm "_hi", (const volatile u8 *)&(v) + 4, 4 },
+extern u32 pf_nbk, pf_nsite, lr_ntab;
 static const struct xs_c xs_ct[] = {
     XC("presents", telem_presents) XC("frame_seq", tl_fseq)
     XC("telem.on", telem_on) XC("telem.on_last", telem_on_last) XC("ring.head", telem_ring_head) XC("ring.n", telem_ring_n) XC("ring.bseq", tl_bseq)
@@ -64,6 +65,7 @@ static const struct xs_c xs_ct[] = {
     XC("xs.wr_on_n", xs_wn[1]) XC("xs.wr_on_cyc", xs_wsum[1]) XC("xs.wr_on_max", xs_wmax[1]) XC("xs.wr_last", xs_wlast)
     XC("xs.rec_n", xs_rn) XC("xs.rec_cyc", xs_rsum) XC("xs.rec_max", xs_rmax)
     XC("tsc_per_us", pf_tsc_us)
+    XC("pf.nbk", pf_nbk) XC("pf.nsite", pf_nsite) XC("gov.ntab", lr_ntab)   /* the layout of the frame block and of lr_tab for the PC readers (the old allow rows of the dead check) */
 };
 #define XS_NCT ((u32)(sizeof xs_ct / sizeof xs_ct[0]))
 
@@ -107,7 +109,7 @@ static const struct xs_s xs_tab[] = {
 };
 #define XS_N ((u32)(sizeof xs_tab / sizeof xs_tab[0]))
 
-XLF static u32 xs_len(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
+XLF static u32 xs_len(const char *s) { const char *e = s; while (*e) e++; return (u32)(e - s); }   /* (fsx.c fx_len is static in the release code; the DPC keeps its own copy) */
 XLF static u32 xs_recsz(const struct xs_s *s) { return s->kind == XK_CTR ? XS_NCT * 4u : s->recsz; }
 XLF static u32 xs_nf(const struct xs_s *s)
 {

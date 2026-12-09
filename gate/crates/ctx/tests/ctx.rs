@@ -305,20 +305,20 @@ fn mentions_tooling_and_operations_sections_synthetic() {
     let t = tree();
     put(
         &t.root,
-        "tools/measure/edgeaa_job.py",
+        "tools/jobs/shot_job.py",
         "\"\"\"Frozen-camera screenshot job for the console.\"\"\"\ndef pdiff(a, b):\n    return a - b\n\ndef shot_point(rig):\n    return rig\n",
     );
-    put(&t.root, "tools/hw.py", "# hw bridge: one console for many agents\ndef lease_acquire(owner):\n    return owner\n");
-    put(&t.root, "docs/ARCHITECTURE.md", "# OPS\n\n## GEAA acceptance\nRun edgeaa_job.py on the console.\n\n## Unrelated\nNothing.\n");
+    put(&t.root, "tools/bridge.py", "# bridge: one console for many agents\ndef lease_acquire(owner):\n    return owner\n");
+    put(&t.root, "docs/ARCHITECTURE.md", "# OPS\n\n## GEAA acceptance\nRun shot_job.py on the console.\n\n## Unrelated\nNothing.\n");
     let ix = build(&t.root);
-    let task = "Extend tools/measure/edgeaa_job.py and docs/ARCHITECTURE.md; the console job uses hw.py.";
+    let task = "Extend tools/jobs/shot_job.py and docs/ARCHITECTURE.md; the console job uses bridge.py.";
     let text = pk(task, &t.root, 6000, &ix);
     for expected in [
-        "## mention — tools/measure/edgeaa_job.py:1",
+        "## mention — tools/jobs/shot_job.py:1",
         "Frozen-camera screenshot job",
         "definitions",
         "## mention — docs/ARCHITECTURE.md:1",
-        "## mention — tools/hw.py:1",
+        "## mention — tools/bridge.py:1",
         "## ops — docs/ARCHITECTURE.md:3",
         "GEAA acceptance",
     ] {

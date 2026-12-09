@@ -88,7 +88,7 @@ _Static_assert(sizeof(struct sc_in) == 16u && SC_OCRC == SC_OEN + 7168u && SC_OS
 #ifdef TELEM
 u32 seam_ctr = SC_DEFAULT;                   /* telem poke (header); 0 still explicitly selects CHEAP */
 #define SC_CTR        seam_ctr
-/* counters (hw.py SM_CST, same order): issued downsamples, completed reads, issues skipped (a report / read still out), reports
+/* counters (the PC reader's counter list, same order): issued downsamples, completed reads, issues skipped (a report / read still out), reports
  * abandoned, report arm failures, read CPU us (sum per read: its chunks + the build) / the largest row-copy frame, frames from issue
  * to the finished read max, GPU span samples / us sum / max, queries, query CPU time (sum, 1/16 us), weighted records, of them with
  * pen > 0, pen sum, pen changes (hysteresis flips), new instance entries, evictions of penalised tables, governor cuts raised by
@@ -100,7 +100,7 @@ enum { SC_ISS, SC_RD, SC_LATE, SC_TO, SC_ARMF, SC_RUS, SC_RUSMAX, SC_LATF, SC_GN
        SC_HISS, SC_HOBJ, SC_HRUS, SC_FULL, SC_CPYUS, SC_CPYSUM, SC_CPYN, SC_RCH, SC_KREC0, SC_KREC1, SC_KPEN0, SC_KPEN1, SC_KMAG0, SC_KMAG1,
        SC_H0, SC_IHIT = SC_H0 + 8, SC_IEVC, SC_ITHR, SC_NST };
 u32 seam_cst[SC_NST];
-/* the per-object dump (hw.py seam ctrdump): the frame's first SC_DN weighted records: [0] frame, [1] mode | n << 8, then per record
+/* the per-object dump (the ctrdump read by the PC): the frame's first SC_DN weighted records: [0] frame, [1] mode | n << 8, then per record
  * the part address and c | w << 8 | pen << 16 | the unweighted priority << 24 (pause or stand still and toggle bit 3 to compare modes) */
 #define SC_DN         48u
 u32 seam_cdump[2u + 2u * SC_DN];
@@ -601,7 +601,7 @@ SE_NI void sc_draw(u32 W, u32 H, u32 var, u32 g, u32 k0, u32 k1)
 #define SC_DEC(g)     ((g) == 6u || !(g) ? 2u : 1u)   /* (round 9: CHEAP is colour-aware: pair distances like COLOUR) */
 /* seam_post, inside the gpu_ctx bracket after the lines: the downsample (W x H = the scene view se_sc) */
 #ifdef TELEM
-/* ---- round 5, the same-frame comparison (hw.py seam ctrdump both: seam_ccmpq = 1). States (sc_cmp): 1 asked (waits until no report /
+/* ---- round 5, the same-frame comparison (ctrdump both: seam_ccmpq = 1). States (sc_cmp): 1 asked (waits until no report /
  * read is out), 2 capturing: the next frame's weighted records store their screen rects (sc_pen), 3 that frame's sc_post drew BOTH
  * modes from the same scene (the active mode's target + a transient one of the other mode, sc_va2) behind one report, 4 done: when the
  * report came back both targets were read synchronously (a one-off debug frame: ~0.1 + ~1 ms CPU on the dev box) and every stored

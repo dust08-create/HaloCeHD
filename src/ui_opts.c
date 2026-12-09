@@ -236,7 +236,7 @@ u8 set_occ = 1;                         /* OCCLUSION CULLING (-> g_occ_on 0 / 2)
 u8 set_fps;                             /* EFFECTIVE */
 u8 set_vsync;                           /* EFFECTIVE */
 u8 g_ip_en = 1;                         /* governor interpolation always on (internal, A/B slot target) */
-u8 set_dyn;                             /* EFFECTIVE DYNAMIC RES for the map type (ui_map_pick; appended after the last setting: hwcap.py reads offsets) */
+u8 set_dyn;                             /* EFFECTIVE DYNAMIC RES for the map type (ui_map_pick; appended after the last setting: PC readers use the offsets) */
 
 /* ---------------------------------------------------------------------------
  * Help tables: one string per VALUE of the option's list (same order). The bottom help line shows help[value] for the focused row

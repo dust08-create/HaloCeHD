@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """seam_eval.py - task 031 (SEAM prototype stage 1): pass / kill of the stage-1 HW checklist items (docs/modules/geaa.md 5.6, task
-) from the console readings of src/seam.c: `hw.py seam status` outputs (JSON, the hw.py wrapper or its "result"),
-`hw.py seam fetch mode=probe|sweep` files, and the capture scores of tools/aa_eval/score.py / crawl.py (with --mask). Offline only.
+) from the console readings of src/seam.c: `seam status` outputs of the old hw.py (JSON, its wrapper or its "result"; archived in #634 S9),
+`seam fetch mode=probe|sweep` files of the old hw.py, and the capture scores of tools/aa_eval/score.py / crawl.py (with --mask). Offline only.
 Renamed from task 028's seam2_eval.py: s4 / s4phys / s4kb / s5 are unchanged (the probe / sweep record layout is the same); s1 / s3 (the
 stand-in's synthetic benches) are gone with seam2.c; s7 (the stand-in's proxy chain) is replaced by `cost`.
 
@@ -56,7 +56,7 @@ def precheck(st):
     if c.get('sk_mat'): why.append('sk_mat = %d: the mirror rows failed vchk' % c['sk_mat'])
     v = st.get('vchk') or {}
     if not (v.get('xy', 99) < VCHK_MAX and v.get('z', 99) < VCHK_MAX): why.append('vchk %s >= %g (rows are not the world projection)' % (v, VCHK_MAX))
-    if not st.get('on'): why.append('seam is not on (hw.py seam on)')
+    if not st.get('on'): why.append('seam is not on (poke g_seam_force = 1 with xbx)')
     out = dict(item='precheck', patch=st.get('patch_183fb5'), vchk=v, sk_mat=c.get('sk_mat'), win_nonzero=vs.get('win_nonzero'), why=why)
     out['verdict'] = 'KILL' if why and any('vchk' in w or 'sk_mat' in w or 'zero' in w for w in why) else 'INVALID' if why else 'PASS'
     return out
@@ -148,7 +148,7 @@ def s4(ds, phase=(0.0, 0.0)):
     if why: out.update(verdict='INVALID', why=why); return out
     f0 = fr[0]
     out['suggested_phase'] = [round(phase[0] - f0['ox'], 4), round(phase[1] - f0['oy'], 4)]
-    out['next'] = 'python3 tools/hw.py seam phase x=%g y=%g, then seam cmd mode=probe + fetch: the corrected frame gives the residual' % tuple(out['suggested_phase'])
+    out['next'] = 'set the seam phase x=%g y=%g (xbx poke), then run the probe and fetch it: the corrected frame gives the residual' % tuple(out['suggested_phase'])
     if len(fr) == 1:
         out['verdict'] = 'BETWEEN'; out['why'] = ['one frame: this is the phase measurement; the gate is the residual of the corrected frame'] if f0['residual'] <= S4_KILL else []
         if f0['residual'] > S4_KILL and abs(f0['ox']) < 0.02 and abs(f0['oy']) < 0.02:

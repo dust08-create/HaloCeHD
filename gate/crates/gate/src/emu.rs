@@ -1358,7 +1358,7 @@ why = "GPU hang"
     #[test]
     fn docs_tests_and_tools_run_none() {
         let none = [BTreeSet::new(), BTreeSet::new()];
-        assert_eq!(sel(&["docs/PROCESS.md", "README.md", "tests/emu_gpu.py", "tools/hw.py", "src/README.md"], &none), [None, None]);
+        assert_eq!(sel(&["docs/PROCESS.md", "README.md", "tests/emu_gpu.py", "tools/helper.py", "src/README.md"], &none), [None, None]);
         assert_eq!(sel(&[], &none), [None, None]);
     }
 
@@ -1453,7 +1453,7 @@ why = "GPU hang"
         t.write("tests/fatx_sim.py", "import struct\n");
         t.write("tests/fixtures/f.json", "{}");
         t.write("tools/xbe_info.py", "import struct\n");
-        t.write("tools/measure/m.py", "x = 1\n");
+        t.write("tools/jobs/m.py", "x = 1\n");
         let got = closure(&t.0, "tests/emu_a.py").unwrap();
         let want = names(&[
             "tests/emu_a.py",
@@ -1465,8 +1465,8 @@ why = "GPU hang"
         ]);
         assert_eq!(got, want);
         // a directory named by sys.path.insert is searched
-        t.write("tests/emu_b.py", "sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools', 'measure')); import m\n");
-        assert!(closure(&t.0, "tests/emu_b.py").unwrap().contains("tools/measure/m.py"));
+        t.write("tests/emu_b.py", "sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools', 'jobs')); import m\n");
+        assert!(closure(&t.0, "tests/emu_b.py").unwrap().contains("tools/jobs/m.py"));
         // fail closed: a missing suite or helper, a .py literal that names nothing, dynamic loads
         assert!(closure(&t.0, "tests/emu_missing.py").is_err());
         t.write("tests/emu_c.py", "exec(open('emu_gone.py').read())\n");
@@ -1477,7 +1477,7 @@ why = "GPU hang"
         assert!(closure(&t.0, "tests/emu_e.py").unwrap_err().contains("literal name"));
         t.write("tests/emu_f.py", "m = __import__('x')\n");
         assert!(closure(&t.0, "tests/emu_f.py").is_err());
-        t.write("tests/emu_g.py", "import importlib\nhw = importlib.import_module('fatx_sim')\n");
+        t.write("tests/emu_g.py", "import importlib\nm = importlib.import_module('fatx_sim')\n");
         assert!(closure(&t.0, "tests/emu_g.py").unwrap().contains("tests/fatx_sim.py"));
     }
 
@@ -1485,8 +1485,8 @@ why = "GPU hang"
     fn closure_resolves_joins_and_packages_and_refuses_opaque_loaders() {
         let t = Tree::new("closure2");
         t.write("tests/fatx_sim.py", "import struct\n");
-        t.write("tools/hw.py", "x = 1\n");
-        t.write("tools/measure/t0d_read.py", "x = 1\n");
+        t.write("tools/helper.py", "x = 1\n");
+        t.write("tools/jobs/t0d_read.py", "x = 1\n");
         t.write("tools/re/names.tsv", "a\tb\n");
         t.write("tools/pkg/__init__.py", "");
         t.write("tools/pkg/sub.py", "x = 1\n");
@@ -1496,10 +1496,10 @@ why = "GPU hang"
             closure(&t.0, &format!("tests/{name}.py"))
         };
         // os.path.join with literal pieces, relative to the file and to the root; Path / 'a' / 'b'
-        let c = ok("emu_j1", "src = open(os.path.join(os.path.dirname(__file__), '..', 'tools', 'hw.py')).read()\nexec(src)\n").unwrap();
-        assert!(c.contains("tools/hw.py"), "{c:?}");
-        let c = ok("emu_j2", "exec(compile(open(os.path.join(ROOT, 'tools', 'measure', 't0d_read.py')).read(), 'x', 'exec'))\n").unwrap();
-        assert!(c.contains("tools/measure/t0d_read.py"), "{c:?}");
+        let c = ok("emu_j1", "src = open(os.path.join(os.path.dirname(__file__), '..', 'tools', 'helper.py')).read()\nexec(src)\n").unwrap();
+        assert!(c.contains("tools/helper.py"), "{c:?}");
+        let c = ok("emu_j2", "exec(compile(open(os.path.join(ROOT, 'tools', 'jobs', 't0d_read.py')).read(), 'x', 'exec'))\n").unwrap();
+        assert!(c.contains("tools/jobs/t0d_read.py"), "{c:?}");
         let c = ok("emu_j3", "p = Path(__file__).resolve().parents[1] / 'tools' / 're' / 'names.tsv'\n").unwrap();
         assert!(c.contains("tools/re/names.tsv"), "{c:?}");
         // a joined .py that names no file, and exec / compile of something the scan cannot name, fail
@@ -1509,12 +1509,12 @@ why = "GPU hang"
         // re.compile is not code loading
         assert!(ok("emu_j7", "import re\nR = re.compile(r'x')\n").is_ok());
         // package imports: from tools import x, from pkg import sub, relative imports
-        let c = ok("emu_p1", "sys.path.insert(0, ROOT)\nfrom tools import hw\nfrom pkg import sub\nfrom . import sibling\n").unwrap();
-        for f in ["tools/hw.py", "tools/pkg/__init__.py", "tools/pkg/sub.py", "tests/sibling.py"] {
+        let c = ok("emu_p1", "sys.path.insert(0, ROOT)\nfrom tools import helper\nfrom pkg import sub\nfrom . import sibling\n").unwrap();
+        for f in ["tools/helper.py", "tools/pkg/__init__.py", "tools/pkg/sub.py", "tests/sibling.py"] {
             assert!(c.contains(f), "{f}: {c:?}");
         }
-        let c = ok("emu_p2", "from tools import (hw,\n    xbe_gone)\n").unwrap();
-        assert!(c.contains("tools/hw.py"), "{c:?}");
+        let c = ok("emu_p2", "from tools import (helper,\n    xbe_gone)\n").unwrap();
+        assert!(c.contains("tools/helper.py"), "{c:?}");
         // loaders the scan cannot follow fail closed, whatever their argument
         for body in [
             "import importlib.util\ns = importlib.util.spec_from_file_location('m', 'tests/fatx_sim.py')\n",

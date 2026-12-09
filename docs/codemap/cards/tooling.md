@@ -24,8 +24,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `kx_run` — kx_run: runs an emulated restart path whose real console counterpart never returns (tests/emu_hang.py:414)
 - `mark_crash` — mark_crash: runs the real hg_crashed in a booted emulator, as the crash catcher does before its relaunch (tests/emu_hang.py:312)
 - `recx` — recx: reads the boot record&#x27;s length and its two boot-stage words from the simulated disk for the hang test (tests/emu_hang.py:550)
-- `read` — read: reads a JSON file (tools/hw_bridge.py:131)
-- 844 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 216 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -48,16 +47,14 @@ No explicit knobs derived.
 
 ## Rules and check status
 
-- D-arch-77 (#288): the t0d2 bench has no V-sync OFF cell: `wanted_settings` refuses a `_v0` config and writes VSYNC ON (list position 0) for `_v1`; `t0d2_matrix.py` lost `--vsync-ab`. The xbox_agent ini table names the keys `vsyn3_*` (ON / SOFT / ADAPTIVE).
+- D-arch-77 (#288): the t0d2 bench has no V-sync OFF cell: `wanted_settings` refuses a `_v0` config and writes VSYNC ON (list position 0) for `_v1`; `t0d2_matrix.py` lost `--vsync-ab`. The old xbox_agent ini table named the keys `vsyn3_*` (ON / SOFT / ADAPTIVE).
 - D-proc-29: use HaloCeHD and its Issues as the repository source of truth; keep owner journals local and README blank until public V2. [no check yet]
 - D-proc-31: keep invariants concise, living module documents current and generated maps synchronized; clean and verify the repository before pushing. [no check yet]
 More: [All module rules](../../../docs/modules/tooling.md).
 
 ## Mechanical flags
 
-- Bridge: 511 lines, 0 branches (threshold 120 lines / 20 branches)
-- Sim: 445 lines, 0 branches (threshold 120 lines / 20 branches)
-- Runner: 222 lines, 0 branches (threshold 120 lines / 20 branches)
+- Fatx: 187 lines, 0 branches (threshold 120 lines / 20 branches)
 - 5 rules with no check
 
 ## Technique

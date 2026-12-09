@@ -190,7 +190,7 @@ XLF static u32 xq_grab(u32 mode, u32 tag, u32 id)
         xq_gcap = 1280u * 720u * 3u;
     }
     pitch = (ow * 4u + 63u) & ~63u; need = (pitch * oh + 0xFFFu) & ~0xFFFu;
-    va = fb_pool_alloc(need, 0, 0x07FFAFFFu, 0x4000u, 0x404u);                       /* as shot_gpu_copy: the frame-buffer pool first, the kernel next; freed below */
+    va = dv_contig_alloc(need, 0, 0x07FFAFFFu, 0x4000u, 0x404u);                     /* dev code allocates through dv_mem (D-arch-151); freed below */
     if (!va) { GC_RELEASE(sf); return XQ_R_MEM; }
     for (i = 0; i < 6u; i++) xq_surf[i] = sh[i];
     xq_surf[0] = (sh[0] & 0xFFFF0000u) | 0x100u; xq_surf[1] = va & 0x0FFFFFFFu; xq_surf[2] = 0; xq_surf[5] = 0;
@@ -227,7 +227,7 @@ XLF static u32 xq_grab(u32 mode, u32 tag, u32 id)
             }
         }
     }
-    fb_pool_free(va);
+    dv_contig_free(va, need);
     GC_RELEASE(sf);
     t2 = rdtsc32();
     xq_g.w = fw; xq_g.h = fh; xq_g.mode = mode; xq_g.bytes = bytes; xq_g.frame = telem_presents; xq_g.tag = tag;
@@ -284,7 +284,7 @@ XLF static u32 xq_job_step(void)
     if (xq_ph == 0) {
         if (e->kind == XQ_SCENE && !xq_name_ok(e->d)) { xq_done(XQ_R_NAME, 0); return 1; }
         xq_attract(1);                                                               /* every scene / map job starts with the attract timers off, a same-map scene load too */
-        if (e->b < 4u && map) *(volatile u16 *)0x2076FCu = (u16)e->b;                /* the new game's difficulty (xbox_agent c_load_map) */
+        if (e->b < 4u && map) *(volatile u16 *)0x2076FCu = (u16)e->b;                /* the new game's difficulty (as a stock map load sets it) */
         if (map && map[0] && (e->kind == XQ_MAP || !xq_map_eq(map))) {
             u32 i;
             for (i = 0; i < 63u && map[i]; i++) telem_map_req[i] = map[i];

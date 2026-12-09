@@ -33,7 +33,7 @@
  * timestamp minus the NV2A timer (PTIMER 0xFD009400, the clock reports are stamped with) read at submit = the fence
  * latency L (ticks -> us with g_gcal); "virtually ready" = L <= stock slack + t0d_spin_us. Clock check: a direct read
  * at obj and the timestamps (L vs the timer read at obj) must agree. A slot whose report never landed is not re-armed.
- * Results: t0d_st[] (u32, APPEND-ONLY layout below; tools/measure/t0d_read.py decodes it), t0d_cons[4][32] (frames
+ * Results: t0d_st[] (u32, APPEND-ONLY layout below; the old t0d_read.py decoded it, archived in #634 S9), t0d_cons[4][32] (frames
  * each consumer id ran per phase), t0d_seq[] / t0d_seqn (last frame's order of first occurrences: id | phase << 8). */
 #include "../helpers.h"
 #define T0D_SLOT_A        0x732u                 /* registry: governor 0x732..0x734 (T0d uses 0x732 / 0x733) */
@@ -48,7 +48,7 @@
 #define T0D_SEQN          32u
 #define T0D_SLOT_E        0x670u                 /* registry: 0x670 + set * 2 + k (end-of-frame probes, 3 sets x 2) */
 
-enum {  /* t0d_st[] layout: APPEND ONLY (design §9.2; tools/measure/t0d_read.py) */
+enum {  /* t0d_st[] layout: APPEND ONLY (design §9.2; the old t0d_read.py) */
     T_FRAMES, T_FRAMES_B,                        /* frames with a, fh, obj in the first window; of those with b first */
     T_PRE_W, T_PRE_N,                            /* b -> a (layout, PVS 0x539C0, window begin) wall / native us */
     T_WB_W,                                      /* wb -> a: window begin 0x800E0 (+ gm_wb's work), wall us */

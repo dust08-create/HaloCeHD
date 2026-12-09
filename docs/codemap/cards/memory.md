@@ -34,7 +34,7 @@ Release cave: <span title="8162 bytes">7.97 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (3), crash (3), culler (8), dev (5), gpu (5).
-Called by: build (3), crash (6), culler (10), dev (19), frame (3), governor (1), gpu (16), playtest (2), shadows (10).
+Called by: build (3), crash (6), culler (10), dev (23), frame (3), governor (1), gpu (16), playtest (2), shadows (10).
 
 ## Buffers and lifetime
 
@@ -71,7 +71,7 @@ More: [All module rules](../../../docs/modules/memory.md).
 ## Mechanical flags
 
 - mm_pack: 30 lines, 21 branches (threshold 120 lines / 20 branches)
-- 12 buffers with unknown size
+- 14 buffers with unknown size
 - 19 rules with no check
 
 ## Technique

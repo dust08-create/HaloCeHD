@@ -31,9 +31,9 @@ u32 ss_del;                                /* items deleted since boot (shots + 
 u32 ss_ndel;                               /* ... by the last request */
 u32 ss_next0;                              /* screenshot store: the next number (asm copies it to g_shot_next) */
 u32 ss_cur;                                /* the number the request in progress works on */
-u32 ss_nent0, ss_nent1;                    /* entries in D:\screenshots / D:\bugs as tracked (tests, hw.py) */
+u32 ss_nent0, ss_nent1;                    /* entries in D:\screenshots / D:\bugs as tracked (tests, xbx peek) */
 u32 ss_scans;                              /* directory scans since boot (tests: once per folder) */
-u32 ss_prune_keep = 0xFFFFFFFFu;           /* telem mailbox (hw.py shots prune): keep this many shots, 0xFFFFFFFF = idle */
+u32 ss_prune_keep = 0xFFFFFFFFu;           /* telem mailbox (set by xbx): keep this many shots, 0xFFFFFFFF = idle */
 u32 ss_prune_done;                         /* ... completed prunes */
 
 struct ss_store {
@@ -327,7 +327,7 @@ u32 ss_bug_new(u8 *buf, u32 blen, u32 crash, u32 need)
 }
 
 #ifdef TELEM
-/* hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present */
+/* shots prune: poke ss_prune_keep = N (xbx poke); the console deletes the oldest shots down to N, a few per Present */
 void ss_poll(void)
 {
     FR_SCOPE(ss_poll);

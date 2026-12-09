@@ -12,8 +12,9 @@ Release cave: <span title="25936 bytes">25.3 KB</span> (includes alignment).
 - `f_open` — f_open: opens a synchronous file for screenshots, logs or settings using the resolved kernel file HUD (src/asm/60_debug_tools.asm:58)
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
-- `hl_service` — Arms or disarms the recorder (src/dev/hl315.c:125)
-- 284 more supporting routines; request `--card dev --routine NAME` for a contract.
+- `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
+- `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
+- 377 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -30,27 +31,27 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (67), crash (15), culler (22), filesystem (11), frame (1), geaa (3), governor (5), gpu (25), memory (19), playtest (5), profiling (9).
-Called by: build (5), crash (16), culler (8), frame (4), geaa (5), governor (3), gpu (7), memory (5), playtest (26), profiling (3).
+Calls: build (75), crash (15), culler (22), filesystem (13), frame (1), geaa (3), governor (5), gpu (29), memory (23), playtest (5), profiling (13).
+Called by: build (5), crash (15), culler (8), frame (4), geaa (5), governor (3), gpu (7), memory (5), playtest (26), profiling (3).
 
 ## Buffers and lifetime
 
-- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:646)
+- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:473)
 - `telem_vp`: <span title="84 bytes">84 B</span>; static in the cave (src/dev/telem.c:196)
 - `tl_cur`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:207)
 - `tl_ring`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:208)
-- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:602)
-- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:602)
-- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:604)
+- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:429)
+- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:429)
+- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:431)
+- `xq_gbuf`: <span title="2764800 bytes">2.64 MB</span>; unknown
 - `buf`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `tl_recb`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `hl_buf`: <span title="685008 bytes">669 KB</span>; unknown
-- `a`: <span title="266240 bytes">260 KB</span>; unknown
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_slow_pm=1000` (src/dev/62_telem.asm:722)
+- `g_slow_pm=1000` (src/dev/62_telem.asm:687)
 - `cm_n_off=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_n_on=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_on=0 (C zero initialization)` (src/dev/camo.c:20)
@@ -67,17 +68,16 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 - D-arch-77 (#288): the FPS stats line carries only the ` TEARS n` tag (`src/pf_ov.c`); the ` UNCAPPED` tag left with the uncapped mode. [check: emu_fps]
 - D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
 - D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
-- D-proc-74: the screenshot copy moves to the GPU / DMA for speed; only simultaneous writes to the same surface matter; keep its memory down (issue #50). [no check yet]
+More: [All module rules](../../../docs/modules/dev.md).
 
 ## Mechanical flags
 
 - take_screenshot: 257 lines, 30 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
-- tl_poll: 109 lines, 77 branches (threshold 120 lines / 20 branches)
-- telem_frame: 59 lines, 37 branches (threshold 120 lines / 20 branches)
-- 20 buffers with unknown size
+- telem_frame_b: 61 lines, 37 branches (threshold 120 lines / 20 branches)
+- 35 buffers with unknown size
 - 20 hooks without named containing stock functions
-- 3 rules with no check
+- 8 rules with no check
 
 ## Technique
 

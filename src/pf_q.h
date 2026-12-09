@@ -8,7 +8,7 @@
  *   lever   the governor lever (lr_tab id, src/gov.c) this quantity is the meter of, or NONE
  * IDS ARE DENSE PER FLAVOUR: the rows of a tier above the build level take no id (PQ_<id> = PQ_NONE = 0: a site of it is a constant-false branch that is never indexed), the
  * others are numbered 1, 2, 3 ... in the ORDER OF THIS LIST (the preprocessor counts: __COUNTER__). So the stores (pf_cyc, pf_us, ...) are as long as the flavour needs, and
- * the order of the list is the order of the arrays: the frame block below keeps the legacy bucket order of every flavour (tools/hw.py reads the arrays from the id of TICK;
+ * the order of the list is the order of the arrays: the frame block below keeps the legacy bucket order of every flavour (the PC readers take the arrays from the id of TICK;
  * the fa_* aliases are gone, S5b #350). An id is therefore NOT the same in two flavours; never store one (lr_tab does: it is const data of the flavour).
  * PQ_LIVE is the marker row: the rows ABOVE it have a writer (a slice moves the marker below the rows it brings to life); the stores are PQ_LIVE long and a site of a row
  * below the marker is a compile error (PF_CHK in pf.h), so no site can write outside the stores.

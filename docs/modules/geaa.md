@@ -82,13 +82,13 @@ Convex/concave edge classification and quantized-length LOD are implemented by `
 
 ## Open questions
 
-The current code still has table-miss and LOD coverage gaps; cache wait/eviction thresholds remain informational (`tools/measure/geaa_accept_thresholds.json`).
+The current code still has table-miss and LOD coverage gaps; cache wait/eviction thresholds remain informational (`geaa_accept_thresholds.json`, archived in #634 S9 with the acceptance job).
 First-person arms exceeding the hybrid node limit, hardware-tuned silhouette cutoffs, GPU pre-skin and a contrast mip-chain design are unresolved (`semh_build`, `seam_skin.c`, `seam_ctr.c`).
 Full cache-miss/near-crease replacement by wireframe and edge-flag capability remain unproven (`seam_src`).
 
 ## #315 hot-loop profile (D-proc-108), geaa
 
-Source: #315, `tools/measure/hl315_job.py` on hardware (telem build t315, hw_profile stock slow disk, frame-rate target 60, slow-down model OFF so PMC0 / PMC1 carry the rotating event pairs; native clock, the stock-CPU estimate is x 1.91). One recording per scene, 1383 / 505 frames, the pair rotating every frame (~126 / ~46 frames per pair). Every row is an exclusive region (children paused the parent); a 1-in-8 gated leaf is scaled by calls / measured calls and its time taken out of its parent. Verdict thresholds: docs/modules/tooling.md (#315). File:line = the region's first scope site.
+Source: #315, `hl315_job.py` (old console path, archived in #634 S9) on hardware (telem build t315, hw_profile stock slow disk, frame-rate target 60, slow-down model OFF so PMC0 / PMC1 carry the rotating event pairs; native clock, the stock-CPU estimate is x 1.91). One recording per scene, 1383 / 505 frames, the pair rotating every frame (~126 / ~46 frames per pair). Every row is an exclusive region (children paused the parent); a 1-in-8 gated leaf is scaled by calls / measured calls and its time taken out of its parent. Verdict thresholds: docs/modules/tooling.md (#315). File:line = the region's first scope site.
 
 **Read these numbers with three caveats (all measured, none fixed in this ticket):**
 1. The regions in this run still CONTAIN the telem dev ledger (`dev_begin` / `dev_end` / `fr_lock`, DEV_SCOPE / DEV_WORK sites inside the GEAA and culler code): the sampler puts 25 % (b30) and 10.6 % (battle1) of all samples in those four functions. So the ms below are telem-build times, higher than release; the counters (CPI, misses) include that ledger code. The follow-up build opens the ledger as its own region (HL_DEV, emulator-tested) but could not be run: see the boot-loop note in docs/modules/tooling.md.

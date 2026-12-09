@@ -1,6 +1,6 @@
 # #286 result: a poke-driven script call, the a10e stairs and a b30 elevator ride
 
-Code: `src/dev/scall.c` (TELEM builds, release bytes 0, ptagent +640 B: cave 0xadaf0 of 0xb0000, image end unchanged 0x465000; no GPU work, no allocation, no new asm, no game bytes patched). Tools: `tools/measure/scall286_job.py`, `scall286_read.py`. Hardware: ptagent build t286bpta (main 286da291 + this branch). Ledger rows: `device_group_set_immediate_body` 0x117A80, `device_group_set_body` 0x118280, `device_group_data` 0x2FAB28 (provisional); `structure_bsp_switch` 0x58CD0 and the HS wrappers (`re/hs_functions.tsv`) were already there.
+Code: `src/dev/scall.c` (TELEM builds, release bytes 0, ptagent +640 B: cave 0xadaf0 of 0xb0000, image end unchanged 0x465000; no GPU work, no allocation, no new asm, no game bytes patched). Tools (old console path, archived in #634 S9; not in the repo): `scall286_job.py`, `scall286_read.py`. Hardware: ptagent build t286bpta (main 286da291 + this branch). Ledger rows: `device_group_set_immediate_body` 0x117A80, `device_group_set_body` 0x118280, `device_group_data` 0x2FAB28 (provisional); `structure_bsp_switch` 0x58CD0 and the HS wrappers (`re/hs_functions.tsv`) were already there.
 
 ## What works (hardware)
 

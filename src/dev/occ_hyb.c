@@ -36,7 +36,7 @@
  * per-frame path selection | 3 HYBRID forced whenever eligible (A/B). hyb_fl bits HF_* below. hyb_margin (bytes, slot), hyb_gain
  * (us: the CPU raster estimate must beat the hybrid estimate by this). Memory (dev only, on the first enabled frame): depth 0 / 1 =
  * hyb_va, 144 KB cached contiguous; the slot body = hyb_bva, 128 KB WC < 64 MB; the colour target is a header over the quarter.
- * Results: hyb_st[H_N] (APPEND ONLY; tools/hw.py hyb), hyb_ring[64] per-frame codes (HC_*), hyb_ri. */
+ * Results: hyb_st[H_N] (APPEND ONLY; read with xbx peek), hyb_ring[64] per-frame codes (HC_*), hyb_ri. */
 #include "../helpers.h"
 #define HY_W            256u
 #define HY_H            144u
@@ -53,7 +53,7 @@
 #define HF_RES4         0x04u                           /* Reserved counter; depth readback uses cached memory. */
 #define HF_SLOT         0x08u                           /* insertion point (a): the slot in N before gm_post */
 #define HF_SLOTALL      0x10u                           /* arm the slot every eligible frame (else: predicted / probing) */
-enum {  /* hyb_st[]: APPEND ONLY (tools/hw.py HYB_ST) */
+enum {  /* hyb_st[]: APPEND ONLY (PC readers by index) */
     H_FRAMES, H_ELIG, H_NE = H_ELIG + 1,                /* [8] not eligible: see hy_elig */
     H_PCPU = H_NE + 8, H_PHYB, H_PVER,                  /* path chosen at E */
     H_PT_HEAD, H_PT_SLOT, H_PT_BOTH,                    /* insertion point used */

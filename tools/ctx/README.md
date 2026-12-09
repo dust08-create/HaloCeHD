@@ -24,7 +24,7 @@ space is filled by relevance. Long excerpts end with a trim marker. Broad questi
 symbols or a larger task pack. All function/phase/build-flavour variants remain candidates; no preprocessor runs.
 Named files: every repo path or bare file name in the task gets a `mention` section (header comment or docstring plus the
 definitions most relevant to the task terms; unresolved names say `Not in repo`). Tooling tasks (tools/ or tests/ paths, or
-job / console / hw.py / measure words) also get ranked `tools/*.py` and `tools/measure/*.py` sections (`tooling`) and
+job / console / xbx / measure words) also get ranked `tools/*.py` sections (`tooling`; `tools/measure` went in #634 S9) and
 `docs/ARCHITECTURE.md` sections (`ops`); those shares come from the C helper and code budget.
 
 `gate ask` uses batch-mode SSH (normal SSH config/keys) to run **remote Python 3**. That process reads JSON on stdin and calls

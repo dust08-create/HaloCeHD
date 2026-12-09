@@ -6,7 +6,7 @@
 
 DIR holds one paused frame per step k, captured in every mode on that SAME frame: stepNN_<mode>.png, plus optional
 repeats stepNN_<mode>_rM.png (noise). steps.json (optional; DIR/steps.json is used when --steps is not given):
-[{"step": k, "yaw": rad, "pitch": rad}, ...] from hw.py `player`: the predicted camera step (start value and check).
+[{"step": k, "yaw": rad, "pitch": rad}, ...] from the old hw.py `player` (archived in #634 S9; peek the player yaw / pitch with xbx): the predicted camera step (start value and check).
 --ref-shift: as score.py (default hw: the 4X SS reference is moved a quarter pixel onto the no-AA grid first).
 
 Per consecutive pair (k, k+1): H = the camera warp that maps the 4X SS reference of step k+1 onto step k, fitted only on

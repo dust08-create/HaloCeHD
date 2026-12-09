@@ -3,7 +3,7 @@
 
   python3 tools/aa_eval/burstscore.py ROOT [--noaa off] [--out result.json]
 
-ROOT holds one folder per burst, SCENARIO_VARIANT_REP (pan_slow_keel_1 ...), each a `hw.py burst fetch` folder (burst.json +
+ROOT holds one folder per burst, SCENARIO_VARIANT_REP (pan_slow_keel_1 ...), each a burst folder of the old `hw.py burst fetch` (archived in #634 S9) (burst.json +
 hNN.raw, B8G8R8A8; the hook source is post-AA, pre-HUD, so no HUD mask). The no-AA run of the same scenario is variant `off`.
 Per pair (i, i+1): translation ECC (common.estimate_warp, identity start; small pans, 1-2 px) warps frame i+1 onto frame i;
 R = warp(Y_{i+1}) - Y_i, high-passed (minus a sigma 3 blur: lighting / exposure drift is not crawl).

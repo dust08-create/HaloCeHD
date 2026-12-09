@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """temporal.py - task 073: LIVE temporal artifacts of SEAM (line popping / dropping / ghost lines) from bursts of consecutive real
-frames, plus the cost and console-counter statistics of a live run. Offline; tools/aa_eval/seam_sweep.py calls it per burst.
+frames, plus the cost and console-counter statistics of a live run. Offline; the old tools/aa_eval/seam_sweep.py (archived in #634 S9) called it per burst.
 
-  python3 tools/aa_eval/temporal.py BURST_DIR [BURST_DIR ...] [--out result.json]      (hw.py burst fetch folders: burst.json + hNN.raw)
+  python3 tools/aa_eval/temporal.py BURST_DIR [BURST_DIR ...] [--out result.json]      (old hw.py burst fetch folders: burst.json + hNN.raw)
 
 WHAT IT CATCHES (owner 11-11: "faint or extra lines appearing for a frame look like ghosting"): a SEAM line that appears or disappears
 for 1-2 frames, and an extra line off any real edge. It is penalised SEPARATELY from aliasing: a config that is aliased but stable

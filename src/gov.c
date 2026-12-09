@@ -272,7 +272,7 @@ u32 gov_probes, gov_kept, gov_last_lever = 0xFFu, gov_last_met[GL_N], gov_last_s
  * target; particle limit is a good lever"; 22:37: "ensure all these lossy levers ... reduce when they actually would
  * significantly help towards reaching the framerate ... shape to fit the current workload of the frame"):
  *   CL_IP   RETIRED (dropping interpolation in and out feels very bad): never shed (cl_max 0, not in lr_ord);
- *           its CPU stays metered (gov_cyc_ip -> pf.c PQ_IP, hw.py frame attribution 'interpolation')
+ *           its CPU stays metered (gov_cyc_ip -> pf.c PQ_IP, the frame attribution 'interpolation')
  *   CL_PTL  4 steps: particle creation thinned to 3/4, 1/2, 1/3, 1/4 (asm ptl_new_wrap) - vcost 1
  *   CL_TL   4 steps: TICK DETAIL (tick.c): unseen / far animated bipeds + vehicles get their pose every 2nd..4th tick
  *           (per attachment group - vehicle + seated bipeds + carried objects share one rate / phase; visible
@@ -364,7 +364,7 @@ const struct lreg lr_tab[LR_N] = {
  * phases), PER STEP (a lossy jump of k steps / k); with no own measure, the relief of that resource's total. rsv = that resource (GR_CPU /
  * GR_GPU) | the verdict << 4 (LJ_*). The reachability estimate (gv_reach) uses e[2] x the steps left once n > 0, the priors before. */
 struct lgain { s16 v[3], e[3]; u16 n, rsv; };   /* v = last measured relief {CPU busy, GPU estimate, own measure / step} us (+-32 ms), e = EMA 1/4, n = samples */
-struct lgain lr_gain[LR_N];               /* hw.py frame attribution: levers */
+struct lgain lr_gain[LR_N];               /* frame attribution: levers (xbx peek) */
 u32 lr_ntab = LR_N, lr_nstart, lr_njudge;
 static s32 lr_cur = -1;
 static const u8 lr_gl[GL_N] = { 0xFF, LR_LTRI, LR_RAD, 0xFF, LR_DEC, LR_RES, LR_ODT, LR_GEAA };
@@ -560,7 +560,7 @@ extern u32 seam_sbud;                     /* seam_model.c: 0 = lever mode (above
 static u32 seam_hyb_path(u32 aq, u32 over, u32 under, u32 cpu, u32 gpu, u32 tgt, u32 nfr);   /* (seam_hyb.c): the SEAM path for the window */
 extern u32 seam_hyb_pend;                 /* seam_hyb.c: a path switch pending / converting: no lever steps first (no visual change before any shed) */
 static u32 gw_nlast;                      /* the frames of the window just closed */
-u32 seam_sbgl, seam_sbgo, seam_sbgx;      /* pokes (every flavour, PC / hw.py `seam set mode=sbgl|sbgo|sbgx`): late % for a GEAA step (0 = 105),
+u32 seam_sbgl, seam_sbgo, seam_sbgx;      /* pokes (every flavour, PC xbx poke of sbgl, sbgo or sbgx): late % for a GEAA step (0 = 105),
                                            * order (1 = GEAA first), lever steps (0 = 6, max 7) */
 #define SB_GLATE  (seam_sbgl ? seam_sbgl : 105u)
 #define GOV_SBV   4000000u               /* us after the last GEAA change before a kept step is re-verified while over */
@@ -809,7 +809,7 @@ static __attribute__((noinline)) void gov_sb_go(u32 lim, u32 cpu, u32 gpu)   /* 
 }
 
 /* ---- LEVER ORDER, RESOURCE-AWARE SELECTION, REACHABILITY (docs/modules/governor.md) -----
- * ORDER: lr_ord = one row per registry lever, rank << 4 | LR id - THE table the owner ranks (writable: PC / hw.py poke tries a ranking live;
+ * ORDER: lr_ord = one row per registry lever, rank << 4 | LR id - THE table the owner ranks (writable: an xbx poke tries a ranking live;
  * rows with an id >= LR_N are skipped). Over the target and in reach, the ranks are walked in order (gv_pick); inside a rank, among the levers
  * that relieve the BOUND resource (lr_tab cost & GR_CPU / GR_GPU: the same bits) and can take a step now (lr_can: the pre-106b eligibility,
  * holds and significance tests per family), the one whose OWN bucket on that resource is the largest (CPU: its fa buckets, GPU: its phases;
@@ -1479,7 +1479,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
 #include "playtest/pt_rate.c"   /* #330 rating builds (H720_RATE): the owner-pinned lever, after the core */
 #endif
 #ifdef TELEM
-/* WHY RING (telem; hw.py frame attribution 'governor'): one record per window that changed or judged something: the state, the lever,
+/* WHY RING (telem; the 'governor' frame attribution): one record per window that changed or judged something: the state, the lever,
  * the bound resource + out-of-reach flag + the last verdict, the last judged step's own measure (baseline), band and measured gain per step,
  * the best reachable limit, the limit and the target (us, saturated at 65535) */
 struct gwhy { u8 state, lever, fl, seq; u16 own, band; s16 gain; u16 reach, lim, tgt; };

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """g0_register.py - flint G0 (round 2 screening item 2): does the culler's occ_zb + the camera POSITION register a walk / strafe
-better than keel's rotation-only H? Offline, on no-AA bursts taken with `hw.py burst arm ... --src hook+g0`.
+better than keel's rotation-only H? Offline, on no-AA bursts taken with the old `hw.py burst arm ... --src hook+g0` (archived in #634 S9).
 
   python3 tools/aa_eval/g0_register.py ROOT [--out g0.json] [--min-shift 0.12]
 
-ROOT holds one folder per burst, SCENARIO_VARIANT_REP (walk_noaa_1, strafe_noaa_2, pan_slow_noaa_1 ...; hw.py burst fetch folders:
+ROOT holds one folder per burst, SCENARIO_VARIANT_REP (walk_noaa_1, strafe_noaa_2, pan_slow_noaa_1 ...; old hw.py burst fetch folders:
 burst.json + hNN.raw + gNN.raw). gNN.raw (src/dev/burst.c header comment): 40 u32 (0 magic 'G0D1', 1 header words, 2/3 occ W/H, 4 present,
 5 occ window id, 6 occ frame, 7 occ valid, 8..10 camera position, 11..13 forward, 14..16 up, 17..31 the eye + 4 frustum corners at 100
 units, 32..35 tx0 ty1 sxk syk, 36 QK, 37/38 region W/H, 39 0), then occ_zb 256 x 144 u16 (q = QK / z, larger = nearer, 0 = no occluder).

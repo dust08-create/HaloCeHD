@@ -2,7 +2,7 @@
  *
  * The frame's CPU busy time (gov_frame's cpu_us = frame TSC - every wait booked in g_wait_all, incl. dev CPU) is split into QUANTITIES (src/pf_q.h), each in us per frame.
  * ONE value per quantity: pf_cyc[q] (cycles booked this frame) -> pf_us[q] (the last finished frame, pf_frame) -> pf_mean[q] / pf_max[q] / pf_jit[q] (the last closed
- * governor window, pf_window). The governor (gov.c lr_tab[].q), the ATTR stats line, the telemetry record and tools/hw.py read only these. ONE time base: pf_tsc_us
+ * governor window, pf_window). The governor (gov.c lr_tab[].q), the ATTR stats line, the telemetry record and the PC readers (xbx peek) read only these. ONE time base: pf_tsc_us
  * (the rate tsc_calibrate measured; asm tsc_calibrate writes it directly, 733 from boot, D-arch-94) turns every cycle count of the frame into us; no 733 MHz literal.
  *
  *   THUNK SITES (one rdtsc pair each, pf_pre / pf_post below): a stock CALL rel32 is re-pointed at a 19 B stub fa_s_<name> (the names are the asm patch table's)
@@ -19,7 +19,7 @@
  *     FXF   the per-frame effects / particles update 0x108FD0 @0xFAB5D (real dt; contains particles_update 0x10E7A0 = gov_cyc_ptl)
  *     SEAM  GEAA CPU, ONE value (#341 S3): the hook seam_post (40_gpu_timing gm_post; incl. the contrast service sc_post; this thunk, net of waits) + the model RECORD path REC
  *           (sem_record at render_objects time: a sampled LEAF in seam_rec_*, scaled by pf_rec_cyc, + the contrast poll GEAA_CTR). The frame close adds REC to the thunk's cycles, so
- *           the governor's GEAA and SPATH meters (lr_tab q), the stats readout (seam_cpu_us), the ATTR line and hw.py read the same pf_us[SEAM]; REST is smaller by REC
+ *           the governor's GEAA and SPATH meters (lr_tab q), the stats readout (seam_cpu_us), the ATTR line and the PC readers read the same pf_us[SEAM]; REST is smaller by REC
  *   FINE (TELEM: telem / study / ptagent): every other call of the tick + the main-loop updates:
  *     C87 0x1AD88 (FPU control word), OFL 0x108A10 (object flags pass), TMR 0x108810 (game timers), PLYB 0xF73F0 (players before
  *     the game, incl. update_client_queues = network client input), FXT 0x1138B0 (effects tick, the 'effect' array), PCTL 0xF7C40
@@ -41,7 +41,7 @@
  *           loop's other updates, our render-time hooks (light clip), the overlay is already out of cpu_us
  *     GEAA_REC the SEAM model record path (every flavour; inside SEAM); (TELEM) DEV_OVH dev overhead (NOT in cpu_us), PFOVH the cost of the meters themselves
  *   The SEAM split (gather / select / model path / contrast / housekeeping) is the hook's existing telem record (seam_cpu,
- *   seam_rbk: hw.py `seam status` cpu_us / rest); `hw.py frame attribution` shows it under seam.
+ *   seam_rbk: the seam status cpu_us / rest); the frame attribution shows it under seam.
  *
  * GPU IDLE BY CAUSE (every flavour, from the busy model's walk, gov.c gb_step; sample frames only = full markers): a gap where the
  * GPU had finished everything issued and waited for the CPU's next marker is STARVE (late kick: the CPU still building - and a
@@ -54,7 +54,7 @@
  * into pf_cyc / pf_cnt and closed by pf_frame (-> pf_us, and the page's period sums pf_ps); the GPU read-back rows (GPU_BUSY, GPU_SPAN, GPU_PERIOD, OVL_GPU: pf_ps / pf_pn) and
  * the phase columns (GPU_PHASE: pf_gph_us / pf_gph_cpu) are added by gpu_frame per sample; MK and UPSC keep the last sample in pf_us. The page (src/pf_ov.c) reads
  * these and the formatter clears the sums. The GPU idle split (GPU_STARVE / PACE / FLIP) and GPU_BUSY publish their window means in pf_mean / pf_max.
- * The legacy fa_* aliases are gone (tools/hw.py reads pf_mean / pf_max / pf_us from the id of TICK); pf_nbk / pf_nsite describe the layout of the flavour.
+ * The legacy fa_* aliases are gone (the PC readers take pf_mean / pf_max / pf_us from the id of TICK); pf_nbk / pf_nsite describe the layout of the flavour.
  *
  * Cost: release = 5 stubs + 2 shared thunks (~40 instructions per hooked call, TICK / AI / OBJ / FXF once per tick or frame, SEAM once per frame), the frame close
  * below; no allocation. Dev adds the call counts and the stamp count (Q_PFOVH). */
@@ -209,7 +209,7 @@ unsigned long long pf_tl_pmc(void)
 __asm__(".text\n.globl pf_tsc\npf_tsc:\n    rdtsc\n    ret\n");   /* the frozen asm's clock entry (S4c moves 62_telem's rdtsc here; nothing calls it in S4a) */
 #endif
 
-/* the layout of the frame block for the host readers (tools/hw.py frame attribution): PF_NSITE thunk sites, PF_NBK buckets, both from the id of TICK (pf_us / pf_mean / pf_max + 4 * TICK) */
+/* the layout of the frame block for the host readers (the frame attribution, xbx peek): PF_NSITE thunk sites, PF_NBK buckets, both from the id of TICK (pf_us / pf_mean / pf_max + 4 * TICK) */
 #ifdef TELEM
 #define PF_NSITE 23
 #define PF_NBK   31

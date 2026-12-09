@@ -10,7 +10,7 @@
 //! neither `lever` nor `fixed`, or a lever id on a `fixed` row, or `-` on a `lever` row), `lever <knob>` (the id is not in
 //! the `LR_*` enum of gov.c, or the enum id has no `LR_RK(rank, id)` row in `lr_ord`), `write <knob> <path>:<fn>` (a
 //! `lever` knob written by a function that is neither in `src/gov.c` nor in the knob's owning module; writers are the
-//! code map's lexical writes, so host-side pokes from `tools/hw.py` are not seen). A malformed table, a duplicate row or
+//! code map's lexical writes, so host-side pokes from a console tool (`xbx poke`) are not seen). A malformed table, a duplicate row or
 //! a row for a knob the code map no longer has FAILs outright (not baselinable).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

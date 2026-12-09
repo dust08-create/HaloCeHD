@@ -10,7 +10,7 @@
  *
  * Fallback: every batch also goes into a ring (TL_RING batches, title heap, lazily allocated). When a capture
  * stops and no PC was ever heard during it, the asm side writes the ring to D:\telemNNNN.bin (same batch
- * format: tools/telem_parse.py reads either).
+ * format: the old tools/telem_parse.py read either, archived in #634 S9).
  *
  * Network: Halo starts XNet + Winsock itself during main init (0x122D80), AFTER our boot hook. The debug
  * build patches its XNET_STARTUP_PARAMS.cfgFlags to XNET_STARTUP_BYPASS_SECURITY (11_patch_table.asm), else
@@ -165,12 +165,12 @@ u8  telem_launch_req;                     /* LaunchDataPage ready -> asm restore
 u8  telem_map_go;                         /* asm calls map_name(telem_map_req) on the game thread */
 char telem_map_req[64];
 u32 telem_presents;                       /* telem_net_tick calls (every Present: menus, loads, game) */
-/* (telem only): breadcrumbs a hung game thread leaves behind, read with epeek from XNet's RX DPC (hw.py health
+/* (telem only): breadcrumbs a hung game thread leaves behind, read with epeek from XNet's RX DPC (xbx status now
  * when the game thread is stuck). telem_where = the telem step the game thread is in (TW_*; 0 = outside the telem code,
  * i.e. in Halo / D3D / another hook), telem_where_p = telem_presents when it was set. telem_rxlog = the last 8 PC
  * datagrams handled on the game thread: {presents, kind | sub << 8 | length << 16, payload bytes 5..12}. Writes only:
  * nothing reads them on the console. PC cmd 18 val 'HANG' = a deliberate game-thread hang (interrupts on, PASSIVE_LEVEL,
- * DPCs run: eping answers, presents frozen) for the escalation experiment (agent GUARD 'E' 'X' relaunch). */
+ * DPCs run: eping answers, presents frozen) for the escalation experiment (it was the agent GUARD 'E' 'X' relaunch, removed in #634 S9). */
 #define TW_TICK   1u                      /* telem_net_tick, before the PC's datagrams */
 #define TW_POLL   2u                      /* tl_poll between datagrams */
 #define TW_RX     0x100u                  /* | kind: handling one PC datagram (TW_RX | 'Z' = a directory listing ...) */
@@ -178,17 +178,17 @@ u32 telem_presents;                       /* telem_net_tick calls (every Present
 #define TW_BURST  5u
 #define TW_HANG   0xDEADu                 /* the deliberate hang (cmd 18) */
 u32 telem_where, telem_where_p, telem_rxlog[8][4], telem_rxlog_i;
-u8 telem_hang_req;                        /* cmd 18 (global: emu_telem reads it) */
+u8 telem_hang_req;                        /* the old PC cmd 18 (global: xbx sets it by symbol) */
 u32 telem_bugcheck_req;                   /* T1 : poke 'BUGC' = KeBugCheckEx, 'IRQL' = bad read at DISPATCH (next Present) */
 u32 telem_fatal_n;                        /* cold_boot_handler calls seen in a fatal context (emu tests read it) */
 static void tl_at(u32 w) { telem_where = w; telem_where_p = telem_presents; }
-u8  telem_rec_on, telem_play_on;          /* PC commands 8 / 9 and hw.py / symbol pokes (the BACK+LEFT / BACK+RIGHT pad toggles went in , the last pad combos in 077) */
+u8  telem_rec_on, telem_play_on;          /* symbol pokes (xbx poke; the old PC commands 8 / 9 went in #634 S9) (the BACK+LEFT / BACK+RIGHT pad toggles went in , the last pad combos in 077) */
 u32 telem_rec_n, telem_play_idx, telem_play_n, telem_rec_no = 0xFFFFFFFFu, telem_rec_err;
 char telem_play_file[48];                 /* PC 'Y': file to play ('' = the last recording) */
 u8  telem_play_req;
 /* virtual pads on ports 0-3 (docs/modules/dev.md). mask bit p = a fake pad may fill port p
  * (a real pad in it wins), excl bit p (with mask) = the real pad of p is ignored too, want = asm-side scratch (tl_xgdc
- * -> tl_xopen: the next open of p is the fake). inj[p] = the PC-input mailbox of port p, written with hw.py `poke`
+ * -> tl_xopen: the next open of p is the fake). inj[p] = the PC-input mailbox of port p, written with `xbx poke`
  * (one 20-byte write: the game thread runs both the poke and input_update): this gamepad state for the next n reads. */
 struct tl_vp_inj { u16 n; u8 pad[18]; };
 struct tl_vp { u8 mask, excl, want, rsv; struct tl_vp_inj inj[4]; };
@@ -203,7 +203,7 @@ static u32 tl_client_age, tl_client_ticks, tl_client_seen_this_capture;
 #define TL_VP_WD_US 120000000u            /* no packet from the PC for 120 s -> every virtual pad / press cleared */
 static u32 tl_vp_age;
 #define TL_RXN 1536
-static u8 *tl_rx;                         /* receive buffer (title heap: uploads carry 1 KB chunks) */
+static u8 *tl_rx;                         /* receive buffer (title heap; 1 KB, the old upload chunk size) */
 static struct tl_batch tl_cur;            /* batch being filled */
 static struct tl_batch *tl_ring;
 static u32 tl_bseq, tl_fseq, tl_wait_prev, tl_gov_win_prev;
@@ -255,7 +255,7 @@ static s32 tl_raw_send(const void *b, u32 n)
     telem_tx_raw++; if (telem_pc_mac_ok) telem_tx_uni++; else telem_tx_bc++;
     return (s32)n;
 }
-/* replies (pong, peek, upload acks) */
+/* replies (the H hello / P ping answer; the peek and upload replies went in #634 S9) */
 static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to)
 {
     (void)to;
@@ -318,23 +318,24 @@ static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to);
 /* ---- Code poke. The stock image's code is read-only: .text VA 0x11000..0x180E40 (XBE flags 0x16 = executable, not writable) and
  * XNET..BINK32M 0x1AF3E0..0x1CF4E0 (re/names.tsv xbe_text_section / xbe_xnet_section); a plain store into it faults (CR0.WP is set).
  * So do the read-only data sections .rdata 0x1D6620..0x1F1250 and DOLBY 0x3A5FA0..0x3ACD38 (flags 0x6; xbe_rdata_section /
- * xbe_dolby_section): a plain 'W' refuses all four (tl_ro).
+ * xbe_dolby_section): a plain poke refuses all four (tl_ro; xl.c).
  * Like the mod's own patches (10_core_hooks.asm install_mem_handler_patch, tl_kbc_patch below): interrupts off, CR0.WP (bit 16) cleared
  * around the store, CR0 and EFLAGS back. Never faults: out of range or a page MmIsAddressValid refuses = an error status, nothing written.
- * 'K' u32 addr, u32 len (1..51), bytes -> 'k' u32 addr, u8 status, bytes read back (empty unless the write was made). status 0 ok,
- * 1 outside [TL_CODE_LO, TL_CODE_HI) (the image below .data), 2 page not present, 3 bad length, 4 read-back differs. */
+ * The writer is xl op 5 (xl_op_cpoke, xl.c; it replaced the telem 'K' command and tl_codepoke, removed in #634 S9): u32 addr, u16 len (1..64),
+ * bytes -> status 0 ok, 1 outside [TL_CODE_LO, TL_CODE_HI) (the image below .data), 2 page not present, 3 bad length, 4 read-back differs,
+ * 5 the xl hook site, 6 xl's own memory. */
 #define TL_CODE_LO 0x10000u
 #define TL_CODE_HI 0x1F1260u
 #define TL_TEXT_LO 0x11000u
 #define TL_TEXT_HI 0x180E40u
-#define TL_LIB_LO 0x1AF3E0u                  /* XNET + BINK* sections: executable, not writable either (the PC's CODE_RANGES in tools/hw.py) */
+#define TL_LIB_LO 0x1AF3E0u                  /* XNET + BINK* sections: executable, not writable either (the image ranges xbx knows from the xl hello) */
 #define TL_LIB_HI 0x1CF4E0u
 #define TL_RDATA_LO 0x1D6620u                /* .rdata and DOLBY: read-only data (flags 0x6) */
 #define TL_RDATA_HI 0x1F1250u
 #define TL_DOLBY_LO 0x3A5FA0u
 #define TL_DOLBY_HI 0x3ACD38u
 static u32 tl_overlaps(u32 a, u32 l, u32 lo, u32 hi) { return l && a < hi && (a >= lo || l > lo - a); }   /* [a, a + l) meets [lo, hi), no u32 wrap */
-static u32 tl_ro(u32 a, u32 l)                /* [a, a + l) touches a read-only section of the image (the PC's CODE_RANGES in tools/hw.py) */
+static u32 tl_ro(u32 a, u32 l)                /* [a, a + l) touches a read-only section of the image (the xl hello reports the same ranges to xbx) */
 {
     return tl_overlaps(a, l, TL_TEXT_LO, TL_TEXT_HI) || tl_overlaps(a, l, TL_LIB_LO, TL_LIB_HI) ||
            tl_overlaps(a, l, TL_RDATA_LO, TL_RDATA_HI) || tl_overlaps(a, l, TL_DOLBY_LO, TL_DOLBY_HI);
@@ -650,8 +651,8 @@ static void tl_pong(struct ws_sockaddr_in *to)
 /* ---- : FATAL TRAP REPORT. Every flavour traps HalReturnToFirmware (10_core_hooks.asm cold_boot_handler:
  * SMBus LED, then PCI reset). A kernel bugcheck ends in HalReturnToFirmware(HalFatalErrorRebootRoutine) with interrupts off /
  * IRQL HIGH, where the SMBus write can never complete: a silent hard lock with the last image on screen (the signature).
- * In telem the trap now calls this first: in a fatal context (routine not 1 / 2, IF clear or IRQL >= DISPATCH) it sends a text
- * report to the PC as a crash report ('K', saved as telemetry/crash_*.txt) and returns 1 = skip the SMBus write, so the asm does
+ * In telem the trap now calls this first: in a fatal context (routine not 1 / 2, IF clear or IRQL >= DISPATCH) it writes a text
+ * report to D:\crash.log (the push to the PC as a 'K' packet went in #634 S9; `xbx crash pull` reads it) and returns 1 = skip the SMBus write, so the asm does
  * the PCI reset at once (cold boot to the dashboard instead of a lock). Nothing here raises IRQL, waits, allocates or uses
  * SSE / MMX (CR0.TS / the FPU state are unknown in a bugcheck); the TX queue is drained by calling XNet's TX DPC directly. */
 /* #261 (#166 slice 3): this block (the bugcheck record, the KeBugCheckEx / KeBugCheck patch, the fatal trap report) is in EVERY telem-set build
@@ -954,8 +955,8 @@ static void tl_kbc_tick(void)
 
 /* every Present (asm telem_file_tick): the network runs in menus and loads too, not only in a level */
 /* SURVIVABILITY: relaunch this same .xbe without anyone at the console.
- *  - crash (70_crash.asm): after the report went to the PC -> quick reboot into ourselves (no dashboard);
- *  - hang (game thread stuck, XNet's DPC alive): PC 'E' 'X' -> the same from the DPC.
+ *  - crash (70_crash.asm): after the report was written to crash.log -> quick reboot into ourselves (no dashboard);
+ *  - hang (game thread stuck, XNet's DPC alive): the watchdog ISR -> the same (the PC 'E' 'X' trigger went in #634 S9).
  * The launch page (LaunchDataPage format: u32 type, path 'dir;name' at +8) is built once ahead of time (persistent
  * contiguous page): at crash / DPC time only the kernel pointer is set (no allocation at a bad moment).
  * Not after < 1200 Presents since boot (no reboot loop when it crashes right away). */
@@ -970,7 +971,7 @@ u32 telem_relaunch_arm(void)
     if (!telem_autorecover || !tl_self_ldp || telem_presents < 1200u || !telem_kexec_addr) return 0;
     *(u8 **)kx_export(164) = tl_self_ldp;
     telem_relaunches++;
-    hg_crashed();                                                    /* #150: the boot guard's crash mark (only at PASSIVE: the crash catcher; the 'E' 'X' DPC cannot write a file) */
+    hg_crashed();                                                    /* #150: the boot guard's crash mark (only at PASSIVE: the crash catcher; the old 'E' 'X' DPC path could not write a file) */
     return 1;
 }
 
@@ -1055,7 +1056,7 @@ void cbsp_selftest(u32 n)
 #include "hl315.c"                      /* #315: hot-loop regions + rotating P6 event pairs of the culler and the GEAA passes (hl_cmd / hl_run pokes) */
 #endif
 void burst_frame(void);                   /* burst.c : frame burst, after every Present */
-void ss_poll(void);                       /* shotfs.c : hw.py `shots prune` mailbox, after every Present */
+void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
 #ifdef FLIGHTREC
 void t163_tick(void);                     /* trap163.c */

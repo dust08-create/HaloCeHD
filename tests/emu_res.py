@@ -50,7 +50,7 @@ class Emu:
             else:
                 for x in range(a - 1, a + len(d)): s.vt_c.pop(x, None)
             return _mw(a, d, *r)
-        mu.mem_write = mem_write                          # suites that patch code (emu_telem: RDTSC -> INT 0x80) just use mu.mem_write
+        mu.mem_write = mem_write                          # suites that patch code (the old emu_telem: RDTSC -> INT 0x80) just use mu.mem_write
         # task 046: hk runs in Python only where it acts (tests/uc_native.py: the instruction count and the address / byte
         # tests are done in C): a stub address (s.stubs, a dict the filter follows), a 2-byte RDTSC anywhere, or MOV from /
         # to CR0 / CLI / STI in the mod's first 64 KB. s.vt_n is the filter's instruction count (counted before hk runs).

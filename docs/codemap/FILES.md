@@ -52,13 +52,13 @@
   f_open, f_write, f_read, f_close, gpu_idle, dbg_present_tick, pad_held_mask, shot_combo_mask, shot_opt_saved, input_update_hook, cap_build_text, take_screenshot, shot_fail, cap_line, ini_fail, occ_dump_write, shot_gpu_copy, put_dec4_a, put_hex8_a, ini_save, ini_load, ini_extra_load, ini_num_key, str_copy, put_dec_a, put_dec_w, put_str_w, dev_boot
 - `src/asm/61_stats.asm` (226 lines): ---------------------------------------------------------------------------
   stats_tick, mem_query, stats_build, dbg_draw_overlay
-- `src/asm/70_crash.asm` (578 lines): PART 5  CRASH LOG
+- `src/asm/70_crash.asm` (558 lines): PART 5  CRASH LOG
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end
 - `src/crash_rel.c` (77 lines): crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
   rc_outb, rc_inb, rc_inw, rc_reset, rc_patch, rc_export, rc_arm, rc_test_frame
-- `src/dev/62_telem.asm` (1244 lines): ---------------------------------------------------------------------------
+- `src/dev/62_telem.asm` (1209 lines): ---------------------------------------------------------------------------
   telem_boot, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
@@ -104,10 +104,18 @@
   sc_call, sc_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1613 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
-  tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rm, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
+- `src/dev/telem.c` (1252 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+  tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_poll, tl_readable, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene_do, tl_pong, fr_kimport, tl_fhex, tl_fstr, tl_stack_lim, tl_fcapture, tl_freport, telem_fatal_trap, tl_crc, tl_fsave ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
+- `src/dev/xl/xl.c` (430 lines): xl.c - #626 (parent #624 S2): the console side of the new PC link `xl`, UDP port 7721, beside telem.c (port 7720 stays as it is).
+  xl_cpy, xl_us, xl_readable, xl_sum, xl_udpsum, xl_frame, xl_send, xl_arp, xl_op_hello, xl_op_status, xl_op_peek, xl_guard, xl_op_poke, xl_op_cpoke, xl_find, xl_handle, xl_rx, xl_ipin, xl_install, xl_tick, xl_tick
+- `src/dev/xl/xq.c` (490 lines): xq.c - #631 (parent #624 S6): the xl frame queue, pad injection, framebuffer grab, scene / map load. #included by xl.c (after xw.c, inside its general-regs-only region),
+  xq_ms, xq_result, xq_time, xq_status, xq_cwrite, xq_att_site, xq_attract, xq_pad, xq_holds, xq_poke, xq_idle, xq_grab, xq_map_eq, xq_map_ready, xq_name_ok, xq_done, xq_job_step, xq_op_launch, xq_launch_now, xq_tick, xq_op_queue, xq_op_qstat, xq_op_gblk
+- `src/dev/xl/xs.c` (208 lines): xs.c - #633 (parent #624 S8): the xl stream registry. #included by xl.c after xq.c (inside its general-regs-only region), TELEM builds only.
+  xs_len, xs_recsz, xs_nf, xs_fld, xl_op_sinfo, xs_ring, xl_op_spull
+- `src/dev/xl/xw.c` (870 lines): xw.c - #629 (parent #624 S4): the xl worker thread and the bulk path. #included by xl.c (inside its general-regs-only region), TELEM builds only.
+  xw_job_hdr, xw_op_job, xw_op_poll, xw_op_jend, xw_op_getreq, xw_op_putdata, xw_op_putsync, xw_busy, xw_crc, xw_wait, xw_core, xw_gate, xw_gst, xw_open, xw_close, xw_setinfo, xw_unlink, xw_io, xw_flush, xw_size, xw_rename_over, xw_qdir, xw_free, xw_dircount, xw_path, xw_wpath, xw_pathc, xw_lc, xw_has, xw_prot, xw_dirl, xw_eq, xw_mkdirs, xw_arg, xw_ls, xw_rm, xw_df, xw_hash, xw_room, xw_copy ...
 - `src/fb_pool.c` (97 lines): fb_pool.c - the frame-buffer pool (memory module; #included by occ.c after gpu_ctx.c). Ported from 51_fb_pool.asm (#397, D-arch-118).
   fb_pool_init, fb_pool_alloc, fb_pool_free
 - `src/fctx.c` (66 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
@@ -266,18 +274,12 @@
   check, exports, place, Bus, run
 - `tests/emu_res.py` (1199 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
-- `tests/emu_telem.py` (1236 lines): !/usr/bin/env python3
-  _virt_tsc, _intr, check, _occ, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub ...
-- `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3
-  check, csum, imp, send, parse, rx
 - `tests/fatx_sim.py` (219 lines): fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (a helper of
   Sparse, Fatx
 - `tests/pf_ids.py` (45 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid, legacy, gt_block
 - `tests/uc_native.py` (449 lines): !/usr/bin/env python3
   _RuleT, _FilterT, _owned_private, private_dir, _compilers, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
-- `tools/agent_cmd.py` (75 lines): !/usr/bin/env python3
-  val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
 - `tools/build.py` (23 lines): !/usr/bin/env python3
@@ -286,8 +288,6 @@
   git, hexint, parse, from_manifest, run_build, seed_target, tree_bytes, clean_snapshot, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (21 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build
-- `tools/capture_cap.py` (222 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
-  _read_json, load_caps, running_outdirs, _recent, _is_link, _root_ok, _under, prune, enforce, agent_log_writer, running_jobs
 - `tools/check_isa.py` (77 lines): !/usr/bin/env python3
   not_p3
 - `tools/cpu_slots.py` (143 lines): !/usr/bin/env python3
@@ -296,20 +296,14 @@
   read_reports, load_symbols, symbolize, _order_bc, parse_hang, render_hang, render_report, main, save_reports
 - `tools/decision.py` (74 lines): Prints the issue and comment lines that state one owner decision (#498), for reviewers.
   pattern, find, fetch, main
-- `tools/deploy_safety.py` (127 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
-  git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, parse_boot_flg, known_bad_problem, default_build_problem
+- `tools/deploy_safety.py` (10 lines): deploy_safety.py - what is left of the old PC-side deploy checks (#72): `win_flags`, the creationflags every PC-side subprocess spawn
+  win_flags
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records
 - `tools/fr_view.py` (110 lines): !/usr/bin/env python3
   decode, report, main
-- `tools/gate_sweep.py` (152 lines): Orphan sweep for gate processes (#455).
-  base, is_target, chain, scopes, in_scope, is_orphan, orphans, stale_dirs, process_list, kill, sweep, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (6382 lines): !/usr/bin/env python3
-  _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, agent_dir_check, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec ...
-- `tools/hw_bridge.py` (744 lines): !/usr/bin/env python3
-  git_err, check_ref, scan_agent_calls, _command_consts, agent_calls, live_commands, missing_commands, _rm_readonly, now, read, write, Bridge, handler, main
 - `tools/occ_proxy.py` (520 lines): !/usr/bin/env python3
   shader_opaque, dec_normal, load_models, node_surfaces, odd_edges, tri_box_overlap, ray_hits, fib_dirs, solid_voxels, best_box, frames, verify_box, build, box_tris, zbuf, coverage, _quad, box_mesh, synthetic, run_set, main
 - `tools/occ_view.py` (72 lines): !/usr/bin/env python3
@@ -320,29 +314,13 @@
   head, write, clang, hosttest, main
 - `tools/packet_runner.py` (295 lines): !/usr/bin/env python3
   sh, git, parse_reply, apply_reply, numbered, build_prompt, ask, tail, run_packet, packets, status_of, main
-- `tools/pngio.py` (126 lines): pngio.py - stdlib-only BMP / PNG helpers for screenshots and capture frames (task #60, D-proc-80).
-  decode_bmp, _chunk, encode_png, decode_png, read_rgb, shot_to_png
 - `tools/prof_attr.py` (119 lines): !/usr/bin/env python3
   load_xbe, func_starts, main
-- `tools/prof_run.py` (65 lines): !/usr/bin/env python3
-  S, agent, peek, r32, w32, state, main
 - `tools/seam_count.py` (431 lines): !/usr/bin/env python3
   Blob, bsp_entries, shader_info, parse_bsp, partition, build_model, sizes, count_bsp, scripts, triggers, mapres, fmt, graph, summarize
 - `tools/seam_gen.py` (102 lines): !/usr/bin/env python3
   vsh, p1_words, carr, generate
-- `tools/seam_slog.py` (19 lines): !/usr/bin/env python3
-
-- `tools/soak.py` (302 lines): !/usr/bin/env python3
-  parser, Runner, main
-- `tools/sup_lock.py` (74 lines): sup_lock.py - supervisor lock with ownership and heartbeat (#444). The lock file holds "pid token" (token = random, unique per
-  new_token, pid_alive, read_lock, _now, lock_held, write_lock, owns, release, acquire, Beat
 - `tools/sysutil.py` (205 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
   lock_nb, lock_wait, note_path, read_note, write_note, _table, parent_of, alive, ancestors, descendants, kill_tree, new_group_kwargs, kill_group, tool, link_file, python
-- `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
-  parse, pct, summary, dump_windows, dump_events, jsummary, csv
-- `tools/watchdog_rule.py` (63 lines): watchdog_rule.py - when the supervisor kills a running agent (#453). Pure: time and the status.json content are passed in.
-  beat_age, Watch, state_dir, state_path, heartbeat_path, read_busy
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1759 lines): !/usr/bin/env python3
-  ppath, load_cfg, log, ip_bytes, local_ipv4s, link_local, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, rm_refusal, dir_all, c_rm, c_restart, c_reload_config, tick ...
