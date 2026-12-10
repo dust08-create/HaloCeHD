@@ -114,60 +114,6 @@ dw_kick_hook:
     push    ecx                               ; displaced
     mov     eax, [0x18F178]                   ; displaced
     jmp     0x188186
-; #698: the DSOUND page-pool canary (src/dw/dw_pool.c). Dev / playtest only (release: no patch, no bytes).
-; dw_pool_hook: JMP at the entry of dsound_pool_alloc_range 0x19B603 (ECX = the pool object; stock bytes 55 8B EC 51 51 = push ebp; mov ebp,esp; push ecx; push ecx). Every register and EFLAGS kept.
-dw_pool_hook:
-    pushfd
-    pushad
-    cld
-    push    ecx
-    call    OCC_dw_pc_chk
-    add     esp, 4
-    popad
-    popfd
-    push    ebp                               ; displaced
-    mov     ebp, esp                          ; displaced
-    push    ecx                               ; displaced
-    push    ecx                               ; displaced
-    jmp     0x19B608
-; dw_zalloc_hook: JMP at the entry of dsound_contig_alloc_zero 0x19A696 (stock bytes 55 8B EC 53 FF 75 10 = push ebp; mov ebp,esp; push ebx; push [ebp+0x10]). The return address is swapped for
-; dw_zalloc_back so the result (EAX) can be listed; the stack is left exactly as the callee leaves it (cdecl or stdcall alike), the original return runs from dw_zalloc_back. The swap keeps the caller in
-; globals, so it is only done before the first Present (boot, one thread: a thread switch inside the callee with a second entry would overwrite dwz_ret); after it the displaced instructions run plainly.
-dw_zalloc_hook:
-    cmp     dword [OCC_hg_beat], 0
-    jne     .plain
-    push    eax
-    mov     eax, [esp+4]                      ; caller
-    mov     [dwz_ret], eax
-    mov     eax, [esp+8]                      ; arg 1: the byte count
-    mov     [dwz_size], eax
-    mov     eax, [esp+20]                     ; arg 4: the copy source (0 = zero fill)
-    mov     [dwz_src], eax
-    mov     dword [esp+4], dw_zalloc_back
-    pop     eax
-.plain:
-    push    ebp                               ; displaced
-    mov     ebp, esp                          ; displaced
-    push    ebx                               ; displaced
-    push    dword [ebp+0x10]                  ; displaced
-    jmp     0x19A69D
-dw_zalloc_back:
-    pushfd
-    pushad
-    cld
-    push    dword [dwz_ret]
-    push    dword [dwz_src]
-    push    dword [dwz_size]
-    push    eax
-    call    OCC_dw_pc_zrec
-    add     esp, 16
-    popad
-    popfd
-    jmp     dword [dwz_ret]
-ALIGN 4
-dwz_ret:     dd 0
-dwz_size:    dd 0
-dwz_src:     dd 0
 %endif
 ALIGN 4
 g_gw_w3:     dd 0                             ; TSC in Present's frames-in-flight spin (cumulative)
