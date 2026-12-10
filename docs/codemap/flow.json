@@ -41,7 +41,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 376,
+              "line": 384,
               "text": "PATCH_D32 CREATEDEVICE_CALL + 1, D3D_CREATEDEVICE - (CREATEDEVICE_CALL + 5), createdevice_hook - (CREATEDEVICE_CALL + 5)"
             }
           ]
@@ -309,7 +309,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 253,
+              "line": 261,
               "text": "PATCH_D32 0x05B152, 0x054430 - (0x05B151 + 5), shd_t_walk - (0x05B151 + 5)     ; owner shadows"
             }
           ]
@@ -328,7 +328,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 254,
+              "line": 262,
               "text": "PATCH_D32 0x06AB71, 0x06A630 - (0x06AB70 + 5), shd_t_blur - (0x06AB70 + 5)     ; owner shadows"
             }
           ]
@@ -347,7 +347,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 256,
+              "line": 264,
               "text": "PATCH_D32 0x06AB79, 3, shd_t_texsel - (0x06AB78 + 5)                            ; owner shadows: CALL shd_t_texsel"
             }
           ]
@@ -366,7 +366,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 257,
+              "line": 265,
               "text": "PATCH_D32 0x06B04C, 0x07A3D0 - (0x06B04B + 5), shd_t_rdraw - (0x06B04B + 5)     ; owner shadows, next culler (o3_sub)"
             }
           ]
@@ -786,7 +786,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 336,
+              "line": 344,
               "text": "PATCH_D32 0x06C461, 0x83042444, scope_wrap - (0x06C460 + 5)"
             }
           ]
@@ -800,12 +800,12 @@
           "evidence": [
             {
               "file": "src/asm/10_core_hooks.asm",
-              "line": 1143,
+              "line": 1283,
               "text": "hud_draw_hook:"
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 375,
+              "line": 383,
               "text": "PATCH_D32 HUD_DRAW_CALL + 1, HUD_DRAW - (HUD_DRAW_CALL + 5), hud_draw_hook - (HUD_DRAW_CALL + 5)"
             }
           ]
@@ -868,7 +868,7 @@
           "evidence": [
             {
               "file": "src/dev/telem.c",
-              "line": 1183,
+              "line": 902,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)"
             }
           ]
@@ -882,7 +882,7 @@
           "evidence": [
             {
               "file": "src/playtest/playtest.c",
-              "line": 26,
+              "line": 22,
               "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)"
             }
           ]
@@ -896,7 +896,7 @@
           "evidence": [
             {
               "file": "src/dev/hang.c",
-              "line": 387,
+              "line": 280,
               "text": "void __attribute__((used)) hg_sec(void)"
             }
           ]
@@ -910,7 +910,7 @@
           "evidence": [
             {
               "file": "src/dev/fr.c",
-              "line": 67,
+              "line": 69,
               "text": "void fr_frame(void)"
             }
           ]
