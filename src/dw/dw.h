@@ -351,7 +351,6 @@ extern u32 dw_drill;                                      /* poke: a drill class
 #define DW_D_DF         6u               /* cli, ESP = 0x10, int3: a double fault (IDT[8]); needs the owner's GO */
 #define DW_D_WRITE      7u               /* KeBugCheckEx at the first frame that sees the drive's bus-master DMA active (poke before an `xbx put`: S3 #672 drill) */
 #define DW_D_DVDSEL     8u               /* S3 #672: select the DVD (slave, 0xB0) on the IDE channel, then KeBugCheckEx: proves the quiesce re-selects the HDD */
-#define DW_D_GPU        10u              /* #726: DISPATCH_LEVEL, PGRAPH FIFO off, jmp the stock int3 0x18A760 (D3D's PGRAPH-error fatal): must come back by the SMC reset */
 #define DW_D_HALT       9u               /* #675: jmp halt_spin (the spin that replaced the reset tails' hlt), IF on: `xbx poke halt_cell=u32:1` ends it with the SMC reset */
 /* S13 (#682, dw_input.c): the controller input log and the dev replay */
 void dwi_pad(u8 *state, u32 port);                        /* the XInputGetState hook: record the pad the game saw (port 0); in replay overwrite it */

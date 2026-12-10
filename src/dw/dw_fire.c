@@ -38,7 +38,6 @@ static u8 dw_inb(u32 p) { u8 v; __asm__ volatile("inb %w1,%0" : "=a"(v) : "Nd"(p
  * Every wait is bounded by DW_Q_*_LIM (a missing or dead drive reads 0xFF: it ends at the bound), so this can never hold the reset. #668 probe 7: idle 0.08 / 10.3 ms, flush 0.09 ms.
  * A second entry (a fault inside this routine comes back through the nested path) skips it and keeps the first attempt's evidence. No SIMD: polled port I/O. */
 static u32 dw_qtried;
-static u32 dw_gpuf;                                         /* #726: this fire is D3D's PGRAPH-error int3 (KeBugCheckEx 0x1E, breakpoint, inside q_d3d_service_pgraph 0x18A630..0x18A79F): dw_leave skips the quick reboot */
 static u32 dw_hs_ok;                                         /* S4 (#673): this fire sealed a record, so dw_leave hashes and stashes (a dropped fire must not overwrite the first record's hash table) */
 static void dw_hs(u32 *w);                                   /* dw_dump.c */
 static u32 dw_qwait(u32 lim, u32 *a)                         /* alternate status until BSY and DRQ are clear (or the bound): 1 = idle */
@@ -92,8 +91,7 @@ static void __attribute__((noreturn)) dw_leave(u32 *w, u32 allow_kexec)
     w[DW_C_STAGE / 4u] = DW_STG_LEAVE;
     if (dw_isdf) { dw_isdf = 0; dw_df_tr(); }                /* a double fault: TR back on the interrupted task before the restart (#671) */
 #ifdef TELEM
-    /* #726: after a GPU fatal HalReturnToFirmware(2) runs D3D's shutdown notification (0x18B498): its drain waits on PFIFO/PGRAPH idle with the FIFO off and the error never acked, and re-enters the int3 at 0x18A760 (the kernel's own bugcheck, our hook is already out): a silent console. Straight to the SMC reset. */
-    if (allow_kexec && !dw_gpuf && telem_autorecover && tl_self_ldp && telem_kexec_addr && w[DW_C_STREAK / 4u] < DW_STREAK_MAX) {
+    if (allow_kexec && telem_autorecover && tl_self_ldp && telem_kexec_addr && w[DW_C_STREAK / 4u] < DW_STREAK_MAX) {
         w[DW_C_STAGE / 4u] = DW_STG_KEXEC; w[DW_C_HS_RESET / 4u] = 1u;
         *(u8 **)kx_export(164) = tl_self_ldp;                /* LaunchDataPage: our own xbe (prepared at Present 60, telem.c tl_self_prep) */
         telem_relaunches++;
@@ -123,14 +121,7 @@ void __attribute__((used)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32
     struct dw_rec *r = (struct dw_rec *)(b + DW_OFF_RECORD + DW_REC_HDR);
     const u32 *sp;
     u32 mode = dw_mode, dfc[12];
-    if (mode != 2u) {
-        dw_t0 = *(volatile u32 *)kx_export(156);
-        dw_gpuf = (cause == DW_CAUSE_KBCEX && p[0] == 0x1Eu && p[1] == 0x80000003u && p[2] - 0x18A630u < 0x170u)   /* the bugcheck the DPC's int3 ends in */
-               || (cause == DW_CAUSE_EXC && p[0] == 0x80000003u && p[1] - 0x18A630u < 0x170u);                  /* the same int3 seen by the exception filter (drill 10: t726pta2 C0117, stage 5 then a lock) */
-#ifdef TELEM
-        if (gown_fatal[23]) dw_gpuf = 1;                         /* any crash after D3D's PGRAPH error path ran this boot (memory only: gpu_own.c gown_dpc_hook): the GPU is in error, D3D's shutdown drain would hang */
-#endif
-    }
+    if (mode != 2u) dw_t0 = *(volatile u32 *)kx_export(156);
     if (mode == 1u ? dw_nest : dw_nest++) { w[DW_C_STAGE / 4u] = DW_STG_NESTED; dw_leave(w, 0); }
     w[DW_C_STAGE / 4u] = DW_STG_ENTER;
     if (mode != 2u && cause == DW_CAUSE_KBCEX && p[0] == 0x7Fu && p[1] == 8u) dw_isdf = 1;
@@ -280,8 +271,6 @@ static void __attribute__((noinline)) dw_drill_dvd(void) { __asm__ volatile("out
 static void __attribute__((noinline, noreturn)) dw_drill_spin(void) { for (;;) __asm__ volatile("" ::: "memory"); }
 static void __attribute__((noinline, noreturn)) dw_drill_dispatch(void) { ((u8 (__attribute__((fastcall)) *)(u8))*(u32 *)0x1D66B8)(2); for (;;) __asm__ volatile("" ::: "memory"); }   /* KfRaiseIrql(DISPATCH_LEVEL) through the image's import slot */
 static void __attribute__((noinline, noreturn)) dw_drill_held(void) { fx_busy = 1; for (;;) __asm__ volatile("" ::: "memory"); }
-/* drill 10 (#726): D3D's PGRAPH error state without a real error: DISPATCH_LEVEL, PGRAPH FIFO access off (NV2A 0x400720 = 0, what q_d3d_service_pgraph does first and the int3 path never undoes), then the stock int3 at 0x18A760 */
-static void __attribute__((noinline, noreturn)) dw_drill_gpu(void) { ((u8 (__attribute__((fastcall)) *)(u8))*(u32 *)0x1D66B8)(2); *(volatile u32 *)0xFD400720u = 0; __asm__ volatile("jmp *%0" :: "r"(0x18A760u) : "memory"); for (;;) ; }
 static void __attribute__((noinline, noreturn)) dw_drill_df(void) { __asm__ volatile("cli; movl $0x10, %%esp; int3" ::: "memory"); for (;;) ; }
 u32 dw_halt_addr;                                    /* asm install_cold_boot_handler: halt_spin (the spin that replaced the reset tails' hlt, #675) */
 static void __attribute__((noinline, noreturn)) dw_drill_halt(void) { __asm__ volatile("jmp *%0" :: "r"(dw_halt_addr) : "memory"); for (;;) ; }   /* drill 9: in halt_spin with interrupts as they are (on: xbx poke works, and the watchdog also ends it); the real tails have IF off, where only a CPU-independent writer (the EP, S5) can poke halt_cell */
@@ -311,7 +300,6 @@ void dw_tick(void)
     case DW_D_DISPATCH: dw_drill_dispatch();
     case DW_D_HELD: dw_drill_held();
     case DW_D_DF: dw_drill_df();
-    case DW_D_GPU: dw_drill_gpu();
     case DW_D_HALT: if (dw_halt_addr) dw_drill_halt(); break;
     default: break;
     }
