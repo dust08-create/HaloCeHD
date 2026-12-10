@@ -138,7 +138,7 @@ u8  telem_pc_mac[8];                      /* its MAC (ethernet source) */
 u8  telem_pc_mac_ok;
 u32 telem_tx_uni, telem_tx_bc;            /* datagrams sent unicast to the PC / broadcast (tl_ipout) */
 u8  telem_reboot_req, telem_shot_req;     /* PC cmd 5 / 6 -> asm telem_file_tick: cold reboot (-> dashboard) / screenshot */
-u8  telem_autorecover = 1;                /* PC cmd 15: relaunch ourselves after a crash (telem_relaunch_arm) */
+u8  telem_autorecover = 1;                /* PC cmd 15: relaunch ourselves after a crash (dw_leave, dw_fire.c) */
 u32 telem_kexec_addr;                     /* asm telem_boot: telem_kexec (restores HalReturnToFirmware, quick reboot) */
 u32 telem_relaunches;
 u32 telem_relaunch_arm(void);
@@ -681,13 +681,14 @@ static void tl_self_prep(void)
 {
     if (!tl_self_ldp) tl_self_ldp = fx_ldp(0, 0, 0);               /* fsx.c: "<dir>;<own name>" */
 }
-/* 1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off) */
+/* #674 review fix: the relaunch of the dw-off fallback only (ini dw=0 / arena refused: dw_exc returned 0, so crash_filter wrote D:\crash.log). With dw armed dw_exc never returns and dw_leave relaunches.
+ * 1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off). Loop breaker: not within 1200 Presents of boot. */
 u32 telem_relaunch_arm(void)
 {
     if (!telem_autorecover || !tl_self_ldp || telem_presents < 1200u || !telem_kexec_addr) return 0;
     *(u8 **)kx_export(164) = tl_self_ldp;
     telem_relaunches++;
-    hg_crashed();                                                    /* #150: the boot guard's crash mark (only at PASSIVE: the crash catcher; the old 'E' 'X' DPC path could not write a file) */
+    hg_crashed();                                                    /* #150: the boot guard's crash mark (PASSIVE only: the crash catcher) */
     return 1;
 }
 

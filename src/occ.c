@@ -388,10 +388,12 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module; before fr.c, which reads its allocation table) */
 #include "dw/dw_trace.c"                    /* #670 (#659 S1): the dw arena's trace rings (dev / playtest only; before fr.c, whose fr_enter / fr_exit feed the scope ring) */
 #include "dw/dw_arena.c"                    /* #670: the fixed 4 MB arena, its control block and the boot cost meter */
+#include "dw/dw_kpatch.c"                   /* #683 (#659 S14): the kernel patch module: every kernel write behind a signature, the originals in the arena, restored on exit (before dw_detect.c, whose arm / unhook call it) */
 #include "dw/dw_detect.c"                   /* #671 (#659 S2): the detectors armed from boot (KeBugCheck patch, exception, fatal HalReturnToFirmware, hang) */
 #include "dw/dw_pool.c"                     /* #698: the DSOUND page-pool canary (the two hooks of the boot crash at 0x19B633; dev / playtest only) */
 #include "dw/dw_fire.c"                     /* #671: the one fatal path: sealed record, quick reboot / SMC reset; the drills */
-#include "dw/dw_boot.c"                     /* #671: the next boot's report, crash ids, the rotated D:\crashes folders */
+#include "dw/dw_screen.c"                   /* #674 (#659 S5): the crash notice in the playtest overlay (before dw_boot.c, which arms it) */
+#include "dw/dw_boot.c"                   /* #671: the next boot's report, crash ids, the rotated D:\crashes folders */
 #include "dw/dw_dump.c"                     /* #673 (#659 S4): the page hash, the stash and the next boot's full RAM dump (dev builds) */
 #include "dw/dw_snap.c"                     /* #681 (#659 S12): the rolling scene snapshot on Z:, two fixed slots (the core_save hook + the per-frame drip) */
 #include "dw/dw_input.c"                    /* #682 (#659 S13): the controller input log and the dev replay (after dw_snap.c: it reads the restore state; hooked from telem_input / asm dw_xin, dw_frame, dw_snap_cs) */

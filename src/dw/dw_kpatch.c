@@ -1,0 +1,222 @@
+/* dw_kpatch.c - the kernel patch module (#659 slice S14, #683; plan #669, owner D-arch-188..190). TELEM and PLAYTEST builds only (release: none, D-arch-176).
+ * #included by occ.c after dw_arena.c and before dw_detect.c (dw_detect_arm / dw_unhook are thin callers of dw_kp_arm / dw_kp_restore).
+ *
+ * One table, one arm, one restore. Every patch of the kernel image is looked up and compared against a signature (bytes with wildcards) BEFORE a byte is written; a mismatch skips that
+ * patch and the arena says why (no write is ever made on a guess). Two kinds:
+ *   fixed VA  (P1, P2: the two `hlt` of the stop and reset tails, hlt -> nop so the CPU spins at a known site instead of halting): only on a kernel on the TESTED list (version words, PE
+ *             stamp, and the text hash once measured). An unknown kernel runs with these two off: reduced recovery (D-arch-189).
+ *   by export (P3: KeBugCheckEx 96 / KeBugCheck 95, the push/ret into dw_kbc_*; P4: HalReturnToFirmware 49, verified here, the push/ret itself is written by asm
+ *             install_cold_boot_handler, which skips when dw_kp_p4bad is set): the address comes from the export table, the signature is the routine's own prologue.
+ * The kernel's .text is NOT reloaded by a quick reboot (#669), so every write is undone by dw_kp_restore before any exit that is not a cold reset: dw_unhook (telem_kexec, bg_launch) and the
+ * ordinary / planned branches of cold_boot_handler (dw_hrtf_trap). Original bytes live in the dw arena (control block +0x800), which survives the restart, so a boot that finds our patch
+ * still in the kernel (an exit that never ran the restore) puts the arena's originals back first. After a restore the text hash is taken again and compared with the boot hash (taken
+ * before the first write): result in the arena (and the next boot's report), a restore that left the kernel different is visible.
+ * The hash: 32-bit FNV-1a over .text + KDCODE (VA 0x80010300 .. 0x800420C0), except the 4 bytes of the contiguous-memory limit constant (0x8002255F, widened by asm
+ * patch_mem_limit_signature before dw_boot and not undone here). Cold, once per boot and once per restore: scalar, SIMD: rejected (a dependent multiply chain; about 0.8 ms measured on the console, the arena's hash_cyc: the one figure).
+ * Signatures are instruction fragments (opcodes of the patched routine's first bytes), not kernel dumps (#152). A mismatch records only a hash of the bytes it saw and the first differing offset. */
+#if defined(TELEM) || defined(PLAYTEST)
+#pragma GCC push_options
+#pragma GCC optimize("Os,no-tree-vectorize")
+#define DWK_N        5u
+#define DWK_OFF      0x800u                                 /* the block in the arena's control block (the header crc and the S2..S4 words end below 0x340; the cold clear covers it) */
+#define DWK_MAGIC    0x3154504Bu                            /* 'K' 'P' 'T' '1' */
+#define DWK_W        0x100u                                 /* in a signature: any byte */
+#define DWK_HASH_LO  0x80010300u
+#define DWK_HASH_HI  0x800420C0u
+#define DWK_P6       0x8002255Fu                            /* the widened limit dword: left out of the hash */
+/* ent.state */
+#define DWK_S_NONE   0u
+#define DWK_S_APPLIED 1u                                    /* written by this module */
+#define DWK_S_MISMATCH 2u                                   /* signature differs: skipped */
+#define DWK_S_UNKNOWN  3u                                   /* fixed-VA patch on a kernel that is not on the tested list: skipped */
+#define DWK_S_VERIFIED 4u                                   /* signature matches, the write is made by asm (P4) */
+#define DWK_S_ABSENT   5u                                   /* export missing or outside the image: skipped */
+#define DWK_S_STALE    6u                                   /* the site already holds a push/ret this module did not record (an older build's hook): left alone */
+struct dwk_ent { u32 va, state, flags, seen_hash; u32 first_bad, pad; u8 orig[8]; };   /* 32 bytes; orig = the bytes the write replaced (chg_len <= 6) */
+struct dwk_blk {
+    u32 magic, ver, ts, kver0, kver1, kid;                  /* kid: index into dwk_tested, 0xFFFFFFFF = not on the list */
+    u32 hash0, hash_cyc, applied, skipped, stale, live;     /* hash0: text hash before the first write; masks of patch indices; live: bytes of ours are in the kernel now */
+    u32 r_hash, r_res, r_n, r_cyc;                          /* the last restore of this boot: hash after it, 1 equal to hash0 / 2 differs, count, cycles */
+    u32 p_res, p_hash, p_n, mod;                            /* the previous boot's last restore (copied at arm), and the kpmod mask in force */
+    struct dwk_ent e[DWK_N];
+};
+struct dwk_def {
+    u8 act, ord_or_fixed, nsig, chg_off, chg_len, val;       /* act 0 byte at chg_off = val, 1 push target; ret (6 bytes), 2 verify only (asm writes the same 6 bytes) */
+    u32 where;                                              /* VA (fixed) or export ordinal */
+    u16 sig[16];
+};
+static const struct dwk_def dwk_defs[DWK_N] = {
+    /* P1 stop tail: ret; cli; hlt; jmp -4. The hlt (0x8001A67D) becomes nop: a cli / nop / jmp spin. Covers the NMI task, the SEH stop and the HalReturnToFirmware(4) fall-through. */
+    { 0, 1, 5, 2, 1, 0x90, 0x8001A67Bu, { 0xC3, 0xFA, 0xF4, 0xEB, 0xFC } },
+    /* P2 reset tail: mov dx,0xCF9; mov al,0xE; out dx,al; cli; hlt; jmp -4. The hlt (0x8001A725) becomes nop. */
+    { 0, 1, 11, 8, 1, 0x90, 0x8001A71Du, { 0x66, 0xBA, 0xF9, 0x0C, 0xB0, 0x0E, 0xEE, 0xFA, 0xF4, 0xEB, 0xFC } },
+    /* P3a KeBugCheckEx (export 96): prologue, then the call to the lock helper and the two loads of the arguments. */
+    { 1, 0, 14, 0, 6, 0, 96, { 0x55, 0x8B, 0xEC, 0x53, 0x56, 0x57, 0xE8, DWK_W, DWK_W, DWK_W, DWK_W, 0x8B, 0x4D, 0x18 } },
+    /* P3b KeBugCheck (export 95): four pushes of zero, push [esp+0x14], call KeBugCheckEx, int3. */
+    { 1, 0, 16, 0, 6, 0, 95, { 0x33, 0xC0, 0x50, 0x50, 0x50, 0x50, 0xFF, 0x74, 0x24, 0x14, 0xE8, DWK_W, DWK_W, DWK_W, DWK_W, 0xCC } },
+    /* P4 HalReturnToFirmware (export 49): the prologue and the routine-2 compare. asm install_cold_boot_handler writes the push/ret. */
+    { 2, 0, 12, 0, 6, 0, 49, { 0x55, 0x8B, 0xEC, 0x53, 0x56, 0x8B, 0x75, 0x08, 0x83, 0xFE, 0x02, 0x74 } },   /* (read live, #683: push ebx; push esi; mov esi,[ebp+8]) */
+};
+/* the tested kernels (D-arch-189/190): version words as dw_fire records them (kver[0], kver[1]), the PE TimeDateStamp, the text hash (0 = not yet measured: not compared) */
+static const struct { u32 v0, v1, ts, hash; } dwk_tested[] = {
+    { 0x00000001u, 0x00871F48u, 0x693700D7u, 0xF6CE48F7u }, /* Cerbios 3.1.0 Beta, kernel 1.0.8008.135, built 2025-12-08 (the owner's console, #669) */
+};
+u32 dw_kp_mod;                                              /* ini kpmod=: a mask of patch indices whose signature is deliberately perturbed (the mismatch drill: the real compare runs against a pattern that cannot match) */
+u32 dw_kp_p4bad;                                            /* asm install_cold_boot_handler: nonzero = P4's signature did not match, do not write the trap */
+static u32 dwk_ts, dwk_kv0, dwk_kv1;
+
+static struct dwk_blk *dwk_b(void) { return (struct dwk_blk *)(dw_base + DWK_OFF); }
+static void dwk_wp(u32 on, u32 *sv)                         /* CR0.WP off (on = 0) saving cr0 + eflags in sv[0..1], back (on = 1); interrupts off while off */
+{
+    if (!on) {
+        __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(sv[1]), "=r"(sv[0]) :: "memory");
+        __asm__ volatile("movl %0, %%cr0" :: "r"(sv[0] & ~0x10000u) : "memory");
+    } else {
+        __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(sv[0]), "r"(sv[1]) : "memory", "cc");
+    }
+}
+static u32 dwk_in_img(u32 a, u32 n)                         /* [a, a+n) lies inside the kernel image (PE SizeOfImage) */
+{
+    const u8 *kb = (const u8 *)0x80010000u; u32 sz;
+    if (kb[0] != 'M' || kb[1] != 'Z') return 0;
+    sz = *(const u32 *)(kb + *(const u32 *)(kb + 0x3C) + 0x50u);
+    return a >= 0x80010000u && n <= sz && a - 0x80010000u <= sz - n;
+}
+static u32 dwk_hash(void)                                   /* the text hash (see the header); the P6 dword skipped */
+{
+    const u8 *p = (const u8 *)DWK_HASH_LO, *e = (const u8 *)DWK_HASH_HI; u32 h = 0x811C9DC5u;
+    if (!dwk_in_img(DWK_HASH_LO, DWK_HASH_HI - DWK_HASH_LO)) return 0;
+    for (; p < e; p++) { if ((u32)p - DWK_P6 < 4u) continue; h = (h ^ *p) * 0x01000193u; }
+    return h;
+}
+static u32 dwk_site(u32 i)                                  /* the patch site's address: the fixed VA, or the export's, 0 = not resolvable */
+{
+    const struct dwk_def *d = &dwk_defs[i]; u32 a;
+    if (d->ord_or_fixed) return d->where;
+    a = (u32)kx_export(d->where);
+    return a == 0x80010000u ? 0 : a;
+}
+/* is the patch's written state at f? (byte: the value; push/ret forms: 0x68, the target this module recorded in e->flags, 0xC3) */
+static u32 dwk_is_ours(const struct dwk_def *d, const struct dwk_ent *e, const u8 *f)
+{
+    if (d->act == 0) return f[d->chg_off] == d->val;
+    return f[0] == 0x68u && f[5] == 0xC3u && e->flags && *(const u32 *)(f + 1) == e->flags;
+}
+static u32 dwk_ident(u32 *ts, u32 *v0, u32 *v1)             /* the live kernel's PE stamp and version words; 0 = no PE at the base */
+{
+    const u8 *kb = (const u8 *)0x80010000u; const u16 *kv;
+    if (!dwk_in_img(0x80010000u, 0x1000u)) return 0;
+    *ts = *(const u32 *)(kb + *(const u32 *)(kb + 0x3C) + 8u);
+    *v0 = *v1 = 0;
+    kv = (const u16 *)kx_export(324);
+    if ((u32)kv != 0x80010000u && dwk_in_img((u32)kv, 8u)) { *v0 = (u32)kv[0] | (u32)kv[1] << 16; *v1 = (u32)kv[2] | (u32)kv[3] << 16; }
+    return 1;
+}
+static void dwk_put(u32 va, const u8 *src, u32 n)            /* n bytes into the kernel, WP off around the stores */
+{
+    u32 sv[2], j; u8 *f = (u8 *)va;
+    dwk_wp(0, sv);
+    for (j = 0; j < n; j++) f[j] = src[j];
+    dwk_wp(1, sv);
+}
+/* put the recorded originals back at every site that still holds our bytes. A site that does not (an earlier restore, a cold reset, someone else's code) is left alone.
+ * The arena survives an SMC reset, so a record may be older than the kernel: unless the arena's kernel id (PE stamp, version words) equals the live kernel's, the record is dropped
+ * without a write; a push/ret site is ours only when its target is the one recorded at the write. */
+static void dwk_undo(struct dwk_blk *k)
+{
+    u32 i, ts, v0, v1, same;
+    if (!k->live) return;
+    same = dwk_ident(&ts, &v0, &v1) && k->ts == ts && k->kver0 == v0 && k->kver1 == v1;
+    for (i = 0; i < DWK_N; i++) {
+        const struct dwk_def *d = &dwk_defs[i]; struct dwk_ent *e = &k->e[i]; u8 *f;
+        if (!(k->live & (1u << i)) || !e->va || !dwk_in_img(e->va, 16u)) continue;
+        f = (u8 *)e->va;
+        if (same && dwk_is_ours(d, e, f)) dwk_put(e->va + d->chg_off, e->orig, d->chg_len);
+        k->live &= ~(1u << i);
+    }
+}
+/* the signature compare: 0 = equal, else 1 + the first differing offset; *seen = a hash of the n bytes read */
+static u32 dwk_cmp(const struct dwk_def *d, const u8 *f, u32 pert, u32 *seen)
+{
+    u32 j, bad = 0, h = 0x811C9DC5u;
+    for (j = 0; j < d->nsig; j++) {
+        u32 x = d->sig[j]; h = (h ^ f[j]) * 0x01000193u;
+        if (j == 0 && pert) x ^= 1u;                         /* the drill: the first byte cannot match */
+        if (x != DWK_W && x != f[j] && !bad) bad = j + 1u;
+    }
+    *seen = h;
+    return bad;
+}
+
+void dw_kbc_ex_entry(void);
+void dw_kbc_entry(void);
+void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no reset address for the stop entries, so the two bugcheck patches are skipped (never half armed) */
+{
+    struct dwk_blk *k; u32 i, t0 = rdtsc32(), kid;
+    if (!dw_base) return;
+    k = dwk_b();
+    if (k->magic != DWK_MAGIC || k->ver != 1u) { u32 *z = (u32 *)k, n = sizeof *k / 4u; k->magic = 0; while (n--) *z++ = 0; k->ver = 1u; k->magic = DWK_MAGIC; }
+    k->p_res = k->r_res; k->p_hash = k->r_hash; k->p_n = k->r_n;                /* the previous boot's restore result, before this boot overwrites it */
+    k->r_res = 0; k->r_hash = 0; k->r_n = 0; k->r_cyc = 0; k->applied = k->skipped = k->stale = 0; k->mod = dw_kp_mod;
+    dw_kp_p4bad = 0;
+    dwk_undo(k);                                                                /* our bytes left in the kernel by an exit that never ran the restore: out first (the arena holds the originals) */
+    if (!dwk_in_img(0x80010000u, 0x1000u)) { k->kid = 0xFFFFFFFFu; dw_kbc_state |= 8u; return; }   /* not a PE at the kernel base: touch nothing */
+    dwk_ident(&dwk_ts, &dwk_kv0, &dwk_kv1);
+    k->ts = dwk_ts; k->kver0 = dwk_kv0; k->kver1 = dwk_kv1;
+    k->hash0 = dwk_hash();
+    for (kid = 0; kid < sizeof dwk_tested / sizeof dwk_tested[0]; kid++)
+        if (dwk_tested[kid].v0 == dwk_kv0 && dwk_tested[kid].v1 == dwk_kv1 && dwk_tested[kid].ts == dwk_ts && (!dwk_tested[kid].hash || dwk_tested[kid].hash == k->hash0)) break;
+    k->kid = kid < sizeof dwk_tested / sizeof dwk_tested[0] ? kid : 0xFFFFFFFFu;
+    for (i = 0; i < DWK_N; i++) {
+        const struct dwk_def *d = &dwk_defs[i]; struct dwk_ent *e = &k->e[i]; u32 a = dwk_site(i), bad, j;
+        e->va = a; e->state = DWK_S_NONE; e->first_bad = 0; e->seen_hash = 0; e->flags = 0;
+        if (d->ord_or_fixed && k->kid == 0xFFFFFFFFu) { e->state = DWK_S_UNKNOWN; k->skipped |= 1u << i; continue; }
+        if (!a || !dwk_in_img(a, d->nsig) || (d->act == 1 && !kbc_ok)) { e->state = DWK_S_ABSENT; k->skipped |= 1u << i; if (d->act == 2) dw_kp_p4bad = 1; continue; }
+        bad = dwk_cmp(d, (const u8 *)a, (dw_kp_mod >> i) & 1u, &e->seen_hash);
+        if (bad) {
+            e->first_bad = bad;
+            e->state = d->act != 0 && ((const u8 *)a)[0] == 0x68u && ((const u8 *)a)[5] == 0xC3u ? DWK_S_STALE : DWK_S_MISMATCH;
+            k->skipped |= 1u << i; if (e->state == DWK_S_STALE) k->stale |= 1u << i;
+            if (d->act == 2) dw_kp_p4bad = 1;
+            continue;
+        }
+        for (j = 0; j < 8u; j++) e->orig[j] = j < d->chg_len ? ((const u8 *)a)[d->chg_off + j] : 0;
+        if (d->act == 2) { e->state = DWK_S_VERIFIED; k->live |= 1u << i; continue; }   /* (live = asm will write it; the restore only acts on a site that holds the push/ret) */
+        if (d->act == 0) { dwk_put(a + d->chg_off, &d->val, 1u); }
+        else {
+            u32 t = i == 2u ? (u32)dw_kbc_ex_entry : (u32)dw_kbc_entry; u8 w[6];
+            w[0] = 0x68u; w[1] = (u8)t; w[2] = (u8)(t >> 8); w[3] = (u8)(t >> 16); w[4] = (u8)(t >> 24); w[5] = 0xC3u;
+            e->flags = t; dwk_put(a, w, 6u);                 /* the target is recorded first: the restore only takes a site whose push goes there */
+            dw_kbc_state |= 1u << (i - 2u);                 /* bit 0 KeBugCheckEx patched, 1 KeBugCheck patched (the report's kbc_hook, as before) */
+        }
+        e->state = DWK_S_APPLIED; k->applied |= 1u << i; k->live |= 1u << i;
+    }
+    if (k->skipped & 0x0Cu) dw_kbc_state |= 4u;         /* (kept: a stale / refused bugcheck hook shows in the same bit as before) */
+    dw_kbc_state = (dw_kbc_state & 0xFFu) | (k->applied & 0xFFu) << 8 | (k->skipped & 0xFFu) << 16 | (k->kid == 0xFFFFFFFFu ? 0x2000000u : 0x1000000u);
+    k->hash_cyc = rdtsc32() - t0;
+}
+
+/* asm install_cold_boot_handler, after it wrote the trap: the target it wrote goes into the arena record, so a later boot recognises the trap as ours (even one left by another build of this xbe) */
+void dw_kp_p4set(u32 target)
+{
+    struct dwk_blk *k;
+    if (!dw_base) return;
+    k = dwk_b();
+    if (k->magic == DWK_MAGIC && k->e[4].state == DWK_S_VERIFIED) k->e[4].flags = target;
+}
+
+/* before every exit that is not a cold reset into the BIOS-fresh kernel (see the header). Safe to call twice and with nothing armed. */
+void dw_kp_restore(void)
+{
+    struct dwk_blk *k; u32 t0;
+    if (!dw_base) return;
+    k = dwk_b();
+    if (k->magic != DWK_MAGIC || !k->live) return;
+    t0 = rdtsc32();
+    dwk_undo(k);
+    k->r_hash = dwk_hash(); k->r_res = k->r_hash == k->hash0 ? 1u : 2u; k->r_n++; k->r_cyc = rdtsc32() - t0;
+    dw_kbc_state &= ~3u;
+    __asm__ volatile("wbinvd" ::: "memory");               /* the result must reach RAM: the exit that follows is a reset (hardware, #683: without it the arena kept no result across the SMC reset) */
+}
+#pragma GCC pop_options
+#endif

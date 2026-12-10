@@ -268,6 +268,10 @@ install_cold_boot_handler:
 .saved:
     mov     dword [OCC_dw_halt_addr], halt_spin   ; #675: drill 9 (dw_fire.c) jumps here
 %endif
+%ifdef HANGG
+    cmp     dword [OCC_dw_kp_p4bad], 0            ; #683 (S14): dw_kpatch.c compared HalReturnToFirmware's prologue with its signature and it differs: no write (other kernels run without the trap)
+    jne     .skip_trap
+%endif
     pushfd
     cli
     mov     eax, cr0
@@ -281,6 +285,14 @@ install_cold_boot_handler:
     pop     eax
     mov     cr0, eax
     popfd
+%ifdef HANGG
+    call    occ_xsave                         ; #683: the arena record learns the target just written (the restore takes only a trap that goes there)
+    push    cold_boot_handler
+    call    OCC_dw_kp_p4set
+    add     esp, 4
+    call    occ_xrest
+%endif
+.skip_trap:
     pop     edi
     pop     eax
     ret
