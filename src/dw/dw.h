@@ -141,7 +141,7 @@
 #define DW_STASH_MAX    783u             /* pages the stash area holds */
 #define DW_STASH_MAGIC  0x48534D44u      /* 'D' 'M' 'S' 'H' */
 #define DW_PT_MAGIC     0x54504D44u      /* 'D' 'M' 'P' 'T' */
-#define DW_PT_MAXPT     73u
+#define DW_PT_MAXPT     73u              /* page tables the copy area holds */
 #define DW_HF_STASH_FULL 1u              /* DW_C_HS_FLAGS: the stash filled up */
 #define DW_HF_PT_FULL   2u               /* more than DW_PT_MAXPT page tables */
 #define DW_HF_SSE       4u               /* the hash ran as SSE (else the scalar twin) */

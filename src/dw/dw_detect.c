@@ -15,7 +15,7 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os")
 u32 dw_kbc_state, dw_exc_n, dw_fatal_n, dw_planned;
-u32 dw_df_site_on = 1;                                      /* poke: 0 = a double fault records no site (bisect switch of #671) */
+u32 dw_df_site_on = 1;                                      /* poke: 0 = a double fault records no site (bisect switch of #671), 2 = the site read faults on purpose (#675 drill) */
 static u32 dw_kfn[2];                                       /* the patched export addresses (0 = not patched) */
 static u8 dw_korig[2][6];                                   /* their original first 6 bytes */
 
@@ -42,9 +42,19 @@ static u32 dw_tss(const u32 *g, u32 lim, u32 sel)
     sel &= 0xFFFFu;
     if ((sel & 4u) || sel < 8u || (sel | 7u) > lim) return 0;
     d = g + (sel >> 3) * 2u;
-    if (!dw_pgok((u32)d) || ((d[1] >> 8) & 0x1Du) != 9u) return 0;
+    if (!dw_pgok((u32)d) || ((d[1] >> 8) & 0x1Du) != 9u || !(d[1] & 0x8000u)) return 0;   /* (#675: present bit: ltr / a task switch on a not-present descriptor raises #NP) */
     b = d[0] >> 16 | (d[1] & 0xFFu) << 16 | (d[1] & 0xFF000000u);
     return b && dw_pgok(b) && dw_pgok(b + 0x50u) ? b : 0;
+}
+/* the TSS selector of the IDT[8] task gate, 0 = IDT[8] is not a readable task gate. #675: the double fault code only acts when TR is this task (a KeBugCheckEx(0x7F, 8) from anywhere else
+ * would otherwise follow the backlink of a TSS that is not the DF task's: a stale one, or ltr onto the wrong descriptor) */
+static u32 dw_df_sel(void)
+{
+    struct { u16 lim; u32 base; } __attribute__((packed)) idt;
+    __asm__ volatile("sidt %0" : "=m"(idt));
+    if (!idt.base || idt.lim < 71u || !dw_pgok(idt.base + 64u) || !dw_pgok(idt.base + 68u)) return 0;
+    if (((((const u32 *)idt.base)[17] >> 8) & 0x1Fu) != 5u || !(((const u32 *)idt.base)[17] & 0x8000u)) return 0;   /* not a present task gate */
+    return (((const u32 *)idt.base)[16] >> 16) & 0xFFF8u;
 }
 /* a double fault (KeBugCheckEx(0x7F, 8) from the IDT[8] task gate's handler): the faulting task is the DF TSS's backlink; its saved registers are the site. c = 12 CONTEXT-order words. 1 = found */
 static void dw_dfs(u32 n) { if (dw_base) ((volatile u32 *)dw_base)[DW_C_STAGE / 4u] = DW_STG_DFSITE + n; }   /* where the site read is, for a reset in the middle of it */
@@ -55,12 +65,14 @@ static u32 dw_df_site(u32 *c)
     __asm__ volatile("sgdt %0; str %1" : "=m"(gdt), "=r"(tr));
     if (!gdt.base || !dw_pgok(gdt.base)) return 0;
     dw_dfs(1);
+    if (!dw_df_sel() || (tr & 0xFFF8u) != dw_df_sel()) return 0;                 /* TR is not the DF task: no site (#675) */
     cur = dw_tss((const u32 *)gdt.base, gdt.lim, tr);
     if (!cur) return 0;
     dw_dfs(2);
     prev = dw_tss((const u32 *)gdt.base, gdt.lim, *(const u32 *)cur);          /* the backlink (low 16 bits of the first dword) */
     if (!prev || prev == cur) return 0;
     dw_dfs(3);
+    if (dw_df_site_on == 2u) *(volatile u32 *)4 = *(volatile const u32 *)8;       /* drill (#675): a fault inside the site read, in the DF task: kernel #PF -> bugcheck -> nest guard -> reset, no triple fault */
     t = (const u32 *)prev;
     c[7] = t[8]; c[9] = t[9]; c[5] = t[10]; c[4] = t[11]; c[3] = t[12]; c[2] = t[13]; c[10] = t[14]; c[6] = t[15]; c[1] = t[16]; c[0] = t[17];
     c[8] = t[19] & 0xFFFFu; c[11] = t[20] & 0xFFFFu;
@@ -87,9 +99,10 @@ static void dw_df_tr(void)
     tr &= 0xFFFFu;
     if (!gdt.base || !dw_pgok(gdt.base)) return;
     g = (u32 *)gdt.base;
+    if (!dw_df_sel() || (tr & 0xFFF8u) != dw_df_sel()) return;                      /* TR is not the IDT[8] task: a KeBugCheckEx(0x7F, 8) from another context, leave TR alone (#675) */
     cur = dw_tss(g, gdt.lim, tr);
     if (!cur) return;
-    ps = *(const u32 *)cur & 0xFFFFu;                       /* the backlink: the task the double fault interrupted */
+    ps =*(const u32 *)cur & 0xFFFFu;                       /* the backlink: the task the double fault interrupted */
     if (ps == tr || !dw_tss(g, gdt.lim, ps)) return;
     dw_tr_to(g, ps, tr);
 }
