@@ -46,7 +46,7 @@ func gitIn(ctx context.Context, dir string, args ...string) ([]byte, error) {
 // Read returns the content of a path: the committed HEAD blob in gate mode, the file on disk in check mode.
 func (e *Env) Read(ctx context.Context, rel string) ([]byte, error) {
 	if e.Mode == ModeGate {
-		return e.Git(ctx, "show", "HEAD:"+rel)
+		return e.Git(ctx, "cat-file", "blob", "HEAD:"+rel)
 	}
 	return os.ReadFile(filepath.Join(e.Root, filepath.FromSlash(rel)))
 }
