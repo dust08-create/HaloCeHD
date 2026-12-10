@@ -118,7 +118,8 @@ static u32 dwk_scan_range(const struct dwk_def *d, u32 pert, const u8 *lo, const
     }
     return cnt;
 }
-/* the whole kernel: every executable section of the PE (CODE or EXECUTE characteristic), *sec = the index of the section of the first match */
+/* the whole kernel: every executable section of the PE (CODE or EXECUTE characteristic) that is NOT discardable (the INIT section is freed after boot: its pages are unmapped, hardware #717
+ * first run: #PF at 0x80049000), *sec = the index of the section of the first match */
 static u32 dwk_scan_img(const struct dwk_def *d, u32 pert, const u8 **first, u32 *sec)
 {
     const u8 *kb = (const u8 *)0x80010000u, *pe, *sh; u32 ns, s, cnt = 0, c;
@@ -127,7 +128,7 @@ static u32 dwk_scan_img(const struct dwk_def *d, u32 pert, const u8 **first, u32
     ns = *(const u16 *)(pe + 6); sh = pe + 0x18 + *(const u16 *)(pe + 0x14);
     for (s = 0; s < ns && s < 32u; s++, sh += 40) {
         u32 ch = *(const u32 *)(sh + 36), vs = *(const u32 *)(sh + 8), va = 0x80010000u + *(const u32 *)(sh + 12);
-        if (!(ch & 0x20000020u) || vs < d->nsig || !dwk_in_img(va, vs)) continue;
+        if (!(ch & 0x20000020u) || (ch & 0x02000000u) || vs < d->nsig || !dwk_in_img(va, vs)) continue;
         dwk_scan_bytes += vs;
         c = dwk_scan_range(d, pert, (const u8 *)va, (const u8 *)va + (vs - d->nsig + 1u), first);
         if (c && !cnt) *sec = s;
