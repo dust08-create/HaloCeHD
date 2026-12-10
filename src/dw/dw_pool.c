@@ -4,9 +4,10 @@
  * (0x19A696) zeroed a moment before. Something wrote into those pages after the zeroing. Two hooks (asm 47_waits_limiter.asm, patch table 11_patch_table.asm, HANGG only):
  *   dw_pc_zrec(base, size, copy_src, caller)  after every 0x19A696 return: the zero-filled allocations (copy_src == 0) are listed with their base, size, tick and caller;
  *   dw_pc_chk(obj)                            at every entry of 0x19B603 before the first Present (obj = ECX, the pool object): identifies the pool's storage as the listed allocation that
- *      the object's list heads ([obj+4], [obj+0xC], [obj+0x18]) point into, marks the nodes reachable from them as the allocator's own, and scans the rest of the allocation (first 16 KB)
- *      for anything not zero. The first anomaly is kept: dirty offset, 64 bytes of it, the ms since the zeroing, and a guess at its kind (DWP_K_*); a garbage pointer in the walked
- *      list ([obj+0xC] chain, next at +4) is kept too (bad pointer and the node before it).
+ *      the object's list heads ([obj+4], [obj+0xC], [obj+0x18]) point into. Hardware (t698pta10): that storage is one allocation of 0xA000 bytes = 2048 nodes of 0x14 bytes (next at +4,
+ *      node 0 at the base), all linked into the free list at the first call, and the nodes' other fields hold external pointers and addresses, so "zero except the allocator's nodes"
+ *      is checked as: every node's next pointer is 0 or the address of a node of the array; a garbage pointer in the walked list ([obj+0xC] chain) counts too. The first anomaly is kept:
+ *      node offset, 64 bytes from it, the ms since the zeroing, a guess at its kind (DWP_K_*), the bad pointer and the node before it.
  * It only reads: a pointer is dereferenced after it was proven to lie inside a listed allocation, so a garbage pointer cannot fault the check. It cannot repair anything: dw catches and
  * recovers the crash itself; this names the writer. Cost: a few hundred loads per call, about 30 calls per boot, none after the first Present. SIMD: plain compares, the allocation is one
  * 4 KB page or a few (an SSE compare would save microseconds once per boot: not worth the FPU-state handling in a hook). The state is in dwp (peek it by symbol on a clean boot to see it is clean). */
@@ -14,8 +15,8 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os,no-tree-vectorize")
 #define DWP_NZ      36u                                 /* zero-filled allocations listed */
-#define DWP_SCAN    0x4000u                                 /* bytes of the pool allocation scanned */
-#define DWP_NODE    0x20u                                   /* bytes a reachable node may cover (generous: the node size is not in the ledger, a clean boot must not alarm) */
+#define DWP_NODE    0x14u                                   /* bytes per node (the chain 0xFA014, 0xFA028, ... on hardware) */
+#define DWP_MAXN    4096u                                   /* nodes checked per call at most */
 #define DWP_MAXCALL 48u                                     /* calls checked per boot */
 #define DWP_F_ENTER 1u                                      /* the entry hook ran */
 #define DWP_F_FOUND 2u                                      /* the pool's allocation was identified */
@@ -42,7 +43,6 @@ struct dwp_res {
 };
 struct dwp_res dwp;
 static u32 dwp_pool;                                        /* index + 1 of the pool's allocation once identified */
-static u32 dwp_map[DWP_SCAN / 4u / 32u];
 
 void dw_pc_zrec(u32 base, u32 size, u32 copy_src, u32 caller)
 {
@@ -89,32 +89,27 @@ void dw_pc_chk(u32 obj)
     i = dwp_pool - 1u;
     dwp.flags |= DWP_F_FOUND; dwp.flags &= ~DWP_F_LOST;
     dwp.base = dwp.z[i].base; dwp.size = dwp.z[i].size; dwp.zcaller = dwp.z[i].caller;
-    size = dwp.size < DWP_SCAN ? dwp.size : DWP_SCAN;
-    for (k = 0; k < sizeof dwp_map / 4u; k++) dwp_map[k] = 0;
-    for (k = 0; k < 3u; k++) {                              /* the nodes the allocator's own lists reach (heads at obj+4, +0xC, +0x18; next at +4) */
+    size = dwp.size;
+    {                                                       /* the list the failing walk reads ([obj+0xC], next at +4): every pointer must be a node of the array */
         prev = obj;
-        for (n = 0, p = dwp.head[k]; p && n < 256u; n++) {
-            u32 o, e;
-            if (!dwp_in(i, p, 0x14u)) {
-                if (k == 1u && !(dwp.flags & DWP_F_BAD)) { dwp.flags |= DWP_F_BAD; dwp.bad = p; dwp.prev = prev; }   /* the list the failing walk reads */
-                break;
-            }
-            o = p - dwp.base; e = o + DWP_NODE;
-            for (; o < e && o < size; o += 4u) dwp_map[o / 4u / 32u] |= 1u << (o / 4u & 31u);
+        for (n = 0, p = dwp.head[1]; p && n < DWP_MAXN; n++) {
+            if (!dwp_in(i, p, DWP_NODE) || (p - dwp.base) % DWP_NODE) { dwp.flags |= DWP_F_BAD; dwp.bad = p; dwp.prev = prev; break; }
             prev = p; p = ((const u32 *)p)[1];
         }
     }
-    lim = size / 4u;
-    for (k = 0; k < lim; k++) {
-        if (((const u32 *)dwp.base)[k] && !(dwp_map[k / 32u] >> (k & 31u) & 1u)) { if (first == 0xFFFFFFFFu) first = k; ndirty++; }
+    lim = size / DWP_NODE < DWP_MAXN ? size / DWP_NODE : DWP_MAXN;
+    for (k = 0; k < lim; k++) {                             /* every node's next pointer: 0 or a node of the array */
+        u32 nx = ((const u32 *)(dwp.base + k * DWP_NODE))[1];
+        if (nx && (!dwp_in(i, nx, DWP_NODE) || (nx - dwp.base) % DWP_NODE)) { if (first == 0xFFFFFFFFu) first = k; ndirty++; }
     }
     if (ndirty || (dwp.flags & DWP_F_BAD)) {
         dwp.flags |= DWP_F_DIRTY; dwp.dcall = dwp.calls; dwp.age_ms = *(volatile u32 *)kx_export(156) - dwp.z[i].tick;
         if (first != 0xFFFFFFFFu) {
-            dwp.doff = first * 4u; dwp.ndirty = ndirty;
-            for (k = 0; k < 16u; k++) dwp.data[k] = first + k < dwp.size / 4u ? ((const u32 *)dwp.base)[first + k] : 0;
+            const u32 *f = (const u32 *)(dwp.base + first * DWP_NODE);
+            dwp.doff = first * DWP_NODE; dwp.ndirty = ndirty;
+            for (k = 0; k < 16u; k++) dwp.data[k] = dwp.doff + 4u * k < dwp.size ? f[k] : 0;
             dwp.kind = dwp_kind(dwp.data);
-        } else if (dwp.flags & DWP_F_BAD) {                 /* only a garbage pointer: its value and a copy of the node before it say the kind */
+        } else {                                            /* only a garbage pointer in the walked list: its value says the kind */
             dwp.doff = 0xFFFFFFFFu; dwp.data[0] = dwp.bad;
             dwp.kind = DWP_K_OTHER;
         }
