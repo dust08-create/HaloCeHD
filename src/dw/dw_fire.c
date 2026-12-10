@@ -125,7 +125,11 @@ void __attribute__((used)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32
     u32 mode = dw_mode, dfc[12];
     if (mode != 2u) {
         dw_t0 = *(volatile u32 *)kx_export(156);
-        dw_gpuf = cause == DW_CAUSE_KBCEX && p[0] == 0x1Eu && p[1] == 0x80000003u && p[2] - 0x18A630u < 0x170u;
+        dw_gpuf = (cause == DW_CAUSE_KBCEX && p[0] == 0x1Eu && p[1] == 0x80000003u && p[2] - 0x18A630u < 0x170u)   /* the bugcheck the DPC's int3 ends in */
+               || (cause == DW_CAUSE_EXC && p[0] == 0x80000003u && p[1] - 0x18A630u < 0x170u);                  /* the same int3 seen by the exception filter (drill 10: t726pta2 C0117, stage 5 then a lock) */
+#ifdef TELEM
+        if (gown_fatal[23]) dw_gpuf = 1;                         /* any crash after D3D's PGRAPH error path ran this boot (memory only: gpu_own.c gown_dpc_hook): the GPU is in error, D3D's shutdown drain would hang */
+#endif
     }
     if (mode == 1u ? dw_nest : dw_nest++) { w[DW_C_STAGE / 4u] = DW_STG_NESTED; dw_leave(w, 0); }
     w[DW_C_STAGE / 4u] = DW_STG_ENTER;
