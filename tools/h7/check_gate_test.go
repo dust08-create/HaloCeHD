@@ -214,13 +214,26 @@ func TestIsaScanAsm(t *testing.T) {
 }
 
 func TestSimdLinesAndDeps(t *testing.T) {
-	lst := "    10 00000000 90                      nop\n" +
-		"    11 00000001 0F28C1                  movaps xmm0, xmm1\n" +
-		"    12 00000004 E8CB0B0000          <2> call .view ; EDI -> xmm0 x\n" +
-		"    13 00000009 0FD4C1                  paddq mm0, mm1\n"
-	got := string(simdLines(lst, 0x3b5000))
-	if got != "3b5001\t0F28C1\tmovaps xmm0, xmm1\n3b5009\t0FD4C1\tpaddq mm0, mm1\n" {
-		t.Errorf("simd lines: %q", got)
+	// every instruction line is kept whatever its source names (a %define hides xmm0 from a text match), data is not
+	lst := "     1 00000000 90                      nop\n" +
+		"     2 00000001 660F6FC1                movdqa RR, xmm1\n" +
+		"     3 00000005 05000000                dd 5\n" +
+		"     4 00000009                         lab:\n" +
+		"     5 00000009 0FC302              <1> movnti [edx],eax ; comment\n"
+	cave := []byte{0x90, 0x66, 0x0F, 0x6F, 0xC1, 5, 0, 0, 0, 0x0F, 0xC3, 0x02}
+	got := string(asmCodeChunks(lst, cave, 0x3b5000, 12))
+	if got != "3b5000\t90\tnop\n3b5001\t660F6FC1\tmovdqa RR, xmm1\n3b5009\t0FC302\t<1> movnti [edx],eax ; comment\n" {
+		t.Errorf("asm chunks: %q", got)
+	}
+	tab, _ := parseIsaTable(isaTableTSV)
+	bin, starts, lines := isaAsmChunks([]byte(got))
+	dis := "   0:\tnop\n   1:\tint3\n   2:\tmovdqa %xmm1,%xmm0\n   6:\tint3\n   7:\tmovnti %eax,(%edx)\n   a:\tint3\n"
+	_ = bin
+	if n, hits := tab.scanAsm(dis, starts, lines); n != 3 || len(hits) != 2 {
+		t.Errorf("the hidden movdqa and the movnti must both be found: %d %+v", n, hits)
+	}
+	if _, hits := tab.scanAsm("   0:\tnop\n   1:\tint3\n   2:\t(bad)\n", starts, lines); len(hits) < 2 || !hits[0].incomp {
+		t.Errorf("a (bad) and a missing terminator are incomplete scans: %+v", hits)
 	}
 	root := "C:/Users/me/repo"
 	gcc := "C:/Users/me/repo/builds/occ.o: C:/Users/me/repo/src/occ.c \\\r\n c:/users/me/repo/src/helpers.h \\\r\n src/dev/x.h C:/tc/include/stddef.h\n"
@@ -276,7 +289,7 @@ func TestRunnerWaitsForNeedsAndSkipsWhenItFailsToFinish(t *testing.T) {
 func TestStageChecks(t *testing.T) {
 	ctx := context.Background()
 	mk := func(name string, xbe string, used, rs int64, deps string) *flavBuild {
-		return &flavBuild{Name: name, A: &artifacts{Xbe: []byte(xbe), CaveUsed: used, CaveRS: rs, Deps: []byte(deps)}}
+		return &flavBuild{Name: name, A: &artifacts{Xbe: []byte(xbe), CaveUsed: used, CaveRS: rs, AsmUsed: used / 2, OccSize: used - used/2, Deps: []byte(deps)}}
 	}
 	e := &Env{Clock: newFakeClock()}
 	// release identical to main: by tree and by sha

@@ -39,8 +39,8 @@ func parseIsaTable(text string) (*isaTable, error) {
 			continue
 		}
 		f := strings.Split(l, "\t")
-		if len(f) != 3 || f[0] == "" || (f[1] != "bad" && f[1] != "sse1" && f[1] != "ok") {
-			return nil, fmt.Errorf("isa_mnemonics.tsv line %d: want mnemonic, bad|sse1|ok, set", n+1)
+		if len(f) != 3 || f[0] == "" || (f[1] != "bad" && f[1] != "sse1" && f[1] != "ok" && f[1] != "mmx") {
+			return nil, fmt.Errorf("isa_mnemonics.tsv line %d: want mnemonic, bad|sse1|ok|mmx, set", n+1)
 		}
 		if _, dup := t.rows[f[0]]; dup {
 			return nil, fmt.Errorf("isa_mnemonics.tsv line %d: %s twice", n+1, f[0])
@@ -91,8 +91,13 @@ func (t *isaTable) judge(mn, ops string) string {
 	if wideReg.MatchString(ops) && !(listed && row.rule == "sse1") {
 		return "SSE2 or newer (xmm register on a non-SSE1 instruction)"
 	}
+	if mmReg.MatchString(ops) && !(listed && (row.rule == "sse1" || row.rule == "mmx")) {
+		return "an mm register on a mnemonic that is not in the Pentium III MMX set of isa_mnemonics.tsv"
+	}
 	return ""
 }
+
+var mmReg = regexp.MustCompile(`%mm\d`)
 
 type isaHit struct {
 	addr   int64
@@ -179,8 +184,8 @@ func isaAsmChunks(simd []byte) (bin []byte, starts []int, lines []isaAsmLine) {
 			continue
 		}
 		starts = append(starts, len(bin))
-		lines = append(lines, isaAsmLine{va: va, src: f[2]})
 		bin = append(bin, code...)
+		lines = append(lines, isaAsmLine{va: va, src: f[2], end: len(bin)})
 		bin = append(bin, 0xCC)
 	}
 	return bin, starts, lines
@@ -189,12 +194,14 @@ func isaAsmChunks(simd []byte) (bin []byte, starts []int, lines []isaAsmLine) {
 type isaAsmLine struct {
 	va  int64
 	src string
+	end int // where the line's bytes end in the chunk binary: the int3 that follows must decode there
 }
 
 // scanAsm judges the decoded chunks. dis is `objdump -D -b binary -m i386` over the chunks of isaAsmChunks.
 func (t *isaTable) scanAsm(dis string, starts []int, lines []isaAsmLine) (int, []isaHit) {
 	var hits []isaHit
 	n := 0
+	int3At := map[int64]bool{}
 	for _, l := range strings.Split(strings.ReplaceAll(dis, "\r\n", "\n"), "\n") {
 		m := objLine.FindStringSubmatch(l)
 		if m == nil {
@@ -208,15 +215,23 @@ func (t *isaTable) scanAsm(dis string, starts []int, lines []isaAsmLine) (int, [
 		text := strings.TrimSpace(m[2])
 		mn, ops := isaSplit(text)
 		if mn == "int3" {
+			int3At[off] = true
 			continue
 		}
 		n++
 		why := t.judge(mn, ops)
-		if strings.HasPrefix(mn, "(bad)") {
-			why = "the bytes of the line do not decode"
+		incomp := false
+		if strings.HasPrefix(mn, "(bad)") || mn == ".byte" {
+			why, incomp = "the bytes of the line do not decode", true
 		}
 		if why != "" {
-			hits = append(hits, isaHit{addr: lines[i].va + (off - int64(starts[i])), text: text, why: why, where: strings.TrimSpace(lines[i].src), asm: true})
+			hits = append(hits, isaHit{addr: lines[i].va + (off - int64(starts[i])), text: text, why: why, where: strings.TrimSpace(lines[i].src), asm: true, incomp: incomp})
+		}
+	}
+	// full coverage: the int3 after every line must decode at the end of its bytes, else the decode lost step in it
+	for _, ln := range lines {
+		if !int3At[int64(ln.end)] {
+			hits = append(hits, isaHit{addr: ln.va, text: "(" + strings.TrimSpace(ln.src) + ")", why: "the asm line does not decode to its last byte", where: strings.TrimSpace(ln.src), asm: true, incomp: true})
 		}
 	}
 	return n, hits
@@ -309,6 +324,9 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 		}()
 	}
 	wg.Wait()
+	if len(bin) == 0 {
+		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
+	}
 	for _, e := range []error{e1, e2, e3} {
 		if e != nil {
 			return nil, "", e
@@ -320,6 +338,9 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 	}
 	nc, hits := tab.scanC(dis, fns)
 	na, ahits := tab.scanAsm(adis, starts, lines)
+	if na == 0 {
+		return nil, "", fmt.Errorf("the asm decode produced no instruction; refusing an empty scan")
+	}
 	hits = append(hits, ahits...)
 	var fs []Finding
 	for i, h := range hits {
@@ -345,5 +366,5 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 	if len(hits) > 0 {
 		verdict = fmt.Sprintf("%d not Pentium III", len(hits))
 	}
-	return fs, fmt.Sprintf("isa %s: %d C instructions in %d functions, %d asm SIMD instructions: %s", fb.Name, nc, len(fns), na, verdict), nil
+	return fs, fmt.Sprintf("isa %s: %d C instructions in %d functions, %d asm instructions: %s", fb.Name, nc, len(fns), na, verdict), nil
 }

@@ -10,6 +10,8 @@
 #   bad   refused whatever the operands.
 #   sse1  a Pentium III instruction that may take an xmm register.
 #   ok    allowed although a decoder tags it newer (pause is REP NOP on a Pentium III, task 072).
+#   mmx   a Pentium III MMX (or SSE1 integer) instruction; the only unlisted-or-listed kind that may name an mm register
+#         besides the sse1 rows. An mm register on any other mnemonic is refused.
 # Two rules are not rows: an instruction with an xmm, ymm or zmm register operand whose mnemonic is not a `sse1` row is
 # refused (every MMX integer instruction is SSE2 once it names an xmm register: pand, paddb, movd, movq, pshufw ...), and
 # a mnemonic that starts with v (AVX, AVX-512, VMX; verr and verw excepted) is refused.
@@ -331,3 +333,85 @@ xsave	bad	XSAVE
 xrstor	bad	XSAVE
 xsaveopt	bad	XSAVE
 cmpxchg16b	bad	CX16
+emms	mmx	MMX or SSE1 integer on mm
+movd	mmx	MMX or SSE1 integer on mm
+movq	mmx	MMX or SSE1 integer on mm
+packsswb	mmx	MMX or SSE1 integer on mm
+packssdw	mmx	MMX or SSE1 integer on mm
+packuswb	mmx	MMX or SSE1 integer on mm
+paddb	mmx	MMX or SSE1 integer on mm
+paddw	mmx	MMX or SSE1 integer on mm
+paddd	mmx	MMX or SSE1 integer on mm
+paddsb	mmx	MMX or SSE1 integer on mm
+paddsw	mmx	MMX or SSE1 integer on mm
+paddusb	mmx	MMX or SSE1 integer on mm
+paddusw	mmx	MMX or SSE1 integer on mm
+pand	mmx	MMX or SSE1 integer on mm
+pandn	mmx	MMX or SSE1 integer on mm
+por	mmx	MMX or SSE1 integer on mm
+pxor	mmx	MMX or SSE1 integer on mm
+pcmpeqb	mmx	MMX or SSE1 integer on mm
+pcmpeqw	mmx	MMX or SSE1 integer on mm
+pcmpeqd	mmx	MMX or SSE1 integer on mm
+pcmpgtb	mmx	MMX or SSE1 integer on mm
+pcmpgtw	mmx	MMX or SSE1 integer on mm
+pcmpgtd	mmx	MMX or SSE1 integer on mm
+pmaddwd	mmx	MMX or SSE1 integer on mm
+pmulhw	mmx	MMX or SSE1 integer on mm
+pmullw	mmx	MMX or SSE1 integer on mm
+psllw	mmx	MMX or SSE1 integer on mm
+pslld	mmx	MMX or SSE1 integer on mm
+psllq	mmx	MMX or SSE1 integer on mm
+psraw	mmx	MMX or SSE1 integer on mm
+psrad	mmx	MMX or SSE1 integer on mm
+psrlw	mmx	MMX or SSE1 integer on mm
+psrld	mmx	MMX or SSE1 integer on mm
+psrlq	mmx	MMX or SSE1 integer on mm
+psubb	mmx	MMX or SSE1 integer on mm
+psubw	mmx	MMX or SSE1 integer on mm
+psubd	mmx	MMX or SSE1 integer on mm
+psubsb	mmx	MMX or SSE1 integer on mm
+psubsw	mmx	MMX or SSE1 integer on mm
+psubusb	mmx	MMX or SSE1 integer on mm
+psubusw	mmx	MMX or SSE1 integer on mm
+punpckhbw	mmx	MMX or SSE1 integer on mm
+punpckhwd	mmx	MMX or SSE1 integer on mm
+punpckhdq	mmx	MMX or SSE1 integer on mm
+punpcklbw	mmx	MMX or SSE1 integer on mm
+punpcklwd	mmx	MMX or SSE1 integer on mm
+punpckldq	mmx	MMX or SSE1 integer on mm
+pavgb	mmx	MMX or SSE1 integer on mm
+pavgw	mmx	MMX or SSE1 integer on mm
+pextrw	mmx	MMX or SSE1 integer on mm
+pinsrw	mmx	MMX or SSE1 integer on mm
+pmaxsw	mmx	MMX or SSE1 integer on mm
+pmaxub	mmx	MMX or SSE1 integer on mm
+pminsw	mmx	MMX or SSE1 integer on mm
+pminub	mmx	MMX or SSE1 integer on mm
+pmovmskb	mmx	MMX or SSE1 integer on mm
+pmulhuw	mmx	MMX or SSE1 integer on mm
+psadbw	mmx	MMX or SSE1 integer on mm
+pshufw	mmx	MMX or SSE1 integer on mm
+maskmovq	mmx	MMX or SSE1 integer on mm
+movntq	mmx	MMX or SSE1 integer on mm
+clflushopt	bad	newer than SSE1 (post Pentium III)
+clwb	bad	newer than SSE1 (post Pentium III)
+invpcid	bad	newer than SSE1 (post Pentium III)
+xsavec	bad	newer than SSE1 (post Pentium III)
+xsaves	bad	newer than SSE1 (post Pentium III)
+xrstors	bad	newer than SSE1 (post Pentium III)
+xsave64	bad	newer than SSE1 (post Pentium III)
+xrstor64	bad	newer than SSE1 (post Pentium III)
+endbr32	bad	newer than SSE1 (post Pentium III)
+endbr64	bad	newer than SSE1 (post Pentium III)
+rdpid	bad	newer than SSE1 (post Pentium III)
+clzero	bad	newer than SSE1 (post Pentium III)
+wbnoinvd	bad	newer than SSE1 (post Pentium III)
+cldemote	bad	newer than SSE1 (post Pentium III)
+movdiri	bad	newer than SSE1 (post Pentium III)
+movdir64b	bad	newer than SSE1 (post Pentium III)
+ptwrite	bad	newer than SSE1 (post Pentium III)
+rdfsbase	bad	newer than SSE1 (post Pentium III)
+rdgsbase	bad	newer than SSE1 (post Pentium III)
+wrfsbase	bad	newer than SSE1 (post Pentium III)
+wrgsbase	bad	newer than SSE1 (post Pentium III)

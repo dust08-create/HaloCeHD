@@ -14,7 +14,10 @@ Refuses (exit 2) when a tracked file is modified, the base does not resolve, or 
 one line per failure with its fix. Writes the verdict to builds/gate/<head>.json (git-ignored): the merge step
 wants a PASS stamp for the PR head.
 A src/ change also builds the head in its three flavours (cached) and the release of the merge base (cached), and judges
-what they made: build, cave, release (identical to main or +N B), dev-cap, dpath, isa (objdump, P3 = MMX + SSE1), folders.
+what they made: build, cave, release (identical to main, or the asm and C module deltas), dev-cap, dpath, isa (objdump over
+every asm instruction and the C module, P3 = MMX + SSE1), folders. The compilers and objdump are found by walking up to a
+toolchain/bin from the current directory or h7.exe; a checkout outside the project folder (outside wt/) needs
+H720_TOOLCHAIN=<directory with i686-elf-gcc.exe> (and nasm on PATH).
 Example: h7 gate --base origin/main`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			var o opts

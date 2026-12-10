@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -108,28 +109,67 @@ func cDeps(root, gdir string) []byte {
 	return all
 }
 
-var lstLine = regexp.MustCompile(`^\s*\d+\s+([0-9A-F]{8})\s+([0-9A-F]+)\s+(.*)$`)
-var simdOperand = regexp.MustCompile(`(?i)\b(xmm\d|mm\d)\b`)
+// A nasm listing line is "<line> <addr8> <bytes> <source>": the bytes follow the address after exactly one space, a line
+// without bytes (a label, an equ) has blanks there. lstAddr matches every line that has an address.
+var lstLine = regexp.MustCompile(`^\s*\d+ ([0-9A-F]{8}) ([0-9A-F\[\]()\-]+)(?:\s+(.*))?$`)
+var lstAddr = regexp.MustCompile(`^\s*\d+ ([0-9A-F]{8})\b`)
+var lstMacro = regexp.MustCompile(`^<\d+>\s*`)
+var lstLabel = regexp.MustCompile(`^[%A-Za-z_.$?@][%\w.$#@~?]*:\s*`)
 
-// simdLines keeps the lines of a nasm listing that name an mm or xmm register: "<va hex>\t<code hex>\t<source>". The
-// code bytes are what nasm emitted for the line; the isa check decodes them (the same selection as the retired
-// tools/check_isa.py, so the two read the same lines).
-func simdLines(lst string, org int64) []byte {
+// asmDataWord: the directives whose bytes are data, not instructions.
+var asmDataWord = map[string]bool{"db": true, "dw": true, "dd": true, "dq": true, "dt": true, "do": true, "dy": true, "dz": true,
+	"times": true, "resb": true, "resw": true, "resd": true, "resq": true, "incbin": true, "align": true, "alignb": true}
+
+// lstContinuation: a listing line with bytes and no source text carries the rest of the line above it (nasm cuts the
+// bytes of a long instruction at 18 hex digits and ends them with "-").
+func lstContinuation(src string) bool {
+	return strings.TrimSpace(lstMacro.ReplaceAllString(strings.TrimSpace(src), "")) == ""
+}
+
+// asmIsData says whether a listing source text (macro marker and label dropped) is a data directive.
+func asmIsData(src string) bool {
+	src, _, _ = strings.Cut(src, ";")
+	src = lstMacro.ReplaceAllString(strings.TrimSpace(src), "")
+	src = lstLabel.ReplaceAllString(src, "")
+	w := strings.Fields(strings.ToLower(src))
+	return len(w) > 0 && asmDataWord[w[0]]
+}
+
+// asmCodeChunks is every instruction line of a nasm listing with the bytes nasm emitted for it, from the cave's own
+// bytes (a listing cuts long lines): "<va hex>\t<code hex>\t<source>". A line's bytes run from its address to the next
+// address of the listing, never past end (the asm part ends at asm_end). Data directives are left out; everything else
+// the asm part holds is judged by the isa check, whatever registers its source names (a %define can hide xmm0).
+func asmCodeChunks(lst string, cave []byte, org, end int64) []byte {
+	lines := strings.Split(strings.ReplaceAll(lst, "\r\n", "\n"), "\n")
 	var b strings.Builder
-	for _, l := range strings.Split(strings.ReplaceAll(lst, "\r\n", "\n"), "\n") {
+	for i, l := range lines {
 		m := lstLine.FindStringSubmatch(l)
-		if m == nil {
-			continue
-		}
-		code, _, _ := strings.Cut(m[3], ";") // a register named in a comment is not an instruction
-		if !simdOperand.MatchString(code) {
+		if m == nil || asmIsData(m[3]) || lstContinuation(m[3]) {
 			continue
 		}
 		off, err := strconv.ParseInt(m[1], 16, 64)
 		if err != nil {
 			continue
 		}
-		b.WriteString(hexs(org+off) + "\t" + m[2] + "\t" + strings.TrimSpace(m[3]) + "\n")
+		stop := end
+		for _, n := range lines[i+1:] {
+			if nm := lstLine.FindStringSubmatch(n); nm != nil && lstContinuation(nm[3]) {
+				continue // the rest of the bytes of this instruction, not a new line
+			}
+			if a := lstAddr.FindStringSubmatch(n); a != nil {
+				if v, err := strconv.ParseInt(a[1], 16, 64); err == nil && v > off {
+					stop = min(stop, v)
+					break
+				}
+			}
+		}
+		if stop > int64(len(cave)) {
+			stop = int64(len(cave))
+		}
+		if off >= stop {
+			continue
+		}
+		fmt.Fprintf(&b, "%x\t%X\t%s\n", org+off, cave[off:stop], strings.TrimSpace(m[3]))
 	}
 	if b.Len() == 0 {
 		return nil

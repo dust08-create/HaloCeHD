@@ -310,15 +310,21 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 		return nil, err
 	}
 	co.Map = string(mb)
-	if lst, err := os.ReadFile(filepath.Join(tp, "cave.lst")); err == nil {
-		co.Simd = simdLines(string(lst), sp.r.Image.Org)
+	lst, err := os.ReadFile(filepath.Join(tp, "cave.lst"))
+	if err != nil {
+		return nil, err
 	}
+	end, ok := asmEnd(co.Map)
+	if !ok {
+		return nil, fmt.Errorf("the map has no asm_end: the isa scan cannot bound the asm part")
+	}
+	co.Simd = asmCodeChunks(string(lst), co.Cave, sp.r.Image.Org, end-sp.r.Image.Org)
 	co.Deps = parseDepFile(sp.root, filepath.Join(tp, "cave.d"))
 	return co, nil
 }
 
-// caveOut is what laying out one cave leaves: the bytes, the map, the asm lines that touch an mm or xmm register
-// (simdLines; the isa check decodes their bytes) and the files nasm opened (-MD; the folders check reads them).
+// caveOut is what laying out one cave leaves: the bytes, the map, every asm instruction line with its bytes
+// (asmCodeChunks; the isa check decodes their bytes) and the files nasm opened (-MD; the folders check reads them).
 type caveOut struct {
 	Cave       []byte
 	Map        string

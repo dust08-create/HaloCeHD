@@ -38,7 +38,7 @@ func init() {
 	registerCheck(&Check{
 		ID:     "dev-cap",
 		Short:  "the dev region cap (DV_CAP) is in the playtest and dev images and holds their static dev image",
-		Rule:   "D-arch-237, D-proc-232 Q4 (src/recipe/memory.tsv dev_region_bytes)",
+		Rule:   "D-arch-237, D-proc-232 Q4 (src/recipe/memory.tsv dev_region_bytes). The static dev image is a recipe constraint (dv_img = cave - cave_release, set by 10_core_hooks.asm) plus the cave bytes measured on the built images; peak use is hardware evidence (xbx telem)",
 		Inputs: buildInputs,
 		Needs:  "build",
 		Budget: 15 * time.Second,
@@ -105,9 +105,16 @@ func checkRelease(ctx context.Context, e *Env) ([]Finding, error) {
 		e.Note("release", "release: identical to main (sha256 %s; main %s)", short(hsha), st.Base.how())
 		return nil, nil
 	}
-	d := rel.A.CaveUsed - st.Base.A.CaveUsed
-	e.Note("release", "release: %+d B vs main (cave used 0x%x -> 0x%x; sha256 %s -> %s; main %s)",
-		d, st.Base.A.CaveUsed, rel.A.CaveUsed, short(bsha), short(hsha), st.Base.how())
+	// the cave is laid out as asm part, padding, C module: the whole-cave size hides small changes, so the two parts
+	// are reported on their own, and a differing sha never reads as +0 B alone
+	da := rel.A.AsmUsed - st.Base.A.AsmUsed
+	dc := rel.A.OccSize - st.Base.A.OccSize
+	lead := fmt.Sprintf("%+d B vs main", da+dc)
+	if da+dc == 0 {
+		lead = "differs from main, same size"
+	}
+	e.Note("release", "release: %s (asm %+d B, C module %+d B; cave used 0x%x -> 0x%x; sha256 %s -> %s; main %s)",
+		lead, da, dc, st.Base.A.CaveUsed, rel.A.CaveUsed, short(bsha), short(hsha), st.Base.how())
 	return nil, nil
 }
 
@@ -144,6 +151,14 @@ func checkDevCap(ctx context.Context, e *Env) ([]Finding, error) {
 		if img > capB {
 			bad(fmt.Sprintf("%s: the static dev image is %d B, over the cap of %d B", fb.Name, img, capB), "shrink the dev cave, or raise dev_region_bytes with an owner line (D-arch-237)")
 		}
+		// measured on the built images too: the bytes this flavour's cave really uses over the release's
+		used := int64(0)
+		if rel != nil && rel.A != nil {
+			used = a.CaveUsed - rel.A.CaveUsed
+			if used > capB {
+				bad(fmt.Sprintf("%s: the dev flavour uses %d B more cave than the release, over the cap of %d B", fb.Name, used, capB), "shrink the dev code, or raise dev_region_bytes with an owner line (D-arch-237)")
+			}
+		}
 		// the cap constant is in the image: the compare of dv_take is compiled into the dv_* code
 		found, err := capInImage(ctx, fb, capB)
 		if err != nil {
@@ -152,7 +167,7 @@ func checkDevCap(ctx context.Context, e *Env) ([]Finding, error) {
 		if !found {
 			bad(fmt.Sprintf("%s: the cap %d (0x%x) is not in the dv_* code of the image", fb.Name, capB, capB), "the image does not enforce the cap the recipe says: check -DDV_CAP and dv_take in src/dev/dv_mem.c")
 		}
-		e.Note("dev-cap", "dev-cap %s: DV_CAP %d in the image, static dev image %d B (%.1f%% of the cap)", fb.Name, capB, img, 100*float64(img)/float64(capB))
+		e.Note("dev-cap", "dev-cap %s: DV_CAP %d in the image, static dev image %d B by the recipe (cave - cave_release, what dv_img is set to), %d B measured on the images (%.1f%% of the cap)", fb.Name, capB, img, used, 100*float64(img)/float64(capB))
 	}
 	return out, nil
 }
@@ -216,10 +231,17 @@ func checkFolders(ctx context.Context, e *Env) ([]Finding, error) {
 		return nil, errors.New("the release build recorded no dependency files; refusing an empty scan")
 	}
 	var out []Finding
-	n := 0
+	n, inSrc := 0, 0
 	for _, l := range strings.Split(strings.TrimSpace(string(fb.A.Deps)), "\n") {
 		n++
 		p := path.Clean(l)
+		if strings.HasPrefix(p, "src/") {
+			inSrc++
+		} else if (strings.HasPrefix(p, "/") || (len(p) > 2 && p[1] == ':')) && strings.Contains(strings.ToLower(p), "/src/") {
+			// an absolute path that still has /src/ in it: it was not made relative to this checkout, so the
+			// prefix test above cannot judge it
+			return nil, fmt.Errorf("dependency %s is an absolute path that contains /src/ (not relative to %s); the folders check cannot judge it", p, st.Root)
+		}
 		for _, d := range depOpenedDirs {
 			if strings.HasPrefix(p, d) {
 				out = append(out, Finding{File: p, Rule: "folders",
@@ -228,6 +250,9 @@ func checkFolders(ctx context.Context, e *Env) ([]Finding, error) {
 			}
 		}
 	}
-	e.Note("folders", "folders release: %d files opened, %d under src/dev or src/playtest", n, len(out))
+	if inSrc == 0 {
+		return nil, fmt.Errorf("none of the %d dependencies of the release build is under src/; the dependency list is not what the build opened", n)
+	}
+	e.Note("folders", "folders release: %d files opened (%d under src/), %d under src/dev or src/playtest", n, inSrc, len(out))
 	return out, nil
 }
