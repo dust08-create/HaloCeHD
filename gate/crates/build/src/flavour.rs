@@ -15,10 +15,10 @@ pub const OPT_LEVELS: [&str; 3] = ["O2", "Os", "O3"];
 /// Default cave size by flavour (image end = ORG + size; caves grow as features
 /// require, D-arch-13 / D-arch-124: no image-end limit). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
 pub const CAVE_SIZES: [(&str, i64); 5] =
-    [("release", 0x6_F000), ("telem", 0xC_6000), ("study", 0xC_8000), ("playtest", 0x7_9000), ("ptagent", 0xB_C000)];   // #673 hardware step 2 (page tables copied through the NT self map, user-VA hash pass): telem, study, ptagent +0x1000 more; #673: telem, ptagent +0x1000 and study +0x2000 (dw_dump.c: the page hash, stash and the next-boot dump, +0xC04 B of C; main's study build was already 0x204 B over its cave); #671: playtest +0x1000 (the dw detectors and the next-boot report writer replace the 4 KB pt_crash.c record; +0xF20 C bytes net); #631: the xl frame queue (src/dev/xl/xq.c) +0x2000 in the three dev flavours that carry it; #633: the stream registry (src/dev/xl/xs.c) +0x1000
+    [("release", 0x6_F000), ("telem", 0xC_6000), ("study", 0xC_8000), ("playtest", 0x7_9000), ("ptagent", 0xB_D000)];   // #682 (dw_input.c: the input log, replay and bundle writer; +0xC04 B over after S4): ptagent +0x1000; #673 hardware step 2 (page tables copied through the NT self map, user-VA hash pass): telem, study, ptagent +0x1000 more; #673: telem, ptagent +0x1000 and study +0x2000 (dw_dump.c: the page hash, stash and the next-boot dump, +0xC04 B of C; main's study build was already 0x204 B over its cave); #671: playtest +0x1000 (the dw detectors and the next-boot report writer replace the 4 KB pt_crash.c record; +0xF20 C bytes net); #631: the xl frame queue (src/dev/xl/xq.c) +0x2000 in the three dev flavours that carry it; #633: the stream registry (src/dev/xl/xs.c) +0x1000
 /// O3: the same page growth as O2, unmeasured at O3.
 pub const CAVE_SIZES_O3: [(&str, i64); 5] =
-    [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xD_1000), ("study", 0xD_3000), ("ptagent", 0xC_B000)];
+    [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xD_1000), ("study", 0xD_3000), ("ptagent", 0xC_C000)];
 
 /// `H720_HL=1`: the #315 hot-loop profile is compiled into telem / study (HLPROF) and their cave grows by [`HL_CAVE`].
 #[must_use]
