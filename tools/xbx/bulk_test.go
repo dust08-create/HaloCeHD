@@ -397,28 +397,6 @@ func TestFaultFlags(t *testing.T) {
 	parseFault("")
 }
 
-// A deploy cut off in the middle of its put is run again: the held put job is finished first
-// (before any hash job: the console runs one job at a time), then the deploy goes on.
-func TestCmdDeployResumesHeldPut(t *testing.T) {
-	e := newCmdEnv(t)
-	e.rebooting("", nil)
-	e.f.files["dev.xbe"] = []byte("OLD DEV")
-	e.f.files["good.xbe"] = []byte("GOOD")
-	img := e.image("t630pta1", 7, "ptagent", true)
-	code, out, errs := e.run("deploy", "--fault", "abort=300", "--hold", "300ms", "t630pta1")
-	if code != 1 || !strings.Contains(out+errs, "stopped on purpose") || string(e.f.files["dev.xbe"]) != "OLD DEV" {
-		t.Fatalf("interrupted deploy: %d %q %q", code, out, errs)
-	}
-	stored := e.f.putBlks.Load()
-	code, out, errs = e.run("deploy", "--hold", "300ms", "t630pta1")
-	if code != 0 || !strings.Contains(out, "finished the interrupted put") || !bytes.Equal(e.f.files["dev.xbe"], img) || e.f.tag != "t630pta1" {
-		t.Fatalf("resumed deploy: %d\n%s\n%s", code, out, errs)
-	}
-	if more := e.f.putBlks.Load() - stored; more > int64(len(img)/fakeBS)-stored+60 {
-		t.Fatalf("the resumed deploy sent %d blocks, only %d were missing", more, int64(len(img)/fakeBS)-stored)
-	}
-}
-
 // ResumeHeld finishes a held put without being told its files (a rerun with other arguments), and
 // ends a held job whose local files changed.
 func TestResumeHeldWithoutFiles(t *testing.T) {

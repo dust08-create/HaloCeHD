@@ -171,7 +171,7 @@ func TestEveryConsoleCommandNeedsTheSeat(t *testing.T) {
 	cases := [][]string{
 		{"status"}, {"peek", "0x10000"}, {"poke", "0x10000=u8:1"}, {"wait", "frame>=1"}, {"toggle", "camo", "show"}, {"reboot"},
 		{"ls"}, {"rm", "a.bin"}, {"df"}, {"hash", "a.bin"}, {"put", loc, "a.bin"}, {"put", "--dry-run", loc, "a.bin"}, {"get", "a.bin", filepath.Join(dir, "o")},
-		{"ram", "0x10000", "16"}, {"launch"}, {"good", "show"}, {"good", "set", "dev"}, {"link", "hello"},
+		{"ram", "0x10000", "16"}, {"launch"}, {"link", "hello"},
 	}
 	for _, args := range cases {
 		code, _, errs := e.run(args...)
@@ -310,159 +310,6 @@ func (e *cmdEnv) rebooting(asTag string, after func(f *fakeXL)) {
 	}
 }
 
-func TestCmdDeployTrialChain(t *testing.T) {
-	e := newCmdEnv(t)
-	e.rebooting("", nil)
-	e.f.files["dev.xbe"] = []byte("OLD DEV")
-	e.f.files["good.xbe"] = []byte("GOOD")
-	img1 := e.image("t630pta1", 1, "ptagent", true)
-	code, out, errs := e.run("deploy", "--hold", "400ms", "t630pta1")
-	if code != 0 || !strings.Contains(out, "promoted") || !bytes.Equal(e.f.files["dev.xbe"], img1) || e.f.reboots.Load() != 1 || e.f.tag != "t630pta1" {
-		t.Fatalf("deploy: %d\n%s\n%s", code, out, errs)
-	}
-	if _, there := e.f.files["test.xbe"]; there {
-		t.Fatal("test.xbe was renamed to dev.xbe: it must be gone")
-	}
-	if string(e.f.files["good.xbe"]) != "GOOD" {
-		t.Fatal("the old dev.xbe is not a known image: good.xbe must stay")
-	}
-	for _, step := range []string{"hash", "put", "boot", "hold", "promote"} {
-		if !strings.Contains(out, step) {
-			t.Errorf("no %q timing in the report: %s", step, out)
-		}
-	}
-	// again: nothing changed, nothing sent, no reboot
-	blocks := e.f.putBlks.Load()
-	if code, out, errs = e.run("deploy", "--hold", "400ms", "t630pta1"); code != 0 || !strings.Contains(out, "unchanged") || e.f.reboots.Load() != 1 || e.f.putBlks.Load() != blocks {
-		t.Fatalf("unchanged deploy: %d %q %q (reboots %d)", code, out, errs, e.f.reboots.Load())
-	}
-	// second build: even with t630pta1 marked healthy it does NOT become good.xbe (#663)
-	e.f.setRec("test.xbe|t630pta1", 0, bgHealthy, "")
-	img2 := e.image("t630pta2", 2, "ptagent", true)
-	if code, out, errs = e.run("deploy", "--hold", "400ms", "t630pta2"); code != 0 {
-		t.Fatalf("deploy 2: %d %q %q", code, out, errs)
-	}
-	if string(e.f.files["good.xbe"]) != "GOOD" || bytes.Equal(e.f.files["good.xbe"], img1) || !bytes.Equal(e.f.files["dev.xbe"], img2) || e.f.reboots.Load() != 2 {
-		t.Fatal("deploy must never write good.xbe; dev.xbe is the new one")
-	}
-	if code, out, _ := e.run("good", "show"); code != 0 || !strings.Contains(out, "t630pta2") {
-		t.Fatalf("good show: %d %q", code, out)
-	}
-}
-
-// Never copied to good.xbe: a build the record does not show healthy, a stale record (another
-// build booted since), a build never deployed by this tool.
-func TestCmdDeployNeverCopiesStaleOrUnhealthyToGood(t *testing.T) {
-	cases := []struct {
-		name string
-		rec  func(f *fakeXL)
-	}{
-		{"never healthy (pending)", func(f *fakeXL) { f.setRec("test.xbe|t630pta1", 1, 4, "") }},
-		{"stale record: another build booted since", func(f *fakeXL) { f.setRec("dev.xbe|someoneelse", 0, bgHealthy, "") }},
-		{"healthy attempt but listed bad", func(f *fakeXL) { f.setRec("test.xbe|t630pta1", 0, bgHealthy, "test.xbe|t630pta1") }},
-		{"crashed after healthy", func(f *fakeXL) { f.setRec("test.xbe|t630pta1", 3, bgHealthy, "") }},
-		{"no record at all", func(f *fakeXL) { delete(f.files, "h720boot.flg") }},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			e := newCmdEnv(t)
-			e.rebooting("", nil)
-			e.f.files["dev.xbe"] = []byte("OLD DEV")
-			e.f.files["good.xbe"] = []byte("GOOD")
-			img1 := e.image("t630pta1", 1, "ptagent", true)
-			if code, out, errs := e.run("deploy", "--hold", "300ms", "t630pta1"); code != 0 {
-				t.Fatalf("deploy 1: %d %q %q", code, out, errs)
-			}
-			tc.rec(e.f)
-			e.image("t630pta2", 2, "ptagent", true)
-			code, out, errs := e.run("deploy", "--hold", "300ms", "t630pta2")
-			if code != 0 || !bytes.Equal(e.f.files["good.xbe"], []byte("GOOD")) || bytes.Equal(e.f.files["good.xbe"], img1) {
-				t.Fatalf("%s: good.xbe must stay GOOD: %d %q %q", tc.name, code, out, errs)
-			}
-		})
-	}
-}
-
-func TestCmdDeployRefusesKnownBad(t *testing.T) {
-	e := newCmdEnv(t)
-	e.rebooting("", nil)
-	e.f.files["dev.xbe"], e.f.files["good.xbe"] = []byte("OLD"), []byte("GOOD")
-	e.image("t630bad", 3, "ptagent", true)
-	e.f.setRec("dev.xbe|other", 0, bgHealthy, "dev.xbe|t630bad")
-	code, _, errs := e.run("deploy", "t630bad")
-	if code != 2 || !strings.Contains(errs, "NEW tag") || e.f.putBlks.Load() != 0 || e.f.reboots.Load() != 0 {
-		t.Fatalf("a struck-out tag is refused before anything is sent: %d %q", code, errs)
-	}
-}
-
-// A hold that fails promotes nothing: dev.xbe and good.xbe stay, test.xbe stays for the owner to see.
-func TestCmdDeployHoldFailuresAreNotPromoted(t *testing.T) {
-	for _, tc := range []string{"presents frozen", "unplanned reboot", "fallback boot with another tag", "boot record names another attempt"} {
-		t.Run(tc, func(t *testing.T) {
-			e := newCmdEnv(t)
-			switch tc {
-			case "presents frozen":
-				e.rebooting("", func(f *fakeXL) { f.freeze.Store(true) })
-			case "unplanned reboot":
-				e.rebooting("", func(f *fakeXL) {
-					time.Sleep(500 * time.Millisecond)
-					f.mu.Lock()
-					f.boot++
-					f.mu.Unlock()
-				})
-			case "fallback boot with another tag":
-				e.rebooting("fallback-build", nil)
-			case "boot record names another attempt":
-				e.rebooting("", func(f *fakeXL) { f.setRec("dev.xbe|t630pta1", 1, 4, "") }) // the guard booted dev.xbe, same tag
-			}
-			e.f.files["dev.xbe"], e.f.files["good.xbe"] = []byte("OLD DEV"), []byte("GOOD")
-			e.image("t630pta1", 1, "ptagent", true)
-			code, out, errs := e.run("deploy", "--hold", "1500ms", "t630pta1")
-			if code != 1 || string(e.f.files["dev.xbe"]) != "OLD DEV" || string(e.f.files["good.xbe"]) != "GOOD" {
-				t.Fatalf("%s: %d dev=%q good=%q\n%s\n%s", tc, code, e.f.files["dev.xbe"], e.f.files["good.xbe"], out, errs)
-			}
-			if _, there := e.f.files["test.xbe"]; !there {
-				t.Fatalf("%s: test.xbe must stay on the console", tc)
-			}
-			if len(loadImages()) != 0 {
-				t.Fatalf("%s: nothing may be recorded as deployed", tc)
-			}
-		})
-	}
-}
-
-func TestCmdDeployIniKeepsOldIni(t *testing.T) {
-	e := newCmdEnv(t)
-	e.rebooting("", nil)
-	e.f.files["dev.xbe"], e.f.files["good.xbe"] = []byte("OLD"), []byte("GOOD")
-	e.f.files["halo_hd.ini"] = []byte("old ini")
-	e.image("t630pta1", 1, "ptagent", true)
-	ini := filepath.Join(t.TempDir(), "halo_hd.ini")
-	os.WriteFile(ini, []byte("new ini"), 0o644)
-	if code, out, errs := e.run("deploy", "--ini", ini, "--hold", "300ms", "t630pta1"); code != 0 {
-		t.Fatalf("deploy: %d %q %q", code, out, errs)
-	}
-	if string(e.f.files["halo_hd.ini"]) != "new ini" || string(e.f.files["h720dev/boot/halo_hd.ini.old"]) != "old ini" {
-		t.Fatalf("ini %q, old %q", e.f.files["halo_hd.ini"], e.f.files["h720dev/boot/halo_hd.ini.old"])
-	}
-}
-
-func TestCmdDeployRefusals(t *testing.T) {
-	e := newCmdEnv(t)
-	e.rebooting("", nil)
-	e.image("t630rel", 4, "release", false)
-	if code, _, errs := e.run("deploy", "t630rel"); code != 2 || !strings.Contains(errs, "no xl link") {
-		t.Fatalf("a release build must be refused: %d %q", code, errs)
-	}
-	if code, _, _ := e.run("deploy", "tnone"); code != 2 {
-		t.Fatalf("a missing image is refused: %d", code)
-	}
-	e.image("t630pta1", 1, "ptagent", true)
-	if code, _, errs := e.run("deploy", "t630pta1"); code != 2 || !strings.Contains(errs, "fall back") || e.f.putBlks.Load() != 0 {
-		t.Fatalf("no good.xbe: refused before anything is sent: %d %q", code, errs)
-	}
-}
-
 func TestCmdPutRefusesBootFiles(t *testing.T) {
 	e := newCmdEnv(t)
 	loc := filepath.Join(t.TempDir(), "x.bin")
@@ -491,10 +338,32 @@ func TestCmdLaunch(t *testing.T) {
 	if code, _, errs := e.run("launch", "--tag", "wanted"); code != 1 || !strings.Contains(errs, "tfake3") {
 		t.Fatalf("launch --tag with another build: %d %q", code, errs)
 	}
-	e.f.files["test.xbe"] = []byte("TAG:trial\nxx")
-	e.rebooting("", nil)
-	if code, out, errs := e.run("launch", "--file", "test.xbe"); code != 0 || !strings.Contains(out, "trial") {
-		t.Fatalf("launch --file: %d %q %q", code, out, errs)
+	if code, _, errs := e.run("launch", "--file", "test.xbe"); code != 2 || !strings.Contains(errs, "unavailable") {
+		t.Fatalf("launch --file is removed (#733): %d %q", code, errs)
+	}
+}
+
+// The commands whose console side went away in #733 refuse with "unavailable ... deploy by FTP",
+// send nothing and need no seat; the help names them as unavailable.
+func TestRemovedCommandsAreUnavailable(t *testing.T) {
+	e := newCmdEnv(t)
+	e.seat(false)
+	for name := range removedCmds {
+		args := strings.Fields(name)
+		code, out, errs := e.run(args...)
+		if code != 2 || !strings.Contains(errs, "unavailable") || !strings.Contains(errs, "deploy by FTP") {
+			t.Errorf("%s: exit %d %q %q", name, code, out, errs)
+		}
+		if _, ok := registry[name]; !ok {
+			t.Errorf("%s: not registered", name)
+		}
+		code, out, _ = e.run(append([]string{"help"}, args...)...)
+		if code != 0 || !strings.Contains(out, "UNAVAILABLE") {
+			t.Errorf("help %s: exit %d %q", name, code, out)
+		}
+	}
+	if e.f.rx.Load() != 0 {
+		t.Fatalf("a removed command sent %d datagrams", e.f.rx.Load())
 	}
 }
 
@@ -534,18 +403,6 @@ func TestRamPieceFitsPeekPiece(t *testing.T) {
 	}
 }
 
-// The launch op accepts, then the game thread finds the file missing: the status tail says 0x54
-// and the launch fails at once (no boot-timeout wait, nothing rebooted).
-func TestCmdLaunchFileMissingFailsAtOnce(t *testing.T) {
-	e := newCmdEnv(t)
-	e.rebooting("", nil)
-	start := time.Now()
-	code, _, errs := e.run("launch", "--file", "test.xbe")
-	if code != 1 || !strings.Contains(errs, "does not open") || e.f.reboots.Load() != 0 || time.Since(start) > 5*time.Second {
-		t.Fatalf("launch of a missing file: %d %q (%v, %d reboots)", code, errs, time.Since(start), e.f.reboots.Load())
-	}
-}
-
 // A reboot or launch is refused while a put holds the one job slot.
 func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
 	e := newCmdEnv(t)
@@ -556,7 +413,7 @@ func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
 	if code, _, errs := e.run("put", "--fault", "abort=40", loc, "h720dev/xbx/big.bin"); code != 1 {
 		t.Fatalf("held put: %d %q", code, errs)
 	}
-	for _, args := range [][]string{{"reboot"}, {"launch"}, {"launch", "--file", "test.xbe"}, {"launch", "--no-wait"}} {
+	for _, args := range [][]string{{"reboot"}, {"launch"}, {"launch", "--no-wait"}} {
 		code, _, errs := e.run(args...)
 		if code != 1 || !strings.Contains(errs, "job slot") || e.f.reboots.Load() != 0 {
 			t.Fatalf("%v with a put held: %d %q (%d reboots)", args, code, errs, e.f.reboots.Load())
@@ -582,30 +439,6 @@ func TestBootWaitIs60sAndShortRecordsAreTorn(t *testing.T) {
 	}
 }
 
-// #663: deploy never writes good.xbe; with no different good.xbe it refuses (exit 2), --force goes on
-// and still leaves good.xbe missing.
-func TestCmdDeployNoGoodWriteAndNeedsFallback(t *testing.T) {
-	e := newCmdEnv(t)
-	e.rebooting("", nil)
-	e.f.files["dev.xbe"] = []byte("OLD DEV")
-	img := e.image("t663pta1", 1, "ptagent", true)
-	code, _, errs := e.run("deploy", "--hold", "300ms", "t663pta1")
-	if code != 2 || !strings.Contains(errs, "good.xbe") || e.f.putBlks.Load() != 0 {
-		t.Fatalf("no good.xbe: must refuse before sending: %d %q", code, errs)
-	}
-	e.f.files["good.xbe"] = img // equal to the new image: no different fallback
-	if code, _, errs = e.run("deploy", "--hold", "300ms", "t663pta1"); code != 2 {
-		t.Fatalf("good.xbe equals the image: must refuse: %d %q", code, errs)
-	}
-	delete(e.f.files, "good.xbe")
-	if code, out, errs := e.run("deploy", "--force", "--hold", "300ms", "t663pta1"); code != 0 {
-		t.Fatalf("--force: %d %q %q", code, out, errs)
-	}
-	if _, there := e.f.files["good.xbe"]; there {
-		t.Fatal("deploy --force must not create good.xbe")
-	}
-}
-
 func TestHasFallback(t *testing.T) {
 	if hasFallback(false, 0, 1) || hasFallback(true, 5, 5) || !hasFallback(true, 4, 5) {
 		t.Fatal("hasFallback: want exists-and-different")
@@ -628,73 +461,5 @@ func TestCmdRmFolderWithoutRHintsAtR(t *testing.T) {
 	}
 	if code, out, _ := e.run("rm", "-r", "xlt"); code != 0 || len(e.f.files) != 0 {
 		t.Fatalf("rm -r: %d %q", code, out)
-	}
-}
-
-// #689: deploy --force overrides a boot-record strike of the tag and says so; without it the strike refuses.
-func TestCmdDeployForceOverridesStrike(t *testing.T) {
-	for _, devIsImg := range []bool{false, true} {
-		e := newCmdEnv(t)
-		var launched []string
-		e.rebooting("", nil)
-		inner := e.f.onBoot
-		e.f.onBoot = func(f *fakeXL, file string) { launched = append(launched, file); inner(f, file) }
-		e.f.files["dev.xbe"], e.f.files["good.xbe"] = []byte("OLD"), []byte("GOOD")
-		img := e.image("t689pta1", 3, "ptagent", true)
-		if devIsImg {
-			e.f.files["dev.xbe"] = img
-		}
-		e.f.setRec("dev.xbe|other", 0, bgHealthy, "dev.xbe|t689pta1")
-		if code, _, errs := e.run("deploy", "--hold", "300ms", "t689pta1"); code != 2 || !strings.Contains(errs, "--force") {
-			t.Fatalf("devIsImg=%v: a strike without --force must refuse and name --force: %d %q", devIsImg, code, errs)
-		}
-		if len(launched) != 0 {
-			t.Fatal("nothing may launch on a refusal")
-		}
-		code, out, errs := e.run("deploy", "--force", "--hold", "300ms", "t689pta1")
-		if code != 0 || !strings.Contains(out, "overrides the strike") {
-			t.Fatalf("devIsImg=%v --force: %d %q %q", devIsImg, code, out, errs)
-		}
-		if len(launched) != 1 || (devIsImg && launched[0] != "dev.xbe") || (!devIsImg && launched[0] != "test.xbe") {
-			t.Fatalf("devIsImg=%v: launched %v: the struck tag must be launched by file", devIsImg, launched)
-		}
-		if string(e.f.files["good.xbe"]) != "GOOD" {
-			t.Fatal("good.xbe must stay")
-		}
-	}
-}
-
-// #689 review: the real guard keeps the strike after a --force launch. A struck dev.xbe that is
-// launched by file must fail clearly (the record names the strike); a struck tag that is promoted from
-// test.xbe says in the final message that the strike stays and the next cold boot falls back.
-func TestCmdDeployForceWhereGuardKeepsStrike(t *testing.T) {
-	for _, devIsImg := range []bool{true, false} {
-		e := newCmdEnv(t)
-		e.rebooting("", nil)
-		inner := e.f.onBoot
-		bad := "dev.xbe|t689pta2"
-		e.f.onBoot = func(f *fakeXL, file string) {
-			inner(f, file)
-			if file == "" {
-				file = "dev.xbe"
-			}
-			f.setRec(file+"|t689pta2", 1, 4, bad) // the guard keeps the strike while the tag runs
-		}
-		e.f.files["dev.xbe"], e.f.files["good.xbe"] = []byte("OLD"), []byte("GOOD")
-		img := e.image("t689pta2", 3, "ptagent", true)
-		if devIsImg {
-			e.f.files["dev.xbe"] = img
-		}
-		e.f.setRec("dev.xbe|other", 0, bgHealthy, bad)
-		code, out, errs := e.run("deploy", "--force", "--hold", "300ms", "t689pta2")
-		if devIsImg {
-			if code == 0 || !strings.Contains(errs+out, "not promoted") || !strings.Contains(errs+out, bad) {
-				t.Fatalf("a struck dev.xbe the guard keeps struck must fail naming the strike: %d %q %q", code, out, errs)
-			}
-			continue
-		}
-		if code != 0 || !strings.Contains(out, "is dev.xbe") || !strings.Contains(out, "still lists") || !strings.Contains(out, "falls back to good.xbe") {
-			t.Fatalf("a promote with the strike kept must say the next cold boot falls back: %d %q %q", code, out, errs)
-		}
 	}
 }
