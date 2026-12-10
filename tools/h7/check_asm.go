@@ -15,7 +15,8 @@ import (
 // and the global labels (a name ending in `:`, indented or not, not .local) are baselined: a new label fails.
 // One count baseline, tests/integ_asm_baseline.txt: `lines <path>` keys count lines, `label <name>` keys are 1.
 // The rules keep it shrinking only:
-//   - a finding with no line (a new key) fails; a line with no finding (a stale key) fails: delete it;
+//   - a finding with no baseline line (a new key) is measured against 0 and fails, so new asm and new labels are
+//     refused (D-arch-129); a baseline line with no finding (a stale key) fails: delete it;
 //   - a count above its baseline fails; a count below it fails too (lower the line);
 //   - a baseline count above the merge-base copy of the file fails (a baseline only shrinks); a file new in this
 //     change has no merge-base copy and is not measured against one.

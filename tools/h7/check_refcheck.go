@@ -18,7 +18,8 @@ import (
 // referring file's directory, the root, then any file of the tree whose path ends with it. URLs, absolute machine
 // paths, globs, placeholders, build outputs and fixture files a Python test writes itself are not claims.
 //
-// Judged only on the lines the diff adds or changes (a new file: every line); the Rust twin judged the whole
+// Judged only on the lines the diff adds or changes (a new file: every line; a pure 100 % rename has no hunks, so
+// it is judged whole); the Rust twin judged the whole
 // tree (117 dangling references on main). Resolution still looks at the whole tree. H7_REFCHECK_ALL=1 judges every authored file (parity runs).
 
 func init() {
@@ -197,9 +198,9 @@ func refReferences(text, suffix string) []refClaim {
 	if suffix == ".py" {
 		proseText = prosePy(text)
 	}
-	prose := pySplitLines(proseText)
+	prose := splitNL(proseText)
 	var out []refClaim
-	for i, line := range pySplitLines(text) {
+	for i, line := range splitNL(text) {
 		masked := refMaskURLs(line)
 		found := refTokens(masked)
 		if m := refInclude.FindStringSubmatchIndex(masked); m != nil {
@@ -448,13 +449,38 @@ func checkRefcheck(ctx context.Context, e *Env) ([]Finding, error) {
 	return out, nil
 }
 
-var hunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
+var hunkRe = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
 // parseAddedLines reads `git diff -U0` output: the added or changed line numbers of each new-side path.
+// A hunk header says how many old and new lines follow it; those lines are counted off and never read as
+// headers, so an added line `++ x` (shown as `+++ x`) cannot reset the file.
 func parseAddedLines(diff string) map[string]map[int]bool {
 	out := map[string]map[int]bool{}
 	var cur map[int]bool
+	oldRem, newRem, newAt := 0, 0, 0
 	for _, l := range strings.Split(diff, "\n") {
+		if oldRem > 0 || newRem > 0 {
+			switch {
+			case strings.HasPrefix(l, "+"):
+				if cur != nil {
+					cur[newAt] = true
+				}
+				newAt++
+				newRem--
+				continue
+			case strings.HasPrefix(l, "-"):
+				oldRem--
+				continue
+			case strings.HasPrefix(l, " "):
+				oldRem--
+				newRem--
+				newAt++
+				continue
+			case strings.HasPrefix(l, `\`):
+				continue
+			}
+			oldRem, newRem = 0, 0 // a malformed hunk: fall through and read the line as a header
+		}
 		if p, ok := strings.CutPrefix(l, "+++ "); ok {
 			cur = nil
 			if p = strings.TrimPrefix(p, "b/"); p != "/dev/null" {
@@ -463,15 +489,15 @@ func parseAddedLines(diff string) map[string]map[int]bool {
 			}
 			continue
 		}
-		if m := hunkRe.FindStringSubmatch(l); m != nil && cur != nil {
-			start, _ := strconv.Atoi(m[1])
-			n := 1
-			if m[2] != "" {
-				n, _ = strconv.Atoi(m[2])
+		if m := hunkRe.FindStringSubmatch(l); m != nil {
+			oldRem, newRem = 1, 1
+			if m[1] != "" {
+				oldRem, _ = strconv.Atoi(m[1])
 			}
-			for i := 0; i < n; i++ {
-				cur[start+i] = true
+			if m[3] != "" {
+				newRem, _ = strconv.Atoi(m[3])
 			}
+			newAt, _ = strconv.Atoi(m[2])
 		}
 	}
 	return out
@@ -506,4 +532,13 @@ func addedLines(ctx context.Context, e *Env, changes []Change, files []string) (
 		return nil, err
 	}
 	return parseAddedLines(string(b)), nil
+}
+
+// splitNL splits on \n only, so a line number is the one git prints (Python's splitlines also breaks on \v, \f,
+// \x1c..\x1e, \x85 and U+2028/9, which would shift every later line of a file that holds one).
+func splitNL(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }

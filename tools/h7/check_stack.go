@@ -40,9 +40,9 @@ var (
 		kind string
 		re   *regexp.Regexp
 	}{
-		{"sub", regexp.MustCompile(`(?m)\bsub\s+esp\s*,\s*(.*?)\s*$`)},
-		{"add", regexp.MustCompile(`(?m)\badd\s+esp\s*,\s*(.*?)\s*$`)},
-		{"lea", regexp.MustCompile(`(?m)\blea\s+esp\s*,\s*\[\s*esp\s*-\s*(.*?)\s*\]`)},
+		{"sub", regexp.MustCompile(`(?mi)\bsub\s+esp\s*,\s*(.*?)\s*$`)},
+		{"add", regexp.MustCompile(`(?mi)\badd\s+esp\s*,\s*(.*?)\s*$`)},
+		{"lea", regexp.MustCompile(`(?mi)\blea\s+esp\s*,\s*\[\s*esp\s*-\s*(.*?)\s*\]`)},
 	}
 )
 

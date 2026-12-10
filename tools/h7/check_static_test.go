@@ -108,8 +108,11 @@ func TestAsm(t *testing.T) {
 	}
 	grown := asmCounts(map[string]string{"src/asm/a.asm": src + "qux:\n nop\n"})
 	fs := judgeAsm(grown, base, &base)
-	if len(fs) != 2 || !strings.Contains(fs[0].Msg, "new key label qux") && !strings.Contains(fs[1].Msg, "new key label qux") {
+	if len(fs) != 2 {
 		t.Fatalf("grown: %+v", fs)
+	}
+	if !strings.Contains(fs[0].Msg+fs[1].Msg, "new key label qux") {
+		t.Errorf("grown: no new-label finding: %+v", fs)
 	}
 	shrunk := asmCounts(map[string]string{"src/asm/a.asm": "foo:\n    ret\n"})
 	fs = judgeAsm(shrunk, base, &base)
@@ -344,10 +347,16 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		asm = append(asm, f.Msg)
 	}
 	j := strings.Join(asm, "|")
-	if !strings.Contains(j, "src/asm/a.asm grew to 3, baseline 9") && !strings.Contains(j, "is down to 3, baseline 9") || !strings.Contains(j, "the merge base has 2") || !strings.Contains(j, "new key label g") {
-		t.Errorf("asm: %v", asm)
+	if !strings.Contains(j, "src/asm/a.asm is down to 3, baseline 9") {
+		t.Errorf("asm: no down-to finding: %v", asm)
 	}
-	if fileNames(got["owners"]) != "src/owned_not.c" && !strings.Contains(fileNames(got["owners"]), "owned_not") {
+	if !strings.Contains(j, "the merge base has 2") {
+		t.Errorf("asm: no merge-base finding: %v", asm)
+	}
+	if !strings.Contains(j, "new key label g") {
+		t.Errorf("asm: no new-label finding: %v", asm)
+	}
+	if fileNames(got["owners"]) != "src/owned_not.c" {
 		t.Errorf("owners: %+v", got["owners"])
 	}
 	if len(got["refcheck"]) != 1 || got["refcheck"][0].Line != 3 || !strings.Contains(got["refcheck"][0].Msg, "fresh_gone") {
@@ -376,5 +385,31 @@ func TestRefcheckOnlyAddedLines(t *testing.T) {
 	one, _ := refDangling(context.Background(), tr, []string{"a.md"}, map[string]map[int]bool{"a.md": {2: true}})
 	if len(all) != 3 || len(one) != 1 || one[0].Target != "docs/new2.md" {
 		t.Fatalf("%v %v", all, one)
+	}
+}
+
+func TestStackIsCaseInsensitive(t *testing.T) {
+	tr := newMemTree(map[string]string{"src/asm/u.asm": "F:\n    SUB ESP, 0x3000\n    Lea Esp, [ESP-0x2000]\n    ADD esp, -0x2000\n"})
+	sites, err := stackSites(context.Background(), tr, []string{"src/asm/u.asm"})
+	if err != nil || len(sites) != 3 {
+		t.Fatalf("%d sites, %v", len(sites), err)
+	}
+	if fs := judgeStack(sites, ""); len(fs) != 3 {
+		t.Fatalf("upper-case instructions are judged too: %+v", fs)
+	}
+}
+
+func TestParseAddedLinesIgnoresContentThatLooksLikeHeaders(t *testing.T) {
+	// the added line `++ x` shows in the diff as `+++ x`; the second hunk must still belong to a.md
+	diff := "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,0 +2,2 @@\n+++ x\n+--- y\n@@ -9,2 +12,0 @@\n-@@ -1 +1 @@\n--- z\n@@ -20 +21 @@\n-o\n+docs/n.md\n\\ No newline at end of file\n" +
+		"diff --git a/b.md b/b.md\n--- a/b.md\n+++ b/b.md\n@@ -3 +3 @@\n-q\n+r\n"
+	got := parseAddedLines(diff)
+	for _, l := range []int{2, 3, 21} {
+		if !got["a.md"][l] {
+			t.Errorf("a.md line %d missing: %v", l, got)
+		}
+	}
+	if len(got["a.md"]) != 3 || len(got["b.md"]) != 1 || !got["b.md"][3] || len(got) != 2 {
+		t.Fatalf("%v", got)
 	}
 }
