@@ -25,6 +25,18 @@ u32 dv_mem, dv_img;
 #define DV_PG(n) (((n) + 0xFFFu) & ~0xFFFu)
 u32 dv_pool_sz(u32 n) { return n >= 0xFF0u ? DV_PG(n) : (n + 15u) & ~15u; }   /* pool: whole pages from ~1 page (mem64's rounding of the same call) */
 static void dv_book(s32 d) { if (d) __atomic_fetch_add(&dv_mem, (u32)d, __ATOMIC_RELAXED); }   /* DPC-safe; a credit wraps back exactly */
+/* #706: the kernel free-page low-water (dev only, 0 release bytes): dv_avail_min = the fewest available pages ever seen, dv_avail_now the last sample, dv_avail_n the samples.
+ * Sampled every Present (telem_net_tick), in every xl datagram (the receive DPC, so during loads); the low-water between two samples is not seen (peak = 128 MB - 4 KB x dv_avail_min - dev bytes). */
+u32 dv_avail_min = 0xFFFFFFFFu, dv_avail_now, dv_avail_n, dv_avail_tot;
+void dv_avail_sample(void)
+{
+    u32 mm[9], i;
+    for (i = 0; i < 9u; i++) mm[i] = 0;
+    mm[0] = 36u;
+    if (((s32 (WS_STDCALL *)(u32 *))kx_export(181))(mm) < 0 || !mm[1]) return;   /* MmQueryStatistics: mm[1] total pages, mm[2] available pages */
+    dv_avail_tot = mm[1]; dv_avail_now = mm[2]; dv_avail_n++;
+    if (mm[2] < dv_avail_min) dv_avail_min = mm[2];
+}
 #ifdef FLIGHTREC
 extern u32 m64_dev;
 static void dv_dev(s32 b, u32 pool)             /* a dev booking of b bytes (< 0: a credit): dv_mem, then mem64's wall when it is up */
