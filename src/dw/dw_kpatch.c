@@ -196,6 +196,7 @@ void dw_kp_restore(void)
     dwk_undo(k);
     k->r_hash = dwk_hash(); k->r_res = k->r_hash == k->hash0 ? 1u : 2u; k->r_n++; k->r_cyc = rdtsc32() - t0;
     dw_kbc_state &= ~3u;
+    __asm__ volatile("wbinvd" ::: "memory");               /* the result must reach RAM: the exit that follows is a reset (hardware, #683: without it the arena kept no result across the SMC reset) */
 }
 #pragma GCC pop_options
 #endif
