@@ -52,3 +52,22 @@ func TestCmdRecover(t *testing.T) {
 		t.Fatalf("resume without a boot: %d %q", code, errs)
 	}
 }
+
+// A refused hold (state 5) reads with its reason; a command word the console refuses to take fails (exit 1) instead of waiting for a boot.
+func TestCmdRecoverRefusedAndPokeStatus(t *testing.T) {
+	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"dw_hold_w": fakeBase + 0x200, "dw_hold_s": fakeBase + 0x220})
+	e.holdMem(holdRefused, 0, 0, 60)
+	binary.LittleEndian.PutUint32(e.f.mem[0x21C:], 4)
+	if code, out, errs := e.run("recover", "status"); code != 0 || !strings.Contains(out, "refused (not Tier A)") || !strings.Contains(out, "no relaunch available") {
+		t.Fatalf("refused status: %d %q %q", code, out, errs)
+	}
+	// holding, but the console answers the poke of the command word with a refusal (read-only range)
+	e.nm("tfake", map[string]uint32{"dw_hold_w": fakeBase + 0x7FC, "dw_hold_s": fakeBase + 0x220})
+	e.f.mu.Lock()
+	binary.LittleEndian.PutUint32(e.f.mem[0x7FC:], holdHolding)
+	e.f.mu.Unlock()
+	if code, _, errs := e.run("recover", "resume", "--wait", "1s"); code != 1 || !strings.Contains(errs, "not accepted") {
+		t.Fatalf("a refused command word: %d %q", code, errs)
+	}
+}

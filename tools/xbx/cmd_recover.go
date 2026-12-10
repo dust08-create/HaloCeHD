@@ -184,7 +184,10 @@ Exit codes: 0 the console relaunched; 1 no new boot in time; 2 refused (not hold
 				if err != nil {
 					return c.Fatal(s, err)
 				}
-				if len(sts) != 1 || sts[0] != 0 {
+				if len(sts) != 1 {
+					return c.Fail(fmt.Sprintf("the poke of the command word got %d answers, want 1", len(sts)))
+				}
+				if sts[0] != 0 {
 					return c.Fail("the command word was not accepted: " + pokeStatusText(sts[0]))
 				}
 				writeBootLast(0) // deliberate: the next command must not report the new boot id as a fresh crash

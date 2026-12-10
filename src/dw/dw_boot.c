@@ -197,6 +197,11 @@ static u32 dw_write(const char *id, const u8 *t, u32 len)
     return i;
 }
 
+#ifdef TELEM
+#define DW_HOLD_CLR(w) ((w)[DW_C_HOLD_DUMP / 4u] = 0)   /* S9 (#678): a `recover dump` request dies with a report that is not written (writer died, bad record, gave up) */
+#else
+#define DW_HOLD_CLR(w) ((void)0)
+#endif
 void dw_report(void)
 {
     u8 *b = dw_base, *d, *e; u32 *w, *hd, st, t0, ok;
@@ -205,9 +210,9 @@ void dw_report(void)
     w = (u32 *)b; hd = (u32 *)(b + DW_OFF_RECORD); r = (const struct dw_rec *)(b + DW_OFF_RECORD + DW_REC_HDR);
     t0 = *(volatile u32 *)kx_export(156);
     st = w[DW_C_STATE / 4u];
-    if (st == DW_RS_DUMPING) { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_WRITER_DIED; return; }   /* the writer of the last boot never finished: never repeated */
+    if (st == DW_RS_DUMPING) { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_WRITER_DIED; DW_HOLD_CLR(w); return; }   /* the writer of the last boot never finished: never repeated */
     if (st != DW_RS_PENDING) return;
-    if (hd[0] != DW_REC_MAGIC || hd[1] != sizeof *r || hd[2] != fx_crc((const u8 *)r, sizeof *r)) { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_GAVE_UP; return; }
+    if (hd[0] != DW_REC_MAGIC || hd[1] != sizeof *r || hd[2] != fx_crc((const u8 *)r, sizeof *r)) { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_GAVE_UP; DW_HOLD_CLR(w); return; }
     w[DW_C_STATE / 4u] = DW_RS_DUMPING;                                                          /* before any file work */
     if (dw_scan() == 0xFFFFFFFFu) dw_dseq = 0;
     if (w[DW_C_CSEQ / 4u] > dw_dseq) dw_dseq = w[DW_C_CSEQ / 4u];
@@ -229,7 +234,7 @@ void dw_report(void)
         for (k = 0, z = 0; k < 16u; k++) { if (!id[k]) z = 1; q[k] = z ? 0 : id[k]; }              /* the id up to its NUL, zeros after (no stack garbage) */
         dw_dump_arm(id, r->fires);                                                                /* S4 (#673): arm the full dump of this record (mode 2 runs it here) */
     } else if (++w[DW_C_TRIES / 4u] < DW_TRIES_MAX) { w[DW_C_STATE / 4u] = DW_RS_PENDING; w[DW_C_RESULT / 4u] = DW_RR_RETRY; }
-    else { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_GAVE_UP; }
+    else { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_GAVE_UP; DW_HOLD_CLR(w); }
     w[DW_C_RESULT_MS / 4u] = *(volatile u32 *)kx_export(156) - t0;
     dw_notice_arm(ok ? id : 0, r->cause);                                                        /* #674 S5: "crashed, recovered, ID" in the overlay once the game is up (a retry boot: "no report") */
 }
