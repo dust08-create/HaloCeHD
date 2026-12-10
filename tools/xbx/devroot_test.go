@@ -179,7 +179,7 @@ func TestSweepMovesRotatesAndFlagsStrays(t *testing.T) {
 	// the migration: root files moved, scenes without the prefix
 	for from, to := range map[string]string{
 		"scene_b30_warthog.bin": "h720dev/scenes/b30_warthog.bin",
-		"rec0001.inp": "h720dev/rec/rec0001.inp", "halo_hd.ini.old": "h720dev/boot/halo_hd.ini.old",
+		"rec0001.inp":           "h720dev/rec/rec0001.inp", "halo_hd.ini.old": "h720dev/boot/halo_hd.ini.old",
 		"burst/0000/h00.raw": "h720dev/burst/0000/h00.raw", "burst/0001/h00.raw": "h720dev/burst/0001/h00.raw",
 	} {
 		if _, ok := e.f.files[from]; ok {
