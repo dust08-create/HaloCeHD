@@ -214,9 +214,15 @@ func rateLever(v Variant, env string) int64 {
 	return 0
 }
 
-// cDefines is the -D list of a flavour: its own, then each variant that is on (the rating build only without --defines, as h720-build).
+// cDefines is the -D list of a flavour: its own, DV_CAP=<memory.tsv dev_region_bytes> for playtest and dev, then each variant that is on (the rating build only without --defines, as h720-build).
 func (r *Recipe) cDefines(f *Flavour, on map[string]bool, getenv func(string) string) []string {
 	d := append([]string(nil), f.CDefines...)
+	for _, x := range f.CDefines { // the dev region (D-arch-237): playtest and dev C get its size, src/dev/dv_mem.c refuses past it
+		if x == "PLAYTEST" || x == "TELEM" {
+			d = append(d, "DV_CAP="+strconv.FormatInt(r.DevRegionBytes, 10))
+			break
+		}
+	}
 	for _, v := range r.Variants {
 		if v.CDefine == "-" {
 			continue

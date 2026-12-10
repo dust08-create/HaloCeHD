@@ -123,7 +123,7 @@ SE_NI void sep_run(const struct se_fr *f)
         if (!sep.hvs[1]) { h = 0; if (!SE_CREATEVS(sep_decl_f1, se_vs_p2a, &h, 0)) sep.hvs[1] = h; }
         if (!sep.hvs[2]) { h = 0; if (!SE_CREATEVS(sep_decl_f0, se_vs_p2a, &h, 0)) sep.hvs[2] = h; }
         sep.bytes = (112u * n + 0xFFFu) & ~0xFFFu;
-        if (!sep.hvs[0] || !sep.hvs[1] || !sep.hvs[2] || !(sep.buf = se_kalloc(sep.bytes, 0x404u))) { seam_p2 = 0; return; }
+        if (!sep.hvs[0] || !sep.hvs[1] || !sep.hvs[2] || !(sep.buf = se_dvalloc(sep.bytes, 0x404u))) { seam_p2 = 0; return; }
         sep.vbh.common = 0x100u; sep.vbh.data = sep.buf & 0x0FFFFFFFu; sep.vbh.lock = 0;
         sep.n = n; sep.nd = seam_p2d < 1u ? 1u : seam_p2d > 1024u ? 1024u : seam_p2d;
         if (sep.nd > n) sep.nd = n;
@@ -132,7 +132,7 @@ SE_NI void sep_run(const struct se_fr *f)
         seam_p2r[0] = 1u; seam_p2r[1] = n; seam_p2r[2] = sep.nd; seam_p2r[3] = SEP_NV; seam_p2r[4] = sep.bytes; seam_p2r[5] = SEP_K; seam_p2r[6] = sep.g;
     }
     if (sep.st == 2u) {                                     /* the GPU is done with the buffer: free it, publish */
-        if (++sep.fr >= 8u) { GS_KFREE(sep.buf); sep.buf = 0; sep.st = 0; seam_p2 = 0; seam_p2r[0] = 2u; }
+        if (++sep.fr >= 8u) { dv_contig_free(sep.buf, sep.bytes); sep.buf = 0; sep.st = 0; seam_p2 = 0; seam_p2r[0] = 2u; }
         return;
     }
     v = sep.var; r = seam_p2r + 8u + 8u * v;

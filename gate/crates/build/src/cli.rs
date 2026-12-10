@@ -730,7 +730,7 @@ mod tests {
         assert_eq!(v.get("tag"), Some(&Value::Str("t1-o3".into())));
         assert_eq!(v.get("occ_off"), Some(&Value::Int(cmod::OCC_OFF_DEBUG)));
         assert_eq!(v.get("cave_size"), Some(&Value::Int(0xC_B000)));
-        assert_eq!(v.get("c_defines"), Some(&Value::strs(&["TELEM", "PLAYTEST", "DEVBUILD"])));
+        assert_eq!(v.get("c_defines"), Some(&Value::strs(&["TELEM", "PLAYTEST", "DEVBUILD", "DV_CAP=10485760"])));
         let (_, o) = main(&argv(&["--info", "--defines", "", "--tag", "t-o3", "--opt", "Os"]));
         assert!(o.starts_with("{\"error\": \"tag optimization suffix conflicts"), "{o}");
         let (_, o) = main(&argv(&["--info", "--defines", "PLAYTEST"]));

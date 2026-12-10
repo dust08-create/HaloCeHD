@@ -12,6 +12,8 @@ pub const STOCK_SHA: &str = "ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea
 pub const HOOK_VA: i64 = 0x1_5CB1;
 pub const HOOK_ORIG: [u8; 5] = [0xe8, 0xaa, 0x0c, 0x04, 0x00];
 pub const OPT_LEVELS: [&str; 3] = ["O2", "Os", "O3"];
+/// The dev region (D-arch-237): src/recipe/memory.tsv `dev_region_bytes`, given to playtest and dev C as `-DDV_CAP` (src/dev/dv_mem.c refuses past it). The parity test of tools/h7 holds the two equal.
+pub const DEV_REGION_BYTES: u32 = 10_485_760;
 /// Default cave size by flavour (image end = ORG + size; caves grow as features
 /// require, D-arch-13 / D-arch-124: no image-end limit). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
 pub const CAVE_SIZES: [(&str, i64); 3] = [("release", 0x6_F000), ("playtest", 0x7_8000), ("dev", 0xB_A000)];   // #631: the xl frame queue (src/dev/xl/xq.c) +0x2000 in the dev flavour; #633: the stream registry (src/dev/xl/xs.c) +0x1000; #736: dev = the former ptagent
@@ -53,10 +55,13 @@ impl Flags {
             "release"
         }
     }
-    /// The C module's -D list: [`c_defines`] plus OWNERTEST and PFDBG.
+    /// The C module's -D list: [`c_defines`], then `DV_CAP` (playtest and dev: the 10 MB dev region, D-arch-237), then OWNERTEST and PFDBG.
     #[must_use]
     pub fn defines(&self) -> Vec<String> {
         let mut d: Vec<String> = c_defines(self).iter().map(|s| (*s).to_owned()).collect();
+        if self.playtest || self.dev {
+            d.push(format!("DV_CAP={DEV_REGION_BYTES}"));
+        }
         if self.owner_test {
             d.push("OWNERTEST".into());
         }
@@ -284,7 +289,7 @@ mod tests {
         assert_eq!(Flags::default().defines(), Vec::<String>::new());
         let mut dev = Flags { dbg_stats: true, ..Flags::default() };
         dev.set_dev();
-        assert_eq!(dev.defines(), ["TELEM", "PLAYTEST", "DEVBUILD", "PFDBG"]);
+        assert_eq!(dev.defines(), ["TELEM", "PLAYTEST", "DEVBUILD", "DV_CAP=10485760", "PFDBG"]);
         for tag in ["t381d", "t381dp", "t381ddev", "t381do", "t381dop", "t381d-o3", "t381dp-os"] {
             assert!(dbg_tag(tag), "{tag}");
         }
@@ -303,10 +308,10 @@ mod tests {
         assert_eq!(Flags::default().flavour(), "release");
         assert_eq!(pt.flavour(), "playtest");
         assert_eq!(dev.flavour(), "dev");
-        assert_eq!(pt.defines(), ["PLAYTEST"]);
-        assert_eq!(dev.defines(), ["TELEM", "PLAYTEST", "DEVBUILD"]);
+        assert_eq!(pt.defines(), ["PLAYTEST", "DV_CAP=10485760"]);
+        assert_eq!(dev.defines(), ["TELEM", "PLAYTEST", "DEVBUILD", "DV_CAP=10485760"]);
         let g = Flags { owner_test: true, ..dev };
-        assert_eq!(g.defines(), ["TELEM", "PLAYTEST", "DEVBUILD", "OWNERTEST"]);
+        assert_eq!(g.defines(), ["TELEM", "PLAYTEST", "DEVBUILD", "DV_CAP=10485760", "OWNERTEST"]);
         assert_eq!(g.asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define DEVBUILD 1\n%define OWNERTEST 1\n%define IP_EN_SRC g_ip_en\n");
         assert_eq!(dev.asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define DEVBUILD 1\n%define IP_EN_SRC g_ip_en\n");
     }

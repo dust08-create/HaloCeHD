@@ -626,7 +626,7 @@ SE_NI void sc_cmpread(void)                   /* both targets, other mode first:
             *e = sc_m ? (*e & 0xFFu) | c << 8 : (*e & 0xFF00u) | c;
         }
     }
-    GS_KFREE(sc_va2); gsurf_perm_bytes -= sc_vab2; sc_va2 = 0; sc_vab2 = 0;
+    dv_contig_free(sc_va2, sc_vab2); sc_va2 = 0; sc_vab2 = 0;
     sc_cmp = 4; seam_ccmp[1] = (seam_ccmp[1] & 0xFF00FFFFu) | 4u << 16;
 }
 /* sc_post's part: 1 = it handled the frame (nothing else to issue) */
@@ -642,13 +642,13 @@ SE_NI u32 sc_cmppost(u32 W, u32 H, u32 g)
     if (!sc_target(m)) return 1;
     sc_dec = SC_DEC(ga); sc_dec2 = SC_DEC(go);
     b = ((m ? SC_CP * SC_CH : SC_QP * SC_QH) + 0xFFFu) & ~0xFFFu;      /* (the other mode's size) */
-    if (!(sc_va2 = se_kalloc(b, 0x404u))) { sc_cmp = 0; seam_cst[SC_AFAIL]++; return 1; }
-    gsurf_perm_bytes += b; sc_vab2 = b;
+    if (!(sc_va2 = se_dvalloc(b, 0x404u))) { sc_cmp = 0; seam_cst[SC_AFAIL]++; return 1; }   /* (the transient target is dev memory, dv_mem; freed by dv_contig_free) */
+    sc_vab2 = b;
     gsurf_hdr(&sc_dst2, GS_SURFACE, GS_LIN_A8R8G8B8, sc_va2, m ? SC_CW : SC_QW, m ? SC_CH : SC_QH, m ? SC_CP : SC_QP);
     if (!se_bown) { gspan_begin(GSPAN_AA1(7)); se_rec[gs_set] |= 1u << 7; sc_spm[gs_set] = 7u; }   /* (no span under a burst) */
     sc_draw(W, H, 0, ga, 0, SC_NPASS(ga)); sc_swap(); sc_draw(W, H, 0, go, 0, SC_NPASS(go)); sc_swap();
     if (!se_bown) gspan_end(GSPAN_AA1(7));
-    if (!(sc_fe = se_repk(SC_SLOT))) { GS_KFREE(sc_va2); gsurf_perm_bytes -= b; sc_va2 = 0; sc_cmp = 0; return 1; }   /* (the GPU never saw it: free) */
+    if (!(sc_fe = se_repk(SC_SLOT))) { dv_contig_free(sc_va2, b); sc_va2 = 0; sc_cmp = 0; return 1; }   /* (the GPU never saw it: free) */
     sc_out = 1; sc_wt = 0; sc_isf = occ_frame_no ? occ_frame_no : 1u; sc_cmp = 3; sc_irows();
     seam_ccmp[1] = (seam_ccmp[1] & 0xFF00FFFFu) | 3u << 16;
     return 1;

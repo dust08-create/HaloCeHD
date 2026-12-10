@@ -473,6 +473,16 @@ SE_NI u32 se_kalloc(u32 n, u32 prot)
     if (va) gsurf_perm_bytes -= (n + 0xFFFu) & ~0xFFFu;            /* (not permanent: freed again, se_free) */
     return va;
 }
+#ifdef TELEM
+/* a dev-only GPU-visible block from the dev region (D-arch-237: dev code never allocates from the kernel directly): dv_contig_alloc and the
+ * GS_HIGHEST range check of gsurf_perm_alloc; given back with dv_contig_free(va, n) (n as asked). Booked in dv_mem, not in gsurf_perm_bytes. */
+SE_NI u32 se_dvalloc(u32 n, u32 prot)
+{
+    u32 va = dv_contig_alloc(n, 0, GS_HIGHEST, 0x1000, prot);
+    if (va && (va & 0x0FFFFFFFu) + n > GS_HIGHEST + 1u) { dv_contig_free(va, n); va = 0; }
+    return va;
+}
+#endif
 static u32 se_nomem;                       /* a page could not be allocated (the kernel refused / the pool or the budget is exhausted) */
 static u32 se_abud;                        /* P1: the arena budget in bytes (0 = not decided yet: se_budget) */
 static u32 se_model_bytes, se_nodebytes; /* shared arena charges (CPU-only models / node ring) */
@@ -677,7 +687,7 @@ SE_NI u32 se_ginit(void)
     u32 k, g;
     if (se_glob) return 1;
 #ifdef TELEM
-    if (!seam_res && !(seam_res = gsurf_perm_alloc(SE_RES_BYTES, 4u))) return 0;
+    if (!seam_res && !(seam_res = se_dvalloc(SE_RES_BYTES, 4u))) return 0;
 #endif
     if (!(g = gsurf_perm_alloc(32u * SE_MCN + SE_NL * SE_CAP * 4u + SE_MAXC * 4u + (2u << SE_LHB) + 4u * SE_EBW + 4u * SE_RRW * MAXR + 4u * SE_RLOGN + 4u * SE_RIDN
                                + SE_NL * SE_CLL * 4u + SE_CBMAX * 25u, 4u))) return 0;   /* (+ clip lists 4 KB, BSP clipped lines 6.4 KB) */

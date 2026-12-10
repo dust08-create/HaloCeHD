@@ -332,7 +332,7 @@ void ss_poll(void)
 {
     static u8 *pbuf; struct ss_store *s = &ss_st[0]; u32 nx, ol, i;
     if (ss_prune_keep == 0xFFFFFFFFu) return;
-    if (!pbuf) pbuf = (u8 *)EXALLOC_OCC(4096u);
+    if (!pbuf) pbuf = (u8 *)dv_pool_alloc(4096u);                 /* (dev memory, dv_mem) */
     if (!pbuf || !ss_scan(0, pbuf, 4096u)) { ss_prune_keep = 0xFFFFFFFFu; ss_prune_done++; return; }
     ss_nsk = 0; ss_gap(0, &nx, &ol);
     for (i = 0; i < 8u && s->nitems > ss_prune_keep; i++) if (!ss_del_oldest(0, &ol)) break;

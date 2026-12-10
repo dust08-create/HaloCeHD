@@ -1,0 +1,65 @@
+# kind	token	class	what
+# The allocator list of the h7 check "alloc-dev" (#746, S2b of #734; D-arch-237: every allocation that exists only in playtest or dev builds goes through the 10 MB dev region, src/dev/dv_mem.c).
+# Seeded from gate/crates/archcheck/src/alloc.rs (#438) plus its known holes. Tab separated; line 1 names the columns; "#" lines and blank lines are comments; "-" is an empty field.
+# kind    name          the identifier is the token, or ptr_<token> (the asm pointer of a kernel import).
+#         member        as name, and any identifier that ends in _<token> (D3DDevice_CreateTexture, IDirect3DDevice8_CreateTexture).
+#         slot          a stock kernel import slot (numeric literal, any spelling: 0x1D6728, 0x001D6728, 1926952, 1D6728h; also the call encoding slot << 8 | 0x15, 0x1D672815).
+#         ordinal       a kernel export ordinal given to an ordcall function, any spelling.
+#         ordcall       a function that takes a kernel export ordinal: ordcall(165) is a call of the ordinal 165.
+#         region-setup  token = path:function: the one function in which a kernel-class allocator is allowed. Exactly one row.
+# class   kernel   a kernel allocator or its import slot or ordinal: allowed only in the region-setup function.
+#         wrapper  a wrapper of this tree that ends in a kernel allocator (fb_pool.c, seam.c, gpu_surf.c, occ.c): never allowed at a dev-only site.
+#         d3d      a D3D resource creation (the driver allocates contiguous memory for it): never allowed at a dev-only site (the old gate did not look).
+#         heap     a kernel heap or stack allocator the old gate did not look at: never allowed at a dev-only site.
+#         -        for ordcall and region-setup rows.
+region-setup	src/dev/dv_mem.c:dv_kmem	-	dv_pool_alloc and dv_contig_alloc call it after the DV_CAP check; dv_kmem holds the ExAllocatePool and MmAllocateContiguousMemoryEx import slots
+name	MmAllocateContiguousMemoryEx	kernel	contiguous memory with range and protection (slot 0x1D6728, ordinal 166)
+name	MmAllocateContiguousMemory	kernel	contiguous memory (slot 0x1D66D4, ordinal 165)
+name	MmAllocateContiguous	kernel	prefix spelling of the two above (asm ptr_MmAllocateContiguous)
+name	XPhysicalAlloc	kernel	XDK physical allocation
+name	D3D_AllocContiguousMemory	kernel	D3D contiguous allocation
+name	ExAllocatePoolWithTag	kernel	kernel pool with a tag (slot 0x1D67DC, ordinal 15)
+name	ExAllocatePool	kernel	kernel pool (slot 0x1D66A0, ordinal 14)
+name	MmAllocateSystemMemory	kernel	system memory (slot 0x1D6704, ordinal 167)
+name	NtAllocateVirtualMemory	kernel	virtual memory (slot 0x1D6688, ordinal 184)
+name	KIMP_EXALLOCATEPOOL	kernel	asm define of the ExAllocatePool import
+name	RtlAllocateHeap	heap	kernel heap (not covered by the old gate)
+name	MmCreateKernelStack	heap	kernel stack pages (not covered by the old gate)
+name	XMemAlloc	heap	XDK heap allocation (not covered by the old gate)
+name	se_kalloc	wrapper	seam.c contiguous allocation
+name	GS_KALLOC	wrapper	gpu_surf.c macro of MEM_KALLOC
+name	MEM_KALLOC	wrapper	fb_pool.c macro of the stock slot 0x1D6728
+name	gsurf_perm_alloc	wrapper	gpu_surf.c permanent surface
+name	gsurf_fbp_alloc	wrapper	gpu_surf.c surface from the fb pool
+name	gsurf_mode_alloc	wrapper	gpu_surf.c per-mode surface
+name	fr_contig_alloc	wrapper	flight recorder tracking layer (removed in #736; kept so it cannot come back unnoticed)
+name	fr_pool_alloc	wrapper	flight recorder tracking layer (removed in #736)
+name	fb_pool_alloc	wrapper	fb_pool.c carve from the frame-buffer pool
+name	EXALLOC_OCC	wrapper	occ.c pool macro (the EXALLOC of src/dev/telem.c is dv_pool_alloc, not a primitive)
+member	CreateTexture	d3d	D3D resource creation
+member	CreateCubeTexture	d3d	D3D resource creation
+member	CreateVolumeTexture	d3d	D3D resource creation
+member	CreateSurface	d3d	D3D resource creation
+member	CreateImageSurface	d3d	D3D resource creation
+member	CreateRenderTarget	d3d	D3D resource creation
+member	CreateDepthStencilSurface	d3d	D3D resource creation
+member	CreateVertexBuffer	d3d	D3D resource creation
+member	CreateIndexBuffer	d3d	D3D resource creation
+member	CreatePalette	d3d	D3D resource creation
+member	CreatePushBuffer	d3d	D3D resource creation
+member	CreateFixup	d3d	D3D resource creation
+slot	0x1D6728	kernel	import slot of MmAllocateContiguousMemoryEx
+slot	0x1D66D4	kernel	import slot of MmAllocateContiguousMemory
+slot	0x1D66A0	kernel	import slot of ExAllocatePool
+slot	0x1D67DC	kernel	import slot of ExAllocatePoolWithTag
+slot	0x1D6704	kernel	import slot of MmAllocateSystemMemory
+slot	0x1D6688	kernel	import slot of NtAllocateVirtualMemory
+ordcall	kx_export	-	kernel export by ordinal (src/helpers.h)
+ordcall	fr_kimport	-	kernel export by ordinal (removed with the flight recorder)
+ordcall	pc_export	-	kernel export by ordinal
+ordinal	165	kernel	MmAllocateContiguousMemory
+ordinal	166	kernel	MmAllocateContiguousMemoryEx
+ordinal	14	kernel	ExAllocatePool
+ordinal	15	kernel	ExAllocatePoolWithTag
+ordinal	167	kernel	MmAllocateSystemMemory
+ordinal	184	kernel	NtAllocateVirtualMemory
