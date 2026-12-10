@@ -136,6 +136,9 @@
 #define DW_C_DM_FREE    0x29Cu           /* free MiB of D: when the job started */
 #define DW_C_DM_ID      0x2A0u           /* the crash id of the job, 4 words */
 #define DW_C_DM_CYC     0x2B0u           /* total TSC cycles spent in the job's ticks */
+#define DW_C_HOLD_DUMP  0x360u           /* S9 (#678): 1 = `xbx recover dump` asked for a complete dump: the next boot runs this crash's dump in early mode whatever ini dwdump= says (cleared by dw_dump_arm) */
+#define DW_C_HOLD_RES   0x364u           /* S9: how the last hold ended (DW_H_*), kept across the relaunch */
+#define DW_C_HOLD_MS    0x368u           /* S9: ms the last hold lasted */
 #define DW_C_RS_FIRE    0x340u           /* S17 C (#716): DW_C_FIRES of the crash the last resume was taken from (0 = none yet): one resume per crash */
 #define DW_C_RS_BOOT    0x344u           /* DW_C_BOOTSEQ of that resume boot */
 #define DW_C_RS_T0      0x348u           /* KeTickCount when that boot committed to the resume (the 120 s of stable play are counted from here) */
@@ -272,6 +275,7 @@
 #define DW_Q_IDLE_LIM   0x10000000u      /* TSC ticks the idle polls may take (0x10000000 = 268 435 456: 0.37 s at the 733 MHz of a stock console, 0.19 s at this dev console's 1.4 GHz); a DMA command ends by itself in ~10 ms with interrupts off (#668 probe 7) */
 #define DW_Q_FLUSH_LIM  0x20000000u      /* TSC ticks the polled flush(es) may take (0x20000000: 0.73 s at 733 MHz, 0.38 s at 1.4 GHz; probe 7: 0.09 ms) */
 #define DW_STG_HASH     9u               /* S4: the page hash and stash before the reboot request (a reset here: the hash or stash itself died) */
+#define DW_STG_HOLD     10u              /* S9 (#678): the crash hold (a reset here: the hold itself died; it is bounded, so this is a bug) */
 #define DW_STG_NESTED   7u              /* a second fatal event inside the fatal path: straight to the reset */
 #define DW_CAUSE_EXC    1u               /* unhandled exception (the top-level filter or the #UD gate) */
 #define DW_CAUSE_KBCEX  2u               /* KeBugCheckEx (an IDT[8] double fault ends here with code 0x7F, p1 8) */
@@ -321,6 +325,22 @@ void dw_snap_tick(u32 frame_us);                          /* S12 (#681, dw_snap.
 void dw_snap_cs(const void *base, u32 size);              /* asm dw_cs_hook (cdecl): core_save_file's base and size; sets dw_snap_sw = 1 when the D: write is to be skipped */
 extern u32 dw_snap_sw, dwsn_period;                       /* dwsn_period: ini snap= seconds between snapshots (0 = off), also a poke */
 void dw_hang(u32 lim);                                    /* hg_sec: the heartbeat limit expired -> dw_fire(HANG) with the ISR frame (returns only when dw is not armed) */
+/* S9 (#678, dw_fire.c): the dev shell's crash hold. TELEM builds only (the xl link answers from its receive DPC while the held game thread spins). Off by default: ini dwhold=SECONDS or
+ * poke dw_hold_s=u32:SECONDS (0 = off; at most DW_HOLD_MAX). Only a Tier A crash holds (the exception filter: IF on, IRQL 0, no file call in flight, the relaunch available). The hold ALWAYS
+ * ends by itself (KeTickCount deadline plus a TSC backstop). `xbx recover status|dump|resume` peeks / pokes the struct dw_hold_w. */
+#define DW_HOLD_MAX     300u
+#define DW_H_IDLE       0u               /* dw_hold_w.st / DW_C_HOLD_RES */
+#define DW_H_HOLD       1u               /* holding now */
+#define DW_H_RESUME     2u               /* ended by `recover resume` */
+#define DW_H_DUMP       3u               /* ended by `recover dump` (resume + a complete dump at the next boot) */
+#define DW_H_TIMEOUT    4u               /* ended by the deadline */
+#define DW_H_REFUSED    5u               /* not Tier A: no hold (dw_hold_w.why says why) */
+#ifdef TELEM
+void dw_hold(void);                                       /* dw_exc, after the record is sealed: the hold (returns when it ends; dw_leave_sealed follows) */
+extern u32 dw_hold_s;                                     /* ini dwhold= / poke: hold seconds, 0 = off */
+#else
+#define dw_hold() ((void)0)                               /* a build without TELEM has no hold: not one byte */
+#endif
 void dw_drill_ini(u32 cls, u32 at);                       /* dw_boot: the ini drill (dwd=, dwd_at=) */
 extern u32 dw_drill;                                      /* poke: a drill class (DW_D_*) fires at the next frame */
 #define DW_D_EXC        1u               /* an access violation in the game thread (the top-level filter) */
