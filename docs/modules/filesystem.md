@@ -66,7 +66,7 @@ The "proposed home" column was the phase 1 proposal (built in phase 2, see the e
 | `D:\screenshots\shotNNNN.bmp`, `occNNNN.bin` | `shotfs.c`, asm `s_shotpath` | R | `D:\screenshots` | `shot_max` (default 250), `SS_ENT_CAP` entries, floor | unchanged (release path) |
 | `D:\screenshots\shotNNNN.tmp` | `shotfs.c:160, 272` | R | `D:\screenshots` | one in flight; renamed to .bmp or deleted on failure; a cut write's leftover is swept by the folder scan | unchanged |
 | `D:\halo_hd.ini` | `fx_ini_save` (`fsx.c`) | R | root | fixed size, in place, crc | unchanged |
-| `D:\debug.log` | `fx_log_write` (`fsx.c`), `trap163.c` | D | root | 4 slots x 16 KiB (`fsx.c:27-28`), rewritten in place; bounded | `D:\h720dev\logs\` |
+| `D:\debug.log` | `fx_log_write` (`fsx.c`) | D | root | 4 slots x 16 KiB (`fsx.c:27-28`), rewritten in place; bounded | `D:\h720dev\logs\` |
 | `D:\bugs\NNNN\{screen.bmp, core.bin, state.txt}` | `64_playtest.asm` via `ss_bug_new` (`shotfs.c:305`) | D | `D:\bugs` | `bug_max` 100, `SS_ENT_CAP` 700 entries, 64 MiB floor. `core.bin` is about 3.4 MB (0x345000) each, so 100 snapshots is about 340 MB, the largest D: consumer | `D:\h720dev\bugs\` |
 | `D:\bugs\last_state.txt` | `pt_last_state` (`64_playtest.asm:1169`) | D | `D:\bugs` | one file, rewritten in place | `D:\h720dev\bugs\` |
 | `D:\core\core.bin`, `core.tmp` | `telem.c` `tl_scene_do` | D/T | `D:\core` | one slot (overwritten); NONE for an orphan `core.tmp` | `D:\h720dev\core\` |

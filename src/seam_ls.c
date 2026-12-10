@@ -1,5 +1,4 @@
-/* seam_ls.c - NV2A LINE SMOOTHING on GEAA's own edge lines, a dev-only HW EXPERIMENT. TELEM builds only (telem / study /
- * ptagent): #included by seam.c under TELEM; release and playtest have none of it (SLS_PRE / SLS_POST / SLS_LUTOK compile to nothing).
+/* seam_ls.c - NV2A LINE SMOOTHING on GEAA's own edge lines, a dev-only HW EXPERIMENT. TELEM (dev) builds only: #included by seam.c under TELEM; release and playtest have none of it (SLS_PRE / SLS_POST / SLS_LUTOK compile to nothing).
  * Nothing changes while the PC poke geaa_ls is 0 (the default): one compare per GEAA frame (sls_pre), one per LUT check (se_lutok).
  *
  * RE: D3DRS_EDGEANTIALIAS (rs 0x83, setter 0x182180) sends NV097 0x320 SET_LINE_SMOOTH_ENABLE AND 0x324

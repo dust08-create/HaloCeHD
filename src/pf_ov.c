@@ -227,7 +227,7 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
     for (j = 0; j < cnt; j++) s += a[first + j];
     return ov_gms(d, s);
 }
-/* MEM (D-arch-150/151, #467): the used / total a release build would show. used_all = pages in use = total - available - the mem64 wall (a hold-back, neither free nor used); the dev term = the dev / playtest memory
+/* MEM (D-arch-150/151, #467): the used / total a release build would show. used_all = pages in use = total - available; the dev term = the dev / playtest memory
  * (dv_mem live bytes + the dev image's extra bytes, 4 KB pages: memory.md) and is the constant 0 in release; top FREE = total - (used_all - dev) clamped at 0 (#647), total = the budget while the wall is up. */
 #if defined(TELEM) || defined(PLAYTEST)
 #define OV_DEV_PG ((dv_mem + dv_img + (occ_rec ? OREC_N * (u32)sizeof(struct orec) : 0u) + 0xFFFu) >> 12)   /* (the culler test recorder pool is asm-allocated, DEV level only: its 384 KB are added here, not booked in dv_mem) */

@@ -30,7 +30,7 @@
  *   u32 gown_clrfix(void)         41_clear.asm clr_fix: the owed colour clear over the culler's tiles as one region (1 = a Clear was issued)
  *   gown_res_begin / gown_res_end(did_reset)   32_res_switch.asm res_switch (GPU idle at begin, both paths); begin unbinds
  *                                   every texture stage (gown_unbind: the switch frees what they may point at; telem census)
- * CHECK mode (TELEM builds: telem, study, ptagent; poke gown_chk: 1 = rules + region scan, 2 = + a frame scan every Present):
+ * CHECK mode (TELEM builds (dev); poke gown_chk: 1 = rules + region scan, 2 = + a frame scan every Present):
  *   counters gown_ck[GOK_*], first violation gown_first[8] = { kind, region, method, value, expected, address, frame, total },
  *   region ring gown_ring[32][4] = { region, put0, put1, frame }, PGRAPH error snapshot gown_dpc[24] (gown_dpc_hook, from the
  *   entry of D3D's PGRAPH error path 0x18A630), plus latest fatal candidate gown_fatal[24] and its ring.
@@ -383,7 +383,7 @@ GO_GR void gown_res_end(u32 did_reset)
 }
 
 #ifdef TELEM
-/* ---------------------------------------------------------------- CHECK mode (telem / study / ptagent) ----------------------- */
+/* ---------------------------------------------------------------- CHECK mode (dev) ----------------------- */
 /* gown_chk (declared above) - poke: 0 off, 1 rules + region scan, 2 + frame scan */
 u32 gown_first[8];                        /* kind, region, method, value, expected, address, frame, total violations */
 u32 gown_ring[32][4], gown_ri;            /* region, put0, put1, frame */

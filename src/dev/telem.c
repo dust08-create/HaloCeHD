@@ -1,4 +1,4 @@
-/* telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+/* telem.c - TELEMETRY (dev builds only: build.py --dev -> -DTELEM / %define TELEM). #included by occ.c
  * after gov.c, so it reads the governor's statics directly.
  *
  * Streams one 64-byte record per frame (what the governor saw and decided), one record per
@@ -50,7 +50,7 @@ typedef u32 (WS_STDCALL *ws_lasterr_t)(void);
 #define ws_lasterr   ((ws_lasterr_t)0x1AF688)   /* XNET section's GetLastError = WSAGetLastError */
 #define FIONBIO      0x8004667Eu
 #define HALO_NET_UP  (*(volatile u8 *)0x2F93C4)
-/* everything telem.c / prof.c / disk_sim.c ... allocate is dev memory: counted in dv_mem (dv_mem.c, #466); under mem64 taken out of the wall, not the 64 MB budget */
+/* everything telem.c / prof.c / disk_sim.c ... allocate is dev memory: counted in dv_mem (dv_mem.c, #466) */
 #define EXALLOC dv_pool_alloc
 
 struct ws_sockaddr_in { u16 family; u16 port; u32 addr; u8 zero[8]; };
@@ -825,7 +825,7 @@ static void telem_window(u32 judged, u32 ok, u32 shed, u32 base)
       p->pad2[0] = (u16)(gov_gpu_span_last > 65535u ? 65535u : gov_gpu_span_last); p->pad2[1] = (u16)(gov_gpu_busy_last > 65535u ? 65535u : gov_gpu_busy_last); p->pad2[2] = (u16)gov_gpu_meas; p->pad[0] = (u8)(gov_hy_us / 100u > 255u ? 255u : gov_hy_us / 100u); p->pad[1] = (u8)(gov_pp_us / 100u > 255u ? 255u : gov_pp_us / 100u);
       for (i = 0; i < GPH_N; i++) p->ph[i] = gph_avg[i] > 65535u ? 65535u : (u16)gph_avg[i]; }
 }
-/* governor TICK STUDY (dynamic per-object tick): cycles of object_update's node-matrix call
+/* governor tick meter (dynamic per-object tick): cycles of object_update's node-matrix call
  * (0x8DDF0 @0x8FC07: animation + node hierarchy) and map reconnect (0x8D760 @0x8FC46), bucketed by
  * [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type. */
 u32 nm_n[2][4], nm_cyc[2][4], nm_tn[12], nm_tc[12], nm_rn[2][4], nm_rc[2][4];

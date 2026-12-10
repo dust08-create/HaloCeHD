@@ -53,7 +53,7 @@ ORG 0x3B5000
 %include "asm/60_debug_tools.asm"        ; PART 4  file helpers, present tick, screenshots, ini load/save
 %include "asm/61_stats.asm"              ; stats overlay (FPS / LIGHT / FULL)
 %ifdef TELEM
-%include "dev/62_telem.asm"              ; TELEMETRY glue (debug builds only: --telem; empty otherwise)
+%include "dev/62_telem.asm"              ; TELEMETRY glue (dev builds only: --dev; empty otherwise)
 %endif
 %ifdef PLAYTEST
 %include "playtest/64_playtest.asm"           ; bug snapshots (playtest builds only)

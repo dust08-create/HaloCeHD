@@ -18,7 +18,7 @@ Files: `src/asm/31_present_pacing.asm`, `src/fctx.c`, `src/fctx.h`, `src/interp.
 
 ## Does NOT own
 
-The flight recorder is dev observability; crash/hang monitoring is crash.
+Crash/hang monitoring is crash (the flight recorder was removed in #736).
 Frame attribution reports cost rather than deciding all governor quality policy.
 
 ## Entry points and who calls them

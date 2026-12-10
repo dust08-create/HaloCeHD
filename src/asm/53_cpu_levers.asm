@@ -269,7 +269,7 @@ aip_wrap:
 aip_t0:   dd 0
 aip_skip: dd 0
 ; governor TICK DETAIL attachments (tick.c att_*): object_update's CALL 0x8D760 (EAX object, stdcall 2) @0x8FC46 ->
-; att_wrap (telem builds: via nm_rwrap). OCC_att_pre (SSE floats: xmm / x87 saved) 1 = skip this tick's update.
+; att_wrap (dev builds: via nm_rwrap). OCC_att_pre (SSE floats: xmm / x87 saved) 1 = skip this tick's update.
 att_wrap:
     mov     [att_h], eax
     pushad

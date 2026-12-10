@@ -1,5 +1,5 @@
 /* occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
- * OCC_HYB (= TELEM: telem / study / ptagent; release and playtest have none of it: 0 bytes, 0xBCCC9 stock there). Nothing runs
+ * OCC_HYB (= TELEM: dev; release and playtest have none of it: 0 bytes, 0xBCCC9 stock there). Nothing runs
  * while the PC poke hyb_on is 0 (the asm points test it first; no memory is allocated before the first enabled frame).
  *
  * The GPU rasterises the culler's BSP occluders (last frame's window-0 ranges, this frame's camera) into an own 256x144 LIN_D16

@@ -325,7 +325,6 @@ static inline __attribute__((noinline)) void s291_memo(u32 blk, const float *r, 
 #define PMO_BOOT  1u
 #define PMO_SEAM  2u
 #define PMO_S291  3u
-#define PMO_HL315 4u
 #define PMC_SEL_BOOT0 0x00430024u   /* EvtSel0: L2_LINES_IN, USR | OS | EN (EN in sel0 enables both counters) */
 #define PMC_SEL_BOOT1 0x00030060u   /* EvtSel1: BUS_REQ_OUTSTANDING, USR | OS */
 struct pf_pmc {                     /* 64 B (`peek pf_pmc 64`) */

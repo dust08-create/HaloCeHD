@@ -1,5 +1,5 @@
 /* gpu_surf.c - (2): own surfaces and surface / texture views for mod GPU passes (#included by occ.c after
- * gpu_ctx.c, release and telem builds; in normal play seam.c  builds a scene view; governor / AA1 T2 surfaces later).
+ * gpu_ctx.c, release and dev builds; in normal play seam.c  builds a scene view; governor / AA1 T2 surfaces later).
  *
  * Memory:
  *  - gsurf_perm_alloc(bytes, protect): PERMANENT contiguous memory for governor targets / readback buffers, straight from

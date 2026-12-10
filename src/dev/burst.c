@@ -1,5 +1,4 @@
-/* burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
- * and ptagent; release / playtest have none of it). K consecutive real frames of live play, copied on the GPU into a ring
+/* burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; release / playtest have none of it). K consecutive real frames of live play, copied on the GPU into a ring
  * of own buffers, then written to D:\h720dev\burst\NNNN\ for `xbx get`. The AA competition harness scores temporal
  * designs on them in real motion (crawl, flicker, ghosting): docs/modules/dev.md.
  *

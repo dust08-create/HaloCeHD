@@ -357,11 +357,11 @@ void shb_rdraw(void) { shb_rdn++; shb_st[SHB_RDN]++; }
 #endif
 
 #if defined(OWNERTEST) && !defined(TELEM) && !defined(PLAYTEST)
-#error "OWNERTEST is a dev-flavour build option (build.py --owner-test needs --playtest or --telem): never in release"
+#error "OWNERTEST is a dev-flavour build option (build.py --owner-test needs --playtest or --dev): never in release"
 #endif
 #if defined(OWNERTEST)
 /* OWNER SWITCH (INVARIANT 9, D-proc-26; pattern of the 16-bit A/B switch on task/210-16bit-ab). OWNER-TEST BUILDS ONLY (review t215 F6: build.py
- * --owner-test, build_all --owner-test; normal playtest / telem / study / ptagent builds keep their pad combos and have none of this;
+ * --owner-test, build_all --owner-test; normal playtest / dev builds keep their pad combos and have none of this;
  * release cannot be built with it). Active at boot (shb_pad 1; poke 0 gives the slots back). It takes over the two live A/B pad slots
  * of 42_gov_glue_ab.asm (ab_slots): playtest = BACK+RIGHT (unused there) and BACK+LEFT (the governor on / off toggle g_gov_en: displaced
  * while the switch is on); telem = BACK+RIGHT (the SEAM contrast mode cycle, task 068) and BACK+LEFT (the SEAM contrast outline

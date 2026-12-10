@@ -161,7 +161,7 @@ static inline u32 range_fp(const struct range *g, u32 nt)
 #ifdef TELEM
 /* The 16-bit debug digest diagnoses the approximate A/B modes; it never accepts
  * an exact-mode hit. full mode uses its 32-bit digest only to choose a bucket. */
-static u16 rk_full[1u << RB_BITS];                 /* (16 bits of the whole-list hash: the debug counter, 2^-16 odds; keeps the ptagent cave from filling up) */
+static u16 rk_full[1u << RB_BITS];                 /* (16 bits of the whole-list hash: the debug counter, 2^-16 odds; keeps the dev cave from filling up) */
 static u32 rk_fullhash(const struct range *g, u32 nt)
 { DEV_SCOPE();
     const u16 *ix = g->idx;

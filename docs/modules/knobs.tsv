@@ -26,7 +26,6 @@ g_hy_rtt	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), cha
 g_ip_en	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 g_lgt_live	fixed	-	governor measurement / on-off A/B, no cost trade
 g_loading_override	fixed	-	correctness state: the loading screen shows in plain 720P, no frame-cost lever
-g_m64_fb	fixed	-	debug / telemetry / test poke (dev flavours)
 g_occ_on	fixed	-	culler enable derived from the owner setting set_occ
 g_pf_dist	fixed	-	HW A/B showed no difference; kept stock
 g_res_pending	fixed	-	correctness state: a mode request applied after the next Present, no frame-cost lever
@@ -51,9 +50,6 @@ ip_lazy_n	fixed	-	unclassified: owner - interpolation lazy-frame count, changes 
 ip_low	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 ip_on	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 ip_pffix	fixed	-	correctness: per-frame nodes follow the blended root
-m64_fbkb	fixed	-	memory sizing or enable, no per-frame work change
-m64_kb	fixed	-	memory sizing or enable, no per-frame work change
-m64_probe	fixed	-	memory sizing or enable, no per-frame work change
 nmx_on	fixed	-	always-on exact optimization (no visible or gameplay effect, D-arch-130): skips node-matrix work that would write the same bits; 0 = stock, verify modes for checks
 obi_on	fixed	-	always-on exact optimization (no visible or gameplay effect, D-arch-130): skips object updates that would write the same bits; 0 = stock, verify modes for checks
 occ_ch_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
@@ -119,9 +115,6 @@ t0d_clk_req	fixed	-	debug / telemetry / test poke (dev flavours)
 t0d_on	fixed	-	debug / telemetry / test poke (dev flavours)
 t0d_reset	fixed	-	debug / telemetry / test poke (dev flavours)
 t0d_snap_req	fixed	-	debug / telemetry / test poke (dev flavours)
-t163_force	fixed	-	debug / telemetry / test poke (dev flavours)
-t163_force_cl	fixed	-	debug / telemetry / test poke (dev flavours)
-t163_on	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_apply_req	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_play_on	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_rec_on	fixed	-	debug / telemetry / test poke (dev flavours)

@@ -1,5 +1,5 @@
 /* xl.c - #626 (parent #624 S2): the console side of the new PC link `xl`, UDP port 7721, beside telem.c (port 7720 stays as it is).
- * TELEM builds only (telem / study / ptagent), #included by telem.c after psub.c; release and playtest have none of it. No new asm (D-arch-129):
+ * TELEM builds only (dev), #included by telem.c after psub.c; release and playtest have none of it. No new asm (D-arch-129):
  * the hook stub is a naked C function, installed at run time from C (the game thread, telem_net_tick) like psub.c.
  *
  * Receive: a 5-byte jump (+ 1 nop) over the 6 displaced entry bytes of XNet's ip_input 0x1B2A40 (`55 8B EC 83 EC 0C`: push ebp / mov ebp,esp /

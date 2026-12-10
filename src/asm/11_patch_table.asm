@@ -229,7 +229,7 @@ static_patch_table:
     PATCH_D32 0x18853A, 0, pbj_getfix - (0x188539 + 5)
     PATCH_D32 0x108FFD, 0x10E7A0 - (0x108FFC + 5), ptl_upd_wrap - (0x108FFC + 5)   ; governor particle update meter
     PATCH_D32 0x14E1D8, 0x156770 - (0x14E1D7 + 5), aip_wrap - (0x14E1D7 + 5)   ; governor AI perception detail
-%ifndef TELEM                                 ; (telem builds: the draw counter's JMP at the same entry chains to div_hook)
+%ifndef TELEM                                 ; (dev builds: the draw counter's JMP at the same entry chains to div_hook)
     PATCH 0x1842D0, {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08}, {0xE9, 0, 0, 0, 0, 0x90}   ; governor push-buffer index cache
     PATCH_D32 0x08FC08, 0x8DDF0 - (0x8FC07 + 5), nmx_wrap - (0x8FC07 + 5)   ; governor node-matrix skip (telem: via nm_wrap)
     PATCH_D32 0x08FC47, 0x8D760 - (0x8FC46 + 5), att_wrap - (0x8FC46 + 5)   ; governor tick-detail attachments (telem: via nm_rwrap)
@@ -289,7 +289,7 @@ static_patch_table:
     ; (ea_skin, src/dev/ea_skin.c): 0x70110's base-pass blend enable / alpha test pushes (CALL 0x1820A0) go through ea_blh / ea_ath
     PATCH_D32 0x07039B, 0x1820A0 - (0x07039A + 5), ea_blh - (0x07039A + 5)
     PATCH_D32 0x07040B, 0x1820A0 - (0x07040A + 5), ea_ath - (0x07040A + 5)
-    ; Fine buckets (telem / study / ptagent)
+    ; Fine buckets (dev)
     PATCH_D32 0x10976C, 0x1AD88 - (0x10976B + 5), OCC_fa_s_c87 - (0x10976B + 5)
     PATCH_D32 0x109774, 0x108A10 - (0x109773 + 5), OCC_fa_s_ofl - (0x109773 + 5)
     PATCH_D32 0x109779, 0x108810 - (0x109778 + 5), OCC_fa_s_tmr - (0x109778 + 5)
@@ -392,8 +392,8 @@ static_patch_table:
     PATCH 0x1B134C, {0x75, 0x07}, {0xEB, 0x07}   ; sendto: broadcast destination allowed (no WSAEACCES)
     PATCH 0x1842D0, {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08}, {0xE9, 0, 0, 0, 0, 0x90}   ; governor draw-call counter
     PATCH_D32 0x1842D1, 0, tl_dc_dip - (0x1842D0 + 5)
-    PATCH_D32 0x08FC08, 0x8DDF0 - (0x8FC07 + 5), nm_wrap - (0x8FC07 + 5)    ; governor tick study: node matrices
-    PATCH_D32 0x08FC47, 0x8D760 - (0x8FC46 + 5), nm_rwrap - (0x8FC46 + 5)   ; governor tick study: map reconnect
+    PATCH_D32 0x08FC08, 0x8DDF0 - (0x8FC07 + 5), nm_wrap - (0x8FC07 + 5)    ; governor tick meter: node matrices
+    PATCH_D32 0x08FC47, 0x8D760 - (0x8FC46 + 5), nm_rwrap - (0x8FC46 + 5)   ; governor tick meter: map reconnect
     PATCH_D32 0x0BCCCA, 0x05DBC0 - (0x0BCCC9 + 5), t0d_rw - (0x0BCCC9 + 5)  ; governor T0d: candidate (b) point
     PATCH 0x184230, {0x53, 0x8B, 0x1D, 0x90, 0x23, 0x19, 0x00}, {0xE9, 0, 0, 0, 0, 0x90, 0x90}
     PATCH_D32 0x184231, 0, tl_dc_dv - (0x184230 + 5)

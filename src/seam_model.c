@@ -2146,7 +2146,7 @@ SE_NI u32 sem_compose(struct se_fr *f, const struct se_fr *world, const float *m
     return 1;
 }
 #ifdef TELEM
-/* , the P6 performance counters (owner: is the selection latency- or bandwidth-bound?). The telem build already runs them
+/* , the P6 performance counters (owner: is the selection latency- or bandwidth-bound?). The dev build already runs them
  * (62_telem.asm telem_pmc_init at boot: PMC0 = L2_LINES_IN 0x24 - the CPU slow-down model reads it, so it is never reprogrammed here -,
  * PMC1 = BUS_REQ_OUTSTANDING 0x60, logged only). With `seam set mode=pmc v=1` the deltas of both are summed around the rigid and the
  * skinned selection (the ussel sections) and from one seam_post to the next (the whole frame, Halo included); `seam set mode=pmc1
@@ -2190,7 +2190,7 @@ SE_NI void sem_pmframe(void)
  *    tested, kept, exact tests, projections, test-list hits / records, builds, streams ...);
  *  - a ring of the last 8 frames at or over SEH_SPIKE us (8 words each), to see whether the spikes share one cause.
  * Cost: telem only, ~250 instructions per frame (the two counter snapshots) + 4 per timed section. Memory: 4 * SEH_NW B of .bss
- * (~1.1 KB) + the snapshots (~0.6 KB), telem builds only. */
+ * (~1.1 KB) + the snapshots (~0.6 KB), dev builds only. */
 #define SEH_SPIKE 8000u
 enum { SEH_HR = 0, SEH_HK = 7, SEH_HM = 14, SEH_HA = 21, SEH_FR = 28, SEH_SPK, SEH_RW, SEH_THR, SEH_W = 32, SEH_RING = 64, SEH_DR = 128,
        SEH_DK = SEH_DR + SR_NST, SEH_NW = SEH_DK + SK_NST };

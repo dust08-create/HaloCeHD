@@ -360,7 +360,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/occ_hyb.c"                    /* culler hybrid V1 behind the hyb_on poke (dev builds) */
 #endif
 #include "dev/ea_skin.c"                    /* hardware edge AA for far skinned characters behind the ea_skin poke (debug builds) */
-#include "dev/burst.c"                      /* frame burst capture behind the burst_cmd poke (telem, study, ptagent) */
+#include "dev/burst.c"                      /* frame burst capture behind the burst_cmd poke (dev) */
 #endif
 #ifdef PLAYTEST
 #include "playtest/playtest.c"                   /* playtest flavour (frame-time ring, state.txt formatter) */

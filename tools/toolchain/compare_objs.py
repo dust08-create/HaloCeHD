@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the Windows i686-elf toolchain against WSL's gcc -m32 on the C module (ticket 392).
 
-Compiles every C object of the release and telem flavours, archives libhal.a, links occ.elf and objcopies occ.bin on both
+Compiles every C object of the release and dev flavours, archives libhal.a, links occ.elf and objcopies occ.bin on both
 sides with the same flags (read from gate/crates/build/src/cmod.rs, so they cannot drift), then cmp's the files.
   python tools/toolchain/compare_objs.py [--toolchain <project>/toolchain] [--extra "-fcf-protection=none"]
 --extra adds flags to both sides (to test a candidate cmod.rs change). Exit 0 only when every .o (after dropping .comment/.note.GNU-stack, which hold the compiler
@@ -15,7 +15,7 @@ import deploy_safety as DS  # win_flags(): no console window pops up (#151)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CMOD = os.path.join(ROOT, "gate/crates/build/src/cmod.rs")
-FLAVOURS = {"release": [], "telem": ["TELEM", "FLIGHTREC"]}
+FLAVOURS = {"release": [], "dev": ["TELEM", "PLAYTEST", "DEVBUILD"]}
 ORG, OCC_OFF = 0x1D000, None  # linker origin comes from cmod.rs below
 
 
@@ -42,7 +42,7 @@ def plan(out, defs, extra):
     t = open(CMOD).read()
     cflags, strict, int_only, feat, hal = flag_sets(t, defs)
     org = rs_const(t, "ORG")
-    off = rs_const(t, {"release": "OCC_OFF", "telem": "OCC_OFF_DEBUG"}[defs[0]])
+    off = rs_const(t, {"release": "OCC_OFF", "dev": "OCC_OFF_DEBUG"}[defs[0]])
     d = ["-D" + x for x in defs[1]]
     cmds, files = [], []
     gcc = ["gcc"]

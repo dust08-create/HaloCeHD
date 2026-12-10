@@ -25,7 +25,7 @@ writes the request and polls the state (every toggle_poll_ms) for up to toggle_v
 show: prints the state (on, off, or other with the raw value) and writes nothing.
 --list: prints the toggles in data/toggles.tsv; talks to nothing and needs no seat.
 
-Start of the list: camo (active camo on the player; TELEM builds; needs a level with a player: a
+Start of the list: camo (active camo on the player; dev builds; needs a level with a player: a
 request outside a level, or within 10 Presents of the previous one, is dropped and the verify fails).
 
 Arguments:
@@ -89,7 +89,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 						return "", nil, err
 					}
 					if r[0].Status != 0 {
-						return "", nil, fmt.Errorf("the state %s (%#x) is not readable on the console: is this a TELEM build?", t.State, stAddr)
+						return "", nil, fmt.Errorf("the state %s (%#x) is not readable on the console: is this a dev build?", t.State, stAddr)
 					}
 					return t.stateOf(r[0].Data), r[0].Data, nil
 				}

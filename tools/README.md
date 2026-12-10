@@ -26,7 +26,6 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | `tools/crashlog.py`, `tools/bug040_trap.py` | Decode crash/PGRAPH evidence |
 | `tools/xbx` (Go; `xbx help`) | The only console path (D-proc-142..144): seat, link, status, peek/poke, files, deploy, launch, shots, scenes, crash and telemetry capture (`xbx telem`, `xbx crash`). The old hw.py / xbox_agent.py / hw_bridge.py / measure job flow was archived in #634 |
 | `tools/prof_attr.py` | Read profiles from a local image |
-| `tools/fr_log.py`, `tools/fr_view.py` | Read flight-recorder logs |
 | `tools/packet_make.py`, `tools/packet_check.py`, `tools/packet_runner.py` | Prepare, validate and run bounded implementation packets |
 | `tools/aa_eval/selftest.py` | Evaluator self-tests; scoring/temporal/registration helpers are in the same folder |
 | `tools/aa_eval/seam_eval.py`, `tools/aa_eval/seam_step.py` | Offline AA seam evaluators on files that `xbx` fetched |

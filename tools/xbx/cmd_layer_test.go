@@ -270,10 +270,10 @@ func TestCmdRamAndHelp(t *testing.T) {
 
 // ---- deploy
 
-func (e *cmdEnv) image(tag string, seed int64, flavour string, telem bool) []byte {
+func (e *cmdEnv) image(tag string, seed int64, flavour string, dev bool) []byte {
 	img := append([]byte("TAG:"+tag+"\n"), randBytes(seed, 1_300_000)...)
 	os.WriteFile(filepath.Join(e.builds, tag+".xbe"), img, 0o644)
-	meta, _ := json.Marshal(map[string]any{"tag": tag, "dirty": false, "flags": map[string]any{"telem": telem, "agent": telem, "flavour": flavour}})
+	meta, _ := json.Marshal(map[string]any{"tag": tag, "dirty": false, "flags": map[string]any{"dev": dev, "flavour": flavour}})
 	os.WriteFile(filepath.Join(e.builds, tag+".json"), meta, 0o644)
 	os.WriteFile(filepath.Join(e.builds, tag+".nm"), []byte("00417000 T main_"+tag+"\n"), 0o644)
 	return img

@@ -18,7 +18,7 @@
 #define FB_POOL_ALIGN  0x4000u          /* tile alignment */
 #define FB_POOL_PROT   0x404u           /* PAGE_READWRITE | PAGE_WRITECOMBINE (as D3D) */
 
-/* MmAllocateContiguousMemoryEx / MmFreeContiguousMemory (import slots), through the flight recorder's tracked wrappers in dev builds */
+/* MmAllocateContiguousMemoryEx / MmFreeContiguousMemory (import slots),  */
 #define MEM_KALLOC (*(u32 (GC_STD **)(u32, u32, u32, u32, u32))0x1D6728)
 #define MEM_KFREE  (*(void (GC_STD **)(u32))0x1D66DC)
 

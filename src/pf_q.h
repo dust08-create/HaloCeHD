@@ -13,7 +13,7 @@
  * PQ_LIVE is the marker row: the rows ABOVE it have a writer (a slice moves the marker below the rows it brings to life); the stores are PQ_LIVE long and a site of a row
  * below the marker is a compile error (PF_CHK in pf.h), so no site can write outside the stores.
  * D-arch-93 q4: the GEAA record path REC counts in the GEAA and SPATH lever meters (it moves out of REST). D-arch-93 q3: CULL_RECT is a sampled LEAF in release.
- * Pre-registered from the 12-04 design and today's meters (fa.c buckets, gov_meter, seam_*, hl315, s291, i303, t0d); a quantity the first slice that writes it finds
+ * Pre-registered from the 12-04 design and today's meters (fa.c buckets, gov_meter, seam_*, s291, i303, t0d); a quantity the first slice that writes it finds
  * missing is added here by that slice with its D-ID on the PR (the registry only grows). Host-readable: define PF_Q_NAMES before including to get pf_qname[]. */
 #ifndef H720_PF_Q_H
 #define H720_PF_Q_H
@@ -111,7 +111,7 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(GPU_T0D,   DEV,  IDX,   NONE,      NONE)   /* the GPU timestamp slots (t0d.c) */ \
     /* governor and pacing: plain clocks use pf_now() and are exempt from the meter check (D-arch-93 q5) */ \
     X(GOV_FRAME, REL,  SPAN,  GOV,       NONE) \
-    /* P6 counters: one owner (S4) for telem_pmc_init, sem_pmframe, i303_pmc1, hl315 */ \
+    /* P6 counters: one owner (S4) for telem_pmc_init, sem_pmframe, i303_pmc1 */ \
     X(PMC0,      DEV,  PMC,   NONE,      NONE) \
     X(PMC1,      DEV,  PMC,   NONE,      NONE) \
     /* study scopes (S6): the families keep their own enum until then */ \

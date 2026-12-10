@@ -1,5 +1,5 @@
 /* psub.c - #268 (#260 slice 2b): MEASURE-ONLY half-step test for the 60 Hz player sub-tick, the C port of the #264 asm (git tag
- * evidence/264-psub-asm). TELEM builds only (telem / study / ptagent): #included by telem.c; release and playtest have none of it.
+ * evidence/264-psub-asm). TELEM builds only (dev): #included by telem.c; release and playtest have none of it.
  * Nothing is patched until the PC pokes psub_cmd = 1; psub_cmd = 2 puts every byte back (psub_state 0). No new asm: the call-site stubs are
  * naked C functions, the patches are written at run time like the agent's code poke (interrupts off, CR0.WP cleared, store, restore), each only after
  * its stock bytes were read and matched, and read back.

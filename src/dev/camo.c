@@ -1,4 +1,4 @@
-/* camo.c - the active-camo test switch (issue #51, D-proc-75). TELEM builds only (telem / study / ptagent): #included by occ.c
+/* camo.c - the active-camo test switch (issue #51, D-proc-75). TELEM builds only (dev): #included by occ.c
  * after telem.c; release and playtest have none of it.
  *
  * BACK + L3 (41_clear.asm popts_hotkey, any pad) or a PC poke cm_req = 1 asks for a toggle; cm_frame runs once per Present
