@@ -224,7 +224,7 @@ Exit codes: 0 pulled and valid; 1 failed or invalid; 2 refused; 3 console down.`
 		Name:    "bundle replay",
 		Short:   "replay a crash bundle to the crash frame (dev build)",
 		Summary: "load the bundle's snapshot, feed its input log, stop at the crash frame, compare the state",
-		Usage:   "xbx --ticket N bundle replay ID|DIR [--keep]",
+		Usage:   "xbx --ticket N bundle replay ID|DIR [--keep] [--dump]",
 		Help: `
 Replays a crash bundle in a dev build (S13 #682, design #659). Puts the snapshot payload as the scene
 scene_<map>_dwb.bin and input.bin as D:\replay.dwb, loads the level, arms the replay (dwi_cmd 5) and
@@ -233,7 +233,8 @@ counts and seeds, and ends at the last logged frame (the crash frame). The trail
 gameplay seed, player position hash) is compared on the way.
 
 ID is a crash id pulled with bundle pull, or a directory with input.bin and snap.bin.
-The S4 dump at the crash frame is not taken yet: it needs S4 (#673) merged; the replay stops at the frame.
+With --dump the replay ends by crashing the console at the crash frame (dw_drill 1): the next boot writes
+the report and the S4 dump (dump.h7d) of that state. Without it the game just stands at the crash frame.
 The scene and replay files are removed from the console afterwards unless --keep.
 
 Known limit: an AI-heavy scene drifts over minutes (docs/modules/crash.md); the result says where.
@@ -241,6 +242,7 @@ Known limit: an AI-heavy scene drifts over minutes (docs/modules/crash.md); the 
 Exit codes: 0 replayed exactly (same end tick, seed and position hash, no trail mismatch); 1 failed or drifted; 2 refused; 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			keep := fs.Bool("keep", false, "leave the scene and replay files on the console")
+			dump := fs.Bool("dump", false, "after an exact replay crash the console at the crash frame (drill 1): the next boot writes the report and the S4 dump of that state")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
@@ -308,10 +310,12 @@ Exit codes: 0 replayed exactly (same end tick, seed and position hash, no trail 
 				if _, err := s.PutFiles(pf, false); err != nil {
 					return c.TransferFail(s, err, "put")
 				}
+				cleaned := false
 				cleanup := func() {
-					if *keep {
+					if *keep || cleaned {
 						return
 					}
+					cleaned = true
 					for _, f := range pf {
 						_ = s.Rm(f.Remote, false, s.Soon())
 					}
@@ -373,7 +377,15 @@ Exit codes: 0 replayed exactly (same end tick, seed and position hash, no trail 
 				var b strings.Builder
 				fmt.Fprintf(&b, "bundle %s: map %s, snapshot tick %d, %d frames, %d ticks, end tick %d\n", filepath.Base(dir), level, ib.SnapTick, len(frames), TotalTicks(frames), ib.EndTick)
 				b.WriteString(res.Text())
-				b.WriteString("S4 dump: not taken (S4 #673 is not merged); the game stands at the crash frame\n")
+				if *dump {
+					cleanup() // the console reboots next: the files go first
+					if err := sym.poke32("dw_drill", 1); err != nil {
+						return c.Fatal(s, err)
+					}
+					b.WriteString("S4 dump: the console was crashed at the crash frame (dw_drill 1); after the reboot the newest folder of xbx crash ls holds report.txt and dump.h7d of that state (crash pull --dumps)\n")
+				} else {
+					b.WriteString("S4 dump: not taken (--dump crashes the console at the crash frame so the next boot dumps that state); the game stands at the crash frame\n")
+				}
 				if res.Exact() {
 					b.WriteString("result: EXACT\n")
 				} else {
