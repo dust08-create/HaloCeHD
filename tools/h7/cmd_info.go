@@ -64,7 +64,7 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 					fmt.Fprintf(c.Err, "h7 info: %v\n", err)
 					return ExitRefused
 				}
-				out, err := r.Info(a, os.Getenv)
+				out, err := r.Info(a, os.LookupEnv)
 				if err != nil {
 					fmt.Fprintf(c.Err, "h7 info: %v\n", err)
 					return ExitRefused

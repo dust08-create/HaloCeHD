@@ -1,7 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"hash"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -124,20 +127,25 @@ type Recipe struct {
 	IntOnlyFlag    string
 	OptLevels      []string
 	DevRegionBytes int64
+	// SHA is the sha256 of the files LoadRecipe read (name and bytes, in load order): the build cache key.
+	SHA  string
+	hash hash.Hash
 }
 
-func readTSV(dir, name string, want []string) (*tsv, error) {
+func (r *Recipe) readTSV(dir, name string, want []string) (*tsv, error) {
 	b, err := os.ReadFile(filepath.Join(dir, name))
 	if err != nil {
 		return nil, err
 	}
+	r.hash.Write([]byte(name + "\n"))
+	r.hash.Write(b)
 	return parseTSV(name, string(b), want)
 }
 
 // LoadRecipe reads and validates the six files of dir.
 func LoadRecipe(dir string) (*Recipe, error) {
-	r := &Recipe{}
-	t, err := readTSV(dir, "flavours.tsv", []string{"flavour", "switch", "implies", "c_defines", "asm_defines", "occ_when", "occ_prio", "occ_off", "cave_o2", "cave_o3", "tag_suffix"})
+	r := &Recipe{hash: sha256.New()}
+	t, err := r.readTSV(dir, "flavours.tsv", []string{"flavour", "switch", "implies", "c_defines", "asm_defines", "occ_when", "occ_prio", "occ_off", "cave_o2", "cave_o3", "tag_suffix"})
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +163,7 @@ func LoadRecipe(dir string) (*Recipe, error) {
 		return nil, err
 	}
 
-	if t, err = readTSV(dir, "variants.tsv", []string{"name", "switch", "c_define", "asm_define", "tag_marker", "requires", "refuses", "env", "values", "replaces"}); err != nil {
+	if t, err = r.readTSV(dir, "variants.tsv", []string{"name", "switch", "c_define", "asm_define", "tag_marker", "requires", "refuses", "env", "values", "replaces"}); err != nil {
 		return nil, err
 	}
 	for _, f := range t.rows {
@@ -165,7 +173,7 @@ func LoadRecipe(dir string) (*Recipe, error) {
 		return nil, err
 	}
 
-	if t, err = readTSV(dir, "sources.tsv", []string{"path", "role", "int_only"}); err != nil {
+	if t, err = r.readTSV(dir, "sources.tsv", []string{"path", "role", "int_only"}); err != nil {
 		return nil, err
 	}
 	for i, f := range t.rows {
@@ -178,14 +186,14 @@ func LoadRecipe(dir string) (*Recipe, error) {
 		return nil, fmt.Errorf("sources.tsv: no layer source")
 	}
 
-	if t, err = readTSV(dir, "image.tsv", []string{"key", "value"}); err != nil {
+	if t, err = r.readTSV(dir, "image.tsv", []string{"key", "value"}); err != nil {
 		return nil, err
 	}
 	if err := r.loadImage(t); err != nil {
 		return nil, err
 	}
 
-	if t, err = readTSV(dir, "cflags.tsv", []string{"set", "flag"}); err != nil {
+	if t, err = r.readTSV(dir, "cflags.tsv", []string{"set", "flag"}); err != nil {
 		return nil, err
 	}
 	slots := 0
@@ -216,7 +224,7 @@ func LoadRecipe(dir string) (*Recipe, error) {
 		return nil, fmt.Errorf("cflags.tsv: needs exactly one cflag-opt row, an int-only-flag, strict flags and opt-level rows")
 	}
 
-	if t, err = readTSV(dir, "memory.tsv", []string{"key", "value"}); err != nil {
+	if t, err = r.readTSV(dir, "memory.tsv", []string{"key", "value"}); err != nil {
 		return nil, err
 	}
 	re = &rowErr{file: t.file}
@@ -232,12 +240,24 @@ func LoadRecipe(dir string) (*Recipe, error) {
 	if r.DevRegionBytes <= 0 {
 		return nil, fmt.Errorf("memory.tsv: dev_region_bytes is missing")
 	}
+	r.SHA = hex.EncodeToString(r.hash.Sum(nil))
 	return r, nil
 }
+
+// The closed sets of names the code understands (S2 review, #734): a switch or environment name outside them would be
+// read as "never on", so a typo in a tsv would silently build the wrong thing. Adding one is a code change.
+var (
+	flavourSwitches = map[string]bool{"-": true, "--playtest": true, "--dev": true}
+	variantSwitches = map[string]bool{"-": true, "--owner-test": true, "--dbg-stats": true}
+	variantEnvs     = map[string]bool{"-": true, "H720_RATE": true}
+)
 
 func (r *Recipe) checkFlavours() error {
 	seen := map[string]bool{}
 	for _, f := range r.Flavours {
+		if !flavourSwitches[f.Switch] {
+			return fmt.Errorf("flavours.tsv: %s: switch %q is not one of -, --playtest, --dev", f.Name, f.Switch)
+		}
 		if seen[f.Name] {
 			return fmt.Errorf("flavours.tsv: flavour %s twice", f.Name)
 		}
@@ -267,6 +287,12 @@ func (r *Recipe) checkVariants() error {
 		own[v.Name], names[v.Name] = true, true
 	}
 	for _, v := range r.Variants {
+		if !variantSwitches[v.Switch] {
+			return fmt.Errorf("variants.tsv: %s: switch %q is not one of -, --owner-test, --dbg-stats", v.Name, v.Switch)
+		}
+		if !variantEnvs[v.Env] {
+			return fmt.Errorf("variants.tsv: %s: env %q is not one of -, H720_RATE", v.Name, v.Env)
+		}
 		for _, q := range v.Requires {
 			if !names[q] {
 				return fmt.Errorf("variants.tsv: %s requires unknown %s", v.Name, q)

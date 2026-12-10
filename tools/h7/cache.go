@@ -1,0 +1,203 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The build cache (#744, design "Incremental runs, cache and budgets"): content addressed, shared by every worktree,
+// in %LOCALAPPDATA%\h7\cache (H7_CACHE overrides it; "off" disables it). The key is the git tree id of src/ (which holds
+// the recipe), the stock sha, the toolchain versions, everything that selects the bytes (tag, level, flavour, defines,
+// cave, image size, extra flags) and the sha of this program, so a change of the build code never hits an old entry.
+// An entry holds the xbe, map, syms and nm and the sizes; the manifest is written fresh (commit, time, paths).
+// Only the 12 newest entries are kept.
+
+const cacheKeep = 12
+
+type buildCache struct{ dir string }
+
+var cacheMu sync.Mutex // one prune at a time (an --all build stores 3 entries at once)
+
+func openCache() *buildCache {
+	d := os.Getenv("H7_CACHE")
+	switch {
+	case d == "off":
+		return nil
+	case d == "":
+		l := os.Getenv("LOCALAPPDATA")
+		if l == "" {
+			c, err := os.UserCacheDir()
+			if err != nil {
+				return nil
+			}
+			l = c
+		}
+		d = filepath.Join(l, "h7", "cache")
+	}
+	return &buildCache{dir: d}
+}
+
+var selfSHA = sync.OnceValue(func() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "unknown"
+	}
+	b, err := os.ReadFile(exe)
+	if err != nil {
+		return "unknown"
+	}
+	return sha256hex(b)
+})
+
+func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
+	lines := []string{
+		"h7 " + selfSHA(), "src " + treeID, "recipe " + sp.r.SHA, "stock " + baseSHA,
+		"nasm " + tv.nasm, "gcc " + tv.gcc, "ld " + tv.ld, "bins " + tv.bins,
+		"cc " + sp.tc.cc, "copt " + sp.tc.copt, "cextra " + strings.Join(sp.tc.cextra, " "), "ldextra " + strings.Join(sp.tc.ldextra, " "),
+		"tag " + sp.tag, "opt " + sp.opt, "flavour " + sp.fl.Name, "defines " + strings.Join(sp.defines, ","), "asm " + sp.asm,
+		fmt.Sprintf("cave %d %d", sp.cave, sp.caveRel), "image " + sp.imageSize,
+	}
+	return sha256hex([]byte(strings.Join(lines, "\n")))[:32]
+}
+
+// binSHA is the sha256 of the program a tool name resolves to ("?" when it cannot be read).
+func binSHA(prog string) string {
+	p := prog
+	if lp, err := exec.LookPath(prog); err == nil {
+		p = lp
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "?"
+	}
+	return p + "=" + sha256hex(b)
+}
+
+var cacheFiles = []string{"xbe", "map", "syms", "nm"}
+
+func (a *artifacts) file(name string) *[]byte {
+	switch name {
+	case "xbe":
+		return &a.Xbe
+	case "map":
+		return &a.Map
+	case "syms":
+		return &a.Syms
+	}
+	return &a.Nm
+}
+
+// get returns the entry of key, or nil: a missing, unparsable or corrupt entry (any output whose size or sha256 is not
+// the one recorded when it was stored) is a miss.
+func (c *buildCache) get(key string) *artifacts {
+	d := filepath.Join(c.dir, key)
+	facts, err := os.ReadFile(filepath.Join(d, "facts"))
+	if err != nil {
+		return nil
+	}
+	a := &artifacts{}
+	nums := map[string]*int64{"caveused": &a.CaveUsed, "asmused": &a.AsmUsed, "occsize": &a.OccSize, "imageend": &a.ImageEnd, "caversize": &a.CaveRS, "va": &a.VA, "raw": &a.Raw}
+	seen := map[string]bool{}
+	sums := map[string][2]string{} // name -> size, sha
+	for _, l := range strings.Split(strings.TrimSpace(string(facts)), "\n") {
+		f := strings.Fields(l)
+		switch {
+		case len(f) == 2 && nums[f[0]] != nil:
+			n, err := strconv.ParseInt(f[1], 10, 64)
+			if err != nil {
+				return nil
+			}
+			*nums[f[0]] = n
+			seen[f[0]] = true
+		case len(f) == 4 && f[0] == "file":
+			sums[f[1]] = [2]string{f[2], f[3]}
+		default:
+			return nil
+		}
+	}
+	if len(seen) != len(nums) || sums["xbe"][1] == "" || sums["map"][1] == "" || sums["syms"][1] == "" {
+		return nil
+	}
+	for _, name := range cacheFiles {
+		want, stored := sums[name]
+		if !stored {
+			continue // nm is optional
+		}
+		b, err := os.ReadFile(filepath.Join(d, name))
+		if err != nil || strconv.Itoa(len(b)) != want[0] || sha256hex(b) != want[1] {
+			return nil
+		}
+		*a.file(name) = b
+	}
+	now := time.Now()
+	os.Chtimes(d, now, now)
+	return a
+}
+
+func (c *buildCache) put(key string, a *artifacts) {
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	if os.MkdirAll(c.dir, 0o755) != nil {
+		return
+	}
+	tmp, err := os.MkdirTemp(c.dir, "put-")
+	if err != nil {
+		return
+	}
+	var facts strings.Builder
+	fmt.Fprintf(&facts, "caveused %d\nasmused %d\noccsize %d\nimageend %d\ncaversize %d\nva %d\nraw %d\n", a.CaveUsed, a.AsmUsed, a.OccSize, a.ImageEnd, a.CaveRS, a.VA, a.Raw)
+	for _, name := range cacheFiles {
+		b := *a.file(name)
+		if b == nil {
+			continue
+		}
+		if os.WriteFile(filepath.Join(tmp, name), b, 0o644) != nil {
+			os.RemoveAll(tmp)
+			return
+		}
+		fmt.Fprintf(&facts, "file %s %d %s\n", name, len(b), sha256hex(b))
+	}
+	if os.WriteFile(filepath.Join(tmp, "facts"), []byte(facts.String()), 0o644) != nil {
+		os.RemoveAll(tmp)
+		return
+	}
+	d := filepath.Join(c.dir, key)
+	os.RemoveAll(d)
+	if os.Rename(tmp, d) != nil {
+		os.RemoveAll(tmp)
+		return
+	}
+	c.prune()
+}
+
+// prune keeps the cacheKeep newest entries.
+func (c *buildCache) prune() {
+	ents, err := os.ReadDir(c.dir)
+	if err != nil {
+		return
+	}
+	type ent struct {
+		name string
+		t    time.Time
+	}
+	var all []ent
+	for _, e := range ents {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), "put-") {
+			continue
+		}
+		if st, err := e.Info(); err == nil {
+			all = append(all, ent{e.Name(), st.ModTime()})
+		}
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].t.After(all[j].t) })
+	for i := cacheKeep; i < len(all); i++ {
+		os.RemoveAll(filepath.Join(c.dir, all[i].name))
+	}
+}

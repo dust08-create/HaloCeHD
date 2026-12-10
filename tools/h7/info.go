@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 )
@@ -360,7 +358,8 @@ func (r *Recipe) optTag(tag, opt string, optGiven bool) (string, error) {
 }
 
 // Info is `h720-build --info`: the JSON line, or an error answer ({"error": ...}); err is a usage error (exit 2).
-func (r *Recipe) Info(a infoArgs, getenv func(string) string) (out string, err error) {
+func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out string, err error) {
+	getenv := func(k string) string { v, _ := lookup(k); return v }
 	flavour, on, err := r.switches(a)
 	if err != nil {
 		return "", err
@@ -375,7 +374,7 @@ func (r *Recipe) Info(a infoArgs, getenv func(string) string) (out string, err e
 	}
 	cc, copt := a.cc, a.copt
 	if cc == "" {
-		cc = toolCC(getenv)
+		cc = toolCC(lookup)
 	}
 	if copt == "" {
 		copt = getenv("H720_COPT")
@@ -469,38 +468,6 @@ func optList(l []string) string {
 		return strings.Join(l, "")
 	}
 	return strings.Join(l[:len(l)-1], ", ") + " or " + l[len(l)-1]
-}
-
-// toolCC is the compiler program (toolpath.rs `tool("cc")`): H720_CC, then on Windows the cross gcc of H720_TOOLCHAIN
-// or the first toolchain/bin above the current directory, else gcc.
-func toolCC(getenv func(string) string) string {
-	if v := getenv("H720_CC"); strings.TrimSpace(v) != "" {
-		return v
-	}
-	if runtime.GOOS != "windows" {
-		return "gcc"
-	}
-	dir := getenv("H720_TOOLCHAIN")
-	if dir == "" {
-		wd, _ := os.Getwd()
-		for d := wd; ; d = filepath.Dir(d) {
-			cand := filepath.Join(d, "toolchain", "bin")
-			if fileExists(filepath.Join(cand, "i686-elf-gcc.exe")) || fileExists(filepath.Join(cand, "i386-elf-gcc.exe")) {
-				dir = cand
-				break
-			}
-			if filepath.Dir(d) == d {
-				dir = `C:\h720\toolchain\bin`
-				break
-			}
-		}
-	}
-	for _, p := range []string{"i686-elf-", "i386-elf-"} {
-		if f := filepath.Join(dir, p+"gcc.exe"); fileExists(f) {
-			return f
-		}
-	}
-	return "gcc"
 }
 
 func fileExists(p string) bool {

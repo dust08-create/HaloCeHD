@@ -6,7 +6,7 @@
 # env / values: a variant selected by the environment variable, whose value is one of values (comma list; @N@ = its 1-based position, RL_* in src/playtest/pt_rate.c).
 # replaces    the row whose asm_define this one replaces. ip-default is the base IP_EN_SRC text define (the menu byte g_ip_en); a rating build (H720_RATE=<lever>, owner-test playtest/dev) reads the C byte instead (#330).
 # The rating variant is never in the manifest; name such a tag ...r330<lever>o... . No HL variant exists in the Rust recipe, so none is listed.
-owner-test	--owner-test	OWNERTEST	OWNERTEST	o	-	-	-	-	-
+owner-test	--owner-test	OWNERTEST	OWNERTEST	o	playtest	-	-	-	-
 dbg-stats	--dbg-stats	PFDBG	-	d	-	dev	-	-	-
 rate	-	RATE_LEV=@N@	IP_EN_SRC=OCC_rate_ip_en	-	owner-test,playtest	-	H720_RATE	rad,dec,res,shd,geaa,ip,ptl,tl,ai	ip-default
 ip-default	-	-	IP_EN_SRC=g_ip_en	-	-	-	-	-	-
