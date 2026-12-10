@@ -265,6 +265,12 @@ telem_kexec:
     and     eax, 0xFFFEFFFF
     mov     cr0, eax
     mov     edi, [ptr_HalReturnToFirmware]
+%ifdef HANGG
+    cmp     dword [OCC_dw_kp_p4va], 0             ; #717: the trap sits where S14b found P4's signature
+    je      .p4va0
+    mov     edi, [OCC_dw_kp_p4va]
+.p4va0:
+%endif
     mov     esi, g_hrtf_orig
     mov     ecx, 6
     cld

@@ -23,7 +23,7 @@ struct dw_rec {                                             /* the sealed body; 
     u32 gown_fatal[24], gown_dpc[24];
     char tag[24];
     u32 st[DW_STACK_WORDS];
-    u32 bm[7], bmf[2];                                              /* #698: NIC 0x94 / 0x98 / 0x84 / 0x88 and APU SECTL as read at hg_boot */
+    u32 bm[7], bmf[2];                                              /* bm[0..4]: #698 NIC 0x94 / 0x98 / 0x84 / 0x88 and APU SECTL at hg_boot; bm[5..6]: #718 APU FIFO free count 0xFE820010 and front-end status 0xFE801000 at hg_boot; bmf[0..1]: the same two APU words at the fire */
     struct dwp_res pc;                                        /* #698: the DSOUND pool canary (dw_pool.c) at the fire */
 };
 _Static_assert(sizeof(struct dw_rec) + 16u <= 0x1000u, "dw_rec + its 16 byte header must fit the 4 KB record slot (DW_D_OFF_REC / DW_OFF_RECORD)");
