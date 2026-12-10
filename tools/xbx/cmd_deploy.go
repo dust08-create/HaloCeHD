@@ -118,7 +118,7 @@ booting a broken dev.xbe.
   0. a put that an interrupted run left on the console (it waits 60 s) is finished first, whatever
      files it holds: the console runs one job at a time, so nothing else can be sent before.
   1. checks: the boot record D:\h720boot.flg (hang.c) must not list TAG as struck out (known bad:
-     refused, exit 2: deploy it under a NEW tag); the console's dev.xbe, good.xbe, test.xbe and the
+     refused, exit 2: deploy it under a NEW tag, or --force to override the strike); the console's dev.xbe, good.xbe, test.xbe and the
      ini are hashed, nothing identical is sent. dev.xbe already this image and running: "unchanged"
      (nothing sent, no reboot).
   2. fallback: deploy NEVER writes good.xbe, in any mode (a probe build once became the fallback
@@ -145,7 +145,9 @@ the same command again after any stop. Timing report: hash, put, boot, hold. Tun
 Arguments:
   --ini FILE      also put this file as halo_hd.ini
   --hold D        health hold (default: data/timings.tsv deploy_hold_s)
-  --force         deploy although there is no different, known good.xbe to fall back to
+  --force         deploy although there is no different, known good.xbe to fall back to, and
+                  although the boot record lists TAG as struck out (the strike is overridden: the
+                  image is launched as a fresh trial, by file, and a warning says so)
   --allow-dirty   accept a build whose sidecar says the tree was dirty
   --fault F       self-test: crc (the console must refuse the upload and keep the old dev.xbe) or abort=N (stop
                   the put after N blocks as if this process died; run the same deploy again to resume)
@@ -263,8 +265,12 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	if err != nil {
 		return failed(err, "reading the boot record")
 	}
-	if rec.BadFor(img.Console) {
-		return c.Refuse("known-bad", fmt.Sprintf("the boot guard's record on the console lists %s as struck out (%q): it would boot the fallback at once; build and deploy it under a NEW tag", img.Console, rec.Bad), nil)
+	struck := rec.BadFor(img.Console)
+	if struck && !force {
+		return c.Refuse("known-bad", fmt.Sprintf("the boot guard's record on the console lists %s as struck out (%q): it would boot the fallback at once; build and deploy it under a NEW tag, or use --force to override the strike for this tag", img.Console, rec.Bad), nil)
+	}
+	if struck {
+		say("WARNING: the boot record lists %s as struck out (%q); --force overrides the strike: this deploy is a fresh trial of the tag (a launch of the file, not the guard's cold boot)", img.Console, rec.Bad)
 	}
 	devCRC, devSize, devOK, err := s.HashIf("dev.xbe", dl())
 	if err != nil {
@@ -349,8 +355,12 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	if devIsImg {
 		file, leaf = "", "dev.xbe" // a plain relaunch of the image that already is dev.xbe
 	}
+	launchFile := file
+	if struck && devIsImg {
+		launchFile = "dev.xbe" // the cold boot would meet the strike and fall back: launch the file itself
+	}
 	t = time.Now()
-	boot, err := s.Launch(img.Console, file)
+	boot, err := s.Launch(img.Console, launchFile)
 	mark("boot", t)
 	if err != nil {
 		return failed(err, "the launch")

@@ -479,6 +479,14 @@ func (f *fakeXL) runSmall(j *fakeJob, a0, a1 uint32, names []string) {
 			fail(stProt)
 			return
 		}
+		if a0&1 == 0 {
+			for k := range f.files { // a folder named without -d: the real console says FILE_IS_A_DIRECTORY
+				if strings.HasPrefix(k, names[0]+"/") {
+					fail(0xC00000BA)
+					return
+				}
+			}
+		}
 		if _, ok := f.files[names[0]]; !ok && a0&1 == 0 {
 			fail(0xC0000034)
 			return
