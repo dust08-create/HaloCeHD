@@ -168,7 +168,6 @@ void dw_snap_cs(const void *base, u32 size)
         sn_copy(sn_buf, (const u8 *)base, SN_SIZE);
         us = pf_to_us(rdtsc32() - t); dwsn_r[6] = us; dwsn_r[28u + sn_simd_cur] = us;
         dw_snap_sw = 1; sn_swal = 1; dwsn_r[22]++;
-        dwi_mark(sn_seq + 1u);                             /* S13 (#682): the input log starts here (the slot that is opened next gets this generation number) */
     } else dwsn_r[23]++;
     sn_hooked = 1;
 }

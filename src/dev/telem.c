@@ -529,7 +529,6 @@ void telem_input(u8 *st, u32 port)
     struct tl_vp_inj *j = &telem_vp.inj[port & 3u];
     if (port == 0) tl_input0(st);
     if (j->n) { j->n--; tl_copy(st + 4, j->pad, 18); (*(u32 *)st)++; }
-    dwi_pad(st, port);                                          /* #682: the input log / dev replay sees (and in replay replaces) the final pad */
 }
 
 /* ---- DEV SCENES (the xl frame queue, xq.c ops scene / map / good set, calls tl_scene_do; #634: the old 'F' packet is gone) copies between the console's ONE core slot (d:\core\core.bin) and a
