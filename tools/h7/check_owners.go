@@ -162,7 +162,7 @@ func checkOwners(ctx context.Context, e *Env) ([]Finding, error) {
 		if !t.set[p] {
 			return []Finding{{File: p, Rule: "owners", Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
 		}
-		if texts[i], err = t.Text(p); err != nil {
+		if texts[i], err = t.Text(ctx, p); err != nil {
 			return nil, err
 		}
 	}

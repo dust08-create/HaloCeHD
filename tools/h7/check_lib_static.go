@@ -22,7 +22,7 @@ type fileTree struct {
 	paths []string // sorted, slash form
 	set   map[string]bool
 	dirs  map[string]bool
-	read  func(rels []string) ([][]byte, error)
+	read  func(ctx context.Context, rels []string) ([][]byte, error)
 
 	mu    sync.Mutex
 	cache map[string]string
@@ -34,7 +34,7 @@ func newMemTree(files map[string]string) *fileTree {
 	for p := range files {
 		paths = append(paths, p)
 	}
-	t := newTree(paths, func(rels []string) ([][]byte, error) {
+	t := newTree(paths, func(_ context.Context, rels []string) ([][]byte, error) {
 		out := make([][]byte, len(rels))
 		for i, r := range rels {
 			s, ok := files[r]
@@ -48,7 +48,7 @@ func newMemTree(files map[string]string) *fileTree {
 	return t
 }
 
-func newTree(paths []string, read func([]string) ([][]byte, error)) *fileTree {
+func newTree(paths []string, read func(context.Context, []string) ([][]byte, error)) *fileTree {
 	sort.Strings(paths)
 	t := &fileTree{paths: paths, set: map[string]bool{}, dirs: map[string]bool{}, read: read, cache: map[string]string{}}
 	for _, p := range paths {
@@ -64,7 +64,7 @@ func newTree(paths []string, read func([]string) ([][]byte, error)) *fileTree {
 func (t *fileTree) Exists(p string) bool { return t.set[p] || t.dirs[p] }
 
 // Prefetch reads the files in one call (one `git cat-file --batch` in gate mode).
-func (t *fileTree) Prefetch(rels []string) error {
+func (t *fileTree) Prefetch(ctx context.Context, rels []string) error {
 	t.mu.Lock()
 	var need []string
 	for _, r := range rels {
@@ -76,7 +76,7 @@ func (t *fileTree) Prefetch(rels []string) error {
 	if len(need) == 0 {
 		return nil
 	}
-	bodies, err := t.read(need)
+	bodies, err := t.read(ctx, need)
 	if err != nil {
 		return err
 	}
@@ -89,8 +89,8 @@ func (t *fileTree) Prefetch(rels []string) error {
 }
 
 // Text returns a file with newlines normalised (Python's text mode: \r\n and a lone \r become \n).
-func (t *fileTree) Text(rel string) (string, error) {
-	if err := t.Prefetch([]string{rel}); err != nil {
+func (t *fileTree) Text(ctx context.Context, rel string) (string, error) {
+	if err := t.Prefetch(ctx, []string{rel}); err != nil {
 		return "", err
 	}
 	t.mu.Lock()
@@ -166,7 +166,7 @@ func treeOf(ctx context.Context, e *Env) (*fileTree, error) {
 			}
 			paths = dedupe(paths)
 		}
-		o.t = newTree(paths, func(rels []string) ([][]byte, error) { return e.ReadMany(ctx, rels) })
+		o.t = newTree(paths, func(c context.Context, rels []string) ([][]byte, error) { return e.ReadMany(c, rels) })
 	})
 	return o.t, o.err
 }

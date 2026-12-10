@@ -181,18 +181,18 @@ func checkMeter(ctx context.Context, e *Env) ([]Finding, error) {
 		return nil, err
 	}
 	paths := t.Under("src", ".c", ".h", ".asm", ".inc")
-	if err := t.Prefetch(paths); err != nil {
+	if err := t.Prefetch(ctx, paths); err != nil {
 		return nil, err
 	}
 	files := map[string]string{}
 	for _, p := range paths {
-		if files[p], err = t.Text(p); err != nil {
+		if files[p], err = t.Text(ctx, p); err != nil {
 			return nil, err
 		}
 	}
 	listText := ""
 	if t.set[meterExceptions] {
-		if listText, err = t.Text(meterExceptions); err != nil {
+		if listText, err = t.Text(ctx, meterExceptions); err != nil {
 			return nil, err
 		}
 	}

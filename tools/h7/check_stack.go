@@ -493,13 +493,13 @@ func stackReservation(kind, operand string) (int64, bool) {
 }
 
 // stackSites lists every stack instruction of the given asm files, in file, kind, position order.
-func stackSites(t *fileTree, files []string) ([]stackSite, error) {
-	if err := t.Prefetch(files); err != nil {
+func stackSites(ctx context.Context, t *fileTree, files []string) ([]stackSite, error) {
+	if err := t.Prefetch(ctx, files); err != nil {
 		return nil, err
 	}
 	var out []stackSite
 	for _, rel := range files {
-		src, err := t.Text(rel)
+		src, err := t.Text(ctx, rel)
 		if err != nil {
 			return nil, err
 		}
@@ -585,13 +585,13 @@ func checkStack(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	sites, err := stackSites(t, t.Under("src", ".asm", ".inc"))
+	sites, err := stackSites(ctx, t, t.Under("src", ".asm", ".inc"))
 	if err != nil {
 		return nil, err
 	}
 	base := ""
 	if t.set[stackBaseline] {
-		if base, err = t.Text(stackBaseline); err != nil {
+		if base, err = t.Text(ctx, stackBaseline); err != nil {
 			return nil, err
 		}
 	}

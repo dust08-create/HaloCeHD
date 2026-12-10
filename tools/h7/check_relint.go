@@ -251,11 +251,11 @@ func checkRelint(ctx context.Context, e *Env) ([]Finding, error) {
 			return []Finding{{File: p, Rule: "relint", Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
 		}
 	}
-	names, err := t.Text(reNames)
+	names, err := t.Text(ctx, reNames)
 	if err != nil {
 		return nil, err
 	}
-	stock, err := t.Text(reStock)
+	stock, err := t.Text(ctx, reStock)
 	if err != nil {
 		return nil, err
 	}

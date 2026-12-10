@@ -51,7 +51,7 @@ func TestStackLiteral(t *testing.T) {
 func TestStackJudge(t *testing.T) {
 	asm := "f1:\n sub esp, 0x2000 ; sub esp, 0x9000\n lea esp, [esp-8]\n sub esp, eax\ng: add esp, -5000\nh: sub esp, 'sub esp, 9999'\n"
 	tr := newMemTree(map[string]string{"src/asm/a.asm": asm, "src/gen/x.asm": "sub esp, 0x9999\n"})
-	sites, err := stackSites(tr, tr.Under("src", ".asm", ".inc"))
+	sites, err := stackSites(context.Background(), tr, tr.Under("src", ".asm", ".inc"))
 	if err != nil || len(sites) != 5 {
 		t.Fatalf("%d sites, %v: the comment is blanked and src/gen is skipped", len(sites), err)
 	}
@@ -202,7 +202,7 @@ func TestRefDangling(t *testing.T) {
 		"tools/real.md":     "",
 		"docs/codemap/m.md": "docs/nowhere.md\n",
 	})
-	got, err := refDangling(tr, []string{"README.md", "docs/there.md", "src/a.c", "tests/t.py"})
+	got, err := refDangling(context.Background(), tr, []string{"README.md", "docs/there.md", "src/a.c", "tests/t.py"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,17 +322,14 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		if err != nil || rep != nil {
 			t.Fatalf("%v %+v", err, rep)
 		}
+		// through the runner: the checks share one tree listing while each has its own context (a cancelled
+		// context of a finished check must not break the others)
 		out := map[string][]Finding{}
-		for _, id := range []string{"stack", "asm", "owners", "meter"} {
-			for _, c := range checks {
-				if c.ID == id {
-					fs, err := c.Run(ctx, e)
-					if err != nil {
-						t.Fatalf("%s: %v", id, err)
-					}
-					out[id] = fs
-				}
+		for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "asm", "owners", "meter"}, false)) {
+			if r.Verdict == VTool || r.Verdict == VBudget {
+				t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
 			}
+			out[r.ID] = r.Findings
 		}
 		return out
 	}

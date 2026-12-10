@@ -298,8 +298,8 @@ func isAuthored(rel string) bool {
 }
 
 // refDangling returns the sorted dangling references of the given authored files over the tree.
-func refDangling(t *fileTree, files []string) ([]refClaim2, error) {
-	if err := t.Prefetch(files); err != nil {
+func refDangling(ctx context.Context, t *fileTree, files []string) ([]refClaim2, error) {
+	if err := t.Prefetch(ctx, files); err != nil {
 		return nil, err
 	}
 	basenames := map[string][]string{}
@@ -311,7 +311,7 @@ func refDangling(t *fileTree, files []string) ([]refClaim2, error) {
 	}
 	found := map[refClaim2]bool{}
 	for _, rel := range files {
-		text, err := t.Text(rel)
+		text, err := t.Text(ctx, rel)
 		if err != nil {
 			return nil, err
 		}
@@ -428,7 +428,7 @@ func checkRefcheck(ctx context.Context, e *Env) ([]Finding, error) {
 			}
 		}
 	}
-	dang, err := refDangling(t, files)
+	dang, err := refDangling(ctx, t, files)
 	if err != nil {
 		return nil, err
 	}

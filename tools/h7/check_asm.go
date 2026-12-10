@@ -156,18 +156,18 @@ func checkAsm(ctx context.Context, e *Env) ([]Finding, error) {
 		return nil, err
 	}
 	paths := t.Under("src", ".asm", ".inc")
-	if err := t.Prefetch(paths); err != nil {
+	if err := t.Prefetch(ctx, paths); err != nil {
 		return nil, err
 	}
 	files := map[string]string{}
 	for _, p := range paths {
-		if files[p], err = t.Text(p); err != nil {
+		if files[p], err = t.Text(ctx, p); err != nil {
 			return nil, err
 		}
 	}
 	head := ""
 	if t.set[asmBaseline] {
-		if head, err = t.Text(asmBaseline); err != nil {
+		if head, err = t.Text(ctx, asmBaseline); err != nil {
 			return nil, err
 		}
 	}
