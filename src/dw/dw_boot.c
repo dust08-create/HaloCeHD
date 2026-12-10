@@ -123,6 +123,19 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
     d = dw_ph(d, " ints=", r->hg[5]); d = dw_ph(d, " fired=", r->hg[6]); d = dw_ph(d, " mode=", r->hg[7]); d = dw_ph(d, " stage=", r->hg[8]); d = dw_ph(d, " seq=", r->hg[9]);
     d = dw_ph(d, " halo=", r->hg[11]); d = dw_ph(d, " kern=", r->hg[12]); d = dw_ph(d, " exc_n=", r->hg[13]);
     if (hg_ifell) { d = dw_ph(d, "\nini_suspect=1 old_crc=", hg_ifell); d = dw_ph(d, " stable_crc=", hg_iok); d = dw_ps(d, " action=default ini (the old one is ini.txt here; the guard did not strike the image)"); }   /* #635 */
+    if (r->presents == 0 || (r->pc.flags & 4u)) {                                                  /* #698: a crash before the first Present: the bus masters live at hg_boot, the DSOUND pool canary */
+        const struct dwp_res *c = &r->pc;
+        d = dw_ph(d, "\nbm nic_rx=", r->bm[0]); d = dw_ph(d, " rx_busy=", r->bm[1]); d = dw_ph(d, " nic_tx=", r->bm[2]); d = dw_ph(d, " tx_busy=", r->bm[3]); d = dw_ph(d, " apu_sectl=", r->bm[4]);
+        d = dw_ph(d, "\npool flags=", c->flags); d = dw_ph(d, " calls=", c->calls); d = dw_ph(d, " obj=", c->obj); d = dw_ph(d, " h4=", c->head[0]); d = dw_ph(d, " hC=", c->head[1]);
+        d = dw_ph(d, " h18=", c->head[2]); d = dw_ph(d, " pgfree=", c->pgfree); d = dw_ph(d, " zallocs=", c->nz);
+        d = dw_ps(d, " (flags: 1 hook ran, 2 pool found, 4 dirty, 8 bad list pointer, 16 list full, 32 object unreadable, 64 no allocation holds the list heads)");
+        d = dw_ph(d, "\npool base=", c->base); d = dw_ph(d, " size=", c->size); d = dw_ph(d, " zeroed_by=", c->zcaller); d = dw_ph(d, " age_ms=", c->age_ms);
+        d = dw_ph(d, " dirty_off=", c->doff); d = dw_ph(d, " dirty_words=", c->ndirty); d = dw_ph(d, " at_call=", c->dcall); d = dw_ph(d, " bad_ptr=", c->bad); d = dw_ph(d, " bad_from=", c->prev);
+        d = dw_ps(d, "\npool kind="); d = dw_pn(d, c->kind); d = dw_ps(d, c->kind < 6u ? (const char *const[]){ " none", " ethernet frame", " apu physical page list", " our arena or snapshot", " kernel pointers", " other" }[c->kind] : " ?");
+        if (c->flags & 4u) { d = dw_ps(d, "\npool dirty"); for (i = 0; i < 16u; i++) d = dw_ph(d, " ", c->data[i]); }
+        d = dw_ps(d, "\npool zallocs (base size tick caller)");
+        for (i = 0; i < c->nz && i < 16u; i++) { d = dw_ph(dw_ps(d, "\n"), "", c->z[i].base); d = dw_ph(d, " ", c->z[i].size); d = dw_ph(d, " ", c->z[i].tick); d = dw_ph(d, " ", c->z[i].caller); }
+    }
     d = dw_ph(d, "\nidt6=", r->idt[0]); d = dw_ph(d, ":", r->idt[1]); d = dw_ph(d, " idt8=", r->idt[2]); d = dw_ph(d, ":", r->idt[3]); d = dw_ph(d, " idt30=", r->idt[4]); d = dw_ph(d, ":", r->idt[5]);
     d = dw_ph(d, "\ncr0=", r->cr0); d = dw_ph(d, " cr2=", r->cr2); d = dw_ph(d, " cr3=", r->cr3); d = dw_ph(d, " wait_cur=", r->wait_cur); d = dw_ph(d, " wait_t0=", r->wait_t0);
     d = dw_ps(d, "\nheads");

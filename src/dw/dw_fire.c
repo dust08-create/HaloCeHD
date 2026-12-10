@@ -23,6 +23,8 @@ struct dw_rec {                                             /* the sealed body; 
     u32 gown_fatal[24], gown_dpc[24];
     char tag[24];
     u32 st[DW_STACK_WORDS];
+    u32 bm[5];                                                /* #698: NIC 0x94 / 0x98 / 0x84 / 0x88 and APU SECTL as read at hg_boot */
+    struct dwp_res pc;                                        /* #698: the DSOUND pool canary (dw_pool.c) at the fire */
 };
 
 static u8 dw_inb(u32 p) { u8 v; __asm__ volatile("inb %w1,%0" : "=a"(v) : "Nd"(p)); return v; }
@@ -157,6 +159,8 @@ void __attribute__((used)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32
     if (bg_tag) for (i = 0; i < 23u && bg_tag[i] && bg_tag[i] != ')'; i++) r->tag[i] = bg_tag[i];
     sp = (const u32 *)(ctx ? ctx[10] : p[6]);
     r->nst = dw_stack(r->st, sp, DW_STACK_WORDS);
+    for (i = 0; i < 5u; i++) r->bm[i] = hg_bm[i];
+    for (i = 0; i < sizeof dwp / 4u; i++) ((u32 *)&r->pc)[i] = ((const u32 *)&dwp)[i];
     hd[1] = sizeof *r; hd[2] = fx_crc((const u8 *)r, sizeof *r); hd[3] = 0;
     __asm__ volatile("" ::: "memory");
     hd[0] = DW_REC_MAGIC;                                                            /* the seal, last */
