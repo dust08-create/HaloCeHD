@@ -235,9 +235,20 @@ func LoadRecipe(dir string) (*Recipe, error) {
 	return r, nil
 }
 
+// The closed sets of names the code understands (S2 review, #734): a switch or environment name outside them would be
+// read as "never on", so a typo in a tsv would silently build the wrong thing. Adding one is a code change.
+var (
+	flavourSwitches = map[string]bool{"-": true, "--playtest": true, "--dev": true}
+	variantSwitches = map[string]bool{"-": true, "--owner-test": true, "--dbg-stats": true}
+	variantEnvs     = map[string]bool{"-": true, "H720_RATE": true}
+)
+
 func (r *Recipe) checkFlavours() error {
 	seen := map[string]bool{}
 	for _, f := range r.Flavours {
+		if !flavourSwitches[f.Switch] {
+			return fmt.Errorf("flavours.tsv: %s: switch %q is not one of -, --playtest, --dev", f.Name, f.Switch)
+		}
 		if seen[f.Name] {
 			return fmt.Errorf("flavours.tsv: flavour %s twice", f.Name)
 		}
@@ -267,6 +278,12 @@ func (r *Recipe) checkVariants() error {
 		own[v.Name], names[v.Name] = true, true
 	}
 	for _, v := range r.Variants {
+		if !variantSwitches[v.Switch] {
+			return fmt.Errorf("variants.tsv: %s: switch %q is not one of -, --owner-test, --dbg-stats", v.Name, v.Switch)
+		}
+		if !variantEnvs[v.Env] {
+			return fmt.Errorf("variants.tsv: %s: env %q is not one of -, H720_RATE", v.Name, v.Env)
+		}
 		for _, q := range v.Requires {
 			if !names[q] {
 				return fmt.Errorf("variants.tsv: %s requires unknown %s", v.Name, q)
