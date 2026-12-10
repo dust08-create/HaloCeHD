@@ -37,8 +37,6 @@ func resolveImage(tag string, allowDirty bool) (*deployImage, error) {
 		Dirty bool   `json:"dirty"`
 		Flags struct {
 			Dev    bool   `json:"dev"`
-			Telem  bool   `json:"telem"` // manifests of builds made before D-arch-238 (telem / ptagent): they carry the xl link too
-			Agent  bool   `json:"agent"`
 			Flavor string `json:"flavour"`
 		} `json:"flags"`
 	}
@@ -49,7 +47,7 @@ func resolveImage(tag string, allowDirty bool) (*deployImage, error) {
 	if err := json.Unmarshal(b, &meta); err != nil {
 		return nil, fmt.Errorf("%s.json: %v", tag, err)
 	}
-	if !meta.Flags.Dev && !meta.Flags.Telem && !meta.Flags.Agent {
+	if !meta.Flags.Dev {
 		return nil, fmt.Errorf("%s is a %q build: no xl link in it (needs a dev build); deploying it would leave the console unreachable", tag, meta.Flags.Flavor)
 	}
 	if meta.Dirty && !allowDirty {

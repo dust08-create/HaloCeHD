@@ -58,8 +58,8 @@ Build folders: release code remains under `src/`; telemetry,
 study and profiler sources live under `src/dev/`; playtest capture sources live
 under `src/playtest/`. Guarded includes
 in `src/occ.c` and `src/halo720.asm` select these folders; a release build
-opens neither optional folder. `src/fr_state.c` remains a shared interface,
-including release macros. The build crate's folder test
+opens neither optional folder.
+The build crate's folder test
 (`gate/crates/build/tests/folders.rs`) builds a complete release image from a
 source copy with both optional folders absent.
 
