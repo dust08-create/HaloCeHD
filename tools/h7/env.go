@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -49,6 +51,59 @@ func (e *Env) Read(ctx context.Context, rel string) ([]byte, error) {
 		return e.Git(ctx, "cat-file", "blob", "HEAD:"+rel)
 	}
 	return os.ReadFile(filepath.Join(e.Root, filepath.FromSlash(rel)))
+}
+
+// ReadMany returns the content of each path, in order. In gate mode it asks one `git cat-file --batch`, not one
+// process per file (a spawn costs about 80 ms on Windows).
+func (e *Env) ReadMany(ctx context.Context, rels []string) ([][]byte, error) {
+	out := make([][]byte, len(rels))
+	if e.Mode != ModeGate {
+		for i, r := range rels {
+			b, err := e.Read(ctx, r)
+			if err != nil {
+				return nil, fmt.Errorf("read %s: %v", r, err)
+			}
+			out[i] = b
+		}
+		return out, nil
+	}
+	if len(rels) == 0 {
+		return out, nil
+	}
+	var in bytes.Buffer
+	for _, r := range rels {
+		in.WriteString("HEAD:" + r + "\n")
+	}
+	so, se, err := runCmd(ctx, e.Root, in.Bytes(), "git", "cat-file", "--batch")
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("git cat-file --batch: %v: %s", err, strings.TrimSpace(string(se)))
+	}
+	return parseBatch(so, rels)
+}
+
+// parseBatch reads `git cat-file --batch` output: "<sha> <type> <size>\n<size bytes>\n" per object, or "<name> missing\n".
+func parseBatch(b []byte, rels []string) ([][]byte, error) {
+	out := make([][]byte, len(rels))
+	for i, r := range rels {
+		nl := bytes.IndexByte(b, '\n')
+		if nl < 0 {
+			return nil, fmt.Errorf("cat-file --batch: output ends before %s", r)
+		}
+		f := strings.Fields(string(b[:nl]))
+		if len(f) != 3 || f[1] != "blob" {
+			return nil, fmt.Errorf("read %s: not a blob at HEAD (%s)", r, string(b[:nl]))
+		}
+		n, err := strconv.Atoi(f[2])
+		if err != nil || len(b) < nl+1+n+1 {
+			return nil, fmt.Errorf("cat-file --batch: bad record for %s", r)
+		}
+		out[i] = b[nl+1 : nl+1+n]
+		b = b[nl+1+n+1:]
+	}
+	return out, nil
 }
 
 // prepare resolves the repository, the base and the diff. A non-nil refusal report means h7 did not start.

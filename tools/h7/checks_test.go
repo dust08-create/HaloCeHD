@@ -125,3 +125,15 @@ func TestPushHookCasesAgainstTheRealHook(t *testing.T) {
 		t.Fatalf("want the two allowed pushes to fail, got %+v", fs)
 	}
 }
+
+func TestParseBatch(t *testing.T) {
+	got, err := parseBatch([]byte("abc blob 5\nhel\nl\nabd blob 0\n\n"), []string{"a", "b"})
+	if err != nil || string(got[0]) != "hel\nl" || len(got[1]) != 0 {
+		t.Fatalf("%q %v", got, err)
+	}
+	for _, bad := range []string{"", "x missing\n", "abc blob 9\nshort\n", "abc tree 1\nx\n", "abc blob zz\n"} {
+		if _, err := parseBatch([]byte(bad), []string{"a"}); err == nil {
+			t.Errorf("%q must be an error", bad)
+		}
+	}
+}

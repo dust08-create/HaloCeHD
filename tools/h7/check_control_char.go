@@ -55,21 +55,21 @@ func controlChars(text []byte) (line, col []int, val []byte) {
 
 func checkControlChar(ctx context.Context, e *Env) ([]Finding, error) {
 	var out []Finding
+	var paths []string
 	for _, ch := range e.Changes {
-		if ch.Status == 'D' || !isTextFile(ch.Path) {
-			continue
+		if ch.Status != 'D' && isTextFile(ch.Path) {
+			paths = append(paths, ch.Path)
 		}
-		body, err := e.Read(ctx, ch.Path)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, fmt.Errorf("read %s: %v", ch.Path, err)
-		}
+	}
+	bodies, err := e.ReadMany(ctx, paths)
+	if err != nil {
+		return nil, err
+	}
+	for i, body := range bodies {
 		line, col, val := controlChars(body)
 		if len(val) > 0 {
 			out = append(out, Finding{
-				File: ch.Path, Line: line[0], Rule: "control_char",
+				File: paths[i], Line: line[0], Rule: "control_char",
 				Msg: fmt.Sprintf("%d control byte(s) other than tab, LF, CR; first 0x%02x at column %d", len(val), val[0], col[0]),
 				Fix: "rewrite the line with the Edit or Write tool (a shell escape such as \\t or \\0 was mangled), then rerun h7 check control_char",
 			})
