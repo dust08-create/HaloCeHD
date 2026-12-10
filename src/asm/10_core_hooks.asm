@@ -258,14 +258,8 @@ install_cold_boot_handler:
     push    eax
     push    edi
     mov     edi, [ptr_HalReturnToFirmware]
-%ifdef HANGG
-    cmp     dword [OCC_dw_kp_p4va], 0             ; #717 (S14b): the signature was found at a site after the export start (a prologue variant): the trap goes there
-    je      .p4va0
-    mov     edi, [OCC_dw_kp_p4va]
-.p4va0:
-%endif
 %ifdef TELEM
-    cmp     byte [edi], 0x68             ; already trapped (second call): keep the saved bytes
+    cmp     byte [edi], 0x68              ; already trapped (second call): keep the saved bytes
     je      .saved
     mov     eax, [edi]                    ; keep the original bytes for telem_kexec
     mov     [g_hrtf_orig], eax

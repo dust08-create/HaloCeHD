@@ -120,11 +120,7 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
         if (k->magic == DWK_MAGIC) {
             d = dw_ps(d, "\nkpatch tested="); d = dw_pn(d, k->kid == 0xFFFFFFFFu ? 0u : k->kid + 1u); d = dw_ph(d, " text_hash=", k->hash0); d = dw_ph(d, " applied=", k->applied); d = dw_ph(d, " skipped=", k->skipped);
             d = dw_ph(d, " stale=", k->stale); d = dw_ph(d, " mod=", k->mod); d = dw_ph(d, " prev_restore=", k->p_res); d = dw_ph(d, " prev_hash=", k->p_hash);
-            d = dw_ph(d, " scan_cyc=", k->scan_cyc); d = dw_ph(d, " scan_bytes=", k->scan_n); d = dw_ph(d, " selftest=", k->st);
-            for (i = 0; i < DWK_N; i++) {                                                       /* #717: every patch: state, where the search found it, the match count, and the section index / window offset */
-                d = dw_ps(d, "\nkpatch P"); d = dw_pn(d, i + 1u); d = dw_ph(d, " state=", k->e[i].state); d = dw_ph(d, " site=", k->e[i].va); d = dw_ph(d, " count=", k->e[i].pad & 0xFFFFu); d = dw_ph(d, " via=", k->e[i].pad >> 16);
-                if (k->e[i].state != DWK_S_APPLIED && k->e[i].state != DWK_S_VERIFIED) { d = dw_ph(d, " bad_at=", k->e[i].first_bad); d = dw_ph(d, " seen_hash=", k->e[i].seen_hash); }
-            }
+            for (i = 0; i < DWK_N; i++) if (k->e[i].state != DWK_S_APPLIED && k->e[i].state != DWK_S_VERIFIED) { d = dw_ps(d, "\nkpatch P"); d = dw_pn(d, i + 1u); d = dw_ph(d, " state=", k->e[i].state); d = dw_ph(d, " site=", k->e[i].va); d = dw_ph(d, " bad_at=", k->e[i].first_bad); d = dw_ph(d, " seen_hash=", k->e[i].seen_hash); }
         }
     }
     d = dw_ph(d, "\nboot=", r->boot); d = dw_ph(d, " fires=", r->fires); d = dw_ph(d, " streak=", r->streak); d = dw_ph(d, " survived=", w[DW_C_SURVIVED / 4u]);

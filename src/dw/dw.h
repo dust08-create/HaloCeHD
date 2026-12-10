@@ -291,7 +291,7 @@ void dw_detect_arm(void);                                 /* dw_boot: the kernel
 void dw_kp_arm(u32 kbc_ok);                               /* S14 (#683, dw_kpatch.c): stale-restore, kernel id + text hash, then each patch behind its signature (called by dw_detect_arm) */
 void dw_kp_restore(void);                                 /* S14: the original bytes back at every site that still holds ours, then the text hash compared with the boot hash (dw_unhook, dw_hrtf_trap) */
 void dw_kp_p4set(u32 target);                             /* S14: asm install_cold_boot_handler records the push target it wrote (a later boot restores only a trap that goes there) */
-extern u32 dw_kp_mod, dw_kp_p4bad, dw_kp_p4va;            /* ini kpmod= (the mismatch drill mask); asm install_cold_boot_handler reads dw_kp_p4bad and dw_kp_p4va (where S14b found P4's signature, 0 = the export start) */
+extern u32 dw_kp_mod, dw_kp_p4bad;                        /* ini kpmod= (the mismatch drill mask); asm install_cold_boot_handler reads dw_kp_p4bad */
 void dw_report(void);                                     /* fx_ini_load, right after the ini: the previous boot's sealed record -> D:\crashes\<id>\report.txt */
 void dw_tick(void);                                       /* every governed frame: the streak reset and the drills */
 void dw_notice_arm(const char *id, u32 cause);            /* S5 (#674, dw_screen.c): dw_report: the crash notice text for the playtest overlay (id 0 = no report); dw_notice_tick starts it */
