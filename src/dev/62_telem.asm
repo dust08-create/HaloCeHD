@@ -272,7 +272,6 @@ telem_kexec:
     pop     eax
     mov     cr0, eax
     sti
-    call    OCC_hg_hwstop                     ; #698: NIC receive DMA + APU engine off (the quick reboot resets neither); bounded, register writes
     call    OCC_hg_stop                       ; #183: LAST step before the reboot: the watchdog covers the code up to here only. Its ISR lives in
                                               ; this image and the IDT survives the quick reboot, so #184 puts the kernel's clock handler back (after prof_orig above):
                                               ; coverage ENDS here and stays off until the next image's hg_boot re-arms (that gap is not covered: docs/modules/crash.md, #192; the gate stays hg_isr until this call)

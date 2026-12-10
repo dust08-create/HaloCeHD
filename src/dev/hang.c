@@ -114,14 +114,12 @@ static u32 bg_write(void)
     return ok;
 }
 void hg_stop(void);
-void hg_hwstop(void);
 static void hg_arm(void);
 static void bg_launch(const char *name)                                     /* D:\<name>: a mod image (same memory setup) */
 {
     u8 *pg = fx_ldp(0, 0, name); u32 lim = hg_limit;
     if (!pg) return;
     *(u8 **)kx_export(164) = pg;                                              /* LaunchDataPage */
-    hg_hwstop();                                                              /* #698: NIC receive DMA and the APU off before the reboot */
     dw_unhook();                                                              /* #671: the KeBugCheck patch out of the kernel, which survives the quick reboot (a no-op while dw_boot, which runs after the boot guard, has not patched yet; kept for any later caller) */
     hg_stop();                                                               /* #183: no hook of this image alive across the quick reboot (#184: the IDT gate back to the kernel) */
     ((void (HG_KS *)(u32))kx_export(49))(2);                                  /* HalReturnToFirmware(quick reboot): not trapped yet */
@@ -164,24 +162,9 @@ static void hg_arm(void)
 /* asm ini_load (kernel_init, once), FIRST, before any D: I/O (#192): arm the clock-ISR watchdog with the fixed default HG_BOOT_S (flat: no pre-Present x12)
  * so a stall in the D: mount or the ini read is reset too. tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled; ini is not read yet (ignored).
  * Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini. */
-/* #698: the quick reboot resets neither the NIC nor the APU. The previous boot's NIC receive ring keeps filling its old physical pages with whatever the PC sends (xbx peek
- * and telemetry traffic) until XNetStartup reprograms the NIC, which is after DSOUND's init has allocated and zeroed its page pool on those pages: a stray packet in a pool
- * node then crashes the page allocator (IRQL_NOT_LESS_OR_EQUAL at 0x19B633 = dsound_pool_alloc_range, presents = 0). So every relaunch of ours stops the bus masters first:
- * NIC irq mask 0xFEF00110, receiver / transmitter control 0xFEF00094 / 0xFEF00084 (the stock XNet stop sequence), busy bits 0x98 / 0x88 bit 0 waited on (bounded);
- * APU SECTL 0xFE802000 = 0 (the voice engine's frame processing, which writes the voice list into main RAM). The DSPs are NOT held in reset (the stock init spins on
- * [0xFE820010] >= 4: t698pta3 hung). Callers: dw_leave (every dw fire, before the disk quiesce), asm telem_kexec (PC 'X' relaunch, crash relaunch), bg_launch (the good.xbe
- * handoff), hg_boot (a warm start we did not request). XNet starts the NIC again by itself. Register writes only: no MMX / SSE. */
-void hg_hwstop(void)
-{
-    volatile u32 *n = (volatile u32 *)0xFEF00000u; u32 i;
-    n[0x110 / 4] = 0; n[0x94 / 4] = 0; n[0x84 / 4] = 0;
-    *(volatile u32 *)0xFE802000u = 0;
-    for (i = 0; i < 200000u && ((n[0x98 / 4] & 1u) || (n[0x88 / 4] & 1u)); i++) __asm__ volatile("pause");
-}
 void hg_boot(const u32 *bc, const char *tag, u32 reset)
 {
     if (hg_booted) return;
-    hg_hwstop();
     hg_bcp = bc;
     hg_booted = 1; hg_reset = reset; bg_tag = tag; bg_t0 = bg_tick();
     hg_limit = HG_BOOT_S; hg_early_ph = 1;
