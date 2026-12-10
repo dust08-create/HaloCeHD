@@ -241,7 +241,7 @@ record). Ring streams are filled only while a capture runs:
                 the rest, and write the files. A capture that was already running is left on.
   without it    pull whatever the ring holds now.
 Pulling during a capture also tells the console a client is reading, so the capture's end does not
-also write D:\telemNNNN.bin.
+also write D:\h720dev\telem\telemNNNN.bin.
 
 Arguments:
   --capture D   capture length, for example 20s

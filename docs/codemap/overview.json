@@ -360,7 +360,7 @@
               "label": "adapt HUD drawing",
               "citation": {
                 "file": "src/asm/10_core_hooks.asm",
-                "line": 1143,
+                "line": 1283,
                 "symbol": "hud_draw_hook",
                 "text": "hud_draw_hook:"
               }
@@ -375,7 +375,7 @@
             },
             {
               "file": "src/asm/10_core_hooks.asm",
-              "line": 1143,
+              "line": 1283,
               "symbol": "hud_draw_hook",
               "text": "hud_draw_hook:"
             }

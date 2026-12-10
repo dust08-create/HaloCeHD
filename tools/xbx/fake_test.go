@@ -505,6 +505,23 @@ func (f *fakeXL) runSmall(j *fakeJob, a0, a1 uint32, names []string) {
 		}
 		j.v0, j.v1 = crc32.ChecksumIEEE(d), uint32(len(d))
 	case jobRename:
+		if a0&1 != 0 { // a folder: every file below it moves
+			var moved []string
+			for k := range f.files {
+				if strings.HasPrefix(k, names[0]+"/") {
+					moved = append(moved, k)
+				}
+			}
+			if len(moved) == 0 || f.protected(names[0], false) || f.protected(names[1], true) {
+				fail(0xC0000034)
+				return
+			}
+			for _, k := range moved {
+				f.files[names[1]+k[len(names[0]):]] = f.files[k]
+				delete(f.files, k)
+			}
+			return
+		}
 		d, ok := f.files[names[0]]
 		if !ok {
 			fail(0xC0000034)

@@ -34,84 +34,129 @@ deployed is deleted its .nm and .map are copied to agent/syms/TAG/; a never-depl
 The syms rule then caps agent/syms by size (200 MB) and age (90 days); it never deletes the console and
 proven tags, a copy made in the same run, or a deployed tag's symbols while they are the only copy (its build is gone). To keep a file as evidence: xbx keep PATH --note "why".
 
+Console half (#700, D-proc-216): when this ticket holds the seat, gc also sweeps the console's disk (it needs a live link). It
+lists the game root and flags every entry that is neither in the PC mirror (Halo 720p/) nor in the allowlist (boot chain, owned
+folders): the strays are listed, never deleted, and the run exits 1. It moves the old dev writers' files (scene_NAME.bin,
+telemNNNN.bin, recNNNN.inp, burst/, halo_hd.ini.old) into D:\h720dev\{scenes,telem,rec,burst,boot}, deletes orphan .tmp files,
+holds every h720dev folder to its cap, oldest first (a scene named in data/scenes.tsv or agent/scenes.local.tsv is never rotated
+away), and drops the oldest dev files while the disk has under 64 MiB free. Caps: scenes 32, telem 20, rec 20, burst 6 folders,
+boot 4, xbx 64 entries / 256 MiB.
+
 Arguments:
-  --dry-run   list what would go, delete nothing
-  --kind K    only this kind
+  --dry-run       list what would go or move, change nothing
+  --kind K        only this PC kind (no console sweep unless --console)
+  --console       sweep the console (refused without the seat); the default when the seat is held
+  --no-console    PC outputs only
+  --wipe-scratch  console sweep: empty h720dev/xbx too (seat release does)
 
 Example:
   xbx gc --dry-run
   xbx --json gc --kind shots
+  xbx --ticket 700 gc --console
 
-Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder could not be read, or a delete failed; 2 refused (unknown kind).`,
+Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder could not be read, a delete failed, or the console's game root holds a stray; 2 refused (unknown kind, or --console without the seat); 3 console down (--console).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			dry := fs.Bool("dry-run", false, "list, delete nothing")
 			kind := fs.String("kind", "", "only this kind")
+			con := fs.Bool("console", false, "also sweep the console's disk (needs the seat); the default does it when this ticket holds the seat")
+			noCon := fs.Bool("no-console", false, "PC outputs only")
+			wipe := fs.Bool("wipe-scratch", false, "with the console sweep: empty h720dev/xbx too (seat release does)")
+			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, _ []string) int {
-				rules, err := loadGCRules()
-				if err != nil {
-					return c.Fail(err.Error())
+				code := c.gcPC(*dry, *kind)
+				if *noCon || (*kind != "" && !*con) {
+					return code
 				}
-				if *kind != "" {
-					found := false
-					var names []string
-					for _, r := range rules {
-						names = append(names, r.Kind)
-						found = found || r.Kind == *kind
-					}
-					if !found {
-						return c.Refuse("bad-kind", fmt.Sprintf("no output kind %q (have: %s)", *kind, strings.Join(names, ", ")), nil)
+				if !*con {
+					if _, ok := c.seatHeld(); !ok { // no seat: the PC part alone, said so
+						c.Errorf("xbx: console sweep skipped (this ticket does not hold the seat); xbx --ticket N seat take, then xbx gc --console\n")
+						return code
 					}
 				}
-				now := time.Now()
-				rs := gcAll(rules, *kind, *dry, now)
-				var kinds []string
-				for _, r := range rs {
-					kinds = append(kinds, r.Kind)
-				}
-				if !*dry {
-					gcMark(kinds, now)
-				}
-				verb := "freed"
-				if *dry {
-					verb = "would free"
-				}
-				var b strings.Builder
-				failed := 0
-				var before, freed int64
-				for _, r := range rs {
-					failed += r.Failed
-					before += r.BytesBefore
-					freed += r.BytesFreed
-					fmt.Fprintf(&b, "%-7s before %9s (%d items)   %s %9s (%d items)   after %9s   %s\n", r.Kind, humanSize(r.BytesBefore), r.UnitsBefore, verb, humanSize(r.BytesFreed), r.UnitsFreed, humanSize(r.BytesAfter), r.Dir)
-					for _, n := range r.Notes {
-						fmt.Fprintf(&b, "        %s\n", n)
+				s, rc := c.Open(*bind)
+				if s == nil {
+					if code == ExitOK {
+						code = rc
 					}
-					if *dry {
-						for i, n := range r.Names {
-							if i == 8 {
-								fmt.Fprintf(&b, "        ... and %d more\n", len(r.Names)-8)
-								break
-							}
-							fmt.Fprintf(&b, "        %s\n", n)
-						}
-					}
+					return code
 				}
-				if len(rs) == 0 {
-					b.WriteString("no output folder to clean\n")
+				defer s.Close()
+				if rc := c.consoleSweep(s, SweepOpts{Dry: *dry, Wipe: *wipe}); rc != ExitOK && code == ExitOK {
+					code = rc
 				}
-				fmt.Fprintf(&b, "total: before %s, %s %s\n", humanSize(before), verb, humanSize(freed))
-				c.Detail = fmt.Sprintf("%s %d bytes dry=%v", verb, freed, *dry)
-				code := ExitOK
-				if failed > 0 {
-					code = ExitFailed
-					fmt.Fprintf(&b, "%d item(s) could not be deleted (in use?)\n", failed)
-				}
-				c.Emit(map[string]any{"ok": code == ExitOK, "dry_run": *dry, "kinds": rs, "bytes_before": before, "bytes_freed": freed}, b.String())
 				return code
 			}
 		},
 	})
+}
 
+// gcPC is the PC half of xbx gc.
+func (c *Ctx) gcPC(dryRun bool, kindName string) int {
+	dry, kind := &dryRun, &kindName
+	rules, err := loadGCRules()
+	if err != nil {
+		return c.Fail(err.Error())
+	}
+	if *kind != "" {
+		found := false
+		var names []string
+		for _, r := range rules {
+			names = append(names, r.Kind)
+			found = found || r.Kind == *kind
+		}
+		if !found {
+			return c.Refuse("bad-kind", fmt.Sprintf("no output kind %q (have: %s)", *kind, strings.Join(names, ", ")), nil)
+		}
+	}
+	now := time.Now()
+	rs := gcAll(rules, *kind, *dry, now)
+	var kinds []string
+	for _, r := range rs {
+		kinds = append(kinds, r.Kind)
+	}
+	if !*dry {
+		gcMark(kinds, now)
+	}
+	verb := "freed"
+	if *dry {
+		verb = "would free"
+	}
+	var b strings.Builder
+	failed := 0
+	var before, freed int64
+	for _, r := range rs {
+		failed += r.Failed
+		before += r.BytesBefore
+		freed += r.BytesFreed
+		fmt.Fprintf(&b, "%-7s before %9s (%d items)   %s %9s (%d items)   after %9s   %s\n", r.Kind, humanSize(r.BytesBefore), r.UnitsBefore, verb, humanSize(r.BytesFreed), r.UnitsFreed, humanSize(r.BytesAfter), r.Dir)
+		for _, n := range r.Notes {
+			fmt.Fprintf(&b, "        %s\n", n)
+		}
+		if *dry {
+			for i, n := range r.Names {
+				if i == 8 {
+					fmt.Fprintf(&b, "        ... and %d more\n", len(r.Names)-8)
+					break
+				}
+				fmt.Fprintf(&b, "        %s\n", n)
+			}
+		}
+	}
+	if len(rs) == 0 {
+		b.WriteString("no output folder to clean\n")
+	}
+	fmt.Fprintf(&b, "total: before %s, %s %s\n", humanSize(before), verb, humanSize(freed))
+	c.Detail = fmt.Sprintf("%s %d bytes dry=%v", verb, freed, *dry)
+	code := ExitOK
+	if failed > 0 {
+		code = ExitFailed
+		fmt.Fprintf(&b, "%d item(s) could not be deleted (in use?)\n", failed)
+	}
+	c.Emit(map[string]any{"ok": code == ExitOK, "dry_run": *dry, "kinds": rs, "bytes_before": before, "bytes_freed": freed}, b.String())
+	return code
+}
+
+func init() {
 	register(&Cmd{
 		Name:    "keep",
 		Short:   "pin a file or folder as evidence: gc never touches it",

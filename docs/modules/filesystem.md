@@ -61,7 +61,7 @@ Every path a build or xbx writes on the console. Flavour: R = release, D = dev /
 
 Z: caches (`Z:\h720\seam`) are the release writes on Z:, which D-arch-64 permits; the other Z: file is the dev snapshot pair.
 
-The "proposed home" column is a proposal, not a decision: one dev root `D:\h720dev\` with `crashes\`, `bugs\`, `logs\`, `scenes\`, `core\`, `telem\`, `boot\` (boot-chain side files), `xbx\` (agent scratch, wiped at seat release) and `burst\`; release paths do not move. The boot chain files keep their fixed names in the root.
+The "proposed home" column was the phase 1 proposal (built in phase 2, see the end of this file): one dev root `D:\h720dev\` with `crashes\`, `bugs\`, `logs\`, `scenes\`, `core\`, `telem\`, `boot\` (boot-chain side files), `xbx\` (agent scratch, wiped at seat release) and `burst\`; release paths do not move. The boot chain files keep their fixed names in the root.
 
 | Path | Writer (file) | Flavour | Owning folder | Cap / rotation | Proposed home |
 |---|---|---|---|---|---|
@@ -96,4 +96,25 @@ The "proposed home" column is a proposal, not a decision: one dev root `D:\h720d
 
 Class (c), known stray: the old `D:\crashes\crash000N.txt` slots from earlier builds are left alone (`dw_boot.c:10`); xbx gc and the owner delete them, the PC side does not.
 
-Gaps (no cap today): `D:\scene_*.bin`, `D:\telemNNNN.bin`, `D:\recNNNN.inp`, `D:\burst\*`, an orphan `D:\core\core.tmp`, and everything xbx `put` writes. The xbx PC-side caps in `tools/xbx/data/gc.tsv` cover only PC outputs, not the console disk.
+Gaps in phase 1 (all closed in phase 2, see the end of this file): `D:\scene_*.bin`, `D:\telemNNNN.bin`, `D:\recNNNN.inp`, `D:\burst\*`, an orphan `D:\core\core.tmp`, and everything xbx `put` writes. The xbx PC-side caps in `tools/xbx/data/gc.tsv` cover only PC outputs, not the console disk.
+
+### Phase 2 (#700, D-proc-216 / D-proc-218): the owning folders, as built
+
+The "Proposed home" column above is now the layout, with these changes: `D:\crashes`, `D:\bugs`, `D:\core`, `D:\screenshots` and Z: stay where they are (other modules own them, each with its own cap; `src/dw/*` is not touched by this ticket), and `debug.log` / `crash.log` stay in the root as two fixed-size files (4 slots x 16 KiB, rewritten in place) because the crash filter writes them with no folder logic and no allocation. Everything else a dev build or xbx writes is under `D:\h720dev\` (`src/dev/devdir.c` on the console, `tools/xbx/devroot.go` on the PC; `TestDevCapsMatchConsole` fails when the two disagree):
+
+| Folder | Writer | Cap, oldest first | Enforced by |
+|---|---|---|---|
+| `h720dev\scenes\NAME.bin` | `tl_scene_do` (`xbx scene save`, `bundle replay`) | 32; a scene named in `data/scenes.tsv` or `agent/scenes.local.tsv` is never rotated away; the console refuses a save at 48 entries (status 9) | xbx rotates before a save (`MakeRoom`); the console stops at 48 and at the floor (status 10) |
+| `h720dev\telem\telemNNNN.bin` | asm `telem_file_tick` | 20 | console, `dd_telem_prep` before each file |
+| `h720dev\rec\recNNNN.inp` | `tl_rec_save` | 20 | console, `dd_room` before each file |
+| `h720dev\burst\NNNN\` | `burst.c` | 6 folders | console, `dd_room` at the start of a write |
+| `h720dev\boot\halo_hd.ini.old` | `xbx deploy --ini` | 4 | xbx sweep |
+| `h720dev\xbx\...` | `xbx put` | 64 entries, 256 MiB | xbx (a put rotates first; `seat release` wipes it) |
+
+Free-space floor: every console writer keeps 64 MiB free on the volume (`DD_FLOOR`; the xw.c and shotfs.c floors are the same number) by dropping the oldest entries of its own folder, or refusing (scenes). Old files from before the move are moved by `xbx gc --console` (a rename, no copy): `scene_NAME.bin` to `scenes\NAME.bin`, `telemNNNN.bin`, `recNNNN.inp`, `burst\*`, `halo_hd.ini.old`.
+
+The game root holds only: the stock install (the PC mirror `Halo 720p/`), the boot chain by fixed name (`dev.xbe`, `good.xbe`, `test.xbe`, `rescue.xbe`, `halo_hd.ini`, `h720boot.flg`; the modchip and the boot guard open them before any folder logic), the fixed-name files a build opens by itself (`h720ini.bad`, `debug.log`, `crash.log`, `replay.dwb`: `dw_input.c` opens that name and is not this ticket's), the owner's two kept images (`defaultv1.xbe`, `defaultNewCavev2.xbe`) and the owned folders (`h720dev`, `screenshots`, `bugs`, `crashes`, `core`).
+
+Guard (so this cannot drift back): `xbx put` refuses (exit 2, `outside-owning-folder`) any destination that is not a boot-chain name or a file under `h720dev/{xbx,scenes,rec}/`. `xbx gc` (with the seat; `--console` forces it) lists every game-root entry that is neither in the mirror nor in the allowlist and exits 1; it never deletes a stray. `xbx seat release` runs the same check and empties `h720dev\xbx` before it lets go (a console that does not answer skips the sweep). `rescue.xbe`, `ini.old` and `crash.log` remain reserved names in the xw allowlist.
+
+Rollout (#700 review): xbx decides the layout from the running build, not from the folders: a build whose symbol table has `dd_room` uses `h720dev\scenes` for scene save / load / ls and `bundle replay`, and only then does `xbx gc` move the old root files. A build that predates #700 keeps `scene_NAME.bin` in the root, and `gc` leaves its legacy files where they are (a note, no stray). A rotated-out folder counts as gone only when its delete succeeded (`dd_del` lists and deletes until the folder is empty, so a 97-file G0 burst folder rotates); the xbx scratch byte cap counts the files inside subfolders. The old root `.inp` routes (hwhold, oc206, zj_*, *_route) are owner-approved deletes (D-proc-218).

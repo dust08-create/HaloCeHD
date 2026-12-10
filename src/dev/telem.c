@@ -9,7 +9,7 @@
  * can be driven from the PC.
  *
  * Fallback: every batch also goes into a ring (TL_RING batches, title heap, lazily allocated). When a capture
- * stops and no PC was ever heard during it, the asm side writes the ring to D:\telemNNNN.bin (same batch
+ * stops and no PC was ever heard during it, the asm side writes the ring to D:\h720dev\telem\telemNNNN.bin (same batch
  * format: the old tools/telem_parse.py read either, archived in #634 S9).
  *
  * Network: Halo starts XNet + Winsock itself during main init (0x122D80), AFTER our boot hook. The debug
@@ -127,7 +127,7 @@ struct tl_src {
 /* ---- state (asm reads telem_on, telem_flush_*, telem_stat) ---- */
 u8  telem_on;                             /* Capture running (ini, PC command) */
 u8  telem_on_last;
-u8  telem_flush_req;                      /* 1 -> asm writes the ring to D:\telemNNNN.bin, clears */
+u8  telem_flush_req;                      /* 1 -> asm writes the ring to D:\h720dev\telem\telemNNNN.bin, clears */
 u32 telem_ring_ptr, telem_ring_head, telem_ring_n;  /* for the asm file writer */
 u32 telem_stat[4];                        /* overlay: batches sent, client (ip), last error (step << 16 | WSA code), socket errors */
 u32 telem_rx;                             /* datagrams received (any) */
@@ -413,7 +413,7 @@ static void tl_launch_prep(const char *name)
  * 62_telem.asm tl_xin wraps Halo's XInputGetState call (input_update 0xE3991) and hands the XINPUT_STATE of port 0 (every read) and of ports 1-3 (only while their mailbox slot is armed) here after the real read (port 0 = record / playback, every port = PC input, telem_input below).
  * Recording: one 24-byte sample per call {u32 game tick since start, u16 n-th call in
  * that tick, XINPUT_GAMEPAD (buttons u16, analog[8], thumbs 4 x s16)}; BACK is masked out (the hotkeys).
- * Stop -> D:\recNNNN.inp (64-byte header 'HREC' + samples) and kept in memory for playback. Playback replaces the
+ * Stop -> D:\h720dev\rec\recNNNN.inp (64-byte header 'HREC' + samples) and kept in memory for playback. Playback replaces the
  * gamepad with the sample for (tick - start, n-th call in the tick), so it follows game time, not frame rate;
  * a live BACK (+ d-pad) passes through (the stats / screenshot hotkeys). Driven by symbol (telem_rec_on / telem_play_on), PC cmd 8 / 9
  * and PC 'Y' <file> (plays a file); no pad combo (/ 077). Game ticks: game time globals
@@ -442,9 +442,11 @@ static s32 tl_fopen2(const char *name, void **h, u32 access, u32 disp, u32 opts)
 }
 static void tl_rec_save(void)
 {
-    void *h = 0; char nm[16] = "rec0000.inp"; u32 no; s32 r = -1; struct tl_iosb io;
+    void *h = 0; char nm[32] = "h720dev\\rec\\rec0000.inp"; u32 no; s32 r = -1; struct tl_iosb io;     /* #700: D:\h720dev\rec\ (devdir.c: the oldest go beyond DD_CAP_REC) */
+    u32 rs = dd_room("rec", DD_CAP_REC, 0, 0x100000u);
+    if (rs) { telem_rec_err = 0x80000000u | rs; return; }
     for (no = telem_rec_no + 1u; no < 10000u; no++) {
-        nm[3] = (char)('0' + no / 1000); nm[4] = (char)('0' + no / 100 % 10); nm[5] = (char)('0' + no / 10 % 10); nm[6] = (char)('0' + no % 10);
+        nm[15] = (char)('0' + no / 1000); nm[16] = (char)('0' + no / 100 % 10); nm[17] = (char)('0' + no / 10 % 10); nm[18] = (char)('0' + no % 10);
         r = tl_fopen(nm, &h, 0x40100000u, 2 /* FILE_CREATE */);
         if (r != (s32)0xC0000035) break;                          /* name collision: next number */
     }
@@ -531,7 +533,7 @@ void telem_input(u8 *st, u32 port)
 }
 
 /* ---- DEV SCENES (the xl frame queue, xq.c ops scene / map / good set, calls tl_scene_do; #634: the old 'F' packet is gone) copies between the console's ONE core slot (d:\core\core.bin) and a
- * scene fixture D:\scene_<name>.bin (name [A-Za-z0-9_-]{1,32}), and promotes a build to good.xbe (mode 'G').
+ * scene fixture D:\h720dev\scenes\<name>.bin (name [A-Za-z0-9_-]{1,32}; #700: the dev root's owning folder, devdir.c; status 9 = the folder is at its stop, 10 = the volume is under its free-space floor), and promotes a build to good.xbe (mode 'G').
  *   mode 'L' (load): scene -> core slot (the caller then pokes core_load)      mode 'S' (save): core slot -> scene
  * status 0 ok (value = bytes), 1 bad request, 2 busy (a core
  * request byte pending), 3 source open failed (value = NTSTATUS), 4 source is not exactly
@@ -607,7 +609,8 @@ static u32 tl_scene_do(u32 mode, const char *nm, u32 *valp, u32 *viap, u32 st)
     if (!st && !tl_scbuf) { tl_scbuf = EXALLOC(TL_UPBUF); if (!tl_scbuf) st = 8; }
     if (!st) {
         hg_hold++;                                                                     /* the copy stalls the frame (watchdog: long limit) */
-        str_cat(sc, str_cat(sc, 0, "\\??\\D:\\scene_"), nm);                         /* \??\D:\scene_<name> */
+        str_cat(sc, str_cat(sc, 0, "\\??\\D:\\h720dev\\scenes\\"), nm);               /* \??\D:\h720dev\scenes\<name> (#700: the owning folder; was D:\scene_<name>) */
+        if (mode == 'S') { u32 rs = dd_room("scenes", 0, DD_HARD_SCENES, TL_CORE_SIZE); if (rs) { st = rs; val = 0; } }   /* the folder exists, is under its stop and the volume keeps its floor */
         if (mode == 'G') {                                                             /* promote: D:\<name> -> D:\good.xbe (the boot-guard fallback) */
             void *hs = 0; s32 r;
             str_cat(src, str_cat(src, 0, "\\??\\D:\\"), nm);
@@ -619,7 +622,7 @@ static u32 tl_scene_do(u32 mode, const char *nm, u32 *valp, u32 *viap, u32 st)
         } else {
             str_cat(src, 0, "\\??\\D:\\core\\core.bin"); str_cat(tmp, str_cat(tmp, 0, sc), ".tmp"); str_cat(dst, str_cat(dst, 0, sc), ".bin");
         }
-        if (mode != 'G') st = tl_scene_copy(src, tmp, dst, mode == 'L', &val, &via);
+        if (mode != 'G' && !st) st = tl_scene_copy(src, tmp, dst, mode == 'L', &val, &via);
         hg_hold--;
     }
     *valp = val; *viap = via;
@@ -856,7 +859,7 @@ static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us,
         } else {
             tl_event(2, 0, 0, tl_bseq, telem_ring_n, "capture off");
             tl_flush_batch();
-            if (!tl_client_seen_this_capture && tl_ring && telem_ring_n) telem_flush_req = 1;   /* asm: ring -> D:\telemNNNN.bin */
+            if (!tl_client_seen_this_capture && tl_ring && telem_ring_n) telem_flush_req = 1;   /* asm: ring -> D:\h720dev\telem\telemNNNN.bin */
         }
     }
     if (!telem_on) return;

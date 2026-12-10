@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/asm/70_crash.asm",
-              "line": 119,
+              "line": 129,
               "text": "crash_filter:",
               "symbol": "crash_filter"
             }
@@ -23,7 +23,7 @@
           "citations": [
             {
               "file": "src/asm/70_crash.asm",
-              "line": 119,
+              "line": 129,
               "text": "crash_filter:",
               "symbol": "crash_filter"
             }
@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/dev/hang.c",
-              "line": 211,
+              "line": 243,
               "text": "void hg_tick(void)",
               "symbol": "hg_tick"
             }
@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/dev/hang.c",
-              "line": 387,
+              "line": 280,
               "text": "void __attribute__((used)) hg_sec(void)",
               "symbol": "hg_sec"
             }
@@ -74,25 +74,25 @@
       "citations": [
         {
           "file": "src/asm/70_crash.asm",
-          "line": 119,
+          "line": 129,
           "text": "crash_filter:",
           "symbol": "crash_filter"
         },
         {
           "file": "src/asm/70_crash.asm",
-          "line": 119,
+          "line": 129,
           "text": "crash_filter:",
           "symbol": "crash_filter"
         },
         {
           "file": "src/dev/hang.c",
-          "line": 211,
+          "line": 243,
           "text": "void hg_tick(void)",
           "symbol": "hg_tick"
         },
         {
           "file": "src/dev/hang.c",
-          "line": 387,
+          "line": 280,
           "text": "void __attribute__((used)) hg_sec(void)",
           "symbol": "hg_sec"
         }
@@ -107,7 +107,7 @@
           "citations": [
             {
               "file": "src/asm/70_crash.asm",
-              "line": 119,
+              "line": 129,
               "text": "crash_filter:",
               "symbol": "crash_filter"
             }
@@ -120,7 +120,7 @@
           "citations": [
             {
               "file": "src/asm/70_crash.asm",
-              "line": 119,
+              "line": 129,
               "text": "crash_filter:",
               "symbol": "crash_filter"
             }
@@ -134,13 +134,13 @@
       "citations": [
         {
           "file": "src/asm/70_crash.asm",
-          "line": 119,
+          "line": 129,
           "text": "crash_filter:",
           "symbol": "crash_filter"
         },
         {
           "file": "src/asm/70_crash.asm",
-          "line": 119,
+          "line": 129,
           "text": "crash_filter:",
           "symbol": "crash_filter"
         }
@@ -153,13 +153,13 @@
       "citations": [
         {
           "file": "src/dev/hang.c",
-          "line": 387,
+          "line": 280,
           "text": "void __attribute__((used)) hg_sec(void)",
           "symbol": "hg_sec"
         },
         {
           "file": "src/asm/70_crash.asm",
-          "line": 119,
+          "line": 129,
           "text": "crash_filter:",
           "symbol": "crash_filter"
         }
