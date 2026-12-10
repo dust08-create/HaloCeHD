@@ -1,0 +1,163 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// Verdicts, in the order of the exit codes.
+const (
+	VPass    = "PASS"
+	VFail    = "FAIL"
+	VRefused = "REFUSED"
+	VBudget  = "BUDGET"
+	VTool    = "TOOL"
+	VSkipped = "SKIPPED"
+)
+
+// Exit codes (the contract every command keeps).
+const (
+	ExitPass    = 0 // every selected check passed
+	ExitFail    = 1 // a check found a problem
+	ExitRefused = 2 // h7 would not start (dirty tree, bad base, bad arguments): nothing was judged
+	ExitBudget  = 3 // a check overran its budget: never a pass
+	ExitTool    = 4 // a tool a check needs is missing or broke: nothing can be said about the change
+)
+
+// exitFor maps a verdict to its exit code.
+func exitFor(v string) int {
+	switch v {
+	case VPass:
+		return ExitPass
+	case VFail:
+		return ExitFail
+	case VBudget:
+		return ExitBudget
+	case VTool:
+		return ExitTool
+	}
+	return ExitRefused
+}
+
+// Finding is one problem a check found, with the line that tells the author how to fix it.
+type Finding struct {
+	File string `json:"file,omitempty"`
+	Line int    `json:"line,omitempty"`
+	Rule string `json:"rule"`
+	Msg  string `json:"msg"`
+	Fix  string `json:"fix"`
+}
+
+// CheckResult is one check's row in the report.
+type CheckResult struct {
+	ID             string    `json:"id"`
+	Verdict        string    `json:"verdict"` // PASS FAIL BUDGET TOOL, or SKIPPED
+	WallS          float64   `json:"wall_s"`
+	BudgetS        float64   `json:"budget_s"`
+	RanBecause     string    `json:"ran_because,omitempty"`
+	SkippedBecause string    `json:"skipped_because,omitempty"`
+	Findings       []Finding `json:"findings,omitempty"`
+	ToolError      string    `json:"tool_error,omitempty"`
+}
+
+// Report is the whole run.
+type Report struct {
+	Command   string        `json:"command"` // "check" or "gate"
+	Verdict   string        `json:"verdict"`
+	Message   string        `json:"message,omitempty"` // a refusal's reason
+	WallS     float64       `json:"wall_s"`
+	Base      string        `json:"base,omitempty"`
+	MergeBase string        `json:"merge_base,omitempty"`
+	Head      string        `json:"head,omitempty"`
+	Checks    []CheckResult `json:"checks,omitempty"`
+}
+
+// aggregate is the run's verdict: a FAIL is definitive and wins, then an overrun, then a broken tool.
+// Skipped checks do not count.
+func aggregate(rs []CheckResult) string {
+	var fail, budget, tool bool
+	for _, r := range rs {
+		switch r.Verdict {
+		case VFail:
+			fail = true
+		case VBudget:
+			budget = true
+		case VTool:
+			tool = true
+		}
+	}
+	switch {
+	case fail:
+		return VFail
+	case budget:
+		return VBudget
+	case tool:
+		return VTool
+	}
+	return VPass
+}
+
+func short(sha string) string {
+	if len(sha) > 8 {
+		return sha[:8]
+	}
+	return sha
+}
+
+// Text renders the report: one verdict line, then one line per failure with its fix. verbose adds one line per check.
+func (r *Report) Text(verbose bool) string {
+	var b strings.Builder
+	if r.Verdict == VRefused {
+		fmt.Fprintf(&b, "h7 %s: REFUSED  %s\n", r.Command, r.Message)
+		return b.String()
+	}
+	ran, skipped := 0, 0
+	for _, c := range r.Checks {
+		if c.Verdict == VSkipped {
+			skipped++
+		} else {
+			ran++
+		}
+	}
+	fmt.Fprintf(&b, "h7 %s: %s  base %s head %s  %d ran, %d skipped  %.1fs\n",
+		r.Command, r.Verdict, short(r.MergeBase), short(r.Head), ran, skipped, r.WallS)
+	for _, c := range r.Checks {
+		if verbose {
+			why := c.RanBecause
+			if c.Verdict == VSkipped {
+				why = c.SkippedBecause
+			}
+			fmt.Fprintf(&b, "  %-12s %-7s %5.2fs / %.0fs  %s\n", c.ID, c.Verdict, c.WallS, c.BudgetS, why)
+		}
+		for _, f := range c.Findings {
+			loc := f.File
+			if f.Line > 0 {
+				loc = fmt.Sprintf("%s:%d", f.File, f.Line)
+			}
+			if loc != "" {
+				loc += ": "
+			}
+			fmt.Fprintf(&b, "FAIL %s %s%s  fix: %s\n", c.ID, loc, f.Msg, f.Fix)
+		}
+		switch c.Verdict {
+		case VBudget:
+			fmt.Fprintf(&b, "BUDGET %s overran %.0fs  fix: make the check cheaper, or raise Budget in its check_*.go\n", c.ID, c.BudgetS)
+		case VTool:
+			fmt.Fprintf(&b, "TOOL %s %s  fix: install or repair the tool named\n", c.ID, c.ToolError)
+		}
+	}
+	return b.String()
+}
+
+// JSON renders the report as indented JSON.
+func (r *Report) JSON() []byte {
+	b, _ := json.Marshal(r)
+	var ind bytes.Buffer
+	if json.Indent(&ind, b, "", "  ") != nil {
+		return append(b, '\n')
+	}
+	ind.WriteByte('\n')
+	return ind.Bytes()
+}

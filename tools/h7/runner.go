@@ -1,0 +1,72 @@
+package main
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+// reapGrace is how long the runner waits, after cancelling an overrun check, for it to return before it
+// abandons the goroutine. Read from the injected clock.
+const reapGrace = 5 * time.Second
+
+// runChecks runs every selected check in parallel, each under its own budget, and returns one row per decision
+// in the decisions' order. Skipped checks get a SKIPPED row.
+func runChecks(ctx context.Context, e *Env, ds []Decision) []CheckResult {
+	rows := make([]CheckResult, len(ds))
+	var wg sync.WaitGroup
+	for i, d := range ds {
+		if !d.Run {
+			rows[i] = CheckResult{ID: d.Check.ID, Verdict: VSkipped, BudgetS: d.Check.Budget.Seconds(), SkippedBecause: d.Because}
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rows[i] = runOne(ctx, e, d)
+		}()
+	}
+	wg.Wait()
+	return rows
+}
+
+type checkOut struct {
+	fs  []Finding
+	err error
+}
+
+// runOne runs one check under its budget. On overrun it cancels the check's context (which kills the process
+// tree of every command the check started) and reports BUDGET: an overrun is never a pass, whatever the check
+// would have said.
+func runOne(parent context.Context, e *Env, d Decision) CheckResult {
+	c := d.Check
+	start := e.Clock.Now()
+	res := CheckResult{ID: c.ID, BudgetS: c.Budget.Seconds(), RanBecause: d.Because}
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	done := make(chan checkOut, 1)
+	go func() {
+		fs, err := c.Run(ctx, e)
+		done <- checkOut{fs, err}
+	}()
+	select {
+	case o := <-done:
+		switch {
+		case o.err != nil:
+			res.Verdict, res.ToolError = VTool, o.err.Error()
+		case len(o.fs) > 0:
+			res.Verdict, res.Findings = VFail, o.fs
+		default:
+			res.Verdict = VPass
+		}
+	case <-e.Clock.After(c.Budget):
+		cancel()
+		select {
+		case <-done:
+		case <-e.Clock.After(reapGrace):
+		}
+		res.Verdict = VBudget
+	}
+	res.WallS = e.Clock.Now().Sub(start).Seconds()
+	return res
+}
