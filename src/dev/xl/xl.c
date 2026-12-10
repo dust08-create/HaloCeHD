@@ -365,6 +365,7 @@ XLF __attribute__((used, noinline)) u32 xl_rx(const struct tl_pkt *pk)
     if (!xl_m || tot > len || ul != tot - 20u) return 0;
     /* XNet's own IP checks come after this hook, so both checksums are ours: a bad IP header sum, a missing (0) or a wrong UDP sum is dropped */
     if (xl_sum(ip, 20, 0) != 0xFFFFu || !*(const u16 *)(udp + 6) || xl_udpsum(ip, udp, ul) != 0xFFFFu) { xl_cnt[3]++; return 1; }
+    dv_avail_sample();
     xl_handle(ip, udp, ul - 8u);
     return 1;
 }

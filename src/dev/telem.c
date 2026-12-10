@@ -777,10 +777,12 @@ void seam_frame(void);                    /* seam.c : SEAM's telem part: span re
 #ifdef FLIGHTREC
 void t163_tick(void);                     /* trap163.c */
 #endif
+void dv_avail_sample(void);
 void telem_net_tick(void)
 { DEV_SCOPE();
     FR_SCOPE(telem_net_tick);
     telem_presents++;
+    dv_avail_sample();
 #ifdef FLIGHTREC
     fr_frame();
 #endif
