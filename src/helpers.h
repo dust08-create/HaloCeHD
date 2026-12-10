@@ -7,8 +7,9 @@
 #if defined(TELEM) || defined(PLAYTEST)
 static inline u32 dev_lock(void) { u32 f; __asm__ volatile("pushfl; popl %0; cli" : "=r"(f) :: "memory"); return f; }
 static inline void dev_unlock(u32 f) { __asm__ volatile("pushl %0; popfl" :: "r"(f) : "memory", "cc"); }
-/* (dv_mem.c, memory module) every dev / playtest allocation goes through these; dv_mem = their live bytes, dv_img = the dev image's extra bytes */
-extern u32 dv_mem, dv_img;
+/* (dv_mem.c, memory module) every dev / playtest allocation goes through these; dv_mem = their live bytes, dv_img = the dev image's extra bytes,
+ * dv_refused = allocations refused at the DV_CAP bytes of the dev region (D-arch-237; the cap counts dv_img) */
+extern u32 dv_mem, dv_img, dv_refused;
 u32 dv_pool_sz(u32 n);
 void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot);

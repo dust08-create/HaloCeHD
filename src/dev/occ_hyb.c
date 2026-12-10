@@ -243,8 +243,8 @@ static float hy_front_e;
 #define hy_us tl_us                                     /* (telem.c) */
 
 /* depth 0 / 1: our own 144 KB, CACHED (the GPU renders into it, the CPU reads it with plain loads + prefetchnta: lines stay out
- * of L2 and the 72 KB read evicts its own L1 lines, so nothing is cached two frames later when the GPU writes it again; gocc
- * stage 2 precedent). Colour (never written: mask 0; also the D-STALL target): a header over Halo's quarter texture (D6, 0 KB;
+ * of L2 and the 72 KB read evicts its own L1 lines, so nothing is cached two frames later when the GPU writes it again).
+ * Colour (never written: mask 0; also the D-STALL target): a header over Halo's quarter texture (D6, 0 KB;
  * re-made when res_switch re-creates the quarter). Everything else is BSS. */
 static u32 hy_qdata;
 static u32 hy_qbytes(u32 q)
@@ -282,7 +282,6 @@ static u32 hy_elig(u32 count)
     else if (count != 2u || d[0] == -1 || ((const u8 *)HY_DESC0)[2] || hy_snap_win != 1u) why = 2;   /* one 3D window only */
     else if (TF_MSTYPE & 0x3000u) why = 3;
     else if (hy_snap_ib != DYN_IB || hy_snap_map != pbc_mapgen) why = 4;
-    else if (gocc_stage) why = 5;
     else if (!hy_alloc()) why = 6;
     else if (!hy_vsh) { u32 h = 0; if (HY_CREATEVS(se_decl_r, (const u32 *)0x1E1468u, &h, 0) || !h) why = 7; else hy_vsh = h; }
     if (why != 0xFFu) { hyb_st[H_NE + why]++; return 0; }
@@ -454,7 +453,7 @@ void hyb_slot_arm(void)
     CV_SCOPE(CV_HYB); /* existing culler cost scopes include GPU submit/readback */
     u32 k = (occ_frame_no + 1u) & 1u, want, r, *p;
     hy_slot_e = 0;
-    if (!hyb_on || !(hyb_fl & HF_SLOT) || !occ_valid || !hy_primary || !hyb_va || !hy_vsh || !nrng || gocc_stage) return;
+    if (!hyb_on || !(hyb_fl & HF_SLOT) || !occ_valid || !hy_primary || !hyb_va || !hy_vsh || !nrng) return;
     if (occ_st.windows != 1u || (TF_MSTYPE & 0x3000u) || hy_lock || (hyb_on == 2u && hy_last_path == 0)) return;
     if (!gown_rawok()) return;                          /* (never inside a draw) */
     for (r = 0; r < nrng && !hy_use(r); r++) { }       /* this frame's ranges (the walk of N): any valid VB for the dummy draw */

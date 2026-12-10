@@ -77,7 +77,6 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x700..0x702  OVL overlay GPU time   OVL_SLOT0 + set      30_res_modes.asm / 49_gpu_markers.asm
 ;   0x710..0x715  HY upscale pair        HY_SLOT0 + set*2 + k 49_gpu_markers.asm
 ;   0x720..0x722  PP post-Present        PP_SLOT0 + set       49_gpu_markers.asm
-;   0x730, 0x731  gocc fences            GOCC_SLOT / GOCC_SLOT2  src/dev/gocc.c
 ;   0x732..0x734  reserved: governor micro-frame fence + begin / end markers (design r1 5.1)
 ;                 T0d fence probes (telem, src/dev/t0d.c): 0x732 candidate (a), 0x733 candidate (b), 0x734 clock bound
 ;   0x800..0xBFF  reserved: governor queries (1024)
@@ -349,19 +348,6 @@ GM_THUNK gm_tr2,   GM_TR2,   0x05E270
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
 %ifdef TELEM
-    cmp     dword [OCC_gocc_stage], 2         ; (stages 2-4)
-    jb      .np
-    cmp     dword [g_resolve_va], 0           ; (no MSAA yet: the AA depth is 2x / 4x)
-    jne     .np
-    pushad
-    call    occ_xsave
-    push    dword [g_res_H]
-    push    dword [g_res_W]
-    call    OCC_gocc_post
-    add     esp, 8
-    call    occ_xrest
-    popad
-.np:
     cmp     dword [OCC_gpass_on], 0           ; (6): empty pass (PC poke, default off; debug builds only)
     je      .ne
     pushad

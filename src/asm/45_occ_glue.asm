@@ -175,44 +175,6 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     call [0x1D66A0]
     mov     [OCC_occ_rec], eax
 .b3:
-%ifdef TELEM
-    cmp     dword [OCC_gocc_stage], 0         ; governor GPU occluder study: our pass + fence + readback
-    je      .g9
-    cmp     dword [OCC_gocc_va], 0
-    jne     .g8
-    push    0x404
-    push    0x4000
-    push    0x07FFAFFF
-    push    0
-    push    0x24000                           ; 2 x 72 KB (colour R5G6B5, depth LIN_D16)
-    call    fb_pool_alloc
-    mov     [OCC_gocc_va], eax
-    test    eax, eax
-    jz      .g7d
-.g8:cmp     dword [OCC_gocc_cva], 0
-    jne     .g6
-    push    4                                 ; PAGE_READWRITE: CACHED (stage 2 targets, ping-pong: the CPU reads them)
-    push    0x4000
-    push    0x07FFAFFF
-    push    0
-    push    0x48000                           ; 2 x 147 KB A8R8G8B8
-    call    OCC_dv_contig_alloc               ; dev memory (dv_mem)
-    mov     [OCC_gocc_cva], eax
-.g6:cmp     dword [OCC_gocc_copy], 0
-    jne     .g7
-    push    0x24000                           ; (stage 2: 147 KB A8R8G8B8 staging)
-    call    OCC_dv_pool_alloc                 ; (cached) dev memory (dv_mem)
-    mov     [OCC_gocc_copy], eax
-.g7:
-    call    occ_xsave
-    call    OCC_gocc_frame_pass
-    call    OCC_gocc_frame_read
-    call    OCC_gocc_frame_read2
-    call    occ_xrest
-    jmp     .g9
-.g7d:
-.g9:
-%endif
     mov     ecx, D3D_DEV                      ; hand the GPU what is queued
     call    D3D_KICKOFF                       ; before ms of CPU work (no idle bubble)
     call    occ_xsave
