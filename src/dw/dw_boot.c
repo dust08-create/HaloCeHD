@@ -134,7 +134,7 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
         d = dw_ps(d, "\npool kind="); d = dw_pn(d, c->kind); d = dw_ps(d, c->kind < 6u ? (const char *const[]){ " none", " ethernet frame", " apu physical page list", " our arena or snapshot", " kernel pointers", " other" }[c->kind] : " ?");
         if (c->flags & 4u) { d = dw_ps(d, "\npool dirty"); for (i = 0; i < 16u; i++) d = dw_ph(d, " ", c->data[i]); }
         d = dw_ps(d, "\npool zallocs (base size tick caller)");
-        for (i = 0; i < c->nz && i < 16u; i++) { d = dw_ph(dw_ps(d, "\n"), "", c->z[i].base); d = dw_ph(d, " ", c->z[i].size); d = dw_ph(d, " ", c->z[i].tick); d = dw_ph(d, " ", c->z[i].caller); }
+        for (i = 0; i < c->nz && i < DWP_NZ; i++) { d = dw_ph(dw_ps(d, "\n"), "", c->z[i].base); d = dw_ph(d, " ", c->z[i].size); d = dw_ph(d, " ", c->z[i].tick); d = dw_ph(d, " ", c->z[i].caller); }
     }
     d = dw_ph(d, "\nidt6=", r->idt[0]); d = dw_ph(d, ":", r->idt[1]); d = dw_ph(d, " idt8=", r->idt[2]); d = dw_ph(d, ":", r->idt[3]); d = dw_ph(d, " idt30=", r->idt[4]); d = dw_ph(d, ":", r->idt[5]);
     d = dw_ph(d, "\ncr0=", r->cr0); d = dw_ph(d, " cr2=", r->cr2); d = dw_ph(d, " cr3=", r->cr3); d = dw_ph(d, " wait_cur=", r->wait_cur); d = dw_ph(d, " wait_t0=", r->wait_t0);

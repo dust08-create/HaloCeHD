@@ -13,7 +13,7 @@
 #if defined(TELEM) || defined(PLAYTEST)
 #pragma GCC push_options
 #pragma GCC optimize("Os,no-tree-vectorize")
-#define DWP_NZ      16u                                     /* zero-filled allocations listed */
+#define DWP_NZ      64u                                   /* zero-filled allocations listed */
 #define DWP_SCAN    0x4000u                                 /* bytes of the pool allocation scanned */
 #define DWP_NODE    0x20u                                   /* bytes a reachable node may cover (generous: the node size is not in the ledger, a clean boot must not alarm) */
 #define DWP_MAXCALL 48u                                     /* calls checked per boot */
