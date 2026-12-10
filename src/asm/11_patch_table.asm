@@ -474,7 +474,10 @@ static_patch_table:
     PATCH_D32 0x0BD5F5, 0x031AA0 - (0x0BD5F4 + 5), pt_revert_hook - (0x0BD5F4 + 5)    ; revert (0x2E369E)
     PATCH_D32 0x0BD61C, 0x031AA0 - (0x0BD61B + 5), pt_revert_hook - (0x0BD61B + 5)    ; revert (0x2E369F)
     PATCH_D32 0x0BD6A0, 0x031160 - (0x0BD69F + 5), pt_coresave_hook - (0x0BD69F + 5)  ; core_save
-    PATCH_D32 0x0BD6BA, 0x031A10 - (0x0BD6B9 + 5), pt_coreload_hook - (0x0BD6B9 + 5)  ; core_load
+    PATCH_D32 0x0BD6BA, 0x031A10 - (0x0BD6B9 + 5), dw_rs_load_hook - (0x0BD6B9 + 5)   ; core_load -> #716 S17 D: the full-path name, then pt_coreload_hook (the load is counted as before), then the resume's pause
+    PATCH_D32 0x0BD468, 0x0BD120 - (0x0BD467 + 5), dw_rs_boot_hook - (0x0BD467 + 5)   ; #716 S17 D: q_main_loop's prologue (CALL 0xBD120 q_map_load_init) -> the resume boot decision
+    PATCH_D32 0x0310EE, 0x001F7118, dw_rs_fmt                                         ; #716: core_load_file's header half formats "%s" (was "d:\core\%s"): every name now carries its directory (dw_rs_name)
+    PATCH_D32 0x03107D, 0x001F7124, dw_rs_fmt                                         ; (the body half)
 %ifndef TELEM
     PATCH_D32 0x0E3992, 0x1D138D - (0x0E3991 + 5), dw_xin - (0x0E3991 + 5)            ; #682: input_update's XInputGetState -> the input log (TELEM builds log through tl_xin / telem_input)
 %endif

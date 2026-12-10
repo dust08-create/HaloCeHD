@@ -396,6 +396,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dw/dw_boot.c"                   /* #671: the next boot's report, crash ids, the rotated D:\crashes folders */
 #include "dw/dw_dump.c"                     /* #673 (#659 S4): the page hash, the stash and the next boot's full RAM dump (dev builds) */
 #include "dw/dw_snap.c"                     /* #681 (#659 S12): the rolling scene snapshot on Z:, two fixed slots (the core_save hook + the per-frame drip) */
+#include "dw/dw_resume.c"                   /* #716 (#659 S17 slice D): the resume boot (hook at 0xBD467, the core_load name swap, the pause until START; PLAYTEST builds only; after dw_snap.c: it uses the pick and the snapshot helpers) */
 #include "dw/dw_input.c"                    /* #682 (#659 S13): the controller input log and the dev replay (after dw_snap.c: it reads the restore state; hooked from telem_input / asm dw_xin, dw_frame, dw_snap_cs) */
 #endif
 #if defined(FLIGHTREC)

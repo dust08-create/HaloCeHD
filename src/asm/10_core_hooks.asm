@@ -357,6 +357,39 @@ dw_xin:
 .x: HOOK_EXIT dw_xin
     ret     8
 %endif
+
+; #716 S17 slice D (dw_resume.c, PLAYTEST builds): the resume boot.
+; dw_rs_boot_hook replaces the CALL 0xBD120 @0xBD467 in q_main_loop's prologue (after effects_initialize, before the ui map / intro / menu): the C side decides and may set the map name and the core_load request, then 0xBD120 runs.
+dw_rs_boot_hook:
+    HOOK_ENTER dw_rs_boot_hook
+    pushfd
+    pushad
+    cld
+    call    occ_xsave
+    push    g_ini_buf
+    call    OCC_dw_rs_boot
+    add     esp, 4
+    call    occ_xrest
+    popad
+    popfd
+    jmp     0x0BD120
+; dw_rs_load_hook replaces the CALL 0x31A10 @0xBD6B9 (core_load_file, EAX = name). core_load_file's two halves format "%s" (patched, dw_rs_fmt) instead of "d:\core\%s", so the name must be the full path:
+; dw_rs_name gives it ("Z:\h720\snapN.bin" for the resume load, "d:\core\" + the stock name otherwise). Then the playtest hook (counts the load, breadcrumb), then dw_rs_loaded (pause).
+dw_rs_load_hook:
+    pushad
+    cld
+    push    eax
+    call    OCC_dw_rs_name
+    add     esp, 4
+    mov     [esp + 28], eax                   ; popad's EAX
+    popad
+    call    pt_coreload_hook
+    pushad
+    cld
+    call    OCC_dw_rs_loaded
+    popad
+    ret
+dw_rs_fmt: db '%s', 0
 %endif
 
 ; #682 (#659 S13): the main loop's CALL 0xBB5D0 @0xBD801 (the frame throttle: it measures the frame dt into 0x2E3680 from wall time; input_update ran BEFORE it in the pass, so the pad hook cannot

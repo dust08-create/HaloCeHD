@@ -333,7 +333,11 @@ static void sn_cleanup(void)
  * this one, the snapshot's boot seq is that boot; a bundle copy also names the crash id), one resume per crash (DW_C_RS_FIRE), a crash inside a resume boot's first 120 s of stable play boots
  * normally (DW_C_RS_BOOT / STABLE), no ladder (the newest snapshot of the crash is the only candidate), no file written, core.bin never touched. deep = read the 3.4 MB and compare the checksum. */
 u32 dwrs_cmd, dwrs_poff;
+u32 dwrs_force;                                            /* slice D test (ptagent ini resume=2 / 3 only, dw_resume.c): nonzero = take the newest finished slot of ANY boot, no crash needed */
 u32 dwrs_r[16];
+#ifdef PLAYTEST
+void dw_rs_tick(void);                                     /* dw_resume.c: the resumed boot's pause until START */
+#endif
 char dwrs_map[32], dwrs_path[64];
 static u32 rs_h[28], rs_acc, rs_last;
 static u8 *rs_fb;
@@ -353,9 +357,11 @@ static u32 rs_pick(u32 deep)
     char id[16]; void *h;
     if (!dw_base) return DW_RSR_ARENA;
     fires = w[DW_C_FIRES / 4u]; fb = w[DW_C_FIRE_BOOT / 4u];
-    if (!fires || fb + 1u != w[DW_C_BOOTSEQ / 4u]) return DW_RSR_NOCRASH;
-    if (w[DW_C_RS_FIRE / 4u] == fires) return DW_RSR_USED;
-    if (w[DW_C_RS_BOOT / 4u] == fb && !w[DW_C_RS_STABLE / 4u]) return DW_RSR_RAPID;
+    if (!dwrs_force) {
+        if (!fires || fb + 1u != w[DW_C_BOOTSEQ / 4u]) return DW_RSR_NOCRASH;
+        if (w[DW_C_RS_FIRE / 4u] == fires) return DW_RSR_USED;
+        if (w[DW_C_RS_BOOT / 4u] == fb && !w[DW_C_RS_STABLE / 4u]) return DW_RSR_RAPID;
+    }
     if (!fz_init() || (fz_state & FZ_OFF)) return DW_RSR_NOZ;
     if (!rs_fb) { u32 a = (u32)dv_pool_alloc(SN_CHUNK + 4096u); if (!a) return DW_RSR_MEM; rs_fb = (u8 *)((a + 4095u) & ~4095u); }
     pg = (u32 *)rs_fb;
@@ -364,7 +370,7 @@ static u32 rs_pick(u32 deep)
         if (fx_open(sn_pb, k, &h, 0x80100000u, 1, 0x60, 0x80) < 0) continue;
         lay = sn_rdhdr(h, pg); fx_close(h);
         if (lay == 1u) sawv1 = 1;
-        if (lay == 2u && pg[SN_V2_BOOT] == fb && pg[3] > best) { best = pg[3]; src = s + 1u; for (k = 0; k < 28u; k++) rs_h[k] = pg[k]; }
+        if (lay == 2u && (dwrs_force || pg[SN_V2_BOOT] == fb) && pg[3] > best) { best = pg[3]; src = s + 1u; for (k = 0; k < 28u; k++) rs_h[k] = pg[k]; }
     }
     for (k = 0; k < 16u; k++) id[k] = ((const char *)(w + DW_C_LASTID / 4u))[k];
     id[15] = 0;
@@ -383,7 +389,7 @@ static u32 rs_pick(u32 deep)
     dwrs_path[63] = 0;
     sn_mytag(mt);
     for (k = 0; k < 4u; k++) if (rs_h[SN_V2_TAG + k] != mt[k]) return DW_RSR_TAG;
-    if (rs_h[SN_V2_CID] || rs_h[SN_V2_CID + 1u] || src == 3u) {   /* a bundle copy names its crash: the id and the fire count must be this crash's */
+    if (!dwrs_force && (rs_h[SN_V2_CID] || rs_h[SN_V2_CID + 1u] || src == 3u)) {   /* a bundle copy names its crash: the id and the fire count must be this crash's */
         for (k = 0; k < 4u; k++) if (rs_h[SN_V2_CID + k] != ((const u32 *)id)[k]) return DW_RSR_LINK;
         if (rs_h[SN_V2_FIRES] != fires) return DW_RSR_LINK;
     }
@@ -428,6 +434,9 @@ void dw_rs_commit(void)                                    /* slice D: the boot 
 static void rs_poll(void)                                  /* per governed frame: the test commands, and the resume boot's 120 s of stable play */
 {
     u32 *const w = (u32 *)dw_base;
+#ifdef PLAYTEST
+    dw_rs_tick();
+#endif
     if (dwrs_cmd) {
         u32 c = dwrs_cmd; dwrs_cmd = 0;
         if (c == 1u || c == 2u) dw_rs_pick(c == 1u);       /* 1 pick + verify with the checksum, 2 without it */
