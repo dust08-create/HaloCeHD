@@ -485,7 +485,6 @@ static void dkb_tick(void)
 static void dk_tick(void)
 {
     u32 r = dk_req, now;
-    if (!ap_done) ap_run();                                                    /* #599: the read-only APIC / NMI facts, once (apic_probe.c) */
     if (dkb_req || dkb_c.state == 1u) dkb_tick();                              /* #274: the bench, a slice per Present */
     {   /* the #258 self-disarm, once per second from here (it ran from the clock ISR while the watchdog existed) */
         static u32 dk_wt;

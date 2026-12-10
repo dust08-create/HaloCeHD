@@ -52,7 +52,6 @@ u32 m64_kb = 65536u, m64_fbkb, m64_probe = 600u; /* ini m64_kb (budget), m64_fbk
 u32 m64_dev;                                     /* > 0: allocations now are dev (asm / boot sites that are not inside a dev scope) */
 u32 m64_dev_bytes, m64_mod_bytes;                /* live dev / mod-workload bytes through fr_*_alloc (pool bytes rounded) */
 u32 m64_chunk[M64_MAXC], m64_held;               /* the wall's chunk VAs, in allocation order */
-u32 m64_kbc_hole;                                /* VA of a chunk handed back for the KBC page (0 = none) */
 static u32 m64_busy, m64_frames;
 static u32 m64_orig[10];                          /* the original import targets: contigEx, contig, pool, vm, free contig / pool / vm, pool with tag, system alloc / free */
 typedef u32 (WS_STDCALL *m64_cex_t)(u32, u32, u32, u32, u32);
@@ -332,16 +331,6 @@ void m64_frame(void)
     if (m64_held != m64_target()) { DEV_WORK(m64_balance()); }
     if (!(m64_frames % 30u)) m64_sample(m64_probe && !(m64_frames % m64_probe));
 }
-/* tl_kbc_arm: the KBC page wants a fixed physical page that may be in the wall: hand that chunk back (the 4 KB page is dev) */
-void m64_kbc(u32 phys)
-{
-    u32 i;
-    if (!m64_on) return;
-    for (i = 0; i < m64_held; i++) if ((m64_chunk[i] & 0x1FFFFFFFu) <= phys && phys < (m64_chunk[i] & 0x1FFFFFFFu) + M64_CHUNK) {
-        m64_kfree(m64_chunk[i]); m64_chunk[i] = m64_chunk[--m64_held]; m64_kbc_hole = 1; return;
-    }
-}
-void m64_kbc_done(u32 ok) { if (m64_on && ok) { m64_dev_bytes += 0x1000u; m64_balance(); } }
 /* seam.c se_budget and every other RAM-size decision: the budget's pages while the wall is up */
 u32 m64_total_pages(u32 real) { return m64_on && m64_st[M64_BUDGET_P] < real ? m64_st[M64_BUDGET_P] : real; }
 

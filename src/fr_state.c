@@ -20,8 +20,6 @@ void m64_account(u32 dev, s32 bytes, u32 pool);
 void m64_failed(u32 dev);
 void m64_frame(void);
 void m64_sample(u32 probe);
-void m64_kbc(u32 phys);
-void m64_kbc_done(u32 ok);
 u32 m64_total_pages(u32 real);
 extern u32 m64_on;
 #define M64_TOTAL(x) m64_total_pages(x)
@@ -38,5 +36,4 @@ u32 dv_pool_sz(u32 n);
 void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot);
 void __attribute__((stdcall)) dv_contig_free(u32 va, u32 n);
-u32 __attribute__((stdcall)) dv_page_alloc(u32 phys);
 #endif

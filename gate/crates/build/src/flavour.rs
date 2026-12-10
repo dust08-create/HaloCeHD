@@ -14,12 +14,11 @@ pub const HOOK_ORIG: [u8; 5] = [0xe8, 0xaa, 0x0c, 0x04, 0x00];
 pub const OPT_LEVELS: [&str; 3] = ["O2", "Os", "O3"];
 /// Default cave size by flavour (image end = ORG + size; caves grow as features
 /// require, D-arch-13 / D-arch-124: no image-end limit). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
-// #683 (S14 review round: the kernel-id check of the restore and the P4 target record, dw_kpatch.c): ptagent +0x1000 (the C module was 68 B over 0xC1000).
 pub const CAVE_SIZES: [(&str, i64); 5] =
-    [("release", 0x6_F000), ("telem", 0xC_F000), ("study", 0xD_0000), ("playtest", 0x8_4000), ("ptagent", 0xC_5000)];   // #700 (devdir.c, the dev root D:h720dev: caps and rotation of every dev file writer; telem was 0x3E4 B over, study 0xB24 B over): telem, study +0x1000, ptagent +0x1000 (0x1C B of room left); #687 (main overflowed telem by 0x56E4, study 0x4E24, playtest 0x84A0; ptagent had 0xD5C free): each dev cave = need rounded up to 0x1000 + 0x2000 headroom, release unchanged, the O3 table remeasured the same way (O3 ptagent was 0xD1C4 over);#705 (dev probe, dw_input.c: the RNG write log and hook timers): ptagent +0x3000; #698: ptagent +0x1000 (the DSOUND pool canary, src/dw/dw_pool.c, 64-entry list); #682 (dw_input.c: the input log, replay and bundle writer; +0xC04 B over after S4): ptagent +0x1000; #673 hardware step 2 (page tables copied through the NT self map, user-VA hash pass): telem, study, ptagent +0x1000 more; #673: telem, ptagent +0x1000 and study +0x2000 (dw_dump.c: the page hash, stash and the next-boot dump, +0xC04 B of C; main's study build was already 0x204 B over its cave); #671: playtest +0x1000 (the dw detectors and the next-boot report writer replace the 4 KB pt_crash.c record; +0xF20 C bytes net); #631: the xl frame queue (src/dev/xl/xq.c) +0x2000 in the three dev flavours that carry it; #633: the stream registry (src/dev/xl/xs.c) +0x1000
-/// O3: measured at -O3 in #687 (need rounded up to 0x1000 + 0x2000 headroom; release already fits). -O3 is only used by `--opt O3` builds.
+    [("release", 0x6_F000), ("telem", 0xC_4000), ("study", 0xC_5000), ("playtest", 0x7_8000), ("ptagent", 0xB_A000)];   // #631: the xl frame queue (src/dev/xl/xq.c) +0x2000 in the three dev flavours that carry it; #633: the stream registry (src/dev/xl/xs.c) +0x1000
+/// O3: the same page growth as O2, unmeasured at O3.
 pub const CAVE_SIZES_O3: [(&str, i64); 5] =
-    [("release", 0x7_8000), ("playtest", 0x9_0000), ("telem", 0xE_8000), ("study", 0xE_9000), ("ptagent", 0xD_E000)];   // #700 (devdir.c): O3 telem +0x2000, study +0x1000, ptagent +0x1000 (over by 0x12A4, 0x9E4, 0x704)
+    [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xD_4000), ("study", 0xD_5000), ("ptagent", 0xC_B000)];   // #700 (devdir.c, O3): telem +0x3000, study +0x2000 over the pre-12-09 table (the O2 table is back at its 12-09 values, #733)
 
 /// `H720_HL=1`: the #315 hot-loop profile is compiled into telem / study (HLPROF) and their cave grows by [`HL_CAVE`].
 #[must_use]
@@ -79,42 +78,6 @@ impl Flags {
         }
         if self.dbg_stats {
             d.push("PFDBG".into());
-        }
-        // #290 / #323: a release- or playtest-flavour test build (hardware proof of the crash reset / record) forces a kernel stop or an exception;
-        // never a shipped build: only this environment switch adds it (H720_RCTEST=stop | exc, optionally :FRAMES), the manifest does not carry it
-        if matches!(self.flavour(), "release" | "playtest") {
-            let v = std::env::var("H720_RCTEST").unwrap_or_default();
-            let (kind, frames) = v.split_once(':').unwrap_or((v.as_str(), ""));
-            let name = match kind {
-                "stop" => Some("RCTEST_STOP"),
-                "exc" => Some("RCTEST_EXC"),
-                _ => None,
-            };
-            if let Some(n) = name {
-                d.push(n.into());
-                if frames.parse::<u32>().is_ok() {
-                    d.push(format!("RCTEST_FRAMES={frames}"));
-                }
-            }
-        }
-        // #594 (D-arch-168): the hang record's hardware proof, H720_RCTEST=HANG_PASSIVE | HANG_DISPATCH | HANG_FXBUSY | HANG_HIGH (optionally :FRAMES), in every dev flavour
-        // (playtest, ptagent, telem); never a shipped build, the manifest does not carry it. src/dev/hang.c rc_test_frame spins at that class after RCTEST_FRAMES frames.
-        if matches!(self.flavour(), "playtest" | "ptagent" | "telem") {
-            let v = std::env::var("H720_RCTEST").unwrap_or_default();
-            let (kind, frames) = v.split_once(':').unwrap_or((v.as_str(), ""));
-            let class = match kind {
-                "HANG_PASSIVE" => Some(1),
-                "HANG_DISPATCH" => Some(2),
-                "HANG_FXBUSY" => Some(3),
-                "HANG_HIGH" => Some(4),
-                _ => None,
-            };
-            if let Some(c) = class {
-                d.push(format!("RCTEST_HANG={c}"));
-                if frames.parse::<u32>().is_ok() {
-                    d.push(format!("RCTEST_FRAMES={frames}"));
-                }
-            }
         }
         // #330: a rating build (H720_RATE=rad|dec|res|shd|geaa|ip|ptl|tl|ai) pins that one lever under the owner's BACK + D-pad (src/playtest/pt_rate.c);
         // owner-test playtest / ptagent only, never in the manifest (name such a tag ...r330<lever>o...)
