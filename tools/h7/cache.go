@@ -80,7 +80,7 @@ func binSHA(prog string) string {
 	return p + "=" + sha256hex(b)
 }
 
-var cacheFiles = []string{"xbe", "map", "syms", "nm"}
+var cacheFiles = []string{"xbe", "map", "syms", "nm", "elf", "simd", "deps"}
 
 func (a *artifacts) file(name string) *[]byte {
 	switch name {
@@ -90,6 +90,12 @@ func (a *artifacts) file(name string) *[]byte {
 		return &a.Map
 	case "syms":
 		return &a.Syms
+	case "elf":
+		return &a.Elf
+	case "simd":
+		return &a.Simd
+	case "deps":
+		return &a.Deps
 	}
 	return &a.Nm
 }
@@ -128,7 +134,7 @@ func (c *buildCache) get(key string) *artifacts {
 	for _, name := range cacheFiles {
 		want, stored := sums[name]
 		if !stored {
-			continue // nm is optional
+			continue // nm, elf, simd and deps are optional
 		}
 		b, err := os.ReadFile(filepath.Join(d, name))
 		if err != nil || strconv.Itoa(len(b)) != want[0] || sha256hex(b) != want[1] {
@@ -177,7 +183,10 @@ func (c *buildCache) put(key string, a *artifacts) {
 	c.prune()
 }
 
-// prune keeps the cacheKeep newest entries.
+// putStale is how old a put-* temp directory is when prune removes it: a killed run leaves one behind (S3 review nit).
+const putStale = time.Hour
+
+// prune keeps the cacheKeep newest entries and removes put-* temp directories older than putStale.
 func (c *buildCache) prune() {
 	ents, err := os.ReadDir(c.dir)
 	if err != nil {
@@ -189,12 +198,20 @@ func (c *buildCache) prune() {
 	}
 	var all []ent
 	for _, e := range ents {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), "put-") {
+		if !e.IsDir() {
 			continue
 		}
-		if st, err := e.Info(); err == nil {
-			all = append(all, ent{e.Name(), st.ModTime()})
+		st, err := e.Info()
+		if err != nil {
+			continue
 		}
+		if strings.HasPrefix(e.Name(), "put-") {
+			if time.Since(st.ModTime()) > putStale {
+				os.RemoveAll(filepath.Join(c.dir, e.Name()))
+			}
+			continue
+		}
+		all = append(all, ent{e.Name(), st.ModTime()})
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].t.After(all[j].t) })
 	for i := cacheKeep; i < len(all); i++ {

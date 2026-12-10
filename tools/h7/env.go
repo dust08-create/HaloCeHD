@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // Mode says what the checks read: the working tree (author pass) or committed HEAD (merge verdict).
@@ -30,6 +32,28 @@ type Env struct {
 	Mode      Mode
 	Changes   []Change
 	Clock     Clock
+
+	notesMu sync.Mutex
+	notes   map[string][]string
+	stage   atomic.Pointer[buildStage] // the build stage's result, set by the `build` check (gate_stage.go)
+}
+
+// Note records a fact a check reports whatever its verdict (shown under the verdict line and in the JSON).
+func (e *Env) Note(id, format string, a ...any) {
+	e.notesMu.Lock()
+	defer e.notesMu.Unlock()
+	if e.notes == nil {
+		e.notes = map[string][]string{}
+	}
+	e.notes[id] = append(e.notes[id], fmt.Sprintf(format, a...))
+}
+
+func (e *Env) takeNotes(id string) []string {
+	e.notesMu.Lock()
+	defer e.notesMu.Unlock()
+	n := e.notes[id]
+	delete(e.notes, id)
+	return n
 }
 
 // Git runs git in the repository under ctx.

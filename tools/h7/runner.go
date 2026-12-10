@@ -15,15 +15,33 @@ const reapGrace = 5 * time.Second
 // in the decisions' order. Skipped checks get a SKIPPED row.
 func runChecks(ctx context.Context, e *Env, ds []Decision) []CheckResult {
 	rows := make([]CheckResult, len(ds))
+	fin := make([]chan struct{}, len(ds)) // closed when row i is final
+	for i := range fin {
+		fin[i] = make(chan struct{})
+	}
 	var wg sync.WaitGroup
 	for i, d := range ds {
 		if !d.Run {
 			rows[i] = CheckResult{ID: d.Check.ID, Verdict: VSkipped, BudgetS: d.Check.Budget.Seconds(), SkippedBecause: d.Because}
+			close(fin[i])
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer close(fin[i])
+			if n := d.Check.Needs; n != "" {
+				for j := range ds {
+					if ds[j].Check.ID == n && ds[j].Run {
+						<-fin[j] // the needed check honours ctx and its own budget, so this ends
+						if rows[j].Verdict == VBudget || rows[j].Verdict == VTool {
+							rows[i] = CheckResult{ID: d.Check.ID, Verdict: VSkipped, BudgetS: d.Check.Budget.Seconds(),
+								SkippedBecause: n + " did not finish (" + rows[j].Verdict + "), so there is nothing to judge"}
+							return
+						}
+					}
+				}
+			}
 			rows[i] = runOne(ctx, e, d)
 		}()
 	}
@@ -74,5 +92,6 @@ func runOne(parent context.Context, e *Env, d Decision) CheckResult {
 		res.Verdict = VBudget
 	}
 	res.WallS = e.Clock.Now().Sub(start).Seconds()
+	res.Info = e.takeNotes(c.ID)
 	return res
 }

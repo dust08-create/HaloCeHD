@@ -73,6 +73,7 @@ type cmodSpec struct {
 	root    string // forward slashes
 	defines []string
 	opt     string
+	flavour string // for the overflow message
 }
 
 // build compiles and links the C module into gdir; the returned size is occ.bin's. maxSize is the room.
@@ -96,7 +97,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	}
 	cc := append([]string{c.tc.cc}, cflags...)
 	cc = append(cc, defs...)
-	cc = append(cc, "-I", gdir, "-c", c.root+"/"+r.occSource(), "-o", o)
+	cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
 
 	// occ.c and every layer source compile at the same time; the archive and the link keep the recipe's order.
 	layers := r.layerSources()
@@ -117,7 +118,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	for i, s := range layers {
 		stem := strings.ReplaceAll(s.Path, "/", "_")
 		objs[i] = j(stem[:len(stem)-2] + ".o")
-		cmd := append(r.layerFlags(c.tc.cc, cflags, s, c.defines, c.root), "-c", c.root+"/"+s.Path, "-o", objs[i])
+		cmd := append(r.layerFlags(c.tc.cc, cflags, s, c.defines, c.root), "-MD", "-MF", objs[i]+".d", "-c", c.root+"/"+s.Path, "-o", objs[i])
 		wg.Add(1)
 		go step(i+1, cmd)
 	}
@@ -155,7 +156,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	}
 	blob := st.Size()
 	if blob > maxSize {
-		return 0, fmt.Errorf("occ.bin too big: 0x%x > 0x%x (grow the cave: src/recipe/flavours.tsv)", blob, maxSize)
+		return 0, &caveOverflow{flavour: c.flavour, used: blob, room: maxSize, over: blob - maxSize, what: "occ.bin too big"}
 	}
 	nm, err := runTool(ctx, "", c.tc.prog("nm"), elf)
 	if err != nil {

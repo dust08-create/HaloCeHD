@@ -19,6 +19,9 @@ type Check struct {
 	Always    bool
 	AlwaysWhy string
 	Budget    time.Duration // the per-check wall budget; an overrun is a BUDGET verdict, never a pass
+	// Needs names a check that must finish first: the runner waits for it before it starts this one's clock, selects
+	// it whenever this one runs, and skips this one when that check did not leave its result (e.Stage).
+	Needs string
 	// Run judges the change. It must honour ctx (every child process goes through Env.Git / runCmd).
 	// A non-nil error means the check could not judge (TOOL), not that it found a problem.
 	Run func(ctx context.Context, e *Env) ([]Finding, error)

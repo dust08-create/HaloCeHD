@@ -285,26 +285,44 @@ func (r *Recipe) flavourTag(base string, fl *Flavour, owner, dbg bool) string {
 // assembleCave lays out the cave of one flavour, the single copy of the layout (the C module, then nasm over the
 // wrapper): the cave bytes and the map text. tp is a per-run directory; nasm runs in it with relative file names, so
 // the map header is the same in every run (h720-build wrote the temp directory's random name there).
-func (sp *spec) assembleCave(ctx context.Context, tp string) (cave []byte, mapText string, err error) {
-	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt}
+func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err error) {
+	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: sp.fl.Name}
 	if _, err = cm.build(ctx, filepath.Join(tp, "gen"), sp.cave-sp.r.occOff(sp.defines)); err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	wrap := fmt.Sprintf("%%define BUILD_TAG '%s'\n%%define CAVE_SIZE 0x%x\n%%define CAVE_SIZE_REL 0x%x\n%s[map symbols out.map]\n%%include \"%s\"\n",
 		sp.tag, sp.cave, sp.caveRel, sp.asm, sp.src)
 	if err = os.WriteFile(filepath.Join(tp, "wrap.asm"), []byte(wrap), 0o644); err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	tps := filepath.ToSlash(tp) + "/"
 	srcDir := filepath.ToSlash(filepath.Dir(sp.src)) + "/"
-	if _, err = runTool(ctx, tp, sp.tc.prog("nasm"), "-f", "bin", "-I", tps, "-I", srcDir, "-o", "cave.bin", "wrap.asm"); err != nil {
-		return nil, "", err
+	// -l and -MD only write files next to the output: the bytes are the same with or without them
+	if _, err = runTool(ctx, tp, sp.tc.prog("nasm"), "-f", "bin", "-I", tps, "-I", srcDir, "-l", "cave.lst", "-MD", "cave.d", "-o", "cave.bin", "wrap.asm"); err != nil {
+		return nil, err
 	}
-	if cave, err = os.ReadFile(filepath.Join(tp, "cave.bin")); err != nil {
-		return nil, "", err
+	co = &caveOut{}
+	if co.Cave, err = os.ReadFile(filepath.Join(tp, "cave.bin")); err != nil {
+		return nil, err
 	}
 	mb, err := os.ReadFile(filepath.Join(tp, "out.map"))
-	return cave, string(mb), err
+	if err != nil {
+		return nil, err
+	}
+	co.Map = string(mb)
+	if lst, err := os.ReadFile(filepath.Join(tp, "cave.lst")); err == nil {
+		co.Simd = simdLines(string(lst), sp.r.Image.Org)
+	}
+	co.Deps = parseDepFile(sp.root, filepath.Join(tp, "cave.d"))
+	return co, nil
+}
+
+// caveOut is what laying out one cave leaves: the bytes, the map, the asm lines that touch an mm or xmm register
+// (simdLines; the isa check decodes their bytes) and the files nasm opened (-MD; the folders check reads them).
+type caveOut struct {
+	Cave       []byte
+	Map        string
+	Simd, Deps []byte
 }
 
 // asmEnd is the end of the asm part: the first map line "<hex> <hex> asm_end".
@@ -343,8 +361,11 @@ func (sp *spec) caveFit(ctx context.Context) (used int64, err error) {
 		return 0, err
 	}
 	defer os.RemoveAll(tp)
-	cv, _, err := sp.assembleCave(ctx, tp)
-	return int64(len(cv)), err
+	co, err := sp.assembleCave(ctx, tp)
+	if err != nil {
+		return 0, err
+	}
+	return int64(len(co.Cave)), nil
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -358,6 +379,23 @@ type artifacts struct {
 	OccSize, ImageEnd  int64
 	CaveRS             int64 // the section size (the cave size, page rounded)
 	VA, Raw            int64
+	// for the image checks of the gate (#749): the linked C module (isa), the asm SIMD lines (isa), the opened files (folders)
+	Elf, Simd, Deps []byte
+}
+
+// caveOverflow is a cave that does not hold its flavour: the gate's cave check names it, the fix is D-arch-13.
+type caveOverflow struct {
+	flavour    string
+	used, room int64
+	over       int64
+	what       string // "occ.bin too big" when the C module alone does not fit its room; else the whole cave
+}
+
+func (c *caveOverflow) Error() string {
+	if c.what != "" {
+		return fmt.Sprintf("%s: 0x%x > 0x%x (grow the cave: src/recipe/flavours.tsv)", c.what, c.used, c.room)
+	}
+	return fmt.Sprintf("cave overflow: 0x%x > 0x%x (over by %d bytes; D-arch-13: grow cave_o2/cave_o3 of %s in src/recipe/flavours.tsv, page aligned)", c.used, c.room, c.over, c.flavour)
 }
 
 // compile builds the artifacts of sp from the stock image.
@@ -382,24 +420,29 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(tp)
-	cave, mapText, err := sp.assembleCave(ctx, tp)
+	co, err := sp.assembleCave(ctx, tp)
 	if err != nil {
 		return nil, err
 	}
+	cave, mapText := co.Cave, co.Map
 	asmUsed := int64(0)
 	if e, ok := asmEnd(mapText); ok {
 		asmUsed = e - r.Image.Org
 	}
 	used := int64(len(cave))
 	if over := caveOver(info.rs, used); over > 0 {
-		return nil, fmt.Errorf("cave overflow: 0x%x > 0x%x (over by %d bytes; D-arch-13: grow cave_o2/cave_o3 of %s in src/recipe/flavours.tsv, page aligned)", used, info.rs, over, sp.fl.Name)
+		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: info.rs, over: over}
 	}
 	copy(x[info.raw:], cave)
 	gdir := filepath.Join(tp, "gen")
-	a := &artifacts{Xbe: x, Map: []byte(mapText), CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.rs, VA: info.va, Raw: info.raw}
+	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.rs, VA: info.va, Raw: info.raw}
 	if a.Syms, err = os.ReadFile(filepath.Join(gdir, "occ_syms.inc")); err != nil {
 		return nil, err
 	}
+	if a.Elf, err = os.ReadFile(filepath.Join(gdir, "occ.elf")); err != nil {
+		return nil, err
+	}
+	a.Deps = joinDeps(a.Deps, cDeps(sp.root, gdir))
 	if nm, err := runTool(ctx, "", sp.tc.prog("nm"), "-n", filepath.ToSlash(filepath.Join(gdir, "occ.elf"))); err == nil {
 		a.Nm = []byte(nm)
 	} else if ctx.Err() != nil {

@@ -131,5 +131,16 @@ func Select(checks []*Check, changes []Change, named []string, all bool) []Decis
 		}
 		out = append(out, d)
 	}
+	// a check that Needs another pulls it in
+	for _, d := range out {
+		if !d.Run || d.Check.Needs == "" {
+			continue
+		}
+		for i := range out {
+			if out[i].Check.ID == d.Check.Needs && !out[i].Run {
+				out[i].Run, out[i].Because = true, "needed by "+d.Check.ID
+			}
+		}
+	}
 	return out
 }
