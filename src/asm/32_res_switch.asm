@@ -4,12 +4,6 @@ res_switch:
     pushad
     mov     [g_res_switch_mode], eax
     call    res_compute
-    push    eax
-    mov     edx, eax
-    mov     ecx, [g_res_ms]
-    mov     eax, BC_SWITCH_BEGIN
-    call    bc_add
-    pop     eax
     mov     dword [g_res_did_reset], 0
     cmp     dword [g_force_reset], 0          ; forced second reset (1080I)
     jne     .reset
@@ -215,12 +209,6 @@ res_switch:
     call    OCC_gown_res_end
     pop     ecx
     mov     eax, [g_res_switch_mode]
-    mov     edx, eax
-    mov     ecx, [g_res_last_hr]
-    push    eax
-    mov     eax, BC_SWITCH_END
-    call    bc_add
-    pop     eax
     ; switching INTO 1080I sometimes leaves the scan-out in a bad state
     ; (hw: 'CRT filming' artifact after ANA+TB -> menu 1080I; a second switch
     ; fixed it). Do that second full reset automatically on the next present.

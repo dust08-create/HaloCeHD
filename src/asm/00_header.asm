@@ -16,7 +16,7 @@
 %define ORDINAL_HalReturnToFirmware     0x31   ; 49 (v1 misnamed this MmQueryStatistics)
 %define ORDINAL_MmQueryStatistics       0xB5   ; 181
 
-; boot guard + hang watchdog (src/dev/hang.c) in the dev flavours only (release: none)
+; HANGG: the dev-flavours switch (the name is from the hang watchdog, removed in #733; it now only gates dev code)
 %ifdef PLAYTEST
 %define HANGG 1
 %endif
@@ -315,22 +315,6 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
     call    slow_rpt
 %endif
     rdtsc
-%endmacro
-
-; #670 (#659 S1): the dw arena's wait ring and wait word. DW_WAIT site, dir (1 = enter, 2 = exit): every register and EFLAGS kept; placed OUTSIDE the DEV_WAIT region of a site
-; (its own cost is booked as dev CPU by dw_wait's ledger scope, D-arch-170). Dev / playtest only; nothing in release.
-%macro DW_WAIT 2
-%ifdef HANGG
-    pushfd
-    pushad
-    cld
-    push dword %2
-    push dword %1
-    call OCC_dw_wait
-    add esp, 8
-    popad
-    popfd
-%endif
 %endmacro
 
 ; A real wait can be interrupted by a measured dev DPC. Its wall interval then

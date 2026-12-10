@@ -56,7 +56,7 @@ Folder split, generated stock schema and any new hardware page-table verificatio
 
 Build folders: release code remains under `src/`; telemetry,
 study and profiler sources live under `src/dev/`; playtest capture sources live
-under `src/playtest/`. `src/dev/hang.c` also serves playtest. Guarded includes
+under `src/playtest/`. Guarded includes
 in `src/occ.c` and `src/halo720.asm` select these folders; a release build
 opens neither optional folder. `src/fr_state.c` remains a shared interface,
 including release macros. The build crate's folder test

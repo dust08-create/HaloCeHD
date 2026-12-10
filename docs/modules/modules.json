@@ -72,6 +72,7 @@
   ],
   "dev": [
     "src/dev/telem.c",
+    "src/dev/trap163.c",
     "src/dev/xl/*",
     "src/dev/camo.c",
     "src/dev/psub.c",
@@ -95,14 +96,6 @@
   "playtest": [
     "src/playtest/playtest.c",
     "src/playtest/64_playtest.asm"
-  ],
-  "crash": [
-    "src/dev/apic_probe.c",
-    "src/dev/hang.c",
-    "src/dev/trap163.c",
-    "src/crash_rel.c",
-    "src/playtest/pt_crash.c",
-    "src/asm/70_crash.asm"
   ],
   "filesystem": [
     "src/fsx.c",

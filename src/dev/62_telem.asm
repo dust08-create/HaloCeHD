@@ -19,7 +19,6 @@
 telem_boot:                                   ; kernel_init: addresses the C side reads every frame
     pushad
     call    dev_boot
-    mov     dword [OCC_telem_kexec_addr], telem_kexec   ; relaunch from a crash / the DPC
 %ifdef FLIGHTREC
 %ifdef GUARD
     mov dword [OCC_fr_asm_guards], fr_asm_guards
@@ -59,7 +58,6 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     mov     dword [edi + 80], g_slow_mode
     mov     dword [edi + 84], g_tl_memcyc
     mov     dword [edi + 88], OCC_dev_last
-    mov     dword [edi + 92], g_crash_buf    ; existing 16 KB scratch for KBC history
     mov     dword [OCC_slw_fn], slow_rpt      ; C region points (helpers.h rt_tsc, fa.c thunks)
     mov     edi, OCC_t0d_src                  ; (T0d-2): vblank time / period, burn, fps target for src/dev/t0d.c
     mov     dword [edi + 0], g_vbl_tsc
@@ -226,64 +224,6 @@ telem_burn:                                   ; lim_wrap (kept name): the end-of
     pop     eax
     ret
 
-
-%ifndef PLAYTEST
-; (telem / study; PLAYTEST builds count in pt_coreload_hook): Halo's core_load call (0xBD6BA) -> counted for the boot
-; guard's healthy mark (hang.c hg_tick): a sweep's live take restores a core after the relaunch.
-hg_coreload_hook:
-    HOOK_ENTER hg_coreload_hook
-    call    0x031A10
-    inc     dword [OCC_hg_coreld]
-    HOOK_EXIT hg_coreload_hook
-    ret
-%endif
-
-; kexec: undo the cold-boot trap on HalReturnToFirmware (install_cold_boot_handler saved the 6 bytes)
-; and quick-reboot: the kernel loads the xbe named in LaunchDataPage (telem.c tl_launch_prep). Never returns.
-telem_kexec:
-%ifdef FLIGHTREC
-    call OCC_fr_timer_stop                 ; no queued callback may survive image replacement
-%endif
-    call OCC_telem_kbc_unhook              ; KeBugCheckEx / KeBugCheck bytes back (the kernel survives a quick reboot; #261: every telem-set build)
-    cli
-    cmp     dword [OCC_prof_installed], 0     ; governor the profiler's clock-ISR hook out of the IDT first (prof_orig = hg_isr when the watchdog is on; hg_stop below; the new
-    je      .np                               ; image reloads over prof_isr)
-    mov     edx, [OCC_prof_idt]
-    mov     ecx, [OCC_prof_vec]
-    lea     edx, [edx + ecx*8]
-    mov     eax, [OCC_prof_orig]
-    mov     [edx], ax
-    shr     eax, 16
-    mov     [edx + 6], ax
-    mov     dword [OCC_prof_installed], 0
-.np:
-%ifdef PTAGENT
-    call    pt_idt_restore                    ; the original #UD entry back (the IDT survives the warm reboot)
-%endif
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-    mov     edi, [ptr_HalReturnToFirmware]
-%ifdef HANGG
-    cmp     dword [OCC_dw_kp_p4va], 0             ; #717: the trap sits where S14b found P4's signature
-    je      .p4va0
-    mov     edi, [OCC_dw_kp_p4va]
-.p4va0:
-%endif
-    mov     esi, g_hrtf_orig
-    mov     ecx, 6
-    cld
-    rep     movsb
-    pop     eax
-    mov     cr0, eax
-    sti
-    call    OCC_hg_stop                       ; #183: LAST step before the reboot: the watchdog covers the code up to here only. Its ISR lives in
-                                              ; this image and the IDT survives the quick reboot, so #184 puts the kernel's clock handler back (after prof_orig above):
-                                              ; coverage ENDS here and stays off until the next image's hg_boot re-arms (that gap is not covered: docs/modules/crash.md, #192; the gate stays hg_isr until this call)
-    push    2                                 ; ReturnFirmwareQuickReboot
-    call    [ptr_HalReturnToFirmware]
-    jmp     cold_boot_handler                 ; (not reached)
 
 
 ; CALL XInputGetState @0xE3991 (input_update's per-port read; EBP = &handles[port]) -> tl_xin:
@@ -473,18 +413,9 @@ telem_file_tick:
     call    0x0BBDC0
     popad
     TL_AT   0
-.nm:cmp     byte [OCC_telem_launch_req], 0    ; PC 'X': LaunchDataPage is set -> quick reboot into it
-    je      .nl
-%ifdef HANGG
-    call    OCC_hg_planned                    ; an intended relaunch (launch_net / deploy_net) is not a failed boot
-%endif
-    jmp     telem_kexec
-.nl:cmp     byte [OCC_telem_reboot_req], 0    ; PC cmd 5: reboot (cold reset via the cold-boot handler)
+.nm:cmp     byte [OCC_telem_reboot_req], 0    ; PC cmd 5: reboot (polled SMC reset)
     je      .nr
-%ifdef HANGG
-    call    OCC_hg_planned                    ; (planned too; registers are dead past here)
-%endif
-    jmp     cold_boot_handler
+    jmp     smc_reset_polled                  ; (the handler's ordinary path needs the routine argument; this one resets from any context)
 .nr:cmp     byte [OCC_telem_shot_req], 0      ; PC cmd 6: screenshot
     je      .ns
     mov     byte [OCC_telem_shot_req], 0
@@ -688,9 +619,6 @@ tl_udpin:
     jmp     0x1B2597
 
 ALIGN 4
-    FR_GUARD_BEGIN g_hrtf_orig
-g_hrtf_orig: times 8 db 0                     ; HalReturnToFirmware's first 6 bytes (install_cold_boot_handler)
-    FR_GUARD_END g_hrtf_orig
 g_slow_pm:   dd 1000                          ; CPU slow-down per mille (1000 = off)
 g_slow_mode: dd 5                             ; bit 0 burn at every marker, bit 1 minus L2-miss stalls;
                                               ; bit 2 burn at every metered region's entry / exit (5 = default; 1 = the old model)
@@ -1084,7 +1012,6 @@ rt74_arm:   times 255 dd 0                    ; (rt74_blk + 4 = the arm word)
     FR_GUARD_END rt74_blk
 %endif
 
-
 %ifdef FLIGHTREC
 ; KDPC DeferredRoutine stdcall(dpc, context, arg1, arg2). Private save area: the
 ; game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
@@ -1171,9 +1098,6 @@ t163_vis:
     test    eax, eax
     jz      .n
     mov     edx, eax                              ; v1 = kind, v2 = the cluster now (after the guard)
-    mov     ecx, [0x2FEDC4]
-    mov     eax, BC_T163
-    call    bc_add
 .n: popad
 .x: popfd
     jmp     0x0539C0

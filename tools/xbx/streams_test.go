@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/binary"
 	"fmt"
-	"hash/crc32"
 	"math"
 	"net"
 	"os"
@@ -541,92 +539,5 @@ func TestCmdTelemTail(t *testing.T) {
 	}
 	if code, _, errs := e.run("telem", "tail", "--fields", "nope", "frame"); code != 2 || !strings.Contains(errs, "no field") {
 		t.Fatalf("an unknown field is refused: %d %q", code, errs)
-	}
-}
-
-// ---- crash
-
-func crashSlotFile(slots map[int][]byte, seqs map[int]uint32, badCRC int) []byte {
-	data := make([]byte, 4*crashSlot)
-	for i := range data {
-		data[i] = ' '
-	}
-	for s, body := range slots {
-		crc := crc32.ChecksumIEEE(body)
-		if s == badCRC {
-			crc ^= 1
-		}
-		mark := fmt.Sprintf("H720 CRASH OK len=%08X crc=%08X seq=%08X \r\n", len(body), crc, seqs[s])
-		copy(data[s*crashSlot:], mark)
-		copy(data[s*crashSlot+64:], body)
-	}
-	return data
-}
-
-func TestCrashDecode(t *testing.T) {
-	e, _ := newStreamsEnv(t)
-	nm := "003c9e80 t site_a\n003c9f00 T site_b\n003d0000 d kernel_data\n"
-	if err := os.WriteFile(filepath.Join(e.builds, "tcrash.nm"), []byte(nm), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// 1. a report with the site on its header line
-	r1 := []byte("KeBugCheckEx build tcrash code=B0400076 ret=003C9E94 eflags=00000246 irql=00000000\npresents=0000012C ticks=00000100\nstack from 0012FF00 (dwords; the chain):\n 00000001 003C9F10 003D0010 80012345 003C9F20\n")
-	// 2. a report with no named site: the stack decides
-	r2 := []byte("BUG040 HRTF TRAP build tcrash routine=00000001 irql=00000000\nstack from 0012FF00 (dwords):\n 00000007 003C9F44 003C9E8C 00000000\n")
-	// 3. a hang record: eip names the site
-	r3 := []byte("HANG REC v1 build=tcrash boot=00000007\neip=003C9E84 cs=00000008 eflags=00000046 esp=0012FF00\nstack n=00000002\n003C9F00 003C9E80\nbc frame code v1 v2\n00000001 00000002 00000003 00000004\n")
-	data := crashSlotFile(map[int][]byte{0: r1, 1: r2, 2: r3, 3: []byte("tampered report build tcrash ret=003C9E80\n")}, map[int]uint32{0: 4, 1: 5, 2: 6, 3: 7}, 3)
-	p := filepath.Join(t.TempDir(), "crash.log")
-	if err := os.WriteFile(p, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	code, out, errs := e.run("crash", "decode", p)
-	if code != 0 {
-		t.Fatalf("decode: %d %q %q", code, out, errs)
-	}
-	if strings.Count(out, "SITE:") != 3 {
-		t.Fatalf("a slot with a bad crc must be skipped, the other three decoded:\n%s", out)
-	}
-	for _, w := range []string{"SITE: site_a+0x14", "SITE: site_b+0x44", "SITE: site_a+0x4", "ret in the report header", "first code address on the stack (word 1)", "[  1] 003c9f10  site_b+0x10", "build: tcrash (symbols: tcrash.nm"} {
-		if !strings.Contains(out, w) {
-			t.Fatalf("decode lacks %q:\n%s", w, out)
-		}
-	}
-	// newest first: seq 6 (the hang record) is printed before seq 4
-	if strings.Index(out, "seq 6") > strings.Index(out, "seq 4") {
-		t.Fatalf("reports must come newest first:\n%s", out)
-	}
-	if strings.Contains(out, "tampered") {
-		t.Fatal("the bad-crc slot was decoded")
-	}
-	// a plain D:\crashes report (no slot header)
-	p2 := filepath.Join(t.TempDir(), "crash0001.txt")
-	os.WriteFile(p2, r1, 0o644)
-	if code, out, _ := e.run("crash", "decode", p2); code != 0 || !strings.Contains(out, "SITE: site_a+0x14") {
-		t.Fatalf("plain report: %d %q", code, out)
-	}
-	// a build whose symbols are not here: raw addresses, said plainly
-	p3 := filepath.Join(t.TempDir(), "crash0002.txt")
-	os.WriteFile(p3, bytes.ReplaceAll(r1, []byte("tcrash"), []byte("tmissing")), 0o644)
-	if code, out, _ := e.run("crash", "decode", p3); code != 0 || !strings.Contains(out, "no builds/tmissing.nm") || !strings.Contains(out, "SITE: unknown") {
-		t.Fatalf("missing symbols: %d %q", code, out)
-	}
-	if code, _, errs := e.run("crash", "decode", filepath.Join(t.TempDir(), "nope")); code != 2 {
-		t.Fatalf("a missing file is refused: %d %q", code, errs)
-	}
-}
-
-func TestCrashSlotsNeedCRC(t *testing.T) {
-	good := []byte("body build t1\n")
-	if got := readCrashReports(crashSlotFile(map[int][]byte{1: good}, map[int]uint32{1: 9}, -1)); len(got) != 1 || got[0].Slot != 1 || got[0].Seq != 9 || !bytes.Equal(got[0].Body, good) {
-		t.Fatalf("one good slot: %+v", got)
-	}
-	if got := readCrashReports(crashSlotFile(map[int][]byte{1: good}, map[int]uint32{1: 9}, 1)); len(got) != 0 {
-		t.Fatalf("a slot whose crc fails must not be returned: %+v", got)
-	}
-	// the seq counter may wrap: newest first across 0xFFFFFFFF -> 0
-	two := crashSlotFile(map[int][]byte{0: good, 2: good}, map[int]uint32{0: 1, 2: 0xFFFFFFFF}, -1)
-	if got := readCrashReports(two); len(got) != 2 || got[0].Slot != 0 {
-		t.Fatalf("wrap order: %+v", got)
 	}
 }

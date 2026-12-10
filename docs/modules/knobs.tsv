@@ -123,7 +123,6 @@ t163_force	fixed	-	debug / telemetry / test poke (dev flavours)
 t163_force_cl	fixed	-	debug / telemetry / test poke (dev flavours)
 t163_on	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_apply_req	fixed	-	debug / telemetry / test poke (dev flavours)
-telem_bugcheck_req	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_play_on	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_rec_on	fixed	-	debug / telemetry / test poke (dev flavours)
 rate_step	fixed	-	#330 rating build only (H720_RATE, owner-test playtest): the owner's step of the one rated lever, written by BACK + D-pad; not in release
@@ -131,6 +130,3 @@ rate_n	fixed	-	#330 rating build only: the rated lever's max step (read-only)
 ov_rel	fixed	-	S5c (#351): a poke of 1 on a dev image builds the stats page as the release tier does, for the hardware cost measurement; text only, no frame-cost effect
 ov_hint	fixed	-	#465 (D-arch-150): ticks left of the BACK+DOWN stats hint line (4 at a level change, one per 1 s page build); text only, no frame-cost effect
 set_dyn	fixed	-	the map type's DYNAMIC RES choice (ui_map_pick, #513): an owner setting copied per map change, not a governor lever
-hg_drop	fixed	-	#594: count of hang records not saved because an unwritten earlier one held the page (debug evidence, no frame cost)
-hg_pgat	fixed	-	#594: Present at which the hang page is reserved (ini hang_pg=, 30..600, default 60); no frame cost
-hg_tries	fixed	-	#594: D: write tries of the previous boot hang record this boot (cap 4); no frame cost

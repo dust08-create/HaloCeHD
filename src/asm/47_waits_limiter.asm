@@ -10,7 +10,6 @@
 ; ---------------------------------------------------------------------------
 ld_bot:
     HOOK_ENTER ld_bot
-    DW_WAIT 1, 1                              ; #670: DW_W_BOT enter (the dw wait ring)
     DEV_WAIT_BEGIN ld_bot_devwait
     rdtsc
     push    eax                               ; [esp] t0, +4 ret, +8 a1, +12 a2
@@ -26,7 +25,6 @@ ld_bot:
     pop     edx
     pop     eax
     add     esp, 4
-    DW_WAIT 1, 2
     HOOK_EXIT ld_bot
     ret     8
 .o: push    ebp                               ; displaced: push ebp; push esi;
@@ -49,7 +47,6 @@ gw_book:
 ; flips completed dev+0x2518 (the vblank DPC 0x18A270 / flip software method 0x18A430 increment it) >= 2. Stock loop body.
 w3_spin:
     HOOK_ENTER w3_spin
-    DW_WAIT 2, 1                              ; #670: DW_W_W3 enter
     DEV_WAIT_BEGIN w3_devwait
     rdtsc
     mov     [w3_t0], eax
@@ -64,7 +61,6 @@ w3_spin:
     DEV_WAIT_END w3_devwait
     add     [g_gw_w3], eax
     call    gw_book
-    DW_WAIT 2, 2
     HOOK_EXIT w3_spin
     jmp     0x1856AC                          ; inc dword [esi+0x2B60] (EAX / EDX / flags are dead there)
 ; W10: MakeRequestedSpace 0x1883C0's no-fence branch spins on the GPU's GET (push ring full). JMP at its start 0x188506
@@ -72,7 +68,6 @@ w3_spin:
 ; 0x188030), which the fence path (BlockOnFence = ld_bot, already booked) reaches too: w10_on tells them apart.
 w10_spin:
     HOOK_ENTER w10_spin
-    DW_WAIT 3, 1                              ; #670: DW_W_W10 enter (the exit is in w10_end)
     DEV_WAIT_BEGIN w10_devwait
     rdtsc
     mov     [w10_t0], eax
@@ -94,81 +89,10 @@ w10_end:
     call    gw_book
     pop     edx
     pop     eax
-    DW_WAIT 3, 2
 .o: HOOK_EXIT w10_end
     mov     ecx, esi                          ; displaced
     call    0x188030
     jmp     0x188560
-%ifdef HANGG
-; #670 (#659 S1): the dw arena's GPU ring. JMP at the start of CDevice_KickOff 0x188180 (ECX = the device; stock bytes 51 A1 78 F1 18 00 = push ecx; mov eax,[0x18F178]).
-; dw_kick(dev) reads the device's own counters; every register and EFLAGS kept; the displaced instructions run here. Dev / playtest only (release: no patch, no bytes).
-dw_kick_hook:
-    pushfd
-    pushad
-    cld
-    push    ecx
-    call    OCC_dw_kick
-    add     esp, 4
-    popad
-    popfd
-    push    ecx                               ; displaced
-    mov     eax, [0x18F178]                   ; displaced
-    jmp     0x188186
-; #698: the DSOUND page-pool canary (src/dw/dw_pool.c). Dev / playtest only (release: no patch, no bytes).
-; dw_pool_hook: JMP at the entry of dsound_pool_alloc_range 0x19B603 (ECX = the pool object; stock bytes 55 8B EC 51 51 = push ebp; mov ebp,esp; push ecx; push ecx). Every register and EFLAGS kept.
-dw_pool_hook:
-    pushfd
-    pushad
-    cld
-    push    ecx
-    call    OCC_dw_pc_chk
-    add     esp, 4
-    popad
-    popfd
-    push    ebp                               ; displaced
-    mov     ebp, esp                          ; displaced
-    push    ecx                               ; displaced
-    push    ecx                               ; displaced
-    jmp     0x19B608
-; dw_zalloc_hook: JMP at the entry of dsound_contig_alloc_zero 0x19A696 (stock bytes 55 8B EC 53 FF 75 10 = push ebp; mov ebp,esp; push ebx; push [ebp+0x10]). The return address is swapped for
-; dw_zalloc_back so the result (EAX) can be listed; the stack is left exactly as the callee leaves it (cdecl or stdcall alike), the original return runs from dw_zalloc_back. The swap keeps the caller in
-; globals, so it is only done before the first Present (boot, one thread: a thread switch inside the callee with a second entry would overwrite dwz_ret); after it the displaced instructions run plainly.
-dw_zalloc_hook:
-    cmp     dword [OCC_hg_beat], 0
-    jne     .plain
-    push    eax
-    mov     eax, [esp+4]                      ; caller
-    mov     [dwz_ret], eax
-    mov     eax, [esp+8]                      ; arg 1: the byte count
-    mov     [dwz_size], eax
-    mov     eax, [esp+20]                     ; arg 4: the copy source (0 = zero fill)
-    mov     [dwz_src], eax
-    mov     dword [esp+4], dw_zalloc_back
-    pop     eax
-.plain:
-    push    ebp                               ; displaced
-    mov     ebp, esp                          ; displaced
-    push    ebx                               ; displaced
-    push    dword [ebp+0x10]                  ; displaced
-    jmp     0x19A69D
-dw_zalloc_back:
-    pushfd
-    pushad
-    cld
-    push    dword [dwz_ret]
-    push    dword [dwz_src]
-    push    dword [dwz_size]
-    push    eax
-    call    OCC_dw_pc_zrec
-    add     esp, 16
-    popad
-    popfd
-    jmp     dword [dwz_ret]
-ALIGN 4
-dwz_ret:     dd 0
-dwz_size:    dd 0
-dwz_src:     dd 0
-%endif
 ALIGN 4
 g_gw_w3:     dd 0                             ; TSC in Present's frames-in-flight spin (cumulative)
 g_gw_w10:    dd 0                             ; TSC in MakeRequestedSpace's push-buffer-full GET spin (cumulative)

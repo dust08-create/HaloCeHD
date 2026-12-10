@@ -16,8 +16,6 @@
 u16 pt_ft[PT_FT_N][3];                    /* frame, CPU busy, GPU (10 us units, saturating) */
 u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT_N - 1)) */
 
-/* #671 (#659 S2): the playtest kernel-stop record (pt_crash.c: the patch at frame 600, the record page, the two crash slots) is retired: a kernel stop, an exception and a hang all end in
- * dw_fire (src/dw/), armed from boot, and the next boot writes D:\crashes\<id>\report.txt. */
 static inline u16 pt_u16(u32 us) { us /= 10u; return (u16)(us > 0xFFFFu ? 0xFFFFu : us); }
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
 {

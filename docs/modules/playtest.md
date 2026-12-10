@@ -8,7 +8,7 @@ Identify the tested build on screen (`src/playtest/64_playtest.asm`).
 
 ## Owns
 
-`src/playtest/playtest.c` and `src/playtest/64_playtest.asm`, frame-time ring and state formatter. The playtest kernel-stop record (`src/playtest/pt_crash.c`, #323) is owned by [crash](crash.md); `pt_frame` calls its `pt_kbc_arm` at frame 600.
+`src/playtest/playtest.c` and `src/playtest/64_playtest.asm`, frame-time ring and state formatter. The playtest kernel-stop record (`pt_crash.c`), the crash folders and the #UD gate are gone (#733, D-proc-224 / 225): a bug snapshot (`D:\bugs\NNNN`) is all the flavour writes.
 Screenshot-button and pause-menu integration comes through playtest assembly and shared debug hooks (`pt_*`, `src/asm/60_debug_tools.asm`). Exact hook addresses are in `src/asm/11_patch_table.asm`; a separate playtest address manifest is not documented.
 
 Files: `src/playtest/64_playtest.asm`, `src/playtest/playtest.c`.

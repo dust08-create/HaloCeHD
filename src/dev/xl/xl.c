@@ -18,15 +18,6 @@
  * #629: ops 7 job, 8 poll, 9 jobend (a worker thread runs ls / rm / df / hash / copy / rename / mkdir / put / get), 10 getreq / 11 getdata, 12 putdata, 13 putsync
  * (the windowed bulk path, bundles, the storage guard): xw.c has the format and the rules. Ops 8 and >= 10 bypass the reply cache.
  * #631: ops 14 queue, 15 qstat, 16 gblk (the reply data comes as op 17 datagrams), 18 launch: the frame queue, pads, grab, scene / map (xq.c has the wire format).
- * OP 18 LAUNCH (a quick reboot into an image of the folder of the running xbe): payload = the file name, ASCII, at most 15 bytes, NUL ended or the end of the payload; only
- *   "test.xbe", "dev.xbe", "good.xbe" (case ignored), anything else is refused with status 0x53 and nothing happens. Reply {u32 status}: 0 = accepted, sent BEFORE the reboot. The game thread
- *   (the next Present) checks that D:\<name> opens (else xq_lstat 0x54: no reboot), builds the LaunchDataPage (tl_launch_prep) and the asm telem_file_tick runs hg_planned + the quick reboot in the
- *   same Present, so the console goes silent within one frame (~35 ms) and the new image's hello (new boot id, its tag) answers about 20-35 s later. The status tail (after the xq words) has the
- *   launch word: byte 0 = 0 none / 1 requested and the page is set / 0x54 file missing / 0x55 no page, bit 8 = waiting for the game thread.
- *   The PC must wait for any xw job (put, copy, rename, hash ...) to end before it sends op 18: the reboot cuts a running job off (a .tmp file stays), and nothing here waits for the worker.
- *   Boot guard (hang.c): hg_planned ends the launching image's attempt as BG_PLANNED (not bad). The launched image writes its own pending record ("test.xbe|tag", state 1) and the record is
- *   healthy after 60 s + 600 Presents + a load. If test.xbe dies before that, the modchip's next boot is dev.xbe (the old image): its id differs from the pending one, so nothing is marked bad and it
- *   boots on; only a crash-catcher relaunch of test.xbe itself marks "test.xbe|tag" bad and the second boot launches good.xbe. dev.xbe is never marked bad by a failed test.xbe.
  * #633: ops 19 sinfo, 20 spull: the stream registry (xs.c): every stream's name, record size and field schema, and any stream pulled by cursor (answered afresh, never cached).
  * ARP: the console has no ARP responder, so on hello and then every 0.5 s while a session is active it sends an unsolicited ARP reply to the PC
  * (tha = the PC's MAC, learned from the request frame), so the PC can send unicast.
@@ -346,7 +337,6 @@ XLF static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     case 14: rl = xq_op_queue(q + XL_HDR, n - XL_HDR, r); break;
     case 15: rl = xq_op_qstat(q + XL_HDR, n - XL_HDR, r); break;
     case 16: rl = xq_op_gblk(q + XL_HDR, n - XL_HDR, r, session, seq); break;
-    case 18: rl = xq_op_launch(q + XL_HDR, n - XL_HDR, r); break;
     case 19: rl = xl_op_sinfo(q + XL_HDR, n - XL_HDR, r); break;
     case 20: rl = xl_op_spull(q + XL_HDR, n - XL_HDR, r); break;
     default: *(u32 *)r = XL_E_OP; rl = 4; break;

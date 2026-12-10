@@ -3,8 +3,7 @@
  * size of everything a release build would not have (D-arch-136: the dev-only allocators are one baseline class; #466, slice B of #443):
  *
  *   dv_mem  live bytes of dev / playtest memory, as the kernel rounds them: a pool block of one page or more and every contiguous block
- *           whole pages, a smaller pool block to 16 bytes; the GUARD canary padding of every fr_* allocation (dev or not) and the
- *           reserved fixed-address blocks (the dw arena, #670) are counted too.
+ *           whole pages, a smaller pool block to 16 bytes; the GUARD canary padding of every fr_* allocation (dev or not) is counted too.
  *   dv_img  the dev image's extra bytes over the release image = CAVE_SIZE - CAVE_SIZE_REL, stored once by 10_core_hooks.asm (the value m64_boot
  *           already receives).
  *
@@ -173,17 +172,5 @@ void WS_STDCALL dv_contig_free(u32 va, u32 n)                       /* n = the s
     dv_book(-(s32)DV_PG(n));
 }
 #endif
-/* a page at a fixed physical address (the retired KBC / hang record pages used it, the dw arena below does too; #671), through the kernel export (never the slot, so
- * mem64's ledger does not see it; mem64 hands the wall chunk back around it, m64_kbc). Cached RW, 4 KB aligned. 0 = the kernel refused. */
-u32 WS_STDCALL dv_fixed_alloc(u32 n, u32 phys)                      /* the same for n bytes (a multiple of 4 KB): the dw arena (#670), 4 MB at 76 MB */
-{
-    u32 va;
-    void *f = kx_export(166);                                      /* MmAllocateContiguousMemoryEx */
-    if ((u32)f == 0x80010000u) return 0;                           /* (an absent export has RVA 0: the emulator's table) */
-    va = ((u32 (WS_STDCALL *)(u32, u32, u32, u32, u32))f)(n, phys, phys + n - 1u, 0x1000u, 4u);
-    if (va) dv_book((s32)n);
-    return va;
-}
-u32 WS_STDCALL dv_page_alloc(u32 phys) { return dv_fixed_alloc(0x1000u, phys); }
 #pragma GCC pop_options
 #endif

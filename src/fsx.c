@@ -1,13 +1,13 @@
-/* fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
+/* fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, and the ini.
  * docs/modules/filesystem.md stage B; owner decisions O2 / O6 / O7 and D2b / D5 (sections 0.1, 6).
  *
  * #included by occ.c in every flavour BEFORE shotfs.c (which builds its folder logic on fx_*) and before seam.c. Everything here runs
- * only when a file operation is requested (a screenshot, an ini save, a cache read / write at a set change, a crash): zero cost per
+ * only when a file operation is requested (a screenshot, an ini save, a cache read / write at a set change): zero cost per
  * frame, and never in a DPC (game thread at PASSIVE, synchronous). Kernel calls by ordinal from the PE export table.
  *
  * Layers:
  *  1. fx_*: open / close / checked read + write / flush / rename / delete / free space / directory walk, with the busy flag
- *     fx_busy (nonzero while a mod file call is in flight: the crash filter must not start file I/O of its own then) and a sticky
+ *     fx_busy (nonzero while a mod file call is in flight) and a sticky
  *     "the file system reported corruption" note.
  *  2. fz_*: the Z: (Halo's own utility partition, already mounted by XAPI at boot) home Z:\h720\seam\ of ALL the mod's caches: the
  *     SEAM edge cache (*.sm) and the GEAA model cache (*.smm, D-arch-64 / #249; it was D:\aa). One shared budget, one table, one LRU.
@@ -22,11 +22,7 @@
  *     before the deadline; GEAA does not know the 64 / 128 MB distinction. Dev / playtest builds also do the one-time cleanup of the
  *     old D:\aa (O7): a release build writes nothing to D: but D:\screenshots and D:\halo_hd.ini (D-arch-64).
  *  3. The ini (D:\halo_hd.ini): fx_ini_load / fx_ini_save. In place (FILE_OPEN_IF, never truncated) at a fixed size with a crc32
- *     trailer; a missing, partial, corrupt or unwritable file leaves the safe defaults / the settings in RAM.
- *  4. The crash and debug log (D:\crash.log, D:\debug.log), DEV / PLAYTEST BUILDS ONLY (D-arch-64: the release writes no log):
- *     fx_log_write. Fixed-size slots rewritten in place, marker line first
- *     INCOMPLETE then OK len crc (crash.log = 4 slots, the last 4 crashes; debug.log = 4 slots); no file call at all when the
- *     fault came from inside one. */
+ *     trailer; a missing, partial, corrupt or unwritable file leaves the safe defaults / the settings in RAM. */
 #include "helpers.h"
 
 #pragma GCC push_options
@@ -36,7 +32,7 @@
 #define FZ_SMCAP      0x600000u            /* one SEAM edge cache file stays under 6 MiB (it is not the pinned map file) */
 #define FZ_FLOOR      0x400000u            /* a write needs free space >= its growth + 4 MiB (O2) */
 #if defined(PLAYTEST) || defined(TELEM)
-#define FX_DEV        1                    /* dev / playtest flavours: D:\crash.log, D:\debug.log, the D:\aa cleanup. A release build has no such D: path. */
+#define FX_DEV        1                    /* dev / playtest flavours: the D:\aa cleanup. A release build has no such D: path. */
 #endif
 #define FZ_NTAB       64u                  /* cache files tracked (more are deleted: disposable) */
 #define FZ_LEAF       44u
@@ -56,20 +52,24 @@ typedef s32 (FX_KS *fx_qvol_t)(void *, struct fx_iosb *, void *, u32, u32);
 typedef s32 (FX_KS *fx_setinfo_t)(void *, struct fx_iosb *, void *, u32, u32);
 typedef s32 (FX_KS *fx_flush_t)(void *, struct fx_iosb *);
 
-u32 fx_busy;                               /* a mod file call is in flight (asm f_* wrappers and fx_*): the crash filter skips its own file I/O */
-#if defined(TELEM) || defined(PLAYTEST)
-#define FOP_IN(op, arg)         dw_fop(op, 1u, (u32)(arg), 0)           /* #670: the dw arena's file-op ring: entry / exit of every kernel file call of the mod (dev / playtest only) */
-#define FOP_OUT(op, arg, st)    dw_fop(op, 2u, (u32)(arg), (u32)(st))
-#else
-#define FOP_IN(op, arg)
-#define FOP_OUT(op, arg, st)
+u32 fx_busy;                               /* a mod file call is in flight (asm f_* wrappers and fx_*) */
+#ifdef TELEM
+u32 fx_disk_slow = 3u;                     /* #258: ini disk_slow=0|1|2 (3 = no key), read once by fx_ini_load; disk_sim.c dk_tick takes it as the boot mode request */
+/* key=<digits> at a line start of the (cleaned) ini text; def when absent */
+static u32 fx_ini_key(const u8 *b, const char *key, u32 def)
+{
+    u32 i, v;
+    while (*b) {
+        for (i = 0; key[i] && b[i] == (u8)key[i]; i++) ;
+        if (!key[i]) { for (v = 0, b += i; *b >= '0' && *b <= '9'; b++) v = v * 10u + (*b - '0'); return v; }
+        while (*b && *b++ != 0x0A) ;
+    }
+    return def;
+}
 #endif
 u32 fx_corrupt;                            /* the file system reported a corruption status (sticky for the boot): Z: stays off */
 u32 fx_info;                               /* IoStatus.Information of the last open (1 opened, 2 created) */
 u32 fx_last;                               /* status of the last file call (tests; the Z: writer classifies a failure by it) */
-#ifdef FX_DEV
-u32 fx_logs, fx_logfail, fx_logskip;       /* crash / debug log writes: complete, failed, skipped (busy / kernel fault) */
-#endif
 u32 fx_ini_state;                          /* ini at load: 0 missing, 1 trailer ok, 2 legacy / hand-edited / partial (parsed key by key) */
 u32 fx_ini_saves, fx_ini_fail;             /* ini writes done / failed */
 u32 fx_ini_status;                         /* NTSTATUS of the ini open at load (0 = opened; 0xC0000034 = no file; anything else = D: itself is unusable) */
@@ -89,7 +89,7 @@ static u8 fx_dbuf[2048] __attribute__((aligned(8)));                   /* direct
 static void fx_note(s32 st) { fx_last = (u32)st; if ((u32)st == ST_CORRUPT1 || (u32)st == ST_CORRUPT2) fx_corrupt = 1; }
 static u32 fx_len(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
 static void fx_hex(u8 *d, u32 v) { u32 i; for (i = 0; i < 8u; i++) d[i] = (u8)"0123456789ABCDEF"[v >> (28u - 4u * i) & 15u]; }
-static u32 __attribute__((target("no-sse,no-mmx"))) fx_crc(const u8 *p, u32 n)   /* integer only on purpose: the fatal path (dw_fire, also from the clock ISR's hang watchdog, no FPU state saved) calls it (#594, #671) */
+static u32 __attribute__((target("no-sse,no-mmx"))) fx_crc(const u8 *p, u32 n)   /* integer only on purpose */
 {
     u32 c = 0xFFFFFFFFu, i, k;
     for (i = 0; i < n; i++) { c ^= p[i]; for (k = 0; k < 8u; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
@@ -109,7 +109,7 @@ static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opt
 static void fx_close(void *h);
 /* ====== D: after a direct boot  ================================================================================ */
 /* A dashboard launch maps D: to the launching XBE's folder; booting straight into the XBE (the console's autoboot) leaves D: at the DVD
- * drive, so every \??\D:\ path (ini, crash.log, D:\bugs, screenshots, telemetry files) fails with STATUS_NO_MEDIA_IN_DEVICE (0xC0000013).
+ * drive, so every \??\D:\ path (ini, D:\bugs, screenshots, telemetry files) fails with STATUS_NO_MEDIA_IN_DEVICE (0xC0000013).
  * Decision: remap ONLY when D:\ does not open (a dashboard launch keeps its own link untouched; the dashboard's mapping is not
  * provably identical to "the folder of XeImageFileName" for every launch path, e.g. a DVD launch). Then: the folder of the running XBE
  * (XeImageFileName, ordinal 326, minus the file name), IoDeleteSymbolicLink(\??\D:) (ordinal 69), IoCreateSymbolicLink(\??\D:, dir)
@@ -140,29 +140,6 @@ static void fx_dmap(void)
     r = fx_open("\\??\\D:\\", 7u, &h, 0x00100001u, 1, 0x21, 0x10);
     if (r >= 0) { fx_close(h); fx_dmap_state = 2; }
 }
-#if defined(PLAYTEST) || defined(TELEM)
-/* (dev flavours): the LaunchDataPage for a quick-reboot launch (XLaunchNewImage's recipe): a persistent contiguous page
- * {u32 type 0xFFFFFFFF, u32 title 0, char path[] "<dir>;<name>"} that the caller stores in LaunchDataPage (ordinal 164) before
- * HalReturnToFirmware(2). pg 0 = allocate one; dir 0 = the folder of the running XBE (XeImageFileName); name 0 = the running XBE's own
- * file name. The page, or 0. Shared by telem.c (PC 'X', crash relaunch) and hang.c (boot-guard fallback). */
-static u8 *fx_ldp(u8 *pg, const char *dir, const char *name)
-{
-    struct fx_astr *img = (struct fx_astr *)kx_export(326); u32 i, cut = 0, k = 8;
-    if (!img || !img->buf || !img->len) return 0;
-    if (!pg) pg = ((u8 *(FX_KS *)(u32))kx_export(165))(0x1000);                 /* MmAllocateContiguousMemory */
-    if (!pg) return 0;
-    ((void (FX_KS *)(void *, u32, u32))kx_export(178))(pg, 0x1000, 1);          /* MmPersistContiguousMemory */
-    for (i = 0; i < 0x1000u; i++) pg[i] = 0;
-    *(u32 *)pg = 0xFFFFFFFFu;
-    for (i = 0; i < img->len; i++) if (img->buf[i] == '\\') cut = i;
-    if (dir) for (i = 0; dir[i] && k < 508u; i++) pg[k++] = (u8)dir[i];
-    else for (i = 0; i < cut && k < 508u; i++) pg[k++] = (u8)img->buf[i];
-    pg[k++] = ';';
-    if (name) for (i = 0; name[i] && k < 526u; i++) pg[k++] = (u8)name[i];
-    else for (i = cut + 1u; i < img->len && k < 526u; i++) pg[k++] = (u8)img->buf[i];
-    return pg;
-}
-#endif
 /* p (n chars) opened with the given access / disposition / options / attributes */
 static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)
 {
@@ -171,22 +148,18 @@ static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opt
     nm.len = (u16)n; nm.max = (u16)(n + 1u); nm.buf = (char *)p; oa.root = 0; oa.name = &nm; oa.attr = 0x40;
     if (!fx_dmap_state) fx_dmap();
     *h = 0; io.status = 0; io.info = 0;
-    FOP_IN(DW_F_OPEN, n);
     fx_busy++;
     r = ((fx_create_t)kx_export(190))(h, access, &oa, &io, 0, attr, 3, disp, opts);
     fx_busy--;
-    FOP_OUT(DW_F_OPEN, n, r);
     fx_info = io.info; fx_note(r);
     if (r < 0) *h = 0;
     return r;
 }
-static void fx_close(void *h) { FOP_IN(DW_F_CLOSE, h); fx_busy++; ((fx_close_t)kx_export(187))(h); fx_busy--; FOP_OUT(DW_F_CLOSE, h, 0); }
+static void fx_close(void *h) { fx_busy++; ((fx_close_t)kx_export(187))(h); fx_busy--; }
 static s32 fx_setinfo(void *h, void *info, u32 len, u32 cls)
 {
     struct fx_iosb io; s32 r;
-    FOP_IN(DW_F_SETINFO, cls);
     fx_busy++; r = ((fx_setinfo_t)kx_export(226))(h, &io, info, len, cls); fx_busy--;
-    FOP_OUT(DW_F_SETINFO, cls, r);
     fx_note(r); return r;
 }
 static void fx_unlink(void *h) { u32 d = 1; fx_setinfo(h, &d, 1, 13); }       /* FileDispositionInformation: delete on close (needs DELETE access) */
@@ -196,11 +169,9 @@ static u32 fx_io(void *h, u32 wr, void *p, u32 n, const u32 *at)
     FR_SCOPE(fx_io);
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;
-    FOP_IN(wr ? DW_F_WRITE : DW_F_READ, n);
     fx_busy++;
     r = ((fx_rw_t)kx_export(wr ? 236 : 219))(h, 0, 0, 0, &io, p, n, (void *)at);
     fx_busy--;
-    FOP_OUT(wr ? DW_F_WRITE : DW_F_READ, n, r);
     fx_note(r);
     return r >= 0 && io.info == n;
 }
@@ -211,9 +182,7 @@ static s32 fx_aread(void *h, struct fx_iosb *io, void *p, u32 n, const u32 *at)
 {
     s32 r;
     io->status = 0x103u; io->info = 0;
-    FOP_IN(DW_F_READ, n);
     fx_busy++; r = ((fx_rw_t)kx_export(219))(h, 0, 0, 0, io, p, n, (void *)at); fx_busy--;
-    FOP_OUT(DW_F_READ, n, r);
     if (r != 0x103) { fx_note(r); if (io->status == 0x103u) io->status = (u32)r; }
     return r;
 }
@@ -223,18 +192,14 @@ static u32 fx_rd(void *h, void *p, u32 n)
     FR_SCOPE(fx_rd);
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;
-    FOP_IN(DW_F_READ, n);
     fx_busy++; r = ((fx_rw_t)kx_export(219))(h, 0, 0, 0, &io, p, n, 0); fx_busy--;
-    FOP_OUT(DW_F_READ, n, r);
     fx_note(r);
     return r >= 0 && io.info <= n ? io.info : 0u;
 }
 static u32 fx_flush(void *h)
 {
     struct fx_iosb io; s32 r;
-    FOP_IN(DW_F_FLUSH, 0);
     fx_busy++; r = ((fx_flush_t)kx_export(198))(h, &io); fx_busy--;
-    FOP_OUT(DW_F_FLUSH, 0, r);
     fx_note(r); return r >= 0;
 }
 /* rename the open file h to the full path p (n chars) over an existing file (replace) or not; the status */
@@ -258,9 +223,7 @@ static u32 fx_avail(void *h, unsigned long long *av)
 {
     u32 i[6]; struct fx_iosb io; s32 r; u32 bpu;
     io.status = 0; io.info = 0;
-    FOP_IN(DW_F_QVOL, 0);
     fx_busy++; r = ((fx_qvol_t)kx_export(218))(h, &io, i, 24, 3); fx_busy--;      /* FileFsSizeInformation: total (8), available (8), sectors / unit, bytes / sector */
-    FOP_OUT(DW_F_QVOL, 0, r);
     fx_note(r);
     if (r < 0) return 0;
     bpu = i[4] * i[5];
@@ -273,9 +236,7 @@ static u32 fx_qdir(void *h, void *buf, u32 blen, u32 first)
 {
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;
-    FOP_IN(DW_F_QDIR, first);
     fx_busy++; r = ((fx_qdir_t)kx_export(207))(h, 0, 0, 0, &io, buf, blen & ~3u, 1, 0, first); fx_busy--;      /* FileDirectoryInformation */
-    FOP_OUT(DW_F_QDIR, first, r);
     fx_note(r);
     return r < 0 ? 0u : io.info;
 }
@@ -583,16 +544,7 @@ static void fx_ini_clean(u8 *b, u32 n)
     }
 }
 /* read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was. */
-#if defined(PLAYTEST) || defined(TELEM)
-void hg_ini(const u8 *ini);                                                  /* hang.c (#192): the ini's hang_s and the boot guard, once the ini is read */
-static u32 fx_ini_load0(u8 *buf, u32 cap);
-u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); hg_ini(buf); return n; }
-static u32 fx_ini_load0(u8 *buf, u32 cap)
-#else
-static u32 fx_ini_load0(u8 *buf, u32 cap);
-u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); rc_arm(); return n; }   /* release (#290, D-arch-78): once per boot, arms the kernel-stop reset (crash_rel.c) */
-static u32 fx_ini_load0(u8 *buf, u32 cap)
-#endif
+u32 fx_ini_load(u8 *buf, u32 cap)
 {
     void *h; u32 n, i, k, sum = 0;
     fx_ini_state = 0; buf[0] = 0;
@@ -609,6 +561,9 @@ static u32 fx_ini_load0(u8 *buf, u32 cap)
         if (sum == fx_crc(buf, FX_INI_BODY)) { fx_ini_state = 1; n = FX_INI_SIZE; buf[n] = 0; }   /* the saved text ends here: stale bytes of an older, longer file never count */
     }
     fx_ini_clean(buf, n);
+#ifdef TELEM
+    fx_disk_slow = fx_ini_key(buf, "disk_slow=", 3u);                         /* #258: read once here (dev builds only: the key's feature is) */
+#endif
     return n;
 }
 /* write the ini text (len bytes in buf, which has 4096 bytes) in place: fixed FX_INI_SIZE, padded, crc32 trailer; never truncated first.
@@ -633,92 +588,4 @@ u32 fx_ini_save(u8 *buf, u32 len)
     return ok;
 }
 
-/* ====== the crash / debug log (dev / playtest builds only: a release build writes no log, D-arch-64) ===================== */
-/* The asm crash filter (70_crash.asm) names its two files by these and calls fx_log_write in EVERY flavour. A release build has empty
- * names and a fx_log_write that opens nothing: no D: path is in the image, the filter still runs, still returns, still keeps its crumbs. */
-#ifdef FX_DEV
-const char fx_crash_path[] = "\\??\\D:\\crash.log", fx_debug_path[] = "\\??\\D:\\debug.log";
-#else
-const char fx_crash_path[1], fx_debug_path[1];
-#endif
-#ifdef FX_DEV
-/* crash.log and debug.log share the in-place history: four 16 KB slots, a 64-byte
- * marker per slot and a newest-slot header in slot 0's last 64 bytes. No truncation or
- * allocation after preallocation. Commit order: INCOMPLETE, body, flush, OK, flush, header,
- * flush. Readers scan OK markers if the header is torn/stale. Failed writes never retry in
- * another slot: in particular slot 0 may hold the previous newest crash. Legacy single-slot
- * markers have seq 0; missing slots are preallocated best-effort after the first report.
- * buf has size bytes (the existing crash buffer); padding/preallocation reuses it.
- * 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed. */
-static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)
-{
-    u32 i;
-    for (i = 0; i < 64u; i++) mk[i] = ' ';
-    for (i = 0; txt[i]; i++) mk[i] = (u8)txt[i];
-    if (dbg) mk[5] = 'D', mk[6] = 'E', mk[7] = 'B', mk[8] = 'U', mk[9] = 'G';
-    mk[40] = 's'; mk[41] = 'e'; mk[42] = 'q'; mk[43] = '='; fx_hex(mk + 44, seq);
-    mk[62] = 0x0D; mk[63] = 0x0A;
-}
-static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)
-{
-    u8 mk[64]; u32 i, c, ok, base = slot * size, pend = slot ? size : size - 64u, at0[2], at[2];
-    at0[0] = base; at0[1] = 0; at[0] = base + 64u; at[1] = 0;
-    fx_log_mark(mk, "H720 CRASH INCOMPLETE", dbg, seq);
-    ok = fx_io(h, 1, mk, 64, at0) && fx_io(h, 1, buf, len, at);
-    if (ok) {
-        c = fx_crc(buf, len);
-        for (i = len; i < pend - 64u; i++) buf[i] = ' ';          /* pad to the slot end (its failure is harmless: the marker says how long the log is) */
-        at[0] = base + 64u + len;
-        if (pend - 64u > len) fx_io(h, 1, buf + len, pend - 64u - len, at);
-        if (!fx_flush(h)) return 0;
-        fx_log_mark(mk, "H720 CRASH OK len=", dbg, seq);
-        fx_hex(mk + 18, len); mk[26] = ' '; mk[27] = 'c'; mk[28] = 'r'; mk[29] = 'c'; mk[30] = '='; fx_hex(mk + 31, c);
-        ok = fx_io(h, 1, mk, 64, at0) && fx_flush(h);
-    }
-    return ok;
-}
-#endif
-u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)
-{
-#ifndef FX_DEV
-    (void)path; (void)buf; (void)len; (void)size; (void)eip;
-    return 0;
-}
-#else
-    void *h; u32 i, k, v, ok, dbg = (u8)(path[7] | 0x20u) == 'd', slot = 0, seq = 1, best = 0, have = 0, miss = 0, at[2];
-    if (fx_busy) { fx_logskip++; return 2; }
-    if (len > size - 128u) len = size - 128u;   /* both logs reserve the last 64 bytes of slot 0 for the header */
-    if (fx_open(path, fx_len(path), &h, 0xC0100000u, 3 /* FILE_OPEN_IF */, 0x60, 0x80) < 0) { fx_logfail++; return 0; }
-    {
-        u8 mk[64];
-        for (k = 0; k < 4u; k++) {                            /* committed markers only; sequence comparison also handles counter wrap */
-            at[0] = k * size; at[1] = 0;
-            if (!fx_io(h, 0, mk, 64, at)) { miss |= 1u << k; continue; }
-            if (mk[0] != 'H' || mk[1] != '7' || mk[2] != '2' || mk[3] != '0' || mk[4] != ' ' || mk[5] != (dbg ? 'D' : 'C') || mk[11] != 'O' || mk[12] != 'K') continue;
-            for (i = 0, v = 0; mk[40] == 's' && i < 8u; i++) { u8 d = mk[44 + i] | 0x20u; v = v << 4 | (u32)(d <= '9' ? d - '0' : d - 'a' + 10); }
-            if (!have || (s32)(v - best) > 0) { best = v; slot = k; have = 1; }
-        }
-        if (have) { slot = (slot + 1u) & 3u; seq = best + 1u; }
-    }
-    ok = fx_slot_write(h, slot, buf, len, size, seq, dbg);
-    if (ok) {
-        u8 hd[64]; static const char hm[] = "H720 CRASH LOG v2 newest=";
-        for (i = 0; i < 64u; i++) hd[i] = ' ';
-        for (i = 0; hm[i]; i++) hd[i] = (u8)hm[i];
-        if (dbg) { hd[5] = 'D'; hd[6] = 'E'; hd[7] = 'B'; hd[8] = 'U'; hd[9] = 'G'; }
-        hd[25] = (u8)('0' + slot); hd[27] = 's'; hd[28] = 'e'; hd[29] = 'q'; hd[30] = '='; fx_hex(hd + 31, seq);
-        hd[62] = 0x0D; hd[63] = 0x0A;
-        at[0] = size - 64u; at[1] = 0;
-        if (fx_io(h, 1, hd, 64, at)) fx_flush(h);
-        if (miss) {                                           /* preallocate the slots the file lacks (they are at its end, in order) */
-            for (i = 0; i < size; i++) buf[i] = ' ';
-            for (k = 0; k < 4u; k++) if ((miss >> k & 1u) && k != slot) { at[0] = k * size; if (!fx_io(h, 1, buf, size, at)) break; }
-            fx_flush(h);
-        }
-    }
-    fx_close(h);
-    if (ok) fx_logs++; else fx_logfail++;
-    return ok;
-}
-#endif
 #pragma GCC pop_options

@@ -52,7 +52,6 @@ u32 m64_kb = 65536u, m64_fbkb, m64_probe = 600u; /* ini m64_kb (budget), m64_fbk
 u32 m64_dev;                                     /* > 0: allocations now are dev (asm / boot sites that are not inside a dev scope) */
 u32 m64_dev_bytes, m64_mod_bytes;                /* live dev / mod-workload bytes through fr_*_alloc (pool bytes rounded) */
 u32 m64_chunk[M64_MAXC], m64_held;               /* the wall's chunk VAs, in allocation order */
-u32 m64_kbc_hole;                                /* VA of a chunk handed back for the KBC page (0 = none) */
 static u32 m64_busy, m64_frames;
 static u32 m64_orig[10];                          /* the original import targets: contigEx, contig, pool, vm, free contig / pool / vm, pool with tag, system alloc / free */
 typedef u32 (WS_STDCALL *m64_cex_t)(u32, u32, u32, u32, u32);
@@ -332,16 +331,6 @@ void m64_frame(void)
     if (m64_held != m64_target()) { DEV_WORK(m64_balance()); }
     if (!(m64_frames % 30u)) m64_sample(m64_probe && !(m64_frames % m64_probe));
 }
-/* tl_kbc_arm: the KBC page wants a fixed physical page that may be in the wall: hand that chunk back (the 4 KB page is dev) */
-void m64_kbc(u32 phys)
-{
-    u32 i;
-    if (!m64_on) return;
-    for (i = 0; i < m64_held; i++) if ((m64_chunk[i] & 0x1FFFFFFFu) <= phys && phys < (m64_chunk[i] & 0x1FFFFFFFu) + M64_CHUNK) {
-        m64_kfree(m64_chunk[i]); m64_chunk[i] = m64_chunk[--m64_held]; m64_kbc_hole = 1; return;
-    }
-}
-void m64_kbc_done(u32 ok) { if (m64_on && ok) { m64_dev_bytes += 0x1000u; m64_balance(); } }
 /* seam.c se_budget and every other RAM-size decision: the budget's pages while the wall is up */
 u32 m64_total_pages(u32 real) { return m64_on && m64_st[M64_BUDGET_P] < real ? m64_st[M64_BUDGET_P] : real; }
 
@@ -349,19 +338,20 @@ u32 m64_total_pages(u32 real) { return m64_on && m64_st[M64_BUDGET_P] < real ? m
 /* asm kernel_init after patch_mem_limit_signature: ini = the cleaned ini text, dev_img = CAVE_SIZE - the release cave (bytes).
  * Returns the FB pool size to reserve under mem64 (bytes; 0 = no pool) or 0xFFFFFFFF = mem64 off (the normal FB_POOL_HUGE). */
 static u32 m64_boot_wall(const u8 *ini, u32 dev_img);
+#define m64_key fx_ini_key                     /* fsx.c: key=<digits> in the cleaned ini text */
 u32 m64_boot(const u8 *ini, u32 dev_img)
 {
-    m64_count = bg_key(ini, "m64_count=", 1u);     /* the ledger hooks go in first (before the wall's own allocations, which never count) */
+    m64_count = m64_key(ini, "m64_count=", 1u);     /* the ledger hooks go in first (before the wall's own allocations, which never count) */
     if (m64_count) m64_hook_slots();
     return m64_boot_wall(ini, dev_img);
 }
 static u32 m64_boot_wall(const u8 *ini, u32 dev_img)
 {
     u32 mm[9];
-    m64_req = bg_key(ini, "mem64=", 0u);
-    m64_kb = bg_key(ini, "m64_kb=", 65536u); if (m64_kb < 16384u) m64_kb = 16384u;
-    m64_fbkb = bg_key(ini, "m64_fbkb=", 0u); if (m64_fbkb > 0xAA00u) m64_fbkb = 0xAA00u;
-    m64_probe = bg_key(ini, "m64_probe=", 600u); if (m64_probe && m64_probe < 30u) m64_probe = 30u;
+    m64_req = m64_key(ini, "mem64=", 0u);
+    m64_kb = m64_key(ini, "m64_kb=", 65536u); if (m64_kb < 16384u) m64_kb = 16384u;
+    m64_fbkb = m64_key(ini, "m64_fbkb=", 0u); if (m64_fbkb > 0xAA00u) m64_fbkb = 0xAA00u;
+    m64_probe = m64_key(ini, "m64_probe=", 600u); if (m64_probe && m64_probe < 30u) m64_probe = 30u;
     if (!m64_req) return 0xFFFFFFFFu;
     if (!m64_query(mm)) { m64_st[M64_STATE] = 3u; return 0xFFFFFFFFu; }
     m64_st[M64_TOTAL_P] = mm[1]; m64_st[M64_BOOT_AVAIL_P] = m64_st[M64_AVAIL_P] = mm[2];
@@ -369,7 +359,6 @@ static u32 m64_boot_wall(const u8 *ini, u32 dev_img)
     m64_st[M64_FB_KB] = m64_fbkb;
     if (mm[1] <= m64_st[M64_BUDGET_P]) { m64_st[M64_STATE] = 2u; return 0xFFFFFFFFu; }   /* already a stock-RAM console */
     m64_on = 1; m64_st[M64_STATE] = 1u;
-    if (dw_base) m64_dev_bytes += DW_ARENA_SIZE;   /* #670: the dw arena is reserved before the wall (dw_boot, right after the memory-limit patch): it is dev memory like the KBC page */
     m64_balance();
     m64_hook_slots();
     m64_sample(0);

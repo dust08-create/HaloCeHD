@@ -103,10 +103,6 @@ resolve_alloc:
     add     esp, 4
     test    eax, eax                      ; 1 = allocated: the breadcrumb
     jz      .x
-    mov     edx, [g_resolve_va]
-    mov     ecx, [g_pp + 0x10]
-    mov     eax, BC_RESOLVE
-    call    bc_add
 .x: popad
     ret
 

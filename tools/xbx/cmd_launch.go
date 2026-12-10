@@ -44,6 +44,9 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 			nowait := fs.Bool("no-wait", false, "do not wait for the new boot")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, _ []string) int {
+				if *file != "" {
+					return c.Refuse("unavailable", "--file: "+removedMsg, nil)
+				}
 				s, rc := c.Open(*bind)
 				if s == nil {
 					return rc

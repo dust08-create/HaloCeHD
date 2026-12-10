@@ -209,14 +209,6 @@ static_patch_table:
     PATCH_D32 0x188507, 0, w10_spin - (0x188506 + 5)
     PATCH     0x188559, {0x8B, 0xCE, 0xE8, 0xD0, 0xFA, 0xFF, 0xFF}, {0xE9, 0, 0, 0, 0, 0x90, 0x90}
     PATCH_D32 0x18855A, 0, w10_end - (0x188559 + 5)
-%ifdef HANGG
-    PATCH     0x188180, {0x51, 0xA1, 0x78, 0xF1, 0x18, 0x00}, {0xE9, 0, 0, 0, 0, 0x90}     ; #670: CDevice_KickOff -> dw_kick_hook (the dw GPU ring)
-    PATCH_D32 0x188181, 0, dw_kick_hook - (0x188180 + 5)
-    PATCH     0x19B603, {0x55, 0x8B, 0xEC, 0x51, 0x51}, {0xE9, 0, 0, 0, 0}                  ; #698: dsound_pool_alloc_range -> dw_pool_hook (the DSOUND pool canary check)
-    PATCH_D32 0x19B604, 0, dw_pool_hook - (0x19B603 + 5)
-    PATCH     0x19A696, {0x55, 0x8B, 0xEC, 0x53, 0xFF, 0x75, 0x10}, {0xE9, 0, 0, 0, 0, 0x90, 0x90}   ; #698: dsound_contig_alloc_zero -> dw_zalloc_hook (lists the zero-filled allocations)
-    PATCH_D32 0x19A697, 0, dw_zalloc_hook - (0x19A696 + 5)
-%endif
     ; governor collision BSP vector recursion node test -> SSE (cbsp_node; cbsp_sse 0 = stock path)
     PATCH     0x088B91, {0x8B, 0x4D, 0x04, 0x8D, 0x04, 0x52}, {0xE9, 0, 0, 0, 0, 0x90}
     PATCH_D32 0x088B92, 0, cbsp_node - (0x088B91 + 5)
@@ -475,17 +467,6 @@ static_patch_table:
     PATCH_D32 0x0BD61C, 0x031AA0 - (0x0BD61B + 5), pt_revert_hook - (0x0BD61B + 5)    ; revert (0x2E369F)
     PATCH_D32 0x0BD6A0, 0x031160 - (0x0BD69F + 5), pt_coresave_hook - (0x0BD69F + 5)  ; core_save
     PATCH_D32 0x0BD6BA, 0x031A10 - (0x0BD6B9 + 5), pt_coreload_hook - (0x0BD6B9 + 5)  ; core_load
-%ifndef TELEM
-    PATCH_D32 0x0E3992, 0x1D138D - (0x0E3991 + 5), dw_xin - (0x0E3991 + 5)            ; #682: input_update's XInputGetState -> the input log (TELEM builds log through tl_xin / telem_input)
-%endif
-%elifdef TELEM
-    PATCH_D32 0x0BD6A0, 0x031160 - (0x0BD69F + 5), dw_cs_hook - (0x0BD69F + 5)        ; core_save -> the rolling snapshot's RAM copy (#681)
-    PATCH_D32 0x0BD6BA, 0x031A10 - (0x0BD6B9 + 5), hg_coreload_hook - (0x0BD6B9 + 5)  ; core_load -> boot guard healthy mark
-%endif
-%ifdef HANGG
-    PATCH 0x0FAAA6, {0x85, 0xED, 0x0F, 0x8E, 0xA1, 0x00, 0x00, 0x00}, {0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90}   ; #682: game_time_update's tick count -> the input log's tick schedule
-    PATCH_D32 0x0FAAA7, 0, dw_tk_hook - (0x0FAAA6 + 5)
-    PATCH_D32 0x0BD802, 0x0BB5D0 - (0x0BD801 + 5), dw_thr_hook - (0x0BD801 + 5)   ; #682: the frame throttle -> the input log's frame dt (record / replay)
 %endif
     dd  0                               ; end of table
 

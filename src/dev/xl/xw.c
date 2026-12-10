@@ -5,7 +5,7 @@
  *    moves bytes between the datagram and a 1 MB ring (XW_RB blocks of XW_BS) and sets an event.
  *  - the worker (xw_sys, one system thread, own handles, bounded waits): runs one job at a time from the slot xw->j: ls, rm, df, hash, copy, rename,
  *    mkdir, put (bundle stream in), get (bundle stream out). It never touches fx_* state (fx_dbuf / fx_pb, fx_busy: fx_busy means the GAME thread is in a
- *    mod file call, it silences the crash log and stretches the hang limit, so the worker counts its own calls in xw_fio), runs below normal priority, and it
+ *    mod file call, it matters to the file layer, so the worker counts its own calls in xw_fio), runs below normal priority, and it
  *    waits (a jobend ends the wait) while Halo's core save / load or precache runs (bytes 0x2E36B5 / 0x2E36B6 / 0x2E2CE0).
  *
  * Stream (put and get, one format, a single file is a bundle of one): {record}* END.  record = 16 B {u32 'XLBF', u32 size, u16 nlen, u16 flags, u32 0}
@@ -221,7 +221,7 @@ XLF static u32 xw_op_putsync(const u8 *q, u32 n, u8 *r)
 
 /* ------------------------------------------------------------------------------------------------------------ worker half */
 XLD s32 xw_prio;                              /* KeSetPriorityThread's return: the previous priority (8 = normal) */
-XLD u32 xw_fio;                             /* the worker's own "in a file call" count: NOT fx_busy (that one means the game thread is in a mod file call: it silences the crash log and stretches the hang limit 6x) */
+XLD u32 xw_fio;                             /* the worker's own "in a file call" count: NOT fx_busy (that one means the game thread is in a mod file call) */
 XLF static void xw_busy(s32 d) { __atomic_fetch_add(&xw_fio, (u32)d, __ATOMIC_RELAXED); }
 XLF static u32 xw_crc(u32 c, const u8 *p, u32 n)
 {

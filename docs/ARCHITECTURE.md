@@ -26,7 +26,6 @@ no scheduler implementation is invented. Most legacy C is still included into
 | [frame](modules/frame.md) | simulation/render interpolation, tick work and pacing | `ip_*`, `nmx_*`, `fa_*`, `present_hook` |
 | [dev](modules/dev.md) | telemetry, profiler, recorder, diagnostics and shared overlays | `tl_*`, `prof_isr`, `fr_frame`, `burst_post` |
 | [playtest](modules/playtest.md) | tester snapshots and build identity | `pt_frame`, `pt_state_fmt` |
-| [crash](modules/crash.md) | exception context, boot guard, heartbeat watchdog | `crash_filter`, `hg_boot`, `hg_isr` |
 | [filesystem](modules/filesystem.md) | shared safe file and screenshot/report storage | `fx_*`, `sf_*` |
 | [fx](modules/fx.md) | light scissors and sky visibility | `lgt_rdraw`, `sky_probe` |
 | [hal](modules/hal.md) | typed projection, target and scissor access | `proj_*`, `rt_current`, `scis_set` |

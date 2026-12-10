@@ -26,7 +26,6 @@ typedef short s16;
 #include "helpers.h"
 #include "stock/stock.h"                 /* STK_MAP_TYPE (occ_on_tick) */
 #include "fr_state.c"
-#include "dw/dw.h"                       /* the dw arena layout and the ring feed prototypes (dev / playtest only; nothing in release) */
 #ifdef TELEM
 #define OCC_HYB                  /* culler hybrid V1 (src/dev/occ_hyb.c), dev flavours only (release / playtest: none) */
 #endif
@@ -348,19 +347,12 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_span.c"                   /* GPU span meter on registry report slots */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
-#if !defined(TELEM) && !defined(PLAYTEST)
-#include "crash_rel.c"                  /* release only (#290, D-arch-78): a kernel stop ends in the SMC cold reboot */
-#endif
-#include "fsx.c"                        /* the shared file layer, the Z: cache home, the ini and the crash / debug log writers (every flavour) */
+#include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */
 #include "ui_opts.c"                    /* the ui module: the MOD OPTIONS registry and settings (was 20_menu.asm data, #411) */
 #include "ui_inject.c"                  /* the ui module: the MOD OPTIONS tag injection at every map load (was 20_menu.asm code, #412) */
 #include "ui_menu.c"                    /* the ui module: the MOD OPTIONS menu events, the AA skip (was 20_menu.asm code, #413) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
-#if defined(TELEM) || defined(PLAYTEST)
-#include "dev/hang.c"                       /* boot guard + hang watchdog (dev flavours only) */
-#endif
 #if defined(TELEM)
-#include "dev/apic_probe.c"                 /* #599: read-only local APIC / NMI facts into globals, once (telem / study / ptagent) */
 #include "dev/devdir.c"                     /* #700: the dev root D:\h720dev, its owning folders, caps and rotation (before telem.c, burst.c and the asm telem file) */
 #include "dev/telem.c"                      /* debug builds only (-DTELEM) */
 #include "dev/camo.c"                       /* BACK+L3 active-camo test switch (#51; debug builds) */
@@ -387,17 +379,6 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 
 #if defined(TELEM) || defined(PLAYTEST)
 #include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module; before fr.c, which reads its allocation table) */
-#include "dw/dw_trace.c"                    /* #670 (#659 S1): the dw arena's trace rings (dev / playtest only; before fr.c, whose fr_enter / fr_exit feed the scope ring) */
-#include "dw/dw_arena.c"                    /* #670: the fixed 4 MB arena, its control block and the boot cost meter */
-#include "dw/dw_kpatch.c"                   /* #683 (#659 S14): the kernel patch module: every kernel write behind a signature, the originals in the arena, restored on exit (before dw_detect.c, whose arm / unhook call it) */
-#include "dw/dw_detect.c"                   /* #671 (#659 S2): the detectors armed from boot (KeBugCheck patch, exception, fatal HalReturnToFirmware, hang) */
-#include "dw/dw_pool.c"                     /* #698: the DSOUND page-pool canary (the two hooks of the boot crash at 0x19B633; dev / playtest only) */
-#include "dw/dw_fire.c"                     /* #671: the one fatal path: sealed record, quick reboot / SMC reset; the drills */
-#include "dw/dw_screen.c"                   /* #674 (#659 S5): the crash notice in the playtest overlay (before dw_boot.c, which arms it) */
-#include "dw/dw_boot.c"                   /* #671: the next boot's report, crash ids, the rotated D:\crashes folders */
-#include "dw/dw_dump.c"                     /* #673 (#659 S4): the page hash, the stash and the next boot's full RAM dump (dev builds) */
-#include "dw/dw_snap.c"                     /* #681 (#659 S12): the rolling scene snapshot on Z:, two fixed slots (the core_save hook + the per-frame drip) */
-#include "dw/dw_input.c"                    /* #682 (#659 S13): the controller input log and the dev replay (after dw_snap.c: it reads the restore state; hooked from telem_input / asm dw_xin, dw_frame, dw_snap_cs) */
 #endif
 #if defined(FLIGHTREC)
 #include "dev/fr.c"                         /* telem-only flight recorder, after subsystem statics */

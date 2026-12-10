@@ -815,10 +815,6 @@ res_request_for_map:
     inc     dword [g_res_forced]
 .set:
     mov     [g_res_pending], ebx
-    movzx   edx, word [MAP_TYPE_ADDR]
-    mov     ecx, ebx
-    mov     eax, BC_MAPLOAD
-    call    bc_add
     popad
     ret
 g_ir_flip:       db 1                     ; governor IR modes without MSAA present by flip (see res_compute)

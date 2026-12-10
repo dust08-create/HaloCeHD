@@ -42,10 +42,6 @@ loading_override_tick:
     call    OCC_loading_tick
     test    eax, eax
     jz      .x
-    mov     eax, BC_LOADING               ; the override started
-    mov     edx, 1
-    xor     ecx, ecx
-    call    bc_add
 .x: popad
     ret
 

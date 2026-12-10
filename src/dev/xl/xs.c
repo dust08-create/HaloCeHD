@@ -57,9 +57,6 @@ static const struct xs_c xs_ct[] = {
     XC("xq.queued", xq_stat[0]) XC("xq.full", xq_stat[1]) XC("xq.dupid", xq_stat[2]) XC("xq.applied", xq_stat[3]) XC("xq.pads", xq_stat[4])
     XC("xq.shots", xq_stat[5]) XC("xq.scenes", xq_stat[6]) XC("xq.maps", xq_stat[7]) XC("xq.pokes", xq_stat[8]) XC("xq.flushes", xq_stat[9])
     XC("xq.idle_n", xq_cntidle) XC("xq.busy_n", xq_cntbusy) XC("xq.busy_max", xq_busymax) XC64("xq.idle_cyc", xq_cycidle) XC64("xq.busy_cyc", xq_cycbusy)
-    XC("hg.beat", hg_beat) XC("hg.ints", hg_ints) XC("hg.fired", hg_fired) XC("hg.idle", hg_idle) XC("hg.limit", hg_limit)
-    XC("hg.seq", hg_seq) XC("hg.stage", hg_stage) XC("hg.prev", hg_prev) XC("bg.on", bg_on) XC("bg.st", bg_st)
-    XC("crash.relaunches", telem_relaunches) XC("crash.kbc_state", dw_kbc_state) XC("crash.exc_n", dw_exc_n) XC("crash.fatal_n", dw_fatal_n)
     XC("xs.pulls", xs_pulls) XC("xs.pull_cyc", xs_pcyc) XC("xs.pull_max", xs_pmax)
     XC("xs.wr_off_n", xs_wn[0]) XC("xs.wr_off_cyc", xs_wsum[0]) XC("xs.wr_off_max", xs_wmax[0])
     XC("xs.wr_on_n", xs_wn[1]) XC("xs.wr_on_cyc", xs_wsum[1]) XC("xs.wr_on_max", xs_wmax[1]) XC("xs.wr_last", xs_wlast)
@@ -88,10 +85,6 @@ static const struct xs_f xs_f_win[] = {
 };
 static const struct xs_f xs_f_ph[] = { XF(tl_ph, type, XT_U8), XF(tl_ph, seq, XT_U32), XF(tl_ph, ph, XT_U16), XF(tl_ph, pad2, XT_U16) };
 static const struct xs_f xs_f_ev[] = { XF(tl_ev, type, XT_U8), XF(tl_ev, ev, XT_U8), XF(tl_ev, a, XT_U8), XF(tl_ev, b, XT_U8), XF(tl_ev, seq, XT_U32), XF(tl_ev, v0, XT_U32), XF(tl_ev, v1, XT_U32), XF(tl_ev, text, XT_STR) };
-static const struct xs_f xs_f_boot[] = {
-    XF(bg_rec, magic, XT_U32), XF(bg_rec, state, XT_U32), XF(bg_rec, cur, XT_STR), XF(bg_rec, bad, XT_STR), XF(bg_rec, strikes, XT_U32), XF(bg_rec, stage, XT_U32),
-    XF(bg_rec, prev, XT_U32), XF(bg_rec, seq, XT_U32)
-};
 /* the profiler quantities (src/pf_q.h): one field per row that has a store in this flavour, the offset is its index x 4 in pf_us / pf_mean */
 #define XS_PFR(id, tier, kind, parent, lever) { #id, (u16)((PQ_##id < PQ_LIVE && PQ_##id) ? PQ_##id * 4u : 0xFFFFu), XT_U32, 4 },
 static const struct xs_f xs_f_pf[] = { PF_Q_LIST(XS_PFR) };
@@ -105,7 +98,6 @@ static const struct xs_s xs_tab[] = {
     { "win",   sizeof(struct tl_win),      XK_RING, TLR_WIN,   0,         xs_f_win,    (u16)(sizeof xs_f_win / sizeof xs_f_win[0]) },
     { "phase", sizeof(struct tl_ph),       XK_RING, TLR_PH,    0,         xs_f_ph,     (u16)(sizeof xs_f_ph / sizeof xs_f_ph[0]) },
     { "event", sizeof(struct tl_ev),       XK_RING, TLR_EV,    0,         xs_f_ev,     (u16)(sizeof xs_f_ev / sizeof xs_f_ev[0]) },
-    { "boot",  sizeof(struct bg_rec),      XK_SNAP, 0,         &bg_r,     xs_f_boot,   (u16)(sizeof xs_f_boot / sizeof xs_f_boot[0]) },
 };
 #define XS_N ((u32)(sizeof xs_tab / sizeof xs_tab[0]))
 

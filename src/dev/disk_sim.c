@@ -94,16 +94,14 @@ static void ds_probe(void)
  *   the head; the timer fires 0..1 clock tick late, so the head is forwarded when it is due within the 2 ms floor, early by under 2 ms (dm_sleep:
  *   the error is not carried; the next due time comes from the drive clock, not from when the forward happened). The forward calls the original
  *   handler with dk_cur = the IRP, so a re-dispatch of that same IRP from inside it (not expected) passes straight through.
- * Control: ini disk_slow=0|1|2 (off / stock / measure; read by hang.c hg_ini (bg_key) at boot, carried out by dk_tick after the arm delay), the poke dk_req = mode + 1 (xbx poke,
+ * Control: ini disk_slow=0|1|2 (off / stock / measure; read once by fsx.c fx_ini_load into fx_disk_slow, carried out by dk_tick after the arm delay), the poke dk_req = mode + 1 (xbx poke,
  *   like ds_req), PC command 19 val = mode (telem.c). Any request clears the statistics and the drive clock. The statistics are the structs dk_c
  *   (control: state, err, mode, qpc hz, start IRQL before / after, arm state, a stale hook seen at resolve) and dk_s (counters), dk_dev / dk_devn (calls per device object: Partition1, Partition0, ..),
  *   dk_log (the raw fields of the first DK_LOG requests after a clear or after the poke dk_logn = 0, DK_LOGW words each: device, irp, stack location, its first dword, length, offset lo / hi,
  *   partition start; #283: the arrival tick (low word), the IRP flags (+8), the stack location's FileObject slot (+0x18), the IRP's words at +0x44 .. +0x54 raw (the requesting thread is among them)).
  *   The first 8 words are unchanged.
- * Unhook: dk_stop (asm telem_kexec, before the quick reboot that loads another xbe; the kernel and its driver objects survive that reboot) puts
- *   both pointers back, flushes the queue (a forward needs no delay once quit is set) and waits for the thread to end (its code is in the image
- *   the next xbe overwrites). dk_restore (telem_fatal_trap's ordinary-reboot branch: the PCI reset follows, which reloads the kernel) only puts
- *   the pointers back. Kernel ordinals (nxdk xboxkrnl.exe.def): KeInitializeEvent 108, KeSetEvent 145, KeSetPriorityThread 148,
+ * Unhook: mode 0 (dk_restore) puts both pointers back. No unhook runs before a reboot: every reboot is a cold one (the SMC / PCI reset reloads the
+ *   kernel and its driver objects; the old quick-reboot launch, whose unhook was dk_stop, went in #733). Kernel ordinals (nxdk xboxkrnl.exe.def): KeInitializeEvent 108, KeSetEvent 145, KeSetPriorityThread 148,
  *   PsCreateSystemThreadEx 255 (10 arguments; SystemRoutine as Halo's own XAPI call at 0x12C1C passes it), PsTerminateSystemThread 258,
  *   KeDelayExecutionThread 99, NtClose 187, plus the ones of the probe above. */
 #pragma GCC push_options
@@ -185,7 +183,7 @@ static s32 KS dk_wrap(void *dev, void *irp)
     dk_s.svc_us += dk_us(dm_svc(&dk_cfg, &dk_ms, off, len));
     due = dm_request(&dk_cfg, &dk_ms, now, off, len);
     dk_s.n[wr]++; dk_s.bytes[wr] += len; dk_s.seq[wr] += seq; dk_s.wait_us += dk_us(due - now);
-    if (mode == 1u && dk_mode == 1u && !dk_quit) {          /* (re-checked under the lock: a request that raced dk_fail / dk_watch / dk_stop is forwarded at once, never parked behind a thread that is ending) */
+    if (mode == 1u && dk_mode == 1u && !dk_quit) {          /* (re-checked under the lock: a request that raced dk_fail / dk_watch is forwarded at once, never parked behind a thread that is ending) */
         if (dk_qn >= DK_Q) dk_s.qfull++;
         else if (!dk_qn && !dm_sleep(&dk_cfg, due, now)) dk_s.passed++;
         else {
@@ -290,7 +288,7 @@ static u32 dk_resolve(void)
     if (!k || !tl_readable(k, 0x20)) { dk_c.err = 0x20000u; return 0; }
     d = (u32 *)k;
     dk_drv = k;
-    /* a hook left by an earlier image (the kernel and its driver objects survive a quick reboot; dk_stop puts it back on a planned relaunch, but a crash
+    /* a hook left by an earlier image (the kernel and its driver objects survived a quick reboot; the old launch's dk_stop put it back on a planned relaunch, but a crash
      * path or an older build may not): the pointer is outside the kernel. The handler's address is fixed on this kernel: put it back if the prologue
      * is the one read back on the console (push ebp; mov ebp,esp; push ecx; push ecx; cmp byte [..],0), else leave the box alone. */
     if (d[5] < DK_KLO || d[5] > DK_KHI || d[6] < DK_KLO || d[6] > DK_KHI) {
@@ -329,7 +327,6 @@ static u32 dk_install(u32 m)
         dk_c.state |= 4u;
     }
     if (!(dk_c.state & 4u)) dk_setev = (dk_setev_t)kx_export(145);
-    hg_sec_hook = dk_watch;                                  /* the self-disarm runs from the clock ISR once per second */
     if (parts & 1u) {
         d = (u32 *)dk_drv;
         f = fr_lock();
@@ -359,26 +356,11 @@ static void dk_set_mode(u32 m)
     if (!m) dk_restore();
 }
 struct dkb_ctl { u32 ver, state, test, ops, err_raw, err_file, mode, rng_mib; };
-struct dkb_ctl dkb_c;                   /* (#274 bench, below; declared here for dk_stop) */
+struct dkb_ctl dkb_c;                   /* (#274 bench, below) */
 static void dkb_end(u32 state);
-/* from the asm telem_kexec (before the quick reboot): hook out, queue flushed, thread ended */
-void dk_stop(void)
-{
-    s32 to[2] = { -20000000, -1 }, dl[2] = { -50000, -1 };
-    dk_mode = 0; dk_req = 0; hg_sec_hook = 0; dk_restore();
-    if (dkb_c.state == 1u && !((dk_irql_t)kx_export(103))()) dkb_end(3u);   /* #283 (#274 review low): a bench running at the reboot gives its handles back (the scratch file is deleted on close); the hook is already out, so the close is not delayed */
-    if (!(dk_c.state & 4u) || (dk_c.state & 0x20u)) return;
-    dk_quit = 1; dk_c.state |= 0x10u;
-    /* above PASSIVE_LEVEL no wait is allowed (a KeWait there is what froze the box on 12-01), so we leave without waiting: dk_quit is set and the thread, once it runs, forwards the queue at once and ends. The caller (telem_kexec) runs at PASSIVE_LEVEL, so this is the unexpected path. */
-    if (((dk_irql_t)kx_export(103))() != 0) return;
-    dk_setev(dk_ev, 0, 0);
-    ((ds_tset_t)kx_export(149))(dk_tm, (u32)-10000, -1, 0);   /* wake it from a timer sleep */
-    ((ds_wait_t)kx_export(159))(dk_done, 0, 0, 0, to);          /* bounded at 2 s: far past the thread's 100 ms wake-up and a full queue forwarded at once; if it has still not ended we go on to the reboot rather than hang (only a stuck thread can do that, which dk_watch has reported) */
-    ((dk_delay_t)kx_export(99))(0, 0, dl);                     /* it is past the event; let it reach PsTerminateSystemThread */
-}
-/* #258 self-disarm, from hg_sec (the clock ISR, once per second, IF = 0, memory only, no kernel call): while the hook is in and the thread is up, the thread's
+/* #258 self-disarm, from dk_tick once per second (game thread; it ran from the clock ISR while the watchdog existed, #733): while the hook is in and the thread is up, the thread's
  * loop counter must move (it wakes every 100 ms); not moved for DK_WD_S seconds, or the head of the queue overdue by DK_WD_S seconds = the forwarder is dead or
- * stuck: both pointers back, mode 0. Requests parked in the queue stay parked while the thread is dead (the main watchdog then turns that into a reset like any other stall); a thread that is only slow sees dk_quit and forwards them at once. */
+ * stuck: both pointers back, mode 0. Requests parked in the queue stay parked while the thread is dead (nothing resets the console for it now); a thread that is only slow sees dk_quit and forwards them at once. */
 #define DK_WD_S 3u
 void dk_watch(void)
 {
@@ -455,7 +437,7 @@ static void dkb_tick(void)
         ds_u64 off;
         struct tl_iosb io; s32 st;
         r = dkb_r[t];
-        if (dkb_stale(dkb_gen0, dk_gen, dkb_mode0, dk_mode)) { dkb_end(4u); return; }   /* #283: a mode request, a failure or the watchdog changed the mode: these figures would mix two */
+        if (dkb_stale(dkb_gen0, dk_gen, dkb_mode0, dk_mode)) { dkb_end(4u); return; }   /* #283: a mode request, a failure or the self-disarm changed the mode: these figures would mix two */
         if (n >= ops[t]) {                                              /* the test is done: its model figures, then the next one */
             r[5] = dk_s.svc_us - dkb_s0[0]; r[6] = dk_s.added_us - dkb_s0[1]; r[7] = dk_s.n[0] + dk_s.n[1] - dkb_s0[2];
             if (++dkb_c.test >= DKB_NT) { dkb_end(2u); return; }
@@ -481,14 +463,18 @@ static void dkb_tick(void)
     }
 }
 /* once per Present, from telem_net_tick: the mode request (ini at boot, poke dk_req, PC command 19) is carried out on the game thread, but only
- * DK_ARM_S seconds after a map has loaded (the boot guard's own "up" test: Present 600 and pbc_mapgen >= 2), never at boot (arm delay). dk_c.arm: 0 idle, 1 waiting. */
+ * DK_ARM_S seconds after a map has loaded (Present 600 and pbc_mapgen >= 2), never at boot (arm delay). dk_c.arm: 0 idle, 1 waiting. */
 #define DK_ARM_S 10u
 static void dk_tick(void)
 {
     u32 r = dk_req, now;
-    if (!ap_done) ap_run();                                                    /* #599: the read-only APIC / NMI facts, once (apic_probe.c) */
     if (dkb_req || dkb_c.state == 1u) dkb_tick();                              /* #274: the bench, a slice per Present */
-    if (hg_disk_slow < 3u) { if (!r) r = dk_req = hg_disk_slow + 1u; hg_disk_slow = 3u; }   /* the ini key disk_slow, read once (hang.c hg_ini) */
+    if (fx_disk_slow < 3u) { if (!r) r = dk_req = fx_disk_slow + 1u; fx_disk_slow = 3u; }   /* the ini key disk_slow, read once (fsx.c fx_ini_load) */
+    {   /* the #258 self-disarm, once per second from here */
+        static u32 dk_wt;
+        u32 tk = *(volatile u32 *)kx_export(156);
+        if (tk - dk_wt >= 1000u) { dk_wt = tk; dk_watch(); }
+    }
     if (!r) return;
     if (r == 1u) { dk_req = 0; dk_arm_t = 0; dk_set_mode(0); return; }       /* off: at once */
     if (telem_presents < 600u || pbc_mapgen < 2u) { dk_arm_t = 0; dk_c.arm = 1; return; }

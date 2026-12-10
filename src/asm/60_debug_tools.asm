@@ -57,7 +57,7 @@ ptr_NtWriteFile:    dd 0
 ;         EBX = file attributes -> EAX = handle (0 on failure), [f_status]
 f_open:
     pushad
-    inc     dword [OCC_fx_busy]           ; a mod file call is in flight (the crash filter must not start file I/O then)
+    inc     dword [OCC_fx_busy]           ; a mod file call is in flight
     mov     [f_tmp_access], eax
     mov     [f_tmp_disp], ecx
     mov     [f_tmp_opts], edx
@@ -190,28 +190,11 @@ gpu_idle:
     pushad
     mov     ecx, D3D_DEV
     call    D3D_KICKOFF
-%ifdef PLAYTEST
-    mov     dword [g_pt_idle_to], 0       ; in the crash path (crash screenshot) give up after 0.5 s
-    rdtsc
-    mov     [g_pt_idle_t0], eax
-%endif
 .w: mov     eax, [D3D_DEV]
     mov     ecx, [D3D_DEV + 0x2304]
     xor     eax, [ecx + 0x44]
     test    eax, 0x0FFFFFFF
     jz      .x
-%ifdef PLAYTEST
-    cmp     dword [g_in_crash], 0
-    je      .wait
-    rdtsc
-    sub     eax, [g_pt_idle_t0]
-    imul    edx, [g_tsc_per_us], 500000
-    cmp     eax, edx
-    jb      .wait
-    mov     dword [g_pt_idle_to], 1
-    jmp     .x
-.wait:
-%endif
     call    D3D_WAITSTEP
     jmp     .w
 .x: popad
@@ -222,9 +205,6 @@ gpu_idle:
 ; ---------------------------------------------------------------------------
 dbg_present_tick:
     pushad
-%ifdef HANGG
-    call    OCC_hg_tick                   ; watchdog heartbeat, boot-guard healthy mark (integer C)
-%endif
     call    gov_tick                      ; frame-rate governor / CPU budget
     call    occ_pub                       ;
     call    popts_hotkey                  ; menu ADAPTIVE QUALITY / OCCLUSION apply + BACK combos (no BACK+UP)
@@ -532,10 +512,6 @@ take_screenshot:
     mov     dword [g_shot_surf], 0
     mov     dword [g_shot_tva], 0
     call    gpu_idle
-%ifdef PLAYTEST
-    cmp     dword [g_pt_idle_to], 0       ; GPU did not go idle (crash path): no screenshot
-    jne     .x
-%endif
     cmp     dword [g_shot_buf], 0
     jne     .havebuf
     push    SHOT_BUF_SIZE
@@ -736,10 +712,6 @@ take_screenshot:
     call    occ_dump_write                ; occNNNN.bin next to the shot (FULL stats)
 .counted:
     inc     dword [g_shot_count]
-    mov     eax, BC_SHOT
-    mov     edx, [g_shot_count]
-    mov     ecx, [g_shot_ok]
-    call    bc_add
 .x: mov     eax, [g_shot_tva]
     test    eax, eax
     jz      .notemp
@@ -785,10 +757,6 @@ shot_fail:
     jbe     .r
     mov     ecx, 3
 .r: mov     ebx, ecx
-    add     ecx, 0x10
-    mov     eax, BC_SHOT
-    mov     edx, [g_shot_count]
-    call    bc_add
     mov     esi, [shot_fail_txt + ebx*4 - 4]
 cap_line:                                 ; (pushad done) ESI = ascii text: the 2 s line, unless a key capture in progress keeps its own
     cmp     dword [g_cap_state], 0
@@ -1077,14 +1045,6 @@ ini_save:
     call    put_dec_a
     mov     ax, 0x0A0D
     stosw
-    mov     esi, k_debug_log              ; ini-only crash/debug log switch
-    call    str_copy
-    mov     al, '='
-    stosb
-    mov     eax, [g_debug_log]
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
     ; cpu_slow is boot-only; drop even an explicit line on save.
     mov     esi, k_dyn_test               ; ini-only dynamic-res A/B test
     call    str_copy
@@ -1157,27 +1117,12 @@ ini_load:
     pushad
     cmp     dword [ptr_NtCreateFile], 0
     je      .x
-%ifdef HANGG
-    push    smc_reset_polled              ; (hang.c, #192): the clock-ISR watchdog armed with the default limit BEFORE the first D: I/O (the mount, the ini read)
-    push    s_cr_head + 19                ; BUILD_TAG (ends at ')'): kept for hg_ini
-    push    g_bc                          ; (#594: the breadcrumb ring, kept for the hang record; hg_boot ignored its old ini argument)
-    call    OCC_hg_boot                   ; (the boot guard itself runs at the end of fx_ini_load, hg_ini: it needs the ini text; it may quick-reboot into the fallback: nothing is patched yet)
-    add     esp, 12
-%endif
     call    occ_xsave
     push    4096
     push    g_ini_buf
     call    OCC_fx_ini_load               ; (fsx.c): read <= 4095 bytes, NUL terminated, every line made safe (a missing / corrupt file = defaults)
     add     esp, 8
     call    occ_xrest
-    mov     eax, BC_DMAP                  ; breadcrumbs (crash.log / debug.log): D: state and why, ini state and open status
-    mov     edx, [OCC_fx_dmap_state]
-    mov     ecx, [OCC_fx_dmap_status]
-    call    bc_add
-    mov     eax, BC_INI
-    mov     edx, [OCC_fx_ini_state]
-    mov     ecx, [OCC_fx_ini_status]
-    call    bc_add
     ; parse lines
     mov     esi, g_ini_buf
 .line:
@@ -1283,25 +1228,6 @@ ini_extra_load:
     jmp     .n
 .ne:mov     [g_shot_custom], ax
 .no:pop     esi
-    ; debug_log=<0/1> (ini only)
-    push    esi
-    mov     edi, k_debug_log
-.c2:mov     al, [edi]
-    test    al, al
-    jz      .k2
-    cmp     al, [esi]
-    jne     .no2
-    inc     esi
-    inc     edi
-    jmp     .c2
-.k2:cmp     byte [esi], '='
-    jne     .no2
-    movzx   eax, byte [esi + 1]
-    sub     eax, '0'
-    cmp     eax, 9
-    ja      .no2
-    mov     [g_debug_log], eax
-.no2:pop    esi
 %ifdef TELEM
     ; cpu_slow=<percent> (dev-only boot override, dropped on save): 100 = off .. 400
     push    esi
@@ -1333,27 +1259,6 @@ ini_extra_load:
     ja      .not
     mov     [g_slow_pm], eax
 .not:pop    esi
-%endif
-%ifdef PLAYTEST
-    ; pt_test_crash=<0..3> (ini only, playtest builds; 64_playtest.asm pt_test_crash)
-    push    esi
-    mov     edi, k_pt_test_crash
-.cp:mov     al, [edi]
-    test    al, al
-    jz      .kp
-    cmp     al, [esi]
-    jne     .nop
-    inc     esi
-    inc     edi
-    jmp     .cp
-.kp:cmp     byte [esi], '='
-    jne     .nop
-    movzx   eax, byte [esi + 1]
-    sub     eax, '0'
-    cmp     eax, 3
-    ja      .nop
-    mov     [g_pt_test_crash], eax
-.nop:pop    esi
 %endif
     ; dyn_test=<0/1> (ini only)
     push    esi
@@ -1491,9 +1396,6 @@ k_geaa_debug:  db 'geaa_debug', 0
     FR_GUARD_BEGIN k_shot_custom
 k_shot_custom: db 'screenshot_custom', 0
     FR_GUARD_END k_shot_custom
-    FR_GUARD_BEGIN k_debug_log
-k_debug_log:   db 'debug_log', 0
-    FR_GUARD_END k_debug_log
     FR_GUARD_BEGIN k_dyn_test
 k_dyn_test:    db 'dyn_test', 0
     FR_GUARD_END k_dyn_test

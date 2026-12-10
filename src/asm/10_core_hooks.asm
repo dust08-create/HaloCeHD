@@ -27,7 +27,9 @@ kernel_init:
 %ifdef TELEM
     call    telem_boot                    ; telemetry: asm variable addresses for src/dev/telem.c
 %endif
-    call    crash_init                    ; D:\crash.log on exceptions
+%ifdef PLAYTEST
+    call    pt_boot                       ; the bug-snapshot buffers
+%endif
 
     ; Apply former static XBE edits (resolution + 128MB D3D masks)
     call    apply_static_patches
@@ -40,16 +42,6 @@ kernel_init:
 
     ; Patch memory limit signature
     call    patch_mem_limit_signature
-
-%ifdef HANGG
-    ; #670 (#659 S1): the dw arena (4 MB at 76 MB, dev / playtest only), reserved right AFTER the limit patch (D-arch-192: a cold boot refuses
-    ; anything above 64 MB before it) and before mem64's wall, the FB pool and Halo's fixed blocks. dw_boot(ini); xmm saved for the C code.
-    call    occ_xsave
-    push    g_ini_buf
-    call    OCC_dw_boot
-    add     esp, 4
-    call    occ_xrest
-%endif
 
 %ifdef FLIGHTREC
     ; mem64 = the stock 64 MB budget (ini mem64=1): the wall of upper pages, BEFORE the FB pool and Halo's
@@ -258,26 +250,6 @@ install_cold_boot_handler:
     push    eax
     push    edi
     mov     edi, [ptr_HalReturnToFirmware]
-%ifdef HANGG
-    cmp     dword [OCC_dw_kp_p4va], 0             ; #717 (S14b): the signature was found at a site after the export start (a prologue variant): the trap goes there
-    je      .p4va0
-    mov     edi, [OCC_dw_kp_p4va]
-.p4va0:
-%endif
-%ifdef TELEM
-    cmp     byte [edi], 0x68             ; already trapped (second call): keep the saved bytes
-    je      .saved
-    mov     eax, [edi]                    ; keep the original bytes for telem_kexec
-    mov     [g_hrtf_orig], eax
-    mov     ax, [edi + 4]
-    mov     [g_hrtf_orig + 4], ax
-.saved:
-    mov     dword [OCC_dw_halt_addr], halt_spin   ; #675: drill 9 (dw_fire.c) jumps here
-%endif
-%ifdef HANGG
-    cmp     dword [OCC_dw_kp_p4bad], 0            ; #683 (S14): dw_kpatch.c compared HalReturnToFirmware's prologue with its signature and it differs: no write (other kernels run without the trap)
-    jne     .skip_trap
-%endif
     pushfd
     cli
     mov     eax, cr0
@@ -291,146 +263,25 @@ install_cold_boot_handler:
     pop     eax
     mov     cr0, eax
     popfd
-%ifdef HANGG
-    call    occ_xsave                         ; #683: the arena record learns the target just written (the restore takes only a trap that goes there)
-    push    cold_boot_handler
-    call    OCC_dw_kp_p4set
-    add     esp, 4
-    call    occ_xrest
-%endif
-.skip_trap:
     pop     edi
     pop     eax
     ret
 
-%ifdef HANGG
-; #681 (#659 S12): the call to core_save_file (0x31160) in Halo's main loop (0xBD69F; stdcall (name, base), EDI = size, AL = ok). dw_snap_cs(base, size) (C, dw_snap.c) copies the
-; live state into the snapshot buffer when the rolling snapshot asked for this save and sets dw_snap_sw: then the 3.4 MB D: write is skipped (return AL = 1). Any other core_save
-; (scene save, playtest bug snapshot) has no request: stock. PLAYTEST's pt_coresave_hook calls this too (its own timing around it).
-dw_cs_hook:
-    HOOK_ENTER dw_cs_hook
-    pushfd
-    pushad
-    cld
-    push    edi                               ; size
-    push    dword [esp + 4 + 36 + 8]          ; base (ret, name, base at entry; 36 bytes of saves and the pushed size)
-    call    OCC_dw_snap_cs
-    add     esp, 8
-    popad
-    popfd
-    cmp     dword [OCC_dw_snap_sw], 0
-    je      .real
-    mov     dword [OCC_dw_snap_sw], 0
-    mov     al, 1                             ; "saved"
-    HOOK_EXIT dw_cs_hook
-    ret     8
-.real:
-    push    dword [esp + 8]                   ; base
-    push    dword [esp + 8]                   ; name
-    call    0x031160
-    HOOK_EXIT dw_cs_hook
-    ret     8
-
-%ifdef PLAYTEST
-%ifndef TELEM
-; #682 (#659 S13): the PLAYTEST-only build has no telem hook on input_update's CALL XInputGetState @0xE3991 (EBP = &handles[port], handle and state on the stack): the real read, then dwi_pad(state, 0)
-; for port 0 (dw_input.c: log the pad the game saw). Ports 1-3 and any other caller are not logged.
-dw_xin:
-    HOOK_ENTER dw_xin
-    push    dword [esp + 8]                   ; state
-    push    dword [esp + 8]                   ; handle
-    call    0x1D138D                          ; XInputGetState (stdcall, pops both)
-    test    eax, eax
-    jl      .x
-    mov     edx, ebp
-    sub     edx, 0x276A4C                     ; 4 * port (Halo's XInput handle array)
-    jnz     .x
-    pushad
-    cld
-    call    occ_xsave
-    push    dword 0                           ; port
-    push    dword [esp + 44]                  ; XINPUT_STATE * (pushad frame 32 + ret 4 + handle 4 + 4 pushed)
-    call    OCC_dwi_pad
-    add     esp, 8
-    call    occ_xrest
-    popad
-.x: HOOK_EXIT dw_xin
-    ret     8
-%endif
-%endif
-
-; #682 (#659 S13): the main loop's CALL 0xBB5D0 @0xBD801 (the frame throttle: it measures the frame dt into 0x2E3680 from wall time; input_update ran BEFORE it in the pass, so the pad hook cannot
-; set the dt). Right after it, before `input` (look / aim, 0xFA500) and game_time_update take dt * [0x2E36BE]: dwi_dt() (C, dw_input.c) logs the dt or, in replay, replaces it with the logged one.
-dw_thr_hook:
-    HOOK_ENTER dw_thr_hook
-    call    0x0BB5D0
-    pushfd
-    pushad
-    cld
-    call    occ_xsave
-    call    OCC_dwi_dt
-    call    occ_xrest
-    popad
-    popfd
-    HOOK_EXIT dw_thr_hook
-    ret
-
-; #682 (#659 S13): game_time_update (0xFA920) has just worked out how many ticks this frame runs (EBP, from the frame's wall time: the one part of the schedule that differs between two
-; runs). dwi_ticks(EBP) (C, dw_input.c) logs it while the input log records and returns the LOGGED count while a replay runs; otherwise it returns EBP. Replaces the stock
-; `test ebp,ebp / jle 0xFAB4F` (8 bytes at 0xFAAA6) and rejoins at the tick loop head 0xFAAAE. The x87 stack is not touched (C is SSE code: occ_xsave keeps xmm0-7).
-dw_tk_hook:
-    HOOK_ENTER dw_tk_hook
-    pushfd
-    pushad
-    cld
-    call    occ_xsave
-    push    ebp
-    call    OCC_dwi_ticks
-    add     esp, 4
-    call    occ_xrest
-    mov     [esp + 8], eax                    ; pushad frame: edi, esi, ebp, ...: the saved EBP is popped back as the count
-    popad
-    popfd
-    HOOK_EXIT dw_tk_hook
-    test    ebp, ebp
-    jle     near 0x0FAB4F
-    jmp     0x0FAAAE
-%endif
-
 cold_boot_handler:
     HOOK_ENTER cold_boot_handler
-%ifdef HANGG                                  ; #671: the dev flavours (playtest too, which had no trap report); OCC_dw_hrtf_trap is built in every one of them
-    ; : a kernel bugcheck reaches HalReturnToFirmware(4) with IF clear / IRQL HIGH, where the
-    ; SMBus write below never completes (silent hard lock). OCC_dw_hrtf_trap: an ordinary reboot request returns 0; a fatal context goes to the
-    ; one fatal path (dw_fire: sealed record, quick reboot or SMC reset) and does not return, or returns 1 when dw is not armed: skip the interrupt-driven SMBus write and reset at once.
-    pushfd
-    cli
-    pushad
-    cld
-    push    dword [esp + 32]                  ; EFLAGS at the trap
-    lea     eax, [esp + 4 + 36]               ; entry ESP: [0] caller's return address, [1] routine
-    push    eax
-    call    OCC_dw_hrtf_trap
-    add     esp, 8
-    mov     [esp + 28], eax                   ; -> EAX after popad
-    popad
-    popfd
-    test    eax, eax
-    jnz     .reset
-%endif
-    ; R1 (every flavour): SMC power command (SMBus 0x20 reg 2 = 1: reset) only for an ordinary reboot request
-    ; (routine 1 / 2, IF set). A fatal context (bugcheck: routine 4 or 0, IF clear) can never finish the SMBus write
-    ; (interrupt-driven): go straight to the 0xCF9 full reset, which is equally cold (CPU + MCPX reset, the kernel
-    ; is reloaded from flash; the patched memory setup cannot survive).
+    ; R1 (every flavour): SMC power command (SMBus 0x20 reg 2 = 1: reset) for an ordinary reboot request
+    ; (routine 1 / 2, IF set), then the 0xCF9 full reset (CPU + MCPX reset, the kernel is reloaded from flash; the
+    ; patched memory setup cannot survive). Any other call (a kernel stop: routine 4 or 0, IF clear) halts as stock
+    ; does (#733, D-proc-225: no crash-to-reboot).
     pushfd
     pop     eax
     test    eax, 0x200
-    jz      .reset
+    jz      .halt
     mov     eax, [esp + 4]                    ; routine
     cmp     eax, 1
     je      .smc
     cmp     eax, 2
-    jne     .reset
+    jne     .halt
 .smc:
     push    1
     push    0
@@ -442,16 +293,14 @@ cold_boot_handler:
     mov     al, 0x0E
     out     dx, al
     cli
-%ifdef HANGG
-    jmp     halt_spin                         ; #675: never hlt (only an external reset wakes a halted CPU): spin on halt_cell
-%else
     hlt
     jmp     $ - 2
-%endif
-.reset:
-    jmp     smc_reset_polled                  ; b40d: a fatal context resets through the SMC by POLLED SMBus
+.halt:
+    cli
+    hlt
+    jmp     $ - 2
 
-; b40d (every flavour): reset the box from any context (interrupts off, bugcheck): the SMC reset command
+; b40d (every flavour): reset the box from any context (interrupts off; used by PC command 5, `xbx reboot`): the SMC reset command
 ; (SMBus address 0x20 = SMC write, register 2, value 1 = reset; the same request HalWriteSMBusValue(0x20, 2, 0, 1) makes)
 ; written by POLLING the MCPX SMBus host controller at I/O 0xC000 (status +0, control +2, address +4, data +6, command +8;
 ; control 0x1A = start a byte-data write) instead of the kernel's interrupt-driven driver. Every wait is bounded; if the SMC
@@ -497,20 +346,8 @@ smc_reset_polled:
     mov     dx, 0xCF9
     mov     al, 0x0E
     out     dx, al
-%ifdef HANGG
-    jmp     halt_spin                         ; #675: no hlt (see the ordinary reboot tail)
-
-halt_cell: dd 0                               ; #675: EP-writable (xbx poke halt_cell=u32:1): ends halt_spin, which then retries the SMC reset
-halt_spin:
-    pause
-    cmp     dword [halt_cell], 0
-    je      halt_spin
-    mov     dword [halt_cell], 0
-    jmp     smc_reset_polled
-%else
 .h: hlt
     jmp     .h
-%endif
 
 ; JMP widget_scale_entry at HOOK_WIDGET (0x5D8D0), the call to
 ; widget_render_all in the frame: UI widgets get drawn in a 640x480
