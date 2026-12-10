@@ -413,7 +413,7 @@ telem_file_tick:
     call    0x0BBDC0
     popad
     TL_AT   0
-.nm:cmp     byte [OCC_telem_reboot_req], 0    ; PC cmd 5: reboot (cold reset via the cold-boot handler)
+.nm:cmp     byte [OCC_telem_reboot_req], 0    ; PC cmd 5: reboot (polled SMC reset)
     je      .nr
     jmp     smc_reset_polled                  ; (the handler's ordinary path needs the routine argument; this one resets from any context)
 .nr:cmp     byte [OCC_telem_shot_req], 0      ; PC cmd 6: screenshot
