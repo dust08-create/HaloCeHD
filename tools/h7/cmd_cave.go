@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -51,15 +52,27 @@ Example: h7 cave dev --opt O3`,
 					}
 				}
 				start := clk.Now()
-				specs := make([]*spec, len(fls))
-				for i, f := range fls {
+				var specs []*spec
+				for _, f := range fls {
+					if why := r.excluded(f, a.ownerTest, a.dbgStats); why != "" {
+						fmt.Fprintf(c.Err, "WARN: %s: skipped, %s\n", f.Name, why)
+						continue
+					}
 					sp, err := resolve(&a, r, root, f.Name, r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats))
 					if err != nil {
 						fmt.Fprintf(c.Err, "h7 cave: %s: %v\n", f.Name, err)
 						return ExitRefused
 					}
-					specs[i] = sp
+					specs = append(specs, sp)
 				}
+				if len(specs) == 0 {
+					fmt.Fprintln(c.Err, "h7 cave: nothing to check: every flavour was skipped")
+					return ExitRefused
+				}
+				pctx, stop := runContext(&a)
+				defer stop()
+				ctx, cancel := context.WithCancel(pctx) // the first failure cancels the others
+				defer cancel()
 				used := make([]int64, len(specs))
 				errs := make([]error, len(specs))
 				var wg sync.WaitGroup
@@ -67,19 +80,27 @@ Example: h7 cave dev --opt O3`,
 					wg.Add(1)
 					go func() {
 						defer wg.Done()
-						used[i], errs[i] = sp.caveFit(context.Background())
+						if used[i], errs[i] = sp.caveFit(ctx); errs[i] != nil {
+							cancel()
+						}
 					}()
 				}
 				wg.Wait()
 				code := ExitPass
 				for i, sp := range specs {
 					if errs[i] != nil {
+						if pctx.Err() != nil {
+							errs[i] = ctxCause(pctx)
+						} else if errors.Is(errs[i], context.Canceled) {
+							continue // cancelled by a sibling's failure
+						}
 						fmt.Fprintf(c.Err, "h7 cave: %s: %v\n", sp.fl.Name, errs[i])
 						code = ExitFail
 						continue
 					}
-					fmt.Fprintln(c.Out, fitLine(sp.fl.Name, sp.cave, used[i]))
-					if over := caveOver(sp.cave, used[i]); over > 0 {
+					// the room is the page-rounded section, the size compile checks the bytes against
+					fmt.Fprintln(c.Out, fitLine(sp.fl.Name, sp.caveRS(), used[i]))
+					if over := caveOver(sp.caveRS(), used[i]); over > 0 {
 						fmt.Fprintf(c.Err, "FAIL: cave overflow by %d bytes (0x%x). Fix (D-arch-13): grow cave_o2 (cave_o3 for O3) of %s in src/recipe/flavours.tsv by at least that, page aligned\n", over, over, sp.fl.Name)
 						code = ExitFail
 					}

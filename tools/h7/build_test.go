@@ -362,25 +362,89 @@ func TestCachePutGetPrune(t *testing.T) {
 	t.Setenv("H7_CACHE", t.TempDir())
 	c := openCache()
 	a := &artifacts{Xbe: []byte("x"), Map: []byte("m"), Syms: []byte("s"), Nm: nil, CaveUsed: 5, AsmUsed: 6, OccSize: 7, ImageEnd: 8, CaveRS: 9, VA: 10, Raw: 11}
-	for i, k := range []string{"k1", "k2", "k3", "k4"} {
-		c.put(k, a)
-		now := time.Now().Add(time.Duration(i) * time.Second)
-		os.Chtimes(filepath.Join(c.dir, k), now, now)
+	keys := make([]string, cacheKeep+2)
+	for i := range keys {
+		keys[i] = "k" + strconv.Itoa(i)
+		c.put(keys[i], a)
+		past := time.Now().Add(-time.Duration(len(keys)-i) * time.Minute)
+		os.Chtimes(filepath.Join(c.dir, keys[i]), past, past)
 	}
 	c.prune()
-	if c.get("k1") != nil {
-		t.Errorf("the oldest of four entries survived")
+	if c.get(keys[0]) != nil || c.get(keys[1]) != nil {
+		t.Errorf("the two oldest entries survived (keep %d)", cacheKeep)
 	}
-	g := c.get("k2")
+	g := c.get(keys[2])
 	if g == nil || string(g.Xbe) != "x" || g.Nm != nil || g.CaveUsed != 5 || g.AsmUsed != 6 || g.OccSize != 7 || g.ImageEnd != 8 || g.CaveRS != 9 || g.VA != 10 || g.Raw != 11 {
 		t.Errorf("round trip: %+v", g)
 	}
-	if c.get("k4") == nil || c.get("k3") == nil {
-		t.Errorf("the newest entries are kept")
+	if c.get(keys[len(keys)-1]) == nil {
+		t.Errorf("the newest entry is kept")
 	}
 	t.Setenv("H7_CACHE", "off")
 	if openCache() != nil {
 		t.Errorf("H7_CACHE=off still opens a cache")
+	}
+}
+
+// A damaged entry is a miss: a changed output, a changed size, an unparsable or incomplete facts file.
+func TestCacheDamagedEntryIsAMiss(t *testing.T) {
+	t.Setenv("H7_CACHE", t.TempDir())
+	c := openCache()
+	a := &artifacts{Xbe: []byte("xbe"), Map: []byte("map"), Syms: []byte("syms"), Nm: []byte("nm"), CaveUsed: 5, AsmUsed: 6, OccSize: 7, ImageEnd: 8, CaveRS: 9, VA: 10, Raw: 11}
+	c.put("k", a)
+	if c.get("k") == nil {
+		t.Fatal("fresh entry misses")
+	}
+	d := filepath.Join(c.dir, "k")
+	for name, damage := range map[string]func(){
+		"flipped byte": func() { os.WriteFile(filepath.Join(d, "xbe"), []byte("xbf"), 0o644) },
+		"truncated":    func() { os.WriteFile(filepath.Join(d, "map"), []byte("ma"), 0o644) },
+		"missing file": func() { os.Remove(filepath.Join(d, "syms")) },
+		"bad number": func() {
+			f, _ := os.ReadFile(filepath.Join(d, "facts"))
+			os.WriteFile(filepath.Join(d, "facts"), []byte(strings.Replace(string(f), "caveused 5", "caveused five", 1)), 0o644)
+		},
+		"no facts": func() { os.WriteFile(filepath.Join(d, "facts"), nil, 0o644) },
+	} {
+		os.RemoveAll(d)
+		c.put("k", a)
+		damage()
+		if c.get("k") != nil {
+			t.Errorf("%s: a damaged entry hit", name)
+		}
+	}
+	if es, _ := os.ReadDir(c.dir); len(es) != 1 {
+		t.Errorf("put left temp directories behind: %v", es)
+	}
+}
+
+// --recipe DIR must not hit the entry of another recipe: the sha of the loaded files is in the key.
+func TestRecipeSHAFollowsContent(t *testing.T) {
+	r1 := loadReal(t)
+	dir := t.TempDir()
+	for _, n := range []string{"flavours", "image", "cflags", "sources", "variants", "memory"} {
+		b, _ := os.ReadFile(filepath.Join(recipeDir(t), n+".tsv"))
+		os.WriteFile(filepath.Join(dir, n+".tsv"), b, 0o644)
+	}
+	r2, err := LoadRecipe(dir)
+	if err != nil || r2.SHA != r1.SHA || len(r1.SHA) != 64 {
+		t.Fatalf("same files, same sha: %v %q %q", err, r1.SHA, r2.SHA)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "memory.tsv"))
+	os.WriteFile(filepath.Join(dir, "memory.tsv"), append(b, []byte("# a comment\n")...), 0o644)
+	r3, err := LoadRecipe(dir)
+	if err != nil || r3.SHA == r1.SHA {
+		t.Errorf("a changed recipe file keeps the sha: %v", err)
+	}
+	mk := func(r *Recipe) string {
+		sp, err := resolve(&buildArgs{}, r, "/x", "", "t1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sp.cacheKey("tree", "stock", &toolVersions{})
+	}
+	if mk(r1) == mk(r3) {
+		t.Errorf("the cache key ignores the recipe")
 	}
 }
 
@@ -435,5 +499,31 @@ func TestCaveAndBuildAreRegistered(t *testing.T) {
 	var o, e bytes.Buffer
 	if realMain([]string{"cave", "--root", ".", "--recipe", recipeDir(t), "ptagent"}, &o, &e) != ExitRefused {
 		t.Errorf("h7 cave accepted an old flavour: %s", e.String())
+	}
+}
+
+// --all and h7 cave skip the flavours a variant excludes with a WARN on stderr, and refuse (exit 2) when nothing is left.
+func TestAllAndCaveSkipLikeEachOther(t *testing.T) {
+	t.Setenv("H7_CACHE", "off")
+	rd := recipeDir(t)
+	var o, e bytes.Buffer
+	// only release is named and owner-test needs playtest: nothing to check
+	if c := realMain([]string{"cave", "--root", ".", "--recipe", rd, "release", "--owner-test"}, &o, &e); c != ExitRefused ||
+		!strings.Contains(e.String(), "WARN: release: skipped") || !strings.Contains(e.String(), "nothing to check") {
+		t.Errorf("cave: %d %s", c, e.String())
+	}
+	o.Reset()
+	e.Reset()
+	if c := realMain([]string{"cave", "--root", ".", "--recipe", rd, "dev", "--dbg-stats"}, &o, &e); c != ExitRefused || !strings.Contains(e.String(), "WARN: dev: skipped") {
+		t.Errorf("cave dbg-stats on dev: %d %s", c, e.String())
+	}
+	r := loadReal(t)
+	sp, err := resolve(&buildArgs{}, r, "/x", "dev", "t1dev")
+	if err != nil || sp.caveRS() != sp.cave {
+		t.Errorf("caveRS %v %v", err, sp)
+	}
+	sp.cave = 0x1800
+	if sp.caveRS() != 0x2000 {
+		t.Errorf("a cave of 0x1800 is a 0x2000 section: 0x%x", sp.caveRS())
 	}
 }

@@ -36,6 +36,7 @@ type buildArgs struct {
 	imageSize       string
 	dirty, force    bool
 	noCache         bool
+	timeout         int // seconds, 0 = none
 }
 
 // spec is one resolved build: a flavour at an optimization level with its variants, tag, cave and tools.
@@ -352,6 +353,7 @@ func (sp *spec) caveFit(ctx context.Context) (used int64, err error) {
 // artifacts are the bytes of one build: what the cache keeps.
 type artifacts struct {
 	Xbe, Map, Syms, Nm []byte // Nm is nil when `nm -n` failed
+	NmFailed           bool   // that build is not cached
 	CaveUsed, AsmUsed  int64
 	OccSize, ImageEnd  int64
 	CaveRS             int64 // the section size (the cave size, page rounded)
@@ -400,6 +402,10 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	}
 	if nm, err := runTool(ctx, "", sp.tc.prog("nm"), "-n", filepath.ToSlash(filepath.Join(gdir, "occ.elf"))); err == nil {
 		a.Nm = []byte(nm)
+	} else if ctx.Err() != nil {
+		return nil, ctx.Err()
+	} else {
+		a.NmFailed = true
 	}
 	st, err := os.Stat(filepath.Join(gdir, "occ.bin"))
 	if err != nil {
@@ -455,6 +461,10 @@ func (sp *spec) snapshot(ctx context.Context) *gitState {
 		} else if !strings.HasPrefix(l, "!! ") {
 			tracked = append(tracked, l)
 		}
+	}
+	// anything ignored or untracked under src/ may change the build without changing the tree id: no cache
+	if ig, err := gitIn(ctx, sp.root, "status", "--ignored", "--porcelain", "--", "src"); err != nil || strings.TrimSpace(string(ig)) != "" {
+		g.untrackedSrc = true
 	}
 	if len(untracked) > 0 {
 		g.untrackedSrc = true
@@ -534,7 +544,9 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		if arts, err = sp.compile(ctx, stock); err != nil {
 			return err
 		}
-		if useCache {
+		if arts.NmFailed {
+			fmt.Fprintln(w, "WARN: nm failed, no .nm written")
+		} else if useCache {
 			cache.put(key, arts)
 		}
 	}
@@ -571,7 +583,7 @@ func sha256hex(b []byte) string {
 }
 
 // toolVersions are the first lines of nasm -v, gcc --version and ld --version (the manifest and the cache key).
-type toolVersions struct{ nasm, gcc, ld string }
+type toolVersions struct{ nasm, gcc, ld, bins string }
 
 var versionMemo sync.Map // *toolchain -> *toolVersions
 
@@ -590,6 +602,7 @@ func (sp *spec) toolVersions(ctx context.Context) (*toolVersions, error) {
 	if v.ld, err = sp.tc.firstLine(ctx, "ld", "--version"); err != nil {
 		return nil, err
 	}
+	v.bins = binSHA(sp.tc.prog("nasm")) + " " + binSHA(sp.tc.prog("cc")) + " " + binSHA(sp.tc.prog("ld"))
 	versionMemo.Store(sp.tc, &v)
 	return &v, nil
 }
@@ -690,3 +703,6 @@ func install(files [][]byte, finals []string) error {
 	}
 	return nil
 }
+
+// caveRS is the size of the .cave section: the cave size rounded up to a page, which is what compile checks the bytes against.
+func (sp *spec) caveRS() int64 { return alignUp(sp.cave, 0x1000) }

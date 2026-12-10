@@ -7,13 +7,28 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"sync"
+	"time"
 )
 
 // refused is a build that did not start (a bad flag or tag, a dirty tree, an output that exists): exit 2.
 type refused struct{ error }
 
+// runContext is the context of one run: cancelled by Ctrl-C (the running tools are killed and the h7-* temp
+// directories removed as the steps return) and by --timeout.
+func runContext(a *buildArgs) (context.Context, context.CancelFunc) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	if a.timeout <= 0 {
+		return ctx, stop
+	}
+	tctx, cancel := context.WithTimeout(ctx, time.Duration(a.timeout)*time.Second)
+	return tctx, func() { cancel(); stop() }
+}
+
 func buildFlags(fs *flag.FlagSet, a *buildArgs) {
+	fs.IntVar(&a.timeout, "timeout", 300, "seconds the whole run may take before the tools are killed (0 = no limit)")
 	fs.StringVar(&a.flavour, "flavour", "", "release, playtest or dev (default: release)")
 	fs.BoolVar(&a.playtest, "playtest", false, "alias of --flavour playtest (h720-build)")
 	fs.BoolVar(&a.dev, "dev", false, "alias of --flavour dev (h720-build)")
@@ -118,26 +133,46 @@ func runBuild(c *Ctx, a *buildArgs) int {
 	}
 	outs := make([]bytes.Buffer, len(plan))
 	errs := make([]error, len(plan))
+	pctx, stop := runContext(a)
+	defer stop()
+	ctx, cancel := context.WithCancel(pctx) // the first failed flavour cancels the others
+	defer cancel()
 	var wg sync.WaitGroup
+	built := 0
 	for i, p := range plan {
 		if p.sp == nil {
-			fmt.Fprintf(&outs[i], "%s: skipped, %s\n", p.name, p.skip)
+			fmt.Fprintf(c.Err, "WARN: %s: skipped, %s\n", p.name, p.skip)
 			continue
 		}
+		built++
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = p.sp.buildOne(context.Background(), a, &outs[i])
+			if errs[i] = p.sp.buildOne(ctx, a, &outs[i]); errs[i] != nil {
+				cancel()
+			}
 		}()
 	}
 	wg.Wait()
 	code := ExitPass
+	if built == 0 {
+		fmt.Fprintln(c.Err, "h7 build: nothing was built: every flavour was skipped")
+		return ExitRefused
+	}
 	for i, p := range plan {
+		if p.sp == nil {
+			continue
+		}
 		if len(plan) > 1 {
 			fmt.Fprintf(c.Out, "== %s\n", p.name)
 		}
 		io.Copy(c.Out, &outs[i])
 		if errs[i] != nil {
+			if pctx.Err() != nil {
+				errs[i] = ctxCause(pctx)
+			} else if errors.Is(errs[i], context.Canceled) {
+				continue // cancelled by a sibling's failure
+			}
 			fmt.Fprintf(c.Err, "h7 build: %s: %v\n", p.name, errs[i])
 			var rf refused
 			if errors.As(errs[i], &rf) {

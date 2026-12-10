@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -102,26 +103,27 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	objs := make([]string, len(layers))
 	var wg sync.WaitGroup
 	errs := make([]error, len(layers)+1)
-	wg.Add(1)
-	go func() {
+	// the first failure cancels the sibling compiles (their process trees are killed)
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	step := func(k int, argv []string) {
 		defer wg.Done()
-		_, errs[0] = runTool(ctx, "", cc...)
-	}()
+		if _, errs[k] = runTool(cctx, "", argv...); errs[k] != nil {
+			cancel()
+		}
+	}
+	wg.Add(1)
+	go step(0, cc)
 	for i, s := range layers {
 		stem := strings.ReplaceAll(s.Path, "/", "_")
 		objs[i] = j(stem[:len(stem)-2] + ".o")
 		cmd := append(r.layerFlags(c.tc.cc, cflags, s, c.defines, c.root), "-c", c.root+"/"+s.Path, "-o", objs[i])
 		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, errs[i+1] = runTool(ctx, "", cmd...)
-		}()
+		go step(i+1, cmd)
 	}
 	wg.Wait()
-	for _, e := range errs {
-		if e != nil {
-			return 0, e
-		}
+	if err := firstError(ctx, errs); err != nil {
+		return 0, err
 	}
 	lib := j("libhal.a")
 	os.Remove(lib)
@@ -201,3 +203,30 @@ func symsInc(off, va, size int64, nm string) string {
 }
 
 func hexs(v int64) string { return strconv.FormatInt(v, 16) }
+
+// firstError is the first real failure of a set of steps: a step that only saw its siblings' cancellation is noise.
+// When the parent context itself ended (interrupt, timeout) that is the answer.
+func firstError(ctx context.Context, errs []error) error {
+	if ctx.Err() != nil {
+		return ctxCause(ctx)
+	}
+	for _, e := range errs {
+		if e != nil && !errors.Is(e, context.Canceled) {
+			return e
+		}
+	}
+	for _, e := range errs {
+		if e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+// ctxCause names why a run's context ended.
+func ctxCause(ctx context.Context) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("timed out (--timeout): the running tools were killed")
+	}
+	return fmt.Errorf("interrupted: the running tools were killed")
+}
