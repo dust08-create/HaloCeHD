@@ -349,19 +349,30 @@ u32 m64_total_pages(u32 real) { return m64_on && m64_st[M64_BUDGET_P] < real ? m
 /* asm kernel_init after patch_mem_limit_signature: ini = the cleaned ini text, dev_img = CAVE_SIZE - the release cave (bytes).
  * Returns the FB pool size to reserve under mem64 (bytes; 0 = no pool) or 0xFFFFFFFF = mem64 off (the normal FB_POOL_HUGE). */
 static u32 m64_boot_wall(const u8 *ini, u32 dev_img);
+/* key=<digits> at a line start of the (cleaned) ini text; def when absent */
+static u32 m64_key(const u8 *b, const char *key, u32 def)
+{
+    u32 i, v;
+    while (*b) {
+        for (i = 0; key[i] && b[i] == (u8)key[i]; i++) ;
+        if (!key[i]) { for (v = 0, b += i; *b >= '0' && *b <= '9'; b++) v = v * 10u + (*b - '0'); return v; }
+        while (*b && *b++ != 0x0A) ;
+    }
+    return def;
+}
 u32 m64_boot(const u8 *ini, u32 dev_img)
 {
-    m64_count = bg_key(ini, "m64_count=", 1u);     /* the ledger hooks go in first (before the wall's own allocations, which never count) */
+    m64_count = m64_key(ini, "m64_count=", 1u);     /* the ledger hooks go in first (before the wall's own allocations, which never count) */
     if (m64_count) m64_hook_slots();
     return m64_boot_wall(ini, dev_img);
 }
 static u32 m64_boot_wall(const u8 *ini, u32 dev_img)
 {
     u32 mm[9];
-    m64_req = bg_key(ini, "mem64=", 0u);
-    m64_kb = bg_key(ini, "m64_kb=", 65536u); if (m64_kb < 16384u) m64_kb = 16384u;
-    m64_fbkb = bg_key(ini, "m64_fbkb=", 0u); if (m64_fbkb > 0xAA00u) m64_fbkb = 0xAA00u;
-    m64_probe = bg_key(ini, "m64_probe=", 600u); if (m64_probe && m64_probe < 30u) m64_probe = 30u;
+    m64_req = m64_key(ini, "mem64=", 0u);
+    m64_kb = m64_key(ini, "m64_kb=", 65536u); if (m64_kb < 16384u) m64_kb = 16384u;
+    m64_fbkb = m64_key(ini, "m64_fbkb=", 0u); if (m64_fbkb > 0xAA00u) m64_fbkb = 0xAA00u;
+    m64_probe = m64_key(ini, "m64_probe=", 600u); if (m64_probe && m64_probe < 30u) m64_probe = 30u;
     if (!m64_req) return 0xFFFFFFFFu;
     if (!m64_query(mm)) { m64_st[M64_STATE] = 3u; return 0xFFFFFFFFu; }
     m64_st[M64_TOTAL_P] = mm[1]; m64_st[M64_BOOT_AVAIL_P] = m64_st[M64_AVAIL_P] = mm[2];

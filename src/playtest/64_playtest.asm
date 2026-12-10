@@ -36,9 +36,10 @@ PT_NOTES_MAX    equ 0x400                 ; snapshot result lines (pt_finish / t
 PT_CORE_SIZE    equ 0x345000
 PT_WAIT_FRAMES  equ 600                   ; core_save request not served after this many frames -> give up
 PT_NOTICE_MS    equ 2000
-PT_CTX_EDI      equ 0x208             ; Xbox CONTEXT: Edi..SegSs (= CTX_EDI, 70_crash.asm)
 
-; Boot (crash_init): buffers + the #UD gate .
+; ---------------------------------------------------------------------------
+; Boot (kernel_init): buffers for the bug snapshots (#733: the crash-filter / #UD gate half of this is gone).
+; ---------------------------------------------------------------------------
 pt_boot:
     pushad
     push    PT_BUF_SIZE
@@ -48,131 +49,122 @@ pt_boot:
     call    OCC_dv_pool_alloc             ; dev memory, counted in dv_mem (dv_mem.c)
     mov     [g_pt_cbuf], eax
     call    occ_xsave
-    call    OCC_ss_boot                   ; the number bitmaps (the crash path must not allocate)
+    call    OCC_ss_boot                   ; the number bitmaps
     call    occ_xrest
-    mov     ecx, 198                      ; NtFlushBuffersFile (crash path: data on disk before the screenshot)
+    mov     ecx, 174                      ; MmIsAddressValid (pt_state_build hands it to the C state formatter)
     call    kexport
-    mov     [ptr_NtFlushBuffersFile], eax
-    call    pt_idt_hook
+    mov     [ptr_MmIsAddressValid], eax
     popad
     ret
+ptr_MmIsAddressValid: dd 0
 
-; ---------------------------------------------------------------------------
-; an invalid-instruction fault (#UD, vector 6) is handled by the mod's own IDT gate first.
-; The stock path (kernel trap 6 -> exception dispatch -> XAPI thread SEH frame 0x12B4B ->
-; UnhandledExceptionFilter 0x129B8 -> [0x2F9B5C] crash_filter) left no log on HW; the gate does
-; not depend on it: it builds an EXCEPTION_RECORD / CONTEXT from the trap frame, re-enables
-; interrupts if the faulting code had them (the disk driver needs them), runs crash_filter (which
-; writes the crash folder and sets g_in_crash), then jumps to the kernel's own handler with registers,
-; flags and the trap frame as at entry, so what happens next is unchanged (the XAPI filter sees
-; g_in_crash and returns). Playtest builds only.
-; Cost: none until a #UD (one IDT entry rewritten at boot).
-; ---------------------------------------------------------------------------
-pt_idt_hook:
-    HOOK_ENTER pt_idt_hook
-    pushad
-    sidt    [pt_idtr]
-    mov     ebx, [pt_idtr + 2]
-    test    ebx, ebx
-    jz      .x
-    add     ebx, 6 * 8                    ; (#UD)
-    movzx   eax, word [ebx + 6]
+; kexport: ECX = kernel ordinal -> EAX = address (0 if out of range)
+kexport:
+    push    esi
+    push    ebx
+    push    edx
+    mov     esi, KERNEL_BASE
+    mov     eax, [esi + 0x3C]
+    mov     ebx, [esi + eax + 0x78]
+    add     ebx, esi
+    sub     ecx, [ebx + 0x10]
+    xor     eax, eax
+    cmp     ecx, [ebx + 0x14]
+    jae     .x
+    mov     edx, [ebx + 0x1C]
+    add     edx, esi
+    mov     eax, [edx + ecx*4]
+    add     eax, esi
+.x: pop     edx
+    pop     ebx
+    pop     esi
+    ret
+
+; Append CR LF at EDI.
+crlf:
+    mov     ax, 0x0A0D
+    stosw
+    ret
+
+; one "name=value" pair: ESI name, EAX value (hex)
+put_kv:
+    call    str_copy
+    call    put_hex8_a
+    ret
+
+; Crash log section: current mode, MSAA, buffer count, pool and other mod
+; state as name=value pairs.
+put_mod_state:
+    mov     esi, s_pt_ms_state
+    call    str_copy
+    mov     esi, s_k_mode
+    mov     eax, [g_res_cur]
+    call    put_kv
+    mov     esi, s_k_ms
+    mov     eax, [g_cur_ms]
+    call    put_kv
+    mov     esi, s_k_seam                 ; SEAM on (1) / off (0)
+    movzx   eax, byte [OCC_g_seam_on]
+    call    put_kv
+    mov     esi, s_k_bb
+    mov     eax, [g_cur_bbcount]
+    call    put_kv
+    mov     esi, s_k_phys
+    mov     eax, [g_cur_physW]
     shl     eax, 16
-    mov     ax, [ebx]
-    test    eax, eax
-    jz      .x
-%ifdef PTAGENT                            ; (plain playtest never relaunches: its bytes stay as on main)
-    cmp     eax, pt_ud_trap               ; already ours (a relaunched image): never record ourselves
-    je      .x                            ; as the kernel's handler (pt_ud_trap would chain to itself)
-%endif
-    mov     [g_pt_ud_orig], eax
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF               ; CR0.WP off (as the PATCH table)
-    mov     cr0, eax
-    mov     eax, pt_ud_trap
-    mov     [ebx], ax                     ; offset 15..0
-    shr     eax, 16
-    mov     [ebx + 6], ax                 ; offset 31..16 (selector / type unchanged)
-    pop     eax
-    mov     cr0, eax
-    popfd
-.x: popad
-    HOOK_EXIT pt_idt_hook
+    or      eax, [g_cur_physH]
+    call    put_kv
+    mov     esi, s_k_pool
+    mov     eax, [g_fbpool_bump]
+    sub     eax, [g_fbpool_base]
+    call    put_kv
+    mov     esi, s_k_live
+    mov     eax, [g_fbpool_live]
+    call    put_kv
+    mov     esi, s_k_kern
+    mov     eax, [g_fbpool_kernel]
+    call    put_kv
+    call    crlf
+    mov     esi, s_k_resolve
+    mov     eax, [g_resolve_va]
+    call    put_kv
+    mov     esi, s_k_resolves
+    mov     eax, [g_resolve_count]
+    call    put_kv
+    mov     esi, s_k_map
+    movzx   eax, word [MAP_TYPE_ADDR]
+    call    put_kv
+    mov     esi, s_k_frame
+    mov     eax, [0x1F8C70]
+    call    put_kv
+    mov     esi, s_k_switches
+    mov     eax, [g_res_switches]
+    call    put_kv
+    mov     esi, s_k_hr
+    mov     eax, [g_res_last_hr]
+    call    put_kv
+    mov     esi, s_k_loading
+    mov     eax, [g_loading_override]
+    call    put_kv
+    call    crlf
     ret
 
-%ifdef PTAGENT
-; telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
-pt_idt_restore:
-    mov     edx, [g_pt_ud_orig]
-    test    edx, edx
-    jz      .x
-    sidt    [pt_idtr]
-    mov     ebx, [pt_idtr + 2]
-    test    ebx, ebx
-    jz      .x
-    add     ebx, 6 * 8
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-    mov     [ebx], dx
-    shr     edx, 16
-    mov     [ebx + 6], dx
-    pop     eax
-    mov     cr0, eax
-    mov     dword [g_pt_ud_orig], 0
-.x: ret
-%endif
-
-; #UD gate. Same privilege (everything runs in ring 0): no stack switch, frame = EIP CS EFLAGS.
-pt_ud_trap:
-    pushfd                                ; the flags the kernel handler must see (DF / IF as at entry)
-    cmp     dword [g_in_crash], 0
-    jne     .chain
-    pushad                                ; edi esi ebp esp' ebx edx ecx eax | flags | eip cs efl
-    cld                                   ; (the faulting code may have had DF set; the log uses stos)
-    mov     dword [pt_ud_ctx], 0x10003    ; CONTEXT_CONTROL | CONTEXT_INTEGER
-    mov     eax, [esp]
-    mov     [pt_ud_ctx + PT_CTX_EDI], eax
-    mov     eax, [esp + 4]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 4], eax        ; esi
-    mov     eax, [esp + 16]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 8], eax        ; ebx
-    mov     eax, [esp + 20]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 12], eax       ; edx
-    mov     eax, [esp + 24]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 16], eax       ; ecx
-    mov     eax, [esp + 28]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 20], eax       ; eax
-    mov     eax, [esp + 8]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 24], eax       ; ebp
-    mov     eax, [esp + 36]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 28], eax       ; eip
-    mov     [pt_ud_rec + 0x0C], eax               ; ExceptionAddress
-    mov     eax, [esp + 40]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 32], eax       ; cs
-    mov     eax, [esp + 44]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 36], eax       ; eflags
-    lea     eax, [esp + 48]
-    mov     [pt_ud_ctx + PT_CTX_EDI + 40], eax       ; esp at the fault
-    mov     eax, ss
-    mov     [pt_ud_ctx + PT_CTX_EDI + 44], eax
-    mov     dword [pt_ud_rec], 0xC000001D         ; STATUS_ILLEGAL_INSTRUCTION
-    test    dword [esp + 44], 0x200               ; faulting code had interrupts on -> on for the file I/O
-    jz      .noi
-    sti
-.noi:
-    push    pt_ud_ptrs
-    call    crash_filter                          ; stdcall
-    cli
-    popad
-.chain:
-    popfd                                 ; registers, flags and the trap frame exactly as at entry
-    jmp     [g_pt_ud_orig]
-
+s_pt_ms_state: db 'mod state:', 13, 10, 0
+s_k_mode:    db 'mode=', 0
+s_k_ms:      db ' ms=', 0
+s_k_seam:    db ' geaa=', 0
+s_k_bb:      db ' bb=', 0
+s_k_phys:    db ' physWH=', 0
+s_k_pool:    db ' pool_used=', 0
+s_k_live:    db ' live=', 0
+s_k_kern:    db ' kern_allocs=', 0
+s_k_resolve: db 'resolve_va=', 0
+s_k_resolves: db ' resolves=', 0
+s_k_map:     db ' map_type=', 0
+s_k_frame:   db ' frame=', 0
+s_k_switches: db ' switches=', 0
+s_k_hr:      db ' last_hr=', 0
+s_k_loading: db ' loading=', 0
 ; ---------------------------------------------------------------------------
 ; files: D:\bugs\<prefix>NNNN folders
 ; ---------------------------------------------------------------------------
@@ -281,18 +273,6 @@ pt_fwrite:
     popad
     ret
 
-; EAX = handle: NtFlushBuffersFile (file data + its metadata to the disk). All registers kept.
-pt_flush:
-    pushad
-    mov     ecx, [ptr_NtFlushBuffersFile]
-    test    ecx, ecx
-    jz      .x
-    push    pt_flush_iosb
-    push    eax
-    call    ecx
-.x: popad
-    ret
-
 ; take_screenshot's writes (PLAYTEST): checked, bytes summed into g_pt_shot_wr. All registers kept.
 pt_fwrite_acc:
     pushad
@@ -318,10 +298,7 @@ pt_write:
     mov     ebx, eax
     call    pt_fwrite
     xchg    eax, ebx
-    cmp     dword [g_pt_flush], 0         ; crash path: flush before closing
-    je      .nf
-    call    pt_flush
-.nf:call    f_close
+    call    f_close
     cmp     ebx, [g_pt_wlen]
     jne     .f
     popad
@@ -354,7 +331,6 @@ pt_state_build:
     add     edi, [g_pt_tmp]
     call    pt_put_settings
     call    put_mod_state
-    call    put_breadcrumbs
     sub     edi, [g_pt_sb0]               ; cap (PT_ASM_MAX is a static bound; emu_playtest measures the
     cmp     edi, PT_C_MAX + PT_ASM_MAX    ; worst case): never past it, so the notes always fit the region
     jbe     .in
@@ -437,19 +413,11 @@ pt_snapshot:
     pushad
     cmp     dword [g_pt_state], 0         ; one at a time
     jne     .x
-    cmp     dword [g_pt_test_crash], 0
-    je      .snap
-    call    pt_test_crash                 ; ini pt_test_crash: HW crash test (may not return)
-.snap:
     mov     ebx, s_empty
     call    pt_new_folder
     jc      .fail
     cmp     dword [g_pt_buf], 0
     je      .fail
-    mov     eax, BC_SNAPSHOT
-    mov     edx, [g_pt_num]
-    xor     ecx, ecx
-    call    bc_add
     mov     esi, s_pt_screen
     call    pt_file_path
     mov     [g_pt_shot_path], esi         ; take_screenshot writes screen.bmp there
@@ -819,10 +787,6 @@ pt_ckpt_hook:
     call    0x031250
     pushad
     pushfd
-    movzx   edx, al
-    xor     ecx, ecx
-    mov     eax, BC_CHECKPOINT
-    call    bc_add
     xor     eax, eax                      ; no open here (the map load opened it)
     call    pt_last_state
     popfd
@@ -835,10 +799,6 @@ pt_revert_hook:
     call    0x031AA0
     pushad
     pushfd
-    xor     edx, edx
-    xor     ecx, ecx
-    mov     eax, BC_REVERT
-    call    bc_add
     popfd
     popad
     HOOK_EXIT pt_revert_hook
@@ -864,9 +824,6 @@ pt_coresave_hook:
     movzx   ecx, byte [esp + 4 + 28]      ; AL: 1 = the whole core written (0x311D3)
     mov     [g_pt_core_ok], ecx           ; v2 = ok
     call    pt_tsc_us
-    mov     edx, eax                      ; v1 = us
-    mov     eax, BC_CORE_SAVE
-    call    bc_add
     popfd
     popad
     HOOK_EXIT pt_coresave_hook
@@ -875,13 +832,8 @@ pt_coresave_hook:
 pt_coreload_hook:
     HOOK_ENTER pt_coreload_hook
     call    0x031A10
-    inc     dword [OCC_hg_coreld]         ; a core load counts toward the boot guard's healthy mark (PLAYTEST implies HANGG)
     pushad
     pushfd
-    movzx   edx, al
-    xor     ecx, ecx
-    mov     eax, BC_CORE_LOAD
-    call    bc_add
     popfd
     popad
     HOOK_EXIT pt_coreload_hook
@@ -962,113 +914,6 @@ pt_last_state:
 .x: popad
     ret
 
-; crash_filter (PLAYTEST): EDI = end of the crash text in g_crash_buf -> D:\bugs\crash_NNNN\crash.txt
-; + state.txt. CF=1 if no folder could be made (the caller then writes D:\crash.log as before).
-pt_crash_write:
-    pushad
-    mov     dword [g_pt_flush], 1         ; crash.txt / state.txt flushed: a hang in the screenshot can't lose them
-    mov     ebx, s_pt_crashpfx
-    call    pt_new_folder
-    jc      .fail
-    mov     esi, s_pt_crash
-    call    pt_file_path
-    mov     edx, [g_crash_buf]
-    mov     ecx, edi
-    sub     ecx, edx
-    call    pt_write
-    mov     edi, [g_pt_buf]
-    test    edi, edi
-    jz      .ok
-    add     edi, PT_CRASH
-    call    pt_state_build
-    mov     esi, s_pt_state
-    call    pt_file_path
-    mov     edx, [g_pt_buf]
-    add     edx, PT_CRASH
-    mov     ecx, edi
-    sub     ecx, edx
-    call    pt_write
-.ok:mov     dword [g_pt_flush], 0
-    call    pt_crash_shot                 ; last: best effort
-    popad
-    clc
-    ret
-.fail:
-    mov     dword [g_pt_flush], 0
-    popad
-    stc
-    ret
-
-; Last-frame screenshot of a crash (design: best effort), after crash.txt and state.txt are written AND
-; flushed (NtFlushBuffersFile in pt_write, g_pt_flush), so the worst case (it hangs: a D3D call has no
-; timeout) loses nothing: the console stops after a crash anyway. Skipped when re-entering
-; the D3D device is not reasonable: fault inside D3D / D3DX (0x180E40-0x192C7C) or the kernel (>= 2 GB),
-; interrupts off at the fault (the GPU wait needs them), or a crash inside our own screenshot. The GPU
-; waits (gpu_idle) give up after 0.5 s in the crash path (60_debug_tools.asm, PLAYTEST).
-pt_crash_shot:
-    mov     eax, [g_cr_rec]
-    mov     eax, [eax + 0x0C]             ; fault address
-    cmp     eax, 0x180E40
-    jb      .k
-    cmp     eax, 0x192C7C
-    jb      .skip
-.k: cmp     eax, 0x80000000
-    jae     .skip
-    mov     eax, [g_cr_ctx]
-    test    dword [eax + PT_CTX_EDI + 36], 0x200
-    jz      .skip
-    cmp     dword [g_pt_shooting], 0
-    jne     .skip
-    mov     eax, [g_res_physW]            ; not enough free space for it: only the screenshot is skipped (the text is written)
-    imul    eax, [g_res_physH]
-    shl     eax, 2
-    add     eax, 0x1000
-    call    occ_xsave
-    push    0x04000000                    ; The 64 MiB floor (O3) also applies to crash screenshots
-    push    eax
-    call    OCC_ss_space
-    add     esp, 8
-    call    occ_xrest
-    test    eax, eax
-    jz      .skip
-    mov     dword [g_pt_shooting], 1
-    mov     esi, s_pt_screen
-    call    pt_file_path
-    mov     [g_pt_shot_path], esi
-    mov     dword [g_shot_ok], 0
-    call    take_screenshot
-    mov     dword [g_pt_shot_path], 0
-    mov     dword [g_pt_shooting], 0
-    ret
-.skip:
-    inc     dword [g_pt_crshot_skip]
-    ret
-
-; ini pt_test_crash=N (ini only; HW checklist 3 + probe): the snapshot button crashes on purpose.
-;   1 access violation (read [4]), 2 ud2 (#UD), 3 the instruction: movd xmm0,eax (SSE2). A Pentium III
-;   either raises #UD for it or (prefix 66 ignored) runs it as MMX movd mm0,eax: then it returns, emms
-;   restores the x87 tags and event TEST_CRASH 3/0 ('no fault') goes into the snapshot that follows.
-pt_test_crash:
-    mov     eax, [g_pt_test_crash]
-    cmp     eax, 1
-    jne     .t2
-    mov     eax, [dword 4]
-.t2:cmp     eax, 2
-    jne     .t3
-    ud2
-.t3:cmp     eax, 3
-    jne     .r
-    movups  [pt_xmm0], xmm0
-    mov     eax, 0x3F800000
-    db      0x66, 0x0F, 0x6E, 0xC0        ; the SSE2 movd above, as raw bytes on purpose (check_isa skips it)
-    emms
-    movups  xmm0, [pt_xmm0]
-    mov     eax, BC_TESTCRASH
-    mov     edx, 3
-    xor     ecx, ecx
-    call    bc_add
-.r: ret
-
 ALIGN 4
 g_pt_state:     dd 0                      ; 0 idle, 1 waiting for Halo's core_save, 2 copying core.bin
 g_pt_next:      dd 0                      ; next folder number (from the scan of D:\bugs, wraps at 9999)
@@ -1095,8 +940,6 @@ g_pt_shotok:    dd 0                      ; g_shot_ok of the snapshot's screensh
 g_pt_shot_path: dd 0                      ; take_screenshot: write here instead of D:\screenshots
 g_pt_nuntil:    dd 0                      ; notice shown while KeTickCount < this
 g_pt_ovl:       dd 0
-g_pt_test_crash: dd 0                     ; ini pt_test_crash
-g_pt_ud_orig:   dd 0                      ; kernel's #UD handler
 g_pt_written:   dd 0                      ; core.bin bytes actually written into the folder
 g_pt_cpfail:    dd 0                      ; a core.bin write came back short
 g_pt_core_ok:   dd 0                      ; Halo's core_save result (AL)
@@ -1104,7 +947,6 @@ g_pt_wfail:     dd 0                      ; pt_write failures (state.txt)
 g_pt_shot_wr:   dd 0                      ; screen.bmp bytes written / expected
 g_pt_shot_exp:  dd 0
 g_pt_shooting:  dd 0
-g_pt_crshot_skip: dd 0
 g_pt_sb0:       dd 0
 g_pt_capped:    dd 0
 g_pt_t1:        dd 0
@@ -1112,13 +954,10 @@ g_pt_ls_h:      dd 0                      ; last_state.txt (asynchronous handle,
 g_pt_ls_us:     dd 0                      ; worst time inside its NtWriteFile (us)
 g_pt_ls_skip:   dd 0
 g_pt_ls_fail:   dd 0
-g_pt_idle_t0:   dd 0
-g_pt_flush:     dd 0                      ; pt_write flushes before closing (crash path)
 ptr_NtFlushBuffersFile: dd 0              ; kernel ordinal 198
     FR_GUARD_BEGIN pt_flush_iosb
 pt_flush_iosb:  dd 0, 0
     FR_GUARD_END pt_flush_iosb
-g_pt_idle_to:   dd 0                      ; gpu_idle gave up (crash path)
     FR_GUARD_BEGIN pt_ls_iosb
 pt_ls_iosb:     dd 0, 0
     FR_GUARD_END pt_ls_iosb
@@ -1128,23 +967,6 @@ pt_ls_off:      dd 0, 0
 pt_asm_max_v:   dd PT_ASM_MAX             ; (tests)
 pt_c_max_v:     dd PT_C_MAX
 g_pt_loading:   db 0                      ; copy of g_loading_seen before loading_override_present clears it
-ALIGN 4
-pt_idtr:        dw 0
-                dd 0
-ALIGN 4
-    FR_GUARD_BEGIN pt_ud_ptrs
-pt_ud_ptrs:     dd pt_ud_rec, pt_ud_ctx
-    FR_GUARD_END pt_ud_ptrs
-    FR_GUARD_BEGIN pt_ud_rec
-pt_ud_rec:      times 0x50 db 0
-    FR_GUARD_END pt_ud_rec
-    FR_GUARD_BEGIN pt_ud_ctx
-pt_ud_ctx:      times 0x240 db 0
-    FR_GUARD_END pt_ud_ctx
-ALIGN 16
-    FR_GUARD_BEGIN pt_xmm0
-pt_xmm0:        times 16 db 0
-    FR_GUARD_END pt_xmm0
     FR_GUARD_BEGIN pt_tag_bounds
 pt_tag_bounds:   dw 452, 12, 476, 632     ; build tag (y0, x0, y1, x1), 640x480 UI space
     FR_GUARD_END pt_tag_bounds
@@ -1153,10 +975,8 @@ pt_tag_bounds_w: dw 610, 16, 636, 985     ; 1138x640 layout
     FR_GUARD_END pt_tag_bounds_w
 s_empty:        db 0
 s_pt_bugs:      db '\??\D:\bugs', 0
-s_pt_crashpfx:  db 'crash_', 0
 s_pt_screen:    db 'screen.bmp', 0
 s_pt_state:     db 'state.txt', 0
-s_pt_crash:     db 'crash.txt', 0
 s_pt_core:      db 'core.bin', 0
 s_pt_last:      db '\??\D:\bugs\last_state.txt', 0
 s_core_src:     db '\??\D:\core\core.bin', 0
@@ -1193,9 +1013,6 @@ s_pt_n_full:    db 'FAILED: DISK FULL', 0
 s_pt_n_limit:   db 'FAILED: FOLDER LIMIT', 0
 s_pt_n_savingd: db ' SAVING... (OLDEST DELETED)', 0
 s_pt_n_savedd:  db ' SAVED (OLDEST DELETED)', 0
-    FR_GUARD_BEGIN k_pt_test_crash
-k_pt_test_crash: db 'pt_test_crash', 0
-    FR_GUARD_END k_pt_test_crash
 ALIGN 2
 %ifdef PTAGENT
     FR_GUARD_BEGIN g_pt_tagtext

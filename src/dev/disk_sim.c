@@ -94,7 +94,7 @@ static void ds_probe(void)
  *   the head; the timer fires 0..1 clock tick late, so the head is forwarded when it is due within the 2 ms floor, early by under 2 ms (dm_sleep:
  *   the error is not carried; the next due time comes from the drive clock, not from when the forward happened). The forward calls the original
  *   handler with dk_cur = the IRP, so a re-dispatch of that same IRP from inside it (not expected) passes straight through.
- * Control: ini disk_slow=0|1|2 (off / stock / measure; read by hang.c hg_ini (bg_key) at boot, carried out by dk_tick after the arm delay), the poke dk_req = mode + 1 (xbx poke,
+ * Control: the poke dk_req = mode + 1 (xbx poke,
  *   like ds_req), PC command 19 val = mode (telem.c). Any request clears the statistics and the drive clock. The statistics are the structs dk_c
  *   (control: state, err, mode, qpc hz, start IRQL before / after, arm state, a stale hook seen at resolve) and dk_s (counters), dk_dev / dk_devn (calls per device object: Partition1, Partition0, ..),
  *   dk_log (the raw fields of the first DK_LOG requests after a clear or after the poke dk_logn = 0, DK_LOGW words each: device, irp, stack location, its first dword, length, offset lo / hi,
@@ -329,7 +329,6 @@ static u32 dk_install(u32 m)
         dk_c.state |= 4u;
     }
     if (!(dk_c.state & 4u)) dk_setev = (dk_setev_t)kx_export(145);
-    hg_sec_hook = dk_watch;                                  /* the self-disarm runs from the clock ISR once per second */
     if (parts & 1u) {
         d = (u32 *)dk_drv;
         f = fr_lock();
@@ -365,7 +364,7 @@ static void dkb_end(u32 state);
 void dk_stop(void)
 {
     s32 to[2] = { -20000000, -1 }, dl[2] = { -50000, -1 };
-    dk_mode = 0; dk_req = 0; hg_sec_hook = 0; dk_restore();
+    dk_mode = 0; dk_req = 0; dk_restore();
     if (dkb_c.state == 1u && !((dk_irql_t)kx_export(103))()) dkb_end(3u);   /* #283 (#274 review low): a bench running at the reboot gives its handles back (the scratch file is deleted on close); the hook is already out, so the close is not delayed */
     if (!(dk_c.state & 4u) || (dk_c.state & 0x20u)) return;
     dk_quit = 1; dk_c.state |= 0x10u;
@@ -488,7 +487,11 @@ static void dk_tick(void)
     u32 r = dk_req, now;
     if (!ap_done) ap_run();                                                    /* #599: the read-only APIC / NMI facts, once (apic_probe.c) */
     if (dkb_req || dkb_c.state == 1u) dkb_tick();                              /* #274: the bench, a slice per Present */
-    if (hg_disk_slow < 3u) { if (!r) r = dk_req = hg_disk_slow + 1u; hg_disk_slow = 3u; }   /* the ini key disk_slow, read once (hang.c hg_ini) */
+    {   /* the #258 self-disarm, once per second from here (it ran from the clock ISR while the watchdog existed) */
+        static u32 dk_wt;
+        u32 tk = *(volatile u32 *)kx_export(156);
+        if (tk - dk_wt >= 1000u) { dk_wt = tk; dk_watch(); }
+    }
     if (!r) return;
     if (r == 1u) { dk_req = 0; dk_arm_t = 0; dk_set_mode(0); return; }       /* off: at once */
     if (telem_presents < 600u || pbc_mapgen < 2u) { dk_arm_t = 0; dk_c.arm = 1; return; }

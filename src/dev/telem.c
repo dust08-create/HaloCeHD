@@ -121,7 +121,6 @@ struct tl_src {
     u32 *cpu_last;                        /* last frame busy, burn, L2 misses, bus-outstanding (TSC / counts); u8 pts at +17 */
     u32 *slow_mode, *memcyc;              /* burn model bits, cycles per L2 miss */
     u32 *cost_last;                       /* telemetry's own CPU in the last frame (TSC) */
-    u8 **crash_buf;                       /* reuse the allocated asm crash buffer on relaunch */
 } tl_src;
 
 /* ---- state (asm reads telem_on, telem_flush_*, telem_stat) ---- */
@@ -138,11 +137,6 @@ u8  telem_pc_mac[8];                      /* its MAC (ethernet source) */
 u8  telem_pc_mac_ok;
 u32 telem_tx_uni, telem_tx_bc;            /* datagrams sent unicast to the PC / broadcast (tl_ipout) */
 u8  telem_reboot_req, telem_shot_req;     /* PC cmd 5 / 6 -> asm telem_file_tick: cold reboot (-> dashboard) / screenshot */
-u8  telem_autorecover = 1;                /* PC cmd 15: relaunch ourselves after a crash (telem_relaunch_arm) */
-u32 telem_kexec_addr;                     /* asm telem_boot: telem_kexec (restores HalReturnToFirmware, quick reboot) */
-u32 telem_relaunches;
-u32 telem_relaunch_arm(void);
-static u8 tl_crash_test;
 /* governor (GPU occluder study): CPU read speed of a 72 KB region (cmd 17 = its VA): [0] plain MOVQ cold, [1] again (warm if
  * cacheable), [2] with PREFETCHNTA 256 B ahead (cold for a WC / UC region), [3] = region bytes, [4] runs. TSC cycles. */
 u32 telem_mbench_va, telem_mbench[5];
@@ -160,7 +154,6 @@ static u32 tl_mb_read(const u8 *p, u32 n, u32 pf)
 }
 u8  telem_apply_req;                      /* PC cmd 14: re-apply the mod settings (poked set_* bytes) -> res_request_for_map */
 u32 telem_applied;                        /* times applied (the PC waits on it) */
-u8  telem_launch_req;                     /* LaunchDataPage ready -> asm restores HalReturnToFirmware, quick reboot */
 u8  telem_map_go;                         /* asm calls map_name(telem_map_req) on the game thread */
 char telem_map_req[64];
 u32 telem_presents;                       /* telem_net_tick calls (every Present: menus, loads, game) */
@@ -175,11 +168,7 @@ u32 telem_presents;                       /* telem_net_tick calls (every Present
 #define TW_RX     0x100u                  /* | kind: handling one PC datagram (TW_RX | 'Z' = a directory listing ...) */
 #define TW_SEAM   4u
 #define TW_BURST  5u
-#define TW_HANG   0xDEADu                 /* the deliberate hang (cmd 18) */
 u32 telem_where, telem_where_p, telem_rxlog[8][4], telem_rxlog_i;
-u8 telem_hang_req;                        /* the old PC cmd 18 (global: xbx sets it by symbol) */
-u32 telem_bugcheck_req;                   /* T1 : poke 'BUGC' = KeBugCheckEx, 'IRQL' = bad read at DISPATCH (next Present) */
-u32 telem_fatal_n;                        /* cold_boot_handler calls seen in a fatal context (emu tests read it) */
 static void tl_at(u32 w) { telem_where = w; telem_where_p = telem_presents; }
 u8  telem_rec_on, telem_play_on;          /* symbol pokes (xbx poke; the old PC commands 8 / 9 went in #634 S9) (the BACK+LEFT / BACK+RIGHT pad toggles went in , the last pad combos in 077) */
 u32 telem_rec_n, telem_play_idx, telem_play_n, telem_rec_no = 0xFFFFFFFFu, telem_rec_err;
@@ -308,8 +297,7 @@ static void tl_socket_open(void)
 
 /* PC -> console packets on UDP 7720: 'HTLM' + kind. H hello, P ping -> the console replies 'HTLM' 'p' + telem_stat (xbx link probe).
  * #634: nothing else is read from this port any more; the commands are xl ops (src/dev/xl, UDP 7721). The control words they used to set
- * (telem_on, telem_hang_req, dk_req, tl_crash_test, telem_mbench_va, telem_autorecover ...) stay pokeable by symbol (xbx poke). */
-static void tl_launch_prep(const char *name);
+ * (telem_on, dk_req, telem_mbench_va ...) stay pokeable by symbol (xbx poke). */
 extern u32 dk_req;                         /* disk_sim.c (#258): the slow-disk mode request, mode + 1 */
 static void tl_pong(struct ws_sockaddr_in *to);
 static u32 tl_readable(u32 addr, u32 len);
@@ -399,15 +387,6 @@ typedef s32 (KS *k_close_t)(void *);
 
 u32 telem_up_got, telem_up_size;          /* the pong still carries them (always 0 since #634: the 'U' upload is gone, xw.c puts files) */
 
-/* ---- kexec. XLaunchNewImage's recipe: LaunchDataPage (kernel variable, ordinal 164) = a persistent
- * contiguous page {u32 type 0xFFFFFFFF, u32 title 0, char path[520] "<dir of this xbe>;<name>", ...}, then
- * HalReturnToFirmware(2 = quick reboot): the kernel boots that xbe instead of the dashboard. The asm side
- * (telem_file_tick) restores HalReturnToFirmware's first bytes (the mod's cold-boot trap) and makes the call. */
-static void tl_launch_prep(const char *name)
-{
-    u8 **ldp = (u8 **)kx_export(164), *p = fx_ldp(*ldp, 0, name);  /* LaunchDataPage; fsx.c builds "<dir of this xbe>;<name>" */
-    if (p) { *ldp = p; telem_launch_req = 1; }
-}
 
 
 /* ---- INPUT RECORD / PLAYBACK (controller port 1) -------------------------------------------------
@@ -601,29 +580,21 @@ static u32 tl_scene_copy(const char *src, const char *tmp, const char *dst, u32 
     if (!st) *val = total;
     return st;
 }
-/* the copy of PC 'F' (and of the xl frame queue, #631): mode 'L' / 'S' / 'G', the name nm (already checked), the status (see above) and its value / via */
+/* the copy of PC 'F' (and of the xl frame queue, #631): mode 'L' / 'S', the name nm (already checked), the status (see above) and its value / via */
 static u32 tl_scene_do(u32 mode, const char *nm, u32 *valp, u32 *viap, u32 st)
 {
     char sc[64], src[64], tmp[64], dst[64]; u32 val = 0, via = 0;
     if (!st && (*(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6)) st = 2;               /* core_save / core_load pending */
     if (!st && !tl_scbuf) { tl_scbuf = EXALLOC(TL_UPBUF); if (!tl_scbuf) st = 8; }
     if (!st) {
-        hg_hold++;                                                                     /* the copy stalls the frame (watchdog: long limit) */
         str_cat(sc, str_cat(sc, 0, "\\??\\D:\\h720dev\\scenes\\"), nm);               /* \??\D:\h720dev\scenes\<name> (#700: the owning folder; was D:\scene_<name>) */
         if (mode == 'S') { u32 rs = dd_room("scenes", 0, DD_HARD_SCENES, TL_CORE_SIZE); if (rs) { st = rs; val = 0; } }   /* the folder exists, is under its stop and the volume keeps its floor */
-        if (mode == 'G') {                                                             /* promote: D:\<name> -> D:\good.xbe (the boot-guard fallback) */
-            void *hs = 0; s32 r;
-            str_cat(src, str_cat(src, 0, "\\??\\D:\\"), nm);
-            r = tl_fopen(src, &hs, 0x00110000u, 1);
-            if (r < 0) { st = 3; val = (u32)r; }
-            else { r = tl_rename_over(hs, "\\??\\D:\\good.xbe", &via); ((k_close_t)kx_export(187))(hs); if (r < 0) { st = 7; val = (u32)r; } }
-        } else if (mode == 'L') {
+        if (mode == 'L') {
             str_cat(src, str_cat(src, 0, sc), ".bin"); str_cat(tmp, 0, "\\??\\D:\\core\\core.tmp"); str_cat(dst, 0, "\\??\\D:\\core\\core.bin");
         } else {
             str_cat(src, 0, "\\??\\D:\\core\\core.bin"); str_cat(tmp, str_cat(tmp, 0, sc), ".tmp"); str_cat(dst, str_cat(dst, 0, sc), ".bin");
         }
-        if (mode != 'G' && !st) st = tl_scene_copy(src, tmp, dst, mode == 'L', &val, &via);
-        hg_hold--;
+        if (!st) st = tl_scene_copy(src, tmp, dst, mode == 'L', &val, &via);
     }
     *valp = val; *viap = via;
     return st;
@@ -647,334 +618,6 @@ static void tl_pong(struct ws_sockaddr_in *to)
     *(u32 *)(rep + 109) = telem_rec_n; *(u32 *)(rep + 113) = telem_play_idx; *(u32 *)(rep + 117) = telem_play_n;
     *(u32 *)(rep + 121) = tl_ticks(); *(u32 *)(rep + 125) = telem_rec_err;
     tl_send(rep, sizeof rep, to);
-}
-
-
-/* ---- : FATAL TRAP REPORT. Every flavour traps HalReturnToFirmware (10_core_hooks.asm cold_boot_handler:
- * SMBus LED, then PCI reset). A kernel bugcheck ends in HalReturnToFirmware(HalFatalErrorRebootRoutine) with interrupts off /
- * IRQL HIGH, where the SMBus write can never complete: a silent hard lock with the last image on screen (the signature).
- * In telem the trap now calls this first: in a fatal context (routine not 1 / 2, IF clear or IRQL >= DISPATCH) it writes a text
- * report to D:\crash.log (the push to the PC as a 'K' packet went in #634 S9; `xbx crash pull` reads it) and returns 1 = skip the SMBus write, so the asm does
- * the PCI reset at once (cold boot to the dashboard instead of a lock). Nothing here raises IRQL, waits, allocates or uses
- * SSE / MMX (CR0.TS / the FPU state are unknown in a bugcheck); the TX queue is drained by calling XNet's TX DPC directly. */
-/* #261 (#166 slice 3): this block (the bugcheck record, the KeBugCheckEx / KeBugCheck patch, the fatal trap report) is in EVERY telem-set build
- * (telem, study, ptagent), not only the flight-recorder ones: without it a kernel stop in ptagent halted the CPU with IF=0, where the clock-ISR watchdog
- * cannot run (12-01 hard lock, #258). The few flight-recorder inputs it reads have inert stand-ins below. */
-#ifndef FLIGHTREC
-volatile u32 fr_current, fr_depth, fr_ring_i, fr_ids[16];
-u32 fr_game_ticks;
-static void *fr_kimport(u32 ordinal) { void *p = kx_export(ordinal); return (u32)p == 0x80010000u ? 0 : p; }   /* (fr.c's range-checked resolver is FLIGHTREC only; the ordinals used here, 95 96 166 181, are in range; an absent export has RVA 0) */
-#endif
-#pragma GCC push_options
-#pragma GCC target("no-sse,no-mmx")
-#pragma GCC optimize("no-tree-vectorize")
-#ifdef FLIGHTREC
-extern volatile u32 fr_current, fr_depth, fr_ring_i, fr_ids[16];
-extern u32 fr_game_ticks;
-static void *fr_kimport(u32 ordinal);   /* fr.c: range / absent-export checked */
-#endif
-static u8 tl_fatal_buf[3584];
-static u32 tl_fhex(u8 *d, u32 cap, u32 k, const char *tag, u32 v)
-{
-    u32 i;
-    while (*tag && k < cap - 10u) d[k++] = (u8)*tag++;
-    if (k >= cap - 10u) return k;
-    for (i = 0; i < 8u; i++) { u32 x = (v >> (28u - 4u * i)) & 15u; d[k++] = (u8)(x < 10u ? '0' + x : 'a' + x - 10u); }
-    return k;
-}
-static u32 tl_fstr(u8 *d, u32 cap, u32 k, const char *s) { while (*s && k < cap - 2u) d[k++] = (u8)*s++; return k; }
-/* bounds shared by text, binary capture and the CONTEXT search. No p4 dereference.
- * Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4]. */
-static u32 tl_stack_lim(const u32 *sp, u32 lim, u32 *base)
-{
-    u32 i, a = (u32)sp; k_valid_t valid = (k_valid_t)kx_export(174);
-    __asm__ volatile("movl %%fs:4, %0" : "=r"(*base));
-    if (!valid || (a & 3u) || !a || a > 0xFFFFFFFFu - 4u * lim) return 0;
-    if (*base > a && *base - a < 0x100000u && (*base - a) / 4u < lim) lim = (*base - a) / 4u;
-    for (i = 0; i < lim; i++) if ((!i || !((a + 4u * i) & 0xFFFu)) && !valid((void *)(sp + i))) return i;
-    return lim;
-}
-/* 256-byte binary prefix, covered by the existing persistent length/CRC. tools/crashlog.py renders it.
- * 0..15 magic; u32[4..11] recorder sp/base/readable words, candidate address/flags/count, saved-stack sp/count;
- * [12..23] EDI..SS (@ Xbox CONTEXT +0x208); [24..39] recorder stack; [40..55] saved-ESP stack; remainder zero.
- * Search at most 256 validated dwords for a plausible Xbox CONTEXT. It remains a candidate, never an unwind. */
-#define TL_CAPTURE 256u
-static void tl_fcapture(u8 *d, const u32 *sp, u32 nsp)
-{
-    u32 *b = (u32 *)d, i, j, base, lim = tl_stack_lim(sp, nsp, &base);
-    for (i = 0; i < TL_CAPTURE; i++) d[i] = 0;
-    tl_copy(d, (const u8 *)"BUG040 CAPTURE1\n", 16u);
-    b[4] = (u32)sp; b[5] = base; b[6] = lim;
-    for (i = 0; i < lim && i < 16u; i++) b[24 + i] = sp[i];
-    for (i = 0; i + 0x238u / 4u <= lim; i++) {
-        const u32 *c = sp + i;
-        if ((c[0] & 0xFFFFFFC3u) != 0x00010003u || c[0x228u / 4u] != 8u || c[0x234u / 4u] != 0x10u
-            || !(c[0x22Cu / 4u] & 2u)) continue;
-        b[9]++;
-        if (b[7]) continue;
-        b[7] = (u32)c; b[8] = c[0];
-        for (j = 0; j < 12u; j++) b[12 + j] = c[0x208u / 4u + j];
-    }
-    if (b[7]) {
-        const u32 *saved = (const u32 *)b[22];
-        b[10] = (u32)saved; b[11] = tl_stack_lim(saved, 16u, &base);
-        for (i = 0; i < b[11]; i++) b[40 + i] = saved[i];
-    }
-}
-/* The text follows the reserved binary prefix. Common report: title + tag, the caller's values (vals[0..nv), names in vn, ' '-separated), IRQL, CR0, CR2, the telem /
- * flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap). */
-static u32 tl_freport(u8 *d, u32 cap, const char *title, const char *vn, const u32 *vals, u32 nv, const u32 *sp, u32 nsp, u32 eflags)
-{
-    u32 k = 0, i, irql, cr0, cr2; char nm[16];
-    irql = ((u8 (*)(void))kx_export(103))();                               /* KeGetCurrentIrql */
-    __asm__ volatile("movl %%cr0, %0; movl %%cr2, %1" : "=r"(cr0), "=r"(cr2));
-    k = tl_fstr(d, cap, k, title); k = tl_fstr(d, cap, k, " build ");
-    if (tl_src.tag) for (i = 0; i < 23u && tl_src.tag[i] && k < cap - 2u; i++) d[k++] = (u8)tl_src.tag[i];
-    for (i = 0; i < nv; i++) {                                          /* names: "a b c" */
-        u32 j = 0; nm[j++] = ' ';
-        while (*vn == ' ') vn++;
-        while (*vn && *vn != ' ' && j < 13u) nm[j++] = *vn++;
-        nm[j++] = '='; nm[j] = 0;
-        k = tl_fhex(d, cap, k, nm, vals[i]);
-    }
-    k = tl_fhex(d, cap, k, " eflags=", eflags); k = tl_fhex(d, cap, k, " irql=", irql);
-    k = tl_fhex(d, cap, k, " cr0=", cr0); k = tl_fhex(d, cap, k, " cr2=", cr2);
-    k = tl_fhex(d, cap, k, "\npresents=", telem_presents); k = tl_fhex(d, cap, k, " ticks=", fr_game_ticks);
-    k = tl_fhex(d, cap, k, " where=", telem_where); k = tl_fhex(d, cap, k, " where_p=", telem_where_p);
-    k = tl_fhex(d, cap, k, " tx_raw=", telem_tx_raw); k = tl_fhex(d, cap, k, " tx_drop=", telem_tx_drop);
-    k = tl_fhex(d, cap, k, "\nfr current=", fr_current); k = tl_fhex(d, cap, k, " depth=", fr_depth); k = tl_fhex(d, cap, k, " ring_i=", fr_ring_i);
-    k = tl_fstr(d, cap, k, " ring:");
-    for (i = 0; i < 16u; i++) k = tl_fhex(d, cap, k, " ", fr_ids[(fr_ring_i + i) & 15u]);   /* oldest -> newest */
-    {   /* Hardware: (first caught lock): D3D's PGRAPH error DPC int3 (bugcheck 0x1E, 0x80000003). The NV2A error registers name the
-         * failing method / data / class: PGRAPH INTR, NSOURCE, TRAPPED_ADDR (channel / subchannel / method), TRAPPED_DATA lo / hi,
-         * CTX_SWITCH1 (class), the 0x401A88 D3D reads, PFIFO INTR / CACHE1 PUT / GET / DMA PUT / GET. MMIO reads only (any IRQL). */
-        static const u16 gr[] = { 0x0100, 0x0108, 0x0704, 0x0708, 0x070C, 0x014C, 0x1A88, 0x0720 };
-        static const u16 ff[] = { 0x2100, 0x3210, 0x3270, 0x3240, 0x3244, 0x2400, 0x2410, 0x2420 };   /* #280: + RUNOUT status / put / get (INTR bit 4 is never acked by D3D's PFIFO service: the DPC then loops) */
-        volatile u32 *nv = (volatile u32 *)0xFD000000u;
-        k = tl_fstr(d, cap, k, "\nnv2a pgraph");
-        for (i = 0; i < sizeof gr / sizeof gr[0]; i++) k = tl_fhex(d, cap, k, " ", nv[(0x400000u + gr[i]) >> 2]);
-        k = tl_fstr(d, cap, k, " pfifo");
-        for (i = 0; i < sizeof ff / sizeof ff[0]; i++) k = tl_fhex(d, cap, k, " ", nv[ff[i] >> 2]);
-    }
-    {   /* the PGRAPH error snapshot taken at the entry of D3D's error path (before it clears INTR / NSOURCE): 'GNWO' INTR
-         * NSOURCE TRAPPED_ADDR DATA_LO DATA_HI CTX_SWITCH1 SURFACE 0x720 0x1A88 INTR_EN | DMA_PUT DMA_GET CACHE1_PUT CACHE1_GET 0x324C |
-         * Put region ring_i frame | region at DMA_GET | RT Z | count; then CHECK counters, the first violation and the region ring */
-        k = tl_fstr(d, cap, k, "\ngown fatal-candidate");
-        for (i = 0; i < 24u; i++) k = tl_fhex(d, cap, k, " ", gown_fatal[i]);
-        k = tl_fstr(d, cap, k, "\ngown dpc");
-        for (i = 0; i < 24u; i++) k = tl_fhex(d, cap, k, " ", gown_dpc[i]);
-        k = tl_fhex(d, cap, k, "\ngown chk=", gown_chk); k = tl_fstr(d, cap, k, " ck");
-        for (i = 0; i < GOK_N; i++) k = tl_fhex(d, cap, k, " ", gown_ck[i]);
-        k = tl_fstr(d, cap, k, " first");
-        for (i = 0; i < 8u; i++) k = tl_fhex(d, cap, k, " ", gown_first[i]);
-        k = tl_fhex(d, cap, k, " gen=", gown_gen_all); k = tl_fhex(d, cap, k, " cur=", gown_cur);
-        k = tl_fhex(d, cap, k, " unb=", gown_unbound);                 /* stages the mode switch unbound, census, last pointers */
-        for (i = 0; i < 4u; i++) k = tl_fhex(d, cap, k, i ? " " : " tcen=", gown_tcen[i]);
-        for (i = 0; i < 4u; i++) k = tl_fhex(d, cap, k, i ? " " : " tlast=", gown_tlast[i]);
-        k = tl_fstr(d, cap, k, gown_fatal[0] ? "\ngown fatal ring" : "\ngown ring");
-        k = tl_fstr(d, cap, k, " (oldest -> newest: region | classes << 16, put0 put1 frame):");
-        for (i = 0; i < 32u; i++) { const u32 *e = gown_fatal[0] ? gown_fatal_ring[(gown_fatal[18] + i) & 31u] : gown_ring[(gown_ri + i) & 31u]; if (e[0]) { k = tl_fhex(d, cap, k, " ", e[0]); k = tl_fhex(d, cap, k, ":", e[1]); k = tl_fhex(d, cap, k, "-", e[2]); k = tl_fhex(d, cap, k, "@", e[3]); } }
-    }
-    {   /* Hardware: b40d: 256 dwords from a thread stack 0x4F4 below its base read past the top -> a nested #PF (bugcheck 0x0A).
-         * Stop at the thread's StackBase (KPCR NT_TIB fs:[4], used only when plausible) and at the first page MmIsAddressValid refuses. */
-        u32 base, lim = tl_stack_lim(sp, nsp, &base);
-        k = tl_fhex(d, cap, k, "\nstack base ", base); k = tl_fhex(d, cap, k, " dwords ", lim);
-        nsp = lim;
-    }
-    k = tl_fhex(d, cap, k, "\nstack from ", (u32)sp); k = tl_fstr(d, cap, k, " (dwords; the bugcheck's caller chain and the original trap frame are in here):");
-    for (i = 0; i < nsp && k < cap - 16u; i++) {
-        if (!(i & 7u)) d[k++] = '\n';
-        k = tl_fhex(d, cap, k, " ", sp[i]);
-    }
-    d[k++] = '\n';
-    return k;
-}
-static void tl_fsave(const u8 *, u32);
-static void dk_restore(void);              /* disk_sim.c (#258): the HDD driver's dispatch pointers back before the reset */
-/* sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus */
-u32 telem_fatal_trap(const u32 *sp, u32 eflags)
-{
-    u32 irql = ((u8 (*)(void))kx_export(103))(), v[2], k;
-    if ((sp[1] == 1u || sp[1] == 2u) && (eflags & 0x200u) && irql < 2u) { dk_restore(); return 0; }   /* an ordinary reboot request: as before (+ #258: the disk simulation's hook out) */
-    telem_fatal_n++;
-    v[0] = sp[1]; v[1] = sp[0];
-    tl_fcapture(tl_fatal_buf, sp, 192u);
-    k = TL_CAPTURE + tl_freport(tl_fatal_buf + TL_CAPTURE, sizeof tl_fatal_buf - TL_CAPTURE, "BUG040 HRTF TRAP (task 076)", "routine ret", v, 2, sp, 192, eflags);
-    tl_fsave(tl_fatal_buf, k);
-    return 1;
-}
-
-/* ---- T1 follow-up: the retail KeBugCheckEx halts without calling HalReturnToFirmware (Hardware: BUGC poke ->
- * frozen, no report). So KeBugCheckEx (export 96) and KeBugCheck (95) are patched at boot (6 bytes: push kbc_entry*; ret; saved and put
- * back by telem_kexec, because the kernel survives a quick reboot) and the hook records the stop:
- *   1. the binary capture + text report (code, p1..p4, caller, IRQL, CR2, breadcrumbs, bounded stack) into a PERSISTENT page at the fixed
- *      physical address KBC_PHYS (reserved at boot with MmAllocateContiguousMemoryEx(lo = hi = that page), uncached), magic + CRC-32;
- *   2. (the 'K' crash report to the PC is gone, #634: the report stays on disk for `xbx crash pull`);
- *   3. the asm does WBINVD + the 0xCF9 full reset (cold: no kernel patch survives).
- * Next boot of a telem build: telem_kbc_boot reserves the same page before Halo runs; a valid record is written to
- * D:\crash.log history, then cleared. A canary word block (+0xF00: magic, boot TSC, last
- * presents / ticks, updated every 30 Presents) says whether the page survived the reset at all and how far the dead session got.
- * telem_kbc_state: 1 page reserved, 2 hooks in, 4 previous record valid, 8 previous canary found, 0x10 record written to D:,
- * 0x20 record sent, 0x100 a hook was already present (stale; not installed), 0x200 page alloc failed, 0x400 bad record (CRC). */
-#define KBC_PHYS   0x06000000u            /* 96 MB: the upper 64 MB (only titles that lift the 64 MB limit use it), away from the
-                                           * top-down contiguous allocations (SEAM / burst / render targets start at 0x07FFAFFF) */
-#define KBC_MAGIC  0x4B303442u            /* 'B40K' record */
-#define KBC_ALIVE  0x41303442u            /* 'B40A' canary */
-#define KBC_TEXT   0xEF0u                 /* payload bytes: 256-byte binary prefix + text (header 16 at +0); canary still +0xF00 */
-u8 *telem_kbc_page;
-u32 telem_kbc_state, telem_kbc_mode, telem_kbc_prev[8], telem_kbc_n;
-u8 telem_kbc_orig[2][8];                  /* KeBugCheckEx / KeBugCheck first 6 bytes (telem_kexec puts them back) */
-u32 telem_kbc_fn[2];
-static u32 tl_crc(const u8 *p, u32 n)
-{
-    u32 c = 0xFFFFFFFFu, k;
-    while (n--) { c ^= *p++; for (k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
-    return ~c;
-}
-/* from the asm entries (interrupts off): which 0 = KeBugCheckEx (sp[1..5] code, p1..p4), 1 = KeBugCheck (sp[1] code) */
-u32 telem_kbc_nest;                       /* entries of telem_kbc: a second one (a stop inside the report) goes straight to the reset */
-/* the record (shared by the bugcheck hook and the hang watchdog): text report into the persistent page, magic last; to the PC too
- * (no network copy any more). The caller resets the box. */
-/* Fatal contexts only write the existing persistent page; disk I/O waits for relaunch. */
-static void tl_fsave(const u8 *d, u32 k)
-{
-    if (telem_kbc_page) {
-        u32 *h = (u32 *)telem_kbc_page;
-        /* A fatal reboot after a KBC must retain the original stop report. */
-        if (h[0] == KBC_MAGIC && d != telem_kbc_page + 16u) return;
-        h[0] = 0;
-        tl_copy(telem_kbc_page + 16u, d, k);
-        h[1] = k; h[2] = tl_crc(d, k); h[3] = telem_kbc_n; h[0] = KBC_MAGIC;
-    }
-}
-static void tl_kbc_rec(const char *title, const char *vn, const u32 *v, u32 nv, const u32 *sp, u32 eflags)
-{
-    u32 k; u8 *d;
-    if (telem_kbc_nest++) return;
-    telem_kbc_n++;
-    d = telem_kbc_page ? telem_kbc_page + 16u : tl_fatal_buf;
-    tl_fcapture(d, sp, 256u);
-    k = TL_CAPTURE + tl_freport(d + TL_CAPTURE, (telem_kbc_page ? KBC_TEXT : sizeof tl_fatal_buf) - TL_CAPTURE, title, vn, v, nv, sp, 256, eflags);
-    if (telem_kbc_page) {
-        k = tl_fhex(d, KBC_TEXT, k, "caller=", sp[0]); d[k++] = '\n';
-        tl_fsave(d, k);
-    }
-}
-void telem_kbc(const u32 *sp, u32 which, u32 eflags)
-{
-    u32 v[6];
-    v[0] = which ? 95u : 96u; v[1] = sp[1]; v[2] = which ? 0 : sp[2]; v[3] = which ? 0 : sp[3]; v[4] = which ? 0 : sp[4]; v[5] = which ? 0 : sp[5];
-    tl_kbc_rec("BUG040 KBC (task 076)", "export code p1 p2 p3 p4", v, 6, sp, eflags);
-}
-/* #594 (D-arch-168): the watchdog's hang record is hang.c's memory-only record in every dev flavour (hg_save, hg_page_arm); telem_hang_rec (this file's NV2A-reading report) is gone. */
-static void tl_kbc_patch(u32 i, u32 fn, u32 target)
-{
-    u8 *f = (u8 *)fn; u32 j, cr0, fl;
-    if (f[0] == 0x68u) { telem_kbc_state |= 0x100u; return; }           /* someone's push / ret already (a stale hook): leave it */
-    for (j = 0; j < 6u; j++) telem_kbc_orig[i][j] = f[j];
-    __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
-    __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-    f[1] = (u8)target; f[2] = (u8)(target >> 8); f[3] = (u8)(target >> 16); f[4] = (u8)(target >> 24); f[5] = 0xC3u; f[0] = 0x68u;
-    __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
-    telem_kbc_fn[i] = fn;
-}
-/* asm telem_kexec (before the quick reboot): the original bytes back */
-void dk_stop(void);                       /* disk_sim.c (#258) */
-void telem_kbc_unhook(void)
-{
-    u32 i, j, cr0, fl; u8 *f;
-    dk_stop();                                /* #258: the slow-disk hook and thread out first (no asm line: telem_kexec already calls this before the quick reboot) */
-    __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
-    __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-    for (i = 0; i < 2u; i++) if (telem_kbc_fn[i]) { f = (u8 *)telem_kbc_fn[i]; for (j = 0; j < 6u; j++) f[j] = telem_kbc_orig[i][j]; telem_kbc_fn[i] = 0; }
-    __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
-}
-/* asm telem_boot (kernel_init, before Halo's main): reserve the page, read what the last session left, hook the bugcheck exports */
-/* b40d: armed from tl_kbc_tick at Present 600 (menus / game up), never at kernel_init (Hardware: the b40b -> b40c quick reboot came
- * up with no video; the boot-time version is gone). Hooks FIRST, so a stop inside the reservation is caught and reset. The page:
- * the first candidate of kbc_phys[] the kernel gives us (cached RW, 4 KB aligned; b40c's NOCACHE + alignment 0 request at the
- * fixed 0x06000000 failed on HW: state 0x202). telem_kbc_prev[5] = MmQueryStatistics TotalPhysicalPages, [6] = the candidate index
- * + 1, [7] = its VA. telem_kbc_mode bit 2: do not arm at all. */
-static const u32 kbc_phys[4] = { 0x06000000u, 0x07000000u, 0x05000000u, 0x03F00000u };
-static void tl_kbc_arm(u32 entry_ex, u32 entry)
-{
-    u32 *h, n, i, mm[9];
-    void *query = fr_kimport(181);
-    telem_kbc_state |= 0x800u;                                          /* armed (once) */
-    if (!telem_kbc_fn[0] && !telem_kbc_fn[1]) {
-        u32 ex = (u32)fr_kimport(96), bc = (u32)fr_kimport(95);
-        if (ex && bc) { tl_kbc_patch(0, ex, entry_ex); if (!(telem_kbc_state & 0x100u)) tl_kbc_patch(1, bc, entry); }
-        if (telem_kbc_fn[0] && telem_kbc_fn[1]) telem_kbc_state |= 2u;
-    }
-    if (query) { for (i = 0; i < 9u; i++) mm[i] = 0; mm[0] = sizeof mm; if (((s32 (KS *)(u32 *))query)(mm) >= 0) telem_kbc_prev[5] = mm[1]; }
-    for (i = 0; !telem_kbc_page && i < 4u; i++) {
-        if (telem_kbc_prev[5] && kbc_phys[i] + 0x1000u > telem_kbc_prev[5] * 0x1000u) continue;   /* not on this console */
-#ifdef FLIGHTREC
-        m64_kbc(kbc_phys[i]);             /* under mem64 the page may sit in the wall: that chunk is handed back */
-#endif
-        telem_kbc_page = (u8 *)dv_page_alloc(kbc_phys[i]);              /* cached RW, 4 KB aligned; counted in dv_mem */
-#ifdef FLIGHTREC
-        m64_kbc_done(telem_kbc_page != 0);  /* (the 4 KB page is dev memory; the wall rebalances) */
-#endif
-        if (telem_kbc_page) { telem_kbc_prev[6] = i + 1u; telem_kbc_prev[7] = (u32)telem_kbc_page; }
-    }
-    if (!telem_kbc_page) { telem_kbc_state |= 0x200u; return; }
-    telem_kbc_state |= 1u; h = (u32 *)telem_kbc_page;
-    if (h[0x3C0] == KBC_ALIVE) { telem_kbc_state |= 8u; telem_kbc_prev[0] = h[0x3C1]; telem_kbc_prev[1] = h[0x3C2]; telem_kbc_prev[2] = h[0x3C3]; }
-    if (h[0] == KBC_MAGIC) {
-        n = h[1];
-        if (n && n <= KBC_TEXT && tl_crc(telem_kbc_page + 16u, n) == h[2]) { telem_kbc_state |= 4u; telem_kbc_prev[3] = n; telem_kbc_prev[4] = h[3]; }
-        else { telem_kbc_state |= 0x400u; h[0] = 0; }
-    }
-    h[0x3C0] = KBC_ALIVE; h[0x3C1] = (u32)__builtin_ia32_rdtsc(); h[0x3C2] = 0; h[0x3C3] = 0;
-}
-u32 telem_kbc_entry[2];                   /* asm telem_boot: kbc_entry_ex, kbc_entry (no kernel call at boot) */
-#pragma GCC pop_options
-/* every Present: the canary (every 30), then a previous record: D:\crash.log history (from Present 300: the file system is up), and
- * the record is cleared only once fx_log_write returned 1 (up to 8 tries, 32 Presents apart; else it stays in the page) */
-static void tl_kbc_tick(void)
-{
-    u32 *h, n;
-    if (!(telem_kbc_state & 0x800u) && telem_presents >= 600u && !(telem_kbc_mode & 4u) && telem_kbc_entry[0]) tl_kbc_arm(telem_kbc_entry[0], telem_kbc_entry[1]);
-    h = (u32 *)telem_kbc_page;
-    if (!h) return;
-    if (!(telem_presents % 30u)) { h[0x3C2] = telem_presents; h[0x3C3] = fr_game_ticks; }
-    if (!(telem_kbc_state & 4u) || telem_presents < 300u) return;
-    n = telem_kbc_prev[3];
-    {
-        static u32 tries;
-        u8 *buf;
-        if (tries >= 8u || (telem_presents & 31u)) return;            /* a retry every 32 Presents, 8 at most (a full disk never loops) */
-        tries++;
-        buf = tl_src.crash_buf ? *tl_src.crash_buf : 0;
-        if (!buf) return;
-        tl_copy(buf, telem_kbc_page + 16u, n);
-        if (fx_log_write("\\??\\D:\\crash.log", buf, n, 0x4000u, 0) != 1u) return;   /* 0 = open failed, 2 = file call in flight: keep the record */
-        telem_kbc_state |= 0x10u;
-        h[0] = 0; telem_kbc_state &= ~4u;                             /* written to D:\crash.log: clear the record */
-    }
-}
-
-/* every Present (asm telem_file_tick): the network runs in menus and loads too, not only in a level */
-/* SURVIVABILITY: relaunch this same .xbe without anyone at the console.
- *  - crash (70_crash.asm): after the report was written to crash.log -> quick reboot into ourselves (no dashboard);
- *  - hang (game thread stuck, XNet's DPC alive): the watchdog ISR -> the same (the PC 'E' 'X' trigger went in #634 S9).
- * The launch page (LaunchDataPage format: u32 type, path 'dir;name' at +8) is built once ahead of time (persistent
- * contiguous page): at crash / DPC time only the kernel pointer is set (no allocation at a bad moment).
- * Not after < 1200 Presents since boot (no reboot loop when it crashes right away). */
-static u8 *tl_self_ldp;
-static void tl_self_prep(void)
-{
-    if (!tl_self_ldp) tl_self_ldp = fx_ldp(0, 0, 0);               /* fsx.c: "<dir>;<own name>" */
-}
-/* 1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off) */
-u32 telem_relaunch_arm(void)
-{
-    if (!telem_autorecover || !tl_self_ldp || telem_presents < 1200u || !telem_kexec_addr) return 0;
-    *(u8 **)kx_export(164) = tl_self_ldp;
-    telem_relaunches++;
-    hg_crashed();                                                    /* #150: the boot guard's crash mark (only at PASSIVE: the crash catcher; the old 'E' 'X' DPC path could not write a file) */
-    return 1;
 }
 
 /* governor COLLISION SELF-TEST (PC poke cbsp_req = number of rays): random segments around the camera through
@@ -1061,7 +704,6 @@ void burst_frame(void);                   /* burst.c : frame burst, after every 
 void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
 #ifdef FLIGHTREC
-void t163_tick(void);                     /* trap163.c */
 #endif
 void dv_avail_sample(void);
 void telem_net_tick(void)
@@ -1073,23 +715,9 @@ void telem_net_tick(void)
     fr_frame();
 #endif
     tl_at(TW_TICK);
-    if (telem_hang_req) { tl_at(TW_HANG); if (telem_hang_req == 2) K_RAISE(2); for (;;) __asm__ volatile("" ::: "memory"); }   /* experiment only (cmd 18; no PAUSE: check_isa) */
     prof_service();
     if (cbsp_req) { u32 n = cbsp_req; cbsp_req = 0; cbsp_selftest(n > 4096u ? 4096u : n); }
-    if (telem_presents == 300u) tl_self_prep();
-    tl_kbc_tick();                                /* the persistent bugcheck record / canary (#261: every telem-set build) */
-#ifdef FLIGHTREC
-    t163_tick();                                  /* the trap's captures -> D:\debug.log */
-#endif
     gown_frame();                                 /* CHECK mode frame scan / counters */
-    if (tl_crash_test) { tl_crash_test = 0; *(volatile u32 *)0x10u = 0xDEADu; }
-    if (telem_bugcheck_req == 0x43475542u) {      /* T1 'BUGC': a kernel bugcheck from the game thread (mechanism test) */
-        telem_bugcheck_req = 0; tl_at(TW_HANG);
-        ((void (KS *)(u32, u32, u32, u32, u32))kx_export(96))(0xB0400076u, telem_presents, 0x43475542u, 0, 0);   /* KeBugCheckEx */
-    } else if (telem_bugcheck_req == 0x4C515249u) {   /* 'IRQL': an unmapped read at DISPATCH_LEVEL (IRQL_NOT_LESS_OR_EQUAL path) */
-        telem_bugcheck_req = 0; tl_at(TW_HANG); K_RAISE(2);
-        (void)*(volatile u32 *)0x10u;
-    }
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */

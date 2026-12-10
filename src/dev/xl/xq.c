@@ -55,7 +55,6 @@ XLD static struct { u32 until, n0, minr, on; } xq_hold[4];
 XLD static u32 xq_attr;                                   /* 0 stock, 1 patched, 2 refused (the bytes were not what the RE says) */
 XLD static const volatile u32 *xq_tickp;
 XLD static u32 xq_surf[6];
-XLD static char xq_lname[16]; XLD static volatile u32 xq_lreq; XLD u32 xq_lstat;      /* op 18 launch */
 
 static u32 xl_guard(u32 a, u32 l);
 XLF static u32 xq_ms(void) { if (!xq_tickp) xq_tickp = (const volatile u32 *)kx_export(156); return *xq_tickp; }   /* KeTickCount: the TSC wraps in 3 s */
@@ -82,7 +81,7 @@ XLF static u32 xq_status(u8 *r)
     *(u32 *)(r + i) = xq_cntidle; i += 4; *(u32 *)(r + i) = (u32)xq_cycidle; i += 4; *(u32 *)(r + i) = (u32)(xq_cycidle >> 32); i += 4;
     *(u32 *)(r + i) = xq_cntbusy; i += 4; *(u32 *)(r + i) = (u32)xq_cycbusy; i += 4; *(u32 *)(r + i) = (u32)(xq_cycbusy >> 32); i += 4;
     *(u32 *)(r + i) = xq_busymax; i += 4;
-    *(u32 *)(r + i) = xq_lstat | (xq_lreq << 8); i += 4;                              /* launch: 0 none, 1 requested and the page is set, 0x54 file missing, 0x55 no page; bit 8 = waiting for the game thread */
+    *(u32 *)(r + i) = 0; i += 4;                                                      /* (the launch word of the old op 18, removed in #733: always 0, the wire format stays) */
     return i;
 }
 
@@ -335,40 +334,11 @@ XLF static u32 xq_job_step(void)
     return 0;
 }
 
-/* ---- launch (op 18): the DPC checks the name and sets a flag; the game thread (tl_launch_prep allocates a page) builds the LaunchDataPage, and the asm's telem_file_tick (after this
- * Present's telem_net_tick) does hg_planned + the quick reboot. The status 0x54 / 0x55 of a refused launch is in the status tail (xq_lstat). */
-#define XQ_E_NAME 0x53u
-XLF static u32 xq_op_launch(const u8 *q, u32 n, u8 *r)
-{
-    static const char *const okn[3] = { "test.xbe", "dev.xbe", "good.xbe" };
-    char c[16]; u32 i, k, hit = 0;
-    for (i = 0; i < n && i < 15u && q[i]; i++) c[i] = (q[i] >= 'A' && q[i] <= 'Z') ? (char)(q[i] + 32) : (char)q[i];
-    c[i] = 0;
-    for (k = 0; k < 3u; k++) { u32 j = 0; while (c[j] && c[j] == okn[k][j]) j++; if (!c[j] && !okn[k][j] && j) hit = 1; }
-    if (!hit) return *(u32 *)r = XQ_E_NAME, 4u;
-    if (!xq_lreq) { for (k = 0; k <= i; k++) xq_lname[k] = c[k]; xq_lstat = 0; __asm__ volatile("" ::: "memory"); xq_lreq = 1; }   /* the name is complete before the flag */
-    return *(u32 *)r = 0, 4u;
-}
-XLF static void xq_launch_now(void)
-{
-    char p[32], nm[16]; u32 k = 0, i; void *h;
-    for (i = 0; i < 16u; i++) nm[i] = xq_lname[i];                                   /* the name is taken before the flag is cleared (a second op 18 cannot tear it) */
-    __asm__ volatile("" ::: "memory");
-    xq_lreq = 0;
-    for (i = 0; "\\??\\D:\\"[i]; i++) p[k++] = "\\??\\D:\\"[i];
-    for (i = 0; nm[i] && i < 15u; i++) p[k++] = nm[i];
-    p[k] = 0;
-    if (fx_open(p, k, &h, 0x80100000u, 1, 0x60, 0x80) < 0) { xq_lstat = 0x54; return; }   /* not there: no reboot into nothing */
-    fx_close(h);
-    tl_launch_prep(nm);
-    xq_lstat = telem_launch_req ? 1u : 0x55u;
-}
 
 /* ---- the game thread, once per Present: 1 when something ran (the busy / idle split of the cost) */
 XLF static u32 xq_tick(void)
 {
     struct xq_e *q = xl_m->q; u32 i, ran = 0, heavy = 0, now = telem_presents;
-    if (xq_lreq) { xq_launch_now(); ran = 1; }
     xq_holds();
     if (xq_acton && xq_job_step()) { ran = 1; heavy = 1; }                           /* a job step (a load, a copy) is the Present's heavy work (review M2) */
     if (xq_in == xq_out) return ran;

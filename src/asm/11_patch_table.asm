@@ -467,8 +467,6 @@ static_patch_table:
     PATCH_D32 0x0BD61C, 0x031AA0 - (0x0BD61B + 5), pt_revert_hook - (0x0BD61B + 5)    ; revert (0x2E369F)
     PATCH_D32 0x0BD6A0, 0x031160 - (0x0BD69F + 5), pt_coresave_hook - (0x0BD69F + 5)  ; core_save
     PATCH_D32 0x0BD6BA, 0x031A10 - (0x0BD6B9 + 5), pt_coreload_hook - (0x0BD6B9 + 5)  ; core_load
-%elifdef TELEM
-    PATCH_D32 0x0BD6BA, 0x031A10 - (0x0BD6B9 + 5), hg_coreload_hook - (0x0BD6B9 + 5)  ; core_load -> boot guard healthy mark
 %endif
     dd  0                               ; end of table
 

@@ -56,10 +56,9 @@ ORG 0x3B5000
 %include "dev/62_telem.asm"              ; TELEMETRY glue (debug builds only: --telem; empty otherwise)
 %endif
 %ifdef PLAYTEST
-%include "playtest/64_playtest.asm"           ; bug snapshots, crash folders, #UD gate (playtest builds only)
+%include "playtest/64_playtest.asm"           ; bug snapshots (playtest builds only)
 %endif
 %ifdef TICKSTUDY
 %include "dev/63_tick_study.asm"         ; governor tick study: RDTSC thunks (debug builds only)
 %endif
-%include "asm/70_crash.asm"              ; PART 5  crash log, exception filter, breadcrumbs
 %include "asm/80_data.asm"               ; PART 6  shared data, cutscene clamp, scope overlay skip, pad + incbin occ.bin

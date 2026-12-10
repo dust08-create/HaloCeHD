@@ -347,17 +347,11 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_span.c"                   /* GPU span meter on registry report slots */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
-#if !defined(TELEM) && !defined(PLAYTEST)
-#include "crash_rel.c"                  /* release only (#290, D-arch-78): a kernel stop ends in the SMC cold reboot */
-#endif
-#include "fsx.c"                        /* the shared file layer, the Z: cache home, the ini and the crash / debug log writers (every flavour) */
+#include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */
 #include "ui_opts.c"                    /* the ui module: the MOD OPTIONS registry and settings (was 20_menu.asm data, #411) */
 #include "ui_inject.c"                  /* the ui module: the MOD OPTIONS tag injection at every map load (was 20_menu.asm code, #412) */
 #include "ui_menu.c"                    /* the ui module: the MOD OPTIONS menu events, the AA skip (was 20_menu.asm code, #413) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
-#if defined(TELEM) || defined(PLAYTEST)
-#include "dev/hang.c"                       /* boot guard + hang watchdog (dev flavours only) */
-#endif
 #if defined(TELEM)
 #include "dev/apic_probe.c"                 /* #599: read-only local APIC / NMI facts into globals, once (telem / study / ptagent) */
 #include "dev/devdir.c"                     /* #700: the dev root D:\h720dev, its owning folders, caps and rotation (before telem.c, burst.c and the asm telem file) */

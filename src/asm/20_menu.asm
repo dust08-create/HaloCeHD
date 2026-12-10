@@ -80,13 +80,7 @@ ui_map_load_hook:
     HOOK_ENTER ui_map_load_hook
     pop     dword [ui_map_load_ret]
     inc     dword [OCC_pbc_mapgen]        ; governor recorded index streams belong to the old tag data (before + after)
-%ifdef HANGG
-    inc     dword [OCC_hg_hold]           ; map_load runs without Presents (watchdog: long limit)
-%endif
     call    MAP_LOAD_FUNC                 ; consumes the caller's arg
-%ifdef HANGG
-    dec     dword [OCC_hg_hold]
-%endif
     inc     dword [OCC_pbc_mapgen]
     mov     dword [st_font_map], 0        ; Re-resolve the font each map load. The tag-array pointer is
                                           ; shared by every SP map; a cached datum can reference a NULL

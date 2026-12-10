@@ -22,11 +22,7 @@
  *     before the deadline; GEAA does not know the 64 / 128 MB distinction. Dev / playtest builds also do the one-time cleanup of the
  *     old D:\aa (O7): a release build writes nothing to D: but D:\screenshots and D:\halo_hd.ini (D-arch-64).
  *  3. The ini (D:\halo_hd.ini): fx_ini_load / fx_ini_save. In place (FILE_OPEN_IF, never truncated) at a fixed size with a crc32
- *     trailer; a missing, partial, corrupt or unwritable file leaves the safe defaults / the settings in RAM.
- *  4. The crash and debug log (D:\crash.log, D:\debug.log), DEV / PLAYTEST BUILDS ONLY (D-arch-64: the release writes no log):
- *     fx_log_write. Fixed-size slots rewritten in place, marker line first
- *     INCOMPLETE then OK len crc (crash.log = 4 slots, the last 4 crashes; debug.log = 4 slots); no file call at all when the
- *     fault came from inside one. */
+ *     trailer; a missing, partial, corrupt or unwritable file leaves the safe defaults / the settings in RAM. */
 #include "helpers.h"
 
 #pragma GCC push_options
@@ -60,9 +56,6 @@ u32 fx_busy;                               /* a mod file call is in flight (asm 
 u32 fx_corrupt;                            /* the file system reported a corruption status (sticky for the boot): Z: stays off */
 u32 fx_info;                               /* IoStatus.Information of the last open (1 opened, 2 created) */
 u32 fx_last;                               /* status of the last file call (tests; the Z: writer classifies a failure by it) */
-#ifdef FX_DEV
-u32 fx_logs, fx_logfail, fx_logskip;       /* crash / debug log writes: complete, failed, skipped (busy / kernel fault) */
-#endif
 u32 fx_ini_state;                          /* ini at load: 0 missing, 1 trailer ok, 2 legacy / hand-edited / partial (parsed key by key) */
 u32 fx_ini_saves, fx_ini_fail;             /* ini writes done / failed */
 u32 fx_ini_status;                         /* NTSTATUS of the ini open at load (0 = opened; 0xC0000034 = no file; anything else = D: itself is unusable) */
@@ -133,29 +126,6 @@ static void fx_dmap(void)
     r = fx_open("\\??\\D:\\", 7u, &h, 0x00100001u, 1, 0x21, 0x10);
     if (r >= 0) { fx_close(h); fx_dmap_state = 2; }
 }
-#if defined(PLAYTEST) || defined(TELEM)
-/* (dev flavours): the LaunchDataPage for a quick-reboot launch (XLaunchNewImage's recipe): a persistent contiguous page
- * {u32 type 0xFFFFFFFF, u32 title 0, char path[] "<dir>;<name>"} that the caller stores in LaunchDataPage (ordinal 164) before
- * HalReturnToFirmware(2). pg 0 = allocate one; dir 0 = the folder of the running XBE (XeImageFileName); name 0 = the running XBE's own
- * file name. The page, or 0. Shared by telem.c (PC 'X', crash relaunch) and hang.c (boot-guard fallback). */
-static u8 *fx_ldp(u8 *pg, const char *dir, const char *name)
-{
-    struct fx_astr *img = (struct fx_astr *)kx_export(326); u32 i, cut = 0, k = 8;
-    if (!img || !img->buf || !img->len) return 0;
-    if (!pg) pg = ((u8 *(FX_KS *)(u32))kx_export(165))(0x1000);                 /* MmAllocateContiguousMemory */
-    if (!pg) return 0;
-    ((void (FX_KS *)(void *, u32, u32))kx_export(178))(pg, 0x1000, 1);          /* MmPersistContiguousMemory */
-    for (i = 0; i < 0x1000u; i++) pg[i] = 0;
-    *(u32 *)pg = 0xFFFFFFFFu;
-    for (i = 0; i < img->len; i++) if (img->buf[i] == '\\') cut = i;
-    if (dir) for (i = 0; dir[i] && k < 508u; i++) pg[k++] = (u8)dir[i];
-    else for (i = 0; i < cut && k < 508u; i++) pg[k++] = (u8)img->buf[i];
-    pg[k++] = ';';
-    if (name) for (i = 0; name[i] && k < 526u; i++) pg[k++] = (u8)name[i];
-    else for (i = cut + 1u; i < img->len && k < 526u; i++) pg[k++] = (u8)img->buf[i];
-    return pg;
-}
-#endif
 /* p (n chars) opened with the given access / disposition / options / attributes */
 static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)
 {
@@ -560,16 +530,7 @@ static void fx_ini_clean(u8 *b, u32 n)
     }
 }
 /* read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was. */
-#if defined(PLAYTEST) || defined(TELEM)
-void hg_ini(const u8 *ini);                                                  /* hang.c (#192): the ini's hang_s and the boot guard, once the ini is read */
-static u32 fx_ini_load0(u8 *buf, u32 cap);
-u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); hg_ini(buf); return n; }
-static u32 fx_ini_load0(u8 *buf, u32 cap)
-#else
-static u32 fx_ini_load0(u8 *buf, u32 cap);
-u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); rc_arm(); return n; }   /* release (#290, D-arch-78): once per boot, arms the kernel-stop reset (crash_rel.c) */
-static u32 fx_ini_load0(u8 *buf, u32 cap)
-#endif
+u32 fx_ini_load(u8 *buf, u32 cap)
 {
     void *h; u32 n, i, k, sum = 0;
     fx_ini_state = 0; buf[0] = 0;
@@ -610,92 +571,4 @@ u32 fx_ini_save(u8 *buf, u32 len)
     return ok;
 }
 
-/* ====== the crash / debug log (dev / playtest builds only: a release build writes no log, D-arch-64) ===================== */
-/* The asm crash filter (70_crash.asm) names its two files by these and calls fx_log_write in EVERY flavour. A release build has empty
- * names and a fx_log_write that opens nothing: no D: path is in the image, the filter still runs, still returns, still keeps its crumbs. */
-#ifdef FX_DEV
-const char fx_crash_path[] = "\\??\\D:\\crash.log", fx_debug_path[] = "\\??\\D:\\debug.log";
-#else
-const char fx_crash_path[1], fx_debug_path[1];
-#endif
-#ifdef FX_DEV
-/* crash.log and debug.log share the in-place history: four 16 KB slots, a 64-byte
- * marker per slot and a newest-slot header in slot 0's last 64 bytes. No truncation or
- * allocation after preallocation. Commit order: INCOMPLETE, body, flush, OK, flush, header,
- * flush. Readers scan OK markers if the header is torn/stale. Failed writes never retry in
- * another slot: in particular slot 0 may hold the previous newest crash. Legacy single-slot
- * markers have seq 0; missing slots are preallocated best-effort after the first report.
- * buf has size bytes (the existing crash buffer); padding/preallocation reuses it.
- * 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed. */
-static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)
-{
-    u32 i;
-    for (i = 0; i < 64u; i++) mk[i] = ' ';
-    for (i = 0; txt[i]; i++) mk[i] = (u8)txt[i];
-    if (dbg) mk[5] = 'D', mk[6] = 'E', mk[7] = 'B', mk[8] = 'U', mk[9] = 'G';
-    mk[40] = 's'; mk[41] = 'e'; mk[42] = 'q'; mk[43] = '='; fx_hex(mk + 44, seq);
-    mk[62] = 0x0D; mk[63] = 0x0A;
-}
-static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)
-{
-    u8 mk[64]; u32 i, c, ok, base = slot * size, pend = slot ? size : size - 64u, at0[2], at[2];
-    at0[0] = base; at0[1] = 0; at[0] = base + 64u; at[1] = 0;
-    fx_log_mark(mk, "H720 CRASH INCOMPLETE", dbg, seq);
-    ok = fx_io(h, 1, mk, 64, at0) && fx_io(h, 1, buf, len, at);
-    if (ok) {
-        c = fx_crc(buf, len);
-        for (i = len; i < pend - 64u; i++) buf[i] = ' ';          /* pad to the slot end (its failure is harmless: the marker says how long the log is) */
-        at[0] = base + 64u + len;
-        if (pend - 64u > len) fx_io(h, 1, buf + len, pend - 64u - len, at);
-        if (!fx_flush(h)) return 0;
-        fx_log_mark(mk, "H720 CRASH OK len=", dbg, seq);
-        fx_hex(mk + 18, len); mk[26] = ' '; mk[27] = 'c'; mk[28] = 'r'; mk[29] = 'c'; mk[30] = '='; fx_hex(mk + 31, c);
-        ok = fx_io(h, 1, mk, 64, at0) && fx_flush(h);
-    }
-    return ok;
-}
-#endif
-u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)
-{
-#ifndef FX_DEV
-    (void)path; (void)buf; (void)len; (void)size; (void)eip;
-    return 0;
-}
-#else
-    void *h; u32 i, k, v, ok, dbg = (u8)(path[7] | 0x20u) == 'd', slot = 0, seq = 1, best = 0, have = 0, miss = 0, at[2];
-    if (fx_busy) { fx_logskip++; return 2; }
-    if (len > size - 128u) len = size - 128u;   /* both logs reserve the last 64 bytes of slot 0 for the header */
-    if (fx_open(path, fx_len(path), &h, 0xC0100000u, 3 /* FILE_OPEN_IF */, 0x60, 0x80) < 0) { fx_logfail++; return 0; }
-    {
-        u8 mk[64];
-        for (k = 0; k < 4u; k++) {                            /* committed markers only; sequence comparison also handles counter wrap */
-            at[0] = k * size; at[1] = 0;
-            if (!fx_io(h, 0, mk, 64, at)) { miss |= 1u << k; continue; }
-            if (mk[0] != 'H' || mk[1] != '7' || mk[2] != '2' || mk[3] != '0' || mk[4] != ' ' || mk[5] != (dbg ? 'D' : 'C') || mk[11] != 'O' || mk[12] != 'K') continue;
-            for (i = 0, v = 0; mk[40] == 's' && i < 8u; i++) { u8 d = mk[44 + i] | 0x20u; v = v << 4 | (u32)(d <= '9' ? d - '0' : d - 'a' + 10); }
-            if (!have || (s32)(v - best) > 0) { best = v; slot = k; have = 1; }
-        }
-        if (have) { slot = (slot + 1u) & 3u; seq = best + 1u; }
-    }
-    ok = fx_slot_write(h, slot, buf, len, size, seq, dbg);
-    if (ok) {
-        u8 hd[64]; static const char hm[] = "H720 CRASH LOG v2 newest=";
-        for (i = 0; i < 64u; i++) hd[i] = ' ';
-        for (i = 0; hm[i]; i++) hd[i] = (u8)hm[i];
-        if (dbg) { hd[5] = 'D'; hd[6] = 'E'; hd[7] = 'B'; hd[8] = 'U'; hd[9] = 'G'; }
-        hd[25] = (u8)('0' + slot); hd[27] = 's'; hd[28] = 'e'; hd[29] = 'q'; hd[30] = '='; fx_hex(hd + 31, seq);
-        hd[62] = 0x0D; hd[63] = 0x0A;
-        at[0] = size - 64u; at[1] = 0;
-        if (fx_io(h, 1, hd, 64, at)) fx_flush(h);
-        if (miss) {                                           /* preallocate the slots the file lacks (they are at its end, in order) */
-            for (i = 0; i < size; i++) buf[i] = ' ';
-            for (k = 0; k < 4u; k++) if ((miss >> k & 1u) && k != slot) { at[0] = k * size; if (!fx_io(h, 1, buf, size, at)) break; }
-            fx_flush(h);
-        }
-    }
-    fx_close(h);
-    if (ok) fx_logs++; else fx_logfail++;
-    return ok;
-}
-#endif
 #pragma GCC pop_options

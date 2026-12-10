@@ -11,9 +11,9 @@
  * 0x53540 skips the flood. Known cluster writers: 0x531E1, 0x53210, 0x5DB5F,
  * 0x5DB7F; BSP writers: 0x58D87, 0x58492. Site 7 is t163_force. Changes with
  * no matching writer identify an alias, DMA or another-thread write.
- * t163_load records map/BSP loads during rendering. Captures enter the crash
- * breadcrumb ring immediately and D:\debug.log at Present, at most once per
- * 60 Presents and t163_logmax reports per boot. */
+ * t163_load records map/BSP loads during rendering. (The captures are read by symbol; the debug.log report went in #733.) */
+extern volatile u32 fr_current;                       /* fr.c */
+extern u32 fr_game_ticks;
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("no-tree-vectorize")
@@ -39,7 +39,6 @@ enum { T163_WIN, T163_SNAPS, T163_CAPS, T163_OOR, T163_BSPCH, T163_CLCH, T163_MI
 u32 t163_on;                                          /* poke: 1 = armed */
 u32 t163_inr;                                         /* 1 while render_windows runs (armed frames; asm t163_rw) */
 u32 t163_force, t163_force_cl = 11u;                  /* poke: the next t163_force checked windows see cluster t163_force_cl (test) */
-u32 t163_logmax = 16u;                                /* debug.log reports per boot */
 u32 t163_st[T163_ST_N];
 u32 t163_snap[8];                                     /* valid, presents, frame, bsp before, bsp after, cluster, count, window seq */
 u32 t163_seq;                                         /* checked windows (sequence number) */
@@ -47,7 +46,6 @@ u32 t163_cap[T163_CN][T163_CW], t163_ci;              /* captures (t163_ci = tot
 u32 t163_wring[T163_WN][4], t163_wi;                  /* writes: site | inr << 8, value, frame, presents */
 u32 t163_wlast[8][4];                                 /* last write per site: value, frame, presents, log number (0 = none) */
 u32 t163_lring[T163_LN][6], t163_li;                  /* loads: reason | inr << 8, presents, frame, bsp, cluster, render seq */
-u32 t163_logged, t163_logp;                           /* captures already in debug.log, Presents of the last report */
 
 void t163_wlog(u32 site, u32 value)                   /* asm writer stubs (armed only): the store is done */
 {
@@ -133,61 +131,5 @@ void t163_load(u32 reason)                            /* fr_load: 1 map load (af
         t163_st[T163_LOADINR]++;
         t163_capture(T163_K_LOADINR | reason << 8, (const u32 *)sp, 0, T163_BSP, T163_CL, t163_count(T163_BSP), 0);
     }
-}
-/* every Present (telem_net_tick): the captures not yet written -> one D:\debug.log report (text) */
-static const char *const t163_kn[] = { "OOR", "BSP_CHANGED", "CLUSTER_CHANGED", "BSP_UNREADABLE", "LOAD_IN_RENDER" };
-static const char *const t163_cn[T163_CW] = {
-    "magic", "kind", "presents", "frame", "ticks", "window", "caller", "in_render", "snap_valid", "snap_presents", "snap_frame",
-    "snap_bsp_before", "snap_bsp", "snap_cluster", "snap_count", "bsp", "cluster", "count", "clamped", "unlogged", "cl_site",
-    "cl_value", "cl_frame", "cl_presents", "bsp_site", "bsp_value", "bsp_frame", "bsp_presents", "wring_i", "lring_i", "renders",
-    "fr_current" };
-void t163_tick(void)
-{
-    u8 *d; u32 k = 0, cap = 0x4000u - 128u, n, i, j;
-    if (t163_logged == t163_ci) return;
-    if (t163_ci - t163_logged > T163_CN) t163_logged = t163_ci - T163_CN;   /* (older ones were overwritten: the PC reader counts them) */
-    if (t163_logp && telem_presents - t163_logp < 60u) return;
-    d = tl_src.crash_buf ? *tl_src.crash_buf : 0;
-    if (!d || fx_busy || t163_st[T163_LOGS] >= t163_logmax) { t163_st[T163_LOGSKIP]++; t163_logged = t163_ci; return; }
-    k = tl_fstr(d, cap, k, "BUG-046 TRAP (task 163a) build ");
-    if (tl_src.tag) for (i = 0; i < 23u && tl_src.tag[i]; i++) d[k++] = (u8)tl_src.tag[i];
-    k = tl_fhex(d, cap, k, " presents=", telem_presents); k = tl_fhex(d, cap, k, " captures=", t163_ci);
-    k = tl_fstr(d, cap, k, "\r\nst");
-    for (i = 0; i < T163_ST_N; i++) k = tl_fhex(d, cap, k, " ", t163_st[i]);
-    for (n = t163_logged; n != t163_ci; n++) {
-        const u32 *c = t163_cap[n & (T163_CN - 1u)];
-        k = tl_fhex(d, cap, k, "\r\n\r\ncapture ", n); k = tl_fstr(d, cap, k, ":");
-        for (i = 0; i < 5u; i++) if (c[1] >> i & 1u) { k = tl_fstr(d, cap, k, " "); k = tl_fstr(d, cap, k, t163_kn[i]); }
-        for (i = 1; i < 32u; i++) {
-            char nm[24]; const char *s = t163_cn[i];
-            nm[0] = (i % 6u) == 1u ? '\n' : ' '; for (j = 0; s[j] && j < 21u; j++) nm[1 + j] = s[j];
-            nm[1 + j] = '='; nm[2 + j] = 0;
-            k = tl_fhex(d, cap, k, nm, c[i]);
-        }
-        if (c[19] & 1u) k = tl_fstr(d, cap, k, "\r\nNOTE: the cluster value is not the newest logged writer's: an alias / DMA / other-thread write");
-        if (c[19] & 2u) k = tl_fstr(d, cap, k, "\r\nNOTE: the BSP pointer is not the newest logged writer's: an alias / DMA / other-thread write");
-        k = tl_fstr(d, cap, k, "\r\nstack");
-        for (i = 32u; i < T163_CW; i++) k = tl_fhex(d, cap, k, " ", c[i]);
-    }
-    k = tl_fstr(d, cap, k, "\r\n\r\nwriters (site value frame presents n): 1 531E1 2 53210 3 5DB5F 4 5DB7F 5 58D87 6 58492 7 forced");
-    for (i = 1; i < 8u; i++) {
-        k = tl_fhex(d, cap, k, "\r\n ", i);
-        for (j = 0; j < 4u; j++) k = tl_fhex(d, cap, k, " ", t163_wlast[i][j]);
-    }
-    k = tl_fstr(d, cap, k, "\r\nwrite ring (oldest -> newest: site|inr<<8 value frame presents)");
-    for (i = 0; i < T163_WN; i++) {
-        const u32 *e = t163_wring[(t163_wi + i) & (T163_WN - 1u)];
-        if (!e[0]) continue;
-        k = tl_fhex(d, cap, k, "\r\n ", e[0]); for (j = 1; j < 4u; j++) k = tl_fhex(d, cap, k, " ", e[j]);
-    }
-    k = tl_fstr(d, cap, k, "\r\nload ring (oldest -> newest: reason|inr<<8 presents frame bsp cluster renders)");
-    for (i = 0; i < T163_LN; i++) {
-        const u32 *e = t163_lring[(t163_li + i) & (T163_LN - 1u)];
-        if (!e[0]) continue;
-        k = tl_fhex(d, cap, k, "\r\n ", e[0]); for (j = 1; j < 6u; j++) k = tl_fhex(d, cap, k, " ", e[j]);
-    }
-    d[k++] = '\r'; d[k++] = '\n';
-    t163_logged = t163_ci; t163_logp = telem_presents;
-    if (fx_log_write("\\??\\D:\\debug.log", d, k, 0x4000u, 0) == 1u) t163_st[T163_LOGS]++; else t163_st[T163_LOGSKIP]++;
 }
 #pragma GCC pop_options

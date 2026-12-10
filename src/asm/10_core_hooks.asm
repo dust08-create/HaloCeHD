@@ -27,7 +27,9 @@ kernel_init:
 %ifdef TELEM
     call    telem_boot                    ; telemetry: asm variable addresses for src/dev/telem.c
 %endif
-    call    crash_init                    ; D:\crash.log on exceptions
+%ifdef PLAYTEST
+    call    pt_boot                       ; the bug-snapshot buffers
+%endif
 
     ; Apply former static XBE edits (resolution + 128MB D3D masks)
     call    apply_static_patches
@@ -248,15 +250,6 @@ install_cold_boot_handler:
     push    eax
     push    edi
     mov     edi, [ptr_HalReturnToFirmware]
-%ifdef TELEM
-    cmp     byte [edi], 0x68              ; already trapped (second call): keep the saved bytes
-    je      .saved
-    mov     eax, [edi]                    ; keep the original bytes for telem_kexec
-    mov     [g_hrtf_orig], eax
-    mov     ax, [edi + 4]
-    mov     [g_hrtf_orig + 4], ax
-.saved:
-%endif
     pushfd
     cli
     mov     eax, cr0
@@ -276,24 +269,6 @@ install_cold_boot_handler:
 
 cold_boot_handler:
     HOOK_ENTER cold_boot_handler
-%ifdef TELEM                                  ; #261: was FLIGHTREC; OCC_telem_fatal_trap is built in every telem-set build now
-    ; : a kernel bugcheck reaches HalReturnToFirmware(4) with IF clear / IRQL HIGH, where the
-    ; SMBus write below never completes (silent hard lock). OCC_telem_fatal_trap reports a fatal context to the
-    ; PC ('K' crash report) and returns 1: skip the interrupt-driven SMBus write and reset at once.
-    pushfd
-    cli
-    pushad
-    push    dword [esp + 32]                  ; EFLAGS at the trap
-    lea     eax, [esp + 4 + 36]               ; entry ESP: [0] caller's return address, [1] routine
-    push    eax
-    call    OCC_telem_fatal_trap
-    add     esp, 8
-    mov     [esp + 28], eax                   ; -> EAX after popad
-    popad
-    popfd
-    test    eax, eax
-    jnz     .reset
-%endif
     ; R1 (every flavour): SMC power command (SMBus 0x20 reg 2 = 1: reset) only for an ordinary reboot request
     ; (routine 1 / 2, IF set). A fatal context (bugcheck: routine 4 or 0, IF clear) can never finish the SMBus write
     ; (interrupt-driven): go straight to the 0xCF9 full reset, which is equally cold (CPU + MCPX reset, the kernel
