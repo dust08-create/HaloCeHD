@@ -447,17 +447,19 @@ Exit codes: 0 listed; 1 failed; 2 refused (no seat); 3 console down.`,
 		Name:    "crash pull",
 		Short:   "download the crash logs from the console, optionally decode",
 		Summary: "download crash.log and the crashes folder from the console, optionally decode them",
-		Usage:   "xbx --ticket N crash pull [--out DIR] [--decode] [--dumps]",
+		Usage:   "xbx --ticket N crash pull [--out DIR] [--decode] [--dumps] [--bundles]",
 		Help: `
 Downloads D:\crash.log and every file under D:\crashes into DIR (default agent/crash/<tag>_<time>),
 checked by crc like get. Nothing is deleted on the console. With --decode the reports are decoded
 right after, as crash decode does. The full RAM dumps (dump.h7d, 70-100 MB each, #673) are skipped unless
---dumps: read one with crash mem, crash bt and crash rings.
+--dumps: read one with crash mem, crash bt and crash rings. The S13 bundle files (input.bin, snap.bin
+3.4 MB each, up to 9 folders) are skipped too unless --bundles or --dumps: xbx bundle pull ID takes one.
 
 Arguments:
   --out DIR   where the files go
   --decode    decode what was pulled
-  --dumps     also pull the full RAM dumps (dump.h7d)
+  --dumps     also pull the full RAM dumps (dump.h7d) and the bundle files
+  --bundles   also pull input.bin and snap.bin of every crash folder
 
 Example:
   xbx --ticket 633 crash pull --decode
@@ -466,7 +468,8 @@ Exit codes: 0 pulled (also when the console has no crash files); 1 failed; 2 ref
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			out := fs.String("out", "", "output folder")
 			dec := fs.Bool("decode", false, "decode after the pull")
-			dumps := fs.Bool("dumps", false, "also pull the full RAM dumps (dump.h7d)")
+			dumps := fs.Bool("dumps", false, "also pull the full RAM dumps (dump.h7d) and the bundle files")
+			bundles := fs.Bool("bundles", false, "also pull the S13 bundle files (input.bin, snap.bin 3.4 MB each)")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 0 {
@@ -492,7 +495,7 @@ Exit codes: 0 pulled (also when the console has no crash files); 1 failed; 2 ref
 				var names []string
 				dest := map[string]string{}
 				for _, e := range files {
-					if !pullable(e, *dumps) {
+					if !pullable(e, *dumps, *bundles) {
 						continue
 					}
 					names = append(names, e.Path)
@@ -637,13 +640,17 @@ func isDumpFile(path string) bool {
 }
 
 // pullable says whether crash pull fetches e: never a directory or the in-progress dump.tmp, a .h7d only with --dumps.
-func pullable(e LsEntry, dumps bool) bool {
+// The S13 bundle files (input.bin, snap.bin 3.4 MB each) only with --bundles (bundle pull takes them) or --dumps.
+func pullable(e LsEntry, dumps, bundles bool) bool {
 	if e.Dir {
 		return false
 	}
 	p := strings.ToLower(e.Path)
 	if strings.HasSuffix(p, ".tmp") {
 		return false
+	}
+	if strings.HasSuffix(p, "/snap.bin") || strings.HasSuffix(p, "/input.bin") {
+		return dumps || bundles
 	}
 	return dumps || !strings.HasSuffix(p, ".h7d")
 }

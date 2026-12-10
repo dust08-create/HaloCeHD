@@ -118,22 +118,27 @@ func TestPullFilter(t *testing.T) {
 	list := []LsEntry{
 		{Path: "crashes/c1"}, {Path: "crashes/c1/report.txt"},
 		{Path: "crashes/c1/dump.h7d"}, {Path: "crashes/c1/dump.tmp"},
+		{Path: "crashes/c1/input.bin"}, {Path: "crashes/c1/snap.bin"},
 	}
 	list[0].Dir = true
-	pick := func(dumps bool) []string {
+	pickB := func(dumps, bundles bool) []string {
 		var got []string
 		for _, e := range list {
-			if pullable(e, dumps) {
+			if pullable(e, dumps, bundles) {
 				got = append(got, e.Path)
 			}
 		}
 		return got
 	}
+	pick := func(dumps bool) []string { return pickB(dumps, false) }
 	if got := pick(false); !reflect.DeepEqual(got, []string{"crashes/c1/report.txt"}) {
 		t.Fatalf("default pull: %v", got)
 	}
-	if got := pick(true); !reflect.DeepEqual(got, []string{"crashes/c1/report.txt", "crashes/c1/dump.h7d"}) {
+	if got := pick(true); !reflect.DeepEqual(got, []string{"crashes/c1/report.txt", "crashes/c1/dump.h7d", "crashes/c1/input.bin", "crashes/c1/snap.bin"}) {
 		t.Fatalf("--dumps pull: %v", got)
+	}
+	if got := pickB(false, true); !reflect.DeepEqual(got, []string{"crashes/c1/report.txt", "crashes/c1/input.bin", "crashes/c1/snap.bin"}) {
+		t.Fatalf("--bundles pull: %v", got)
 	}
 }
 

@@ -29,6 +29,20 @@
 #define DW_MAGIC        0x31575744u      /* bytes 'D' 'W' 'W' '1' */
 #define DW_VERSION      1u
 #define DW_CTL_SIZE     0x1000u
+/* S13 (#682): the controller input log, in the part of the 60 KB record area the sealed record does not use (it needs about 2 KB). Prefix DWI_, not DW_: the Go layout test of h7dump covers DW_ only.
+ *   DWI_OFF_LOG + 0x000  header words (DWI_W_* in dw_input.c) and two markers     +0x100  trail, 256 x 16 B {tick, seed0, position hash, 0}     +0x1100  the frame stream
+ * The bundle file input.bin (D:\crashes\<id>\): a DWI_B_HDR byte header of u32 words [0 magic, 1 version 1, 2 flags (bit 0 stream incomplete), 3 snapshot seq, 4 snapshot tick, 5 seed0, 6 seed1,
+ * 7 end tick, 8 end seed0, 9 end position hash, 10 stream bytes, 11 trail entries, 12 crc (fx_crc) of the stream, 13 boot that crashed, 14 difficulty (0xFFFF unknown), 22..29 the map name, 32 bytes NUL padded
+ * at byte 0x58], then the stream, then the trail. snap.bin: the Z: slot file (a 4 KB header page and the 0x345000 scene bytes). */
+#define DWI_OFF_LOG     0x004000u
+#define DWI_LOG_SIZE    0x00C000u
+#define DWI_L_MAGIC     0x4C495744u      /* bytes 'D' 'W' 'I' 'L' */
+#define DWI_L_TRAIL     0x000100u
+#define DWI_L_STREAM    0x001100u
+#define DWI_TRAIL_N     256u
+#define DWI_B_MAGIC     0x42495744u      /* bytes 'D' 'W' 'I' 'B' */
+#define DWI_B_HDR       0x80u
+#define DWI_B_MAP       0x58u
 #define DW_OFF_RECORD   0x001000u
 #define DW_OFF_FSTACK   0x010000u
 #define DW_OFF_RINGS    0x020000u
@@ -290,6 +304,12 @@ extern u32 dw_drill;                                      /* poke: a drill class
 #define DW_D_DF         6u               /* cli, ESP = 0x10, int3: a double fault (IDT[8]); needs the owner's GO */
 #define DW_D_WRITE      7u               /* KeBugCheckEx at the first frame that sees the drive's bus-master DMA active (poke before an `xbx put`: S3 #672 drill) */
 #define DW_D_DVDSEL     8u               /* S3 #672: select the DVD (slave, 0xB0) on the IDE channel, then KeBugCheckEx: proves the quiesce re-selects the HDD */
+/* S13 (#682, dw_input.c): the controller input log and the dev replay */
+void dwi_pad(u8 *state, u32 port);                        /* the XInputGetState hook: record the pad the game saw (port 0); in replay overwrite it */
+void dwi_frame(void);                                     /* dw_frame, before dw_snap_tick: the state sample of the frame that just ran */
+void dwi_mark(u32 seq);                                   /* dw_snap_cs: the snapshot copy was taken; seq = the generation number the slot will get */
+u32 dwi_ticks(u32 want);                                  /* asm dw_tk_hook (game_time_update): the ticks this frame runs */
+extern u32 dwi_cmd, dwi_opt, dwi_arg, dwi_r[16], dwi_b[8];
 /* S4 (#673, dw_dump.c): page hash, stash, the next boot's full dump */
 void dw_dump_init(const u8 *ini);                         /* dw_boot: ini dwdump= (0 off, 1 deferred, 2 early; default 1 in TELEM, 0 in PLAYTEST), the RAM size, the SSE flag, a dead writer of the last boot */
 void dw_dump_arm(const char *id, u32 fires);              /* dw_report, after the report is written: arm the job for the record with this crash id; mode 2 runs it to the end now */

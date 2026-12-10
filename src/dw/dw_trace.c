@@ -104,7 +104,8 @@ void dw_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
     DEV_SCOPE();
     dw_frame_raw(frame_us, cpu_us, gpu_us);
     dw_tick();                                            /* S2 (#671): the streak reset and the drills (dw_fire.c) */
-    dw_snap_tick(frame_us);                               /* S12 (#681): the rolling snapshot's request / drip (dw_snap.c; one load while off) */
+    dwi_frame();                                          /* S13 (#682): the state sample of this frame (dw_input.c; two loads while off) */
+    dw_snap_tick(frame_us);                             /* S12 (#681): the rolling snapshot's request / drip (dw_snap.c; one load while off) */
 }
 
 static inline __attribute__((always_inline)) void dw_fop_raw(u32 op, u32 dir, u32 arg, u32 status)
