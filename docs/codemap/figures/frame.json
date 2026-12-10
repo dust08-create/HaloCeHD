@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/asm/31_present_pacing.asm",
-              "line": 369,
+              "line": 361,
               "text": "ip_render_wrap:",
               "symbol": "ip_render_wrap"
             }
@@ -62,7 +62,7 @@
           "citations": [
             {
               "file": "src/asm/31_present_pacing.asm",
-              "line": 17,
+              "line": 15,
               "text": "present_hook:",
               "symbol": "present_hook"
             }
@@ -109,7 +109,7 @@
         },
         {
           "file": "src/asm/31_present_pacing.asm",
-          "line": 369,
+          "line": 361,
           "text": "ip_render_wrap:",
           "symbol": "ip_render_wrap"
         },
@@ -121,7 +121,7 @@
         },
         {
           "file": "src/asm/31_present_pacing.asm",
-          "line": 17,
+          "line": 15,
           "text": "present_hook:",
           "symbol": "present_hook"
         }
@@ -136,7 +136,7 @@
           "citations": [
             {
               "file": "src/asm/31_present_pacing.asm",
-              "line": 369,
+              "line": 361,
               "text": "ip_render_wrap:",
               "symbol": "ip_render_wrap"
             }
@@ -149,7 +149,7 @@
           "citations": [
             {
               "file": "src/asm/31_present_pacing.asm",
-              "line": 369,
+              "line": 361,
               "text": "ip_render_wrap:",
               "symbol": "ip_render_wrap"
             }
@@ -163,13 +163,13 @@
       "citations": [
         {
           "file": "src/asm/31_present_pacing.asm",
-          "line": 369,
+          "line": 361,
           "text": "ip_render_wrap:",
           "symbol": "ip_render_wrap"
         },
         {
           "file": "src/asm/31_present_pacing.asm",
-          "line": 369,
+          "line": 361,
           "text": "ip_render_wrap:",
           "symbol": "ip_render_wrap"
         }
@@ -200,7 +200,7 @@
         },
         {
           "file": "src/asm/31_present_pacing.asm",
-          "line": 17,
+          "line": 15,
           "text": "present_hook:",
           "symbol": "present_hook"
         }

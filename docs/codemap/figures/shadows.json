@@ -62,7 +62,7 @@
           "citations": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 103,
+              "line": 96,
               "text": "shd_t_rdraw:",
               "symbol": "shd_t_rdraw"
             }
@@ -121,7 +121,7 @@
         },
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 103,
+          "line": 96,
           "text": "shd_t_rdraw:",
           "symbol": "shd_t_rdraw"
         }
@@ -136,7 +136,7 @@
           "citations": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 73,
+              "line": 70,
               "text": "shd_t_blur:",
               "symbol": "shd_t_blur"
             }
@@ -149,7 +149,7 @@
           "citations": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 73,
+              "line": 70,
               "text": "shd_t_blur:",
               "symbol": "shd_t_blur"
             }
@@ -163,13 +163,13 @@
       "citations": [
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 73,
+          "line": 70,
           "text": "shd_t_blur:",
           "symbol": "shd_t_blur"
         },
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 73,
+          "line": 70,
           "text": "shd_t_blur:",
           "symbol": "shd_t_blur"
         }
@@ -200,7 +200,7 @@
       "citations": [
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 73,
+          "line": 70,
           "text": "shd_t_blur:",
           "symbol": "shd_t_blur"
         },

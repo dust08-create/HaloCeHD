@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/asm/43_lights.asm",
-              "line": 316,
+              "line": 309,
               "text": "lgt_volume:",
               "symbol": "lgt_volume"
             }
@@ -74,7 +74,7 @@
       "citations": [
         {
           "file": "src/asm/43_lights.asm",
-          "line": 316,
+          "line": 309,
           "text": "lgt_volume:",
           "symbol": "lgt_volume"
         },

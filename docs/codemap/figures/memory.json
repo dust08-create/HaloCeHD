@@ -35,7 +35,7 @@
           "citations": [
             {
               "file": "src/fb_pool.c",
-              "line": 61,
+              "line": 43,
               "text": "u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)",
               "symbol": "fb_pool_alloc"
             }
@@ -106,7 +106,7 @@
         },
         {
           "file": "src/fb_pool.c",
-          "line": 61,
+          "line": 43,
           "text": "u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)",
           "symbol": "fb_pool_alloc"
         },
@@ -244,7 +244,7 @@
           "citations": [
             {
               "file": "src/fb_pool.c",
-              "line": 45,
+              "line": 33,
               "text": "void fb_pool_init(void)",
               "symbol": "fb_pool_init"
             }
@@ -257,7 +257,7 @@
           "citations": [
             {
               "file": "src/fb_pool.c",
-              "line": 45,
+              "line": 33,
               "text": "void fb_pool_init(void)",
               "symbol": "fb_pool_init"
             }
@@ -271,13 +271,13 @@
       "citations": [
         {
           "file": "src/fb_pool.c",
-          "line": 45,
+          "line": 33,
           "text": "void fb_pool_init(void)",
           "symbol": "fb_pool_init"
         },
         {
           "file": "src/fb_pool.c",
-          "line": 45,
+          "line": 33,
           "text": "void fb_pool_init(void)",
           "symbol": "fb_pool_init"
         }
@@ -289,7 +289,7 @@
     "citations": [
       {
         "file": "src/fb_pool.c",
-        "line": 45,
+        "line": 33,
         "text": "void fb_pool_init(void)",
         "symbol": "fb_pool_init"
       },
@@ -308,7 +308,7 @@
       "citations": [
         {
           "file": "src/fb_pool.c",
-          "line": 45,
+          "line": 33,
           "text": "void fb_pool_init(void)",
           "symbol": "fb_pool_init"
         },
@@ -330,7 +330,7 @@
         },
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 296,
+          "line": 282,
           "text": "cmp     byte [OCC_arena_act], 0           ; RT 2..5 share RT 6's memory in the arena -> every window"
         }
       ]
