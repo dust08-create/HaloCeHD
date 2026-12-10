@@ -11,9 +11,8 @@
 ; TEXTURE FILTER on, temporarily force min/mag/mip filter (+anisotropy) in
 ; D3D's per-stage state copy, flush, then restore Halo's values.
 tex_filter_hook:
-    HOOK_ENTER tex_filter_hook
     cmp     byte [set_texfilt], 0
-    HOOK_TAILCC e, 0x1862B0, tex_filter_hook
+    je 0x1862B0
     pushad
 .ov:
     xor     ecx, ecx
@@ -76,7 +75,6 @@ tex_filter_hook:
     cmp     ecx, 4
     jb      .rs
     popad
-    HOOK_EXIT tex_filter_hook
     ret     4
 
 ; EAX = texture -> AL = 1 if a swizzled 2D non-cube texture
@@ -100,7 +98,6 @@ tf_eligible:
 ; SetTexture entry (JMP @0x181950): with an override active, re-run the filter
 ; flush (dirty 0x10) only when this stage's eligibility changes.
 settex_hook:
-    HOOK_ENTER settex_hook
     cmp     byte [set_texfilt], 0
     je      .o
     push    eax
@@ -117,7 +114,6 @@ settex_hook:
 .o: push    ecx                           ; displaced: push ecx; push ebx;
     push    ebx                           ;            mov ebx, [esp+0xC]
     mov     ebx, [esp + 0x0C]
-    HOOK_EXIT settex_hook
     jmp     0x181956
 ALIGN 4
 

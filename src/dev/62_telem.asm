@@ -1,6 +1,6 @@
 
 ; ---------------------------------------------------------------------------
-; TELEMETRY (debug builds: build.py --telem). The C side is src/dev/telem.c (UDP streamer, ring, PC
+; TELEMETRY (dev builds: build.py --dev). The C side is src/dev/telem.c (UDP streamer, ring, PC
 ; commands); this is the glue: boot wiring of the asm variables it reads, the CPU slow-down burn,
 ; the ring -> D:\h720dev\telem\telemNNNN.bin writer, ini keys. Everything here and every %ifdef TELEM elsewhere
 ; assembles to nothing in a normal build, which stays byte-identical.
@@ -19,17 +19,6 @@
 telem_boot:                                   ; kernel_init: addresses the C side reads every frame
     pushad
     call    dev_boot
-%ifdef FLIGHTREC
-%ifdef GUARD
-    mov dword [OCC_fr_asm_guards], fr_asm_guards
-    mov dword [OCC_fr_asm_guards_end], fr_asm_guards_end
-%endif
-    mov dword [OCC_fr_timer_entry], fr_timer_dpc
-    mov dword [OCC_fr_asm + 0], g_fbpool_base
-    mov dword [OCC_fr_asm + 4], g_fbpool_bump
-    mov dword [OCC_fr_asm + 8], g_ui_scratch
-    mov dword [OCC_fr_asm + 12], g_ui_bump
-%endif
     mov     dword [OCC_gpu_wait_src], g_gw_gpu ; all GPU waits, once, never reset
     mov     edi, OCC_tl_src
     mov     dword [edi + 0], 0                      ; retired pacing source
@@ -231,7 +220,6 @@ telem_burn:                                   ; lim_wrap (kept name): the end-of
 ; playback + PC input), ports 1-3 only while their mailbox slot telem_vp.inj[port].n is non-zero (an idle
 ; port makes no C call and no xsave). Any fake handle (TL_VPAD_H + port) gets a neutral pad, no XAPI call.
 tl_xin:
-    HOOK_ENTER tl_xin
     mov     eax, [esp + 4]
     sub     eax, TL_VPAD_H                    ; fake handle of port 0..3?
     cmp     eax, 4
@@ -277,7 +265,6 @@ tl_xin:
     popad
     DEV_END dev_input
 .x:
-    HOOK_EXIT tl_xin
     ret 8
 
 ; VIRTUAL CONTROLLERS + RUMBLE OFF; ports 0-3. telem_vp.mask bit p = a fake pad (handle
@@ -293,7 +280,6 @@ tl_xin:
 ;   h other, !K  : stock, untouched
 ; XInputOpen @0xE37C1, XInputClose @0xE37A4 / @0xE3647, XInputSetState @0xE36F7 / @0xE370B: a fake never reaches XAPI.
 tl_xgdc:
-    HOOK_ENTER tl_xgdc
     push    dword [esp + 12]
     push    dword [esp + 12]
     push    dword [esp + 12]
@@ -346,47 +332,38 @@ tl_xgdc:
     or      eax, [edi]
     mov     [esp + 28], eax                   ; return ins | rem (as XGetDeviceChanges)
     popad
-    HOOK_EXIT tl_xgdc
     ret     12
 
 tl_xopen:
-    HOOK_ENTER tl_xopen
     mov     eax, [esp + 8]
     cmp     eax, 4
     jae     .real
     bt      dword [OCC_telem_vp + 2], eax           ; tl_xgdc asked for the fake on this port
     jnc     .real
     add     eax, TL_VPAD_H
-    HOOK_EXIT tl_xopen
     ret     16
 .real:
-    HOOK_EXIT tl_xopen
     jmp     0x1D130C                          ; XInputOpen (same frame: it returns to our caller)
 
 tl_xclose:
-    HOOK_ENTER tl_xclose
     mov     eax, [esp + 4]
     sub     eax, TL_VPAD_H
     cmp     eax, 4
-    HOOK_TAILCC ae, 0x1D1381, tl_xclose
-    HOOK_EXIT tl_xclose
+    jae 0x1D1381
     ret     4                                 ; a fake: swallowed
 
 tl_xset:
-    HOOK_ENTER tl_xset
     mov     eax, [esp + 4]
     sub     eax, TL_VPAD_H
     cmp     eax, 4
     jae     .real
     xor     eax, eax
-    HOOK_EXIT tl_xset
     ret     8
 .real:
     cmp     byte [OCC_telem_norumble], 0
-    HOOK_TAILCC e, 0x1D13FE, tl_xset
+    je 0x1D13FE
     mov     eax, [esp + 8]
     mov     dword [eax + 0x42], 0             ; left + right motor speed (Halo writes them at 0xE36E9 / 0xE3707)
-    HOOK_EXIT tl_xset
     jmp     0x1D13FE                          ; XInputSetState
 
 ; telem.c's breadcrumb for the asm steps below (6 screenshot, 7 ring flush, 8 apply, 9 map load; 0 = back in
@@ -512,7 +489,6 @@ telem_file_tick:
 ; Packet: [pkt] -> IP header (ethernet header room before it), word [pkt+4] IP length, word [pkt+6] flags.
 ; ---------------------------------------------------------------------------
 tl_ipout:
-    HOOK_ENTER tl_ipout
     DEV_BEGIN tl_ipout_dev
     mov     eax, [esp + 4]
     mov     edx, [eax]                        ; IP header
@@ -576,21 +552,18 @@ tl_ipout:
     push    dword [esp + 8]                   ; pkt
     call    0x1B3FE9                          ; XNet: queue for the TX DPC (ecx = instance, ret 8)
     DEV_END tl_ipout_dev
-    HOOK_EXIT tl_ipout
     ret     8
 .stock:
     push    esi                               ; displaced: push esi / push edi / mov edi,[esp+0xC]
     push    edi
     mov     edi, [esp + 0xC]
     DEV_END tl_ipout_dev
-    HOOK_EXIT tl_ipout
     jmp     0x1B2BB3
 
 ; udp_input 0x1B2592 (eax = UDP header, edx = IP header, cl = pkt flags): datagrams to port 7720 are
 ; delivered (stock XNet drops every plain datagram) and an 'HTLM' one records the sender's IP and MAC (the
 ; ethernet header sits right before the IP header in the RX buffer: source MAC at -8).
 tl_udpin:
-    HOOK_ENTER tl_udpin
     DEV_BEGIN tl_udpin_dev
     cmp     word [eax + 2], 0x281E            ; destination port 7720
     jne     .stock
@@ -609,13 +582,11 @@ tl_udpin:
 .p: pop     ecx
 .dl:
     DEV_END tl_udpin_dev
-    HOOK_EXIT tl_udpin
     jmp 0x1B25C9
 .stock:
     test    cl, 2                             ; displaced: test cl,2 / jnz deliver
     jnz     .dl
     DEV_END tl_udpin_dev
-    HOOK_EXIT tl_udpin
     jmp     0x1B2597
 
 ALIGN 4
@@ -644,19 +615,14 @@ g_tl_burn:   dd 0                             ; TSC burnt this frame (reset at P
 g_tl_next:   dd 0
 g_tl_late:   db 0                             ; vsync_apply: this frame was late
 s_tl_tag:    db BUILD_TAG, 0
-    FR_GUARD_BEGIN s_tl_path
 s_tl_path:   db '\??\D:\h720dev\telem\telem'
 s_tl_num:    db '0000'
              db '.bin', 0
-    FR_GUARD_BEGIN k_cpu_slow
-    FR_GUARD_END s_tl_path
 k_cpu_slow:  db 'cpu_slow', 0
-    FR_GUARD_END k_cpu_slow
 ; governor DRAW-CALL COUNTER (+): DrawIndexedVertices (0x1842D0: stdcall type, count, indices - the indices are
 ; copied into the push buffer) and DrawVertices (0x184230) counted per GPU phase (tl_dc_phase = the last gpu_mark
 ; marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
 tl_dc_dip:
-    HOOK_ENTER tl_dc_dip
     DEV_BEGIN tl_dc_dip_dev
     push    eax
     mov     eax, [tl_dc_phase]
@@ -683,10 +649,8 @@ tl_dc_dip:
 .nr:pop     edx
     pop     eax
     DEV_END tl_dc_dip_dev
-    HOOK_EXIT tl_dc_dip
     jmp     div_hook                          ; governor the push-buffer index cache (53_cpu_levers.asm), then stock
 tl_dc_dv:
-    HOOK_ENTER tl_dc_dv
     DEV_BEGIN tl_dc_dv_dev
     push    eax
     mov     eax, [tl_dc_phase]
@@ -698,12 +662,10 @@ tl_dc_dv:
     push    ebx                               ; displaced: push ebx; mov ebx, [0x192390]
     mov     ebx, [0x192390]
     DEV_END tl_dc_dv_dev
-    HOOK_EXIT tl_dc_dv
     jmp     0x184237
 ;  governor tick study : object_update's node-matrix (0x8DDF0, stdcall handle) and map reconnect (0x8D760: EAX
 ;  handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
 nm_wrap:
-    HOOK_ENTER nm_wrap
     DEV_BEGIN nm_wrap_pre
     rdtsc
     mov     [nm_t0], eax
@@ -722,10 +684,8 @@ nm_wrap:
     call    occ_xrest
     popad
     DEV_END nm_wrap_post
-    HOOK_EXIT nm_wrap
     ret     4
 nm_rwrap:
-    HOOK_ENTER nm_rwrap
     DEV_BEGIN nm_rwrap_pre
     mov     [nm_h], eax
     rdtsc
@@ -747,26 +707,17 @@ nm_rwrap:
     call    occ_xrest
     popad
     DEV_END nm_rwrap_post
-    HOOK_EXIT nm_rwrap
     ret     8
 nm_t0:  dd 0
 nm_t1:  dd 0
 nm_h:   dd 0
 tl_dc_phase:    dd 0
-    FR_GUARD_BEGIN tl_dc_n
 tl_dc_n:        times 26 dd 0
-    FR_GUARD_END tl_dc_n
-    FR_GUARD_BEGIN tl_dc_idx
 tl_dc_idx:      times 26 dd 0
-    FR_GUARD_END tl_dc_idx
-    FR_GUARD_BEGIN tl_dc_vn
 tl_dc_vn:       times 26 dd 0
-    FR_GUARD_END tl_dc_vn
 tl_dc_rec:      dd 0
 tl_dc_ri:       dd 0
-    FR_GUARD_BEGIN tl_dc_ring
 tl_dc_ring:     times 256 * 3 dd 0
-    FR_GUARD_END tl_dc_ring
 
 ; RENDER-TARGET MAP PROBE (telem only; docs/modules/memory.md). Counts, over a window of N whole frames,
 ; every rasterizer_set_render_target 0x7E8A0 (DI = case, AL = bind depth) and rasterizer_set_texture_target 0x7E790
@@ -881,7 +832,6 @@ rt74_site:
     ret
 ; entry JMP @0x7E8A0 (rasterizer_set_render_target): DI = case, AL = bind depth, [esp] = caller
 rt74_rt:
-    HOOK_ENTER rt74_rt
     DEV_BEGIN rt74_rt_dev
     cmp     dword [rt74_blk + 8], 0
     je      .go
@@ -902,7 +852,6 @@ rt74_rt:
     sub     esp, 0x34                         ; displaced: sub esp, 0x34; movsx ecx, di
     movsx   ecx, di
     DEV_END rt74_rt_dev
-    HOOK_EXIT rt74_rt
     jmp     0x07E8A6
 ; from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
 rt74_tex:
@@ -937,7 +886,6 @@ gown_dpc_stub:
     jmp     0x18A635
 ; entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
 rt74_srt:
-    HOOK_ENTER rt74_srt
     DEV_BEGIN rt74_srt_dev
     cmp     dword [rt74_blk + 8], 0
     je      .go
@@ -999,117 +947,14 @@ rt74_srt:
     push    ebx
     push    ebp
     DEV_END rt74_srt_dev
-    HOOK_EXIT rt74_srt
     jmp     0x1812C5
 .drop:
     inc     dword [rt74_blk + 0x18]
     jmp     .pop
 rt74_tptr: dd 0x2E359C, 0x2E35A0, 0x2E35AC, 0x2E35BC, 0x2E35C4, 0x2E35CC, 0x2E35D4, 0x2E35DC, 0x2E35F0
 ALIGN 4
-    FR_GUARD_BEGIN rt74_blk
 rt74_blk:   dd 0x34375452                     ; 'RT74'
 rt74_arm:   times 255 dd 0                    ; (rt74_blk + 4 = the arm word)
-    FR_GUARD_END rt74_blk
 %endif
 
-%ifdef FLIGHTREC
-; KDPC DeferredRoutine stdcall(dpc, context, arg1, arg2). Private save area: the
-; game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
-fr_timer_dpc:
-    pushfd
-    pushad
-    sub esp, 528
-    lea eax, [esp+15]
-    and eax, -16
-    fxsave [eax]
-    push eax
-    cld
-    call OCC_fr_beacon
-    pop eax
-    fxrstor [eax]
-    add esp, 528
-    popad
-    popfd
-    ret 16
-%endif
 
-%ifdef FLIGHTREC
-; ---------------------------------------------------------------------------
-; : the camera-cluster trap (C side: src/dev/trap163.c, armed by the poke t163_on). Patch table entries in
-; 11_patch_table.asm (FLIGHTREC block). Every stub keeps every register and EFLAGS; with t163_on = 0 each one is the stock
-; instruction plus a flag test.
-; ---------------------------------------------------------------------------
-; the six stock writers of [0x2FEDC4] / [0x39BE58]: the store, then (armed) t163_wlog(site, value). Reached by a 5-byte CALL
-; (+ NOPs) over the store; flags are live across some of them (0x531DE cmp -> 0x531FB je, 0x58D81 test -> 0x58DA6 je).
-%macro T163_W 4                                   ; label, destination, source, site
-%1:
-    pushfd
-    mov     dword [%2], %3
-    cmp     dword [OCC_t163_on], 0
-    je      %%x
-    pushad
-    cld
-    push    dword [%2]
-    push    %4
-    call    OCC_t163_wlog
-    add     esp, 8
-    popad
-%%x:
-    popfd
-    ret
-%endmacro
-T163_W t163_w1, 0x2FEDC4, 0xFFFFFFFF, 1           ; 0x531E1 mov [0x2FEDC4], -1      (render_camera_cluster_update)
-T163_W t163_w2, 0x2FEDC4, eax, 2                  ; 0x53210 mov [0x2FEDC4], eax     (the camera leaf's cluster)
-T163_W t163_w3, 0x2FEDC4, eax, 3                  ; 0x5DB5F mov [0x2FEDC4], eax     (mirror camera cluster)
-T163_W t163_w4, 0x2FEDC4, edx, 4                  ; 0x5DB7F mov [0x2FEDC4], edx     (mirror pass restore)
-T163_W t163_w5, 0x39BE58, eax, 5                  ; 0x58D87 mov [0x39BE58], eax     (structure_bsp_switch)
-T163_W t163_w6, 0x39BE58, ebx, 6                  ; 0x58492 mov [0x39BE58], ebx     (scenario_unload)
-; CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
-t163_ccu:
-    cmp     dword [OCC_t163_on], 0                ; (flags: 0x531B0 sets its own; nothing before it reads them)
-    jne     .on
-    jmp     0x0531B0
-.on:
-    push    dword [0x39BE58]                      ; the BSP pointer before (0x531B0 takes no stack arguments)
-    call    0x0531B0
-    pushfd
-    pushad
-    cld
-    push    dword [esp + 36]
-    call    OCC_t163_snapshot
-    add     esp, 4
-    popad
-    popfd
-    lea     esp, [esp + 4]                        ; (drop the saved pointer, flags kept)
-    ret
-; CALL 0x539C0 @0x5D4AB (render_window; no register arguments): armed -> t163_check(sp, caller); a capture -> breadcrumb
-; (t163_check already clamped the cluster to -1 when it could)
-t163_vis:
-    pushfd
-    cmp     dword [OCC_t163_on], 0
-    je      .x
-    pushad
-    cld
-    push    dword [ebp + 4]                       ; render_window's return address (ebp = its frame: 0x5D410 push ebp / mov ebp, esp)
-    lea     eax, [esp + 4 + 32 + 4]               ; the call site's stack: [0] = 0x5D4B0
-    push    eax
-    call    OCC_t163_check
-    add     esp, 8
-    test    eax, eax
-    jz      .n
-    mov     edx, eax                              ; v1 = kind, v2 = the cluster now (after the guard)
-.n: popad
-.x: popfd
-    jmp     0x0539C0
-; t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
-t163_rw:
-    pop     dword [t163_rw_ret]
-    mov     dword [OCC_t163_inr], 1
-    mov     dword [OCC_t163_snap], 0              ; no snapshot of this frame yet
-    inc     dword [OCC_t163_st + 4 * 14]          ; T163_RENDERS (trap163.c enum)
-    call    0x05DBC0
-    mov     dword [OCC_t163_inr], 0
-    push    dword [t163_rw_ret]
-    ret
-t163_rw_ret: dd 0
-%endif

@@ -3,9 +3,9 @@
 Disassembles the code bytes nasm emitted for every source line that touches an xmm/mm register
 (via a nasm listing) and fails on any instruction capstone tags as SSE2 or newer.
 The C module is built in a per-run temp dir (<t>/gen, like build.py), never in src/gen.
-usage: python3 tools/check_isa.py [src/halo720.asm] [--opt O2|Os|O3] [--telem [--study] | --playtest [--agent]] [--cave-size 0x88000]
+usage: python3 tools/check_isa.py [src/halo720.asm] [--opt O2|Os|O3] [--playtest | --dev] [--cave-size 0x88000]
 --cave-size (or the environment's H720_CAVE_SIZE): the cave the C module must fit, when the build under test was made with a
-non-default one (task 072: an -O3 module or the ptagent flavour "did not fit" the default cave and the check failed for that alone).
+non-default one (task 072: an -O3 module or the dev flavour "did not fit" the default cave and the check failed for that alone).
 A failure names every offending instruction (address, mnemonic, the function from the module's symbols)."""
 import argparse, os, re, subprocess, sys, tempfile
 from capstone import Cs, CS_ARCH_X86, CS_MODE_32
@@ -17,16 +17,12 @@ ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('src', nargs='?', default=os.path.join(ROOT, 'src', 'halo720.asm'))
 ap.add_argument('--opt', choices=OPT_LEVELS)
 ap.add_argument('--cave-size', default=os.environ.get('H720_CAVE_SIZE'), type=lambda x: int(x, 0))
-FLAGS = ('telem', 'study', 'playtest', 'agent', 'guard', 'owner-test', 'dbg-stats')
+FLAGS = ('playtest', 'dev', 'owner-test', 'dbg-stats')
 for flag in FLAGS: ap.add_argument('--' + flag, action='store_true')
 a = ap.parse_args()
-GUARD, TELEM, STUDY, PLAYTEST, AGENT = a.guard, a.telem, a.study, a.playtest, a.agent
-if GUARD and not TELEM: ap.error('--guard requires --telem')
-if STUDY and not TELEM: ap.error('--study requires --telem')
-if AGENT and not PLAYTEST: ap.error('--agent requires --playtest')
-if PLAYTEST and (TELEM or STUDY): ap.error('--playtest cannot be combined with --telem / --study')
+PLAYTEST, DEV = a.playtest, a.dev
 OWNER = a.owner_test
-if OWNER and not (PLAYTEST or TELEM): ap.error('--owner-test needs --playtest or --telem (task 215 F6)')
+if OWNER and not (PLAYTEST or DEV): ap.error('--owner-test needs --playtest or --dev (task 215 F6)')
 src = os.path.abspath(a.src)
 BAD = {getattr(X, n) for n in dir(X) if re.match(r'X86_GRP_(SSE2|SSE3|SSSE3|SSE41|SSE42|SSE4A|AVX|AVX2|AVX512|FMA|FMA4|3DNOW|AES|PCLMUL|SHA|CMOV_never)$', n)}
 # task 072, what capstone's groups get wrong for a Pentium III: PAUSE (F3 90) is tagged SSE2 but runs as REP NOP there (allowed);

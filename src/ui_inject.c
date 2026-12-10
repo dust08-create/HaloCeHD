@@ -333,7 +333,6 @@ static u32 ui_build(u32 orig)
 void ui_inject(void)
 {
     u32 hdr, cnt, orig, i, c;
-    FR_SCOPE(ui_inject);
     g_ui_inject_status = 2;
     if (!g_ui_scratch) return;
     hdr = W32(STK_TAG_HEADER, 0);
@@ -365,7 +364,6 @@ void ui_inject(void)
  * 0x3A6000-0x19A6000). */
 void ui_boot(void)
 {
-    FR_SCOPE(ui_boot);
     g_ui_scratch = MEM_KALLOC(UI_SCRATCH, 0x01A00000u, 0x03FFFFFFu, 0x1000u, 4u);
 }
 

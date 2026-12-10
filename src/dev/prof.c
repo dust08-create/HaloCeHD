@@ -1,24 +1,11 @@
-// Included by telem / study / ptagent (TELEM) builds.
+// Included by dev builds (TELEM).
 /* prof.c - governor SAMPLING PROFILER (debug builds; included from telem.c's TELEM section).
  * The kernel clock interrupt (IDT vector prof_vec, 0x30 = PIC IRQ0 on the Xbox, 1 kHz) is pointed at prof_isr, which
  * stores the interrupted EIP into a ring (prof_buf, ExAllocatePool) while prof_on, then jumps to the original ISR
  * (stack untouched). The PC drains the ring with the bulk 'dump' and attributes addresses to functions.
  *   prof_req (PC poke): 3 = probe only (read the IDT entry into prof_idt / prof_orig / prof_gate), 1 = install,
  *   2 = uninstall. prof_err: 1 handler not in the kernel, 2 no memory, 3 gate type unexpected, 4 re-install with a bigger ring than the first.
- * (telem / study = FLIGHTREC only; nothing in release): a fixed STOCK-CODE HISTOGRAM in the same ISR.
- *   Why the ISR and not timer DPC: the interrupted EIP is only reliably at hand at the clock interrupt's entry (ring 0 -> ring 0,
- *   no stack switch: the CPU pushed EIP / CS / EFLAGS on the interrupted stack, [ESP] at entry = 24(%esp) after our 6 pushes). A KDPC
- *   runs later (at the IRQL drop, after the kernel's own ISR), gets no trap-frame pointer, the Xbox kernel keeps no per-thread trap
- *   frame for kernel-mode interrupts (no user mode; KTHREAD.TrapFrame is not a sample source) and no KPCR / KPRCB field we know of holds
- *   the interrupted EIP (reasoned, not HW-checked); it would also never see code running
- *   at DISPATCH_LEVEL (DPCs, the kernel's dispatcher) and would book it to wherever the IRQL dropped. So: no DPC sampler.
- *   prof_req 5 = probe + install the hook (if not yet) + allocate / configure the histogram (no ring); 6 = reset (zero, count 0; keeps
- *   prof_hon). prof_hon (PC poke) = start 1 / stop 0. Buckets: prof_nb = ceil((prof_thi - prof_tlo) >> prof_hsh) u32 counters over the
- *   stock code [prof_tlo, prof_thi) (.text..XPP), then PROF_HX: [nb+0] cave (our code, [prof_clo, 0x80000000) minus burn), [nb+1] the
- *   slow-down burn ([prof_blo, +prof_bspan): the host pokes telem_burn_pt..telem_frame_start; 0 = none), [nb+2] kernel idle loop
- *   ([prof_ilo, +prof_ispan)), [nb+3] other kernel, [nb+4] other (data / below .text). prof_hn = samples while on (= the histogram sum).
- *   Default prof_hsh 4: 116071 buckets = 453 KB (fr_pool_alloc, once; prof_hsh 5 = 227 KB). prof_err 5 = a bigger histogram than the
- *   first allocation, 6 = bad range / shift. Rate = the kernel clock, 1 kHz (prof_div applies to the ring only). */
+ *   (#736: the stock-code histogram of the flight-recorder flavours, prof_req 5 / 6, is gone with them.) */
 u32 prof_req, prof_on, prof_idx, prof_mask = 4095u, prof_vec = 0x30u;
 u32 prof_sh = 5u, prof_scan = 1024u, prof_div = 1u, prof_dcnt, prof_hi, prof_bytes;
 u32 *prof_buf;
@@ -27,49 +14,12 @@ u32 prof_orig, prof_idt, prof_gate, prof_installed, prof_err, prof_ticks;
  * candidates found scanning up to prof_scan dwords of the interrupted stack (values in code that follow a call
  * instruction: E8 rel32 / FF /2 forms), zero-filled. The scan stops at an unmapped page (PDE / PTE self-map check
  * at 0xC0300000 / 0xC0000000) so it cannot fault. prof_sh 0 = EIP only (the format). Every prof_div-th tick. */
-#ifdef FLIGHTREC
-#define PROF_HX 5u                                 /* extra buckets after the stock ones: cave, burn, kernel idle, kernel, other */
-u32 prof_hon, prof_hn, prof_hsh = 4u, prof_tlo = 0x11000u, prof_thi = 0x1D6620u, prof_tspan, prof_nb, prof_hbytes;
-u32 prof_blo, prof_bspan, prof_ilo = 0x8001E019u, prof_ispan = 0x27u, prof_clo = 0x3B5000u;   /* (kernel idle: governor HW profile; cave: build.py ORG) */
-u32 *prof_hist;
-/* #315: the fine CAVE histogram (our C code, one bucket per 1 << prof_csh bytes from prof_ccl, prof_cn buckets; the PC pokes the three before req 5: prof_csh 0 / prof_cn 0 = none) */
-#ifdef HLPROF
-u32 *prof_chist;
-u32 prof_ccl, prof_cn, prof_csh = 3u, prof_chbytes;
-#endif
-#ifdef HLPROF
-#define PROF_CAVE_ASM \
-        "12: cmpl $0x80000000, %eax\n    jae 13f\n    cmpl prof_clo, %eax\n    jb 18f\n"                  /* the cave: the coarse bucket [nb+0] ... */ \
-        "    movl prof_chist, %esi\n    testl %esi, %esi\n    jz 19f\n"                                     /* ... and #315's fine histogram over [prof_ccl, +prof_cn << prof_csh) */ \
-        "    movl %eax, %ebx\n    subl prof_ccl, %ebx\n    movb prof_csh, %cl\n    shrl %cl, %ebx\n    cmpl prof_cn, %ebx\n    jae 19f\n" \
-        "    incl (%esi,%ebx,4)\n    jmp 19f\n" \
-        "18: addl $4, %edx\n    jmp 19f\n"
-#else
-#define PROF_CAVE_ASM \
-        "12: cmpl $0x80000000, %eax\n    jae 13f\n    cmpl prof_clo, %eax\n    jae 19f\n    addl $4, %edx\n    jmp 19f\n"
-#endif
-#define PROF_HIST_ASM \
-        "    movl prof_hist, %edi\n    testl %edi, %edi\n    jz 20f\n    cmpl $0, prof_hon\n    je 20f\n" \
-        "    incl prof_hn\n    movl 24(%esp), %eax\n" \
-        "    movl %eax, %edx\n    subl prof_tlo, %edx\n    cmpl prof_tspan, %edx\n    jae 11f\n" \
-        "    movl prof_hsh, %ecx\n    shrl %cl, %edx\n    jmp 19f\n"                       /* stock code: (EIP - lo) >> sh */ \
-        "11: movl prof_nb, %edx\n" \
-        "    movl %eax, %ecx\n    subl prof_blo, %ecx\n    cmpl prof_bspan, %ecx\n    jae 12f\n    incl %edx\n    jmp 19f\n" \
-        PROF_CAVE_ASM \
-        "13: movl %eax, %ecx\n    subl prof_ilo, %ecx\n    cmpl prof_ispan, %ecx\n    jae 14f\n    addl $2, %edx\n    jmp 19f\n" \
-        "14: addl $3, %edx\n" \
-        "19: incl (%edi,%edx,4)\n" \
-        "20:\n"
-#else
-#define PROF_HIST_ASM ""
-#endif
 static struct dev_scope prof_dev_scope __attribute__((used));
 void prof_isr(void);
 __asm__(".text\n.globl prof_isr\nprof_isr:\n"
         "    pushl %eax\n    pushl %ecx\n    pushl %edx\n    pushl %ebx\n    pushl %esi\n    pushl %edi\n"
         "    pushl $prof_dev_scope\n    call dev_begin\n    addl $4, %esp\n"
         "    incl prof_ticks\n"
-        PROF_HIST_ASM
         "    cmpl $0, prof_on\n    je 9f\n"
         "    movl prof_buf, %edi\n    testl %edi, %edi\n    jz 9f\n"
         "    movl prof_dcnt, %eax\n    incl %eax\n    cmpl prof_div, %eax\n    jae 1f\n"
@@ -113,65 +63,18 @@ static void prof_set(u8 *e, u32 h)                  /* the gate's handler offset
     *(u16 *)e = (u16)h; *(u16 *)(e + 6) = (u16)(h >> 16);
     __asm__ volatile ("pushl %0\n\tpopfl" :: "r"(fl) : "memory", "cc");
 }
-#ifdef FLIGHTREC
-static void prof_hzero(void)                        /* prof_hon is 0 (the ISR does not touch the histogram) */
-{
-    u32 i, n = prof_nb + PROF_HX;
-    for (i = 0; i < n; i++) prof_hist[i] = 0;
-#ifdef HLPROF
-    if (prof_chist) for (i = 0; i < prof_cn; i++) prof_chist[i] = 0;
-#endif
-    prof_hn = 0;
-}
-static u32 prof_hcfg(void)                          /* req 5: allocate (once) + configure; 0 / prof_err */
-{
-    u32 sh = prof_hsh, span, nb, by;
-    if (sh < 2u || sh > 12u || prof_thi <= prof_tlo) return 6;
-    span = prof_thi - prof_tlo; nb = (span + (1u << sh) - 1u) >> sh; by = 4u * (nb + PROF_HX);
-    if (prof_hist && by > prof_hbytes) return 5;
-    prof_hon = 0; __asm__ volatile ("" ::: "memory");
-    if (!prof_hist) { prof_hist = EXALLOC(by); if (!prof_hist) return 2; prof_hbytes = by; }
-#ifdef HLPROF
-    if (prof_cn && (prof_csh < 2u || prof_csh > 8u || prof_cn > 0x40000u)) return 6;
-    if (prof_cn) {                                  /* #315: the fine cave histogram (allocated once; a later, bigger one is refused) */
-        u32 cb = 4u * prof_cn;
-        if (prof_chist && cb > prof_chbytes) return 5;
-        if (!prof_chist) { prof_chist = EXALLOC(cb); if (!prof_chist) return 2; prof_chbytes = cb; }
-    }
-#endif
-    prof_tspan = span; prof_nb = nb; prof_hzero();
-    return 0;
-}
-#endif
 static void prof_service(void)
 {
     struct prof_idtr r; u8 *e; u32 old, u;
     u32 q = prof_req;
     if (!q) return;
     prof_req = 0;
-#ifdef FLIGHTREC
-    if (q == 6u) {                                  /* reset: zero while stopped, then the previous start / stop state */
-        u32 on = prof_hon;
-        if (!prof_hist) return;
-        prof_hon = 0; __asm__ volatile ("" ::: "memory");
-        prof_hzero(); __asm__ volatile ("" ::: "memory");
-        prof_hon = on; return;
-    }
-#endif
     __asm__ volatile ("sidt %0" : "=m"(r));
     prof_idt = r.base;
     e = (u8 *)r.base + prof_vec * 8u;
     old = (u32)*(u16 *)e | ((u32)*(u16 *)(e + 6) << 16);
     prof_gate = *(u32 *)(e + 4) & 0xFFFFu;                         /* P / DPL / type byte + reserved */
     if (q == 3u) { if (!prof_installed) prof_orig = old; return; }
-#ifdef FLIGHTREC
-    if (q == 5u) {                                  /* histogram: no ring needed */
-        if (!prof_installed && (u = prof_check(old)) != 0) { prof_err = u; return; }
-        if ((u = prof_hcfg()) != 0) { prof_err = u; return; }
-        if (!prof_installed) { prof_hi = (u32)&prof_mask; prof_orig = old; prof_set(e, (u32)prof_isr); prof_installed = 1; }
-        return;
-    }
-#endif
     if (q == 1u && !prof_installed) {
         if ((u = prof_check(old)) != 0) { prof_err = u; return; }
         if (prof_sh > 7u) prof_sh = 7u;
@@ -184,8 +87,5 @@ static void prof_service(void)
     } else if (q == 2u && prof_installed) {
         prof_set(e, prof_orig);
         prof_installed = 0; prof_on = 0;
-#ifdef FLIGHTREC
-        prof_hon = 0;
-#endif
     }
 }

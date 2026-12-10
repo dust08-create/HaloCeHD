@@ -48,28 +48,30 @@ fn a_cave_with_room_passes_and_reports_free_bytes() {
 #[test]
 fn an_overflow_fails_with_the_bytes_and_the_fix() {
     let root = tree("over");
-    // study: the C offset is 0x16500; a cave of C offset + 16 bytes cannot hold a 4 KB table
-    let (run, text) = check(&root, &["--telem", "--study", "--cave-size", "0x16510"]);
+    // dev: the C offset is 0x14E80; a cave of C offset + 16 bytes cannot hold a 4 KB table
+    let (run, text) = check(&root, &["--dev", "--cave-size", "0x14E90"]);
     let _ = std::fs::remove_dir_all(&root);
     assert!(!run.status.success(), "{text}");
     assert_eq!(run.status.code(), Some(1), "{text}");
-    assert!(text.contains("cave overflow (study"), "{text}");
+    assert!(text.contains("cave overflow (dev"), "{text}");
     assert!(text.contains("room 0x10 "), "{text}");
     assert!(text.contains("over by "), "{text}");
     assert!(text.contains("grow the cave in flavour.rs"), "{text}");
     assert!(text.contains("D-arch-13"), "{text}");
 }
 
-/// `--study` alone is no flavour (the study build is telem + study): the check and the image build both refuse it.
+/// D-arch-238: telem, study, agent and guard are no flavours any more: the check and the image build both refuse the old flags (no alias).
 #[test]
-fn study_without_telem_is_refused_with_exit_2() {
-    let root = tree("study");
-    let (run, text) = check(&root, &["--study"]);
-    assert_eq!(run.status.code(), Some(2), "{text}");
-    assert!(text.contains("--study needs --telem"), "{text}");
-    let build = Command::new(env!("CARGO_BIN_EXE_h720-build")).args(["--root", root.to_str().unwrap(), "t1", "--study"]).output().unwrap();
+fn removed_flavour_flags_are_refused_with_exit_2() {
+    let root = tree("removed");
+    for flag in ["--telem", "--study", "--agent", "--guard"] {
+        let (run, text) = check(&root, &[flag]);
+        assert_eq!(run.status.code(), Some(2), "{flag}: {text}");
+        assert!(text.contains(flag), "{flag}: {text}");
+        let build = Command::new(env!("CARGO_BIN_EXE_h720-build")).args(["--root", root.to_str().unwrap(), "t1", flag]).output().unwrap();
+        let text = String::from_utf8_lossy(&build.stderr);
+        assert_eq!(build.status.code(), Some(2), "{flag}: {text}");
+        assert!(text.contains(&format!("unrecognized arguments: {flag}")), "{flag}: {text}");
+    }
     let _ = std::fs::remove_dir_all(&root);
-    let text = String::from_utf8_lossy(&build.stderr);
-    assert_eq!(build.status.code(), Some(2), "{text}");
-    assert!(text.contains("--study needs --telem"), "{text}");
 }

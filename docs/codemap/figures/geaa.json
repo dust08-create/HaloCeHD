@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/seam_model.c",
-              "line": 1741,
+              "line": 1737,
               "text": "void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)",
               "symbol": "seam_rec_fp"
             }
@@ -23,7 +23,7 @@
           "citations": [
             {
               "file": "src/seam.c",
-              "line": 1627,
+              "line": 1622,
               "text": "SE_NI u32 se_bulk(struct se_set *s, const u32 *key)",
               "symbol": "se_bulk"
             }
@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/seam_model.c",
-              "line": 2345,
+              "line": 2336,
               "text": "SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)",
               "symbol": "sem_draw"
             }
@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/seam.c",
-              "line": 2324,
+              "line": 2313,
               "text": "else se_state(s, &f, se_ps_p1, 0, (u32)&se_sc, SE_DBG == 2u ? 0u : TF_CW_RGB, 1, SE_CMP_LEQUAL);"
             }
           ],
@@ -74,7 +74,7 @@
           "citations": [
             {
               "file": "src/seam.c",
-              "line": 2351,
+              "line": 2340,
               "text": "gpu_ctx_restore(&tf_ctx);"
             }
           ],
@@ -113,25 +113,25 @@
       "citations": [
         {
           "file": "src/seam_model.c",
-          "line": 1741,
+          "line": 1737,
           "text": "void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)",
           "symbol": "seam_rec_fp"
         },
         {
           "file": "src/seam.c",
-          "line": 1627,
+          "line": 1622,
           "text": "SE_NI u32 se_bulk(struct se_set *s, const u32 *key)",
           "symbol": "se_bulk"
         },
         {
           "file": "src/seam_model.c",
-          "line": 2345,
+          "line": 2336,
           "text": "SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)",
           "symbol": "sem_draw"
         },
         {
           "file": "src/seam.c",
-          "line": 2324,
+          "line": 2313,
           "text": "else se_state(s, &f, se_ps_p1, 0, (u32)&se_sc, SE_DBG == 2u ? 0u : TF_CW_RGB, 1, SE_CMP_LEQUAL);"
         },
         {
@@ -142,7 +142,7 @@
         },
         {
           "file": "src/seam.c",
-          "line": 2351,
+          "line": 2340,
           "text": "gpu_ctx_restore(&tf_ctx);"
         }
       ]
@@ -156,7 +156,7 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 404,
+              "line": 380,
               "text": "cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this"
             }
           ],
@@ -168,7 +168,7 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 404,
+              "line": 380,
               "text": "cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this"
             }
           ],
@@ -181,12 +181,12 @@
       "citations": [
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 404,
+          "line": 380,
           "text": "cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this"
         },
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 404,
+          "line": 380,
           "text": "cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this"
         }
       ]
@@ -216,13 +216,13 @@
       "citations": [
         {
           "file": "src/seam.c",
-          "line": 2147,
+          "line": 2138,
           "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)",
           "symbol": "seam_post"
         },
         {
           "file": "src/seam_model.c",
-          "line": 2345,
+          "line": 2336,
           "text": "SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)",
           "symbol": "sem_draw"
         },
@@ -234,7 +234,7 @@
         },
         {
           "file": "src/seam.c",
-          "line": 1178,
+          "line": 1174,
           "text": "SE_HOT SE_NI void se_select(struct se_set *s, const struct se_fr *f, u32 probe, u32 noopen)",
           "symbol": "se_select"
         }
@@ -257,7 +257,7 @@
         },
         {
           "file": "src/seam.c",
-          "line": 514,
+          "line": 511,
           "text": "SE_NI u32 se_palloc(struct se_pool *p, u32 n)",
           "symbol": "se_palloc"
         }

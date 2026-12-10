@@ -330,7 +330,6 @@ u32 ss_bug_new(u8 *buf, u32 blen, u32 crash, u32 need)
 /* shots prune: poke ss_prune_keep = N (xbx poke); the console deletes the oldest shots down to N, a few per Present */
 void ss_poll(void)
 {
-    FR_SCOPE(ss_poll);
     static u8 *pbuf; struct ss_store *s = &ss_st[0]; u32 nx, ol, i;
     if (ss_prune_keep == 0xFFFFFFFFu) return;
     if (!pbuf) pbuf = (u8 *)EXALLOC_OCC(4096u);

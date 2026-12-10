@@ -1,5 +1,4 @@
-/* ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TELEM builds only (telem /
- * study / ptagent): #included by occ.c after seam.c; release and playtest have none of it (the asm points and the C calls compile out).
+/* ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TELEM (dev) builds only: #included by occ.c after seam.c; release and playtest have none of it (the asm points and the C calls compile out).
  * Nothing changes while the PC poke ea_skin is 0 (the default): one compare per opaque object part (occ_scen_part), one per object in the
  * sort, two per Halo model base pass (the 0x7039A / 0x7040A call targets below).
  *

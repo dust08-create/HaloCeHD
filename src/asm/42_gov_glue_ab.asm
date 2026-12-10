@@ -280,7 +280,7 @@ stats_rec_free:
     test    eax, eax
     jz      .x
     push    eax
-    FR_KCALL call, KIMP_EXFREEPOOL, fr_pool_free                 ; stdcall (1)
+    call [KIMP_EXFREEPOOL]                 ; stdcall (1)
 .x: popad
     ret
 g_gmark:      db 1

@@ -20,14 +20,10 @@ POPT_GOV    equ 0x80                          ; frame-rate governor (radius; no 
 %define FR_VERTS          0x2FC7FC            ; frustum world_vertices[5]
 %define D3D_DEV_PTR       0x192390
 lsc_544d0:
-    HOOK_ENTER lsc_544d0
     push    dword 0x0544D0
-    HOOK_EXIT lsc_544d0
     jmp     lsc_common
 lsc_547a0:
-    HOOK_ENTER lsc_547a0
     push    dword 0x0547A0
-    HOOK_EXIT lsc_547a0
 lsc_common:                                   ; [esp] target, [esp+4] ret, args
     test    byte [g_popts_eff], POPT_LSC
     jnz     .on
@@ -222,7 +218,6 @@ lsc_common:                                   ; [esp] target, [esp+4] ret, args
 ; clip volume (lgt_volume), or skipped when none of its triangles is inside. Falls back to the light rect
 ; (lsc_vrect) when CPU-bound / over the clip budget / a big or unreadable list.
 lgt_rdraw:
-    HOOK_ENTER lgt_rdraw
     pushad                                    ; bypasses must restore the previous receiver's triangle scissor too
     cmp     byte [g_cpu_bound], 0             ; CPU-bound / over the clip
     jne     .no                               ; budget this frame -> volume rect, then draw
@@ -301,14 +296,12 @@ lgt_rdraw:
     call    scis_n
     mov     byte [g_lsc_active], 0
 .ok:popad
-    HOOK_EXIT lgt_rdraw
     jmp     o3_sub
 .sk:mov     al, [lsc_oact]
     mov     [g_lsc_active], al
     inc     dword [g_lgt_skipd]
     inc     dword [g_lgt_tn]                  ; (a 0% draw for the stats)
     popad                                     ; nothing of these triangles is inside the
-    HOOK_EXIT lgt_rdraw
     ret     0xC                               ; volume: no pixel would change -> skip
 ; lgt_volume : clip volume for the light's receiver draws (lsc_box 4):
 ; cone-bounded spot -> box along its axis d (u, v lateral +-R sin, axial 0..R);

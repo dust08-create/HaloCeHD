@@ -115,8 +115,6 @@ static void raster(const float *a, const float *b, const float *c)
     float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     float ia, A[3], B[3], C[3], dqx, dqy, q0;
     int y0, y1, y;
-    HL_GATE(HLG_RAS);                             /* #315: every 8th triangle (setup + the MMX span loop) */
-    HL_SCOPE_G(HL_RAS, HLG_RAS);
     if (rt_wind) { if (area > 0.0f) occ_wpos++; else if (area < 0.0f) occ_wneg++; }   /* level triangles only */
     if (occ_twosided) { if (area < 0.0f) { const float *t = b; b = c; c = t; area = -area; } }   /* (tests) */
     else {

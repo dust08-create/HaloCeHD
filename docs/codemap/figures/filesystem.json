@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/fsx.c",
-              "line": 167,
+              "line": 144,
               "text": "static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)",
               "symbol": "fx_open"
             }
@@ -91,7 +91,7 @@
         },
         {
           "file": "src/fsx.c",
-          "line": 167,
+          "line": 144,
           "text": "static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)",
           "symbol": "fx_open"
         },
@@ -170,7 +170,7 @@
         },
         {
           "file": "src/fsx.c",
-          "line": 167,
+          "line": 144,
           "text": "static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)",
           "symbol": "fx_open"
         }

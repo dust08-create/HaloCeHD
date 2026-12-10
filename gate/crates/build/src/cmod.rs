@@ -13,23 +13,17 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use crate::fr;
 use crate::proc::{Fail, Res, check_call, check_output, hx, with_tool};
 
 pub const ORG: i64 = 0x3B_5000;
 /// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: the `cave_check` test pins it); #397 (the fb pool, resolution state and loading override moved to C) lowered every offset by the asm shrink rounded down to 64 B (release / playtest / ptagent 0x1C0, telem 0x240, study 0x240; each keeps 0x2CC to 0x818 B of asm free), and the `cave_check` pin followed to 0x1C5C0; #403 (the resolve surface, per-frame resolve, 1x composite and tiling patch moved to C: asm -2160 B release / playtest / ptagent, -2208 B telem) lowered them again by 0x840 (telem 0x880; study follows the playtest ones), the pin to 0x1BD80; #404 (flare visibility moved to C: asm -948 B release, -984 B playtest / ptagent, -1020 B telem) lowered release by 0x380 and the others by 0x3C0, the pin to 0x1B9C0; #411 (the ui registry and settings moved to `src/ui_opts.c`: asm about -13 KB) lowered every offset by 0x3300, the pin to 0x186C0; #412 (the menu injection moved to `src/ui_inject.c`: asm -3712 B release / telem / study / ptagent, -3728 B playtest) lowered every offset by 0xE80, the pin to 0x17840; #408 (the hybrid UI state moved to `src/gpu_hybrid.c`: asm -864 B release, -880 B telem) lowered every offset by 0x340, the pin to 0x17500. #413 (the menu events and the AA skip moved to `src/ui_menu.c`: asm -848 B release / telem / ptagent, -832 B playtest, -864 B study) lowered the merged offsets again (release / playtest 0x400, telem / study / ptagent 0x440: the merged asm shrank by 1024 B release / playtest, 1104 to 1116 B the others, each keeps its asm-free margin), the pin to 0x170C0. #409 (the hybrid temp, render-to-temp and upscale moved to `src/gpu_hybrid.c`, `hy_direct` and the swizzled temp deleted: asm -3024 B release / playtest, -3008 B telem / study / ptagent) lowered every offset by 0xBC0, the pin to 0x16510. Re-derived after the merge of main b5e7edef (#503, #512, #488) from the merged asm sizes (release 0xFF04, playtest 0x11A5C, telem 0x1482C, study 0x15F3C, ptagent 0x145D0; main's #512 / #503 changes moved them by 0 to 0x14 B, under one 64 B step): each offset is main's minus 0xBC0, 64-byte aligned, the asm free 0x364 to 0x8B0 (release 0x3FC, playtest 0x364, telem 0x594, study 0x5C4, ptagent 0x8B0).
 pub const OCC_OFF: i64 = 0x1_0300;
-/// TELEM (ptagent included) C offset.
+/// TELEM (the dev flavour) C offset.
 pub const OCC_OFF_DEBUG: i64 = 0x1_4E80;
-/// FLIGHTREC (telem) C offset.
-pub const OCC_OFF_FR: i64 = 0x1_4DC0;
-/// Playtest C offset; ptagent uses the TELEM offset.
+/// Playtest C offset; the dev flavour uses the TELEM offset.
 pub const OCC_OFF_PT: i64 = 0x1_1DC0;
-/// Study C offset; keeps 64-byte alignment.
-pub const OCC_OFF_STUDY: i64 = 0x1_6500;
 /// The cave offsets this binary was compiled with, by constant name.
-pub const COMPILED_OFFSETS: [(&str, i64); 5] =
-    [("OCC_OFF", OCC_OFF), ("OCC_OFF_DEBUG", OCC_OFF_DEBUG), ("OCC_OFF_FR", OCC_OFF_FR), ("OCC_OFF_PT", OCC_OFF_PT), ("OCC_OFF_STUDY", OCC_OFF_STUDY)];
+pub const COMPILED_OFFSETS: [(&str, i64); 3] = [("OCC_OFF", OCC_OFF), ("OCC_OFF_DEBUG", OCC_OFF_DEBUG), ("OCC_OFF_PT", OCC_OFF_PT)];
 
 /// `Ok` when every `pub const OCC_OFF*: i64 = 0x...;` line of `src` (a `cmod.rs` text) equals what this binary was
 /// compiled with; `Err` is the one-line refusal (#488). Cargo's mtime check missed a merged `cmod.rs` on `OneDrive` and
@@ -72,15 +66,11 @@ pub fn check_fresh(root: &str) -> Result<(), String> {
 /// The standalone builder's default room; the build passes the flavour's.
 pub const OCC_MAX: i64 = 0x2_4000;
 
-/// The C module's offset in the cave for a -D set (PTAGENT implies TELEM: `OCC_OFF_DEBUG`).
+/// The C module's offset in the cave for a -D set (the dev flavour defines TELEM: `OCC_OFF_DEBUG`).
 #[must_use]
 pub fn occ_off<S: AsRef<str>>(defines: &[S]) -> i64 {
     let has = |d: &str| defines.iter().any(|x| x.as_ref() == d);
-    if has("TICKSTUDY") {
-        OCC_OFF_STUDY
-    } else if has("FLIGHTREC") {
-        OCC_OFF_FR
-    } else if has("TELEM") {
+    if has("TELEM") {
         OCC_OFF_DEBUG
     } else if has("PLAYTEST") {
         OCC_OFF_PT
@@ -243,10 +233,6 @@ pub fn build(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], max_siz
     let off = occ_off(defines);
     let va = ORG + off;
     std::fs::create_dir_all(gdir).map_err(|e| Fail::os(&e, gdir))?;
-    let has = |d: &str| defines.iter().any(|x| x == d);
-    if has("FLIGHTREC") {
-        write(&join(gdir, "fr_imports.h"), &fr::imports_header())?;
-    }
     let (o, elf, binf, ld) = (join(gdir, "occ.o"), join(gdir, "occ.elf"), join(gdir, "occ.bin"), join(gdir, "occ.ld"));
     write(
         &ld,
@@ -257,15 +243,9 @@ pub fn build(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], max_siz
     )?;
     let mut cc = vec![tc.cc.clone()];
     cc.extend(tc.cflags(opt));
-    if has("GUARD") {
-        cc.push("-fdata-sections".into());
-    }
     cc.extend(defines.iter().map(|d| format!("-D{d}")));
     cc.extend(["-I".to_owned(), gdir.to_owned(), "-c".to_owned(), join(root, OCC_SRC), "-o".to_owned(), o.clone()]);
     check_call(&cc, None)?;
-    if has("GUARD") {
-        write(&ld, &fr::linker(va, &o)?)?;
-    }
     let lay = layer_objects(tc, root, gdir, defines, opt)?;
     let mut link = with_tool("ld", &["-m", "elf_i386"]);
     link.extend(tc.ldextra.iter().cloned());
@@ -420,9 +400,6 @@ const NO_FOLD: [&str; 11] = [
 /// A tool fails or the assembly cannot be read.
 pub fn analysis(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt: Option<&str>) -> Res<(Vec<String>, Vec<String>)> {
     std::fs::create_dir_all(gdir).map_err(|e| Fail::os(&e, gdir))?;
-    if defines.iter().any(|d| d == "FLIGHTREC") {
-        write(&join(gdir, "fr_imports.h"), &fr::imports_header())?;
-    }
     let mut tc = tc.clone();
     tc.cextra.extend(["-ffunction-sections".to_owned(), "-fdata-sections".to_owned()]);
     // #120: no inlining and no IPA cloning, so a function the compiler folded into its caller (or cloned as `.part.N`) keeps
@@ -632,8 +609,7 @@ mod tests {
         );
         assert!(check_offsets("nothing").unwrap_err().contains("cannot read"));
         assert_eq!(occ_off::<&str>(&[]), OCC_OFF);
-        assert_eq!(occ_off(&["TELEM", "PLAYTEST", "PTAGENT"]), OCC_OFF_DEBUG);
-        assert_eq!(occ_off(&["TELEM", "FLIGHTREC", "TICKSTUDY"]), OCC_OFF_STUDY);
+        assert_eq!(occ_off(&["TELEM", "PLAYTEST", "DEVBUILD"]), OCC_OFF_DEBUG);
         assert_eq!(occ_off(&["PLAYTEST"]), OCC_OFF_PT);
         let s = syms_inc(
             0x178c0,

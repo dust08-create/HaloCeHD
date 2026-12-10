@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 """build_all.py - build every flavour of HEAD with the right flags / tags and print one bytes table with the delta vs main.
 
-usage: python3 tools/build_all.py TAG [--opt O2|Os|O3] [--flavours r,p,t,s,pta] [--force] [--base main] [-j 2] [--owner-test] [--dbg-stats]
+usage: python3 tools/build_all.py TAG [--opt O2|Os|O3] [--flavours r,p,dev] [--force] [--base main] [-j 2] [--owner-test] [--dbg-stats]
        python3 tools/build_all.py --clean-snap      (remove builds/.snap of this checkout: ~1 GB and its git worktree entry; tools/wt_setup.sh --remove DIR does it with the worktree)
 --owner-test (task 215 F6): the OWNER A/B builds (build.py --owner-test: the owner pad switches compiled in): dev flavours only
-(default p,t; release is refused), TAG must end in 'o' (t215co -> t215cop playtest, t215co telem); the table still compares with
+(default p; release is refused), TAG must end in 'o' (t215co -> t215cop playtest, t215codev dev); the table still compares with
 the base's normal flavour.
 --dbg-stats (#381, D-arch-117): build.py --dbg-stats on every chosen flavour (release included): PFDBG, the debug detail lines of the stats page; TAG
-ends in 'd' (t381d -> t381dr release, t381dp playtest, t381d telem, t381ds study, t381dpta ptagent); with --owner-test the TAG ends in 'do' (t381do). The table still
+ends in 'd' (t381d -> t381dr release, t381dp playtest); with --owner-test the TAG ends in 'do' (t381do). The table still
 compares with the base's normal flavour. Tag letters: o = owner test, d = dbg-stats; build.py refuses a tag without its letter.
 Explicit --opt adds -o2/-os/-o3 after each flavour suffix and to the table filename; the base keeps its own default.
 
 Flavour  key  build.py flags          tag
 release  r    (none)                  <TAG>r
 playtest p    --playtest              <TAG>p
-telem    t    --telem                 <TAG>      (the HW build)
-study    s    --telem --study         <TAG>s
-ptagent  pta  --playtest --agent      <TAG>pta   (agent-only, never shipped; build.py requires "pta" in the tag)
+dev      dev  --dev                   <TAG>dev   (agent-only, never shipped; build.py requires "dev" in the tag; D-arch-238)
 
 --scratch (#253, mutation tests): builds the DIRTY tree with build.py --dirty, never reuses and overwrites builds/<tag>.*; the manifest says dirty, which
 hw.ensure_build refuses (unless allow_dirty=True, which no job passes), so a scratch build does not reach the console through it. An empty-string argument is refused (a dropped / empty flavour used to become telem).
@@ -39,8 +37,7 @@ import sysutil                                                 # #393: flock / p
 import cpu_slots                                               # D-proc-113: the box-wide 6-slot CPU pool
 
 FLAVOURS = [  # key, name, build.py flags, tag suffix
-    ('r', 'release', [], 'r'), ('p', 'playtest', ['--playtest'], 'p'), ('t', 'telem', ['--telem'], ''),
-    ('s', 'study', ['--telem', '--study'], 's'), ('pta', 'ptagent', ['--playtest', '--agent'], 'pta')]
+    ('r', 'release', [], 'r'), ('p', 'playtest', ['--playtest'], 'p'), ('dev', 'dev', ['--dev'], 'dev')]
 CAVE_RE = re.compile(r'^cave 0x([0-9a-f]+)/0x([0-9a-f]+) bytes used', re.M)
 PART_RE = re.compile(r'^asm part 0x([0-9a-f]+) of OCC_OFF 0x([0-9a-f]+) \((-?0x-?[0-9a-f]+) free\); C module 0x([0-9a-f]+) '
                      r'\((-?0x-?[0-9a-f]+) free', re.M)
@@ -204,7 +201,7 @@ def base_numbers(ref, sha, want, jobs, tag):
                 out = os.path.join(cdir, btag + '.xbe')
                 nums, txt = run_build(wt, btag, flags, out=out, force=True, is_base=True)
                 if nums: return ck(f), nums, ''
-                cs = build.info()['cave_sizes'][name]          # e.g. main's stale ptagent default: use this tree's
+                cs = build.info()['cave_sizes'][name]          # e.g. main's stale dev default: use this tree's
                 nums, txt2 = run_build(wt, btag, flags, out=out, force=True, extra=['--cave-size', hex(cs)], is_base=True)
                 return ck(f), nums, ('base default failed (%s); built with --cave-size 0x%x' % (last_err(txt), cs) if nums else last_err(txt2))
             with ThreadPoolExecutor(jobs) as ex:
@@ -218,10 +215,10 @@ def base_numbers(ref, sha, want, jobs, tag):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     empty = [i for i, x in enumerate(sys.argv[1:], 1) if not x.strip()]
-    if empty: ap.error('argument %d is an empty string: PowerShell / wsl drop or default it (an empty flavour used to become telem); name it or leave it out' % empty[0])
+    if empty: ap.error('argument %d is an empty string: PowerShell / wsl drop or default it (an empty flavour used to become a default); name it or leave it out' % empty[0])
     ap.add_argument('tag');
     ap.add_argument('--scratch', action='store_true', help='mutation tests: build the DIRTY tree (build.py --dirty), always rebuild and overwrite builds/<tag>.* (no reuse); the manifest says dirty, which hw.ensure_build refuses to deploy')
-    ap.add_argument('--flavours', default=None, help='default r,p,t,s,pta (--owner-test: p; the S5c stats page switch is playtest only)')
+    ap.add_argument('--flavours', default=None, help='default r,p,dev (--owner-test: p; the S5c stats page switch is playtest only)')
     ap.add_argument('--owner-test', action='store_true', help='OWNER A/B builds (build.py --owner-test): dev flavours only, TAG ends in "o"')
     ap.add_argument('--dbg-stats', action='store_true', help='PFDBG on every chosen flavour (build.py --dbg-stats): the debug detail lines of the stats page; TAG ends in "d" ("do" with --owner-test)')
     ap.add_argument('--opt', choices=build.OPT_LEVELS, help='C optimization; appends level after each flavour suffix')
@@ -239,15 +236,15 @@ def main():
         # Accept an already suffixed TAG, but put the flavour before that suffix.
         tag_root = a.tag[:-len('-' + opt.lower())] if tagged_opt and a.tag.endswith('-' + opt.lower()) else a.tag
     except ValueError as e: ap.error(str(e))
-    keys = (a.flavours if a.flavours is not None else ('p' if a.owner_test else 'r,p,t,s,pta')).split(',')
+    keys = (a.flavours if a.flavours is not None else ('p' if a.owner_test else 'r,p,dev')).split(',')
     bad = [k for k in keys if k not in [f[0] for f in FLAVOURS]]
-    if bad: ap.error('unknown flavours %s (use r,p,t,s,pta)' % ','.join(bad))
+    if bad: ap.error('unknown flavours %s (use r,p,dev)' % ','.join(bad))
     if a.owner_test and 'r' in keys: ap.error('--owner-test: release is never built with the owner switches')
     if a.owner_test and not tag_root.endswith('o'): ap.error('--owner-test: TAG must end in "o" (e.g. t215co)')
     if a.dbg_stats and not (tag_root.endswith('d') or (a.owner_test and tag_root.endswith('do'))): ap.error('--dbg-stats: TAG must end in "d" ("do" with --owner-test), e.g. t381d')
-    if 'pta' in a.tag: ap.error('TAG must not contain "pta" (build_all appends it for the ptagent flavour only)')
-    if a.dbg_stats and 'pta' in keys:
-        print('build_all: --dbg-stats is not supported on ptagent (it has no room in its cave for the debug lines): the pta flavour is dropped', file=sys.stderr); keys = [k for k in keys if k != 'pta']
+    if 'dev' in a.tag: ap.error('TAG must not contain "dev" (build_all appends it for the dev flavour only)')
+    if a.dbg_stats and 'dev' in keys:
+        print('build_all: --dbg-stats is not supported on the dev flavour (it has no room in its cave for the debug lines): the dev flavour is dropped', file=sys.stderr); keys = [k for k in keys if k != 'dev']
     want = [f for f in FLAVOURS if f[0] in keys]
     status = git('status', '--porcelain')
     if status is None: sys.exit('build_all: not a git tree')

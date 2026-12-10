@@ -36,8 +36,7 @@ func resolveImage(tag string, allowDirty bool) (*deployImage, error) {
 		Tag   string `json:"tag"`
 		Dirty bool   `json:"dirty"`
 		Flags struct {
-			Telem  bool   `json:"telem"`
-			Agent  bool   `json:"agent"`
+			Dev    bool   `json:"dev"`
 			Flavor string `json:"flavour"`
 		} `json:"flags"`
 	}
@@ -48,8 +47,8 @@ func resolveImage(tag string, allowDirty bool) (*deployImage, error) {
 	if err := json.Unmarshal(b, &meta); err != nil {
 		return nil, fmt.Errorf("%s.json: %v", tag, err)
 	}
-	if !meta.Flags.Telem && !meta.Flags.Agent {
-		return nil, fmt.Errorf("%s is a %q build: no xl link in it (needs a telem or ptagent build); deploying it would leave the console unreachable", tag, meta.Flags.Flavor)
+	if !meta.Flags.Dev {
+		return nil, fmt.Errorf("%s is a %q build: no xl link in it (needs a dev build); deploying it would leave the console unreachable", tag, meta.Flags.Flavor)
 	}
 	if meta.Dirty && !allowDirty {
 		return nil, fmt.Errorf("%s.json says the tree was dirty: a scratch build is never deployed (--allow-dirty overrides)", tag)

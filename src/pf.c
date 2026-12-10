@@ -9,7 +9,7 @@
  *   (push idx; call pf_pre; call <stock callee>; push idx; jmp pf_post). The callee sees the caller's registers, EFLAGS and stack
  *   arguments unchanged (cdecl or stdcall: the stub parks the caller's return address in pf_ret[idx] and re-uses the call), and
  *   EAX / ECX / EDX / EFLAGS of the callee reach the caller. A bucket is NET of the waits booked inside it (g_wait_all delta: GPU
- *   waits, and in dev flavours dev scopes - the flight recorder, the study thunks), like cpu_us. One stub per (site,
+ *   waits, and in dev flavours dev scopes - the dev scopes), like cpu_us. One stub per (site,
  *   bucket); sites of different buckets may nest (the tick's sites are inside TICK), the same site may not recurse (none does).
  *   COARSE (every flavour; the governor's inputs):
  *     TICK  Halo's game tick 0x109760, all ticks of the frame (ip_tick_wrap's tail; the interpolation snapshot before it is IP)
@@ -20,13 +20,13 @@
  *     SEAM  GEAA CPU, ONE value (#341 S3): the hook seam_post (40_gpu_timing gm_post; incl. the contrast service sc_post; this thunk, net of waits) + the model RECORD path REC
  *           (sem_record at render_objects time: a sampled LEAF in seam_rec_*, scaled by pf_rec_cyc, + the contrast poll GEAA_CTR). The frame close adds REC to the thunk's cycles, so
  *           the governor's GEAA and SPATH meters (lr_tab q), the stats readout (seam_cpu_us), the ATTR line and the PC readers read the same pf_us[SEAM]; REST is smaller by REC
- *   FINE (TELEM: telem / study / ptagent): every other call of the tick + the main-loop updates:
+ *   FINE (TELEM: dev): every other call of the tick + the main-loop updates:
  *     C87 0x1AD88 (FPU control word), OFL 0x108A10 (object flags pass), TMR 0x108810 (game timers), PLYB 0xF73F0 (players before
  *     the game, incl. update_client_queues = network client input), FXT 0x1138B0 (effects tick, the 'effect' array), PCTL 0xF7C40
  *     (player control), FP 0xD8BC0 (first-person weapons), ENG 0x107CB0 (game engine), HS 0xE7140 (hs_update: scripts), OLST
  *     0x119460 (object list pass), PLYA 0xF5BF0 (players after the game), HUD 0xE2A00 (player messages); TOTH = TICK minus those
  *     (inline code + the tail jmp 0x10CDA0); OTYP 0x90950 @0x8FBE6 (per-object type update dispatcher = movement physics +
- *     collision; inside OBJ; not in study builds: 63_tick_study owns that site); SND 0x28320 @0xBCB43 (gameplay sound update, first call of render_frame_windows: the no-game-time path also uses @0xBC8E5);
+ *     collision; inside OBJ; ); SND 0x28320 @0xBCB43 (gameplay sound update, first call of render_frame_windows: the no-game-time path also uses @0xBC8E5);
  *     NETG 0x9D980 @0xFAADF (network game update before the ticks), NETF 0x9EAE0 @0xBD867 (per-frame network); DIR 0x120160
  *     @0xBD90F (director), OBSV 0x11DD30 @0xBD92D (observer cameras). Labels: re/names.tsv (trust labels, evidence) - the
  *     provisional ones are named q_* there until reviewed.

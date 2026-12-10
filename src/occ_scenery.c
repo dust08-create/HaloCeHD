@@ -385,11 +385,7 @@ static const float dec_lod_k[5] = { 0.0f, 0.004f, 0.008f, 0.016f, 0.03f };   /* 
  * A new decal in the slot changes the salt (and almost surely the position), a checkpoint revert restores the
  * old decal (whose cached entry, if any, was keyed on its own salt + position). */
 #define DCH_N 1024u
-#ifdef FLIGHTREC
-#define EXALLOC_OCC(n) fr_pool_alloc(n)
-#else
 #define EXALLOC_OCC(n) ((*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0)(n))
-#endif
 struct dch { u32 k[7]; float b[6]; u32 st; };     /* st: 1 = box valid, 2 = rejected (decrej) */
 static struct dch *dch_t;
 u32 dch_hit, dch_miss, dch_off;                    /* dch_off: PC poke 1 = cache bypassed (A/B) */

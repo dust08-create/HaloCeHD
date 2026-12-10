@@ -1,5 +1,4 @@
-/* cv0.c - culler v2 stage V0 (docs/modules/culler.md V0 / decision D11). TELEM builds only (telem / study /
- * ptagent): #included by occ.c after t0d.c (it reuses t0d's fence probe t0d_report, its PTIMER / window words and gs_ns_us);
+/* cv0.c - culler v2 stage V0 (docs/modules/culler.md V0 / decision D11). TELEM (dev) builds only: #included by occ.c after t0d.c (it reuses t0d's fence probe t0d_report, its PTIMER / window words and gs_ns_us);
  * release and playtest have none of it (the asm points and the C scopes compile out). Nothing runs while the PC poke cv0_on is
  * 0: the asm points test it first, every scope tests its bit.
  *

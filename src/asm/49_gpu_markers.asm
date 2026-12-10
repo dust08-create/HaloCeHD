@@ -69,9 +69,7 @@ hy_gmark:
     call    D3D_BEGIN_VIS
 .x: popad
     ret
-    FR_GUARD_BEGIN g_hy_iss
 g_hy_iss: db 0, 0, 0, 0
-    FR_GUARD_END g_hy_iss
 hy_open:  db 0
 ALIGN 4
 hy_c0:    dd 0
@@ -93,9 +91,7 @@ pp_gmark:
     call    D3D_BEGIN_VIS
 .x: popad
     ret
-    FR_GUARD_BEGIN g_pp_iss
 g_pp_iss: db 0, 0, 0, 0
-    FR_GUARD_END g_pp_iss
 ; lm_gmark: from lim_wrap, BEFORE its kick: a GPU timestamp at the end of the frame's issued work (slot LM_SLOT0
 ; + set) + the CPU TSC. Halo issues GM_PRESENT (and the SCOPE pair without a screen effect) after its limiter, so the
 ; busy model saw the HUD / upscale phase as issued after the limiter wait and dropped it. gpu_frame passes the pair to
@@ -119,17 +115,11 @@ lm_gmark:
     call    D3D_BEGIN_VIS
 .x: popad
     ret
-    FR_GUARD_BEGIN g_lm_iss
 g_lm_iss: db 0, 0, 0, 0
-    FR_GUARD_END g_lm_iss
 ALIGN 4
-    FR_GUARD_BEGIN g_lm_tsc
 g_lm_tsc: dd 0, 0, 0
-    FR_GUARD_END g_lm_tsc
 ALIGN 4
-    FR_GUARD_BEGIN g_hy_ts0
 g_hy_ts0: dd 0, 0
-    FR_GUARD_END g_hy_ts0
 g_hy_te:  dd 0                                 ; raw GPU stamp at the end of the upscale (read back)
 g_lm_ts:  dd 0                                 ; raw GPU stamp of limiter point (read back)
 ; gpu_mark: EAX = marker (all registers preserved). PERF STATS on: records
@@ -605,30 +595,16 @@ gpu_frame:
 
 ALIGN 4
 g_gm_set:    dd 0                             ; frame set being written (0..2)
-    FR_GUARD_BEGIN g_gm_mask
 g_gm_mask:   dd 0, 0, 0                       ; markers issued per set
-    FR_GUARD_END g_gm_mask
-    FR_GUARD_BEGIN g_gm_tsc
 g_gm_tsc:    times 3 * GM_N dd 0              ; CPU TSC per set/marker
-    FR_GUARD_END g_gm_tsc
 gt_issued:   dd 0
-    FR_GUARD_BEGIN gt_ts
 gt_ts:       dd 0, 0
-    FR_GUARD_END gt_ts
 gt_cnt:      dd 0
 gt_tpu:      dd 1
-    FR_GUARD_BEGIN gt_tsa
 gt_tsa:      times GM_N dd 0                  ; GPU ns (low dword) per marker
-    FR_GUARD_END gt_tsa
-    FR_GUARD_BEGIN gt_tsc
 gt_tsc:      times GM_N dd 0                  ; CPU TSC per marker (back-filled)
-    FR_GUARD_END gt_tsc
-    FR_GUARD_BEGIN gt_wts
 gt_wts:      times GM_N dd 0                  ; g_wait_run per marker
-    FR_GUARD_END gt_wts
-    FR_GUARD_BEGIN g_gm_wts
 g_gm_wts:    times 3 * GM_N dd 0
-    FR_GUARD_END g_gm_wts
 g_wait_run:  dd 0
 ; (the period sums of the stats page, GPU_PHASE / GPU_BUSY / GPU_SPAN / GPU_PERIOD, live in src/pf.c: pf_gph_us / pf_gph_cpu / pf_ps / pf_pn, 28 phase slots: [25] UPSC (GPU: upscale,
 ; CPU: upscale), [26] IDLE (GPU only), [27] CULL (CPU only))
@@ -700,12 +676,6 @@ gns_us:
     or      eax, -1
     pop     ecx
     ret
-    FR_GUARD_BEGIN tf_aniso
 tf_aniso:  dd 2, 4
-    FR_GUARD_END tf_aniso
-    FR_GUARD_BEGIN g_tf_save
 g_tf_save: times 16 dd 0
-    FR_GUARD_END g_tf_save
-    FR_GUARD_BEGIN g_tf_elig
 g_tf_elig: db 0, 0, 0, 0
-    FR_GUARD_END g_tf_elig

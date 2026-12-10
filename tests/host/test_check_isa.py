@@ -44,14 +44,14 @@ class CheckIsa(unittest.TestCase):
         self.assertIn('paddq', out)
 
     def test_defines_are_the_builds(self):
-        for flags in ([], ['--telem'], ['--telem', '--study'], ['--playtest'], ['--playtest', '--agent']):
+        for flags in ([], ['--playtest'], ['--dev']):
             d = info(*flags)['asm_defines']
             self.assertIn('%define IP_EN_SRC ', d, flags)
-            self.assertEqual(('PTAGENT' in d), ('--agent' in flags), flags)
+            self.assertEqual(('DEVBUILD' in d), ('--dev' in flags), flags)
 
     def test_dbg_stats_is_a_flag_and_defines_pfdbg(self):
         self.assertEqual(info('--dbg-stats')['c_defines'], ['PFDBG'])
-        self.assertEqual(info('--telem', '--dbg-stats')['c_defines'], ['TELEM', 'FLIGHTREC', 'PFDBG'])
+        self.assertEqual(info('--dev', '--dbg-stats')['c_defines'], ['TELEM', 'PLAYTEST', 'DEVBUILD', 'PFDBG'])
         rc, out = run_isa('movaps xmm0, xmm1', '--dbg-stats')       # the real check_isa accepts the flag and builds the C module with PFDBG
         self.assertEqual(rc, 0, out)
         self.assertIn('-> OK', out)

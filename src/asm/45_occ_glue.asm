@@ -30,11 +30,9 @@ occ_active:                                   ; -> ZF=0 when culling may run thi
 ; CALL 0x542F0 @0x5D4F1 (BSP1 surface collection, between render_objects and BSP1):
 ; skipped when occ_fhook already ran it for this window
 bsp_collect:
-    HOOK_ENTER bsp_collect
     cmp     byte [g_occ_early], 0
-    HOOK_TAILCC e, 0x0542F0, bsp_collect
+    je 0x0542F0
     mov     byte [g_occ_early], 0
-    HOOK_EXIT bsp_collect
     ret
 g_occ_early: db 0
 ; governor M0  meter cross-check, TELEM only and only with OCC_t0d_on bit 64 (src/dev/t0d.c T_M block): the wall-clock
@@ -72,7 +70,6 @@ g_occ_early: db 0
 ; Everything downstream of occ_zb (object / part / decal / light / shadow / particle tests, sky rects, occ_cull) is one
 ; code path for both sources.
 occ_fhook:
-    HOOK_ENTER occ_fhook
     pushad
     M0_SPAN_BEGIN
     call    occ_collect
@@ -81,7 +78,6 @@ occ_fhook:
     call    occ_finish
 .x: M0_SPAN_END 0
     popad
-    HOOK_EXIT occ_fhook
     ret
 occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)
     call    occ_xsave
@@ -126,14 +122,14 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     cmp     dword [OCC_occ_zb], 0
     jne     .a
     push    OCC_ZB_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc                        ; ExAllocatePool (kernel import slot)
+    call [0x1D66A0]                        ; ExAllocatePool (kernel import slot)
     mov     [OCC_occ_zb], eax
     test    eax, eax
     jz      .x
 .a: cmp     dword [OCC_occ_log], 0
     jne     .b
     push    OCC_LOG_N * 12
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     mov     [OCC_occ_log], eax
     test    eax, eax
     jz      .x
@@ -141,24 +137,24 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     cmp     dword [OCC_occ_cbuf], 0           ; compact index lists
     jne     .b
     push    OCC_CBUF_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     mov     [OCC_occ_cbuf], eax               ; (0 = no compaction, culling still works)
 .b: cmp     dword [OCC_occ_sctri], 0          ; scenery occluder triangles
     jne     .b1
     push    OCC_SCTRI_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     mov     [OCC_occ_sctri], eax
 .b1:cmp     dword [OCC_occ_rbc], 0            ; env range bounds cache (2048 x 60 B) + visible bytes
     jne     .b0
     push    2048 * 60 + 262144 + 4096 * 8     ; (governor aux 256 KB) (occ.c RB_POOL: boxes + /79 temporal bytes + chunk boxes + visible table)
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     mov     [OCC_occ_rbc], eax
 .b4:                                          ; no first-person pools (fpc 170 KB + fpt 110 KB: FP occluder
                                               ; dropped in , never used) - title heap back for the game
 .b0:cmp     dword [OCC_occ_pcache], 0         ; part bounds cache (zeroed)
     jne     .b2
     push    OCC_PCACHE_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     test    eax, eax
     jz      .b2
     mov     edi, eax
@@ -176,15 +172,12 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     cmp     dword [OCC_occ_rec], 0
     jne     .b3
     push    OCC_REC_BYTES
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     mov     [OCC_occ_rec], eax
 .b3:
 %ifdef TELEM
     cmp     dword [OCC_gocc_stage], 0         ; governor GPU occluder study: our pass + fence + readback
     je      .g9
-%ifdef FLIGHTREC
-    inc     dword [OCC_m64_dev]               ; the study's buffers are dev memory (mem64 accounting)
-%endif
     cmp     dword [OCC_gocc_va], 0
     jne     .g8
     push    0x404
@@ -211,9 +204,6 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     call    OCC_dv_pool_alloc                 ; (cached) dev memory (dv_mem)
     mov     [OCC_gocc_copy], eax
 .g7:
-%ifdef FLIGHTREC
-    dec     dword [OCC_m64_dev]
-%endif
     call    occ_xsave
     call    OCC_gocc_frame_pass
     call    OCC_gocc_frame_read
@@ -221,9 +211,6 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     call    occ_xrest
     jmp     .g9
 .g7d:
-%ifdef FLIGHTREC
-    dec     dword [OCC_m64_dev]
-%endif
 .g9:
 %endif
     mov     ecx, D3D_DEV                      ; hand the GPU what is queued
@@ -388,9 +375,7 @@ occ_pub:                                      ; per frame (present tick)
     ret
 ; P2a: switch_bsp success tail, every flavour. Preserve the displaced store and all caller state.
 seam_bsp_stub:
-    HOOK_ENTER seam_bsp_stub
     mov     [0x2E36BF], al
-    FR_LOAD 2
     pushfd
     cmp     byte [OCC_g_seam_menu], 0         ; (the menu's SEAM, so a set is prepared at lever step 4 too)
     je      .x
@@ -405,7 +390,6 @@ seam_bsp_stub:
     add     esp, 108
     popad
 .x: popfd
-    HOOK_EXIT seam_bsp_stub
     ret
 occ_xsave:
     movups  [occ_xmm], xmm0
@@ -428,9 +412,8 @@ occ_xrest:
     movups  xmm7, [occ_xmm + 112]
     ret
 o2_bsp1:
-    HOOK_ENTER o2_bsp1
     cmp     dword [OCC_occ_valid], 0          ; did the early pass see this range?
-    HOOK_TAILCC e, 0x07A2F0, o2_bsp1
+    je 0x07A2F0
     pushad
     mov     ebp, eax
     mov     ecx, [esp + 36]
@@ -451,7 +434,6 @@ o2_bsp1:
     add     esp, 8
     call    occ_xrest
 .x: popad
-    HOOK_EXIT o2_bsp1
     jmp     o2_sub                            ; BSP1 culled too
 
 ; o2_sub : CALL 0x7A2F0 (two-stream env draw, stdcall (id, first, vb0, vb1),
@@ -459,11 +441,10 @@ o2_bsp1:
 ; culled range is redirected to its compact copy: slot base temporarily = (copy - IB) / 6 -
 ; first (occ_cull_early aligned the copies), EAX = visible count; nothing visible = skipped.
 o2_sub:
-    HOOK_ENTER o2_sub
     cmp     dword [OCC_occ_early], 0
-    HOOK_TAILCC e, 0x07A2F0, o2_sub
+    je 0x07A2F0
     cmp     dword [OCC_occ_valid], 0
-    HOOK_TAILCC e, 0x07A2F0, o2_sub
+    je 0x07A2F0
     pushad
     mov     ebp, eax
     mov     ebx, [esp + 36]                   ; id
@@ -514,13 +495,10 @@ o2_sub:
     mov     [eax], edx                        ; slot base back
     pop     edx
     pop     eax
-    HOOK_EXIT o2_sub
     ret     0x10
 .sk:popad                                     ; every triangle hidden: no draw
-    HOOK_EXIT o2_sub
     ret     0x10
 .o: popad
-    HOOK_EXIT o2_sub
     jmp     0x07A2F0
 
 ; o3_sub : CALL 0x7A3D0 (single-stream env draw: light / shadow receivers, stdcall
@@ -594,13 +572,12 @@ o3_sub:
 ; straight on to 0x6A910 unless an S3 batch walk runs; in its CAST / RECV walks (shb_walk >= 2) the gate is NOT run again: the
 ; batch consumes the verdict of its PROBE walk (which ran this gate), so a culled shadow takes no atlas slot and is never drawn.
 shd_pre:
-    HOOK_ENTER shd_pre
     cmp     byte [OCC_shb_walk], 2
-    HOOK_TAILCC ae, shb_t_setup, shd_pre
+    jae shb_t_setup
     cmp     dword [OCC_occ_valid], 0
     jne     .go
     cmp     dword [OCC_gov_shd_lv], 0         ; governor shadow LOD (governor lever 6 with gov_shd_en): runs with the culler off too
-    HOOK_TAILCC e, shb_t_setup, shd_pre
+    je shb_t_setup
 .go:pushad
     call    occ_xsave
     push    dword [esp + 44]                  ; radius
@@ -613,27 +590,23 @@ shd_pre:
     mov     [shd_pre_r], eax
     popad
     cmp     dword [shd_pre_r], 0
-    HOOK_TAILCC e, shb_t_setup, shd_pre
+    je shb_t_setup
     cmp     dword [shd_pre_r], 1
     jne     .lod
     inc     dword [OCC_occ_st + 84]           ; (shdocc)
 .lod:xor    eax, eax
-    HOOK_EXIT shd_pre
     ret     0x10
 ; OBJECTS FRONT TO BACK. CALL 0x52D50 @0x5A824 = 0x5A7B0's second collection
 ; (the first group's count is already in [0x2D1FD8]); CALL 0x5A7B0 @0x5B775 (render_objects
 ; builds its list) -> then occ_obj_sort sorts each group by view depth. PERF OPTS on and
 ; BACK+R3 mode 1 or 2 (mode 0 = all occlusion work off, for A/B).
 obj_grp:
-    HOOK_ENTER obj_grp
     push    eax
     movsx   eax, word [0x2D1FD8]
     mov     [g_obj_n1], eax
     pop     eax
-    HOOK_EXIT obj_grp
     jmp     0x052D50
 obj_sortw:
-    HOOK_ENTER obj_sortw
     mov     dword [g_obj_n1], 0x7FFFFFFF      ; (no second collection seen: one group)
     call    0x05A7B0
     cmp     byte [g_occ_on], 0                ; (front-to-back for culling, no PERF OPTS needed)
@@ -646,15 +619,13 @@ obj_sortw:
     call    occ_xrest
     popad
 .x:
-    HOOK_EXIT obj_sortw
     ret
 ; fx_wrap : CALL 0x66510 @0x5E32E (one sorted transparent entry; fastcall
 ; ECX = entry, DL = 0, no stack args). Measures how many entries have their reference point
 ; hidden (occ_fx); BACK+L3 toggles g_fx_exp = skip those (EXPERIMENT, not conservative).
 fx_wrap:
-    HOOK_ENTER fx_wrap
     cmp     dword [OCC_occ_valid], 0
-    HOOK_TAILCC e, 0x066510, fx_wrap
+    je 0x066510
     pushad
     call    occ_xsave
     push    ecx
@@ -664,22 +635,19 @@ fx_wrap:
     mov     [fx_res], eax
     popad
     cmp     dword [fx_res], 0
-    HOOK_TAILCC e, 0x066510, fx_wrap
+    je 0x066510
     cmp     dword [fx_res], 2                 ; 2 = exact sphere hidden
     jne     .pt
     cmp     byte [g_fx_exp], 0                ; mode 0 = off
-    HOOK_TAILCC e, 0x066510, fx_wrap
-    HOOK_EXIT fx_wrap
+    je 0x066510
     ret
 .pt:cmp     byte [g_fx_exp], 2                ; 1 = point only: skipped in mode 2 (experiment)
-    HOOK_TAILCC ne, 0x066510, fx_wrap
-    HOOK_EXIT fx_wrap
+    jne 0x066510
     ret
 ; fx_sub : CALL 0x6EFC0 @0xA2509 (queue a model's transparent part; stdcall 8,
 ; EAX input kept, returns the new entry or 0): remember the part's world sphere for that entry.
 ; SEAM on -> seam_rec_tr records the part (transparent silhouettes; ctx, part, shader, in_obj | fp_src << 8).
 fx_sub:
-    HOOK_ENTER fx_sub
     push    edx
     mov     edx, [esp + 16]                   ; arg 3 = part + 0x44
     mov     [fxs_part], edx
@@ -715,7 +683,6 @@ fx_sub:
     call    occ_xrest
     popad
 .x:
-    HOOK_EXIT fx_sub
     ret 0x20
 
 
@@ -726,11 +693,10 @@ fx_sub:
 ; tested BEFORE the call; hidden -> not called at all (ret 36 = the 9 args it pops). Args at entry: +0xC world position ptr, +0x18 size;
 ; the caller's radius local is at [entry esp + 4 + 36 + 0x30].
 ptl_s0:
-    HOOK_ENTER ptl_s0
     cmp     dword [OCC_occ_valid], 0
-    HOOK_TAILCC e, 0x059550, ptl_s0
+    je 0x059550
     cmp     byte [g_occ_on], 0
-    HOOK_TAILCC e, 0x059550, ptl_s0
+    je 0x059550
     pushad
     call    occ_xsave
     push    dword [esp + 32 + 0x58]           ; radius (caller local)
@@ -742,8 +708,8 @@ ptl_s0:
     mov     [ptl_pre_r], eax
     popad
     cmp     dword [ptl_pre_r], 0
-    HOOK_TAILCC e, 0x059550, ptl_s0
-.k: HOOK_EXIT ptl_s0
+    je 0x059550
+.k:
     ret     36
 ALIGN 4
 ptl_pre_r:   dd 0
@@ -751,7 +717,6 @@ ptl_pre_r:   dd 0
 
 ; flags 1 = occlusion test (BACK+R3 on), 2 = stacking limit (PERF OPTS on, no buffer needed)
 dec_wrap:
-    HOOK_ENTER dec_wrap
     push    eax
     xor     eax, eax
     cmp     byte [g_occ_on], 0
@@ -762,7 +727,7 @@ dec_wrap:
     or      al, 2
 .n2:test    eax, eax
     pop     eax
-    HOOK_TAILCC e, 0x184230, dec_wrap
+    je 0x184230
     pushad
     xor     ebx, ebx
     cmp     byte [g_occ_on], 0
@@ -782,8 +747,7 @@ dec_wrap:
     mov     [dec_res], eax
     popad
     cmp     dword [dec_res], 0
-    HOOK_TAILCC e, 0x184230, dec_wrap
-    HOOK_EXIT dec_wrap
+    je 0x184230
     ret     12
 ALIGN 4
 dec_res:     dd 0
@@ -798,10 +762,9 @@ o2s_slot:    dd 0
 o2s_save:    dd 0
 shd_pre_r:   dd 0
 obj_wrap:
-    HOOK_ENTER obj_wrap
     call    ip_mark                           ; governor render list entry -> interpolation 'seen' table
     cmp     dword [OCC_occ_valid], 0
-    HOOK_TAILCC e, obj_draw, obj_wrap
+    je obj_draw
     pushad
     call    occ_xsave
     mov     eax, [D3D_DEV_PTR]                ; viewport X Y W H (as sphere_scissor)
@@ -815,15 +778,14 @@ obj_wrap:
     mov     [obj_res], eax                    ; (all registers kept for 0x5B190)
     popad
     cmp     dword [obj_res], 0
-    HOOK_TAILCC e, obj_draw, obj_wrap
+    je obj_draw
     cmp     dword [obj_res], 1
     jne     .pt
-    HOOK_EXIT obj_wrap
     ret     4                                 ; hidden: not drawn
 .pt:cmp     byte [g_occ_on], 2                ; BACK+R3 mode 1: whole-object culling only
-    HOOK_TAILCC b, obj_draw, obj_wrap
+    jb obj_draw
     cmp     byte [g_lsc_active], 0            ; (never over another scissor)
-    HOOK_TAILCC ne, obj_draw, obj_wrap
+    jne obj_draw
     pushad
     mov     eax, 1
     mov     edx, obj_rc
@@ -839,7 +801,6 @@ obj_wrap:
     xor     eax, eax                          ; back to the viewport
     call    scis_n
     popad
-    HOOK_EXIT obj_wrap
     ret     4
 ; ip_mark (governor ): seen[hash(datum)] = { datum, render frame } (interp.c snapshots only objects drawn in the last
 ; renders, plus their attachments). All registers kept (flags are free at this call boundary).
@@ -893,12 +854,10 @@ scen_end:
 ; mdl_ctx : CALL 0xA2380 @0xA2963 (render_model -> parts): remember its ctx
 ; (arg 3: node matrices, node count, object sphere) for part_wrap.
 mdl_ctx:
-    HOOK_ENTER mdl_ctx
     push    eax
     mov     eax, [esp + 16]
     mov     [g_mdl_ctx], eax
     pop     eax
-    HOOK_EXIT mdl_ctx
     jmp     0x0A2380
 
 ; fp_wpn / fp_arm (docs/modules/geaa.md): Halo's two first-person model calls CALL 0xA26B0 (render_model: EAX
@@ -906,15 +865,13 @@ mdl_ctx:
 ; (one compare). On: g_fp_src = 1 / 2 while render_model runs (part_wrap's FP branch records its parts), the 11 arguments forwarded,
 ; EAX / ECX and the return value untouched.
 fp_wpn:
-    HOOK_ENTER fp_wpn
     cmp     byte [OCC_g_seam_on], 0
-    HOOK_TAILCC e, 0x0A26B0, fp_wpn
+    je 0x0A26B0
     mov     byte [g_fp_src], 1
     jmp     fp_fwd
 fp_arm:
-    HOOK_ENTER fp_wpn
     cmp     byte [OCC_g_seam_on], 0
-    HOOK_TAILCC e, 0x0A26B0, fp_wpn
+    je 0x0A26B0
     mov     byte [g_fp_src], 2
 fp_fwd:
 %rep 11
@@ -922,17 +879,15 @@ fp_fwd:
 %endrep
     call    0x0A26B0                          ; (ret 0x2C pops the copies)
     mov     byte [g_fp_src], 0
-    HOOK_EXIT fp_wpn
     ret     0x2C
 
 ; part_wrap : CALL 0x70110 @0xA25EF (one opaque model part; stdcall 7, arg 3 =
 ; part + 0x44). Hidden world sphere of the part -> not drawn (ret 0x1C). BACK+R3 mode 2.
 part_wrap:
-    HOOK_ENTER part_wrap
     cmp     byte [g_in_obj], 0
     jne     .obj
     cmp     byte [g_fp_src], 0                ; inside Halo's first-person model call (fp_wpn / fp_arm, SEAM on only):
-    HOOK_TAILCC e, 0x070110, part_wrap        ; record the part for SEAM (no culling, no scenery capture), then draw it
+    je 0x070110        ; record the part for SEAM (no culling, no scenery capture), then draw it
     pushad
     call    occ_xsave
     movzx   eax, byte [g_fp_src]
@@ -946,13 +901,12 @@ part_wrap:
     add     esp, 16
     call    occ_xrest
     popad
-    HOOK_EXIT part_wrap
     jmp     0x070110
 .obj:
     cmp     dword [OCC_occ_valid], 0
     jne     .eligible
     cmp     byte [OCC_g_seam_on], 0       ; option (ii): capture with the culler off too
-    HOOK_TAILCC e, 0x070110, part_wrap
+    je 0x070110
 .eligible:
     cmp     byte [g_occ_on], 2
     jb      .capture
@@ -996,10 +950,8 @@ part_wrap:
     cmp     dword [OCC_ea_cur], 0             ; (ea_skin, telem): occ_scen_part chose this part for hardware edge AA
     jne     .ea
 %endif
-    HOOK_EXIT part_wrap
     jmp     0x070110
 .hidden:
-    HOOK_EXIT part_wrap
     ret     0x1C
 %ifdef TELEM
 ; (src/dev/ea_skin.c): Halo's part draw wrapped: ea_pre (edge AA on through D3D's setter, ea_act = 1: ea_blh / ea_ath act inside),
@@ -1020,7 +972,6 @@ part_wrap:
     call    OCC_ea_post
     call    occ_xrest
     popad
-    HOOK_EXIT part_wrap
     ret     0x1C
 ; ea_blh: CALL 0x1820A0 @0x7039A in 0x70110's base pass (ECX = 0x40304 SET_BLEND_ENABLE, EDX = Halo's value; Halo writes the shadow
 ; from EDI afterwards). Inside a wrapped draw: push 1 (the shadow keeps Halo's value: ea_post re-sends it). ea_ath: CALL 0x1820A0
@@ -1051,26 +1002,18 @@ g_in_obj:    db 0                             ; (fx_sub reads g_in_obj | g_fp_sr
 g_fp_src:    db 0                             ; 1 / 2 while Halo's first-person weapon / arms model is drawn (SEAM on)
 
 ALIGN 4
-    FR_GUARD_BEGIN obj_rc
 obj_rc:      dd 0, 0, 0, 0                    ; visible-part rect (D3DRECT)
-    FR_GUARD_END obj_rc
 obj_res:     dd 0
 g_occ_mm_l:  dd 0
-    FR_GUARD_BEGIN g_oc_sum
 g_oc_sum:    dd 0, 0, 0, 0                    ; culler TSC per stats second: total, BSP, SCN, ENV (occ_pub, FULL)
-    FR_GUARD_END g_oc_sum
 g_oc_n:      dd 0                             ; frames in that sum
 o2_mode:     db 0
 g_occ_on     equ OCC_g_occ_on                 ; 0 off, 1 cull, 2 cull + partial scissor (occ_cull.c occ_on_tick)
              align 4
-    FR_GUARD_BEGIN occ_xmm
 occ_xmm:     times 32 dd 0
-    FR_GUARD_END occ_xmm
 rd_any:
-    HOOK_ENTER rd_any
     cmp     byte [g_lgt_cur], 0
-    HOOK_TAILCC e, o3_sub, rd_any
-    HOOK_EXIT rd_any
+    je o3_sub
     jmp     lgt_rdraw                         ; light-only receiver clip (43_lights)
 ; sphere_scissor: ESI = centre (3 floats), EAX = radius bits. Sets the D3D
 ; scissor to the sphere's screen box (g_lsc_active = 1) when that is smaller
@@ -2060,10 +2003,8 @@ k_cone_m:    dd 1.02                          ; range margin
 k_cone_zc:   dd 0.002
 LSC_TMAX    equ 1024                            ; triangles per receiver draw for the per-draw clip                         ; clip plane (below any near plane in use)
 k_cone_vert: dd 0.01
-    FR_GUARD_BEGIN k_cone_oct
 k_cone_oct:  dd 1.0, 0.0, 0.70710678, 0.70710678, 0.0, 1.0, -0.70710678, 0.70710678
              dd -1.0, 0.0, -0.70710678, -0.70710678, 0.0, -1.0, 0.70710678, -0.70710678
-    FR_GUARD_END k_cone_oct
 k_cone_edges:                                 ; hull edges (vertex pairs), 32
 %assign k 0
 %rep 8
@@ -2073,15 +2014,11 @@ k_cone_edges:                                 ; hull edges (vertex pairs), 32
              db 9 + k, 9 + ((k + 1) % 8)                  ; end ring
 %assign k k + 1
 %endrep
-    FR_GUARD_BEGIN k_box_edges
 k_box_edges:                                  ; AABB corner i = (x bit0, y bit1, z bit2)
              db 0,1, 2,3, 4,5, 6,7, 0,2, 1,3, 4,6, 5,7, 0,4, 1,5, 2,6, 3,7
-    FR_GUARD_END k_box_edges
 ALIGN 4
 lsc_cone_e:  dd 0                             ; rendered light entry (0 = no cone bound)
-    FR_GUARD_BEGIN lsc_wp
 lsc_wp:      dd 0, 0, 0                       ; world point scratch
-    FR_GUARD_END lsc_wp
 lsc_ss:      dd 0
 lsc_tidx:    dd 0
 lsc_tn:      dd 0
@@ -2100,15 +2037,9 @@ lsc_ux0:     dd 0
 lsc_ux1:     dd 0
 lsc_uy0:     dd 0
 lsc_uy1:     dd 0
-    FR_GUARD_BEGIN lsc_pa
 lsc_pa:      times 12 * 3 dd 0                ; clip polygons (local a, b, c)
-    FR_GUARD_END lsc_pa
-    FR_GUARD_BEGIN lsc_pb
 lsc_pb:      times 12 * 3 dd 0
-    FR_GUARD_END lsc_pb
-    FR_GUARD_BEGIN lsc_tedge
 lsc_tedge:   times 24 db 0
-    FR_GUARD_END lsc_tedge
 lsc_tskip:   db 0
 lsc_tcur:    db 0
 lsc_omni:    db 0
@@ -2122,9 +2053,7 @@ g_lgt_cur:   db 0                             ; a light's receivers are drawing
 g_lgt_live:  db 1                             ; (A/B, no hotkey since always 1)
              align 4
 LSC_MK      equ 8                             ; boxes kept per light draw
-    FR_GUARD_BEGIN lsc_mb
 lsc_mb:      times (LSC_MK + 1) * 4 dd 0      ; tangent boxes x0 y0 x1 y1
-    FR_GUARD_END lsc_mb
 lsc_mn:      dd 0
 lsc_mi:      dd 0
 lsc_mbi:     dd 0
@@ -2132,23 +2061,15 @@ lsc_mbj:     dd 0
 lsc_mbest:   dd 0
 lsc_uarea:   dd 0
 lsc_marea:   dd 0
-    FR_GUARD_BEGIN lsc_mrect
 lsc_mrect:   times 8 * 4 dd 0
-    FR_GUARD_END lsc_mrect
-    FR_GUARD_BEGIN lsc_sbuf
 lsc_sbuf:    times 8 * 4 dd 0
-    FR_GUARD_END lsc_sbuf
 g_lgt_multi: dd 0                             ; light draws scissored by >1 rect (frame)
 g_lgt_last_m: dd 0
 g_lgt_near:  dd 0                             ; governor spot-light draws left stock (camera at the light)
 g_lgt_last_n: dd 0
 k_lgt_near2: dd 36.0                          ; (6 world units)^2 from the light origin
-    FR_GUARD_BEGIN lsc_lst
 lsc_lst:     times 0x44 db 0                  ; light clip volume (shadow-struct layout)
-    FR_GUARD_END lsc_lst
-    FR_GUARD_BEGIN lsc_ltab
 lsc_ltab:    dd 0, -1.0, 0,  0, 1.0, 0,  4, -1.0, 0,  4, 1.0, 0,  8, 1.0, 0,  8, -1.0, 0
-    FR_GUARD_END lsc_ltab
 lsc_lc:      dd 0
 lsc_lr:      dd 0
 lsc_ck0:     dd 0
@@ -2157,9 +2078,7 @@ g_lsc_hemi:  dd 0
 k_hemi_max:  dd 1.5900                       ; 91.1 deg
 k_lgt_m:     dd 1.02
 k_lgt_back:  dd 0.02
-    FR_GUARD_BEGIN k_lgt_axes
 k_lgt_axes:  dd 1.0, 0, 0,  0, 1.0, 0,  0, 0, 1.0
-    FR_GUARD_END k_lgt_axes
 g_lgt_tn:    dd 0
 g_lgt_tc:    dd 0
 g_lgt_skipd: dd 0
@@ -2169,9 +2088,7 @@ g_lgt_last_k: dd 0
 g_lgt_last_us: dd 0                             ; a triangle rect (not the volume's) is set
 lsc_vact:    db 0
 lsc_oact:    db 0
-    FR_GUARD_BEGIN lsc_vrect
 lsc_vrect:   dd 0, 0, 0, 0
-    FR_GUARD_END lsc_vrect
 lsc_t0:      dd 0
 lsc_box:     db 0                             ; sphere_scissor mode: 0 sphere, 1 AABB (ESI = AABB), 4 light triangle clip
 ALIGN 4
@@ -2183,35 +2100,19 @@ lsc_by1:     dd 0
 lsc_h1:      dd 0
 lsc_h2:      dd 0
 lsc_rho:     dd 0
-    FR_GUARD_BEGIN lsc_cu
 lsc_cu:      dd 0, 0, 0
-    FR_GUARD_END lsc_cu
-    FR_GUARD_BEGIN lsc_cv
 lsc_cv:      dd 0, 0, 0
-    FR_GUARD_END lsc_cv
 lsc_cx0:     dd 0
 lsc_cx1:     dd 0
 lsc_cy0:     dd 0
 lsc_cy1:     dd 0
 lsc_cn:      dd 0
-    FR_GUARD_BEGIN lsc_vd
 lsc_vd:      dd 0, 0, 0, 0                    ; view-space axis / basis (x, y, z, 0)
-    FR_GUARD_END lsc_vd
-    FR_GUARD_BEGIN lsc_vu
 lsc_vu:      dd 0, 0, 0, 0
-    FR_GUARD_END lsc_vu
-    FR_GUARD_BEGIN lsc_vv
 lsc_vv:      dd 0, 0, 0, 0
-    FR_GUARD_END lsc_vv
-    FR_GUARD_BEGIN lsc_c1
 lsc_c1:      dd 0, 0, 0, 0
-    FR_GUARD_END lsc_c1
-    FR_GUARD_BEGIN lsc_c2
 lsc_c2:      dd 0, 0, 0, 0
-    FR_GUARD_END lsc_c2
-    FR_GUARD_BEGIN lsc_cvt
 lsc_cvt:     times 17 * 4 dd 0                ; hull vertices (view space)
-    FR_GUARD_END lsc_cvt
 g_lsc_cone:  dd 0                             ; spot lights bounded by the cone this frame
 g_lsc_last_k: dd 0
 k_rad2deg:   dd 57.29578
@@ -2220,12 +2121,8 @@ k_lsc_eps:   dd 0.0001
 k_lsc_znear: dd 0.05
 k_lsc_m1:    dd -1.0
 k_lsc_2:     dd 2.0
-    FR_GUARD_BEGIN lsc_xmm
 lsc_xmm:     times 24 dd 0
-    FR_GUARD_END lsc_xmm
-    FR_GUARD_BEGIN lsc_r
 lsc_r:       dd 0, 0, 0
-    FR_GUARD_END lsc_r
 lsc_rad:     dd 0
 lsc_tx0:     dd 0
 lsc_tx1:     dd 0
@@ -2243,9 +2140,7 @@ lsc_u1:      dd 0
 lsc_v0:      dd 0
 lsc_v1:      dd 0
 lsc_tmp:     dd 0
-    FR_GUARD_BEGIN lsc_rect
 lsc_rect:    dd 0, 0, 0, 0                    ; D3DRECT x1 y1 x2 y2
-    FR_GUARD_END lsc_rect
 g_lsc_calls: dd 0                             ; light draws this frame
 g_lsc_sc:    dd 0                             ; ... evaluated (scissored or full)
 g_lsc_cov:   dd 0                             ; sum of screen % covered

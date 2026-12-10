@@ -1247,7 +1247,7 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
         end: line,
         badges: Some(badges),
         owner_text: "Boot reservation backing all framebuffer, depth and resolve suballocations.".into(),
-        agent_text: "FB_POOL_HUGE; kernel fallback on allocation failure; FLIGHTREC mem64 may reduce the reservation.".into(),
+        agent_text: "FB_POOL_HUGE; kernel fallback on allocation failure.".into(),
         ..Rec::default()
     });
     Ok(())

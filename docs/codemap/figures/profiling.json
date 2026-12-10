@@ -10,7 +10,7 @@
       "citations": [
         {
           "file": "src/pf.h",
-          "line": 32,
+          "line": 29,
           "text": "static inline u32 pf_now(void)",
           "symbol": "pf_now"
         }

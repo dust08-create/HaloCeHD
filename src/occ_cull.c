@@ -87,7 +87,6 @@ static int tri_exact(const float *a, const float *b, const float *c, float qn, i
     float A[3], B[3], C[3], IA[3], area;
     int y0, y1, y, k;
     u32 need;
-    HL_SCOPE_G(HL_TRIEX, HLG_TRI);                /* #315: setup (edge equations, the divide, the y range) */
     area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (area > -1e-6f && area < 1e-6f) return 0;
     A[0] = b[1] - c[1]; B[0] = c[0] - b[0]; C[0] = b[0] * c[1] - b[1] * c[0];
@@ -111,7 +110,6 @@ static int tri_exact(const float *a, const float *b, const float *c, float qn, i
     if (y0 < by0) y0 = by0;                       /* only inside the box rule's texels (bbox +-1): */
     if (y1 > by1) y1 = by1;                       /* every texel the triangle can touch is in there */
     {
-    HL_SCOPE_G(HL_TRIEXR, HLG_TRI);               /* #315: the row loop (span solve + the texel / tile scan) */
     for (y = y0; y <= y1; y++) {
         float py = (float)y + 0.5f, lo = 0.0f, hi = (float)OW - 1.0f;
         int xl, xr, x;
@@ -155,7 +153,6 @@ static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)
 {
 #ifdef TELEM
     u32 c0 = PF_T0(CULL_TRI); int h; DEV_WORK(ocs_ph = 1; ocs[4]++);
-    HL_GATE(HLG_TRI);                             /* #315: every 8th triangle is measured (the nested leaves obey the gate) */
     h = tri_hidden0(t, vb, stride);
     DEV_WORK(PF_ADD(CULL_TRI, pf_now() - c0));
     return h;
@@ -165,7 +162,6 @@ static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)
 }
 static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)
 {
-    HL_SCOPE_G(HL_TRIPRE, HLG_TRI);               /* #315: projection of the 3 vertices, the bbox, the tile test (tri_exact is its child) */
     rtype = 1;
     const float *s0 = vproj(vb, stride, t[0]), *s1 = vproj(vb, stride, t[1]), *s2 = vproj(vb, stride, t[2]);
     v4f va = *(const v4f *)s0, vb_ = *(const v4f *)s1, vc = *(const v4f *)s2;   /* (x, y, q, vz) rows, SSE */
@@ -212,7 +208,6 @@ static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)
 
 void occ_cull_ranges(void)
 {
-    FR_SCOPE(occ_cull_ranges);
     CV_SCOPE(CV_RANGES);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 t0 = PF_R0(CULL), r, i;
     T0D_EV(15);

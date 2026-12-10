@@ -306,7 +306,6 @@ sky_probe:
 
 ; CALL 0xA26B0 @0x18014C (sky model draw): skip / scissor / stock
 sky_draw_hook:
-    HOOK_ENTER sky_draw_hook
     cmp     dword [OCC_occ_valid], 0          ; CPU sky tiles (this frame, exact)
     je      .a4
     cmp     byte [g_occ_on], 2
@@ -354,18 +353,15 @@ sky_draw_hook:
     xor     eax, eax
     call    scis_n                            ; back to the viewport, windows reset
     popad
-    HOOK_EXIT sky_draw_hook
     ret     0x2C
 .a4:
     cmp     byte [g_sky_skip_now], 0
     jne     .skip
     cmp     dword [g_sky_nrect], 0
     jne     .sc
-    HOOK_EXIT sky_draw_hook
     jmp     0x0A26B0                          ; stock
 .skip:
     inc     dword [g_sky_skipped]
-    HOOK_EXIT sky_draw_hook
     ret     0x2C
 .sc:pushad
     push    sky_rects
@@ -384,14 +380,11 @@ sky_draw_hook:
     push    0
     call    D3D_SetScissors                   ; back to the viewport
     popad
-    HOOK_EXIT sky_draw_hook
     ret     0x2C
 
 ALIGN 4
 sky_zero:   dd 0
-    FR_GUARD_BEGIN occ_sky_rc
 occ_sky_rc: times 8 * 4 dd 0                ; CPU sky rects (D3DRECT x 8)
-    FR_GUARD_END occ_sky_rc
 occ_sky_res: dd 0
 sky_w:      dd 0
 sky_h:      dd 0
@@ -402,20 +395,12 @@ sky_qx0:    dd 0
 sky_qx1:    dd 0
 sky_qy0:    dd 0
 sky_qy1:    dd 0
-    FR_GUARD_BEGIN sky_quad
 sky_quad:   dd sky_qx0, sky_qy0,  sky_qx1, sky_qy0,  sky_qx1, sky_qy1,  sky_qx0, sky_qy1
-    FR_GUARD_END sky_quad
-    FR_GUARD_BEGIN sky_ts
 sky_ts:     dd 0, 0
-    FR_GUARD_END sky_ts
 sky_cnt:    dd 0
-    FR_GUARD_BEGIN sky_rects
 sky_rects:  times SKY_G * 4 dd 0              ; D3DRECT x1 y1 x2 y2 per tile row
-    FR_GUARD_END sky_rects
 g_sky_nrect: dd 0
-    FR_GUARD_BEGIN g_sky_tiles
 g_sky_tiles: dd -1, -1, -1, -1                ; visible tiles per window (-1 no result)
-    FR_GUARD_END g_sky_tiles
 g_sky_probes:  dd 0                           ; probes / skipped / scissored draws this frame
 g_sky_skipped: dd 0
 g_sky_scissored: dd 0
@@ -424,21 +409,11 @@ g_sky_last_s:  dd 0
 g_sky_last_c:  dd 0
 g_sky_last_r:  dd 0
 g_sky_nrect_p0: dd 0
-    FR_GUARD_BEGIN g_sky_pend
 g_sky_pend:    db 0, 0, 0, 0
-    FR_GUARD_END g_sky_pend
-    FR_GUARD_BEGIN g_sky_wait
 g_sky_wait:    db 0, 0, 0, 0                  ; frames until the next probe
-    FR_GUARD_END g_sky_wait
-    FR_GUARD_BEGIN g_sky_streak
 g_sky_streak:  db 0, 0, 0, 0
-    FR_GUARD_END g_sky_streak
-    FR_GUARD_BEGIN sky_vis
 sky_vis:       times SKY_G * SKY_G db 0
-    FR_GUARD_END sky_vis
-    FR_GUARD_BEGIN sky_need
 sky_need:      times SKY_G * SKY_G db 0
-    FR_GUARD_END sky_need
 g_sky_skip_now: db 0
 ALIGN 4
 

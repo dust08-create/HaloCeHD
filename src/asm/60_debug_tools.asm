@@ -157,16 +157,10 @@ f_close:                                  ; EAX = handle
 
 ALIGN 4
 g_fw_err:      dd 0                       ; a f_write failed (cleared by the writer that checks it)
-    FR_GUARD_BEGIN f_ostr
 f_ostr:        dw 0, 0
                dd 0
-    FR_GUARD_END f_ostr
-    FR_GUARD_BEGIN f_oattr
 f_oattr:       dd 0, 0, 0
-    FR_GUARD_END f_oattr
-    FR_GUARD_BEGIN f_iosb
 f_iosb:        dd 0, 0
-    FR_GUARD_END f_iosb
 f_handle:      dd 0
 f_status:      dd 0
 f_tmp_access:  dd 0
@@ -338,7 +332,6 @@ shot_opt_saved:
 ; input hook (CALL input_update @0xBD746): while capturing, read the pads for
 ; the capture and then clear Halo's pad state so the game ignores them.
 input_update_hook:
-    HOOK_ENTER input_update_hook
     call    INPUT_UPDATE
     cmp     dword [g_cap_state], 0
     je      .r
@@ -347,7 +340,6 @@ input_update_hook:
     dec     dword [g_cap_timeout]
     jnz     .r
     mov     dword [g_cap_state], 0
-    HOOK_EXIT input_update_hook
     ret
 .cap:
     pushad
@@ -395,7 +387,6 @@ input_update_hook:
     rep     stosd
     popad
 .r:
-    HOOK_EXIT input_update_hook
     ret
 
 ; g_cap_text = "SCREENSHOT KEYS: A+BACK..." (utf16) from g_shot_custom
@@ -426,78 +417,36 @@ cap_build_text:
     ret
 
 ALIGN 4
-    FR_GUARD_BEGIN shot_presets
 shot_presets:   dd BTN_BACK | BTN_BLACK, BTN_BACK, BTN_L3 | BTN_R3
-    FR_GUARD_END shot_presets
 g_shot_custom:  dd 0
 g_shot_prev:    dd 0
 g_cap_state:    dd 0                      ; 0 off, 1 wait release, 2 recording, 3 show result, 4 screenshot-failed line (2 s)
 g_cap_mask:     dd 0
 g_cap_frames:   dd 0
 g_cap_timeout:  dd 0
-    FR_GUARD_BEGIN btn_names
 btn_names:      dd bn_a, bn_b, bn_x, bn_y, bn_black, bn_white, bn_lt, bn_rt
                 dd bn_up, bn_down, bn_left, bn_right, bn_start, bn_back, bn_l3, bn_r3
-    FR_GUARD_END btn_names
-    FR_GUARD_BEGIN bn_a
 bn_a: db 'A', 0
-    FR_GUARD_END bn_a
-    FR_GUARD_BEGIN bn_b
 bn_b: db 'B', 0
-    FR_GUARD_END bn_b
-    FR_GUARD_BEGIN bn_x
 bn_x: db 'X', 0
-    FR_GUARD_END bn_x
-    FR_GUARD_BEGIN bn_y
 bn_y: db 'Y', 0
-    FR_GUARD_END bn_y
-    FR_GUARD_BEGIN bn_black
 bn_black: db 'BLACK', 0
-    FR_GUARD_END bn_black
-    FR_GUARD_BEGIN bn_white
 bn_white: db 'WHITE', 0
-    FR_GUARD_END bn_white
-    FR_GUARD_BEGIN bn_lt
 bn_lt: db 'LT', 0
-    FR_GUARD_END bn_lt
-    FR_GUARD_BEGIN bn_rt
 bn_rt: db 'RT', 0
-    FR_GUARD_END bn_rt
-    FR_GUARD_BEGIN bn_up
 bn_up: db 'UP', 0
-    FR_GUARD_END bn_up
-    FR_GUARD_BEGIN bn_down
 bn_down: db 'DOWN', 0
-    FR_GUARD_END bn_down
-    FR_GUARD_BEGIN bn_left
 bn_left: db 'LEFT', 0
-    FR_GUARD_END bn_left
-    FR_GUARD_BEGIN bn_right
 bn_right: db 'RIGHT', 0
-    FR_GUARD_END bn_right
-    FR_GUARD_BEGIN bn_start
 bn_start: db 'START', 0
-    FR_GUARD_END bn_start
-    FR_GUARD_BEGIN bn_back
 bn_back: db 'BACK', 0
-    FR_GUARD_END bn_back
-    FR_GUARD_BEGIN bn_l3
 bn_l3: db 'L3', 0
-    FR_GUARD_END bn_l3
-    FR_GUARD_BEGIN bn_r3
 bn_r3: db 'R3', 0
-    FR_GUARD_END bn_r3
 s_cap_done:     db 'SCREENSHOT KEYS: ', 0
-    FR_GUARD_BEGIN g_cap_text_wait
 g_cap_text_wait: dw __utf16__('RELEASE ALL BUTTONS...'), 0
-    FR_GUARD_END g_cap_text_wait
-    FR_GUARD_BEGIN g_cap_text_rec
 g_cap_text_rec: dw __utf16__('HOLD YOUR SCREENSHOT BUTTONS, THEN RELEASE'), 0
-    FR_GUARD_END g_cap_text_rec
 ALIGN 4
-    FR_GUARD_BEGIN g_cap_text_done
 g_cap_text_done: times 96 dw 0
-    FR_GUARD_END g_cap_text_done
 
 ; ---------------------------------------------------------------------------
 ; screenshot
@@ -515,7 +464,7 @@ take_screenshot:
     cmp     dword [g_shot_buf], 0
     jne     .havebuf
     push    SHOT_BUF_SIZE
-    FR_KCALL call, KIMP_EXALLOCATEPOOL, fr_pool_alloc
+    call [KIMP_EXALLOCATEPOOL]
     mov     [g_shot_buf], eax
     test    eax, eax
     jz      .x
@@ -781,25 +730,13 @@ ini_fail:
     ret
 ALIGN 4
 g_ini_warned:   dd 0
-    FR_GUARD_BEGIN sft_ini
 sft_ini:        db 'SETTINGS NOT SAVED', 0
-    FR_GUARD_END sft_ini
 ALIGN 4
-    FR_GUARD_BEGIN shot_fail_txt
 shot_fail_txt:  dd sft_full, sft_limit, sft_create, sft_write
-    FR_GUARD_END shot_fail_txt
-    FR_GUARD_BEGIN sft_full
 sft_full:       db 'SCREENSHOT FAILED: DISK FULL', 0
-    FR_GUARD_END sft_full
-    FR_GUARD_BEGIN sft_limit
 sft_limit:      db 'SCREENSHOT FAILED: FOLDER LIMIT', 0
-    FR_GUARD_END sft_limit
-    FR_GUARD_BEGIN sft_create
 sft_create:     db 'SCREENSHOT FAILED: CANNOT CREATE FILE', 0
-    FR_GUARD_END sft_create
-    FR_GUARD_BEGIN sft_write
 sft_write:      db 'SCREENSHOT FAILED: WRITE ERROR', 0
-    FR_GUARD_END sft_write
 ALIGN 4
 g_shot_last:    dd 0                      ; the number of the shot just written (xbx names the file from it)
 
@@ -860,11 +797,9 @@ occ_dump_write:
     add     esp, 4
 .x: popad
     ret
-    FR_GUARD_BEGIN s_occpath
 s_occpath:     db '\??\D:\screenshots\occ'
 s_occname_num: db '0000'
 s_occname_ext: db '.bin', 0
-    FR_GUARD_END s_occpath
 ALIGN 4
 
 ;  shot_gpu_copy: [g_shot_surf] (front buffer) -> new linear surface -> g_shot_tva
@@ -985,9 +920,7 @@ g_shot_count:   dd 0
 g_shot_handle:  dd 0
 g_shot_surf:    dd 0
 g_shot_buf:     dd 0
-    FR_GUARD_BEGIN g_shot_f
 g_shot_f:       dd 0, 0, 0, 0             ; Common, Data, Format, Size
-    FR_GUARD_END g_shot_f
 g_shot_w:       dd 0
 g_shot_h:       dd 0
 g_shot_pitch:   dd 0
@@ -995,22 +928,16 @@ g_shot_src:     dd 0
 g_shot_ok:      dd 0
 g_shot_tpitch:  dd 0
 g_shot_tva:     dd 0                      ; linear temp copy (kernel contiguous)
-    FR_GUARD_BEGIN g_shot_tsurf
 g_shot_tsurf:   times 6 dd 0
-    FR_GUARD_END g_shot_tsurf
-    FR_GUARD_BEGIN bmp_hdr
 bmp_hdr:        db 'BM'
                 dd 0, 0, 54               ; size, reserved, pixel offset
                 dd 40, 0, 0               ; BITMAPINFOHEADER: size, w, h
                 dw 1, 32                  ; planes, bpp
                 dd 0, 0, 2835, 2835, 0, 0 ; BI_RGB, image size, dpi, colours
-    FR_GUARD_END bmp_hdr
 s_shotdir:      db '\??\D:\screenshots', 0
-    FR_GUARD_BEGIN s_shotpath
 s_shotpath:     db '\??\D:\screenshots\shot'
 s_shotname_num: db '0000'
 s_shotname_ext: db '.bmp', 0
-    FR_GUARD_END s_shotpath
 
 ; ---------------------------------------------------------------------------
 ; settings .ini  (key=value, value = index into the option's list)
@@ -1089,14 +1016,6 @@ ini_save:
     call    put_dec_a
     mov     ax, 0x0A0D
     stosw
-%endif
-%ifdef FLIGHTREC
-    call    occ_xsave                     ; mem64 / m64_* lines while the request stands (mem64.c m64_ini_put)
-    push    edi
-    call    OCC_m64_ini_put
-    add     esp, 4
-    call    occ_xrest
-    add     edi, eax
 %endif
     mov     ecx, edi
     sub     ecx, g_ini_buf
@@ -1381,30 +1300,16 @@ ini_num_key:
     pop     esi
     clc
     ret
-    FR_GUARD_BEGIN k_shot_max
 k_shot_max:    db 'shot_max', 0
-    FR_GUARD_END k_shot_max
 ALIGN 4
 %ifdef PLAYTEST
-    FR_GUARD_BEGIN k_bug_max
 k_bug_max:     db 'bug_max', 0
-    FR_GUARD_END k_bug_max
-    FR_GUARD_BEGIN k_geaa_debug
 k_geaa_debug:  db 'geaa_debug', 0
-    FR_GUARD_END k_geaa_debug
 %endif
-    FR_GUARD_BEGIN k_shot_custom
 k_shot_custom: db 'screenshot_custom', 0
-    FR_GUARD_END k_shot_custom
-    FR_GUARD_BEGIN k_dyn_test
 k_dyn_test:    db 'dyn_test', 0
-    FR_GUARD_END k_dyn_test
-    FR_GUARD_BEGIN k_perf_opts
 k_perf_opts:   db 'perf_disable', 0
-    FR_GUARD_END k_perf_opts
-    FR_GUARD_BEGIN k_vis_div
 k_vis_div:     db 'vis_div', 0
-    FR_GUARD_END k_vis_div
 
 ; str_copy: ESI -> EDI (no terminator copied), EDI advanced
 str_copy:
@@ -1483,9 +1388,7 @@ g_ini_loaded:  dd 0
 s_ini_head:    db '; Halo HD mod settings (values are list indices, see mod menu)', 13, 10
                db '; GEAA contrast default: HIER (all builds)', 13, 10
                db '; AA: 9=GEAA (Geometric Edge AA)', 13, 10, 0
-    FR_GUARD_BEGIN g_ini_buf
 g_ini_buf:     times 4096 db 0
-    FR_GUARD_END g_ini_buf
 
 ; ---------------------------------------------------------------------------
 %ifdef HANGG

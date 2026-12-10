@@ -104,24 +104,19 @@ hybrid_end:
 
 ; CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
 cine_overlay_hook:
-    HOOK_ENTER cine_overlay_hook
     push    OCC_cine_overlay
     call    hybrid_begin.at
-    HOOK_EXIT cine_overlay_hook
     jmp     0x11A3A0
 
 ; CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport): stdcall(vp*). The ANA screen case (DI = 0, viewport from g_screen_bounds) goes
 ; to C (vp_halo: x * 640 / 854, then SetViewport); everything else is D3D's. C is stdcall(vp*) too and returns to Halo's call site.
 vp_halo_hook:
-    HOOK_ENTER vp_halo_hook
     cmp     dword [g_vp_on], 0
     je      .p
     test    di, di                        ; DI = render target case: only 0 (screen), offscreen targets keep their viewport
     jnz     .p
-    HOOK_EXIT vp_halo_hook
     jmp     OCC_vp_halo
 .p:
-    HOOK_EXIT vp_halo_hook
     jmp D3D_SetViewport
 
 ; ---------------------------------------------------------------------------
@@ -136,7 +131,6 @@ vp_halo_hook:
 ; k = 0.75 on ANA (res_compute), else 1 (all no-ops).
 ; ---------------------------------------------------------------------------
 flare_ana_hook:
-    HOOK_ENTER flare_ana_hook
     cmp     dword [g_ana], 0
     je      .o
     test    eax, eax
@@ -152,16 +146,13 @@ flare_ana_hook:
     mov     eax, g_flare_s
 .o: fld     dword [esp + 8]               ; displaced
     sub     esp, 0x18
-    HOOK_EXIT flare_ana_hook
     jmp     0x063E87
 
 sun_ray_stub:
-    HOOK_ENTER sun_ray_stub
     fst     dword [esp + 0x1C]            ; original slot B+0x14 (y uses it)
     fmul    dword [g_ana_k]
     fstp    dword [esp + 0x24]            ; B+0x1C, unused in the loop -> x
                                           ; (dbg15 used B+0x10 = a temp -> streak)
-    HOOK_EXIT sun_ray_stub
     jmp     0x1846C0                      ; D3DDevice_Begin, returns to 0x72451
 
 ; ---------------------------------------------------------------------------

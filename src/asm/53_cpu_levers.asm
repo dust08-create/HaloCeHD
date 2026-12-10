@@ -4,9 +4,8 @@
 ; pattern keeps 3/4, 1/2, 1/3, 1/4 of the new particles (skipped = as if the particle array were full: EAX = -1).
 ; ---------------------------------------------------------------------------
 ptl_new_wrap:
-    HOOK_ENTER ptl_new_wrap
     cmp     dword [OCC_gov_cs_ptl], 0
-    HOOK_TAILCC e, 0x10E8B0, ptl_new_wrap
+    je 0x10E8B0
     push    edx
     inc     dword [ptl_ctr]
     mov     edx, [ptl_ctr]
@@ -31,13 +30,11 @@ ptl_new_wrap:
     mov     dword [ptl_c3], 0
 .keep:
     pop     edx
-    HOOK_EXIT ptl_new_wrap
     jmp     0x10E8B0
 .skip:
     pop     edx
     inc     dword [ptl_skipped]
     or      eax, -1
-    HOOK_EXIT ptl_new_wrap
     ret
 ptl_ctr:        dd 0
 ptl_c3:         dd 0
@@ -50,13 +47,11 @@ ptl_skipped:    dd 0
 ; EAX / ECX / EDX are arguments here: only the x87 stack is used (one slot, balanced).
 ; ---------------------------------------------------------------------------
 rm_lod_wrap:
-    HOOK_ENTER rm_lod_wrap
     cmp     dword [OCC_gov_lod_k], 0x3F800000
-    HOOK_TAILCC e, 0x0A26B0, rm_lod_wrap
+    je 0x0A26B0
     fld     dword [esp + 4]
     fmul    dword [OCC_gov_lod_k]
     fstp    dword [esp + 4]
-    HOOK_EXIT rm_lod_wrap
     jmp     0x0A26B0
 ; ---------------------------------------------------------------------------
 ; governor PUSH-BUFFER INDEX CACHE (JUMP replay; occ.c): DrawIndexedVertices (0x1842D0, stdcall type, count, indices)
@@ -67,7 +62,6 @@ rm_lod_wrap:
 ; empty copy (its end JUMP comes straight back), then the stock draw.
 ; ---------------------------------------------------------------------------
 div_hook:
-    HOOK_ENTER div_hook
     cmp     dword [OCC_pbc_on], 0
     je      .stock
     cmp     dword [OCC_pbc_pool], 0
@@ -82,7 +76,7 @@ div_hook:
                                               ; 128 MB box) -> a jump beyond the DMA limit = hard lock
     push    0
     push    PBC_POOL_BYTES
-    FR_KCALL call, ptr_MmAllocateContiguous, fr_contig_alloc
+    call [ptr_MmAllocateContiguous]
     mov     [OCC_pbc_pool], eax
     mov     dword [OCC_pbc_pool_sz], PBC_POOL_BYTES
     test    eax, eax
@@ -141,7 +135,6 @@ div_hook:
     pop     ebx
     mov     esp, ebp
     pop     ebp
-    HOOK_EXIT div_hook
     ret     12
 .t5:pushad
     mov     esi, [0x192390]
@@ -160,7 +153,6 @@ div_hook:
     push    ebp                               ; displaced: push ebp; mov ebp, esp; sub esp, 8
     mov     ebp, esp
     sub     esp, 8
-    HOOK_EXIT div_hook
     jmp     0x1842D6
 PBC_POOL_BYTES  equ 0x100000                  ; 1 MB of recorded copies per map (HW b30: 125 streams = 104 KB per copy)
 pbc_call:           dd 0
@@ -168,7 +160,6 @@ pbc_alloc_failed:   db 0
 ; D3D's 'GPU read position' when GET is outside the ring (stock: NV_PFIFO_CACHE1_DMA_SUBROUTINE 0x324C & ~1) at
 ; 0x18804A / 0x18807B / 0x18847F / 0x188539 (20 bytes each -> CALL + NOPs): EAX = ring VA, other registers kept.
 pbj_getfix:
-    HOOK_ENTER pbj_getfix
     push    ecx
     push    edx
     push    eax
@@ -176,7 +167,6 @@ pbj_getfix:
     add     esp, 4
     pop     edx
     pop     ecx
-    HOOK_EXIT pbj_getfix
     ret
 ; ---------------------------------------------------------------------------
 ; governor INDEX COPY PREFETCH: DrawIndexedVertices' 64-byte copy loop (0x184420: prefetchnta +0x40 / +0x60, 8 x movq
@@ -186,7 +176,6 @@ pbj_getfix:
 ; at 0x184477); ESI / EDI / ECX as stock; exits to 0x184471 like the stock back-edge falling through.
 ; ---------------------------------------------------------------------------
 pf_loop:
-    HOOK_ENTER pf_loop
     mov     eax, [g_pf_dist]
 .l: prefetchnta [esi + eax]
     prefetchnta [esi + eax + 0x20]
@@ -210,7 +199,6 @@ pf_loop:
     add     edi, 0x40
     dec     ecx
     jnz     .l
-    HOOK_EXIT pf_loop
     jmp     0x184471
 g_pf_dist:      dd 0x40                           ; (HW A/B 0x40 / 0x180 / 0x300: no difference - not latency-bound; kept stock)
 ; ---------------------------------------------------------------------------
@@ -220,7 +208,6 @@ g_pf_dist:      dd 0x40                           ; (HW A/B 0x40 / 0x180 / 0x300
 ; general-regs-only C (EAX / ECX / EDX only, no FPU state) - the caller expects those clobbered by the call anyway.
 ; ---------------------------------------------------------------------------
 nmx_wrap:
-    HOOK_ENTER nmx_wrap
     push    dword [esp + 4]
     call    OCC_nmx_pre
     add     esp, 4
@@ -237,14 +224,12 @@ nmx_wrap:
     call    OCC_nmx_post
     add     esp, 8
 .skip:
-    HOOK_EXIT nmx_wrap
     ret     4
 nmx_t0: dd 0
 ; governor particle update meter - CALL 0x10E7A0 (particles_update, stdcall dt) @0x108FFC -> ptl_upd_wrap: cycles to
 ; OCC_gov_cyc_ptl (the governor's estimate of the particle-thinning lever). EAX / EDX are dead here (the callee
 ; sets them before use), the caller keeps its dt in EDI.
 ptl_upd_wrap:
-    HOOK_ENTER ptl_upd_wrap
     RT_RDTSC
     mov     [ptlu_t], eax
     push    dword [esp + 4]
@@ -252,14 +237,12 @@ ptl_upd_wrap:
     RT_RDTSC
     sub     eax, [ptlu_t]
     add     [OCC_gov_cyc_ptl], eax
-    HOOK_EXIT ptl_upd_wrap
     ret     4
 ptlu_t: dd 0
 ; governor AI PERCEPTION DETAIL (tick.c aip_*): the actor update's CALL 0x156770 (perception, stdcall actor handle)
 ; @0x14E1D7 -> aip_wrap. OCC_aip_pre: 1 = skip this tick's perception (unseen / far actor at the lever's rate);
 ; OCC_aip_post: its cycles (the governor's estimate). xmm / x87 saved around the C (it uses SSE floats).
 aip_wrap:
-    HOOK_ENTER aip_wrap
     pushad
     call    occ_xsave
     push    dword [esp + 32 + 4]
@@ -282,14 +265,12 @@ aip_wrap:
     add     esp, 4
     popad
 .skip:
-    HOOK_EXIT aip_wrap
     ret     4
 aip_t0:   dd 0
 aip_skip: dd 0
 ; governor TICK DETAIL attachments (tick.c att_*): object_update's CALL 0x8D760 (EAX object, stdcall 2) @0x8FC46 ->
-; att_wrap (telem builds: via nm_rwrap). OCC_att_pre (SSE floats: xmm / x87 saved) 1 = skip this tick's update.
+; att_wrap (dev builds: via nm_rwrap). OCC_att_pre (SSE floats: xmm / x87 saved) 1 = skip this tick's update.
 att_wrap:
-    HOOK_ENTER att_wrap
     mov     [att_h], eax
     pushad
     call    occ_xsave
@@ -315,7 +296,6 @@ att_wrap:
     add     esp, 4
     popad
 .skip:
-    HOOK_EXIT att_wrap
     ret     8
 att_h:    dd 0
 att_t0:   dd 0
@@ -324,7 +304,6 @@ att_skip: dd 0
 ; obi_wrap; 1 = nothing in this object's update would change anything: skip it whole. EAX / EDX are dead at the
 ; site (the loop reloads EBP), xmm / x87 free (object_update clobbers xmm itself, no x87 state in the loop).
 obi_wrap:
-    HOOK_ENTER obi_wrap
     push    ecx
     push    ecx
     call    OCC_obi_pre
@@ -334,13 +313,10 @@ obi_wrap:
     jz      .run
     cmp     eax, 2
     je      .verify
-    HOOK_EXIT obi_wrap
     ret
 .run:
-    HOOK_EXIT obi_wrap
     jmp     0x8FB70
 .verify:                                      ; obi_on 3: run it, then compare (OCC_obi_post)
     call    0x8FB70
     call    OCC_obi_post
-    HOOK_EXIT obi_wrap
     ret

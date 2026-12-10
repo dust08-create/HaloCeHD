@@ -77,7 +77,6 @@ mod_menu_boot_init:
 ; map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
 ; ---------------------------------------------------------------------------
 ui_map_load_hook:
-    HOOK_ENTER ui_map_load_hook
     pop     dword [ui_map_load_ret]
     inc     dword [OCC_pbc_mapgen]        ; governor recorded index streams belong to the old tag data (before + after)
     call    MAP_LOAD_FUNC                 ; consumes the caller's arg
@@ -88,7 +87,6 @@ ui_map_load_hook:
     pushad
     pushfd
     call    OCC_ui_inject                     ; the tag injection (src/ui_inject.c)
-    FR_LOAD 1
     call    res_request_for_map               ; SP/MP resolution per map
 %ifdef PLAYTEST
     mov     eax, 1                            ; (may open the file: map loads only)
@@ -96,7 +94,6 @@ ui_map_load_hook:
 %endif
     popfd
     popad
-    HOOK_EXIT ui_map_load_hook
     jmp     [ui_map_load_ret]
 ui_map_load_ret: dd 0
 
@@ -111,7 +108,6 @@ mod_opts_save:
     call    OCC_ui_opts_save
     test    eax, eax
     jz      .done
-    FR_LOAD 1
     call    res_request_for_map               ; apply resolution now
     mov     dword [g_ini_dirty], 1            ; save D:\halo_hd.ini
     call    shot_opt_saved                    ; CUSTOM screenshot keys -> capture

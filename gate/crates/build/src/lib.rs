@@ -21,7 +21,6 @@ pub mod cmod;
 pub mod dirty;
 pub mod elfhash;
 pub mod flavour;
-pub mod fr;
 pub mod image;
 pub mod json;
 pub mod proc;

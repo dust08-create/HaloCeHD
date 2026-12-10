@@ -64,7 +64,6 @@ static u32 ui_row_spinner(u32 row)
 u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
 {
     s32 pg;
-    FR_SCOPE(ui_opts_init);
     (void)dummy_edx; (void)arg;
     W32(aa_prev, 0) = 0xFFFFFFFFu;                  /* AA rows: first focus applies res_compute's clamp, not a direction */
     pg = ui_page_of(w);
@@ -91,7 +90,6 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
 u32 GC_FAST ui_opts_save(u32 w)
 {
     s32 pg = ui_page_of(w);
-    FR_SCOPE(ui_opts_save);
     if (pg >= 0) {
         const struct ui_page *p = &mod_pages[pg];
         u32 row = W32(w, 0x34), b;
@@ -212,7 +210,6 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
 /* the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX) */
 void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
 {
-    FR_SCOPE(ui_gdi2);
     if (W32(w, 0) == g_edit_list_tag) ui_edit_list(w);
     else ui_help(w, rm, ss);
 }

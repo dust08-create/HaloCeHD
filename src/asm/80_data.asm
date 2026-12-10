@@ -47,9 +47,7 @@ scale_x:                    dd 0x3FC00000   ; 1.5f  (x: UIw/640)
 x_offset:                   dd 0x43200000   ; 160.0f
 
 ; Scaled bounds buffer for cinematic titles
-    FR_GUARD_BEGIN scaled_title_bounds
 scaled_title_bounds:        dd 0, 0
-    FR_GUARD_END scaled_title_bounds
 
 ; Loading screen UV scaling constants (v144)
 loading_scale:              dd 0x3FC00000   ; 1.5f
@@ -160,12 +158,10 @@ install_geometry_wrapper:
 
 ; --- Wrapper ---
 geom_conditional:
-    HOOK_ENTER geom_conditional
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     jne     .hd
     test    dword [g_cur_ms], 0x3000      ; ... except with MSAA (stock 480P +
     jnz     .hd                           ; MSAA broke the 343GS overlay mapping)
-    HOOK_EXIT geom_conditional
     jmp     ZOOM_GEOM_FUNC
 .hd:
     ; all HD modes; Vec2/Vec3 are per mode (res_compute: 0.625/W, 1.125/H =
@@ -199,7 +195,6 @@ geom_conditional:
     popad
 
 .skip_override:
-    HOOK_EXIT geom_conditional
     jmp     [saved_ret_geom]
 
 ; --- Static data ---
@@ -207,11 +202,9 @@ align 4
 saved_ret_geom: dd 0
 saved_param1:   dd 0
 
-    FR_GUARD_BEGIN constants_vec23_2x
 constants_vec23_2x:
     dd 0x3A000000, 0x00000000, 0x00000000, 0x3E408312  ; Vec2: [1/2048, 0, 0, 0.188]
     dd 0x00000000, 0x3ACCCCCD, 0x00000000, 0xBCA3D70A  ; Vec3: [0, 1/640, 0, -0.02]
-    FR_GUARD_END constants_vec23_2x
 ; ============================================================================
 ; SCOPE OVERLAY RENDER SKIP (v259)
 ; ============================================================================
@@ -255,7 +248,6 @@ install_render_skip_hook:
     ret
 
 render_skip_gate:
-    HOOK_ENTER render_skip_gate
     ; Original: TEST EAX,EAX / JZ RENDER_GATE_SKIP
     test    eax, eax
     jz      .skip
@@ -285,11 +277,9 @@ render_skip_gate:
     je      .skip
 
 .render:
-    HOOK_EXIT render_skip_gate
     jmp     RENDER_GATE_CONTINUE
 
 .skip:
-    HOOK_EXIT render_skip_gate
     jmp     RENDER_GATE_SKIP
 
 align 4
@@ -300,11 +290,6 @@ render_skip_counter: dd 0
 ; ============================================================================
 
 ; the C module (src/occ.c), linked at OCC_VA = cave + OCC_OFF
-%ifdef GUARD
-align 4
-fr_asm_guards: dd FR_ASM_GUARDS
-fr_asm_guards_end:
-%endif
 %ifdef HANGG
 align 4
 %macro DEV_SLOT 1-*

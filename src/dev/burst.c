@@ -1,5 +1,4 @@
-/* burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
- * and ptagent; release / playtest have none of it). K consecutive real frames of live play, copied on the GPU into a ring
+/* burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; release / playtest have none of it). K consecutive real frames of live play, copied on the GPU into a ring
  * of own buffers, then written to D:\h720dev\burst\NNNN\ for `xbx get`. The AA competition harness scores temporal
  * designs on them in real motion (crawl, flicker, ghosting): docs/modules/dev.md.
  *
@@ -13,13 +12,6 @@
  *                   surface is not the image). Files hNN.raw.
  *   bit 1 "final" = the post-HUD frame: the front buffer dev+0x2168 right after that frame's Present (burst_frame), same
  *                   skips for split screen; final-only supports resolved MSAA / SS . Files fNN.raw.
- *   bit 2 "g0"   = (flint G0, telem / study only; not ptagent): per captured frame the render camera and the culler's occ_zb,
- *                   CPU copies at the hook (no GPU work): files gNN.raw = 40 u32 (the header below) + 256 x 144 u16 occ_zb (q = QK / z, larger =
- *                   nearer, 0 = no occluder). Header words: 0 magic 'G0D1' (0x31443047), 1 header words (40), 2 OW, 3 OH, 4 Present number,
- *                   5 occ_win_id, 6 occ_frame_no, 7 occ_zb usable (buffer allocated and occ_valid), 8..10 CAM_POS, 11..13 CAM_FWD, 14..16 CAM_UP,
- *                   17..31 FR_VERTS (5 x xyz: the eye and the four frustum corners at 100 units), 32..35 tx0 ty1 sxk syk (the occ_zb pixel -> tangent
- *                   map: t = tx0 + x / sxk, u = ty1 - y / syk), 36 QK, 37 / 38 region W / H (g_res_W / g_res_H), 39 0. Floats are IEEE bits.
- *                   tools/aa_eval/g0_register.py reads them. src = 5 (hook + g0), 6 (final + g0), or 7 (both + g0); never g0 alone.
  * The crop (x, y, w, h; x / y 0xFFFFFFFF = centred in the source) is copied 1:1 (point sampling at texel centres: texcoords x + 0.5 .. x + w + 0.5, as seam.c) by one
  * textured quad into a linear LIN_A8R8G8B8 buffer of exactly w x h (pitch w * 4: w must be a multiple of 16), inside
  * gpu_ctx_save / gpu_ctx_restore; own pixel shader with an explicit final combiner (rgb = t0, a = t0.a; ), no
@@ -72,20 +64,8 @@
 #define BU_ARM_MAX        3600u                     /* Presents an ARM may wait for its TRIGGER */
 #define BU_CAP_MAX        300u                      /* Presents without a captured frame before the capture gives up */
 #define BU_FENCE_MAX      60u
-#if !defined(PTAGENT)
-#define BU_G0             1                         /* the flint G0 dump (camera + occ_zb per frame) */
-#define BU_G0_HDR         40u                       /* header words of gNN.raw */
-#define BU_G0_BYTES       (BU_G0_HDR * 4u + 256u * 144u * 2u)
-#define BU_G0_BLK         ((BU_G0_BYTES + 0xFFFu) & ~0xFFFu)
-#define BU_SRCMAX         7u
-#else                                               /* ptagent (cave): no G0 dump */
 #define BU_SRCMAX         3u
-#endif
-#ifdef BU_G0
-#define BU_RM_LAST        97u                       /* RM steps: hNN 0..31, fNN 32..63, gNN 64..95, burst.json 96, the folder 97 */
-#else
 #define BU_RM_LAST        65u                       /* RM steps: hNN 0..31, fNN 32..63, burst.json 64, the folder 65 */
-#endif
 #define BU_SP_HOOK        GSPAN_AA1(5)
 #define BU_SP_FINAL       GSPAN_AA1(6)
 #define BU_FRONT          (GC_DEV + 0x2168u)        /* front buffer header (GetBackBuffer(-1), the screenshot's source) */
@@ -105,9 +85,6 @@ struct bu_meta { u32 present, tick, tlo, thi, yaw, pitch, row, rw, rh, x, y, sp[
 static struct bu_meta bu_m[BU_KMAX];
 static u32 bu_va[2][BU_KMAX];                       /* ring blocks [hook / final][frame] */
 static u32 bu_ab;                                  /* bytes of one ring block, set before the first allocation of an ARM (the frees of the next ARM and of an aborted one use it) */
-#ifdef BU_G0
-static u32 bu_g0[BU_KMAX];                          /* G0 blocks [frame] */
-#endif
 static u32 bu_k, bu_x, bu_y, bu_w, bu_h, bu_stride, bu_src, bu_bytes1, bu_n, bu_t, bu_gcal, bu_cap, bu_fence, bu_wait,
            bu_step, bu_next, bu_dir, bu_warn, bu_canc, bu_rmdir;
 static u32 bu_last, bu_lastcap;                     /* frame (BS_FRAMES) the stride counts from / of the last capture */
@@ -128,9 +105,6 @@ static void bu_free_all(void)
     for (s = 0; s < 2; s++)
         for (i = 0; i < BU_KMAX; i++)
             if (bu_va[s][i]) { dv_contig_free(bu_va[s][i], bu_ab); bu_va[s][i] = 0; }
-#ifdef BU_G0
-    for (i = 0; i < BU_KMAX; i++) if (bu_g0[i]) { dv_contig_free(bu_g0[i], BU_G0_BLK); bu_g0[i] = 0; }
-#endif
     burst_st[BS_BYTES] = 0;
 }
 
@@ -148,10 +122,6 @@ static void bu_arm(void)
     u32 ns = (src & 1u) + (src >> 1 & 1u), b1 = (w * h * 4u + 0xFFFu) & ~0xFFFu, s, i, va, nb2 = 0;
     bu_free_all();
     burst_st[BS_ERR] = burst_st[BS_ERRV] = 0;
-#ifdef BU_G0
-    nb2 = src & 4u ? BU_G0_BLK * k : 0;
-    if (src & 4u && !(src & 3u)) { bu_end(BU_ERROR, 1, 0); return; }          /* g0 alone has no image to register */
-#endif
     if (k - 1u >= BU_KMAX || w - 16u > 1920u - 16u || (w & 15u) || h - 8u > 1088u - 8u || st - 1u >= 30u || src - 1u >= BU_SRCMAX
         || b1 * k * ns + nb2 > BU_MAXB) { bu_end(BU_ERROR, 1, 0); return; }         /* (b1 < 2^24, k * ns <= 128, nb2 <= 32 * 0x13000: no overflow) */
     bu_ab = b1;
@@ -164,15 +134,6 @@ static void bu_arm(void)
             bu_va[s][i] = va; burst_st[BS_BYTES] += b1;
         }
     }
-#ifdef BU_G0
-    if (src & 4u)
-        for (i = 0; i < k; i++) {
-            va = dv_contig_alloc(BU_G0_BLK, 0, GS_HIGHEST, 0x1000, 0x404);
-            if (va && (va & 0x0FFFFFFFu) + BU_G0_BLK > GS_HIGHEST + 1u) { dv_contig_free(va, BU_G0_BLK); va = 0; }
-            if (!va) { u32 got = burst_st[BS_BYTES] / b1; bu_end(BU_ERROR, 2, got); return; }
-            bu_g0[i] = va; burst_st[BS_BYTES] += BU_G0_BLK;
-        }
-#endif
     bu_k = k; bu_w = w; bu_h = h; bu_x = burst_cfg[BC_X]; bu_y = burst_cfg[BC_Y]; bu_stride = st; bu_src = src; bu_bytes1 = b1;
     bu_t = 0; bu_canc = 0;
     burst_st[BS_STATE] = BU_ARMED;
@@ -207,21 +168,6 @@ static u32 bu_copy(const struct gsurf *rt, u32 rw, u32 rh, u32 pitch, u32 x, u32
     return 1;
 }
 
-#ifdef BU_G0
-/* G0: the render camera and a copy of occ_zb into frame i's G0 block (CPU only; see the header comment for the layout) */
-static void bu_g0snap(u32 i, u32 W, u32 H)
-{
-    u32 *d = (u32 *)bu_g0[i], k, ok = occ_zb && occ_valid;
-    const u32 *z = (const u32 *)occ_zb;
-    if (!d) return;
-    d[0] = 0x31443047u; d[1] = BU_G0_HDR; d[2] = OW; d[3] = OH; d[4] = telem_presents; d[5] = occ_win_id; d[6] = occ_frame_no; d[7] = ok;
-    for (k = 0; k < 3u; k++) { d[8 + k] = ((const volatile u32 *)CAM_POS)[k]; d[11 + k] = ((const volatile u32 *)CAM_FWD)[k]; d[14 + k] = ((const volatile u32 *)CAM_UP)[k]; }
-    for (k = 0; k < 15u; k++) d[17 + k] = ((const volatile u32 *)FR_VERTS)[k];
-    d[32] = fbits(tx0); d[33] = fbits(ty1); d[34] = fbits(sxk); d[35] = fbits(syk); d[36] = fbits(QK);
-    d[37] = W; d[38] = H; d[39] = 0;
-    for (k = 0; k < OW * OH / 2u; k++) d[BU_G0_HDR + k] = z ? z[k] : 0;          /* (an unallocated buffer dumps zeros) */
-}
-#endif
 
 /* crop origin inside a rw x rh source (centred when the config says so); 0 = does not fit */
 static u32 bu_org(u32 rw, u32 rh, u32 *x, u32 *y)
@@ -235,7 +181,6 @@ static u32 bu_org(u32 rw, u32 rh, u32 *x, u32 *y)
 #define BU_SKIP()         do { burst_st[BS_SKIP]++; bu_last = f + 1u; return; } while (0)   /* try the next frame */
 void burst_post(u32 W, u32 H, u32 gcal)
 { DEV_SCOPE();
-    FR_SCOPE(burst_post);
     u32 rt, row = 0, code, rw, rh, pitch, x = 0, y = 0, t0, t1, hi, f = burst_st[BS_FRAMES];
     const u32 *h;
     struct bu_meta *m = &bu_m[bu_n];
@@ -260,9 +205,6 @@ void burst_post(u32 W, u32 H, u32 gcal)
     m->present = telem_presents; m->tick = tl_ticks(); m->tlo = t0; m->thi = hi;
     m->yaw = BU_PCTRL ? *(volatile const u32 *)(BU_PCTRL + 0x1Cu) : 0; m->pitch = BU_PCTRL ? *(volatile const u32 *)(BU_PCTRL + 0x20u) : 0;
     m->row = row; m->rw = W; m->rh = H; m->x = x; m->y = y; m->sp[0] = m->sp[1] = 0xFFFFFFFFu;
-#ifdef BU_G0
-    if (bu_src & 4u) bu_g0snap(bu_n, W, H);
-#endif
     bu_cap = 1;
     t1 = rdtsc32();
     m->cpu = t1 - t0;
@@ -362,9 +304,6 @@ static void bu_json(void)
             k = str_cat(bu_line, k, s ? ",\"span_final_us\":" : ",\"span_us\":");
             k = bu_sdec(bu_line, k, m->sp[s] == 0xFFFFFFFFu ? -1 : (s32)m->sp[s]);
         }
-#ifdef BU_G0
-        if (bu_src & 4u) { k = str_cat(bu_line, k, ",\"g0\":\"g"); bu_line[k++] = (char)('0' + i / 10u); bu_line[k++] = (char)('0' + i % 10u); k = str_cat(bu_line, k, ".raw\""); }
-#endif
         k = bu_kv(bu_line, k, ",\"cpu_us\":", tl_us(m->cpu));
         k = str_cat(bu_line, k, i + 1u < bu_n ? "},\n" : "}\n");
         BU_W(h, bu_line, k);
@@ -438,19 +377,6 @@ static void bu_write_step(void)
         bu_step = 1; return;
     }
     i = (bu_step - 1u) >> 1; s = (bu_step - 1u) & 1u;
-#ifdef BU_G0
-    if ((bu_src & 4u) && bu_step - 1u >= 2u * bu_n && bu_step - 1u - 2u * bu_n < bu_n) {      /* after the h / f files: one gNN.raw per Present */
-        i = bu_step - 1u - 2u * bu_n; bu_step++; va = bu_g0[i];
-        if (!va) return;
-        bu_name('g', i);
-        r = tl_fopen(bu_path, &h, 0x40100000u, 5 /* FILE_OVERWRITE_IF */);
-        if (r >= 0) { r = bu_wr(h, (const void *)va, BU_G0_BYTES); ((k_close_t)kx_export(187))(h); }
-        dv_contig_free(va, BU_G0_BLK); bu_g0[i] = 0; burst_st[BS_BYTES] -= BU_G0_BLK;
-        if (r < 0) { bu_end(BU_ERROR, 6, (u32)r); return; }
-        burst_st[BS_FILES]++;
-        return;
-    }
-#endif
     if (i >= bu_n) { bu_json(); return; }
     bu_step++;
     va = bu_va[s][i];

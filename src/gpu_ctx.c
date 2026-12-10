@@ -1,5 +1,5 @@
 /* gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
- * release and telem builds; in normal play called by seam.c ; governor passes will too).
+ * release and dev builds; in normal play called by seam.c ; governor passes will too).
  *
  * Usage (cdecl, from C or asm):  static struct gpu_ctx c;  gpu_ctx_save(&c);  ... our pass ...  gpu_ctx_restore(&c);
  * Every save must be followed by exactly one restore (the save holds references on the bound resources).

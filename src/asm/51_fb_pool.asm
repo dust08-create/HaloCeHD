@@ -12,9 +12,6 @@ g_fbpool_base           equ OCC_g_fbpool_base
 g_fbpool_bump           equ OCC_g_fbpool_bump
 g_fbpool_live           equ OCC_g_fbpool_live
 g_fbpool_kernel         equ OCC_g_fbpool_kernel
-%ifdef FLIGHTREC
-g_m64_fb                equ OCC_g_m64_fb
-%endif
 sync_screen_alias       equ OCC_sync_screen_alias
 g_res_cur               equ OCC_g_res_cur
 g_res_pending           equ OCC_g_res_pending

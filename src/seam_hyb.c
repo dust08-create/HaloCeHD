@@ -165,7 +165,6 @@ SE_AI float semh_rr(const struct sem_f *F, u32 j0, u32 j1, const float *s)
  * backs off. */
 SE_NI u32 semh_build(struct sem_part *p)
 {
-    HL_SCOPE(HL_G_BUILD);                         /* #315: S-HYB edge VB build */
     u32 k, i, ne = 0, vbb = 0, hb, m = SEMH_F1M, *ix, t0 = se_tsc(); float rr[64];
     if (!p->tab || p->kind || !p->ne || !p->nn || p->nn > 64u || !sem_lfit(p->ne)) return 0;
     {   /* sizes: per node the stored edges x 48 / 72 B */
@@ -299,7 +298,6 @@ SE_NI void semh_crow(const struct se_fr *f, float (*o)[4])
  * the edges submitted. */
 SE_NI u32 semh_node(const struct sem_part *p, const struct se_fr *f, u32 node, u32 *vs, u32 dcr)
 {
-    HL_SCOPE(HL_G_HNODE);                         /* #315: S-HYB per node constants + draws */
     const struct semh_n *hn = semh_nd(p) + node; const u8 *el = semh_el(p) + hn->eb;
     float c[12][4], R = hn->q[3]; u32 rg, at = 0, tot = 0, first = 1, tr = sem_tr, ls = sem_lsil, i, stride = hn->fmt ? 36u : 24u;
     static const float rngc[4][4] = { { 0.0f, 1.0f, -1e15f, 1.0f }, { 1.0f, 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f } };
@@ -430,7 +428,6 @@ SEMK_CO u32 semk_build(struct sem_part *p)
  * has no usable rows (S-CPU's BSKIP rule) */
 SE_NI u32 semk_draw(const struct sem_rec *r, const struct sem_part *p, const struct se_fr *f, u32 *vs)
 {
-    HL_SCOPE(HL_G_KDRAW);                         /* #315: S-HYB skinned record */
     static const float rngk[4][4] = { { 0.0f, 0.0f, -1e15f, 1.0f }, { 1.0f, 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f } };
     const struct semh_n *hn = semh_nd(p); const u8 *pal = (const u8 *)(hn + 1), *el = pal + 32;
     const float *mats = (const float *)(sem_frame->nodes + r->nodes);
@@ -511,7 +508,6 @@ SE_NI void semh_hyg(void)
 /* the frame's meters (sem_draw's end): EMA x 16 of the per-frame sums; the learned rates while a path runs */
 SE_NI void semh_frame(void)
 {
-    HL_SCOPE(HL_G_HFRAME);                       /* #315: path meters */
     u32 k, tus = pf_k();
     semh_fc[0] /= tus; semh_fc[3] /= tus;                              /* (cycles -> us) */
     for (k = 0; k < 7u; k++) semh_ec[k] = semh_ec[k] - (semh_ec[k] >> 3) + (semh_fc[k] << 1);   /* (x 16, 1/8 per frame) */

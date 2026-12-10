@@ -13,7 +13,7 @@
               "label": "prepare hybrid RT",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 280,
+                "line": 267,
                 "symbol": "gm_wb",
                 "text": "gm_wb:"
               }
@@ -23,7 +23,7 @@
               "label": "invalidate aliased ripple",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 280,
+                "line": 267,
                 "symbol": "gm_wb",
                 "text": "gm_wb:"
               }
@@ -33,7 +33,7 @@
               "label": "CPU depth / early cull",
               "citation": {
                 "file": "src/asm/45_occ_glue.asm",
-                "line": 74,
+                "line": 72,
                 "symbol": "occ_fhook",
                 "text": "occ_fhook:"
               }
@@ -42,19 +42,19 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 280,
+              "line": 267,
               "symbol": "gm_wb",
               "text": "gm_wb:"
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 280,
+              "line": 267,
               "symbol": "gm_wb",
               "text": "gm_wb:"
             },
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 74,
+              "line": 72,
               "symbol": "occ_fhook",
               "text": "occ_fhook:"
             }
@@ -70,7 +70,7 @@
               "label": "mark object span",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 331,
+                "line": 314,
                 "symbol": "gm_obj",
                 "text": "gm_obj:"
               }
@@ -79,7 +79,7 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 331,
+              "line": 314,
               "symbol": "gm_obj",
               "text": "gm_obj:"
             }
@@ -95,7 +95,7 @@
               "label": "edit hidden env indices",
               "citation": {
                 "file": "src/asm/45_occ_glue.asm",
-                "line": 342,
+                "line": 329,
                 "symbol": "occ_cull",
                 "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
               }
@@ -114,7 +114,7 @@
           "citations": [
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 342,
+              "line": 329,
               "symbol": "occ_cull",
               "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
             },
@@ -146,7 +146,7 @@
               "label": "mark light span",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 357,
+                "line": 334,
                 "symbol": "gm_lgt",
                 "text": "GM_THUNK gm_lgt,   GM_LGT,   0x093C00"
               }
@@ -161,7 +161,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 357,
+              "line": 334,
               "symbol": "gm_lgt",
               "text": "GM_THUNK gm_lgt,   GM_LGT,   0x093C00"
             }
@@ -177,7 +177,7 @@
               "label": "skip small blur; RT 2/3",
               "citation": {
                 "file": "src/stock/thunks_shadows.asm",
-                "line": 73,
+                "line": 70,
                 "symbol": "shd_t_blur",
                 "text": "shd_t_blur:"
               }
@@ -186,7 +186,7 @@
           "citations": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 73,
+              "line": 70,
               "symbol": "shd_t_blur",
               "text": "shd_t_blur:"
             }
@@ -202,7 +202,7 @@
               "label": "test later env draws",
               "citation": {
                 "file": "src/asm/45_occ_glue.asm",
-                "line": 528,
+                "line": 506,
                 "symbol": "o3_sub",
                 "text": "o3_sub:"
               }
@@ -212,7 +212,7 @@
               "label": "mark stock draw spans",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 366,
+                "line": 343,
                 "symbol": "gm_trs",
                 "text": "GM_THUNK gm_trs,   GM_TRS,   0x054010"
               }
@@ -221,13 +221,13 @@
           "citations": [
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 528,
+              "line": 506,
               "symbol": "o3_sub",
               "text": "o3_sub:"
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 366,
+              "line": 343,
               "symbol": "gm_trs",
               "text": "GM_THUNK gm_trs,   GM_TRS,   0x054010"
             }
@@ -243,7 +243,7 @@
               "label": "continue stock glow",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 373,
+                "line": 350,
                 "symbol": "gm_post",
                 "text": "gm_post:"
               }
@@ -253,7 +253,7 @@
               "label": "dev GPU readback",
               "citation": {
                 "file": "src/dev/gocc.c",
-                "line": 128,
+                "line": 127,
                 "symbol": "gocc_post",
                 "text": "void gocc_post(u32 W, u32 H)"
               }
@@ -262,13 +262,13 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 373,
+              "line": 350,
               "symbol": "gm_post",
               "text": "gm_post:"
             },
             {
               "file": "src/dev/gocc.c",
-              "line": 128,
+              "line": 127,
               "symbol": "gocc_post",
               "text": "void gocc_post(u32 W, u32 H)"
             }
@@ -284,7 +284,7 @@
               "label": "select + emit AA lines",
               "citation": {
                 "file": "src/seam.c",
-                "line": 2147,
+                "line": 2138,
                 "symbol": "seam_post",
                 "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
               }
@@ -293,7 +293,7 @@
           "citations": [
             {
               "file": "src/seam.c",
-              "line": 2147,
+              "line": 2138,
               "symbol": "seam_post",
               "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
             }
@@ -319,7 +319,7 @@
               "label": "capture post-AA crop",
               "citation": {
                 "file": "src/dev/burst.c",
-                "line": 236,
+                "line": 182,
                 "symbol": "burst_post",
                 "text": "void burst_post(u32 W, u32 H, u32 gcal)"
               }
@@ -334,7 +334,7 @@
             },
             {
               "file": "src/dev/burst.c",
-              "line": 236,
+              "line": 182,
               "symbol": "burst_post",
               "text": "void burst_post(u32 W, u32 H, u32 gcal)"
             }
@@ -360,7 +360,7 @@
               "label": "adapt HUD drawing",
               "citation": {
                 "file": "src/asm/10_core_hooks.asm",
-                "line": 1283,
+                "line": 1084,
                 "symbol": "hud_draw_hook",
                 "text": "hud_draw_hook:"
               }
@@ -375,7 +375,7 @@
             },
             {
               "file": "src/asm/10_core_hooks.asm",
-              "line": 1283,
+              "line": 1084,
               "symbol": "hud_draw_hook",
               "text": "hud_draw_hook:"
             }
@@ -391,7 +391,7 @@
               "label": "pace / interpolate boundary",
               "citation": {
                 "file": "src/asm/31_present_pacing.asm",
-                "line": 17,
+                "line": 15,
                 "symbol": "present_hook",
                 "text": "present_hook:"
               }
@@ -410,7 +410,7 @@
           "citations": [
             {
               "file": "src/asm/31_present_pacing.asm",
-              "line": 17,
+              "line": 15,
               "symbol": "present_hook",
               "text": "present_hook:"
             },
@@ -480,19 +480,19 @@
       "citations": [
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 280,
+          "line": 267,
           "symbol": "gm_wb",
           "text": "gm_wb:"
         },
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 331,
+          "line": 314,
           "symbol": "gm_obj",
           "text": "gm_obj:"
         },
         {
           "file": "src/asm/45_occ_glue.asm",
-          "line": 342,
+          "line": 329,
           "symbol": "occ_cull",
           "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
         },
@@ -504,25 +504,25 @@
         },
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 73,
+          "line": 70,
           "symbol": "shd_t_blur",
           "text": "shd_t_blur:"
         },
         {
           "file": "src/asm/45_occ_glue.asm",
-          "line": 528,
+          "line": 506,
           "symbol": "o3_sub",
           "text": "o3_sub:"
         },
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 373,
+          "line": 350,
           "symbol": "gm_post",
           "text": "gm_post:"
         },
         {
           "file": "src/seam.c",
-          "line": 2147,
+          "line": 2138,
           "symbol": "seam_post",
           "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
         },
@@ -540,7 +540,7 @@
         },
         {
           "file": "src/asm/31_present_pacing.asm",
-          "line": 17,
+          "line": 15,
           "symbol": "present_hook",
           "text": "present_hook:"
         }

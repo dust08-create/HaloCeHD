@@ -1,4 +1,4 @@
-// Included by playtest / ptagent (PLAYTEST) builds.
+// Included by playtest / dev (PLAYTEST) builds.
 /* playtest.c - / design PT1: the C half of the playtest flavour (#included by occ.c with -DPLAYTEST only;
  * release and telem never compile it).
  *

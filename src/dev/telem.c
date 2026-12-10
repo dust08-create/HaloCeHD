@@ -1,4 +1,4 @@
-/* telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+/* telem.c - TELEMETRY (dev builds only: build.py --dev -> -DTELEM / %define TELEM). #included by occ.c
  * after gov.c, so it reads the governor's statics directly.
  *
  * Streams one 64-byte record per frame (what the governor saw and decided), one record per
@@ -50,7 +50,7 @@ typedef u32 (WS_STDCALL *ws_lasterr_t)(void);
 #define ws_lasterr   ((ws_lasterr_t)0x1AF688)   /* XNET section's GetLastError = WSAGetLastError */
 #define FIONBIO      0x8004667Eu
 #define HALO_NET_UP  (*(volatile u8 *)0x2F93C4)
-/* everything telem.c / prof.c / disk_sim.c ... allocate is dev memory: counted in dv_mem (dv_mem.c, #466); under mem64 taken out of the wall, not the 64 MB budget */
+/* everything telem.c / prof.c / disk_sim.c ... allocate is dev memory: counted in dv_mem (dv_mem.c, #466) */
 #define EXALLOC dv_pool_alloc
 
 struct ws_sockaddr_in { u16 family; u16 port; u32 addr; u8 zero[8]; };
@@ -696,21 +696,14 @@ void cbsp_selftest(u32 n)
 #include "psub.c"                     /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
 #include "i303.c"                       /* #303: interpolation stage rows, written beside the #291 row (s291.c calls it) */
 #include "s291.c"                       /* #291: per-frame inventory of the node-matrix consumers behind the s291_cmd / s291_run pokes */
-#ifdef HLPROF
-#include "hl315.c"                      /* #315: hot-loop regions + rotating P6 event pairs of the culler and the GEAA passes (hl_cmd / hl_run pokes) */
-#endif
 void burst_frame(void);                   /* burst.c : frame burst, after every Present */
 void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
 void dv_avail_sample(void);
 void telem_net_tick(void)
 { DEV_SCOPE();
-    FR_SCOPE(telem_net_tick);
     telem_presents++;
     dv_avail_sample();
-#ifdef FLIGHTREC
-    fr_frame();
-#endif
     tl_at(TW_TICK);
     prof_service();
     if (cbsp_req) { u32 n = cbsp_req; cbsp_req = 0; cbsp_selftest(n > 4096u ? 4096u : n); }
@@ -720,9 +713,6 @@ void telem_net_tick(void)
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
     s291_frame();                                 /* #291: arm / disarm the 0x7E530 timing patches, close the frame's row */
-#ifdef HLPROF
-    hl_frame();                                   /* #315: arm / disarm the event pairs, close the hot-loop row, rotate the pair */
-#endif
     if (sc_cmd) sc_service();                     /* #286: scall.c, one script-command call asked by the PC */
     if (telem_mbench_va) {
         u32 va = telem_mbench_va & ~31u, n = 73728u;
@@ -835,7 +825,7 @@ static void telem_window(u32 judged, u32 ok, u32 shed, u32 base)
       p->pad2[0] = (u16)(gov_gpu_span_last > 65535u ? 65535u : gov_gpu_span_last); p->pad2[1] = (u16)(gov_gpu_busy_last > 65535u ? 65535u : gov_gpu_busy_last); p->pad2[2] = (u16)gov_gpu_meas; p->pad[0] = (u8)(gov_hy_us / 100u > 255u ? 255u : gov_hy_us / 100u); p->pad[1] = (u8)(gov_pp_us / 100u > 255u ? 255u : gov_pp_us / 100u);
       for (i = 0; i < GPH_N; i++) p->ph[i] = gph_avg[i] > 65535u ? 65535u : (u16)gph_avg[i]; }
 }
-/* governor TICK STUDY (dynamic per-object tick): cycles of object_update's node-matrix call
+/* governor tick meter (dynamic per-object tick): cycles of object_update's node-matrix call
  * (0x8DDF0 @0x8FC07: animation + node hierarchy) and map reconnect (0x8D760 @0x8FC46), bucketed by
  * [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type. */
 u32 nm_n[2][4], nm_cyc[2][4], nm_tn[12], nm_tc[12], nm_rn[2][4], nm_rc[2][4];
@@ -866,14 +856,5 @@ void nm_racc(u32 handle, u32 cyc)
     u32 seen = 0, type = 0; int b = nm_bucket(handle, &seen, &type);
     if (b < 0) return;
     nm_rn[seen][b]++; nm_rc[seen][b] += cyc;
-}
-/* governor type-update study: 0x90950 cycles per object type x [drawn] x [far >= 15 units] */
-u32 tu_cyc[12][4], tu_n[12][4];
-void tu_acc(u32 handle, u32 cyc)
-{ DEV_SCOPE();
-    u32 seen = 0, type = 0; int b = nm_bucket(handle, &seen, &type);
-    if (b < 0) return;
-    b = (int)(seen * 2u + (b >= 2 ? 1u : 0u));
-    tu_cyc[type][b] += cyc; tu_n[type][b]++;
 }
 #endif

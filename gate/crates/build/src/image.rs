@@ -11,7 +11,6 @@ use sha2::{Digest, Sha256};
 
 use crate::cmod::{self, ORG, Toolchain, join};
 use crate::flavour::{Flags, HOOK_ORIG, HOOK_VA, STOCK_SHA, cave_size};
-use crate::fr::IMPORTS;
 use crate::json::Value;
 use crate::proc::{Fail, Res, argv, check_call, hx, run_quiet, with_tool};
 use crate::xbe::{ImageSize, add_section};
@@ -341,7 +340,7 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
     let s = |v: &str| Value::Str(v.to_owned());
     let opt_s = |v: &Option<String>| v.as_ref().map_or(Value::Null, |c| s(c));
     let f = a.flags;
-    let mut man = vec![
+    let man = vec![
         ("tag".to_owned(), s(&a.tag)),
         ("commit".into(), opt_s(&commit)),
         ("describe".into(), opt_s(&describe)),
@@ -349,11 +348,8 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
         (
             "flags".into(),
             Value::Obj(vec![
-                ("telem".into(), Value::Bool(f.telem)),
-                ("guard".into(), Value::Bool(f.guard)),
-                ("study".into(), Value::Bool(f.study)),
                 ("playtest".into(), Value::Bool(f.playtest)),
-                ("agent".into(), Value::Bool(f.agent)),
+                ("dev".into(), Value::Bool(f.dev)),
                 ("owner_test".into(), Value::Bool(f.owner_test)),
                 ("dbg_stats".into(), Value::Bool(f.dbg_stats)),
                 ("flavour".into(), s(flavour)),
@@ -383,12 +379,6 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
         ("image_end".into(), Value::Int(image_end)),
         ("built_utc".into(), s(&utc_now())),
     ];
-    if f.telem {
-        man.push((
-            "flight_recorder_imports".into(),
-            Value::Obj(IMPORTS.iter().map(|(n, o)| ((*n).to_owned(), Value::Int(i64::from(*o)))).collect()),
-        ));
-    }
     write(tmp_json, (Value::Obj(man).dumps(Some(2)) + "\n").as_bytes())?;
     install(&tmp, &finals)?;
     drop(t);

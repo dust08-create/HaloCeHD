@@ -227,20 +227,14 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
     for (j = 0; j < cnt; j++) s += a[first + j];
     return ov_gms(d, s);
 }
-/* MEM (D-arch-150/151, #467): the used / total a release build would show. used_all = pages in use = total - available - the mem64 wall (a hold-back, neither free nor used); the dev term = the dev / playtest memory
+/* MEM (D-arch-150/151, #467): the used / total a release build would show. used_all = pages in use = total - available; the dev term = the dev / playtest memory
  * (dv_mem live bytes + the dev image's extra bytes, 4 KB pages: memory.md) and is the constant 0 in release; top FREE = total - (used_all - dev) clamped at 0 (#647), total = the budget while the wall is up. */
 #if defined(TELEM) || defined(PLAYTEST)
 #define OV_DEV_PG ((dv_mem + dv_img + (occ_rec ? OREC_N * (u32)sizeof(struct orec) : 0u) + 0xFFFu) >> 12)   /* (the culler test recorder pool is asm-allocated, DEV level only: its 384 KB are added here, not booked in dv_mem) */
 #else
 #define OV_DEV_PG 0u
 #endif
-#ifdef FLIGHTREC
-extern u32 m64_held;                                    /* the wall's 64 KB chunks (mem64.c) */
-#define OV_WALL_PG (m64_held << 4)
-#else
-#define OV_WALL_PG 0u
-#endif
-#define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2] - OV_WALL_PG)   /* pages in use (a macro: no symbol of its own in release) */
+#define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2])   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
 static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at the FPS level (D-arch-150), then at DETAILED the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */
 {
@@ -253,7 +247,7 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (vs > 2u || ph[1] >= 1080u) vs = 0u;                 /* as vsync_apply: any other value and 1080I are always ON */
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
-    { u32 tp = M64_TOTAL(OV_A32(OVS_MMSTATS)[1]), u = OV_USED_ALL - OV_DEV_PG; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - DEV): what the shipped game would have free */
+    { u32 tp = OV_A32(OVS_MMSTATS)[1], u = OV_USED_ALL - OV_DEV_PG; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - DEV): what the shipped game would have free */
     *d++ = 0;
     return d;
 }

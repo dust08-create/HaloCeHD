@@ -1151,7 +1151,6 @@ static u32 gov_ui_map;                   /* the last frame's map was the UI map 
 void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 {
     PF_GOV_SCOPE();                                                      /* the governor's own CPU (pf.c PQ_GOV) */
-    FR_SCOPE(gov_frame);
     u32 i, cpu, gpu, gw, lim, bn, over, under, sbmem;
     { u32 ui = *(volatile u16 *)STK_MAP_TYPE == 2u;                      /* D-arch-156: the menu is governed, but never shares learning with a map */
       if (ui != gov_ui_map) { gov_ui_map = ui; gov_reset(); } }

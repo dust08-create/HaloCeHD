@@ -18,39 +18,21 @@
 #define FB_POOL_ALIGN  0x4000u          /* tile alignment */
 #define FB_POOL_PROT   0x404u           /* PAGE_READWRITE | PAGE_WRITECOMBINE (as D3D) */
 
-/* MmAllocateContiguousMemoryEx / MmFreeContiguousMemory (import slots), through the flight recorder's tracked wrappers in dev builds */
-#ifdef FLIGHTREC
-#define MEM_KALLOC fr_contig_alloc
-#define MEM_KFREE  fr_contig_free
-#else
+/* MmAllocateContiguousMemoryEx / MmFreeContiguousMemory (import slots),  */
 #define MEM_KALLOC (*(u32 (GC_STD **)(u32, u32, u32, u32, u32))0x1D6728)
 #define MEM_KFREE  (*(void (GC_STD **)(u32))0x1D66DC)
-#endif
 
-#ifdef GUARD
-void fr_fb_note(u32 va, u32 bytes);     /* dev/fr.c: remember a block's extent so its free can poison the payload */
-void fr_fb_poison(u32 va);
-#endif
 
 u32 g_fbpool_base, g_fbpool_bump, g_fbpool_end;   /* the reserved block; 0 = no pool (every request goes to the kernel) */
 u32 g_fbpool_live;                                /* blocks handed out and not yet freed */
 u32 g_fbpool_kernel;                              /* allocations that fell back to the kernel */
 u32 g_fbpool_last;                                /* start of the most recent block: the top one is reclaimed on free */
-#ifdef FLIGHTREC
-u32 g_m64_fb = 0xFFFFFFFFu;                       /* pool bytes under mem64 (-1 = mem64 off), stored by kernel_init from m64_boot */
-#endif
 
 /* Boot (kernel_init, before D3D and the game allocate): reserve one contiguous write-combined block that every frame buffer, depth and
  * resolve surface is carved from, so a mode switch never fails from fragmentation. 42.5 MiB = 1080I triple buffering; every mode fits. */
 void fb_pool_init(void)
 {
     u32 size = FB_POOL_HUGE, base;
-#ifdef FLIGHTREC
-    if (g_m64_fb != 0xFFFFFFFFu) {      /* under mem64 the ini's m64_fbkb (0 = no pool: D3D allocates per mode, as stock) */
-        size = g_m64_fb;
-        if (!size) return;
-    }
-#endif
     base = MEM_KALLOC(size, 0, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);
     if (!base) return;
     g_fbpool_base = g_fbpool_bump = base;
@@ -61,7 +43,6 @@ void fb_pool_init(void)
 u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)
 {
     u32 at, top;
-    FR_SCOPE(fb_pool_alloc);
     if (g_fbpool_base) {
         at = (g_fbpool_bump + 0x3FFFu) & ~0x3FFFu;
         top = at + size;
@@ -69,9 +50,6 @@ u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)
             g_fbpool_bump = top;
             g_fbpool_last = at;         /* the top block can be reclaimed */
             g_fbpool_live++;
-#ifdef GUARD
-            fr_fb_note(at, size);
-#endif
             return at;
         }
     }
@@ -82,10 +60,6 @@ u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)
 /* stdcall(ptr) like MmFreeContiguousMemory: a pool block, else the kernel's */
 void GC_STD fb_pool_free(u32 ptr)
 {
-    FR_SCOPE(fb_pool_free);
-#ifdef GUARD
-    fr_fb_poison(ptr);
-#endif
     if (ptr < g_fbpool_base || ptr >= g_fbpool_end) { MEM_KFREE(ptr); return; }
     if (ptr == g_fbpool_last) {         /* most recent block -> give it back */
         g_fbpool_bump = ptr;

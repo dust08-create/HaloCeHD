@@ -101,7 +101,7 @@ func TestMapUIRefusedBeforeOpen(t *testing.T) {
 
 func TestDeployKeepsSymbols(t *testing.T) {
 	e := newCmdEnv(t)
-	e.image("t632sym", 7, "ptagent", true)
+	e.image("t632sym", 7, "dev", true)
 	if _, err := resolveImage("t632sym", false); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestDeployKeepsSymbols(t *testing.T) {
 	if st, err := loadSymTab("t632sym"); err != nil || len(st.Syms) == 0 {
 		t.Fatalf("symtab from the kept copy: %v", err)
 	}
-	e.image("t632none", 8, "ptagent", true)
+	e.image("t632none", 8, "dev", true)
 	os.Remove(filepath.Join(e.builds, "t632none.nm"))
 	// good set (a rollback) resolves a symbol-less image; only the deploy refuses it, unless --no-symbols
 	if _, err := resolveImage("t632none", false); err != nil {

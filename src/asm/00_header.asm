@@ -163,122 +163,17 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 %define DYN_MODE 6                ; DYNAMIC RESOLUTION row of res_modes
 %define RES_BOOT_MODE 3           ; 720P
 
-; only the telem flavour (including study), never playtest+agent.
-%ifdef TELEM
-%ifndef PTAGENT
-%define FLIGHTREC 1
-%endif
-%endif
 ; task 215: the owner's shadow-batch pad switch + label (src/shd_batch.c shb_tick): OWNER-TEST builds only (review t215 F6: build.py
-; --owner-test, a dev flavour; normal playtest / telem builds keep BACK+RIGHT / BACK+LEFT); never in release (refused here and in C)
+; --owner-test, a dev flavour; normal playtest / dev builds keep BACK+RIGHT / BACK+LEFT); never in release (refused here and in C)
 %ifdef OWNERTEST
 %ifdef TELEM
 %define SHB_DEV 1
 %elifdef PLAYTEST
 %define SHB_DEV 1
 %else
-%error "OWNERTEST (build.py --owner-test) needs --playtest or --telem: never in release"
+%error "OWNERTEST (build.py --owner-test) needs --playtest or --dev: never in release"
 %endif
 %endif
-; Preserve ALL integer registers, EFLAGS (including DF), and the original stack.
-; fr_enter / fr_exit are integer-only; no FP state is touched.
-%macro HOOK_ENTER 1
-%ifdef FLIGHTREC
-    pushfd
-    pushad
-    cld
-    push dword %1
-    call OCC_fr_enter
-    add esp, 4
-    popad
-    popfd
-%endif
-%endmacro
-%macro HOOK_EXIT 1
-%ifdef FLIGHTREC
-    pushfd
-    pushad
-    cld
-    push dword %1
-    call OCC_fr_exit
-    add esp, 4
-    popad
-    popfd
-%endif
-%endmacro
-; A conditional tail exit preserves the exact original branch in other flavours.
-%macro HOOK_TAILCC 3
-%ifdef FLIGHTREC
-    j%1 %%taken
-    jmp %%done
-%%taken:
-    HOOK_EXIT %3
-    jmp %2
-%%done:
-%else
-    j%1 %2
-%endif
-%endmacro
-
-%macro HOOK_EXIT_CURRENT 0
-%ifdef FLIGHTREC
-    pushfd
-    pushad
-    cld
-    push dword [OCC_fr_current]
-    call OCC_fr_exit
-    add esp, 4
-    popad
-    popfd
-%endif
-%endmacro
-
-; Keep the original indirect instruction in release / playtest / ptagent.
-%macro FR_KCALL 3
-%ifdef FLIGHTREC
-    %1 OCC_%3
-%else
-    %1 [%2]
-%endif
-%endmacro
-; Load hooks can run with live integer, SSE and x87 state. Use local FX storage;
-; the shared occ_xmm save area is deliberately not used by the recorder.
-%macro FR_LOAD 1
-%ifdef FLIGHTREC
-    pushfd
-    pushad
-    sub esp, 528
-    lea eax, [esp+15]
-    and eax, -16
-    fxsave [eax]
-    push eax
-    cld
-    push dword %1
-    call OCC_fr_load
-    add esp, 4
-    pop eax
-    fxrstor [eax]
-    add esp, 528
-    popad
-    popfd
-%endif
-%endmacro
-
-%define FR_ASM_GUARDS 0, 0, 0
-%macro FR_GUARD_BEGIN 1
-%ifdef GUARD
-    align 32
-    times 7 dd 0
-%1 %+ _fr_pre: dd 0xF17ECAFE
-%endif
-%endmacro
-%macro FR_GUARD_END 1
-%ifdef GUARD
-%1 %+ _fr_post: dd 0xF17ECAFE
-    %xdefine FR_ASM_GUARDS FR_ASM_GUARDS, %1 %+ _fr_pre, %1 %+ _fr_post, %1
-%endif
-%endmacro
-
 ; integer-only C scopes; named slots are emitted once in 80_data.
 ; These game-thread asm sites are nonrecursive. DPC sites use C stack scopes.
 %define DEV_SITES 0

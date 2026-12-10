@@ -1,5 +1,5 @@
 /* gpu_surf.c - (2): own surfaces and surface / texture views for mod GPU passes (#included by occ.c after
- * gpu_ctx.c, release and telem builds; in normal play seam.c  builds a scene view; governor / AA1 T2 surfaces later).
+ * gpu_ctx.c, release and dev builds; in normal play seam.c  builds a scene view; governor / AA1 T2 surfaces later).
  *
  * Memory:
  *  - gsurf_perm_alloc(bytes, protect): PERMANENT contiguous memory for governor targets / readback buffers, straight from
@@ -47,9 +47,6 @@ struct gsurf { u32 common, data, lock, format, size, parent; };   /* D3DSurface 
 
 u32 gsurf_perm_bytes, gsurf_perm_fail;    /* permanent bytes allocated / allocations refused */
 u32 gsurf_mode_va[GS_NMODE];              /* live per-mode allocations (0 = free entry) */
-#ifdef FLIGHTREC
-u32 fr_gs_mode_used, fr_gs_mode_peak, fr_gs_mode_count, fr_gs_mode_size[GS_NMODE];
-#endif
 u32 gsurf_mode_gen;                       /* + 1 per gsurf_mode_free_all that freed something */
 
 static u32 gs_bpp(u32 code)
@@ -80,10 +77,6 @@ u32 gsurf_mode_alloc(u32 bytes)
     for (i = 0; i < GS_NMODE && gsurf_mode_va[i]; i++) ;
     if (i == GS_NMODE) return 0;
     va = fb_pool_alloc((bytes + 0x3FFFu) & ~0x3FFFu, 0, GS_HIGHEST, 0x4000, 0x404);
-#ifdef FLIGHTREC
-    if (va) { fr_gs_mode_size[i] = (bytes+0x3FFFu)&~0x3FFFu; fr_gs_mode_used+=fr_gs_mode_size[i]; fr_gs_mode_count++;
-        if (fr_gs_mode_used>fr_gs_mode_peak) fr_gs_mode_peak=fr_gs_mode_used; }
-#endif
     gsurf_mode_va[i] = va;
     return va;
 }
@@ -93,9 +86,6 @@ void gsurf_mode_free(u32 va)
     u32 i;
     for (i = 0; i < GS_NMODE; i++)
         if (va && gsurf_mode_va[i] == va) { fb_pool_free(va); gsurf_mode_va[i] = 0;
-#ifdef FLIGHTREC
-            fr_gs_mode_used -= fr_gs_mode_size[i]; fr_gs_mode_size[i]=0; fr_gs_mode_count--;
-#endif
  return; }
 }
 
@@ -105,9 +95,6 @@ void gsurf_mode_free_all(void)
     u32 i, n = 0;
     for (i = 0; i < GS_NMODE; i++)
         if (gsurf_mode_va[i]) { fb_pool_free(gsurf_mode_va[i]); gsurf_mode_va[i] = 0;
-#ifdef FLIGHTREC
-            fr_gs_mode_used -= fr_gs_mode_size[i]; fr_gs_mode_size[i]=0; fr_gs_mode_count--;
-#endif
  n++; }
     if (n) gsurf_mode_gen++;
 }

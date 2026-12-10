@@ -4,8 +4,8 @@
 //!   1. Symbols. The NASM map of the release build (`builds/<tag>.map`: every assembly label and equate, and `OCC_<name>`
 //!      for every C global) names no symbol that only a dev flavour defines. The dev set is derived from the sources, never
 //!      listed by hand: the file-scope definitions of `src/dev/**` and `src/playtest/**` (C, as `OCC_<name>`), and every
-//!      assembly label or equate defined inside a TELEM / PLAYTEST / PTAGENT / FLIGHTREC / TICKSTUDY region (or in a file
-//!      of those two folders) and nowhere in a live region. The telem, ptagent and playtest maps are a cross-check: the
+//!      assembly label or equate defined inside a TELEM / PLAYTEST / DEVBUILD region (or in a file
+//!      of those two folders) and nowhere in a live region. The dev and playtest maps are a cross-check: the
 //!      derived set must find itself in them, or the scanner read nothing and the check FAILs (never a silent pass).
 //!   2. Kernel imports. The release image's kernel thunk table holds the stock image's ordinals and nothing else, plus the
 //!      rows of `tests/rel_kernel_allow.txt` (`ordinal<TAB>why`). A dev network or file import would show here. The game's
@@ -26,16 +26,12 @@ use std::path::{Path, PathBuf};
 /// The allowance file of kernel ordinals, relative to the tree.
 pub const ALLOW: &str = "tests/rel_kernel_allow.txt";
 
-/// The conditions that mark a region (assembly or C) as dev-only. Each is set only by a dev flavour: TELEM, PLAYTEST, PTAGENT,
-/// FLIGHTREC and TICKSTUDY by `c_defines`; OWNERTEST by `--owner-test` (the asm refuses it without TELEM or PLAYTEST);
-/// HANGG and SHB_DEV are `%define`d in src/asm/00_header.asm under TELEM / PLAYTEST only; HLPROF is added to telem / study only
-/// and RATE_LEV to owner-test playtest only (flavour.rs). RCTEST_STOP / RCTEST_EXC are added by `H720_RCTEST` to a release
+/// The conditions that mark a region (assembly or C) as dev-only. Each is set only by a dev flavour: TELEM, PLAYTEST, DEVBUILD
+/// by `c_defines`; OWNERTEST by `--owner-test` (the asm refuses it without TELEM or PLAYTEST);
+/// HANGG and SHB_DEV are `%define`d in src/asm/00_header.asm under TELEM / PLAYTEST only; RATE_LEV to owner-test playtest only (flavour.rs). RCTEST_STOP / RCTEST_EXC are added by `H720_RCTEST` to a release
 /// or playtest TEST build (the gate's playtest build, never shipped); the gate's release build and the shipped one leave
 /// it empty, so the test hooks (`rc_test_frame`) must not be in the release map. None is set in a release build.
-const DEV_FLAGS: [&str; 12] = [
-    "TELEM", "PLAYTEST", "PTAGENT", "FLIGHTREC", "TICKSTUDY", "OWNERTEST", "HANGG", "SHB_DEV", "HLPROF", "RATE_LEV", "RCTEST_STOP",
-    "RCTEST_EXC",
-];
+const DEV_FLAGS: [&str; 9] = ["TELEM", "PLAYTEST", "DEVBUILD", "OWNERTEST", "HANGG", "SHB_DEV", "RATE_LEV", "RCTEST_STOP", "RCTEST_EXC"];
 
 /// Floors of the cross-check (today's real numbers, #445: C and asm dev names derived, 699 and 27 seen in the dev maps
 /// (most asm dev labels are not map symbols), rounded down by about 15 % (C) and 25 % (asm)): the dev maps must contain at least this many of the derived C names and of the asm names.
@@ -352,17 +348,14 @@ fn c_view(text: &str, env: &Env) -> View {
 }
 
 /// The dev flavours as the macros each defines (flavour.rs `c_defines`, `Flags::defines`; the asm `HANGG` / `SHB_DEV`
-/// `%define`s of 00_header.asm): telem (+ study and the hot-loop profile), playtest, playtest + agent, and the owner-test
-/// builds of telem and playtest (+ the rating lever). Every dev view is one of these, so a branch of mixed polarity
+/// `%define`s of 00_header.asm): playtest, dev (playtest + the dev set), and the owner-test builds of dev and playtest (+ the rating lever). Every dev view is one of these, so a branch of mixed polarity
 /// (`RATE_LEV && !TELEM`) is in the view that really takes it.
-const FLAVOURS: [&[&str]; 7] = [
+const FLAVOURS: [&[&str]; 5] = [
     &["PLAYTEST", "HANGG", "RCTEST_STOP", "RCTEST_EXC"],
-    &["TELEM", "FLIGHTREC", "HANGG"],
-    &["TELEM", "FLIGHTREC", "HANGG", "TICKSTUDY", "HLPROF"],
     &["PLAYTEST", "HANGG"],
-    &["TELEM", "PLAYTEST", "PTAGENT", "HANGG"],
+    &["TELEM", "PLAYTEST", "DEVBUILD", "HANGG"],
     &["PLAYTEST", "HANGG", "OWNERTEST", "SHB_DEV", "RATE_LEV"],
-    &["TELEM", "FLIGHTREC", "HANGG", "OWNERTEST", "SHB_DEV"],
+    &["TELEM", "PLAYTEST", "DEVBUILD", "HANGG", "OWNERTEST", "SHB_DEV"],
 ];
 
 /// The dev flags of a set of C sources: the static [`DEV_FLAGS`] and every macro `#define`d in a branch that some dev

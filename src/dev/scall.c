@@ -1,5 +1,5 @@
 /* scall.c - #286 (#260 slice 2e): a dev-only, poke-driven call of the level-script commands the PC cannot otherwise reach: switch_bsp and a device's position.
- * TELEM builds only (telem / study / ptagent): #included at the end of psub.c (itself included by telem.c); release and playtest have none of it. No new asm: the engine functions are
+ * TELEM builds only (dev): #included at the end of psub.c (itself included by telem.c); release and playtest have none of it. No new asm: the engine functions are
  * called from inline asm (custom ABI, SI = argument) like camo.c calls 0x109A80, and the bytes of the game are never patched.
  *
  * PC: poke sc_arg (and sc_val, a float's bits), then poke sc_cmd; telem_net_tick (game thread, once per Present, between ticks) consumes it (sc_cmd back to 0) and

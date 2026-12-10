@@ -1,7 +1,7 @@
 //! Build flavours, cave sizes, optimization levels and tags (docs/ARCHITECTURE.md "Build flavours"; were the tables
-//! and helpers of `tools/build.py`): release (default), telem (debug), study (telem + the tick-study thunks), playtest
-//! (release + bug snapshots and crash capture), ptagent (playtest + the telem network agent; agent-only, the tag holds
-//! `pta`). `--owner-test` adds OWNERTEST to a dev flavour (the owner's pad switches; the tag ends in `o` before the
+//! and helpers of `tools/build.py`): exactly three flavours (D-arch-238): release (default), playtest (release + bug
+//! snapshots and crash capture) and dev (playtest + the telemetry / xl agent set; agent-only, the tag holds `dev`;
+//! was ptagent). `--owner-test` adds OWNERTEST to a dev flavour (the owner's pad switches; the tag ends in `o` before the
 //! flavour suffix).
 
 use crate::cmod::ORG;
@@ -14,65 +14,49 @@ pub const HOOK_ORIG: [u8; 5] = [0xe8, 0xaa, 0x0c, 0x04, 0x00];
 pub const OPT_LEVELS: [&str; 3] = ["O2", "Os", "O3"];
 /// Default cave size by flavour (image end = ORG + size; caves grow as features
 /// require, D-arch-13 / D-arch-124: no image-end limit). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
-pub const CAVE_SIZES: [(&str, i64); 5] =
-    [("release", 0x6_F000), ("telem", 0xC_4000), ("study", 0xC_5000), ("playtest", 0x7_8000), ("ptagent", 0xB_A000)];   // #631: the xl frame queue (src/dev/xl/xq.c) +0x2000 in the three dev flavours that carry it; #633: the stream registry (src/dev/xl/xs.c) +0x1000
+pub const CAVE_SIZES: [(&str, i64); 3] = [("release", 0x6_F000), ("playtest", 0x7_8000), ("dev", 0xB_A000)];   // #631: the xl frame queue (src/dev/xl/xq.c) +0x2000 in the dev flavour; #633: the stream registry (src/dev/xl/xs.c) +0x1000; #736: dev = the former ptagent
 /// O3: the same page growth as O2, unmeasured at O3.
-pub const CAVE_SIZES_O3: [(&str, i64); 5] =
-    [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xD_4000), ("study", 0xD_5000), ("ptagent", 0xC_B000)];   // #700 (devdir.c, O3): telem +0x3000, study +0x2000 over the pre-12-09 table (the O2 table is back at its 12-09 values, #733)
-
-/// `H720_HL=1`: the #315 hot-loop profile is compiled into telem / study (HLPROF) and their cave grows by [`HL_CAVE`].
-#[must_use]
-pub fn hl_enabled() -> bool {
-    std::env::var("H720_HL").is_ok_and(|v| v == "1")
-}
-/// The cave growth of the opt-in #315 profile (telem / study; page aligned).
-pub const HL_CAVE: i64 = 0x3000;
+pub const CAVE_SIZES_O3: [(&str, i64); 3] = [("release", 0x7_8000), ("playtest", 0x8_2000), ("dev", 0xC_B000)];
 
 /// The cave size of a flavour at an optimization level.
 #[must_use]
 pub fn cave_size(name: &str, opt: &str) -> Option<i64> {
     let find = |t: &[(&str, i64)]| t.iter().find(|(n, _)| *n == name).map(|(_, s)| *s);
-    let base = if opt == "O3" { find(&CAVE_SIZES_O3).or_else(|| find(&CAVE_SIZES)) } else { find(&CAVE_SIZES) };
-    if hl_enabled() && matches!(name, "telem" | "study") { base.map(|b| b + HL_CAVE) } else { base }
+    if opt == "O3" { find(&CAVE_SIZES_O3).or_else(|| find(&CAVE_SIZES)) } else { find(&CAVE_SIZES) }
 }
 
-/// The flavour switches of a build.
+/// The flavour switches of a build. `dev` implies `playtest` ([`Flags::set_dev`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct Flags {
-    pub telem: bool,
-    pub guard: bool,
-    pub study: bool,
     pub playtest: bool,
-    pub agent: bool,
+    pub dev: bool,
     pub owner_test: bool,
     /// `--dbg-stats` (#381, D-arch-117): defines PFDBG, the debug detail lines of the stats page (`src/pf_ov.c`); any flavour, off by default.
     pub dbg_stats: bool,
 }
 
 impl Flags {
+    /// `--dev`: the dev flavour is playtest + the dev set.
+    pub fn set_dev(&mut self) {
+        self.dev = true;
+        self.playtest = true;
+    }
     /// The flavour name.
     #[must_use]
     pub fn flavour(&self) -> &'static str {
-        if self.playtest && self.agent {
-            "ptagent"
-        } else if self.telem && self.study {
-            "study"
-        } else if self.telem {
-            "telem"
+        if self.dev {
+            "dev"
         } else if self.playtest {
             "playtest"
         } else {
             "release"
         }
     }
-    /// The C module's -D list: [`c_defines`] plus GUARD and OWNERTEST.
+    /// The C module's -D list: [`c_defines`] plus OWNERTEST and PFDBG.
     #[must_use]
     pub fn defines(&self) -> Vec<String> {
         let mut d: Vec<String> = c_defines(self).iter().map(|s| (*s).to_owned()).collect();
-        if self.guard {
-            d.push("GUARD".into());
-        }
         if self.owner_test {
             d.push("OWNERTEST".into());
         }
@@ -80,14 +64,9 @@ impl Flags {
             d.push("PFDBG".into());
         }
         // #330: a rating build (H720_RATE=rad|dec|res|shd|geaa|ip|ptl|tl|ai) pins that one lever under the owner's BACK + D-pad (src/playtest/pt_rate.c);
-        // owner-test playtest / ptagent only, never in the manifest (name such a tag ...r330<lever>o...)
+        // owner-test playtest / dev only, never in the manifest (name such a tag ...r330<lever>o...)
         if let Some(n) = rate_lever(&std::env::var("H720_RATE").unwrap_or_default()).filter(|_| self.owner_test && self.playtest) {
             d.push(format!("RATE_LEV={n}"));
-        }
-        // #315: the hot-loop profile (src/dev/hl315.c, the HL_* sites, prof.c's fine histogram) is opt-in: only this environment switch adds it, to telem / study
-        // (H720_HL=1); without it those flavours are byte-identical to a tree without #315 (the manifest does not carry it: name such a tag ...hl)
-        if hl_enabled() && matches!(self.flavour(), "telem" | "study") {
-            d.push("HLPROF".into());
         }
         d
     }
@@ -95,14 +74,7 @@ impl Flags {
     #[must_use]
     pub fn asm_defines(&self) -> String {
         let mut s = String::new();
-        for (on, name) in [
-            (self.guard, "GUARD"),
-            (self.telem || self.agent, "TELEM"),
-            (self.study, "TICKSTUDY"),
-            (self.playtest, "PLAYTEST"),
-            (self.agent, "PTAGENT"),
-            (self.owner_test, "OWNERTEST"),
-        ] {
+        for (on, name) in [(self.dev, "TELEM"), (self.playtest, "PLAYTEST"), (self.dev, "DEVBUILD"), (self.owner_test, "OWNERTEST")] {
             if on {
                 s.push_str("%define ");
                 s.push_str(name);
@@ -123,23 +95,16 @@ pub fn rate_lever(v: &str) -> Option<u32> {
     ["rad", "dec", "res", "shd", "geaa", "ip", "ptl", "tl", "ai"].iter().position(|n| *n == v).and_then(|i| u32::try_from(i + 1).ok())
 }
 
-/// The C module's -D list per flavour (release: none); ptagent = PLAYTEST + TELEM + PTAGENT. Only telem, playtest,
-/// agent and study count (`c_defines(telem, playtest, agent, study)`).
+/// The C module's -D list per flavour (release: none); dev = TELEM + PLAYTEST + DEVBUILD. Only `dev` and `playtest` count.
 #[must_use]
 pub fn c_defines(f: &Flags) -> Vec<&'static str> {
-    let mut d: Vec<&'static str> = if f.playtest && f.agent {
-        vec!["TELEM", "PLAYTEST", "PTAGENT"]
-    } else if f.telem {
-        vec!["TELEM", "FLIGHTREC"]
+    if f.dev {
+        vec!["TELEM", "PLAYTEST", "DEVBUILD"]
     } else if f.playtest {
         vec!["PLAYTEST"]
     } else {
         vec![]
-    };
-    if f.study {
-        d.push("TICKSTUDY");
     }
-    d
 }
 
 /// The optimization level: `--opt` wins over the legacy `H720_COPT` (`copt`, default -O2); ordinary builds stay O2.
@@ -165,11 +130,11 @@ pub fn opt_tag(tag: &str, opt: Option<&str>) -> Result<String, String> {
     Ok(if opt.is_none() || tag.ends_with(&suffix) { tag.to_owned() } else { format!("{tag}{suffix}") })
 }
 
-/// `--dbg-stats` tags (#381): a `d` before an optional `o` (owner test), the flavour suffix (r, p, s, pta) and the level suffix
-/// (t381d -> t381dr / t381dp / t381d / t381ds / t381dpta, t381do for a dbg-stats owner build).
+/// `--dbg-stats` tags (#381): a `d` before an optional `o` (owner test), the flavour suffix (p, dev) and the level suffix
+/// (t381d -> t381dp / t381d / t381ddev, t381do for a dbg-stats owner build).
 #[must_use]
 pub fn dbg_tag(tag: &str) -> bool {
-    ["", "r", "p", "s", "pta"].iter().any(|f| {
+    ["", "p", "dev"].iter().any(|f| {
         ["", "-o2", "-os", "-o3"].iter().any(|l| {
             let tail = format!("{f}{l}");
             tag.strip_suffix(&tail).is_some_and(|head| {
@@ -180,11 +145,11 @@ pub fn dbg_tag(tag: &str) -> bool {
     })
 }
 
-/// `--owner-test` tags: an `o` (not after `-`) before an optional flavour suffix (p, s, pta) and level suffix
-/// (t215co, t215cop, t215cos, t215copta, t215co-o3).
+/// `--owner-test` tags: an `o` (not after `-`) before an optional flavour suffix (p, dev) and level suffix
+/// (t215co, t215cop, t215codev, t215co-o3).
 #[must_use]
 pub fn owner_tag(tag: &str) -> bool {
-    ["", "p", "s", "pta"].iter().any(|f| {
+    ["", "p", "dev"].iter().any(|f| {
         ["", "-o2", "-os", "-o3"].iter().any(|l| {
             let tail = format!("o{f}{l}");
             tag.strip_suffix(&tail).is_some_and(|head| !head.ends_with('-'))
@@ -208,7 +173,7 @@ pub fn isa_flags(manifest: &Value) -> Result<Vec<String>, String> {
     if !matches!(flags, Value::Obj(_)) {
         return Err("AttributeError: 'flags' is not a dict".into());
     }
-    let mut out: Vec<String> = ["telem", "study", "playtest", "agent", "guard"]
+    let mut out: Vec<String> = ["playtest", "dev"]
         .iter()
         .filter(|k| flags.get(k).is_some_and(Value::truthy))
         .map(|k| format!("--{k}"))
@@ -260,10 +225,10 @@ mod tests {
     }
 
     #[test]
-    fn tags_are_unique_idempotent_and_keep_pta() {
+    fn tags_are_unique_idempotent_and_keep_dev() {
         for opt in OPT_LEVELS {
-            let tag = opt_tag("t125pta", Some(opt)).unwrap();
-            assert_eq!(tag, format!("t125pta-{}", opt.to_lowercase()));
+            let tag = opt_tag("t125dev", Some(opt)).unwrap();
+            assert_eq!(tag, format!("t125dev-{}", opt.to_lowercase()));
             assert_eq!(opt_tag(&tag, Some(opt)).unwrap(), tag);
         }
         for opt in [None, Some("O2"), Some("Os")] {
@@ -284,8 +249,8 @@ mod tests {
 
     #[test]
     fn manifest_isa_flags_include_level_and_flavour() {
-        let m = parse(r#"{"cave_size": 724992, "flags": {"telem": true, "study": true, "opt": "O3"}}"#).unwrap();
-        assert_eq!(isa_flags(&m).unwrap(), ["--telem", "--study", "--opt", "O3", "--cave-size", "0xb1000"]);
+        let m = parse(r#"{"cave_size": 724992, "flags": {"playtest": true, "dev": true, "opt": "O3"}}"#).unwrap();
+        assert_eq!(isa_flags(&m).unwrap(), ["--playtest", "--dev", "--opt", "O3", "--cave-size", "0xb1000"]);
         assert_eq!(isa_flags(&parse(r#"{"cave_size": 417792}"#).unwrap()).unwrap(), ["--opt", "O2", "--cave-size", "0x66000"]);
         assert_eq!(isa_flags(&parse("{}").unwrap()).unwrap_err(), "KeyError: 'cave_size'");
     }
@@ -303,10 +268,10 @@ mod tests {
     fn owner_test_flag_and_tags() {
         let m = parse(r#"{"cave_size": 487424, "flags": {"playtest": true, "owner_test": true}}"#).unwrap();
         assert_eq!(isa_flags(&m).unwrap(), ["--playtest", "--owner-test", "--opt", "O2", "--cave-size", "0x77000"]);
-        for tag in ["t215co", "t215cop", "t215cos", "t215copta", "t215co-o3"] {
+        for tag in ["t215co", "t215cop", "t215codev", "t215co-o3"] {
             assert!(owner_tag(tag), "{tag}");
         }
-        for tag in ["t215c", "t215cp", "t215cr", "t215cpta", "t215c-os", "t215cp-o2", "x-o"] {
+        for tag in ["t215c", "t215cp", "t215cr", "t215cdev", "t215c-os", "t215cp-o2", "x-o"] {
             assert!(!owner_tag(tag), "{tag}");
         }
     }
@@ -317,11 +282,13 @@ mod tests {
         let d = Flags { dbg_stats: true, ..Flags::default() };
         assert_eq!(d.defines(), ["PFDBG"]);
         assert_eq!(Flags::default().defines(), Vec::<String>::new());
-        assert_eq!(Flags { dbg_stats: true, telem: true, ..Flags::default() }.defines(), ["TELEM", "FLIGHTREC", "PFDBG"]);
-        for tag in ["t381d", "t381dr", "t381dp", "t381ds", "t381dpta", "t381do", "t381dop", "t381d-o3", "t381dr-os"] {
+        let mut dev = Flags { dbg_stats: true, ..Flags::default() };
+        dev.set_dev();
+        assert_eq!(dev.defines(), ["TELEM", "PLAYTEST", "DEVBUILD", "PFDBG"]);
+        for tag in ["t381d", "t381dp", "t381ddev", "t381do", "t381dop", "t381d-o3", "t381dp-os"] {
             assert!(dbg_tag(tag), "{tag}");
         }
-        for tag in ["t381", "t381r", "t381p", "-d", "x-dp", "t381o"] {
+        for tag in ["t381", "t381r", "t381p", "-d", "x-dp", "t381o", "t381dev"] {
             assert!(!dbg_tag(tag), "{tag}");
         }
         let m = parse(r#"{"cave_size": 487424, "flags": {"dbg_stats": true}}"#).unwrap();
@@ -330,16 +297,17 @@ mod tests {
 
     #[test]
     fn flavours_and_defines() {
-        let f = |telem, study, playtest, agent| Flags { telem, study, playtest, agent, ..Flags::default() };
-        assert_eq!(f(false, false, false, false).flavour(), "release");
-        assert_eq!(f(true, true, false, false).flavour(), "study");
-        assert_eq!(f(false, false, true, true).flavour(), "ptagent");
-        assert_eq!(f(true, false, false, false).defines(), ["TELEM", "FLIGHTREC"]);
-        assert_eq!(f(false, false, true, true).defines(), ["TELEM", "PLAYTEST", "PTAGENT"]);
-        assert_eq!(f(true, true, false, false).defines(), ["TELEM", "FLIGHTREC", "TICKSTUDY"]);
-        let g = Flags { guard: true, owner_test: true, ..f(true, false, false, false) };
-        assert_eq!(g.defines(), ["TELEM", "FLIGHTREC", "GUARD", "OWNERTEST"]);
-        assert_eq!(g.asm_defines(), "%define GUARD 1\n%define TELEM 1\n%define OWNERTEST 1\n%define IP_EN_SRC g_ip_en\n");
-        assert_eq!(f(false, false, true, true).asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define PTAGENT 1\n%define IP_EN_SRC g_ip_en\n");
+        let mut dev = Flags::default();
+        dev.set_dev();
+        let pt = Flags { playtest: true, ..Flags::default() };
+        assert_eq!(Flags::default().flavour(), "release");
+        assert_eq!(pt.flavour(), "playtest");
+        assert_eq!(dev.flavour(), "dev");
+        assert_eq!(pt.defines(), ["PLAYTEST"]);
+        assert_eq!(dev.defines(), ["TELEM", "PLAYTEST", "DEVBUILD"]);
+        let g = Flags { owner_test: true, ..dev };
+        assert_eq!(g.defines(), ["TELEM", "PLAYTEST", "DEVBUILD", "OWNERTEST"]);
+        assert_eq!(g.asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define DEVBUILD 1\n%define OWNERTEST 1\n%define IP_EN_SRC g_ip_en\n");
+        assert_eq!(dev.asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define DEVBUILD 1\n%define IP_EN_SRC g_ip_en\n");
     }
 }
