@@ -663,3 +663,38 @@ func TestCmdDeployForceOverridesStrike(t *testing.T) {
 		}
 	}
 }
+
+// #689 review: the real guard keeps the strike after a --force launch. A struck dev.xbe that is
+// launched by file must fail clearly (the record names the strike); a struck tag that is promoted from
+// test.xbe says in the final message that the strike stays and the next cold boot falls back.
+func TestCmdDeployForceWhereGuardKeepsStrike(t *testing.T) {
+	for _, devIsImg := range []bool{true, false} {
+		e := newCmdEnv(t)
+		e.rebooting("", nil)
+		inner := e.f.onBoot
+		bad := "dev.xbe|t689pta2"
+		e.f.onBoot = func(f *fakeXL, file string) {
+			inner(f, file)
+			if file == "" {
+				file = "dev.xbe"
+			}
+			f.setRec(file+"|t689pta2", 1, 4, bad) // the guard keeps the strike while the tag runs
+		}
+		e.f.files["dev.xbe"], e.f.files["good.xbe"] = []byte("OLD"), []byte("GOOD")
+		img := e.image("t689pta2", 3, "ptagent", true)
+		if devIsImg {
+			e.f.files["dev.xbe"] = img
+		}
+		e.f.setRec("dev.xbe|other", 0, bgHealthy, bad)
+		code, out, errs := e.run("deploy", "--force", "--hold", "300ms", "t689pta2")
+		if devIsImg {
+			if code == 0 || !strings.Contains(errs+out, "not promoted") || !strings.Contains(errs+out, bad) {
+				t.Fatalf("a struck dev.xbe the guard keeps struck must fail naming the strike: %d %q %q", code, out, errs)
+			}
+			continue
+		}
+		if code != 0 || !strings.Contains(out, "is dev.xbe") || !strings.Contains(out, "still lists") || !strings.Contains(out, "falls back to good.xbe") {
+			t.Fatalf("a promote with the strike kept must say the next cold boot falls back: %d %q %q", code, out, errs)
+		}
+	}
+}

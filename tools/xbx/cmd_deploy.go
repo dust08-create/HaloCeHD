@@ -404,6 +404,9 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 		}
 	}
 	say("promoted: %s held for %v and is dev.xbe", img.Tag, hold)
+	if struck {
+		say("WARNING: the boot guard still lists %s as struck out (--force did not clear it): the next cold boot falls back to good.xbe; deploy a NEW tag to make dev.xbe stick", img.Console)
+	}
 	result(true, "deployed", map[string]any{"boot_id": fmt.Sprintf("%08x", boot.Hello.Boot)})
 	return ExitOK
 }

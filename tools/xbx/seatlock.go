@@ -22,8 +22,11 @@ import (
 //
 // The lease follows activity (#689): every xbx command of the holder, and a take by the holder,
 // moves Active to now and Expires to now + TTL, whoever waits. Another ticket never preempts a
-// holder whose lease is live; it queues. A holder idle for IdleAfter whose console has rebooted or
-// gone silent (Silent) is stale early (idleStale), so a crash does not cost the full TTL.
+// holder whose lease is live; it queues. A holder idle for IdleAfter whose console does not answer
+// (Silent) is stale early (idleStale), so a dead console does not cost the full TTL. A console that
+// answers keeps its holder, rebooted or not: a drill crash is the holder's own doing.
+// Two live `take --wait` calls of one ticket are unsupported: the newer keeps the place.
+// Run only the seat tests: go test -run 'Seat|Wait|Take|Renew' ./...
 
 const seatFile = "seat.lock"
 
@@ -59,7 +62,7 @@ type seatEnv struct {
 	Alive   func(pid int) bool
 	JunkAge time.Duration // an empty/unparsable lock older than this is stale
 	// IdleAfter and Silent: a holder with no command for IdleAfter is stale early when Silent(lock)
-	// says the console rebooted since the holder's last command or does not answer. 0 / nil: off.
+	// says the console does not answer. 0 / nil: off.
 	IdleAfter time.Duration
 	Silent    func(l *Lock) bool
 }
@@ -67,7 +70,7 @@ type seatEnv struct {
 func (e seatEnv) path() string { return filepath.Join(e.Dir, seatFile) }
 
 // idleStale is "" or why a lock that is live by StaleReason is released early: the holder has done
-// nothing for IdleAfter and the console rebooted or is silent (the holder's crash, not its thinking).
+// nothing for IdleAfter and the console is silent (a dead console, not the holder's thinking or drill).
 func (e seatEnv) idleStale(l *Lock) string {
 	if e.IdleAfter <= 0 || e.Silent == nil {
 		return ""
@@ -76,7 +79,7 @@ func (e seatEnv) idleStale(l *Lock) string {
 	if idle < e.IdleAfter || !e.Silent(l) {
 		return ""
 	}
-	return fmt.Sprintf("holder idle %s and the console rebooted or is silent", idle.Round(time.Second))
+	return fmt.Sprintf("holder idle %s and the console is silent", idle.Round(time.Second))
 }
 
 // StaleReason is "" while the lock is live, else why it is stale.
@@ -208,12 +211,12 @@ func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, erro
 		}
 		f, err := os.OpenFile(e.path(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
+			want.Active = want.Taken
 			b, _ := json.Marshal(want)
 			_, err = f.Write(append(b, '\n'))
 			if cerr := f.Close(); err == nil {
 				err = cerr
 			}
-			want.Active = want.Taken
 			res.Lock = want
 			return res, err
 		}
@@ -387,9 +390,11 @@ func seatTTL() (time.Duration, error) {
 
 // Renew pushes the expiry of the live lock of ticket to now + ttl (never earlier than it was).
 // A seat that is stale, free or held for another ticket is left alone (nil, no error): renewing
-// never revives a lapsed seat. The lock is claimed (moved aside, as Release does) and checked
-// against the bytes that were read, and the new lock is created exclusively: a seat that someone
-// took, stole or released in between is never overwritten.
+// never revives a lapsed seat. The new lock is written to a temp file and renamed over the old
+// one, so the seat is never free in between (another ticket's Take cannot slip in). Just before
+// the rename the lock is read again; if it is no longer the bytes we renewed, the newer lock
+// stands. (The window between that check and the rename is a few microseconds; a release in
+// it is undone by the renew, which the holder, who is working, would do anyway.)
 func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
 	cur, raw, err := e.read()
 	if errors.Is(err, errNoLock) {
@@ -398,32 +403,22 @@ func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
 	if err != nil || cur.Ticket != ticket || e.StaleReason(cur) != "" {
 		return err
 	}
-	tmp, won, err := e.claim(raw)
-	if err != nil || !won {
-		return err // the lock changed under us: leave the newer one alone
-	}
 	n := *cur
 	n.Active = e.Now().Unix() // the holder is working: the lease runs from now, whoever waits
 	if x := e.Now().Add(ttl).Unix(); x > n.Expires {
 		n.Expires = x
 	}
-	b, _ := json.Marshal(n)
-	f, err := os.OpenFile(e.path(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		os.Remove(tmp) // someone took the free seat in the gap: theirs stands
-		return nil
+	if again, err := os.ReadFile(e.path()); err != nil || !bytes.Equal(again, raw) {
+		return nil // the lock changed under us: leave the newer one alone
 	}
-	_, werr := f.Write(append(b, '\n'))
-	if cerr := f.Close(); werr == nil {
-		werr = cerr
+	var werr error
+	for try := 0; try < 5; try++ {
+		if werr = e.rewrite(n); werr == nil || !errors.Is(werr, fs.ErrPermission) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond) // Windows: a reader holds the lock file for a moment
 	}
-	if werr != nil {
-		os.Remove(e.path())
-		e.restore(tmp)
-		return werr
-	}
-	os.Remove(tmp)
-	return nil
+	return werr
 }
 
 // keepSeat renews the seat now (every console command does) and again every quarter of the ttl

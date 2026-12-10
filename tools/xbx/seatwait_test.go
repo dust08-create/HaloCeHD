@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"os"
 	"strings"
 	"testing"
@@ -140,7 +141,7 @@ func TestIdleHolderWithSilentConsoleIsStaleEarly(t *testing.T) {
 	}
 	silent = true
 	r, err := e.Take(lockFor(e, "b", "700", 0, time.Hour), b.book)
-	if err != nil || r.Held != nil || r.Evicted == nil || !strings.Contains(r.Reason, "idle") || !strings.Contains(r.Reason, "rebooted or is silent") {
+	if err != nil || r.Held != nil || r.Evicted == nil || !strings.Contains(r.Reason, "idle") || !strings.Contains(r.Reason, "console is silent") {
 		t.Fatalf("idle + silent console: stale early: %+v %v", r, err)
 	}
 	if len(b.ids) != 1 || !strings.Contains(b.ids[0], "taken-over:holder idle") {
@@ -219,5 +220,145 @@ func TestWaitCapIsSecondsMax240(t *testing.T) {
 		if got := waitCap(in); got != want {
 			t.Errorf("waitCap(%d) = %v, want %v", in, got, want)
 		}
+	}
+}
+
+// resetProbe gives a test a fresh probe throttle and clock.
+func resetProbe(t *testing.T) *clock {
+	ck := &clock{t: time.Unix(2_000_000, 0)}
+	probeState.last = time.Time{}
+	probeNow = ck.now
+	op := probeWait
+	probeWait = 300 * time.Millisecond
+	t.Cleanup(func() { probeNow, probeWait = time.Now, op; probeState.last = time.Time{} })
+	return ck
+}
+
+// #689 review: the real probe over the link seam. Only silence is "silent"; an answering console
+// (even with a boot id other than the last one seen), a busy port or a failed bind is not.
+func TestConsoleSilentBranches(t *testing.T) {
+	e := newCmdEnv(t)
+	ck := resetProbe(t)
+	l := &Lock{Holder: "a", Ticket: "625"}
+	next := func() { ck.t = ck.t.Add(time.Minute) } // past the probe throttle
+
+	if consoleSilent(l) {
+		t.Fatal("an answering console is not silent")
+	}
+	next()
+	writeBootLast(e.f.boot + 7) // the holder last saw another boot id: the console rebooted since
+	if consoleSilent(l) {
+		t.Fatal("a rebooted console that answers keeps its holder (a drill crash is the holder's doing)")
+	}
+	next()
+	good := linkOverride
+	linkOverride = func(port int) (net.PacketConn, linkPlan, *net.UDPAddr, *net.UDPAddr, error) {
+		return nil, linkPlan{}, nil, nil, errPortBusy // the holder's command owns UDP 7721
+	}
+	if consoleSilent(l) {
+		t.Fatal("a busy port is not silence")
+	}
+	next()
+	dead, err := net.ListenPacket("udp4", "127.0.0.1:0") // bound, never answers
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dead.Close()
+	linkOverride = func(port int) (net.PacketConn, linkPlan, *net.UDPAddr, *net.UDPAddr, error) {
+		c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		a := dead.LocalAddr().(*net.UDPAddr)
+		return c, linkPlan{CIP: loop.To4(), Conf: Config{ConsoleIP: "127.0.0.1"}}, a, a, err
+	}
+	if !consoleSilent(l) {
+		t.Fatal("a console that does not answer is silent")
+	}
+	// the throttle: a second probe inside probeEvery does not touch the port, whatever it would say
+	calls := 0
+	linkOverride = func(port int) (net.PacketConn, linkPlan, *net.UDPAddr, *net.UDPAddr, error) {
+		calls++
+		return good(port)
+	}
+	if consoleSilent(l) || calls != 0 {
+		t.Fatalf("a probe 0 s after the last must not run: calls=%d", calls)
+	}
+	ck.t = ck.t.Add(probeEvery - time.Second)
+	if consoleSilent(l) || calls != 0 {
+		t.Fatalf("a probe 29 s after the last must not run: calls=%d", calls)
+	}
+	ck.t = ck.t.Add(2 * time.Second)
+	consoleSilent(l)
+	if calls != 1 {
+		t.Fatalf("a probe 31 s after the last must run once: calls=%d", calls)
+	}
+}
+
+// #689 review: the head waiter takes a seat whose holder is idle-stale (silent console); a waiter
+// behind it does not, and the holder keeps it while the console answers.
+func TestHeadWaiterTakesIdleStaleSeat(t *testing.T) {
+	e, ck := newEnv(t, nil)
+	e.Alive = func(int) bool { return true }
+	e.IdleAfter = 10 * time.Minute
+	silent := false
+	e.Silent = func(*Lock) bool { return silent }
+	e.Take(lockFor(e, "a", "625", 0, 20*time.Minute), noBook)
+	head, err := e.enqueue("700")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	back, _ := e.enqueue("800")
+	ck.t = ck.t.Add(11 * time.Minute)
+	var b booked
+	if r, _ := e.takeAs(lockFor(e, "h", "700", 0, time.Hour), b.book, head.Path); r.Held == nil || r.Evicted != nil {
+		t.Fatalf("an answering console keeps the idle holder: %+v", r)
+	}
+	silent = true
+	if r, _ := e.takeAs(lockFor(e, "w", "800", 0, time.Hour), b.book, back.Path); r.Evicted != nil || (r.Queue == nil && r.Held == nil) {
+		t.Fatalf("the second waiter must not take it: %+v", r)
+	}
+	r, err := e.takeAs(lockFor(e, "h", "700", 0, time.Hour), b.book, head.Path)
+	if err != nil || r.Evicted == nil || r.Held != nil || !strings.Contains(r.Reason, "console is silent") || r.Lock.Ticket != "700" {
+		t.Fatalf("the head waiter takes the idle-stale seat: %+v %v", r, err)
+	}
+	if len(b.ids) != 1 {
+		t.Fatalf("booked once: %v", b.ids)
+	}
+}
+
+// #689 review: Renew replaces the lock in place (temp + rename), so another ticket's Take never
+// finds the seat free while the holder renews.
+func TestRenewNeverFreesTheSeat(t *testing.T) {
+	e := realEnv(t)
+	if r, err := e.Take(lockFor(e, "a", "625", 0, time.Hour), noBook); err != nil || r.Held != nil {
+		t.Fatalf("take: %+v %v", r, err)
+	}
+	stop := make(chan struct{})
+	stolen := make(chan string, 1)
+	go func() {
+		defer close(stolen)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if r, err := e.Take(lockFor(e, "b", "700", 0, time.Hour), noBook); err == nil && r.Held == nil {
+				stolen <- "another ticket took the seat during a renew"
+				return
+			}
+		}
+	}()
+	for i := 0; i < 300; i++ {
+		if err := e.Renew("625", time.Hour); err != nil {
+			close(stop)
+			t.Fatalf("renew %d: %v", i, err)
+		}
+	}
+	close(stop)
+	if msg := <-stolen; msg != "" {
+		t.Fatal(msg)
+	}
+	if l, _ := e.Read(); l == nil || l.Ticket != "625" {
+		t.Fatalf("the holder still holds: %+v", l)
 	}
 }

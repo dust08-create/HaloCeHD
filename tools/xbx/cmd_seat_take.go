@@ -22,11 +22,15 @@ the seat, how long the holder has been idle, when the lease ends and your place 
 holder, your queue place and an ETA. SECS is in SECONDS and capped at 240 so the call fits an
 agent tool timeout: repeat the command to keep waiting (one queue entry per ticket; a repeat keeps
 your place; entries of dead waiters are dropped). Do not background it.
+Two live --wait calls of one ticket are unsupported: the newer keeps the place.
+To run only the seat tests: go test -run 'Seat|Wait|Take|Renew' ./... in tools/xbx.
 
 The seat is an activity lease: every xbx command by the holder, and a take by the holder, extends
 the expiry to now + the TTL, so a working holder keeps the seat however many wait, and another
 ticket never takes it from a live holder (it queues). A holder idle for the whole TTL loses it. A
-holder idle for seat_idle_min (10 min) whose console has rebooted or does not answer loses it early.
+holder idle for seat_idle_min (10 min) whose console does not ANSWER (silent) loses it early; a
+console that answers keeps its holder even after a reboot (a drill crash or a boot loop is the
+holder's own doing), until the normal TTL. A waiter probes at most once per 30 s.
 A seat is also stale when the holder's PID is gone or the lock file is empty/unparsable for more
 than a few seconds.
 
