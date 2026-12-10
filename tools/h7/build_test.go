@@ -1,0 +1,439 @@
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Tests of h7 build and h7 cave that need no compiler. The real compilers run only under -tags real (build_real_test.go).
+
+func loadReal(t *testing.T) *Recipe {
+	t.Helper()
+	r, err := LoadRecipe(recipeDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// toolpath.rs `each_lookup_rule`, rule by rule, on a fake machine.
+func TestToolLookupRules(t *testing.T) {
+	run := func(kind string, env map[string]string, files []string, path []string, starts []string) string {
+		fset := map[string]bool{}
+		for _, f := range files {
+			fset[f] = true
+		}
+		p := toolProbe{
+			env:     func(k string) (string, bool) { v, ok := env[k]; return v, ok },
+			isFile:  func(f string) bool { return fset[f] },
+			onPath:  func(n string) bool { return contains(path, n) },
+			starts:  starts,
+			windows: true,
+		}
+		return toolProg(kind, p)
+	}
+	j := filepath.Join
+	if got := run("cc", map[string]string{"H720_CC": "mycc"}, nil, nil, nil); got != "mycc" {
+		t.Errorf("the env var of the tool wins: %s", got)
+	}
+	if got := run("cc", map[string]string{"H720_CC": " "}, nil, nil, nil); got != "gcc" {
+		t.Errorf("a blank one does not: %s", got)
+	}
+	tc := j("T", "i686-elf-gcc.exe")
+	if got := run("cc", map[string]string{"H720_TOOLCHAIN": "T"}, []string{tc}, nil, nil); got != tc {
+		t.Errorf("H720_TOOLCHAIN: %s", got)
+	}
+	beside := j(string(filepath.Separator)+"p", "toolchain", "bin", "i686-elf-gcc.exe")
+	if got := run("cc", map[string]string{"H720_TOOLCHAIN": "T"}, []string{beside}, nil, []string{string(filepath.Separator) + j("p", "wt")}); got != "gcc" {
+		t.Errorf("H720_TOOLCHAIN is the only directory looked in (no fallthrough to the ancestors): %s", got)
+	}
+	// the S2 review item: a SET but empty variable is the directory "", not the default
+	if got := run("cc", map[string]string{"H720_TOOLCHAIN": ""}, []string{beside}, nil, []string{string(filepath.Separator) + j("p", "wt")}); got != "gcc" {
+		t.Errorf("an empty H720_TOOLCHAIN looks in no directory: %s", got)
+	}
+	i386 := j("T", "i386-elf-ld.exe")
+	if got := run("ld", map[string]string{"H720_TOOLCHAIN": "T"}, []string{i386}, nil, nil); got != i386 {
+		t.Errorf("the i386 prefix is the second choice: %s", got)
+	}
+	// no variable: the first toolchain/bin above the current directory, then above this program
+	root := string(filepath.Separator) + "p"
+	ld := j(root, "toolchain", "bin", "i686-elf-ld.exe")
+	files := []string{j(root, "toolchain", "bin", "i686-elf-gcc.exe"), ld}
+	if got := run("ld", nil, files, nil, []string{j(root, "wt", "458"), string(filepath.Separator) + "q"}); got != ld {
+		t.Errorf("ancestors of the current directory: %s", got)
+	}
+	if got := run("ld", nil, files, nil, []string{j(string(filepath.Separator)+"q", "x"), j(root, "h7", "h7.exe")}); got != ld {
+		t.Errorf("the exe ancestors are the second start: %s", got)
+	}
+	if got := run("nm", nil, nil, nil, []string{string(filepath.Separator) + "q"}); got != "nm" {
+		t.Errorf("none found: the bare name: %s", got)
+	}
+	nl := `L\bin\NASM\nasm.exe`
+	if got := run("nasm", map[string]string{"LOCALAPPDATA": "L"}, []string{nl}, []string{"nasm"}, nil); got != "nasm" {
+		t.Errorf("nasm on PATH first: %s", got)
+	}
+	if got := run("nasm", map[string]string{"LOCALAPPDATA": "L"}, []string{nl, `C:\Program Files\NASM\nasm.exe`}, nil, nil); got != nl {
+		t.Errorf("then LOCALAPPDATA: %s", got)
+	}
+	if got := run("nasm", map[string]string{"LOCALAPPDATA": "L"}, []string{`C:\Program Files\NASM\nasm.exe`}, nil, nil); got != `C:\Program Files\NASM\nasm.exe` {
+		t.Errorf("then Program Files: %s", got)
+	}
+	if got := run("nasm", nil, nil, nil, nil); got != "nasm" {
+		t.Errorf("else bare: %s", got)
+	}
+}
+
+// The recipe fields `h7 info` does not print (S2 review item 1) are pinned here by literal, and against the Rust
+// constants while the Rust crate is still in the tree (it goes at S9).
+func TestImageFieldsPinned(t *testing.T) {
+	im := loadReal(t).Image
+	if im.StockSHA != "ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac" {
+		t.Errorf("stock_sha %s", im.StockSHA)
+	}
+	if !bytes.Equal(im.HookOrig, []byte{0xe8, 0xaa, 0x0c, 0x04, 0x00}) {
+		t.Errorf("hook_orig % x", im.HookOrig)
+	}
+	for name, p := range map[string][2]int64{"init_flags_off": {im.InitFlagsOff, 0x124}, "init_flags_clear": {im.InitFlagsClear, 0x4},
+		"text_va": {im.TextVA, 0x11000}, "text_raw": {im.TextRaw, 0x1000}, "occ_max": {im.OccMax, 0x24000}, "hook_va": {im.HookVA, 0x15CB1}, "org": {im.Org, 0x3B5000}} {
+		if p[0] != p[1] {
+			t.Errorf("%s = 0x%x, want 0x%x", name, p[0], p[1])
+		}
+	}
+	if loadReal(t).DevRegionBytes != 10*1024*1024 {
+		t.Errorf("dev_region_bytes %d", loadReal(t).DevRegionBytes)
+	}
+	src := func(f string) string {
+		b, err := os.ReadFile(filepath.Join(recipeDir(t), "..", "..", "gate", "crates", "build", "src", f))
+		if err != nil {
+			t.Skipf("the Rust crate is gone (S9): %v", err)
+		}
+		return string(b)
+	}
+	num := func(text, re string) int64 {
+		m := regexp.MustCompile(re).FindStringSubmatch(text)
+		if m == nil {
+			t.Fatalf("no match for %s", re)
+		}
+		v, err := strconv.ParseInt(strings.ReplaceAll(m[1], "_", ""), 0, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	fl, cm, img := src("flavour.rs"), src("cmod.rs"), src("image.rs")
+	if m := regexp.MustCompile(`STOCK_SHA: &str = "([0-9a-f]{64})"`).FindStringSubmatch(fl); m == nil || m[1] != im.StockSHA {
+		t.Errorf("flavour.rs STOCK_SHA differs from image.tsv")
+	}
+	if m := regexp.MustCompile(`HOOK_ORIG: \[u8; 5\] = \[([^\]]*)\]`).FindStringSubmatch(fl); m == nil {
+		t.Errorf("flavour.rs HOOK_ORIG not found")
+	} else {
+		var b []byte
+		for _, s := range strings.Split(m[1], ",") {
+			v, _ := strconv.ParseUint(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "0x")), 16, 8)
+			b = append(b, byte(v))
+		}
+		if !bytes.Equal(b, im.HookOrig) {
+			t.Errorf("flavour.rs HOOK_ORIG % x differs from image.tsv % x", b, im.HookOrig)
+		}
+	}
+	if v := num(fl, `HOOK_VA: i64 = (0x[0-9_A-Fa-f]+)`); v != im.HookVA {
+		t.Errorf("flavour.rs HOOK_VA 0x%x", v)
+	}
+	if v := num(cm, `pub const OCC_MAX: i64 = (0x[0-9_A-Fa-f]+)`); v != im.OccMax {
+		t.Errorf("cmod.rs OCC_MAX 0x%x", v)
+	}
+	if v := num(cm, `pub const ORG: i64 = (0x[0-9_A-Fa-f]+)`); v != im.Org {
+		t.Errorf("cmod.rs ORG 0x%x", v)
+	}
+	if v := num(img, `x\[(0x[0-9A-Fa-f]+)\] &= !0x4`); v != im.InitFlagsOff {
+		t.Errorf("image.rs init flags offset 0x%x", v)
+	}
+	if m := regexp.MustCompile(`0x1000 \+ HOOK_VA - 0x1_1000`).MatchString(img); !m {
+		t.Errorf("image.rs no longer computes the hook offset as 0x1000 + HOOK_VA - 0x1_1000: update text_va/text_raw")
+	}
+}
+
+func TestRecipeRefusesUnknownSwitchNames(t *testing.T) {
+	for _, c := range []struct{ file, from, to string }{
+		{"flavours.tsv", "\t--playtest\t", "\t--playtst\t"},
+		{"variants.tsv", "\t--owner-test\t", "\t--ownertest\t"},
+		{"variants.tsv", "\tH720_RATE\t", "\tH720_RATES\t"},
+	} {
+		dir := t.TempDir()
+		for _, n := range []string{"flavours", "image", "cflags", "sources", "variants", "memory"} {
+			b, _ := os.ReadFile(filepath.Join(recipeDir(t), n+".tsv"))
+			s := string(b)
+			if n+".tsv" == c.file {
+				if !strings.Contains(s, c.from) {
+					t.Fatalf("%s has no %q", c.file, c.from)
+				}
+				s = strings.Replace(s, c.from, c.to, 1)
+			}
+			os.WriteFile(filepath.Join(dir, n+".tsv"), []byte(s), 0o644)
+		}
+		if _, err := LoadRecipe(dir); err == nil || !strings.Contains(err.Error(), "is not one of") {
+			t.Errorf("%s %q: %v", c.file, c.to, err)
+		}
+	}
+}
+
+// The tag and flavour rules of tools/build.py (flavour_rules_and_tags of the Rust crate).
+func TestTagRules(t *testing.T) {
+	r := loadReal(t)
+	try := func(tag, flavour string, owner, dbg bool, opt string) error {
+		a := &buildArgs{flavour: flavour, ownerTest: owner, dbgStats: dbg}
+		if opt != "" {
+			a.opt, a.optSet = opt, true
+		}
+		_, err := resolve(a, r, "/x", flavour, tag)
+		return err
+	}
+	ok := []struct {
+		tag, fl string
+		o, d    bool
+	}{
+		{"t1", "release", false, false}, {"x1dev", "dev", false, false}, {"x1odev", "dev", true, false}, {"t215cop", "playtest", true, false},
+		{"t381dp", "playtest", false, true}, {"t381d", "release", false, true}, {"t381do", "playtest", true, true},
+	}
+	for _, c := range ok {
+		if err := try(c.tag, c.fl, c.o, c.d, ""); err != nil {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	bad := []struct {
+		tag, fl string
+		o, d    bool
+		want    string
+	}{
+		{"xdev", "release", false, false, `the tag contains "dev"`},
+		{"x", "dev", false, false, `must contain "dev"`},
+		{"xo", "release", true, false, "never release"},
+		{"xdev", "dev", true, false, `ending in "o"`},
+		{"t381ddev", "dev", false, true, "not supported on the dev flavour"},
+		{"t381", "release", false, true, `ending in "d"`},
+	}
+	for _, c := range bad {
+		if err := try(c.tag, c.fl, c.o, c.d, ""); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	// the level suffix: an explicit level owns -o2/-os/-o3, a contradiction is refused, bad names are refused
+	sp, err := resolve(&buildArgs{opt: "O3", optSet: true}, r, "/x", "", "t1")
+	if err != nil || sp.tag != "t1-o3" || sp.cave != 0x78000 {
+		t.Errorf("O3: %+v %v", sp, err)
+	}
+	if _, err := resolve(&buildArgs{opt: "Os", optSet: true}, r, "/x", "", "t1-o3"); err == nil || !strings.Contains(err.Error(), "conflicts with --opt Os") {
+		t.Errorf("conflict: %v", err)
+	}
+	if _, err := resolve(&buildArgs{opt: "O4", optSet: true}, r, "/x", "", "t1"); err == nil || !strings.Contains(err.Error(), "unsupported optimization O4") {
+		t.Errorf("O4: %v", err)
+	}
+	if _, err := resolve(&buildArgs{rate: "zz", ownerTest: true, playtest: true}, r, "/x", "", "t1o"); err == nil {
+		t.Errorf("a bad lever is accepted")
+	}
+	if _, err := resolve(&buildArgs{rate: "ip"}, r, "/x", "", "t1"); err == nil || !strings.Contains(err.Error(), "owner-test") {
+		t.Errorf("a rating build needs owner-test playtest: %v", err)
+	}
+	// a rating build's defines and asm text (variants.tsv, #330)
+	sp, err = resolve(&buildArgs{rate: "ip", ownerTest: true}, r, "/x", "playtest", "t1op")
+	if err != nil || !contains(sp.defines, "RATE_LEV=6") || !strings.Contains(sp.asm, "%define IP_EN_SRC OCC_rate_ip_en\n") || strings.Contains(sp.asm, "g_ip_en") {
+		t.Errorf("rate: %v %v %q", err, sp.defines, sp.asm)
+	}
+	// the --all tags
+	pt := &r.Flavours[1]
+	if got := r.flavourTag("t1", pt, true, false); got != "t1op" {
+		t.Errorf("flavourTag %s", got)
+	}
+	if got := r.flavourTag("t1", &r.Flavours[2], false, true); got != "t1ddev" {
+		t.Errorf("flavourTag %s", got)
+	}
+	if r.excluded(&r.Flavours[0], true, false) == "" || r.excluded(&r.Flavours[2], false, true) == "" || r.excluded(pt, true, true) != "" {
+		t.Errorf("--all exclusions: owner-test skips release, dbg-stats skips dev")
+	}
+}
+
+func TestSymsInc(t *testing.T) {
+	nm := "003c5300 t pf_pre\r\n003c5354 T fa_s_tick\n003c53ad d .LC0\n003c53b0 b my.sym\n003c53b1 U undefd\n003c53b2 R rodata_x\nshort\n003c53b3 T 1bad-name\n003c53b4 T Ünicode\n"
+	got := symsInc(0x10300, 0x3c5300, 0x5c3e0, strings.ReplaceAll(nm, "\r\n", "\n"))
+	want := "; generated by tools/build_c.py\nOCC_OFF equ 0x10300\nOCC_VA equ 0x3c5300\nOCC_SIZE equ 0x5c3e0\nOCC_pf_pre equ 0x003c5300\nOCC_fa_s_tick equ 0x003c5354\nOCC_rodata_x equ 0x003c53b2\nOCC_1bad equ"
+	if !strings.HasPrefix(got, want[:strings.Index(want, "OCC_1bad")]) || strings.Contains(got, "my.sym") || strings.Contains(got, "undefd") || strings.Contains(got, ".LC0") {
+		t.Errorf("syms.inc:\n%s", got)
+	}
+	if strings.Contains(got, "1bad-name") || strings.Contains(got, "nicode") {
+		t.Errorf("names with other characters are dropped:\n%s", got)
+	}
+}
+
+func TestManifestJSONIsPython(t *testing.T) {
+	v := obj{{"tag", "t\u00e9\"1"}, {"n", int64(-3)}, {"flags", obj{{"a", true}, {"b", nil}}}, {"e", obj{}}}
+	want := "{\n  \"tag\": \"t\\u00e9\\\"1\",\n  \"n\": -3,\n  \"flags\": {\n    \"a\": true,\n    \"b\": null\n  },\n  \"e\": {}\n}"
+	if got := prettyJSON(v); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestAsmEndAndOverflow(t *testing.T) {
+	if v, ok := asmEnd("Source file: x\n  3CC8C0  3CC8C0  asm_end\n"); !ok || v != 0x3CC8C0 {
+		t.Errorf("asmEnd %x %v", v, ok)
+	}
+	if _, ok := asmEnd("3CC8C0 asm_end\n"); ok {
+		t.Error("two fields are not a map line")
+	}
+	if caveOver(0x1000, 0x1000) != 0 || caveOver(0x1000, 0x1001) != 1 || caveOver(0x1000, 0xfff) != 0 {
+		t.Error("exactly full fits, one byte more is over by one")
+	}
+	if got := fitLine("dev", 0xba000, 0xb2ae4); got != "cave dev: size 0xba000, used 0xb2ae4, free 29980 B" {
+		t.Error(got)
+	}
+}
+
+// A small valid XBE: one section (.text), the header blob after the names.
+func miniXBE() []byte {
+	d := make([]byte, 0x3000)
+	put := func(o int, v uint32) { binary.LittleEndian.PutUint32(d[o:], v) }
+	base := uint32(0x10000)
+	put(0x104, base)
+	put(0x108, 0x400)  // header size
+	put(0x10C, 0x3000) // image size
+	put(0x11C, 1)
+	put(0x120, base+0x200)
+	put(0x14C, base+0x2c0)
+	// section 0 at 0x200: flags, va, vs, raw, rawsize, name, refcnt, head, tail
+	for i, v := range []uint32{6, base + 0x1000, 0x2000, 0x1000, 0x2000, base + 0x260, 1, base + 0x238, base + 0x23a} {
+		put(0x200+4*i, v)
+	}
+	copy(d[0x260:], ".text\x00")
+	copy(d[0x2c0:], "debug\x00")
+	for i := 0x1000; i < 0x3000; i++ {
+		d[i] = byte(i)
+	}
+	return d
+}
+
+func TestAddSectionLayout(t *testing.T) {
+	d := miniXBE()
+	x, info, err := addSection(d, ".cave", 0x1800, 7, "exact")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the section lands after the last one, page aligned, and the size is a page multiple
+	if info.va != 0x13000 {
+		t.Errorf("va 0x%x", info.va)
+	}
+	if info.vs != 0x2000 || info.raw != 0x3000 || info.rs != 0x2000 {
+		t.Errorf("%+v", info)
+	}
+	u := func(o int) uint32 { return binary.LittleEndian.Uint32(x[o:]) }
+	if u(0x11C) != 2 {
+		t.Errorf("section count %d", u(0x11C))
+	}
+	if u(0x10C) != 0x5000 { // exact: align(maxVA+VS) - base
+		t.Errorf("size of image 0x%x", u(0x10C))
+	}
+	if len(x) != len(d)+0x2000 {
+		t.Errorf("file grew by 0x%x", len(x)-len(d))
+	}
+	if !bytes.Equal(x[0x1000:0x3000], d[0x1000:0x3000]) {
+		t.Errorf("the old sections moved")
+	}
+	// the new entry is the second one: .cave name present after .text, pointer into the shifted blob fixed
+	if !bytes.Contains(x[0x200:0x400], []byte(".cave\x00")) {
+		t.Errorf("no .cave name")
+	}
+	if p := u(0x14C); !bytes.HasPrefix(x[p-0x10000:], []byte("debug\x00")) {
+		t.Errorf("the debug path pointer (0x%x) no longer reaches its string", p)
+	}
+	if _, _, err := addSection(d[:0x100], ".cave", 0x1000, 7, "exact"); err == nil {
+		t.Errorf("a truncated image is accepted")
+	}
+	if _, _, err := addSection(d, ".cave", 0x1000, 7, "xploder"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestCachePutGetPrune(t *testing.T) {
+	t.Setenv("H7_CACHE", t.TempDir())
+	c := openCache()
+	a := &artifacts{Xbe: []byte("x"), Map: []byte("m"), Syms: []byte("s"), Nm: nil, CaveUsed: 5, AsmUsed: 6, OccSize: 7, ImageEnd: 8, CaveRS: 9, VA: 10, Raw: 11}
+	for i, k := range []string{"k1", "k2", "k3", "k4"} {
+		c.put(k, a)
+		now := time.Now().Add(time.Duration(i) * time.Second)
+		os.Chtimes(filepath.Join(c.dir, k), now, now)
+	}
+	c.prune()
+	if c.get("k1") != nil {
+		t.Errorf("the oldest of four entries survived")
+	}
+	g := c.get("k2")
+	if g == nil || string(g.Xbe) != "x" || g.Nm != nil || g.CaveUsed != 5 || g.AsmUsed != 6 || g.OccSize != 7 || g.ImageEnd != 8 || g.CaveRS != 9 || g.VA != 10 || g.Raw != 11 {
+		t.Errorf("round trip: %+v", g)
+	}
+	if c.get("k4") == nil || c.get("k3") == nil {
+		t.Errorf("the newest entries are kept")
+	}
+	t.Setenv("H7_CACHE", "off")
+	if openCache() != nil {
+		t.Errorf("H7_CACHE=off still opens a cache")
+	}
+}
+
+// The refusals that happen before any tool runs, on a fixture repository.
+func TestBuildRefusals(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"flavours", "image", "cflags", "sources", "variants", "memory"} {
+		b, _ := os.ReadFile(filepath.Join(recipeDir(t), n+".tsv"))
+		write(t, dir, "src/recipe/"+n+".tsv", string(b))
+	}
+	write(t, dir, "src/halo720.asm", "; asm\n")
+	git(t, dir, okEmail, "init", "-q")
+	git(t, dir, okEmail, "add", "-A")
+	git(t, dir, okEmail, "commit", "-q", "-m", "x")
+	t.Setenv("H7_CACHE", "off")
+	run := func(args ...string) (int, string) {
+		var o, e bytes.Buffer
+		c := realMain(append([]string{"build", "--root", dir}, args...), &o, &e)
+		return c, o.String() + e.String()
+	}
+	if c, out := run("t1", "--owner-test"); c != ExitRefused || !strings.Contains(out, "never release") {
+		t.Errorf("owner-test on release: %d %s", c, out)
+	}
+	if c, out := run(); c != ExitRefused || !strings.Contains(out, "a tag is required") {
+		t.Errorf("no tag: %d %s", c, out)
+	}
+	if c, out := run("t1", "--flavour", "ptagent"); c != ExitRefused || !strings.Contains(out, "unknown flavour") {
+		t.Errorf("an old flavour: %d %s", c, out)
+	}
+	if c, out := run("t1", "--all", "--flavour", "dev"); c != ExitRefused {
+		t.Errorf("--all with --flavour: %d %s", c, out)
+	}
+	write(t, dir, "src/halo720.asm", "; changed\n")
+	if c, out := run("t1"); c != ExitRefused || !strings.Contains(out, "working tree is dirty") || !strings.Contains(out, "src/halo720.asm") {
+		t.Errorf("a dirty tree: %d %s", c, out)
+	}
+	git(t, dir, okEmail, "commit", "-q", "-am", "y")
+	write(t, dir, "src/new.c", "int x;\n") // untracked under src/: a warning, not a refusal
+	out := filepath.Join(dir, "o", "t1.xbe")
+	write(t, dir, "o/t1.map", "")
+	if c, msg := run("t1", "--out", out); c != ExitRefused || !strings.Contains(msg, "refusing to overwrite") {
+		t.Errorf("an existing output: %d %s", c, msg)
+	}
+}
+
+func TestCaveAndBuildAreRegistered(t *testing.T) {
+	for _, n := range []string{"build", "cave", "info"} {
+		if registry[n] == nil {
+			t.Errorf("command %s is not registered", n)
+		}
+	}
+	var o, e bytes.Buffer
+	if realMain([]string{"cave", "--root", ".", "--recipe", recipeDir(t), "ptagent"}, &o, &e) != ExitRefused {
+		t.Errorf("h7 cave accepted an old flavour: %s", e.String())
+	}
+}

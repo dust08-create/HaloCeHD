@@ -1,0 +1,56 @@
+//go:build real
+
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The real compilers and the stock xbe (base/, local only): `go test -tags real ./tools/h7/`. The byte-identity matrix
+// against h720-build is posted on the ticket (#744); these keep the real path from rotting.
+
+func realRoot(t *testing.T) string {
+	t.Helper()
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	if _, err := os.Stat(filepath.Join(root, "base", "defaultHaloCE.xbe")); err != nil {
+		t.Skip("no base/defaultHaloCE.xbe in this checkout")
+	}
+	return root
+}
+
+func TestRealCave(t *testing.T) {
+	root := realRoot(t)
+	var o, e bytes.Buffer
+	if c := realMain([]string{"cave", "--root", root}, &o, &e); c != ExitPass {
+		t.Fatalf("exit %d\n%s\n%s", c, o.String(), e.String())
+	}
+	for _, f := range []string{"release", "playtest", "dev"} {
+		if !strings.Contains(o.String(), "cave "+f+": size 0x") {
+			t.Errorf("no line for %s:\n%s", f, o.String())
+		}
+	}
+}
+
+func TestRealBuildIsStable(t *testing.T) {
+	root := realRoot(t)
+	t.Setenv("H7_CACHE", t.TempDir())
+	out := filepath.Join(t.TempDir(), "r1.xbe")
+	run := func(extra ...string) (string, string) {
+		var o, e bytes.Buffer
+		args := append([]string{"build", "r1", "--root", root, "--dirty", "--force", "--out", out}, extra...)
+		if c := realMain(args, &o, &e); c != ExitPass {
+			t.Fatalf("exit %d\n%s\n%s", c, o.String(), e.String())
+		}
+		b, _ := os.ReadFile(out)
+		return o.String(), sha256hex(b)
+	}
+	_, a := run("--no-cache")
+	_, b := run("--no-cache")
+	if a != b {
+		t.Errorf("two builds of one tree differ: %s %s", a, b)
+	}
+}
