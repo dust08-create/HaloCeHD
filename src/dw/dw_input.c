@@ -361,7 +361,7 @@ void dwi_pad(u8 *st, u32 port)
 
 /* ---- the next-boot bundle (D:\crashes\<id>\input.bin + snap.bin) ---- */
 static void *dwi_bsrc, *dwi_bdst;
-static u32 dwi_boff, dwi_bt0, dwi_bslot;
+static u32 dwi_boff, dwi_bt0, dwi_bslot, dwi_blay;
 static char dwi_bid[16];
 static void dwi_bfail(u32 e)
 {
@@ -402,14 +402,14 @@ static void dwi_bundle(void)
         for (sl = 0; sl < 2u; sl++) {                      /* the two slot files' headers: which generation is complete */
             k = sn_path(sl);
             if (fx_open(sn_pb, k, &h, 0x80100000u, 1, 0x60, 0x80) < 0) continue;
-            at[0] = at[1] = 0;
-            if (fx_io(h, 0, pg, SN_HDR, at) && sn_hdr_ok(pg)) { sv[sl] = pg[3]; sq[sl] = 1; }
+            sq[sl] = sn_rdhdr(h, pg);                      /* 0 not finished, 1 a v1 file (header first), 2 v2 (payload first, header page last) */
+            if (sq[sl]) sv[sl] = pg[3];
             fx_close(h);
         }
         nt = DWI_L(DWI_W_NMARK); ml = 0xFFFFFFFFu;
         for (i = 0; i < nt; i++) {                         /* the newest marker whose slot is complete */
             u32 seq = DWI_L(DWI_W_MARK + DWI_MW * i);
-            for (sl = 0; sl < 2u; sl++) if (sq[sl] && sv[sl] == seq) { ml = i; dwi_bslot = sl; }
+            for (sl = 0; sl < 2u; sl++) if (sq[sl] && sv[sl] == seq) { ml = i; dwi_bslot = sl; dwi_blay = sq[sl]; }
         }
         if (ml == 0xFFFFFFFFu) { dwi_bfail(4); return; }
         dwi_b[5] = DWI_L(DWI_W_MARK + DWI_MW * ml); dwi_b[6] = dwi_bslot;
@@ -456,6 +456,12 @@ static void dwi_bundle(void)
         hg_hold++;
         at[0] = dwi_boff; at[1] = 0;
         if (!fx_io(dwi_bsrc, 0, dwi_fb, n, at)) { hg_hold--; dwi_bfail(10); return; }
+        if (dwi_blay == 2u && dwi_boff + n == SN_FILE) {   /* S17 C: the header page of a v2 file is the last 4 KB: the copy gets the crash link (this crash's id and fire count), its second hash redone */
+            u32 *hp = (u32 *)(dwi_fb + (n - SN_HDR));
+            for (k = 0; k < 4u; k++) hp[SN_V2_CID + k] = ((const u32 *)(w + DW_C_LASTID / 4u))[k];
+            ((u8 *)(hp + SN_V2_CID))[15] = 0;
+            hp[SN_V2_FIRES] = w[DW_C_FIRES / 4u]; hp[SN_V2_HASH] = sn_h2(hp);
+        }
         if (!fx_io(dwi_bdst, 1, dwi_fb, n, at)) { hg_hold--; dwi_bfail(11); return; }
         dwi_boff += n; dwi_b[2]++; dwi_b[3] = dwi_boff;
         if (dwi_boff >= SN_FILE) {

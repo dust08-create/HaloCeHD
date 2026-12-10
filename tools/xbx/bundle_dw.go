@@ -176,26 +176,35 @@ func snHash(h uint32, w []uint32) uint32 {
 	return h
 }
 
-// SnapPayload checks a snap.bin (one 4 KB header page + the 0x345000 state) and returns the payload,
-// which is a scene file.
+// SnapPayload checks a snap.bin (the 0x345000 state and one 4 KB header page) and returns the payload,
+// which is a scene file. Two layouts (dw_snap.c): v2 = payload first, header page last (S17 C, #716:
+// core_load reads a file from offset 0); v1 = header page first (older builds). The header page is
+// told apart by where the magic is: a v2 file's first word is game state.
 func SnapPayload(b []byte) ([]byte, error) {
 	if len(b) != snHdr+snSize {
 		return nil, fmt.Errorf("snap.bin is %d bytes, want %d", len(b), snHdr+snSize)
 	}
-	var w [8]uint32
-	for i := range w {
-		w[i] = binary.LittleEndian.Uint32(b[i*4:])
+	hdr, pay, v2 := b[:snHdr], b[snHdr:], false
+	if binary.LittleEndian.Uint32(b[snSize:]) == snMagic {
+		hdr, pay, v2 = b[snSize:], b[:snSize], true
 	}
-	if w[0] != snMagic || w[1] != 1 || w[2] != snDone || w[4] != snSize || w[3] == 0 {
+	var w [28]uint32
+	for i := range w {
+		w[i] = binary.LittleEndian.Uint32(hdr[i*4:])
+	}
+	if w[0] != snMagic || w[2] != snDone || w[4] != snSize || w[3] == 0 || (w[1] != 1 && w[1] != 2) || (w[1] == 2) != v2 {
 		return nil, errors.New("snap.bin: header is not a finished snapshot (magic, version, done mark or size)")
 	}
 	if w[7] != snHash(0x5A17C0DE, w[:7]) {
 		return nil, errors.New("snap.bin: header hash does not match")
 	}
-	if c := snPayloadHash(b[snHdr:]); c != w[5] {
+	if v2 && w[27] != snHash(0x7A9E5EED, w[8:27]) {
+		return nil, errors.New("snap.bin: v2 header hash (boot, map, build tag, crash link) does not match")
+	}
+	if c := snPayloadHash(pay); c != w[5] {
 		return nil, fmt.Errorf("snap.bin: payload hash %08x, header says %08x", c, w[5])
 	}
-	return b[snHdr:], nil
+	return pay, nil
 }
 
 // snPayloadHash is the running hash the console keeps while it drips a snapshot (sn_crc of
