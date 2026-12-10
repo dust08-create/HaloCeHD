@@ -84,6 +84,74 @@ static void dw_quiesce(u32 *w)
     w[DW_C_QSTAT / 4u] = q | (a & 0xFFu) << 8 | st << 16 | er << 24;
 }
 
+#ifdef TELEM
+/* ---- #684 probe (branch only, never merged): progress markers around every stock shutdown callback of the quick reboot ----
+ * The kernel (Cerbios 3.1.0 Beta, PE stamp 0x693700D7) drains the list at 0x80042308 in its HalReturnToFirmware tail and calls [node] (stdcall, node pointer) for each entry. pr_wrap replaces each node's routine by
+ * one of 8 thunks (pr_t0..7 -> pr_thk) that write the TSC into the arena before and after the real call (DWPR_C words), so a lock tells which callback it stopped in (enter set, leave 0) and a completed walk
+ * leaves every slot closed. Nothing else changes: the real routine runs, the list order is the kernel's. pr_act (poke) is the ONE variable of a run:
+ *   bit 0 unlink the nodes whose routine lies in D3D (0x18A000..0x18BFFF) instead of wrapping them, bit 1 the same for DSOUND (0x194000..0x19CFFF),
+ *   bit 2 GPU interrupt masks to 0 (PMC 0xFD000140, PFIFO 0xFD002140, PGRAPH 0xFD400140, PCRTC 0xFD600140: stores only), bit 3 hold the APU GP (0xFE83FFFC = 0),
+ *   bit 8 (0x100) take the quick reboot even after a GPU fatal (stock path: dw_gpuf would send it to the SMC reset). Cost: crash path only. SIMD: none (cold). */
+u32 pr_act;
+extern u32 pr_tt[DWPR_N];
+void pr_thk(void);
+__asm__(".text\n.balign 16\n.globl pr_thk\npr_thk:\n"                       /* stack [slot][ret][node]; the real routine gets the node again (stdcall pops it) */
+        " movl (%esp), %ecx\n pushl %ecx\n call pr_enter\n addl $4, %esp\n"
+        " pushl (%esp)\n call pr_orig\n addl $4, %esp\n"
+        " pushl 8(%esp)\n call *%eax\n"
+        " pushl (%esp)\n call pr_leave\n addl $4, %esp\n"
+        " popl %ecx\n ret $4\n"
+        ".balign 4\n.globl pr_tt\npr_tt:\n .long pr_t0, pr_t1, pr_t2, pr_t3, pr_t4, pr_t5, pr_t6, pr_t7\n"
+        ".balign 16\npr_t0: pushl $0\n jmp pr_thk\n.balign 8\npr_t1: pushl $1\n jmp pr_thk\n.balign 8\npr_t2: pushl $2\n jmp pr_thk\n.balign 8\npr_t3: pushl $3\n jmp pr_thk\n"
+        ".balign 8\npr_t4: pushl $4\n jmp pr_thk\n.balign 8\npr_t5: pushl $5\n jmp pr_thk\n.balign 8\npr_t6: pushl $6\n jmp pr_thk\n.balign 8\npr_t7: pushl $7\n jmp pr_thk\n");
+u32 __attribute__((used, cdecl)) pr_orig(u32 slot) { return ((volatile u32 *)((u8 *)dw_base + DWPR_C))[8u + slot * 4u]; }
+void __attribute__((used, cdecl)) pr_enter(u32 slot)
+{
+    volatile u32 *p = (volatile u32 *)((u8 *)dw_base + DWPR_C);
+    u32 t = rdtsc32();
+    p[3] = slot << 8 | 1u; p[7] = t; p[8u + slot * 4u + 2u] = t;
+}
+void __attribute__((used, cdecl)) pr_leave(u32 slot)
+{
+    volatile u32 *p = (volatile u32 *)((u8 *)dw_base + DWPR_C);
+    u32 t = rdtsc32();
+    p[3] = slot << 8 | 2u; p[7] = t; p[8u + slot * 4u + 3u] = t;
+}
+static void pr_wrap(u32 *w)
+{
+    volatile u32 *p = w + DWPR_C / 4u;
+    const u8 *kb = (const u8 *)0x80010000u;
+    u32 n, e, nd, cb, cut = 0, act = pr_act;
+    for (n = 0; n < 0x20u; n++) p[n] = 0;
+    p[1] = act; p[6] = rdtsc32();
+    if (*(const u32 *)(kb + *(const u32 *)(kb + 0x3C) + 8u) != 0x693700D7u) return;   /* another kernel: its list head is elsewhere */
+    p[5] = 1u;
+    p[0] = 0x31305250u;                                                                  /* 'PR01' */
+    e = *(volatile u32 *)0x80042308u;
+    for (n = 0; e != 0x80042308u && n < DWPR_N + cut + 8u; ) {
+        u32 nx;
+        nd = e - 8u;
+        if ((e & 3u) || !dw_pgok(e) || !dw_pgok(nd) || !dw_pgok(cb = *(volatile u32 *)nd) || !dw_pgok(nx = *(volatile u32 *)e)) { p[4] |= 0x80000000u; break; }
+        if (((act & 1u) && cb - 0x18A000u < 0x2000u) || ((act & 2u) && cb - 0x194000u < 0x9000u)) {
+            u32 pv = *(volatile u32 *)(e + 4u);
+            if (!dw_pgok(pv)) { p[4] |= 0x80000000u; break; }
+            ((void (HG_KS *)(u32, u32))kx_export(47))(nd, 0);                          /* the kernel's own unlink at IRQL 2 (HalRegisterShutdownNotification(node, FALSE)) */
+            cut++; p[4] |= 1u << ((cb - 0x18A000u < 0x2000u) ? 0 : 1);
+            if (*(volatile u32 *)pv == e) { p[4] |= 0x40000000u; break; }              /* it stayed linked: leave the rest to the kernel */
+            e = nx;
+            continue;
+        }
+        if (n >= DWPR_N) { p[4] |= 0x20000000u; break; }
+        p[8u + n * 4u] = cb; p[8u + n * 4u + 1u] = nd;
+        *(volatile u32 *)nd = pr_tt[n];                                                /* the kernel calls the thunk, which calls cb */
+        n++; e = nx;
+    }
+    p[2] = n;
+    if (act & 4u) { *(volatile u32 *)0xFD000140u = 0; *(volatile u32 *)0xFD002140u = 0; *(volatile u32 *)0xFD400140u = 0; *(volatile u32 *)0xFD600140u = 0; }
+    if (act & 8u) *(volatile u32 *)0xFE83FFFCu = 0;
+}
+#endif
+
 static void __attribute__((noreturn)) dw_leave(u32 *w, u32 allow_kexec)
 {
     if (dw_hs_ok) dw_hs(w);                                  /* S4: the page hash + stash of the dump, before the quiesce (the disk is idled last, nearest to the reset) */
@@ -93,8 +161,9 @@ static void __attribute__((noreturn)) dw_leave(u32 *w, u32 allow_kexec)
     if (dw_isdf) { dw_isdf = 0; dw_df_tr(); }                /* a double fault: TR back on the interrupted task before the restart (#671) */
 #ifdef TELEM
     /* #726: after a GPU fatal HalReturnToFirmware(2) runs D3D's shutdown notification (0x18B498): its drain waits on PFIFO/PGRAPH idle with the FIFO off and the error never acked, and re-enters the int3 at 0x18A760 (the kernel's own bugcheck, our hook is already out): a silent console. Straight to the SMC reset. */
-    if (allow_kexec && !dw_gpuf && telem_autorecover && tl_self_ldp && telem_kexec_addr && w[DW_C_STREAK / 4u] < DW_STREAK_MAX) {
+    if (allow_kexec && (!dw_gpuf || (pr_act & 0x100u)) && telem_autorecover && tl_self_ldp && telem_kexec_addr && w[DW_C_STREAK / 4u] < DW_STREAK_MAX) {
         w[DW_C_STAGE / 4u] = DW_STG_KEXEC; w[DW_C_HS_RESET / 4u] = 1u;
+        pr_wrap(w);                                          /* #684 probe: markers around every shutdown callback (and the one variable of the run, pr_act) */
         *(u8 **)kx_export(164) = tl_self_ldp;                /* LaunchDataPage: our own xbe (prepared at Present 60, telem.c tl_self_prep) */
         telem_relaunches++;
         __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(telem_kexec_addr) : "memory");   /* asm telem_kexec: unhooks, HalReturnToFirmware(2) */
@@ -282,6 +351,8 @@ static void __attribute__((noinline, noreturn)) dw_drill_dispatch(void) { ((u8 (
 static void __attribute__((noinline, noreturn)) dw_drill_held(void) { fx_busy = 1; for (;;) __asm__ volatile("" ::: "memory"); }
 /* drill 10 (#726): D3D's PGRAPH error state without a real error: DISPATCH_LEVEL, PGRAPH FIFO access off (NV2A 0x400720 = 0, what q_d3d_service_pgraph does first and the int3 path never undoes), then the stock int3 at 0x18A760 */
 static void __attribute__((noinline, noreturn)) dw_drill_gpu(void) { ((u8 (__attribute__((fastcall)) *)(u8))*(u32 *)0x1D66B8)(2); *(volatile u32 *)0xFD400720u = 0; __asm__ volatile("jmp *%0" :: "r"(0x18A760u) : "memory"); for (;;) ; }
+/* #684 probe 7: the GPU stalled: PMC_ENABLE (0xFD000200) cleared (a store, no read), then the ordinary kernel stop */
+static void __attribute__((noinline)) dw_drill_gstall(void) { *(volatile u32 *)0xFD000200u = 0; dw_drill_kbc(); }
 static void __attribute__((noinline, noreturn)) dw_drill_df(void) { __asm__ volatile("cli; movl $0x10, %%esp; int3" ::: "memory"); for (;;) ; }
 u32 dw_halt_addr;                                    /* asm install_cold_boot_handler: halt_spin (the spin that replaced the reset tails' hlt, #675) */
 static void __attribute__((noinline, noreturn)) dw_drill_halt(void) { __asm__ volatile("jmp *%0" :: "r"(dw_halt_addr) : "memory"); for (;;) ; }   /* drill 9: in halt_spin with interrupts as they are (on: xbx poke works, and the watchdog also ends it); the real tails have IF off, where only a CPU-independent writer (the EP, S5) can poke halt_cell */
@@ -312,6 +383,7 @@ void dw_tick(void)
     case DW_D_HELD: dw_drill_held();
     case DW_D_DF: dw_drill_df();
     case DW_D_GPU: dw_drill_gpu();
+    case DWPR_D_GSTALL: dw_drill_gstall(); break;
     case DW_D_HALT: if (dw_halt_addr) dw_drill_halt(); break;
     default: break;
     }

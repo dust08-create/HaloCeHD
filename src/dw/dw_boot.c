@@ -129,6 +129,11 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
     }
     d = dw_ph(d, "\nboot=", r->boot); d = dw_ph(d, " fires=", r->fires); d = dw_ph(d, " streak=", r->streak); d = dw_ph(d, " survived=", w[DW_C_SURVIVED / 4u]);
     d = dw_ph(d, " dropped=", w[DW_C_DROPPED / 4u]); d = dw_ph(d, " rfail=", w[DW_C_RFAIL / 4u]); d = dw_ph(d, " stage=", w[DW_C_STAGE / 4u]); d = dw_ph(d, " fire_ms=", w[DW_C_FIRE_MS / 4u]);
+    if (w[DWPR_C / 4u] == 0x31305250u) {                                                   /* #684 probe: the shutdown callbacks of the last quick reboot (dw_fire.c pr_wrap) */
+        const u32 *p = w + DWPR_C / 4u; u32 k;
+        d = dw_ph(d, "\npr act=", p[1]); d = dw_ph(d, " nodes=", p[2]); d = dw_ph(d, " last=", p[3]); d = dw_ph(d, " cut=", p[4]); d = dw_ph(d, " t_wrap=", p[6]); d = dw_ph(d, " t_last=", p[7]);
+        for (k = 0; k < DWPR_N && k < p[2]; k++) { d = dw_ps(d, "\n pr"); d = dw_pn(d, k); d = dw_ph(d, " cb=", p[8u + 4u * k]); d = dw_ph(d, " enter=", p[10u + 4u * k] ? p[10u + 4u * k] - p[6] : 0); d = dw_ph(d, " leave=", p[11u + 4u * k] ? p[11u + 4u * k] - p[6] : 0); }
+    }
     d = dw_ph(d, "\nquiesce=", w[DW_C_QSTAT / 4u]); d = dw_ph(d, " idle_cyc=", w[DW_C_QIDLE / 4u]); d = dw_ph(d, " flush_cyc=", w[DW_C_QFLUSH / 4u]); d = dw_ph(d, " sel=", w[DW_C_QSEL / 4u]);
     d = dw_ph(d, "\nhg beat=", r->hg[0]); d = dw_ph(d, " idle_s=", r->hg[1]); d = dw_ph(d, " limit_s=", r->hg[2]); d = dw_ph(d, " hold=", r->hg[3]); d = dw_ph(d, " fx_busy=", r->hg[4]);
     d = dw_ph(d, " ints=", r->hg[5]); d = dw_ph(d, " fired=", r->hg[6]); d = dw_ph(d, " mode=", r->hg[7]); d = dw_ph(d, " stage=", r->hg[8]); d = dw_ph(d, " seq=", r->hg[9]);

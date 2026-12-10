@@ -139,7 +139,9 @@
 #define DW_C_HOLD_DUMP  0x360u           /* S9 (#678): 1 = `xbx recover dump` asked for a complete dump: the next boot runs this crash's dump in early mode whatever ini dwdump= says (cleared by dw_dump_arm) */
 #define DW_C_HOLD_RES   0x364u           /* S9: how the last hold ended (DW_H_*), kept across the relaunch */
 #define DW_C_HOLD_MS    0x368u           /* S9: ms the last hold lasted */
-#define DW_C_RS_FIRE    0x340u           /* S17 C (#716): DW_C_FIRES of the crash the last resume was taken from (0 = none yet): one resume per crash */
+#define DWPR_C          0x380u          /* #684 probe (never merged): the shutdown-callback progress of the last quick reboot (dw_fire.c pr_wrap): [0] magic 'PR01', [1] pr_act, [2] nodes seen, [3] last event (slot << 8 | 1 enter, | 2 leave), [4] nodes unlinked (mask), [5] kernel ok, [6] tsc at the wrap, [7] tsc at the last event, then 8 slots x 4 words from +0x20: orig routine, node, tsc enter, tsc leave (0x380..0x41F) */
+#define DWPR_N          8u
+#define DW_C_RS_FIRE    0x340u          /* S17 C (#716): DW_C_FIRES of the crash the last resume was taken from (0 = none yet): one resume per crash */
 #define DW_C_RS_BOOT    0x344u           /* DW_C_BOOTSEQ of that resume boot */
 #define DW_C_RS_T0      0x348u           /* KeTickCount when that boot committed to the resume (the 120 s of stable play are counted from here) */
 #define DW_C_RS_STABLE  0x34Cu           /* 1 = that boot ran 120 s of stable play (recovered): a later crash may be resumed again; 0 = a crash before that boots normally */
@@ -352,7 +354,8 @@ extern u32 dw_drill;                                      /* poke: a drill class
 #define DW_D_WRITE      7u               /* KeBugCheckEx at the first frame that sees the drive's bus-master DMA active (poke before an `xbx put`: S3 #672 drill) */
 #define DW_D_DVDSEL     8u               /* S3 #672: select the DVD (slave, 0xB0) on the IDE channel, then KeBugCheckEx: proves the quiesce re-selects the HDD */
 #define DW_D_GPU        10u              /* #726: DISPATCH_LEVEL, PGRAPH FIFO off, jmp the stock int3 0x18A760 (D3D's PGRAPH-error fatal): must come back by the SMC reset */
-#define DW_D_HALT       9u               /* #675: jmp halt_spin (the spin that replaced the reset tails' hlt), IF on: `xbx poke halt_cell=u32:1` ends it with the SMC reset */
+#define DWPR_D_GSTALL   11u             /* #684 probe: PMC_ENABLE (NV2A 0xFD000200) cleared, then KeBugCheckEx(0x290): a quick reboot after a GPU stall */
+#define DW_D_HALT       9u              /* #675: jmp halt_spin (the spin that replaced the reset tails' hlt), IF on: `xbx poke halt_cell=u32:1` ends it with the SMC reset */
 /* S13 (#682, dw_input.c): the controller input log and the dev replay */
 void dwi_pad(u8 *state, u32 port);                        /* the XInputGetState hook: record the pad the game saw (port 0); in replay overwrite it */
 void dwi_frame(void);                                     /* dw_frame, before dw_snap_tick: the state sample of the frame that just ran */
