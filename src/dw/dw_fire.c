@@ -214,6 +214,58 @@ void dw_hang(u32 lim)
     dw_fire(DW_CAUSE_HANG, p, c);
 }
 
+/* ---- S9 (#678): the crash hold of the dev shell ----
+ * dw_exc (the exception filter, the only Tier A detector) calls dw_hold after dw_seal and hg_crashed, on the game thread's own stack with interrupts as the faulting code had them (IF on). The game
+ * thread then spins in a bounded loop; the clock interrupt, the scheduler and XNet's receive DPC keep running, so the xl driver answers `xbx peek` / `poke` / `recover` against the live,
+ * frozen-in-place game state (the other game threads keep running: the held thread's own frame state does not move). Tier A = IF on, IRQL 0, no mod file call in flight (fx_busy), the
+ * relaunch available (autorecover, launch page, the streak below DW_STREAK_MAX). Anything else (and a build without TELEM) goes straight to dw_leave_sealed.
+ * SAFETY: the hold ALWAYS ends by itself. Two clocks, either one ends it: KeTickCount (ms, the clock ISR) after dw_hold_s seconds (at most DW_HOLD_MAX), and a TSC backstop of
+ * dw_hold_s x 2e9 cycles (about 1.4 x the limit on the 1.4 GHz console, 2.7 x on a 733 MHz one) for a dead clock ISR. No kernel wait, no lock, no allocation. The hang watchdog (hg_limit)
+ * is parked during the hold (it would see no Present and reset the console) and put back before the way out. Off by default (ini dwhold=, poke dw_hold_s): a normal crash path is unchanged.
+ * The way out is the ordinary one: dw_leave_sealed hashes the (still hot) pages, quiesces the disk and quick-reboots into our own xbe. `resume` = that; `dump` = that plus a complete early-mode
+ * dump at the next boot (DW_C_HOLD_DUMP); the deadline = that. SIMD: none (cold path, a polling loop). */
+#ifdef TELEM
+u32 dw_hold_s;
+struct { u32 st, cmd, lim, left, n, eip, cause, why; } dw_hold_w;   /* st DW_H_*, cmd (PC writes: 1 resume, 2 dump + resume), lim seconds, left seconds, holds entered, the crash eip, the cause, why a hold was refused */
+void dw_hold(void)
+{
+    u32 *w = (u32 *)dw_base, fl, lim, t0, el, ts, ts0, cmd, sv;
+    const struct dw_rec *r = (const struct dw_rec *)((u8 *)dw_base + DW_OFF_RECORD + DW_REC_HDR);
+    u64 acc, cap;
+    if (!dw_hold_s || !dw_base) return;
+    __asm__ volatile("pushfl; popl %0" : "=r"(fl));
+    dw_hold_w.cause = r->cause; dw_hold_w.eip = r->regs[7]; dw_hold_w.cmd = 0; dw_hold_w.why = 0;
+    if (!(fl & 0x200u)) dw_hold_w.why = 1;                                           /* interrupts off: the clock and the DPC cannot run */
+    else if (((u8 (*)(void))kx_export(103))()) dw_hold_w.why = 2;                    /* IRQL above PASSIVE */
+    else if (fx_busy) dw_hold_w.why = 3;                                             /* a mod file call is in flight (not Tier A) */
+    else if (!(telem_autorecover && tl_self_ldp && telem_kexec_addr)) dw_hold_w.why = 4;   /* nothing to relaunch into */
+    else if (w[DW_C_STREAK / 4u] >= DW_STREAK_MAX) dw_hold_w.why = 5;                /* the quick reboot is out of budget: straight to the SMC reset */
+    if (dw_hold_w.why) { dw_hold_w.st = DW_H_REFUSED; return; }
+    lim = dw_hold_s > DW_HOLD_MAX ? DW_HOLD_MAX : dw_hold_s;
+    cap = (u64)lim * 2000000000u;
+    dw_hold_w.lim = lim; dw_hold_w.left = lim; dw_hold_w.n++;
+    sv = hg_limit; hg_limit = 0;                                                     /* the heartbeat watchdog: parked (it restarts below) */
+    dw_hold_w.st = DW_H_HOLD;
+    w[DW_C_STAGE / 4u] = DW_STG_HOLD;
+    t0 = *(volatile u32 *)kx_export(156); ts0 = rdtsc32(); acc = 0; cmd = 0;
+    for (;;) {
+        ts = rdtsc32(); acc += (u32)(ts - ts0); ts0 = ts;                           /* (each pass is far below the 2^32 cycle wrap) */
+        el = *(volatile u32 *)kx_export(156) - t0;
+        dw_hold_w.left = el >= lim * 1000u ? 0u : lim - el / 1000u;
+        cmd = dw_hold_w.cmd;
+        if (cmd == 1u || cmd == 2u) break;
+        dw_hold_w.cmd = 0;                                                           /* any other value: not a command */
+        if (el >= lim * 1000u || acc >= cap) { cmd = 0; break; }
+        __asm__ volatile("rep; nop" ::: "memory");
+    }
+    dw_hold_w.st = cmd == 2u ? DW_H_DUMP : cmd == 1u ? DW_H_RESUME : DW_H_TIMEOUT;
+    if (cmd == 2u) w[DW_C_HOLD_DUMP / 4u] = 1u;
+    w[DW_C_HOLD_RES / 4u] = dw_hold_w.st; w[DW_C_HOLD_MS / 4u] = *(volatile u32 *)kx_export(156) - t0;
+    hg_idle = 0; hg_limit = sv;                                                      /* the watchdog guards the way out again, from a fresh count */
+    w[DW_C_STAGE / 4u] = DW_STG_SEALED;
+}
+#endif
+
 /* ---- the drills (hardware proof of each class, telem set only: the pokes live there) ----
  * `xbx poke dw_drill=u32:N` fires class N at the next governed frame; the ini keys dwd=N, dwd_at=F fire it once at Present F of that boot (an ini drill runs once per spec: the spec is kept
  * in DW_C_DRILL, so the recovery boot does not fire it again). Every drill is its own noinline function, so the report's site names it. */
