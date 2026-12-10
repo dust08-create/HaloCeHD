@@ -141,7 +141,7 @@
 #define DW_STASH_MAX    783u             /* pages the stash area holds */
 #define DW_STASH_MAGIC  0x48534D44u      /* 'D' 'M' 'S' 'H' */
 #define DW_PT_MAGIC     0x54504D44u      /* 'D' 'M' 'P' 'T' */
-#define DW_PT_MAXPT     73u              /* page tables the copy area holds */
+#define DW_PT_MAXPT     73u
 #define DW_HF_STASH_FULL 1u              /* DW_C_HS_FLAGS: the stash filled up */
 #define DW_HF_PT_FULL   2u               /* more than DW_PT_MAXPT page tables */
 #define DW_HF_SSE       4u               /* the hash ran as SSE (else the scalar twin) */
@@ -304,7 +304,6 @@ extern u32 dw_drill;                                      /* poke: a drill class
 #define DW_D_DF         6u               /* cli, ESP = 0x10, int3: a double fault (IDT[8]); needs the owner's GO */
 #define DW_D_WRITE      7u               /* KeBugCheckEx at the first frame that sees the drive's bus-master DMA active (poke before an `xbx put`: S3 #672 drill) */
 #define DW_D_DVDSEL     8u               /* S3 #672: select the DVD (slave, 0xB0) on the IDE channel, then KeBugCheckEx: proves the quiesce re-selects the HDD */
-#define DW_D_HALT       9u               /* #675: jmp halt_spin (the spin that replaced the reset tails' hlt), IF on: `xbx poke halt_cell=u32:1` ends it with the SMC reset */
 /* S13 (#682, dw_input.c): the controller input log and the dev replay */
 void dwi_pad(u8 *state, u32 port);                        /* the XInputGetState hook: record the pad the game saw (port 0); in replay overwrite it */
 void dwi_frame(void);                                     /* dw_frame, before dw_snap_tick: the state sample of the frame that just ran */

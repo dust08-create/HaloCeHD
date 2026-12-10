@@ -266,7 +266,6 @@ install_cold_boot_handler:
     mov     ax, [edi + 4]
     mov     [g_hrtf_orig + 4], ax
 .saved:
-    mov     dword [OCC_dw_halt_addr], halt_spin   ; #675: drill 9 (dw_fire.c) jumps here
 %endif
     pushfd
     cli
@@ -424,12 +423,8 @@ cold_boot_handler:
     mov     al, 0x0E
     out     dx, al
     cli
-%ifdef HANGG
-    jmp     halt_spin                         ; #675: never hlt (only an external reset wakes a halted CPU): spin on halt_cell
-%else
     hlt
     jmp     $ - 2
-%endif
 .reset:
     jmp     smc_reset_polled                  ; b40d: a fatal context resets through the SMC by POLLED SMBus
 
@@ -479,20 +474,8 @@ smc_reset_polled:
     mov     dx, 0xCF9
     mov     al, 0x0E
     out     dx, al
-%ifdef HANGG
-    jmp     halt_spin                         ; #675: no hlt (see the ordinary reboot tail)
-
-halt_cell: dd 0                               ; #675: EP-writable (xbx poke halt_cell=u32:1): ends halt_spin, which then retries the SMC reset
-halt_spin:
-    pause
-    cmp     dword [halt_cell], 0
-    je      halt_spin
-    mov     dword [halt_cell], 0
-    jmp     smc_reset_polled
-%else
 .h: hlt
     jmp     .h
-%endif
 
 ; JMP widget_scale_entry at HOOK_WIDGET (0x5D8D0), the call to
 ; widget_render_all in the frame: UI widgets get drawn in a 640x480

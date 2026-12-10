@@ -47,11 +47,11 @@ static u32 dw_cb_dir(const u8 *e, void *ctx)
 }
 static char dw_fl[8][96];
 static u8 dw_fd[8];
-static u32 dw_nfl;
+static u32 dw_nfl, dw_long;
 static u32 dw_cb_file(const u8 *e, void *ctx)
 {
     const char *nm = FXE_NAME(e); u32 nl = FXE_NLEN(e), k; (void)ctx;
-    if (nl >= 96u) return 0;                                                          /* a name the path buffer cannot hold: not deletable here */
+    if (nl >= 96u) { dw_long = 1; return 0; }                                                          /* a name the path buffer cannot hold: not deletable here */
     if (dw_nfl < 8u) { for (k = 0; k < nl; k++) dw_fl[dw_nfl][k] = nm[k]; dw_fl[dw_nfl][nl] = 0; dw_fd[dw_nfl] = (FXE_ATTR(e) & 0x10u) != 0; dw_nfl++; }
     return 0;
 }
@@ -59,7 +59,7 @@ static u32 dw_rmdir(const char *name)                       /* delete a crash fo
 {
     u32 n, i, pass, ok;
     for (pass = 0; pass < 64u; pass++) {
-        dw_nfl = 0; n = dw_path(dw_pa, name, 0);
+        dw_nfl = 0; dw_long = 0; n = dw_path(dw_pa, name, 0);
         if (fx_each(dw_pa, n, dw_cb_file, 0, 8u) == 0xFFFFFFFFu || !dw_nfl) break;
         for (i = 0, ok = 0; i < dw_nfl; i++) { n = dw_path(dw_pa, name, dw_fl[i]); if (!fx_rm(dw_pa, n, dw_fd[i])) ok++; }
         if (!ok) return 1;                                                                              /* no entry of this pass went: more passes would find the same ones */
