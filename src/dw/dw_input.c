@@ -558,7 +558,6 @@ static void dwi_frame_(void)
 void dwi_frame(void)
 {
     u32 s = dwi_rec != 0, t;
-    if (dwi_pres == 0u && dwi_rp_gate == 0u) __asm__ volatile("xorl %%eax, %%eax\n\tmovl %%eax, %%dr7" ::: "eax", "memory");   /* a debug register of an earlier image survives a quick reboot: off */
     t = rdtsc32();
     dwi_frame_();
     dwi_acc(3u, s, rdtsc32() - t);

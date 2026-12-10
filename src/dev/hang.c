@@ -170,6 +170,7 @@ void hg_boot(const u32 *bc, const char *tag, u32 reset)
     if (hg_booted) return;
     {   volatile u32 *n = (volatile u32 *)0xFEF00000u;
         hg_bm[0] = n[0x94 / 4]; hg_bm[1] = n[0x98 / 4]; hg_bm[2] = n[0x84 / 4]; hg_bm[3] = n[0x88 / 4]; hg_bm[4] = *(volatile u32 *)0xFE802000u; }
+    __asm__ volatile("xorl %%eax, %%eax\n\tmovl %%eax, %%dr7" ::: "eax", "memory");   /* #705: a dwi_cmd 6 watchpoint (DR7) survives a quick reboot; off at the first dev code of the boot, before any #DB can reach the stock gate */
     hg_bcp = bc;
     hg_booted = 1; hg_reset = reset; bg_tag = tag; bg_t0 = bg_tick();
     hg_limit = HG_BOOT_S; hg_early_ph = 1;
