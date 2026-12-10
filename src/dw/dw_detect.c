@@ -16,8 +16,6 @@
 #pragma GCC optimize("Os")
 u32 dw_kbc_state, dw_exc_n, dw_fatal_n, dw_planned;
 u32 dw_df_site_on = 1;                                      /* poke: 0 = a double fault records no site (bisect switch of #671), 2 = the site read faults on purpose (#675 drill) */
-static u32 dw_kfn[2];                                       /* the patched export addresses (0 = not patched) */
-static u8 dw_korig[2][6];                                   /* their original first 6 bytes */
 
 /* the stops: [esp] = the caller's return address, then the arguments (retail layout, stdcall). A stop never returns: dw_kbc_c ends in dw_fire's reboot; if it ever does return,
  * the SMC reset. The jump target of the patch is one of the two entries below (interrupts off, DF clear). */
@@ -132,17 +130,6 @@ void __attribute__((used, noreturn)) dw_kbc_c(const u32 *sp, u32 which, u32 fl)
     for (;;) __asm__ volatile("cli; wbinvd; jmp *hg_reset");
 }
 
-static void dw_patch(u32 i, u32 fn, u32 target)             /* push target; ret over the export's first 6 bytes (CR0.WP off around the stores) */
-{
-    u8 *f = (u8 *)fn; u32 j, cr0, fl;
-    if (f[0] == 0x68u) { dw_kbc_state |= 4u; return; }      /* a push / ret is already there (a stale hook of an image that did not unhook): leave it, say so in the report */
-    for (j = 0; j < 6u; j++) dw_korig[i][j] = f[j];
-    __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
-    __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-    f[1] = (u8)target; f[2] = (u8)(target >> 8); f[3] = (u8)(target >> 16); f[4] = (u8)(target >> 24); f[5] = 0xC3u; f[0] = 0x68u;
-    __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
-    dw_kfn[i] = fn; dw_kbc_state |= 1u << i;
-}
 u32 dw_gdtdbg[10];                                          /* #671 bisect: [0] GDT base, [1] limit, [2] TR, [3..4] TR's descriptor, [5] IDT[8] selector, [6..7] that descriptor, [8] IDT base, [9] boot-time CR0 */
 static void dw_gdt_probe(void)
 {
@@ -162,21 +149,14 @@ static void dw_gdt_probe(void)
 }
 void dw_detect_arm(void)
 {
-    u32 ex = (u32)kx_export(96), bc = (u32)kx_export(95);
     dw_gdt_probe();                                         /* (the state as the boot found it) */
     dw_tr_heal();
-    if (ex == 0x80010000u || bc == 0x80010000u || !hg_reset) { dw_kbc_state |= 8u; return; }   /* an export is absent, or no reset address: keep the stock halt rather than patch half */
-    dw_patch(0, ex, (u32)dw_kbc_ex_entry);
-    dw_patch(1, bc, (u32)dw_kbc_entry);
+    dw_kp_arm(hg_reset != 0);                               /* #683 (S14, dw_kpatch.c): every kernel patch behind its signature (P1 / P2 hlt -> nop, P3 the two bugcheck entries, P4 verified); no reset address = no stop entries (never half armed) */
+    if (!hg_reset) dw_kbc_state |= 8u;
 }
-void dw_unhook(void)                                        /* the original bytes back (asm telem_kexec via telem_kbc_unhook, hang.c bg_launch) */
+void dw_unhook(void)                                        /* the kernel's original bytes back (asm telem_kexec via telem_kbc_unhook, hang.c bg_launch): dw_kpatch.c, with the hash check */
 {
-    u32 i, j, cr0, fl;
-    if (!dw_kfn[0] && !dw_kfn[1]) return;
-    __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
-    __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-    for (i = 0; i < 2u; i++) if (dw_kfn[i]) { u8 *f = (u8 *)dw_kfn[i]; for (j = 0; j < 6u; j++) f[j] = dw_korig[i][j]; dw_kfn[i] = 0; }
-    __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+    dw_kp_restore();
 }
 
 /* asm crash_filter and the #UD gate (through crash_filter), cdecl, game thread, interrupts as the faulting code had them. The record is sealed first (dw_seal), then the boot guard's crash mark
@@ -205,9 +185,10 @@ u32 dw_hrtf_trap(const u32 *sp, u32 eflags)
 #ifdef TELEM
         dk_restore();                                       /* #258: the disk simulation's hook out before an ordinary reboot (disk_sim.c, through telem.c) */
 #endif
+        dw_kp_restore();                                    /* #683: leaving through the dashboard / another title: the kernel's bytes back before the cold reset (the hash check lands in the arena) */
         return 0;
     }
-    if (dw_planned) return 1;                               /* an intended reboot (PC cmd 5, hg_planned ran): the reset at once, no record */
+    if (dw_planned) { dw_kp_restore(); return 1; }                             /* an intended reboot (PC cmd 5, hg_planned ran): the reset at once, no record */
     dw_fatal_n++;
     dw_fl0 = eflags;
     for (i = 0; i < 8u; i++) p[i] = 0;
