@@ -22,7 +22,7 @@ var surfaceGroups = []helpGroup{
 	{"files and deploy", []string{"ls", "get", "put", "rm", "df", "hash", "deploy", "launch", "reboot", "good show", "good set"}},
 	{"input and pictures", []string{"press", "pad", "shot", "step", "queue"}},
 	{"scenes and maps", []string{"scene ls", "scene load", "scene save", "map", "menu"}},
-	{"scripts", []string{"run", "replay"}},
+	{"scripts and bundles", []string{"run", "replay", "bundle ls", "bundle pull", "bundle replay"}},
 	{"crash and telemetry", []string{"crash ls", "crash pull", "crash decode", "telem ls", "telem pull", "telem tail"}},
 	{"outputs and cleanup", []string{"gc", "keep"}},
 	{"mcp", []string{"mcp"}},
