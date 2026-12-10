@@ -28,8 +28,11 @@
 #define DWR_DEF 1u
 #endif
 #define DWR_PAD0      0x276A5Cu                  /* gamepad_state: 4 pads, stride 0x28; +0x18 digital ticks (byte i = button i, 4 = START, 5 = BACK, as the XInput bit order) */
+#define DWR_HOLD_MS   120000u                    /* the paused hold ends by itself after this (no pad connected: the game must not stay held forever) */
 #define DWR_NSTATE    0u
 #define DWR_REASON    1u
+#define DWR_TRY       0x7E7E7E7Eu                /* DW_C_RS_LAST while a pick is running */
+#define DWR_STR_TRY   102u
 #define DWR_STR_NOMEM 101u
 #define DWR_STR_HDR   100u
 u32 dwr_r[16];
@@ -62,6 +65,10 @@ static void rs_note(u8 *e)                              /* rs_tx .. e = one line
     }
     hg_hold--;
 }
+/* Halo's own pause (0xD04E0) and unpause (0xD0B20): game_time_update 0xFA920 gates on byte +1 (active), +2 is the paused flag. Same here, so the game time really stops. */
+static u32 rs_held;
+static void rs_hold(u8 *g) { if (!g[2]) { if (*g) g[1] = 0; g[2] = 1; } rs_held = 1; }
+static void rs_release(u8 *g) { if (rs_held) { if (*g) g[1] = 1; g[2] = 0; rs_held = 0; } }
 static u8 *rs_begin(const char *s) { return dw_ps((u8 *)rs_tx, s); }
 static u8 *rs_kv(u8 *d, const char *k, u32 v) { d = dw_ps(d, k); return dw_pn(d, v); }
 
@@ -80,9 +87,16 @@ void dw_rs_boot(const u8 *ini)
     rs_mode = on;
     if (!on || !dw_base) { dwr_r[DWR_NSTATE] = 1; return; }
     dwrs_force = on >= 2u;
+    if (w[DW_C_RS_LAST / 4u] == DWR_TRY) {                         /* the last boot died inside the pick (before it could write its reason): refuse once, never the same pick twice */
+        w[DW_C_RS_LAST / 4u] = DWR_STR_TRY; dwr_r[DWR_NSTATE] = 2; dwr_r[DWR_REASON] = DWR_STR_TRY; dwr_r[5] = rs_ms();
+        d = rs_begin("resume: normal boot, the previous boot died inside the snapshot pick"); rs_note(d);
+        return;
+    }
+    w[DW_C_RS_LAST / 4u] = DWR_TRY;                                /* try-marker; dw_rs_pick overwrites it with its reason when it returns */
     r = dw_rs_pick(1u);
     dwr_r[5] = rs_ms(); dwr_r[11] = dwrs_r[2];
-    if (!r) {                                                      /* the payload's own header: the build string the stock validate compares (+0x104 against 0x1F7230) */
+    if (!r) w[DW_C_RS_LAST / 4u] = DWR_TRY;                        /* (the marker stays up through the header read below) */
+    if (!r) {                                                     /* the payload's own header: the build string the stock validate compares (+0x104 against 0x1F7230) */
         void *h; static u8 *hb;
         if (!hb) { u32 a = (u32)dv_pool_alloc(0x1000u + 4096u); if (a) hb = (u8 *)((a + 4095u) & ~4095u); }
         r = DWR_STR_NOMEM;
@@ -100,6 +114,7 @@ void dw_rs_boot(const u8 *ini)
         }
     }
     dwr_r[DWR_REASON] = r;
+    w[DW_C_RS_LAST / 4u] = r;
     d = rs_begin("resume: ");
     if (r) {
         dwr_r[DWR_NSTATE] = 2;
@@ -165,7 +180,7 @@ void dw_rs_loaded(void)
         dw_nstate = 1;                                             /* the crash notice goes up as for a normal recovered boot */
         return;
     }
-    g[2] = 1;                                                      /* paused: the game time does not run until START */
+    rs_hold(g);                                                    /* paused: the game time does not run until START */
     dwr_r[DWR_NSTATE] = 5; rs_up = 0;
     d = dw_ps(d, "snapshot restored, paused until START"); d = rs_kv(d, " game_ticks=", ticks); d = rs_kv(d, " load_ms=", dwr_r[7] - dwr_r[6]);
     d = rs_kv(d, " hook_to_loaded_ms=", dwr_r[7] - dwr_r[4]); d = rs_kv(d, " boot_to_loaded_ms=", dwr_r[7] - dwr_r[3]); d = rs_kv(d, " presents=", hg_beat);
@@ -188,15 +203,21 @@ void dw_rs_tick(void)
 {
     u32 *const w = (u32 *)dw_base; u32 st = dwr_r[DWR_NSTATE], k, down = 0;
     u8 *const g = *(u8 *const *)0x2F8CA0;
+    if (rs_took == 1u && !*(volatile u8 *)0x2E36B6 && !*(volatile u8 *)0x2E36B7) {  /* (0x2E36B7 becomes 0x2E36B6 at the end of q_initialize_game_state, after the map load's own frames) */            /* the core_load request is gone and the resume load never took the name: expire the swap, a later scene / checkpoint load is stock */
+        u8 *d;
+        rs_took = 0; dwr_r[DWR_NSTATE] = 7; dw_nstate = 1;
+        d = rs_begin("resume: core_load was never served, swap dropped"); rs_note(d);
+    }
+    if (rs_held && st != 5u && g) rs_release(g);                   /* the state left "paused" by any path (a test poke of dwr_r[0], a failure): the game is never left held */
     if (st == 5u && g) {
-        g[2] = 1;                                                  /* held: nothing else may run the game time before START */
+        if (!rs_held || !g[2]) rs_hold(g);                         /* held: nothing else may run the game time before START */
         if (!dwr_r[10]) dwr_r[10] = rs_ms();
         rs_text("CRASH RECOVERED - PRESS START ", rs_id[0] ? rs_id : 0, 1500u);
         for (k = 0; k < 4u; k++) if (*(volatile u8 *)(DWR_PAD0 + 0x28u * k + 0x18u + 4u)) down = 1;
         if (!down) rs_up = 1;
-        else if (rs_up) {                                          /* START pressed after it was seen released */
+        if ((down && rs_up) || rs_ms() - dwr_r[7] > DWR_HOLD_MS) {      /* START pressed after it was seen released; or no pad ever came: the hold ends after DWR_HOLD_MS */
             u8 *d;
-            g[2] = 0; dwr_r[DWR_NSTATE] = 6; dwr_r[9] = rs_ms();
+            rs_release(g); dwr_r[DWR_NSTATE] = 6; dwr_r[9] = rs_ms();
             rs_text("", 0, 0u);                                    /* the paused text goes out; the standard notice follows */
             if (rs_crash_boot()) { const struct dw_rec *r = (const struct dw_rec *)((const u8 *)w + DW_OFF_RECORD + DW_REC_HDR); dw_notice_arm(rs_id, r->cause); }
             d = rs_begin("resume: START pressed, running"); d = rs_kv(d, " ms_since_loaded=", dwr_r[9] - dwr_r[7]); rs_note(d);

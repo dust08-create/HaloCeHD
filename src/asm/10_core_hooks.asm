@@ -378,15 +378,19 @@ dw_rs_boot_hook:
 dw_rs_load_hook:
     pushad
     cld
+    call    occ_xsave
     push    eax
     call    OCC_dw_rs_name
     add     esp, 4
+    call    occ_xrest
     mov     [esp + 28], eax                   ; popad's EAX
     popad
     call    pt_coreload_hook
     pushad
     cld
+    call    occ_xsave
     call    OCC_dw_rs_loaded
+    call    occ_xrest
     popad
     ret
 dw_rs_fmt: db '%s', 0
