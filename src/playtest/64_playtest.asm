@@ -95,7 +95,7 @@ put_kv:
 ; Crash log section: current mode, MSAA, buffer count, pool and other mod
 ; state as name=value pairs.
 put_mod_state:
-    mov     esi, s_pt_ms_state
+    mov     esi, .ms_state
     call    str_copy
     mov     esi, s_k_mode
     mov     eax, [g_res_cur]
@@ -149,7 +149,7 @@ put_mod_state:
     call    crlf
     ret
 
-s_pt_ms_state: db 'mod state:', 13, 10, 0
+.ms_state: db 'mod state:', 13, 10, 0                ; local to put_mod_state: no new global asm label (D-arch-129)
 s_k_mode:    db 'mode=', 0
 s_k_ms:      db ' ms=', 0
 s_k_seam:    db ' geaa=', 0
