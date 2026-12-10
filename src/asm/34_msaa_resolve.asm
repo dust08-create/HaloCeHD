@@ -23,7 +23,7 @@
 ; 0x1F9128, cached model shaders 10 / 9 / 27 selected with handle 0), and the AA copy's passthrough clobbers hw c0 / c1.
 ; VSK_KEEP before D3D_STATE_SAVE, VSK_FIX after D3D_STATE_RESTORE (src/gpu_ctx.c gpu_vs_keep / gpu_vs_fix: reselect
 ; Halo's shader, cache flags of overwritten slots cleared, hw 0 / 1 back). EAX / ECX / EDX and the stack preserved.
-; Sites: shot_gpu_copy (gocc_frame_pass / gocc_post call the C side directly).
+; Sites: shot_gpu_copy.
 %macro VSK_KEEP 0
     push    eax
     push    ecx

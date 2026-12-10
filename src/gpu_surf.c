@@ -18,7 +18,7 @@
  *    one back early (only safe once GPU reads have finished).
  *
  * Headers (Xbox D3D resource header, 0x18 bytes; Halo's own screen alias 0x7E7D4 builds them the same way):
- *    +0 Common = type (0x00050000 surface / 0x00040000 texture) | external refcount 0x100 (the gocc / hybrid convention:
+ *    +0 Common = type (0x00050000 surface / 0x00040000 texture) | external refcount 0x100 (the hybrid convention:
  *       D3D's AddRef / Release / SetTexture internal counts never bring it to 0, so D3D never destroys our header),
  *    +4 Data = physical address (VA & 0x0FFFFFFF), +8 Lock 0, +0xC Format = 0x00010029 | code << 8 (DMA A, colour
  *       border, 2D, 1 level: Halo's 0x11229 for LIN_A8R8G8B8), +0x10 Size = (pitch / 64 - 1) << 24 | (H - 1) << 12 |

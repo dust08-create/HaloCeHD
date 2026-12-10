@@ -181,7 +181,7 @@ static void gpu_ctx_vs_restore(const struct gpu_ctx *c)
 }
 
 /* at the sites that bracket a D3D copy with D3D's own save / restore 0x184E50 / 0x184FE0 (msaa_resolve,
- * hy_upscale, shot_gpu_copy, gocc): the minimal part of the recipe; everything else stays D3D's restore (cdecl, from asm
+ * hy_upscale, shot_gpu_copy): the minimal part of the recipe; everything else stays D3D's restore (cdecl, from asm
  * through the VSK_KEEP / VSK_FIX macros). gpu_vs_keep before the save; gpu_vs_fix after the restore. Between them only
  * D3D's AA copy (setup 0x184D80 + quad 0x185100: its XYZRHW passthrough, slots 0..11 + hw c0 / c1 unshadowed) or a
  * Clear may run. The restore did SetVertexShader(dev+0x474) (n instructions at slot 0) and reloaded slots 0..11 from

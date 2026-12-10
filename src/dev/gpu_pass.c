@@ -1,4 +1,4 @@
-/* gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
+/* gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM), the
  * shared hardware gate of AA1 stage S and governor M1's lock test. All of the 007 plumbing on one frame path, with no
  * visible effect: at gm_post (40_gpu_timing.asm, end of the 3D of every 3D window, before sun glow / HUD), when the
  * PC poke gpass_on != 0:

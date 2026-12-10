@@ -43,7 +43,6 @@
 #define GOR_SPAN     6u
 #define GOR_PBJ      7u
 #define GOR_T0D      8u
-#define GOR_GOCC     9u
 #define GOR_PASS     10u
 #define GOR_FRAME    15u                  /* the frame scan (attribution: D3D / Halo) */
 #define GOR_RESOLVE  16u                  /* 34_msaa_resolve.asm msaa_resolve (D3D's AA-copy protocol mid-frame) */

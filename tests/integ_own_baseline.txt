@@ -241,7 +241,6 @@ call governor->gpu:pbj_gpos_at	governor calls gpu's undeclared pbj_gpos_at (gran
 call governor->gpu:pbj_pick	governor calls gpu's undeclared pbj_pick (grandfathered, #113)
 call governor->playtest:pt_frame	governor calls playtest's undeclared pt_frame (grandfathered, #113)
 call gpu->crash:bc_add	gpu calls crash's undeclared bc_add (grandfathered, #113)
-call gpu->culler:gocc_post	gpu calls culler's undeclared gocc_post (grandfathered, #113)
 call gpu->culler:hs_gmap	gpu calls culler's undeclared hs_gmap (grandfathered, #113)
 call gpu->culler:hs_slotword	gpu calls culler's undeclared hs_slotword (grandfathered, #113)
 call gpu->culler:hy_zoomed	gpu calls culler's undeclared hy_zoomed (grandfathered, #113)

@@ -31,8 +31,6 @@ g_pf_dist	fixed	-	HW A/B showed no difference; kept stock
 g_res_pending	fixed	-	correctness state: a mode request applied after the next Present, no frame-cost lever
 g_slow_pm	fixed	-	debug / telemetry / test poke (dev flavours)
 gcs_hold	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
-gocc_K_fixed	fixed	-	debug / telemetry / test poke (dev flavours)
-gocc_stage	fixed	-	debug / telemetry / test poke (dev flavours)
 gov_fast	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
 gov_gf_trig	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
 gov_hist_head	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)

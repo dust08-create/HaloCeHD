@@ -266,9 +266,6 @@ void occ_scen_raster(void)
     DEV_WORK(t0d_scn = 0);
 #endif
     if (!occ_valid) return;
-#ifdef TELEM
-    { extern u32 gocc_used; if (gocc_used) { occ_hiz_build(); return; } }   /* governor scenery is in the GPU depth */
-#endif
     if (!occ_sctri) { occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
     for (i = 0; i < SC_N; i++) {
         struct scen *e = &sc[i];
