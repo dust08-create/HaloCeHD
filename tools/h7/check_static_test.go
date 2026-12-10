@@ -202,7 +202,7 @@ func TestRefDangling(t *testing.T) {
 		"tools/real.md":     "",
 		"docs/codemap/m.md": "docs/nowhere.md\n",
 	})
-	got, err := refDangling(context.Background(), tr, []string{"README.md", "docs/there.md", "src/a.c", "tests/t.py"})
+	got, err := refDangling(context.Background(), tr, []string{"README.md", "docs/there.md", "src/a.c", "tests/t.py"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +309,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 	putFx(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t2\nlabel f\t1\n")
 	putFx(t, dir, "docs/modules/modules.json", `{"m": ["src/asm/*"]}`)
 	putFx(t, dir, "docs/modules/entries.toml", "m = []\n")
+	putFx(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
@@ -316,6 +317,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 	putFx(t, dir, "src/asm/new.asm", "g:\n    ret\n")
 	putFx(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t9\nlabel f\t1\n")
 	putFx(t, dir, "src/owned_not.c", "int x;\n")
+	putFx(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\nnew docs/fresh_gone.md added\n")
 	ctx := context.Background()
 	run := func(mode Mode) map[string][]Finding {
 		e, rep, err := prepare(ctx, dir, "main", mode, realClock{})
@@ -325,7 +327,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		// through the runner: the checks share one tree listing while each has its own context (a cancelled
 		// context of a finished check must not break the others)
 		out := map[string][]Finding{}
-		for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "asm", "owners", "meter"}, false)) {
+		for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "asm", "owners", "meter", "refcheck"}, false)) {
 			if r.Verdict == VTool || r.Verdict == VBudget {
 				t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
 			}
@@ -348,6 +350,9 @@ func TestStaticChecksThroughGit(t *testing.T) {
 	if fileNames(got["owners"]) != "src/owned_not.c" && !strings.Contains(fileNames(got["owners"]), "owned_not") {
 		t.Errorf("owners: %+v", got["owners"])
 	}
+	if len(got["refcheck"]) != 1 || got["refcheck"][0].Line != 3 || !strings.Contains(got["refcheck"][0].Msg, "fresh_gone") {
+		t.Errorf("refcheck judges only the added line, not the old dangling one: %+v", got["refcheck"])
+	}
 	if len(got["meter"]) != 0 {
 		t.Errorf("meter: %+v", got["meter"])
 	}
@@ -355,7 +360,21 @@ func TestStaticChecksThroughGit(t *testing.T) {
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "work")
 	g := run(ModeGate)
-	if len(g["stack"]) != 1 || len(g["asm"]) != len(got["asm"]) || len(g["owners"]) != len(got["owners"]) {
+	if len(g["stack"]) != 1 || len(g["asm"]) != len(got["asm"]) || len(g["owners"]) != len(got["owners"]) || len(g["refcheck"]) != 1 {
 		t.Errorf("gate mode differs from check mode: %+v", g)
+	}
+}
+
+func TestRefcheckOnlyAddedLines(t *testing.T) {
+	diff := "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,0 +2,2 @@\n+x\n+y\n@@ -9 +11 @@\n-o\n+n\n--- a/gone.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-z\n"
+	got := parseAddedLines(diff)
+	if len(got) != 1 || len(got["a.md"]) != 3 || !got["a.md"][2] || !got["a.md"][3] || !got["a.md"][11] || got["a.md"][1] {
+		t.Fatalf("%v", got)
+	}
+	tr := newMemTree(map[string]string{"a.md": "docs/old1.md\ndocs/new2.md\ndocs/old3.md\n"})
+	all, _ := refDangling(context.Background(), tr, []string{"a.md"}, nil)
+	one, _ := refDangling(context.Background(), tr, []string{"a.md"}, map[string]map[int]bool{"a.md": {2: true}})
+	if len(all) != 3 || len(one) != 1 || one[0].Target != "docs/new2.md" {
+		t.Fatalf("%v %v", all, one)
 	}
 }

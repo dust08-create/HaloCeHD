@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,8 +18,8 @@ import (
 // referring file's directory, the root, then any file of the tree whose path ends with it. URLs, absolute machine
 // paths, globs, placeholders, build outputs and fixture files a Python test writes itself are not claims.
 //
-// Judged only on the files the diff changes (the Rust twin judged the whole tree: 117 dangling references on
-// main); resolution still looks at the whole tree. H7_REFCHECK_ALL=1 judges every authored file (parity runs).
+// Judged only on the lines the diff adds or changes (a new file: every line); the Rust twin judged the whole
+// tree (117 dangling references on main). Resolution still looks at the whole tree. H7_REFCHECK_ALL=1 judges every authored file (parity runs).
 
 func init() {
 	registerCheck(&Check{
@@ -298,7 +299,7 @@ func isAuthored(rel string) bool {
 }
 
 // refDangling returns the sorted dangling references of the given authored files over the tree.
-func refDangling(ctx context.Context, t *fileTree, files []string) ([]refClaim2, error) {
+func refDangling(ctx context.Context, t *fileTree, files []string, only map[string]map[int]bool) ([]refClaim2, error) {
 	if err := t.Prefetch(ctx, files); err != nil {
 		return nil, err
 	}
@@ -325,6 +326,9 @@ func refDangling(ctx context.Context, t *fileTree, files []string) ([]refClaim2,
 			parent = rel[:i]
 		}
 		for _, c := range refReferences(text, suf) {
+			if ls, ok := only[rel]; ok && !ls[c.Line] {
+				continue
+			}
 			target := c.Target
 			slashT := "/" + target
 			if fixtures[target] || hasOutputRoot(target) {
@@ -415,6 +419,7 @@ func checkRefcheck(ctx context.Context, e *Env) ([]Finding, error) {
 		return nil, err
 	}
 	var files []string
+	var only map[string]map[int]bool
 	if os.Getenv("H7_REFCHECK_ALL") == "1" {
 		for _, p := range t.paths {
 			if isAuthored(p) {
@@ -427,8 +432,11 @@ func checkRefcheck(ctx context.Context, e *Env) ([]Finding, error) {
 				files = append(files, ch.Path)
 			}
 		}
+		if only, err = addedLines(ctx, e, e.Changes, files); err != nil {
+			return nil, err
+		}
 	}
-	dang, err := refDangling(ctx, t, files)
+	dang, err := refDangling(ctx, t, files, only)
 	if err != nil {
 		return nil, err
 	}
@@ -438,4 +446,64 @@ func checkRefcheck(ctx context.Context, e *Env) ([]Finding, error) {
 			Fix: "point it at an existing path, or remove the reference (`" + d.Target + "` is in no file of the tree)"})
 	}
 	return out, nil
+}
+
+var hunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
+
+// parseAddedLines reads `git diff -U0` output: the added or changed line numbers of each new-side path.
+func parseAddedLines(diff string) map[string]map[int]bool {
+	out := map[string]map[int]bool{}
+	var cur map[int]bool
+	for _, l := range strings.Split(diff, "\n") {
+		if p, ok := strings.CutPrefix(l, "+++ "); ok {
+			cur = nil
+			if p = strings.TrimPrefix(p, "b/"); p != "/dev/null" {
+				cur = map[int]bool{}
+				out[strings.Trim(p, "\"")] = cur
+			}
+			continue
+		}
+		if m := hunkRe.FindStringSubmatch(l); m != nil && cur != nil {
+			start, _ := strconv.Atoi(m[1])
+			n := 1
+			if m[2] != "" {
+				n, _ = strconv.Atoi(m[2])
+			}
+			for i := 0; i < n; i++ {
+				cur[start+i] = true
+			}
+		}
+	}
+	return out
+}
+
+// addedLines gives, for each changed file that existed at the merge base, the lines this change added or
+// changed. A file with no entry (a new file) is judged whole.
+func addedLines(ctx context.Context, e *Env, changes []Change, files []string) (map[string]map[int]bool, error) {
+	want := map[string]bool{}
+	for _, f := range files {
+		want[f] = true
+	}
+	var paths []string
+	for _, ch := range changes {
+		if !want[ch.Path] || ch.Status == 'A' || ch.Status == 'C' {
+			continue
+		}
+		paths = append(paths, ch.Path)
+		if ch.Old != "" {
+			paths = append(paths, ch.Old)
+		}
+	}
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	args := []string{"diff", "-U0", "--no-color", "--no-ext-diff", "-M", e.MergeBase}
+	if e.Mode == ModeGate {
+		args = append(args, "HEAD")
+	}
+	b, err := e.Git(ctx, append(append(args, "--"), paths...)...)
+	if err != nil {
+		return nil, err
+	}
+	return parseAddedLines(string(b)), nil
 }
