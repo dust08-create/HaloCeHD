@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -22,6 +24,7 @@ const (
 type Env struct {
 	Root      string
 	Base      string // the ref the author named (origin/main)
+	BaseSHA   string // what Base resolved to
 	MergeBase string // sha the diff starts from
 	Head      string // sha of HEAD
 	Mode      Mode
@@ -40,7 +43,7 @@ func gitIn(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		if ctx.Err() != nil {
 			return so, ctx.Err()
 		}
-		return so, fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(se)))
+		return so, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(se)))
 	}
 	return so, nil
 }
@@ -121,6 +124,9 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 	}
 	top, err := gitIn(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, nil, fmt.Errorf("git is not installed or not on PATH: %w", err)
+		}
 		return refuse("not inside a git repository (%v)", err)
 	}
 	e := &Env{Root: strings.TrimSpace(string(top)), Base: base, Mode: mode, Clock: clk}
@@ -132,7 +138,13 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 	if e.Head, ok = rev("HEAD"); !ok {
 		return refuse("HEAD does not resolve to a commit")
 	}
-	if _, ok = rev(base); !ok {
+	if mode == ModeGate {
+		// a verdict from an earlier run must never outlive this one, whatever happens next
+		if err := os.Remove(stampPath(e.Root, e.Head)); err != nil && !os.IsNotExist(err) {
+			return nil, nil, fmt.Errorf("cannot remove the old stamp: %v", err)
+		}
+	}
+	if e.BaseSHA, ok = rev(base); !ok {
 		return refuse("base %q does not resolve; run `git fetch origin` or pass --base REF", base)
 	}
 	mb, err := e.Git(ctx, "merge-base", base, "HEAD")

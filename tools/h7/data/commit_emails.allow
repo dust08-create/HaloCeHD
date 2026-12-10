@@ -1,5 +1,5 @@
 # D-proc-103 allowlist (#245): SHA-256 (hex) of each lower-cased email an author or committer of a commit in --base..HEAD may carry.
-# Hashes, not addresses: the public repo must not carry the owner's personal email. The check (commit_emails.rs) FAILs any other. Co-author trailers are not read.
+# Hashes, not addresses: the public repo must not carry the owner's personal email. The hash only prevents a casual leak (an address is easy to guess and test), it is not secrecy. The h7 check emails (tools/h7/check_emails.go) FAILs any other. Co-author trailers are not read.
 02abe15fb378eff4104c16956f824a8a628d2a5245b750ec762ef83734ac7073  # owner
 c20fe9f8847cfb1e8fb0b10864a009685361839e51db299c27ed9b85e53d7d15  # agent@halo720.local
 eb485b951e86e04335a0ba2c0dbfc368e5172223cab27516f15ce4707d9b791e  # pm@halo720.local

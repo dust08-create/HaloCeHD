@@ -98,7 +98,7 @@ func TestGateCleanBranchPasses(t *testing.T) {
 	write(t, dir, "docs/a.md", "fine\n")
 	git(t, dir, okEmail, "add", "docs/a.md")
 	commit(t, dir, okEmail, "docs")
-	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main")
+	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
 	if code != ExitPass || rep.Verdict != VPass {
 		t.Fatalf("exit %d: %s", code, txt)
 	}
@@ -154,7 +154,7 @@ func TestGateFaultPerCheck(t *testing.T) {
 			dir := fixture(t)
 			email := f.inject(t, dir)
 			commit(t, dir, email, "fault")
-			code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main")
+			code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
 			if code != ExitFail || rep.Verdict != VFail {
 				t.Fatalf("exit %d, want 1: %s", code, txt)
 			}
@@ -186,21 +186,21 @@ func TestGateFaultPerCheck(t *testing.T) {
 func TestGateRefusals(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
-	if code, rep, txt := h7(t, "gate", "-C", dir, "--base", "nosuchref"); code != ExitRefused || rep.Verdict != VRefused || !strings.Contains(txt, "does not resolve") {
+	if code, rep, txt := h7(t, "gate", "-C", dir, "--base", "nosuchref", "--allow-base"); code != ExitRefused || rep.Verdict != VRefused || !strings.Contains(txt, "does not resolve") {
 		t.Errorf("bad base: %d %s", code, txt)
 	}
 	write(t, dir, "README.md", "dirty\n")
-	code, _, txt := h7(t, "gate", "-C", dir, "--base", "main")
+	code, _, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
 	if code != ExitRefused || !strings.Contains(txt, "REFUSED") || !strings.Contains(txt, "commit or stash") {
 		t.Errorf("dirty tree: %d %s", code, txt)
 	}
-	if code, _, _ := h7(t, "gate", "-C", t.TempDir(), "--base", "main"); code != ExitRefused {
+	if code, _, _ := h7(t, "gate", "-C", t.TempDir(), "--base", "main", "--allow-base"); code != ExitRefused {
 		t.Errorf("not a repository: %d", code)
 	}
 	if code, _, txt := h7(t, "gate", "-C", dir, "no-python"); code != ExitRefused || !strings.Contains(txt, "h7 check ID") {
 		t.Errorf("gate with names: %d %s", code, txt)
 	}
-	if code, _, txt := h7(t, "check", "-C", dir, "--base", "main", "nosuch"); code != ExitRefused || !strings.Contains(txt, "unknown check") {
+	if code, _, txt := h7(t, "check", "-C", dir, "--base", "main", "--allow-base", "nosuch"); code != ExitRefused || !strings.Contains(txt, "unknown check") {
 		t.Errorf("unknown id: %d %s", code, txt)
 	}
 }
@@ -209,18 +209,85 @@ func TestGateRefusals(t *testing.T) {
 func TestCheckSeesTheWorkingTree(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
-	code, rep, _ := h7(t, "check", "-C", dir, "--base", "main")
+	code, rep, _ := h7(t, "check", "-C", dir, "--base", "main", "--allow-base")
 	if code != ExitPass || finding(rep, "no-python").Verdict != VSkipped {
 		t.Fatalf("clean tree: %d %+v", code, rep.Checks)
 	}
 	write(t, dir, "tools/untracked.py", "print(1)\n")
 	write(t, dir, "notes.md", "ctl \x02\n")
-	code, rep, txt := h7(t, "check", "-C", dir, "--base", "main")
+	code, rep, txt := h7(t, "check", "-C", dir, "--base", "main", "--allow-base")
 	if code != ExitFail || finding(rep, "no-python").Verdict != VFail || finding(rep, "control_char").Verdict != VFail {
 		t.Fatalf("working tree faults: %d\n%s", code, txt)
 	}
-	code, rep, _ = h7(t, "check", "-C", dir, "--base", "main", "no-python")
+	code, rep, _ = h7(t, "check", "-C", dir, "--base", "main", "--allow-base", "no-python")
 	if code != ExitFail || finding(rep, "control_char").Verdict != VSkipped || finding(rep, "control_char").SkippedBecause != "not named" {
 		t.Errorf("named check: %d %+v", code, rep.Checks)
+	}
+}
+
+func readStamp(t *testing.T, dir, head string) (Report, error) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "builds", "gate", head+".json"))
+	var r Report
+	if err == nil {
+		err = json.Unmarshal(b, &r)
+	}
+	return r, err
+}
+
+// The gate refuses a base other than origin/main unless --allow-base; `--base HEAD` (an empty diff) cannot
+// pass or overwrite the head's stamp.
+func TestGateBaseRule(t *testing.T) {
+	t.Parallel()
+	dir := fixture(t)
+	write(t, dir, "tools/new.py", "print(1)\n")
+	git(t, dir, okEmail, "add", "tools/new.py")
+	commit(t, dir, okEmail, "fault")
+	head := strings.TrimSpace(git(t, dir, okEmail, "rev-parse", "HEAD"))
+	code, rep, _ := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
+	if code != ExitFail {
+		t.Fatalf("exit %d", code)
+	}
+	st, err := readStamp(t, dir, head)
+	if err != nil || st.Verdict != VFail || st.Base != "main" || st.BaseSHA == "" || st.MergeBase != rep.MergeBase || st.MergeBase == "" {
+		t.Fatalf("stamp must carry verdict, base, base_sha and merge_base: %+v %v", st, err)
+	}
+	if code, _, txt := h7(t, "gate", "-C", dir, "--base", "HEAD"); code != ExitRefused || !strings.Contains(txt, "--allow-base") {
+		t.Errorf("--base HEAD: %d %s", code, txt)
+	}
+	if st, err = readStamp(t, dir, head); err != nil || st.Verdict != VFail || st.Base != "main" {
+		t.Errorf("the refused --base HEAD must not touch the stamp: %+v %v", st, err)
+	}
+}
+
+func TestGateRemovesTheOldStampAndFailsWhenItCannotWrite(t *testing.T) {
+	t.Parallel()
+	dir := fixture(t)
+	head := strings.TrimSpace(git(t, dir, okEmail, "rev-parse", "HEAD"))
+	write(t, dir, "builds/gate/"+head+".json", `{"verdict":"PASS"}`)
+	write(t, dir, "README.md", "dirty\n") // the run is refused, yet the old PASS must be gone
+	if code, _, _ := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base"); code != ExitRefused {
+		t.Fatalf("exit %d", code)
+	}
+	if _, err := readStamp(t, dir, head); err == nil {
+		t.Error("the old stamp survived a refused run")
+	}
+	git(t, dir, okEmail, "checkout", "--", "README.md")
+	if err := os.RemoveAll(filepath.Join(dir, "builds")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "builds", "a file where the directory must go\n") // MkdirAll cannot succeed
+	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
+	if code != ExitTool || rep.Verdict != VTool || !strings.Contains(txt, "stamp could not be written") {
+		t.Errorf("stamp failure: %d %s", code, txt)
+	}
+}
+
+func TestMissingGitIsATool(t *testing.T) {
+	t.Setenv("PATH", "")
+	var out, errb bytes.Buffer
+	code := realMain([]string{"gate"}, &out, &errb)
+	if code != ExitTool || !strings.Contains(out.String(), "TOOL") || !strings.Contains(out.String(), "git is not installed") {
+		t.Errorf("exit %d: %q", code, out.String())
 	}
 }

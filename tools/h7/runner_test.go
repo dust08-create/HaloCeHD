@@ -123,3 +123,12 @@ func TestAggregateAndExit(t *testing.T) {
 		t.Error("a refusal must exit 2")
 	}
 }
+
+func TestRunnerPanicIsATool(t *testing.T) {
+	e := &Env{Clock: newFakeClock()}
+	boom := &Check{ID: "boom", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) { panic("bug") }}
+	rows := runChecks(context.Background(), e, decide(boom))
+	if rows[0].Verdict != VTool || rows[0].ToolError != "check panicked: bug" {
+		t.Fatalf("%+v", rows[0])
+	}
+}

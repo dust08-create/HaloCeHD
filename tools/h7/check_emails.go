@@ -48,13 +48,18 @@ func parseAllow(text string) map[string]bool {
 }
 
 // judgeEmails turns `git log --format=%H%x09%ae%x09%ce` output into findings.
-func judgeEmails(log, allowText string) []Finding {
+// A non-empty line that does not have 3 tab-separated fields is an error (TOOL): the check cannot judge it.
+func judgeEmails(log, allowText string) ([]Finding, error) {
 	allow := parseAllow(allowText)
 	var out []Finding
 	for _, line := range strings.Split(log, "\n") {
-		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(f) != 3 {
+		line = strings.TrimRight(line, "\r")
+		if line == "" {
 			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 3 {
+			return nil, fmt.Errorf("unreadable git log line %q (want sha, author email, committer email)", line)
 		}
 		for i, role := range []string{"author", "committer"} {
 			if !allow[emailDigest(f[i+1])] {
@@ -66,7 +71,7 @@ func judgeEmails(log, allowText string) []Finding {
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 func checkEmails(ctx context.Context, e *Env) ([]Finding, error) {
@@ -77,5 +82,5 @@ func checkEmails(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	return judgeEmails(string(out), emailAllow), nil
+	return judgeEmails(string(out), emailAllow)
 }

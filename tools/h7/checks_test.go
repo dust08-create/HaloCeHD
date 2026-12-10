@@ -30,8 +30,8 @@ func TestJudgeEmails(t *testing.T) {
 	log := "aaaaaaaaaaaa1111\tagent@halo720.local\tnoreply@github.com\n" +
 		"bbbbbbbbbbbb2222\tsomeone@halo720.local\tagent@halo720.local\n" + // a shared domain is not enough
 		"cccccccccccc3333\tagent@halo720.local\ta@b\n"
-	fs := judgeEmails(log, emailAllow)
-	if len(fs) != 2 {
+	fs, err := judgeEmails(log, emailAllow)
+	if err != nil || len(fs) != 2 {
 		t.Fatalf("%+v", fs)
 	}
 	if !strings.Contains(fs[0].Msg, "bbbbbbbb author email \"someone@halo720.local\"") || !strings.Contains(fs[1].Msg, "cccccccc committer email \"a@b\"") {
@@ -40,7 +40,7 @@ func TestJudgeEmails(t *testing.T) {
 	if fs[0].Fix == "" {
 		t.Error("no fix line")
 	}
-	if len(judgeEmails("", emailAllow)) != 0 {
+	if fs, err := judgeEmails("", emailAllow); err != nil || len(fs) != 0 {
 		t.Error("an empty range passes")
 	}
 }
@@ -84,10 +84,32 @@ func TestJudgeNoPython(t *testing.T) {
 	ch := []Change{
 		{'A', "tools/new.py", ""}, {'M', "tools/old.py", ""}, {'D', "tools/gone.py", ""},
 		{'R', "tools/moved.py", "tools/was.py"}, {'C', "tools/copy.py", "tools/old.py"}, {'A', "tools/new.go", ""},
+		{'A', "tools/UP.PY", ""}, {'A', "tools/w.pyw", ""}, {'A', "tools/t.pyi", ""}, {'A', "tools/Mixed.Py", ""},
+		{'R', "tools/was_text.py", "tools/notes.txt"}, // a rename to .py from a non-Python file is an addition
+		{'R', "tools/to_go.go", "tools/was.py"},       // leaving Python is fine
+		{'R', "tools/moved.PYW", "tools/was.py"},      // Python to Python stays allowed
 	}
-	fs := judgeNoPython(ch)
-	if len(fs) != 2 || fs[0].File != "tools/new.py" || fs[1].File != "tools/copy.py" {
-		t.Fatalf("%+v", fs)
+	var got []string
+	for _, f := range judgeNoPython(ch) {
+		got = append(got, f.File)
+	}
+	want := "tools/new.py tools/copy.py tools/UP.PY tools/w.pyw tools/t.pyi tools/Mixed.Py tools/was_text.py"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("got %v", got)
+	}
+	for _, p := range []string{"a.PY", "a.pyw", "a.pyi", "dir/a.Pyi"} {
+		if !matchGlob("**/*.[pP][yY]", p) && !matchGlob("**/*.[pP][yY][wWiI]", p) {
+			t.Errorf("the check's inputs do not select %s", p)
+		}
+	}
+}
+
+func TestEmailsMalformedLogLineIsAToolError(t *testing.T) {
+	if _, err := judgeEmails("abc\tonly-two-fields\n", emailAllow); err == nil {
+		t.Fatal("a log line without 3 fields must be an error")
+	}
+	if fs, err := judgeEmails("\n", emailAllow); err != nil || len(fs) != 0 {
+		t.Fatalf("a blank line is ignored: %v %v", fs, err)
 	}
 }
 

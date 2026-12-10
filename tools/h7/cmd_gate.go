@@ -9,7 +9,8 @@ func init() {
 		Usage: "h7 gate [--base origin/main] [flags]",
 		Help: `
 Judges committed HEAD against --base (default origin/main): checks read the commits, never the working tree.
-Refuses (exit 2) when a tracked file is modified, or the base does not resolve. Prints one verdict line, then
+Refuses (exit 2) when a tracked file is modified, the base does not resolve, or --base is not origin/main
+(--allow-base lifts that; the stamp records base, base_sha and merge_base). Prints one verdict line, then
 one line per failure with its fix. Writes the verdict to builds/gate/<head>.json (git-ignored): the merge step
 wants a PASS stamp for the PR head.
 Example: h7 gate --base origin/main`,

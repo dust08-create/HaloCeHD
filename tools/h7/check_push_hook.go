@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -90,7 +91,8 @@ func checkPushHook(ctx context.Context, e *Env) ([]Finding, error) {
 	}
 	defer os.RemoveAll(dir)
 	hook := filepath.Join(dir, "pre-push")
-	if err := os.WriteFile(hook, body, 0o755); err != nil {
+	// a working-tree hook saved with CRLF would break under sh; the committed blob has LF only
+	if err := os.WriteFile(hook, bytes.ReplaceAll(body, []byte("\r"), nil), 0o755); err != nil {
 		return nil, err
 	}
 	return runHookCases(ctx, sh, dir, filepath.ToSlash(hook)), nil

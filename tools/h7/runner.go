@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -46,6 +47,11 @@ func runOne(parent context.Context, e *Env, d Decision) CheckResult {
 	defer cancel()
 	done := make(chan checkOut, 1)
 	go func() {
+		defer func() {
+			if r := recover(); r != nil { // a bug in a check is a TOOL verdict, never a crash of the gate
+				done <- checkOut{nil, fmt.Errorf("check panicked: %v", r)}
+			}
+		}()
 		fs, err := c.Run(ctx, e)
 		done <- checkOut{fs, err}
 	}()

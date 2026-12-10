@@ -69,6 +69,7 @@ type Report struct {
 	Message   string        `json:"message,omitempty"` // a refusal's reason
 	WallS     float64       `json:"wall_s"`
 	Base      string        `json:"base,omitempty"`
+	BaseSHA   string        `json:"base_sha,omitempty"`
 	MergeBase string        `json:"merge_base,omitempty"`
 	Head      string        `json:"head,omitempty"`
 	Checks    []CheckResult `json:"checks,omitempty"`
@@ -109,8 +110,12 @@ func short(sha string) string {
 // Text renders the report: one verdict line, then one line per failure with its fix. verbose adds one line per check.
 func (r *Report) Text(verbose bool) string {
 	var b strings.Builder
-	if r.Verdict == VRefused {
-		fmt.Fprintf(&b, "h7 %s: REFUSED  %s\n", r.Command, r.Message)
+	if r.Verdict == VRefused || (r.Verdict == VTool && len(r.Checks) == 0) {
+		fmt.Fprintf(&b, "h7 %s: %s  %s\n", r.Command, r.Verdict, r.Message)
+		return b.String()
+	}
+	if r.Message != "" { // a TOOL verdict reached after the checks ran (the stamp could not be written)
+		fmt.Fprintf(&b, "h7 %s: %s  %s\n", r.Command, r.Verdict, r.Message)
 		return b.String()
 	}
 	ran, skipped := 0, 0
