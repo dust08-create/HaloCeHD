@@ -1,0 +1,12 @@
+# flavour	switch	implies	c_defines	asm_defines	occ_when	occ_prio	occ_off	cave_o2	cave_o3	tag_suffix
+# Build flavours (D-arch-238): exactly release, playtest, dev. Source: gate/crates/build/src/flavour.rs + cmod.rs (#741, S2 of #734).
+# Tab separated; the first line names the columns; '#' lines and blank lines are comments; "-" is an empty field; lists are comma separated.
+# switch     the h720-build flag that selects the flavour (the last row in this file whose switch is on wins; the first row is the default).
+# implies    the flavour whose switch this one also turns on (--dev implies --playtest).
+# c_defines  the C module -D list; asm_defines the nasm "%define NAME 1" lines (NAME=TEXT gives "%define NAME TEXT"), in this order.
+# occ_when   the define that selects this row's occ_off (the row with the highest occ_prio whose define is in the -D list wins; "-" = always).
+# occ_off    the C module offset in the cave. cave_o2 is the cave size at O2 and Os, cave_o3 at O3 (bytes, D-arch-13: grow as needed).
+# tag_suffix the tag letters this flavour owns (release none, playtest p, dev dev), see variants.tsv for the owner-test o and dbg-stats d markers.
+release	-	-	-	-	-	0	0x10300	0x6F000	0x78000	-
+playtest	--playtest	-	PLAYTEST	PLAYTEST	PLAYTEST	1	0x11DC0	0x78000	0x82000	p
+dev	--dev	playtest	TELEM,PLAYTEST,DEVBUILD	TELEM,PLAYTEST,DEVBUILD	TELEM	2	0x14E80	0xBA000	0xCB000	dev

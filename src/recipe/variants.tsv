@@ -1,0 +1,12 @@
+# name	switch	c_define	asm_define	tag_marker	requires	refuses	env	values	replaces
+# Same conventions as flavours.tsv: tab separated, line 1 names the columns, "#" lines are comments, "-" is an empty field.
+# Build variants on top of a flavour (source: flavour.rs Flags, rate_lever; tag rules owner_tag, dbg_tag; #741). Rows are applied in file order (the C -D order).
+# switch      the flag that turns it on ("-" = not a flag).  c_define  the -D added (@N@ = the value number).  asm_define as in flavours.tsv.
+# tag_marker  the letter before the flavour suffix: owner-test o, dbg-stats d (t381dp).  requires: names that must be on (playtest is on for dev too).  refuses: flavours it is not built on.
+# env / values: a variant selected by the environment variable, whose value is one of values (comma list; @N@ = its 1-based position, RL_* in src/playtest/pt_rate.c).
+# replaces    the row whose asm_define this one replaces. ip-default is the base IP_EN_SRC text define (the menu byte g_ip_en); a rating build (H720_RATE=<lever>, owner-test playtest/dev) reads the C byte instead (#330).
+# The rating variant is never in the manifest; name such a tag ...r330<lever>o... . No HL variant exists in the Rust recipe, so none is listed.
+owner-test	--owner-test	OWNERTEST	OWNERTEST	o	-	-	-	-	-
+dbg-stats	--dbg-stats	PFDBG	-	d	-	dev	-	-	-
+rate	-	RATE_LEV=@N@	IP_EN_SRC=OCC_rate_ip_en	-	owner-test,playtest	-	H720_RATE	rad,dec,res,shd,geaa,ip,ptl,tl,ai	ip-default
+ip-default	-	-	IP_EN_SRC=g_ip_en	-	-	-	-	-	-

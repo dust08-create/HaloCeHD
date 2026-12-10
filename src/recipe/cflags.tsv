@@ -1,0 +1,45 @@
+# set	flag
+# Same conventions as flavours.tsv: tab separated, line 1 names the columns, "#" lines are comments, "-" is an empty field.
+# C compiler flags (source: cmod.rs CFLAGS, GCC_ONLY, STRICT, INT_ONLY; #741). Rows keep file order.
+# cflag           a flag of occ.c and (minus layer-drop) of the layer objects.
+# cflag-opt       the optimization slot: the flag text is the default (H720_COPT), replaced by -<level> when --opt is given.
+# cflag-gcc-only  as cflag, dropped when the compiler name starts with "clang".
+# clang-extra     appended after the cflags when the compiler is clang.
+# layer-drop      cflags the strict layer objects do not take.   strict  the layer flags, after the cflags.   int-only-flag  added to the sources marked int_only in sources.tsv.
+# opt-level       the optimization levels --opt accepts (also the tag suffix -o2 -os -o3).
+cflag	-m32
+cflag	-march=pentium3
+cflag	-mtune=pentium3
+cflag	-msse
+cflag	-mno-sse2
+cflag	-mfpmath=sse
+cflag-opt	-O2
+cflag	-ffreestanding
+cflag	-fno-builtin
+cflag	-fno-pic
+cflag	-fno-pie
+cflag	-fno-stack-protector
+cflag	-fno-asynchronous-unwind-tables
+cflag	-fno-unwind-tables
+cflag-gcc-only	-fsingle-precision-constant
+cflag	-mstackrealign
+cflag-gcc-only	-fno-tree-loop-distribute-patterns
+cflag	-Wall
+cflag	-Wno-unused-variable
+cflag	-Werror=frame-larger-than=4096
+clang-extra	--target=i386-unknown-none-elf
+clang-extra	-Wno-unknown-pragmas
+layer-drop	-Wall
+layer-drop	-Wno-unused-variable
+strict	-std=c11
+strict	-Wall
+strict	-Wextra
+strict	-Werror
+strict	-Wconversion
+strict	-Wswitch-enum
+strict	-Wshadow
+strict	-Wstrict-prototypes
+int-only-flag	-mgeneral-regs-only
+opt-level	O2
+opt-level	Os
+opt-level	O3
