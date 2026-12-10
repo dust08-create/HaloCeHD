@@ -35,7 +35,9 @@
 #define DWK_WIN        8u                                   /* export patches: the signature may start at offsets 0 .. DWK_WIN-1 of the routine */
 #define DWK_S_VERIFIED 4u                                   /* signature matches, the write is made by asm (P4) */
 #define DWK_S_ABSENT   5u                                   /* export missing or outside the image: skipped */
-#define DWK_S_STALE    6u                                   /* the site already holds a push/ret this module did not record (an older build's hook): left alone */
+#define DWK_S_FAR      8u                                   /* P1 found, but not within 0x400 bytes of P2 in P2's section (or P2 not applied): skipped */
+#define DWK_S_PAD      9u                                   /* P4's signature found k > 0 bytes into the routine, the k bytes before it are not known padding: skipped */
+#define DWK_S_STALE    6u                                  /* the site already holds a push/ret this module did not record (an older build's hook): left alone */
 struct dwk_ent { u32 va, state, flags, seen_hash; u32 first_bad, pad; u8 orig[8]; };   /* 32 bytes; orig = the bytes the write replaced (chg_len <= 6) */
 struct dwk_blk {
     u32 magic, ver, ts, kver0, kver1, kid;                  /* kid: index into dwk_tested, 0xFFFFFFFF = not on the list */
@@ -81,11 +83,24 @@ static void dwk_wp(u32 on, u32 *sv)                         /* CR0.WP off (on = 
         __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(sv[0]), "r"(sv[1]) : "memory", "cc");
     }
 }
+static const u8 *dwk_pe(void)                               /* the PE header, validated before any read past the DOS header (#717 review): e_lfanew in [0x40, 0x800], "PE\0\0", the optional header
+                                                             * big enough for SizeOfImage, and the whole section table inside the first page; 0 = not a PE we can walk */
+{
+    const u8 *kb = (const u8 *)0x80010000u, *pe; u32 lf, ns, soh;
+    if (kb[0] != 'M' || kb[1] != 'Z') return 0;
+    lf = *(const u32 *)(kb + 0x3C);
+    if (lf < 0x40u || lf > 0x800u) return 0;
+    pe = kb + lf;
+    if (*(const u32 *)pe != 0x00004550u) return 0;
+    ns = *(const u16 *)(pe + 6); soh = *(const u16 *)(pe + 0x14);
+    if (ns > 32u || soh < 0x3Cu || soh > 0x200u || lf + 0x18u + soh + ns * 40u > 0x1000u) return 0;
+    return pe;
+}
 static u32 dwk_in_img(u32 a, u32 n)                         /* [a, a+n) lies inside the kernel image (PE SizeOfImage) */
 {
-    const u8 *kb = (const u8 *)0x80010000u; u32 sz;
-    if (kb[0] != 'M' || kb[1] != 'Z') return 0;
-    sz = *(const u32 *)(kb + *(const u32 *)(kb + 0x3C) + 0x50u);
+    const u8 *pe = dwk_pe(); u32 sz;
+    if (!pe) return 0;
+    sz = *(const u32 *)(pe + 0x50u);
     return a >= 0x80010000u && n <= sz && a - 0x80010000u <= sz - n;
 }
 static u32 dwk_hash(void)                                   /* the text hash (see the header); the P6 dword skipped */
@@ -122,9 +137,8 @@ static u32 dwk_scan_range(const struct dwk_def *d, u32 pert, const u8 *lo, const
  * first run: #PF at 0x80049000), *sec = the index of the section of the first match */
 static u32 dwk_scan_img(const struct dwk_def *d, u32 pert, const u8 **first, u32 *sec)
 {
-    const u8 *kb = (const u8 *)0x80010000u, *pe, *sh; u32 ns, s, cnt = 0, c;
-    if (!dwk_in_img(0x80010000u, 0x1000u) || *(const u32 *)(kb + 0x3C) > 0x800u) return 0;
-    pe = kb + *(const u32 *)(kb + 0x3C);
+    const u8 *pe = dwk_pe(), *sh; u32 ns, s, cnt = 0, c;
+    if (!pe) return 0;
     ns = *(const u16 *)(pe + 6); sh = pe + 0x18 + *(const u16 *)(pe + 0x14);
     for (s = 0; s < ns && s < 32u; s++, sh += 40) {
         u32 ch = *(const u32 *)(sh + 36), vs = *(const u32 *)(sh + 8), va = 0x80010000u + *(const u32 *)(sh + 12);
@@ -164,9 +178,9 @@ static u32 dwk_is_ours(const struct dwk_def *d, const struct dwk_ent *e, const u
 }
 static u32 dwk_ident(u32 *ts, u32 *v0, u32 *v1)             /* the live kernel's PE stamp and version words; 0 = no PE at the base */
 {
-    const u8 *kb = (const u8 *)0x80010000u; const u16 *kv;
-    if (!dwk_in_img(0x80010000u, 0x1000u)) return 0;
-    *ts = *(const u32 *)(kb + *(const u32 *)(kb + 0x3C) + 8u);
+    const u8 *pe = dwk_pe(); const u16 *kv;
+    if (!pe || !dwk_in_img(0x80010000u, 0x1000u)) return 0;
+    *ts = *(const u32 *)(pe + 8u);
     *v0 = *v1 = 0;
     kv = (const u16 *)kx_export(324);
     if ((u32)kv != 0x80010000u && dwk_in_img((u32)kv, 8u)) { *v0 = (u32)kv[0] | (u32)kv[1] << 16; *v1 = (u32)kv[2] | (u32)kv[3] << 16; }
@@ -212,9 +226,14 @@ void dw_kbc_ex_entry(void);
 void dw_kbc_entry(void);
 void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no reset address for the stop entries, so the two bugcheck patches are skipped (never half armed) */
 {
-    struct dwk_blk *k; u32 i, t0 = rdtsc32(), t1, kid;
+    struct dwk_blk *k; u32 ii, t0 = rdtsc32(), t1, kid;
     if (!dw_base) return;
     k = dwk_b();
+    if (k->magic == DWK_MAGIC && k->ver == 1u) {                                /* a v1 record (no scan words: its e[] sits 12 bytes lower): shift e[] up into the v2 place so the undo below can take our bytes out */
+        u8 *dst = (u8 *)k->e + sizeof k->e, *src = dst - 12; u32 n = sizeof k->e;
+        while (n--) *--dst = *--src;
+        k->scan_cyc = k->scan_n = k->st = 0; k->ver = 2u;
+    }
     if (k->magic != DWK_MAGIC || k->ver != 2u) { u32 *z = (u32 *)k, n = sizeof *k / 4u; k->magic = 0; while (n--) *z++ = 0; k->ver = 2u; k->magic = DWK_MAGIC; }
     k->p_res = k->r_res; k->p_hash = k->r_hash; k->p_n = k->r_n;                /* the previous boot's restore result, before this boot overwrites it */
     k->r_res = 0; k->r_hash = 0; k->r_n = 0; k->r_cyc = 0; k->applied = k->skipped = k->stale = 0; k->mod = dw_kp_mod;
@@ -228,7 +247,8 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
         if (dwk_tested[kid].v0 == dwk_kv0 && dwk_tested[kid].v1 == dwk_kv1 && dwk_tested[kid].ts == dwk_ts && (!dwk_tested[kid].hash || dwk_tested[kid].hash == k->hash0)) break;
     k->kid = kid < sizeof dwk_tested / sizeof dwk_tested[0] ? kid : 0xFFFFFFFFu;
     k->st = 0x100u | dwk_selftest(); t1 = rdtsc32();
-    for (i = 0; i < DWK_N; i++) {
+    for (ii = 0; ii < DWK_N; ii++) {
+        u32 i = ii == 0u ? 1u : ii == 1u ? 0u : ii;                             /* P2 before P1: P1 is checked against P2's site */
         const struct dwk_def *d = &dwk_defs[i]; struct dwk_ent *e = &k->e[i]; u32 a0 = dwk_site(i), a = a0, bad = 0, j, cnt, via = 0, pert = (dw_kp_mod >> i) & 1u;
         const u8 *fp = 0;
         e->va = a0; e->state = DWK_S_NONE; e->first_bad = 0; e->seen_hash = 0; e->flags = 0; e->pad = 0;
@@ -248,6 +268,15 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
             k->skipped |= 1u << i;
             if (d->act == 2) dw_kp_p4bad = 1;
             continue;
+        }
+        if (i == 0u) {                                                          /* P1 is a 5-byte pattern: it must lie in P2's section within 0x400 bytes of P2 (0xA2 apart on Cerbios), else it may be another routine */
+            const struct dwk_ent *q = &k->e[1]; u32 dd = a > q->va ? a - q->va : q->va - a;
+            if (q->state != DWK_S_APPLIED || dd >= 0x400u || (q->pad >> 16) != via) { e->va = a; e->state = DWK_S_FAR; k->skipped |= 1u; continue; }
+        }
+        if (d->act == 2 && via) {                                               /* P4 found k = via bytes into the routine: those k bytes are not in the signature, so they must be known padding (nops, or mov edi,edi) */
+            const u8 *s = (const u8 *)a0; u32 q, ok = 1;
+            if (!(via == 2u && s[0] == 0x8Bu && s[1] == 0xFFu)) for (q = 0; q < via; q++) if (s[q] != 0x90u) ok = 0;
+            if (!ok) { e->va = a; e->state = DWK_S_PAD; k->skipped |= 1u << i; dw_kp_p4bad = 1; continue; }
         }
         e->va = a;                                                              /* the site: where the search found it (the restore, the report and asm use this) */
         if (d->act == 2) dw_kp_p4va = a;
