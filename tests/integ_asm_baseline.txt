@@ -1003,11 +1003,11 @@ lines src/asm/33_dyn_res.asm	404
 lines src/asm/34_msaa_resolve.asm	142
 lines src/asm/35_hybrid_480w.asm	111
 lines src/asm/36_tex_filter.asm	102
-lines src/asm/40_gpu_timing.asm	419
+lines src/asm/40_gpu_timing.asm	406
 lines src/asm/41_clear.asm	89
 lines src/asm/42_gov_glue_ab.asm	305
 lines src/asm/43_lights.asm	384
-lines src/asm/45_occ_glue.asm	2021
+lines src/asm/45_occ_glue.asm	1983
 lines src/asm/46_sky.asm	388
 lines src/asm/47_waits_limiter.asm	199
 lines src/asm/48_alpha_test.asm	65
