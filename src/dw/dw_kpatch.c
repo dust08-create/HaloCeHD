@@ -96,11 +96,21 @@ static u32 dwk_site(u32 i)                                  /* the patch site's 
     a = (u32)kx_export(d->where);
     return a == 0x80010000u ? 0 : a;
 }
-/* is the patch's written state at f? (byte: the value; push/ret forms: 0x68 .. 0xC3) */
-static u32 dwk_is_ours(const struct dwk_def *d, const u8 *f)
+/* is the patch's written state at f? (byte: the value; push/ret forms: 0x68, the target this module recorded in e->flags, 0xC3) */
+static u32 dwk_is_ours(const struct dwk_def *d, const struct dwk_ent *e, const u8 *f)
 {
     if (d->act == 0) return f[d->chg_off] == d->val;
-    return f[0] == 0x68u && f[5] == 0xC3u;
+    return f[0] == 0x68u && f[5] == 0xC3u && e->flags && *(const u32 *)(f + 1) == e->flags;
+}
+static u32 dwk_ident(u32 *ts, u32 *v0, u32 *v1)             /* the live kernel's PE stamp and version words; 0 = no PE at the base */
+{
+    const u8 *kb = (const u8 *)0x80010000u; const u16 *kv;
+    if (!dwk_in_img(0x80010000u, 0x1000u)) return 0;
+    *ts = *(const u32 *)(kb + *(const u32 *)(kb + 0x3C) + 8u);
+    *v0 = *v1 = 0;
+    kv = (const u16 *)kx_export(324);
+    if ((u32)kv != 0x80010000u && dwk_in_img((u32)kv, 8u)) { *v0 = (u32)kv[0] | (u32)kv[1] << 16; *v1 = (u32)kv[2] | (u32)kv[3] << 16; }
+    return 1;
 }
 static void dwk_put(u32 va, const u8 *src, u32 n)            /* n bytes into the kernel, WP off around the stores */
 {
@@ -109,15 +119,19 @@ static void dwk_put(u32 va, const u8 *src, u32 n)            /* n bytes into the
     for (j = 0; j < n; j++) f[j] = src[j];
     dwk_wp(1, sv);
 }
-/* put the recorded originals back at every site that still holds our bytes. A site that does not (an earlier restore, a cold reset, someone else's code) is left alone */
+/* put the recorded originals back at every site that still holds our bytes. A site that does not (an earlier restore, a cold reset, someone else's code) is left alone.
+ * The arena survives an SMC reset, so a record may be older than the kernel: unless the arena's kernel id (PE stamp, version words) equals the live kernel's, the record is dropped
+ * without a write; a push/ret site is ours only when its target is the one recorded at the write. */
 static void dwk_undo(struct dwk_blk *k)
 {
-    u32 i;
+    u32 i, ts, v0, v1, same;
+    if (!k->live) return;
+    same = dwk_ident(&ts, &v0, &v1) && k->ts == ts && k->kver0 == v0 && k->kver1 == v1;
     for (i = 0; i < DWK_N; i++) {
         const struct dwk_def *d = &dwk_defs[i]; struct dwk_ent *e = &k->e[i]; u8 *f;
         if (!(k->live & (1u << i)) || !e->va || !dwk_in_img(e->va, 16u)) continue;
         f = (u8 *)e->va;
-        if (dwk_is_ours(d, f)) dwk_put(e->va + d->chg_off, e->orig, d->chg_len);
+        if (same && dwk_is_ours(d, e, f)) dwk_put(e->va + d->chg_off, e->orig, d->chg_len);
         k->live &= ~(1u << i);
     }
 }
@@ -139,7 +153,6 @@ void dw_kbc_entry(void);
 void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no reset address for the stop entries, so the two bugcheck patches are skipped (never half armed) */
 {
     struct dwk_blk *k; u32 i, t0 = rdtsc32(), kid;
-    const u16 *kv = (const u16 *)kx_export(324); const u8 *kb = (const u8 *)0x80010000u;
     if (!dw_base) return;
     k = dwk_b();
     if (k->magic != DWK_MAGIC || k->ver != 1u) { u32 *z = (u32 *)k, n = sizeof *k / 4u; k->magic = 0; while (n--) *z++ = 0; k->ver = 1u; k->magic = DWK_MAGIC; }
@@ -148,9 +161,7 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
     dw_kp_p4bad = 0;
     dwk_undo(k);                                                                /* our bytes left in the kernel by an exit that never ran the restore: out first (the arena holds the originals) */
     if (!dwk_in_img(0x80010000u, 0x1000u)) { k->kid = 0xFFFFFFFFu; dw_kbc_state |= 8u; return; }   /* not a PE at the kernel base: touch nothing */
-    dwk_ts = *(const u32 *)(kb + *(const u32 *)(kb + 0x3C) + 8u);
-    dwk_kv0 = dwk_kv1 = 0;
-    if ((u32)kv != 0x80010000u && dwk_in_img((u32)kv, 8u)) { dwk_kv0 = (u32)kv[0] | (u32)kv[1] << 16; dwk_kv1 = (u32)kv[2] | (u32)kv[3] << 16; }
+    dwk_ident(&dwk_ts, &dwk_kv0, &dwk_kv1);
     k->ts = dwk_ts; k->kver0 = dwk_kv0; k->kver1 = dwk_kv1;
     k->hash0 = dwk_hash();
     for (kid = 0; kid < sizeof dwk_tested / sizeof dwk_tested[0]; kid++)
@@ -158,13 +169,13 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
     k->kid = kid < sizeof dwk_tested / sizeof dwk_tested[0] ? kid : 0xFFFFFFFFu;
     for (i = 0; i < DWK_N; i++) {
         const struct dwk_def *d = &dwk_defs[i]; struct dwk_ent *e = &k->e[i]; u32 a = dwk_site(i), bad, j;
-        e->va = a; e->state = DWK_S_NONE; e->first_bad = 0; e->seen_hash = 0;
+        e->va = a; e->state = DWK_S_NONE; e->first_bad = 0; e->seen_hash = 0; e->flags = 0;
         if (d->ord_or_fixed && k->kid == 0xFFFFFFFFu) { e->state = DWK_S_UNKNOWN; k->skipped |= 1u << i; continue; }
         if (!a || !dwk_in_img(a, d->nsig) || (d->act == 1 && !kbc_ok)) { e->state = DWK_S_ABSENT; k->skipped |= 1u << i; if (d->act == 2) dw_kp_p4bad = 1; continue; }
         bad = dwk_cmp(d, (const u8 *)a, (dw_kp_mod >> i) & 1u, &e->seen_hash);
         if (bad) {
             e->first_bad = bad;
-            e->state = dwk_is_ours(d, (const u8 *)a) && d->act != 0 ? DWK_S_STALE : DWK_S_MISMATCH;
+            e->state = d->act != 0 && ((const u8 *)a)[0] == 0x68u && ((const u8 *)a)[5] == 0xC3u ? DWK_S_STALE : DWK_S_MISMATCH;
             k->skipped |= 1u << i; if (e->state == DWK_S_STALE) k->stale |= 1u << i;
             if (d->act == 2) dw_kp_p4bad = 1;
             continue;
@@ -175,7 +186,7 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
         else {
             u32 t = i == 2u ? (u32)dw_kbc_ex_entry : (u32)dw_kbc_entry; u8 w[6];
             w[0] = 0x68u; w[1] = (u8)t; w[2] = (u8)(t >> 8); w[3] = (u8)(t >> 16); w[4] = (u8)(t >> 24); w[5] = 0xC3u;
-            dwk_put(a, w, 6u);
+            e->flags = t; dwk_put(a, w, 6u);                 /* the target is recorded first: the restore only takes a site whose push goes there */
             dw_kbc_state |= 1u << (i - 2u);                 /* bit 0 KeBugCheckEx patched, 1 KeBugCheck patched (the report's kbc_hook, as before) */
         }
         e->state = DWK_S_APPLIED; k->applied |= 1u << i; k->live |= 1u << i;
@@ -183,6 +194,15 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
     if (k->skipped & 0x0Cu) dw_kbc_state |= 4u;         /* (kept: a stale / refused bugcheck hook shows in the same bit as before) */
     dw_kbc_state = (dw_kbc_state & 0xFFu) | (k->applied & 0xFFu) << 8 | (k->skipped & 0xFFu) << 16 | (k->kid == 0xFFFFFFFFu ? 0x2000000u : 0x1000000u);
     k->hash_cyc = rdtsc32() - t0;
+}
+
+/* asm install_cold_boot_handler, after it wrote the trap: the target it wrote goes into the arena record, so a later boot recognises the trap as ours (even one left by another build of this xbe) */
+void dw_kp_p4set(u32 target)
+{
+    struct dwk_blk *k;
+    if (!dw_base) return;
+    k = dwk_b();
+    if (k->magic == DWK_MAGIC && k->e[4].state == DWK_S_VERIFIED) k->e[4].flags = target;
 }
 
 /* before every exit that is not a cold reset into the BIOS-fresh kernel (see the header). Safe to call twice and with nothing armed. */

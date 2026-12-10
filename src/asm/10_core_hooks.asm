@@ -285,6 +285,13 @@ install_cold_boot_handler:
     pop     eax
     mov     cr0, eax
     popfd
+%ifdef HANGG
+    call    occ_xsave                         ; #683: the arena record learns the target just written (the restore takes only a trap that goes there)
+    push    cold_boot_handler
+    call    OCC_dw_kp_p4set
+    add     esp, 4
+    call    occ_xrest
+%endif
 .skip_trap:
     pop     edi
     pop     eax
