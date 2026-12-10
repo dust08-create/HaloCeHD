@@ -55,11 +55,11 @@ static const struct dwk_def dwk_defs[DWK_N] = {
     /* P3b KeBugCheck (export 95): four pushes of zero, push [esp+0x14], call KeBugCheckEx, int3. */
     { 1, 0, 16, 0, 6, 0, 95, { 0x33, 0xC0, 0x50, 0x50, 0x50, 0x50, 0xFF, 0x74, 0x24, 0x14, 0xE8, DWK_W, DWK_W, DWK_W, DWK_W, 0xCC } },
     /* P4 HalReturnToFirmware (export 49): the prologue and the routine-2 compare. asm install_cold_boot_handler writes the push/ret. */
-    { 2, 0, 12, 0, 6, 0, 49, { 0x55, 0x8B, 0xEC, 0x56, 0x57, 0x8B, 0x75, 0x08, 0x83, 0xFE, 0x02, 0x74 } },
+    { 2, 0, 12, 0, 6, 0, 49, { 0x55, 0x8B, 0xEC, 0x53, 0x56, 0x8B, 0x75, 0x08, 0x83, 0xFE, 0x02, 0x74 } },   /* (read live, #683: push ebx; push esi; mov esi,[ebp+8]) */
 };
 /* the tested kernels (D-arch-189/190): version words as dw_fire records them (kver[0], kver[1]), the PE TimeDateStamp, the text hash (0 = not yet measured: not compared) */
 static const struct { u32 v0, v1, ts, hash; } dwk_tested[] = {
-    { 0x00000001u, 0x00871F48u, 0x693700D7u, 0u },          /* Cerbios 3.1.0 Beta, kernel 1.0.8008.135, built 2025-12-08 (the owner's console, #669) */
+    { 0x00000001u, 0x00871F48u, 0x693700D7u, 0xF6CE48F7u }, /* Cerbios 3.1.0 Beta, kernel 1.0.8008.135, built 2025-12-08 (the owner's console, #669) */
 };
 u32 dw_kp_mod;                                              /* ini kpmod=: a mask of patch indices whose signature is deliberately perturbed (the mismatch drill: the real compare runs against a pattern that cannot match) */
 u32 dw_kp_p4bad;                                            /* asm install_cold_boot_handler: nonzero = P4's signature did not match, do not write the trap */
@@ -180,7 +180,7 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
         }
         e->state = DWK_S_APPLIED; k->applied |= 1u << i; k->live |= 1u << i;
     }
-    if (k->skipped & 0x18u) dw_kbc_state |= 4u;            /* (kept: a stale / refused bugcheck hook shows in the same bit as before) */
+    if (k->skipped & 0x0Cu) dw_kbc_state |= 4u;         /* (kept: a stale / refused bugcheck hook shows in the same bit as before) */
     dw_kbc_state = (dw_kbc_state & 0xFFu) | (k->applied & 0xFFu) << 8 | (k->skipped & 0xFFu) << 16 | (k->kid == 0xFFFFFFFFu ? 0x2000000u : 0x1000000u);
     k->hash_cyc = rdtsc32() - t0;
 }
