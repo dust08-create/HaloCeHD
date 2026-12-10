@@ -6,6 +6,10 @@ Build images and inspect source, tests, captures and retail knowledge (`tools/RE
 Provide deterministic code maps and cited context (`codemap.build_index`, `pack.build_pack`).
 Keep host checks and reference checks runnable without a console (`gate/crates/checks/src/refcheck.rs`).
 
+## Console crash, hang and launch code removed (#733)
+
+D-proc-224 / 225 / 226 (12-10): the console no longer has a hang watchdog, boot guard, crash filter, crash records or logs (`crash.log`, `debug.log`, `D:\crashes`, `h720boot.flg`), kernel-stop hooks or quick-reboot launch (xl op 18, `telem_kexec`); `docs/modules/crash.md` is retired. The owner puts `.xbe` files on the console by FTP until a redesign. In xbx the commands `deploy`, `good show|set`, `crash *`, `bundle *`, `recover *` and `launch --file` refuse with `unavailable: removed by #733 ... deploy by FTP` (exit 2, nothing sent); `status`, `reboot`, `launch` (a cold reboot), peek / poke, scenes, put / get, gc, seat and telemetry are unchanged. The release-flavour cold-reboot on a game exit (`cold_boot_handler`, `smc_reset_polled` in `10_core_hooks.asm`) stays: it is the memory-setup reset, not a crash handler.
+
 ## Old console path (history)
 
 The console path of D-proc-34 / D-proc-88 (`tools/hw.py`, `tools/xbox_agent.py`, `tools/hw_bridge.py`, `tools/agent_supervisor.pyw`, `tools/agent_cmd.py`, `tools/measure/*`, `tools/aa_eval/{hwcap,seam_sweep,sweep_console}.py`, `tools/gate_sweep.py`, the agent/jobs flow, the bridge token and its host tests `test_deploy_*`, `test_crash_test_job`, `test_gate_sweep`, `test_hw_tooling_417` and the like) was archived in #634 S9 (D-proc-142..144; copy in the local `archive/s9_20261208/`). `tools/deploy_safety.py` keeps only `win_flags`; `tests/emu_telem.py` and `tests/emu_xnet.py` went in #657. Every entry below that names one of them is history of that path, SUPERSEDED: the console is driven only through `tools/xbx` (section "xbx live driving" below). Their `[check: ...]` tags name tests that no longer exist and prove nothing today. D-proc-88's per-ticket console time cap is retired too (D-proc-151).
@@ -23,7 +27,6 @@ Generated `docs/codemap` artifacts derive from source plus authored descriptions
 ## Entry points and who calls them
 
 Use `tools/build_all.py`, host unittest discovery, `gate pack` and `tools/re/re.py` as documented in the tools readme.
-`tools/crashlog.py` (#594, D-arch-168) reads a pulled `D:\crash.log` or one `D:\crashes` report and, for a hang record, prints the interrupted EIP, stack and breadcrumbs symbolized from `builds/<tag>.{nm,map}` and `re/names.tsv` (`python tools/crashlog.py FILE [--builds DIR] [--names TSV]`; format in `docs/modules/crash.md`).
 `gate map` reads module globs and source/document summaries; `gate pack` retrieves current architecture/modules instead of removed operations material.
 (history, archived in #634 S9; `xbx crash` is the path now) `tools/measure/crash_test_job.py` (#160): the planted-crash test polls with ping only; silence is a HANG (exit 3, latch left set, never cleared by the job); `--recover NAME` after the owner's power cycle and the PM's console-up first fetches `h720boot.flg` to `telemetry/console/NAME.flg`.
 

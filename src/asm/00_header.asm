@@ -16,7 +16,7 @@
 %define ORDINAL_HalReturnToFirmware     0x31   ; 49 (v1 misnamed this MmQueryStatistics)
 %define ORDINAL_MmQueryStatistics       0xB5   ; 181
 
-; boot guard + hang watchdog (src/dev/hang.c) in the dev flavours only (release: none)
+; HANGG: the dev-flavours switch (the name is from the hang watchdog, removed in #733; it now only gates dev code)
 %ifdef PLAYTEST
 %define HANGG 1
 %endif
