@@ -171,7 +171,6 @@ u32 dw_exc(const u32 *ep)
     p[0] = rec[0]; p[1] = rec[3]; p[2] = rec[5]; p[3] = rec[6]; p[4] = rec[1]; p[5] = 0; p[6] = c[10]; p[7] = c[7];
     if (!dw_seal(DW_CAUSE_EXC, p, c)) return 0;             /* the record is sealed first: a stalled D: write in the guard mark cannot lose it (the hang watchdog then ends in the reset, the record stays pending) */
     hg_crashed();
-    dw_hold();                                              /* S9 (#678): the dev shell's bounded crash hold (off by default; returns at once unless armed and Tier A) */
     dw_leave_sealed();
     return 0;
 }

@@ -431,20 +431,16 @@ static void dw_dgo(u32 *w, u32 maxpg)
 void dw_dump_arm(const char *id, u32 fires)
 {
     u8 *b = dw_base; u32 *w = (u32 *)b, i;
-    u32 mode = dw_dump_mode;
     w[DW_C_DM_STATE / 4u] = DW_DS_NONE;
-#ifdef TELEM
-    if (w[DW_C_HOLD_DUMP / 4u]) { w[DW_C_HOLD_DUMP / 4u] = 0; mode = 2u; }   /* S9 (#678): `xbx recover dump` asked for the complete dump of this crash */
-#endif
-    if (!mode) return;
+    if (!dw_dump_mode) return;
     if (w[DW_C_HS_STATE / 4u] != 1u || w[DW_C_HS_SEQ / 4u] != fires || w[DW_C_HS_TOP / 4u] != dw_hs_top) { w[DW_C_DM_STATE / 4u] = DW_DS_SKIPPED; w[DW_C_DM_ERR / 4u] = DW_DE_NOHASH; w[DW_C_DM_SKIP / 4u]++; return; }
     if (dw_crc((const u32 *)(b + DW_OFF_HASH), DW_HASH_PAGES) != w[DW_C_HS_CRC / 4u]) { w[DW_C_DM_STATE / 4u] = DW_DS_SKIPPED; w[DW_C_DM_ERR / 4u] = DW_DE_CRC; w[DW_C_DM_SKIP / 4u]++; return; }
     for (i = 0; i < 16u; i++) dw_did[i] = id[i];
     for (i = 0; i < 16u; i++) ((char *)(w + DW_C_DM_ID / 4u))[i] = id[i];
     dw_dstash = b + DW_OFF_STASH; dw_dbounce = b + DW_OFF_REPORT;
-    w[DW_C_DM_BOOT / 4u] = w[DW_C_BOOTSEQ / 4u]; w[DW_C_DM_MODE / 4u] = mode; w[DW_C_DM_ERR / 4u] = 0;
+    w[DW_C_DM_BOOT / 4u] = w[DW_C_BOOTSEQ / 4u]; w[DW_C_DM_MODE / 4u] = dw_dump_mode; w[DW_C_DM_ERR / 4u] = 0;
     w[DW_C_DM_STATE / 4u] = DW_DS_ARMED;
-    if (mode == 2u) {                                           /* early: the whole job now, the watchdog petted between slices */
+    if (dw_dump_mode == 2u) {                                           /* early: the whole job now, the watchdog petted between slices */
         while (w[DW_C_DM_STATE / 4u] == DW_DS_ARMED || w[DW_C_DM_STATE / 4u] == DW_DS_RUNNING) { hg_idle = 0; dw_dgo(w, 256u); }
     }
 }
