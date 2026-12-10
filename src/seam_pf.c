@@ -155,7 +155,6 @@ PF_CO void sem_pfq(const u8 *o, float *q)
 }
 PF_CO void sem_pf(const struct se_fr *world)
 {
-    HL_SCOPE(HL_G_PF);                             /* #315: predictive table prefetch */
     struct se_fr f[3]; u32 arr = *(const u32 *)0x2FC6AC, hdr, hw, i, j, k, n, d, lo, lo0, cl, nw, oc, key[SEM_PFN], res, ops = 0;
     const u8 *h, *o, *ob[SEM_PFN]; float R[4][4], q[4], w, kf;
     SEM_T(seam_pfc[PF_FRAMES]++);

@@ -407,12 +407,8 @@ dyn_tick:
     ret
 
 ALIGN 4
-    FR_GUARD_BEGIN dyn_max_tab
 dyn_max_tab:   dw 720, 648, 576, 540, 468   ; all H = 36k -> W = 64k, exact 16:9
-    FR_GUARD_END dyn_max_tab
-    FR_GUARD_BEGIN dyn_min_tab
 dyn_min_tab:   dw 360, 432, 468, 540, 576, 720, 324, 288, 252   ; governor lower minimums appended (ini indices kept)
-    FR_GUARD_END dyn_min_tab
 g_dyn_H:       dd 0
 g_dyn_maxH:    dd 720
 g_dyn_minH:    dd 360
@@ -432,9 +428,7 @@ g_dyn_since:   dd 0
 g_dyn_hitch:   dd 0
 g_dyn_skip:    dd 0
 g_dyn_gdiv:    dd 1                       ; GPU us the step-down size is computed from
-    FR_GUARD_BEGIN g_dyn_win
 g_dyn_win:     times 8 dd 0
-    FR_GUARD_END g_dyn_win
 k_dyn_drop:    dd 0.97
 g_dyn_fps:     dd 30
 g_fps_acc:     dd 0

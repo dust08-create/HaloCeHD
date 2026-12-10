@@ -58,7 +58,4 @@ ORG 0x3B5000
 %ifdef PLAYTEST
 %include "playtest/64_playtest.asm"           ; bug snapshots (playtest builds only)
 %endif
-%ifdef TICKSTUDY
-%include "dev/63_tick_study.asm"         ; governor tick study: RDTSC thunks (debug builds only)
-%endif
 %include "asm/80_data.asm"               ; PART 6  shared data, cutscene clamp, scope overlay skip, pad + incbin occ.bin

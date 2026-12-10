@@ -132,12 +132,8 @@ g_res_343:      dd 1                  ; 720p-tuned cutscene overlay fix on
 g_ana:          dd 0                  ; anamorphic aspect patches active
 g_res_UIw:      dd 960                ; 4:3 UI area width (square pixels: H*4/3)
 g_res_xoff:     dd 160                ; (W-UIw)/2
-    FR_GUARD_BEGIN g_boot_pp
 g_boot_pp:      times 16 dd 0
-    FR_GUARD_END g_boot_pp
-    FR_GUARD_BEGIN g_pp
 g_pp:           times 16 dd 0
-    FR_GUARD_END g_pp
 g_res_tmp:      dd 0
 
 ; ---------------------------------------------------------------------------
@@ -526,9 +522,7 @@ res_compute:
     ret
 
 ALIGN 4
-    FR_GUARD_BEGIN viewport_phys
 viewport_phys:  dd 0, 0, 1280, 720, 0, 0x3F800000
-    FR_GUARD_END viewport_phys
 ; MSAA setting index -> D3DMULTISAMPLE type (0 = none)
 ; + 2X QUINCUNX, 4X GAUSSIAN (filter nibble 0x100 / 0x200)
 ; + 2X SS HORIZONTAL (0x2021), 4X SS LINEAR (0x2022), 4X SS GAUSSIAN (0x2222). APPEND ONLY: the index is the
@@ -540,15 +534,9 @@ viewport_phys:  dd 0, 0, 1280, 720, 0, 0x3F800000
 ; (40_gpu_timing.asm) runs SEAM (src/seam.c) after sun glow. Offered in every mode, 1080I included (the 1080-class clamp is
 ; for the D3D types' frame-buffer pool; SEAM allocates none of it; at 1080I it skips until + ).
 ; index 10 (SEAM ADAPTIVE, ) is retired; ini value 10 loads as 9 (SEAM_RETIRED_IDX below).
-    FR_GUARD_BEGIN ms_types
 ms_types:       dd 0, 0x1021, 0x1022, 0x1121, 0x1222, 0x2012, 0x2021, 0x2022, 0x2222, 0
-    FR_GUARD_END ms_types
-    FR_GUARD_BEGIN ms_samples
 ms_samples:     db 1, 2, 4, 2, 4, 2, 2, 4, 4, 1
-    FR_GUARD_END ms_samples
-    FR_GUARD_BEGIN ms_ss
 ms_ss:          db 0, 0, 0, 0, 0, 1, 1, 1, 1, 0  ; supersample types (direct modes only, see ui_aa_ok in src/ui_menu.c)
-    FR_GUARD_END ms_ss
 MS_IDX_COUNT equ 10
     times (MS_IDX_COUNT == 10) - 1 db 0               ; (a build error when the count changes: src/ui_menu.c UI_AA_N mirrors it)
 SEAM_RETIRED_IDX equ 10                     ; Reserved SEAM ADAPTIVE compatibility setting: an ini
@@ -831,7 +819,6 @@ g_res_fallbacks: dd 0
 ; are scaled by logical/physical -> the copy stretches the logical region
 ; to the whole front buffer (= SetBackBufferScale of later XDKs).
 aa_copy_hook:
-    HOOK_ENTER aa_copy_hook
     pop     dword [aa_copy_ret]
     mov     eax, [esp]
     mov     [aa_copy_p1], eax
@@ -871,13 +858,10 @@ aa_copy_hook:
     fstp    dword [edx + 0x23*4]
     fstp    st0
 .x:
-    HOOK_EXIT aa_copy_hook
     jmp [aa_copy_ret]
 aa_copy_ret: dd 0
 g_ovl_t0:    dd 0
-    FR_GUARD_BEGIN g_ovl_iss
 g_ovl_iss:   db 0, 0, 0, 0
-    FR_GUARD_END g_ovl_iss
 OVL_SLOT0   equ 0x700  ; report slot registry: 40_gpu_timing.asm
 g_ovl_w0:    dd 0
 g_ovl_fr:    dd 0

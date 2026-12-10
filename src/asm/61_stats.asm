@@ -182,32 +182,16 @@ st_fps10:     dd 0
 st_ready:     dd 0
 st_font:      dd -1
 st_font_map:  dd 0
-    FR_GUARD_BEGIN st_mmstats
 st_mmstats:   times 9 dd 0
-    FR_GUARD_END st_mmstats
-    FR_GUARD_BEGIN st_color
 st_color:     dd 1.0, 1.0, 1.0, 0.2       ; a, r, g, b (yellow)
-    FR_GUARD_END st_color
-    FR_GUARD_BEGIN st_bounds
 st_bounds:    dw 6, 8, 40, 632            ; y0, x0, y1, x1 (UI space)
-    FR_GUARD_END st_bounds
-    FR_GUARD_BEGIN st_cap_bounds
 st_cap_bounds: dw 220, 120, 260, 632      ; capture prompt
-    FR_GUARD_END st_cap_bounds
-    FR_GUARD_BEGIN st_cap_bounds_w
 st_cap_bounds_w: dw 293, 303, 347, 985    ; same, 1138x640 layout
-    FR_GUARD_END st_cap_bounds_w
 %ifdef SHB_DEV
-    FR_GUARD_BEGIN st_shb_bounds
 st_shb_bounds:   dw 428, 150, 450, 632    ; task 215: the shadow-batch switch label (bottom, right of the motion sensor; 210d's slot)
-    FR_GUARD_END st_shb_bounds
-    FR_GUARD_BEGIN st_shb_bounds_w
 st_shb_bounds_w: dw 580, 240, 606, 985    ; same, 1138x640 layout
-    FR_GUARD_END st_shb_bounds_w
 %endif
-    FR_GUARD_BEGIN st_lbounds
 st_lbounds:   dw 0, 0, 0, 0               ; current overlay line
-    FR_GUARD_END st_lbounds
 ST_LINE_H     equ 15
 g_st_x1:      dd 632                      ; overlay right edge (dbg_overlay_late)
 ALIGN 4
@@ -218,9 +202,5 @@ s_st_bld:     db '  ', BUILD_TAG, 0
 st_tears:     dd 0
 st_ip:        dd 0
 ALIGN 4
-    FR_GUARD_BEGIN st_wbuf
 st_wbuf:      times 4096 dw 0                ; the wrap output (pf_ov.c ov_wrap)
-    FR_GUARD_END st_wbuf
-    FR_GUARD_BEGIN st_text
 st_text:      times 4096 dw 0
-    FR_GUARD_END st_text

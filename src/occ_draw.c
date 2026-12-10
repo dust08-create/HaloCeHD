@@ -94,7 +94,6 @@ u32 occ_pf = 1;                           /* bit 0: vertex prefetch (HW: within 
 u32 occ_bsp_cyc;                              /* governor study (cumulative TSC): all of occ_draw mode 0 (the raster inside it is pf_cyc[PQ_CULL_RAS]) */
 void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 {
-    FR_SCOPE(occ_draw);
     CV_SCOPE(mode == 0u || mode == 2u ? CV_BSP : CV_ENVD);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 t0 = PF_R0(CULL), i, hid = 0;
     const u8 *osk = mode == 0 ? d_osk : 0;

@@ -288,7 +288,6 @@ static u32 range_class(const float *b)
 
 static void cull_early_impl(void)
 {
-    FR_SCOPE(cull_early_impl);
     u32 t0 = PF_R0(CULL), r, i, ib, d;
     occ_early = 0;
     if (!occ_valid || !occ_log || !occ_cbuf) return;

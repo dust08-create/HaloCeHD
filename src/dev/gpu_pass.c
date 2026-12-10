@@ -29,7 +29,6 @@ static struct gpu_ctx gp_ctx;
 
 void gpass_run(void)
 { DEV_SCOPE();
-    FR_SCOPE(gpass_run);
     if (!gpass_on) return;
     if (!gpass_va) {
         gpass_va = dv_contig_alloc(2u * GP_BYTES, 0, GS_HIGHEST, 0x1000, 0x404);                /* dev memory (dv_mem); 2 x 72 KB, whole pages */

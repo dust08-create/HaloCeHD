@@ -162,7 +162,6 @@ msaa_resolve:
 .x: ret
 
 screen_tex_hook:
-    HOOK_ENTER screen_tex_hook
 %ifdef TELEM
     call    rt74_tex                      ; render-target map probe (62_telem.asm)
 %endif
@@ -181,6 +180,5 @@ screen_tex_hook:
     push    ecx                           ; displaced: push ecx; push esi; movsx ecx,cx
     push    esi
     movsx   ecx, cx
-    HOOK_EXIT screen_tex_hook
     jmp     SCREEN_TEX_FN + 5
 

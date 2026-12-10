@@ -1,5 +1,4 @@
 createdevice_hook:
-    HOOK_ENTER createdevice_hook
     push    esi
     push    edi
     push    ecx
@@ -10,12 +9,10 @@ createdevice_hook:
     pop     ecx
     pop     edi
     pop     esi
-    HOOK_EXIT createdevice_hook
     jmp     D3D_CREATEDEVICE
 
 ; Present call hook (0x7EF85): present, then apply a pending mode switch
 present_hook:
-    HOOK_ENTER present_hook
     pop     dword [present_ret]
     push    eax
     mov     eax, GM_PRESENT                   ; GPU timing: end of frame
@@ -115,7 +112,6 @@ present_hook:
     call    dbg_present_tick              ; screenshot / ini save / stats (PART 4)
     popfd
     popad
-    HOOK_EXIT present_hook
     jmp     [present_ret]
 present_ret: dd 0
 
@@ -308,7 +304,6 @@ vsync_apply:
 ; vblank interrupt callback 0xBB4E0 (Halo's vblank counter 0x1F8C80++): JMP here.
 ; Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
 vbl_hook:
-    HOOK_ENTER vbl_hook
     rdtsc
     mov     edx, eax
     sub     edx, [g_vbl_tsc]
@@ -328,7 +323,6 @@ vbl_hook:
     add     eax, edx
     mov     [g_vbl_lim], eax
 .o: mov     eax, [0x1F8C80]               ; displaced (5 bytes)
-    HOOK_EXIT vbl_hook
     jmp     0x0BB4E5
 
 ALIGN 4
@@ -345,7 +339,6 @@ ALIGN 4
 ; INTERPOLATION (src/interp.c). CALL 0x109760 @0xFAB11 (one game tick, no register args):
 ; snapshot the state the tick replaces.
 ip_tick_wrap:
-    HOOK_ENTER ip_tick_wrap
     pushad
     pushfd
     movzx   eax, byte [IP_EN_SRC]
@@ -360,14 +353,12 @@ ip_tick_wrap:
     call    occ_xrest
     popfd
     popad
-    HOOK_EXIT ip_tick_wrap
     jmp     OCC_fa_s_tick                     ; TICK excludes the interpolation snapshot
 %ifdef TELEM
 g_b42_stop_tick equ OCC_b42_stop_tick          ; stop check runs inside fa_s_tick's wrapped call
 %endif
 ; CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
 ip_render_wrap:
-    HOOK_ENTER ip_render_wrap
     pushad
     pushfd
     movzx   eax, byte [g_ip_low]
@@ -384,28 +375,28 @@ ip_render_wrap:
     cmp     byte [ip_alloc_failed], 0
     jne     .go
     push    IP_MAXOBJ_ * 24
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc                        ; ExAllocatePool
+    call [0x1D66A0]                        ; ExAllocatePool
     test    eax, eax
     jz      .fail
     mov     ebx, eax
     push    IP_POOL_FLOATS * 4
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     test    eax, eax
     jz      .fail
     mov     esi, eax
     push    IP_MAXOBJ_ * 16
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     test    eax, eax
     jz      .fail
     mov     edi, eax
     push    IP_POOL_FLOATS * 4
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     test    eax, eax
     jz      .fail
     mov     [OCC_ip_save], eax
     mov     dword [OCC_ip_save_n], IP_POOL_FLOATS
     push    IP_AUX_BYTES_                     ; per-frame node detection (optional)
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc
+    call [0x1D66A0]
     mov     [OCC_ip_aux], eax
     mov     [OCC_ip_svl], edi
     mov     [OCC_ip_pool], esi
@@ -443,7 +434,6 @@ ip_render_wrap:
     popfd
     popad
     push    dword [ip_ret]
-    HOOK_EXIT ip_render_wrap
     ret
 ip_ret:          dd 0
 ipm_t:           dd 0

@@ -234,13 +234,7 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 #else
 #define OV_DEV_PG 0u
 #endif
-#ifdef FLIGHTREC
-extern u32 m64_held;                                    /* the wall's 64 KB chunks (mem64.c) */
-#define OV_WALL_PG (m64_held << 4)
-#else
-#define OV_WALL_PG 0u
-#endif
-#define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2] - OV_WALL_PG)   /* pages in use (a macro: no symbol of its own in release) */
+#define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2])   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
 static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at the FPS level (D-arch-150), then at DETAILED the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */
 {
@@ -253,7 +247,7 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (vs > 2u || ph[1] >= 1080u) vs = 0u;                 /* as vsync_apply: any other value and 1080I are always ON */
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
-    { u32 tp = M64_TOTAL(OV_A32(OVS_MMSTATS)[1]), u = OV_USED_ALL - OV_DEV_PG; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - DEV): what the shipped game would have free */
+    { u32 tp = OV_A32(OVS_MMSTATS)[1], u = OV_USED_ALL - OV_DEV_PG; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - DEV): what the shipped game would have free */
     *d++ = 0;
     return d;
 }

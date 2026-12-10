@@ -495,9 +495,6 @@ SE_NI u32 se_budget(void)
         u32 ms[9];
         memset(ms, 0, sizeof ms); ms[0] = 36u;
         ((u32 (GC_STD *)(u32 *))kx_export(181))(ms);
-#ifdef FLIGHTREC
-        ms[1] = M64_TOTAL(ms[1]);         /* under mem64 the stock budget's pages (-> the stock 2 MB decision) */
-#endif
         se_abud = ms[1] > 0x5000u ? SE_ABIG : 2u << 20;
         seam_bst[SB_ARBUD] = se_abud; seam_bst[SB_ARDEC] = ms[1] > 0x5000u ? 2u : 1u;
     }
@@ -1043,7 +1040,6 @@ SE_NI u32 se_cput(const float *p, u32 k)
 /* the clip lists (se_cl / se_ccn) drawn from the slice with the P1 state already set (se_lines: the rows of f, the axis / class lists) */
 SE_NI u32 se_cdraw(const struct se_fr *f, u32 cap)
 {
-    HL_SCOPE(HL_G_RLINES);                        /* #315: clipped line draws */
     u16 *ol[SE_NL]; u32 oc[SE_NL], oc2[SE_NL], om = se_mgd, omr = se_merged, k, n, t = 0;
     for (k = 0; k < SE_NL; k++) t += se_ccn[k];
     if (!t || !cap) return 0;
@@ -1350,7 +1346,6 @@ static u32 se_dc1, se_dc2;                 /* (debug colours): se_dc2 != 0 = sil
 #endif
 SE_NI u32 se_lines(const struct se_fr *f, u32 cap)
 {
-    HL_SCOPE(HL_G_RLINES);                        /* #315: line-list draws */
     u32 pass, ax, cls, k, n, i, tot = 0, cst = 0;
     for (k = 0; k < SE_NL; k++) tot += se_cnt[k] + se_cnt2[k];
     se_merged = tot <= cap && !SE_DC2;
@@ -1626,7 +1621,6 @@ SE_NI u32 se_bfail(struct se_set *s, u32 why)
 /* a COMPLETE set for this key from the current structure BSP; 0 = not possible (s left empty: the caller makes an incremental set) */
 SE_NI u32 se_bulk(struct se_set *s, const u32 *key)
 {
-    FR_SCOPE(se_bulk);
     u32 T = SE_SBSP, NS, SB, nl, L, l, m, M, x, k, v[3], ne = 0, nt = 0, nb = 0, plan, mk = 0, mx = 0, brk = 0, t0, tus;
     u16 tri[3];
     float n[3], d;
@@ -1835,7 +1829,6 @@ SE_NI u32 se_cmiss(u32 why) { seam_bst[SB_CMISS]++; seam_bst[why]++; return 0; }
 /* Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn. */
 SE_NI u32 se_cload(struct se_set *s, const u32 *key)
 {
-    FR_SCOPE(se_cload);
     u32 id[4], bsp, buf = 0, why = SB_CIO, zwhy, i, n, pad, sum = 0, plan = 0, at = 0x1000u, t0 = se_tsc(), bad = 0;
     char leaf[FZ_LEAF]; void *h = 0; struct se_dhdr *d;
     if (fz_busy()) return se_cmiss(SB_CBUSY);
@@ -1939,7 +1932,6 @@ SE_NI void se_wend(u32 ok)
  * Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept. */
 SE_NI void se_wstep(void)
 {
-    FR_SCOPE(se_wstep);
     struct se_dhdr *d; struct se_set *s = &se_cur;
     u32 t0, i, n, left = SE_WCHUNK, pad, why, at[2] = { 0, 0 };
     if (fz_busy() || fx_corrupt || (fz_state & FZ_OFF)) return;
@@ -2017,7 +2009,6 @@ SE_NI u32 se_retire(struct se_set *s)
 }
 void seam_bsp_loaded(void)
 {
-    FR_SCOPE(seam_bsp_loaded);
     u32 key[4], why = 0, us, t0, built = 0;
     seam_bst[SB_HK]++;
     if (sem_any() && (sem_gen != pbc_mapgen || sem_sum != SE_MAPSUM)) sem_reset();
@@ -2146,8 +2137,6 @@ extern u32 burst_span, burst_hook;        /* burst.c : while a frame burst captu
 /* asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout) */
 void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
 {
-    HL_SCOPE(HL_G_POST);                           /* #315: the SEAM hook at the end of the frame (its own work; children are scoped) */
-    FR_SCOPE(seam_post);
     struct se_fr f;
     struct se_set *s = &se_cur;
     u32 rt, row, code, rw, rh, pitch, i, need, key[4], hvs, d470, d474, probe = 0, sweep = 0, reuse = 0, fr;
@@ -2415,7 +2404,6 @@ rigid_only:
 /* telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling */
 void seam_frame(void)
 { DEV_SCOPE();
-    FR_SCOPE(seam_frame);
     u32 k, us, n, j, done, *ent;
     if (seam_cmd & 64u) {                                             /* poke seam_cmd bit 64: a fresh skip log */
         seam_cmd &= ~64u;

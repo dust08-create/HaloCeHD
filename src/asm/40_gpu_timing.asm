@@ -228,22 +228,11 @@ g_xs_upsc:  dd 0                              ; TSC: dynamic-resolution upscale 
 ; CALL 0x5DBC0 @0xBCCC9 (render_frame_windows -> render_windows, stdcall 6 args): T0d candidate (b), once a frame;
 ; culler v2 point E (GPU position + E fence, src/dev/cv0.c cv0_pt_e)
 t0d_rw:
-    HOOK_ENTER t0d_rw
 %ifdef OCC_HYB
     HYB_E                                     ; the hybrid depth pass (slot fill / head of N+1), first
 %endif
     T0D_PT  OCC_t0d_pt_b
     CV0_PT  OCC_cv0_pt_e
-    HOOK_EXIT t0d_rw
-%ifdef FLIGHTREC
-    pushfd                                    ; armed trap -> render_windows inside t163_inr (62_telem.asm)
-    cmp     dword [OCC_t163_on], 0
-    je      .t163n
-    popfd
-    jmp     t163_rw
-.t163n:
-    popfd
-%endif
     jmp     0x05DBC0
 t0d_pr:                                       ; called right after D3D_PRESENT in present_hook (31_present_pacing.asm)
     CV0_PT  OCC_cv0_pt_p1                     ; the fence right after Present first (then T0d's)
@@ -271,14 +260,11 @@ hyb_p0:                                       ; right before D3D_PRESENT (after 
 ; thunk: CALL site in render_window -> marker, then the original target
 %macro GM_THUNK 3                             ; name, marker, original target
 %1:
-    HOOK_ENTER %1
     push    dword %3
     push    dword %2
-    HOOK_EXIT %1
     jmp     gm_common
 %endmacro
 gm_wb:
-    HOOK_ENTER gm_wb
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_wb                     ;
     pushfd                                    ; EFLAGS kept (emu_t0d T0D_PT invariant: add esp / cld below would clear them)
@@ -299,10 +285,8 @@ gm_wb:
 .noar:
     push    dword 0x0800E0
     push    dword GM_WB
-    HOOK_EXIT gm_wb
     jmp     gm_common
 gm_sky:
-    HOOK_ENTER gm_sky
     mov     byte [g_wb_flag], 0
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_a                      ; candidate (a), right after window begin
@@ -325,26 +309,20 @@ gm_sky:
 %endif
     push    dword 0x17FCC0
     push    dword GM_SKY
-    HOOK_EXIT gm_sky
     jmp     gm_common
 GM_THUNK gm_prep,  GM_PREP,  0x0D80C0
 gm_obj:
-    HOOK_ENTER gm_obj
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_obj                    ; collection point (render_objects entry)
 %endif
     push    dword 0x05B760
     push    dword GM_OBJ
-    HOOK_EXIT gm_obj
     jmp     gm_common
 gm_bsp1:
-    HOOK_ENTER gm_bsp1
     push    dword 0x054740
     push    dword GM_BSP1
-    HOOK_EXIT gm_bsp1
     jmp     gm_common
 gm_bsp1e:
-    HOOK_ENTER gm_bsp1e
     call    vis_poll                          ;
     XS_BEGIN
     call    occ_cull                          ; hidden env triangles -> degenerate
@@ -352,7 +330,6 @@ gm_bsp1e:
     call    sky_probe
     push    dword 0x060560
     push    dword GM_FLR
-    HOOK_EXIT gm_bsp1e
     jmp     gm_common
 GM_THUNK gm_lgt,   GM_LGT,   0x093C00
 GM_THUNK gm_dc1,   GM_DC1,   0x07C200
@@ -371,7 +348,6 @@ GM_THUNK gm_wat,   GM_WAT,   0x054C10
 GM_THUNK gm_tr2,   GM_TR2,   0x05E270
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
-    HOOK_ENTER gm_post
 %ifdef TELEM
     cmp     dword [OCC_gocc_stage], 2         ; (stages 2-4)
     jb      .np
@@ -405,7 +381,6 @@ gm_post:
     jne     .after                            ; compare + a not-taken branch is all it costs
     push    dword 0x0606B0
     push    dword GM_POST
-    HOOK_EXIT gm_post
     jmp     gm_common
 .after:                                       ; the post-sun-glow hook (r3 §2.3): marker GM_POST as gm_common,
     pushfd                                    ; sun glow 0x606B0 called here (same registers as through gm_common), then
@@ -447,10 +422,8 @@ gm_post:
 %endif
     call    occ_xrest
     popad
-    HOOK_EXIT gm_post
     ret
 gm_common:
-    HOOK_ENTER gm_common
     pushfd
     pushad
     mov     eax, [esp + 36]
@@ -458,13 +431,11 @@ gm_common:
     popad
     popfd
     add     esp, 4
-    HOOK_EXIT gm_common
     ret                                       ; -> target, which returns to render_window
 
 ; entry JMP @0x6C460 (screen effect / scope convolution, stdcall 1 arg):
 ; markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
 scope_wrap:
-    HOOK_ENTER scope_wrap
     push    eax
     mov     eax, GM_SCOPEA
     call    gpu_mark
@@ -475,7 +446,6 @@ scope_wrap:
     mov     eax, GM_SCOPEB
     call    gpu_mark
     pop     eax
-    HOOK_EXIT scope_wrap
     ret     4
 .body:
     mov     eax, [esp + 4]                    ; displaced: mov eax,[esp+4]; sub esp,0x70
@@ -493,7 +463,6 @@ scope_wrap:
 ; Cost: ~70 instructions per call, a handful of calls per frame (window begins, depth-hack set / reset pairs): < 2 us.
 ; Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
 vsm_hook:
-    HOOK_ENTER vsm_hook
     push    esi
     push    edi
     push    ecx
@@ -521,7 +490,6 @@ vsm_hook:
 .x: pop     ecx
     pop     edi
     pop     esi
-    HOOK_EXIT vsm_hook
     jmp     0x183F90
 
 ; every flavour: the node-row upload stamp. Halo's node conversion 0x7E530 (ESI = ctx {node array, u16 n @+4}; the only
@@ -531,7 +499,6 @@ vsm_hook:
 ; 0x183F90 with the stack as the call left it. CPU only: no D3D state, no copy, no float. EAX is kept; flags are dead (0x183F90
 ; reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
 nup_hook:
-    HOOK_ENTER nup_hook
     push    eax
     mov     [OCC_g_nup + 4], esi
     mov     eax, [esi]
@@ -545,7 +512,6 @@ nup_hook:
     mov     [OCC_g_c36], eax
 .c36:
     pop     eax
-    HOOK_EXIT nup_hook
     jmp     0x183F90
 
 ; ---------------------------------------------------------------------------

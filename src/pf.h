@@ -3,8 +3,8 @@
  *
  * Feature code places one-line SITE MACROS and never touches a counter: PF_SPAN / PF_T0 + PF_T1 / PF_SWITCH / PF_THUNK / PF_ADD / PF_COUNT / PF_LEAF / PF_REGION.
  * A quantity is one row of src/pf_q.h (id, tier, kind, parent, lever) and has ONE value, pf_cyc[q] (cycles), turned into us by pf_to_us (ONE measured rate,
- * D-arch-94: no 733 MHz literal). TIERS are compile-time: PFT_REL (every flavour), PFT_PLAY (playtest and up), PFT_DEV (telem, ptagent, study), PFT_STUDY
- * (study). A site whose quantity tier is above the build level is a constant-false branch (nothing emitted at -O1 and up; release bytes are gate-checked +0).
+ * D-arch-94: no 733 MHz literal). TIERS are compile-time: PFT_REL (every flavour), PFT_PLAY (playtest and up), PFT_DEV (the dev flavour).
+ * A site whose quantity tier is above the build level is a constant-false branch (nothing emitted at -O1 and up; release bytes are gate-checked +0).
  * S0 (#326) skeleton: the macros and the storage declarations. S1 (#327): src/pf.c (the old fa.c) defines the storage (pf_cyc, pf_cnt, pf_tsc_us; pf_cur / pf_tcur: the first PF_REGION user)
  * and the frame close; the thunks, the governor scope and the stats line use it. Include after the u8 / u32 typedefs. */
 #ifndef H720_PF_H
@@ -14,10 +14,7 @@
 #define PFT_REL   0
 #define PFT_PLAY  1
 #define PFT_DEV   2
-#define PFT_STUDY 3
-#if defined(TICKSTUDY)
-#define PF_LEVEL PFT_STUDY
-#elif defined(TELEM)
+#if defined(TELEM)
 #define PF_LEVEL PFT_DEV
 #elif defined(PLAYTEST)
 #define PF_LEVEL PFT_PLAY
@@ -178,37 +175,7 @@ static inline __attribute__((always_inline)) void pf_lw_leave(struct pf_lw *s)
 #define PF_THUNK(name, idx, target) \
     __asm__(".text\n.globl " #name "\n" #name ":\n    pushl $" PF_STR(idx) "\n    call pf_pre\n    call " #target "\n    pushl $" PF_STR(idx) "\n    jmp pf_post\n")
 
-/* ---- moved from helpers.h (#326), text unchanged; the old names stay (compatibility): rdtsc32 (above), HL_*, dev_* / DEV_*, rt_tsc, GPU_WAIT, S291_* ------------------- */
-/* #315: HOT-LOOP PROFILE of the culler and the GEAA passes. HLPROF (the H720_HL=1 build of telem / study) only: every macro below is empty otherwise (0 bytes).
- * HL_SCOPE(id) opens an EXCLUSIVE region (a stack: the time, and the two P6 counters, between two switches go to the region on top; a child pauses its parent),
- * with the raw TSC and RDPMC 0 / 1 (native time, no slow-down point). The events on the counters rotate per frame (src/dev/hl315.c). Off (hl_on 0): one load and a branch.
- * HL_DEV is the dev ledger itself: dev_begin opens it, dev_end closes it, so the ledger (cli, rdtsc, the telemetry counters inside DEV_SCOPE / DEV_WORK)
- * is a region of its own and no culler / GEAA region contains it.
- * HL_GATE(g) decides once per call of a hot function whether its nested HL_SCOPE_G(id, g) leaf scopes measure (every (hl_gmask[g] + 1)-th call: the leaf then
- * costs ~1/8 of the scope overhead; the host scales the leaf by calls / sampled calls and takes the same time out of the parent). */
-#ifdef HLPROF
-enum { HL_CV0 = 0,                           /* + the culler's CV_* category (occ.c CV_NCAT = 22, 24 reserved): its CV_SCOPE */
-       HL_TRIPRE = 24, HL_TRIEX, HL_TRIEXR, HL_RAS,                                         /* culler leaves: tri_hidden0 (box + tile test), tri_exact setup, its row loop, raster () */
-       HL_G_DRAW, HL_G_RSEL, HL_G_FPASS, HL_G_LPACK, HL_G_RLINES, HL_G_COMPOSE, HL_G_TCLOOK, HL_G_HNODE, HL_G_KDRAW, HL_G_SDRAW,
-       HL_G_SPROJ, HL_G_SEXACT, HL_G_REC, HL_G_BUILD, HL_G_PF, HL_G_PSCHED, HL_G_BQ, HL_G_POST, HL_G_HFRAME, HL_DEV,
-       HL_CAL, HL_N };
-enum { HLG_TRI, HLG_RAS, HLG_PROJ, HLG_NODE, HLG_N };
-extern u32 hl_on, hl_gate[HLG_N];
-extern u32 hl_gmask[HLG_N], hl_gc[HLG_N], hl_gs[HLG_N];
-u32 hl_push(u32 id);
-void hl_pop(void);
-struct hl_sc { u32 on; };
-static inline __attribute__((always_inline)) void hl_leave(struct hl_sc *s) { if (s->on) hl_pop(); }
-#define HL_CAT_(a, b) a##b
-#define HL_CAT(a, b) HL_CAT_(a, b)
-#define HL_SCOPE(id) struct hl_sc HL_CAT(hl_s_, __LINE__) __attribute__((cleanup(hl_leave))) = { hl_on ? hl_push(id) : 0u }
-#define HL_SCOPE_G(id, g) struct hl_sc HL_CAT(hl_s_, __LINE__) __attribute__((cleanup(hl_leave))) = { hl_gate[g] ? hl_push(id) : 0u }
-#define HL_GATE(g) do { if (hl_on) { u32 k_ = hl_gc[g]++; hl_gate[g] = !(k_ & hl_gmask[g]); hl_gs[g] += hl_gate[g]; } } while (0)
-#else
-#define HL_SCOPE(id)
-#define HL_SCOPE_G(id, g)
-#define HL_GATE(g) do { } while (0)
-#endif
+/* ---- moved from helpers.h (#326): rdtsc32 (above), dev_* / DEV_*, rt_tsc, GPU_WAIT, S291_* ------------------- */
 
 /* one dev CPU ledger, shared with the asm waits. All storage and
  * clocks disappear from release. Scopes may nest: waits (including inner dev
@@ -222,25 +189,15 @@ struct dev_scope { u32 t, wait; };   /* (8 B: asm stubs reserve it on their stac
 #define DEV_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))
 DEV_GR void dev_begin(struct dev_scope *s)
 {
-#ifdef HLPROF
-    u32 h = hl_on ? hl_push(HL_DEV) : 0u;      /* #315: the ledger is a region of its own (dev_end pops it when bit 0 of t says it was opened) */
-    u32 f = fr_lock();
-    s->t = (rdtsc32() & ~1u) | h; s->wait = dev_wait_all ? *dev_wait_all : 0; dev_depth++;
-#else
-    u32 f = fr_lock();
+    u32 f = dev_lock();
     s->t = rdtsc32(); s->wait = dev_wait_all ? *dev_wait_all : 0; dev_depth++;
-#endif
-    fr_unlock(f);
+    dev_unlock(f);
 }
 DEV_GR void dev_end(struct dev_scope *s)
 {
-    u32 f = fr_lock(), dt, w;
+    u32 f = dev_lock(), dt, w;
     if (dev_depth) dev_depth--;
-#ifdef HLPROF
-    dt = rdtsc32() - (s->t & ~1u);
-#else
     dt = rdtsc32() - s->t;
-#endif
     w = dev_wait_all ? *dev_wait_all - s->wait : 0;
     if (dt > w) {
         dt -= w; dev_total += dt;
@@ -248,17 +205,14 @@ DEV_GR void dev_end(struct dev_scope *s)
         if (dev_pw_wait) *dev_pw_wait += dt;
         if (dev_wait_run) *dev_wait_run += dt;
     }
-    fr_unlock(f);
-#ifdef HLPROF
-    if (s->t & 1u) hl_pop();
-#endif
+    dev_unlock(f);
 }
 /* A section's wall clock without dev CPU (including nested memory accounting).
  * GPU waits and cpu_slow burns remain in the section that incurred them. */
 DEV_GR u32 dev_clock(void)
 {
-    u32 f = fr_lock(), t = rdtsc32() - dev_total;
-    fr_unlock(f);
+    u32 f = dev_lock(), t = rdtsc32() - dev_total;
+    dev_unlock(f);
     return t;
 }
 /* Independently sampled at the governor's frame boundary (cumulative wrap is

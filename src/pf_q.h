@@ -1,7 +1,7 @@
 /* pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
  *   X(id, tier, kind, parent, lever)
  *   id      the name a site passes to a PF_ macro (PF_SPAN(CULL)); the enumerator is PQ_<id>, its tier PQT_<id>, kind PQK_<id>, parent PQP_<id>, lever PQL_<id>
- *   tier    REL (every flavour) | PLAY (playtest and up) | DEV (telem, ptagent, study) | STUDY (study only); measured when the build level is at or above it
+ *   tier    REL (every flavour) | PLAY (playtest and up) | DEV (the dev flavour); measured when the build level is at or above it
  *   kind    SPAN (cycles of a code span) | COUNT (events only) | GAUGE (a level read, not a time) | PMC (a P6 counter pair) | IDX (an indexed family that keeps its
  *           own enum until its slice: the #315 regions, the #291 scopes, CV_*, I3_*, GPU phases)
  *   parent  the quantity this one is a part of (its time is inside the parent's), or NONE
@@ -115,7 +115,6 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(PMC0,      DEV,  PMC,   NONE,      NONE) \
     X(PMC1,      DEV,  PMC,   NONE,      NONE) \
     /* study scopes (S6): the families keep their own enum until then */ \
-    X(HOTLOOP,   STUDY, IDX,  NONE,      NONE)   /* #315 hot-loop regions (the region enum of the HLPROF block of pf.h) */ \
     X(S291_SC,   DEV,  IDX,   NONE,      NONE)   /* #291 node-matrix scopes */ \
     X(S291_CNT,  DEV,  IDX,   NONE,      NONE)   /* #291 node-matrix counts */ \
     X(I303_STG,  DEV,  IDX,   NONE,      NONE)   /* #303 I3_* stage laps */ \
@@ -135,11 +134,6 @@ enum { PF_C0 = __COUNTER__ };
 #define PFA_DEV   (__COUNTER__ - PF_C0)
 #else
 #define PFA_DEV   0
-#endif
-#if PF_LEVEL >= PFT_STUDY
-#define PFA_STUDY (__COUNTER__ - PF_C0)
-#else
-#define PFA_STUDY 0
 #endif
 #define PF_QE_(id, tier, kind, parent, lever) PQ_##id = PFA_##tier,
 #define PF_QT_(id, tier, kind, parent, lever) PQT_##id = PFT_##tier,

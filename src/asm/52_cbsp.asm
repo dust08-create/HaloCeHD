@@ -8,12 +8,10 @@
 ; OCC_cbsp_sse (occ.c) 0 = stock code (A/B; load-shedding lever if a visual difference ever shows).
 ; ---------------------------------------------------------------------------
 cbsp_node:
-    HOOK_ENTER cbsp_node
     cmp     dword [OCC_cbsp_sse], 0
     jne     .sse
     mov     ecx, [ebp + 4]                    ; (displaced stock instructions)
     lea     eax, [edx + edx*2]
-    HOOK_EXIT cbsp_node
     jmp     0x088B97
 .sse:
     mov     ecx, [ebp + 4]                    ; bsp
@@ -86,12 +84,12 @@ cbsp_node:
     push    dword [esp + 0x24]                ; t0  (0x20 + 4)
     call    0x088B80
     test    al, al
-    HOOK_TAILCC nz, 0x088E27, cbsp_node
+    jnz 0x088E27
     mov     edx, [ebp + 0x18]
     movss   xmm0, [edx]                       ; result fraction <= t (ordered): nothing nearer -> return 0
     comiss  xmm0, [esp + 0x18]
     jp      .far
-    HOOK_TAILCC be, 0x088E76, cbsp_node
+    jbe 0x088E76
 .far:
     mov     ecx, [esp + 0x24]
     mov     eax, [esi]
@@ -112,13 +110,10 @@ cbsp_node:
     mov     ecx, ebp
     call    0x088B80
     test    al, al
-    HOOK_TAILCC e, 0x088E76, cbsp_node
-    HOOK_EXIT cbsp_node
+    je 0x088E76
     jmp     0x088CDA                          ; return 1
 align 16
-    FR_GUARD_BEGIN k_cbsp_sign
 k_cbsp_sign:    dd 0x80000000, 0, 0, 0
-    FR_GUARD_END k_cbsp_sign
 ; ---------------------------------------------------------------------------
 ; governor the same for the collision BSP SPHERE descent (0x87EA0, via 0x88110; ~1.8% of CPU work in the b30
 ; battle): JMP from 0x87EAD (node branch). ESI = ctx (+0 bsp, +0xC centre, +0x10 radius), EDX = node >= 0. The
@@ -126,12 +121,10 @@ k_cbsp_sign:    dd 0x80000000, 0, 0, 0
 ; records the plane and recurses into both children, which re-enter here); a leaf / -1 to 0x87F1A.
 ; ---------------------------------------------------------------------------
 cbsp_sph:
-    HOOK_ENTER cbsp_sph
     cmp     dword [OCC_cbsp_sse], 0
     jne     .sse
     fld     dword [esi + 0x10]                ; (displaced stock instructions)
     mov     eax, [esi]
-    HOOK_EXIT cbsp_sph
     jmp     0x087EB2
 .sse:
     mov     eax, [esi]
@@ -162,11 +155,10 @@ cbsp_sph:
     comiss  xmm0, xmm6
     jbe     .c0                               ; dist <= -r (or NaN): back child
     comiss  xmm0, xmm7
-    HOOK_TAILCC b, 0x087F9B, cbsp_sph
+    jb 0x087F9B
     mov     edx, [edi + 8]                    ; dist >= r: front child
     jmp     .nx
 .c0:mov     edx, [edi + 4]
 .nx:test    edx, edx
     jns     .lp
-    HOOK_EXIT cbsp_sph
     jmp     0x087F1A                          ; leaf / none

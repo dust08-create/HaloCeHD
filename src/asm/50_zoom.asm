@@ -1,5 +1,4 @@
 zoom_vsc_hook:
-    HOOK_ENTER zoom_vsc_hook
     ; mask rows scaled by kx = ana_ik * (DYN ? physW/W : 1) and
     ; ky = (DYN ? physH/H : 1) about the bounds centre -> the scope mask keeps
     ; its 720p output size whatever the dynamic internal resolution.
@@ -71,42 +70,29 @@ zoom_vsc_hook:
 .q: add     esp, 16
     popad
     mov     dword [g_zoom_mask], 0        ; next pass re-binds
-    HOOK_EXIT zoom_vsc_hook
     jmp     0x183F90
 
 zoom_mask_bind1:
-    HOOK_ENTER zoom_mask_bind1
     mov     byte [g_zoom_mask + 0], 1
-    HOOK_EXIT zoom_mask_bind1
     jmp     0x080250
 zoom_mask_bind2:
-    HOOK_ENTER zoom_mask_bind2
     mov     byte [g_zoom_mask + 0], 1
-    HOOK_EXIT zoom_mask_bind2
     jmp     0x181950
 zoom_mask_bind3:
-    HOOK_ENTER zoom_mask_bind3
     mov     byte [g_zoom_mask + 1], 1
-    HOOK_EXIT zoom_mask_bind3
     jmp     0x181950
 zoom_mask_bind4:
-    HOOK_ENTER zoom_mask_bind4
     mov     byte [g_zoom_mask + 2], 1
-    HOOK_EXIT zoom_mask_bind4
     jmp     0x181950
 ALIGN 4
-    FR_GUARD_BEGIN g_zoom_mask
 g_zoom_mask: db 0, 0, 0, 0
-    FR_GUARD_END g_zoom_mask
 
 ALIGN 4
 g_ana_k:     dd 1.0
 g_ana_ik:    dd 1.0
 g_ana_1mik:  dd 0.0
 g_sun_hx:    dd 32.0
-    FR_GUARD_BEGIN g_flare_s
 g_flare_s:   dd 1.0, 1.0
-    FR_GUARD_END g_flare_s
 
 ALIGN 4
 ; the hybrid (g_hy_va .. g_vp_buf, the upscale's working values) is C: gpu_hybrid.c (#408, #409), aliases in 35_hybrid_480w.asm

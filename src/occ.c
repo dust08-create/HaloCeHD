@@ -25,7 +25,6 @@ typedef int s32;
 typedef short s16;
 #include "helpers.h"
 #include "stock/stock.h"                 /* STK_MAP_TYPE (occ_on_tick) */
-#include "fr_state.c"
 #ifdef TELEM
 #define OCC_HYB                  /* culler hybrid V1 (src/dev/occ_hyb.c), dev flavours only (release / playtest: none) */
 #endif
@@ -155,18 +154,14 @@ extern u32 cv0_on;
 u32 cv_enter(u32 c);
 void cv_leave(u32 *p);
 static inline void cv_leave_i(u32 *p) { if (*p != 0xFFu) cv_leave(p); }   /* (off: one compare) */
-#define CV_SCOPE(c) u32 cv_p_ __attribute__((cleanup(cv_leave_i))) = cv0_on ? cv_enter(c) : 0xFFu; HL_SCOPE(HL_CV0 + (c))   /* (#315: the same entry points open a hot-loop region) */
+#define CV_SCOPE(c) u32 cv_p_ __attribute__((cleanup(cv_leave_i))) = cv0_on ? cv_enter(c) : 0xFFu
 #else
 #define T0D_EV(id) ((void)0)
 #define CV_SCOPE(c)
 #endif
 extern u32 occ_pf;                       /* governor prefetch bits (below) */
 #ifndef EXALLOC_OCC
-#ifdef FLIGHTREC
-#define EXALLOC_OCC(n) fr_pool_alloc(n)
-#else
 #define EXALLOC_OCC(n) ((*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0)(n))
-#endif
 #endif
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 #include "hal/fmath.h"                   /* minf / maxf (one body, shared with src/hal/proj.c) */
@@ -229,7 +224,6 @@ void hyb_frame(void);
 #endif
 u32 occ_frame(void)
 {
-    FR_SCOPE(occ_frame);
     CV_SCOPE(CV_FRAME);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 i;
     float tmin = 1e30f, tmax = -1e30f, umin = 1e30f, umax = -1e30f;
@@ -293,7 +287,6 @@ static void t0d_frame(void);
 void cv0_frame(void);
 void occ_publish(void)
 {
-    FR_SCOPE(occ_publish);
     extern u32 occ_pdbg_n;
 #ifdef TELEM
     { t0d_frame(); }             /* T0d end of frame (nothing while t0d_on = 0) */
@@ -368,9 +361,6 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #endif
 #include "dev/ea_skin.c"                    /* hardware edge AA for far skinned characters behind the ea_skin poke (debug builds) */
 #include "dev/burst.c"                      /* frame burst capture behind the burst_cmd poke (telem, study, ptagent) */
-#ifdef FLIGHTREC
-#include "dev/trap163.c"                    /* camera-cluster trap behind the t163_on poke (telem / study) */
-#endif
 #endif
 #ifdef PLAYTEST
 #include "playtest/playtest.c"                   /* playtest flavour (frame-time ring, state.txt formatter) */
@@ -378,11 +368,5 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "pf_ov.c"                       /* the stats overlay text formatter (#349; was 61_stats.asm stats_build; reads the C sources, last of the subsystems) */
 
 #if defined(TELEM) || defined(PLAYTEST)
-#include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module; before fr.c, which reads its allocation table) */
-#endif
-#if defined(FLIGHTREC)
-#include "dev/fr.c"                         /* telem-only flight recorder, after subsystem statics */
-#endif
-#if defined(FLIGHTREC)
-#include "dev/mem64.c"                      /* stock 64 MB memory simulation (FLIGHTREC only; after hang.c / burst.c helpers) */
+#include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module) */
 #endif

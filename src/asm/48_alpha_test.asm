@@ -20,7 +20,6 @@ POPT_AT     equ 0x08
 %define RS_STENCIL     0x18F570
 %define D3D_RS_SIMPLE  0x1820A0               ; ECX = 0x40000|method, EDX = value
 at_flush:
-    HOOK_ENTER at_flush
     call    0x187330
     pushad
     test    byte [g_popts_eff], POPT_AT
@@ -53,10 +52,8 @@ at_flush:
     call    D3D_RS_SIMPLE
     mov     byte [g_at_forced], 1
     popad
-    HOOK_EXIT at_flush
     ret
 at_restore:
-    HOOK_ENTER at_restore
     call    0x187330
     pushad
 .r: cmp     byte [g_at_forced], 0             ; put Halo's state back
@@ -72,7 +69,6 @@ at_restore:
     mov     edx, [RS_AREF]
     call    D3D_RS_SIMPLE
 .x: popad
-    HOOK_EXIT_CURRENT
     ret
 ALIGN 4
 g_at_forced:  db 0

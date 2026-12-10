@@ -287,7 +287,7 @@ fn capture_reads_builds_and_writes_only_compact_input() {
     std::fs::write(d.join("docs/modules/modules.json"), r#"{"fixture": ["src/fixture.*"]}"#).expect("modules");
     std::fs::create_dir_all(d.join("src")).expect("src");
     std::fs::write(d.join("src/fixture.c"), "void unit(void) {}\n").expect("source");
-    for (suffix, flavour) in [("r", "release"), ("p", "playtest"), ("", "telem"), ("s", "study"), ("pta", "ptagent")] {
+    for (suffix, flavour) in [("r", "release"), ("p", "playtest"), ("dev", "dev")] {
         let stem = d.join(format!("builds/test{suffix}"));
         let manifest = format!(
             r#"{{"flags": {{"flavour": "{flavour}"}}, "cave_used": 32, "cave_size": 64, "asm_used": 8, "occ_size": 16, "commit": "fixture"}}"#
@@ -300,7 +300,7 @@ fn capture_reads_builds_and_writes_only_compact_input() {
     assert_eq!(wrote.len(), 1);
     let m = shape::read_sizes(&d).expect("read back");
     let builds: BTreeSet<&str> = m.builds.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(builds, BTreeSet::from(["release", "playtest", "telem", "study", "ptagent"]));
+    assert_eq!(builds, BTreeSet::from(["release", "playtest", "dev"]));
     let listed: Vec<PathBuf> = std::fs::read_dir(d.join("docs/codemap")).expect("ls").flatten().map(|e| e.path()).collect();
     assert_eq!(listed, [d.join(shape::SIZES)]);
     assert_eq!(m.build("release").expect("release").spans.iter().map(|s| s.bytes).sum::<i128>(), 32);

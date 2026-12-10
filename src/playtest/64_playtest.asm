@@ -783,7 +783,6 @@ pt_draw:
 ; main-loop event hooks (11_patch_table.asm, PLAYTEST): checkpoints, reverts, core save / load
 ; ---------------------------------------------------------------------------
 pt_ckpt_hook:
-    HOOK_ENTER pt_ckpt_hook
     call    0x031250
     pushad
     pushfd
@@ -791,21 +790,17 @@ pt_ckpt_hook:
     call    pt_last_state
     popfd
     popad
-    HOOK_EXIT pt_ckpt_hook
     ret
 
 pt_revert_hook:
-    HOOK_ENTER pt_revert_hook
     call    0x031AA0
     pushad
     pushfd
     popfd
     popad
-    HOOK_EXIT pt_revert_hook
     ret
 
 pt_coresave_hook:
-    HOOK_ENTER pt_coresave_hook
     push    eax
     push    edx
     rdtsc
@@ -826,17 +821,14 @@ pt_coresave_hook:
     call    pt_tsc_us
     popfd
     popad
-    HOOK_EXIT pt_coresave_hook
     ret     8
 
 pt_coreload_hook:
-    HOOK_ENTER pt_coreload_hook
     call    0x031A10
     pushad
     pushfd
     popfd
     popad
-    HOOK_EXIT pt_coreload_hook
     ret
 
 ; D:\bugs\last_state.txt (design item 4: a hang leaves the last known state). Map loads + checkpoints.
@@ -954,21 +946,13 @@ g_pt_ls_h:      dd 0                      ; last_state.txt (asynchronous handle,
 g_pt_ls_us:     dd 0                      ; worst time inside its NtWriteFile (us)
 g_pt_ls_skip:   dd 0
 g_pt_ls_fail:   dd 0
-    FR_GUARD_BEGIN pt_ls_iosb
 pt_ls_iosb:     dd 0, 0
-    FR_GUARD_END pt_ls_iosb
-    FR_GUARD_BEGIN pt_ls_off
 pt_ls_off:      dd 0, 0
-    FR_GUARD_END pt_ls_off
 pt_asm_max_v:   dd PT_ASM_MAX             ; (tests)
 pt_c_max_v:     dd PT_C_MAX
 g_pt_loading:   db 0                      ; copy of g_loading_seen before loading_override_present clears it
-    FR_GUARD_BEGIN pt_tag_bounds
 pt_tag_bounds:   dw 452, 12, 476, 632     ; build tag (y0, x0, y1, x1), 640x480 UI space
-    FR_GUARD_END pt_tag_bounds
-    FR_GUARD_BEGIN pt_tag_bounds_w
 pt_tag_bounds_w: dw 610, 16, 636, 985     ; 1138x640 layout
-    FR_GUARD_END pt_tag_bounds_w
 s_empty:        db 0
 s_pt_bugs:      db '\??\D:\bugs', 0
 s_pt_screen:    db 'screen.bmp', 0
@@ -1010,25 +994,13 @@ s_pt_n_limit:   db 'FAILED: FOLDER LIMIT', 0
 s_pt_n_savingd: db ' SAVING... (OLDEST DELETED)', 0
 s_pt_n_savedd:  db ' SAVED (OLDEST DELETED)', 0
 ALIGN 2
-%ifdef PTAGENT
-    FR_GUARD_BEGIN g_pt_tagtext
-g_pt_tagtext:   dw __utf16__('PLAYTEST+AGENT (NOT FOR TESTERS) '), __utf16__(BUILD_TAG), 0   ;
-    FR_GUARD_END g_pt_tagtext
+%ifdef DEVBUILD
+g_pt_tagtext:   dw __utf16__('DEV BUILD (NOT FOR TESTERS) '), __utf16__(BUILD_TAG), 0
 %else
-    FR_GUARD_BEGIN g_pt_tagtext
 g_pt_tagtext:   dw __utf16__('PLAYTEST BUILD '), __utf16__(BUILD_TAG), 0
-    FR_GUARD_END g_pt_tagtext
 %endif
-    FR_GUARD_BEGIN g_pt_ntext
 g_pt_ntext:     times 64 dw 0
-    FR_GUARD_END g_pt_ntext
 ALIGN 4
-    FR_GUARD_BEGIN pt_dir
 pt_dir:         times 64 db 0
-    FR_GUARD_END pt_dir
-    FR_GUARD_BEGIN pt_path
 pt_path:        times 96 db 0
-    FR_GUARD_END pt_path
-    FR_GUARD_BEGIN pt_nbuf
 pt_nbuf:        times 64 db 0
-    FR_GUARD_END pt_nbuf

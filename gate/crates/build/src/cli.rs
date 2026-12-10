@@ -28,7 +28,7 @@ use crate::xbe::{self, ImageSize};
 /// argparse's usage line of `tools/build.py` (wrapped for an 80-column terminal, as when stdout is not a terminal).
 pub const USAGE: &str = "usage: build.py [-h] [--opt {O2,Os,O3}] [--cave-size CAVE_SIZE]
                 [--image-size {exact,xploder}] [--src SRC] [--out OUT]
-                [--telem] [--guard] [--study] [--playtest] [--agent]
+                [--playtest] [--dev]
                 [--owner-test] [--dbg-stats] [--dirty] [--force]
                 tag
 ";
@@ -48,19 +48,13 @@ options:
   --image-size {exact,xploder}
   --src SRC
   --out OUT
-  --telem               debug build: telemetry streamer + CPU slow-down
-                        (TELEM)
-  --guard               with --telem: canaries, poison on free and nesting
-                        assertions
-  --study               with --telem: the gov10f tick-study RDTSC thunks
-                        (63_tick_study.asm; they break the profiler's stack
-                        walk)
   --playtest            playtest build: release + bug snapshots / crash
                         capture (PLAYTEST, design PT1)
-  --agent               with --playtest: AGENT-ONLY test build = playtest +
-                        the full telem set (the xl agent for tools/xbx).
-                        NEVER give to testers; the tag must contain \"pta\"
-  --owner-test          with --playtest / --telem: OWNER A/B build (OWNERTEST:
+  --dev                 dev build (D-arch-238): playtest + the full dev set
+                        (telemetry, the xl agent for tools/xbx, CPU slow-down;
+                        TELEM + PLAYTEST + DEVBUILD). NEVER give to testers;
+                        the tag must contain \"dev\"
+  --owner-test          with --playtest / --dev: OWNER A/B build (OWNERTEST:
                         the owner pad switches); tag ends in \"o\" before the
                         flavour suffix
   --dbg-stats           any flavour: the debug detail lines of the stats page
@@ -73,18 +67,15 @@ options:
 ";
 
 /// The long options in the parser's order (`--help` first), and whether each takes a value.
-const LONG: [(&str, bool); 15] = [
+const LONG: [(&str, bool); 12] = [
     ("--help", false),
     ("--opt", true),
     ("--cave-size", true),
     ("--image-size", true),
     ("--src", true),
     ("--out", true),
-    ("--telem", false),
-    ("--guard", false),
-    ("--study", false),
     ("--playtest", false),
-    ("--agent", false),
+    ("--dev", false),
     ("--owner-test", false),
     ("--dbg-stats", false),
     ("--dirty", false),
@@ -253,11 +244,8 @@ pub fn parse(args: &[String]) -> Result<Namespace, Stop> {
             "--image-size" => ns.image_size = Some(choice(name, &value, &["exact", "xploder"])?),
             "--src" => ns.src = Some(value),
             "--out" => ns.out = Some(value),
-            "--telem" => ns.flags.telem = true,
-            "--guard" => ns.flags.guard = true,
-            "--study" => ns.flags.study = true,
             "--playtest" => ns.flags.playtest = true,
-            "--agent" => ns.flags.agent = true,
+            "--dev" => ns.flags.set_dev(),
             "--owner-test" => ns.flags.owner_test = true,
             "--dbg-stats" => ns.flags.dbg_stats = true,
             "--dirty" => ns.dirty = true,
@@ -282,21 +270,17 @@ pub fn resolve(ns: Namespace, copt: &str) -> Result<Args, String> {
     let tag = flavour::opt_tag(&ns.tag, tagged)?;
     let f = ns.flags;
     let rules = [
-        (f.playtest && (f.telem || f.study), "--playtest is a release-based flavour: not with --telem / --study"),
-        (tag.contains("pta") && !f.agent, "the tag contains \"pta\", reserved for --playtest --agent builds (agent-only, never shipped)"),
-        (f.agent && !f.playtest, "--agent is a modifier of --playtest (the agent-only playtest build)"),
-        (f.agent && !tag.contains("pta"), "--playtest --agent builds are agent-only: the tag must contain \"pta\" (e.g. v2.15-pta1)"),
-        (f.guard && !f.telem, "--guard requires --telem"),
-        (f.study && !f.telem, "--study needs --telem"),
-        (f.owner_test && !(f.playtest || f.telem), "--owner-test is a dev-flavour option (--playtest or --telem): never release"),
+        (tag.contains("dev") && !f.dev, "the tag contains \"dev\", reserved for --dev builds (agent-only, never shipped)"),
+        (f.dev && !tag.contains("dev"), "--dev builds are agent-only: the tag must contain \"dev\" (e.g. v2.15-dev1)"),
+        (f.owner_test && !f.playtest, "--owner-test is a dev-flavour option (--playtest or --dev): never release"),
         (
             f.owner_test && !flavour::owner_tag(&tag),
             "--owner-test builds need a tag ending in \"o\" before the flavour suffix (e.g. t215co, t215cop)",
         ),
-        (f.dbg_stats && f.agent, "--dbg-stats is not supported on ptagent (it has no room in its cave for the debug lines)"),
+        (f.dbg_stats && f.dev, "--dbg-stats is not supported on the dev flavour (it has no room in its cave for the debug lines)"),
         (
             f.dbg_stats && !flavour::dbg_tag(&tag),
-            "--dbg-stats builds need a tag ending in \"d\" before the flavour suffix (e.g. t381d, t381dr, t381dp)",
+            "--dbg-stats builds need a tag ending in \"d\" before the flavour suffix (e.g. t381d, t381dp)",
         ),
     ];
     if let Some((_, msg)) = rules.iter().find(|(bad, _)| *bad) {
@@ -370,7 +354,7 @@ fn toolchain(kv: &[(&str, &str)]) -> Toolchain {
     tc
 }
 
-const FLAVOUR_SWITCHES: [&str; 7] = ["--telem", "--study", "--playtest", "--agent", "--guard", "--owner-test", "--dbg-stats"];
+const FLAVOUR_SWITCHES: [&str; 4] = ["--playtest", "--dev", "--owner-test", "--dbg-stats"];
 
 fn err(msg: &str) -> String {
     Value::Obj(vec![("error".into(), Value::Str(msg.to_owned()))]).dumps(None) + "\n"
@@ -386,11 +370,8 @@ fn info(root: &str, args: &[String]) -> Result<String, String> {
     let (mut opt_arg, mut cave, mut defines, mut tag) = (None, None, None, None);
     for (k, v) in &kv {
         match *k {
-            "--telem" => f.telem = true,
-            "--study" => f.study = true,
             "--playtest" => f.playtest = true,
-            "--agent" => f.agent = true,
-            "--guard" => f.guard = true,
+            "--dev" => f.set_dev(),
             "--owner-test" => f.owner_test = true,
             "--dbg-stats" => f.dbg_stats = true,
             "--opt" => opt_arg = Some(*v),
@@ -468,24 +449,19 @@ fn cave_check(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> 
     let bad = |m: String| crate::proc::Fail { code: 2, msg: m };
     let (kv, pos) = pairs(args, &FLAVOUR_SWITCHES).map_err(bad)?;
     if !pos.is_empty() {
-        return Err(bad("usage: h720-build --cave-check [--telem] [--playtest] [--agent] [--study] [--opt L] [--cave-size N]".into()));
+        return Err(bad("usage: h720-build --cave-check [--playtest] [--dev] [--opt L] [--cave-size N]".into()));
     }
     let (mut f, mut opt_arg, mut cave_arg) = (Flags::default(), None, None);
     for (k, v) in &kv {
         match *k {
-            "--telem" => f.telem = true,
-            "--study" => f.study = true,
             "--playtest" => f.playtest = true,
-            "--agent" => f.agent = true,
+            "--dev" => f.set_dev(),
             "--dbg-stats" => f.dbg_stats = true,
             "--opt" => opt_arg = Some(*v),
             "--cave-size" => cave_arg = Some(py_int0(v).ok_or_else(|| bad(format!("--cave-size: invalid {v}")))?),
             "--cc" | "--copt" => {}
             _ => return Err(bad(format!("--cave-check: unknown {k}"))),
         }
-    }
-    if f.study && !f.telem {
-        return Err(bad("--study needs --telem".into()));
     }
     let tc = toolchain(&kv);
     let opt = flavour::optimization(opt_arg, &tc.copt).map_err(bad)?;
@@ -525,24 +501,19 @@ fn cave_fit(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
     let bad = |m: String| crate::proc::Fail { code: 2, msg: m };
     let (kv, pos) = pairs(args, &FLAVOUR_SWITCHES).map_err(bad)?;
     let [tag] = pos.as_slice() else {
-        return Err(bad("usage: h720-build --cave-fit TAG [--telem] [--playtest] [--agent] [--study] [--opt L] [--cave-size N]".into()));
+        return Err(bad("usage: h720-build --cave-fit TAG [--playtest] [--dev] [--opt L] [--cave-size N]".into()));
     };
     let (mut f, mut opt_arg, mut cave_arg) = (Flags::default(), None, None);
     for (k, v) in &kv {
         match *k {
-            "--telem" => f.telem = true,
-            "--study" => f.study = true,
             "--playtest" => f.playtest = true,
-            "--agent" => f.agent = true,
+            "--dev" => f.set_dev(),
             "--dbg-stats" => f.dbg_stats = true,
             "--opt" => opt_arg = Some(*v),
             "--cave-size" => cave_arg = Some(py_int0(v).ok_or_else(|| bad(format!("--cave-size: invalid {v}")))?),
             "--cc" | "--copt" => {}
             _ => return Err(bad(format!("--cave-fit: unknown {k}"))),
         }
-    }
-    if f.study && !f.telem {
-        return Err(bad("--study needs --telem".into()));
     }
     let opt = flavour::optimization(opt_arg, &toolchain(&kv).copt).map_err(bad)?;
     let (cave, used) = crate::image::cave_fit(root, &f, &opt, tag, cave_arg)?;
@@ -568,15 +539,13 @@ fn gc_analysis(root: &str, args: &[String]) -> Result<String, crate::proc::Fail>
     let bad = |m: String| crate::proc::Fail { code: 2, msg: m };
     let (kv, pos) = pairs(args, &FLAVOUR_SWITCHES).map_err(bad)?;
     let [out] = pos.as_slice() else {
-        return Err(bad("usage: h720-build --gc-analysis OUT [--telem] [--playtest] [--agent] [--study] [--opt L]".into()));
+        return Err(bad("usage: h720-build --gc-analysis OUT [--playtest] [--dev] [--opt L]".into()));
     };
     let (mut f, mut opt_arg) = (Flags::default(), None);
     for (k, v) in &kv {
         match *k {
-            "--telem" => f.telem = true,
-            "--study" => f.study = true,
             "--playtest" => f.playtest = true,
-            "--agent" => f.agent = true,
+            "--dev" => f.set_dev(),
             "--dbg-stats" => f.dbg_stats = true,
             "--opt" => opt_arg = Some(*v),
             "--cc" | "--copt" => {}
@@ -701,9 +670,10 @@ mod tests {
 
     #[test]
     fn argparse_forms() {
-        let ns = p(&["t1", "--tel", "--opt=O3", "--cave-size", "0x6_e000", "--play", "--image-size", "xploder"]).unwrap();
+        let ns = p(&["t1", "--de", "--opt=O3", "--cave-size", "0x6_e000", "--play", "--image-size", "xploder"]).unwrap();
         assert_eq!((ns.tag.as_str(), ns.opt.as_deref(), ns.cave_size), ("t1", Some("O3"), Some(0x6_E000)));
-        assert!(ns.flags.telem && ns.flags.playtest && !ns.flags.agent);
+        assert!(ns.flags.dev && ns.flags.playtest);
+        assert!(!p(&["t1", "--play"]).unwrap().flags.dev);
         assert_eq!(p(&["--force", "t2"]).unwrap().tag, "t2");
         assert_eq!(p(&["--he"]), Err(Stop::Help));
         assert_eq!(p(&["-h", "x", "--bogus"]), Err(Stop::Help));
@@ -712,8 +682,11 @@ mod tests {
         assert_eq!(usage(&["--bogus"]), "the following arguments are required: tag");
         assert_eq!(usage(&["x", "--o", "O2"]), "ambiguous option: --o could match --opt, --out, --owner-test");
         assert_eq!(usage(&["x", "--opt"]), "argument --opt: expected one argument");
-        assert_eq!(usage(&["x", "--opt", "--telem"]), "argument --opt: expected one argument");
-        assert_eq!(usage(&["x", "--telem=1"]), "argument --telem: ignored explicit argument '1'");
+        assert_eq!(usage(&["x", "--opt", "--dev"]), "argument --opt: expected one argument");
+        assert_eq!(usage(&["x", "--dev=1"]), "argument --dev: ignored explicit argument '1'");
+        for gone in ["--telem", "--study", "--agent", "--guard"] {
+            assert_eq!(usage(&["x", gone]), format!("unrecognized arguments: {gone}"));
+        }
         assert_eq!(usage(&["x", "--image-size", "foo"]), "argument --image-size: invalid choice: 'foo' (choose from 'exact', 'xploder')");
         assert_eq!(usage(&["x", "--cave-size", "zz"]), "argument --cave-size: invalid <lambda> value: 'zz'");
         assert_eq!(p(&["x", "--cave-size", "-5"]).unwrap().cave_size, Some(-5));
@@ -733,38 +706,37 @@ mod tests {
         assert_eq!(r(&["t1", "--opt", "O2"], "-O2").unwrap().tag, "t1-o2");
         assert_eq!(r(&["t1"], "-O1").unwrap_err(), "unsupported optimization O1 (use --opt O2, Os or O3)");
         assert_eq!(r(&["t1-o3", "--opt", "Os"], "-O2").unwrap_err(), "tag optimization suffix conflicts with --opt Os");
-        assert!(r(&["x", "--playtest", "--telem"], "-O2").unwrap_err().starts_with("--playtest is a release-based"));
-        assert!(r(&["xpta"], "-O2").unwrap_err().starts_with("the tag contains \"pta\""));
-        assert!(r(&["x", "--agent"], "-O2").unwrap_err().starts_with("--agent is a modifier"));
-        assert!(r(&["x", "--playtest", "--agent"], "-O2").unwrap_err().contains("must contain \"pta\""));
-        assert_eq!(r(&["x", "--guard"], "-O2").unwrap_err(), "--guard requires --telem");
+        assert!(r(&["xdev"], "-O2").unwrap_err().starts_with("the tag contains \"dev\""));
+        assert!(r(&["x", "--dev"], "-O2").unwrap_err().contains("must contain \"dev\""));
+        assert!(r(&["x1dev", "--dev"], "-O2").is_ok());
         assert!(r(&["xo", "--owner-test"], "-O2").unwrap_err().contains("never release"));
-        assert!(r(&["x", "--owner-test", "--telem"], "-O2").unwrap_err().contains("ending in \"o\""));
+        assert!(r(&["xdev", "--owner-test", "--dev"], "-O2").unwrap_err().contains("ending in \"o\""));
+        assert!(r(&["x1odev", "--owner-test", "--dev"], "-O2").is_ok());
         assert_eq!(
-            r(&["t381dpta", "--playtest", "--agent", "--dbg-stats"], "-O2").unwrap_err(),
-            "--dbg-stats is not supported on ptagent (it has no room in its cave for the debug lines)"
+            r(&["t381ddev", "--dev", "--dbg-stats"], "-O2").unwrap_err(),
+            "--dbg-stats is not supported on the dev flavour (it has no room in its cave for the debug lines)"
         );
         assert!(r(&["t381", "--dbg-stats"], "-O2").unwrap_err().contains("ending in \"d\""));
-        assert!(r(&["t381dr", "--dbg-stats"], "-O2").is_ok());
+        assert!(r(&["t381dp", "--dbg-stats", "--playtest"], "-O2").is_ok());
         let a = r(&["t215cop", "--owner-test", "--playtest"], "-O2").unwrap();
         assert_eq!((a.flags.flavour(), a.opt.as_str()), ("playtest", "O2"));
     }
 
     #[test]
     fn helper_modes() {
-        let (c, o) = main(&argv(&["--info", "--telem", "--opt", "O3", "--tag", "t1"]));
+        let (c, o) = main(&argv(&["--info", "--dev", "--opt", "O3", "--tag", "t1"]));
         assert_eq!(c, 0);
         let v = json::parse(&o).unwrap();
         assert_eq!(v.get("tag"), Some(&Value::Str("t1-o3".into())));
-        assert_eq!(v.get("occ_off"), Some(&Value::Int(cmod::OCC_OFF_FR)));
-        assert_eq!(v.get("cave_size"), Some(&Value::Int(0xD_4000)));
-        assert_eq!(v.get("c_defines"), Some(&Value::strs(&["TELEM", "FLIGHTREC"])));
+        assert_eq!(v.get("occ_off"), Some(&Value::Int(cmod::OCC_OFF_DEBUG)));
+        assert_eq!(v.get("cave_size"), Some(&Value::Int(0xC_B000)));
+        assert_eq!(v.get("c_defines"), Some(&Value::strs(&["TELEM", "PLAYTEST", "DEVBUILD"])));
         let (_, o) = main(&argv(&["--info", "--defines", "", "--tag", "t-o3", "--opt", "Os"]));
         assert!(o.starts_with("{\"error\": \"tag optimization suffix conflicts"), "{o}");
         let (_, o) = main(&argv(&["--info", "--defines", "PLAYTEST"]));
         assert_eq!(json::parse(&o).unwrap().get("occ_off"), Some(&Value::Int(cmod::OCC_OFF_PT)));
-        let (_, o) = main(&argv(&["--isa-flags", "{\"cave_size\": 4096, \"flags\": {\"agent\": 1, \"playtest\": true}}"]));
-        assert_eq!(o, "{\"flags\": [\"--playtest\", \"--agent\", \"--opt\", \"O2\", \"--cave-size\", \"0x1000\"]}\n");
+        let (_, o) = main(&argv(&["--isa-flags", "{\"cave_size\": 4096, \"flags\": {\"dev\": 1, \"playtest\": true}}"]));
+        assert_eq!(o, "{\"flags\": [\"--playtest\", \"--dev\", \"--opt\", \"O2\", \"--cave-size\", \"0x1000\"]}\n");
         assert_eq!(main(&argv(&["--isa-flags", "{\"flags\": {}}"])).1, "{\"error\": \"KeyError: 'cave_size'\"}\n");
         assert_eq!(main(&argv(&["--info", "--bogus", "1"])).0, 2);
     }

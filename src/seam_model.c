@@ -444,7 +444,6 @@ SE_AI float sem_fd(const struct sem_f *f, const float *c)
 /* faces lo .. hi - 1 against one camera: their distances into fs[lo ..] */
 SE_HOT SE_NI void sem_fpass(const struct sem_f *f, u32 lo, u32 hi, const float *c, float *fs)
 {
-    HL_SCOPE(HL_G_FPASS);                         /* #315: face distances of a node */
     u32 j;
     for (j = lo; j < hi; j++) {
         if (!SE_NOPF && !(j & 1u)) __builtin_prefetch(&f[j + 12u]);   /* (the face stream, 12 B faces: ~4 lines ahead; a prefetch never faults) */
@@ -907,7 +906,6 @@ SE_NI void sem_cbuild(struct sem_part *p, const u8 *vd)
  * so the plane front sign is +1, independent of the part's strip winding. */
 SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)
 {
-    HL_SCOPE(HL_G_BUILD);                         /* #315: table build */
     u32 nv = *(const u32 *)(r->part + 0x58), ni = *(const u32 *)(r->part + 0x48);
     u32 prim = *(const u16 *)(r->part + 0x44), ib = *(const u32 *)(r->part + 0x50);
     u32 whn = 1, ehn = 1, bytes, scratch = 0, t, k, j, ne = 0, keep = 0, reason = 3, nn = 0, nf = 0;
@@ -1193,7 +1191,6 @@ nobuild:
  * this frame gets its table (it is drawn now). Offers left over = a backlog: the next frame defers everything to here. */
 SE_NI void sem_bqrun(void)
 {
-    HL_SCOPE(HL_G_BQ);                            /* #315: the best-first build queue */
     u32 k, done = 0;
     for (k = 0; k < sem_bqn; k++) {
         struct sem_bq *q = &sem_bq[k]; struct sem_part *p; struct sem_rec *r;
@@ -1615,7 +1612,6 @@ SE_NI u32 sem_shk(const u8 *shader, u32 fl, u32 *am)
 }
 SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
 {
-    HL_SCOPE(HL_G_REC);                           /* #315: recording a model part */
     struct sem_rec *r; const struct sem_rec *q; u32 nn, vb, data, cap, want = fl & SEM_FL_FP ? 8u : 6u, am;
     if (!g_seam_on || !(SE_SRC & want) || !sem_frame || sem_frame_no != occ_frame_no || TF_WINP[0] || TF_WINP[1]) return;
     if (!ctx || !part || !shader) { SEM_ST(SR_BAD); return; }
@@ -1826,7 +1822,6 @@ SE_NI void sem_lfree(void)
 }
 SE_HOT SE_NI void sem_lpack(u32 ns)
 {
-    HL_SCOPE(HL_G_LPACK);                         /* #315: selected edges into the line lists */
     u32 k, i, at[SE_NL], end[SE_NL], b = 0; const u32 *ab = sem_lab; const u8 *tg = sem_ltg; u32 *o = sem_lout;
     for (k = 0; k < SE_NL; k++) { se_list[k] = (u16 *)(o + b); at[k] = b; b += se_cnt[k] + se_cnt2[k]; end[k] = b; }
     for (i = 0; i < ns; i++) {
@@ -1899,7 +1894,6 @@ SE_NI void sem_lod(const struct sem_part *cp, float r, u32 key)
 /* 0 = the full pass, 1 = the full pass recording a list into *out, 2 = the list of *out */
 SE_NI u32 sem_tclook(const struct sem_part *p, const struct se_fr *f, u32 node, u32 objh, u32 fl, u32 lq, u32 cnt, struct sem_tc **out)
 {
-    HL_SCOPE(HL_G_TCLOOK);                        /* #315: test-list cache lookup */
     const float *sp = sem_sp(p) + 4u * node; float d[3], D, r = sp[3], mu; struct sem_tc *e, *v = 0;
     u32 k, key = node | fl << 6, fr = occ_frame_no, h = (((u32)p >> 3) * 2654435761u ^ node * 40503u ^ objh * 0x9E3779B1u) >> 24;
     *out = 0;
@@ -2022,7 +2016,6 @@ SE_NI u32 sem_cvis(const struct se_fr *f, const struct sem_c *c, const float *sp
  * line; the vertex prefetch is gone - only the kept edges read a vertex). mode / tc: the test-list cache above. */
 SE_HOT SE_NI void sem_select(const struct sem_part *p, const struct se_fr *f, const u8 *vd, u32 node, struct sem_tc *tc, u32 mode)
 {
-    HL_SCOPE(HL_G_RSEL);                          /* #315: rigid selection (edge loops, test lists) */
     u32 k, i, stamp = (++sem_stamp & 0xFFFFFFu) << 8, nv = p->nv, tr = sem_tr, ls = sem_lsil, lq = sem_lq, nsk = 0;
     const u16 *er = sem_er(p), *fr = sem_fr(p);
     const struct sem_e *E = sem_ea(p) + er[node]; u32 cnt = er[node + 1u] - er[node], nt = cnt;
@@ -2122,7 +2115,6 @@ SE_NI u32 sem_vis(const struct se_fr *f, const float *s)
  * is another one than f was last composed from (full: sem_draw) */
 SE_NI u32 sem_compose(struct se_fr *f, const struct se_fr *world, const float *m, u32 full)
 {
-    HL_SCOPE(HL_G_COMPOSE);                       /* #315: node frame composition */
     u32 i, j; float v[3], scale = m[12], s2; se_v4 A, B, C, r[4], lim = { 1e10f, 1e10f, 1e10f, 1e10f }, nlim = { -1e10f, -1e10f, -1e10f, -1e10f };
     if (!(scale > 1e-4f && scale < 1e4f)) return 0;
     if (full) *f = *world;
@@ -2311,7 +2303,6 @@ SE_NI void sem_vbprobe(void)
 #define SEM_PGN 64u
 SEMK_CO void sem_psched(const struct se_fr *f, u8 *ord)
 {
-    HL_SCOPE(HL_G_PSCHED);                       /* #315: program grouping */
     se_v4 bx[SEM_PGN], b = { 0 }, c; u8 pk[SEM_PARTS], pl[SEM_PGN]; u32 i, j, q, o = 0, np = 0, N = sem_frame->n, g, fl, runs = 0, last = 0, seen = 0;
     const se_v4 S = { -f->sx, -f->sy, f->sx, f->sy }, Z = { 0.0f, 0.0f, 0.0f, 0.0f };
     for (i = 0; i < N; i++) {
@@ -2344,7 +2335,6 @@ SEMK_CO void sem_psched(const struct se_fr *f, u8 *ord)
  * (seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds. */
 SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
 {
-    HL_SCOPE(HL_G_DRAW);                          /* #315: the model draw hook: its own work (loops, per-record tests) */
     struct se_fr f, ff; u32 i, node, k, n = 0, nr = 0, oldcnt[SE_NL], oldcnt2[SE_NL], oldmgd = se_mgd, oldmerged = se_merged, vs = se_hr, fpi = ~0u;
     u32 ck_nodes = ~0u, ck_node = 0; const struct se_fr *ck_w = 0, *fsrc = 0;   /* (fsrc, the frame f's node-independent fields are from) */
       /* the last composed (node copy, node, frame): the next part of

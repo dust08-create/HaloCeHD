@@ -3,7 +3,6 @@
 ; colour clear is owed to clr_fix). Glue only: target 0 (DI), inside render_window's window begin (g_wb_flag from gm_wb).
 ; ---------------------------------------------------------------------------
 clr_hook:
-    HOOK_ENTER clr_hook
     mov     eax, 0xF3
     test    di, di
     jnz     .r
@@ -22,7 +21,6 @@ clr_hook:
     jne     .r
     inc     dword [g_clr_skip]
 .r:
-    HOOK_EXIT clr_hook
     ret
 
 ; clr_fix (from gm_sky after the occluder pass, before the sky): issues the colour clear clr_hook

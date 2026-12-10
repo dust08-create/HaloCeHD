@@ -105,7 +105,6 @@ SE_NI void sems_mask(struct sem_part *p)
 /* ---- build (first draw; the scratch is one transient allocation) ----------------------------------------------------------------- */
 SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r)
 {
-    HL_SCOPE(HL_G_BUILD);                         /* #315: skinned table build */
     u32 nv = *(const u32 *)(r->part + 0x58), ni = *(const u32 *)(r->part + 0x48);
     u32 prim = *(const u16 *)(r->part + 0x44), ib = *(const u32 *)(r->part + 0x50);
     u32 whn = 1, ehn = 1, shn = 1, bytes, scratch = 0, t, k, ne = 0, keep = 0, reason = 3, ns = 0, ng, start = se_tsc(), hash = 0, nf = 0;
@@ -259,8 +258,6 @@ static struct sems_nd *sems_nd;                            /* 64 entries (the bl
 SE_HOT SE_NI u32 sems_projx(const struct se_fr *f, const u8 *vd, u32 id, struct se_mc *mc, u32 key, u32 stamp)
 {
     S291_SCOPE(S9_PROJ);                                   /* #291 S0 (SK_PROJ) */
-    HL_GATE(HLG_PROJ);                                     /* #315: every 8th projection is measured */
-    HL_SCOPE_G(HL_G_SPROJ, HLG_PROJ);
     const u8 *v = vd + SEM_VSS * id; const float *p = (const float *)v; u32 a = 0, b = 0, oc; s32 w = 32767;
     const struct sems_nd *na;
     se_v4 cv, t, W;
@@ -329,7 +326,6 @@ SE_AI u32 sems_exv(u32 m1, u32 m2, u32 pos, u32 w, u32 b2, u32 *pb1)
 /* a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face */
 SE_NI u32 sems_exact(const struct se_fr *f, const u8 *vd, u32 ab, u32 o, u32 w, u32 b2, u32 stamp, float hs, u32 *pb1)
 {
-    HL_SCOPE(HL_G_SEXACT);                        /* #315: exact edge test */
     S291_SCOPE(S9_FACEX);                                  /* #291 S0: inclusive of the projections it triggers */
     se_v4 ca, cb, co; u8 *x1 = sem_fx + SEM_E_F1(w), *x2 = sem_fx + SEM_E_F2(w); u32 m1 = *x1, m2 = *x2;   /* (bits 8 / 16 / 32: the bind classes, kept) */
     sems_oc(f, vd, ab & 65535u, stamp, &ca); sems_oc(f, vd, ab >> 16, stamp, &cb);
@@ -440,7 +436,6 @@ static const float sems_nob[4] = { 0.0f, 0.0f, 0.0f, -1.0f };   /* no bind spher
 /* one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows) */
 SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const struct se_fr *f, u32 cap)
 {
-    HL_SCOPE(HL_G_SDRAW);                         /* #315: skinned record: setup, face pass, selection loop */
     const float *mats = (const float *)(sem_frame->nodes + r->nodes); const u8 *vd, *bn;   /* (vd, the table's vertex copy) */
     u64 m = (u64)p->nmask[0] | (u64)p->nmask[1] << 32; u32 n = 0, b, k, x, stamp, nn = 0; float hs; const float *bs;
 #ifdef TELEM

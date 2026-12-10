@@ -3,11 +3,16 @@
 #ifndef H720_HELPERS_H
 #define H720_HELPERS_H
 
-/* Short IF-off regions are shared by the recorder and dev ledger on this
- * single-CPU console. No kernel call, send, FP operation or spin while locked. */
-#if defined(FLIGHTREC) || defined(TELEM) || defined(PLAYTEST)
-static inline u32 fr_lock(void) { u32 f; __asm__ volatile("pushfl; popl %0; cli" : "=r"(f) :: "memory"); return f; }
-static inline void fr_unlock(u32 f) { __asm__ volatile("pushl %0; popfl" :: "r"(f) : "memory", "cc"); }
+/* Short IF-off regions of the dev ledger on this single-CPU console (dev_lock / dev_unlock). No kernel call, send, FP operation or spin while locked. */
+#if defined(TELEM) || defined(PLAYTEST)
+static inline u32 dev_lock(void) { u32 f; __asm__ volatile("pushfl; popl %0; cli" : "=r"(f) :: "memory"); return f; }
+static inline void dev_unlock(u32 f) { __asm__ volatile("pushl %0; popfl" :: "r"(f) : "memory", "cc"); }
+/* (dv_mem.c, memory module) every dev / playtest allocation goes through these; dv_mem = their live bytes, dv_img = the dev image's extra bytes */
+extern u32 dv_mem, dv_img;
+u32 dv_pool_sz(u32 n);
+void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
+u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot);
+void __attribute__((stdcall)) dv_contig_free(u32 va, u32 n);
 #endif
 
 #include "pf.h"   /* the profiling module: rdtsc32, HL_*, DEV_*, rt_tsc, GPU_WAIT, S291_* live there (#326) */

@@ -143,7 +143,6 @@ static void fx_dmap(void)
 /* p (n chars) opened with the given access / disposition / options / attributes */
 static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)
 {
-    FR_SCOPE(fx_open);
     struct fx_astr nm; struct fx_oattr oa; struct fx_iosb io; s32 r;
     nm.len = (u16)n; nm.max = (u16)(n + 1u); nm.buf = (char *)p; oa.root = 0; oa.name = &nm; oa.attr = 0x40;
     if (!fx_dmap_state) fx_dmap();
@@ -166,7 +165,6 @@ static void fx_unlink(void *h) { u32 d = 1; fx_setinfo(h, &d, 1, 13); }       /*
 /* n bytes at byte offset *at (a LARGE_INTEGER pointer) or the file position (at 0). 1 = all n moved. */
 static u32 fx_io(void *h, u32 wr, void *p, u32 n, const u32 *at)
 {
-    FR_SCOPE(fx_io);
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;
     fx_busy++;
@@ -189,7 +187,6 @@ static s32 fx_aread(void *h, struct fx_iosb *io, void *p, u32 n, const u32 *at)
 /* read up to n bytes: the count moved (0 on an error / EOF) */
 static u32 fx_rd(void *h, void *p, u32 n)
 {
-    FR_SCOPE(fx_rd);
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;
     fx_busy++; r = ((fx_rw_t)kx_export(219))(h, 0, 0, 0, &io, p, n, 0); fx_busy--;

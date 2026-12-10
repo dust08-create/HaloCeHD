@@ -182,7 +182,7 @@ pub fn capture(ix: &Index, tag: &str, builds: Option<&Path>) -> Result<String, S
         symbols.entry(&g.name).or_default().insert(&g.file);
     }
     let mut m = Measured { absent: false, source_sha256: source_digest(ix), builds: vec![] };
-    for suffix in ["r", "p", "", "s", "pta"] {
+    for suffix in ["r", "p", "dev"] {
         let stem = format!("{tag}{suffix}");
         let manifest = json::parse(&py::read_text(&dir.join(format!("{stem}.json")))?)?;
         let mapped = py::read_text(&dir.join(format!("{stem}.map")))?;
@@ -914,7 +914,7 @@ pub fn synthesize(
             evidence.get("label").as_str().map_or_else(|| "default-on in release".to_owned(), str::to_owned)
         } else if built.contains("playtest") {
             "playtest-only".into()
-        } else if built.iter().any(|b| b.starts_with("dev:")) {
+        } else if built.contains("dev") {
             "dev-only".into()
         } else if module == "stock" {
             "header-only · inlined into release callers".into()

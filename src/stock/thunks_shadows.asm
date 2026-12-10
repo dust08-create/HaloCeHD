@@ -34,7 +34,6 @@ shd_ccall:
 
 ; CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
 shd_t_walk:
-    HOOK_ENTER shd_t_walk
     pushfd                                    ; (EFLAGS kept: the compare below runs after the save)
     cmp     byte [OCC_shb_walk], 2            ; task 215: the S3 CAST walk runs no receivers (src/shd_batch.c shb_cast_walk: blur
     jne     .stk                              ; into the slot, 0x1F96F8 = 1); the receivers come in its RECV walk
@@ -44,7 +43,6 @@ shd_t_walk:
     call    shd_ccall
     popad
     popfd
-    HOOK_EXIT shd_t_walk
     ret     8
 .stk:
     pushad
@@ -66,12 +64,10 @@ shd_t_walk:
     call    shd_ccall
     popad
     popfd
-    HOOK_EXIT shd_t_walk
     ret     8
 
 ; CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
 shd_t_blur:
-    HOOK_ENTER shd_t_blur
     cmp     byte [OCC_shb_walk], 3            ; task 215: S3 RECV walk: the map in the atlas slot is already blurred
     je      .skip
     pushad
@@ -83,25 +79,21 @@ shd_t_blur:
     jz      .skip
     call    0x06A630
 .skip:
-    HOOK_EXIT shd_t_blur
     ret
 
 ; MOV ECX, 3 @0x6AB78 -> CALL here: ECX = the texture index for 0x7E790 (3 = RT 3 blurred, 2 = RT 2)
 shd_t_texsel:
-    HOOK_ENTER shd_t_texsel
     pushad
     cld
     mov     eax, OCC_shd_tex_index
     call    shd_ccall
     mov     [esp + 24], eax                   ; pushad's ECX slot
     popad
-    HOOK_EXIT shd_t_texsel
     ret
 
 ; CALL 0x7A3D0 @0x6B04B (receiver draw: EAX = triangles, stdcall(list id, first, vb descriptor), ret 0xC). Chain declared in the
 ; patch table: shadows -> the culler's o3_sub -> 0x7A3D0 .
 shd_t_rdraw:
-    HOOK_ENTER shd_t_rdraw
     pushad
     cld
 %ifdef TELEM
@@ -121,10 +113,8 @@ shd_t_rdraw:
     test    eax, eax
     popad                                     ; (flags kept)
     jz      .skip
-    HOOK_EXIT shd_t_rdraw
     jmp     o3_sub
 .skip:
-    HOOK_EXIT shd_t_rdraw
     ret     0xC                               ; no triangle reaches the volume: no pixel would change
 
 ; ---- task 215: arena S3 shadow batch (src/shd_batch.c; design in its header). Stock path = one compare per site. ----------------
@@ -132,7 +122,6 @@ shd_t_rdraw:
 shb_t_walk:
     cmp     byte [OCC_shb_on], 0
     je      0x05B710
-    HOOK_ENTER shb_t_walk
     pushfd
     pushad
     cld
@@ -142,7 +131,6 @@ shb_t_walk:
     pop     eax
     popad
     popfd
-    HOOK_EXIT shb_t_walk
     ret
 
 ; the culler's shd_pre (45_occ_glue.asm) -> here instead of 0x6A910 (stdcall(object, &colour, radius, &ctx->r), EAX = ctx + 0xC,
@@ -151,7 +139,6 @@ shb_t_walk:
 shb_t_setup:
     cmp     byte [OCC_shb_walk], 0
     je      0x06A910
-    HOOK_ENTER shb_t_setup
     pushad
     cld
     push    dword [esp + 48]                  ; &ctx->r   (pushad 32 + return 4: args at +36 .. +48)
@@ -167,7 +154,6 @@ shb_t_setup:
     jz      .zero
     cmp     ecx, 1
     jne     .recv
-    HOOK_EXIT shb_t_setup
     jmp     0x06A910
 .recv:
     push    dword [esp + 16]                  ; the 4 args again (EAX = ctx + 0xC kept by popad)
@@ -176,11 +162,9 @@ shb_t_setup:
     push    dword [esp + 16]
     call    0x06A910
     mov     byte [0x1F96F8], 1
-    HOOK_EXIT shb_t_setup
     ret     0x10
 .zero:
     xor     eax, eax
-    HOOK_EXIT shb_t_setup
     ret     0x10
 
 ; CALL 0x7E8A0 @0x6AAD2 (the caster's RT 2 bind, DI 2, AL 0, stdcall(level, colour 0, clear 1)) and @0x6A886 (the blur's RT 3 bind,
@@ -188,7 +172,6 @@ shb_t_setup:
 shb_t_cbind:
     cmp     byte [OCC_shb_walk], 2
     jb      0x07E8A0
-    HOOK_ENTER shb_t_cbind
     pushfd
     pushad
     cld
@@ -196,7 +179,6 @@ shb_t_cbind:
     call    shd_ccall
     popad
     popfd
-    HOOK_EXIT shb_t_cbind
     ret     0xC
 shb_t_bbind:
     cmp     byte [OCC_shb_walk], 2
@@ -225,7 +207,6 @@ shb_t_obj:
 %endif
     ret
 .hit:
-    HOOK_ENTER shb_t_obj
     pushad
     cld
     mov     eax, OCC_shb_obj_hit
@@ -234,8 +215,6 @@ shb_t_obj:
     popad
     test    eax, eax
     jz      .skip
-    HOOK_EXIT shb_t_obj
     jmp     0x05B4A0
 .skip:
-    HOOK_EXIT shb_t_obj
     ret

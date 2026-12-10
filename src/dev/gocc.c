@@ -54,7 +54,6 @@ static u32 gocc_entry;
 void gocc_frame_pass(void)
 { DEV_SCOPE();
     CV_SCOPE(CV_HYB); /* legacy GPU culler study attribution */
-    FR_SCOPE(gocc_frame_pass);
     u32 *p;
     if (gocc_stage != 1u || !gocc_va) return;
     if (!gocc_ready) gocc_init();

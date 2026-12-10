@@ -76,7 +76,7 @@ fn unreferenced_is_listed_and_asm_reached_is_not() {
 
 #[test]
 fn the_flavour_selects_the_code() {
-    let list = analysis(&tree("telem"), &["--telem"]);
+    let list = analysis(&tree("dev"), &["--dev"]);
     assert!(list.iter().any(|s| s == "telem_only_dead"), "{list:?}");
     assert!(list.iter().any(|s| s == "unreferenced_fn"), "{list:?}");
 }

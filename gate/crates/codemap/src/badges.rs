@@ -13,16 +13,14 @@ use build::flavour::{CAVE_SIZES, Flags, c_defines};
 use crate::index::{Index, join, normpath, re};
 use crate::py;
 
-pub const ORDER: [&str; 5] = ["release", "playtest", "dev:telem", "dev:study", "dev:ptagent"];
-pub const ALL: u8 = 0b1_1111;
+pub const ORDER: [&str; 3] = ["release", "playtest", "dev"];
+pub const ALL: u8 = 0b111;
 
 /// The build flags of each badge, in [`ORDER`].
-const BADGE_FLAGS: [Flags; 5] = [
-    Flags { telem: false, guard: false, study: false, playtest: false, agent: false, owner_test: false, dbg_stats: false },
-    Flags { telem: false, guard: false, study: false, playtest: true, agent: false, owner_test: false, dbg_stats: false },
-    Flags { telem: true, guard: false, study: false, playtest: false, agent: false, owner_test: false, dbg_stats: false },
-    Flags { telem: true, guard: false, study: true, playtest: false, agent: false, owner_test: false, dbg_stats: false },
-    Flags { telem: false, guard: false, study: false, playtest: true, agent: true, owner_test: false, dbg_stats: false },
+const BADGE_FLAGS: [Flags; 3] = [
+    Flags { playtest: false, dev: false, owner_test: false, dbg_stats: false },
+    Flags { playtest: true, dev: false, owner_test: false, dbg_stats: false },
+    Flags { playtest: true, dev: true, owner_test: false, dbg_stats: false },
 ];
 
 /// Badge masks of the alphabetical names (`sorted(availability.get(..))`).
@@ -500,7 +498,7 @@ pub fn build(ix: &Index, b: &Builder) -> Result<Badges, String> {
         macros.insert("all".into(), 1);
         let mut w = Walk { ix, bit, out: &mut out };
         w.walk("src/occ.c", &mut macros.clone(), &mut vec![])?;
-        let mut asm_env: HashMap<String, i128> = macros.iter().filter(|(k, _)| *k != "FLIGHTREC").map(|(k, v)| (k.clone(), *v)).collect();
+        let mut asm_env: HashMap<String, i128> = macros.iter().map(|(k, v)| (k.clone(), *v)).collect();
         w.walk("src/halo720.asm", &mut asm_env, &mut vec![])?;
         for src in &b.layer_src {
             w.walk(src, &mut macros.clone(), &mut vec![])?;
@@ -523,10 +521,9 @@ mod tests {
     #[test]
     fn badge_defines_are_the_builds() {
         let got: Vec<Vec<&str>> = BADGE_FLAGS.iter().map(c_defines).collect();
-        let want: [&[&str]; 5] =
-            [&[], &["PLAYTEST"], &["TELEM", "FLIGHTREC"], &["TELEM", "FLIGHTREC", "TICKSTUDY"], &["TELEM", "PLAYTEST", "PTAGENT"]];
+        let want: [&[&str]; 3] = [&[], &["PLAYTEST"], &["TELEM", "PLAYTEST", "DEVBUILD"]];
         assert_eq!(got, want);
-        assert_eq!(BADGE_FLAGS.map(|f| f.flavour()), ["release", "playtest", "telem", "study", "ptagent"]);
+        assert_eq!(BADGE_FLAGS.map(|f| f.flavour()), ["release", "playtest", "dev"]);
     }
 
     #[test]

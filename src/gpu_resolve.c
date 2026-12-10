@@ -189,7 +189,6 @@ void aa1x_present(void)
  * esi for StartPush; edx and ecx are reloaded from the stack), and C keeps ebx / esi / edi / ebp. */
 void GC_STD aa1x_setup_hook(u32 *state, const u32 *dst, u32 src, u32 filter)
 {
-    FR_SCOPE(aa1x_setup_hook);
     if (g_aa1x_pres) { src = (u32)g_aa1x_surf; filter = RS_FILTER; }
     RS_AACOPY_SETUP(state, dst, src, filter);
 }
@@ -244,7 +243,6 @@ u32 vis_result(u32 id, u32 expected, u32 *wait_run)
 #if defined(TELEM) || defined(PLAYTEST)
     u32 d0 = dev_total;
 #endif
-    FR_SCOPE(vis_result);
     raw = vis_get(id);
     t = pf_now() - t;
 #if defined(TELEM) || defined(PLAYTEST)
@@ -261,7 +259,6 @@ u32 vis_result(u32 id, u32 expected, u32 *wait_run)
 void vis_poll(void)
 {
     u32 w, m, id;
-    FR_SCOPE(vis_poll);
     for (w = 0; w < VIS_WORDS; w++)
         for (m = vis_pend[w]; m; m &= m - 1u) {
             id = (w << 5) + (u32)__builtin_ctz(m);

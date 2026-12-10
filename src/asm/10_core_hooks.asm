@@ -8,7 +8,6 @@
 ; ============================================================================
 
 kernel_init:
-    HOOK_ENTER kernel_init
     pushad
     pushfd
 
@@ -42,18 +41,6 @@ kernel_init:
 
     ; Patch memory limit signature
     call    patch_mem_limit_signature
-
-%ifdef FLIGHTREC
-    ; mem64 = the stock 64 MB budget (ini mem64=1): the wall of upper pages, BEFORE the FB pool and Halo's
-    ; fixed XPhysicalAlloc blocks. Returns the FB pool size under mem64 (0 = none) or -1 (mem64 off: FB_POOL_HUGE).
-    call    occ_xsave
-    push    dword [OCC_dv_img]            ; the dev cave's extra image pages (dev memory)
-    push    g_ini_buf
-    call    OCC_m64_boot
-    add     esp, 8
-    call    occ_xrest
-    mov     [g_m64_fb], eax
-%endif
 
     ; Stock texture_cache_init owns the 22 MB texture cache.
 
@@ -105,7 +92,6 @@ kernel_init:
 
     ; Call original init function and return
     call    PATCH_ORIG_INIT
-    HOOK_EXIT kernel_init
     ret
 
 ; Walk xboxkrnl's PE export table (base 0x80010000) by ordinal and store
@@ -203,10 +189,8 @@ install_mem_handler_patch:
 ; JMP target from PATCH_MEM_HANDLER (0x15674): the displaced code with the
 ; physical address limit raised to 0x03FFB000, then back into Halo.
 mem_handler_replacement:
-    HOOK_ENTER mem_handler_replacement
     xor     edx, edx
     mov     eax, 0x03FFB000
-    HOOK_EXIT mem_handler_replacement
     jmp     PATCH_MEM_HANDLER + 5
 
 ; Find the 64MB limit constant (MEM_LIMIT_SIGNATURE) in the first 0x80
@@ -268,7 +252,6 @@ install_cold_boot_handler:
     ret
 
 cold_boot_handler:
-    HOOK_ENTER cold_boot_handler
     ; R1 (every flavour): SMC power command (SMBus 0x20 reg 2 = 1: reset) for an ordinary reboot request
     ; (routine 1 / 2, IF set), then the 0xCF9 full reset (CPU + MCPX reset, the kernel is reloaded from flash; the
     ; patched memory setup cannot survive). Any other call (a kernel stop: routine 4 or 0, IF clear) halts as stock
@@ -423,14 +406,12 @@ install_text_uv_hook:
     ret
 
 text_uv_inset_hook:
-    HOOK_ENTER text_uv_inset_hook
     ; inset per axis, from the effective glyph magnification (UI scale
     ; x MSAA sample factor, res_compute -> g_uv_inset_u/v). Also active in
     ; 480P when MSAA is on (hw: glyph cell borders bled at 480/ANA/480W w/ MSAA).
     cmp     dword [g_uv_inset_on], 0
     jne     .inset
     mov     eax, d3d_draw_textured_quad
-    HOOK_EXIT text_uv_inset_hook
     jmp     eax
 .inset:
     ; [esp+0] = return address (to text_render_glyph), [esp+4] = vertex array
@@ -471,7 +452,6 @@ text_uv_inset_hook:
 
     ; Now call the original d3d_draw_textured_quad_immediate
     mov     eax, d3d_draw_textured_quad
-    HOOK_EXIT text_uv_inset_hook
     jmp     eax
 
 ; ============================================================================
@@ -516,7 +496,6 @@ install_render_quad_hook:
 ; HD mode, scale the quad's 640x480 bounds to the real screen; otherwise run
 ; the displaced "sub esp,0xC0" and continue at RENDER_QUAD_CONTINUE.
 render_quad_hook:
-    HOOK_ENTER render_quad_hook
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     je      .no_transform
     ; Check if called from widget_bounds_process
@@ -600,7 +579,6 @@ render_quad_hook:
 
     ; Jump back to continue render_quad_generic
     push    RENDER_QUAD_CONTINUE
-    HOOK_EXIT render_quad_hook
     ret
 
 ; ============================================================================
@@ -643,12 +621,10 @@ install_postgame_text_hook:
 ; Post-game carnage report: draw inside the same scaled 640x480 viewport
 ; as the menu widgets (HD modes), stock path otherwise.
 postgame_stats_wrapper:
-    HOOK_ENTER postgame_stats_wrapper
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     jne     .hd
     mov     eax, [0x2f9110]                 ; displaced instruction
     push    UI_POSTGAME_CONTINUE
-    HOOK_EXIT postgame_stats_wrapper
     ret
 .hd:
     ; Set up viewport context for postgame (same as widget scaling)
@@ -703,14 +679,12 @@ postgame_stats_wrapper:
     popfd
 
     ; Return to original caller of ui_postgame_stats_render
-    HOOK_EXIT postgame_stats_wrapper
     ret
 
 ; Hooked call of widget_render_all (all menu/HUD widgets). HD modes: save
 ; the screen bounds, set a 640x480 logical viewport centred/scaled on the
 ; real screen, render, restore. Non-HD: the displaced call unchanged.
 widget_scale_entry:
-    HOOK_ENTER widget_scale_entry
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     jne     .hd
     mov     edx, [ebp + 0x14]               ; displaced code, no scaling
@@ -719,7 +693,6 @@ widget_scale_entry:
     push    edi
     call    widget_render_all
     ; (debug overlay moved to present_hook -> drawn over everything)
-    HOOK_EXIT widget_scale_entry
     jmp     RETURN_WIDGET_HOOK
 .hd:
     ; Save all state
@@ -783,7 +756,6 @@ widget_scale_entry:
     popfd
 
     ; Return to caller (skip the original code we displaced)
-    HOOK_EXIT widget_scale_entry
     jmp     RETURN_WIDGET_HOOK
 
 ; ============================================================================
@@ -827,7 +799,6 @@ install_cinematic_title_hook:
     ret
 
 cinematic_title_hook:
-    HOOK_ENTER cinematic_title_hook
     ; EBP points to bounds structure (4 shorts)
     ; Scale and pass to text_render_string
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
@@ -893,7 +864,6 @@ cinematic_title_hook:
 .call_render:
     call    TEXT_RENDER_STRING
     push    CINEMATIC_TITLE_AFTER
-    HOOK_EXIT cinematic_title_hook
     ret
 
 ; ============================================================================
@@ -944,7 +914,6 @@ install_element_hook:
 ; element 0 = ammo flash) is drawn with the bounds fix so it covers the HD
 ; screen; everything else goes to the original function.
 element_wrapper:
-    HOOK_ENTER element_wrapper
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     je      .call_original
     ; Check if this is the sniper scope overlay (element count = 3)
@@ -995,13 +964,11 @@ element_wrapper:
 
     ; Return
     mov     eax, [element_return_value]
-    HOOK_EXIT element_wrapper
     jmp     [element_return_addr]
 
 .call_original:
     ; Not sniper scope - tail call to original render
     mov     eax, HUD_ELEMENT_RENDER
-    HOOK_EXIT element_wrapper
     jmp     eax
 
 ; ============================================================================
@@ -1045,7 +1012,6 @@ install_meter_hook:
 ; HUD meter/number render hook: same scope-overlay bounds fix as
 ; element_wrapper, for the meter elements (zoom level numbers).
 meter_wrapper:
-    HOOK_ENTER meter_wrapper
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     je      .meter_original
     ; Check if this is the sniper scope overlay (element count = 3)
@@ -1093,13 +1059,11 @@ meter_wrapper:
 
     ; Return
     mov     eax, [meter_return_value]
-    HOOK_EXIT meter_wrapper
     jmp     [meter_return_addr]
 
 .meter_original:
     ; Not sniper scope - tail call to original render
     mov     eax, HUD_BITMAP_RENDER
-    HOOK_EXIT meter_wrapper
     jmp     eax
 
 
@@ -1118,11 +1082,9 @@ meter_wrapper:
 %define HUD_DRAW_CALL       0x0D6E33
 
 hud_draw_hook:
-    HOOK_ENTER hud_draw_hook
     ; 480P WIDE -> upscale 3D, HUD/UI at 720p.  480P ANA -> HUD/UI in
     ; a 16:9 854x480 layout squeezed by the viewport
     call    hybrid_begin
-    HOOK_EXIT hud_draw_hook
     jmp     HUD_DRAW
 
 ALIGN 4
@@ -1168,7 +1130,6 @@ install_scope_text_suppress:
     ret
 
 scope_text_gate:
-    HOOK_ENTER scope_text_gate
     ; Replaces: TEST AL,AL / JZ 0xDD696
     ; AL = return from network_is_local_game
     test    al, al
@@ -1184,21 +1145,17 @@ scope_text_gate:
     jge     .split_screen
 
     ; Single-player local game: render text + indicators normally
-    HOOK_EXIT scope_text_gate
     jmp     SCOPE_TEXT_CONTINUE
 
 .stock_continue:
-    HOOK_EXIT scope_text_gate
     jmp     SCOPE_TEXT_CONTINUE
 
 .not_local_game:
     ; Not local game: skip text block (original behavior)
-    HOOK_EXIT scope_text_gate
     jmp     SCOPE_TEXT_SKIP
 
 .split_screen:
     ; Split-screen: skip text AND indicator numbers
-    HOOK_EXIT scope_text_gate
     jmp     SCOPE_ALL_SKIP
 
 
@@ -1259,11 +1216,9 @@ install_loading_hook:
 ; ---------------------------------------------------------------------------
 
 loading_screen_wrapper:
-    HOOK_ENTER loading_screen_wrapper
     call    loading_override_tick           ; loading screen always 720P-style
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     jne     .hd
-    HOOK_EXIT loading_screen_wrapper
     jmp     update_loading_screen           ; tail call, stack untouched
 .hd:
     ; Pop our return address (we'll jump back manually)
@@ -1301,7 +1256,6 @@ loading_screen_wrapper:
     call    eax
 
     ; Return to original caller
-    HOOK_EXIT loading_screen_wrapper
     jmp     [loading_wrapper_ret]
 
 ; ---------------------------------------------------------------------------
@@ -1311,7 +1265,6 @@ loading_screen_wrapper:
 ; ---------------------------------------------------------------------------
 
 sweep_uv_hook:
-    HOOK_ENTER sweep_uv_hook
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     je      .use_original_nopush
     ; Check return address - all sweep_draw calls are in 0xD4320..0xD43FF
@@ -1322,7 +1275,6 @@ sweep_uv_hook:
     cmp     eax, 0xD4400
     jae     .use_original
     pop     eax
-    HOOK_EXIT sweep_uv_hook
     jmp     sweep_uv_scaled         ; full replacement with UV scaling
 
 .use_original:
@@ -1331,7 +1283,6 @@ sweep_uv_hook:
     ; Execute displaced instruction: FLD dword [0x21B95C]
     fld     dword [0x21B95C]
     ; Continue original function
-    HOOK_EXIT sweep_uv_hook
     jmp     SWEEP_UV_CONTINUE
 
 ; ---------------------------------------------------------------------------
@@ -1348,7 +1299,6 @@ sweep_uv_hook:
 ; ---------------------------------------------------------------------------
 
 sweep_uv_scaled:
-    HOOK_ENTER sweep_uv_scaled
     ; Stack: [ESP] = return addr, [ESP+4] = x_pixel, [ESP+8] = y_pixel
 
     ; === texcoord0 (reg 9): u=(x-offset)*1.5+160, v=(offset+y)*1.5 ===
@@ -1411,7 +1361,6 @@ sweep_uv_scaled:
     mov     eax, SetVertexData2f
     call    eax
 
-    HOOK_EXIT sweep_uv_scaled
     ret     8                       ; clean 2 float params (x, y)
 
 

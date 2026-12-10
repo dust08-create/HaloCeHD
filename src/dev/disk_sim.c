@@ -174,7 +174,7 @@ static s32 KS dk_wrap(void *dev, void *irp)
     if (len > 0x800000u) len = 0x800000u;                    /* the model's input only (a request of more than 8 MiB, or a mis-read field, must not park the disk for minutes) */
     off = *(ds_u64 *)(sl + 3) + ((u32)ext >= 0x80000000u ? *(ds_u64 *)(ext + 2) : 0);
     now = dk_qc();
-    f = fr_lock();
+    f = dev_lock();
     if (dk_logn < DK_LOG) { u32 *r = dk_log[dk_logn++]; r[0] = (u32)dev; r[1] = (u32)irp; r[2] = (u32)sl; r[3] = sl[0]; r[4] = len; r[5] = sl[3]; r[6] = sl[4]; r[7] = (u32)ext >= 0x80000000u ? ext[2] : 0;
         r[8] = (u32)now; r[9] = ((u32 *)irp)[2]; r[10] = sl[6]; r[11] = ((u32 *)irp)[0x11]; r[12] = ((u32 *)irp)[0x12]; r[13] = ((u32 *)irp)[0x13]; r[14] = ((u32 *)irp)[0x14]; r[15] = ((u32 *)irp)[0x15]; }
     for (i = 0; i < DK_NDEV && dk_dev[i] && dk_dev[i] != (u32)dev; i++) {}
@@ -198,7 +198,7 @@ static s32 KS dk_wrap(void *dev, void *irp)
             }
         }
     } else dk_s.passed++;
-    fr_unlock(f);
+    dev_unlock(f);
     if (!how) return orig(dev, irp);
     if (how == 1u) dk_setev(dk_ev, 0, 0);                    /* the thread sleeps on the event only while the queue is empty */
     return 0x103;                                            /* STATUS_PENDING */
@@ -225,12 +225,12 @@ static void KS dk_sys(void *start, void *ctx)
     for (;;) {
         void *dev = 0, *irp = 0; ds_u64 due = 0, t0 = 0, n; u32 f, have, sl, r;
         dk_c.loops++;
-        f = fr_lock(); have = dk_qn;
+        f = dev_lock(); have = dk_qn;
         if (have) { struct dk_ent *e = &dk_q[dk_qh]; dev = e->dev; irp = e->irp; due = e->due; t0 = e->t0; }
-        fr_unlock(f);
+        dev_unlock(f);
         if (!have) {
             if (dk_quit) {                                    /* (#274: the count is read again under the lock: a request that entered the queue after the look above is forwarded, never left behind) */
-                f = fr_lock(); have = dk_qn; fr_unlock(f);
+                f = dev_lock(); have = dk_qn; dev_unlock(f);
                 if (!have) break;
                 continue;
             }
@@ -251,7 +251,7 @@ static void KS dk_sys(void *start, void *ctx)
             if (r != 0 && r != 0x102u) { dk_fail(0x70000u | (r & 0xFFFFu)); dk_quit = 1; continue; }
             continue;
         }
-        f = fr_lock(); dk_qh = (dk_qh + 1u) % DK_Q; dk_qn--; fr_unlock(f);
+        f = dev_lock(); dk_qh = (dk_qh + 1u) % DK_Q; dk_qn--; dev_unlock(f);
         if (n < due) { dk_s.early_n++; dk_s.early_us += dk_us(due - n); }
         else { u32 l = dk_us(n - due); dk_s.late_n++; dk_s.late_us += l; if (l > dk_s.late_max_us) dk_s.late_max_us = l; }
         dk_s.added_us += dk_us(n - t0); dk_s.fwd++;
@@ -329,9 +329,9 @@ static u32 dk_install(u32 m)
     if (!(dk_c.state & 4u)) dk_setev = (dk_setev_t)kx_export(145);
     if (parts & 1u) {
         d = (u32 *)dk_drv;
-        f = fr_lock();
+        f = dev_lock();
         if (d[5] == dk_orig[0] && d[6] == dk_orig[1]) { dk_wr2(d, (u32)dk_wrap, (u32)dk_wrap); dk_c.state |= 2u; }
-        fr_unlock(f);
+        dev_unlock(f);
         return (dk_c.state & 2u) ? 1u : 0u;
     }
     return 1;
@@ -341,10 +341,10 @@ static void dk_restore(void)
 {
     u32 f, *d = (u32 *)dk_drv;
     if (!(dk_c.state & 2u)) return;
-    f = fr_lock();
+    f = dev_lock();
     dk_wr2(d, d[5] == (u32)dk_wrap ? dk_orig[0] : d[5], d[6] == (u32)dk_wrap ? dk_orig[1] : d[6]);
     dk_c.state &= ~2u;
-    fr_unlock(f);
+    dev_unlock(f);
 }
 static void dk_fail(u32 e) { dk_c.err = e; dk_mode = 0; dk_restore(); }
 static void dk_set_mode(u32 m)
@@ -352,7 +352,7 @@ static void dk_set_mode(u32 m)
     u32 f;
     if (m > 2u) return;
     if (m && !dk_install(m)) m = 0;
-    f = fr_lock(); dk_mode = 0; dk_clear(); dk_mode = m; dk_c.mode = m; dk_c.ver = 0x444B0002u; dk_gen++; fr_unlock(f);
+    f = dev_lock(); dk_mode = 0; dk_clear(); dk_mode = m; dk_c.mode = m; dk_c.ver = 0x444B0002u; dk_gen++; dev_unlock(f);
     if (!m) dk_restore();
 }
 struct dkb_ctl { u32 ver, state, test, ops, err_raw, err_file, mode, rng_mib; };
