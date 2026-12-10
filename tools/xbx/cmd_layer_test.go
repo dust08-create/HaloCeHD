@@ -611,3 +611,90 @@ func TestHasFallback(t *testing.T) {
 		t.Fatal("hasFallback: want exists-and-different")
 	}
 }
+
+// #689: a folder named without -r fails 0xc00000ba on the console; the answer says how to delete it.
+func TestCmdRmFolderWithoutRHintsAtR(t *testing.T) {
+	e := newCmdEnv(t)
+	e.f.files["xlt/a.bin"] = []byte("a")
+	code, out, _ := e.run("rm", "xlt")
+	if code != ExitFailed || !strings.Contains(out, "use -r for a folder") || !strings.Contains(out, "0xc00000ba") {
+		t.Fatalf("rm of a folder without -r: %d %q", code, out)
+	}
+	if len(e.f.files) != 1 {
+		t.Fatal("nothing may be deleted")
+	}
+	if code, out, _ := e.run("rm", "nothere.bin"); code != ExitFailed || strings.Contains(out, "use -r") {
+		t.Fatalf("a missing file gets no folder hint: %d %q", code, out)
+	}
+	if code, out, _ := e.run("rm", "-r", "xlt"); code != 0 || len(e.f.files) != 0 {
+		t.Fatalf("rm -r: %d %q", code, out)
+	}
+}
+
+// #689: deploy --force overrides a boot-record strike of the tag and says so; without it the strike refuses.
+func TestCmdDeployForceOverridesStrike(t *testing.T) {
+	for _, devIsImg := range []bool{false, true} {
+		e := newCmdEnv(t)
+		var launched []string
+		e.rebooting("", nil)
+		inner := e.f.onBoot
+		e.f.onBoot = func(f *fakeXL, file string) { launched = append(launched, file); inner(f, file) }
+		e.f.files["dev.xbe"], e.f.files["good.xbe"] = []byte("OLD"), []byte("GOOD")
+		img := e.image("t689pta1", 3, "ptagent", true)
+		if devIsImg {
+			e.f.files["dev.xbe"] = img
+		}
+		e.f.setRec("dev.xbe|other", 0, bgHealthy, "dev.xbe|t689pta1")
+		if code, _, errs := e.run("deploy", "--hold", "300ms", "t689pta1"); code != 2 || !strings.Contains(errs, "--force") {
+			t.Fatalf("devIsImg=%v: a strike without --force must refuse and name --force: %d %q", devIsImg, code, errs)
+		}
+		if len(launched) != 0 {
+			t.Fatal("nothing may launch on a refusal")
+		}
+		code, out, errs := e.run("deploy", "--force", "--hold", "300ms", "t689pta1")
+		if code != 0 || !strings.Contains(out, "overrides the strike") {
+			t.Fatalf("devIsImg=%v --force: %d %q %q", devIsImg, code, out, errs)
+		}
+		if len(launched) != 1 || (devIsImg && launched[0] != "dev.xbe") || (!devIsImg && launched[0] != "test.xbe") {
+			t.Fatalf("devIsImg=%v: launched %v: the struck tag must be launched by file", devIsImg, launched)
+		}
+		if string(e.f.files["good.xbe"]) != "GOOD" {
+			t.Fatal("good.xbe must stay")
+		}
+	}
+}
+
+// #689 review: the real guard keeps the strike after a --force launch. A struck dev.xbe that is
+// launched by file must fail clearly (the record names the strike); a struck tag that is promoted from
+// test.xbe says in the final message that the strike stays and the next cold boot falls back.
+func TestCmdDeployForceWhereGuardKeepsStrike(t *testing.T) {
+	for _, devIsImg := range []bool{true, false} {
+		e := newCmdEnv(t)
+		e.rebooting("", nil)
+		inner := e.f.onBoot
+		bad := "dev.xbe|t689pta2"
+		e.f.onBoot = func(f *fakeXL, file string) {
+			inner(f, file)
+			if file == "" {
+				file = "dev.xbe"
+			}
+			f.setRec(file+"|t689pta2", 1, 4, bad) // the guard keeps the strike while the tag runs
+		}
+		e.f.files["dev.xbe"], e.f.files["good.xbe"] = []byte("OLD"), []byte("GOOD")
+		img := e.image("t689pta2", 3, "ptagent", true)
+		if devIsImg {
+			e.f.files["dev.xbe"] = img
+		}
+		e.f.setRec("dev.xbe|other", 0, bgHealthy, bad)
+		code, out, errs := e.run("deploy", "--force", "--hold", "300ms", "t689pta2")
+		if devIsImg {
+			if code == 0 || !strings.Contains(errs+out, "not promoted") || !strings.Contains(errs+out, bad) {
+				t.Fatalf("a struck dev.xbe the guard keeps struck must fail naming the strike: %d %q %q", code, out, errs)
+			}
+			continue
+		}
+		if code != 0 || !strings.Contains(out, "is dev.xbe") || !strings.Contains(out, "still lists") || !strings.Contains(out, "falls back to good.xbe") {
+			t.Fatalf("a promote with the strike kept must say the next cold boot falls back: %d %q %q", code, out, errs)
+		}
+	}
+}

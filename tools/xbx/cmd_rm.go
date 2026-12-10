@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"sort"
@@ -28,6 +29,8 @@ Example:
   xbx --ticket 630 rm -r xlt
 
 The console runs ONE job at a time: this waits for a held transfer to end (60 s without progress).
+
+A folder given without -d or -r fails with 0xc00000ba; the error then says "use -r for a folder".
 
 Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are still tried); 2 refused (bad name, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
@@ -65,8 +68,12 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 							return err
 						}
 						code = ExitFailed
-						row["error"] = err.Error()
-						fmt.Fprintf(&b, "%s: %v\n", path, err)
+						msg := err.Error()
+						if h := rmDirHint(err, isDir); h != "" {
+							msg += " (" + h + ")"
+						}
+						row["error"] = msg
+						fmt.Fprintf(&b, "%s: %s\n", path, msg)
 					} else {
 						fmt.Fprintf(&b, "deleted %s\n", path)
 					}
@@ -101,4 +108,16 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 			}
 		},
 	})
+}
+
+// stFileIsADirectory is the console's answer to a file delete aimed at a folder.
+const stFileIsADirectory = 0xC00000BA
+
+// rmDirHint is the hint for a delete of a folder without -d / -r ("" for any other failure).
+func rmDirHint(err error, isDir bool) string {
+	var je *JobError
+	if !isDir && errors.As(err, &je) && je.Status == stFileIsADirectory {
+		return "use -r for a folder (or -d for an empty one)"
+	}
+	return ""
 }
