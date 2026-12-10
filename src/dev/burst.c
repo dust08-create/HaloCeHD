@@ -1,6 +1,6 @@
 /* burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
  * and ptagent; release / playtest have none of it). K consecutive real frames of live play, copied on the GPU into a ring
- * of own buffers, then written to D:\burst\NNNN\ for `xbx get`. The AA competition harness scores temporal
+ * of own buffers, then written to D:\h720dev\burst\NNNN\ for `xbx get`. The AA competition harness scores temporal
  * designs on them in real motion (crawl, flicker, ghosting): docs/modules/dev.md.
  *
  * What is captured (src bits, burst_cfg[BC_SRC]):
@@ -41,7 +41,7 @@
  *                 at once on the game thread; trigger / cancel write the cmd word only)
  *                 cmd 1 ARM (validate, allocate)  2 TRIGGER (capture from the next frame)  3 CANCEL (free, back to idle;
  *                 while copies may be in flight - capturing / fence - the free waits for the fence and >= 3 Presents)
- *                 4 RM (delete D:\burst\NNNN, NNNN = burst_cfg[BC_X]; idle / done / error only; state 7 meanwhile)
+ *                 4 RM (delete D:\h720dev\burst\NNNN, NNNN = burst_cfg[BC_X]; idle / done / error only; state 7 meanwhile)
  *   burst_st[16]  BS_STATE (0 idle, 1 armed, 2 capturing, 3 fence wait, 4 writing, 5 done, 6 error, 7 removing), BS_ERR / BS_ERRV
  *                 (last error / warning), BS_SEQ (bursts written), BS_DIR (folder number of the last one), BS_N (frames
  *                 captured), BS_FILES, BS_BYTES (allocated now), BS_SKIP, BS_SPN / BS_SPSUM / BS_SPMAX (GPU us of the
@@ -64,7 +64,7 @@
  * frame by the set they were marked in.
  * Fence: after the last frame the module waits until the GPU has reached the last copy's span-end report (its status is
  * different from -1), at most BU_FENCE_MAX Presents, and until every span was read back; then WRITING: one file per Present
- * (D:\burst\NNNN\ first, then hNN / fNN, each block freed after its write, then burst.json), so the console never stalls
+ * (D:\h720dev\burst\NNNN\ first, then hNN / fNN, each block freed after its write, then burst.json), so the console never stalls
  * for more than one ~1 MB write. */
 #include "../helpers.h"
 #define BU_KMAX           32u
@@ -315,7 +315,7 @@ static u32 bu_us(u32 lo, u32 hi)                                     /* TSC (64-
 static char bu_path[48], bu_line[448];
 static u32 bu_name(char c, u32 i)                                    /* bu_path = "burst\NNNN\cII.raw" */
 {
-    u32 k = str_cat(bu_path, 0, "burst\\");
+    u32 k = str_cat(bu_path, 0, "h720dev\\burst\\");
     bu_path[k++] = (char)('0' + bu_dir / 1000u); bu_path[k++] = (char)('0' + bu_dir / 100u % 10u);
     bu_path[k++] = (char)('0' + bu_dir / 10u % 10u); bu_path[k++] = (char)('0' + bu_dir % 10u);
     bu_path[k] = 0;
@@ -404,7 +404,7 @@ static u32 bu_scan(u32 n)
     return hi;
 }
 
-/* RM: delete D:\burst\NNNN (hNN, fNN, burst.json, then the folder), 8 names per Present; a missing name is fine */
+/* RM: delete D:\h720dev\burst\NNNN (hNN, fNN, burst.json, then the folder), 8 names per Present; a missing name is fine */
 static void bu_rm_step(void)
 {
     void *h; u32 n, t;
@@ -426,7 +426,8 @@ static void bu_write_step(void)
 {
     void *h = 0; s32 r; u32 i, s, va;
     if (bu_step == 0) {
-        if (tl_fopen2("burst", &h, 0x00100001u, 3 /* FILE_OPEN_IF */, 0x21) >= 0) ((k_close_t)kx_export(187))(h);
+        r = (s32)dd_room("burst", DD_CAP_BURST, 0, BU_MAXB);                                  /* #700: D:\h720dev\burst exists, the oldest folders beyond DD_CAP_BURST go, the volume keeps its floor */
+        if (r) { bu_end(BU_ERROR, 5, (u32)r); return; }
         for (bu_dir = bu_scan(bu_next); bu_dir < 10000u; bu_dir++) {
             bu_name(0, 0); h = 0;
             r = tl_fopen2(bu_path, &h, 0x00100001u, 2 /* FILE_CREATE */, 0x21);

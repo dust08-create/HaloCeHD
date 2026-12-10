@@ -511,6 +511,9 @@ telem_file_tick:
     je      .d
     cmp     dword [OCC_telem_ring_ptr], 0
     je      .d
+    call    OCC_dd_telem_prep                 ; #700: D:\h720dev\telem exists, the oldest telemNNNN.bin beyond the cap go, the volume keeps its floor (devdir.c; 1 = go on)
+    test    eax, eax
+    jz      .d
 .name:
     mov     eax, [g_tl_next]
     cmp     eax, 10000
@@ -714,7 +717,7 @@ g_tl_next:   dd 0
 g_tl_late:   db 0                             ; vsync_apply: this frame was late
 s_tl_tag:    db BUILD_TAG, 0
     FR_GUARD_BEGIN s_tl_path
-s_tl_path:   db '\??\D:\telem'
+s_tl_path:   db '\??\D:\h720dev\telem\telem'
 s_tl_num:    db '0000'
              db '.bin', 0
     FR_GUARD_BEGIN k_cpu_slow

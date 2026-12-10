@@ -191,34 +191,34 @@ func TestCmdFileCommandsEndToEnd(t *testing.T) {
 	loc := filepath.Join(dir, "up.bin")
 	os.WriteFile(loc, data, 0o644)
 	lossy(e.f, 25, 25)
-	code, out, errs := e.run("put", loc, "xlt/up.bin")
-	if code != 0 || !strings.Contains(out, "MB/s") || !bytes.Equal(e.f.files["xlt/up.bin"], data) {
+	code, out, errs := e.run("put", loc, "h720dev/xbx/xlt/up.bin")
+	if code != 0 || !strings.Contains(out, "MB/s") || !bytes.Equal(e.f.files["h720dev/xbx/xlt/up.bin"], data) {
 		t.Fatalf("put: %d %q %q", code, out, errs)
 	}
-	if code, out, _ := e.run("put", "--resume", loc, "xlt/up.bin"); code != 0 || !strings.Contains(out, "nothing to send") {
+	if code, out, _ := e.run("put", "--resume", loc, "h720dev/xbx/xlt/up.bin"); code != 0 || !strings.Contains(out, "nothing to send") {
 		t.Fatalf("put --resume of identical: %d %q", code, out)
 	}
-	if code, out, _ := e.run("put", "--dry-run", dir, "xlt/dir"); code != 0 || !strings.Contains(out, "xlt/dir/up.bin") || !strings.Contains(out, "nothing sent") {
+	if code, out, _ := e.run("put", "--dry-run", dir, "h720dev/xbx/xlt/dir"); code != 0 || !strings.Contains(out, "h720dev/xbx/xlt/dir/up.bin") || !strings.Contains(out, "nothing sent") {
 		t.Fatalf("dry run: %d %q", code, out)
 	}
-	if code, out, _ := e.run("ls", "-R", "xlt"); code != 0 || !strings.Contains(out, "xlt/up.bin") {
+	if code, out, _ := e.run("ls", "-R", "h720dev/xbx/xlt"); code != 0 || !strings.Contains(out, "h720dev/xbx/xlt/up.bin") {
 		t.Fatalf("ls: %d %q", code, out)
 	}
-	if code, out, _ := e.run("hash", "--against", loc, "xlt/up.bin"); code != 0 || !strings.Contains(out, "same as") {
+	if code, out, _ := e.run("hash", "--against", loc, "h720dev/xbx/xlt/up.bin"); code != 0 || !strings.Contains(out, "same as") {
 		t.Fatalf("hash: %d %q", code, out)
 	}
 	os.WriteFile(loc, []byte("different"), 0o644)
-	if code, out, _ := e.run("hash", "--against", loc, "xlt/up.bin"); code != 1 || !strings.Contains(out, "DIFFERS") {
+	if code, out, _ := e.run("hash", "--against", loc, "h720dev/xbx/xlt/up.bin"); code != 1 || !strings.Contains(out, "DIFFERS") {
 		t.Fatalf("hash differs: %d %q", code, out)
 	}
 	back := filepath.Join(dir, "back.bin")
-	if code, out, errs := e.run("get", "xlt/up.bin", back); code != 0 {
+	if code, out, errs := e.run("get", "h720dev/xbx/xlt/up.bin", back); code != 0 {
 		t.Fatalf("get: %d %q %q", code, out, errs)
 	}
 	if got, _ := os.ReadFile(back); !bytes.Equal(got, data) {
 		t.Fatal("downloaded file differs")
 	}
-	if code, out, errs := e.run("get", "xlt", filepath.Join(dir, "tree")); code != 0 {
+	if code, out, errs := e.run("get", "h720dev/xbx/xlt", filepath.Join(dir, "tree")); code != 0 {
 		t.Fatalf("get folder: %d %q %q", code, out, errs)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, "tree", "up.bin")); !bytes.Equal(got, data) {
@@ -227,7 +227,7 @@ func TestCmdFileCommandsEndToEnd(t *testing.T) {
 	if code, out, _ := e.run("df"); code != 0 || !strings.Contains(out, "1024.0 MiB") {
 		t.Fatalf("df: %d %q", code, out)
 	}
-	if code, out, _ := e.run("rm", "-r", "xlt"); code != 0 || len(e.f.files) != 0 {
+	if code, out, _ := e.run("rm", "-r", "h720dev/xbx/xlt"); code != 0 || len(e.f.files) != 0 {
 		t.Fatalf("rm -r: %d %q files=%d", code, out, len(e.f.files))
 	}
 	e.f.files["dev.xbe"] = []byte("x")
@@ -442,8 +442,8 @@ func TestCmdDeployIniKeepsOldIni(t *testing.T) {
 	if code, out, errs := e.run("deploy", "--ini", ini, "--hold", "300ms", "t630pta1"); code != 0 {
 		t.Fatalf("deploy: %d %q %q", code, out, errs)
 	}
-	if string(e.f.files["halo_hd.ini"]) != "new ini" || string(e.f.files["halo_hd.ini.old"]) != "old ini" {
-		t.Fatalf("ini %q, old %q", e.f.files["halo_hd.ini"], e.f.files["halo_hd.ini.old"])
+	if string(e.f.files["halo_hd.ini"]) != "new ini" || string(e.f.files["h720dev/boot/halo_hd.ini.old"]) != "old ini" {
+		t.Fatalf("ini %q, old %q", e.f.files["halo_hd.ini"], e.f.files["h720dev/boot/halo_hd.ini.old"])
 	}
 }
 
@@ -553,7 +553,7 @@ func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
 	e.f.files["test.xbe"] = []byte("TAG:x\n")
 	loc := filepath.Join(t.TempDir(), "big.bin")
 	os.WriteFile(loc, randBytes(5, 300_000), 0o644)
-	if code, _, errs := e.run("put", "--fault", "abort=40", loc, "big.bin"); code != 1 {
+	if code, _, errs := e.run("put", "--fault", "abort=40", loc, "h720dev/xbx/big.bin"); code != 1 {
 		t.Fatalf("held put: %d %q", code, errs)
 	}
 	for _, args := range [][]string{{"reboot"}, {"launch"}, {"launch", "--file", "test.xbe"}, {"launch", "--no-wait"}} {

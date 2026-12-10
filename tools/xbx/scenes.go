@@ -10,7 +10,7 @@ import (
 )
 
 // The scene library. A scene is Halo's own core save (0x345000 bytes of game state, #631): the
-// .bin lives on the console (D:\scene_NAME.bin). Two sidecars list the scenes, one row each (name,
+// .bin lives on the console (D:\h720dev\scenes\NAME.bin). Two sidecars list the scenes, one row each (name,
 // level, map, difficulty, one-line note): data/scenes.tsv (tracked: the shared library, edited by
 // the PM in a ticket) and agent/scenes.local.tsv (local and untracked: what `scene save` writes, so
 // saving never dirties the checkout). The two are merged when read; a local row of the same name

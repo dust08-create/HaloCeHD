@@ -1,5 +1,5 @@
 name	level	map	diff	note
-# One row per saved scene (the .bin is on the console, D:\scene_NAME.bin; never in the repo). Names: <level>_<zone or encounter>, e.g. a30_cliff. xbx scene save writes to agent/scenes.local.tsv (local, untracked), not here; the PM moves keepers in.
+# One row per saved scene (the .bin is on the console, D:\h720dev\scenes\NAME.bin; never in the repo). Names: <level>_<zone or encounter>, e.g. a30_cliff. xbx scene save writes to agent/scenes.local.tsv (local, untracked), not here; the PM moves keepers in.
 a30_sun	a30	levels\a30\a30	1	the sun in a30
 vista1	a30	levels\a30\a30	1	legacy: a30 vista
 zoom_a30	a30	levels\a30\a30	1	legacy: a zoom test spot in a30

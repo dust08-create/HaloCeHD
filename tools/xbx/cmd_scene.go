@@ -17,7 +17,7 @@ func init() {
 		Summary: "list the scene library: name, level, difficulty, a one-line note (--console also checks the console's disk)",
 		Usage:   "xbx scene ls [--level L] [--console]",
 		Help: `
-Lists tools/xbx/data/scenes.tsv, the sidecar of the scenes on the console (D:\scene_NAME.bin).
+Lists tools/xbx/data/scenes.tsv, the sidecar of the scenes on the console (D:\h720dev\scenes\NAME.bin).
 The naming convention is <level>_<zone or encounter>: a30_cliff, b30_beach, c20_library_2. Build the
 library up as you play: whenever you find a spot worth coming back to, scene save it with a note, so
 any later agent can jump straight to that zone with scene load.
@@ -48,12 +48,12 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 						return rc
 					}
 					defer s.Close()
-					es, err := s.Ls("", s.Soon())
-					if err != nil {
+					es, err := s.Ls(devRoot+"/scenes", s.Soon())
+					if err != nil && !missingFolder(err) {
 						return c.Fatal(s, err)
 					}
 					for _, e := range es {
-						if n, ok := strings.CutPrefix(e.Path, "scene_"); ok && strings.HasSuffix(strings.ToLower(n), ".bin") {
+						if n, ok := strings.CutPrefix(e.Path, devRoot+"/scenes/"); ok && strings.HasSuffix(strings.ToLower(n), ".bin") {
 							on[strings.TrimSuffix(n, n[len(n)-4:])] = true
 						}
 					}
@@ -95,7 +95,7 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 		Summary: "load a saved scene: the full game state of that spot (loads its level first when needed)",
 		Usage:   "xbx --ticket N scene load NAME [--map LEVEL] [--diff D]",
 		Help: `
-Loads D:\scene_NAME.bin on the console. The level (and difficulty) come from the scene's row in
+Loads D:\h720dev\scenes\NAME.bin on the console. The level (and difficulty) come from the scene's row in
 data/scenes.tsv, else from the name (a30_cliff is level a30), else --map. In the menu map one press first
 ends an attract video (D-proc-152: a load asked for during the video is lost), then the scene loads;
 the console loads the level first when it is not the current one. Waits for the console's result
@@ -172,7 +172,7 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 		Summary: "bookmark the running level's full state as a scene, with a note (the way to mark a benchmark spot)",
 		Usage:   "xbx --ticket N scene save NAME [--note TEXT]",
 		Help: `
-Saves the game state of the running level (Halo's core save, then a copy to D:\scene_NAME.bin) and adds
+Saves the game state of the running level (Halo's core save, then a copy to D:\h720dev\scenes\NAME.bin; the folder keeps at most 32 scenes, the oldest scene no table lists goes first) and adds
 or updates the row of agent/scenes.local.tsv (local and untracked, so the checkout stays clean; name, level, map, difficulty, note). Name it <level>_<zone or
 encounter> (a30_cliff): a name that does not start with the running level gets a warning. A scene worth
 keeping for everyone is moved into data/scenes.tsv by the PM; the .bin stays on the console.
@@ -214,6 +214,23 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 					if r, err := s.X.Peek([]PeekReq{{da, 2}}, s.Soon()); err == nil && r[0].Status == 0 && le16(r[0].Data, 0) < 4 {
 						diff = fmt.Sprint(le16(r[0].Data, 0))
 					}
+				}
+				// the owning folder's cap (D-proc-216): the oldest scene no table lists goes before the new one is written
+				// (overwriting a name that is already there needs no room)
+				if es, lerr := s.Ls(devRoot+"/scenes", s.Soon()); lerr == nil {
+					have := false
+					for _, e := range es {
+						have = have || strings.EqualFold(e.Path, devRoot+"/scenes/"+name+".bin")
+					}
+					if !have {
+						if rr, merr := s.MakeRoom("scenes", 1, 0, protectedScenes(name)); merr != nil {
+							return c.Fatal(s, merr)
+						} else if len(rr.Removed) > 0 {
+							warn += fmt.Sprintf("removed %s (the oldest scene no table lists: the folder keeps %d)\n", strings.Join(rr.Removed, ", "), devFolders[0].Entries)
+						}
+					}
+				} else if !missingFolder(lerr) {
+					return c.Fatal(s, lerr)
 				}
 				r, err := s.SceneSave(name)
 				if err != nil {
