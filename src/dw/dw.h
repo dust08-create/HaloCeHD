@@ -10,12 +10,15 @@
  *   0x001000  60 KB   sealed crash record (S2, reserved)
  *   0x010000  64 KB   private fatal stack (S2, reserved)
  *   0x020000  128 KB  trace rings (this slice: six rings, DW_R_*; 0x2A000 bytes of the 128 KB used by the rings and their scratch)
+ *   0x02C000  44 KB   S4 (#673): the fire-time snapshot of the control block (4 KB) and the six rings (0xA000), taken by dw_hs so the dump shows the crash moment, not the next boot's rings
+ *   0x037000  4 KB    S4: the dump file's header page (built here, no allocation)
+ *   0x038000  32 KB   S4: the dump's page class map, one byte per 4 KB page (DW_PC_*)
  *   0x040000  16 KB   EP area (S7, reserved)
- *   0x044000  128 KB  page hash table (S4, reserved)
- *   0x064000  300 KB  page directory / table copy (S4, reserved)
+ *   0x044000  128 KB  page hash table (S4): one u32 per physical page, 0 = not allocated at the crash (or the arena itself), else hash | 1 (1 = an all-zero page)
+ *   0x064000  300 KB  page directory / table copy (S4): header page, the crashed process's PD, then up to 73 PTs
  *   0x0AF000  4 KB    (free: the S4 sentinel of tests/emu_mem64.py)
- *   0x0B0000  64 KB   next-boot report text buffer (S2 #671: dw_boot.c builds the report here, no allocation)
- *   0x0C0000  to 0x3D0000  stash (S4, reserved)
+ *   0x0B0000  64 KB   next-boot report text buffer (S2 #671: dw_boot.c builds the report here, no allocation); S4: the dump's 64 KB write bounce buffer afterwards
+ *   0x0C0000  to 0x3D0000  stash (S4): header page (magic, count, flags, u16 slot index per page of the first 4 MB), then up to 783 pages the quick reboot destroys
  *   0x3D0000  tail    boot-meter scratch (DW_OFF_METER: a fake control block at +0 and fake rings at +0x20000..+0x2A000; nothing else may use 0x3D0000 and up)
  * Every word is a little-endian u32. A ring is a power-of-two array of fixed records; `head` counts records ever written (never wraps in practice; the newest record is
  * (head - 1) & (nent - 1)), kept in the ring table of the control block so a reader needs nothing but the arena bytes. */
@@ -43,6 +46,12 @@
 #define DW_OFF_RECORD   0x001000u
 #define DW_OFF_FSTACK   0x010000u
 #define DW_OFF_RINGS    0x020000u
+#define DW_OFF_SNAP     0x02C000u        /* S4: control block copy (+0, 4 KB) and rings copy (+0x1000, DW_RINGS_SIZE) taken at the fire */
+#define DW_SNAP_RINGS   0x001000u
+#define DW_RINGS_SIZE   0x00A000u        /* the six rings: DW_OFF_RINGS .. DW_CLEAR_SIZE */
+#define DW_OFF_DHDR     0x037000u
+#define DW_OFF_PMAP     0x038000u
+#define DW_PMAP_SIZE    0x008000u
 #define DW_OFF_EP       0x040000u
 #define DW_OFF_HASH     0x044000u
 #define DW_OFF_PTCOPY   0x064000u
@@ -93,6 +102,87 @@
 #define DW_C_QIDLE      0xE4u            /* TSC cycles from the quiesce start until the drive was idle (or the limit) */
 #define DW_C_QFLUSH     0xE8u            /* TSC cycles the polled FLUSH CACHE EXT took (0 = not issued) */
 #define DW_C_QSEL       0xECu            /* the drive-select register: bits 0..7 read before the quiesce changed it (0xA0 master / 0xB0 slave = the DVD was last), 8..15 read after the write of 0xA0 */
+/* S4 (#673): the page hash / stash / dump words (the part of the control block the header crc does not cover; the ring table ends at 0x200) */
+#define DW_C_HS_STATE   0x200u           /* 1 = the hash table, page table copy, stash and snapshot of the LAST fire are valid (written last by dw_hs); cleared when a fire starts */
+#define DW_C_HS_TOP     0x204u           /* physical pages of RAM (MmQueryStatistics at boot), at most DW_HASH_PAGES */
+#define DW_C_HS_NHASH   0x208u           /* pages hashed (allocated at the crash, outside the arena) */
+#define DW_C_HS_NSTASH  0x20Cu           /* pages in the stash */
+#define DW_C_HS_FLAGS   0x210u           /* DW_HF_* */
+#define DW_C_HS_CYC     0x214u           /* TSC cycles of the whole dw_hs (snapshot, PT copy, hash, stash, crc) */
+#define DW_C_HS_CYC_H   0x218u           /* TSC cycles of the page hash alone */
+#define DW_C_HS_SEQ     0x21Cu           /* DW_C_FIRES at the hash: matched against the record by the next boot */
+#define DW_C_HS_CRC     0x220u           /* dw_crc over the hash table (the next boot refuses a damaged table) */
+#define DW_C_HS_RESET   0x224u           /* 1 = quick reboot requested after the hash, 2 = SMC reset (loses 37-54 MB too, #668 probe 2: the stash covers the quick reboot's loss only) */
+#define DW_C_HS_NPT     0x228u           /* page tables copied */
+#define DW_C_HS_CYC_S   0x22Cu           /* TSC cycles of the stash alone */
+#define DW_C_DM_STATE   0x240u           /* the dump job: DW_DS_* */
+#define DW_C_DM_PAGE    0x244u           /* next page the job will classify */
+#define DW_C_DM_ERR     0x248u           /* DW_DE_* of the last failed / skipped job, or the NTSTATUS-like detail in the high half */
+#define DW_C_DM_BOOT    0x24Cu           /* DW_C_BOOTSEQ of the boot that armed the job */
+#define DW_C_DM_CNT     0x250u           /* 7 words: pages per class DW_PC_0..6 of the last job */
+#define DW_C_DM_BYTES   0x270u           /* bytes the last job wrote */
+#define DW_C_DM_MS      0x274u           /* KeTickCount ms from the job's start to its end */
+#define DW_C_DM_FRAMES  0x278u           /* frames (ticks) the job needed */
+#define DW_C_DM_MAXCYC  0x27Cu           /* the longest single tick of the job, TSC cycles */
+#define DW_C_HS_BKT     0x2C0u           /* 32 words: TSC cycles the identity-map hash pass spent per 4 MB of physical RAM (where the slow memory is) */
+#define DW_C_HS_NPASS2  0x2BCu           /* pages hashed through a user VA only (not in the identity map) */
+#define DW_C_T_PRES1    0x280u           /* KeTickCount at the first Present of this boot (minus DW_C_BOOT_TICK = kernel_init to first Present, ms) */
+#define DW_C_DM_DUMPS   0x284u           /* dumps completed since the arena was created */
+#define DW_C_DM_SKIP    0x288u           /* jobs skipped (floor, no hash table, ...) */
+#define DW_C_DM_FAILS   0x28Cu           /* jobs that failed or whose writer died */
+#define DW_C_DM_PRUNED  0x290u           /* dump files rotated out */
+#define DW_C_DM_T0      0x294u           /* KeTickCount at the job's start */
+#define DW_C_DM_MODE    0x298u           /* 1 deferred (after the first Present), 2 early (kernel_init, the watchdog petted) */
+#define DW_C_DM_FREE    0x29Cu           /* free MiB of D: when the job started */
+#define DW_C_DM_ID      0x2A0u           /* the crash id of the job, 4 words */
+#define DW_C_DM_CYC     0x2B0u           /* total TSC cycles spent in the job's ticks */
+#define DW_HASH_PAGES   32768u           /* the table covers 128 MB */
+#define DW_STASH_PAGES  1024u            /* the stash covers the first 4 MB (kernel, image, page tables: what the quick reboot destroys, #668 probe 2) */
+#define DW_STASH_MAX    783u             /* pages the stash area holds */
+#define DW_STASH_MAGIC  0x48534D44u      /* 'D' 'M' 'S' 'H' */
+#define DW_PT_MAGIC     0x54504D44u      /* 'D' 'M' 'P' 'T' */
+#define DW_PT_MAXPT     73u
+#define DW_HF_STASH_FULL 1u              /* DW_C_HS_FLAGS: the stash filled up */
+#define DW_HF_PT_FULL   2u               /* more than DW_PT_MAXPT page tables */
+#define DW_HF_SSE       4u               /* the hash ran as SSE (else the scalar twin) */
+#define DW_HF_PD_BAD    8u               /* the page directory was not readable */
+#define DW_DS_NONE      0u               /* DW_C_DM_STATE */
+#define DW_DS_ARMED     1u               /* the report is written, hash table valid: waits for the first Present (mode 1) or runs at once (mode 2) */
+#define DW_DS_RUNNING   2u               /* a boot that finds this state found a writer that died: never repeated */
+#define DW_DS_DONE      3u
+#define DW_DS_FAILED    4u
+#define DW_DS_SKIPPED   5u
+#define DW_DE_NOHASH    0x101u           /* DW_C_DM_ERR: no valid hash table for this record */
+#define DW_DE_CRC       0x102u           /* the table crc differs */
+#define DW_DE_FLOOR     0x103u           /* the free-space floor (64 MiB) would be broken even with every older dump gone */
+#define DW_DE_OPEN      0x104u
+#define DW_DE_WRITE     0x105u
+#define DW_DE_FLUSH     0x106u
+#define DW_DE_RENAME    0x107u
+#define DW_DE_MAP       0x108u           /* the 128 MB are not mappable (MmMapIoSpace failed on every chunk) */
+#define DW_DE_DIED      0x109u           /* the previous boot's job was running when the boot ended */
+#define DW_DE_VOL       0x10Au           /* D:\crashes unusable */
+#define DW_PC_FREE      0u               /* page class map of a dump: not allocated at the crash (no data) */
+#define DW_PC_VERIFIED  1u               /* read from RAM, hash equals the fire-time hash: exact pre-crash content (data stored) */
+#define DW_PC_ZERO      2u               /* all zero at the crash (no data) */
+#define DW_PC_STASH     3u               /* from the stash (the reset destroyed the page), hash verified (data stored) */
+#define DW_PC_STALE     4u               /* RAM changed since the crash and no stash copy: no data */
+#define DW_PC_UNREAD    5u               /* the page could not be mapped: no data */
+#define DW_PC_STASH_UNV 6u               /* from the stash, hash differs (a DMA wrote the page while the stash was taken): data stored, content uncertain */
+/* the dump file (.h7d): 4 KB header, then fixed sections, then the stored pages (classes 1, 3, 6) in ascending page order */
+#define DW_D_MAGIC      0x31443748u      /* 'H' '7' 'D' '1' */
+#define DW_D_VERSION    1u
+#define DW_D_OFF_CTL    0x001000u        /* 4 KB: the control block at the fire (ring heads) */
+#define DW_D_OFF_REC    0x002000u        /* 4 KB: the sealed record (16 byte header + struct dw_rec) */
+#define DW_D_OFF_RING   0x003000u        /* DW_RINGS_SIZE: the six rings at the fire */
+#define DW_D_OFF_PT     0x00D000u        /* 0x4B000: the page table copy (DW_OFF_PTCOPY) */
+#define DW_D_PT_SIZE    0x04B000u
+#define DW_D_OFF_PMAP   0x058000u        /* DW_PMAP_SIZE: one class byte per page */
+#define DW_D_OFF_DATA   0x060000u
+#define DW_D_FLAG_COMPLETE 1u            /* header word 2 bit 0: written last, after the page map */
+#define DW_DUMP_KEEP    2u               /* dump files kept (the third, being written, is the temp: at most 3 files on D: at any moment) */
+#define DW_DUMP_FRAME_PG 128u            /* pages the deferred job classifies per frame */
+#define DW_DUMP_FILE    "dump.h7d"
 #define DW_C_RING_TAB   0x100u           /* DW_NRING_MAX ring descriptors of 16 bytes: off, nent, esize, head */
 #define DW_RING_DESC    16u
 #define DW_NRING        6u
@@ -160,6 +250,7 @@
 #define DW_STG_QUIESCE  8u               /* S3: the polled disk idle + cache flush before the reboot request (a reset here: the drive never answered inside the bound) */
 #define DW_Q_IDLE_LIM   0x10000000u      /* TSC ticks the idle polls may take (0x10000000 = 268 435 456: 0.37 s at the 733 MHz of a stock console, 0.19 s at this dev console's 1.4 GHz); a DMA command ends by itself in ~10 ms with interrupts off (#668 probe 7) */
 #define DW_Q_FLUSH_LIM  0x20000000u      /* TSC ticks the polled flush(es) may take (0x20000000: 0.73 s at 733 MHz, 0.38 s at 1.4 GHz; probe 7: 0.09 ms) */
+#define DW_STG_HASH     9u               /* S4: the page hash and stash before the reboot request (a reset here: the hash or stash itself died) */
 #define DW_STG_NESTED   7u              /* a second fatal event inside the fatal path: straight to the reset */
 #define DW_CAUSE_EXC    1u               /* unhandled exception (the top-level filter or the #UD gate) */
 #define DW_CAUSE_KBCEX  2u               /* KeBugCheckEx (an IDT[8] double fault ends here with code 0x7F, p1 8) */
@@ -219,6 +310,11 @@ void dwi_frame(void);                                     /* dw_frame, before dw
 void dwi_mark(u32 seq);                                   /* dw_snap_cs: the snapshot copy was taken; seq = the generation number the slot will get */
 u32 dwi_ticks(u32 want);                                  /* asm dw_tk_hook (game_time_update): the ticks this frame runs */
 extern u32 dwi_cmd, dwi_opt, dwi_arg, dwi_r[16], dwi_b[8];
+/* S4 (#673, dw_dump.c): page hash, stash, the next boot's full dump */
+void dw_dump_init(const u8 *ini);                         /* dw_boot: ini dwdump= (0 off, 1 deferred, 2 early; default 1 in TELEM, 0 in PLAYTEST), the RAM size, the SSE flag, a dead writer of the last boot */
+void dw_dump_arm(const char *id, u32 fires);              /* dw_report, after the report is written: arm the job for the record with this crash id; mode 2 runs it to the end now */
+void dw_dump_tick(void);                                  /* dw_tick, every governed frame: the first-Present stamp and the deferred job */
+extern u32 dw_dump_mode;
 extern u32 dw_exc_n;
 extern u32 dw_kbc_state;                                  /* bit 0 KeBugCheckEx patched, 1 KeBugCheck patched, 2 a stale hook was found (left alone), 3 patch refused (no export) */
 extern u32 dw_nest, dw_fl0;

@@ -35,6 +35,8 @@ static u8 dw_inb(u32 p) { u8 v; __asm__ volatile("inb %w1,%0" : "=a"(v) : "Nd"(p
  * Every wait is bounded by DW_Q_*_LIM (a missing or dead drive reads 0xFF: it ends at the bound), so this can never hold the reset. #668 probe 7: idle 0.08 / 10.3 ms, flush 0.09 ms.
  * A second entry (a fault inside this routine comes back through the nested path) skips it and keeps the first attempt's evidence. No SIMD: polled port I/O. */
 static u32 dw_qtried;
+static u32 dw_hs_ok;                                         /* S4 (#673): this fire sealed a record, so dw_leave hashes and stashes (a dropped fire must not overwrite the first record's hash table) */
+static void dw_hs(u32 *w);                                   /* dw_dump.c */
 static u32 dw_qwait(u32 lim, u32 *a)                         /* alternate status until BSY and DRQ are clear (or the bound): 1 = idle */
 {
     u32 t0 = rdtsc32();
@@ -77,19 +79,20 @@ static void dw_quiesce(u32 *w)
 
 static void __attribute__((noreturn)) dw_leave(u32 *w, u32 allow_kexec)
 {
+    if (dw_hs_ok) dw_hs(w);                                  /* S4: the page hash + stash of the dump, before the quiesce (the disk is idled last, nearest to the reset) */
     dw_quiesce(w);
     w[DW_C_FIRE_MS / 4u] = *(volatile u32 *)kx_export(156) - dw_t0;
     w[DW_C_STAGE / 4u] = DW_STG_LEAVE;
     if (dw_isdf) { dw_isdf = 0; dw_df_tr(); }                /* a double fault: TR back on the interrupted task before the restart (#671) */
 #ifdef TELEM
     if (allow_kexec && telem_autorecover && tl_self_ldp && telem_kexec_addr && w[DW_C_STREAK / 4u] < DW_STREAK_MAX) {
-        w[DW_C_STAGE / 4u] = DW_STG_KEXEC;
+        w[DW_C_STAGE / 4u] = DW_STG_KEXEC; w[DW_C_HS_RESET / 4u] = 1u;
         *(u8 **)kx_export(164) = tl_self_ldp;                /* LaunchDataPage: our own xbe (prepared at Present 60, telem.c tl_self_prep) */
         telem_relaunches++;
         __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(telem_kexec_addr) : "memory");   /* asm telem_kexec: unhooks, HalReturnToFirmware(2) */
     }
 #endif
-    w[DW_C_STAGE / 4u] = DW_STG_SMC;
+    w[DW_C_STAGE / 4u] = DW_STG_SMC; w[DW_C_HS_RESET / 4u] = 2u;
     __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(hg_reset) : "memory");
     for (;;) __asm__ volatile("" ::: "memory");
 }
@@ -159,6 +162,7 @@ void __attribute__((used)) dw_fire2(u32 cause, const u32 *p, const u32 *ctx, u32
     hd[0] = DW_REC_MAGIC;                                                            /* the seal, last */
     w[DW_C_TRIES / 4u] = 0; w[DW_C_STATE / 4u] = DW_RS_PENDING;
     w[DW_C_STAGE / 4u] = DW_STG_SEALED;
+    dw_hs_ok = 1;
     if (mode == 1u) return;
     dw_leave(w, 1);
 }
@@ -213,6 +217,7 @@ void dw_tick(void)
     u32 d, *w;
     if (!dw_base) return;
     w = (u32 *)dw_base;
+    dw_dump_tick();                                   /* S4 (#673): the first-Present stamp and the deferred dump job */
     if (hg_beat >= DW_HEALTHY_PRES && w[DW_C_STREAK / 4u]) w[DW_C_STREAK / 4u] = 0;   /* a boot that got this far is healthy: the quick reboot is allowed again */
 #ifdef TELEM
     d = dw_drill;
