@@ -19,9 +19,6 @@ u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT
 static inline u16 pt_u16(u32 us) { us /= 10u; return (u16)(us > 0xFFFFu ? 0xFFFFu : us); }
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
 {
-#ifndef TELEM
-    if (pt_ft_n == 600u && !(pt_kbc_n & 0x80000000u)) pt_kbc_arm();
-#endif
     DEV_SCOPE();
     u16 *e = pt_ft[pt_ft_n & (PT_FT_N - 1u)];
     e[0] = pt_u16(frame_us); e[1] = pt_u16(cpu_us); e[2] = pt_u16(gpu_us);
