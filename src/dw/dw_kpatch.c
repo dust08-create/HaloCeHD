@@ -12,7 +12,7 @@
  * still in the kernel (an exit that never ran the restore) puts the arena's originals back first. After a restore the text hash is taken again and compared with the boot hash (taken
  * before the first write): result in the arena (and the next boot's report), a restore that left the kernel different is visible.
  * The hash: 32-bit FNV-1a over .text + KDCODE (VA 0x80010300 .. 0x800420C0), except the 4 bytes of the contiguous-memory limit constant (0x8002255F, widened by asm
- * patch_mem_limit_signature before dw_boot and not undone here). Cold, once per boot and once per restore: scalar, SIMD: rejected (about 0.5 ms, memory-bound, a dependent multiply chain).
+ * patch_mem_limit_signature before dw_boot and not undone here). Cold, once per boot and once per restore: scalar, SIMD: rejected (a dependent multiply chain; about 0.8 ms measured on the console, the arena's hash_cyc: the one figure).
  * Signatures are instruction fragments (opcodes of the patched routine's first bytes), not kernel dumps (#152). A mismatch records only a hash of the bytes it saw and the first differing offset. */
 #if defined(TELEM) || defined(PLAYTEST)
 #pragma GCC push_options
