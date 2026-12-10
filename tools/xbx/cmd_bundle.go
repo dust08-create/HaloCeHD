@@ -287,7 +287,7 @@ Exit codes: 0 replayed exactly (same end tick, seed and position hash, no trail 
 					return c.Fail(err.Error())
 				}
 				var pf []PutFile
-				for _, f := range []struct{ l, r string }{{scLocal, devRoot + "/scenes/" + scName + ".bin"}, {filepath.Join(dir, "input.bin"), "replay.dwb"}} {
+				for _, f := range []struct{ l, r string }{{scLocal, scName}, {filepath.Join(dir, "input.bin"), "replay.dwb"}} {
 					sz, crc, err := crcFile(f.l)
 					if err != nil {
 						return c.Fail(err.Error())
@@ -306,6 +306,14 @@ Exit codes: 0 replayed exactly (same end tick, seed and position hash, no trail 
 				sym, err := newDwSym(s)
 				if err != nil {
 					return c.Fatal(s, err)
+				}
+				pf[0].Remote = s.sceneFile(scName) // the folder the running build reads (NewLayout)
+				var rotated []string
+				if rc := c.makeRoomFor(s, pf, &rotated); rc != ExitOK {
+					return rc
+				}
+				for _, r := range rotated {
+					c.Errorf("xbx: removed %s (the oldest, over the folder's cap)\n", r)
 				}
 				if _, err := s.PutFiles(pf, false); err != nil {
 					return c.TransferFail(s, err, "put")

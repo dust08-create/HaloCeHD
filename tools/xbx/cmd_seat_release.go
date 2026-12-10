@@ -68,7 +68,7 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 				}
 				sweepCode := ExitOK
 				if !*force && !*noCon {
-					sweepCode = c.releaseSweep(*bind)
+					sweepCode = c.releaseSweep(*bind, h)
 				}
 				var secs int64
 				book := func(l *Lock, w string) error {

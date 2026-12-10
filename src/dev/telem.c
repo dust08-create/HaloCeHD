@@ -9,7 +9,7 @@
  * can be driven from the PC.
  *
  * Fallback: every batch also goes into a ring (TL_RING batches, title heap, lazily allocated). When a capture
- * stops and no PC was ever heard during it, the asm side writes the ring to D:\telemNNNN.bin (same batch
+ * stops and no PC was ever heard during it, the asm side writes the ring to D:\h720dev\telem\telemNNNN.bin (same batch
  * format: the old tools/telem_parse.py read either, archived in #634 S9).
  *
  * Network: Halo starts XNet + Winsock itself during main init (0x122D80), AFTER our boot hook. The debug
@@ -127,7 +127,7 @@ struct tl_src {
 /* ---- state (asm reads telem_on, telem_flush_*, telem_stat) ---- */
 u8  telem_on;                             /* Capture running (ini, PC command) */
 u8  telem_on_last;
-u8  telem_flush_req;                      /* 1 -> asm writes the ring to D:\telemNNNN.bin, clears */
+u8  telem_flush_req;                      /* 1 -> asm writes the ring to D:\h720dev\telem\telemNNNN.bin, clears */
 u32 telem_ring_ptr, telem_ring_head, telem_ring_n;  /* for the asm file writer */
 u32 telem_stat[4];                        /* overlay: batches sent, client (ip), last error (step << 16 | WSA code), socket errors */
 u32 telem_rx;                             /* datagrams received (any) */
@@ -859,7 +859,7 @@ static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us,
         } else {
             tl_event(2, 0, 0, tl_bseq, telem_ring_n, "capture off");
             tl_flush_batch();
-            if (!tl_client_seen_this_capture && tl_ring && telem_ring_n) telem_flush_req = 1;   /* asm: ring -> D:\telemNNNN.bin */
+            if (!tl_client_seen_this_capture && tl_ring && telem_ring_n) telem_flush_req = 1;   /* asm: ring -> D:\h720dev\telem\telemNNNN.bin */
         }
     }
     if (!telem_on) return;

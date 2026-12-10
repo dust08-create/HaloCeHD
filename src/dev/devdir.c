@@ -28,7 +28,7 @@
 #define DD_TAB         48u
 struct dd_ent { unsigned long long t; u8 dir, gone; char name[30]; };
 static struct dd_ent dd_tab[DD_TAB];
-static u32 dd_tn;
+static u32 dd_tn, dd_total;
 static char dd_kid[64][16];
 static u32 dd_kn;
 static char dd_p[96], dd_q[128], dd_r[160];
@@ -36,6 +36,7 @@ static char dd_p[96], dd_q[128], dd_r[160];
 static u32 dd_collect(const u8 *e, void *ctx)
 {
     u32 nl = FXE_NLEN(e), i; struct dd_ent *t; (void)ctx;
+    dd_total++;
     if (dd_tn >= DD_TAB || nl >= 30u) return 0;                    /* a longer name is not one of ours */
     t = &dd_tab[dd_tn++];
     t->t = FXE_TIME(e); t->dir = (FXE_ATTR(e) & 0x10u) != 0; t->gone = 0;
@@ -69,33 +70,44 @@ static u32 dd_mk(const char *sub)                                  /* D:\h720dev
     }
     return 1;
 }
-/* the entry t of the folder dd_p (length dl) goes: a folder's files first */
-static void dd_del(u32 dl, const struct dd_ent *t)
+/* the entry t of the folder dd_p goes: a folder's files first, listed and deleted again until the folder is empty (bounded: a burst folder
+ * holds up to 97 files, 64 are listed per round). 1 = the entry is gone (the delete of the entry itself succeeded), 0 = it is not */
+static u32 dd_del(u32 dl, const struct dd_ent *t)
 {
-    u32 ql = str_cat(dd_q, 0, dd_p), i;
+    u32 ql = str_cat(dd_q, 0, dd_p), i, round;
     dd_q[ql++] = '\\'; ql = str_cat(dd_q, ql, t->name);
     if (t->dir) {
-        dd_kn = 0; fx_each(dd_q, ql, dd_kidcb, 0, 64u);
-        for (i = 0; i < dd_kn; i++) {
-            u32 rl = str_cat(dd_r, 0, dd_q);
-            dd_r[rl++] = '\\'; rl = str_cat(dd_r, rl, dd_kid[i]);
-            fx_rm(dd_r, rl, 0);
+        for (round = 0; round < 8u; round++) {
+            dd_kn = 0;
+            if (fx_each(dd_q, ql, dd_kidcb, 0, 64u) == 0xFFFFFFFFu || !dd_kn) break;
+            for (i = 0; i < dd_kn; i++) {
+                u32 rl = str_cat(dd_r, 0, dd_q);
+                dd_r[rl++] = '\\'; rl = str_cat(dd_r, rl, dd_kid[i]);
+                fx_rm(dd_r, rl, 0);
+            }
         }
     }
-    fx_rm(dd_q, ql, t->dir);
     (void)dl;
+    return fx_rm(dd_q, ql, t->dir) == 0;
 }
-/* the folder dd_p (length dl): delete the oldest entries (write time, then list order) until at most keep remain; the number left */
+/* the folder dd_p (length dl): delete the oldest entries (write time, then list order) until at most keep remain; the number left
+ * (keep 0xFFFFFFFF only counts). dd_total counts every entry, the table holds the first DD_TAB: a longer folder is trimmed batch by batch
+ * (8 rounds, the oldest of each batch). An entry that could not be deleted still counts. */
 static u32 dd_trim(u32 dl, u32 keep)
 {
-    u32 left, i, o;
-    dd_tn = 0;
-    if (fx_each(dd_p, dl, dd_collect, 0, DD_TAB) == 0xFFFFFFFFu) return 0;
-    left = dd_tn;
-    while (left > keep) {
-        for (o = DD_TAB, i = 0; i < dd_tn; i++) if (!dd_tab[i].gone && (o == DD_TAB || dd_tab[i].t < dd_tab[o].t)) o = i;
-        if (o == DD_TAB) break;
-        dd_del(dl, &dd_tab[o]); dd_tab[o].gone = 1; left--;
+    u32 left = 0, i, o, round, del;
+    for (round = 0; round < 8u; round++) {
+        dd_tn = 0; dd_total = 0;
+        if (fx_each(dd_p, dl, dd_collect, 0, 512u) == 0xFFFFFFFFu) return 0;
+        left = dd_total;
+        if (keep == 0xFFFFFFFFu || left <= keep) return left;
+        for (del = 0; left > keep; ) {
+            for (o = DD_TAB, i = 0; i < dd_tn; i++) if (!dd_tab[i].gone && (o == DD_TAB || dd_tab[i].t < dd_tab[o].t)) o = i;
+            if (o == DD_TAB) break;
+            dd_tab[o].gone = 1;
+            if (dd_del(dl, &dd_tab[o])) { left--; del++; }
+        }
+        if (!del) break;
     }
     return left;
 }
@@ -116,8 +128,8 @@ u32 dd_room(const char *sub, u32 keep, u32 hard, u32 need)
     dl = dd_dirp(sub);
     if (keep) dd_trim(dl, keep - 1u);
     else if (hard) {
-        dd_tn = 0;
-        n = fx_each(dd_p, dl, dd_collect, 0, DD_TAB);
+        dd_tn = dd_total = 0;
+        n = fx_each(dd_p, dl, dd_collect, 0, 512u);
         if (n != 0xFFFFFFFFu && n >= hard) return 9;
     }
     for (i = 0; i < 16u; i++) {

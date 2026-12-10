@@ -94,9 +94,21 @@ func sceneProtected(prot map[string]bool, f DevFolder, e LsEntry) bool {
 // that remain.
 func (s *Session) rotateDev(f DevFolder, es []LsEntry, maxEntries int, maxBytes int64, o SweepOpts, res *SweepResult) []LsEntry {
 	byAge(es)
+	sz := map[string]int64{} // a folder counts with everything below it (xbx/ may hold folders)
 	var total int64
 	for _, e := range es {
-		total += int64(e.Size)
+		sz[e.Path] = int64(e.Size)
+		if e.Dir && maxBytes > 0 {
+			if w, err := s.Walk(e.Path, s.Soon()); err == nil {
+				sz[e.Path] = 0
+				for _, x := range w {
+					if !x.Dir {
+						sz[e.Path] += int64(x.Size)
+					}
+				}
+			}
+		}
+		total += sz[e.Path]
 	}
 	for len(es) > 0 && (len(es) > maxEntries || (maxBytes > 0 && total > maxBytes)) {
 		i := -1
@@ -118,7 +130,7 @@ func (s *Session) rotateDev(f DevFolder, es []LsEntry, maxEntries int, maxBytes 
 			}
 		}
 		res.Removed = append(res.Removed, e.Path)
-		total -= int64(e.Size)
+		total -= sz[e.Path]
 		es = append(es[:i], es[i+1:]...)
 	}
 	return es
@@ -164,6 +176,7 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 		return nil, err
 	}
 	mirror := mirrorNames()
+	legacyKept := 0
 	for _, e := range root {
 		cls, to := classifyRoot(e.Path, e.Dir, mirror)
 		it := RootItem{Name: e.Path, Size: e.Size, Dir: e.Dir, Class: cls, To: to}
@@ -172,11 +185,18 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 		case clsStray:
 			res.Strays = append(res.Strays, it)
 		case clsLegacy:
+			if !s.NewLayout() { // the running build still writes and reads these names: moving them would strand them (rollout, #700 review)
+				legacyKept++
+				continue
+			}
 			if !s.moveLegacy(e, to, o, res) {
 				it.Class = clsStray
 				res.Strays = append(res.Strays, it)
 			}
 		}
+	}
+	if legacyKept > 0 {
+		res.Notes = append(res.Notes, fmt.Sprintf("%d old-layout file(s) stay in the root: the running build predates the h720dev folders (its symbols have no dd_room); the move runs once a build with #700 is deployed", legacyKept))
 	}
 	// orphans a cut copy leaves in the owned folders, then the caps
 	if es, err := s.Ls("core", s.Soon()); err == nil {

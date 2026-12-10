@@ -93,9 +93,10 @@ func (c *Ctx) makeRoomFor(s *Session, files []PutFile, removed *[]string) int {
 // releaseSweep is the console step of `seat release`: while this ticket still holds the seat, empty
 // the agent scratch folder and check the game root. It never stops the release: a console that does
 // not answer is said and skipped (exit 0); a stray in the game root is exit 1.
-func (c *Ctx) releaseSweep(bind string) int {
-	if _, ok := c.seatHeld(); !ok {
-		return ExitOK // nothing held (or not ours): release says so itself
+func (c *Ctx) releaseSweep(bind, holder string) int {
+	l, ok := c.seatHeld()
+	if !ok || l.Holder != holder {
+		return ExitOK // nothing held, not ours, or another holder: the release itself says so, and nothing is swept first
 	}
 	s, rc := c.Open(bind)
 	if s == nil {
@@ -107,4 +108,26 @@ func (c *Ctx) releaseSweep(bind string) int {
 	}
 	defer s.Close()
 	return c.consoleSweep(s, SweepOpts{Wipe: true})
+}
+
+// NewLayout says whether the running build writes and reads the h720dev folders (#700). The build
+// that has devdir.c names dd_room in its symbol table; an older build (or one whose symbols are not
+// here) keeps its scenes, captures and recordings in the game root, and xbx must not move them or
+// look anywhere else: the rollout is the build's, not xbx's.
+func (s *Session) NewLayout() bool {
+	if s.layout == 0 {
+		s.layout = 2
+		if t, err := s.Symbols(); err == nil && len(t.Lookup("dd_room", true)) > 0 {
+			s.layout = 1
+		}
+	}
+	return s.layout == 1
+}
+
+// sceneFile is the console path of scene name on the running build.
+func (s *Session) sceneFile(name string) string {
+	if s.NewLayout() {
+		return devRoot + "/scenes/" + name + ".bin"
+	}
+	return "scene_" + name + ".bin"
 }

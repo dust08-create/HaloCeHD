@@ -381,7 +381,7 @@ bad:
     bu_end(BU_ERROR, 6, (u32)r);
 }
 
-/* does D:\burst\n exist? */
+/* does D:\h720dev\burst\n exist? */
 static u32 bu_exists(u32 n)
 {
     void *h = 0;

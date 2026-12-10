@@ -143,6 +143,7 @@ func messyConsole(f *fakeXL) {
 
 func TestSweepMovesRotatesAndFlagsStrays(t *testing.T) {
 	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"dd_room": fakeBase + 0x100}) // a build with #700
 	messyConsole(e.f)
 	for i := 0; i < 40; i++ { // 40 scenes in the new folder: over the cap of 32
 		e.f.files[fmt.Sprintf("h720dev/scenes/s%02d.bin", i)] = []byte("x")
@@ -232,6 +233,7 @@ func TestSweepMovesRotatesAndFlagsStrays(t *testing.T) {
 
 func TestSweepDryRunChangesNothing(t *testing.T) {
 	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"dd_room": fakeBase + 0x100}) // a build with #700
 	messyConsole(e.f)
 	t.Setenv("XBX_ROOT", t.TempDir())
 	before := len(e.f.files)
@@ -345,6 +347,7 @@ func TestSceneSaveRotatesButKeepsListedScenes(t *testing.T) {
 
 func TestSeatReleaseWipesScratchAndChecksRoot(t *testing.T) {
 	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"dd_room": fakeBase + 0x100}) // a build with #700
 	e.f.files["h720dev/xbx/a.bin"] = []byte("x")
 	e.f.files["h720dev/xbx/sub/b.bin"] = []byte("x")
 	e.f.files["h720dev/scenes/keep.bin"] = []byte("x")
@@ -381,6 +384,7 @@ func TestSeatReleaseWipesScratchAndChecksRoot(t *testing.T) {
 
 func TestSweepJSONShape(t *testing.T) {
 	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"dd_room": fakeBase + 0x100}) // a build with #700
 	e.f.files["big.bin"] = []byte("x")
 	t.Setenv("XBX_ROOT", t.TempDir())
 	var o, er bytes.Buffer
@@ -404,5 +408,48 @@ func TestSweepJSONShape(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("no console object in the JSON")
+	}
+}
+
+// the rollout is the build's: a console whose build predates #700 keeps its files in the root and nothing is moved
+func TestOldBuildKeepsItsRootFiles(t *testing.T) {
+	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"cm_req": fakeBase + 0x100}) // no dd_room
+	t.Setenv("XBX_ROOT", t.TempDir())
+	e.f.files["dev.xbe"] = []byte("x")
+	e.f.files["scene_a30_x.bin"] = []byte("x")
+	e.f.files["telem0001.bin"] = []byte("x")
+	e.f.files["burst/0000/h00.raw"] = []byte("x")
+	code, out, errs := e.run("gc", "--console")
+	if code != 0 || !strings.Contains(out, "predates the h720dev folders") {
+		t.Fatalf("old build: %d\n%s\n%s", code, out, errs)
+	}
+	for _, n := range []string{"scene_a30_x.bin", "telem0001.bin", "burst/0000/h00.raw"} {
+		if _, ok := e.f.files[n]; !ok {
+			t.Errorf("%s was moved off an old build", n)
+		}
+	}
+	s, _ := (&Ctx{Ticket: "630", Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open("")
+	defer s.Close()
+	if s.sceneFile("x") != "scene_x.bin" {
+		t.Errorf("old build scene path %q", s.sceneFile("x"))
+	}
+}
+
+// the scratch byte cap counts what is inside subfolders
+func TestScratchByteCapCountsSubfolders(t *testing.T) {
+	e := newCmdEnv(t)
+	big := make([]byte, 100<<20)
+	e.f.files["h720dev/xbx/a/one.bin"] = big
+	e.f.files["h720dev/xbx/b/two.bin"] = big
+	e.f.files["h720dev/xbx/c/three.bin"] = big
+	s, _ := (&Ctx{Ticket: "630", Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open("")
+	defer s.Close()
+	rr, err := s.MakeRoom("xbx", 1, 10<<20, nil)
+	if err != nil || len(rr.Removed) != 1 || rr.Removed[0] != "h720dev/xbx/a" {
+		t.Fatalf("%v %+v", err, rr)
+	}
+	if _, ok := e.f.files["h720dev/xbx/a/one.bin"]; ok {
+		t.Fatal("the folder's file stayed")
 	}
 }

@@ -2,7 +2,7 @@
 ; ---------------------------------------------------------------------------
 ; TELEMETRY (debug builds: build.py --telem). The C side is src/dev/telem.c (UDP streamer, ring, PC
 ; commands); this is the glue: boot wiring of the asm variables it reads, the CPU slow-down burn,
-; the ring -> D:\telemNNNN.bin writer, ini keys. Everything here and every %ifdef TELEM elsewhere
+; the ring -> D:\h720dev\telem\telemNNNN.bin writer, ini keys. Everything here and every %ifdef TELEM elsewhere
 ; assembles to nothing in a normal build, which stays byte-identical.
 ; CPU SLOW-DOWN (g_slow_pm, per mille; 1000 = off; ini cpu_slow=<percent>, PC command 1): BURN POINTS
 ; (telem_burn_pt below) spin for busy_since_the_last_point * (pm - 1000) / 1000, busy = TSC minus the
