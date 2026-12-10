@@ -230,9 +230,16 @@ crash_filter:
     call    put_mod_state
     ; breadcrumbs
     call    put_breadcrumbs
-    mov     esi, OCC_fx_crash_path        ; #674: dw not armed (the fallback only): the old log; no relaunch, no D:\bugs folder (dw_exc does both)
+    mov     esi, OCC_fx_crash_path        ; #674: dw not armed (the fallback only): the old log, then (TELEM) the old relaunch; no D:\bugs folder (dw_exc does the folder and the relaunch when armed)
     mov     edx, CRASH_BUF_SIZE
     call    write_buf_file
+%ifdef TELEM
+    call    OCC_telem_relaunch_arm        ; #674 review fix: dw not armed -> the old relaunch (not within 1200 Presents of boot = the loop breaker)
+    test    eax, eax
+    jz      .x
+    HOOK_EXIT crash_filter
+    jmp     telem_kexec
+%endif
 .x: popad
     xor     eax, eax                      ; EXCEPTION_CONTINUE_SEARCH
     HOOK_EXIT crash_filter

@@ -141,6 +141,7 @@ u8  telem_reboot_req, telem_shot_req;     /* PC cmd 5 / 6 -> asm telem_file_tick
 u8  telem_autorecover = 1;                /* PC cmd 15: relaunch ourselves after a crash (dw_leave, dw_fire.c) */
 u32 telem_kexec_addr;                     /* asm telem_boot: telem_kexec (restores HalReturnToFirmware, quick reboot) */
 u32 telem_relaunches;
+u32 telem_relaunch_arm(void);
 static u8 tl_crash_test;
 /* governor (GPU occluder study): CPU read speed of a 72 KB region (cmd 17 = its VA): [0] plain MOVQ cold, [1] again (warm if
  * cacheable), [2] with PREFETCHNTA 256 B ahead (cold for a WC / UC region), [3] = region bytes, [4] runs. TSC cycles. */
@@ -679,6 +680,16 @@ static u8 *tl_self_ldp;
 static void tl_self_prep(void)
 {
     if (!tl_self_ldp) tl_self_ldp = fx_ldp(0, 0, 0);               /* fsx.c: "<dir>;<own name>" */
+}
+/* #674 review fix: the relaunch of the dw-off fallback only (ini dw=0 / arena refused: dw_exc returned 0, so crash_filter wrote D:\crash.log). With dw armed dw_exc never returns and dw_leave relaunches.
+ * 1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off). Loop breaker: not within 1200 Presents of boot. */
+u32 telem_relaunch_arm(void)
+{
+    if (!telem_autorecover || !tl_self_ldp || telem_presents < 1200u || !telem_kexec_addr) return 0;
+    *(u8 **)kx_export(164) = tl_self_ldp;
+    telem_relaunches++;
+    hg_crashed();                                                    /* #150: the boot guard's crash mark (PASSIVE only: the crash catcher) */
+    return 1;
 }
 
 /* governor COLLISION SELF-TEST (PC poke cbsp_req = number of rays): random segments around the camera through

@@ -1,4 +1,5 @@
-/* dw_screen.c - the crash notice (#659 S5, #674; D-arch-181, D-arch-194). PLAYTEST builds (the flavour with the game's text overlay: playtest and ptagent); other builds compile only the empty stubs.
+/* dw_screen.c - the crash notice (#659 S5, #674; D-arch-181, D-arch-194). PLAYTEST builds (the flavour with the game's text overlay: playtest and ptagent); in other builds the whole file is guarded out (no code, no data).
+ * A snapshot notice (asm pt_snapshot writes g_pt_ntext / g_pt_nuntil too) can replace the crash notice within its 15 s: the overlay has one text buffer.
  * D-arch-194 (owner): when recovery is fast there is no screen text during the crash; the notice is drawn by the game's own overlay once the relaunched game is up: that the game crashed (or hung),
  * that it recovered, and the crash id to quote (the folder name under D:\crashes). The fatal path, the quick reboot and the dark gap are measured on #674; no pre-D3D drawing is added (#668 probe 8:
  * scan-out text is not visible so far, and nothing before the relaunch takes seconds: the full dump is the NEXT boot's job, S4).
