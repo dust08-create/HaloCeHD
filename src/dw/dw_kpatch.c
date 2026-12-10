@@ -152,6 +152,8 @@ static u32 dwk_selftest(void)
     for (i = 0; i < sizeof b; i++) b[i] = 0x11;
     for (j = 0; j < 14u; j++) b[40 + j] = dwk_defs[2].sig[j] == DWK_W ? 0x77 : (u8)dwk_defs[2].sig[j];
     if (dwk_scan_range(&dwk_defs[2], 0, b, b + sizeof b - 14u + 1u, &f) != 1u || f != b + 40) bad |= 4u;
+    if (dwk_scan_range(&dwk_defs[2], 0, b + 40 - 3, b + 40 - 3 + DWK_WIN, &f) != 1u || f != b + 40) bad |= 32u;          /* the export window: a start 3 bytes in is found, one 1 byte past the window is not */
+    if (dwk_scan_range(&dwk_defs[2], 0, b + 40 - 3 - DWK_WIN, b + 40 - DWK_WIN, &f) != 0) bad |= 32u;
     return bad;
 }
 /* is the patch's written state at f? (byte: the value; push/ret forms: 0x68, the target this module recorded in e->flags, 0xC3) */
@@ -234,7 +236,7 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
             cnt = dwk_scan_img(d, pert, &fp, &via); a = (u32)fp;
         } else {                                                                /* export: the window after the export start */
             if (!a0 || !dwk_in_img(a0, d->nsig + DWK_WIN) || (d->act == 1 && !kbc_ok)) { e->state = DWK_S_ABSENT; k->skipped |= 1u << i; if (d->act == 2) dw_kp_p4bad = 1; continue; }
-            cnt = dwk_scan_range(d, pert, (const u8 *)a0, (const u8 *)a0 + DWK_WIN, &fp); a = (u32)fp; via = a - a0;
+            cnt = dwk_scan_range(d, pert, (const u8 *)a0, (const u8 *)a0 + DWK_WIN, &fp); a = (u32)fp; via = cnt ? a - a0 : 0;
         }
         e->pad = (cnt > 0xFFFFu ? 0xFFFFu : cnt) | via << 16;
         if (cnt != 1u) {
