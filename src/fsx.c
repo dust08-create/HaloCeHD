@@ -57,13 +57,6 @@ typedef s32 (FX_KS *fx_setinfo_t)(void *, struct fx_iosb *, void *, u32, u32);
 typedef s32 (FX_KS *fx_flush_t)(void *, struct fx_iosb *);
 
 u32 fx_busy;                               /* a mod file call is in flight (asm f_* wrappers and fx_*): the crash filter skips its own file I/O */
-#if defined(TELEM) || defined(PLAYTEST)
-#define FOP_IN(op, arg)         dw_fop(op, 1u, (u32)(arg), 0)           /* #670: the dw arena's file-op ring: entry / exit of every kernel file call of the mod (dev / playtest only) */
-#define FOP_OUT(op, arg, st)    dw_fop(op, 2u, (u32)(arg), (u32)(st))
-#else
-#define FOP_IN(op, arg)
-#define FOP_OUT(op, arg, st)
-#endif
 u32 fx_corrupt;                            /* the file system reported a corruption status (sticky for the boot): Z: stays off */
 u32 fx_info;                               /* IoStatus.Information of the last open (1 opened, 2 created) */
 u32 fx_last;                               /* status of the last file call (tests; the Z: writer classifies a failure by it) */
@@ -171,22 +164,18 @@ static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opt
     nm.len = (u16)n; nm.max = (u16)(n + 1u); nm.buf = (char *)p; oa.root = 0; oa.name = &nm; oa.attr = 0x40;
     if (!fx_dmap_state) fx_dmap();
     *h = 0; io.status = 0; io.info = 0;
-    FOP_IN(DW_F_OPEN, n);
     fx_busy++;
     r = ((fx_create_t)kx_export(190))(h, access, &oa, &io, 0, attr, 3, disp, opts);
     fx_busy--;
-    FOP_OUT(DW_F_OPEN, n, r);
     fx_info = io.info; fx_note(r);
     if (r < 0) *h = 0;
     return r;
 }
-static void fx_close(void *h) { FOP_IN(DW_F_CLOSE, h); fx_busy++; ((fx_close_t)kx_export(187))(h); fx_busy--; FOP_OUT(DW_F_CLOSE, h, 0); }
+static void fx_close(void *h) { fx_busy++; ((fx_close_t)kx_export(187))(h); fx_busy--; }
 static s32 fx_setinfo(void *h, void *info, u32 len, u32 cls)
 {
     struct fx_iosb io; s32 r;
-    FOP_IN(DW_F_SETINFO, cls);
     fx_busy++; r = ((fx_setinfo_t)kx_export(226))(h, &io, info, len, cls); fx_busy--;
-    FOP_OUT(DW_F_SETINFO, cls, r);
     fx_note(r); return r;
 }
 static void fx_unlink(void *h) { u32 d = 1; fx_setinfo(h, &d, 1, 13); }       /* FileDispositionInformation: delete on close (needs DELETE access) */
@@ -196,11 +185,9 @@ static u32 fx_io(void *h, u32 wr, void *p, u32 n, const u32 *at)
     FR_SCOPE(fx_io);
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;
-    FOP_IN(wr ? DW_F_WRITE : DW_F_READ, n);
     fx_busy++;
     r = ((fx_rw_t)kx_export(wr ? 236 : 219))(h, 0, 0, 0, &io, p, n, (void *)at);
     fx_busy--;
-    FOP_OUT(wr ? DW_F_WRITE : DW_F_READ, n, r);
     fx_note(r);
     return r >= 0 && io.info == n;
 }
@@ -211,9 +198,7 @@ static s32 fx_aread(void *h, struct fx_iosb *io, void *p, u32 n, const u32 *at)
 {
     s32 r;
     io->status = 0x103u; io->info = 0;
-    FOP_IN(DW_F_READ, n);
     fx_busy++; r = ((fx_rw_t)kx_export(219))(h, 0, 0, 0, io, p, n, (void *)at); fx_busy--;
-    FOP_OUT(DW_F_READ, n, r);
     if (r != 0x103) { fx_note(r); if (io->status == 0x103u) io->status = (u32)r; }
     return r;
 }
@@ -223,18 +208,14 @@ static u32 fx_rd(void *h, void *p, u32 n)
     FR_SCOPE(fx_rd);
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;
-    FOP_IN(DW_F_READ, n);
     fx_busy++; r = ((fx_rw_t)kx_export(219))(h, 0, 0, 0, &io, p, n, 0); fx_busy--;
-    FOP_OUT(DW_F_READ, n, r);
     fx_note(r);
     return r >= 0 && io.info <= n ? io.info : 0u;
 }
 static u32 fx_flush(void *h)
 {
     struct fx_iosb io; s32 r;
-    FOP_IN(DW_F_FLUSH, 0);
     fx_busy++; r = ((fx_flush_t)kx_export(198))(h, &io); fx_busy--;
-    FOP_OUT(DW_F_FLUSH, 0, r);
     fx_note(r); return r >= 0;
 }
 /* rename the open file h to the full path p (n chars) over an existing file (replace) or not; the status */
@@ -258,9 +239,7 @@ static u32 fx_avail(void *h, unsigned long long *av)
 {
     u32 i[6]; struct fx_iosb io; s32 r; u32 bpu;
     io.status = 0; io.info = 0;
-    FOP_IN(DW_F_QVOL, 0);
     fx_busy++; r = ((fx_qvol_t)kx_export(218))(h, &io, i, 24, 3); fx_busy--;      /* FileFsSizeInformation: total (8), available (8), sectors / unit, bytes / sector */
-    FOP_OUT(DW_F_QVOL, 0, r);
     fx_note(r);
     if (r < 0) return 0;
     bpu = i[4] * i[5];
@@ -273,9 +252,7 @@ static u32 fx_qdir(void *h, void *buf, u32 blen, u32 first)
 {
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;
-    FOP_IN(DW_F_QDIR, first);
     fx_busy++; r = ((fx_qdir_t)kx_export(207))(h, 0, 0, 0, &io, buf, blen & ~3u, 1, 0, first); fx_busy--;      /* FileDirectoryInformation */
-    FOP_OUT(DW_F_QDIR, first, r);
     fx_note(r);
     return r < 0 ? 0u : io.info;
 }

@@ -39,5 +39,4 @@ void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot);
 void __attribute__((stdcall)) dv_contig_free(u32 va, u32 n);
 u32 __attribute__((stdcall)) dv_page_alloc(u32 phys);
-u32 __attribute__((stdcall)) dv_fixed_alloc(u32 n, u32 phys);
 #endif

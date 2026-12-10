@@ -369,7 +369,6 @@ static u32 m64_boot_wall(const u8 *ini, u32 dev_img)
     m64_st[M64_FB_KB] = m64_fbkb;
     if (mm[1] <= m64_st[M64_BUDGET_P]) { m64_st[M64_STATE] = 2u; return 0xFFFFFFFFu; }   /* already a stock-RAM console */
     m64_on = 1; m64_st[M64_STATE] = 1u;
-    if (dw_base) m64_dev_bytes += DW_ARENA_SIZE;   /* #670: the dw arena is reserved before the wall (dw_boot, right after the memory-limit patch): it is dev memory like the KBC page */
     m64_balance();
     m64_hook_slots();
     m64_sample(0);

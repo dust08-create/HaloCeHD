@@ -1159,9 +1159,6 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
 #ifdef PLAYTEST
     pt_frame(frame_us, cpu_us, gpu_us);
 #endif
-#if defined(TELEM) || defined(PLAYTEST)
-    dw_frame(frame_us, cpu_us, gpu_us);                                  /* #670: the dw arena's frame ring + the Present entry of the GPU ring + the Present heartbeat */
-#endif
 #if defined(RCTEST_STOP) || defined(RCTEST_EXC) || defined(RCTEST_HANG)
     { extern void rc_test_frame(void); rc_test_frame(); }   /* crash_rel.c (#290), hang.c (#594, RCTEST_HANG): the forced stop / exception of the release crash proof; never in a shipped build */
 #endif

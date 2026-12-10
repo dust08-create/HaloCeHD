@@ -10,7 +10,6 @@
 ; ---------------------------------------------------------------------------
 ld_bot:
     HOOK_ENTER ld_bot
-    DW_WAIT 1, 1                              ; #670: DW_W_BOT enter (the dw wait ring)
     DEV_WAIT_BEGIN ld_bot_devwait
     rdtsc
     push    eax                               ; [esp] t0, +4 ret, +8 a1, +12 a2
@@ -26,7 +25,6 @@ ld_bot:
     pop     edx
     pop     eax
     add     esp, 4
-    DW_WAIT 1, 2
     HOOK_EXIT ld_bot
     ret     8
 .o: push    ebp                               ; displaced: push ebp; push esi;
@@ -49,7 +47,6 @@ gw_book:
 ; flips completed dev+0x2518 (the vblank DPC 0x18A270 / flip software method 0x18A430 increment it) >= 2. Stock loop body.
 w3_spin:
     HOOK_ENTER w3_spin
-    DW_WAIT 2, 1                              ; #670: DW_W_W3 enter
     DEV_WAIT_BEGIN w3_devwait
     rdtsc
     mov     [w3_t0], eax
@@ -64,7 +61,6 @@ w3_spin:
     DEV_WAIT_END w3_devwait
     add     [g_gw_w3], eax
     call    gw_book
-    DW_WAIT 2, 2
     HOOK_EXIT w3_spin
     jmp     0x1856AC                          ; inc dword [esi+0x2B60] (EAX / EDX / flags are dead there)
 ; W10: MakeRequestedSpace 0x1883C0's no-fence branch spins on the GPU's GET (push ring full). JMP at its start 0x188506
@@ -72,7 +68,6 @@ w3_spin:
 ; 0x188030), which the fence path (BlockOnFence = ld_bot, already booked) reaches too: w10_on tells them apart.
 w10_spin:
     HOOK_ENTER w10_spin
-    DW_WAIT 3, 1                              ; #670: DW_W_W10 enter (the exit is in w10_end)
     DEV_WAIT_BEGIN w10_devwait
     rdtsc
     mov     [w10_t0], eax
@@ -94,27 +89,10 @@ w10_end:
     call    gw_book
     pop     edx
     pop     eax
-    DW_WAIT 3, 2
 .o: HOOK_EXIT w10_end
     mov     ecx, esi                          ; displaced
     call    0x188030
     jmp     0x188560
-%ifdef HANGG
-; #670 (#659 S1): the dw arena's GPU ring. JMP at the start of CDevice_KickOff 0x188180 (ECX = the device; stock bytes 51 A1 78 F1 18 00 = push ecx; mov eax,[0x18F178]).
-; dw_kick(dev) reads the device's own counters; every register and EFLAGS kept; the displaced instructions run here. Dev / playtest only (release: no patch, no bytes).
-dw_kick_hook:
-    pushfd
-    pushad
-    cld
-    push    ecx
-    call    OCC_dw_kick
-    add     esp, 4
-    popad
-    popfd
-    push    ecx                               ; displaced
-    mov     eax, [0x18F178]                   ; displaced
-    jmp     0x188186
-%endif
 ALIGN 4
 g_gw_w3:     dd 0                             ; TSC in Present's frames-in-flight spin (cumulative)
 g_gw_w10:    dd 0                             ; TSC in MakeRequestedSpace's push-buffer-full GET spin (cumulative)
