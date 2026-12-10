@@ -161,8 +161,7 @@ u32 telem_presents;                       /* telem_net_tick calls (every Present
  * when the game thread is stuck). telem_where = the telem step the game thread is in (TW_*; 0 = outside the telem code,
  * i.e. in Halo / D3D / another hook), telem_where_p = telem_presents when it was set. telem_rxlog = the last 8 PC
  * datagrams handled on the game thread: {presents, kind | sub << 8 | length << 16, payload bytes 5..12}. Writes only:
- * nothing reads them on the console. PC cmd 18 val 'HANG' = a deliberate game-thread hang (interrupts on, PASSIVE_LEVEL,
- * DPCs run: eping answers, presents frozen) for the escalation experiment (it was the agent GUARD 'E' 'X' relaunch, removed in #634 S9). */
+ * nothing reads them on the console. */
 #define TW_TICK   1u                      /* telem_net_tick, before the PC's datagrams */
 #define TW_POLL   2u                      /* tl_poll between datagrams */
 #define TW_RX     0x100u                  /* | kind: handling one PC datagram (TW_RX | 'Z' = a directory listing ...) */
@@ -306,7 +305,7 @@ static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to);
  * XNET..BINK32M 0x1AF3E0..0x1CF4E0 (re/names.tsv xbe_text_section / xbe_xnet_section); a plain store into it faults (CR0.WP is set).
  * So do the read-only data sections .rdata 0x1D6620..0x1F1250 and DOLBY 0x3A5FA0..0x3ACD38 (flags 0x6; xbe_rdata_section /
  * xbe_dolby_section): a plain poke refuses all four (tl_ro; xl.c).
- * Like the mod's own patches (10_core_hooks.asm install_mem_handler_patch, tl_kbc_patch below): interrupts off, CR0.WP (bit 16) cleared
+ * Like the mod's own patches (10_core_hooks.asm install_mem_handler_patch): interrupts off, CR0.WP (bit 16) cleared
  * around the store, CR0 and EFLAGS back. Never faults: out of range or a page MmIsAddressValid refuses = an error status, nothing written.
  * The writer is xl op 5 (xl_op_cpoke, xl.c; it replaced the telem 'K' command and tl_codepoke, removed in #634 S9): u32 addr, u16 len (1..64),
  * bytes -> status 0 ok, 1 outside [TL_CODE_LO, TL_CODE_HI) (the image below .data), 2 page not present, 3 bad length, 4 read-back differs,
@@ -703,8 +702,6 @@ void cbsp_selftest(u32 n)
 void burst_frame(void);                   /* burst.c : frame burst, after every Present */
 void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
-#ifdef FLIGHTREC
-#endif
 void dv_avail_sample(void);
 void telem_net_tick(void)
 { DEV_SCOPE();

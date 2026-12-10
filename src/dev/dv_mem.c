@@ -3,8 +3,7 @@
  * size of everything a release build would not have (D-arch-136: the dev-only allocators are one baseline class; #466, slice B of #443):
  *
  *   dv_mem  live bytes of dev / playtest memory, as the kernel rounds them: a pool block of one page or more and every contiguous block
- *           whole pages, a smaller pool block to 16 bytes; the GUARD canary padding of every fr_* allocation (dev or not) and the
- *           reserved crash pages (telem's KBC page, pt_crash.c's record page) are counted too.
+ *           whole pages, a smaller pool block to 16 bytes; the GUARD canary padding of every fr_* allocation (dev or not) is counted too.
  *   dv_img  the dev image's extra bytes over the release image = CAVE_SIZE - CAVE_SIZE_REL, stored once by 10_core_hooks.asm (the value m64_boot
  *           already receives).
  *

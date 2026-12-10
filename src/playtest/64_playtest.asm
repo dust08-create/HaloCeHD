@@ -954,10 +954,6 @@ g_pt_ls_h:      dd 0                      ; last_state.txt (asynchronous handle,
 g_pt_ls_us:     dd 0                      ; worst time inside its NtWriteFile (us)
 g_pt_ls_skip:   dd 0
 g_pt_ls_fail:   dd 0
-ptr_NtFlushBuffersFile: dd 0              ; kernel ordinal 198
-    FR_GUARD_BEGIN pt_flush_iosb
-pt_flush_iosb:  dd 0, 0
-    FR_GUARD_END pt_flush_iosb
     FR_GUARD_BEGIN pt_ls_iosb
 pt_ls_iosb:     dd 0, 0
     FR_GUARD_END pt_ls_iosb

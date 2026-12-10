@@ -8,8 +8,8 @@
  *   rec\recNNNN.inp   telem.c tl_rec_save (the input recorder): the oldest go beyond DD_CAP_REC
  *   burst\NNNN\       burst.c (the AA frame burst): the oldest folders go beyond DD_CAP_BURST
  *   boot\             xbx deploy (halo_hd.ini.old)             xbx\   xbx put's agent scratch (xbx rotates it and wipes it at seat release)
- * Not here, by design: D:\screenshots (release path, shotfs.c), D:\bugs (shotfs.c), D:\crashes (dw_boot.c), D:\core (Halo's one core slot), Z:\
- * (fz_*), and the fixed-name files a build opens before any folder logic exists (h720boot.flg, halo_hd.ini, debug.log, crash.log, h720ini.bad).
+ * Not here, by design: D:\screenshots (release path, shotfs.c), D:\bugs (shotfs.c), D:\core (Halo's one core slot), Z:\
+ * (fz_*), and the fixed-name files a build opens before any folder logic exists (halo_hd.ini, h720ini.bad).
  * tools/xbx/devroot.go has the same folders and caps; TestDevCapsMatchConsole fails when the numbers differ.
  *
  * Every write goes through dd_room first: it makes D:\h720dev\<sub>, rotates the oldest entries out beyond the cap, and keeps DD_FLOOR

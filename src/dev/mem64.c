@@ -338,17 +338,7 @@ u32 m64_total_pages(u32 real) { return m64_on && m64_st[M64_BUDGET_P] < real ? m
 /* asm kernel_init after patch_mem_limit_signature: ini = the cleaned ini text, dev_img = CAVE_SIZE - the release cave (bytes).
  * Returns the FB pool size to reserve under mem64 (bytes; 0 = no pool) or 0xFFFFFFFF = mem64 off (the normal FB_POOL_HUGE). */
 static u32 m64_boot_wall(const u8 *ini, u32 dev_img);
-/* key=<digits> at a line start of the (cleaned) ini text; def when absent */
-static u32 m64_key(const u8 *b, const char *key, u32 def)
-{
-    u32 i, v;
-    while (*b) {
-        for (i = 0; key[i] && b[i] == (u8)key[i]; i++) ;
-        if (!key[i]) { for (v = 0, b += i; *b >= '0' && *b <= '9'; b++) v = v * 10u + (*b - '0'); return v; }
-        while (*b && *b++ != 0x0A) ;
-    }
-    return def;
-}
+#define m64_key fx_ini_key                     /* fsx.c: key=<digits> in the cleaned ini text */
 u32 m64_boot(const u8 *ini, u32 dev_img)
 {
     m64_count = m64_key(ini, "m64_count=", 1u);     /* the ledger hooks go in first (before the wall's own allocations, which never count) */

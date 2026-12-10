@@ -269,19 +269,19 @@ install_cold_boot_handler:
 
 cold_boot_handler:
     HOOK_ENTER cold_boot_handler
-    ; R1 (every flavour): SMC power command (SMBus 0x20 reg 2 = 1: reset) only for an ordinary reboot request
-    ; (routine 1 / 2, IF set). A fatal context (bugcheck: routine 4 or 0, IF clear) can never finish the SMBus write
-    ; (interrupt-driven): go straight to the 0xCF9 full reset, which is equally cold (CPU + MCPX reset, the kernel
-    ; is reloaded from flash; the patched memory setup cannot survive).
+    ; R1 (every flavour): SMC power command (SMBus 0x20 reg 2 = 1: reset) for an ordinary reboot request
+    ; (routine 1 / 2, IF set), then the 0xCF9 full reset (CPU + MCPX reset, the kernel is reloaded from flash; the
+    ; patched memory setup cannot survive). Any other call (a kernel stop: routine 4 or 0, IF clear) halts as stock
+    ; does (#733, D-proc-225: no crash-to-reboot).
     pushfd
     pop     eax
     test    eax, 0x200
-    jz      .reset
+    jz      .halt
     mov     eax, [esp + 4]                    ; routine
     cmp     eax, 1
     je      .smc
     cmp     eax, 2
-    jne     .reset
+    jne     .halt
 .smc:
     push    1
     push    0
@@ -295,10 +295,12 @@ cold_boot_handler:
     cli
     hlt
     jmp     $ - 2
-.reset:
-    jmp     smc_reset_polled                  ; b40d: a fatal context resets through the SMC by POLLED SMBus
+.halt:
+    cli
+    hlt
+    jmp     $ - 2
 
-; b40d (every flavour): reset the box from any context (interrupts off, bugcheck): the SMC reset command
+; b40d (every flavour): reset the box from any context (interrupts off; used by PC command 5, `xbx reboot`): the SMC reset command
 ; (SMBus address 0x20 = SMC write, register 2, value 1 = reset; the same request HalWriteSMBusValue(0x20, 2, 0, 1) makes)
 ; written by POLLING the MCPX SMBus host controller at I/O 0xC000 (status +0, control +2, address +4, data +6, command +8;
 ; control 0x1A = start a byte-data write) instead of the kernel's interrupt-driven driver. Every wait is bounded; if the SMC

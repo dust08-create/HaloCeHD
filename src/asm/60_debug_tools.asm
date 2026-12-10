@@ -57,7 +57,7 @@ ptr_NtWriteFile:    dd 0
 ;         EBX = file attributes -> EAX = handle (0 on failure), [f_status]
 f_open:
     pushad
-    inc     dword [OCC_fx_busy]           ; a mod file call is in flight (the crash filter must not start file I/O then)
+    inc     dword [OCC_fx_busy]           ; a mod file call is in flight
     mov     [f_tmp_access], eax
     mov     [f_tmp_disp], ecx
     mov     [f_tmp_opts], edx

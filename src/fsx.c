@@ -1,13 +1,13 @@
-/* fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
+/* fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, and the ini.
  * docs/modules/filesystem.md stage B; owner decisions O2 / O6 / O7 and D2b / D5 (sections 0.1, 6).
  *
  * #included by occ.c in every flavour BEFORE shotfs.c (which builds its folder logic on fx_*) and before seam.c. Everything here runs
- * only when a file operation is requested (a screenshot, an ini save, a cache read / write at a set change, a crash): zero cost per
+ * only when a file operation is requested (a screenshot, an ini save, a cache read / write at a set change): zero cost per
  * frame, and never in a DPC (game thread at PASSIVE, synchronous). Kernel calls by ordinal from the PE export table.
  *
  * Layers:
  *  1. fx_*: open / close / checked read + write / flush / rename / delete / free space / directory walk, with the busy flag
- *     fx_busy (nonzero while a mod file call is in flight: the crash filter must not start file I/O of its own then) and a sticky
+ *     fx_busy (nonzero while a mod file call is in flight) and a sticky
  *     "the file system reported corruption" note.
  *  2. fz_*: the Z: (Halo's own utility partition, already mounted by XAPI at boot) home Z:\h720\seam\ of ALL the mod's caches: the
  *     SEAM edge cache (*.sm) and the GEAA model cache (*.smm, D-arch-64 / #249; it was D:\aa). One shared budget, one table, one LRU.
@@ -32,7 +32,7 @@
 #define FZ_SMCAP      0x600000u            /* one SEAM edge cache file stays under 6 MiB (it is not the pinned map file) */
 #define FZ_FLOOR      0x400000u            /* a write needs free space >= its growth + 4 MiB (O2) */
 #if defined(PLAYTEST) || defined(TELEM)
-#define FX_DEV        1                    /* dev / playtest flavours: D:\crash.log, D:\debug.log, the D:\aa cleanup. A release build has no such D: path. */
+#define FX_DEV        1                    /* dev / playtest flavours: the D:\aa cleanup. A release build has no such D: path. */
 #endif
 #define FZ_NTAB       64u                  /* cache files tracked (more are deleted: disposable) */
 #define FZ_LEAF       44u
@@ -52,7 +52,21 @@ typedef s32 (FX_KS *fx_qvol_t)(void *, struct fx_iosb *, void *, u32, u32);
 typedef s32 (FX_KS *fx_setinfo_t)(void *, struct fx_iosb *, void *, u32, u32);
 typedef s32 (FX_KS *fx_flush_t)(void *, struct fx_iosb *);
 
-u32 fx_busy;                               /* a mod file call is in flight (asm f_* wrappers and fx_*): the crash filter skips its own file I/O */
+u32 fx_busy;                               /* a mod file call is in flight (asm f_* wrappers and fx_*) */
+#ifdef TELEM
+u32 fx_disk_slow = 3u;                     /* #258: ini disk_slow=0|1|2 (3 = no key), read once by fx_ini_load; disk_sim.c dk_tick takes it as the boot mode request */
+/* key=<digits> at a line start of the (cleaned) ini text; def when absent */
+static u32 fx_ini_key(const u8 *b, const char *key, u32 def)
+{
+    u32 i, v;
+    while (*b) {
+        for (i = 0; key[i] && b[i] == (u8)key[i]; i++) ;
+        if (!key[i]) { for (v = 0, b += i; *b >= '0' && *b <= '9'; b++) v = v * 10u + (*b - '0'); return v; }
+        while (*b && *b++ != 0x0A) ;
+    }
+    return def;
+}
+#endif
 u32 fx_corrupt;                            /* the file system reported a corruption status (sticky for the boot): Z: stays off */
 u32 fx_info;                               /* IoStatus.Information of the last open (1 opened, 2 created) */
 u32 fx_last;                               /* status of the last file call (tests; the Z: writer classifies a failure by it) */
@@ -75,7 +89,7 @@ static u8 fx_dbuf[2048] __attribute__((aligned(8)));                   /* direct
 static void fx_note(s32 st) { fx_last = (u32)st; if ((u32)st == ST_CORRUPT1 || (u32)st == ST_CORRUPT2) fx_corrupt = 1; }
 static u32 fx_len(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
 static void fx_hex(u8 *d, u32 v) { u32 i; for (i = 0; i < 8u; i++) d[i] = (u8)"0123456789ABCDEF"[v >> (28u - 4u * i) & 15u]; }
-static u32 __attribute__((target("no-sse,no-mmx"))) fx_crc(const u8 *p, u32 n)   /* integer only on purpose: hang.c's clock ISR (hg_save, no FPU state saved) calls it (#594) */
+static u32 __attribute__((target("no-sse,no-mmx"))) fx_crc(const u8 *p, u32 n)   /* integer only on purpose */
 {
     u32 c = 0xFFFFFFFFu, i, k;
     for (i = 0; i < n; i++) { c ^= p[i]; for (k = 0; k < 8u; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
@@ -95,7 +109,7 @@ static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opt
 static void fx_close(void *h);
 /* ====== D: after a direct boot  ================================================================================ */
 /* A dashboard launch maps D: to the launching XBE's folder; booting straight into the XBE (the console's autoboot) leaves D: at the DVD
- * drive, so every \??\D:\ path (ini, crash.log, D:\bugs, screenshots, telemetry files) fails with STATUS_NO_MEDIA_IN_DEVICE (0xC0000013).
+ * drive, so every \??\D:\ path (ini, D:\bugs, screenshots, telemetry files) fails with STATUS_NO_MEDIA_IN_DEVICE (0xC0000013).
  * Decision: remap ONLY when D:\ does not open (a dashboard launch keeps its own link untouched; the dashboard's mapping is not
  * provably identical to "the folder of XeImageFileName" for every launch path, e.g. a DVD launch). Then: the folder of the running XBE
  * (XeImageFileName, ordinal 326, minus the file name), IoDeleteSymbolicLink(\??\D:) (ordinal 69), IoCreateSymbolicLink(\??\D:, dir)
@@ -547,6 +561,9 @@ u32 fx_ini_load(u8 *buf, u32 cap)
         if (sum == fx_crc(buf, FX_INI_BODY)) { fx_ini_state = 1; n = FX_INI_SIZE; buf[n] = 0; }   /* the saved text ends here: stale bytes of an older, longer file never count */
     }
     fx_ini_clean(buf, n);
+#ifdef TELEM
+    fx_disk_slow = fx_ini_key(buf, "disk_slow=", 3u);                         /* #258: read once here (dev builds only: the key's feature is) */
+#endif
     return n;
 }
 /* write the ini text (len bytes in buf, which has 4096 bytes) in place: fixed FX_INI_SIZE, padded, crc32 trailer; never truncated first.
