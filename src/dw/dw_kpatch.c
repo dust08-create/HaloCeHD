@@ -273,10 +273,10 @@ void dw_kp_arm(u32 kbc_ok)                                 /* kbc_ok = 0: no res
             const struct dwk_ent *q = &k->e[1]; u32 dd = a > q->va ? a - q->va : q->va - a;
             if (q->state != DWK_S_APPLIED || dd >= 0x400u || (q->pad >> 16) != via) { e->va = a; e->state = DWK_S_FAR; k->skipped |= 1u; continue; }
         }
-        if (d->act == 2 && via) {                                               /* P4 found k = via bytes into the routine: those k bytes are not in the signature, so they must be known padding (nops, or mov edi,edi) */
+        if (d->act != 0 && via) {                                               /* a push/ret patch (P3a, P3b, P4) found k = via bytes into the routine: those k bytes are not in the signature, so they must be known padding (nops, or mov edi,edi) */
             const u8 *s = (const u8 *)a0; u32 q, ok = 1;
             if (!(via == 2u && s[0] == 0x8Bu && s[1] == 0xFFu)) for (q = 0; q < via; q++) if (s[q] != 0x90u) ok = 0;
-            if (!ok) { e->va = a; e->state = DWK_S_PAD; k->skipped |= 1u << i; dw_kp_p4bad = 1; continue; }
+            if (!ok) { e->va = a; e->state = DWK_S_PAD; k->skipped |= 1u << i; if (d->act == 2) dw_kp_p4bad = 1; continue; }
         }
         e->va = a;                                                              /* the site: where the search found it (the restore, the report and asm use this) */
         if (d->act == 2) dw_kp_p4va = a;
