@@ -452,6 +452,7 @@ type allocView struct {
 	Text    []byte
 	Origins []allocOrigin // one per line of Text
 	Asm     bool
+	Unknown []allocOrigin // asm: active %if lines this resolver cannot decide (outside src/dev and src/playtest they are findings)
 }
 
 type allocSiteKey struct {
@@ -533,6 +534,24 @@ func allocFlatten(name, cpp string) *allocView {
 	return v
 }
 
+// allocCutAsmComment cuts a nasm line at the first ';' outside quotes.
+func allocCutAsmComment(s string) string {
+	var q byte
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case q != 0:
+			if c == q {
+				q = 0
+			}
+		case c == '"' || c == '\'':
+			q = c
+		case c == ';':
+			return s[:i]
+		}
+	}
+	return s
+}
+
 // allocAsmView resolves the nasm source from entry the way the preprocessor does for the conditionals that matter here
 // (see the header comment). defs are the %define names of the flavour.
 func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[string]bool, name string) (*allocView, error) {
@@ -558,9 +577,7 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 		for i, raw := range strings.Split(body, "\n") {
 			line := i + 1
 			s := strings.TrimSpace(raw)
-			if c := strings.IndexByte(s, ';'); c >= 0 && !strings.ContainsAny(s[:c], `"'`) {
-				s = strings.TrimSpace(s[:c])
-			}
+			s = strings.TrimSpace(allocCutAsmComment(s))
 			if strings.HasPrefix(s, "%") {
 				f := strings.Fields(s)
 				dir := strings.ToLower(f[0])
@@ -607,10 +624,13 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 						if !t.set[target] {
 							target = path.Join(path.Dir(file), inc)
 						}
-						if t.set[target] {
+						switch {
+						case t.set[target]:
 							if err := walk(target, depth+1); err != nil {
 								return err
 							}
+						case !strings.HasPrefix(inc, "gen/"): // gen/ is the build's generated include dir
+							return fmt.Errorf("%s:%d: %%include %q does not resolve to a file of src/: the dev asm view would silently miss it", file, line, inc)
 						}
 					}
 				case "%define", "%xdefine", "%assign":
@@ -627,6 +647,9 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 				default:
 					if strings.HasPrefix(dir, "%if") { // %if, %ifidn, %ifnum ...: not decided here, both branches count
 						p := active()
+						if p && !inMacro && !strings.HasPrefix(file, "src/dev/") && !strings.HasPrefix(file, "src/playtest/") {
+							v.Unknown = append(v.Unknown, allocOrigin{file, line})
+						}
 						st = append(st, cond{parent: p, taken: false, active: p, unknown: true})
 					} else if strings.HasPrefix(dir, "%elif") && len(st) > 0 {
 						c := &st[len(st)-1]
@@ -771,37 +794,50 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 	type res struct {
 		def   allocViewDef
 		sites []allocSite
+		unk   []allocOrigin
 		err   error
 	}
 	results := make([]res, len(jobs))
+	// the asm views are in-process and cheap: a broken include stops the run before any compiler starts
+	for i, j := range jobs {
+		if j.src != "" {
+			continue
+		}
+		v, err := allocAsmView(ctx, t, "src/halo720.asm", j.def.ASM, j.def.Name+" asm")
+		if err != nil {
+			return nil, err
+		}
+		results[i] = res{def: j.def, sites: l.sites(v), unk: v.Unknown}
+	}
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
 	for i, j := range jobs {
+		if j.src == "" {
+			continue
+		}
 		wg.Add(1)
 		go func(i int, j job) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			var v *allocView
-			var err error
-			if j.src == "" {
-				v, err = allocAsmView(ctx, t, "src/halo720.asm", j.def.ASM, j.def.Name+" asm")
-			} else {
-				v, err = allocCompile(ctx, root, cc, flags, j.def, j.src)
-			}
+			v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
 			if err != nil {
 				results[i] = res{err: err}
 				return
 			}
-			results[i] = res{def: j.def, sites: l.sites(v)}
+			results[i] = res{def: j.def, sites: l.sites(v), unk: v.Unknown}
 		}(i, j)
 	}
 	wg.Wait()
 	release := map[allocSiteKey]bool{}
 	dev := map[allocSiteKey]allocSite{}
+	unknown := map[allocOrigin]bool{}
 	for _, rs := range results {
 		if rs.err != nil {
 			return nil, rs.err
+		}
+		for _, u := range rs.unk {
+			unknown[u] = true
 		}
 		for _, s := range rs.sites {
 			if rs.def.Dev {
@@ -859,6 +895,21 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 		return keys[a].Tok < keys[b].Tok
 	})
 	var out []Finding
+	var unk []allocOrigin
+	for u := range unknown {
+		unk = append(unk, u)
+	}
+	sort.Slice(unk, func(a, b int) bool {
+		if unk[a].File != unk[b].File {
+			return unk[a].File < unk[b].File
+		}
+		return unk[a].Line < unk[b].Line
+	})
+	for _, u := range unk {
+		out = append(out, Finding{File: u.File, Line: u.Line, Rule: "alloc-dev",
+			Msg: "an %if the check cannot decide outside src/dev and src/playtest: a dev-only allocation under it would be missed",
+			Fix: "use %ifdef / %ifndef / %else on a flavour define here, or move the condition into a %define"})
+	}
 	regionHeld := 0
 	for _, k := range keys {
 		s := all[k]
@@ -887,6 +938,6 @@ func checkAllocDev(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	cc := toolCC(os.Getenv)
+	cc := toolCC(os.LookupEnv)
 	return allocScan(ctx, t, e.Root, cc)
 }

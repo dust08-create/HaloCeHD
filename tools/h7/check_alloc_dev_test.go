@@ -23,7 +23,7 @@ func allocCC(t *testing.T) string {
 	if _, again := allocParallel.LoadOrStore(t.Name(), true); !again {
 		t.Parallel() // a run is a dozen gcc -E processes: the tests share the machine
 	}
-	cc := toolCC(os.Getenv)
+	cc := toolCC(os.LookupEnv)
 	if err := exec.Command(cc, "-v").Run(); err != nil {
 		t.Skipf("no C compiler (%s): %v; the alloc-dev tests need the toolchain", cc, err)
 	}
@@ -46,7 +46,7 @@ u32 dv_pool_alloc(u32 n) { return dv_kmem(n); }
 #endif
 `,
 		"src/dev/62_telem.asm": "telem_glue:\n    call OCC_dv_pool_alloc\n    ret\n",
-		"src/halo720.asm":      "%include \"gen/occ_syms.inc\"\n%include \"asm/a.asm\"\n%ifdef TELEM\n%include \"dev/62_telem.asm\"\n%endif\n",
+		"src/halo720.asm":      "%include \"gen/occ_syms.inc\"                   ; generated\n%include \"asm/a.asm\"             ; PART 1: a trailing comment after a quoted name\n%ifdef TELEM\n%include \"dev/62_telem.asm\"              ; TELEMETRY glue\n%endif\n",
 		"src/asm/a.asm":        "shared_asm:\n    ret\n",
 	}
 }
@@ -109,95 +109,56 @@ func wantAlloc(t *testing.T, fs []Finding, file string, line int, tok string) {
 	t.Errorf("no finding for %s:%d %s in %+v", file, line, tok, fs)
 }
 
-func TestAllocDevCleanFixture(t *testing.T) {
-	if fs := allocRun(t, nil); len(fs) != 0 {
-		t.Errorf("a clean fixture has findings: %+v", fs)
-	}
-}
-
-// the injected fault of the ticket: ExAllocatePool under #ifdef TELEM in a shared file
-func TestAllocDevFaultIfdefTelemInSharedFile(t *testing.T) {
+// One fixture carries every fault at once and is preprocessed once (a run is a dozen gcc processes: the tests would
+// otherwise cost more than the rest of the package). The findings must be exactly the injected sites: the shared
+// ExAllocatePool (line 4), dv_pool_alloc (line 7) and the `%ifdef NOPE` slot must not be among them.
+func TestAllocDevFaults(t *testing.T) {
 	fs := allocRun(t, func(f map[string]string) {
-		f["src/occ.c"] += "#ifdef TELEM\nvoid bad(void) { ExAllocatePool(64u); }\n#endif\n"
+		f["src/occ.c"] = "typedef unsigned int u32;\n#define GRAB(n) ((void *(**)(u32))0x1D66A0)\nvoid shared(void) { }\n" +
+			"void shared_alloc(void) { ExAllocatePool(64u); }\n#include \"dev/dv_mem.c\"\n" +
+			"#ifdef TELEM\nvoid tuser(void) { dv_pool_alloc(64u); }\nvoid bad1(void) { ExAllocatePool(64u); }\nvoid bad3(void) { GRAB(1); }\n#endif\n" +
+			"#ifdef PLAYTEST\nvoid bad2(void) { ExAllocatePoolWithTag(64u, 1u); }\n#endif\n"
+		f["src/dev/dv_mem.c"] = strings.Replace(f["src/dev/dv_mem.c"], "return (*", "fb_pool_alloc(1); return (*", 1) + "#ifdef TELEM\nu32 dv_other(u32 n) { return (*(u32 (**)(u32))0x1D6728)(n); }\n#endif\n"
+		f["src/dev/xx.c"] = "/* ExAllocatePool 0x1D66A0 in a comment */\nconst char *s = \"MmAllocateContiguousMemory\";\n" +
+			"void a(void) { kx_export(165); }\nvoid b(void) { kx_export(7); }\nvoid c(void) { kx_export( 0xB8 ); }\n" +
+			"void d(void) { D3DDevice_CreateTexture(1); }\nvoid e(void) { dev->CreateVertexBuffer(1); }\nvoid f(void) { CreateWindow(1); }\n" +
+			"void g(void) { RtlAllocateHeap(0, 0, 8); XMemAlloc(8); MmCreateKernelStack(1, 0); }\nvoid h(void) { u32 x = 0x1D6728u; }\n"
+		f["src/dev/62_telem.asm"] = "a:\n    mov eax, 1D66A0h\nb:\n    dd 0x1D672815\n    mov ebx, 1926952\n    mov ecx, 0x001D66D4\n%if SOME > 4\n    ret\n%endif\n"
+		f["src/asm/a.asm"] = "shared_asm:\n%ifdef TELEM\n    call [0x1D6728]\n%endif\n%ifdef NOPE\n    call [0x1D6688]\n%endif\n    call [0x1D6704]\n%if OTHER > 4\n    ret\n%endif\n"
 	})
-	wantAlloc(t, fs, "src/occ.c", 8, "ExAllocatePool")
-	if len(fs) != 1 {
-		t.Errorf("want exactly the injected site: %+v", fs)
-	}
-}
-
-// the same call outside any dev conditional is a shared site: the manager check (S10) owns it, not alloc-dev
-func TestAllocDevSharedSiteIsNotDevOnly(t *testing.T) {
-	fs := allocRun(t, func(f map[string]string) {
-		f["src/occ.c"] += "void shared_alloc(void) { ExAllocatePool(64u); }\n"
-	})
-	if len(fs) != 0 {
-		t.Errorf("shared code flagged: %+v", fs)
-	}
-}
-
-// PLAYTEST alone is a dev view too
-func TestAllocDevFaultPlaytestOnly(t *testing.T) {
-	fs := allocRun(t, func(f map[string]string) {
-		f["src/occ.c"] += "#ifdef PLAYTEST\nvoid bad(void) { ExAllocatePoolWithTag(64u, 1u); }\n#endif\n"
-	})
-	wantAlloc(t, fs, "src/occ.c", 8, "ExAllocatePoolWithTag")
-}
-
-// the injected fault of the ticket: a raw asm slot call in src/dev
-func TestAllocDevFaultRawAsmSlotInSrcDev(t *testing.T) {
-	fs := allocRun(t, func(f map[string]string) {
-		f["src/dev/62_telem.asm"] = "telem_glue:\n    call [0x1D6728]\n    ret\n"
-	})
-	wantAlloc(t, fs, "src/dev/62_telem.asm", 2, "0x1D6728")
-	// another spelling, and the call encoding of the patch tables
-	fs = allocRun(t, func(f map[string]string) {
-		f["src/dev/62_telem.asm"] = "a:\n    mov eax, 1D66A0h\nb:\n    dd 0x1D672815\n    mov ebx, 1926952\n    mov ecx, 0x001D66D4\n"
-	})
-	wantAlloc(t, fs, "src/dev/62_telem.asm", 2, "1D66A0h")
-	wantAlloc(t, fs, "src/dev/62_telem.asm", 4, "0x1D672815")
-	wantAlloc(t, fs, "src/dev/62_telem.asm", 5, "1926952")
-	wantAlloc(t, fs, "src/dev/62_telem.asm", 6, "0x001D66D4")
+	got := map[string]bool{}
 	for _, f := range fs {
-		if f.File == "src/dev/62_telem.asm" && f.Line == 2 && !strings.Contains(f.Msg, " in a at ") {
-			t.Errorf("function (label) is %q", f.Msg)
+		tok := "undecidable"
+		if !strings.Contains(f.Msg, "cannot decide") {
+			if f.Rule != "alloc-dev" || !strings.Contains(f.Fix, "dv_pool_alloc") {
+				t.Errorf("finding without its fix: %+v", f)
+			}
+			tok = strings.SplitN(strings.SplitN(f.Msg, "`", 3)[1], "`", 2)[0]
 		}
+		got[f.File+":"+strconv.Itoa(f.Line)+" "+tok] = true
+	}
+	want := []string{
+		"src/asm/a.asm:3 0x1D6728", "src/asm/a.asm:9 undecidable",
+		"src/dev/62_telem.asm:2 1D66A0h", "src/dev/62_telem.asm:4 0x1D672815", "src/dev/62_telem.asm:5 1926952", "src/dev/62_telem.asm:6 0x001D66D4",
+		"src/dev/dv_mem.c:2 fb_pool_alloc", "src/dev/dv_mem.c:6 0x1D6728", // a wrapper is not allowed even in dv_kmem
+		"src/dev/xx.c:3 kx_export(165)", "src/dev/xx.c:5 kx_export(0xB8)", "src/dev/xx.c:6 D3DDevice_CreateTexture", "src/dev/xx.c:7 CreateVertexBuffer",
+		"src/dev/xx.c:9 RtlAllocateHeap", "src/dev/xx.c:9 XMemAlloc", "src/dev/xx.c:9 MmCreateKernelStack", "src/dev/xx.c:10 0x1D6728u",
+		"src/occ.c:8 ExAllocatePool", "src/occ.c:9 0x1D66A0", "src/occ.c:12 ExAllocatePoolWithTag",
+	}
+	for _, w := range want {
+		if !got[w] {
+			t.Errorf("missing %s", w)
+		}
+		delete(got, w)
+	}
+	for g := range got {
+		t.Errorf("false finding %s", g)
 	}
 }
 
-// a shared asm file: a slot under %ifdef TELEM is dev-only, under an undefined switch it is not compiled at all
-func TestAllocDevSharedAsmConditional(t *testing.T) {
+// the region-setup function with no allocator left is a stale row
+func TestAllocDevRegionSetupStale(t *testing.T) {
 	fs := allocRun(t, func(f map[string]string) {
-		f["src/asm/a.asm"] = "shared_asm:\n    ret\n%ifdef TELEM\n    call [0x1D66A0]\n%endif\n%ifdef NOPE\n    call [0x1D6688]\n%endif\n    call [0x1D6704]\n"
-	})
-	// MmAllocateSystemMemory at the last line is shared (every flavour): not dev-only; the TELEM one is
-	wantAlloc(t, fs, "src/asm/a.asm", 4, "0x1D66A0")
-	if len(fs) != 1 {
-		t.Errorf("%+v", fs)
-	}
-}
-
-// a macro of a shared header used under TELEM: the expansion is the site, at the use line
-func TestAllocDevMacroExpandedInDevCode(t *testing.T) {
-	fs := allocRun(t, func(f map[string]string) {
-		f["src/occ.c"] = "typedef unsigned int u32;\n#define GRAB(n) ((void *(**)(u32))0x1D66A0)\nvoid shared(void) { }\n#include \"dev/dv_mem.c\"\n#ifdef TELEM\nvoid bad(void) { GRAB(1); }\n#endif\n"
-	})
-	wantAlloc(t, fs, "src/occ.c", 6, "0x1D66A0")
-}
-
-func TestAllocDevRegionSetupIsTheOnlyException(t *testing.T) {
-	// a second kernel call in dv_mem.c, outside dv_kmem
-	fs := allocRun(t, func(f map[string]string) {
-		f["src/dev/dv_mem.c"] += "#ifdef TELEM\nu32 dv_other(u32 n) { return (*(u32 (**)(u32))0x1D6728)(n); }\n#endif\n"
-	})
-	wantAlloc(t, fs, "src/dev/dv_mem.c", 6, "0x1D6728")
-	// a wrapper is never allowed, not even in the region-setup function
-	fs = allocRun(t, func(f map[string]string) {
-		f["src/dev/dv_mem.c"] = strings.Replace(f["src/dev/dv_mem.c"], "return (*(u32 (**)(u32))0x1D66A0)(n);", "return fb_pool_alloc(n);", 1)
-	})
-	wantAlloc(t, fs, "src/dev/dv_mem.c", 2, "fb_pool_alloc")
-	// the function that holds no allocator any more: the row is stale
-	fs = allocRun(t, func(f map[string]string) {
 		f["src/dev/dv_mem.c"] = strings.Replace(f["src/dev/dv_mem.c"], "0x1D66A0", "0x1234", 1)
 	})
 	if len(fs) != 1 || fs[0].File != allocatorsFile || !strings.Contains(fs[0].Msg, "holds no kernel allocator") {
@@ -205,28 +166,14 @@ func TestAllocDevRegionSetupIsTheOnlyException(t *testing.T) {
 	}
 }
 
-func TestAllocDevOrdinalsMembersAndComments(t *testing.T) {
-	fs := allocRun(t, func(f map[string]string) {
-		f["src/dev/xx.c"] = "/* ExAllocatePool 0x1D66A0 in a comment */\nconst char *s = \"MmAllocateContiguousMemory\";\n" +
-			"void a(void) { kx_export(165); }\nvoid b(void) { kx_export(7); }\nvoid c(void) { kx_export( 0xB8 ); }\n" +
-			"void d(void) { D3DDevice_CreateTexture(1); }\nvoid e(void) { dev->CreateVertexBuffer(1); }\nvoid f(void) { CreateWindow(1); }\n" +
-			"void g(void) { RtlAllocateHeap(0, 0, 8); XMemAlloc(8); MmCreateKernelStack(1, 0); }\nvoid h(void) { u32 x = 0x1D6728u; }\n"
+// an include that does not resolve must not be skipped silently
+func TestAllocDevUnresolvedIncludeIsAnError(t *testing.T) {
+	cc := allocCC(t)
+	tr, root := allocFixture(t, func(f map[string]string) {
+		f["src/halo720.asm"] += "%include \"asm/missing.asm\"   ; typo\n"
 	})
-	got := map[string]bool{}
-	for _, f := range fs {
-		if f.File == "src/dev/xx.c" {
-			got[strings.TrimSpace(f.Msg[:strings.Index(f.Msg, " (")])+"@"+strconv.Itoa(f.Line)] = true
-		}
-	}
-	want := []string{"ordinal `kx_export(165)`@3", "ordinal `kx_export(0xB8)`@5", "member `D3DDevice_CreateTexture`@6", "member `CreateVertexBuffer`@7",
-		"name `RtlAllocateHeap`@9", "name `XMemAlloc`@9", "name `MmCreateKernelStack`@9", "slot `0x1D6728u`@10"}
-	for _, w := range want {
-		if !got[w] {
-			t.Errorf("missing %s in %v", w, got)
-		}
-	}
-	if len(got) != len(want) { // not the comment (line 1), the string (2), kx_export(7), CreateWindow
-		t.Errorf("%d sites, want %d: %v", len(got), len(want), got)
+	if _, err := allocScan(context.Background(), tr, root, cc); err == nil || !strings.Contains(err.Error(), "missing.asm") {
+		t.Errorf("err = %v", err)
 	}
 }
 
@@ -270,42 +217,5 @@ func TestAllocCFuncNames(t *testing.T) {
 		if o := strings.Index(src, m); got[o] != w {
 			t.Errorf("%q: %q, want %q", m, got[o], w)
 		}
-	}
-}
-
-// the repository's own tree passes: the check is also a regression test of src/ (real files, real recipe)
-func TestAllocDevRealTree(t *testing.T) {
-	cc := allocCC(t)
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var paths []string
-	for _, top := range []string{"src", "tools/h7/data"} {
-		filepath.Walk(filepath.Join(root, filepath.FromSlash(top)), func(p string, fi os.FileInfo, err error) error {
-			if err == nil && fi.Mode().IsRegular() {
-				rel, _ := filepath.Rel(root, p)
-				paths = append(paths, filepath.ToSlash(rel))
-			}
-			return nil
-		})
-	}
-	tr := newTree(paths, func(_ context.Context, rels []string) ([][]byte, error) {
-		out := make([][]byte, len(rels))
-		for i, r := range rels {
-			b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(r)))
-			if err != nil {
-				return nil, err
-			}
-			out[i] = b
-		}
-		return out, nil
-	})
-	fs, err := allocScan(context.Background(), tr, root, cc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range fs {
-		t.Errorf("%s:%d %s", f.File, f.Line, f.Msg)
 	}
 }

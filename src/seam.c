@@ -478,7 +478,9 @@ SE_NI u32 se_kalloc(u32 n, u32 prot)
  * GS_HIGHEST range check of gsurf_perm_alloc; given back with dv_contig_free(va, n) (n as asked). Booked in dv_mem, not in gsurf_perm_bytes. */
 SE_NI u32 se_dvalloc(u32 n, u32 prot)
 {
-    u32 va = dv_contig_alloc(n, 0, GS_HIGHEST, 0x1000, prot);
+    u32 va;
+    n = (n + 0xFFFu) & ~0xFFFu;                                    /* (whole pages: the size the range check and dv_contig_free use; callers free with a page multiple) */
+    va = dv_contig_alloc(n, 0, GS_HIGHEST, 0x1000, prot);
     if (va && (va & 0x0FFFFFFFu) + n > GS_HIGHEST + 1u) { dv_contig_free(va, n); va = 0; }
     return va;
 }

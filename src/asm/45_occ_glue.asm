@@ -185,7 +185,7 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     push    0x07FFAFFF
     push    0
     push    0x24000                           ; 2 x 72 KB (colour R5G6B5, depth LIN_D16)
-    call    fb_pool_alloc
+    call    OCC_dv_contig_alloc               ; dev memory (dv_mem), D-arch-237: not the fb pool
     mov     [OCC_gocc_va], eax
     test    eax, eax
     jz      .g7d

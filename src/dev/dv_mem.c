@@ -60,17 +60,19 @@ static u32 dv_kmem(u32 pool, u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 void *WS_STDCALL dv_pool_alloc(u32 n)
 {
     u32 sz = dv_pool_sz(n), p;
-    if (sz < n || !dv_take(sz)) return 0;
+    if (sz < n) { __atomic_fetch_add(&dv_refused, 1u, __ATOMIC_RELAXED); return 0; }   /* (the rounding wrapped: a refusal too) */
+    if (!dv_take(sz)) return 0;
     p = dv_kmem(1u, n, 0, 0, 0, 0);
-    if (!p) dv_book(-(s32)sz);
+    if (!p) dv_book(-(s32)sz);                                     /* (rolled back: dv_mem was over-booked by sz for this short window, so a racing allocation near the cap can be refused once) */
     return (void *)p;
 }
 u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 {
     u32 sz = DV_PG(n), va;
-    if (sz < n || !dv_take(sz)) return 0;
+    if (sz < n) { __atomic_fetch_add(&dv_refused, 1u, __ATOMIC_RELAXED); return 0; }
+    if (!dv_take(sz)) return 0;
     va = dv_kmem(0, n, lo, hi, align, prot);
-    if (!va) dv_book(-(s32)sz);
+    if (!va) dv_book(-(s32)sz);                                    /* (rolled back: the same brief over-booking as dv_pool_alloc) */
     return va;
 }
 void WS_STDCALL dv_contig_free(u32 va, u32 n)                       /* n = the size allocated (the caller keeps it) */
