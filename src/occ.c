@@ -389,6 +389,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dw/dw_trace.c"                    /* #670 (#659 S1): the dw arena's trace rings (dev / playtest only; before fr.c, whose fr_enter / fr_exit feed the scope ring) */
 #include "dw/dw_arena.c"                    /* #670: the fixed 4 MB arena, its control block and the boot cost meter */
 #include "dw/dw_detect.c"                   /* #671 (#659 S2): the detectors armed from boot (KeBugCheck patch, exception, fatal HalReturnToFirmware, hang) */
+#include "dw/dw_pool.c"                     /* #698: the DSOUND page-pool canary (the two hooks of the boot crash at 0x19B633; dev / playtest only) */
 #include "dw/dw_fire.c"                     /* #671: the one fatal path: sealed record, quick reboot / SMC reset; the drills */
 #include "dw/dw_boot.c"                     /* #671: the next boot's report, crash ids, the rotated D:\crashes folders */
 #include "dw/dw_dump.c"                     /* #673 (#659 S4): the page hash, the stash and the next boot's full RAM dump (dev builds) */
