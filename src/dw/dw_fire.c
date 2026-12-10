@@ -48,7 +48,7 @@ static u32 dw_qwait(u32 lim, u32 *a)                         /* alternate status
 }
 static void dw_quiesce(u32 *w)
 {
-    u32 t0, t1, q = 0, a = 0, st = 0, er = 0, tf = 0, sel = 0, i;
+    u32 t0, t1, t2, q = 0, a = 0, st = 0, er = 0, tf = 0, sel = 0, i;
     if (dw_qtried) { w[DW_C_QSTAT / 4u] |= 8u; return; }
     dw_qtried = 1;
     w[DW_C_STAGE / 4u] = DW_STG_QUIESCE;
@@ -65,12 +65,15 @@ static void dw_quiesce(u32 *w)
     if (q) {
         __asm__ volatile("outb %0,%w1" :: "a"((u8)0xEA), "Nd"(0x1F7u));
         q |= 2u; t0 = rdtsc32();
+        for (i = 0; i < 4u; i++) a = dw_inb(0x3F6);                                                       /* 400 ns before the first poll: BSY is not yet set right after the command write (#675, #672 follow-up) */
         while (((a = dw_inb(0x3F6)) & 0x80u) && rdtsc32() - t0 < DW_Q_FLUSH_LIM) ;
         st = dw_inb(0x1F7); er = dw_inb(0x1F1);
         if (!(a & 0x80u) && (st & 1u)) {                                                                  /* ERR: FLUSH CACHE EXT refused (LBA28 only): FLUSH CACHE */
             q |= 0x10u;
             __asm__ volatile("outb %0,%w1" :: "a"((u8)0xE7), "Nd"(0x1F7u));
-            while (((a = dw_inb(0x3F6)) & 0x80u) && rdtsc32() - t0 < DW_Q_FLUSH_LIM) ;
+            t2 = rdtsc32();                                                                                /* its own budget: the 0xEA wait must not eat the 0xE7 one (#675) */
+            for (i = 0; i < 4u; i++) a = dw_inb(0x3F6);
+            while (((a = dw_inb(0x3F6)) & 0x80u) && rdtsc32() - t2 < DW_Q_FLUSH_LIM) ;
             st = dw_inb(0x1F7); er = dw_inb(0x1F1);
         }
         tf = rdtsc32() - t0;
@@ -216,6 +219,8 @@ static void __attribute__((noinline, noreturn)) dw_drill_spin(void) { for (;;) _
 static void __attribute__((noinline, noreturn)) dw_drill_dispatch(void) { ((u8 (__attribute__((fastcall)) *)(u8))*(u32 *)0x1D66B8)(2); for (;;) __asm__ volatile("" ::: "memory"); }   /* KfRaiseIrql(DISPATCH_LEVEL) through the image's import slot */
 static void __attribute__((noinline, noreturn)) dw_drill_held(void) { fx_busy = 1; for (;;) __asm__ volatile("" ::: "memory"); }
 static void __attribute__((noinline, noreturn)) dw_drill_df(void) { __asm__ volatile("cli; movl $0x10, %%esp; int3" ::: "memory"); for (;;) ; }
+u32 dw_halt_addr;                                    /* asm install_cold_boot_handler: halt_spin (the spin that replaced the reset tails' hlt, #675) */
+static void __attribute__((noinline, noreturn)) dw_drill_halt(void) { __asm__ volatile("jmp *%0" :: "r"(dw_halt_addr) : "memory"); for (;;) ; }   /* drill 9: in halt_spin with interrupts as they are (on: xbx poke works, and the watchdog also ends it); the real tails have IF off, where only a CPU-independent writer (the EP, S5) can poke halt_cell */
 #endif
 void dw_tick(void)
 {
@@ -241,6 +246,7 @@ void dw_tick(void)
     case DW_D_DISPATCH: dw_drill_dispatch();
     case DW_D_HELD: dw_drill_held();
     case DW_D_DF: dw_drill_df();
+    case DW_D_HALT: if (dw_halt_addr) dw_drill_halt(); break;
     default: break;
     }
     dw_dr_cur = 0;
