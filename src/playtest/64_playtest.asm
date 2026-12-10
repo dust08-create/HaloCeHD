@@ -970,88 +970,6 @@ pt_last_state:
 .x: popad
     ret
 
-; crash_filter (PLAYTEST): EDI = end of the crash text in g_crash_buf -> D:\bugs\crash_NNNN\crash.txt
-; + state.txt. CF=1 if no folder could be made (the caller then writes D:\crash.log as before).
-pt_crash_write:
-    pushad
-    mov     dword [g_pt_flush], 1         ; crash.txt / state.txt flushed: a hang in the screenshot can't lose them
-    mov     ebx, s_pt_crashpfx
-    call    pt_new_folder
-    jc      .fail
-    mov     esi, s_pt_crash
-    call    pt_file_path
-    mov     edx, [g_crash_buf]
-    mov     ecx, edi
-    sub     ecx, edx
-    call    pt_write
-    mov     edi, [g_pt_buf]
-    test    edi, edi
-    jz      .ok
-    add     edi, PT_CRASH
-    call    pt_state_build
-    mov     esi, s_pt_state
-    call    pt_file_path
-    mov     edx, [g_pt_buf]
-    add     edx, PT_CRASH
-    mov     ecx, edi
-    sub     ecx, edx
-    call    pt_write
-.ok:mov     dword [g_pt_flush], 0
-    call    pt_crash_shot                 ; last: best effort
-    popad
-    clc
-    ret
-.fail:
-    mov     dword [g_pt_flush], 0
-    popad
-    stc
-    ret
-
-; Last-frame screenshot of a crash (design: best effort), after crash.txt and state.txt are written AND
-; flushed (NtFlushBuffersFile in pt_write, g_pt_flush), so the worst case (it hangs: a D3D call has no
-; timeout) loses nothing: the console stops after a crash anyway. Skipped when re-entering
-; the D3D device is not reasonable: fault inside D3D / D3DX (0x180E40-0x192C7C) or the kernel (>= 2 GB),
-; interrupts off at the fault (the GPU wait needs them), or a crash inside our own screenshot. The GPU
-; waits (gpu_idle) give up after 0.5 s in the crash path (60_debug_tools.asm, PLAYTEST).
-pt_crash_shot:
-    mov     eax, [g_cr_rec]
-    mov     eax, [eax + 0x0C]             ; fault address
-    cmp     eax, 0x180E40
-    jb      .k
-    cmp     eax, 0x192C7C
-    jb      .skip
-.k: cmp     eax, 0x80000000
-    jae     .skip
-    mov     eax, [g_cr_ctx]
-    test    dword [eax + PT_CTX_EDI + 36], 0x200
-    jz      .skip
-    cmp     dword [g_pt_shooting], 0
-    jne     .skip
-    mov     eax, [g_res_physW]            ; not enough free space for it: only the screenshot is skipped (the text is written)
-    imul    eax, [g_res_physH]
-    shl     eax, 2
-    add     eax, 0x1000
-    call    occ_xsave
-    push    0x04000000                    ; The 64 MiB floor (O3) also applies to crash screenshots
-    push    eax
-    call    OCC_ss_space
-    add     esp, 8
-    call    occ_xrest
-    test    eax, eax
-    jz      .skip
-    mov     dword [g_pt_shooting], 1
-    mov     esi, s_pt_screen
-    call    pt_file_path
-    mov     [g_pt_shot_path], esi
-    mov     dword [g_shot_ok], 0
-    call    take_screenshot
-    mov     dword [g_pt_shot_path], 0
-    mov     dword [g_pt_shooting], 0
-    ret
-.skip:
-    inc     dword [g_pt_crshot_skip]
-    ret
-
 ; ini pt_test_crash=N (ini only; HW checklist 3 + probe): the snapshot button crashes on purpose.
 ;   1 access violation (read [4]), 2 ud2 (#UD), 3 the instruction: movd xmm0,eax (SSE2). A Pentium III
 ;   either raises #UD for it or (prefix 66 ignored) runs it as MMX movd mm0,eax: then it returns, emms
@@ -1112,7 +1030,6 @@ g_pt_wfail:     dd 0                      ; pt_write failures (state.txt)
 g_pt_shot_wr:   dd 0                      ; screen.bmp bytes written / expected
 g_pt_shot_exp:  dd 0
 g_pt_shooting:  dd 0
-g_pt_crshot_skip: dd 0
 g_pt_sb0:       dd 0
 g_pt_capped:    dd 0
 g_pt_t1:        dd 0
@@ -1161,10 +1078,8 @@ pt_tag_bounds_w: dw 610, 16, 636, 985     ; 1138x640 layout
     FR_GUARD_END pt_tag_bounds_w
 s_empty:        db 0
 s_pt_bugs:      db '\??\D:\bugs', 0
-s_pt_crashpfx:  db 'crash_', 0
 s_pt_screen:    db 'screen.bmp', 0
 s_pt_state:     db 'state.txt', 0
-s_pt_crash:     db 'crash.txt', 0
 s_pt_core:      db 'core.bin', 0
 s_pt_last:      db '\??\D:\bugs\last_state.txt', 0
 s_core_src:     db '\??\D:\core\core.bin', 0

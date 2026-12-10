@@ -68,6 +68,8 @@ crash_init:
     mov     [ptr_MmIsAddressValid], eax
     mov     dword [XAPI_TOP_FILTER], crash_filter
 %ifdef PLAYTEST
+    mov     dword [OCC_dw_pt_ntext], g_pt_ntext     ; #674: the crash notice (dw_screen.c) writes the playtest overlay's text and its end tick
+    mov     dword [OCC_dw_pt_nuntil], g_pt_nuntil
     call    pt_boot                       ; snapshot buffers + the #UD gate
 %endif
     popad
@@ -228,31 +230,15 @@ crash_filter:
     call    put_mod_state
     ; breadcrumbs
     call    put_breadcrumbs
-%ifdef PLAYTEST
-    cmp     dword [OCC_fx_busy], 0        ; the same skip rule as the log: a mod file call in flight -> no folder (a kernel-range fault still
-    jne     .wr                           ; writes crash.txt + state.txt; only its screenshot is skipped, )
-    call    pt_crash_write                ; D:\bugs\crash_NNNN\crash.txt + state.txt
-%ifdef PTAGENT
-    jnc     .rl                           ; folder written: on to the relaunch (else D:\crash.log first)
-%else
-    jnc     .x                            ; (no folder: D:\crash.log as before)
-%endif
-%endif
-    ; write
-.wr:
-    mov     esi, OCC_fx_crash_path
+    mov     esi, OCC_fx_crash_path        ; #674: dw not armed (the fallback only): the old log, then (TELEM) the old relaunch; no D:\bugs folder (dw_exc does the folder and the relaunch when armed)
     mov     edx, CRASH_BUF_SIZE
     call    write_buf_file
 %ifdef TELEM
-.rl:
-    pushad
-    call    OCC_telem_relaunch_arm            ; relaunch this .xbe (not within 1200 Presents of boot)
+    call    OCC_telem_relaunch_arm        ; #674 review fix: dw not armed -> the old relaunch (not within 1200 Presents of boot = the loop breaker)
     test    eax, eax
-    jz      .norl
+    jz      .x
     HOOK_EXIT crash_filter
     jmp     telem_kexec
-.norl:
-    popad
 %endif
 .x: popad
     xor     eax, eax                      ; EXCEPTION_CONTINUE_SEARCH
