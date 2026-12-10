@@ -287,11 +287,7 @@ void dw_leave_sealed(void);                               /* after dw_seal: the 
 u32 dw_exc(const u32 *exc_ptrs);                          /* asm crash_filter (cdecl): EXCEPTION_POINTERS -> dw_fire(EXC). Returns 0 (not armed) only */
 u32 dw_hrtf_trap(const u32 *sp, u32 eflags);              /* asm cold_boot_handler: 0 = an ordinary reboot request (continue), 1 = fatal and dw is not armed (reset at once); a fatal one with dw armed never returns */
 void dw_unhook(void);                                     /* before any quick reboot that is not a crash recovery (bg_launch, telem_kexec): the kernel's bytes and gates back */
-void dw_detect_arm(void);                                 /* dw_boot: the kernel patches (armed from boot) */
-void dw_kp_arm(u32 kbc_ok);                               /* S14 (#683, dw_kpatch.c): stale-restore, kernel id + text hash, then each patch behind its signature (called by dw_detect_arm) */
-void dw_kp_restore(void);                                 /* S14: the original bytes back at every site that still holds ours, then the text hash compared with the boot hash (dw_unhook, dw_hrtf_trap) */
-void dw_kp_p4set(u32 target);                             /* S14: asm install_cold_boot_handler records the push target it wrote (a later boot restores only a trap that goes there) */
-extern u32 dw_kp_mod, dw_kp_p4bad;                        /* ini kpmod= (the mismatch drill mask); asm install_cold_boot_handler reads dw_kp_p4bad */
+void dw_detect_arm(void);                                 /* dw_boot: the KeBugCheckEx / KeBugCheck patch (armed from boot) */
 void dw_report(void);                                     /* fx_ini_load, right after the ini: the previous boot's sealed record -> D:\crashes\<id>\report.txt */
 void dw_tick(void);                                       /* every governed frame: the streak reset and the drills */
 void dw_notice_arm(const char *id, u32 cause);            /* S5 (#674, dw_screen.c): dw_report: the crash notice text for the playtest overlay (id 0 = no report); dw_notice_tick starts it */
@@ -323,7 +319,7 @@ void dw_dump_arm(const char *id, u32 fires);              /* dw_report, after th
 void dw_dump_tick(void);                                  /* dw_tick, every governed frame: the first-Present stamp and the deferred job */
 extern u32 dw_dump_mode;
 extern u32 dw_exc_n;
-extern u32 dw_kbc_state;                                  /* bits 0 KeBugCheckEx patched, 1 KeBugCheck patched, 2 a bugcheck entry skipped (stale hook / mismatch), 3 no reset address or not a PE, 4 TR healed; 8..15 patches applied (bit = index P1 P2 P3a P3b P4), 16..23 skipped, 24 kernel on the tested list, 25 unknown kernel (S14) */
+extern u32 dw_kbc_state;                                  /* bit 0 KeBugCheckEx patched, 1 KeBugCheck patched, 2 a stale hook was found (left alone), 3 patch refused (no export) */
 extern u32 dw_nest, dw_fl0;
 extern u32 dw_planned;                                    /* hg_planned ran: the reboot in progress is intended, not a crash */
 extern u32 dw_fatal_n;                                   /* cold_boot_handler calls seen in a fatal context (the emulator tests read it) */
