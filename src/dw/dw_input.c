@@ -56,7 +56,10 @@ extern u32 hg_coreld;
 #define DWI_W_LTICK 8u                                     /* the last logged frame's state: tick, seed0, position hash */
 #define DWI_W_LS0   9u
 #define DWI_W_LPH   10u
-#define DWI_W_MARK  16u                                    /* marker k at word 16 + 16 k: seq tick off s0 s1 trail_idx flags diff, map[32] */
+#define DWI_W_MARK  16u                                    /* marker k at word 16 + 16 k: seq tick off s0 s1 trail_idx (flags | difficulty << 16) end_ph, map[32] */
+_Static_assert(DWI_OFF_LOG + DWI_LOG_SIZE <= DW_OFF_FSTACK, "input log overlaps the fire stack");
+_Static_assert(DW_OFF_RECORD + DW_REC_HDR + sizeof(struct dw_rec) <= DWI_OFF_LOG, "the sealed record overlaps the input log");
+_Static_assert(DWI_L_STREAM <= DWI_LOG_SIZE && DWI_L_TRAIL + DWI_TRAIL_N * 16u <= DWI_L_STREAM && DWI_W_MARK + 2u * 16u <= DWI_L_TRAIL / 4u, "input log header, markers and trail overlap");
 #define DWI_MW      16u
 u32 dwi_cmd, dwi_opt = 3u, dwi_arg, dwi_r[16], dwi_b[8];
 static u32 dwi_mode, dwi_rec, dwi_ld0, dwi_pres, dwi_pos;
@@ -125,7 +128,9 @@ static void dwi_drop0(void)                                /* the older snapshot
     m0[2] = 0; m0[5] = 0;
     DWI_L(DWI_W_USED) = used - off; DWI_L(DWI_W_NTR) = nt - tr; DWI_L(DWI_W_NMARK) = 1u;
 }
-void dwi_mark(u32 seq)                                     /* dw_snap_cs (the snapshot copy was taken in Halo's main loop, before this pass's input) */
+/* dwi_mark(seq): dw_snap_cs (the snapshot copy was taken in Halo's main loop, before this pass's input). seq is the generation the snapshot WILL get (sn_seq + 1): if that snapshot then fails
+ * before its slot is opened, the next mark repeats the number. Harmless: dwi_bundle takes the newest marker whose slot is complete, and a marker without a finished slot never ships. */
+void dwi_mark(u32 seq)
 {
     volatile u32 *m; u32 k; const u8 *dm;
     if (!dw_base || dwi_mode == DWI_M_ARMP || dwi_mode == DWI_M_PLAY) return;
@@ -138,9 +143,10 @@ void dwi_mark(u32 seq)                                     /* dw_snap_cs (the sn
     m = &DWI_L(DWI_W_MARK + DWI_MW * DWI_L(DWI_W_NMARK));
     for (k = 0; k < DWI_MW; k++) m[k] = 0;
     m[0] = seq; m[1] = dwi_tick(); m[2] = DWI_L(DWI_W_USED); m[3] = *(const u32 *)0x2E3648u; m[4] = *(const u32 *)0x2E364Cu; m[5] = DWI_L(DWI_W_NTR);
-    { u32 g = *(const u32 *)0x27629Cu; m[7] = DWI_OK(g) ? *(const u16 *)(g + 0xEu) : 0xFFFFu; }
+    { u32 g = *(const u32 *)0x27629Cu; m[6] = (DWI_OK(g) ? (u32)*(const u16 *)(g + 0xEu) : 0xFFFFu) << 16; }   /* bits 16.. difficulty, bit 0 overflow */
+    m[7] = DWI_L(DWI_W_LPH);                              /* the position hash of the last frame before this mark (= the end state of the segment before it) */
     dm = (const u8 *)0x2DE9E4u; for (k = 0; k < 31u; k++) ((volatile u8 *)(m + 8))[k] = dm[k];
-    DWI_L(DWI_W_NMARK)++; DWI_L(DWI_W_FLAGS) &= ~1u;
+    DWI_L(DWI_W_NMARK)++; DWI_L(DWI_W_FLAGS) &= ~3u;
     for (k = 0; k < 18u; k++) dwi_rpad[k] = 0;
     dwi_rdt = 0; dwi_nexttr = 0; dwi_chas = 0; dwi_cdt_set = 0; dwi_cticks = DWI_NONE; dwi_nfr = 0;
     dwi_rec = 1;
@@ -177,7 +183,7 @@ static void dwi_rec_frame(u32 tick, u32 s0, u32 ph)
         if (nt < DWI_TRAIL_N) {
             volatile u32 *e = &L[DWI_L_TRAIL / 4u + nt * 4u];
             e[0] = tick; e[1] = s0; e[2] = ph; e[3] = 0; L[DWI_W_NTR] = nt + 1u;
-        }
+        } else L[DWI_W_FLAGS] |= 2u;                       /* the shared trail is full (256 entries, both generations): the newest segment's tail has no checks; flagged in the bundle (bit 1) */
         dwi_nexttr = tick + 30u;
     }
 }
@@ -218,7 +224,7 @@ void dwi_dt(void)                                          /* asm dw_thr_hook: r
 u32 dwi_ticks(u32 want)                                    /* asm dw_tk_hook */
 {
     if (dwi_mode == DWI_M_PLAY && dwi_pticks != DWI_NONE) return dwi_pticks;
-    if (dwi_rec && dwi_mode != DWI_M_PLAY) dwi_cticks = want;
+    if (dwi_rec && dwi_mode != DWI_M_PLAY) dwi_cticks = (s32)want <= 0 ? 0u : want > 255u ? 255u : want;   /* stock tests the count with a signed jle: a negative one runs no tick; the record holds 0..255 */
     return want;
 }
 void dwi_pad(u8 *st, u32 port)
@@ -251,12 +257,15 @@ static void dwi_bfail(u32 e)
 }
 static u32 dwi_bwrite(const char *name, const u8 *p, u32 n)     /* temp + rename in the crash folder: 1 = ok */
 {
-    void *h; u32 k;
-    k = dw_path(dw_pa, dwi_bid, name);
+    void *h; u32 k, ok;
+    k = dw_path(dw_pa, dwi_bid, "input.tmp");
     if (fx_open(dw_pa, k, &h, 0x40110000u, 5, 0x60, 0x80) < 0) return 0;
     if (!fx_io(h, 1, (void *)p, n, 0) || !fx_flush(h)) { fx_unlink(h); fx_close(h); return 0; }
+    k = dw_path(dw_pb, dwi_bid, name);
+    ok = fx_rename(h, dw_pb, k, 0) >= 0;
+    if (!ok) fx_unlink(h);
     fx_close(h);
-    return 1;
+    return ok;
 }
 static void dwi_bundle(void)
 {
@@ -297,10 +306,15 @@ static void dwi_bundle(void)
         m = &DWI_L(DWI_W_MARK + DWI_MW * ml);
         {   u32 off = m[2], end = DWI_L(DWI_W_USED), tr = m[5], ntr = DWI_L(DWI_W_NTR);
             u32 *hd = (u32 *)dwi_fb; const u32 *tl = (const u32 *)(dw_base + DWI_OFF_LOG + DWI_L_TRAIL);
+            u32 fl = (m[6] | DWI_L(DWI_W_FLAGS)) & 3u, et = DWI_L(DWI_W_LTICK), es = DWI_L(DWI_W_LS0), ep = DWI_L(DWI_W_LPH);
+            if (ml + 1u < DWI_L(DWI_W_NMARK)) {            /* an older generation (the crash came during the newer snapshot's drip): the segment ends at the next marker, because the stream past it  */
+                volatile u32 *nm = &DWI_L(DWI_W_MARK + DWI_MW * (ml + 1u));   /* is coded against that marker's reset pad / dt base and seeds, which this replay does not restore; flagged truncated, end state = the marker's */
+                end = nm[2]; ntr = nm[5]; fl = (fl | 1u) & 3u; et = nm[1]; es = nm[3]; ep = nm[7];
+            }
             ns = end - off; nt = ntr - tr;
             for (k = 0; k < DWI_B_HDR / 4u; k++) hd[k] = 0;
-            hd[0] = DWI_B_MAGIC; hd[1] = 1u; hd[2] = (m[6] | DWI_L(DWI_W_FLAGS)) & 1u; hd[3] = m[0]; hd[4] = m[1]; hd[5] = m[3]; hd[6] = m[4];
-            hd[7] = DWI_L(DWI_W_LTICK); hd[8] = DWI_L(DWI_W_LS0); hd[9] = DWI_L(DWI_W_LPH); hd[10] = ns; hd[11] = nt; hd[13] = w[DW_C_FIRE_BOOT / 4u]; hd[14] = m[7];
+            hd[0] = DWI_B_MAGIC; hd[1] = 1u; hd[2] = fl; hd[3] = m[0]; hd[4] = m[1]; hd[5] = m[3]; hd[6] = m[4];
+            hd[7] = et; hd[8] = es; hd[9] = ep; hd[10] = ns; hd[11] = nt; hd[13] = w[DW_C_FIRE_BOOT / 4u]; hd[14] = m[6] >> 16;
             o = dwi_fb + DWI_B_HDR;
             for (k = 0; k < ns; k++) o[k] = DWI_STREAM[off + k];
             hd[12] = fx_crc(o, ns);
@@ -351,7 +365,7 @@ static u32 dwi_load(void)                                  /* 0 = armed, else an
     if (sz < DWI_B_HDR || sz > 0x10000u || !fx_io(h, 0, dwi_fb, sz, at)) { fx_close(h); return 3; }
     fx_close(h);
     hd = (const u32 *)dwi_fb;
-    if (hd[0] != DWI_B_MAGIC || hd[1] != 1u || DWI_B_HDR + hd[10] + hd[11] * 16u != sz || hd[12] != fx_crc(dwi_fb + DWI_B_HDR, hd[10])) return 4;
+    if (hd[0] != DWI_B_MAGIC || hd[1] != 1u || hd[10] > sz || hd[11] > DWI_TRAIL_N || DWI_B_HDR + hd[10] + hd[11] * 16u != sz || hd[12] != fx_crc(dwi_fb + DWI_B_HDR, hd[10])) return 4;
     dwi_sp = dwi_fb + DWI_B_HDR; dwi_se = dwi_sp + hd[10]; dwi_str = (const u32 *)(dwi_se); dwi_ntrs = hd[11];
     dwi_ss0 = hd[5]; dwi_ss1 = hd[6]; dwi_send_tick = hd[7]; dwi_send_s0 = hd[8]; dwi_send_ph = hd[9];
     dwi_r[12] = hd[7];
@@ -365,9 +379,13 @@ static u32 dwi_arm_arena(void)
     for (i = 0; i < nm; i++) if (!dwi_arg || DWI_L(DWI_W_MARK + DWI_MW * i) == dwi_arg) mi = i;      /* the newest when dwi_arg is 0 */
     if (mi == 0xFFFFFFFFu) return 2;
     m = &DWI_L(DWI_W_MARK + DWI_MW * mi);
-    dwi_sp = DWI_STREAM + m[2]; dwi_se = DWI_STREAM + DWI_L(DWI_W_USED);
-    dwi_str = (const u32 *)(dw_base + DWI_OFF_LOG + DWI_L_TRAIL + m[5] * 16u); dwi_ntrs = DWI_L(DWI_W_NTR) - m[5];
-    dwi_ss0 = m[3]; dwi_ss1 = m[4]; dwi_send_tick = DWI_L(DWI_W_LTICK); dwi_send_s0 = DWI_L(DWI_W_LS0); dwi_send_ph = DWI_L(DWI_W_LPH);
+    {   u32 end = DWI_L(DWI_W_USED), ntr = DWI_L(DWI_W_NTR), et = DWI_L(DWI_W_LTICK), es = DWI_L(DWI_W_LS0), ep = DWI_L(DWI_W_LPH);
+        if (mi + 1u < nm) { volatile u32 *nx = &DWI_L(DWI_W_MARK + DWI_MW * (mi + 1u)); end = nx[2]; ntr = nx[5]; et = nx[1]; es = nx[3]; ep = nx[7]; }   /* an older generation ends at the next marker */
+        dwi_sp = DWI_STREAM + m[2]; dwi_se = DWI_STREAM + end;
+        dwi_str = (const u32 *)(dw_base + DWI_OFF_LOG + DWI_L_TRAIL + m[5] * 16u); dwi_ntrs = ntr - m[5];
+        dwi_send_tick = et; dwi_send_s0 = es; dwi_send_ph = ep;
+    }
+    dwi_ss0 = m[3]; dwi_ss1 = m[4];
     dwi_r[12] = dwi_send_tick;
     return 0;
 }

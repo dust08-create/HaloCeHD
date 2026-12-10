@@ -121,13 +121,42 @@ func TestParseInput(t *testing.T) {
 	}
 }
 
+// The hash vectors below come from the C: sn_hash of src/dw/dw_snap.c compiled and evaluated by
+// clang (a constexpr copy of its body) over word i = i*0x01000193 ^ 0xA5A5A5A5, i < 0x345000/4,
+// seeded 0x13579BDF (the payload, header word 5) and over the header words 0..6 below seeded
+// 0x5A17C0DE (header word 7). Not computed by the Go under test.
+func TestSnHashMatchesC(t *testing.T) {
+	pay := make([]byte, snSize)
+	for i := 0; i < snSize/4; i++ {
+		binary.LittleEndian.PutUint32(pay[i*4:], uint32(i)*0x01000193^0xA5A5A5A5)
+	}
+	if got := snPayloadHash(pay); got != 803149530 {
+		t.Errorf("payload hash %d, the C gives 803149530", got)
+	}
+	hd := []uint32{0x4E533748, 1, 0xC0DE5A17, 7, 0x345000, 0x12345678, 0x9999}
+	if got := snHash(0x5A17C0DE, hd); got != 2292885839 {
+		t.Errorf("header hash %d, the C gives 2292885839", got)
+	}
+	// a whole snap.bin as the console writes it: the header carries the C's payload hash
+	b := make([]byte, snHdr+snSize)
+	copy(b[snHdr:], pay)
+	w := [8]uint32{snMagic, 1, snDone, 7, snSize, 803149530, 0x9999, 0}
+	w[7] = snHash(0x5A17C0DE, w[:7])
+	for i, v := range w {
+		binary.LittleEndian.PutUint32(b[i*4:], v)
+	}
+	if _, err := SnapPayload(b); err != nil {
+		t.Errorf("a snapshot with the C's hashes is refused: %v", err)
+	}
+}
+
 func TestSnapPayload(t *testing.T) {
 	b := make([]byte, snHdr+snSize)
 	for i := snHdr; i < len(b); i += 4096 {
 		b[i] = byte(i >> 12)
 	}
 	var w [8]uint32
-	w[0], w[1], w[2], w[3], w[4], w[5] = snMagic, 1, snDone, 7, snSize, crc32.ChecksumIEEE(b[snHdr:])
+	w[0], w[1], w[2], w[3], w[4], w[5] = snMagic, 1, snDone, 7, snSize, snPayloadHash(b[snHdr:])
 	w[7] = snHash(0x5A17C0DE, w[:7])
 	for i, v := range w {
 		binary.LittleEndian.PutUint32(b[i*4:], v)

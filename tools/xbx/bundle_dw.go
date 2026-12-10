@@ -58,6 +58,9 @@ func ParseInput(b []byte) (*InputBundle, error) {
 		return nil, fmt.Errorf("input.bin: version %d, this xbx reads 1", w(1))
 	}
 	sn, nt := uint64(w(10)), uint64(w(11))
+	if nt > 256 {
+		return nil, fmt.Errorf("input.bin: %d trail entries, the console writes at most 256", nt)
+	}
 	if uint64(dwiHdr)+sn+nt*16 != uint64(len(b)) {
 		return nil, fmt.Errorf("input.bin: header says %d stream bytes + %d trail entries, the file is %d bytes", sn, nt, len(b))
 	}
@@ -80,8 +83,12 @@ func ParseInput(b []byte) (*InputBundle, error) {
 	return ib, nil
 }
 
-// Incomplete reports that frames were lost at the end of the segment.
+// Incomplete reports that the segment does not reach the crash frame: frames were lost at its end,
+// or it is an older snapshot generation cut at the next marker.
 func (ib *InputBundle) Incomplete() bool { return ib.Flags&1 != 0 }
+
+// TrailShort reports that the shared trail filled up: the segment's tail has no trail checks.
+func (ib *InputBundle) TrailShort() bool { return ib.Flags&2 != 0 }
 
 // Frame is one decoded frame record.
 type Frame struct {
@@ -185,8 +192,34 @@ func SnapPayload(b []byte) ([]byte, error) {
 	if w[7] != snHash(0x5A17C0DE, w[:7]) {
 		return nil, errors.New("snap.bin: header hash does not match")
 	}
-	if c := crc32.ChecksumIEEE(b[snHdr:]); c != w[5] {
-		return nil, fmt.Errorf("snap.bin: payload crc %08x, header says %08x", c, w[5])
+	if c := snPayloadHash(b[snHdr:]); c != w[5] {
+		return nil, fmt.Errorf("snap.bin: payload hash %08x, header says %08x", c, w[5])
 	}
 	return b[snHdr:], nil
+}
+
+// snPayloadHash is the running hash the console keeps while it drips a snapshot (sn_crc of
+// dw_snap.c: sn_hash seeded 0x13579BDF over the payload as little-endian words). It is not crc32.
+func snPayloadHash(p []byte) uint32 {
+	h := uint32(0x13579BDF)
+	for i := 0; i+4 <= len(p); i += 4 {
+		h = (h<<5 | h>>27) ^ binary.LittleEndian.Uint32(p[i:])
+		h *= 0x9E3779B1
+	}
+	return h
+}
+
+// dwiLoadErr names the error codes of dwi_load in dw_input.c (dwi_r[15] = 0xE000 + code).
+func dwiLoadErr(code uint32) string {
+	switch code {
+	case 1:
+		return "no buffer"
+	case 2:
+		return "D:\replay.dwb is missing"
+	case 3:
+		return "replay.dwb has a bad size or cannot be read"
+	case 4:
+		return "replay.dwb header, sizes or stream crc are wrong"
+	}
+	return "unknown"
 }

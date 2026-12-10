@@ -333,12 +333,23 @@ Exit codes: 0 replayed exactly (same end tick, seed and position hash, no trail 
 				if err := sym.poke32("dwi_cmd", 5); err != nil {
 					return c.Fatal(s, err)
 				}
-				ar, err := sym.peekWords("dwi_r", 16)
-				if err != nil {
-					return c.Fatal(s, err)
+				// dwi_cmd is consumed in the next dwi_frame: poll for the armed mode (3) for about 2 s
+				var ar []uint32
+				for t1 := time.Now(); ; {
+					if ar, err = sym.peekWords("dwi_r", 16); err != nil {
+						return c.Fatal(s, err)
+					}
+					if ar[0] == 3 || ar[0] == 0xEE || time.Since(t1) > 2*time.Second {
+						break
+					}
+					time.Sleep(100 * time.Millisecond)
 				}
 				if ar[0] != 3 {
-					return c.Fail(fmt.Sprintf("the console did not arm the replay (dwi_r[0]=%d, dwi_r[15]=%#x): the build has no input log or the bundle was refused", ar[0], ar[15]))
+					why := "the build has no input log, or no frame ran"
+					if ar[15]&0xFF00 == 0xE000 {
+						why = fmt.Sprintf("the console refused replay.dwb: error %#x (%s)", ar[15], dwiLoadErr(ar[15]&0xFF))
+					}
+					return c.Fail(fmt.Sprintf("the console did not arm the replay (dwi_r[0]=%#x, dwi_r[15]=%#x): %s", ar[0], ar[15], why))
 				}
 				if _, err := s.SceneLoad(scName, mapPathOf(level), d); err != nil { // the core_load that starts the replay
 					return c.Fatal(s, err)
@@ -406,7 +417,10 @@ func summarizeBundle(dir string) (string, error) {
 	}
 	inc := ""
 	if ib.Incomplete() {
-		inc = " (INCOMPLETE: frames were lost)"
+		inc = " (INCOMPLETE: the log stops before the crash frame: frames lost, or an older snapshot cut at the newer one)"
+	}
+	if ib.TrailShort() {
+		inc += " (trail full: no checks past its last entry)"
 	}
 	return fmt.Sprintf("map %s, snapshot seq %d tick %d, end tick %d, %d frames, %d ticks, stream %d B, trail %d entries%s\nsnap.bin: valid\n",
 		ib.Map, ib.SnapSeq, ib.SnapTick, ib.EndTick, len(fr), TotalTicks(fr), len(ib.Stream), len(ib.Trail), inc), nil
