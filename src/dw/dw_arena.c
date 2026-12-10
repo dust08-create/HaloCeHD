@@ -116,7 +116,8 @@ void dw_boot(const u8 *ini)
     dw_st[2] = w[DW_C_SURVIVED / 4u]; dw_st[3] = w[DW_C_BOOTSEQ / 4u];
     dw_drill_ini(bg_key(ini, "dwd=", 0), bg_key(ini, "dwd_at=", 300));
     dwsn_period = bg_key(ini, "snap=", 0);                 /* S12 (#681): seconds between rolling snapshots on Z:, 0 = off */
-    dw_detect_arm();                                       /* S2: the KeBugCheckEx / KeBugCheck patch, armed from boot (it needs the arena, so it follows the reservation) */
+    dw_kp_mod = bg_key(ini, "kpmod=", 0);                  /* S14 (#683): the mismatch drill, a mask of patch indices whose signature is perturbed so the real compare fails (0 = none) */
+    dw_detect_arm();                                    /* S2: the KeBugCheckEx / KeBugCheck patch, armed from boot (it needs the arena, so it follows the reservation) */
 #ifdef TELEM
     tl_self_prep();                                        /* S2: the launch page for dw_fire's quick reboot, now (hardware t671pta4: a hang before Present 60 had no page and took the 5 s SMC reset); telem.c repeats it at Present 60 (a no-op then) */
 #endif

@@ -116,6 +116,13 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
     d = dw_ph(d, "\np0=", r->p[0]); d = dw_ph(d, " p1=", r->p[1]); d = dw_ph(d, " p2=", r->p[2]); d = dw_ph(d, " p3=", r->p[3]); d = dw_ph(d, " p4=", r->p[4]); d = dw_ph(d, " p5=", r->p[5]);
     d = dw_ps(d, "\nkernel="); d = dw_pn(d, r->kver[0] & 0xFFFFu); d = dw_ps(d, "."); d = dw_pn(d, r->kver[0] >> 16); d = dw_ps(d, "."); d = dw_pn(d, r->kver[1] & 0xFFFFu);
     d = dw_ps(d, "."); d = dw_pn(d, r->kver[1] >> 16); d = dw_ph(d, " pe_ts=", r->kts); d = dw_ph(d, " kbc_hook=", r->kbc_state); d = dw_ph(d, " regs_valid=", r->have);
+    {   const struct dwk_blk *k = (const struct dwk_blk *)(b + DWK_OFF);                        /* S14 (#683): this boot's kernel patch state (the boot that writes the report is the recovered one: same image, same kernel) */
+        if (k->magic == DWK_MAGIC) {
+            d = dw_ps(d, "\nkpatch tested="); d = dw_pn(d, k->kid == 0xFFFFFFFFu ? 0u : k->kid + 1u); d = dw_ph(d, " text_hash=", k->hash0); d = dw_ph(d, " applied=", k->applied); d = dw_ph(d, " skipped=", k->skipped);
+            d = dw_ph(d, " stale=", k->stale); d = dw_ph(d, " mod=", k->mod); d = dw_ph(d, " prev_restore=", k->p_res); d = dw_ph(d, " prev_hash=", k->p_hash);
+            for (i = 0; i < DWK_N; i++) if (k->e[i].state != DWK_S_APPLIED) { d = dw_ps(d, "\nkpatch P"); d = dw_pn(d, i + 1u); d = dw_ph(d, " state=", k->e[i].state); d = dw_ph(d, " site=", k->e[i].va); d = dw_ph(d, " bad_at=", k->e[i].first_bad); d = dw_ph(d, " seen_hash=", k->e[i].seen_hash); }
+        }
+    }
     d = dw_ph(d, "\nboot=", r->boot); d = dw_ph(d, " fires=", r->fires); d = dw_ph(d, " streak=", r->streak); d = dw_ph(d, " survived=", w[DW_C_SURVIVED / 4u]);
     d = dw_ph(d, " dropped=", w[DW_C_DROPPED / 4u]); d = dw_ph(d, " rfail=", w[DW_C_RFAIL / 4u]); d = dw_ph(d, " stage=", w[DW_C_STAGE / 4u]); d = dw_ph(d, " fire_ms=", w[DW_C_FIRE_MS / 4u]);
     d = dw_ph(d, "\nquiesce=", w[DW_C_QSTAT / 4u]); d = dw_ph(d, " idle_cyc=", w[DW_C_QIDLE / 4u]); d = dw_ph(d, " flush_cyc=", w[DW_C_QFLUSH / 4u]); d = dw_ph(d, " sel=", w[DW_C_QSEL / 4u]);
