@@ -163,7 +163,7 @@ static void hg_arm(void)
  * so a stall in the D: mount or the ini read is reset too. tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled; ini is not read yet (ignored).
  * Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini. */
 /* #698: which bus masters were live when this image started (the quick reboot resets neither the NIC nor the APU): NIC receiver / transmitter control and busy
- * (0xFEF00094 / 98 / 84 / 88) and the APU SECTL (0xFE802000), read once at hg_boot, plain loads. dw_fire copies them into the crash record (report line "bm="). */
+ * (0xFEF00094 / 98 / 84 / 88) and the APU SECTL (0xFE802000), read once at hg_boot, plain loads. dw_fire copies them into the crash record (report line "bm nic_rx="). */
 u32 hg_bm[5];
 void hg_boot(const u32 *bc, const char *tag, u32 reset)
 {

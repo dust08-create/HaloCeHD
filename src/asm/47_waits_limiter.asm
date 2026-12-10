@@ -131,8 +131,11 @@ dw_pool_hook:
     push    ecx                               ; displaced
     jmp     0x19B608
 ; dw_zalloc_hook: JMP at the entry of dsound_contig_alloc_zero 0x19A696 (stock bytes 55 8B EC 53 FF 75 10 = push ebp; mov ebp,esp; push ebx; push [ebp+0x10]). The return address is swapped for
-; dw_zalloc_back so the result (EAX) can be listed; the stack is left exactly as the callee leaves it (cdecl or stdcall alike), the original return runs from dw_zalloc_back. Not re-entrant (the allocator is not).
+; dw_zalloc_back so the result (EAX) can be listed; the stack is left exactly as the callee leaves it (cdecl or stdcall alike), the original return runs from dw_zalloc_back. The swap keeps the caller in
+; globals, so it is only done before the first Present (boot, one thread: a thread switch inside the callee with a second entry would overwrite dwz_ret); after it the displaced instructions run plainly.
 dw_zalloc_hook:
+    cmp     dword [OCC_hg_beat], 0
+    jne     .plain
     push    eax
     mov     eax, [esp+4]                      ; caller
     mov     [dwz_ret], eax
@@ -142,6 +145,7 @@ dw_zalloc_hook:
     mov     [dwz_src], eax
     mov     dword [esp+4], dw_zalloc_back
     pop     eax
+.plain:
     push    ebp                               ; displaced
     mov     ebp, esp                          ; displaced
     push    ebx                               ; displaced

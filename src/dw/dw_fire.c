@@ -26,6 +26,7 @@ struct dw_rec {                                             /* the sealed body; 
     u32 bm[5];                                                /* #698: NIC 0x94 / 0x98 / 0x84 / 0x88 and APU SECTL as read at hg_boot */
     struct dwp_res pc;                                        /* #698: the DSOUND pool canary (dw_pool.c) at the fire */
 };
+_Static_assert(sizeof(struct dw_rec) + 16u <= 0x1000u, "dw_rec + its 16 byte header must fit the 4 KB record slot (DW_D_OFF_REC / DW_OFF_RECORD)");
 
 static u8 dw_inb(u32 p) { u8 v; __asm__ volatile("inb %w1,%0" : "=a"(v) : "Nd"(p)); return v; }
 

@@ -14,7 +14,7 @@
 #if defined(TELEM) || defined(PLAYTEST)
 #pragma GCC push_options
 #pragma GCC optimize("Os,no-tree-vectorize")
-#define DWP_NZ      36u                                 /* zero-filled allocations listed */
+#define DWP_NZ      64u                                /* zero-filled allocations listed */
 #define DWP_NODE    0x14u                                   /* bytes per node (the chain 0xFA014, 0xFA028, ... on hardware) */
 #define DWP_MAXN    4096u                                   /* nodes checked per call at most */
 #define DWP_MAXCALL 48u                                     /* calls checked per boot */
