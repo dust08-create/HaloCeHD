@@ -266,6 +266,7 @@ install_cold_boot_handler:
     mov     ax, [edi + 4]
     mov     [g_hrtf_orig + 4], ax
 .saved:
+    mov     dword [OCC_dw_halt_addr], halt_spin   ; #675: drill 9 (dw_fire.c) jumps here
 %endif
     pushfd
     cli

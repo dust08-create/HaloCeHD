@@ -219,6 +219,8 @@ static void __attribute__((noinline, noreturn)) dw_drill_spin(void) { for (;;) _
 static void __attribute__((noinline, noreturn)) dw_drill_dispatch(void) { ((u8 (__attribute__((fastcall)) *)(u8))*(u32 *)0x1D66B8)(2); for (;;) __asm__ volatile("" ::: "memory"); }   /* KfRaiseIrql(DISPATCH_LEVEL) through the image's import slot */
 static void __attribute__((noinline, noreturn)) dw_drill_held(void) { fx_busy = 1; for (;;) __asm__ volatile("" ::: "memory"); }
 static void __attribute__((noinline, noreturn)) dw_drill_df(void) { __asm__ volatile("cli; movl $0x10, %%esp; int3" ::: "memory"); for (;;) ; }
+u32 dw_halt_addr;                                    /* asm install_cold_boot_handler: halt_spin (the spin that replaced the reset tails' hlt, #675) */
+static void __attribute__((noinline, noreturn)) dw_drill_halt(void) { __asm__ volatile("cli; jmp *%0" :: "r"(dw_halt_addr) : "memory"); for (;;) ; }   /* drill 9: interrupts off, in halt_spin: poke halt_cell=1 to end it (the reset follows) */
 #endif
 void dw_tick(void)
 {
@@ -244,6 +246,7 @@ void dw_tick(void)
     case DW_D_DISPATCH: dw_drill_dispatch();
     case DW_D_HELD: dw_drill_held();
     case DW_D_DF: dw_drill_df();
+    case DW_D_HALT: if (dw_halt_addr) dw_drill_halt(); break;
     default: break;
     }
     dw_dr_cur = 0;
