@@ -1260,27 +1260,6 @@ ini_extra_load:
     mov     [g_slow_pm], eax
 .not:pop    esi
 %endif
-%ifdef PLAYTEST
-    ; pt_test_crash=<0..3> (ini only, playtest builds; 64_playtest.asm pt_test_crash)
-    push    esi
-    mov     edi, k_pt_test_crash
-.cp:mov     al, [edi]
-    test    al, al
-    jz      .kp
-    cmp     al, [esi]
-    jne     .nop
-    inc     esi
-    inc     edi
-    jmp     .cp
-.kp:cmp     byte [esi], '='
-    jne     .nop
-    movzx   eax, byte [esi + 1]
-    sub     eax, '0'
-    cmp     eax, 3
-    ja      .nop
-    mov     [g_pt_test_crash], eax
-.nop:pop    esi
-%endif
     ; dyn_test=<0/1> (ini only)
     push    esi
     mov     edi, k_dyn_test
