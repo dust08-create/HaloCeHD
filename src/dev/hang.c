@@ -164,12 +164,13 @@ static void hg_arm(void)
  * Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini. */
 /* #698: which bus masters were live when this image started (the quick reboot resets neither the NIC nor the APU): NIC receiver / transmitter control and busy
  * (0xFEF00094 / 98 / 84 / 88) and the APU SECTL (0xFE802000), read once at hg_boot, plain loads. dw_fire copies them into the crash record (report line "bm nic_rx="). */
-u32 hg_bm[5];
+u32 hg_bm[7];   /* [5] = APU PIO FIFO free count (0xFE820010), [6] = APU front-end status (0xFE801000), #718 probe P1 */
 void hg_boot(const u32 *bc, const char *tag, u32 reset)
 {
     if (hg_booted) return;
     {   volatile u32 *n = (volatile u32 *)0xFEF00000u;
-        hg_bm[0] = n[0x94 / 4]; hg_bm[1] = n[0x98 / 4]; hg_bm[2] = n[0x84 / 4]; hg_bm[3] = n[0x88 / 4]; hg_bm[4] = *(volatile u32 *)0xFE802000u; }
+        hg_bm[0] = n[0x94 / 4]; hg_bm[1] = n[0x98 / 4]; hg_bm[2] = n[0x84 / 4]; hg_bm[3] = n[0x88 / 4]; hg_bm[4] = *(volatile u32 *)0xFE802000u;
+        hg_bm[5] = *(volatile u32 *)0xFE820010u; hg_bm[6] = *(volatile u32 *)0xFE801000u; }
     __asm__ volatile("xorl %%eax, %%eax\n\tmovl %%eax, %%dr7" ::: "eax", "memory");   /* #705: a dwi_cmd 6 watchpoint (DR7) survives a quick reboot; off at the first dev code of the boot, before any #DB can reach the stock gate */
     hg_bcp = bc;
     hg_booted = 1; hg_reset = reset; bg_tag = tag; bg_t0 = bg_tick();
