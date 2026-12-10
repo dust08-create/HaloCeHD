@@ -228,7 +228,6 @@ void dw_tick(void)
     if (!dw_base) return;
     w = (u32 *)dw_base;
     dw_dump_tick();                                   /* S4 (#673): the first-Present stamp and the deferred dump job */
-    dw_notice_tick();                                 /* S5 (#674): the crash notice, once the relaunched game is up */
     if (hg_beat >= DW_HEALTHY_PRES && w[DW_C_STREAK / 4u]) w[DW_C_STREAK / 4u] = 0;   /* a boot that got this far is healthy: the quick reboot is allowed again */
 #ifdef TELEM
     d = dw_drill;

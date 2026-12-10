@@ -31,6 +31,7 @@ call crash->filesystem:fx_ldp	crash calls filesystem's undeclared fx_ldp (grandf
 call crash->filesystem:fx_log_write	crash calls filesystem's undeclared fx_log_write (grandfathered, #113)
 call crash->filesystem:fx_rd	crash calls filesystem's undeclared fx_rd (grandfathered, #113)
 call crash->playtest:pt_boot	crash calls playtest's undeclared pt_boot (grandfathered, #113)
+call crash->playtest:pt_crash_write	crash calls playtest's undeclared pt_crash_write (grandfathered, #113)
 call culler->build:fbits	culler calls build's undeclared fbits (grandfathered, #113)
 call culler->dev:t0d_chunk	culler calls dev's undeclared t0d_chunk (grandfathered, #113)
 call culler->dev:t0d_frame	culler calls dev's undeclared t0d_frame (grandfathered, #113)

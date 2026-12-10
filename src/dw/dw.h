@@ -290,8 +290,6 @@ void dw_unhook(void);                                     /* before any quick re
 void dw_detect_arm(void);                                 /* dw_boot: the KeBugCheckEx / KeBugCheck patch (armed from boot) */
 void dw_report(void);                                     /* fx_ini_load, right after the ini: the previous boot's sealed record -> D:\crashes\<id>\report.txt */
 void dw_tick(void);                                       /* every governed frame: the streak reset and the drills */
-void dw_notice_arm(const char *id, u32 cause);            /* S5 (#674, dw_screen.c): dw_report: the crash notice text for the playtest overlay (id 0 = no report); dw_notice_tick starts it */
-void dw_notice_tick(void);                                /* dw_tick */
 void dw_snap_tick(u32 frame_us);                          /* S12 (#681, dw_snap.c): every governed frame, from dw_frame */
 void dw_snap_cs(const void *base, u32 size);              /* asm dw_cs_hook (cdecl): core_save_file's base and size; sets dw_snap_sw = 1 when the D: write is to be skipped */
 extern u32 dw_snap_sw, dwsn_period;                       /* dwsn_period: ini snap= seconds between snapshots (0 = off), also a poke */

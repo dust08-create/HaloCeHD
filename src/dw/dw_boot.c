@@ -219,7 +219,6 @@ void dw_report(void)
     } else if (++w[DW_C_TRIES / 4u] < DW_TRIES_MAX) { w[DW_C_STATE / 4u] = DW_RS_PENDING; w[DW_C_RESULT / 4u] = DW_RR_RETRY; }
     else { w[DW_C_RFAIL / 4u]++; w[DW_C_STATE / 4u] = DW_RS_DONE; w[DW_C_RESULT / 4u] = DW_RR_GAVE_UP; }
     w[DW_C_RESULT_MS / 4u] = *(volatile u32 *)kx_export(156) - t0;
-    dw_notice_arm(ok ? id : 0, r->cause);                                                        /* #674 S5: "crashed, recovered, ID" in the overlay once the game is up (a retry boot: "no report") */
 }
 #pragma GCC pop_options
 #endif
