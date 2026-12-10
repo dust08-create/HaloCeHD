@@ -4,7 +4,7 @@
  *
  *   dv_mem  live bytes of dev / playtest memory, as the kernel rounds them: a pool block of one page or more and every contiguous block
  *           whole pages, a smaller pool block to 16 bytes; the GUARD canary padding of every fr_* allocation (dev or not) and the
- *           reserved fixed-address blocks (the dw arena, #670) are counted too.
+ *           reserved crash pages (telem's KBC page, pt_crash.c's record page) are counted too.
  *   dv_img  the dev image's extra bytes over the release image = CAVE_SIZE - CAVE_SIZE_REL, stored once by 10_core_hooks.asm (the value m64_boot
  *           already receives).
  *
@@ -173,7 +173,7 @@ void WS_STDCALL dv_contig_free(u32 va, u32 n)                       /* n = the s
     dv_book(-(s32)DV_PG(n));
 }
 #endif
-/* a page at a fixed physical address (the retired KBC / hang record pages used it, the dw arena below does too; #671), through the kernel export (never the slot, so
+/* the crash record page (telem.c tl_kbc_arm, pt_crash.c pc_page_arm): one page at a fixed physical address, through the kernel export (never the slot, so
  * mem64's ledger does not see it; mem64 hands the wall chunk back around it, m64_kbc). Cached RW, 4 KB aligned. 0 = the kernel refused. */
 u32 WS_STDCALL dv_fixed_alloc(u32 n, u32 phys)                      /* the same for n bytes (a multiple of 4 KB): the dw arena (#670), 4 MB at 76 MB */
 {

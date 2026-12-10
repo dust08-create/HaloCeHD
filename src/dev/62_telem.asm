@@ -20,6 +20,8 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     pushad
     call    dev_boot
     mov     dword [OCC_telem_kexec_addr], telem_kexec   ; relaunch from a crash / the DPC
+    mov dword [OCC_telem_kbc_entry + 0], kbc_entry_ex   ; b40d: only addresses at boot; tl_kbc_tick arms at Present 600 (#261: every telem-set build)
+    mov dword [OCC_telem_kbc_entry + 4], kbc_entry
 %ifdef FLIGHTREC
 %ifdef GUARD
     mov dword [OCC_fr_asm_guards], fr_asm_guards
@@ -1078,6 +1080,31 @@ rt74_arm:   times 255 dd 0                    ; (rt74_blk + 4 = the arm word)
     FR_GUARD_END rt74_blk
 %endif
 
+; KeBugCheckEx / KeBugCheck entries (#261: assembled in every telem-set build; the fr_timer_dpc below stays FLIGHTREC) (6-byte push / ret patch at the export, telem_kbc_boot). [esp] = the caller's return
+; address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
+kbc_entry_ex:
+    pushfd
+    cli
+    pushad
+    push    dword [esp + 32]                  ; EFLAGS
+    push    0                                 ; KeBugCheckEx
+    lea     eax, [esp + 8 + 36]
+    push    eax
+    call    OCC_telem_kbc
+    jmp     kbc_reset
+kbc_entry:
+    pushfd
+    cli
+    pushad
+    push    dword [esp + 32]
+    push    1                                 ; KeBugCheck
+    lea     eax, [esp + 8 + 36]
+    push    eax
+    call    OCC_telem_kbc
+kbc_reset:
+    cli
+    wbinvd                                    ; the record page (cached) reaches DRAM
+    jmp     smc_reset_polled                  ; SMC reset by polled SMBus, 0xCF9 only as the last resort
 
 %ifdef FLIGHTREC
 ; KDPC DeferredRoutine stdcall(dpc, context, arg1, arg2). Private save area: the

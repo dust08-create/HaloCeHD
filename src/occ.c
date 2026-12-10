@@ -389,9 +389,6 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module; before fr.c, which reads its allocation table) */
 #include "dw/dw_trace.c"                    /* #670 (#659 S1): the dw arena's trace rings (dev / playtest only; before fr.c, whose fr_enter / fr_exit feed the scope ring) */
 #include "dw/dw_arena.c"                    /* #670: the fixed 4 MB arena, its control block and the boot cost meter */
-#include "dw/dw_detect.c"                   /* #671 (#659 S2): the detectors armed from boot (KeBugCheck patch, exception, fatal HalReturnToFirmware, hang) */
-#include "dw/dw_fire.c"                     /* #671: the one fatal path: sealed record, quick reboot / SMC reset; the drills */
-#include "dw/dw_boot.c"                     /* #671: the next boot's report, crash ids, the rotated D:\crashes folders */
 #endif
 #if defined(FLIGHTREC)
 #include "dev/fr.c"                         /* telem-only flight recorder, after subsystem statics */

@@ -138,11 +138,6 @@ crash_filter:
     mov     ebp, [ebx + 4]                ; context
     mov     [g_cr_rec], esi
     mov     [g_cr_ctx], ebp
-%ifdef HANGG
-    push    ebx                           ; #671: the one fatal path. EXCEPTION_POINTERS in; dw_exc records, then reboots and never returns. It returns (0) only when dw is not armed
-    call    OCC_dw_exc                    ; (ini dw=0 / arena refused): the old log below is then the fallback. cdecl: ebx esi edi ebp survive
-    add     esp, 4
-%endif
     mov     eax, [esi + 0x0C]
     mov     ecx, [OCC_fx_busy]
     test    ecx, ecx                      ; a fault inside one of our file calls: the volume lock may be held, so the log
