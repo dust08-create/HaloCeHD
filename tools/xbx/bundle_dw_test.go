@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unsafe"
 )
 
 // mkInput builds an input.bin the way dw_input.c does (header words, map name, stream, trail).
@@ -177,6 +178,48 @@ func TestSnapPayload(t *testing.T) {
 	}
 	if _, err := SnapPayload(b[:100]); err == nil {
 		t.Error("a short file was accepted")
+	}
+}
+
+// v2 (S17 C): payload first, the header page last; the second hash covers boot, map, build tag and crash link.
+func TestSnapPayloadV2(t *testing.T) {
+	b := make([]byte, snHdr+snSize)
+	for i := 0; i < snSize; i += 4096 {
+		b[i] = byte(i>>12) | 1 // a state word 0 that is not the magic
+	}
+	var w [28]uint32
+	w[0], w[1], w[2], w[3], w[4], w[5] = snMagic, 2, snDone, 9, snSize, snPayloadHash(b[:snSize])
+	w[7] = snHash(0x5A17C0DE, w[:7])
+	w[8] = 5                                  // boot seq
+	copy((*[32]byte)(unsafe.Pointer(&w[10]))[:], "levels\\b30\\b30") // map
+	copy((*[16]byte)(unsafe.Pointer(&w[18]))[:], "g4e5apta")        // tag
+	w[27] = snHash(0x7A9E5EED, w[8:27])
+	for i, v := range w {
+		binary.LittleEndian.PutUint32(b[snSize+i*4:], v)
+	}
+	p, err := SnapPayload(b)
+	if err != nil || len(p) != snSize || p[0] != b[0] {
+		t.Fatalf("good v2 snapshot refused: %v", err)
+	}
+	bad := append([]byte(nil), b...)
+	bad[snSize+10*4] ^= 1 // the map name: the v2 hash breaks
+	if _, err := SnapPayload(bad); err == nil {
+		t.Error("a v2 header with a changed map name was accepted")
+	}
+	bad = append([]byte(nil), b...)
+	bad[7000] ^= 1
+	if _, err := SnapPayload(bad); err == nil {
+		t.Error("v2 payload corruption accepted")
+	}
+	// the crash link set by the bundle writer: id, fires, the second hash redone
+	copy((*[16]byte)(unsafe.Pointer(&w[22]))[:], "C0007-1a2b")
+	w[26] = 7
+	w[27] = snHash(0x7A9E5EED, w[8:27])
+	for i, v := range w {
+		binary.LittleEndian.PutUint32(b[snSize+i*4:], v)
+	}
+	if _, err := SnapPayload(b); err != nil {
+		t.Errorf("a v2 snapshot with a crash link is refused: %v", err)
 	}
 }
 

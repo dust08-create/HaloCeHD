@@ -139,7 +139,28 @@
 #define DW_C_HOLD_DUMP  0x360u           /* S9 (#678): 1 = `xbx recover dump` asked for a complete dump: the next boot runs this crash's dump in early mode whatever ini dwdump= says (cleared by dw_dump_arm) */
 #define DW_C_HOLD_RES   0x364u           /* S9: how the last hold ended (DW_H_*), kept across the relaunch */
 #define DW_C_HOLD_MS    0x368u           /* S9: ms the last hold lasted */
-#define DW_HASH_PAGES   32768u          /* the table covers 128 MB */
+#define DW_C_RS_FIRE    0x340u           /* S17 C (#716): DW_C_FIRES of the crash the last resume was taken from (0 = none yet): one resume per crash */
+#define DW_C_RS_BOOT    0x344u           /* DW_C_BOOTSEQ of that resume boot */
+#define DW_C_RS_T0      0x348u           /* KeTickCount when that boot committed to the resume (the 120 s of stable play are counted from here) */
+#define DW_C_RS_STABLE  0x34Cu           /* 1 = that boot ran 120 s of stable play (recovered): a later crash may be resumed again; 0 = a crash before that boots normally */
+#define DW_C_RS_LAST    0x350u           /* the last pick's DW_RSR_* reason (0 = a resume was picked) */
+#define DW_C_RS_COUNT   0x354u           /* resumes committed since the arena was created */
+#define DW_RSR_OK       0u               /* the boot-time pick (dw_snap.c dw_rs_pick): a snapshot of the last crash is verified, resume from it; else a reason for a normal boot: */
+#define DW_RSR_ARENA    1u               /* no arena */
+#define DW_RSR_NOCRASH  2u               /* the last boot did not crash (no fire, or it was not the boot right before this one) */
+#define DW_RSR_USED     3u               /* this crash was already resumed from (one resume per crash) */
+#define DW_RSR_RAPID    4u               /* the crash happened in a resumed boot that had not yet run 120 s of stable play */
+#define DW_RSR_NOZ      5u               /* Z: not usable */
+#define DW_RSR_MEM      6u               /* no memory for the read buffer */
+#define DW_RSR_NOSNAP   7u               /* no finished snapshot that belongs to this crash (slots, then the bundle) */
+#define DW_RSR_VER      8u               /* only a v1 snapshot (no map, tag or crash link) */
+#define DW_RSR_TAG      9u               /* the snapshot is from another build */
+#define DW_RSR_LINK     10u              /* the bundle's crash link does not name this crash */
+#define DW_RSR_MAP      11u              /* the map file is not on D: */
+#define DW_RSR_SIZE     12u              /* the file size is not SN_FILE */
+#define DW_RSR_READ     13u              /* a payload read failed */
+#define DW_RSR_CRC      14u              /* the payload checksum differs from the header's */
+#define DW_HASH_PAGES   32768u           /* the table covers 128 MB */
 #define DW_STASH_PAGES  1024u            /* the stash covers the first 4 MB (kernel, image, page tables: what the quick reboot destroys, #668 probe 2) */
 #define DW_STASH_MAX    783u             /* pages the stash area holds */
 #define DW_STASH_MAGIC  0x48534D44u      /* 'D' 'M' 'S' 'H' */

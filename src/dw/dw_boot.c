@@ -134,9 +134,10 @@ static u8 *dw_text(u8 *d, u8 *e, const struct dw_rec *r, const char *id, const u
     d = dw_ph(d, " ints=", r->hg[5]); d = dw_ph(d, " fired=", r->hg[6]); d = dw_ph(d, " mode=", r->hg[7]); d = dw_ph(d, " stage=", r->hg[8]); d = dw_ph(d, " seq=", r->hg[9]);
     d = dw_ph(d, " halo=", r->hg[11]); d = dw_ph(d, " kern=", r->hg[12]); d = dw_ph(d, " exc_n=", r->hg[13]);
     if (hg_ifell) { d = dw_ph(d, "\nini_suspect=1 old_crc=", hg_ifell); d = dw_ph(d, " stable_crc=", hg_iok); d = dw_ps(d, " action=default ini (the old one is ini.txt here; the guard did not strike the image)"); }   /* #635 */
-    if (r->presents == 0 || (r->pc.flags & 4u)) {                                                  /* #698: a crash before the first Present: the bus masters live at hg_boot, the DSOUND pool canary */
+    d = dw_ph(d, "\nbm nic_rx=", r->bm[0]); d = dw_ph(d, " rx_busy=", r->bm[1]); d = dw_ph(d, " nic_tx=", r->bm[2]); d = dw_ph(d, " tx_busy=", r->bm[3]); d = dw_ph(d, " apu_sectl=", r->bm[4]);   /* #718: every report (the boot's start state, also of a crash after the first Present) */
+    d = dw_ph(d, "\nbm2 fifo_free_boot=", r->bm[5]); d = dw_ph(d, " fe_stat_boot=", r->bm[6]); d = dw_ph(d, " fifo_free_fire=", r->bmf[0]); d = dw_ph(d, " fe_stat_fire=", r->bmf[1]);
+    if (r->presents == 0 || (r->pc.flags & 4u)) {                                                  /* #698: a crash before the first Present: the DSOUND pool canary */
         const struct dwp_res *c = &r->pc;
-        d = dw_ph(d, "\nbm nic_rx=", r->bm[0]); d = dw_ph(d, " rx_busy=", r->bm[1]); d = dw_ph(d, " nic_tx=", r->bm[2]); d = dw_ph(d, " tx_busy=", r->bm[3]); d = dw_ph(d, " apu_sectl=", r->bm[4]);
         d = dw_ph(d, "\npool flags=", c->flags); d = dw_ph(d, " calls=", c->calls); d = dw_ph(d, " obj=", c->obj); d = dw_ph(d, " h4=", c->head[0]); d = dw_ph(d, " hC=", c->head[1]);
         d = dw_ph(d, " h18=", c->head[2]); d = dw_ph(d, " pgfree=", c->pgfree); d = dw_ph(d, " zallocs=", c->nz);
         d = dw_ps(d, " (flags: 1 hook ran, 2 pool found, 4 dirty, 8 bad list pointer, 16 list full, 32 object unreadable, 64 no allocation holds the list heads)");
