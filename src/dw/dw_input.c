@@ -103,99 +103,6 @@ static void dwi_mv(u8 *d, const u8 *s, u32 n)              /* memmove, forward o
     __asm__ volatile("cld; rep movsb" : "+D"(d), "+S"(s), "+c"(n) :: "memory", "cc");
 }
 
-/* ---- #705 dev probes (TELEM / PLAYTEST only, owner D-arch-222: ONE bounded probe) ----
- * 1. The cost of the hooks: rdtsc cycles per call of dwi_pad / dwi_dt / dwi_ticks / dwi_frame, split idle (no log recording) and recording. dwi_cy[hook][state] = {sum cycles, calls, max cycles}.
- * 2. The RNG write log: dwi_cmd 6 installs a debug-register write watchpoint (DR0 = the gameplay seed 0x2E3648, 4 B) and an IDT[1] gate (asm dwi_dbg). The game's LCG is INLINED at 72 sites,
- *    so a call-site hook is out; the CPU traps after every store to the seed instead, and the handler logs the EIP after the store (the site). From the next log segment (dwi_mark) the record
- *    mode keeps one u32 per hit and the frame starts; at the replay start the compare mode checks every hit against the record in place (no second buffer) and keeps the first 8 mismatches in dwi_rp_r.
- *    dwi_cmd 7 removes it. dwi_rp_r: 0 installed, 1 record hits, 2 record frames, 3 record overflow, 4 replay hits, 5 replay frames, 6 mismatches, 7 DR7 readback, 8 gate old, 9 buffer VA,
- *    10 frame table overflow, 16.. 8 x {frame, k (hit index in the frame), expected EIP (0 = none left, 0xFFFFFFF0 = the frame's hit count differs: k = hits in the replay frame, word 4 = the recorded count), got EIP, seed now, tick}. */
-u32 dwi_cy[4][2][3], dwi_rp_r[64];
-#define DWI_RP_CAP 0x40000u
-#define DWI_RP_FR  2048u
-static u32 *dwi_rp_buf, dwi_rp_st[DWI_RP_FR + 1u], dwi_rp_mode, dwi_rp_n, dwi_rp_f, dwi_rp_c, dwi_rp_nf, dwi_rp_gate, dwi_rp_old;
-static u32 dwi_tick(void);
-u32 dwi_rp_stk[8][12];                                     /* the 12 stack words at the interrupted ESP of each recorded mismatch (the return addresses name the caller of the site) */
-static void dwi_rp_miss(u32 k, u32 ex, u32 got, const u32 *sp)
-{
-    u32 i = dwi_rp_r[6]++;
-    if (i < 8u) {
-        u32 *e = &dwi_rp_r[16u + i * 6u], j;
-        e[0] = dwi_rp_f; e[1] = k; e[2] = ex; e[3] = got; e[4] = *(const u32 *)0x2E3648u; e[5] = dwi_tick();
-        for (j = 0; j < 12u; j++) dwi_rp_stk[i][j] = sp ? sp[j] : 0u;
-    }
-}
-void __attribute__((used)) dwi_rp_hit(u32 eip, const u32 *sp)   /* from asm dwi_dbg, interrupts off, on the stack of whatever wrote the seed (sp = its ESP) */
-{
-    if (dwi_rp_mode == 1u) {
-        dwi_rp_r[1]++;
-        if (dwi_rp_n < DWI_RP_CAP) dwi_rp_buf[dwi_rp_n++] = eip; else dwi_rp_r[3]++;
-    } else if (dwi_rp_mode == 2u) {
-        u32 c = dwi_rp_c, end = dwi_rp_st[dwi_rp_f + 1u];
-        dwi_rp_r[4]++;
-        if (c < end) { if (dwi_rp_buf[c] != eip) dwi_rp_miss(c - dwi_rp_st[dwi_rp_f], dwi_rp_buf[c], eip, sp); }
-        else dwi_rp_miss(c - dwi_rp_st[dwi_rp_f], 0u, eip, sp);
-        dwi_rp_c = c + 1u;
-    }
-}
-__asm__(".text\n.globl dwi_dbg\ndwi_dbg:\n"
-        "    pushl %eax\n    movl %dr6, %eax\n    testb $1, %al\n    jz 9f\n"
-        "    xorl %eax, %eax\n    movl %eax, %dr6\n"
-        "    pushl %ecx\n    pushl %edx\n    movl 12(%esp), %eax\n    leal 24(%esp), %edx\n    pushl %edx\n    pushl %eax\n    cld\n    call dwi_rp_hit\n    addl $8, %esp\n"
-        "    popl %edx\n    popl %ecx\n    popl %eax\n    iret\n"
-        "9:  popl %eax\n    jmp *dwi_rp_old\n");
-extern u8 dwi_dbg[];
-static u8 *dwi_rp_idt1(void) { struct { u16 lim; u32 base; } __attribute__((packed)) r; __asm__ volatile("sidt %0" : "=m"(r)); return r.base ? (u8 *)r.base + 8u : 0; }
-static void dwi_rp_set(u8 *e, u32 h)
-{
-    u32 fl;
-    __asm__ volatile("pushfl\n\tpopl %0\n\tcli" : "=r"(fl) :: "memory");
-    *(u16 *)e = (u16)h; *(u16 *)(e + 6) = (u16)(h >> 16);
-    __asm__ volatile("pushl %0\n\tpopfl" :: "r"(fl) : "memory", "cc");
-}
-static void dwi_rp_dr7(u32 v) { __asm__ volatile("movl %0, %%dr0\n\tmovl %1, %%dr7" :: "r"(0x2E3648u), "r"(v) : "memory"); }
-static u32 dwi_rp_install(void)                            /* 0 = ok */
-{
-    u8 *e; u32 old;
-    if (dwi_rp_gate) return 0;
-    if (!dwi_rp_buf) { u32 a = dv_contig_alloc(DWI_RP_CAP * 4u, 0, 0x7FFFFFFFu, 0x1000, 4); if (!a) return 1; dwi_rp_buf = (u32 *)a; dwi_rp_r[9] = a; }
-    if (!(e = dwi_rp_idt1())) return 2;
-    old = (u32)*(const u16 *)e | ((u32)*(const u16 *)(e + 6) << 16);
-    if (old < 0x80010000u || old >= 0x80200000u || (*(const u32 *)(e + 4) & 0x9F00u) != 0x8E00u) return 3;   /* not the kernel's present 32-bit interrupt gate */
-    dwi_rp_old = old; dwi_rp_r[8] = old; dwi_rp_mode = 0;
-    dwi_rp_set(e, (u32)dwi_dbg);
-    dwi_rp_gate = 1;
-    dwi_rp_dr7(0xD0001u);                                   /* L0, RW0 = write, LEN0 = 4 bytes */
-    { u32 v; __asm__ volatile("movl %%dr7, %0" : "=r"(v)); dwi_rp_r[7] = v; }
-    dwi_rp_r[0] = 1u;
-    return 0;
-}
-static void dwi_rp_remove(void)
-{
-    u8 *e = dwi_rp_idt1();
-    dwi_rp_dr7(0); dwi_rp_mode = 0;
-    if (dwi_rp_gate && e) dwi_rp_set(e, dwi_rp_old);
-    dwi_rp_gate = 0; dwi_rp_r[0] = 0;
-}
-static void dwi_rp_frame(void)                             /* end of a governed frame, record or replay */
-{
-    if (dwi_rp_mode == 1u) {
-        if (dwi_rp_f < DWI_RP_FR) { dwi_rp_f++; dwi_rp_st[dwi_rp_f] = dwi_rp_n; } else dwi_rp_r[10]++;
-        dwi_rp_nf = dwi_rp_f; dwi_rp_r[2] = dwi_rp_f;
-    } else if (dwi_rp_mode == 2u) {
-        u32 end = dwi_rp_st[dwi_rp_f + 1u];
-        if (dwi_rp_c != end) dwi_rp_miss(dwi_rp_c - dwi_rp_st[dwi_rp_f], 0xFFFFFFF0u, end - dwi_rp_st[dwi_rp_f], 0);
-        dwi_rp_c = end; dwi_rp_f++; dwi_rp_r[5] = dwi_rp_f;
-        if (dwi_rp_f >= dwi_rp_nf) dwi_rp_mode = 3u;
-    }
-}
-static void dwi_rp_segment(void) { if (dwi_rp_gate) { dwi_rp_n = 0; dwi_rp_f = 0; dwi_rp_nf = 0; dwi_rp_st[0] = 0; dwi_rp_r[1] = dwi_rp_r[3] = dwi_rp_r[10] = 0; dwi_rp_mode = 1u; } }
-static void dwi_rp_play(void) { u32 i; for (i = 16u; i < 64u; i++) dwi_rp_r[i] = 0; if (dwi_rp_gate && dwi_rp_nf) { dwi_rp_c = dwi_rp_st[0]; dwi_rp_f = 0; dwi_rp_r[4] = dwi_rp_r[5] = dwi_rp_r[6] = 0; dwi_rp_mode = 2u; } else dwi_rp_mode = 0; }
-static inline void dwi_acc(u32 h, u32 s, u32 cy)
-{
-    u32 *a = dwi_cy[h][s]; a[0] += cy; a[1]++; if (cy > a[2]) a[2] = cy;
-}
-
 /* ---- the log in the arena ---- */
 static u32 dwi_owed(void)                                  /* a crash this log belongs to has a report and no bundle yet */
 {
@@ -243,7 +150,6 @@ void dwi_mark(u32 seq)
     for (k = 0; k < 18u; k++) dwi_rpad[k] = 0;
     dwi_rdt = 0; dwi_nexttr = 0; dwi_chas = 0; dwi_cdt_set = 0; dwi_cticks = DWI_NONE; dwi_nfr = 0;
     dwi_rec = 1;
-    dwi_rp_segment();
 }
 
 /* ---- the recorder: one record per Present ---- */
@@ -308,33 +214,20 @@ static void dwi_play_start(void)
     dwi_r[2] = 0; dwi_r[7] = DWI_NONE; dwi_r[8] = dwi_r[9] = 0; dwi_r[10] = dwi_tick(); dwi_r[13] = 0; dwi_r[14] = dwi_r[15] = 2u;
     if (dwi_opt & 1u) { *(volatile u32 *)0x2E3648u = dwi_ss0; *(volatile u32 *)0x2E364Cu = dwi_ss1; }
     dwi_mode = DWI_M_PLAY; dwi_r[0] = dwi_mode;
-    dwi_rp_play();
     if (!dwi_dec()) { dwi_mode = DWI_M_DONE; dwi_r[0] = dwi_mode; }
 }
-static void dwi_dt_(void)
+void dwi_dt(void)                                          /* asm dw_thr_hook: right after the frame throttle measured the frame dt */
 {
     if (dwi_mode == DWI_M_PLAY) { if ((dwi_opt & 2u) && dwi_pdt) *(volatile u32 *)0x2E3680u = dwi_pdt; return; }
     if (dwi_rec && !dwi_cdt_set) { dwi_cdt = *(const u32 *)0x2E3680u; dwi_cdt_set = 1; }
 }
-void dwi_dt(void)                                          /* asm dw_thr_hook: right after the frame throttle measured the frame dt */
-{
-    u32 s = dwi_rec != 0, t = rdtsc32();
-    dwi_dt_();
-    dwi_acc(1u, s, rdtsc32() - t);
-}
-static u32 dwi_ticks_(u32 want)
+u32 dwi_ticks(u32 want)                                    /* asm dw_tk_hook */
 {
     if (dwi_mode == DWI_M_PLAY && dwi_pticks != DWI_NONE) return dwi_pticks;
     if (dwi_rec && dwi_mode != DWI_M_PLAY) dwi_cticks = (s32)want <= 0 ? 0u : want > 255u ? 255u : want;   /* stock tests the count with a signed jle: a negative one runs no tick; the record holds 0..255 */
     return want;
 }
-u32 dwi_ticks(u32 want)                                    /* asm dw_tk_hook */
-{
-    u32 s = dwi_rec != 0, t = rdtsc32(), r = dwi_ticks_(want);
-    dwi_acc(2u, s, rdtsc32() - t);
-    return r;
-}
-static void dwi_pad_(u8 *st, u32 port)
+void dwi_pad(u8 *st, u32 port)
 {
     u32 k;
     if (port) return;
@@ -350,13 +243,6 @@ static void dwi_pad_(u8 *st, u32 port)
     if (!dwi_rec) return;
     for (k = 0; k < 18u; k++) dwi_cpad[k] = st[4u + k];     /* the last read of the frame wins */
     dwi_chas = 1;
-}
-
-void dwi_pad(u8 *st, u32 port)
-{
-    u32 s = dwi_rec != 0, t = rdtsc32();
-    dwi_pad_(st, port);
-    if (!port) dwi_acc(0u, s, rdtsc32() - t);
 }
 
 /* ---- the next-boot bundle (D:\crashes\<id>\input.bin + snap.bin) ---- */
@@ -508,18 +394,15 @@ static void dwi_stop(void)
     if (dwi_mode == DWI_M_ARMP || dwi_mode == DWI_M_PLAY || dwi_mode == DWI_M_DONE) { if (dw_base) dwi_log_reset(); }   /* the game jumped: the old log cannot continue */
     dwi_mode = DWI_M_IDLE; dwi_r[0] = 0;
 }
-static void dwi_frame_(void)
+void dwi_frame(void)
 {
     u32 tick, s0, ph;
     dwi_pres++;
     if (dwi_cmd) {
         u32 c = dwi_cmd; dwi_cmd = 0;
         if (c == 3u) dwi_stop();
-        else if (c == 6u) dwi_rp_r[11] = dwi_rp_install();       /* #705 probe: 0 = installed, else 1 no buffer, 2 no IDT, 3 gate not the kernel's */
-        else if (c == 7u) dwi_rp_remove();
         else if (c == 2u || c == 5u) {
             u32 e;
-            if (dwi_rp_mode == 1u) dwi_rp_mode = 3u;               /* the record is frozen: the replay compares against it */
             if (dwi_mode == DWI_M_PLAY) dwi_mode = DWI_M_IDLE;
             if (c == 2u) e = dwi_arm_arena(); else { hg_hold++; e = dwi_load(); hg_hold--; }
             dwi_r[15] = e ? 0xE000u + e : 2u;
@@ -542,7 +425,6 @@ static void dwi_frame_(void)
             dwi_ti++;
         }
         dwi_pfr++; dwi_r[2] = dwi_pfr; dwi_r[13] = tick;
-        dwi_rp_frame();
         if (!dwi_dec()) {                                                       /* this was the last logged frame: the crash frame */
             dwi_r[14] = (s0 == dwi_send_s0); dwi_r[15] = (ph == dwi_send_ph) && tick == dwi_send_tick;
             dwi_mode = DWI_M_DONE; dwi_r[0] = dwi_mode;
@@ -553,14 +435,6 @@ static void dwi_frame_(void)
     tick = dwi_tick(); s0 = *(const u32 *)0x2E3648u; ph = dwi_poshash();
     dwi_rec_frame(tick, s0, ph);
     dwi_chas = 0; dwi_cdt_set = 0; dwi_cticks = DWI_NONE; dwi_r[1] = dwi_nfr;
-    dwi_rp_frame();
-}
-void dwi_frame(void)
-{
-    u32 s = dwi_rec != 0, t;
-    t = rdtsc32();
-    dwi_frame_();
-    dwi_acc(3u, s, rdtsc32() - t);
 }
 #pragma GCC pop_options
 #endif
