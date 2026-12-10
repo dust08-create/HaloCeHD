@@ -125,7 +125,7 @@ booting a broken dev.xbe.
      and looped too, #663). good.xbe changes only through an explicit 'xbx good set'. good.xbe must
      already exist and differ from the new image, or the deploy is refused (--force: go on without).
   3. put: the image as test.xbe and the --ini as halo_hd.ini, those that differ, go up as ONE bundle
-     (resumable). The old ini is first copied to halo_hd.ini.old. The console checks each file's crc
+     (resumable). The old ini is first copied to h720dev/boot/halo_hd.ini.old. The console checks each file's crc
      before it renames it into place: a corrupt upload is refused and nothing changes.
   4. launch test.xbe (the console's launch op: needs a dev build that has it, named "launch" in
      'xbx link hello').
@@ -321,10 +321,10 @@ func (c *Ctx) runDeploy(s *Session, img *deployImage, iniF *PutFile, hold time.D
 	if iniF != nil && !iniSame {
 		files = append(files, *iniF)
 		if iniThere {
-			if _, _, err := s.Copy(iniF.Remote, iniF.Remote+".old", dl()); err != nil {
-				return failed(err, "keeping the old ini as halo_hd.ini.old")
+			if _, _, err := s.Copy(iniF.Remote, devRoot+"/boot/halo_hd.ini.old", dl()); err != nil {
+				return failed(err, "keeping the old ini as h720dev/boot/halo_hd.ini.old")
 			}
-			say("the old ini is kept as halo_hd.ini.old")
+			say("the old ini is kept as h720dev/boot/halo_hd.ini.old")
 		}
 	}
 	if len(files) > 0 {

@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/gov.c",
-              "line": 1172,
+              "line": 1175,
               "text": "gov_allow &= ~((1u << GL_SPEC) | (1u << GL_OCC) | GBIT(GL_SEAM));   /* / governor M0: reserved slots, never allowed (level forced 0 below) */"
             }
           ],
@@ -48,7 +48,7 @@
           "citations": [
             {
               "file": "src/gov.c",
-              "line": 1201,
+              "line": 1204,
               "text": "if (gf_frame(frame_us, cpu_us, gpu_us, target_us)) return;           /* the fast lane (a plan being judged: the window waits) */"
             }
           ],
@@ -94,12 +94,12 @@
         },
         {
           "file": "src/gov.c",
-          "line": 1172,
+          "line": 1175,
           "text": "gov_allow &= ~((1u << GL_SPEC) | (1u << GL_OCC) | GBIT(GL_SEAM));   /* / governor M0: reserved slots, never allowed (level forced 0 below) */"
         },
         {
           "file": "src/gov.c",
-          "line": 1201,
+          "line": 1204,
           "text": "if (gf_frame(frame_us, cpu_us, gpu_us, target_us)) return;           /* the fast lane (a plan being judged: the window waits) */"
         }
       ]

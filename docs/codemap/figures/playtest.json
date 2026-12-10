@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/playtest/playtest.c",
-              "line": 26,
+              "line": 22,
               "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)",
               "symbol": "pt_frame"
             }
@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/playtest/playtest.c",
-              "line": 94,
+              "line": 87,
               "text": "u32 pt_state_fmt(char *buf, u32 max, pt_valid_fn valid)",
               "symbol": "pt_state_fmt"
             }
@@ -78,7 +78,7 @@
       "citations": [
         {
           "file": "src/playtest/playtest.c",
-          "line": 26,
+          "line": 22,
           "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)",
           "symbol": "pt_frame"
         },
@@ -90,7 +90,7 @@
         },
         {
           "file": "src/playtest/playtest.c",
-          "line": 94,
+          "line": 87,
           "text": "u32 pt_state_fmt(char *buf, u32 max, pt_valid_fn valid)",
           "symbol": "pt_state_fmt"
         },
@@ -110,7 +110,7 @@
           "citations": [
             {
               "file": "src/playtest/playtest.c",
-              "line": 26,
+              "line": 22,
               "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)",
               "symbol": "pt_frame"
             }
@@ -123,7 +123,7 @@
           "citations": [
             {
               "file": "src/playtest/playtest.c",
-              "line": 26,
+              "line": 22,
               "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)",
               "symbol": "pt_frame"
             }
@@ -137,13 +137,13 @@
       "citations": [
         {
           "file": "src/playtest/playtest.c",
-          "line": 26,
+          "line": 22,
           "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)",
           "symbol": "pt_frame"
         },
         {
           "file": "src/playtest/playtest.c",
-          "line": 26,
+          "line": 22,
           "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)",
           "symbol": "pt_frame"
         }
@@ -156,7 +156,7 @@
       "citations": [
         {
           "file": "src/playtest/playtest.c",
-          "line": 26,
+          "line": 22,
           "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)",
           "symbol": "pt_frame"
         },

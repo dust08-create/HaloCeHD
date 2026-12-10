@@ -50,6 +50,7 @@ type Session struct {
 	Bulk     bulkCfg
 	Port     int
 	stopSeat func()
+	layout   int8 // 0 not asked, 1 the build has the h720dev folders (#700), 2 it predates them
 }
 
 // open2 binds UDP 7721 and says hello (the seat was checked by Open). A non-zero code

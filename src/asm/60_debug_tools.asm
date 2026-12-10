@@ -233,7 +233,7 @@ dbg_present_tick:
     call    pt_tick                       ; bug snapshot in progress (core.bin copy)
 %endif
 %ifdef TELEM
-    call    telem_file_tick               ; telemetry ring -> D:\telemNNNN.bin when asked
+    call    telem_file_tick               ; telemetry ring -> D:\h720dev\telem\telemNNNN.bin when asked
 %endif
     ; screenshot combo (menu: SCREENSHOT KEYS) on any controller
     cmp     dword [g_cap_state], 0        ; not while recording a new combo (nor during the 2 s failure line, state 4)

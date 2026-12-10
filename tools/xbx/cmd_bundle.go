@@ -227,7 +227,7 @@ Exit codes: 0 pulled and valid; 1 failed or invalid; 2 refused; 3 console down.`
 		Usage:   "xbx --ticket N bundle replay ID|DIR [--keep] [--dump]",
 		Help: `
 Replays a crash bundle in a dev build (S13 #682, design #659). Puts the snapshot payload as the scene
-scene_<map>_dwb.bin and input.bin as D:\replay.dwb, loads the level, arms the replay (dwi_cmd 5) and
+h720dev/scenes/<map>_dwb.bin and input.bin as D:\replay.dwb, loads the level, arms the replay (dwi_cmd 5) and
 loads the scene again: the replay starts at that core_load, feeds the logged pad, frame time, tick
 counts and seeds, and ends at the last logged frame (the crash frame). The trail (every 30 ticks: tick,
 gameplay seed, player position hash) is compared on the way.
@@ -287,7 +287,7 @@ Exit codes: 0 replayed exactly (same end tick, seed and position hash, no trail 
 					return c.Fail(err.Error())
 				}
 				var pf []PutFile
-				for _, f := range []struct{ l, r string }{{scLocal, "scene_" + scName + ".bin"}, {filepath.Join(dir, "input.bin"), "replay.dwb"}} {
+				for _, f := range []struct{ l, r string }{{scLocal, scName}, {filepath.Join(dir, "input.bin"), "replay.dwb"}} {
 					sz, crc, err := crcFile(f.l)
 					if err != nil {
 						return c.Fail(err.Error())
@@ -306,6 +306,14 @@ Exit codes: 0 replayed exactly (same end tick, seed and position hash, no trail 
 				sym, err := newDwSym(s)
 				if err != nil {
 					return c.Fatal(s, err)
+				}
+				pf[0].Remote = s.sceneFile(scName) // the folder the running build reads (NewLayout)
+				var rotated []string
+				if rc := c.makeRoomFor(s, pf, &rotated); rc != ExitOK {
+					return rc
+				}
+				for _, r := range rotated {
+					c.Errorf("xbx: removed %s (the oldest, over the folder's cap)\n", r)
 				}
 				if _, err := s.PutFiles(pf, false); err != nil {
 					return c.TransferFail(s, err, "put")

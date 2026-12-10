@@ -28,6 +28,11 @@ Names are relative to D:\ with / as separator: at most 110 bytes, parts of at mo
 starting with a dot. The console keeps 64 MiB free and takes at most 700 entries per folder, and it
 refuses to overwrite the game's own files. It also lists a stream of 2 GiB or more as too big.
 
+Where (#700, D-proc-216): the game root stays clean, so xbx refuses (exit 2, "outside-owning-folder") any put that is not
+a boot-chain name in the root (dev.xbe, good.xbe, test.xbe, rescue.xbe, halo_hd.ini, h720boot.flg; replay.dwb) or a file in
+h720dev/xbx/ (agent scratch: at most 64 entries and 256 MiB, the oldest go first, wiped when you release the seat),
+h720dev/scenes/ or h720dev/rec/.
+
 With --resume: a file that the console already holds with the same size and crc is skipped, and if
 an earlier, interrupted put of exactly these files is still held by the console (it waits 60 s for
 blocks), this run continues that put from where it stopped instead of starting over. Without it
@@ -45,8 +50,8 @@ Arguments:
               same command run again continues the put)
 
 Example:
-  xbx --ticket 630 put build/dev.xbe dev.xbe
-  xbx --ticket 630 put --resume scenes/ scenes
+  xbx --ticket 630 put --boot-file build/dev.xbe dev.xbe
+  xbx --ticket 630 put --resume big/ h720dev/xbx/big
 
 Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refused (bad name or file, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
@@ -93,6 +98,9 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 						if err := checkRemoteName(f.Remote); err != nil {
 							return c.Refuse("bad-name", err.Error(), nil)
 						}
+						if err := checkPutName(f.Remote); err != nil {
+							return c.Refuse("outside-owning-folder", err.Error(), nil)
+						}
 						if o, dup := seen[f.Remote]; dup {
 							return c.Refuse("duplicate", fmt.Sprintf("%s and %s would both be %s on the console", o, f.Local, f.Remote), nil)
 						}
@@ -131,11 +139,18 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					return rc
 				}
 				defer s.Close()
+				var rotated []string
+				if rc := c.makeRoomFor(s, files, &rotated); rc != ExitOK {
+					return rc
+				}
 				res, err := s.PutFiles(files, *resume)
 				if err != nil {
 					return c.TransferFail(s, err, "put")
 				}
 				var b strings.Builder
+				for _, k := range rotated {
+					fmt.Fprintf(&b, "removed %s (the oldest, over the folder's cap)\n", k)
+				}
 				for _, k := range res.Skipped {
 					fmt.Fprintf(&b, "skipped %s (already the same on the console)\n", k)
 				}
