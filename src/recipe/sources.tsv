@@ -1,0 +1,11 @@
+# path	role	int_only
+# Same conventions as flavours.tsv: tab separated, line 1 names the columns, "#" lines are comments, "-" is an empty field.
+# C sources besides the cave module (source: cmod.rs FEATURE_SRC, HAL_SRC, INT_ONLY, OCC_SRC; #741).
+# role     feature (strict layer, always linked), hal (strict layer, in the libhal.a archive, costs bytes only when called), occ (the one translation unit, CFLAGS).
+# int_only 1 = built with the int-only flag (no float or SIMD). The layer order is the file order of the feature and hal rows.
+src/features/shadows.c	feature	0
+src/hal/rt.c	hal	1
+src/hal/scis.c	hal	1
+src/hal/proj.c	hal	0
+src/hal/proj_tri.c	hal	0
+src/occ.c	occ	0

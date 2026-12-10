@@ -1,0 +1,137 @@
+# id	env	args
+# Cases of the #741 parity test (info_parity_test.go). env: NAME=value;NAME=value or - ; args: shell words after "--info" ("" is an empty word). H720_CC=i686-elf-gcc is always set (and --root is .), so the compiler does not depend on the machine.
+# The matrix: flavour switches x owner-test x dbg-stats x opt. The rest: levels, tags, caves, defines, compilers, the rating build and the extra-flags env.
+matrix01	-	--tag t1
+matrix02	-	--opt O2 --tag t1
+matrix03	-	--opt Os --tag t1
+matrix04	-	--opt O3 --tag t1
+matrix05	-	--dbg-stats --tag t1
+matrix06	-	--dbg-stats --opt O2 --tag t1
+matrix07	-	--dbg-stats --opt Os --tag t1
+matrix08	-	--dbg-stats --opt O3 --tag t1
+matrix09	-	--owner-test --tag t1
+matrix10	-	--owner-test --opt O2 --tag t1
+matrix11	-	--owner-test --opt Os --tag t1
+matrix12	-	--owner-test --opt O3 --tag t1
+matrix13	-	--owner-test --dbg-stats --tag t1
+matrix14	-	--owner-test --dbg-stats --opt O2 --tag t1
+matrix15	-	--owner-test --dbg-stats --opt Os --tag t1
+matrix16	-	--owner-test --dbg-stats --opt O3 --tag t1
+matrix17	-	--playtest --tag t1
+matrix18	-	--playtest --opt O2 --tag t1
+matrix19	-	--playtest --opt Os --tag t1
+matrix20	-	--playtest --opt O3 --tag t1
+matrix21	-	--playtest --dbg-stats --tag t1
+matrix22	-	--playtest --dbg-stats --opt O2 --tag t1
+matrix23	-	--playtest --dbg-stats --opt Os --tag t1
+matrix24	-	--playtest --dbg-stats --opt O3 --tag t1
+matrix25	-	--playtest --owner-test --tag t1
+matrix26	-	--playtest --owner-test --opt O2 --tag t1
+matrix27	-	--playtest --owner-test --opt Os --tag t1
+matrix28	-	--playtest --owner-test --opt O3 --tag t1
+matrix29	-	--playtest --owner-test --dbg-stats --tag t1
+matrix30	-	--playtest --owner-test --dbg-stats --opt O2 --tag t1
+matrix31	-	--playtest --owner-test --dbg-stats --opt Os --tag t1
+matrix32	-	--playtest --owner-test --dbg-stats --opt O3 --tag t1
+matrix33	-	--dev --tag t1
+matrix34	-	--dev --opt O2 --tag t1
+matrix35	-	--dev --opt Os --tag t1
+matrix36	-	--dev --opt O3 --tag t1
+matrix37	-	--dev --dbg-stats --tag t1
+matrix38	-	--dev --dbg-stats --opt O2 --tag t1
+matrix39	-	--dev --dbg-stats --opt Os --tag t1
+matrix40	-	--dev --dbg-stats --opt O3 --tag t1
+matrix41	-	--dev --owner-test --tag t1
+matrix42	-	--dev --owner-test --opt O2 --tag t1
+matrix43	-	--dev --owner-test --opt Os --tag t1
+matrix44	-	--dev --owner-test --opt O3 --tag t1
+matrix45	-	--dev --owner-test --dbg-stats --tag t1
+matrix46	-	--dev --owner-test --dbg-stats --opt O2 --tag t1
+matrix47	-	--dev --owner-test --dbg-stats --opt Os --tag t1
+matrix48	-	--dev --owner-test --dbg-stats --opt O3 --tag t1
+matrix49	-	--playtest --dev --tag t1
+matrix50	-	--playtest --dev --opt O2 --tag t1
+matrix51	-	--playtest --dev --opt Os --tag t1
+matrix52	-	--playtest --dev --opt O3 --tag t1
+matrix53	-	--playtest --dev --dbg-stats --tag t1
+matrix54	-	--playtest --dev --dbg-stats --opt O2 --tag t1
+matrix55	-	--playtest --dev --dbg-stats --opt Os --tag t1
+matrix56	-	--playtest --dev --dbg-stats --opt O3 --tag t1
+matrix57	-	--playtest --dev --owner-test --tag t1
+matrix58	-	--playtest --dev --owner-test --opt O2 --tag t1
+matrix59	-	--playtest --dev --owner-test --opt Os --tag t1
+matrix60	-	--playtest --dev --owner-test --opt O3 --tag t1
+matrix61	-	--playtest --dev --owner-test --dbg-stats --tag t1
+matrix62	-	--playtest --dev --owner-test --dbg-stats --opt O2 --tag t1
+matrix63	-	--playtest --dev --owner-test --dbg-stats --opt Os --tag t1
+matrix64	-	--playtest --dev --owner-test --dbg-stats --opt O3 --tag t1
+bare	-	
+cave-hex	-	--cave-size 0x80000
+cave-dec	-	--dev --cave-size 4096
+cave-bin	-	--cave-size 0b101
+cave-underscore	-	--playtest --cave-size 1_000
+cave-neg	-	--cave-size -0x10
+cave-spaces	-	--cave-size " 0x1_0 "
+cave-octal-leading-zero	-	--cave-size 010
+cave-zeros	-	--cave-size 00
+cave-junk	-	--cave-size zz
+cave-missing	-	--cave-size
+cave-o3	-	--dev --opt O3 --cave-size 0x1000
+defines-playtest	-	--defines PLAYTEST
+defines-telem	-	--defines TELEM
+defines-telem-playtest	-	--defines TELEM,PLAYTEST
+defines-empty	-	--defines ""
+defines-comma	-	--dev --defines ,
+defines-other	-	--dev --owner-test --defines A,,B
+defines-over-flavour	-	--playtest --defines X
+defines-rate-ignored	H720_RATE=ai	--playtest --owner-test --defines PLAYTEST
+tag-plain	-	--tag t1
+tag-o3-noopt	-	--tag t-o3
+tag-o3-opt3	-	--tag t-o3 --opt O3
+tag-o3-optos	-	--tag t-o3 --opt Os
+tag-os-opt2	-	--tag t5-os --opt O2
+tag-o2-explicit	-	--tag t5 --opt O2
+tag-o2-suffixed	-	--tag t5-o2 --opt O2
+tag-o2-noopt	-	--tag t5-o2
+tag-empty	-	--tag ""
+tag-copt-os	H720_COPT=-Os	--tag t9
+tag-copt-os-conflict	H720_COPT=-Os	--tag t9-o3
+tag-unicode	-	--tag t-é
+opt-o1	-	--opt O1
+opt-empty	-	--opt ""
+opt-lower	-	--opt o2
+copt-os	-	--copt -Os
+copt-o3	-	--copt -O3 --dev
+copt-o1	-	--copt -O1
+copt-bare	-	--copt Os
+copt-os-opt-o3	-	--copt -Os --opt O3
+env-copt-os	H720_COPT=-Os	
+env-copt-o3-dev	H720_COPT=-O3	--dev
+env-copt-and-flag	H720_COPT=-Os	--copt -O3
+cc-clang	-	--cc clang
+cc-clang-dev	-	--cc clang --dev --opt Os
+cc-clang-versioned	-	--cc clang-18 --playtest
+cc-gcc	-	--cc gcc --opt O3
+cc-env-clang	H720_CC=clang	
+cextra	H720_CEXTRA=-ffunction-sections -O1	--playtest
+cextra-opt	H720_CEXTRA=-ffunction-sections -O1	--opt Os
+cextra-opt-clang	H720_CEXTRA=-ffunction-sections -O1	--opt O3 --cc clang
+cextra-copt	H720_CEXTRA=-ffunction-sections -O1	--copt -O3
+cextra-empty	H720_CEXTRA=	
+rate-ai	H720_RATE=ai	--playtest --owner-test
+rate-rad	H720_RATE=rad	--playtest --owner-test
+rate-ip	H720_RATE=ip	--dev --owner-test
+rate-tl	H720_RATE=tl	--dev --owner-test --opt O3 --tag t330
+rate-bogus	H720_RATE=bogus	--playtest --owner-test
+rate-upper	H720_RATE=AI	--playtest --owner-test
+rate-empty	H720_RATE=	--playtest --owner-test
+rate-no-owner	H720_RATE=ai	--playtest
+rate-release-owner	H720_RATE=ai	--owner-test
+rate-release	H720_RATE=ai	
+rate-dbg	H720_RATE=ai	--playtest --owner-test --dbg-stats
+bogus-flag	-	--bogus 1
+bogus-switch	-	--bogus
+positional	-	t1
+positional-after	-	--dev t1
+opt-missing-value	-	--opt
+not-info-flag	-	--c-module x

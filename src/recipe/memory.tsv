@@ -1,0 +1,4 @@
+# key	value
+# Same conventions as flavours.tsv: tab separated, line 1 names the columns, "#" lines are comments, "-" is an empty field.
+# Memory budget. dev_region_bytes: the dev region is 10 MB (D-arch-237).
+dev_region_bytes	10485760
