@@ -1081,10 +1081,8 @@ static void LaunchAfterSoundRecovery() {
 
 void LaunchAtColdBoot() {
     // The game a version 2 hand-over record names (D-arch-272): taken once and wiped, so that nothing of it is left for any later launch.
-    char game[sizeof(HandOverGame)];
-    memcpy(game, HandOverGame, sizeof(game));
-    memset(HandOverGame, 0, sizeof(HandOverGame));
-    game[sizeof(game) - 1] = 0;
+    char game[256];
+    TakeHandOverGame(game);
     if (hardware::chipset::BootFlags & 0x20) // the previous boot ended in a fatal error (scratch 2)
         user_interface::ShowFatalError(21);
 #if !H720_PROBE1 // the probe kernel writes nothing by itself: no power-cycle count, no C:\\OXOS, no cache file, no boot record

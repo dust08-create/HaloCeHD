@@ -11,6 +11,9 @@
 #include <hardware/ide/ide.h>
 #include <hardware/ide/disk_stats.h>
 #include <hardware/ide/disk_write_guard.h>
+#include <hardware/ide/host_proof.h>
+#include <titles/hand_over_record.h>
+#include <memory/memory.h>
 #include <storage/storage.h>
 
 // The disk's exported variables (spec/stock/04 §4): outside the namespace, with the names titles import. What the cold boot's IDENTIFY found is kept across
@@ -31,6 +34,9 @@ XK_PERSIST H720_DISK_STATS H720Stats; // kept across quick reboots (the block is
 XK_PERSIST static WRITE_PROVEN WriteProven[WRITE_PARTITIONS]; // the partitions whose place was proven (level 2), by number; kept with the level
 static bool WritesHeld;                                       // the console is going down (SettleDisk): no write command starts any more
 static bool ReadsHeld;                                        // SettleDisk is running: no read command starts either, so the flush finds the drive idle
+#if H720_PROBE1
+static bool HostProofDone; // the host's partitions were compared with our layout (HostProofAfterLayout): no write before; false at every start
+#endif
 ULONG H720IssueTick, H720IrqTick;
 
 // Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on. After a quick reboot (the magic
@@ -42,7 +48,8 @@ void H720InitDiskStats() {
           proven = H720Stats.ProvenMask;
     memcpy(ids, &H720Stats.Id82, sizeof(ids));
     memset(&H720Stats, 0, sizeof(H720Stats));
-    H720Stats.WritesOn = WRITE_LEVEL_CACHE; // a cold start: the cache partitions only, until the PC raises the level
+    // A cold start: the cache partitions only, until the PC raises the level (or H720_START_LEVEL2 was set at the build: proven partitions too).
+    H720Stats.WritesOn = H720_START_LEVEL2 ? WRITE_LEVEL_PROVEN : WRITE_LEVEL_CACHE;
     if (kept) {
         memcpy(&H720Stats.Id82, ids, sizeof(ids));
         H720Stats.IdentifyValid = valid;
@@ -50,8 +57,12 @@ void H720InitDiskStats() {
         H720Stats.WritesOn = level <= WRITE_LEVEL_PROVEN ? level : (UCHAR)WRITE_LEVEL_CACHE; // what the PC set survives our own quick reboot
         H720Stats.WroteDisk = wrote;
         H720Stats.ProvenMask = proven;
-    } else {
+    }
+    // The proof lives over our own quick restarts only: a cold start (a loader's jump, a power-on) finds whatever the memory held, and proves again from the
+    // host's table (#780).
+    if (!kept || !KiQuickRebootFlag) {
         memset(WriteProven, 0, sizeof(WriteProven));
+        H720Stats.ProvenMask = 0;
     }
     H720Stats.LastRefusedPartition = 0xFF;
     H720Stats.Magic = H720_STATS_MAGIC;
@@ -119,6 +130,8 @@ static UCHAR WriteDenied(PDEVICE_OBJECT Device, UCHAR Kind) {
         return 1;
     if (WritesHeld)
         return 5;
+    if (!HostProofDone)
+        return 6;
     if (Kind != IDE_KIND_PARTITION || n >= WRITE_PARTITIONS || storage::DiskHasEXFATLayout || storage::DiskHasForeignLayout || storage::DiskReformatted)
         return 2;
     ULONGLONG start = (ULONGLONG)p->StartingOffset.QuadPart >> 9, length = (ULONGLONG)p->PartitionLength.QuadPart >> 9;
@@ -215,8 +228,8 @@ static void DiskStartTransfer(PIRP Irp) {
     // The last word before a write reaches the disk: its absolute sectors lie completely in a place the level allows (disk_write_guard.h), whatever the
     // layers above decided, and the console is not going down. Ahead of any register write, so a refusal touches no hardware.
     if (!read) {
-        if (WritesHeld || !WriteSectorsAllowed(H720Stats.WritesOn, lba, count, WriteProven)) {
-            RefuseWrite(DiskExtension(s->DeviceObject)->PartitionInformation.PartitionNumber, lba, WritesHeld ? 5 : H720Stats.WritesOn ? 4 : 1);
+        if (WritesHeld || !HostProofDone || !WriteSectorsAllowed(H720Stats.WritesOn, lba, count, WriteProven)) {
+            RefuseWrite(DiskExtension(s->DeviceObject)->PartitionInformation.PartitionNumber, lba, WritesHeld ? 5 : !HostProofDone ? 6 : H720Stats.WritesOn ? 4 : 1);
             DiskCompleteIrp(Irp, (NTSTATUS)0xC00000A2); // STATUS_MEDIA_WRITE_PROTECTED
             return;
         }
@@ -535,6 +548,22 @@ void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length) {
     WriteProven[Number] = {(ULONG)Start, (ULONG)Length};
     H720Stats.ProvenMask |= 1u << Number;
 }
+
+#if H720_PROBE1
+// The layout was just read (storage::DetectDiskLayout, under its lock, before any partition device is used): compare the host's partitions with it while the
+// boot-only code is there. When it is not (a quick restart, which keeps the proof of the cold start, or a late first layout read) nothing is compared. Either
+// way writes may start now: what is not proven stays read-only.
+void HostProofAfterLayout() {
+    if (memory::BootPagesPresent())
+        HostProofRun();
+    else if (H720HostProof.Table == 1 && !H720HostProof.Run) {
+        H720HostProof.Run = 2;
+        for (ULONG n = 1; n < WRITE_PARTITIONS; n++)
+            H720HostProof.Reason[n] = titles::HOST_PROOF_SKIPPED;
+    }
+    HostProofDone = true;
+}
+#endif
 
 DRIVER_OBJECT DiskDriverObject = {
     DiskStartIo,

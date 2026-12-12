@@ -130,6 +130,9 @@ CXXFLAGS += -DXK_NETBOOT_IP=$(subst .,$(comma),$(NETBOOT_IP))
 # no C:\OXOS, log, cache or power-cycle-count write by the kernel itself, no extensions. 0 (the default) builds the kernel as before.
 H720_PROBE1 ?= 0
 CXXFLAGS += -DH720_PROBE1=$(H720_PROBE1)
+# H720_START_LEVEL2=1: a cold start begins at write level 2 (also the partitions the host kernel's table proves, hardware/ide/host_proof.h); 0 (default): level 1.
+H720_START_LEVEL2 ?= 0
+CXXFLAGS += -DH720_START_LEVEL2=$(H720_START_LEVEL2)
 LDFLAGS := /DRIVER /NODEFAULTLIB /ENTRY:KernelEntry /SUBSYSTEM:NATIVE /BASE:0x80010000 /FIXED \
            /ALIGN:0x20 /FILEALIGN:0x20 /MERGE:.rdata=.text /MERGE:.bss=.data /SAFESEH:NO \
            /SECTION:.xka,D /SECTION:.xkb,D \
@@ -183,9 +186,11 @@ BOOT_ENTRIES := $(BOOT_ENTRIES),titles::LaunchNetbootTitle,titles::HasNetbootTit
 # The cold boot's launch choice and the File Manager (titles/title_loader.cpp).
 BOOT_ENTRIES := $(BOOT_ENTRIES),titles::LaunchAtColdBoot,titles::ServeFileManager
 # Kernel From Disk (titles/kernel_from_disk.cpp, spec/oxos_internal/54) and the splash's and display's parts of the hand-over.
-BOOT_ENTRIES := $(BOOT_ENTRIES),titles::PrepareKernelFromDisk,titles::WriteBootRecord,titles::BootPreparedKernel,titles::DiscardPreparedKernel,titles::TakeBootRecords
+BOOT_ENTRIES := $(BOOT_ENTRIES),titles::PrepareKernelFromDisk,titles::WriteBootRecord,titles::BootPreparedKernel,titles::DiscardPreparedKernel,titles::TakeBootRecords,titles::TakeHandOverGame
 BOOT_ENTRIES := $(BOOT_ENTRIES),extensions::SetKernelVersionText,boot_splash::HandOverSplash,boot_splash::TakeHandedScreen
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::video::GetDisplayState,hardware::video::SetDisplayState
+# The host's partitions against the layout, right after it is read at a cold start (hardware/ide/host_proof.cpp, H720_PROBE1 only).
+BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::ide::HostProofRun,hardware::ide::HostProofTake,hardware::ide::HostProofClear
 # The quick-reboot copy of the initialised .data (src/arch/entry.S).
 KI_DATA_COPY_SIZE := $(shell sed -n 's/^\#define KI_DATA_COPY_SIZE \(0x[0-9A-Fa-f]*\).*/\1/p' src/arch/entry.S)
 

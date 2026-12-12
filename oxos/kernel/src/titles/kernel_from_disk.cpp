@@ -19,6 +19,7 @@
 #include <kernel_modules/kernel_modules.h>
 #include <ini_file/settings_ini.h>
 #include <titles/hand_over_record.h>
+#include <hardware/ide/host_proof.h>
 
 extern "C" void KiQuickRebootQuiesce();
 extern "C" UCHAR KfdTrampolineStart[], KfdTrampolineEnd[];
@@ -31,8 +32,9 @@ XK_PERSIST volatile ULONG KernelFromDiskFlags;
 // Where this kernel came from at its cold boot: BOOTED_FROM_*.
 ULONG BootedFrom;
 // The game a version 2 hand-over record names (hand_over_record.h): taken at the cold boot's entry, used once by LaunchAtColdBoot, which clears it. Not
-// XK_PERSIST: nothing of it is kept for a quick reboot, whose title is chosen as it always was.
-char HandOverGame[HAND_OVER_PATH_BYTES];
+// XK_PERSIST: nothing of it is kept for a quick reboot, whose title is chosen as it always was. In boot-only data (no resident bytes: the probe kernel's
+// resident part is at its page limit); TakeHandOverGame hands it out.
+XK_BOOT_DATA static char HandOverGame[HAND_OVER_PATH_BYTES];
 
 namespace {
 
@@ -66,11 +68,19 @@ constexpr ULONG BOOT_SOURCE_RECORD = 0x80002390, BOOT_SOURCE_MAGIC = 0x5342584F;
 #include "../../boot/inflate.h"
 namespace xk::titles {
 
+// The game the record named, taken once (LaunchAtColdBoot): copied to Out (HAND_OVER_PATH_BYTES bytes, NUL-terminated) and wiped here.
+void TakeHandOverGame(char *Out) {
+    memcpy(Out, HandOverGame, HAND_OVER_PATH_BYTES);
+    memset(HandOverGame, 0, sizeof(HandOverGame));
+    Out[HAND_OVER_PATH_BYTES - 1] = 0;
+}
+
 // At kernel entry on a cold boot, before the memory manager reuses page 2 or the staging memory: the hand-over record when the third argument is one, else
 // the 2BL's boot source record. Anything else in the argument's slot (a 2BL leaves its stack there) is ignored: only an address inside 1-64 MB, which the
 // 2BL's page directory maps at its own address, is read at all.
 void TakeBootRecords(ULONG Argument) {
     KernelFromDiskFlags = 0;
+    hardware::ide::HostProofClear(); // a cold start knows nothing of the host's partitions until a record says so
     auto source = (volatile ULONG *)BOOT_SOURCE_RECORD;
     BootedFrom = source[0] == BOOT_SOURCE_MAGIC && source[1] == 2 ? BOOTED_FROM_NETBOOT : BOOTED_FROM_FLASH;
     source[0] = 0;
@@ -78,13 +88,15 @@ void TakeBootRecords(ULONG Argument) {
     if (Argument < 0x00100000 || Argument > 0x04000000 - sizeof(KERNEL_FROM_DISK_RECORD) || (Argument & 3))
         return;
     auto record = (const volatile KERNEL_FROM_DISK_RECORD *)Argument;
-    if (record->Magic != RECORD_MAGIC || record->Self != Argument || (record->Version != RECORD_VERSION && record->Version != HAND_OVER_VERSION_GAME))
+    if (record->Magic != RECORD_MAGIC || record->Self != Argument || !HandOverVersionKnown(record->Version))
         return;
-    // Version 2 also names the game this kernel starts first (hand_over_record.h); a record whose length, path or terminator is wrong names none, and the
-    // console comes up as it does without one.
+    // Version 3 also names the game this kernel starts first and holds the host's partitions (hand_over_record.h); a record whose length, path or terminator
+    // is wrong names none, and the console comes up as it does without one. A table that is wrong proves nothing.
     HandOverGame[0] = 0;
-    if (record->Version == HAND_OVER_VERSION_GAME && HandOverAddressOk(Argument, HAND_OVER_V2_BYTES))
+    if (record->Version == HAND_OVER_VERSION && HandOverAddressOk(Argument, HAND_OVER_V3_BYTES)) {
         HandOverGamePath((const volatile ULONG *)Argument, HandOverGame);
+        hardware::ide::HostProofTake((const volatile ULONG *)Argument);
+    }
     BootedFrom = BOOTED_FROM_DISK;
     KernelFromDiskFlags = record->Flags | KERNEL_FROM_DISK_HANDED_OVER;
     // The SMC's power-on reason as the flashed kernel read it (hardware::chipset::InitSmcColdBoot takes it as it is); its fatal-error screen was shown.

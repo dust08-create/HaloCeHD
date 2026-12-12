@@ -1,4 +1,4 @@
-// Builds and runs the host tests that need no C library (tests/unit/hddfs_split_sim.cpp, disk_write_sim.cpp), on Windows with LLVM.
+// Builds and runs the host tests that need no C library (tests/unit/hddfs_split_sim.cpp, disk_write_sim.cpp, hand_over_record_sim.cpp), on Windows with LLVM.
 // Run from the repository root:  go run ./tools/hosttest        (LLVM from -llvm, default C:/Program Files/LLVM/bin; output in -out, default a temp folder)
 package main
 
@@ -37,7 +37,7 @@ func main() {
 	os.WriteFile(def, []byte("LIBRARY kernel32.dll\nEXPORTS\nGetStdHandle\nWriteFile\nExitProcess\n"), 0o644)
 	lib := filepath.Join(*out, "kernel32.lib")
 	run(root, *llvm+"/llvm-dlltool.exe", "-m", "i386:x86-64", "-d", def, "-l", lib)
-	for _, name := range []string{"hddfs_split_sim", "disk_write_sim"} {
+	for _, name := range []string{"hddfs_split_sim", "disk_write_sim", "hand_over_record_sim"} {
 		exe := filepath.Join(*out, name+".exe")
 		run(root, *llvm+"/clang++.exe", "-std=c++17", "-O1", "-ffreestanding", "-fno-exceptions", "-fno-rtti", "-nostdlib", "--target=x86_64-pc-windows-msvc",
 			"-Ikernel/src", "tests/unit/"+name+".cpp", "-o", exe, "-fuse-ld=lld", "-Wl,-entry:Start", "-Wl,-subsystem:console", lib)

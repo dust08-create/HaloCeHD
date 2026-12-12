@@ -1,22 +1,36 @@
-// The hand-over record's version 2 (spec/oxos_internal/54 §4; H720 probe 2, D-arch-272): the version 1 record plus the path of the game the disk kernel starts
-// by itself as its first title. Pure checks on plain integers, so the kernel (titles/kernel_from_disk.cpp) and its host test
-// (tests/unit/hand_over_record_sim.cpp) compile the same code, and the loader's own checks (loader/probe1/stage.c) follow the same table:
+// The hand-over record's version 3 (spec/oxos_internal/54 §4; H720 probe 2, D-arch-272; #780 level 2, D-arch-277): the version 1 record, the path of the game the
+// disk kernel starts by itself as its first title, and the partitions as the host kernel reported them before the jump. Pure checks on plain integers, so the
+// kernel (titles/kernel_from_disk.cpp, hardware/ide/host_proof.cpp) and its host test (tests/unit/hand_over_record_sim.cpp) compile the same code, and the
+// loader's own code (loader/probe1/stage.c, parts.c) follows the same table. Version 2 (no table) is not understood: a kernel and a loader that do not match
+// refuse cleanly, as a record of an unknown version always was.
 //
-//   0x00-0x3B  the version 1 fields (Magic 'OXKF', Self, Version = 2, Flags, BootFlags, FlashedVersion, ScreenPhysical, ScreenBytes, DisplayMode, DisplayCr25)
-//   0x3C       Length: the record's size in bytes, 0x148
+//   0x00-0x3B  the version 1 fields (Magic 'OXKF', Self, Version = 3, Flags, BootFlags, FlashedVersion, ScreenPhysical, ScreenBytes, DisplayMode, DisplayCr25)
+//   0x3C       Length: the record's size in bytes, 0x294
 //   0x40       PathLength: the game's path in characters, 1 to 255, not counting the NUL
 //   0x44       Path: 256 bytes, NUL-terminated, printable ASCII, "\Device\...\default.xbe" (the image; its folder, up to the last backslash, becomes D:)
-//   0x144      Terminator: 'OXKT' (0x544B584F)
+//   0x144      Terminator of the game part: 'OXKT' (0x544B584F)
+//   0x148      Table magic 'OXKP' (0x504B584F)
+//   0x14C      Count: 8 (entries for partition numbers 0 to 7; entry 0 is unused and all zero)
+//   0x150      8 entries of 40 bytes: Status, Flags, StartLow, StartHigh, LengthLow, LengthHigh, Sum, Reserved (zero), Number, Reserved (zero)
+//   0x290      End 'OXKE' (0x454B584F)
+// An entry says what the host kernel answered for \Device\Harddisk0\PartitionN opened read only: Status the NTSTATUS of the first call that failed (0: none),
+// Flags HOST_PART_*, Start and Length in sectors as the host reported them, Sum the checksum of the partition's first sector (HostSectorSum) when the loader
+// read it, Number the partition number the host's answer carried (0: none).
 #pragma once
 
 namespace xk::titles {
 
 constexpr unsigned long HAND_OVER_MAGIC = 0x464B584F;                // 'OXKF'
 constexpr unsigned long HAND_OVER_V1_BYTES = 0x3C;
-constexpr unsigned long HAND_OVER_VERSION_GAME = 2;
-constexpr unsigned long HAND_OVER_V2_BYTES = 0x148;
+constexpr unsigned long HAND_OVER_VERSION = 3;
+constexpr unsigned long HAND_OVER_V3_BYTES = 0x294;
 constexpr unsigned long HAND_OVER_TERMINATOR = 0x544B584F;           // 'OXKT'
 constexpr unsigned long HAND_OVER_PATH_BYTES = 256;
+constexpr unsigned long HAND_OVER_TERMINATOR_AT = 0x144;
+constexpr unsigned long HAND_OVER_PARTS_MAGIC = 0x504B584F;          // 'OXKP'
+constexpr unsigned long HAND_OVER_END_MAGIC = 0x454B584F;            // 'OXKE'
+constexpr unsigned long HAND_OVER_PARTS_AT = 0x148, HAND_OVER_PART_TABLE = 0x150, HAND_OVER_END_AT = 0x290;
+constexpr unsigned long HAND_OVER_PART_COUNT = 8, HAND_OVER_PART_WORDS = 10;
 constexpr unsigned long HAND_OVER_ADDRESS_MIN = 0x00100000, HAND_OVER_ADDRESS_END = 0x04000000; // where the record may lie (1 to 64 MB)
 
 // Whether a record of Bytes bytes at the physical Address is inside the range the kernel reads (4-aligned).
@@ -24,11 +38,16 @@ static inline bool HandOverAddressOk(unsigned long Address, unsigned long Bytes)
     return Address >= HAND_OVER_ADDRESS_MIN && Address <= HAND_OVER_ADDRESS_END - Bytes && !(Address & 3);
 }
 
-// The game path of a version 2 record (Words: the record as 32-bit words, whose Magic, Self and Version the caller has checked). Copies it to Out
+// Whether a record of this version is taken: 1 (the flashed kernel's) and 3; 2 is not.
+static inline bool HandOverVersionKnown(unsigned long Version) {
+    return Version == 1 || Version == HAND_OVER_VERSION;
+}
+
+// The game path of a version 3 record (Words: the record as 32-bit words, whose Magic, Self and Version the caller has checked). Copies it to Out
 // (HAND_OVER_PATH_BYTES bytes) and returns its length; 0, with Out[0] = 0, when the record's length, path length, text or terminator is wrong.
 static inline unsigned long HandOverGamePath(const volatile unsigned long *Words, char *Out) {
     Out[0] = 0;
-    if (Words[0x3C / 4] != HAND_OVER_V2_BYTES || Words[HAND_OVER_V2_BYTES / 4 - 1] != HAND_OVER_TERMINATOR)
+    if (Words[0x3C / 4] != HAND_OVER_V3_BYTES || Words[HAND_OVER_TERMINATOR_AT / 4] != HAND_OVER_TERMINATOR)
         return 0;
     unsigned long length = Words[0x40 / 4];
     if (length < 1 || length >= HAND_OVER_PATH_BYTES)
@@ -68,6 +87,143 @@ static inline unsigned long HandOverGamePath(const volatile unsigned long *Words
         return 0;
     }
     return length;
+}
+
+// ---- The partitions the host kernel reported (#780, D-arch-277)
+
+constexpr unsigned long HOST_PART_LENGTH = 1; // Flags: the host reported a length
+constexpr unsigned long HOST_PART_START = 2;  // the host reported a start (a host that gives only a length leaves it out)
+constexpr unsigned long HOST_PART_SUM = 4;    // the loader read the partition's first sector and sent its checksum
+constexpr unsigned long HOST_PART_OPENED = 8; // the partition opened and the host answered the information request
+constexpr unsigned long HOST_PART_KNOWN = 0xF;
+
+// One entry, kept in the compact form the kernel holds until its own layout is known (the 64-bit values were checked to fit 32 bits).
+struct HOST_ENTRY {
+    unsigned long Start, Length, Sum; // sectors; the checksum
+    unsigned char Flags;              // HOST_KEPT_*
+};
+constexpr unsigned char HOST_KEPT_OK = 1;     // opened, status 0, the number it carries is this slot's (or none)
+constexpr unsigned char HOST_KEPT_LENGTH = 2; // a length was reported (not 0)
+constexpr unsigned char HOST_KEPT_START = 4;  // a start was reported
+constexpr unsigned char HOST_KEPT_SUM = 8;    // a checksum was sent
+constexpr unsigned char HOST_KEPT_BIG = 16;   // a start or length does not fit 32 bits, or start plus length does not
+constexpr unsigned char HOST_KEPT_NUMBER = 32; // the host's answer carried another partition number
+
+// Why a partition is or is not proven (HOST_PROOF_*): the PC reads one byte per partition.
+constexpr unsigned char HOST_PROOF_NOT_RUN = 0;   // the comparison has not run for it
+constexpr unsigned char HOST_PROOF_PLACE = 1;     // proven: the host's start and length are ours
+constexpr unsigned char HOST_PROOF_SUM = 2;       // proven: the host gave only a length, it is ours, and the first sectors have the same checksum
+constexpr unsigned char HOST_PROOF_NO_TABLE = 3;  // no record, a record without a table, or a cold start that left nothing: nothing to compare
+constexpr unsigned char HOST_PROOF_MISSING = 4;   // the host has no such partition (it did not open, or answered with an error)
+constexpr unsigned char HOST_PROOF_NO_LENGTH = 5; // the host answered but reported no length
+constexpr unsigned char HOST_PROOF_LENGTH = 6;    // the lengths differ
+constexpr unsigned char HOST_PROOF_START = 7;     // the starts differ
+constexpr unsigned char HOST_PROOF_NOT_OURS = 8;  // our layout has no such partition, or it is not the FATX layout the guard knows
+constexpr unsigned char HOST_PROOF_NO_SUM = 9;    // the host gave only a length and the loader sent no checksum
+constexpr unsigned char HOST_PROOF_BIG = 10;      // a value does not fit 32 bits
+constexpr unsigned char HOST_PROOF_NUMBER = 11;   // the host's answer carried another partition number
+constexpr unsigned char HOST_PROOF_BAD_TABLE = 12; // the table in the record is malformed: nothing is taken from it
+constexpr unsigned char HOST_PROOF_UNREAD = 13;   // length only, and our first sector could not be read or is not FATX
+constexpr unsigned char HOST_PROOF_SUM_DIFFERS = 14; // length only, and the checksums differ
+constexpr unsigned char HOST_PROOF_SKIPPED = 15;  // the boot-only code was already gone when the layout was read: nothing was compared
+
+// The checksum of a partition's first sector (512 bytes), as the loader computes it: for each little-endian dword W, in order, S = rol(S, 5) + W, then
+// S = S xor (the dword's index). Not a hash for secrecy: 32 bits of a sector that holds a volume serial number, which cannot be got back from it.
+static inline unsigned long HostSectorSum(const unsigned char *Sector) {
+    unsigned long sum = 0x3237484Cu; // 'LH72'
+    for (unsigned long i = 0; i < 128; i++) {
+        unsigned long w = (unsigned long)Sector[4 * i] | (unsigned long)Sector[4 * i + 1] << 8 | (unsigned long)Sector[4 * i + 2] << 16 |
+                          (unsigned long)Sector[4 * i + 3] << 24;
+        sum = ((sum << 5) | (sum >> 27)) + w;
+        sum ^= i;
+    }
+    return sum;
+}
+
+// The table of a version 3 record (Words: the record as 32-bit words, whose Magic, Self and Version the caller has checked) into Out[HAND_OVER_PART_COUNT].
+// False, with every entry zero, when the length, the magics, the count, a flag no one defined, a reserved word, or entry 0 is wrong.
+static inline bool HandOverParts(const volatile unsigned long *Words, HOST_ENTRY *Out) {
+    for (unsigned long i = 0; i < HAND_OVER_PART_COUNT; i++)
+        Out[i] = {0, 0, 0, 0};
+    if (Words[0x3C / 4] != HAND_OVER_V3_BYTES || Words[HAND_OVER_PARTS_AT / 4] != HAND_OVER_PARTS_MAGIC || Words[HAND_OVER_PARTS_AT / 4 + 1] != HAND_OVER_PART_COUNT ||
+        Words[HAND_OVER_END_AT / 4] != HAND_OVER_END_MAGIC)
+        return false;
+    HOST_ENTRY e[HAND_OVER_PART_COUNT];
+    for (unsigned long n = 0; n < HAND_OVER_PART_COUNT; n++) {
+        const volatile unsigned long *w = Words + HAND_OVER_PART_TABLE / 4 + n * HAND_OVER_PART_WORDS;
+        unsigned long status = w[0], flags = w[1], startLow = w[2], startHigh = w[3], lengthLow = w[4], lengthHigh = w[5], sum = w[6], number = w[8];
+        if ((flags & ~HOST_PART_KNOWN) || w[7] || w[9] || number > 0xFF)
+            return false;
+        if (!n) {
+            if (status || flags || startLow || startHigh || lengthLow || lengthHigh || sum || number)
+                return false;
+            continue;
+        }
+        e[n] = {0, 0, 0, 0};
+        unsigned char kept = 0;
+        if ((flags & HOST_PART_OPENED) && !status)
+            kept |= HOST_KEPT_OK;
+        if (number && number != n)
+            kept |= HOST_KEPT_NUMBER;
+        unsigned long long start = (unsigned long long)startHigh << 32 | startLow, length = (unsigned long long)lengthHigh << 32 | lengthLow;
+        if ((flags & HOST_PART_LENGTH) && length) {
+            kept |= HOST_KEPT_LENGTH;
+            e[n].Length = (unsigned long)length;
+        }
+        if (flags & HOST_PART_START) {
+            kept |= HOST_KEPT_START;
+            e[n].Start = (unsigned long)start;
+        }
+        if (((flags & HOST_PART_LENGTH) && length > 0xFFFFFFFFull) || ((flags & HOST_PART_START) && start > 0xFFFFFFFFull) ||
+            ((flags & HOST_PART_LENGTH) && (flags & HOST_PART_START) && length && length > 0xFFFFFFFFull - start))
+            kept |= HOST_KEPT_BIG;
+        if (flags & HOST_PART_SUM) {
+            kept |= HOST_KEPT_SUM;
+            e[n].Sum = sum;
+        }
+        e[n].Flags = kept;
+    }
+    e[0] = {0, 0, 0, 0};
+    for (unsigned long i = 0; i < HAND_OVER_PART_COUNT; i++)
+        Out[i] = e[i];
+    return true;
+}
+
+// What this kernel knows of one partition itself.
+struct HOST_OURS {
+    bool Layout;                  // the layout is the FATX one the write guard knows: not exFAT, not foreign, not formatted since boot
+    unsigned long long Start, Length; // sectors; Length 0 = no such partition
+    unsigned char SumState;       // 0 not read, 1 read and a FATX volume (Sum is its checksum), 2 unreadable or not FATX
+    unsigned long Sum;
+};
+
+// Whether the comparison needs our first sector's checksum: the host gave a length and no start, and a checksum.
+static inline bool HostNeedsSum(const HOST_ENTRY &Host, const HOST_OURS &Ours) {
+    return (Host.Flags & HOST_KEPT_OK) && (Host.Flags & HOST_KEPT_LENGTH) && !(Host.Flags & HOST_KEPT_START) && (Host.Flags & HOST_KEPT_SUM) && Ours.Layout &&
+           Ours.Length == Host.Length;
+}
+
+// Why partition Slot is or is not proven. HOST_PROOF_PLACE and HOST_PROOF_SUM prove it, every other answer leaves it read-only.
+static inline unsigned char HostProofReason(const HOST_ENTRY &Host, const HOST_OURS &Ours) {
+    if (!(Host.Flags & HOST_KEPT_OK))
+        return HOST_PROOF_MISSING;
+    if (Host.Flags & HOST_KEPT_NUMBER)
+        return HOST_PROOF_NUMBER;
+    if (!(Host.Flags & HOST_KEPT_LENGTH))
+        return HOST_PROOF_NO_LENGTH;
+    if ((Host.Flags & HOST_KEPT_BIG) || Ours.Start > 0xFFFFFFFFull || Ours.Length > 0xFFFFFFFFull - Ours.Start)
+        return HOST_PROOF_BIG;
+    if (!Ours.Layout || !Ours.Length)
+        return HOST_PROOF_NOT_OURS;
+    if (Host.Length != Ours.Length)
+        return HOST_PROOF_LENGTH;
+    if (Host.Flags & HOST_KEPT_START)
+        return Host.Start == Ours.Start ? HOST_PROOF_PLACE : HOST_PROOF_START;
+    if (!(Host.Flags & HOST_KEPT_SUM))
+        return HOST_PROOF_NO_SUM;
+    if (Ours.SumState != 1)
+        return HOST_PROOF_UNREAD;
+    return Host.Sum == Ours.Sum ? HOST_PROOF_SUM : HOST_PROOF_SUM_DIFFERS;
 }
 
 } // namespace xk::titles

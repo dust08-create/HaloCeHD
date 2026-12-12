@@ -41,7 +41,7 @@ struct H720_DISK_STATS {
     ULONG SgReads, LastRefusedSector; // 0x150 scatter/gather reads; 0x154 first sector of the last refused write
     UCHAR WritesOn, WroteDisk, RefusalReason, ProvenMask; // 0x158 write level (0 none, 1 cache partitions, 2 also proven ones: poke it); 0x159 the drive may hold
                                                           // unflushed writes; 0x15A why the last write was refused (1 level 0, 2 device, 3 request range, 4 command
-                                                          // range, 5 shutting down); 0x15B proven partitions (bit N)
+                                                          // range, 5 shutting down, 6 the host's partitions are not compared yet); 0x15B proven partitions (bit N)
     ULONG WriteErrors; // 0x15C write requests that failed after their retries
 };
 static_assert(sizeof(H720_DISK_STATS) == 0x160);

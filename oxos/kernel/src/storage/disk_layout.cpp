@@ -6,6 +6,7 @@
 #include <diagnostics/diagnostics.h>
 #include <runtime/runtime.h>
 #include <hardware/ide/ide.h>
+#include <hardware/ide/host_proof.h>
 #include <storage/storage.h>
 #include <storage/disk_format.h>
 #include <filesystems/filesystems.h>
@@ -419,6 +420,7 @@ void DetectDiskLayout() {
         DiskReadLayout();
         XK_SERIAL("disk: format %s\n", DiskHasEXFATLayout ? "exFAT" : DiskHasForeignLayout ? "foreign (no partitions)" : "FATX");
         DiskLayoutKnown = 1;
+        hardware::ide::HostProofAfterLayout(); // #780: the host's partitions against this layout, before any write can start
     }
     KeSetEvent(&DiskLayoutLock, 0, FALSE);
 }
