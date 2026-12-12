@@ -48,6 +48,7 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, Cmds) == 0x30 && __builtin_off
 extern H720_DISK_STATS H720Stats; // hard_disk.cpp
 extern ULONG H720IssueTick, H720IrqTick; // PM timer at the start of the command in flight, and at its interrupt
 void H720InitDiskStats();
+void H720LookAheadAfterReset(); // after a channel reset the drive is back to its power-on look-ahead (hard_disk.cpp)
 
 static inline ULONG H720Now() {
     return inl(0x8008); // the ACPI PM timer, 32 bits

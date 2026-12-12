@@ -550,6 +550,16 @@ static bool H720ApplyLookAhead() {
     return true;
 }
 
+// After a channel reset: the drive is back to its power-on look-ahead (what IDENTIFY word 85 said at the cold boot), whatever the state says we did, so the
+// next command applies the switch again.
+void H720LookAheadAfterReset() {
+    H720_DISK_STATS &st = H720Stats;
+    if (!st.IdentifyValid || (st.LookAheadState & 0x7F) < 2)
+        return;
+    st.LookAheadState = (st.Id85 & 0x40) ? 3 : 2;
+    H720LookAheadAsked = 0xFF;
+}
+
 // The string's length: its buffer without the trailing spaces IDENTIFY pads it with.
 static void SetIdentifyStringLength(STRING *s) {
     ULONG n = s->MaximumLength;

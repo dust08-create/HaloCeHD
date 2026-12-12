@@ -226,6 +226,7 @@ void ResetIdeChannel() {
     outb(IDE_CONTROL, 0);
     KeStallExecutionProcessor(50);
     WaitForIdeStatus(IDE_STATUS_BSY, 0, 25000000);
+    H720LookAheadAfterReset();
 }
 
 } // namespace xk::hardware::ide
