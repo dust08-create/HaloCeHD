@@ -333,6 +333,9 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			_ = json.Unmarshal(raw, &man)
 		}
 	}
+	if man.Tag != "" && man.Tag != rq.Tag {
+		return nil, fmt.Errorf("the manifest %s is of build %q, not %q: refusing to mix the symbols of two builds", rq.JSON, man.Tag, rq.Tag)
+	}
 	var files map[string]string
 	var err error
 	switch {

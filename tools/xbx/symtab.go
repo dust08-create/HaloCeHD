@@ -255,13 +255,34 @@ func symFile(buildsDir, tag, ext string) string {
 		}
 	}
 	p := filepath.Join(buildsDir, tag+ext)
-	if exists(p) {
+	// one source for the whole set: builds/<tag>.* when it has any symbol file, else the FTP build (never a mix)
+	if exists(filepath.Join(buildsDir, tag+".nm")) || exists(filepath.Join(buildsDir, tag+".map")) {
 		return p
 	}
 	if f := ftpFile(tag, ext); f != "" {
 		return f
 	}
 	return p
+}
+
+// ftpMeta is the tag and commit that agent/ftp/default.json names ("" when there is none).
+func ftpMeta() (tag, commit string) {
+	d := ftpDir()
+	if d == "" {
+		return "", ""
+	}
+	raw, err := os.ReadFile(filepath.Join(d, "default.json"))
+	if err != nil {
+		return "", ""
+	}
+	var m struct {
+		Tag    string `json:"tag"`
+		Commit string `json:"commit"`
+	}
+	if json.Unmarshal(raw, &m) != nil {
+		return "", ""
+	}
+	return m.Tag, m.Commit
 }
 
 // ftpDir is the owner's FTP build folder agent/ftp (default.nm, .map, .json, .xbe).

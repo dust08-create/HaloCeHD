@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func mkfile(t *testing.T, p, body string) {
@@ -62,7 +63,7 @@ func TestSymbolsOfTheOwnersFTPBuild(t *testing.T) {
 	t.Setenv("XBX_BUILDS", b)
 	mkfile(t, filepath.Join(b, "t746dev4.nm"), "003c9e80 t only_here\n")
 	tab, err = loadSymTab("t746dev4")
-	if err != nil || len(tab.Lookup("only_here", true)) != 1 || len(tab.Lookup("pf_tsc", true)) != 0 {
+	if err != nil || len(tab.Lookup("only_here", true)) != 1 || len(tab.Lookup("pf_tsc", true)) != 0 || len(tab.Lookup("kernel_init", true)) != 0 {
 		t.Errorf("builds/ first: %v %+v", err, tab)
 	}
 }
@@ -99,5 +100,34 @@ func TestCodemapFindsTheMapOfATag(t *testing.T) {
 	}
 	if code := realMain([]string{"codemap", "--tag", "../x"}, &out, &errb); code != ExitRefused {
 		t.Errorf("a path as a tag: %d", code)
+	}
+}
+
+func TestCodemapMustMatchTheRunningCommit(t *testing.T) {
+	proj := ftpProject(t)
+	mkfile(t, filepath.Join(proj, "agent", "ftp", "default.json"), `{"tag": "t746dev4", "commit": "abc123"}`)
+	d := filepath.Join(proj, "HaloCeHD", "builds", "codemap", "t746dev4")
+	mkfile(t, filepath.Join(d, "index.md"), "x")
+	mkfile(t, filepath.Join(d, "map.json"), `{"commit": "old999", "source": "commit old999"}`)
+	if got := findCodemapDir("t746dev4"); got != "" {
+		t.Fatalf("a map of another commit must not be taken: %s", got)
+	}
+	w := filepath.Join(proj, "wt", "5", "builds", "codemap", "t746dev4")
+	mkfile(t, filepath.Join(w, "index.md"), "x")
+	mkfile(t, filepath.Join(w, "map.json"), `{"commit": "abc123", "source": "commit abc123"}`)
+	if got := findCodemapDir("t746dev4"); got != w {
+		t.Fatalf("the map of the running commit: %s", got)
+	}
+	if n := mapNote(w); n != "commit abc123, source commit abc123" {
+		t.Error(n)
+	}
+	// a tag that is not the FTP build: the newest map wins
+	o, n := filepath.Join(proj, "HaloCeHD", "builds", "codemap", "tx"), filepath.Join(proj, "wt", "5", "builds", "codemap", "tx")
+	mkfile(t, filepath.Join(o, "index.md"), "x")
+	mkfile(t, filepath.Join(n, "index.md"), "x")
+	past := time.Now().Add(-time.Hour)
+	os.Chtimes(filepath.Join(o, "index.md"), past, past)
+	if got := findCodemapDir("tx"); got != n {
+		t.Errorf("newest: %s", got)
 	}
 }

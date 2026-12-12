@@ -133,7 +133,7 @@ func TestMapNotesAWorkingTreeSource(t *testing.T) {
 	t.Parallel()
 	root, _ := mpRepo(t)
 	write(t, root, "builds/tmap2.nm", mpNm)
-	write(t, root, "builds/tmap2.json", strings.Replace(mpJSON, "%s", "0000000000000000000000000000000000000000", 1))
+	write(t, root, "builds/tmap2.json", strings.Replace(strings.Replace(mpJSON, "%s", "0000000000000000000000000000000000000000", 1), "tmap1", "tmap2", 1))
 	rq, err := mapFindArtifacts(root, "tmap2")
 	if err != nil {
 		t.Fatal(err)
@@ -144,5 +144,19 @@ func TestMapNotesAWorkingTreeSource(t *testing.T) {
 	}
 	if len(res.Notes) == 0 || !strings.Contains(res.Notes[0], "not in this repository") {
 		t.Errorf("a commit that is not here must say so: %v", res.Notes)
+	}
+}
+
+func TestMapRefusesAManifestOfAnotherTag(t *testing.T) {
+	t.Parallel()
+	root, commit := mpRepo(t)
+	write(t, root, "builds/tother.nm", mpNm)
+	write(t, root, "builds/tother.json", strings.Replace(mpJSON, "%s", commit, 1)) // names tmap1
+	rq, err := mapFindArtifacts(root, "tother")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := generateMap(context.Background(), rq); err == nil || !strings.Contains(err.Error(), "not \"tother\"") {
+		t.Fatalf("%v", err)
 	}
 }

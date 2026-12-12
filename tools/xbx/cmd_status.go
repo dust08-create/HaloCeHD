@@ -67,7 +67,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 					out := map[string]any{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
 					if d := findCodemapDir(s.Hello.Tag); d != "" { // #753: where the map of the running build is
 						out["codemap"] = filepath.ToSlash(filepath.Join(d, "index.md"))
-						txt += "code map: " + filepath.ToSlash(filepath.Join(d, "index.md")) + "\n"
+						txt += "code map: " + filepath.ToSlash(filepath.Join(d, "index.md")) + " (" + mapNote(d) + ")\n"
 					} else if s.Hello.Tag != "" {
 						txt += "code map: none yet (xbx codemap makes it)\n"
 					}

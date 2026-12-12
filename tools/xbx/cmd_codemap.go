@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -102,7 +103,7 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 				if fromConsole {
 					who = "the build the console runs"
 				}
-				text := fmt.Sprintf("code map of %s (%s): %s\n", who, tag, filepath.ToSlash(p))
+				text := fmt.Sprintf("code map of %s (%s): %s\n(%s)\n", who, tag, filepath.ToSlash(p), mapNote(dir))
 				if page != "index.md" {
 					text += "entry page: " + entry + "\n"
 				}
@@ -114,15 +115,32 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 					text += "\n" + string(b)
 				}
 				c.Detail = "tag=" + tag
-				c.Emit(map[string]any{"ok": true, "tag": tag, "console": fromConsole, "made": made, "entry": entry, "page": filepath.ToSlash(p)}, text)
+				c.Emit(map[string]any{"ok": true, "tag": tag, "console": fromConsole, "made": made, "entry": entry, "page": filepath.ToSlash(p), "made_from": mapNote(dir)}, text)
 				return ExitOK
 			}
 		},
 	})
 }
 
-// findCodemapDir finds builds/codemap/<tag>/ (with its index.md): in the working directory's checkout, in the
-// project's HaloCeHD checkout, then in any worktree wt/*/ (a build made in a worktree keeps its map there).
+// mapMeta is what map.json of a map folder says (commit, source), "" when unreadable.
+func mapMeta(dir string) (commit, source string) {
+	raw, err := os.ReadFile(filepath.Join(dir, "map.json"))
+	if err != nil {
+		return "", ""
+	}
+	var m struct {
+		Commit string `json:"commit"`
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(raw, &m) != nil {
+		return "", ""
+	}
+	return m.Commit, m.Source
+}
+
+// findCodemapDir finds the map folder builds/codemap/<tag>/ (with its index.md and map.json) in the working directory's
+// checkout, in the project's HaloCeHD checkout, then in any worktree wt/*/. When agent/ftp/default.json names the tag
+// the map must have been made from that build's commit (else "": make it again); otherwise the newest map wins.
 func findCodemapDir(tag string) string {
 	rel := filepath.Join("builds", "codemap", tag)
 	var cands []string
@@ -134,16 +152,39 @@ func findCodemapDir(tag string) string {
 	if r, err := projectRoot(); err == nil {
 		cands = append(cands, filepath.Join(r, "HaloCeHD", rel))
 		if ws, _ := filepath.Glob(filepath.Join(r, "wt", "*", rel)); len(ws) > 0 {
-			sort.Strings(ws)
 			cands = append(cands, ws...)
 		}
 	}
+	ft, fc := ftpMeta()
+	var best string
+	var bestT int64
 	for _, d := range cands {
-		if exists(filepath.Join(d, "index.md")) {
-			return d
+		st, err := os.Stat(filepath.Join(d, "index.md"))
+		if err != nil {
+			continue
+		}
+		if ft == tag && fc != "" {
+			if c, _ := mapMeta(d); c != fc {
+				continue
+			}
+		}
+		if t := st.ModTime().UnixNano(); best == "" || t > bestT {
+			best, bestT = d, t
 		}
 	}
-	return ""
+	return best
+}
+
+// mapNote is "commit X, source Y" of a map folder.
+func mapNote(dir string) string {
+	c, s := mapMeta(dir)
+	if c == "" {
+		c = "unknown"
+	}
+	if s == "" {
+		s = "unknown"
+	}
+	return "commit " + c[:min(12, len(c))] + ", source " + s
 }
 
 func modulePages(dir string) []string {

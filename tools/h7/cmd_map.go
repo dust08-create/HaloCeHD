@@ -108,7 +108,12 @@ func runMap(ctx context.Context, c *Ctx, rq mapReq, drafts int) int {
 // mapAfterBuild writes the map of a build that was just installed (every h7 build does, D-proc-232 Q3): the symbols
 // are the build's own files next to stem, the source is its commit (the working tree for a dirty build). A map that
 // cannot be made never fails the build; the tree without docs/modules (a test checkout) is skipped silently.
-func (sp *spec) mapAfterBuild(ctx context.Context, w io.Writer, stem string, dirty bool) {
+func (sp *spec) mapAfterBuild(ctx context.Context, w io.Writer, stem string, dirty, outGiven bool) {
+	defer func() { // a map is never worth a failed build
+		if r := recover(); r != nil {
+			fmt.Fprintf(w, "WARN: code map not written: panic: %v\n", r)
+		}
+	}()
 	if _, err := os.Stat(filepath.Join(sp.root, filepath.FromSlash(mapModulesJSON))); err != nil {
 		return
 	}
@@ -116,10 +121,16 @@ func (sp *spec) mapAfterBuild(ctx context.Context, w io.Writer, stem string, dir
 	if _, err := os.Stat(rq.Nm); err != nil {
 		rq.Nm = ""
 	}
+	if outGiven { // --out moves the build: its map goes beside it, not into the checkout's builds/
+		rq.Out = filepath.Join(filepath.Dir(stem), "codemap", sp.tag)
+	}
 	res, err := generateMap(ctx, rq)
 	if err != nil {
 		fmt.Fprintf(w, "WARN: code map not written: %v\n", err)
 		return
+	}
+	for _, n := range res.Notes {
+		fmt.Fprintf(w, "WARN: code map: %s\n", n)
 	}
 	fmt.Fprintf(w, "code map %s (%.1f s)\n", res.Entry, res.Elapsed.Seconds())
 }
