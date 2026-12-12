@@ -90,6 +90,9 @@ func (s *Session) RmTree(e LsEntry) error {
 }
 
 func sceneProtected(prot map[string]bool, f DevFolder, e LsEntry) bool {
+	if f.Name == "boot" && !e.Dir && instKept(e.Path) { // #793: install's backup and staging files are never rotated out
+		return true
+	}
 	if f.Name != "scenes" || e.Dir {
 		return false
 	}
@@ -316,6 +319,17 @@ func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 			es, err := s.Ls(devRoot+"/"+name, s.Soon())
 			if err != nil || len(es) == 0 {
 				break
+			}
+			if name == "boot" { // #793: default.bak / default.new / default.rst are not dropped for space
+				k := es[:0:0]
+				for _, e := range es {
+					if !instKept(e.Path) {
+						k = append(k, e)
+					}
+				}
+				if es = k; len(es) == 0 {
+					break
+				}
 			}
 			byAge(es)
 			if err := s.RmTree(es[0]); err != nil {

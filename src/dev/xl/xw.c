@@ -388,8 +388,18 @@ XLF static u32 xw_has(const u8 *a, u32 n, const char *b)     /* the first part o
 }
 /* protected names (the boot chain, the game's folders): rm / rename source / write over them is refused. wr: the write of the PC's own deploy
  * files (dev.xbe, good.xbe, rescue.xbe, the ini, the boot flag) is allowed, the game's own files and folders are not. */
+XLF static u32 xw_isdef(const u8 *nm, u32 n)                    /* exactly default.xbe in the game root (any case) */
+{
+    static const char d[] = "default.xbe"; u32 i;
+    if (n != 11u) return 0;
+    for (i = 0; i < 11u; i++) if (xw_lc(nm[i]) != (u32)(u8)d[i]) return 0;
+    return 1;
+}
+/* wr: 0 = rm / rename source, 1 = write target (put, copy, mkdir), 2 = rename target (#793, D-proc-241: `xbx install` renames its checked staging file over default.xbe;
+ * that one name is allowed here and only here: put, copy-to, rm, mkdir and a rename FROM default.xbe stay refused, as does every other default* name) */
 XLF static u32 xw_prot(const u8 *nm, u32 n, u32 wr)
 {
+    if (wr == 2u && xw_isdef(nm, n)) return 0;
     static const char *const dirs[] = { "maps", "bink", "xdemos", "_resources", "default.xbe", "default.tbn", "fanart.jpg", "icon.png", 0 };
     static const char *const own[] = { "dev.xbe", "good.xbe", "rescue.xbe", "halo_hd.ini", "ini.old", "h720boot.flg", "crash.log", 0 };
     u32 i, root = 1;
@@ -559,7 +569,7 @@ XLF static u32 xw_rename(struct xw_job *j)
     char sp[128], dp[128]; u32 n1, n2, p1, p2, isdir = j->a0 & 1u, st = 0; const u8 *a = xw_arg(j, 0, &n1), *b = xw_arg(j, 1, &n2); void *h; s32 r;
     p1 = xw_path(sp, a, n1); p2 = xw_wpath(dp, b, n2);
     if (!p1 || !p2) return XW_E_NAME;
-    if (xw_prot(a, n1, 0) || xw_prot(b, n2, 1)) return XW_E_PROT;
+    if (xw_prot(a, n1, 0) || xw_prot(b, n2, 2)) return XW_E_PROT;
     if (xw_dirl(dp, p2) > 7u) st = xw_mkdirs(dp, xw_dirl(dp, p2));                  /* (a parent folder that cannot be made shows as the rename error) */
     if (!st) st = xw_room(dp, p2, 0, 0);                                              /* the target's folder: the 700-entry cap only; a pure rename allocates nothing, so it is exempt from the 64 MiB floor (#631; a new parent folder still meets the floor in xw_mkdirs) */
     if (st) return st;
