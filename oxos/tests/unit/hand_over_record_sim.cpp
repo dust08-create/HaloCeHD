@@ -123,7 +123,7 @@ static void table() {
 }
 
 static HOST_ENTRY host(unsigned long start, unsigned long length, unsigned long sum, unsigned char flags) { return {start, length, sum, flags}; }
-static HOST_OURS ours(unsigned long long start, unsigned long long length) { return {true, start, length, 0, 0}; }
+static HOST_OURS ours(unsigned long long start, unsigned long long length) { return {true, start, length}; }
 
 static void compare() {
     const unsigned char ok = HOST_KEPT_OK, len = HOST_KEPT_LENGTH, st = HOST_KEPT_START, sm = HOST_KEPT_SUM;
@@ -144,23 +144,12 @@ static void compare() {
     CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(0x100000000ull, 5)) == HOST_PROOF_BIG, "our start over 32 bits");
     CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(0xFFFFFFF0ull, 0x10)) == HOST_PROOF_BIG, "our start plus length is 2^32");
     CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(5, 0x100000000ull)) == HOST_PROOF_BIG, "our length over 32 bits");
-    // length only: the checksum decides
+    // length only: not proven, whatever else the host sent (a checksum included)
     { HOST_ENTRY h = host(0, 0x177000, 0x595B5C73, ok | len | sm); HOST_OURS o = ours(0x400, 0x177000);
-      CHECK(HostNeedsSum(h, o), "length only: our sector is needed");
-      CHECK(HostProofReason(h, o) == HOST_PROOF_UNREAD, "not read yet");
-      o.SumState = 2; CHECK(HostProofReason(h, o) == HOST_PROOF_UNREAD, "unreadable or not FATX");
-      o.SumState = 1; o.Sum = 0x595B5C73; CHECK(HostProofReason(h, o) == HOST_PROOF_SUM, "equal length and checksum");
-      o.Sum = 0x595B5C72; CHECK(HostProofReason(h, o) == HOST_PROOF_SUM_DIFFERS, "checksum differs by one");
-      o.Sum = 0x595B5C73; o.Length = 0x177001; CHECK(HostProofReason(h, o) == HOST_PROOF_LENGTH && !HostNeedsSum(h, o), "length differs: no sector read");
-      h.Flags = ok | len; o = ours(0x400, 0x177000); o.SumState = 1; o.Sum = 0x595B5C73;
-      CHECK(HostProofReason(h, o) == HOST_PROOF_NO_SUM && !HostNeedsSum(h, o), "length only and no checksum sent");
-      h.Flags = ok | len | sm | st; CHECK(!HostNeedsSum(h, o), "a start makes the sum unnecessary");
+      CHECK(HostProofReason(h, o) == HOST_PROOF_NO_SUM, "equal length, no start, a checksum: not proven");
+      h.Flags = ok | len; CHECK(HostProofReason(h, o) == HOST_PROOF_NO_SUM, "length only: not proven");
+      o.Length = 0x177001; CHECK(HostProofReason(h, o) == HOST_PROOF_LENGTH, "length differs");
     }
-    // the first-sector checksum, against a value computed apart (Go: rol 5, add, xor the index; sector byte i = i * 7 + 3)
-    u8 sector[512]; for (u32 i = 0; i < 512; i++) sector[i] = (u8)(i * 7 + 3);
-    CHECK(HostSectorSum(sector) == 0x595B5C73, "the checksum of a test sector");
-    sector[200] ^= 1; CHECK(HostSectorSum(sector) != 0x595B5C73, "one bit changes the checksum");
-    memset(sector, 0, sizeof sector); CHECK(HostSectorSum(sector) == 0x3237484C, "the checksum of a zero sector");
 }
 
 static int run() {

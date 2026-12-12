@@ -49,25 +49,15 @@ void HostProofRun() {
         return;
     p.Run = 1;
     bool layout = !storage::DiskHasEXFATLayout && !storage::DiskHasForeignLayout && !storage::DiskReformatted;
-    auto sector = (PUCHAR)ExAllocatePoolWithTag(512, 'pHzX');
     for (ULONG n = 1; n < WRITE_PARTITIONS; n++) {
         titles::HOST_ENTRY host = {p.Start[n], p.Length[n], p.Sum[n], p.Flags[n]};
-        titles::HOST_OURS ours = {layout, storage::DiskPartitions[n].Start, storage::DiskPartitions[n].Length, 0, 0};
-        if (titles::HostNeedsSum(host, ours)) {
-            ours.SumState = 2;
-            if (sector && NT_SUCCESS(storage::ReadDiskSectors(ours.Start, sector, 512)) && memcmp(sector, "FATX", 4) == 0) {
-                ours.SumState = 1;
-                ours.Sum = titles::HostSectorSum(sector);
-            }
-        }
+        titles::HOST_OURS ours = {layout, storage::DiskPartitions[n].Start, storage::DiskPartitions[n].Length};
         UCHAR why = titles::HostProofReason(host, ours);
         p.Reason[n] = why;
-        if (why == titles::HOST_PROOF_PLACE || why == titles::HOST_PROOF_SUM)
+        if (why == titles::HOST_PROOF_PLACE)
             ProveWritePartition(n, ours.Start, ours.Length);
         XK_SERIAL("host proof: partition %lu start %lu length %lu: reason %u\n", n, (ULONG)ours.Start, (ULONG)ours.Length, (ULONG)why);
     }
-    if (sector)
-        ExFreePool(sector);
 }
 
 #pragma code_seg()

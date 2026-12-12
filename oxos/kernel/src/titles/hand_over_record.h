@@ -112,33 +112,20 @@ constexpr unsigned char HOST_KEPT_NUMBER = 32; // the host's answer carried anot
 // Why a partition is or is not proven (HOST_PROOF_*): the PC reads one byte per partition.
 constexpr unsigned char HOST_PROOF_NOT_RUN = 0;   // the comparison has not run for it
 constexpr unsigned char HOST_PROOF_PLACE = 1;     // proven: the host's start and length are ours
-constexpr unsigned char HOST_PROOF_SUM = 2;       // proven: the host gave only a length, it is ours, and the first sectors have the same checksum
+constexpr unsigned char HOST_PROOF_SUM = 2;       // unused now (was: proven by length and first-sector checksum)
 constexpr unsigned char HOST_PROOF_NO_TABLE = 3;  // no record, a record without a table, or a cold start that left nothing: nothing to compare
 constexpr unsigned char HOST_PROOF_MISSING = 4;   // the host has no such partition (it did not open, or answered with an error)
 constexpr unsigned char HOST_PROOF_NO_LENGTH = 5; // the host answered but reported no length
 constexpr unsigned char HOST_PROOF_LENGTH = 6;    // the lengths differ
 constexpr unsigned char HOST_PROOF_START = 7;     // the starts differ
 constexpr unsigned char HOST_PROOF_NOT_OURS = 8;  // our layout has no such partition, or it is not the FATX layout the guard knows
-constexpr unsigned char HOST_PROOF_NO_SUM = 9;    // the host gave only a length and the loader sent no checksum
+constexpr unsigned char HOST_PROOF_NO_SUM = 9;    // the host gave a length and no start: not proven
 constexpr unsigned char HOST_PROOF_BIG = 10;      // a value does not fit 32 bits
 constexpr unsigned char HOST_PROOF_NUMBER = 11;   // the host's answer carried another partition number
 constexpr unsigned char HOST_PROOF_BAD_TABLE = 12; // the table in the record is malformed: nothing is taken from it
-constexpr unsigned char HOST_PROOF_UNREAD = 13;   // length only, and our first sector could not be read or is not FATX
-constexpr unsigned char HOST_PROOF_SUM_DIFFERS = 14; // length only, and the checksums differ
+constexpr unsigned char HOST_PROOF_UNREAD = 13;   // unused now
+constexpr unsigned char HOST_PROOF_SUM_DIFFERS = 14; // unused now
 constexpr unsigned char HOST_PROOF_SKIPPED = 15;  // the boot-only code was already gone when the layout was read: nothing was compared
-
-// The checksum of a partition's first sector (512 bytes), as the loader computes it: for each little-endian dword W, in order, S = rol(S, 5) + W, then
-// S = S xor (the dword's index). Not a hash for secrecy: 32 bits of a sector that holds a volume serial number, which cannot be got back from it.
-static inline unsigned long HostSectorSum(const unsigned char *Sector) {
-    unsigned long sum = 0x3237484Cu; // 'LH72'
-    for (unsigned long i = 0; i < 128; i++) {
-        unsigned long w = (unsigned long)Sector[4 * i] | (unsigned long)Sector[4 * i + 1] << 8 | (unsigned long)Sector[4 * i + 2] << 16 |
-                          (unsigned long)Sector[4 * i + 3] << 24;
-        sum = ((sum << 5) | (sum >> 27)) + w;
-        sum ^= i;
-    }
-    return sum;
-}
 
 // The table of a version 3 record (Words: the record as 32-bit words, whose Magic, Self and Version the caller has checked) into Out[HAND_OVER_PART_COUNT].
 // False, with every entry zero, when the length, the magics, the count, a flag no one defined, a reserved word, or entry 0 is wrong.
@@ -193,17 +180,10 @@ static inline bool HandOverParts(const volatile unsigned long *Words, HOST_ENTRY
 struct HOST_OURS {
     bool Layout;                  // the layout is the FATX one the write guard knows: not exFAT, not foreign, not formatted since boot
     unsigned long long Start, Length; // sectors; Length 0 = no such partition
-    unsigned char SumState;       // 0 not read, 1 read and a FATX volume (Sum is its checksum), 2 unreadable or not FATX
-    unsigned long Sum;
 };
 
-// Whether the comparison needs our first sector's checksum: the host gave a length and no start, and a checksum.
-static inline bool HostNeedsSum(const HOST_ENTRY &Host, const HOST_OURS &Ours) {
-    return (Host.Flags & HOST_KEPT_OK) && (Host.Flags & HOST_KEPT_LENGTH) && !(Host.Flags & HOST_KEPT_START) && (Host.Flags & HOST_KEPT_SUM) && Ours.Layout &&
-           Ours.Length == Host.Length;
-}
-
-// Why partition Slot is or is not proven. HOST_PROOF_PLACE and HOST_PROOF_SUM prove it, every other answer leaves it read-only.
+// Why partition Slot is or is not proven. Only HOST_PROOF_PLACE proves it (the host's start and length are ours); every other answer leaves it read-only. A
+// host that gives a length and no start is not proven: the length-plus-checksum proof is gone (the host kernel reports every start).
 static inline unsigned char HostProofReason(const HOST_ENTRY &Host, const HOST_OURS &Ours) {
     if (!(Host.Flags & HOST_KEPT_OK))
         return HOST_PROOF_MISSING;
@@ -219,11 +199,7 @@ static inline unsigned char HostProofReason(const HOST_ENTRY &Host, const HOST_O
         return HOST_PROOF_LENGTH;
     if (Host.Flags & HOST_KEPT_START)
         return Host.Start == Ours.Start ? HOST_PROOF_PLACE : HOST_PROOF_START;
-    if (!(Host.Flags & HOST_KEPT_SUM))
-        return HOST_PROOF_NO_SUM;
-    if (Ours.SumState != 1)
-        return HOST_PROOF_UNREAD;
-    return Host.Sum == Ours.Sum ? HOST_PROOF_SUM : HOST_PROOF_SUM_DIFFERS;
+    return HOST_PROOF_NO_SUM;
 }
 
 } // namespace xk::titles
