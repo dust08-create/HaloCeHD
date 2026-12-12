@@ -77,8 +77,14 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 						seen := map[string]bool{}
 						for _, p := range pos {
 							name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
-							if ovlCounterSyms[name] && !t.isDetCtr() && !seen["vis"] {
+							if ovlCounterSyms[name] && !seen["vis"] {
 								seen["vis"] = true
+								if m := t.noManifest(); m != "" {
+									return c.Refuse("no-manifest", name+": "+m, nil)
+								}
+								if t.isDetCtr() {
+									continue
+								}
 								if va, e := sym("se_vis"); e == nil {
 									if r, e := s.X.Peek([]PeekReq{{Addr: va, Len: 4}}, s.Deadline); e == nil && len(r) == 1 && r[0].Status == 0 {
 										if v, ok := leValue(r[0].Data); ok && v == 0 {

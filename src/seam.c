@@ -164,8 +164,11 @@
 
 /* ---- configuration: telem pokes (xbx poke), compile-time constants in release / playtest ---------------------------- */
 #ifdef TELEM
+#ifdef DETCTR
 u32 seam_src = 15u;                        /* source mask: bit 0 BSP, bit 1 rigid, bit 2 skinned, bit 3 first person ; 0 = nothing drawn */
-u32 seam_sigma, seam_kov, seam_cap, seam_dbg, seam_cmd, seam_flags, seam_np, seam_lmin, seam_px, seam_py, seam_kb, seam_ko, seam_bud, seam_bus;
+u32 seam_flags;
+#endif
+u32 seam_sigma, seam_kov, seam_cap, seam_dbg, seam_cmd, seam_np, seam_lmin, seam_px, seam_py, seam_kb, seam_ko, seam_bud, seam_bus;
 u32 seam_reuse = 1u;                       /*  the exact reuse, on by default (0 = off, for A/B) */
 u32 seam_pre = 1u;                         /* P1: a new set is bulk-built from the BSP (0 = incremental only, for A/B) */
 u32 seam_k3, seam_k3th;                  /* bias class 3 (grazing front face): its pull (float bits, 0 = 0.1) and the sin^2 threshold (float bits, 0 = 0.000685) */
@@ -183,9 +186,11 @@ u32 seam_tca;                              /* the rigid test-list cache's margin
 u32 seam_pmc, seam_pmc1;                   /* pmc 1 = read the P6 counters around the model selections and per frame (seam_pmv); pmc1 = PMC1's event | unit mask << 8
                                             * (0 = as telem_pmc_init left it: 0x60 BUS_REQ_OUTSTANDING; e.g. 0x2062 BUS_DRDY_CLOCKS any agent, 0x0062 self, 0x0045 DCU_LINES_IN) */
 #endif
+#if defined(DETCTR) || !defined(TELEM)   /* (a normal dev build has no variable: SE_TCFD / SE_NOPF / SE_MBAT / SE_MBUD are constants there; release and playtest keep the definitions as before) */
 u32 seam_tcfd, seam_nopf;                  /* (A/B): tcfd 1 = a test list's faces are computed per listed edge (no face pass); nopf 1 = no software prefetch in the model selections */
 u32 seam_mbat;                             /* 1 = rigid world lines are batched: world-space ends into the clip ring, a few draws per frame (0 = per node, the default) */
 u32 seam_mbud;                             /* the model path's CPU budget per frame, us of sem_draw (0 = unlimited, the default: nothing shed, Halo's draw order) */
+#endif
 /* (the SEAM tuning sweep, the old tools/aa_eval/seam_sweep.py, archived in #634 S9; telem only, read / written by symbol with xbx):
  * seam_drop = the temporal-artifact CANARY: forced line drops. Bits 0..7 = period N frames (0 = off), bits 8..11 = frames dropped per
  * period M (0 = 1), bits 12..15 = the sources dropped (bit 0 BSP, 1 rigid, 2 skinned, 3 first person; 0 = all). A frame with
@@ -196,15 +201,23 @@ u32 seam_mbud;                             /* the model path's CPU budget per fr
 u32 seam_drop, seam_dropc;
 u16 seam_fcr[512];
 u32 seam_fcn[2];
+#ifdef DETCTR
 #define SE_SRC0       seam_src
+#else
+#define SE_SRC0       15u                  /* (#779, D-arch-260: the A/B tunables seam_src, seam_flags, seam_tcfd, seam_nopf, seam_mbat, seam_mbud are constants as in release; --det-ctr keeps the pokes) */
+#endif
 #define SE_SIGMA      seam_sigma           /* soft-LUT sigma_c (float bits, px; 0 = the hard LUT) */
 #define SE_KOV        seam_kov             /* depth pull for every class (float bits; 0 = the class's k) */
 #define SE_K3         (seam_k3 ? se_f(seam_k3) : 0.1f)
 #define SE_K3TH       (seam_k3th ? se_f(seam_k3th) : 0.000685f)
 #define SE_CAPV       (seam_cap && seam_cap < SE_CAP ? seam_cap : SE_CAP)
 #define SE_DBG        seam_dbg             /* 1 debug mask (magenta, no blend), 2 colour writes off; bit 2 (4) the GEAA debug colours, bit 3 (8) the path tint */
+#ifdef DETCTR
 #define SE_FLAGS      seam_flags           /* 1 no cache read, 2 no cache write, 4 no plane-side cache, 8 probe without the occ_zb filter;
                                             * -fix HW bisect bits (release: always clear): SE_FL_NOALPHA / NOTR / NOCLIP below */
+#else
+#define SE_FLAGS      0u
+#endif
 #define SE_PX         seam_px
 #define SE_PY         seam_py
 #define SE_BUD        seam_bud             /* optional triangle cap per frame (0 = unlimited, the default: ) */
@@ -219,11 +232,21 @@ u32 seam_fcn[2];
 #define SE_LODD       (seam_lodd ? se_f(seam_lodd) : 4.0f)
 #define SE_LODCV      (!seam_lodcv)
 #define SE_PKB        seam_pkb
+#ifdef DETCTR
 #define SE_MBUD       (seam_mbud < 1000000u ? seam_mbud : 1000000u)
+#else
+#define SE_MBUD       0u
+#endif
 #define SE_TCA        (seam_tca ? se_f(seam_tca) : 0.0833333f)
+#ifdef DETCTR
 #define SE_MBAT       seam_mbat
 #define SE_TCFD       seam_tcfd
 #define SE_NOPF       seam_nopf
+#else
+#define SE_MBAT       0u
+#define SE_TCFD       0u
+#define SE_NOPF       0u
+#endif
 #else
 #define SE_SRC0       15u
 #define SE_SIGMA      0u

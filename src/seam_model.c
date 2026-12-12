@@ -2273,7 +2273,7 @@ SE_NI u32 sem_bflush(const struct se_fr *world, u32 cap)
     if (n) seam_rst[SR_BATF]++;
     return n;
 }
-#ifdef TELEM
+#ifdef DETCTR
 /* , the read probe (seam cmd mode vbprobe, result in `seam status` vbprobe): is Halo's model VB memory slow to READ
  * for the CPU (write-combined / uncached), as the HW split suggests (the selection is memory-bound)? For the record with the most
  * vertices: one dword per 32 B (the select's own pattern: a vertex per line) over n vertices of the VB, twice in a row, and the same
@@ -2287,6 +2287,7 @@ SE_NI u32 sem_rd32(const u8 *p, u32 n)
     for (i = 0; i < n; i++) sum += *(const volatile u32 *)(p + 32u * i);
     return rdtsc32() - t0;
 }
+#ifdef DETCTR
 SE_NI void sem_vbprobe(void)
 {
     const struct sem_rec *best = 0; u32 i, bn = 0;
@@ -2302,6 +2303,7 @@ SE_NI void sem_vbprobe(void)
     seam_vbp[3] = sem_rd32((const u8 *)seam_vbp[6], bn); seam_vbp[4] = sem_rd32((const u8 *)seam_vbp[6], bn);
     seam_cmd &= ~128u;
 }
+#endif
 #endif
 #include "seam_hyb.c"                         /* S-HYB, the GEAA GPU hybrid path */
 #include "seam_pf.c"                          /* predictive table prefetch */
@@ -2378,8 +2380,8 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
     SEH(tb = rdtsc32() - tb; seh_f[SW_BQ] = tb; seh_seg(6u, tb, 0); tb = 0);   /* the best-first build / stream queue (the end of recording) */
     if (!sem_frame->n || !cap) { SEM_T(seam_skip += sem_frame->n); return 0; }
 #ifdef TELEM
-    if (seam_cmd & 128u) sem_vbprobe();
 #ifdef DETCTR
+    if (seam_cmd & 128u) sem_vbprobe();
     sem_pmframe();
 #endif
 #endif

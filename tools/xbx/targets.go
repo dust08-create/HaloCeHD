@@ -21,7 +21,8 @@ type symLookup func(name string) (uint32, error)
 var detCounterSyms = map[string]bool{
 	"ocs": true, "ocs_ph": true, "t0d_ra": true, "t0d_sco": true, "t0d_scn": true,
 	"seam_slog": true, "seam_slog_n": true, "seam_sbs": true, "seam_hst": true, "seam_skip": true,
-	"seam_rbk": true, "seam_hmax": true, "seam_wait": true, "seam_skt": true, "seam_pfc": true,
+	"seam_rbk": true, "seam_hmax": true, "seam_skt": true,
+	"seam_src": true, "seam_flags": true, "seam_tcfd": true, "seam_nopf": true, "seam_mbat": true, "seam_mbud": true, "seam_vbp": true, "seam_pfc": true,
 	"seam_pmv": true, "seam_pmc": true, "seam_pmc1": true, "seam_hysp": true, "seam_pgoff": true,
 	"s291_n": true, "s291_c": true, "s291_x": true, "s291_mod": true, "s291_run": true, "s291_cmd": true,
 	"i3_n": true, "i3_c": true, "i3_m0": true, "i3_m1": true, "i3_x": true, "i3_en": true,
@@ -36,26 +37,26 @@ var ovlCounterSyms = map[string]bool{"seam_st": true, "seam_bst": true, "seam_rs
 
 // detRowSyms: arrays whose live rows stay on but whose detail-only rows (SEM_T / SC_T statements: seam_rst SR_BWAIT.., SR_CHIT.., SR_AISS.., seam_kst SK_LOD3 / SK_LODI,
 // seam_cst, seam_hyc SH_CWAIT) are 0 on a normal build: a peek says so.
-var detRowSyms = map[string]bool{"seam_rst": true, "seam_kst": true, "seam_cst": true, "seam_hyc": true}
+var detRowSyms = map[string]bool{"seam_rst": true, "seam_kst": true, "seam_cst": true, "seam_hyc": true, "seam_wait": true}
 
-// detCtrTag: the old tag-suffix guess, used only when no build manifest could be read (a deployed build's symbols travel without builds/<tag>.json).
-func detCtrTag(tag string) bool {
-	t := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(tag, "-o2"), "-os"), "-o3")
-	return strings.HasSuffix(t, "cdev") || strings.HasSuffix(t, "codev")
-}
+// isDetCtr: flags.det_ctr of the build manifest (false when there is none: callers that must not guess check noManifest first).
+func (t *SymTab) isDetCtr() bool { return !t.NoMan && t.DetCtr }
 
-// isDetCtr: flags.det_ctr of the build manifest; the tag ending only when there is no manifest.
-func (t *SymTab) isDetCtr() bool {
-	if t.NoMan {
-		return detCtrTag(t.Tag)
+// noManifest: the refusal text when the build manifest builds/<tag>.json is missing, "" otherwise. xbx does not guess a --det-ctr build from the tag.
+func (t *SymTab) noManifest() string {
+	if !t.NoMan {
+		return ""
 	}
-	return t.DetCtr
+	return fmt.Sprintf("the build manifest builds/%s.json is missing, so xbx cannot tell whether this console runs a --det-ctr build (detail counters): copy it next to the .nm or rebuild the tag", t.Tag)
 }
 
 // detNote is what xbx adds under a peek of an array with detail-only rows ("" = nothing to say).
 func detNote(name string, t *SymTab) string {
 	if !detRowSyms[name] || t.isDetCtr() {
 		return ""
+	}
+	if name == "seam_wait" {
+		return "note: seam_wait[0..8] is the hook's wait split and is measured here; seam_wait[9..] (gather / select / the RK split) is detail-only: 0 there means not measured (#779)"
 	}
 	return fmt.Sprintf("note: some rows of %s are detail counters (statements of a --det-ctr build): 0 there means not measured, not zero events (docs/modules/profiling.md, Detail counters)", name)
 }
@@ -70,11 +71,17 @@ func detBitRefusal(name string, data []byte, t *SymTab) string {
 	if !ok || v&mask == 0 {
 		return ""
 	}
+	if m := t.noManifest(); m != "" {
+		return name + " detail bits: " + m
+	}
 	return fmt.Sprintf("%s bits %#x need the hooks of a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr); this console runs %s, which clears them every frame (#779)", name, mask, t.Tag)
 }
 
 func tableLookup(t *SymTab) symLookup {
 	return func(name string) (uint32, error) {
+		if detCounterSyms[name] && t.noManifest() != "" {
+			return 0, fmt.Errorf("%q is a detail counter: %s", name, t.noManifest())
+		}
 		if detCounterSyms[name] && !t.isDetCtr() {
 			return 0, fmt.Errorf("%q is a detail counter of GEAA or the culler: it is only filled in a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr; tag ends in cdev), and this console runs %s (#779)", name, t.Tag)
 		}
