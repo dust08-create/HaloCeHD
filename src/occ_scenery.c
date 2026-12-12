@@ -142,7 +142,7 @@ void occ_scen_begin(const float *datum)
 extern u8 g_seam_on;
 void seam_rec_part(const u32 *ctx, const u8 *part, const u8 *shader);
 
-#ifdef TELEM
+#ifdef DETCTR
 u32 ea_sel(const u32 *ctx);                         /* (ea_skin.c) */
 #endif
 /* part_wrap: one opaque part of the current object (ctx = render_model's, shader = arg 1) */

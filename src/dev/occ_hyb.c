@@ -439,8 +439,11 @@ void hyb_e(u32 count, u32 gcal)
     hy_code(pt);
     hyb_st[pt == (HC_HEAD | HC_SLOT) ? H_PT_BOTH : pt == HC_SLOT ? H_PT_SLOT : H_PT_HEAD]++;
     hyb_st[hyb_on == 1u ? H_PVER : H_PHYB]++;
-    hp.on = 1; hp.fno = occ_frame_no; hp.k = k; hp.verify = hyb_on == 1u;
+    hp.on = 1; hp.fno = occ_frame_no; hp.k = k;
+#ifdef DETCTR                                           /* (#796: the VERIFY mode, hyb_on 1, is a --det-ctr build's) */
+    hp.verify = hyb_on == 1u;
     if (hp.verify) hy_code(HC_VERIFY);
+#endif
     hy_ds_frame = occ_frame_no;                         /* D-STALL may bind at this frame's Present */
     gov_occ_path = OCC_PATH_GPU;                        /* (gov.c: value 1 = the hybrid depth source) */
     hy_sub_cyc = PF_CLOSE(CULL_HYB, t0);
@@ -547,7 +550,9 @@ u32 hyb_collect(void)
     if (!(e = hy_which())) { hp.late = 1; hyb_st[H_LATE]++; hy_code(HC_LATE); return 0; }   /* never wait: the CPU raster now */
     hyb_st[H_READY]++; hy_code(HC_READY);
     hy_lat(e);
+#ifdef DETCTR
     if (hp.verify) return 0;                            /* VERIFY: compared after the CPU raster (hyb_verify) */
+#endif
     t0 = PF_R0(CULL_HYB);
     hy_F = (u32)(0.995f * 0.02f / hy_ecam.nearc * 65536.0f);
     for (y = 0; y < OH; y++) {
@@ -562,6 +567,7 @@ u32 hyb_collect(void)
     hyb_st[H_RB_US] += hy_us(hy_rb_cyc); hyb_st[H_RB_N]++;
     return 1;
 }
+#ifdef DETCTR
 /* VERIFY (hyb_on 1), after the CPU raster + scenery + hi-Z of the same window: per texel GPU q vs CPU q (tolerance 1 + q / 64) */
 void hyb_verify(void)
 {
@@ -589,6 +595,7 @@ void hyb_verify(void)
     if (mx > hyb_st[H_V_MAXDQ]) hyb_st[H_V_MAXDQ] = mx;
     hyb_st[H_RB_US] += hy_us(rdtsc32() - t0); hyb_st[H_RB_N]++;
 }
+#endif
 /* occ_cull_ranges (after BSP1): a late frame's fence landed by now? (sizes V3's progressive collection) */
 void hyb_late_poll(void)
 {
@@ -608,7 +615,12 @@ void hyb_frame(void)
     cpu_us = hy_us(occ_st.c_bsp);
     if (hp.code & HC_ELIG) {
         if (!hp.on) { if (occ_st.windows == 1u) hy_est_cpu = hy_est_cpu ? hy_est_cpu + (s32)(cpu_us - hy_est_cpu) / 8 : cpu_us + 1u; }
-        else if (!hp.verify) {
+#ifdef DETCTR
+        else if (!hp.verify)
+#else
+        else
+#endif
+        {
             u32 c = hy_us(hy_sub_cyc) + (hyb_used || (hp.code & HC_USED) ? hy_us(hy_rb_cyc) : cpu_us);
             hy_est_hyb = hy_est_hyb ? hy_est_hyb + (s32)(c - hy_est_hyb) / 8 : c + 1u;
             hy_late_w = (hy_late_w << 1) | (hp.late ? 1u : 0u);

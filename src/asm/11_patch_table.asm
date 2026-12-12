@@ -286,9 +286,9 @@ static_patch_table:
     PATCH_D32 0x1097EA, 0x900E0 - (0x1097E9 + 5), OCC_fa_s_obj - (0x1097E9 + 5)     ; OBJ: objects_update
     PATCH_D32 0x0FAB5E, 0x108FD0 - (0x0FAB5D + 5), OCC_fa_s_fxf - (0x0FAB5D + 5)    ; FXF: per-frame effects / particles
 %ifdef TELEM
-    ; (ea_skin, src/dev/ea_skin.c): 0x70110's base-pass blend enable / alpha test pushes (CALL 0x1820A0) go through ea_blh / ea_ath
-    PATCH_D32 0x07039B, 0x1820A0 - (0x07039A + 5), ea_blh - (0x07039A + 5)
-    PATCH_D32 0x07040B, 0x1820A0 - (0x07040A + 5), ea_ath - (0x07040A + 5)
+    ; (ea_skin, src/dev/ea_skin.c; --det-ctr only, #796): 0x70110's base-pass blend enable / alpha test pushes (CALL 0x1820A0) go through ea_blh / ea_ath
+    DETONLY PATCH_D32 0x07039B, 0x1820A0 - (0x07039A + 5), ea_blh - (0x07039A + 5)
+    DETONLY PATCH_D32 0x07040B, 0x1820A0 - (0x07040A + 5), ea_ath - (0x07040A + 5)
     ; Fine buckets (dev)
     PATCH_D32 0x10976C, 0x1AD88 - (0x10976B + 5), OCC_fa_s_c87 - (0x10976B + 5)
     PATCH_D32 0x109774, 0x108A10 - (0x109773 + 5), OCC_fa_s_ofl - (0x109773 + 5)

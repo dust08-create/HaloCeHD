@@ -1142,7 +1142,11 @@ PF_CO static u32 gf_frame(u32 fr, u32 cpu, u32 gpu, u32 tgt)
 #endif
 #ifdef TELEM
 static u32 gov_windows;                  /* telem: windows closed (a decision was made) */
-#define gov_frame gov_frame_core
+/* #796: the telem recorder runs inside gov_frame (a scope: the part before the core here, the part after at every return), so the core keeps the name
+ * release has and the devcost check compares it with release's, not as a dev-only function */
+struct gov_tl { u32 w0, pb, ps, d0; s32 pl; };
+static void gov_tl_end(struct gov_tl *);
+static void telem_frame(u32, u32, u32, u32, u32, u32);
 #endif
 #ifdef PLAYTEST
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);   /* frame-time ring for state.txt (playtest.c) */
@@ -1150,6 +1154,10 @@ void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);   /* frame-time ring for st
 static u32 gov_ui_map;                   /* the last frame's map was the UI map (main menu) */
 void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 {
+#ifdef TELEM
+    struct gov_tl tl_ __attribute__((cleanup(gov_tl_end))) = { gov_windows, gp_base, gp_shed, dev_total, gp_lever };
+    telem_frame(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
+#endif
     PF_GOV_SCOPE();                                                      /* the governor's own CPU (pf.c PQ_GOV) */
     u32 i, cpu, gpu, gw, lim, bn, over, under, sbmem;
     { u32 ui = *(volatile u16 *)STK_MAP_TYPE == 2u;                      /* D-arch-156: the menu is governed, but never shares learning with a map */
@@ -1491,24 +1499,19 @@ static void gwhy_push(u32 st)
     w->own = gw16(gov_jg_own); w->band = gw16(gov_jg_band); w->gain = (s16)(g > 32767 ? 32767 : g < -32767 ? -32767 : g);
     w->reach = gw16(gov_reach); w->lim = gw16(gov_last_lim); w->tgt = gw16(gov_last_target);
 }
-#undef gov_frame
-static void telem_frame(u32, u32, u32, u32, u32, u32);
 u32 telem_gov_cost;
 static void telem_window(u32 judged, u32 ok, u32 shed, u32 base);
-void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
+static __attribute__((noinline)) void gov_tl_end(struct gov_tl *t)   /* every return of gov_frame, after the core's own scope */
 {
-    u32 w0 = gov_windows, pb = gp_base, ps = gp_shed, d0 = dev_total; s32 pl = gp_lever;
-    telem_frame(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
-    gov_frame_core(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
 #ifdef RATE_LEV
     rate_apply();                         /* #330: the owner's level wins over everything the governor just wrote */
 #endif
-    if (gov_windows != w0) {
+    if (gov_windows != t->w0) {
         u32 st = gov_last_state;
-        telem_window(pl >= 0, st == 1 ? 1u : st == 6 ? 2u : 0u, ps, pb);
+        telem_window(t->pl >= 0, st == 1 ? 1u : st == 6 ? 2u : 0u, t->ps, t->pb);
         if (st && st != 4u && st != 17u && st != 20u) gwhy_push(st);    /* why the governor did this window's step */
     }
-    telem_gov_cost = dev_total - d0;
+    telem_gov_cost = dev_total - t->d0;
 }
 #endif
 #if defined(RATE_LEV) && !defined(TELEM)

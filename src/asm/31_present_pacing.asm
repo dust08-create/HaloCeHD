@@ -84,7 +84,7 @@ present_hook:
     mov     [g_res_pending], eax
 .nsw:
 %endif
-%ifdef TELEM
+%ifdef DETCTR                                 ; (#796: the empty pass is a --det-ctr build's)
     cmp     dword [OCC_gpass_on], 0       ; (6): empty pass span meter (frame-2 readback)
     je      .ngp
     call    occ_xsave
@@ -354,7 +354,7 @@ ip_tick_wrap:
     popfd
     popad
     jmp     OCC_fa_s_tick                     ; TICK excludes the interpolation snapshot
-%ifdef TELEM
+%ifdef DETCTR
 g_b42_stop_tick equ OCC_b42_stop_tick          ; stop check runs inside fa_s_tick's wrapped call
 %endif
 ; CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.

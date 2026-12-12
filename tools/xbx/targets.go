@@ -27,6 +27,13 @@ var detCounterSyms = map[string]bool{
 	"s291_n": true, "s291_c": true, "s291_x": true, "s291_mod": true, "s291_run": true, "s291_cmd": true,
 	"i3_n": true, "i3_c": true, "i3_m0": true, "i3_m1": true, "i3_x": true, "i3_en": true,
 	"ea_skin": true, "ea_st": true,
+	// #796: the test code moved out of dev and playtest (probes, the A/B contrast modes, the empty pass, the line smoothing, the frozen-tick stop)
+	"seam_ctr": true, "seam_cdump": true, "seam_ccmp": true, "seam_ccmpq": true, "seam_ctr_rb": true, "seam_ctr_lb": true, "seam_ctr_lbl": true,
+	"seam_p2": true, "seam_p2d": true, "seam_p2r": true, "seam_np": true, "seam_lmin": true, "seam_kb": true, "seam_ko": true,
+	"geaa_ls": true, "geaa_lsa": true, "geaa_lsw": true, "geaa_lsst": true,
+	"gpass_on": true, "gpass_color": true, "gpass_n": true, "gpass_va": true, "gpass_nomem": true,
+	"b42_magenta": true, "b42_stop_tick": true,
+	"seam_ctrevery": true, "seam_ctrrpf": true, "seam_ctrreproj": true, "seam_ctrmotion": true, "seam_ctrref": true, "seam_cfresh": true,
 }
 
 // detBitSyms: the symbols that stay on a normal build but whose detail bits the console clears each frame (they read back 0 there). A poke that sets one is refused.

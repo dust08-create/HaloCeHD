@@ -46,7 +46,7 @@
 #include "helpers.h"
 #define SC_SLOT       0xFF4u                 /* (40_gpu_timing.asm registry) */
 #define SC_TMAX       30u                    /* frames a report may stay out: then abandoned (SC_TO) */
-#if defined(TELEM) || defined(PLAYTEST)
+#ifdef DETCTR                                /* (#796: the freshness study - snapshots, counterfactual steps, stamps - is a --det-ctr build's) */
 #define SC_FRESH 1
 /* Zero restores shipping policy; explicit rows disable the slack-based full read. */
 u32 seam_ctrevery, seam_ctrrpf, seam_ctrreproj, seam_ctrmotion, seam_ctrref;
@@ -86,8 +86,14 @@ _Static_assert(sizeof(struct sc_in) == 16u && SC_OCRC == SC_OEN + 7168u && SC_OS
 #define SC_CP 192u                           /* CHEAP: 40 x 21 cells (32 x ~34 px), pitch 192, 4032 B (1 page) */
 #define SC_DEFAULT    (5u << 24)              /* shipping HIER, every flavour */
 #ifdef TELEM
+#ifdef DETCTR                                /* (#796: the mode switch, the A/B comparison, the dump and the debug picture are a --det-ctr build's) */
 u32 seam_ctr = SC_DEFAULT;                   /* telem poke (header); 0 still explicitly selects CHEAP */
 #define SC_CTR        seam_ctr
+#else
+#define SC_CTR        SC_DEFAULT             /* (as release: HIER, constant coarse dims, no A/B slot) */
+#define sc_gmode()    5u
+#define seam_ctr_lb   0u
+#endif
 /* counters (the PC reader's counter list, same order): issued downsamples, completed reads, issues skipped (a report / read still out), reports
  * abandoned, report arm failures, read CPU us (sum per read: its chunks + the build) / the largest row-copy frame, frames from issue
  * to the finished read max, GPU span samples / us sum / max, queries, query CPU time (sum, 1/16 us), weighted records, of them with
@@ -103,6 +109,7 @@ u32 seam_cst[SC_NST];
 /* the per-object dump (the ctrdump read by the PC): the frame's first SC_DN weighted records: [0] frame, [1] mode | n << 8, then per record
  * the part address and c | w << 8 | pen << 16 | the unweighted priority << 24 (pause or stand still and toggle bit 3 to compare modes) */
 #define SC_DN         48u
+#ifdef DETCTR
 u32 seam_cdump[2u + 2u * SC_DN];
 u32 seam_ccmpq, seam_ccmp[2u + 3u * SC_DN];   /* round 5: the same-frame comparison (sc_cmppost) */
 static u32 sc_cmp, sc_va2, sc_vab2;
@@ -112,8 +119,10 @@ SE_NI void sc_cmpread(void);
  * bit 3 with mode 0 selects the QUALITY variant. Mode 3 is reserved. */
 u8 seam_ctr_rb = 1u, seam_ctr_lb;
 char seam_ctr_lbl[16] = "CTR=HIER";
+#endif
 u32 seam_cgm[8][3], seam_cfm[8][2];          /* (round 8: modes 0..6, 7 = the comparison frame; 5 = HIER's refine passes) */
 static u8 sc_spm[GSPAN_SETS], sc_flip;
+#ifdef DETCTR
 SE_NI u32 sc_gmode(void) { u32 g = SC_CTR >> 24 & 7u; return g ? (g > 6u || g == 3u ? 0u : g) : (SC_CTR >> 3 & 1u); }
 static const char *const sc_gname[6] = { "CTR=OFF", "CTR=CHEAP", "CTR=MEDIUM", "CTR=QUALITY4", "CTR=HIER", "CTR=COLOUR" };
 SE_NI void sc_pad(void)
@@ -130,6 +139,7 @@ SE_NI void sc_pad(void)
     for (i = 0; i < 15u && n[i]; i++) seam_ctr_lbl[i] = n[i];
     seam_ctr_lbl[i] = 0;
 }
+#endif
 #ifdef DETCTR
 #define SC_T(x)       DEV_WORK(x)
 #else
@@ -145,7 +155,7 @@ SE_NI void sc_hpost(u32 W, u32 H);
 SE_NI void sc_hcand(struct sc_in *e, const float *s, u32 pri);
 static u32 sc_va, sc_vab, sc_cb, sc_bad, sc_fe, sc_out, sc_wt, sc_isf, sc_rdf, sc_ok, sc_row, sc_cpf;   /* target (its bytes) / block; report entry;
                                                                                                          * sc_out 1 = report out, 2 = reading */
-#ifdef TELEM
+#ifdef DETCTR
 static u32 sc_m = 2u, sc_gw, sc_gh, sc_gp, sc_rpf;   /* the mode of the target (2 = none yet), its grid, pitch, rows per frame */
 static u8 sc_dw[4], sc_dh[4];                /* the level dims of the mode */
 static u32 sc_dec, sc_dec2;                  /* the target's encoding: 0 CHEAP (4 lumas), 1 max / 1 - min (QUALITY..QUALITY4), 2 COLOUR (pair distances) */
@@ -160,8 +170,10 @@ static const u8 sc_dw[4] = { 40, 20, 10, 5 }, sc_dh[4] = { 21, 11, 6, 3 };
 #endif
 static const u16 sc_off[4] = { 0, SC_OL1, SC_OL2, SC_OL3 };
 static struct gsurf sc_dst;
-#ifdef TELEM
+#ifdef DETCTR
 static struct gsurf sc_tex, sc_dst2;
+#endif
+#ifdef TELEM
 static u32 sc_rus;                           /* this read's CPU us so far */
 #endif
 /* round 9: the cost of the last read (cycles: the WC copy only / the whole read incl. reduce + build) and the full-read decision */
@@ -270,7 +282,7 @@ SE_AI u32 sc_pk(sc_q8 a, sc_q8 b)          /* byte 0 of each dword of a, b -> 4 
 }
 SE_NI void sc_dims(u32 m)
 {
-#ifdef TELEM
+#ifdef DETCTR
     u32 k;
     sc_m = m; sc_gw = m ? SC_QW : SC_CW; sc_gh = m ? SC_QH : SC_CH; sc_gp = m ? SC_QP : SC_CP; sc_rpf = m ? 3u : 6u;
     sc_dw[0] = (u8)sc_gw; sc_dh[0] = (u8)sc_gh;
@@ -411,7 +423,7 @@ SE_HOT SE_NI void sc_build(void)
     if (sb_b.on) sc_bcls(); else sb_bvalid = 0;                       /* r1: the GEAA BUDGET's BSP cell classes (only while its BSP stage runs) */
 }
 /* the whole target at once (exported for the tests; nothing pending afterwards) */
-/* the tests: set the mode's dims without the GPU (m 0 / 1) */
+/* the tests: set the mode's dims without the GPU (m 0 / 1). No caller in any flavour (#796: kept as it is: release holds this 1-byte stub; part 3 survey) */
 void seam_ctr_mode(u32 m) { sc_dims(m); }
 /* once per frame: the report back -> start reading; reading -> the next sc_rpf rows (the L0 rows with them), then the levels on a frame of
  * their own; out too long -> abandoned */
@@ -432,8 +444,8 @@ SE_NI void sc_poll(void)
             return;
         }
         sc_out = 2u; sc_row = 0; SC_T(sc_rus = 0); sc_rdacc = 0;
-#ifdef TELEM
-        if (sc_cmp == 3u) { sc_cmpread(); sc_out = 0; return; }        /* (the comparison: both at once, a debug frame) */
+#ifdef DETCTR
+        if (sc_cmp == 3u) { sc_cmpread(); sc_out = 0; return; }       /* (the comparison: both at once, a debug frame) */
 #endif
     }
     sc_cpf = occ_frame_no; sc_cpy = 0; t1 = rdtsc32();
@@ -494,8 +506,8 @@ SE_NI void sc_begin(void)
             se_cp3(sc_fwd, f);
         }
     }
-#ifdef TELEM
-    seam_cdump[0] = occ_frame_no; seam_cdump[1] = sc_gmode();              /* (the dump: this frame's records) */
+#ifdef DETCTR
+    seam_cdump[0] = occ_frame_no; seam_cdump[1] = sc_gmode();             /* (the dump: this frame's records) */
     sc_pad();
 #endif
     if (sc_gmode() == 5u) sc_hpoll();                                 /* (HIER: the last refine, before this frame's records) */
@@ -506,7 +518,7 @@ SE_NI void sc_begin(void)
         GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w; sem_rec_culler[0] += cull_time[0] - cc; sem_rec_culler[1] += cull_time[1] - cw);
     }
 }
-#ifdef TELEM
+#ifdef DETCTR
 /* debug (ctr bit 2): the target 8 x (CHEAP) / 4 x (QUALITY), bottom left, every frame. Stage 0 only (se_ps_tex: NONE on stages 1..3) */
 SE_NI void sc_dbg(u32 H, u32 rt)
 { DEV_SCOPE();
@@ -541,7 +553,7 @@ SE_NI u32 sc_target(u32 m)
     gsurf_perm_bytes += b; sc_vab = b;
     sc_dims(m); sc_ok = 0;                                             /* (the old grid has the other mode's dims) */
     gsurf_hdr(&sc_dst, GS_SURFACE, GS_LIN_A8R8G8B8, sc_va, sc_gw, sc_gh, sc_gp);
-#ifdef TELEM
+#ifdef DETCTR
     gsurf_hdr(&sc_tex, GS_TEXTURE, GS_LIN_A8R8G8B8, sc_va, sc_gw, sc_gh, sc_gp);
 #endif
     return 1;
@@ -558,7 +570,7 @@ SE_NI void sc_draw(u32 W, u32 H, u32 var, u32 g, u32 k0, u32 k1)
     GC_SETRS(TF_RS_SEN, 0); GC_SETRS(TF_RS_OCULL, 0); GC_SETRS(TF_RS_SCULL, 0);
     GC_SETRS(TF_RS_ATEST, 0); GC_SETRS(TF_RS_ABLEND, 0); GC_SETRS(TF_RS_CWRITE, 0x01010101u);
     xy[0] = 0; xy[1] = 0; xy[2] = (float)sc_gw; xy[3] = (float)sc_gh;
-#ifdef TELEM
+#ifdef DETCTR
     if (g) {
         /* the 80 x 45 modes (all write (max, 1 - min, max, 1 - min) per cell; BLENDOP MAX from the 2nd pass on; ALL 4 stages bound):
          *  QUALITY (g 1, CTR_QPS): pass k = 2 bilinear taps of the cell's 4 x 4 tap grid (720P: 2, 6, 10, 14 px), 8 passes;
@@ -604,7 +616,7 @@ SE_NI void sc_draw(u32 W, u32 H, u32 var, u32 g, u32 k0, u32 k1)
 #define SC_NPASS(g)   ((g) == 1u ? 8u : (g) == 4u || (g) == 6u ? 4u : 1u)
 #define SC_DEC(g)     ((g) == 6u || !(g) ? 2u : 1u)   /* (round 9: CHEAP is colour-aware: pair distances like COLOUR) */
 /* seam_post, inside the gpu_ctx bracket after the lines: the downsample (W x H = the scene view se_sc) */
-#ifdef TELEM
+#ifdef DETCTR
 /* ---- round 5, the same-frame comparison (ctrdump both: seam_ccmpq = 1). States (sc_cmp): 1 asked (waits until no report /
  * read is out), 2 capturing: the next frame's weighted records store their screen rects (sc_pen), 3 that frame's sc_post drew BOTH
  * modes from the same scene (the active mode's target + a transient one of the other mode, sc_va2) behind one report, 4 done: when the
@@ -661,29 +673,31 @@ SE_NI u32 sc_cmppost(u32 W, u32 H, u32 g)
 SE_NI void sc_post(u32 W, u32 H, u32 rt)
 {
     u32 var = SC_CTR >> 16 & 3u, g = 0, gd = 0, m, k0 = 0, k1 = 1;
-#ifdef TELEM
+#ifdef DETCTR
     g = sc_gmode(); gd = g == 5u ? 0u : g;                            /* (HIER: the coarse grid is CHEAP) */
 #endif
     m = gd ? 1u : 0u;
     if (SC_CTR & 2u) return;
-#ifdef TELEM
+#ifdef DETCTR
     if ((SC_CTR & 4u) && sc_va) sc_dbg(H, rt);
 #endif
     if (sc_gmode() == 5u) sc_hpost(W, H);                              /* (HIER: the refine of this frame's candidates) */
     sc_poll();
     if (sc_out) { SC_T(seam_cst[SC_LATE]++); return; }
-#ifdef TELEM
+#ifdef DETCTR
     if ((seam_ccmpq || sc_cmp == 1u || sc_cmp == 2u) && sc_cmppost(W, H, g)) return;
 #endif
     if (occ_frame_no - sc_isf < SC_EVERY && sc_isf) return;
     if (!sc_target(m)) return;
-#ifdef TELEM
+#ifdef DETCTR
     k1 = SC_NPASS(gd);
-    if (!se_bown) { gspan_begin(GSPAN_AA1(7)); se_rec[gs_set] |= 1u << 7; sc_spm[gs_set] = (u8)gd; }   /* (no span under a burst) */
     sc_dec = SC_DEC(gd);
 #endif
+#ifdef DETCTR                                                            /* (#796: the contrast GPU spans, 7 here and 6 in sc_hpost, are a --det-ctr build's) */
+    if (!se_bown) { gspan_begin(GSPAN_AA1(7)); se_rec[gs_set] |= 1u << 7; sc_spm[gs_set] = (u8)gd; }   /* (no span under a burst; read by xbx: seam_cst SC_GN / SC_GUS) */
+#endif
     sc_draw(W, H, var, gd, k0, k1);
-#ifdef TELEM
+#ifdef DETCTR
     if (!se_bown) gspan_end(GSPAN_AA1(7));
 #endif
     (void)rt; (void)k0; (void)k1;
@@ -800,7 +814,7 @@ SE_NI void sc_hpost(u32 W, u32 H)
         gsurf_perm_bytes += 0x1000u;
         gsurf_hdr(&sc_hdst, GS_SURFACE, GS_LIN_A8R8G8B8, sc_hva, 64u, 4u, 256u);
     }
-#ifdef TELEM
+#ifdef DETCTR
     if (!se_bown) { gspan_begin(GSPAN_AA1(6)); se_rec[gs_set] |= 1u << 6; }   /* (AA1(6) is burst.c's final-copy span under a burst) */
 #endif
     TF_SETRT((u32)&sc_hdst, 0);
@@ -825,7 +839,7 @@ SE_NI void sc_hpost(u32 W, u32 H)
         }
     }
     GC_SETRS(TF_RS_ABLEND, 0);
-#ifdef TELEM
+#ifdef DETCTR
     if (!se_bown) gspan_end(GSPAN_AA1(6));
 #endif
     if (!(sc_hfe = se_repk(SC_HSLOT))) return;
@@ -996,6 +1010,7 @@ SE_NI u32 sc_pen(const float *s, const u8 *part, u32 objn, u32 pri)
 #ifdef TELEM
     seam_cst[SC_QN]++; seam_cst[SC_QCY] += tl_us((rdtsc32() - t0) << 4);   /* (1/16 us) */
     seam_cst[SC_REC]++; seam_cst[SC_PSUM] += pen; if (pen) seam_cst[SC_PEN]++;
+#ifdef DETCTR
     seam_cfm[sc_gmode()][1]++; if (sc_flip) seam_cfm[sc_gmode()][0]++;
     if (sc_cmp == 2u && seam_ccmp[0] == occ_frame_no && (seam_ccmp[1] & 255u) < SC_DN) { DEV_SCOPE();   /* (the comparison's records: their rects) */
         u32 j = seam_ccmp[1] & 255u, *d = seam_ccmp + 2u + 3u * j;
@@ -1007,6 +1022,7 @@ SE_NI u32 sc_pen(const float *s, const u8 *part, u32 objn, u32 pri)
         d[0] = (u32)part; d[1] = cr | w << 8 | pen << 16 | (pri & 255u) << 24;
         seam_cdump[1] += 256u;
     }
+#endif
 #endif
     return pen;
 }
@@ -1023,7 +1039,7 @@ SE_NI void sc_dcol(u32 col)
     gpu_ps_program(se_ps_mask);
 }
 #endif
-#ifdef TELEM
+#ifdef DETCTR
 /* debug (ctr bit 5): the model lines of a record in a flat colour by its penalty (green pen 0 .. red pen PMAX; blue: not weighted -
  * first person / unknown size / eye inside), so the owner sees which objects are ranked down. sem_draw calls it per record; the mask
  * PS (no texture, NONE on all stages) with stage 0's c0 = the colour */

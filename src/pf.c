@@ -310,7 +310,7 @@ __asm__(".text\n"
         "    movl pf_ret(,%ecx,4), %eax\n    movl %eax, 4(%esp)\n"
         "    movl pf_tmp, %eax\n    movl pf_tmp+4, %ecx\n    movl pf_tmp+8, %edx\n"
         "    popfl\n    ret\n");
-#ifdef TELEM
+#ifdef DETCTR                                       /* (#796: the frozen-tick stop is a --det-ctr build's) */
 /* stop AFTER the stock tick, before its caller increments both time
  * counters and decrements ESI. Keep ip_tick_wrap's attribution tail unchanged.
  * The disarmed path preserves the stock tick's complete return context. */

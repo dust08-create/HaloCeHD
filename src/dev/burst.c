@@ -94,7 +94,11 @@ static struct gpu_ctx bu_ctx;
 /* rgb = t0, alpha = t0.a (final combiner D = t0, G = t0.alpha, clamp); one empty combiner stage; stage 0 PROJECT2D */
 static struct tfps bu_ps = { .fabcd = TF_IN(TF_ZERO, TF_ZERO, TF_ZERO, TF_T0), .fefg = 0x00001880u, .cnt = TF_CNT(1),
                              .tmodes = TF_TM2D(1) };
-#define BU_OTHERS         (gpass_on)                /* modules that already run gspan_frame after Present */
+#ifdef DETCTR
+#define BU_OTHERS         (gpass_on)                /* modules that already run gspan_frame after Present (the empty pass: a --det-ctr build's, #796) */
+#else
+#define BU_OTHERS         0u
+#endif
 
 /* Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half. */
 static void bu_rdtsc(u32 *lo, u32 *hi) { __asm__ volatile("rdtsc" : "=a"(*lo), "=d"(*hi)); }

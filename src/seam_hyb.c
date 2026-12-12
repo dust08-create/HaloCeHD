@@ -610,6 +610,8 @@ set:
 }
 #if defined(TELEM) || defined(PLAYTEST)
 static u32 sdb_hcr;                           /* the S-HYB record being drawn is the interior shed: its creases again in ORANGE */
+#endif
+#ifdef DETCTR                                 /* (#796: the CYAN box is a --det-ctr build's) */
 /* the CYAN box (debug): the 12 edges of the cube around a record's world sphere s, through the clip ring with the world rows (LV-R) */
 SE_NI u32 sdb_box(const struct se_fr *w, const float *s, u32 *vs)
 { DEV_SCOPE();
@@ -628,9 +630,9 @@ SE_NI u32 sdb_box(const struct se_fr *w, const float *s, u32 *vs)
     sc_dcol(SDB_CYAN);
     return se_cdraw(w, 12u);
 }
-#else
+#endif
+#if !defined(TELEM) && !defined(PLAYTEST)
 #define sdb_hcr 0u
-#define sdb_box(w, s, vs) 0u
 #endif
 #ifdef PLAYTEST
 /* Playtest ini adapter: geaa_debug=N (legacy seam_debug=N), N 0..3 -> seam_dbg = N << 2.

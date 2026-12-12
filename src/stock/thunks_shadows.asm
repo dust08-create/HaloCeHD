@@ -96,7 +96,7 @@ shd_t_texsel:
 shd_t_rdraw:
     pushad
     cld
-%ifdef TELEM
+%ifdef DETCTR                                 ; (#796: the receiver-draw counter is a --det-ctr build's)
     cmp     byte [OCC_shb_walk], 3            ; task 215: receiver draws per batched shadow (shb_st NORCV / RDN)
     jne     .nrc
     mov     eax, OCC_shb_rdraw

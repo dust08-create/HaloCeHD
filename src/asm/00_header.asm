@@ -25,8 +25,6 @@
 %endif
 
 ; Memory Expansion
-%define MEM_LIMIT_SIGNATURE     0x00003FDF
-%define MEM_LIMIT_PATCHED       0x00007FCF
 
 ; ---------------------------------------------------------------------------
 ; PATCH addr, {orig bytes}, {new bytes}
@@ -50,6 +48,13 @@
     dw  4
     dd  %2
     dd  %3
+%endmacro
+
+; DETONLY <one line>: the line exists only in a --det-ctr build (#796; D-arch-259), as DET_ONLY in src/pf.h does for C
+%macro DETONLY 1+
+%ifdef DETCTR
+    %1
+%endif
 %endmacro
 
 
@@ -78,7 +83,6 @@
 ; Game Addresses
 %define g_screen_bounds_0       0x2FC6F4
 %define g_screen_bounds_1       0x2FC6F8
-%define g_texture_cache_base    0x2E2D1C
 
 ; gpu_own.c regions from asm (values = src/gpu_own.c GOR_* / GO_*; the emu_gown.py check of each site's region id was deleted, D-proc-116).
 ; GOWN_B region / GOWN_E region, classes: every register and EFLAGS kept (gown_ab / gown_ae, 34_msaa_resolve.asm).
@@ -112,8 +116,6 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 ; Loading Screen Addresses
 %define loading_texture_setup   0x0D4670   ; creates texture + RLE decompress
 %define update_loading_screen   0x0D5120   ; called each frame during loading
-%define g_loading_texture       0x2E40B8   ; pointer to loading screen texture
-%define LOADING_CALL_SITE       0x0D490F   ; CALL loading_texture_setup in ui_rasterizer_init
 %define LOADING_WRAPPER_SITE    0x05D30B   ; CALL update_loading_screen
 %define D3D_LockRect            0x184BB0   ; D3DTexture_LockRect
 %define SWEEP_UV_HELPER         0x0D3EE0   ; sweep texture coordinate helper

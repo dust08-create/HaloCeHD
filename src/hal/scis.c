@@ -5,6 +5,7 @@
 #include "rt.h"
 #include "gown.h"
 #include "../stock/stock.h"
+#ifdef DETCTR            /* (#796: no caller in the ship state; the live check scis_verify, a --det-ctr build's, was the only code that reached this module. CBMC: compile with -DDETCTR) */
 
 static const int32_t scis_fill[4] = { 0, 0, 1, 1 };       /* the 1-px window D3D leaves unused windows at (scis_n .fl) */
 
@@ -73,8 +74,8 @@ void scis_query(scis_view_t *out)
     }
 }
 
-#ifdef TELEM
-/* live check (TELEM only): ck[site][0] checks, [1] EXC, [2] SET; first violation of each kind latched with its frame */
+#ifdef DETCTR
+/* live check (--det-ctr only, #796): ck[site][0] checks, [1] EXC, [2] SET; first violation of each kind latched with its frame */
 struct scis_chk { uint32_t ck[SCS_N][3]; uint32_t first[2][8]; };
 static struct scis_chk scis_C;
 void scis_verify(enum scis_site site, uint32_t expect_none)
@@ -99,4 +100,7 @@ void scis_verify(enum scis_site site, uint32_t expect_none)
         }
     }
 }
+#endif
+#else
+enum { H720_HAL_SCIS_UNUSED };                  /* (an empty translation unit without --det-ctr) */
 #endif

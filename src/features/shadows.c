@@ -79,7 +79,7 @@ void shd_walk_begin(uint32_t shadow)
     struct stock_shadow s;
     rect_fb_t fb;
     int32_t pm, w, h;
-#ifdef TELEM
+#ifdef DETCTR
     scis_verify(SCS_WALK_IN, 1u);
 #endif
     FC_USE();
@@ -121,7 +121,7 @@ void shd_walk_end(void)
 {
     shd_scis_life(SLE_WALK_END, 0);
     shd_S.phase = SHD_IDLE; shd_S.cur = stk_ptr(0u); shd_S.vol_valid = 0u; shd_S.blur_skip = 0u;
-#ifdef TELEM
+#ifdef DETCTR
     scis_verify(SCS_WALK_OUT, 1u);
 #endif
 }
@@ -138,7 +138,7 @@ static uint32_t shd_in_walk(void)
 
 uint32_t shd_blur_wanted(void)
 {
-#ifdef TELEM
+#ifdef DETCTR
     scis_verify(SCS_BLUR, 1u);
 #endif
     if (!shd_in_walk()) return 1u;                                      /* not inside a shadow walk: stock */
@@ -179,7 +179,7 @@ uint32_t shd_rdraw(uint32_t tris, uint32_t list, uint32_t first, uint32_t desc)
 {
 #if !SHD_RCV_SKIP && !SHD_RCV_SCIS
     /* SHIP STATE: no clip work at all; the draw goes on as stock (through the culler's o3_sub) = old arm shd_noR */
-#ifdef TELEM
+#ifdef DETCTR
     scis_verify(SCS_RDRAW, 1u);
 #endif
     (void)tris; (void)list; (void)first; (void)desc;
@@ -193,7 +193,7 @@ uint32_t shd_rdraw(uint32_t tris, uint32_t list, uint32_t first, uint32_t desc)
     uint32_t stride, t0, f, draw = 1u;
     int32_t pm;
     proj_res_t res = PROJ_NONE;
-#ifdef TELEM
+#ifdef DETCTR
     scis_verify(SCS_RDRAW, SHD_RCV_SCIS ? 0u : 1u);
 #endif
     if (!shd_in_walk()) return 1u;
