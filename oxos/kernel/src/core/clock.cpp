@@ -107,7 +107,11 @@ XBAPI void NTAPI KeStallExecutionProcessor(ULONG MicroSeconds) {
     ULONG a = 0, b, c, d;
     __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
     while (MicroSeconds) {
-        ULONG piece = MicroSeconds < 1000000 ? MicroSeconds : 1000000; // 1 s x the count stays inside 32 bits
+        // At most 1 s, and never so long that piece x StallLoopsPerUs leaves 32 bits (the count is up to 20000 per us: 214748 us at most).
+        ULONG most = 0xFFFFFFFFUL / StallLoopsPerUs;
+        ULONG piece = MicroSeconds < 1000000 ? MicroSeconds : 1000000;
+        if (piece > most)
+            piece = most;
         StallLoop(piece * StallLoopsPerUs);
         MicroSeconds -= piece;
     }
