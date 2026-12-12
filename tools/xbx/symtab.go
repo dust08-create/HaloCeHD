@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,6 +23,9 @@ type Sym struct {
 }
 
 var mapLine = regexp.MustCompile(`^([0-9A-Fa-f]{8})\s+(\S+)\s*$`)
+
+// mapSection is a row of a NASM map section ("Real Virtual Name"): an asm label and its virtual address.
+var mapSection = regexp.MustCompile(`^\s+[0-9A-Fa-f]+\s+([0-9A-Fa-f]+)\s+(\S+)\s*$`)
 
 // validTag is every build tag that may become a file name under builds/ or agent/syms/.
 var validTag = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
@@ -59,6 +63,11 @@ func parseMap(sc *bufio.Scanner) []Sym {
 		if m := mapLine.FindStringSubmatch(line); m != nil && m[2] != "Name" {
 			a, _ := strconv.ParseUint(m[1], 16, 32)
 			out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "map"})
+		} else if m := mapSection.FindStringSubmatch(line); m != nil && !strings.Contains(m[2], ".") {
+			// the asm labels (kernel_init, cold_boot_handler, ...) live in the section rows; a local label (name.sub) is skipped
+			if a, err := strconv.ParseUint(m[1], 16, 32); err == nil {
+				out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "map", Kind: "label"})
+			}
 		}
 	}
 	return out
@@ -179,11 +188,18 @@ func scanFile(path string, f func(*bufio.Scanner) error) error {
 func loadSymTab(tag string) (*SymTab, error) {
 	bd, err := buildsDir()
 	if err != nil {
-		return nil, err
+		// no builds/ folder here: the durable copies and the owner's FTP build can still answer
+		bd = filepath.Join(os.TempDir(), "xbx-no-builds")
 	}
 	if tag == "" {
-		if tag, err = newestTag(bd); err != nil {
-			return nil, err
+		var nerr error
+		if tag, nerr = newestTag(bd); nerr != nil {
+			if tag = ftpTag(); tag == "" {
+				if err != nil {
+					return nil, err
+				}
+				return nil, nerr
+			}
 		}
 	}
 	if !validTag.MatchString(tag) { // the tag is joined into builds/<tag>.nm: never a path (#634 F5)
@@ -192,15 +208,15 @@ func loadSymTab(tag string) (*SymTab, error) {
 	t := &SymTab{Tag: tag}
 	got := 0
 	if err := scanFile(symFile(bd, tag, ".nm"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseNM(sc)...); return sc.Err() }); err == nil {
-		t.Sources = append(t.Sources, tag+".nm")
+		t.Sources = append(t.Sources, symLabel(symFile(bd, tag, ".nm"), tag, ".nm"))
 		got++
 	}
 	if err := scanFile(symFile(bd, tag, ".map"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseMap(sc)...); return sc.Err() }); err == nil {
-		t.Sources = append(t.Sources, tag+".map")
+		t.Sources = append(t.Sources, symLabel(symFile(bd, tag, ".map"), tag, ".map"))
 		got++
 	}
 	if got == 0 {
-		return nil, fmt.Errorf("no builds/%s.nm or .map in %s", tag, bd)
+		return nil, fmt.Errorf("no builds/%s.nm or .map in %s, and agent/ftp/default.json is not that tag", tag, bd)
 	}
 	if p, err := repoFile(filepath.Join("re", "names.tsv")); err == nil {
 		err := scanFile(p, func(sc *bufio.Scanner) error {
@@ -228,7 +244,9 @@ func symsDir(tag string) (string, error) {
 	return filepath.Join(a, "syms", tag), nil
 }
 
-// symFile is the file to read for a tag: the durable copy when it exists, else builds/<tag><ext>.
+// symFile is the file to read for a tag: the durable copy when it exists, else builds/<tag><ext>, else the owner's FTP
+// build agent/ftp/default<ext> when its manifest names the tag (#753: the owner deploys by FTP, and h7 build never
+// installed those symbols into the checkout's builds/). With none of them it names builds/<tag><ext> (the error says so).
 func symFile(buildsDir, tag, ext string) string {
 	if d, err := symsDir(tag); err == nil {
 		p := filepath.Join(d, tag+ext)
@@ -236,7 +254,54 @@ func symFile(buildsDir, tag, ext string) string {
 			return p
 		}
 	}
-	return filepath.Join(buildsDir, tag+ext)
+	p := filepath.Join(buildsDir, tag+ext)
+	if exists(p) {
+		return p
+	}
+	if f := ftpFile(tag, ext); f != "" {
+		return f
+	}
+	return p
+}
+
+// ftpDir is the owner's FTP build folder agent/ftp (default.nm, .map, .json, .xbe).
+func ftpDir() string {
+	a, err := agentDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(a, "ftp")
+}
+
+// ftpTag is the tag that agent/ftp/default.json names, "" when there is none.
+func ftpTag() string {
+	d := ftpDir()
+	if d == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(filepath.Join(d, "default.json"))
+	if err != nil {
+		return ""
+	}
+	var m struct {
+		Tag string `json:"tag"`
+	}
+	if json.Unmarshal(raw, &m) != nil {
+		return ""
+	}
+	return m.Tag
+}
+
+// ftpFile is agent/ftp/default<ext> when the FTP build is the tag and the file exists, else "".
+func ftpFile(tag, ext string) string {
+	if tag == "" || ftpTag() != tag {
+		return ""
+	}
+	p := filepath.Join(ftpDir(), "default"+ext)
+	if exists(p) {
+		return p
+	}
+	return ""
 }
 
 // keepSymbols copies builds/<fileTag>.nm and .map to agent/syms/<tag>/<tag>.* for the file's tag
@@ -270,4 +335,12 @@ func keepSymbols(bd, fileTag string, tags ...string) error {
 		}
 	}
 	return nil
+}
+
+// symLabel names where a symbol file came from: the tag's own file, or the owner's FTP build.
+func symLabel(path, tag, ext string) string {
+	if filepath.Base(path) == "default"+ext {
+		return "agent/ftp/default" + ext
+	}
+	return tag + ext
 }

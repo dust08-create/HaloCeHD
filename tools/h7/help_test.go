@@ -44,7 +44,7 @@ func TestHelpListsTheWholeSurface(t *testing.T) {
 }
 
 func TestChecksRegistry(t *testing.T) {
-	want := []string{"alloc-dev", "asm", "build", "cave", "control_char", "dev-cap", "dpath", "emails", "exec-bit", "folders", "isa", "meter", "no-python", "owners", "push-hook", "refcheck", "reldev", "release", "relint", "stack"}
+	want := []string{"alloc-dev", "asm", "build", "cave", "control_char", "dev-cap", "dpath", "emails", "exec-bit", "folders", "isa", "lever", "meter", "no-python", "owners", "push-hook", "refcheck", "reldev", "release", "relint", "reuse", "reuse_asm", "stack"}
 	var got []string
 	for _, c := range checks {
 		got = append(got, c.ID)

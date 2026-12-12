@@ -616,6 +616,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	off := sp.r.occOff(sp.defines)
 	fmt.Fprintf(w, "asm part 0x%x of OCC_OFF 0x%x (0x%x free); C module 0x%x (0x%x free to the cave end)\n",
 		arts.AsmUsed, off, off-arts.AsmUsed, arts.OccSize, arts.CaveRS-off-arts.OccSize)
+	sp.mapAfterBuild(ctx, w, stem, dirty)
 	return nil
 }
 
