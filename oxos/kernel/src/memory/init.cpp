@@ -671,6 +671,10 @@ void AllowUpperMemory() {
     KfLowerIrql(old);
 }
 
+ULONG HighestContiguousPfn() {
+    return ContiguousHighestPfn(UpperMemoryAllowed, HighestPhysicalPage);
+}
+
 void InitMemoryManager(bool QuickReboot) {
     if (!QuickReboot)
         SetUpRam();

@@ -136,6 +136,27 @@ TEST_F(Mm, ContiguousMemoryWithTheLowestAboveTheHighestClampsTheLowest) {
     EXPECT_EQ(MmAllocateContiguousMemoryEx(2 * 4096, 0x2000000, 0x1FFFFF, 0, PAGE_READWRITE), nullptr) << "two pages do not fit in the one-page window";
 }
 
+TEST_F(Mm, ContiguousMemoryStopsAtThePage0x3FDFWhenTheUpperHalfIsNotAllowed) {
+    // A 64 MB console (this harness), a title held to 64 MB and the stock game: no request reaches above the stock kernel's cap, whatever its highest address.
+    EXPECT_EQ(memory::HighestContiguousPfn(), 0x3FDFu);
+    auto p = (uint8_t *)MmAllocateContiguousMemoryEx(4096, 0, 0xFFFFFFFF, 0, PAGE_READWRITE);
+    ASSERT_NE(p, nullptr);
+    EXPECT_LE(MmGetPhysicalAddress(p), 0x3FDF000u);
+    MmFreeContiguousMemory(p);
+}
+
+TEST_F(Mm, TheUpperHalfIsOpenToContiguousRequestsOnlyWith128MBAndAnAllowedTitle) {
+    // The pure rule (the 128 MB console itself is beyond this harness's 64 MB of RAM): the upper half's top is the page below its GPU instance memory.
+    EXPECT_EQ(MM_HIGHEST_UPPER_CONTIGUOUS_PFN, 0x7FDFu);
+    EXPECT_EQ(ContiguousHighestPfn(false, 0x3FFF), 0x3FDFu) << "64 MB console";
+    EXPECT_EQ(ContiguousHighestPfn(true, 0x3FFF), 0x3FDFu) << "64 MB console, title allowed the upper half";
+    EXPECT_EQ(ContiguousHighestPfn(false, 0x7FFF), 0x3FDFu) << "128 MB, title held to 64 MB";
+    EXPECT_EQ(ContiguousHighestPfn(true, 0x7FFF), 0x7FDFu) << "128 MB, title allowed the upper half";
+    // The GPU instance memory and the page tables of both halves lie above both tops.
+    EXPECT_LT(MM_HIGHEST_CONTIGUOUS_PFN, MM_GPU_INSTANCE_FIRST_PFN);
+    EXPECT_LT(MM_HIGHEST_UPPER_CONTIGUOUS_PFN, MM_GPU_INSTANCE_FIRST_PFN + MM_LOW_PAGES);
+}
+
 TEST_F(Mm, ContiguousMemoryTypes) {
     auto uc = MmAllocateContiguousMemoryEx(4096, 0, 0xFFFFFFFF, 0, PAGE_READWRITE | PAGE_NOCACHE);
     auto wc = MmAllocateContiguousMemoryEx(4096, 0, 0xFFFFFFFF, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
