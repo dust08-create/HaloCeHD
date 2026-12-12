@@ -36,7 +36,7 @@ Steps (each is safe to run again after any stop: the command first looks at what
      default.bak2. If default.xbe is the stock game and default.bak holds another build, nothing is replaced and the line says so
   4. renames default.new over default.xbe (the console moves the old file aside and the new one takes the name in one job: the
      gap with no default.xbe is those two kernel calls), then hashes default.xbe: it must be the new build
-Nothing is restarted: the next boot starts it ('xbx reboot'). Never touched: default.xbe_orig, default_hdd_patched.xbe, defaultv1.xbe,
+Nothing is restarted. Start it with xbx relaunch default.xbe --tag TAG (about 1.4 s, no dashboard, tested); xbx reboot is a cold start that ends at the dashboard and needs a person. Never touched: default.xbe_orig, default_hdd_patched.xbe, defaultv1.xbe,
 saves, halo_hd.ini (default.xbe_orig is only read, for --stock and to know what the stock file is).
 
 If the running default.xbe is held open the rename fails and nothing changes; the command says so in one line. The normal first use
@@ -48,14 +48,14 @@ default.bak2 back (the build before the last install). --restore --stock puts de
 is no backup, or default.xbe is gone). --show hashes default.xbe, default.bak, default.bak2, default.new and says which local build
 each one is. After a release or playtest install xbx cannot reach the console (no xl link): the way back is the owner's, below.
 
-RECOVERY BY THE OWNER, no PC tool needed. If a new default.xbe does not start, or a cut left no default.xbe at all, xbx cannot help
-(nothing running speaks xl). What is on the console disk, in D:\h720dev\boot: default.bak (the build that was default.xbe before the
+RECOVERY BY THE OWNER, without the PC. If a new default.xbe does not start, or a cut left no default.xbe at all, xbx cannot help
+(nothing running speaks xl). What is on the console disk, in the game folder that holds default.xbe, under h720dev\boot: default.bak (the build that was default.xbe before the
 last install), default.bak2 (the one before that), default.new (the staged new build), default.rst (a staged restore); and in the root
-default.xbe.old (the old file, only after a cut in the middle of the rename). Any of them is a whole .xbe file. Do ONE of:
-  a) Copy a good one over D:\default.xbe by FTP or the dashboard's file manager: h720dev\boot\default.bak (or default.bak2, or the root
-     default.xbe.old when default.xbe is missing). default.xbe_orig in the root is the stock game, also a whole .xbe: copy it over default.xbe.
-  b) Start any build that does run from the dashboard's file browser (an xbe under h720dev\xbx, put there earlier by xbx put), then
-     run xbx install --restore (or --restore --prev, or --restore --stock) from that running build.
+default.xbe.old (the old file, only after a cut in the middle of the rename). Any of them is a whole .xbe file. Without the PC:
+  Copy a good one over default.xbe in that game folder, by FTP or the dashboard's file manager: h720dev\boot\default.bak (or default.bak2,
+  or the root default.xbe.old when default.xbe is missing). default.xbe_orig in the root is the stock game, also a whole .xbe: copy it over default.xbe.
+With the PC (needs xbx, so a build that runs and speaks xl): start any such build from the dashboard's file browser (an xbe under
+h720dev\xbx, put there earlier by xbx put), then run xbx install --restore (or --restore --prev, or --restore --stock) from it.
 
 Arguments:
   --restore      put the backup back as default.xbe
@@ -131,9 +131,9 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 				}
 				switch res.State {
 				case "installed":
-					fmt.Fprintf(&b, "installed %s as default.xbe (crc32 %s, %d bytes). Restart to run it (xbx reboot); xbx install --restore puts the old one back (--prev: the one before).\n", img.Tag, res.CRC, res.Size)
+					fmt.Fprintf(&b, "installed %s as default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag %s (xbx reboot is a cold start that ends at the dashboard and needs a person); xbx install --restore puts the old one back (--prev: the one before).\n", img.Tag, res.CRC, res.Size, img.Tag)
 				case "restored":
-					fmt.Fprintf(&b, "restored default.xbe (crc32 %s, %d bytes). Restart to run it (xbx reboot).\n", res.CRC, res.Size)
+					fmt.Fprintf(&b, "restored default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag TAG (TAG: the build that default.xbe now is; xbx reboot is a cold start that ends at the dashboard and needs a person).\n", res.CRC, res.Size)
 				}
 				c.Detail = res.State
 				m := map[string]any{"ok": true, "state": res.State, "crc32": res.CRC, "size": res.Size, "backup": res.Backup, "steps": res.Steps}
