@@ -1,17 +1,18 @@
 /* rl.c - the recovery module's H0 probe harness (#764, child of #763; dev flavour only, release and playtest 0 bytes, D-arch-245). #included by occ.c after dv_mem.c.
  *
  * 1. QUICK RELAUNCH into a named xbe, poke-driven (`xbx relaunch [xbe]`). The request is two cells, not a new xl op: no protocol change, the PC writes them with the ordinary poke
- *    (symbols resolve in the console's own build), the answer is the next hello with a new boot id. rl_name = the xbe file name (empty = our own), rl_mask / rl_drill = what the next boot
- *    gets, rl_req written LAST: 1 = relaunch, 2 = snapshot now. The game thread (telem_net_tick, once per Present, PASSIVE_LEVEL, interrupts on) calls rl_service; it builds the
+ *    (symbols resolve in the console's own build), the answer is the next hello with a new boot id. rl_name = the xbe path relative to our folder (empty = our own), rl_mask / rl_drill are meant for the next boot (see the carry note below), rl_req written LAST: 1 = relaunch, 2 = snapshot now. The game thread (telem_net_tick, once per Present, PASSIVE_LEVEL, interrupts on) calls rl_service; it builds the
  *    LaunchDataPage (the proven shape, #668: u32 0xFFFFFFFF, path "dir;name" at +8, persisted contiguous page, allocated NOW from dv_*, never at boot: #668's 56-60 MB boot arena hung a
  *    quick reboot) then restores HalReturnToFirmware's own six bytes (saved by rl_boot, before install_cold_boot_handler overwrites them: rl_boot runs inside telem_boot) and calls the stock routine 2. All C, no asm (D-arch-129).
  *    It never jumps to the kernel restart (0x8001DF90 locked the console, #668 drill 3b). Refused (rl_st): the trap bytes are not saved, the profiler's IDT hook or the slow-disk hook is in.
- * 2. SNAPSHOT page rl_snap: kernel_init (rl_boot) fills it from a register list by group mask (APU, NIC, OHCI x2, AC97, NV2A). Plain loads of registers without read side effects.
- *    No PCI config access at all (never 00:00.1 / .2). NV2A is read only when the mask asks for it: a relaunch carries rl_mask, a cold boot uses RL_DEF (0: none), and rl_req=2 takes
- *    a snapshot later with the GPU known alive. Memory: static in the dev image (counted in dv_img, 4 KB LaunchDataPage per relaunch from dv_contig_alloc).
- * 3. DRILL selector: rl_drill is written into the LaunchData area at +0x400 with a magic, rl_boot reads it back as rl_drill_in (plumbing only: no drill exists yet) and clears the cell.
+ * 2. SNAPSHOT page rl_snap, filled from a register list by group mask (APU, NIC, OHCI x2, AC97, NV2A). Plain loads of registers without read side effects. Only rl_req=2 (snapshot now, from the
+ *    game thread, mask = rl_mask) works. At kernel_init rl_boot takes the mask 0 (RL_DEF): a normal boot reads no register (t764dev2 froze with the groups on at boot; the cause was GEAA saved ON, #622, but the opt-in stays).
+ *    No PCI config access at all (never 00:00.1 / .2). NV2A only when the mask asks for it, with the GPU known alive.
+ *    THE CARRY DOES NOT WORK (hardware 23:47, t764dev3): the kernel's LaunchDataPage pointer reads 0 at kernel_init on the relaunched boot, so the drill, mask and count written at +0x400 never arrive
+ *    (rl_boot_ldp = 0, rl_mask_in = 0). Moves to #763 P7. xbx relaunch refuses --drill / --snap / --snap-gpu. Memory: static in the dev image (counted in dv_img, 4 KB LaunchDataPage per relaunch from dv_contig_alloc).
+ * 3. DRILL selector: rl_drill is written into the LaunchData area at +0x400 with a magic; rl_boot would read it back as rl_drill_in (plumbing only, no drill exists) but see the carry note: it reads 0.
  * LaunchData area (+0x400): magic 'H7RL', drill, mask, relaunch count. A page without the magic (dashboard, other loader) gives defaults.
- * Cost: none until a request; boot: about 60 volatile loads. SIMD: n/a (boot-time register reads, a relaunch). */
+ * Cost: none until a request; boot: 0 register loads at the default mask (a few memory reads: HalReturnToFirmware's six bytes, the LaunchDataPage pointer). SIMD: n/a (boot-time register reads, a relaunch). */
 #if defined(TELEM)
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
