@@ -108,6 +108,9 @@ bool LoadKernelModules() {
         XK_SERIAL("modules: none in the kernel image\n");
         return false;
     }
+#if H720_PROBE1
+    return false; // no cache file in the probe kernel (WriteKernelModulesCache): after the boot pages are gone there is nothing to read (D-arch-281)
+#endif
     ULONG got;
     NTSTATUS status;
     auto cache = (const XK_KERNEL_MODULES_HEADER *)titles::ReadOXOSFile(CACHE_PATH, sizeof(XK_KERNEL_MODULES_HEADER) + XK_KERNEL_MODULES_MAX_BYTES, POOL_TAG,
