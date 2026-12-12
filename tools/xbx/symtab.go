@@ -92,6 +92,8 @@ func parseNames(sc *bufio.Scanner) ([]Sym, error) {
 
 type SymTab struct {
 	Tag     string
+	DetCtr  bool // the build manifest's flags.det_ctr (a --det-ctr dev build, #779); false when no manifest is found
+	NoMan   bool // no manifest (builds/<tag>.json) was found: DetCtr is a guess
 	Syms    []Sym // sorted by address, then name
 	Sources []string
 }
@@ -206,6 +208,7 @@ func loadSymTab(tag string) (*SymTab, error) {
 		return nil, fmt.Errorf("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag)
 	}
 	t := &SymTab{Tag: tag}
+	t.DetCtr, t.NoMan = detCtrManifest(symFile(bd, tag, ".json"))
 	got := 0
 	if err := scanFile(symFile(bd, tag, ".nm"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseNM(sc)...); return sc.Err() }); err == nil {
 		t.Sources = append(t.Sources, symLabel(symFile(bd, tag, ".nm"), tag, ".nm"))
@@ -263,6 +266,23 @@ func symFile(buildsDir, tag, ext string) string {
 		return f
 	}
 	return p
+}
+
+// detCtrManifest reads flags.det_ctr of a build manifest (h7 build writes it). missing = the file could not be read or parsed.
+func detCtrManifest(path string) (detCtr, missing bool) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false, true
+	}
+	var m struct {
+		Flags struct {
+			DetCtr bool `json:"det_ctr"`
+		} `json:"flags"`
+	}
+	if json.Unmarshal(raw, &m) != nil {
+		return false, true
+	}
+	return m.Flags.DetCtr, false
 }
 
 // ftpMeta is the tag and commit that agent/ftp/default.json names ("" when there is none).

@@ -179,8 +179,10 @@ u32 seam_swus = 1000u;                  /* P2b: background sweep budget, us */
 u32 seam_arkb;                             /* P1: the arena budget in KB (0 = from the console's RAM) */
 u32 seam_pkb;                              /* the model table pool's cap in KB (0 = from the arena budget, sem_pcap) */
 u32 seam_tca;                              /* the rigid test-list cache's margin as a fraction of the camera's distance to the node sphere (float bits; 0 = 1 / 12) */
+#ifdef DETCTR
 u32 seam_pmc, seam_pmc1;                   /* pmc 1 = read the P6 counters around the model selections and per frame (seam_pmv); pmc1 = PMC1's event | unit mask << 8
                                             * (0 = as telem_pmc_init left it: 0x60 BUS_REQ_OUTSTANDING; e.g. 0x2062 BUS_DRDY_CLOCKS any agent, 0x0062 self, 0x0045 DCU_LINES_IN) */
+#endif
 u32 seam_tcfd, seam_nopf;                  /* (A/B): tcfd 1 = a test list's faces are computed per listed edge (no face pass); nopf 1 = no software prefetch in the model selections */
 u32 seam_mbat;                             /* 1 = rigid world lines are batched: world-space ends into the clip ring, a few draws per frame (0 = per node, the default) */
 u32 seam_mbud;                             /* the model path's CPU budget per frame, us of sem_draw (0 = unlimited, the default: nothing shed, Halo's draw order) */
@@ -2405,7 +2407,10 @@ rigid_only:
             if (ul > seam_cpu[7]) seam_cpu[7] = ul;
             if (ur > seam_cpu[8]) seam_cpu[8] = ur;
         }
-        rk_frame(us > ug + ul ? us - ug - ul : 0u, us, ug, ul); /* same-frame split, zero gather/select on reuse */
+#ifdef DETCTR
+        rk_frame(us > ug + ul ? us - ug - ul : 0u, us, ug, ul);
+#endif
+         /* same-frame split, zero gather/select on reuse */
     }
     }
 #endif

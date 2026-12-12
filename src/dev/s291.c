@@ -115,6 +115,9 @@ static void s291_service(void)
 static void s291_frame(void)
 {
     u32 *r, i, now;
+#ifndef DETCTR
+    s291_cmd = 0; s291_run = 0;                                          /* #779: the #291 study needs the hooks of a --det-ctr build; off here (s291_state stays 0) */
+#endif
     if (s291_cmd) s291_service();
     if (!s291_run) { s291_on = 0; s291_rs = 0; return; }
     if (!s291_rs) {                                                      /* start: clear; the frame under way is dropped (its counters are partial) */

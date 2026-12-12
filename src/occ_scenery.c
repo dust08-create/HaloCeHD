@@ -154,7 +154,7 @@ void occ_scen_part(const u32 *ctx, const u8 *part, const u8 *shader)
     const u8 *vd;
     short st;
     u8 fl;
-#ifdef TELEM
+#ifdef DETCTR
     if (ea_sel(ctx) != 2u)                          /* (ea_skin.c; sets ea_cur for part_wrap): 2 = a wrapped far biped part, no GEAA record */
 #endif
     if (g_seam_on) seam_rec_part(ctx, part, shader); /* before scenery-only / sphere / culler filters */

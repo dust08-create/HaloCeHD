@@ -16,23 +16,66 @@ import (
 // symLookup resolves a symbol name (exact) to its address; the error lists clashes.
 type symLookup func(name string) (uint32, error)
 
-// detCounterSyms: the symbols that carry detail counters of GEAA and the culler. A normal dev build (and playtest, release) leaves them off
-// (#779, D-arch-259): a read would show zeros that look like results, so xbx names the build to use instead. t0d_on bits 1, 8, 16 and cv0_on bit 1 read
-// back 0 on a normal build for the same reason (the console clears them); docs/modules/culler.md.
+// detCounterSyms: the symbols that carry detail counters or study switches of GEAA, the culler and the hot-loop studies. A normal dev build (and
+// playtest, release) leaves them off (#779, D-arch-259 / 260): a read would show zeros that look like results, so xbx names the build to use instead.
 var detCounterSyms = map[string]bool{
 	"ocs": true, "ocs_ph": true, "t0d_ra": true, "t0d_sco": true, "t0d_scn": true,
 	"seam_slog": true, "seam_slog_n": true, "seam_sbs": true, "seam_hst": true, "seam_skip": true,
+	"seam_rbk": true, "seam_hmax": true, "seam_wait": true, "seam_skt": true, "seam_pfc": true,
+	"seam_pmv": true, "seam_pmc": true, "seam_pmc1": true, "seam_hysp": true, "seam_pgoff": true,
+	"s291_n": true, "s291_c": true, "s291_x": true, "s291_mod": true, "s291_run": true, "s291_cmd": true,
+	"i3_n": true, "i3_c": true, "i3_m0": true, "i3_m1": true, "i3_x": true, "i3_en": true,
+	"ea_skin": true, "ea_st": true,
 }
 
-// detCtrTag: the build tag of a --det-ctr dev build (the c marker before an optional o, then dev, then an optional -o2 / -os / -o3).
+// detBitSyms: the symbols that stay on a normal build but whose detail bits the console clears each frame (they read back 0 there). A poke that sets one is refused.
+var detBitSyms = map[string]uint32{"t0d_on": 0x19, "cv0_on": 0x1}
+
+// ovlCounterSyms: release counters that are written only while an overlay is up (se_vis). With the overlay off they read 0 = not measured, so a peek checks se_vis first.
+var ovlCounterSyms = map[string]bool{"seam_st": true, "seam_bst": true, "seam_rst": true, "seam_kst": true, "seam_fv": true}
+
+// detRowSyms: arrays whose live rows stay on but whose detail-only rows (SEM_T / SC_T statements: seam_rst SR_BWAIT.., SR_CHIT.., SR_AISS.., seam_kst SK_LOD3 / SK_LODI,
+// seam_cst, seam_hyc SH_CWAIT) are 0 on a normal build: a peek says so.
+var detRowSyms = map[string]bool{"seam_rst": true, "seam_kst": true, "seam_cst": true, "seam_hyc": true}
+
+// detCtrTag: the old tag-suffix guess, used only when no build manifest could be read (a deployed build's symbols travel without builds/<tag>.json).
 func detCtrTag(tag string) bool {
 	t := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(tag, "-o2"), "-os"), "-o3")
 	return strings.HasSuffix(t, "cdev") || strings.HasSuffix(t, "codev")
 }
 
+// isDetCtr: flags.det_ctr of the build manifest; the tag ending only when there is no manifest.
+func (t *SymTab) isDetCtr() bool {
+	if t.NoMan {
+		return detCtrTag(t.Tag)
+	}
+	return t.DetCtr
+}
+
+// detNote is what xbx adds under a peek of an array with detail-only rows ("" = nothing to say).
+func detNote(name string, t *SymTab) string {
+	if !detRowSyms[name] || t.isDetCtr() {
+		return ""
+	}
+	return fmt.Sprintf("note: some rows of %s are detail counters (statements of a --det-ctr build): 0 there means not measured, not zero events (docs/modules/profiling.md, Detail counters)", name)
+}
+
+// detBitRefusal: "" or the refusal text of a poke of NAME that sets a detail bit on a normal build.
+func detBitRefusal(name string, data []byte, t *SymTab) string {
+	mask, ok := detBitSyms[name]
+	if !ok || t.isDetCtr() {
+		return ""
+	}
+	v, ok := leValue(data)
+	if !ok || v&mask == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s bits %#x need the hooks of a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr); this console runs %s, which clears them every frame (#779)", name, mask, t.Tag)
+}
+
 func tableLookup(t *SymTab) symLookup {
 	return func(name string) (uint32, error) {
-		if detCounterSyms[name] && !detCtrTag(t.Tag) {
+		if detCounterSyms[name] && !t.isDetCtr() {
 			return 0, fmt.Errorf("%q is a detail counter of GEAA or the culler: it is only filled in a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr; tag ends in cdev), and this console runs %s (#779)", name, t.Tag)
 		}
 		hits := t.Lookup(name, true)

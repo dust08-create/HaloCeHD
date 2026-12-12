@@ -484,9 +484,9 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
     S291_T1(S9_KSET, s9t);                                 /* #291 S0: sems_draw's setup (the node compositions + the face pass) */
     for (b = 0; b < p->nn && n < cap; b++) {
         float rows[12][4]; u32 q = 0, c0, sel;
-        GPU_WAIT(u32 wc0 = gpu_wait_clock());
+        DET_ONLY(u32 wc0 = gpu_wait_clock());
         SEM_PM0(); c0 = SE_COUNT ? dev_clock() : 0; sel = sems_select(p, f, vd, b, stamp, hs);
-        if (SE_COUNT) { u32 c1 = dev_clock(); GPU_WAIT(sems_wcs += gpu_wait_clock() - wc0); DET_SCOPE(); sems_cys += c1 - c0; SEH(seh_seg(3u, c1 - c0, 0); put0 = SEH_PUT());
+        if (SE_COUNT) { u32 c1 = dev_clock(); DET_ONLY(sems_wcs += gpu_wait_clock() - wc0); DET_SCOPE(); sems_cys += c1 - c0; SEH(seh_seg(3u, c1 - c0, 0); put0 = SEH_PUT());
 #ifndef DETCTR
             c0 = c1;   /* release retains its original raw-TSC split (no dev scopes; a normal dev build too, #779) */
 #endif
@@ -506,7 +506,7 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
         }
         se_c(SE_HW_SN, &rows[0][0], 3u * q); se_lvsrows += 3u * q; se_rows_n += 3u * q;
         se_lvs = 1; n += se_lines(f, cap - n); se_lvs = 0;   /* (the stream is set once per record by sem_draw) */
-        if (SE_COUNT) { c0 = dev_clock() - c0; GPU_WAIT(sems_wcd += gpu_wait_clock() - wc0); DET_SCOPE(); sems_cyd += c0; SEH(seh_seg(4u, c0, put0)); }
+        if (SE_COUNT) { c0 = dev_clock() - c0; DET_ONLY(sems_wcd += gpu_wait_clock() - wc0); DET_SCOPE(); sems_cyd += c0; SEH(seh_seg(4u, c0, put0)); }
         SEM_SK(SK_BATCH);
     }
     return n;

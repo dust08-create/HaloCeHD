@@ -334,13 +334,13 @@ u32 nmx_pre(u32 handle)
     u32 hdr, i, def, f1, f2, n;
     const u8 *o;
     struct nmx_e *e;
-#ifdef TELEM
+#ifdef DETCTR
     u32 s291_mod_was = 0;
 #endif
     nmx_vf = 0; nmx_pend = 0; tkd_cur = 5u; nmx_sk_h = 0;
     o = nmx_obj(handle, &hdr);
     if (!o) return 0;
-#ifdef TELEM
+#ifdef DETCTR
     if (s291_on) {
         if (*(const u32 *)(o + 0x7C) == 0xFFFFFFFFu) s291_x[S9X_NOGRAPH]++;
         s291_mod_was = s291_mod[handle & 2047u]; s291_mod[handle & 2047u] = 1;
@@ -365,7 +365,7 @@ u32 nmx_pre(u32 handle)
         if (nmx_cheap(o) != e->ck) nmx_extc++;      /* someone else wrote the outputs: recompute */
         else if (nmx_on >= 2u) {
             nmx_skip++; nmx_sk_h = handle;
-#ifdef TELEM
+#ifdef DETCTR
             if (s291_on) { s291_x[S9X_NMSKIP]++; s291_mod[handle & 2047u] = s291_mod_was; }
 #endif
             return 1;
@@ -393,7 +393,7 @@ void nmx_post(u32 handle, u32 cyc)
     S291_SCOPE(S9_NMPOST);                          /* #291 S0 */
     u32 hdr, ck, k = handle & (NMX_N - 1u);
     const u8 *o;
-#ifdef TELEM
+#ifdef DETCTR
     if (s291_on) { s291_n[S9_NMC]++; s291_c[S9_NMC] += cyc; }   /* the real computation of 0x8DDF0 (nmx_wrap's own region clock) */
 #endif
     if (tkd_cur < 5u) { o = nmx_obj(handle, &hdr); if (o) tkd_post(handle, o, cyc); else tkd_cur = 5u; return; }

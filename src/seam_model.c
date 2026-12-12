@@ -177,15 +177,24 @@ static u32 rk_wc[RK_N], rk_w0;
 u32 seam_skt[27];
 static u32 sem_skt[6];                         /* frame records/cycles; converted to us at rk_frame */
 static u32 rk_cy[RK_N], rk_cur, rk_t0;
+#ifdef DETCTR                                 /* (#779: the per-record record-path split RK is a --det-ctr build's: two clock reads and two wait reads per RK) */
 SE_NI u32 rk_in(u32 c) { u32 t = rdtsc32(), w = gpu_wait_clock(), o = rk_cur; rk_cy[o] += t - rk_t0; rk_wc[o] += w - rk_w0; rk_t0 = t; rk_w0 = w; rk_cur = c; return o; }
 SE_NI void rk_out(u32 o) { u32 t = rdtsc32(), w = gpu_wait_clock(); rk_cy[rk_cur] += t - rk_t0; rk_wc[rk_cur] += w - rk_w0; rk_t0 = t; rk_w0 = w; rk_cur = o; }
 #define RK(c, x)      do { u32 rk_o_ = rk_in(c); x; rk_out(rk_o_); } while (0)
+#else
+#define RK(c, x)      do { x; } while (0)
+#endif
+#ifdef DETCTR
 u32 seam_hysp;                                /* telem poke: 1 = the S-HYB records drawn last, alone, in GPU span 2 (seam status spans.hyb;
                                                * debug: the draw order changes; not with the P2 probe, which uses span id 2 too) */
 #define SEM_HYSP      seam_hysp
 u32 seam_pgoff;                               /* telem poke: 1 = no S-HYB program grouping (the old in-order draws: the emulator's A / B) */
 #define SEM_PGRP      (!seam_pgoff)
 SE_NI void rk_frame(u32 rest, u32 hook, u32 gather, u32 select);
+#else
+#define SEM_HYSP      0u
+#define SEM_PGRP      1u
+#endif
 #else
 #define RK(c, x)      do { x; } while (0)
 #define SEM_HYSP      0u
@@ -1753,7 +1762,7 @@ void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)
 #define SEM_OKEY(r) (((r)->stride >> 8 & 255u) == 255u ? 511u : ((r)->stride >> 8 & 255u) << 1 | ((r)->model && (r)->model->kind ? 0u : 1u))
 static u32 sem_bat;                           /* the rigid batch is collecting (sem_draw) */
 static u32 sem_cys, sem_cyd, sems_cys, sems_cyd;   /* this frame's cycles in the rigid / skinned selection and uploads + draws (measuring only) */
-#ifdef TELEM
+#ifdef DETCTR
 static u32 sem_wcs, sem_wcd, sems_wcs, sems_wcd;
 /* seam_post's end (seam.c): this frame's causes -> the sums / maxima; rest = the hook's us minus the BSP gather / select (incl. recording) */
 SE_NI void rk_frame(u32 rest, u32 hook, u32 gather, u32 select)
@@ -2151,7 +2160,7 @@ SE_NI u32 sem_compose(struct se_fr *f, const struct se_fr *world, const float *m
     }
     return 1;
 }
-#ifdef TELEM
+#ifdef DETCTR
 /* , the P6 performance counters (owner: is the selection latency- or bandwidth-bound?). The dev build already runs them
  * (62_telem.asm telem_pmc_init at boot: PMC0 = L2_LINES_IN 0x24 - the CPU slow-down model reads it, so it is never reprogrammed here -,
  * PMC1 = BUS_REQ_OUTSTANDING 0x60, logged only). With `seam set mode=pmc v=1` the deltas of both are summed around the rigid and the
@@ -2339,6 +2348,10 @@ SEMK_CO void sem_psched(const struct se_fr *f, u8 *ord)
 }
 /* every record in draw order: rigid parts per node with LV-R , skinned parts per node-set batch with LV-S
  * (seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds. */
+#if defined(TELEM) || defined(PLAYTEST)
+#undef SDB
+#define SDB sdb_f_                    /* (#779: sem_draw tests the debug colours once per frame, not once per record) */
+#endif
 SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
 {
     struct se_fr f, ff; u32 i, node, k, n = 0, nr = 0, oldcnt[SE_NL], oldcnt2[SE_NL], oldmgd = se_mgd, oldmerged = se_merged, vs = se_hr, fpi = ~0u;
@@ -2349,8 +2362,14 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
     u32 bud = SE_MBUD, tb = 0, ii, bat = SE_MBAT, hy, rc0, hp, hsp = SEM_HYSP; u8 ord[SEM_PARTS];
     u32 grp = !bud && !hsp && SEM_PGRP, lim, pi = 0;  /* grouping (not under the telem time budget / hysp: their order is theirs); the
                                                        * draw order in ord[] (unused without the budget: sem_psched); lim / pi: the line cap's cut */
+#if defined(TELEM) || defined(PLAYTEST)
+    const u32 sdb_f_ = SE_DBG & 12u;
+#endif
+#ifdef TELEM
+    const u32 scl_f_ = (SC_CTR & 32u) || seam_ctr_lb;
+#endif
     if (!(SE_SRC & 14u) || !sem_frame) return 0;
-    GPU_WAIT(sem_wcs = sem_wcd = sems_wcs = sems_wcd = 0);
+    DET_ONLY(sem_wcs = sem_wcd = sems_wcs = sems_wcd = 0);
     sem_cys = sem_cyd = sems_cys = sems_cyd = 0; seam_hyc[SH_LEFT] = seam_hyc[SH_KLEFT] = 0;
     if (semh_ndead) RK(RK_SWEEP, semh_sweep());                     /* stale edge VBs whose GPU fence passed */
     SEH(memset(seh_f, 0, sizeof seh_f); seh_ne = seh_px = 0; tb = rdtsc32());   /* the spike explainer's frame (telem) */
@@ -2360,7 +2379,9 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
     if (!sem_frame->n || !cap) { SEM_T(seam_skip += sem_frame->n); return 0; }
 #ifdef TELEM
     if (seam_cmd & 128u) sem_vbprobe();
+#ifdef DETCTR
     sem_pmframe();
+#endif
 #endif
     if (bud) {                                        /* a model CPU budget: the records by priority, largest on screen first (first
                                                        * person, then by screen radius in steps of 2^(1/4); inside a step rigid before skinned -
@@ -2433,7 +2454,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
         }
 #endif
 #ifdef TELEM
-        if (!SDB && ((SC_CTR & 32u) || seam_ctr_lb)) sc_lines(r->fl, r->stride >> 8);   /* debug (BACK + LEFT / ctr bit 5): ranked-down records' lines magenta */
+        if (!SDB && scl_f_) sc_lines(r->fl, r->stride >> 8);   /* debug (BACK + LEFT / ctr bit 5): ranked-down records' lines magenta */
 #ifdef DETCTR
         { DEV_SCOPE(); /* round 10: per kind (0 rigid, 1 skinned) the drawn records, those with a penalty, those drawn magenta */
             u32 kk = p->kind ? 1u : 0u, pn = r->fl >> 4 & 15u;
@@ -2512,13 +2533,13 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
                 u32 put0 = 0;
                 seh_ne = er[node + 1u] - er[node]; seh_px = fp ? 0u : (u32)(s32)(spa[4u * node + 3u] * sem_ppu);
 #endif
-                GPU_WAIT(u32 wc0 = gpu_wait_clock());
+                DET_ONLY(u32 wc0 = gpu_wait_clock());
                 SEM_PM0(); c0 = SE_COUNT ? dev_clock() : 0;   /* (the selection's / the draws' cycles) */
                 sem_bat = bat && !fp && se_cok;
                 if (bat && !sem_bat) n += sem_bflush(world, cap - n);   /* (a first-person node: its own rows, the per-node way) */
                 md = sem_tclook(p, &f, node, r->stride >> 16 & 255u, (sem_tr ? 1u : 0u) | sem_lsil << 1, sem_lq, er[node + 1u] - er[node], &tc);
                 sem_select(p, &f, vpa, node, tc, md);         /* (the table's vertex copy, not Halo's VB) */
-                if (SE_COUNT) { u32 c1 = dev_clock(); GPU_WAIT(sem_wcs += gpu_wait_clock() - wc0); DET_SCOPE(); sem_cys += c1 - c0; SEH(seh_seg(1u, c1 - c0, 0); put0 = SEH_PUT());
+                if (SE_COUNT) { u32 c1 = dev_clock(); DET_ONLY(sem_wcs += gpu_wait_clock() - wc0); DET_SCOPE(); sem_cys += c1 - c0; SEH(seh_seg(1u, c1 - c0, 0); put0 = SEH_PUT());
 #ifndef DETCTR
                     c0 = c1;   /* release retains its original raw-TSC split (no dev scopes; a normal dev build too, #779) */
 #endif
@@ -2555,7 +2576,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
                 se_stream(r->vb, r->stride & 255u);          /* (once per record, or after a clip-ring draw) */
                 { u32 kl = se_lines(&f, cap - n); n += kl; k += kl; }
                 if (se_cmn) { u32 kc = se_cdraw(&f, cap - n); n += kc; k += kc; }   /* this node's clipped lines, from the clip ring */
-                if (SE_COUNT) { c0 = dev_clock() - c0; GPU_WAIT(sem_wcd += gpu_wait_clock() - wc0); DET_SCOPE(); sem_cyd += c0; SEH(seh_seg(2u, c0, put0)); }
+                if (SE_COUNT) { c0 = dev_clock() - c0; DET_ONLY(sem_wcd += gpu_wait_clock() - wc0); DET_SCOPE(); sem_cyd += c0; SEH(seh_seg(2u, c0, put0)); }
             }
             if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_DRAW] += k; }
             semh_fc[2] += k;

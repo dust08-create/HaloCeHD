@@ -45,6 +45,6 @@ profiling = ["pf_now", "pf_clk", "pf_cull_cyc", "pf_rec_cyc", "rt_tsc", "dev_fra
   "fa_s_seam", # PF_THUNK(fa_s_seam, ...) in pf.c, called from 40_gpu_timing.asm
   "pf_lw_t0", # PF_LW timing macros (pf.h): a static, reached only through the macro
   "pf_lw_t1", # PF_LW timing macros (pf.h): a static, reached only through the macro
-  "s291_memo", # S291_MEMO macro (pf.h): a static inline, reached only through the macro
+  # S291_MEMO macro (pf.h): a static inline, reached only through the macro
   "pf_gov_end", # PF_GOV_SCOPE macro (pf.c): the cleanup attribute of the scope calls it (gov.c)
 ]

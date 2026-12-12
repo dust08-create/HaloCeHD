@@ -71,6 +71,29 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 				if err != nil {
 					return c.Refuse("no-symbols", err.Error(), nil)
 				}
+				var notes []string
+				if sym != nil {
+					if t, terr := s.Symbols(); terr == nil {
+						seen := map[string]bool{}
+						for _, p := range pos {
+							name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
+							if ovlCounterSyms[name] && !t.isDetCtr() && !seen["vis"] {
+								seen["vis"] = true
+								if va, e := sym("se_vis"); e == nil {
+									if r, e := s.X.Peek([]PeekReq{{Addr: va, Len: 4}}, s.Deadline); e == nil && len(r) == 1 && r[0].Status == 0 {
+										if v, ok := leValue(r[0].Data); ok && v == 0 {
+											return c.Refuse("counters-off", fmt.Sprintf("%s is counted only while the stats overlay is up (se_vis = 0 now: the counters are off, not zero); raise the stats level (BACK + DOWN) and read again, or use a --det-ctr dev build (#779)", name), nil)
+										}
+									}
+								}
+							}
+							if n := detNote(name, t); n != "" && !seen[name] {
+								seen[name] = true
+								notes = append(notes, n)
+							}
+						}
+					}
+				}
 				var reqs []PeekReq
 				for _, p := range pos {
 					r, err := parsePeekSpec(p, sym, *maxLen)
@@ -100,6 +123,9 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 						fmt.Fprintf(&b, "%s (%#08x): %s\n", pos[i], r.Addr, describeBytes(r.Data))
 					}
 					out = append(out, m)
+				}
+				for _, n := range notes {
+					fmt.Fprintln(&b, n)
 				}
 				c.Detail = fmt.Sprintf("%d targets tag=%s", len(pos), s.Hello.Tag)
 				c.Emit(map[string]any{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "peeks": out}, b.String())

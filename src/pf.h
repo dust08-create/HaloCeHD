@@ -291,7 +291,7 @@ static inline __attribute__((always_inline)) u32 rt_tsc(void) { return pf_clk();
  * S291_SCOPE(id) (a cleanup scope: raw rdtsc at entry and exit = NATIVE time, no slow-down region point, so a hot site (a vertex projection)
  * is not perturbed; the job multiplies by g_slow_pm / 1000 for the stock-CPU estimate, as the culler V0 split does), S291_X(i) a plain count.
  * Off (s291_on 0) a scope costs one load and a branch. */
-#ifdef TELEM
+#ifdef DETCTR
 enum { S9_NMPRE, S9_NMC, S9_NMPOST, S9_IPT, S9_IPB, S9_IPE, S9_CVP, S9_CVSQ, S9_KSET, S9_PROJ, S9_FACEX, S9_S7E, S9_CAL, S9_N };
 enum { S9X_NOGRAPH, S9X_NMSKIP, S9X_IPVIS, S9X_IPNODES, S9X_IPNG, S9X_IPST, S9X_IPSTN, S9X_IPCMP, S9X_IPBAD, S9X_IPALPHA,
        S9X_SDCALL, S9X_SDSAME, S9X_SDNODES, S9X_SDHITL, S9X_SDHITF, S9X_FACEX, S9X_CVSQN,
@@ -304,11 +304,19 @@ static inline __attribute__((always_inline)) void s291_leave(struct s291_sc *s)
 {
     if (s->t) { u32 d = rdtsc32() - s->t; s291_n[s->id]++; s291_c[s->id] += d; }
 }
+#ifdef DETCTR
 #define S291_SCOPE(id) struct s291_sc s291_s_ __attribute__((cleanup(s291_leave))) = { s291_on ? (rdtsc32() | 1u) : 0u, (id) }
 #define S291_X(i) do { if (s291_on) s291_x[i]++; } while (0)
 #define S291_XADD(i, v) do { if (s291_on) s291_x[i] += (v); } while (0)
 #define S291_T0() (s291_on ? (rdtsc32() | 1u) : 0u)
 #define S291_T1(id, t0) do { if (t0) { s291_n[id]++; s291_c[id] += rdtsc32() - (t0); } } while (0)
+#else                                       /* (#779: the #291 scopes inside the hot paths are a --det-ctr build's) */
+#define S291_SCOPE(id)
+#define S291_X(i) do { } while (0)
+#define S291_XADD(i, v) do { } while (0)
+#define S291_T0() 0u
+#define S291_T1(id, t0) do { (void)(t0); } while (0)
+#endif
 /* sems_draw's composed node memo (A2): key = node block + window (the 16 floats of the clip matrix), one 16 B entry per key and frame, 32 keys,
  * the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had. */
 static inline u32 s291_pc(u32 v) { v = v - ((v >> 1) & 0x55555555u); v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u); return (((v + (v >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24; }
@@ -333,7 +341,11 @@ static inline __attribute__((noinline)) void s291_memo(u32 blk, const float *r, 
     if (i == s291_mlast) s291_x[S9X_SDHITL] += hit;
     e->m0 |= m0; e->m1 |= m1; s291_mlast = i;
 }
+#ifdef DETCTR
 #define S291_MEMO(blk, r, m0, m1) do { if (s291_on) s291_memo((u32)(blk), (const float *)(r), (m0), (m1)); } while (0)
+#else
+#define S291_MEMO(blk, r, m0, m1) do { } while (0)
+#endif
 #else
 #define S291_SCOPE(id)
 #define S291_X(i) do { } while (0)
