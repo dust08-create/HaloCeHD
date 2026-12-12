@@ -27,6 +27,7 @@ var detCounterSyms = map[string]bool{
 	"s291_n": true, "s291_c": true, "s291_x": true, "s291_mod": true, "s291_run": true, "s291_cmd": true,
 	"i3_n": true, "i3_c": true, "i3_m0": true, "i3_m1": true, "i3_x": true, "i3_en": true,
 	"ea_skin": true, "ea_st": true,
+	"iom_blk": true, "iom_cmd": true, "iom_sw": true, "iom_clr": true, // #791: read timing and the reader switch of the --det-ctr build (src/dev/io_meas.c)
 }
 
 // detBitSyms: the symbols that stay on a normal build but whose detail bits the console clears each frame (they read back 0 there). A poke that sets one is refused.

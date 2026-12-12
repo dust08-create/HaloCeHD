@@ -78,6 +78,7 @@
     "src/dev/i303.c",
     "src/dev/scall.c",
     "src/dev/disk_sim.c",
+    "src/dev/io_meas.c",
     "src/dev/devdir.c",
     "src/dev/disk_model.h",
     "src/dev/prof.c",

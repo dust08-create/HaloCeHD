@@ -692,6 +692,9 @@ void cbsp_selftest(u32 n)
 }
 #include "prof.c"                       /* governor sampling profiler */
 #include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke; #258: the slow-disk simulation (dk_*) */
+#ifdef DETCTR
+#include "io_meas.c"                    /* #791: read timing of the disk reading threads and the reader-priority / waiting-loop switch (iom_*; a --det-ctr build only) */
+#endif
 #include "xl/xl.c"                      /* #626: the xl link, UDP 7721 (receive hook in XNet's ip_input, own transmit pool) */
 #include "psub.c"                     /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
 #ifdef DETCTR
@@ -719,6 +722,7 @@ void telem_net_tick(void)
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
 #ifdef DETCTR
     s291_frame();                                 /* #291: arm / disarm the 0x7E530 timing patches, close the frame's row */
+    iom_tick();                                   /* #791: the iom_cmd / iom_sw / iom_clr pokes (io_meas.c) */
 #endif
     if (sc_cmd) sc_service();                     /* #286: scall.c, one script-command call asked by the PC */
     if (telem_mbench_va) {
