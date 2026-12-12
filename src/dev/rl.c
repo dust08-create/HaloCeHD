@@ -63,13 +63,27 @@ static u8 *rl_ldp_now(void)                     /* the kernel's LaunchDataPage p
     return ((u32)p >= 0x80000000u && (u32)p < 0x88000000u && !((u32)p & 0xFFFu)) ? p : 0;
 }
 /* RB carrier (#767, P7 of #763): the kernel's STICKY section survives the quick reboot (20/20, hardware), and so does the slack between its VirtualSize and its raw size: 28 bytes at 0x80048dc4
- * on Cerbios 3.1.0 Beta, resolved from the PE section header at run time (D-arch-189). The kernel's own LaunchDataPage pointer in that section is nulled on the relaunched boot; this slack is not.
+ * on Cerbios 3.1.0 Beta, resolved from the PE section header at run time (D-arch-189). Measured: the kernel's LaunchDataPage pointer in that section reads 0 on the relaunched boot while this slack
+ * is kept; the cause of the pointer reading 0 is not determined.
  * Layout, 16 bytes: 'H7RB', boot counter, drill id, healthy flag. A cold boot (dashboard, then title launch) leaves it zero: magic absent = no history.
- * rl_rb_cell() fails safe: no STICKY section, under 16 bytes of slack, or a page MmIsAddressValid (kernel export 174) refuses = 0, and callers write nothing. rl_stk_st says why (1 none, 2 no room, 3 not valid, 4 ok).
+ * WRITE RULE: clear the magic first, write the fields, write the magic LAST (rl_rb_write), so a cut-off write reads as no history, never as a valid magic over mixed fields. A wrong magic reads as all zero.
+ * rl_rb_cell() fails safe = 0 and callers write nothing: no STICKY section, a section without the PE write flag, VirtualSize 0 or above the raw size, a slack under 16 bytes, arithmetic that wraps, or a page
+ * MmIsAddressValid (kernel export 174) refuses. rl_stk_st says why (1 none, 2 bad section or no room, 3 not valid, 4 ok).
  * rl_boot only READS it into rl_stk_in[]; rl_req=4 (poke) writes magic, count+1, rl_drill, 1. Untested: writing at boot, and the drill and healthy fields beyond the value 1. */
 #define RL_RBMAGIC 0x42523748u                  /* 'H7RB' */
 u32 rl_stk_adr, rl_stk_room, rl_stk_st, rl_stk_in[4], rl_stk_sec[4];   /* sec: VA, VirtualSize, raw size, characteristics */
 static u32 rl_valid(const void *p) { return ((u32 (WS_STDCALL *)(const void *))kx_export(174))(p) & 0xFFu; }
+/* pure: the RB address for a section (va = its address in memory), or 0 if the section cannot carry 16 bytes safely. No memory access. */
+static u32 rl_rb_addr(u32 va, u32 vs, u32 raw, u32 flags)
+{
+    u32 a, end;
+    if (!(flags & 0x80000000u) || !vs || vs > raw) return 0;
+    end = va + raw; if (end < va) return 0;                      /* wraps */
+    if (vs > 0xFFFFFFFFu - va - 3u) return 0;
+    a = (va + vs + 3u) & ~3u;
+    if (a < va || a > end || end - a < 16u) return 0;
+    return a;
+}
 static volatile u32 *rl_rb_cell(void)           /* the RB cell in the STICKY slack, validated; 0 if none (rl_stk_st says why) */
 {
     const u8 *b = (const u8 *)0x80010000u;
@@ -81,13 +95,17 @@ static volatile u32 *rl_rb_cell(void)           /* the RB cell in the STICKY sla
         if (!(s[0] == 'S' && s[1] == 'T' && s[2] == 'I' && s[3] == 'C' && s[4] == 'K' && s[5] == 'Y' && !s[6])) continue;
         for (j = 0; j < 4u; j++) rl_stk_sec[j] = 0;
         rl_stk_sec[0] = 0x80010000u + *(const u32 *)(s + 12); rl_stk_sec[1] = *(const u32 *)(s + 8); rl_stk_sec[2] = *(const u32 *)(s + 16); rl_stk_sec[3] = *(const u32 *)(s + 36);
-        a = (rl_stk_sec[0] + rl_stk_sec[1] + 3u) & ~3u;
-        rl_stk_adr = a; rl_stk_room = rl_stk_sec[0] + rl_stk_sec[2] > a ? rl_stk_sec[0] + rl_stk_sec[2] - a : 0;
-        if (rl_stk_room < 16u) { rl_stk_st = 2; return 0; }
+        a = rl_rb_addr(rl_stk_sec[0], rl_stk_sec[1], rl_stk_sec[2], rl_stk_sec[3]);
+        rl_stk_adr = a; rl_stk_room = a ? rl_stk_sec[0] + rl_stk_sec[2] - a : 0;
+        if (!a) { rl_stk_st = 2; return 0; }
         if (!rl_valid((const void *)a) || !rl_valid((const void *)(a + 15u))) { rl_stk_st = 3; return 0; }
         rl_stk_st = 4; return (volatile u32 *)a;
     }
     return 0;
+}
+static void rl_rb_write(volatile u32 *r, u32 count, u32 drill, u32 healthy)   /* the write rule: magic cleared, fields, magic last */
+{
+    r[0] = 0; r[1] = count; r[2] = drill; r[3] = healthy; r[0] = RL_RBMAGIC;
 }
 /* kernel_init, from pf_pmc_boot (the dev-only call of telem_boot, before install_cold_boot_handler): save HalReturnToFirmware's stock bytes, read the LaunchData area, run the drill selector, take the boot snapshot */
 void rl_boot(void)
@@ -98,7 +116,7 @@ void rl_boot(void)
     rl_boot_ldp = (u32)pg;
     {   /* #767 (e): read the STICKY slack, guarded, read-only */
         volatile u32 *r = rl_rb_cell();
-        if (r) for (i = 0; i < 4u; i++) rl_stk_in[i] = r[i];
+        if (r && r[0] == RL_RBMAGIC) for (i = 0; i < 4u; i++) rl_stk_in[i] = r[i];   /* a wrong magic leaves rl_stk_in zero: garbage is never read as a count */
     }
     if (pg && *(u32 *)(pg + 0x400) == RL_MAGIC) {
         rl_drill_in = *(u32 *)(pg + 0x404); mask = *(u32 *)(pg + 0x408) & 0x1Fu; rl_count_in = *(u32 *)(pg + 0x40C);
@@ -137,7 +155,7 @@ static u32 rl_prepare(void)
     if (req == 4u) {                                                                                         /* write the RB into the STICKY slack (nothing if no carrier) */
         volatile u32 *r = rl_rb_cell();
         if (!r) { rl_st = 2; rl_err = 7; return 0; }
-        { u32 c = r[0] == RL_RBMAGIC ? r[1] : 0; r[1] = c + 1u; r[2] = rl_drill; r[3] = 1u; r[0] = RL_RBMAGIC; }
+        rl_rb_write(r, (r[0] == RL_RBMAGIC ? r[1] : 0u) + 1u, rl_drill, 1u);
         rl_st = 7; return 0;
     }
     rl_st = 1;
