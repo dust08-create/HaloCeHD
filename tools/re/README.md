@@ -78,7 +78,7 @@ candidates outside explicitly supplied legacy RE notes are provisional. Review i
 committing. All addresses are hexadecimal VAs; text uses the export escaping below.
 
 The source priority is the authored `re/names.tsv`, explicitly supplied legacy RE notes,
-`tools/halomap.py`, `src/asm/00_header.asm`, then newest `builds/*.map` and newest
+`src/asm/00_header.asm`, then newest `builds/*.map` and newest
 `builds/*.syms`. Within a source, first occurrence wins. Repeated identical names
 collapse; competing names and their sources are reported to stderr. Candidates
 reusing an existing name at another address are skipped with a conflict report.
@@ -89,10 +89,7 @@ if build files are included.
 
 legacy RE notes parsing accepts explicit backtick pairs, identifier/address prose pairs,
 simple Markdown tables, and simple address-first code lines. It deliberately
-misses ambiguous natural-language descriptions. `halomap.py` is parsed with AST,
-never imported/executed: literal dicts, pair lists, and integer constants work in
-either address/name order. This checkout's halomap.py currently has no symbol
-address tables. NASM equates and `%define` literals work; obvious size/count/offset
+misses ambiguous natural-language descriptions. NASM equates and `%define` literals work; obvious size/count/offset
 constants are excluded. NASM maps use their **virtual** address column; `.syms`
 accepts NASM equates, address/name pairs, and nm-style address/type/name rows.
 New candidates must satisfy `0x10000 <= addr < 0x3B0000`; authored rows are preserved.

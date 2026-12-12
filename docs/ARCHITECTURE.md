@@ -40,19 +40,8 @@ stock geometry feeds visibility and edge inputs; `gm_post` calls `fa_s_seam` /
 sites and call order are checkable in `src/asm/11_patch_table.asm`,
 `src/asm/40_gpu_timing.asm` and `src/asm/31_present_pacing.asm`.
 
-The [offline code map](codemap/map.html) opens with three views collapsed by
-module: a layered call graph distinguishing stock hooks from calls out to named
-retail routines, a frame timeline with source-derived decisions and separate
-boot/mode/crash/dev charts, and a memory table with allocation/free evidence and
-release totals. Expand modules, files and one-hop routines to reach OVERVIEW,
-CONTRACT and numbered source. Build/edge filters, expansion and sorting survive
-in hash links; Esc goes back. Unknown indirect targets, branch conditions and
-size expressions stay explicit. Lifetime classes and buffer associations are
-conservative hints; row totals are not physical peak memory. Keep map.html and
-source-data.js together; no external libraries or network are used. The context
-tools' `--check` gate rejects missing view symbols, missing descriptions and
-stale output; a Node headless verifier exercises the shipped navigation. See
-[context-tool usage](../tools/ctx/README.md) for methods and limits.
+The code map is generated per build by `h7 map` into the git-ignored `builds/codemap/TAG/`
+(`h7 help map`); `xbx codemap` reads it on the PC. The map page and the context tools are retired (#737).
 
 ## Ownership contracts
 

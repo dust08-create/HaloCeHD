@@ -171,7 +171,7 @@ last release and prints the PNG path.` + padHelp + `
 Example:
   xbx --ticket 632 press DOWN DOWN A --shot tiny
 
-Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(fs, false)
 			gap := fs.Int("gap", -1, "Presents between two presses (default: data/timings.tsv press_gap_frames)")
@@ -257,7 +257,7 @@ Example:
   xbx --ticket 632 pad --rs 1,0 --for 20 --shot tiny  turn right, then look
   xbx --ticket 632 pad FIRE --for 30                 fire for half a second
 
-Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or stick, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or stick, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(fs, true)
 			hold := fs.Int("for", 0, "Presents (frames) to hold")
@@ -291,7 +291,7 @@ Example:
   xbx --ticket 632 shot
   xbx --ticket 632 shot --size half --name a30_cliff_check
 
-Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(flag.NewFlagSet("shot", flag.ContinueOnError), true) // the input flags are not offered; the pointers stay valid
 			fs.StringVar(f.size, "size", "tiny", "picture size: tiny 320x180, half 640x360, full 1280x720")
@@ -321,7 +321,7 @@ Example:
   xbx --ticket 632 step DOWN
   xbx --ticket 632 step --ls 0,1 --hold 60 --wait 5       walk forward a second, look
 
-Exit codes: 0 done; 1 the console refused or failed; 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 done; 1 the console refused or failed; 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(fs, true)
 			return func(c *Ctx, pos []string) int { return runStep(c, f, pos, false, true, true) }

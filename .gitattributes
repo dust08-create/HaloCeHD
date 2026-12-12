@@ -4,7 +4,6 @@ tests/fixtures/** -text
 *.cmd -text
 # Captured / hand-edited code map inputs that two branches may both touch: `union` (built in) keeps both sides' lines. The generated map is not committed (#753, h7 map).
 docs/codemap/sizes.tsv merge=union
-docs/codemap/hooks.tsv merge=union
 # Hand-written: one row per item id, rows differ line by line, so two branches adding or editing different rows merge
 # cleanly and no row is lost (a row both sides edited differently stays twice: the codemap check then fails with "duplicate description ids").
 docs/codemap/descriptions.tsv merge=union

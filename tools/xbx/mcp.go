@@ -416,7 +416,7 @@ func (m *mcpServer) call(t *mcpTool, a map[string]any) map[string]any {
 	if code != 0 {
 		msg := fmt.Sprintf("ticket %s: xbx %s failed (exit %d): %s", m.ticket(), strings.Join(argv, " "), code, et)
 		if code == ExitCrashed {
-			msg += " (crashed: true; the game died and was relaunched: xbx crash ls, then crash pull --decode; do not retry in a loop)"
+			msg += " (crashed: true; the game died and was relaunched by the owner; xbx status shows the build; no crash record; do not retry in a loop)"
 		}
 		if bn, _ := res["boot_note"].(string); bn != "" {
 			msg += " (boot_note: " + bn + ")"

@@ -18,7 +18,7 @@ type helpGroup struct {
 var surfaceGroups = []helpGroup{
 	{"seat (one agent drives the console at a time)", []string{"seat take", "seat status", "seat release"}},
 	{"link and status", []string{"link hello", "link probe", "status", "wait", "log"}},
-	{"memory and toggles", []string{"peek", "poke", "sym", "codemap", "ram", "toggle"}},
+	{"memory and toggles", []string{"peek", "poke", "sym", "prof", "codemap", "ram", "toggle"}},
 	{"files and deploy", []string{"ls", "get", "put", "rm", "df", "hash", "deploy", "launch", "reboot", "good show", "good set"}},
 	{"input and pictures", []string{"press", "pad", "shot", "step", "queue"}},
 	{"scenes and maps", []string{"scene ls", "scene load", "scene save", "map", "menu"}},
@@ -45,7 +45,7 @@ const verifyHelp = `how to verify things
 func printSurface(w io.Writer) {
 	fmt.Fprintln(w, "xbx - drive the Halo720 console from the PC. One command per call, no daemon. xbx help COMMAND, or COMMAND --help, gives the details.")
 	fmt.Fprintln(w, "State: agent/ (seat.lock, xbx.log.tsv, one line per command); tunables and tables: tools/xbx/data/*.tsv.")
-	fmt.Fprintln(w, "Global flags: --ticket N (or env XBX_TICKET), --json, --timeout D. Exit: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down, 4 the game CRASHED (JSON: crashed true; see xbx crash ls).")
+	fmt.Fprintln(w, "Global flags: --ticket N (or env XBX_TICKET), --json, --timeout D. Exit: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down, 4 the game CRASHED (JSON: crashed true; the owner relaunches; xbx status shows the build; no crash record).")
 	used := map[string]bool{}
 	for _, g := range surfaceGroups {
 		fmt.Fprintf(w, "\n%s\n", g.Title)

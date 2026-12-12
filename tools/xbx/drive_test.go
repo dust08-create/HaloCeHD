@@ -492,7 +492,7 @@ func TestWalkReportsCrash(t *testing.T) {
 		}
 	}
 	code, _, errs := e.run("map", "a30", "--from", "a30")
-	if code != ExitCrashed || !strings.Contains(errs, "CRASHED + relaunched") || !strings.Contains(errs, "xbx crash ls") || strings.Contains(errs, "did not change as expected") {
+	if code != ExitCrashed || !strings.Contains(errs, "CRASHED + relaunched") || !strings.Contains(errs, "xbx status shows the build") || strings.Contains(errs, "did not change as expected") {
 		t.Fatalf("a boot id change mid-walk must be reported as a crash, not a back-out: %d %q", code, errs)
 	}
 	// the next command names the restart it was not told about

@@ -108,7 +108,7 @@ the console loads the level first when it is not the current one. Waits for the 
 Example:
   xbx --ticket 632 scene load a30_cliff
 
-Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			mp := fs.String("map", "", "level of the scene when it has no row")
 			diff := fs.String("diff", "", "difficulty: easy, normal, hard, legendary (default: the row's, else unchanged)")
@@ -185,7 +185,7 @@ Needs a level to be running (not the menu).
 Example:
   xbx --ticket 632 scene save a30_cliff --note "the cliff above the first bridge, looking at the sun"
 
-Exit codes: 0 saved; 1 the console failed the save (not in a level, core save busy); 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 saved; 1 the console failed the save (not in a level, core save busy); 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			note := fs.String("note", "", "one-line note: where this is and why it is worth coming back to")
 			bind := fs.String("bind", "", "PC adapter address")

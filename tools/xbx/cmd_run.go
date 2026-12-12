@@ -80,7 +80,7 @@ Example:
   xbx --ticket 632 run tools/xbx/scripts/camo.xbx
   xbx --ticket 632 run tools/xbx/scripts/menu_a30.xbx --look-every 3
 
-Exit codes: 0 every step ok; 1 a step failed (the run stopped); 2 refused (no script, bad script); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 every step ok; 1 a step failed (the run stopped); 2 refused (no script, bad script); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			every := fs.Int("look-every", 0, "a picture after every Nth step")
 			keep := fs.Bool("keep-going", false, "do not stop at a failed step")
