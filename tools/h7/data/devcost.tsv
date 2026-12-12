@@ -77,7 +77,7 @@ asm:t0d_rw	dev	1355	4	128	113	101	73	xbx	#779	D-arch-260	tool points t0d_on / cv
 asm:take_screenshot	both	21	0	0	0	5	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 asm:telem_burn	dev	122	5	24	21	27	1	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:telem_burn_pt	dev	117	5	24	21	27	1	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
-asm:telem_file_tick	dev	15158	43	1196	1155	782	743	telem	#796	D-proc-242	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
+asm:telem_file_tick	dev	15185	43	1196	1155	783	748	telem	#793	D-proc-241	telem frame record, net tick and study hooks of the tick path (once per frame or per hook); +27 instructions from #793: the name check of the write guard (xw_prot), which runs only when the PC asks for a file job
 asm:telem_frame_start	dev	25	0	15	15	6	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:tl_dc_dip	dev	113	2	10	10	11	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:tl_dc_dv	dev	98	2	4	4	9	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
