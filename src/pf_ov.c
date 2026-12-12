@@ -419,7 +419,13 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
         d = pf_put(d, "SITES ");
         for (i = 0; i < sizeof st / sizeof st[0]; i++) d = ov_lab(d, st[i].n, pf_mean[st[i].q]);
         *d++ = 0;
-        d = ov_lab(d, "CULL RECT ", OV_W(CULL_RECT)); d = ov_lab(d, " TRI ", OV_W(CULL_TRI)); d = ov_lab(d, " RAS ", OV_W(CULL_RAS)); d = ov_lab(d, " HYB ", OV_W(CULL_HYB));
+        d = ov_lab(d, "CULL RECT ", OV_W(CULL_RECT));
+#ifdef DETCTR
+        d = ov_lab(d, " TRI ", OV_W(CULL_TRI)); d = ov_lab(d, " RAS ", OV_W(CULL_RAS));
+#else
+        d = pf_put(d, " TRI/RAS OFF (h7 build --det-ctr)");   /* #779: the sub-timers are a --det-ctr build only; never a 0.0 that looks measured */
+#endif
+        d = ov_lab(d, " HYB ", OV_W(CULL_HYB));
         d = ov_lab(d, "  GEAA REC ", OV_W(GEAA_REC)); d = ov_lab(d, "  PFOVH ", OV_W(PFOVH));
         d = pf_put(d, "  OVL FMT "); d = ov_us(d, pf_us[PQ_OVL_FMT]);
         *d++ = 0;

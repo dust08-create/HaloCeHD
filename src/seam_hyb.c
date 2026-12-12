@@ -333,7 +333,7 @@ SE_NI u32 semh_node(const struct sem_part *p, const struct se_fr *f, u32 node, u
             se_c(39u, &c[0][0], 12u); se_rows_n += 12u;
         } else { se_c(44u, rw, 1u); se_rows_n++; }
         SEMH_DRAWV(SE_LINELIST, 2u * (at - n), 2u * k);
-        tot += k; seam_hyc[SH_DRAWS]++; if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_DRAWS]++; }
+        tot += k; seam_hyc[SH_DRAWS]++; if (SE_COUNT) { DET_SCOPE(); seam_st[SM_DRAWS]++; }
     }
     if (tot) { seam_hyc[SH_NODES]++; seam_hyc[SH_EDGES] += tot; semh_dfr = occ_frame_no; }
     return tot;
@@ -468,7 +468,7 @@ SE_NI u32 semk_draw(const struct sem_rec *r, const struct sem_part *p, const str
             if (semk_rw < 4u * nk) semk_rw = 4u * nk;
         } else { se_c(44u, rw, 1u); se_rows_n++; }
         SEMH_DRAWV(SE_LINELIST, 2u * (at - n), 2u * kk);
-        tot += kk; seam_hyc[SH_DRAWS]++; if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_DRAWS]++; }
+        tot += kk; seam_hyc[SH_DRAWS]++; if (SE_COUNT) { DET_SCOPE(); seam_st[SM_DRAWS]++; }
     }
     if (tot) { seam_hyc[SH_KREC]++; seam_hyc[SH_KEDGES] += tot; semh_dfr = occ_frame_no; }
     return tot;

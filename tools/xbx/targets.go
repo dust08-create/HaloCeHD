@@ -16,8 +16,25 @@ import (
 // symLookup resolves a symbol name (exact) to its address; the error lists clashes.
 type symLookup func(name string) (uint32, error)
 
+// detCounterSyms: the symbols that carry detail counters of GEAA and the culler. A normal dev build (and playtest, release) leaves them off
+// (#779, D-arch-259): a read would show zeros that look like results, so xbx names the build to use instead. t0d_on bits 1, 8, 16 and cv0_on bit 1 read
+// back 0 on a normal build for the same reason (the console clears them); docs/modules/culler.md.
+var detCounterSyms = map[string]bool{
+	"ocs": true, "ocs_ph": true, "t0d_ra": true, "t0d_sco": true, "t0d_scn": true,
+	"seam_slog": true, "seam_slog_n": true, "seam_sbs": true, "seam_hst": true, "seam_skip": true,
+}
+
+// detCtrTag: the build tag of a --det-ctr dev build (the c marker before an optional o, then dev, then an optional -o2 / -os / -o3).
+func detCtrTag(tag string) bool {
+	t := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(tag, "-o2"), "-os"), "-o3")
+	return strings.HasSuffix(t, "cdev") || strings.HasSuffix(t, "codev")
+}
+
 func tableLookup(t *SymTab) symLookup {
 	return func(name string) (uint32, error) {
+		if detCounterSyms[name] && !detCtrTag(t.Tag) {
+			return 0, fmt.Errorf("%q is a detail counter of GEAA or the culler: it is only filled in a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr; tag ends in cdev), and this console runs %s (#779)", name, t.Tag)
+		}
 		hits := t.Lookup(name, true)
 		if len(hits) == 0 {
 			return 0, fmt.Errorf("no symbol %q in build %s (try: xbx sym %s)", name, t.Tag, name)

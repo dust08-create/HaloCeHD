@@ -34,6 +34,7 @@ func buildFlags(fs *flag.FlagSet, a *buildArgs) {
 	fs.BoolVar(&a.dev, "dev", false, "alias of --flavour dev (h720-build)")
 	fs.BoolVar(&a.ownerTest, "owner-test", false, "playtest or dev: the owner's pad switches (OWNERTEST); the tag gets an o")
 	fs.BoolVar(&a.dbgStats, "dbg-stats", false, "release or playtest: the debug lines of the stats page (PFDBG); the tag gets a d")
+	fs.BoolVar(&a.detCtr, "det-ctr", false, "dev only: the detail counters inside GEAA and the culler (DETCTR, #779; a one-off measurement build); the tag gets a c")
 	fs.StringVar(&a.rate, "rate", "", "a rating build: pin one lever (rad, dec, res, shd, geaa, ip, ptl, tl, ai); owner-test playtest or dev")
 	fs.Func("opt", "the C optimization: O2, Os or O3 (default: H720_COPT, else O2); appends -o2, -os or -o3 to the tag", func(s string) error { a.opt, a.optSet = s, true; return nil })
 	fs.StringVar(&a.root, "root", "", "the checkout (default: the current directory)")
@@ -45,7 +46,7 @@ func init() {
 	register(&Cmd{
 		Name:  "build",
 		Short: "build the xbe of a flavour from src/recipe (xbe, map, syms, nm, json); cached",
-		Usage: "h7 build [TAG] [--tag T] [--flavour F | --all] [--opt L] [--out FILE] [--owner-test] [--dbg-stats] [--rate LEVER] [--dirty] [--force] [--no-cache]",
+		Usage: "h7 build [TAG] [--tag T] [--flavour F | --all] [--opt L] [--out FILE] [--owner-test] [--dbg-stats] [--det-ctr] [--rate LEVER] [--dirty] [--force] [--no-cache]",
 		Help: `
 Builds what h720-build builds, byte for byte (the S3 matrix of #734 proves it), reading only src/recipe/*.tsv:
 the stock xbe + the .cave section, the C module (gcc), the asm (nasm), the hook patch. Outputs next to --out
@@ -112,8 +113,8 @@ func runBuild(c *Ctx, a *buildArgs) int {
 	if a.all {
 		for i := range r.Flavours {
 			f := &r.Flavours[i]
-			tag := r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats)
-			why := r.excluded(f, a.ownerTest, a.dbgStats)
+			tag := r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats, a.detCtr)
+			why := r.excluded(f, a.ownerTest, a.dbgStats, a.detCtr)
 			if why != "" {
 				plan = append(plan, planned{name: f.Name, skip: why})
 				continue
@@ -188,11 +189,14 @@ func runBuild(c *Ctx, a *buildArgs) int {
 }
 
 // excluded says why a flavour has no build under the variants of an --all run ("" = it has one).
-func (r *Recipe) excluded(f *Flavour, owner, dbg bool) string {
+func (r *Recipe) excluded(f *Flavour, owner, dbg, det bool) string {
 	on := map[string]bool{}
 	r.mark(on, *f)
 	if v := r.variant("owner-test"); owner && !requiresMet(*v, on) {
 		return "--owner-test needs " + fmt.Sprint(v.Requires)
+	}
+	if v := r.variant("det-ctr"); det && !requiresMet(*v, on) {
+		return "--det-ctr needs " + fmt.Sprint(v.Requires)
 	}
 	if v := r.variant("dbg-stats"); dbg && contains(v.Refuses, f.Name) {
 		return "--dbg-stats is refused on this flavour"

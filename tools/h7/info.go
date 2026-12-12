@@ -120,7 +120,7 @@ func pyInt0(s string) (int64, bool) {
 // infoArgs is what `h7 info` takes: h720-build --info's flags.
 type infoArgs struct {
 	flavour                             string
-	playtest, dev, ownerTest, dbgStats  bool
+	playtest, dev, ownerTest, dbgStats, detCtr  bool
 	opt, tag, cc, copt, root, recipeDir string
 	optSet, defSet, tagSet              bool
 	defines                             string
@@ -188,7 +188,7 @@ func (r *Recipe) switches(a infoArgs) (*Flavour, map[string]bool, error) {
 	}
 	r.mark(on, *flavour)
 	for _, v := range r.Variants {
-		if map[string]bool{"--owner-test": a.ownerTest, "--dbg-stats": a.dbgStats}[v.Switch] {
+		if map[string]bool{"--owner-test": a.ownerTest, "--dbg-stats": a.dbgStats, "--det-ctr": a.detCtr}[v.Switch] {
 			on[v.Name] = true
 		}
 	}

@@ -14,7 +14,13 @@
 #define PFT_REL   0
 #define PFT_PLAY  1
 #define PFT_DEV   2
-#if defined(TELEM)
+#define PFT_DET   3                 /* the detail-counter build (h7 build --det-ctr, #779, D-arch-259): the sub-timers inside the hot loops; a normal dev build has none of them */
+#if defined(DETCTR) && !defined(TELEM)
+#error "DETCTR (h7 build --det-ctr) is a dev-flavour switch"
+#endif
+#if defined(DETCTR)
+#define PF_LEVEL PFT_DET
+#elif defined(TELEM)
 #define PF_LEVEL PFT_DEV
 #elif defined(PLAYTEST)
 #define PF_LEVEL PFT_PLAY
@@ -209,12 +215,14 @@ DEV_GR void dev_end(struct dev_scope *s)
 }
 /* A section's wall clock without dev CPU (including nested memory accounting).
  * GPU waits and cpu_slow burns remain in the section that incurred them. */
+#ifdef DETCTR
 DEV_GR u32 dev_clock(void)
 {
     u32 f = dev_lock(), t = rdtsc32() - dev_total;
     dev_unlock(f);
     return t;
 }
+#endif
 /* Independently sampled at the governor's frame boundary (cumulative wrap is
  * intentional). The burn points already subtract the booked waits. */
 DEV_GR u32 dev_frame(void)
@@ -238,6 +246,23 @@ static inline __attribute__((always_inline)) void dev_cond_end(struct dev_cond_s
 #define DEV_SCOPE_IF(c)
 #define DEV_SCOPE()
 #define DEV_WORK(x) do { x; } while (0)
+#endif
+/* The detail counters (#779, D-arch-259): the ledger scopes and counters inside the GEAA and culler hot paths exist ONLY in a dev build made with
+ * `h7 build --flavour dev --det-ctr` (DETCTR; a one-off measurement build that looks for hot loops). A normal dev or playtest build has none: the code there is what
+ * release has (a release counter that stays, e.g. SE_COUNT = se_vis, is a plain increment with no scope).
+ *   DET_SCOPE()  a dev ledger scope around the statements that follow in the block (they also exist in release); empty without DETCTR
+ *   DET_WORK(x)  statements that exist only in a detail build; nothing without DETCTR
+ *   DET_ONLY(x)  the same for a declaration or a list of tokens (no do-while) */
+#ifdef DETCTR
+#define DET_SCOPE() DEV_SCOPE()
+#define DET_WORK(x) DEV_WORK(x)
+#define DET_ONLY(x) x
+#else
+#define DET_SCOPE()
+#define DET_WORK(x) do { } while (0)
+#define DET_ONLY(x)
+#undef dev_clock                       /* (no scopes inside the measured code: the plain clock, as release) */
+#define dev_clock rdtsc32
 #endif
 
 /* REGION CLOCK. rt_tsc = the TSC read of a metered region's start / end (culler, SEAM, governor scope; asm:

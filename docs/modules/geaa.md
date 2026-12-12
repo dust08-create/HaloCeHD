@@ -154,3 +154,6 @@ Follow-up candidates (no fixes in #315; the owner's D-proc-108 lifts only when t
 5. sem_record (1.1 ms): branchy table lookup; a flat open-addressed key would cut the 22 mispredicts per 1k.
 6. Skinned exact + projection (1.1 - 1.3 ms combined): batch four vertices per SSE op (sems_projx is per vertex).
 7. CV_OUT / decal / occ_part / scenery record (~1.8 ms, memory bound by rule): prefetch the next record (P3 has no hardware prefetch) before the hash probe.
+
+## Detail counters (#779, D-arch-259)
+In a normal dev or playtest build GEAA counts exactly what release counts (`SE_COUNT = se_vis`: plain increments while an overlay is up, no dev ledger scope, `dev_clock` = `rdtsc32`). The per-record detail (`SEM_T`, `SEH` spike explainer, `SB_T` / `SB_BT` budget stats, `SC_T` contrast stats, the skip log `seam_slog`, the prefetch run counters, the per-kind record counters) is compiled in only with `h7 build --flavour dev --det-ctr` (docs/modules/profiling.md, Detail counters). Runtime tools that stay, each a load and a branch while off: SDB debug colours (`SE_DBG`), PMC reads (`seam_pmc`), the probe / sweep / compare / dump pokes, `ea_skin`.

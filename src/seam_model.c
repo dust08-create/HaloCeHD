@@ -128,7 +128,7 @@ enum { SK_REC, SK_FP, SK_BIG, SK_BUILD, SK_EDGES, SK_NBAT, SK_BAD, SK_PARTS, SK_
                                                    * exact facing tests run (deforming edges the bind planes agree on), DRAWS draw calls */
 u32 seam_kst[SK_NST];
 u32 seam_skin_us, seam_skin_n;
-#define SEM_SK(i) do { if (SE_COUNT) { DEV_SCOPE(); seam_kst[i]++; } } while (0)
+#define SEM_SK(i) do { if (SE_COUNT) { DET_SCOPE(); seam_kst[i]++; } } while (0)
 /* Stable assembly aliases: the overlay never duplicates enum byte offsets. */
 void sem_symbols(void)
 {
@@ -140,8 +140,8 @@ void sem_symbols(void)
     SEK_SYM(REC); SEK_SYM(FP); SEK_SYM(PARTS); SEK_SYM(TEST); SEK_SYM(DRAW);
 #undef SEK_SYM
 }
-#define SEM_ST(i) do { if (SE_COUNT) { DEV_SCOPE(); seam_rst[i]++; } } while (0)
-#ifdef TELEM                                  /* measuring-only statements (release / playtest: compiled out) */
+#define SEM_ST(i) do { if (SE_COUNT) { DET_SCOPE(); seam_rst[i]++; } } while (0)
+#ifdef DETCTR                                 /* measuring-only statements (release, playtest and a normal dev build: compiled out; --det-ctr only, #779) */
 #define SEM_T(x)  DEV_WORK(x)
 #else
 #define SEM_T(x)  do { } while (0)
@@ -324,7 +324,9 @@ PF_CO void sem_pf(const struct se_fr *world);
  * record until it has data), NAB runs abandoned (left the view without data), HIT arrivals whose table was prefetched and ready, LATE
  * prefetched but not ready yet, WASTE prefetched tables evicted before they were drawn, RUNF the run table full, FRAMES */
 enum { PF_SCAN, PF_CAND, PF_SPAWN, PF_BUILD, PF_STREAM, PF_WARM, PF_REF, PF_NV, PF_NV0, PF_NA, PF_NAX, PF_NAB, PF_HIT, PF_LATE, PF_WASTE, PF_RUNF, PF_FRAMES, PF_N };
+#ifdef DETCTR
 u32 seam_pfc[PF_N];
+#endif
 #define SEM_PFGONE 30u
 static u32 sem_pfg;                                   /* sem_find's verdict for the record being made: an arrival */
 SE_AI u32 sem_pfls(const struct sem_part *p) { return semh_hv(p) && (s32)(p->h.hlast - p->last) > 0 ? p->h.hlast : p->last; }
@@ -1033,7 +1035,7 @@ SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)
     }
     sem_hash(r, &p->hash); if (hv) semh_drop(p); p->state = 1; p->amap = am;
     sem_serial++; sem_dirty = 1; SEM_ST(SR_BUILD);
-    if (SE_COUNT) { DEV_SCOPE(); seam_rst[SR_EDGES] += keep; }
+    if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_EDGES] += keep; }
     if (p->had == 1u) seam_rst[SR_RBLD]++;
     reason = 1;
 out:
@@ -1081,7 +1083,9 @@ SE_AI u32 sem_aged(const struct sem_part *p)
 }
 #ifdef TELEM
 static u32 sem_wnow;
+#ifdef DETCTR
 u32 seam_skip;                                /* records skipped this frame, after the queue / CPU fallback */
+#endif
 #endif
 SE_NI void sem_wmark(struct sem_part *p)
 {
@@ -1306,7 +1310,11 @@ SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)
            (d && se_readable((u32)d, 0x68u) ? (u32)(d[0x64] & 0x1Fu) << 24 : 0xFF000000u);
     e[1] = (u32)shader; e[2] = shader && se_readable((u32)shader, 0xB4u) ? *(const u32 *)(shader + 0xB0) : 0xFFFFFFFFu; e[3] = (u32)part;
 }
+#ifdef DETCTR
 #define SEM_SLOG(w) sem_slog(w, part, shader)
+#else
+#define SEM_SLOG(w) do { } while (0)       /* (#779: the skip log (HW tuning; nobody reads seam_slog since #315) is a --det-ctr statement) */
+#endif
 #else
 #define SEM_SLOG(w) do { } while (0)
 #endif
@@ -1399,7 +1407,7 @@ enum { SBS_LV, SBS_LVMAX, SBS_TGT, SBS_FR, SBS_WK, SBS_EF, SBS_ES, SBS_EC, SBS_E
        SBS_RB, SBS_RBA, SBS_RBE, SBS_RBSUM, SBS_RBMAX, SBS_EVF, SBS_EVSUM, SBS_MEMOK, SBS_MODE, SBS_GLV, SBS_GT, SBS_GSTEPS, SBS_BOFF, SBS_BCPU, SBS_N };
 u32 seam_sbs[SBS_N];
 static u32 sb_ecur, sb_flcur, sb_mlast, sb_mev, sb_evl;
-#define SB_T(x)       DEV_WORK(x)
+#define SB_T(x)       DET_WORK(x)
 #else
 #define SB_OH         15u
 #define SB_RH         20u
@@ -1530,9 +1538,7 @@ SE_NI void sb_frame(void)
         } else sb_under = 0;
         SB_T(c[SBS_MODE] = 2);
     }
-#ifdef TELEM
-    DEV_WORK(c[SBS_TGT] = T; c[SBS_FR] = fr; c[SBS_WK] = wk; c[SBS_FRAMES]++);
-#endif
+    DET_WORK(c[SBS_TGT] = T; c[SBS_FR] = fr; c[SBS_WK] = wk; c[SBS_FRAMES]++);
 set:
     seam_sbl = lv;
 out:
@@ -1998,7 +2004,7 @@ SE_NI void sem_cpass(const struct sem_f *F, float *fs, u8 *fx, const struct sem_
         *fx = (u8)(cl = sem_ccls(c, cam, sp, q, mu, s));       /* (the class: at the cluster's first face, for the edge loop) */
         if (!cl || (cl == 1u && 2u * c->nc > c->nf)) sem_fpass(F, 0, c->nf, cam, fs);   /* (all front with many creases: they will be kept, each needs its faces) */
         else { float x = cl == 1u ? 1e30f : -1e30f; for (k = 0; k < c->nf; k++) fs[k] = x; }
-        if (SE_COUNT) { DEV_SCOPE(); seam_rst[SR_HCL]++; if (cl) { seam_rst[SR_HFRONT + cl - 1u]++; if (fs[0] > 1e29f || fs[0] < -1e29f) seam_rst[SR_HFACE] += c->nf; } }
+        if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_HCL]++; if (cl) { seam_rst[SR_HFRONT + cl - 1u]++; if (fs[0] > 1e29f || fs[0] < -1e29f) seam_rst[SR_HFACE] += c->nf; } }
     }
 }
 /* a kept edge's face distances that are an all-front cluster's fill: computed now (the bias class) */
@@ -2045,7 +2051,7 @@ SE_HOT SE_NI void sem_select(const struct sem_part *p, const struct se_fr *f, co
             if (i >= cnt) continue;
             SEM_EDGE(SEM_FSD);
         }
-        if (SE_COUNT) { DEV_SCOPE(); seam_rst[SR_TCHIT]++; seam_rst[SR_TCSKIP] += cnt - nt; }
+        if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_TCHIT]++; seam_rst[SR_TCSKIP] += cnt - nt; }
         (void)rn;
     } else if (mode == 2u) {                                         /* the test list: only its edges (rl 0: nothing recorded) */
         const u16 *pl = sem_tcl + tc->off; u16 *const rl = 0; u32 rn = 0, j; const u32 lq0 = 0; const float mu = 0.0f;
@@ -2056,7 +2062,7 @@ SE_HOT SE_NI void sem_select(const struct sem_part *p, const struct se_fr *f, co
             if (i >= cnt) continue;
             SEM_EDGE(SEM_FSP);
         }
-        if (SE_COUNT) { DEV_SCOPE(); seam_rst[SR_TCHIT]++; seam_rst[SR_TCSKIP] += cnt - nt; }
+        if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_TCHIT]++; seam_rst[SR_TCSKIP] += cnt - nt; }
         (void)rn;
     } else {
         u16 *rl = mode ? sem_tcl + sem_tcb : 0; u32 rn = 0, lq0 = (3u * lq) >> 2; float mu = sem_tcmu;
@@ -2078,11 +2084,11 @@ SE_HOT SE_NI void sem_select(const struct sem_part *p, const struct se_fr *f, co
             if (sem_tcoo != 0xFFFFFFFFu && sem_tcoo >> 16 >= rn) { tc->off = (u16)sem_tcoo; for (i = 0; i < rn; i++) sem_tcl[tc->off + i] = rl[i]; }
             else { tc->off = (u16)sem_tcb; sem_tcb += rn; }
             tc->n = (u16)rn; tc->gen = sem_tcgen;
-            if (SE_COUNT) { DEV_SCOPE(); seam_rst[SR_TCREC]++; }
+            if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_TCREC]++; }
         }
     }
     sem_lpack(ns);
-    if (SE_COUNT) { DEV_SCOPE(); seam_rst[SR_TEST] += nt - nsk - hsk; seam_rst[SR_HSKIP] += hsk; seam_rst[SR_NODES]++; seam_rst[SR_LODS] += nsk; seam_rst[SR_LODN] += ls; }
+    if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_TEST] += nt - nsk - hsk; seam_rst[SR_HSKIP] += hsk; seam_rst[SR_NODES]++; seam_rst[SR_LODS] += nsk; seam_rst[SR_LODN] += ls; }
 }
 static const float sem_minpx = 3.0f;          /* a node whose bounding sphere is < 3 px radius on screen draws no lines (SEAM ADAPTIVE's 24 px steps are gone) */
 SE_AI float sem_len3(const float *r) { return sse_sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]); }
@@ -2402,9 +2408,11 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
         }
 #ifdef TELEM
         if (p && p->state == 1u && p->tab && (p->nf > sem_fsn || p->ne > sem_lcap)) {
+#ifdef DETCTR
             u32 c = rdtsc32();
+#endif
             sem_fsfit(p->nf); sem_lfit(p->ne);         /* real growth: still emulated at stock speed */
-            DEV_WORK(c = rdtsc32() - c; seh_f[SW_FIT] += c; seh_ne = p->ne; seh_px = 0; seh_seg(7u, c, 0));
+            DET_WORK(c = rdtsc32() - c; seh_f[SW_FIT] += c; seh_ne = p->ne; seh_px = 0; seh_seg(7u, c, 0));
         }
 #endif
         hy = p && semh_use(p);                        /* this record draws S-HYB (its live edge VB; seam_hyb.c) */
@@ -2426,10 +2434,12 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
 #endif
 #ifdef TELEM
         if (!SDB && ((SC_CTR & 32u) || seam_ctr_lb)) sc_lines(r->fl, r->stride >> 8);   /* debug (BACK + LEFT / ctr bit 5): ranked-down records' lines magenta */
+#ifdef DETCTR
         { DEV_SCOPE(); /* round 10: per kind (0 rigid, 1 skinned) the drawn records, those with a penalty, those drawn magenta */
             u32 kk = p->kind ? 1u : 0u, pn = r->fl >> 4 & 15u;
             seam_cst[SC_KREC0 + kk]++; if (pn) { seam_cst[SC_KPEN0 + kk]++; if ((SC_CTR & 32u) || seam_ctr_lb) seam_cst[SC_KMAG0 + kk]++; }
         }
+#endif
 #endif
         if (*(const u32 *)(r->part + 0x64) != r->vb || (*(const u32 *)(r->vb + 4u) & 0x7FFFFFFFu) != r->data || *(const u32 *)(r->part + 0x58) != p->nv) { SEM_ST(SR_MOVED); continue; }
         if (fp) {                                     /* first person: its own rows (one frame per FP rows slot) */
@@ -2456,7 +2466,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             if (hy) {                                 /* S-HYB skinned (its edge VB; seam_hyb.c semk_draw) */
                 semk_draw(r, p, w, &vs);
                 SEH({ u32 cy = rdtsc32() - t1; sem_skt[3] += cy; if (cy > sem_skt[5]) sem_skt[5] = cy; });
-                if (SE_COUNT) { DEV_SCOPE(); tk += rdtsc32() - t1; }
+                if (SE_COUNT) { DET_SCOPE(); tk += rdtsc32() - t1; }
                 continue;
             }
             if (semh_want) seam_hyc[SH_KLEFT]++;
@@ -2466,7 +2476,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             k = seam_st[SM_DRAWS];
             dk -= k; k = sems_draw(r, p, w, cap - n); n += k; nr += k; dk += seam_st[SM_DRAWS];   /* (the skinned draw calls) */
             SEH({ u32 cy = rdtsc32() - t1; sem_skt[2] += cy; if (cy > sem_skt[4]) sem_skt[4] = cy; });
-            if (SE_COUNT) { DEV_SCOPE(); tk += rdtsc32() - t1; }
+            if (SE_COUNT) { DET_SCOPE(); tk += rdtsc32() - t1; }
             continue;
         }
         if (!hy && vs != se_hr) { GC_SETVS(se_hr); vs = se_hr; }
@@ -2508,13 +2518,13 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
                 if (bat && !sem_bat) n += sem_bflush(world, cap - n);   /* (a first-person node: its own rows, the per-node way) */
                 md = sem_tclook(p, &f, node, r->stride >> 16 & 255u, (sem_tr ? 1u : 0u) | sem_lsil << 1, sem_lq, er[node + 1u] - er[node], &tc);
                 sem_select(p, &f, vpa, node, tc, md);         /* (the table's vertex copy, not Halo's VB) */
-                if (SE_COUNT) { u32 c1 = dev_clock(); GPU_WAIT(sem_wcs += gpu_wait_clock() - wc0); DEV_SCOPE(); sem_cys += c1 - c0; SEH(seh_seg(1u, c1 - c0, 0); put0 = SEH_PUT());
-#if !defined(TELEM) && !defined(PLAYTEST)
-                    c0 = c1;   /* release retains its original raw-TSC split (no dev scopes) */
+                if (SE_COUNT) { u32 c1 = dev_clock(); GPU_WAIT(sem_wcs += gpu_wait_clock() - wc0); DET_SCOPE(); sem_cys += c1 - c0; SEH(seh_seg(1u, c1 - c0, 0); put0 = SEH_PUT());
+#ifndef DETCTR
+                    c0 = c1;   /* release retains its original raw-TSC split (no dev scopes; a normal dev build too, #779) */
 #endif
                 }
                 SEM_PM1(6u);
-#if defined(TELEM) || defined(PLAYTEST)
+#ifdef DETCTR
                 GPU_WAIT(wc0 = gpu_wait_clock());
                 c0 = SE_COUNT ? dev_clock() : 0;   /* start after the select stats / PMC bookkeeping */
 #endif
@@ -2545,9 +2555,9 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
                 se_stream(r->vb, r->stride & 255u);          /* (once per record, or after a clip-ring draw) */
                 { u32 kl = se_lines(&f, cap - n); n += kl; k += kl; }
                 if (se_cmn) { u32 kc = se_cdraw(&f, cap - n); n += kc; k += kc; }   /* this node's clipped lines, from the clip ring */
-                if (SE_COUNT) { c0 = dev_clock() - c0; GPU_WAIT(sem_wcd += gpu_wait_clock() - wc0); DEV_SCOPE(); sem_cyd += c0; SEH(seh_seg(2u, c0, put0)); }
+                if (SE_COUNT) { c0 = dev_clock() - c0; GPU_WAIT(sem_wcd += gpu_wait_clock() - wc0); DET_SCOPE(); sem_cyd += c0; SEH(seh_seg(2u, c0, put0)); }
             }
-            if (SE_COUNT) { DEV_SCOPE(); seam_rst[SR_DRAW] += k; }
+            if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_DRAW] += k; }
             semh_fc[2] += k;
         }
         }
@@ -2564,7 +2574,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
     if (bat) { n += sem_bflush(world, cap > n ? cap - n : 0u); sem_bat = 0; }   /* the batch's lines (the rigid program, the world's rows) */
     for (k = 0; k < SE_NL; k++) { se_list[k] = oldlist[k]; se_cnt[k] = oldcnt[k]; se_cnt2[k] = oldcnt2[k]; }
     se_mgd = oldmgd; se_merged = oldmerged; se_lcomp = 0;
-    if (SE_COUNT) { DEV_SCOPE();
+    if (SE_COUNT) { DET_SCOPE();
         u32 tus = pf_k(), us = (rdtsc32() - t0 - tk + pf_rec_cyc()) / tus, uk = tk / tus;
         seam_rigid_us += us; seam_rigid_n++;
         seam_rst[SR_US] += us; seam_rst[SR_FRAMES]++;

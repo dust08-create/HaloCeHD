@@ -32,9 +32,7 @@ void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)
     if (nrng < MAXR) {
         rng[nrng].idx = idx; rng[nrng].ntri = ntri; rng[nrng].vb = vb; rng[nrng].stride = stride; rng[nrng].vcount = occ_vcount; rng[nrng].cidx = 0; rng[nrng].cn = 0;
         occ_rng_alpha[nrng] = alpha != 0;
-#ifdef TELEM
-        DEV_WORK(t0d_ra[nrng] = alpha ? 1 : 0);
-#endif
+        DET_WORK(t0d_ra[nrng] = alpha ? 1 : 0);
         if (!alpha) d_osk = range_hidbytes(&rng[nrng]);
         nrng++;
     }
@@ -151,7 +149,7 @@ static int tri_exact(const float *a, const float *b, const float *c, float qn, i
 static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride);
 static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)
 {
-#ifdef TELEM
+#ifdef DETCTR                               /* (--det-ctr builds only: two stamps and two ledger scopes per triangle) */
     u32 c0 = PF_T0(CULL_TRI); int h; DEV_WORK(ocs_ph = 1; ocs[4]++);
     h = tri_hidden0(t, vb, stride);
     DEV_WORK(PF_ADD(CULL_TRI, pf_now() - c0));
@@ -193,7 +191,7 @@ static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)
             }
             if (h) OCS(6, 1);
             else {
-#ifdef TELEM
+#ifdef DETCTR
                 u32 e0 = rdtsc32();
 #endif
                 h = tri_exact(s0, s1, s2, qn, bx0, bx1, by0, by1);

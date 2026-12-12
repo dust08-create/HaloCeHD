@@ -448,7 +448,7 @@ func analysisLink(ctx context.Context, root string, dirty bool) ([]*analysisRes,
 	for i := range r.Flavours {
 		f := &r.Flavours[i]
 		ba := &buildArgs{root: root, flavour: f.Name, dirty: dirty}
-		sp, err := resolve(ba, r, root, f.Name, r.flavourTag("an", f, false, false))
+		sp, err := resolve(ba, r, root, f.Name, r.flavourTag("an", f, false, false, false))
 		if err != nil {
 			return nil, err
 		}

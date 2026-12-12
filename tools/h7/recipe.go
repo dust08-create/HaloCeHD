@@ -251,7 +251,7 @@ func LoadRecipe(dir string) (*Recipe, error) {
 // read as "never on", so a typo in a tsv would silently build the wrong thing. Adding one is a code change.
 var (
 	flavourSwitches = map[string]bool{"-": true, "--playtest": true, "--dev": true}
-	variantSwitches = map[string]bool{"-": true, "--owner-test": true, "--dbg-stats": true}
+	variantSwitches = map[string]bool{"-": true, "--owner-test": true, "--dbg-stats": true, "--det-ctr": true}
 	variantEnvs     = map[string]bool{"-": true, "H720_RATE": true}
 )
 
@@ -291,7 +291,7 @@ func (r *Recipe) checkVariants() error {
 	}
 	for _, v := range r.Variants {
 		if !variantSwitches[v.Switch] {
-			return fmt.Errorf("variants.tsv: %s: switch %q is not one of -, --owner-test, --dbg-stats", v.Name, v.Switch)
+			return fmt.Errorf("variants.tsv: %s: switch %q is not one of -, --owner-test, --dbg-stats, --det-ctr", v.Name, v.Switch)
 		}
 		if !variantEnvs[v.Env] {
 			return fmt.Errorf("variants.tsv: %s: env %q is not one of -, H720_RATE", v.Name, v.Env)

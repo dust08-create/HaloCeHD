@@ -54,11 +54,11 @@ Example: h7 cave dev --opt O3`,
 				start := clk.Now()
 				var specs []*spec
 				for _, f := range fls {
-					if why := r.excluded(f, a.ownerTest, a.dbgStats); why != "" {
+					if why := r.excluded(f, a.ownerTest, a.dbgStats, a.detCtr); why != "" {
 						fmt.Fprintf(c.Err, "WARN: %s: skipped, %s\n", f.Name, why)
 						continue
 					}
-					sp, err := resolve(&a, r, root, f.Name, r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats))
+					sp, err := resolve(&a, r, root, f.Name, r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats, a.detCtr))
 					if err != nil {
 						fmt.Fprintf(c.Err, "h7 cave: %s: %v\n", f.Name, err)
 						return ExitRefused

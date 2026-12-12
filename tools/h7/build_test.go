@@ -198,14 +198,35 @@ func TestTagRules(t *testing.T) {
 	}
 	// the --all tags
 	pt := &r.Flavours[1]
-	if got := r.flavourTag("t1", pt, true, false); got != "t1op" {
+	if got := r.flavourTag("t1", pt, true, false, false); got != "t1op" {
 		t.Errorf("flavourTag %s", got)
 	}
-	if got := r.flavourTag("t1", &r.Flavours[2], false, true); got != "t1ddev" {
+	if got := r.flavourTag("t1", &r.Flavours[2], false, true, false); got != "t1ddev" {
 		t.Errorf("flavourTag %s", got)
 	}
-	if r.excluded(&r.Flavours[0], true, false) == "" || r.excluded(&r.Flavours[2], false, true) == "" || r.excluded(pt, true, true) != "" {
+	if r.excluded(&r.Flavours[0], true, false, false) == "" || r.excluded(&r.Flavours[2], false, true, false) == "" || r.excluded(pt, true, true, false) != "" {
 		t.Errorf("--all exclusions: owner-test skips release, dbg-stats skips dev")
+	}
+	// --det-ctr (#779): dev only, the tag gets a c before the owner marker and the flavour suffix
+	if got := r.flavourTag("t1", &r.Flavours[2], true, false, true); got != "t1codev" {
+		t.Errorf("det-ctr flavourTag %s", got)
+	}
+	if r.excluded(&r.Flavours[0], false, false, true) == "" || r.excluded(pt, false, false, true) == "" || r.excluded(&r.Flavours[2], false, false, true) != "" {
+		t.Errorf("--all exclusions: det-ctr is dev only")
+	}
+	sp, err = resolve(&buildArgs{detCtr: true}, r, "/x", "dev", "t1cdev")
+	if err != nil || !contains(sp.defines, "DETCTR") || !sp.detCtr {
+		t.Errorf("det-ctr dev: %v %v", err, sp.defines)
+	}
+	if _, err = resolve(&buildArgs{detCtr: true}, r, "/x", "dev", "t1dev"); err == nil {
+		t.Errorf("det-ctr without the c marker must be refused")
+	}
+	if _, err = resolve(&buildArgs{detCtr: true}, r, "/x", "playtest", "t1cp"); err == nil {
+		t.Errorf("det-ctr on playtest must be refused")
+	}
+	sp, err = resolve(&buildArgs{}, r, "/x", "dev", "t1dev")
+	if err != nil || contains(sp.defines, "DETCTR") {
+		t.Errorf("a normal dev build has no DETCTR: %v %v", err, sp.defines)
 	}
 }
 

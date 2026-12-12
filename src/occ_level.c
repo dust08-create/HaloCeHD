@@ -64,13 +64,7 @@ u32 occ_tc_on = 1;                        /* (tests: 0 = every triangle every fr
 u32 occ_ch_on = 1;                        /* (tests: 0 = no chunk boxes) */
 u32 occ_osk_on = 1;                       /* (tests: 0 = rasterize hidden-last-frame occluder tris too) */
 static void tv_reset(void) { u32 i; for (i = 0; i < (1u << RB_BITS); i++) rbc[i].tv = 0; tv_used = 0; }
-#ifdef TELEM
-u32 occ_rk_mode = 3, occ_cls_off, occ_rk_chk = 1;
-u32 rk_look, rk_hit, rk_false, rk_fallback;
-#define RK_MODE occ_rk_mode
-#else
-#define RK_MODE 3u
-#endif
+#define RK_MODE 3u                        /* (#779: the dev A/B pokes occ_rk_mode / occ_rk_chk / occ_cls_off, the counters rk_look / rk_hit / rk_false / rk_fallback and the 16-bit whole-list debug digest are deleted: nothing read them, and with occ_rk_chk = 1 every range hit hashed all of the range's indices) */
 #define RK_SID 0x80000000u
 /* Exact modes keep a snapshot only for ranges without a consecutive BSP identity.
  * AUX layout: [optional indices, padded to 4][stride, vcount][temporal bytes][chunk boxes].
@@ -158,22 +152,6 @@ static inline u32 range_fp(const struct range *g, u32 nt)
     h = a * 0x85EBCA77u + b; h = (h ^ (h >> 15)) * 0xC2B2AE3Du + c; h ^= h >> 13;
     return h;
 }
-#ifdef TELEM
-/* The 16-bit debug digest diagnoses the approximate A/B modes; it never accepts
- * an exact-mode hit. full mode uses its 32-bit digest only to choose a bucket. */
-static u16 rk_full[1u << RB_BITS];                 /* (16 bits of the whole-list hash: the debug counter, 2^-16 odds; keeps the dev cave from filling up) */
-static u32 rk_fullhash(const struct range *g, u32 nt)
-{ DEV_SCOPE();
-    const u16 *ix = g->idx;
-    u32 i, c = 3u * nt, h = 2166136261u;
-    h = (h ^ g->stride) * 16777619u; h = (h ^ g->vcount) * 16777619u; h = (h ^ g->ntri) * 16777619u;
-    for (i = 0; i + 1 < c; i += 2) h = (h ^ *(const u32a *)(ix + i)) * 0x9E3779B1u;
-    if (i < c) h = (h ^ ix[i]) * 0x9E3779B1u;
-    h ^= h >> 15; h *= 0x85EBCA77u; h ^= h >> 13;
-    return h;
-}
-#define RK_FULL16(g, nt) ((u16)(rk_fullhash((g), (nt)) >> 16))
-#endif
 /* slot of a range's content key; *hit = the entry holds this range; *fpo = the key to store on a miss */
 static struct rbox *range_slot(const struct range *g, u32 *hit, u32 *fpo)
 {
@@ -185,29 +163,13 @@ static struct rbox *range_slot(const struct range *g, u32 *hit, u32 *fpo)
     if (ix[0] == ix[1] && ix[1] == ix[2]) return 0;    /* (first triangle already degenerate: can't key it) */
     if (RK_MODE == 3u) {
         fp = range_sid(g);
-#ifdef TELEM
-        if (!fp) DEV_WORK(rk_fallback++);
-#endif
     }
-#ifdef TELEM
-    if (occ_rk_mode == 2) {
-        fp = rk_fullhash(g, nt);
-        k = fp >> (32 - RB_BITS);
-    } else if (occ_rk_mode == 1) {                     /* the key: last triangle's first 2 indices, its own hash */
-        u32 hk = (u32)g->vb ^ ((u32)ix[0] * 0x9E3779B1u) ^ ((u32)ix[1] << 11) ^ ((u32)ix[2] << 22) ^ (g->ntri * 0x85EBCA77u) ^ ((u32)ix[la] << 5);
-        fp = (u32)ix[la] | ((u32)ix[la + 1] << 16);
-        k = (hk * 2654435761u) >> (32 - RB_BITS);
-    } else
-#endif
     {
         if (!fp) fp = range_fp(g, nt) & ~RK_SID;
         k = ((fp ^ (u32)g->vb ^ g->ntri * 0x85EBCA77u) * 2654435761u) >> (32 - RB_BITS);
     }
     *fpo = fp;
     e = &rbc[k];
-#ifdef TELEM
-    DEV_WORK(rk_look++);
-#endif
     if ((e->ok >> 1) == RK_MODE && e->tv && e->vb == g->vb && e->ntri == g->ntri && e->i0 == ix[0] && e->i1 == ix[1] && e->i2 == ix[2] && e->fp == fp) {
         const float *p = (const float *)(g->vb + (u32)e->i0 * g->stride);
         const u32 *meta = (const u32 *)(occ_tvis + e->tv - 1u - 8u);
@@ -220,9 +182,6 @@ static struct rbox *range_slot(const struct range *g, u32 *hit, u32 *fpo)
         }
         if (p[0] == e->p0[0] && p[1] == e->p0[1] && p[2] == e->p0[2]) {
             *hit = 1;
-#ifdef TELEM
-            DEV_WORK(rk_hit++; if (occ_rk_chk && rk_full[k] != RK_FULL16(g, nt)) rk_false++);
-#endif
         }
     }
     return e;
@@ -246,9 +205,6 @@ static struct rbox *range_box(const struct range *g)
     occ_st.rbmiss++;
     e->vb = g->vb; e->ntri = g->ntri; e->ok = RK_MODE << 1; e->tv = 0;   /* (its old bytes leak until a reset) */
     e->i0 = ix[0]; e->i1 = ix[1]; e->i2 = ix[2]; e->fp = fp;
-#ifdef TELEM
-    DEV_WORK(if (occ_rk_chk) rk_full[e - rbc] = RK_FULL16(g, nt));
-#endif
     if (g->vcount && e->i0 >= g->vcount) { e->vb = 0; return 0; }
     {   const float *p = (const float *)(g->vb + (u32)e->i0 * g->stride); e->p0[0] = p[0]; e->p0[1] = p[1]; e->p0[2] = p[2]; }
     n = nt;
@@ -315,14 +271,8 @@ static void cull_early_impl(void)
         float *chb = 0;
         u32 ccls = 0;
         if (bx) cls = range_class(bx->b);
-#ifdef TELEM
-        DEV_WORK(if (occ_cls_off) cls = 0);                        /* A/B: no range / chunk classification, per-triangle test only */
-#endif
         if (cls != 2) tv = range_aux(bx, &rng[r], n, &chb);   /* (also hidden ranges - their stamps) */
         if (cls == 1) chb = 0;
-#ifdef TELEM
-        DEV_WORK(if (occ_cls_off) chb = 0);
-#endif
         if (cls == 1) occ_st.rhid++;
         else if (cls == 2) occ_st.rvis++;
         room = (cpos + 3u * n + 3u <= CMAX && n == rng[r].ntri) ? 1 : 0;
@@ -331,7 +281,7 @@ static void cull_early_impl(void)
         occ_st.ptris += n;
         pf = (occ_pf & 1) && cls == 0;                     /* (per range, not per triangle) */
         dcl = cls;                                         /* cls | ccls - chunk boxes exist only when cls is 0 */
-#ifdef TELEM
+#ifdef DETCTR
         /* (T0d M4a upside): per CH_T-triangle group, closed at the next group's start and after the loop:
          * class of its box test, visible triangles, tri_hidden calls (ocs[4]), CPU of tri_hidden + classification,
          * frustum rejects (ocs[5]) */
@@ -348,7 +298,7 @@ static void cull_early_impl(void)
         }
         for (i = 0; i < n; i++, ix += 3) {
             int h;
-#ifdef TELEM
+#ifdef DETCTR
             if (t0u && i && (i & (CH_T - 1)) == 0) { DEV_SCOPE();
                 t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, pf_cyc[PQ_CULL_TRI] + ocs[14] - g_c, CH_T, ocs[5] - g_f);
                 g_vis = vis; g_t = ocs[4]; g_c = pf_cyc[PQ_CULL_TRI] + ocs[14]; g_f = ocs[5];
@@ -362,7 +312,7 @@ static void cull_early_impl(void)
                         if ((signed char)(u8)(tv[k_] - now) <= 0) need++; else if (chm == 1u) { need = 0; break; }
                 }
                 if (chm && need * chm < e_ - i) { ccls = 0; dcl = 0; goto chunk_done; }
-#ifdef TELEM
+#ifdef DETCTR
                 u32 k0 = rdtsc32();
 #endif
                 ccls = cb_[0] <= cb_[1] ? range_class(cb_) : 0;
@@ -405,7 +355,7 @@ drop:                                                     /* (h 2: already degen
         }
         occ_st.tskip += nskip; occ_st.ptocc += newh;
 range_done:
-#ifdef TELEM
+#ifdef DETCTR
         if (t0u && n) t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, pf_cyc[PQ_CULL_TRI] + ocs[14] - g_c, n - ((n - 1u) & ~(CH_T - 1u)), ocs[5] - g_f);
 #endif
         rng[r].cidx = 0; rng[r].cn = 0;

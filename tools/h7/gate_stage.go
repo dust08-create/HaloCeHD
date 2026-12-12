@@ -149,7 +149,7 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 	tc := newToolchain(r, os.LookupEnv)
 	for i := range r.Flavours {
 		f := &r.Flavours[i]
-		sp, err := resolve(&buildArgs{}, r, root, f.Name, r.flavourTag(gateTag, f, false, false))
+		sp, err := resolve(&buildArgs{}, r, root, f.Name, r.flavourTag(gateTag, f, false, false, false))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", f.Name, err)
 		}

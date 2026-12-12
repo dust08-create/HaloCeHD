@@ -365,7 +365,11 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         pf_cyc[PQ_CULL_RECT] = pf_rect_cyc();             /* (the leaf scaled in place) */
         pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_RECT];          /* (spans + the scaled leaf) */
 #ifdef TELEM
-        pf_cull_last_cyc = pf_cyc[PQ_CULL]; pf_ras_last = pf_cyc[PQ_CULL_RAS];   /* latched for the dev readers that run after this close (dbg_present_tick: gov_tick before occ_publish) */
+        pf_cull_last_cyc = pf_cyc[PQ_CULL];
+#ifdef DETCTR
+        pf_ras_last = pf_cyc[PQ_CULL_RAS];                /* (#779: the raster sub-timer exists only in a --det-ctr build; cv0's V_RAST is 0 without it) */
+#endif
+        /* latched for the dev readers that run after this close (dbg_present_tick: gov_tick before occ_publish) */
 #endif
         pf_us[PQ_CULL] = pf_cyc[PQ_CULL] / k; pf_cyc[PQ_CULL] = 0;
         pf_cnt[PQ_CULL_RECT] = 0;

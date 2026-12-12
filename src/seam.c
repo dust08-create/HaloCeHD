@@ -371,7 +371,7 @@ static struct { u32 on, lv, near, eth, wc, wd, base, g, ok, bw, bh, left, nsh, n
 #else
 #define SB_BCN        (40u * 21u / 4u + 1u)     /* (CHEAP 40 x 21) */
 #endif
-#ifdef TELEM
+#ifdef DETCTR
 #define SB_BT(x)      DEV_WORK(x)
 #else
 #define SB_BT(x)      do { } while (0)
@@ -419,12 +419,12 @@ static const float se_k[3] = { 0.004f, 0.012f, 0.03f };
 #define SE_LIST(ax, cls) ((cls) == 3u ? 6u + (ax) : 3u * (ax) + (cls))
 static const u32 se_decl_r[3] = { 0x20000000u, 0x40320000u, 0xFFFFFFFFu };
 
-#ifdef TELEM
-#define SE_COUNT      1
+#ifdef DETCTR
+#define SE_COUNT      1                         /* (#779, D-arch-259: a --det-ctr build counts always, each increment in a dev ledger scope) */
 #else
-#define SE_COUNT      se_vis
+#define SE_COUNT      se_vis                    /* every other flavour: as release, a plain increment while the overlay is up */
 #endif
-#define SE_ST(i)      do { if (SE_COUNT) { DEV_SCOPE(); seam_st[i]++; } } while (0)
+#define SE_ST(i)      do { if (SE_COUNT) { DET_SCOPE(); seam_st[i]++; } } while (0)
 #define SE_P(s, i)    ((float *)(s)->vpg[(i) >> SE_VSH] + 3u * ((i) & ((1u << SE_VSH) - 1u)))      /* position of vertex i */
 #define SE_E(s, i)    ((struct se_e *)(s)->epg[(i) >> SE_ESH] + ((i) & ((1u << SE_ESH) - 1u)))   /* planes of edge i */
 #define SE_L(s, i)    ((u32 *)(s)->apg[(i) >> SE_ESH] + ((i) & ((1u << SE_ESH) - 1u)))        /* its index pair a | b << 16 */
@@ -533,7 +533,7 @@ SE_NI u32 se_palloc(struct se_pool *p, u32 n)
     }
     va = p->bump; p->bump += n; p->want = p->want > n ? p->want - n : 0u;
     se_zero32((u32 *)va, n >> 2);
-    if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_PAGES]++; }
+    if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_PAGES]++; }
     return va;
 }
 SE_NI void se_pfree(struct se_pool *p)
@@ -548,7 +548,7 @@ SE_NI void se_free(struct se_set *s)
     if (s->vb) GS_KFREE(s->vb);
     if (s->vh) GS_KFREE(s->vh);
     memset(s, 0, sizeof *s);
-    if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_FREED]++; }
+    if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_FREED]++; }
     se_apeak();
 }
 /* the set's WC line VB of n vertices (arena: refused over the budget), its header */
@@ -573,7 +573,7 @@ SE_NI u32 se_create(struct se_set *s, const u32 *key)
     se_zero32((u32 *)s->vh, ((2u << SE_VHB) + (2u << SE_EHB) + 4u * SE_EBW) >> 2);
     s->eh = s->vh + (2u << SE_VHB); s->flat = s->eh + (2u << SE_EHB);
     se_nser++;                                                    /* (a new set: no reuse of another set's lists) */
-    if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_SETS]++; }
+    if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_SETS]++; }
     return 1;
 }
 
@@ -659,7 +659,7 @@ SE_NI void se_lutfill(u32 sig)
             L[o] = (u32)(be * 255.0f + 0.5f) << 24 | (w > 0.0f ? (u32)(w * 255.0f + 0.5f) : 0u);
             L[0x1000u + o] = d < 0.0f ? 0xFF000000u : 0u;
         }
-    se_lutsig = sig; if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_LUTS]++; }
+    se_lutsig = sig; if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_LUTS]++; }
     SLS_LUTDONE();
 }
 /* 1 = the LUT is current; a sigma change (telem) waits for the fence, so the GPU never reads a half-rewritten LUT */
@@ -835,14 +835,14 @@ SE_NI u32 se_tri(struct se_set *s, const struct se_fr *f, const struct range *g,
     tri[0] = ix[0]; tri[1] = ix[1]; tri[2] = ix[2];
     rec[0] = rec[1] = rec[2] = 0xFFFFu; s->nbuilt++; s->gen++;
     if (tri[0] == tri[1] && tri[1] == tri[2]) {
-        if (!se_logfind(ix, tri)) { if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_NATIVE]++; } return 1; }
-        if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_DEGEN]++; }
+        if (!se_logfind(ix, tri)) { if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_NATIVE]++; } return 1; }
+        if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_DEGEN]++; }
     }
-    if (g->vcount && (tri[0] >= g->vcount || tri[1] >= g->vcount || tri[2] >= g->vcount)) { if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_BADV]++; } return 1; }
+    if (g->vcount && (tri[0] >= g->vcount || tri[1] >= g->vcount || tri[2] >= g->vcount)) { if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_BADV]++; } return 1; }
     for (k = 0; k < 3u; k++) {
         v[k] = se_weld(s, (const float *)(g->vb + (u32)tri[k] * g->stride));
         if (v[k] == SE_NONE) { rec[0] = rec[1] = rec[2] = 0; s->nbuilt--; return 0; }
-        if (v[k] == SE_BADI) { if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_BADV]++; } return 1; }
+        if (v[k] == SE_BADI) { if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_BADV]++; } return 1; }
     }
     if (v[0] == v[1] || v[1] == v[2] || v[0] == v[2]) return 1;
     A = SE_P(s, v[0]); B = SE_P(s, v[1]); C = SE_P(s, v[2]);
@@ -910,7 +910,7 @@ SE_HOT SE_NI u32 se_gather(struct se_set *s, const struct se_fr *f)
                     if (p8) __builtin_prefetch(p8 + 3u * (S8 & ((1u << SE_TSH) - 1u)));
                     __builtin_prefetch(ix + 48);
                 }
-                if (S >= ns) { if (!pass && SE_COUNT) { DEV_SCOPE(); seam_bst[SB_BADV]++; } continue; }
+                if (S >= ns) { if (!pass && SE_COUNT) { DET_SCOPE(); seam_bst[SB_BADV]++; } continue; }
                 if (!(pg = (u16 *)s->tpg[S >> SE_TSH])) {
                     if (pass) continue;                               /* (counted by pass 1) */
                     if (cpl) { miss += !hid; continue; }              /* (a complete set has no record of it) */
@@ -952,7 +952,7 @@ SE_HOT SE_NI u32 se_gather(struct se_set *s, const struct se_fr *f)
         }
     }
     se_ncand = (u32)(cp - se_cand);
-    if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_CAND] = se_ncand; seam_st[SM_CANDOV] += ov; }
+    if (SE_COUNT) { DET_SCOPE(); seam_st[SM_CAND] = se_ncand; seam_st[SM_CANDOV] += ov; }
     if (miss) seam_bst[SB_MISS] += miss;                            /* (rare: must stay 0; counted in every flavour) */
     return need;
 }
@@ -1042,7 +1042,7 @@ SE_NI void se_carm(void)
 SE_NI u32 se_cput(const float *p, u32 k)
 {
     float *v;
-    if (!se_cok || se_chead + 2u > SE_CLV || se_ccn[k] >= SE_CLL) { if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_CLOVER]++; } return 0; }
+    if (!se_cok || se_chead + 2u > SE_CLV || se_ccn[k] >= SE_CLL) { if (SE_COUNT) { DET_SCOPE(); seam_st[SM_CLOVER]++; } return 0; }
     v = (float *)(se_crb + 12u * (SE_CLV * se_csl + se_chead));
     se_cpy32((u32 *)v, (const u32 *)p, 6u);
     ((u32 *)se_cl[k])[se_ccn[k]++] = se_chead | (se_chead + 1u) << 16;
@@ -1061,7 +1061,7 @@ SE_NI u32 se_cdraw(const struct se_fr *f, u32 cap)
     n = se_lines(f, cap);
     for (k = 0; k < SE_NL; k++) { se_list[k] = ol[k]; se_cnt[k] = oc[k]; se_cnt2[k] = oc2[k]; }
     se_mgd = om; se_merged = omr;
-    if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_CLDRAW] += n; }
+    if (SE_COUNT) { DET_SCOPE(); seam_st[SM_CLDRAW] += n; }
     return n;
 }
 /* the BSP's clipped lines (kept with the selection, so the exact reuse draws them again) into the slice, then drawn */
@@ -1069,7 +1069,7 @@ SE_NI u32 se_cbdraw(const struct se_fr *f, u32 cap)
 {
     u32 i;
     if (!se_cbn) return 0;
-    if (!se_cok) { if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_CLWAIT]++; } return 0; }
+    if (!se_cok) { if (SE_COUNT) { DET_SCOPE(); seam_st[SM_CLWAIT]++; } return 0; }
     for (i = 0; i < SE_NL; i++) se_ccn[i] = 0;
     for (i = 0; i < se_cbn; i++) se_cput(se_cbp + 6u * i, se_cbk[i]);
     return se_cdraw(f, cap);
@@ -1222,7 +1222,7 @@ SE_HOT SE_NI void se_select(struct se_set *s, const struct se_fr *f, u32 probe, 
 #endif
     if (mc) se_sloop(s, f, probe, noopen, cnd, nc, cam, H, nv, fs8, epsb, 1u, &n, &sil, &nn, &bad, &capd);
     else se_sloop(s, f, probe, noopen, cnd, nc, cam, H, nv, fs8, epsb, 0u, &n, &sil, &nn, &bad, &capd);
-    if (SE_COUNT) { DEV_SCOPE();
+    if (SE_COUNT) { DET_SCOPE();
         seam_st[SM_LINES] = n; seam_st[SM_LSUM] += n; seam_st[SM_SIL] = sil; seam_st[SM_NEAR] = nn; seam_st[SM_BADIDX] += bad; seam_st[SM_CAPPED] += capd;
         seam_st[SM_CLIP] = se_cbn;
         if (n > seam_st[SM_LMAX]) seam_st[SM_LMAX] = n;
@@ -1322,13 +1322,13 @@ SE_NI void se_state(const struct se_set *s, const struct se_fr *f, u32 *ps, u32 
     GC_SETRS(TF_RS_CWRITE, cw);
     GC_SETVS(se_hr); GC_SETSTREAM(0, (u32)&s->vbh, 12); GC_SETINDICES(0, 0);
 }
-SE_NI void se_draw(const u16 *ix, u32 lines) { if (lines) { SE_DRAWIDX(SE_LINELIST, 2u * lines, ix); if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_DRAWS]++; } } }
+SE_NI void se_draw(const u16 *ix, u32 lines) { if (lines) { SE_DRAWIDX(SE_LINELIST, 2u * lines, ix); if (SE_COUNT) { DET_SCOPE(); seam_st[SM_DRAWS]++; } } }
 #ifdef TELEM
 static u32 se_rec[GSPAN_SETS], se_latch, se_gcal;
 /* SEAM draws while burst capture owns span rotation: the capture requires its
  * output. Defer span bookkeeping to the burst service to rotate once per frame. */
 static u32 se_bown;
-SE_NI void se_span(u32 k, u32 end) { DEV_SCOPE(); if (se_bown) return; if (end) gspan_end(GSPAN_AA1(k)); else { gspan_begin(GSPAN_AA1(k)); se_rec[gs_set] |= 1u << k; } }
+SE_NI void se_span(u32 k, u32 end) { if (se_bown) return; if (end) gspan_end(GSPAN_AA1(k)); else { gspan_begin(GSPAN_AA1(k)); se_rec[gs_set] |= 1u << k; } }
 #else
 #define se_span(k, end) ((void)0)
 #endif
@@ -1385,7 +1385,7 @@ SE_NI u32 se_lines(const struct se_fr *f, u32 cap)
         for (ax = 0; ax < 2u; ax++) {
             for (cls = 0; cls < 4u; cls++) {
                 k = SE_LIST(ax, cls); n = pass ? se_cnt2[k] : se_cnt[k];
-                if (n > cap - tot) { if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_CAPPED] += n - (cap - tot); } n = cap - tot; }
+                if (n > cap - tot) { if (SE_COUNT) { DET_SCOPE(); seam_st[SM_CAPPED] += n - (cap - tot); } n = cap - tot; }
                 if (!n) continue;
                 se_cdrw(f, ax, cls, &cst);
                 se_draw(pass ? se_list[k] + 2u * (se_lcomp ? se_cnt[k] : SE_CAP - se_cnt2[k]) : se_list[k], n); tot += n;
@@ -1626,7 +1626,7 @@ SE_NI void se_bdone(void)
 SE_NI u32 se_bfail(struct se_set *s, u32 why)
 {
     se_bdone();
-    if (s->st) { se_free(s); if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_FREED]--; } }   /* (never drawn: no fence) */
+    if (s->st) { se_free(s); if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_FREED]--; } }   /* (never drawn: no fence) */
     seam_bst[SB_PREFAIL]++; seam_bst[SB_PREWHY] = why;
     return 0;
 }
@@ -2207,7 +2207,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         if (c[3] > 0.0f) { ex = maxf(ex, maxf(fabsf_(fabsf_(c[0] / c[3]) - 1.0f), fabsf_(fabsf_(c[1] / c[3]) - 1.0f))); ez = maxf(ez, fabsf_(c[2] / c[3] - 1.0f)); }
         else ex = ez = 99.0f;
     }
-    if (SE_COUNT) { DEV_SCOPE(); seam_fv[0] = se_u(ex); seam_fv[1] = se_u(ez); seam_fv[2] = se_u(f.a); seam_fv[3] = se_u(f.b); memcpy(&seam_fv[4], se_rows, sizeof f.R); }
+    if (SE_COUNT) { DET_SCOPE(); seam_fv[0] = se_u(ex); seam_fv[1] = se_u(ez); seam_fv[2] = se_u(f.a); seam_fv[3] = se_u(f.b); memcpy(&seam_fv[4], se_rows, sizeof f.R); }
     if (!(ex < 0.01f && ez < 0.01f)) { SE_ST(SM_SKMAT); return; }
     {   /* the GPU gets row2.w pulled by k <= kmax, z' = z + b k / (1 - k) (b < 0): an end needs z >= zlo for z' >= 0 */
         float km = SE_KOV ? se_f(SE_KOV) : SE_K3 > se_k[2] ? SE_K3 : se_k[2];   /* (the largest class pull) */
@@ -2222,7 +2222,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     if (!se_vsinit()) { SE_ST(SM_SKVS); return; }
     if (!se_ginit() || !se_lutok()) { SE_ST(se_mlut ? SM_SKWAIT : SM_SKNOMEM); return; }
     se_fs++; if (!(se_fs & 0xFFFFFFu)) se_fs++;                       /* (stamp 0 = never seen) */
-    if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_FRAMES]++; }
+    if (SE_COUNT) { DET_SCOPE(); seam_st[SM_FRAMES]++; }
     /* the set: a dying one is freed behind the fence first (nothing drawn meanwhile); then the key decides */
     if (se_old.st) {
         if (!(fr = se_fence())) { SE_ST(SM_SKWAIT); return; }
@@ -2272,7 +2272,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         u32 b0 = s->nbuilt, gen = s->gen;
         need = se_gather(s, &f);
         if (s->gen != gen) reuse = 0;                                /* an H change requires selection with the new sign */
-        if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_BUILT] += s->nbuilt - se_lbuilt; }
+        if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_BUILT] += s->nbuilt - se_lbuilt; }
         se_lbuilt = s->nbuilt; se_lneed = need;
 #ifdef TELEM
         t3 = rt_tsc(); w3 = gpu_wait_clock();
@@ -2291,8 +2291,8 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         t4 = rt_tsc(); w4 = gpu_wait_clock();
 #endif
     }
-    if (reuse) { if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_REUSE]++; } }
-    if (SE_COUNT) { DEV_SCOPE();
+    if (reuse) { if (SE_COUNT) { DET_SCOPE(); seam_st[SM_REUSE]++; } }
+    if (SE_COUNT) { DET_SCOPE();
         seam_bst[SB_VERTS] = s->nv; seam_bst[SB_EDGES] = s->ne; seam_bst[SB_FACES] = s->nf; seam_bst[SB_TRIS] = s->nt; seam_bst[SB_FULL] = s->full;
         seam_bst[SB_VOTE] = (u32)s->vote; seam_bst[SB_NVOTE] = (u32)s->nvote; seam_bst[SB_BYTES] = s->p.bytes + s->vbb; seam_bst[SB_H] = (u32)s->H;
         seam_bst[SB_NEED] = se_lneed; seam_bst[SB_CPL] = s->cpl;
@@ -2302,7 +2302,7 @@ rigid_only:
     if ((SE_SRC & 14u) || sem_w.on) RK(RK_WRITE, sem_wstep());
     if (!(SE_SRC & 15u) || (!((SE_SRC & 1u) ? s->ne : 0u) && (!(SE_SRC & 14u) || !sem_frame || !sem_frame->n))) { SE_ST(SM_SKEMPTY); return; }
     /* ---- GPU ------------------------------------------------------------------------------------------------------------------ */
-    if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_LW] = GC_RS[0x88]; seam_st[SM_EAA] = GC_RS[0x83]; }
+    if (SE_COUNT) { DET_SCOPE(); seam_st[SM_LW] = GC_RS[0x88]; seam_st[SM_EAA] = GC_RS[0x83]; }
     se_cring();                                                       /* the clip ring's slice for this frame */
     hvs = (u32)(s32)GC_HALO_VS; d470 = GC_D(0x470); d474 = GC_D(0x474);
 #ifdef TELEM
@@ -2362,7 +2362,7 @@ rigid_only:
         pf_seam_ovl = 1;
         seam_runs++;
     }
-    if (SE_COUNT) { DEV_SCOPE();
+    if (SE_COUNT) { DET_SCOPE();
         if ((u32)(s32)GC_HALO_VS == hvs) seam_st[SM_VSOK]++;
         else if (GC_HALO_VS == -1) seam_st[SM_VSRESET]++;
         else seam_st[SM_VSBAD]++;
