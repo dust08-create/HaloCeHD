@@ -230,8 +230,19 @@ func TestAsmRejectsMissingXbe(t *testing.T) {
 
 func TestCapstoneNumbers(t *testing.T) {
 	for in, want := range map[string]string{"0x8": "8", "0xa": "0xa", "0xffffffff": "-1", "0xfffffff8": "-8", "0xffffff80": "-0x80", "0x209030": "0x209030"} {
-		if got := capstoneNumber(in); got != want {
+		if got := capstoneNumber(in, true); got != want {
 			t.Errorf("%s -> %s, want %s", in, got, want)
+		}
+	}
+	// Addresses, displacements and branch targets keep their hex form.
+	for in, want := range map[string]string{
+		"mov eax,[0xffffff80]":               "mov eax, [0xffffff80]",
+		"mov eax,dword ptr [esi+0xfffffff8]": "mov eax, dword ptr [esi + 0xfffffff8]",
+		"call 0xffffff90":                    "call 0xffffff90",
+		"or eax,0xffffffff":                  "or eax, -1",
+	} {
+		if got := intelSpacing(in); got != want {
+			t.Errorf("%q -> %q, want %q", in, got, want)
 		}
 	}
 	if got := intelSpacing("call DWORD PTR [eax*4+0x209030]"); got != "call dword ptr [eax*4 + 0x209030]" {
@@ -239,5 +250,65 @@ func TestCapstoneNumbers(t *testing.T) {
 	}
 	if got := intelSpacing("ret"); got != "ret " {
 		t.Errorf("%q", got)
+	}
+}
+
+// The objdump path against the real local xbe (skipped when base/ or the toolchain objdump is absent).
+func TestAsmRealXbe(t *testing.T) {
+	xbe := findUp(filepath.Join("base", "defaultHaloCE.xbe"))
+	if xbe == "" {
+		t.Skip("base/defaultHaloCE.xbe not present")
+	}
+	if _, err := findObjdump(); err != nil {
+		t.Skip(err.Error())
+	}
+	exp := fixture(t, goodNames)
+	db, err := newDatabase(exp, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := func(lines []string) (n int) {
+		for _, l := range lines {
+			if !strings.HasPrefix(l, ";") {
+				n++
+			}
+		}
+		return
+	}
+	lines, err := disassemble(db, "0xCBD20", 8, xbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list(lines) != 8 || !strings.Contains(strings.Join(lines, "\n"), "call dword ptr [eax*4 + 0x209030]") {
+		t.Fatalf("dispatcher:\n%s", strings.Join(lines, "\n"))
+	}
+	// A run of zero bytes must list every instruction (objdump collapses it without -z).
+	secs, err := loadXBE(xbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := ^uint64(0)
+	for _, s := range secs {
+		run := 0
+		for i, b := range s.data {
+			if b != 0 {
+				run = 0
+				continue
+			}
+			if run++; run >= 64 {
+				zero = uint64(s.va) + uint64(i-63)
+				break
+			}
+		}
+		if zero != ^uint64(0) {
+			break
+		}
+	}
+	if zero == ^uint64(0) {
+		t.Skip("no 64-byte zero run in the xbe")
+	}
+	lines, err = disassemble(db, fmt.Sprintf("%#x", zero), 32, xbe)
+	if err != nil || list(lines) != 32 {
+		t.Fatalf("zero run: %d instructions, err %v\n%s", list(lines), err, strings.Join(lines, "\n"))
 	}
 }

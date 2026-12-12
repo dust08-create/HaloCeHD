@@ -14,7 +14,7 @@ the Python that remains is listed for the #737 clean-up.
 | `tools/seam_progs.toml` | GEAA vertex and pixel programs, the readable source of `src/seam_tab.h` (frozen, edit both by hand; #757) |
 | `tools/halomap.py` | Read locally supplied Halo maps |
 | `tools/occ_proxy.py`, `tools/occ_view.py` | Build/inspect occluder proxies |
-| `tools/prof_attr.py` | Read profiles from a local image |
+| profile attribution (was `prof_attr`; archived) | Moves into xbx under #737 |
 | `tools/packet_runner.py` | Runs bounded implementation packets (packet_make and packet_check are archived with the old build; the packet tools move to `xbx` under #737) |
 | `tools/aa_eval/selftest.py` | Evaluator self-tests; scoring/temporal/registration helpers are in the same folder |
 | `tools/aa_eval/seam_eval.py`, `tools/aa_eval/seam_step.py` | Offline AA seam evaluators on files that `xbx` fetched |

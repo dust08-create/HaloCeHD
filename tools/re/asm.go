@@ -78,7 +78,26 @@ func intelSpacing(s string) string {
 	}
 	t := strings.ToLower(sb.String())
 	t = dsAbs.ReplaceAllString(t, "[$1]") // objdump prints ds:0xADDR where capstone has [0xADDR]
-	t = immediate.ReplaceAllStringFunc(t, capstoneNumber)
+	// A 32-bit negative is rewritten only for a plain immediate operand: never inside [..]
+	// (address or displacement) and never for a branch target.
+	mnem, _, _ := strings.Cut(t, " ")
+	branch := mnem == "call" || strings.HasPrefix(mnem, "j") || strings.HasPrefix(mnem, "loop")
+	var res strings.Builder
+	last, d := 0, 0
+	for _, loc := range immediate.FindAllStringIndex(t, -1) {
+		for _, c := range t[last:loc[0]] {
+			if c == '[' {
+				d++
+			} else if c == ']' {
+				d--
+			}
+		}
+		res.WriteString(t[last:loc[0]])
+		res.WriteString(capstoneNumber(t[loc[0]:loc[1]], d == 0 && !branch))
+		last = loc[1]
+	}
+	res.WriteString(t[last:])
+	t = res.String()
 	if !strings.Contains(t, " ") {
 		t += " " // capstone's "mnemonic op_str" always leaves a trailing space
 	}
@@ -90,13 +109,13 @@ var dsAbs = regexp.MustCompile(`ds:(0x[0-9a-f]+)`)
 var immediate = regexp.MustCompile(`\b0x([0-9a-f]+)\b`)
 
 // capstoneNumber prints 0..9 in decimal, larger in hex, and a 32-bit negative as -N, like capstone.
-func capstoneNumber(s string) string {
+func capstoneNumber(s string, imm bool) string {
 	v, ok := parseHex(s)
 	if !ok {
 		return s
 	}
 	neg := ""
-	if v >= 0xffffff00 && v <= 0xffffffff {
+	if imm && v >= 0xffffff00 && v <= 0xffffffff {
 		v, neg = 0x100000000-v, "-"
 	}
 	if v <= 9 {
@@ -169,7 +188,7 @@ func disassemble(db *Database, addr string, count int, xbePath string) ([]string
 	defer os.Remove(tmp.Name())
 	tmp.Write(sec.data[off:end])
 	tmp.Close()
-	cmd := exec.Command(objdump, "-D", "-b", "binary", "-m", "i386", "-M", "intel", fmt.Sprintf("--adjust-vma=%#x", a), tmp.Name())
+	cmd := exec.Command(objdump, "-D", "-z", "-b", "binary", "-m", "i386", "-M", "intel", fmt.Sprintf("--adjust-vma=%#x", a), tmp.Name())
 	raw, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("asm: objdump failed: %v", err)
@@ -193,12 +212,19 @@ func disassemble(db *Database, addr string, count int, xbePath string) ([]string
 		v, _ := parseHex(m[1])
 		list = append(list, ins{v, hexb, m[3]})
 	}
+	bad := false
 	for k, i := range list {
 		if k >= count {
 			break
 		}
 		text := strings.Join(strings.Fields(strings.ReplaceAll(i.text, "\t", " ")), " ")
 		out = append(out, fmt.Sprintf("%08x  %-20s %s", i.addr, i.bytes, intelSpacing(text)))
+		if strings.HasPrefix(text, "(bad)") {
+			bad = true
+		}
+	}
+	if bad {
+		out = append(out, "; warning: (bad) in the listing; the decode may be desynced after it (data or a wrong start address)")
 	}
 	return out, nil
 }

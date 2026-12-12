@@ -165,6 +165,9 @@ func realMain(args []string, out, errw io.Writer) int {
 	}
 	db, err := newDatabase(exp, o.knowledge)
 	if err != nil {
+		if o.export == "" {
+			err = fmt.Errorf("using export %s (default, found by walking up from the working directory; use --export DIR): %v", exp, err)
+		}
 		fmt.Fprintf(errw, "re: %s\n", compact(err.Error()))
 		return 1
 	}
@@ -229,6 +232,10 @@ func lint(out, errw io.Writer) int {
 	}
 	cmd := exec.Command(h7, "check", "relint")
 	cmd.Stdout, cmd.Stderr = out, errw
+	// h7 judges the repository it runs in: use the root where re/names.tsv was found, not the cwd.
+	if names := findUp(filepath.Join("re", "names.tsv")); names != "" {
+		cmd.Dir = filepath.Dir(filepath.Dir(names))
+	}
 	if err := cmd.Run(); err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			return ee.ExitCode()
