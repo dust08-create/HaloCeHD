@@ -12,6 +12,7 @@ class ScratchRefused(PermissionError):
 _root = os.path.normcase(os.path.abspath(os.environ.get("SCRATCH_ROOT", ".")))
 _trees = [os.path.normcase(os.path.join(_root, "HaloCeHD")), os.path.normcase(os.path.join(_root, "wt"))]
 _free = ("builds", "telemetry", "screenshots", "agent", "tmp")
+_guarded = [os.path.normcase(os.path.join(_root, n)) for n in ("CLAUDE.md", ".claude", "toolchain")]
 _pyprefix = tuple(os.path.normcase(os.path.abspath(p)) for p in {sys.prefix, sys.base_prefix})
 _s_names = ("key.txt", ".env", "token.txt", "tokens.txt", ".netrc")
 _s_ext = (".key", ".pem", ".pfx", ".p12", ".token", ".kdbx", "_token.txt")
@@ -39,10 +40,25 @@ def _source_path(p):
             return True
     return False
 
-def _guard_write(p):
-    p = _norm(p)
+def _shown(p0):
+    try:
+        return os.fsdecode(p0)
+    except Exception:
+        return repr(p0)
+
+def _guard_write(p0):
+    if isinstance(p0, int) or p0 is None:
+        return
+    shown = _shown(p0)
+    if shown.startswith(("\\\\?\\", "\\\\.\\")):
+        raise ScratchRefused("refused: writing " + shown + " (a path written with the \\\\?\\ prefix skips the checks). "
+                             "Write the path without the prefix.")
+    p = _norm(p0)
+    if p and any(_under(p, g) for g in _guarded):
+        raise ScratchRefused("refused: writing " + shown + " (CLAUDE.md, .claude and toolchain are the PM's). "
+                             "Ask the PM; scratch may write under builds/, tmp/, agent/ or the system temp folder.")
     if p and _source_path(p):
-        raise ScratchRefused("refused: writing " + p + " (source in the checkout or a worktree). Use the Edit tool; "
+        raise ScratchRefused("refused: writing " + shown + " (source in the checkout or a worktree). Use the Edit tool; "
                              "scratch may write under builds/, tmp/, agent/ or the system temp folder.")
 
 def _is_secret(name):

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -27,20 +26,24 @@ const (
 	defTime  = 120 * time.Second
 	maxTime  = 30 * time.Minute
 	memLimit = 2 << 30
+
+	maxScript = 4 << 20 // a script read from stdin may be this long
 )
 
 const helpText = `scratch: run a throwaway Python script; the whole process tree dies with the launcher.
   scratch py [--time T] [--cpus N] [--cwd DIR] [FILE.py | -] [ARGS...]
   FILE.py runs in place; with no FILE (or -) the script is all of stdin, read first (a heredoc works), saved under
-  agent/scratch/ and never waits on the shell's stdin. An empty script is refused. Everything after FILE is ARGS.
+  agent/scratch/ and never waits on the shell's stdin (at most 4 MB, within --time). An empty script is refused.
+  Everything after FILE is ARGS. Windows PowerShell 5.1 pipes ASCII: set $OutputEncoding to UTF-8 first or pass FILE.
   --time T   limit, seconds or 90s / 5m (default 120s, max 30m)       --cpus N   CPU cap in threads (default 1)
   --cwd DIR  start folder (default: the project root, wherever the shell stands)
 Limits: kill-on-close job, no breakaway, below-normal priority, 2 GB memory, CPU hard cap for the whole tree.
 Also stops when the calling shell ends. UTF-8, unbuffered; stderr is merged into stdout.
 Output over 200 lines or 20 KB shows the first and last 100 lines / 10 KB; the whole text is in the file named on
 the last line: "scratch: exit N | time | cpu | out PATH". An error shows its last script frames and line numbers.
-Guard rails (a help, not a boundary): writes in the checkout or a worktree (except builds/, tmp/, ...) and opens of
-key or token files are refused with exit 126; use the Edit tool for source.
+Guard rails (a help, not a boundary): writes in the checkout or a worktree (except builds/, tmp/, ...), to CLAUDE.md,
+.claude, toolchain or a \\?\ path, and opens of key or token files are refused with exit 126; use Edit for source.
+A process started through Windows itself (WMI, Task Scheduler, a service) is not covered; the PM's hook reports those.
 Exit: the script's own code; 124 time limit; 125 refused (usage, empty script, no python, limit); 126 guard rail;
 127 calling shell gone. Python is found on PATH. Override of the root for tests: SCRATCH_ROOT.
 `
@@ -202,8 +205,35 @@ func isTerminal(f *os.File) bool {
 
 func fmtDur(d time.Duration) string { return fmt.Sprintf("%.2fs", d.Seconds()) }
 
+// readStdin reads the script from stdin: at most maxScript bytes and within the time limit (a pipe that never closes
+// or endless input is refused, not waited for). The reading goroutine may stay blocked; the process ends right after.
+func readStdin(limit time.Duration) ([]byte, error) {
+	type res struct {
+		b   []byte
+		err error
+	}
+	ch := make(chan res, 1)
+	go func() {
+		b, err := io.ReadAll(io.LimitReader(os.Stdin, maxScript+1))
+		ch <- res{b, err}
+	}()
+	select {
+	case r := <-ch:
+		if r.err != nil {
+			return nil, fmt.Errorf("reading the script from stdin: %v", r.err)
+		}
+		if len(r.b) > maxScript {
+			return nil, fmt.Errorf("the script on stdin is over %d MB; refused, nothing started (save it as a file and pass FILE)", maxScript>>20)
+		}
+		return r.b, nil
+	case <-time.After(limit):
+		return nil, fmt.Errorf("stdin did not end within the time limit (%s); refused, nothing started (is the pipe left open?)", fmtDur(limit))
+	}
+}
+
 func runPy(o *opts, out, errw io.Writer) int {
-	SetUTF8Console()
+	tStart := time.Now()
+	defer SetUTF8Console()()
 	var notes []string
 	// If the calling shell dies we stop at once; the kill-on-close job takes the script down with us.
 	var job *Job
@@ -232,9 +262,9 @@ func runPy(o *opts, out, errw io.Writer) int {
 		if isTerminal(os.Stdin) {
 			return refuse(errw, "no FILE and stdin is a terminal; give FILE.py or a heredoc")
 		}
-		src, err = io.ReadAll(os.Stdin)
+		src, err = readStdin(o.timeLimit)
 		if err != nil {
-			return refuse(errw, "reading the script from stdin: %v", err)
+			return refuse(errw, "%v", err)
 		}
 	} else {
 		if src, err = os.ReadFile(script); err != nil {
@@ -290,71 +320,69 @@ func runPy(o *opts, out, errw io.Writer) int {
 	}
 	defer nul.Close()
 
-	cmd := exec.Command(py, append([]string{"-X", "utf8", "-u", "-B", runner, script}, o.args...)...)
-	cmd.Dir = root
+	cwd := root
 	if o.cwd != "" {
-		if cmd.Dir, err = filepath.Abs(o.cwd); err != nil {
+		if cwd, err = filepath.Abs(o.cwd); err != nil {
 			job.Kill()
 			return refuse(errw, "%v", err)
 		}
 	}
-	cmd.Env = append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8", "PYTHONUNBUFFERED=1",
+	env := append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8", "PYTHONUNBUFFERED=1",
 		"PYTHONDONTWRITEBYTECODE=1", "SCRATCH_ROOT="+root)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = nul, pw, pw
-	// CREATE_SUSPENDED | BELOW_NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW; no breakaway flag anywhere.
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x4 | 0x4000 | 0x08000000}
 	t0 := time.Now()
-	if err := cmd.Start(); err != nil {
+	// The child is created inside the job in one step: no moment outside, no breakaway flag anywhere.
+	proc, _, err := job.Spawn(py, append([]string{"-X", "utf8", "-u", "-B", runner, script}, o.args...), env, cwd, syscall.Handle(nul.Fd()), syscall.Handle(pw.Fd()))
+	pw.Close()
+	if err != nil {
 		job.Kill()
 		return refuse(errw, "cannot start %s: %v", py, err)
 	}
-	pw.Close()
-	if err := job.Adopt(cmd.Process.Pid); err != nil {
-		job.Kill()
-		return refuse(errw, "the script was not started: %v", err)
-	}
+	defer syscall.CloseHandle(proc)
 
 	lw := &limitWriter{w: of}
 	copied := make(chan struct{})
 	go func() { io.Copy(lw, pr); close(copied) }()
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	done := make(chan struct{})
+	go func() { syscall.WaitForSingleObject(proc, syscall.INFINITE); close(done) }()
 
 	timedOut := false
 	select {
 	case <-done:
-	case <-time.After(o.timeLimit):
+	case <-time.After(max(o.timeLimit-time.Since(tStart), time.Millisecond)): // reading stdin counted too
 		timedOut = true
 	}
 	cpu := time.Duration(job.CPUTime()) * 100
 	elapsed := time.Since(t0)
 	job.Kill() // the script is done or out of time: whatever it left running ends here
-	if timedOut {
-		<-done
-	}
+	<-done
 	select {
 	case <-copied:
 	case <-time.After(3 * time.Second):
 	}
 	pr.Close()
 
-	code := 0
-	reason := ""
-	if timedOut {
-		code, reason = exitTime, " (time limit "+fmtDur(o.timeLimit)+", tree killed)"
-	} else if st := cmd.ProcessState; st != nil {
-		code = st.ExitCode()
-		switch code {
-		case exitGuard:
-			reason = " (guard rail refused)"
-		}
-	}
+	var ec uint32
+	syscall.GetExitCodeProcess(proc, &ec)
+	code := int(int32(ec))
 	full, _ := os.ReadFile(outPath)
+	shown := headTail(full, outPath)
+	if lw.dropped > 0 {
+		shown = headTailCut(full, lw.Tail(), lw.dropped, outPath)
+	}
+	reason := ""
+	switch {
+	case timedOut:
+		code, reason = exitTime, " (time limit "+fmtDur(o.timeLimit)+", tree killed)"
+	case code == exitGuard && bytes.Contains(lw.Tail(), []byte("error: ScratchRefused:")):
+		reason = " (guard rail refused)"
+	case code >= exitTime && code <= exitShell:
+		reason = " (the script's own exit code, not a scratch refusal)"
+	}
 	for _, n := range notes {
 		fmt.Fprintf(out, "scratch: note: %s\n", n)
 	}
-	out.Write(headTail(full, outPath))
-	if len(full) > 0 && full[len(full)-1] != '\n' {
+	out.Write(shown)
+	if len(shown) > 0 && shown[len(shown)-1] != '\n' {
 		fmt.Fprintln(out)
 	}
 	if lw.dropped > 0 {

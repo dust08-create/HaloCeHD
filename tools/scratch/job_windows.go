@@ -5,27 +5,25 @@ package main
 import (
 	"fmt"
 	"runtime"
+	"strings"
 	"syscall"
 	"unsafe"
 )
 
 // The Windows Job Object that holds the script and everything it starts (D-proc-238 points 2 to 4). The job is made
-// first with kill-on-close (no job, no run); the child is created suspended, put into the job and only then resumed, so
-// it cannot start a grandchild outside. No breakaway flag is set, so CREATE_BREAKAWAY_FROM_JOB inside fails. Nested
-// jobs (the launcher itself may sit in the desktop app's job) work from Windows 8.
+// first with kill-on-close (no job, no run); the child is created inside it in one step (CreateProcessW with the job list
+// attribute), so it is never outside, not even for an instant. No breakaway flag is set, so CREATE_BREAKAWAY_FROM_JOB fails. Nested
+// jobs (the launcher itself may sit in the desktop app's job) work; the job list attribute needs Windows 10.
 
 var (
-	k32  = syscall.NewLazyDLL("kernel32.dll")
-	ntdl = syscall.NewLazyDLL("ntdll.dll")
+	k32 = syscall.NewLazyDLL("kernel32.dll")
 
 	pCreateJob   = k32.NewProc("CreateJobObjectW")
 	pSetInfo     = k32.NewProc("SetInformationJobObject")
 	pQueryInfo   = k32.NewProc("QueryInformationJobObject")
-	pAssign      = k32.NewProc("AssignProcessToJobObject")
 	pTerminate   = k32.NewProc("TerminateJobObject")
 	pSetCP       = k32.NewProc("SetConsoleOutputCP")
 	pGetAffinity = k32.NewProc("GetProcessAffinityMask")
-	pResume      = ntdl.NewProc("NtResumeProcess")
 )
 
 const (
@@ -38,10 +36,6 @@ const (
 	limKillOnClose  = 0x00002000
 	cpuRateEnable   = 0x1
 	cpuRateHardCap  = 0x4
-	procSetQuota    = 0x0100
-	procTerminate   = 0x0001
-	procSuspendRes  = 0x0800
-	procQueryInfo   = 0x0400
 	procQueryLimit  = 0x1000
 	procSynchronize = 0x00100000
 )
@@ -162,24 +156,116 @@ func lowCores(n int) uintptr {
 	return out
 }
 
-// Adopt puts the (still suspended) process pid into the job and resumes it. On any failure the process is killed.
-func (j *Job) Adopt(pid int) error {
-	h, err := syscall.OpenProcess(procSetQuota|procTerminate|procSuspendRes|procQueryInfo, false, uint32(pid))
+type startupInfoEx struct {
+	syscall.StartupInfo
+	AttrList uintptr
+}
+
+const (
+	attrJobList    = 0x0002000D // PROC_THREAD_ATTRIBUTE_JOB_LIST (Windows 10 and later)
+	attrHandleList = 0x00020002 // PROC_THREAD_ATTRIBUTE_HANDLE_LIST
+
+	createExtStartup  = 0x00080000
+	createUnicodeEnv  = 0x00000400
+	createBelowNormal = 0x00004000
+	createNoWindow    = 0x08000000
+)
+
+var (
+	pCreateProcess = k32.NewProc("CreateProcessW")
+	pInitAttr      = k32.NewProc("InitializeProcThreadAttributeList")
+	pUpdateAttr    = k32.NewProc("UpdateProcThreadAttribute")
+	pDeleteAttr    = k32.NewProc("DeleteProcThreadAttributeList")
+)
+
+// envBlock is the UTF-16 environment block of the entries; for a name given twice the last one wins.
+func envBlock(env []string) ([]uint16, error) {
+	last := map[string]int{}
+	for i, e := range env {
+		if k, _, ok := strings.Cut(e[min(1, len(e)):], "="); ok {
+			last[strings.ToUpper(e[:1]+k)] = i
+		}
+	}
+	var b []uint16
+	for i, e := range env {
+		k, _, ok := strings.Cut(e[min(1, len(e)):], "=")
+		if !ok || last[strings.ToUpper(e[:1]+k)] != i {
+			continue
+		}
+		if strings.IndexByte(e, 0) >= 0 {
+			return nil, fmt.Errorf("environment entry with a NUL byte")
+		}
+		u, _ := syscall.UTF16FromString(e)
+		b = append(b, u...)
+	}
+	return append(b, 0), nil
+}
+
+// Spawn creates the process inside the job in one step: CreateProcessW with PROC_THREAD_ATTRIBUTE_JOB_LIST, so there
+// is no moment in which it runs, or exists, outside the job (a launcher killed at any instant leaves nothing). Only the
+// two given handles are inherited (PROC_THREAD_ATTRIBUTE_HANDLE_LIST). The process is not suspended and has no
+// breakaway right. Returns the process handle (the caller closes it) and the pid.
+func (j *Job) Spawn(app string, args []string, env []string, dir string, stdin, stdout syscall.Handle) (syscall.Handle, int, error) {
+	cl := syscall.EscapeArg(app)
+	for _, a := range args {
+		cl += " " + syscall.EscapeArg(a)
+	}
+	cmd, err := syscall.UTF16PtrFromString(cl)
 	if err != nil {
-		return fmt.Errorf("OpenProcess: %v", err)
+		return 0, 0, err
 	}
-	defer syscall.CloseHandle(h)
-	r, _, e := pAssign.Call(uintptr(j.h), uintptr(h))
+	app16, err := syscall.UTF16PtrFromString(app)
+	if err != nil {
+		return 0, 0, err
+	}
+	dir16, err := syscall.UTF16PtrFromString(dir)
+	if err != nil {
+		return 0, 0, err
+	}
+	eb, err := envBlock(env)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, h := range []syscall.Handle{stdin, stdout} {
+		if err := syscall.SetHandleInformation(h, syscall.HANDLE_FLAG_INHERIT, syscall.HANDLE_FLAG_INHERIT); err != nil {
+			return 0, 0, fmt.Errorf("SetHandleInformation: %v", err)
+		}
+	}
+	var size uintptr
+	pInitAttr.Call(0, 2, 0, uintptr(unsafe.Pointer(&size))) // fails with the size needed
+	if size == 0 {
+		return 0, 0, fmt.Errorf("InitializeProcThreadAttributeList: no size")
+	}
+	buf := make([]uintptr, (size+7)/8)
+	list := uintptr(unsafe.Pointer(&buf[0]))
+	if r, _, e := pInitAttr.Call(list, 2, 0, uintptr(unsafe.Pointer(&size))); r == 0 {
+		return 0, 0, fmt.Errorf("InitializeProcThreadAttributeList: %v", e)
+	}
+	defer pDeleteAttr.Call(list)
+	jobs := []syscall.Handle{j.h}
+	if r, _, e := pUpdateAttr.Call(list, 0, attrJobList, uintptr(unsafe.Pointer(&jobs[0])), unsafe.Sizeof(jobs[0])*uintptr(len(jobs)), 0, 0); r == 0 {
+		return 0, 0, fmt.Errorf("job list attribute (needs Windows 10 or later): %v", e)
+	}
+	inherit := []syscall.Handle{stdin, stdout}
+	if r, _, e := pUpdateAttr.Call(list, 0, attrHandleList, uintptr(unsafe.Pointer(&inherit[0])), unsafe.Sizeof(inherit[0])*uintptr(len(inherit)), 0, 0); r == 0 {
+		return 0, 0, fmt.Errorf("handle list attribute: %v", e)
+	}
+	si := startupInfoEx{AttrList: list}
+	si.Cb = uint32(unsafe.Sizeof(si))
+	si.Flags = syscall.STARTF_USESTDHANDLES
+	si.StdInput, si.StdOutput, si.StdErr = stdin, stdout, stdout
+	var pi syscall.ProcessInformation
+	r, _, e := pCreateProcess.Call(uintptr(unsafe.Pointer(app16)), uintptr(unsafe.Pointer(cmd)), 0, 0, 1,
+		createExtStartup|createUnicodeEnv|createBelowNormal|createNoWindow,
+		uintptr(unsafe.Pointer(&eb[0])), uintptr(unsafe.Pointer(dir16)), uintptr(unsafe.Pointer(&si)), uintptr(unsafe.Pointer(&pi)))
+	runtime.KeepAlive(jobs)
+	runtime.KeepAlive(inherit)
+	runtime.KeepAlive(buf)
 	if r == 0 {
-		syscall.TerminateProcess(h, 1)
-		return fmt.Errorf("AssignProcessToJobObject: %v (nested job refused?)", e)
+		return 0, 0, fmt.Errorf("CreateProcess: %v", e)
 	}
-	r, _, _ = pResume.Call(uintptr(h))
-	if r != 0 { // NTSTATUS, 0 = success
-		syscall.TerminateProcess(h, 1)
-		return fmt.Errorf("NtResumeProcess: status 0x%x", r)
-	}
-	return nil
+	syscall.CloseHandle(pi.Thread)
+	return pi.Process, int(pi.ProcessId), nil
 }
 
 // CPUTime is the CPU time (user + kernel, 100 ns units) of every process the job ever held.
@@ -253,5 +339,15 @@ func WatchParent(gone func()) (note string) {
 	return ""
 }
 
-// SetUTF8Console switches a real console to UTF-8 output; it does nothing for a pipe.
-func SetUTF8Console() { pSetCP.Call(65001) }
+// SetUTF8Console switches a real console to UTF-8 output and returns the function that puts the old code page back;
+// for a pipe (no console) both do nothing.
+func SetUTF8Console() (restore func()) {
+	pGetCP := k32.NewProc("GetConsoleOutputCP")
+	old, _, _ := pGetCP.Call()
+	pSetCP.Call(65001)
+	return func() {
+		if old != 0 && old != 65001 {
+			pSetCP.Call(old)
+		}
+	}
+}

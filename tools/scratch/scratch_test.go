@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -598,18 +599,26 @@ func TestRunsInsideAnotherJob(t *testing.T) {
 	}
 	defer parent.Kill()
 	pf := pidFile("nested.pids")
-	cmd := exec.Command(testBin, "py", writeScript(t, "spawn.py", spawnScript), pf, "end")
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x4}
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nul, _ := os.Open(os.DevNull)
+	defer nul.Close()
+	h, _, err := parent.Spawn(testBin, []string{"py", writeScript(t, "spawn.py", spawnScript), pf, "end"}, os.Environ(), testTmp,
+		syscall.Handle(nul.Fd()), syscall.Handle(pw.Fd()))
+	pw.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(h)
 	var buf bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &buf, &buf
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	if err := parent.Adopt(cmd.Process.Pid); err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Wait(); err != nil {
-		t.Fatalf("%v\n%s", err, buf.String())
+	io.Copy(&buf, pr)
+	syscall.WaitForSingleObject(h, syscall.INFINITE)
+	var ec uint32
+	syscall.GetExitCodeProcess(h, &ec)
+	if ec != 0 {
+		t.Fatalf("exit %d\n%s", ec, buf.String())
 	}
 	if strings.Contains(buf.String(), "note:") {
 		t.Logf("limits inside a job: %s", buf.String())
@@ -644,7 +653,7 @@ func TestStartupCost(t *testing.T) {
 	}
 	pm, wm := median(plain), median(wrapped)
 	t.Logf("plain python %v, behind scratch %v, over %v", pm, wm, wm-pm)
-	if wm-pm > 100*time.Millisecond {
-		t.Fatalf("start-up cost %v over plain python", wm-pm)
+	if wm-pm > 500*time.Millisecond { // a loose bound that only catches a hang; the figure is in the log (gate.md: no tight wall-clock asserts)
+		t.Fatalf("start-up cost %v over plain python (a hang?)", wm-pm)
 	}
 }

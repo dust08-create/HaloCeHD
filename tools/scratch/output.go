@@ -15,11 +15,13 @@ const (
 	fileCap  = 16 << 20 // the file keeps at most this much
 )
 
-// limitWriter writes to w until fileCap bytes, then drops the rest and remembers that.
+// limitWriter writes to w until fileCap bytes, then drops the rest and remembers that. Whatever the file holds, the
+// last capBytes of everything written stay in memory (tail), so the end of a very long output is never lost.
 type limitWriter struct {
 	w       io.Writer
 	n       int
 	dropped int64
+	tail    []byte
 }
 
 func (l *limitWriter) Write(p []byte) (int, error) {
@@ -34,7 +36,23 @@ func (l *limitWriter) Write(p []byte) (int, error) {
 		l.n += room
 	}
 	l.dropped += int64(len(p) - room)
+	if len(p) >= capBytes {
+		l.tail = append(l.tail[:0], p[len(p)-capBytes:]...)
+	} else {
+		l.tail = append(l.tail, p...)
+		if len(l.tail) > 2*capBytes {
+			l.tail = append(l.tail[:0], l.tail[len(l.tail)-capBytes:]...)
+		}
+	}
 	return len(p), nil
+}
+
+// Tail is the last capBytes bytes written (fewer if less was written).
+func (l *limitWriter) Tail() []byte {
+	if len(l.tail) > capBytes {
+		return l.tail[len(l.tail)-capBytes:]
+	}
+	return l.tail
 }
 
 func countLines(b []byte) int {
@@ -45,14 +63,9 @@ func countLines(b []byte) int {
 	return n
 }
 
-// headTail returns the text to show for the full output b and the path where all of it is.
-func headTail(b []byte, path string) []byte {
-	lines := countLines(b)
-	if lines <= capLines && len(b) <= capBytes {
-		return b
-	}
+// headEnd is the end of the head to show: whole lines up to 100 lines and 10 KB (one long first line is cut).
+func headEnd(b []byte) int {
 	half := capBytes / 2
-	// head: whole lines up to 100 lines and 10 KB
 	h, hl := 0, 0
 	for hl < capLines/2 {
 		i := bytes.IndexByte(b[h:], '\n')
@@ -62,10 +75,15 @@ func headTail(b []byte, path string) []byte {
 		h += i + 1
 		hl++
 	}
-	if hl == 0 { // one long first line
-		h = cutRune(b, half, false)
+	if hl == 0 {
+		h = cutRune(b, min(half, len(b)), false)
 	}
-	// tail: whole lines from the end, up to 100 lines and 10 KB
+	return h
+}
+
+// tailStart is the start of the tail to show: whole lines from the end up to 100 lines and 10 KB.
+func tailStart(b []byte) int {
+	half := capBytes / 2
 	t, tl := len(b), 0
 	for tl < capLines/2 {
 		end := t
@@ -85,9 +103,16 @@ func headTail(b []byte, path string) []byte {
 	if tl == 0 {
 		t = cutRune(b, len(b)-half, true)
 	}
-	if t < h {
-		t = h
+	return t
+}
+
+// headTail returns the text to show for the full output b and the path where all of it is.
+func headTail(b []byte, path string) []byte {
+	if countLines(b) <= capLines && len(b) <= capBytes {
+		return b
 	}
+	h := headEnd(b)
+	t := max(tailStart(b), h)
 	var out bytes.Buffer
 	out.Write(b[:h])
 	if h > 0 && b[h-1] != '\n' {
@@ -95,6 +120,22 @@ func headTail(b []byte, path string) []byte {
 	}
 	fmt.Fprintf(&out, "[... %d lines, %d bytes left out; full text: %s ...]\n", countLines(b[h:t]), t-h, path)
 	out.Write(b[t:])
+	return out.Bytes()
+}
+
+// headTailCut is headTail for output that went past the file cap: file holds the first fileCap bytes, tail the last
+// capBytes of everything, dropped the bytes in between that nobody kept. The end (an error after long output) is shown.
+func headTailCut(file, tail []byte, dropped int64, path string) []byte {
+	h := headEnd(file)
+	t := tailStart(tail)
+	var out bytes.Buffer
+	out.Write(file[:h])
+	if h > 0 && file[h-1] != '\n' {
+		out.WriteByte('\n')
+	}
+	fmt.Fprintf(&out, "[... %d bytes left out; the file keeps only the first %d MB: %s ...]\n",
+		int64(len(file)-h)+dropped-int64(len(tail)-t), fileCap>>20, path)
+	out.Write(tail[t:])
 	return out.Bytes()
 }
 
