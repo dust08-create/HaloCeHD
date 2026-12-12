@@ -13,7 +13,7 @@ check. Each of the 101 files under `src` has exactly one owner. The previous
 broad GPU/tooling groups are split along responsibilities already present in code;
 no scheduler implementation is invented. Most legacy C is still included into
 `src/occ.c`; only the new feature/HAL objects are separately compiled
-(`gate/crates/build/src/cmod.rs:FEATURE_SRC`, `HAL_SRC`).
+(`src/recipe/sources.tsv`, roles feature and hal).
 
 | Module | Responsibility | Main interfaces |
 |---|---|---|
@@ -83,13 +83,13 @@ explicitly; unimplemented checks remain obligations, not claimed passes.
 
 | Rule | Contract | Present enforcement / limitation |
 |---|---|---|
-| L | L0 stock addresses/layouts/thunks; L1 HAL; L2 scheduler/governor; L3 features; include own interface and lower layers only | `gate rules` (gate/crates/ctx/src/rules.rs) `inc_graph` checks current stock/HAL/features; L2 is not physically migrated |
+| L | L0 stock addresses/layouts/thunks; L1 HAL; L2 scheduler/governor; L3 features; include own interface and lower layers only | the build compiles each layer with its own flags (`src/recipe/cflags.tsv`), so an include of a higher layer does not compile in the layer objects; L2 is not physically migrated |
 | T1 | Read real stock/D3D state through one accessor; do not mirror it | shadow manifest accessor coverage check; semantic mirror detection is review |
 | T2 | Distinct handles, addresses and rectangle spaces; explicit conversions | `stock_ptr_t`, `rect_ndc_t`, `rect_fb_t`, `rect_rt_t`, strict conversion flags |
 | T3 | Enum state machines with exhaustive switches and no default | `-Wswitch-enum`, gate `no_default` for new layers |
 | T4 | One mutable state struct per module with declared exceptions | gate `nm_writable` for layer objects; legacy single-TU state remains |
 | T5 | Assert relied-upon sizes/offsets; shifts/masks for packed data, no C bitfields | `_Static_assert`, gate `static_assert`/`no_bitfield` |
-| T6 | Every GPU emission in a declared ownership region; restore exactly touched classes | `gown_begin/end`, lexical fragcheck (`gate check frag`), telemetry CHECK; legacy scissor allow-list remains |
+| T6 | Every GPU emission in a declared ownership region; restore exactly touched classes | `gown_begin/end`, the lexical `control_char`, `dupbin` and `reuse` checks of h7, telemetry CHECK; legacy scissor allow-list remains |
 | T7 | Preconditions as test/dev assertions; no release cost | assertion macro and complete contract coverage not implemented; verifier trial completion not documented |
 | M1 | No general heap in migrated features; permanent, map and frame lifetime arenas with explicit capacity and load-time refusal | gate `no_alloc` on layer imports; universal HAL allocator and lifetime arenas not yet implemented |
 | M2 | Declare bytes per lifetime; sum manifests against capacity; record high water and review >90% | shadow manifest byte checks exist; comprehensive all-module arena/high-water gate not implemented |
@@ -100,7 +100,7 @@ explicitly; unimplemented checks remain obligations, not claimed passes.
 | S4 | Branch-light/table-driven hot code is guidance, measured cost decides | review and measured regressions |
 | S5 | Flag hot paths automatically from measured frame share, missed-vectorization reports and loop evidence | full candidate-ranking/calibration pipeline is not documented as complete |
 
-Compiler flags live once in `gate/crates/build/src/cmod.rs`: `STRICT` applies C11, Wall,
+Compiler flags live once in `src/recipe/cflags.tsv` (`h7 info` prints them): the strict set applies C11, Wall,
 Wextra, Werror, Wconversion, Wswitch-enum, Wshadow and Wstrict-prototypes to the
 new layer objects. They do not yet apply to all legacy code.
 
@@ -126,7 +126,7 @@ regression evidence and do not model NV2A/bus time.
 ## Size evidence
 
 Baseline is `ca67630f635749ffbe1c04dbe8a10c27dc9a78b4`, O2, built with
-`python3 tools/build_all.py d225base --base HEAD`. The release map records
+`h7 build --all d225base`. The release map records
 `OCC_OFF=0x17D40`, `OCC_SIZE=0x537A0`, `asm_end=0x3CC74C`: 96,076 B assembly,
 341,920 B C blob, and 1,524 B padding between assembly and C; total cave used
 439,520 B of 442,368 B. Tag text is embedded, so this assembly count is specific
@@ -134,9 +134,9 @@ to the stated tag length.
 
 Per-module budgets report an **attributable C-symbol subset**, not an invented
 whole-module total. Method: rebuild the identical release C ELF with
-`gate/crates/build/src/cmod.rs:build` (`h720-build --c-module`), read `nm -S`, join each symbol's address to its
+`h7 build` (the C module ELF is kept by `h7 analysis`), read `nm -S`, join each symbol's address to its
 `OCC_` equate in the release `.map`, and assign only names with a unique module
-from `codemap.build_index` function/global declarations and `modules.json`.
+from the function and global declarations of the source index (`h7 map`) and `modules.json`.
 Sum each retained symbol size once. Inlining is charged to its surviving caller;
 static data not recognized by the conservative scanner stays unassigned.
 The module values sum to 302,466 B; another 1,055 B of sized symbols are

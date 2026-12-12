@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -90,8 +89,7 @@ func TestToolLookupRules(t *testing.T) {
 	}
 }
 
-// The recipe fields `h7 info` does not print (S2 review item 1) are pinned here by literal, and against the Rust
-// constants while the Rust crate is still in the tree (it goes at S9).
+// The recipe fields `h7 info` does not print (S2 review item 1) are pinned here by literal (the old build's constants were compared with them until #757).
 func TestImageFieldsPinned(t *testing.T) {
 	im := loadReal(t).Image
 	if im.StockSHA != "ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac" {
@@ -109,55 +107,7 @@ func TestImageFieldsPinned(t *testing.T) {
 	if loadReal(t).DevRegionBytes != 10*1024*1024 {
 		t.Errorf("dev_region_bytes %d", loadReal(t).DevRegionBytes)
 	}
-	src := func(f string) string {
-		b, err := os.ReadFile(filepath.Join(recipeDir(t), "..", "..", "gate", "crates", "build", "src", f))
-		if err != nil {
-			t.Skipf("the Rust crate is gone (S9): %v", err)
-		}
-		return string(b)
-	}
-	num := func(text, re string) int64 {
-		m := regexp.MustCompile(re).FindStringSubmatch(text)
-		if m == nil {
-			t.Fatalf("no match for %s", re)
-		}
-		v, err := strconv.ParseInt(strings.ReplaceAll(m[1], "_", ""), 0, 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
-	fl, cm, img := src("flavour.rs"), src("cmod.rs"), src("image.rs")
-	if m := regexp.MustCompile(`STOCK_SHA: &str = "([0-9a-f]{64})"`).FindStringSubmatch(fl); m == nil || m[1] != im.StockSHA {
-		t.Errorf("flavour.rs STOCK_SHA differs from image.tsv")
-	}
-	if m := regexp.MustCompile(`HOOK_ORIG: \[u8; 5\] = \[([^\]]*)\]`).FindStringSubmatch(fl); m == nil {
-		t.Errorf("flavour.rs HOOK_ORIG not found")
-	} else {
-		var b []byte
-		for _, s := range strings.Split(m[1], ",") {
-			v, _ := strconv.ParseUint(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "0x")), 16, 8)
-			b = append(b, byte(v))
-		}
-		if !bytes.Equal(b, im.HookOrig) {
-			t.Errorf("flavour.rs HOOK_ORIG % x differs from image.tsv % x", b, im.HookOrig)
-		}
-	}
-	if v := num(fl, `HOOK_VA: i64 = (0x[0-9_A-Fa-f]+)`); v != im.HookVA {
-		t.Errorf("flavour.rs HOOK_VA 0x%x", v)
-	}
-	if v := num(cm, `pub const OCC_MAX: i64 = (0x[0-9_A-Fa-f]+)`); v != im.OccMax {
-		t.Errorf("cmod.rs OCC_MAX 0x%x", v)
-	}
-	if v := num(cm, `pub const ORG: i64 = (0x[0-9_A-Fa-f]+)`); v != im.Org {
-		t.Errorf("cmod.rs ORG 0x%x", v)
-	}
-	if v := num(img, `x\[(0x[0-9A-Fa-f]+)\] &= !0x4`); v != im.InitFlagsOff {
-		t.Errorf("image.rs init flags offset 0x%x", v)
-	}
-	if m := regexp.MustCompile(`0x1000 \+ HOOK_VA - 0x1_1000`).MatchString(img); !m {
-		t.Errorf("image.rs no longer computes the hook offset as 0x1000 + HOOK_VA - 0x1_1000: update text_va/text_raw")
-	}
+
 }
 
 func TestRecipeRefusesUnknownSwitchNames(t *testing.T) {
@@ -184,7 +134,7 @@ func TestRecipeRefusesUnknownSwitchNames(t *testing.T) {
 	}
 }
 
-// The tag and flavour rules of tools/build.py (flavour_rules_and_tags of the Rust crate).
+// The tag and flavour rules of the build (formerly tools/build.py).
 func TestTagRules(t *testing.T) {
 	r := loadReal(t)
 	try := func(tag, flavour string, owner, dbg bool, opt string) error {

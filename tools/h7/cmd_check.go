@@ -14,6 +14,7 @@ type opts struct {
 	dir, base          string
 	json, verbose, all bool
 	allowBase          bool
+	merge              bool
 }
 
 func addCommon(fs *flag.FlagSet, o *opts) {
@@ -23,6 +24,7 @@ func addCommon(fs *flag.FlagSet, o *opts) {
 	fs.BoolVar(&o.verbose, "v", false, "one line per check: verdict, wall time, budget, why it ran or was skipped")
 	fs.BoolVar(&o.all, "all", false, "run every check whatever the diff is")
 	fs.BoolVar(&o.allowBase, "allow-base", false, "gate only: accept a --base other than origin/main (the stamp records it; a merge needs origin/main)")
+	fs.BoolVar(&o.merge, "merge", false, "gate only: judge the MERGE of HEAD into the base (made in a temporary worktree), the result a merge needs; the stamp records merge=true")
 }
 
 func init() {
@@ -78,6 +80,9 @@ func runVerdict(c *Ctx, mode Mode, o opts, named []string) int {
 	if mode == ModeGate && len(named) > 0 {
 		return emit(&Report{Verdict: VRefused, Message: "the gate runs the whole selection; name checks with `h7 check ID...`"})
 	}
+	if o.merge && mode != ModeGate {
+		return emit(&Report{Verdict: VRefused, Message: "--merge is for the gate: h7 gate --merge"})
+	}
 	if mode == ModeGate && o.base != defaultBase && !o.allowBase {
 		return emit(&Report{Verdict: VRefused, Message: fmt.Sprintf("the gate judges against %s; --base %s would shrink the diff (pass --allow-base to try it; the stamp records the base)", defaultBase, o.base)})
 	}
@@ -89,8 +94,12 @@ func runVerdict(c *Ctx, mode Mode, o opts, named []string) int {
 		return emit(refusal)
 	}
 	rep := &Report{Base: o.base, BaseSHA: e.BaseSHA, MergeBase: e.MergeBase, Head: e.Head}
-	rep.Checks = runChecks(ctx, e, Select(checks, e.Changes, named, o.all))
-	rep.Verdict = aggregate(rep.Checks)
+	if o.merge {
+		rep = runMerged(ctx, e, o)
+	} else {
+		rep.Checks = runChecks(ctx, e, Select(checks, e.Changes, named, o.all))
+		rep.Verdict = aggregate(rep.Checks)
+	}
 	if mode == ModeGate {
 		rep.Command = name
 		rep.WallS = clk.Now().Sub(start).Seconds()

@@ -39,10 +39,10 @@ Per-frame GPU work: not documented.
 ## Design
 
 A target-space rectangle carries its surface identity so stale window-space bounds cannot be applied to an offscreen target (`rect_rt_t`, `scis_set`). Read real D3D state at use; never maintain a parallel mutable copy (`rt_current`). Bounds clamp to the target and empty/invalid rectangles refuse a write (`rect_rt_from_fb`, `scis_set`).
-The scissor writer declares `GOR_SCIS` and `GO_SCIS`; telemetry checks compare live state and latch violations (`src/hal/scis.c`). Integer-only target/scissor objects compile with `-mgeneral-regs-only`; projection kernels may use SSE with saved caller state (`gate/crates/build/src/cmod.rs:INT_ONLY`, `shd_ccall`).
+The scissor writer declares `GOR_SCIS` and `GO_SCIS`; telemetry checks compare live state and latch violations (`src/hal/scis.c`). Integer-only target/scissor objects compile with `-mgeneral-regs-only`; projection kernels may use SSE with saved caller state (`int_only` rows of `src/recipe/sources.tsv`, `shd_ccall`).
 `tests/cbmc/scis_harness.c` models target changes and validates rectangle/scissor properties. Model assumptions and bounded loops remain explicit; a model result is not a console acceptance result.
 
 ## Open questions
 
-Routing legacy light, sky and culler writers through this interface remains incomplete (`gate rules`, gate/crates/ctx/src/rules.rs `known`).
+Routing legacy light, sky and culler writers through this interface remains incomplete (the layer flags of the build).
 Full formal-verifier coverage beyond the existing harness is not documented.

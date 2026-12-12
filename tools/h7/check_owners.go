@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// owners (D-arch-2; ported from the owner rule of gate/crates/codemap/src/descr.rs `inventory`): every file under
+// owners (D-arch-2; ported from the owner rule of git:archive/gate-pre-h7:gate/crates/codemap/src/descr.rs `inventory`): every file under
 // src/ (the generated src/gen excluded) has exactly one module owner in docs/modules/modules.json (module to glob
 // list; a glob is Python fnmatch, `*` crosses `/`). The Rust twin stopped at the first file; this one lists every
 // file. The hand inputs must be valid too: modules.json is an object of string lists, and every module named in

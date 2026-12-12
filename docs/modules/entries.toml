@@ -1,6 +1,6 @@
 # Entry points per module (#113, D-arch-18 check 1, #56): the symbols a module lets other modules call.
 # `module = ["symbol", ...]`. A call from another module into a symbol not listed here is a finding of the `own`
-# gate check (tests/integ_own_baseline.txt grandfathers the current ones). All empty until the owner decides question 3 on #56.
+# own check (tests/integ_own_baseline.txt grandfathers the current ones). All empty until the owner decides question 3 on #56.
 shadows = [
   "shb_t_setup", # asm label of thunks_shadows.asm, jumped to from 45_occ_glue.asm
 ]

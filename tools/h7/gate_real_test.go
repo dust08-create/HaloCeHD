@@ -50,7 +50,7 @@ func TestRealDpathParityWithRust(t *testing.T) {
 			t.Fatalf("build %s: %d\n%s%s", f, c, o.String(), e.String())
 		}
 	}
-	stockPath := filepath.Join(root, "base", "defaultHaloCE.xbe")
+	stockPath := stockXBEPath(root)
 	stock, _ := os.ReadFile(stockPath)
 	planted, _ := os.ReadFile(filepath.Join(dir, "release.xbe"))
 	planted = append(planted, []byte(`\??\D:\crash.log`+"\x00")...)

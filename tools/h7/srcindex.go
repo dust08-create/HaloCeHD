@@ -12,7 +12,7 @@ import (
 )
 
 // The source index of the code map: files, C functions, asm labels, named storage, call edges and lexical
-// reads / writes. Ported from gate/crates/codemap/src/index.rs (#753, slice S8 of #734) for `h7 map` and the lever
+// reads / writes. Ported from git:archive/gate-pre-h7:gate/crates/codemap/src/index.rs (#753, slice S8 of #734) for `h7 map` and the lever
 // and reuse checks. Text positions are byte offsets; a blanked character keeps its bytes (one space per byte), so a
 // text and its masked copies stay aligned. Names carry the sx prefix so no other slice's helpers collide.
 //

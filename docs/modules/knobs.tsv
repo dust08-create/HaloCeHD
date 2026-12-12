@@ -1,4 +1,4 @@
-# docs/modules/knobs.tsv (D-proc-96, #133): one row per knob of the code map (`gate codemap`, the Knobs list of the module cards).
+# docs/modules/knobs.tsv (D-proc-96, #133): one row per knob of the code map (`h7 map`, the Knobs list of the module cards).
 # knob<TAB>class<TAB>lever id or -<TAB>why. class: lever = changes frame cost (trades some quality); fixed = no frame-cost effect (debug, correctness, owner settings). opt = always-on exact optimization with no visible or gameplay effect (nmx_on, obi_on, the scissors; D-arch-130, D-arch-138), or one whose visible change the owner judges negligible and names his OK in the row (D-arch-147); the lever check does not accept the class yet (#434 S1).
 # A lever row names its LR_* id (src/gov.c enum) and that id must have an lr_ord row (the visibility rank lives only there). Only src/gov.c or the knob's owning module may write a lever knob.
 # The owner keeps this file. Rows whose why starts "unclassified: owner" are proposals the owner has not decided; they are fixed until he says otherwise (#133).

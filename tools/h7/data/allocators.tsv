@@ -1,6 +1,6 @@
 # kind	token	class	what
 # The allocator list of the h7 check "alloc-dev" (#746, S2b of #734; D-arch-237: every allocation that exists only in playtest or dev builds goes through the 10 MB dev region, src/dev/dv_mem.c).
-# Seeded from gate/crates/archcheck/src/alloc.rs (#438) plus its known holes. Tab separated; line 1 names the columns; "#" lines and blank lines are comments; "-" is an empty field.
+# Seeded from the retired Rust alloc check (tag archive/gate-pre-h7, gate/crates/archcheck/src/alloc.rs) (#438) plus its known holes. Tab separated; line 1 names the columns; "#" lines and blank lines are comments; "-" is an empty field.
 # kind    name          the identifier is the token, or ptr_<token> (the asm pointer of a kernel import).
 #         member        as name, and any identifier that ends in _<token> (D3DDevice_CreateTexture, IDirect3DDevice8_CreateTexture).
 #         slot          a stock kernel import slot (numeric literal, any spelling: 0x1D6728, 0x001D6728, 1926952, 1D6728h; also the call encoding slot << 8 | 0x15, 0x1D672815).

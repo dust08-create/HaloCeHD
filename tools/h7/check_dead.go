@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// dead (#752, S6 of #734; port of gate/crates/checks/src/integ/dead.rs, #120): symbols nothing reaches. The analysis link
+// dead (#752, S6 of #734; port of git:archive/gate-pre-h7:gate/crates/checks/src/integ/dead.rs, #120): symbols nothing reaches. The analysis link
 // (analysis_link.go: ld --gc-sections with the assembly's names as roots) lists what it discarded per flavour.
 //
 // A symbol is dead when it is discarded in EVERY flavour that compiles it; one discarded in one flavour but reached in

@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 )
 
-// refcheck (was tools/ctx/refcheck.py; ported from gate/crates/checks/src/refcheck.rs): authored repository file
+// refcheck (was tools/ctx/refcheck.py; ported from git:archive/gate-pre-h7:gate/crates/checks/src/refcheck.rs): authored repository file
 // references must resolve. A reference is a rooted repository path (a/b.md), a Markdown link target, a quoted
 // #include, or a bare x.md / `x.c` file name (in Python only inside strings and comments). It resolves against the
 // referring file's directory, the root, then any file of the tree whose path ends with it. URLs, absolute machine

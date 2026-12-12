@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// h7 build (#744, S3 of #734): the build of gate/crates/build (h720-build) as a Go program that reads only src/recipe.
+// h7 build (#744, S3 of #734): the build of git:archive/gate-pre-h7:gate/crates/build (h720-build) as a Go program that reads only src/recipe.
 // Same steps, same bytes: the stock xbe + the .cave section, the C module, nasm over src/halo720.asm, the hook patch;
 // outputs <out>.xbe .map .syms .nm .json. The S3 matrix (see the ticket) proves the xbe, map, syms and nm equal.
 
@@ -569,7 +569,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	if len(hit) > 0 && !a.force {
 		return refused{fmt.Errorf("refusing to overwrite %s: tags are never reused (--force to overwrite)", strings.Join(hit, ", "))}
 	}
-	stock, err := os.ReadFile(sp.root + "/base/defaultHaloCE.xbe")
+	stock, err := os.ReadFile(stockXBEPath(sp.root))
 	if err != nil {
 		return err
 	}

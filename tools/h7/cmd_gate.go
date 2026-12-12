@@ -18,7 +18,15 @@ what they made: build, cave, release (identical to main, or the asm and C module
 every asm instruction and the C module, P3 = MMX + SSE1), folders. The compilers and objdump are found by walking up to a
 toolchain/bin from the current directory or h7.exe; a checkout outside the project folder (outside wt/) needs
 H720_TOOLCHAIN=<directory with i686-elf-gcc.exe> (and nasm on PATH).
-Example: h7 gate --base origin/main`,
+--merge judges the MERGE of HEAD into the base, which is what a merge lands: it makes the merge in a temporary worktree
+(builds/merge/<head>), runs every check there, removes it, and stamps the PR head with merge=true, merged=<the merge
+commit>, base_sha (origin/main as judged) and merge_base (git merge-base origin/main HEAD). A conflict is a FAIL on
+check "merge" naming the files. A stamp without merge=true judged the branch alone and does not allow a merge.
+A merge worktree has no base/: the stock xbe is found by H7_BASE_XBE or in the project folder (see h7 help build).
+The contract of the merge step (pm_merge): run h7 gate --merge on the PR head; accept builds/gate/<head>.json only when
+verdict=PASS, base=origin/main, merge=true, head=<the PR head>, base_sha=<origin/main now> and merge_base=<git merge-base
+origin/main head>; when origin/main moved, run it again.
+Example: h7 gate --base origin/main      h7 gate --merge`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			var o opts
 			addCommon(fs, &o)

@@ -12,7 +12,7 @@ import (
 )
 
 // The ELF32 reading of the analysis objects (#752, S6 of #734): the per-function byte hashes for dupbin (port of
-// gate/crates/build/src/elfhash.rs, #121) and the call edges and function symbols for own. The analysis objects are
+// git:archive/gate-pre-h7:gate/crates/build/src/elfhash.rs, #121) and the call edges and function symbols for own. The analysis objects are
 // compiled with -ffunction-sections and nothing inlined or folded, so every function is one `.text.<name>` section and
 // every call is a relocation against the callee (or against the callee's section symbol, for a static function).
 

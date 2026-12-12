@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// asm (#109, D-arch-18 check 6, D-arch-129; ported from gate/crates/checks/src/integ/asm.rs and baseline.rs): the
+// asm (#109, D-arch-18 check 6, D-arch-129; ported from git:archive/gate-pre-h7:gate/crates/checks/src/integ/asm.rs and baseline.rs): the
 // assembly only shrinks. Per *.asm / *.inc file under src/ the count of non-blank, non-comment lines never grows,
 // and the global labels (a name ending in `:`, indented or not, not .local) are baselined: a new label fails.
 // One count baseline, tests/integ_asm_baseline.txt: `lines <path>` keys count lines, `label <name>` keys are 1.
@@ -172,11 +172,9 @@ func checkAsm(ctx context.Context, e *Env) ([]Finding, error) {
 			return nil, err
 		}
 	}
-	var mb *string
-	if txt, ok, err := mergeBaseText(ctx, e, asmBaseline); err != nil {
+	mb, extra, err := baselineAtMergeBase(ctx, e, "asm", asmBaseline, head, t.set[asmBaseline])
+	if err != nil {
 		return nil, err
-	} else if ok {
-		mb = &txt
 	}
-	return judgeAsm(asmCounts(files), head, mb), nil
+	return append(extra, judgeAsm(asmCounts(files), head, mb)...), nil
 }

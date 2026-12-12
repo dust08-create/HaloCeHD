@@ -8,7 +8,7 @@ import (
 )
 
 // A set baseline (tests/integ_<check>_baseline.txt): `#` comment lines, then `key<TAB>reason` per grandfathered
-// finding. Ported from gate/crates/checks/src/integ/baseline.rs (check_set) for lever, reuse and reuse_asm (#753):
+// finding. Ported from git:archive/gate-pre-h7:gate/crates/checks/src/integ/baseline.rs (check_set) for lever, reuse and reuse_asm (#753):
 //   - a finding with no line (a new key) fails; a line with no finding (a stale key) fails: delete it;
 //   - a line the merge-base copy of the file does not have fails (a baseline only shrinks); a file new in this change
 //     has no merge-base copy and is not measured against one.
@@ -89,13 +89,11 @@ func setBaselineFor(ctx context.Context, e *Env, t *fileTree, file, rule string,
 	if base, err := parseSetBaseline(head); err == nil && len(base) == 0 && len(cur) == 0 {
 		return nil, nil // nothing found and nothing grandfathered: no merge-base copy to compare (saves two git calls)
 	}
-	var mb *string
-	if txt, ok, err := mergeBaseText(ctx, e, file); err != nil {
+	mb, extra, err := baselineAtMergeBase(ctx, e, rule, file, head, t.set[file])
+	if err != nil {
 		return nil, err
-	} else if ok {
-		mb = &txt
 	}
-	return judgeSetBaseline(file, rule, head, mb, cur), nil
+	return append(extra, judgeSetBaseline(file, rule, head, mb, cur)...), nil
 }
 
 func failFindings(file, rule string, msgs []string, fix string) []Finding {

@@ -2054,7 +2054,6 @@ release	ui_opts_save	0x003F7E50	159	src/ui_menu.c	ui
 release	ui_gdi2	0x003F7EEF	547	src/ui_menu.c	ui
 release	ss_unlink	0x003F8112	12	src/shotfs.c	filesystem
 release	ss_boot	0x003F811E	15	src/shotfs.c	filesystem
-release	ss_space	0x003F812D	20	src/shotfs.c	filesystem
 release	ss_shot_begin	0x003F8141	318	src/shotfs.c	filesystem
 release	ss_shot_end	0x003F827F	284	src/shotfs.c	filesystem
 release	ss_occ_note	0x003F839B	54	src/shotfs.c	filesystem
@@ -5757,7 +5756,6 @@ playtest	ui_opts_save	0x003F8A85	159	src/ui_menu.c	ui
 playtest	ui_gdi2	0x003F8B24	547	src/ui_menu.c	ui
 playtest	ss_unlink	0x003F8D47	12	src/shotfs.c	filesystem
 playtest	ss_boot	0x003F8D53	15	src/shotfs.c	filesystem
-playtest	ss_space	0x003F8D62	20	src/shotfs.c	filesystem
 playtest	ss_shot_begin	0x003F8D76	318	src/shotfs.c	filesystem
 playtest	ss_shot_end	0x003F8EB4	249	src/shotfs.c	filesystem
 playtest	ss_occ_note	0x003F8FAD	54	src/shotfs.c	filesystem
@@ -9701,7 +9699,6 @@ telem	fx_rd	0x004043BA	114	src/fsx.c	filesystem
 telem	fx_open	0x0040442C	184	src/fsx.c	filesystem
 telem	fx_dmap	0x004044E4	346	src/fsx.c	filesystem
 telem	ss_space_ok	0x0040463E	133	src/shotfs.c	filesystem
-telem	ss_space	0x004046C3	20	src/shotfs.c	filesystem
 telem	fx_rm	0x004046D7	151	src/fsx.c	filesystem
 telem	fz_del_list	0x0040476E	101	src/fsx.c	filesystem
 telem	fz_rbad	0x004047D3	56	src/fsx.c	filesystem
@@ -14897,7 +14894,6 @@ study	fx_rd	0x00405AFA	114	src/fsx.c	filesystem
 study	fx_open	0x00405B6C	184	src/fsx.c	filesystem
 study	fx_dmap	0x00405C24	346	src/fsx.c	filesystem
 study	ss_space_ok	0x00405D7E	133	src/shotfs.c	filesystem
-study	ss_space	0x00405E03	20	src/shotfs.c	filesystem
 study	fx_rm	0x00405E17	151	src/fsx.c	filesystem
 study	fz_del_list	0x00405EAE	101	src/fsx.c	filesystem
 study	fz_rbad	0x00405F13	56	src/fsx.c	filesystem
@@ -20159,7 +20155,6 @@ ptagent	ui_opts_save	0x00403FEA	159	src/ui_menu.c	ui
 ptagent	ui_gdi2	0x00404089	547	src/ui_menu.c	ui
 ptagent	ss_unlink	0x004042AC	12	src/shotfs.c	filesystem
 ptagent	ss_boot	0x004042B8	15	src/shotfs.c	filesystem
-ptagent	ss_space	0x004042C7	20	src/shotfs.c	filesystem
 ptagent	ss_shot_begin	0x004042DB	318	src/shotfs.c	filesystem
 ptagent	ss_shot_end	0x00404419	249	src/shotfs.c	filesystem
 ptagent	ss_occ_note	0x00404512	54	src/shotfs.c	filesystem

@@ -1,0 +1,15 @@
+# Every baseline file h7 lets exist (#757, S9; baselines.go). A baseline only shrinks; a baseline file that the merge
+# base does not have is created by the change, and is judged by THIS list as it stands at the merge base: the file must
+# be listed and have no more rows than its max. To allow a new baseline the PM or owner writes a row here in a change
+# of its own, with the decision or ticket that allows it; the creating change comes after it.
+# path	max rows at creation	the PM or owner line that allowed it
+tests/integ_asm_baseline.txt	1023	D-arch-129 asm only shrinks; grandfathered at the S9 cut-over (#757)
+tests/integ_dead_baseline.txt	25	D-arch-18 check 3 (#56, #120); grandfathered at the S9 cut-over (#757)
+tests/integ_dupbin_baseline.txt	4	D-arch-18 check 2 (#56, #115); grandfathered at the S9 cut-over (#757)
+tests/integ_lever_baseline.txt	0	knob classes (#435); grandfathered at the S9 cut-over (#757)
+tests/integ_own_asm_baseline.txt	18	D-arch-2 module ownership of asm edges; grandfathered at the S9 cut-over (#757)
+tests/integ_own_baseline.txt	276	D-arch-2 module ownership of C edges; grandfathered at the S9 cut-over (#757)
+tests/integ_reuse_asm_baseline.txt	6	reuse of the asm; grandfathered at the S9 cut-over (#757)
+tests/integ_reuse_baseline.txt	21	reuse of the C modules; grandfathered at the S9 cut-over (#757)
+tests/stack_baseline.txt	0	asm stack cap; grandfathered at the S9 cut-over (#757)
+tests/alloc_baseline.txt	50	#734 S10: alloc-mgr seeds its shrink-only baseline from the rows of the Rust alloc check

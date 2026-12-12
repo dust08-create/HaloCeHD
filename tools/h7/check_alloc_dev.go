@@ -15,7 +15,7 @@ import (
 // alloc-dev (#746, S2b of #734; owner D-arch-237, D-proc-232 Q4; design section 1b): every memory allocation that
 // exists only in playtest or dev builds goes through the 10 MB dev region (dv_pool_alloc, dv_contig_alloc in
 // src/dev/dv_mem.c). The allocator list is data (tools/h7/data/allocators.tsv, seeded from the Rust check
-// gate/crates/archcheck/src/alloc.rs and its known holes).
+// git:archive/gate-pre-h7:gate/crates/archcheck/src/alloc.rs and its known holes).
 //
 // A dev-only site is
 //   - any allocator token in a file of src/dev/ or src/playtest/ (read as written, comments blanked); and

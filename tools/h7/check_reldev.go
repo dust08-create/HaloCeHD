@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// reldev (#750, S7 of #734; port of gate/crates/checks/src/reldev.rs, #445): the release image holds no dev or playtest
+// reldev (#750, S7 of #734; port of git:archive/gate-pre-h7:gate/crates/checks/src/reldev.rs, #445): the release image holds no dev or playtest
 // code. Two proofs on the release build, which is built here (the h7 build cache makes it a lookup on a tree that was
 // built before):
 //
@@ -31,7 +31,7 @@ import (
 // Differences from the Rust check, all in favour of the compiler: no hand-made preprocessor, no derived-flag fixpoint
 // (a macro defined in a branch is whatever the compiler made of it), a definition made by a macro is seen; no pinned
 // residue baseline (D-proc-124: no baselines; the coverage guard stays); the flavours are the recipe's three, not the
-// five of the cargo gate. An asm `%if EXPR` is not decided (both branches count, as in alloc-dev, which fails on one
+// five of the old gate. An asm `%if EXPR` is not decided (both branches count, as in alloc-dev, which fails on one
 // outside src/dev and src/playtest), so a dev label under one is read as live: a miss, never a false alarm.
 // Limit: a static function the compiler inlined is not in the map; dev strings and assets are not checked.
 
@@ -663,7 +663,7 @@ func reldevRun(ctx context.Context, e *Env) (reldevOut, error) {
 	if e2 != nil {
 		return reldevOut{}, e2
 	}
-	stock, err := os.ReadFile(filepath.Join(e.Root, "base", "defaultHaloCE.xbe"))
+	stock, err := os.ReadFile(stockXBEPath(e.Root))
 	if err != nil {
 		return reldevOut{}, err
 	}

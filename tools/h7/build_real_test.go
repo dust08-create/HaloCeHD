@@ -10,14 +10,15 @@ import (
 	"testing"
 )
 
-// The real compilers and the stock xbe (base/, local only): `go test -tags real ./tools/h7/`. The byte-identity matrix
+// The real compilers and the stock xbe (local only; H7_BASE_XBE=<file> or the project folder's base/ when the clone has none,
+// see stockXBEPath): `go test -tags real ./tools/h7/`. The byte-identity matrix
 // against h720-build is posted on the ticket (#744); these keep the real path from rotting.
 
 func realRoot(t *testing.T) string {
 	t.Helper()
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	if _, err := os.Stat(filepath.Join(root, "base", "defaultHaloCE.xbe")); err != nil {
-		t.Skip("no base/defaultHaloCE.xbe in this checkout")
+	if _, err := os.Stat(stockXBEPath(root)); err != nil {
+		t.Skip("no stock xbe: set H7_BASE_XBE or use a checkout inside the project folder")
 	}
 	return root
 }
