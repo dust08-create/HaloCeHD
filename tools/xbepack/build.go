@@ -276,6 +276,7 @@ func Probe1(srcDir, incDir string) Prog {
 func Probe1Dry(srcDir, incDir string) Prog {
 	p := Probe1(srcDir, incDir)
 	p.Defs = []string{"-DPROBE_DRY=1"}
+	p.C = append(append([]string(nil), p.C...), "ata") // the drive-mode look (#786) is in the dry build only
 	return p
 }
 

@@ -558,6 +558,21 @@ func (c *cpu) step() {
 				return
 			}
 		}
+	case op == 0x9C: // pushfl: the flags are not modelled bit by bit; interrupts stay as the test left them
+		c.push(0x202)
+	case op == 0x9D: // popfl
+		c.pop()
+	case op >= 0xA0 && op <= 0xA3: // mov al/eax <-> [moffs32]
+		sz := size
+		if op&1 == 0 {
+			sz = 1
+		}
+		va := c.fetch32()
+		if op < 0xA2 {
+			c.setReg(eax, sz, c.ld(va, sz))
+		} else {
+			c.st(va, sz, c.reg(eax, sz))
+		}
 	case op == 0xA8:
 		c.alu(4, c.reg(eax, 1), c.fetch8(), 1)
 	case op == 0xA9:
@@ -670,8 +685,25 @@ func (c *cpu) step() {
 		case 3:
 			v := c.alu(5, 0, c.get(o, sz), sz)
 			c.put(o, sz, v)
+		case 4: // mul, 32 bit: edx:eax = eax * src
+			if sz != 4 {
+				c.fail("F6/F7 /4 is modelled for 32 bits only")
+				break
+			}
+			p := uint64(c.r[eax]) * uint64(c.get(o, 4))
+			c.r[eax], c.r[edx] = uint32(p), uint32(p>>32)
+			c.cf = c.r[edx] != 0
+			c.of = c.cf
+		case 6: // div, 32 bit: eax = edx:eax / src, edx = remainder
+			d := c.get(o, 4)
+			if sz != 4 || d == 0 {
+				c.fail("F7 /6 divides by zero or is not 32 bit")
+				break
+			}
+			n := uint64(c.r[edx])<<32 | uint64(c.r[eax])
+			c.r[eax], c.r[edx] = uint32(n/uint64(d)), uint32(n%uint64(d))
 		default:
-			c.fail("F7 /%d (mul, div) is not modelled", r)
+			c.fail("F7 /%d (imul, idiv) is not modelled", r)
 		}
 	case op == 0xF8:
 		c.cf = false

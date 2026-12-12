@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math/bits"
+	"os"
 	"strings"
 	"testing"
 )
@@ -348,8 +349,29 @@ func TestProbe1DryBuild(t *testing.T) {
 	if err != nil || a < 0x11000 || a&3 != 0 {
 		t.Errorf("dry_result at %#x: %v", a, err)
 	}
-	if _, err := ElfSymbol(buildP1(t, synthKernel(synthImage, 32)).elf, "dry_result"); err == nil {
+	real := buildP1(t, synthKernel(synthImage, 32))
+	if _, err := ElfSymbol(real.elf, "dry_result"); err == nil {
 		t.Error("the real loader holds the dry result block")
+	}
+	// #786: none of the drive-mode code (IDENTIFY through the pass-through, the timing registers, the speed read) is in the real loader, and it asks for no
+	// pass-through request: the code 0x4D028 and the 128 KB read buffer are not in its file
+	for _, sym := range []string{"ata_identify", "ata_timing", "ata_speed", "ata_udma_max", "ata_udma_selected", "ata_cable80", "ata_udma_byte", "ident", "big"} {
+		if _, err := ElfSymbol(real.elf, sym); err == nil {
+			t.Errorf("the real loader holds %s", sym)
+		}
+		if _, err := ElfSymbol(e1, sym); err != nil {
+			t.Errorf("the dry loader lacks %s: %v", sym, err)
+		}
+	}
+	if f, err := os.ReadFile(real.elf); err != nil {
+		t.Fatal(err)
+	} else if bytes.Contains(f, []byte{0x28, 0xD0, 0x04, 0x00}) {
+		t.Error("the real loader holds the constant of the IDE pass-through request (0x4D028)")
+	}
+	if f, err := os.ReadFile(e1); err != nil {
+		t.Fatal(err)
+	} else if !bytes.Contains(f, []byte{0x28, 0xD0, 0x04, 0x00}) {
+		t.Error("the check for that constant sees nothing in the dry loader: it proves nothing")
 	}
 	segs, sym, err := loadSegs(e1)
 	if err != nil {
@@ -358,7 +380,7 @@ func TestProbe1DryBuild(t *testing.T) {
 	// the block's start: the magic 'H7DR', version 1, state 0, count 8
 	c := newCPU(segs)
 	pa := sym["dry_result"] - loaderVA + loaderPhys
-	if c.r32(pa) != 0x52443748 || c.r32(pa+4) != 1 || c.r32(pa+8) != 0 || c.r32(pa+12) != 8 {
+	if c.r32(pa) != 0x52443748 || c.r32(pa+4) != 2 || c.r32(pa+8) != 0 || c.r32(pa+12) != 8 {
 		t.Errorf("result block starts % x", c.mem[pa:pa+16])
 	}
 }
