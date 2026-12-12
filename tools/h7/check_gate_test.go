@@ -344,6 +344,37 @@ func TestStageChecks(t *testing.T) {
 	}
 }
 
+func TestFoldersPathRules(t *testing.T) {
+	e := &Env{Clock: newFakeClock()}
+	st := &buildStage{Root: "C:/repo", Head: []*flavBuild{{Name: "release", A: &artifacts{}}}}
+	e.stage.Store(st)
+	run := func(deps string) error {
+		st.Head[0].A.Deps = []byte(deps)
+		_, err := checkFolders(context.Background(), e)
+		return err
+	}
+	if err := run("C:/tc/include/stddef.h\n"); err == nil || !strings.Contains(err.Error(), "none of the") {
+		t.Errorf("no src/ entry must be a tool error, got %v", err)
+	}
+	if err := run("src/occ.c\nD:/other/clone/src/dev/x.h\n"); err == nil || !strings.Contains(err.Error(), "absolute path") {
+		t.Errorf("an absolute path with /src/ in it must be a tool error, got %v", err)
+	}
+	if err := run("src/occ.c\nC:/tc/include/stddef.h\n"); err != nil {
+		t.Errorf("a toolchain header outside the checkout is fine: %v", err)
+	}
+}
+
+func TestIsaRefusesAnEmptyAsmScan(t *testing.T) {
+	fb := &flavBuild{Name: "release", A: &artifacts{Elf: []byte("elf")}}
+	tab, _ := parseIsaTable(isaTableTSV)
+	if _, _, err := isaFlavour(context.Background(), tab, fb); err == nil || !strings.Contains(err.Error(), "empty asm scan") {
+		t.Errorf("no asm lines must not pass: %v", err)
+	}
+	if n, hits := tab.scanAsm("", nil, nil); n != 0 || len(hits) != 0 {
+		t.Errorf("nothing decoded: %d %v", n, hits)
+	}
+}
+
 func TestErrorLinesFindsTheErrorUnderTheWarnings(t *testing.T) {
 	msg := "gcc failed: exit status 1\nIn file included from a.c:1:\na.c:3:5: warning: x\n  3 | int y;\na.c:9:1: error: expected expression\nld: undefined reference to `foo'"
 	if got := errorLines(msg, 6); got != "a.c:9:1: error: expected expression | ld: undefined reference to `foo'" {

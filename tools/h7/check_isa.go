@@ -296,6 +296,9 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 	if len(a.Elf) == 0 {
 		return nil, "", fmt.Errorf("the build left no linked C module (cache entry without elf)")
 	}
+	if len(a.Simd) == 0 {
+		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
+	}
 	dir, err := os.MkdirTemp("", "h7-isa-")
 	if err != nil {
 		return nil, "", err
