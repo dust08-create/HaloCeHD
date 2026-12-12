@@ -31,10 +31,11 @@ filesystem = ["fz_mok", "fz_mbegin", "fz_note", "fx_avail", "fx_open", "fx_close
 fx = []
 hal = ["proj_view"]
 stock = []
-build = ["sse_sqrt", "sse_rsqrt", "occ_node_r", "dev_lock", "dev_unlock"]
+build = ["kx_export", "sse_sqrt", "sse_rsqrt", "occ_node_r", "dev_lock", "dev_unlock"]
 ui = ["ui_boot", "ui_inject", "ui_opts_save", "ui_gdi2", "ui_map_pick"]
 tooling = []
 gate = []
+recovery = ["rl_boot", "rl_service"]
 profiling = ["pf_now", "pf_clk", "pf_cull_cyc", "pf_rec_cyc", "rt_tsc", "dev_clock", "dev_frame", "gpu_wait_clock", "pf_k", "pf_to_us", "pf_frame", "pf_window", "pf_clear", "pf_ov_build", "pf_ov_sync", "pf_ov_cycle", "pf_pmc_boot", "pf_tl_pmc",
   "dev_begin", # DEV_SCOPE / DEV_SCOPE_IF macros (pf.h): a static inline, reached only through the macro
   "dev_end", # DEV_SCOPE macros: the cleanup attribute of the scope calls it

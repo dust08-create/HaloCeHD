@@ -192,8 +192,14 @@ static void pf_pmc_prog(u32 e0, u32 e1)           /* EvtSel1 before EvtSel0 (EN 
     pf_wrmsr(0x187u, e1); pf_wrmsr(0x186u, e0);
     pf_pmc.ev0 = e0; pf_pmc.ev1 = e1; pf_pmc.rd0 = pf_rdmsr(0x186u); pf_pmc.rd1 = pf_rdmsr(0x187u);
 }
+#ifdef TELEM
+void rl_boot(void);                         /* src/dev/rl.c (#764): its one kernel_init call site: pf_pmc_boot is only called by the dev-only telem_boot, before install_cold_boot_handler */
+#endif
 void pf_pmc_boot(void)
 {
+#ifdef TELEM
+    rl_boot();
+#endif
     pf_pmc_prog(PMC_SEL_BOOT0, PMC_SEL_BOOT1);
     pf_pmc.own = PMO_BOOT; pf_pmc.ref = ++pf_pmc.gen; pf_pmc_ok = 1;   /* (the counters count from 0 at the first point, as before) */
 }

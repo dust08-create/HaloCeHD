@@ -463,3 +463,64 @@ func TestCmdRmFolderWithoutRHintsAtR(t *testing.T) {
 		t.Fatalf("rm -r: %d %q", code, out)
 	}
 }
+
+// #764 relaunch: the request cells are poked (name, mask, drill, then rl_req last); back means a new
+// boot id AND advancing presents; the LaunchData-carry flags are refused (not-supported); a console refusal
+// (rl_st=2) ends the wait with its reason.
+func TestCmdRelaunch(t *testing.T) {
+	e := newCmdEnv(t)
+	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
+	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
+	e.rebooting("tfake", nil)
+	var order []uint32
+	e.f.onPoke = func(a uint32, d []byte) {
+		order = append(order, a)
+		if a == cell(3) && d[0] == 1 {
+			go e.f.onBoot(e.f, "")
+		}
+	}
+	for _, fl := range [][]string{{"--drill", "7"}, {"--snap"}, {"--snap-gpu"}} {
+		args := append([]string{"relaunch", "t764dev2.xbe"}, fl...)
+		if code, _, errs := e.run(args...); code != 2 || !strings.Contains(errs, "not-supported") || !strings.Contains(errs, "carry") {
+			t.Fatalf("%v must be refused as not-supported: %d %q", fl, code, errs)
+		}
+	}
+	if len(order) != 0 {
+		t.Fatalf("a refused flag sends nothing: %x", order)
+	}
+	code, out, errs := e.run("relaunch", "h720dev/xbx/t764dev2.xbe")
+	if code != 0 || !strings.Contains(out, "relaunched") || !strings.Contains(out, "frames advancing") {
+		t.Fatalf("relaunch: %d %q %q", code, out, errs)
+	}
+	if len(order) != 4 || order[3] != cell(3) {
+		t.Fatalf("rl_req must be poked last: %x", order)
+	}
+	e.f.mu.Lock()
+	name := string(bytes.TrimRight(e.f.mem[cell(0)-fakeBase:cell(0)-fakeBase+48], "\x00"))
+	mask, drill := e.f.mem[cell(1)-fakeBase], e.f.mem[cell(2)-fakeBase]
+	e.f.mu.Unlock()
+	if name != "h720dev\\xbx\\t764dev2.xbe" || mask != 0 || drill != 0 {
+		t.Fatalf("cells: %q mask %#x drill %d", name, mask, drill)
+	}
+	if code, _, errs := e.run("relaunch", strings.Repeat("x", 60)); code == 0 || !strings.Contains(errs, "rl_name holds") {
+		t.Fatalf("a long name must be refused: %d %q", code, errs)
+	}
+	// a hello without advancing presents is not "back"
+	e.rebooting("tfake", func(f *fakeXL) { f.freeze.Store(true) })
+	framesLimit = 3 * time.Second
+	defer func() { framesLimit = 0 }()
+	if code, out, _ := e.run("relaunch"); code == 0 || strings.Contains(out, "relaunched") {
+		t.Fatalf("a boot whose presents do not advance must fail: %d %q", code, out)
+	}
+	e.f.freeze.Store(false)
+	// refused by the console: rl_st=2, rl_err=3, no new boot
+	e.f.onPoke = func(a uint32, d []byte) {
+		if a == cell(3) {
+			e.f.mem[cell(4)-fakeBase] = 2 // (the fake holds its lock in onPoke)
+			e.f.mem[cell(4)-fakeBase+4] = 3
+		}
+	}
+	if code, _, errs := e.run("relaunch"); code == 0 || !strings.Contains(errs, "rl_err=3") {
+		t.Fatalf("refusal: %d %q", code, errs)
+	}
+}

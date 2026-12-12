@@ -127,6 +127,9 @@
   "gate": [
     "tools/h7/*"
   ],
+  "recovery": [
+    "src/dev/rl.c"
+  ],
   "profiling": [
     "src/pf.c",
     "src/pf.h",
