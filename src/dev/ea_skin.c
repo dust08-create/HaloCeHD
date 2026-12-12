@@ -30,7 +30,7 @@ enum { EA_SEEN, EA_NEAR, EA_WRAP, EA_SKIPG, EA_REST, EA_BLEND, EA_AT, EA_BAD, EA
  * expected), NEST a wrap found a gown region open (skipped), SORTN objects moved to the back-to-front tail, DH wrapped parts by distance:
  * < 2, 4, 8, 16, 32, 64, 128, >= 128 world units. ea_st[5] / [6] are read by 45_occ_glue.asm (EA_BLEND / EA_AT): keep the order. */
 _Static_assert(EA_BLEND == 5 && EA_AT == 6, "45_occ_glue.asm ea_blh / ea_ath count into ea_st[5] / [6]");
-u32 ea_skin, ea_near = 300u;
+u32 ea_skin;
 u32 ea_cur;                                   /* occ_scen_part -> part_wrap: this part is wrapped */
 u32 ea_act;                                   /* inside a wrapped 0x70110 (ea_blh / ea_ath act) */
 u32 ea_ovr;                                   /* bit 0 blend / bit 1 alpha test pushed other than the shadow during the wrap */
@@ -38,6 +38,8 @@ u32 ea_st[EA_N];
 static u32 ea_sv;                             /* rs 0x83 at ea_pre */
 #define EA_RS_EDGE  0x83u
 
+#ifdef DETCTR                                      /* (#779) */
+u32 ea_near = 300u;
 /* the object sphere (ctx +0xAC) of a biped's own part: squared distance to the camera, else -1 */
 static float ea_dd(const u32 *ctx)
 {
@@ -53,6 +55,7 @@ static float ea_dd(const u32 *ctx)
 static int ea_far(float dd) { float n = (float)ea_near * 0.01f; return dd >= n * n; }
 
 /* occ_scen_part (part_wrap's capture path, before the GEAA record): 1 = wrap this part; 2 = also skip its GEAA record */
+/* (#779: the two per-part / per-object hooks of the ea_skin experiment are a --det-ctr build's) */
 u32 ea_sel(const u32 *ctx)
 {
     float dd;
@@ -80,6 +83,7 @@ float ea_key(const float *o, float z)
     ea_st[EA_SORTN]++;
     return 1.0e6f - z;
 }
+#endif
 
 /* part_wrap .ea: around Halo's 0x70110 (asm: pushad + occ_xsave). D3D's own setter (shadowed), outside any draw. */
 void ea_pre(void)

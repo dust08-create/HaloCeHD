@@ -28,6 +28,7 @@ type buildArgs struct {
 	playtest, dev   bool // the h720-build switches, accepted as aliases of --flavour
 	ownerTest       bool
 	dbgStats        bool
+	detCtr          bool
 	rate            string
 	opt             string
 	optSet          bool
@@ -57,6 +58,7 @@ type spec struct {
 	srcGiven  bool
 	ownerTest bool
 	dbgStats  bool
+	detCtr    bool
 	rate      string
 }
 
@@ -92,7 +94,7 @@ func resolveRoot(a *buildArgs) (string, *Recipe, error) {
 func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) {
 	lookup := os.LookupEnv
 	tc := newToolchain(r, lookup)
-	ia := infoArgs{flavour: flavour, playtest: a.playtest && !a.all, dev: a.dev && !a.all, ownerTest: a.ownerTest, dbgStats: a.dbgStats}
+	ia := infoArgs{flavour: flavour, playtest: a.playtest && !a.all, dev: a.dev && !a.all, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr}
 	fl, on, err := r.switches(ia)
 	if err != nil {
 		return nil, err
@@ -134,7 +136,7 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		}
 		return ""
 	}
-	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, imageSize: "exact", ownerTest: a.ownerTest, dbgStats: a.dbgStats, rate: a.rate}
+	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, imageSize: "exact", ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, rate: a.rate}
 	sp.defines = r.cDefines(fl, on, env)
 	sp.asm = r.asmDefines(fl, on, env)
 	sp.cave = r.caveSize(fl, opt)
@@ -236,6 +238,25 @@ func (r *Recipe) dbgTag(tag, marker, ownerMarker string) bool {
 	return false
 }
 
+// detTag: the det-ctr marker before an optional owner marker, the flavour suffix and the level suffix (t779cdev, t779codev).
+func (r *Recipe) detTag(tag, marker, ownerMarker string, owner bool) bool {
+	for _, f := range r.tagSuffixes() {
+		for _, l := range r.levelSuffixes() {
+			head, ok := strings.CutSuffix(tag, f+l)
+			if !ok {
+				continue
+			}
+			if owner {
+				head = strings.TrimSuffix(head, ownerMarker)
+			}
+			if h, ok := strings.CutSuffix(head, marker); ok && h != "" && !strings.HasSuffix(h, "-") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // checkTag is the tag and flavour rules of tools/build.py, in its order.
 func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 	dev := fl.Name == "dev"
@@ -254,6 +275,15 @@ func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 			return fmt.Errorf("--owner-test builds need a tag ending in \"%s\" before the flavour suffix (e.g. t215co, t215cop)", owner.TagMarker)
 		}
 	}
+	if on["det-ctr"] {
+		det := r.variant("det-ctr")
+		if !requiresMet(*det, on) {
+			return fmt.Errorf("--det-ctr is a dev-flavour option (--dev): the detail counters of GEAA and the culler (#779)")
+		}
+		if on["dbg-stats"] || !r.detTag(tag, det.TagMarker, owner.TagMarker, on["owner-test"]) {
+			return fmt.Errorf("--det-ctr builds need a tag ending in \"%s\" before the flavour suffix (e.g. t779cdev, t779codev), and cannot be combined with --dbg-stats", det.TagMarker)
+		}
+	}
 	if on["dbg-stats"] {
 		if contains(dbg.Refuses, fl.Name) {
 			return fmt.Errorf("--dbg-stats is not supported on the %s flavour (it has no room in its cave for the debug lines)", fl.Name)
@@ -266,10 +296,13 @@ func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 }
 
 // flavourTag is the tag of one flavour of an --all build: base, the dbg and owner markers, the flavour suffix.
-func (r *Recipe) flavourTag(base string, fl *Flavour, owner, dbg bool) string {
+func (r *Recipe) flavourTag(base string, fl *Flavour, owner, dbg, det bool) string {
 	t := base
 	if dbg {
 		t += r.variant("dbg-stats").TagMarker
+	}
+	if det {
+		t += r.variant("det-ctr").TagMarker
 	}
 	if owner {
 		t += r.variant("owner-test").TagMarker
@@ -675,7 +708,7 @@ func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions
 	return obj{
 		{"tag", sp.tag}, {"commit", opt(g.commit)}, {"describe", opt(g.describe)}, {"dirty", dirty},
 		{"flags", obj{
-			{"playtest", sp.on["playtest"]}, {"dev", f.Name == "dev"}, {"owner_test", sp.ownerTest}, {"dbg_stats", sp.dbgStats},
+			{"playtest", sp.on["playtest"]}, {"dev", f.Name == "dev"}, {"owner_test", sp.ownerTest}, {"dbg_stats", sp.dbgStats}, {"det_ctr", sp.detCtr},
 			{"flavour", f.Name}, {"cave_size", fmt.Sprintf("0x%x", sp.cave)}, {"image_size", sp.imageSize}, {"opt", sp.opt},
 			{"src", sp.src}, {"out", out}, {"force", a.force}, {"allow_dirty", a.dirty},
 		}},

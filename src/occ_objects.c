@@ -123,7 +123,7 @@ void occ_obj_sort(u32 n1)
             z = (o[0x50 / 4] - p[0]) * f[0] + (o[0x54 / 4] - p[1]) * f[1] + (o[0x58 / 4] - p[2]) * f[2];
             if (r > 0.0f && r < 1000.0f) z -= r;
             if (!(z > -1e30f && z < 1e30f)) z = 1e30f;   /* NaN: last */
-#ifdef TELEM
+#ifdef DETCTR
             z = ea_key(o, z);                           /* (ea_skin 1 | 8): far bipeds back to front behind the rest */
 #endif
         }

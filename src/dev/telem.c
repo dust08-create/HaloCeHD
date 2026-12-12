@@ -694,8 +694,10 @@ void cbsp_selftest(u32 n)
 #include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke; #258: the slow-disk simulation (dk_*) */
 #include "xl/xl.c"                      /* #626: the xl link, UDP 7721 (receive hook in XNet's ip_input, own transmit pool) */
 #include "psub.c"                     /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
+#ifdef DETCTR
 #include "i303.c"                       /* #303: interpolation stage rows, written beside the #291 row (s291.c calls it) */
 #include "s291.c"                       /* #291: per-frame inventory of the node-matrix consumers behind the s291_cmd / s291_run pokes */
+#endif                                  /* (#779: the #291 / #303 studies are a --det-ctr build's) */
 void burst_frame(void);                   /* burst.c : frame burst, after every Present */
 void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
@@ -715,7 +717,9 @@ void telem_net_tick(void)
     if (rl_req) rl_service();                     /* #764: quick relaunch / register snapshot request (rl.c; a relaunch does not return) */
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
+#ifdef DETCTR
     s291_frame();                                 /* #291: arm / disarm the 0x7E530 timing patches, close the frame's row */
+#endif
     if (sc_cmd) sc_service();                     /* #286: scall.c, one script-command call asked by the PC */
     if (telem_mbench_va) {
         u32 va = telem_mbench_va & ~31u, n = 73728u;

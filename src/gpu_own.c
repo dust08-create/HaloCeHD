@@ -515,7 +515,7 @@ GO_GR static void gown_scan(u32 region, u32 p, u32 end)
 /* CHECK at every region begin : the render target it found (GO_KEEPRT; a GO_HOLD resume: the paused region's) and no stage bound to a frame buffer the last
  * reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones) */
 GO_GR static void gown_begin_chk(u32 region)
-{ DEV_SCOPE();
+{ DET_SCOPE();   /* (#779: per region begin; the ledger scope is a --det-ctr build's) */
     u32 s, t, d, k, j, cur;
     if (gown_rth[0] == region && gown_rth[3] == gown_ck[GOK_FRAMES]) { gown_rt0[0] = gown_rth[1]; gown_rt0[1] = gown_rth[2]; gown_rth[0] = 0; }
     else { gown_rt0[0] = GC_D(0x40C); gown_rt0[1] = GC_D(0x410); }  /* (an inner region leaves the hold for the resume) */
@@ -532,7 +532,7 @@ GO_GR static void gown_begin_chk(u32 region)
 }
 
 GO_GR static void gown_region_done(u32 region, u32 cls, u32 put0, u32 put1)
-{ DEV_SCOPE();
+{ DET_SCOPE();   /* (#779: per region end) */
     u32 *e = gown_ring[gown_ri++ & 31u];
     e[0] = region | cls << 16; e[1] = put0; e[2] = put1; e[3] = gown_ck[GOK_FRAMES];
     if (cls & GO_HOLD) { gown_rth[0] = region; gown_rth[1] = gown_rt0[0]; gown_rth[2] = gown_rt0[1]; gown_rth[3] = e[3]; }
@@ -564,9 +564,10 @@ GO_GR void gown_frame(void)
 
 /* index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy) */
 GO_GR u32 gown_pbj_race(u32 va, u32 end)
-{ DEV_SCOPE();
+{
     u32 g;
-    if (!gown_chk) return 0;
+    if (!gown_chk) return 0;                  /* (#779: off = one load; the ledger scope only when the CHECK mode runs) */
+    DEV_SCOPE();
     g = *(volatile const u32 *)(GC_D(0x2304) + 0x44u) | 0x80000000u;
     if (g >= (va | 0x80000000u) && g < (end | 0x80000000u)) { gown_ck[GOK_PBJRACE]++; gown_ckf(GOK_PBJRACE, GOR_PBJ, 0, g, va, end); return 1; }
     return 0;

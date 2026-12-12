@@ -239,7 +239,7 @@ SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r)
     p->kind = 1; p->nv = nv; sem_hash(r, &p->hash); sems_mask(p); semh_drop(p); p->state = 1; p->amap = am;
     sem_serial++; sem_dirty = 1; SEM_SK(SK_BUILD);
     if (p->had == 1u) seam_rst[SR_RBLD]++;
-    if (SE_COUNT) { DEV_SCOPE(); seam_kst[SK_EDGES] += keep; seam_kst[SK_NBAT] += p->nn; }
+    if (SE_COUNT) { DET_SCOPE(); seam_kst[SK_EDGES] += keep; seam_kst[SK_NBAT] += p->nn; }
     reason = 1;
 out:
     if (scratch) GS_KFREE(scratch);
@@ -428,7 +428,7 @@ SE_HOT SE_NI u32 sems_select(const struct sem_part *p, const struct se_fr *f, co
         lab[ns] = e->ab; ltg[ns++] = (u8)(k | sil << 3); n++;   /* (staged in edge order, sem_lpack makes the lists) */
     }
     sem_lpack(ns);
-    if (SE_COUNT) { DEV_SCOPE(); seam_kst[SK_TEST] += bs[b + 1u] - bs[b] - nsk; seam_kst[SK_LODS] += nsk; }
+    if (SE_COUNT) { DET_SCOPE(); seam_kst[SK_TEST] += bs[b + 1u] - bs[b] - nsk; seam_kst[SK_LODS] += nsk; }
     return n;
 }
 static u32 sems_stamp;
@@ -465,7 +465,7 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
         }
         nn++;
     }
-    if (SE_COUNT) { DEV_SCOPE(); seam_kst[SK_NODES] += nn; seam_kst[SK_PARTS]++; seam_kst[SK_LODN] += sem_lsil; }
+    if (SE_COUNT) { DET_SCOPE(); seam_kst[SK_NODES] += nn; seam_kst[SK_PARTS]++; seam_kst[SK_LODN] += sem_lsil; }
     S291_MEMO(mats, f->R, p->nmask[0], p->nmask[1]);       /* #291 S0 (A2): the part order's node-block memo hit rate */
     stamp = (++sems_stamp & 0xFFFFFFu) << 8;
     {                                                      /* every face once against its dominant node's camera; + its
@@ -484,16 +484,16 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
     S291_T1(S9_KSET, s9t);                                 /* #291 S0: sems_draw's setup (the node compositions + the face pass) */
     for (b = 0; b < p->nn && n < cap; b++) {
         float rows[12][4]; u32 q = 0, c0, sel;
-        GPU_WAIT(u32 wc0 = gpu_wait_clock());
+        DET_ONLY(u32 wc0 = gpu_wait_clock());
         SEM_PM0(); c0 = SE_COUNT ? dev_clock() : 0; sel = sems_select(p, f, vd, b, stamp, hs);
-        if (SE_COUNT) { u32 c1 = dev_clock(); GPU_WAIT(sems_wcs += gpu_wait_clock() - wc0); DEV_SCOPE(); sems_cys += c1 - c0; SEH(seh_seg(3u, c1 - c0, 0); put0 = SEH_PUT());
-#if !defined(TELEM) && !defined(PLAYTEST)
-            c0 = c1;   /* release retains its original raw-TSC split (no dev scopes) */
+        if (SE_COUNT) { u32 c1 = dev_clock(); DET_ONLY(sems_wcs += gpu_wait_clock() - wc0); DET_SCOPE(); sems_cys += c1 - c0; SEH(seh_seg(3u, c1 - c0, 0); put0 = SEH_PUT());
+#ifndef DETCTR
+            c0 = c1;   /* release retains its original raw-TSC split (no dev scopes; a normal dev build too, #779) */
 #endif
         }
         SEM_PM1(10u);   /* (the selection's / the draws' cycles) */
         if (!sel) continue;
-#if defined(TELEM) || defined(PLAYTEST)
+#ifdef DETCTR
         GPU_WAIT(wc0 = gpu_wait_clock());
         c0 = SE_COUNT ? dev_clock() : 0;
 #endif
@@ -506,7 +506,7 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
         }
         se_c(SE_HW_SN, &rows[0][0], 3u * q); se_lvsrows += 3u * q; se_rows_n += 3u * q;
         se_lvs = 1; n += se_lines(f, cap - n); se_lvs = 0;   /* (the stream is set once per record by sem_draw) */
-        if (SE_COUNT) { c0 = dev_clock() - c0; GPU_WAIT(sems_wcd += gpu_wait_clock() - wc0); DEV_SCOPE(); sems_cyd += c0; SEH(seh_seg(4u, c0, put0)); }
+        if (SE_COUNT) { c0 = dev_clock() - c0; DET_ONLY(sems_wcd += gpu_wait_clock() - wc0); DET_SCOPE(); sems_cyd += c0; SEH(seh_seg(4u, c0, put0)); }
         SEM_SK(SK_BATCH);
     }
     return n;

@@ -42,3 +42,6 @@ re/ep/local/
 # Local Go builds at the repo root (#663)
 /xbx.exe
 /*.exe
+
+# built tools (go build -o tools/xbx/xbx.exe ./tools/xbx)
+tools/xbx/*.exe

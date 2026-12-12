@@ -72,7 +72,7 @@ struct { u32 n, nodes, full, jump; } ip_st;   /* last render: objects blended, n
  * the table), TB datum null / not blendable, TS ip_was_seen, TN ip_nodes, TR record + node copy; ip_begin: BP alpha and prologue, BC ip_cams, BS loop
  * set-up, per slot BK no record, BN ip_nodes, BX the #291 counting block, BH per-frame node hashes, BM centre jump test + node compare, BJ per-node jump
  * test, BB save + blend + follow + blend hash; ip_end per saved object: EC handle check, EH rewrite hash, ER restore copies. */
-#ifdef TELEM
+#ifdef DETCTR
 enum { I3_TE, I3_TB, I3_TS, I3_TN, I3_TR, I3_BP, I3_BC, I3_BS, I3_BK, I3_BN, I3_BX, I3_BH, I3_BM, I3_BJ, I3_BB, I3_EC, I3_EH, I3_ER, I3_N };
 enum { I3X_HASHN, I3X_BLENDN, I3X_NODEN, I3X_SEENN, I3X_TCHK, I3X_TBAD, I3X_HDR, I3X_N };   /* nodes hashed / blended / copied by ip_tick, objects ip_was_seen looked at, header type checked / != datum +0x64 */
 u32 i3_en = 1, i3_chk, i3_ab;                                               /* PC pokes: laps on (0 = scopes only, no lap cost) / verify the header type byte against the datum / A/B: ip_hdr_on flips every render, the row carries its state */
@@ -87,12 +87,21 @@ static __attribute__((noinline)) void i3_lap(u32 c)
     i3_n[c]++; i3_c[c] += t - i3_t; i3_m0[c] += a - i3_p0; i3_m1[c] += b - i3_p1;
     i3_mark();
 }
+#ifndef DETCTR                                /* (#779: the per-slot tests of the #303 laps are a --det-ctr build's) */
+#define I3_T0()      do { } while (0)
+#define I3_LAP(c)    do { } while (0)
+#define I3_XADD(i, v) do { } while (0)
+#define I3_TYPECHK(h) do { } while (0)
+#define I3_AB()      do { } while (0)
+#define I3_HDRMARK() do { } while (0)
+#else
 #define I3_T0()      do { if (s291_on && i3_en) i3_mark(); } while (0)
 #define I3_LAP(c)    do { if (s291_on && i3_en) i3_lap(c); } while (0)
 #define I3_XADD(i, v) do { if (s291_on && i3_en) i3_x[i] += (v); } while (0)
 #define I3_AB()      do { if (s291_on && i3_ab) ip_hdr_on ^= 1u; } while (0)
 #define I3_HDRMARK() do { if (s291_on) i3_x[I3X_HDR] += ip_hdr_on; } while (0)
 #define I3_TYPECHK(h) do { if (s291_on && i3_chk) { const u8 *d_ = *(const u8 * const *)((h) + 8); if (d_) { i3_x[I3X_TCHK]++; if (d_[0x64] != (h)[3]) i3_x[I3X_TBAD]++; } } } while (0)
+#endif
 #else
 #define I3_T0()      do { } while (0)
 #define I3_LAP(c)    do { } while (0)
@@ -436,7 +445,7 @@ void ip_begin(void)
     ip_unseen = 0;
     a = ip_compute_alpha();
     ip_alpha = a; ip_alpha1000 = (u32)(a * 1000.0f);
-#ifdef TELEM
+#ifdef DETCTR
     s291_x[S9X_IPALPHA] = ip_alpha1000;                   /* #291 S0 */
 #endif
     I3_LAP(I3_BP);
@@ -466,7 +475,7 @@ void ip_begin(void)
         nd = ip_nodes(o, &n);
         I3_LAP(I3_BN);
         if (!nd || n != e->nodes) continue;
-#ifdef TELEM
+#ifdef DETCTR
         if (s291_on) {                                    /* #291 S0 (A3): objects the render looks at; no graph; 0x8DDF0 did not run for them since the last render */
             s291_x[S9X_IPVIS]++; s291_x[S9X_IPNODES] += n;
             if (*(const u32 *)(o + 0x7C) == 0xFFFFFFFFu) s291_x[S9X_IPNG]++;
@@ -497,7 +506,7 @@ void ip_begin(void)
         /* changed at all? (static objects: nothing to do) */
         pn = ip_pool + e->off;
         for (k = 0; k < m; k++) if (pn[k] != nd[k]) break;
-#ifdef TELEM
+#ifdef DETCTR
         if (s291_on) { s291_x[S9X_IPCMP]++; if (!s291_mod[i & 2047u] && !(k == m && dx == 0.0f && dy == 0.0f && dz == 0.0f)) s291_x[S9X_IPBAD]++; }   /* #291: predicted static but the compare found a change */
 #endif
         I3_LAP(I3_BM);

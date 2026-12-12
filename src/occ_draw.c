@@ -39,7 +39,7 @@ static __attribute__((noinline)) const float *vproj_miss(const u8 *vb, u32 strid
     }
     o[3] = o[4]; o[4] = o[5]; o[5] = o[6];                 /* -> [3] vz [4] vx [5] vy */
     vc_stamp[k] = vc_cur; vc_i[k] = ix;
-#ifdef TELEM
+#ifdef DETCTR
     DEV_WORK(ocs[ocs_ph * 2]++);
 #endif
 
@@ -48,7 +48,7 @@ static __attribute__((noinline)) const float *vproj_miss(const u8 *vb, u32 strid
 static inline __attribute__((always_inline)) const float *vproj(const u8 *vb, u32 stride, u16 ix)
 {
     u32 k = ix & (VC_N - 1);
-#ifdef TELEM
+#ifdef DETCTR
     DEV_WORK(ocs[ocs_ph * 2 + 1]++);
 #endif
     if (vc_stamp[k] != vc_cur || vc_i[k] != ix) return vproj_miss(vb, stride, ix, k);
@@ -91,7 +91,6 @@ static const u8 *d_osk;
 u32 occ_pf = 1;                           /* bit 0: vertex prefetch (HW: within noise; depth-row prefetch and a cached
                                            * vertex position copy were tried in governor no gain - the cost is compute) */
 #define OCC_PFD 2
-u32 occ_bsp_cyc;                              /* governor study (cumulative TSC): all of occ_draw mode 0 (the raster inside it is pf_cyc[PQ_CULL_RAS]) */
 void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 {
     CV_SCOPE(mode == 0u || mode == 2u ? CV_BSP : CV_ENVD);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -106,7 +105,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
     if (ntri > 20000) ntri = 20000;
     occ_tiny_min = occ_tiny_bsp;
     vc_cur++;                                         /* shared vertices once */
-#ifdef TELEM
+#ifdef DETCTR
     DEV_WORK(ocs_ph = mode == 0 ? 0u : 1u);
 #endif
     rtype = 1;
@@ -124,7 +123,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
             if (mode != 0 && s0[3] < 0.0f && s1[3] < 0.0f && s2[3] < 0.0f) { hid++; occ_st.frust++; }   /* behind */
             if (mode == 0) {                                               /* occluder clipped */
                 float a[3] = { s0[4], s0[5], s0[3] }, b[3] = { s1[4], s1[5], s1[3] }, c[3] = { s2[4], s2[5], s2[3] };
-#ifdef TELEM
+#ifdef DETCTR
                 u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster_clip(a, b, c); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
 #else
                 rt_wind = 1; raster_clip(a, b, c); rt_wind = 0;   /* (governor no TSC pair per triangle in release) */
@@ -133,7 +132,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
             continue;
         }
         if (mode == 0) {
-#ifdef TELEM
+#ifdef DETCTR
             u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster(s0, s1, s2); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
 #else
             rt_wind = 1; raster(s0, s1, s2); rt_wind = 0;
@@ -147,7 +146,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
     if (mode == 0) {
         u32 dt = PF_CLOSE(CULL, t0);
         occ_st.rdraws++; occ_st.rtris += ntri;
-        occ_st.c_bsp += dt; occ_bsp_cyc += dt;
+        occ_st.c_bsp += dt;
     } else {
         occ_st.pdraws++; occ_st.ptris += ntri; occ_st.ptocc += hid;
         if (hid == ntri) occ_st.pdocc++;

@@ -210,7 +210,7 @@ PF_CO void sem_pf(const struct se_fr *world)
     }
     sem_pfwarm();
 }
-#ifdef TELEM
+#ifdef DETCTR
 /* a record's part (sem_record, after sem_find): arrivals, and the no-data runs of the arrivals that had no data */
 SE_NI void sem_pfnv(struct sem_part *p, u32 ok)
 {

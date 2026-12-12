@@ -154,7 +154,7 @@ void occ_scen_part(const u32 *ctx, const u8 *part, const u8 *shader)
     const u8 *vd;
     short st;
     u8 fl;
-#ifdef TELEM
+#ifdef DETCTR
     if (ea_sel(ctx) != 2u)                          /* (ea_skin.c; sets ea_cur for part_wrap): 2 = a wrapped far biped part, no GEAA record */
 #endif
     if (g_seam_on) seam_rec_part(ctx, part, shader); /* before scenery-only / sphere / culler filters */
@@ -262,9 +262,7 @@ void occ_scen_raster(void)
     u32 t0 = PF_R0(CULL), i, k, order[SC_N], m = 0, budget = SC_BUDGET, ts_save;
     float key[SC_N];
     T0D_EV(3);
-#ifdef TELEM
-    DEV_WORK(t0d_scn = 0);
-#endif
+    DET_WORK(t0d_scn = 0);
     if (!occ_valid) return;
     if (!occ_sctri) { occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
     for (i = 0; i < SC_N; i++) {
@@ -296,9 +294,7 @@ void occ_scen_raster(void)
         if (e->ntri > budget) break;
         budget -= e->ntri;
         occ_st.sc_obj++; occ_st.sc_tris += e->ntri;
-#ifdef TELEM
-        DEV_WORK(t0d_sco[t0d_scn++] = (u8)order[k]);             /* this window's scenery occluders (k < SC_N) */
-#endif
+        DET_WORK(t0d_sco[t0d_scn++] = (u8)order[k]);             /* this window's scenery occluders (k < SC_N) */
         for (i = 0; i < e->nv; i++, wv += 3, sv += 6) {    /* every vertex once: view xyz, screen xyz */
             v4f x = { wv[0], wv[0], wv[0], wv[0] }, y = { wv[1], wv[1], wv[1], wv[1] }, z = { wv[2], wv[2], wv[2], wv[2] };
             v4f v = pv_c0 * x + pv_c1 * y + pv_c2 * z + pv_t;   /* SSE */

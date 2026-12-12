@@ -138,3 +138,6 @@ Follow-up candidates (no fixes in #315; the owner's D-proc-108 lifts only when t
 5. sem_record (1.1 ms): branchy table lookup; a flat open-addressed key would cut the 22 mispredicts per 1k.
 6. Skinned exact + projection (1.1 - 1.3 ms combined): batch four vertices per SSE op (sems_projx is per vertex).
 7. CV_OUT / decal / occ_part / scenery record (~1.8 ms, memory bound by rule): prefetch the next record (P3 has no hardware prefetch) before the hash probe.
+
+## Detail counters (#779, D-arch-259)
+The counters `ocs[]` (vproj hits and misses, tri_hidden calls, frustum / tile / exact outcomes, rows and texels of tri_exact, chunk classes), the sub-timers `CULL_TRI` and `CULL_RAS`, the T0d upside hooks (`T0D_EV`, `T0D_UPON`, chunk and test records) and the cv0 `CV_SCOPE` cost split exist only in a dev build made with `--det-ctr` (docs/modules/profiling.md, Detail counters). Caveat 1 of the #315 table above (the telem dev ledger inside the regions) describes the dev build of that time; a normal dev build no longer has any of it. Hardware numbers of the culler in a normal dev build are comparable to release; a `--det-ctr` build is for finding hot loops only.

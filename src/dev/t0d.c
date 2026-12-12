@@ -178,7 +178,9 @@ static u32 t0d_nat(u32 dt, u32 db) { return (s32)(dt - db) > 0 ? dt - db : 0; } 
 static void t0d_hist(u32 *h, u32 us) { u32 b = us / T0D_BIN; h[b > 15u ? 15u : b]++; }
 #define t0d_wait() (tl_src.wait_all ? *tl_src.wait_all : 0u)   /* g_wait_all (TSC): limiter / mod waits (a macro: as a function its bytes equalled gpu_wait_clock's, #752 dupbin) */
 static void t0d_sdhist(u32 *h, s32 d) { s32 b = (d + 1024) / 64; if (d < -1024) b = 0; h[b < 0 ? 0 : b > 31 ? 31 : b]++; }
+#ifdef DETCTR                                    /* (#779: the M4 upside hooks exist only in a --det-ctr build) */
 static u32 t0d_cut(u32 cyc, u32 n) { u32 o = f_ovh == 0xFFFFFFFFu ? 0 : f_ovh * n; return cyc > o ? cyc - o : 0; }
+#endif
 
 static void t0d_oc(void);
 static void t0d_ev(u32 id)
@@ -450,7 +452,8 @@ void t0d_pt_obj(u32 pm, u32 gcal, u32 burn)
     if (t0d_on & 16u) t0d_xform(s, k);
 }
 
-/* ---- upside (M4): called from occ_level.c / occ_tests.c / occ_objects.c / occ_scenery.c while bit 3 is on ---- */
+/* ---- upside (M4): called from occ_level.c / occ_tests.c / occ_objects.c / occ_scenery.c while bit 3 is on (--det-ctr builds only) ---- */
+#ifdef DETCTR
 void t0d_chunk(u32 ccls, u32 nvis, u32 ntest, u32 cyc, u32 ntri, u32 nfrust)
 { DEV_SCOPE();   /* cyc: tri_hidden + classification TSC (one rdtsc pair each, overhead subtracted); nfrust: of the tests, frustum
      * rejects (behind / off screen: Halo's own culling territory, no query gain) */
@@ -471,6 +474,7 @@ void t0d_test(u32 kind, u32 t0, u32 f0, u32 hidden)
     if (occ_st.frust != f0) { s[2]++; u_cyc[9 + kind] += d; }   /* frustum: reported apart, not in the hidden us */
     else u_cyc[2 + 2u * kind] += d;
 }
+#endif
 
 /* ---- CPU-transform cost (B5 option 2): this window's occluder set to XYZRHW with the §4.2 depth encoding ---- */
 static inline void t0d_xf1(const float *w, u32 *wp)

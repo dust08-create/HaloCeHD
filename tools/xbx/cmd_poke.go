@@ -81,6 +81,16 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 					}
 					reqs = append(reqs, r)
 				}
+				if sym != nil {
+					if t, terr := s.Symbols(); terr == nil {
+						for i, p := range pos {
+							name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
+							if why := detBitRefusal(name, reqs[i].Data, t); why != "" {
+								return c.Refuse("det-ctr-needed", why, nil)
+							}
+						}
+					}
+				}
 				exit := ExitOK
 				var b strings.Builder
 				var out []map[string]any

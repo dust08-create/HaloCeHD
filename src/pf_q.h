@@ -1,7 +1,7 @@
 /* pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
  *   X(id, tier, kind, parent, lever)
  *   id      the name a site passes to a PF_ macro (PF_SPAN(CULL)); the enumerator is PQ_<id>, its tier PQT_<id>, kind PQK_<id>, parent PQP_<id>, lever PQL_<id>
- *   tier    REL (every flavour) | PLAY (playtest and up) | DEV (the dev flavour); measured when the build level is at or above it
+ *   tier    REL (every flavour) | PLAY (playtest and up) | DEV (the dev flavour) | DET (a dev build made with --det-ctr only: sub-timers inside the hot loops, #779); measured when the build level is at or above it
  *   kind    SPAN (cycles of a code span) | COUNT (events only) | GAUGE (a level read, not a time) | PMC (a P6 counter pair) | IDX (an indexed family that keeps its
  *           own enum until its slice: the #315 regions, the #291 scopes, CV_*, I3_*, GPU phases)
  *   parent  the quantity this one is a part of (its time is inside the parent's), or NONE
@@ -66,8 +66,8 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     /* culler (S2, #339): the one CPU value behind the old occ_st.cyc_r + cyc_t, gov_meter[0], fa CULL, cv0 V_MTR, t0d M_MTR / M_GOV and the stats MTR line.
      * CULL = the culler's spans (PF_T0 / PF_T1 / PF_ADD, release) + CULL_RECT scaled by its sampling (pf_cull_cyc); the rows below it are inside it */ \
     X(CULL_RECT, REL,  SPAN,  CULL,      OPATH)  /* obj_rect0: a sampled LEAF (1 call in 8, exact counts; pf_cyc covers the timed calls, the reader scales) */ \
-    X(CULL_TRI,  DEV,  SPAN,  CULL,      NONE)   /* tri_hidden: the level triangles' test */ \
-    X(CULL_RAS,  DEV,  SPAN,  CULL,      NONE)   /* the raster of the BSP occluder draw (ex occ_rast_cyc) */ \
+    X(CULL_TRI,  DET,  SPAN,  CULL,      NONE)   /* tri_hidden: the level triangles' test (DET: only a --det-ctr build; two stamps per triangle) */ \
+    X(CULL_RAS,  DET,  SPAN,  CULL,      NONE)   /* the raster of the BSP occluder draw (ex occ_rast_cyc) */ \
     X(CULL_HYB,  DEV,  SPAN,  CULL,      NONE)   /* the hybrid GPU path: submit + readback CPU (occ_hyb.c); a sibling of the spans, NOT inside a CULL span (hyb_e / hyb_collect run outside them) */ \
     X(GEAA_CTR,  REL,  SPAN,  GEAA_REC,  NONE)   /* GEAA (#341 S3): the frame-contrast read (sc_poll), booked exactly (once per frame), inside REC. The one SEAM value = the hook (thunk, net of waits) + REC */ \
     /* the stats PAGE quantities (S5b, #350 of #342; D-arch-112: timings and event counts only). Per-frame rows (PACE_WAIT, OVL_CPU: the asm hooks add CYCLES to pf_cyc, TEAR: events to pf_cnt)
@@ -134,6 +134,11 @@ enum { PF_C0 = __COUNTER__ };
 #define PFA_DEV   (__COUNTER__ - PF_C0)
 #else
 #define PFA_DEV   0
+#endif
+#if PF_LEVEL >= PFT_DET
+#define PFA_DET   (__COUNTER__ - PF_C0)
+#else
+#define PFA_DET   0
 #endif
 #define PF_QE_(id, tier, kind, parent, lever) PQ_##id = PFA_##tier,
 #define PF_QT_(id, tier, kind, parent, lever) PQT_##id = PFT_##tier,

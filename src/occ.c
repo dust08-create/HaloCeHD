@@ -126,8 +126,8 @@ static float tx0, ty1, sxk, syk;   /* tangent origin and pixels per tangent unit
 void *memset(void *d, int c, u32 n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
 void *memcpy(void *d, const void *s, u32 n) { u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; return d; }
 
-#ifdef TELEM
-/* governor culler study (TELEM, cumulative): [0/1] raster-pass vproj misses / calls, [2/3] cull-pass misses / calls,
+#ifdef DETCTR
+/* governor culler study (--det-ctr builds only, #779; cumulative): [0/1] raster-pass vproj misses / calls, [2/3] cull-pass misses / calls,
  * [4] tri_hidden calls, [5] near / frustum, [6] hidden by tiles, [7] exact hidden, [8] exact visible, [9] cyc tri_exact,
  * [10] cyc tri_hidden, [11] raster calls, [12] raster set up (past back face / tiny), [13] chunk classes, [14] cyc chunk
  * classes, [15] rows rasterized */
@@ -142,8 +142,13 @@ extern u32 t0d_on;
 static void t0d_ev(u32 id);
 void t0d_test(u32 kind, u32 t0, u32 f0, u32 hidden);
 void t0d_chunk(u32 ccls, u32 nvis, u32 ntest, u32 cyc, u32 ntri, u32 nfrust);
+#ifdef DETCTR                           /* (#779, D-arch-259: the C hooks inside the culler exist only in a --det-ctr build; a normal dev build clamps t0d_on / cv0_on to 0 each frame) */
 #define T0D_EV(id) do { if (t0d_on & 1u) t0d_ev(id); } while (0)
 #define T0D_UPON (t0d_on & 8u)
+#else
+#define T0D_EV(id) ((void)0)
+#define T0D_UPON 0u
+#endif
 extern u8 t0d_ra[], t0d_sco[];                  /* per range: alpha-tested (not an occluder); scenery occluders rasterized */
 extern u32 t0d_scn;
 /* (culler v2 V0, src/dev/cv0.c): exclusive-time cost split, only while the PC poke cv0_on != 0. Categories (cv0_st V_CAT
@@ -154,7 +159,11 @@ extern u32 cv0_on;
 u32 cv_enter(u32 c);
 void cv_leave(u32 *p);
 static inline void cv_leave_i(u32 *p) { if (*p != 0xFFu) cv_leave(p); }   /* (off: one compare) */
+#ifdef DETCTR
 #define CV_SCOPE(c) u32 cv_p_ __attribute__((cleanup(cv_leave_i))) = cv0_on ? cv_enter(c) : 0xFFu
+#else
+#define CV_SCOPE(c)
+#endif
 #else
 #define T0D_EV(id) ((void)0)
 #define CV_SCOPE(c)
@@ -281,6 +290,10 @@ void occ_publish(void)
 {
     extern u32 occ_pdbg_n;
 #ifdef TELEM
+#ifndef DETCTR
+    t0d_on &= ~0x19u;            /* #779: the bits that need the hooks inside the culler (1 events, 8 M4 upside, 16 transform cost) and cv0_on bit 1 (cost split) work only in a --det-ctr build: */
+    cv0_on &= ~1u;               /* they read back 0 here, and xbx poke names the build to use */
+#endif
     { t0d_frame(); }             /* T0d end of frame (nothing while t0d_on = 0) */
     { cv0_frame(); }             /* culler v2 V0 end of frame (nothing while cv0_on = 0) */
 #endif

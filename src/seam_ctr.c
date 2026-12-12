@@ -130,7 +130,11 @@ SE_NI void sc_pad(void)
     for (i = 0; i < 15u && n[i]; i++) seam_ctr_lbl[i] = n[i];
     seam_ctr_lbl[i] = 0;
 }
+#ifdef DETCTR
 #define SC_T(x)       DEV_WORK(x)
+#else
+#define SC_T(x)       do { } while (0)
+#endif
 #else
 #define SC_CTR        SC_DEFAULT
 #define sc_gmode()    5u

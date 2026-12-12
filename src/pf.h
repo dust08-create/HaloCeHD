@@ -14,7 +14,13 @@
 #define PFT_REL   0
 #define PFT_PLAY  1
 #define PFT_DEV   2
-#if defined(TELEM)
+#define PFT_DET   3                 /* the detail-counter build (h7 build --det-ctr, #779, D-arch-259): the sub-timers inside the hot loops; a normal dev build has none of them */
+#if defined(DETCTR) && !defined(TELEM)
+#error "DETCTR (h7 build --det-ctr) is a dev-flavour switch"
+#endif
+#if defined(DETCTR)
+#define PF_LEVEL PFT_DET
+#elif defined(TELEM)
 #define PF_LEVEL PFT_DEV
 #elif defined(PLAYTEST)
 #define PF_LEVEL PFT_PLAY
@@ -209,12 +215,14 @@ DEV_GR void dev_end(struct dev_scope *s)
 }
 /* A section's wall clock without dev CPU (including nested memory accounting).
  * GPU waits and cpu_slow burns remain in the section that incurred them. */
+#ifdef DETCTR
 DEV_GR u32 dev_clock(void)
 {
     u32 f = dev_lock(), t = rdtsc32() - dev_total;
     dev_unlock(f);
     return t;
 }
+#endif
 /* Independently sampled at the governor's frame boundary (cumulative wrap is
  * intentional). The burn points already subtract the booked waits. */
 DEV_GR u32 dev_frame(void)
@@ -238,6 +246,23 @@ static inline __attribute__((always_inline)) void dev_cond_end(struct dev_cond_s
 #define DEV_SCOPE_IF(c)
 #define DEV_SCOPE()
 #define DEV_WORK(x) do { x; } while (0)
+#endif
+/* The detail counters (#779, D-arch-259): the ledger scopes and counters inside the GEAA and culler hot paths exist ONLY in a dev build made with
+ * `h7 build --flavour dev --det-ctr` (DETCTR; a one-off measurement build that looks for hot loops). A normal dev or playtest build has none: the code there is what
+ * release has (a release counter that stays, e.g. SE_COUNT = se_vis, is a plain increment with no scope).
+ *   DET_SCOPE()  a dev ledger scope around the statements that follow in the block (they also exist in release); empty without DETCTR
+ *   DET_WORK(x)  statements that exist only in a detail build; nothing without DETCTR
+ *   DET_ONLY(x)  the same for a declaration or a list of tokens (no do-while) */
+#ifdef DETCTR
+#define DET_SCOPE() DEV_SCOPE()
+#define DET_WORK(x) DEV_WORK(x)
+#define DET_ONLY(x) x
+#else
+#define DET_SCOPE()
+#define DET_WORK(x) do { } while (0)
+#define DET_ONLY(x)
+#undef dev_clock                       /* (no scopes inside the measured code: the plain clock, as release) */
+#define dev_clock rdtsc32
 #endif
 
 /* REGION CLOCK. rt_tsc = the TSC read of a metered region's start / end (culler, SEAM, governor scope; asm:
@@ -266,7 +291,7 @@ static inline __attribute__((always_inline)) u32 rt_tsc(void) { return pf_clk();
  * S291_SCOPE(id) (a cleanup scope: raw rdtsc at entry and exit = NATIVE time, no slow-down region point, so a hot site (a vertex projection)
  * is not perturbed; the job multiplies by g_slow_pm / 1000 for the stock-CPU estimate, as the culler V0 split does), S291_X(i) a plain count.
  * Off (s291_on 0) a scope costs one load and a branch. */
-#ifdef TELEM
+#ifdef DETCTR
 enum { S9_NMPRE, S9_NMC, S9_NMPOST, S9_IPT, S9_IPB, S9_IPE, S9_CVP, S9_CVSQ, S9_KSET, S9_PROJ, S9_FACEX, S9_S7E, S9_CAL, S9_N };
 enum { S9X_NOGRAPH, S9X_NMSKIP, S9X_IPVIS, S9X_IPNODES, S9X_IPNG, S9X_IPST, S9X_IPSTN, S9X_IPCMP, S9X_IPBAD, S9X_IPALPHA,
        S9X_SDCALL, S9X_SDSAME, S9X_SDNODES, S9X_SDHITL, S9X_SDHITF, S9X_FACEX, S9X_CVSQN,
@@ -279,11 +304,19 @@ static inline __attribute__((always_inline)) void s291_leave(struct s291_sc *s)
 {
     if (s->t) { u32 d = rdtsc32() - s->t; s291_n[s->id]++; s291_c[s->id] += d; }
 }
+#ifdef DETCTR
 #define S291_SCOPE(id) struct s291_sc s291_s_ __attribute__((cleanup(s291_leave))) = { s291_on ? (rdtsc32() | 1u) : 0u, (id) }
 #define S291_X(i) do { if (s291_on) s291_x[i]++; } while (0)
 #define S291_XADD(i, v) do { if (s291_on) s291_x[i] += (v); } while (0)
 #define S291_T0() (s291_on ? (rdtsc32() | 1u) : 0u)
 #define S291_T1(id, t0) do { if (t0) { s291_n[id]++; s291_c[id] += rdtsc32() - (t0); } } while (0)
+#else                                       /* (#779: the #291 scopes inside the hot paths are a --det-ctr build's) */
+#define S291_SCOPE(id)
+#define S291_X(i) do { } while (0)
+#define S291_XADD(i, v) do { } while (0)
+#define S291_T0() 0u
+#define S291_T1(id, t0) do { (void)(t0); } while (0)
+#endif
 /* sems_draw's composed node memo (A2): key = node block + window (the 16 floats of the clip matrix), one 16 B entry per key and frame, 32 keys,
  * the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had. */
 static inline u32 s291_pc(u32 v) { v = v - ((v >> 1) & 0x55555555u); v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u); return (((v + (v >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24; }
@@ -308,7 +341,11 @@ static inline __attribute__((noinline)) void s291_memo(u32 blk, const float *r, 
     if (i == s291_mlast) s291_x[S9X_SDHITL] += hit;
     e->m0 |= m0; e->m1 |= m1; s291_mlast = i;
 }
+#ifdef DETCTR
 #define S291_MEMO(blk, r, m0, m1) do { if (s291_on) s291_memo((u32)(blk), (const float *)(r), (m0), (m1)); } while (0)
+#else
+#define S291_MEMO(blk, r, m0, m1) do { } while (0)
+#endif
 #else
 #define S291_SCOPE(id)
 #define S291_X(i) do { } while (0)
