@@ -48,6 +48,7 @@ type fakeXL struct {
 	mapName  string   // the map name of the status reply ("" = b30)
 	extraOps []string // op names after the base ones (the frame queue)
 
+	midRename  func(target string) bool         // true: cut between the two renames of the collision path
 	oldGuard   bool                             // the console predates #793: a rename onto default.xbe is protected
 	kernel     []byte                           // the bytes a peek of 0x80010000 answers (nil: unreadable)
 	renameFail map[string]uint32                // lower-case rename target -> the job status the console fails it with
@@ -563,6 +564,19 @@ func (f *fakeXL) runSmall(j *fakeJob, a0, a1 uint32, names []string) {
 				}
 			}
 			fail(st)
+			return
+		}
+		if old, had := f.files[names[1]]; had { // the kernel refuses to replace: xw_rename_over takes the collision path
+			delete(f.files, names[1]+".old") // a stale <dst>.old goes first
+			f.files[names[1]+".old"] = old   // the old file -> <dst>.old
+			delete(f.files, names[1])
+			if f.midRename != nil && f.midRename(names[1]) { // power or link cut between the two renames: dst is missing, the new file is still at its own name
+				fail(0x48)
+				return
+			}
+			f.files[names[1]] = d // the new file -> dst
+			delete(f.files, names[0])
+			delete(f.files, names[1]+".old") // done: the old copy goes
 			return
 		}
 		f.files[names[1]] = d

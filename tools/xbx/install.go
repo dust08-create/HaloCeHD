@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // xbx install (#793, D-proc-241): put a build in as the console's default.xbe, and put the old one back.
@@ -27,6 +28,7 @@ const (
 	instOld     = "default.xbe.old" // what the console's rename-over leaves when it is cut in the middle (xw.c xw_rename_over)
 	instNew     = devRoot + "/boot/default.new"
 	instBak     = devRoot + "/boot/default.bak"
+	instBak2    = devRoot + "/boot/default.bak2" // the backup before the last one: default.bak moves here when the next install replaces it
 	instRst     = devRoot + "/boot/default.rst"
 	instStock   = "default.xbe_orig"
 	kernelProbe = 0x80010000 // the first bytes of the kernel image: 4d5a7800 is ours (it refuses disk writes for now), 4d5a9000 the others
@@ -35,7 +37,7 @@ const (
 // instKept says whether a file under h720dev/boot is one install keeps across the sweep's rotation and its floor drops.
 func instKept(path string) bool {
 	switch strings.ToLower(normRemote(path)) {
-	case instNew, instBak, instRst:
+	case instNew, instBak, instBak2, instRst:
 		return true
 	}
 	return false
@@ -258,7 +260,7 @@ func (s *Session) swapIn(staged string, want fileInfo, res *InstallResult) *inst
 }
 
 // Install runs the install. Every step is safe to run again after any stop: it starts by looking at what the disk holds.
-func (s *Session) Install(img *instImage, onStep func(string)) (*InstallResult, *instError) {
+func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*InstallResult, *instError) {
 	res := &InstallResult{CRC: crcKey(img.CRC), Size: img.Size}
 	note := func(f string, a ...any) {
 		if onStep != nil {
@@ -267,6 +269,14 @@ func (s *Session) Install(img *instImage, onStep func(string)) (*InstallResult, 
 	}
 	if s.ourKernel() {
 		return nil, refuseInst("own-kernel", "the console runs our own kernel, which refuses disk writes for now: nothing can be installed (use the Cerbios boot)")
+	}
+	if !unproven {
+		if e := s.provenRunning(img); e != nil {
+			return nil, e
+		}
+		res.say("proof", "the console runs build %q and draws frames", s.Hello.Tag)
+	} else {
+		res.say("proof", "--unproven: the console runs %q, not %q: the build has never been started here", s.Hello.Tag, img.Tag)
 	}
 	// a put an interrupted run left on the console is finished first (one job at a time)
 	if r, err := s.ResumeHeld(); err != nil {
@@ -322,8 +332,11 @@ func (s *Session) Install(img *instImage, onStep func(string)) (*InstallResult, 
 			res.Backup = "kept"
 			res.say("backup", "default.xbe is the stock game and default.bak holds another build (crc %08x): the backup is KEPT, not overwritten by the stock file (default.xbe_orig is the stock copy)", bak.CRC)
 		default:
-			if bak.OK {
-				res.say("backup", "the old backup (crc %08x) is replaced", bak.CRC)
+			if bak.OK { // two slots: the backup before this one keeps the build before it (two bad installs in a row still leave the last good one)
+				if err := s.Rename(instBak, instBak2, s.Soon()); err != nil {
+					return nil, instMapErr(err, "moving default.bak to default.bak2")
+				}
+				res.say("backup", "the old backup (crc %08x) moved to default.bak2", bak.CRC)
 			}
 			crc, size, err := s.Copy(instTarget, instBak, s.Soon())
 			if err != nil {
@@ -348,7 +361,7 @@ func (s *Session) Install(img *instImage, onStep func(string)) (*InstallResult, 
 }
 
 // Restore puts the backup (or, with stock, the console's default.xbe_orig) back as default.xbe through the staging name default.rst.
-func (s *Session) Restore(stock bool, onStep func(string)) (*InstallResult, *instError) {
+func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult, *instError) {
 	res := &InstallResult{}
 	note := func(f string, a ...any) {
 		if onStep != nil {
@@ -366,6 +379,8 @@ func (s *Session) Restore(stock bool, onStep func(string)) (*InstallResult, *ins
 	src, label := instBak, "default.bak"
 	if stock {
 		src, label = instStock, instStock
+	} else if prev {
+		src, label = instBak2, "default.bak2"
 	}
 	want, err := s.info(src)
 	if err != nil {
@@ -375,7 +390,7 @@ func (s *Session) Restore(stock bool, onStep func(string)) (*InstallResult, *ins
 		if stock {
 			return nil, refuseInst("no-stock", "the console has no %s to restore from", instStock)
 		}
-		return nil, refuseInst("no-backup", "there is no backup (%s): nothing to restore. xbx install --restore --stock puts default.xbe_orig back", instBak)
+		return nil, refuseInst("no-backup", "there is no %s (%s): nothing to restore. xbx install --restore --stock puts default.xbe_orig back", label, src)
 	}
 	cur, err := s.info(instTarget)
 	if err != nil {
@@ -440,4 +455,28 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 		return "no local build matches"
 	}
 	return "build " + strings.Join(tags, " or ")
+}
+
+// provenRunning is the rule of #793 review item 3: xbx install TAG installs only the build the console is running right now, so a
+// build that never started cannot become default.xbe. The check: the hello's build tag is the record's tag (tags are never reused, so
+// the tag names one build) AND the Present counter advances over 0.3 s (it draws frames, not a hung boot). It does NOT compare the
+// image bytes: the hello carries no image crc. The two commands that fix a refusal are in the message.
+func (s *Session) provenRunning(img *instImage) *instError {
+	fix := fmt.Sprintf("start it first: xbx put %s h720dev/xbx/%s.xbe, then xbx relaunch h720dev/xbx/%s.xbe --tag %s, then run xbx install %s again (--unproven overrides: a build that never started can leave the console unbootable)", filepath.ToSlash(img.Path), img.Tag, img.Tag, img.Tag, img.Tag)
+	if s.Hello.Tag != img.Tag {
+		return refuseInst("not-running", "the console runs build %q, not %q: install only puts in the build that is running now; %s", s.Hello.Tag, img.Tag, fix)
+	}
+	a, _, err := s.X.Status(s.Soon())
+	if err != nil {
+		return instMapErr(err, "the status read")
+	}
+	time.Sleep(300 * time.Millisecond)
+	b, _, err := s.X.Status(s.Soon())
+	if err != nil {
+		return instMapErr(err, "the status read")
+	}
+	if b.Presents == a.Presents {
+		return refuseInst("not-running", "the console reports build %q but its Present counter is not advancing (%d): it is not drawing frames; %s", img.Tag, a.Presents, fix)
+	}
+	return nil
 }

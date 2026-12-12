@@ -44,7 +44,8 @@ func TestConsoleXwProtRule(t *testing.T) {
 		// the one allowance: a rename onto default.xbe
 		{"default.xbe", 2, 0}, {"DEFAULT.XBE", 2, 0}, {"Default.Xbe", 2, 0},
 		// refused in every other mode
-		{"default.xbe", 0, 1}, {"default.xbe", 1, 1},
+		{"default.xbe", 0, 1}, {"default.xbe", 1, 1}, // mode 1 is also what a rename of a FOLDER onto default.xbe gets (isdir)
+		{"DEFAULT.XBE", 1, 1}, {"h720dev/boot/default.bak2", 2, 0}, {"default.bak2", 2, 1},
 		// every other default* name, in every mode (the rename target mode included)
 		{"default.xbe_orig", 2, 1}, {"default.xbe_orig", 1, 1}, {"default.xbe_orig", 0, 1}, {"default_hdd_patched.xbe", 2, 1}, {"defaultv1.xbe", 2, 1},
 		{"default.xbe.old", 2, 1}, {"default.xbe.bak", 2, 1}, {"default.xbe ", 2, 1}, {"default.xb", 2, 1}, {"defaultnewcavev2.xbe", 2, 1}, {"default", 2, 1}, {"default.tbn", 2, 1},
@@ -80,12 +81,13 @@ func TestConsoleXwProtRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the call sites: only the rename target uses mode 2, nothing else does
-	for _, want := range []string{"xw_prot(a, n1, 0) || xw_prot(b, n2, 2)"} {
+	// (a FOLDER as the rename source gets mode 1, which refuses default.xbe: the table's mode 1 row is that case)
+	for _, want := range []string{"xw_prot(a, n1, 0) || xw_prot(b, n2, isdir ? 1u : 2u)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("xw.c lost the rename call %q", want)
 		}
 	}
-	if strings.Count(s, ", 2)") != 1 {
-		t.Errorf("exactly one xw_prot call may use mode 2 (the rename target)")
+	if strings.Count(s, ": 2u)") != 1 || strings.Contains(s, ", 2)") {
+		t.Errorf("exactly one xw_prot call may use mode 2 (the rename target of a file)")
 	}
 }
