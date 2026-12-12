@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Tests of lever, reuse and reuse_asm, ported from the Rust unit tests of gate/crates/checks/src/integ (#753), on in-memory
+// Tests of lever, reuse and reuse_asm, ported from the Rust unit tests of git:archive/gate-pre-h7:gate/crates/checks/src/integ (#753), on in-memory
 // trees: the findings are asserted as keys (a baseline judges the same keys, TestSetBaseline).
 
 func memRun(t *testing.T, files map[string]string, f func(ctx context.Context, tr *fileTree, ix func() (*sxIndex, error)) (map[string]string, []Finding, bool, error)) (map[string]string, []Finding) {

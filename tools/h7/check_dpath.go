@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// dpath (#257, D-arch-64 and its 12-01 addendum, D-arch-74; port of gate/crates/checks/src/dpath.rs for #749): the built
+// dpath (#257, D-arch-64 and its 12-01 addendum, D-arch-74; port of git:archive/gate-pre-h7:gate/crates/checks/src/dpath.rs for #749): the built
 // release image holds no `\??\D:` path but the ones the release writes. The check reads the image's bytes (ASCII and
 // UTF-16LE, the two ways a path literal sits in a binary), so a path built by a macro or an included file is seen as the
 // compiler left it. Limit: a path assembled at run time from pieces is not detectable; the source guards by flavour remain

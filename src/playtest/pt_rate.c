@@ -1,5 +1,5 @@
 /* pt_rate.c - #330 (D-arch-95 slice A, parent #329): RATING BUILDS. #included by gov.c (before the gov_frame wrapper) ONLY when the build has
- * RATE_LEV (H720_RATE=<lever> with --playtest --owner-test: gate/crates/build/src/flavour.rs); no other flavour compiles a byte of it.
+ * RATE_LEV (H720_RATE=<lever> with --playtest --owner-test: src/recipe/flavours.tsv); no other flavour compiles a byte of it.
  * One build per lever. The owner steps THAT lever with BACK + D-pad RIGHT (one reduction step down) / LEFT (one step up), clamped to 0..max,
  * and rates what he sees 0..10 (0 = invisible). Every other lever is held at 0 = full quality, so only the rated lever changes. The label
  * "RATE <lever> step n/max" is drawn from boot (the shadows owner-build path: shb_tick in shd_batch.c does the pad, 61_stats.asm the text).

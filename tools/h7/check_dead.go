@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// dead (#752, S6 of #734; port of gate/crates/checks/src/integ/dead.rs, #120): symbols nothing reaches. The analysis link
+// dead (#752, S6 of #734; port of git:archive/gate-pre-h7:gate/crates/checks/src/integ/dead.rs, #120): symbols nothing reaches. The analysis link
 // (analysis_link.go: ld --gc-sections with the assembly's names as roots) lists what it discarded per flavour.
 //
 // A symbol is dead when it is discarded in EVERY flavour that compiles it; one discarded in one flavour but reached in
@@ -206,6 +206,11 @@ func checkDead(ctx context.Context, e *Env) ([]Finding, error) {
 		txt, err := t.Text(ctx, deadAllow)
 		if err != nil {
 			return nil, err
+		}
+		if g, err := shrinkGuard(ctx, e, "dead", deadAllow, txt, true); err != nil {
+			return nil, err
+		} else if len(g) > 0 {
+			return g, nil
 		}
 		if allow, err = parseDeadAllow(txt); err != nil {
 			return []Finding{{File: deadAllow, Rule: "dead", Msg: err.Error(), Fix: "write rows as symbol<TAB>file<TAB>why"}}, nil

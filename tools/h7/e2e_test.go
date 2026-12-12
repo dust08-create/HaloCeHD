@@ -149,6 +149,7 @@ func finding(rep Report, id string) *CheckResult {
 }
 
 func TestGateCleanBranchPasses(t *testing.T) {
+	fullOnly(t)
 	t.Parallel()
 	dir := fixture(t)
 	write(t, dir, "docs/a.md", "fine\n")
@@ -174,6 +175,7 @@ func TestGateCleanBranchPasses(t *testing.T) {
 }
 
 func TestGateFaultPerCheck(t *testing.T) {
+	fullOnly(t)
 	faults := []struct {
 		name, check, fixHas string
 		inject              func(t *testing.T, dir string) (email string)
@@ -240,6 +242,7 @@ func TestGateFaultPerCheck(t *testing.T) {
 }
 
 func TestGateRefusals(t *testing.T) {
+	fullOnly(t)
 	t.Parallel()
 	dir := fixture(t)
 	if code, rep, txt := h7(t, "gate", "-C", dir, "--base", "nosuchref", "--allow-base"); code != ExitRefused || rep.Verdict != VRefused || !strings.Contains(txt, "does not resolve") {
@@ -263,6 +266,7 @@ func TestGateRefusals(t *testing.T) {
 
 // h7 check judges the working tree: an uncommitted, even untracked, fault is found, and only the selected checks run.
 func TestCheckSeesTheWorkingTree(t *testing.T) {
+	fullOnly(t)
 	t.Parallel()
 	dir := fixture(t)
 	code, rep, _ := h7(t, "check", "-C", dir, "--base", "main", "--allow-base")
@@ -294,6 +298,7 @@ func readStamp(t *testing.T, dir, head string) (Report, error) {
 // The gate refuses a base other than origin/main unless --allow-base; `--base HEAD` (an empty diff) cannot
 // pass or overwrite the head's stamp.
 func TestGateBaseRule(t *testing.T) {
+	fullOnly(t)
 	t.Parallel()
 	dir := fixture(t)
 	write(t, dir, "tools/new.py", "print(1)\n")
@@ -317,6 +322,7 @@ func TestGateBaseRule(t *testing.T) {
 }
 
 func TestGateRemovesTheOldStampAndFailsWhenItCannotWrite(t *testing.T) {
+	fullOnly(t)
 	t.Parallel()
 	dir := fixture(t)
 	head := strings.TrimSpace(git(t, dir, okEmail, "rev-parse", "HEAD"))
@@ -345,5 +351,13 @@ func TestMissingGitIsATool(t *testing.T) {
 	code := realMain([]string{"gate"}, &out, &errb)
 	if code != ExitTool || !strings.Contains(out.String(), "TOOL") || !strings.Contains(out.String(), "git is not installed") {
 		t.Errorf("exit %d: %q", code, out.String())
+	}
+}
+
+// fullOnly skips a test that only the `-tags e2e` run needs.
+func fullOnly(t *testing.T) {
+	t.Helper()
+	if !fullE2E {
+		t.Skip("part of the full git matrix: go test -tags e2e ./tools/h7/")
 	}
 }

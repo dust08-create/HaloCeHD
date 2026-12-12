@@ -36,7 +36,7 @@ Per-frame GPU work: not documented.
 ## Design
 
 Scissors must conservatively contain all changed pixels; legacy light triangle/projection work remains assembly (`lgt_volume`, `sphere_scissor`). Sky tests run after opaque geometry and detect tiles retaining far depth, using stock flare state rather than inventing a new arbitrary GPU state sequence (`sky_probe`, `src/asm/46_sky.asm`).
-HAL currently has the migrated shadow subset; lights, sky and partial-object scissor writers remain a counted legacy allow-list in `gate rules` (gate/crates/ctx/src/rules.rs `known`). Approved sun behavior preserves stock 480p apparent size at all output resolutions and keeps the target 32-bit; that correction is not documented as implemented here.
+HAL currently has the migrated shadow subset; lights, sky and partial-object scissor writers remain a counted legacy allow-list in the layer flags of the build. Approved sun behavior preserves stock 480p apparent size at all output resolutions and keeps the target 32-bit; that correction is not documented as implemented here.
 
 ## Open questions
 

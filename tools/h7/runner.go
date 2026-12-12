@@ -77,7 +77,7 @@ func runOne(parent context.Context, e *Env, d Decision) CheckResult {
 	case o := <-done:
 		switch {
 		case o.err != nil:
-			res.Verdict, res.ToolError = VTool, o.err.Error()
+			res.Verdict, res.ToolError = VTool, capTool(o.err.Error())
 		case len(o.fs) > 0:
 			res.Verdict, res.Findings = VFail, o.fs
 		default:

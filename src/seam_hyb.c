@@ -1,7 +1,7 @@
 /* seam_hyb.c - S-HYB, the GEAA GPU HYBRID PATH (docs/modules/geaa.md;
  * "S-HYB format plan"). #included by seam_model.c (before sem_draw); every flavour (the debug colours: TELEM / PLAYTEST).
  *
- * WHAT. The rigid model lines' per-edge silhouette / crease test, bias class (depth pull) and LUT axis run in the vertex program (seam_gen.py
+ * WHAT. The rigid model lines' per-edge silhouette / crease test, bias class (depth pull) and LUT axis run in the vertex program (seam_gen, archived
  * H2 / H1, seam_tab.h se_vs_h2 / se_vs_h1) on a static per-part EDGE VB; the CPU keeps the culler verdict, the node sphere test (sem_vis),
  * the screen-size LOD (a range cut: edges sorted by length) and one constant upload + <= 4 DrawVertices per node. skinned parts
  * too (semk_*, below: one VB per part, program HS, Halo's captured node rows in hw 60..183 restored after the frame's draws; design A2.2).
@@ -338,7 +338,7 @@ SE_NI u32 semh_node(const struct sem_part *p, const struct se_fr *f, u32 node, u
     if (tot) { seam_hyc[SH_NODES]++; seam_hyc[SH_EDGES] += tot; semh_dfr = occ_frame_no; }
     return tot;
 }
-/* ---- SKINNED S-HYB (design A2.2, format F-S, program HS: tools/seam_gen.py) ----------------------------------------------------
+/* ---- SKINNED S-HYB (design A2.2, format F-S, program HS: seam_gen, archived) ----------------------------------------------------
  * A skinned part's edges (its resident skinned table, seam_skin.c) as ONE edge VB: 32 B per vertex = the own bind position (FLOAT3 in the
  * part's quantisation box: centre c = the bind sphere's, R >= its radius and every face plane's distance from c), the two face normals, Halo's
  * own s16 weight + the two plane distances + the deforming flag (NORMSHORT4), the vertex's two nodes and the two faces' dominant nodes as

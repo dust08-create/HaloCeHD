@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// dupbin (#752, S6 of #734; port of the object-byte half of gate/crates/checks/src/integ/dup.rs, #121): the same code is
+// dupbin (#752, S6 of #734; port of the object-byte half of git:archive/gate-pre-h7:gate/crates/checks/src/integ/dup.rs, #121): the same code is
 // not compiled twice. Two functions of the analysis objects (one section per function, nothing inlined, relocations
 // zeroed, string and float constants kept) whose bytes are identical are a finding keyed `dupbin <name>,<name>,...`,
 // judged against the shrink-only tests/integ_dupbin_baseline.txt. A group of the same names in several flavours is one

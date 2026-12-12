@@ -2,7 +2,7 @@ package main
 
 import "strings"
 
-// The file-scope definitions of a preprocessed C text (reldev #750). A port of c_defs in gate/crates/checks/src/reldev.rs,
+// The file-scope definitions of a preprocessed C text (reldev #750). A port of c_defs in git:archive/gate-pre-h7:gate/crates/checks/src/reldev.rs,
 // minus the conditionals and macros: the text it reads is `gcc -E` output, so every #if is decided and every macro
 // expanded (a definition made by a macro is seen, which the Rust scanner could not do). What is left is the grammar of
 // declarations: functions with a body, variables, statics included, and assembly labels that open a string literal

@@ -1,24 +1,24 @@
 ; ############################################################################
 ; ##   HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE ##
 ; ############################################################################
-; Root of the code cave that build.py appends to the stock XBE (section .cave,
+; Root of the code cave that h7 build appends to the stock XBE (section .cave,
 ; VA 0x3B5000). The source is split by subsystem into src/asm/*.asm and
 ; included below IN ORDER; the order defines the cave layout, so do not reorder.
 ; nasm %include is textual: the parts are one continuous assembly stream, and
 ; the C module (src/occ.c -> gen/occ.bin) is incbin'd at OCC_OFF by 80_data.asm.
-; HOW IT GETS CONTROL: build.py rewrites ONE instruction in the stock image -
+; HOW IT GETS CONTROL: h7 build rewrites ONE instruction in the stock image -
 ; the CALL 0x56960 at 0x15CB1 (early init) becomes CALL <cave entry>. The entry
 ; (10_core_hooks) applies the STATIC PATCH TABLE (11_patch_table; every record
 ; verifies the stock bytes it replaces), installs runtime hooks, then calls the
 ; original 0x56960.
-; BUILD:  python3 tools/build.py <tag>      (from mod/; nasm + gcc -m32 on PATH)
+; BUILD:  h7 build <tag>      (from mod/; nasm + gcc -m32 on PATH)
 ; TESTS:  python3 tests/emu_*.py builds/<tag>.xbe builds/<tag>.map   (unicorn)
 ; ############################################################################
 BITS 32
 ORG 0x3B5000
-%include "gen/occ_syms.inc"                   ; src/occ.c (tools/build_c.py)
+%include "gen/occ_syms.inc"                   ; src/occ.c (h7 build)
 %ifndef CAVE_SIZE
-%define CAVE_SIZE 0x20000                     ; build.py --cave-size
+%define CAVE_SIZE 0x20000                     ; h7 build --cave-size
 %endif
 
 

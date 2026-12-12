@@ -47,10 +47,10 @@ func TestRealReldevOnThisTree(t *testing.T) {
 	}
 }
 
-// TestRealReldevParity is the parity table of #750: the Go rule and gate/crates/checks/src/reldev.rs (built from main,
+// TestRealReldevParity is the parity table of #750: the Go rule and git:archive/gate-pre-h7:gate/crates/checks/src/reldev.rs (built from main,
 // path in H7_RUST_GATE) read the same release image, map, stock image and dev maps, clean and with two faults (a dev
 // symbol in the release map; a kernel import beyond stock). The finding sets of the two rules must be equal. The Rust
-// check's calibration findings (floors of the five-flavour cargo gate, the residue pin) are not part of the rule and
+// check's calibration findings (floors of the five-flavour old gate, the residue pin) are not part of the rule and
 // are listed, not compared. The Go side also runs without the Rust binary: the faults must FAIL.
 func TestRealReldevParity(t *testing.T) {
 	e := realEnv(t)
@@ -70,7 +70,7 @@ func TestRealReldevParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stock, err := os.ReadFile(filepath.Join(e.Root, "base", "defaultHaloCE.xbe"))
+	stock, err := os.ReadFile(stockXBEPath(e.Root))
 	if err != nil {
 		t.Fatal(err)
 	}

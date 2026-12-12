@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// The analysis link (#752, S6 of #734; port of cmod::analysis, #116, and gc_analysis in gate/crates/build): the code of
+// The analysis link (#752, S6 of #734; port of cmod::analysis, #116, and gc_analysis in git:archive/gate-pre-h7:gate/crates/build): the code of
 // one flavour compiled with -ffunction-sections -fdata-sections and with inlining and folding off, then linked with
 // --gc-sections --print-gc-sections to list what no root reaches. Never shipped. Roots are every C symbol whose name the
 // assembly mentions, bare or as OCC_<x> (the equates are invisible to ld): a global is a `-u x`, a local a KEEP of its

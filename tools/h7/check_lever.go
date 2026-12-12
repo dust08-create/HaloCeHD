@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// lever (#133, D-arch-18 check 4, owner rule D-proc-96; ported from gate/crates/checks/src/integ/lever.rs, #753):
+// lever (#133, D-arch-18 check 4, owner rule D-proc-96; ported from git:archive/gate-pre-h7:gate/crates/checks/src/integ/lever.rs, #753):
 // every tunable is classified, and a lever is a lever of the governor.
 //
 // docs/modules/knobs.tsv (`knob<TAB>class<TAB>lever id or -<TAB>why`, `#` lines and blank lines ignored, kept by the

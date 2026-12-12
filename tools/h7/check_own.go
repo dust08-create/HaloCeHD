@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// own (#752, S6 of #734; port of gate/crates/checks/src/integ/own.rs, #113, D-arch-18 check 1): a call crosses modules only
+// own (#752, S6 of #734; port of git:archive/gate-pre-h7:gate/crates/checks/src/integ/own.rs, #113, D-arch-18 check 1): a call crosses modules only
 // into an entry point the owning module declares in docs/modules/entries.toml. Ownership is docs/modules/modules.json
 // (module to file globs, Python fnmatch); a file with no owner or two is the `owners` check's finding, not this one's.
 //

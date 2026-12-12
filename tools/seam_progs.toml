@@ -1,7 +1,6 @@
 # tools/seam_progs.toml - the GPU programs of src/seam.c (task 031 SEAM): the vertex programs (nv2a-vsh assembly) and the pixel
-# shader specs (tools/aa_eval/rc.py encode()). `gate seamtab --write` (Rust, gate/crates/checks) assembles them into
-# src/seam_tab.h and the gate's seamtab check fails when the header is not what it generates; tools/seam_gen.py loads the same
-# file for tests/emu_gpu.py. Nothing in seam_tab.h is transcribed by hand.
+# shader specs (tools/aa_eval/rc.py encode()). src/seam_tab.h was generated from them until #757 and is now hand-frozen source (the generator
+# tools/seam_gen.py is archived). Keep both in step by hand; this file is the readable form.
 
 HW_ROWS = 40                # seam.c SE_HW_ROWS / SE_HW_TEX (emu_gpu checks both)
 HW_TEX = 44

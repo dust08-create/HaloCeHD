@@ -1,5 +1,0 @@
-# task 048c / D-proc-70: hook_add calls with a Python callback on a hot range that predate the check.
-# Format: file:function reason   (function = innermost enclosing def; '<module>' = top level). A new offender must be
-# fixed (uc_native.counter / code_filter, or a bounded begin/end), not added here without the owner's line on the ticket.
-tests/uc_native.py:run self-test: runs the Python hook path beside the C path to compare them
-tests/uc_native.py:__init__ the Python fallback of the helper passes the caller's begin / end straight through (width set by callers)

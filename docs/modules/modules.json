@@ -128,7 +128,7 @@
     "src/recipe/*"
   ],
   "gate": [
-    "gate/*"
+    "tools/h7/*"
   ],
   "profiling": [
     "src/pf.c",

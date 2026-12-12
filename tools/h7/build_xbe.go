@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// addSection adds the .cave section to the stock XBE: a port of gate/crates/build/src/xbe.rs `add_section`, which is a
+// addSection adds the .cave section to the stock XBE: a port of git:archive/gate-pre-h7:gate/crates/build/src/xbe.rs `add_section`, which is a
 // port of tools/xbe_add_section.py (a local replacement for grimdoomer's XboxImageXploder). The layout mirrors it byte for byte:
 //
 //	[image hdr][cert...][section table + NEW entry][page-ref words, renumbered sequentially][section names, NEW last]

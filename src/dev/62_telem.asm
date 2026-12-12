@@ -1,6 +1,6 @@
 
 ; ---------------------------------------------------------------------------
-; TELEMETRY (dev builds: build.py --dev). The C side is src/dev/telem.c (UDP streamer, ring, PC
+; TELEMETRY (dev builds: h7 build --dev). The C side is src/dev/telem.c (UDP streamer, ring, PC
 ; commands); this is the glue: boot wiring of the asm variables it reads, the CPU slow-down burn,
 ; the ring -> D:\h720dev\telem\telemNNNN.bin writer, ini keys. Everything here and every %ifdef TELEM elsewhere
 ; assembles to nothing in a normal build, which stays byte-identical.

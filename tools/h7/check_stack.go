@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// stack (task 044a, issue #44 rule 2b; ported from gate/crates/archcheck/src/stack.rs): an asm routine reserves at
+// stack (task 044a, issue #44 rule 2b; ported from git:archive/gate-pre-h7:gate/crates/archcheck/src/stack.rs): an asm routine reserves at
 // most 4096 bytes of stack. Every `sub esp, X`, `add esp, -X` and `lea esp, [esp-X]` in src asm (.asm, .inc;
 // comments and strings blanked) is read; X is a constant expression of literals (decimal, 0x hex, NASM h suffix)
 // and + - * << >> & | and parentheses, with Python's literal rules. A reservation above the cap fails, and so does an
@@ -595,5 +595,9 @@ func checkStack(ctx context.Context, e *Env) ([]Finding, error) {
 			return nil, err
 		}
 	}
-	return judgeStack(sites, base), nil
+	fs, err := shrinkGuard(ctx, e, "stack", stackBaseline, base, t.set[stackBaseline])
+	if err != nil {
+		return nil, err
+	}
+	return append(fs, judgeStack(sites, base)...), nil
 }

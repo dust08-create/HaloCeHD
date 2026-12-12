@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """packet_runner.py - task 070: one small, machine-checked code change by the local model (worker box llama-server).
 
-A PACKET is a JSON file (tools/packet_make.py writes the first families):
+A PACKET is a JSON file (packet_make, archived in #757, wrote the first families):
   id            name (state / result folder)
   task          what to change, in plain text
   files         the files the model may edit (repo-relative). A file that does not exist yet may be created.

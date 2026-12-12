@@ -39,7 +39,7 @@ Release bytes: zero for playtest C and playtest-only assembly (`PLAYTEST` guards
 ## Design
 
 Playtest evidence must identify build and state and survive full disks, directory limits and interrupted writes (`src/playtest/playtest.c`, `src/shotfs.c`). For visual decisions the intended owner interface is boot-active labelled mode cycling with Back + D-pad left/right; this is a decision requirement, not a claim that every experiment exposes it.
-Build flavour definitions select the playtest folder and shared hooks (`gate/crates/build/src/flavour.rs:c_defines`, `src/halo720.asm`).
+Build flavour definitions select the playtest folder and shared hooks (`src/recipe/flavours.tsv`, `src/halo720.asm`).
 
 ## Open questions
 

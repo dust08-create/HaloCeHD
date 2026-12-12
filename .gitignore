@@ -32,13 +32,10 @@ re/export/
 builds/
 telemetry/
 
-# Offline codemap bundle: regenerate with `gate map` (gate/crates/ctx)
+# Offline codemap bundle: regenerate with `h7 map` (builds/codemap)
 docs/codemap/map.html
 docs/codemap/map-data.js
 docs/codemap/source-data.js
-# Rust gate build outputs (cargo)
-gate/target/
-
 # Stock EP (DOLBY) extraction: copyrighted game bytes, local only (tools/dsp/extract_ep.py)
 re/ep/local/
 

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// relint (was `tools/re/re.py lint`; ported from gate/crates/checks/src/relint.rs): the git-authored RE ledger
+// relint (was `tools/re lint`; ported from git:archive/gate-pre-h7:gate/crates/checks/src/relint.rs): the git-authored RE ledger
 // re/names.tsv is valid (8-hex-digit addresses, trust and evidence on every row, a kind, no duplicate address or
 // name, q_ names provisional) and names every absolute stock symbol of src/stock/stock.h. Runs when either file
 // changes. The first problem is the finding, in the Rust twin's words.

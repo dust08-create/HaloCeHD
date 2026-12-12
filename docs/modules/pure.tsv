@@ -1,4 +1,4 @@
-# Registered pure values (#199, check 5a of #56, `gate check integ`, check reuse). Kept by the PM; the gate reads it.
+# Registered pure values (#199, check 5a of #56, the h7 checks reuse and reuse_asm). Kept by the PM; the gate reads it.
 # name<TAB>kind<TAB>field<TAB>filler<TAB>why
 # kind fn: a pure function; only its filler may call it, everyone else reads the field.
 # kind in: a raw input (hex address); only its filler may spell it or a #define alias of it (C and headers; asm is read by the reuse_asm check, #448).

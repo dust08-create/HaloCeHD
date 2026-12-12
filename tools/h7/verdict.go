@@ -72,6 +72,8 @@ type Report struct {
 	Base      string        `json:"base,omitempty"`
 	BaseSHA   string        `json:"base_sha,omitempty"`
 	MergeBase string        `json:"merge_base,omitempty"`
+	Merge     bool          `json:"merge,omitempty"`  // gate --merge: the checks judged the merge result, not the head alone
+	Merged    string        `json:"merged,omitempty"` // sha of the merge commit the checks judged
 	Head      string        `json:"head,omitempty"`
 	Checks    []CheckResult `json:"checks,omitempty"`
 }
@@ -127,8 +129,8 @@ func (r *Report) Text(verbose bool) string {
 			ran++
 		}
 	}
-	fmt.Fprintf(&b, "h7 %s: %s  base %s head %s  %d ran, %d skipped  %.1fs\n",
-		r.Command, r.Verdict, short(r.MergeBase), short(r.Head), ran, skipped, r.WallS)
+	fmt.Fprintf(&b, "h7 %s: %s  base %s head %s%s  %d ran, %d skipped  %.1fs\n",
+		r.Command, r.Verdict, short(r.MergeBase), short(r.Head), mergedNote(r), ran, skipped, r.WallS)
 	for _, c := range r.Checks {
 		if verbose {
 			why := c.RanBecause
@@ -169,4 +171,45 @@ func (r *Report) JSON() []byte {
 	}
 	ind.WriteByte('\n')
 	return ind.Bytes()
+}
+
+// mergedNote is " merged <sha>" on a gate --merge report.
+func mergedNote(r *Report) string {
+	if !r.Merge {
+		return ""
+	}
+	if r.Merged == "" {
+		return " (merge)"
+	}
+	return " (merge result " + short(r.Merged) + ")"
+}
+
+const toolMsgLines, toolMsgBytes = 12, 2000
+
+// capTool keeps a TOOL message readable: a failed build puts the whole compiler or linker log in the error. It keeps the
+// first lines that name an error (error, undefined reference, fatal, cannot, ld:) and, failing that, the first lines.
+func capTool(s string) string {
+	lines := strings.Split(strings.TrimRight(s, "\r\n"), "\n")
+	if len(lines) <= toolMsgLines && len(s) <= toolMsgBytes {
+		return s
+	}
+	var keep []string
+	for _, l := range lines {
+		ll := strings.ToLower(l)
+		if strings.Contains(ll, "error") || strings.Contains(ll, "undefined reference") || strings.Contains(ll, "fatal") ||
+			strings.Contains(ll, "cannot") || strings.HasPrefix(ll, "ld:") {
+			keep = append(keep, l)
+		}
+		if len(keep) == toolMsgLines {
+			break
+		}
+	}
+	if len(keep) == 0 {
+		keep = lines[:min(toolMsgLines, len(lines))]
+	}
+	out := strings.Join(keep, "\n")
+	if len(out) > toolMsgBytes {
+		out = out[:toolMsgBytes]
+	}
+	return fmt.Sprintf("%s\n... (%d of %d lines shown; the full log is in the build's own output: rerun the build with h7 build)", out, len(keep), len(lines))
 }

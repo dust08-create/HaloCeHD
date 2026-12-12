@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// The shrink-only set baseline of the analysis checks (#752; port of check_set in gate/crates/checks/src/integ/baseline.rs):
+// The shrink-only set baseline of the analysis checks (#752; port of check_set in git:archive/gate-pre-h7:gate/crates/checks/src/integ/baseline.rs):
 // tests/integ_<check>_baseline.txt holds `key<TAB>reason` lines; a finding with no line (a new key) fails, a line with no
 // finding (a stale key) fails, and a line the merge-base copy of the file does not have fails (a baseline only shrinks).
 // When the file does not exist at the merge base it is being created by this change and its lines are not measured
@@ -95,13 +95,9 @@ func runSetBaseline(ctx context.Context, e *Env, t *fileTree, rule, file string,
 			return nil, err
 		}
 	}
-	var mb *string
-	txt, ok, err := mergeBaseText(ctx, e, file)
+	mb, extra, err := baselineAtMergeBase(ctx, e, rule, file, head, t.set[file])
 	if err != nil {
 		return nil, err
 	}
-	if ok {
-		mb = &txt
-	}
-	return judgeAnBaseline(rule, file, cur, head, mb, newFix), nil
+	return append(extra, judgeAnBaseline(rule, file, cur, head, mb, newFix)...), nil
 }

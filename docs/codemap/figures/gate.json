@@ -1,19 +1,13 @@
 {
   "module": "gate",
   "skip": true,
-  "reason": "Host merge gate (Rust workspace under gate/): a check runner and the code map generator; no console technique, stock pass replacement or frame stage to draw.",
+  "reason": "Host merge gate (the Go program tools/h7): a check runner, the build and the generated code map; no console technique, stock pass replacement or frame stage to draw.",
   "figures": [],
-  "touches": "Reads the tree, git history and local builds; writes only docs/codemap derived files, its own logs and the emulator result cache under gate/target.",
+  "touches": "Reads the tree, git history and local builds; writes only builds/ (stamps, merge worktrees, the code map) and its cache under %LOCALAPPDATA%/h7.",
   "costs": [
     {
-      "text": "Host only: zero cave bytes, no per-frame GPU work; a hard 10 min wall per run (D-proc-86).",
-      "citations": [
-        {
-          "file": "gate/crates/gate/src/main.rs",
-          "line": 1,
-          "text": "//! gate - the Halo720 merge gate (D-proc-78, D-proc-79), a hard 10 min wall limit (D-proc-86): architecture"
-        }
-      ]
+      "text": "Host only: zero cave bytes, no per-frame GPU work; every check runs under a wall budget (h7 checks).",
+      "citations": []
     }
   ]
 }

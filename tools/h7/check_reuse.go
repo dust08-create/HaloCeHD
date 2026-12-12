@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// reuse and reuse_asm (#199, #448, check 5a of #56; ported from gate/crates/checks/src/integ/reuse.rs, #753): a
+// reuse and reuse_asm (#199, #448, check 5a of #56; ported from git:archive/gate-pre-h7:gate/crates/checks/src/integ/reuse.rs, #753): a
 // registered pure value is computed once, by its filler, and everything else reads the result.
 //
 // The registry is docs/modules/pure.tsv (`name<TAB>kind<TAB>field<TAB>filler<TAB>why`, `#` lines and blank lines

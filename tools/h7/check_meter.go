@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// meter (#317 S0 = #326, D-arch-86, D-arch-93, D-arch-94; ported from gate/crates/archcheck/src/meter.rs): every
+// meter (#317 S0 = #326, D-arch-86, D-arch-93, D-arch-94; ported from git:archive/gate-pre-h7:gate/crates/archcheck/src/meter.rs): every
 // rdtsc / rdpmc / wrmsr site (also __builtin_ia32_rdtsc, __builtin_ia32_rdpmc, __rdtsc) under src/ outside the
 // profiling module (src/pf.h, src/pf.c, src/pf_q.h) is listed in tools/h7/data/meter_exceptions.tsv
 // (`path<TAB>class<TAB>sites`, class asm-only, c or clock). D-proc-124: the Rust twin only warned; here a file not

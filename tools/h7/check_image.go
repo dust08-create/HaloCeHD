@@ -47,7 +47,7 @@ func init() {
 	registerCheck(&Check{
 		ID:     "folders",
 		Short:  "the release build opens neither src/dev nor src/playtest (read from the -MD dependency files)",
-		Rule:   "D-arch-238 (release, playtest, dev); replaces the build-folders cargo test",
+		Rule:   "D-arch-238 (release, playtest, dev); replaces the old build-folders test",
 		Inputs: buildInputs,
 		Needs:  "build",
 		Budget: 5 * time.Second,
