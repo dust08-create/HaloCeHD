@@ -9,7 +9,7 @@
  *    game thread, mask = rl_mask) works. At kernel_init rl_boot takes the mask 0 (RL_DEF): a normal boot reads no register (t764dev2 froze with the groups on at boot; the cause was GEAA saved ON, #622, but the opt-in stays).
  *    No PCI config access at all (never 00:00.1 / .2). NV2A only when the mask asks for it, with the GPU known alive.
  *    THE CARRY DOES NOT WORK (hardware 23:47, t764dev3): the kernel's LaunchDataPage pointer reads 0 at kernel_init on the relaunched boot, so the drill, mask and count written at +0x400 never arrive
- *    (rl_boot_ldp = 0, rl_mask_in = 0). Moves to #763 P7. xbx relaunch refuses --drill / --snap / --snap-gpu. Memory: static in the dev image (counted in dv_img, 4 KB LaunchDataPage per relaunch from dv_contig_alloc).
+ *    (rl_boot_ldp = 0, rl_mask_in = 0). The recovery block carrier is the kernel STICKY slack instead: rl_rb_cell (#767), 20/20. xbx relaunch refuses --drill / --snap / --snap-gpu. Memory: static in the dev image (counted in dv_img, 4 KB LaunchDataPage per relaunch from dv_contig_alloc).
  * 3. DRILL selector: rl_drill is written into the LaunchData area at +0x400 with a magic; rl_boot would read it back as rl_drill_in (plumbing only, no drill exists) but see the carry note: it reads 0.
  * LaunchData area (+0x400): magic 'H7RL', drill, mask, relaunch count. A page without the magic (dashboard, other loader) gives defaults.
  * Cost: none until a request; boot: 0 register loads at the default mask (a few memory reads: HalReturnToFirmware's six bytes, the LaunchDataPage pointer). SIMD: n/a (boot-time register reads, a relaunch). */
@@ -62,39 +62,21 @@ static u8 *rl_ldp_now(void)                     /* the kernel's LaunchDataPage p
     u8 *p = *(u8 **)kx_export(164);
     return ((u32)p >= 0x80000000u && (u32)p < 0x88000000u && !((u32)p & 0xFFFu)) ? p : 0;
 }
-/* #767 P7 probes, all request-driven (rl_req 3, 4, 5), nothing at kernel_init except pure reads:
- * (b) rl_req=3: guarded scan of the first 64 MB (MmIsAddressValid, kernel export 174, per page) for a page with word 0 = 0xFFFFFFFF and +0x400 = RL_MAGIC; highest relaunch count (+0x40C) wins.
- *     rl_sc_hits = matching pages (a leak shows as > 1), rl_sc_pg[] the first 8, rl_sc_cyc the cost, rl_sc_inv = pages the guard refused.
- * rl_req=5: plants a persisted page with the same layout (count 777) so the scan has something to find without a relaunch (rl_plant_pg).
- * (e) the kernel's STICKY section (PE section header at run time; D-arch-189): the slack between its VirtualSize and its raw size (about 28 bytes) holds the RB: 'H7RB', count, drill, healthy.
- *     rl_boot only READS it (guarded) into rl_stk_in[]; rl_req=4 writes magic, count+1, rl_drill, 1. rl_stk_st: 0 not looked, 1 no section, 2 no room, 3 not valid, 4 ok. */
+/* RB carrier (#767, P7 of #763): the kernel's STICKY section survives the quick reboot (20/20, hardware), and so does the slack between its VirtualSize and its raw size: 28 bytes at 0x80048dc4
+ * on Cerbios 3.1.0 Beta, resolved from the PE section header at run time (D-arch-189). The kernel's own LaunchDataPage pointer in that section is nulled on the relaunched boot; this slack is not.
+ * Layout, 16 bytes: 'H7RB', boot counter, drill id, healthy flag. A cold boot (dashboard, then title launch) leaves it zero: magic absent = no history.
+ * rl_rb_cell() fails safe: no STICKY section, under 16 bytes of slack, or a page MmIsAddressValid (kernel export 174) refuses = 0, and callers write nothing. rl_stk_st says why (1 none, 2 no room, 3 not valid, 4 ok).
+ * rl_boot only READS it into rl_stk_in[]; rl_req=4 (poke) writes magic, count+1, rl_drill, 1. Untested: writing at boot, and the drill and healthy fields beyond the value 1. */
 #define RL_RBMAGIC 0x42523748u                  /* 'H7RB' */
-u32 rl_sc_hits, rl_sc_cyc, rl_sc_best, rl_sc_inv, rl_sc_pg[8], rl_plant_pg;
 u32 rl_stk_adr, rl_stk_room, rl_stk_st, rl_stk_in[4], rl_stk_sec[4];   /* sec: VA, VirtualSize, raw size, characteristics */
 static u32 rl_valid(const void *p) { return ((u32 (WS_STDCALL *)(const void *))kx_export(174))(p) & 0xFFu; }
-static u8 *rl_scan(void)
-{
-    u32 p, t0 = rdtsc32(), bc = 0;
-    u8 *best = 0;
-    rl_sc_hits = 0; rl_sc_best = 0; rl_sc_inv = 0;
-    for (p = 0; p < 0x04000000u; p += 0x1000u) {
-        const volatile u32 *w = (const volatile u32 *)(0x80000000u + p);
-        if (!rl_valid((const void *)w) || !rl_valid((const void *)(w + 0x103))) { rl_sc_inv++; continue; }
-        if (w[0x100] == RL_MAGIC && w[0] == 0xFFFFFFFFu) {
-            if (rl_sc_hits < 8u) rl_sc_pg[rl_sc_hits] = 0x80000000u + p;
-            rl_sc_hits++;
-            if (!best || w[0x103] > bc) { best = (u8 *)(0x80000000u + p); bc = w[0x103]; }
-        }
-    }
-    rl_sc_cyc = rdtsc32() - t0; rl_sc_best = (u32)best;
-    return best;
-}
-static volatile u32 *rl_stk_find(void)          /* the RB cell in the STICKY slack, validated; 0 if none (rl_stk_st says why) */
+static volatile u32 *rl_rb_cell(void)           /* the RB cell in the STICKY slack, validated; 0 if none (rl_stk_st says why) */
 {
     const u8 *b = (const u8 *)0x80010000u;
     u32 nt = *(const u32 *)(b + 0x3C), ns = *(const u16 *)(b + nt + 6), oh = *(const u16 *)(b + nt + 0x14), i, j, a;
     const u8 *s = b + nt + 0x18 + oh;
     rl_stk_st = 1;
+    if (ns > 32u) return 0;                     /* not a plausible PE header */
     for (i = 0; i < ns; i++, s += 40) {
         if (!(s[0] == 'S' && s[1] == 'T' && s[2] == 'I' && s[3] == 'C' && s[4] == 'K' && s[5] == 'Y' && !s[6])) continue;
         for (j = 0; j < 4u; j++) rl_stk_sec[j] = 0;
@@ -115,7 +97,7 @@ void rl_boot(void)
     if (!(h[0] == 0x68 && h[5] == 0xC3)) for (i = 0; i < 6u; i++) rl_hrtf[i] = h[i];   /* (not the trap itself) */
     rl_boot_ldp = (u32)pg;
     {   /* #767 (e): read the STICKY slack, guarded, read-only */
-        volatile u32 *r = rl_stk_find();
+        volatile u32 *r = rl_rb_cell();
         if (r) for (i = 0; i < 4u; i++) rl_stk_in[i] = r[i];
     }
     if (pg && *(u32 *)(pg + 0x400) == RL_MAGIC) {
@@ -152,20 +134,11 @@ static u32 rl_prepare(void)
     if (!req) return 0;
     rl_req = 0; rl_tries++;
     if (req == 2u) { rl_snap_take(rl_mask & 0x1Fu, 1); rl_st = 5; return 0; }
-    if (req == 3u) { rl_scan(); rl_st = 6; return 0; }
-    if (req == 4u) {                                                                                         /* (e) write the RB into the STICKY slack */
-        volatile u32 *r = rl_stk_find();
+    if (req == 4u) {                                                                                         /* write the RB into the STICKY slack (nothing if no carrier) */
+        volatile u32 *r = rl_rb_cell();
         if (!r) { rl_st = 2; rl_err = 7; return 0; }
         { u32 c = r[0] == RL_RBMAGIC ? r[1] : 0; r[1] = c + 1u; r[2] = rl_drill; r[3] = 1u; r[0] = RL_RBMAGIC; }
         rl_st = 7; return 0;
-    }
-    if (req == 5u) {                                                                                         /* plant a persisted page for the scan */
-        u8 *q = (u8 *)dv_contig_alloc(0x1000u, 0, 0x03FFFFFFu, 0x1000u, 4u);
-        if (!q) { rl_st = 2; rl_err = 6; return 0; }
-        ((void (WS_STDCALL *)(void *, u32, u32))kx_export(178))(q, 0x1000u, 1u);
-        for (i = 0; i < 0x1000u; i++) q[i] = 0;
-        *(u32 *)q = 0xFFFFFFFFu; *(u32 *)(q + 0x400) = RL_MAGIC; *(u32 *)(q + 0x40C) = 777u;
-        rl_plant_pg = (u32)q; rl_st = 8; return 0;
     }
     rl_st = 1;
     if (req != 1u) { rl_st = 2; rl_err = 1; return 0; }
