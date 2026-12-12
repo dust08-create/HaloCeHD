@@ -129,6 +129,11 @@ void DiskModelLine(char *Line, ULONG Size);
 // Creates a disk device of Kind over the byte range Start, Length.
 NTSTATUS CreateDiskDevice(ULONG Number, LONGLONG Start, LONGLONG Length, PDEVICE_OBJECT *Out, UCHAR Kind = IDE_KIND_PARTITION);
 PCSZ FolderOfPartition(PDEVICE_OBJECT Device); // "E", "C", ... for a folder partition, else nullptr
+// The console is about to restart the kernel, reset or power off: no write command starts any more, the one in flight finishes (bounded), and with Flush
+// the drive's write cache is written out if anything was written since the last flush.
+void SettleDisk(bool Flush);
+// Partition Number is proven to lie at Start, Length (sectors) on the disk: level 2 of the write level (disk_write_guard.h) may then write it.
+void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length);
 
 // The DVD drive (dvd_drive.cpp, spec/stock/04 §3), with the virtual disc driver's needs (storage/virtual_disc.cpp).
 void InitDvdDrive();

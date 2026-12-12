@@ -1,0 +1,224 @@
+// Host check of the disk write guard (kernel/src/hardware/ide/disk_write_guard.h: the very code hard_disk.cpp runs) and of the kernel's own write loop (HDDFSExecuteRun in
+// kernel/src/filesystems/hddfs/split.h, with a write) over a model disk: a fake 4 MB partition at the place of X:, a fake 4 KB block cache that writes through, and
+// fragmented files. Checks: the guard's edges (the first and last sector, a command that straddles either end, overflow of the 64-bit sums, a wrong partition number
+// or place, the config area, the levels), and that random writes (any start, length and buffer alignment, through the cache or straight to the disk) leave the model
+// disk equal to what the file system meant, every write command is whole sectors and passes the guard, and no byte outside the file's clusters changes.
+// Built like hddfs_split_sim.cpp (tools/hosttest/main.go): a Windows console program with its own memcpy, no C library.
+#include <filesystems/hddfs/split.h>
+#include <hardware/ide/disk_write_guard.h>
+
+using namespace xk::hardware::ide;
+
+typedef unsigned char u8;
+typedef unsigned int u32;
+typedef unsigned long long u64;
+extern "C" {
+void *memcpy(void *d, const void *s, unsigned long long n) { u8 *a = (u8 *)d; const u8 *b = (const u8 *)s; while (n--) *a++ = *b++; return d; }
+void *memset(void *d, int c, unsigned long long n) { u8 *a = (u8 *)d; while (n--) *a++ = (u8)c; return d; }
+int memcmp(const void *x, const void *y, unsigned long long n) { const u8 *a = (const u8 *)x, *b = (const u8 *)y; while (n--) { if (*a != *b) return *a - *b; a++; b++; } return 0; }
+__declspec(dllimport) void *__stdcall GetStdHandle(u32);
+__declspec(dllimport) int __stdcall WriteFile(void *, const void *, u32, u32 *, void *);
+__declspec(dllimport) void __stdcall ExitProcess(u32);
+}
+
+static void out(const char *s) { u32 n = 0, w; while (s[n]) n++; WriteFile(GetStdHandle((u32)-11), s, n, &w, nullptr); }
+static void outn(const char *label, u64 v) {
+    char b[24]; int i = 23; b[i] = 0; if (!v) b[--i] = '0'; while (v) { b[--i] = (char)('0' + v % 10); v /= 10; }
+    out(label); out(b + i); out("\n");
+}
+static int failures;
+#define CHECK(c, label) do { if (!(c)) { failures++; if (failures < 12) outn("FAIL " label " line ", __LINE__); } } while (0)
+
+// --- The guard's edges
+
+static void guardEdges() {
+    WRITE_PROVEN none[WRITE_PARTITIONS] = {}, proven[WRITE_PARTITIONS] = {};
+    proven[1] = {0x55F400, 0x9896B0}; // E:
+    proven[2] = {0x465400, 0xFA000};  // C:
+    const u64 F = WRITE_CACHE_FIRST, E = WRITE_CACHE_END, P = WRITE_CACHE_SECTORS;
+    CHECK(F == 0x400 && P == 0x177000 && E == 0x400 + 3 * 0x177000, "constants");
+    // level 1: the cache span only
+    CHECK(WriteSectorsAllowed(1, F, 1, none), "first sector");
+    CHECK(WriteSectorsAllowed(1, E - 1, 1, none), "last sector");
+    CHECK(WriteSectorsAllowed(1, F, E - F, none), "the whole span");
+    CHECK(!WriteSectorsAllowed(1, F - 1, 1, none), "one before");
+    CHECK(!WriteSectorsAllowed(1, F - 1, 2, none), "straddles the start");
+    CHECK(!WriteSectorsAllowed(1, E, 1, none), "one after");
+    CHECK(!WriteSectorsAllowed(1, E - 1, 2, none), "straddles the end");
+    CHECK(!WriteSectorsAllowed(1, F, E - F + 1, none), "span plus one");
+    CHECK(!WriteSectorsAllowed(1, F, 0, none), "zero sectors");
+    CHECK(!WriteSectorsAllowed(1, 0, 1, none) && !WriteSectorsAllowed(1, 3, 1, none) && !WriteSectorsAllowed(1, 0x3FF, 1, none), "config area");
+    CHECK(!WriteSectorsAllowed(1, 0xFFFFFFFFFFFFFFFFull, 1, none), "lba max");
+    CHECK(!WriteSectorsAllowed(1, 0xFFFFFFFFFFFFFFFFull - 5, 100, none), "lba plus count overflows");
+    CHECK(!WriteSectorsAllowed(1, F, 0xFFFFFFFFFFFFFFFFull, none), "count max");
+    CHECK(!WriteSectorsAllowed(1, F + 1, 0xFFFFFFFFFFFFFFFFull - F, none), "sum wraps to below the end");
+    CHECK(!WriteSectorsAllowed(0, F, 1, none), "level 0 writes nothing");
+    CHECK(!WriteSectorsAllowed(1, 0x55F400, 8, proven), "E: at level 1 even when proven");
+    // level 2: proven places too, exactly
+    CHECK(WriteSectorsAllowed(2, 0x55F400, 8, proven) && WriteSectorsAllowed(2, 0x55F400 + 0x9896B0 - 1, 1, proven), "E: at level 2");
+    CHECK(!WriteSectorsAllowed(2, 0x55F400 + 0x9896B0 - 1, 2, proven), "E: straddles its end");
+    CHECK(!WriteSectorsAllowed(2, 0x55F400 - 1, 2, proven), "E: straddles its start");
+    CHECK(!WriteSectorsAllowed(2, 0x55F400, 8, none), "E: unproven at level 2");
+    CHECK(WriteSectorsAllowed(2, F, 8, none), "cache at level 2 without any proof");
+    CHECK(!WriteSectorsAllowed(2, 0, 1, proven) && !WriteSectorsAllowed(2, 0x3FF, 2, proven), "config area at level 2");
+    CHECK(!WriteSectorsAllowed(2, 0xEE8AB0, 1, proven), "F: unproven");
+    // the partition check
+    CHECK(WritePartitionAllowed(1, 3, F, P, none) && WritePartitionAllowed(1, 4, F + P, P, none) && WritePartitionAllowed(1, 5, F + 2 * P, P, none), "X Y Z");
+    CHECK(!WritePartitionAllowed(1, 3, F + P, P, none), "number 3 at Y:'s place");
+    CHECK(!WritePartitionAllowed(1, 4, F + P, P - 1, none) && !WritePartitionAllowed(1, 4, F + P + 1, P, none), "wrong length or start");
+    CHECK(!WritePartitionAllowed(1, 0, F, P, none) && !WritePartitionAllowed(1, 6, F, P, none) && !WritePartitionAllowed(1, 8, F, P, none), "other numbers");
+    CHECK(!WritePartitionAllowed(1, 1, 0x55F400, 0x9896B0, proven), "E: at level 1");
+    CHECK(WritePartitionAllowed(2, 1, 0x55F400, 0x9896B0, proven) && WritePartitionAllowed(2, 2, 0x465400, 0xFA000, proven), "E: C: proven");
+    CHECK(!WritePartitionAllowed(2, 1, 0x55F400, 0x9896B1, proven) && !WritePartitionAllowed(2, 2, 0x465401, 0xFA000, proven), "proven but different");
+    CHECK(!WritePartitionAllowed(0, 3, F, P, none), "level 0");
+    CHECK(!WritePartitionAllowed(2, 3, 0, P, none), "start below the config area");
+    // the range helper alone
+    CHECK(WriteRangeInside(10, 5, 10, 5) && !WriteRangeInside(10, 6, 10, 5) && !WriteRangeInside(9, 1, 10, 5) && !WriteRangeInside(15, 1, 10, 5), "range helper");
+}
+
+// --- A write on the model disk
+
+static const u32 SECTOR = 512, BLOCK = 4096, CLUSTER = 16384, PART_BYTES = 4u << 20, NCL = PART_BYTES / CLUSTER;
+static u8 disk[PART_BYTES];     // the model partition (X: shrunk to 4 MB), starting at absolute sector PART_LBA
+static u8 expect[PART_BYTES];   // what the disk should hold after the writes
+static u8 changed[PART_BYTES];  // bytes some command wrote
+static u64 PART_LBA = WRITE_CACHE_FIRST;
+static u64 cmds, refused;
+static u64 allowLo[64], allowHi[64]; static int nallow;
+static WRITE_PROVEN noProof[WRITE_PARTITIONS];
+
+static bool inAllowed(u64 a, u64 n) { for (int i = 0; i < nallow; i++) if (a >= allowLo[i] && a + n <= allowHi[i]) return true; return false; }
+
+// One disk write command: whole sectors, through the guard, as hard_disk.cpp's DiskStartTransfer sees it.
+static bool diskWrite(u64 off, const void *buf, u32 n, bool viaCache) {
+    CHECK(off % SECTOR == 0 && n % SECTOR == 0 && n > 0, "unaligned write command");
+    CHECK(off + n <= PART_BYTES, "write past the partition");
+    if (!viaCache) CHECK(inAllowed(off, n), "direct write outside the file's clusters");
+    if (!WriteSectorsAllowed(WRITE_LEVEL_CACHE, PART_LBA + off / SECTOR, n / SECTOR, noProof)) { refused++; return false; }
+    memcpy(&disk[off], buf, n);
+    for (u32 i = 0; i < n; i++) changed[off + i] = 1;
+    cmds++;
+    return true;
+}
+static void diskRead(u64 off, void *buf, u32 n) { memcpy(buf, &disk[off], n); }
+
+static u8 cacheData[PART_BYTES / BLOCK][BLOCK]; static bool cacheHave[PART_BYTES / BLOCK];
+static u8 *cacheBlockPtr(u64 block) {
+    u64 i = block / BLOCK;
+    if (!cacheHave[i]) { diskRead(block, cacheData[i], BLOCK); cacheHave[i] = true; }
+    return cacheData[i];
+}
+
+static u8 raw[70 * CLUSTER + 64];
+struct File { u32 clusters[64]; u32 n; u32 size; };
+
+struct SimEnv {
+    typedef bool Status;
+    static constexpr HDDFS_ULONG BLOCK = ::BLOCK;
+    bool SplitOn() { return true; }
+    void Touch(unsigned char *, HDDFS_ULONG) {}
+    bool Ok(bool s) { return s; }
+    // Direct: the dispatcher first invalidates the cache blocks the transfer covers, then writes the caller's buffer.
+    bool Direct(bool write, long long d, unsigned char *buffer, HDDFS_ULONG n, bool) {
+        if (!write) return true;
+        for (u64 b = (u64)d / BLOCK; b <= ((u64)d + n - 1) / BLOCK; b++) cacheHave[b] = false;
+        return diskWrite((u64)d, buffer, n, false);
+    }
+    // Cache: the block is read, the bytes are copied in, the covering sectors are written back (HDDFSWriteBlockRange, no batch).
+    bool Cache(bool write, long long d, unsigned char *buffer, HDDFS_ULONG n, bool, bool) {
+        u64 block = (u64)d & ~(u64)(BLOCK - 1), start = (u64)d - block;
+        u8 *data = cacheBlockPtr(block);
+        if (!write) { memcpy(buffer, data + start, n); return true; }
+        memcpy(data + start, buffer, n);
+        u64 first = start & ~(u64)(SECTOR - 1), end = (start + n + SECTOR - 1) & ~(u64)(SECTOR - 1);
+        return diskWrite(block + first, data + first, (u32)(end - first), true);
+    }
+};
+
+static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length) {
+    SimEnv env;
+    bool afterMiddle = false;
+    while (length) {
+        u32 within = (u32)offset & (CLUSTER - 1), idx = (u32)(offset / CLUSTER);
+        if (idx >= f.n) return false;
+        u32 run = CLUSTER - within, ci = idx;
+        while (run < length) {
+            if (ci + 1 >= f.n || f.clusters[ci + 1] != f.clusters[ci] + 1) break;
+            ci++; run += CLUSTER;
+        }
+        if (run > length) run = length;
+        u64 d = (u64)f.clusters[idx] * CLUSTER + within;
+        HDDFS_ULONG used = 0;
+        if (!HDDFSExecuteRun(env, (long long)d, run, buffer, false, true, SECTOR - 1, afterMiddle, used)) return false;
+        offset += used; buffer += used; length -= used;
+    }
+    return true;
+}
+
+static u32 seed = 777;
+static u32 rnd() { seed = seed * 1103515245u + 12345u; return (seed >> 8) & 0xFFFFFF; }
+
+static void randomWrites() {
+    for (u32 i = 0; i < PART_BYTES; i++) disk[i] = expect[i] = (u8)rnd();
+    u64 writes = 0;
+    for (int iter = 0; iter < 200; iter++) {
+        File f; f.n = 1 + rnd() % 40;
+        f.size = (f.n - 1) * CLUSTER + 1 + rnd() % CLUSTER;
+        u32 c = rnd() % (NCL - 50);
+        for (u32 i = 0; i < f.n; i++) { if (rnd() % 4 == 0) c = rnd() % NCL; else c = (c + 1) % NCL; f.clusters[i] = c; }
+        for (int k = 0; k < 30; k++) {
+            u32 off = rnd() % f.size, left = f.size - off;
+            u32 len = k % 5 == 0 ? left : 1 + rnd() % (left < 100000 ? left : 100000);
+            u32 mis = rnd() % 8;
+            nallow = 0;
+            for (u32 i = off / CLUSTER; i <= (off + len - 1) / CLUSTER; i++) {
+                u64 lo = i == off / CLUSTER ? off % CLUSTER : 0;
+                u64 hi = i == (off + len - 1) / CLUSTER ? (off + len - 1) % CLUSTER + 1 : CLUSTER;
+                u64 a = (u64)f.clusters[i] * CLUSTER + lo, b = (u64)f.clusters[i] * CLUSTER + hi;
+                if (nallow && allowHi[nallow - 1] == a) allowHi[nallow - 1] = b; else { allowLo[nallow] = a; allowHi[nallow] = b; nallow++; }
+            }
+            u8 *buf = raw + mis;
+            for (u32 i = 0; i < len; i++) buf[i] = (u8)rnd();
+            memset(changed, 0, sizeof changed);
+            memset(cacheHave, 0, sizeof cacheHave);
+            // the file system's own expectation: the bytes land in the file's clusters at their file offsets
+            for (u32 i = 0; i < len; i++) expect[(u64)f.clusters[(off + i) / CLUSTER] * CLUSTER + (off + i) % CLUSTER] = buf[i];
+            bool ok = transfer(f, off, buf, len);
+            CHECK(ok, "write refused or failed");
+            CHECK(memcmp(disk, expect, PART_BYTES) == 0, "DISK MISMATCH after a write");
+            writes++;
+        }
+    }
+    outn("random writes: ", writes); outn("write commands: ", cmds); outn("refused by the guard: ", refused);
+    CHECK(refused == 0, "the guard refused a write inside the partition");
+}
+
+static void wrongPlace() {
+    // the same partition model at another place: every write command must be refused, nothing may change
+    u64 saved = PART_LBA;
+    u64 places[] = {0, 0x300, WRITE_CACHE_END, 0x55F400}; // the file's 96 sectors lie wholly below the config end or above the span
+    for (u64 p : places) {
+        PART_LBA = p;
+        memset(changed, 0, sizeof changed);
+        File f; f.n = 3; f.size = 3 * CLUSTER; f.clusters[0] = 5; f.clusters[1] = 6; f.clusters[2] = 7;
+        u8 *buf = raw; memset(buf, 0xA5, 3 * CLUSTER);
+        static u8 before[CLUSTER]; memcpy(before, &disk[5 * CLUSTER], CLUSTER);
+        nallow = 0; allowLo[0] = 0; allowHi[0] = PART_BYTES; nallow = 1;
+        u64 r = refused;
+        bool ok = transfer(f, 0, buf, 3 * CLUSTER);
+        CHECK(!ok && refused > r, "a write outside the cache span went through");
+        CHECK(memcmp(before, &disk[5 * CLUSTER], CLUSTER) == 0, "disk changed by a refused write");
+    }
+    PART_LBA = saved;
+}
+
+static int run() {
+    guardEdges();
+    randomWrites();
+    wrongPlace();
+    outn("failures: ", (u64)failures);
+    out(failures ? "FAIL\n" : "PASS\n");
+    return failures != 0;
+}
+
+extern "C" void Start() { ExitProcess((u32)run()); }

@@ -10,6 +10,7 @@
 #include <titles/titles.h>
 #include <hardware/ide/ide.h>
 #include <hardware/ide/disk_stats.h>
+#include <hardware/ide/disk_write_guard.h>
 #include <storage/storage.h>
 
 // The disk's exported variables (spec/stock/04 §4): outside the namespace, with the names titles import. What the cold boot's IDENTIFY found is kept across
@@ -27,6 +28,8 @@ XK_PERSIST volatile USHORT DiskSecurityWord; // IDENTIFY word 128, for diagnosti
 
 // H720 probe 1b: the counter block (disk_stats.h) and the PM timer readings of the command being run.
 XK_PERSIST H720_DISK_STATS H720Stats; // kept across quick reboots (the block is in the persisted section: no page of its own)
+XK_PERSIST static WRITE_PROVEN WriteProven[WRITE_PARTITIONS]; // the partitions whose place was proven (level 2), by number; kept with the level
+static bool WritesHeld;                                       // the console is going down (SettleDisk): no write command starts any more
 ULONG H720IssueTick, H720IrqTick;
 
 // Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on. After a quick reboot (the magic
@@ -34,14 +37,22 @@ ULONG H720IssueTick, H720IrqTick;
 void H720InitDiskStats() {
     bool kept = H720Stats.Magic == H720_STATS_MAGIC && H720Stats.Size == sizeof(H720Stats) && H720Stats.IdentifyValid;
     USHORT ids[8];
-    UCHAR valid = H720Stats.IdentifyValid, state = H720Stats.LookAheadState;
+    UCHAR valid = H720Stats.IdentifyValid, state = H720Stats.LookAheadState, level = H720Stats.WritesOn, wrote = H720Stats.WroteDisk,
+          proven = H720Stats.ProvenMask;
     memcpy(ids, &H720Stats.Id82, sizeof(ids));
     memset(&H720Stats, 0, sizeof(H720Stats));
+    H720Stats.WritesOn = WRITE_LEVEL_CACHE; // a cold start: the cache partitions only, until the PC raises the level
     if (kept) {
         memcpy(&H720Stats.Id82, ids, sizeof(ids));
         H720Stats.IdentifyValid = valid;
         H720Stats.LookAheadState = state;
+        H720Stats.WritesOn = level <= WRITE_LEVEL_PROVEN ? level : (UCHAR)WRITE_LEVEL_CACHE; // what the PC set survives our own quick reboot
+        H720Stats.WroteDisk = wrote;
+        H720Stats.ProvenMask = proven;
+    } else {
+        memset(WriteProven, 0, sizeof(WriteProven));
     }
+    H720Stats.LastRefusedPartition = 0xFF;
     H720Stats.Magic = H720_STATS_MAGIC;
     H720Stats.Size = sizeof(H720Stats);
     H720Stats.SplitOn = 1;
@@ -88,6 +99,33 @@ static PIDE_DISK_EXTENSION DiskExtension(PDEVICE_OBJECT dev) {
     return (PIDE_DISK_EXTENSION)dev->DeviceExtension;
 }
 
+#if H720_PROBE1
+// A write the driver refused: counted, with the partition and first sector of the last one and why (disk_stats.h RefusalReason).
+static void RefuseWrite(ULONG Partition, ULONGLONG Lba, UCHAR Reason) {
+    H720_DISK_STATS &st = H720Stats;
+    st.WritesRefused++;
+    st.LastRefusedPartition = Partition;
+    st.LastRefusedSector = (ULONG)Lba;
+    st.RefusalReason = Reason;
+}
+
+// Why a write to this device is refused, 0 = may be written (the level and the places: disk_write_guard.h). A partition device of a FATX disk that is
+// neither foreign nor reformatted, whose table entry and device both hold the place the level allows; never the whole disk, never an exFAT folder.
+static UCHAR WriteDenied(PDEVICE_OBJECT Device, UCHAR Kind) {
+    PPARTITION_INFORMATION p = &DiskExtension(Device)->PartitionInformation;
+    ULONG n = p->PartitionNumber;
+    if (!H720Stats.WritesOn)
+        return 1;
+    if (WritesHeld)
+        return 5;
+    if (Kind != IDE_KIND_PARTITION || n >= WRITE_PARTITIONS || storage::DiskHasEXFATLayout || storage::DiskHasForeignLayout || storage::DiskReformatted)
+        return 2;
+    ULONGLONG start = (ULONGLONG)p->StartingOffset.QuadPart >> 9, length = (ULONGLONG)p->PartitionLength.QuadPart >> 9;
+    const IDE_PARTITION &entry = storage::DiskPartitions[n];
+    return entry.Start == start && entry.Length == length && WritePartitionAllowed(H720Stats.WritesOn, n, start, length, WriteProven) ? 0 : 2;
+}
+#endif
+
 // READ/WRITE: sector-aligned, inside the partition. The stack location is rewritten for the transfer: Read.ByteOffset.QuadPart = absolute LBA, Read.CacheBuffer
 // = current buffer address.
 static NTSTATUS NTAPI DiskReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
@@ -103,9 +141,19 @@ static NTSTATUS NTAPI DiskReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     // layout); the whole-disk device writes the new layout.
     bool foreignWrite = (storage::DiskHasForeignLayout || storage::DiskReformatted) && s->MajorFunction == IRP_MJ_WRITE && kind != IDE_KIND_PHYSICAL;
 #if H720_PROBE1
-    // The probe kernel writes no sector of the disk for anybody (the whole-disk and the partition devices, the exFAT volume, the file system cache, a title):
-    // a layout this kernel maps differently from the host kernel would put a write on the wrong sectors. The caller gets STATUS_MEDIA_WRITE_PROTECTED at once.
-    foreignWrite = foreignWrite || s->MajorFunction == IRP_MJ_WRITE;
+    // The probe kernel refuses every write that is not proven to land in a place that is known right (disk_write_guard.h; a layout this kernel maps differently
+    // from the host kernel would put a write on the wrong sectors): the whole-disk and exFAT devices, the partition tables, the config area, and every
+    // partition the write level does not cover. The caller gets STATUS_MEDIA_WRITE_PROTECTED at once; the refusals are counted.
+    bool write = s->MajorFunction == IRP_MJ_WRITE;
+    if (write && kind != IDE_KIND_FOLDER) {
+        UCHAR why = foreignWrite ? 2 : WriteDenied(DeviceObject, kind);
+        if (!why && !remap && len && !WriteSectorsAllowed(H720Stats.WritesOn, (part->StartingOffset.QuadPart + offset) >> 9, len >> 9, WriteProven))
+            why = 3;
+        if (why) {
+            RefuseWrite(DiskExtension(DeviceObject)->PartitionInformation.PartitionNumber, (part->StartingOffset.QuadPart + offset) >> 9, why);
+            foreignWrite = true;
+        }
+    }
 #endif
     if (kind == IDE_KIND_FOLDER || (remap && offset + len > IDE_RESERVED_LENGTH) || foreignWrite) {
         Irp->IoStatus.Status = kind == IDE_KIND_FOLDER ? STATUS_INVALID_DEVICE_REQUEST
@@ -158,6 +206,18 @@ static void DiskStartTransfer(PIRP Irp) {
     bool read = s->MajorFunction == IRP_MJ_READ;
     // The 28-bit commands address sectors up to 0x0FFFFFFF; a chunk that reaches past it uses the EXT forms.
     bool ext = DiskSupportsLba48 && lba + count > 0x0FFFFFFF;
+#if H720_PROBE1
+    // The last word before a write reaches the disk: its absolute sectors lie completely in a place the level allows (disk_write_guard.h), whatever the
+    // layers above decided, and the console is not going down. Ahead of any register write, so a refusal touches no hardware.
+    if (!read) {
+        if (WritesHeld || !WriteSectorsAllowed(H720Stats.WritesOn, lba, count, WriteProven)) {
+            RefuseWrite(DiskExtension(s->DeviceObject)->PartitionInformation.PartitionNumber, lba, WritesHeld ? 5 : H720Stats.WritesOn ? 4 : 1);
+            DiskCompleteIrp(Irp, (NTSTATUS)0xC00000A2); // STATUS_MEDIA_WRITE_PROTECTED
+            return;
+        }
+        H720Stats.WroteDisk = 1; // the drive may now hold data in its write cache (SettleDisk flushes it)
+    }
+#endif
     PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
     KIRQL old = KfRaiseIrql(ch->InterruptIrql);
     // A disk not ready within 100 ms has timed out, as in the reference (spec/stock/29 §2, §4): the channel is reset and the chunk tried again, up to the
@@ -216,17 +276,27 @@ static void NTAPI DiskFinishIo() {
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(irp);
     UCHAR bm, ata = IdeCompletionStatus(&bm);
     ULONG nowTick = H720Now();
+    bool write = s->MajorFunction == IRP_MJ_WRITE;
     if ((ata & (IDE_STATUS_ERR | IDE_STATUS_DF)) || (bm & 2)) {
+        // A failed or timed-out write is sent again whole: the chunk's data is still in the caller's buffer and the same sectors are written, so a command the
+        // drive half did before the error (or the channel reset) is simply done over.
         H720Stats.CmdRetries++;
+        H720Stats.WriteRetries += write;
         if (ch->IoRetries++ < ch->MaximumIoRetries) {
             DiskStartTransfer(irp);
             return;
         }
+        H720Stats.WriteErrors += write;
         DiskCompleteIrp(irp, STATUS_IO_DEVICE_ERROR);
         return;
     }
     ULONG chunk = s->Parameters.Read.Length < IDE_MAX_TRANSFER ? s->Parameters.Read.Length : IDE_MAX_TRANSFER;
-    {   // H720 probe 1b: one command done
+    if (write) { // writes have counters of their own: the read counters and histograms stay what the reads did
+        ULONG oldBytes = H720Stats.WriteBytesLow;
+        H720Stats.WritesOk++;
+        H720Stats.WriteBytesLow = oldBytes + chunk;
+        H720Stats.WriteBytesHigh += H720Stats.WriteBytesLow < oldBytes;
+    } else {   // H720 probe 1b: one command done
         H720_DISK_STATS &st = H720Stats;
         ULONG cmdTicks = H720IrqTick - H720IssueTick, dpcTicks = nowTick - H720IrqTick;
         st.Cmds++;
@@ -406,6 +476,35 @@ static NTSTATUS NTAPI DiskFlush(PDEVICE_OBJECT, PIRP Irp) {
     }
     KfLowerIrql(old);
     return CompleteIrpWith(Irp, status, 0);
+}
+
+// Before the console restarts the kernel (a quick reboot), resets or powers off. A write command in flight is let finish, as a quick reboot lets a read: the
+// restarted kernel hands the title's buffers out again, and a write still taking its data from them would put whatever it finds there on the disk. No write
+// command starts after this (a multi-chunk request ends with an error). Flush: the drive's write cache is written out if something was written since the
+// last flush (a power loss would drop it). Every wait is bounded: this also runs from a fatal error, at any IRQL.
+void SettleDisk(bool Flush) {
+    PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
+    WritesHeld = true;
+    for (ULONG i = 0; i < 3000 && *(volatile BOOLEAN *)&ch->ExpectingBusMasterInterrupt && !(inb(IDE_BM_STATUS) & 4); i++)
+        KeStallExecutionProcessor(100); // up to 300 ms for a command of at most 128 KB
+    WaitForIdeStatus(IDE_STATUS_BSY, 0, 300000);
+    if (Flush && H720Stats.WroteDisk) {
+        outb(IDE_CONTROL, 2); // nIEN: nobody mistakes the drive's interrupt for the end of a transfer
+        outb(IDE_DRIVE, 0xE0);
+        outb(IDE_COMMAND, 0xE7); // FLUSH CACHE
+        KeStallExecutionProcessor(1);
+        if (WaitForIdeStatus(IDE_STATUS_BSY, 0, 2000000) && !(inb(IDE_ALT_STATUS) & IDE_STATUS_ERR))
+            H720Stats.WroteDisk = 0;
+        inb(IDE_STATUS);
+        outb(IDE_CONTROL, 0);
+    }
+}
+
+void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length) {
+    if (Number < 1 || Number >= WRITE_PARTITIONS || !Length || Start > 0xFFFFFFFF || Length > 0xFFFFFFFF - Start)
+        return;
+    WriteProven[Number] = {(ULONG)Start, (ULONG)Length};
+    H720Stats.ProvenMask |= 1u << Number;
 }
 
 DRIVER_OBJECT DiskDriverObject = {

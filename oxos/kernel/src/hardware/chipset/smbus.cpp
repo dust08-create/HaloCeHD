@@ -1,6 +1,7 @@
 // SMBus host controller (MCPX, I/O 0xC000), SMC services, firmware return (spec/stock/12).
 #include <hardware/chipset/chipset.h>
 #include <hardware/video/video.h>
+#include <hardware/ide/ide.h>
 #include <arch/arch.h>
 #include <diagnostics/diagnostics.h>
 #include <core/core.h>
@@ -310,6 +311,7 @@ extern "C" void KiQuickRebootQuiesce() {
 // title is using the GPU left most of the X-codes' GPU and memory set-up undone at the next boot (spec/oxos_internal/22 §5). The SMBus is polled, so this works
 // at any IRQL. If the SMC does not cut the power within two seconds, the reference reset follows.
 void PowerCycle() {
+    ide::SettleDisk(true); // the drive's write cache is lost with the power
     for (int i = 0; i < 5 && !NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, 0x02, FALSE, 0x40)); i++) {
         // Retry until the SMC accepts the power cycle (up to five tries).
     }
@@ -338,6 +340,7 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
 #if XK_DEBUG_SERIAL
 #endif
     if (Routine != 2) {
+        ide::SettleDisk(true); // a write in flight finishes, the drive's cache is flushed (only if something was written)
 #if !H720_PROBE1
         if (Routine == 4)
             HalWriteSMBusValue(SMC_ADDRESS, SMC_SCRATCH, FALSE, 2);
@@ -364,6 +367,7 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
     titles::SuspendTitleThreadsForShutdown();
     diagnostics::BootStep(diagnostics::STEP_SHUT_SUSPENDED);
     RunShutdownNotifications();
+    ide::SettleDisk(false); // the restarted kernel hands the title's buffers out again: a write still reading them must be over first
     diagnostics::BootStep(diagnostics::STEP_SHUT_DONE);
     KiQuickReboot();
 }
@@ -437,6 +441,7 @@ void InitSmcColdBoot(bool HandedOver) {
     outb(0x80D3, 5);
     if ((Register == SMC_OS_RESPONSE && Value == 1) || (Register == SMC_RESET && Value == 0x80)) {
         // Powering off: flush the disk cache and spin it down first, then give it 125 ms.
+        ide::SettleDisk(false); // a write in flight finishes first (the flush below would be ignored while the drive is busy)
         outb(0x1F6, 0xA0);
         outb(0x1F7, 0xE7); // FLUSH CACHE
         for (ULONG i = 0; i < 1000000 && (inb(0x3F6) & 0x80); i++)

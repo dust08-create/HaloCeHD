@@ -1,6 +1,6 @@
 // H720 probe 1b: counters for the disk path, one block of 32-bit words that the PC reads with `xbx peek` (offsets in the comments, little endian), and the
-// switches of the two disk-read fixes (a byte each: poke 0 = off, 1 = on, while the title runs). Not part of the stock kernel. The PC writes nothing but the
-// two switch bytes. Times are PM timer ticks (3.375 MHz), read directly from the port.
+// switches of the two disk-read fixes and the write level (a byte each: poke while the title runs). Not part of the stock kernel. Times are PM timer ticks
+// (3.375 MHz), read directly from the port. The PC pokes nothing but these bytes.
 #pragma once
 #include <arch/arch.h>
 #include <runtime/runtime.h>
@@ -26,26 +26,31 @@ struct H720_DISK_STATS {
     ULONG Cmds, CmdRetries, BytesLow, BytesHigh;           // 0x30 disk commands completed (reads), retries, bytes
     ULONG CmdTicksLow, CmdTicksHigh, DpcTicksLow, DpcTicksHigh; // 0x40 sums: command issue to interrupt; interrupt to the finish routine
     ULONG CmdTicksMax, DpcTicksMax, IrpCalls, IrpTicksLow;      // 0x50 IRP = a read the file system sent (direct or bounce), issue to return (all waits)
-    ULONG IrpTicksHigh, IrpTicksMax, Reserved68, Reserved6C;    // 0x60
+    ULONG IrpTicksHigh, IrpTicksMax, WritesOk, WriteBytesLow;           // 0x60 (0x68, 0x6C: write commands completed, their bytes)
     ULONG HistSize[8];     // 0x70 command size: <=512, <=4K, <=8K, <=16K, <=32K, <=64K, <128K, 128K
     ULONG HistCmdTime[12]; // 0x90 issue to interrupt: <0.5, <1, <2, <4, <6, <8, <10, <12, <16, <24, <48, >=48 ms
     ULONG HistDpc[6];      // 0xC0 interrupt to finish routine: <20 us, <100 us, <500 us, <2 ms, <10 ms, >=10 ms
-    ULONG ReservedD8, ReservedDC;
+    ULONG WriteBytesHigh, WriteRetries; // 0xD8 bytes written (high word), write commands tried again
     ULONG RdCalls, RdBytes, RdUnalignedStart, RdUnalignedEnd; // 0xE0 file reads (HDDFS): count, bytes, start not sector-aligned, end not sector-aligned
     ULONG HistRdSize[8];   // 0xF0 file read size: <=512, <=2K, <=4K, <=8K, <=16K, <=32K, <=64K, more
     ULONG DirectCmds, DirectBytes, DirectTicksLow, DirectTicksHigh; // 0x110 reads sent straight to the caller's buffer (whole sectors)
     ULONG CacheBlocks, CacheMisses, CacheBytes, CacheTicksLow;      // 0x120 pieces served through the 4 KB block cache; misses = went to disk
     ULONG CacheTicksHigh, SplitDirect, SplitHead, SplitTail;        // 0x130 split pieces: direct middles, heads and tails through the cache
-    ULONG Reserved140, Reserved144, ThroughCacheReads, UnalignedBufReads; // 0x140, 0x144: were bounce reads and bounce failures (no bounce buffer any more: 0);
-                                                                          // 0x148 random-access file reads; 0x14C reads whose buffer was not 4-aligned
-    ULONG SgReads, Reserved154, Reserved158, Reserved15C;                // 0x150 scatter/gather reads
+    ULONG WritesRefused, LastRefusedPartition, ThroughCacheReads, UnalignedBufReads; // 0x140 writes answered write-protected, the last one's partition (0xFF = none);
+                                                                                     // 0x148 random-access file reads; 0x14C reads whose buffer was not 4-aligned
+    ULONG SgReads, LastRefusedSector; // 0x150 scatter/gather reads; 0x154 first sector of the last refused write
+    UCHAR WritesOn, WroteDisk, RefusalReason, ProvenMask; // 0x158 write level (0 none, 1 cache partitions, 2 also proven ones: poke it); 0x159 the drive may hold
+                                                          // unflushed writes; 0x15A why the last write was refused (1 level 0, 2 device, 3 request range, 4 command
+                                                          // range, 5 shutting down); 0x15B proven partitions (bit N)
+    ULONG WriteErrors; // 0x15C write requests that failed after their retries
 };
 static_assert(sizeof(H720_DISK_STATS) == 0x160);
 static_assert(__builtin_offsetof(H720_DISK_STATS, Cmds) == 0x30 && __builtin_offsetof(H720_DISK_STATS, HistSize) == 0x70 &&
               __builtin_offsetof(H720_DISK_STATS, RdCalls) == 0xE0 && __builtin_offsetof(H720_DISK_STATS, DirectCmds) == 0x110 &&
-              __builtin_offsetof(H720_DISK_STATS, SgReads) == 0x150);
+              __builtin_offsetof(H720_DISK_STATS, SgReads) == 0x150 && __builtin_offsetof(H720_DISK_STATS, WritesOn) == 0x158);
 
-extern H720_DISK_STATS H720Stats; // hard_disk.cpp; XK_PERSIST: the IDENTIFY words, IdentifyValid and LookAheadState survive a quick reboot, the rest restarts at 0
+// hard_disk.cpp; XK_PERSIST: the IDENTIFY words, IdentifyValid, LookAheadState, WritesOn, WroteDisk and ProvenMask survive a quick reboot, the rest restarts at 0
+extern H720_DISK_STATS H720Stats;
 extern ULONG H720IssueTick, H720IrqTick; // PM timer at the start of the command in flight, and at its interrupt
 void H720InitDiskStats();
 void H720LookAheadAfterReset(); // after a channel reset the drive is back to its power-on look-ahead (hard_disk.cpp)

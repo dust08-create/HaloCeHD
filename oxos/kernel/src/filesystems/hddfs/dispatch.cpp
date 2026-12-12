@@ -375,6 +375,10 @@ struct HDDFS_RUN_ENV {
     bool Ok(NTSTATUS s) { return NT_SUCCESS(s); }
     NTSTATUS Direct(bool write, long long disk, PUCHAR buffer, ULONG bytes, bool split) {
         if (write) {
+            // The disk takes the data from the caller's pages: one byte of every page is read first (never written: the buffer may be read-only), so a reserved
+            // page is committed through the title's exception handler, as the processor's copy would, before the transfer refuses it.
+            for (PUCHAR p = buffer; p < buffer + bytes; p = (PUCHAR)(((ULONG_PTR)p + PAGE_SIZE) & ~(ULONG_PTR)(PAGE_SIZE - 1)))
+                (void)*(volatile UCHAR *)p;
             HDDFSInvalidateRange(V, disk, bytes);
             return HDDFSDeviceIo(V, IRP_MJ_WRITE, disk, buffer, bytes);
         }
