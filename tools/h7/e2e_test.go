@@ -149,6 +149,7 @@ func finding(rep Report, id string) *CheckResult {
 }
 
 func TestGateCleanBranchPasses(t *testing.T) {
+	fullOnly(t)
 	t.Parallel()
 	dir := fixture(t)
 	write(t, dir, "docs/a.md", "fine\n")
@@ -174,6 +175,7 @@ func TestGateCleanBranchPasses(t *testing.T) {
 }
 
 func TestGateFaultPerCheck(t *testing.T) {
+	fullOnly(t)
 	faults := []struct {
 		name, check, fixHas string
 		inject              func(t *testing.T, dir string) (email string)
@@ -205,9 +207,6 @@ func TestGateFaultPerCheck(t *testing.T) {
 		}},
 	}
 	for _, f := range faults {
-		if !fullE2E && f.name != "emails" {
-			continue
-		}
 		t.Run(f.name, func(t *testing.T) {
 			t.Parallel()
 			dir := fixture(t)
