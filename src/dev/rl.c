@@ -7,7 +7,7 @@
  *    quick reboot) then restores HalReturnToFirmware's own six bytes (saved by rl_boot, before install_cold_boot_handler overwrites them: rl_boot runs inside telem_boot) and calls the stock routine 2. All C, no asm (D-arch-129).
  *    It never jumps to the kernel restart (0x8001DF90 locked the console, #668 drill 3b). Refused (rl_st): the trap bytes are not saved, the profiler's IDT hook or the slow-disk hook is in.
  * 2. SNAPSHOT page rl_snap: kernel_init (rl_boot) fills it from a register list by group mask (APU, NIC, OHCI x2, AC97, NV2A). Plain loads of registers without read side effects.
- *    No PCI config access at all (never 00:00.1 / .2). NV2A is read only when the mask asks for it: a relaunch carries rl_mask, a cold boot uses RL_DEF (no GPU), and rl_req=2 takes
+ *    No PCI config access at all (never 00:00.1 / .2). NV2A is read only when the mask asks for it: a relaunch carries rl_mask, a cold boot uses RL_DEF (0: none), and rl_req=2 takes
  *    a snapshot later with the GPU known alive. Memory: static in the dev image (counted in dv_img, 4 KB LaunchDataPage per relaunch from dv_contig_alloc).
  * 3. DRILL selector: rl_drill is written into the LaunchData area at +0x400 with a magic, rl_boot reads it back as rl_drill_in (plumbing only: no drill exists yet) and clears the cell.
  * LaunchData area (+0x400): magic 'H7RL', drill, mask, relaunch count. A page without the magic (dashboard, other loader) gives defaults.
@@ -22,7 +22,8 @@
 #define RL_G_OHCI 4u
 #define RL_G_AC97 8u
 #define RL_G_NV2A 16u
-#define RL_DEF    0x0Fu                         /* every group except the GPU */
+#define RL_DEF    0u                            /* t764dev2 froze at the menu load with the groups on by default: opt-in only, a normal boot reads no register (#764) */
+#define RL_ALL4   0x0Fu                         /* every group except the GPU */
 #define RL_MAXE   60u
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the image's folder, may hold a subfolder; a name starting with '\\' is an absolute device path) */

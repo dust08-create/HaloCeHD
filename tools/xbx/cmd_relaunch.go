@@ -26,7 +26,8 @@ absolute device path. With no XBE the console relaunches itself. At most 47 char
 Arguments:
   --tag TAG    demand that the new boot reports this build tag (exit 1 otherwise)
   --drill N    the drill selector the next boot's kernel_init reads (rl_drill_in; plumbing, no drill yet)
-  --snap-gpu   the next boot's register snapshot (rl_snap) also reads the NV2A. Default: APU, NIC, OHCI, AC97 only; a possibly dead GPU is never read by default
+  --snap       the next boot's kernel_init takes a register snapshot (rl_snap) of APU, NIC, OHCI, AC97. Default: no register is read at all
+  --snap-gpu   adds the NV2A to it. A possibly dead GPU is never read by default
 
 Needs the game thread to reach a Present (a hung or loading console does not relaunch); refused by the console
 while the profiler or the slow-disk hook is on (the message says what to switch off). Read the snapshot with
@@ -40,6 +41,7 @@ Exit codes: 0 the new boot said hello; 1 refused by the console or came back as 
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			tag := fs.String("tag", "", "demand this build tag")
 			drill := fs.Uint("drill", 0, "drill selector for the next boot")
+			snap := fs.Bool("snap", false, "snapshot APU, NIC, OHCI, AC97 at the next boot's kernel_init")
 			gpu := fs.Bool("snap-gpu", false, "snapshot the NV2A too")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
@@ -55,9 +57,12 @@ Exit codes: 0 the new boot said hello; 1 refused by the console or came back as 
 					return rc
 				}
 				defer s.Close()
-				mask := uint32(0x0F)
+				mask := uint32(0)
+				if *snap {
+					mask = 0x0F
+				}
 				if *gpu {
-					mask |= 0x10
+					mask |= 0x10 // (alone it reads the NV2A only)
 				}
 				was := s.Hello.Tag
 				r, err := s.Relaunch(xbe, *tag, mask, uint32(*drill))
