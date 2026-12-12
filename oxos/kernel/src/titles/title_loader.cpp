@@ -808,7 +808,11 @@ static void MoveLaunchDataPageLow() {
     MmPersistContiguousMemory(page, 0x1000, TRUE);
     PVOID old = LaunchDataPage;
     LaunchDataPage = page;
-    MmFreeContiguousMemory(old);
+    // A page the last title persisted inside the GPU's instance memory (it lay in the part of the spare lower copy the title's claim freed) belongs to that
+    // reserve again after the quick reboot, which took all of it: its entry is the reserve's, with no end-of-allocation mark, so a free would run on into the
+    // page tables (#792). It was copied, so it is simply left to the reserve.
+    if (!memory::IsKernelOwnedPage(at >> PAGE_SHIFT))
+        MmFreeContiguousMemory(old);
 }
 
 // Just before the title runs: the splash ends (for the boot video player its picture stays on screen until the player's mode set, spec/oxos_internal/38

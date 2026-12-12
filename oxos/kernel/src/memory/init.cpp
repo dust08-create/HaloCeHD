@@ -657,8 +657,13 @@ static bool IsTraceRingPage(ULONG) {
 }
 #endif
 
-// The GPU instance memory: below the top 64 KB of the low 64 MB, and on 128 MB again below the top of the upper half.
+// The GPU instance memory: below the top 64 KB of the low 64 MB, and on 128 MB again below the top of the upper half (the one the GPU uses; the lower one is
+// let go when a title claims, GpuLowerCopyReleased).
+bool GpuLowerCopyReleased;
+
 static bool IsGpuInstancePage(ULONG pfn) {
+    if (GpuLowerCopyReleased && pfn < MM_LOW_PAGES)
+        return false;
     ULONG inHalf = pfn & (MM_LOW_PAGES - 1);
     return inHalf >= MM_GPU_INSTANCE_FIRST_PFN && inHalf < MM_PAGE_TABLES_FIRST_PFN;
 }
@@ -689,6 +694,7 @@ ULONG HighestContiguousPfn() {
 }
 
 void InitMemoryManager(bool QuickReboot) {
+    GpuLowerCopyReleased = false; // the whole reserve again, as at a cold boot (a persisted page inside it keeps the reserve's entry: title_loader.cpp)
     if (!QuickReboot)
         SetUpRam();
     // With 128 MB the page tables run on past 64 MB: one page of PTEs per 4 MB of RAM.

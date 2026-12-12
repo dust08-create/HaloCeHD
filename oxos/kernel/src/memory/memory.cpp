@@ -380,11 +380,15 @@ XBAPI PVOID NTAPI MmClaimGpuInstanceMemory(ULONG NumberOfBytes, ULONG *NumberOfP
         KIRQL old = KeRaiseIrqlToDpcLevel();
         ULONG oldFirst = MM_PAGE_TABLES_FIRST_PFN - BytesToPages(GpuInstanceSize);
         ULONG newFirst = MM_PAGE_TABLES_FIRST_PFN - BytesToPages(NumberOfBytes);
-        for (ULONG pfn = oldFirst; pfn < newFirst; pfn++) {
+        // 128 MB: the GPU's instance memory is the copy at the top of RAM, so the lower copy goes back to the pool whole, the pages the title keeps included
+        // (not at 64 MB, where it is the only one). Pages below oldFirst were freed by an earlier claim.
+        bool upper = HighestPhysicalPage >= MM_LOW_PAGES;
+        ULONG lowerEnd = GpuLowerCopyReleased ? oldFirst : upper ? MM_PAGE_TABLES_FIRST_PFN : newFirst;
+        for (ULONG pfn = oldFirst; pfn < lowerEnd; pfn++)
             FreeContiguousPage(pfn);
-            if (HighestPhysicalPage >= MM_LOW_PAGES)
-                FreeContiguousPage(pfn + MM_LOW_PAGES);
-        }
+        for (ULONG pfn = oldFirst; upper && pfn < newFirst; pfn++)
+            FreeContiguousPage(pfn + MM_LOW_PAGES);
+        GpuLowerCopyReleased = upper;
         GpuInstanceSize = (NumberOfBytes + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
         KfLowerIrql(old);
     }

@@ -79,6 +79,9 @@ extern ULONG HighestPhysicalPage; // MM_LOW_PAGES - 1, or MM_MAX_PAGES - 1 with 
 // an XBE without the 64 MB limit flag). Nothing to do with 64 MB.
 void AllowUpperMemory();
 bool IsKernelOwnedPage(ULONG Pfn); // page 0, the page directory, GPU instance memory, page tables: never freed through MmFreeContiguousMemory
+// With 128 MB the GPU uses the instance memory at the top of RAM, so the lower copy (below the page tables) is spare: a title's MmClaimGpuInstanceMemory frees all
+// of it, and it is ordinary memory (IsKernelOwnedPage false) until the next boot. Every boot, a quick reboot included, takes the whole reserve again.
+extern bool GpuLowerCopyReleased;
 // Opt-in for the running title's contiguous memory above 64 MB (the XBE loader decides per title, and every boot starts with it off): the cap rises only when
 // this is on as well as AllowUpperMemory, so every other title keeps the stock kernel's cap.
 void AllowUpperContiguousMemory(bool Allowed);
