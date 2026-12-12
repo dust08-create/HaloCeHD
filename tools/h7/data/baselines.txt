@@ -13,3 +13,5 @@ tests/integ_reuse_asm_baseline.txt	6	reuse of the asm; grandfathered at the S9 c
 tests/integ_reuse_baseline.txt	21	reuse of the C modules; grandfathered at the S9 cut-over (#757)
 tests/stack_baseline.txt	0	asm stack cap; grandfathered at the S9 cut-over (#757)
 tests/alloc_baseline.txt	50	#734 S10: alloc-mgr seeds its shrink-only baseline from the rows of the Rust alloc check
+tests/integ_dead_allow.txt	0	D-arch-18 check 3: tool-read symbols; a debt list, shrink-only (#757 review)
+tests/rel_kernel_allow.txt	0	#445: kernel imports beyond stock; a debt list, shrink-only (#757 review)

@@ -163,7 +163,7 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 %define DYN_MODE 6                ; DYNAMIC RESOLUTION row of res_modes
 %define RES_BOOT_MODE 3           ; 720P
 
-; task 215: the owner's shadow-batch pad switch + label (src/shd_batch.c shb_tick): OWNER-TEST builds only (review t215 F6: build.py
+; task 215: the owner's shadow-batch pad switch + label (src/shd_batch.c shb_tick): OWNER-TEST builds only (review t215 F6: h7 build
 ; --owner-test, a dev flavour; normal playtest / dev builds keep BACK+RIGHT / BACK+LEFT); never in release (refused here and in C)
 %ifdef OWNERTEST
 %ifdef TELEM
@@ -171,7 +171,7 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 %elifdef PLAYTEST
 %define SHB_DEV 1
 %else
-%error "OWNERTEST (build.py --owner-test) needs --playtest or --dev: never in release"
+%error "OWNERTEST (h7 build --owner-test) needs --playtest or --dev: never in release"
 %endif
 %endif
 ; integer-only C scopes; named slots are emitted once in 80_data.

@@ -414,6 +414,7 @@ type reldevIn struct {
 	allow   string // "" when the file is absent
 	minC    int
 	minAsm  int
+	guard   []Finding // the allow list grew or is a new unlisted file (shrinkGuard)
 }
 
 type reldevOut struct {
@@ -423,6 +424,7 @@ type reldevOut struct {
 
 func reldevJudge(in reldevIn) reldevOut {
 	var o reldevOut
+	o.findings = append(o.findings, in.guard...)
 	fail := func(file string, line int, msg, fix string) {
 		o.findings = append(o.findings, Finding{File: file, Line: line, Rule: "reldev", Msg: msg, Fix: fix})
 	}
@@ -678,6 +680,11 @@ func reldevRun(ctx context.Context, e *Env) (reldevOut, error) {
 	if t.set[reldevAllowFile] {
 		if in.allow, err = t.Text(ctx, reldevAllowFile); err != nil {
 			return reldevOut{}, err
+		}
+		if g, err := shrinkGuard(ctx, e, "reldev", reldevAllowFile, in.allow, true); err != nil {
+			return reldevOut{}, err
+		} else {
+			in.guard = g
 		}
 	}
 	return reldevJudge(in), nil

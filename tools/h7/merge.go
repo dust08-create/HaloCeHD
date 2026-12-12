@@ -6,16 +6,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // The merge result (#757, S9): `h7 gate --merge` judges the merge of HEAD into the base, not HEAD alone. A branch can
 // merge textually clean onto a newer main and still not build (#746 did not compile after S3's toolCC change). The gate
-// makes the merge in a temporary worktree under builds/merge/, runs every check there with the base unchanged, and
+// makes the merge in a temporary worktree under builds/merge/<head>-<pid>-<n> (unique per run, so concurrent runs never touch each other), runs every check there with the base unchanged, and
 // stamps the PR head.
 
 // mergeOf is what the temporary merge made.
 type mergeOf struct {
-	Dir       string   // the worktree (removed by Close)
+	Dir       string   // the worktree builds/merge/<head8>-<pid>-<n>, unique per run (removed by Close)
 	Merged    string   // sha of the merge commit (HEAD itself when it already contains the base)
 	Conflicts []string // paths git could not merge; Dir is gone then
 	root      string
@@ -40,8 +41,7 @@ func newMerge(ctx context.Context, e *Env) (*mergeOf, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &mergeOf{root: e.Root, Dir: filepath.Join(e.Root, "builds", "merge", short(e.Head))}
-	m.Close(ctx) // a leftover of an interrupted run
+	m := &mergeOf{root: e.Root, Dir: filepath.Join(e.Root, "builds", "merge", fmt.Sprintf("%s-%d-%d", short(e.Head), os.Getpid(), time.Now().UnixNano()%1000000))}
 	if err := os.MkdirAll(filepath.Dir(m.Dir), 0o755); err != nil {
 		return nil, err
 	}

@@ -207,6 +207,11 @@ func checkDead(ctx context.Context, e *Env) ([]Finding, error) {
 		if err != nil {
 			return nil, err
 		}
+		if g, err := shrinkGuard(ctx, e, "dead", deadAllow, txt, true); err != nil {
+			return nil, err
+		} else if len(g) > 0 {
+			return g, nil
+		}
 		if allow, err = parseDeadAllow(txt); err != nil {
 			return []Finding{{File: deadAllow, Rule: "dead", Msg: err.Error(), Fix: "write rows as symbol<TAB>file<TAB>why"}}, nil
 		}

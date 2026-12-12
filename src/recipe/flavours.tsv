@@ -1,7 +1,7 @@
 # flavour	switch	implies	c_defines	asm_defines	occ_when	occ_prio	occ_off	cave_o2	cave_o3	tag_suffix
-# Build flavours (D-arch-238): exactly release, playtest, dev. Source: gate/crates/build/src/flavour.rs + cmod.rs (#741, S2 of #734).
+# Build flavours (D-arch-238): exactly release, playtest, dev. Source: the retired build crate (archive tag gate-pre-h7) (#741, S2 of #734).
 # Tab separated; the first line names the columns; '#' lines and blank lines are comments; "-" is an empty field; lists are comma separated.
-# switch     the h720-build flag that selects the flavour (the last row in this file whose switch is on wins; the first row is the default).
+# switch     the h7 build flag that selects the flavour (the last row in this file whose switch is on wins; the first row is the default).
 # implies    the flavour whose switch this one also turns on (--dev implies --playtest).
 # c_defines  the C module -D list; asm_defines the nasm "%define NAME 1" lines (NAME=TEXT gives "%define NAME TEXT"), in this order.
 # occ_when   the define that selects this row's occ_off (the row with the highest occ_prio whose define is in the -D list wins; "-" = always).

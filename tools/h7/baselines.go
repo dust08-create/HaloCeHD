@@ -14,8 +14,8 @@ import (
 // merge base must be listed there and hold no more rows than its max.
 //
 // The list is read from the MERGE BASE (git), not from the h7 binary and not from HEAD: a change cannot allow its own
-// new baseline, and adding a row is a change the PM reviews (it shows in the diff of this file). Only when the merge
-// base has no list (the change that creates it) is the HEAD copy used.
+// new baseline, and adding a row is a change the PM reviews (it shows in the diff of this file). A merge base with no list allows no new baseline at all; the change that creates the list
+// (#757 itself) creates none, every baseline it names exists at its merge base.
 
 const baselinesFile = "tools/h7/data/baselines.txt"
 
@@ -100,10 +100,39 @@ func baselineAtMergeBase(ctx context.Context, e *Env, rule, file, head string, h
 	if err != nil {
 		return nil, nil, err
 	}
-	if !listOK {
-		if b, rerr := e.Read(ctx, baselinesFile); rerr == nil {
-			list, listOK = normNL(string(b)), true
+	return nil, judgeNewBaseline(rule, file, head, list, listOK), nil
+}
+
+// firstKeys is the first whitespace-delimited word of each row (not blank, not `#`): the key of a baseline or
+// allow-list row, whatever its other columns say.
+func firstKeys(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, l := range strings.Split(normNL(text), "\n") {
+		if f := strings.Fields(l); len(f) > 0 && !strings.HasPrefix(f[0], "#") {
+			out[f[0]] = true
 		}
 	}
-	return nil, judgeNewBaseline(rule, file, head, list, listOK), nil
+	return out
+}
+
+// shrinkGuard makes a debt list shrink-only (#757 review): the stack baseline and the allow lists of dead and reldev.
+// A file the merge base does not have must be in the baselines.txt list within its max rows; one it has may not gain a
+// row (by first word). head is the text at HEAD (headHas false: no file).
+func shrinkGuard(ctx context.Context, e *Env, rule, file, head string, headHas bool) ([]Finding, error) {
+	mb, extra, err := baselineAtMergeBase(ctx, e, rule, file, head, headHas)
+	if err != nil {
+		return nil, err
+	}
+	if mb == nil {
+		return extra, nil
+	}
+	old := firstKeys(*mb)
+	var out []Finding
+	for _, k := range sortedStrKeys(firstKeys(head)) {
+		if !old[k] {
+			out = append(out, Finding{File: file, Rule: rule, Msg: "row added vs the merge base: " + k + " (a debt list only shrinks)",
+				Fix: "remove that row: fix the finding instead"})
+		}
+	}
+	return out, nil
 }

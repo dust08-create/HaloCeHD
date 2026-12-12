@@ -302,6 +302,6 @@ align 4
 %endmacro
 DEV_SLOT DEV_SITES
 %endif
-asm_end:                                ; build.py reports OCC_OFF - (asm_end - cave) as the asm room
+asm_end:                                ; h7 build reports OCC_OFF - (asm_end - cave) as the asm room
     times OCC_OFF - ($ - $$) db 0       ; (negative = the asm part grew past OCC_OFF)
     incbin "gen/occ.bin"

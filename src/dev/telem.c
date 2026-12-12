@@ -1,4 +1,4 @@
-/* telem.c - TELEMETRY (dev builds only: build.py --dev -> -DTELEM / %define TELEM). #included by occ.c
+/* telem.c - TELEMETRY (dev builds only: h7 build --dev -> -DTELEM / %define TELEM). #included by occ.c
  * after gov.c, so it reads the governor's statics directly.
  *
  * Streams one 64-byte record per frame (what the governor saw and decided), one record per

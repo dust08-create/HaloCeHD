@@ -1,4 +1,4 @@
-; PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
+; PART 4b  PLAYTEST FLAVOUR (h7 build --playtest only; design docs/modules/playtest.md, )
 ; Bug snapshots on the screenshot button, crash capture into bug folders, last_state.txt for hangs,
 ; the build tag in the pause menu. Release and telem never include this file.
 ; ############################################################################

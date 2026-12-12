@@ -34,7 +34,7 @@ func TestGateMergeJudgesTheMergeResult(t *testing.T) {
 	if err != nil || !st.Merge || st.Merged == "" || st.Head != head || st.BaseSHA != mainSHA || st.Verdict != VFail {
 		t.Fatalf("a merge stamp names the PR head, the base sha and the merge commit: %+v %v", st, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "builds", "merge", short(head))); err == nil {
+	if ents, _ := os.ReadDir(filepath.Join(dir, "builds", "merge")); len(ents) != 0 {
 		t.Error("the temporary merge worktree was left behind")
 	}
 	if wl := git(t, dir, okEmail, "worktree", "list"); strings.Count(wl, "\n") != 1 {
@@ -147,5 +147,20 @@ func TestStockXBEPath(t *testing.T) {
 	t.Setenv("H7_BASE_XBE", "elsewhere.xbe")
 	if got := stockXBEPath(root); got != "elsewhere.xbe" {
 		t.Errorf("the env var wins: %s", got)
+	}
+}
+
+func TestCapToolKeepsTheErrorLines(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 300; i++ {
+		b.WriteString("note: line of a long link log\n")
+	}
+	b.WriteString("a.o: in function `f': undefined reference to `g'\nld: error: link failed\n")
+	got := capTool(b.String())
+	if !strings.Contains(got, "undefined reference to `g'") || strings.Count(got, "\n") > toolMsgLines+2 {
+		t.Errorf("capTool: %q", got)
+	}
+	if short := "one line"; capTool(short) != short {
+		t.Error("a short message must be untouched")
 	}
 }

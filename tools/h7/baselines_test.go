@@ -21,7 +21,7 @@ func TestEveryBaselinePathConstantIsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`"(tests/[A-Za-z0-9_./-]*baseline[A-Za-z0-9_.-]*\.txt)"`)
+	re := regexp.MustCompile(`"(tests/[A-Za-z0-9_./-]*(?:baseline|allow)[A-Za-z0-9_.-]*\.txt)"`)
 	files, _ := filepath.Glob("*.go")
 	found := 0
 	for _, f := range files {
@@ -142,5 +142,50 @@ func TestNewBaselineThroughGit(t *testing.T) {
 				t.Errorf("want a finding with %q, got %v", c.want, msgs)
 			}
 		})
+	}
+}
+
+func TestFirstKeys(t *testing.T) {
+	k := firstKeys("# c\nsrc/a.asm:f reason here\n\nsym\tfile\twhy\n")
+	if len(k) != 2 || !k["src/a.asm:f"] || !k["sym"] {
+		t.Errorf("%v", k)
+	}
+}
+
+// The debt lists (stack baseline, dead allow, reldev allow) only shrink, and the `baselines` check ties the path
+// constants of the code to the list at the merge base.
+func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
+	fullOnly(t)
+	dir := t.TempDir()
+	gitFx(t, dir, "init", "-q", "-b", "main")
+	putFx(t, dir, "src/asm/a.asm", "f:\n    sub esp, 0x2000\n    ret\n")
+	putFx(t, dir, "tests/stack_baseline.txt", "# h\nsrc/asm/a.asm:f reason\n")
+	putFx(t, dir, baselinesFile, "tests/stack_baseline.txt\t1\tPM test\n")
+	putFx(t, dir, "tools/h7/x.go", "package main\n\nconst x = \"tests/stack_baseline.txt\"\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "base")
+	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	putFx(t, dir, "src/asm/a.asm", "f:\n    sub esp, 0x2000\n    ret\ng:\n    sub esp, 0x3000\n    ret\n")
+	putFx(t, dir, "tests/stack_baseline.txt", "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g new debt\n")
+	putFx(t, dir, "tools/h7/x.go", "package main\n\nconst x = \"tests/renamed_baseline.txt\"\n")
+	putFx(t, dir, baselinesFile, "tests/stack_baseline.txt\t5\tPM test\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "work")
+	ctx := context.Background()
+	e, rep, err := prepare(ctx, dir, "main", ModeGate, realClock{})
+	if err != nil || rep != nil {
+		t.Fatalf("%v %+v", err, rep)
+	}
+	got := map[string]string{}
+	for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "baselines"}, false)) {
+		for _, f := range r.Findings {
+			got[r.ID] += f.Msg + "|"
+		}
+	}
+	if !strings.Contains(got["stack"], "row added vs the merge base: src/asm/a.asm:g") {
+		t.Errorf("stack: %q", got["stack"])
+	}
+	if !strings.Contains(got["baselines"], "tests/renamed_baseline.txt") || !strings.Contains(got["baselines"], "rose from 1 to 5") {
+		t.Errorf("baselines: %q", got["baselines"])
 	}
 }

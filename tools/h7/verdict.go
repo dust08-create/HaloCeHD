@@ -183,3 +183,33 @@ func mergedNote(r *Report) string {
 	}
 	return " (merge result " + short(r.Merged) + ")"
 }
+
+const toolMsgLines, toolMsgBytes = 12, 2000
+
+// capTool keeps a TOOL message readable: a failed build puts the whole compiler or linker log in the error. It keeps the
+// first lines that name an error (error, undefined reference, fatal, cannot, ld:) and, failing that, the first lines.
+func capTool(s string) string {
+	lines := strings.Split(strings.TrimRight(s, "\r\n"), "\n")
+	if len(lines) <= toolMsgLines && len(s) <= toolMsgBytes {
+		return s
+	}
+	var keep []string
+	for _, l := range lines {
+		ll := strings.ToLower(l)
+		if strings.Contains(ll, "error") || strings.Contains(ll, "undefined reference") || strings.Contains(ll, "fatal") ||
+			strings.Contains(ll, "cannot") || strings.HasPrefix(ll, "ld:") {
+			keep = append(keep, l)
+		}
+		if len(keep) == toolMsgLines {
+			break
+		}
+	}
+	if len(keep) == 0 {
+		keep = lines[:min(toolMsgLines, len(lines))]
+	}
+	out := strings.Join(keep, "\n")
+	if len(out) > toolMsgBytes {
+		out = out[:toolMsgBytes]
+	}
+	return fmt.Sprintf("%s\n... (%d of %d lines shown; the full log is in the build's own output: rerun the build with h7 build)", out, len(keep), len(lines))
+}

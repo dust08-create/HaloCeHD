@@ -32,7 +32,7 @@ re/export/
 builds/
 telemetry/
 
-# Offline codemap bundle: regenerate with `gate map` (gate/crates/ctx)
+# Offline codemap bundle: regenerate with `h7 map` (builds/codemap)
 docs/codemap/map.html
 docs/codemap/map-data.js
 docs/codemap/source-data.js

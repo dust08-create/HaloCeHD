@@ -19,7 +19,7 @@ every asm instruction and the C module, P3 = MMX + SSE1), folders. The compilers
 toolchain/bin from the current directory or h7.exe; a checkout outside the project folder (outside wt/) needs
 H720_TOOLCHAIN=<directory with i686-elf-gcc.exe> (and nasm on PATH).
 --merge judges the MERGE of HEAD into the base, which is what a merge lands: it makes the merge in a temporary worktree
-(builds/merge/<head>), runs every check there, removes it, and stamps the PR head with merge=true, merged=<the merge
+(builds/merge/<head>-<pid>-<n>), runs every check there, removes it, and stamps the PR head with merge=true, merged=<the merge
 commit>, base_sha (origin/main as judged) and merge_base (git merge-base origin/main HEAD). A conflict is a FAIL on
 check "merge" naming the files. A stamp without merge=true judged the branch alone and does not allow a merge.
 A merge worktree has no base/: the stock xbe is found by H7_BASE_XBE or in the project folder (see h7 help build).

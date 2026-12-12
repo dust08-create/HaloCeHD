@@ -1,7 +1,7 @@
 /* occ.c - CPU occlusion buffer (MEASUREMENT prototype).
  *
- * Built by tools/build.py with gcc -m32 -march=pentium3 (MMX + SSE1 only, checked by
- * tools/check_isa.py), linked flat at OCC_VA inside the cave and called from
+ * Built by tools/h7 build with gcc -m32 -march=pentium3 (MMX + SSE1 only, checked by
+ * the isa check of h7), linked flat at OCC_VA inside the cave and called from
  * src/halo720.asm (cdecl; the asm side saves xmm0-7 around every call).
  *
  * Per rendered window:
@@ -87,7 +87,7 @@ struct occ_stats occ_last;         /* last finished frame, for the overlay */
 /* the stats overlay (src/asm/61_stats.asm) reads these occ_last fields through absolute symbols
  * OCC_ovf_<field> = &occ_last.<field>, generated here from offsetof: no byte offsets in the asm, so adding or moving
  * a counter in struct occ_stats can't shift the display, and a renamed field fails to compile. The function is never
- * called; the directives only define symbols (build_c.py exports them like any other global). */
+ * called; the directives only define symbols (h7 build exports them like any other global). */
 #define OVSYM(f) __asm__ volatile(".globl ovf_" #f "\n\t.set ovf_" #f ", occ_last + %c0" :: "i"(__builtin_offsetof(struct occ_stats, f)))
 void occ_ov_syms(void)
 {

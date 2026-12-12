@@ -595,5 +595,9 @@ func checkStack(ctx context.Context, e *Env) ([]Finding, error) {
 			return nil, err
 		}
 	}
-	return judgeStack(sites, base), nil
+	fs, err := shrinkGuard(ctx, e, "stack", stackBaseline, base, t.set[stackBaseline])
+	if err != nil {
+		return nil, err
+	}
+	return append(fs, judgeStack(sites, base)...), nil
 }
