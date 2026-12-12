@@ -317,6 +317,11 @@ func (r *Recipe) checkVariants() error {
 func (r *Recipe) loadImage(t *tsv) error {
 	m := map[string]string{}
 	for _, f := range t.rows {
+		switch f[0] {
+		case "stock_sha", "org", "hook_va", "hook_orig", "init_flags_off", "init_flags_clear", "text_va", "text_raw", "occ_max", "saves_va", "saves_orig", "saves_new", "saves_define":
+		default:
+			return fmt.Errorf("image.tsv: unknown key %q (a key this program does not know would be ignored silently: build the h7 of this checkout)", f[0])
+		}
 		m[f[0]] = f[1]
 	}
 	re := &rowErr{file: t.file}
@@ -344,6 +349,13 @@ func (r *Recipe) loadImage(t *tsv) error {
 	}
 	if len(im.StockSHA) != 64 || len(im.HookOrig) != 5 {
 		return fmt.Errorf("image.tsv: stock_sha must be 64 hex digits and hook_orig five bytes")
+	}
+	for _, f := range r.Flavours {
+		for _, d := range f.CDefines {
+			if d == "SAVES_FOLDER" && m["saves_va"] == "" {
+				return fmt.Errorf("flavours.tsv: %s defines SAVES_FOLDER but image.tsv has no saves_* rows: its image would keep the stock mapping", f.Name)
+			}
+		}
 	}
 	if m["saves_va"] != "" && (len(im.SavesOrig) != 5 || len(im.SavesNew) != 5 || im.SavesDefine == "") {
 		return fmt.Errorf("image.tsv: saves_orig and saves_new must be five bytes each and saves_define a name")

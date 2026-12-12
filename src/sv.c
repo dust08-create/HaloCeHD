@@ -24,7 +24,8 @@
 u32 sv_err;                                  /* SV_E_* of the failure that stopped the boot (never seen after a stop: peek it from a build that got past) */
 u32 sv_status;                               /* NTSTATUS of the call that failed, 0 when the failure was a rule */
 u32 sv_state;                                /* 0 not run, 2 folders made and U: and T: linked, 3 name file repointed, 4 name file left alone (record not as stock) */
-u32 sv_len;                                  /* length of the game folder path (device part included) */
+u32 sv_head;                                 /* the first four characters of the game folder path, or at a patch stop the 4 bytes found at 0x18BFD (P1; P4 = path head) */
+u32 sv_len;                                /* length of the game folder path (device part included) */
 
 /* the stop texts: line 1 is drawn large (<= 24 chars), line 2 <= 45 (OXOS bug-check status lines, kern.c). Plain: what is wrong, what to do. */
 struct sv_msg { const char *l1, *l2; };
@@ -33,9 +34,11 @@ static const char sv_b1[] = "SAVES NEED THE HARD DISK", sv_b2[] = "Copy the game
 static const char sv_c1[] = "FOLDER PATH TOO LONG",    sv_c2[] = "Shorten the folder names or move it up.";
 static const char sv_d1[] = "CANNOT MAKE SAVES FOLDER", sv_d2[] = "The disk is full or read-only. Free up space.";
 static const char sv_e1[] = "SAVES FOLDER NOT READY",  sv_e2[] = "Restart the console, then start the game.";
-_Static_assert(sizeof sv_a1 <= 25u && sizeof sv_b1 <= 25u && sizeof sv_c1 <= 25u && sizeof sv_d1 <= 25u && sizeof sv_e1 <= 25u, "stop line 1 over 24 characters");
-_Static_assert(sizeof sv_a2 <= 46u && sizeof sv_b2 <= 46u && sizeof sv_c2 <= 46u && sizeof sv_d2 <= 46u && sizeof sv_e2 <= 46u, "stop line 2 over 45 characters");
-static const struct sv_msg sv_msgs[5] = { { sv_a1, sv_a2 }, { sv_b1, sv_b2 }, { sv_c1, sv_c2 }, { sv_d1, sv_d2 }, { sv_e1, sv_e2 } };
+static const char sv_f1[] = "SAVES PATCH MISSING",      sv_f2[] = "Build with this checkout's h7, deploy again.";
+static const char sv_g1[] = "NAME FILE PATH NOT SET",   sv_g2[] = "Game image is not stock. Reinstall the game.";
+_Static_assert(sizeof sv_a1 <= 25u && sizeof sv_b1 <= 25u && sizeof sv_c1 <= 25u && sizeof sv_d1 <= 25u && sizeof sv_e1 <= 25u && sizeof sv_f1 <= 25u && sizeof sv_g1 <= 25u, "stop line 1 over 24 characters");
+_Static_assert(sizeof sv_a2 <= 46u && sizeof sv_b2 <= 46u && sizeof sv_c2 <= 46u && sizeof sv_d2 <= 46u && sizeof sv_e2 <= 46u && sizeof sv_f2 <= 46u && sizeof sv_g2 <= 46u, "stop line 2 over 45 characters");
+static const struct sv_msg sv_msgs[7] = { { sv_a1, sv_a2 }, { sv_b1, sv_b2 }, { sv_c1, sv_c2 }, { sv_d1, sv_d2 }, { sv_e1, sv_e2 }, { sv_f1, sv_f2 }, { sv_g1, sv_g2 } };
 
 /* stop the boot: the kernel is detected here because kern_boot runs later in kernel_init (g_oxos picks the readable screen); bug check 0x72000010 + the cause
  * (P1 = the failing status or 0, P2 = the cause, P3 = the length of the game folder path) */
@@ -43,46 +46,82 @@ static void __attribute__((noreturn)) sv_fail(u32 err, u32 status)
 {
     sv_err = err; sv_status = status;
     g_oxos = kx_has(KERN_ORD_OXOS);
-    kern_stop(sv_msgs[err - 1u].l1, sv_msgs[err - 1u].l2, 0x72000010u + err, status, err, sv_len, 0);
+    kern_stop(sv_msgs[err - 1u].l1, sv_msgs[err - 1u].l2, 0x72000010u + err, status, err, sv_len, sv_head);
 }
 
-/* the target of the D: link, written to b (cap bytes), trailing backslashes cut; its length, 0 if it cannot be read (the same query as rl.c rl_read_root) */
-static u32 sv_dlink(char *b, u32 cap)
+/* the target of the link named nm (6 chars, "\??\D:"), written to b (cap bytes); its length, 0 if it cannot be read (the same query as rl.c rl_read_root) */
+static u32 sv_qlink(const char *nm, char *b, u32 cap)
 {
     struct fx_astr ln, tg; struct fx_oattr oa; void *h = 0; s32 r;
-    static char nm[] = "\\??\\D:";
-    ln.len = 6; ln.max = 7; ln.buf = nm; oa.root = 0; oa.name = &ln; oa.attr = 0x40u;
+    ln.len = 6; ln.max = 7; ln.buf = (char *)nm; oa.root = 0; oa.name = &ln; oa.attr = 0x40u;
     if (((s32 (FX_KS *)(void **, void *))kx_export(203))(&h, &oa) < 0 || !h) return 0;     /* NtOpenSymbolicLinkObject */
     tg.len = 0; tg.max = (u16)(cap - 1u); tg.buf = b;
     r = ((s32 (FX_KS *)(void *, void *, u32 *))kx_export(215))(h, &tg, 0);                  /* NtQuerySymbolicLinkObject */
     fx_close(h);
     if (r < 0 || tg.len >= cap) return 0;
     b[tg.len] = 0;
-    return sv_trim(b, tg.len);
+    return tg.len;
 }
 
-/* make the folder b (n chars), or open it when it is there; 0 = it is not there and cannot be made (a file by that name, a full or read-only disk) */
+/* the game folder: the target of D:, written to b (cap bytes), trailing backslashes cut; its length, 0 if it cannot be read. A D: that points at another drive letter
+ * (\??\E:\Halo) is followed ONE level (that letter's own target, then the rest of the path); what is then not a hard disk path is refused by sv_root_check. */
+static u32 sv_dlink(char *b, u32 cap)
+{
+    char rest[256], nm[7]; u32 n, i;
+    n = sv_qlink("\\??\\D:", b, cap);
+    if (!n) return 0;
+    if (sv_letter(b, n)) {
+        for (i = 0; i < 6u; i++) nm[i] = b[i];
+        nm[6] = 0;
+        for (i = 6u; i <= n; i++) rest[i - 6u] = b[i];                                        /* with the NUL */
+        n = sv_qlink(nm, b, cap);
+        if (!n) return 0;
+        n = sv_trim(b, n);
+        if (rest[0] && !(n = sv_add(b, cap, n, rest))) return 0;
+    }
+    return sv_trim(b, n);
+}
+
+/* a status a retry cannot change: name not found, path not found, name collision */
+static u32 sv_final(u32 st) { return st == 0xC0000034u || st == 0xC000003Au || st == 0xC0000035u; }
+/* one short wait before the single retry (KeDelayExecutionThread, 100 ms): the worst case is one wait per call, 3 folder calls + 2 link calls = 0.5 s; the usual boot waits 0 */
+static void sv_wait(void)
+{
+    struct { u32 lo; s32 hi; } t;
+    t.lo = (u32)-1000000; t.hi = -1;
+    ((s32 (FX_KS *)(u32, u32, void *))kx_export(99))(0, 0, &t);
+}
+
+/* make the folder b (n chars), or open it when it is there; 0 = there, else the status (a file by that name, a full or read-only disk); one retry for a transient status */
 static u32 sv_mkdir(const char *b, u32 n)
 {
-    void *h;
-    if (fx_open(b, n, &h, 0x00100001u, 3 /* FILE_OPEN_IF */, 0x21, 0x10) < 0) return 0;
-    fx_close(h);
-    return 1;
+    void *h; s32 r; u32 k;
+    for (k = 0; k < 2u; k++) {
+        r = fx_open(b, n, &h, 0x00100001u, 3 /* FILE_OPEN_IF */, 0x21, 0x10);
+        if (r >= 0) { fx_close(h); return 0; }
+        if (sv_final((u32)r)) break;
+        if (!k) sv_wait();
+    }
+    return (u32)r;
 }
 
-/* \??\<letter>: becomes a link to the folder b (n chars): an old link of that name (a stock mapping, a rerun) goes first. 0 = not made. */
+/* \??\<letter>: becomes a link to the folder b (n chars): an old link of that name (a stock mapping, a rerun) goes first. 0 = made, else the status; one retry for a transient status */
 static u32 sv_link(char letter, char *b, u32 n)
 {
-    struct fx_astr ln, tg; s32 r;
+    struct fx_astr ln, tg; s32 r; u32 k;
     char nm[7];
     nm[0] = '\\'; nm[1] = '?'; nm[2] = '?'; nm[3] = '\\'; nm[4] = letter; nm[5] = ':'; nm[6] = 0;
     ln.len = 6; ln.max = 7; ln.buf = nm; tg.len = (u16)n; tg.max = (u16)(n + 1u); tg.buf = b;
-    fx_busy++;
-    ((s32 (FX_KS *)(struct fx_astr *))kx_export(69))(&ln);                                   /* IoDeleteSymbolicLink (a missing link is fine) */
-    r = ((s32 (FX_KS *)(struct fx_astr *, struct fx_astr *))kx_export(67))(&ln, &tg);        /* IoCreateSymbolicLink */
-    fx_busy--;
-    sv_status = (u32)r;
-    return r >= 0;
+    for (k = 0; k < 2u; k++) {
+        fx_busy++;
+        ((s32 (FX_KS *)(struct fx_astr *))kx_export(69))(&ln);                               /* IoDeleteSymbolicLink (a missing link is fine) */
+        r = ((s32 (FX_KS *)(struct fx_astr *, struct fx_astr *))kx_export(67))(&ln, &tg);    /* IoCreateSymbolicLink */
+        fx_busy--;
+        if (r >= 0) return 0;
+        if (sv_final((u32)r)) break;
+        if (!k) sv_wait();
+    }
+    return (u32)r;
 }
 
 /* The system link name file: Halo reads (0x13C4A) and writes (0x13952) NICKNAME.XBN by the ANSI_STRING record at 0x1D6870 = { len 0x2F, max 0x30, buf 0x1D6878 },
@@ -96,8 +135,8 @@ static void sv_nick(void)
     volatile u32 *buf = (volatile u32 *)0x1D6874u; volatile char *s = (volatile char *)0x1D6878u;
     u32 i, fl, cr0;
     if (*len == sizeof neu - 1u && *buf == 0x1D6878u) { sv_state = 3; return; }               /* already done (a second call) */
-    if (*len != sizeof old - 1u || *max != sizeof old || *buf != 0x1D6878u) { sv_state = 4; return; }
-    for (i = 0; i < sizeof old; i++) if (s[i] != old[i]) { sv_state = 4; return; }
+    if (*len != sizeof old - 1u || *max != sizeof old || *buf != 0x1D6878u) { sv_state = 4; sv_fail(SV_E_NICK, 0); }   /* else the game would write NICKNAME.XBN to E: */
+    for (i = 0; i < sizeof old; i++) if (s[i] != old[i]) { sv_state = 4; sv_fail(SV_E_NICK, 0); }
     __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
     __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
     for (i = 0; i < sizeof old; i++) s[i] = i < sizeof neu ? neu[i] : 0;
@@ -110,25 +149,35 @@ static void sv_nick(void)
 static void sv_boot(void)
 {
     char *b = fx_dm_dir; u32 cap = sizeof fx_dm_dir, n, root, e;
+    static const u8 want[5] = { 0x83, 0xC4, 0x08, 0x31, 0xC0 };                               /* image.tsv saves_new */
+    u32 i, st;
     if (sv_state) return;                                                                     /* once per boot: a second run would drop the links under an open save */
+    for (i = 0; i < 5u; i++)                                                                  /* the build must have skipped the stock mapping: else E: gets its folders again */
+        if (*(volatile u8 *)(0x18BFDu + i) != want[i]) sv_fail(SV_E_PATCH, *(volatile u32 *)0x18BFDu);
     n = sv_dlink(b, cap);
     sv_len = n;
+    if (n) sv_head = *(u32 *)b;
     if (!n) sv_fail(SV_E_ROOT, 0);
     e = sv_root_check(b, n);
     if (e) sv_fail(e, 0);
     root = n;
     n = sv_add(b, cap, root, "\\saves");
     if (!n) sv_fail(SV_E_LONG, 0);
-    if (!sv_mkdir(b, n)) sv_fail(SV_E_MKDIR, fx_last);
+    st = sv_mkdir(b, n);
+    if (st) sv_fail(SV_E_MKDIR, st);
     n = sv_add(b, cap, n, "\\UDATA");
     if (!n) sv_fail(SV_E_LONG, 0);
-    if (!sv_mkdir(b, n)) sv_fail(SV_E_MKDIR, fx_last);
-    if (!sv_link('U', b, n)) sv_fail(SV_E_LINK, sv_status);
+    st = sv_mkdir(b, n);
+    if (st) sv_fail(SV_E_MKDIR, st);
+    st = sv_link('U', b, n);
+    if (st) sv_fail(SV_E_LINK, st);
     b[root + 6u] = 0;                                                                         /* back to <game folder>\saves */
     n = sv_add(b, cap, root + 6u, "\\TDATA");
     if (!n) sv_fail(SV_E_LONG, 0);
-    if (!sv_mkdir(b, n)) sv_fail(SV_E_MKDIR, fx_last);
-    if (!sv_link('T', b, n)) sv_fail(SV_E_LINK, sv_status);
+    st = sv_mkdir(b, n);
+    if (st) sv_fail(SV_E_MKDIR, st);
+    st = sv_link('T', b, n);
+    if (st) sv_fail(SV_E_LINK, st);
     sv_state = 2;
     sv_nick();
 }

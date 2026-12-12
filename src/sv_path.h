@@ -6,16 +6,25 @@
  *   <game folder>\saves\TDATA                 T: (stays empty: Halo keeps nothing in TDATA)
  * FATX (oxos/spec/stock/04b): a name is 1..42 characters and a whole path inside the partition is at most 250. The deepest file the game writes there is
  * \saves\UDATA\<12 hex>\savegame.bin = 6 + 6 + 13 + 13 = 38 characters, so the game folder, counted from the partition root with its leading backslash,
- * may be 212 characters. */
+ * may be 211 characters (212 would hold only if FATX leaves the leading backslash out of its 250; not proven, so one is kept back). */
 #ifndef SV_PATH_H
 #define SV_PATH_H
 
 #define SV_FATX_PATH   250u                       /* the longest path FATX holds inside a partition */
 #define SV_DEEPEST     38u                        /* \saves\UDATA\<12 hex>\savegame.bin */
-#define SV_ROOT_MAX    (SV_FATX_PATH - SV_DEEPEST)   /* the game folder inside its partition, 212 */
+#define SV_ROOT_MAX    (SV_FATX_PATH - SV_DEEPEST - 1u)   /* the game folder inside its partition, 211: 212 holds only if FATX leaves the leading backslash out of its 250 (not proven), so one character is kept back */
 
 /* what failed (0 = nothing): the boot stop text is chosen by it (sv.c) */
-enum { SV_OK = 0, SV_E_ROOT = 1, SV_E_HDD = 2, SV_E_LONG = 3, SV_E_MKDIR = 4, SV_E_LINK = 5 };
+enum { SV_OK = 0, SV_E_ROOT = 1, SV_E_HDD = 2, SV_E_LONG = 3, SV_E_MKDIR = 4, SV_E_LINK = 5, SV_E_PATCH = 6, SV_E_NICK = 7 };
+
+/* r (n chars) is a drive letter link target: \??\<letter>: and then the end or a backslash (D: may point at \??\E:\Halo) */
+static u32 sv_letter(const char *r, u32 n)
+{
+    u32 c;
+    if (n < 6u || r[0] != '\\' || r[1] != '?' || r[2] != '?' || r[3] != '\\' || r[5] != ':') return 0;
+    c = (u32)(u8)r[4] | 0x20u;
+    return c >= 'a' && c <= 'z' && (n == 6u || r[6] == '\\');
+}
 
 static u32 sv_lc(u32 c) { return (c >= 'A' && c <= 'Z') ? c + 32u : c; }
 

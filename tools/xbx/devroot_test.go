@@ -514,7 +514,47 @@ func TestSavesFolderIsProtectedFromDeletes(t *testing.T) {
 		t.Fatal("rm --delete-saves of one file removed another")
 	}
 	// a name that only starts with the same letters is not the saves folder
-	if isSavesPath("savesX/a") || isSavesPath("h720dev/saves") || !isSavesPath("saves") || !isSavesPath("SAVES/a/b") {
+	if isSavesPath("savesX/a") || !isSavesPath("h720dev/saves") || !isSavesPath("saves") || !isSavesPath("SAVES/a/b") {
 		t.Fatal("isSavesPath")
+	}
+}
+
+// #778 review L4: a folder named saves anywhere under the game root is protected, h720dev included (a dev xbe run from h720dev/xbx makes its own saves there).
+func TestSavesFolderNestedInTheDevRootIsProtected(t *testing.T) {
+	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"dd_room": fakeBase + 0x100})
+	e.f.files["h720dev/xbx/saves/UDATA/AB/blam.sav"] = []byte("save")
+	e.f.files["h720dev/xbx/saves/TDATA/x"] = []byte("t")
+	e.f.files["h720dev/xbx/scratch.bin"] = []byte("s")
+	e.f.files["h720dev/xbx/other/a.bin"] = []byte("o")
+	for _, p := range []string{"h720dev/xbx/saves", "h720dev/xbx/saves/UDATA/AB/blam.sav", "h720dev/../saves", "h720dev/xbx/SAVES/TDATA"} {
+		if !isSavesPath(p) {
+			t.Fatalf("isSavesPath(%q) = false", p)
+		}
+		if code, out, _ := e.run("rm", "-r", p); code == 0 {
+			t.Fatalf("rm -r %s was done:\n%s", p, out)
+		}
+	}
+	// a tree that holds a saves folder is left whole, files around it included
+	if code, out, _ := e.run("rm", "-r", "h720dev/xbx"); code != ExitFailed || !strings.Contains(out, "left alone") {
+		t.Fatalf("rm -r h720dev/xbx: %d\n%s", code, out)
+	}
+	for _, k := range []string{"h720dev/xbx/saves/UDATA/AB/blam.sav", "h720dev/xbx/scratch.bin", "h720dev/xbx/other/a.bin"} {
+		if _, ok := e.f.files[k]; !ok {
+			t.Fatalf("%s was deleted by a refused rm -r", k)
+		}
+	}
+	// the sweep (seat release) wipes what it may and says what it left
+	t.Setenv("XBX_ROOT", t.TempDir())
+	code, out, errs := e.run("seat", "release", "--holder", "test")
+	_ = code
+	if _, ok := e.f.files["h720dev/xbx/saves/UDATA/AB/blam.sav"]; !ok {
+		t.Fatalf("the seat release wiped a saves folder:\n%s\n%s", out, errs)
+	}
+	if !strings.Contains(out+errs, "xbx/saves") {
+		t.Fatalf("the release does not say what it left behind:\n%s\n%s", out, errs)
+	}
+	if _, ok := e.f.files["h720dev/xbx/other/a.bin"]; ok {
+		t.Fatal("the release did not wipe the ordinary scratch")
 	}
 }

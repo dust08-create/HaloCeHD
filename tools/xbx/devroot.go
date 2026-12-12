@@ -72,13 +72,15 @@ var (
 // Session.Rm, which refuses it unless the command gave the extra flag (rm --delete-saves).
 const savesRoot = "saves"
 
-// isSavesPath says whether the remote path n is the saves folder or anything inside it (the first part, any case).
+// isSavesPath says whether the remote path n is, or is inside, a folder named saves anywhere under the game root (any part, any case): saves/UDATA, h720dev/xbx/saves/a,
+// and h720dev/../saves (the parts are looked at before any dot-dot is resolved, so it cannot hide).
 func isSavesPath(n string) bool {
-	n = normRemote(n)
-	if i := strings.IndexByte(n, '/'); i >= 0 {
-		n = n[:i]
+	for _, p := range strings.Split(normRemote(n), "/") {
+		if strings.EqualFold(p, savesRoot) {
+			return true
+		}
 	}
-	return strings.EqualFold(n, savesRoot)
+	return false
 }
 
 // errSavesProtected is the refusal of a delete in the saves folder.

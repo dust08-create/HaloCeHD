@@ -46,10 +46,11 @@ typedef unsigned char u8;
 int main(int argc, char **argv)
 {
     char line[1024], buf[1024];
-    int add = argc > 1 && !strcmp(argv[1], "add");
+    int add = argc > 1 && !strcmp(argv[1], "add"), let = argc > 1 && !strcmp(argv[1], "letter");
     while (fgets(line, sizeof line, stdin)) {
         size_t n = strlen(line);
         while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (let) { printf("%u\n", sv_letter(line, (u32)n)); continue; }
         if (!add) { printf("%u\n", sv_root_check(line, (u32)n)); continue; }
         {
             char *t1 = strchr(line, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : 0;
@@ -137,10 +138,10 @@ func TestSavesPathRules(t *testing.T) {
 		{"no disk number", `\Device\Harddisk\Partition1\Halo`, notHDD},
 		{"a drive letter, not a device path", `D:\Halo`, notHDD},
 		{"a prefix only", `\Device\Harddisk0`, notHDD},
-		{"212 characters inside the partition (the most)", hd + rest(212), ok},
-		{"213 characters inside the partition", hd + rest(213), tooLong},
-		{"212 characters, with a trailing slash", hd + rest(212) + `\`, ok},
-		{"a long device part does not count", `\Device\Harddisk0\Partition99` + rest(212), ok},
+		{"211 characters inside the partition (the most)", hd + rest(211), ok},
+		{"212 characters inside the partition", hd + rest(212), tooLong},
+		{"211 characters, with a trailing slash", hd + rest(211) + `\`, ok},
+		{"a long device part does not count", `\Device\Harddisk0\Partition99` + rest(211), ok},
 		{"long and not a disk", `\Device\CdRom0` + rest(300), notHDD},
 	}
 	exe := buildSvDriver(t)
@@ -157,9 +158,9 @@ func TestSavesPathRules(t *testing.T) {
 			t.Errorf("%s: %q -> %s, want %d", c.name, c.root, got[i], c.want)
 		}
 	}
-	// the constants the text and the doc state: 250 - 38 = 212, and 38 is the deepest save file
+	// the constants the text and the doc state: 250 - 38 - 1 = 211 (one kept back), and 38 is the deepest save file
 	deep := `\saves\UDATA\` + strings.Repeat("0", 12) + `\savegame.bin`
-	if len(deep) != 38 || 250-len(deep) != 212 {
+	if len(deep) != 38 || 250-len(deep)-1 != 211 {
 		t.Fatalf("the deepest save path is %d characters (%s)", len(deep), deep)
 	}
 	hdr, err := os.ReadFile(filepath.Join("..", "..", "src", "sv_path.h"))
@@ -267,4 +268,73 @@ func TestSavesPatchAddressInTheStockImage(t *testing.T) {
 		}
 	}
 	t.Fatal("0x1D6870 is in no section")
+}
+
+// D: may point at another drive letter; the boot follows one level (sv_dlink) and then applies the same folder check.
+func TestSavesDriveLetterTarget(t *testing.T) {
+	exe := buildSvDriver(t)
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{`\??\E:\Halo`, "1"}, {`\??\e:`, "1"}, {`\??\F:\a\b`, "1"},
+		{`\??\E:x`, "0"}, {`\??\1:\a`, "0"}, {`\??\E`, "0"}, {`\??\EE:\a`, "0"}, {`\Device\Harddisk0\Partition1\Halo`, "0"}, {`D:\Halo`, "0"}, {``, "0"},
+	}
+	var in strings.Builder
+	for _, c := range cases {
+		in.WriteString(c.in + "\n")
+	}
+	got := runSvDriver(t, exe, "letter", in.String())
+	if len(got) != len(cases) {
+		t.Fatalf("answers %v", got)
+	}
+	for i, c := range cases {
+		if got[i] != c.want {
+			t.Errorf("sv_letter(%q) = %s, want %s", c.in, got[i], c.want)
+		}
+	}
+}
+
+// A recipe copy with image.tsv changed by edit.
+func recipeWith(t *testing.T, edit func(string) string) error {
+	t.Helper()
+	dir := t.TempDir()
+	for _, n := range []string{"flavours", "image", "cflags", "sources", "variants", "memory"} {
+		b, err := os.ReadFile(filepath.Join(recipeDir(t), n+".tsv"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		if n == "image" {
+			s = edit(s)
+		}
+		if err := os.WriteFile(filepath.Join(dir, n+".tsv"), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := LoadRecipe(dir)
+	return err
+}
+
+// An h7 that does not know an image.tsv key would ignore it silently (and build a dev image without the saves patch): it refuses instead;
+// and a flavour with SAVES_FOLDER is refused when the saves_* rows are gone.
+func TestRecipeRefusesUnknownImageKeysAndMissingSavesRows(t *testing.T) {
+	if err := recipeWith(t, func(s string) string { return s }); err != nil {
+		t.Fatal(err)
+	}
+	if err := recipeWith(t, func(s string) string { return s + "saves_extra\t1\n" }); err == nil || !strings.Contains(err.Error(), "unknown key") {
+		t.Errorf("unknown key: %v", err)
+	}
+	drop := func(s string) string {
+		var o []string
+		for _, l := range strings.Split(s, "\n") {
+			if !strings.HasPrefix(l, "saves_") {
+				o = append(o, l)
+			}
+		}
+		return strings.Join(o, "\n")
+	}
+	if err := recipeWith(t, drop); err == nil || !strings.Contains(err.Error(), "no saves_* rows") {
+		t.Errorf("missing rows: %v", err)
+	}
 }

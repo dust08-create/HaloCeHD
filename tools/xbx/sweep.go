@@ -75,6 +75,11 @@ func (s *Session) RmTree(e LsEntry) error {
 	if err != nil {
 		return err
 	}
+	for _, x := range es { // nothing of a tree that holds a saves folder is deleted, not even the files around it: the caller reports it as left
+		if err := s.savesGuard(x.Path); err != nil {
+			return fmt.Errorf("left alone, not deleted: %w", err)
+		}
+	}
 	sort.Slice(es, func(i, j int) bool { return len(es[i].Path) > len(es[j].Path) }) // deepest first
 	for _, x := range es {
 		if err := s.Rm(x.Path, x.Dir, s.Soon()); err != nil {
