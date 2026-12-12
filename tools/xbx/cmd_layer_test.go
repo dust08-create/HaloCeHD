@@ -478,7 +478,7 @@ func TestCmdRelaunch(t *testing.T) {
 			go e.f.onBoot(e.f, "")
 		}
 	}
-	code, out, errs := e.run("relaunch", "t764dev2.xbe", "--drill", "7", "--snap-gpu")
+	code, out, errs := e.run("relaunch", "t764dev2.xbe", "--drill", "7", "--snap", "--snap-gpu")
 	if code != 0 || !strings.Contains(out, "relaunched") {
 		t.Fatalf("relaunch: %d %q %q", code, out, errs)
 	}
@@ -492,6 +492,10 @@ func TestCmdRelaunch(t *testing.T) {
 	if name != "t764dev2.xbe" || mask != 0x1F || drill != 7 {
 		t.Fatalf("cells: %q mask %#x drill %d", name, mask, drill)
 	}
+	if code, _, errs := e.run("relaunch", "x.xbe"); code != 0 || e.f.mem[cell(1)-fakeBase] != 0 {
+		t.Fatalf("the default snapshot mask is 0 (no register read at boot): %d %q", code, errs)
+	}
+	e.rebooting("tfake", nil)
 	if code, _, errs := e.run("relaunch", strings.Repeat("x", 60)); code == 0 || !strings.Contains(errs, "rl_name holds") {
 		t.Fatalf("a long name must be refused: %d %q", code, errs)
 	}
