@@ -68,8 +68,8 @@ void H720InitDiskStats() {
     H720Stats.LastRefusedPartition = 0xFF;
 #if H720_UDMA
     // Every start begins at UDMA 2. The drive keeps the mode a title raised it to over a quick restart, so it is sent back before the first command.
-    H720Stats.UdmaMode = kept && udma > 2 ? udma : 2;
-    H720Stats.UdmaAsk = H720Stats.UdmaMode > 2 ? 2 : 0;
+    H720Stats.UdmaMode = kept && udma <= 6 ? udma : 2;
+    H720Stats.UdmaAsk = H720Stats.UdmaMode != 2 ? 3 : 0; // 3 = mode 2 + 1
 #endif
     H720Stats.Magic = H720_STATS_MAGIC;
     H720Stats.Size = sizeof(H720Stats);
@@ -319,7 +319,7 @@ static void NTAPI DiskFinishIo() {
             if (H720Stats.IcrcCount < 255)
                 H720Stats.IcrcCount++;
             if (UdmaStepDown(H720Stats.IcrcCount, H720Stats.UdmaMode)) {
-                H720Stats.UdmaAsk = 2;
+                H720Stats.UdmaAsk = 3; // UDMA 2 (mode + 1)
                 H720Stats.UdmaStepped = 1;
             }
         }
@@ -393,7 +393,7 @@ static NTSTATUS CompleteIrpWith(PIRP Irp, NTSTATUS Status, ULONG Information) {
 
 #if H720_PROBE1
 // The probe kernel passes only commands that read or report (IDENTIFY, SMART read and status, check power mode, the sector reads and verifies), and the one
-// SET FEATURES a title may send: the UDMA mode, 2 to 5, which IDENTIFY word 88 lists (disk_udma.h). No other SET FEATURES value passes.
+// SET FEATURES a title may send: the UDMA mode, 0 to 6, which IDENTIFY word 88 lists (disk_udma.h). No other SET FEATURES value passes.
 static bool PassThroughReads(const ATA_PASS_THROUGH &Block) {
     UCHAR c = Block.IdeReg.bCommandReg, feature = Block.IdeReg.bFeaturesReg;
 #if H720_UDMA
@@ -760,11 +760,11 @@ static bool H720ApplyLookAhead() {
 }
 
 #if H720_UDMA
-// The drive's UDMA mode (N = 2 to 5, only one IDENTIFY word 88 lists): SET FEATURES transfer mode, with the interrupt held off as for the look-ahead. The caller
+// The drive's UDMA mode (N = 0 to 6, only one IDENTIFY word 88 lists): SET FEATURES transfer mode, with the interrupt held off as for the look-ahead. The caller
 // is at the channel's IRQL and the channel is idle. True when a command was sent (the caller then waits for the drive to be ready again).
 static bool H720SetUdma(UCHAR Mode) {
     H720_DISK_STATS &st = H720Stats;
-    if (!st.IdentifyValid || !UdmaCountAllowed(0x40 | Mode, st.Id88))
+    if (Mode > 6 || !st.IdentifyValid || !UdmaCountAllowed(0x40 | Mode, st.Id88))
         return false;
     outb(IDE_CONTROL, 2); // nIEN
     if (DiskCommand(0xEF, 0x03, 0x40 | Mode))
@@ -779,7 +779,7 @@ static bool H720SetUdma(UCHAR Mode) {
 static bool H720ApplyUdma() {
     UCHAR ask = H720Stats.UdmaAsk;
     H720Stats.UdmaAsk = 0;
-    return ask && H720SetUdma(ask);
+    return ask >= 1 && ask <= 7 && H720SetUdma(ask - 1);
 }
 #endif
 
@@ -788,8 +788,8 @@ static bool H720ApplyUdma() {
 void H720LookAheadAfterReset() {
     H720_DISK_STATS &st = H720Stats;
 #if H720_UDMA
-    if (st.UdmaMode > 2)
-        st.UdmaAsk = st.UdmaMode;
+    if (st.UdmaMode != 2)
+        st.UdmaAsk = st.UdmaMode + 1;
 #endif
     if (!st.IdentifyValid || (st.LookAheadState & 0x7F) < 2)
         return;

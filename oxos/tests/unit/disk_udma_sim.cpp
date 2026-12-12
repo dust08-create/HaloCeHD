@@ -26,14 +26,14 @@ static void choice() {
     const u16 words[] = {0x3F, 0x0407, 0x1F, 0x7F, 0x203F, 0x0000, 0xFF00, 0x0004, 0x0020};
     for (u16 w : words) {
         for (u32 count = 0; count < 256; count++) {
-            bool want = count >= 0x42 && count <= 0x45 && ((w >> (count - 0x40)) & 1);
-            CHECK(UdmaCountAllowed((u8)count, w) == want, "the count is allowed exactly when it is UDMA 2-5 and listed");
+            bool want = count >= 0x40 && count <= 0x46 && ((w >> (count - 0x40)) & 1);
+            CHECK(UdmaCountAllowed((u8)count, w) == want, "the count is allowed exactly when it is UDMA 0-6 and listed");
         }
     }
     CHECK(UdmaCountAllowed(0x45, 0x3F) && UdmaCountAllowed(0x42, 0x3F), "UDMA 5 and 2 on a UDMA 5 drive");
     CHECK(!UdmaCountAllowed(0x45, 0x1F), "UDMA 5 on a UDMA 4 drive");
-    CHECK(!UdmaCountAllowed(0x40, 0x3F) && !UdmaCountAllowed(0x41, 0x3F), "UDMA 0 and 1 are never asked for");
-    CHECK(!UdmaCountAllowed(0x46, 0x7F) && !UdmaCountAllowed(0x47, 0xFF), "UDMA 6 and 7 are never asked for");
+    CHECK(UdmaCountAllowed(0x40, 0x3F) && UdmaCountAllowed(0x41, 0x3F), "UDMA 0 and 1 are allowed on a drive that lists them");
+    CHECK(UdmaCountAllowed(0x46, 0x7F) && !UdmaCountAllowed(0x46, 0x3F) && !UdmaCountAllowed(0x47, 0xFF) && !UdmaCountAllowed(0x40, 0x3E), "UDMA 6 only on a UDMA 6 drive, UDMA 7 never, UDMA 0 only if listed");
     CHECK(!UdmaCountAllowed(0x0C, 0x3F) && !UdmaCountAllowed(0x20, 0x3F) && !UdmaCountAllowed(0x00, 0x3F), "PIO and MWDMA counts are not UDMA requests");
     CHECK(!UdmaCountAllowed(0xC5, 0x3F) && !UdmaCountAllowed(0x85, 0x3F), "a count with other bits is no UDMA 5");
 }
@@ -41,7 +41,8 @@ static void choice() {
 static void stepDown() {
     CHECK(!UdmaStepDown(0, 5) && !UdmaStepDown(1, 5), "the first interface CRC error only retries");
     CHECK(UdmaStepDown(2, 5) && UdmaStepDown(2, 3) && UdmaStepDown(200, 4), "the second steps down, and later ones too");
-    CHECK(!UdmaStepDown(2, 2) && !UdmaStepDown(255, 2), "no step below UDMA 2");
+    CHECK(!UdmaStepDown(2, 2) && !UdmaStepDown(255, 2) && !UdmaStepDown(2, 1) && !UdmaStepDown(9, 0), "no step below UDMA 2, none from UDMA 0 or 1");
+    CHECK(UdmaStepDown(2, 6), "a UDMA 6 drive steps down too");
     // a run: errors come, the mode follows the decision
     u8 mode = 5, icrc = 0, asks = 0;
     for (int i = 0; i < 6; i++) { icrc++; if (UdmaStepDown(icrc, mode)) { mode = 2; asks++; } }
