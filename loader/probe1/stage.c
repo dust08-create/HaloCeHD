@@ -52,7 +52,7 @@ int stage_build(const struct stage_args *a) {
     rec[0] = 0x464B584F;               /* 'OXKF' */
     rec[1] = ph + ST_RECORD;           /* Self */
     rec[2] = 1;                        /* Version */
-    rec[3] = 1;                        /* Flags: the loader's checks are done */
+    rec[3] = 0;                        /* Flags 0: the kernel checks the X and B buttons itself during its splash (hold X for the File Manager) */
     rec[4] = 0;                        /* BootFlags */
     {
         static const char who[] = "H720 probe1 loader"; /* FlashedVersion, NUL-terminated, at most 23 characters */
