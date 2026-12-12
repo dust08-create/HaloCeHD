@@ -90,7 +90,7 @@ static u32 shadow0(const float *e, float r)
  * (nearest surface first: z - r), so the GPU's early depth test rejects the hidden pixels
  * of objects behind other objects. Opaque pass only (Halo sorts transparents itself).
  * ------------------------------------------------------------------------------------ */
-#ifdef TELEM
+#ifdef DETCTR
 float ea_key(const float *o, float z);              /* (ea_skin.c) */
 #endif
 static float sort_key[256];

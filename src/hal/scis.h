@@ -19,8 +19,8 @@ void scis_reset(void);
 /* decoded from D3D: kind SCIS_NONE when every rect in force is the viewport or the 1-px filler window */
 void scis_query(scis_view_t *out);
 
-#ifdef TELEM
-/* TELEM live check (the 197e sct_check generalised; shadows.md 3): expect_none = the caller's phase says no mod rect is in force.
+#ifdef DETCTR
+/* --det-ctr live check (#796); was TELEM (the 197e sct_check generalised; shadows.md 3): expect_none = the caller's phase says no mod rect is in force.
  * Counts EXC (a rect exceeds the bound target) and SET (a rect where none is expected) per site; latches the first of each. */
 enum scis_site { SCS_WALK_IN, SCS_BLUR, SCS_RDRAW, SCS_WALK_OUT, SCS_N };
 void scis_verify(enum scis_site site, uint32_t expect_none);

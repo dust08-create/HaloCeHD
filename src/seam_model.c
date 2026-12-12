@@ -147,7 +147,7 @@ void sem_symbols(void)
 #define SEM_T(x)  do { } while (0)
 #endif
 #define SEH SEM_T                              /* the spike explainer's statements (seh_*, below) */
-#ifdef TELEM
+#ifdef DETCTR
 static void seh_begin(void);
 #endif
 #define SEM_TMAX(i, v) SEM_T(if ((v) > seam_rst[i]) seam_rst[i] = (v))
@@ -1693,7 +1693,9 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
     }
     DEV_SCOPE_IF(SDB_CLS && (r->fl & SEM_FL_DSHED));  /* extra records release would have shed */
     r->model = sem_find(r, 0);
+#ifdef DETCTR                                   /* (#796: the CYAN box round a record without data is a --det-ctr build's) */
     if (SDB_CLS && !r->model && sem_lastp && (!sem_lastp->state || sem_lastp->state >= 4u)) r->fl |= SEM_FL_NORES;   /* (debug: CYAN) */
+#endif
     SEM_T(if (!r->model) seam_rst[SR_NDREC]++; sem_pfnv(sem_lastp, r->model != 0));   /* a record drawn without data (no lines this frame); arrivals */
     if (r->model) {                                       /* (a part whose table is not ready is still recorded: its counters) */
         u32 sk = r->model->kind;
@@ -2191,7 +2193,7 @@ SE_NI void sem_pmframe(void)
 #define SEM_PM0()     do { } while (0)
 #define SEM_PM1(i)    do { } while (0)
 #endif
-#ifdef TELEM
+#ifdef DETCTR                                  /* (#796: the spike explainer is a --det-ctr build's) */
 /* item 1, THE SPIKE EXPLAINER (telem only; seam status `spike`). Hardware: (h67t): single frames with rigid / skinned
  * usmax 13 - 56 ms in the Flood crowd / the Covenant battle while the means are 0.5 - 2.3 ms. seam_hst:
  *  - four histograms of 7 buckets (< 1, 1-2, 2-4, 4-8, 8-16, 16-32, >= 32 ms): the rigid us of a frame (SR_US's figure: everything of the
@@ -2367,7 +2369,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
 #if defined(TELEM) || defined(PLAYTEST)
     const u32 sdb_f_ = SE_DBG & 12u;
 #endif
-#ifdef TELEM
+#ifdef DETCTR
     const u32 scl_f_ = (SC_CTR & 32u) || seam_ctr_lb;
 #endif
     if (!(SE_SRC & 14u) || !sem_frame) return 0;
@@ -2414,7 +2416,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
     se_lcomp = 1;                                     /* compact lists (sem_lpack sets se_list per selection) */
     if (bat) for (k = 0; k < SE_NL; k++) se_ccn[k] = 0;
     for (hp = 0; hp < (hsp ? 2u : 1u); hp++) {         /* telem (seam_hysp 1): every record but the S-HYB ones, then the S-HYB ones alone in GPU span 2 */
-    if (hp) se_span(2, 0);
+    DET_ONLY(if (hp) se_span(2, 0);)
     semh_ld = 0;                                      /* (slots 16.. hold whatever ran since the last frame) */
     if (grp) sem_psched(world, ord);
     for (ii = 0, lim = ~0u; ii < sem_frame->n && (grp || n < cap); ii++) {
@@ -2443,7 +2445,9 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
         if (p && !p->kind && semh_want && !hy) seam_hyc[SH_LEFT]++;
         if (!hy && (!p || p->state != 1u || !p->tab || !sem_fsfit(p->nf) || !sem_lfit(p->ne))) {   /* (no table, an empty one, or evicted since the record - never within its own frame) */
             SEM_T(if (!hp) seam_skip++);
+#ifdef DETCTR
             if (SDB_CLS && (r->fl & SEM_FL_NORES) && !fp && r->sph[3] > 0.0f) n += sdb_box(world, r->sph, &vs);   /* debug: CYAN */
+#endif
             continue;
         }
         sem_tr = r->fl & SEM_FL_TR;                   /* silhouettes only (sem_select / sems_select) */
@@ -2455,14 +2459,12 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             if (SDB_CLS && sem_fsil) { if (hy) sdb_hcr = 1; else { sem_fsil = 0; se_dc2 = SDB_ORANGE; } }   /* (the interior shed: its creases ORANGE) */
         }
 #endif
-#ifdef TELEM
-        if (!SDB && scl_f_) sc_lines(r->fl, r->stride >> 8);   /* debug (BACK + LEFT / ctr bit 5): ranked-down records' lines magenta */
 #ifdef DETCTR
+        if (!SDB && scl_f_) sc_lines(r->fl, r->stride >> 8);   /* debug (BACK + LEFT / ctr bit 5): ranked-down records' lines magenta */
         { DEV_SCOPE(); /* round 10: per kind (0 rigid, 1 skinned) the drawn records, those with a penalty, those drawn magenta */
             u32 kk = p->kind ? 1u : 0u, pn = r->fl >> 4 & 15u;
             seam_cst[SC_KREC0 + kk]++; if (pn) { seam_cst[SC_KPEN0 + kk]++; if ((SC_CTR & 32u) || seam_ctr_lb) seam_cst[SC_KMAG0 + kk]++; }
         }
-#endif
 #endif
         if (*(const u32 *)(r->part + 0x64) != r->vb || (*(const u32 *)(r->vb + 4u) & 0x7FFFFFFFu) != r->data || *(const u32 *)(r->part + 0x58) != p->nv) { SEM_ST(SR_MOVED); continue; }
         if (fp) {                                     /* first person: its own rows (one frame per FP rows slot) */
@@ -2531,7 +2533,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             semh_fc[6]++;                                 /* (S-CPU nodes drawn: the nodes S-HYB would draw, its per-node CPU cost) */
             {   /* from the node's cached test list while the camera is within its margin, else the full pass (recording one) */
                 struct sem_tc *tc; u32 md, c0, bh0 = se_chead;
-#ifdef TELEM
+#ifdef DETCTR
                 u32 put0 = 0;
                 seh_ne = er[node + 1u] - er[node]; seh_px = fp ? 0u : (u32)(s32)(spa[4u * node + 3u] * sem_ppu);
 #endif
@@ -2586,7 +2588,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
         }
         semh_fc[hy ? 3 : 0] += se_tsc() - rc0;
     }
-    if (hp) se_span(2, 1);
+    DET_ONLY(if (hp) se_span(2, 1);)
     }
     if (semk_rw) semk_rest();                         /* hw 60.. as Halo left them (its draws after gm_post read them) */
     semh_frame();                                     /* the path meters, the pending flag */

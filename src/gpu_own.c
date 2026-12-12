@@ -309,7 +309,7 @@ u32 gown_clrfix(void)
     return 1;
 }
 
-#ifdef TELEM
+#ifdef DETCTR
 /* after the CPU culler + tiled clr_fix, BEFORE sky/scene. Never consult
  * occ_sky_rects here: a colour-only full-target Clear cannot change occlusion
  * depth, CPU tiles, GPU visibility queries, or which sky tiles will be drawn. */

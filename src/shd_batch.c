@@ -92,7 +92,9 @@ static struct mm_batch shb_b;
 enum { SHB_WIN, SHB_STOCK, SHB_STK_FULL, SHB_RESERVED3, SHB_NPROBE, SHB_NSLOT, SHB_MISS, SHB_CYC_P, SHB_CYC_C, SHB_CYC_R, SHB_NMAXW,
        SHB_BINDS, SHB_BACK, SHB_BLUR, SHB_NORCV, SHB_RDN, SHB_SKIP, SHB_NOCAST, SHB_RNOB, SHB_IDLE, SHB_SCR2, SHB_STN };
 u32 shb_st[SHB_STN];
+#ifdef DETCTR                             /* (#796: the receiver-draw counter, with its asm hook, is a --det-ctr build's) */
 u32 shb_rdn;                              /* receiver draws of the current RECV shadow (shd_t_rdraw increments while shb_walk == 3) */
+#endif
 u32 shb_nskip;                            /* shb_t_obj increments: objects skipped before 0x5B4A0 (asm) */
 static u32 shb_tsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); (void)hi; return lo; }
 #define SHB_T0() u32 t0 = shb_tsc()
@@ -170,7 +172,7 @@ GO_GR u32 shb_setup(u32 obj, u32 colour, u32 radius, u32 rptr)
 #endif
             return 0;
         }
-#ifdef TELEM
+#ifdef DETCTR
         if (!shb_rdn) shb_st[SHB_NORCV]++;                         /* (the previous shadow of this walk drew no receiver) */
         shb_rdn = 0;
 #endif
@@ -332,12 +334,14 @@ GO_GR void shb_frame_walk(u32 ctx)
         SHB_B(0x1F96F8u) = 1;
 #ifdef TELEM
         shb_st[SHB_BACK]++;
+#endif
+#ifdef DETCTR
         shb_rdn = 0xFFFFFFFFu;
 #endif
         shb_walk_start(SHB_RECV);
         shb_x_walk(ctx);
         shb_walk = 0;
-#ifdef TELEM
+#ifdef DETCTR
         if (!shb_rdn) shb_st[SHB_NORCV]++;
 #endif
         shb_texg_restore();
@@ -351,7 +355,7 @@ GO_GR void shb_frame_walk(u32 ctx)
     mm_put(g);
 }
 
-#ifdef TELEM
+#ifdef DETCTR
 /* shd_t_rdraw while shb_walk == 3 */
 void shb_rdraw(void) { shb_rdn++; shb_st[SHB_RDN]++; }
 #endif

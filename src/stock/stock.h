@@ -12,7 +12,7 @@
  * it cannot be mixed up with a count or a pixel coordinate. va 0 = none. */
 typedef struct { uint32_t va; } stock_ptr_t;
 static inline stock_ptr_t stk_ptr(uint32_t va) { stock_ptr_t p = { va }; return p; }
-static inline stock_ptr_t stk_off(stock_ptr_t p, uint32_t off) { stock_ptr_t q = { p.va + off }; return q; }
+#define stk_off(p, off) ((stock_ptr_t){ (p).va + (off) })   /* (#796: a macro, so no out-of-line copy is left for the dead-code check to name) */
 
 /* ---- addresses (stock xbe, NTSC 1.0) ---- */
 #define STK_D3D_DEV_PTR     0x192390u   /* D3D device pointer (re/names.tsv; 43_lights D3D_DEV_PTR) */

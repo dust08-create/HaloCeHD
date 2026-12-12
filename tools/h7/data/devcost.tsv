@@ -17,12 +17,10 @@ asm:cv0_p0	dev	14	0	0	0	4	0	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a l
 asm:dbg_draw_overlay	both	1	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 asm:dbg_overlay_late	both	3	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 asm:dbg_present_tick	both	18	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
-asm:ea_ath	dev	8	0	2	2	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-asm:ea_blh	dev	8	0	2	2	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:gm_bsp1e	dev	2	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:gm_obj	dev	13	0	0	0	4	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-asm:gm_post	dev	38	0	0	0	11	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-asm:gm_sky	dev	35	0	0	0	8	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+asm:gm_post	dev	31	0	0	0	10	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+asm:gm_sky	dev	28	0	0	0	8	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:gm_wb	dev	21	0	0	0	4	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:gov_step	both	5	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:gov_tick	both	0	0	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
@@ -52,9 +50,8 @@ asm:occ_depth	dev	8	0	0	0	0	0	overlay	#779	D-arch-260	culler region points (pf_c
 asm:occ_fhook	dev	12	0	0	0	2	0	overlay	#779	D-arch-260	culler region points (pf_clk stamps) and the counters of the overlay CULL line and telem
 asm:occ_pub	dev	14	0	0	0	2	0	overlay	#779	D-arch-260	culler region points (pf_clk stamps) and the counters of the overlay CULL line and telem
 asm:occ_src_cpu	dev	22	0	0	0	2	0	overlay	#779	D-arch-260	culler region points (pf_clk stamps) and the counters of the overlay CULL line and telem
-asm:part_wrap	dev	22	0	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:popts_hotkey	dev	7	0	1	1	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-asm:present_hook	both	29	0	0	1	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+asm:present_hook	both	22	0	0	1	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:pt_ckpt_hook	both	1713	2	84	84	122	98	playtest	#785	D-proc-236	playtest bug snapshot and checkpoint tool (playtest.md)
 asm:pt_coreload_hook	both	6	0	0	0	0	0	playtest	#785	D-proc-236	playtest bug snapshot and checkpoint tool (playtest.md)
 asm:pt_coresave_hook	both	33	2	4	4	2	0	playtest	#785	D-proc-236	playtest bug snapshot and checkpoint tool (playtest.md)
@@ -73,15 +70,14 @@ asm:rt74_srt	dev	304	2	16	9	22	7	telem	#779	D-arch-260	telem frame record, net t
 asm:rt74_tex	dev	154	2	5	5	12	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:screen_tex_hook	dev	1	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:shb_t_obj	dev	1	0	1	1	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-asm:shd_t_rdraw	dev	4	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:slow_rpt	dev	130	5	24	21	30	1	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:stats_tick	both	0	0	0	1	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 asm:t0d_pr	dev	27	0	0	0	8	0	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
-asm:t0d_rw	dev	1378	4	136	121	102	75	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
+asm:t0d_rw	dev	1355	4	128	113	101	73	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
 asm:take_screenshot	both	21	0	0	0	5	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 asm:telem_burn	dev	122	5	24	21	27	1	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:telem_burn_pt	dev	117	5	24	21	27	1	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
-asm:telem_file_tick	dev	15310	43	1204	1161	793	742	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
+asm:telem_file_tick	dev	15158	43	1196	1155	782	743	telem	#796	D-proc-242	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:telem_frame_start	dev	25	0	15	15	6	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:tl_dc_dip	dev	113	2	10	10	11	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:tl_dc_dv	dev	98	2	4	4	9	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
@@ -97,17 +93,13 @@ asm:vsync_apply	both	5	1	1	2	0	0	unclassified	#785	D-proc-236	found on main by t
 asm:w10_end	both	7	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:w10_spin	both	4	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:w3_spin	both	11	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-b42_clear	dev	30	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-b42_tick	dev	18	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 burst_post	dev	588	4	14	14	33	8	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 cm_frame	dev	101	0	12	12	4	8	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 cv0_frame	dev	762	2	69	69	57	58	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
 dev_begin	both	28	1	1	1	2	0	telem	#785	D-proc-236	dev ledger and the dev region (memory.md): booked per call, read by the overlay and telem
 dev_end	both	48	1	2	2	6	0	telem	#785	D-proc-236	dev ledger and the dev region (memory.md): booked per call, read by the overlay and telem
 dev_frame	both	31	0	9	9	5	0	telem	#785	D-proc-236	dev ledger and the dev region (memory.md): booked per call, read by the overlay and telem
-dv_pool_alloc	dev	71	0	3	3	3	5	telem	#785	D-proc-236	dev ledger and the dev region (memory.md): booked per call, read by the overlay and telem
-ea_post	dev	56	0	4	4	4	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-ea_pre	dev	31	0	5	5	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+dv_pool_alloc	dev	71	0	3	3	3	5	telem	#796	D-proc-242	dev memory pool (dv_mem.c), reached by the telem recorder: memory.md
 fa_s_c87	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 fa_s_dir	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 fa_s_eng	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
@@ -131,9 +123,9 @@ fx_ini_load	dev	34	0	1	1	0	4	unclassified	#785	D-proc-236	found on main by the f
 fz_clear_dir	both	10	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 fz_del_list	both	11	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 fz_init	both	11	0	0	0	1	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-gov_frame	both	0	2	0	39	83	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-gov_frame_core	dev	2829	3	261	7	256	169	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-gov_reset	dev	0	0	1	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+gov_frame	both	498	4	29	30	63	27	telem	#796	D-proc-242	the telem recorder (telem_frame, inlined) runs inside the governor core; the core itself has no excess over release; playtest adds pt_frame
+gov_reset	dev	0	0	1	0	0	0	telem	#796	D-proc-242	clears the pf_jit jitter table, which only telem reads (a dead store in release)
+gov_tl_end	dev	407	2	23	23	71	11	telem	#796	D-proc-242	the telem recorder's window part, run at every return of gov_frame (telem_window, the why ring): telem and xbx read it
 gown_begin	dev	154	0	30	29	13	13	telem	#779	D-arch-260	gown ring writes per region (region-owner record) for the REST attribution
 gown_end	dev	10	0	0	0	1	0	telem	#779	D-arch-260	gown ring writes per region (region-owner record) for the REST attribution
 gown_idle	dev	28	0	0	0	1	3	telem	#779	D-arch-260	gown ring writes per region (region-owner record) for the REST attribution
@@ -142,15 +134,13 @@ gown_region_done	dev	986	2	160	140	64	58	telem	#779	D-arch-260	gown ring writes 
 gown_res_begin	dev	48	0	7	7	1	7	telem	#779	D-arch-260	gown ring writes per region (region-owner record) for the REST attribution
 gown_res_end	dev	41	0	9	8	3	0	telem	#779	D-arch-260	gown ring writes per region (region-owner record) for the REST attribution
 gown_stamp	dev	5	0	0	0	1	0	telem	#779	D-arch-260	gown ring writes per region (region-owner record) for the REST attribution
-gpass_run	dev	284	2	19	19	14	7	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-gpu_wait_clock	dev	7	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+gpu_wait_clock	dev	7	0	0	0	1	0	overlay	#796	D-proc-242	GPU wait stamp: the SEAM hook's net-of-waits ms (pf_us SEAM on the overlay) and xbx seam_wait
 gquad_draw	both	8	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-gspan_frame	both	7	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-hyb_collect	dev	506	2	26	21	44	22	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-hyb_frame	dev	200	0	16	16	28	19	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+gspan_frame	both	7	0	0	0	0	0	overlay	#796	D-proc-242	the one gspan_frame of a frame the SEAM hook ran: the overlay's GEAA GPU ms
+hyb_collect	dev	502	2	26	21	46	20	unclassified	#796	D-proc-242	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+hyb_frame	dev	199	0	16	16	27	19	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 hyb_late_poll	dev	71	0	6	6	9	7	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 hyb_snap	dev	76	0	8	8	8	3	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-hyb_verify	dev	411	4	14	14	31	13	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 ip_tick	dev	0	0	0	0	0	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 ip_was_seen	dev	45	0	0	0	2	3	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 mm_batch_get	dev	92	0	17	17	7	0	telem	#785	D-proc-236	dev ledger and the dev region (memory.md): booked per call, read by the overlay and telem
@@ -178,86 +168,57 @@ pf_post	dev	0	0	1	0	1	0	overlay	#779	D-arch-260	PF thunks (two stamps per game c
 pf_pre	dev	0	0	0	0	1	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 pf_rect_cyc	dev	18	0	0	0	2	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 pt_frame	playtest	117	2	5	5	9	0	playtest	#785	D-proc-236	playtest bug snapshot and checkpoint tool (playtest.md)
+pt_frame	dev	121	2	5	5	9	0	playtest	#796	D-proc-242	playtest frame-time ring for state.txt (playtest.md); was inlined in the core, now listed by name
 sb_bjoin	dev	0	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sb_frame	dev	236	2	41	40	38	2	telem	#779	D-arch-260	telem report block of seam_post / sb_frame, once per frame
 sb_obj	both	61	2	2	2	7	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_bcls	dev	39	2	2	1	3	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_begin	both	51	0	12	12	10	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_build	both	67	0	8	8	14	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_cmppost	dev	450	2	43	34	29	8	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_cmpread	dev	243	2	25	18	22	3	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_copy	dev	0	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_copy1	dev	71	0	0	0	6	3	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_dbg	dev	207	2	3	3	11	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_dcol	both	107	2	5	5	9	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_dims	dev	40	0	9	6	1	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_draw	dev	184	0	0	0	4	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_fref_eval	both	201	4	16	16	10	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_fsave	both	206	2	5	5	19	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_full	both	0	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_fuse	both	213	4	12	12	19	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_gmode	dev	15	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_hpost	dev	142	0	6	1	7	2	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_hread	both	13	3	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_irows	both	6	0	3	3	3	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_lines	dev	155	2	5	5	10	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_pad	dev	50	0	4	4	6	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_pen	both	192	2	15	14	21	7	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_poll	both	77	3	13	12	13	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_post	both	218	0	9	4	14	3	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_q	both	79	2	2	2	6	9	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_reproject	both	199	2	3	3	16	5	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_step	both	56	0	0	0	6	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_target	dev	36	0	2	0	5	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sc_vrow	dev	0	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-scis_verify	dev	270	0	9	9	1	21	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sdb_box	both	204	2	13	5	12	2	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sc_bcls	dev	8	2	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sc_begin	both	33	0	6	6	7	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sc_build	both	23	0	4	4	3	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sc_dcol	both	107	2	5	5	9	0	playtest	#796	D-proc-242	the GEAA debug colours a playtester switches on with the ini key geaa_debug (SDB: path tint, shed / eligible records)
+sc_hread	both	0	1	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sc_pen	both	10	2	5	5	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sc_poll	both	28	2	6	6	4	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sc_step	both	37	0	0	0	5	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_budget	dev	5	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_bulk	both	0	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_cand_probe	dev	473	2	5	4	18	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_carm	both	0	0	0	2	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_cfull	dev	9	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_cload	both	14	0	0	0	0	3	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_dvalloc	dev	122	0	4	4	3	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+se_dvalloc	dev	118	0	4	4	3	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_edge	dev	8	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_gather	dev	51	3	1	1	6	2	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_ginit	dev	11	0	1	0	1	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_kc	dev	17	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_lines	both	34	0	1	0	3	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_lutfill	dev	40	0	2	2	3	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_lutok	dev	8	0	1	1	4	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+se_lutfill	dev	30	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+se_lutok	dev	0	0	0	0	3	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_model_begin	dev	0	0	3	3	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_probe	dev	302	2	6	4	18	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_rrec	dev	5	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_rsame	dev	5	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_select	dev	181	0	7	3	7	7	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_span	dev	26	0	1	1	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_state	dev	20	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_sweep	dev	251	2	6	4	19	3	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+se_select	dev	21	0	0	0	2	2	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+se_span	dev	18	0	1	1	2	0	overlay	#796	D-proc-242	GPU span marks of the SEAM hook: span 4 (the whole hook) is the overlay's GEAA GPU ms (seam_gpu_us); the stage spans 0..3 are a --det-ctr build's
+se_state	dev	13	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_swstep	both	11	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 se_tri	dev	8	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-se_tsc	dev	0	0	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+se_tsc	dev	0	0	1	1	1	0	xbx	#796	D-proc-242	SEAM region clock (pf_clk): the budget and stat timers seam_bst / seam_wait that xbx peeks, and the telem slow-down region point
 se_wstep	both	0	0	0	0	2	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 seam_bsp_loaded	both	0	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-seam_ctr_mode	dev	4	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 seam_frame_begin	dev	28	0	2	1	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 seam_hyb_path	dev	46	0	0	0	3	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-seam_post	both	369	5	54	42	64	6	telem	#779	D-arch-260	telem report block of seam_post / sb_frame, once per frame
+seam_post	both	111	5	28	40	45	0	telem	#779	D-arch-260	telem report block of seam_post / sb_frame, once per frame
 seam_rec_fp	dev	24	0	3	3	7	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 seam_rec_part	dev	24	0	3	3	7	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 seam_rec_tr	dev	21	0	3	3	7	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-seh_bump	dev	101	2	4	4	8	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_arun	dev	5	2	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_cvx	dev	0	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sem_draw	both	168	0	8	7	10	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sem_find	both	0	0	2	2	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sem_draw	both	136	0	8	7	8	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_fpframe	dev	30	0	0	0	2	2	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_lod	dev	16	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_lvl	dev	25	0	0	0	3	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_nfill	dev	31	0	1	0	0	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_pcap	dev	18	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_psched	dev	0	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sem_record	both	80	0	0	0	8	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+sem_record	both	66	0	0	0	6	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_select	dev	18	0	0	0	1	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_tclook	dev	9	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sem_wstep	both	37	0	0	0	7	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
@@ -268,22 +229,12 @@ semh_frame	both	122	0	2	0	1	1	unclassified	#785	D-proc-236	found on main by the 
 semh_node	both	23	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sems_draw	both	5	1	0	1	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 sems_select	dev	18	0	0	0	1	2	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sep_run	dev	1032	4	47	44	44	15	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 shb_cast_walk	dev	17	0	4	3	2	2	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 shb_cbind	dev	7	0	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-shb_frame_walk	dev	112	8	19	19	12	9	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-shb_rdraw	dev	3	0	2	2	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-shb_setup	dev	11	0	3	3	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-shd_blur_wanted	dev	8	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+shb_frame_walk	dev	107	8	17	17	11	9	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+shb_setup	dev	0	0	1	1	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 shd_rank	dev	4	0	1	1	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-shd_rdraw	dev	9	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-shd_walk_begin	dev	9	0	1	1	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-shd_walk_end	dev	9	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sls_end	dev	11	0	4	4	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sls_key	dev	6	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sls_mark	dev	14	0	2	2	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sls_post	dev	36	0	3	3	3	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-sls_pre	dev	40	0	8	8	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+shd_walk_begin	dev	4	0	1	1	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 ss_del_oldest	dev	162	0	10	0	18	3	telem	#785	D-proc-236	dev ledger and the dev region (memory.md): booked per call, read by the overlay and telem
 t0d_clear	dev	50	0	17	17	2	2	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
 t0d_close	dev	141	0	0	0	3	3	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
@@ -292,9 +243,9 @@ t0d_msp_end	dev	135	3	6	6	15	0	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (
 t0d_qframe	dev	80	0	0	0	1	2	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
 t0d_report	dev	69	0	4	0	4	3	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
 t0d_snapshot	dev	26	0	5	5	4	3	xbx	#779	D-arch-260	tool points t0d_on / cv0_on (a load and a branch when off; fence modes when xbx arms them)
-tl_event	dev	184	2	14	14	19	4	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
-tl_flush_batch	dev	45	0	9	9	7	2	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
-tl_poll	dev	646	2	40	40	59	35	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
-tl_socket_open	dev	290	2	23	23	25	7	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
+tl_event	dev	184	2	14	14	19	4	telem	#796	D-proc-242	telem event record (telem.c), called by the recorder: telem and xbx read it
+tl_flush_batch	dev	45	0	9	9	7	2	telem	#796	D-proc-242	telem send batch (telem.c): telem and xbx read it
+tl_poll	dev	646	2	40	40	59	35	telem	#796	D-proc-242	telem command poll and send (telem.c): the PC side reads it
+tl_socket_open	dev	290	2	23	23	25	7	telem	#796	D-proc-242	telem socket (telem.c): the PC side reads it
 tl_us	dev	8	0	0	0	1	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 vis_result	both	10	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)

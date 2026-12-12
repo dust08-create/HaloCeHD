@@ -180,18 +180,15 @@ gov_step:                                     ; EAX = frame time (TSC)
     call    occ_xsave
     call    OCC_gov_frame
     add     esp, 24
-    call    occ_xrest
-                                              ; levers -> the existing switches ([OCC_gov_lv] = GL_OCC: reserved, always 0 -
-                                              ; governor M0: g_occ_gl / occ_gl, the culler level, are gone)
-    mov     eax, [OCC_gov_lv + 4]             ; governor GL_LTRI: 1 multi-rect off, 2 triangle clip off
+    call    occ_xrest                         ; levers -> the existing switches ([OCC_gov_lv] = GL_OCC: reserved, always 0)
+    mov     eax, [OCC_gov_lv + 4]            ; governor GL_LTRI: 1 multi-rect off, 2 triangle clip off
     cmp     eax, 1
     setb    byte [g_lgt_mr]
     cmp     eax, 2
     setb    byte [g_lgt_live]
     mov     eax, [OCC_gov_lv + 8]             ; GL_RAD
-    mov     [g_gov_lv], eax
-                                              ; ([OCC_gov_lv + 12] = GL_SPEC: reserved, always 0 - )
-    mov     eax, [g_dyn_force]                ; governor measurements: PC-forced height (0 = off)
+    mov     [g_gov_lv], eax                   ; ([OCC_gov_lv + 12] = GL_SPEC: reserved, always 0)
+    mov     eax, [g_dyn_force]               ; governor measurements: PC-forced height (0 = off)
     test    eax, eax
     jz      .nf
     cmp     dword [g_res_cur], DYN_MODE
@@ -305,18 +302,15 @@ popts_update:
 ; live A/B slots (2 since ): BACK+RIGHT, BACK+LEFT -> (on/off byte, overlay name). Point them at the
 ; feature under test in each build (0 = unused). The FPS line shows 'R:name ON/OFF L:name ON/OFF'.
 ALIGN 4
-%ifdef TELEM
+%ifdef DETCTR                                 ; (#796: the contrast mode switch is a --det-ctr build's; a normal dev build has the playtest slots)
 ab_slots:     dd OCC_seam_ctr_rb, OCC_seam_ctr_lbl ; BACK+RIGHT  cycle the SEAM contrast mode (C resets the byte; the name is C's)
-              dd OCC_seam_ctr_lb, s_ab_outl   ; BACK+LEFT   magenta outlines on SEAM objects ranked down by contrast
-                                              ; PC sets OCC_telem_play_on / _rec_on by symbol
+              dd OCC_seam_ctr_lb, s_ab_outl   ; BACK+LEFT   magenta outlines on SEAM objects ranked down by contrast (PC sets OCC_telem_play_on / _rec_on by symbol)
 %else
 ab_slots:     dd 0, 0                       ; BACK+RIGHT unused
               dd g_gov_en, s_ab_gov           ; BACK+LEFT   governor on / off (every lever at 0)
-%endif
-                                              ; (no BACK+L3 TELEM toggle, no slots 3 / 4: the PC starts / stops capture with
-                                              ;  its commands, telem_on by symbol)
-%ifdef TELEM
-s_ab_outl:    db 'OUTLINE', 0                 ; (telem only: release asm unchanged)
+%endif                                        ; (no BACK+L3 TELEM toggle, no slots 3 / 4: the PC starts / stops capture with its commands, telem_on by symbol)
+%ifdef DETCTR
+s_ab_outl:    db 'OUTLINE', 0                 ; (--det-ctr only: release asm unchanged)
 %endif
 s_ab_gov:     db 'GOV', 0
 g_gov_en:     db 1                            ; governor enabled (A/B)

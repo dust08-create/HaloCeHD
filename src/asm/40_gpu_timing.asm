@@ -294,7 +294,7 @@ gm_sky:
     call    occ_fhook                         ; CPU occluder pass before the sky
     XS_END  g_xs_cull                         ; (CULL column, not CLR)
     call    clr_fix                           ;
-%ifdef TELEM
+%ifdef DETCTR                                 ; (#796: the colour-clear probe is a --det-ctr build's)
     pushfd                                   ; the fh point must inherit the complete hook context
     pushad
     call    occ_xsave
@@ -348,14 +348,14 @@ GM_THUNK gm_tr2,   GM_TR2,   0x05E270
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
 %ifdef TELEM
-    cmp     dword [OCC_gpass_on], 0           ; (6): empty pass (PC poke, default off; debug builds only)
-    je      .ne
-    pushad
-    call    occ_xsave
-    call    OCC_gpass_run
-    call    occ_xrest
-    popad
-.ne:
+    DETONLY cmp dword [OCC_gpass_on], 0       ; (6): empty pass (PC poke, default off; a --det-ctr build's, #796)
+    DETONLY je .ne
+    DETONLY pushad
+    DETONLY call occ_xsave
+    DETONLY call OCC_gpass_run
+    DETONLY call occ_xrest
+    DETONLY popad
+    DETONLY .ne:
 %ifdef OCC_HYB
     HYB_CALL0 OCC_hyb_slot_arm                ; insertion point (a) - the slot word for N+1's depth pass
 %endif
@@ -418,7 +418,6 @@ gm_common:
     popfd
     add     esp, 4
     ret                                       ; -> target, which returns to render_window
-
 ; entry JMP @0x6C460 (screen effect / scope convolution, stdcall 1 arg):
 ; markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
 scope_wrap:
@@ -437,7 +436,6 @@ scope_wrap:
     mov     eax, [esp + 4]                    ; displaced: mov eax,[esp+4]; sub esp,0x70
     sub     esp, 0x70
     jmp     0x06C467
-
 ; (SEAM stage 0; the fix), every flavour: the mod mirror of the view constants hw 0..7. The device is
 ; PUREDEVICE (CreateDevice 0x40 -> 0x50), so D3D keeps no constant shadow (0x1904C0 stays zero). The only writer
 ; of hw 0..7 is rasterizer_set_view_constants 0x7E2F0 (static scan, review ): its one call

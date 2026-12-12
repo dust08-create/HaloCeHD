@@ -40,7 +40,7 @@ const reldevAllowFile = "tests/rel_kernel_allow.txt"
 // Floors of the cross-check (today's numbers, see the ticket): the dev maps must contain at least this many of the derived
 // C names and asm labels, and the scan must know this share of the OCC_ names the dev maps hold and the release map lacks.
 const (
-	reldevMinSeenC   = 880 // 1046 of 1327 derived names are in the dev maps today, less 15 %
+	reldevMinSeenC   = 740 // 872 of 1169 derived names are in the dev maps today (#796 moved the test code behind --det-ctr), less 15 %
 	reldevMinSeenAsm = 14  // 18 of 228 (most asm dev labels are not map symbols), less 20 %
 	reldevMinCover   = 95.0
 )

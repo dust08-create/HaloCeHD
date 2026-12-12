@@ -2,6 +2,7 @@
  * no float / SIMD here). No mutable state (T4: 0 writable symbols). */
 #include "rt.h"
 #include "scis.h"
+#ifdef DETCTR            /* (#796: no caller in the ship state; the live check of hal/scis, a --det-ctr build's, was the only code that reached this module. CBMC: compile with -DDETCTR) */
 
 static uint32_t rt_dims(stock_ptr_t surf, uint32_t *w, uint32_t *h)
 {
@@ -52,3 +53,6 @@ void rt_bind(stock_ptr_t colour, stock_ptr_t depth)
     vp.x = 0u; vp.y = 0u; vp.w = t.w; vp.h = t.h;                       /* the whole new target (as 0x7E8A0 does) */
     stk_d3d_set_vp(&vp);                /* D3D's SetViewport ends in SetScissors(0, 0, 0): count 1 = the new viewport */
 }
+#else
+enum { H720_HAL_RT_UNUSED };                    /* (an empty translation unit without --det-ctr) */
+#endif

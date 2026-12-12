@@ -190,9 +190,9 @@ occ_depth:                                    ; governor M0: the depth source (O
     call    OCC_hyb_collect                   ; wait); then the walk always (SEAM's ranges, the env cull's input), the BSP raster
     call    occ_xrest                         ; only if the depth was not ready (occ_draw mode 0 tests hyb_used), scenery + hi-Z
     call    occ_src_cpu
-    call    occ_xsave
-    call    OCC_hyb_verify                    ; VERIFY mode (hyb_on 1): GPU vs CPU per texel
-    call    occ_xrest
+    DETONLY call occ_xsave                    ; (the VERIFY mode is a --det-ctr build's, #796)
+    DETONLY call OCC_hyb_verify               ; VERIFY mode (hyb_on 1): GPU vs CPU per texel
+    DETONLY call occ_xrest
     ret
 %endif
     call    occ_src_gpu
@@ -227,8 +227,6 @@ occ_finish:                                   ; env triangles culled NOW (BSP1 i
     call    OCC_occ_cull_early
     call    occ_xrest
 .x: ret
-
-
 ALIGN 4
 occ_nop:
     ret
@@ -908,14 +906,14 @@ part_wrap:
     add     esp, 12
     call    occ_xrest
     popad
-%ifdef TELEM
-    cmp     dword [OCC_ea_cur], 0             ; (ea_skin, telem): occ_scen_part chose this part for hardware edge AA
+%ifdef DETCTR
+    cmp     dword [OCC_ea_cur], 0             ; (ea_skin, --det-ctr): occ_scen_part chose this part for hardware edge AA
     jne     .ea
 %endif
     jmp     0x070110
 .hidden:
     ret     0x1C
-%ifdef TELEM
+%ifdef DETCTR
 ; (src/dev/ea_skin.c): Halo's part draw wrapped: ea_pre (edge AA on through D3D's setter, ea_act = 1: ea_blh / ea_ath act inside),
 ; the 7 stdcall arguments forwarded (registers as at entry), ea_post (edge AA back, blend / alpha test re-sent from D3D's shadow).
 .ea:

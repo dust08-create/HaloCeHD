@@ -168,7 +168,10 @@
 u32 seam_src = 15u;                        /* source mask: bit 0 BSP, bit 1 rigid, bit 2 skinned, bit 3 first person ; 0 = nothing drawn */
 u32 seam_flags;
 #endif
-u32 seam_sigma, seam_kov, seam_cap, seam_dbg, seam_cmd, seam_np, seam_lmin, seam_px, seam_py, seam_kb, seam_ko, seam_bud, seam_bus;
+u32 seam_sigma, seam_kov, seam_cap, seam_dbg, seam_cmd, seam_px, seam_py, seam_bud, seam_bus;
+#ifdef DETCTR                              /* (#796: the probe's knobs: candidates, minimum length, the depth biases) */
+u32 seam_np, seam_lmin, seam_kb, seam_ko;
+#endif
 u32 seam_reuse = 1u;                       /*  the exact reuse, on by default (0 = off, for A/B) */
 u32 seam_pre = 1u;                         /* P1: a new set is bulk-built from the BSP (0 = incremental only, for A/B) */
 u32 seam_k3, seam_k3th;                  /* bias class 3 (grazing front face): its pull (float bits, 0 = 0.1) and the sin^2 threshold (float bits, 0 = 0.000685) */
@@ -622,8 +625,8 @@ SE_NI u32 se_fence(void)
     return 0;
 }
 
-#ifdef TELEM
-#include "seam_ls.c"                      /* NV2A line smoothing on GEAA's lines (geaa_ls, dev-only experiment) */
+#ifdef DETCTR
+#include "seam_ls.c"                     /* NV2A line smoothing on GEAA's lines (geaa_ls, dev-only experiment) */
 #define SLS_LUTOK     (sls_lk == sls_key())
 #define SLS_W(w)      sls_w(w)
 #define SLS_LUTDONE() sls_lutdone()
@@ -1102,6 +1105,8 @@ SE_NI u32 se_cbdraw(const struct se_fr *f, u32 cap)
 
 #ifdef TELEM
 extern u32 burst_hook;                     /* burst.c : a burst capturing (SEAM draws, burst.c owns the spans: se_bown) */
+#endif
+#ifdef DETCTR                              /* (#796: the alignment probe, the depth sweep and the P2 probe are a --det-ctr build's) */
 static u32 se_prn, se_prw, se_sww;
 SE_NI void se_cand_probe(const struct se_set *s, const struct se_fr *f, u32 id, const float *ca, const float *cb,
                          const float *sa, const float *sb, u32 ax);
@@ -1196,7 +1201,7 @@ SE_AI void se_sloop(struct se_set *s, const struct se_fr *f, u32 probe, u32 noop
         ((se_u32a *)se_list[k])[j] = ab;                                 /* (a, b) */
         sil += isil;
         n++;
-#ifdef TELEM
+#ifdef DETCTR
         if (probe && isil) {
             float sa[2], sb[2];
             float wa = 1.0f / ca[3], wb = 1.0f / cb[3];
@@ -1242,7 +1247,7 @@ SE_HOT SE_NI void se_select(struct se_set *s, const struct se_fr *f, u32 probe, 
         }
         nc = j;
     }
-#ifdef TELEM
+#ifdef DETCTR
     if (probe) { se_prn = 0; seam_st[SM_PRCAND] = 0; }
 #endif
     if (mc) se_sloop(s, f, probe, noopen, cnd, nc, cam, H, nv, fs8, epsb, 1u, &n, &sil, &nn, &bad, &capd);
@@ -1255,7 +1260,7 @@ SE_HOT SE_NI void se_select(struct se_set *s, const struct se_fr *f, u32 probe, 
         for (k = 0; k < 6u; k++) seam_st[SM_C0 + k] = se_cnt[k] + se_cnt2[k];
         seam_st[SM_C6] = se_cnt[6] + se_cnt2[6]; seam_st[SM_C7] = se_cnt[7] + se_cnt2[7];
     }
-#ifdef TELEM
+#ifdef DETCTR
     if (probe) seam_st[SM_PRN] = se_prn;
 #endif
 }
@@ -1427,7 +1432,7 @@ SE_NI void se_stream(u32 vb, u32 stride)
     GC_SETSTREAM(0, vb, stride); se_strm = vb;
 }
 
-#ifdef TELEM
+#ifdef DETCTR
 /* ---- telem: the S4 alignment probe and the S5 depth sweep (ported from seam2.c, / 028d: the occ_zb filter, the
  * probe-count reset only on a probe frame, results block layout unchanged for seam_eval.py) --------------------------------- */
 SE_NI void se_zpb(void)                       /* (rule R1): CLEAR_REPORT_VALUE + zpass enable never inside a D3D draw */
@@ -1840,8 +1845,8 @@ SE_NI u32 se_sum(u32 sum, const u32 *p, u32 n)
 }
 #include "seam_ctr.c"                   /* the frame-contrast service (luma 80 x 45, contrast of a screen rect) */
 #include "seam_model.c"                 /* CPU tables, per-draw node copies, P1 rigid lines */
-#ifdef TELEM
-#include "seam_p2.c"                    /* item 3: the P2 probe (GPU per-edge test: vertex cost, VB memory, submit CPU) */
+#ifdef DETCTR
+#include "seam_p2.c"                   /* item 3: the P2 probe (GPU per-edge test: vertex cost, VB memory, submit CPU) */
 #endif
 
 /* Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit. */
@@ -2168,8 +2173,10 @@ void seam_frame_begin(void)
 }
 
 #ifdef TELEM
+#ifdef DETCTR
 extern u32 gpass_on;                      /* gpu_pass.c: runs gspan_frame after every Present while on */
-extern u32 burst_span, burst_hook;        /* burst.c : while a frame burst captures / its hook is on (SEAM draws, no spans) */
+#endif
+extern u32 burst_span, burst_hook;       /* burst.c : while a frame burst captures / its hook is on (SEAM draws, no spans) */
 #endif
 /* asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout) */
 void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
@@ -2192,7 +2199,9 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         se_stop = 0;
     }
 #ifdef TELEM
+#ifdef DETCTR
     if (gpass_on) { SE_ST(SM_SKBUSY); return; }
+#endif
     se_bown = burst_span | burst_hook;                                /* SEAM draws under a burst; the burst owns the spans */
 #endif
     if (TF_PLAYERS && *(volatile const s16 *)(TF_PLAYERS + 0x24u) >= 2) { SE_ST(SM_SKSPLIT); return; }
@@ -2290,6 +2299,8 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     /* gather + select (the 2-frame reuse, telem poke: the same rows bit for bit, the same ranges, nothing built: last frame's lists) */
 #ifdef TELEM
     t2 = rt_tsc(); w2 = gpu_wait_clock();
+#endif
+#ifdef DETCTR
     probe = (cmd & 2u) && !se_prw && !se_sww; sweep = (cmd & 4u) && !se_prw && !se_sww;
 #endif
     if (SE_REUSE && !probe && !sweep) reuse = se_rsame(s, &f);
@@ -2345,24 +2356,24 @@ rigid_only:
 #endif
     gown_begin(GOR_SEAM);                                             /* one gpu_own.c region (attribution / CHECK) */
     gpu_ctx_save(&tf_ctx);
-    se_span(3, 0);
+    DET_ONLY(se_span(3, 0);)                                          /* (#796: the stage spans 0..3 are a --det-ctr build's; span 4, the whole hook, feeds the overlay's GEAA GPU ms) */
     if (SE_DBG == 1u) se_state(s, &f, se_ps_mask, 0, 0, TF_CW_RGB, 0, SE_CMP_LEQUAL);
     else se_state(s, &f, se_ps_p1, 0, (u32)&se_sc, SE_DBG == 2u ? 0u : TF_CW_RGB, 1, SE_CMP_LEQUAL);
-    se_span(3, 1);
+    DET_ONLY(se_span(3, 1);)
 #if defined(TELEM) || defined(PLAYTEST)
     if ((SE_DBG & 8u) && (SE_SRC & 1u)) sc_dcol(0xFFFFFFFFu);        /* debug: the path tint, BSP = S-CPU (WHITE) */
 #endif
-#ifdef TELEM                                                          /* geaa_ls, NV097 0x320 LINE smoothing around every GEAA line draw */
+#ifdef DETCTR                                                         /* geaa_ls, NV097 0x320 LINE smoothing around every GEAA line draw */
     if (sls_pre()) sls_mark(push_packet(SLS_NV_LSMOOTH, &sls_v, 1u));
 #endif
-    if (SE_SRC & 1u) { se_span(0, 0); bsp_lines = se_lines(&f, SE_CAPV); bsp_lines += se_cbdraw(&f, SE_CAPV - bsp_lines); se_span(0, 1); }
-    if (SE_SRC & 14u) { se_span(1, 0); RK(RK_DRAW, sem_draw(&f, SE_CAPV - bsp_lines)); se_span(1, 1); }
-#ifdef TELEM                                                          /* (BSP + rigid S-CPU + skinned LV-S + S-HYB drawn: GPU 0x320 / LINEWIDTH back) */
+    if (SE_SRC & 1u) { DET_ONLY(se_span(0, 0);) bsp_lines = se_lines(&f, SE_CAPV); bsp_lines += se_cbdraw(&f, SE_CAPV - bsp_lines); DET_ONLY(se_span(0, 1);) }
+    if (SE_SRC & 14u) { DET_ONLY(se_span(1, 0);) RK(RK_DRAW, sem_draw(&f, SE_CAPV - bsp_lines)); DET_ONLY(se_span(1, 1);) }
+#ifdef DETCTR                                                         /* (BSP + rigid S-CPU + skinned LV-S + S-HYB drawn: GPU 0x320 / LINEWIDTH back) */
     if (sls_post()) sls_mark(push_packet(SLS_NV_LSMOOTH, &sls_v, 1u));
     sls_end();
 #endif
-#ifdef TELEM
-    if ((seam_p2 | sep.st) && !se_bown) sep_run(&f);                                /* item 3: the P2 probe (seam_p2.c) */
+#ifdef DETCTR
+    if ((seam_p2 | sep.st) && !se_bown) sep_run(&f);                               /* item 3: the P2 probe (seam_p2.c) */
     if (probe) { seam_cmd &= ~2u; if (se_prn) se_probe(s, &f); }
     if (sweep) { seam_cmd &= ~4u; se_sweep(s, &f); }
 #endif
@@ -2421,7 +2432,7 @@ rigid_only:
         seam_wait[10] = t3 ? tl_us(w4 - w3) : 0u;
         seam_cpu[0]++; seam_cpu[1] += us; if (us > seam_cpu[4]) seam_cpu[4] = us;
         seam_fcr[seam_fcn[0]++ & 255u] = (u16)(us < 65535u ? us : 65535u);   /* the per-frame cost ring (CPU) */
-        seh_bump(SEH_HA, us);                                         /* the whole hook's histogram */
+        DET_ONLY(seh_bump(SEH_HA, us);)                               /* the whole hook's histogram (#796: seam_hst is a --det-ctr build's) */
         if (t3) {
             u32 ur = tl_us((t1 - t0) - (t4 - t2));
             ug = tl_us(t3 - t2); ul = tl_us(t4 - t3);
@@ -2444,7 +2455,10 @@ rigid_only:
 /* telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling */
 void seam_frame(void)
 { DEV_SCOPE();
-    u32 k, us, n, j, done, *ent;
+    u32 k, us, j;
+#ifdef DETCTR
+    u32 n, done, *ent;
+#endif
     if (seam_cmd & 64u) {                                             /* poke seam_cmd bit 64: a fresh skip log */
         seam_cmd &= ~64u;
         memset(seam_slog, 0, sizeof seam_slog); seam_slog_n = 0;
@@ -2458,11 +2472,12 @@ void seam_frame(void)
         memset(seam_wait, 0, sizeof seam_wait);
         memset(seam_culler, 0, sizeof seam_culler);
         memset(seam_skt, 0, sizeof seam_skt); se_zero32(sem_skt, 6u);
-        memset(seam_hst, 0, sizeof seam_hst);                         /* the spike explainer */
+        DET_ONLY(memset(seam_hst, 0, sizeof seam_hst);)               /* the spike explainer */
         memset(seam_cst, 0, sizeof seam_cst); memset(seam_cgm, 0, sizeof seam_cgm); memset(seam_cfm, 0, sizeof seam_cfm);   /* the contrast service */
         memset(seam_sbs, 0, sizeof seam_sbs);                         /* the GEAA BUDGET's counters */
         memset(se_rec, 0, sizeof se_rec);
     }
+#ifdef DETCTR
     if ((se_prw || se_sww) && seam_res) {
         u32 *pr = (u32 *)seam_res, *sw = (u32 *)(seam_res + SE_RES_SW);
         ent = (u32 *)(seam_res + SE_RES_ENT);
@@ -2481,6 +2496,7 @@ void seam_frame(void)
             if (se_prw) { seam_st[SM_PROBE] = done ? 2u : 3u; se_prw = 0; } else { seam_st[SM_SWEEP] = done ? 2u : 3u; se_sww = 0; }
         }
     }
+#endif
     if (!se_latch) return;
     se_latch = 0;
     gspan_frame(se_gcal);
@@ -2504,7 +2520,9 @@ void seam_frame(void)
         u32 *gm = seam_cgm[5]; gm[0]++; gm[1] += us; if (us > gm[2]) gm[2] = us;
     }
     se_rec[gs_set] = 0;
+#ifdef DETCTR
     sep_frame();                                                      /* the P2 probe's span */
+#endif
     seam_st[SM_PUSHERR] = push_err;
 }
 #endif

@@ -358,14 +358,18 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/camo.c"                       /* BACK+L3 active-camo test switch (#51; debug builds) */
 #endif
 #include "seam.c"                       /* SEAM (every flavour; the AA menu entry SEAM, ) */
+#ifdef DETCTR
+#include "dev/gpu_pass.c"                   /* (6): empty pass at gm_post behind the gpass_on poke (#796: a --det-ctr build's) */
+#endif
 #ifdef TELEM
-#include "dev/gpu_pass.c"                   /* (6): empty pass at gm_post behind the gpass_on poke (debug builds) */
-#include "dev/t0d.c"                        /* governor stage T0d measurements behind the t0d_on poke (debug builds) */
+#include "dev/t0d.c"                       /* governor stage T0d measurements behind the t0d_on poke (debug builds) */
 #include "dev/cv0.c"                        /* culler v2 V0 meters behind the cv0_on poke (debug builds) */
 #ifdef OCC_HYB
 #include "dev/occ_hyb.c"                    /* culler hybrid V1 behind the hyb_on poke (dev builds) */
 #endif
-#include "dev/ea_skin.c"                    /* hardware edge AA for far skinned characters behind the ea_skin poke (debug builds) */
+#ifdef DETCTR
+#include "dev/ea_skin.c"                    /* hardware edge AA for far skinned characters behind the ea_skin poke (#796: a --det-ctr build's) */
+#endif
 #include "dev/burst.c"                      /* frame burst capture behind the burst_cmd poke (dev) */
 #endif
 #ifdef PLAYTEST

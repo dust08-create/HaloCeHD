@@ -146,7 +146,7 @@ int main(void)
         windows_inside();
         __CPROVER_assert(gown_open == 0, "no region left open");
     }
-#ifdef TELEM
+#ifdef DETCTR
     scis_verify(SCS_RDRAW, 0u);
 #endif
     return 0;
