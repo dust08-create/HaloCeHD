@@ -112,7 +112,47 @@ _Static_assert(PQ_REST == PF_SITE_LAST + 5 && PQ_CULL == PF_SITE_LAST + 1 && PQ_
 
 u32 pf_tsc_us = 733;                                 /* the ONE TSC per us (#370): valid from boot (733 until measured); asm tsc_calibrate writes it directly (asm g_tsc_per_us is an alias, gov_tsc_us the patch name) */
 extern u32 gov_tsc_us __attribute__((alias("pf_tsc_us")));   /* (the asm patch table's name) */
-u32 pf_cyc[PQ_LIVE];                                   /* this frame, cycles: the thunks (net of waits) and the sites add, the frame close reads and clears */
+/* #789 (D-arch-264 / D-arch-265): pf_cal_boot measures the rate once at kernel_init, every flavour, against the PM timer (src/pf_cal.h). pf_cal_ok = 1 when it did: the 1 s measurement in asm tsc_calibrate then
+ * stays out (it is the fallback for a PM timer that does not run). Dev readout: pf_tsc_us (the overlay's "CPU n MHZ", xs "tsc_per_us") and the raw window pf_cal_tsc cycles / pf_cal_pm ticks. */
+u32 pf_cal_ok;
+#ifdef TELEM
+u32 pf_cal_tsc, pf_cal_pm;
+#endif
+static inline u32 pf_cal_inl(void)
+{
+    u32 v;
+    __asm__ volatile("inl %%dx, %0" : "=a"(v) : "d"(0x8008));
+    return v;
+}
+#define CAL_PM()  pf_cal_inl()
+#define CAL_TSC() pf_now()
+#include "pf_cal.h"
+void pf_cal_boot(void)
+{
+    u32 dt = 0, dp = 0, r = cal_measure(&dt, &dp);
+#ifdef TELEM
+    pf_cal_tsc = dt; pf_cal_pm = dp;
+#endif
+    if (r) { pf_tsc_us = r; pf_cal_ok = 1; }
+}
+/* the fallback (was asm tsc_calibrate, same rules): cycles per us from the kernel tick (ms, the PIT clock interrupt: CPU-speed independent) over 1 to 2.5 s, accepted 300..4000;
+ * a longer gap restarts it (the TSC low dword wraps in 3 s at 1.4 GHz). Called from the present hook and dyn_tick through the asm wrapper; it does nothing when the boot measurement worked. */
+void pf_cal_tick(void)
+{
+    static u32 t0, c0;
+    static const volatile u32 *tk;
+    u32 now, c, ms, r;
+    if (pf_cal_ok) return;
+    if (!tk) tk = (const volatile u32 *)kx_export(156u);   /* KeTickCount = GetTickCount (0x13030) */
+    now = *tk; c = pf_now();
+    if (t0) {
+        ms = now - t0;
+        if (ms < 1000u) return;
+        if (ms <= 2500u) { r = (c - c0) / (ms * 1000u); if (r >= CAL_LO && r <= CAL_HI) pf_tsc_us = r; }
+    }
+    t0 = now; c0 = c;
+}
+u32 pf_cyc[PQ_LIVE];                                 /* this frame, cycles: the thunks (net of waits) and the sites add, the frame close reads and clears */
 u32 pf_cnt[PQ_LIVE];                                   /* events this frame: calls of each thunk site (dev), the exact calls of a sampled LEAF (release: CULL_RECT) */
 #ifdef TELEM
 u32 pf_cull_last_cyc, pf_ras_last;                 /* dev: the culler's cycles (spans + the scaled leaf) and the raster's of the frame the last close finished: cv0 and t0d read them at occ_publish */
