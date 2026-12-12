@@ -33,6 +33,7 @@ typedef u32 __attribute__((packed, aligned(1))) kern_u32u;   /* a dword at any b
 void kern_boot(void)
 {
     u8 *fn, *p; u32 fl, cr0;
+    pf_cal_boot();                                      /* #789: the CPU's cycle counter rate, 2 ms against the PM timer (profiling module); no code that ran before it converts cycles to time (they run per frame or later) */
     g_oxos = kx_has(KERN_ORD_OXOS);
     if (g_oxos) return;
     fn = (u8 *)kx_export(166u);                         /* MmAllocateContiguousMemoryEx */

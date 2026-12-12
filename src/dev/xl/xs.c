@@ -61,7 +61,7 @@ static const struct xs_c xs_ct[] = {
     XC("xs.wr_off_n", xs_wn[0]) XC("xs.wr_off_cyc", xs_wsum[0]) XC("xs.wr_off_max", xs_wmax[0])
     XC("xs.wr_on_n", xs_wn[1]) XC("xs.wr_on_cyc", xs_wsum[1]) XC("xs.wr_on_max", xs_wmax[1]) XC("xs.wr_last", xs_wlast)
     XC("xs.rec_n", xs_rn) XC("xs.rec_cyc", xs_rsum) XC("xs.rec_max", xs_rmax)
-    XC("tsc_per_us", pf_tsc_us)
+    XC("tsc_per_us", pf_tsc_us) XC("tsc_cal_ok", pf_cal_ok) XC("tsc_cal_tsc", pf_cal_tsc) XC("tsc_cal_pm", pf_cal_pm)   /* #789: the boot measurement: ok, window cycles, window PM ticks */
     XC("pf.nbk", pf_nbk) XC("pf.nsite", pf_nsite) XC("gov.ntab", lr_ntab)   /* the layout of the frame block and of lr_tab for the PC readers (the old allow rows of the dead check) */
 };
 #define XS_NCT ((u32)(sizeof xs_ct / sizeof xs_ct[0]))

@@ -103,43 +103,14 @@ dyn_set_level:
 .x: popad
     ret
 
-; tsc_calibrate: TSC cycles per microsecond from GetTickCount (clock
-; interrupt, CPU-speed independent) over >= 1 s; keeps g_tsc_per_us
-; (733 until the first measurement). Preserves all registers.
+; tsc_calibrate: the 1 s TSC measurement is C now (pf_cal_tick, src/pf.c, #789); this keeps the old call sites and preserves all registers.
 tsc_calibrate:
     pushad
-    mov     eax, 0x013030                 ; GetTickCount (ms)
-    call    eax
-    mov     ebx, eax
-    call    dyn_clock
-    mov     esi, eax
-    cmp     dword [g_cal_t0], 0
-    je      .set
-    mov     ecx, ebx
-    sub     ecx, [g_cal_t0]
-    cmp     ecx, 1000
-    jb      .x
-    cmp     ecx, 2500                     ; too long (TSC low dword may wrap) -> restart
-    ja      .set
-    mov     eax, esi
-    sub     eax, [g_cal_tsc0]
-    imul    ecx, ecx, 1000                ; us
-    xor     edx, edx
-    div     ecx
-    cmp     eax, 300
-    jb      .set
-    cmp     eax, 4000
-    ja      .set
-    mov     [g_tsc_per_us], eax
-.set:
-    mov     [g_cal_t0], ebx
-    mov     [g_cal_tsc0], esi
-.x: popad
+    call    OCC_pf_cal_tick
+    popad
     ret
 ALIGN 4
-g_tsc_per_us equ OCC_gov_tsc_us         ; one variable: the C time base pf_tsc_us (src/pf.c, 733 until measured)
-g_cal_t0:     dd 0
-g_cal_tsc0:   dd 0
+g_tsc_per_us equ OCC_gov_tsc_us         ; one variable: the C time base pf_tsc_us (src/pf.c, measured at boot by pf_cal_boot, 733 until then)
 
 dyn_clock:                                ; EAX = TSC low (own label: emu stub)
     push    edx
