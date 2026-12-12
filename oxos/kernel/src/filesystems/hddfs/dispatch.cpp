@@ -2,6 +2,8 @@
 #include <filesystems/hddfs/hddfs.h>
 #include <diagnostics/diagnostics.h>
 #include <hardware/ide/ide.h>
+#include <hardware/ide/disk_stats.h>
+#include <filesystems/hddfs/split.h>
 #define OXOS_SDK_IN_KERNEL // oxos_sdk.h without oxos_kernel.h: the kernel has its own types
 #include <oxos_sdk.h>
 
@@ -337,8 +339,43 @@ static NTSTATUS NTAPI HDDFSFsdClose(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
 
 // --- Read / write
 
-// throughCache: every byte goes through the block cache; nothing is transferred straight between the disk and the caller's buffer.
+// H720 probe 1b: one 64 KB buffer for reads that cannot go straight to the caller's buffer (random-access files, a buffer that is not 4-aligned). Allocated on
+// first use under the volume lock, never freed; without it those pieces take the block cache as before.
+constexpr ULONG HDDFS_BOUNCE_SIZE = 0x10000;
+static PUCHAR HDDFSBounce;
+static bool HDDFSBounceTried;
+
+static PUCHAR HDDFSGetBounce() {
+    if (!HDDFSBounce && !HDDFSBounceTried) {
+        HDDFSBounceTried = true;
+        HDDFSBounce = (PUCHAR)ExAllocatePoolWithTag(HDDFS_BOUNCE_SIZE, 'bB72');
+        if (!HDDFSBounce)
+            hardware::ide::H720Stats.BounceFail++;
+    }
+    return HDDFSBounce;
+}
+
+// One disk read of whole sectors, timed for the counters.
+static NTSTATUS HDDFSTimedRead(HDDFS_VOLUME *v, LONGLONG disk, PVOID buffer, ULONG length) {
+    auto &st = hardware::ide::H720Stats;
+    ULONG t0 = hardware::ide::H720Now();
+    NTSTATUS status = HDDFSDeviceIo(v, IRP_MJ_READ, disk, buffer, length);
+    ULONG dt = hardware::ide::H720Now() - t0;
+    hardware::ide::H720AddTicks(st.DirectTicksLow, st.DirectTicksHigh, dt);
+    hardware::ide::H720AddTicks(st.IrpTicksLow, st.IrpTicksHigh, dt);
+    st.IrpCalls++;
+    if (dt > st.IrpTicksMax)
+        st.IrpTicksMax = dt;
+    st.DirectCmds++;
+    st.DirectBytes += length;
+    return status;
+}
+
+// throughCache: the caller's buffer must be written by the processor (a random-access file's cached read), never by a disk transfer. Reads are cut by
+// HDDFSPlanRun (split.h): whole sectors in one command (to the buffer, or through the bounce buffer), the bytes before and after them through the block cache.
 static NTSTATUS HDDFSTransfer(HDDFS_VOLUME *v, HDDFS_FCB *f, bool write, ULONGLONG offset, PUCHAR buffer, ULONG length, bool throughCache = false) {
+    auto &st = hardware::ide::H720Stats;
+    bool afterMiddle = false; // the previous piece was whole sectors of a split read: a piece of the cache that follows is its tail
     while (length) {
         ULONG within = (ULONG)offset & (v->BytesPerCluster - 1), cluster;
         NTSTATUS status = HDDFSClusterAtIndex(v, f, (ULONG)(offset >> v->ClusterShift), &cluster);
@@ -358,19 +395,53 @@ static NTSTATUS HDDFSTransfer(HDDFS_VOLUME *v, HDDFS_FCB *f, bool write, ULONGLO
             run = length;
         LONGLONG disk = HDDFSClusterOffset(v, cluster) + within;
         ULONG mask = v->SectorSize - 1;
-        if (!throughCache && !(disk & mask) && !(run & mask) && !((ULONG)buffer & 3)) {
-            if (write)
+        bool bufDma = !throughCache && !((ULONG)buffer & 3);
+        HDDFS_PLAN plan = HDDFSPlanRun((ULONG)disk, run, mask, HDDFS_BLOCK_SIZE, bufDma, write, st.SplitOn != 0);
+        PUCHAR bounce = nullptr;
+        if (plan.Kind == HDDFS_PIECE_MIDDLE && !bufDma) {
+            bounce = HDDFSGetBounce();
+            if (!bounce)
+                plan = {HDDFS_PIECE_CACHE, run};
+        }
+        if (plan.Kind == HDDFS_PIECE_WHOLE || (plan.Kind == HDDFS_PIECE_MIDDLE && bufDma)) {
+            run = plan.Length;
+            if (write) {
                 HDDFSInvalidateRange(v, disk, run);
-            status = HDDFSDeviceIo(v, write ? IRP_MJ_WRITE : IRP_MJ_READ, disk, buffer, run);
+                status = HDDFSDeviceIo(v, IRP_MJ_WRITE, disk, buffer, run);
+            } else {
+                if (plan.Kind == HDDFS_PIECE_MIDDLE)
+                    st.SplitDirect++;
+                status = HDDFSTimedRead(v, disk, buffer, run);
+            }
+        } else if (plan.Kind == HDDFS_PIECE_MIDDLE) {
+            // Whole sectors into the bounce buffer in one command, then copied out by the processor.
+            run = plan.Length < HDDFS_BOUNCE_SIZE ? plan.Length : HDDFS_BOUNCE_SIZE;
+            st.SplitDirect++;
+            st.BounceReads++;
+            status = HDDFSTimedRead(v, disk, bounce, run);
+            if (NT_SUCCESS(status))
+                memcpy(buffer, bounce, run);
         } else {
             // Partial sectors go through the block cache.
+            if (plan.Kind == HDDFS_PIECE_HEAD) {
+                run = plan.Length;
+                st.SplitHead++;
+            } else if (afterMiddle) {
+                st.SplitTail++; // the tail of a split read (fewer than a block of bytes after the whole sectors)
+            }
             run = run < HDDFS_BLOCK_SIZE - (ULONG)(disk & (HDDFS_BLOCK_SIZE - 1))
                       ? run
                       : HDDFS_BLOCK_SIZE - (ULONG)(disk & (HDDFS_BLOCK_SIZE - 1));
             LONGLONG block = disk & ~(LONGLONG)(HDDFS_BLOCK_SIZE - 1);
             ULONG start = (ULONG)(disk - block);
             PUCHAR data;
+            ULONG cmdsBefore = st.Cmds, t0 = hardware::ide::H720Now();
             status = HDDFSMapBlock(v, block, &data);
+            hardware::ide::H720AddTicks(st.CacheTicksLow, st.CacheTicksHigh, hardware::ide::H720Now() - t0);
+            st.CacheBlocks++;
+            st.CacheBytes += run;
+            if (st.Cmds != cmdsBefore)
+                st.CacheMisses++;
             if (NT_SUCCESS(status)) {
                 if (write) {
                     memcpy(data + start, buffer, run);
@@ -382,6 +453,7 @@ static NTSTATUS HDDFSTransfer(HDDFS_VOLUME *v, HDDFS_FCB *f, bool write, ULONGLO
         }
         if (!NT_SUCCESS(status))
             return status;
+        afterMiddle = plan.Kind == HDDFS_PIECE_MIDDLE;
         offset += run;
         buffer += run;
         length -= run;
@@ -520,6 +592,17 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
             // processor then writes the caller's buffer itself, so a title that reserves memory and commits each page from its exception handler when it is
             // first touched gets its data, where a disk transfer would leave pages it has not committed yet empty.
             bool throughCache = !(Irp->Flags & IRP_NOCACHE) && !Irp->SegmentArray && (fo->Flags & FO_RANDOM_ACCESS);
+            {   // H720 probe 1b counters: what the title asks for
+                auto &st = hardware::ide::H720Stats;
+                st.RdCalls++;
+                st.RdBytes += done;
+                st.HistRdSize[hardware::ide::H720ReadSizeBucket(done)]++;
+                st.RdUnalignedStart += (offset.LowPart & (v->SectorSize - 1)) != 0;
+                st.RdUnalignedEnd += ((offset.LowPart + done) & (v->SectorSize - 1)) != 0;
+                st.ThroughCacheReads += throughCache;
+                st.UnalignedBufReads += ((ULONG)buffer & 3) != 0;
+                st.SgReads += Irp->SegmentArray != nullptr;
+            }
             status = HDDFSTransferIrp(v, f, Irp, false, (ULONGLONG)offset.QuadPart, buffer, done, throughCache);
             if (!NT_SUCCESS(status))
                 done = 0;
