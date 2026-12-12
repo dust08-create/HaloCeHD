@@ -66,7 +66,7 @@ struct H720_GAME_STATUS {
     UCHAR GamePart;    // 0x04 the partition of the XBE path the kernel really started (1, 3 to 7), 0 = none: level 2 writes X, Y, Z and this one only
     UCHAR LastPath;    // 0x05 what the last launch's path was: its partition number, 0xFF = a path that names no usable partition (a disc, C:, the network), 0 = none yet
     UCHAR FlushOn;     // 0x06 1 = the file system flushes the drive at its ordering points and at the end of a call on the game partition (the PC may clear it)
-    UCHAR Pad;         // 0x07
+    UCHAR UdmaFail;    // 0x07 SET FEATURES (UDMA mode) commands the drive did not accept (up to 255); the request is tried again, three times at most
     ULONG Launches;    // 0x08 title loads of this start
     ULONG Flushes;     // 0x0C FLUSH CACHE commands that were queued and finished well (the file system's)
     ULONG FlushErrors; // 0x10 flushes that failed or timed out (the error went up to the caller)

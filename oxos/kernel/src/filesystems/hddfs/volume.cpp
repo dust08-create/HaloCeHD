@@ -130,7 +130,12 @@ NTSTATUS HDDFSWriteBlockRange(HDDFS_VOLUME *v, LONGLONG BlockOffset, ULONG Start
         return STATUS_SUCCESS;
     }
     ULONG mask = v->SectorSize - 1, first = Start & ~mask, end = (Start + Length + mask) & ~mask;
-    return HDDFSDeviceIo(v, IRP_MJ_WRITE, BlockOffset + first, data + first, end - first);
+    NTSTATUS written = HDDFSDeviceIo(v, IRP_MJ_WRITE, BlockOffset + first, data + first, end - first);
+#if H720_FLUSH
+    if (!NT_SUCCESS(written))
+        HDDFSInvalidateRange(v, BlockOffset, HDDFS_BLOCK_SIZE); // the change never reached the disk: the block is read again
+#endif
+    return written;
 }
 
 void HDDFSBeginBatch() {
@@ -140,11 +145,24 @@ void HDDFSBeginBatch() {
 NTSTATUS HDDFSEndBatch(NTSTATUS Status) {
     if (--HDDFSBatchDepth)
         return Status;
+    bool failed = false;
     for (ULONG i = 0; i < HDDFSHeldCount; i++) {
         NTSTATUS written = HDDFSWriteChanged(i);
+        failed |= !NT_SUCCESS(written);
         if (NT_SUCCESS(Status))
             Status = written;
     }
+#if H720_FLUSH
+    // A block that did not reach the disk still holds the change in memory, and a later write of that block would put it there (review F4): after a failed
+    // batch every block it touched is dropped from the cache, so the next use reads what the disk really holds.
+    if (failed) {
+        for (ULONG i = 0; i < HDDFSHeldCount; i++) {
+            if ((HDDFSChangedHeld & (1u << i)) && HDDFSHeld[i].Volume)
+                HDDFSInvalidateRange(HDDFSHeld[i].Volume, HDDFSHeld[i].Block, HDDFS_BLOCK_SIZE);
+        }
+    }
+#endif
+    (void)failed;
     HDDFSChangedHeld = 0;
     return Status;
 }

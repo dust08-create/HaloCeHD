@@ -226,7 +226,7 @@ static void DiskCompleteIrp(PIRP Irp, NTSTATUS Status) {
 static bool H720ApplyLookAhead();
 #if H720_UDMA
 static bool H720ApplyUdma();
-static bool H720SetUdma(UCHAR Mode);
+static bool H720SetUdma(UCHAR Mode, bool *Worked = nullptr);
 #endif
 
 // Program the next chunk of the current IRP (DISPATCH_LEVEL).
@@ -567,7 +567,8 @@ static void DiskPassThrough(PIRP Irp) {
 #if H720_UDMA
         if (once.IdeReg.bCommandReg == 0xEF) { // the UDMA mode: the driver sends it and notes the mode in use; the registers come back as a plain command's
             KIRQL old = KfRaiseIrql(IdexChannelObject.InterruptIrql);
-            bool ok = H720SetUdma(once.IdeReg.bSectorCountReg & 7);
+            bool ok = false; // the answer is what the drive did, not that a command went out
+            H720SetUdma(once.IdeReg.bSectorCountReg & 7, &ok);
             KfLowerIrql(old);
             once.IdeReg.bCommandReg = ok ? 0x50 : 0x51; // DRDY | DSC, or with ERR
             once.IdeReg.bFeaturesReg = ok ? 0 : 4;      // ABRT
@@ -829,25 +830,42 @@ static bool H720ApplyLookAhead() {
 
 #if H720_UDMA
 // The drive's UDMA mode (N = 0 to 6, only one IDENTIFY word 88 lists): SET FEATURES transfer mode, with the interrupt held off as for the look-ahead. The caller
-// is at the channel's IRQL and the channel is idle. True when a command was sent (the caller then waits for the drive to be ready again).
-static bool H720SetUdma(UCHAR Mode) {
+// is at the channel's IRQL and the channel is idle. True when a command was sent (the caller then waits for the drive to be ready again); *Worked, when given, says
+// whether the drive accepted it (the mode in UdmaMode is then the one in use).
+static bool H720SetUdma(UCHAR Mode, bool *Worked) {
     H720_DISK_STATS &st = H720Stats;
+    if (Worked)
+        *Worked = false;
     if (Mode > 6 || !st.IdentifyValid || !UdmaCountAllowed(0x40 | Mode, st.Id88))
         return false;
     outb(IDE_CONTROL, 2); // nIEN
-    if (DiskCommand(0xEF, 0x03, 0x40 | Mode))
+    bool ok = DiskCommand(0xEF, 0x03, 0x40 | Mode);
+    if (ok)
         st.UdmaMode = Mode;
+    else if (H720Game.UdmaFail < 255)
+        H720Game.UdmaFail++;
+    if (Worked)
+        *Worked = ok;
     inb(IDE_STATUS);
     outb(IDE_CONTROL, 0);
     return true;
 }
 
-// The byte the PC pokes (UdmaAsk), or the step-down after interface CRC errors, or the return to UDMA 2 after a quick restart: sent once, before the next disk
-// command.
+// The byte the PC pokes (UdmaAsk), or the step-down after interface CRC errors, or the mode sent again after a restart or a channel reset: sent before the next
+// disk command. The ask stays until the drive accepted the mode, at most three tries (UdmaFail counts the failures); a request nothing can send is dropped.
 static bool H720ApplyUdma() {
+    static UCHAR tries;
     UCHAR ask = H720Stats.UdmaAsk;
-    H720Stats.UdmaAsk = 0;
-    return ask >= 1 && ask <= 7 && H720SetUdma(ask - 1);
+    if (ask < 1 || ask > 7) {
+        H720Stats.UdmaAsk = 0;
+        return false;
+    }
+    bool worked = false, sent = H720SetUdma(ask - 1, &worked);
+    if (worked || !sent || ++tries >= 3) {
+        tries = 0;
+        __sync_bool_compare_and_swap(&H720Stats.UdmaAsk, ask, 0); // a poke that came in meanwhile stays
+    }
+    return sent;
 }
 #endif
 
@@ -856,8 +874,7 @@ static bool H720ApplyUdma() {
 void H720LookAheadAfterReset() {
     H720_DISK_STATS &st = H720Stats;
 #if H720_UDMA
-    if (st.UdmaMode != 2)
-        st.UdmaAsk = st.UdmaMode + 1;
+    st.UdmaAsk = st.UdmaMode + 1; // always, mode 2 too: the drive's default after a reset is not necessarily UDMA 2
 #endif
     if (!st.IdentifyValid || (st.LookAheadState & 0x7F) < 2)
         return;

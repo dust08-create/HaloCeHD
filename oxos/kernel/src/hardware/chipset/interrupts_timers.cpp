@@ -133,14 +133,29 @@ XBAPI void NTAPI HalDisableSystemInterrupt(ULONG BusInterruptLevel) {
 
 constexpr USHORT CMOS_INDEX = 0x70, CMOS_DATA = 0x71;
 
+// The index and data ports are a pair: the clock tick writes CMOS bytes too (the hang record), so a pair it interrupts would read or write the wrong byte. Probe
+// kernel only; the others keep the bare pair.
 UCHAR ReadCmos(UCHAR reg) {
+#if H720_PROBE1
+    ULONG flags = save_flags_cli();
+#endif
     outb(CMOS_INDEX, reg);
-    return inb(CMOS_DATA);
+    UCHAR value = inb(CMOS_DATA);
+#if H720_PROBE1
+    restore_flags(flags);
+#endif
+    return value;
 }
 
 void WriteCmos(UCHAR reg, UCHAR v) {
+#if H720_PROBE1
+    ULONG flags = save_flags_cli();
+#endif
     outb(CMOS_INDEX, reg);
     outb(CMOS_DATA, v);
+#if H720_PROBE1
+    restore_flags(flags);
+#endif
 }
 
 void InitRtc() {
