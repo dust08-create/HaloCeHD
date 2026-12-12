@@ -199,6 +199,7 @@ XBAPI void NTAPI HalRegisterShutdownNotification(PHAL_SHUTDOWN_REGISTRATION Shut
 }
 
 static void RunShutdownNotifications() {
+    diagnostics::BootStep(diagnostics::STEP_SHUT_CALLBACKS);
     for (;;) {
         KIRQL old = KeRaiseIrqlToDpcLevel();
         PLIST_ENTRY e = IsListEmpty(&ShutdownList) ? nullptr : RemoveHeadList(&ShutdownList);
@@ -206,7 +207,10 @@ static void RunShutdownNotifications() {
         if (!e)
             break;
         auto r = CONTAINING_RECORD(e, HAL_SHUTDOWN_REGISTRATION, ListEntry);
+        diagnostics::BootMark((const char *)r->NotificationRoutine); // the callback's own address names it if it hangs
+        titles::ArmShutdownGuard();
         CallTitleRoutine((PVOID)r->NotificationRoutine, r);
+        titles::DisarmShutdownGuard();
     }
 }
 
@@ -241,6 +245,7 @@ void SetBootLed(UCHAR Pattern) {
 // --- Firmware return: quick reboot and reset (spec/stock/12 §2)
 // Stop bus masters that could write into memory the restarted kernel hands out again.
 extern "C" void KiQuickRebootQuiesce() {
+    diagnostics::BootStep(diagnostics::STEP_QUIESCE);
     outb(0x21, 0xFF); // mask both PICs
     outb(0xA1, 0xFF);
     // The IDE bus master is left running, as the reference leaves it (spec/stock/29 §2): the drive finishes the command in flight (at most 128 KB, a few ms)
@@ -263,6 +268,21 @@ extern "C" void KiQuickRebootQuiesce() {
     *(volatile UCHAR *)0xFEC0011B = 0;  // PCM out: stopped
     *(volatile UCHAR *)0xFEC0017B = 0;  // S/PDIF out: stopped
     *(volatile ULONG *)0xFD000140 = 0; // NV2A interrupts off
+    if (diagnostics::H720Hang.GpuOn) {
+        // Probe 4 switch (b): the GPU's FIFO and graphics engines reset (PMC_ENABLE 0xFD000200 bits 8 and 12 off, then the old value back), as
+        // QuiesceBusMasters does at a cold boot (spec/oxos_internal/10 §2 step 7.2). Nothing else: the scan-out (PCRTC, PRAMDAC) and the overlay stay.
+        auto pmc = (volatile ULONG *)0xFD000200;
+        ULONG enable = *pmc;
+        diagnostics::H720Hang.GpuPmcBefore = enable;
+        if ((enable & 0x1100) == 0x1100) { // both engines on: a switched-off block is left alone
+            *pmc = enable & ~0x1100u;
+            (void)*pmc;
+            *pmc = enable;
+            diagnostics::H720Hang.GpuRuns++;
+        }
+        diagnostics::H720Hang.GpuPmcAfter = *pmc;
+        diagnostics::BootStep(diagnostics::STEP_QUIESCE_GPU);
+    }
     // NIC (spec/oxos_internal/25 §7): transmitter and receiver off, then the descriptor engine reset and the card left as the 2BL leaves it at a cold boot
     // (shared/network/network_card.h ResetCard). A receiver left on writes every frame the network sends into the receive buffers of the title that just ended,
     // memory the next title is given. The engine's place in each ring survives a title driver's own reset (TxRxControl 0x10 alone): the next title starts
@@ -282,6 +302,7 @@ extern "C" void KiQuickRebootQuiesce() {
     nic(0x188) = 0;     // NvAdapterControl
     nic(0x004) = 0;     // NvIrqMask
     nic(0x000) = 0x1FF; // NvIrqStatus: every pending cause acknowledged
+    diagnostics::BootStep(diagnostics::STEP_QUIESCE_DONE);
 }
 
 // A power cycle through the SMC (register 0x02 = 0x40, the SMC's power-cycle command, xboxdevwiki "PIC"), so the next boot is a cold one: the in-game
@@ -336,8 +357,14 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
         }
     }
     // The kernel extensions' exit event, their threads' end and Unload (spec/oxos_internal/34 §4.3).
+    diagnostics::BootMarksResume();
+    diagnostics::BootStep(diagnostics::STEP_SHUT_BEGIN);
     extensions::TitleExiting();
+    diagnostics::BootStep(diagnostics::STEP_SHUT_EXT);
+    titles::SuspendTitleThreadsForShutdown();
+    diagnostics::BootStep(diagnostics::STEP_SHUT_SUSPENDED);
     RunShutdownNotifications();
+    diagnostics::BootStep(diagnostics::STEP_SHUT_DONE);
     KiQuickReboot();
 }
 

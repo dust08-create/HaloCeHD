@@ -54,6 +54,12 @@ static inline ULONG read_cr3() {
     return v;
 }
 
+static inline ULONG read_cr2() {
+    ULONG v;
+    __asm__ volatile("mov %%cr2, %0" : "=r"(v));
+    return v;
+}
+
 static inline void cli() {
     __asm__ volatile("cli" ::: "memory");
 }

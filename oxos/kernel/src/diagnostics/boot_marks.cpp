@@ -3,6 +3,7 @@
 #include <diagnostics/diagnostics.h>
 #include <arch/arch.h>
 #include <hardware/chipset/chipset.h>
+#include <runtime/runtime.h>
 
 namespace xk::diagnostics {
 
@@ -53,7 +54,100 @@ void BootMarksDone() {
     hardware::chipset::WriteCmos(0x70, 'T');
 }
 
+// The step marks: one byte each, so a step's address names it. Distinct values keep them out of .bss and apart in the image.
+extern "C" const char H720StepMarks[40] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+                                           21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40};
+
+XK_PERSIST H720_HANG_BLOCK H720Hang; // kept across quick reboots (in the persisted section: no page of its own)
+
+void BootStep(ULONG Step) {
+    BootMark(&H720StepMarks[Step]);
+}
+
+// The shutdown of a title that quick-reboots: the marks and the watchdog cover it too, so a hang in an extension's exit, a shutdown callback or the quiesce is
+// named. Not over a last-words record ('X', 'Y', 'B' in CMOS 0x70), which the next start reports first.
+void BootMarksResume() {
+    ULONG flags = save_flags_cli();
+    if (hardware::chipset::ReadCmos(0x70) != 'T') {
+        restore_flags(flags);
+        return;
+    }
+    BootMarkCount = 0; // the next mark writes 'P' again
+    LastMarkTick = WatchdogTicks;
+    hardware::chipset::WriteCmos(0x77, 0);
+    BootMarksOn = TRUE;
+    restore_flags(flags);
+}
+
+static ULONG Cmos32(UCHAR At) {
+    ULONG v = 0;
+    for (int i = 0; i < 4; i++)
+        v |= (ULONG)hardware::chipset::ReadCmos((UCHAR)(At + i)) << (8 * i);
+    return v;
+}
+
+// Copies the previous start's CMOS record (if it ended badly) into the hang block, newest in the slot the older one does not occupy.
+static void TakeHangRecord(UCHAR Kind) {
+    H720_HANG_BLOCK &b = H720Hang;
+    H720_HANG_RECORD r = {};
+    r.Kind = Kind;
+    switch (Kind) {
+    case 'P': {
+        ULONG mark = Cmos32(0x71);
+        bool stall = hardware::chipset::ReadCmos(0x77) == 'W';
+        if (mark == (ULONG)&H720StepMarks[STEP_QUIESCE_DONE] && !stall)
+            return; // the shutdown reached the end of the quiesce: not a hang
+        r.W[0] = mark;
+        r.W[1] = hardware::chipset::ReadCmos(0x75) | hardware::chipset::ReadCmos(0x76) << 8;
+        r.W[2] = stall;
+        if (stall) {
+            r.W[3] = Cmos32(0x78);
+            r.W[4] = hardware::chipset::ReadCmos(0x7C);
+            r.W[5] = hardware::chipset::ReadCmos(0x7D);
+        }
+        break;
+    }
+    case 'X':
+        r.W[0] = hardware::chipset::ReadCmos(0x71);
+        r.W[1] = Cmos32(0x72);
+        r.W[2] = Cmos32(0x76);
+        r.W[3] = Cmos32(0x7A);
+        r.W[4] = hardware::chipset::ReadCmos(0x7E);
+        break;
+    case 'Y':
+        r.W[0] = hardware::chipset::ReadCmos(0x71);
+        r.W[1] = Cmos32(0x72);
+        r.W[2] = Cmos32(0x76);
+        break;
+    default: // 'B'
+        r.W[0] = Cmos32(0x71);
+        r.W[1] = Cmos32(0x75);
+        r.W[2] = Cmos32(0x79);
+        break;
+    }
+    ULONG slot = b.Taken ? (b.Newest ^ 1) : 0;
+    r.Seq = b.BootSeq;
+    b.Rec[slot] = r;
+    b.Newest = slot;
+    b.Taken++;
+    b.CleanSince = 0;
+}
+
 void TakePreviousBootMarks() {
+    // The hang block first: a quick reboot keeps it, a cold start finds zeros (or junk without the magic).
+    H720_HANG_BLOCK &b = H720Hang;
+    if (b.Magic != H720_HANG_MAGIC || b.Size != sizeof(b)) {
+        memset(&b, 0, sizeof(b));
+        b.Magic = H720_HANG_MAGIC;
+        b.Size = sizeof(b);
+    }
+    b.BootSeq++;
+    UCHAR last = hardware::chipset::ReadCmos(0x70);
+    b.LastMarkSeen = (last == 'P' || last == 'T' || last == 'X' || last == 'Y' || last == 'B') ? last : 0;
+    if (last == 'P' || last == 'X' || last == 'Y' || last == 'B')
+        TakeHangRecord(last);
+    else
+        b.CleanSince++;
     // The previous boot's start-up record, before this boot's first mark overwrites it.
     if (hardware::chipset::ReadCmos(0x70) == 'P') {
         PrevMarkFound = true;
@@ -69,7 +163,7 @@ void TakePreviousBootMarks() {
         }
         hardware::chipset::WriteCmos(0x77, 0);
     }
-    if (hardware::chipset::ReadCmos(0x70) != 'X' && hardware::chipset::ReadCmos(0x70) != 'B')
+    if (last != 'X' && last != 'Y' && last != 'B')
         BootMarksOn = TRUE; // else the fault record stays until ReportLastWords has shown it
 }
 

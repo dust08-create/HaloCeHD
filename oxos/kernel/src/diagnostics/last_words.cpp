@@ -20,9 +20,13 @@ static void CmosPut32(UCHAR at, ULONG v) {
 
 void SaveExceptionLastWords(ULONG Vector, ULONG Eip) {
     BootMarksOn = FALSE;
-    hardware::chipset::WriteCmos(0x70, 'X');
+    // 'X' keeps the machine-check words (0x76-0x7E); without machine-check banks the record is 'Y' with CR2 in their place (the address a page fault or the
+    // first fault of a double fault touched), so a fault that halts silently leaves its vector, EIP and CR2.
+    hardware::chipset::WriteCmos(0x70, MachineCheckBanks ? 'X' : 'Y');
     hardware::chipset::WriteCmos(0x71, (UCHAR)Vector);
     CmosPut32(0x72, Eip);
+    if (!MachineCheckBanks)
+        CmosPut32(0x76, read_cr2());
     if (MachineCheckBanks) {
         CmosPut32(0x76, (ULONG)rdmsr(0x17A));
         ULONGLONG st = rdmsr(0x405);
@@ -49,6 +53,12 @@ void ReportLastWords() {
         } else {
             XK_SERIAL("*** previous boot ended in bug check %#lx (%#lx), called from %08lx\n", CmosGet32(0x71), CmosGet32(0x75), CmosGet32(0x79));
         }
+        hardware::chipset::WriteCmos(0x70, 0);
+        BootMarksOn = TRUE;
+        return;
+    }
+    if (hardware::chipset::ReadCmos(0x70) == 'Y') {
+        XK_SERIAL("*** previous boot ended in exception %u at eip %08lx; cr2 %08lx\n", hardware::chipset::ReadCmos(0x71), CmosGet32(0x72), CmosGet32(0x76));
         hardware::chipset::WriteCmos(0x70, 0);
         BootMarksOn = TRUE;
         return;

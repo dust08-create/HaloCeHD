@@ -314,6 +314,7 @@ static void ReleaseImage() {
 }
 
 static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
+    diagnostics::BootStep(diagnostics::STEP_IMAGE);
     if (XeImageFileName.Buffer)
         ExFreePool(XeImageFileName.Buffer);
     ULONG n = 0;
@@ -813,10 +814,12 @@ static void MoveLaunchDataPageLow() {
 // Just before the title runs: the splash ends (for the boot video player its picture stays on screen until the player's mode set, spec/oxos_internal/38
 // §2), the saved display moves below 16 MB, and the launch data page is low (spec/stock/28).
 static void PrepareToEnterTitle() {
+    diagnostics::BootStep(diagnostics::STEP_PREPARE);
     boot_splash::EndSplash(BootVideoPlace != BOOT_VIDEO_NONE);
     storage::ForgetVirtualDiscMounters(); // images mounted until now are not this title's
     hardware::video::MoveSavedDisplay();
     MoveLaunchDataPageLow();
+    diagnostics::BootStep(diagnostics::STEP_PREPARED);
 }
 
 // --- Launches asked for by extensions (spec/oxos_internal/34 §7.3), for in-game shortcuts (spec/oxos_internal/48)
@@ -850,6 +853,53 @@ static void SuspendTitleThreads() {
     wait.QuadPart = -50 * 10000;
     KeDelayExecutionThread(KernelMode, FALSE, &wait);
     XK_SERIAL("title: %lu title threads suspended\n", count);
+}
+
+// --- Switch (a) of the probe (diagnostics H720Hang.SuspendOn): the title's other threads are suspended before the shutdown callbacks of a quick reboot, as
+// SwitchTitle does before it asks for one. A callback that waits for one of those threads (a sound library waiting for its worker) would then wait for ever, so
+// each callback runs under a guard: a timer of one second that resumes every suspended thread (once) when the callback has not returned by then, which is
+// how the callbacks ran before the switch. The guard is armed before each callback and cancelled after it.
+static PKTHREAD ShutdownThreads[64]; // the threads this run suspended
+static ULONG ShutdownThreadCount;
+static KTIMER ShutdownGuardTimer;
+static KDPC ShutdownGuardDpc;
+static volatile LONG ShutdownGuardFired;
+
+static void NTAPI ShutdownGuardRoutine(PKDPC, PVOID, PVOID, PVOID) {
+    if (InterlockedExchange(&ShutdownGuardFired, 1))
+        return;
+    for (ULONG i = 0; i < ShutdownThreadCount; i++)
+        KeResumeThread(ShutdownThreads[i]);
+    diagnostics::H720Hang.SuspendFired++;
+}
+
+void SuspendTitleThreadsForShutdown() {
+    if (!diagnostics::H720Hang.SuspendOn || KeGetCurrentIrql() != PASSIVE_LEVEL) // the 50 ms wait needs PASSIVE_LEVEL
+        return;
+    ShutdownGuardFired = 0;
+    ShutdownThreadCount = ListTitleThreads(ShutdownThreads, 64);
+    for (ULONG i = 0; i < ShutdownThreadCount; i++)
+        KeSuspendThread(ShutdownThreads[i]);
+    KeInitializeTimerEx(&ShutdownGuardTimer, NotificationTimer);
+    KeInitializeDpc(&ShutdownGuardDpc, ShutdownGuardRoutine, nullptr);
+    LARGE_INTEGER wait;
+    wait.QuadPart = -50 * 10000;
+    KeDelayExecutionThread(KernelMode, FALSE, &wait); // each takes the suspend at its next safe point
+    diagnostics::H720Hang.SuspendRuns++;
+    diagnostics::H720Hang.SuspendCount = ShutdownThreadCount;
+}
+
+void ArmShutdownGuard() {
+    if (!ShutdownThreadCount)
+        return;
+    LARGE_INTEGER due;
+    due.QuadPart = -1000 * 10000; // 1 s
+    KeSetTimer(&ShutdownGuardTimer, due, &ShutdownGuardDpc);
+}
+
+void DisarmShutdownGuard() {
+    if (ShutdownThreadCount)
+        KeCancelTimer(&ShutdownGuardTimer);
 }
 
 NTSTATUS PauseTitle(BOOLEAN Pause) {
@@ -1110,13 +1160,16 @@ static void NTAPI TitleThread(PVOID, PVOID) {
         KeDelayExecutionThread(KernelMode, FALSE, &t);
     }
 #endif
+    diagnostics::BootStep(diagnostics::STEP_TITLE_THREAD);
     storage::RestoreVirtualDiscMounts();
     // The kernel modules for this launch (spec/oxos_internal/43): the extension loader, the settings, launch redirects, the dashboards and title patches.
     kernel_modules::LoadKernelModules();
+    diagnostics::BootStep(diagnostics::STEP_MODULES);
     if (KiQuickRebootFlag) {
         MoveLaunchDataPageLow(); // the page the last title made, before anything of this launch sees it
         // A codec the last title left frozen: the console is powered off and on and this launch made again after it (spec/oxos_internal/46 §3), unless that
         // happened just before (then a toast says why there is no sound).
+        diagnostics::BootStep(diagnostics::STEP_EXTENSIONS);
         bool soundFrozen = kernel_modules::Modules && kernel_modules::Modules->CheckSoundAtQuickReboot();
         extensions::LoadExtensions();
         if (soundFrozen)
@@ -1129,10 +1182,13 @@ static void NTAPI TitleThread(PVOID, PVOID) {
             XK_SERIAL("launch: no dashboard on the disk: restarting\n");
             HalReturnToFirmware(1);
         }
+        diagnostics::BootStep(diagnostics::STEP_LAUNCH);
         LaunchAfterQuickReboot();
     } else {
+        diagnostics::BootStep(diagnostics::STEP_LAUNCH);
         LaunchAtColdBoot();
     }
+    diagnostics::BootStep(diagnostics::STEP_LAUNCHED);
     extensions::TitleLoaded();
     kernel_modules::UnloadKernelModules();
     filesystems::HDDFSRememberTitleFolder();

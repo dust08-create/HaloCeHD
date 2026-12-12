@@ -58,10 +58,13 @@ static void SetStage(UCHAR code) {
 }
 
 extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOverRecord) {
+    diagnostics::TakePreviousBootMarks(); // first: the previous start's record is copied before anything here can hang or write a mark
+    diagnostics::BootStep(diagnostics::STEP_ENTRY);
     hardware::ide::H720InitDiskStats(); // probe 1b: the counter block, then the stall measured against the PM timer
+    diagnostics::BootStep(diagnostics::STEP_STALL_CAL);
     CalibrateStall();
+    diagnostics::BootStep(diagnostics::STEP_DRAM);
     diagnostics::CheckDramRefresh();
-    diagnostics::TakePreviousBootMarks();
     if (!KiQuickRebootFlag)
         // A title delivered by netboot (titles/title_netboot.cpp): before the bank's pages are reused.
         titles::ReadNetbootTitle();
@@ -89,6 +92,7 @@ extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOve
         titles::TakeBootRecords(handOverRecord); // Kernel From Disk (spec/oxos_internal/54 §4): the hand-over record, or where the 2BL got this kernel
     }
 
+    diagnostics::BootStep(diagnostics::STEP_PROCESSOR);
     KiBootStep("processor");
     InitializeProcessor();
 #if XK_GDB
@@ -100,15 +104,19 @@ extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOve
     // hardware::chipset::InitPic masks every line.)
     KiPcr.Irql = APC_LEVEL;
     SetStage(post_code::HalPhase0);
+    diagnostics::BootStep(diagnostics::STEP_HAL0);
     KiBootStep("HAL phase 0");
     hardware::chipset::InitHalPhase0(/*coldBoot=*/!quick);
     // Fast green blink: the kernel is starting (steady green once the title is entered).
     hardware::chipset::SetBootLed(0x0A);
+    diagnostics::BootStep(diagnostics::STEP_LED);
 
     diagnostics::TakeBootLoaderRecords(quick);
     boot_splash::TakeSplashRecord(quick); // boot/bl.cpp's splash record at 0x2380, before the memory manager
+    diagnostics::BootStep(diagnostics::STEP_MEMORY);
     KiBootStep("memory manager");
     memory::InitMemoryManager(quick);
+    diagnostics::BootStep(diagnostics::STEP_MEMORY_DONE);
     diagnostics::ReportMachineChecksAtBoot(quick);
     diagnostics::ReportRefresh();
 #if XK_DEBUG_SERIAL
@@ -126,31 +134,39 @@ extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOve
         hardware::chipset::DetectHardware();
     InitializeDpcs();
     InitializeTimers();
+    diagnostics::BootStep(diagnostics::STEP_SCHEDULER);
     KiBootStep("scheduler");
     InitializeScheduler(KiBootStack + KI_BOOT_STACK_SIZE, KiBootStack);
     // The reference enables its system interrupts here (0x80031876, called at 0x80015907, after the memory manager and the hardware detection, before the
     // object and I/O managers): the clock (IRQ 0, latched) first. Its IRQ 8 (RTC, whose interrupts stay off) and IRQ 11 (SMBus) handlers have no counterpart
     // here yet (our SMBus polls); IRQ 12 (SMC events) is enabled by hardware::chipset::StartSmcEvents below.
     HalEnableSystemInterrupt(0, Latched); // PIT clock
+    diagnostics::BootStep(diagnostics::STEP_OBJECTS);
     KiBootStep("object manager");
     objects::InitObjectManager();
+    diagnostics::BootStep(diagnostics::STEP_IO);
     KiBootStep("I/O manager");
     io::InitIoSystem();
     hardware::usb::StartPadReports(); // the pads' state while titles run (spec/oxos_internal/22 §9)
     filesystems::InitFileSystems();
     InitializeSystemTime();
+    diagnostics::BootStep(diagnostics::STEP_EEPROM);
     KiBootStep("EEPROM");
     hardware::chipset::InitEeprom();
+    diagnostics::BootStep(diagnostics::STEP_VIDEO);
     KiBootStep("AV");
     hardware::video::InitVideo();
+    diagnostics::BootStep(diagnostics::STEP_SMC);
     if (!quick)
         hardware::chipset::InitSmcColdBoot((titles::KernelFromDiskFlags & titles::KERNEL_FROM_DISK_HANDED_OVER) != 0);
     // The splash before the IDE set-up: a hard disk or DVD drive can take seconds to spin up after power-on, and the drive waits run at this
     // thread's IRQL, so the splash shows meanwhile (spec/oxos_internal/00).
     if (!quick)
         boot_splash::StartSplash();
+    diagnostics::BootStep(diagnostics::STEP_IDE);
     KiBootStep("IDE");
     hardware::ide::InitIdeChannel();
+    diagnostics::BootStep(diagnostics::STEP_IDE_DONE);
     hardware::chipset::StartSmcEvents();
 
 #if XK_BOOT_SELFTEST
@@ -190,6 +206,7 @@ extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOve
 #endif
     KiBootStep("title launcher");
     titles::StartTitleLauncher();
+    diagnostics::BootStep(diagnostics::STEP_LAUNCHER);
 
     KfRaiseIrql(DISPATCH_LEVEL); // the idle loop runs at DISPATCH_LEVEL
     SetStage(post_code::Idle);
@@ -197,6 +214,7 @@ extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOve
     if (!quick)
         KiReleaseBootSpinners();
 #endif
+    diagnostics::BootStep(diagnostics::STEP_IDLE);
     IdleLoop();
 }
 

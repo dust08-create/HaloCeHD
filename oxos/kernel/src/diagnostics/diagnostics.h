@@ -18,6 +18,85 @@ void TakePreviousBootMarks();
 void ReportPreviousBootMarks(); // serial builds: where the previous boot's start-up stopped
 extern volatile BOOLEAN BootMarksOn;
 
+// --- The hang block (boot_marks.cpp): what the previous starts left in CMOS, copied into the persisted section so the PC can read it with `xbx peek` (probe
+// 4, #792). Little endian, offsets in the comments. The PC writes nothing but the two switch bytes.
+constexpr ULONG H720_HANG_MAGIC = 0x31483748; // "H7H1"
+
+struct H720_HANG_RECORD {
+    ULONG Seq;  // +0x00 BootSeq of the start that copied this record (that start came after the one the record describes); 0 = empty slot
+    ULONG Kind; // +0x04 'P' (0x50) a start-up that did not finish; 'X' (0x58) an exception with the machine-check words; 'Y' (0x59) an exception with CR2;
+                //       'B' (0x42) a bug check
+    ULONG W[6]; // +0x08 by Kind. P: last mark address, mark count, 1 if the watchdog wrote a stall record (else 0), stalled EIP, IRQL, seconds since the
+                //       last mark. X: vector (3 = NMI task, 8 = double-fault task), EIP, MCG_STATUS low, bank 1 status low, bank 1 status high byte.
+                //       Y: vector, EIP, CR2. B: bug check code, parameter 1, caller (for 0x1E: the access violation's address, the faulting EIP).
+};
+static_assert(sizeof(H720_HANG_RECORD) == 0x20);
+
+struct H720_HANG_BLOCK {
+    ULONG Magic;         // 0x00
+    ULONG Size;          // 0x04
+    UCHAR SuspendOn;     // 0x08 switch (a), default 0: suspend the other title threads before the shutdown callbacks (poke 1 = on)
+    UCHAR GpuOn;         // 0x09 switch (b), default 0: stop the GPU's FIFO and graphics engines in the quick reboot's quiesce (poke 1 = on)
+    UCHAR Reserved0A[2]; // 0x0A
+    ULONG BootSeq;       // 0x0C starts this block has seen (cold start 1, each quick reboot +1)
+    ULONG Taken;         // 0x10 records copied so far
+    ULONG Newest;        // 0x14 slot (0 or 1) of the newest record; valid when Taken > 0
+    ULONG CleanSince;    // 0x18 starts that began after a clean end (a title started) since the newest record was taken
+    ULONG LastMarkSeen;  // 0x1C CMOS 0x70 as the last start found it (0x50 'P', 0x54 'T', 0x58, 0x59, 0x42; 0 = anything else)
+    ULONG SuspendRuns;   // 0x20 times switch (a) suspended threads
+    ULONG SuspendCount;  // 0x24 threads suspended by the last run
+    ULONG SuspendFired;  // 0x28 times the 1 s guard resumed them because a shutdown callback did not finish
+    ULONG GpuRuns;       // 0x2C times switch (b) reset the engines
+    ULONG GpuPmcBefore;  // 0x30 PMC 0xFD000200 before the reset (last run)
+    ULONG GpuPmcAfter;   // 0x34 and after it
+    ULONG Reserved38, Reserved3C;
+    H720_HANG_RECORD Rec[2]; // 0x40, 0x60
+};
+static_assert(sizeof(H720_HANG_BLOCK) == 0x80);
+extern H720_HANG_BLOCK H720Hang; // XK_PERSIST; zero at a cold start (except what TakePreviousBootMarks copies from CMOS)
+
+// Named start-up steps: a step's mark is the address H720StepMarks + step, so a hang names the step by that address (see the map for H720StepMarks).
+extern "C" const char H720StepMarks[40];
+enum : ULONG {
+    STEP_ENTRY,           // 0 kernel entry, record of the previous start taken
+    STEP_STALL_CAL,       // 1 stall calibration (PM timer)
+    STEP_DRAM,            // 2 DRAM refresh check
+    STEP_PROCESSOR,       // 3 GDT, IDT, TSS
+    STEP_HAL0,            // 4 HAL phase 0 (PIC, video overlay; cold: whole chipset)
+    STEP_LED,             // 5 the fast green LED was just set
+    STEP_MEMORY,          // 6 memory manager begins
+    STEP_MEMORY_DONE,     // 7 memory manager done
+    STEP_SCHEDULER,       // 8 DPCs, timers, scheduler
+    STEP_OBJECTS,         // 9 object manager
+    STEP_IO,              // 10 I/O manager, pad reports, file systems
+    STEP_EEPROM,          // 11 EEPROM, system time
+    STEP_VIDEO,           // 12 video (AV) set-up
+    STEP_SMC,             // 13 SMC cold-boot work, splash
+    STEP_IDE,             // 14 IDE channel set-up begins
+    STEP_IDE_DONE,        // 15 IDE done, SMC events started
+    STEP_LAUNCHER,        // 16 title launcher thread created
+    STEP_IDLE,            // 17 boot thread enters the idle loop
+    STEP_TITLE_THREAD,    // 18 TitleThread runs
+    STEP_MODULES,         // 19 kernel modules loaded
+    STEP_EXTENSIONS,      // 20 quick boot: launch data page, extensions
+    STEP_LAUNCH,          // 21 the launch (which title) is decided
+    STEP_IMAGE,           // 22 title image: open, headers, sections
+    STEP_LAUNCHED,        // 23 image loaded
+    STEP_PREPARE,         // 24 prepare to enter the title (splash end, display move)
+    STEP_PREPARED,        // 25 ready: LED solid green and the marks end next
+    STEP_SHUT_BEGIN,      // 26 HalReturnToFirmware(2) entered (marks resume)
+    STEP_SHUT_EXT,        // 27 extensions' exit event
+    STEP_SHUT_SUSPENDED,  // 28 switch (a): title threads suspended
+    STEP_SHUT_CALLBACKS,  // 29 shutdown callbacks begin (each callback's own address is a mark too)
+    STEP_SHUT_DONE,       // 30 callbacks finished
+    STEP_QUIESCE,         // 31 KiQuickRebootQuiesce entered (interrupts off, no watchdog from here)
+    STEP_QUIESCE_GPU,     // 32 switch (b): GPU engines reset
+    STEP_QUIESCE_DONE,    // 33 quiesce finished: a start that finds this as the last mark of the shutdown counts as clean
+    STEP_COUNT
+};
+void BootStep(ULONG Step);   // BootMark(&H720StepMarks[Step])
+void BootMarksResume();      // HalReturnToFirmware(2): the marks start again for the shutdown and the next start (not over a last-words record)
+
 // --- Last words (last_words.cpp): a record in CMOS that survives a power cycle.
 
 // An exception that stops the kernel: 'X', the vector, EIP, and the machine-check status (unexpected exceptions, the NMI and double-fault tasks).
