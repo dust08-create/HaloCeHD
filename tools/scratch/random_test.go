@@ -1,0 +1,333 @@
+//go:build windows
+
+package main
+
+// Tests for the hard cases (#787 S1 review): a launcher or shell killed at a random moment, stdin that never ends,
+// output far over the cap followed by an error. Real processes; survivors are counted by pid.
+
+import (
+	"fmt"
+	"io"
+	"math/rand"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+	"unsafe"
+)
+
+// descendants is every process whose parent chain leads to root (root itself is not in the list). A dead parent keeps
+// its pid in the child's record, so this works after root has ended.
+func descendants(root int) []int {
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer syscall.CloseHandle(snap)
+	parent := map[int]int{}
+	var pe syscall.ProcessEntry32
+	pe.Size = uint32(unsafe.Sizeof(pe))
+	for err = syscall.Process32First(snap, &pe); err == nil; err = syscall.Process32Next(snap, &pe) {
+		parent[int(pe.ProcessID)] = int(pe.ParentProcessID)
+	}
+	var out []int
+	for pid := range parent {
+		for p, n := pid, 0; n < 32; n++ {
+			pp, ok := parent[p]
+			if !ok || pp == 0 {
+				break
+			}
+			if pp == root {
+				out = append(out, pid)
+				break
+			}
+			p = pp
+		}
+	}
+	return out
+}
+
+// settle waits up to within for every pid to end, then ends and returns the ones that did not.
+func settle(pids []int, within time.Duration) []int {
+	end := time.Now().Add(within)
+	for time.Now().Before(end) && len(survivors(pids)) > 0 {
+		time.Sleep(50 * time.Millisecond)
+	}
+	s := survivors(pids)
+	for _, p := range s {
+		if h, err := syscall.OpenProcess(1, false, uint32(p)); err == nil {
+			syscall.TerminateProcess(h, 1)
+			syscall.CloseHandle(h)
+		}
+	}
+	return s
+}
+
+func killPid(pid int) {
+	if h, err := syscall.OpenProcess(1, false, uint32(pid)); err == nil {
+		syscall.TerminateProcess(h, 1)
+		syscall.CloseHandle(h)
+	}
+}
+
+func TestLauncherKilledAtRandomMoments(t *testing.T) {
+	const runs = 150
+	script := writeScript(t, "spawn.py", spawnScript)
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	total, bad, started := 0, 0, 0
+	for i := 0; i < runs; i++ {
+		d := time.Duration(rng.Intn(251)) * time.Millisecond
+		cmd := exec.Command(testBin, "py", script, pidFile(fmt.Sprintf("rk%d.pids", i)), "sleep")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		// look at the tree all the time until the kill: the launcher's death takes the tree down within milliseconds
+		var kids []int
+		for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			kids = union(kids, noConhost(descendants(cmd.Process.Pid)))
+		}
+		cmd.Process.Kill()
+		cmd.Wait() // the launcher is gone: nothing can start a process after this
+		kids = union(kids, noConhost(descendants(cmd.Process.Pid)))
+		if len(kids) > 0 {
+			started++
+		}
+		total += len(kids)
+		if s := settle(kids, 6*time.Second); len(s) > 0 {
+			bad++
+			t.Errorf("run %d (killed after %v): survivors %s", i, d, named(s))
+		}
+	}
+	t.Logf("%d runs, kill after 0 to 250 ms; in %d of them the child existed at the kill (%d processes seen); runs with survivors: %d", runs, started, total, bad)
+}
+
+func TestShellKilledAtRandomMoments(t *testing.T) {
+	bash := gitBash()
+	if bash == "" {
+		t.Skip("no Git bash on this machine")
+	}
+	// Git\bin\bash.exe is a stub that starts usr\bin\bash.exe: killing the stub leaves the real shell alive. Use the real one.
+	if real := filepath.Join(filepath.Dir(filepath.Dir(bash)), "usr", "bin", "bash.exe"); fileExists(real) {
+		bash = real
+	}
+	ps, _ := exec.LookPath("powershell.exe")
+	script := writeScript(t, "spawn.py", spawnScript)
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	type kind struct {
+		name     string
+		runs     int
+		lo, span int
+	}
+	for _, k := range []kind{{"bash", 60, 0, 251}, {"powershell", 20, 700, 1500}} {
+		if k.name == "powershell" && ps == "" {
+			continue
+		}
+		total, started, bad := 0, 0, 0
+		for i := 0; i < k.runs; i++ {
+			pf := pidFile(fmt.Sprintf("sk%s%d.pids", k.name, i))
+			var cmd *exec.Cmd
+			if k.name == "bash" {
+				cmd = exec.Command(bash, "-c", fmt.Sprintf("'%s' py '%s' '%s' sleep; echo after", filepath.ToSlash(testBin), filepath.ToSlash(script), filepath.ToSlash(pf)))
+			} else {
+				cmd = exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", fmt.Sprintf("& '%s' py '%s' '%s' sleep; Write-Output after", testBin, script, pf))
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Duration(k.lo+rng.Intn(k.span)) * time.Millisecond)
+			killPid(cmd.Process.Pid)
+			cmd.Wait()
+			// msys bash forks a child bash that is the real parent of the launcher: the whole shell dies, subshells too.
+			// The tree is looked at before and after those kills, because the launcher ends itself within milliseconds.
+			before := descendants(cmd.Process.Pid)
+			for _, p := range before {
+				if _, exe := parentOf(p); strings.EqualFold(exe, "bash.exe") {
+					killPid(p)
+				}
+			}
+			kids := noConhost(union(before, descendants(cmd.Process.Pid)))
+			if len(kids) > 0 {
+				started++
+			}
+			total += len(kids)
+			kn := named(kids)
+			if s := settle(kids, 8*time.Second); len(s) > 0 {
+				bad++
+				t.Errorf("%s run %d: survivors %v of %s", k.name, i, s, kn)
+			}
+		}
+		t.Logf("%s: %d runs; the tree existed at the kill in %d (%d processes seen); runs with survivors: %d", k.name, k.runs, started, total, bad)
+	}
+}
+
+func TestStdinPipeNeverClosesIsRefused(t *testing.T) {
+	cmd := exec.Command(testBin, "py", "--time", "2")
+	w, _ := cmd.StdinPipe() // held open, nothing written
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &out
+	t0 := time.Now()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	err := cmd.Wait()
+	w.Close()
+	if err == nil || time.Since(t0) > 6*time.Second || !strings.Contains(out.String(), "stdin did not end") {
+		t.Fatalf("after %v: %v\n%s", time.Since(t0), err, out.String())
+	}
+	if alive(pid) || len(settle(descendants(pid), 3*time.Second)) > 0 {
+		t.Fatal("something is left running")
+	}
+}
+
+func TestStdinEndlessIsRefused(t *testing.T) {
+	cmd := exec.Command(testBin, "py")
+	w, _ := cmd.StdinPipe()
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go func() { // endless input, until the launcher stops reading and the pipe breaks
+		chunk := []byte(strings.Repeat("x = 1\n", 1<<14))
+		for {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(out.String(), "over 4 MB") {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+	case <-time.After(20 * time.Second):
+		killPid(cmd.Process.Pid)
+		t.Fatal("endless stdin was not refused")
+	}
+	files, _ := filepath.Glob(filepath.Join(testRoot, "agent", "scratch", "*.py"))
+	for _, f := range files {
+		if st, err := os.Stat(f); err == nil && st.Size() > maxScript {
+			t.Fatalf("saved %s with %d bytes", f, st.Size())
+		}
+	}
+}
+
+func TestLongOutputThenErrorShowsTheError(t *testing.T) {
+	r := run(t, "import sys\nline = 'x' * 99 + '\\n'\nfor _ in range(300000):\n    sys.stdout.write(line)\nraise ValueError('THE REAL ERROR')\n", "py", "--time", "60")
+	if r.code != 1 || !strings.Contains(r.out, "error: ValueError: THE REAL ERROR") || !strings.Contains(r.out, "left out") {
+		t.Fatalf("code %d, %d bytes\n%.300s ... %s", r.code, len(r.out), r.out, r.out[max(0, len(r.out)-400):])
+	}
+	if len(r.out) > 22<<10 {
+		t.Fatalf("shown %d bytes", len(r.out))
+	}
+	if !strings.Contains(r.out, "dropped from the file") {
+		t.Fatalf("no drop line:\n%s", r.out[max(0, len(r.out)-300):])
+	}
+}
+
+func TestClosingLineGivesReasonFor124To127(t *testing.T) {
+	for _, c := range []int{124, 125, 126, 127} {
+		r := run(t, fmt.Sprintf("import sys\nsys.exit(%d)\n", c), "py")
+		if r.code != c || !strings.Contains(r.out, fmt.Sprintf("scratch: exit %d (the script's own exit code", c)) {
+			t.Fatalf("%d: code %d\n%s", c, r.code, r.out)
+		}
+	}
+	r := run(t, "import time\ntime.sleep(30)\n", "py", "--time", "1")
+	if !strings.Contains(r.out, "exit 124 (time limit") {
+		t.Fatal(r.out)
+	}
+	r = run(t, "open('"+filepath.ToSlash(testRoot)+"/HaloCeHD/src/z.c', 'w')\n", "py")
+	if !strings.Contains(r.out, "exit 126 (guard rail refused)") {
+		t.Fatal(r.out)
+	}
+}
+
+func TestMoreGuardRails(t *testing.T) {
+	root := filepath.ToSlash(testRoot)
+	for _, p := range []string{root + "/CLAUDE.md", root + "/.claude/hooks/x.txt", root + "/toolchain/bin/x.exe"} {
+		os.MkdirAll(filepath.Join(testRoot, ".claude", "hooks"), 0o755)
+		os.MkdirAll(filepath.Join(testRoot, "toolchain", "bin"), 0o755)
+		r := run(t, fmt.Sprintf("open(%q, 'w').write('x')\n", p), "py")
+		if r.code != exitGuard || !strings.Contains(r.out, p) {
+			t.Fatalf("%s: code %d\n%s", p, r.code, r.out)
+		}
+		if _, err := os.Stat(filepath.FromSlash(p)); err == nil {
+			t.Fatalf("%s was created", p)
+		}
+	}
+	// the path is shown as given (mixed case), and the \\?\ form is refused
+	mixed := root + "/HaloCeHD/SRC/MixedCase.C"
+	r := run(t, fmt.Sprintf("open(%q, 'w')\n", mixed), "py")
+	if r.code != exitGuard || !strings.Contains(r.out, mixed) {
+		t.Fatalf("code %d\n%s", r.code, r.out)
+	}
+	long := `\\?\` + filepath.Join(testRoot, "HaloCeHD", "src", "long.c")
+	r = run(t, fmt.Sprintf("open(%q, 'w')\n", long), "py")
+	if r.code != exitGuard || !strings.Contains(r.out, `\\?\`) {
+		t.Fatalf("code %d\n%s", r.code, r.out)
+	}
+	if _, err := os.Stat(filepath.Join(testRoot, "HaloCeHD", "src", "long.c")); err == nil {
+		t.Fatal("long.c was created")
+	}
+}
+
+func TestPowerShell51PipedNonASCII(t *testing.T) {
+	ps, err := exec.LookPath("powershell.exe")
+	if err != nil {
+		t.Skip("no PowerShell")
+	}
+	// the documented way: set $OutputEncoding to UTF-8 first, then the pipe carries UTF-8
+	cmdline := fmt.Sprintf("$OutputEncoding = [System.Text.UTF8Encoding]::new($false); \"print('\u00e9\u4e2d')\" | & '%s' py", testBin)
+	cmd := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", cmdline)
+	b, _ := cmd.CombinedOutput()
+	got := string(b)
+	t.Logf("with $OutputEncoding = UTF-8: %q", got)
+	if !strings.Contains(got, "\u00e9\u4e2d") {
+		t.Fatalf("not UTF-8 through the pipe: %q", got)
+	}
+	cmd = exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", fmt.Sprintf("\"print('\u00e9\u4e2d')\" | & '%s' py", testBin))
+	b, _ = cmd.CombinedOutput()
+	t.Logf("default $OutputEncoding: %q", string(b))
+	_ = io.Discard
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// named is "pid:exe" for each pid, for the failure message.
+func named(pids []int) string {
+	var s []string
+	for _, p := range pids {
+		_, exe := parentOf(p)
+		s = append(s, fmt.Sprintf("%d:%s", p, exe))
+	}
+	return strings.Join(s, " ")
+}
+
+// noConhost drops console hosts: they end by themselves with the last process of their console.
+func noConhost(pids []int) []int {
+	var out []int
+	for _, p := range pids {
+		if _, exe := parentOf(p); !strings.EqualFold(exe, "conhost.exe") {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func union(a, b []int) []int {
+	seen := map[int]bool{}
+	var out []int
+	for _, p := range append(append([]int{}, a...), b...) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
