@@ -64,7 +64,7 @@ func crashSim(root, llvm, out string) {
 	exe := filepath.Join(out, "hddfs_crash_sim.exe")
 	fs := "kernel/src/filesystems/hddfs/"
 	run(root, llvm+"/clang++.exe", "--target=i686-pc-windows-msvc", "-std=gnu++23", "-O1", "-ffreestanding", "-fno-exceptions", "-fno-rtti", "-fno-builtin",
-		"-mno-sse", "-mno-mmx", "-nostdlib", "-DXK_BOOT_SELFTEST=0", "-DXK_DEBUG_SERIAL=0", "-DOXOS_KERNEL",
+		"-mno-sse", "-mno-mmx", "-nostdlib", "-DXK_BOOT_SELFTEST=0", "-DXK_DEBUG_SERIAL=0", "-DOXOS_KERNEL", "-DH720_FLUSH=1",
 		"-Itests/unit/hostshim", "-Ikernel/src", "-Ishared", "-Isdk/include", "-Isdk/src",
 		"tests/unit/hddfs_crash_sim.cpp", fs+"volume.cpp", fs+"volume_fatx.cpp", fs+"directory_fatx.cpp", fs+"open_files.cpp", fs+"dispatch.cpp",
 		"-o", exe, "-fuse-ld=lld", "-Wl,-entry:Start", "-Wl,-subsystem:console", "-Wl,-stack:4194304", "-Wl,-dynamicbase:no", "-Wl,-fixed", "-Wl,-map:"+filepath.Join(out, "hddfs_crash_sim.map"), lib)

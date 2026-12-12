@@ -303,6 +303,7 @@ static NTSTATUS NTAPI HDDFSFsdCreate(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     HDDFSAcquireVolume(v);
     ULONG_PTR info = 0;
     NTSTATUS status = HDDFSCommonCreate(v, Irp, &info);
+    status = HDDFSEndCall(v, status);
     HDDFSReleaseVolume(v);
     return HDDFSComplete(Irp, status, NT_SUCCESS(status) ? info : 0);
 }
@@ -319,6 +320,7 @@ static NTSTATUS NTAPI HDDFSFsdCleanup(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
             status = HDDFSDeleteDirent(v, f);
         else if (f->Flags & FCB_DIRENT_DIRTY)
             status = HDDFSFlushFcb(v, f);
+        status = HDDFSEndCall(v, status);
         HDDFSReleaseVolume(v);
     }
     return HDDFSComplete(Irp, status);
@@ -563,6 +565,8 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
             status = HDDFSSetFileSize(v, f, end, growLate);
         if (NT_SUCCESS(status) && length)
             status = HDDFSTransferIrp(v, f, Irp, true, (ULONGLONG)offset.QuadPart, buffer, length);
+        if (NT_SUCCESS(status) && growLate)
+            status = HDDFSBarrier(v); // the data is on the disk before the entry publishes the new size
         if (NT_SUCCESS(status) && growLate) {
             f->FileSize = (ULONG)end;
             f->Flags |= FCB_DIRENT_DIRTY;
@@ -603,6 +607,11 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
             if (!NT_SUCCESS(status))
                 done = 0;
         }
+    }
+    if (write) {
+        status = HDDFSEndCall(v, status);
+        if (!NT_SUCCESS(status))
+            done = 0;
     }
     if (NT_SUCCESS(status) && (fo->Flags & FO_SYNCHRONOUS_IO))
         fo->CurrentByteOffset.QuadPart = offset.QuadPart + done;
@@ -796,9 +805,12 @@ static NTSTATUS HDDFSRename(HDDFS_VOLUME *v, HDDFS_FCB *f, PFILE_OBJECT target, 
     // file and clusters nobody owns (a leak, the data is gone). exFAT keeps its order: new entry set with the clusters, then the old one goes.
     bool late = !v->IsEXFAT;
     status = HDDFSCreateDirent(v, dir, &element, late ? (UCHAR)(f->Attributes & ~FILE_ATTRIBUTE_DIRECTORY) : f->Attributes, late ? 0 : f->FirstCluster, &index);
+    if (NT_SUCCESS(status))
+        status = HDDFSBarrier(v); // the new, empty entry is on the disk before the old one goes
     if (!NT_SUCCESS(status))
         return status;
     status = HDDFSRemoveDirent(v, f);
+    NTSTATUS barrier = NT_SUCCESS(status) ? HDDFSBarrier(v) : STATUS_SUCCESS; // the old entry is gone on the disk before the new one owns the chain
     if (!NT_SUCCESS(status) && late)
         return status; // the old entry stays, and so does the new, empty one
     RemoveEntryList(&f->SiblingLink);
@@ -812,7 +824,7 @@ static NTSTATUS HDDFSRename(HDDFS_VOLUME *v, HDDFS_FCB *f, PFILE_OBJECT target, 
     HDDFSDereferenceFcb(oldParent);
     if (NT_SUCCESS(status))
         status = HDDFSFlushFcb(v, f);
-    return status;
+    return NT_SUCCESS(status) ? barrier : status; // a failed flush of the drive goes up as the call's error
 }
 
 static NTSTATUS NTAPI HDDFSFsdSetInformation(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
@@ -883,6 +895,7 @@ static NTSTATUS NTAPI HDDFSFsdSetInformation(PDEVICE_OBJECT DeviceObject, PIRP I
     default:
         status = STATUS_INVALID_PARAMETER;
     }
+    status = HDDFSEndCall(v, status);
     HDDFSReleaseVolume(v);
     return HDDFSComplete(Irp, status);
 }

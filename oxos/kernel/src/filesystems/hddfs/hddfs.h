@@ -169,6 +169,23 @@ void HDDFSBeginBatch();
 NTSTATUS HDDFSEndBatch(NTSTATUS Status);
 void HDDFSInvalidateRange(HDDFS_VOLUME *v, LONGLONG Offset, ULONG Length);
 
+// H720 #780 level 2 (F1 of the review): the drive keeps writes in its cache and may put them on the disk in any order, so on the game's partition (and there only:
+// the cache partitions X, Y, Z keep today's timing) the file system asks the drive to flush (FLUSH CACHE through the disk's request queue) at its ordering points
+// (HDDFSBarrier: what was written so far must be on the disk before the next step) and at the end of each call that wrote (HDDFSEndCall: the error goes to the
+// caller). Both do nothing when nothing was written since the last flush or the volume is not the game's partition.
+#ifndef H720_FLUSH
+#define H720_FLUSH H720_PROBE1
+#endif
+#if H720_FLUSH
+NTSTATUS HDDFSBarrier(HDDFS_VOLUME *v);
+NTSTATUS HDDFSEndCall(HDDFS_VOLUME *v, NTSTATUS Status);
+bool HDDFSIsGamePartition(HDDFS_VOLUME *v); // a FATX volume of the game's partition that is not X, Y or Z
+#else
+static inline NTSTATUS HDDFSBarrier(HDDFS_VOLUME *) { return STATUS_SUCCESS; }
+static inline NTSTATUS HDDFSEndCall(HDDFS_VOLUME *, NTSTATUS Status) { return Status; }
+static inline bool HDDFSIsGamePartition(HDDFS_VOLUME *) { return false; }
+#endif
+
 // Clusters: the FAT, allocation and the chain of a file.
 NTSTATUS HDDFSGetFatEntry(HDDFS_VOLUME *v, ULONG Cluster, ULONG *Value);
 NTSTATUS HDDFSSetFatEntry(HDDFS_VOLUME *v, ULONG Cluster, ULONG Value);

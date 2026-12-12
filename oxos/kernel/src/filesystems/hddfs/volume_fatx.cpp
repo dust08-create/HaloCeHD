@@ -39,6 +39,7 @@ NTSTATUS FATXMountVolume(PDEVICE_OBJECT TargetDevice) {
     v->Format = &FATXFormat;
     v->Alloc = &v->OwnAlloc;
     v->PartitionLength = partition.PartitionLength.QuadPart;
+    v->PartitionNumber = partition.PartitionNumber; // the game partition's flushes (hddfs.h HDDFSBarrier) find their volume by it
     v->SectorSize = geometry.BytesPerSector;
     v->CacheExtension = {TargetDevice, partition.PartitionLength, geometry.BytesPerSector};
     v->Cache = &v->CacheExtension;

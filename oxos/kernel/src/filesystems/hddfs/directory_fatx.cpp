@@ -40,6 +40,8 @@ static NTSTATUS FATXMapDirent(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG Index, FATX
         if (!NT_SUCCESS(status))
             return status;
         status = FATXFillDirectoryCluster(v, cluster);
+        if (NT_SUCCESS(status))
+            status = HDDFSBarrier(v); // filled on the disk before the chain reaches it
         if (!NT_SUCCESS(status)) {
             HDDFSFreeChain(v, cluster, 1);
             return status;
@@ -133,6 +135,8 @@ NTSTATUS FATXInitDirectory(HDDFS_VOLUME *v, ULONG *First) {
     NTSTATUS status = HDDFSAllocateClusters(v, 0, 1, First);
     if (NT_SUCCESS(status))
         status = FATXFillDirectoryCluster(v, *First);
+    if (NT_SUCCESS(status))
+        status = HDDFSBarrier(v); // the end markers are on the disk before an entry names the cluster
     if (!NT_SUCCESS(status) && *First) {
         HDDFSFreeChain(v, *First);
         *First = 0;
@@ -213,6 +217,8 @@ NTSTATUS FATXDeleteDirent(HDDFS_VOLUME *v, HDDFS_FCB *f) {
         return status;
     e->FileNameLength = FATX_DIRENT_DELETED;
     status = FATXWriteDirent(v, block, e);
+    if (NT_SUCCESS(status))
+        status = HDDFSBarrier(v); // the entry is gone on the disk before its clusters are freed
     if (NT_SUCCESS(status) && f->FirstCluster)
         status = HDDFSFreeChain(v, f->FirstCluster);
     f->FirstCluster = 0;

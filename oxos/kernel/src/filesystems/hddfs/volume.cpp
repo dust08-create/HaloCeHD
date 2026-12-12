@@ -3,6 +3,7 @@
 #include <filesystems/hddfs/hddfs.h>
 #include <filesystems/filesystems.h>
 #include <diagnostics/diagnostics.h>
+#include <hardware/ide/disk_stats.h>
 #include <io/io.h>
 
 namespace xk::filesystems {
@@ -41,7 +42,36 @@ void HDDFSReleaseVolume(HDDFS_VOLUME *) {
     KeLeaveCriticalRegion();
 }
 
+#if H720_FLUSH
+static bool HDDFSWroteSinceFlush; // a write went to the game's partition since the last flush
+
+bool HDDFSIsGamePartition(HDDFS_VOLUME *v) {
+    ULONG game = hardware::ide::H720Game.GamePart;
+    return !v->IsEXFAT && game && v->PartitionNumber == game && (game < 3 || game > 5);
+}
+
+NTSTATUS HDDFSBarrier(HDDFS_VOLUME *v) {
+    if (!HDDFSWroteSinceFlush || !hardware::ide::H720Game.FlushOn || !HDDFSIsGamePartition(v))
+        return STATUS_SUCCESS;
+    LARGE_INTEGER o;
+    o.QuadPart = 0;
+    NTSTATUS status = IoSynchronousFsdRequest(IRP_MJ_FLUSH_BUFFERS, v->TargetDevice, nullptr, 0, &o);
+    if (NT_SUCCESS(status))
+        HDDFSWroteSinceFlush = false; // on an error the next barrier tries again
+    return status;
+}
+
+NTSTATUS HDDFSEndCall(HDDFS_VOLUME *v, NTSTATUS Status) {
+    NTSTATUS flushed = HDDFSBarrier(v);
+    return NT_SUCCESS(Status) ? flushed : Status;
+}
+#endif
+
 NTSTATUS HDDFSDeviceIo(HDDFS_VOLUME *v, UCHAR Major, LONGLONG Offset, PVOID Buffer, ULONG Length) {
+#if H720_FLUSH
+    if (Major == IRP_MJ_WRITE && HDDFSIsGamePartition(v))
+        HDDFSWroteSinceFlush = true;
+#endif
     LARGE_INTEGER o;
     o.QuadPart = Offset;
     return IoSynchronousFsdRequest(Major, v->TargetDevice, Buffer, Length, &o);
@@ -248,6 +278,8 @@ static NTSTATUS HDDFSAllocateInBatch(HDDFS_VOLUME *v, ULONG Count, ULONG *First)
 NTSTATUS HDDFSAllocateClusters(HDDFS_VOLUME *v, ULONG PreviousLast, ULONG Count, ULONG *First) {
     HDDFSBeginBatch();
     NTSTATUS status = HDDFSEndBatch(HDDFSAllocateInBatch(v, Count, First));
+    if (NT_SUCCESS(status))
+        status = HDDFSBarrier(v); // the new clusters are on the disk before anything links to them
     if (NT_SUCCESS(status) && PreviousLast)
         status = HDDFSSetFatEntry(v, PreviousLast, *First);
     return status;
@@ -484,6 +516,8 @@ NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool
                 f->FirstCluster = 0;
             f->Flags |= FCB_DIRENT_DIRTY;
             status = HDDFSFlushFcb(v, f);
+            if (NT_SUCCESS(status))
+                status = HDDFSBarrier(v); // the entry is on the disk before the chain is cut and freed
             if (!NT_SUCCESS(status))
                 return status;
         }
@@ -498,6 +532,8 @@ NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool
                 status = HDDFSGetFatEntry(v, keep, &next);
             if (NT_SUCCESS(status))
                 status = HDDFSSetFatEntry(v, keep, HDDFS_CLUSTER_LAST);
+            if (NT_SUCCESS(status))
+                status = HDDFSBarrier(v); // the cut is on the disk before the tail is freed
             if (NT_SUCCESS(status))
                 status = HDDFSFreeChain(v, next, have - need);
         }

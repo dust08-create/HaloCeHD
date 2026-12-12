@@ -72,6 +72,7 @@ void H720InitDiskStats() {
 #if H720_PROBE1
     memset(&H720Game, 0, sizeof(H720Game)); // the game's partition is decided again at the first title launch of this start
     H720Game.Magic = H720_GAME_MAGIC;
+    H720Game.FlushOn = 1;
 #endif
 #if H720_UDMA
     // Every start begins at UDMA 2. The drive keeps the mode a title raised it to over a quick restart, so it is sent back before the first command.
@@ -383,7 +384,46 @@ static void NTAPI DiskTimeout() {
 
 static void DiskPassThrough(PIRP Irp);
 
+#if H720_PROBE1
+// FLUSH CACHE for the file system's ordering points (hddfs.h HDDFSBarrier), run when its request's turn comes in the channel's queue, as a read or a write is:
+// the drive is idle then and nothing else starts. Polled with the interrupt masked at the drive (nIEN), at most 100 ms for the drive to be ready and 4 s for the
+// flush; an error or a time-out completes the request as failed (the file system passes it to its caller). The drive's cache is empty after a good flush.
+static void DiskDoFlush(PIRP Irp) {
+    PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
+    ULONG t0 = H720Now();
+    NTSTATUS status = STATUS_SUCCESS;
+    KIRQL old = KfRaiseIrql(ch->InterruptIrql);
+    outb(IDE_DRIVE, 0xE0);
+    if (!WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRDY, IDE_STATUS_DRDY, 100000)) {
+        status = STATUS_IO_DEVICE_ERROR;
+    } else {
+        outb(IDE_CONTROL, 2);
+        outb(IDE_COMMAND, 0xE7); // FLUSH CACHE
+        KeStallExecutionProcessor(1);
+        if (!WaitForIdeStatus(IDE_STATUS_BSY, 0, 4000000) || (inb(IDE_ALT_STATUS) & (IDE_STATUS_ERR | IDE_STATUS_DF)))
+            status = STATUS_IO_DEVICE_ERROR;
+        inb(IDE_STATUS);
+        outb(IDE_CONTROL, 0);
+    }
+    KfLowerIrql(old);
+    ULONG ticks = H720Now() - t0;
+    if (NT_SUCCESS(status)) {
+        H720Stats.WroteDisk = 0;
+        H720Game.Flushes++;
+    } else {
+        H720Game.FlushErrors++;
+    }
+    if (ticks > H720Game.FlushTicksMax)
+        H720Game.FlushTicksMax = ticks;
+    DiskCompleteIrp(Irp, status);
+}
+#endif
+
 static void NTAPI DiskStartIo(PDEVICE_OBJECT, PIRP Irp) {
+#if H720_PROBE1
+    if (IoGetCurrentIrpStackLocation(Irp)->MajorFunction == IRP_MJ_FLUSH_BUFFERS)
+        return DiskDoFlush(Irp);
+#endif
     if (IoGetCurrentIrpStackLocation(Irp)->MajorFunction == IRP_MJ_DEVICE_CONTROL)
         return DiskPassThrough(Irp);
     IdexChannelObject.FinishIoRoutine = DiskFinishIo;
@@ -546,7 +586,13 @@ static void DiskPassThrough(PIRP Irp) {
     StartNextIdePacket();
 }
 
-static NTSTATUS NTAPI DiskFlush(PDEVICE_OBJECT, PIRP Irp) {
+static NTSTATUS NTAPI DiskFlush(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+#if H720_PROBE1
+    // Through the request queue (DiskDoFlush), behind the commands already queued: never skipped because the channel is busy, and the error goes up.
+    IoMarkIrpPending(Irp);
+    StartIdePacket(DeviceObject, Irp);
+    return STATUS_PENDING;
+#else
     // The drive's write cache is flushed with FLUSH CACHE; the command is short, so it is polled.
     KIRQL old = KeRaiseIrqlToDpcLevel();
     NTSTATUS status = STATUS_SUCCESS;
@@ -560,6 +606,7 @@ static NTSTATUS NTAPI DiskFlush(PDEVICE_OBJECT, PIRP Irp) {
     }
     KfLowerIrql(old);
     return CompleteIrpWith(Irp, status, 0);
+#endif
 }
 
 // Before the console restarts the kernel (a quick reboot), resets or powers off. A write command in flight is let finish, as a quick reboot lets a read: the

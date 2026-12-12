@@ -195,6 +195,12 @@ static void setWhat(const char *kind, const char *a, const char *b = "") {
     gWhat[n] = 0;
 }
 static JEnt jr[JMAX];
+// Flush mode (the game partition: hddfs.h HDDFSBarrier): the drive flushes (IRP_MJ_FLUSH_BUFFERS) are journalled as the number of sector writes before them. A
+// write is only safe once a flush that follows it has finished; until then the drive may have put it on the disk or not, in any order.
+constexpr u32 FMAX = 20000;
+static u32 jflush[FMAX], nflush;
+static u32 opFlush[8192]; // flushes per request (gOpNo)
+static bool gFlushMode;   // the volume mounted is the game's partition (partition 1, H720Game.GamePart): barriers and end-of-call flushes on
 static u32 nj;
 static struct {
     Store *s;
@@ -208,6 +214,15 @@ static struct {
 static NTSTATUS gDiskStatusLast;
 
 extern "C" NTSTATUS NTAPI IoSynchronousFsdRequest(ULONG Major, PDEVICE_OBJECT, PVOID Buffer, ULONG Length, PLARGE_INTEGER Offset) {
+    if (Major == IRP_MJ_FLUSH_BUFFERS) { // a command like any other for the error injection: it can fail, and then nothing is known to be on the disk
+        CHECK(gFlushMode, "a flush on a volume that is not the game's partition");
+        CHECK(Buffer == nullptr && Length == 0, "a flush carries no data");
+        u32 cmd = D.cmdNo++;
+        if ((int)cmd == D.failCmd) { D.failed = true; D.failOp = gOpNo; return STATUS_IO_DEVICE_ERROR; }
+        if (D.journal && nflush < FMAX) jflush[nflush++] = nj;
+        if (gOpNo < 8192) opFlush[gOpNo]++;
+        return STATUS_SUCCESS;
+    }
     u64 off = (u64)Offset->QuadPart;
     CHECK(!(off & 511) && !(Length & 511) && Length, "disk command not whole sectors");
     CHECK(off + Length <= D.bytes, "disk command past the partition");
@@ -251,6 +266,7 @@ extern "C" NTSTATUS NTAPI IoSynchronousDeviceIoControlRequest(ULONG Code, PDEVIC
         auto p = (PPARTITION_INFORMATION)Out;
         memset(p, 0, sizeof *p);
         p->PartitionLength.QuadPart = (LONGLONG)D.bytes;
+        p->PartitionNumber = 1; // E:, the game's partition when gFlushMode is on
         return STATUS_SUCCESS;
     }
     return STATUS_INVALID_PARAMETER;
@@ -361,7 +377,7 @@ void NTAPI IoRemoveShareAccess(PFILE_OBJECT fo, PSHARE_ACCESS sa) {
 namespace xk::io {
 NTSTATUS OpenFile(const char *, ACCESS_MASK, ULONG, ULONG, HANDLE *) { return STATUS_INVALID_PARAMETER; }
 }
-namespace xk::hardware::ide { H720_DISK_STATS H720Stats; }
+namespace xk::hardware::ide { H720_DISK_STATS H720Stats; H720_GAME_STATUS H720Game; }
 namespace xk::filesystems {
 bool EXFATClusterFree(HDDFS_VOLUME *, ULONG, NTSTATUS *) { return false; }
 bool EXFATMayAllocate(HDDFS_VOLUME *, ULONG) { return true; }
@@ -700,7 +716,8 @@ static void startRun(bool journal) {
     HDDFSInitialize();
     lockDepth = 0;
     live.copyFrom(baseS);
-    D.s = &live; D.journal = journal; D.cmdNo = 0; D.reads = 0; D.failCmd = -1; D.failed = false; nj = 0; gOpNo = 0;
+    D.s = &live; D.journal = journal; D.cmdNo = 0; D.reads = 0; D.failCmd = -1; D.failed = false; nj = 0; gOpNo = 0; nflush = 0; memset(opFlush, 0, sizeof opFlush);
+    xk::hardware::ide::H720Game.GamePart = gFlushMode ? 1 : 0; xk::hardware::ide::H720Game.FlushOn = 1;
     memset(&gTarget, 0, sizeof gTarget);
     gTarget.StackSize = 1;
     memset(hd, 0, sizeof hd); memset(mf, 0, sizeof mf); opFails = 0;
@@ -924,6 +941,75 @@ static void errTest(void (*scn)(), u32 stride, u32 from, u32 to) {
     lap(gScnName);
 }
 
+// ---------------------------------------------------------------- the drive's write cache: writes persist in any order until a flush
+// What the disk may hold after a power cut right after sector write k: every write up to the last flush that finished before it (they are safe), plus ANY subset of
+// the writes after that flush (the drive's cache put some of them on the disk, in whatever order). The checker must find no damage in any of them. honor = false
+// ignores the flushes (a file system that never flushes): that must show damage, or the test would prove nothing.
+static Store durableS;
+static u32 reorderImages, reorderDamage;
+static bool reorderPick(u32 mode, u32 seed, u32 i, u32 first, u32 last) {
+    switch (mode) {
+    case 0: return false;                // nothing of the unflushed writes
+    case 1: return i == last;            // only the newest
+    case 2: return i != first;           // everything but the oldest
+    default: return (((i + 1) * 2654435761u ^ seed * 40503u) >> 11) & 1;
+    }
+}
+static void reorderTest(void (*scn)(), bool honor, u32 randoms) {
+    startRun(true);
+    modelOn = false;
+    scn();
+    u32 n = nj, nf = nflush;
+    replayS.copyFrom(baseS);
+    durableS.copyFrom(baseS);
+    D.s = &replayS;
+    check(replayS);
+    u32 fi = 0, F = 0, dk = 0, bad = 0;
+    for (u32 k = 0; k < n; k++) {
+        replayS.write(jr[k].off, 512, jr[k].d);
+        bool meta = jr[k].off < G.dataOff;
+        if (!meta) { u32 c = (u32)((jr[k].off - G.dataOff) >> G.shift) + 1; meta = c <= G.ncl && dirStamp[c] == dirGen; }
+        while (honor && fi < nf && jflush[fi] <= k) { F = jflush[fi]; fi++; }
+        while (dk < F) { durableS.write(jr[dk].off, 512, jr[dk].d); dk++; }
+        if (!meta) continue;
+        gCtxA = k;
+        for (u32 m = 0; m < 3 + randoms; m++) {
+            if (m == 1 && F == k) continue; // only one write pending: "only the newest" is "everything"
+            tmpS.copyFrom(durableS);
+            for (u32 i = F; i <= k; i++) if (reorderPick(m, m * 7919u + k, i, F, k)) tmpS.write(jr[i].off, 512, jr[i].d);
+            const Rep &r = check(tmpS);
+            reorderImages++;
+            if (r.damage()) {
+                reorderDamage++; bad++;
+                if (honor) { CHECK(false, "the drive's cache: some order of the unflushed writes leaves damage"); if (r.first[0]) { out("   first: "); out(r.first); outn("   (cut after sector write ", k); outn("   unflushed writes ", k - F + 1); out("   request: "); out(gOpText[jr[k].op]); out("\n"); } }
+            }
+        }
+        check(replayS); // the directory clusters of the in-order image again, for the next write's test of "meta"
+    }
+    D.s = &live;
+    gCtxB = bad;
+    lap(gScnName);
+}
+
+// Flushes per request of the run just made, by request kind (the IRP major function number): the report of what the barriers cost.
+static u32 gFlushesTotal;
+static void reportFlushes(const char *what) {
+    static const char *names[32] = {"create", "close", "read", "write", "", "set information", "", "", "", "", "", "", "", "cleanup"};
+    u32 reqs[32] = {}, fl[32] = {}, mx[32] = {}, withFlush[32] = {};
+    for (u32 o = 1; o <= gOpNo && o < 8192; o++) {
+        u32 m = (u32)(gOpText[o][0] - '0') * 10 + (u32)(gOpText[o][1] - '0');
+        if (m >= 32) continue;
+        reqs[m]++; fl[m] += opFlush[o]; withFlush[m] += opFlush[o] != 0;
+        if (opFlush[o] > mx[m]) mx[m] = opFlush[o];
+    }
+    out("   flushes per request: "); out(what); out("\n");
+    for (u32 m = 0; m < 32; m++) {
+        if (!fl[m]) continue;
+        out("     "); out(names[m][0] ? names[m] : "other"); outn(": requests ", reqs[m]); outn("       with a flush ", withFlush[m]); outn("       flushes ", fl[m]); outn("       most in one request ", mx[m]);
+        gFlushesTotal += fl[m];
+    }
+}
+
 // ---------------------------------------------------------------- the whole
 static u32 timeMs() { return GetTickCount(); }
 static void runConfig(const Cfg &c, bool lite) {
@@ -938,6 +1024,21 @@ static void runConfig(const Cfg &c, bool lite) {
     outn("   clusters ", G.ncl);
     gScnName = "basic, power cut"; cutTest(scnBasic, 0, 0xFFFFFFFF, c.big ? 4 : 11);
     gScnName = "basic, I/O error"; errTest(scnBasic, lite ? 6 : 1, 0, 0xFFFFFFFF);
+    // 1b. the game's partition (H720 #780, F1): the drive is flushed at the ordering points and at the end of each call; the writes after the last flush may be on
+    // the disk in any order. The same scenario, then the cache's reordering at every cut, then the flushes failing one by one.
+    gFlushMode = true;
+    gScnName = "basic, flush mode";
+    startRun(false); modelOn = true; scnBasic(); modelOn = false; verifyClean(); if (c.cs == cfgs[0].cs && !c.big) reportFlushes(c.name);
+    gScnName = "basic, power cut, flush mode"; cutTest(scnBasic, 0, 0xFFFFFFFF, c.big ? 4 : 11);
+    gScnName = "basic, writes in any order until a flush"; reorderTest(scnBasic, true, lite ? 2 : 4);
+    gScnName = "basic, I/O error, flush mode"; errTest(scnBasic, lite ? 6 : 1, 0, 0xFFFFFFFF);
+    if (c.cs == cfgs[0].cs && !c.big) { // the test's own check: without the flushes the same cuts DO damage
+        u32 before = reorderDamage;
+        gScnName = "basic, the cache without any flush"; reorderTest(scnBasic, false, 4);
+        CHECK(reorderDamage > before, "the reorder test finds damage when the file system never flushes");
+        outn("   images with damage when nothing is flushed (must be above 0): ", reorderDamage - before);
+    }
+    gFlushMode = false;
     // 2. fill the volume (not on the huge sparse volume: its FAT alone is 4 MB)
     if (G.ncl <= 80000) {
         gScnName = "fill";
@@ -960,6 +1061,17 @@ static void runConfig(const Cfg &c, bool lite) {
         cutTest([]() { scnDirGrow(sPre, 6); }, 0, 0xFFFFFFFF, c.big ? 0 : 5);
         gScnName = "directory growth, I/O error";
         errTest([]() { scnDirGrow(sPre, 6); }, 1, 0, 0xFFFFFFFF);
+        gFlushMode = true;
+        gScnName = "directory growth, writes in any order until a flush";
+        reorderTest([]() { scnDirGrow(sPre, 6); }, true, 2);
+        gScnName = "directory growth, I/O error, flush mode";
+        errTest([]() { scnDirGrow(sPre, 6); }, 1, 0, 0xFFFFFFFF);
+        gFlushMode = false;
+    }
+    if (G.ncl < 1000) { // a small volume: the fill scenario with the drive's cache
+        gFlushMode = true;
+        gScnName = "fill, writes in any order until a flush"; reorderTest(scnFill, true, 1);
+        gFlushMode = false;
     }
     outn("   ms ", timeMs() - t0);
 }
@@ -1005,6 +1117,8 @@ extern "C" void Start() {
     outn("power cuts checked: ", T.cuts); outn("fresh mounts of a cut image: ", T.remounts);
     outn("I/O error runs: ", T.errRuns); outn("I/O error runs with damage: ", T.errDamage);
     outn("clean runs verified: ", cleanRuns);
+    outn("images with the drive's cache in any order (flush mode, and the one without flushes): ", reorderImages);
+    outn("   of those with damage (all of them from the run without flushes): ", reorderDamage);
     outn("leaked clusters (counted, not damage), largest in one image: ", T.leakMax);
     outn("leaked clusters, sum over all cut images: ", T.leakSum);
     outn("total ms: ", timeMs() - t0);
