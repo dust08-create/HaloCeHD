@@ -38,6 +38,9 @@ ULONG NetbootMarkerSeen[5];              // diagnostics: payload magic, marker m
 
 // At kernel entry (cold boot), before anything can reuse the downloaded bank's pages.
 void ReadNetbootTitle() {
+#if H720_PROBE1
+    return; // the probe kernel installs no netboot package (it would write the disk): none is ever seen
+#endif
     auto bank = (volatile ULONG *)BANK;
     NetbootMarkerSeen[0] = bank[0x6000 / 4];
     NetbootMarkerSeen[1] = bank[MARKER_AT / 4];

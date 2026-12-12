@@ -23,6 +23,9 @@ volatile ULONG FatalErrorFrameBuffer; // the error screen's physical address (re
 // EEPROM layout used here (256-byte image, setting 0xFFFF): +0xFA last error code (manufacturing units only), +0xFC 16-bit history, bit (code - 5) per code
 // above 4.
 static void RecordError(ULONG Code) {
+#if H720_PROBE1
+    return; // the probe kernel keeps no error history: the EEPROM is never written (and no manufacturing power cycle follows); the screen is all there is
+#endif
     UCHAR eeprom[256];
     ULONG type, length;
     if (!NT_SUCCESS(ExQueryNonVolatileSetting(0xFFFF, &type, eeprom, sizeof(eeprom), &length)))

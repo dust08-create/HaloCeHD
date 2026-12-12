@@ -122,6 +122,9 @@ bool WriteRecoveryFile(const RECOVERY_FILE_DATA &Data) {
 } // namespace
 
 bool CheckSoundAtQuickReboot() {
+#if H720_PROBE1
+    return false; // the probe kernel writes no recovery file and never power-cycles on its own
+#endif
     RECOVERY_FILE_DATA *saved = ReadRecoveryFile();
     if (IsSoundLinkClocking()) {
         if (saved) { // a recovery worked: the guard starts over
@@ -163,6 +166,9 @@ bool CheckSoundAtQuickReboot() {
 }
 
 bool RestoreSoundRecoveryLaunch() {
+#if H720_PROBE1
+    return false; // as CheckSoundAtQuickReboot: no recovery file is read, written or deleted
+#endif
     RECOVERY_FILE_DATA *saved = ReadRecoveryFile();
     if (!saved)
         return false;

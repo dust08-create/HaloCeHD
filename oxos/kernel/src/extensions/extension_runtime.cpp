@@ -48,6 +48,10 @@ void SetKernelVersionText(bool FromDisk) {
 // --- Loading, through the kernel modules (§8.1)
 
 void LoadExtensions() {
+#if H720_PROBE1
+    ExtensionList = nullptr; // the probe kernel loads no extension (the in-game shortcuts, the debugger with its crash dump, the trainers)
+    return;
+#endif
     ExtensionList = nullptr; // the loader makes this launch's (§4.5); none in safe mode or without the list file
     if (SafeMode) {
         XK_SERIAL("extensions: safe mode (B at boot): none loaded\n");

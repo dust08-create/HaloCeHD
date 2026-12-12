@@ -7,8 +7,10 @@
 
 namespace xk::filesystems {
 
+#if !H720_PROBE1
 constexpr NTSTATUS STATUS_INVALID_PARAMETER_ = (NTSTATUS)0xC000000D, STATUS_NAME_INVALID_ = (NTSTATUS)0xC0000033, STATUS_DISK_FULL_ = (NTSTATUS)0xC000007F;
 constexpr ULONG SCRATCH_SECTORS = DISK_FORMAT_SCRATCH / 512;
+#endif
 
 ULONG EXFATTimestamp(ULONG Year, ULONG Month, ULONG Day, ULONG Hour, ULONG Minute, ULONG Second) {
     if (Year < 1980)
@@ -16,6 +18,7 @@ ULONG EXFATTimestamp(ULONG Year, ULONG Month, ULONG Day, ULONG Hour, ULONG Minut
     return ((Year - 1980) << 25) | (Month << 21) | (Day << 16) | (Hour << 11) | (Minute << 5) | (Second / 2);
 }
 
+#if !H720_PROBE1 // the exFAT formatter is compiled out of the probe kernel (it writes sectors)
 // --- The up-case table (OXOS's rules: Basic Latin, Latin-1, Latin Extended-A, Greek, Cyrillic, full-width Latin)
 
 static USHORT Upcase(USHORT c) {
@@ -438,4 +441,5 @@ NTSTATUS EXFATFormatVolume(ULONGLONG Start, ULONGLONG Sectors, ULONG Serial, ULO
     return status;
 }
 
+#endif // !H720_PROBE1
 } // namespace xk::filesystems

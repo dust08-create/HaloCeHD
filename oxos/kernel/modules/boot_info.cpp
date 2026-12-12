@@ -43,6 +43,9 @@ void WriteFileText(const char *Text, ULONG Length) {
 } // namespace
 
 void WriteBootInfo(const char *Flash, const char *Booted) {
+#if H720_PROBE1
+    return; // no C:\\OXOS\\cache\\oxos_boot_info.ini in the probe kernel
+#endif
     ULONG got;
     NTSTATUS status;
     char *old = titles::ReadOXOSFile(BOOT_INFO_FILE, MAX_BOOT_INFO, POOL_TAG, &got, &status);

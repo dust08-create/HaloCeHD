@@ -155,6 +155,7 @@ static bool DiskReadPartitionTable(PUCHAR Sector, bool AtEnd) {
 
 BOOLEAN DiskReformatted; // formatted or wiped since boot: the old partitions refuse writes until the next boot
 
+#if !H720_PROBE1 // no format, no partition table: nothing in the probe kernel writes a disk sector by itself
 static NTSTATUS FormatWrite(PVOID, ULONGLONG Lba, const void *Data, ULONG Count) {
     LARGE_INTEGER o;
     o.QuadPart = (LONGLONG)(Lba << 9);
@@ -166,8 +167,10 @@ static NTSTATUS FormatRead(PVOID, ULONGLONG Lba, void *Data, ULONG Count) {
 }
 
 static const DISK_FORMAT_IO FormatIo = {nullptr, FormatWrite, FormatRead};
+#endif
 
 // Formats the disk as exFAT, with File on it when given. The caller holds DiskLayoutLock.
+#if !H720_PROBE1
 static NTSTATUS DiskFormat(const DISK_FORMAT_FILE *File) {
     auto scratch = (PUCHAR)MmAllocateSystemMemory(DISK_FORMAT_SCRATCH, PAGE_READWRITE);
     if (!scratch)
@@ -185,9 +188,12 @@ static NTSTATUS DiskFormat(const DISK_FORMAT_FILE *File) {
     MmFreeSystemMemory(scratch, DISK_FORMAT_SCRATCH);
     return status;
 }
+#endif
 
 // The countdown when nothing asks for another: release builds wait longer than development builds.
+#if !H720_PROBE1
 constexpr ULONG IDEX_COUNTDOWN = XK_RELEASE_VERSION ? DISK_FORMAT_COUNTDOWN : DISK_FORMAT_DEV_COUNTDOWN;
+#endif
 
 // The boot tests' view of the last countdown (spec/oxos_internal/30 §4): its length, and why (1 blank, 2 foreign).
 volatile ULONG DiskCountdownSeconds, DiskCountdownReason;
@@ -195,6 +201,7 @@ volatile ULONG DiskCountdownSeconds, DiskCountdownReason;
 // The checks of a cold boot (DetectDiskLayout): boot-only code, which runs only while its pages are present.
 #pragma code_seg(".xkb")
 
+#if !H720_PROBE1 // the blank-disk and foreign-disk countdowns and their format are compiled out of the probe kernel
 // Seconds on the screen and the serial port before the disk is formatted: turning the console off keeps the disk. The splash ends first, as the countdown takes
 // the screen; the boot-only pages stay (the upload server may run next).
 static void DiskCountdown(const char *Title, const char *What, ULONG Seconds, ULONG Reason) {
@@ -223,6 +230,7 @@ static void DiskFormatIfBlank(PUCHAR Scratch) {
     XK_SERIAL("disk: blank: formatting it as exFAT\n");
     DiskFormat(nullptr);
 }
+#endif
 
 // Whether a FATX volume at Start of Length sectors checks out (spec/oxos_internal/45 §9): its superblock, then its root directory where the geometry of
 // that length puts it. The FAT's size, and so where the data starts, follows from the length (spec/stock/04 §6), so only the length the volume was formatted
@@ -309,6 +317,7 @@ static ULONG DiskChooseFATXLayout(PUCHAR Sector) {
 }
 
 // FATX headers at the retail C: or E: (a FATX disk, whatever else it holds: never formatted by itself).
+#if !H720_PROBE1
 static bool DiskHasFatx(PUCHAR Scratch) {
     const ULONGLONG starts[] = {0x465400, 0x55F400};
     for (ULONGLONG lba : starts) {
@@ -318,6 +327,7 @@ static bool DiskHasFatx(PUCHAR Scratch) {
     }
     return false;
 }
+#endif
 
 #pragma code_seg()
 
@@ -404,6 +414,15 @@ void DetectDiskLayout() {
     if (!DiskLayoutKnown) {
         // A blank or foreign disk is formatted only on a cold boot, while the boot-only code that recognises it is there: a quick reboot finds the disk the
         // cold boot left.
+#if H720_PROBE1
+        // The probe kernel only reads the layout: a blank or foreign disk is not formatted, and no countdown is shown or counted.
+        DiskReadLayout();
+        XK_SERIAL("disk: format %s\n", DiskHasEXFATLayout ? "exFAT" : DiskHasForeignLayout ? "foreign (no partitions)" : "FATX");
+        DiskLayoutKnown = 1;
+    }
+    KeSetEvent(&DiskLayoutLock, 0, FALSE);
+}
+#else
         bool coldBoot = memory::BootPagesPresent();
         auto scratch = coldBoot ? (PUCHAR)MmAllocateSystemMemory(DISK_FORMAT_SCRATCH, PAGE_READWRITE) : nullptr;
         if (scratch)
@@ -428,11 +447,13 @@ void DetectDiskLayout() {
     }
     KeSetEvent(&DiskLayoutLock, 0, FALSE);
 }
+#endif
 
 // --- The OXOS exports (spec/oxos_internal/30_disk_format.md)
 
 // The file FormatHardDisk keeps: \Device\Harddisk0\PartitionN\... on one of the drives an exFAT disk has (1 E:, 2 C:, 3-5 X:-Z:, 6 F:), read into memory before
 // the disk is formatted. Path receives "E\ftp\ftp.xbe".
+#if !H720_PROBE1
 static NTSTATUS ReadKeptFile(PCSZ KeepPath, char *Path, ULONG PathSize, PUCHAR *Data, ULONG *Length, ULONG *Allocated) {
     static const char prefix[] = "\\device\\harddisk0\\partition";
     static const char drives[] = "?ECXYZF";
@@ -476,11 +497,16 @@ static NTSTATUS ReadKeptFile(PCSZ KeepPath, char *Path, ULONG PathSize, PUCHAR *
     NtClose(h);
     return status;
 }
+#endif
 
 // Formats the hard disk as exFAT (GPT, one partition) with the folders C E F X Y Z and C\OXOS. KeepPath (optional): a file on the hard disk, such as the
 // running title (XeImageFileName), copied to the same place on the new disk. The old partitions refuse writes from then on: the caller restarts (a title launch
 // or a reboot) to use the new disk.
 NTSTATUS NTAPI FormatHardDisk(PCSZ KeepPath) {
+#if H720_PROBE1
+    return STATUS_ACCESS_DENIED; // the probe kernel formats nothing
+}
+#else
     if (KeGetCurrentIrql() != PASSIVE_LEVEL)
         return STATUS_INVALID_PARAMETER;
     char path[256];
@@ -502,10 +528,15 @@ NTSTATUS NTAPI FormatHardDisk(PCSZ KeepPath) {
         MmFreeSystemMemory(data, allocated);
     return status;
 }
+#endif
 
 // Deletes all partitions: zeroes what every layout is recognised by (DeleteAllPartitions), FATX partitions from a PARTINFO table included. The next boot finds
 // a blank disk and formats it as exFAT after CountdownSeconds (0: at once), the number the partition delete leaves in the blank-disk marker.
 NTSTATUS NTAPI DeleteHardDiskPartitions(ULONG CountdownSeconds) {
+#if H720_PROBE1
+    return STATUS_ACCESS_DENIED; // the probe kernel deletes no partition
+}
+#else
     if (KeGetCurrentIrql() != PASSIVE_LEVEL)
         return STATUS_INVALID_PARAMETER;
     DetectDiskLayout();
@@ -527,5 +558,6 @@ NTSTATUS NTAPI DeleteHardDiskPartitions(ULONG CountdownSeconds) {
     KeSetEvent(&DiskLayoutLock, 0, FALSE);
     return status;
 }
+#endif
 
 } // namespace xk::storage

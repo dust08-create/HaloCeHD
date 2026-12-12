@@ -17,6 +17,7 @@ ULONG Crc32(const UCHAR *Data, ULONG Length) {
     return ~crc;
 }
 
+#if !H720_PROBE1 // the writers (zeroed sectors, the partition delete, the GPT, the format) are compiled out of the probe kernel
 NTSTATUS WriteZeroSectors(const DISK_FORMAT_IO *Io, PUCHAR Scratch, ULONGLONG Lba, ULONGLONG Count) {
     constexpr ULONG chunk = DISK_FORMAT_SCRATCH / 512;
     memset(Scratch, 0, DISK_FORMAT_SCRATCH);
@@ -36,8 +37,10 @@ NTSTATUS WriteZeroSectors(const DISK_FORMAT_IO *Io, PUCHAR Scratch, ULONGLONG Lb
 // The retail FATX partitions' first sectors (X:, Y:, Z:, C:, E:) and the automatic F: of a larger disk (disk_layout.cpp).
 static const ULONGLONG FatxPartitionStarts[] = {0x400, 0x177400, 0x2EE400, 0x465400, 0x55F400, 0xEE8AB0};
 
+#endif
 // The blank-disk marker: this text, then the countdown in seconds (little-endian, 4 bytes).
 static const char BlankDiskMarker[16] = "OXOS BLANK DISK";
+#if !H720_PROBE1
 
 NTSTATUS DeleteAllPartitions(ULONGLONG DiskSectors, const ULONGLONG *Extra, ULONG ExtraCount, ULONG CountdownSeconds, const DISK_FORMAT_IO *Io,
                              PUCHAR Scratch) {
@@ -58,6 +61,7 @@ NTSTATUS DeleteAllPartitions(ULONGLONG DiskSectors, const ULONGLONG *Extra, ULON
     }
     return status;
 }
+#endif
 
 // Recognising a blank disk and naming what a disk holds is boot-only code: the kernel looks at the disk only on a cold boot, while the boot-only pages are
 // present (storage/disk_layout.cpp, spec/oxos_internal/18 §2).
@@ -257,6 +261,7 @@ ULONG DescribeDisk(ULONGLONG DiskSectors, const DISK_FORMAT_IO *Io, PUCHAR Scrat
 #pragma code_seg()
 #pragma const_seg()
 
+#if !H720_PROBE1
 // --- The GPT
 
 // 16 bytes from a xorshift generator seeded by Seed, marked as a version 4 GUID.
@@ -348,4 +353,5 @@ NTSTATUS FormatDiskEXFAT(ULONGLONG DiskSectors, ULONG Serial, ULONG Timestamp, c
     return status;
 }
 
+#endif // !H720_PROBE1
 } // namespace xk::storage

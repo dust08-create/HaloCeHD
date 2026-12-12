@@ -61,6 +61,9 @@ void Rotate(const char *LogName) {
 } // namespace
 
 void CreateOXOSFolders() {
+#if H720_PROBE1
+    return; // the probe kernel makes no folder on the disk
+#endif
     const char *const folders[] = {OXOS_FOLDER, LOG_FOLDER, EXTENSIONS_FOLDER, CACHE_FOLDER};
     for (const char *name : folders) {
         HANDLE folder = Open(name, FILE_READ_DATA, FILE_OPEN_IF, FILE_DIRECTORY_FILE);
@@ -70,6 +73,9 @@ void CreateOXOSFolders() {
 }
 
 void AppendLogLine(const char *LogName, const char *Format, ...) {
+#if H720_PROBE1
+    return; // and writes no log file
+#endif
     if (KeGetCurrentIrql() != PASSIVE_LEVEL)
         return;
     char line[256];

@@ -309,6 +309,7 @@ static NTSTATUS EXFATMountDisk(HDDFS_VOLUME *v) {
             return NT_SUCCESS(status) ? STATUS_UNRECOGNIZED_VOLUME : status;
         // Repair the main region from the backup, as fsck.exfat does, so a PC mounts the disk again. The backup is never written: an interrupted repair leaves
         // a main region that fails its checksum and is repaired again.
+#if !H720_PROBE1
         for (ULONG sector = 0; sector < 12 && NT_SUCCESS(status); sector++) {
             UCHAR copy[512];
             PUCHAR data;
@@ -323,6 +324,9 @@ static NTSTATUS EXFATMountDisk(HDDFS_VOLUME *v) {
             memcpy(data, copy, 512);
             status = HDDFSWriteBlockRange(v, at & ~(HDDFS_BLOCK_SIZE - 1), at & (HDDFS_BLOCK_SIZE - 1), 512);
         }
+#else
+        XK_SERIAL("exfat: main boot region not repaired (probe kernel writes nothing)\n");
+#endif
         XK_SERIAL("exfat: main boot region restored from the backup: %#lx\n", status);
         status = STATUS_SUCCESS; // a failed repair still mounts from the backup
     }

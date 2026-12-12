@@ -26,6 +26,9 @@ constexpr UCHAR SMB_STATUS_COLLISION = 0x02, SMB_STATUS_PROTOCOL = 0x04,
                 SMB_STATUS_DONE = 0x10, SMB_STATUS_TIMEOUT = 0x20;
 constexpr NTSTATUS STATUS_IO_TIMEOUT_ = (NTSTATUS)0xC00000B5, STATUS_IO_DEVICE_ERROR_ = (NTSTATUS)0xC0000185;
 constexpr NTSTATUS SMB_TRY_AGAIN = 0x103; // an attempt ended in a collision or protocol error
+#if H720_PROBE1
+constexpr NTSTATUS STATUS_ACCESS_DENIED_ = (NTSTATUS)0xC0000022;
+#endif
 
 // One transaction at a time: threads wait for the lock; callers at DISPATCH_LEVEL and above cannot wait, and go ahead.
 static KEVENT SMBusLock;
@@ -104,6 +107,12 @@ static NTSTATUS SMBusAttempt(UCHAR Address, UCHAR Command, ULONG Size, bool Read
 // callers at DISPATCH_LEVEL and above (DPCs, a title's interrupt routine) cannot take the lock, and one of them preempting a transaction half-way overwrote its
 // address, command and data registers (a write could reach the wrong SMC register). An attempt takes well under 1 ms.
 static NTSTATUS SMBusTransaction(UCHAR Address, UCHAR Command, ULONG Size, bool Read, ULONG *Value) {
+#if H720_PROBE1
+    // The probe kernel never writes the EEPROM (SMBus 0xA8, either form of the address byte): the one place every SMBus transfer of this kernel passes, so
+    // the exported write, the HAL and the error history all stop here.
+    if (!Read && (Address & 0xFE) == 0xA8)
+        return STATUS_ACCESS_DENIED_;
+#endif
     XK_MARK("mark: SMBus transaction");
     for (int attempt = 0; attempt < 20; attempt++) {
         UCHAR status;

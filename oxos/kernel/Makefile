@@ -126,6 +126,10 @@ CXXFLAGS += -I$(ROOT)/shared -DOXOS_KERNEL
 CXXFLAGS += $(if $(filter 0,$(SELFTEST)),,-I$(ROOT)/tests/kernel_self_tests)
 # The netboot address: the upload server's own when DHCP does not answer (network/ip.cpp).
 CXXFLAGS += -DXK_NETBOOT_IP=$(subst .,$(comma),$(NETBOOT_IP))
+# H720_PROBE1=1: the probe kernel for starting this kernel from an .xbe over a running one (H720 #780): no EEPROM write, no formatting or partition-table write,
+# no C:\OXOS, log, cache or power-cycle-count write by the kernel itself, no extensions. 0 (the default) builds the kernel as before.
+H720_PROBE1 ?= 0
+CXXFLAGS += -DH720_PROBE1=$(H720_PROBE1)
 LDFLAGS := /DRIVER /NODEFAULTLIB /ENTRY:KernelEntry /SUBSYSTEM:NATIVE /BASE:0x80010000 /FIXED \
            /ALIGN:0x20 /FILEALIGN:0x20 /MERGE:.rdata=.text /MERGE:.bss=.data /SAFESEH:NO \
            /SECTION:.xka,D /SECTION:.xkb,D \

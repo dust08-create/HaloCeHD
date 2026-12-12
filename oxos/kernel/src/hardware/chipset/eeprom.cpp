@@ -79,6 +79,10 @@ static ULONG EepromChecksum(const UCHAR *p, ULONG n) {
 }
 
 static NTSTATUS WriteEeprom(ULONG offset, ULONG length, const UCHAR *data) {
+#if H720_PROBE1
+    // The probe kernel refuses every EEPROM write (the shadow copy stays as read); callers get STATUS_ACCESS_DENIED, a status they already handle.
+    return (NTSTATUS)0xC0000022;
+#endif
     for (ULONG i = 0; i < length; i += 2) {
         ULONG word = data[i] | ((ULONG)data[i + 1] << 8);
         if (EepromValid && *(USHORT *)(EepromImage + offset + i) == word)
@@ -280,6 +284,13 @@ XBAPI NTSTATUS NTAPI ExReadWriteRefurbInfo(PULONG RefurbInfo, ULONG ValueLength,
     memset(sector, 0, 512);
     LARGE_INTEGER offset;
     offset.QuadPart = 0x600;
+#if H720_PROBE1
+    if (DoWrite) { // sector 3 of the disk (the power-cycle record) is a system area: the probe kernel does not write it
+        ExFreePool(sector);
+        NtClose(h);
+        return (NTSTATUS)0xC0000022;
+    }
+#endif
     if (!DoWrite) {
         status = NtReadFile(h, nullptr, nullptr, nullptr, &iosb, sector, 512, &offset);
         if (NT_SUCCESS(status)) {

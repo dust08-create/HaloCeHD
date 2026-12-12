@@ -73,6 +73,9 @@ bool MapImage(const XK_KERNEL_MODULES_HEADER *Header) {
 #pragma code_seg(".xkb")
 
 void WriteKernelModulesCache() {
+#if H720_PROBE1
+    return; // no cache file: quick reboots after a probe start run without the kernel modules (the launch redirects, the dashboard order)
+#endif
     const XK_KERNEL_MODULES_HEADER *header = ImageHeader();
     if (!header)
         return;

@@ -1019,9 +1019,11 @@ static void LaunchAfterSoundRecovery() {
 void LaunchAtColdBoot() {
     if (hardware::chipset::BootFlags & 0x20) // the previous boot ended in a fatal error (scratch 2)
         user_interface::ShowFatalError(21);
+#if !H720_PROBE1 // the probe kernel writes nothing by itself: no power-cycle count, no C:\\OXOS, no cache file, no boot record
     hardware::ide::CountDiskPowerCycle();
     diagnostics::CreateOXOSFolders(); // C:\OXOS and its log, extensions and cache folders exist from every boot on (spec/oxos_internal/34 §3, 35)
     kernel_modules::WriteKernelModulesCache(); // for the quick reboots (spec/oxos_internal/43)
+#endif
     filesystems::ReadCachePartitions(); // an exFAT disk: X/Y/Z's formats from before a power-off (spec/oxos_internal/05 §3)
     // Kernel From Disk (spec/oxos_internal/54 §3): the image [kernel_from_disk] names is read, checked and unpacked while the splash shows.
     ReadColdBootSwitches();

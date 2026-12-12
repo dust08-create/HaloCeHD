@@ -54,7 +54,11 @@ void ReadKernelFromDiskSettings(KERNEL_FROM_DISK_SETTINGS *Settings) {
         ExFreePool(text);
     }
     // Boot once: the file goes first, so a kernel that hangs is not booted again at the next power-on.
+#if H720_PROBE1
+    char *once = nullptr; // the probe kernel deletes no file: the boot-once file is not looked at
+#else
     char *once = titles::ReadOXOSFile(BOOT_ONCE_FILE, 0x400, POOL_TAG, &got, &status);
+#endif
     if (once) {
         NTSTATUS deleted = io::DeleteFile(BOOT_ONCE_FILE);
         if (NT_SUCCESS(deleted))
