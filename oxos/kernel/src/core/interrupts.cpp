@@ -274,12 +274,16 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
     sti();
     if (irq == 0) {
         ClockInterrupt(old);
+#if !H720_PROBE1 // the probe kernel reads no pad report (D-arch-281)
         if (KeTickCount % 100 == 0)
             hardware::usb::CheckPadLastResort(); // spec/oxos_internal/48 §5
+#endif
     } else if (PKINTERRUPT obj = InterruptObjects[irq]) {
         obj->ServiceCount++;
+#if !H720_PROBE1
         if (irq == 1 || irq == 9) // the USB host controllers: the pads' reports, before the title's routine takes the done list
             hardware::usb::ReadPadReports(irq);
+#endif
         CallTitleRoutine((PVOID)obj->ServiceRoutine, obj, obj->ServiceContext);
     }
     cli();

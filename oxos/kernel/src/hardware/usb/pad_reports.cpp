@@ -10,6 +10,12 @@
 
 namespace xk::hardware::usb {
 
+#if H720_PROBE1
+// The probe kernel reads no pad report (D-arch-281: controllers and extensions are dropped from our fork). That also drops the last-resort combination (LT +
+// RT + BACK + BLACK held 3 s powers the console off and on, spec/oxos_internal/48 §5), which only these reports fed. The two exports stay, ordinals unmoved.
+void AddPadReport(ULONG, const UCHAR *) {}
+BOOLEAN GetPadState(ULONG, OXOS_PAD_STATE &) { return FALSE; }
+#else
 namespace {
 
 // The OHCI registers (OHCI 1.0a §7): HcInterruptStatus and HcHCCA; in the HCCA, HccaDoneHead.
@@ -177,6 +183,8 @@ void CheckPadLastResort() {
     XK_SERIAL("pads: LT RT BACK BLACK held 3 s: power cycle\n");
     chipset::PowerCycle();
 }
+
+#endif // H720_PROBE1
 
 } // namespace xk::hardware::usb
 

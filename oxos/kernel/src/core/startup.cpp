@@ -147,7 +147,9 @@ extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOve
     diagnostics::BootStep(diagnostics::STEP_IO);
     KiBootStep("I/O manager");
     io::InitIoSystem();
+#if !H720_PROBE1
     hardware::usb::StartPadReports(); // the pads' state while titles run (spec/oxos_internal/22 §9)
+#endif
     filesystems::InitFileSystems();
     InitializeSystemTime();
     diagnostics::BootStep(diagnostics::STEP_EEPROM);
