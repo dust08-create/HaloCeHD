@@ -157,6 +157,15 @@ TEST_F(Mm, TheUpperHalfIsOpenToContiguousRequestsOnlyWith128MBAndAnAllowedTitle)
     EXPECT_LT(MM_HIGHEST_UPPER_CONTIGUOUS_PFN, MM_GPU_INSTANCE_FIRST_PFN + MM_LOW_PAGES);
 }
 
+TEST_F(Mm, TheUpperContiguousOptInChangesNothingWithoutAnUpperHalf) {
+    // The XBE loader opts one title in (AllowUpperContiguousMemory): on this 64 MB harness, as on a 64 MB console, the cap stays 0x3FDF either way, and the
+    // opt-in is left off for the next test.
+    memory::AllowUpperContiguousMemory(true);
+    EXPECT_EQ(memory::HighestContiguousPfn(), 0x3FDFu);
+    memory::AllowUpperContiguousMemory(false);
+    EXPECT_EQ(memory::HighestContiguousPfn(), 0x3FDFu);
+}
+
 TEST_F(Mm, ContiguousMemoryTypes) {
     auto uc = MmAllocateContiguousMemoryEx(4096, 0, 0xFFFFFFFF, 0, PAGE_READWRITE | PAGE_NOCACHE);
     auto wc = MmAllocateContiguousMemoryEx(4096, 0, 0xFFFFFFFF, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);

@@ -21,7 +21,7 @@ XBAPI PVOID NTAPI MmAllocateContiguousMemoryEx(ULONG NumberOfBytes, ULONG Lowest
     ULONG pteBits;
     if (!NumberOfBytes || !ProtectToPte(Protect, &pteBits))
         return nullptr;
-    // The stock kernel's cap (page 0x3FDF) holds unless the title may use the upper half of a 128 MB console (the XBE loader allowed it).
+    // The stock kernel's cap (page 0x3FDF) holds unless the XBE loader opted the running title in to the upper half of a 128 MB console.
     ULONG highPfn = HighestAcceptableAddress >> PAGE_SHIFT, topPfn = HighestContiguousPfn();
     if (highPfn > topPfn)
         highPfn = topPfn;

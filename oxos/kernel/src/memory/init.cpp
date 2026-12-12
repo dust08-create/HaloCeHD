@@ -71,6 +71,8 @@ static inline ULONG BusyIndex(ULONG e) {
 MMPFNREGION RetailPfnRegion;
 static MMPFNREGION UpperPfnRegion;
 static bool UpperMemoryAllowed;
+// The running title may also have contiguous memory in the upper half (AllowUpperContiguousMemory): off at every boot and quick reboot.
+static bool UpperContiguousAllowed;
 static ULONG NextColor; // single pages take the colours in turn
 // Set as a title's image loads (QueueKeptPagesLast), cleared at every boot: the free pages below the stock kernel's image end are reused last.
 static bool KeptPagesLast;
@@ -671,8 +673,12 @@ void AllowUpperMemory() {
     KfLowerIrql(old);
 }
 
+void AllowUpperContiguousMemory(bool Allowed) {
+    UpperContiguousAllowed = Allowed;
+}
+
 ULONG HighestContiguousPfn() {
-    return ContiguousHighestPfn(UpperMemoryAllowed, HighestPhysicalPage);
+    return ContiguousHighestPfn(UpperMemoryAllowed && UpperContiguousAllowed, HighestPhysicalPage);
 }
 
 void InitMemoryManager(bool QuickReboot) {
@@ -751,6 +757,7 @@ void InitMemoryManager(bool QuickReboot) {
     }
     RetailPfnRegion.AvailablePages = UpperPfnRegion.AvailablePages = AvailablePages = 0;
     UpperMemoryAllowed = false;
+    UpperContiguousAllowed = false;
     NextColor = 0;
     KeptPagesLast = false;
     for (ULONG pfn = 0; pfn <= HighestPhysicalPage; pfn++) {

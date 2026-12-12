@@ -78,8 +78,12 @@ extern ULONG HighestPhysicalPage; // MM_LOW_PAGES - 1, or MM_MAX_PAGES - 1 with 
 // Lets the running title's allocations use the upper 64 MB: its free pages count as available from now until the next quick reboot (the XBE loader calls it for
 // an XBE without the 64 MB limit flag). Nothing to do with 64 MB.
 void AllowUpperMemory();
-// The highest page MmAllocateContiguousMemoryEx may use for the running title now: MM_HIGHEST_CONTIGUOUS_PFN, or with 128 MB and the upper half allowed
-// (AllowUpperMemory) MM_HIGHEST_UPPER_CONTIGUOUS_PFN. Never above the pages the GPU instance memory and the page tables hold.
+// Opt-in for the running title's contiguous memory above 64 MB (the XBE loader decides per title, and every boot starts with it off): the cap rises only when
+// this is on as well as AllowUpperMemory, so every other title keeps the stock kernel's cap.
+void AllowUpperContiguousMemory(bool Allowed);
+// The highest page MmAllocateContiguousMemoryEx may use for the running title now: MM_HIGHEST_CONTIGUOUS_PFN, or with 128 MB, the upper half allowed
+// (AllowUpperMemory) and the opt-in (AllowUpperContiguousMemory) MM_HIGHEST_UPPER_CONTIGUOUS_PFN. Never above the pages the GPU instance memory and the page
+// tables hold.
 ULONG HighestContiguousPfn();
 // Pages for code kept while a title runs, in MM_CODE_WINDOW: movable (a title's contiguous request moves them away, as the stock kernel's pool pages), never
 // in its way. Null when the window or the memory is full. FreeCodePages gives them back.
