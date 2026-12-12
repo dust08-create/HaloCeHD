@@ -62,6 +62,25 @@ static u8 *rl_ldp_now(void)                     /* the kernel's LaunchDataPage p
     u8 *p = *(u8 **)kx_export(164);
     return ((u32)p >= 0x80000000u && (u32)p < 0x88000000u && !((u32)p & 0xFFFu)) ? p : 0;
 }
+/* #767 P7 carrier (b): the kernel's pointer is gone at kernel_init, but the persisted page itself may still hold our magic. Scan the first 64 MB of RAM (through the 0x80000000 map) for the page with
+ * word 0 = 0xFFFFFFFF and +0x400 = RL_MAGIC; the one with the highest relaunch count (+0x40C) wins. rl_sc_hits = how many pages match (a leak shows as > 1), rl_sc_pg[] the first 8, rl_sc_cyc the cost. */
+u32 rl_sc_hits, rl_sc_cyc, rl_sc_best, rl_sc_pg[8];
+static u8 *rl_scan(void)
+{
+    u32 p, t0 = rdtsc32(), bc = 0;
+    u8 *best = 0;
+    rl_sc_hits = 0; rl_sc_best = 0;
+    for (p = 0; p < 0x04000000u; p += 0x1000u) {
+        const volatile u32 *w = (const volatile u32 *)(0x80000000u + p);
+        if (w[0x100] == RL_MAGIC && w[0] == 0xFFFFFFFFu) {
+            if (rl_sc_hits < 8u) rl_sc_pg[rl_sc_hits] = 0x80000000u + p;
+            rl_sc_hits++;
+            if (!best || w[0x103] > bc) { best = (u8 *)(0x80000000u + p); bc = w[0x103]; }
+        }
+    }
+    rl_sc_cyc = rdtsc32() - t0; rl_sc_best = (u32)best;
+    return best;
+}
 /* kernel_init, from pf_pmc_boot (the dev-only call of telem_boot, before install_cold_boot_handler): save HalReturnToFirmware's stock bytes, read the LaunchData area, run the drill selector, take the boot snapshot */
 void rl_boot(void)
 {
@@ -69,7 +88,8 @@ void rl_boot(void)
     u32 mask = RL_DEF, i;
     if (!(h[0] == 0x68 && h[5] == 0xC3)) for (i = 0; i < 6u; i++) rl_hrtf[i] = h[i];   /* (not the trap itself) */
     rl_boot_ldp = (u32)pg;
-    if (pg && *(u32 *)(pg + 0x400) == RL_MAGIC) {
+    if (!pg) pg = rl_scan();
+    if (pg &&*(u32 *)(pg + 0x400) == RL_MAGIC) {
         rl_drill_in = *(u32 *)(pg + 0x404); mask = *(u32 *)(pg + 0x408) & 0x1Fu; rl_count_in = *(u32 *)(pg + 0x40C);
     }
     rl_mask_in = mask;
