@@ -17,10 +17,10 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#define UI_LIST_COUNT   11u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
+#define UI_LIST_COUNT   12u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
 #define UI_PAGE_COUNT   6u             /* PAGE_COUNT */
 #define UI_PAGE_MAXR    6u              /* PAGE_MAXR */
-#define UI_OPT_COUNT    25u            /* MOD_OPT_COUNT */
+#define UI_OPT_COUNT    27u            /* MOD_OPT_COUNT */
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated: the strings and tables ask for what the asm had */
 #define UI_A2           __attribute__((aligned(2)))
 #define UI_A4           __attribute__((aligned(4)))
@@ -74,6 +74,10 @@ static const u16 s_r360[] UI_A2 = u"640X360";
 static const u16 s_r324[] UI_A2 = u"576X324";  /* governor */
 static const u16 s_r288[] UI_A2 = u"512X288";
 static const u16 s_r252[] UI_A2 = u"448X252";
+static const u16 s_udma2[] UI_A2 = u"UDMA 2";
+static const u16 s_udma3[] UI_A2 = u"UDMA 3";
+static const u16 s_udma4[] UI_A2 = u"UDMA 4";
+static const u16 s_udma5[] UI_A2 = u"UDMA 5";
 static const u16 s_pg_res[] UI_A2 = u"RESOLUTION";
 static const u16 s_pg_aa[] UI_A2 = u"ANTI-ALIASING";
 static const u16 s_pg_fps[] UI_A2 = u"FRAME RATE & VSYNC";
@@ -83,7 +87,7 @@ static const u16 h_lk0[] UI_A2 = u"Halo HD mod settings.";
 static const u16 h_lk1[] UI_A2 = u"Resolution for the main menu, campaign and\r\nmultiplayer, and the upscale filter.";
 static const u16 h_lk2[] UI_A2 = u"Anti-aliasing for the main menu, campaign and\r\nmultiplayer, and texture filtering.";
 static const u16 h_lk3[] UI_A2 = u"Target frame rate and v-sync for the main menu,\r\ncampaign and multiplayer.";
-static const u16 h_lk4[] UI_A2 = u"Adaptive quality, culling, stats overlay,\r\nscreenshot buttons.";
+static const u16 h_lk4[] UI_A2 = u"Adaptive quality, culling, stats overlay,\r\nscreenshot buttons, disk speed.";
 static const u16 h_lk5[] UI_A2 = u"Dynamic resolution for the main menu, campaign and\r\nmultiplayer, and its highest and lowest resolution.";
 static const u16 h_dy0[] UI_A2 = u"Fixed resolution (the RESOLUTION setting for\r\nthis mode).";
 static const u16 h_dy1[] UI_A2 = u"3D resolution drops toward DYN RES MIN to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync.";
@@ -138,6 +142,14 @@ static const u16 h_sk2[] UI_A2 = u"Screenshot (D:\\screenshots): click both\r\nt
 static const u16 h_sk3[] UI_A2 = u"Custom combo. After ACCEPT, hold the buttons\r\nyou want, then release them.";
 static const u16 h_fl0[] UI_A2 = u"480P WIDE upscale uses bilinear filtering\r\n(sharper, can look uneven at 1.5x).";
 static const u16 h_fl1[] UI_A2 = u"480P WIDE upscale uses gaussian filtering\r\n(softer, smoother). EXPERIMENTAL.";
+/* DISK SPEED help (#786): one string per value, then one per state (diskmode.h UD_ST_*; the row shows a state's string instead of the value's) */
+static const u16 h_dk0[] UI_A2 = u"Standard drive speed.";
+static const u16 h_dk1[] UI_A2 = u"Faster level loads. Tested when applied;\r\nUDMA 2 if the test fails.";
+static const u16 h_dku[] UI_A2 = u"No faster drive mode here.";
+static const u16 h_dkl[] UI_A2 = u"The kernel sets the drive mode: shown only.";
+static const u16 h_dkt[] UI_A2 = u"Failed the read test. Back at UDMA 2.";
+static const u16 h_dks[] UI_A2 = u"No level loaded at the faster mode last\r\ntime. Back at UDMA 2.";
+static const u16 s_lbl_disk[] UI_A2 = u"DISK SPEED:";
 static const u16 s_lbl_res_menu[] UI_A2 = u"RESOLUTION (MENU):";
 static const u16 s_lbl_res_sp[] UI_A2 = u"RESOLUTION (SP):";
 static const u16 s_lbl_res_mp[] UI_A2 = u"RESOLUTION (MP):";
@@ -191,14 +203,15 @@ UI_LIST(list_fps,   2, s_fps30, s_fps60);
 UI_LIST(list_vsync, 3, s_on, s_vsoft, s_vsad);   /* value = position: 0 ON / 1 SOFT / 2 ADAPTIVE (no uncapped mode, D-arch-77) */
 UI_LIST(list_dmax,  5, s_r720, s_r648, s_r576, s_r540, s_r468);
 UI_LIST(list_dmin,  9, s_r360, s_r432, s_r468, s_r540, s_r576, s_r720, s_r324, s_r288, s_r252);
+UI_LIST(list_disk,  4, s_udma2, s_udma3, s_udma4, s_udma5);   /* DISK SPEED: the value is the index, UDMA 2 + value (diskmode.h) */
 
 /* the list table: index = list id (the order mod_options' list ids and AA_LIST_ID name) */
 const u32 *const mod_lists[UI_LIST_COUNT] UI_A4 = {
     (const u32 *)&list_res, (const u32 *)&list_onoff, (const u32 *)&list_msaa, (const u32 *)&list_filter, (const u32 *)&list_shot,
     (const u32 *)&list_fps, (const u32 *)&list_dmax, (const u32 *)&list_dmin, (const u32 *)&list_texf, (const u32 *)&list_stats,
-    (const u32 *)&list_vsync,
+    (const u32 *)&list_vsync, (const u32 *)&list_disk,
 };
-_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 11, "MOD_LIST_COUNT");
+_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 12, "MOD_LIST_COUNT");
 
 const u8 aa_p2i[10] UI_A2 = { 0, 9, 1, 3, 5, 6, 2, 4, 7, 8 };   /* spinner position -> ini value */
 const u8 aa_i2p[10] UI_A2 = { 0, 2, 6, 3, 7, 4, 5, 8, 9, 1 };   /* ini value -> spinner position */
@@ -237,6 +250,8 @@ u8 set_fps;                             /* EFFECTIVE */
 u8 set_vsync;                           /* EFFECTIVE */
 u8 g_ip_en = 1;                         /* governor interpolation always on (internal, A/B slot target) */
 u8 set_dyn;                             /* EFFECTIVE DYNAMIC RES for the map type (ui_map_pick; appended after the last setting: PC readers use the offsets) */
+u8 set_disk;                            /* DISK SPEED, the saved choice: the list index, UDMA 2 + value (ini disk_speed; diskmode.c applies it at the start, #786) */
+u8 set_disk_try;                        /* not a row: ini disk_try, 1 from the save of a raised mode until the first level loaded at it (diskmode.h) */
 
 /* ---------------------------------------------------------------------------
  * Help tables: one string per VALUE of the option's list (same order). The bottom help line shows help[value] for the focused row
@@ -261,6 +276,7 @@ static const u16 *const help_fps[] UI_A4      = { h_fp0, h_fp1 };
 static const u16 *const help_dyn[] UI_A4      = { h_dy0, h_dy1 };
 static const u16 *const help_dmax[] UI_A4     = { h_dx0, h_dx0, h_dx0, h_dx0, h_dx0 };
 static const u16 *const help_dmin[] UI_A4     = { h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0 };
+static const u16 *const help_disk[] UI_A4     = { h_dk0, h_dk1, h_dk1, h_dk1, h_dku, h_dkl, h_dkt, h_dks };   /* 4 values, then the states UNAVAIL, LOCK, FELL_TEST, FELL_START (UD_HELP_N) */
 
 /* ---------------------------------------------------------------------------
  * The option registry: label, list id, setting byte, help table, ini key. 20 B per row (the asm indexes it by OPT_SZ).
@@ -297,10 +313,12 @@ const struct ui_opt mod_options[UI_OPT_COUNT] UI_A4 = {
     UI_OPT(s_lbl_popts,      1, set_popts,      help_popts,    "adaptive_quality"),   /* governor ADAPTIVE QUALITY */
     UI_OPT(s_lbl_occ,        1, set_occ,        help_occ,      "occlusion_culling"),
     UI_OPT(s_lbl_dyn_menu,   1, set_dyn_menu,   help_dyn,      "dynres_menu"),   /* appended (#514): ini key order = row order */
+    UI_OPT(s_lbl_disk,      11, set_disk,       help_disk,     "disk_speed"),    /* appended (#786): DISK SPEED, on the ADVANCED page */
+    UI_OPT(s_lbl_disk,       1, set_disk_try,   help_disk,     "disk_try"),      /* #786: on no page (no row, no spinner): it only gives the "trying" mark its ini line; 0 / 1 = OFF / ON of list 1 */
     /* Triple buffering and interpolation are always on. Dynamic resolution uses FRAME RATE; AA follows the mode, FULL STATS supplies
      * performance counters, and VSYNC SOFT controls top-band tearing. */
 };
-_Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 25, "MOD_OPT_COUNT (20_menu.asm)");
+_Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 27, "MOD_OPT_COUNT (20_menu.asm)");
 
 /* ---------------------------------------------------------------------------
  * Pages: root + sub menus. A row is an option index (into mod_options) or UI_LINK(p) = a row that opens page p. Page 0 = root (opened by
@@ -308,7 +326,8 @@ _Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 25, "MOD_OPT_COUN
  * ------------------------------------------------------------------------- */
 enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_FILTER, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
-    O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP, O_POPTS, O_OCC, O_DYN_MENU
+    O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP, O_POPTS, O_OCC, O_DYN_MENU,
+    O_DISK, O_DISK_TRY
 };
 /* the root page: four rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
 #define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5)
@@ -321,13 +340,14 @@ const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
     { s_pg_res, h_lk1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, 0, 0 } },
     { s_pg_aa,  h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
     { s_pg_fps, h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
-    { s_pg_adv, h_lk4, 4, { O_POPTS, O_OCC, O_STATS, O_SHOT, 0, 0 } },
+    { s_pg_adv, h_lk4, 5, { O_POPTS, O_OCC, O_STATS, O_SHOT, O_DISK, 0 } },
     { s_pg_dyn, h_lk5, 5, { O_DYN_MENU, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, 0 } },
 };
 _Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 6, "PAGE_COUNT");
 _Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
-_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 131, "K_TOTAL (ui_inject.c)");
+_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 133, "K_TOTAL (ui_inject.c)");
+_Static_assert(sizeof(help_disk) / sizeof(help_disk[0]) == UD_HELP_N && sizeof(list_disk.s) / sizeof(list_disk.s[0]) == UD_MODES, "DISK SPEED: four values and the states (diskmode.h)");
 
 /* description pic remap for the 6-item profile edit list (the bitmap has 5 pics) */
 const u16 edit_pic_map[6] UI_A2 = { 0, 1, 2, 3, 2, 4 };

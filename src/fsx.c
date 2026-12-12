@@ -72,6 +72,7 @@ u32 fx_info;                               /* IoStatus.Information of the last o
 u32 fx_last;                               /* status of the last file call (tests; the Z: writer classifies a failure by it) */
 u32 fx_ini_state;                          /* ini at load: 0 missing, 1 trailer ok, 2 legacy / hand-edited / partial (parsed key by key) */
 u32 fx_ini_saves, fx_ini_fail;             /* ini writes done / failed */
+u32 g_ini_dirty;                           /* 1 = the settings changed: the next present hook (60_debug_tools.asm) writes the ini and clears it (#786: C sets it too; was an asm dword) */
 u32 fx_ini_status;                         /* NTSTATUS of the ini open at load (0 = opened; 0xC0000034 = no file; anything else = D: itself is unusable) */
 u32 fx_dmap_state;                         /* D: check, once per boot: 0 not yet, 1 usable (untouched), 2 remapped to the XBE folder, 3 unusable and the remap failed */
 u32 fx_dmap_status;                        /* NTSTATUS of the first failing open of D:\ (0xC0000013 = no media: D: is the empty DVD drive after a direct boot) */

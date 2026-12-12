@@ -92,6 +92,8 @@
     "src/playtest/64_playtest.asm"
   ],
   "filesystem": [
+    "src/diskmode.c",
+    "src/diskmode.h",
     "src/fsx.c",
     "src/shotfs.c",
     "src/sv.c",
