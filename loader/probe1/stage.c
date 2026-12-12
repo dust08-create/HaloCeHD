@@ -11,6 +11,11 @@ int stage_build(const struct stage_args *a) {
     u32 tramp_len = (u32)((u8 *)tramp_end - (u8 *)tramp_start);
     if (tramp_len > TR_CODE_MAX)
         return STAGE_TRAMP_BIG;
+    if (a->game_len < 1 || a->game_len > REC_PATH_MAX)
+        return STAGE_BAD_GAME;
+    for (u32 i = 0; i < a->game_len; i++)
+        if ((u8)a->game[i] < 0x20 || (u8)a->game[i] > 0x7E)
+            return STAGE_BAD_GAME; /* the kernel takes printable ASCII only */
     u8 *P = a->P;
     u32 ph = a->ph;
     memset(P, 0, ST_KEYS); /* page 0, the zero page and the record: the key block and the file above are left alone */
@@ -34,7 +39,8 @@ int stage_build(const struct stage_args *a) {
     p[PB_FILL_JUMP / 4] = a->fill_jump;
     p[PB_FILL_BAD / 4] = a->fill_bad;
     p[PB_FILL_PG / 4] = a->fill_pg;
-    p[PB_HOLD / 4] = 5062500; /* 1.5 s */
+    p[PB_HOLD / 4] = 5062500; /* 1.5 s: the failure signs stay long enough to see */
+    p[PB_HOLD_GOOD / 4] = 0;  /* nothing shown when every check passed: no wait before the jump */
     P[PB_LED_JUMP] = LED_JUMP_SIGN;
     P[PB_LED_BAD] = LED_BAD_SUM;
     P[PB_LED_PG] = LED_BAD_PG;
@@ -48,10 +54,10 @@ int stage_build(const struct stage_args *a) {
     for (u32 i = 0; i < tramp_len; i++)
         if (P[TR_CODE + i] != ((const u8 *)tramp_start)[i])
             return STAGE_TRAMP_COPY;
-    u32 *rec = (u32 *)(P + ST_RECORD); /* version 1, 60 bytes */
+    u32 *rec = (u32 *)(P + ST_RECORD); /* version 2, 328 bytes: the 60 bytes of version 1, then Length, PathLength, Path[256], Terminator */
     rec[0] = 0x464B584F;               /* 'OXKF' */
     rec[1] = ph + ST_RECORD;           /* Self */
-    rec[2] = 1;                        /* Version */
+    rec[2] = REC_VERSION;              /* Version */
     rec[3] = 0;                        /* Flags 0: the kernel checks the X and B buttons itself during its splash (hold X for the File Manager) */
     rec[4] = 0;                        /* BootFlags */
     {
@@ -59,5 +65,10 @@ int stage_build(const struct stage_args *a) {
         for (u32 i = 0; i < sizeof who; i++)
             ((char *)(rec + 5))[i] = who[i];
     }
+    rec[REC_V1_SIZE / 4] = REC_SIZE;    /* Length */
+    rec[REC_V1_SIZE / 4 + 1] = a->game_len; /* PathLength */
+    for (u32 i = 0; i < a->game_len; i++)
+        ((char *)rec)[REC_PATH + i] = a->game[i]; /* Path: the block above was cleared, so it ends in NULs */
+    rec[REC_SIZE / 4 - 1] = REC_TERM;   /* Terminator */
     return STAGE_OK; /* ScreenPhysical, ScreenBytes, DisplayMode, DisplayCr25 stay 0: the kernel sets its own mode */
 }

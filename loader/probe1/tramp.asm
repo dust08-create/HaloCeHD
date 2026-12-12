@@ -115,7 +115,7 @@ tramp_start:
     call smb_write
     mov eax, [ebx+PB_FILL_JUMP]
     call fill
-    mov esi, [ebx+PB_HOLD]
+    mov esi, [ebx+PB_HOLD_GOOD]
     call wait_ticks
     ; the 2BL's page directory at 0xF000 (CONTRACT section 4): 4 MB pages, 0-256 MB identity and at 0x80000000, the directory itself, the NV2A, the top 4 MB
     mov edi, PD_PHYS
