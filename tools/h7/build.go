@@ -22,6 +22,7 @@ import (
 // buildArgs is the command line of `h7 build` and `h7 cave`.
 type buildArgs struct {
 	root, recipeDir string
+	noMap           bool // a throwaway build (reldev): no code map
 	flavour         string
 	all             bool
 	playtest, dev   bool // the h720-build switches, accepted as aliases of --flavour
@@ -616,7 +617,9 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	off := sp.r.occOff(sp.defines)
 	fmt.Fprintf(w, "asm part 0x%x of OCC_OFF 0x%x (0x%x free); C module 0x%x (0x%x free to the cave end)\n",
 		arts.AsmUsed, off, off-arts.AsmUsed, arts.OccSize, arts.CaveRS-off-arts.OccSize)
-	sp.mapAfterBuild(ctx, w, stem, dirty)
+	if !a.noMap {
+		sp.mapAfterBuild(ctx, w, stem, dirty)
+	}
 	return nil
 }
 
