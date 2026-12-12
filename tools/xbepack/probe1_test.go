@@ -448,7 +448,7 @@ func TestProbe1LayoutH(t *testing.T) {
 	}
 	// page 0 of the block
 	parts := []rng{
-		{"parameters", need("PB_MAGIC"), need("PB_LED_PG")},
+		{"parameters", need("PB_MAGIC"), need("PB_HOLD_GOOD") + 3},
 		{"GDT", need("PB_GDT"), need("PB_GDT") + 23},
 		{"GDTR", need("PB_GDTR"), need("PB_GDTR") + 5},
 		{"trampoline", need("TR_CODE"), need("TR_CODE") + need("TR_CODE_MAX") - 1},
@@ -478,7 +478,7 @@ func TestProbe1LayoutH(t *testing.T) {
 			t.Errorf("%s is inside the staging window", f.name)
 		}
 	}
-	if need("REC_SIZE") != 0x3C || need("K_PHYS") != 0x10000 || need("K_BASE") != 0x80010000 || need("ARG_OXOS") != 0x534F584F || need("PD_PHYS") != 0xF000 {
+	if need("REC_SIZE") != 0x148 || need("REC_VERSION") != 2 || need("REC_TERM") != 0x544B584F || need("K_PHYS") != 0x10000 || need("K_BASE") != 0x80010000 || need("ARG_OXOS") != 0x534F584F || need("PD_PHYS") != 0xF000 {
 		t.Error("a number of CONTRACT.md changed: re-read the contract")
 	}
 }
@@ -623,9 +623,10 @@ const (
 	hFbDW    = 0x1000
 	hEntry   = 0x80011234
 	hJunk    = 0xA5
-	fillJump = 0x00C000C0
+	fillJump = 0x00000000 // black: nothing is shown when the kernel is called
 	fillBad  = 0x00E00000
 	fillPG   = 0x000000E0
+	hGame    = `\Device\Harddisk0\Partition2\Games\Halo\default.xbe`
 )
 
 // setupHandoff builds the stage with the real stage_build around a synthetic file, with junk in every place the trampoline writes.
@@ -634,7 +635,7 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	k := synthKernel(synthImage, 10)
 	h := &handoff{c: c, ph: hPh, fb: hFb, k: k, ports: map[uint16]int{}}
 	copy(c.mem[hPh+0x3000:], k) // ST_IMAGE: the kernel file as read
-	copy(c.mem[hPh+0x2100:], testKeys) // ST_KEYS: the key block file as read
+	copy(c.mem[hPh+0x2200:], testKeys) // ST_KEYS: the key block file as read
 	for _, r := range [][2]uint32{{0x2000, 0x1000}, {0xF000, 0x1000}, {0x10000, synthImage + 0x400}, {hFb, hFbDW * 4}} {
 		for i := uint32(0); i < r[1]; i++ {
 			c.mem[r[0]+i] = hJunk
@@ -642,9 +643,10 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	}
 	c.cr[4] = 0x10
 	h.snapshot = append([]byte(nil), c.mem...)
-	// the stage args struct at 0x00F00000: P, ph, entry, image_len, bss_len, fb_phys, fb_dwords, fill_jump, fill_bad, fill_pg
+	// the stage args struct at 0x00F00000: P, ph, entry, image_len, bss_len, fb_phys, fb_dwords, fill_jump, fill_bad, fill_pg, game, game_len
 	const sa = 0x00F00000
-	for i, v := range []uint32{hPh, hPh, hEntry, synthImage, bssLen, hFb, hFbDW, fillJump, fillBad, fillPG} {
+	copy(c.mem[sa+0x40:], hGame)
+	for i, v := range []uint32{hPh, hPh, hEntry, synthImage, bssLen, hFb, hFbDW, fillJump, fillBad, fillPG, sa + 0x40,uint32(len(hGame))} {
 		c.w32(sa+uint32(4*i), v)
 	}
 	rc, err := c.call(p.fn(t, "stage_build"), sa)
@@ -725,16 +727,16 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 		t.Errorf("ESP %#x is not in the block's stack page", sp)
 	}
 	keys, rec := c.r32(sp+8), c.r32(sp+12)
-	if c.r32(sp+4) != 0x534F584F || keys != hPh+0x2100 || rec != hPh+0x2000 {
+	if c.r32(sp+4) != 0x534F584F || keys != hPh+0x2200 || rec != hPh+0x2000 {
 		t.Errorf("arguments %#x %#x %#x", c.r32(sp+4), keys, rec)
 	}
-	if keys&3 != 0 || keys < 0x100000 || keys > 0x0FFFFFFF || rec&3 != 0 || rec < 0x100000 || rec > 0x04000000-0x3C {
+	if keys&3 != 0 || keys < 0x100000 || keys > 0x0FFFFFFF || rec&3 != 0 || rec < 0x100000 || rec > 0x04000000-0x148 {
 		t.Errorf("key block %#x or record %#x outside what the kernel accepts", keys, rec)
 	}
 	if !bytes.Equal(c.mem[keys:keys+uint32(len(testKeys))], testKeys) {
 		t.Error("the key block pointer does not point at the file's tail")
 	}
-	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 1 || c.r32(rec+12) != 0 || c.r32(rec+16) != 0 {
+	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 2 || c.r32(rec+12) != 0 || c.r32(rec+16) != 0 {
 		t.Errorf("record header % x", c.mem[rec:rec+20])
 	}
 	if got := string(bytes.TrimRight(c.mem[rec+0x14:rec+0x2C], "\x00")); got != "H720 probe1 loader" || len(got) > 23 {
@@ -743,6 +745,19 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 	for _, b := range c.mem[rec+0x2C : rec+0x3C] {
 		if b != 0 {
 			t.Errorf("record tail is not zero: % x", c.mem[rec+0x2C:rec+0x3C])
+			break
+		}
+	}
+	// version 2: Length, PathLength, Path (NUL-terminated, the rest zero), Terminator 'OXKT'; the kernel's checks (kernel/src/titles/hand_over_record.h)
+	if c.r32(rec+0x3C) != 0x148 || c.r32(rec+0x40) != uint32(len(hGame)) || c.r32(rec+0x144) != 0x544B584F {
+		t.Errorf("record length %#x, path length %d, terminator %#x", c.r32(rec+0x3C), c.r32(rec+0x40), c.r32(rec+0x144))
+	}
+	if got := string(c.mem[rec+0x44 : rec+0x44+uint32(len(hGame))]); got != hGame {
+		t.Errorf("record path %q", got)
+	}
+	for _, b := range c.mem[rec+0x44+uint32(len(hGame)) : rec+0x144] {
+		if b != 0 {
+			t.Error("the path is not followed by zeros")
 			break
 		}
 	}
@@ -898,4 +913,60 @@ func TestRealKernelFileIfPresent(t *testing.T) {
 		t.Fatalf("kfile_check on the real file: %d (1 size, 2 hash, 3 header)", rc)
 	}
 	t.Logf("real kernel file: %d bytes, SizeOfImage %d, entry %#x", len(k), c.r32(kbuf), c.r32(kbuf+4))
+}
+
+// The game is found from the loader's own path alone: <game folder>h720dev\xbx\ gives <game folder>default.xbe, on any partition and below any folders,
+// whatever the case; anything else is refused (probe1/game.c).
+func TestProbe1FindsTheGameFromItsOwnPath(t *testing.T) {
+	p := buildP1(t, synthKernel(synthImage, 8))
+	const pathAt, outAt, folAt = 0x00800000, 0x00800400, 0x00800800
+	cases := []struct {
+		folder, game string // the loader's folder (ending in a backslash); "" for a refusal
+	}{
+		{`\Device\Harddisk0\Partition2\Games\Halo\h720dev\xbx\`, `\Device\Harddisk0\Partition2\Games\Halo\default.xbe`},
+		{`\Device\Harddisk0\Partition1\H720DEV\XBX\`, `\Device\Harddisk0\Partition1\default.xbe`},
+		{`\device\harddisk0\partition2\a\b\c\d\h720Dev\Xbx\`, `\device\harddisk0\partition2\a\b\c\d\default.xbe`},
+		{`\Device\Harddisk0\Partition2\Games\Halo\xbx\`, ""},                  // not below h720dev
+		{`\Device\Harddisk0\Partition2\Games\Halo\h720dev\`, ""},              // no xbx
+		{`\Device\Harddisk0\Partition2\Games\Halo\h720dev\xbx\sub\`, ""},      // deeper
+		{`\Device\Harddisk0\Partition2\Games\Halo\h720dev2\xbx\`, ""},         // a longer name
+		{`\Device\Harddisk0\Partition2\Games\Halo\h720de\xbx\`, ""},           // a shorter one
+		{`\Device\CdRom0\Games\Halo\h720dev\xbx\`, ""},                        // not the hard disk
+		{`\Device\Harddisk0\h720dev\xbx\`, ""},                                // no partition and no game folder
+		{`\Device\Harddisk0\Partition2\h720dev\xbx\`, `\Device\Harddisk0\Partition2\default.xbe`}, // the partition's root
+	}
+	for _, x := range cases {
+		c := p.machine(t)
+		for i := uint32(0); i < 0x400; i++ {
+			c.mem[outAt+i] = 0xEE
+		}
+		path := x.folder + "probe1.xbe"
+		copy(c.mem[pathAt:], path)
+		c.mem[pathAt+uint32(len(path))] = 0
+		rc, err := c.call(p.fn(t, "game_from_loader"), pathAt, uint32(len(x.folder)), outAt, 256, folAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if x.game == "" {
+			if rc != 0 || c.mem[outAt] != 0 {
+				t.Errorf("%q: returned %d, out %q: want a refusal", x.folder, rc, c.mem[outAt:outAt+8])
+			}
+			continue
+		}
+		got := string(c.mem[outAt : outAt+uint32(len(x.game))])
+		if rc != uint32(len(x.game)) || got != x.game || c.mem[outAt+uint32(len(x.game))] != 0 {
+			t.Errorf("%q: returned %d, game %q, want %q", x.folder, rc, got, x.game)
+		}
+		if gf := c.r32(folAt); gf != uint32(len(x.game)-len("default.xbe")) {
+			t.Errorf("%q: game folder length %d", x.folder, gf)
+		}
+	}
+	// a path that does not fit the record is refused, not cut
+	c := p.machine(t)
+	long := `\Device\Harddisk0\Partition2\` + strings.Repeat("a", 230) + `\h720dev\xbx\`
+	copy(c.mem[pathAt:], long+"probe1.xbe")
+	rc, err := c.call(p.fn(t, "game_from_loader"), pathAt, uint32(len(long)), outAt, 256, folAt)
+	if err != nil || rc != 0 {
+		t.Errorf("too long: returned %d (%v)", rc, err)
+	}
 }
