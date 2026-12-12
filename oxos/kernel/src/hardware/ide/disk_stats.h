@@ -36,8 +36,8 @@ struct H720_DISK_STATS {
     ULONG DirectCmds, DirectBytes, DirectTicksLow, DirectTicksHigh; // 0x110 reads sent straight to the caller's buffer (whole sectors)
     ULONG CacheBlocks, CacheMisses, CacheBytes, CacheTicksLow;      // 0x120 pieces served through the 4 KB block cache; misses = went to disk
     ULONG CacheTicksHigh, SplitDirect, SplitHead, SplitTail;        // 0x130 split pieces: direct middles, heads and tails through the cache
-    ULONG BounceReads, BounceFail, ThroughCacheReads, UnalignedBufReads; // 0x140 reads via the 64 KB bounce buffer; no bounce memory; random-access file
-                                                                          // reads; reads whose buffer was not 4-aligned
+    ULONG Reserved140, Reserved144, ThroughCacheReads, UnalignedBufReads; // 0x140, 0x144: were bounce reads and bounce failures (no bounce buffer any more: 0);
+                                                                          // 0x148 random-access file reads; 0x14C reads whose buffer was not 4-aligned
     ULONG SgReads, Reserved154, Reserved158, Reserved15C;                // 0x150 scatter/gather reads
 };
 static_assert(sizeof(H720_DISK_STATS) == 0x160);
@@ -45,7 +45,7 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, Cmds) == 0x30 && __builtin_off
               __builtin_offsetof(H720_DISK_STATS, RdCalls) == 0xE0 && __builtin_offsetof(H720_DISK_STATS, DirectCmds) == 0x110 &&
               __builtin_offsetof(H720_DISK_STATS, SgReads) == 0x150);
 
-extern H720_DISK_STATS H720Stats; // hard_disk.cpp
+extern H720_DISK_STATS H720Stats; // hard_disk.cpp; XK_PERSIST: the IDENTIFY words, IdentifyValid and LookAheadState survive a quick reboot, the rest restarts at 0
 extern ULONG H720IssueTick, H720IrqTick; // PM timer at the start of the command in flight, and at its interrupt
 void H720InitDiskStats();
 void H720LookAheadAfterReset(); // after a channel reset the drive is back to its power-on look-ahead (hard_disk.cpp)

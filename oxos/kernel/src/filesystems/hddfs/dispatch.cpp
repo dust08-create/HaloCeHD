@@ -339,22 +339,6 @@ static NTSTATUS NTAPI HDDFSFsdClose(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
 
 // --- Read / write
 
-// H720 probe 1b: one 64 KB buffer for reads that cannot go straight to the caller's buffer (random-access files, a buffer that is not 4-aligned). Allocated on
-// first use under the volume lock, never freed; without it those pieces take the block cache as before.
-constexpr ULONG HDDFS_BOUNCE_SIZE = 0x10000;
-static PUCHAR HDDFSBounce;
-static bool HDDFSBounceTried;
-
-static PUCHAR HDDFSGetBounce() {
-    if (!HDDFSBounce && !HDDFSBounceTried) {
-        HDDFSBounceTried = true;
-        HDDFSBounce = (PUCHAR)ExAllocatePoolWithTag(HDDFS_BOUNCE_SIZE, 'bB72');
-        if (!HDDFSBounce)
-            hardware::ide::H720Stats.BounceFail++;
-    }
-    return HDDFSBounce;
-}
-
 // One disk read of whole sectors, timed for the counters.
 static NTSTATUS HDDFSTimedRead(HDDFS_VOLUME *v, LONGLONG disk, PVOID buffer, ULONG length) {
     auto &st = hardware::ide::H720Stats;
@@ -372,14 +356,22 @@ static NTSTATUS HDDFSTimedRead(HDDFS_VOLUME *v, LONGLONG disk, PVOID buffer, ULO
 }
 
 // throughCache: the caller's buffer must be written by the processor (a random-access file's cached read), never by a disk transfer. Reads are cut by
-// HDDFSPlanRun (split.h): whole sectors in one command (to the buffer, or through the bounce buffer), the bytes before and after them through the block cache.
-// What HDDFSExecuteRun (split.h) needs from the volume: the disk, the block cache, the bounce buffer and the counters.
+// HDDFSPlanRun (split.h): whole sectors in one command straight to the buffer, the bytes before and after them (and every read the disk may not fill) through the
+// block cache. What HDDFSExecuteRun (split.h) needs from the volume: the disk, the block cache and the counters.
 struct HDDFS_RUN_ENV {
     typedef NTSTATUS Status;
-    static constexpr ULONG BLOCK = HDDFS_BLOCK_SIZE, BOUNCE_SIZE = HDDFS_BOUNCE_SIZE;
+    static constexpr ULONG BLOCK = HDDFS_BLOCK_SIZE;
     HDDFS_VOLUME *V;
     bool SplitOn() { return hardware::ide::H720Stats.SplitOn != 0; }
-    PUCHAR GetBounce() { return HDDFSGetBounce(); }
+    // One byte of every page of the range, read and written back by the processor: a reserved page is committed through the title's exception handler, as the
+    // old copy out of the cache did, before the disk is programmed (its transfer refuses an uncommitted page). The range is the read's own destination.
+    void Touch(PUCHAR buffer, ULONG bytes) {
+        PUCHAR end = buffer + bytes;
+        for (PUCHAR p = buffer; p < end; p = (PUCHAR)(((ULONG_PTR)p + PAGE_SIZE) & ~(ULONG_PTR)(PAGE_SIZE - 1))) {
+            volatile UCHAR *q = p;
+            *q = *q;
+        }
+    }
     bool Ok(NTSTATUS s) { return NT_SUCCESS(s); }
     NTSTATUS Direct(bool write, long long disk, PUCHAR buffer, ULONG bytes, bool split) {
         if (write) {
@@ -389,11 +381,6 @@ struct HDDFS_RUN_ENV {
         if (split)
             hardware::ide::H720Stats.SplitDirect++;
         return HDDFSTimedRead(V, disk, buffer, bytes);
-    }
-    NTSTATUS Bounced(long long disk, PUCHAR bounce, ULONG bytes) {
-        hardware::ide::H720Stats.SplitDirect++;
-        hardware::ide::H720Stats.BounceReads++;
-        return HDDFSTimedRead(V, disk, bounce, bytes);
     }
     NTSTATUS Cache(bool write, long long disk, PUCHAR buffer, ULONG bytes, bool head, bool tail) {
         auto &st = hardware::ide::H720Stats;

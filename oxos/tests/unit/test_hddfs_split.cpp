@@ -38,8 +38,9 @@ TEST(HddfsSplit, SwitchOffWritesAndForeignBuffersKeepTheOldRule) {
     EXPECT_EQ(HDDFSPlanRun(0x10000, 0x8000 + 100, MASK, BLOCK, true, false, false).Kind, HDDFS_PIECE_CACHE);
     EXPECT_EQ(HDDFSPlanRun(0x10000, 0x8000 + 100, MASK, BLOCK, true, true, true).Kind, HDDFS_PIECE_CACHE);
     EXPECT_EQ(HDDFSPlanRun(0x10000, 0x8000, MASK, BLOCK, true, true, true).Kind, HDDFS_PIECE_WHOLE); // a sector-aligned write goes straight, as before
-    // no DMA to the caller's buffer (random access, a buffer that is not 4-aligned): the whole sectors are a MIDDLE piece, which the caller bounces
-    EXPECT_EQ(HDDFSPlanRun(0x10000, 0x8000, MASK, BLOCK, false, false, true).Kind, HDDFS_PIECE_MIDDLE);
+    // no DMA to the caller's buffer (random access, a buffer that is not 4-aligned): everything through the cache, as before the split
+    EXPECT_EQ(HDDFSPlanRun(0x10000, 0x8000, MASK, BLOCK, false, false, true).Kind, HDDFS_PIECE_CACHE);
+    EXPECT_EQ(HDDFSPlanRun(0x10000 + 100, 40000, MASK, BLOCK, false, false, true).Kind, HDDFS_PIECE_CACHE);
     EXPECT_EQ(HDDFSPlanRun(0x10000, 0x8000, MASK, BLOCK, false, false, false).Kind, HDDFS_PIECE_CACHE);
 }
 

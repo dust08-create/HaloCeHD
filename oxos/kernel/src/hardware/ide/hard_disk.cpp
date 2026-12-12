@@ -26,12 +26,22 @@ XK_PERSIST BOOLEAN DiskSupportsLba48, DiskSecurityUnlocked;
 XK_PERSIST volatile USHORT DiskSecurityWord; // IDENTIFY word 128, for diagnostics
 
 // H720 probe 1b: the counter block (disk_stats.h) and the PM timer readings of the command being run.
-H720_DISK_STATS H720Stats;
+XK_PERSIST H720_DISK_STATS H720Stats; // kept across quick reboots (the block is in the persisted section: no page of its own)
 ULONG H720IssueTick, H720IrqTick;
 
-// Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on.
+// Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on. After a quick reboot (the magic
+// is already there) the IDENTIFY words, IdentifyValid and LookAheadState are kept: InitDisk sends no IDENTIFY then, and without them the look-ahead code never runs.
 void H720InitDiskStats() {
+    bool kept = H720Stats.Magic == H720_STATS_MAGIC && H720Stats.Size == sizeof(H720Stats) && H720Stats.IdentifyValid;
+    USHORT ids[8];
+    UCHAR valid = H720Stats.IdentifyValid, state = H720Stats.LookAheadState;
+    memcpy(ids, &H720Stats.Id82, sizeof(ids));
     memset(&H720Stats, 0, sizeof(H720Stats));
+    if (kept) {
+        memcpy(&H720Stats.Id82, ids, sizeof(ids));
+        H720Stats.IdentifyValid = valid;
+        H720Stats.LookAheadState = state;
+    }
     H720Stats.Magic = H720_STATS_MAGIC;
     H720Stats.Size = sizeof(H720Stats);
     H720Stats.SplitOn = 1;

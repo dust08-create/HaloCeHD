@@ -25,7 +25,7 @@ static void outn(const char *label, u64 v) {
     out(label); out(b + i); out("\n");
 }
 
-static const u32 SECTOR = 512, BLOCK = 4096, CLUSTER = 16384, BOUNCE = 65536, DISK_BYTES = 4u << 20, NCL = DISK_BYTES / CLUSTER;
+static const u32 SECTOR = 512, BLOCK = 4096, CLUSTER = 16384, DISK_BYTES = 4u << 20, NCL = DISK_BYTES / CLUSTER;
 static u8 disk[DISK_BYTES];
 static u64 cmds;
 static int failures;
@@ -51,26 +51,39 @@ static u8 *cacheBlockPtr(u64 block) {
 struct File { u32 clusters[64]; u32 n; u32 size; };
 
 // What HDDFSExecuteRun needs from its surroundings: the fake disk and cache of this test, reads only.
+// The caller's buffer lives in pages that may be reserved but not committed: the processor commits one by touching it (the title's exception handler), the
+// disk's transfer refuses it (ProgramDmaPages), so a Direct into an uncommitted page fails.
+static u8 raw[70 * CLUSTER + 64], ref[70 * CLUSTER];
+static bool committed[(sizeof raw >> 12) + 2];
+static u64 rawBase() { return (u64)(__UINTPTR_TYPE__)raw & ~(u64)0xFFF; }
+static void commitRange(const u8 *p, u32 n) { for (u64 a = (u64)(__UINTPTR_TYPE__)p; n && a < (u64)(__UINTPTR_TYPE__)p + n; a = (a + 0x1000) & ~(u64)0xFFF) committed[(a - rawBase()) >> 12] = true; }
+static bool rangeCommitted(const u8 *p, u32 n) { for (u64 a = (u64)(__UINTPTR_TYPE__)p; a < (u64)(__UINTPTR_TYPE__)p + n; a = (a + 0x1000) & ~(u64)0xFFF) if (!committed[(a - rawBase()) >> 12]) return false; return true; }
+static u64 touches, dmaRefused;
+
+// What HDDFSExecuteRun needs from its surroundings: the fake disk and cache of this test, reads only.
 struct SimEnv {
     typedef bool Status;
-    static constexpr HDDFS_ULONG BLOCK = ::BLOCK, BOUNCE_SIZE = ::BOUNCE;
+    static constexpr HDDFS_ULONG BLOCK = ::BLOCK;
     bool split;
-    u8 *bounceBuf;
     bool SplitOn() { return split; }
-    unsigned char *GetBounce() { return bounceBuf; }
+    void Touch(unsigned char *buffer, HDDFS_ULONG n) { touches++; commitRange(buffer, n); }
     bool Ok(bool s) { return s; }
-    bool Direct(bool, long long d, unsigned char *buffer, HDDFS_ULONG n, bool) { diskRead((u64)d, buffer, n, false); return true; }
-    bool Bounced(long long d, unsigned char *bounce, HDDFS_ULONG n) { diskRead((u64)d, bounce, n, false); return true; }
+    bool Direct(bool, long long d, unsigned char *buffer, HDDFS_ULONG n, bool) {
+        if (!rangeCommitted(buffer, n)) { dmaRefused++; return false; }
+        diskRead((u64)d, buffer, n, false);
+        return true;
+    }
     bool Cache(bool, long long d, unsigned char *buffer, HDDFS_ULONG n, bool, bool) {
         u64 block = (u64)d & ~(u64)(BLOCK - 1);
+        commitRange(buffer, n); // the processor's copy commits what it writes
         memcpy(buffer, cacheBlockPtr(block) + ((u64)d - block), n);
         return true;
     }
 };
 
 // HDDFSTransfer's outer loop (cluster lookup, run over consecutive clusters) around the kernel's HDDFSExecuteRun.
-static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length, bool throughCache, bool split, u8 *bounceBuf) {
-    SimEnv env = {split, bounceBuf};
+static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length, bool throughCache, bool split) {
+    SimEnv env = {split};
     bool afterMiddle = false;
     while (length) {
         u32 within = (u32)offset & (CLUSTER - 1), idx = (u32)(offset / CLUSTER);
@@ -91,8 +104,6 @@ static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length, bool thr
 
 static u32 seed = 12345;
 static u32 rnd() { seed = seed * 1103515245u + 12345u; return (seed >> 8) & 0xFFFFFF; }
-static u8 raw[70 * CLUSTER + 64], bounceMem[BOUNCE + 4], ref[70 * CLUSTER];
-
 static int run() {
     for (u32 i = 0; i < DISK_BYTES; i++) disk[i] = (u8)rnd();
     u64 cmdsOn = 0, cmdsOff = 0, reads = 0;
@@ -116,13 +127,19 @@ static int run() {
                 u64 a = (u64)f.clusters[i] * CLUSTER + lo, b = (u64)f.clusters[i] * CLUSTER + hi;
                 if (nallow && allowHi[nallow - 1] == a) allowHi[nallow - 1] = b; else { allowLo[nallow] = a; allowHi[nallow] = b; nallow++; }
             }
+            bool uncommitted = rnd() % 3 == 0; // the buffer's pages are reserved only
+            bool oldOk = false;
             for (int s = 0; s < 2; s++) {
                 memset(cacheHave, 0, sizeof cacheHave);
                 memset(raw, 0xEE, len + 16);
+                memset(committed, !uncommitted, sizeof committed);
                 u8 *buf = raw + mis;
                 cmds = 0;
-                bool ok = transfer(f, off, buf, len, through, s == 1, bounceMem);
-                CHECK(ok, "transfer failed");
+                bool ok = transfer(f, off, buf, len, through, s == 1);
+                if (s == 0) oldOk = ok; // the switch off is the old rule (a whole piece goes by DMA, the rest through the cache)
+                if (!uncommitted) CHECK(ok, "transfer failed");
+                else if (s == 1) CHECK(ok || !oldOk, "read into reserved pages worked before the split and fails now");
+                if (!ok) continue;
                 CHECK(memcmp(buf, ref + off, len) == 0, "DATA MISMATCH");
                 for (u32 i = 0; i < mis; i++) CHECK(raw[i] == 0xEE, "wrote before the buffer");
                 for (u32 i = mis + len; i < len + 16; i++) CHECK(raw[i] == 0xEE, "wrote after the buffer");
@@ -132,6 +149,8 @@ static int run() {
         }
     }
     outn("random reads: ", reads); outn("commands, split OFF: ", cmdsOff); outn("commands, split ON: ", cmdsOn);
+    outn("middle pieces touched first: ", touches); outn("direct transfers refused (reserved page, a whole piece as before the split): ", dmaRefused);
+    CHECK(touches > 0, "the touch never ran");
     outn("failures: ", (u64)failures);
     out(failures ? "FAIL\n" : "PASS\n");
     return failures != 0;
