@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: GPL-2.0-only
+ * probe1: the stage block builder (#780). Everything the trampoline reads is written here, by one function with no hardware access, so the Go tests
+ * run it and then the trampoline on the same small x86 interpreter and check the machine state at the call into the kernel. Licence: loader/NOTICE.md. */
+#ifndef PROBE1_STAGE_H
+#define PROBE1_STAGE_H
+
+#include "common.h"
+
+struct stage_args {
+    u8 *P;            /* the block as the loader sees it (virtual) */
+    u32 ph;           /* the same block, physical */
+    u32 entry;        /* the kernel's entry, virtual */
+    u32 image_len;    /* the kernel image at P + ST_IMAGE: copied to K_PHYS */
+    u32 bss_len;      /* bytes to zero above the image's end after the copy; 0 when the file holds its bss */
+    u32 fb_phys, fb_dwords;
+    u32 fill_jump, fill_bad, fill_pg; /* screen fills, already in the frame buffer's pixel format */
+};
+enum { STAGE_OK = 0, STAGE_TRAMP_BIG = 1, STAGE_TRAMP_COPY = 2 };
+/* Writes the parameters, the GDT, the trampoline's copy, the zero page and the record. Returns a STAGE_ code. The kernel file at ST_IMAGE and the key block at
+ * ST_KEYS are not touched (the clear stops at ST_KEYS); the key block is only pointed at. */
+int stage_build(const struct stage_args *a);
+
+#endif

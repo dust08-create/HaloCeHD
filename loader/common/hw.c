@@ -1,26 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0-only
  * probe0 (#776): kernel imports, PCI, MSR, timing and the polled SMC. The SMC access and power-cycle write are derived in part from OXOS
  * (GPL-2.0, v0.6.9); see loader/NOTICE.md. */
-#include "probe0.h"
+#include "common.h"
 
 #define SC __attribute__((stdcall))
 
-/* The xbe's kernel thunk table: the loader replaces each ordinal (high bit set) with the export's address. The order is the enum in probe0.h. */
+/* The xbe's kernel thunk table: the loader replaces each ordinal (high bit set) with the export's address. The table and the enum come from the
+ * program's imports.h, one list, so they cannot drift apart. */
+#define IMPORT_THUNK(n, o) 0x80000000u | (o),
 u32 kthunk[K_COUNT + 1] __attribute__((used)) = {
-    0x80000000u | 160, /* KfRaiseIrql (fastcall) */
-    0x80000000u | 45,  /* HalReadSMBusValue */
-    0x80000000u | 49,  /* HalReturnToFirmware */
-    0x80000000u | 166, /* MmAllocateContiguousMemoryEx */
-    0x80000000u | 173, /* MmGetPhysicalAddress */
-    0x80000000u | 174, /* MmIsAddressValid */
-    0x80000000u | 181, /* MmQueryStatistics */
-    0x80000000u | 177, /* MmMapIoSpace */
-    0x80000000u | 183, /* MmUnmapIoSpace */
-    0x80000000u | 324, /* XboxKrnlVersion (data: the thunk becomes its address) */
-    0x80000000u | 326, /* XeImageFileName (data) */
-    0x80000000u | 2,   /* AvSendTVEncoderOption */
-    0x80000000u | 3,   /* AvSetDisplayMode */
-    0,
+    IMPORT_LIST(IMPORT_THUNK) 0,
 };
 
 u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot) {

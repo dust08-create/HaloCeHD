@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: GPL-2.0-only
+ * probe1: the stage block builder (#780); see stage.h. The record is the version 1 hand-over record of agent/oxos/probe1/CONTRACT.md section 3. */
+#include "stage.h"
+#include "check.h"
+
+#define LED_JUMP_SIGN 0xF5 /* quarters: orange, red, orange, red: the loader's last sign, before the kernel's own fast green blink (0x0A) */
+#define LED_BAD_SUM   0xF0 /* RRRR: the copy did not check out */
+#define LED_BAD_PG    0x3C /* R R G G in quarter order: paging did not switch off */
+
+int stage_build(const struct stage_args *a) {
+    u32 tramp_len = (u32)((u8 *)tramp_end - (u8 *)tramp_start);
+    if (tramp_len > TR_CODE_MAX)
+        return STAGE_TRAMP_BIG;
+    u8 *P = a->P;
+    u32 ph = a->ph;
+    memset(P, 0, ST_KEYS); /* page 0, the zero page and the record: the key block and the file above are left alone */
+    u32 *p = (u32 *)P;
+    p[PB_MAGIC / 4] = 0x31425250; /* PRB1 */
+    p[PB_ENTRY / 4] = a->entry;
+    p[PB_KEYS / 4] = ph + ST_KEYS;
+    p[PB_RECORD / 4] = ph + ST_RECORD;
+    p[PB_NCOPY / 4] = 2;
+    p[PB_COPY / 4 + 0] = ph + ST_IMAGE; /* the kernel image, to 0x10000 */
+    p[PB_COPY / 4 + 1] = K_PHYS;
+    p[PB_COPY / 4 + 2] = a->image_len;
+    p[PB_COPY / 4 + 3] = ph + ST_ZERO; /* a page of zeros, to page 2 */
+    p[PB_COPY / 4 + 4] = PAGE2_PHYS;
+    p[PB_COPY / 4 + 5] = PAGE2_LEN;
+    p[PB_BSS_DST / 4] = K_PHYS + a->image_len; /* CONTRACT section 1: the file holds its bss, so nothing above its end to clear */
+    p[PB_BSS_LEN / 4] = a->bss_len;
+    p[PB_SUM / 4] = sumdw(P + ST_IMAGE, a->image_len);
+    p[PB_FB / 4] = a->fb_phys;
+    p[PB_FBDW / 4] = a->fb_dwords;
+    p[PB_FILL_JUMP / 4] = a->fill_jump;
+    p[PB_FILL_BAD / 4] = a->fill_bad;
+    p[PB_FILL_PG / 4] = a->fill_pg;
+    p[PB_HOLD / 4] = 5062500; /* 1.5 s */
+    P[PB_LED_JUMP] = LED_JUMP_SIGN;
+    P[PB_LED_BAD] = LED_BAD_SUM;
+    P[PB_LED_PG] = LED_BAD_PG;
+    u32 *g = (u32 *)(P + PB_GDT);
+    g[2] = 0x0000FFFF; g[3] = 0x00CF9A00; /* 0x08 flat code */
+    g[4] = 0x0000FFFF; g[5] = 0x00CF9200; /* 0x10 flat data */
+    P[PB_GDTR] = 23; P[PB_GDTR + 1] = 0;
+    u32 gb = ph + PB_GDT;
+    P[PB_GDTR + 2] = (u8)gb; P[PB_GDTR + 3] = (u8)(gb >> 8); P[PB_GDTR + 4] = (u8)(gb >> 16); P[PB_GDTR + 5] = (u8)(gb >> 24);
+    memcpy(P + TR_CODE, (const void *)tramp_start, tramp_len);
+    for (u32 i = 0; i < tramp_len; i++)
+        if (P[TR_CODE + i] != ((const u8 *)tramp_start)[i])
+            return STAGE_TRAMP_COPY;
+    u32 *rec = (u32 *)(P + ST_RECORD); /* version 1, 60 bytes */
+    rec[0] = 0x464B584F;               /* 'OXKF' */
+    rec[1] = ph + ST_RECORD;           /* Self */
+    rec[2] = 1;                        /* Version */
+    rec[3] = 1;                        /* Flags: the loader's checks are done */
+    rec[4] = 0;                        /* BootFlags */
+    {
+        static const char who[] = "H720 probe1 loader"; /* FlashedVersion, NUL-terminated, at most 23 characters */
+        for (u32 i = 0; i < sizeof who; i++)
+            ((char *)(rec + 5))[i] = who[i];
+    }
+    return STAGE_OK; /* ScreenPhysical, ScreenBytes, DisplayMode, DisplayCr25 stay 0: the kernel sets its own mode */
+}
