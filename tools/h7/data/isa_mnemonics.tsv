@@ -1,0 +1,417 @@
+# mnemonic	rule	set
+# The instruction set of the Xbox CPU is a Pentium III: x86 + x87 + MMX + SSE1, nothing newer (P3 = MMX + SSE1 only).
+# Used by the isa check (tools/h7/check_isa.go), which reads i686-elf-objdump -d output in AT&T syntax (the GNU names:
+# string moves print as movsl/cmpsl, so movsd and cmpsd are the SSE2 scalar-double instructions, never the string ones).
+# Source: the Intel SDM vol. 2 instruction set reference (the SSE2, SSE3, SSSE3, SSE4.1, SSE4.2, AES/PCLMUL/SHA, AVX
+# and BMI chapters give the names of what is NOT a Pentium III instruction), cross-checked against the capstone groups
+# SSE2 SSE3 SSSE3 SSE41 SSE42 SSE4A AVX AVX2 AVX512 FMA FMA4 3DNOW AES PCLMUL SHA the retired tools/check_isa.py refused
+# (the parity run of #749 compares the two on main and on one fault).
+# Rules, applied per decoded instruction (mnemonic after its prefixes: rep, lock, data16, ...):
+#   bad   refused whatever the operands.
+#   sse1  a Pentium III instruction that may take an xmm register.
+#   ok    allowed although a decoder tags it newer (pause is REP NOP on a Pentium III, task 072).
+#   mmx   a Pentium III MMX (or SSE1 integer) instruction; the only unlisted-or-listed kind that may name an mm register
+#         besides the sse1 rows. An mm register on any other mnemonic is refused.
+# Two rules are not rows: an instruction with an xmm, ymm or zmm register operand whose mnemonic is not a `sse1` row is
+# refused (every MMX integer instruction is SSE2 once it names an xmm register: pand, paddb, movd, movq, pshufw ...), and
+# a mnemonic that starts with v (AVX, AVX-512, VMX; verr and verw excepted) is refused.
+# "-" is not used; lines starting with # and blank lines are comments.
+pause	ok	rep nop
+addps	sse1	SSE1
+addss	sse1	SSE1
+andnps	sse1	SSE1
+andps	sse1	SSE1
+cmpps	sse1	SSE1
+cmpss	sse1	SSE1
+cmpeqps	sse1	SSE1 (objdump pseudo-op of cmpps)
+cmpltps	sse1	SSE1
+cmpleps	sse1	SSE1
+cmpunordps	sse1	SSE1
+cmpneqps	sse1	SSE1
+cmpnltps	sse1	SSE1
+cmpnleps	sse1	SSE1
+cmpordps	sse1	SSE1
+cmpeqss	sse1	SSE1 (objdump pseudo-op of cmpss)
+cmpltss	sse1	SSE1
+cmpless	sse1	SSE1
+cmpunordss	sse1	SSE1
+cmpneqss	sse1	SSE1
+cmpnltss	sse1	SSE1
+cmpnless	sse1	SSE1
+cmpordss	sse1	SSE1
+comiss	sse1	SSE1
+cvtpi2ps	sse1	SSE1
+cvtps2pi	sse1	SSE1
+cvtsi2ss	sse1	SSE1
+cvtsi2ssl	sse1	SSE1
+cvtss2si	sse1	SSE1
+cvttps2pi	sse1	SSE1
+cvttss2si	sse1	SSE1
+divps	sse1	SSE1
+divss	sse1	SSE1
+ldmxcsr	sse1	SSE1
+maxps	sse1	SSE1
+maxss	sse1	SSE1
+minps	sse1	SSE1
+minss	sse1	SSE1
+movaps	sse1	SSE1
+movhlps	sse1	SSE1
+movhps	sse1	SSE1
+movlhps	sse1	SSE1
+movlps	sse1	SSE1
+movmskps	sse1	SSE1
+movntps	sse1	SSE1
+movss	sse1	SSE1
+movups	sse1	SSE1
+mulps	sse1	SSE1
+mulss	sse1	SSE1
+orps	sse1	SSE1
+rcpps	sse1	SSE1
+rcpss	sse1	SSE1
+rsqrtps	sse1	SSE1
+rsqrtss	sse1	SSE1
+shufps	sse1	SSE1
+sqrtps	sse1	SSE1
+sqrtss	sse1	SSE1
+stmxcsr	sse1	SSE1
+subps	sse1	SSE1
+subss	sse1	SSE1
+ucomiss	sse1	SSE1
+unpckhps	sse1	SSE1
+unpcklps	sse1	SSE1
+xorps	sse1	SSE1
+addpd	bad	SSE2
+addsd	bad	SSE2
+andnpd	bad	SSE2
+andpd	bad	SSE2
+cmppd	bad	SSE2
+cmpsd	bad	SSE2
+cmpeqpd	bad	SSE2
+cmpltpd	bad	SSE2
+cmplepd	bad	SSE2
+cmpunordpd	bad	SSE2
+cmpneqpd	bad	SSE2
+cmpnltpd	bad	SSE2
+cmpnlepd	bad	SSE2
+cmpordpd	bad	SSE2
+cmpeqsd	bad	SSE2
+cmpltsd	bad	SSE2
+cmplesd	bad	SSE2
+cmpunordsd	bad	SSE2
+cmpneqsd	bad	SSE2
+cmpnltsd	bad	SSE2
+cmpnlesd	bad	SSE2
+cmpordsd	bad	SSE2
+comisd	bad	SSE2
+cvtdq2pd	bad	SSE2
+cvtdq2ps	bad	SSE2
+cvtpd2dq	bad	SSE2
+cvtpd2pi	bad	SSE2
+cvtpd2ps	bad	SSE2
+cvtpi2pd	bad	SSE2
+cvtps2dq	bad	SSE2
+cvtps2pd	bad	SSE2
+cvtsd2si	bad	SSE2
+cvtsd2ss	bad	SSE2
+cvtsi2sd	bad	SSE2
+cvtsi2sdl	bad	SSE2
+cvtss2sd	bad	SSE2
+cvttpd2dq	bad	SSE2
+cvttpd2pi	bad	SSE2
+cvttps2dq	bad	SSE2
+cvttsd2si	bad	SSE2
+divpd	bad	SSE2
+divsd	bad	SSE2
+maxpd	bad	SSE2
+maxsd	bad	SSE2
+minpd	bad	SSE2
+minsd	bad	SSE2
+movapd	bad	SSE2
+movupd	bad	SSE2
+movhpd	bad	SSE2
+movlpd	bad	SSE2
+movmskpd	bad	SSE2
+movsd	bad	SSE2 (the scalar double; the string move is movsl)
+mulpd	bad	SSE2
+mulsd	bad	SSE2
+orpd	bad	SSE2
+shufpd	bad	SSE2
+sqrtpd	bad	SSE2
+sqrtsd	bad	SSE2
+subpd	bad	SSE2
+subsd	bad	SSE2
+ucomisd	bad	SSE2
+unpckhpd	bad	SSE2
+unpcklpd	bad	SSE2
+xorpd	bad	SSE2
+movdqa	bad	SSE2
+movdqu	bad	SSE2
+movdq2q	bad	SSE2
+movq2dq	bad	SSE2
+movntdq	bad	SSE2
+movntpd	bad	SSE2
+movnti	bad	SSE2
+lfence	bad	SSE2
+mfence	bad	SSE2
+clflush	bad	SSE2
+maskmovdqu	bad	SSE2
+pshufd	bad	SSE2
+pshufhw	bad	SSE2
+pshuflw	bad	SSE2
+pslldq	bad	SSE2
+psrldq	bad	SSE2
+punpckhqdq	bad	SSE2
+punpcklqdq	bad	SSE2
+paddq	bad	SSE2 (the mm form too)
+psubq	bad	SSE2 (the mm form too)
+pmuludq	bad	SSE2 (the mm form too)
+addsubpd	bad	SSE3
+addsubps	bad	SSE3
+haddpd	bad	SSE3
+haddps	bad	SSE3
+hsubpd	bad	SSE3
+hsubps	bad	SSE3
+lddqu	bad	SSE3
+monitor	bad	SSE3
+mwait	bad	SSE3
+movddup	bad	SSE3
+movshdup	bad	SSE3
+movsldup	bad	SSE3
+fisttp	bad	SSE3
+fisttpl	bad	SSE3
+fisttpll	bad	SSE3
+fisttps	bad	SSE3
+pabsb	bad	SSSE3 (the mm form too)
+pabsw	bad	SSSE3
+pabsd	bad	SSSE3
+palignr	bad	SSSE3
+phaddw	bad	SSSE3
+phaddd	bad	SSSE3
+phaddsw	bad	SSSE3
+phsubw	bad	SSSE3
+phsubd	bad	SSSE3
+phsubsw	bad	SSSE3
+pmaddubsw	bad	SSSE3
+pmulhrsw	bad	SSSE3
+pshufb	bad	SSSE3
+psignb	bad	SSSE3
+psignw	bad	SSSE3
+psignd	bad	SSSE3
+blendpd	bad	SSE4.1
+blendps	bad	SSE4.1
+blendvpd	bad	SSE4.1
+blendvps	bad	SSE4.1
+dppd	bad	SSE4.1
+dpps	bad	SSE4.1
+extractps	bad	SSE4.1
+insertps	bad	SSE4.1
+movntdqa	bad	SSE4.1
+mpsadbw	bad	SSE4.1
+packusdw	bad	SSE4.1
+pblendvb	bad	SSE4.1
+pblendw	bad	SSE4.1
+pcmpeqq	bad	SSE4.1
+pextrb	bad	SSE4.1
+pextrd	bad	SSE4.1
+pextrq	bad	SSE4.1
+phminposuw	bad	SSE4.1
+pinsrb	bad	SSE4.1
+pinsrd	bad	SSE4.1
+pinsrq	bad	SSE4.1
+pmaxsb	bad	SSE4.1
+pmaxsd	bad	SSE4.1
+pmaxud	bad	SSE4.1
+pmaxuw	bad	SSE4.1
+pminsb	bad	SSE4.1
+pminsd	bad	SSE4.1
+pminud	bad	SSE4.1
+pminuw	bad	SSE4.1
+pmovsxbw	bad	SSE4.1
+pmovsxbd	bad	SSE4.1
+pmovsxbq	bad	SSE4.1
+pmovsxwd	bad	SSE4.1
+pmovsxwq	bad	SSE4.1
+pmovsxdq	bad	SSE4.1
+pmovzxbw	bad	SSE4.1
+pmovzxbd	bad	SSE4.1
+pmovzxbq	bad	SSE4.1
+pmovzxwd	bad	SSE4.1
+pmovzxwq	bad	SSE4.1
+pmovzxdq	bad	SSE4.1
+pmuldq	bad	SSE4.1
+pmulld	bad	SSE4.1
+ptest	bad	SSE4.1
+roundpd	bad	SSE4.1
+roundps	bad	SSE4.1
+roundsd	bad	SSE4.1
+roundss	bad	SSE4.1
+crc32	bad	SSE4.2
+crc32b	bad	SSE4.2
+crc32w	bad	SSE4.2
+crc32l	bad	SSE4.2
+pcmpestri	bad	SSE4.2
+pcmpestrm	bad	SSE4.2
+pcmpistri	bad	SSE4.2
+pcmpistrm	bad	SSE4.2
+pcmpgtq	bad	SSE4.2
+popcnt	bad	SSE4.2
+popcntw	bad	SSE4.2
+popcntl	bad	SSE4.2
+extrq	bad	SSE4a
+insertq	bad	SSE4a
+movntsd	bad	SSE4a
+movntss	bad	SSE4a
+aesdec	bad	AES
+aesdeclast	bad	AES
+aesenc	bad	AES
+aesenclast	bad	AES
+aesimc	bad	AES
+aeskeygenassist	bad	AES
+pclmulqdq	bad	PCLMUL
+pclmullqlqdq	bad	PCLMUL
+pclmulhqlqdq	bad	PCLMUL
+pclmullqhqdq	bad	PCLMUL
+pclmulhqhqdq	bad	PCLMUL
+sha1msg1	bad	SHA
+sha1msg2	bad	SHA
+sha1nexte	bad	SHA
+sha1rnds4	bad	SHA
+sha256msg1	bad	SHA
+sha256msg2	bad	SHA
+sha256rnds2	bad	SHA
+femms	bad	3DNow!
+pavgusb	bad	3DNow!
+pf2id	bad	3DNow!
+pf2iw	bad	3DNow!
+pfacc	bad	3DNow!
+pfadd	bad	3DNow!
+pfcmpeq	bad	3DNow!
+pfcmpge	bad	3DNow!
+pfcmpgt	bad	3DNow!
+pfmax	bad	3DNow!
+pfmin	bad	3DNow!
+pfmul	bad	3DNow!
+pfnacc	bad	3DNow!
+pfpnacc	bad	3DNow!
+pfrcp	bad	3DNow!
+pfrcpit1	bad	3DNow!
+pfrcpit2	bad	3DNow!
+pfrsqit1	bad	3DNow!
+pfrsqrt	bad	3DNow!
+pfsub	bad	3DNow!
+pfsubr	bad	3DNow!
+pi2fd	bad	3DNow!
+pi2fw	bad	3DNow!
+pmulhrw	bad	3DNow!
+pswapd	bad	3DNow!
+prefetch	bad	3DNow! (0F 0D; the P3 prefetches are prefetcht0, prefetcht1, prefetcht2 and prefetchnta)
+prefetchw	bad	3DNow!/PRFCHW
+andn	bad	BMI1
+bextr	bad	BMI1
+blsi	bad	BMI1
+blsmsk	bad	BMI1
+blsr	bad	BMI1
+tzcnt	bad	BMI1
+bzhi	bad	BMI2
+mulx	bad	BMI2
+pdep	bad	BMI2
+pext	bad	BMI2
+rorx	bad	BMI2
+sarx	bad	BMI2
+shlx	bad	BMI2
+shrx	bad	BMI2
+lzcnt	bad	ABM
+movbe	bad	MOVBE
+adcx	bad	ADX
+adox	bad	ADX
+rdrand	bad	RDRAND
+rdseed	bad	RDSEED
+rdtscp	bad	RDTSCP
+xgetbv	bad	XSAVE
+xsetbv	bad	XSAVE
+xsave	bad	XSAVE
+xrstor	bad	XSAVE
+xsaveopt	bad	XSAVE
+cmpxchg16b	bad	CX16
+emms	mmx	MMX or SSE1 integer on mm
+movd	mmx	MMX or SSE1 integer on mm
+movq	mmx	MMX or SSE1 integer on mm
+packsswb	mmx	MMX or SSE1 integer on mm
+packssdw	mmx	MMX or SSE1 integer on mm
+packuswb	mmx	MMX or SSE1 integer on mm
+paddb	mmx	MMX or SSE1 integer on mm
+paddw	mmx	MMX or SSE1 integer on mm
+paddd	mmx	MMX or SSE1 integer on mm
+paddsb	mmx	MMX or SSE1 integer on mm
+paddsw	mmx	MMX or SSE1 integer on mm
+paddusb	mmx	MMX or SSE1 integer on mm
+paddusw	mmx	MMX or SSE1 integer on mm
+pand	mmx	MMX or SSE1 integer on mm
+pandn	mmx	MMX or SSE1 integer on mm
+por	mmx	MMX or SSE1 integer on mm
+pxor	mmx	MMX or SSE1 integer on mm
+pcmpeqb	mmx	MMX or SSE1 integer on mm
+pcmpeqw	mmx	MMX or SSE1 integer on mm
+pcmpeqd	mmx	MMX or SSE1 integer on mm
+pcmpgtb	mmx	MMX or SSE1 integer on mm
+pcmpgtw	mmx	MMX or SSE1 integer on mm
+pcmpgtd	mmx	MMX or SSE1 integer on mm
+pmaddwd	mmx	MMX or SSE1 integer on mm
+pmulhw	mmx	MMX or SSE1 integer on mm
+pmullw	mmx	MMX or SSE1 integer on mm
+psllw	mmx	MMX or SSE1 integer on mm
+pslld	mmx	MMX or SSE1 integer on mm
+psllq	mmx	MMX or SSE1 integer on mm
+psraw	mmx	MMX or SSE1 integer on mm
+psrad	mmx	MMX or SSE1 integer on mm
+psrlw	mmx	MMX or SSE1 integer on mm
+psrld	mmx	MMX or SSE1 integer on mm
+psrlq	mmx	MMX or SSE1 integer on mm
+psubb	mmx	MMX or SSE1 integer on mm
+psubw	mmx	MMX or SSE1 integer on mm
+psubd	mmx	MMX or SSE1 integer on mm
+psubsb	mmx	MMX or SSE1 integer on mm
+psubsw	mmx	MMX or SSE1 integer on mm
+psubusb	mmx	MMX or SSE1 integer on mm
+psubusw	mmx	MMX or SSE1 integer on mm
+punpckhbw	mmx	MMX or SSE1 integer on mm
+punpckhwd	mmx	MMX or SSE1 integer on mm
+punpckhdq	mmx	MMX or SSE1 integer on mm
+punpcklbw	mmx	MMX or SSE1 integer on mm
+punpcklwd	mmx	MMX or SSE1 integer on mm
+punpckldq	mmx	MMX or SSE1 integer on mm
+pavgb	mmx	MMX or SSE1 integer on mm
+pavgw	mmx	MMX or SSE1 integer on mm
+pextrw	mmx	MMX or SSE1 integer on mm
+pinsrw	mmx	MMX or SSE1 integer on mm
+pmaxsw	mmx	MMX or SSE1 integer on mm
+pmaxub	mmx	MMX or SSE1 integer on mm
+pminsw	mmx	MMX or SSE1 integer on mm
+pminub	mmx	MMX or SSE1 integer on mm
+pmovmskb	mmx	MMX or SSE1 integer on mm
+pmulhuw	mmx	MMX or SSE1 integer on mm
+psadbw	mmx	MMX or SSE1 integer on mm
+pshufw	mmx	MMX or SSE1 integer on mm
+maskmovq	mmx	MMX or SSE1 integer on mm
+movntq	mmx	MMX or SSE1 integer on mm
+clflushopt	bad	newer than SSE1 (post Pentium III)
+clwb	bad	newer than SSE1 (post Pentium III)
+invpcid	bad	newer than SSE1 (post Pentium III)
+xsavec	bad	newer than SSE1 (post Pentium III)
+xsaves	bad	newer than SSE1 (post Pentium III)
+xrstors	bad	newer than SSE1 (post Pentium III)
+xsave64	bad	newer than SSE1 (post Pentium III)
+xrstor64	bad	newer than SSE1 (post Pentium III)
+endbr32	bad	newer than SSE1 (post Pentium III)
+endbr64	bad	newer than SSE1 (post Pentium III)
+rdpid	bad	newer than SSE1 (post Pentium III)
+clzero	bad	newer than SSE1 (post Pentium III)
+wbnoinvd	bad	newer than SSE1 (post Pentium III)
+cldemote	bad	newer than SSE1 (post Pentium III)
+movdiri	bad	newer than SSE1 (post Pentium III)
+movdir64b	bad	newer than SSE1 (post Pentium III)
+ptwrite	bad	newer than SSE1 (post Pentium III)
+rdfsbase	bad	newer than SSE1 (post Pentium III)
+rdgsbase	bad	newer than SSE1 (post Pentium III)
+wrfsbase	bad	newer than SSE1 (post Pentium III)
+wrgsbase	bad	newer than SSE1 (post Pentium III)

@@ -51,6 +51,7 @@ func init() {
 		Short:  "the release image holds no symbol that only a dev or playtest build defines, and no extra kernel import",
 		Rule:   "#445, #750, D-proc-124",
 		Inputs: []string{"src/**", reldevAllowFile},
+		Needs:  "build", // reads the gate's head builds (#749)
 		Budget: 60 * time.Second,
 		Run:    checkReldev,
 	})
@@ -570,6 +571,16 @@ type reldevBuilt struct {
 
 // reldevBuild builds each flavour of the recipe (the h7 build, its cache) into a temporary directory.
 func reldevBuild(ctx context.Context, e *Env) ([]reldevBuilt, error) {
+	if st := e.stage.Load(); st != nil { // the gate's build stage (#749) built the head already: no second build
+		out := make([]reldevBuilt, len(st.Head))
+		for i, fb := range st.Head {
+			if fb.A == nil {
+				return nil, fmt.Errorf("build %s: the build stage has no image (%v)", fb.Name, fb.Err)
+			}
+			out[i] = reldevBuilt{flavour: fb.Name, dev: i > 0, xbe: fb.A.Xbe, m: string(fb.A.Map)}
+		}
+		return out, nil
+	}
 	a := &buildArgs{root: e.Root, dirty: e.Mode == ModeCheck}
 	root, r, err := resolveRoot(a)
 	if err != nil {

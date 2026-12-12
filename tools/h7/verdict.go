@@ -60,6 +60,7 @@ type CheckResult struct {
 	SkippedBecause string    `json:"skipped_because,omitempty"`
 	Findings       []Finding `json:"findings,omitempty"`
 	ToolError      string    `json:"tool_error,omitempty"`
+	Info           []string  `json:"info,omitempty"` // facts the check reports whatever its verdict (the release delta, the cave room)
 }
 
 // Report is the whole run.
@@ -135,6 +136,9 @@ func (r *Report) Text(verbose bool) string {
 				why = c.SkippedBecause
 			}
 			fmt.Fprintf(&b, "  %-12s %-7s %5.2fs / %.0fs  %s\n", c.ID, c.Verdict, c.WallS, c.BudgetS, why)
+		}
+		for _, l := range c.Info {
+			fmt.Fprintf(&b, "  %s\n", l)
 		}
 		for _, f := range c.Findings {
 			loc := f.File

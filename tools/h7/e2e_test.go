@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -45,10 +47,66 @@ func addExec(t *testing.T, dir, rel string) {
 	git(t, dir, okEmail, "update-index", "--chmod=+x", rel)
 }
 
+// The fixture repository is built once (about ten git processes) and copied for each test, which mutates its copy.
+// The template is removed when the last test using it is done, and rebuilt if a later test needs it.
+var tmpl struct {
+	mu   sync.Mutex
+	dir  string
+	refs int
+}
+
+func copyTree(t *testing.T, from, to string) {
+	t.Helper()
+	err := filepath.WalkDir(from, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, p)
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(to, rel), 0o755)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(to, rel), b, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // fixture is a repository with main (a clean tree: one script, the real hook) and a checked-out branch `work`.
 func fixture(t *testing.T) string {
 	t.Helper()
+	tmpl.mu.Lock()
+	if tmpl.dir == "" {
+		d, err := os.MkdirTemp("", "h7-fixture-")
+		if err != nil {
+			tmpl.mu.Unlock()
+			t.Fatal(err)
+		}
+		buildFixture(t, d)
+		tmpl.dir = d
+	}
+	tmpl.refs++
+	src := tmpl.dir
+	tmpl.mu.Unlock()
+	t.Cleanup(func() {
+		tmpl.mu.Lock()
+		defer tmpl.mu.Unlock()
+		if tmpl.refs--; tmpl.refs == 0 {
+			os.RemoveAll(tmpl.dir)
+			tmpl.dir = ""
+		}
+	})
 	dir := t.TempDir()
+	copyTree(t, src, dir)
+	return dir
+}
+
+func buildFixture(t *testing.T, dir string) {
+	t.Helper()
 	git(t, dir, okEmail, "init", "-q", "-b", "main")
 	hook, err := os.ReadFile(filepath.Join("..", "hooks", "pre-push"))
 	if err != nil {
@@ -62,7 +120,6 @@ func fixture(t *testing.T) string {
 	addExec(t, dir, "tools/hooks/pre-push")
 	git(t, dir, okEmail, "commit", "-q", "-m", "base")
 	git(t, dir, okEmail, "checkout", "-q", "-b", "work")
-	return dir
 }
 
 func commit(t *testing.T, dir, email, msg string) {
@@ -78,9 +135,8 @@ func h7(t *testing.T, args ...string) (int, Report, string) {
 	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
 		t.Fatalf("not JSON: %v\n%s\nstderr: %s", err, out.String(), errb.String())
 	}
-	var txt, e2 bytes.Buffer
-	realMain(args, &txt, &e2)
-	return code, rep, txt.String()
+	// the text form of the same report (one run, not two: every run is a dozen git processes)
+	return code, rep, rep.Text(slices.Contains(args, "-v"))
 }
 
 func finding(rep Report, id string) *CheckResult {
