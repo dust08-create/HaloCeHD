@@ -11,7 +11,7 @@
 namespace xk::hardware::chipset {
 
 // The SMC (SMBus address 0x20) and its registers that more than one section uses.
-constexpr UCHAR SMC_ADDRESS = 0x20, SMC_RESET = 0x02, SMC_TRAY_STATE = 0x03, SMC_SCRATCH = 0x1B;
+constexpr UCHAR SMC_ADDRESS = 0x20, SMC_RESET = 0x02, SMC_TRAY_STATE = 0x03, SMC_FAN_MODE = 0x05, SMC_SCRATCH = 0x1B;
 
 static volatile ULONG CurrentTrayState = 0xFFFFFFFF, TrayStateChanges; // updated by SMC events
 static volatile UCHAR ShutdownPending;                                 // a shutdown or reset is under way
@@ -403,6 +403,13 @@ static void WriteSmc(UCHAR Register, ULONG Value) {
 // tray for an eject-button power-on and wrote the scratch register.
 void InitSmcColdBoot(bool HandedOver) {
     ULONG v;
+#if H720_PROBE1
+    // D-arch-283: whatever fan mode the host left (a fixed speed, or a curve it no longer runs), the SMC goes back to its own automatic control. Register 0x05 is the
+    // fan mode, 0 = automatic and 1 = manual (xboxdevwiki "PIC"; spec/evox/04 §1 writes 1 for a manual speed). Register 0x06, the manual speed, is not written.
+    // Once per start, five tries at most (each already retries inside the SMBus transaction).
+    for (int i = 0; i < 5 && !NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, SMC_FAN_MODE, FALSE, 0)); i++) {
+    }
+#endif
     if (NT_SUCCESS(HalReadSMBusValue(SMC_ADDRESS, SMC_AV_PACK, FALSE, &v)))
         BootAvPack = v & 7;
     if (HandedOver) {
