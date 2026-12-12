@@ -160,6 +160,37 @@ func buildProbe1(src, out, kernelPath, keysPath string) error {
 	fmt.Printf("%s: %d bytes\n", filepath.Join(out, "probe1.xbe"), len(b))
 	fmt.Printf("kernel file: %d bytes, sha256 %x (compiled in)\n", len(kernel), sha256.Sum256(kernel))
 	fmt.Printf("key file: %d bytes, sha256 %x (compiled in; the file is not shown)\n", len(keys), sha256.Sum256(keys))
+	// the dry build: the host's partitions on the screen and in a result block, nothing started (#780 level 2)
+	dryTmp, err := os.MkdirTemp("", "probe1dry-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dryTmp)
+	dryElf, err := BuildProbe1Dry(t, src, dryTmp, kernel, keys)
+	if err != nil {
+		return err
+	}
+	if err := CheckNoSIMDExcept(t, dryElf, "tramp_start", "fninit"); err != nil {
+		return err
+	}
+	dimg, err := FromELF(dryElf, "kthunk", "PROBE1 PARTITIONS DRY", 0x50524F45)
+	if err != nil {
+		return err
+	}
+	dimg.DebugPath = "probe1_dry.xbe"
+	db, err := Pack(dimg)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, "probe1_dry.xbe"), db, 0o644); err != nil {
+		return err
+	}
+	addr, err := ElfSymbol(dryElf, "dry_result")
+	if err != nil {
+		return err
+	}
+	sums += fmt.Sprintf("%x  probe1_dry.xbe\n", sha256.Sum256(db))
+	fmt.Printf("%s: %d bytes; its result block (magic H7DR) is at %#x\n", filepath.Join(out, "probe1_dry.xbe"), len(db), addr)
 	fmt.Print(sums)
 	return os.WriteFile(filepath.Join(out, "SHA256SUMS"), []byte(sums), 0o644)
 }

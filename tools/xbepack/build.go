@@ -268,7 +268,15 @@ func CheckNoSIMDExcept(t Tools, elfPath, allowSym, allowOp string) error {
 // Probe1 is the program of #780: the loader that reads our kernel file and starts it. The generated expect.h (ExpectH) is found in incDir.
 func Probe1(srcDir, incDir string) Prog {
 	return Prog{Name: "probe1", Src: srcDir, Common: filepath.Join(srcDir, "..", "common"),
-		C: []string{"common/hw", "common/gfx", "common/check", "kfile", "game", "stage", "main"}, Inc: []string{incDir}}
+		C: []string{"common/hw", "common/gfx", "common/check", "kfile", "parts", "game", "stage", "main"}, Inc: []string{incDir}}
+}
+
+// Probe1Dry is the same program built with PROBE_DRY=1 (#780 level 2): it asks the host kernel for its partitions, shows them and writes a small result block
+// the PC can read, and starts nothing.
+func Probe1Dry(srcDir, incDir string) Prog {
+	p := Probe1(srcDir, incDir)
+	p.Defs = []string{"-DPROBE_DRY=1"}
+	return p
 }
 
 // ExpectH is the header the build derives from the kernel file and the key block file: the size and the SHA-256 of each, which the loader compares with
@@ -299,4 +307,13 @@ func BuildProbe1(t Tools, srcDir, dir string, kernel, keys []byte) (string, erro
 		return "", err
 	}
 	return BuildProg(t, Probe1(srcDir, dir), dir)
+}
+
+// BuildProbe1Dry compiles and links the dry build (Probe1Dry) into dir/probe1.elf. It reads neither file at run time; main.c still includes the generated
+// expect.h, so the same two files are given.
+func BuildProbe1Dry(t Tools, srcDir, dir string, kernel, keys []byte) (string, error) {
+	if err := os.WriteFile(filepath.Join(dir, "expect.h"), []byte(ExpectH(kernel, keys)), 0o644); err != nil {
+		return "", err
+	}
+	return BuildProg(t, Probe1Dry(srcDir, dir), dir)
 }

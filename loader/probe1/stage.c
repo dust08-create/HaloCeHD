@@ -13,6 +13,8 @@ int stage_build(const struct stage_args *a) {
         return STAGE_TRAMP_BIG;
     if (a->game_len < 1 || a->game_len > REC_PATH_MAX)
         return STAGE_BAD_GAME;
+    if (!a->parts)
+        return STAGE_NO_PARTS;
     for (u32 i = 0; i < a->game_len; i++)
         if ((u8)a->game[i] < 0x20 || (u8)a->game[i] > 0x7E)
             return STAGE_BAD_GAME; /* the kernel takes printable ASCII only */
@@ -54,7 +56,7 @@ int stage_build(const struct stage_args *a) {
     for (u32 i = 0; i < tramp_len; i++)
         if (P[TR_CODE + i] != ((const u8 *)tramp_start)[i])
             return STAGE_TRAMP_COPY;
-    u32 *rec = (u32 *)(P + ST_RECORD); /* version 2, 328 bytes: the 60 bytes of version 1, then Length, PathLength, Path[256], Terminator */
+    u32 *rec = (u32 *)(P + ST_RECORD); /* version 3, 660 bytes: the 60 bytes of version 1, Length, PathLength, Path[256], Terminator, the partition table, the end */
     rec[0] = 0x464B584F;               /* 'OXKF' */
     rec[1] = ph + ST_RECORD;           /* Self */
     rec[2] = REC_VERSION;              /* Version */
@@ -69,6 +71,19 @@ int stage_build(const struct stage_args *a) {
     rec[REC_V1_SIZE / 4 + 1] = a->game_len; /* PathLength */
     for (u32 i = 0; i < a->game_len; i++)
         ((char *)rec)[REC_PATH + i] = a->game[i]; /* Path: the block above was cleared, so it ends in NULs */
-    rec[REC_SIZE / 4 - 1] = REC_TERM;   /* Terminator */
+    rec[REC_TERM_AT / 4] = REC_TERM;    /* Terminator of the game part */
+    rec[REC_PARTS_AT / 4] = REC_PARTS_MAGIC;
+    rec[REC_PARTS_AT / 4 + 1] = REC_PARTS_COUNT;
+    for (u32 n = 0; n < REC_PARTS_COUNT; n++) {
+        const u32 *e = (const u32 *)&a->parts[n];
+        u32 *d = rec + REC_PART_TABLE / 4 + n * (REC_PART_BYTES / 4);
+        for (u32 i = 0; i < REC_PART_BYTES / 4; i++)
+            d[i] = n ? e[i] : 0; /* entry 0 is never used: zero, whatever was passed */
+        if (n) {
+            d[7] = 0; /* the reserved words are zero in the record, whatever was passed */
+            d[9] = 0;
+        }
+    }
+    rec[REC_END_AT / 4] = REC_END_MAGIC; /* End */
     return STAGE_OK; /* ScreenPhysical, ScreenBytes, DisplayMode, DisplayCr25 stay 0: the kernel sets its own mode */
 }

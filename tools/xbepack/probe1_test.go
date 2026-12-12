@@ -186,6 +186,7 @@ func TestProbe1Imports(t *testing.T) {
 		{160, "KfRaiseIrql"}, {45, "HalReadSMBusValue"}, {49, "HalReturnToFirmware"}, {166, "MmAllocateContiguousMemoryEx"}, {173, "MmGetPhysicalAddress"},
 		{174, "MmIsAddressValid"}, {181, "MmQueryStatistics"}, {177, "MmMapIoSpace"}, {183, "MmUnmapIoSpace"}, {324, "XboxKrnlVersion"},
 		{326, "XeImageFileName"}, {2, "AvSendTVEncoderOption"}, {3, "AvSetDisplayMode"}, {190, "NtCreateFile"}, {219, "NtReadFile"}, {187, "NtClose"},
+		{196, "NtDeviceIoControlFile"},
 	}
 	forbidden := map[uint32]string{236: "NtWriteFile", 226: "NtSetInformationFile", 24: "ExQueryNonVolatileSetting", 29: "ExSaveNonVolatileSetting",
 		50: "HalWriteSMBusValue", 322: "XboxEEPROMKey", 323: "XboxHardwareInfo", 325: "XboxSignatureKey", 353: "XboxLANKey", 354: "XboxAlternateSignatureKeys"}
@@ -478,7 +479,8 @@ func TestProbe1LayoutH(t *testing.T) {
 			t.Errorf("%s is inside the staging window", f.name)
 		}
 	}
-	if need("REC_SIZE") != 0x148 || need("REC_VERSION") != 2 || need("REC_TERM") != 0x544B584F || need("K_PHYS") != 0x10000 || need("K_BASE") != 0x80010000 || need("ARG_OXOS") != 0x534F584F || need("PD_PHYS") != 0xF000 {
+	if need("REC_SIZE") != 0x294 || need("REC_VERSION") != 3 || need("REC_PARTS_AT") != 0x148 || need("REC_PART_TABLE") != 0x150 || need("REC_END_AT") != 0x290 ||
+		need("REC_PARTS_MAGIC") != 0x504B584F || need("REC_END_MAGIC") != 0x454B584F || need("REC_PARTS_COUNT") != 8 || need("REC_PART_BYTES") != 40 || need("REC_TERM") != 0x544B584F || need("K_PHYS") != 0x10000 || need("K_BASE") != 0x80010000 || need("ARG_OXOS") != 0x534F584F || need("PD_PHYS") != 0xF000 {
 		t.Error("a number of CONTRACT.md changed: re-read the contract")
 	}
 }
@@ -635,7 +637,7 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	k := synthKernel(synthImage, 10)
 	h := &handoff{c: c, ph: hPh, fb: hFb, k: k, ports: map[uint16]int{}}
 	copy(c.mem[hPh+0x3000:], k) // ST_IMAGE: the kernel file as read
-	copy(c.mem[hPh+0x2200:], testKeys) // ST_KEYS: the key block file as read
+	copy(c.mem[hPh+0x2400:], testKeys) // ST_KEYS: the key block file as read
 	for _, r := range [][2]uint32{{0x2000, 0x1000}, {0xF000, 0x1000}, {0x10000, synthImage + 0x400}, {hFb, hFbDW * 4}} {
 		for i := uint32(0); i < r[1]; i++ {
 			c.mem[r[0]+i] = hJunk
@@ -646,7 +648,12 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	// the stage args struct at 0x00F00000: P, ph, entry, image_len, bss_len, fb_phys, fb_dwords, fill_jump, fill_bad, fill_pg, game, game_len
 	const sa = 0x00F00000
 	copy(c.mem[sa+0x40:], hGame)
-	for i, v := range []uint32{hPh, hPh, hEntry, synthImage, bssLen, hFb, hFbDW, fillJump, fillBad, fillPG, sa + 0x40,uint32(len(hGame))} {
+	for n, e := range hostTable() { // the host's partitions, as parts.c leaves them (struct host_part, 40 bytes each)
+		for i, v := range e {
+			c.w32(sa+0x200+uint32(40*n+4*i), v)
+		}
+	}
+	for i, v := range []uint32{hPh, hPh, hEntry, synthImage, bssLen, hFb, hFbDW, fillJump, fillBad, fillPG, sa + 0x40, uint32(len(hGame)), sa + 0x200} {
 		c.w32(sa+uint32(4*i), v)
 	}
 	rc, err := c.call(p.fn(t, "stage_build"), sa)
@@ -727,16 +734,16 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 		t.Errorf("ESP %#x is not in the block's stack page", sp)
 	}
 	keys, rec := c.r32(sp+8), c.r32(sp+12)
-	if c.r32(sp+4) != 0x534F584F || keys != hPh+0x2200 || rec != hPh+0x2000 {
+	if c.r32(sp+4) != 0x534F584F || keys != hPh+0x2400 || rec != hPh+0x2000 {
 		t.Errorf("arguments %#x %#x %#x", c.r32(sp+4), keys, rec)
 	}
-	if keys&3 != 0 || keys < 0x100000 || keys > 0x0FFFFFFF || rec&3 != 0 || rec < 0x100000 || rec > 0x04000000-0x148 {
+	if keys&3 != 0 || keys < 0x100000 || keys > 0x0FFFFFFF || rec&3 != 0 || rec < 0x100000 || rec > 0x04000000-0x294 {
 		t.Errorf("key block %#x or record %#x outside what the kernel accepts", keys, rec)
 	}
 	if !bytes.Equal(c.mem[keys:keys+uint32(len(testKeys))], testKeys) {
 		t.Error("the key block pointer does not point at the file's tail")
 	}
-	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 2 || c.r32(rec+12) != 0 || c.r32(rec+16) != 0 {
+	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 3 || c.r32(rec+12) != 0 || c.r32(rec+16) != 0 {
 		t.Errorf("record header % x", c.mem[rec:rec+20])
 	}
 	if got := string(bytes.TrimRight(c.mem[rec+0x14:rec+0x2C], "\x00")); got != "H720 probe1 loader" || len(got) > 23 {
@@ -748,8 +755,9 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 			break
 		}
 	}
-	// version 2: Length, PathLength, Path (NUL-terminated, the rest zero), Terminator 'OXKT'; the kernel's checks (kernel/src/titles/hand_over_record.h)
-	if c.r32(rec+0x3C) != 0x148 || c.r32(rec+0x40) != uint32(len(hGame)) || c.r32(rec+0x144) != 0x544B584F {
+	// version 3: Length, PathLength, Path (NUL-terminated, the rest zero), Terminator 'OXKT', the partition table, 'OXKE'; the kernel's checks
+	// (kernel/src/titles/hand_over_record.h)
+	if c.r32(rec+0x3C) != 0x294 || c.r32(rec+0x40) != uint32(len(hGame)) || c.r32(rec+0x144) != 0x544B584F {
 		t.Errorf("record length %#x, path length %d, terminator %#x", c.r32(rec+0x3C), c.r32(rec+0x40), c.r32(rec+0x144))
 	}
 	if got := string(c.mem[rec+0x44 : rec+0x44+uint32(len(hGame))]); got != hGame {
@@ -759,6 +767,21 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 		if b != 0 {
 			t.Error("the path is not followed by zeros")
 			break
+		}
+	}
+	// the table: 'OXKP', 8, eight entries as handed in (entry 0 and the reserved words zero whatever was passed), 'OXKE' last
+	if c.r32(rec+0x148) != 0x504B584F || c.r32(rec+0x14C) != 8 || c.r32(rec+0x290) != 0x454B584F {
+		t.Errorf("table magic %#x count %d end %#x", c.r32(rec+0x148), c.r32(rec+0x14C), c.r32(rec+0x290))
+	}
+	for n, e := range hostTable() {
+		for i, v := range e {
+			want := v
+			if n == 0 || i == 7 || i == 9 {
+				want = 0
+			}
+			if got := c.r32(rec + 0x150 + uint32(40*n+4*i)); got != want {
+				t.Errorf("entry %d word %d is %#x, want %#x", n, i, got, want)
+			}
 		}
 	}
 	// the kernel at 0x10000 is the file's image, byte for byte; the bss above it is cleared (junk was there); page 2 is zero; the page directory
@@ -815,7 +838,7 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 	}
 	// nothing else in memory changed: only the block, the kernel and its bss, page 2, the directory, the screen
 	allowed := [][2]uint32{{hPh, hPh + 0x3000 + 0x1000}, {0x2000, 0x3000}, {0xF000, 0x10000}, {0x10000, 0x10000 + synthImage + 0x100}, {hFb, hFb + 4*hFbDW},
-		{0x00F00000, 0x00F00100}, {stackTop - 0x100, stackTop}}
+		{0x00F00000, 0x00F00400}, {stackTop - 0x100, stackTop}}
 	diffOutside(t, h.snapshot, c.mem, allowed)
 	// the ports: only the SMC's SMBus registers and the PM timer were used
 	for port := range h.ports {

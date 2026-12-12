@@ -21,8 +21,8 @@
 /* The staging block: page 0 holds the trampoline's parameters, its GDT, its code and its stack; page 1 is zeros (the source of the copy to page 2);
  * the record, the key block (read here, used where it lies, never shown) and the kernel file as read follow. */
 #define ST_ZERO     0x1000  /* 4 KB of zeros */
-#define ST_RECORD   0x2000  /* the 328-byte hand-over record, version 2 (CONTRACT section 3) */
-#define ST_KEYS     0x2200  /* the key block file as read, at most KEYS_MAX bytes */
+#define ST_RECORD   0x2000  /* the 660-byte hand-over record, version 3 (CONTRACT section 3; the kernel's titles/hand_over_record.h) */
+#define ST_KEYS     0x2400  /* the key block file as read, at most KEYS_MAX bytes */
 #define ST_IMAGE    0x3000  /* the kernel file as read: the image, byte for byte */
 #define FILE_MAX    0x200000
 #define KEYS_MIN    0x28
@@ -65,12 +65,20 @@
 #define PAGE2_LEN   0x1000
 #define PD_PHYS     0x0000F000  /* the page directory the trampoline writes (4 KB) */
 #define PD_LEN      0x1000
-#define REC_SIZE    0x148       /* version 2: the 60 bytes of version 1, Length, PathLength, Path[256], Terminator */
+#define REC_SIZE    0x294       /* version 3: the 60 bytes of version 1, Length, PathLength, Path[256], Terminator, the partition table, its end mark */
 #define REC_V1_SIZE 0x3C
-#define REC_VERSION 2
+#define REC_VERSION 3
 #define REC_PATH    0x44        /* the game's path, 256 bytes, NUL-terminated */
 #define REC_PATH_MAX 255        /* characters */
-#define REC_TERM    0x544B584F  /* 'OXKT' in the last four bytes (offset 0x144) */
+#define REC_TERM    0x544B584F  /* 'OXKT' at offset 0x144, the end of the game part */
+#define REC_TERM_AT 0x144
+#define REC_PARTS_AT 0x148      /* 'OXKP', then the count (8), then the entries */
+#define REC_PARTS_MAGIC 0x504B584F
+#define REC_PARTS_COUNT 8
+#define REC_PART_TABLE 0x150    /* 8 entries of 40 bytes (struct host_part) */
+#define REC_PART_BYTES 40
+#define REC_END_AT  0x290       /* 'OXKE', the last four bytes */
+#define REC_END_MAGIC 0x454B584F
 #define ARG_OXOS    0x534F584F  /* 'OXOS', KernelEntry's first argument */
 
 /* Physical ranges (inclusive) the staging block, the record and the key block must stay out of: the kernel overwrites or hands them out. */
