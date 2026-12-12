@@ -50,6 +50,9 @@ struct H720_DISK_STATS {
     UCHAR IcrcCount;   // 0x163 transfers that ended with an interface CRC error (error register bit 7) in this start (up to 255)
 };
 static_assert(sizeof(H720_DISK_STATS) == 0x164);
+// Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
+static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);
+static_assert(__builtin_offsetof(H720_DISK_STATS, IcrcCount) == 0x163 && sizeof(H720_DISK_STATS::IcrcCount) == 1);
 static_assert(__builtin_offsetof(H720_DISK_STATS, Cmds) == 0x30 && __builtin_offsetof(H720_DISK_STATS, HistSize) == 0x70 &&
               __builtin_offsetof(H720_DISK_STATS, RdCalls) == 0xE0 && __builtin_offsetof(H720_DISK_STATS, DirectCmds) == 0x110 &&
               __builtin_offsetof(H720_DISK_STATS, SgReads) == 0x150 && __builtin_offsetof(H720_DISK_STATS, WritesOn) == 0x158);
