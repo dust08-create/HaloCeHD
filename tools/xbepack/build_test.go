@@ -97,7 +97,9 @@ func TestRealBuild(t *testing.T) {
 			}
 			d := p.Sections[1]
 			off := p.Thunk - d.VA
-			want := []uint32{160, 45, 49, 166, 173, 174, 181, 177, 183, 324, 326}
+			// no ExQueryNonVolatileSetting (24), ExSaveNonVolatileSetting (29) or file call: the table holds exactly these, so the probe cannot
+			// reach the EEPROM through the kernel's settings calls; 2 and 3 are the video calls (AvSendTVEncoderOption, AvSetDisplayMode).
+			want := []uint32{160, 45, 49, 166, 173, 174, 181, 177, 183, 324, 326, 2, 3}
 			for i, o := range want {
 				got := binary.LittleEndian.Uint32(d.Data[int(off)+4*i:])
 				if got != 0x80000000|o {
@@ -233,5 +235,46 @@ func TestNoForbiddenDevices(t *testing.T) {
 				t.Errorf("%s mentions %s", f, bad)
 			}
 		}
+	}
+}
+
+// A mode word is only ever sent when it is the kernel's own current one or the one documented 480p word (stock spec 17 section 2a): gfx.c holds
+// no other eight-digit mode-like literal.
+func TestOnlyDocumentedModeWord(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(srcDir, "gfx.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(string(b), "")
+	for _, m := range regexp.MustCompile(`0x[0-9A-Fa-f]{8}\b`).FindAllString(code, -1) {
+		if strings.ToLower(m) != "0x88070701" && !strings.HasPrefix(strings.ToLower(m), "0xfd") { // 0xFD... are NV2A register addresses
+			t.Errorf("gfx.c holds the literal %s: only the documented 480p word may be sent", m)
+		}
+	}
+	if !strings.Contains(code, "0x88070701") {
+		t.Error("the documented 480p word is gone from gfx.c")
+	}
+}
+
+// Nothing depends on the folder the file is started from: no path, drive, partition or file name is compared or built anywhere; the path is only
+// read from the kernel and shown.
+func TestNothingDependsOnTheLaunchFolder(t *testing.T) {
+	for _, f := range []string{"main.c", "hw.c", "gfx.c", "tramp.asm"} {
+		b, err := os.ReadFile(filepath.Join(srcDir, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		code := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(string(b), "")
+		for _, bad := range []string{"Harddisk", "Partition", "\\\\Device", "strcmp", "strncmp", "D:\\\\", ".xbe\""} {
+			if strings.Contains(code, bad) {
+				t.Errorf("%s uses %q", f, bad)
+			}
+		}
+	}
+	mn, _ := os.ReadFile(filepath.Join(srcDir, "main.c"))
+	// S.path is written once (from the kernel) and read only to be drawn
+	uses := regexp.MustCompile(`S\.path`).FindAllStringIndex(string(mn), -1)
+	if len(uses) == 0 || len(uses) > 8 {
+		t.Errorf("S.path appears %d times: re-check that it is only displayed", len(uses))
 	}
 }

@@ -22,7 +22,7 @@ static inline void flags_restore(u32 f) { __asm__ volatile("pushl %0; popfl" ::"
 
 /* ---- kernel imports, through the xbe's thunk table (hw.c) ---- */
 enum { K_RAISEIRQL, K_SMB_READ, K_TOFIRMWARE, K_MMALLOC, K_MMPHYS, K_MMVALID, K_MMSTATS, K_MMMAPIO, K_MMUNMAPIO,
-       K_KVERSION, K_IMAGENAME, K_COUNT };
+       K_KVERSION, K_IMAGENAME, K_AVOPT, K_AVSET, K_COUNT };
 extern u32 kthunk[K_COUNT + 1];
 u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot); /* a virtual address, 0 on failure */
 u32 k_phys(u32 va);
@@ -44,6 +44,9 @@ u32 cpuid_edx1(void);
 int smc_write(u8 reg, u8 val);             /* polled SMBus write to the SMC (0x20), 0 on success */
 #define LED_NOSCREEN 0x50 /* R.R.  the screen could not be set up (entry) */
 #define LED_REFUSED  0x5F /* OGOG  a refusal or a stop: nothing further runs */
+#define LED_ALIVE    0x01 /* G...  the file runs (first thing it does) */
+#define LED_PICTURE  0x03 /* GG..  the picture is set and unblanked */
+#define LED_NOMODE   0x71 /* ORR.  no safe mode word could be established; no mode was sent */
 void led_raw(u8 pattern);
 void led_off(void);                        /* give the LED back to the SMC (only if the probe changed it) */
 void led_stage(u32 stage);                /* SMC LED pattern for a stage; 0 = leave the pattern alone */
@@ -52,7 +55,12 @@ void *memcpy(void *d, const void *s, u32 n);
 void *memset(void *d, int c, u32 n);
 
 /* ---- screen (gfx.c) ---- */
-int gfx_init(void);                        /* reads the mode the host left, makes our own frame buffer; 1 when text can be drawn */
+enum { GFX_OK = 1, GFX_NOFB = 0, GFX_NOMODE = 2 };
+int gfx_init(void);                        /* reads the raw mode registers, sets a mode with our own frame buffer and unblanks (see gfx.c) */
+u32 gfx_mode_word(void);                   /* the mode word sent */
+u32 gfx_mode_how(void);                    /* 1 the kernel's current mode re-sent, 2 480p chosen for the HDTV pack, 0 none */
+u32 gfx_cur_word(void);                    /* what option 0x0D reported before anything was set */
+u32 gfx_pack(void);                        /* SMC register 0x04 & 7, 0xFF if unread */
 void gfx_text(u32 col, u32 row, const char *s, u32 rgb);
 void gfx_clear_rows(u32 row, u32 n);
 void gfx_box(u32 index, u32 rgb);          /* stage bar box */

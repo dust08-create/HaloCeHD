@@ -174,19 +174,14 @@ static void page1(void) {
     put(r++, WHITE);
     s_("PATH ");
     {
-        u32 n = 0;
-        while (S.path[n] && n < 44)
-            ln[ln_n++] = S.path[n++];
+        u32 len = 0, from = 0; /* one row: the last 44 characters, where the file name is */
+        while (S.path[len])
+            len++;
+        if (len > 44)
+            from = len - 44;
+        for (u32 n = from; n < len; n++)
+            ln[ln_n++] = S.path[n];
         put(r++, WHITE);
-        if (S.path[n]) {
-            s_("     ");
-            u32 m = 0;
-            while (S.path[n] && m < 44) {
-                ln[ln_n++] = S.path[n++];
-                m++;
-            }
-            put(r++, WHITE);
-        }
     }
     if (S.stage_va) {
         s_("STAGE PHYS "); h_(S.stage_phys, 8); s_(" REGION "); d_(S.stage_region); s_(" PDE "); h_(pde_ptr()[S.stage_region], 8);
@@ -226,12 +221,13 @@ static void page1(void) {
     }
     put(r++, WHITE);
     s_("RAW VIDEO W "); d_(gfx_raw(0)); s_(" H "); d_(gfx_raw(1)); s_(" P "); d_(gfx_raw(2)); s_(" D "); d_(gfx_raw(3));
-    if (!gfx_mode_valid())
-        s_("  FALLBACK");
+    s_(gfx_mode_valid() ? " (BEFORE SET)" : " NOT USABLE");
     put(r++, gfx_mode_valid() ? GREY : RED);
-    s_(gfx_mode_valid() ? "VIDEO " : "FALLBACK "); d_(gfx_mode_w()); s_("X"); d_(gfx_mode_h()); s_(" P"); d_(gfx_mode_pitch()); s_(" B"); d_(gfx_mode_bytes());
-    s_(" FB "); h_(gfx_fb_phys(), 8); s_(" SM "); s_(S.selfmap ? "OK" : "NO"); s_(" PSE "); s_(S.pse ? "OK" : "NO");
-    put(r++, S.selfmap && S.pse && gfx_mode_valid() ? GREEN : RED);
+    s_("MODE "); h_(gfx_mode_word(), 8); s_(gfx_mode_how() == 1 ? " KEPT" : " SET 480P"); s_(" KRNL "); h_(gfx_cur_word(), 8); s_(" PACK "); d_(gfx_pack());
+    put(r++, WHITE);
+    d_(gfx_mode_w()); s_("X"); d_(gfx_mode_h()); s_(" P"); d_(gfx_mode_pitch()); s_(" FB "); h_(gfx_fb_phys(), 8);
+    s_(" SM "); s_(S.selfmap ? "OK" : "NO"); s_(" PSE "); s_(S.pse ? "OK" : "NO");
+    put(r++, S.selfmap && S.pse ? GREEN : RED);
     s_("LEAVE DISC TRAY EMPTY: THE WAY BACK MAY READ IT");
     put(r++, YELLOW);
     g_end = r;
@@ -430,14 +426,19 @@ static void countdown(u32 seconds, const char *a, const char *b) {
 }
 
 void __attribute__((noreturn)) probe_main(void) {
+    led_raw(LED_ALIVE); /* a sign of life that needs no screen: the file runs */
     gather();
     int screen = gfx_init();
+    if (screen != GFX_OK) {
+        /* No picture: the LED says why, for a minute, in both files; nothing risky runs, then the way back. */
+        led_raw(screen == GFX_NOMODE ? LED_NOMODE : LED_NOSCREEN);
+        pm_wait_ms(60000);
+        k_to_dashboard();
+    }
+    led_raw(LED_PICTURE);
     find_stage();
     S.tramp_len = (u32)((u8 *)tramp_end - (u8 *)tramp_start);
-    if (screen)
-        page1();
-    else
-        led_raw(LED_NOSCREEN); /* no frame buffer: the LED is the only report */
+    page1();
     if (PROBE_JUMP) {
         countdown(30, "DRY JUMP IN ", "POWER OFF TO CANCEL.");
         do_jump();

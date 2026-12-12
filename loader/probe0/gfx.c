@@ -1,15 +1,23 @@
 /* SPDX-License-Identifier: GPL-2.0-only
- * probe0 (#776): text on the picture the host kernel left. No mode set, no encoder access: the mode (size, pitch, depth) is read from the NV2A's
- * display registers, a frame buffer of our own is allocated and the scan-out start address is pointed at it.
+ * probe0 (#776): the picture. The raw mode registers are read first (they are part of the answer for #774), then the mode is set the way a title
+ * does it: AvSetDisplayMode with our own frame buffer, then AvSendTVEncoderOption(9, 0) to unblank. No EEPROM or settings call is made. The kernel
+ * writes the video encoder (and only the encoder, on the SMBus) inside those two calls; this file never touches the SMBus itself.
+ * Which mode word is sent, and where each value comes from:
+ *   1. the mode the kernel reports as current (AvSendTVEncoderOption option 0x0D, spec/stock/17 section 5a), when the raw registers confirm it is a real
+ *      picture: it is re-sent unchanged, so the kernel takes its "same mode as last time" path (spec/stock/17 section 4) and does not reprogram the encoder;
+ *   2. otherwise, only on the HDTV (component, or an HDMI adapter that reports as one) pack, 0x88070701 = 640x480 progressive (spec/stock/17 section 2a:
+ *      CRTC row 7; the word Halo 2 and Brute Force send in 480p), after option 0x0C (forget the mode) so the full change runs;
+ *   3. otherwise no mode is sent: gfx_init returns GFX_NOMODE and the caller refuses. Composite, S-video and SCART modes need the video standard
+ *      (NTSC or PAL), which is an EEPROM setting, and nothing here reads the EEPROM.
+ * The AV pack is SMC register 0x04 (spec/stock/12 section 4; the values 0 SCART, 1 HDTV, 2 VGA, 4 S-video, 6 composite, 7 none: OXOS BootModeWord).
  * Licence and what is derived from OXOS: see loader/NOTICE.md. */
 #include "probe0.h"
 #include "font5x7.h"
 
-_Static_assert(sizeof font5x7 == 64 * 5, "the font table is 64 glyphs");
-
 #define NV(o) (*(volatile u32 *)(0xFD000000u + (o)))
+#define AV_BASE 0xFD000000u
 
-static u32 g_valid, g_raw_w, g_raw_h, g_raw_pitch, g_raw_depth;
+static u32 g_valid, g_raw_w, g_raw_h, g_raw_pitch, g_raw_depth, g_cur, g_pack = 0xFF, g_mode, g_how;
 static u32 g_w = 640, g_h = 480, g_pitch = 2560, g_bpp = 4, g_phys, g_bytes, g_scale = 2, g_mx, g_my, g_cols, g_rows;
 static u8 *g_fb;
 
@@ -18,16 +26,9 @@ static u8 crtc(u8 index) {
     return *(volatile u8 *)0xFD0C03D5;
 }
 
-static u32 pixel(u32 rgb) {
-    if (g_bpp == 2)
-        return ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F);
-    return rgb & 0xFFFFFF;
-}
+static u32 pixel(u32 rgb) { return rgb & 0xFFFFFF; } /* x8r8g8b8, the format we set */
 
-u32 gfx_fill_word(u32 rgb) {
-    u32 p = pixel(rgb);
-    return g_bpp == 2 ? (p | p << 16) : p;
-}
+u32 gfx_fill_word(u32 rgb) { return pixel(rgb); }
 
 static void rect(u32 x, u32 y, u32 w, u32 h, u32 rgb) {
     if (!g_fb || x >= g_w || y >= g_h)
@@ -38,18 +39,24 @@ static void rect(u32 x, u32 y, u32 w, u32 h, u32 rgb) {
         h = g_h - y;
     u32 p = pixel(rgb);
     for (u32 j = 0; j < h; j++) {
-        u8 *row = g_fb + (y + j) * g_pitch + x * g_bpp;
-        if (g_bpp == 2) {
-            for (u32 i = 0; i < w; i++)
-                ((u16 *)row)[i] = (u16)p;
-        } else {
-            for (u32 i = 0; i < w; i++)
-                ((u32 *)row)[i] = p;
-        }
+        u32 *row = (u32 *)(g_fb + (y + j) * g_pitch + x * 4);
+        for (u32 i = 0; i < w; i++)
+            row[i] = p;
     }
 }
 
+/* the kernel's video calls, through the thunk table (stdcall) */
+static u32 av_option(u32 option, u32 param) {
+    u32 result = 0;
+    ((void(__attribute__((stdcall)) *)(u32, u32, u32, u32 *))kthunk[K_AVOPT])(AV_BASE, option, param, &result);
+    return result;
+}
+static void av_setmode(u32 mode, u32 pitch, u32 fb) {
+    ((u32(__attribute__((stdcall)) *)(u32, u32, u32, u32, u32, u32))kthunk[K_AVSET])(AV_BASE, 0, mode, 0x1E /* 32 bits */, pitch, fb);
+}
+
 int gfx_init(void) {
+    /* the raw registers, before anything is changed */
     u32 w = (NV(0x680820) & 0xFFFF) + 1, h = (NV(0x680800) & 0xFFFF) + 1;
     u32 pitch = (u32)(crtc(0x13) | ((crtc(0x19) & 0xE0) << 3) | ((crtc(0x25) & 0x20) << 6)) * 8;
     u32 depth = crtc(0x28) & 3;
@@ -58,28 +65,48 @@ int gfx_init(void) {
     g_raw_h = h;
     g_raw_pitch = pitch;
     g_raw_depth = depth;
-    if (bpp && w >= 320 && w <= 1920 && h >= 200 && h <= 1080 && pitch >= w * bpp && pitch <= 8192) {
-        g_valid = 1;
+    g_valid = bpp && w >= 320 && w <= 1920 && h >= 200 && h <= 1080 && pitch >= w * bpp && pitch <= 8192;
+
+    /* which mode word */
+    u32 smc = 0;
+    if (k_smb_read(0x04, &smc) == 0)
+        g_pack = smc & 7;
+    g_cur = av_option(0x0D, 0); /* query: the current mode word, changes nothing */
+    if (g_cur && g_valid) {
+        g_mode = g_cur;
+        g_how = 1;
         g_w = w;
         g_h = h;
-        g_pitch = pitch;
-        g_bpp = bpp;
-    } /* else keep 640x480 at 32 bits, 2560 bytes a line, the boot picture's mode */
+    } else if (g_pack == 1) {
+        g_mode = 0x88070701;
+        g_how = 2;
+        g_w = 640;
+        g_h = 480;
+    } else {
+        g_how = 0;
+        return GFX_NOMODE;
+    }
+    g_bpp = 4;
+    g_pitch = g_w * 4;
     g_bytes = (g_pitch * g_h + 0xFFF) & ~0xFFFu;
     u32 va = k_alloc(g_bytes, 0, STAGE_WIN_HI, 0x1000, 0x404 /* read-write, write-combined */);
     if (!va)
-        return 0;
+        return GFX_NOFB;
     g_fb = (u8 *)va;
     g_phys = k_phys(va);
-    memset(g_fb, 0, g_bytes);
+    for (u32 i = 0; i < g_bytes / 4; i++)
+        ((u32 *)g_fb)[i] = 0;
+    if (g_how == 2)
+        av_option(0x0C, 0); /* forget the current mode so the next call is a full change */
+    av_setmode(g_mode, g_pitch, g_phys);
+    av_option(9, 0); /* the picture on */
     u32 s = g_w / 320 < g_h / 240 ? g_w / 320 : g_h / 240;
     g_scale = s < 1 ? 1 : s > 6 ? 6 : s;
     g_mx = 8 * g_scale;
     g_my = 8 * g_scale;
     g_cols = (g_w - 2 * g_mx) / (6 * g_scale);
     g_rows = (g_h - 2 * g_my) / (8 * g_scale) - 1; /* the last row of cells is the stage bar */
-    NV(0x600800) = g_phys;                          /* scan-out start: our buffer */
-    return 1;
+    return GFX_OK;
 }
 
 u32 gfx_cols(void) { return g_cols; }
@@ -92,6 +119,10 @@ u32 gfx_mode_pitch(void) { return g_pitch; }
 u32 gfx_mode_bytes(void) { return g_bpp; }
 u32 gfx_mode_valid(void) { return g_valid; }
 u32 gfx_raw(u32 which) { return which == 0 ? g_raw_w : which == 1 ? g_raw_h : which == 2 ? g_raw_pitch : g_raw_depth; }
+u32 gfx_mode_word(void) { return g_mode; }
+u32 gfx_mode_how(void) { return g_how; }
+u32 gfx_cur_word(void) { return g_cur; }
+u32 gfx_pack(void) { return g_pack; }
 
 void gfx_clear_rows(u32 row, u32 n) {
     rect(g_mx, g_my + row * 8 * g_scale, g_w - 2 * g_mx, n * 8 * g_scale, 0);
@@ -103,13 +134,13 @@ void gfx_text(u32 col, u32 row, const char *s, u32 rgb) {
         u32 c = (u8)*s;
         if (c >= 'a' && c <= 'z')
             c -= 32;
-        if (c < 0x20 || c > 0x5F)
+        if (c < 0x20 || c > 0x7F || !font5x7[c - 0x20][0])
             c = '?';
-        const u8 *g = font5x7[c - 0x20];
+        const char *const *g = font5x7[c - 0x20];
         rect(x, y, 6 * g_scale, 8 * g_scale, 0); /* the cell's background, so a line can be drawn over an older one */
-        for (u32 i = 0; i < 5; i++)
-            for (u32 j = 0; j < 7; j++)
-                if (g[i] >> j & 1)
+        for (u32 j = 0; j < 7; j++)
+            for (u32 i = 0; i < 5; i++)
+                if (g[j][i] == '#')
                     rect(x + i * g_scale, y + j * g_scale, g_scale, g_scale, rgb);
     }
 }

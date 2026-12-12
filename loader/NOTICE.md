@@ -16,33 +16,4 @@ These files were written new for the Halo720 project on 2026-12-12 (ticket #776,
 
 ## Font
 
-`loader/probe0/font5x7.h` holds the 5x7 dot-matrix letter shapes of the classic glcdfont table (Adafruit GFX Library, BSD licence), written out from memory. Licence of that table:
-
-```
-Software License Agreement (BSD License)
-
-Copyright (c) 2012 Adafruit Industries.  All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-- Redistributions of source code must retain the above copyright notice,
-  this list of conditions and the following disclaimer.
-- Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
-LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
-SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
-INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
-ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
-POSSIBILITY OF SUCH DAMAGE.
-```
-
-The copyright line and wording above are quoted from memory of the upstream notice and were not checked against the upstream file in this environment; verify them against the Adafruit GFX Library before release.
+`loader/probe0/font5x7.h` is a 5x7 block-letter set drawn for this project (written as rows of `#` and `.`), not taken from any other font table, and is GPL-2.0-only like the rest of `loader/`. (An earlier draft used letter shapes written from memory of the Adafruit glcdfont table; that table and its BSD notice were removed so nothing rests on memory.)

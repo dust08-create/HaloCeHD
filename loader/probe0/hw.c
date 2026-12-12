@@ -18,6 +18,8 @@ u32 kthunk[K_COUNT + 1] __attribute__((used)) = {
     0x80000000u | 183, /* MmUnmapIoSpace */
     0x80000000u | 324, /* XboxKrnlVersion (data: the thunk becomes its address) */
     0x80000000u | 326, /* XeImageFileName (data) */
+    0x80000000u | 2,   /* AvSendTVEncoderOption */
+    0x80000000u | 3,   /* AvSetDisplayMode */
     0,
 };
 
