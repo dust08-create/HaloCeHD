@@ -3,6 +3,7 @@
 #include <core/scheduler.h>
 #include <arch/arch.h>
 #include <hardware/chipset/chipset.h>
+#include <hardware/ide/disk_stats.h>
 
 // Exported variables: outside the namespace, with the names titles import.
 volatile ULONG KeTickCount;
@@ -93,12 +94,53 @@ XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceFrequency() {
 // A fixed busy loop, as the reference: cpuid, then MicroSeconds x 367 iterations (its constant at 0x8003AFF0, sized for the 733 MHz CPU; the product is
 // 32-bit). Not timed against a clock: an emulator that runs the loop faster than the console also shortens the stalls, which titles and xemu are used to (e.g.
 // PhyInitialize's 3.5 s of waits with no link, spec/stock/16, pass in a fraction of a second in xemu).
+// H720 probe 1b: the loop count per microsecond is measured once at boot against the PM timer (CalibrateStall), so a stall is never shorter than asked on a
+// faster CPU (the 5 ms EEPROM write cycle, the drive's 100 ms ready wait). Before the measurement, and if it fails, a count for CPUs up to about 2.8 GHz.
+static ULONG StallLoopsPerUs = 2000;
+
+// The one loop both the calibration and the stall run, so they take the same time per count.
+static __attribute__((noinline)) void StallLoop(ULONG loops) {
+    __asm__ volatile(".p2align 4\n1: subl $1, %0\n\tjnz 1b" : "+r"(loops));
+}
+
 XBAPI void NTAPI KeStallExecutionProcessor(ULONG MicroSeconds) {
     ULONG a = 0, b, c, d;
     __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
-    ULONG loops = MicroSeconds * 367;
-    if (loops)
-        __asm__ volatile("1: subl $1, %0\n\tjnz 1b" : "+r"(loops));
+    while (MicroSeconds) {
+        ULONG piece = MicroSeconds < 1000000 ? MicroSeconds : 1000000; // 1 s x the count stays inside 32 bits
+        StallLoop(piece * StallLoopsPerUs);
+        MicroSeconds -= piece;
+    }
+}
+
+// Once, early in the boot (interrupts are still off; an interrupt inside a run only makes it slower, and the fastest of three runs counts).
+void CalibrateStall() {
+    constexpr ULONG LOOPS = 1000000;
+    ULONG best = 0xFFFFFFFF, bestTsc = 0;
+    for (int i = 0; i < 3; i++) {
+        ULONG tscLow0, tscLow1, hi;
+        ULONG t0 = inl(ACPI_PM_TIMER);
+        __asm__ volatile("rdtsc" : "=a"(tscLow0), "=d"(hi));
+        StallLoop(LOOPS);
+        __asm__ volatile("rdtsc" : "=a"(tscLow1), "=d"(hi));
+        ULONG ticks = inl(ACPI_PM_TIMER) - t0;
+        if (ticks < best) {
+            best = ticks;
+            bestTsc = tscLow1 - tscLow0;
+        }
+    }
+    auto &st = hardware::ide::H720Stats;
+    st.StallCalTicks = best;
+    st.StallCalLoops = LOOPS;
+    if (best < 100 || best > 20000000) // not running, or absurd
+        return;
+    ULONG raw = (ULONG)((ULONGLONG)LOOPS * 3375 / best); // loops per us times 1000
+    ULONG perUs = (ULONG)(((ULONGLONG)raw * 102 + 99999) / 100000); // 2 % margin, rounded up
+    st.StallRawX1000 = raw;
+    st.CpuKhz = (ULONG)((ULONGLONG)bestTsc * 3375 / best);
+    if (perUs >= 100 && perUs <= 20000)
+        StallLoopsPerUs = perUs;
+    st.StallLoopsPerUs = StallLoopsPerUs;
 }
 
 // --- System time: initialised from the RTC, changed by NtSetSystemTime (which also sets the RTC).

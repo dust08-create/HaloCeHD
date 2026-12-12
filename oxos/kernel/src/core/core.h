@@ -523,6 +523,7 @@ XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceFrequency();
 namespace xk::core {
 void InitializeSystemTime();
 void PerfCounterOverflow();
+void CalibrateStall(); // H720 probe 1b: measure the stall loop against the PM timer (clock.cpp)
 } // namespace xk::core
 XBAPI NTSTATUS NTAPI NtSetSystemTime(PLARGE_INTEGER SystemTime, PLARGE_INTEGER PreviousTime);
 

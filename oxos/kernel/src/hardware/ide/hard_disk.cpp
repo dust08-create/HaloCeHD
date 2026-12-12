@@ -9,6 +9,7 @@
 #include <crypto/crypto.h>
 #include <titles/titles.h>
 #include <hardware/ide/ide.h>
+#include <hardware/ide/disk_stats.h>
 #include <storage/storage.h>
 
 // The disk's exported variables (spec/stock/04 §4): outside the namespace, with the names titles import. What the cold boot's IDENTIFY found is kept across
@@ -23,6 +24,19 @@ namespace xk::hardware::ide {
 XK_PERSIST ULONGLONG DiskLengthInSectors;
 XK_PERSIST BOOLEAN DiskSupportsLba48, DiskSecurityUnlocked;
 XK_PERSIST volatile USHORT DiskSecurityWord; // IDENTIFY word 128, for diagnostics
+
+// H720 probe 1b: the counter block (disk_stats.h) and the PM timer readings of the command being run.
+H720_DISK_STATS H720Stats;
+ULONG H720IssueTick, H720IrqTick;
+
+// Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on.
+void H720InitDiskStats() {
+    memset(&H720Stats, 0, sizeof(H720Stats));
+    H720Stats.Magic = H720_STATS_MAGIC;
+    H720Stats.Size = sizeof(H720Stats);
+    H720Stats.SplitOn = 1;
+    H720Stats.LookAheadOn = 1;
+}
 
 void DiskModelLine(char *Line, ULONG Size) {
     ULONG n = HalDiskModelNumber.Length;
@@ -123,6 +137,8 @@ static void DiskCompleteIrp(PIRP Irp, NTSTATUS Status) {
     StartNextIdePacket();
 }
 
+static void H720ApplyLookAhead();
+
 // Program the next chunk of the current IRP (DISPATCH_LEVEL).
 static void DiskStartTransfer(PIRP Irp) {
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(Irp);
@@ -146,6 +162,7 @@ static void DiskStartTransfer(PIRP Irp) {
         }
         return;
     }
+    H720ApplyLookAhead(); // the switch at H720Stats+9 changed: SET FEATURES now, the channel is idle and nothing is programmed yet
     if (!ProgramIdeDma(s->Parameters.Read.CacheBuffer, chunk)) {
         KfLowerIrql(old);
         DiskCompleteIrp(Irp, STATUS_IO_DEVICE_ERROR);
@@ -172,6 +189,7 @@ static void DiskStartTransfer(PIRP Irp) {
     }
     ch->ExpectingBusMasterInterrupt = TRUE;
     ch->Timeout = 10;
+    H720IssueTick = H720Now();
     outb(IDE_BM_COMMAND, read ? 0x09 : 0x01);
     XK_MARK("mark: disk DMA started");
     KfLowerIrql(old);
@@ -184,7 +202,9 @@ static void NTAPI DiskFinishIo() {
         return;
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(irp);
     UCHAR bm, ata = IdeCompletionStatus(&bm);
+    ULONG nowTick = H720Now();
     if ((ata & (IDE_STATUS_ERR | IDE_STATUS_DF)) || (bm & 2)) {
+        H720Stats.CmdRetries++;
         if (ch->IoRetries++ < ch->MaximumIoRetries) {
             DiskStartTransfer(irp);
             return;
@@ -193,6 +213,24 @@ static void NTAPI DiskFinishIo() {
         return;
     }
     ULONG chunk = s->Parameters.Read.Length < IDE_MAX_TRANSFER ? s->Parameters.Read.Length : IDE_MAX_TRANSFER;
+    {   // H720 probe 1b: one command done
+        H720_DISK_STATS &st = H720Stats;
+        ULONG cmdTicks = H720IrqTick - H720IssueTick, dpcTicks = nowTick - H720IrqTick;
+        st.Cmds++;
+        ULONG oldBytes = st.BytesLow;
+        st.BytesLow = oldBytes + chunk;
+        if (st.BytesLow < oldBytes)
+            st.BytesHigh++;
+        H720AddTicks(st.CmdTicksLow, st.CmdTicksHigh, cmdTicks);
+        H720AddTicks(st.DpcTicksLow, st.DpcTicksHigh, dpcTicks);
+        if (cmdTicks > st.CmdTicksMax)
+            st.CmdTicksMax = cmdTicks;
+        if (dpcTicks > st.DpcTicksMax)
+            st.DpcTicksMax = dpcTicks;
+        st.HistSize[H720SizeBucket(chunk)]++;
+        st.HistCmdTime[H720TimeBucket(cmdTicks)]++;
+        st.HistDpc[H720DpcBucket(dpcTicks)]++;
+    }
     s->Parameters.Read.Length -= chunk;
     if (s->Parameters.Read.Length) {
         s->Parameters.Read.CacheBuffer = (PUCHAR)s->Parameters.Read.CacheBuffer + chunk;
@@ -485,6 +523,27 @@ static bool DiskCommand(UCHAR command, UCHAR features, UCHAR count) {
     return WaitForIdeStatus(IDE_STATUS_BSY, 0, 5000000) && !(inb(IDE_ALT_STATUS) & IDE_STATUS_ERR);
 }
 
+// H720 probe 1b: bring the drive's look-ahead in line with the switch (H720Stats.LookAheadOn), once per change. The caller is at the channel's IRQL and the
+// channel is idle. The drive's interrupt is held off (nIEN) and acknowledged, so nobody mistakes it for the end of a DMA command. A drive that does not
+// report look-ahead is never sent the command.
+static UCHAR H720LookAheadAsked = 0xFF;
+
+static void H720ApplyLookAhead() {
+    H720_DISK_STATS &st = H720Stats;
+    UCHAR want = st.LookAheadOn != 0, state = st.LookAheadState & 0x7F;
+    if (want == H720LookAheadAsked || !st.IdentifyValid || state < 2)
+        return;
+    H720LookAheadAsked = want;
+    bool on = state == 3 || state == 4;
+    if (on == (want != 0))
+        return;
+    outb(IDE_CONTROL, 2); // nIEN
+    bool ok = DiskCommand(0xEF, want ? 0xAA : 0x55, 0);
+    inb(IDE_STATUS);
+    outb(IDE_CONTROL, 0);
+    st.LookAheadState = (want ? 4 : 5) | (ok ? 0 : 0x80);
+}
+
 // The string's length: its buffer without the trailing spaces IDENTIFY pads it with.
 static void SetIdentifyStringLength(STRING *s) {
     ULONG n = s->MaximumLength;
@@ -613,6 +672,15 @@ static void IdentifyDisk() {
     for (auto &w : id)
         w = inw(IDE_DATA);
     inb(IDE_STATUS);
+    // H720 probe 1b: keep the capability words (no serial, no model) and turn look-ahead on if the drive has it, it is off and the switch says so.
+    H720Stats.Id82 = id[82], H720Stats.Id83 = id[83], H720Stats.Id85 = id[85], H720Stats.Id86 = id[86];
+    H720Stats.Id88 = id[88], H720Stats.Id93 = id[93], H720Stats.Id49 = id[49], H720Stats.Id53 = id[53];
+    H720Stats.IdentifyValid = 1;
+    if ((id[83] & 0xC000) != 0x4000 || !(id[82] & 0x40))
+        H720Stats.LookAheadState = 1;
+    else
+        H720Stats.LookAheadState = (id[85] & 0x40) ? 3 : 2;
+    H720ApplyLookAhead();
     KfLowerIrql(old);
 
     CopyIdentifyString(&id[27], 20, DiskModel, &HalDiskModelNumber);

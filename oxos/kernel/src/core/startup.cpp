@@ -16,6 +16,7 @@
 #include <titles/titles.h>
 #include <boot_splash/boot_splash.h>
 #include <filesystems/filesystems.h>
+#include <hardware/ide/disk_stats.h>
 #if XK_BOOT_SELFTEST
 #include <kernel_self_tests.h> // tests/kernel_self_tests (SELFTEST=1 builds only)
 #endif
@@ -57,6 +58,8 @@ static void SetStage(UCHAR code) {
 }
 
 extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOverRecord) {
+    hardware::ide::H720InitDiskStats(); // probe 1b: the counter block, then the stall measured against the PM timer
+    CalibrateStall();
     diagnostics::CheckDramRefresh();
     diagnostics::TakePreviousBootMarks();
     if (!KiQuickRebootFlag)

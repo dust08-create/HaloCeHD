@@ -4,6 +4,7 @@
 #include <arch/arch.h>
 #include <hardware/chipset/chipset.h>
 #include <memory/memory.h>
+#include <hardware/ide/disk_stats.h>
 
 IDE_CHANNEL_OBJECT IdexChannelObject; // exported (ordinal 357), outside the namespace
 
@@ -114,6 +115,7 @@ static BOOLEAN NTAPI IdeInterruptService(PKINTERRUPT, PVOID) {
     UCHAR bm = inb(IDE_BM_STATUS);
     if (!(bm & 4))
         return FALSE;
+    H720IrqTick = H720Now();
     outb(IDE_BM_COMMAND, 0);
     outb(IDE_BM_STATUS, bm | 6);
     LastBusMasterStatus = bm;
