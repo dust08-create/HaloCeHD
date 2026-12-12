@@ -487,6 +487,26 @@ static void DispatchRequest(UPLOADP_REQUEST *r, const char *Body, ULONG BodyLeng
     }
     if (get && IsWord(target, "/api/disk "))
         return HandleDiskInfo(r);
+#if H720_PROBE1
+    if (get && IsWord(target, "/api/partitions ")) {
+        // The probe kernel's read-only report of the layout it found, to compare with the host kernel's: http://<console>/api/partitions. Partition numbers 1-7
+        // are E, C, X, Y, Z, F and G; start and sectors are 512-byte sectors of the whole disk. An exFAT disk has one volume (its bias in bytes follows).
+        static const char letters[] = "?ECXYZFG";
+        const char *fs = storage::DiskHasEXFATLayout ? "exFAT" : storage::DiskHasForeignLayout ? "none" : "FATX";
+        ULONG n = (ULONG)snprintf(r->Json, sizeof(r->Json), "{\"fs\":\"%s\",\"disk_sectors\":%llu,\"exfat_bias_bytes\":%lu,\"partitions\":[", fs,
+                                  hardware::ide::DiskLengthInSectors, (ULONG)(storage::DiskHasEXFATLayout ? storage::EXFATVolumeBias : 0));
+        bool first = true;
+        for (ULONG i = 1; i < 15 && n + 128 < sizeof(r->Json); i++) {
+            if (!storage::DiskPartitions[i].Length)
+                continue;
+            n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, "%s{\"n\":%lu,\"drive\":\"%c\",\"start\":%llu,\"sectors\":%llu}", first ? "" : ",", i,
+                                 i < 8 ? letters[i] : '?', storage::DiskPartitions[i].Start, storage::DiskPartitions[i].Length);
+            first = false;
+        }
+        n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, "]}");
+        return Reply(r, 200, "application/json", r->Json, n);
+    }
+#endif
     bool list = IsWord(target, "/api/list?"), file = IsWord(target, "/api/file?"), folder = IsWord(target, "/api/folder?"), rename = IsWord(target,
          "/api/rename?"), launch = IsWord(target, "/api/launch?");
     if (!list && !file && !folder && !rename && !launch)

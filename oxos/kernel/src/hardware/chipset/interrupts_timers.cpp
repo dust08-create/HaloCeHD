@@ -144,6 +144,11 @@ void WriteCmos(UCHAR reg, UCHAR v) {
 }
 
 void InitRtc() {
+#if H720_PROBE1
+    ReadCmos(0x0C); // the probe kernel writes no RTC register: the host kernel set them up (reading clears a pending flag)
+    ReadCmos(0x0D);
+    return;
+#endif
     ULONG flags = save_flags_cli();
     WriteCmos(0x0A, 0x2D);
     WriteCmos(0x0B, (ReadCmos(0x0B) & 0x01) | 0x02);
@@ -153,6 +158,10 @@ void InitRtc() {
 }
 
 void InitRtcLate() {
+#if H720_PROBE1
+    ReadCmos(0x0C);
+    return;
+#endif
     ULONG flags = save_flags_cli();
     WriteCmos(0x0B, (ReadCmos(0x0B) & 0x01) | 0x02);
     ReadCmos(0x0C);
@@ -202,6 +211,9 @@ void QueryRealTimeClock(TIME_FIELDS *t) {
 }
 
 void SetRealTimeClock(const TIME_FIELDS *t) {
+#if H720_PROBE1
+    return; // the probe kernel never changes the console clock: NtSetSystemTime changes the kernel's time only
+#endif
     ULONG flags = save_flags_cli();
     WaitRtcStable();
     WriteCmos(0x00, ToBcd(t->Second));
@@ -238,6 +250,9 @@ static bool CmosPattern(UCHAR first, ULONG count, bool write) {
 }
 
 void WriteCmosSignature() {
+#if H720_PROBE1
+    return;
+#endif
     CmosPattern(0x10, 0x60, true);
     CmosPattern(0x80, 0x80, true);
 }

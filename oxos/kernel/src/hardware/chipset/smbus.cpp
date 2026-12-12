@@ -216,6 +216,9 @@ XBAPI BOOLEAN NTAPI HalIsResetOrShutdownPending() {
 
 XBAPI void NTAPI HalWriteSMCScratchRegister(ULONG ScratchRegister) {
     SmcScratch = ScratchRegister;
+#if H720_PROBE1
+    return; // the probe kernel leaves the SMC scratch register as the host kernel set it
+#endif
     HalWriteSMBusValue(SMC_ADDRESS, SMC_SCRATCH, FALSE, ScratchRegister);
 }
 
@@ -314,8 +317,10 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
 #if XK_DEBUG_SERIAL
 #endif
     if (Routine != 2) {
+#if !H720_PROBE1
         if (Routine == 4)
             HalWriteSMBusValue(SMC_ADDRESS, SMC_SCRATCH, FALSE, 2);
+#endif
         // OXOS: the SMC's reset alone, and port 0xCF9 only if the SMC has not reset the console within two seconds. The reference writes 0xCF9 right after the
         // SMC request: the chipset then restarts and runs the X-codes at once, and the SMC's reset, which arrives later over the SMBus, can undo their GPU and
         // memory set-up (1 warm reboot in 10 on the 1.4 test console: every X-code setting at its power-on value, the next boot stopped; spec/oxos_internal/22

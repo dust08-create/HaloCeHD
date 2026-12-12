@@ -78,6 +78,11 @@ static NTSTATUS NTAPI DiskReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     // Writes refused on a foreign disk, and after a format or a partition delete until the next boot (the old partitions' file systems would write into the new
     // layout); the whole-disk device writes the new layout.
     bool foreignWrite = (storage::DiskHasForeignLayout || storage::DiskReformatted) && s->MajorFunction == IRP_MJ_WRITE && kind != IDE_KIND_PHYSICAL;
+#if H720_PROBE1
+    // The probe kernel writes no sector of the disk for anybody (the whole-disk and the partition devices, the exFAT volume, the file system cache, a title):
+    // a layout this kernel maps differently from the host kernel would put a write on the wrong sectors. The caller gets STATUS_MEDIA_WRITE_PROTECTED at once.
+    foreignWrite = foreignWrite || s->MajorFunction == IRP_MJ_WRITE;
+#endif
     if (kind == IDE_KIND_FOLDER || (remap && offset + len > IDE_RESERVED_LENGTH) || foreignWrite) {
         Irp->IoStatus.Status = kind == IDE_KIND_FOLDER ? STATUS_INVALID_DEVICE_REQUEST
                                : foreignWrite          ? (NTSTATUS)0xC00000A2 // STATUS_MEDIA_WRITE_PROTECTED
@@ -256,6 +261,18 @@ static NTSTATUS NTAPI DiskDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         return CompleteIrpWith(Irp, inside ? STATUS_SUCCESS : STATUS_INVALID_PARAMETER, 0);
     }
     case IOCTL_IDE_PASS_THROUGH: {
+#if H720_PROBE1
+        {   // the probe kernel passes only commands that read or report (IDENTIFY, SMART read and status, check power mode, the sector reads and verifies)
+            if (!Irp->UserBuffer || outLen < sizeof(ATA_PASS_THROUGH) || s->Parameters.DeviceIoControl.InputBufferLength < sizeof(ATA_PASS_THROUGH))
+                return CompleteIrpWith(Irp, STATUS_INVALID_PARAMETER, 0);
+            auto pt = (const ATA_PASS_THROUGH *)Irp->UserBuffer;
+            UCHAR c = pt->IdeReg.bCommandReg, feature = pt->IdeReg.bFeaturesReg;
+            bool reads = c == 0xEC || c == 0xA1 || c == 0xE5 || c == 0x20 || c == 0x21 || c == 0x24 || c == 0xC8 || c == 0x25 || c == 0x40 || c == 0x41 ||
+                         c == 0x42 || (c == 0xB0 && (feature == 0xD0 || feature == 0xD1 || feature == 0xDA));
+            if (!reads || pt->IdeReg.bHostSendsData)
+                return CompleteIrpWith(Irp, (NTSTATUS)0xC00000A2, 0); // STATUS_MEDIA_WRITE_PROTECTED
+        }
+#endif
         // The buffer is used in place: input and output must be the same ATA_PASS_THROUGH (16 bytes or more).
         if (Irp->UserBuffer != s->Parameters.DeviceIoControl.InputBuffer || outLen < sizeof(ATA_PASS_THROUGH) ||
             s->Parameters.DeviceIoControl.InputBufferLength < sizeof(ATA_PASS_THROUGH))
