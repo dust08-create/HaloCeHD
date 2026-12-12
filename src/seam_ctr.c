@@ -422,6 +422,9 @@ SE_HOT SE_NI void sc_build(void)
     se_cpy32((u32 *)sc_grow, (const u32 *)sc_irow, 12u); sc_grn[0] = sc_irn[0]; sc_grn[1] = sc_irn[1];   /* (the grid's frame) */
     if (sb_b.on) sc_bcls(); else sb_bvalid = 0;                       /* r1: the GEAA BUDGET's BSP cell classes (only while its BSP stage runs) */
 }
+/* the whole target at once (exported for the tests; nothing pending afterwards) */
+/* the tests: set the mode's dims without the GPU (m 0 / 1). No caller in any flavour (#796: kept as it is: release holds this 1-byte stub; part 3 survey) */
+void seam_ctr_mode(u32 m) { sc_dims(m); }
 /* once per frame: the report back -> start reading; reading -> the next sc_rpf rows (the L0 rows with them), then the levels on a frame of
  * their own; out too long -> abandoned */
 SE_NI void sc_poll(void)

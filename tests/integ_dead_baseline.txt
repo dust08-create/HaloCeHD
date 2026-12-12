@@ -9,6 +9,7 @@ proj_tris	unreached in ptagent,release,telem (host and test readers not scanned;
 push_data	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 push_emit	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 push_hdr	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
+seam_ctr_mode	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 sem_symbols	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 so_dbgblk	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 so_dbgdata	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
