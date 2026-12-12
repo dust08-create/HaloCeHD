@@ -454,7 +454,9 @@ static u32 nfound;
 struct Rep {
     u32 intoFree, crossLink, garbage, sizeBeyond, badChain, dupName, dirNoChain;
     u32 leaks, freeCount, nonzero, files, dirs;
+    u32 lostDir, dirAsFile; // only with trackDirs (a run of images in time order): a folder with files in it lost its entry but not its clusters / its first cluster now belongs to a file
     char first[120];
+    u32 dirDamage() const { return lostDir + dirAsFile; }
     u32 damage() const { return intoFree + crossLink + garbage + sizeBeyond + badChain + dupName + dirNoChain; }
 };
 constexpr u32 CMAX = 1u << 21;
@@ -497,9 +499,17 @@ static bool walkChain(const Store &s, u32 first, u32 owner, u32 *len, u32 *cl, c
     *len = n;
     return true;
 }
+// "A folder became a file" (review F2): across a run of images in time order (trackDirs) every folder seen with entries in it must stay reachable as a folder, or
+// be freed; and no file may ever own a folder's first cluster. Cur = the folders of the image just walked, Prev = those of the one before.
+struct DirSeen { u32 first, entries; };
+static bool trackDirs;
+static DirSeen prevDirs[256], curDirs[256];
+static u32 nPrevDirs, nCurDirs;
 static void walkDir(const Store &s, u32 first, const char *path, u32 depth) {
     u32 cl[64], len = 0;
     u32 owner = ++ownerCtr;
+    int seenAt = -1;
+    if (trackDirs && nCurDirs < 256) { seenAt = (int)nCurDirs++; curDirs[seenAt] = {first, 0}; }
     if (!walkChain(s, first, owner, &len, cl, path)) return;
     if (len > 64) { R.badChain++; note("directory chain too long:", path); return; }
     dupCur[depth]++;
@@ -516,6 +526,8 @@ static void walkDir(const Store &s, u32 first, const char *path, u32 depth) {
             { u32 x = (u32)(h >> 20) & 16383; bool dup = false; for (;; x = (x + 1) & 16383) { if (dupGen[depth][x] != dupCur[depth]) { dupGen[depth][x] = dupCur[depth]; dupTab[depth][x] = h; break; } if (dupTab[depth][x] == h) { dup = true; break; } } if (dup) { R.dupName++; note("duplicate name:", full); } }
             u32 fc = get32(e + 44), size = get32(e + 48);
             bool isDir = (e[1] & 0x10) != 0;
+            if (seenAt >= 0) curDirs[seenAt].entries++;
+            if (trackDirs && !isDir && fc) for (u32 q = 0; q < nPrevDirs; q++) if (prevDirs[q].first == fc) { R.dirAsFile++; note("a folder became a file:", full); }
             if (nfound < 8192) { Found &f = found[nfound++]; u32 p = 0; for (; full[p]; p++) f.path[p] = full[p]; f.path[p] = 0; f.size = size; f.first = fc; f.dir = isDir; }
             if (isDir) {
                 R.dirs++;
@@ -533,10 +545,18 @@ endOfDir:;
 }
 static const Rep &check(const Store &s) {
     memset(&R, 0, sizeof R);
-    gen++; dirGen++; nfound = 0;
+    gen++; dirGen++; nfound = 0; nCurDirs = 0;
     u8 boot[16]; s.read(0, 16, boot);
     if (memcmp(boot, "FATX", 4)) { R.garbage++; note("boot sector", ""); return R; }
     walkDir(s, 1, "\\", 0);
+    if (trackDirs) {
+        for (u32 q = 0; q < nPrevDirs; q++) {
+            bool still = false;
+            for (u32 z = 0; z < nCurDirs; z++) if (curDirs[z].first == prevDirs[q].first) still = true;
+            if (!still && prevDirs[q].entries && prevDirs[q].first >= 1 && prevDirs[q].first <= G.ncl && fatGet(s, prevDirs[q].first) != 0) { R.lostDir++; note("a folder with files in it lost its entry, its clusters stay:", ""); }
+        }
+        nPrevDirs = nCurDirs; for (u32 z = 0; z < nCurDirs; z++) prevDirs[z] = curDirs[z];
+    }
     // recount over the FAT blocks that exist (absent blocks are zero = free)
     u64 fatEnd = G.fatOff + ((u64)(G.ncl + 1) << G.fes);
     u32 nonzero = 0;
@@ -870,7 +890,7 @@ static void verifyRemount(const Store &s, const Rep &r) {
 }
 
 // ---------------------------------------------------------------- power cuts: the image after every sector write that can change what the checker sees
-struct Totals { u32 cuts, remounts, leakMax, leakSum; u32 runs, errRuns, errDamage; };
+struct Totals { u32 cuts, remounts, leakMax, leakSum; u32 runs, errRuns, errDamage; u32 cacheDirLoss; };
 static Totals T;
 static u32 gLap;
 static void lap(const char *what) { u32 t = GetTickCount(); out("   "); out(what); outn(" ms ", t - gLap); gLap = t; }
@@ -881,6 +901,7 @@ static void cutTest(void (*scn)(), u32 from, u32 to, u32 remountEvery) {
     u32 n = nj;
     replayS.copyFrom(baseS);
     D.s = &replayS;
+    trackDirs = true; nPrevDirs = 0;
     check(replayS); // marks the directory clusters of the starting image
     u32 sinceRemount = 0;
     for (u32 k = 0; k < n; k++) {
@@ -892,12 +913,17 @@ static void cutTest(void (*scn)(), u32 from, u32 to, u32 remountEvery) {
         const Rep &r = check(replayS);
         T.cuts++;
         CHECK(r.damage() == 0, "power cut: the image has no damage");
+        if (r.dirDamage()) { // a folder lost or turned into a file: damage on the game's partition; on the cache partitions (folder move keeps its old order) counted
+            if (gFlushMode) { CHECK(false, "power cut: a folder became a file or lost its entry"); out("   first: "); out(r.first); outn("   (after sector write ", k); out("   request: "); out(gOpText[jr[k].op]); out("\n"); }
+            else T.cacheDirLoss++;
+        }
         if (r.damage() && r.first[0]) { out("   first: "); out(r.first); outn("   (after sector write ", k); out("   request: "); out(gOpText[jr[k].op]); out("\n"); }
         if (r.leaks > T.leakMax) T.leakMax = r.leaks;
         T.leakSum += r.leaks;
         if (remountEvery && ++sinceRemount >= remountEvery && r.damage() == 0) {
             sinceRemount = 0; T.remounts++;
             Rep keep = r;
+            trackDirs = false;
             tmpS.copyFrom(replayS);
             verifyRemount(tmpS, keep);
             // the recovered volume takes a new file and a new directory, and stays free of damage
@@ -909,8 +935,10 @@ static void cutTest(void (*scn)(), u32 from, u32 to, u32 remountEvery) {
                 if (r2.damage() && r2.first[0]) { out("   first: "); out(r2.first); out("\n"); }
             }
             D.s = &replayS;
+            trackDirs = true;
         }
     }
+    trackDirs = false;
     D.s = &live;
     lap(gScnName);
 }
@@ -1010,6 +1038,28 @@ static void reportFlushes(const char *what) {
     }
 }
 
+// The game's partition refuses a folder move to another parent; the folder keeps its place and name, and a rename inside the parent and the move of a file work.
+static void scnFolderMoveRefused() {
+    int a = hOpen("\\a", FILE_CREATE, FILE_DIRECTORY_FILE); hClose(a);
+    int b = hOpen("\\b", FILE_CREATE, FILE_DIRECTORY_FILE); hClose(b);
+    int s = hOpen("\\a\\sub", FILE_CREATE, FILE_DIRECTORY_FILE); hClose(s);
+    int f = hOpen("\\a\\sub\\file", FILE_CREATE, FILE_NON_DIRECTORY_FILE); if (f >= 0) { hWrite(f, 0, 3000, 9); } hClose(f);
+    int h = hOpen("\\a\\sub", FILE_OPEN, FILE_DIRECTORY_FILE);
+    CHECK(h >= 0, "the folder opens");
+    NTSTATUS st = hRename(h, "\\b\\sub", false, "\\b");
+    CHECK(st == (NTSTATUS)0xC00000D4, "game partition: a folder move to another parent is refused (not the same device)");
+    st = hRename(h, "\\a\\renamed", false, nullptr);
+    CHECK(NT_SUCCESS(st), "game partition: a folder renamed inside its parent");
+    hClose(h);
+    f = hOpen("\\a\\renamed\\file", FILE_OPEN, FILE_NON_DIRECTORY_FILE);
+    CHECK(f >= 0, "the folder keeps its files");
+    if (f >= 0) { st = hRename(f, "\\b\\file", false, "\\b"); CHECK(NT_SUCCESS(st), "game partition: a file moves to another parent"); }
+    hClose(f);
+    const Rep &r = check(live);
+    CHECK(r.damage() == 0 && r.leaks == 0, "after the refused move: no damage, no leaks");
+    CHECK(r.files == 1 && r.dirs == 3, "after the refused move: the tree is what it should be");
+}
+
 // ---------------------------------------------------------------- the whole
 static u32 timeMs() { return GetTickCount(); }
 static void runConfig(const Cfg &c, bool lite) {
@@ -1029,6 +1079,7 @@ static void runConfig(const Cfg &c, bool lite) {
     gFlushMode = true;
     gScnName = "basic, flush mode";
     startRun(false); modelOn = true; scnBasic(); modelOn = false; verifyClean(); if (c.cs == cfgs[0].cs && !c.big) reportFlushes(c.name);
+    gScnName = "folder move refused"; startRun(false); modelOn = false; scnFolderMoveRefused();
     gScnName = "basic, power cut, flush mode"; cutTest(scnBasic, 0, 0xFFFFFFFF, c.big ? 4 : 11);
     gScnName = "basic, writes in any order until a flush"; reorderTest(scnBasic, true, lite ? 2 : 4);
     gScnName = "basic, I/O error, flush mode"; errTest(scnBasic, lite ? 6 : 1, 0, 0xFFFFFFFF);
@@ -1117,6 +1168,8 @@ extern "C" void Start() {
     outn("power cuts checked: ", T.cuts); outn("fresh mounts of a cut image: ", T.remounts);
     outn("I/O error runs: ", T.errRuns); outn("I/O error runs with damage: ", T.errDamage);
     outn("clean runs verified: ", cleanRuns);
+    outn("cut images where a folder lost its entry or became a file (cache partitions, which keep the folder move; must be above 0, the game partition refuses the move): ", T.cacheDirLoss);
+    CHECK(T.cacheDirLoss > 0, "the checker sees a folder lost by a power cut in the folder move of the cache partitions");
     outn("images with the drive's cache in any order (flush mode, and the one without flushes): ", reorderImages);
     outn("   of those with damage (all of them from the run without flushes): ", reorderDamage);
     outn("leaked clusters (counted, not damage), largest in one image: ", T.leakMax);

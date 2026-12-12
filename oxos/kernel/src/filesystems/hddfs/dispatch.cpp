@@ -774,6 +774,11 @@ static NTSTATUS HDDFSRename(HDDFS_VOLUME *v, HDDFS_FCB *f, PFILE_OBJECT target, 
     }
     if (f->Flags & FCB_DIRECTORY && !IsListEmpty(&f->ChildList))
         return STATUS_ACCESS_DENIED; // open children
+    // The game's partition (H720 #780, review F2): moving a folder to another parent takes several sector writes, and a power cut inside them leaves the folder
+    // as an empty file with its whole tree unreachable. Refused there (the folder keeps its place; renaming it inside its parent is one sector and stays); nothing
+    // in the game or the mod moves a folder. The cache partitions keep the move, as a cache is rebuilt.
+    if ((f->Flags & FCB_DIRECTORY) && dir != f->Parent && HDDFSIsGamePartition(v))
+        return (NTSTATUS)0xC00000D4; // STATUS_NOT_SAME_DEVICE
     HDDFS_ENTRY existing;
     HDDFS_FCB tmp = {}; // a stand-in for the entry a replace deletes (it has no FCB)
     ULONG index = ~0u; // set by HDDFSLookup only when the name exists
