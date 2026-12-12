@@ -84,7 +84,7 @@ XLF static void xl_cpy(void *d, const void *s, u32 n)
 }
 XLF static u32 xl_us(u32 us)                  /* us -> TSC cycles; the rate is capped so 2 s (XL_ACT_US) cannot pass 2^32 */
 {
-    u32 k = pf_tsc_us ? pf_tsc_us : 733u;
+    u32 k = pf_k();
     return us * (k > 2147u ? 2147u : k);
 }
 XLF static u32 xl_readable(u32 a, u32 len)

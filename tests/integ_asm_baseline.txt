@@ -102,8 +102,6 @@ label g_at_forced	1
 label g_bbscale_x	1
 label g_bbscale_y	1
 label g_boot_pp	1
-label g_cal_t0	1
-label g_cal_tsc0	1
 label g_cap_frames	1
 label g_cap_mask	1
 label g_cap_state	1
@@ -998,7 +996,7 @@ lines src/asm/20_menu.asm	58
 lines src/asm/30_res_modes.asm	704
 lines src/asm/31_present_pacing.asm	395
 lines src/asm/32_res_switch.asm	373
-lines src/asm/33_dyn_res.asm	404
+lines src/asm/33_dyn_res.asm	377
 lines src/asm/34_msaa_resolve.asm	142
 lines src/asm/35_hybrid_480w.asm	111
 lines src/asm/36_tex_filter.asm	102
