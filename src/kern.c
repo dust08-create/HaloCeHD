@@ -1,0 +1,59 @@
+/* kern.c - which kernel is running, and a readable stop (memory module; #included by occ.c before fb_pool.c). #770.
+ *
+ * The mod was written against the stock / Cerbios kernel. OXOS (an open kernel that reports the same version 1.0.4627.1) differs where the mod
+ * touches it: its contiguous-memory ceiling is two constants (the stock-kernel signature patch finds one), and a kernel stop is a screen, not a
+ * hang. OXOS is told apart by its export 445 (oxos_version_text), which no stock or Cerbios kernel has: kx_has bounds-checks the export table,
+ * so a table that ends before 445 answers 0.
+ *
+ * g_oxos is set once in kernel_init (10_core_hooks.asm calls kern_boot where it used to patch the limit). kern_boot itself skips the limit patch on
+ * OXOS, the asm skips install_cold_boot_handler (the HalReturnToFirmware trap) there, and fb_pool_init and the dev disk simulator read it. On stock
+ * and Cerbios kernels it is 0 and the code that runs is the old one (kern_boot is the ported patch_mem_limit_signature).
+ *
+ * kern_stop ends the boot with a readable screen: on OXOS export 414 (oxos_bug_check_status) sets the two status lines its bug-check screen comes up
+ * with (a documented use: set before the screen is up), then KeBugCheckEx (ordinal 96) draws it with our bug check code and four parameters and halts.
+ * Integer only (no SSE / MMX), boot time, so no occ_xsave. */
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+#pragma GCC optimize("Os")
+
+#define KERN_ORD_BUGCHECKEX  96u        /* KeBugCheckEx (stdcall, 5 arguments) */
+#define KERN_ORD_BUGSTATUS   414u       /* OXOS oxos_bug_check_status (cdecl: Line1, Line2): the bug-check screen's two status lines */
+#define KERN_ORD_OXOS        445u       /* OXOS oxos_version_text: present only on OXOS */
+
+u32 g_oxos;                             /* 1 = the running kernel is OXOS (set by kern_boot) */
+
+typedef u32 __attribute__((packed, aligned(1))) kern_u32u;   /* a dword at any byte (the constant sits at an odd offset in the machine code) */
+
+/* kernel_init (replaces the asm patch_mem_limit_signature, same place in the order): detect the kernel, then on stock / Cerbios widen the 64 MB limit.
+ * The stock MmAllocateContiguousMemoryEx holds the limit constant 0x3FDF once in its first 0x80 bytes; it becomes 0x7FCF so that contiguous allocations
+ * may come from the upper 64 MB of a 128 MB console. The kernel's code pages are read-only: interrupts off, CR0.WP clear around the one store, CR0 and
+ * EFLAGS back (the mod's other code patches). Not on OXOS: there the clamp is two constants (the first 0x3FDF at +0x32, the second at +0x3B of its
+ * MmAllocateContiguousMemoryEx), and widening only the first leaves the clamp for every request above 0x7FCF and drops it for those between: the
+ * ceiling has to change in OXOS itself (#771). */
+void kern_boot(void)
+{
+    u8 *fn, *p; u32 fl, cr0;
+    g_oxos = kx_has(KERN_ORD_OXOS);
+    if (g_oxos) return;
+    fn = (u8 *)kx_export(166u);                         /* MmAllocateContiguousMemoryEx */
+    for (p = fn; p < fn + 0x80; p++) {
+        if (*(kern_u32u *)p != 0x00003FDFu) continue;
+        __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
+        __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
+        *(volatile kern_u32u *)p = 0x00007FCFu;
+        __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+        return;
+    }
+}
+
+/* Stop with a readable screen. l1 (<= 24 chars: it is drawn large) and l2 (<= 45 chars) are the status lines of OXOS's bug-check screen; code and
+ * p1..p4 are the bug check's code and parameters (shown in hex). On a kernel without the status export the bug check alone is drawn (or nothing,
+ * as stock does). Never returns. */
+static void __attribute__((noreturn)) kern_stop(const char *l1, const char *l2, u32 code, u32 p1, u32 p2, u32 p3, u32 p4)
+{
+    if (g_oxos) ((void (__attribute__((cdecl)) *)(const char *, const char *))kx_export(KERN_ORD_BUGSTATUS))(l1, l2);
+    ((void (__attribute__((stdcall)) *)(u32, u32, u32, u32, u32))kx_export(KERN_ORD_BUGCHECKEX))(code, p1, p2, p3, p4);
+    for (;;) __asm__ volatile("cli; hlt");
+}
+
+#pragma GCC pop_options

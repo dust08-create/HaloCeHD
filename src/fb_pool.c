@@ -15,6 +15,7 @@
 
 #define FB_POOL_HUGE   0x2A80000u       /* 42.5 MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z */
 #define FB_POOL_HIGH   0x07FFAFFFu      /* below D3D's (patched) contiguous limit */
+#define FB_POOL_UPPER  0x04000000u      /* the upper 64 MB of a 128 MB console starts here (physical); OXOS must hand the pool out from there (#770) */
 #define FB_POOL_ALIGN  0x4000u          /* tile alignment */
 #define FB_POOL_PROT   0x404u           /* PAGE_READWRITE | PAGE_WRITECOMBINE (as D3D) */
 
@@ -30,10 +31,40 @@ u32 g_fbpool_last;                                /* start of the most recent bl
 
 /* Boot (kernel_init, before D3D and the game allocate): reserve one contiguous write-combined block that every frame buffer, depth and
  * resolve surface is carved from, so a mode switch never fails from fragmentation. 42.5 MiB = 1080I triple buffering; every mode fits. */
+/* #770, OXOS only: texture_cache_init (0x32E40) makes four fixed or low allocations right after kernel_init, and its result is used unchecked (a 0 in
+ * g_tag_cache_base crashed map_load at 0x35476 with bug check 0x1E, hardware 12-12). The same four calls are made here first and freed again; a
+ * refusal stops with a screen (bug check 0x72000002: P1 which, P2 size, P3 lowest, P4 highest). Sizes and ranges as XPhysicalAlloc builds them:
+ * an address gives lowest = it, highest = it + size - 1; "anywhere" (-1) gives 0 .. 0x03FFB000 (install_mem_handler_patch). */
+static void kern_probe_game_memory(void)
+{
+    static const u32 sz[4] = {0x345000u, 0x1600000u, 0x1600000u, 0x400000u};
+    static const u32 lo[4] = {0x61000u, 0x3A6000u, 0u, 0u};
+    static const u32 pr[4] = {4u, 4u, 0x404u, 4u};
+    u32 i, hi, v[4];
+    for (i = 0; i < 4u; i++) {
+        hi = i < 2u ? lo[i] + sz[i] - 1u : 0x03FFB000u;
+        v[i] = MEM_KALLOC(sz[i], lo[i], hi, 0, pr[i]);
+        if (!v[i]) {
+            u32 j = i;
+            while (j--) MEM_KFREE(v[j]);
+            kern_stop("GAME MEMORY NOT FREE", "A block the game allocates first is taken", 0x72000002u, i + 1u, sz[i], lo[i], hi);
+        }
+    }
+    for (i = 4u; i--;) MEM_KFREE(v[i]);
+}
+
 void fb_pool_init(void)
 {
     u32 size = FB_POOL_HUGE, base;
-    base = MEM_KALLOC(size, 0, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);
+    base = MEM_KALLOC(size, g_oxos ? FB_POOL_UPPER : 0, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);   /* OXOS: never in the low half the game's fixed blocks need */
+    if (g_oxos && (!base || base - 0x80000000u < FB_POOL_UPPER)) {
+        /* #770, OXOS only: the kernel's contiguous ceiling is 64 MB, so the pool is absent. Stop here with a screen (bug check 0x72000001: P1 size,
+         * P2 base or 0, P3 its physical address or 0). */
+        u32 pa = base ? base - 0x80000000u : 0;
+        if (base) MEM_KFREE(base);
+        kern_stop("GRAPHICS MEMORY MISSING", "No 42.5 MB block above 64 MB: OXOS limit", 0x72000001u, size, base, pa, 0);
+    }
+    if (g_oxos) kern_probe_game_memory();
     if (!base) return;
     g_fbpool_base = g_fbpool_bump = base;
     g_fbpool_end = base + size;
