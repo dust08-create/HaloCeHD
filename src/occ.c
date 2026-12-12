@@ -334,6 +334,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
 #include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */
+#include "sv.c"                         /* the saves folder in the game folder (#778; only a flavour with SAVES_FOLDER; it is called from fx_ini_load) */
 #include "ui_opts.c"                    /* the ui module: the MOD OPTIONS registry and settings (was 20_menu.asm data, #411) */
 #include "ui_inject.c"                  /* the ui module: the MOD OPTIONS tag injection at every map load (was 20_menu.asm code, #412) */
 #include "ui_menu.c"                    /* the ui module: the MOD OPTIONS menu events, the AA skip (was 20_menu.asm code, #413) */

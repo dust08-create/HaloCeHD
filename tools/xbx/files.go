@@ -135,6 +135,9 @@ func (s *Session) Df(deadline time.Time) (free, total uint64, err error) {
 
 // Rm deletes a file or an empty folder.
 func (s *Session) Rm(path string, dir bool, deadline time.Time) error {
+	if err := s.savesGuard(path); err != nil { // #778: the one place every delete goes through (rm, sweep, put caps, wipes)
+		return err
+	}
 	a0 := uint32(0)
 	if dir {
 		a0 = 1
@@ -541,6 +544,9 @@ func localFiles(local, remote string, isDir bool) ([]PutFile, error) {
 // Rename moves a console file over another name (the console renames over an existing target,
 // keeping the old one aside until the new one has the name).
 func (s *Session) Rename(from, to string, deadline time.Time) error {
+	if err := s.savesGuard(from, to); err != nil {
+		return err
+	}
 	_, err := s.X.RunJob(jobRename, 0, 0, []string{from, to}, s.Bulk, deadline)
 	return err
 }

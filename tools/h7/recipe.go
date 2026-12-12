@@ -105,6 +105,9 @@ type Image struct {
 	Org, HookVA                                           int64
 	HookOrig                                              []byte
 	InitFlagsOff, InitFlagsClear, TextVA, TextRaw, OccMax int64
+	SavesVA                                               int64  // #778: the stock call skipped when the flavour defines SavesDefine
+	SavesOrig, SavesNew                                   []byte
+	SavesDefine                                           string
 }
 
 // CFlags is cflags.tsv, in file order.
@@ -325,11 +328,25 @@ func (r *Recipe) loadImage(t *tsv) error {
 	for _, h := range strings.Split(m["hook_orig"], ",") {
 		im.HookOrig = append(im.HookOrig, byte(re.num("0x"+h, "hook_orig")))
 	}
+	if m["saves_va"] != "" { // #778; a recipe without the rows (an older merge base) has no saves patch
+		im.SavesVA, im.SavesDefine = re.num(m["saves_va"], "saves_va"), m["saves_define"]
+		for _, p := range []struct {
+			key string
+			dst *[]byte
+		}{{"saves_orig", &im.SavesOrig}, {"saves_new", &im.SavesNew}} {
+			for _, h := range strings.Split(m[p.key], ",") {
+				*p.dst = append(*p.dst, byte(re.num("0x"+h, p.key)))
+			}
+		}
+	}
 	if re.err != nil {
 		return re.err
 	}
 	if len(im.StockSHA) != 64 || len(im.HookOrig) != 5 {
 		return fmt.Errorf("image.tsv: stock_sha must be 64 hex digits and hook_orig five bytes")
+	}
+	if m["saves_va"] != "" && (len(im.SavesOrig) != 5 || len(im.SavesNew) != 5 || im.SavesDefine == "") {
+		return fmt.Errorf("image.tsv: saves_orig and saves_new must be five bytes each and saves_define a name")
 	}
 	return nil
 }

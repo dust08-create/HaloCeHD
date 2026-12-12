@@ -23,6 +23,8 @@ h720boot.flg, crash.log) in the root folder. A delete cannot be undone.
 Arguments:
   -d   PATH is an empty folder
   -r   PATH is a folder: delete everything below it (files, then folders, deepest first), then it
+  --delete-saves  allow a delete in the saves folder (saves/, the player's profiles and campaign saves). Without it xbx refuses
+                   any delete of saves or of anything inside it, here and in every cleanup (#778)
 
 Example:
   xbx --ticket 630 rm xlt/old.bin
@@ -36,6 +38,7 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			dir := fs.Bool("d", false, "PATH is an empty folder")
 			rec := fs.Bool("r", false, "delete a folder's contents too")
+			saves := fs.Bool("delete-saves", false, "allow a delete in the saves folder (the player's saves)")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
@@ -50,6 +53,9 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 					if err := checkRemoteName(n); err != nil {
 						return c.Refuse("bad-name", err.Error(), nil)
 					}
+					if isSavesPath(n) && !*saves {
+						return c.Refuse("saves-protected", errSavesProtected(n).Error(), nil)
+					}
 					names = append(names, n)
 				}
 				s, rc := c.Open(*bind)
@@ -57,6 +63,7 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 					return rc
 				}
 				defer s.Close()
+				s.AllowSaves = *saves
 				code := ExitOK
 				var b strings.Builder
 				var rows []map[string]any

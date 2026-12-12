@@ -12,6 +12,7 @@ culler = ["occ_sky_tiles", "occ_clear_tiles", "occ_sky_get", "occ_on_tick",
 geaa = []
 gpu = ["sync_screen_alias", "loading_tick", "loading_present", "gpu_vs_keep", "gpu_vs_fix"]
 memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770: kernel detect + the 64 MB limit patch, was patch_mem_limit_signature)
+  "kern_stop", # the readable boot stop (fb_pool.c; src/sv.c #778: the saves folder cannot be made); also reads g_oxos, which the caller sets with kx_has first
   "dv_pool_alloc","dv_contig_alloc", "dv_contig_free",
   "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
 ]

@@ -10,3 +10,5 @@ The file is frozen: the program that wrote it was deleted with the old gate (#75
 added or a recipe change is meant to change a row: edit the row, and say why on the ticket.
 
 The byte-identical proof that `h7 build` equals the old build for all five flavours was posted on #744 (S3).
+
+Hand edit #778: every dev row's `c_defines` and its compiler lines gained `SAVES_FOLDER` after `DEVBUILD` (the saves-in-the-game-folder switch, on for dev only; src/recipe/flavours.tsv). Release and playtest rows are unchanged.

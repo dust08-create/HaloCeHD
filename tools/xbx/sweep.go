@@ -59,6 +59,9 @@ func missingFolder(err error) bool {
 
 // RenameDir moves a folder on the console (the target's parents are made).
 func (s *Session) RenameDir(from, to string, deadline time.Time) error {
+	if err := s.savesGuard(from, to); err != nil {
+		return err
+	}
 	_, err := s.X.RunJob(jobRename, 1, 0, []string{from, to}, s.Bulk, deadline)
 	return err
 }

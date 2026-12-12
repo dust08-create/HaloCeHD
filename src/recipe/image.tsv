@@ -13,3 +13,11 @@ init_flags_clear	0x4
 text_va	0x11000
 text_raw	0x1000
 occ_max	0x24000
+# saves_va / saves_orig / saves_new: the one stock call the saves folder skips (#778, D-arch-252). XapiInitProcess (0x18B71) calls q_map_letter_to_directory (0x18AB7, stdcall 2 args)
+# at 0x18BFD, which maps T: and U: to E:\TDATA\<title ID> and E:\UDATA\<title ID> and makes both folders; it runs before the mod's first code (hook_va 0x15CB1), so only a file patch
+# can skip it. saves_new = add esp, 8 (the callee's ret 8 no longer pops the two pushed arguments) + xor eax, eax (the caller tests eax >= 0 next). Applied by the build only for a
+# flavour whose C defines hold SAVES_FOLDER (src/recipe/flavours.tsv); src/sv.c then makes the folders and both links in the game folder at boot.
+saves_va	0x18BFD
+saves_orig	e8,b5,fe,ff,ff
+saves_new	83,c4,08,31,c0
+saves_define	SAVES_FOLDER

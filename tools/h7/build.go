@@ -422,6 +422,9 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	}
 	rel := uint32(int32(r.Image.Org - (r.Image.HookVA + 5)))
 	x[hook+1], x[hook+2], x[hook+3], x[hook+4] = byte(rel), byte(rel>>8), byte(rel>>16), byte(rel>>24)
+	if err := sp.patchSaves(x); err != nil {
+		return nil, err
+	}
 	tp, err := os.MkdirTemp("", "h7-")
 	if err != nil {
 		return nil, err
@@ -759,3 +762,32 @@ func install(files [][]byte, finals []string) error {
 
 // caveRS is the size of the .cave section: the cave size rounded up to a page, which is what compile checks the bytes against.
 func (sp *spec) caveRS() int64 { return alignUp(sp.cave, 0x1000) }
+
+// savesOn says whether this build keeps the saves in the game folder (#778): its C defines hold the image.tsv saves_define (SAVES_FOLDER).
+// The switch is the define in src/recipe/flavours.tsv: on for dev; release and playtest stay off until the import of the old saves exists (S3, S4 of #772).
+func (sp *spec) savesOn() bool {
+	if sp.r.Image.SavesDefine == "" {
+		return false
+	}
+	for _, d := range sp.defines {
+		if d == sp.r.Image.SavesDefine {
+			return true
+		}
+	}
+	return false
+}
+
+// patchSaves skips the stock title-data mapping in the image x when the build keeps the saves in the game folder: the call at saves_va (XapiInitProcess,
+// before the mod's first code) becomes `add esp, 8; xor eax, eax`. It checks the stock bytes first; a build without the switch leaves the image alone.
+func (sp *spec) patchSaves(x []byte) error {
+	if !sp.savesOn() {
+		return nil
+	}
+	im := sp.r.Image
+	at := int(im.TextRaw + im.SavesVA - im.TextVA)
+	if at < 0 || at+len(im.SavesOrig) > len(x) || !bytes.Equal(x[at:at+len(im.SavesOrig)], im.SavesOrig) {
+		return fmt.Errorf("the stock bytes at 0x%x (the title-data mapping call) are not the expected CALL", im.SavesVA)
+	}
+	copy(x[at:], im.SavesNew)
+	return nil
+}
