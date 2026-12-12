@@ -12,6 +12,8 @@
 
 namespace xk::toasts {
 
+#if !H720_PROBE1
+
 // --- The overlay registers (spec/oxos_internal/36 §3.1), at 0xFD000000
 
 constexpr ULONG NV2A_BASE = 0xFD000000;
@@ -225,5 +227,19 @@ void RunToasts() {
     ShownAt = now;
     NoteToastEvent(Current, OXOS_TOAST_SHOWN);
 }
+
+#else
+
+// The probe kernel shows no toast: the only caller of RunToasts was the extensions' run loop, which the probe build does not have (D-arch-281), so the display
+// could never run. The queue and the exports stay, the callers get these stubs.
+void RunToasts() {
+}
+void HideToast() {
+}
+bool ShowNotice(const char *) {
+    return false;
+}
+
+#endif
 
 } // namespace xk::toasts
