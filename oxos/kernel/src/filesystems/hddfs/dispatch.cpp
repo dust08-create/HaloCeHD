@@ -227,20 +227,22 @@ static NTSTATUS HDDFSCommonCreate(HDDFS_VOLUME *v, PIRP Irp, ULONG_PTR *Informat
                     status = HDDFSInitDirectory(v, &first);
                 if (NT_SUCCESS(status))
                     status = HDDFSCreateDirent(v, parent, &element, attrs, first, &index);
-                if (!NT_SUCCESS(status) && first)
-                    HDDFSFreeChain(v, first, 1); // the new directory's one cluster
+                // The new directory's one cluster is given back only when the entry was refused before any write ("disk full": the directory is at its limit).
+                // After a failed write the entry may be on the disk all the same, and a cluster it names must stay allocated: a leak, not a chain into a free one.
+                if (status == (NTSTATUS)0xC000007F && first)
+                    HDDFSFreeChain(v, first, 1);
                 if (NT_SUCCESS(status)) {
                     HDDFS_ENTRY pe;
                     status = HDDFSReadEntry(v, parent, index, &pe);
                     if (NT_SUCCESS(status) && !(f = HDDFSCreateFcb(parent, &pe, index)))
                         status = STATUS_INSUFFICIENT_RESOURCES;
                     created = true;
-                    // Preallocate; the file size stays 0. Not on exFAT: an entry set cannot hold more clusters than its length, and a PC's check would free the
-                    // rest (spec 07 §3a); clusters come with the writes.
+                    // Preallocate; the file size stays 0 (the first write publishes it, after its data). Not on exFAT: an entry set cannot hold more clusters
+                    // than its length, and a PC's check would free the rest (spec 07 §3a); clusters come with the writes.
                     if (NT_SUCCESS(status) && Irp->Overlay.AllocationSize.LowPart && !isDir && !v->IsEXFAT) {
-                        status = HDDFSSetFileSize(v, f, Irp->Overlay.AllocationSize.LowPart);
-                        f->FileSize = 0;
-                        HDDFSFlushFcb(v, f);
+                        status = HDDFSSetFileSize(v, f, Irp->Overlay.AllocationSize.LowPart, true);
+                        if (NT_SUCCESS(status))
+                            status = HDDFSFlushFcb(v, f); // the entry owns the clusters, with size 0
                     }
                 }
             }
@@ -789,11 +791,21 @@ static NTSTATUS HDDFSRename(HDDFS_VOLUME *v, HDDFS_FCB *f, PFILE_OBJECT target, 
         memcpy(f->Name, element.Buffer, element.Length);
         return HDDFSFlushFcb(v, f);
     }
-    // Move: new entry in the target directory, then drop the old one (the clusters move with it).
-    status = HDDFSCreateDirent(v, dir, &element, f->Attributes, f->FirstCluster, &index);
+    // Move. FATX: an empty entry in the target directory first (a directory's as a file's), then the old entry goes, then the new one gets the clusters, the
+    // size and the attributes. At no point do two entries own one chain: a power cut leaves the file where it was (with an extra empty entry), or an empty
+    // file and clusters nobody owns (a leak, the data is gone). exFAT keeps its order: new entry set with the clusters, then the old one goes.
+    bool late = !v->IsEXFAT;
+    status = HDDFSCreateDirent(v, dir, &element, late ? (UCHAR)(f->Attributes & ~FILE_ATTRIBUTE_DIRECTORY) : f->Attributes, late ? 0 : f->FirstCluster, &index);
     if (!NT_SUCCESS(status))
         return status;
     status = HDDFSRemoveDirent(v, f);
+    if (!NT_SUCCESS(status) && late) { // the old entry stays: take the new one back
+        HDDFS_FCB tmp = {};
+        tmp.Parent = dir;
+        tmp.DirentIndex = index;
+        HDDFSRemoveDirent(v, &tmp);
+        return status;
+    }
     RemoveEntryList(&f->SiblingLink);
     HDDFS_FCB *oldParent = f->Parent;
     InsertTailList(&dir->ChildList, &f->SiblingLink);
@@ -863,11 +875,10 @@ static NTSTATUS NTAPI HDDFSFsdSetInformation(PDEVICE_OBJECT DeviceObject, PIRP I
         } else if (s->Parameters.SetFile.FileInformationClass == FileEndOfFileInformation || (ULONGLONG)size.QuadPart < HDDFSFileSize64(f)) {
             status = HDDFSSetFileSize(v, f, (ULONGLONG)size.QuadPart);
         } else if (v->IsEXFAT) { // allocation only: exFAT cannot hold clusters past the length (spec 07 §3a)
-        } else { // allocation only grows the chain (FATX: sizes below 4 GB, FileSizeHigh stays 0)
-            ULONG keep = f->FileSize;
-            status = HDDFSSetFileSize(v, f, (ULONGLONG)size.QuadPart);
-            f->FileSize = keep;
-            HDDFSFlushFcb(v, f);
+        } else { // allocation only grows the chain (FATX: sizes below 4 GB, FileSizeHigh stays 0); the size is the writes' to publish
+            status = HDDFSSetFileSize(v, f, (ULONGLONG)size.QuadPart, true);
+            if (NT_SUCCESS(status))
+                status = HDDFSFlushFcb(v, f);
         }
         break;
     }

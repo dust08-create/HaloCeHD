@@ -3,6 +3,22 @@
 
 namespace xk::filesystems {
 
+// A cluster of end markers: what a new directory cluster holds.
+static NTSTATUS FATXFillDirectoryCluster(HDDFS_VOLUME *v, ULONG Cluster) {
+    LONGLONG base = HDDFSClusterOffset(v, Cluster);
+    for (ULONG off = 0; off < v->BytesPerCluster; off += HDDFS_BLOCK_SIZE) {
+        PUCHAR data;
+        NTSTATUS status = HDDFSMapBlock(v, base + off, &data);
+        if (!NT_SUCCESS(status))
+            return status;
+        memset(data, FATX_DIRENT_NEVER_USED2, HDDFS_BLOCK_SIZE);
+        status = HDDFSWriteBlockRange(v, base + off, 0, HDDFS_BLOCK_SIZE);
+        if (!NT_SUCCESS(status))
+            return status;
+    }
+    return STATUS_SUCCESS;
+}
+
 // Map entry Index of a directory. With Extend, a directory that ends exactly there grows by one cluster (filled with end markers).
 static NTSTATUS FATXMapDirent(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG Index, FATX_DIRENT **Entry, LONGLONG *BlockOffset, bool Extend) {
     ULONG byte = Index * sizeof(FATX_DIRENT);
@@ -18,18 +34,19 @@ static NTSTATUS FATXMapDirent(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG Index, FATX
             return STATUS_END_OF_FILE;
         if (count * v->BytesPerCluster >= 4096 * sizeof(FATX_DIRENT))
             return (NTSTATUS)0xC000007F; // directories hold at most 4096 entries
-        status = HDDFSAllocateClusters(v, last, 1, &cluster);
+        // The new cluster is allocated and filled with end markers before the chain reaches it: a power cut in between leaves a cluster nobody owns, never a
+        // directory that continues into the old contents of a cluster.
+        status = HDDFSAllocateClusters(v, 0, 1, &cluster);
         if (!NT_SUCCESS(status))
             return status;
-        LONGLONG base = HDDFSClusterOffset(v, cluster);
-        for (ULONG off = 0; off < v->BytesPerCluster && NT_SUCCESS(status); off += HDDFS_BLOCK_SIZE) {
-            PUCHAR data;
-            status = HDDFSMapBlock(v, base + off, &data);
-            if (NT_SUCCESS(status)) {
-                memset(data, FATX_DIRENT_NEVER_USED2, HDDFS_BLOCK_SIZE);
-                status = HDDFSWriteBlockRange(v, base + off, 0, HDDFS_BLOCK_SIZE);
-            }
+        status = FATXFillDirectoryCluster(v, cluster);
+        if (!NT_SUCCESS(status)) {
+            HDDFSFreeChain(v, cluster, 1);
+            return status;
         }
+        status = HDDFSSetFatEntry(v, last, cluster);
+        if (!NT_SUCCESS(status)) // the link may have reached the disk: the cluster is not given back
+            return status;
     }
     if (!NT_SUCCESS(status))
         return status;
@@ -114,15 +131,8 @@ NTSTATUS FATXNextEntry(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG *Index, HDDFS_ENTR
 }
 NTSTATUS FATXInitDirectory(HDDFS_VOLUME *v, ULONG *First) {
     NTSTATUS status = HDDFSAllocateClusters(v, 0, 1, First);
-    LONGLONG base = NT_SUCCESS(status) ? HDDFSClusterOffset(v, *First) : 0;
-    for (ULONG off = 0; NT_SUCCESS(status) && off < v->BytesPerCluster; off += HDDFS_BLOCK_SIZE) {
-        PUCHAR data;
-        status = HDDFSMapBlock(v, base + off, &data);
-        if (NT_SUCCESS(status)) {
-            memset(data, FATX_DIRENT_NEVER_USED2, HDDFS_BLOCK_SIZE);
-            status = HDDFSWriteBlockRange(v, base + off, 0, HDDFS_BLOCK_SIZE);
-        }
-    }
+    if (NT_SUCCESS(status))
+        status = FATXFillDirectoryCluster(v, *First);
     if (!NT_SUCCESS(status) && *First) {
         HDDFSFreeChain(v, *First);
         *First = 0;

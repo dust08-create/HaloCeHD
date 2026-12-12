@@ -49,7 +49,7 @@ func main() {
 			"-Ikernel/src", "tests/unit/"+name+".cpp", "-o", exe, "-fuse-ld=lld", "-Wl,-entry:Start", "-Wl,-subsystem:console", lib)
 		run(root, exe)
 	}
-	if *only == "hddfs_crash_sim" { // not in the default run until the fixes pass it
+	if *only == "" || *only == "hddfs_crash_sim" {
 		crashSim(root, *llvm, *out)
 	}
 }

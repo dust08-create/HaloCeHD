@@ -884,7 +884,7 @@ static void cutTest(void (*scn)(), u32 from, u32 to, u32 remountEvery) {
             tmpS.copyFrom(replayS);
             verifyRemount(tmpS, keep);
             // the recovered volume takes a new file and a new directory, and stays free of damage
-            if (NT_SUCCESS(0)) {
+            {
                 int h = hOpen("\\after_cut", FILE_OPEN_IF, FILE_NON_DIRECTORY_FILE); if (h >= 0) { hWrite(h, 0, 300, 5); hEof(h, G.cs + 7); hClose(h); }
                 int d = hOpen("\\dir_after_cut", FILE_OPEN_IF, FILE_DIRECTORY_FILE); hClose(d);
                 const Rep &r2 = check(tmpS);
@@ -956,7 +956,6 @@ static void runConfig(const Cfg &c, bool lite) {
         startRun(false); modelOn = true; scnDirGrow(pres[pi], 6); modelOn = false;
         { const Rep &r = check(live); CHECK(r.damage() == 0, "directory growth: no damage"); CHECK(r.leaks == 0, "directory growth: no leaks"); CHECK(gV->Alloc->FreeClusters == r.freeCount, "directory growth: free count"); }
         gScnName = "directory growth, power cut";
-        struct Dg { static void run0() {} };
         static u32 sPre; sPre = pres[pi];
         cutTest([]() { scnDirGrow(sPre, 6); }, 0, 0xFFFFFFFF, c.big ? 0 : 5);
         gScnName = "directory growth, I/O error";

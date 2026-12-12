@@ -187,16 +187,24 @@ static bool HDDFSIsLast(ULONG e) {
     return e >= 0xFFFFFFF8;
 }
 
-// Allocate Count clusters chained together, linked to nothing yet. In a batch.
+static NTSTATUS HDDFSFreeInBatch(HDDFS_VOLUME *v, ULONG First, ULONG Limit);
+
+// Allocate Count clusters chained together, linked to nothing yet. In a batch. The free count is only a hint (an error can leave it too high), so the scan
+// looks at each cluster once: a scan that does not find Count free clusters ends with "disk full", takes back what it marked and corrects the count (it
+// went round the volume for ever before).
 static NTSTATUS HDDFSAllocateInBatch(HDDFS_VOLUME *v, ULONG Count, ULONG *First) {
     if (Count > v->Alloc->FreeClusters || (v->IsEXFAT && !EXFATMayAllocate(v, Count)))
         return (NTSTATUS)0xC000007F; // STATUS_DISK_FULL
-    ULONG prev = 0, c = v->Alloc->AllocationHint;
-    for (ULONG n = 0; n < Count;) {
+    ULONG prev = 0, c = v->Alloc->AllocationHint, n = 0, scanned = 0;
+    NTSTATUS status = STATUS_SUCCESS;
+    while (n < Count) {
+        if (scanned++ >= v->NumberOfClusters) {
+            status = (NTSTATUS)0xC000007F; // STATUS_DISK_FULL
+            break;
+        }
         if (!HDDFSIsValidCluster(v, c))
             c = v->FirstClusterNumber;
         ULONG e = 1;
-        NTSTATUS status = STATUS_SUCCESS;
         bool free;
         if (v->IsEXFAT) {
             free = EXFATClusterFree(v, c, &status);
@@ -205,7 +213,7 @@ static NTSTATUS HDDFSAllocateInBatch(HDDFS_VOLUME *v, ULONG Count, ULONG *First)
             free = e == HDDFS_CLUSTER_FREE;
         }
         if (!NT_SUCCESS(status))
-            return status;
+            break;
         if (free) { // exFAT: the allocation bitmap says which clusters are free; the FAT links them
             if (v->IsEXFAT)
                 status = EXFATMarkCluster(v, c, true);
@@ -214,7 +222,7 @@ static NTSTATUS HDDFSAllocateInBatch(HDDFS_VOLUME *v, ULONG Count, ULONG *First)
             if (NT_SUCCESS(status) && prev)
                 status = HDDFSSetFatEntry(v, prev, c);
             if (!NT_SUCCESS(status))
-                return status;
+                break;
             if (!prev)
                 *First = c;
             prev = c;
@@ -224,8 +232,15 @@ static NTSTATUS HDDFSAllocateInBatch(HDDFS_VOLUME *v, ULONG Count, ULONG *First)
         }
         c++;
     }
-    v->Alloc->AllocationHint = c;
-    return STATUS_SUCCESS;
+    if (NT_SUCCESS(status)) {
+        v->Alloc->AllocationHint = c;
+        return STATUS_SUCCESS;
+    }
+    if (n)
+        HDDFSFreeInBatch(v, *First, n); // the clusters of a request that fails are not kept
+    if (scanned > v->NumberOfClusters)
+        v->Alloc->FreeClusters = n; // every cluster was seen: the n found free are all there are
+    return status;
 }
 
 // Allocate Count clusters and link them after PreviousLast (0 = new chain). The link is written after the batch: the new clusters are on the disk before a
