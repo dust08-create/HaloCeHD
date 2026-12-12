@@ -690,6 +690,7 @@ void cbsp_selftest(u32 n)
     }
     cbsp_sse = save;
 }
+#include "gp.c"                         /* #768: heartbeat gap maxima (measure only); hooks the clock before prof.c chains on it */
 #include "prof.c"                       /* governor sampling profiler */
 #include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke; #258: the slow-disk simulation (dk_*) */
 #include "xl/xl.c"                      /* #626: the xl link, UDP 7721 (receive hook in XNet's ip_input, own transmit pool) */
@@ -712,7 +713,8 @@ void telem_net_tick(void)
     gown_frame();                                 /* CHECK mode frame scan / counters */
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
-    if (rl_req) rl_service();                     /* #764: quick relaunch / register snapshot request (rl.c; a relaunch does not return) */
+    if (gp_req) gp_service();                     /* #768: gp.c request (clear rows / unhook / hook) */
+    if (rl_req) rl_service();                    /* #764: quick relaunch / register snapshot request (rl.c; a relaunch does not return) */
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
     s291_frame();                                 /* #291: arm / disarm the 0x7E530 timing patches, close the frame's row */

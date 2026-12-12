@@ -52,17 +52,12 @@ __asm__(".text\n.globl prof_isr\nprof_isr:\n"
 struct prof_idtr { u16 lim; u32 base; } __attribute__((packed));
 static u32 prof_check(u32 old)                     /* the clock vector still the kernel's present 32-bit interrupt gate? 0 / prof_err */
 {
+    if (old == (u32)gp_isr) return (prof_gate & 0x9F00u) == 0x8E00u ? 0 : 3;   /* #768: gp.c hooked the clock first: chain behind it */
     if (old < 0x80010000u || old >= 0x80200000u) return 1;
     if ((prof_gate & 0x9F00u) != 0x8E00u) return 3;
     return 0;
 }
-static void prof_set(u8 *e, u32 h)                  /* the gate's handler offset, interrupts off */
-{
-    u32 fl;
-    __asm__ volatile ("pushfl\n\tpopl %0\n\tcli" : "=r"(fl) :: "memory");
-    *(u16 *)e = (u16)h; *(u16 *)(e + 6) = (u16)(h >> 16);
-    __asm__ volatile ("pushl %0\n\tpopfl" :: "r"(fl) : "memory", "cc");
-}
+#define prof_set gp_set                              /* the gate's handler offset, interrupts off (one copy, gp.c #768) */
 static void prof_service(void)
 {
     struct prof_idtr r; u8 *e; u32 old, u;

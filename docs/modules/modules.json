@@ -128,7 +128,8 @@
     "tools/h7/*"
   ],
   "recovery": [
-    "src/dev/rl.c"
+    "src/dev/rl.c",
+    "src/dev/gp.c"
   ],
   "profiling": [
     "src/pf.c",
