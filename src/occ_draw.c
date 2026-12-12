@@ -91,7 +91,6 @@ static const u8 *d_osk;
 u32 occ_pf = 1;                           /* bit 0: vertex prefetch (HW: within noise; depth-row prefetch and a cached
                                            * vertex position copy were tried in governor no gain - the cost is compute) */
 #define OCC_PFD 2
-u32 occ_bsp_cyc;                              /* governor study (cumulative TSC): all of occ_draw mode 0 (the raster inside it is pf_cyc[PQ_CULL_RAS]) */
 void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 {
     CV_SCOPE(mode == 0u || mode == 2u ? CV_BSP : CV_ENVD);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -147,7 +146,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
     if (mode == 0) {
         u32 dt = PF_CLOSE(CULL, t0);
         occ_st.rdraws++; occ_st.rtris += ntri;
-        occ_st.c_bsp += dt; occ_bsp_cyc += dt;
+        occ_st.c_bsp += dt;
     } else {
         occ_st.pdraws++; occ_st.ptris += ntri; occ_st.ptocc += hid;
         if (hid == ntri) occ_st.pdocc++;

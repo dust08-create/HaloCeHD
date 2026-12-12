@@ -79,7 +79,6 @@ void occ_restore_win(void)
  * Texel centre p belongs to the grown triangle when every edge E_i(p) >= -1.5 (|A_i| + |B_i|)
  * (half a texel to touch the texel's square + one texel of growth). Rows are solved as spans;
  * tiles whose hi-Z min is nearer are skipped. */
-u32 occ_tri_exact;
 static int tri_exact(const float *a, const float *b, const float *c, float qn, int bx0, int bx1, int by0, int by1)
 {
     float A[3], B[3], C[3], IA[3], area;
@@ -142,7 +141,6 @@ static int tri_exact(const float *a, const float *b, const float *c, float qn, i
         }
     }
     }
-    occ_tri_exact++;
     return 1;
 }
 
