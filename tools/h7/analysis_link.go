@@ -222,7 +222,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	}
 	wg.Wait()
 	if err := firstError(ctx, errs); err != nil {
-		return nil, err
+		return nil, toolHint(err)
 	}
 	lib := jn("libhal.a")
 	ar := []string{tc.prog("ar"), "rcs", lib}
@@ -361,7 +361,7 @@ var analysisSem = make(chan struct{}, max(2, runtime.NumCPU()))
 
 // ---- the cache and the shared run ----
 
-const analysisKeep = 8
+const analysisKeep = 24
 
 func analysisCacheDir() string {
 	c := openCache()
@@ -521,3 +521,16 @@ func analysisByName(rs []*analysisRes, name string) *analysisRes {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// toolHint adds the fix to an error that says a tool was not found (a checkout outside the project folder has no
+// toolchain/bin above it).
+func toolHint(err error) error {
+	if err == nil {
+		return nil
+	}
+	m := strings.ToLower(err.Error())
+	if strings.Contains(m, "executable file not found") || strings.Contains(m, "cannot find the file") || strings.Contains(m, "file does not exist") {
+		return fmt.Errorf("%w\nthe cross tools were not found: set H720_TOOLCHAIN=<project>/toolchain/bin (the folder holding i686-elf-gcc.exe)", err)
+	}
+	return err
+}

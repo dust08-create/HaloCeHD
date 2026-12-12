@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,11 +33,21 @@ import (
 // function nobody includes) has no edges here; a function pointer taken but not called is not a call here, as there;
 // calls inside a comment of an asm file are not counted here; `unowned` and `multi` rows are dropped (the `owners`
 // check lists every such file).
+//
+// The asm scanner reads `call|jmp|jcc [near|short|far] [dword] [name` and an FR_KCALL's target, and the invocation of a
+// `%macro` whose body calls `%k` or `OCC_%k` is an edge to its k-th argument, from the INVOKING file (HYB_CALL0, T0D_PT,
+// CV0_PT, CV0_CALL1 of 40_gpu_timing.asm). What the scanner stays blind to: a call through a register (`call eax`), a
+// function installed by address (PATCH_D32 and the like), a macro that builds the callee name by pasting, and a label the
+// scanner takes for data. Those edges exist in neither twin. The edges only the macro and near/short reading finds are a
+// one-time grandfathered set (#752, authorised by the PM: an old Rust blind spot, not new debt) in
+// tests/integ_own_asm_baseline.txt; it shrinks like the other baselines. dupbin and own name functions by their name, so two
+// same-named statics of separate translation units are one name (a limit, not a finding).
 
 const (
-	ownBaseline = "tests/integ_own_baseline.txt"
-	ownEntries  = "docs/modules/entries.toml"
-	ownModules  = "docs/modules/modules.json"
+	ownBaseline    = "tests/integ_own_baseline.txt"
+	ownAsmBaseline = "tests/integ_own_asm_baseline.txt"
+	ownEntries     = "docs/modules/entries.toml"
+	ownModules     = "docs/modules/modules.json"
 )
 
 func init() {
@@ -44,7 +55,7 @@ func init() {
 		ID:     "own",
 		Short:  "a call from one module into another goes through an entry point the owner declares (entries.toml), against a shrink-only baseline",
 		Rule:   "D-arch-18 check 1, #113, #752",
-		Inputs: []string{"src/**", ownBaseline, ownEntries, ownModules},
+		Inputs: []string{"src/**", ownBaseline, ownAsmBaseline, ownEntries, ownModules},
 		Budget: 60 * time.Second,
 		Run:    checkOwn,
 	})
@@ -216,8 +227,12 @@ func ownCFiles(ctx context.Context, t *fileTree, root, cc string) (all, fns map[
 // ---- the asm scanner ----
 
 var (
-	ownAsmCall  = regexp.MustCompile(`\b(?:call|jmp|j[a-z]{1,3})\s+(?:dword\s+)?\[?(\w+)`)
-	ownAsmKcall = regexp.MustCompile(`\bFR_KCALL\s+\w+,\s*([^,\n]+),\s*(\w+)`)
+	ownAsmCallOld = regexp.MustCompile(`\b(?:call|jmp|j[a-z]{1,3})\s+(?:dword\s+)?\[?(\w+)`)
+	ownAsmCall    = regexp.MustCompile(`\b(?:call|jmp|j[a-z]{1,3})\s+(?:(?:near|short|far)\s+)?(?:dword\s+)?\[?(\w+)`)
+	ownMacroHead  = regexp.MustCompile(`^\s*%macro\s+(\w+)`)
+	ownMacroArg   = regexp.MustCompile(`\b(?:call|jmp|j[a-z]{1,3})\s+(?:(?:near|short|far)\s+)?(?:dword\s+)?\[?(?:OCC_)?%(\d+)`)
+	ownMacroUse   = regexp.MustCompile(`^\s*(?:[A-Za-z_@$?][A-Za-z0-9_@$?#~]*:)?\s*([A-Za-z_]\w*)\s+(.*)$`)
+	ownAsmKcall   = regexp.MustCompile(`\bFR_KCALL\s+\w+,\s*([^,\n]+),\s*(\w+)`)
 )
 
 // ownAsmFile is what one asm source holds: its global labels and the callees of each.
@@ -226,12 +241,59 @@ type ownAsmFile struct {
 	calls  map[string]map[string]bool // label -> callee names
 }
 
-func scanOwnAsm(text string) ownAsmFile {
+// ownMacro is a %macro whose body calls an argument (args: the 1-based numbers) or a fixed name.
+type ownMacro struct {
+	args  map[int]bool
+	fixed map[string]bool
+}
+
+// collectOwnMacros adds the %macro definitions of one asm source to into.
+func collectOwnMacros(text string, into map[string]*ownMacro) {
+	var cur *ownMacro
+	for _, line := range strings.Split(text, "\n") {
+		code, _, _ := strings.Cut(line, ";")
+		if m := ownMacroHead.FindStringSubmatch(code); m != nil {
+			cur = &ownMacro{args: map[int]bool{}, fixed: map[string]bool{}}
+			into[m[1]] = cur
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(code), "%endmacro") {
+			cur = nil
+			continue
+		}
+		if cur == nil {
+			continue
+		}
+		for _, m := range ownMacroArg.FindAllStringSubmatch(code, -1) {
+			if k, err := strconv.Atoi(m[1]); err == nil {
+				cur.args[k] = true
+			}
+		}
+		for _, m := range ownAsmCall.FindAllStringSubmatch(code, -1) {
+			if m[1] != "OCC_" {
+				cur.fixed[m[1]] = true
+			}
+		}
+	}
+}
+
+// scanOwnAsm reads one asm source. legacy is the reading the Rust twin had (no near/short/far, no macro invocations).
+func scanOwnAsm(text string, macros map[string]*ownMacro, legacy bool) ownAsmFile {
 	f := ownAsmFile{calls: map[string]map[string]bool{}}
 	cur := ""
+	callRe := ownAsmCall
+	if legacy {
+		callRe = ownAsmCallOld
+	}
+	inMacro := false
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		code, _, _ := strings.Cut(line, ";")
+		if ownMacroHead.MatchString(code) {
+			inMacro = true
+		} else if strings.HasPrefix(strings.TrimSpace(code), "%endmacro") {
+			inMacro = false
+		}
 		if m := asmLabelRe.FindStringSubmatch(code); m != nil {
 			cur = m[1]
 			if !asmDataLabel(lines, i, code[len(m[0]):]) {
@@ -247,8 +309,24 @@ func scanOwnAsm(text string) ownAsmFile {
 			}
 			f.calls[cur][n] = true
 		}
-		for _, m := range ownAsmCall.FindAllStringSubmatch(code, -1) {
+		for _, m := range callRe.FindAllStringSubmatch(code, -1) {
 			add(m[1])
+		}
+		if !legacy && !inMacro {
+			if m := ownMacroUse.FindStringSubmatch(code); m != nil && macros[m[1]] != nil {
+				mac := macros[m[1]]
+				parts := strings.Split(m[2], ",")
+				for k := range mac.args {
+					if k >= 1 && k <= len(parts) {
+						if a := strings.TrimSpace(parts[k-1]); ownIdent.MatchString(a) {
+							add(a)
+						}
+					}
+				}
+				for n := range mac.fixed {
+					add(n)
+				}
+			}
 		}
 		for _, m := range ownAsmKcall.FindAllStringSubmatch(code, -1) {
 			add(m[2])
@@ -256,6 +334,8 @@ func scanOwnAsm(text string) ownAsmFile {
 	}
 	return f
 }
+
+var ownIdent = regexp.MustCompile(`^\w+$`)
 
 var ownAsmData = regexp.MustCompile(`(?i)^\s*(?:d[bwdqt]|res[bwdqt]|equ|times|incbin)\b`)
 
@@ -505,18 +585,41 @@ func checkOwn(ctx context.Context, e *Env) ([]Finding, error) {
 	if err := t.Prefetch(ctx, paths); err != nil {
 		return nil, err
 	}
-	asm := map[string]ownAsmFile{}
+	texts := map[string]string{}
+	macros := map[string]*ownMacro{}
 	for _, p := range paths {
 		txt, err := t.Text(ctx, p)
 		if err != nil {
 			return nil, err
 		}
-		asm[p] = scanOwnAsm(txt)
+		texts[p] = txt
+		collectOwnMacros(txt, macros)
 	}
-	cur, bad := ownFindings(buildOwnGraph(rs, cfiles, cfns, asm), mods, entries)
+	asmFull, asmOld := map[string]ownAsmFile{}, map[string]ownAsmFile{}
+	for p, txt := range texts {
+		asmFull[p] = scanOwnAsm(txt, macros, false)
+		asmOld[p] = scanOwnAsm(txt, nil, true)
+	}
+	full, bad := ownFindings(buildOwnGraph(rs, cfiles, cfns, asmFull), mods, entries)
 	if len(bad) > 0 {
 		return bad, nil
 	}
-	return runSetBaseline(ctx, e, t, "own", ownBaseline, cur,
-		"declare the callee in "+ownEntries+" under its module, or move the call behind an entry point")
+	old, _ := ownFindings(buildOwnGraph(rs, cfiles, cfns, asmOld), mods, entries)
+	// what only the macro and near/short reading finds is judged against its own, one-time baseline
+	extra := map[string]setFinding{}
+	for k, v := range full {
+		if _, ok := old[k]; !ok {
+			extra[k] = v
+		}
+	}
+	fix := "declare the callee in " + ownEntries + " under its module, or move the call behind an entry point"
+	a, err := runSetBaseline(ctx, e, t, "own", ownBaseline, old, fix)
+	if err != nil {
+		return nil, err
+	}
+	b, err := runSetBaseline(ctx, e, t, "own", ownAsmBaseline, extra, fix)
+	if err != nil {
+		return nil, err
+	}
+	return append(a, b...), nil
 }

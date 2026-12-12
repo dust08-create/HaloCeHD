@@ -13,7 +13,7 @@ import (
 // When the file does not exist at the merge base it is being created by this change and its lines are not measured
 // against a copy that is not there.
 
-func parseSetBaseline(text string) (map[string]string, error) {
+func parseAnBaseline(text string) (map[string]string, error) {
 	out := map[string]string{}
 	for i, line := range strings.Split(text, "\n") {
 		line = strings.TrimRight(line, " \t\r")
@@ -38,11 +38,11 @@ func parseSetBaseline(text string) (map[string]string, error) {
 // setFinding is one current finding: its key, why, and the file to show it at.
 type setFinding struct{ Why, File string }
 
-// judgeSetBaseline compares the current findings with the baseline text at head (headOK false: no file) and at the
+// judgeAnBaseline compares the current findings with the baseline text at head (headOK false: no file) and at the
 // merge base (mb nil: none).
-func judgeSetBaseline(rule, file string, cur map[string]setFinding, head string, mb *string, newFix string) []Finding {
+func judgeAnBaseline(rule, file string, cur map[string]setFinding, head string, mb *string, newFix string) []Finding {
 	mk := func(f, msg, fix string) Finding { return Finding{File: f, Rule: rule, Msg: msg, Fix: fix} }
-	base, err := parseSetBaseline(head)
+	base, err := parseAnBaseline(head)
 	if err != nil {
 		return []Finding{mk(file, err.Error(), "repair the baseline file")}
 	}
@@ -68,7 +68,7 @@ func judgeSetBaseline(rule, file string, cur map[string]setFinding, head string,
 		out = append(out, mk(file, "stale key "+k, "delete that line from "+file))
 	}
 	if mb != nil {
-		old, err := parseSetBaseline(*mb)
+		old, err := parseAnBaseline(*mb)
 		if err != nil {
 			return append(out, mk(file, "at the merge base: "+err.Error(), "repair the baseline file"))
 		}
@@ -103,5 +103,5 @@ func runSetBaseline(ctx context.Context, e *Env, t *fileTree, rule, file string,
 	if ok {
 		mb = &txt
 	}
-	return judgeSetBaseline(rule, file, cur, head, mb, newFix), nil
+	return judgeAnBaseline(rule, file, cur, head, mb, newFix), nil
 }

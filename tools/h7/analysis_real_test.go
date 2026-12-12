@@ -250,3 +250,24 @@ func checkByID(id string) *Check {
 	}
 	panic("no check " + id)
 }
+
+// TestRealAnalysisCompileErrorIsReported: a compile error in one flavour is the error reported, not "interrupted" (the
+// failing flavour cancels its siblings, whose cancellation must not mask it).
+func TestRealAnalysisCompileErrorIsReported(t *testing.T) {
+	root := realRoot(t)
+	t.Setenv("H7_CACHE", t.TempDir())
+	dir := filepath.Join(t.TempDir(), "clone")
+	if out, err := exec.Command("git", "clone", "-q", "--local", root, dir).CombinedOutput(); err != nil {
+		t.Fatalf("clone: %v\n%s", err, out)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "src", "shotfs.c"), os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString("\n#ifdef PLAYTEST\n#error boom_752\n#endif\n")
+	f.Close()
+	_, err = analysisLink(context.Background(), filepath.ToSlash(dir), true)
+	if err == nil || !strings.Contains(err.Error(), "boom_752") || strings.Contains(err.Error(), "interrupted") {
+		t.Fatalf("want the compile error, got: %v", err)
+	}
+}

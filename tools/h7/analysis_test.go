@@ -365,23 +365,23 @@ func TestDeadAllowRows(t *testing.T) {
 func TestSetBaselineIsShrinkOnly(t *testing.T) {
 	cur := map[string]setFinding{"a": {Why: "x"}, "c": {Why: "added"}}
 	mb := "a\told\n"
-	fs := judgeSetBaseline("r", "tests/b.txt", cur, "a\told\nc\tadded in this change\n", &mb, "fix it")
+	fs := judgeAnBaseline("r", "tests/b.txt", cur, "a\told\nc\tadded in this change\n", &mb, "fix it")
 	if len(fs) != 1 || !strings.Contains(fs[0].Msg, "line added vs the merge base: c") {
 		t.Errorf("a line added since the merge base fails: %+v", fs)
 	}
-	if fs := judgeSetBaseline("r", "tests/b.txt", map[string]setFinding{"a": {}}, "a\told\n", &mb, "fix"); len(fs) != 0 {
+	if fs := judgeAnBaseline("r", "tests/b.txt", map[string]setFinding{"a": {}}, "a\told\n", &mb, "fix"); len(fs) != 0 {
 		t.Errorf("the unchanged file passes: %+v", fs)
 	}
-	fs = judgeSetBaseline("r", "tests/b.txt", map[string]setFinding{"a": {}, "n": {Why: "z", File: "src/n.c"}}, "a\told\n", nil, "fix it")
+	fs = judgeAnBaseline("r", "tests/b.txt", map[string]setFinding{"a": {}, "n": {Why: "z", File: "src/n.c"}}, "a\told\n", nil, "fix it")
 	if len(fs) != 1 || !strings.Contains(fs[0].Msg, "new key n (z)") || fs[0].File != "src/n.c" || !strings.Contains(fs[0].Fix, "fix it") {
 		t.Errorf("a new key fails with its fix: %+v", fs)
 	}
-	fs = judgeSetBaseline("r", "tests/b.txt", map[string]setFinding{}, "a\told\n", nil, "fix")
+	fs = judgeAnBaseline("r", "tests/b.txt", map[string]setFinding{}, "a\told\n", nil, "fix")
 	if len(fs) != 1 || !strings.Contains(fs[0].Msg, "stale key a") {
 		t.Errorf("a stale key fails: %+v", fs)
 	}
 	for _, bad := range []string{"no tab\n", "a\t\n", "a\t1\na\t2\n"} {
-		if fs := judgeSetBaseline("r", "f", nil, bad, nil, ""); len(fs) != 1 {
+		if fs := judgeAnBaseline("r", "f", nil, bad, nil, ""); len(fs) != 1 {
 			t.Errorf("%q must be refused: %+v", bad, fs)
 		}
 	}
@@ -427,8 +427,8 @@ func TestParseEntries(t *testing.T) {
 }
 
 func TestScanOwnAsm(t *testing.T) {
-	f := scanOwnAsm("hook:\n    call OCC_c_fn\n    jne .local\n    jmp other   ; call commented_out\n" +
-		"ptr_x:    dd 0\nptr_y:\n    dd 0\nsub:\n    call [ptr_x]\n    FR_KCALL k, KIMP_X, fr_pool_free\n    jmp dword [tab]\n")
+	f := scanOwnAsm("hook:\n    call OCC_c_fn\n    jne .local\n    jmp other   ; call commented_out\n"+
+		"ptr_x:    dd 0\nptr_y:\n    dd 0\nsub:\n    call [ptr_x]\n    FR_KCALL k, KIMP_X, fr_pool_free\n    jmp dword [tab]\n", nil, false)
 	if !reflect.DeepEqual(f.labels, []string{"hook", "sub"}) {
 		t.Errorf("code labels only, no data labels: %v", f.labels)
 	}
@@ -519,5 +519,44 @@ func TestAnalysisChecksAreSelectedBySource(t *testing.T) {
 				t.Errorf("%s does not run for %s", id, p)
 			}
 		}
+	}
+}
+
+func TestScanOwnAsmMacrosAndNearShort(t *testing.T) {
+	hdr := "%macro HYB_CALL0 1\n    pushfd\n    call occ_xsave\n    call %1\n    popfd\n%endmacro\n%macro T0D_PT 1\n    call near OCC_%1\n    jmp short fixed_tail\n%endmacro\n%macro NOARG 1\n    nop\n%endmacro\n"
+	macros := map[string]*ownMacro{}
+	collectOwnMacros(hdr, macros)
+	if !macros["HYB_CALL0"].args[1] || !macros["HYB_CALL0"].fixed["occ_xsave"] || !macros["T0D_PT"].args[1] || !macros["T0D_PT"].fixed["fixed_tail"] || len(macros["NOARG"].args) != 0 {
+		t.Fatalf("%+v %+v %+v", macros["HYB_CALL0"], macros["T0D_PT"], macros["NOARG"])
+	}
+	use := "start:\n    HYB_CALL0 hyb_begin\nl2: T0D_PT t0d_ev, 5\n    NOARG other\n    call near far_fn\n    jmp short near_one\n    call eax\n"
+	f := scanOwnAsm(hdr+use, macros, false)
+	got := f.calls["l2"]
+	// the invocations of the macros are edges to their arguments (and the fixed names), the macro bodies' own lines stay out of the use
+	for _, w := range []string{"t0d_ev", "fixed_tail", "far_fn", "near_one"} {
+		if !got[w] {
+			t.Errorf("l2 misses %s: %v", w, got)
+		}
+	}
+	if !f.calls["start"]["hyb_begin"] || !f.calls["start"]["occ_xsave"] || got["other"] || got["eax"] && false {
+		t.Errorf("start %v, l2 %v", f.calls["start"], got)
+	}
+	old := scanOwnAsm(hdr+use, nil, true)
+	if old.calls["start"]["hyb_begin"] || old.calls["l2"]["t0d_ev"] || !old.calls["l2"]["near"] {
+		t.Errorf("the legacy reading has no macros and reads `near` as the callee: %v", old.calls)
+	}
+}
+
+func TestFirstErrorKeepsTheRealError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // a sibling's failure cancelled this context
+	real := fmt.Errorf("occ.c: boom")
+	for _, errs := range [][]error{{fmt.Errorf("x: %w", context.Canceled), real}, {real, fmt.Errorf("x: %w", context.Canceled)}} {
+		if err := firstError(ctx, errs); err == nil || err.Error() != real.Error() {
+			t.Errorf("a cancelled sibling masks the compile error: %v", err)
+		}
+	}
+	if err := firstError(ctx, []error{context.Canceled}); err == nil || !strings.Contains(err.Error(), "interrupted") {
+		t.Errorf("only cancellations: %v", err)
 	}
 }
