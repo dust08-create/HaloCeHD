@@ -226,7 +226,7 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
     // The start-up watchdog (diagnostics/boot_marks.cpp) gets the interrupted eip: in the IRQ stub's frame, past this function's frame and the registers the
     // stub saved.
     if (irq == 0)
-        diagnostics::BootMarkWatchdog(((PULONG)__builtin_frame_address(0) + 3)[9], KiPcr.Irql);
+        diagnostics::BootMarkWatchdog(((PULONG)__builtin_frame_address(0) + 3)[9], KiPcr.Irql, KiPcr.PrcbData.CurrentThread == &IdleThreadObject);
 #if XK_DEBUG_SERIAL
     // Sampler (serial builds): every 5 s, where the processor was interrupted, so a hang names its code.
     if (irq == 0 && KeTickCount % 5000 == 0) {

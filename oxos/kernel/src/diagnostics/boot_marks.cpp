@@ -57,18 +57,42 @@ ULONG LastBootStep() {
     return LastStep;
 }
 
+#if H720_PROBE1
+static ULONG SampleEip[2]; // the title-time samples before the newest (the newest is in the call), for the CMOS record
+// 27 low bits and bit 31 in 28 bits (kernel and title addresses are below 0x08000000 or 0x80000000 + that; the module range 0xB0000000 reads as 0x80000000).
+static ULONG Pack28(ULONG E) {
+    return (E & 0x07FFFFFF) | (E >> 31) << 27;
+}
+static ULONG Unpack28(ULONG V) {
+    return (V & 0x07FFFFFF) | (V >> 27 & 1) << 31;
+}
+#endif
+
 // Start-up watchdog (clock interrupt, all builds): no mark for 3 s while the marks are on means start-up is stuck. Each tick from then on leaves the
 // interrupted EIP and IRQL in CMOS ('W' 0x77, EIP 0x78-0x7B, IRQL 0x7C, seconds since the last mark 0x7D): a CPU that idles shows the idle loop, one that spins
 // shows where. No record at all means the clock interrupt stopped too.
-void BootMarkWatchdog(ULONG Eip, UCHAR Irql) {
+void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
     ULONG now = WatchdogTicks + 1;
     WatchdogTicks = now;
     if (!BootMarksOn) {
         if (TitleRunning && !(now & 0xFFF)) { // every 4.096 s while the 'T' record stands: how long this start has run, in those units (0xFF = 255 or more)
             if (hardware::chipset::ReadCmos(0x70) != 'T') // a last-words record has taken the bytes
                 TitleRunning = FALSE;
-            else
+            else {
+#if H720_PROBE1
+                // Where the processor was, the last three times (CMOS 0x73-0x7E, free while 'T' stands; 0x7F is the clock's century): newest EIP 0x78-0x7B,
+                // its IRQL (bits 0-6) and idle-thread flag (bit 7) 0x7C, the two before it as 28 bits each (Pack28) in 0x73-0x77 and 0x7D-0x7E. Before 0x72.
+                ULONGLONG old = (ULONGLONG)Pack28(SampleEip[0]) | (ULONGLONG)Pack28(SampleEip[1]) << 28;
+                SampleEip[1] = SampleEip[0];
+                SampleEip[0] = Eip;
+                for (int i = 0; i < 7; i++)
+                    hardware::chipset::WriteCmos((UCHAR)(i < 5 ? 0x73 + i : 0x78 + i), (UCHAR)(old >> (8 * i)));
+                for (int i = 0; i < 4; i++)
+                    hardware::chipset::WriteCmos((UCHAR)(0x78 + i), (UCHAR)(Eip >> (8 * i)));
+                hardware::chipset::WriteCmos(0x7C, (UCHAR)((Irql & 0x7F) | (Idle ? 0x80 : 0)));
+#endif
                 hardware::chipset::WriteCmos(0x72, now >> 12 > 255 ? 255 : (UCHAR)(now >> 12));
+            }
         }
         return;
     }
@@ -195,9 +219,25 @@ void TakePreviousBootMarks() {
     UCHAR last = hardware::chipset::ReadCmos(0x70);
     b.LastMarkSeen = (last == 'P' || last == 'T' || last == 'X' || last == 'Y' || last == 'B') ? last : 0;
     b.HungSeq = b.HungRun = 0;
+    memset(b.HungEip, 0, sizeof(b.HungEip));
+    b.HungIrql = b.HungIdle = b.HungSamples = 0;
     if (last == 'T') { // which title was running, and for how long
         b.HungSeq = hardware::chipset::ReadCmos(0x71);
         b.HungRun = hardware::chipset::ReadCmos(0x72);
+#if H720_PROBE1
+        if (b.HungRun) { // the first tick (4 s) writes the samples before it writes 0x72
+            ULONGLONG old = 0;
+            for (int i = 0; i < 7; i++)
+                old |= (ULONGLONG)hardware::chipset::ReadCmos((UCHAR)(i < 5 ? 0x73 + i : 0x78 + i)) << (8 * i);
+            b.HungEip[0] = Cmos32(0x78);
+            b.HungEip[1] = Unpack28((ULONG)old & 0x0FFFFFFF);
+            b.HungEip[2] = Unpack28((ULONG)(old >> 28));
+            UCHAR at = hardware::chipset::ReadCmos(0x7C);
+            b.HungIrql = at & 0x7F;
+            b.HungIdle = at >> 7;
+            b.HungSamples = b.HungRun > 3 ? 3 : b.HungRun;
+        }
+#endif
     }
     if (last == 'P' || last == 'X' || last == 'Y' || last == 'B')
         TakeHangRecord(last);

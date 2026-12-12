@@ -12,7 +12,7 @@ namespace xk::diagnostics {
 void BootMark(const char *Format);
 void BootMarkCallback(const char *Routine); // a shutdown callback's address: counts while the shutdown accepts only step marks
 ULONG LastBootStep();                       // the last named step + 1 (0 = none)
-void BootMarkWatchdog(ULONG Eip, UCHAR Irql); // each clock interrupt: the interrupted EIP and IRQL
+void BootMarkWatchdog(ULONG Eip, UCHAR Irql, bool Idle); // each clock interrupt: the interrupted EIP and IRQL, and whether the idle thread was running
 void BootMarksDone();                         // the title is starting: the marks stop ('T')
 // At kernel entry, before the first mark: the previous boot's mark and watchdog records are kept for the report, and the marks turned on unless a last-words
 // record still waits to be reported.
@@ -56,8 +56,13 @@ struct H720_HANG_BLOCK {
     ULONG FreeGuardHits; // 0x38 times MmFreeContiguousMemory stopped at a page that is no allocation's (a page table, GPU instance page or kernel page)
     ULONG FreeGuardInfo; // 0x3C the first such hit: pfn of the call's first page (bits 0-15), the pfn stopped at (bits 16-31); 0 = none
     H720_HANG_RECORD Rec[2]; // 0x40, 0x60
+    ULONG HungEip[3];    // 0x80 EIPs the clock tick sampled in the last start while its title ran (CMOS 0x73-0x7E), newest first; [1] and [2] keep only the low 27 bits and bit 31 (0xB0000000 reads as 0x80000000); only HungSamples of them are valid
+    UCHAR HungIrql;      // 0x8C IRQL at the newest sample
+    UCHAR HungIdle;      // 0x8D 1 = the newest sample interrupted the idle thread (everything waits)
+    UCHAR HungSamples;   // 0x8E how many of HungEip are valid (0 to 3; 0 unless CMOS 0x70 was 'T' and that start ran at least 4 s)
+    UCHAR HungPad;       // 0x8F
 };
-static_assert(sizeof(H720_HANG_BLOCK) == 0x80);
+static_assert(sizeof(H720_HANG_BLOCK) == 0x90);
 extern H720_HANG_BLOCK H720Hang; // XK_PERSIST; zero at a cold start (except what TakePreviousBootMarks copies from CMOS)
 
 // Named start-up steps: a step's mark is the address H720StepMarks + step, so a hang names the step by that address (see the map for H720StepMarks).
