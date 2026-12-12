@@ -137,7 +137,7 @@ static void DiskCompleteIrp(PIRP Irp, NTSTATUS Status) {
     StartNextIdePacket();
 }
 
-static void H720ApplyLookAhead();
+static bool H720ApplyLookAhead();
 
 // Program the next chunk of the current IRP (DISPATCH_LEVEL).
 static void DiskStartTransfer(PIRP Irp) {
@@ -151,8 +151,12 @@ static void DiskStartTransfer(PIRP Irp) {
     PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
     KIRQL old = KfRaiseIrql(ch->InterruptIrql);
     // A disk not ready within 100 ms has timed out, as in the reference (spec/stock/29 §2, §4): the channel is reset and the chunk tried again, up to the
-    // retry limit.
-    if (!WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRDY, IDE_STATUS_DRDY, 100000)) {
+    // retry limit. H720 probe 1c: that includes the drive after the look-ahead command (a SET FEATURES that leaves it busy): nothing is programmed until it
+    // is ready again.
+    bool ready = WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRDY, IDE_STATUS_DRDY, 100000);
+    if (ready && H720ApplyLookAhead())
+        ready = WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRDY, IDE_STATUS_DRDY, 100000);
+    if (!ready) {
         KfLowerIrql(old);
         if (ch->IoRetries++ < ch->MaximumIoRetries) {
             ResetIdeChannel();
@@ -162,7 +166,6 @@ static void DiskStartTransfer(PIRP Irp) {
         }
         return;
     }
-    H720ApplyLookAhead(); // the switch at H720Stats+9 changed: SET FEATURES now, the channel is idle and nothing is programmed yet
     if (!ProgramIdeDma(s->Parameters.Read.CacheBuffer, chunk)) {
         KfLowerIrql(old);
         DiskCompleteIrp(Irp, STATUS_IO_DEVICE_ERROR);
@@ -528,20 +531,23 @@ static bool DiskCommand(UCHAR command, UCHAR features, UCHAR count) {
 // report look-ahead is never sent the command.
 static UCHAR H720LookAheadAsked = 0xFF;
 
-static void H720ApplyLookAhead() {
+// True when a command was sent: the caller then waits for the drive to be ready again before it programs anything. The state says whether the command
+// finished without an error (+0x80: it did not).
+static bool H720ApplyLookAhead() {
     H720_DISK_STATS &st = H720Stats;
     UCHAR want = st.LookAheadOn != 0, state = st.LookAheadState & 0x7F;
     if (want == H720LookAheadAsked || !st.IdentifyValid || state < 2)
-        return;
+        return false;
     H720LookAheadAsked = want;
     bool on = state == 3 || state == 4;
     if (on == (want != 0))
-        return;
+        return false;
     outb(IDE_CONTROL, 2); // nIEN
     bool ok = DiskCommand(0xEF, want ? 0xAA : 0x55, 0);
     inb(IDE_STATUS);
     outb(IDE_CONTROL, 0);
     st.LookAheadState = (want ? 4 : 5) | (ok ? 0 : 0x80);
+    return true;
 }
 
 // The string's length: its buffer without the trailing spaces IDENTIFY pads it with.
