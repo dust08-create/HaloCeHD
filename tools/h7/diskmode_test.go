@@ -203,7 +203,7 @@ func TestDiskSample(t *testing.T) {
 		{"first place: 16 MB, past the FAT", "place k=0", "16777216"},
 		{"places are 64 MB apart", "place k=1", "83886080"},
 		{"last place of eight: under 470 MB, so inside a 750 MB partition", "place k=7", "486539264"},
-		{"one place: it must hold data", "need np=1", "1"},
+		{"one place (the quick liveness read): no data needed", "need np=1", "0"},
 		{"eight places: one with data is enough, the counters see a link error on any data", "need np=8", "1"},
 		{"no place: nothing proven", "need np=0", "0"},
 		{"counter block: magic and size right", "blk magic=0x31423748 size=0x164", "1"},
@@ -234,7 +234,7 @@ func TestDiskCounters(t *testing.T) {
 		{"nearly empty disk: one place of eight holds data: enough", "run mode=2 from=0 to=3 data=1", "0 5 1 2 16"},
 		{"empty disk: no place holds data: not raised", "run mode=2 from=0 to=3 data=0", "1 2 0 1 8"},
 		{"menu: empty disk: not raised, said unavailable", "menu choice=3 saved=0 try=0 data=0 " + full, "0 0 1 0 2 0 1"},
-		{"start: empty disk, the liveness place holds no data: UDMA 2, saved, said", "start saved=3 try=0 data=0 " + full, "0 0 3 1 2 2 1"},
+		{"start: place 0 empty, quick, passes: the mode is applied, no ini write", "start saved=3 try=0 data=0 " + full, "3 0 0 0 5 1 1"},
 	})
 }
 
@@ -284,7 +284,7 @@ func TestDiskRun(t *testing.T) {
 		{"quick does not compare: bytes that differ are not looked at", "run mode=2 from=0 to=3 quick=1 corrupt=5", "0 5 1 1 1"},
 		{"quick: the read fails at the new mode: fell back", "run mode=2 from=0 to=3 quick=1 readfail=5", "2 2 2 1 1"},
 		{"quick: the kernel's error count rises: fell back", "run mode=2 from=0 to=3 quick=1 errmode=5", "2 2 2 1 1"},
-		{"quick: the place holds no data: fell back (the baseline cannot be missing here, the drive was never raised)", "run mode=2 from=0 to=3 quick=1 zero=1", "2 2 2 1 1"},
+		{"quick: place 0 empty, quick, passes (liveness, IDENTIFY and the counters decide)", "run mode=2 from=0 to=3 quick=1 zero=1", "0 5 1 1 1"},
 		{"quick: the drive refuses the mode", "run mode=2 from=0 to=3 quick=1 setfail=8", "2 2 2 0 0"},
 	})
 }

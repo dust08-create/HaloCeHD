@@ -29,7 +29,7 @@ enum { UD_R_OK = 0, UD_R_NOTEST = 1, UD_R_FELL = 2 };
 #define UD_PLACE_BYTES 0x20000u
 #define UD_QUICK       1u               /* the places of the liveness read of a proven mode at start: 128 KB */
 UD_INL u32 ud_place(u32 k) { return 0x1000000u + k * 0x4000000u; }
-UD_INL u32 ud_need(u32 np) { return np ? 1u : 0u; }
+UD_INL u32 ud_need(u32 np) { return np > 1u; }               /* the one-place liveness read needs no data (IDENTIFY and the counters decide) */
 
 /* the kernel's counter block (our kernel's data export 446, H720Stats): u32 magic "H7B1" at +0, u32 size at +4, u32 CmdRetries at +0x34, u8 IcrcCount at +0x163 */
 #define UD_STATS_MAGIC 0x31423748u
