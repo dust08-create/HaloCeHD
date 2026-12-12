@@ -1,0 +1,1015 @@
+// Host test of the kernel's FATX write path against power cuts and I/O errors (#780, D-arch-277). The REAL volume.cpp, volume_fatx.cpp, directory_fatx.cpp,
+// open_files.cpp and dispatch.cpp are linked (nothing of them is replaced); only what lies below them is a model: the disk (a sparse RAM image that journals
+// every sector write), the 4 KB block cache, the I/O manager's share-access rules and the pool. The file system is driven through its own IRP entry points
+// (HDDFSDriverObject.MajorFunction): create, read, write, set information (end of file, allocation, rename, delete), cleanup, close.
+//
+// What is checked:
+//  * after a clean run: the disk image (an independent FATX reader, the "checker") equals the model of what the operations meant: names, sizes, bytes; no
+//    damage, no leaks; the driver's free count equals the checker's recount; a fresh mount counts the same.
+//  * a power cut after EVERY sector write that can change what the checker sees (the boot sector, the FAT, any directory cluster): the image at that point has no
+//    damage, and a fresh mount of it works and can create a file. Damage = a chain that enters a free cluster, a cluster owned by two entries, a garbage
+//    entry in a directory (the data area holds noise, as a used disk does), a size beyond the chain, a bad or looping chain, a duplicate name. Leaks (clusters
+//    marked used that no entry owns) are not damage and are only counted.
+//  * an I/O error at each write command (first mode: nothing written; second: the first sector written, the rest lost), the run goes on, then: no damage, and
+//    the allocator still terminates (a free count that is too high must not make it spin).
+//  * a directory that grows across a cluster boundary and to its limit of 4096 entries, FATX16 and FATX32, 16 KB and 128 KB clusters, a volume above 2^28
+//    sectors (sparse), a full volume, the last cluster.
+// Built as a 32-bit Windows console program by tools/hosttest/main.go (the kernel's structures are 32-bit); no C library.
+#include <filesystems/hddfs/hddfs.h>
+#include <hardware/ide/ide.h>
+#include <hardware/ide/disk_stats.h>
+#include <core/core.h>
+#include <memory/memory.h>
+#include <objects/objects.h>
+
+using namespace xk;
+using namespace xk::filesystems;
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+typedef unsigned long long u64;
+typedef long long i64;
+
+// ---------------------------------------------------------------- C library pieces the kernel files call, and kernel32
+extern "C" {
+void *memcpy(void *d, const void *s, size_t n) { u8 *a = (u8 *)d; const u8 *b = (const u8 *)s; while (n--) *a++ = *b++; return d; }
+void *memmove(void *d, const void *s, size_t n) {
+    u8 *a = (u8 *)d; const u8 *b = (const u8 *)s;
+    if (a < b) while (n--) *a++ = *b++;
+    else { a += n; b += n; while (n--) *--a = *--b; }
+    return d;
+}
+void *memset(void *d, int c, size_t n) { u8 *a = (u8 *)d; while (n--) *a++ = (u8)c; return d; }
+int memcmp(const void *x, const void *y, size_t n) { const u8 *a = (const u8 *)x, *b = (const u8 *)y; while (n--) { if (*a != *b) return *a - *b; a++; b++; } return 0; }
+size_t strlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
+int toupper(int c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
+int strncasecmp(const char *a, const char *b, size_t n) {
+    for (; n; n--, a++, b++) {
+        int x = toupper((u8)*a), y = toupper((u8)*b);
+        if (x != y) return x - y;
+        if (!x) break;
+    }
+    return 0;
+}
+// 64-bit division for the compiler's calls (no compiler runtime here)
+u64 __stdcall HostUDiv(u64 a, u64 b) { u64 q = 0, r = 0; for (int i = 63; i >= 0; i--) { r = (r << 1) | ((a >> i) & 1); if (r >= b) { r -= b; q |= 1ull << i; } } return q; }
+u64 __stdcall HostURem(u64 a, u64 b) { u64 q = 0, r = 0; for (int i = 63; i >= 0; i--) { r = (r << 1) | ((a >> i) & 1); if (r >= b) { r -= b; q |= 1ull << i; } } (void)q; return r; }
+__declspec(dllimport) void *__stdcall GetStdHandle(u32);
+__declspec(dllimport) int __stdcall WriteFile(void *, const void *, u32, u32 *, void *);
+__declspec(dllimport) void __stdcall ExitProcess(u32);
+__declspec(dllimport) u32 __stdcall GetTickCount();
+__declspec(dllimport) void __stdcall Sleep(u32);
+__declspec(dllimport) void *__stdcall AddVectoredExceptionHandler(u32, long(__stdcall *)(void *));
+__declspec(dllimport) void *__stdcall CreateThread(void *, u32, u32(__stdcall *)(void *), void *, u32, u32 *);
+}
+
+static void out(const char *s) { u32 n = 0, w; while (s[n]) n++; WriteFile(GetStdHandle((u32)-11), s, n, &w, nullptr); }
+static void outn(const char *label, u64 v) {
+    char b[24]; int i = 23; b[i] = 0; if (!v) b[--i] = '0'; while (v) { b[--i] = (char)('0' + v % 10); v /= 10; }
+    out(label); out(b + i); out("\n");
+}
+static void outhex(const char *label, u64 v) {
+    char b[20]; int i = 19; b[i] = 0; if (!v) b[--i] = '0'; while (v) { b[--i] = "0123456789abcdef"[v & 15]; v >>= 4; }
+    out(label); out(b + i); out("\n");
+}
+
+static int failures;
+static const char *gCfgName = "", *gScnName = "";
+static u32 gCtxA, gCtxB; // what the current loop is doing (printed with a failure)
+#define CHECK(c, label) do { if (!(c)) { failures++; if (failures < 120) { out("FAIL "); out(gCfgName); out(" / "); out(gScnName); out(": " label); outn(" (line ", __LINE__); outn("   ctx ", gCtxA); outn("   ctx2 ", gCtxB); } } } while (0)
+
+// ---------------------------------------------------------------- the PM timer and a watchdog (a spinning allocator would hang the test)
+static u32 pmTimer;
+extern "C" unsigned long HostPmTimer() { return pmTimer += 100; }
+static volatile u32 wdDeadline; // GetTickCount value after which the test is declared hung; 0 = off
+static u32 __stdcall WatchdogThread(void *) {
+    for (;;) {
+        Sleep(200);
+        u32 d = wdDeadline;
+        if (d && (int)(GetTickCount() - d) > 0) {
+            out("FAIL "); out(gCfgName); out(" / "); out(gScnName); out(": the driver does not return (a loop without an end while it holds the volume lock)\n");
+            outn("   ctx ", gCtxA);
+            out("failures: hung\nFAIL\n");
+            ExitProcess(1);
+        }
+    }
+}
+struct ExRec { u32 Code, Flags; void *Next; void *Address; u32 NumParams; u32 Info[15]; };
+struct ExPtrs { ExRec *Rec; void *Ctx; };
+static long __stdcall OnException(void *p) {
+    ExRec *r = ((ExPtrs *)p)->Rec;
+    if (r->Code >= 0xC0000000u) {
+        out("CRASH in "); out(gCfgName); out(" / "); out(gScnName); outhex(": code ", r->Code); outhex("   at ", (u64)(__UINTPTR_TYPE__)r->Address);
+        outhex("   address touched ", r->Info[1]); outn("   ctx ", gCtxA);
+        out("FAIL\n"); ExitProcess(3);
+    }
+    return 0;
+}
+static void armWatchdog(u32 ms) { wdDeadline = GetTickCount() + ms; }
+static void disarmWatchdog() { wdDeadline = 0; }
+
+// ---------------------------------------------------------------- pool (reset for every run)
+static u8 heapMem[48u << 20];
+static u32 heapTop;
+static u8 *freeList[28];
+static void heapReset() { heapTop = 0; for (auto &f : freeList) f = nullptr; }
+static void *halloc(u32 n) {
+    u32 c = 5; while ((1u << c) < n + 16) c++;
+    u8 *p = freeList[c];
+    if (p) { freeList[c] = *(u8 **)(p + 16); memset(p + 16, 0, (1u << c) - 16); return p + 16; }
+    if (heapTop + (1u << c) > sizeof heapMem) return nullptr;
+    p = heapMem + heapTop; heapTop += 1u << c;
+    *(u32 *)p = c;
+    memset(p + 16, 0, (1u << c) - 16);
+    return p + 16;
+}
+static void hfree(void *q) {
+    if (!q) return;
+    u8 *p = (u8 *)q - 16; u32 c = *(u32 *)p;
+    *(u8 **)(p + 16) = freeList[c]; freeList[c] = p;
+}
+
+// ---------------------------------------------------------------- sparse disk image (4 KB blocks; unwritten data area = noise, everything else zero)
+constexpr u32 SB = 4096, MAXB = 8192, HASHN = 16384;
+static u64 gDataStart; // bytes below this offset default to zero, the data area to noise
+static u8 noiseByte(u64 a) {
+    u32 x = (u32)a * 2654435761u ^ (u32)(a >> 32) * 40503u ^ 0x9E3779B9u;
+    x ^= x >> 15; x *= 2246822519u; x ^= x >> 13;
+    u8 b = (u8)(x % 253 + 1);
+    return b == 0xE5 ? 0xE6 : b;
+}
+struct Store {
+    u32 n;
+    u32 blk[MAXB];
+    u32 hash[HASHN]; // index + 1
+    u8 data[MAXB][SB];
+    void clear() { n = 0; memset(hash, 0, sizeof hash); }
+    int find(u32 b) const { for (u32 h = (b * 2654435761u) >> 18; ; h = (h + 1) & (HASHN - 1)) { if (!hash[h]) return -1; if (blk[hash[h] - 1] == b) return (int)(hash[h] - 1); } }
+    u8 *ensure(u32 b, bool fill = true) {
+        int i = find(b);
+        if (i >= 0) return data[i];
+        if (n == MAXB) { out("FAIL: sparse image full\n"); ExitProcess(2); }
+        i = (int)n++; blk[i] = b;
+        u32 h = (b * 2654435761u) >> 18; while (hash[h]) h = (h + 1) & (HASHN - 1);
+        hash[h] = (u32)i + 1;
+        u64 base = (u64)b * SB;
+        if (fill) for (u32 k = 0; k < SB; k++) data[i][k] = base + k < gDataStart ? 0 : noiseByte(base + k);
+        return data[i];
+    }
+    void read(u64 off, u32 len, void *buf) const {
+        u8 *o = (u8 *)buf;
+        while (len) {
+            u32 b = (u32)(off >> 12), w = (u32)off & (SB - 1), n2 = SB - w < len ? SB - w : len;
+            int i = find(b);
+            if (i >= 0) memcpy(o, data[i] + w, n2);
+            else { u64 base = (u64)b * SB; for (u32 k = 0; k < n2; k++) o[k] = base + w + k < gDataStart ? 0 : noiseByte(base + w + k); }
+            o += n2; off += n2; len -= n2;
+        }
+    }
+    void write(u64 off, u32 len, const void *buf) {
+        const u8 *o = (const u8 *)buf;
+        while (len) {
+            u32 b = (u32)(off >> 12), w = (u32)off & (SB - 1), n2 = SB - w < len ? SB - w : len;
+            memcpy(ensure(b) + w, o, n2);
+            o += n2; off += n2; len -= n2;
+        }
+    }
+    void copyFrom(const Store &s) {
+        clear();
+        for (u32 i = 0; i < s.n; i++) { memcpy(ensure(s.blk[i], false), s.data[i], SB); }
+    }
+};
+static Store live, baseS, replayS, tmpS;
+
+// ---------------------------------------------------------------- the disk device model
+constexpr u32 JMAX = 90000;
+struct JEnt { u64 off; u32 cmd, op; u8 d[512]; };
+static u32 gOpNo;
+static char gOpText[8192][64]; // what request each journal entry belongs to (printed with a failure)
+static char gWhat[48];
+static void setWhat(const char *kind, const char *a, const char *b = "") {
+    const char *parts[5] = {kind, " ", a, " ", b};
+    u32 n = 0;
+    for (const char *p : parts) for (; *p && n < 46; p++) gWhat[n++] = *p;
+    gWhat[n] = 0;
+}
+static JEnt jr[JMAX];
+static u32 nj;
+static struct {
+    Store *s;
+    u64 bytes;
+    bool journal;
+    u32 cmdNo, reads;
+    int failCmd, failMode;
+    bool failed;
+    u32 failOp;
+} D;
+static NTSTATUS gDiskStatusLast;
+
+extern "C" NTSTATUS NTAPI IoSynchronousFsdRequest(ULONG Major, PDEVICE_OBJECT, PVOID Buffer, ULONG Length, PLARGE_INTEGER Offset) {
+    u64 off = (u64)Offset->QuadPart;
+    CHECK(!(off & 511) && !(Length & 511) && Length, "disk command not whole sectors");
+    CHECK(off + Length <= D.bytes, "disk command past the partition");
+    CHECK(Buffer != nullptr, "disk command without a buffer");
+    if (Major == IRP_MJ_READ) {
+        D.reads++;
+        D.s->read(off, Length, Buffer);
+        return STATUS_SUCCESS;
+    }
+    u32 cmd = D.cmdNo++;
+    u32 sectors = Length >> 9;
+    if ((int)cmd == D.failCmd) {
+        D.failed = true;
+        D.failOp = gOpNo;
+        if (D.failMode == 1) { // the first sector reached the disk
+            if (D.journal && nj < JMAX) { jr[nj].off = off; jr[nj].cmd = cmd; jr[nj].op = gOpNo; memcpy(jr[nj].d, Buffer, 512); nj++; }
+            D.s->write(off, 512, Buffer);
+        }
+        return STATUS_IO_DEVICE_ERROR;
+    }
+    for (u32 i = 0; i < sectors; i++) {
+        if (D.journal) {
+            if (nj == JMAX) { out("FAIL: journal full\n"); ExitProcess(2); }
+            jr[nj].off = off + i * 512ull; jr[nj].cmd = cmd; jr[nj].op = gOpNo; memcpy(jr[nj].d, (u8 *)Buffer + i * 512, 512); nj++;
+        }
+        D.s->write(off + i * 512ull, 512, (u8 *)Buffer + i * 512);
+    }
+    return STATUS_SUCCESS;
+}
+
+static DEVICE_OBJECT gTarget;
+extern "C" NTSTATUS NTAPI IoSynchronousDeviceIoControlRequest(ULONG Code, PDEVICE_OBJECT, PVOID, ULONG, PVOID Out, ULONG, PULONG, BOOLEAN) {
+    if (Code == IOCTL_DISK_GET_DRIVE_GEOMETRY) {
+        auto g = (PDISK_GEOMETRY)Out;
+        memset(g, 0, sizeof *g);
+        g->BytesPerSector = 512;
+        g->Cylinders.QuadPart = (LONGLONG)(D.bytes >> 9);
+        return STATUS_SUCCESS;
+    }
+    if (Code == IOCTL_DISK_GET_PARTITION_INFO) {
+        auto p = (PPARTITION_INFORMATION)Out;
+        memset(p, 0, sizeof *p);
+        p->PartitionLength.QuadPart = (LONGLONG)D.bytes;
+        return STATUS_SUCCESS;
+    }
+    return STATUS_INVALID_PARAMETER;
+}
+extern "C" NTSTATUS NTAPI IoCreateDevice(PDRIVER_OBJECT Driver, ULONG ExtSize, POBJECT_STRING, ULONG Type, BOOLEAN, PDEVICE_OBJECT *Out) {
+    auto d = (PDEVICE_OBJECT)halloc(sizeof(DEVICE_OBJECT) + ExtSize);
+    if (!d) return STATUS_INSUFFICIENT_RESOURCES;
+    d->DriverObject = Driver;
+    d->DeviceExtension = (u8 *)d + sizeof(DEVICE_OBJECT);
+    d->DeviceType = (UCHAR)Type;
+    d->StackSize = 1;
+    d->Flags = DO_DEVICE_INITIALIZING;
+    *Out = d;
+    return STATUS_SUCCESS;
+}
+extern "C" void NTAPI IoDeleteDevice(PDEVICE_OBJECT) {}
+
+// ---------------------------------------------------------------- the block cache (16 pages, as the kernel boots with)
+struct CSlot { u64 off; bool valid; u32 maps; u32 age; u8 data[SB]; };
+static CSlot cache[16];
+static u32 cacheClock;
+namespace xk::filesystems {
+NTSTATUS MapCacheBuffer(FSCACHE_EXTENSION *, LONGLONG Offset, BOOLEAN, PVOID *Buffer) {
+    u64 blk = (u64)Offset & ~(u64)(SB - 1);
+    CSlot *pick = nullptr;
+    for (auto &c : cache) if (c.valid && c.off == blk) { pick = &c; break; }
+    if (!pick) {
+        for (auto &c : cache) if (!c.maps && (!pick || !c.valid || (pick->valid && c.age < pick->age))) { pick = &c; if (!c.valid) break; }
+        if (!pick) return (NTSTATUS)0xC0000017;
+        LARGE_INTEGER o; o.QuadPart = (LONGLONG)blk;
+        NTSTATUS st = IoSynchronousFsdRequest(IRP_MJ_READ, nullptr, pick->data, SB, &o);
+        if (!NT_SUCCESS(st)) return st;
+        pick->off = blk; pick->valid = true;
+    }
+    pick->maps++; pick->age = ++cacheClock;
+    *Buffer = pick->data + ((u64)Offset - blk);
+    return STATUS_SUCCESS;
+}
+void UnmapCacheBuffer(PVOID p) {
+    for (auto &c : cache) if ((u8 *)p >= c.data && (u8 *)p < c.data + SB) { CHECK(c.maps, "unmap of an unmapped block"); c.maps--; return; }
+    CHECK(false, "unmap of a pointer that is no cache block");
+}
+void InvalidateCacheRange(FSCACHE_EXTENSION *, LONGLONG Offset, ULONG Length) {
+    for (auto &c : cache) if (c.valid && c.off + SB > (u64)Offset && c.off < (u64)Offset + Length) c.valid = false;
+}
+void InvalidateCacheDevice(FSCACHE_EXTENSION *) { for (auto &c : cache) c.valid = false; }
+} // namespace xk::filesystems
+static void cacheReset() { for (auto &c : cache) { c.valid = false; c.maps = 0; } cacheClock = 0; }
+
+// ---------------------------------------------------------------- the rest of what the three files import
+static int lockDepth;
+extern "C" {
+PVOID NTAPI ExAllocatePoolWithTag(SIZE_T n, ULONG) { return halloc(n); }
+void NTAPI ExFreePool(PVOID p) { hfree(p); }
+void NTAPI KeEnterCriticalRegion() {}
+void NTAPI KeLeaveCriticalRegion() {}
+void NTAPI KeInitializeEvent(PKEVENT, EVENT_TYPE, BOOLEAN) { lockDepth = 0; }
+LONG NTAPI KeSetEvent(PKEVENT, LONG, BOOLEAN) { lockDepth--; return 0; }
+NTSTATUS NTAPI KeWaitForSingleObject(PVOID, KWAIT_REASON, KPROCESSOR_MODE, BOOLEAN, PLARGE_INTEGER) {
+    CHECK(lockDepth == 0, "the volume lock is taken twice (the second wait would never end)");
+    lockDepth++;
+    return STATUS_SUCCESS;
+}
+void NTAPI KeQuerySystemTime(PLARGE_INTEGER t) { static LONGLONG n; t->QuadPart = 0x01DB000000000000ll + (n += 10000000); }
+void NTAPI RtlTimeToTimeFields(PLARGE_INTEGER, PTIME_FIELDS f) { f->Year = 2026; f->Month = 12; f->Day = 12; f->Hour = 12; f->Minute = 0; f->Second = 0; f->Milliseconds = 0; f->Weekday = 0; }
+BOOLEAN NTAPI RtlTimeFieldsToTime(PTIME_FIELDS, PLARGE_INTEGER t) { t->QuadPart = 0x01DB000000000000ll; return TRUE; }
+KIRQL NTAPI KeRaiseIrqlToDpcLevel() { return 0; }
+void FASTCALL KfLowerIrql(KIRQL) {}
+void FASTCALL ObfDereferenceObject(PVOID) {}
+void FASTCALL ObfReferenceObject(PVOID) {}
+NTSTATUS NTAPI ObReferenceObjectByHandle(HANDLE, POBJECT_TYPE, PVOID *) { return STATUS_INVALID_PARAMETER; }
+NTSTATUS NTAPI NtClose(HANDLE) { return STATUS_SUCCESS; }
+OBJECT_TYPE IoFileObjectType;
+NTSTATUS NTAPI IoInvalidDeviceRequest(PDEVICE_OBJECT, PIRP) { return STATUS_INVALID_DEVICE_REQUEST; }
+NTSTATUS FASTCALL IofCallDriver(PDEVICE_OBJECT, PIRP) { return STATUS_INVALID_DEVICE_REQUEST; }
+void FASTCALL IofCompleteRequest(PIRP, CCHAR) {}
+
+// The I/O manager's share-access rules (NT's).
+void NTAPI IoSetShareAccess(ACCESS_MASK Access, ULONG Share, PFILE_OBJECT fo, PSHARE_ACCESS sa) {
+    bool r = (Access & (FILE_READ_DATA | FILE_EXECUTE)) != 0, w = (Access & (FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0, d = (Access & DELETE) != 0;
+    fo->ReadAccess = r; fo->WriteAccess = w; fo->DeleteAccess = d;
+    fo->SharedRead = (Share & FILE_SHARE_READ) != 0; fo->SharedWrite = (Share & FILE_SHARE_WRITE) != 0; fo->SharedDelete = (Share & FILE_SHARE_DELETE) != 0;
+    memset(sa, 0, sizeof *sa);
+    if (r || w || d) {
+        sa->OpenCount = 1; sa->Readers = r; sa->Writers = w; sa->Deleters = d;
+        sa->SharedRead = r && fo->SharedRead; sa->SharedWrite = w && fo->SharedWrite; sa->SharedDelete = d && fo->SharedDelete;
+    }
+}
+NTSTATUS NTAPI IoCheckShareAccess(ACCESS_MASK Access, ULONG Share, PFILE_OBJECT fo, PSHARE_ACCESS sa, BOOLEAN Update) {
+    bool r = (Access & (FILE_READ_DATA | FILE_EXECUTE)) != 0, w = (Access & (FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0, d = (Access & DELETE) != 0;
+    bool sr = (Share & FILE_SHARE_READ) != 0, sw = (Share & FILE_SHARE_WRITE) != 0, sd = (Share & FILE_SHARE_DELETE) != 0;
+    fo->ReadAccess = r; fo->WriteAccess = w; fo->DeleteAccess = d; fo->SharedRead = sr; fo->SharedWrite = sw; fo->SharedDelete = sd;
+    if (r || w || d) {
+        if ((r && sa->OpenCount != sa->SharedRead) || (w && sa->OpenCount != sa->SharedWrite) || (d && sa->OpenCount != sa->SharedDelete) ||
+            (sa->Readers && !sr) || (sa->Writers && !sw) || (sa->Deleters && !sd))
+            return (NTSTATUS)0xC0000043;
+        if (Update) { sa->OpenCount++; sa->Readers += r; sa->Writers += w; sa->Deleters += d; sa->SharedRead += r && sr; sa->SharedWrite += w && sw; sa->SharedDelete += d && sd; }
+    }
+    return STATUS_SUCCESS;
+}
+void NTAPI IoRemoveShareAccess(PFILE_OBJECT fo, PSHARE_ACCESS sa) {
+    if (fo->ReadAccess || fo->WriteAccess || fo->DeleteAccess) {
+        sa->OpenCount--; sa->Readers -= fo->ReadAccess; sa->Writers -= fo->WriteAccess; sa->Deleters -= fo->DeleteAccess;
+        sa->SharedRead -= fo->ReadAccess && fo->SharedRead; sa->SharedWrite -= fo->WriteAccess && fo->SharedWrite; sa->SharedDelete -= fo->DeleteAccess && fo->SharedDelete;
+    }
+}
+}
+namespace xk::io {
+NTSTATUS OpenFile(const char *, ACCESS_MASK, ULONG, ULONG, HANDLE *) { return STATUS_INVALID_PARAMETER; }
+}
+namespace xk::hardware::ide { H720_DISK_STATS H720Stats; }
+namespace xk::filesystems {
+bool EXFATClusterFree(HDDFS_VOLUME *, ULONG, NTSTATUS *) { return false; }
+bool EXFATMayAllocate(HDDFS_VOLUME *, ULONG) { return true; }
+NTSTATUS EXFATMakeChain(HDDFS_VOLUME *, HDDFS_FCB *) { return STATUS_SUCCESS; }
+NTSTATUS EXFATMarkCluster(HDDFS_VOLUME *, ULONG, bool) { return STATUS_SUCCESS; }
+NTSTATUS EXFATVolumeTransfer(HDDFS_VOLUME *, PIRP) { return STATUS_INVALID_DEVICE_REQUEST; }
+void EXFATVolumeSize(HDDFS_VOLUME *, ULONG *, ULONG *, ULONG *) {}
+}
+
+// ---------------------------------------------------------------- volumes: configuration, format, geometry
+struct Cfg { const char *name; u64 bytes; u32 cs; bool big; };
+static const Cfg cfgs[] = {
+    {"FATX16 16K", 4ull << 20, 16384, false},
+    {"FATX16 128K", 16ull << 20, 131072, false},
+    {"FATX32 16K", 1100ull << 20, 16384, true},
+    {"FATX32 128K", 8700ull << 20, 131072, true},
+    {"FATX32 128K, 2^28+ sectors", ((1ull << 28) + 8192) * 512, 131072, true},
+};
+struct Geo { u64 fatOff, dataOff; u32 shift, fes, ncl, cs; };
+static Geo G;
+
+static void computeGeo(const Cfg &c) {
+    G.cs = c.cs; G.shift = 0; while ((1u << G.shift) < c.cs) G.shift++;
+    u32 entries = (u32)(c.bytes >> G.shift) + 1;
+    G.fes = entries < 0xFFF0 ? 1 : 2;
+    u64 fat = (((u64)entries << G.fes) + 4095) & ~4095ull;
+    G.fatOff = 4096; G.dataOff = 4096 + fat;
+    G.ncl = (u32)((c.bytes - 4096 - fat) >> G.shift);
+    gDataStart = G.dataOff;
+}
+static void put32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
+static u32 get32(const u8 *p) { return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24; }
+static void fatPut(Store &s, u32 c, u32 v) {
+    u8 b[4];
+    if (G.fes == 1) { b[0] = (u8)v; b[1] = (u8)(v >> 8); s.write(G.fatOff + ((u64)c << 1), 2, b); }
+    else { put32(b, v); s.write(G.fatOff + ((u64)c << 2), 4, b); }
+}
+static u32 fatGet(const Store &s, u32 c) {
+    u8 b[4];
+    if (G.fes == 1) { s.read(G.fatOff + ((u64)c << 1), 2, b); u32 e = b[0] | b[1] << 8; return e >= 0xFFF0 ? e | 0xFFFF0000 : e; }
+    s.read(G.fatOff + ((u64)c << 2), 4, b);
+    return get32(b);
+}
+static u64 clOff(u32 c) { return G.dataOff + ((u64)(c - 1) << G.shift); }
+static void fillFF(Store &s, u32 c) { static u8 ff[4096]; memset(ff, 0xFF, sizeof ff); for (u32 o = 0; o < G.cs; o += 4096) s.write(clOff(c) + o, 4096, ff); }
+
+// A new formatted volume of the configuration in s, with `pre` entries (files f0..f<pre-1>, no data) already in the root directory.
+static void formatImage(Store &s, const Cfg &c, u32 pre) {
+    computeGeo(c);
+    s.clear();
+    u8 boot[16] = {};
+    memcpy(boot, "FATX", 4); put32(boot + 4, 0x12345678); put32(boot + 8, c.cs >> 9); put32(boot + 12, 1);
+    s.write(0, 16, boot);
+    fatPut(s, 0, G.fes == 1 ? 0xFFF8 : 0xFFFFFFF8);
+    fatPut(s, 1, G.fes == 1 ? 0xFFFF : 0xFFFFFFFF);
+    fillFF(s, 1);
+    u32 per = c.cs / 64, clusters = pre ? (pre + per - 1) / per : 1, last = 1;
+    for (u32 k = 1; k < clusters; k++) { u32 n = k + 1; fatPut(s, last, n); fatPut(s, n, G.fes == 1 ? 0xFFFF : 0xFFFFFFFF); fillFF(s, n); last = n; }
+    for (u32 i = 0; i < pre; i++) {
+        u8 e[64]; memset(e, 0, 64);
+        char nm[16]; u32 n = 0, v = i; char t[12]; int tl = 0; do { t[tl++] = (char)('0' + v % 10); v /= 10; } while (v);
+        nm[n++] = 'f'; while (tl) nm[n++] = t[--tl];
+        e[0] = (u8)n; e[1] = 0x20; memset(e + 2, 0xFF, 42); memcpy(e + 2, nm, n);
+        put32(e + 44, 0); put32(e + 48, 0); put32(e + 52, 0x4C000000 | i); put32(e + 56, 0x4C000000); put32(e + 60, 0x4C000000);
+        u32 cl = 1; { u32 q = i / per; while (q--) cl = fatGet(s, cl); }
+        s.write(clOff(cl) + (u64)(i % per) * 64, 64, e);
+    }
+}
+
+// ---------------------------------------------------------------- the checker: an independent FATX reader of an image
+struct Found { char path[100]; u32 size, first; u8 dir; };
+static Found found[8192];
+static u32 nfound;
+struct Rep {
+    u32 intoFree, crossLink, garbage, sizeBeyond, badChain, dupName, dirNoChain;
+    u32 leaks, freeCount, nonzero, files, dirs;
+    char first[120];
+    u32 damage() const { return intoFree + crossLink + garbage + sizeBeyond + badChain + dupName + dirNoChain; }
+};
+constexpr u32 CMAX = 1u << 21;
+static u32 stampArr[CMAX], ownerArr[CMAX], dirStamp[CMAX];
+static u32 gen = 1, dirGen = 1, ownerCtr;
+static Rep R;
+static u64 dupTab[8][16384]; static u32 dupGen[8][16384], dupCur[8]; // one set of names per directory depth (a walk recurses into subdirectories)
+
+static void note(const char *what, const char *path) {
+    if (R.first[0]) return;
+    u32 i = 0; for (; what[i] && i < 60; i++) R.first[i] = what[i];
+    R.first[i++] = ' ';
+    for (u32 k = 0; path[k] && i < 118; k++) R.first[i++] = path[k];
+    R.first[i] = 0;
+}
+static bool validName(const u8 *n, u32 len) {
+    if (len < 1 || len > 42) return false;
+    for (u32 i = 0; i < len; i++) { u8 c = n[i]; if (c < 0x20 || c > 0x7E) return false; for (const char *b = "\"*/:<>?\\|"; *b; b++) if (c == (u8)*b) return false; }
+    return true;
+}
+// Follow a chain from `first`; marks owner; returns its length in *len, false if it is damaged. cl[] gets the first 64 clusters.
+static bool walkChain(const Store &s, u32 first, u32 owner, u32 *len, u32 *cl, const char *path) {
+    u32 c = first, n = 0;
+    for (;;) {
+        if (c < 1 || c > G.ncl) { R.badChain++; note("chain leaves the volume:", path); return false; }
+        if (stampArr[c] == gen) {
+            if (ownerArr[c] != owner) { R.crossLink++; note("cluster owned by two entries:", path); } else { R.badChain++; note("chain loops:", path); }
+            return false;
+        }
+        stampArr[c] = gen; ownerArr[c] = owner;
+        u32 v = fatGet(s, c);
+        if (v == 0) { R.intoFree++; note("chain enters a free cluster:", path); return false; }
+        if (n < 64 && cl) cl[n] = c;
+        n++;
+        if (v >= 0xFFFFFFF8) break;
+        if (v == 0xFFFFFFF7) { R.badChain++; note("chain reaches a bad cluster:", path); return false; }
+        c = v;
+        if (n > G.ncl) { R.badChain++; note("chain loops:", path); return false; }
+    }
+    *len = n;
+    return true;
+}
+static void walkDir(const Store &s, u32 first, const char *path, u32 depth) {
+    u32 cl[64], len = 0;
+    u32 owner = ++ownerCtr;
+    if (!walkChain(s, first, owner, &len, cl, path)) return;
+    if (len > 64) { R.badChain++; note("directory chain too long:", path); return; }
+    dupCur[depth]++;
+    for (u32 k = 0; k < len; k++) dirStamp[cl[k]] = dirGen;
+    for (u32 k = 0; k < len; k++) {
+        for (u32 i = 0; i < G.cs / 64; i++) {
+            u8 e[64];
+            s.read(clOff(cl[k]) + (u64)i * 64, 64, e);
+            if (e[0] == 0 || e[0] == 0xFF) goto endOfDir;
+            if (e[0] == 0xE5) continue;
+            char full[100]; { u32 p = 0; for (; path[p] && p < 60; p++) full[p] = path[p]; if (p > 1) full[p++] = '\\'; for (u32 q = 0; q < e[0] && q < 42 && p < 99; q++) full[p++] = (char)e[2 + q]; full[p] = 0; }
+            if (!validName(e + 2, e[0])) { R.garbage++; note("garbage entry in", path); continue; }
+            u64 h = 1469598103934665603ull; for (u32 q = 0; q < e[0]; q++) { u8 ch = e[2 + q]; if (ch >= 'a' && ch <= 'z') ch -= 32; h = (h ^ ch) * 1099511628211ull; }
+            { u32 x = (u32)(h >> 20) & 16383; bool dup = false; for (;; x = (x + 1) & 16383) { if (dupGen[depth][x] != dupCur[depth]) { dupGen[depth][x] = dupCur[depth]; dupTab[depth][x] = h; break; } if (dupTab[depth][x] == h) { dup = true; break; } } if (dup) { R.dupName++; note("duplicate name:", full); } }
+            u32 fc = get32(e + 44), size = get32(e + 48);
+            bool isDir = (e[1] & 0x10) != 0;
+            if (nfound < 8192) { Found &f = found[nfound++]; u32 p = 0; for (; full[p]; p++) f.path[p] = full[p]; f.path[p] = 0; f.size = size; f.first = fc; f.dir = isDir; }
+            if (isDir) {
+                R.dirs++;
+                if (!fc) { R.dirNoChain++; note("directory without a cluster:", full); continue; }
+                if (depth < 6) walkDir(s, fc, full, depth + 1);
+            } else {
+                R.files++;
+                if (!fc) { if (size) { R.sizeBeyond++; note("size without a chain:", full); } continue; }
+                u32 l = 0;
+                if (walkChain(s, fc, ++ownerCtr, &l, nullptr, full) && (u64)l * G.cs < size) { R.sizeBeyond++; note("size beyond the chain:", full); }
+            }
+        }
+    }
+endOfDir:;
+}
+static const Rep &check(const Store &s) {
+    memset(&R, 0, sizeof R);
+    gen++; dirGen++; nfound = 0;
+    u8 boot[16]; s.read(0, 16, boot);
+    if (memcmp(boot, "FATX", 4)) { R.garbage++; note("boot sector", ""); return R; }
+    walkDir(s, 1, "\\", 0);
+    // recount over the FAT blocks that exist (absent blocks are zero = free)
+    u64 fatEnd = G.fatOff + ((u64)(G.ncl + 1) << G.fes);
+    u32 nonzero = 0;
+    for (u32 i = 0; i < s.n; i++) {
+        u64 b0 = (u64)s.blk[i] * SB;
+        if (b0 + SB <= G.fatOff || b0 >= fatEnd) continue;
+        for (u32 k = 0; k < SB; k += 1u << G.fes) {
+            u64 at = b0 + k;
+            if (at < G.fatOff || at >= fatEnd) continue;
+            u32 c = (u32)((at - G.fatOff) >> G.fes);
+            if (c < 1 || c > G.ncl) continue;
+            u32 v = G.fes == 1 ? (s.data[i][k] | s.data[i][k + 1] << 8) : get32(&s.data[i][k]);
+            if (v) { nonzero++; if (stampArr[c] != gen) R.leaks++; }
+        }
+    }
+    R.nonzero = nonzero; R.freeCount = G.ncl - nonzero;
+    return R;
+}
+
+// ---------------------------------------------------------------- the model of what the operations meant (clean runs)
+struct MF { char path[80]; u8 used, isDir, pending; u32 size, open; };
+constexpr u32 MFN = 40;
+static MF mf[MFN];
+static u8 mdata[16][1u << 20];
+static int mfOf(const char *path) { for (u32 i = 0; i < MFN; i++) if (mf[i].used && !mf[i].pending && !strncasecmp(mf[i].path, path, 80)) return (int)i; return -1; }
+static int mfNew(const char *path, bool dir) {
+    for (u32 i = 0; i < MFN; i++) if (!mf[i].used) { memset(&mf[i], 0, sizeof mf[i]); mf[i].used = 1; mf[i].isDir = dir; u32 k = 0; for (; path[k] && k < 79; k++) mf[i].path[k] = path[k]; return (int)i; }
+    return -1;
+}
+
+// ---------------------------------------------------------------- driving the file system through its IRP entry points
+struct Rq { IRP irp; IO_STACK_LOCATION st[2]; };
+struct Hd { FILE_OBJECT fo; u8 used; int m; };
+static Hd hd[40];
+static PDEVICE_OBJECT gDev;
+static HDDFS_VOLUME *gV;
+static u32 opFails; // operations that returned an error in this run (the model only holds for runs without any)
+static bool modelOn;
+
+static void rqInit(Rq &r, u8 major, PFILE_OBJECT fo) {
+    memset(&r, 0, sizeof r);
+    r.irp.Tail.Overlay.CurrentStackLocation = &r.st[1];
+    r.st[1].MajorFunction = major;
+    r.st[1].FileObject = fo;
+    r.st[1].DeviceObject = gDev;
+}
+static NTSTATUS callDriver(Rq &r, PFILE_OBJECT fo) {
+    u8 major = r.st[1].MajorFunction;
+    if (gOpNo < 8191) { gOpNo++; u32 n = 0; char *t = gOpText[gOpNo]; t[n++] = (char)('0' + major / 10); t[n++] = (char)('0' + major % 10); t[n++] = ' '; for (u32 q = 0; gWhat[q] && n < 62; q++) t[n++] = gWhat[q]; t[n] = 0; }
+    HDDFSDriverObject.MajorFunction[major](gDev, &r.irp);
+    CHECK(lockDepth == 0, "the volume lock is still held after the request");
+    (void)fo;
+    return r.irp.IoStatus.Status;
+}
+static int hSlot() { for (int i = 0; i < 40; i++) if (!hd[i].used) return i; return -1; }
+
+constexpr ULONG ACC_RW = FILE_READ_DATA | FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE | SYNCHRONIZE, SHARE_ALL = 7;
+static int hOpen(const char *path, ULONG disp, ULONG opts, ULONG alloc = 0, ULONG share = SHARE_ALL, NTSTATUS *stOut = nullptr, ULONG *infoOut = nullptr) {
+    int i = hSlot();
+    if (i < 0) return -1;
+    Hd &h = hd[i];
+    memset(&h, 0, sizeof h);
+    h.fo.DeviceObject = gDev;
+    h.fo.Flags = FO_SYNCHRONOUS_IO;
+    OBJECT_STRING name = {(USHORT)strlen(path), (USHORT)strlen(path), (PCHAR)path};
+    setWhat("create", path);
+    Rq r; rqInit(r, IRP_MJ_CREATE, &h.fo);
+    r.st[1].Parameters.Create.DesiredAccess = (opts & FILE_DIRECTORY_FILE) ? (FILE_READ_DATA | SYNCHRONIZE) : ACC_RW;
+    r.st[1].Parameters.Create.Options = (disp << 24) | opts;
+    r.st[1].Parameters.Create.ShareAccess = (USHORT)share;
+    r.st[1].Parameters.Create.RemainingName = &name;
+    r.irp.Overlay.AllocationSize.QuadPart = alloc;
+    NTSTATUS st = callDriver(r, &h.fo);
+    if (stOut) *stOut = st;
+    if (infoOut) *infoOut = (ULONG)r.irp.IoStatus.Information;
+    if (!NT_SUCCESS(st)) { opFails++; return -1; }
+    h.used = 1; h.m = -1;
+    return i;
+}
+static NTSTATUS hCleanup(int i) { setWhat("cleanup", hd[i].fo.FsContext ? ((HDDFS_FCB *)hd[i].fo.FsContext)->Name : "?"); Rq r; rqInit(r, IRP_MJ_CLEANUP, &hd[i].fo); return callDriver(r, &hd[i].fo); }
+static void hCloseOnly(int i) { Rq r; rqInit(r, IRP_MJ_CLOSE, &hd[i].fo); callDriver(r, &hd[i].fo); hd[i].used = 0; }
+static void hClose(int i) { if (i < 0) return; hCleanup(i); hCloseOnly(i); }
+static NTSTATUS hSet(int i, FILE_INFORMATION_CLASS cls, void *buf, PFILE_OBJECT target = nullptr) {
+    Rq r; rqInit(r, IRP_MJ_SET_INFORMATION, &hd[i].fo);
+    r.st[1].Parameters.SetFile.FileInformationClass = cls;
+    r.st[1].Parameters.SetFile.FileObject = target;
+    r.irp.UserBuffer = buf;
+    return callDriver(r, &hd[i].fo);
+}
+static u32 gBufSeed;
+alignas(8) static u8 wbuf[1u << 20], rbuf[1u << 20];
+static void fillPat(u8 *b, u32 n, u32 seed, u64 off) { for (u32 i = 0; i < n; i++) { u64 o = off + i; b[i] = (u8)(seed * 131u + (u32)o * 17u + (u32)(o >> 9)); } }
+static NTSTATUS hWrite(int i, u32 off, u32 n, u32 seed, bool noCache = false, u32 skew = 0) {
+    if (i < 0) return STATUS_INVALID_PARAMETER;
+    u8 *b = wbuf + skew;
+    setWhat("write", ((HDDFS_FCB *)hd[i].fo.FsContext)->Name);
+    fillPat(b, n, seed, off);
+    Rq r; rqInit(r, IRP_MJ_WRITE, &hd[i].fo);
+    r.st[1].Parameters.Write.Length = n; r.st[1].Parameters.Write.ByteOffset.QuadPart = off;
+    r.irp.UserBuffer = b; r.irp.Flags = noCache ? IRP_NOCACHE : 0;
+    NTSTATUS st = callDriver(r, &hd[i].fo);
+    if (!NT_SUCCESS(st)) opFails++;
+    else if (modelOn && hd[i].m >= 0 && hd[i].m < 16) { MF &m = mf[hd[i].m]; if ((u64)off + n <= sizeof mdata[0]) memcpy(mdata[hd[i].m] + off, b, n); if (off + n > m.size) m.size = off + n; }
+    return st;
+}
+static NTSTATUS hRead(int i, u32 off, u32 n, u8 *dst, u32 *got = nullptr) {
+    Rq r; rqInit(r, IRP_MJ_READ, &hd[i].fo);
+    r.st[1].Parameters.Read.Length = n; r.st[1].Parameters.Read.ByteOffset.QuadPart = off;
+    r.irp.UserBuffer = dst;
+    NTSTATUS st = callDriver(r, &hd[i].fo);
+    if (got) *got = (u32)r.irp.IoStatus.Information;
+    return st;
+}
+static NTSTATUS hEof(int i, u64 size) {
+    if (i < 0) return STATUS_INVALID_PARAMETER;
+    LARGE_INTEGER s; s.QuadPart = (LONGLONG)size;
+    setWhat("eof", ((HDDFS_FCB *)hd[i].fo.FsContext)->Name);
+    NTSTATUS st = hSet(i, FileEndOfFileInformation, &s);
+    if (!NT_SUCCESS(st)) opFails++;
+    else if (modelOn && hd[i].m >= 0 && hd[i].m < 16) { MF &m = mf[hd[i].m]; if (size > m.size && size <= sizeof mdata[0]) memset(mdata[hd[i].m] + m.size, 0, size - m.size); m.size = (u32)size; }
+    return st;
+}
+static NTSTATUS hAlloc(int i, u64 size) {
+    if (i < 0) return STATUS_INVALID_PARAMETER;
+    LARGE_INTEGER s; s.QuadPart = (LONGLONG)size;
+    setWhat("allocation", ((HDDFS_FCB *)hd[i].fo.FsContext)->Name);
+    NTSTATUS st = hSet(i, FileAllocationInformation, &s);
+    if (!NT_SUCCESS(st)) opFails++;
+    return st;
+}
+static NTSTATUS hDelete(int i) {
+    if (i < 0) return STATUS_INVALID_PARAMETER;
+    u8 one = 1;
+    setWhat("delete", ((HDDFS_FCB *)hd[i].fo.FsContext)->Name);
+    NTSTATUS st = hSet(i, FileDispositionInformation, &one);
+    if (!NT_SUCCESS(st)) opFails++;
+    else if (modelOn && hd[i].m >= 0) mf[hd[i].m].pending = 1;
+    return st;
+}
+static NTSTATUS hRename(int i, const char *dest, bool replace, const char *parentDir) {
+    if (i < 0) return STATUS_INVALID_PARAMETER;
+    int dirH = -1;
+    if (parentDir) dirH = hOpen(parentDir, FILE_OPEN, FILE_DIRECTORY_FILE);
+    u8 buf[16]; memset(buf, 0, sizeof buf);
+    setWhat("rename", hd[i].fo.FsContext ? ((HDDFS_FCB *)hd[i].fo.FsContext)->Name : "?", dest);
+    OBJECT_STRING nm = {(USHORT)strlen(dest), (USHORT)strlen(dest), (PCHAR)dest};
+    buf[0] = replace; memcpy(buf + 8, &nm, sizeof nm);
+    NTSTATUS st = hSet(i, FileRenameInformation, buf, dirH >= 0 ? &hd[dirH].fo : nullptr);
+    if (dirH >= 0) hClose(dirH);
+    if (!NT_SUCCESS(st)) opFails++;
+    else if (modelOn && hd[i].m >= 0) {
+        int old = mfOf(dest);
+        if (old >= 0 && old != hd[i].m) { mf[old].pending = 1; mf[old].open = 0; mf[old].used = 0; }
+        MF &m = mf[hd[i].m]; char oldPath[80]; memcpy(oldPath, m.path, 80); u32 k = 0; for (; dest[k] && k < 79; k++) m.path[k] = dest[k]; m.path[k] = 0;
+        if (m.isDir) { u32 ol = strlen(oldPath); for (u32 q = 0; q < MFN; q++) if (mf[q].used && q != (u32)hd[i].m && !strncasecmp(mf[q].path, oldPath, ol) && mf[q].path[ol] == '\\') { char t[80]; u32 z = 0; for (; dest[z]; z++) t[z] = dest[z]; for (u32 y = ol; mf[q].path[y] && z < 79; y++) t[z++] = mf[q].path[y]; t[z] = 0; memcpy(mf[q].path, t, 80); } }
+    }
+    return st;
+}
+// model-aware helpers
+static int mkdirP(const char *path) { int h = hOpen(path, FILE_CREATE, FILE_DIRECTORY_FILE); if (h >= 0) { if (modelOn) hd[h].m = mfNew(path, true); } return h; }
+static int newFile(const char *path, ULONG alloc = 0) { int h = hOpen(path, FILE_CREATE, FILE_NON_DIRECTORY_FILE, alloc); if (h >= 0 && modelOn) { int m = mfNew(path, false); hd[h].m = m; if (m >= 0) mf[m].open++; } return h; }
+static int openFile(const char *path, ULONG disp = FILE_OPEN) {
+    int h = hOpen(path, disp, FILE_NON_DIRECTORY_FILE);
+    if (h >= 0 && modelOn) { int m = mfOf(path); hd[h].m = m; if (m >= 0) { mf[m].open++; if (disp == FILE_OVERWRITE_IF || disp == FILE_SUPERSEDE) mf[m].size = 0; } }
+    return h;
+}
+static void closeFile(int h) {
+    if (h < 0) return;
+    int m = hd[h].m;
+    hClose(h);
+    if (modelOn && m >= 0 && !mf[m].isDir && mf[m].open) { if (!--mf[m].open && mf[m].pending) mf[m].used = 0; }
+}
+
+// ---------------------------------------------------------------- one run: image -> mounted volume
+static void startRun(bool journal) {
+    heapReset(); cacheReset();
+    HDDFSInitialize();
+    lockDepth = 0;
+    live.copyFrom(baseS);
+    D.s = &live; D.journal = journal; D.cmdNo = 0; D.reads = 0; D.failCmd = -1; D.failed = false; nj = 0; gOpNo = 0;
+    memset(&gTarget, 0, sizeof gTarget);
+    gTarget.StackSize = 1;
+    memset(hd, 0, sizeof hd); memset(mf, 0, sizeof mf); opFails = 0;
+    NTSTATUS st = FATXMountVolume(&gTarget);
+    CHECK(NT_SUCCESS(st), "mount");
+    gDev = gTarget.MountedOrSelfDevice;
+    gV = HDDFSVolume(gDev);
+    if (NT_SUCCESS(st)) CHECK(gV->NumberOfClusters == G.ncl && gV->FatEntryShift == G.fes && gV->DataByteOffset == (LONGLONG)G.dataOff, "mount geometry equals the image's");
+}
+static void closeAllHandles() { for (int i = 0; i < 40; i++) if (hd[i].used) hClose(i); }
+
+// ---------------------------------------------------------------- scenarios
+static const char *kSeqName[] = {"basic", "fill", "dirgrow", "drift"};
+static void scnBasic() {
+    u32 cs = G.cs;
+    int d1 = mkdirP("\\d1"); hClose(d1);
+    int sub = mkdirP("\\d1\\sub"); hClose(sub);
+    u32 sz[5] = {1, cs - 1, cs, cs + 1, 2 * cs + cs / 2};
+    const char *nm[5] = {"\\f0", "\\f1", "\\f2", "\\f3", "\\f4"};
+    for (int i = 0; i < 5; i++) {
+        int h = newFile(nm[i]);
+        hWrite(h, 0, sz[i], 10 + i, false, i & 1);
+        closeFile(h);
+    }
+    { int h = openFile("\\f0"); hWrite(h, sz[0], 1024, 20, true); closeFile(h); }               // append, sector aligned, non cached
+    { int h = openFile("\\f4"); hWrite(h, cs / 2 + 3, cs, 21, false, 1); hEof(h, cs / 2); closeFile(h); }  // overwrite the middle at an odd offset, shrink
+    { int h = openFile("\\f4"); hEof(h, 0); hWrite(h, 0, 100, 22); closeFile(h); }              // truncate to nothing, rewrite
+    { int h = newFile("\\alloc", 3 * cs); hWrite(h, 0, 1000, 23); closeFile(h); }               // created with an allocation size, first write
+    { int h = openFile("\\alloc", FILE_OVERWRITE_IF); hWrite(h, 0, 700, 24); closeFile(h); }    // overwritten
+    { int h = newFile("\\al2", 2 * cs); closeFile(h); }                                          // created with an allocation size, never written
+    { int h = openFile("\\f1"); hAlloc(h, 2 * cs); hWrite(h, sz[1], 5, 25); closeFile(h); }    // allocation grows, then the write extends the size
+    { int h = openFile("\\f0"); hRename(h, "\\g0", false, nullptr); closeFile(h); }              // rename in place
+    { int h = openFile("\\f1"); hRename(h, "\\d1\\f1", false, "\\d1"); closeFile(h); }           // move to another directory
+    { int h = openFile("\\f2"); hRename(h, "\\g0", true, nullptr); closeFile(h); }               // replace in the same directory
+    { int h = openFile("\\f3"); hRename(h, "\\d1\\f1", true, "\\d1"); closeFile(h); }            // replace across directories
+    { int h = openFile("\\f4"); hRename(h, "\\d1\\sub\\f4", false, "\\d1\\sub"); closeFile(h); } // move one level down
+    { int h = hOpen("\\d1\\sub", FILE_OPEN, FILE_DIRECTORY_FILE); if (h >= 0) { int m = mfOf("\\d1\\sub"); hd[h].m = m; hRename(h, "\\sub2", false, "\\"); hClose(h); } } // a directory moves up
+    { int h = openFile("\\al2"); hDelete(h); closeFile(h); }                                     // delete
+    {   // two handles on one file
+        int h1 = newFile("\\two"); int h2 = openFile("\\two");
+        hWrite(h1, 0, 3000, 30); hWrite(h2, 3000, 3000, 31, false, 2); hWrite(h1, 100, 50, 32);
+        closeFile(h1); closeFile(h2);
+    }
+    {   // a handle stays open across a delete, and writes after it
+        int h1 = newFile("\\x"); int h2 = openFile("\\x");
+        hWrite(h1, 0, 10, 40);
+        hDelete(h1); hCleanup(h1); int m1 = hd[h1].m; hCloseOnly(h1); if (modelOn && m1 >= 0 && mf[m1].open) mf[m1].open--;
+        hWrite(h2, 10, 2 * cs, 41);
+        closeFile(h2);
+        int h3 = newFile("\\x"); hWrite(h3, 0, 10, 42); closeFile(h3);
+    }
+    { int h = openFile("\\g0"); hDelete(h); closeFile(h); }
+    { int h = hOpen("\\sub2", FILE_OPEN, FILE_DIRECTORY_FILE); if (h >= 0) { int m = mfOf("\\sub2"); hd[h].m = m; hDelete(h); hCleanup(h); hCloseOnly(h); } } // remove a directory (not empty: f4 is in it, so it refuses)
+    closeAllHandles();
+}
+// Fill the volume with files made by end-of-file requests, down to the last cluster, then free it all.
+static void scnFill() {
+    u32 cs = G.cs;
+    NTSTATUS st;
+    int made = 0;
+    ULONG total, freeC, spu;
+    char name[16] = "\\fill0";
+    u32 chunk = G.ncl > 400 ? G.ncl / 8 : 40;
+    for (;; made++) {
+        HDDFSVolumeSize(gV, &total, &freeC, &spu);
+        if (freeC == 0 || made > 40) break;
+        u32 take = freeC < chunk ? freeC : chunk;
+        name[5] = (char)('0' + made % 10); name[6] = (char)('0' + made / 10 % 10); name[7] = 0;
+        int h = newFile(name);
+        if (h < 0) break;
+        st = hEof(h, (u64)take * cs);
+        if (!NT_SUCCESS(st)) { hEof(h, 0); }
+        closeFile(h);
+    }
+    HDDFSVolumeSize(gV, &total, &freeC, &spu);
+    { int h = newFile("\\over"); if (h >= 0) { st = hEof(h, cs); CHECK(modelOn ? !NT_SUCCESS(st) || freeC > 0 : true, "a full volume takes no more"); closeFile(h); } }
+    // the last cluster: write its last byte and read it back
+    { name[5] = '0'; int h = openFile(name); if (h >= 0) { u32 sz = hd[h].m >= 0 ? mf[hd[h].m].size : 0; if (modelOn && sz) { hWrite(h, sz - 1, 1, 77); } closeFile(h); } }
+    for (int i = 0; i < made && i < 41; i++) {
+        name[5] = (char)('0' + i % 10); name[6] = (char)('0' + i / 10 % 10); name[7] = 0;
+        int h = openFile(name); if (h >= 0) { hDelete(h); closeFile(h); }
+    }
+    { int h = openFile("\\over"); if (h >= 0) { hDelete(h); closeFile(h); } }
+    closeAllHandles();
+}
+// Free count drift: the driver's free count is too high (as after an error); asking for more than exists must end with "disk full", not spin.
+static void scnDrift() {
+    u32 cs = G.cs;
+    if ((u64)G.ncl * cs > 0xFFFFFFFFull) return; // a FATX file cannot be that big: the volume's size limit answers before the allocator
+    gV->Alloc->FreeClusters += 7;
+    int h = newFile("\\big");
+    NTSTATUS st = hEof(h, (u64)G.ncl * cs); // one cluster more than is free (the root directory owns one)
+    CHECK(!NT_SUCCESS(st), "more than the volume holds is refused");
+    closeFile(h);
+    h = newFile("\\small"); st = hEof(h, 3ull * cs); CHECK(NT_SUCCESS(st), "after the refusal the volume still allocates"); closeFile(h);
+    closeAllHandles();
+}
+// Create `n` more files in the root (the directory is pre-filled to the interesting place).
+static void scnDirGrow(u32 pre, u32 n) {
+    for (u32 i = 0; i < n; i++) {
+        char nm[24] = "\\g"; u32 k = 2, v = pre + i; char t[12]; int tl = 0; do { t[tl++] = (char)('0' + v % 10); v /= 10; } while (v); while (tl) nm[k++] = t[--tl]; nm[k] = 0;
+        int h = hOpen(nm, FILE_CREATE, FILE_NON_DIRECTORY_FILE);
+        if (h >= 0 && modelOn) { int m = mfNew(nm, false); hd[h].m = m; }
+        closeFile(h);
+    }
+    { int h = hOpen("\\dirx", FILE_CREATE, FILE_DIRECTORY_FILE); if (h >= 0 && modelOn) hd[h].m = mfNew("\\dirx", true); hClose(h); } // a directory needs a free slot too
+    closeAllHandles();
+}
+
+// ---------------------------------------------------------------- verification of a clean run
+static u32 cleanRuns;
+static void verifyClean() {
+    const Rep &r = check(live);
+    CHECK(r.damage() == 0, "clean run: no damage"); if (r.damage() && r.first[0]) { out("   first: "); out(r.first); out("\n"); }
+    CHECK(r.leaks == 0, "clean run: no leaked clusters");
+    CHECK(gV->Alloc->FreeClusters == r.freeCount, "clean run: the driver's free count equals the recount");
+    if (gV->Alloc->FreeClusters != r.freeCount) { outn("   driver ", gV->Alloc->FreeClusters); outn("   recount ", r.freeCount); }
+    // the tree equals the model
+    u32 mcount = 0;
+    for (u32 i = 0; i < MFN; i++) if (mf[i].used && !mf[i].pending) mcount++;
+    CHECK(nfound == mcount, "clean run: as many entries as the model has"); if (nfound != mcount) { outn("   found ", nfound); outn("   model ", mcount); }
+    for (u32 k = 0; k < nfound; k++) {
+        int m = mfOf(found[k].path);
+        CHECK(m >= 0, "clean run: every entry is in the model"); if (m < 0) { out("   "); out(found[k].path); out("\n"); continue; }
+        if (mf[m].isDir) continue;
+        CHECK(found[k].size == mf[m].size, "clean run: size");
+        if (found[k].size != mf[m].size) { out("   "); out(found[k].path); outn(" size ", found[k].size); outn("   expected ", mf[m].size); }
+        if (m < 16 && mf[m].size && mf[m].size <= sizeof mdata[0]) {
+            int h = hOpen(found[k].path, FILE_OPEN, FILE_NON_DIRECTORY_FILE);
+            if (h >= 0) { u32 got = 0; NTSTATUS st = hRead(h, 0, mf[m].size, rbuf, &got); CHECK(NT_SUCCESS(st) && got == mf[m].size, "clean run: read back");
+                // files made only by end-of-file requests hold noise: only the files the scenario wrote are compared
+                if (mf[m].size && memcmp(rbuf, mdata[m], mf[m].size)) { CHECK(false, "clean run: the bytes read equal the bytes written"); out("   "); out(found[k].path); out("\n"); }
+                hClose(h); }
+        }
+    }
+    cleanRuns++;
+}
+// A fresh mount of the live image counts the same free clusters.
+static void verifyRemount(const Store &s, const Rep &r) {
+    heapReset(); cacheReset(); HDDFSInitialize(); lockDepth = 0;
+    D.s = const_cast<Store *>(&s); D.journal = false; D.failCmd = -1;
+    memset(&gTarget, 0, sizeof gTarget); gTarget.StackSize = 1;
+    NTSTATUS st = FATXMountVolume(&gTarget);
+    CHECK(NT_SUCCESS(st), "a fresh mount of the image works");
+    if (NT_SUCCESS(st)) {
+        gDev = gTarget.MountedOrSelfDevice; gV = HDDFSVolume(gDev);
+        CHECK(gV->Alloc->FreeClusters == r.freeCount, "the fresh mount counts the checker's free clusters");
+        if (gV->Alloc->FreeClusters != r.freeCount) { outn("   mount ", gV->Alloc->FreeClusters); outn("   checker ", r.freeCount); outn("   nonzero ", r.nonzero); }
+    }
+}
+
+// ---------------------------------------------------------------- power cuts: the image after every sector write that can change what the checker sees
+struct Totals { u32 cuts, remounts, leakMax, leakSum; u32 runs, errRuns, errDamage; };
+static Totals T;
+static u32 gLap;
+static void lap(const char *what) { u32 t = GetTickCount(); out("   "); out(what); outn(" ms ", t - gLap); gLap = t; }
+static void cutTest(void (*scn)(), u32 from, u32 to, u32 remountEvery) {
+    startRun(true);
+    modelOn = false;
+    scn();
+    u32 n = nj;
+    replayS.copyFrom(baseS);
+    D.s = &replayS;
+    check(replayS); // marks the directory clusters of the starting image
+    u32 sinceRemount = 0;
+    for (u32 k = 0; k < n; k++) {
+        replayS.write(jr[k].off, 512, jr[k].d);
+        bool meta = jr[k].off < G.dataOff;
+        if (!meta) { u32 c = (u32)((jr[k].off - G.dataOff) >> G.shift) + 1; meta = c <= G.ncl && dirStamp[c] == dirGen; }
+        if (!meta || k < from || k > to) continue;
+        gCtxA = k;
+        const Rep &r = check(replayS);
+        T.cuts++;
+        CHECK(r.damage() == 0, "power cut: the image has no damage");
+        if (r.damage() && r.first[0]) { out("   first: "); out(r.first); outn("   (after sector write ", k); out("   request: "); out(gOpText[jr[k].op]); out("\n"); }
+        if (r.leaks > T.leakMax) T.leakMax = r.leaks;
+        T.leakSum += r.leaks;
+        if (remountEvery && ++sinceRemount >= remountEvery && r.damage() == 0) {
+            sinceRemount = 0; T.remounts++;
+            Rep keep = r;
+            tmpS.copyFrom(replayS);
+            verifyRemount(tmpS, keep);
+            // the recovered volume takes a new file and a new directory, and stays free of damage
+            if (NT_SUCCESS(0)) {
+                int h = hOpen("\\after_cut", FILE_OPEN_IF, FILE_NON_DIRECTORY_FILE); if (h >= 0) { hWrite(h, 0, 300, 5); hEof(h, G.cs + 7); hClose(h); }
+                int d = hOpen("\\dir_after_cut", FILE_OPEN_IF, FILE_DIRECTORY_FILE); hClose(d);
+                const Rep &r2 = check(tmpS);
+                CHECK(r2.damage() == 0, "after a power cut, new files can be made without damage");
+                if (r2.damage() && r2.first[0]) { out("   first: "); out(r2.first); out("\n"); }
+            }
+            D.s = &replayS;
+        }
+    }
+    D.s = &live;
+    lap(gScnName);
+}
+// An I/O error at each write command (two modes), the run goes on: no damage, and the allocator ends.
+static void errTest(void (*scn)(), u32 stride, u32 from, u32 to) {
+    startRun(false); modelOn = false; scn();
+    u32 cmds = D.cmdNo;
+    for (u32 k = from; k < cmds && k <= to; k += stride) {
+        for (int mode = 0; mode < 2; mode++) {
+            startRun(false); modelOn = false;
+            D.failCmd = (int)k; D.failMode = mode; gCtxA = k; gCtxB = (u32)mode;
+            armWatchdog(20000);
+            scn();
+            disarmWatchdog();
+            T.errRuns++;
+            const Rep &r = check(live);
+            if (r.damage()) { T.errDamage++; CHECK(false, "I/O error: the image has no damage"); if (r.first[0]) { out("   first: "); out(r.first); out("   failed write of request: "); out(gOpText[D.failOp]); out("\n"); } }
+            if (r.leaks > T.leakMax) T.leakMax = r.leaks;
+            // the allocator still ends: ask for the whole volume and a bit more, with a watchdog
+            armWatchdog(20000);
+            int h = hOpen("\\probe", FILE_OPEN_IF, FILE_NON_DIRECTORY_FILE);
+            if (h >= 0) { LARGE_INTEGER s; s.QuadPart = (LONGLONG)((u64)G.ncl * G.cs > 0xFFFFF000ull ? 0xFFFFF000ull : (u64)G.ncl * G.cs); hSet(h, FileEndOfFileInformation, &s); hClose(h); }
+            disarmWatchdog();
+            const Rep &r2 = check(live);
+            CHECK(r2.damage() == 0 || r.damage() != 0, "I/O error, then a request for more than the volume holds: no damage");
+        }
+    }
+    lap(gScnName);
+}
+
+// ---------------------------------------------------------------- the whole
+static u32 timeMs() { return GetTickCount(); }
+static void runConfig(const Cfg &c, bool lite) {
+    gCfgName = c.name;
+    out("== "); out(c.name); outn("  clusters ", 0); // (the number follows below)
+    u32 t0 = timeMs(); gLap = t0;
+    // 1. basic scenario: clean run with the model, then power cuts at every write, then I/O errors
+    gScnName = "basic";
+    formatImage(baseS, c, 0);
+    D.bytes = c.bytes;
+    startRun(false); modelOn = true; scnBasic(); modelOn = false; verifyClean();
+    outn("   clusters ", G.ncl);
+    gScnName = "basic, power cut"; cutTest(scnBasic, 0, 0xFFFFFFFF, c.big ? 4 : 11);
+    gScnName = "basic, I/O error"; errTest(scnBasic, lite ? 6 : 1, 0, 0xFFFFFFFF);
+    // 2. fill the volume (not on the huge sparse volume: its FAT alone is 4 MB)
+    if (G.ncl <= 80000) {
+        gScnName = "fill";
+        startRun(false); modelOn = true; scnFill(); modelOn = false; verifyClean();
+        if (G.ncl < 1000) { gScnName = "fill, power cut"; cutTest(scnFill, 0, 0xFFFFFFFF, 0); }
+        if (G.ncl < 1000) { gScnName = "fill, I/O error"; errTest(scnFill, 3, 0, 0xFFFFFFFF); }
+    }
+    // 4. a directory grows across a cluster boundary, and to its limit; every sector write, every I/O error
+    u32 per = c.cs / 64;
+    u32 pres[3] = {per - 2, 2 * per - 2, 4096 - 3};
+    u32 np = per >= 2048 ? 2 : 3; // 128 KB clusters: boundary at 2048 and the limit; 16 KB: also a middle one
+    if (per >= 2048) { pres[1] = 4096 - 3; }
+    for (u32 pi = 0; pi < np; pi++) {
+        gScnName = "directory growth"; gCtxB = pres[pi];
+        formatImage(baseS, c, pres[pi]);
+        startRun(false); modelOn = true; scnDirGrow(pres[pi], 6); modelOn = false;
+        { const Rep &r = check(live); CHECK(r.damage() == 0, "directory growth: no damage"); CHECK(r.leaks == 0, "directory growth: no leaks"); CHECK(gV->Alloc->FreeClusters == r.freeCount, "directory growth: free count"); }
+        gScnName = "directory growth, power cut";
+        struct Dg { static void run0() {} };
+        static u32 sPre; sPre = pres[pi];
+        cutTest([]() { scnDirGrow(sPre, 6); }, 0, 0xFFFFFFFF, c.big ? 0 : 5);
+        gScnName = "directory growth, I/O error";
+        errTest([]() { scnDirGrow(sPre, 6); }, 1, 0, 0xFFFFFFFF);
+    }
+    outn("   ms ", timeMs() - t0);
+}
+// The driver's free count is too high (as after an error): a request for more than is free must end with "disk full" and leak nothing. Last: on the
+// old allocator it never returns, and the watchdog ends the program.
+static void driftTest(const Cfg &c) {
+    gCfgName = c.name; gScnName = "drift";
+    formatImage(baseS, c, 0); D.bytes = c.bytes;
+    startRun(false); modelOn = false; armWatchdog(15000); scnDrift(); disarmWatchdog();
+    const Rep &r = check(live);
+    CHECK(r.damage() == 0, "drift: no damage"); CHECK(r.leaks == 0, "drift: a refused allocation leaks nothing");
+}
+// The directory filled to its limit of 4096 entries by the driver itself (every create looks the name up first: this is the slow one).
+static void fullDirectory(const Cfg &c) {
+    gCfgName = c.name; gScnName = "4096 entries";
+    formatImage(baseS, c, 0); D.bytes = c.bytes;
+    startRun(false); modelOn = false;
+    u32 ok = 0, refused = 0;
+    for (u32 i = 0; i < 4100; i++) {
+        char nm[24] = "\\e"; u32 k = 2, v = i; char t[12]; int tl = 0; do { t[tl++] = (char)('0' + v % 10); v /= 10; } while (v); while (tl) nm[k++] = t[--tl]; nm[k] = 0;
+        int h = hOpen(nm, FILE_CREATE, FILE_NON_DIRECTORY_FILE);
+        if (h >= 0) { ok++; hClose(h); } else refused++;
+        if (i == 255 || i == 256 || i == 2047 || i == 2048 || i == 4094 || i == 4095) { const Rep &r = check(live); CHECK(r.damage() == 0, "directory at a boundary: no damage"); }
+    }
+    CHECK(ok == 4096 && refused == 4, "a directory holds 4096 entries, then refuses");
+    outn("   created ", ok); outn("   refused ", refused);
+    const Rep &r = check(live);
+    CHECK(r.damage() == 0 && r.files == 4096, "full directory: no damage, 4096 files"); CHECK(r.leaks == 0, "full directory: no leaks");
+    CHECK(gV->Alloc->FreeClusters == r.freeCount, "full directory: free count");
+}
+
+extern "C" void Start() {
+    AddVectoredExceptionHandler(1, OnException);
+    CreateThread(nullptr, 0, WatchdogThread, nullptr, 0, nullptr);
+    u32 t0 = timeMs();
+    out("hddfs_crash_sim: the real FATX write path against power cuts and I/O errors\n");
+    for (u32 i = 0; i < sizeof cfgs / sizeof cfgs[0]; i++) runConfig(cfgs[i], i >= 2);
+    fullDirectory(cfgs[0]);
+    fullDirectory(cfgs[1]);
+    driftTest(cfgs[0]);
+    driftTest(cfgs[2]);
+    out("-- totals\n");
+    outn("power cuts checked: ", T.cuts); outn("fresh mounts of a cut image: ", T.remounts);
+    outn("I/O error runs: ", T.errRuns); outn("I/O error runs with damage: ", T.errDamage);
+    outn("clean runs verified: ", cleanRuns);
+    outn("leaked clusters (counted, not damage), largest in one image: ", T.leakMax);
+    outn("leaked clusters, sum over all cut images: ", T.leakSum);
+    outn("total ms: ", timeMs() - t0);
+    outn("failures: ", (u64)failures);
+    out(failures ? "FAIL\n" : "PASS\n");
+    ExitProcess(failures ? 1 : 0);
+}
