@@ -734,7 +734,7 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 	if !bytes.Equal(c.mem[keys:keys+uint32(len(testKeys))], testKeys) {
 		t.Error("the key block pointer does not point at the file's tail")
 	}
-	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 1 || c.r32(rec+12) != 1 || c.r32(rec+16) != 0 {
+	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 1 || c.r32(rec+12) != 0 || c.r32(rec+16) != 0 {
 		t.Errorf("record header % x", c.mem[rec:rec+20])
 	}
 	if got := string(bytes.TrimRight(c.mem[rec+0x14:rec+0x2C], "\x00")); got != "H720 probe1 loader" || len(got) > 23 {

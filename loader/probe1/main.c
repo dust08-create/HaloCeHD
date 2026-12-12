@@ -236,6 +236,8 @@ static void page(void) {
     s_("ALSO ZERO PAGE 2 AND BUILD PAGE DIR AT F000"); put(r++, WHITE);
     s_("STAGE "); h_(S.stage_phys, 8); s_("-"); h_(S.stage_phys + S.stage_bytes - 1, 8); s_(" R"); d_(S.stage_region); put(r++, WHITE);
     s_("LAYOUT OK: "); d_(S.nlive); s_(" LIVE RANGES CHECKED"); put(r++, GREEN);
+    s_("HOLD X NOW FOR THE FILE MANAGER"); put(r++, YELLOW);
+    s_("(FROM 3 S LEFT, UNTIL THE KERNEL'S PICTURE)"); put(r++, YELLOW);
     s_("LAST SIGN: LED ORANGE-RED, SCREEN MAGENTA"); put(r++, GREY);
     s_("THEN THE KERNEL'S OWN FAST GREEN BLINK"); put(r++, GREY);
     s_("LEAVE DISC TRAY EMPTY: THE WAY BACK MAY READ IT"); put(r++, YELLOW);
