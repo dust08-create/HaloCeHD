@@ -19,8 +19,9 @@ bytes back and calls it with routine 2 (quick reboot). The kernel loads the xbe 
 between (launch and reboot are cold boots that end at the dashboard, D-arch-231). The command
 reports done only after the new boot said hello (a new boot id) and prints the time.
 
-XBE is a file name in the running image's folder (put it there first with xbx put); with no XBE the
-console relaunches itself. Relaunching the same tag is the unattended probe loop (20/20).
+XBE is a path relative to the running image's folder, forward or back slashes (h720dev/xbx/t764.xbe: xbx put
+puts agent files under h720dev/xbx/, it never writes the game root); a name starting with a backslash is an
+absolute device path. With no XBE the console relaunches itself. At most 47 characters. Relaunching the same tag is the unattended probe loop (20/20).
 
 Arguments:
   --tag TAG    demand that the new boot reports this build tag (exit 1 otherwise)

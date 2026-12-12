@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -88,6 +89,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 // stock HalReturnToFirmware(2) from its game thread, so it needs a build that has rl.c (dev) and a
 // game thread that reaches a Present. mask / drill ride in the LaunchData area to the next boot.
 func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult, error) {
+	xbe = strings.ReplaceAll(xbe, "/", "\\") // the console's folders use backslashes
 	if len(xbe) >= relaunchNameMax {
 		return nil, fmt.Errorf("xbe name %q is %d bytes: the console's rl_name holds %d", xbe, len(xbe), relaunchNameMax-1)
 	}

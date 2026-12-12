@@ -25,7 +25,8 @@
 #define RL_DEF    0x0Fu                         /* every group except the GPU */
 #define RL_MAXE   60u
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
-char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name with '\\' is a full path) */
+char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the image's folder, may hold a subfolder; a name starting with '\\' is an absolute device path) */
+static char rl_full[540];
 u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
 u32 rl_st, rl_err, rl_tries;                    /* state (0 idle, 1 asked, 4 relaunching, 5 snapshot done, 2/3 refused: see rl_go), last error, requests seen */
 u32 rl_drill_in, rl_count_in, rl_mask_in, rl_boot_ldp;   /* what kernel_init read from the LaunchData area; the page pointer it found (0 = none) */
@@ -94,7 +95,7 @@ static void __attribute__((noreturn)) rl_kexec(void)
 }
 static u32 rl_prepare(void)
 {
-    u32 req = rl_req, i, k = 8, cut = 0, nl = 0;
+    u32 req = rl_req, i, k = 8, cut = 0, nl = 0, n = 0;
     u8 *pg;
     const struct { u16 len, max; const char *buf; } *img = kx_export(326);   /* XeImageFileName */
     if (!req) return 0;
@@ -112,20 +113,20 @@ static u32 rl_prepare(void)
     ((void (WS_STDCALL *)(void *, u32, u32))kx_export(178))(pg, 0x1000u, 1u);                               /* MmPersistContiguousMemory: the page survives the quick reboot */
     for (i = 0; i < 0x1000u; i++) pg[i] = 0;
     *(u32 *)pg = 0xFFFFFFFFu;
-    for (i = 0; i < img->len; i++) if (img->buf[i] == '\\') cut = i;
     while (rl_name[nl]) nl++;
-    for (i = 0; i < nl; i++) if (rl_name[i] == '\\') break;
-    if (nl && i < nl) {                                                                                      /* a full path: dir up to the last '\\' */
-        for (cut = 0, i = 0; i < nl; i++) if (rl_name[i] == '\\') cut = i;
-        for (i = 0; i < cut && k < 508u; i++) pg[k++] = (u8)rl_name[i];
-        pg[k++] = ';';
-        for (i = cut + 1u; i < nl && k < 526u; i++) pg[k++] = (u8)rl_name[i];
-    } else {
-        for (i = 0; i < cut && k < 508u; i++) pg[k++] = (u8)img->buf[i];
-        pg[k++] = ';';
-        if (nl) for (i = 0; i < nl && k < 526u; i++) pg[k++] = (u8)rl_name[i];
-        else for (i = cut + 1u; i < img->len && k < 526u; i++) pg[k++] = (u8)img->buf[i];
+    if (nl && rl_name[0] == '\\') {                                                                          /* an absolute device path */
+        for (i = 0; i < nl && n < sizeof rl_full - 1u; i++) rl_full[n++] = rl_name[i];
+    } else {                                                                                                 /* relative to the running image's folder ("" = the image itself) */
+        for (i = 0; i < img->len; i++) if (img->buf[i] == '\\') cut = i;
+        for (i = 0; i < cut && n < sizeof rl_full - 1u; i++) rl_full[n++] = img->buf[i];
+        rl_full[n++] = '\\';
+        if (nl) for (i = 0; i < nl && n < sizeof rl_full - 1u; i++) rl_full[n++] = rl_name[i];
+        else for (i = cut + 1u; i < img->len && n < sizeof rl_full - 1u; i++) rl_full[n++] = img->buf[i];
     }
+    for (cut = 0, i = 0; i < n; i++) if (rl_full[i] == '\\') cut = i;
+    for (i = 0; i < cut && k < 508u; i++) pg[k++] = (u8)rl_full[i];                                         /* "dir;name" */
+    pg[k++] = ';';
+    for (i = cut + 1u; i < n && k < 526u; i++) pg[k++] = (u8)rl_full[i];
     *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
     rl_drill = 0;
     *(u8 **)kx_export(164) = pg;
