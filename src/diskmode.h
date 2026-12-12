@@ -11,6 +11,8 @@
 #ifndef DISKMODE_H
 #define DISKMODE_H
 
+#define UD_INL static inline __attribute__((always_inline))   /* the functions with one caller: no body of their own, no alignment gap */
+
 #define UD_N          5u                /* the list indexes that can be set and saved: UDMA 2 .. 6 */
 #define UD_LIST       7u                /* list entries: the above, then UDMA 1 and UDMA 0 (shown, never set) */
 #define UD_HELP_N     10u               /* the row's help strings: one per list entry, then one per state below */
@@ -21,12 +23,32 @@ enum { UD_ST_OK = 0, UD_ST_UNAVAIL = 1, UD_ST_LOCK = 2, UD_ST_FELL = 3 };
 enum { UD_R_OK = 0, UD_R_NOTEST = 1, UD_R_FELL = 2 };
 
 /* the sample: UD_PLACES places of UD_PLACE_BYTES each, spread over the partition from 16 MB (past the FAT) in steps of 64 MB: 448 MB at most, inside every partition of the
- * disk. Real file data lives there on a used disk; a place that is all zero proves nothing, so at least half the places must hold data (ud_need). */
+ * disk. Real file data lives there on a used disk; a place that is all zero proves nothing, so at least one place must hold data (ud_need: the kernel's counters show a
+ * link error on any data, so one is enough). The partition is the one the game runs from (ud_part reads it from the running XBE's path). */
 #define UD_PLACES      8u
 #define UD_PLACE_BYTES 0x20000u
 #define UD_QUICK       1u               /* the places of the liveness read of a proven mode at start: 128 KB */
-static u32 ud_place(u32 k) { return 0x1000000u + k * 0x4000000u; }
-static u32 ud_need(u32 np) { return (np + 1u) >> 1; }
+UD_INL u32 ud_place(u32 k) { return 0x1000000u + k * 0x4000000u; }
+UD_INL u32 ud_need(u32 np) { return np ? 1u : 0u; }
+
+/* the kernel's counter block (our kernel's data export 446, H720Stats): u32 magic "H7B1" at +0, u32 size at +4, u32 CmdRetries at +0x34, u8 IcrcCount at +0x163 */
+#define UD_STATS_MAGIC 0x31423748u
+#define UD_STATS_SIZE  0x164u
+UD_INL u32 ud_blk_ok(u32 magic, u32 size) { return magic == UD_STATS_MAGIC && size >= UD_STATS_SIZE; }
+UD_INL u32 ud_cnt(const u8 *b)
+{
+    return *(const u32 *)(b + 0x34) + b[0x163];
+}
+
+/* the partition number (1..99) of a path that starts \Device\Harddisk0\Partition<k> (case-insensitive; the XBE's own path) and goes on with a backslash or ends; else 0 */
+UD_INL u32 ud_part(const char *s, u32 n)
+{
+    static const char key[] = "\\device\\harddisk0\\partition";
+    u32 i, k = 0;
+    for (i = 0; i < 27u; i++) if (i >= n || ((u32)(u8)s[i] | 0x20u) != ((u32)(u8)key[i] | 0x20u)) return 0u;
+    for (; i < n && s[i] >= '0' && s[i] <= '9'; i++) k = k * 10u + (u32)(s[i] - '0');
+    return i > 27u && i < 30u && (i == n || s[i] == '\\') ? k : 0u;
+}
 
 /* the selected UDMA mode of IDENTIFY word 88 (high byte, the highest bit), -1 = none */
 static int ud_selected(u32 w88)
@@ -41,10 +63,10 @@ static u32 ud_index(int sel)
     return (u32)sel > 6u ? 0u : sel < 2 ? 6u - (u32)sel : (u32)sel - 2u;
 }
 
-/* the offered list indexes, bit i = index i (bit 2 + i of word 88): index 0 always; a higher one below top when word 88 lists it, unless word 93 says 40-wire */
-static u32 ud_offer(u32 w88, u32 w93, u32 top)
+/* the offered list indexes, bit i = index i (bit 2 + i of word 88): index 0 always; a higher one below top when word 88 lists it, unless word 93 says 40-wire or ctr = 0 */
+static u32 ud_offer(u32 w88, u32 w93, u32 top, u32 ctr)
 {
-    if ((w93 & 0xC000u) == 0x4000u && !(w93 & 0x2000u)) return 1u;
+    if (!ctr || ((w93 & 0xC000u) == 0x4000u && !(w93 & 0x2000u))) return 1u;   /* ctr 0: the test could not see errors (no counter block, or no partition to read): nothing faster */
     return (w88 >> 2 & ((1u << top) - 1u)) | 1u;
 }
 
@@ -58,7 +80,7 @@ static u32 ud_pick(u32 cur, u32 prev, u32 offer)
 }
 
 /* the help string of the row: the value's own, or the state's when there is one to tell */
-static u32 ud_help(u32 value, u32 state) { return state ? UD_LIST - 1u + state : value; }
+UD_INL u32 ud_help(u32 value, u32 state) { return state ? UD_LIST - 1u + state : value; }
 
 /* ---- the sample hash: FNV-1a over the sample's dwords; *nz collects the dwords' OR (0 = the block holds no data). One changed dword always changes the hash (xor with
  * an odd multiplier is a bijection per step); two or more changes cancel with a chance of 2^-32 ---- */

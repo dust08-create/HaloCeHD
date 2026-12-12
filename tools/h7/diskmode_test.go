@@ -30,6 +30,7 @@ struct M {
     int corrupt, readfail, errmode;    /* the sample's bytes change / the read fails / the kernel's error count rises from this mode up (99 = never) */
     int flaky;                /* how many reads come back changed (the disk was written between the passes) */
     u32 setfail;              /* bit i: SET FEATURES for list index i is refused */
+    int data;                 /* how many of the first places hold data (the rest are all zero) */
     int lie, zero, basefail, identfail;   /* lie: a set is accepted but the drive stays; zero: too few places hold data; basefail: no read works at UDMA 2; identfail: IDENTIFY fails */
     u32 sets, reads, places, errcnt;
 };
@@ -46,17 +47,17 @@ static u32 m_errs(void) { return cm->errcnt; }
 static u32 m_read(u32 *h, u32 np)
 {
     struct M *m = cm;
-    u32 i, seed = 12345u, nz = 0;
+    u32 i, seed = 12345u, nz = 0, good = (u32)(m->zero ? 0 : m->data);
     static u8 buf[4][4096];
     m->reads++; m->places += np;
-    if (m->zero) return 0;
     if (m->mode == 2 && m->basefail) return 0;
     if (m->mode >= m->readfail) return 0;
     for (i = 0; i < 4u * 4096u; i++) { seed = seed * 1103515245u + 12345u; buf[i / 4096u][i % 4096u] = (u8)(seed >> 16); }
     if (m->mode >= m->corrupt && m->flaky > 0) { buf[2][100] ^= 0x10; m->flaky--; }
     if (m->mode >= m->errmode) m->errcnt++;
     for (i = 0; i < 4; i++) *h = ud_hash(*h, buf[i], 4096u, &nz);
-    return nz != 0;
+    if (good > np) good = np;
+    return good >= ud_need(np);        /* the console's own rule (ud_read): enough places with data */
 }
 static const struct ud_io io = { m_set, m_read, m_errs };
 `
@@ -72,26 +73,33 @@ int main(void)
 {
     char line[512], *kv[32];
     while (fgets(line, sizeof line, stdin)) {
-        int n = 0; char *t; struct M m; u32 w88, w93, top;
+        int n = 0; char *t; struct M m; u32 w88, w93, top, ctr;
         for (t = strtok(line, " \r\n"); t && n < 32; t = strtok(0, " \r\n")) kv[n++] = t;
         if (!n) continue;
         memset(&m, 0, sizeof m); cm = &m;
         m.mode = (int)arg(kv, n, "mode", 2); m.corrupt = (int)arg(kv, n, "corrupt", 99); m.readfail = (int)arg(kv, n, "readfail", 99);
         m.errmode = (int)arg(kv, n, "errmode", 99); m.flaky = (int)arg(kv, n, "flaky", 99);
         m.setfail = arg(kv, n, "setfail", 0); m.lie = (int)arg(kv, n, "lie", 0); m.zero = (int)arg(kv, n, "zero", 0);
-        m.basefail = (int)arg(kv, n, "basefail", 0); m.identfail = (int)arg(kv, n, "identfail", 0);
-        w88 = arg(kv, n, "w88", 0); w93 = arg(kv, n, "w93", 0); top = arg(kv, n, "top", 4);
-        if (!strcmp(kv[0], "offer")) printf("%u\n", ud_offer(w88, w93, top));
+        m.data = (int)arg(kv, n, "data", 8); m.basefail = (int)arg(kv, n, "basefail", 0); m.identfail = (int)arg(kv, n, "identfail", 0);
+        w88 = arg(kv, n, "w88", 0); w93 = arg(kv, n, "w93", 0); top = arg(kv, n, "top", 4); ctr = arg(kv, n, "ctr", 1);
+        if (!strcmp(kv[0], "offer")) printf("%u\n", ud_offer(w88, w93, top, ctr));
         else if (!strcmp(kv[0], "sel")) { int s = ud_selected(w88); printf("%d %u\n", s, ud_index(s)); }
         else if (!strcmp(kv[0], "pick")) printf("%u\n", ud_pick(arg(kv, n, "cur", 0), arg(kv, n, "prev", 255), arg(kv, n, "offer", 1)));
         else if (!strcmp(kv[0], "help")) printf("%u\n", ud_help(arg(kv, n, "v", 0), arg(kv, n, "state", 0)));
         else if (!strcmp(kv[0], "place")) printf("%u\n", ud_place(arg(kv, n, "k", 0)));
+        else if (!strcmp(kv[0], "blk")) printf("%u\n", ud_blk_ok(arg(kv, n, "magic", 0), arg(kv, n, "size", 0)));
+        else if (!strcmp(kv[0], "cnt")) {
+            u8 b[0x164]; memset(b, 0, sizeof b);
+            b[0x34] = (u8)arg(kv, n, "r0", 0); b[0x35] = (u8)arg(kv, n, "r1", 0); b[0x37] = (u8)arg(kv, n, "r3", 0); b[0x163] = (u8)arg(kv, n, "icrc", 0);
+            printf("%u\n", ud_cnt(b));
+        }
+        else if (!strcmp(kv[0], "part")) printf("%u\n", ud_part(kv[1], (u32)strlen(kv[1])));
         else if (!strcmp(kv[0], "need")) printf("%u\n", ud_need(arg(kv, n, "np", 0)));
         else if (!strcmp(kv[0], "run")) {
             u32 r = ud_run(&io, arg(kv, n, "from", 0), arg(kv, n, "to", 0), arg(kv, n, "quick", 0));
             printf("%u %d %u %u %u\n", r, m.mode, m.sets, m.reads, m.places);
         } else if (!strcmp(kv[0], "start") || !strcmp(kv[0], "menu")) {
-            struct ud_plan p; u32 offer = ud_offer(w88, w93, top), ok = !m.identfail, menu = kv[0][0] == 'm';
+            struct ud_plan p; u32 offer = ud_offer(w88, w93, top, ctr), ok = !m.identfail, menu = kv[0][0] == 'm';
             ud_plan(&p, menu, arg(kv, n, "choice", 0), arg(kv, n, "saved", 0), arg(kv, n, "try", 0), ud_index(m.mode), arg(kv, n, "ours", 1), ok, offer);
             if (p.apply != UD_NONE) { u32 r = ud_run(&io, ud_index(m.mode), p.apply, !menu); ud_settle(&p, r, p.apply, menu); }
             printf("%u %u %u %u %d %u %u\n", p.saved, p.try, p.fell, p.dirty, m.mode, m.sets, m.reads);
@@ -196,8 +204,37 @@ func TestDiskSample(t *testing.T) {
 		{"places are 64 MB apart", "place k=1", "83886080"},
 		{"last place of eight: under 470 MB, so inside a 750 MB partition", "place k=7", "486539264"},
 		{"one place: it must hold data", "need np=1", "1"},
-		{"eight places: half of them", "need np=8", "4"},
-		{"three places: two", "need np=3", "2"},
+		{"eight places: one with data is enough, the counters see a link error on any data", "need np=8", "1"},
+		{"no place: nothing proven", "need np=0", "0"},
+		{"counter block: magic and size right", "blk magic=0x31423748 size=0x164", "1"},
+		{"counter block: a bigger block is fine", "blk magic=0x31423748 size=0x200", "1"},
+		{"counter block: wrong magic", "blk magic=0x31423749 size=0x164", "0"},
+		{"counter block: too small", "blk magic=0x31423748 size=0x163", "0"},
+		{"counters: retries and ICRC both count", "cnt r0=3 r1=1 icrc=2", "261"},
+		{"counters: the high byte of the retries counts", "cnt r3=1", "16777216"},
+		{"game partition 1", `part \Device\Harddisk0\Partition1\Halo\default.xbe`, "1"},
+		{"game partition 2, two digits case-insensitive", `part \device\harddisk0\partition12\Halo`, "12"},
+		{"partition at the end of the path", `part \Device\Harddisk0\Partition3`, "3"},
+		{"a third digit is no partition", `part \Device\Harddisk0\Partition123\x`, "0"},
+		{"no partition in the path (a disc)", `part \Device\CdRom0\default.xbe`, "0"},
+		{"no digit", `part \Device\Harddisk0\Partition\x`, "0"},
+	})
+}
+
+// The three situations of the counters and the sample (#786): the counter rises, there is no counter export, the disk is nearly empty. Output as TestDiskFlow / TestDiskRun.
+func TestDiskCounters(t *testing.T) {
+	const full = "w88=0x203F w93=0"
+	runDiskCases(t, []diskCase{
+		{"the counter rises during the raised pass: fell back to UDMA 2", "run mode=2 from=0 to=3 errmode=5", "2 2 2 2 16"},
+		{"menu: the counter rises: UDMA 2 saved, said", "menu choice=3 saved=0 try=0 errmode=5 " + full, "0 0 3 1 2 2 2"},
+		{"no counter export (or a wrong block): nothing faster is offered", "offer w88=0x203F w93=0 ctr=0", "1"},
+		{"menu: no counter export: the faster mode is refused", "menu choice=3 saved=0 try=0 ctr=0 " + full, "0 0 0 0 2 0 0"},
+		{"start: no counter export: ini kept, UDMA 2, said unavailable", "start saved=3 try=0 ctr=0 " + full, "3 0 1 0 2 0 0"},
+		{"start: no counter export and the drive still raised: lowered", "start saved=3 try=0 ctr=0 mode=5 " + full, "3 0 1 0 2 1 0"},
+		{"nearly empty disk: one place of eight holds data: enough", "run mode=2 from=0 to=3 data=1", "0 5 1 2 16"},
+		{"empty disk: no place holds data: not raised", "run mode=2 from=0 to=3 data=0", "1 2 0 1 8"},
+		{"menu: empty disk: not raised, said unavailable", "menu choice=3 saved=0 try=0 data=0 " + full, "0 0 1 0 2 0 1"},
+		{"start: empty disk, the liveness place holds no data: UDMA 2, saved, said", "start saved=3 try=0 data=0 " + full, "0 0 3 1 2 2 1"},
 	})
 }
 

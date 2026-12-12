@@ -14,11 +14,10 @@
  * Memory: no allocation. The one buffer is fx_dbuf (fsx.c, 2 KB, static, the directory staging buffer, idle at these moments): IDENTIFY uses its first 512 bytes, the
  * sample is read through it in UD_REQ requests (file data of the disk, not a secret: not wiped). Nothing large on the stack. Integer-only (no SSE / MMX). SIMD: rejected
  * (boot / menu event, the hash is 256 K dword steps once per test). */
-#include "diskmode.h"
-
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
+#include "diskmode.h"            /* inside the options: the rules are compiled small and integer-only like the rest of this file */
 
 #ifdef DEVBUILD
 #define UD_TOP        5u                    /* the list indexes the row offers: UDMA 2..6, in dev builds only until the test of D-arch-282 (ICRC count over 30 minutes of loads, read speed) passes */
@@ -28,6 +27,7 @@
 #define UD_REQ        2048u                 /* one sample request: 4 sectors, sector aligned (the volume is read raw) */
 #define UD_IOCTL_PT   0x4D028u              /* IOCTL_IDE_PASS_THROUGH */
 #define UD_ORD_IOCTL  196u                  /* NtDeviceIoControlFile */
+#define UD_ORD_STATS  446u                  /* our kernel's data export: the address of H720Stats (the counter block) */
 
 extern u8 set_disk, set_disk_try;           /* ui_opts.c: the saved choice (ini disk_speed) and the "trying" mark (ini disk_try) */
 
@@ -36,14 +36,16 @@ struct ud_pt { u8 feat, count, sec, lo, hi, drv, cmd, host; u32 size; void *buf;
 _Static_assert(sizeof(struct ud_pt) == 16, "ATA_PASS_THROUGH");
 
 u8 ud_wait;                                 /* 1 = a raised mode is in use and no level has loaded at it yet (the ini holds disk_try = 1) */
-static struct { u32 offer; int sel; u8 ok, ours, fell, prev; } ud;   /* the last IDENTIFY, which kernel, the sticky state, the row's last position */
+static struct { u32 offer; const u8 *blk; int sel; u8 ok, ours, fell, prev, part; } ud;   /* the last IDENTIFY, the kernel's counter block (none: null), the sample's partition (none: zero), which kernel, the sticky state, the row's last position */
 
-/* the disk device (partition 0: the commands) or a partition of it (1: E:, the sample), read only */
+/* the disk device (partition 0: the commands) or a partition of it (the sample), read only */
 static s32 ud_open(u32 part, void **h)
 {
-    static char nm[] = "\\Device\\Harddisk0\\Partition0";
-    nm[sizeof nm - 2u] = (char)('0' + part);
-    return fx_open(nm, sizeof nm - 1u, h, 0x80100000u, 1, 0x20, 0x80);
+    static char nm[] = "\\Device\\Harddisk0\\Partition00";
+    u32 n = sizeof nm - 3u;
+    if (part > 9u) nm[n++] = (char)('0' + part / 10u);
+    nm[n++] = (char)('0' + part % 10u);
+    return fx_open(nm, n, h, 0x80100000u, 1, 0x20, 0x80);
 }
 
 /* one pass-through command on the disk device: 1 = the request went through and the drive's status has no error bit */
@@ -70,7 +72,7 @@ static int ud_ident(void)
     }
     __asm__ volatile("rep stosl" : "+D"(z), "+c"(n) : "a"(0u) : "memory");   /* the serial number and the model are not ours to keep */
     ud.sel = ud.ok ? ud_selected(w88) : -1;
-    ud.offer = ud.ok && ud.ours ? ud_offer(w88, w93, UD_TOP) : 0u;      /* what the row may move to: nothing on another kernel */
+    ud.offer = ud.ok && ud.ours ? ud_offer(w88, w93, UD_TOP, ud.blk && ud.part) : 0u;      /* what the row may move to: nothing on another kernel */
     return ud.sel;
 }
 static int ud_set(u32 idx)
@@ -79,18 +81,17 @@ static int ud_set(u32 idx)
     return ud_ident();
 }
 
-/* the kernel's retry / ICRC count (D-arch-282): not readable from here yet. #786 QUESTION: a status the kernel returns through the same pass-through request, or a
- * documented export of the counter block. Until then 0 each time, so the check in ud_run never fires; the compare of the sample is the test. */
-static u32 ud_errs(void) { return 0; }
+/* the kernel's retry / ICRC count (D-arch-282): CmdRetries + IcrcCount of H720Stats, our kernel's data export 446 (found by ud_boot: no block, no faster mode) */
+static u32 ud_errs(void) { return ud.blk ? ud_cnt(ud.blk) : 0u; }
 
-/* the sample: the first np of the UD_PLACES places (diskmode.h) of partition 1 (E:, always there on a console with a game on its disk), UD_PLACE_BYTES each, hashed into h;
+/* the sample: the first np of the UD_PLACES places (diskmode.h) of the game's partition (ud.part), UD_PLACE_BYTES each, hashed into h;
  * 0 = it does not open, a request failed, or fewer than ud_need(np) places hold data (all zero proves nothing). Offsets and sizes are sector multiples; the raw volume is
  * read, so no file cache is in the way. */
 static u32 ud_read(u32 *h, u32 np)
 {
     u32 k, r, nz, good = 0, ok = 1, at[2];
     void *f;
-    if (ud_open(1, &f) < 0) return 0;
+    if (ud_open(ud.part, &f) < 0) return 0;
     for (k = 0; ok && k < np; k++) {
         for (nz = r = 0; ok && r < UD_PLACE_BYTES; r += UD_REQ) {
             at[0] = ud_place(k) + r; at[1] = 0;
@@ -135,6 +136,15 @@ static void ud_go(u32 menu, u32 choice)
 void ud_boot(void)
 {
     ud.ours = g_oxos ? 1u : 0u;
+    if (ud.ours) {
+        const u32 *b = kx_has(UD_ORD_STATS) ? (const u32 *)kx_export(UD_ORD_STATS) : 0;
+        struct fx_astr *img = (struct fx_astr *)kx_export(326);          /* XeImageFileName: the game's own path */
+        u32 c[2], i;
+        void *f;
+        if (b && ud_blk_ok(b[0], b[1])) ud.blk = (const u8 *)b;
+        c[0] = img && img->buf ? ud_part(img->buf, img->len) : 0u; c[1] = 1u;      /* the game's partition, else partition 1; neither opens raw: no sample, no faster mode */
+        for (i = 0; i < 2u && !ud.part; i++) if (c[i] && ud_open(c[i], &f) >= 0) { fx_close(f); ud.part = (u8)c[i]; }
+    }
     ud_go(0, 0);
 }
 
