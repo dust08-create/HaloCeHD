@@ -283,6 +283,10 @@ func (m dcM) String() string {
 	return strings.Join(p, ", ")
 }
 
+func (m dcM) allText() string {
+	return fmt.Sprintf("ins %d, tsc %d, gw %d, gwd %d, vr %d, loops %d", m.Ins, m.Tsc, m.Gw, m.Gwd, m.Vr, m.Loops)
+}
+
 func (m dcM) add(o dcM) dcM {
 	return dcM{m.Ins + o.Ins, m.Tsc + o.Tsc, m.Gw + o.Gw, m.Gwd + o.Gwd, m.Vr + o.Vr, m.Loops + o.Loops}
 }
@@ -528,15 +532,27 @@ func judgeDevcost(in dcIn) []Finding {
 	}
 	for _, r := range in.list {
 		used := false
+		var mx dcM // the most any flavour of the line measures
 		for _, fl := range []string{"dev", "playtest"} {
 			if r.Flavour == fl || r.Flavour == "both" {
-				_, ok := have[key{r.Fn, fl}]
+				it, ok := have[key{r.Fn, fl}]
 				used = used || ok
+				if ok {
+					mx = dcM{max(mx.Ins, it.M.Ins), max(mx.Tsc, it.M.Tsc), max(mx.Gw, it.M.Gw), max(mx.Gwd, it.M.Gwd), max(mx.Vr, it.M.Vr), max(mx.Loops, it.M.Loops)}
+				}
 			}
 		}
 		if !used {
 			out = append(out, Finding{File: devcostList, Line: r.Line, Rule: "devcost", Msg: fmt.Sprintf("STALE: %s (%s) has no excess over release any more", r.Fn, r.Flavour),
 				Fix: "delete that line from " + devcostList})
+			continue
+		}
+		// a line never keeps headroom: what it allows above what is measured (past the tolerance) could hide new cost later
+		if r.Ins > mx.Ins+max(dcTolAbs, mx.Ins*dcTolPct/100) || r.Tsc > mx.Tsc || r.Gw > mx.Gw || r.Gwd > mx.Gwd || r.Vr > mx.Vr || r.Loops > mx.Loops {
+			nl := fmt.Sprintf("%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s", r.Fn, r.Flavour, mx.Ins, mx.Tsc, mx.Gw, mx.Gwd, mx.Vr, mx.Loops, r.Feeds, r.Ticket, r.DID, r.Why)
+			out = append(out, Finding{File: devcostList, Line: r.Line, Rule: "devcost", Msg: fmt.Sprintf("%s (%s): the line allows ins %d, tsc %d, gw %d, gwd %d, vr %d, loops %d but only %s is measured; old headroom could hide new cost",
+				r.Fn, r.Flavour, r.Ins, r.Tsc, r.Gw, r.Gwd, r.Vr, r.Loops, mx.allText()),
+				Fix: "replace the line in " + devcostList + " with: " + nl})
 		}
 	}
 	// the decision rule against the merge base
@@ -549,6 +565,17 @@ func judgeDevcost(in dcIn) []Finding {
 				if r.Flavour == fl || r.Flavour == "both" {
 					old[key{r.Fn, fl}] = r
 				}
+			}
+		}
+		// a rename: a line of the base whose function has no line any more, with numbers at least as big and the same decision
+		gone := []dcRow{}
+		inList := map[string]bool{}
+		for _, r := range in.list {
+			inList[r.Fn] = true
+		}
+		for _, r := range in.base {
+			if !inList[r.Fn] {
+				gone = append(gone, r)
 			}
 		}
 		for _, r := range in.list {
@@ -566,6 +593,15 @@ func judgeDevcost(in dcIn) []Finding {
 				}
 				if why != "" {
 					break
+				}
+			}
+			if why == "a new line" {
+				for i, g := range gone {
+					if g.DID == r.DID && g.Flavour == r.Flavour && r.Ins <= g.Ins && r.Tsc <= g.Tsc && r.Gw <= g.Gw && r.Gwd <= g.Gwd && r.Vr <= g.Vr && r.Loops <= g.Loops {
+						why = "" // the old line moved to a new function name: nothing is raised
+						gone = append(gone[:i:i], gone[i+1:]...)
+						break
+					}
 				}
 			}
 			if why != "" && dids[r.DID] {
@@ -621,6 +657,10 @@ func checkDevcost(ctx context.Context, e *Env) ([]Finding, error) {
 	for _, fl := range flavs[1:] {
 		its, hn, ha := dcItems(fl, rel)
 		items = append(items, its...)
+		if dead := dcWriteOnly(fl, rel); len(dead) > 0 {
+			e.Note("devcost", "%s: %d dev-only global(s) are written and never read by any code (information, no failure; an address taken with lea is not seen): %s",
+				fl.Name, len(dead), strings.Join(dead, " "))
+		}
 		e.Note("devcost", "%s: %d hot C function(s), %d hot asm label(s); %d line(s) of excess over release; %d call(s) cannot be followed (indirect) in hot code: %s",
 			fl.Name, hn, ha, len(its), dcIndirect(fl), dcIndirectNames(fl))
 	}
@@ -646,6 +686,29 @@ func checkDevcost(ctx context.Context, e *Env) ([]Finding, error) {
 		in.base, _ = parseDcList(bt)
 	}
 	return judgeDevcost(in), nil
+}
+
+// dcWriteOnly lists the globals that release does not have, that some code of fl writes and no code reads.
+func dcWriteOnly(fl, rl *dcFlavour) []string {
+	wr, rd := map[string]bool{}, map[string]bool{}
+	for _, m := range []map[string]*dcFn{fl.C, fl.Asm} {
+		for _, f := range m {
+			for s := range f.Wr {
+				wr[s] = true
+			}
+			for s := range f.Rd {
+				rd[s] = true
+			}
+		}
+	}
+	var out []string
+	for s := range wr {
+		if !rd[s] && !rl.Syms[s] {
+			out = append(out, s)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func dcIndirect(fl *dcFlavour) int {

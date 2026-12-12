@@ -268,23 +268,51 @@ func TestDevCostJudge(t *testing.T) {
 	// shrink-only against the merge base: a new line or a raised number needs a decision that is new
 	base := dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
 	head := dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\ng\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\treused id\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10}), item("g", "dev", dcM{Tsc: 1})}, list: head, base: base, hasBs: true})
+	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Gw: 2}), item("g", "dev", dcM{Tsc: 1})}, list: head, base: base, hasBs: true})
 	if count(fs, "not new in this diff") != 1 {
 		t.Errorf("a new line with an old decision ID: %v", fs)
 	}
 	head = dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\ng\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#2\tD-proc-300\tnew decision\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10}), item("g", "dev", dcM{Tsc: 1})}, list: head, base: base, hasBs: true})
+	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Gw: 2}), item("g", "dev", dcM{Tsc: 1})}, list: head, base: base, hasBs: true})
 	if len(fs) != 0 {
 		t.Errorf("a new line with a new decision ID must pass: %v", fs)
 	}
 	raised := dcRowsOf(t, "f\tdev\t10\t1\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Tsc: 1})}, list: raised, base: base, hasBs: true})
+	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Tsc: 1, Gw: 2})}, list: raised, base: base, hasBs: true})
 	if count(fs, "a raised number") != 1 {
 		t.Errorf("a raised number with the old decision ID: %v", fs)
+	}
+	// a rename: the old line is gone, the new name carries the same numbers and the same decision ID
+	renamed := dcRowsOf(t, "f2\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
+	fs = judgeDevcost(dcIn{items: []dcItem{item("f2", "dev", dcM{Ins: 10, Gw: 2})}, list: renamed, base: base, hasBs: true})
+	if len(fs) != 0 {
+		t.Errorf("a rename with equal numbers and the same decision must pass: %v", fs)
+	}
+	bigger := dcRowsOf(t, "f2\tdev\t11\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
+	fs = judgeDevcost(dcIn{items: []dcItem{item("f2", "dev", dcM{Ins: 11, Gw: 2})}, list: bigger, base: base, hasBs: true})
+	if count(fs, "not new in this diff") != 1 {
+		t.Errorf("a rename that raises a number is a new line: %v", fs)
+	}
+	// a line never keeps headroom: it must be cut down to what is measured, and the finding carries the new line
+	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 4, Gw: 1})}, list: base})
+	if len(fs) != 1 || !strings.Contains(fs[0].Fix, "f\tdev\t4\t0\t1\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy") {
+		t.Errorf("a line that allows more than is measured: %v", fs)
+	}
+	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 8, Gw: 2})}, list: base}) // within the tolerance of 3
+	if len(fs) != 0 {
+		t.Errorf("headroom inside the tolerance: %v", fs)
 	}
 	lowered := dcRowsOf(t, "f\tdev\t5\t0\t1\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
 	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 5, Gw: 1})}, list: lowered, base: base, hasBs: true})
 	if len(fs) != 0 {
 		t.Errorf("a lowered number is the shrink the list wants: %v", fs)
+	}
+}
+
+func TestDevCostLocalStaticSuffix(t *testing.T) {
+	// gcc names a function-local static name.N; N differs per flavour, so the same static must get the same name
+	_, data, alias := dcSymtab("00401000 l     O .bss\t00000004 counter.12\n00401004 g     O .bss\t00000004 plain\n")
+	if len(data) != 2 || data[0].name != "counter" || alias["counter"] != "counter" || data[1].name != "plain" {
+		t.Errorf("local static suffix not normalised: %+v %v", data, alias)
 	}
 }

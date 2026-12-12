@@ -57,7 +57,10 @@ type dcSym struct {
 	name string
 }
 
-var dcHexOnly = regexp.MustCompile(`^[0-9a-f]+$`)
+// dcStaticN is the number gcc appends to a function-local static (counter.12).
+var dcStaticN = regexp.MustCompile(`\.\d+$`)
+
+var dcHexOnly =regexp.MustCompile(`^[0-9a-f]+$`)
 
 // dcSymtab reads `objdump -t`: the functions (F) and the data objects (O), any section.
 func dcSymtab(t string) (fns, data []dcSym, alias map[string]string) {
@@ -80,6 +83,7 @@ func dcSymtab(t string) (fns, data []dcSym, alias map[string]string) {
 			case "F":
 				fns = append(fns, s)
 			case "O":
+				s.name = dcStaticN.ReplaceAllString(s.name, "") // a function-local static is name.N, N differs per flavour
 				data = append(data, s)
 			}
 		}
