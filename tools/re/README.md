@@ -1,14 +1,15 @@
 # Halo720 headless RE database
 
-Python tools require only Python 3's standard library. Java scripts target Ghidra
+The lookup tool is `re` (Go, standard library only; source in this folder, binary `toolchain/bin/re.exe`,
+built by the PM with the other tools). Java scripts target Ghidra
 12.1.4 and run against the already loaded, analyzed retail NTSC program. Nothing
 here loads the mod XBE or runs auto-analysis. Keep the Ghidra project closed in
 other processes while applying names/exporting.
 
 ## RE knowledge lives in git (owner 11-15)
 
-1. Query `tools/re/re.py` against the local export first. For an export outside
-   the checkout, supply `--export /opt/h720/re/export --knowledge "$TASK_REPO/re"`.
+1. Query `re` (`toolchain/bin/re.exe`) against the local export first. For an export outside
+   the checkout, supply `--export DIR --knowledge CHECKOUT/re`.
 2. Record findings in `re/names.tsv` (names, C signatures, comments), `re/types.h`
    (types), or `re/jumptables.tsv` (switch overrides). Every row/declaration needs
    trust and evidence: a commit, task/test, cited legacy RE notes lines, or `librarian q_`.
@@ -16,11 +17,9 @@ other processes while applying names/exporting.
    scan and HS catalogs carry provenance as reference inputs. Select
    applicable findings into names/types/jumptables; catalog offsets are not VAs.
 3. Run targeted host tests, commit, and stop at the gate. The PM gates and merges.
-4. On every merge touching `re/`, the PM installs/runs the CPU job template
-   `tools/re/box_apply_export.sh` from that merge's frozen snapshot. It applies
-   types and switches, then names/signatures/comments, then re-exports to
-   `/opt/h720/re/export_new` and atomically publishes `/opt/h720/re/export`.
-   Retrieve that completed snapshot into ignored `re/export/` for offline reads.
+4. After a merge touching `re/`, the Ghidra project is updated by hand (see the three headless commands
+   below: types and switches, then names/signatures/comments, then re-export). The box job that did this
+   (a shell template) is retired. Keep the completed snapshot in ignored `re/export/` for offline reads.
 
 Trust values are exactly `hw-verified`, `reviewed`, `provisional`. Hardware trust
 requires explicit hardware evidence, not legacy RE notes's static confidence **H**. Migrated
@@ -33,7 +32,7 @@ Ghidra symbol alone is not proof of review.
 
 `names.tsv` columns: `addr name signature comment trust evidence kind` (literal tabs).
 Kind is `func`, `data`, `label`, or `unknown`; keep unknown classifications explicit.
-Python readers use `tools/re/knowledge.py` exclusively. The retired symbols.tsv
+The Go reader (`tools/re/ledger.go`) is the only PC-side reader. The retired symbols.tsv
 was consolidated without losing notes, confidence, aliases or provenance.
 Two/four-column legacy files and the previous six-column format remain readable;
 missing kind defaults to func for a signature, otherwise unknown. Legacy provenance
@@ -41,15 +40,14 @@ defaults to reviewed with source evidence (q_ stays provisional). The Java consu
 accepts the same formats and skips provisional rows. The authored ledger must pass:
 
 ```sh
-(cd gate && cargo run --release -p gate -- check relint)   # or python3 tools/re/re.py lint, which runs it
+h7 check relint   # or: re lint, which runs it
 ```
 
-Lint (Rust since 048g, gate/crates/checks/src/relint.rs) needs no Ghidra export. It rejects duplicate addresses, names reused across
+Lint (Go check `relint` in tools/h7) needs no Ghidra export. It rejects duplicate addresses, names reused across
 addresses, invalid trust/kind, empty evidence, and addresses without exactly eight
 hex digits (optional `0x`). Every named absolute address macro in `src/stock/stock.h`
 must have a ledger row; member offsets do not count. New header-only findings start
-provisional with the header line as evidence. `migrate_trust.py --root REPO` performs
-the idempotent legacy migration while preserving existing cells and comments.
+provisional with the header line as evidence. (The one-time legacy trust migration script is done and archived.)
 
 Each `types.h` declaration starts with
 `// RE_TYPE NAME<TAB>TRUST<TAB>EVIDENCE`, and ends before the next marker. Define
@@ -64,14 +62,8 @@ VA tables, with one ordinal override per entry (including repeated targets).
 TODO rows keep unknown table/count cells empty and trust provisional. The frozen
 export has 43 warning occurrences, 42 distinct jumps: 12 reviewed table definitions
 and 30 TODOs, mostly import/callback tail calls that must not be forced into switches.
-Reproduce the static audit with the unmodified retail XBE and optional capstone:
-
-```sh
-python3 tools/re/audit_jumptables.py --export /opt/h720/re/export --out /tmp/jumps.tsv
-```
-
-The audit uses XBE section mappings, verifies the retail SHA-256 and instruction
-boundaries, and records table targets and boundary bytes for review. A pointer run
+The static audit that produced it (a Python script, archived) used XBE section mappings, verified the retail SHA-256 and instruction
+boundaries, and recorded table targets and boundary bytes for review. A pointer run
 is only a candidate: inspect the surrounding disassembly and decomp before promoting
 a result. Only exact table/count matches to the committed fixed inventory retain
 reviewed trust; new candidates stay provisional TODOs. It refuses an absent export
@@ -79,14 +71,8 @@ rather than replacing the inventory with nothing.
 
 ## Import, apply, export, query
 
-From the repository root, optionally import additional candidate names:
-
-```sh
-python3 tools/re/import_names.py 2> /tmp/h720-name-conflicts.log
-cat /tmp/h720-name-conflicts.log
-```
-
-The importer preserves authored rows in `re/names.tsv`, including signatures,
+Candidate names were once imported by a Python importer (archived, unused since; names are now authored
+straight into `re/names.tsv`). The importer preserved authored rows in `re/names.tsv`, including signatures,
 comments and provenance, and only adds missing addresses. New source-derived
 candidates outside explicitly supplied legacy RE notes are provisional. Review its conflict log before
 committing. All addresses are hexadecimal VAs; text uses the export escaping below.
@@ -153,22 +139,31 @@ rows conflict, so inspect the `CONFLICT` log lines.
 After retrieving the completed export directory to `re/export`:
 
 ```sh
-python3 tools/re/re.py fn 0x56960
-python3 tools/re/re.py fn main_game --lines 20
-python3 tools/re/re.py callers main_game
-python3 tools/re/re.py callees main_game
-python3 tools/re/re.py xrefs 0x2FC6C0
-python3 tools/re/re.py find visibility
-python3 tools/re/re.py stats
-python3 tools/re/re.py --export /path/to/export fn main_game --full
+re fn 0x56960
+re fn main_game --lines 20
+re callers main_game
+re callees main_game
+re xrefs 0x2FC6C0
+re find visibility
+re stats
+re asm 0xCBD20 8
+re --export /path/to/export fn main_game --full
 ```
+
+`re` is `toolchain/bin/re.exe` (`go build -o toolchain/bin/re.exe ./tools/re`). It replaces
+the retired Python lookup with the same subcommands, options and output. With no `--export` it uses the
+first `re/export` found walking up from the working directory (also checking a `HaloCeHD/` folder beside
+each level, so it works from a worktree). `re asm` needs the toolchain's `i686-elf-objdump` (found on PATH or
+in `toolchain/bin`) and the local `base/defaultHaloCE.xbe` (or `--xbe FILE`); bytes and addresses equal the old
+capstone listing, but operand text can differ cosmetically (for example `mov eax, [0x2e3648]` where capstone
+wrote `dword ptr`, and `movs` for `movsd`).
 
 `fn` returns the git name/signature/trust/evidence/comment, callers/callees, and
 exported decompilation. The export's old name remains an alias until re-export.
 `--knowledge DIR` selects the git metadata (default: the export's parent, or this
 checkout's `re/` for the default export). No provenance is inferred from Ghidra's
 `source` column. `gate ask` currently retrieves code/design context rather
-than querying the RE export; use `re.py` for these deterministic RE answers.
+than querying the RE export; use `re` for these deterministic RE answers.
 
 `fn` accepts a function entry VA (with or without `0x`), an exact name, a qualified
 `namespace::name`, or an unambiguous case-insensitive name substring. Exact names
@@ -182,10 +177,7 @@ to case. No matches produce empty output. `stats` prints metadata.
 All commands cap stdout at 60 lines including a truncation notice unless
 `--full`. `fn` defaults to 40 decompilation lines; `--lines N` adjusts that within
 the overall cap. `--full` removes both defaults; an explicit `--lines N` still
-trims decompilation. Python options may precede or follow the subcommand. The
-scripts remove their own directory from Python's import path before loading
-stdlib modules, because the requested `re.py` filename would otherwise shadow
-Python's regex module.
+trims decompilation. Options may precede or follow the subcommand.
 
 ## Export contract and limits
 
@@ -237,49 +229,11 @@ In this version, string traversal uses `byDataInstance` with
 examples. The worker's headless script provider compiles Java on first use.
 The host tests use synthetic files and do not compile or exercise Ghidra.
 
-## Worker CPU job
+## Retired: worker CPU job, name importer, jump-table audit
 
-The PM installs this wrapper as a `1xx-*.sh` CPU job for each merge touching `re/`:
-
-```sh
-#!/bin/sh
-# class: cpu
-set -eu
-TASK_REPO=/opt/h720/snap/merge-src
-export TASK_REPO
-exec sh "$TASK_REPO/tools/re/box_apply_export.sh"
-```
-
-Defaults match the existing worker: headless `/opt/ghidra/current/support/analyzeHeadless`,
-project `/opt/h720/ghidra halo`, program `defaultHaloCE.xbe`, output `/opt/h720/re`.
-The template accepts `TASK_HEADLESS`, `TASK_GHIDRA_PROJECT`, `TASK_GHIDRA_NAME`,
-`TASK_PROGRAM`, and `TASK_RE_ROOT` overrides for host fixtures/other installations.
-Queue and serialize through the existing worker tooling; no other process may open
-the project. The template itself does not enqueue a job or touch console hardware.
-It does not regenerate names from notes on merge: committed apply files are canonical.
-
-The template lints the ledger before opening the project, locks `/opt/h720/re/apply.lock`, checks completion messages and
-`CONFLICT` logs even when headless exits zero, validates export metadata, and stamps
-`re/export/knowledge_commit.txt`. Linux `renameat2(RENAME_EXCHANGE)` swaps complete directories
-without a missing-path window; the previous snapshot is retained as
-`export_previous_<time_ns>`. If exchange is unavailable it fails without changing
-the live export. Initial publication is a single directory rename.
-
-Inspect `/opt/h720/re/apply-export.log` after every job. Conflicts save successful
-rows but prevent publishing an export; fix the committed knowledge and rerun.
-After a crash, inspect/remove a stale lock or move aside `export_new` before
-rerunning. Never discard an uninspected generation. Applies are idempotent;
-exports always rewrite into the separate staging directory. The PM decides when
-to archive old generations. Exports contain game code and stay gitignored.
-
-Targeted host tests (no Ghidra project or hardware):
-
-```sh
-sh -n tools/re/box_apply_export.sh
-# Optional compile-only gate if Ghidra and javac are installed:
-TASK_CP=$(find -L /opt/ghidra/current/ -name '*.jar' -print | tr '\n' ':')
-TASK_CLASSES=$(mktemp -d)
-javac -proc:none -cp "$TASK_CP" -d "$TASK_CLASSES" tools/re/Ghidra*.java
-```
-
-Legacy Markdown imports are optional: use `--legacy-notes PATH` with the name importer or trust migration tool when supplying an archived input.
+The box is retired (D-proc-119), so its apply-and-export shell template is archived. The export is applied with
+Ghidra's headless runner by hand (the three commands above) on a machine that has the loaded project. The
+Python helpers (name importer, trust migration, jump-table audit, ledger reader) and the doom3 parser
+scripts are archived in the project folder (`archive/re-py-758/`): nothing used them, the legacy migration is done, and
+the lookup reads the ledger itself. The `.java` scripts stay: Ghidra runs them. The jump-table audit needs a
+capstone-class x86 decoder; if it is wanted again, write it in Go.
