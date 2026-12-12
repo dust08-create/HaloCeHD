@@ -35,6 +35,7 @@ static gp_u64 gp_clock(void)
     return ((gp_u64)gp_hi << 32) | lo;
 }
 u32 gp_seen[GP_HB];
+u32 gp_cy_sum, gp_cy_max;                            /* cycles spent in gp_tick: sum over gp_ticks calls, and the worst one */
 u32 gp_ph, gp_phs, gp_req, gp_err, gp_inst, gp_orig, gp_old, gp_gate, gp_ticks;
 extern u32 telem_presents;
 extern u32 pf_t0[];
@@ -63,6 +64,8 @@ void gp_tick(u32 eip)
         if (v[i] != gp_seen[i]) { gp_seen[i] = v[i]; gp_last[i] = now; gp_cnt[ph][i]++; }
     }
     gp_now = now;
+    i = pf_now() - (u32)now;                           /* the cost of this call (the C body; the 3 pushes, call and jmp of gp_isr add about 12 cycles) */
+    gp_cy_sum += i; if (i > gp_cy_max) gp_cy_max = i;
 }
 struct gp_idtr { u16 lim; u32 base; } __attribute__((packed));
 void gp_set(u8 *e, u32 h)                  /* the gate's handler offset, interrupts off */
