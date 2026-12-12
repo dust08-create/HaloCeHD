@@ -93,7 +93,9 @@
   ],
   "filesystem": [
     "src/fsx.c",
-    "src/shotfs.c"
+    "src/shotfs.c",
+    "src/sv.c",
+    "src/sv_path.h"
   ],
   "fx": [
     "src/asm/43_lights.asm",

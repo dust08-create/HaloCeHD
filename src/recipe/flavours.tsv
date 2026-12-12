@@ -7,6 +7,8 @@
 # occ_when   the define that selects this row's occ_off (the row with the highest occ_prio whose define is in the -D list wins; "-" = always).
 # occ_off    the C module offset in the cave. cave_o2 is the cave size at O2 and Os, cave_o3 at O3 (bytes, D-arch-13: grow as needed).
 # tag_suffix the tag letters this flavour owns (release none, playtest p, dev dev), see variants.tsv for the owner-test o and dbg-stats d markers.
+# SAVES_FOLDER (#778, D-arch-252) in c_defines = this flavour keeps ALL saves in <game folder>\saves (src/sv.c) and its image skips the stock E:\UDATA mapping (image.tsv saves_*). ON FOR DEV ONLY: it must not reach players before the
+#   import of the old saves exists (#772 S3, S4). S4 turns it on for playtest and release by adding SAVES_FOLDER to their c_defines (the 5-byte image patch and the C code follow from that one word; no other edit).
 release	-	-	-	-	-	0	0x10300	0x6F000	0x78000	-
 playtest	--playtest	-	PLAYTEST	PLAYTEST	PLAYTEST	1	0x11DC0	0x78000	0x82000	p
-dev	--dev	playtest	TELEM,PLAYTEST,DEVBUILD	TELEM,PLAYTEST,DEVBUILD	TELEM	2	0x14E80	0xBA000	0xCB000	dev
+dev	--dev	playtest	TELEM,PLAYTEST,DEVBUILD,SAVES_FOLDER	TELEM,PLAYTEST,DEVBUILD	TELEM	2	0x14E80	0xBA000	0xCB000	dev

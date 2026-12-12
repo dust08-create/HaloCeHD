@@ -64,8 +64,29 @@ var (
 	// the stock install when the mirror (Halo 720p/) cannot be read
 	rootStock = []string{"default.xbe", "default.xbe_orig", "default_hdd_patched.xbe", "default.tbn", "fanart.jpg", "icon.png", "maps", "bink", "xdemos", "_resources"}
 	// folders owned by other modules, each with its own cap (shotfs.c, dw_boot.c, core save)
-	rootOwned = []string{devRoot, "screenshots", "bugs", "crashes", "core"}
+	rootOwned = []string{devRoot, "screenshots", "bugs", "crashes", "core", savesRoot}
 )
+
+// savesRoot is the player's saves folder in the game root (#778, D-arch-252): the game's whole U: and T: drives (src/sv.c).
+// It holds profiles and campaign saves nobody can rebuild, so xbx never deletes in it by itself: every delete goes through
+// Session.Rm, which refuses it unless the command gave the extra flag (rm --delete-saves).
+const savesRoot = "saves"
+
+// isSavesPath says whether the remote path n is, or is inside, a folder named saves anywhere under the game root (any part, any case): saves/UDATA, h720dev/xbx/saves/a,
+// and h720dev/../saves (the parts are looked at before any dot-dot is resolved, so it cannot hide).
+func isSavesPath(n string) bool {
+	for _, p := range strings.Split(normRemote(n), "/") {
+		if strings.EqualFold(p, savesRoot) {
+			return true
+		}
+	}
+	return false
+}
+
+// errSavesProtected is the refusal of a delete in the saves folder.
+func errSavesProtected(n string) error {
+	return fmt.Errorf("%q is in the saves folder (%s/). It holds the player's saves and xbx does not delete in it; rm --delete-saves PATH does, on purpose", n, savesRoot)
+}
 
 func inList(l []string, s string) bool {
 	for _, x := range l {
@@ -176,4 +197,18 @@ func byAge(es []LsEntry) {
 		}
 		return es[i].Path < es[j].Path
 	})
+}
+
+// savesGuard refuses a delete or a rename that touches the saves folder (a rename moves over an existing target, so it can destroy a save too),
+// unless the command was given the extra flag.
+func (s *Session) savesGuard(paths ...string) error {
+	if s.AllowSaves {
+		return nil
+	}
+	for _, p := range paths {
+		if isSavesPath(p) {
+			return errSavesProtected(p)
+		}
+	}
+	return nil
 }

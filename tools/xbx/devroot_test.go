@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // #700: the owning folders, the put guard, the console sweep. Nothing here is stubbed: the real
@@ -451,5 +452,109 @@ func TestScratchByteCapCountsSubfolders(t *testing.T) {
 	}
 	if _, ok := e.f.files["h720dev/xbx/a/one.bin"]; ok {
 		t.Fatal("the folder's file stayed")
+	}
+}
+
+// #778: the saves folder is never deleted by xbx on its own: not by rm, not by the cleanups, not by a rename over it.
+// Real commands against the fake console's in-memory disk.
+func TestSavesFolderIsProtectedFromDeletes(t *testing.T) {
+	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"dd_room": fakeBase + 0x100})
+	keep := []string{"saves/UDATA/ABCDEF012345/blam.sav", "saves/UDATA/NICKNAME.XBN", "saves/TDATA/x.bin", "Saves/UDATA/ABCDEF012345/savegame.bin"}
+	for _, k := range keep {
+		e.f.files[k] = []byte("save")
+	}
+	for _, p := range []string{"saves", "SAVES/UDATA", "./saves/TDATA/x.bin", "D:/saves/UDATA/NICKNAME.XBN", "saves\\UDATA"} {
+		for _, args := range [][]string{{"rm", p}, {"rm", "-r", p}, {"rm", "-d", p}} {
+			if code, out, _ := e.run(args...); code != 2 {
+				t.Fatalf("%v: code %d (want 2, refused)\n%s", args, code, out)
+			}
+		}
+	}
+	for _, k := range keep {
+		if _, ok := e.f.files[k]; !ok {
+			t.Fatalf("a refused delete removed %s", k)
+		}
+	}
+	// the folder is an owned root entry, never a stray, so the seat release's root check does not list it
+	e.f.files["dev.xbe"] = []byte("x")
+	e.f.files["h720dev/xbx/a.bin"] = []byte("x")
+	t.Setenv("XBX_ROOT", t.TempDir())
+	code, out, errs := e.run("seat", "release", "--holder", "test")
+	if code != 0 || strings.Contains(out, "stray") {
+		t.Fatalf("release with a saves folder: %d\n%s\n%s", code, out, errs)
+	}
+	for _, k := range keep {
+		if _, ok := e.f.files[k]; !ok {
+			t.Fatalf("the seat release removed %s", k)
+		}
+	}
+	// the session itself refuses too: sweeps and put caps call Rm and RenameDir, not the command
+	s := &Session{}
+	for _, p := range []string{"saves", "saves/UDATA/NICKNAME.XBN", "Saves"} {
+		if err := s.Rm(p, false, time.Time{}); err == nil || !strings.Contains(err.Error(), "saves folder") {
+			t.Fatalf("Session.Rm(%q): %v", p, err)
+		}
+	}
+	if err := s.RenameDir("h720dev/xbx/a", "saves/old", time.Time{}); err == nil {
+		t.Fatal("a rename into the saves folder was allowed")
+	}
+	if err := s.Rename("saves/UDATA/NICKNAME.XBN", "h720dev/xbx/n", time.Time{}); err == nil {
+		t.Fatal("a rename out of the saves folder was allowed")
+	}
+	e.seat(true)
+	// with the flag, and only then, the delete goes through
+	if code, out, errs := e.run("rm", "--delete-saves", "saves/TDATA/x.bin"); code != 0 {
+		t.Fatalf("rm --delete-saves: %d\n%s\n%s", code, out, errs)
+	}
+	if _, ok := e.f.files["saves/TDATA/x.bin"]; ok {
+		t.Fatal("rm --delete-saves left the file")
+	}
+	if _, ok := e.f.files["saves/UDATA/NICKNAME.XBN"]; !ok {
+		t.Fatal("rm --delete-saves of one file removed another")
+	}
+	// a name that only starts with the same letters is not the saves folder
+	if isSavesPath("savesX/a") || !isSavesPath("h720dev/saves") || !isSavesPath("saves") || !isSavesPath("SAVES/a/b") {
+		t.Fatal("isSavesPath")
+	}
+}
+
+// #778 review L4: a folder named saves anywhere under the game root is protected, h720dev included (a dev xbe run from h720dev/xbx makes its own saves there).
+func TestSavesFolderNestedInTheDevRootIsProtected(t *testing.T) {
+	e := newCmdEnv(t)
+	e.nm("tfake", map[string]uint32{"dd_room": fakeBase + 0x100})
+	e.f.files["h720dev/xbx/saves/UDATA/AB/blam.sav"] = []byte("save")
+	e.f.files["h720dev/xbx/saves/TDATA/x"] = []byte("t")
+	e.f.files["h720dev/xbx/scratch.bin"] = []byte("s")
+	e.f.files["h720dev/xbx/other/a.bin"] = []byte("o")
+	for _, p := range []string{"h720dev/xbx/saves", "h720dev/xbx/saves/UDATA/AB/blam.sav", "h720dev/../saves", "h720dev/xbx/SAVES/TDATA"} {
+		if !isSavesPath(p) {
+			t.Fatalf("isSavesPath(%q) = false", p)
+		}
+		if code, out, _ := e.run("rm", "-r", p); code == 0 {
+			t.Fatalf("rm -r %s was done:\n%s", p, out)
+		}
+	}
+	// a tree that holds a saves folder is left whole, files around it included
+	if code, out, _ := e.run("rm", "-r", "h720dev/xbx"); code != ExitFailed || !strings.Contains(out, "left alone") {
+		t.Fatalf("rm -r h720dev/xbx: %d\n%s", code, out)
+	}
+	for _, k := range []string{"h720dev/xbx/saves/UDATA/AB/blam.sav", "h720dev/xbx/scratch.bin", "h720dev/xbx/other/a.bin"} {
+		if _, ok := e.f.files[k]; !ok {
+			t.Fatalf("%s was deleted by a refused rm -r", k)
+		}
+	}
+	// the sweep (seat release) wipes what it may and says what it left
+	t.Setenv("XBX_ROOT", t.TempDir())
+	code, out, errs := e.run("seat", "release", "--holder", "test")
+	_ = code
+	if _, ok := e.f.files["h720dev/xbx/saves/UDATA/AB/blam.sav"]; !ok {
+		t.Fatalf("the seat release wiped a saves folder:\n%s\n%s", out, errs)
+	}
+	if !strings.Contains(out+errs, "xbx/saves") {
+		t.Fatalf("the release does not say what it left behind:\n%s\n%s", out, errs)
+	}
+	if _, ok := e.f.files["h720dev/xbx/other/a.bin"]; ok {
+		t.Fatal("the release did not wipe the ordinary scratch")
 	}
 }

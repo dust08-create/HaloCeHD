@@ -49,7 +49,9 @@ type Session struct {
 	Timings  Timings
 	Bulk     bulkCfg
 	Port     int
-	stopSeat func()
+	// AllowSaves lets Rm delete in the saves folder (#778). Only `rm --delete-saves` sets it.
+	AllowSaves bool
+	stopSeat   func()
 	layout   int8 // 0 not asked, 1 the build has the h720dev folders (#700), 2 it predates them
 }
 

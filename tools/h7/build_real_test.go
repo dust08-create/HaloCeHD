@@ -55,3 +55,33 @@ func TestRealBuildIsStable(t *testing.T) {
 		t.Errorf("two builds of one tree differ: %s %s", a, b)
 	}
 }
+
+// #778: the dev image has the stock title-data mapping call replaced (add esp,8 ; xor eax,eax) in the OUTPUT FILE; release and playtest keep the stock call.
+func TestRealSavesPatchInTheBuiltImages(t *testing.T) {
+	root := realRoot(t)
+	t.Setenv("H7_CACHE", t.TempDir())
+	r, err := LoadRecipe(filepath.Join(root, "src", "recipe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := int(r.Image.TextRaw + r.Image.SavesVA - r.Image.TextVA)
+	for _, fl := range []string{"release", "playtest", "dev"} {
+		out := filepath.Join(t.TempDir(), fl+".xbe")
+		tag := map[string]string{"release": "s778r", "playtest": "s778p", "dev": "s778dev"}[fl]
+		var o, e bytes.Buffer
+		if c := realMain([]string{"build", tag, "--flavour", fl, "--root", root, "--dirty", "--force", "--out", out}, &o, &e); c != ExitPass {
+			t.Fatalf("%s: exit %d\n%s\n%s", fl, c, o.String(), e.String())
+		}
+		b, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := r.Image.SavesOrig
+		if fl == "dev" {
+			want = r.Image.SavesNew
+		}
+		if got := b[at : at+5]; !bytes.Equal(got, want) {
+			t.Errorf("%s: bytes at 0x%x are % x, want % x", fl, r.Image.SavesVA, got, want)
+		}
+	}
+}

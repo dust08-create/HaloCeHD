@@ -105,6 +105,9 @@ type Image struct {
 	Org, HookVA                                           int64
 	HookOrig                                              []byte
 	InitFlagsOff, InitFlagsClear, TextVA, TextRaw, OccMax int64
+	SavesVA                                               int64  // #778: the stock call skipped when the flavour defines SavesDefine
+	SavesOrig, SavesNew                                   []byte
+	SavesDefine                                           string
 }
 
 // CFlags is cflags.tsv, in file order.
@@ -314,6 +317,11 @@ func (r *Recipe) checkVariants() error {
 func (r *Recipe) loadImage(t *tsv) error {
 	m := map[string]string{}
 	for _, f := range t.rows {
+		switch f[0] {
+		case "stock_sha", "org", "hook_va", "hook_orig", "init_flags_off", "init_flags_clear", "text_va", "text_raw", "occ_max", "saves_va", "saves_orig", "saves_new", "saves_define":
+		default:
+			return fmt.Errorf("image.tsv: unknown key %q (a key this program does not know would be ignored silently: build the h7 of this checkout)", f[0])
+		}
 		m[f[0]] = f[1]
 	}
 	re := &rowErr{file: t.file}
@@ -325,11 +333,32 @@ func (r *Recipe) loadImage(t *tsv) error {
 	for _, h := range strings.Split(m["hook_orig"], ",") {
 		im.HookOrig = append(im.HookOrig, byte(re.num("0x"+h, "hook_orig")))
 	}
+	if m["saves_va"] != "" { // #778; a recipe without the rows (an older merge base) has no saves patch
+		im.SavesVA, im.SavesDefine = re.num(m["saves_va"], "saves_va"), m["saves_define"]
+		for _, p := range []struct {
+			key string
+			dst *[]byte
+		}{{"saves_orig", &im.SavesOrig}, {"saves_new", &im.SavesNew}} {
+			for _, h := range strings.Split(m[p.key], ",") {
+				*p.dst = append(*p.dst, byte(re.num("0x"+h, p.key)))
+			}
+		}
+	}
 	if re.err != nil {
 		return re.err
 	}
 	if len(im.StockSHA) != 64 || len(im.HookOrig) != 5 {
 		return fmt.Errorf("image.tsv: stock_sha must be 64 hex digits and hook_orig five bytes")
+	}
+	for _, f := range r.Flavours {
+		for _, d := range f.CDefines {
+			if d == "SAVES_FOLDER" && m["saves_va"] == "" {
+				return fmt.Errorf("flavours.tsv: %s defines SAVES_FOLDER but image.tsv has no saves_* rows: its image would keep the stock mapping", f.Name)
+			}
+		}
+	}
+	if m["saves_va"] != "" && (len(im.SavesOrig) != 5 || len(im.SavesNew) != 5 || im.SavesDefine == "") {
+		return fmt.Errorf("image.tsv: saves_orig and saves_new must be five bytes each and saves_define a name")
 	}
 	return nil
 }
