@@ -78,6 +78,9 @@ static const u16 s_udma2[] UI_A2 = u"UDMA 2";
 static const u16 s_udma3[] UI_A2 = u"UDMA 3";
 static const u16 s_udma4[] UI_A2 = u"UDMA 4";
 static const u16 s_udma5[] UI_A2 = u"UDMA 5";
+static const u16 s_udma6[] UI_A2 = u"UDMA 6";
+static const u16 s_udma1[] UI_A2 = u"UDMA 1";
+static const u16 s_udma0[] UI_A2 = u"UDMA 0";
 static const u16 s_pg_res[] UI_A2 = u"RESOLUTION";
 static const u16 s_pg_aa[] UI_A2 = u"ANTI-ALIASING";
 static const u16 s_pg_fps[] UI_A2 = u"FRAME RATE & VSYNC";
@@ -143,12 +146,11 @@ static const u16 h_sk3[] UI_A2 = u"Custom combo. After ACCEPT, hold the buttons\
 static const u16 h_fl0[] UI_A2 = u"480P WIDE upscale uses bilinear filtering\r\n(sharper, can look uneven at 1.5x).";
 static const u16 h_fl1[] UI_A2 = u"480P WIDE upscale uses gaussian filtering\r\n(softer, smoother). EXPERIMENTAL.";
 /* DISK SPEED help (#786): one string per value, then one per state (diskmode.h UD_ST_*; the row shows a state's string instead of the value's) */
-static const u16 h_dk0[] UI_A2 = u"Standard drive speed.";
-static const u16 h_dk1[] UI_A2 = u"Faster level loads. Tested when applied;\r\nUDMA 2 if the test fails.";
-static const u16 h_dku[] UI_A2 = u"No faster drive mode here.";
-static const u16 h_dkl[] UI_A2 = u"The kernel sets the drive mode: shown only.";
-static const u16 h_dkt[] UI_A2 = u"Failed the read test. Back at UDMA 2.";
-static const u16 h_dks[] UI_A2 = u"No level loaded at the faster mode last\r\ntime. Back at UDMA 2.";
+static const u16 h_dk0[] UI_A2 = u"UDMA 2 is the default.";
+static const u16 h_dk1[] UI_A2 = u"Faster level loads. Tested when applied.";
+static const u16 h_dku[] UI_A2 = u"No faster mode here.";
+static const u16 h_dkl[] UI_A2 = u"Set by the console's system software.\r\nShown only.";
+static const u16 h_dkt[] UI_A2 = u"Not kept. UDMA 2 saved.";
 static const u16 s_lbl_disk[] UI_A2 = u"DISK SPEED:";
 static const u16 s_lbl_res_menu[] UI_A2 = u"RESOLUTION (MENU):";
 static const u16 s_lbl_res_sp[] UI_A2 = u"RESOLUTION (SP):";
@@ -203,7 +205,7 @@ UI_LIST(list_fps,   2, s_fps30, s_fps60);
 UI_LIST(list_vsync, 3, s_on, s_vsoft, s_vsad);   /* value = position: 0 ON / 1 SOFT / 2 ADAPTIVE (no uncapped mode, D-arch-77) */
 UI_LIST(list_dmax,  5, s_r720, s_r648, s_r576, s_r540, s_r468);
 UI_LIST(list_dmin,  9, s_r360, s_r432, s_r468, s_r540, s_r576, s_r720, s_r324, s_r288, s_r252);
-UI_LIST(list_disk,  4, s_udma2, s_udma3, s_udma4, s_udma5);   /* DISK SPEED: the value is the index, UDMA 2 + value (diskmode.h) */
+UI_LIST(list_disk,  7, s_udma2, s_udma3, s_udma4, s_udma5, s_udma6, s_udma1, s_udma0);   /* DISK SPEED: the value is the index, UDMA 2 + value; the last two only show a drive below UDMA 2 (diskmode.h) */
 
 /* the list table: index = list id (the order mod_options' list ids and AA_LIST_ID name) */
 const u32 *const mod_lists[UI_LIST_COUNT] UI_A4 = {
@@ -276,7 +278,7 @@ static const u16 *const help_fps[] UI_A4      = { h_fp0, h_fp1 };
 static const u16 *const help_dyn[] UI_A4      = { h_dy0, h_dy1 };
 static const u16 *const help_dmax[] UI_A4     = { h_dx0, h_dx0, h_dx0, h_dx0, h_dx0 };
 static const u16 *const help_dmin[] UI_A4     = { h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0 };
-static const u16 *const help_disk[] UI_A4     = { h_dk0, h_dk1, h_dk1, h_dk1, h_dku, h_dkl, h_dkt, h_dks };   /* 4 values, then the states UNAVAIL, LOCK, FELL_TEST, FELL_START (UD_HELP_N) */
+static const u16 *const help_disk[] UI_A4     = { h_dk0, h_dk1, h_dk1, h_dk1, h_dk1, h_dk0, h_dk0, h_dku, h_dkl, h_dkt };   /* 7 values, then the states UNAVAIL, LOCK, FELL (UD_HELP_N) */
 
 /* ---------------------------------------------------------------------------
  * The option registry: label, list id, setting byte, help table, ini key. 20 B per row (the asm indexes it by OPT_SZ).
@@ -347,7 +349,7 @@ _Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 6, "PAGE_COUNT");
 _Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
 _Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 133, "K_TOTAL (ui_inject.c)");
-_Static_assert(sizeof(help_disk) / sizeof(help_disk[0]) == UD_HELP_N && sizeof(list_disk.s) / sizeof(list_disk.s[0]) == UD_MODES, "DISK SPEED: four values and the states (diskmode.h)");
+_Static_assert(sizeof(help_disk) / sizeof(help_disk[0]) == UD_HELP_N && sizeof(list_disk.s) / sizeof(list_disk.s[0]) == UD_LIST, "DISK SPEED: the values and the states (diskmode.h)");
 
 /* description pic remap for the 6-item profile edit list (the bitmap has 5 pics) */
 const u16 edit_pic_map[6] UI_A2 = { 0, 1, 2, 3, 2, 4 };
