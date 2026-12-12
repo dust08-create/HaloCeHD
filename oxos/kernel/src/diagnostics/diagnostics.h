@@ -10,6 +10,8 @@ namespace xk::diagnostics {
 // ('P', address, count) through XK_MARK / XK_SERIAL (below); a start-up that stalls for 3 s gets a watchdog record ('W', 0x77-0x7D) from the clock interrupt.
 
 void BootMark(const char *Format);
+void BootMarkCallback(const char *Routine); // a shutdown callback's address: counts while the shutdown accepts only step marks
+ULONG LastBootStep();                       // the last named step + 1 (0 = none)
 void BootMarkWatchdog(ULONG Eip, UCHAR Irql); // each clock interrupt: the interrupted EIP and IRQL
 void BootMarksDone();                         // the title is starting: the marks stop ('T')
 // At kernel entry, before the first mark: the previous boot's mark and watchdog records are kept for the report, and the marks turned on unless a last-words
@@ -28,7 +30,8 @@ struct H720_HANG_RECORD {
                 //       'B' (0x42) a bug check
     ULONG W[6]; // +0x08 by Kind. P: last mark address, mark count, 1 if the watchdog wrote a stall record (else 0), stalled EIP, IRQL, seconds since the
                 //       last mark. X: vector (3 = NMI task, 8 = double-fault task), EIP, MCG_STATUS low, bank 1 status low, bank 1 status high byte.
-                //       Y: vector, EIP, CR2. B: bug check code, parameter 1, caller (for 0x1E: the access violation's address, the faulting EIP).
+                //       Y: vector, EIP, CR2. B: bug check code, parameter 1, caller (for 0x1E: the access violation's address, the faulting EIP), the last
+                //       named step + 1 (0 = none; STEP_* + 1).
 };
 static_assert(sizeof(H720_HANG_RECORD) == 0x20);
 
@@ -49,7 +52,8 @@ struct H720_HANG_BLOCK {
     ULONG GpuRuns;       // 0x2C times switch (b) reset the engines
     ULONG GpuPmcBefore;  // 0x30 PMC 0xFD000200 before the reset (last run)
     ULONG GpuPmcAfter;   // 0x34 and after it
-    ULONG Reserved38, Reserved3C;
+    ULONG FreeGuardHits; // 0x38 times MmFreeContiguousMemory stopped at a page that is no allocation's (a page table, GPU instance page or kernel page)
+    ULONG FreeGuardInfo; // 0x3C the first such hit: pfn of the call's first page (bits 0-15), the pfn stopped at (bits 16-31); 0 = none
     H720_HANG_RECORD Rec[2]; // 0x40, 0x60
 };
 static_assert(sizeof(H720_HANG_BLOCK) == 0x80);
@@ -101,7 +105,7 @@ void BootMarksResume();      // HalReturnToFirmware(2): the marks start again fo
 
 // An exception that stops the kernel: 'X', the vector, EIP, and the machine-check status (unexpected exceptions, the NMI and double-fault tasks).
 void SaveExceptionLastWords(ULONG Vector, ULONG Eip);
-// A bug check: 'B', the code, a parameter and the caller.
+// A bug check: 'B', the code, a parameter and the caller (and, in CMOS 0x7D, the last named step + 1).
 void SaveBugCheckLastWords(ULONG Code, ULONG P1, ULONG Caller);
 void ReportLastWords(); // serial builds: the previous boot's record, then the marks go on again
 

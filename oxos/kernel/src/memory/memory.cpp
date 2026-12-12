@@ -60,10 +60,19 @@ XBAPI PVOID NTAPI MmAllocateContiguousMemory(ULONG NumberOfBytes) {
 // write-combined window (0xF0000000 + physical, which some titles free through, spec/oxos_internal/47 §3) name the same page. Unlike the reference, a page
 // past the last physical page, or one that is not in use, ends the loop instead of faulting or freeing another allocation's pages.
 XBAPI void NTAPI MmFreeContiguousMemory(PVOID BaseAddress) {
-    for (ULONG pfn = ((ULONG)BaseAddress >> PAGE_SHIFT) & 0xFFFF; pfn <= HighestPhysicalPage; pfn++) {
+    ULONG first = ((ULONG)BaseAddress >> PAGE_SHIFT) & 0xFFFF;
+    for (ULONG pfn = first; pfn <= HighestPhysicalPage; pfn++) {
         ULONG pte = PteArray[pfn];
         if (!(pte & PTE_PRESENT))
             break;
+        // An allocation with no end mark (or a base that is none) must not run on into the page tables or the GPU's memory: freeing a page table links its
+        // entry, which unmaps the page it holds (#792, bug check 0x1E in InsertFreePage). Counted for the PC (H720Hang).
+        if (IsKernelOwnedPage(pfn)) {
+            diagnostics::H720Hang.FreeGuardHits++;
+            if (!diagnostics::H720Hang.FreeGuardInfo)
+                diagnostics::H720Hang.FreeGuardInfo = first | (pfn << 16);
+            break;
+        }
         FreeContiguousPage(pfn);
         if (pte & PTE_END_OF_ALLOCATION)
             break;

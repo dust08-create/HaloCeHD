@@ -207,7 +207,7 @@ static void RunShutdownNotifications() {
         if (!e)
             break;
         auto r = CONTAINING_RECORD(e, HAL_SHUTDOWN_REGISTRATION, ListEntry);
-        diagnostics::BootMark((const char *)r->NotificationRoutine); // the callback's own address names it if it hangs
+        diagnostics::BootMarkCallback((const char *)r->NotificationRoutine); // the callback's own address names it if it hangs
         titles::ArmShutdownGuard();
         CallTitleRoutine((PVOID)r->NotificationRoutine, r);
         titles::DisarmShutdownGuard();

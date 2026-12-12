@@ -16,9 +16,11 @@ extern "C" volatile ULONG LastMarkTick;
 volatile ULONG LastMarkTick;         // WatchdogTicks at the last mark (the clock interrupt's start-up watchdog)
 static volatile ULONG WatchdogTicks; // clock interrupts the watchdog has seen
 
-void BootMark(const char *Format) {
-    if (!BootMarksOn)
-        return;
+extern "C" const char H720StepMarks[40];
+static volatile BOOLEAN ShutdownMarksOnly; // during a title's shutdown only step marks and callback addresses count (a live title thread's log lines do not)
+static volatile ULONG LastStep;            // the last named step + 1 (0 = none), for a bug check's record
+
+static void SetMark(const char *Format) {
     ULONG flags = save_flags_cli(); // the index / data pairs must not interleave with another CMOS access
     if (BootMarkCount++ == 0)
         hardware::chipset::WriteCmos(0x70, 'P');
@@ -30,6 +32,25 @@ void BootMark(const char *Format) {
         hardware::chipset::WriteCmos(0x77, 0); // a stall record of an earlier pause is stale now
     LastMarkTick = WatchdogTicks;
     restore_flags(flags);
+}
+
+void BootMark(const char *Format) {
+    if (!BootMarksOn)
+        return;
+    if (ShutdownMarksOnly && !(Format >= H720StepMarks && Format < H720StepMarks + 40))
+        return;
+    SetMark(Format);
+}
+
+// A shutdown callback's address: counts during the shutdown too.
+void BootMarkCallback(const char *Routine) {
+    if (BootMarksOn)
+        SetMark(Routine);
+}
+
+// The last step named, for a bug check's record: 0 = none, else the step number + 1.
+ULONG LastBootStep() {
+    return LastStep;
 }
 
 // Start-up watchdog (clock interrupt, all builds): no mark for 3 s while the marks are on means start-up is stuck. Each tick from then on leaves the
@@ -51,6 +72,7 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql) {
 // The title is starting: the marks stop, and the record says start-up finished ('T').
 void BootMarksDone() {
     BootMarksOn = FALSE;
+    ShutdownMarksOnly = FALSE;
     hardware::chipset::WriteCmos(0x70, 'T');
 }
 
@@ -61,6 +83,8 @@ extern "C" const char H720StepMarks[40] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  1
 XK_PERSIST H720_HANG_BLOCK H720Hang; // kept across quick reboots (in the persisted section: no page of its own)
 
 void BootStep(ULONG Step) {
+    if (BootMarksOn)
+        LastStep = Step + 1;
     BootMark(&H720StepMarks[Step]);
 }
 
@@ -75,6 +99,7 @@ void BootMarksResume() {
     BootMarkCount = 0; // the next mark writes 'P' again
     LastMarkTick = WatchdogTicks;
     hardware::chipset::WriteCmos(0x77, 0);
+    ShutdownMarksOnly = TRUE;
     BootMarksOn = TRUE;
     restore_flags(flags);
 }
@@ -123,6 +148,7 @@ static void TakeHangRecord(UCHAR Kind) {
         r.W[0] = Cmos32(0x71);
         r.W[1] = Cmos32(0x75);
         r.W[2] = Cmos32(0x79);
+        r.W[3] = hardware::chipset::ReadCmos(0x7D);
         break;
     }
     ULONG slot = b.Taken ? (b.Newest ^ 1) : 0;
@@ -161,8 +187,9 @@ void TakePreviousBootMarks() {
             PrevStallIrql = hardware::chipset::ReadCmos(0x7C);
             PrevStallSeconds = hardware::chipset::ReadCmos(0x7D);
         }
-        hardware::chipset::WriteCmos(0x77, 0);
     }
+    if (last != 'X' && last != 'Y' && last != 'B') // those records keep data in 0x77 until ReportLastWords has shown it
+        hardware::chipset::WriteCmos(0x77, 0);    // else a stall record of the last start ('P' or 'T') is stale now
     if (last != 'X' && last != 'Y' && last != 'B')
         BootMarksOn = TRUE; // else the fault record stays until ReportLastWords has shown it
 }

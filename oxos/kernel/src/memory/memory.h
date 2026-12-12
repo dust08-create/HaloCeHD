@@ -78,6 +78,7 @@ extern ULONG HighestPhysicalPage; // MM_LOW_PAGES - 1, or MM_MAX_PAGES - 1 with 
 // Lets the running title's allocations use the upper 64 MB: its free pages count as available from now until the next quick reboot (the XBE loader calls it for
 // an XBE without the 64 MB limit flag). Nothing to do with 64 MB.
 void AllowUpperMemory();
+bool IsKernelOwnedPage(ULONG Pfn); // page 0, the page directory, GPU instance memory, page tables: never freed through MmFreeContiguousMemory
 // Opt-in for the running title's contiguous memory above 64 MB (the XBE loader decides per title, and every boot starts with it off): the cap rises only when
 // this is on as well as AllowUpperMemory, so every other title keeps the stock kernel's cap.
 void AllowUpperContiguousMemory(bool Allowed);

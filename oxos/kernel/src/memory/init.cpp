@@ -663,6 +663,13 @@ static bool IsGpuInstancePage(ULONG pfn) {
     return inHalf >= MM_GPU_INSTANCE_FIRST_PFN && inHalf < MM_PAGE_TABLES_FIRST_PFN;
 }
 
+// Pages that are never part of an allocation a caller may free: page 0, the page directory, the GPU instance memory and the page tables (which are the page
+// database: a free's link words in their entries unmap them). 64 MB and 128 MB alike: the page tables end after one page per 4 MB of the RAM there is.
+bool IsKernelOwnedPage(ULONG pfn) {
+    return pfn == 0 || pfn == MM_LOW_RESERVED_PFN || IsGpuInstancePage(pfn) ||
+           (pfn >= MM_PAGE_TABLES_FIRST_PFN && pfn < MM_PAGE_TABLES_FIRST_PFN + ((HighestPhysicalPage + 1) >> 10));
+}
+
 // Lets the running title use the upper 64 MB (spec/stock/09 §10).
 void AllowUpperMemory() {
     KIRQL old = KeRaiseIrqlToDpcLevel();

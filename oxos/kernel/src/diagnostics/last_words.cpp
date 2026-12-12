@@ -39,6 +39,7 @@ void SaveExceptionLastWords(ULONG Vector, ULONG Eip) {
 // (0x79).
 void SaveBugCheckLastWords(ULONG Code, ULONG P1, ULONG Caller) {
     BootMarksOn = FALSE;
+    hardware::chipset::WriteCmos(0x7D, (UCHAR)LastBootStep());
     hardware::chipset::WriteCmos(0x70, 'B');
     CmosPut32(0x71, Code);
     CmosPut32(0x75, P1);
