@@ -191,7 +191,6 @@ static u32 ss_space_ok(u32 k, u32 need, u32 floor)
     ss_close(h);
     return !n || av >= (unsigned long long)need + floor;
 }
-u32 ss_space(u32 need, u32 floor) { return ss_space_ok(1, need, floor); }       /* playtest crash screenshot: D: has room for it? */
 
 /* delete item n of store k (a shot with its occ dump, or a snapshot folder with its files). 1 = gone */
 static u32 ss_del_item(u32 k, u32 n)
