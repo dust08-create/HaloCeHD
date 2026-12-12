@@ -67,6 +67,22 @@ void LoadExtensions() {
     kernel_modules::Modules->LoadExtensions();
 }
 
+#if H720_PROBE1
+// The probe kernel loads no extension (D-arch-281: controllers and extensions are dropped from our fork): LoadedExtensions and ExtensionList stay null, so each
+// of these did nothing but return. They stay as exports and imports (ordinals do not move); the run loop, the hook table, the events and the toast delivery
+// are compiled out.
+ULONG GetExtensionCount() { return 0; }
+BOOLEAN GetExtensionInfo(ULONG, OXOS_EXTENSION_INFO *) { return FALSE; }
+void SetExtensionStatus(const OXOS_CONTEXT *, const char *) {}
+void SetExtensionState(const OXOS_CONTEXT *, ULONG, ULONG) {}
+void NTAPI WriteExtensionLog(const OXOS_CONTEXT *, PCSZ) {}
+void NTAPI RunLoopThread(PVOID, PVOID) { PsTerminateSystemThread(STATUS_SUCCESS); } // the loader module starts it; it never runs here
+ULONG ResolveTitleImport(ULONG, ULONG Target) { return Target; }
+ULONG FindExtensionAt(PVOID) { return XK_NO_EXTENSION; }
+void TitleLoading(PCSZ, BOOLEAN, char *, ULONG) {}
+void TitleLoaded() {}
+void TitleExiting() {}
+#else
 // --- The list of extensions (§4.5)
 
 ULONG GetExtensionCount() {
@@ -284,5 +300,7 @@ void TitleExiting() {
     debugger::ForgetExtensionDebugger(); // their code goes away with the quick reboot (spec/oxos_internal/51 §2)
     core::ForgetTrapHandler();           // the same (spec/oxos_internal/50 §4.1)
 }
+
+#endif // H720_PROBE1
 
 } // namespace xk::extensions
