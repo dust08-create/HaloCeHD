@@ -156,7 +156,7 @@ def kill_group(proc):
 
 
 def tool(kind):
-    """the program for a build tool (cc ld objcopy nm ar objdump nasm), as gate/crates/build/src/proc.rs `tool` resolves it: the env var
+    """the program for a build tool (cc ld objcopy nm ar objdump nasm), the same lookup `h7 build` uses: the env var
     H720_<KIND>; on Windows the i686-elf-/i386-elf- cross tool in the nearest parent folder's toolchain/bin (or H720_TOOLCHAIN),
     nasm from PATH or the NASM install; else the bare name (gcc for cc)"""
     v = os.environ.get('H720_' + kind.upper(), '').strip()

@@ -40,7 +40,7 @@ The code map is generated per build by `h7 map` into the git-ignored builds/code
 
 ## Entry points and who calls them
 
-Use `h7` (`h7 help`), `go test ./tools/...` and `tools/re` as documented in the tools readme.
+Use `h7` (`h7 help`), `go test ./tools/...` and `re` (`toolchain/bin/re.exe`, source `tools/re`) as documented in the tools readme.
 `h7 map` reads module globs and source/document summaries.
 (history, archived in #634 S9; `xbx crash` is the path now) `tools/measure/crash_test_job.py` (#160): the planted-crash test polls with ping only; silence is a HANG (exit 3, latch left set, never cleared by the job); `--recover NAME` after the owner's power cycle and the PM's console-up first fetches `h720boot.flg` to `telemetry/console/NAME.flg`.
 
