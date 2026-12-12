@@ -373,8 +373,58 @@ static NTSTATUS HDDFSTimedRead(HDDFS_VOLUME *v, LONGLONG disk, PVOID buffer, ULO
 
 // throughCache: the caller's buffer must be written by the processor (a random-access file's cached read), never by a disk transfer. Reads are cut by
 // HDDFSPlanRun (split.h): whole sectors in one command (to the buffer, or through the bounce buffer), the bytes before and after them through the block cache.
+// What HDDFSExecuteRun (split.h) needs from the volume: the disk, the block cache, the bounce buffer and the counters.
+struct HDDFS_RUN_ENV {
+    typedef NTSTATUS Status;
+    static constexpr ULONG BLOCK = HDDFS_BLOCK_SIZE, BOUNCE_SIZE = HDDFS_BOUNCE_SIZE;
+    HDDFS_VOLUME *V;
+    bool SplitOn() { return hardware::ide::H720Stats.SplitOn != 0; }
+    PUCHAR GetBounce() { return HDDFSGetBounce(); }
+    bool Ok(NTSTATUS s) { return NT_SUCCESS(s); }
+    NTSTATUS Direct(bool write, long long disk, PUCHAR buffer, ULONG bytes, bool split) {
+        if (write) {
+            HDDFSInvalidateRange(V, disk, bytes);
+            return HDDFSDeviceIo(V, IRP_MJ_WRITE, disk, buffer, bytes);
+        }
+        if (split)
+            hardware::ide::H720Stats.SplitDirect++;
+        return HDDFSTimedRead(V, disk, buffer, bytes);
+    }
+    NTSTATUS Bounced(long long disk, PUCHAR bounce, ULONG bytes) {
+        hardware::ide::H720Stats.SplitDirect++;
+        hardware::ide::H720Stats.BounceReads++;
+        return HDDFSTimedRead(V, disk, bounce, bytes);
+    }
+    NTSTATUS Cache(bool write, long long disk, PUCHAR buffer, ULONG bytes, bool head, bool tail) {
+        auto &st = hardware::ide::H720Stats;
+        if (head)
+            st.SplitHead++;
+        else if (tail)
+            st.SplitTail++; // the tail of a split read (fewer than a block of bytes after the whole sectors)
+        LONGLONG block = disk & ~(LONGLONG)(HDDFS_BLOCK_SIZE - 1);
+        ULONG start = (ULONG)(disk - block);
+        PUCHAR data;
+        ULONG cmdsBefore = st.Cmds, t0 = hardware::ide::H720Now();
+        NTSTATUS status = HDDFSMapBlock(V, block, &data);
+        hardware::ide::H720AddTicks(st.CacheTicksLow, st.CacheTicksHigh, hardware::ide::H720Now() - t0);
+        st.CacheBlocks++;
+        st.CacheBytes += bytes;
+        if (st.Cmds != cmdsBefore)
+            st.CacheMisses++;
+        if (NT_SUCCESS(status)) {
+            if (write) {
+                memcpy(data + start, buffer, bytes);
+                status = HDDFSWriteBlockRange(V, block, start, bytes);
+            } else {
+                memcpy(buffer, data + start, bytes);
+            }
+        }
+        return status;
+    }
+};
+
 static NTSTATUS HDDFSTransfer(HDDFS_VOLUME *v, HDDFS_FCB *f, bool write, ULONGLONG offset, PUCHAR buffer, ULONG length, bool throughCache = false) {
-    auto &st = hardware::ide::H720Stats;
+    HDDFS_RUN_ENV env = {v};
     bool afterMiddle = false; // the previous piece was whole sectors of a split read: a piece of the cache that follows is its tail
     while (length) {
         ULONG within = (ULONG)offset & (v->BytesPerCluster - 1), cluster;
@@ -395,65 +445,11 @@ static NTSTATUS HDDFSTransfer(HDDFS_VOLUME *v, HDDFS_FCB *f, bool write, ULONGLO
             run = length;
         LONGLONG disk = HDDFSClusterOffset(v, cluster) + within;
         ULONG mask = v->SectorSize - 1;
-        bool bufDma = !throughCache && !((ULONG)buffer & 3);
-        HDDFS_PLAN plan = HDDFSPlanRun((ULONG)disk, run, mask, HDDFS_BLOCK_SIZE, bufDma, write, st.SplitOn != 0);
-        PUCHAR bounce = nullptr;
-        if (plan.Kind == HDDFS_PIECE_MIDDLE && !bufDma) {
-            bounce = HDDFSGetBounce();
-            if (!bounce)
-                plan = {HDDFS_PIECE_CACHE, run};
-        }
-        if (plan.Kind == HDDFS_PIECE_WHOLE || (plan.Kind == HDDFS_PIECE_MIDDLE && bufDma)) {
-            run = plan.Length;
-            if (write) {
-                HDDFSInvalidateRange(v, disk, run);
-                status = HDDFSDeviceIo(v, IRP_MJ_WRITE, disk, buffer, run);
-            } else {
-                if (plan.Kind == HDDFS_PIECE_MIDDLE)
-                    st.SplitDirect++;
-                status = HDDFSTimedRead(v, disk, buffer, run);
-            }
-        } else if (plan.Kind == HDDFS_PIECE_MIDDLE) {
-            // Whole sectors into the bounce buffer in one command, then copied out by the processor.
-            run = plan.Length < HDDFS_BOUNCE_SIZE ? plan.Length : HDDFS_BOUNCE_SIZE;
-            st.SplitDirect++;
-            st.BounceReads++;
-            status = HDDFSTimedRead(v, disk, bounce, run);
-            if (NT_SUCCESS(status))
-                memcpy(buffer, bounce, run);
-        } else {
-            // Partial sectors go through the block cache.
-            if (plan.Kind == HDDFS_PIECE_HEAD) {
-                run = plan.Length;
-                st.SplitHead++;
-            } else if (afterMiddle) {
-                st.SplitTail++; // the tail of a split read (fewer than a block of bytes after the whole sectors)
-            }
-            run = run < HDDFS_BLOCK_SIZE - (ULONG)(disk & (HDDFS_BLOCK_SIZE - 1))
-                      ? run
-                      : HDDFS_BLOCK_SIZE - (ULONG)(disk & (HDDFS_BLOCK_SIZE - 1));
-            LONGLONG block = disk & ~(LONGLONG)(HDDFS_BLOCK_SIZE - 1);
-            ULONG start = (ULONG)(disk - block);
-            PUCHAR data;
-            ULONG cmdsBefore = st.Cmds, t0 = hardware::ide::H720Now();
-            status = HDDFSMapBlock(v, block, &data);
-            hardware::ide::H720AddTicks(st.CacheTicksLow, st.CacheTicksHigh, hardware::ide::H720Now() - t0);
-            st.CacheBlocks++;
-            st.CacheBytes += run;
-            if (st.Cmds != cmdsBefore)
-                st.CacheMisses++;
-            if (NT_SUCCESS(status)) {
-                if (write) {
-                    memcpy(data + start, buffer, run);
-                    status = HDDFSWriteBlockRange(v, block, start, run);
-                } else {
-                    memcpy(buffer, data + start, run);
-                }
-            }
-        }
+        ULONG used = 0;
+        status = HDDFSExecuteRun(env, disk, run, buffer, throughCache, write, mask, afterMiddle, used);
         if (!NT_SUCCESS(status))
             return status;
-        afterMiddle = plan.Kind == HDDFS_PIECE_MIDDLE;
+        run = used;
         offset += run;
         buffer += run;
         length -= run;

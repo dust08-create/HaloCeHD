@@ -1,0 +1,140 @@
+// Host check of the kernel's own read loop (HDDFSExecuteRun and HDDFSPlanRun, kernel/src/filesystems/hddfs/split.h: the very code dispatch.cpp runs) inside
+// a copy of HDDFSTransfer's outer loop, over a fake disk and a fake 4 KB block cache and fragmented files. Checks: the bytes equal the file's, every disk
+// command is sector-aligned and inside the clusters of the requested range, nothing is written before or after the caller's buffer, and how many commands
+// the split saves. No C library is needed (a Windows console program with its own memcpy and kernel32's WriteFile):
+//   clang++ -std=c++17 -O1 -ffreestanding -fno-exceptions -fno-rtti -nostdlib --target=x86_64-pc-windows-msvc -Ikernel/src tests/unit/hddfs_split_sim.cpp
+//     -o hddfs_split_sim.exe -fuse-ld=lld -Wl,-entry:Start -Wl,-subsystem:console kernel32.lib      (kernel32.lib: llvm-dlltool from a .def with GetStdHandle, WriteFile, ExitProcess)
+// or, with a C++ library, as any host program (main below is Start's body).
+#include <filesystems/hddfs/split.h>
+
+typedef unsigned char u8;
+typedef unsigned int u32;
+typedef unsigned long long u64;
+extern "C" {
+void *memcpy(void *d, const void *s, unsigned long long n) { u8 *a = (u8 *)d; const u8 *b = (const u8 *)s; while (n--) *a++ = *b++; return d; }
+void *memset(void *d, int c, unsigned long long n) { u8 *a = (u8 *)d; while (n--) *a++ = (u8)c; return d; }
+int memcmp(const void *x, const void *y, unsigned long long n) { const u8 *a = (const u8 *)x, *b = (const u8 *)y; while (n--) { if (*a != *b) return *a - *b; a++; b++; } return 0; }
+__declspec(dllimport) void *__stdcall GetStdHandle(u32);
+__declspec(dllimport) int __stdcall WriteFile(void *, const void *, u32, u32 *, void *);
+__declspec(dllimport) void __stdcall ExitProcess(u32);
+}
+
+static void out(const char *s) { u32 n = 0, w; while (s[n]) n++; WriteFile(GetStdHandle((u32)-11), s, n, &w, nullptr); }
+static void outn(const char *label, u64 v) {
+    char b[24]; int i = 23; b[i] = 0; if (!v) b[--i] = '0'; while (v) { b[--i] = (char)('0' + v % 10); v /= 10; }
+    out(label); out(b + i); out("\n");
+}
+
+static const u32 SECTOR = 512, BLOCK = 4096, CLUSTER = 16384, BOUNCE = 65536, DISK_BYTES = 4u << 20, NCL = DISK_BYTES / CLUSTER;
+static u8 disk[DISK_BYTES];
+static u64 cmds;
+static int failures;
+static u64 allowLo[64], allowHi[64]; static int nallow;
+#define CHECK(c, label) do { if (!(c)) { failures++; if (failures < 10) outn("FAIL " label " line ", __LINE__); } } while (0)
+
+static bool inAllowed(u64 a, u64 n) { for (int i = 0; i < nallow; i++) if (a >= allowLo[i] && a + n <= allowHi[i]) return true; return false; }
+static void diskRead(u64 off, void *buf, u32 n, bool cacheBlock) {
+    CHECK(off % SECTOR == 0 && n % SECTOR == 0 && n > 0, "unaligned command");
+    CHECK(off + n <= DISK_BYTES, "past the disk");
+    if (!cacheBlock) CHECK(inAllowed(off, n), "direct command outside the file's clusters");
+    memcpy(buf, &disk[off], n);
+    cmds++;
+}
+
+static u8 cacheData[DISK_BYTES / BLOCK][BLOCK]; static bool cacheHave[DISK_BYTES / BLOCK];
+static u8 *cacheBlockPtr(u64 block) {
+    u64 i = block / BLOCK;
+    if (!cacheHave[i]) { diskRead(block, cacheData[i], BLOCK, true); cacheHave[i] = true; }
+    return cacheData[i];
+}
+
+struct File { u32 clusters[64]; u32 n; u32 size; };
+
+// What HDDFSExecuteRun needs from its surroundings: the fake disk and cache of this test, reads only.
+struct SimEnv {
+    typedef bool Status;
+    static constexpr HDDFS_ULONG BLOCK = ::BLOCK, BOUNCE_SIZE = ::BOUNCE;
+    bool split;
+    u8 *bounceBuf;
+    bool SplitOn() { return split; }
+    unsigned char *GetBounce() { return bounceBuf; }
+    bool Ok(bool s) { return s; }
+    bool Direct(bool, long long d, unsigned char *buffer, HDDFS_ULONG n, bool) { diskRead((u64)d, buffer, n, false); return true; }
+    bool Bounced(long long d, unsigned char *bounce, HDDFS_ULONG n) { diskRead((u64)d, bounce, n, false); return true; }
+    bool Cache(bool, long long d, unsigned char *buffer, HDDFS_ULONG n, bool, bool) {
+        u64 block = (u64)d & ~(u64)(BLOCK - 1);
+        memcpy(buffer, cacheBlockPtr(block) + ((u64)d - block), n);
+        return true;
+    }
+};
+
+// HDDFSTransfer's outer loop (cluster lookup, run over consecutive clusters) around the kernel's HDDFSExecuteRun.
+static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length, bool throughCache, bool split, u8 *bounceBuf) {
+    SimEnv env = {split, bounceBuf};
+    bool afterMiddle = false;
+    while (length) {
+        u32 within = (u32)offset & (CLUSTER - 1), idx = (u32)(offset / CLUSTER);
+        if (idx >= f.n) return false;
+        u32 run = CLUSTER - within, ci = idx;
+        while (run < length) {
+            if (ci + 1 >= f.n || f.clusters[ci + 1] != f.clusters[ci] + 1) break;
+            ci++; run += CLUSTER;
+        }
+        if (run > length) run = length;
+        u64 d = (u64)f.clusters[idx] * CLUSTER + within;
+        HDDFS_ULONG used = 0;
+        if (!HDDFSExecuteRun(env, (long long)d, run, buffer, throughCache, false, SECTOR - 1, afterMiddle, used)) return false;
+        offset += used; buffer += used; length -= used;
+    }
+    return true;
+}
+
+static u32 seed = 12345;
+static u32 rnd() { seed = seed * 1103515245u + 12345u; return (seed >> 8) & 0xFFFFFF; }
+static u8 raw[70 * CLUSTER + 64], bounceMem[BOUNCE + 4], ref[70 * CLUSTER];
+
+static int run() {
+    for (u32 i = 0; i < DISK_BYTES; i++) disk[i] = (u8)rnd();
+    u64 cmdsOn = 0, cmdsOff = 0, reads = 0;
+    for (int iter = 0; iter < 300; iter++) {
+        File f; f.n = 1 + rnd() % 40;
+        f.size = (f.n - 1) * CLUSTER + 1 + rnd() % CLUSTER;
+        if (iter % 7 == 0) f.size = f.n * CLUSTER;
+        u32 c = rnd() % (NCL - 50);
+        for (u32 i = 0; i < f.n; i++) { if (rnd() % 4 == 0) c = rnd() % NCL; else c = (c + 1) % NCL; f.clusters[i] = c; }
+        for (u32 i = 0; i < f.size; i++) ref[i] = disk[(u64)f.clusters[i / CLUSTER] * CLUSTER + i % CLUSTER];
+        for (int k = 0; k < 40; k++) {
+            u32 off = rnd() % f.size, left = f.size - off;
+            u32 len = k % 5 == 0 ? left : 1 + rnd() % (left < 100000 ? left : 100000);
+            if (k % 11 == 0) { off = f.size - 1 - rnd() % (f.size < 600 ? f.size : 600); left = f.size - off; len = left; }
+            u32 mis = rnd() % 8;
+            bool through = rnd() % 4 == 0;
+            nallow = 0;
+            for (u32 i = off / CLUSTER; i <= (off + len - 1) / CLUSTER; i++) {
+                u64 lo = i == off / CLUSTER ? off % CLUSTER : 0;
+                u64 hi = i == (off + len - 1) / CLUSTER ? (off + len - 1) % CLUSTER + 1 : CLUSTER;
+                u64 a = (u64)f.clusters[i] * CLUSTER + lo, b = (u64)f.clusters[i] * CLUSTER + hi;
+                if (nallow && allowHi[nallow - 1] == a) allowHi[nallow - 1] = b; else { allowLo[nallow] = a; allowHi[nallow] = b; nallow++; }
+            }
+            for (int s = 0; s < 2; s++) {
+                memset(cacheHave, 0, sizeof cacheHave);
+                memset(raw, 0xEE, len + 16);
+                u8 *buf = raw + mis;
+                cmds = 0;
+                bool ok = transfer(f, off, buf, len, through, s == 1, bounceMem);
+                CHECK(ok, "transfer failed");
+                CHECK(memcmp(buf, ref + off, len) == 0, "DATA MISMATCH");
+                for (u32 i = 0; i < mis; i++) CHECK(raw[i] == 0xEE, "wrote before the buffer");
+                for (u32 i = mis + len; i < len + 16; i++) CHECK(raw[i] == 0xEE, "wrote after the buffer");
+                (s ? cmdsOn : cmdsOff) += cmds;
+            }
+            reads++;
+        }
+    }
+    outn("random reads: ", reads); outn("commands, split OFF: ", cmdsOff); outn("commands, split ON: ", cmdsOn);
+    outn("failures: ", (u64)failures);
+    out(failures ? "FAIL\n" : "PASS\n");
+    return failures != 0;
+}
+
+extern "C" void Start() { ExitProcess((u32)run()); }
