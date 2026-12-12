@@ -18,6 +18,7 @@
 #include <extensions/extension_state.h>
 #include <kernel_modules/kernel_modules.h>
 #include <ini_file/settings_ini.h>
+#include <titles/hand_over_record.h>
 
 extern "C" void KiQuickRebootQuiesce();
 extern "C" UCHAR KfdTrampolineStart[], KfdTrampolineEnd[];
@@ -29,6 +30,9 @@ namespace xk::titles {
 XK_PERSIST volatile ULONG KernelFromDiskFlags;
 // Where this kernel came from at its cold boot: BOOTED_FROM_*.
 ULONG BootedFrom;
+// The game a version 2 hand-over record names (hand_over_record.h): taken at the cold boot's entry, used once by LaunchAtColdBoot, which clears it. Not
+// XK_PERSIST: nothing of it is kept for a quick reboot, whose title is chosen as it always was.
+char HandOverGame[HAND_OVER_PATH_BYTES];
 
 namespace {
 
@@ -74,8 +78,13 @@ void TakeBootRecords(ULONG Argument) {
     if (Argument < 0x00100000 || Argument > 0x04000000 - sizeof(KERNEL_FROM_DISK_RECORD) || (Argument & 3))
         return;
     auto record = (const volatile KERNEL_FROM_DISK_RECORD *)Argument;
-    if (record->Magic != RECORD_MAGIC || record->Self != Argument || record->Version != RECORD_VERSION)
+    if (record->Magic != RECORD_MAGIC || record->Self != Argument || (record->Version != RECORD_VERSION && record->Version != HAND_OVER_VERSION_GAME))
         return;
+    // Version 2 also names the game this kernel starts first (hand_over_record.h); a record whose length, path or terminator is wrong names none, and the
+    // console comes up as it does without one.
+    HandOverGame[0] = 0;
+    if (record->Version == HAND_OVER_VERSION_GAME && HandOverAddressOk(Argument, HAND_OVER_V2_BYTES))
+        HandOverGamePath((const volatile ULONG *)Argument, HandOverGame);
     BootedFrom = BOOTED_FROM_DISK;
     KernelFromDiskFlags = record->Flags | KERNEL_FROM_DISK_HANDED_OVER;
     // The SMC's power-on reason as the flashed kernel read it (hardware::chipset::InitSmcColdBoot takes it as it is); its fatal-error screen was shown.
@@ -88,7 +97,8 @@ void TakeBootRecords(ULONG Argument) {
     for (ULONG i = 0; i < sizeof(version); i++)
         version[i] = record->FlashedVersion[i];
     version[sizeof(version) - 1] = 0;
-    XK_SERIAL("kernel from disk: handed over by the flashed kernel %s (boot flags %#lx)\n", version, record->BootFlags);
+    XK_SERIAL("kernel from disk: handed over by the flashed kernel %s (boot flags %#lx), game %s\n", version, record->BootFlags,
+              HandOverGame[0] ? HandOverGame : "none");
 }
 
 namespace {

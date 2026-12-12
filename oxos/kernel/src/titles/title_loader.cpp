@@ -1017,6 +1017,11 @@ static void LaunchAfterSoundRecovery() {
 }
 
 void LaunchAtColdBoot() {
+    // The game a version 2 hand-over record names (D-arch-272): taken once and wiped, so that nothing of it is left for any later launch.
+    char game[sizeof(HandOverGame)];
+    memcpy(game, HandOverGame, sizeof(game));
+    memset(HandOverGame, 0, sizeof(HandOverGame));
+    game[sizeof(game) - 1] = 0;
     if (hardware::chipset::BootFlags & 0x20) // the previous boot ended in a fatal error (scratch 2)
         user_interface::ShowFatalError(21);
 #if !H720_PROBE1 // the probe kernel writes nothing by itself: no power-cycle count, no C:\\OXOS, no cache file, no boot record
@@ -1043,6 +1048,19 @@ void LaunchAtColdBoot() {
         return;
     if (extensions::SafeMode)
         ReadColdBootSwitches(); // again: safe mode reads none
+    // The game the hand-over record names, straight away: no boot video, no first-boot check, no dashboard. D: is its folder, as after any start from the hard
+    // disk. X held (the File Manager above) skips it. A game that does not load leaves the launch as it would have been: the dashboard.
+    bool extensionsLoaded = false;
+    if (game[0] && !fileManager) {
+        extensions::LoadExtensions();
+        extensionsLoaded = true;
+        NTSTATUS status = LoadFromFolder(game, PathFolderLength(game), true);
+        XK_SERIAL("launch: hand-over game %s: %#lx\n", game, status);
+        if (NT_SUCCESS(status)) {
+            TitleLaunched = 3;
+            return;
+        }
+    }
     // No dashboard on the disk: the No Dashboard Found screen before anything starts, boot video and disc included, with X for the File Manager. A title
     // delivered by netboot still runs: it may be what puts a dashboard on the disk (spec/oxos_internal/19 §5).
     if (!HasNetbootTitle() && !IsDashboardOnDisk()) {
@@ -1052,7 +1070,8 @@ void LaunchAtColdBoot() {
             return;
         user_interface::ShowFatalError(13);
     }
-    extensions::LoadExtensions();
+    if (!extensionsLoaded)
+        extensions::LoadExtensions();
     if (kernel_modules::Modules && kernel_modules::Modules->RestoreSoundRecoveryLaunch())
         return LaunchAfterSoundRecovery();
     ULONG reason = CheckFirstBoot();

@@ -66,7 +66,8 @@ constexpr ULONG KERNEL_FROM_DISK_HANDED_OVER = 0x80000000; // KernelFromDiskFlag
 constexpr ULONG KERNEL_FROM_DISK_BUTTONS_CHECKED = 1;      // the flashed kernel checked X and B (neither was held)
 extern volatile ULONG KernelFromDiskFlags;
 enum : ULONG { BOOTED_FROM_FLASH = 1, BOOTED_FROM_NETBOOT = 2, BOOTED_FROM_DISK = 3 };
-extern ULONG BootedFrom;                  // where this kernel came from at its cold boot: BOOTED_FROM_*
+extern char HandOverGame[256];            // the game the hand-over record (version 2) names, "" when none; taken once by LaunchAtColdBoot
+extern ULONG BootedFrom;                // where this kernel came from at its cold boot: BOOTED_FROM_*
 void TakeBootRecords(ULONG Argument);     // kernel entry, cold boot: the hand-over record or the 2BL's boot source
 UCHAR *PrepareKernelFromDisk();           // while the splash shows: the image unpacked, or null
 void WriteBootRecord(const UCHAR *Stage); // C:\OXOS\cache\oxos_boot_info.ini; Stage: the image about to get the console
