@@ -5,7 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"sort"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -75,57 +75,22 @@ type ProfRow struct {
 	Cum     float64 `json:"cum_percent"`
 }
 
-// attribute counts samples per nearest symbol. A sample in the kernel is bucketed "kernel"; one with no symbol
-// within maxGap bytes below it is bucketed "other:<page>".
-func attribute(samples []uint32, t *SymTab, maxGap uint32) []ProfRow {
-	type key struct {
-		name string
-		addr uint32
-	}
-	cnt := map[key]int{}
-	for _, a := range samples {
-		switch {
-		case a >= kernelBase:
-			cnt[key{"kernel", 0}]++
-		default:
-			if s, off, ok := t.Nearest(a); ok && off <= maxGap {
-				cnt[key{s.Name, s.Addr}]++
-			} else {
-				cnt[key{fmt.Sprintf("other:%x", a&^0xFFF), 0}]++
-			}
-		}
-	}
-	rows := make([]ProfRow, 0, len(cnt))
-	for k, n := range cnt {
-		rows = append(rows, ProfRow{Name: k.name, Addr: k.addr, Samples: n})
-	}
-	sort.Slice(rows, func(i, j int) bool {
-		if rows[i].Samples != rows[j].Samples {
-			return rows[i].Samples > rows[j].Samples
-		}
-		return rows[i].Name < rows[j].Name
-	})
-	acc := 0
-	for i := range rows {
-		acc += rows[i].Samples
-		rows[i].Percent = 100 * float64(rows[i].Samples) / float64(len(samples))
-		rows[i].Cum = 100 * float64(acc) / float64(len(samples))
-	}
-	return rows
-}
-
 func init() {
 	register(&Cmd{
 		Name:    "prof",
 		Short:   "name the functions of a profiler sample dump",
 		Summary: "attribute a profiler EIP dump to function names",
-		Usage:   "xbx prof [--tag TAG] [--top N] [--n N] [--exclude LO-HI,...] [--max-gap N] DUMP.bin",
+		Usage:   "xbx prof [--tag TAG] [--top N] [--n N] [--exclude LO-HI,...] [--max-gap N] [--export DIR] [--xbe FILE] DUMP.bin",
 		Help: `
 Reads a profiler dump (a file of little-endian u32 EIP samples, zero = empty slot) and prints, for each
-function, how many samples fell in it and the share of the total, most samples first. Names come from the
-same symbol set as xbx sym: builds/<tag>.nm, builds/<tag>.map, the owner's FTP build in agent/ftp, and the RE
-ledger re/names.tsv. A sample at or above 0x80000000 is counted as "kernel"; one with no symbol within
---max-gap bytes below it as "other:<page>". Local only; sends nothing to the console.
+function, how many samples fell in it and the share of the total, most samples first. A sample in the retail image
+belongs to the Ghidra function whose [entry, entry+size) holds it (re/export/functions.tsv, found like tools/re
+does; an unnamed one is FUN_<addr>); the name at that entry in the build symbols or the ledger wins when there
+is one. A sample outside every export function (the cave) goes to the nearest code symbol of xbx sym
+(builds/<tag>.nm and .map, the FTP build, re/names.tsv); labels, equates and data are never buckets. Kernel
+samples (0x80000000 and up) are "kernel"; no symbol within --max-gap bytes is "other:<page>". Without an export
+every sample uses the nearest code symbol, and a WARN says the rows are approximate. A section summary (xbe
+sections, cave, kernel) comes first. Local only; sends nothing to the console.
 
 Arguments:
   DUMP.bin       the sample file
@@ -134,6 +99,8 @@ Arguments:
   --n N          use only the first N samples
   --exclude R    drop samples in hex ranges, e.g. 3b5000-445000,10000-20000
   --max-gap N    default: data/timings.tsv sym_max_gap_bytes
+  --export DIR   the Ghidra export folder (default: re/export found by walking up)
+  --xbe FILE     stock xbe for the section summary (default: base/defaultHaloCE.xbe)
 
 Example:
   xbx prof agent/pulls/prof.bin --tag t746dev4 --top 30
@@ -145,6 +112,8 @@ Exit codes: 0 done; 1 no symbol files or no samples; 2 refused (no file, bad ran
 			n := fs.Int("n", 0, "first N samples only")
 			excl := fs.String("exclude", "", "hex ranges LO-HI,LO-HI to drop")
 			gap := fs.Int("max-gap", 0, "bytes below a symbol that still count as inside it")
+			exp := fs.String("export", "", "Ghidra export folder")
+			xbe := fs.String("xbe", "", "stock xbe for the section summary")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
 					return c.Refuse("no-file", "give one dump file (see: xbx prof --help)", nil)
@@ -175,17 +144,38 @@ Exit codes: 0 done; 1 no symbol files or no samples; 2 refused (no file, bad ran
 				if len(samples) == 0 {
 					return c.Fail("no samples in " + pos[0])
 				}
-				rows := attribute(samples, t, uint32(maxGap))
+				var funcs []FuncRange
+				warn := ""
+				if dir := findExport(*exp); dir != "" {
+					if funcs, err = loadFuncs(dir); err != nil {
+						return c.Fail(err.Error())
+					}
+				}
+				if len(funcs) == 0 {
+					warn = "no Ghidra export (re/export/functions.tsv; see --export): rows come from the nearest code symbol and are approximate"
+				}
+				xp := *xbe
+				if xp == "" {
+					xp, _ = repoFile(filepath.Join("base", "defaultHaloCE.xbe"))
+				}
+				secs := sectionSummary(samples, readXBESections(xp))
+				rows := attribute(samples, funcs, codeOnly(t), uint32(maxGap))
 				if *top > 0 && *top < len(rows) {
 					rows = rows[:*top]
 				}
 				var b strings.Builder
 				fmt.Fprintf(&b, "# tag %s (%s)\nsamples %d\n", t.Tag, strings.Join(t.Sources, ", "), len(samples))
+				if warn != "" {
+					fmt.Fprintf(&b, "WARN: %s\n", warn)
+				}
+				for _, s := range secs {
+					fmt.Fprintf(&b, "  %-10s %6d %5.1f%%\n", s.Name, s.Samples, s.Percent)
+				}
 				for _, r := range rows {
 					fmt.Fprintf(&b, "%6d %5.2f%% %6.1f%%  %s\n", r.Samples, r.Percent, r.Cum, r.Name)
 				}
 				c.Detail = "tag=" + t.Tag
-				c.Emit(map[string]any{"ok": true, "tag": t.Tag, "sources": t.Sources, "samples": len(samples), "rows": rows}, b.String())
+				c.Emit(map[string]any{"ok": true, "tag": t.Tag, "sources": t.Sources, "samples": len(samples), "sections": secs, "warn": warn, "rows": rows}, b.String())
 				return ExitOK
 			}
 		},
