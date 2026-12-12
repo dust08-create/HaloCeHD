@@ -39,6 +39,9 @@ static bool ReadsHeld;                                        // SettleDisk is r
 static bool HostProofDone; // the host's partitions were compared with our layout (HostProofAfterLayout): no write before; false at every start
 #endif
 ULONG H720IssueTick, H720IrqTick;
+#if H720_PROBE1
+H720_GAME_STATUS H720Game; // level 2: the game's partition and the flush counters (disk_stats.h); recomputed at every title launch, zero at every start
+#endif
 
 // Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on. After a quick reboot (the magic
 // is already there) the IDENTIFY words, IdentifyValid and LookAheadState are kept: InitDisk sends no IDENTIFY then, and without them the look-ahead code never runs.
@@ -66,6 +69,10 @@ void H720InitDiskStats() {
         H720Stats.ProvenMask = 0;
     }
     H720Stats.LastRefusedPartition = 0xFF;
+#if H720_PROBE1
+    memset(&H720Game, 0, sizeof(H720Game)); // the game's partition is decided again at the first title launch of this start
+    H720Game.Magic = H720_GAME_MAGIC;
+#endif
 #if H720_UDMA
     // Every start begins at UDMA 2. The drive keeps the mode a title raised it to over a quick restart, so it is sent back before the first command.
     H720Stats.UdmaMode = kept && udma <= 6 ? udma : 2;
@@ -142,7 +149,7 @@ static UCHAR WriteDenied(PDEVICE_OBJECT Device, UCHAR Kind) {
         return 2;
     ULONGLONG start = (ULONGLONG)p->StartingOffset.QuadPart >> 9, length = (ULONGLONG)p->PartitionLength.QuadPart >> 9;
     const IDE_PARTITION &entry = storage::DiskPartitions[n];
-    return entry.Start == start && entry.Length == length && WritePartitionAllowed(H720Stats.WritesOn, n, start, length, WriteProven) ? 0 : 2;
+    return entry.Start == start && entry.Length == length && WritePartitionAllowed(H720Stats.WritesOn, n, start, length, WriteProven, H720Game.GamePart) ? 0 : 2;
 }
 #endif
 
@@ -167,7 +174,7 @@ static NTSTATUS NTAPI DiskReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     bool write = s->MajorFunction == IRP_MJ_WRITE;
     if (write && kind != IDE_KIND_FOLDER) {
         UCHAR why = foreignWrite ? 2 : WriteDenied(DeviceObject, kind);
-        if (!why && !remap && len && !WriteSectorsAllowed(H720Stats.WritesOn, (part->StartingOffset.QuadPart + offset) >> 9, len >> 9, WriteProven))
+        if (!why && !remap && len && !WriteSectorsAllowed(H720Stats.WritesOn, (part->StartingOffset.QuadPart + offset) >> 9, len >> 9, WriteProven, H720Game.GamePart))
             why = 3;
         if (why) {
             RefuseWrite(DiskExtension(DeviceObject)->PartitionInformation.PartitionNumber, (part->StartingOffset.QuadPart + offset) >> 9, why);
@@ -238,7 +245,7 @@ static void DiskStartTransfer(PIRP Irp) {
     // The last word before a write reaches the disk: its absolute sectors lie completely in a place the level allows (disk_write_guard.h), whatever the
     // layers above decided, and the console is not going down. Ahead of any register write, so a refusal touches no hardware.
     if (!read) {
-        if (WritesHeld || !HostProofDone || !WriteSectorsAllowed(H720Stats.WritesOn, lba, count, WriteProven)) {
+        if (WritesHeld || !HostProofDone || !WriteSectorsAllowed(H720Stats.WritesOn, lba, count, WriteProven, H720Game.GamePart)) {
             RefuseWrite(DiskExtension(s->DeviceObject)->PartitionInformation.PartitionNumber, lba, WritesHeld ? 5 : !HostProofDone ? 6 : H720Stats.WritesOn ? 4 : 1);
             DiskCompleteIrp(Irp, (NTSTATUS)0xC00000A2); // STATUS_MEDIA_WRITE_PROTECTED
             return;
@@ -583,6 +590,20 @@ void SettleDisk(bool Flush) {
     }
     ReadsHeld = false;
 }
+
+// A title is being loaded from Path (null: none, or the load failed): the one partition level 2 may write besides X, Y and Z is the partition of that path,
+// "\Device\Harddisk0\PartitionN\...", and no other (disk_write_guard.h). A disc, the network, a dashboard on C: and any other path leave it 0. Only the kernel calls
+// this, at every launch: the first start from the hand-over, a quick restart, a title that starts another. The PC can lower the level, not name a partition.
+#if H720_PROBE1
+void SetGamePartition(const char *Path) {
+    ULONG n = Path ? WriteGamePartitionOfPath(Path) : 0;
+    H720Game.GamePart = (UCHAR)n;
+    if (Path) {
+        H720Game.Launches++;
+        H720Game.LastPath = (UCHAR)(n ? n : Path[0] ? 0xFF : 0);
+    }
+}
+#endif
 
 void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length) {
     if (Number < 1 || Number >= WRITE_PARTITIONS || !Length || Start > 0xFFFFFFFF || Length > 0xFFFFFFFF - Start)

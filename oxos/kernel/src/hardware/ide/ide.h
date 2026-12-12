@@ -134,6 +134,12 @@ PCSZ FolderOfPartition(PDEVICE_OBJECT Device); // "E", "C", ... for a folder par
 void SettleDisk(bool Flush);
 // Partition Number is proven to lie at Start, Length (sectors) on the disk: level 2 of the write level (disk_write_guard.h) may then write it.
 void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length);
+// A title is loaded from Path (null: none): the partition of that path is the one level 2 may write besides X, Y and Z (the probe kernel only).
+#if H720_PROBE1
+void SetGamePartition(const char *Path);
+#else
+static inline void SetGamePartition(const char *) {}
+#endif
 
 // The DVD drive (dvd_drive.cpp, spec/stock/04 §3), with the virtual disc driver's needs (storage/virtual_disc.cpp).
 void InitDvdDrive();

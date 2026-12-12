@@ -315,6 +315,7 @@ static void ReleaseImage() {
 
 static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
     diagnostics::BootStep(diagnostics::STEP_IMAGE);
+    hardware::ide::SetGamePartition(nullptr); // decided again for this image, below, once it loaded
     if (XeImageFileName.Buffer)
         ExFreePool(XeImageFileName.Buffer);
     ULONG n = 0;
@@ -481,6 +482,8 @@ static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
         memory::AllowUpperContiguousMemory(noLimit && *(ULONG *)(cert + 8) == UPPER_CONTIGUOUS_TITLE_ID);
     }
     NtClose(h);
+    if (NT_SUCCESS(status))
+        hardware::ide::SetGamePartition(Path); // level 2 (D-arch-285): the partition of the image the kernel really started
     if (!NT_SUCCESS(status) && reserved)
         ReleaseImage();
     LastLoadStatus = status;

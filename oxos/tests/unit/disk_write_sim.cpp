@@ -31,6 +31,8 @@ static int failures;
 
 // --- The guard's edges
 
+static const unsigned long GP = 1; // the game's partition in these checks: E:
+
 static void guardEdges() {
     WRITE_PROVEN none[WRITE_PARTITIONS] = {}, proven[WRITE_PARTITIONS] = {};
     proven[1] = {0x55F400, 0x9896B0}; // E:
@@ -38,40 +40,63 @@ static void guardEdges() {
     const u64 F = WRITE_CACHE_FIRST, E = WRITE_CACHE_END, P = WRITE_CACHE_SECTORS;
     CHECK(F == 0x400 && P == 0x177000 && E == 0x400 + 3 * 0x177000, "constants");
     // level 1: the cache span only
-    CHECK(WriteSectorsAllowed(1, F, 1, none), "first sector");
-    CHECK(WriteSectorsAllowed(1, E - 1, 1, none), "last sector");
-    CHECK(WriteSectorsAllowed(1, F, E - F, none), "the whole span");
-    CHECK(!WriteSectorsAllowed(1, F - 1, 1, none), "one before");
-    CHECK(!WriteSectorsAllowed(1, F - 1, 2, none), "straddles the start");
-    CHECK(!WriteSectorsAllowed(1, E, 1, none), "one after");
-    CHECK(!WriteSectorsAllowed(1, E - 1, 2, none), "straddles the end");
-    CHECK(!WriteSectorsAllowed(1, F, E - F + 1, none), "span plus one");
-    CHECK(!WriteSectorsAllowed(1, F, 0, none), "zero sectors");
-    CHECK(!WriteSectorsAllowed(1, 0, 1, none) && !WriteSectorsAllowed(1, 3, 1, none) && !WriteSectorsAllowed(1, 0x3FF, 1, none), "config area");
-    CHECK(!WriteSectorsAllowed(1, 0xFFFFFFFFFFFFFFFFull, 1, none), "lba max");
-    CHECK(!WriteSectorsAllowed(1, 0xFFFFFFFFFFFFFFFFull - 5, 100, none), "lba plus count overflows");
-    CHECK(!WriteSectorsAllowed(1, F, 0xFFFFFFFFFFFFFFFFull, none), "count max");
-    CHECK(!WriteSectorsAllowed(1, F + 1, 0xFFFFFFFFFFFFFFFFull - F, none), "sum wraps to below the end");
-    CHECK(!WriteSectorsAllowed(0, F, 1, none), "level 0 writes nothing");
-    CHECK(!WriteSectorsAllowed(1, 0x55F400, 8, proven), "E: at level 1 even when proven");
+    CHECK(WriteSectorsAllowed(1, F, 1, none, GP), "first sector");
+    CHECK(WriteSectorsAllowed(1, E - 1, 1, none, GP), "last sector");
+    CHECK(WriteSectorsAllowed(1, F, E - F, none, GP), "the whole span");
+    CHECK(!WriteSectorsAllowed(1, F - 1, 1, none, GP), "one before");
+    CHECK(!WriteSectorsAllowed(1, F - 1, 2, none, GP), "straddles the start");
+    CHECK(!WriteSectorsAllowed(1, E, 1, none, GP), "one after");
+    CHECK(!WriteSectorsAllowed(1, E - 1, 2, none, GP), "straddles the end");
+    CHECK(!WriteSectorsAllowed(1, F, E - F + 1, none, GP), "span plus one");
+    CHECK(!WriteSectorsAllowed(1, F, 0, none, GP), "zero sectors");
+    CHECK(!WriteSectorsAllowed(1, 0, 1, none, GP) && !WriteSectorsAllowed(1, 3, 1, none, GP) && !WriteSectorsAllowed(1, 0x3FF, 1, none, GP), "config area");
+    CHECK(!WriteSectorsAllowed(1, 0xFFFFFFFFFFFFFFFFull, 1, none, GP), "lba max");
+    CHECK(!WriteSectorsAllowed(1, 0xFFFFFFFFFFFFFFFFull - 5, 100, none, GP), "lba plus count overflows");
+    CHECK(!WriteSectorsAllowed(1, F, 0xFFFFFFFFFFFFFFFFull, none, GP), "count max");
+    CHECK(!WriteSectorsAllowed(1, F + 1, 0xFFFFFFFFFFFFFFFFull - F, none, GP), "sum wraps to below the end");
+    CHECK(!WriteSectorsAllowed(0, F, 1, none, GP), "level 0 writes nothing");
+    CHECK(!WriteSectorsAllowed(1, 0x55F400, 8, proven, GP), "E: at level 1 even when proven");
     // level 2: proven places too, exactly
-    CHECK(WriteSectorsAllowed(2, 0x55F400, 8, proven) && WriteSectorsAllowed(2, 0x55F400 + 0x9896B0 - 1, 1, proven), "E: at level 2");
-    CHECK(!WriteSectorsAllowed(2, 0x55F400 + 0x9896B0 - 1, 2, proven), "E: straddles its end");
-    CHECK(!WriteSectorsAllowed(2, 0x55F400 - 1, 2, proven), "E: straddles its start");
-    CHECK(!WriteSectorsAllowed(2, 0x55F400, 8, none), "E: unproven at level 2");
-    CHECK(WriteSectorsAllowed(2, F, 8, none), "cache at level 2 without any proof");
-    CHECK(!WriteSectorsAllowed(2, 0, 1, proven) && !WriteSectorsAllowed(2, 0x3FF, 2, proven), "config area at level 2");
-    CHECK(!WriteSectorsAllowed(2, 0xEE8AB0, 1, proven), "F: unproven");
+    CHECK(WriteSectorsAllowed(2, 0x55F400, 8, proven, GP) && WriteSectorsAllowed(2, 0x55F400 + 0x9896B0 - 1, 1, proven, GP), "E: at level 2");
+    CHECK(!WriteSectorsAllowed(2, 0x55F400 + 0x9896B0 - 1, 2, proven, GP), "E: straddles its end");
+    CHECK(!WriteSectorsAllowed(2, 0x55F400 - 1, 2, proven, GP), "E: straddles its start");
+    CHECK(!WriteSectorsAllowed(2, 0x55F400, 8, none, GP), "E: unproven at level 2");
+    CHECK(WriteSectorsAllowed(2, F, 8, none, GP), "cache at level 2 without any proof");
+    CHECK(!WriteSectorsAllowed(2, 0, 1, proven, GP) && !WriteSectorsAllowed(2, 0x3FF, 2, proven, GP), "config area at level 2");
+    CHECK(!WriteSectorsAllowed(2, 0xEE8AB0, 1, proven, GP), "F: unproven");
     // the partition check
-    CHECK(WritePartitionAllowed(1, 3, F, P, none) && WritePartitionAllowed(1, 4, F + P, P, none) && WritePartitionAllowed(1, 5, F + 2 * P, P, none), "X Y Z");
-    CHECK(!WritePartitionAllowed(1, 3, F + P, P, none), "number 3 at Y:'s place");
-    CHECK(!WritePartitionAllowed(1, 4, F + P, P - 1, none) && !WritePartitionAllowed(1, 4, F + P + 1, P, none), "wrong length or start");
-    CHECK(!WritePartitionAllowed(1, 0, F, P, none) && !WritePartitionAllowed(1, 6, F, P, none) && !WritePartitionAllowed(1, 8, F, P, none), "other numbers");
-    CHECK(!WritePartitionAllowed(1, 1, 0x55F400, 0x9896B0, proven), "E: at level 1");
-    CHECK(WritePartitionAllowed(2, 1, 0x55F400, 0x9896B0, proven) && WritePartitionAllowed(2, 2, 0x465400, 0xFA000, proven), "E: C: proven");
-    CHECK(!WritePartitionAllowed(2, 1, 0x55F400, 0x9896B1, proven) && !WritePartitionAllowed(2, 2, 0x465401, 0xFA000, proven), "proven but different");
-    CHECK(!WritePartitionAllowed(0, 3, F, P, none), "level 0");
-    CHECK(!WritePartitionAllowed(2, 3, 0, P, none), "start below the config area");
+    CHECK(WritePartitionAllowed(1, 3, F, P, none, GP) && WritePartitionAllowed(1, 4, F + P, P, none, GP) && WritePartitionAllowed(1, 5, F + 2 * P, P, none, GP), "X Y Z");
+    CHECK(!WritePartitionAllowed(1, 3, F + P, P, none, GP), "number 3 at Y:'s place");
+    CHECK(!WritePartitionAllowed(1, 4, F + P, P - 1, none, GP) && !WritePartitionAllowed(1, 4, F + P + 1, P, none, GP), "wrong length or start");
+    CHECK(!WritePartitionAllowed(1, 0, F, P, none, GP) && !WritePartitionAllowed(1, 6, F, P, none, GP) && !WritePartitionAllowed(1, 8, F, P, none, GP), "other numbers");
+    CHECK(!WritePartitionAllowed(1, 1, 0x55F400, 0x9896B0, proven, GP), "E: at level 1");
+    CHECK(WritePartitionAllowed(2, 1, 0x55F400, 0x9896B0, proven, GP), "E: is the game's partition");
+    CHECK(!WritePartitionAllowed(2, 2, 0x465400, 0xFA000, proven, GP) && !WritePartitionAllowed(2, 2, 0x465400, 0xFA000, proven, 2), "C: never, proven or named");
+    CHECK(!WriteSectorsAllowed(2, 0x465400, 8, proven, 2) && !WriteSectorsAllowed(2, 0x465400, 8, proven, GP), "C: sectors never");
+    {   // a proof that puts a partition over C: is no game partition either
+        WRITE_PROVEN over[WRITE_PARTITIONS] = {};
+        over[6] = {0x465800, 0x1000};
+        CHECK(!WritePartitionAllowed(2, 6, 0x465800, 0x1000, over, 6) && !WriteSectorsAllowed(2, 0x465800, 8, over, 6), "a proof overlapping C:");
+    }
+    // only the game's own partition, whatever else is proven
+    CHECK(!WriteSectorsAllowed(2, 0x55F400, 8, proven, 0) && !WriteSectorsAllowed(2, 0x55F400, 8, proven, 3) && !WriteSectorsAllowed(2, 0x55F400, 8, proven, 8),
+          "E: when the game is not on it (none, X:, number 8)");
+    CHECK(!WritePartitionAllowed(2, 1, 0x55F400, 0x9896B0, proven, 0) && !WritePartitionAllowed(2, 1, 0x55F400, 0x9896B0, proven, 6), "E: not the game's");
+    CHECK(WriteSectorsAllowed(2, F, 8, none, 0) && WriteSectorsAllowed(2, F, 8, none, 2), "cache partitions at level 2 whatever the game");
+    CHECK(!WriteGamePartitionValid(0) && !WriteGamePartitionValid(2) && !WriteGamePartitionValid(8) && WriteGamePartitionValid(1) && WriteGamePartitionValid(3) &&
+          WriteGamePartitionValid(7), "game partition numbers");
+    // the partition of an XBE path
+    CHECK(WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition1\\Games\\default.xbe") == 1, "path: E:");
+    CHECK(WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition7\\a.xbe") == 7 && WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition3\\a") == 3, "path: G: X:");
+    CHECK(WriteGamePartitionOfPath("\\DEVICE\\HARDDISK0\\PARTITION1\\a.xbe") == 0, "path: another spelling fails closed");
+    CHECK(WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition2\\xboxdash.xbe") == 0, "path: C: is never the game");
+    CHECK(WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition0\\a.xbe") == 0 && WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition8\\a.xbe") == 0, "path: 0 and 8");
+    CHECK(WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition1") == 0 && WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition12\\a.xbe") == 0, "path: no backslash, two digits");
+    CHECK(WriteGamePartitionOfPath("\\Device\\CdRom0\\default.xbe") == 0 && WriteGamePartitionOfPath("\\??\\E:\\a.xbe") == 0 && WriteGamePartitionOfPath("") == 0 &&
+          WriteGamePartitionOfPath("\\Device\\Harddisk0\\Partition") == 0 && WriteGamePartitionOfPath("\\Device\\Harddisk1\\Partition1\\a") == 0, "path: other places");
+    CHECK(!WritePartitionAllowed(2, 1, 0x55F400, 0x9896B1, proven, GP) && !WritePartitionAllowed(2, 2, 0x465401, 0xFA000, proven, GP), "proven but different");
+    CHECK(!WritePartitionAllowed(0, 3, F, P, none, GP), "level 0");
+    CHECK(!WritePartitionAllowed(2, 3, 0, P, none, GP), "start below the config area");
     // the range helper alone
     CHECK(WriteRangeInside(10, 5, 10, 5) && !WriteRangeInside(10, 6, 10, 5) && !WriteRangeInside(9, 1, 10, 5) && !WriteRangeInside(15, 1, 10, 5), "range helper");
 }
@@ -94,7 +119,7 @@ static bool diskWrite(u64 off, const void *buf, u32 n, bool viaCache) {
     CHECK(off % SECTOR == 0 && n % SECTOR == 0 && n > 0, "unaligned write command");
     CHECK(off + n <= PART_BYTES, "write past the partition");
     if (!viaCache) CHECK(inAllowed(off, n), "direct write outside the file's clusters");
-    if (!WriteSectorsAllowed(WRITE_LEVEL_CACHE, PART_LBA + off / SECTOR, n / SECTOR, noProof)) { refused++; return false; }
+    if (!WriteSectorsAllowed(WRITE_LEVEL_CACHE, PART_LBA + off / SECTOR, n / SECTOR, noProof, 0)) { refused++; return false; }
     memcpy(&disk[off], buf, n);
     for (u32 i = 0; i < n; i++) changed[off + i] = 1;
     cmds++;

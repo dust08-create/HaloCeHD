@@ -57,6 +57,24 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, Cmds) == 0x30 && __builtin_off
               __builtin_offsetof(H720_DISK_STATS, RdCalls) == 0xE0 && __builtin_offsetof(H720_DISK_STATS, DirectCmds) == 0x110 &&
               __builtin_offsetof(H720_DISK_STATS, SgReads) == 0x150 && __builtin_offsetof(H720_DISK_STATS, WritesOn) == 0x158);
 
+constexpr ULONG H720_GAME_MAGIC = 0x31474837; // "7HG1"
+
+// Level 2 and the drive flushes, read by the PC with `xbx peek` (the symbol H720Game in the map); a block of its own, so H720Stats keeps its size. Zero at every
+// start of the kernel, then set by the kernel only.
+struct H720_GAME_STATUS {
+    ULONG Magic;       // 0x00 H720_GAME_MAGIC
+    UCHAR GamePart;    // 0x04 the partition of the XBE path the kernel really started (1, 3 to 7), 0 = none: level 2 writes X, Y, Z and this one only
+    UCHAR LastPath;    // 0x05 what the last launch's path was: its partition number, 0xFF = a path that names no usable partition (a disc, C:, the network), 0 = none yet
+    UCHAR FlushOn;     // 0x06 1 = the file system flushes the drive at its ordering points and at the end of a call on the game partition (the PC may clear it)
+    UCHAR Pad;         // 0x07
+    ULONG Launches;    // 0x08 title loads of this start
+    ULONG Flushes;     // 0x0C FLUSH CACHE commands that were queued and finished well (the file system's)
+    ULONG FlushErrors; // 0x10 flushes that failed or timed out (the error went up to the caller)
+    ULONG FlushTicksMax; // 0x14 the slowest flush, PM timer ticks (3.375 MHz)
+};
+static_assert(sizeof(H720_GAME_STATUS) == 0x18);
+extern H720_GAME_STATUS H720Game;
+
 // hard_disk.cpp; XK_PERSIST: the IDENTIFY words, IdentifyValid, LookAheadState, WritesOn, WroteDisk and ProvenMask survive a quick reboot, the rest restarts at 0
 extern H720_DISK_STATS H720Stats;
 extern ULONG H720IssueTick, H720IrqTick; // PM timer at the start of the command in flight, and at its interrupt
