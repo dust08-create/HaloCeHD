@@ -47,6 +47,12 @@ type fakeXL struct {
 	extra    func(f *fakeXL, op byte, session, seq uint32, q []byte, reply func(byte, []byte) []byte) ([][]byte, bool)
 	mapName  string   // the map name of the status reply ("" = b30)
 	extraOps []string // op names after the base ones (the frame queue)
+
+	midRename  func(target string) bool         // true: cut between the two renames of the collision path
+	oldGuard   bool                             // the console predates #793: a rename onto default.xbe is protected
+	kernel     []byte                           // the bytes a peek of 0x80010000 answers (nil: unreadable)
+	renameFail map[string]uint32                // lower-case rename target -> the job status the console fails it with
+	afterJob   func(cmd uint32, names []string) // called under the lock when a small job (not put / get) has run
 }
 
 type fakeEnt struct {
@@ -132,6 +138,7 @@ func (f *fakeXL) serve() {
 func put32(b []byte, v uint32) []byte { return binary.LittleEndian.AppendUint32(b, v) }
 func put16(b []byte, v uint16) []byte { return binary.LittleEndian.AppendUint16(b, v) }
 
+// protected mirrors xw.c xw_prot (wr false: rm / rename source, true: a write target).
 func (f *fakeXL) protected(name string, wr bool) bool {
 	l := strings.ToLower(name)
 	first := strings.SplitN(l, "/", 2)[0]
@@ -139,6 +146,9 @@ func (f *fakeXL) protected(name string, wr bool) bool {
 		if first == d {
 			return true
 		}
+	}
+	if !strings.Contains(l, "/") && strings.HasPrefix(l, "default") { // xw_prot: any root name starting with "default"
+		return true
 	}
 	if !wr && !strings.Contains(l, "/") {
 		for _, d := range []string{"dev.xbe", "good.xbe", "rescue.xbe", "halo_hd.ini", "ini.old", "h720boot.flg", "crash.log"} {
@@ -148,6 +158,14 @@ func (f *fakeXL) protected(name string, wr bool) bool {
 		}
 	}
 	return false
+}
+
+// protectedRenameTarget is xw_prot mode 2 (#793): the target of a rename may be exactly default.xbe in the root.
+func (f *fakeXL) protectedRenameTarget(name string) bool {
+	if strings.EqualFold(name, "default.xbe") && !f.oldGuard {
+		return false
+	}
+	return f.protected(name, true)
 }
 
 // handle runs one request and returns the datagrams to send (replies, or get data blocks).
@@ -231,7 +249,11 @@ func (f *fakeXL) handle(op byte, session, seq uint32, q []byte, from *net.UDPAdd
 		r = put16(r, 0)
 		for k := 0; k < cnt; k++ {
 			a, l := le32(q, 4+8*k), int(le16(q, 8+8*k))
-			if f.inMem(a, l) {
+			if a == 0x80010000 && f.kernel != nil && l <= len(f.kernel) {
+				r = put16(r, 0)
+				r = put16(r, uint16(l))
+				r = append(r, f.kernel[:l]...)
+			} else if f.inMem(a, l) {
 				r = put16(r, 0)
 				r = put16(r, uint16(l))
 				r = append(r, f.mem[a-fakeBase:int(a-fakeBase)+l]...)
@@ -411,6 +433,9 @@ func (f *fakeXL) runSmall(j *fakeJob, a0, a1 uint32, names []string) {
 		names = []string{""}
 	}
 	fail := func(st uint32) { j.state, j.st = jobFailed, st }
+	if f.afterJob != nil {
+		defer f.afterJob(j.cmd, names)
+	}
 	j.state = jobDone
 	switch j.cmd {
 	case jobLs:
@@ -527,8 +552,31 @@ func (f *fakeXL) runSmall(j *fakeJob, a0, a1 uint32, names []string) {
 			fail(0xC0000034)
 			return
 		}
-		if f.protected(names[0], false) && !strings.EqualFold(names[0], "test.xbe") || f.protected(names[1], true) {
+		if f.protected(names[0], false) && !strings.EqualFold(names[0], "test.xbe") || f.protectedRenameTarget(names[1]) {
 			fail(stProt)
+			return
+		}
+		if st, ok := f.renameFail[strings.ToLower(names[1])]; ok { // the kernel / console refused the rename (in use, cut in the middle)
+			if st == 0xC0F0004C { // xw_rename_over: the old file moved aside, the move back failed
+				if old, had := f.files[names[1]]; had {
+					f.files[names[1]+".old"] = old
+					delete(f.files, names[1])
+				}
+			}
+			fail(st)
+			return
+		}
+		if old, had := f.files[names[1]]; had { // the kernel refuses to replace: xw_rename_over takes the collision path
+			delete(f.files, names[1]+".old") // a stale <dst>.old goes first
+			f.files[names[1]+".old"] = old   // the old file -> <dst>.old
+			delete(f.files, names[1])
+			if f.midRename != nil && f.midRename(names[1]) { // power or link cut between the two renames: dst is missing, the new file is still at its own name
+				fail(0x48)
+				return
+			}
+			f.files[names[1]] = d // the new file -> dst
+			delete(f.files, names[0])
+			delete(f.files, names[1]+".old") // done: the old copy goes
 			return
 		}
 		f.files[names[1]] = d
