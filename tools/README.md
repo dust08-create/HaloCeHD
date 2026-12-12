@@ -14,7 +14,7 @@ the Python that remains is listed for the #737 clean-up.
 | `tools/halomap.py` | Read locally supplied Halo maps |
 | `tools/occ_proxy.py`, `tools/occ_view.py` | Build/inspect occluder proxies |
 | `tools/prof_attr.py` | Read profiles from a local image |
-| `tools/packet_make.py`, `tools/packet_check.py`, `tools/packet_runner.py` | Prepare, validate and run bounded implementation packets (`packet_make` and `packet_check` import the archived `build_c.py`: they need the #737 port) |
+| `tools/packet_make.py`, `tools/packet_check.py`, `tools/packet_runner.py` | Prepare, validate and run bounded implementation packets (`packet_make` and `packet_check` import the archived `build_c`: they need the #737 port) |
 | `tools/aa_eval/selftest.py` | Evaluator self-tests; scoring/temporal/registration helpers are in the same folder |
 | `tools/aa_eval/seam_eval.py`, `tools/aa_eval/seam_step.py` | Offline AA seam evaluators on files that `xbx` fetched |
 

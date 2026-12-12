@@ -21,7 +21,7 @@ The patch release exporter is not implemented.
 
 ## Entry points and who calls them
 
-The build is `h7 build [TAG] [flags]` (Go, `tools/h7`; the old `h720-build` and the Python `build.py`, `build_all.py`, `build_c.py` are archived, #757): one flavour or `--all` (release, playtest, dev, in parallel), outputs next to `--out` (xbe, map, syms, nm, json), results cached by the git tree id of `src/`; `h7 help build` lists the flags. Tag letters: `o` before the flavour suffix = `--owner-test` (dev flavours), `d` = `--dbg-stats` (#381, D-arch-117: defines `PFDBG`, the debug lines of the stats page, any flavour including release, off by default; `--all --dbg-stats` needs a TAG ending in `d`, `do` with `--owner-test`).
+The build is `h7 build [TAG] [flags]` (Go, `tools/h7`; the old `h720-build` and the Python `build`, `build_all`, `build_c` are archived, #757): one flavour or `--all` (release, playtest, dev, in parallel), outputs next to `--out` (xbe, map, syms, nm, json), results cached by the git tree id of `src/`; `h7 help build` lists the flags. Tag letters: `o` before the flavour suffix = `--owner-test` (dev flavours), `d` = `--dbg-stats` (#381, D-arch-117: defines `PFDBG`, the debug lines of the stats page, any flavour including release, off by default; `--all --dbg-stats` needs a TAG ending in `d`, `do` with `--owner-test`).
 `h7 build` compiles the legacy `occ.c` translation unit and the strict layer objects; NASM includes the generated blob (`src/halo720.asm`). The cave section is added by `build_xbe.go` (`addSection`).
 The installed entry runs `kernel_init`, which resolves kernel exports, reserves memory and applies runtime edits before game/device use.
 
