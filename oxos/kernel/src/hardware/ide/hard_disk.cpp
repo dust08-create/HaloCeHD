@@ -11,6 +11,7 @@
 #include <hardware/ide/ide.h>
 #include <hardware/ide/disk_stats.h>
 #include <hardware/ide/disk_write_guard.h>
+#include <hardware/ide/disk_udma.h>
 #include <hardware/ide/host_proof.h>
 #include <titles/hand_over_record.h>
 #include <memory/memory.h>
@@ -45,7 +46,7 @@ void H720InitDiskStats() {
     bool kept = H720Stats.Magic == H720_STATS_MAGIC && H720Stats.Size == sizeof(H720Stats) && H720Stats.IdentifyValid;
     USHORT ids[8];
     UCHAR valid = H720Stats.IdentifyValid, state = H720Stats.LookAheadState, level = H720Stats.WritesOn, wrote = H720Stats.WroteDisk,
-          proven = H720Stats.ProvenMask;
+          proven = H720Stats.ProvenMask, udma = H720Stats.UdmaMode;
     memcpy(ids, &H720Stats.Id82, sizeof(ids));
     memset(&H720Stats, 0, sizeof(H720Stats));
     // A cold start: the cache partitions only, until the PC raises the level (or H720_START_LEVEL2 was set at the build: proven partitions too).
@@ -65,6 +66,11 @@ void H720InitDiskStats() {
         H720Stats.ProvenMask = 0;
     }
     H720Stats.LastRefusedPartition = 0xFF;
+#if H720_UDMA
+    // Every start begins at UDMA 2. The drive keeps the mode a title raised it to over a quick restart, so it is sent back before the first command.
+    H720Stats.UdmaMode = kept && udma > 2 ? udma : 2;
+    H720Stats.UdmaAsk = H720Stats.UdmaMode > 2 ? 2 : 0;
+#endif
     H720Stats.Magic = H720_STATS_MAGIC;
     H720Stats.Size = sizeof(H720Stats);
     H720Stats.SplitOn = 1;
@@ -210,6 +216,10 @@ static void DiskCompleteIrp(PIRP Irp, NTSTATUS Status) {
 }
 
 static bool H720ApplyLookAhead();
+#if H720_UDMA
+static bool H720ApplyUdma();
+static bool H720SetUdma(UCHAR Mode);
+#endif
 
 // Program the next chunk of the current IRP (DISPATCH_LEVEL).
 static void DiskStartTransfer(PIRP Irp) {
@@ -242,7 +252,11 @@ static void DiskStartTransfer(PIRP Irp) {
     // retry limit. H720 probe 1c: that includes the drive after the look-ahead command (a SET FEATURES that leaves it busy): nothing is programmed until it
     // is ready again.
     bool ready = WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRDY, IDE_STATUS_DRDY, 100000);
+#if H720_UDMA
+    if (ready && ((int)H720ApplyLookAhead() | (int)H720ApplyUdma()))
+#else
     if (ready && H720ApplyLookAhead())
+#endif
         ready = WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRDY, IDE_STATUS_DRDY, 100000);
     if (!ready) {
         KfLowerIrql(old);
@@ -300,6 +314,16 @@ static void NTAPI DiskFinishIo() {
         // drive half did before the error (or the channel reset) is simply done over.
         H720Stats.CmdRetries++;
         H720Stats.WriteRetries += write;
+#if H720_UDMA
+        if ((ata & IDE_STATUS_ERR) && (inb(IDE_ERROR) & 0x80)) { // an interface CRC error: the retry below goes out at UDMA 2 once there have been two
+            if (H720Stats.IcrcCount < 255)
+                H720Stats.IcrcCount++;
+            if (UdmaStepDown(H720Stats.IcrcCount, H720Stats.UdmaMode)) {
+                H720Stats.UdmaAsk = 2;
+                H720Stats.UdmaStepped = 1;
+            }
+        }
+#endif
         if (ch->IoRetries++ < ch->MaximumIoRetries) {
             DiskStartTransfer(irp);
             return;
@@ -368,9 +392,14 @@ static NTSTATUS CompleteIrpWith(PIRP Irp, NTSTATUS Status, ULONG Information) {
 }
 
 #if H720_PROBE1
-// The probe kernel passes only commands that read or report (IDENTIFY, SMART read and status, check power mode, the sector reads and verifies).
+// The probe kernel passes only commands that read or report (IDENTIFY, SMART read and status, check power mode, the sector reads and verifies), and the one
+// SET FEATURES a title may send: the UDMA mode, 2 to 5, which IDENTIFY word 88 lists (disk_udma.h). No other SET FEATURES value passes.
 static bool PassThroughReads(const ATA_PASS_THROUGH &Block) {
     UCHAR c = Block.IdeReg.bCommandReg, feature = Block.IdeReg.bFeaturesReg;
+#if H720_UDMA
+    if (c == 0xEF)
+        return feature == 0x03 && !Block.IdeReg.bHostSendsData && H720Stats.IdentifyValid && UdmaCountAllowed(Block.IdeReg.bSectorCountReg, H720Stats.Id88);
+#endif
     bool reads = c == 0xEC || c == 0xA1 || c == 0xE5 || c == 0x20 || c == 0x21 || c == 0x24 || c == 0xC8 || c == 0x25 || c == 0x40 || c == 0x41 || c == 0x42 ||
                  (c == 0xB0 && (feature == 0xD0 || feature == 0xD1 || feature == 0xDA));
     return reads && !Block.IdeReg.bHostSendsData;
@@ -488,7 +517,17 @@ static void DiskPassThrough(PIRP Irp) {
     auto user = (ATA_PASS_THROUGH *)Irp->UserBuffer;
     ATA_PASS_THROUGH once = *user;
     if (PassThroughReads(once)) {
-        Irp->IoStatus.Status = DiskExecutePassThrough(&once);
+#if H720_UDMA
+        if (once.IdeReg.bCommandReg == 0xEF) { // the UDMA mode: the driver sends it and notes the mode in use; the registers come back as a plain command's
+            KIRQL old = KfRaiseIrql(IdexChannelObject.InterruptIrql);
+            bool ok = H720SetUdma(once.IdeReg.bSectorCountReg & 7);
+            KfLowerIrql(old);
+            once.IdeReg.bCommandReg = ok ? 0x50 : 0x51; // DRDY | DSC, or with ERR
+            once.IdeReg.bFeaturesReg = ok ? 0 : 4;      // ABRT
+            Irp->IoStatus.Status = STATUS_SUCCESS;
+        } else
+#endif
+            Irp->IoStatus.Status = DiskExecutePassThrough(&once);
         user->IdeReg = once.IdeReg;
     } else {
         Irp->IoStatus.Status = (NTSTATUS)0xC00000A2; // STATUS_MEDIA_WRITE_PROTECTED
@@ -720,10 +759,38 @@ static bool H720ApplyLookAhead() {
     return true;
 }
 
+#if H720_UDMA
+// The drive's UDMA mode (N = 2 to 5, only one IDENTIFY word 88 lists): SET FEATURES transfer mode, with the interrupt held off as for the look-ahead. The caller
+// is at the channel's IRQL and the channel is idle. True when a command was sent (the caller then waits for the drive to be ready again).
+static bool H720SetUdma(UCHAR Mode) {
+    H720_DISK_STATS &st = H720Stats;
+    if (!st.IdentifyValid || !UdmaCountAllowed(0x40 | Mode, st.Id88))
+        return false;
+    outb(IDE_CONTROL, 2); // nIEN
+    if (DiskCommand(0xEF, 0x03, 0x40 | Mode))
+        st.UdmaMode = Mode;
+    inb(IDE_STATUS);
+    outb(IDE_CONTROL, 0);
+    return true;
+}
+
+// The byte the PC pokes (UdmaAsk), or the step-down after interface CRC errors, or the return to UDMA 2 after a quick restart: sent once, before the next disk
+// command.
+static bool H720ApplyUdma() {
+    UCHAR ask = H720Stats.UdmaAsk;
+    H720Stats.UdmaAsk = 0;
+    return ask && H720SetUdma(ask);
+}
+#endif
+
 // After a channel reset: the drive is back to its power-on look-ahead (what IDENTIFY word 85 said at the cold boot), whatever the state says we did, so the
-// next command applies the switch again.
+// next command applies the switch again (and the UDMA mode we last set).
 void H720LookAheadAfterReset() {
     H720_DISK_STATS &st = H720Stats;
+#if H720_UDMA
+    if (st.UdmaMode > 2)
+        st.UdmaAsk = st.UdmaMode;
+#endif
     if (!st.IdentifyValid || (st.LookAheadState & 0x7F) < 2)
         return;
     st.LookAheadState = (st.Id85 & 0x40) ? 3 : 2;

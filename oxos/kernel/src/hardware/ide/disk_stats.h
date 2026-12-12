@@ -43,8 +43,13 @@ struct H720_DISK_STATS {
                                                           // unflushed writes; 0x15A why the last write was refused (1 level 0, 2 device, 3 request range, 4 command
                                                           // range, 5 shutting down, 6 the host's partitions are not compared yet); 0x15B proven partitions (bit N)
     ULONG WriteErrors; // 0x15C write requests that failed after their retries
+    UCHAR UdmaMode;    // 0x160 the UDMA mode the drive is in (2 at every start, until a request raises it; read-only for the PC)
+    UCHAR UdmaAsk;     // 0x161 poke 2 to 5: the driver sends SET FEATURES for that UDMA mode before its next disk command, once (if IDENTIFY word 88 lists it),
+                       //       then clears the byte; the same request a title can make through the IDE pass-through (0xEF, features 3, count 0x40 + N)
+    UCHAR UdmaStepped; // 0x162 1 = the second interface CRC error of this start sent the drive back to UDMA 2
+    UCHAR IcrcCount;   // 0x163 transfers that ended with an interface CRC error (error register bit 7) in this start (up to 255)
 };
-static_assert(sizeof(H720_DISK_STATS) == 0x160);
+static_assert(sizeof(H720_DISK_STATS) == 0x164);
 static_assert(__builtin_offsetof(H720_DISK_STATS, Cmds) == 0x30 && __builtin_offsetof(H720_DISK_STATS, HistSize) == 0x70 &&
               __builtin_offsetof(H720_DISK_STATS, RdCalls) == 0xE0 && __builtin_offsetof(H720_DISK_STATS, DirectCmds) == 0x110 &&
               __builtin_offsetof(H720_DISK_STATS, SgReads) == 0x150 && __builtin_offsetof(H720_DISK_STATS, WritesOn) == 0x158);
