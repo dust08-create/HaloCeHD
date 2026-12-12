@@ -766,6 +766,7 @@ static NTSTATUS HDDFSRename(HDDFS_VOLUME *v, HDDFS_FCB *f, PFILE_OBJECT target, 
     if (f->Flags & FCB_DIRECTORY && !IsListEmpty(&f->ChildList))
         return STATUS_ACCESS_DENIED; // open children
     HDDFS_ENTRY existing;
+    HDDFS_FCB tmp = {}; // a stand-in for the entry a replace deletes (it has no FCB)
     ULONG index = ~0u; // set by HDDFSLookup only when the name exists
     NTSTATUS status = HDDFSLookup(v, dir, &element, &existing, &index);
     bool same = NT_SUCCESS(status) && dir == f->Parent && index == f->DirentIndex;
@@ -773,7 +774,6 @@ static NTSTATUS HDDFSRename(HDDFS_VOLUME *v, HDDFS_FCB *f, PFILE_OBJECT target, 
         if (!replace || (existing.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
             HDDFSFindOpenFcb(dir, element.Buffer, element.Length))
             return STATUS_OBJECT_NAME_COLLISION;
-        HDDFS_FCB tmp = {};
         tmp.Parent = dir;
         tmp.DirentIndex = index;
         tmp.FirstCluster = existing.FirstCluster;
@@ -799,13 +799,8 @@ static NTSTATUS HDDFSRename(HDDFS_VOLUME *v, HDDFS_FCB *f, PFILE_OBJECT target, 
     if (!NT_SUCCESS(status))
         return status;
     status = HDDFSRemoveDirent(v, f);
-    if (!NT_SUCCESS(status) && late) { // the old entry stays: take the new one back
-        HDDFS_FCB tmp = {};
-        tmp.Parent = dir;
-        tmp.DirentIndex = index;
-        HDDFSRemoveDirent(v, &tmp);
-        return status;
-    }
+    if (!NT_SUCCESS(status) && late)
+        return status; // the old entry stays, and so does the new, empty one
     RemoveEntryList(&f->SiblingLink);
     HDDFS_FCB *oldParent = f->Parent;
     InsertTailList(&dir->ChildList, &f->SiblingLink);

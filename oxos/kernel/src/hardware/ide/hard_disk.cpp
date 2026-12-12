@@ -522,12 +522,15 @@ static NTSTATUS NTAPI DiskFlush(PDEVICE_OBJECT, PIRP Irp) {
 // last flush (a power loss would drop it). Every wait is bounded: this also runs from a fatal error, at any IRQL.
 void SettleDisk(bool Flush) {
     PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
+    diagnostics::BootStep(diagnostics::STEP_SETTLE);
     WritesHeld = true;
     ReadsHeld = true; // until the end: a read that started after the wait would leave the drive busy, and the flush would be skipped
     for (ULONG i = 0; i < 3000 && *(volatile BOOLEAN *)&ch->ExpectingBusMasterInterrupt && !(inb(IDE_BM_STATUS) & 4); i++)
         KeStallExecutionProcessor(100); // up to 300 ms for a command of at most 128 KB
-    if (*(volatile BOOLEAN *)&ch->ExpectingBusMasterInterrupt && !(inb(IDE_BM_STATUS) & 4))
+    if (*(volatile BOOLEAN *)&ch->ExpectingBusMasterInterrupt && !(inb(IDE_BM_STATUS) & 4)) {
+        diagnostics::BootStep(diagnostics::STEP_SETTLE_TIMEOUT);
         outb(IDE_BM_COMMAND, 0); // a timeout: stop the bus master, so the transfer cannot go on into memory the restarted kernel hands out
+    }
     WaitForIdeStatus(IDE_STATUS_BSY, 0, 300000);
     if (Flush && H720Stats.WroteDisk) {
         outb(IDE_CONTROL, 2); // nIEN: nobody mistakes the drive's interrupt for the end of a transfer

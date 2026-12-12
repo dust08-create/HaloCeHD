@@ -7,6 +7,7 @@ _KiQuickReboot:
     cli
     movl $(_KiQuickRebootStack + 0x800), %esp
     call _KiQuickRebootQuiesce
+    call _KiQuickRebootMark       // STEP_JUMP: the last mark of a shutdown that went through (the restore below zeroes what marks need)
     cld
     movl _KiDataInitSource, %esi  // the copy KernelEntry made, else the flash copy
     testl %esi, %esi

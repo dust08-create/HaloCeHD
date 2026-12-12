@@ -8,13 +8,17 @@
 namespace xk::diagnostics {
 
 volatile BOOLEAN BootMarksOn;
-static ULONG BootMarkCount, PrevMark, PrevMarkCount;
+static ULONG BootMarkCount;
+#if XK_DEBUG_SERIAL // the previous start's record is only reported on the serial port (ReportPreviousBootMarks); the hang block has what the PC reads
+static ULONG PrevMark, PrevMarkCount;
 [[maybe_unused]] static ULONG PrevMarkCaller;
 static bool PrevMarkFound, PrevStallFound;
 static ULONG PrevStallEip, PrevStallIrql, PrevStallSeconds;
+#endif
 extern "C" volatile ULONG LastMarkTick;
 volatile ULONG LastMarkTick;         // WatchdogTicks at the last mark (the clock interrupt's start-up watchdog)
 static volatile ULONG WatchdogTicks; // clock interrupts the watchdog has seen
+static volatile BOOLEAN TitleRunning; // the title started and the 'T' record is the newest one: the watchdog keeps CMOS 0x72 current
 
 extern "C" const char H720StepMarks[40];
 static volatile BOOLEAN ShutdownMarksOnly; // during a title's shutdown only step marks and callback addresses count (a live title thread's log lines do not)
@@ -59,7 +63,16 @@ ULONG LastBootStep() {
 void BootMarkWatchdog(ULONG Eip, UCHAR Irql) {
     ULONG now = WatchdogTicks + 1;
     WatchdogTicks = now;
-    if (!BootMarksOn || now - LastMarkTick < 3000)
+    if (!BootMarksOn) {
+        if (TitleRunning && !(now & 0xFFF)) { // every 4.096 s while the 'T' record stands: how long this start has run, in those units (0xFF = 255 or more)
+            if (hardware::chipset::ReadCmos(0x70) != 'T') // a last-words record has taken the bytes
+                TitleRunning = FALSE;
+            else
+                hardware::chipset::WriteCmos(0x72, now >> 12 > 255 ? 255 : (UCHAR)(now >> 12));
+        }
+        return;
+    }
+    if (now - LastMarkTick < 3000)
         return;
     hardware::chipset::WriteCmos(0x77, 'W');
     for (int i = 0; i < 4; i++)
@@ -70,10 +83,15 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql) {
 }
 
 // The title is starting: the marks stop, and the record says start-up finished ('T').
+// The record also names the title: CMOS 0x71 = the low byte of BootSeq, 0x72 = how long this start has run (the watchdog updates it every 4.096 s), for the next
+// start to copy into H720Hang (HungSeq, HungRun) when a lock-up leaves 'T' standing.
 void BootMarksDone() {
     BootMarksOn = FALSE;
     ShutdownMarksOnly = FALSE;
+    hardware::chipset::WriteCmos(0x71, (UCHAR)H720Hang.BootSeq);
+    hardware::chipset::WriteCmos(0x72, 0);
     hardware::chipset::WriteCmos(0x70, 'T');
+    TitleRunning = TRUE;
 }
 
 // The step marks: one byte each, so a step's address names it. Distinct values keep them out of .bss and apart in the image.
@@ -101,7 +119,13 @@ void BootMarksResume() {
     hardware::chipset::WriteCmos(0x77, 0);
     ShutdownMarksOnly = TRUE;
     BootMarksOn = TRUE;
+    TitleRunning = FALSE;
     restore_flags(flags);
+}
+
+// KiQuickReboot, after the quiesce and before the data is restored (which zeroes the flags the marks need): the last mark of a shutdown that went through.
+extern "C" void KiQuickRebootMark() {
+    BootStep(STEP_JUMP);
 }
 
 static ULONG Cmos32(UCHAR At) {
@@ -120,8 +144,8 @@ static void TakeHangRecord(UCHAR Kind) {
     case 'P': {
         ULONG mark = Cmos32(0x71);
         bool stall = hardware::chipset::ReadCmos(0x77) == 'W';
-        if (mark == (ULONG)&H720StepMarks[STEP_QUIESCE_DONE] && !stall)
-            return; // the shutdown reached the end of the quiesce: not a hang
+        if (mark == (ULONG)&H720StepMarks[STEP_JUMP] && !stall)
+            return; // the shutdown reached the jump into the restarted kernel: not a hang
         r.W[0] = mark;
         r.W[1] = hardware::chipset::ReadCmos(0x75) | hardware::chipset::ReadCmos(0x76) << 8;
         r.W[2] = stall;
@@ -170,10 +194,16 @@ void TakePreviousBootMarks() {
     b.BootSeq++;
     UCHAR last = hardware::chipset::ReadCmos(0x70);
     b.LastMarkSeen = (last == 'P' || last == 'T' || last == 'X' || last == 'Y' || last == 'B') ? last : 0;
+    b.HungSeq = b.HungRun = 0;
+    if (last == 'T') { // which title was running, and for how long
+        b.HungSeq = hardware::chipset::ReadCmos(0x71);
+        b.HungRun = hardware::chipset::ReadCmos(0x72);
+    }
     if (last == 'P' || last == 'X' || last == 'Y' || last == 'B')
         TakeHangRecord(last);
     else
         b.CleanSince++;
+#if XK_DEBUG_SERIAL
     // The previous boot's start-up record, before this boot's first mark overwrites it.
     if (hardware::chipset::ReadCmos(0x70) == 'P') {
         PrevMarkFound = true;
@@ -188,6 +218,7 @@ void TakePreviousBootMarks() {
             PrevStallSeconds = hardware::chipset::ReadCmos(0x7D);
         }
     }
+#endif
     if (last != 'X' && last != 'Y' && last != 'B') // those records keep data in 0x77 until ReportLastWords has shown it
         hardware::chipset::WriteCmos(0x77, 0);    // else a stall record of the last start ('P' or 'T') is stale now
     if (last != 'X' && last != 'Y' && last != 'B')
@@ -195,6 +226,7 @@ void TakePreviousBootMarks() {
 }
 
 void ReportPreviousBootMarks() {
+#if XK_DEBUG_SERIAL
     if (PrevMarkFound) {
         XK_SERIAL("*** previous boot stopped in start-up: last mark %08lx (mark %lu; the address of a log line's " "format string in that boot's image)\n",
                   PrevMark, PrevMarkCount);
@@ -208,6 +240,7 @@ void ReportPreviousBootMarks() {
     } else if (PrevMarkFound) {
         XK_SERIAL("*** previous boot's start-up watchdog: no record (the clock interrupt stopped, or start-up " "had not stalled for 3 s)\n");
     }
+#endif
 }
 
 } // namespace xk::diagnostics

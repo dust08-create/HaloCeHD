@@ -40,7 +40,8 @@ struct H720_HANG_BLOCK {
     ULONG Size;          // 0x04
     UCHAR SuspendOn;     // 0x08 switch (a), default 0: suspend the other title threads before the shutdown callbacks (poke 1 = on)
     UCHAR GpuOn;         // 0x09 switch (b), default 0: stop the GPU's FIFO and graphics engines in the quick reboot's quiesce (poke 1 = on)
-    UCHAR Reserved0A[2]; // 0x0A
+    UCHAR HungSeq;       // 0x0A BootSeq (low byte) of the start whose title was running when the last start found CMOS 0x70 = 'T' (0 otherwise)
+    UCHAR HungRun;       // 0x0B how long that start had run, in units of 4.096 s since the kernel started (0xFF = 255 or more, about 17 minutes); 0 otherwise
     ULONG BootSeq;       // 0x0C starts this block has seen (cold start 1, each quick reboot +1)
     ULONG Taken;         // 0x10 records copied so far
     ULONG Newest;        // 0x14 slot (0 or 1) of the newest record; valid when Taken > 0
@@ -95,7 +96,10 @@ enum : ULONG {
     STEP_SHUT_DONE,       // 30 callbacks finished
     STEP_QUIESCE,         // 31 KiQuickRebootQuiesce entered (interrupts off, no watchdog from here)
     STEP_QUIESCE_GPU,     // 32 switch (b): GPU engines reset
-    STEP_QUIESCE_DONE,    // 33 quiesce finished: a start that finds this as the last mark of the shutdown counts as clean
+    STEP_QUIESCE_DONE,    // 33 quiesce finished (the restore of the data and the jump still follow)
+    STEP_SETTLE,          // 34 SettleDisk entered (the disk's wait and flush; not on a power-off or reset: the marks are off then)
+    STEP_SETTLE_TIMEOUT,  // 35 SettleDisk: the bus master did not finish in 300 ms and was stopped
+    STEP_JUMP,            // 36 just before the data restore and the jump into KernelEntry: the one mark that makes a shutdown count as clean
     STEP_COUNT
 };
 void BootStep(ULONG Step);   // BootMark(&H720StepMarks[Step])

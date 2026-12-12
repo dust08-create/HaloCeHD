@@ -104,6 +104,21 @@ def crossing_errors(map_path):
     return errors
 
 
+def kept_image(exe):
+    """(the address where the kept image ends, its pages, bytes left in the last page): the kept image runs from the base to the first boot-only .xka section."""
+    pe = open(exe, "rb").read()
+    lfanew = struct.unpack_from("<I", pe, 0x3C)[0]
+    nsec, optsz = struct.unpack_from("<H", pe, lfanew + 6)[0], struct.unpack_from("<H", pe, lfanew + 20)[0]
+    base = struct.unpack_from("<I", pe, lfanew + 24 + 28)[0]
+    for i in range(nsec):
+        sh = lfanew + 24 + optsz + 40 * i
+        if pe[sh:sh + 8].rstrip(b"\0") == b".xka":
+            end = base + struct.unpack_from("<I", pe, sh + 12)[0]
+            pages = (end - base + 0xFFF) >> 12
+            return end, pages, base + (pages << 12) - end
+    return base, 0, 0
+
+
 def title_call_errors(exe):
     pe = open(exe, "rb").read()
     lfanew = struct.unpack_from("<I", pe, 0x3C)[0]
@@ -170,6 +185,8 @@ def main():
         sys.exit("\n".join(errors))
     print(f"kernel layout: {count} boot-only symbols, none used by kept code; .data initialiser {init:#x} of "
           f"{a.data_copy:#x} bytes; title-start call at {calls[0]:#x}; DMA tables inside 64 KB regions")
+    end, pages, spare = kept_image(a.exe)
+    print(f"kept image: ends at {end:#x}, {pages} pages, {spare} bytes spare in the last page (one more page costs a title a page)")
 
 
 if __name__ == "__main__":
