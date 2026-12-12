@@ -181,7 +181,7 @@ NTSTATUS HDDFSNextCluster(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Cluster, ULONG *N
 LONGLONG HDDFSClusterOffset(HDDFS_VOLUME *v, ULONG Cluster);
 bool HDDFSIsValidCluster(HDDFS_VOLUME *v, ULONG Cluster);
 void HDDFSVolumeSize(HDDFS_VOLUME *v, ULONG *Total, ULONG *Free, ULONG *SectorsPerUnit);
-NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize); // grow or shrink the file's chain
+NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool LeaveSize = false); // grow or shrink the file's chain (LeaveSize: grow only)
 
 // Names (FATX's rules, on both formats) and timestamps (FATX's format in the FCB).
 bool HDDFSIsValidName(const HDDFS_VOLUME *v, const OBJECT_STRING *Name); // the volume's format's rules

@@ -1,5 +1,5 @@
 // Which disk sectors a write may reach (H720 #780, D-arch-277). Pure checks on plain integers, so the disk driver (hard_disk.cpp) and its host test
-// (tests/unit/disk_write_guard_sim.cpp) compile the same code. Everything not allowed here keeps the write-protected answer.
+// (tests/unit/disk_write_sim.cpp) compile the same code. Everything not allowed here keeps the write-protected answer.
 //
 //   level 0  no write
 //   level 1  the three cache partitions X:, Y:, Z: (partitions 3, 4, 5: the fixed retail places, sectors 0x400 to 0x400 + 3 * 0x177000)

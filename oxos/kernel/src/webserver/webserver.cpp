@@ -513,6 +513,10 @@ static void DispatchRequest(UPLOADP_REQUEST *r, const char *Body, ULONG BodyLeng
         return ReplyText(r, 404, "No such page");
     if ((list && !get) || (file && !put && !remove) || (folder && !put) || ((rename || launch) && !post))
         return ReplyText(r, 405, "Wrong method");
+#if H720_PROBE1
+    if (put || remove || rename) // the probe kernel's File Manager writes nothing: no upload, no new folder, no delete, no rename (#780)
+        return ReplyText(r, 403, "Refused: this kernel's File Manager only reads");
+#endif
     if (!QueryValue(target, "path=", r->Path, sizeof(r->Path)))
         return ReplyText(r, 400, "Bad path");
     ShowPath(r->Path, r->Shown, sizeof(r->Shown));

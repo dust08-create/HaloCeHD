@@ -802,8 +802,17 @@ static void MoveLaunchDataPageLow() {
     if (!page)
         page = memory::AllocateKeptMemory(0x1000, 0, OXOS_KEPT_MEMORY_HIGHEST, PAGE_READWRITE);
     XK_SERIAL("launch: launch page at %#lx, moved to %#lx\n", at, page ? MmGetPhysicalAddress(page) : 0);
-    if (!page)
+    if (!page) {
+        // No low page to be had. A page that lies in the GPU's freed reserve is the reserve's again after the quick reboot: it must not stay the hand-over (the
+        // next title could take it as memory). Counted for the PC (H720Hang) and dropped, never freed here; a page elsewhere stays as it was.
+        if (memory::IsKernelOwnedPage(at >> PAGE_SHIFT)) {
+            diagnostics::H720Hang.FreeGuardHits++;
+            if (!diagnostics::H720Hang.FreeGuardInfo)
+                diagnostics::H720Hang.FreeGuardInfo = (at >> PAGE_SHIFT) << 16;
+            LaunchDataPage = nullptr;
+        }
         return;
+    }
     memcpy(page, LaunchDataPage, 0x1000);
     MmPersistContiguousMemory(page, 0x1000, TRUE);
     PVOID old = LaunchDataPage;

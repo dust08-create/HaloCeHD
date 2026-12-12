@@ -553,12 +553,19 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         ULONGLONG end = (ULONGLONG)offset.QuadPart + length;
         pend = asyncNoCache && end <= size;
         // Growing the file checks the size: past 4 GB only on exFAT (HDDFSSetFileSize).
+        // FATX (as the stock driver, spec/stock/04b): the chain grows first, the entry gets the new size after the data is written.
+        bool growLate = offset.QuadPart >= 0 && length && end > size && !v->IsEXFAT;
         if (offset.QuadPart < 0)
             status = (NTSTATUS)0xC000007F; // STATUS_DISK_FULL
         else if (length && end > size)
-            status = HDDFSSetFileSize(v, f, end);
+            status = HDDFSSetFileSize(v, f, end, growLate);
         if (NT_SUCCESS(status) && length)
             status = HDDFSTransferIrp(v, f, Irp, true, (ULONGLONG)offset.QuadPart, buffer, length);
+        if (NT_SUCCESS(status) && growLate) {
+            f->FileSize = (ULONG)end;
+            f->Flags |= FCB_DIRENT_DIRTY;
+            status = HDDFSFlushFcb(v, f);
+        }
         if (NT_SUCCESS(status)) {
             done = length;
             f->LastWriteTime = HDDFSCurrentTimestamp();

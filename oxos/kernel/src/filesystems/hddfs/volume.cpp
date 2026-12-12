@@ -436,7 +436,7 @@ ULONG HDDFSCurrentTimestamp() {
 
 // Grow or shrink the cluster chain to cover NewSize bytes. FATX sizes are 32-bit; exFAT files may be 4 GB or more (spec/oxos_internal/07_exfat_driver.md §2).
 // STATUS_DISK_FULL for a size the format or the volume cannot hold.
-NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize) {
+NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool LeaveSize) {
     ULONGLONG clusters = (NewSize + v->BytesPerCluster - 1) >> v->ClusterShift;
     if ((!v->IsEXFAT && NewSize > 0xFFFFFFFFull) || clusters > v->NumberOfClusters)
         return (NTSTATUS)0xC000007F; // STATUS_DISK_FULL
@@ -459,8 +459,21 @@ NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize) {
             f->FirstCluster = first;
     } else if (need < have) {
         f->HintCluster = 0;
+        ULONG oldFirst = f->FirstCluster;
+        if (!v->IsEXFAT) {
+            // FATX (as the stock driver, spec/stock/04b): the entry first, with the new size and no first cluster when the file is empty, then the chain is cut
+            // and freed, so a power loss never leaves an entry that names clusters that are free.
+            f->FileSize = (ULONG)NewSize;
+            f->FileSizeHigh = 0;
+            if (need == 0)
+                f->FirstCluster = 0;
+            f->Flags |= FCB_DIRENT_DIRTY;
+            status = HDDFSFlushFcb(v, f);
+            if (!NT_SUCCESS(status))
+                return status;
+        }
         if (need == 0) {
-            status = HDDFSFreeChain(v, f->FirstCluster, have);
+            status = HDDFSFreeChain(v, oldFirst, have);
             f->FirstCluster = 0;
         } else {
             ULONG keep;
@@ -476,9 +489,11 @@ NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize) {
         if (!NT_SUCCESS(status))
             return status;
     }
+    f->EXFATAllocClusters = need;
+    if (LeaveSize) // a growing write: the caller publishes the new size, with the entry, after its data is on the disk
+        return STATUS_SUCCESS;
     f->FileSize = (ULONG)NewSize;
     f->FileSizeHigh = (ULONG)(NewSize >> 32);
-    f->EXFATAllocClusters = need;
     f->Flags |= FCB_DIRENT_DIRTY;
     return HDDFSFlushFcb(v, f);
 }

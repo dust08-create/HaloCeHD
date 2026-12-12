@@ -30,6 +30,7 @@ XK_PERSIST volatile USHORT DiskSecurityWord; // IDENTIFY word 128, for diagnosti
 XK_PERSIST H720_DISK_STATS H720Stats; // kept across quick reboots (the block is in the persisted section: no page of its own)
 XK_PERSIST static WRITE_PROVEN WriteProven[WRITE_PARTITIONS]; // the partitions whose place was proven (level 2), by number; kept with the level
 static bool WritesHeld;                                       // the console is going down (SettleDisk): no write command starts any more
+static bool ReadsHeld;                                        // SettleDisk is running: no read command starts either, so the flush finds the drive idle
 ULONG H720IssueTick, H720IrqTick;
 
 // Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on. After a quick reboot (the magic
@@ -207,6 +208,10 @@ static void DiskStartTransfer(PIRP Irp) {
     // The 28-bit commands address sectors up to 0x0FFFFFFF; a chunk that reaches past it uses the EXT forms.
     bool ext = DiskSupportsLba48 && lba + count > 0x0FFFFFFF;
 #if H720_PROBE1
+    if (read && ReadsHeld) { // SettleDisk is between its wait and its flush: nothing may start on the bus
+        DiskCompleteIrp(Irp, STATUS_IO_DEVICE_ERROR);
+        return;
+    }
     // The last word before a write reaches the disk: its absolute sectors lie completely in a place the level allows (disk_write_guard.h), whatever the
     // layers above decided, and the console is not going down. Ahead of any register write, so a refusal touches no hardware.
     if (!read) {
@@ -349,6 +354,16 @@ static NTSTATUS CompleteIrpWith(PIRP Irp, NTSTATUS Status, ULONG Information) {
     return Status;
 }
 
+#if H720_PROBE1
+// The probe kernel passes only commands that read or report (IDENTIFY, SMART read and status, check power mode, the sector reads and verifies).
+static bool PassThroughReads(const ATA_PASS_THROUGH &Block) {
+    UCHAR c = Block.IdeReg.bCommandReg, feature = Block.IdeReg.bFeaturesReg;
+    bool reads = c == 0xEC || c == 0xA1 || c == 0xE5 || c == 0x20 || c == 0x21 || c == 0x24 || c == 0xC8 || c == 0x25 || c == 0x40 || c == 0x41 || c == 0x42 ||
+                 (c == 0xB0 && (feature == 0xD0 || feature == 0xD1 || feature == 0xDA));
+    return reads && !Block.IdeReg.bHostSendsData;
+}
+#endif
+
 static NTSTATUS NTAPI DiskDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(Irp);
     ULONG outLen = s->Parameters.DeviceIoControl.OutputBufferLength;
@@ -386,11 +401,8 @@ static NTSTATUS NTAPI DiskDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         {   // the probe kernel passes only commands that read or report (IDENTIFY, SMART read and status, check power mode, the sector reads and verifies)
             if (!Irp->UserBuffer || outLen < sizeof(ATA_PASS_THROUGH) || s->Parameters.DeviceIoControl.InputBufferLength < sizeof(ATA_PASS_THROUGH))
                 return CompleteIrpWith(Irp, STATUS_INVALID_PARAMETER, 0);
-            auto pt = (const ATA_PASS_THROUGH *)Irp->UserBuffer;
-            UCHAR c = pt->IdeReg.bCommandReg, feature = pt->IdeReg.bFeaturesReg;
-            bool reads = c == 0xEC || c == 0xA1 || c == 0xE5 || c == 0x20 || c == 0x21 || c == 0x24 || c == 0xC8 || c == 0x25 || c == 0x40 || c == 0x41 ||
-                         c == 0x42 || (c == 0xB0 && (feature == 0xD0 || feature == 0xD1 || feature == 0xDA));
-            if (!reads || pt->IdeReg.bHostSendsData)
+            ATA_PASS_THROUGH once = *(const ATA_PASS_THROUGH *)Irp->UserBuffer; // read once: this copy is the one checked (DiskPassThrough runs a copy again)
+            if (!PassThroughReads(once))
                 return CompleteIrpWith(Irp, (NTSTATUS)0xC00000A2, 0); // STATUS_MEDIA_WRITE_PROTECTED
         }
 #endif
@@ -457,7 +469,20 @@ static NTSTATUS DiskExecutePassThrough(ATA_PASS_THROUGH *p) {
 
 static void DiskPassThrough(PIRP Irp) {
     Irp->IoStatus.Information = IoGetCurrentIrpStackLocation(Irp)->Parameters.DeviceIoControl.OutputBufferLength;
+#if H720_PROBE1
+    // The caller's 16-byte block is read once, when the command starts: the copy is checked again (the caller may have changed the block since the dispatch
+    // check) and it is what runs; the registers the drive returned are copied back.
+    auto user = (ATA_PASS_THROUGH *)Irp->UserBuffer;
+    ATA_PASS_THROUGH once = *user;
+    if (PassThroughReads(once)) {
+        Irp->IoStatus.Status = DiskExecutePassThrough(&once);
+        user->IdeReg = once.IdeReg;
+    } else {
+        Irp->IoStatus.Status = (NTSTATUS)0xC00000A2; // STATUS_MEDIA_WRITE_PROTECTED
+    }
+#else
     Irp->IoStatus.Status = DiskExecutePassThrough((ATA_PASS_THROUGH *)Irp->UserBuffer);
+#endif
     IofCompleteRequest(Irp, 1);
     StartNextIdePacket();
 }
@@ -485,8 +510,11 @@ static NTSTATUS NTAPI DiskFlush(PDEVICE_OBJECT, PIRP Irp) {
 void SettleDisk(bool Flush) {
     PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
     WritesHeld = true;
+    ReadsHeld = true; // until the end: a read that started after the wait would leave the drive busy, and the flush would be skipped
     for (ULONG i = 0; i < 3000 && *(volatile BOOLEAN *)&ch->ExpectingBusMasterInterrupt && !(inb(IDE_BM_STATUS) & 4); i++)
         KeStallExecutionProcessor(100); // up to 300 ms for a command of at most 128 KB
+    if (*(volatile BOOLEAN *)&ch->ExpectingBusMasterInterrupt && !(inb(IDE_BM_STATUS) & 4))
+        outb(IDE_BM_COMMAND, 0); // a timeout: stop the bus master, so the transfer cannot go on into memory the restarted kernel hands out
     WaitForIdeStatus(IDE_STATUS_BSY, 0, 300000);
     if (Flush && H720Stats.WroteDisk) {
         outb(IDE_CONTROL, 2); // nIEN: nobody mistakes the drive's interrupt for the end of a transfer
@@ -498,6 +526,7 @@ void SettleDisk(bool Flush) {
         inb(IDE_STATUS);
         outb(IDE_CONTROL, 0);
     }
+    ReadsHeld = false;
 }
 
 void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length) {
