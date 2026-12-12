@@ -1693,7 +1693,7 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
     }
     DEV_SCOPE_IF(SDB_CLS && (r->fl & SEM_FL_DSHED));  /* extra records release would have shed */
     r->model = sem_find(r, 0);
-#ifdef DETCTR                                   /* (#796: the CYAN box round a record without data is a --det-ctr build's) */
+#if defined(DETCTR) || (!defined(TELEM) && !defined(PLAYTEST))   /* (#796: the CYAN box round a record without data is a --det-ctr build's; release keeps this line, compiled out by SDB 0, so its bytes stay as they were) */
     if (SDB_CLS && !r->model && sem_lastp && (!sem_lastp->state || sem_lastp->state >= 4u)) r->fl |= SEM_FL_NORES;   /* (debug: CYAN) */
 #endif
     SEM_T(if (!r->model) seam_rst[SR_NDREC]++; sem_pfnv(sem_lastp, r->model != 0));   /* a record drawn without data (no lines this frame); arrivals */
