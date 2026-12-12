@@ -17,9 +17,10 @@ import (
 // toolchain's i686-elf-objdump (Intel syntax), reformatted to the old column layout.
 
 type xbeSection struct {
-	name string
-	va   uint32
-	data []byte
+	name  string
+	va    uint32
+	data  []byte
+	vsize uint32
 }
 
 func loadXBE(path string) ([]xbeSection, error) {
@@ -49,7 +50,7 @@ func loadXBE(path string) ([]xbeSection, error) {
 		if end < 0 {
 			return nil, fmt.Errorf("asm: bad section name in %s", path)
 		}
-		secs = append(secs, xbeSection{string(d[no : no+int64(end)]), va, d[ra : ra+rs]})
+		secs = append(secs, xbeSection{string(d[no : no+int64(end)]), va, d[ra : ra+rs], le.Uint32(d[o+8:])})
 	}
 	return secs, nil
 }

@@ -26,13 +26,16 @@ commands
   stats            export snapshot metadata
   asm ADDR [N]     disassemble N (default 24) instructions at ADDR of the local base xbe
   lint             run the RE ledger check (h7 check relint)
+  ep               write the stock EP (DSP) program parts of the local xbe to re/ep/local (--check: verify only)
 
 options (before or after the command)
   --export DIR     export directory (default: re/export of the checkout, or of HaloCeHD)
   --knowledge DIR  directory holding names.tsv (default: the export's parent)
   --full           no output caps
   --lines N        decompilation lines for fn (default 40)
-  --xbe FILE       asm only: xbe to read (default base/defaultHaloCE.xbe)
+  --xbe FILE       asm and ep: xbe to read (default base/defaultHaloCE.xbe)
+  --out DIR        ep only: output folder (default re/ep/local, local and gitignored)
+  --check          ep only: verify the parts, write nothing
 `
 
 func main() { os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -65,7 +68,8 @@ func parseDec(s string) (uint64, bool) {
 
 type options struct {
 	export, knowledge, xbe string
-	full                   bool
+	full, check            bool
+	out                    string
 	lines                  int
 	linesSet               bool
 }
@@ -99,9 +103,11 @@ func realMain(args []string, out, errw io.Writer) int {
 			return "", false
 		}
 		switch name {
+		case "--check":
+			o.check = true
 		case "--full":
 			o.full = true
-		case "--export", "--knowledge", "--xbe", "--lines":
+		case "--export", "--knowledge", "--xbe", "--lines", "--out":
 			v, ok := take()
 			if !ok {
 				return fail(name + " needs a value")
@@ -111,6 +117,8 @@ func realMain(args []string, out, errw io.Writer) int {
 				o.export = v
 			case "--knowledge":
 				o.knowledge = v
+			case "--out":
+				o.out = v
 			case "--xbe":
 				o.xbe = v
 			default:
@@ -128,7 +136,7 @@ func realMain(args []string, out, errw io.Writer) int {
 		}
 	}
 	if len(pos) == 0 {
-		return fail("a command is required: fn xrefs callers callees find stats asm lint")
+		return fail("a command is required: fn xrefs callers callees find stats asm lint ep")
 	}
 	command, rest := pos[0], pos[1:]
 	lines := 40
@@ -142,7 +150,7 @@ func realMain(args []string, out, errw io.Writer) int {
 		if len(rest) != 1 {
 			return fail(command + " needs exactly one TARGET")
 		}
-	case "stats", "lint":
+	case "stats", "lint", "ep":
 		if len(rest) != 0 {
 			return fail(command + " takes no arguments")
 		}
@@ -152,6 +160,9 @@ func realMain(args []string, out, errw io.Writer) int {
 		}
 	default:
 		return fail("unknown command " + command)
+	}
+	if command == "ep" {
+		return epCommand(out, errw, o.xbe, o.out, o.check)
 	}
 	if command == "lint" {
 		return lint(out, errw)

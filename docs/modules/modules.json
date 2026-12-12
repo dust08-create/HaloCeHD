@@ -121,9 +121,7 @@
   ],
   "tooling": [
     "tools/*",
-    "tools/ctx/*",
     "tools/re/*",
-    "tools/aa_eval/*",
     "src/recipe/*"
   ],
   "gate": [

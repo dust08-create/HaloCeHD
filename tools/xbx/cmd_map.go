@@ -46,7 +46,7 @@ Example:
   xbx --ticket 632 map a30 --look
   xbx --ticket 632 launch                  back to the main menu from a level
 
-Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			diff := fs.String("diff", "", "difficulty")
 			direct := fs.Bool("direct", false, "load the map at once, no menus")
@@ -185,7 +185,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					if real := staleStart(levels, last.Map, cp); real != "" && real != start {
 						msg += fmt.Sprintf(" The carousel was not on %s: it opened on %s. Next: xbx map %s --from %s", start, real, level, real)
 					} else {
-						msg += fmt.Sprintf(" Next: xbx status --screen to see where the console is, then xbx map %s --from LEVEL_HIGHLIGHTED_ON_THE_SELECT_SCREEN (xbx shot shows it); if the console restarted, xbx crash ls", level)
+						msg += fmt.Sprintf(" Next: xbx status --screen to see where the console is, then xbx map %s --from LEVEL_HIGHLIGHTED_ON_THE_SELECT_SCREEN (xbx shot shows it); if the console restarted, the owner relaunched it: xbx status shows the build", level)
 					}
 					return c.Fail(msg)
 				}
@@ -212,7 +212,7 @@ Example:
   xbx --ticket 632 menu
   xbx --ticket 632 menu --list
 
-Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: xbx crash ls).`,
+Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			list := fs.Bool("list", false, "list the routes")
 			look := fs.Bool("look", false, "a tiny picture after each step")

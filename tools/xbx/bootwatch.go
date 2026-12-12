@@ -23,7 +23,7 @@ type CrashedErr struct {
 const crashedMarker = "CRASHED + relaunched"
 
 func (e *CrashedErr) Error() string {
-	return fmt.Sprintf("CRASHED + relaunched: the console's boot id changed from %08x to %08x during %s. This is not a back-out to the menu: the game died and the crash catcher restarted it. See: xbx crash ls, then xbx crash pull --decode", e.Was, e.Now, e.During)
+	return fmt.Sprintf("CRASHED + relaunched: the console's boot id changed from %08x to %08x during %s. This is not a back-out to the menu: the game died and was relaunched. The owner relaunches; xbx status shows the build; there is no crash record (D-proc-224..227)", e.Was, e.Now, e.During)
 }
 
 // checkBoot compares a reply's boot id with the session's.
@@ -65,7 +65,7 @@ func (c *Ctx) noteBoot(s *Session) {
 	last := readBootLast()
 	writeBootLast(s.Hello.Boot)
 	if last != 0 && last != s.Hello.Boot {
-		c.BootNote = fmt.Sprintf("the console restarted since xbx last looked (boot id %08x -> %08x). If you did not launch or deploy, it CRASHED and was relaunched: xbx crash ls", last, s.Hello.Boot)
+		c.BootNote = fmt.Sprintf("the console restarted since xbx last looked (boot id %08x -> %08x). If you did not launch or deploy, it CRASHED and was relaunched. The owner relaunches; xbx status shows the build; there is no crash record (D-proc-224..227)", last, s.Hello.Boot)
 		if !c.JSON {
 			c.Errorf("xbx: note: %s\n", c.BootNote)
 		}

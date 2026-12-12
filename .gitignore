@@ -36,7 +36,7 @@ telemetry/
 docs/codemap/map.html
 docs/codemap/map-data.js
 docs/codemap/source-data.js
-# Stock EP (DOLBY) extraction: copyrighted game bytes, local only (tools/dsp/extract_ep.py)
+# Stock EP (DOLBY) extraction: copyrighted game bytes, local only (re ep, tools/re/ep.go)
 re/ep/local/
 
 # Local Go builds at the repo root (#663)

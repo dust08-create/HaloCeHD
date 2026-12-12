@@ -2,7 +2,7 @@
 
 Ticket #605 (S-RE1), parent #604, grandparent #593. Written 12-08 from a read of `base/defaultHaloCE.xbe`, section `DOLBY`
 (VA 0x3A5FA0, size 0x6D98), and of the DSOUND code that loads it. Prose and pseudo-code only: no bytes, no listing.
-The bytes are extracted to the gitignored `re/ep/local/` by `tools/dsp/extract_ep.py`; disassembly was done with
+The bytes are extracted to the gitignored `re/ep/local/` by `re ep` (tools/re/ep.go); disassembly was done with
 `dsp56300-disasm` 1.0.0 (MIT) installed under `toolchain/bin`.
 
 Evidence level: the stereo path, the loader, the frame loop and the CPU-side init are read end to end. The AC-3 overlays
