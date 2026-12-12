@@ -1,0 +1,136 @@
+/* rl.c - the recovery module's H0 probe harness (#764, child of #763; dev flavour only, release and playtest 0 bytes, D-arch-245). #included by occ.c after dv_mem.c.
+ *
+ * 1. QUICK RELAUNCH into a named xbe, poke-driven (`xbx relaunch [xbe]`). The request is two cells, not a new xl op: no protocol change, the PC writes them with the ordinary poke
+ *    (symbols resolve in the console's own build), the answer is the next hello with a new boot id. rl_name = the xbe file name (empty = our own), rl_mask / rl_drill = what the next boot
+ *    gets, rl_req written LAST: 1 = relaunch, 2 = snapshot now. The game thread (telem_net_tick, once per Present, PASSIVE_LEVEL, interrupts on) calls rl_service; it builds the
+ *    LaunchDataPage (the proven shape, #668: u32 0xFFFFFFFF, path "dir;name" at +8, persisted contiguous page, allocated NOW from dv_*, never at boot: #668's 56-60 MB boot arena hung a
+ *    quick reboot) then restores HalReturnToFirmware's own six bytes (saved by rl_boot, before install_cold_boot_handler overwrites them: rl_boot runs inside telem_boot) and calls the stock routine 2. All C, no asm (D-arch-129).
+ *    It never jumps to the kernel restart (0x8001DF90 locked the console, #668 drill 3b). Refused (rl_st): the trap bytes are not saved, the profiler's IDT hook or the slow-disk hook is in.
+ * 2. SNAPSHOT page rl_snap: kernel_init (rl_boot) fills it from a register list by group mask (APU, NIC, OHCI x2, AC97, NV2A). Plain loads of registers without read side effects.
+ *    No PCI config access at all (never 00:00.1 / .2). NV2A is read only when the mask asks for it: a relaunch carries rl_mask, a cold boot uses RL_DEF (no GPU), and rl_req=2 takes
+ *    a snapshot later with the GPU known alive. Memory: static in the dev image (counted in dv_img, 4 KB LaunchDataPage per relaunch from dv_contig_alloc).
+ * 3. DRILL selector: rl_drill is written into the LaunchData area at +0x400 with a magic, rl_boot reads it back as rl_drill_in (plumbing only: no drill exists yet) and clears the cell.
+ * LaunchData area (+0x400): magic 'H7RL', drill, mask, relaunch count. A page without the magic (dashboard, other loader) gives defaults.
+ * Cost: none until a request; boot: about 60 volatile loads. SIMD: n/a (boot-time register reads, a relaunch). */
+#if defined(TELEM)
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+#pragma GCC optimize("Os,no-tree-vectorize")
+#define RL_MAGIC 0x4C523748u                    /* 'H7RL' */
+#define RL_G_APU  1u
+#define RL_G_NIC  2u
+#define RL_G_OHCI 4u
+#define RL_G_AC97 8u
+#define RL_G_NV2A 16u
+#define RL_DEF    0x0Fu                         /* every group except the GPU */
+#define RL_MAXE   60u
+u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
+char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name with '\\' is a full path) */
+u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
+u32 rl_st, rl_err, rl_tries;                    /* state (0 idle, 1 asked, 4 relaunching, 5 snapshot done, 2/3 refused: see rl_go), last error, requests seen */
+u32 rl_drill_in, rl_count_in, rl_mask_in, rl_boot_ldp;   /* what kernel_init read from the LaunchData area; the page pointer it found (0 = none) */
+u32 rl_snap[2u * RL_MAXE + 8u];                 /* [0] 'SNAP', [1] version, [2] mask, [3] entries, [4] TSC cycles taken, [5] 0 = kernel_init / 1 = poke, [8..] addr, value pairs */
+
+struct rl_reg { u32 grp, addr; };
+static const struct rl_reg rl_regs[] = {
+    { RL_G_APU, 0xFE801000u }, { RL_G_APU, 0xFE801004u }, { RL_G_APU, 0xFE801100u }, { RL_G_APU, 0xFE802000u }, { RL_G_APU, 0xFE820010u },
+    { RL_G_NIC, 0xFEF00000u }, { RL_G_NIC, 0xFEF00004u }, { RL_G_NIC, 0xFEF00084u }, { RL_G_NIC, 0xFEF00088u }, { RL_G_NIC, 0xFEF00094u }, { RL_G_NIC, 0xFEF00098u },
+    { RL_G_NIC, 0xFEF00100u }, { RL_G_NIC, 0xFEF00104u }, { RL_G_NIC, 0xFEF00108u },
+    { RL_G_OHCI, 0xFED00000u }, { RL_G_OHCI, 0xFED00004u }, { RL_G_OHCI, 0xFED00008u }, { RL_G_OHCI, 0xFED0000Cu }, { RL_G_OHCI, 0xFED00010u }, { RL_G_OHCI, 0xFED00018u }, { RL_G_OHCI, 0xFED00034u },
+    { RL_G_OHCI, 0xFED08000u }, { RL_G_OHCI, 0xFED08004u }, { RL_G_OHCI, 0xFED08008u }, { RL_G_OHCI, 0xFED0800Cu }, { RL_G_OHCI, 0xFED08010u }, { RL_G_OHCI, 0xFED08018u }, { RL_G_OHCI, 0xFED08034u },
+    { RL_G_AC97, 0xFEC00100u }, { RL_G_AC97, 0xFEC00104u }, { RL_G_AC97, 0xFEC00108u }, { RL_G_AC97, 0xFEC0010Cu },
+    { RL_G_AC97, 0xFEC00110u }, { RL_G_AC97, 0xFEC00114u }, { RL_G_AC97, 0xFEC00118u }, { RL_G_AC97, 0xFEC0011Cu }, { RL_G_AC97, 0xFEC0012Cu }, { RL_G_AC97, 0xFEC00130u },
+    { RL_G_NV2A, 0xFD000000u }, { RL_G_NV2A, 0xFD000100u }, { RL_G_NV2A, 0xFD000140u }, { RL_G_NV2A, 0xFD000200u }, { RL_G_NV2A, 0xFD002100u },
+    { RL_G_NV2A, 0xFD400100u }, { RL_G_NV2A, 0xFD600100u }, { RL_G_NV2A, 0xFD009400u },
+};
+static void rl_snap_take(u32 mask, u32 how)
+{
+    u32 i, n = 0, t0 = rdtsc32();
+    for (i = 0; i < sizeof rl_regs / sizeof rl_regs[0] && n < RL_MAXE; i++) {
+        if (!(rl_regs[i].grp & mask)) continue;
+        rl_snap[8u + 2u * n] = rl_regs[i].addr;
+        rl_snap[9u + 2u * n] = *(volatile const u32 *)rl_regs[i].addr;
+        n++;
+    }
+    rl_snap[1] = 1; rl_snap[2] = mask; rl_snap[3] = n; rl_snap[4] = rdtsc32() - t0; rl_snap[5] = how; rl_snap[0] = 0x50414E53u;   /* 'SNAP', the seal last */
+}
+static u8 *rl_ldp_now(void)                     /* the kernel's LaunchDataPage pointer if it looks like a contiguous kernel page, else 0 */
+{
+    u8 *p = *(u8 **)kx_export(164);
+    return ((u32)p >= 0x80000000u && (u32)p < 0x88000000u && !((u32)p & 0xFFFu)) ? p : 0;
+}
+/* kernel_init, from pf_pmc_boot (the dev-only call of telem_boot, before install_cold_boot_handler): save HalReturnToFirmware's stock bytes, read the LaunchData area, run the drill selector, take the boot snapshot */
+void rl_boot(void)
+{
+    u8 *pg = rl_ldp_now(), *h = (u8 *)kx_export(49);
+    u32 mask = RL_DEF, i;
+    if (!(h[0] == 0x68 && h[5] == 0xC3)) for (i = 0; i < 6u; i++) rl_hrtf[i] = h[i];   /* (not the trap itself) */
+    rl_boot_ldp = (u32)pg;
+    if (pg && *(u32 *)(pg + 0x400) == RL_MAGIC) {
+        rl_drill_in = *(u32 *)(pg + 0x404); mask = *(u32 *)(pg + 0x408) & 0x1Fu; rl_count_in = *(u32 *)(pg + 0x40C);
+    }
+    rl_mask_in = mask;
+    rl_snap_take(mask, 0);
+    switch (rl_drill_in) {                      /* numbered drills: none yet (#763 slices add theirs here) */
+    default: break;
+    }
+}
+static u32 rl_prepare(void);
+static void __attribute__((noreturn)) rl_kexec(void);
+/* telem_net_tick, game thread, only when rl_req is set: a snapshot, or the relaunch (never returns) */
+void rl_service(void)
+{
+    if (rl_prepare()) rl_kexec();
+}
+static void __attribute__((noreturn)) rl_kexec(void)
+{
+    u8 *h = (u8 *)kx_export(49); u32 cr0, i;
+    __asm__ volatile("cli; movl %%cr0, %0" : "=r"(cr0) :: "memory");
+    __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & 0xFFFEFFFFu) : "memory");           /* WP off: the kernel's code pages are read-only */
+    for (i = 0; i < 6u; i++) h[i] = rl_hrtf[i];                                        /* the stock bytes back (else the trap turns routine 2 into a cold boot) */
+    __asm__ volatile("movl %0, %%cr0; wbinvd; sti" :: "r"(cr0) : "memory");
+    ((void (WS_STDCALL *)(u32))h)(2u);                                                 /* HalReturnToFirmware(ReturnFirmwareQuickReboot) */
+    for (;;) __asm__ volatile("" ::: "memory");                                         /* not reached */
+}
+static u32 rl_prepare(void)
+{
+    u32 req = rl_req, i, k = 8, cut = 0, nl = 0;
+    u8 *pg;
+    const struct { u16 len, max; const char *buf; } *img = kx_export(326);   /* XeImageFileName */
+    if (!req) return 0;
+    rl_req = 0; rl_tries++;
+    if (req == 2u) { rl_snap_take(rl_mask & 0x1Fu, 1); rl_st = 5; return 0; }
+    rl_st = 1;
+    if (req != 1u) { rl_st = 2; rl_err = 1; return 0; }
+    if (!rl_hrtf[0] || (rl_hrtf[0] == 0x68 && rl_hrtf[5] == 0xC3)) { rl_st = 2; rl_err = 2; return 0; }   /* the trap bytes were not saved (or are the trap itself) */
+    if (prof_installed) { rl_st = 2; rl_err = 3; return 0; }                                               /* the profiler's clock-ISR hook would survive in the IDT: prof_req=2 first */
+    if (dk_mode) { rl_st = 2; rl_err = 4; return 0; }                                                       /* the slow-disk hook would survive in the driver object: ds_req off first */
+    if (!img || !img->buf || !img->len) { rl_st = 2; rl_err = 5; return 0; }
+    rl_name[sizeof rl_name - 1u] = 0;
+    pg = (u8 *)dv_contig_alloc(0x1000u, 0, 0x03FFFFFFu, 0x1000u, 4u);                                              /* dev memory; PAGE_READWRITE */
+    if (!pg) { rl_st = 2; rl_err = 6; return 0; }
+    ((void (WS_STDCALL *)(void *, u32, u32))kx_export(178))(pg, 0x1000u, 1u);                               /* MmPersistContiguousMemory: the page survives the quick reboot */
+    for (i = 0; i < 0x1000u; i++) pg[i] = 0;
+    *(u32 *)pg = 0xFFFFFFFFu;
+    for (i = 0; i < img->len; i++) if (img->buf[i] == '\\') cut = i;
+    while (rl_name[nl]) nl++;
+    for (i = 0; i < nl; i++) if (rl_name[i] == '\\') break;
+    if (nl && i < nl) {                                                                                      /* a full path: dir up to the last '\\' */
+        for (cut = 0, i = 0; i < nl; i++) if (rl_name[i] == '\\') cut = i;
+        for (i = 0; i < cut && k < 508u; i++) pg[k++] = (u8)rl_name[i];
+        pg[k++] = ';';
+        for (i = cut + 1u; i < nl && k < 526u; i++) pg[k++] = (u8)rl_name[i];
+    } else {
+        for (i = 0; i < cut && k < 508u; i++) pg[k++] = (u8)img->buf[i];
+        pg[k++] = ';';
+        if (nl) for (i = 0; i < nl && k < 526u; i++) pg[k++] = (u8)rl_name[i];
+        else for (i = cut + 1u; i < img->len && k < 526u; i++) pg[k++] = (u8)img->buf[i];
+    }
+    *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
+    rl_drill = 0;
+    *(u8 **)kx_export(164) = pg;
+    rl_st = 4;
+    return 1;
+}
+#pragma GCC pop_options
+#endif

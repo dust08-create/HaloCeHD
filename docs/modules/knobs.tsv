@@ -122,3 +122,6 @@ ov_rel	fixed	-	S5c (#351): a poke of 1 on a dev image builds the stats page as t
 ov_hint	fixed	-	#465 (D-arch-150): ticks left of the BACK+DOWN stats hint line (4 at a level change, one per 1 s page build); text only, no frame-cost effect
 set_dyn	fixed	-	the map type's DYNAMIC RES choice (ui_map_pick, #513): an owner setting copied per map change, not a governor lever
 rate_ip_en	fixed	-	#330 rating build only (H720_RATE, owner-test playtest): the IP rating switch, 1 = interpolation on; the asm tick and render wrappers read it instead of g_ip_en (variants.tsv IP_EN_SRC); not in release
+rl_req	fixed	-	dev poke (#764): 1 = quick relaunch, 2 = register snapshot now; written last by xbx relaunch
+rl_mask	fixed	-	dev poke (#764): register groups of the next boot's snapshot (APU 1, NIC 2, OHCI 4, AC97 8, NV2A 16)
+rl_drill	fixed	-	dev poke (#764): the drill selector the next boot's kernel_init reads (plumbing, no drill yet)

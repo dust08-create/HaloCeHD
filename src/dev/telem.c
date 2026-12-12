@@ -700,6 +700,8 @@ void burst_frame(void);                   /* burst.c : frame burst, after every 
 void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
 void dv_avail_sample(void);
+extern u32 rl_req;                                /* src/dev/rl.c (#764) */
+void rl_service(void);
 void telem_net_tick(void)
 { DEV_SCOPE();
     telem_presents++;
@@ -710,6 +712,7 @@ void telem_net_tick(void)
     gown_frame();                                 /* CHECK mode frame scan / counters */
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
+    if (rl_req) rl_service();                     /* #764: quick relaunch / register snapshot request (rl.c; a relaunch does not return) */
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
     s291_frame();                                 /* #291: arm / disarm the 0x7E530 timing patches, close the frame's row */

@@ -19,7 +19,7 @@ var surfaceGroups = []helpGroup{
 	{"seat (one agent drives the console at a time)", []string{"seat take", "seat status", "seat release"}},
 	{"link and status", []string{"link hello", "link probe", "status", "wait", "log"}},
 	{"memory and toggles", []string{"peek", "poke", "sym", "prof", "codemap", "ram", "toggle"}},
-	{"files and deploy", []string{"ls", "get", "put", "rm", "df", "hash", "deploy", "launch", "reboot", "good show", "good set"}},
+	{"files and deploy", []string{"ls", "get", "put", "rm", "df", "hash", "deploy", "launch", "relaunch", "reboot", "good show", "good set"}},
 	{"input and pictures", []string{"press", "pad", "shot", "step", "queue"}},
 	{"scenes and maps", []string{"scene ls", "scene load", "scene save", "map", "menu"}},
 	{"scripts and bundles", []string{"run", "replay", "bundle ls", "bundle pull", "bundle replay"}},

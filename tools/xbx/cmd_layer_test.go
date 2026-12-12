@@ -463,3 +463,46 @@ func TestCmdRmFolderWithoutRHintsAtR(t *testing.T) {
 		t.Fatalf("rm -r: %d %q", code, out)
 	}
 }
+
+// #764 relaunch: the request cells are poked (name, mask, drill, then rl_req last) and the command
+// waits for a new boot id; a refusal (rl_st=2) ends the wait early with the console's reason.
+func TestCmdRelaunch(t *testing.T) {
+	e := newCmdEnv(t)
+	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
+	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
+	e.rebooting("tfake", nil)
+	var order []uint32
+	e.f.onPoke = func(a uint32, d []byte) {
+		order = append(order, a)
+		if a == cell(3) && d[0] == 1 {
+			go e.f.onBoot(e.f, "")
+		}
+	}
+	code, out, errs := e.run("relaunch", "t764dev2.xbe", "--drill", "7", "--snap-gpu")
+	if code != 0 || !strings.Contains(out, "relaunched") {
+		t.Fatalf("relaunch: %d %q %q", code, out, errs)
+	}
+	if len(order) != 4 || order[3] != cell(3) {
+		t.Fatalf("rl_req must be poked last: %x", order)
+	}
+	e.f.mu.Lock()
+	name := string(bytes.TrimRight(e.f.mem[cell(0)-fakeBase:cell(0)-fakeBase+48], "\x00"))
+	mask, drill := e.f.mem[cell(1)-fakeBase], e.f.mem[cell(2)-fakeBase]
+	e.f.mu.Unlock()
+	if name != "t764dev2.xbe" || mask != 0x1F || drill != 7 {
+		t.Fatalf("cells: %q mask %#x drill %d", name, mask, drill)
+	}
+	if code, _, errs := e.run("relaunch", strings.Repeat("x", 60)); code == 0 || !strings.Contains(errs, "rl_name holds") {
+		t.Fatalf("a long name must be refused: %d %q", code, errs)
+	}
+	// refused by the console: rl_st=2, rl_err=3, no new boot
+	e.f.onPoke = func(a uint32, d []byte) {
+		if a == cell(3) {
+			e.f.mem[cell(4)-fakeBase] = 2 // (the fake holds its lock in onPoke)
+			e.f.mem[cell(4)-fakeBase+4] = 3
+		}
+	}
+	if code, _, errs := e.run("relaunch"); code == 0 || !strings.Contains(errs, "rl_err=3") {
+		t.Fatalf("refusal: %d %q", code, errs)
+	}
+}
