@@ -4,6 +4,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"os"
+	"path"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -81,7 +84,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 		}
 		time.Sleep(pause)
 	}
-	return nil, fmt.Errorf("the console did not say hello within %v after the request: it is locked and needs the owner's reset or relaunch: %w", limit, errTimeout)
+	return nil, fmt.Errorf("the console did not say hello within %v after the request: %s: %w", limit, noHelloHint, errTimeout)
 }
 
 // Relaunch asks the console for a quick relaunch (H0, #764): it pokes the request cells of src/dev/rl.c
@@ -95,6 +98,9 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 		return nil, fmt.Errorf("xbe name %q is %d bytes: the console's rl_name holds %d", xbe, len(xbe), relaunchNameMax-1)
 	}
 	if err := s.requireSlotFree(); err != nil {
+		return nil, err
+	}
+	if err := s.checkRelaunchTarget(xbe); err != nil {
 		return nil, err
 	}
 	t, err := s.Symbols()
@@ -205,6 +211,16 @@ func relaunchErrText(e uint32) string {
 		return "no image name"
 	case 6:
 		return "no LaunchDataPage memory (dev region cap?)"
+	case 7:
+		return "no STICKY carrier"
+	case 8:
+		return "the D: link cannot be read (no game root)"
+	case 9:
+		return "no name and the running image is not under the game root"
+	case 10:
+		return "empty or bad name"
+	case 11:
+		return "path too long for the launch page"
 	}
 	return "unknown"
 }
@@ -253,6 +269,43 @@ func (s *Session) requireSlotFree() error {
 		if errors.Is(err, errBusySlot) {
 			return fmt.Errorf("an xw job (put, get, ...) holds the console's job slot; a reboot or launch would cut it off: wait for it (it ends after 60 s without progress) or finish it with the same command and --resume")
 		}
+	}
+	return nil
+}
+
+const noHelloHint = "the console may be locked (the owner resets it) or sitting at the dashboard (the xbe did not load: the owner launches it)"
+
+// relaunchLocalDirs are the folders searched for a local build of the same file name (builds/ of the repo).
+var relaunchLocalDirs = []string{"builds"}
+
+// checkRelaunchTarget refuses a relaunch before anything is poked when the xbe is not on the console (a missing file lands the console
+// on the dashboard), or when its size or crc32 differs from a local build of the same name (a stale upload). A name starting with a
+// backslash is an absolute device path: not checkable here. A name is relative to the game root, the console's D: (#767).
+func (s *Session) checkRelaunchTarget(xbe string) error {
+	if xbe == "" || strings.HasPrefix(xbe, "\\") {
+		return nil
+	}
+	remote := normRemote(xbe)
+	crc, size, ok, err := s.HashIf(remote, s.Soon())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%s is not on the console (relative to the game root, D:\\): xbx put it first; nothing was sent", remote)
+	}
+	for _, dir := range relaunchLocalDirs {
+		local := filepath.Join(dir, path.Base(remote))
+		if _, serr := os.Stat(local); serr != nil {
+			continue
+		}
+		lsize, lcrc, cerr := crcFile(local)
+		if cerr != nil {
+			return cerr
+		}
+		if int64(size) != lsize || crc != lcrc {
+			return fmt.Errorf("%s on the console (size %d, crc32 %08x) differs from the local build %s (size %d, crc32 %08x): xbx put it again; nothing was sent", remote, size, crc, local, lsize, lcrc)
+		}
+		break
 	}
 	return nil
 }

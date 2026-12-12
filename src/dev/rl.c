@@ -1,8 +1,8 @@
 /* rl.c - the recovery module's H0 probe harness (#764, child of #763; dev flavour only, release and playtest 0 bytes, D-arch-245). #included by occ.c after dv_mem.c.
  *
  * 1. QUICK RELAUNCH into a named xbe, poke-driven (`xbx relaunch [xbe]`). The request is two cells, not a new xl op: no protocol change, the PC writes them with the ordinary poke
- *    (symbols resolve in the console's own build), the answer is the next hello with a new boot id. rl_name = the xbe path relative to our folder (empty = our own), rl_mask / rl_drill are meant for the next boot (see the carry note below), rl_req written LAST: 1 = relaunch, 2 = snapshot now. The game thread (telem_net_tick, once per Present, PASSIVE_LEVEL, interrupts on) calls rl_service; it builds the
- *    LaunchDataPage (the proven shape, #668: u32 0xFFFFFFFF, path "dir;name" at +8, persisted contiguous page, allocated NOW from dv_*, never at boot: #668's 56-60 MB boot arena hung a
+ *    (symbols resolve in the console's own build), the answer is the next hello with a new boot id. rl_name = the xbe path relative to the GAME ROOT, the target of the D: link (empty = our own image; #767), rl_mask / rl_drill are meant for the next boot (see the carry note below), rl_req written LAST: 1 = relaunch, 2 = snapshot now. The game thread (telem_net_tick, once per Present, PASSIVE_LEVEL, interrupts on) calls rl_service; it builds the
+ *    LaunchDataPage (the proven shape, #668: u32 0xFFFFFFFF, path "root;rest" at +8 (root = the D: link target, rest = the D:\ path under it), persisted contiguous page, allocated NOW from dv_*, never at boot: #668's 56-60 MB boot arena hung a
  *    quick reboot) then restores HalReturnToFirmware's own six bytes (saved by rl_boot, before install_cold_boot_handler overwrites them: rl_boot runs inside telem_boot) and calls the stock routine 2. All C, no asm (D-arch-129).
  *    It never jumps to the kernel restart (0x8001DF90 locked the console, #668 drill 3b). Refused (rl_st): the trap bytes are not saved, the profiler's IDT hook or the slow-disk hook is in.
  * 2. SNAPSHOT page rl_snap, filled from a register list by group mask (APU, NIC, OHCI x2, AC97, NV2A). Plain loads of registers without read side effects. Only rl_req=2 (snapshot now, from the
@@ -27,7 +27,7 @@
 #define RL_ALL4   0x0Fu                         /* every group except the GPU */
 #define RL_MAXE   60u
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
-char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the image's folder, may hold a subfolder; a name starting with '\\' is an absolute device path) */
+char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
 u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
 u32 rl_st, rl_err, rl_tries;                    /* state (0 idle, 1 asked, 4 relaunching, 5 snapshot done, 2/3 refused: see rl_go), last error, requests seen */
@@ -144,9 +144,62 @@ static void __attribute__((noreturn)) rl_kexec(void)
     ((void (WS_STDCALL *)(u32))h)(2u);                                                 /* HalReturnToFirmware(ReturnFirmwareQuickReboot) */
     for (;;) __asm__ volatile("" ::: "memory");                                         /* not reached */
 }
+/* The launch path is "root;rest" (XLaunchNewImageA, q_launch_data_page_init): root = the target of the \??\D: link (the game folder), rest = the D:\ path under it, subfolders included. The kernel makes the
+ * root the next boot's D:. The old split at the LAST backslash made h720dev\xbx the next boot's D: (#768 hardware: levels failed with the dirty disc screen), so a relative name is always relative to the
+ * game root, never to the running image's folder. Errors (rl_err): 8 D: link unreadable, 9 no name and the running image is not under the root, 10 empty or bad name, 11 path too long. */
+static char rl_root[272];
+static u32 rl_read_root(void)                   /* length of the D: link target without a trailing backslash, 0 if it cannot be read */
+{
+    struct { u16 len, max; char *buf; } ln, tg;
+    struct { void *root; void *name; u32 attr; } oa;
+    static char nm[] = "\\??\\D:";
+    void *h = 0; s32 r; u32 n;
+    ln.len = 6; ln.max = 7; ln.buf = nm; oa.root = 0; oa.name = &ln; oa.attr = 0x40u;
+    if (((s32 (WS_STDCALL *)(void **, void *))kx_export(203))(&h, &oa) < 0 || !h) return 0;              /* NtOpenSymbolicLinkObject */
+    tg.len = 0; tg.max = (u16)(sizeof rl_root - 1u); tg.buf = rl_root;
+    r = ((s32 (WS_STDCALL *)(void *, void *, u32 *))kx_export(215))(h, &tg, 0);                          /* NtQuerySymbolicLinkObject */
+    ((s32 (WS_STDCALL *)(void *))kx_export(187))(h);                                                    /* NtClose */
+    if (r < 0) return 0;
+    n = tg.len;
+    while (n && rl_root[n - 1u] == '\\') n--;
+    rl_root[n] = 0;
+    return n;
+}
+static u32 rl_fold(u32 c) { return (c >= 'A' && c <= 'Z') ? c + 32u : c; }
+static u32 rl_under(const char *s, u32 n, const char *root, u32 rn)    /* s = root + '\\' + something (device paths, case-insensitive) */
+{
+    u32 i;
+    if (n <= rn + 1u || s[rn] != '\\') return 0;
+    for (i = 0; i < rn; i++) if (rl_fold((u8)s[i]) != rl_fold((u8)root[i])) return 0;
+    return 1;
+}
+/* pure: "root;rest" into out (cap bytes with the NUL); returns its length, or 0 with *err. Nothing is touched. A name outside the root keeps the old split at the last backslash. */
+static u32 rl_mkpath(char *out, u32 cap, const char *root, u32 rn, const char *img, u32 in, const char *nm, u32 nn, u32 *err)
+{
+    const char *rest; u32 rl, i, k = 0;
+    if (!rn) { *err = 8; return 0; }
+    if (!nn) {
+        if (!rl_under(img, in, root, rn)) { *err = 9; return 0; }
+        rest = img + rn + 1u; rl = in - rn - 1u;
+    } else if (nm[0] == '\\') {
+        if (rl_under(nm, nn, root, rn)) { rest = nm + rn + 1u; rl = nn - rn - 1u; }
+        else {
+            for (i = 0, rn = 0; i < nn; i++) if (nm[i] == '\\') rn = i;
+            if (!rn || rn + 1u >= nn) { *err = 10; return 0; }
+            root = nm; rest = nm + rn + 1u; rl = nn - rn - 1u;
+        }
+    } else { rest = nm; rl = nn; }
+    if (!rl) { *err = 10; return 0; }
+    if (rn + 1u + rl + 1u > cap) { *err = 11; return 0; }
+    for (i = 0; i < rn; i++) out[k++] = root[i];
+    out[k++] = ';';
+    for (i = 0; i < rl; i++) out[k++] = rest[i];
+    out[k] = 0;
+    return k;
+}
 static u32 rl_prepare(void)
 {
-    u32 req = rl_req, i, k = 8, cut = 0, nl = 0, n = 0;
+    u32 req = rl_req, i, k = 8, nl = 0, n = 0;
     u8 *pg;
     const struct { u16 len, max; const char *buf; } *img = kx_export(326);   /* XeImageFileName */
     if (!req) return 0;
@@ -165,25 +218,16 @@ static u32 rl_prepare(void)
     if (dk_mode) { rl_st = 2; rl_err = 4; return 0; }                                                       /* the slow-disk hook would survive in the driver object: ds_req off first */
     if (!img || !img->buf || !img->len) { rl_st = 2; rl_err = 5; return 0; }
     rl_name[sizeof rl_name - 1u] = 0;
+    while (rl_name[nl]) nl++;
+    { u32 rn = rl_read_root(), e = 8u;                                                                       /* every check before anything is allocated or the launch page pointer is touched */
+      n = rl_mkpath(rl_full, 0x207u, rl_root, rn, img->buf, img->len, rl_name, nl, &e);
+      if (!n) { rl_st = 2; rl_err = e; return 0; } }
     pg = (u8 *)dv_contig_alloc(0x1000u, 0, 0x03FFFFFFu, 0x1000u, 4u);                                              /* dev memory; PAGE_READWRITE */
     if (!pg) { rl_st = 2; rl_err = 6; return 0; }
     ((void (WS_STDCALL *)(void *, u32, u32))kx_export(178))(pg, 0x1000u, 1u);                               /* MmPersistContiguousMemory: the page survives the quick reboot */
     for (i = 0; i < 0x1000u; i++) pg[i] = 0;
     *(u32 *)pg = 0xFFFFFFFFu;
-    while (rl_name[nl]) nl++;
-    if (nl && rl_name[0] == '\\') {                                                                          /* an absolute device path */
-        for (i = 0; i < nl && n < sizeof rl_full - 1u; i++) rl_full[n++] = rl_name[i];
-    } else {                                                                                                 /* relative to the running image's folder ("" = the image itself) */
-        for (i = 0; i < img->len; i++) if (img->buf[i] == '\\') cut = i;
-        for (i = 0; i < cut && n < sizeof rl_full - 1u; i++) rl_full[n++] = img->buf[i];
-        rl_full[n++] = '\\';
-        if (nl) for (i = 0; i < nl && n < sizeof rl_full - 1u; i++) rl_full[n++] = rl_name[i];
-        else for (i = cut + 1u; i < img->len && n < sizeof rl_full - 1u; i++) rl_full[n++] = img->buf[i];
-    }
-    for (cut = 0, i = 0; i < n; i++) if (rl_full[i] == '\\') cut = i;
-    for (i = 0; i < cut && k < 508u; i++) pg[k++] = (u8)rl_full[i];                                         /* "dir;name" */
-    pg[k++] = ';';
-    for (i = cut + 1u; i < n && k < 526u; i++) pg[k++] = (u8)rl_full[i];
+    for (i = 0; i <= n; i++) pg[k + i] = (u8)rl_full[i];                                                    /* "root;rest" at +8, NUL included */
     *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
     rl_drill = 0;
     *(u8 **)kx_export(164) = pg;
