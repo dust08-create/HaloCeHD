@@ -602,7 +602,7 @@ func reldevBuild(ctx context.Context, e *Env) ([]reldevBuilt, error) {
 		go func() {
 			defer wg.Done()
 			tag := r.flavourTag("rd", f, false, false)
-			ba := &buildArgs{root: root, flavour: f.Name, tag: tag, out: filepath.ToSlash(filepath.Join(tmp, tag+".xbe")), dirty: a.dirty, force: true}
+			ba := &buildArgs{root: root, flavour: f.Name, tag: tag, out: filepath.ToSlash(filepath.Join(tmp, tag+".xbe")), dirty: a.dirty, force: true, noMap: true}
 			sp, err := resolve(ba, r, root, f.Name, tag)
 			if err == nil {
 				err = sp.buildOne(cctx, ba, io.Discard)

@@ -165,7 +165,7 @@ func (s *Session) Symbols() (*SymTab, error) {
 	}
 	t, err := loadSymTab(s.Hello.Tag)
 	if err != nil {
-		return nil, fmt.Errorf("no symbols for the console's build %q (%v): use raw addresses, or deploy a build whose builds/%s.nm is here", s.Hello.Tag, err, s.Hello.Tag)
+		return nil, fmt.Errorf("no symbols for the console's build %q (%v): use raw addresses, or deploy a build whose builds/%s.nm is here (or agent/ftp/default.json names it)", s.Hello.Tag, err, s.Hello.Tag)
 	}
 	return t, nil
 }

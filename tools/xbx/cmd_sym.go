@@ -14,7 +14,7 @@ func init() {
 		Summary: "resolve a symbol name to an address, or an address to the nearest symbol",
 		Usage:   "xbx sym [--tag TAG] [--exact] [--limit N] NAME|0xADDR...",
 		Help: `
-Looks symbols up in builds/<tag>.nm, builds/<tag>.map (the cave's NASM map) and the RE ledger
+Looks symbols up in builds/<tag>.nm, builds/<tag>.map (the cave's NASM map: the C functions and the asm labels), agent/ftp/default.* when that is the owner's FTP build of the tag, and the RE ledger
 re/names.tsv. Local only; sends nothing to the console.
 
 A NAME resolves to every symbol with exactly that name; if none, to every symbol whose name
