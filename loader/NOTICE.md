@@ -17,3 +17,7 @@ These files were written new for the Halo720 project on 2026-12-12 (ticket #776,
 ## Font
 
 `loader/probe0/font5x7.h` is a 5x7 block-letter set drawn for this project (written as rows of `#` and `.`), not taken from any other font table, and is GPL-2.0-only like the rest of `loader/`. (An earlier draft used letter shapes written from memory of the Adafruit glcdfont table; that table and its BSD notice were removed so nothing rests on memory.)
+
+## probe1 (#780)
+
+`loader/probe1/` and `loader/common/` (check, quiesce, text, the imports) are GPL-2.0-only like the rest of `loader/`. `loader/probe1/tramp.asm` is derived in part from OXOS's kernel-from-disk trampoline (as probe 0's: own GDT, paging off, copies, the 2BL's page directory at 0xF000, CR4/CR3/CR0 as the 2BL sets them, the call with `'OXOS'`, keys and record), and the device quiesce, moved to `loader/common/quiesce.h` and `quiesce_stages.inc`, is probe 0's, derived as described above. Changes from the OXOS originals: the loader reads its kernel from a file with the running kernel's calls and checks size, header and SHA-256 first; the copy list is data, with a checksum and a page-2 zero check before the call; signs (LED, screen colour) before the call and on failure. `loader/common/check.c` (SHA-256 from FIPS 180-4) is new work. The kernel file and the key block file are not in this repository and are not part of this licence notice.
