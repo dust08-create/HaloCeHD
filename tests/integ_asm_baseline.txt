@@ -669,7 +669,6 @@ label ovl_gmark	1
 label pad_held_mask	1
 label part_res	1
 label part_wrap	1
-label patch_mem_limit_signature	1
 label pbc_alloc_failed	1
 label pbc_call	1
 label pbj_getfix	1
@@ -993,7 +992,7 @@ label zoom_mask_bind3	1
 label zoom_mask_bind4	1
 label zoom_vsc_hook	1
 lines src/asm/00_header.asm	161
-lines src/asm/10_core_hooks.asm	864
+lines src/asm/10_core_hooks.asm	838
 lines src/asm/11_patch_table.asm	335
 lines src/asm/20_menu.asm	58
 lines src/asm/30_res_modes.asm	704

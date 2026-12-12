@@ -27,6 +27,7 @@ g_ip_en	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule
 g_lgt_live	fixed	-	governor measurement / on-off A/B, no cost trade
 g_loading_override	fixed	-	correctness state: the loading screen shows in plain 720P, no frame-cost lever
 g_occ_on	fixed	-	culler enable derived from the owner setting set_occ
+g_oxos	fixed	-	correctness state: the running kernel is OXOS (export 445), set once at boot, no frame-cost effect (#770)
 g_pf_dist	fixed	-	HW A/B showed no difference; kept stock
 g_res_pending	fixed	-	correctness state: a mode request applied after the next Present, no frame-cost lever
 g_slow_pm	fixed	-	debug / telemetry / test poke (dev flavours)

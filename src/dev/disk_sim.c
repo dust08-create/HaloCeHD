@@ -275,10 +275,18 @@ static void dk_wr2(u32 *d, u32 a, u32 b)
 #define DK_KLO 0x80010000u
 #define DK_KHI 0x80100000u
 #define DK_HDD_RW 0x8002A516u                  /* the HDD READ / WRITE handler of this kernel (read back and disassembled on the console 12-02) */
+/* #770: this file reads the stock driver object (dwords 5 / 6) and, for a stale hook, writes the handler at the fixed DK_HDD_RW. Only the kernel
+ * those were read on may run it: not OXOS (export 445), and the handler's prologue must be the one read back on the console. Anything else refuses. */
+static u32 dk_kernel_known(void)
+{
+    const u8 *h = (const u8 *)DK_HDD_RW;
+    return !g_oxos && tl_readable(DK_HDD_RW, 8) && h[0] == 0x55 && h[1] == 0x8B && h[2] == 0xEC && h[3] == 0x51 && h[4] == 0x51 && h[5] == 0x80 && h[6] == 0x3D;
+}
 static u32 dk_resolve(void)
 {
     struct tl_astr a; void *o = 0, *ty = kx_export(70); u32 *d, k; s32 st;
     const char *nm = ds_nm[0];
+    if (!dk_kernel_known()) { dk_c.err = 0xB0000u; return 0; }
     for (k = 0; nm[k]; k++) {}
     a.len = (u16)k; a.max = (u16)(k + 1); a.buf = (char *)nm;
     st = ((ds_ref_t)kx_export(247))(&a, 0, ty, 0, &o);

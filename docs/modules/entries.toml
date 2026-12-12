@@ -11,7 +11,8 @@ culler = ["occ_sky_tiles", "occ_clear_tiles", "occ_sky_get", "occ_on_tick",
 ]
 geaa = []
 gpu = ["sync_screen_alias", "loading_tick", "loading_present", "gpu_vs_keep", "gpu_vs_fix"]
-memory = ["dv_pool_alloc", "dv_contig_alloc", "dv_contig_free",
+memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770: kernel detect + the 64 MB limit patch, was patch_mem_limit_signature)
+  "dv_pool_alloc","dv_contig_alloc", "dv_contig_free",
   "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
 ]
 governor = ["rate_apply", "rate_key", "rate_label", "rate_move"]
@@ -31,7 +32,7 @@ filesystem = ["fz_mok", "fz_mbegin", "fz_note", "fx_avail", "fx_open", "fx_close
 fx = []
 hal = ["proj_view"]
 stock = []
-build = ["kx_export", "sse_sqrt", "sse_rsqrt", "occ_node_r", "dev_lock", "dev_unlock"]
+build = ["kx_export", "kx_has","sse_sqrt", "sse_rsqrt", "occ_node_r", "dev_lock", "dev_unlock"]
 ui = ["ui_boot", "ui_inject", "ui_opts_save", "ui_gdi2", "ui_map_pick"]
 tooling = []
 gate = []

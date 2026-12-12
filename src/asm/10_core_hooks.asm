@@ -39,16 +39,19 @@ kernel_init:
     ; Install memory handler patch
     call    install_mem_handler_patch
 
-    ; Patch memory limit signature
-    call    patch_mem_limit_signature
+    ; Which kernel (OXOS: g_oxos) and the memory limit patch (stock / Cerbios only): src/kern.c, #770
+    call    OCC_kern_boot
 
     ; Stock texture_cache_init owns the 22 MB texture cache.
 
     ; reserve the D3D frame buffer pool (see PART 3)
     call    fb_pool_init
 
-    ; Install cold boot handler
+    ; Install cold boot handler (not on OXOS, #770: its HalReturnToFirmware(2) is a quick reboot that keeps memory and the launch page)
+    cmp     dword [OCC_g_oxos], 0
+    jne     .no_cold_trap
     call    install_cold_boot_handler
+.no_cold_trap:
 
     ; Install Widget scaling hook
     call    install_widget_hook
@@ -193,38 +196,7 @@ mem_handler_replacement:
     mov     eax, 0x03FFB000
     jmp     PATCH_MEM_HANDLER + 5
 
-; Find the 64MB limit constant (MEM_LIMIT_SIGNATURE) in the first 0x80
-; bytes of MmAllocateContiguousMemory and widen it (MEM_LIMIT_PATCHED) so
-; contiguous allocations may come from the upper 64MB on 128MB consoles.
-patch_mem_limit_signature:
-    push    eax
-    push    esi
-    push    edi
-    mov     esi, [ptr_MmAllocateContiguous]
-    lea     edi, [esi + 0x80]
-.search:
-    cmp     dword [esi], MEM_LIMIT_SIGNATURE
-    je      .found
-    inc     esi
-    cmp     esi, edi
-    jl      .search
-    jmp     .done
-.found:
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-    mov     dword [esi], MEM_LIMIT_PATCHED
-    pop     eax
-    mov     cr0, eax
-    popfd
-.done:
-    pop     edi
-    pop     esi
-    pop     eax
-    ret
+; (patch_mem_limit_signature, the 64 MB limit widening, is OCC_kern_boot in src/kern.c since #770: it also detects OXOS and leaves its kernel alone)
 
 ; Overwrite the start of HalReturnToFirmware with "push
 ; cold_boot_handler; ret": any reboot/return to dashboard from the game

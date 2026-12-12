@@ -41,6 +41,8 @@ Per-frame GPU work: arena window ripple regeneration is required when aliases ov
 
 ## Rules
 
+- #770 (OXOS, `src/kern.c`, `g_oxos` = export 445): `kern_boot` (was asm `patch_mem_limit_signature`) widens the stock 64 MB constant on stock and Cerbios kernels and does nothing on OXOS (two constants there; the ceiling must change in OXOS, #771); `install_cold_boot_handler` is skipped on OXOS. On OXOS `fb_pool_init` asks for the pool at or above 64 MB only, then makes texture_cache_init's four allocations as a probe and frees them; a refusal stops with OXOS's bug-check screen: 0x72000001 pool (P1 size, P2 base, P3 physical), 0x72000002 game block (P1 which of 1..4, P2 size, P3 lowest, P4 highest). Dev-only code with fixed kernel addresses (`disk_sim.c`) refuses on OXOS or an unrecognised kernel (`dk_c.err` 0xB0000).
+
 - D-arch-9: memory is its own module between the allocator and the passes; passes request storage at pass begin with elastic parameters and get it for their proven lifetime. [no check yet]
 - D-arch-9 (addendum 3): every client has a PROVEN start (first write) and end (last read), by disassembly or console measurement; "held to the end of a phase" is not accepted. [no check yet]
 - D-arch-10: scope is every buffer the mod controls or adds; later it may take over stock allocations and make them elastic (for example page deduplication). [no check yet]

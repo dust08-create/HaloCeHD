@@ -54,7 +54,12 @@ static void *kx_export(u32 ord)             /* xboxkrnl export by ordinal (PE ex
     u32 *fn = (u32 *)(b + *(u32 *)(b + ed + 0x1C));
     return b + fn[ord - *(u32 *)(b + ed + 0x10)];
 }
-static u32 kx_has(u32 ord) { return (u32)kx_export(ord) != 0x80010000u; }   /* the export exists (an absent one has RVA 0) */
+static u32 kx_has(u32 ord)                  /* the export exists: inside the function table (NumberOfFunctions) and not RVA 0 (an absent one); #770: a stock table ends before 445 */
+{
+    u8 *b = (u8 *)0x80010000u; u32 nt = *(u32 *)(b + 0x3C), ed = *(u32 *)(b + nt + 0x78);
+    u32 i = ord - *(u32 *)(b + ed + 0x10);
+    return i < *(u32 *)(b + ed + 0x14) && *(u32 *)(b + *(u32 *)(b + ed + 0x1C) + 4u * i) != 0;
+}
 static u32 str_cat(char *d, u32 k, const char *s) { while (*s) d[k++] = *s++; d[k] = 0; return k; }
 #pragma GCC pop_options
 
