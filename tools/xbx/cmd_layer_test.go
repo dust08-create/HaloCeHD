@@ -488,6 +488,7 @@ func TestCmdRelaunch(t *testing.T) {
 	if len(order) != 0 {
 		t.Fatalf("a refused flag sends nothing: %x", order)
 	}
+	e.f.files["h720dev/xbx/t764dev2.xbe"] = []byte("xbe")
 	code, out, errs := e.run("relaunch", "h720dev/xbx/t764dev2.xbe")
 	if code != 0 || !strings.Contains(out, "relaunched") || !strings.Contains(out, "frames advancing") {
 		t.Fatalf("relaunch: %d %q %q", code, out, errs)
@@ -522,5 +523,51 @@ func TestCmdRelaunch(t *testing.T) {
 	}
 	if code, _, errs := e.run("relaunch"); code == 0 || !strings.Contains(errs, "rl_err=3") {
 		t.Fatalf("refusal: %d %q", code, errs)
+	}
+}
+
+// #767: a relaunch is refused before anything is poked when the xbe is not on the console, or when its size or crc32 differs from a
+// local build of the same name; a name starting with a backslash is not checked; the no-reply text names the dashboard.
+func TestCmdRelaunchChecksTarget(t *testing.T) {
+	e := newCmdEnv(t)
+	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
+	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
+	e.rebooting("tfake", nil)
+	var pokes int
+	e.f.onPoke = func(a uint32, d []byte) {
+		pokes++
+		if a == cell(3) && d[0] == 1 {
+			go e.f.onBoot(e.f, "")
+		}
+	}
+	dir := t.TempDir()
+	relaunchLocalDirs = []string{dir}
+	defer func() { relaunchLocalDirs = []string{"builds"} }()
+	if code, _, errs := e.run("relaunch", "h720dev/xbx/nothere.xbe"); code == 0 || !strings.Contains(errs, "not on the console") || pokes != 0 {
+		t.Fatalf("a missing file must be refused, nothing sent: %d %q pokes %d", code, errs, pokes)
+	}
+	e.f.files["h720dev/xbx/x.xbe"] = []byte("console copy")
+	if err := os.WriteFile(filepath.Join(dir, "x.xbe"), []byte("other local build"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := e.run("relaunch", "h720dev\\xbx\\x.xbe"); code == 0 || !strings.Contains(errs, "differs from the local build") || pokes != 0 {
+		t.Fatalf("a size or crc mismatch must be refused, nothing sent: %d %q pokes %d", code, errs, pokes)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "x.xbe"), []byte("console copy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := e.run("relaunch", "h720dev/xbx/x.xbe"); code != 0 || !strings.Contains(out, "relaunched") {
+		t.Fatalf("a matching file relaunches: %d %q %q", code, out, errs)
+	}
+	e.f.files["h720dev/xbx/y.xbe"] = []byte("no local build")
+	if code, _, errs := e.run("relaunch", "h720dev/xbx/y.xbe"); code != 0 {
+		t.Fatalf("no local build of the name: no comparison: %d %q", code, errs)
+	}
+	before := pokes
+	if code, _, errs := e.run("relaunch", "\\Device\\Harddisk0\\Partition1\\elsewhere\\z.xbe"); code != 0 || pokes == before {
+		t.Fatalf("an absolute device path is not checked on the PC: %d %q", code, errs)
+	}
+	if !strings.Contains(noHelloHint, "dashboard") || !strings.Contains(noHelloHint, "locked") {
+		t.Fatal("the no-hello text must say the console may be at the dashboard")
 	}
 }
