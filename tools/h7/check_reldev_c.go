@@ -355,11 +355,19 @@ func cStatementNames(raw []cTok, body bool, out map[string]bool) {
 
 // cDefsAt is the file-scope definitions of one C text: name to the 0-based line its statement starts on (the first one).
 func cDefsAt(src string) map[string]int {
+	out, _ := cDefsKinds(src)
+	return out
+}
+
+// cDefsKinds is cDefsAt and the names of it that are function definitions (a body), the rest being variables or labels.
+func cDefsKinds(src string) (map[string]int, map[string]bool) {
+	fns := map[string]bool{}
 	var labels []cLabel
 	toks, lines := cTokens(cStrip(src, &labels))
 	out := map[string]int{}
 	for _, l := range labels {
 		out[l.name] = l.line
+		fns[l.name] = true // an assembly label of a top-level asm block is code
 	}
 	var st []cTok
 	stLine := 0
@@ -367,6 +375,9 @@ func cDefsAt(src string) map[string]int {
 		found := map[string]bool{}
 		cStatementNames(st, body, found)
 		for n := range found {
+			if body {
+				fns[n] = true
+			}
 			if _, ok := out[n]; !ok {
 				out[n] = stLine
 			}
@@ -416,5 +427,5 @@ func cDefsAt(src string) map[string]int {
 			st = append(st, t)
 		}
 	}
-	return out
+	return out, fns
 }

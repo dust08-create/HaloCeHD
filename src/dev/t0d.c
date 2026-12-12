@@ -176,7 +176,7 @@ static u32 t0d_k(void) { return pf_k(); }
 static u32 t0d_us(u32 cyc, u32 k) { return cyc / k; }
 static u32 t0d_nat(u32 dt, u32 db) { return (s32)(dt - db) > 0 ? dt - db : 0; }   /* wall minus the burns inside */
 static void t0d_hist(u32 *h, u32 us) { u32 b = us / T0D_BIN; h[b > 15u ? 15u : b]++; }
-static u32 t0d_wait(void) { return tl_src.wait_all ? *tl_src.wait_all : 0; }   /* g_wait_all (TSC): limiter / mod waits */
+#define t0d_wait() (tl_src.wait_all ? *tl_src.wait_all : 0u)   /* g_wait_all (TSC): limiter / mod waits (a macro: as a function its bytes equalled gpu_wait_clock's, #752 dupbin) */
 static void t0d_sdhist(u32 *h, s32 d) { s32 b = (d + 1024) / 64; if (d < -1024) b = 0; h[b < 0 ? 0 : b > 31 ? 31 : b]++; }
 static u32 t0d_cut(u32 cyc, u32 n) { u32 o = f_ovh == 0xFFFFFFFFu ? 0 : f_ovh * n; return cyc > o ? cyc - o : 0; }
 

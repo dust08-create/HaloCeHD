@@ -205,16 +205,17 @@ func symsInc(off, va, size int64, nm string) string {
 
 func hexs(v int64) string { return strconv.FormatInt(v, 16) }
 
-// firstError is the first real failure of a set of steps: a step that only saw its siblings' cancellation is noise.
-// When the parent context itself ended (interrupt, timeout) that is the answer.
+// firstError is the first real failure of a set of steps: a step that only saw its siblings' cancellation (or the
+// run's own timeout) is noise, even when the context it is given has been cancelled by a failing sibling (#752: a compile
+// error was reported as "interrupted"). Only when no step has a real error does the ended context answer.
 func firstError(ctx context.Context, errs []error) error {
-	if ctx.Err() != nil {
-		return ctxCause(ctx)
-	}
 	for _, e := range errs {
-		if e != nil && !errors.Is(e, context.Canceled) {
+		if e != nil && !errors.Is(e, context.Canceled) && !errors.Is(e, context.DeadlineExceeded) {
 			return e
 		}
+	}
+	if ctx.Err() != nil {
+		return ctxCause(ctx)
 	}
 	for _, e := range errs {
 		if e != nil {
@@ -224,10 +225,19 @@ func firstError(ctx context.Context, errs []error) error {
 	return nil
 }
 
+// ctxEnded is why a run's context ended; it wraps the context error, so a caller's errors.Is sees a cancellation.
+type ctxEnded struct {
+	msg   string
+	cause error
+}
+
+func (e ctxEnded) Error() string { return e.msg }
+func (e ctxEnded) Unwrap() error { return e.cause }
+
 // ctxCause names why a run's context ended.
 func ctxCause(ctx context.Context) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("timed out (--timeout): the running tools were killed")
+		return ctxEnded{"timed out (--timeout): the running tools were killed", context.DeadlineExceeded}
 	}
-	return fmt.Errorf("interrupted: the running tools were killed")
+	return ctxEnded{"interrupted: the running tools were killed", context.Canceled}
 }

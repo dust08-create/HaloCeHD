@@ -1,16 +1,33 @@
 # Entry points per module (#113, D-arch-18 check 1, #56): the symbols a module lets other modules call.
 # `module = ["symbol", ...]`. A call from another module into a symbol not listed here is a finding of the `own`
 # gate check (tests/integ_own_baseline.txt grandfathers the current ones). All empty until the owner decides question 3 on #56.
-shadows = []
-culler = ["occ_sky_tiles", "occ_clear_tiles", "occ_sky_get", "occ_on_tick"]
+shadows = [
+  "shb_t_setup", # asm label of thunks_shadows.asm, jumped to from 45_occ_glue.asm
+]
+culler = ["occ_sky_tiles", "occ_clear_tiles", "occ_sky_get", "occ_on_tick",
+  "cv_enter", # CV_SCOPE macro (occ.c): the cost-split scope of seam.c opens in dev/cv0.c
+  "cv_leave_i", # CV_SCOPE macro: the cleanup attribute of the scope calls it (a static inline of occ.c, reached through the macro)
+  "hyb_e", # HYB_E asm macro (40_gpu_timing.asm) calls OCC_hyb_e from the gpu asm
+]
 geaa = []
 gpu = ["sync_screen_alias", "loading_tick", "loading_present", "gpu_vs_keep", "gpu_vs_fix"]
-memory = ["dv_pool_alloc", "dv_contig_alloc", "dv_contig_free", "dv_page_alloc"]
+memory = ["dv_pool_alloc", "dv_contig_alloc", "dv_contig_free",
+  "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
+]
 governor = ["rate_apply", "rate_key", "rate_label", "rate_move"]
 frame = ["fc_players", "fc_window"]
-dev = []
-playtest = []
-filesystem = ["fz_mok", "fz_mbegin", "fz_note", "fx_avail", "fx_open", "fx_close", "fx_crc", "fx_hex", "fx_rename", "fx_rm", "fx_unlink"]
+dev = [
+  "put_hex8_a", # asm label of 60_debug_tools.asm, called from playtest/64_playtest.asm
+  "t0d_ev", # T0D_EV macro (t0d.c included into occ.c): a static, reached only through the macro in culler code
+  "t0d_msp_begin", # called from 45_occ_glue.asm (the culler asm) around the mirror pass
+  "t0d_msp_end", # called from 45_occ_glue.asm (the culler asm) around the mirror pass
+]
+playtest = [
+  "pt_boot", # asm label of playtest/64_playtest.asm, called from 10_core_hooks.asm
+]
+filesystem = ["fz_mok", "fz_mbegin", "fz_note", "fx_avail", "fx_open", "fx_close", "fx_crc", "fx_hex", "fx_rename", "fx_rm", "fx_unlink",
+  "fx_each", # static of fsx.c (unity build), called by dev/devdir.c
+]
 fx = []
 hal = ["proj_view"]
 stock = []
@@ -18,4 +35,13 @@ build = ["sse_sqrt", "sse_rsqrt", "occ_node_r", "dev_lock", "dev_unlock"]
 ui = ["ui_boot", "ui_inject", "ui_opts_save", "ui_gdi2", "ui_map_pick"]
 tooling = []
 gate = []
-profiling = ["pf_now", "pf_clk", "pf_cull_cyc", "pf_rec_cyc", "rt_tsc", "dev_clock", "dev_frame", "gpu_wait_clock", "pf_k", "pf_to_us", "pf_frame", "pf_window", "pf_clear", "pf_ov_build", "pf_ov_sync", "pf_ov_cycle", "pf_pmc_boot", "pf_tl_pmc"]
+profiling = ["pf_now", "pf_clk", "pf_cull_cyc", "pf_rec_cyc", "rt_tsc", "dev_clock", "dev_frame", "gpu_wait_clock", "pf_k", "pf_to_us", "pf_frame", "pf_window", "pf_clear", "pf_ov_build", "pf_ov_sync", "pf_ov_cycle", "pf_pmc_boot", "pf_tl_pmc",
+  "dev_begin", # DEV_SCOPE / DEV_SCOPE_IF macros (pf.h): a static inline, reached only through the macro
+  "dev_end", # DEV_SCOPE macros: the cleanup attribute of the scope calls it
+  "fa_s_tick", # PF_THUNK(fa_s_tick, ...) in pf.c, called from 31_present_pacing.asm
+  "fa_s_seam", # PF_THUNK(fa_s_seam, ...) in pf.c, called from 40_gpu_timing.asm
+  "pf_lw_t0", # PF_LW timing macros (pf.h): a static, reached only through the macro
+  "pf_lw_t1", # PF_LW timing macros (pf.h): a static, reached only through the macro
+  "s291_memo", # S291_MEMO macro (pf.h): a static inline, reached only through the macro
+  "pf_gov_end", # PF_GOV_SCOPE macro (pf.c): the cleanup attribute of the scope calls it (gov.c)
+]
