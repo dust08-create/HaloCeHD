@@ -113,6 +113,7 @@ u32 gfx_cols(void) { return g_cols; }
 u32 gfx_rows(void) { return g_rows; }
 u32 gfx_fb_phys(void) { return g_phys; }
 u32 gfx_fb_dwords(void) { return g_bytes / 4; }
+#ifndef LOADER_HW_CAVE /* the accessors only probe0 reads */
 u32 gfx_mode_w(void) { return g_w; }
 u32 gfx_mode_h(void) { return g_h; }
 u32 gfx_mode_pitch(void) { return g_pitch; }
@@ -123,6 +124,7 @@ u32 gfx_mode_word(void) { return g_mode; }
 u32 gfx_mode_how(void) { return g_how; }
 u32 gfx_cur_word(void) { return g_cur; }
 u32 gfx_pack(void) { return g_pack; }
+#endif
 
 void gfx_clear_rows(u32 row, u32 n) {
     rect(g_mx, g_my + row * 8 * g_scale, g_w - 2 * g_mx, n * 8 * g_scale, 0);
@@ -136,16 +138,18 @@ void gfx_text(u32 col, u32 row, const char *s, u32 rgb) {
             c -= 32;
         if (c < 0x20 || c > 0x7F || !font5x7[c - 0x20][0])
             c = '?';
-        const char *const *g = font5x7[c - 0x20];
+        FONT_ROWP g = font5x7[c - 0x20];
         rect(x, y, 6 * g_scale, 8 * g_scale, 0); /* the cell's background, so a line can be drawn over an older one */
         for (u32 j = 0; j < 7; j++)
             for (u32 i = 0; i < 5; i++)
-                if (g[j][i] == '#')
+                if (FONT_LIT(g, j, i))
                     rect(x + i * g_scale, y + j * g_scale, g_scale, g_scale, rgb);
     }
 }
 
+#ifndef LOADER_HW_CAVE
 void gfx_box(u32 index, u32 rgb) {
     u32 y = g_my + g_rows * 8 * g_scale + g_scale;
     rect(g_mx + index * 10 * g_scale, y, 8 * g_scale, 6 * g_scale, rgb);
 }
+#endif

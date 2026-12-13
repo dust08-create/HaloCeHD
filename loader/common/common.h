@@ -5,7 +5,9 @@
 #ifndef LOADER_COMMON_H
 #define LOADER_COMMON_H
 
+#ifndef PROBE1_LAYOUT_H /* the game's cave (src/dev/swap.c, #841) includes probe1's two files by their paths first */
 #include "layout.h"
+#endif
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -22,7 +24,9 @@ static inline u32 flags_cli(void) { u32 f; __asm__ volatile("pushfl; popl %0; cl
 static inline void flags_restore(u32 f) { __asm__ volatile("pushl %0; popfl" ::"r"(f) : "memory", "cc"); }
 
 /* ---- kernel imports, through the xbe's thunk table (hw.c) ---- */
+#ifndef PROBE1_IMPORTS_H
 #include "imports.h" /* the program's list: IMPORT_LIST(X) of X(name, ordinal); it starts with COMMON_IMPORTS(X) (common_imports.h) */
+#endif
 #define IMPORT_ENUM(n, o) n,
 enum { IMPORT_LIST(IMPORT_ENUM) K_COUNT };
 extern u32 kthunk[K_COUNT + 1];

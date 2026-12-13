@@ -23,15 +23,21 @@ const (
 )
 
 // buildCave compiles and links the harness for a pinned kernel file.
-func buildCave(t *testing.T, kernel []byte) p1 {
+func buildCave(t *testing.T, kernel []byte) p1 { return buildCavePin(t, kernel, true) }
+
+// buildCavePin: pin false is a build that carries no kernel pin (h7 build --no-kernel: no -DKS_SIZE).
+func buildCavePin(t *testing.T, kernel []byte, pin bool) p1 {
 	t.Helper()
 	tl := tools(t)
 	dir := t.TempDir()
 	sum := sha256.Sum256(kernel)
 	args := []string{"-std=gnu11", "-O2", "-Wall", "-ffreestanding", "-fno-pic", "-fno-pie", "-fno-stack-protector", "-fno-asynchronous-unwind-tables", "-fno-builtin",
-		"-fno-tree-loop-distribute-patterns", "-march=i686", "-mno-mmx", "-mno-sse", "-mno-sse2", "-mno-80387", "-DDETCTR", "-DTELEM", fmt.Sprintf("-DKS_SIZE=%d", len(kernel))}
-	for i := 0; i < 8; i++ {
-		args = append(args, fmt.Sprintf("-DKS_H%d=0x%08xu", i, binary.BigEndian.Uint32(sum[4*i:])))
+		"-fno-tree-loop-distribute-patterns", "-march=i686", "-mno-mmx", "-mno-sse", "-mno-sse2", "-mno-80387", "-DDETCTR", "-DTELEM"}
+	if pin {
+		args = append(args, fmt.Sprintf("-DKS_SIZE=%d", len(kernel)))
+		for i := 0; i < 8; i++ {
+			args = append(args, fmt.Sprintf("-DKS_H%d=0x%08xu", i, binary.BigEndian.Uint32(sum[4*i:])))
+		}
 	}
 	o := filepath.Join(dir, "cave.o")
 	args = append(args, "-c", "-o", o, caveSrc)
@@ -486,6 +492,8 @@ func TestCaveBindsTheImportList(t *testing.T) {
 			want = trapBase + 0x50
 		case 174:
 			want = trapBase + 0x60
+		case 326:
+			want = 0x00F10100 // XeImageFileName: the harness's memory (#841)
 		}
 		if got := c.r32(thunk + uint32(4*i)); got != want {
 			t.Errorf("kthunk[%d] (ordinal %d) is %#x, want %#x", i, o, got, want)

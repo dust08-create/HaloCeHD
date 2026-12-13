@@ -4,6 +4,7 @@
  * Shared with the game's cave (#827, src/dev/swap.c), where kthunk is filled from the kernel's export table. */
 #include "kfile.h"
 
+#define KFILE_STRUCTS
 struct astr { u16 len, max; const char *buf; };      /* the kernel's ANSI_STRING */
 struct oattr { u32 root; struct astr *name; u32 attr; }; /* OBJECT_ATTRIBUTES on the Xbox: root, name pointer, attributes */
 struct iosb { u32 status, info; };

@@ -473,6 +473,14 @@ type fileCall struct {
 	readLen                   uint32
 	closed                    bool
 	readOff                   uint32 // the byte offset NtReadFile was given (0: none)
+	opens                     []createCall // every NtCreateFile, in order (#841)
+	reads                     int          // NtReadFile calls
+}
+
+// createCall is one NtCreateFile as the kernel saw it.
+type createCall struct {
+	name                      string
+	access, share, disp, opts uint32
 }
 
 func (p p1) installKernel(t *testing.T, c *cpu, files map[string][]byte, calls *fileCall) {
@@ -501,10 +509,12 @@ func fileTrap(base uint32, files map[string][]byte, calls *fileCall) func(c *cpu
 			oa := arg(2)
 			as := c.ld(oa+4, 4)
 			n := c.ld(as, 2)
-			name := string(c.mem[c.ld(as+4, 4) : c.ld(as+4, 4)+n])
+			np := c.phys(c.ld(as+4, 4)) // (the name may lie in the loader's image: #841, the cave's partitions)
+			name := string(c.mem[np : np+n])
 			calls.name = name
 			calls.attr = c.ld(oa+8, 4)
 			calls.access, calls.share, calls.disp, calls.opts = arg(1), arg(6), arg(7), arg(8)
+			calls.opens = append(calls.opens, createCall{name, arg(1), arg(6), arg(7), arg(8)})
 			f, ok := files[strings.ToLower(name)]
 			if !ok {
 				c.r[eax] = 0xC0000034 // STATUS_OBJECT_NAME_NOT_FOUND
@@ -516,6 +526,7 @@ func fileTrap(base uint32, files map[string][]byte, calls *fileCall) func(c *cpu
 			c.r[esp] += 4 + 4*9
 		case base + 0x20: // NtReadFile(h, ev, apc, ctx, iosb*, buf, len, off*)
 			calls.readLen = arg(6)
+			calls.reads++
 			data := cur
 			if off := arg(7); off != 0 { // a LARGE_INTEGER byte offset (#827: the cave reads the kernel from inside the game's xbe)
 				calls.readOff = c.ld(off, 4)

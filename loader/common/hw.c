@@ -7,6 +7,7 @@
 
 /* The xbe's kernel thunk table: the loader replaces each ordinal (high bit set) with the export's address. The table and the enum come from the
  * program's imports.h, one list, so they cannot drift apart. */
+#ifndef LOADER_HW_CAVE /* the game's cave (src/dev/swap.c, #841) fills kthunk itself and has its own memory calls, memcpy, memset and no use for the rest left out below */
 #define IMPORT_THUNK(n, o) 0x80000000u | (o),
 u32 kthunk[K_COUNT + 1] __attribute__((used)) = {
     IMPORT_LIST(IMPORT_THUNK) 0,
@@ -17,8 +18,11 @@ u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot) {
 }
 u32 k_phys(u32 va) { return ((u32(SC *)(u32))kthunk[K_MMPHYS])(va); }
 u32 k_valid(u32 va) { return ((u32(SC *)(u32))kthunk[K_MMVALID])(va) & 0xFF; }
+#endif
 u32 k_mapio(u32 phys, u32 bytes) { return ((u32(SC *)(u32, u32, u32))kthunk[K_MMMAPIO])(phys, bytes, 0x204 /* read-write, no cache */); }
+#ifndef LOADER_HW_CAVE
 void k_unmapio(u32 va, u32 bytes) { ((void(SC *)(u32, u32))kthunk[K_MMUNMAPIO])(va, bytes); }
+#endif
 void k_raise_irql(u32 level) { ((u32(__attribute__((fastcall)) *)(u32))kthunk[K_RAISEIRQL])(level); }
 u32 k_smb_read(u8 reg, u32 *out) { return ((u32(SC *)(u32, u32, u32, u32 *))kthunk[K_SMB_READ])(0x21, reg, 0, out); }
 u32 k_ram_pages(void) {
@@ -67,12 +71,14 @@ static void pm_wait_ticks(u32 ticks) {
 void udelay(u32 us) { pm_wait_ticks(us * 3375 / 1000 + 1); }
 void pm_wait_ms(u32 ms) { pm_wait_ticks(ms * 3375); }
 
+#ifndef LOADER_HW_CAVE
 void rdmsr(u32 msr, u32 *lo, u32 *hi) { __asm__ volatile("rdmsr" : "=a"(*lo), "=d"(*hi) : "c"(msr)); }
 u32 cpuid_edx1(void) {
     u32 a = 1, b, c, d;
     __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
     return d;
 }
+#endif
 
 int smc_write(u8 reg, u8 val) {
     for (int attempt = 0; attempt < 20; attempt++) {
@@ -128,6 +134,7 @@ void led_stage(u32 stage) {
     led_raw(led_pattern[stage]);
 }
 
+#ifndef LOADER_HW_CAVE
 /* gcc may emit these for struct copies and loops. */
 void *memcpy(void *d, const void *s, u32 n) {
     u8 *a = d;
@@ -142,3 +149,4 @@ void *memset(void *d, int c, u32 n) {
         *a++ = (u8)c;
     return d;
 }
+#endif
