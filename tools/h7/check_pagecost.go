@@ -68,7 +68,8 @@ type pcRow struct {
 	Line   int
 }
 
-var pcTicket = regexp.MustCompile(`^#\d+$`)
+var pcHex = regexp.MustCompile(`^[0-9A-Fa-f]{8}$`)
+var pcTicket =regexp.MustCompile(`^#\d+$`)
 
 func parsePcList(text string) (rows []pcRow, bad []Finding) {
 	for i, line := range strings.Split(normNL(text), "\n") {
@@ -182,7 +183,7 @@ func pcNames(nm, mp []byte) []string {
 		}
 	}
 	for _, l := range strings.Split(normNL(string(mp)), "\n") {
-		if f := strings.Fields(l); len(f) == 2 && dcHexOnly.MatchString(f[0]) {
+		if f := strings.Fields(l); len(f) == 2 && pcHex.MatchString(f[0]) {
 			seen[strings.TrimPrefix(f[1], "OCC_")] = true
 		}
 	}
@@ -229,7 +230,7 @@ func judgePagecost(in pcIn) []Finding {
 		switch {
 		case !ok:
 			add(Finding{File: pagecostList, Msg: fmt.Sprintf("%s takes %d page(s)%s and has no line", it.Name, it.Pages, delta),
-				Fix: "release RAM only shrinks without a reason; add the line `" + want + "` to " + pagecostList + " with the ticket and the reason, or remove the cost"})
+				Fix: "every page of release RAM is in the ledger; add the line `" + want + "` to " + pagecostList + " with the ticket and the reason, or remove the cost"})
 		case it.Pages > r.Pages:
 			add(Finding{File: pagecostList, Line: r.Line, Msg: fmt.Sprintf("%s takes %d page(s)%s, its line allows %d", it.Name, it.Pages, delta, r.Pages),
 				Fix: "raise the line to the measured pages with a new ticket and the reason: `" + want + "`, or remove the cost"})

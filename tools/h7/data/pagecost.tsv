@@ -5,3 +5,10 @@
 #   pages   the ceiling AND the measured value: more fails (growth), less fails too (headroom hides later growth)
 #   ticket  #N of the change that set this number; growth against main needs a ticket the merge base line did not carry
 #   reason  why the page is needed
+buf:dec_c	2	#808	seed (today's number): static buffer of the C module
+buf:fxs	2	#808	seed (today's number): static buffer of the C module
+buf:htab	2	#808	seed (today's number): static buffer of the C module
+buf:rng	7	#808	seed (today's number): static buffer of the C module
+buf:vc_s	4	#808	seed (today's number): static buffer of the C module
+cave:asm	17	#808	seed (today's number): asm code and data of the cave
+cave:c-module	76	#808	seed (today's number): C module code, constants, small data
