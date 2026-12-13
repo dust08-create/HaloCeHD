@@ -7,22 +7,16 @@
  * table of the image header (mapped at 0x10000), opens the running XBE read-only by XeImageFileName (326), reads the kernel bytes from the section's raw
  * offset into one dev block (dv_contig_alloc, the staging block of the later swap in miniature), hashes them (SHA-256) and compares size and hash with the
  * compiled-in pin. Nothing is written and nothing changes; there is no swap here. The block is freed at the end.
- * PC (xbx peek): ks_state 1 = match; 2 = no section H7KRNL in the image; 3 = the XBE did not open; 4 = the read came back short; 5 = no memory for the block;
- * 6 = the section is too small for KS_SIZE; 7 = read, but size or SHA-256 differs from the pin; 8 = the build carries no pin. ks_sha[0..7] = the SHA-256 words (big
- * endian) of what was read, ks_want[0..7] the pin's; ks_ticks = KeQueryPerformanceCounter ticks for open + read + hash, ks_rticks the read alone, ks_freq the
- * ticks per second (3375000); ks_flags / ks_va / ks_raw / ks_rsz = the section's row; ks_nsec the sections in the table; ks_st the last file status;
- * ks_av0 / ks_av1 the kernel's free pages before the block and after it was freed (equal = the claim "no RAM", dv_avail_sample's MmQueryStatistics).
+ * PC (xbx peek ks_state, the one result byte; S1's other readings were taken on hardware 12-13 and went, D-arch-304): 1 = match; 2 = no section H7KRNL in the image; 3 = the XBE did not open;
+ * 4 = the read came back short; 5 = no memory for the block; 6 = the section is too small for KS_SIZE; 7 = read, but the SHA-256 differs from the pin; 8 = the build carries no pin.
  * SHA-256 is a serial chain of 32-bit rotates and adds, one 300 KB pass at boot, integer only (no MMX / SSE: boot, no FPU state to save). */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#define KS_ORD_QPC   126u
-#define KS_ORD_QPF   127u
 #define KS_HDR       0x10000u          /* the image header: where the loader maps it (the section table pointer is a VA inside it) */
 
-u32 ks_state, ks_ticks, ks_rticks, ks_freq, ks_flags, ks_va, ks_raw, ks_rsz, ks_nsec, ks_st, ks_av0, ks_av1, ks_size;
-u32 ks_sha[8], ks_want[8];
+u32 ks_state;
 
 static const u32 ks_k[64] = {
     0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u, 0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
@@ -62,71 +56,51 @@ static void ks_hash(const u8 *p, u32 n, u32 *out)
     if (r > 64u) ks_block(h, t + 64);
     for (i = 0; i < 8u; i++) out[i] = h[i];
 }
-static u32 ks_now(void)                                    /* KeQueryPerformanceCounter, low word (3.375 MHz: wraps in 21 minutes, intervals are short) */
-{
-    u32 lo, hi;
-    __asm__ volatile("call *%2" : "=a"(lo), "=d"(hi) : "r"(kx_export(KS_ORD_QPC)) : "ecx", "memory", "cc");
-    return lo;
-}
-static u32 ks_pages(void)                                  /* the kernel's available pages: MmQueryStatistics (ordinal 181), as dv_avail_sample (mm[1] total, mm[2] available) */
-{
-    u32 mm[9], i;
-    for (i = 0; i < 9u; i++) mm[i] = 0;
-    mm[0] = 36u;
-    if (((s32 (__attribute__((stdcall)) *)(u32 *))kx_export(181u))(mm) < 0) return 0;
-    return mm[2];
-}
-/* the section row named H7KRNL: 1 = found (ks_flags / ks_va / ks_raw / ks_rsz set) */
-static u32 ks_find(void)
+/* the section row named H7KRNL: 1 = found (*raw and *rsz set) */
+static u32 ks_find(u32 *raw, u32 *rsz)
 {
     const u8 *hd = (const u8 *)KS_HDR; u32 n = *(const u32 *)(hd + 0x11C), tab = *(const u32 *)(hd + 0x120), hs = *(const u32 *)(hd + 0x108), i, k;
     static const char nm[7] = "H7KRNL";
-    ks_nsec = n;
     if (n == 0 || n > 64u || hs < 0x200u || hs > 0x4000u || tab < KS_HDR || tab + 0x38u * n > KS_HDR + hs) return 0;
     for (i = 0; i < n; i++) {
         const u32 *s = (const u32 *)(tab + 0x38u * i); const char *c = (const char *)s[5];
         if ((u32)c < KS_HDR || (u32)c + 7u > KS_HDR + hs) continue;
         for (k = 0; k < 7u && c[k] == nm[k]; k++) ;
         if (k < 7u) continue;
-        ks_flags = s[0]; ks_va = s[1]; ks_raw = s[3]; ks_rsz = s[4];
+        *raw = s[3]; *rsz = s[4];
         return 1;
     }
     return 0;
 }
 static void ks_boot(void)
 {
-    struct fx_astr *img; void *h = 0; u8 *buf; u32 t0, t1, t2, at[2], i, ok = 1;
+    struct fx_astr *img; void *h = 0; u8 *buf; u32 at[2], i, raw = 0, rsz = 0, sz = 0;
     if (ks_state) return;
-    ks_freq = (u32)((u32 (__attribute__((stdcall)) *)(void))kx_export(KS_ORD_QPF))();
 #ifdef KS_SIZE
-    ks_want[0] = KS_H0; ks_want[1] = KS_H1; ks_want[2] = KS_H2; ks_want[3] = KS_H3; ks_want[4] = KS_H4; ks_want[5] = KS_H5; ks_want[6] = KS_H6; ks_want[7] = KS_H7;
-    ks_size = KS_SIZE;
-    if (!ks_find()) { ks_state = 2; return; }
-    if (ks_rsz < ks_size) { ks_state = 6; return; }
+    static const u32 want[8] = { KS_H0, KS_H1, KS_H2, KS_H3, KS_H4, KS_H5, KS_H6, KS_H7 };
+    u32 got[8];
+    sz = KS_SIZE;
+    if (!ks_find(&raw, &rsz)) { ks_state = 2; return; }
+    if (rsz < sz) { ks_state = 6; return; }
     img = (struct fx_astr *)kx_export(326);                        /* XeImageFileName: \Device\Harddisk0\Partition1\...\<this>.xbe */
     if (!img || !img->buf || !img->len) { ks_state = 3; return; }
-    ks_av0 = ks_pages();
-    buf = (u8 *)dv_contig_alloc(ks_size, 0, GS_HIGHEST, 0x1000, 0x04);
+    buf = (u8 *)dv_contig_alloc(sz, 0, GS_HIGHEST, 0x1000, 0x04);
     if (!buf) { ks_state = 5; return; }
-    t0 = ks_now();
-    if (fx_open(img->buf, img->len, &h, 0x80100000u, 1, 0x60, 0x80) < 0) { ks_st = fx_last; ks_state = 3; dv_contig_free((u32)buf, ks_size); ks_av1 = ks_pages(); return; }
-    at[0] = ks_raw; at[1] = 0;
-    t1 = ks_now();
-    ok = fx_io(h, 0, buf, ks_size, at);
-    t2 = ks_now();
-    ks_st = fx_last;
-    fx_close(h);
-    if (!ok) ks_state = 4;
+    if (fx_open(img->buf, img->len, &h, 0x80100000u, 1, 0x60, 0x80) < 0) ks_state = 3;
     else {
-        ks_hash(buf, ks_size, ks_sha);
-        for (i = 0; i < 8u && ks_sha[i] == ks_want[i]; i++) ;
-        ks_state = i == 8u ? 1u : 7u;
+        at[0] = raw; at[1] = 0;
+        i = fx_io(h, 0, buf, sz, at);
+        fx_close(h);
+        if (!i) ks_state = 4;
+        else {
+            ks_hash(buf, sz, got);
+            for (i = 0; i < 8u && got[i] == want[i]; i++) ;
+            ks_state = i == 8u ? 1u : 7u;
+        }
     }
-    ks_rticks = t2 - t1; ks_ticks = ks_now() - t0;
-    dv_contig_free((u32)buf, ks_size);
-    ks_av1 = ks_pages();
+    dv_contig_free((u32)buf, sz);
 #else
-    (void)img; (void)h; (void)buf; (void)t0; (void)t1; (void)t2; (void)at; (void)i; (void)ok;
+    (void)img; (void)h; (void)buf; (void)at; (void)i; (void)raw; (void)rsz; (void)sz;
     ks_state = 8;
 #endif
 }
