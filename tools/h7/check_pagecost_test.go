@@ -15,7 +15,7 @@ func pcMsgs(fs []Finding) string {
 
 func TestPcTable(t *testing.T) {
 	objs := []dcSym{{0x1000, 4095, "small"}, {0x2000, 4096, "exact"}, {0x3000, 4097, "two"}}
-	got := pcTable(0x20000, 0x10000, objs, 0)
+	got := pcTable(0x20000, 0x10000, objs, 0, nil)
 	want := map[string]int{"buf:exact": 1, "buf:two": 2, "cave:asm": 16, "cave:c-module": pcPages(0x10000 - 4096 - 4097)}
 	if len(got) != len(want) {
 		t.Fatalf("items %v", got)
@@ -25,7 +25,7 @@ func TestPcTable(t *testing.T) {
 			t.Errorf("%s: %d page(s), want %d", it.Name, it.Pages, want[it.Name])
 		}
 	}
-	if k := pcTable(0x20000, 0x10000, nil, 52); len(k) != 3 || k[2].Name != "kernel" || k[2].Pages != 52 {
+	if k := pcTable(0x20000, 0x10000, nil, 52, nil); len(k) != 3 || k[2].Name != "kernel" || k[2].Pages != 52 {
 		t.Errorf("kernel item: %v", k)
 	}
 }

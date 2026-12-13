@@ -43,7 +43,7 @@ func init() {
 		ID:     "pagecost",
 		Short:  "the release build's pages of RAM (cave, static buffers, kernel) are measured, growth against main needs a line in pagecost.tsv, and no probe symbol is in release",
 		Rule:   "D-arch-306, D-arch-304, #808",
-		Inputs: []string{"src/**", pagecostList, pagecostDiag},
+		Inputs: []string{"src/**", pagecostList, pagecostDiag, buffersList, allocatorsFile},
 		Needs:  "build",
 		Budget: 20 * time.Second,
 		Run:    checkPagecost,
@@ -102,8 +102,8 @@ func parsePcList(text string) (rows []pcRow, bad []Finding) {
 
 // pcTable builds the items of one release image. objs are the sized objects of the C module (objdump -t); occSize is
 // the C module's size, caveUsed the whole cave.
-func pcTable(caveUsed, occSize int64, objs []dcSym, kernelPages int) []pcItem {
-	var items []pcItem
+func pcTable(caveUsed, occSize int64, objs []dcSym, kernelPages int, rt []pcItem) []pcItem {
+	items := append([]pcItem(nil), rt...)
 	var bufBytes int64
 	for _, o := range objs {
 		if o.size >= pcPage {
@@ -283,25 +283,39 @@ func pcPrint(e *Env, head, base []pcItem, hasBase bool, sameTree bool, kernel st
 	} else {
 		e.Note("pagecost", "  %-40s %5d page(s)            (no build of main to compare)", "TOTAL", pcTotal(head))
 	}
-	e.Note("pagecost", "  kernel: %s; run-time kernel allocations (fb pool, SEAM cache, arena) are not in the built output and not counted here", kernel)
+	e.Note("pagecost", "  kernel: %s", kernel)
 }
 
-func pcObjects(ctx context.Context, fb *flavBuild) ([]dcSym, error) {
+// pcRead is the symbol table of the linked C module, and with wantDis its disassembly.
+func pcRead(ctx context.Context, fb *flavBuild, wantDis bool) (symtab, dis string, err error) {
 	if len(fb.A.Elf) == 0 {
-		return nil, fmt.Errorf("the cache entry holds no linked C module (rebuild with --no-cache)")
+		return "", "", fmt.Errorf("the cache entry holds no linked C module (rebuild with --no-cache)")
 	}
 	dir, err := os.MkdirTemp("", "h7-pagecost-")
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
 	defer os.RemoveAll(dir)
 	elf := filepath.ToSlash(filepath.Join(dir, "occ.elf"))
 	if err := os.WriteFile(elf, fb.A.Elf, 0o644); err != nil {
-		return nil, err
+		return "", "", err
 	}
-	symtab, err := runTool(ctx, "", fb.sp.tc.prog("objdump"), "-t", elf)
+	od := fb.sp.tc.prog("objdump")
+	if symtab, err = runTool(ctx, "", od, "-t", elf); err != nil {
+		return "", "", fmt.Errorf("objdump: %v", err)
+	}
+	if wantDis {
+		if dis, err = runTool(ctx, "", od, "-d", "--no-show-raw-insn", elf); err != nil {
+			return "", "", fmt.Errorf("objdump: %v", err)
+		}
+	}
+	return symtab, dis, nil
+}
+
+func pcObjects(ctx context.Context, fb *flavBuild) ([]dcSym, error) {
+	symtab, _, err := pcRead(ctx, fb, false)
 	if err != nil {
-		return nil, fmt.Errorf("objdump: %v", err)
+		return nil, err
 	}
 	_, data, _ := dcSymtab(symtab)
 	return data, nil
@@ -340,11 +354,45 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 		}
 		kp, kernel = pcKernelPages(txt)
 	}
-	objs, err := pcObjects(ctx, rel)
+	symtab, dis, err := pcRead(ctx, rel, true)
 	if err != nil {
 		return nil, fmt.Errorf("release: %v", err)
 	}
-	head := pcTable(rel.A.CaveUsed, rel.A.OccSize, objs, kp)
+	_, objs, _ := dcSymtab(symtab)
+	// the run-time buffers: the registry, and the allocation sites of the built image it must cover
+	var out []Finding
+	var rows []pcBuf
+	var rt []pcItem
+	if t.set[buffersList] {
+		txt, err := t.Text(ctx, buffersList)
+		if err != nil {
+			return nil, err
+		}
+		var bad []Finding
+		rows, bad = parsePcBuffers(txt)
+		out = append(out, bad...)
+		var bad2 []Finding
+		rt, bad2 = pcBufItems(rows, objs, string(rel.A.Map))
+		out = append(out, bad2...)
+	}
+	atext := ""
+	if t.set[allocatorsFile] {
+		if atext, err = t.Text(ctx, allocatorsFile); err != nil {
+			return nil, err
+		}
+	}
+	al, err := parseAllocators(atext)
+	if err != nil {
+		return nil, err
+	}
+	sites := pcSitesC(dis, al)
+	if end, ok := asmEnd(string(rel.A.Map)); ok {
+		for k, v := range pcSitesAsm(string(rel.A.Simd), string(rel.A.Map), st.Recipe.Image.Org, end, al) {
+			sites[k] = v
+		}
+	}
+	out = append(out, judgePcSites(sites, rows)...)
+	head := pcTable(rel.A.CaveUsed, rel.A.OccSize, objs, kp, rt)
 	var base []pcItem
 	hasBase := false
 	switch {
@@ -354,6 +402,11 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 		if bo, err := pcObjects(ctx, st.Base); err != nil {
 			e.Note("pagecost", "main's release has no object table (%v): no delta", err)
 		} else {
+			var brt []pcItem
+			if bt, ok, err := mergeBaseText(ctx, e, buffersList); err == nil && ok {
+				br, _ := parsePcBuffers(bt)
+				brt, _ = pcBufItems(br, bo, string(st.Base.A.Map))
+			}
 			// the kernel of main is not read: a change of the pin shows as growth of the kernel item only once kernel.tsv exists on both sides
 			bk := kp
 			if bt, ok, err := mergeBaseText(ctx, e, pagecostKernel); err == nil && ok {
@@ -361,7 +414,7 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 			} else if err == nil {
 				bk = 0
 			}
-			base, hasBase = pcTable(st.Base.A.CaveUsed, st.Base.A.OccSize, bo, bk), true
+			base, hasBase = pcTable(st.Base.A.CaveUsed, st.Base.A.OccSize, bo, bk, brt), true
 		}
 	default:
 		e.Note("pagecost", "no build of main: no delta")
@@ -382,7 +435,7 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 		in.hasBaseLst = true
 		in.baseList, _ = parsePcList(bt)
 	}
-	out := judgePagecost(in)
+	out = append(out, judgePagecost(in)...)
 
 	// the probe and diagnostic symbols
 	dtext := ""
