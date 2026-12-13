@@ -62,7 +62,7 @@ stats_build:
     dd g_dyn_H, g_dyn_maxH, g_dyn_changes, g_vis_dbg_exp, g_vis_dbg_raw, g_gt_frames, g_tsc_per_us, set_vsync, g_cur_physW
     dd g_popts_on, g_lsc_last_n, g_lsc_last_c, g_lsc_last_k, g_lgt_last_t, g_lgt_last_us, g_lgt_last_m, g_lgt_last_n
     dd g_vis_late_l, g_occ_on, g_oc_n, g_oc_sum, ab_slots, g_ip_en, g_ld_gpu, OCC_pf_s_vbl, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
-%ifdef HANGG
+%ifdef DEVFLAV
     dd ld_dev_prev
 %endif
 

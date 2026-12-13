@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -256,7 +255,7 @@ func TestCmdRamAndHelp(t *testing.T) {
 		t.Fatalf("a zero length is refused: %d", code)
 	}
 	// every new command has help with usage, example and exit codes
-	for _, c := range []string{"ls", "rm", "df", "hash", "put", "get", "ram", "deploy", "launch", "good show", "good set"} {
+	for _, c := range []string{"ls", "rm", "df", "hash", "put", "get", "ram", "launch"} {
 		var o, er bytes.Buffer
 		if code := realMain(append([]string{"help"}, strings.Fields(c)...), &o, &er); code != 0 {
 			t.Fatalf("help %s: %d", c, code)
@@ -302,7 +301,6 @@ func (e *cmdEnv) rebooting(asTag string, after func(f *fakeXL)) {
 		}
 		f.tag = tag
 		f.mu.Unlock()
-		f.setRec(file+"|"+tag, 1, 4, "")
 		f.down.Store(false)
 		if after != nil {
 			after(f)
@@ -418,30 +416,6 @@ func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
 		if code != 1 || !strings.Contains(errs, "job slot") || e.f.reboots.Load() != 0 {
 			t.Fatalf("%v with a put held: %d %q (%d reboots)", args, code, errs, e.f.reboots.Load())
 		}
-	}
-}
-
-func TestBootWaitIs60sAndShortRecordsAreTorn(t *testing.T) {
-	tm, err := loadTimings()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n, _ := tm.Int("deploy_boot_s"); n != 60 {
-		t.Fatalf("deploy_boot_s = %d, the 60 s rule says 60", n)
-	}
-	b := make([]byte, 92)
-	binary.LittleEndian.PutUint32(b, bgMagic)
-	if !parseBootRec(b).OK {
-		t.Fatal("a 92 B record is the oldest the guard reads")
-	}
-	if parseBootRec(b[:88]).OK {
-		t.Fatal("an 88 B record is torn for the guard: it must not be trusted")
-	}
-}
-
-func TestHasFallback(t *testing.T) {
-	if hasFallback(false, 0, 1) || hasFallback(true, 5, 5) || !hasFallback(true, 4, 5) {
-		t.Fatal("hasFallback: want exists-and-different")
 	}
 }
 

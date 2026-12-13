@@ -50,7 +50,7 @@ var registry = map[string]*Cmd{}
 // removedCmds are the commands whose console side was removed in #733 (D-proc-224 / 225 / 226: the
 // watchdog, the boot guard, the crash records and logs, the kernel-stop hooks, the quick-reboot launch):
 // they refuse with removedMsg and send nothing. The owner puts the .xbe files on the console by FTP
-// until a redesign. Their code stays in the tree, unreachable, for that redesign to start from.
+// until a redesign. Only stubs of them remain (removed.go; the code went in #803).
 var removedCmds = map[string]bool{
 	"deploy": true, "good show": true, "good set": true,
 	"crash ls": true, "crash pull": true, "crash decode": true, "crash mem": true, "crash bt": true, "crash rings": true,
@@ -66,7 +66,7 @@ func register(c *Cmd) {
 	}
 	if removedCmds[c.Name] {
 		c.Removed = true
-		c.Help = "UNAVAILABLE: " + removedMsg + ".\nWhat it did (its code stays in the tree, unreachable): " + c.Summary + "\n" + c.Help
+		c.Help = "UNAVAILABLE: " + removedMsg + ".\nWhat it did:" + c.Summary + "\n" + c.Help
 		c.Short = "unavailable, removed by #733: deploy by FTP"
 		c.Summary = c.Short
 	}

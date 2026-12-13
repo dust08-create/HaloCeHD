@@ -68,7 +68,6 @@ The "proposed home" column was the phase 1 proposal (built in phase 2, see the e
 | `D:\halo_hd.ini` | `fx_ini_save` (`fsx.c`) | R | root | fixed size, in place, crc | unchanged |
 | `D:\debug.log` | `fx_log_write` (`fsx.c`) | D | root | 4 slots x 16 KiB (`fsx.c:27-28`), rewritten in place; bounded | `D:\h720dev\logs\` |
 | `D:\bugs\NNNN\{screen.bmp, core.bin, state.txt}` | `64_playtest.asm` via `ss_bug_new` (`shotfs.c:305`) | D | `D:\bugs` | `bug_max` 100, `SS_ENT_CAP` 700 entries, 64 MiB floor. `core.bin` is about 3.4 MB (0x345000) each, so 100 snapshots is about 340 MB, the largest D: consumer | `D:\h720dev\bugs\` |
-| `D:\bugs\last_state.txt` | `pt_last_state` (`64_playtest.asm:1169`) | D | `D:\bugs` | one file, rewritten in place | `D:\h720dev\bugs\` |
 | `D:\core\core.bin`, `core.tmp` | `telem.c` `tl_scene_do` | D/T | `D:\core` | one slot (overwritten); NONE for an orphan `core.tmp` | `D:\h720dev\core\` |
 | `D:\scene_<name>.bin`, `D:\scene_<name>.tmp` | `telem.c` (`tl_scene_do` ~612-620, xbx `scene save`); the `.tmp` is renamed to `.bin` when the copy is whole | T | root | NONE (one file per saved name, name charset only); an orphan `.tmp` of a cut copy has the same gap as `core.tmp` | `D:\h720dev\scenes\` |
 | `D:\telemNNNN.bin` | asm `telem_file_tick`, `telem.c` | T | root | NONE (new number per un-heard capture stop) | `D:\h720dev\telem\` |
@@ -84,7 +83,7 @@ The "proposed home" column was the phase 1 proposal (built in phase 2, see the e
 | `D:\rescue.xbe`, `D:\ini.old` | none: names only in the xw allowlist (`xw.c:394`) | X | root | STALE: `rescue.xbe` is "W2, not built" (`cmd_good.go:86`); `ini.old` is not the name deploy writes (`halo_hd.ini.old` is) | n/a; prune from the allowlist or keep as reserved names |
 | anything xbx `put` sends (`cmd_put.go`) | xbx `put` | X | wherever the agent says | NONE (an agent's own `big.bin`, test files stay) | `D:\h720dev\xbx\` only, wiped at seat release |
 
-Class (c), known stray: the old `D:\crashes\crash000N.txt`, `crash.log`, `debug.log` and `h720boot.flg` files from earlier builds are left alone (no build writes them since #733); xbx gc and the owner delete them, the PC side does not.
+Class (c), known stray: the old `D:\crashes\crash000N.txt`, `crash.log`, `debug.log`, `h720boot.flg`, `D:\bugs\crash_NNNN` and `D:\bugs\last_state.txt` files from earlier builds are left alone (no build writes them since #733 and #803); xbx gc and the owner delete them, the PC side does not.
 
 Gaps in phase 1 (all closed in phase 2, see the end of this file): `D:\scene_*.bin`, `D:\telemNNNN.bin`, `D:\recNNNN.inp`, `D:\burst\*`, an orphan `D:\core\core.tmp`, and everything xbx `put` writes. The xbx PC-side caps in `tools/xbx/data/gc.tsv` cover only PC outputs, not the console disk.
 

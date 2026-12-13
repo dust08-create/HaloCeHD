@@ -88,10 +88,6 @@ ui_map_load_hook:
     pushfd
     call    OCC_ui_inject                     ; the tag injection (src/ui_inject.c)
     call    res_request_for_map               ; SP/MP resolution per map
-%ifdef PLAYTEST
-    mov     eax, 1                            ; (may open the file: map loads only)
-    call    pt_last_state                     ; D:\bugs\last_state.txt (hangs)
-%endif
     popfd
     popad
     jmp     [ui_map_load_ret]

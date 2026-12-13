@@ -252,10 +252,6 @@ label g_pt_deleted	1
 label g_pt_dst	1
 label g_pt_end	1
 label g_pt_loading	1
-label g_pt_ls_fail	1
-label g_pt_ls_h	1
-label g_pt_ls_skip	1
-label g_pt_ls_us	1
 label g_pt_maxchunk	1
 label g_pt_next	1
 label g_pt_ntext	1
@@ -271,7 +267,6 @@ label g_pt_shotok	1
 label g_pt_src	1
 label g_pt_state	1
 label g_pt_t0	1
-label g_pt_t1	1
 label g_pt_tagtext	1
 label g_pt_tmp	1
 label g_pt_wait	1
@@ -682,8 +677,6 @@ label present_ret	1
 label pt_asm_max_v	1
 label pt_boot	1
 label pt_c_max_v	1
-label pt_ckpt_hook	1
-label pt_coreload_hook	1
 label pt_coresave_hook	1
 label pt_dir	1
 label pt_draw	1
@@ -692,17 +685,12 @@ label pt_finish	1
 label pt_fwrite	1
 label pt_fwrite_acc	1
 label pt_in_gameplay	1
-label pt_last_state	1
-label pt_ls_iosb	1
-label pt_ls_off	1
-label pt_mkbugs	1
 label pt_nbuf	1
 label pt_new_folder	1
 label pt_notice	1
 label pt_overlay_flags	1
 label pt_path	1
 label pt_put_settings	1
-label pt_revert_hook	1
 label pt_snapshot	1
 label pt_state_build	1
 label pt_tag_bounds	1
@@ -773,7 +761,6 @@ label s_core_notgame	1
 label s_core_open	1
 label s_core_src	1
 label s_core_timeout	1
-label s_empty	1
 label s_font_name	1
 label s_gms0	1
 label s_gms1	1
@@ -809,9 +796,6 @@ label s_pt_c3	1
 label s_pt_c4	1
 label s_pt_core	1
 label s_pt_head	1
-label s_pt_last	1
-label s_pt_lsk	1
-label s_pt_lsw	1
 label s_pt_n_failed	1
 label s_pt_n_full	1
 label s_pt_n_head	1
@@ -991,8 +975,8 @@ label zoom_mask_bind4	1
 label zoom_vsc_hook	1
 lines src/asm/00_header.asm	161
 lines src/asm/10_core_hooks.asm	838
-lines src/asm/11_patch_table.asm	335
-lines src/asm/20_menu.asm	58
+lines src/asm/11_patch_table.asm	330
+lines src/asm/20_menu.asm	54
 lines src/asm/30_res_modes.asm	704
 lines src/asm/31_present_pacing.asm	395
 lines src/asm/32_res_switch.asm	373
@@ -1018,5 +1002,5 @@ lines src/asm/61_stats.asm	191
 lines src/asm/80_data.asm	194
 lines src/dev/62_telem.asm	845
 lines src/halo720.asm	40
-lines src/playtest/64_playtest.asm	911
+lines src/playtest/64_playtest.asm	784
 lines src/stock/thunks_shadows.asm	186

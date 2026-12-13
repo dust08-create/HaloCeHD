@@ -401,7 +401,7 @@ XLF static u32 xw_prot(const u8 *nm, u32 n, u32 wr)
 {
     if (wr == 2u && xw_isdef(nm, n)) return 0;
     static const char *const dirs[] = { "maps", "bink", "xdemos", "_resources", "default.xbe", "default.tbn", "fanart.jpg", "icon.png", 0 };
-    static const char *const own[] = { "dev.xbe", "good.xbe", "rescue.xbe", "halo_hd.ini", "ini.old", "h720boot.flg", "crash.log", 0 };
+    static const char *const own[] = { "dev.xbe", "good.xbe", "rescue.xbe", "halo_hd.ini", "ini.old", 0 };
     u32 i, root = 1;
     for (i = 0; i < n; i++) if (nm[i] == '\\' || nm[i] == '/') root = 0;
     for (i = 0; dirs[i]; i++) if (xw_has(nm, n, dirs[i])) return 1;

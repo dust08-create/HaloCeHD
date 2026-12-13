@@ -480,3 +480,15 @@ func (s *Session) provenRunning(img *instImage) *instError {
 	}
 	return nil
 }
+
+func allDigitsOrWord(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.') {
+			return false
+		}
+	}
+	return true
+}
