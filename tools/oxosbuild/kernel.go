@@ -272,11 +272,23 @@ func buildKernel(cfg kernelConfig) error {
 	if _, err := runIn(b.kdir, OBJCOPY, "--strip-all", B+"/oxoskrnl.dbg.exe", B+"/oxoskrnl.exe"); err != nil {
 		return err
 	}
-	// Not ported yet (docs/modules/build.md, #829 follow-ups): check_kernel_layout.py, the Makefile's checks on the link (boot-only objects and entries).
-	if err := checkCLibraryUse(src); err != nil {
+	// The checks on the link: a fault fails the build (and removes the kernel, as the Makefile did).
+	lc := layoutConfig{Exe: filepath.Join(out, "oxoskrnl.exe"), Map: filepath.Join(out, "oxoskrnl.map"), Nm: NM, Dir: b.kdir, Objects: objs}
+	if err := layoutFromTree(b.kdir, &lc); err != nil {
+		os.Remove(lc.Exe)
 		return err
 	}
-	fmt.Println("kernel linked (layout check not ported: see docs/modules/build.md)")
+	summary, err := checkLayout(&lc)
+	if err != nil {
+		os.Remove(lc.Exe)
+		return err
+	}
+	fmt.Println(summary)
+	if err := checkCLibraryUse(src); err != nil {
+		os.Remove(lc.Exe)
+		return err
+	}
+	fmt.Println("kernel linked")
 
 	// Kernel modules.
 	var modObjs []string

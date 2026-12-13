@@ -86,6 +86,6 @@ The `folders` check of h7 reads the release build's dependency files and fails w
 | gen_def (Python) | 92 | ported (`gendef.go`) |
 | link_kernel_modules (Python) | 106 | ported (`linkmods.go`); the `.dwarf.elf` copy (GNU objcopy, crash-dump symbols only, not in the image) is not made |
 | check_c_library_use (Python) | 36 | ported (`clib.go`) |
-| check_kernel_layout (Python) | 176 | follow-up: map and PE reader are in `flat.go` / `linkmods.go` (`kernelMapSymbols`, `parsePE`); port the boot-only objects and entries checks of the link as `oxosbuild layout`, run it in `kernel` after the strip |
+| check_kernel_layout (Python) | 176 | ported (`layout.go`, `oxosbuild layout`, run by `oxosbuild kernel` after the strip; a fault fails the build and removes `oxoskrnl.exe`, as the Makefile did). BOOT_OBJS, BOOT_ENTRIES and KI_DATA_COPY_SIZE are read from the tree's `kernel/Makefile` and `src/arch/entry.S`. Verdicts and output equal the Python script's on 29 local sets (7 `build/out_*` sets from the v0.6.9 and fork builds, and 22 probe sets; 14 pass, 15 fail with identical violation lists; probe10 skipped, its objects are gone) |
 | harden_xcodes (Python) | 88 | follow-up, not on the flat-kernel path (boot parts: xcodes, 2BL, reset); port with the BIOS image step in the fork-import work |
 | make_kernel_symbols (Python) | n/a | debug symbol files only, already skipped by the driver |

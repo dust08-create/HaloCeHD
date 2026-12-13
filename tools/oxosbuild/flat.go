@@ -15,6 +15,7 @@ const (
 	modulesMagic      = 0x4D4B4F58 // "XOKM", XK_KERNEL_MODULES_MAGIC
 	modulesBase       = 0xB0000000 // XK_KERNEL_MODULES_BASE
 	modulesMaxBytes   = 0x20000    // XK_KERNEL_MODULES_MAX_BYTES
+	kernelMaxBytes    = 0x400000   // the kernel's SizeOfImage limit (it is about 0x43000): keeps the image allocation and the uint32 sums below small
 	subsystemXbox     = 14         // IMAGE_SUBSYSTEM_XBOX, set on the flat file's optional header
 	defaultFlashCopy  = 0xFFFFF8E0 // DOS header 0x30: where the flash copy of the initialised .data sits (unused at entry)
 	dosFieldBSS       = 0x28
@@ -156,6 +157,9 @@ func flatKernel(kernel, modules []byte, flashCopy uint32) ([]byte, error) {
 	if data.rawsz > data.vsize {
 		return nil, errors.New("kernel .data raw size is larger than its virtual size")
 	}
+	if k.sizeOfImage() > kernelMaxBytes {
+		return nil, fmt.Errorf("kernel image %#x bytes, limit %#x", k.sizeOfImage(), kernelMaxBytes)
+	}
 	kimg, err := k.mapImage(true)
 	if err != nil {
 		return nil, fmt.Errorf("kernel: %w", err)
@@ -169,6 +173,15 @@ func flatKernel(kernel, modules []byte, flashCopy uint32) ([]byte, error) {
 	out := make([]byte, total)
 	copy(out, kimg)
 
+	// The words written below must lie inside the file: a crafted kernel can hold a section table or an optional header beyond its own SizeOfImage.
+	if len(out) < 0x40 || k.nt+ntOffsetSubsystem+2 > len(out) {
+		return nil, errors.New("kernel: headers outside the flat file")
+	}
+	for _, s := range k.sections {
+		if s.hdr+24 > len(out) {
+			return nil, fmt.Errorf("kernel: header of section %s outside the flat file", s.name)
+		}
+	}
 	// Section table: file offset == RVA, raw size = the virtual size to the alignment (BSS included, zero).
 	for _, s := range k.sections {
 		raw := alignUp(s.vsize, flatAlign)
