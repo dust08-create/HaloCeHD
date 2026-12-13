@@ -1,0 +1,20 @@
+# h7 tidy rules (#788, D-proc-239/240). Owner can tune. 0 or - = no cap. Everything tidy removes goes to archive/trash/DATE (restore: h7 tidy --restore ITEM) except gate work folders (removed through git) and trash older than expire days.
+# folder: project root (root:) | wt: | agent: | gate: (the gate cache, default ~/.cache/halo720-gate/wt) | trash: (archive/trash)
+# mode:  any        each entry (file or folder) that matches pattern is a unit; skip = names left alone (several globs joined with |)
+#        files|dirs only files / only folders; a folder that holds .git (a checkout) or a keep/ folder is never a unit
+#        worktrees  wt/ folders that are git work folders: removed when the ticket is closed, the branch is merged into origin/main and nothing is uncommitted or untracked; the branch stays
+#        gatewt     gate work folders: removed through git when older than max_age_days and not in use
+#        rotate     one file; over max_mb it becomes NAME.1, .1 -> .2 ...; keep_newest old copies stay, older ones go to the trash
+#        expire     trash DATE folders older than max_age_days are deleted for good (D-proc-240: 14 days); this is the only permanent delete
+# Order for any/files/dirs: never the newest keep_newest; then older than max_age_days; then oldest first until under max_mb.
+# Never touched whatever this table says (code, tidy_never): key/token/password files, XboxBios.bin, links, anything git-tracked in a checkout, the folders named in the card, agent/keep, anything a running process has open.
+kind	folder	mode	pattern	skip	max_mb	max_age_days	keep_newest	note
+root	root:	any	*	CLAUDE.md|Halo 720p|HaloCeHD|XboxBios.bin|agent|archive|ghidra|oxos|restore|sdk docs|telemetry|toolchain|wt|.claude|.git|.gitignore|.gitattributes|.vscode	-	1	0	project root: only what belongs there; the rest untouched for a day goes to the trash
+wtloose	wt:	any	*	-	-	1	0	loose files and folders in wt/ (logs, diffs, builds)
+worktrees	wt:	worktrees	*	-	-	-	0	finished work folders
+gate	gate:	gatewt	*	-	-	1	0	gate work folders left behind
+agentfiles	agent:	files	*	config.json|scenes.local.tsv|gc_state.json|status.json|deployed.txt|deploy_*|open_tickets.txt|pm_*|boot_last.json|commands.json|task_heartbeat.txt|bridge*|hw_*|xbx*|supervisor.*|tidy_last.tsv|*.lock|*.lock.*|agent.log*	-	14	0	loose files in agent/ (state files excluded)
+agentdirs	agent:	dirs	*	keep|syms|telem|crash|ram|ftp|inbox|jobs|jobs_held|done|api|hw_*|scratch|shots	500	14	3	ticket and test folders in agent/ (500 MB, 14 days; xbx gc owns telem, crash, ram, syms)
+agentscratch	agent:scratch	any	*	-	300	14	3	agent/scratch, where agents put throwaway files
+hwlog	agent:	rotate	hw_log.jsonl	-	50	-	2	hardware log
+trash	trash:	expire	*	-	-	14	0	trash older than 14 days (D-proc-240)
