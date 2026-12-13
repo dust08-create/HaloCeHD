@@ -17,7 +17,7 @@ Rating builds (#330, `src/playtest/pt_rate.c`, owned by [governor](governor.md))
 
 ## Does NOT own
 
-Filesystem owns safe naming/writes. There is no crash, hang or watchdog capture in any build (#733, #803): no `crash_NNNN` folders, no `last_state.txt`.
+Filesystem owns safe naming/writes. There is no crash, hang or watchdog capture in any build (#733, #803): no `crash_NNNN` folders, no last-state file.
 The tester’s visual verdict does not follow from a successful screenshot save.
 
 ## Entry points and who calls them

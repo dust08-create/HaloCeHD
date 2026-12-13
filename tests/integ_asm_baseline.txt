@@ -975,8 +975,8 @@ label zoom_mask_bind4	1
 label zoom_vsc_hook	1
 lines src/asm/00_header.asm	161
 lines src/asm/10_core_hooks.asm	838
-lines src/asm/11_patch_table.asm	335
-lines src/asm/20_menu.asm	58
+lines src/asm/11_patch_table.asm	330
+lines src/asm/20_menu.asm	54
 lines src/asm/30_res_modes.asm	704
 lines src/asm/31_present_pacing.asm	395
 lines src/asm/32_res_switch.asm	373
@@ -1002,5 +1002,5 @@ lines src/asm/61_stats.asm	191
 lines src/asm/80_data.asm	194
 lines src/dev/62_telem.asm	845
 lines src/halo720.asm	40
-lines src/playtest/64_playtest.asm	911
+lines src/playtest/64_playtest.asm	784
 lines src/stock/thunks_shadows.asm	186

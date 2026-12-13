@@ -27,7 +27,7 @@ func TestClassifyRoot(t *testing.T) {
 		{"maps", true, clsStock, ""},
 		{"Maps", true, clsStock, ""},
 		{"dev.xbe", false, clsBoot, ""},
-		{"H720BOOT.FLG", false, clsBoot, ""},
+		{"H720BOOT.FLG", false, clsStray, ""}, // no build writes it any more (#803): a stray for the owner to delete
 		{"defaultv1.xbe", false, clsBoot, ""},
 		{"defaultNewCavev2.xbe", false, clsBoot, ""},
 		{"replay.dwb", false, clsBoot, ""},
@@ -227,6 +227,8 @@ func TestSweepMovesRotatesAndFlagsStrays(t *testing.T) {
 	delete(e.f.files, "big.bin")
 	delete(e.f.files, "psub1.inp")
 	delete(e.f.files, "xlt/up.bin")
+	delete(e.f.files, "h720boot.flg")
+	delete(e.f.files, "debug.log")
 	if code, out, errs := e.run("gc", "--console"); code != 0 || !strings.Contains(out, "game root: clean") {
 		t.Fatalf("clean root: %d\n%s\n%s", code, out, errs)
 	}

@@ -84,7 +84,6 @@ asm:tl_xgdc	dev	53	0	2	2	2	0	telem	#779	D-arch-260	telem frame record, net tick 
 asm:tl_xin	dev	1483	2	93	93	80	65	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:tl_xopen	dev	8	0	0	0	1	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:tl_xset	dev	11	0	0	0	1	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
-asm:ui_map_load_hook	both	2	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:vsync_apply	both	5	1	1	2	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:w10_end	both	7	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 asm:w10_spin	both	4	0	0	0	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
