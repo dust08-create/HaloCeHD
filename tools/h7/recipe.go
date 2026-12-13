@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -108,6 +109,54 @@ type Image struct {
 	SavesVA                                               int64  // #778: the stock call skipped when the flavour defines SavesDefine
 	SavesOrig, SavesNew                                   []byte
 	SavesDefine                                           string
+	Patches                                               []BytePatch // #833: image.tsv `patch` rows, applied to the stock image at build time in every flavour
+}
+
+// BytePatch is one build-time patch of the stock image: Stock at the VA becomes New (equal lengths).
+type BytePatch struct {
+	VA         int64
+	Stock, New []byte
+}
+
+// parseBytePatch reads the value of an image.tsv patch row: va:stock bytes:new bytes (hex, comma separated).
+func parseBytePatch(s string) (BytePatch, error) {
+	var p BytePatch
+	f := strings.Split(s, ":")
+	if len(f) != 3 {
+		return p, fmt.Errorf("image.tsv: patch %q is not va:stock:new", s)
+	}
+	va, err := strconv.ParseInt(f[0], 0, 64)
+	if err != nil {
+		return p, fmt.Errorf("image.tsv: patch %q: bad address", s)
+	}
+	p.VA = va
+	for i, dst := range []*[]byte{&p.Stock, &p.New} {
+		for _, h := range strings.Split(f[i+1], ",") {
+			v, err := strconv.ParseUint(h, 16, 8)
+			if err != nil {
+				return p, fmt.Errorf("image.tsv: patch %q: %q is not a hex byte", s, h)
+			}
+			*dst = append(*dst, byte(v))
+		}
+	}
+	if len(p.Stock) != len(p.New) {
+		return p, fmt.Errorf("image.tsv: patch %q: stock and new bytes differ in length", s)
+	}
+	return p, nil
+}
+
+// applyBytePatches checks the stock bytes of every patch in the image x and writes the new ones; a mismatch or an address outside the file is refused.
+func applyBytePatches(x []byte, im *Image) error {
+	for _, p := range im.Patches {
+		at := int(im.TextRaw + p.VA - im.TextVA)
+		if at < 0 || at+len(p.Stock) > len(x) || !bytes.Equal(x[at:at+len(p.Stock)], p.Stock) {
+			return fmt.Errorf("the stock bytes at 0x%x are not the expected % x (image.tsv patch)", p.VA, p.Stock)
+		}
+	}
+	for _, p := range im.Patches {
+		copy(x[int(im.TextRaw+p.VA-im.TextVA):], p.New)
+	}
+	return nil
 }
 
 // CFlags is cflags.tsv, in file order.
@@ -316,7 +365,16 @@ func (r *Recipe) checkVariants() error {
 
 func (r *Recipe) loadImage(t *tsv) error {
 	m := map[string]string{}
+	var patches []BytePatch
 	for _, f := range t.rows {
+		if f[0] == "patch" {
+			p, err := parseBytePatch(f[1])
+			if err != nil {
+				return err
+			}
+			patches = append(patches, p)
+			continue
+		}
 		switch f[0] {
 		case "stock_sha", "org", "hook_va", "hook_orig", "init_flags_off", "init_flags_clear", "text_va", "text_raw", "occ_max", "saves_va", "saves_orig", "saves_new", "saves_define":
 		default:
@@ -327,6 +385,7 @@ func (r *Recipe) loadImage(t *tsv) error {
 	re := &rowErr{file: t.file}
 	im := &r.Image
 	im.StockSHA = m["stock_sha"]
+	im.Patches = patches
 	im.Org, im.HookVA = re.num(m["org"], "org"), re.num(m["hook_va"], "hook_va")
 	im.InitFlagsOff, im.InitFlagsClear = re.num(m["init_flags_off"], "init_flags_off"), re.num(m["init_flags_clear"], "init_flags_clear")
 	im.TextVA, im.TextRaw, im.OccMax = re.num(m["text_va"], "text_va"), re.num(m["text_raw"], "text_raw"), re.num(m["occ_max"], "occ_max")

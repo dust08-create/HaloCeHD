@@ -498,3 +498,35 @@ func TestAllAndCaveSkipLikeEachOther(t *testing.T) {
 		t.Errorf("a cave of 0x1800 is a 0x2000 section: 0x%x", sp.caveRS())
 	}
 }
+
+// #833: the build-time byte patches of image.tsv: parsed, applied to a synthetic image, and refused when the stock bytes differ.
+func TestBytePatches(t *testing.T) {
+	p, err := parseBytePatch("0x2DB8A:75,08:90,90")
+	if err != nil || p.VA != 0x2DB8A || !bytes.Equal(p.Stock, []byte{0x75, 0x08}) || !bytes.Equal(p.New, []byte{0x90, 0x90}) {
+		t.Fatalf("parse: %+v %v", p, err)
+	}
+	for _, bad := range []string{"0x1:75", "0x1:75:90,90", "zz:75:90", "0x1:7g:90"} {
+		if _, err := parseBytePatch(bad); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+	im := &Image{TextVA: 0x11000, TextRaw: 0x1000, Patches: []BytePatch{p, {VA: 0x12000, Stock: []byte{0x75}, New: []byte{0xEB}}}}
+	x := make([]byte, 0x40000)
+	x[0x1000+0x2DB8A-0x11000], x[0x1000+0x2DB8A-0x11000+1] = 0x75, 0x08
+	x[0x1000+0x12000-0x11000] = 0x75
+	if err := applyBytePatches(x, im); err != nil {
+		t.Fatal(err)
+	}
+	at := 0x1000 + 0x2DB8A - 0x11000
+	if !bytes.Equal(x[at:at+2], []byte{0x90, 0x90}) || x[0x1000+0x12000-0x11000] != 0xEB {
+		t.Errorf("not applied: % x %x", x[at:at+2], x[0x2000])
+	}
+	y := make([]byte, 0x40000) // stock bytes absent: refused, and nothing written
+	y[0x1000+0x12000-0x11000] = 0x75
+	if err := applyBytePatches(y, im); err == nil || y[0x2000] != 0x75 {
+		t.Errorf("a stock mismatch was not refused cleanly: %v", err)
+	}
+	if err := applyBytePatches(make([]byte, 0x100), im); err == nil {
+		t.Error("an address past the image was accepted")
+	}
+}
