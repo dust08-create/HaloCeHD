@@ -53,10 +53,13 @@ static inline unsigned char UdmaCtlMode(unsigned char Byte) {
     return 0xFF;
 }
 
-// What the controller is set to after a mode change was tried: the new mode's byte when the drive accepted it, else UDMA 2's. A drive that refused (or timed out
-// after a reset) is in a mode we do not know, and the safe byte is the one every start has run with.
-static inline unsigned char UdmaCtlAfter(bool DriveAccepted, unsigned char Mode) {
-    return DriveAccepted ? UdmaCtlByte(Mode) : UDMA_CTL_SAFE;
+// What the controller is set to after a mode change was tried: the new mode's byte when the drive accepted it. A drive that refused stays in the mode it was in
+// (Previous, the mode in use before the request); the controller then follows the slower of that and UDMA 2, so it is never faster than the drive (a drive at
+// UDMA 0 or 1 is not given a controller at 2) and never above the byte every start has run with.
+static inline unsigned char UdmaCtlAfter(bool DriveAccepted, unsigned char Mode, unsigned char Previous) {
+    if (DriveAccepted)
+        return UdmaCtlByte(Mode);
+    return Previous < 2 ? UdmaCtlByte(Previous) : UDMA_CTL_SAFE;
 }
 
 // The whole change in one place, so the driver and its host test (tests/unit/disk_udma_sim.cpp) run the same steps. The caller is at the channel's IRQL with the
@@ -65,9 +68,12 @@ static inline unsigned char UdmaCtlAfter(bool DriveAccepted, unsigned char Mode)
 //   bool Send(unsigned char Mode)        SET FEATURES transfer mode, true when the drive accepted it
 //   void Accepted(unsigned char Mode)    the mode in use is now Mode
 //   void Refused()                       the drive did not accept it (counted)
-//   void SetController(unsigned char Byte)  the controller's timing byte, written and read back
-// True when a command was sent (the caller waits for the drive to be ready again); *Worked says whether the drive accepted it. A mode the drive refuses puts the
-// controller at UDMA 2 (UdmaCtlAfter): the drive is then in a mode we do not know, and the controller is never faster than that.
+//   unsigned char Current()              the mode in use before this change (the drive stays in it when it refuses)
+//   bool SetController(unsigned char Byte)  the controller's timing byte, written and read back; false when the read-back is not what was written
+//   void Mismatch()                      the read-back differed (counted)
+// True when a command was sent (the caller waits for the drive to be ready again); *Worked says whether drive and controller are both in the mode now. A mode the
+// drive refuses leaves it in its previous mode and puts the controller at the slower of that and UDMA 2 (UdmaCtlAfter). A controller byte that does not read
+// back as written (the write did not stick) is counted, the controller goes to UDMA 2 and the drive is sent back to UDMA 2 too, so the two still agree.
 template <class Env>
 static inline bool UdmaChangeMode(Env &E, unsigned char Mode, bool *Worked) {
     if (Worked)
@@ -77,12 +83,24 @@ static inline bool UdmaChangeMode(Env &E, unsigned char Mode, bool *Worked) {
     Mode = UdmaClampMode(Mode);
     if (!E.Listed(Mode))
         return false;
+    unsigned char previous = E.Current();
     bool ok = E.Send(Mode);
     if (ok)
         E.Accepted(Mode);
     else
         E.Refused();
-    E.SetController(UdmaCtlAfter(ok, Mode));
+    if (!E.SetController(UdmaCtlAfter(ok, Mode, previous))) {
+        E.Mismatch();
+        ok = false;
+        if (!E.SetController(UDMA_CTL_SAFE))
+            E.Mismatch();
+        if (E.Current() != 2) { // the drive may be faster than the controller we can be sure of
+            if (E.Send(2))
+                E.Accepted(2);
+            else
+                E.Refused();
+        }
+    }
     if (Worked)
         *Worked = ok;
     return true;

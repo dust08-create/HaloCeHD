@@ -65,6 +65,7 @@ static void H720CheckReset() {
     // FloorOn (before Grant) is a switch and CtlUdma (after the counters) a status, not counters
     memset(&st.Grant, 0, __builtin_offsetof(H720_DISK_STATS, CtlUdma) - __builtin_offsetof(H720_DISK_STATS, Grant));
     st.FloorBusy = 0;
+    st.CtlMismatch = 0;
 }
 
 static H720_DIR_TIMES &H720Dir(bool Write) {
@@ -561,6 +562,7 @@ static void NTAPI DiskFinishIo() {
 // A chunk that did not interrupt within its time (spec/stock/29 §4): the channel is reset, then the chunk is finished as failed, which tries it again up to
 // the retry limit.
 static void NTAPI DiskTimeout() {
+    outb(IDE_BM_COMMAND, 0); // the bus master stops before the reset changes the controller's byte (the channel's timer has stopped it already; this is for any other caller)
     ResetIdeChannel();
     DiskFinishIo();
 }
@@ -1012,13 +1014,14 @@ static bool H720ApplyLookAhead() {
 }
 
 #if H720_UDMA
-// The controller's UDMA timing byte for the hard disk (disk_udma.h): written, then read back into the status byte. Interrupts are off for the index and data
-// port pair, which nothing else may use in between. The caller is at the channel's IRQL, the channel idle.
-static void H720SetController(UCHAR Byte) {
-    ULONG flags = save_flags_cli();
+// The controller's UDMA timing byte for the hard disk (disk_udma.h): written, then read back into the status byte; true when it reads back as written. Each
+// access goes through HalReadWritePCISpace, which does its own cli around the index and data port pair (and ends with sti, so no outer cli would hold): the
+// two accesses are each atomic, the write and the read-back are not, and nothing else writes this byte. The caller is at the channel's IRQL, the channel idle.
+static bool H720SetController(UCHAR Byte) {
     chipset::WritePci8(0, 9, UDMA_CTL_BYTE_PCI, Byte);
-    H720Stats.CtlUdma = chipset::ReadPci8(0, 9, UDMA_CTL_BYTE_PCI);
-    restore_flags(flags);
+    UCHAR back = chipset::ReadPci8(0, 9, UDMA_CTL_BYTE_PCI);
+    H720Stats.CtlUdma = back;
+    return back == Byte;
 }
 
 // The drive's UDMA mode (N = 0 to 6, only one IDENTIFY word 88 lists): SET FEATURES transfer mode, with the interrupt held off as for the look-ahead. The caller
@@ -1036,7 +1039,9 @@ struct H720_UDMA_ENV {
     }
     void Accepted(UCHAR Mode) { H720Stats.UdmaMode = Mode; }
     void Refused() { H720Game.UdmaFail += H720Game.UdmaFail < 255; }
-    void SetController(UCHAR Byte) { H720SetController(Byte); }
+    UCHAR Current() { return H720Stats.UdmaMode; }
+    bool SetController(UCHAR Byte) { return H720SetController(Byte); }
+    void Mismatch() { H720Stats.CtlMismatch++; }
 };
 
 static bool H720SetUdma(UCHAR Mode, bool *Worked) {

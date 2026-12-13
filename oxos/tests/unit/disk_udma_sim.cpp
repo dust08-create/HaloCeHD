@@ -66,7 +66,9 @@ static void table() {
         for (u8 k = 0; k < m; k++) CHECK(UdmaCtlByte(k) != UdmaCtlByte(m), "bytes differ");
     }
     CHECK(UDMA_CTL_BYTE_PCI == 0x63 && 0x60 + (3 - 0) == UDMA_CTL_BYTE_PCI, "the hard disk (primary master) is byte 3 of the register at 0x60; the DVD drive's 0x62 is not touched");
-    CHECK(UdmaCtlAfter(true, 4) == 0xC5 && UdmaCtlAfter(false, 4) == 0xC0 && UdmaCtlAfter(false, 0) == 0xC0, "a refused change puts the controller at UDMA 2");
+    CHECK(UdmaCtlAfter(true, 4, 2) == 0xC5 && UdmaCtlAfter(false, 4, 5) == 0xC0 && UdmaCtlAfter(false, 4, 2) == 0xC0, "a refused change: the controller at UDMA 2 at most");
+    CHECK(UdmaCtlAfter(false, 4, 0) == 0xC2 && UdmaCtlAfter(false, 4, 1) == 0xC1 && UdmaCtlAfter(false, 0, 0) == 0xC2, "a drive that stays at UDMA 0 or 1 keeps its slower controller byte");
+    for (u8 prev = 0; prev < 8; prev++) CHECK(UdmaCtlMode(UdmaCtlAfter(false, 5, prev)) <= (prev < 2 ? prev : 2), "never faster than the previous mode or UDMA 2");
 }
 
 // The drive, the controller and the driver's bookkeeping (UdmaMode, UdmaAsk), driven by the very UdmaChangeMode, UdmaAskAtStart and UdmaAskAfterReset the driver runs.
@@ -84,7 +86,11 @@ struct Machine {
     bool Send(u8 m) { sent++; if (!accept) return false; driveMode = m; return true; }
     void Accepted(u8 m) { udmaMode = m; }
     void Refused() { fails += fails < 255; }
-    void SetController(u8 b) { ctl = b; }
+    u8 Current() { return udmaMode; }
+    bool stick = true; // the controller keeps what is written to it (false: the write does not take, the byte keeps its old value)
+    u8 mismatches;
+    bool SetController(u8 b) { if (stick) ctl = b; return ctl == b; }
+    void Mismatch() { mismatches++; }
     // ApplyUdma, as in hard_disk.cpp: the ask stays until the drive accepted it, three tries at most
     bool Apply() {
         if (udmaAsk < 1 || udmaAsk > 7) { udmaAsk = 0; return false; }
@@ -153,7 +159,7 @@ static void bothAgree() {
         if (kept >= 2) m.Check(true, "right after the restart (the controller is at 2, the drive at its kept mode: no DMA yet)");
         m.BeforeDma();
         if (acc) { m.Check(false, "first command"); CHECK(m.driveMode == 2 && m.ctl == 0xC0, "both at 2"); }
-        else CHECK(m.ctl == UDMA_CTL_SAFE, "a drive that refuses leaves the controller at 2");
+        else CHECK(m.ctl == UdmaCtlByte(m.udmaMode < 2 ? m.udmaMode : 2) && UdmaCtlMode(m.ctl) <= (kept <= 5 ? kept : 2), "a drive that refuses leaves the controller at 2 at most, at UDMA 0 or 1 when the drive is");
     }
     // a restart where the drive was reset to a default of 2..5 and the kernel still believes the kept mode
     for (u8 kept = 0; kept <= 5; kept++) for (u8 def = 2; def <= 5; def++) {
@@ -171,7 +177,7 @@ static void bothAgree() {
         m.accept = acc;
         m.BeforeDma();
         if (acc) m.Check(false, "after the reset, the mode asked for again");
-        else CHECK(m.ctl == UDMA_CTL_SAFE && UdmaCtlMode(m.ctl) <= m.driveMode, "a drive that refuses after the reset: the controller stays at 2");
+        else CHECK(m.ctl == UdmaCtlByte(mode < 2 ? mode : 2) && UdmaCtlMode(m.ctl) <= m.driveMode, "a drive that refuses after the reset: the controller stays at 2 or below");
     }
     // interface CRC errors: the second steps both down to 2
     for (u8 mode = 3; mode <= 5; mode++) {
@@ -189,6 +195,27 @@ static void bothAgree() {
         m.Ask(5); m.BeforeDma();
         CHECK(m.sent == 3 && m.udmaAsk == 0 && m.fails == 3, "a refused mode is tried three times");
         m.Check(false, "after three refusals everything is still at 2");
+    }
+    // a refusal while the drive is at UDMA 0 or 1: the controller follows the drive, not UDMA 2
+    for (u8 from = 0; from < 2; from++) {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
+        m.Boot(false, 0, 2); m.BeforeDma(); m.Ask(from); m.BeforeDma(); m.Check(false, "slow mode");
+        m.accept = false; m.Ask(5); m.BeforeDma();
+        CHECK(m.driveMode == from && m.ctl == UdmaCtlByte(from) && m.udmaMode == from, "drive and controller stay at the slow mode after a refusal");
+    }
+    // the write does not stick: counted, controller at UDMA 2 (the byte it still has), the drive sent back to 2, no request left over
+    for (u8 to = 3; to <= 5; to++) {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
+        m.Boot(false, 0, 2); m.BeforeDma(); m.stick = false; m.Ask(to); m.BeforeDma();
+        CHECK(m.mismatches >= 1 && m.ctl == UDMA_CTL_SAFE && m.driveMode == 2 && m.udmaMode == 2, "a controller byte that does not read back puts both at UDMA 2");
+        CHECK(m.udmaAsk == 0 || m.tries > 0, "the request is retried or dropped, not left pending forever");
+        m.Check(false, "after the mismatch");
+    }
+    // a mismatch while the drive is at UDMA 2 anyway: no second drive command is needed
+    {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
+        m.Boot(false, 0, 2); m.BeforeDma(); m.stick = false; m.sent = 0; m.Ask(2); m.BeforeDma();
+        CHECK(m.sent == 1 && m.mismatches == 0, "UDMA 2 over UDMA 2: the byte is 0xC0 already and reads back");
     }
     // a mode the drive does not list is never sent and changes nothing
     {

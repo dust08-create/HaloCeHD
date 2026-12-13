@@ -71,6 +71,7 @@ struct H720_DISK_STATS {
     UCHAR CtlPad[3];   // 0x2ED
     // #790 (probe 14), added at the end again; cleared by the reset byte.
     ULONG FloorBusy;   // 0x2F0 floors refused because another thread still had one (its owner never reached Release: the lock is dead, a stuck floor shows here)
+    ULONG CtlMismatch; // 0x2F4 controller byte writes whose read-back differed (the controller then went to 0xC0 and the drive back to UDMA 2)
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
@@ -78,7 +79,8 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, FloorOn) == 0x2A8 && __builtin
               __builtin_offsetof(H720_DISK_STATS, GrantHist) == 0x2B8 && __builtin_offsetof(H720_DISK_STATS, Hold) == 0x2D8 &&
               __builtin_offsetof(H720_DISK_STATS, FloorHandOvers) == 0x2E4 && __builtin_offsetof(H720_DISK_STATS, CtlUdma) == 0x2EC);
 static_assert(__builtin_offsetof(H720_DISK_STATS, FloorBusy) == 0x2F0);
-static_assert(sizeof(H720_DISK_STATS) == 0x2F4);
+static_assert(__builtin_offsetof(H720_DISK_STATS, CtlMismatch) == 0x2F4);
+static_assert(sizeof(H720_DISK_STATS) == 0x2F8);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);
