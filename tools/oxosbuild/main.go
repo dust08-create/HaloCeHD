@@ -1,7 +1,11 @@
 // oxosbuild builds the OXOS kernel file with Go (#829, part of #820). Go, stdlib only; the compiler and linker are LLVM's.
 //
+//	oxosbuild kernel -src TREE -out DIR [-version 0.6.9] [-llvm DIR]   compile, link and pack the kernel: oxoskrnl.exe, kernel_modules.exe, oxoskrnl.flat.exe
 //	oxosbuild flat -kernel oxoskrnl.exe -modules kernel_modules.exe -out oxoskrnl.flat.exe   pack the two PE files as the flat kernel
-//	oxosbuild info FILE                                                                       print the PE and modules-header fields of a kernel file
+//	oxosbuild ucode -out ucode.inc FILE...                              the Intel microcode include (was tools/mkucode.py)
+//	oxosbuild def -table exports.txt -out oxoskrnl.def [-nm llvm-nm] OBJECT...   the kernel's ordinal .def (was tools/gen_def.py)
+//	oxosbuild modules -kernel EXE -map MAP -out EXE [-base 0xB0000000] OBJECT...   link the kernel modules (was tools/link_kernel_modules.py)
+//	oxosbuild clib -src TREE                                            fail on title-only Rtl* calls in OXOS code (was tools/check_c_library_use.py)
 package main
 
 import (
@@ -15,6 +19,7 @@ func main() {
 		usage()
 	}
 	var err error
+	args := os.Args[2:]
 	switch os.Args[1] {
 	case "flat":
 		fs := flag.NewFlagSet("flat", flag.ExitOnError)
@@ -22,8 +27,55 @@ func main() {
 		modules := fs.String("modules", "", "kernel_modules.exe (stripped link)")
 		out := fs.String("out", "", "flat kernel file to write")
 		flash := fs.Uint("flash", defaultFlashCopy, "DOS header word 0x30: flash address of the .data copy")
-		fs.Parse(os.Args[2:])
+		fs.Parse(args)
 		err = cmdFlat(*kernel, *modules, *out, uint32(*flash))
+	case "kernel":
+		fs := flag.NewFlagSet("kernel", flag.ExitOnError)
+		var c kernelConfig
+		fs.StringVar(&c.Src, "src", "", "OXOS source tree (kernel/, shared/, sdk/, third_party/)")
+		fs.StringVar(&c.Out, "out", "", "build folder")
+		fs.StringVar(&c.Version, "version", "", "VERSION=X.Y.Z as for make release (empty: DEV)")
+		fs.StringVar(&c.LLVM, "llvm", "", "folder of the LLVM tools (default: the PATH)")
+		fs.StringVar(&c.Probe1, "probe1", "0", "H720_PROBE1 (0 or 1)")
+		fs.StringVar(&c.Level2, "level2", "0", "H720_START_LEVEL2 (0 or 1)")
+		fs.IntVar(&c.Jobs, "j", 8, "parallel compiles")
+		fs.Parse(args)
+		if c.Src == "" || c.Out == "" {
+			err = fmt.Errorf("kernel needs -src and -out")
+		} else {
+			err = buildKernel(c)
+		}
+	case "ucode":
+		fs := flag.NewFlagSet("ucode", flag.ExitOnError)
+		out := fs.String("out", "", "ucode.inc to write")
+		fs.Parse(args)
+		err = mkUcode(*out, fs.Args())
+	case "def":
+		fs := flag.NewFlagSet("def", flag.ExitOnError)
+		table := fs.String("table", "exports.txt", "export table")
+		out := fs.String("out", "", ".def file to write")
+		nm := fs.String("nm", "", "llvm-nm, needed for rows naming a kernel function")
+		fs.Parse(args)
+		err = genDef(*table, *out, *nm, fs.Args())
+	case "modules":
+		fs := flag.NewFlagSet("modules", flag.ExitOnError)
+		var l modulesLink
+		base := fs.Uint("base", modulesBase, "link address of the modules image")
+		fs.StringVar(&l.Kernel, "kernel", "", "the kernel's stripped link")
+		fs.StringVar(&l.Map, "map", "", "the kernel's map")
+		fs.StringVar(&l.Out, "out", "", "kernel_modules.exe to write")
+		fs.StringVar(&l.Linker, "linker", "lld-link", "lld-link")
+		fs.StringVar(&l.CC, "cc", "clang", "clang")
+		fs.StringVar(&l.Objcopy, "objcopy", "llvm-objcopy", "llvm-objcopy")
+		fs.StringVar(&l.Nm, "nm", "llvm-nm", "llvm-nm")
+		fs.Parse(args)
+		l.Base, l.Objects = uint32(*base), fs.Args()
+		err = l.run()
+	case "clib":
+		fs := flag.NewFlagSet("clib", flag.ExitOnError)
+		src := fs.String("src", ".", "OXOS source tree")
+		fs.Parse(args)
+		err = checkCLibraryUse(*src)
 	default:
 		usage()
 	}
@@ -34,7 +86,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: oxosbuild flat -kernel FILE -modules FILE -out FILE")
+	fmt.Fprintln(os.Stderr, "usage: oxosbuild kernel|flat|ucode|def|modules|clib [flags]  (see tools/oxosbuild/main.go)")
 	os.Exit(2)
 }
 

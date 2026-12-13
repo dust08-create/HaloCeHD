@@ -48,3 +48,26 @@ func TestFlatMatchesLocalSets(t *testing.T) {
 		t.Skip("no complete set under H7_OXOS_PROBES")
 	}
 }
+
+// TestUcodeMatchesLocal compares the microcode include with the one a build set holds (first comment line aside: it names the generator).
+func TestUcodeMatchesLocal(t *testing.T) {
+	root := os.Getenv("H7_OXOS_PROBES")
+	if root == "" {
+		t.Skip("H7_OXOS_PROBES not set")
+	}
+	dir := filepath.Join(root, "build", "src_v0.6.9", "third_party", "intel_ucode")
+	want, err := os.ReadFile(filepath.Join(root, "probe17c", "out", "ucode.inc"))
+	if err != nil {
+		t.Skip("no ucode.inc under H7_OXOS_PROBES")
+	}
+	out := filepath.Join(t.TempDir(), "ucode.inc")
+	if err := mkUcode(out, []string{filepath.Join(dir, "06-08-06"), filepath.Join(dir, "06-08-0a")}); err != nil {
+		t.Skip("no microcode files:", err)
+	}
+	got, _ := os.ReadFile(out)
+	_, g, _ := bytes.Cut(got, []byte("\n"))
+	_, w, _ := bytes.Cut(bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n")), []byte("\n")) // the reference was written by Windows Python: CRLF
+	if !bytes.Equal(g, w) {
+		t.Errorf("ucode.inc body differs (%d vs %d bytes)", len(g), len(w))
+	}
+}

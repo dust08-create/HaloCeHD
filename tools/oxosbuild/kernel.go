@@ -1,0 +1,320 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// kernelConfig is what `oxosbuild kernel` needs: the OXOS source tree (kernel/, shared/, sdk/, third_party/), the build folder and the switches of the
+// build (kernel/Makefile: make bios_256k MCPX16=1 SELFTEST=0, without make). Every command runs in <Src>/kernel, as make's did, and takes its paths
+// relative to it, so the objects (and the link's build hash) do not depend on where the tree is.
+type kernelConfig struct {
+	Src, Out string
+	Version  string // "0.6.9" as make release VERSION=; empty: a DEV build
+	LLVM     string // folder of clang, lld-link, llvm-nm, llvm-objcopy; empty: the PATH
+	Probe1   string // H720_PROBE1 (0 or 1)
+	Level2   string // H720_START_LEVEL2 (0 or 1)
+	Jobs     int
+}
+
+type kernelBuild struct {
+	kernelConfig
+	kdir string
+}
+
+func (b *kernelBuild) tool(name string) string {
+	if b.LLVM == "" {
+		return name
+	}
+	return filepath.ToSlash(filepath.Join(b.LLVM, name))
+}
+
+func (b *kernelBuild) rel(p string) string {
+	abs, _ := filepath.Abs(p)
+	r, err := filepath.Rel(b.kdir, abs)
+	if err != nil {
+		return filepath.ToSlash(abs)
+	}
+	return filepath.ToSlash(r)
+}
+
+func (b *kernelBuild) glob(pattern string) []string {
+	m, _ := filepath.Glob(filepath.Join(b.kdir, pattern))
+	var r []string
+	for _, f := range m {
+		r = append(r, b.rel(f))
+	}
+	sort.Strings(r)
+	return r
+}
+
+// versionHeader is the generated kernel/Makefile XK_VERSION_HEADER.
+func versionHeader(version string) (header, imageVersion string) {
+	text, number, release := "DEV", "DEV", "0"
+	imageVersion = "DEV"
+	if version != "" {
+		text, number, release, imageVersion = "v"+version, version, "1", version
+	}
+	return fmt.Sprintf("#define XK_VERSION_TEXT \"%s\"\n#define XK_VERSION_NUMBER \"%s\"\n#define XK_RELEASE_VERSION %s\n", text, number, release), imageVersion
+}
+
+// checkUcodeSums verifies the vendored Intel microcode files against SHA256SUMS.
+func checkUcodeSums(dir string) error {
+	sums, err := os.ReadFile(filepath.Join(dir, "SHA256SUMS"))
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(string(sums), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 {
+			continue
+		}
+		d, err := os.ReadFile(filepath.Join(dir, strings.TrimPrefix(f[1], "*")))
+		h := sha256.Sum256(d)
+		if err != nil || hex.EncodeToString(h[:]) != f[0] {
+			return fmt.Errorf("ucode checksum %s", f[1])
+		}
+	}
+	return nil
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// buildKernel compiles the kernel and its modules, links and strips them, links the modules against the kernel and writes the flat kernel:
+// <Out>/oxoskrnl.exe, kernel_modules.exe, oxoskrnl.flat.exe (plus maps, the .def and the debug links). The boot parts (2BL, xcodes) and the BIOS image
+// are not built here.
+func buildKernel(cfg kernelConfig) error {
+	b := &kernelBuild{kernelConfig: cfg}
+	src, err := filepath.Abs(cfg.Src)
+	if err != nil {
+		return err
+	}
+	out, err := filepath.Abs(cfg.Out)
+	if err != nil {
+		return err
+	}
+	b.Src, b.Out = src, out
+	b.kdir = filepath.Join(src, "kernel")
+	if cfg.Probe1 == "" {
+		b.Probe1 = "0"
+	}
+	if cfg.Level2 == "" {
+		b.Level2 = "0"
+	}
+	if b.Jobs <= 0 {
+		b.Jobs = 8
+	}
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	B := b.rel(out)
+	ROOT := ".."
+	CXX, CC, LD, OBJCOPY, NM := b.tool("clang++.exe"), b.tool("clang.exe"), b.tool("lld-link.exe"), b.tool("llvm-objcopy.exe"), b.tool("llvm-nm.exe")
+
+	hdr, _ := versionHeader(b.Version)
+	if err := os.MkdirAll(filepath.Join(out, "generated"), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, "generated", "xk_version.h"), []byte(hdr), 0o644); err != nil {
+		return err
+	}
+
+	target := []string{"--target=i386-pc-win32", "-march=pentium", "-mno-sse", "-mno-mmx", "-mno-80387"}
+	dwarf := []string{"-g", "-gdwarf-4", "-mllvm", "-dwarf-linkage-names=Abstract", "-mllvm", "-enable-shrink-wrap=false",
+		"-fdebug-prefix-map=" + filepath.ToSlash(src) + "=/oxos"}
+	cxxflags := append([]string{}, target...)
+	cxxflags = append(cxxflags, "-std=c++23", "-ffreestanding", "-fno-exceptions", "-fno-rtti", "-fno-builtin", "-fno-stack-protector",
+		"-fno-threadsafe-statics", "-fno-omit-frame-pointer", "-nostdlib", "-Oz")
+	cxxflags = append(cxxflags, dwarf...)
+	cxxflags = append(cxxflags, "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-Isrc", "-Wno-error=unused-but-set-global",
+		"-DXK_BOOT_SELFTEST=0", "-DXK_RETAIL_MEDIA_POLICY=0", "-DXK_TRACE_IMPORTS=0", "-DXK_DEBUG_SERIAL=0", "-DXK_STATEDUMP=0", "-DXK_REBOOT_TEST=0",
+		"-DXK_GDB=0", "-DXK_GDB_WAIT=0", "-I"+B+"/generated", "-I"+ROOT+"/sdk/include", "-I"+ROOT+"/sdk/src", "-I"+ROOT+"/shared", "-DOXOS_KERNEL",
+		"-DXK_NETBOOT_IP=192,168,1,222", "-DH720_PROBE1="+b.Probe1, "-DH720_START_LEVEL2="+b.Level2)
+	asflags := append(append([]string{}, target...), "-Isrc")
+
+	// Ucode include (processor.obj).
+	ucodeDir := filepath.Join(src, "third_party", "intel_ucode")
+	if err := checkUcodeSums(ucodeDir); err != nil {
+		return err
+	}
+	if err := mkUcode(filepath.Join(out, "ucode.inc"), []string{filepath.Join(ucodeDir, "06-08-06"), filepath.Join(ucodeDir, "06-08-0a")}); err != nil {
+		return err
+	}
+
+	// Sources, in make's order (each wildcard pattern sorted, patterns in turn).
+	var cxx []string
+	for _, p := range []string{"src/*/*.cpp", "src/*/*/*.cpp", "../shared/graphics/*.cpp", "../shared/network/*.cpp"} {
+		for _, f := range b.glob(p) {
+			if f == "src/titles/title_tracer.cpp" || f == "src/runtime/c_library_extensions.cpp" {
+				continue
+			}
+			cxx = append(cxx, f)
+		}
+	}
+	var asm []string
+	for _, f := range b.glob("src/*/*.S") {
+		if f != "src/arch/trace.S" {
+			asm = append(asm, f)
+		}
+	}
+	objOf := func(f string) (string, error) {
+		switch {
+		case strings.HasPrefix(f, "src/"):
+			return B + "/" + strings.TrimSuffix(strings.TrimPrefix(f, "src/"), filepath.Ext(f)) + ".obj", nil
+		case strings.HasPrefix(f, "../shared/"):
+			return B + "/shared/" + strings.TrimSuffix(strings.TrimPrefix(f, "../shared/"), ".cpp") + ".obj", nil
+		case strings.HasPrefix(f, "modules/"):
+			return B + "/modules/" + strings.TrimSuffix(strings.TrimPrefix(f, "modules/"), ".cpp") + ".obj", nil
+		}
+		return "", fmt.Errorf("object of %s", f)
+	}
+	fast := []string{"src/crypto/crypto.cpp", "src/runtime/memory.cpp", "src/storage/virtual_disc.cpp", "../shared/graphics/vector_renderer.cpp"}
+	for _, f := range cxx {
+		if strings.HasPrefix(f, "src/boot_splash/") {
+			fast = append(fast, f)
+		}
+	}
+	modSrcs := append(b.glob("modules/*.cpp"), b.glob("../shared/ini_file/*.cpp")...)
+
+	type job struct {
+		name string
+		args []string
+	}
+	var jobs []job
+	for _, f := range append(append([]string{}, cxx...), modSrcs...) {
+		o, err := objOf(f)
+		if err != nil {
+			return err
+		}
+		a := append([]string{}, cxxflags...)
+		if f == "src/core/processor.cpp" {
+			a = append(a, "-I"+B)
+		}
+		if contains(fast, f) {
+			a = append(a, "-O2")
+		}
+		a = append(a, "-MMD", "-MP", "-MF", strings.TrimSuffix(o, ".obj")+".d", "-c", f, "-o", o)
+		if err := os.MkdirAll(filepath.Join(out, filepath.Dir(strings.TrimPrefix(o, B+"/"))), 0o755); err != nil {
+			return err
+		}
+		jobs = append(jobs, job{CXX, a})
+	}
+	for _, f := range asm {
+		o, err := objOf(f)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Join(out, filepath.Dir(strings.TrimPrefix(o, B+"/"))), 0o755); err != nil {
+			return err
+		}
+		jobs = append(jobs, job{CC, append(append([]string{}, asflags...), "-c", f, "-o", o)})
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var firstErr error
+	sem := make(chan struct{}, b.Jobs)
+	for _, j := range jobs {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(j job) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if o, err := runIn(b.kdir, j.name, j.args...); err != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = err
+				}
+				mu.Unlock()
+			} else if o != "" {
+				mu.Lock()
+				fmt.Print(o)
+				mu.Unlock()
+			}
+		}(j)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	fmt.Printf("compiled %d kernel+module sources, %d asm\n", len(cxx)+len(modSrcs), len(asm))
+
+	var objs []string
+	for _, f := range append(append([]string{}, cxx...), asm...) {
+		o, _ := objOf(f)
+		objs = append(objs, o)
+	}
+	// Exports, link, strip.
+	if err := genDef(filepath.Join(b.kdir, "exports.txt"), filepath.Join(out, "oxoskrnl.def"), b.tool("llvm-nm.exe"), absAll(b.kdir, objs)); err != nil {
+		return err
+	}
+	rsp := filepath.Join(out, "objs.rsp")
+	if err := os.WriteFile(rsp, []byte(strings.Join(objs, "\n")), 0o644); err != nil {
+		return err
+	}
+	if _, err := runIn(b.kdir, LD, "/DRIVER", "/NODEFAULTLIB", "/ENTRY:KernelEntry", "/SUBSYSTEM:NATIVE", "/BASE:0x80010000", "/FIXED", "/ALIGN:0x20", "/FILEALIGN:0x20",
+		"/MERGE:.rdata=.text", "/MERGE:.bss=.data", "/SAFESEH:NO", "/SECTION:.xka,D", "/SECTION:.xkb,D", "/Brepro", "/MAP:"+B+"/oxoskrnl.map",
+		"/DEBUG:DWARF", "/OPT:REF", "/OPT:ICF", "/DEF:"+B+"/oxoskrnl.def", "/OUT:"+B+"/oxoskrnl.dbg.exe", "@"+b.rel(rsp)); err != nil {
+		return err
+	}
+	if _, err := runIn(b.kdir, OBJCOPY, "--strip-all", B+"/oxoskrnl.dbg.exe", B+"/oxoskrnl.exe"); err != nil {
+		return err
+	}
+	// Not ported yet (docs/modules/build.md, #829 follow-ups): check_kernel_layout.py, the Makefile's checks on the link (boot-only objects and entries).
+	if err := checkCLibraryUse(src); err != nil {
+		return err
+	}
+	fmt.Println("kernel linked (layout check not ported: see docs/modules/build.md)")
+
+	// Kernel modules.
+	var modObjs []string
+	for _, f := range modSrcs {
+		o, _ := objOf(f)
+		modObjs = append(modObjs, o)
+	}
+	ml := modulesLink{Dir: b.kdir, Kernel: filepath.Join(out, "oxoskrnl.exe"), Map: filepath.Join(out, "oxoskrnl.map"), Out: B + "/kernel_modules.exe",
+		Base: modulesBase, Linker: LD, CC: CC, Objcopy: OBJCOPY, Nm: NM, Objects: modObjs}
+	if err := ml.run(); err != nil {
+		return err
+	}
+
+	// The flat kernel.
+	k, err := os.ReadFile(filepath.Join(out, "oxoskrnl.exe"))
+	if err != nil {
+		return err
+	}
+	m, err := os.ReadFile(filepath.Join(out, "kernel_modules.exe"))
+	if err != nil {
+		return err
+	}
+	flat, err := flatKernel(k, m, defaultFlashCopy)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, "oxoskrnl.flat.exe"), flat, 0o644); err != nil {
+		return err
+	}
+	h := sha256.Sum256(flat)
+	fmt.Printf("oxoskrnl.flat.exe %d bytes sha256 %s\n", len(flat), hex.EncodeToString(h[:]))
+	return nil
+}
+
+func absAll(dir string, rel []string) []string {
+	r := make([]string, len(rel))
+	for i, p := range rel {
+		r[i] = filepath.ToSlash(filepath.Join(dir, p))
+	}
+	return r
+}

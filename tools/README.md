@@ -12,6 +12,7 @@ No Python, shell or JS file is tracked any more (#761).
 | `re` (`tools/re`, Go; `toolchain/bin/re.exe`) | Query an ignored local export using committed trust-labelled knowledge: `re fn\|xrefs\|callers\|callees\|find\|stats\|asm\|lint`; `re ep` writes the stock EP (DSP) program parts of the local xbe to `re/ep/local`; [RE details](re/README.md) |
 | `tools/re/GhidraApplyKnowledge.java`, `tools/re/GhidraApplyNames.java`, `tools/re/GhidraExport.java` | Ghidra scripts: apply reviewed knowledge and produce a local export |
 | `tools/xbepack` (Go; `xbepack probe0`, `xbepack info FILE`) | Standalone `.xbe` writer and reader plus the build of the probe0 loader probe (#776, sources in `loader/probe0`, [doc](../docs/modules/loader.md)): `go run ./tools/xbepack probe0 -out builds/probe0`; test: `go test ./tools/xbepack` |
+| `tools/oxosbuild` (Go; `oxosbuild kernel\|flat\|ucode\|def\|modules\|clib`) | Builds the OXOS kernel file from the fork's source tree with LLVM and Go only: compile, link, kernel modules, and the flat kernel the loader carries (#829, [doc](../docs/modules/build.md)); test: `go test ./tools/oxosbuild` |
 | `tools/hooks/pre-push` | Refuses direct pushes to main (D-proc-42); checked by `h7 check push-hook` |
 | `tools/seam_progs.toml` | GEAA vertex and pixel programs, the readable source of `src/seam_tab.h` (frozen, edit both by hand; #757) |
 
