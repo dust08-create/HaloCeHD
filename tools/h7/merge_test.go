@@ -128,42 +128,35 @@ func TestWtMakesAndRemovesAWorktree(t *testing.T) {
 	}
 }
 
-// outsideBase returns a directory that is not under any checkout and where creating and removing a tree works
-// here, or "" when none does. stockXBEPath walks up from root, so the tree must not sit under a checkout.
-// go test's GOTMPDIR is inside the project, and os.RemoveAll fails under AppData\Local on some machines.
-func outsideBase(t *testing.T) string {
-	var cands []string
-	if wd, err := os.Getwd(); err == nil {
-		if vol := filepath.VolumeName(wd); vol != "" {
-			cands = append(cands, vol+string(filepath.Separator))
-		}
-	}
-	if d, err := os.UserCacheDir(); err == nil && d != "" {
-		cands = append(cands, d)
-	}
-	for _, base := range cands {
-		probe, err := os.MkdirTemp(base, "h7stockxbe-probe")
-		if err != nil {
-			continue
-		}
-		write(t, probe, "a/b.xbe", "x")
-		if os.RemoveAll(probe) == nil {
-			return base
-		}
-	}
-	return ""
-}
-
+// TestStockXBEPath runs its tree under the drive root, outside every checkout: stockXBEPath walks up from root,
+// and go test's GOTMPDIR sits inside the project. If the drive root cannot take a tree or remove it, the test skips.
 func TestStockXBEPath(t *testing.T) {
-	base := outsideBase(t)
-	if base == "" {
-		t.Skip("no directory outside the checkout where a temp tree can be created and removed on this machine")
-	}
-	proj, err := os.MkdirTemp(base, "h7stockxbe")
+	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(proj) })
+	vol := filepath.VolumeName(wd)
+	if vol == "" {
+		t.Skip("the project is not on a drive letter; no drive root to build the tree under")
+	}
+	base := vol + string(filepath.Separator)
+	probe, err := os.MkdirTemp(base, "h7stockxbe-probe")
+	if err != nil {
+		t.Skipf("cannot create under %s: %v", base, err)
+	}
+	write(t, probe, "a/b.xbe", "x")
+	if err := os.RemoveAll(probe); err != nil {
+		t.Skipf("cannot remove %s: %v", probe, err)
+	}
+	proj, err := os.MkdirTemp(base, "h7stockxbe")
+	if err != nil {
+		t.Skipf("cannot create under %s: %v", base, err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(proj); err != nil {
+			t.Logf("leftover %s: %v", proj, err)
+		}
+	})
 	root := filepath.Join(proj, "wt", "9")
 	write(t, root, "README.md", "x\n")
 	t.Setenv("H7_BASE_XBE", "")
