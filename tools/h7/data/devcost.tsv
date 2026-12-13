@@ -243,4 +243,5 @@ tl_flush_batch	dev	45	0	9	9	7	2	telem	#796	D-proc-242	telem send batch (telem.c)
 tl_poll	dev	646	2	40	40	59	35	telem	#796	D-proc-242	telem command poll and send (telem.c): the PC side reads it
 tl_socket_open	dev	290	2	23	23	25	7	telem	#796	D-proc-242	telem socket (telem.c): the PC side reads it
 tl_us	dev	8	0	0	0	1	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
-vis_result	both	10	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+ud_ident	dev	55	0	8	8	1	0	xbx	#786	D-arch-292	dev block ud_dev: the IDE controller's PCI timing dword and IDENTIFY words 88 / 93, read only, at start and each time the DISK SPEED row shows (a menu event, not per frame); xbx peek ud_dev
+vis_resultboth	10	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
