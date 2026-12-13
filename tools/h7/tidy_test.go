@@ -1,0 +1,370 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Real folder trees with real git work folders (#788): each way a work folder can hold unsaved or unfinished work
+// keeps it, and a restored item has the same bytes.
+
+func tgit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	full := append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", "-c", "init.defaultBranch=main"}, args...)
+	c := exec.Command("git", full...)
+	c.Dir = dir
+	o, err := c.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v in %s: %v\n%s", args, dir, err, o)
+	}
+	return strings.TrimSpace(string(o))
+}
+
+func tfile(t *testing.T, p, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tage sets the time of p, and of everything inside it (not through links), to days ago.
+func tage(t *testing.T, p string, days int) {
+	t.Helper()
+	old := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+	var all []string
+	filepath.WalkDir(p, func(q string, d os.DirEntry, err error) error {
+		if err == nil {
+			all = append(all, q)
+		}
+		return nil
+	})
+	for i := len(all) - 1; i >= 0; i-- { // children first: touching a child must not move the parent's time
+		if fi, err := os.Lstat(all[i]); err == nil && !isLink(fi.Mode()) {
+			if err := os.Chtimes(all[i], old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// tlink makes a directory link (a junction on Windows, no privilege needed) from link to target.
+func tlink(t *testing.T, link, target string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		if o, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+			t.Fatalf("mklink: %v %s", err, o)
+		}
+		return
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type tproj struct {
+	root, repo string
+	tk         map[int]string
+}
+
+// newProj: a project folder with the main checkout HaloCeHD (origin = a bare repo, main pushed) and an empty wt/.
+func newProj(t *testing.T) *tproj {
+	t.Helper()
+	base := t.TempDir()
+	p := &tproj{root: filepath.Join(base, "proj"), tk: map[int]string{}}
+	p.repo = filepath.Join(p.root, "HaloCeHD")
+	bare := filepath.Join(base, "origin.git")
+	for _, d := range []string{p.repo, bare, filepath.Join(p.root, "wt"), filepath.Join(p.root, "agent"), filepath.Join(p.root, "archive")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tfile(t, filepath.Join(p.root, "CLAUDE.md"), "card")
+	tgit(t, bare, "init", "--bare", "-q")
+	tgit(t, p.repo, "init", "-q")
+	tfile(t, filepath.Join(p.repo, "a.txt"), "one\n")
+	tgit(t, p.repo, "add", "-A")
+	tgit(t, p.repo, "commit", "-qm", "first")
+	tgit(t, p.repo, "remote", "add", "origin", bare)
+	tgit(t, p.repo, "push", "-q", "origin", "main")
+	tgit(t, p.repo, "fetch", "-q")
+	return p
+}
+
+func (p *tproj) worktree(t *testing.T, n int, state string) string {
+	t.Helper()
+	dir := filepath.Join(p.root, "wt", fmt.Sprint(n))
+	tgit(t, p.repo, "worktree", "add", "-q", "-b", fmt.Sprintf("task/%d-x", n), dir, "main")
+	p.tk[n] = state
+	return dir
+}
+
+func (p *tproj) tidy(dry bool, table string) *tidy {
+	rules, err := parseTidyRules([]byte(table))
+	if err != nil {
+		panic(err)
+	}
+	return &tidy{Project: p.root, Repo: p.repo, GateDir: filepath.Join(p.root, "gatecache"), Now: time.Now(), Dry: dry, Rules: rules,
+		Ticket: func(_ context.Context, n int) (string, error) {
+			if s, ok := p.tk[n]; ok {
+				return s, nil
+			}
+			return "", fmt.Errorf("no such ticket")
+		}}
+}
+
+func (t *tidy) verdict(kind, path string) string {
+	for _, a := range t.Acts {
+		if a.Kind == kind && a.Path == path {
+			return a.Verb + ": " + a.Why
+		}
+	}
+	return ""
+}
+
+const tTable = "kind\tfolder\tmode\tpattern\tskip\tmax_mb\tmax_age_days\tkeep_newest\tnote\n" +
+	"root\troot:\tany\t*\tCLAUDE.md|HaloCeHD|agent|archive|wt|XboxBios.bin|gatecache\t-\t1\t0\tn\n" +
+	"wtloose\twt:\tany\t*\t-\t-\t1\t0\tn\n" +
+	"worktrees\twt:\tworktrees\t*\t-\t-\t-\t0\tn\n" +
+	"gate\tgate:\tgatewt\t*\t-\t-\t1\t0\tn\n" +
+	"agentdirs\tagent:\tdirs\t*\tkeep\t-\t14\t0\tn\n" +
+	"hwlog\tagent:\trotate\thw_log.jsonl\t-\t1\t-\t2\tn\n" +
+	"trash\ttrash:\texpire\t*\t-\t-\t14\t0\tn\n"
+
+func TestTidyWorkFolders(t *testing.T) {
+	p := newProj(t)
+	merged := p.worktree(t, 101, "CLOSED")
+	uncommitted := p.worktree(t, 102, "CLOSED")
+	untracked := p.worktree(t, 103, "CLOSED")
+	unmerged := p.worktree(t, 104, "CLOSED")
+	open := p.worktree(t, 105, "OPEN")
+	linked := p.worktree(t, 106, "CLOSED")
+	inuse := p.worktree(t, 107, "CLOSED")
+	tfile(t, filepath.Join(uncommitted, "a.txt"), "changed\n")
+	tfile(t, filepath.Join(untracked, "new.txt"), "new\n")
+	tfile(t, filepath.Join(unmerged, "b.txt"), "b\n")
+	tgit(t, unmerged, "add", "-A")
+	tgit(t, unmerged, "commit", "-qm", "work")
+	outside := filepath.Join(t.TempDir(), "outside")
+	tfile(t, filepath.Join(outside, "precious.txt"), "precious")
+	tlink(t, filepath.Join(linked, "out"), outside)
+	// git status would list the link as untracked (a different keep reason); ignore it so the link test is the one that decides
+	tfile(t, filepath.Join(p.repo, ".git", "info", "exclude"), "out\n")
+	var held *os.File
+	if runtime.GOOS == "windows" {
+		var err error
+		if held, err = os.Open(filepath.Join(inuse, "a.txt")); err != nil {
+			t.Fatal(err)
+		}
+		defer held.Close()
+	}
+
+	// a dry run changes nothing
+	d := p.tidy(true, tTable)
+	d.run(context.Background())
+	if v := d.verdict("worktrees", "wt/101"); !strings.HasPrefix(v, "remove") {
+		t.Fatalf("dry run on the clean merged folder: %q", v)
+	}
+	if _, err := os.Stat(merged); err != nil {
+		t.Fatal("a dry run removed a folder")
+	}
+
+	r := p.tidy(false, tTable)
+	r.run(context.Background())
+	want := map[string]string{"wt/102": "keep: UNSAVED", "wt/103": "keep: UNSAVED", "wt/104": "keep: branch not merged",
+		"wt/105": "keep: ticket #105 is open", "wt/106": "keep: holds a link"}
+	if runtime.GOOS == "windows" {
+		want["wt/107"] = "busy"
+	}
+	for path, w := range want {
+		if v := r.verdict("worktrees", path); !strings.HasPrefix(v, w) {
+			t.Errorf("%s: got %q, want prefix %q", path, v, w)
+		}
+	}
+	if v := r.verdict("worktrees", "wt/101"); !strings.HasPrefix(v, "remove") {
+		t.Errorf("clean merged closed: %q", v)
+	}
+	if _, err := os.Stat(merged); err == nil {
+		t.Error("the finished work folder is still there")
+	}
+	if tgit(t, p.repo, "branch", "--list", "task/101-x") == "" {
+		t.Error("the branch must stay")
+	}
+	for _, d := range []string{uncommitted, untracked, unmerged, open, linked, inuse} {
+		if _, err := os.Stat(d); err != nil {
+			t.Errorf("%s was removed", filepath.Base(d))
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(outside, "precious.txt")); err != nil || string(b) != "precious" {
+		t.Error("the link target was touched")
+	}
+	if b, _ := os.ReadFile(filepath.Join(untracked, "new.txt")); string(b) != "new\n" {
+		t.Error("untracked file lost")
+	}
+}
+
+func TestTidyTrashRestoreAndNeverTouched(t *testing.T) {
+	p := newProj(t)
+	data := "line1\r\nline2\x00\xff bytes\n"
+	tfile(t, filepath.Join(p.root, "stray.log"), data)
+	tfile(t, filepath.Join(p.root, "fresh.log"), "new")
+	tfile(t, filepath.Join(p.root, "my_keys.txt"), "k")
+	tfile(t, filepath.Join(p.root, "XboxBios.bin"), "bios")
+	tfile(t, filepath.Join(p.root, "scratchdir", "x.txt"), "x")
+	tfile(t, filepath.Join(p.root, "agent", "keep", "evidence.png"), "png")
+	tfile(t, filepath.Join(p.root, "agent", "old_ticket", "f.txt"), "f")
+	tfile(t, filepath.Join(p.root, "archive", "other", "z.bin"), "z")
+	tfile(t, filepath.Join(p.root, "wt", "loose.log"), "log")
+	outside := filepath.Join(t.TempDir(), "outside")
+	tfile(t, filepath.Join(outside, "precious.txt"), "precious")
+	tlink(t, filepath.Join(p.root, "lnk"), outside)
+	for _, f := range []string{"stray.log", "my_keys.txt", "XboxBios.bin", "scratchdir", "lnk", "agent/old_ticket/f.txt", "agent/old_ticket", "agent/keep/evidence.png", "agent/keep", "archive/other/z.bin", "wt/loose.log"} {
+		tage(t, filepath.Join(p.root, filepath.FromSlash(f)), 5)
+	}
+	tage(t, filepath.Join(p.root, "agent", "old_ticket"), 20)
+	tage(t, filepath.Join(p.root, "agent", "keep"), 20)
+	r := p.tidy(false, tTable)
+	r.run(context.Background())
+	for _, gone := range []string{"stray.log", "scratchdir", "wt/loose.log", "agent/old_ticket"} {
+		if _, err := os.Lstat(filepath.Join(p.root, filepath.FromSlash(gone))); err == nil {
+			t.Errorf("%s should be in the trash", gone)
+		}
+	}
+	for _, stay := range []string{"fresh.log", "my_keys.txt", "XboxBios.bin", "lnk", "agent/keep/evidence.png", "archive/other/z.bin", "CLAUDE.md"} {
+		if _, err := os.Lstat(filepath.Join(p.root, filepath.FromSlash(stay))); err != nil {
+			t.Errorf("%s must stay: %v", stay, err)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(outside, "precious.txt")); err != nil || string(b) != "precious" {
+		t.Error("the link target was touched")
+	}
+	day := time.Now().Format(trashDateFmt)
+	if b, err := os.ReadFile(filepath.Join(p.root, "archive", "trash", day, "stray.log")); err != nil || string(b) != data {
+		t.Fatalf("trashed bytes differ: %v", err)
+	}
+	// restore: same bytes at the same place, and nothing is overwritten
+	var out bytes.Buffer
+	if code := realMain([]string{"tidy", "--restore", day + "/stray.log", "--project", p.root}, &out, &out); code != ExitPass {
+		t.Fatalf("restore: %d %s", code, out.String())
+	}
+	if b, err := os.ReadFile(filepath.Join(p.root, "stray.log")); err != nil || string(b) != data {
+		t.Fatal("restored bytes differ")
+	}
+	if code := realMain([]string{"tidy", "--restore", day + "/stray.log", "--project", p.root}, &out, &out); code != ExitRefused {
+		t.Errorf("a second restore must refuse, got %d", code)
+	}
+	tfile(t, filepath.Join(p.root, "stray2.log"), "again")
+	tage(t, filepath.Join(p.root, "stray2.log"), 5)
+	p.tidy(false, tTable).run(context.Background())
+	tfile(t, filepath.Join(p.root, "stray2.log"), "other")
+	if code := realMain([]string{"tidy", "--restore", "stray2.log", "--project", p.root}, &out, &out); code != ExitRefused {
+		t.Errorf("restore over an existing file must refuse, got %d", code)
+	}
+	if b, _ := os.ReadFile(filepath.Join(p.root, "stray2.log")); string(b) != "other" {
+		t.Error("restore overwrote a file")
+	}
+}
+
+func TestTidyTrashExpiryRotationAndDryRun(t *testing.T) {
+	p := newProj(t)
+	oldDay := time.Now().AddDate(0, 0, -15).Format(trashDateFmt)
+	newDay := time.Now().AddDate(0, 0, -3).Format(trashDateFmt)
+	tfile(t, filepath.Join(p.root, "archive", "trash", oldDay, "x.bin"), "x")
+	tfile(t, filepath.Join(p.root, "archive", "trash", newDay, "y.bin"), "y")
+	tfile(t, filepath.Join(p.root, "archive", "notadate", "z.bin"), "z")
+	tfile(t, filepath.Join(p.root, "agent", "hw_log.jsonl"), strings.Repeat("0123456789abcdef", 1<<17)) // 2 MiB
+	tfile(t, filepath.Join(p.root, "agent", "hw_log.jsonl.1"), "older")
+	snap := func() string {
+		var b strings.Builder
+		filepath.WalkDir(p.root, func(q string, d os.DirEntry, err error) error {
+			if strings.Contains(q, string(filepath.Separator)+".git") || strings.Contains(q, "origin.git") {
+				return nil
+			}
+			fi, _ := d.Info()
+			fmt.Fprintf(&b, "%s %d\n", q, fi.Size())
+			return nil
+		})
+		return b.String()
+	}
+	before := snap()
+	d := p.tidy(true, tTable)
+	d.run(context.Background())
+	if snap() != before {
+		t.Fatal("a dry run changed the tree")
+	}
+	if v := d.verdict("trash", "archive/trash/"+oldDay); !strings.HasPrefix(v, "expire") {
+		t.Errorf("dry run expiry: %q", v)
+	}
+	if v := d.verdict("hwlog", "agent/hw_log.jsonl"); !strings.HasPrefix(v, "rotate") {
+		t.Errorf("dry run rotate: %q", v)
+	}
+	p.tidy(false, tTable).run(context.Background())
+	if _, err := os.Stat(filepath.Join(p.root, "archive", "trash", oldDay)); err == nil {
+		t.Error("15-day-old trash must be deleted")
+	}
+	for _, stay := range []string{"archive/trash/" + newDay + "/y.bin", "archive/notadate/z.bin"} {
+		if _, err := os.Stat(filepath.Join(p.root, filepath.FromSlash(stay))); err != nil {
+			t.Errorf("%s must stay", stay)
+		}
+	}
+	if fi, err := os.Stat(filepath.Join(p.root, "agent", "hw_log.jsonl.1")); err != nil || fi.Size() != 2<<20 {
+		t.Errorf("the big log must have become .1: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(p.root, "agent", "hw_log.jsonl.2")); string(b) != "older" {
+		t.Error(".1 must have become .2")
+	}
+	if _, err := os.Stat(filepath.Join(p.root, "agent", "hw_log.jsonl")); err == nil {
+		t.Error("the writer's file is created by the writer, not by tidy")
+	}
+}
+
+func TestTidyGateLeftovers(t *testing.T) {
+	p := newProj(t)
+	g := p.tidy(false, tTable).GateDir
+	old := filepath.Join(g, "old-1")
+	fresh := filepath.Join(g, "fresh-2")
+	tgit(t, p.repo, "worktree", "add", "-q", "--detach", old, "main")
+	tgit(t, p.repo, "worktree", "add", "-q", "--detach", fresh, "main")
+	filepath.WalkDir(old, func(q string, d os.DirEntry, err error) error {
+		if err == nil {
+			tage(t, q, 3)
+		}
+		return nil
+	})
+	r := p.tidy(false, tTable)
+	r.run(context.Background())
+	if _, err := os.Stat(old); err == nil {
+		t.Error("the old gate folder must be removed")
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Error("the fresh gate folder must stay")
+	}
+	if strings.Contains(tgit(t, p.repo, "worktree", "list"), "old-1") {
+		t.Error("git still lists the removed gate folder")
+	}
+}
+
+func TestTidyTableParsesAndNeverList(t *testing.T) {
+	rules, err := parseTidyRules(tidyTable)
+	if err != nil || len(rules) < 8 {
+		t.Fatalf("embedded table: %v %d", err, len(rules))
+	}
+	for _, n := range []string{"XboxBios.bin", "my_keys.txt", "api_token.txt", "HaloCeHD", "Halo 720p", "toolchain", "sdk docs", ".claude", "archive", "oxos", "ghidra", "bridge_token.txt"} {
+		if !tidyProtected(n) {
+			t.Errorf("%s must be protected", n)
+		}
+	}
+	if tidyProtected("run.log") {
+		t.Error("run.log is not protected")
+	}
+}

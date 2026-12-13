@@ -398,19 +398,19 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		return
 	}
 	n, _ := strconv.Atoi(m[1])
+	st, terr := t.Ticket(ctx, n)
+	tk := fmt.Sprintf("ticket #%d is %s", n, strings.ToLower(st))
+	if terr != nil {
+		tk = fmt.Sprintf("ticket #%d state unknown", n)
+	}
 	if _, err := gitIn(ctx, p, "merge-base", "--is-ancestor", "HEAD", "origin/main"); err != nil {
 		if ctx.Err() == nil {
-			keep("branch not merged into origin/main", 0)
+			keep("branch not merged into origin/main; "+tk, 0)
 		}
 		return
 	}
-	st, err := t.Ticket(ctx, n)
-	if err != nil || st != "CLOSED" {
-		if err != nil {
-			keep(fmt.Sprintf("ticket #%d state unknown", n), 0)
-		} else {
-			keep(fmt.Sprintf("ticket #%d is %s", n, strings.ToLower(st)), 0)
-		}
+	if terr != nil || st != "CLOSED" {
+		keep(tk, 0)
 		return
 	}
 	so, err := gitIn(ctx, p, "status", "--porcelain", "--untracked-files=all")
@@ -430,8 +430,9 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		keep("holds a link ("+ti.Link+"): not followed, folder kept", ti.Size)
 		return
 	}
+	why := fmt.Sprintf("ticket #%d closed, %s merged, clean", n, branchName(w))
 	if t.Dry {
-		t.add(tidyAct{r.Kind, "remove", t.rel(p), fmt.Sprintf("ticket #%d closed, branch %s merged, clean", n, w.Branch), ti.Size})
+		t.add(tidyAct{r.Kind, "remove", t.rel(p), why, ti.Size})
 		return
 	}
 	if err := probeRename(p); err != nil {
@@ -443,7 +444,14 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		t.add(tidyAct{r.Kind, "busy", t.rel(p), "git refused: " + shortErr(fmt.Errorf("%s", strings.TrimSpace(buf.String()))), ti.Size})
 		return
 	}
-	t.add(tidyAct{r.Kind, "remove", t.rel(p), fmt.Sprintf("ticket #%d closed, branch %s merged, clean", n, w.Branch), ti.Size})
+	t.add(tidyAct{r.Kind, "remove", t.rel(p), why, ti.Size})
+}
+
+func branchName(w gitWT) string {
+	if w.Branch == "" {
+		return "(detached HEAD)"
+	}
+	return "branch " + w.Branch
 }
 
 // gatewt: gate work folders older than the age, removed through git.
