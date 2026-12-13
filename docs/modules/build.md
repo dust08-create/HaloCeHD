@@ -11,7 +11,7 @@ Select release and development build variants from shared source (`c_defines`).
 The assembly entry/header/patch/menu/data files and shared helper headers in the module map; host builders are under tooling.
 Cave starts at 0x3B5000; the initial stock hook is 0x15CB1 (`org` and `hook_va` of `src/recipe/image.tsv`, `src/asm/10_core_hooks.asm`).
 
-Build-time byte patches (#833, D-arch-129): each `patch` row of `src/recipe/image.tsv` is `va:stock bytes:new bytes` (hex, comma separated, equal lengths). The builder checks the stock bytes at the VA (file offset = `text_raw + va - text_va`), refuses the build on a mismatch, and writes the new bytes into the output file in every flavour, so the file's .text holds them with no run-time patch row and no asm line. Test: `TestBytePatches`.
+Build-time byte patches (#833, D-arch-129): each `patch` row of `src/recipe/image.tsv` is `va:stock bytes:new bytes` (hex, comma separated, equal lengths). The builder checks the stock bytes at the VA (file offset = `text_raw + va - text_va`), refuses the build on a mismatch, and writes the new bytes into the output file in every flavour, so the file's .text holds them with no run-time patch row and no asm line. The five rows of #833 NOP the jne after the 20-byte digest compare of the save and profile signature checks (0x2DB8A, 0x2DE4A, 0x2E2F7, 0x2FB03, 0x30B23). Tests: `TestBytePatches`, `TestRealSaveSignaturePatchedInTheBuiltImages`.
 The runtime patch table records original/replacement bytes and dword/call edits (`src/asm/11_patch_table.asm`).
 
 Files: `src/asm/00_header.asm`, `src/asm/10_core_hooks.asm`, `src/asm/11_patch_table.asm`, `src/asm/20_menu.asm`, `src/asm/80_data.asm`, `src/game_helpers.h`, `src/halo720.asm`, `src/helpers.h`.

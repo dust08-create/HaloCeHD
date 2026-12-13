@@ -85,3 +85,39 @@ func TestRealSavesPatchInTheBuiltImages(t *testing.T) {
 		}
 	}
 }
+
+// #833: the five save-signature patches (jne after the 20-byte digest compare -> 90 90, image.tsv patch rows) are in the built FILE of every flavour: the image's
+// .text holds 90 90 at each VA, and the run-time patch table has no record for them (they are not asm rows).
+func TestRealSaveSignaturePatchedInTheBuiltImages(t *testing.T) {
+	root := realRoot(t)
+	t.Setenv("H7_CACHE", t.TempDir())
+	r, err := LoadRecipe(filepath.Join(root, "src", "recipe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64]bool{0x2DB8A: true, 0x2DE4A: true, 0x2E2F7: true, 0x2FB03: true, 0x30B23: true}
+	if len(r.Image.Patches) != len(want) {
+		t.Fatalf("image.tsv has %d patch rows, want %d", len(r.Image.Patches), len(want))
+	}
+	for _, fl := range []string{"release", "playtest", "dev"} {
+		out := filepath.Join(t.TempDir(), fl+".xbe")
+		tag := map[string]string{"release": "s833r", "playtest": "s833p", "dev": "s833dev"}[fl]
+		var o, e bytes.Buffer
+		if c := realMain([]string{"build", tag, "--flavour", fl, "--root", root, "--dirty", "--force", "--out", out}, &o, &e); c != ExitPass {
+			t.Fatalf("%s: exit %d\n%s\n%s", fl, c, o.String(), e.String())
+		}
+		b, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range r.Image.Patches {
+			if !want[p.VA] {
+				t.Errorf("unexpected patch at 0x%X", p.VA)
+			}
+			at := int(r.Image.TextRaw + p.VA - r.Image.TextVA)
+			if got := b[at : at+2]; !bytes.Equal(got, []byte{0x90, 0x90}) {
+				t.Errorf("%s: bytes at 0x%X are % x, want 90 90", fl, p.VA, got)
+			}
+		}
+	}
+}
