@@ -38,6 +38,9 @@ h7 tidy applies the table tools/h7/data/tidy.tsv to the project folder (found up
   then     xbx gc --no-console (xbx's own outputs), unless --no-gc
 Never touched: key and token files, XboxBios.bin, the game folder, HaloCeHD, oxos, toolchain, sdk docs, ghidra, .claude,
 the rest of archive/, links (never followed), anything a running process has open (a folder is probed by renaming it).
+A work folder is kept when git lists any ignored path in it that is not on the regenerable list (tidy.tsv, worktrees row), because git cannot give such a file back.
+Folders without their own .git, or holding a checkout or a key/token file, and any leftover .h7tidy-* name are only listed. One tidy runs at a time (agent/.h7tidy.lock).
+Probe window: a real run renames a work folder away and back for a moment to see whether a process has it open; a git or build started in it at that instant fails once. A crash leaves NAME.h7tidy-probe, which later runs report.
 It runs below normal priority and stops at --budget (default 55s); a partial run is safe.
 Flags: --dry-run lists and changes nothing (per rule counts and sizes, one line per item; a folder in use is not probed);
 -v lists the items of a real run; --list shows the trash; --restore ITEM; --project DIR; --gate-dir DIR (default ~/.cache/halo720-gate/wt);
@@ -104,6 +107,14 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 				cwd, _ := os.Getwd()
 				t := &tidy{Project: project, Repo: filepath.Join(project, "HaloCeHD"), GateDir: gateDir, Now: clk.Now(), Dry: dry,
 					Rules: rules, Cwd: cwd, Ticket: ghTicketState(repoName)}
+				if !dry {
+					release, ok := lockTidy(project, t.Now, budget+time.Minute)
+					if !ok {
+						fmt.Fprintln(c.Out, "h7 tidy: another tidy is running (agent/.h7tidy.lock); nothing done")
+						return ExitPass
+					}
+					defer release()
+				}
 				ctx, cancel := context.WithTimeout(context.Background(), budget)
 				defer cancel()
 				t.run(ctx)

@@ -47,14 +47,9 @@ func trashMove(project string, now time.Time, src, rule string, size int64) (str
 		dst = filepath.Join(day, name)
 	}
 	// the manifest line first: a crash between the two steps leaves a line with no item, never an item with no line
-	f, err := os.OpenFile(filepath.Join(day, manifestName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
+	mf := filepath.Join(day, manifestName)
+	if err := writeManifest(mf, append(readManifest(mf), trashItem{Name: name, Orig: filepath.ToSlash(rel), Size: size, At: now.Unix(), Rule: rule})); err != nil {
 		return "", err
-	}
-	_, werr := fmt.Fprintf(f, "%s\t%s\t%d\t%d\t%s\n", name, filepath.ToSlash(rel), size, now.Unix(), rule)
-	f.Close()
-	if werr != nil {
-		return "", werr
 	}
 	if err := os.Rename(src, dst); err != nil {
 		dropManifestLine(filepath.Join(day, manifestName), name)
@@ -83,19 +78,31 @@ func readManifest(path string) []trashItem {
 	return out
 }
 
-func dropManifestLine(path, name string) {
-	items := readManifest(path)
+// writeManifest replaces the manifest through a temp file and a rename, so a crash leaves the old or the new one whole.
+func writeManifest(path string, items []trashItem) error {
 	var b strings.Builder
 	for _, it := range items {
+		fmt.Fprintf(&b, "%s\t%s\t%d\t%d\t%s\n", it.Name, it.Orig, it.Size, it.At, it.Rule)
+	}
+	tmp := path + ".h7tidy-new"
+	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func dropManifestLine(path, name string) {
+	var keep []trashItem
+	for _, it := range readManifest(path) {
 		if it.Name != name {
-			fmt.Fprintf(&b, "%s\t%s\t%d\t%d\t%s\n", it.Name, it.Orig, it.Size, it.At, it.Rule)
+			keep = append(keep, it)
 		}
 	}
-	if b.Len() == 0 {
+	if len(keep) == 0 {
 		os.Remove(path)
 		return
 	}
-	os.WriteFile(path, []byte(b.String()), 0o644)
+	writeManifest(path, keep)
 }
 
 // restoreTrash puts ITEM (DATE/NAME, or NAME for the newest day that has it) back where it came from.
@@ -206,3 +213,27 @@ func rmTree(p string) error {
 }
 
 func isLink(m fs.FileMode) bool { return m&(os.ModeSymlink|os.ModeIrregular) != 0 }
+
+// lockTidy takes the single-instance lock agent/.h7tidy.lock (created exclusively). A lock older than stale is a crashed
+// run's and is taken over. ok false: another tidy is running.
+func lockTidy(project string, now time.Time, stale time.Duration) (release func(), ok bool) {
+	p := filepath.Join(project, "agent", ".h7tidy.lock")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	for try := 0; try < 2; try++ {
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			fmt.Fprintf(f, "pid %d at %s\n", os.Getpid(), now.Format(time.RFC3339))
+			f.Close()
+			return func() { os.Remove(p) }, true
+		}
+		fi, serr := os.Stat(p)
+		if serr != nil || now.Sub(fi.ModTime()) < stale {
+			if serr != nil {
+				continue
+			}
+			return nil, false
+		}
+		os.Remove(p)
+	}
+	return nil, false
+}

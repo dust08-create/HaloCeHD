@@ -394,3 +394,142 @@ func TestTidyUntrackedInTheCheckout(t *testing.T) {
 		}
 	}
 }
+
+// Review fixes (#788): ignored files, manifest age, lock, stray list, nested checkouts and keys, leftovers.
+
+const tTable2 = "kind\tfolder\tmode\tpattern\tskip\tmax_mb\tmax_age_days\tkeep_newest\tnote\n" +
+	"root\troot:\tany\t*\tCLAUDE.*|HaloCeHD|agent|archive|wt|gatecache\t-\t1\t0\tn\n" +
+	"wtloose\twt:\tfiles\t*\t-\t-\t1\t0\tn\n" +
+	"worktrees\twt:\tworktrees\t*\t__pycache__|gotmp\t-\t-\t0\tn\n" +
+	"trash\ttrash:\texpire\t*\t-\t-\t14\t0\tn\n"
+
+func TestTidyIgnoredFilesKeepTheFolder(t *testing.T) {
+	p := newProj(t)
+	tfile(t, filepath.Join(p.repo, ".gitignore"), "builds/\ngotmp/\n")
+	tgit(t, p.repo, "add", "-A")
+	tgit(t, p.repo, "commit", "-qm", "ignore")
+	tgit(t, p.repo, "push", "-q", "origin", "main")
+	tgit(t, p.repo, "fetch", "-q")
+	onlyBuild := p.worktree(t, 201, "CLOSED")
+	regen := p.worktree(t, 202, "CLOSED")
+	tfile(t, filepath.Join(onlyBuild, "builds", "only_copy.xbe"), "the only copy")
+	tfile(t, filepath.Join(regen, "gotmp", "junk.o"), "junk")
+	r := p.tidy(false, tTable2)
+	r.run(context.Background())
+	if v := r.verdict("worktrees", "wt/201"); !strings.HasPrefix(v, "keep: UNSAVED WORK: 1 git-ignored") {
+		t.Errorf("a folder with an ignored build must be kept: %q", v)
+	}
+	if b, err := os.ReadFile(filepath.Join(onlyBuild, "builds", "only_copy.xbe")); err != nil || string(b) != "the only copy" {
+		t.Error("the ignored file is gone")
+	}
+	if v := r.verdict("worktrees", "wt/202"); !strings.HasPrefix(v, "remove") {
+		t.Errorf("a folder with only regenerable ignored paths is removed: %q", v)
+	}
+}
+
+func TestTidyTrashAgeFromTheManifest(t *testing.T) {
+	p := newProj(t)
+	day := func(daysAgo int) string { return time.Now().AddDate(0, 0, -daysAgo).Format(trashDateFmt) }
+	mk := func(name string, at time.Time) {
+		d := filepath.Join(p.root, "archive", "trash", name)
+		tfile(t, filepath.Join(d, "x.bin"), "x")
+		if err := writeManifest(filepath.Join(d, manifestName), []trashItem{{Name: "x.bin", Orig: "x.bin", At: at.Unix(), Rule: "t"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// dated 14 days ago, but moved 13 days 23 hours ago: not yet 14 days in the trash
+	mk(day(14), time.Now().Add(-14*24*time.Hour+time.Hour))
+	// dated 20 days ago, one item moved just now (a later run reused the folder name): kept
+	mk(day(20), time.Now().Add(-time.Hour))
+	// dated 16 days ago, moved 15 days ago: expires
+	mk(day(16), time.Now().Add(-15*24*time.Hour))
+	p.tidy(false, tTable2).run(context.Background())
+	for d, want := range map[string]bool{day(14): true, day(20): true, day(16): false} {
+		_, err := os.Stat(filepath.Join(p.root, "archive", "trash", d))
+		if (err == nil) != want {
+			t.Errorf("trash %s: present=%v want %v", d, err == nil, want)
+		}
+	}
+}
+
+func TestTidyLockAndAtomicManifest(t *testing.T) {
+	p := newProj(t)
+	rel1, ok := lockTidy(p.root, time.Now(), time.Minute)
+	if !ok {
+		t.Fatal("first lock")
+	}
+	if _, ok := lockTidy(p.root, time.Now(), time.Minute); ok {
+		t.Fatal("a second tidy must not start")
+	}
+	var out bytes.Buffer
+	if code := realMain([]string{"tidy", "--project", p.root, "--no-gc", "--no-nice"}, &out, &out); code != ExitPass || !strings.Contains(out.String(), "another tidy is running") {
+		t.Errorf("a locked run: %d %q", code, out.String())
+	}
+	if _, ok := lockTidy(p.root, time.Now().Add(2*time.Minute), time.Minute); !ok {
+		t.Error("a lock older than the stale time is taken over")
+	}
+	rel1()
+	tfile(t, filepath.Join(p.root, "s.log"), "s")
+	src := filepath.Join(p.root, "s.log")
+	if _, err := trashMove(p.root, time.Now(), src, "t", 1); err != nil {
+		t.Fatal(err)
+	}
+	day := filepath.Join(p.root, "archive", "trash", time.Now().Format(trashDateFmt))
+	ents, _ := os.ReadDir(day)
+	for _, e := range ents {
+		if strings.Contains(e.Name(), ".h7tidy") {
+			t.Errorf("manifest temp file left: %s", e.Name())
+		}
+	}
+	if n := len(readManifest(filepath.Join(day, manifestName))); n != 1 {
+		t.Errorf("manifest lines: %d", n)
+	}
+}
+
+func TestTidyStrayListOnly(t *testing.T) {
+	p := newProj(t)
+	tfile(t, filepath.Join(p.repo, "=1800"), "stray")
+	tfile(t, filepath.Join(p.repo, "newdocs", "a.md"), "uncommitted work")
+	for _, f := range []string{"=1800", "newdocs"} {
+		tage(t, filepath.Join(p.repo, f), 5)
+	}
+	table := "kind\tfolder\tmode\tpattern\tskip\tmax_mb\tmax_age_days\tkeep_newest\tnote\nrepostray\trepo:\tuntracked\tbugs_pta1|=1800\t-\t-\t1\t0\tn\n"
+	r := p.tidy(false, table)
+	r.run(context.Background())
+	if _, err := os.Lstat(filepath.Join(p.repo, "=1800")); err == nil {
+		t.Error("a listed stray name is trashed")
+	}
+	if _, err := os.Stat(filepath.Join(p.repo, "newdocs", "a.md")); err != nil {
+		t.Error("an untracked name that is not on the list must stay")
+	}
+	if v := r.verdict("repostray", "HaloCeHD/newdocs"); !strings.HasPrefix(v, "keep: untracked, not on the stray list") {
+		t.Errorf("it must be listed: %q", v)
+	}
+}
+
+func TestTidyFoldersWithCheckoutsOrKeysAreOnlyListed(t *testing.T) {
+	p := newProj(t)
+	tgit(t, p.repo, "worktree", "add", "-q", "--detach", filepath.Join(p.root, "wt", "group", "t1"), "main")
+	tfile(t, filepath.Join(p.root, "wt", "plain", "a.txt"), "a")
+	tfile(t, filepath.Join(p.root, "plainfolder", "my_token.txt"), "tok")
+	tfile(t, filepath.Join(p.root, "wt", "x.h7tidy-probe", "f"), "f")
+	for _, f := range []string{"wt/group", "wt/plain", "plainfolder", "wt/x.h7tidy-probe"} {
+		tage(t, filepath.Join(p.root, filepath.FromSlash(f)), 5)
+	}
+	r := p.tidy(false, tTable2)
+	r.run(context.Background())
+	for _, stay := range []string{"wt/group/t1", "wt/plain/a.txt", "plainfolder/my_token.txt", "wt/x.h7tidy-probe/f"} {
+		if _, err := os.Stat(filepath.Join(p.root, filepath.FromSlash(stay))); err != nil {
+			t.Errorf("%s must stay: %v", stay, err)
+		}
+	}
+	if v := r.verdict("worktrees", "wt/plain"); !strings.HasPrefix(v, "keep: folder without its own .git") {
+		t.Errorf("wt/plain: %q", v)
+	}
+	if v := r.verdict("worktrees", "wt/x.h7tidy-probe"); !strings.Contains(v, "LEFTOVER") {
+		t.Errorf("a leftover probe must be reported: %q", v)
+	}
+	if v := r.verdict("root", "plainfolder"); !strings.Contains(v, "key/token") {
+		t.Errorf("holdskeys: %q", v)
+	}
+}
