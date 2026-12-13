@@ -20,7 +20,7 @@ import (
 //go:embed data/user_names.deny
 var userNameDeny string
 
-var localPathRe = regexp.MustCompile(`(?i)(?:\b[a-z]:[\\/](?:users)|/[a-z]/users|/mnt/[a-z]/users|(?:^|[\s"'=(])/(?:users|home))[\\/]([^\\/\s"'<>|:*?$%{}()\[\],;]+)`)
+var localPathRe = regexp.MustCompile(`(?i)(?:\b[a-z]:[\\/]+(?:users)|/[a-z]/users|/mnt/[a-z]/users|(?:^|[\s"'=(])/(?:users|home))[\\/]+([^\\/\s"'<>|:*?$%{}()\[\],;]+)`)
 
 var placeholderUsers = map[string]bool{"user": true, "users": true, "me": true, "you": true, "name": true, "username": true,
 	"public": true, "default": true, "all": true, "x": true, "foo": true, "agent": true, "runner": true, "owner": true, "$user": true}
@@ -74,9 +74,21 @@ func localPathHits(body []byte, denyText string) (lines []int, kinds []string) {
 
 func checkLocalPath(ctx context.Context, e *Env) ([]Finding, error) {
 	var paths []string
-	for _, ch := range e.Changes {
-		if ch.Status != 'D' {
-			paths = append(paths, ch.Path)
+	if e.Mode == ModeGate { // the merge verdict sweeps the whole committed tree, not only the diff
+		ls, err := e.Git(ctx, "ls-tree", "-r", "-z", "--name-only", "HEAD")
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range strings.Split(string(ls), "\x00") {
+			if p != "" {
+				paths = append(paths, p)
+			}
+		}
+	} else {
+		for _, ch := range e.Changes {
+			if ch.Status != 'D' {
+				paths = append(paths, ch.Path)
+			}
 		}
 	}
 	bodies, err := e.ReadMany(ctx, paths)
