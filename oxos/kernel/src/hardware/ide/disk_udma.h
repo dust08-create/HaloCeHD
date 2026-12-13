@@ -27,10 +27,10 @@ static inline bool UdmaStepDown(unsigned char IcrcCount, unsigned char Mode) {
 // controller with timing registers from 0x50 and UDMA up to mode 5. There the UDMA timing of drive N (channel * 2 + device, the hard disk is the primary master:
 // 0) is the byte at 0x60 + (3 - N), so the hard disk's is 0x63 and the DVD drive's (the primary slave) 0x62. The byte is 0xC0 ORed with a code for the cycle:
 // UDMA 0 (120 ns) 2, 1 (80 ns) 1, 2 (60 ns) 0, 3 (45 ns) 4, 4 (30 ns) 5, and 5 (20 ns) 6, which that driver sets as a special case. Mode 2 = 0xC0 is what the
-// kernel has written to all four bytes since the first boot (chipset.cpp), which fits. UDMA 6 (#790, D-arch-291): Linux's driver gives it to the later nForce2
-// function only, but OpenBSD's pciide_nforce_reg.h (also read for facts only) lists the code 7 for mode 6 in the same table, which makes the byte 0xC7. That is
-// the value used here for UDMA 6; the Alt6 switch (UdmaFallback in the statistics block) puts 0xC6 (the UDMA 5 timing, with the drive still at UDMA 6) there
-// instead, so the two can be compared in one start. The codes of modes 3 to 5 come from the first source; 0 to 2 agree with it in two of its clock cases.
+// kernel has written to all four bytes since the first boot (chipset.cpp), which fits. The codes of modes 3 to 5 come from that source; 0 to 2 agree with it in
+// two of its clock cases. UDMA 6 (#790, D-arch-291) is MEASURED on the console's drive, not taken from a table (probes 15d to 15e): the drive at UDMA 6 with the
+// controller byte 0xC6 (the UDMA 5 timing) writes fastest; every other byte, 0xC7 included, made writes slower, and bits 3 to 5 of the byte never stick. So UDMA 6
+// is the drive at 6 with the controller at the UDMA 5 timing, and 0xC6 stands for both modes 5 and 6 below.
 constexpr unsigned char UDMA_CTL_BYTE_PCI = 0x63; // the hard disk's UDMA timing byte in the IDE function's configuration space (bus 0, device 9, function 0)
 constexpr unsigned char UDMA_CTL_SAFE = 0xC0;     // UDMA 2: what the kernel sets at every start, and what the controller falls back to when a mode change failed
 constexpr unsigned char UDMA_CTL_TOP = 6;         // the fastest mode there is
@@ -40,16 +40,14 @@ static inline unsigned char UdmaClampMode(unsigned char Mode) {
     return Mode > UDMA_CTL_TOP ? UDMA_CTL_TOP : Mode;
 }
 
-// The byte for a drive mode 0 to 6 (0 for anything else: no value known). Alt6: UDMA 6 takes 0xC6 instead of 0xC7.
-static inline unsigned char UdmaCtlByte(unsigned char Mode, bool Alt6 = false) {
-    static const unsigned char byMode[7] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6, 0xC7};
-    if (Mode == 6 && Alt6)
-        return 0xC6;
+// The byte for a drive mode 0 to 6 (0 for anything else: no value known). UDMA 6 takes 0xC6, the UDMA 5 timing (the measurement above).
+static inline unsigned char UdmaCtlByte(unsigned char Mode) {
+    static const unsigned char byMode[7] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6, 0xC6};
     return Mode <= UDMA_CTL_TOP ? byMode[Mode] : 0;
 }
 
 // The mode a byte stands for (0xFF for a byte that is none of them): the order of speed, so a test can say "never a faster controller than drive". 0xC6 is
-// UDMA 5 (with the Alt6 switch it is the controller's value for a UDMA 6 drive, which this ordering reads as one step slower: never faster than the drive).
+// UDMA 5 (it is also the controller's value for a UDMA 6 drive, which this ordering reads as one step slower: never faster than the drive).
 static inline unsigned char UdmaCtlMode(unsigned char Byte) {
     for (unsigned char m = 0; m <= UDMA_CTL_TOP; m++)
         if (UdmaCtlByte(m) == Byte)
@@ -60,9 +58,9 @@ static inline unsigned char UdmaCtlMode(unsigned char Byte) {
 // What the controller is set to after a mode change was tried: the new mode's byte when the drive accepted it. A drive that refused stays in the mode it was in
 // (Previous, the mode in use before the request); the controller then follows the slower of that and UDMA 2, so it is never faster than the drive (a drive at
 // UDMA 0 or 1 is not given a controller at 2) and never above the byte every start has run with.
-static inline unsigned char UdmaCtlAfter(bool DriveAccepted, unsigned char Mode, unsigned char Previous, bool Alt6 = false) {
+static inline unsigned char UdmaCtlAfter(bool DriveAccepted, unsigned char Mode, unsigned char Previous) {
     if (DriveAccepted)
-        return UdmaCtlByte(Mode, Alt6);
+        return UdmaCtlByte(Mode);
     return Previous < 2 ? UdmaCtlByte(Previous) : UDMA_CTL_SAFE;
 }
 
@@ -75,7 +73,6 @@ static inline unsigned char UdmaCtlAfter(bool DriveAccepted, unsigned char Mode,
 //   unsigned char Current()              the mode in use before this change (the drive stays in it when it refuses)
 //   bool SetController(unsigned char Byte)  the controller's timing byte, written and read back; false when the read-back is not what was written
 //   void Mismatch()                      the read-back differed (counted)
-//   bool Alt6()                          UDMA 6 takes the controller byte 0xC6 instead of 0xC7 (the PC's switch)
 // True when a command was sent (the caller waits for the drive to be ready again); *Worked says whether drive and controller are both in the mode now. A mode the
 // drive refuses leaves it in its previous mode and puts the controller at the slower of that and UDMA 2 (UdmaCtlAfter). A controller byte that does not read
 // back as written (the write did not stick) is counted, the controller goes to UDMA 2 and the drive is sent back to UDMA 2 too, so the two still agree.
@@ -94,7 +91,7 @@ static inline bool UdmaChangeMode(Env &E, unsigned char Mode, bool *Worked) {
         E.Accepted(Mode);
     else
         E.Refused();
-    if (!E.SetController(UdmaCtlAfter(ok, Mode, previous, E.Alt6()))) {
+    if (!E.SetController(UdmaCtlAfter(ok, Mode, previous))) {
         E.Mismatch();
         ok = false;
         if (!E.SetController(UDMA_CTL_SAFE))

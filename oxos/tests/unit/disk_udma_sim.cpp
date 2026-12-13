@@ -52,21 +52,20 @@ static void stepDown() {
 // --- The controller's byte (#790): the table, and "drive and controller never disagree" over every path that changes a mode.
 static void table() {
     // the values, from the source named in disk_udma.h: UDMA 0 to 5
-    const u8 want[7] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6, 0xC7};
+    const u8 want[7] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6, 0xC6};
     for (u8 m = 0; m < 7; m++) {
         CHECK(UdmaCtlByte(m) == want[m], "the byte of each mode");
-        CHECK(UdmaCtlMode(UdmaCtlByte(m)) == m, "and back");
+        CHECK(UdmaCtlMode(UdmaCtlByte(m)) == (m > 5 ? 5 : m), "and back (0xC6 stands for UDMA 5 and 6, read as 5)");
     }
     CHECK(UdmaCtlByte(2) == 0xC0 && UDMA_CTL_SAFE == 0xC0 && UdmaCtlByte(2) == UDMA_CTL_SAFE, "UDMA 2 is the byte every start sets");
-    CHECK(UdmaCtlByte(6) == 0xC7 && UdmaCtlByte(6, false) == 0xC7 && UdmaCtlByte(6, true) == 0xC6, "UDMA 6 is 0xC7, with the fallback switch 0xC6");
-    for (u8 m = 0; m < 6; m++) CHECK(UdmaCtlByte(m, true) == UdmaCtlByte(m), "the fallback switch changes UDMA 6 only");
-    CHECK(UdmaCtlByte(7) == 0 && UdmaCtlByte(255) == 0 && UdmaCtlByte(7, true) == 0, "no value for UDMA 7 and up");
+    CHECK(UdmaCtlByte(6) == 0xC6 && UdmaCtlByte(5) == 0xC6, "UDMA 6 is 0xC6 (measured fastest, #790)");
+    CHECK(UdmaCtlByte(7) == 0 && UdmaCtlByte(255) == 0 && UdmaCtlByte(7) == 0, "no value for UDMA 7 and up");
     CHECK(UdmaClampMode(6) == 6 && UdmaClampMode(7) == 6 && UdmaClampMode(5) == 5 && UdmaClampMode(0) == 0 && UdmaClampMode(2) == 2, "6 stays 6, above 6 is limited to 6");
-    CHECK(UdmaCtlMode(0xC3) == 0xFF && UdmaCtlMode(0x00) == 0xFF && UdmaCtlMode(0xC7) == 6 && UdmaCtlMode(0xC8) == 0xFF, "other bytes are no mode");
-    CHECK(UdmaCtlAfter(true, 6, 2) == 0xC7 && UdmaCtlAfter(true, 6, 2, true) == 0xC6 && UdmaCtlAfter(false, 6, 6) == 0xC0 && UdmaCtlAfter(false, 6, 6, true) == 0xC0, "UDMA 6 accepted: 0xC7 or 0xC6; refused from 6: UDMA 2");
+    CHECK(UdmaCtlMode(0xC3) == 0xFF && UdmaCtlMode(0x00) == 0xFF && UdmaCtlMode(0xC7) == 0xFF && UdmaCtlMode(0xC6) == 5 && UdmaCtlMode(0xC8) == 0xFF, "other bytes are no mode");
+    CHECK(UdmaCtlAfter(true, 6, 2) == 0xC6 && UdmaCtlAfter(false, 6, 6) == 0xC0, "UDMA 6 accepted: 0xC6; refused from 6: UDMA 2");
     for (u8 m = 0; m < 7; m++) { // all bytes differ, and each is 0xC0 plus a code below 8
         CHECK((UdmaCtlByte(m) & 0xF8) == 0xC0, "enable bits and a 3-bit code");
-        for (u8 k = 0; k < m; k++) CHECK(UdmaCtlByte(k) != UdmaCtlByte(m), "bytes differ");
+        for (u8 k = 0; k < m && m < 6; k++) CHECK(UdmaCtlByte(k) != UdmaCtlByte(m), "bytes differ (6 shares the byte of 5)");
     }
     CHECK(UDMA_CTL_BYTE_PCI == 0x63 && 0x60 + (3 - 0) == UDMA_CTL_BYTE_PCI, "the hard disk (primary master) is byte 3 of the register at 0x60; the DVD drive's 0x62 is not touched");
     CHECK(UdmaCtlAfter(true, 4, 2) == 0xC5 && UdmaCtlAfter(false, 4, 5) == 0xC0 && UdmaCtlAfter(false, 4, 2) == 0xC0, "a refused change: the controller at UDMA 2 at most");
@@ -92,8 +91,6 @@ struct Machine {
     u8 Current() { return udmaMode; }
     bool stick = true; // the controller keeps what is written to it (false: the write does not take, the byte keeps its old value)
     u8 mismatches;
-    bool alt6 = false; // the PC's UdmaFallback switch
-    bool Alt6() { return alt6; }
     bool SetController(u8 b) { if (stick) ctl = b; return ctl == b; }
     void Mismatch() { mismatches++; }
     // ApplyUdma, as in hard_disk.cpp: the ask stays until the drive accepted it, three tries at most
@@ -125,7 +122,7 @@ struct Machine {
         u8 cm = UdmaCtlMode(ctl);
         CHECK(cm != 0xFF, "the controller byte is always one of the six");
         CHECK(cm <= driveMode, "never a faster controller than drive");
-        if (!allowSlowController) CHECK(cm == driveMode && driveMode == udmaMode, "drive, controller and bookkeeping agree");
+        if (!allowSlowController) CHECK(cm == (driveMode > 5 ? 5 : driveMode) && driveMode == udmaMode, "drive, controller and bookkeeping agree");
         (void)what;
     }
 };
@@ -155,8 +152,8 @@ static void bothAgree() {
             m.Boot(false, 0, 2); m.BeforeDma();
             m.Ask(from); m.BeforeDma(); m.Check(false, "from");
             m.Ask(to); m.BeforeDma(); m.Check(false, "to");
-            CHECK(m.driveMode == to && UdmaCtlMode(m.ctl) == to, "drive and controller are at the mode asked for, UDMA 6 included (0xC7)");
-            CHECK(to != 6 || m.ctl == 0xC7, "UDMA 6 puts the controller at 0xC7");
+            CHECK(m.driveMode == to && UdmaCtlMode(m.ctl) == (to > 5 ? 5 : to), "drive at the mode asked for, controller at its timing (UDMA 6: 0xC6)");
+            CHECK(to != 6 || m.ctl == 0xC6, "UDMA 6 puts the controller at 0xC6");
             CHECK(!(UdmaClampMode(to) > 6), "no mode above 6 reaches the drive");
         }
         (void)w;
@@ -191,7 +188,7 @@ static void bothAgree() {
         bool kept = (growth ? 0x334u : now) == now; // OldKept: MagicOk && Size == NowSize && IdentifyValid (all true here)
         m.Boot(kept, mode, mode);                   // quick restart: no IDENTIFY, the drive is as the title left it
         m.BeforeDma();
-        bool agree = m.driveMode == UdmaCtlMode(m.ctl) && m.driveMode == m.udmaMode;
+        bool agree = (m.driveMode > 5 ? 5 : m.driveMode) == UdmaCtlMode(m.ctl) && m.driveMode == m.udmaMode;
         CHECK(agree == !(growth && mode != 2), "the old rule disagrees after a grown block unless the drive was at 2");
     }
     // The new start (disk start-up of probe 15c): the channel reset puts the drive at its default and the controller at 2, SET FEATURES puts the drive at 2 and clears
@@ -260,16 +257,16 @@ static void bothAgree() {
         m.Boot(false, 0, 2); m.BeforeDma(); m.stick = false; m.sent = 0; m.Ask(2); m.BeforeDma();
         CHECK(m.sent == 1 && m.mismatches == 0, "UDMA 2 over UDMA 2: the byte is 0xC0 already and reads back");
     }
-    // the fallback switch: UDMA 6 puts the controller at 0xC6 with the drive at 6 (never faster than the drive); other modes unchanged; a step-down still goes to 2
-    for (int alt = 0; alt < 2; alt++) {
-        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2; m.alt6 = alt;
+    // UDMA 6 puts the controller at 0xC6 with the drive at 6 (never faster than the drive); a step-down still goes to 2
+    {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
         m.Boot(false, 0, 2); m.BeforeDma(); m.Ask(6); m.BeforeDma();
-        CHECK(m.driveMode == 6 && m.udmaMode == 6 && m.ctl == (alt ? 0xC6 : 0xC7), "UDMA 6: controller 0xC7, or 0xC6 with the fallback");
+        CHECK(m.driveMode == 6 && m.udmaMode == 6 && m.ctl == 0xC6, "UDMA 6: drive 6, controller 0xC6");
         m.Check(true, "fallback");
         m.Ask(5); m.BeforeDma();
-        CHECK(m.driveMode == 5 && m.ctl == 0xC6 && m.udmaMode == 5, "UDMA 5 is 0xC6 either way");
-        m.Ask(6); m.alt6 = !alt; m.BeforeDma(); m.Ask(6); m.BeforeDma();
-        CHECK(m.ctl == (alt ? 0xC7 : 0xC6), "the switch applies to the next mode change");
+        CHECK(m.driveMode == 5 && m.ctl == 0xC6 && m.udmaMode == 5, "UDMA 5 is 0xC6 too");
+        m.Ask(6); m.BeforeDma();
+        CHECK(m.driveMode == 6 && m.ctl == 0xC6, "back to UDMA 6: still 0xC6");
         m.Crc(); m.Crc(); m.BeforeDma();
         CHECK(m.driveMode == 2 && m.ctl == 0xC0, "two CRC errors at UDMA 6 step both to 2");
     }

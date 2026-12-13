@@ -66,8 +66,7 @@ static void H720CheckReset() {
     memset(&st.Grant, 0, __builtin_offsetof(H720_DISK_STATS, CtlUdma) - __builtin_offsetof(H720_DISK_STATS, Grant));
     st.FloorBusy = 0;
     st.CtlMismatch = 0;
-    memset(&st.DmaOk, 0, sizeof(st.DmaOk) + sizeof(st.DmaErr) + sizeof(st.DmaBmErr) + sizeof(st.DmaTimeout) + sizeof(st.DmaIcrc)); // UdmaFallback is a switch
-}
+    memset(&st.DmaOk, 0, sizeof(st.DmaOk) + sizeof(st.DmaErr) + sizeof(st.DmaBmErr) + sizeof(st.DmaTimeout) + sizeof(st.DmaIcrc));}
 
 static H720_DIR_TIMES &H720Dir(bool Write) {
     return Write ? H720Stats.Wr : H720Stats.Rd;
@@ -1067,7 +1066,6 @@ struct H720_UDMA_ENV {
     UCHAR Current() { return H720Stats.UdmaMode; }
     bool SetController(UCHAR Byte) { return H720SetController(Byte); }
     void Mismatch() { H720Stats.CtlMismatch++; }
-    bool Alt6() { return H720Stats.UdmaFallback != 0; }
 };
 
 static bool H720SetUdma(UCHAR Mode, bool *Worked) {
