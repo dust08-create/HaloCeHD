@@ -45,6 +45,12 @@ func main() {
 			continue
 		}
 		exe := filepath.Join(*out, name+".exe")
+		if name == "hddfs_split_sim" || name == "disk_write_sim" {
+			// 32-bit: they include the kernel's read_plan.h, which uses the kernel's own types (pointers are 32 bits there)
+			sim32(root, *llvm, *out, name, exe)
+			run(root, exe)
+			continue
+		}
 		run(root, *llvm+"/clang++.exe", "-std=c++17", "-O1", "-ffreestanding", "-fno-exceptions", "-fno-rtti", "-nostdlib", "--target=x86_64-pc-windows-msvc",
 			"-Ikernel/src", "tests/unit/"+name+".cpp", "-o", exe, "-fuse-ld=lld", "-Wl,-entry:Start", "-Wl,-subsystem:console", lib)
 		run(root, exe)
@@ -69,4 +75,14 @@ func crashSim(root, llvm, out string) {
 		"tests/unit/hddfs_crash_sim.cpp", fs+"volume.cpp", fs+"volume_fatx.cpp", fs+"directory_fatx.cpp", fs+"open_files.cpp", fs+"dispatch.cpp",
 		"-o", exe, "-fuse-ld=lld", "-Wl,-entry:Start", "-Wl,-subsystem:console", "-Wl,-stack:4194304", "-Wl,-dynamicbase:no", "-Wl,-fixed", "-Wl,-map:"+filepath.Join(out, "hddfs_crash_sim.map"), lib)
 	run(root, exe)
+}
+
+// sim32 builds tests/unit/NAME.cpp as a 32-bit freestanding Windows console program (kernel32 only), for the sims that include kernel headers.
+func sim32(root, llvm, out, name, exe string) {
+	def := filepath.Join(out, "kernel32_s32.def")
+	os.WriteFile(def, []byte("LIBRARY kernel32.dll\nEXPORTS\nGetStdHandle@4\nWriteFile@20\nExitProcess@4\n"), 0o644)
+	lib := filepath.Join(out, "kernel32_s32.lib")
+	run(root, llvm+"/llvm-dlltool.exe", "-m", "i386", "-k", "-d", def, "-l", lib)
+	run(root, llvm+"/clang++.exe", "--target=i686-pc-windows-msvc", "-std=gnu++23", "-O1", "-ffreestanding", "-fno-exceptions", "-fno-rtti", "-fno-builtin",
+		"-mno-sse", "-mno-mmx", "-nostdlib", "-Ikernel/src", "tests/unit/"+name+".cpp", "-o", exe, "-fuse-ld=lld", "-Wl,-entry:Start", "-Wl,-subsystem:console", lib)
 }

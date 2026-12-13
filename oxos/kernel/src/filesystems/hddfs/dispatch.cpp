@@ -3,7 +3,7 @@
 #include <diagnostics/diagnostics.h>
 #include <hardware/ide/ide.h>
 #include <hardware/ide/disk_stats.h>
-#include <filesystems/hddfs/split.h>
+#include <filesystems/hddfs/read_plan.h>
 #define OXOS_SDK_IN_KERNEL // oxos_sdk.h without oxos_kernel.h: the kernel has its own types
 #include <oxos_sdk.h>
 
@@ -370,25 +370,22 @@ static NTSTATUS HDDFSTimedRead(HDDFS_VOLUME *v, LONGLONG disk, PVOID buffer, ULO
     return status;
 }
 
+static_assert(HDDFS_TOUCH_PAGE_SIZE == PAGE_SIZE);
+
 // throughCache: the caller's buffer must be written by the processor (a random-access file's cached read), never by a disk transfer. Reads are cut by
-// HDDFSPlanRun (split.h): whole sectors in one command straight to the buffer, the bytes before and after them (and every read the disk may not fill) through the
-// block cache. What HDDFSExecuteRun (split.h) needs from the volume: the disk, the block cache and the counters.
+// HDDFSPlanRun and HDDFSTransferRun (read_plan.h, the pull request's code): whole sectors in one command straight to the buffer, the bytes before and after them
+// (and every read the disk may not fill) through the block cache. What HDDFSTransferRun needs from the volume: the disk, the block cache, one byte touched; ours
+// adds the counters (the split pieces are counted in HDDFSTransfer from the same plan) and the read of a write's pages.
 struct HDDFS_RUN_ENV {
-    typedef NTSTATUS Status;
     static constexpr ULONG BLOCK = HDDFS_BLOCK_SIZE;
     HDDFS_VOLUME *V;
-    bool SplitOn() { return hardware::ide::H720Stats.SplitOn != 0; }
-    // One byte of every page of the range, read and written back by the processor: a reserved page is committed through the title's exception handler, as the
-    // old copy out of the cache did, before the disk is programmed (its transfer refuses an uncommitted page). The range is the read's own destination.
-    void Touch(PUCHAR buffer, ULONG bytes) {
-        PUCHAR end = buffer + bytes;
-        for (PUCHAR p = buffer; p < end; p = (PUCHAR)(((ULONG_PTR)p + PAGE_SIZE) & ~(ULONG_PTR)(PAGE_SIZE - 1))) {
-            volatile UCHAR *q = p;
-            *q = *q;
-        }
+    // One byte of a page of a split read's destination, read and written back by the processor: a reserved page is committed through the title's exception
+    // handler, as the old copy out of the cache did, before the disk is programmed (its transfer refuses an uncommitted page).
+    void TouchByte(PUCHAR address) {
+        volatile UCHAR *q = address;
+        *q = *q;
     }
-    bool Ok(NTSTATUS s) { return NT_SUCCESS(s); }
-    NTSTATUS Direct(bool write, long long disk, PUCHAR buffer, ULONG bytes, bool split) {
+    NTSTATUS Direct(bool write, LONGLONG disk, PUCHAR buffer, ULONG bytes) {
         if (write) {
             // The disk takes the data from the caller's pages: one byte of every page is read first (never written: the buffer may be read-only), so a reserved
             // page is committed through the title's exception handler, as the processor's copy would, before the transfer refuses it.
@@ -397,16 +394,10 @@ struct HDDFS_RUN_ENV {
             HDDFSInvalidateRange(V, disk, bytes);
             return HDDFSDeviceIo(V, IRP_MJ_WRITE, disk, buffer, bytes);
         }
-        if (split)
-            hardware::ide::H720Stats.SplitDirect++;
         return HDDFSTimedRead(V, disk, buffer, bytes);
     }
-    NTSTATUS Cache(bool write, long long disk, PUCHAR buffer, ULONG bytes, bool head, bool tail) {
+    NTSTATUS Cache(bool write, LONGLONG disk, PUCHAR buffer, ULONG bytes) {
         auto &st = hardware::ide::H720Stats;
-        if (head)
-            st.SplitHead++;
-        else if (tail)
-            st.SplitTail++; // the tail of a split read (fewer than a block of bytes after the whole sectors)
         LONGLONG block = disk & ~(LONGLONG)(HDDFS_BLOCK_SIZE - 1);
         ULONG start = (ULONG)(disk - block);
         PUCHAR data;
@@ -451,10 +442,23 @@ static NTSTATUS HDDFSTransfer(HDDFS_VOLUME *v, HDDFS_FCB *f, bool write, ULONGLO
             run = length;
         LONGLONG disk = HDDFSClusterOffset(v, cluster) + within;
         ULONG mask = v->SectorSize - 1;
+        // The plan HDDFSTransferRun will make (the same arguments), for the split counters and the switch: with SplitOn clear, a read that would be split goes
+        // through the block cache whole, as before the split.
+        auto &stats = hardware::ide::H720Stats;
+        bool through = throughCache, directBuffer = !through && !((ULONG)(ULONG_PTR)buffer & 3);
+        HDDFS_PLAN plan = HDDFSPlanRun((ULONG)disk, run, mask, HDDFS_RUN_ENV::BLOCK, directBuffer, write);
+        if ((plan.Kind == HDDFS_PIECE_HEAD || plan.Kind == HDDFS_PIECE_MIDDLE) && !stats.SplitOn) {
+            through = true;
+            plan.Kind = HDDFS_PIECE_CACHE;
+        }
+        stats.SplitHead += plan.Kind == HDDFS_PIECE_HEAD;
+        stats.SplitDirect += plan.Kind == HDDFS_PIECE_MIDDLE;
+        stats.SplitTail += plan.Kind == HDDFS_PIECE_CACHE && afterMiddle; // the bytes after the whole sectors of a split read (fewer than a block)
         ULONG used = 0;
-        status = HDDFSExecuteRun(env, disk, run, buffer, throughCache, write, mask, afterMiddle, used);
+        status = HDDFSTransferRun(env, disk, run, buffer, through, write, mask, used);
         if (!NT_SUCCESS(status))
             return status;
+        afterMiddle = plan.Kind == HDDFS_PIECE_MIDDLE;
         run = used;
         offset += run;
         buffer += run;

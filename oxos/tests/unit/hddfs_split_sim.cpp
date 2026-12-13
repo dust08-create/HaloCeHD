@@ -1,19 +1,19 @@
-// Host check of the kernel's own read loop (HDDFSExecuteRun and HDDFSPlanRun, kernel/src/filesystems/hddfs/split.h: the very code dispatch.cpp runs) inside
+// Host check of the kernel's own read step (HDDFSTransferRun and HDDFSPlanRun, kernel/src/filesystems/hddfs/read_plan.h: the very code dispatch.cpp runs) inside
 // a copy of HDDFSTransfer's outer loop, over a fake disk and a fake 4 KB block cache and fragmented files. Checks: the bytes equal the file's, every disk
 // command is sector-aligned and inside the clusters of the requested range, nothing is written before or after the caller's buffer, and how many commands
 // the split saves. No C library is needed (a Windows console program with its own memcpy and kernel32's WriteFile):
 //   clang++ -std=c++17 -O1 -ffreestanding -fno-exceptions -fno-rtti -nostdlib --target=x86_64-pc-windows-msvc -Ikernel/src tests/unit/hddfs_split_sim.cpp
 //     -o hddfs_split_sim.exe -fuse-ld=lld -Wl,-entry:Start -Wl,-subsystem:console kernel32.lib      (kernel32.lib: llvm-dlltool from a .def with GetStdHandle, WriteFile, ExitProcess)
 // or, with a C++ library, as any host program (main below is Start's body).
-#include <filesystems/hddfs/split.h>
+#include <filesystems/hddfs/read_plan.h>
 
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef unsigned long long u64;
 extern "C" {
-void *memcpy(void *d, const void *s, unsigned long long n) { u8 *a = (u8 *)d; const u8 *b = (const u8 *)s; while (n--) *a++ = *b++; return d; }
-void *memset(void *d, int c, unsigned long long n) { u8 *a = (u8 *)d; while (n--) *a++ = (u8)c; return d; }
-int memcmp(const void *x, const void *y, unsigned long long n) { const u8 *a = (const u8 *)x, *b = (const u8 *)y; while (n--) { if (*a != *b) return *a - *b; a++; b++; } return 0; }
+void *memcpy(void *d, const void *s, __SIZE_TYPE__ n) { u8 *a = (u8 *)d; const u8 *b = (const u8 *)s; while (n--) *a++ = *b++; return d; }
+void *memset(void *d, int c, __SIZE_TYPE__ n) { u8 *a = (u8 *)d; while (n--) *a++ = (u8)c; return d; }
+int memcmp(const void *x, const void *y, __SIZE_TYPE__ n) { const u8 *a = (const u8 *)x, *b = (const u8 *)y; while (n--) { if (*a != *b) return *a - *b; a++; b++; } return 0; }
 __declspec(dllimport) void *__stdcall GetStdHandle(u32);
 __declspec(dllimport) int __stdcall WriteFile(void *, const void *, u32, u32 *, void *);
 __declspec(dllimport) void __stdcall ExitProcess(u32);
@@ -62,29 +62,25 @@ static u64 touches, dmaRefused;
 
 // What HDDFSExecuteRun needs from its surroundings: the fake disk and cache of this test, reads only.
 struct SimEnv {
-    typedef bool Status;
-    static constexpr HDDFS_ULONG BLOCK = ::BLOCK;
-    bool split;
-    bool SplitOn() { return split; }
-    void Touch(unsigned char *buffer, HDDFS_ULONG n) { touches++; commitRange(buffer, n); }
-    bool Ok(bool s) { return s; }
-    bool Direct(bool, long long d, unsigned char *buffer, HDDFS_ULONG n, bool) {
-        if (!rangeCommitted(buffer, n)) { dmaRefused++; return false; }
+    static constexpr ULONG BLOCK = ::BLOCK;
+    void TouchByte(unsigned char *address) { touches++; commitRange(address, 1); }
+    NTSTATUS Direct(bool, LONGLONG d, unsigned char *buffer, ULONG n) {
+        if (!rangeCommitted(buffer, n)) { dmaRefused++; return -1; }
         diskRead((u64)d, buffer, n, false);
-        return true;
+        return 0;
     }
-    bool Cache(bool, long long d, unsigned char *buffer, HDDFS_ULONG n, bool, bool) {
+    NTSTATUS Cache(bool, LONGLONG d, unsigned char *buffer, ULONG n) {
         u64 block = (u64)d & ~(u64)(BLOCK - 1);
         commitRange(buffer, n); // the processor's copy commits what it writes
         memcpy(buffer, cacheBlockPtr(block) + ((u64)d - block), n);
-        return true;
+        return 0;
     }
 };
 
-// HDDFSTransfer's outer loop (cluster lookup, run over consecutive clusters) around the kernel's HDDFSExecuteRun.
+// HDDFSTransfer's outer loop (cluster lookup, run over consecutive clusters, and the switch: with it off a read that would be split goes through the cache
+// whole) around the kernel's HDDFSTransferRun. The loop is a copy of dispatch.cpp's, as in the pull request's own test; the step it calls is the kernel's.
 static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length, bool throughCache, bool split) {
-    SimEnv env = {split};
-    bool afterMiddle = false;
+    SimEnv env;
     while (length) {
         u32 within = (u32)offset & (CLUSTER - 1), idx = (u32)(offset / CLUSTER);
         if (idx >= f.n) return false;
@@ -95,8 +91,11 @@ static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length, bool thr
         }
         if (run > length) run = length;
         u64 d = (u64)f.clusters[idx] * CLUSTER + within;
-        HDDFS_ULONG used = 0;
-        if (!HDDFSExecuteRun(env, (long long)d, run, buffer, throughCache, false, SECTOR - 1, afterMiddle, used)) return false;
+        bool through = throughCache;
+        xk::filesystems::HDDFS_PLAN plan = xk::filesystems::HDDFSPlanRun((ULONG)d, run, SECTOR - 1, BLOCK, !through && !((ULONG)(__UINTPTR_TYPE__)buffer & 3), false);
+        if (!split && (plan.Kind == xk::filesystems::HDDFS_PIECE_HEAD || plan.Kind == xk::filesystems::HDDFS_PIECE_MIDDLE)) through = true;
+        ULONG used = 0;
+        if (xk::filesystems::HDDFSTransferRun(env, (LONGLONG)d, run, buffer, through, false, SECTOR - 1, used) < 0) return false;
         offset += used; buffer += used; length -= used;
     }
     return true;

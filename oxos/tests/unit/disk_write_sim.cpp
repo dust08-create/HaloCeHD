@@ -1,10 +1,10 @@
-// Host check of the disk write guard (kernel/src/hardware/ide/disk_write_guard.h: the very code hard_disk.cpp runs) and of the kernel's own write loop (HDDFSExecuteRun in
-// kernel/src/filesystems/hddfs/split.h, with a write) over a model disk: a fake 4 MB partition at the place of X:, a fake 4 KB block cache that writes through, and
+// Host check of the disk write guard (kernel/src/hardware/ide/disk_write_guard.h: the very code hard_disk.cpp runs) and of the kernel's own write loop (HDDFSTransferRun in
+// kernel/src/filesystems/hddfs/read_plan.h, with a write) over a model disk: a fake 4 MB partition at the place of X:, a fake 4 KB block cache that writes through, and
 // fragmented files. Checks: the guard's edges (the first and last sector, a command that straddles either end, overflow of the 64-bit sums, a wrong partition number
 // or place, the config area, the levels), and that random writes (any start, length and buffer alignment, through the cache or straight to the disk) leave the model
 // disk equal to what the file system meant, every write command is whole sectors and passes the guard, and no byte outside the file's clusters changes.
 // Built like hddfs_split_sim.cpp (tools/hosttest/main.go): a Windows console program with its own memcpy, no C library.
-#include <filesystems/hddfs/split.h>
+#include <filesystems/hddfs/read_plan.h>
 #include <hardware/ide/disk_write_guard.h>
 
 using namespace xk::hardware::ide;
@@ -13,9 +13,9 @@ typedef unsigned char u8;
 typedef unsigned int u32;
 typedef unsigned long long u64;
 extern "C" {
-void *memcpy(void *d, const void *s, unsigned long long n) { u8 *a = (u8 *)d; const u8 *b = (const u8 *)s; while (n--) *a++ = *b++; return d; }
-void *memset(void *d, int c, unsigned long long n) { u8 *a = (u8 *)d; while (n--) *a++ = (u8)c; return d; }
-int memcmp(const void *x, const void *y, unsigned long long n) { const u8 *a = (const u8 *)x, *b = (const u8 *)y; while (n--) { if (*a != *b) return *a - *b; a++; b++; } return 0; }
+void *memcpy(void *d, const void *s, __SIZE_TYPE__ n) { u8 *a = (u8 *)d; const u8 *b = (const u8 *)s; while (n--) *a++ = *b++; return d; }
+void *memset(void *d, int c, __SIZE_TYPE__ n) { u8 *a = (u8 *)d; while (n--) *a++ = (u8)c; return d; }
+int memcmp(const void *x, const void *y, __SIZE_TYPE__ n) { const u8 *a = (const u8 *)x, *b = (const u8 *)y; while (n--) { if (*a != *b) return *a - *b; a++; b++; } return 0; }
 __declspec(dllimport) void *__stdcall GetStdHandle(u32);
 __declspec(dllimport) int __stdcall WriteFile(void *, const void *, u32, u32 *, void *);
 __declspec(dllimport) void __stdcall ExitProcess(u32);
@@ -138,31 +138,27 @@ static u8 raw[70 * CLUSTER + 64];
 struct File { u32 clusters[64]; u32 n; u32 size; };
 
 struct SimEnv {
-    typedef bool Status;
-    static constexpr HDDFS_ULONG BLOCK = ::BLOCK;
-    bool SplitOn() { return true; }
-    void Touch(unsigned char *, HDDFS_ULONG) {}
-    bool Ok(bool s) { return s; }
+    static constexpr ULONG BLOCK = ::BLOCK;
+    void TouchByte(unsigned char *) {}
     // Direct: the dispatcher first invalidates the cache blocks the transfer covers, then writes the caller's buffer.
-    bool Direct(bool write, long long d, unsigned char *buffer, HDDFS_ULONG n, bool) {
-        if (!write) return true;
+    NTSTATUS Direct(bool write, LONGLONG d, unsigned char *buffer, ULONG n) {
+        if (!write) return 0;
         for (u64 b = (u64)d / BLOCK; b <= ((u64)d + n - 1) / BLOCK; b++) cacheHave[b] = false;
-        return diskWrite((u64)d, buffer, n, false);
+        return diskWrite((u64)d, buffer, n, false) ? 0 : -1;
     }
     // Cache: the block is read, the bytes are copied in, the covering sectors are written back (HDDFSWriteBlockRange, no batch).
-    bool Cache(bool write, long long d, unsigned char *buffer, HDDFS_ULONG n, bool, bool) {
+    NTSTATUS Cache(bool write, LONGLONG d, unsigned char *buffer, ULONG n) {
         u64 block = (u64)d & ~(u64)(BLOCK - 1), start = (u64)d - block;
         u8 *data = cacheBlockPtr(block);
-        if (!write) { memcpy(buffer, data + start, n); return true; }
+        if (!write) { memcpy(buffer, data + start, n); return 0; }
         memcpy(data + start, buffer, n);
         u64 first = start & ~(u64)(SECTOR - 1), end = (start + n + SECTOR - 1) & ~(u64)(SECTOR - 1);
-        return diskWrite(block + first, data + first, (u32)(end - first), true);
+        return diskWrite(block + first, data + first, (u32)(end - first), true) ? 0 : -1;
     }
 };
 
 static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length) {
     SimEnv env;
-    bool afterMiddle = false;
     while (length) {
         u32 within = (u32)offset & (CLUSTER - 1), idx = (u32)(offset / CLUSTER);
         if (idx >= f.n) return false;
@@ -173,8 +169,8 @@ static bool transfer(const File &f, u64 offset, u8 *buffer, u32 length) {
         }
         if (run > length) run = length;
         u64 d = (u64)f.clusters[idx] * CLUSTER + within;
-        HDDFS_ULONG used = 0;
-        if (!HDDFSExecuteRun(env, (long long)d, run, buffer, false, true, SECTOR - 1, afterMiddle, used)) return false;
+        ULONG used = 0;
+        if (xk::filesystems::HDDFSTransferRun(env, (LONGLONG)d, run, buffer, false, true, SECTOR - 1, used) < 0) return false;
         offset += used; buffer += used; length -= used;
     }
     return true;
