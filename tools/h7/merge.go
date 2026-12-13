@@ -121,6 +121,7 @@ func runMerged(ctx context.Context, e *Env, o opts) *Report {
 		return tool("%s moved from %s to %s while the merge was made; rerun", o.base, short(e.BaseSHA), short(e2.BaseSHA))
 	}
 	rep.Merged = e2.Head
+	e2.Merged = true
 	rep.Checks = runChecks(ctx, e2, Select(checks, e2.Changes, nil, o.all))
 	rep.Verdict = aggregate(rep.Checks)
 	return rep

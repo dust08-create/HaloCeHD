@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -44,7 +46,23 @@ func TestHelpListsTheWholeSurface(t *testing.T) {
 }
 
 func TestChecksRegistry(t *testing.T) {
-	want := []string{"alloc-dev", "asm", "baselines", "build", "cave", "control_char", "dead", "dev-cap", "devcost", "dpath", "dupbin", "emails", "exec-bit", "folders", "isa", "kernel-pair", "lever", "local_path", "meter", "no-python", "own", "owners", "pagecost", "push-hook", "refcheck", "reldev", "release", "relint", "reuse", "reuse_asm", "stack"}
+	// the expected IDs come from the sources: every ID: "x" literal in a non-test source file must be registered
+	re := regexp.MustCompile(`(?m)^\s+ID:\s+"([^"]+)"`)
+	files, _ := filepath.Glob("*.go")
+	var want []string
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+			want = append(want, m[1])
+		}
+	}
+	sort.Strings(want)
 	var got []string
 	for _, c := range checks {
 		got = append(got, c.ID)
@@ -53,7 +71,7 @@ func TestChecksRegistry(t *testing.T) {
 		}
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Errorf("registered %v, want %v", got, want)
+		t.Errorf("registered %v, but the sources define %v: a check must call registerCheck from init() (nothing else to edit; this test needs no list)", got, want)
 	}
 	var out, errb bytes.Buffer
 	if realMain([]string{"checks"}, &out, &errb) != 0 || !strings.Contains(out.String(), "budget 10s") {
