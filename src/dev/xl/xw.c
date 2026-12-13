@@ -44,7 +44,7 @@
 #define XW_E_OLD     0xC0F0004Cu          /* (#631, a negative NTSTATUS-shaped value so every caller's r < 0 test takes it) a rename over an existing file failed after the old file was moved aside AND the move back failed: the old file is at <dst>.old (named in the job result) */
 #define XW_MAGF      0x46424C58u          /* 'XLBF' */
 #define XW_MAGE      0x45424C58u          /* 'XLBE' */
-enum { XW_LS = 1, XW_RM, XW_DF, XW_HASH, XW_COPY, XW_RENAME, XW_PUT, XW_GET, XW_MKDIR };
+enum { XW_LS = 1, XW_RM, XW_DF, XW_HASH, XW_COPY, XW_RENAME, XW_PUT, XW_GET, XW_MKDIR, XW_FSTEST, XW_FATSUM };   /* (#780: 10 and 11, xf.c) */
 
 typedef s32 (KS *xw_thr_t)(void **, u32, u32, u32, u32 *, void *, void *, u32, u32, void *);
 typedef s32 (KS *xw_setev_t)(void *, s32, u32);
@@ -94,7 +94,7 @@ XLF static u32 xw_op_job(const u8 *q, u32 n, u8 *r)
     if (n < 16u || n > 16u + sizeof j->req) return *(u32 *)r = XL_E_BAD, 4u;
     j = &w->j;
     cmd = *(const u16 *)q; id = *(const u32 *)(q + 4);
-    if (!id || cmd < XW_LS || cmd > XW_MKDIR) return *(u32 *)r = XL_E_BAD, 4u;
+    if (!id || cmd < XW_LS || cmd > XW_FATSUM) return *(u32 *)r = XL_E_BAD, 4u;
     if (j->id == id && j->state) { xw_job_hdr(w, r, id); return 20; }          /* the same job again (a resend the reply cache no longer holds) */
     if (j->state == 1u || j->state == 2u) return *(u32 *)r = XW_E_BUSY, 4u;
     j->id = 0; w->abort = 0; w->xjob = 0;
@@ -832,6 +832,7 @@ XLF static u32 xw_get(struct xw_job *j)
     return st;
 }
 
+#include "xf.c"                                  /* #780: the file-system test and the FAT checksums (jobs 10, 11) */
 XLF static void xw_run(void)
 {
     struct xw *w = xw; struct xw_job *j = &w->j; u32 st;
@@ -846,6 +847,8 @@ XLF static void xw_run(void)
     case XW_COPY: st = xw_copy(j); break;
     case XW_RENAME: st = xw_rename(j); break;
     case XW_MKDIR: st = xw_mkdir(j); break;
+    case XW_FSTEST: st = xw_fstest(j); break;
+    case XW_FATSUM: st = xw_fatsum(j); break;
     case XW_PUT: st = xw_put(j); break;
     case XW_GET: st = xw_get(j); break;
     default: st = XW_E_CMD; break;
