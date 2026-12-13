@@ -64,6 +64,9 @@ func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
 		"tag " + sp.tag, "opt " + sp.opt, "flavour " + sp.fl.Name, "defines " + strings.Join(sp.defines, ","), "asm " + sp.asm,
 		fmt.Sprintf("cave %d %d", sp.cave, sp.caveRel), "image " + sp.imageSize,
 	}
+	if sp.kern != nil {
+		lines = append(lines, fmt.Sprintf("kernel %d %s", sp.kern.Size, sp.kern.SHA))
+	}
 	return sha256hex([]byte(strings.Join(lines, "\n")))[:32]
 }
 

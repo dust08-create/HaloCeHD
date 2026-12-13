@@ -353,7 +353,8 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "ui_menu.c"                    /* the ui module: the MOD OPTIONS menu events, the AA skip (was 20_menu.asm code, #413) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
 #if defined(TELEM)
-#include "dev/devdir.c"                     /* #700: the dev root D:\h720dev, its owning folders, caps and rotation (before telem.c, burst.c and the asm telem file) */
+#include "dev/kread.c"                      /* #806 S1: the kernel image carried as the section H7KRNL, read back and checked once at boot (called from fx_ini_load; dev builds only) */
+#include "dev/devdir.c"                    /* #700: the dev root D:\h720dev, its owning folders, caps and rotation (before telem.c, burst.c and the asm telem file) */
 #include "dev/telem.c"                      /* debug builds only (-DTELEM) */
 #include "dev/camo.c"                       /* BACK+L3 active-camo test switch (#51; debug builds) */
 #endif

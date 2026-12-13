@@ -546,6 +546,12 @@ static void sv_boot(void);                  /* src/sv.c (included after this fil
 #else
 #define SV_BOOT()     ((void)0)
 #endif
+#ifdef TELEM
+static void ks_boot(void);                  /* src/dev/kread.c (included after this file): #806 S1, the kernel section read back once (dev builds only); SV_BOOT's two call sites */
+#define KS_BOOT()     ks_boot()
+#else
+#define KS_BOOT()     ((void)0)
+#endif
 /* read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was. */
 u32 fx_ini_load(u8 *buf, u32 cap)
 {
@@ -553,7 +559,7 @@ u32 fx_ini_load(u8 *buf, u32 cap)
     fx_ini_state = 0; buf[0] = 0;
     fx_dmap();                                                               /* D: usable before anything reads it */
     fx_ini_status = (u32)fx_open(fx_ini_path, fx_len(fx_ini_path), &h, 0x80100000u, 1, 0x60, 0x80);
-    if ((s32)fx_ini_status < 0) { SV_BOOT(); return 0; }
+    if ((s32)fx_ini_status < 0) { SV_BOOT(); KS_BOOT(); return 0; }
     n = fx_rd(h, buf, cap - 1u);
     fx_close(h);
     for (i = 0; i < n && buf[i]; i++) ;
@@ -568,6 +574,7 @@ u32 fx_ini_load(u8 *buf, u32 cap)
     fx_disk_slow = fx_ini_key(buf, "disk_slow=", 3u);                         /* #258: read once here (dev builds only: the key's feature is) */
 #endif
     SV_BOOT();
+    KS_BOOT();
     return n;
 }
 /* write the ini text (len bytes in buf, which has 4096 bytes) in place: fixed FX_INI_SIZE, padded, crc32 trailer; never truncated first.

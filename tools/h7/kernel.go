@@ -1,0 +1,247 @@
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// The kernel pin (#806 S1, D-arch-296, D-arch-299, D-arch-305): src/recipe/kernel.tsv names the one kernel image every flavour carries as
+// data in the section H7KRNL (flags 0: not preloaded, not writable, not executable), appended after the cave. The pin holds the size and the
+// SHA-256 of the file, never its bytes (the repository is public). The bytes come from a local store: H7_KERNEL=FILE, else
+// %LOCALAPPDATA%\h7\kernel\<sha256>.bin, filled by `h7 kernel FILE`. A file that does not match the pin is never used.
+
+const (
+	kernelPinFile  = "src/recipe/kernel.tsv"
+	kernelSecName  = "H7KRNL"
+	kernelSecFlags = 0
+)
+
+type kernelPin struct {
+	Size int64
+	SHA  string
+}
+
+// parseKernelPin reads the pin table; ok is false when the table has no size or sha256 row.
+func parseKernelPin(text string) (*kernelPin, error) {
+	t, err := parseTSV(kernelPinFile, text, []string{"key", "value"})
+	if err != nil {
+		return nil, err
+	}
+	p := &kernelPin{}
+	for _, r := range t.rows {
+		switch r[0] {
+		case "size":
+			n, err := strconv.ParseInt(r[1], 0, 64)
+			if err != nil || n <= 0 || n > 8<<20 {
+				return nil, fmt.Errorf("%s: size %q is not a size in bytes", kernelPinFile, r[1])
+			}
+			p.Size = n
+		case "sha256":
+			if len(r[1]) != 64 {
+				return nil, fmt.Errorf("%s: sha256 %q is not 64 hex digits", kernelPinFile, r[1])
+			}
+			if _, err := hex.DecodeString(r[1]); err != nil {
+				return nil, fmt.Errorf("%s: sha256 %q is not hex", kernelPinFile, r[1])
+			}
+			p.SHA = strings.ToLower(r[1])
+		}
+	}
+	if p.Size == 0 || p.SHA == "" {
+		return nil, fmt.Errorf("%s: needs a size row and a sha256 row", kernelPinFile)
+	}
+	return p, nil
+}
+
+// loadKernelPin reads the pin of a checkout from the working tree; nil, nil when the checkout has none.
+func loadKernelPin(root string) (*kernelPin, error) {
+	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(kernelPinFile)))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parseKernelPin(string(b))
+}
+
+// matches is whether b is the pinned kernel.
+func (p *kernelPin) matches(b []byte) bool {
+	return int64(len(b)) == p.Size && sha256hex(b) == p.SHA
+}
+
+// kernelStoreDir is the local store of pinned kernels.
+func kernelStoreDir() string {
+	l := os.Getenv("LOCALAPPDATA")
+	if l == "" {
+		c, err := os.UserCacheDir()
+		if err != nil {
+			return ""
+		}
+		l = c
+	}
+	return filepath.Join(l, "h7", "kernel")
+}
+
+// kernelFix is the one-line fix of a missing kernel.
+const kernelFix = "run `h7 kernel FILE` once with the pinned kernel file (or set H7_KERNEL=FILE); the bytes are local only, never committed"
+
+// findBytes returns the pinned kernel's bytes and where they came from, or an error that says how to fix it.
+func (p *kernelPin) findBytes() ([]byte, string, error) {
+	if f := os.Getenv("H7_KERNEL"); f != "" {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, "", fmt.Errorf("H7_KERNEL=%s: %v", f, err)
+		}
+		if !p.matches(b) {
+			return nil, "", fmt.Errorf("H7_KERNEL=%s is %d B, sha256 %s: not the pinned kernel (%d B, sha256 %s, %s)", f, len(b), short(sha256hex(b)), p.Size, short(p.SHA), kernelPinFile)
+		}
+		return b, f, nil
+	}
+	d := kernelStoreDir()
+	if d == "" {
+		return nil, "", fmt.Errorf("the pinned kernel (%s) is not available and the store folder is unknown: %s", short(p.SHA), kernelFix)
+	}
+	f := filepath.Join(d, p.SHA+".bin")
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return nil, "", fmt.Errorf("the pinned kernel (%d B, sha256 %s) is not in the h7 kernel store: %s", p.Size, short(p.SHA), kernelFix)
+	}
+	if !p.matches(b) {
+		return nil, "", fmt.Errorf("the stored kernel %s does not match the pin (%d B, sha256 %s)", f, len(b), short(sha256hex(b)))
+	}
+	return b, f, nil
+}
+
+// dev flavours compile the pin into the cave (the reader checks what it read against it): -DKS_SIZE and -DKS_H0..KS_H7, the
+// SHA-256 as eight big-endian words.
+func (p *kernelPin) defines() []string {
+	d := []string{"KS_SIZE=" + strconv.FormatInt(p.Size, 10)}
+	raw, _ := hex.DecodeString(p.SHA)
+	for i := 0; i < 8; i++ {
+		d = append(d, fmt.Sprintf("KS_H%d=0x%08Xu", i, binary.BigEndian.Uint32(raw[4*i:])))
+	}
+	return d
+}
+
+// kernelSection is the H7KRNL section of an xbe: its table row and the raw bytes it holds.
+type kernelSection struct {
+	Flags      uint32
+	VA, VS     int64
+	Raw, RawSz int64
+}
+
+// findKernelSection reads the section table of a built xbe and returns the section named H7KRNL (nil when there is none).
+func findKernelSection(x []byte) (*kernelSection, error) {
+	_, _, secs, err := xbeSections(x)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range secs {
+		if string(s.name) == kernelSecName {
+			return &kernelSection{Flags: s.words[0], VA: int64(s.words[1]), VS: int64(s.words[2]), Raw: int64(s.words[3]), RawSz: int64(s.words[4])}, nil
+		}
+	}
+	return nil, nil
+}
+
+// kernelBytes is the first n bytes of the section's raw data (the rest is zero padding to the page).
+func (s *kernelSection) bytes(x []byte, n int64) ([]byte, error) {
+	if n > s.RawSz || s.Raw < 0 || s.Raw+n > int64(len(x)) {
+		return nil, fmt.Errorf("section %s: %d B raw at 0x%x does not hold %d B in an image of %d B", kernelSecName, s.RawSz, s.Raw, n, len(x))
+	}
+	return x[s.Raw : s.Raw+n], nil
+}
+
+// addKernel appends the H7KRNL section holding the pinned kernel to a built xbe.
+func addKernel(x []byte, kern []byte, imageSize string) ([]byte, secInfo, error) {
+	out, info, err := addSection(x, kernelSecName, int64(len(kern)), kernelSecFlags, imageSize)
+	if err != nil {
+		return nil, info, err
+	}
+	copy(out[info.raw:], kern)
+	return out, info, nil
+}
+
+func init() {
+	register(&Cmd{
+		Name:  "kernel",
+		Short: "the pinned kernel (src/recipe/kernel.tsv): check a local file against the pin and store it, or say where it is",
+		Usage: "h7 kernel [FILE] [--root DIR]",
+		Help: `
+#806 S1 (D-arch-296): every build carries the kernel image as data in the section H7KRNL. src/recipe/kernel.tsv pins its size and SHA-256;
+the bytes are never committed (public repository). With a FILE: the file must match the pin (size and sha256) and is copied to the local
+store %LOCALAPPDATA%\h7\kernel\<sha256>.bin, where h7 build finds it. Without: prints the pin and where the bytes are (H7_KERNEL=FILE
+overrides the store). A build with the pin and no kernel fails with this fix.
+Exit: 0 the kernel is available (stored), 1 the file does not match the pin, 2 bad arguments or no pin, 4 the kernel is not available (no FILE given).
+Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin`,
+		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+			root := fs.String("root", "", "the checkout (default: the current directory)")
+			return func(c *Ctx, pos []string) int {
+				rt := absSlash(*root)
+				if *root == "" {
+					rt = absSlash(".")
+				}
+				p, err := loadKernelPin(rt)
+				if err != nil {
+					fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
+					return ExitRefused
+				}
+				if p == nil {
+					fmt.Fprintf(c.Err, "h7 kernel: %s does not exist: no kernel is pinned\n", kernelPinFile)
+					return ExitRefused
+				}
+				if len(pos) > 1 {
+					fmt.Fprintln(c.Err, "h7 kernel: at most one FILE")
+					return ExitRefused
+				}
+				if len(pos) == 0 {
+					_, from, err := p.findBytes()
+					fmt.Fprintf(c.Out, "pin: %d B, sha256 %s\n", p.Size, p.SHA)
+					if err != nil {
+						fmt.Fprintf(c.Out, "kernel: not available: %v\n", err)
+						return ExitTool
+					}
+					fmt.Fprintf(c.Out, "kernel: available at %s\n", from)
+					return ExitPass
+				}
+				b, err := os.ReadFile(pos[0])
+				if err != nil {
+					fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
+					return ExitRefused
+				}
+				if !p.matches(b) {
+					fmt.Fprintf(c.Out, "FAIL: %s is %d B, sha256 %s; the pin is %d B, sha256 %s\n", pos[0], len(b), sha256hex(b), p.Size, p.SHA)
+					return ExitFail
+				}
+				d := kernelStoreDir()
+				if d == "" {
+					fmt.Fprintln(c.Err, "h7 kernel: no store folder (LOCALAPPDATA is not set)")
+					return ExitRefused
+				}
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
+					return ExitRefused
+				}
+				f := filepath.Join(d, p.SHA+".bin")
+				if old, err := os.ReadFile(f); err == nil && bytes.Equal(old, b) {
+					fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is already in %s\n", p.Size, short(p.SHA), f)
+					return ExitPass
+				}
+				if err := os.WriteFile(f, b, 0o644); err != nil {
+					fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
+					return ExitRefused
+				}
+				fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is stored in %s\n", p.Size, short(p.SHA), f)
+				return ExitPass
+			}
+		},
+	})
+}
+
