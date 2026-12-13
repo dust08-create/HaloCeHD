@@ -21,7 +21,9 @@ rt:pbc_pool	256	#808	seed (today's number): run-time buffer, derivation in buffe
 rt:pbc_tables	60	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
 rt:screenshot_buf	16	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
 rt:seam_budget	1536	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
-rt:seam_extra	187	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
+rt:ip_render_pool	169	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
+rt:occ_collect_pool	477	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
+rt:seam_extra	275	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
 rt:shot_pool	2	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
 rt:tick_group_cache	16	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
 rt:tick_nmx	11	#808	seed (today's number): run-time buffer, derivation in buffers.tsv

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -55,6 +56,7 @@ type pcItem struct {
 	Name  string
 	Bytes int64
 	Pages int
+	Floor bool // part of it is not measured: the table says so
 }
 
 func pcPages(b int64) int { return int((b + pcPage - 1) / pcPage) }
@@ -107,14 +109,14 @@ func pcTable(caveUsed, occSize int64, objs []dcSym, kernelPages int, rt []pcItem
 	var bufBytes int64
 	for _, o := range objs {
 		if o.size >= pcPage {
-			items = append(items, pcItem{"buf:" + o.name, o.size, pcPages(o.size)})
+			items = append(items, pcItem{Name: "buf:" + o.name, Bytes: o.size, Pages: pcPages(o.size)})
 			bufBytes += o.size
 		}
 	}
-	items = append(items, pcItem{"cave:asm", caveUsed - occSize, pcPages(caveUsed - occSize)})
-	items = append(items, pcItem{"cave:c-module", occSize - bufBytes, pcPages(occSize - bufBytes)})
+	items = append(items, pcItem{Name: "cave:asm", Bytes: caveUsed - occSize, Pages: pcPages(caveUsed - occSize)})
+	items = append(items, pcItem{Name: "cave:c-module", Bytes: occSize - bufBytes, Pages: pcPages(occSize - bufBytes)})
 	if kernelPages > 0 {
-		items = append(items, pcItem{"kernel", int64(kernelPages) * pcPage, kernelPages})
+		items = append(items, pcItem{Name: "kernel", Bytes: int64(kernelPages) * pcPage, Pages: kernelPages})
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 	return items
@@ -202,6 +204,7 @@ type pcIn struct {
 	baseList   []pcRow
 	hasBaseLst bool
 	bad        []Finding
+	ticketOK   func(ticket string) string // "" = fine; else why not (nil: not checked)
 }
 
 func judgePagecost(in pcIn) []Finding {
@@ -241,6 +244,9 @@ func judgePagecost(in pcIn) []Finding {
 			if o, had := bl[it.Name]; had && o.Ticket == r.Ticket {
 				add(Finding{File: pagecostList, Line: r.Line, Msg: fmt.Sprintf("%s grew from %d to %d page(s) and its line still carries ticket %s of the merge base", it.Name, b.Pages, it.Pages, r.Ticket),
 					Fix: "growth needs the ticket and the reason of this change on the line"})
+			} else if why := pcTicketWhy(in, r.Ticket); why != "" {
+				add(Finding{File: pagecostList, Line: r.Line, Msg: fmt.Sprintf("%s grew from %d to %d page(s): %s", it.Name, b.Pages, it.Pages, why),
+					Fix: "name the open ticket of this change on the line, and in a `Closes #N` or `Part of #N` line of a commit of the branch"})
 			}
 		}
 	}
@@ -254,9 +260,61 @@ func judgePagecost(in pcIn) []Finding {
 	return out
 }
 
+// pcTicketWhy is "" when the ticket of a growth line is named by the branch (and open, when that could be asked).
+func pcTicketWhy(in pcIn, ticket string) string {
+	if in.ticketOK == nil {
+		return ""
+	}
+	return in.ticketOK(ticket)
+}
+
+// pcDiagDerived are the symbols defined in src/dev and src/playtest and nowhere else: a release that holds one has
+// diagnostic code in it (D-arch-304). files is path -> text of the commit's src/.
+func pcDiagDerived(files map[string]string) map[string]string {
+	dev, other := map[string]string{}, map[string]bool{}
+	for p, txt := range files {
+		isDev := strings.HasPrefix(p, "src/dev/") || strings.HasPrefix(p, "src/playtest/")
+		var syms []*sxSym
+		var globs []*sxGlob
+		switch {
+		case strings.HasSuffix(p, ".c"):
+			syms, globs = sxCScanFile(p, txt)
+		case strings.HasSuffix(p, ".asm"):
+			syms, globs = sxAsmScanFile(p, txt)
+		default:
+			continue
+		}
+		for _, s := range syms {
+			if isDev && (s.Exported || s.Kind == "label") {
+				dev[s.Name] = p
+			} else if !isDev {
+				other[s.Name] = true
+			}
+		}
+		for _, g := range globs {
+			if g.Local {
+				continue
+			}
+			if isDev && !g.IsStatic {
+				dev[g.Name] = p
+			} else if !isDev {
+				other[g.Name] = true
+			}
+		}
+	}
+	for n := range other {
+		delete(dev, n)
+	}
+	return dev
+}
+
 // pcPrint writes the table: one note per row, then the total, with the delta against main when it is known.
-func pcPrint(e *Env, head, base []pcItem, hasBase bool, sameTree bool, kernel string) {
-	e.Note("pagecost", "release pages (4 KB)%s:", map[bool]string{true: " vs main (same src/ tree)", false: ""}[sameTree && hasBase])
+func pcPrint(e *Env, head, base []pcItem, hasBase bool, firstRT bool, kernel string) {
+	if hasBase {
+		e.Note("pagecost", "release pages (4 KB), delta against main:")
+	} else {
+		e.Note("pagecost", "release pages (4 KB), no build of main to compare:")
+	}
 	names := map[string]bool{}
 	for _, it := range head {
 		names[it.Name] = true
@@ -269,21 +327,31 @@ func pcPrint(e *Env, head, base []pcItem, hasBase bool, sameTree bool, kernel st
 		ns = append(ns, n)
 	}
 	sort.Strings(ns)
+	floors := 0
 	for _, n := range ns {
 		h, _ := pcFind(head, n)
 		b, _ := pcFind(base, n)
+		tag := ""
+		if h.Floor {
+			tag = "  FLOOR: part of it is not measured"
+			floors++
+		}
 		if hasBase {
-			e.Note("pagecost", "  %-40s %5d page(s) %8d B   %+d vs main", n, h.Pages, h.Bytes, h.Pages-b.Pages)
+			e.Note("pagecost", "  %-40s %6d page(s) %9d B   %+d vs main%s", n, h.Pages, h.Bytes, h.Pages-b.Pages, tag)
 		} else {
-			e.Note("pagecost", "  %-40s %5d page(s) %8d B", n, h.Pages, h.Bytes)
+			e.Note("pagecost", "  %-40s %6d page(s) %9d B%s", n, h.Pages, h.Bytes, tag)
 		}
 	}
+	tot := "  %-40s %6d page(s)  "
 	if hasBase {
-		e.Note("pagecost", "  %-40s %5d page(s)            %+d vs main (%d)", "TOTAL", pcTotal(head), pcTotal(head)-pcTotal(base), pcTotal(base))
+		e.Note("pagecost", tot+"           %+d vs main (%d)%s", "TOTAL", pcTotal(head), pcTotal(head)-pcTotal(base), pcTotal(base), map[bool]string{true: "; a FLOOR, the real total is higher", false: ""}[floors > 0])
 	} else {
-		e.Note("pagecost", "  %-40s %5d page(s)            (no build of main to compare)", "TOTAL", pcTotal(head))
+		e.Note("pagecost", tot+"%s", "TOTAL", pcTotal(head), map[bool]string{true: "; a FLOOR, the real total is higher", false: ""}[floors > 0])
 	}
-	e.Note("pagecost", "  kernel: %s", kernel)
+	if firstRT {
+		e.Note("pagecost", "  FIRST MERGE of the run-time registry: main has no buffers.tsv, so the rt: rows are the baseline (counted as +0), not growth")
+	}
+	e.Note("pagecost", "  NOT in the table: requests past the fb pool go to the kernel (g_fbpool_kernel, a run-time counter); stock allocations (D3D, texture cache, XPhysicalAlloc by the game); kernel: %s", kernel)
 }
 
 // pcRead is the symbol table of the linked C module, and with wantDis its disassembly.
@@ -312,16 +380,35 @@ func pcRead(ctx context.Context, fb *flavBuild, wantDis bool) (symtab, dis strin
 	return symtab, dis, nil
 }
 
-func pcObjects(ctx context.Context, fb *flavBuild) ([]dcSym, error) {
-	symtab, _, err := pcRead(ctx, fb, false)
+// pcImage is everything read from one release image.
+type pcImage struct {
+	fb       *flavBuild
+	objs     []dcSym
+	sites    map[string]*pcSite
+	indirect map[string]int
+}
+
+func pcLoad(ctx context.Context, st *buildStage, fb *flavBuild, al *allocList) (*pcImage, error) {
+	symtab, dis, err := pcRead(ctx, fb, true)
 	if err != nil {
 		return nil, err
 	}
-	_, data, _ := dcSymtab(symtab)
-	return data, nil
+	_, objs, _ := dcSymtab(symtab)
+	im := &pcImage{fb: fb, objs: objs}
+	im.sites, im.indirect = pcSitesC(dis, al)
+	if end, ok := asmEnd(string(fb.A.Map)); ok {
+		as, ai := pcSitesAsm(string(fb.A.Simd), string(fb.A.Map), st.Recipe.Image.Org, end, al)
+		for k, v := range as {
+			im.sites[k] = v
+		}
+		for k, v := range ai {
+			im.indirect[k] = v
+		}
+	}
+	return im, nil
 }
 
-// pcKernelPages reads the pinned kernel's page count from src/recipe/kernel.tsv (row `pages<TAB>N`); 0 when none is pinned.
+// pcKernelPages reads the pinned kernel's page count from the kernel pin file (row `pages<TAB>N`); 0 when none is pinned.
 func pcKernelPages(text string) (int, string) {
 	for _, l := range strings.Split(normNL(text), "\n") {
 		if f := strings.Split(l, "\t"); len(f) >= 2 && f[0] == "pages" {
@@ -331,6 +418,39 @@ func pcKernelPages(text string) (int, string) {
 		}
 	}
 	return 0, pagecostKernel + " has no `pages` row: kernel pages not counted"
+}
+
+var pcClosesRe = regexp.MustCompile(`(?i)\b(?:closes|fixes|resolves|part of|refs)\s+#(\d+)`)
+
+// pcBranchTickets are the tickets named by `Closes #N` / `Part of #N` lines of the commits since the merge base.
+func pcBranchTickets(ctx context.Context, e *Env) map[string]bool {
+	out, err := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD")
+	if err != nil {
+		return nil
+	}
+	m := map[string]bool{}
+	for _, x := range pcClosesRe.FindAllStringSubmatch(string(out), -1) {
+		m["#"+x[1]] = true
+	}
+	return m
+}
+
+// pcTicketOpen asks GitHub whether a ticket is open (gh, 8 s); "" when it is, or when gh cannot say.
+func pcTicketOpen(ctx context.Context, ticket string) string {
+	gh, err := exec.LookPath("gh")
+	if err != nil {
+		return ""
+	}
+	cx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	b, err := exec.CommandContext(cx, gh, "issue", "view", strings.TrimPrefix(ticket, "#"), "-R", "dust08-create/HaloCeHD", "--json", "state", "-q", ".state").Output()
+	if err != nil {
+		return ""
+	}
+	if s := strings.TrimSpace(string(b)); s != "OPEN" {
+		return "ticket " + ticket + " is " + strings.ToLower(s) + ", not open"
+	}
+	return ""
 }
 
 func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
@@ -346,6 +466,16 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, fb := range st.Head {
+		how := "cold (built now)"
+		if fb.Cached {
+			how = "cached"
+		}
+		e.Note("pagecost", "build %s: %s, %.1f s", fb.Name, how, fb.Wall.Seconds())
+	}
+	if st.Base != nil {
+		e.Note("pagecost", "build main release: %s", st.Base.how())
+	}
 	kp, kernel := 0, "no kernel pinned ("+pagecostKernel+" does not exist yet, #806)"
 	if t.set[pagecostKernel] {
 		txt, err := t.Text(ctx, pagecostKernel)
@@ -354,107 +484,149 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 		}
 		kp, kernel = pcKernelPages(txt)
 	}
-	symtab, dis, err := pcRead(ctx, rel, true)
+	text := func(p string) string {
+		if !t.set[p] {
+			return ""
+		}
+		s, _ := t.Text(ctx, p)
+		return s
+	}
+	al, err := parseAllocators(text(allocatorsFile))
+	if err != nil {
+		return nil, err
+	}
+	head, err := pcLoad(ctx, st, rel, al)
 	if err != nil {
 		return nil, fmt.Errorf("release: %v", err)
 	}
-	_, objs, _ := dcSymtab(symtab)
-	// the run-time buffers: the registry, and the allocation sites of the built image it must cover
+	// the sources the sizes name (def:, arena:) and the diagnostic set: every file of src/
+	srcPaths := t.Under("src", ".c", ".h", ".asm", ".inc")
+	if err := t.Prefetch(ctx, srcPaths); err != nil {
+		return nil, err
+	}
+	srcFile := func(p string) (string, bool) {
+		if !t.set[p] {
+			return "", false
+		}
+		s, err := t.Text(ctx, p)
+		return s, err == nil
+	}
 	var out []Finding
 	var rows []pcBuf
 	var rt []pcItem
 	if t.set[buffersList] {
-		txt, err := t.Text(ctx, buffersList)
-		if err != nil {
-			return nil, err
-		}
 		var bad []Finding
-		rows, bad = parsePcBuffers(txt)
+		rows, bad = parsePcBuffers(text(buffersList))
 		out = append(out, bad...)
 		var bad2 []Finding
-		rt, bad2 = pcBufItems(rows, objs, string(rel.A.Map))
+		rt, bad2 = pcBufItems(rows, &pcCtx{objs: head.objs, mapText: string(rel.A.Map), sites: head.sites, file: srcFile})
 		out = append(out, bad2...)
 	}
-	atext := ""
-	if t.set[allocatorsFile] {
-		if atext, err = t.Text(ctx, allocatorsFile); err != nil {
-			return nil, err
-		}
-	}
-	al, err := parseAllocators(atext)
-	if err != nil {
-		return nil, err
-	}
-	sites := pcSitesC(dis, al)
-	if end, ok := asmEnd(string(rel.A.Map)); ok {
-		for k, v := range pcSitesAsm(string(rel.A.Simd), string(rel.A.Map), st.Recipe.Image.Org, end, al) {
-			sites[k] = v
-		}
-	}
-	out = append(out, judgePcSites(sites, rows)...)
-	head := pcTable(rel.A.CaveUsed, rel.A.OccSize, objs, kp, rt)
-	var base []pcItem
-	hasBase := false
-	// src/ is the same tree at the merge base: main's image is this image; the registry and the ledger still differ per commit
+	out = append(out, judgePcSites(head.sites, rows)...)
+	headItems := pcTable(rel.A.CaveUsed, rel.A.OccSize, head.objs, kp, rt)
+
+	// main's image: the merge base's build, or this one when src/ is the same tree; the registry and the ledgers are
+	// read at the merge base either way
 	bfb := st.Base
 	if st.SameTree {
 		bfb = rel
 	}
-	switch {
-	case bfb != nil && bfb.Err == nil && bfb.A != nil:
-		if bo, err := pcObjects(ctx, bfb); err != nil {
-			e.Note("pagecost", "main's release has no object table (%v): no delta", err)
-		} else {
+	var baseItems []pcItem
+	var baseInd map[string]int
+	hasBase, firstRT := false, false
+	if bfb != nil && bfb.Err == nil && bfb.A != nil {
+		bi := head
+		if bfb != rel {
+			if bi, err = pcLoad(ctx, st, bfb, al); err != nil {
+				e.Note("pagecost", "main's release cannot be read (%v): no delta", err)
+				bi = nil
+			}
+		}
+		if bi != nil {
 			var brt []pcItem
 			if bt, ok, err := mergeBaseText(ctx, e, buffersList); err == nil && ok {
 				br, _ := parsePcBuffers(bt)
-				brt, _ = pcBufItems(br, bo, string(bfb.A.Map))
+				brt, _ = pcBufItems(br, &pcCtx{objs: bi.objs, mapText: string(bfb.A.Map), sites: bi.sites, file: srcFile})
+			} else if err == nil {
+				brt, firstRT = rt, true // main has no registry: this PR's rt: rows are the baseline
 			}
-			// the kernel of main is not read: a change of the pin shows as growth of the kernel item only once kernel.tsv exists on both sides
 			bk := kp
 			if bt, ok, err := mergeBaseText(ctx, e, pagecostKernel); err == nil && ok {
 				bk, _ = pcKernelPages(bt)
 			} else if err == nil {
 				bk = 0
 			}
-			base, hasBase = pcTable(bfb.A.CaveUsed, bfb.A.OccSize, bo, bk, brt), true
+			baseItems = pcTable(bfb.A.CaveUsed, bfb.A.OccSize, bi.objs, bk, brt)
+			baseInd, hasBase = bi.indirect, true
 		}
-	default:
+	} else {
 		e.Note("pagecost", "no build of main: no delta")
 	}
-	pcPrint(e, head, base, hasBase, st.SameTree, kernel)
+	pcPrint(e, headItems, baseItems, hasBase, firstRT, kernel)
 
-	in := pcIn{head: head, base: base, hasBase: hasBase}
-	listText := ""
-	if t.set[pagecostList] {
-		if listText, err = t.Text(ctx, pagecostList); err != nil {
-			return nil, err
-		}
-	}
-	in.list, in.bad = parsePcList(listText)
+	in := pcIn{head: headItems, base: baseItems, hasBase: hasBase}
+	in.list, in.bad = parsePcList(text(pagecostList))
 	if bt, ok, err := mergeBaseText(ctx, e, pagecostList); err != nil {
 		return nil, err
 	} else if ok {
 		in.hasBaseLst = true
 		in.baseList, _ = parsePcList(bt)
 	}
-	out = append(out, judgePagecost(in)...)
-
-	// the probe and diagnostic symbols
-	dtext := ""
-	if t.set[pagecostDiag] {
-		if dtext, err = t.Text(ctx, pagecostDiag); err != nil {
-			return nil, err
+	if named := pcBranchTickets(ctx, e); named != nil && e.MergeBase != "" {
+		in.ticketOK = func(tk string) string {
+			if !named[tk] {
+				return "ticket " + tk + " is not named by a `Closes #N` or `Part of #N` line of a commit of this branch"
+			}
+			return pcTicketOpen(ctx, tk)
 		}
 	}
-	dl, dbad := parsePcDiag(dtext)
+	out = append(out, judgePagecost(in)...)
+
+	// indirect calls and jumps: growth against main needs a line
+	if hasBase {
+		ir, ibad := parsePcIndirect(text(indirectList))
+		out = append(out, ibad...)
+		var br []pcIndRow
+		if bt, ok, err := mergeBaseText(ctx, e, indirectList); err == nil && ok {
+			br, _ = parsePcIndirect(bt)
+		}
+		tot, btot := 0, 0
+		for _, n := range head.indirect {
+			tot += n
+		}
+		for _, n := range baseInd {
+			btot += n
+		}
+		e.Note("pagecost", "indirect call/jump(s) in the release image: %d in %d function(s) (main %d): an allocator behind a pointer cannot be followed", tot, len(head.indirect), btot)
+		out = append(out, pcIndirectJudge(head.indirect, baseInd, true, ir, br)...)
+	}
+
+	// probe and diagnostic symbols: those defined only in src/dev and src/playtest, and the backstop list
+	files := map[string]string{}
+	for _, p := range srcPaths {
+		if s, ok := srcFile(p); ok {
+			files[p] = s
+		}
+	}
+	derived := pcDiagDerived(files)
+	dl, dbad := parsePcDiag(text(pagecostDiag))
 	out = append(out, dbad...)
-	if hits := pcDiagHits(pcNames(rel.A.Nm, rel.A.Map), dl); len(hits) > 0 {
+	names := pcNames(rel.A.Nm, rel.A.Map)
+	var hits []string
+	for _, n := range names {
+		if p, ok := derived[n]; ok {
+			hits = append(hits, n+" ("+p+")")
+		}
+	}
+	hits = append(hits, pcDiagHits(names, dl)...)
+	e.Note("pagecost", "diagnostic symbols: %d defined only in src/dev and src/playtest, %d in the backstop list; the release holds %d", len(derived), len(dl), len(hits))
+	if len(hits) > 0 {
+		sort.Strings(hits)
 		if len(hits) > 12 {
 			hits = append(hits[:12], fmt.Sprintf("... %d more", len(hits)-12))
 		}
 		out = append(out, Finding{Rule: "pagecost", Msg: "the release build holds probe or diagnostic symbol(s): " + strings.Join(hits, " "),
-			Fix: "D-arch-304: put them behind the playtest or dev flavour (src/dev, src/playtest) or delete them; the list is " + pagecostDiag})
+			Fix: "D-arch-304: put them behind the playtest or dev flavour (src/dev, src/playtest) or delete them; the backstop list is " + pagecostDiag})
 	}
 	return out, nil
 }
