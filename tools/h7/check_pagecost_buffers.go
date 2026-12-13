@@ -130,8 +130,11 @@ func pcBufItems(rows []pcBuf, objs []dcSym, mapText string) (items []pcItem, bad
 			continue
 		}
 		n, err := pcSize(r.Size, objs, mapText)
-		if err != nil || n <= 0 {
-			why := "size is not positive"
+		if err == nil && n == 0 {
+			continue // a site that does not keep memory: it frees at once, or only looks up the export
+		}
+		if err != nil || n < 0 {
+			why := "size is negative"
 			if err != nil {
 				why = err.Error()
 			}

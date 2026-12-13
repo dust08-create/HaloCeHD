@@ -395,17 +395,20 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 	head := pcTable(rel.A.CaveUsed, rel.A.OccSize, objs, kp, rt)
 	var base []pcItem
 	hasBase := false
+	// src/ is the same tree at the merge base: main's image is this image; the registry and the ledger still differ per commit
+	bfb := st.Base
+	if st.SameTree {
+		bfb = rel
+	}
 	switch {
-	case st.SameTree:
-		base, hasBase = head, true
-	case st.Base != nil && st.Base.Err == nil && st.Base.A != nil:
-		if bo, err := pcObjects(ctx, st.Base); err != nil {
+	case bfb != nil && bfb.Err == nil && bfb.A != nil:
+		if bo, err := pcObjects(ctx, bfb); err != nil {
 			e.Note("pagecost", "main's release has no object table (%v): no delta", err)
 		} else {
 			var brt []pcItem
 			if bt, ok, err := mergeBaseText(ctx, e, buffersList); err == nil && ok {
 				br, _ := parsePcBuffers(bt)
-				brt, _ = pcBufItems(br, bo, string(st.Base.A.Map))
+				brt, _ = pcBufItems(br, bo, string(bfb.A.Map))
 			}
 			// the kernel of main is not read: a change of the pin shows as growth of the kernel item only once kernel.tsv exists on both sides
 			bk := kp
@@ -414,7 +417,7 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 			} else if err == nil {
 				bk = 0
 			}
-			base, hasBase = pcTable(st.Base.A.CaveUsed, st.Base.A.OccSize, bo, bk, brt), true
+			base, hasBase = pcTable(bfb.A.CaveUsed, bfb.A.OccSize, bo, bk, brt), true
 		}
 	default:
 		e.Note("pagecost", "no build of main: no delta")

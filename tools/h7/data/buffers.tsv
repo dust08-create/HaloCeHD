@@ -1,1 +1,23 @@
 # name	site	size	flavours	ticket	reason
+# tools/h7/data/buffers.tsv - the run-time buffers of the h7 check "pagecost" (#808, D-arch-306): memory the release build asks the kernel for while it runs, which is not in the built image.
+# The check finds every allocation site in the built release (a call through a kernel allocator import slot, a call of a function allocators.tsv names, a kernel export by ordinal, in the C module and in the asm of the cave) and requires that a row names it; a site a row names that no longer allocates is STALE.
+#   name      the buffer; it counts in the page table as rt:<name>
+#   site      the functions that allocate it (comma separated): a C function, or asm:<label>
+#   size      its LARGEST SIMULTANEOUS size in bytes: a number (decimal or 0x), sym:NAME (a static object of the C module), equ:NAME (an OCC_ equate of the map), or a product with *. 0 = the site keeps no memory (it frees at once, or only looks up the export): not in the table
+#   flavours  release, playtest, dev (comma separated); only a row with release counts in the release table
+#   ticket    #N of the change that set the row; reason: how the size is derived (the source constant) and what is NOT measured
+fb_pool	fb_pool_init,aa1x_alloc,hybrid_alloc,resolve_alloc,asm:shot_gpu_copy	0x2A80000	release	#808	FB_POOL_HUGE in src/fb_pool.c, 42.5 MiB, one contiguous block; the other four sites only carve from it (fb_pool_alloc), a request past the pool goes to the kernel (g_fbpool_kernel) and is not measured
+fb_pool_probe	kern_probe_game_memory	0	release	#808	OXOS only: four blocks (0x345000, 2 x 0x1600000, 0x400000) allocated and freed at once to prove the game's own blocks are free; the game allocates the same blocks next
+kernel_export_lookup	kern_boot	0	release	#808	kx_export(166) is the address of MmAllocateContiguousMemoryEx, looked up to widen its limit; no allocation
+arena	arena_switch	2166784	release	#808	gpu_arena.c need = page(Q) + page(AR_R6_BYTES) at 1080i (qw 960, qh 540, qp 3840): 2,076,672 + 90,112; 720p needs less; replaces the stock RT 2..6 pages (188,416 + Q) so the net is below this
+ui_scratch	ui_boot	0x30000	release	#808	UI_SCRATCH in src/ui_inject.c
+pbc_pool	asm:div_hook	0x100000	release	#808	PBC_POOL_BYTES in src/asm/53_cpu_levers.asm: 1 MB of recorded push-buffer copies, contiguous
+pbc_tables	pbj_pick	245760	release	#808	PBC_N 4096 x sizeof(struct pbc_e) 40 + PBJ_C 4096 x sizeof(struct pbj_cp) 20 (src/occ_pbj.c)
+interp_seen	ip_tick	16384	release	#808	8 << IP_SEEN_BITS (11), src/interp.c
+decal_cache	occ_decal	64512	release	#808	DCH_N 1024 x sizeof(struct dch) 56 + 4096 + 2048 + 1024 (src/occ_scenery.c)
+shot_pool	ss_pool_get	7536	release	#808	6 x SS_BM 1256 (src/shotfs.c)
+tick_group_cache	tkd_alloc	65536	release	#808	NMX_N 2048 x sizeof(struct tkd_s) 32 (src/tick.c)
+tick_nmx	nmx_pre	43008	release	#808	NMX_N 2048 x (sizeof(struct nmx_e) 16 + 4 + 1) (src/tick.c)
+screenshot_buf	asm:take_screenshot	0x10000	release	#808	SHOT_BUF_SIZE in src/asm/60_debug_tools.asm: the 64 KB staging pool of a screenshot, kept after the first one
+seam_budget	se_palloc,se_mkvb,se_create,se_model_begin,sem_aalloc,sem_build,sem_draw,sem_fsfit,sem_lfit,sem_talk,sems_build	6291456	release	#808	se_budget() = SE_ABIG 6 MiB on a 128 MB console (src/seam.c): every allocation charged to the arena (se_aused) stays under it; the table pool cap sem_pcap is inside it
+seam_extra	se_ginit,se_cload,se_cring,se_lutok,se_mkvb,se_wstep,sc_hpost,sc_target,sem_build	765952	release	#808	not charged to the arena: se_mlut 32,768 + two 64 KB buffers (se_cload, se_wstep) + the cluster ring 4 x 1024 x 12 + SC_CB 16,384 + sc_hva 4,096 + vertex hash (2 << 17) + (2 << 17) + 4 x 2048. NOT measured: the SC target surface sc_va (one quarter or full RT, page rounded), the model scratch of sem_build (freed after the build, up to about 20,000 triangles), sem_frames

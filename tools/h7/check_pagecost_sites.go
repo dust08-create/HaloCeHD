@@ -20,7 +20,7 @@ var (
 	pcCallSlot = regexp.MustCompile(`\bcall\s+\*0x([0-9a-f]+)\s*$`)
 	pcCallName = regexp.MustCompile(`\bcall\s+[0-9a-f]+ <([^>+]+)(?:\+0x[0-9a-f]+)?>`)
 	pcImm      = regexp.MustCompile(`\$0x([0-9a-f]+)`)
-	pcClone    = regexp.MustCompile(`\.(constprop|isra|part|cold|lto_priv)\.\d+$`)
+	pcClone    = regexp.MustCompile(`(\.(constprop|isra|part|cold|lto_priv)\.\d+)+$`)
 )
 
 // pcSitesC scans `objdump -d --no-show-raw-insn` text.
@@ -108,6 +108,9 @@ func pcSitesAsm(simd, mapText string, org, end int64, l *allocList) map[string]s
 			continue
 		}
 		why := ""
+		if w := strings.Fields(strings.ToLower(src)); len(w) == 0 || w[0] != "call" {
+			continue // a store of the pointer or a data line is not a call
+		}
 		for _, id := range dcAsmIdent.FindAllString(src, -1) {
 			id = strings.TrimPrefix(id, "OCC_")
 			if r, ok := l.names[id]; ok {

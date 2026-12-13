@@ -93,3 +93,103 @@ func TestPcDiag(t *testing.T) {
 		t.Errorf("names %v", names)
 	}
 }
+
+func pcTestAlloc() *allocList {
+	return &allocList{
+		names:    map[string]allocRow{"se_kalloc": {"wrapper", "seam"}, "ptr_x": {"kernel", "k"}, "MmAllocateContiguous": {"kernel", "Mm"}},
+		slotVals: map[uint64]allocRow{0x1d6728: {"kernel", "Ex slot"}},
+		ordVals:  map[uint64]allocRow{166: {"kernel", "MmEx"}},
+		ordcalls: map[string]bool{"kx_export": true},
+	}
+}
+
+const pcTestDis = `
+00400000 <fn_slot>:
+  400000:	push   %ebp
+  400001:	call   *0x1d6728
+  400007:	ret
+00400010 <fn_wrap>:
+  400010:	call   400100 <se_kalloc>
+  400015:	ret
+00400020 <fn_ord>:
+  400020:	push   $0xa6
+  400022:	call   400200 <kx_export>
+  400027:	ret
+00400030 <fn_none>:
+  400030:	push   $0x5
+  400032:	call   400200 <kx_export>
+  400037:	ret
+00400040 <se_kalloc>:
+  400040:	call   *0x1d6728
+00400050 <clone.constprop.0.isra.0>:
+  400050:	call   400100 <se_kalloc>
+`
+
+func TestPcSites(t *testing.T) {
+	got := pcSitesC(pcTestDis, pcTestAlloc())
+	var names []string
+	for n := range got {
+		names = append(names, n)
+	}
+	sortStrings(names)
+	if strings.Join(names, " ") != "clone fn_ord fn_slot fn_wrap" {
+		t.Errorf("sites %v", got)
+	}
+	simd := "3b5000\t90\t<1> start:\n3b5001\te8\t<1> call fb_pool_alloc\n3b5010\t90\t<1> mov [ptr_MmAllocateContiguous], eax\n3b5020\te8\t<1> call [ptr_MmAllocateContiguous]\n"
+	m := "\nValue     Name\n  00000000  003B5000  start\n  00000010  003B5010  stor\n  00000020  003B5020  caller\n"
+	al := pcTestAlloc()
+	al.names["fb_pool_alloc"] = allocRow{"wrapper", "fb"}
+	as := pcSitesAsm(simd, m, 0x3b5000, 0x3b5100, al)
+	if len(as) != 2 || as["asm:start"] == "" || as["asm:caller"] == "" {
+		t.Errorf("asm sites %v", as)
+	}
+}
+
+func sortStrings(s []string) {
+	for i := range s {
+		for j := i + 1; j < len(s); j++ {
+			if s[j] < s[i] {
+				s[i], s[j] = s[j], s[i]
+			}
+		}
+	}
+}
+
+func TestPcBuffers(t *testing.T) {
+	rows, bad := parsePcBuffers("# c\nb1\tfn_a,asm:x\t0x2000*2\trelease\t#1\twhy\nb2\tfn_b\tsym:tab\tdev\t#1\twhy\nb3\tfn_c\t0\trelease,dev\t#1\tfree\nb4\tfn_d\t1\tbogus\t#1\tw\n")
+	if len(rows) != 3 || len(bad) != 1 {
+		t.Fatalf("rows %d bad %d", len(rows), len(bad))
+	}
+	objs := []dcSym{{0, 77, "tab"}}
+	items, bad := pcBufItems(rows, objs, "")
+	if len(bad) != 0 || len(items) != 1 || items[0].Name != "rt:b1" || items[0].Bytes != 0x4000 || items[0].Pages != 4 {
+		t.Errorf("items %v bad %v", items, bad)
+	}
+	if n, err := pcSize("sym:tab*2", objs, ""); err != nil || n != 154 {
+		t.Errorf("sym size %d %v", n, err)
+	}
+	if n, err := pcSize("equ:SIZE", nil, "Value Name\n0005C680  OCC_SIZE\n"); err != nil || n != 0x5c680 {
+		t.Errorf("equ size %d %v", n, err)
+	}
+	if _, err := pcSize("nope", nil, ""); err == nil {
+		t.Errorf("a bad size must be refused")
+	}
+	// every site named; a new allocation site without a row fails; a row naming a gone site is stale; a dev-only row covers nothing
+	rows[1].Release = false
+	sites := map[string]string{"fn_a": "slot", "asm:x": "call"}
+	if fs := judgePcSites(sites, rows[:1]); len(fs) != 0 {
+		t.Errorf("covered: %s", pcMsgs(fs))
+	}
+	sites["fn_new"] = "slot"
+	if fs := judgePcSites(sites, rows[:1]); len(fs) != 1 || !strings.Contains(fs[0].Msg, "fn_new") {
+		t.Errorf("new site: %s", pcMsgs(fs))
+	}
+	delete(sites, "asm:x")
+	delete(sites, "fn_new")
+	if fs := judgePcSites(sites, rows[:1]); len(fs) != 1 || !strings.Contains(fs[0].Msg, "STALE") {
+		t.Errorf("stale: %s", pcMsgs(fs))
+	}
+	if fs := judgePcSites(map[string]string{"fn_b": "slot"}, rows[1:2]); len(fs) != 1 {
+		t.Errorf("a dev-only row must not cover a release site: %s", pcMsgs(fs))
+	}
+}
