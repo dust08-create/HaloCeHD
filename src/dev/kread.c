@@ -72,9 +72,34 @@ static u32 ks_find(u32 *raw, u32 *rsz)
     }
     return 0;
 }
+/* #817 (S2, D-arch-296): the kernel id. The fork's record version 5 carries the SHA-256 of the kernel file the loader copied; the kernel keeps it across quick restarts and
+ * exports it as data, ordinal 447 oxos_kernel_id: 48 bytes = Magic 'OXKI', Size 48, Version 1, Flags (bit 0: the SHA is a loader's), Sha[32] (the digest's bytes in order).
+ * The check reads that block (kx_has first: a stock, Cerbios or older OXOS table ends before 447) and compares the 32 bytes with the pin; it only reports, nothing acts on it.
+ * PC (xbx peek ks_id, ks_idw): 1 = match; 2 = the kernel names a SHA and it differs from the pin; 3 = no export 447 (stock, Cerbios, a flashed older OXOS); 4 = 447 exists and
+ * names no SHA (no hand-over, or an older loader); 5 = its block is not what this reads (magic, size or version); 8 = the build carries no pin. ks_idw = the first four bytes
+ * of the kernel's SHA as a big-endian word (compare KS_H0), 0 when none. Run once (second call returns at once). */
+u32 ks_id, ks_idw;
+static void ks_idcheck(void)
+{
+    if (ks_id) return;
+#ifdef KS_SIZE
+    static const u32 want[8] = { KS_H0, KS_H1, KS_H2, KS_H3, KS_H4, KS_H5, KS_H6, KS_H7 };
+    const u8 *b; u32 i;
+    if (!kx_has(447u)) { ks_id = 3; return; }
+    b = (const u8 *)kx_export(447u);
+    if (*(const u32 *)b != 0x494B584Fu || *(const u32 *)(b + 4) != 48u || *(const u32 *)(b + 8) != 1u) { ks_id = 5; return; }
+    if (!(*(const u32 *)(b + 12) & 1u)) { ks_id = 4; return; }
+    ks_idw = (u32)b[16] << 24 | (u32)b[17] << 16 | (u32)b[18] << 8 | b[19];
+    for (i = 0; i < 32u && b[16u + i] == (u8)(want[i >> 2] >> (24u - 8u * (i & 3u))); i++) ;
+    ks_id = i == 32u ? 1u : 2u;
+#else
+    ks_id = 8;
+#endif
+}
 static void ks_boot(void)
 {
     struct fx_astr *img; void *h = 0; u8 *buf; u32 at[2], i, raw = 0, rsz = 0, sz = 0;
+    ks_idcheck();
     if (ks_state) return;
 #ifdef KS_SIZE
     static const u32 want[8] = { KS_H0, KS_H1, KS_H2, KS_H3, KS_H4, KS_H5, KS_H6, KS_H7 };

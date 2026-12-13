@@ -4,6 +4,6 @@
 # the local-only rule); `h7 kernel FILE` checks a local file against this pin and stores it in the h7 kernel store (%LOCALAPPDATA%\h7\kernel, H7_KERNEL=FILE overrides), `h7 build` reads it from there.
 # size / sha256 of the flat kernel file as it is carried; the build fails when the file found does not match both. One kernel for dev, playtest and release (D-arch-305).
 # The `pages` row (what #808 pagecost reads) is left out on purpose until S4: nothing loads the kernel in S1, so it costs no RAM yet; S4 adds the row with the swap.
-size	301344
-sha256	a9c03a9da6f6a290bec8b9a491fff166d2f271859daaff1e1e2d4e7fdaa95b7f
-source	OXOS fork, halo-790 probe-17c test kernel (stand-in until the fork main branch builds the D-arch-305 kernel)
+size	301568
+sha256	f55d7036a1902e058dc4b5f32df3c2d9d0a48dde4af46ffcb518061803da765a
+source	OXOS fork, halo-806s2 probe-17d test kernel (17c plus record version 5 and export 447 oxos_kernel_id, #817; stand-in until the fork main branch builds the D-arch-305 kernel)
