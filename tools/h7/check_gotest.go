@@ -79,7 +79,7 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	if prog == "" {
 		return nil, fmt.Errorf("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
 	}
-	out, err := runGo(ctx, e.Root, prog, env, append([]string{"test"}, args...)...)
+	out, err := runGo(ctx, e.Root, prog, env, append([]string{"test", "-trimpath"}, args...)...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
