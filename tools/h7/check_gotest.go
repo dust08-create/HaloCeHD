@@ -13,17 +13,18 @@ import (
 
 // gotest (#818): `go test` for every Go package the change touches. The gate used to judge the tool's own tests never
 // (h7 passed while `go test ./...` in tools/h7 failed). Author pass and plain gate: the packages with a changed .go
-// file. `gate --merge`: the whole tools/ module when any Go file, go.mod or go.sum changed, because the merge result is
-// what lands and a change in one package can break another. Go's test cache keeps a repeat run to a lookup; the
+// file. `gate --merge`: the same, read from the merge result. go.mod or go.sum changed: the whole tools/ module.
+// The whole module on every Go change was measured (#818): 115 s cold, 230 s on the gate (tools/scratch and tools/xbx run
+// 94 s each, and a fresh merge worktree has new file mtimes, so Go's test cache misses): too close to any budget. Go's test cache keeps a repeat run to a lookup; the
 // tests behind -tags e2e / -tags real are not run (see docs/modules/gate.md, Budgets).
 
 func init() {
 	registerCheck(&Check{
 		ID:     "gotest",
-		Short:  "go test passes for every changed Go package (the whole tools/ module under gate --merge)",
+		Short:  "go test passes for every changed Go package under tools/",
 		Rule:   "#818",
 		Inputs: []string{"**/*.go", "go.mod", "go.sum"},
-		Budget: 240 * time.Second,
+		Budget: 150 * time.Second,
 		Run:    checkGoTest,
 	})
 }
@@ -71,7 +72,7 @@ func goTestTargets(changes []Change, whole bool) []string {
 }
 
 func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
-	args := goTestTargets(e.Changes, e.Merged)
+	args := goTestTargets(e.Changes, false)
 	if len(args) == 0 {
 		return nil, nil
 	}

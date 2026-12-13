@@ -28,7 +28,7 @@ verdict=PASS, base=origin/main, merge=true, head=<the PR head>, base_sha=<origin
 origin/main head>; when origin/main moved, run it again.
 --merge --self (#818) judges with the h7 built from the merge result: it builds tools/h7 from the merge worktree into a temporary directory
 and runs it as gate --merge on this repository (its stamp replaces the installed h7's). The merge step runs both and needs a PASS
-from each when the PR touches tools/h7. Under --merge the gotest check runs go test ./tools/... when any Go file changed.
+from each when the PR touches tools/h7.
 Example: h7 gate --base origin/main      h7 gate --merge`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			var o opts
