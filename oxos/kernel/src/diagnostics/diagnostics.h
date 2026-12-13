@@ -56,7 +56,7 @@ struct H720_HANG_BLOCK {
     ULONG FreeGuardHits; // 0x38 times MmFreeContiguousMemory stopped at a page that is no allocation's (a page table, GPU instance page or kernel page)
     ULONG FreeGuardInfo; // 0x3C the first such hit: pfn of the call's first page (bits 0-15), the pfn stopped at (bits 16-31); 0 = none
     H720_HANG_RECORD Rec[2]; // 0x40, 0x60
-    ULONG HungEip[3];    // 0x80 EIPs the clock tick sampled in the last start while its title ran (CMOS 0x73-0x7E), newest first; [1] keeps only the low 27 bits and bit 31, [2] also loses bit 0 (hang_pack.h) (0xB0000000 reads as 0x80000000); only HungSamples of them are valid
+    ULONG HungEip[3];    // 0x80 EIPs the clock tick sampled in the last start while its title ran (CMOS 0x73-0x7E), newest first; [1] keeps only the low 27 bits and bit 31, [2] also loses bits 0 and 1 (hang_pack.h) (0xB0000000 reads as 0x80000000); only HungSamples of them are valid
     UCHAR HungIrql;      // 0x8C IRQL at the newest sample (CMOS 0x7C bits 0 to 4)
     UCHAR HungIdle;      // 0x8D 1 = the newest sample interrupted the idle thread (everything waits)
     UCHAR HungSamples;   // 0x8E how many of HungEip are valid (0 to 3; 0 unless CMOS 0x70 was 'T' and that start ran at least 4 s)

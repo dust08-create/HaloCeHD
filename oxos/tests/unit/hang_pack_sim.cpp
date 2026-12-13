@@ -28,8 +28,8 @@ static void roundTrip(unsigned long e0, unsigned long e1, unsigned long want0, u
     unsigned long r0, r1;
     HangUnpackSamples(cmos, &r0, &r1);
     CHECK(r0 == want0, "older sample");
-    CHECK(r1 == (want1 & ~1ul), "older sample's second (27 bits: its lowest bit is not kept)");
-    CHECK(!(cmos[5] & 0x80), "bit 7 of the byte for CMOS 0x7D is never used");
+    CHECK(r1 == (want1 & ~3ul), "older sample's second (26 bits: its two lowest bits are not kept)");
+    CHECK(!(cmos[5] & 0xC0), "bits 6 and 7 of the byte for CMOS 0x7D are never used");
 }
 
 extern "C" void Start() {
@@ -52,8 +52,8 @@ extern "C" void Start() {
         roundTrip(v, 0x87654321 & 0x87FFFFFF, kept, 0x87654321 & 0x87FFFFFF);
         roundTrip(0x07A5A5A5, v, 0x07A5A5A5, kept);
     }
-    // 55 of the 56 bits of the 7 CMOS bytes are used (all but bit 7 of the byte for 0x7D, record bit 47): setting each alone gives a different pair that packs
-    // back to the same bytes; bit 47 alone unpacks to nothing
+    // 54 of the 56 bits of the 7 CMOS bytes are used (all but bits 6 and 7 of the byte for 0x7D, record bits 46 and 47): setting each alone gives a different
+    // pair that packs back to the same bytes; bits 46 and 47 alone unpack to nothing
     for (int bit = 0; bit < 56; bit++) {
         u8 c[7] = {0, 0, 0, 0, 0, 0, 0};
         c[bit >> 3] = (u8)(1u << (bit & 7));
@@ -63,16 +63,16 @@ extern "C" void Start() {
         HangPackSamples(a, b, back);
         bool same = true;
         for (int i = 0; i < 7; i++) same &= back[i] == c[i];
-        if (bit == 47) {
-            CHECK(a == 0 && b == 0, "bit 47 is not part of any sample");
+        if (bit == 46 || bit == 47) {
+            CHECK(a == 0 && b == 0, "bits 46 and 47 are not part of any sample");
             continue;
         }
-        CHECK(same, "the 55 used bits of the record come back");
+        CHECK(same, "the 54 used bits of the record come back");
     }
     {   // every input bit pattern that could set it: all ones in both samples
         u8 c[7];
         HangPackSamples(0xFFFFFFFFul, 0xFFFFFFFFul, c);
-        CHECK(!(c[5] & 0x80), "all ones: bit 7 of the byte for 0x7D stays 0");
+        CHECK(!(c[5] & 0xC0), "all ones: bits 6 and 7 of the byte for 0x7D stay 0");
     }
     // IRQL and the idle flag: IRQL 0 to 31 and the flag come back, bit 7 and bit 6 are never set
     for (unsigned irql = 0; irql < 32; irql++) {

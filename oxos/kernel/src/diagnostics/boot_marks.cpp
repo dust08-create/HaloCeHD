@@ -75,8 +75,8 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
             else {
 #if H720_PROBE1
                 // Where the processor was, the last three times (CMOS 0x73-0x7E, free while 'T' stands; 0x7F is the clock's century): newest EIP 0x78-0x7B,
-                // its IRQL (bits 0-4) and idle-thread flag (bit 5) 0x7C, the two before it as 28 and 27 bits (hang_pack.h) in 0x73-0x77 and 0x7D-0x7E. Bit 7 of 0x7D and
-                // of 0x7C is never used: 0x7D bit 7 did not hold what was written. Before 0x72.
+                // its IRQL (bits 0-4) and idle-thread flag (bit 5) 0x7C, the two before it as 28 and 26 bits (hang_pack.h) in 0x73-0x77 and 0x7D-0x7E. Bits 6 and 7 of 0x7D
+                // are never used (the self-test showed they do not hold what is written), nor are bits 6 and 7 of 0x7C. Before 0x72.
                 // Each byte is read back, written once more when it did not stay, and HungPad counts the bytes that still did not (a bit of a sample read back
                 // wrong once, 12-12: the count says whether the CMOS keeps what it is given).
                 UCHAR packed[7];

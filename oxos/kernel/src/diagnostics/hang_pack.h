@@ -5,9 +5,9 @@
 // 28 bits: the low 27 bits and bit 31 as bit 27. Two samples take 7 bytes: the older one's 28 bits in bytes 0 to 2 and the low nibble of byte 3, the other one's in
 // the high nibble of byte 3 and bytes 4 to 6. The bytes live in CMOS 0x73 to 0x77, 0x7D and 0x7E (HANG_SAMPLE_CMOS).
 //
-// CMOS 0x7D bit 7 does not hold what is written (12-12: the one bit that read back wrong, record bit 47 = the other sample's bit 19; 5 bytes per start failed the
-// read-back check). So byte 5, which lives in 0x7D, keeps 7 bits and the other (older) sample takes 27 bits: its lowest bit is dropped (EIP bit 0). The newer
-// of the two keeps all 28. 55 of the 56 record bits are used; bit 47 never is.
+// CMOS 0x7D bits 6 and 7 do not hold what is written (12-12: bit 7 read back wrong in probe 12's record, then the self-test on hardware showed bit 6 too; all
+// other bits of 0x70 to 0x7E hold). So byte 5, which lives in 0x7D, keeps 6 bits and the other (older) sample takes 26 bits: its two lowest bits are dropped
+// (EIP bits 0 and 1). The newer of the two keeps all 28. 54 of the 56 record bits are used; bits 46 and 47 never are.
 #pragma once
 
 namespace xk::diagnostics {
@@ -24,25 +24,25 @@ static inline unsigned long HangUnpack28(unsigned long V) {
 
 // E0 and E1 into Out[7] (only 32-bit shifts: no 64-bit arithmetic on the way).
 static inline void HangPackSamples(unsigned long E0, unsigned long E1, unsigned char *Out) {
-    unsigned long a = HangPack28(E0), b = HangPack28(E1) >> 1; // b: 27 bits, bit 7 of byte 5 stays 0
+    unsigned long a = HangPack28(E0), b = HangPack28(E1) >> 2; // b: 26 bits, bits 6 and 7 of byte 5 stay 0
     Out[0] = (unsigned char)a;
     Out[1] = (unsigned char)(a >> 8);
     Out[2] = (unsigned char)(a >> 16);
     Out[3] = (unsigned char)((a >> 24 & 0x0F) | (b & 0x0F) << 4);
     Out[4] = (unsigned char)(b >> 4);
-    Out[5] = (unsigned char)(b >> 12 & 0x7F);
-    Out[6] = (unsigned char)(b >> 19);
+    Out[5] = (unsigned char)(b >> 12 & 0x3F);
+    Out[6] = (unsigned char)(b >> 18);
 }
 
 static inline void HangUnpackSamples(const unsigned char *In, unsigned long *E0, unsigned long *E1) {
     unsigned long a = In[0] | (unsigned long)In[1] << 8 | (unsigned long)In[2] << 16 | (unsigned long)(In[3] & 0x0F) << 24;
-    unsigned long b = (unsigned long)(In[3] >> 4) | (unsigned long)In[4] << 4 | (unsigned long)(In[5] & 0x7F) << 12 | (unsigned long)In[6] << 19;
+    unsigned long b = (unsigned long)(In[3] >> 4) | (unsigned long)In[4] << 4 | (unsigned long)(In[5] & 0x3F) << 12 | (unsigned long)In[6] << 18;
     *E0 = HangUnpack28(a);
-    *E1 = HangUnpack28(b << 1);
+    *E1 = HangUnpack28(b << 2);
 }
 
-// The newest sample's IRQL and idle flag share CMOS 0x7C: the IRQL (0 to 31) in bits 0 to 4, the idle-thread flag in bit 5, bits 6 and 7 unused (bit 7 of a
-// byte may not hold).
+// The newest sample's IRQL and idle flag share CMOS 0x7C: the IRQL (0 to 31) in bits 0 to 4, the idle-thread flag in bit 5, bits 6 and 7 unused (those two bits
+// do hold in 0x7C; they stay free).
 static inline unsigned char HangPackIrql(unsigned char Irql, bool Idle) {
     return (unsigned char)((Irql & 0x1F) | (Idle ? 0x20 : 0));
 }
