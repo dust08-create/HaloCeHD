@@ -7,8 +7,7 @@ The kernel's boot self-tests (tests/kernel_self_tests/kernel_self_tests.cpp) lea
 usage: boot_test.py --bios build/kernel/self_tests/bios.bin --map build/kernel/self_tests/oxoskrnl.map [--mcpx-rom mcpx.bin] [--xemu PATH]
 """
 import argparse
-import hashlib
-import hmac, json, os, re, shutil, struct, subprocess, sys, tempfile, time
+import json, os, re, shutil, struct, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from qcow2 import Qcow2
@@ -215,7 +214,7 @@ def run_checks(mon, hdd=None, title_map=None):
         "M3c-3": dvd_checks(mon),
         "M4a": title_checks(mon, title_map),
         "M4b-1": {
-            "EEPROM read (0xFFFF) + security section authenticated": mon.read("KiTestHalEepromOk") == 1,
+            "EEPROM read (0xFFFF)": mon.read("KiTestHalEepromOk") == 1,
             "settings: game region, video standard, unknown index": mon.read("KiTestHalSettingsOk") == 1 and mon.read("KiTestHalRegion") != 0,
             "save setting + read back, checksum kept": mon.read("KiTestHalSaveOk") == 1,
             "SMC tray state with a disc = 0x60": mon.read("KiTestHalTrayState") == 0x60,
@@ -253,19 +252,18 @@ def idex_checks(mon, hdd):
     def mem(name, n):
         return b"".join(struct.pack("<I", mon.read_offset(name, i)) for i in range(0, n, 4))[:n]
 
-    def ansi(name):  # STRING {Length, MaximumLength, Buffer}
-        length = mon.read(name) & 0xFFFF
-        buf = mon.read_offset(name, 4)
-        raw = b"".join(struct.pack("<I", int(mon.hmp(f"x/1wx {buf + i:#x}").split(":")[1].split()[0], 16)) for i in range(0, length + 3, 4))
-        return raw[:length]
-    password = hmac.new(mem("XboxHDKey", 16), ansi("HalDiskModelNumber") + ansi("HalDiskSerialNumber"), hashlib.sha1).digest() + bytes(12)
+    def no_key_symbols():  # the linker map holds none of the removed key code or key stores
+        removed = ("ComputeDiskPassword", "DiskUnlock", "DiskSecurityUnlocked", "KiPersistedBootKeys", "EepromKeyState", "CertKey", "HmacFromStates",
+                   "DecryptEepromSecurity", "EepromSecurityValid")
+        return not any(r in name for name in mon.syms for r in removed)
     before, after = mon.read("hardware::ide::DiskSecurityWord") & 0xFFFF, mon.read("KiTestIdexSecurityAfter")
     print(f"  (IDENTIFY word 128: {before:#06x} at boot, {after:#06x} after)")
     return {
         "IDE pass-through: IDENTIFY, buffer rule, failing command completes": mon.read("KiTestIdexPassThroughOk") == 1,
-        "drive password = HMAC-SHA1(XboxHDKey, model, serial)": mem("KiTestIdexPassword", 32) == password,
-        "locked drive unlocked at boot (word 128: locked bit gone)": not (before & 4)
-            or (after & 6) == 2 and mon.read("hardware::ide::DiskSecurityUnlocked") & 0xFF == 1,
+        "no keys (D-arch-314): XboxEEPROMKey, XboxHDKey, XboxLANKey, XboxSignatureKey, XboxAlternateSignatureKeys all zero after the title loads":
+            all(mem(name, size) == bytes(size) for name, size in (("XboxEEPROMKey", 16), ("XboxHDKey", 16), ("XboxLANKey", 16), ("XboxSignatureKey", 16),
+                                                                     ("XboxAlternateSignatureKeys", 256))),
+        "no key code (D-arch-314, D-arch-315): the map has no drive unlock, drive password, key store or per-title HMAC symbols": no_key_symbols(),
         "disk identified: capacity of the image (64-bit size)": mon.read("hardware::ide::DiskLengthInSectors")
             | mon.read_offset("hardware::ide::DiskLengthInSectors", 4) << 32 == q.size // 512,
         "\\Device\\Harddisk0\\PartitionN on demand, names checked": mon.read("KiTestIdexNamesOk") == 1,

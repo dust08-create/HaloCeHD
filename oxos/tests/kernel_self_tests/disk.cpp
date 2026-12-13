@@ -11,7 +11,6 @@ volatile ULONG KiTestIdexPartitionSig[6][4]; // first 16 bytes of each partition
 volatile ULONG KiTestIdexBigSum, KiTestIdexBigOk;  // 256 KB read at the start of partition 1 (E:)
 volatile ULONG KiTestIdexWriteOk, KiTestIdexIoctlOk, KiTestIdexErrorsOk, KiTestIdexNamesOk, KiTestIdexDone;
 volatile ULONG KiTestIdexPassThroughOk, KiTestIdexSecurityAfter; // IDENTIFY word 128 after boot
-volatile UCHAR KiTestIdexPassword[32]; // the derived drive password (boot_test.py recomputes it)
 // 48-bit addressing (spec/oxos_internal/04_lba48.md): run only on disks past the 28-bit limit. Ran = 1 when the writes were made, 2 when skipped because a
 // target sector held other data; Ok = every pattern read back.
 volatile ULONG KiTestIdexLba48Ran, KiTestIdexLba48Ok;
@@ -216,10 +215,6 @@ static void NTAPI IdexControllerThread(PVOID) {
         ok &= IoSynchronousDeviceIoControlRequest(IOCTL_IDE_PASS_THROUGH, parts[0], &p, sizeof(p), &p, sizeof(p), nullptr, FALSE) == STATUS_SUCCESS;
         KiTestIdexPassThroughOk = ok;
     }
-    UCHAR password[32] = {};
-    hardware::ide::ComputeDiskPassword(password);
-    for (ULONG i = 0; i < 32; i++)
-        KiTestIdexPassword[i] = password[i];
 
     for (ULONG i = 0; i < 6; i++) {
         if (i != 1 && parts[i])

@@ -556,19 +556,13 @@ XBAPI NTSTATUS NTAPI KeSaveFloatingPointState(KFLOATING_SAVE_ *FloatSave);
 XBAPI NTSTATUS NTAPI KeRestoreFloatingPointState(KFLOATING_SAVE_ *FloatSave);
 
 namespace xk::core {
-// Start-up (core/startup.cpp, core/processor.cpp): the keys the 2BL hands over, the microcode loaded.
-extern UCHAR CertKey[16];
-extern ULONG EepromKeyStates[8][10]; // open image: HMAC states of the known EEPROM keys (spec/stock/01 §5)
-extern ULONG EepromKeyStateCount;
-} // namespace xk::core
-namespace xk::core {
+// Start-up (core/processor.cpp): the microcode loaded.
 extern ULONG MicrocodeRevision;
 } // namespace xk::core
 
-// Quick reboot (spec/stock/02 §1): the flag and count, and the boot keys kept for the restart (core/startup.cpp); the restart itself is in arch/arch.h.
+// Quick reboot (spec/stock/02 §1): the flag and count (core/startup.cpp); the restart itself is in arch/arch.h.
 extern "C" volatile UCHAR KiQuickRebootFlag;
 extern "C" volatile ULONG KiQuickRebootCount;
-extern "C" UCHAR KiPersistedBootKeys[32];
 
 namespace xk::core {
 // Diagnostics: the last fatal exception (core/startup.cpp), interrupt counts (core/interrupts.cpp), a title's debug output (core/debug.cpp). The debug log

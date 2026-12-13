@@ -17,7 +17,7 @@ static void NTAPI HalControllerThread(PVOID) {
     UCHAR all[256];
     bool ok = ExQueryNonVolatileSetting(0xFFFF, &type, all, sizeof(all), &len) == 0 && type == 3 && len == 256;
     ok &= ExQueryNonVolatileSetting(0xFFFF, &type, all, 16, &len) == (NTSTATUS)0xC0000023;
-    KiTestHalEepromOk = ok && hardware::chipset::EepromSecurityValid;
+    KiTestHalEepromOk = ok;
 
     ok = ExQueryNonVolatileSetting(0x104, &type, &v, 4, &len) == 0 && type == 4;
     KiTestHalRegion = v;

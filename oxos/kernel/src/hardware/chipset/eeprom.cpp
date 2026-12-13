@@ -1,4 +1,4 @@
-// EEPROM (SMBus 0xA8): settings access and the encrypted security section (spec/stock/12).
+// EEPROM (SMBus 0xA8): settings access (spec/stock/12); the encrypted security section is not read.
 #include <hardware/chipset/chipset.h>
 #include <io/io.h>
 #include <core/core.h>
@@ -7,8 +7,8 @@
 #include <titles/titles.h>
 
 // Exported variables: outside the namespace, with the names titles import.
-XK_PERSIST UCHAR XboxHDKey[16];
-XK_PERSIST UCHAR XboxEEPROMKey[16]; // the EEPROM key the 2BL hands over (copied in by core/startup.cpp)
+UCHAR XboxHDKey[16];     // never written: zero (D-arch-314)
+UCHAR XboxEEPROMKey[16]; // never written: zero (D-arch-314)
 
 namespace xk::hardware::chipset {
 
@@ -18,8 +18,6 @@ constexpr NTSTATUS STATUS_OBJECT_NAME_NOT_FOUND_ = (NTSTATUS)0xC0000034;
 constexpr NTSTATUS STATUS_BUFFER_TOO_SMALL_ = (NTSTATUS)0xC0000023;
 constexpr NTSTATUS STATUS_INVALID_PARAMETER_ = (NTSTATUS)0xC000000D;
 constexpr NTSTATUS STATUS_DEVICE_DATA_ERROR_ = (NTSTATUS)0xC000009C;
-
-XK_PERSIST volatile ULONG EepromSecurityValid; // 1 when the security section decrypted and authenticated
 
 // Setting descriptors {type, index, size, offset-in-section}; layout of the EEPROM format.
 struct EEPROM_SETTING {
@@ -37,7 +35,6 @@ static UCHAR EepromImage[256];  // shadow copy
 static bool EepromValid;        // the shadow copy has been read
 static KEVENT EepromLock;       // one caller at a time
 static bool EepromLockReady;    // the lock's event is initialised
-volatile ULONG EepromKeySource; // diagnostics: 0 = none worked, 1 = EEPROM key, 2 + n = key state n
 
 static void LockEeprom() {
     if (!EepromLockReady) {
@@ -205,66 +202,11 @@ XBAPI NTSTATUS NTAPI ExSaveNonVolatileSetting(ULONG ValueIndex, ULONG Type, PVOI
     return status;
 }
 
-// Security section (0x00-0x2F): {HMAC-SHA1[20], confounder[8], HD key[16], game region[4]}, RC4-encrypted with HMAC(EEPROM key, digest) and authenticated by
-// HMAC(EEPROM key, plaintext). HMAC-SHA1 from precomputed states (the SHA-1 state after the key ^ ipad block, and after the key ^ opad block): how the open
-// image's key block describes the EEPROM keys (spec/stock/01 §5).
-static void HmacFromStates(const ULONG *states, const UCHAR *data, ULONG length, PUCHAR digest) {
-    struct {
-        ULONG State[5];
-        ULONG CountLow, CountHigh;
-        UCHAR Buffer[64];
-    } ctx; // the XcSHA context layout
-    UCHAR inner[20];
-    XcSHAInit((PUCHAR)&ctx);
-    memcpy(ctx.State, states, 20);
-    ctx.CountLow = 64;
-    XcSHAUpdate((PUCHAR)&ctx, data, length);
-    XcSHAFinal((PUCHAR)&ctx, inner);
-    XcSHAInit((PUCHAR)&ctx);
-    memcpy(ctx.State, states + 5, 20);
-    ctx.CountLow = 64;
-    XcSHAUpdate((PUCHAR)&ctx, inner, 20);
-    XcSHAFinal((PUCHAR)&ctx, digest);
-}
-
-// One candidate EEPROM key (states == nullptr: XboxEEPROMKey). True when the section authenticates.
-static bool DecryptEepromSecurity(const ULONG *states, PUCHAR plain) {
-    UCHAR rc4Key[20], check[20], rc4[258];
-    if (states)
-        HmacFromStates(states, EepromImage, 20, rc4Key);
-    else
-        XcHMAC(XboxEEPROMKey, 16, EepromImage, 20, nullptr, 0, rc4Key);
-    memcpy(plain, EepromImage + 20, 28);
-    XcRC4Key(rc4, 20, rc4Key);
-    XcRC4Crypt(rc4, 28, plain);
-    if (states)
-        HmacFromStates(states, plain, 28, check);
-    else
-        XcHMAC(XboxEEPROMKey, 16, plain, 28, nullptr, 0, check);
-    bool ok = true;
-    for (int i = 0; i < 20; i++)
-        ok &= check[i] == EepromImage[i];
-    return ok;
-}
-
+// The security section (0x00-0x2F: HD key, game region) is encrypted and OXOS holds no key (D-arch-314): it is not read. The game region keeps its default.
 void InitEeprom() {
     LockEeprom();
-    NTSTATUS status = LoadEeprom();
+    LoadEeprom();
     UnlockEeprom();
-    if (!NT_SUCCESS(status))
-        return;
-    UCHAR plain[28];
-    bool ok = DecryptEepromSecurity(nullptr, plain);
-    EepromKeySource = ok ? 1 : 0;
-    for (ULONG i = 0; !ok && i < core::EepromKeyStateCount; i++) {
-        if ((ok = DecryptEepromSecurity(core::EepromKeyStates[i], plain)))
-            EepromKeySource = 2 + i;
-    }
-    if (!ok)
-        return; // unknown EEPROM revision or key: keep the defaults
-    memcpy(XboxHDKey, plain + 8, 16);
-    titles::ConsoleGameRegion = *(ULONG *)(plain + 24);
-    EepromSecurityValid = 1;
 }
 
 // Refurbishment record in sector 3 of the disk: {'RBRF', first-boot time (8), power cycle count}.

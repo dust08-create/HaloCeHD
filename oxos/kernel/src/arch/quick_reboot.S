@@ -1,6 +1,6 @@
 // Quick reboot (spec/stock/02 §1): restart the kernel in place. Runs on a small stack in the persisted section, quiesces DMA hardware, restores initialised
 // .data from KernelEntry's RAM copy (or the flash copy) described by our DOS-header fields (0x28 bytes to zero, 0x2C bytes to copy, 0x30 flash source, 0x34
-// destination), zeroes BSS, then re-enters KernelEntry with the persisted boot keys.
+// destination), zeroes BSS, then re-enters KernelEntry (no boot keys: D-arch-314).
     .text
     .globl _KiQuickReboot
 _KiQuickReboot:
@@ -25,7 +25,7 @@ _KiQuickReboot:
     rep stosb
     movb $1, _KiQuickRebootFlag
     incl _KiQuickRebootCount
-    pushl $_KiPersistedBootKeys
+    pushl $0                      // no boot keys (D-arch-314)
     pushl $0
     pushl $0                      // return address slot (KernelEntry never returns)
     jmp _KernelEntry

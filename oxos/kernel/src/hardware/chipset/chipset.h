@@ -87,8 +87,7 @@ extern volatile ULONG BootFlags;
 void SetBootLed(UCHAR Pattern); // the front LED's boot status (spec/oxos_internal/03 §6)
 } // namespace xk::hardware::chipset
 
-// Exported data: the console's hardware (init.cpp) and the EEPROM key the 2BL hands over
-// (eeprom.cpp).
+// Exported data: the console's hardware (init.cpp) and the EEPROM key, always zero (D-arch-314; eeprom.cpp).
 XBAPI XBOX_HARDWARE_INFO XboxHardwareInfo;
 XBAPI UCHAR XboxEEPROMKey[16];
 
@@ -102,14 +101,11 @@ XBAPI void NTAPI WRITE_PORT_BUFFER_ULONG(PULONG Port, PULONG Buffer, ULONG Count
 
 // --- EEPROM settings and the security section (eeprom.cpp, spec/stock/12 §3)
 
-XBAPI UCHAR XboxHDKey[16]; // the console's hard disk key, from the EEPROM's security section
+XBAPI UCHAR XboxHDKey[16]; // exported for titles, always zero (D-arch-314: OXOS reads no security section)
 
 namespace xk::hardware::chipset {
-void InitEeprom(); // start-up: read the EEPROM, decrypt the security section, take the HD key and the game region
+void InitEeprom(); // start-up: read the EEPROM's settings (the security section stays encrypted and unread)
 } // namespace xk::hardware::chipset
 XBAPI NTSTATUS NTAPI ExQueryNonVolatileSetting(ULONG ValueIndex, PULONG Type, PVOID Value, ULONG ValueLength, PULONG ResultLength);
 XBAPI NTSTATUS NTAPI ExSaveNonVolatileSetting(ULONG ValueIndex, ULONG Type, PVOID Value, ULONG ValueLength);
 XBAPI NTSTATUS NTAPI ExReadWriteRefurbInfo(PULONG RefurbInfo, ULONG ValueLength, BOOLEAN DoWrite);
-namespace xk::hardware::chipset {
-extern volatile ULONG EepromSecurityValid; // 1 when the security section decrypted and authenticated
-} // namespace xk::hardware::chipset

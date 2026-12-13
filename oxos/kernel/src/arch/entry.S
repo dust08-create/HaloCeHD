@@ -1,8 +1,7 @@
 // Kernel entry from the 2BL (spec/stock/01_boot.md §1):
-//   cdecl KernelEntry(arg0, const UCHAR *keys)  -- keys = 16-byte EEPROM key + 16-byte cert key; arg0 = 'OXOS'
+//   cdecl KernelEntry(arg0, const UCHAR *keys)  -- both ignored since D-arch-314 (OXOS holds no EEPROM or certificate key); a quick reboot passes 0
 //   Kernel From Disk (spec/oxos_internal/54 §4): a flashed OXOS kernel that hands the console over passes a third argument, its record
 //   (titles/kernel_from_disk.cpp); from a 2BL that slot is whatever its stack held, so titles::TakeBootRecords checks it before it reads it.
-//   from the open image's 2BL, whose key block continues with EEPROM-key HMAC states (spec/stock/01 §5).
 // The 2BL's stack lives in memory we are about to wipe, so switch to our own stack first.
 
 #define BOOT_STACK_SIZE 0x3000

@@ -120,9 +120,7 @@ UCHAR IdeCompletionStatus(PUCHAR BusMasterStatus);
 void InitDisk();
 extern ULONGLONG DiskLengthInSectors; // 64-bit: 48-bit drives (spec/oxos_internal/04_lba48.md)
 extern BOOLEAN DiskSupportsLba48;     // the drive supports 48-bit addressing
-extern BOOLEAN DiskSecurityUnlocked;
 extern volatile UCHAR DiskLastStatus; // the disk's status register at its last start-up step (diagnostics)
-void ComputeDiskPassword(PUCHAR Password); // the drive password from the IDENTIFY model and serial
 void CountDiskPowerCycle();
 // "Disk: WDC WD80EB-28CGH2", the model from IDENTIFY, when the disk answered; else an empty line.
 void DiskModelLine(char *Line, ULONG Size);

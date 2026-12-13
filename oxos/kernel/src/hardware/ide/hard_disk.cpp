@@ -28,7 +28,7 @@ STRING HalDiskSerialNumber = {0, sizeof(DiskSerial), DiskSerial};
 namespace xk::hardware::ide {
 
 XK_PERSIST ULONGLONG DiskLengthInSectors;
-XK_PERSIST BOOLEAN DiskSupportsLba48, DiskSecurityUnlocked;
+XK_PERSIST BOOLEAN DiskSupportsLba48;
 XK_PERSIST volatile USHORT DiskSecurityWord; // IDENTIFY word 128, for diagnostics
 
 // H720 probe 1b: the counter block (disk_stats.h) and the PM timer readings of the command being run.
@@ -1141,50 +1141,6 @@ static void CopyIdentifyString(const USHORT *words, ULONG count, char *out, STRI
     SetIdentifyStringLength(s);
 }
 
-// The drive password: HMAC-SHA1(XboxHDKey, model, serial) over the trimmed IDENTIFY strings, zero-padded to 32.
-void ComputeDiskPassword(PUCHAR Password) {
-    XcHMAC(XboxHDKey, 16, (PUCHAR)HalDiskModelNumber.Buffer, HalDiskModelNumber.Length, (PUCHAR)HalDiskSerialNumber.Buffer, HalDiskSerialNumber.Length,
-           Password);
-}
-
-static NTSTATUS DiskExecutePassThrough(ATA_PASS_THROUGH *p);
-
-// SECURITY UNLOCK (0xF2, user password) with the pass-through code (the reference sends the IOCTL to Partition0; ours runs on the boot thread, which cannot own
-// IRPs), then IDENTIFY again and INITIALIZE DEVICE PARAMETERS (16 heads, 63 sectors). Failures: fatal error 6 (unlock, except on manufacturing units) or 8 (the
-// follow-up commands).
-static void DiskUnlock(const UCHAR *Password) {
-    UCHAR block[512]; // on the boot stack: a static buffer would cost a resident image page (spec/stock/09 §7)
-    memset(block, 0, sizeof(block));
-    memcpy(block + 2, Password, 32);
-    ATA_PASS_THROUGH p = {};
-    p.IdeReg.bCommandReg = 0xF2;
-    p.IdeReg.bHostSendsData = TRUE;
-    p.DataBufferSize = sizeof(block);
-    p.DataBuffer = block;
-    NTSTATUS status = DiskExecutePassThrough(&p);
-    if (NT_SUCCESS(status) && !(p.IdeReg.bCommandReg & IDE_STATUS_ERR))
-        DiskSecurityUnlocked = TRUE;
-    else if (!(titles::ConsoleGameRegion & 0x80000000))
-        user_interface::ShowFatalError(6);
-    KIRQL old = KfRaiseIrql(IdexChannelObject.InterruptIrql);
-    bool ok = DiskCommand(0xEC, 0, 0) || (inb(IDE_ALT_STATUS) & IDE_STATUS_DRQ);
-    if (ok) {
-        for (ULONG i = 0; i < 256; i++)
-            inw(IDE_DATA);
-        outb(IDE_DRIVE, 0xAF);
-        ok = WaitForIdeStatus(IDE_STATUS_BSY, 0, 1000000);
-        if (ok) {
-            outb(IDE_COUNT, 0x3F);
-            outb(IDE_COMMAND, 0x91);
-            KeStallExecutionProcessor(1);
-            ok = WaitForIdeStatus(IDE_STATUS_BSY, 0, 5000000) && !(inb(IDE_ALT_STATUS) & IDE_STATUS_ERR);
-        }
-    }
-    KfLowerIrql(old);
-    if (!ok)
-        user_interface::ShowFatalError(8);
-}
-
 // End of disk init (cold boot, retail units): count the power cycle in the refurb record (on the disk, so it runs on a system thread: the title launcher calls
 // it).
 void CountDiskPowerCycle() {
@@ -1341,7 +1297,7 @@ static void IdentifyDisk() {
 
 // The disk at every boot. The reference sends a quick reboot no command (spec/stock/29 §3), because the drive may still be finishing the last title's transfer.
 // Here (#790) every start resets the channel first (the shutdown has flushed the cache and waited for the bus master, SettleDisk) and then runs IDENTIFY, so the
-// drive and the controller start in the same mode, UDMA 2, whatever state the kernel before left them in; the drive stays unlocked (a reset does not lock it).
+// drive and the controller start in the same mode, UDMA 2, whatever state the kernel before left them in; a locked drive is not unlocked (D-arch-315).
 void InitDisk() {
     IdentifyDisk();
     OBJECT_STRING name = objects::ObjectName("\\Device\\Harddisk0");
@@ -1352,17 +1308,7 @@ void InitDisk() {
         NtClose(h);
     CreateDiskDevice(0, 0, (LONGLONG)DiskLengthInSectors << 9, &DiskPartitionTable[0]);
     storage::InitDiskLayout();
-
-    // ATA security (IDENTIFY word 128: bit 1 enabled, bit 2 locked), at a cold boot: the disk stays unlocked until it loses power.
-    if (!KiQuickRebootFlag && (DiskSecurityWord & 2)) {
-        if (!(DiskSecurityWord & 4)) {
-            DiskSecurityUnlocked = TRUE;
-        } else {
-            UCHAR password[32] = {};
-            ComputeDiskPassword(password);
-            DiskUnlock(password);
-        }
-    }
+    // No ATA security unlock: OXOS holds no drive key (D-arch-315); a locked drive stays locked.
 }
 
 } // namespace xk::hardware::ide

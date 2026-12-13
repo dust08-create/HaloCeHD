@@ -264,8 +264,6 @@ void ShowBugCheck(ULONG Code, const ULONG_PTR *Parameters) {
         KfLowerIrql(PASSIVE_LEVEL);
     HalWriteSMBusValue(0x20, 0x08, FALSE, 0xE1); // LED sequence, then LED mode "custom"
     HalWriteSMBusValue(0x20, 0x07, FALSE, 1);
-    memset(core::CertKey, 0, sizeof(core::CertKey));
-    memset(KiPersistedBootKeys + 16, 0, 16);
     RecordError(Code);
     // On the boot thread, which is the idle thread during start-up (the disk's errors, a title launch from it), nothing else runs once it halts and it must
     // never wait. Any other thread lets the splash finish, as before a title starts (boot_splash::EndSplash), and then blocks rather than spins.

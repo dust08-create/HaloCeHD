@@ -24,22 +24,11 @@
 #include "../../../tools/statedump/statedump.h"
 #endif
 
-// The quick reboot's state (spec/stock/02 §1: flag, count, and the boot keys kept for the restart), which the assembly in arch/ reads: outside the namespace, C
-// names.
+// The quick reboot's state (spec/stock/02 §1: flag and count), which the assembly in arch/ reads: outside the namespace, C names.
 XK_PERSIST volatile UCHAR KiQuickRebootFlag;
 XK_PERSIST volatile ULONG KiQuickRebootCount;
-XK_PERSIST UCHAR KiPersistedBootKeys[32];
 
 namespace xk::core {
-
-// Open BIOS image (spec/stock/01 §1, §5): no EEPROM key, but HMAC states of the known EEPROM keys (from XboxDev/cromwell) that hardware::chipset::InitEeprom
-// tries in turn. Kept across quick reboots, which re-enter with arg0 = 0.
-constexpr ULONG XK_OPEN_BOOT_MAGIC = 0x534F584F, XK_KEY_STATES_MAGIC = 0x4B42584F; // 'OXOS', 'OXBK'
-XK_PERSIST ULONG EepromKeyStates[8][10];
-XK_PERSIST ULONG EepromKeyStateCount;
-
-// The certificate key handed over by the 2BL (spec 01 §1): the per-title keys are derived from it (titles/title_loader.cpp).
-XK_PERSIST UCHAR CertKey[16];
 
 // Boot progress, readable from the emulator monitor (tests/boot_test.py).
 volatile ULONG BootStage;
@@ -57,7 +46,7 @@ static void SetStage(UCHAR code) {
     post(code);
 }
 
-extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOverRecord) {
+extern "C" void KiSystemStartup(ULONG, const UCHAR *, ULONG handOverRecord) {
     diagnostics::TakePreviousBootMarks(); // first: the previous start's record is copied before anything here can hang or write a mark
     diagnostics::BootStep(diagnostics::STEP_ENTRY);
     hardware::ide::H720InitDiskStats(); // probe 1b: the counter block, then the stall measured against the PM timer
@@ -74,20 +63,10 @@ extern "C" void KiSystemStartup(ULONG arg0, const UCHAR *bootKeys, ULONG handOve
     XK_SERIAL("\nOXOS kernel (" __DATE__ " " __TIME__ "): %s boot\n", KiQuickRebootFlag ? "quick" : "cold");
 #endif
 
-    // Take the keys, then erase the 2BL image (0x6000 bytes at 0x80400000), as the stock kernel does. A quick reboot keeps memory: the keys come from the
-    // persisted copy and nothing is erased.
+    // arg0 and the key block the 2BL hands over are ignored (D-arch-314: OXOS holds no keys). Erase the 2BL image (0x6000 bytes at 0x80400000), as the stock
+    // kernel does; a quick reboot keeps memory and nothing is erased.
     bool quick = KiQuickRebootFlag;
-    memcpy(XboxEEPROMKey, bootKeys, 16);
-    memcpy(CertKey, bootKeys + 16, 16);
     if (!quick) {
-        memcpy(KiPersistedBootKeys, bootKeys, 32);
-        EepromKeyStateCount = 0;
-        auto ext = (const ULONG *)(bootKeys + 32);
-        if (arg0 == XK_OPEN_BOOT_MAGIC && ext[0] == XK_KEY_STATES_MAGIC) {
-            ULONG n = ext[1] < 8 ? ext[1] : 8;
-            memcpy(EepromKeyStates, ext + 2, n * sizeof(EepromKeyStates[0]));
-            EepromKeyStateCount = n;
-        }
         memset((PVOID)0x80400000, 0, 0x6000);
         titles::TakeBootRecords(handOverRecord); // Kernel From Disk (spec/oxos_internal/54 §4): the hand-over record, or where the 2BL got this kernel
     }

@@ -460,19 +460,7 @@ static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
             }
         }
         XK_MARK("mark: load: sections protected");
-        // Per-title keys: HMAC(certificate key, title key).
-        UCHAR mac[20];
-        XcHMAC(core::CertKey, 16, (PUCHAR)cert + 0xB0, 16, nullptr, 0, mac);
-        memcpy(XboxLANKey, mac, 16);
-        XcHMAC(core::CertKey, 16, (PUCHAR)cert + 0xC0, 16, nullptr, 0, mac);
-        memcpy(XboxSignatureKey, mac, 16);
-        for (int i = 0; i < 16; i++) {
-            XcHMAC(core::CertKey, 16, (PUCHAR)cert + 0xD0 + 16 * i, 16, nullptr, 0, mac);
-            memcpy(XboxAlternateSignatureKeys[i], mac, 16);
-        }
-        if (!(region & 0x80000000))
-            memset(XboxEEPROMKey, 0, 16); // retail titles never see the EEPROM key
-        XK_MARK("mark: load: title keys set");
+        // The per-title keys (XboxLANKey, XboxSignatureKey, XboxAlternateSignatureKeys) are exported as zero data: OXOS holds no certificate key (D-arch-314).
         // A 128 MB console's upper half, unless the XBE asks for the 64 MB limit (spec/stock/09 §10).
         bool noLimit = !(XbeField(0x124) & XBE_INIT_LIMIT_64_MB);
         if (noLimit)
