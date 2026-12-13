@@ -1391,7 +1391,7 @@ s_ini_head:    db '; Halo HD mod settings (values are list indices, see mod menu
 g_ini_buf:     times 4096 db 0
 
 ; ---------------------------------------------------------------------------
-%ifdef HANGG
+%ifdef DEVFLAV
 ; Same source pointers as tl_src; also wired for plain playtest (no TELEM boot).
 dev_boot:
     mov dword [OCC_dev_wait_all], g_wait_all

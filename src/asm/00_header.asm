@@ -16,12 +16,12 @@
 %define ORDINAL_HalReturnToFirmware     0x31   ; 49 (v1 misnamed this MmQueryStatistics)
 %define ORDINAL_MmQueryStatistics       0xB5   ; 181
 
-; HANGG: the dev-flavours switch (the name is from the hang watchdog, removed in #733; it now only gates dev code)
+; DEVFLAV: the dev-flavours switch (playtest and dev): it gates the dev-cost accounting and the dev overlay lines
 %ifdef PLAYTEST
-%define HANGG 1
+%define DEVFLAV 1
 %endif
 %ifdef TELEM
-%define HANGG 1
+%define DEVFLAV 1
 %endif
 
 ; Memory Expansion
@@ -180,7 +180,7 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 ; These game-thread asm sites are nonrecursive. DPC sites use C stack scopes.
 %define DEV_SITES 0
 %macro DEV_BEGIN 1
-%ifdef HANGG
+%ifdef DEVFLAV
     %xdefine DEV_SITES DEV_SITES, %1
     pushfd
     pushad
@@ -193,7 +193,7 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 %endif
 %endmacro
 %macro DEV_END 1
-%ifdef HANGG
+%ifdef DEVFLAV
     pushfd
     pushad
     cld
@@ -217,7 +217,7 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 ; A real wait can be interrupted by a measured dev DPC. Its wall interval then
 ; includes that dev CPU, already booked by dev_end: remove it from the wait.
 %macro DEV_WAIT_BEGIN 1
-%ifdef HANGG
+%ifdef DEVFLAV
     %xdefine DEV_SITES DEV_SITES, %1
     push eax
     mov eax, [OCC_dev_total]
@@ -226,7 +226,7 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 %endif
 %endmacro
 %macro DEV_WAIT_END 1
-%ifdef HANGG
+%ifdef DEVFLAV
     push edx
     mov edx, [OCC_dev_total]
     sub edx, [%1]

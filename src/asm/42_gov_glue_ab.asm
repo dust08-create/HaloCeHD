@@ -8,7 +8,7 @@
 GOV_MAX     equ 4
 gov_tick:
     pushad
-%ifdef HANGG
+%ifdef DEVFLAV
     call    OCC_dev_frame
     mov     [gov_dev_fr], eax
 %endif
@@ -18,7 +18,7 @@ gov_tick:
     test    ecx, ecx
     jz      .x0
     sub     eax, ecx                          ; frame TSC
-%ifdef HANGG
+%ifdef DEVFLAV
     mov     edx, eax
     sub     edx, [gov_dev_fr]
     ja      .dv
@@ -71,7 +71,7 @@ gov_step:                                     ; EAX = frame time (TSC)
     mov     edx, [g_wait_all]
     mov     [gov_wl], edx
     sub     edx, eax                          ; waits (TSC)
-%ifdef HANGG
+%ifdef DEVFLAV
     xor     eax, eax
     xchg    eax, [gov_dev_fr]
     sub     edx, eax                          ; dev already removed from the frame interval
@@ -330,7 +330,7 @@ g_clr_last_n: dd 0
 g_clr_last_s: dd 0
 
 ; ---------------------------------------------------------------------------
-%ifdef HANGG
+%ifdef DEVFLAV
 ALIGN 4
 gov_dev_fr: dd 0
 %endif
