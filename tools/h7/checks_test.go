@@ -16,10 +16,11 @@ func TestEmailAllowlist(t *testing.T) {
 	if emailDigest("Agent@Halo720.local") != emailDigest("agent@halo720.local") {
 		t.Error("case is not an identity")
 	}
-	if got := len(parseAllow(emailAllow)); got != 5 {
-		t.Errorf("shipped allowlist has %d identities, want 5", got)
+	if got := len(parseAllow(emailAllow)); got != 6 {
+		t.Errorf("shipped allowlist has %d identities, want 6", got)
 	}
-	for _, e := range []string{"agent@halo720.local", "pm@halo720.local", "noreply@anthropic.com", "noreply@github.com"} {
+	for _, e := range []string{"agent@halo720.local", "pm@halo720.local", "noreply@anthropic.com", "noreply@github.com",
+		"244081431+dust08-create@users.noreply.github.com"} {
 		if !parseAllow(emailAllow)[emailDigest(e)] {
 			t.Errorf("%s missing from the shipped allowlist", e)
 		}
