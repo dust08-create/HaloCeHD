@@ -72,6 +72,17 @@ struct H720_DISK_STATS {
     // #790 (probe 14), added at the end again; cleared by the reset byte.
     ULONG FloorBusy;   // 0x2F0 floors refused because another thread still had one (its owner never reached Release: the lock is dead, a stuck floor shows here)
     ULONG CtlMismatch; // 0x2F4 controller byte writes whose read-back differed (the controller then went to 0xC0 and the drive back to UDMA 2)
+    // #805: where the system time of this start came from (core/clock.cpp InitializeSystemTime, core/system_time.h). All times are NT time, 100 ns since 1601, as low and high
+    // words; 0 = that source gave none. Written once at the start and not cleared by the reset byte.
+    UCHAR TimeSource;  // 0x2F8 1 = kept from the last start (quick restart), 2 = the host kernel's time from the hand-over record, 3 = the clock chip, 4 = the build's date, 5 = the floor (2020-01-01)
+    UCHAR TimeOk;      // 0x2F9 bit 0 kept, 1 record, 2 chip, 3 build: the candidate was a plausible date (year 2020 to 2099)
+    UCHAR TimeSrcPad[2]; // 0x2FA
+    ULONG TimeUsed[2]; // 0x2FC the time the system started from
+    ULONG TimeRecord[2]; // 0x304 the hand-over record's time as the loader sent it
+    ULONG TimeChip[2]; // 0x30C the clock chip's date and time as a time (0 when its fields were no date)
+    ULONG TimeKept[2]; // 0x314 the time kept over a quick restart, with the gap added
+    ULONG TimeBuild[2]; // 0x31C the build's date and time
+    UCHAR RtcRaw[16];  // 0x324 the clock chip's bytes 0x00 to 0x0D at the start, [14] = byte 0x7F (century), [15] = 0
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
@@ -80,7 +91,9 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, FloorOn) == 0x2A8 && __builtin
               __builtin_offsetof(H720_DISK_STATS, FloorHandOvers) == 0x2E4 && __builtin_offsetof(H720_DISK_STATS, CtlUdma) == 0x2EC);
 static_assert(__builtin_offsetof(H720_DISK_STATS, FloorBusy) == 0x2F0);
 static_assert(__builtin_offsetof(H720_DISK_STATS, CtlMismatch) == 0x2F4);
-static_assert(sizeof(H720_DISK_STATS) == 0x2F8);
+static_assert(__builtin_offsetof(H720_DISK_STATS, TimeUsed) == 0x2FC && __builtin_offsetof(H720_DISK_STATS, TimeBuild) == 0x31C &&
+              __builtin_offsetof(H720_DISK_STATS, RtcRaw) == 0x324);
+static_assert(sizeof(H720_DISK_STATS) == 0x334);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);

@@ -529,6 +529,7 @@ XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceCounter();
 XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceFrequency();
 namespace xk::core {
 void InitializeSystemTime();
+extern LONGLONG HandedSystemTime; // the host kernel's system time from a version 4 hand-over record (titles/kernel_from_disk.cpp); 0 = none
 void PerfCounterOverflow();
 void CalibrateStall(); // H720 probe 1b: measure the stall loop against the PM timer (clock.cpp)
 } // namespace xk::core

@@ -55,6 +55,7 @@ namespace xk::hardware::chipset {
 UCHAR ReadCmos(UCHAR reg);
 void WriteCmos(UCHAR reg, UCHAR v);
 void QueryRealTimeClock(TIME_FIELDS *t);
+void ReadRtcRaw(UCHAR Out[16]); // #805: the chip's bytes 0x00 to 0x0D into Out[0..13], 0x7F (century) into Out[14], Out[15] = 0; as they stand, nothing is written
 void SetRealTimeClock(const TIME_FIELDS *t);
 void WriteCmosSignature();
 bool CmosSignatureValid();

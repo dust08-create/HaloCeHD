@@ -93,9 +93,12 @@ void TakeBootRecords(ULONG Argument) {
     // Version 3 also names the game this kernel starts first and holds the host's partitions (hand_over_record.h); a record whose length, path or terminator
     // is wrong names none, and the console comes up as it does without one. A table that is wrong proves nothing.
     HandOverGame[0] = 0;
-    if (record->Version == HAND_OVER_VERSION && HandOverAddressOk(Argument, HAND_OVER_V3_BYTES)) {
+    if (HandOverRecordBytes(record->Version) && HandOverAddressOk(Argument, HandOverRecordBytes(record->Version))) {
         HandOverGamePath((const volatile ULONG *)Argument, HandOverGame);
         hardware::ide::HostProofTake((const volatile ULONG *)Argument);
+        unsigned long long hostTime; // version 4: the host kernel's system time, for InitializeSystemTime (core/clock.cpp); 0 = none
+        HandOverSystemTime((const volatile ULONG *)Argument, &hostTime);
+        core::HandedSystemTime = (LONGLONG)hostTime;
     }
     BootedFrom = BOOTED_FROM_DISK;
     KernelFromDiskFlags = record->Flags | KERNEL_FROM_DISK_HANDED_OVER;

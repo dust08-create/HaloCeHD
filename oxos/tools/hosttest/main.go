@@ -40,7 +40,7 @@ func main() {
 	os.WriteFile(def, []byte("LIBRARY kernel32.dll\nEXPORTS\nGetStdHandle\nWriteFile\nExitProcess\n"), 0o644)
 	lib := filepath.Join(*out, "kernel32.lib")
 	run(root, *llvm+"/llvm-dlltool.exe", "-m", "i386:x86-64", "-d", def, "-l", lib)
-	for _, name := range []string{"hddfs_split_sim", "disk_write_sim", "hand_over_record_sim", "disk_udma_sim", "hang_pack_sim", "disk_time_stats_sim", "priority_floor_sim"} {
+	for _, name := range []string{"hddfs_split_sim", "disk_write_sim", "hand_over_record_sim", "disk_udma_sim", "hang_pack_sim", "disk_time_stats_sim", "priority_floor_sim", "system_time_sim"} {
 		if *only != "" && *only != name {
 			continue
 		}

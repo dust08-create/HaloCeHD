@@ -4,6 +4,7 @@
 #include <arch/arch.h>
 #include <hardware/chipset/chipset.h>
 #include <hardware/ide/disk_stats.h>
+#include <core/system_time.h>
 
 // Exported variables: outside the namespace, with the names titles import.
 volatile ULONG KeTickCount;
@@ -35,11 +36,16 @@ static LONGLONG ReadSystemTime(const volatile KSYSTEM_TIME &t) {
     }
 }
 
+static void SaveKeptTime(ULONGLONG Time); // #805 (below)
+static volatile bool TimeStarted; // InitializeSystemTime has set the time: until then the tick must not overwrite what a quick restart kept
+
 // IRQ0 at CLOCK_LEVEL (see KiDispatchHardwareInterrupt).
 void ClockInterrupt(KIRQL interruptedIrql) {
     AdvanceSystemTime(KeInterruptTime, CLOCK_INCREMENT);
     AdvanceSystemTime(KeSystemTime, CLOCK_INCREMENT);
     KeTickCount = KeTickCount + 1;
+    if (!(KeTickCount & 63) && TimeStarted)
+        SaveKeptTime(((ULONGLONG)(ULONG)KeSystemTime.High1Time << 32) | KeSystemTime.LowPart); // #805: for a quick restart's next start
     CheckTimers();
     UpdateRunTime(interruptedIrql);
 }
@@ -156,12 +162,49 @@ static void SetSystemTime(LONGLONG t) {
     restore_flags(flags);
 }
 
+// #805: the probe kernel starts its time from, in order, the time the last start kept (a quick restart), the host kernel's time from the hand-over record, the
+// clock chip, and the build's date (core/system_time.h); never 0. The chip is only read. The clock tick saves the time in the persisted section every 64 ms.
+LONGLONG HandedSystemTime;
+static constexpr ULONG KEPT_TIME_MAGIC = 0x544B3548; // "H5KT"
+struct KEPT_TIME {
+    ULONG Magic;
+    ULONG Pm;       // the PM timer when Time was saved
+    ULONG TimeLow, TimeHigh;
+};
+XK_PERSIST static KEPT_TIME KiKeptTime;
+
+static void SaveKeptTime(ULONGLONG Time) {
+    KiKeptTime.Pm = inl(ACPI_PM_TIMER);
+    KiKeptTime.TimeLow = (ULONG)Time;
+    KiKeptTime.TimeHigh = (ULONG)(Time >> 32);
+    KiKeptTime.Magic = KEPT_TIME_MAGIC;
+}
+
 void InitializeSystemTime() {
     TIME_FIELDS f;
     hardware::chipset::QueryRealTimeClock(&f);
-    LARGE_INTEGER t;
-    if (RtlTimeFieldsToTime(&f, &t))
-        SetSystemTime(t.QuadPart);
+    auto &st = hardware::ide::H720Stats;
+    hardware::chipset::ReadRtcRaw(st.RtcRaw);
+    LONGLONG chip = SystemTimeFromDate(f.Year, f.Month, f.Day, f.Hour, f.Minute, f.Second);
+    LONGLONG kept = 0;
+    if (KiQuickRebootFlag && KiKeptTime.Magic == KEPT_TIME_MAGIC)
+        kept = KeptSystemTime((LONGLONG)((ULONGLONG)KiKeptTime.TimeHigh << 32 | KiKeptTime.TimeLow), KiKeptTime.Pm, inl(ACPI_PM_TIMER));
+    LONGLONG build = SystemTimeFromBuild(__DATE__, __TIME__);
+    SYSTEM_TIME_CHOICE c = ChooseSystemTime(kept, HandedSystemTime, chip, build);
+    SetSystemTime(c.Time);
+    SaveKeptTime((ULONGLONG)c.Time);
+    TimeStarted = true;
+    st.TimeSource = c.Source;
+    st.TimeOk = c.Flags;
+    auto put = [](ULONG *Out, LONGLONG V) {
+        Out[0] = (ULONG)V;
+        Out[1] = (ULONG)((ULONGLONG)V >> 32);
+    };
+    put(st.TimeUsed, c.Time);
+    put(st.TimeRecord, HandedSystemTime);
+    put(st.TimeChip, chip);
+    put(st.TimeKept, kept);
+    put(st.TimeBuild, build);
 }
 
 XBAPI NTSTATUS NTAPI NtSetSystemTime(PLARGE_INTEGER SystemTime, PLARGE_INTEGER PreviousTime) {

@@ -18,7 +18,7 @@ using namespace xk::titles;
 static int failures;
 #define CHECK(c, label) do { if (!(c)) { failures++; out("FAIL: " label "\n"); } } while (0)
 
-static unsigned long rec[HAND_OVER_V3_BYTES / 4];
+static unsigned long rec[HAND_OVER_V4_BYTES / 4];
 static char got[HAND_OVER_PATH_BYTES];
 // The entry n's words in the record.
 static unsigned long *ent(u32 n) { return rec + HAND_OVER_PART_TABLE / 4 + n * HAND_OVER_PART_WORDS; }
@@ -76,7 +76,7 @@ static void gamePath() {
     CHECK(HandOverAddressOk(0x04000000 - HAND_OVER_V3_BYTES, HAND_OVER_V3_BYTES), "record ends exactly at 64 MB");
     CHECK(!HandOverAddressOk(0x04000000 - HAND_OVER_V3_BYTES + 4, HAND_OVER_V3_BYTES), "record past 64 MB");
     CHECK(HandOverVersionKnown(1) && HandOverVersionKnown(3), "versions 1 and 3 are taken");
-    CHECK(!HandOverVersionKnown(2) && !HandOverVersionKnown(0) && !HandOverVersionKnown(4) && !HandOverVersionKnown(0xFFFFFFFF), "version 2 and the others are not");
+    CHECK(!HandOverVersionKnown(2) && !HandOverVersionKnown(0) && !HandOverVersionKnown(5) && !HandOverVersionKnown(0xFFFFFFFF), "version 2 and the others are not");
     CHECK(HAND_OVER_V3_BYTES == HAND_OVER_END_AT + 4 && HAND_OVER_END_AT == HAND_OVER_PART_TABLE + HAND_OVER_PART_COUNT * HAND_OVER_PART_WORDS * 4, "the table's layout adds up");
 }
 
@@ -152,7 +152,29 @@ static void compare() {
     }
 }
 
+// Version 4 (#805): version 3 plus the host kernel's system time; version 3 stays valid and carries none.
+static void version4() {
+    static const char good[] = "\\Device\\Harddisk0\\Partition2\\Games\\Halo\\default.xbe";
+    build(good);
+    unsigned long long t = 0;
+    CHECK(!HandOverSystemTime(rec, &t) && t == 0, "a version 3 record carries no time");
+    CHECK(take() == sizeof good - 1 && HandOverRecordBytes(3) == HAND_OVER_V3_BYTES, "version 3 still takes its game");
+    rec[2] = HAND_OVER_VERSION_4; rec[0x3C / 4] = HAND_OVER_V4_BYTES;
+    rec[HAND_OVER_TIME_AT / 4] = 0x89ABCDEF; rec[HAND_OVER_TIME_AT / 4 + 1] = 0x01DC0123; rec[HAND_OVER_TIME_END_AT / 4] = HAND_OVER_TIME_END_MAGIC;
+    CHECK(HandOverSystemTime(rec, &t) && t == 0x01DC012389ABCDEFull, "a version 4 record gives its time");
+    CHECK(take() == sizeof good - 1 && same(got, good), "version 4 gives its game too");
+    CHECK(parts(), "version 4 gives its table too");
+    rec[HAND_OVER_TIME_END_AT / 4] = 0;                          CHECK(!HandOverSystemTime(rec, &t) && t == 0, "no end mark: no time");
+    rec[HAND_OVER_TIME_END_AT / 4] = HAND_OVER_TIME_END_MAGIC;
+    rec[0x3C / 4] = HAND_OVER_V3_BYTES;                          CHECK(!HandOverSystemTime(rec, &t) && take() == 0 && !parts(), "version 4 with a version 3 length is refused");
+    rec[0x3C / 4] = HAND_OVER_V4_BYTES; rec[2] = HAND_OVER_VERSION; CHECK(take() == 0 && !parts(), "version 3 with a version 4 length is refused");
+    CHECK(HandOverRecordBytes(1) == 0 && HandOverRecordBytes(2) == 0 && HandOverRecordBytes(5) == 0, "no length for the other versions");
+    CHECK(HandOverVersionKnown(4) && !HandOverVersionKnown(5), "version 4 is taken, 5 is not");
+    CHECK(HAND_OVER_V4_BYTES == HAND_OVER_TIME_END_AT + 4 && HAND_OVER_TIME_AT == HAND_OVER_V3_BYTES, "the time's layout adds up");
+}
+
 static int run() {
+    version4();
     gamePath();
     table();
     compare();

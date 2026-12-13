@@ -225,6 +225,16 @@ void QueryRealTimeClock(TIME_FIELDS *t) {
     restore_flags(flags);
 }
 
+void ReadRtcRaw(UCHAR Out[16]) {
+    ULONG flags = save_flags_cli();
+    WaitRtcStable();
+    for (UCHAR reg = 0; reg <= 0x0D; reg++)
+        Out[reg] = ReadCmos(reg);
+    Out[14] = ReadCmos(0x7F);
+    Out[15] = 0;
+    restore_flags(flags);
+}
+
 void SetRealTimeClock(const TIME_FIELDS *t) {
 #if H720_PROBE1
     return; // the probe kernel never changes the console clock: NtSetSystemTime changes the kernel's time only
