@@ -36,7 +36,7 @@ Arguments:
   --resume   skip files that are already here and identical
 
 Example:
-  xbx --ticket 630 get crash.log crash.log
+  xbx --ticket 630 get halo_hd.ini halo_hd.ini
   xbx --ticket 630 get maps/ ./maps_copy
 
 Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused (bad name, no seat); 3 console down.`,
