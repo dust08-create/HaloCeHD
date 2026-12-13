@@ -4,7 +4,7 @@
 #ifndef PROBE1_STAGE_H
 #define PROBE1_STAGE_H
 
-#include "common.h"
+#include "../common/common.h"
 #include "parts.h"
 
 struct stage_args {

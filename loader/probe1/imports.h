@@ -4,7 +4,7 @@
  * so the EEPROM is not reachable through the kernel; the Go test reads the table back from the built file and fails on any other entry. */
 #ifndef PROBE1_IMPORTS_H
 #define PROBE1_IMPORTS_H
-#include "common_imports.h"
+#include "../common/common_imports.h"
 #define IMPORT_LIST(X) \
     COMMON_IMPORTS(X) \
     X(K_NTCREATE, 190) /* NtCreateFile */ \

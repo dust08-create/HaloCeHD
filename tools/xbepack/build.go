@@ -268,7 +268,7 @@ func CheckNoSIMDExcept(t Tools, elfPath, allowSym, allowOp string) error {
 // Probe1 is the program of #780: the loader that reads our kernel file and starts it. The generated expect.h (ExpectH) is found in incDir.
 func Probe1(srcDir, incDir string) Prog {
 	return Prog{Name: "probe1", Src: srcDir, Common: filepath.Join(srcDir, "..", "common"),
-		C: []string{"common/hw", "common/gfx", "common/check", "kfile", "parts", "game", "stage", "main"}, Inc: []string{incDir}}
+		C: []string{"common/hw", "common/gfx", "common/check", "common/live", "kfile", "parts", "game", "stage", "main"}, Inc: []string{incDir}}
 }
 
 // Probe1Dry is the same program built with PROBE_DRY=1 (#780 level 2): it asks the host kernel for its partitions, shows them and writes a small result block

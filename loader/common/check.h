@@ -7,7 +7,7 @@
 
 #include "common.h"
 
-struct range { u32 lo, hi; }; /* inclusive */
+struct lrange { u32 lo, hi; }; /* inclusive (not `range`: the game's cave has its own struct range) */
 
 /* SHA-256 of n bytes (n below 512 MB). */
 void sha256(const u8 *data, u32 n, u8 out[32]);
@@ -31,16 +31,16 @@ int keys_check(const u8 *f, u32 len, const struct kexpect *e);
  * in the list that was hit. */
 enum { LC_OK = 0, LC_WINDOW = 1, LC_FORBID = 2, LC_TARGET = 3, LC_LIVE = 4 };
 struct lay {
-    struct range stage, window;
-    const struct range *forbid; u32 nforbid;
-    const struct range *target; u32 ntarget;
-    const struct range *live;   u32 nlive;
+    struct lrange stage, window;
+    const struct lrange *forbid; u32 nforbid;
+    const struct lrange *target; u32 ntarget;
+    const struct lrange *live;   u32 nlive;
 };
 int layout_check(const struct lay *l, u32 *which);
 /* A range against a list: the index of the first range it overlaps, or -1. */
-int range_hit(u32 lo, u32 hi, const struct range *list, u32 n);
+int range_hit(u32 lo, u32 hi, const struct lrange *list, u32 n);
 
 /* The kernel's own list (layout.h FORBID_*), for the tests to read and for main.c. */
-extern const struct range kernel_forbid[4];
+extern const struct lrange kernel_forbid[4];
 
 #endif

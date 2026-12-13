@@ -5,7 +5,7 @@
  * only when its own layout equals the host's answer. Nothing is written, no handle is kept, a missing partition is a normal answer. */
 #ifndef PROBE1_PARTS_H
 #define PROBE1_PARTS_H
-#include "common.h"
+#include "../common/common.h"
 
 #define PARTS_COUNT 8 /* entries for partition numbers 0 to 7; entry 0 stays zero */
 

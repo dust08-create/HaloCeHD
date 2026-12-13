@@ -23,6 +23,8 @@
 #define ST_ZERO     0x1000  /* 4 KB of zeros */
 #define ST_RECORD   0x2000  /* the 660-byte hand-over record, version 3 (CONTRACT section 3; the kernel's titles/hand_over_record.h) */
 #define ST_KEYS     0x2400  /* the key block file as read, at most KEYS_MAX bytes */
+#define ST_LIVE     0x2800  /* scratch for the live-range list (#827: not bss; the cave has none to spare): LIVE_MAX x 8 bytes, up to ST_IMAGE; stage_build leaves it alone */
+#define LIVE_MAX    256     /* the game is about 750 pages: live.c merges physically adjacent pages, so the list stays short and a longer one is a refusal */
 #define ST_IMAGE    0x3000  /* the kernel file as read: the image, byte for byte */
 #define FILE_MAX    0x200000
 #define KEYS_MIN    0x28

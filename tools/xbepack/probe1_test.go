@@ -495,6 +495,7 @@ type fileCall struct {
 	attr                      uint32
 	readLen                   uint32
 	closed                    bool
+	readOff                   uint32 // the byte offset NtReadFile was given (0: none)
 }
 
 func (p p1) installKernel(t *testing.T, c *cpu, files map[string][]byte, calls *fileCall) {
@@ -505,8 +506,14 @@ func (p p1) installKernel(t *testing.T, c *cpu, files map[string][]byte, calls *
 	c.w32(slot(13), base+0x10)
 	c.w32(slot(14), base+0x20)
 	c.w32(slot(15), base+0x30)
+	c.stopAt = fileTrap(base, files, calls)
+}
+
+// fileTrap answers the three file calls of kfile.c at base+0x10 (NtCreateFile), +0x20 (NtReadFile) and +0x30 (NtClose) from the files given (names in lower case)
+// and records what was asked. Used by probe1's tests (through its thunk table) and the cave's (through its export table, #827).
+func fileTrap(base uint32, files map[string][]byte, calls *fileCall) func(c *cpu) bool {
 	var cur []byte
-	c.stopAt = func(c *cpu) bool {
+	return func(c *cpu) bool {
 		if c.eip < base || c.eip >= base+0x100 {
 			return false
 		}
@@ -532,11 +539,20 @@ func (p p1) installKernel(t *testing.T, c *cpu, files map[string][]byte, calls *
 			c.r[esp] += 4 + 4*9
 		case base + 0x20: // NtReadFile(h, ev, apc, ctx, iosb*, buf, len, off*)
 			calls.readLen = arg(6)
-			n := uint32(len(cur))
+			data := cur
+			if off := arg(7); off != 0 { // a LARGE_INTEGER byte offset (#827: the cave reads the kernel from inside the game's xbe)
+				calls.readOff = c.ld(off, 4)
+				if c.ld(off+4, 4) != 0 || int(calls.readOff) > len(cur) {
+					c.fail("NtReadFile offset %#x:%#x", c.ld(off+4, 4), calls.readOff)
+				} else {
+					data = cur[calls.readOff:]
+				}
+			}
+			n := uint32(len(data))
 			if arg(6) < n {
 				n = arg(6)
 			}
-			copy(c.mem[arg(5):], cur[:n])
+			copy(c.mem[arg(5):], data[:n])
 			c.st(arg(4)+4, 4, n)
 			c.r[eax] = 0
 			c.r[esp] += 4 + 4*8
@@ -614,6 +630,7 @@ type handoff struct {
 	c        *cpu
 	ph, fb   uint32
 	k        []byte
+	sha      [32]byte // the kernel file's SHA-256 the stage was built with
 	writes   []smbWrite
 	ports    map[uint16]int
 	snapshot []byte
@@ -637,9 +654,14 @@ var hSha = [32]byte{0xA0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
 
 // setupHandoff builds the stage with the real stage_build around a synthetic file, with junk in every place the trampoline writes.
 func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
+	return p.setupHandoffSha(t, bssLen, hSha)
+}
+
+// newHandoff is the machine with the synthetic kernel file and key block staged at hPh and junk in every place the trampoline writes; the snapshot is taken.
+func (p p1) newHandoff(t *testing.T, sha [32]byte) *handoff {
 	c := p.machine(t)
 	k := synthKernel(synthImage, 10)
-	h := &handoff{c: c, ph: hPh, fb: hFb, k: k, ports: map[uint16]int{}}
+	h := &handoff{c: c, ph: hPh, fb: hFb, k: k, sha: sha, ports: map[uint16]int{}}
 	copy(c.mem[hPh+0x3000:], k) // ST_IMAGE: the kernel file as read
 	copy(c.mem[hPh+0x2400:], testKeys) // ST_KEYS: the key block file as read
 	for _, r := range [][2]uint32{{0x2000, 0x1000}, {0xF000, 0x1000}, {0x10000, synthImage + 0x400}, {hFb, hFbDW * 4}} {
@@ -649,10 +671,16 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	}
 	c.cr[4] = 0x10
 	h.snapshot = append([]byte(nil), c.mem...)
+	return h
+}
+
+func (p p1) setupHandoffSha(t *testing.T, bssLen uint32, sha [32]byte) *handoff {
+	h := p.newHandoff(t, sha)
+	c := h.c
 	// the stage args struct at 0x00F00000: P, ph, entry, image_len, bss_len, fb_phys, fb_dwords, fill_jump, fill_bad, fill_pg, game, game_len
 	const sa = 0x00F00000
 	copy(c.mem[sa+0x40:], hGame)
-	copy(c.mem[sa+0x380:], hSha[:]) // the kernel file's SHA-256, a made-up value: the test checks that it arrives in the record
+	copy(c.mem[sa+0x380:], sha[:]) // the kernel file's SHA-256, a made-up value: the test checks that it arrives in the record
 	for n, e := range hostTable() { // the host's partitions, as parts.c leaves them (struct host_part, 40 bytes each)
 		for i, v := range e {
 			c.w32(sa+0x200+uint32(40*n+4*i), v)
@@ -668,6 +696,13 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	if rc != 0 {
 		t.Fatalf("stage_build returned %d", rc)
 	}
+	h.installIO()
+	return h
+}
+
+// installIO answers the ports the trampoline may use (the PM timer and the SMC's SMBus registers) and fails on any other.
+func (h *handoff) installIO() {
+	c := h.c
 	c.io = func(write bool, port uint16, size int, val uint32) uint32 {
 		h.ports[port]++
 		switch {
@@ -695,7 +730,6 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 		c.fail("port %#x (write %v, size %d) is not one the trampoline may use", port, write, size)
 		return 0
 	}
-	return h
 }
 
 // enter runs the trampoline from its staged copy, entered the way the loader enters it: a near call with the block's address on the stack.
@@ -710,7 +744,12 @@ func (h *handoff) enter(budget int) {
 
 func TestProbe1TrampolineHandsOver(t *testing.T) {
 	p := buildP1(t, synthKernel(synthImage, 10))
-	h := p.setupHandoff(t, 0x100)
+	checkHandsOver(t, p.setupHandoff(t, 0x100), 0x100)
+}
+
+// checkHandsOver runs the staged trampoline and checks the entry state of CONTRACT.md section 4, the record and everything the hand-over writes (bssLen: what the
+// stage was built to clear above the image). Shared by probe1's stage and the game's cave's (#827).
+func checkHandsOver(t *testing.T, h *handoff, bssLen uint32) {
 	c := h.c
 	h.enter(500_000_000)
 	if c.err != nil {
@@ -783,8 +822,8 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 		t.Errorf("record time %#x:%#x end %#x, want %#x:%#x end 0x444b584f", c.r32(rec+0x298), c.r32(rec+0x294), c.r32(rec+0x29C), hTimeHi, hTimeLo)
 	}
 	// version 5 (#817): the kernel file's SHA-256 handed in, then 'OXKI' (kernel: HandOverKernelSha)
-	if !bytes.Equal(c.mem[rec+0x2A0:rec+0x2C0], hSha[:]) || c.r32(rec+0x2C0) != 0x494B584F {
-		t.Errorf("record SHA % x end %#x, want % x end 0x494b584f", c.mem[rec+0x2A0:rec+0x2C0], c.r32(rec+0x2C0), hSha[:])
+	if !bytes.Equal(c.mem[rec+0x2A0:rec+0x2C0], h.sha[:]) || c.r32(rec+0x2C0) != 0x494B584F {
+		t.Errorf("record SHA % x end %#x, want % x end 0x494b584f", c.mem[rec+0x2A0:rec+0x2C0], c.r32(rec+0x2C0), h.sha[:])
 	}
 	for n, e := range hostTable() {
 		for i, v := range e {
@@ -801,13 +840,13 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 	if !bytes.Equal(c.mem[0x10000:0x10000+synthImage], h.k[:synthImage]) {
 		t.Error("the copy at 0x10000 differs from the file's image")
 	}
-	for _, b := range c.mem[0x10000+synthImage : 0x10000+synthImage+0x100] {
+	for _, b := range c.mem[0x10000+synthImage : 0x10000+synthImage+bssLen] {
 		if b != 0 {
 			t.Error("the bss was not cleared")
 			break
 		}
 	}
-	if c.mem[0x10000+synthImage+0x100] != hJunk {
+	if c.mem[0x10000+synthImage+bssLen] != hJunk {
 		t.Error("the bss clear went past its length")
 	}
 	for _, b := range c.mem[0x2000:0x3000] {
@@ -850,7 +889,7 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 		t.Error("the direction flag is set at the call")
 	}
 	// nothing else in memory changed: only the block, the kernel and its bss, page 2, the directory, the screen
-	allowed := [][2]uint32{{hPh, hPh + 0x3000 + 0x1000}, {0x2000, 0x3000}, {0xF000, 0x10000}, {0x10000, 0x10000 + synthImage + 0x100}, {hFb, hFb + 4*hFbDW},
+	allowed := [][2]uint32{{hPh, hPh + 0x3000 + 0x1000}, {0x2000, 0x3000}, {0xF000, 0x10000}, {0x10000, 0x10000 + synthImage + bssLen}, {hFb, hFb + 4*hFbDW},
 		{0x00F00000, 0x00F00400}, {stackTop - 0x100, stackTop}}
 	diffOutside(t, h.snapshot, c.mem, allowed)
 	// the ports: only the SMC's SMBus registers and the PM timer were used

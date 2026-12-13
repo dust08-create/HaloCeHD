@@ -11,6 +11,7 @@
  * The quiesce (loader/common/quiesce.h) and the trampoline (tramp.asm) are derived in part from OXOS (GPL-2.0, v0.6.9, https://github.com/kooscode/oxos).
  * Licence, derivation and changes: loader/NOTICE.md; the licence text: loader/LICENSE. */
 #include "check.h"
+#include "live.h"
 #include "stage.h"
 #include "kfile.h"
 #include "game.h"
@@ -41,13 +42,12 @@ _Static_assert(ST_IMAGE > ST_KEYS + KEYS_MAX && ST_KEYS >= ST_RECORD + REC_SIZE 
 _Static_assert(REC_PATH + REC_PATH_MAX + 1 <= REC_SIZE - 4 && REC_SIZE % 4 == 0, "the record's path leaves room for its NUL and the terminator");
 _Static_assert(REC_TERM_AT + 4 == REC_PARTS_AT && REC_PART_TABLE == REC_PARTS_AT + 8 && REC_PART_TABLE + REC_PARTS_COUNT * REC_PART_BYTES == REC_END_AT &&
                REC_END_AT + 4 == REC_TIME_AT && REC_TIME_AT + 8 == REC_TIME_END_AT && REC_TIME_END_AT + 4 == REC_SHA_AT && REC_SHA_AT + 32 == REC_SHA_END_AT && REC_SHA_END_AT + 4 == REC_SIZE &&REC_PART_BYTES == sizeof(struct host_part) && REC_PARTS_COUNT == PARTS_COUNT, "the record's partition table adds up");
+_Static_assert(ST_LIVE >= ST_KEYS + KEYS_MAX && ST_LIVE + LIVE_MAX * sizeof(struct lrange) <= ST_IMAGE, "the live-range list fits between the key block and the file");
 _Static_assert(TR_CODE > PB_GDTR + 6 && TR_CODE + TR_CODE_MAX <= PB_STACK_LOW && PB_STACK_LOW < PB_STACK_TOP && PB_STACK_TOP <= ST_ZERO, "code and stack do not overlap");
 _Static_assert(PB_LED_PG < PB_GDT && PB_COPY + 4 * 12 == PB_BSS_DST, "parameters fit before the GDT");
 
 static const struct kexpect expect = {EXPECT_SIZE, {EXPECT_SHA256}};
 static const struct kexpect expect_keys = {EXPECT_KEYS_SIZE, {EXPECT_KEYS_SHA256}};
-
-#define LIVE_MAX 160
 
 static struct {
     u32 cr3, cr4, selfmap, pse, ram_pages;
@@ -62,10 +62,7 @@ static struct {
     const char *stage_why;
     u32 read_status, got, keys_got;
     struct kinfo ki;
-    struct range live[LIVE_MAX];
-    u32 nlive;
-    struct range target[4];
-    u32 ntarget;
+    struct live live; /* its entries are kept in the staging block at ST_LIVE (#827), not here */
     struct host_part parts[PARTS_COUNT]; /* what the host kernel answered for its partitions, before the jump (parts.c) */
 } S;
 
@@ -173,63 +170,19 @@ static void find_stage(void) {
     S.stage_bytes = ST_IMAGE + round_up(expect.size, 0x1000) + STAGE_SLACK;
     if (!S.selfmap) { S.stage_why = "NO SELF MAP"; return; }
     if (!S.pse) { S.stage_why = "CR4 PSE OFF"; return; }
-    for (u32 r = STAGE_REGION_FIRST; r <= STAGE_REGION_LAST; r++) {
-        if (pde_ptr()[r] != 0)
-            continue;
-        u32 lo = r << 22;
-        u32 va = k_alloc(S.stage_bytes, lo, lo + 0x3FFFFF, 0x1000, 0x4);
-        if (!va)
-            continue;
-        u32 ph = k_phys(va);
-        u32 cr3pg = S.cr3 & ~0xFFFu;
-        if (ph < lo || ph + S.stage_bytes - 1 > lo + 0x3FFFFF || (ph & 0xFFF) || (cr3pg >= ph && cr3pg < ph + S.stage_bytes)) {
-            S.stage_why = "BAD BLOCK";
-            return;
-        }
-        S.stage_va = va;
-        S.stage_phys = ph;
-        S.stage_region = r;
-        S.stage_why = 0;
-        return;
-    }
-    S.stage_why = "NO FREE REGION";
+    S.stage_va = stage_alloc(S.stage_bytes, S.cr3, pde_ptr(), &S.stage_phys, &S.stage_region, &S.stage_why); /* loader/common/live.c, shared with the game's cave (#827) */
 }
 
-static void live_add(u32 lo, u32 hi) {
-    if (S.nlive < LIVE_MAX) {
-        S.live[S.nlive].lo = lo;
-        S.live[S.nlive].hi = hi;
-    }
-    S.nlive++; /* counts past the end: the check refuses */
-}
-/* A virtual range's pages, as physical ranges, those that are mapped. */
-static void live_virtual(u32 va, u32 bytes) {
-    for (u32 p = va & ~0xFFFu; p < va + bytes; p += 0x1000) {
-        if (!k_valid(p))
-            continue;
-        u32 ph = k_phys(p) & ~0xFFFu;
-        live_add(ph, ph + 0xFFF);
-    }
-}
-
-/* Everything live that the staging block must not touch: the page directory in CR3 and every page table it points to, the GDT, the IDT, the screen buffer, the
- * loader's own image and the pages around the current stack. Read from the running machine, not from a table. */
+/* Everything live that the staging block must not touch (live.c): the page directory in CR3 and every page table it points to, the GDT, the IDT, the screen
+ * buffer, the loader's own image and the pages around the current stack. Read from the running machine, not from a table. The list is kept in the staging block. */
 static void gather_live(void) {
     extern char __loader_end[];
-    S.nlive = 0;
-    live_add(S.cr3 & ~0xFFFu, (S.cr3 & ~0xFFFu) + 0xFFF);
-    for (u32 i = 0; i < 1024 && S.selfmap; i++) {
-        u32 e = pde_ptr()[i];
-        if ((e & 1) && !(e & 0x80))
-            live_add(e & ~0xFFFu, (e & ~0xFFFu) + 0xFFF);
-    }
-    live_virtual(S.gdt_base, (u32)S.gdt_lim + 1);
-    live_virtual(S.idt_base, (u32)S.idt_lim + 1);
-    live_add(gfx_fb_phys(), gfx_fb_phys() + gfx_fb_dwords() * 4 - 1);
-    live_virtual(0x10000, (u32)__loader_end - 0x10000);
     u32 sp;
     __asm__ volatile("movl %%esp,%0" : "=r"(sp));
-    live_virtual(sp - 0x10000, 0x12000);
+    struct live_in in = {S.cr3, S.selfmap, pde_ptr(), S.gdt_base, S.gdt_lim, S.idt_base, S.idt_lim, gfx_fb_phys(), gfx_fb_dwords() * 4, 0x10000, (u32)__loader_end - 0x10000, sp};
+    S.live.r = (struct lrange *)(S.stage_va + ST_LIVE);
+    S.live.max = LIVE_MAX;
+    live_gather(&S.live, &in);
 }
 
 static void __attribute__((noreturn)) jump(void) {
@@ -382,22 +335,16 @@ void __attribute__((noreturn)) probe_main(void) {
     }
 
     /* the layout: where the trampoline writes, what the kernel keeps, what is live */
-    S.ntarget = 3;
-    S.target[0].lo = K_PHYS;       S.target[0].hi = K_PHYS + S.ki.image_len - 1;
-    S.target[1].lo = PAGE2_PHYS;   S.target[1].hi = PAGE2_PHYS + PAGE2_LEN - 1;
-    S.target[2].lo = PD_PHYS;      S.target[2].hi = PD_PHYS + PD_LEN - 1;
     gather_live();
-    if (S.nlive > LIVE_MAX) refuse("TOO MANY LIVE RANGES TO CHECK");
-    struct lay l = {{S.stage_phys, S.stage_phys + S.stage_bytes - 1}, {STAGE_WIN_LO, STAGE_WIN_HI}, kernel_forbid, 4, S.target, S.ntarget, S.live, S.nlive};
     u32 which;
-    int lc = layout_check(&l, &which);
-    if (lc == LC_WINDOW) refuse("STAGING BLOCK OUTSIDE ITS WINDOW");
-    if (lc == LC_FORBID) refuse_n("STAGING BLOCK IN A RANGE THE KERNEL KEEPS #", which, "");
-    if (lc == LC_TARGET) refuse_n("STAGING BLOCK ON A COPY TARGET #", which, "");
-    if (lc == LC_LIVE) refuse_n("STAGING BLOCK ON A LIVE RANGE #", which, "");
-    u32 fb_lo = gfx_fb_phys(), fb_hi = fb_lo + gfx_fb_dwords() * 4 - 1;
-    if (range_hit(fb_lo, fb_hi, S.target, S.ntarget) >= 0) refuse("SCREEN BUFFER ON A COPY TARGET");
-    if (range_hit(S.stage_phys, S.stage_phys + S.stage_bytes - 1, &(struct range){fb_lo, fb_hi}, 1) >= 0) refuse("STAGING BLOCK ON THE SCREEN BUFFER");
+    int lc = stage_layout(S.stage_phys, S.stage_bytes, S.ki.image_len, gfx_fb_phys(), gfx_fb_dwords() * 4, &S.live, &which); /* live.c: one copy with the game's cave */
+    if (lc == LAY_FULL) refuse("TOO MANY LIVE RANGES TO CHECK");
+    if (lc == LAY_WINDOW) refuse("STAGING BLOCK OUTSIDE ITS WINDOW");
+    if (lc == LAY_FORBID) refuse_n("STAGING BLOCK IN A RANGE THE KERNEL KEEPS #", which, "");
+    if (lc == LAY_TARGET) refuse_n("STAGING BLOCK ON A COPY TARGET #", which, "");
+    if (lc == LAY_LIVE) refuse_n("STAGING BLOCK ON A LIVE RANGE #", which, "");
+    if (lc == LAY_FB_TARGET) refuse("SCREEN BUFFER ON A COPY TARGET");
+    if (lc == LAY_FB_STAGE) refuse("STAGING BLOCK ON THE SCREEN BUFFER");
 
     jump();
 }

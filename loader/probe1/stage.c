@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only
  * probe1: the stage block builder (#780); see stage.h. The record is the version 1 hand-over record of agent/oxos/probe1/CONTRACT.md section 3. */
 #include "stage.h"
-#include "check.h"
+#include "../common/check.h"
 
 #define LED_JUMP_SIGN 0xF5 /* quarters: orange, red, orange, red: the loader's last sign, before the kernel's own fast green blink (0x0A) */
 #define LED_BAD_SUM   0xF0 /* RRRR: the copy did not check out */

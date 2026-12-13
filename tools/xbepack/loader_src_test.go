@@ -24,7 +24,7 @@ type prog struct {
 
 var (
 	probe0Prog = prog{"probe0", srcDir, []string{"main.c", "tramp.asm", "common/hw.c", "common/gfx.c", "common/quiesce.h", "common/quiesce_stages.inc", "common/text.h"}}
-	probe1Prog = prog{"probe1", src1Dir, []string{"main.c", "stage.c", "tramp.asm", "common/hw.c", "common/gfx.c", "common/check.c", "common/quiesce.h",
+	probe1Prog = prog{"probe1", src1Dir, []string{"main.c", "stage.c", "tramp.asm", "common/hw.c", "common/gfx.c", "common/check.c", "common/live.c", "common/quiesce.h",
 		"common/quiesce_stages.inc", "common/text.h"}}
 )
 

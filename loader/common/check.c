@@ -2,9 +2,9 @@
  * The loader's pure checks (#780); see check.h. SHA-256 is written from FIPS 180-4. No hardware, no kernel call, no 64-bit arithmetic. */
 #include "check.h"
 
-static u32 rol(u32 v, u32 n) { return (v << n) | (v >> (32 - n)); }
-static u32 ror(u32 v, u32 n) { return (v >> n) | (v << (32 - n)); }
-static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+static u32 rotl32(u32 v, u32 n) { return (v << n) | (v >> (32 - n)); }
+static u32 rotr32(u32 v, u32 n) { return (v >> n) | (v << (32 - n)); }
+static u32 ld32le(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 
 static const u32 K256[64] = {
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
@@ -19,14 +19,14 @@ static void sha_block(u32 h[8], const u8 *p) {
     for (u32 i = 0; i < 16; i++)
         w[i] = (u32)p[4 * i] << 24 | (u32)p[4 * i + 1] << 16 | (u32)p[4 * i + 2] << 8 | p[4 * i + 3];
     for (u32 i = 16; i < 64; i++) {
-        u32 s0 = ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ (w[i - 15] >> 3);
-        u32 s1 = ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        u32 s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        u32 s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
         w[i] = w[i - 16] + s0 + w[i - 7] + s1;
     }
     u32 a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
     for (u32 i = 0; i < 64; i++) {
-        u32 t1 = hh + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + K256[i] + w[i];
-        u32 t2 = (ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+        u32 t1 = hh + (rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)) + ((e & f) ^ (~e & g)) + K256[i] + w[i];
+        u32 t2 = (rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
         hh = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
     }
     h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
@@ -60,7 +60,7 @@ void sha256(const u8 *data, u32 n, u8 out[32]) {
 u32 sumdw(const u8 *data, u32 n) {
     u32 s = 0;
     for (u32 i = 0; i + 4 <= n; i += 4)
-        s = rol(s, 1) + rd32(data + i);
+        s = rotl32(s, 1) + ld32le(data + i);
     return s;
 }
 
@@ -82,10 +82,10 @@ int kfile_check(const u8 *f, u32 len, const struct kexpect *e, struct kinfo *k) 
     int rc = same_as_build(f, len, e);
     if (rc)
         return rc;
-    u32 nt = rd32(f + 0x3C);
-    if (nt < 0x40 || nt > len - 0x60 || rd32(f + nt) != K_NT_MAGIC || rd32(f + nt + 0x34) != K_BASE)
+    u32 nt = ld32le(f + 0x3C);
+    if (nt < 0x40 || nt > len - 0x60 || ld32le(f + nt) != K_NT_MAGIC || ld32le(f + nt + 0x34) != K_BASE)
         return KF_HEADER;
-    u32 soi = rd32(f + nt + 0x50), entry = rd32(f + nt + 0x28); /* OptionalHeader: AddressOfEntryPoint +0x28, ImageBase +0x34, SizeOfImage +0x50 */
+    u32 soi = ld32le(f + nt + 0x50), entry = ld32le(f + nt + 0x28); /* OptionalHeader: AddressOfEntryPoint +0x28, ImageBase +0x34, SizeOfImage +0x50 */
     if (soi != len || (soi & 3) || entry == 0 || entry >= soi)
         return KF_HEADER;
     k->image_len = soi;
@@ -99,20 +99,20 @@ int keys_check(const u8 *f, u32 len, const struct kexpect *e) {
     int rc = same_as_build(f, len, e);
     if (rc)
         return rc;
-    u32 n = rd32(f + 36);
-    if (rd32(f + 32) != 0x4B42584F /* 'OXBK' */ || n > KEYS_MAX / 40 || 40 + 40 * n != len)
+    u32 n = ld32le(f + 36);
+    if (ld32le(f + 32) != 0x4B42584F /* 'OXBK' */ || n > KEYS_MAX / 40 || 40 + 40 * n != len)
         return KF_NOKEYS;
     return KF_OK;
 }
 
-int range_hit(u32 lo, u32 hi, const struct range *list, u32 n) {
+int range_hit(u32 lo, u32 hi, const struct lrange *list, u32 n) {
     for (u32 i = 0; i < n; i++)
         if (lo <= list[i].hi && list[i].lo <= hi)
             return (int)i;
     return -1;
 }
 
-const struct range kernel_forbid[4] = {
+const struct lrange kernel_forbid[4] = {
     {FORBID_A_LO, FORBID_A_HI}, {FORBID_B_LO, FORBID_B_HI}, {FORBID_C_LO, FORBID_C_HI}, {FORBID_D_LO, FORBID_D_HI}};
 
 int layout_check(const struct lay *l, u32 *which) {

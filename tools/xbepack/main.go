@@ -2,7 +2,8 @@
 //
 //	xbepack probe0 [-src loader/probe0] [-out DIR]   build probe0.xbe (report) and probe0_jump.xbe (report, countdown, dry jump)
 //	xbepack probe1 -kernel FILE -keys FILE [-src loader/probe1] [-out DIR]   build probe1.xbe for those two files (their sizes and SHA-256 are compiled in; their bytes are not)
-//	xbepack info FILE                                 print the header fields a loader reads
+//	xbepack tramp-blob [-src loader/probe1]           write loader/probe1/tramp_blob.h, the trampoline's bytes for the game's cave (#827)
+//	xbepack info FILE                               print the header fields a loader reads
 package main
 
 import (
@@ -36,6 +37,14 @@ func main() {
 		keys := fs.String("keys", "", "the key block file the kernel's entry takes (read here for its size and SHA-256 only, never shown)")
 		fs.Parse(os.Args[2:])
 		if err := buildProbe1(*src, *out, *kernel, *keys); err != nil {
+			fmt.Fprintln(os.Stderr, "xbepack:", err)
+			os.Exit(1)
+		}
+	case "tramp-blob":
+		fs := flag.NewFlagSet("tramp-blob", flag.ExitOnError)
+		src := fs.String("src", filepath.Join("loader", "probe1"), "probe1 sources")
+		fs.Parse(os.Args[2:])
+		if err := writeTrampBlob(*src); err != nil {
 			fmt.Fprintln(os.Stderr, "xbepack:", err)
 			os.Exit(1)
 		}
