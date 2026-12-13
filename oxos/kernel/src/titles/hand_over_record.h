@@ -30,6 +30,12 @@ constexpr unsigned long HAND_OVER_VERSION_4 = 4;
 constexpr unsigned long HAND_OVER_V4_BYTES = 0x2A0;
 constexpr unsigned long HAND_OVER_TIME_AT = 0x294, HAND_OVER_TIME_END_AT = 0x29C;
 constexpr unsigned long HAND_OVER_TIME_END_MAGIC = 0x444B584F;       // 'OXKD'
+// Version 5 (#817, #806 S2) is version 4 plus the SHA-256 of the kernel image the loader copied (the bytes of the running kernel), 0x2A0 to 0x2BF, and the end
+// mark 0x2C0 'OXKI'. Length 0x2C4. Everything below 0x2A0 is as in version 4 (the time and its 'OXKD' mark too); version 4 is still taken (no id).
+constexpr unsigned long HAND_OVER_VERSION_5 = 5;
+constexpr unsigned long HAND_OVER_V5_BYTES = 0x2C4;
+constexpr unsigned long HAND_OVER_SHA_AT = 0x2A0, HAND_OVER_SHA_BYTES = 32, HAND_OVER_SHA_END_AT = 0x2C0;
+constexpr unsigned long HAND_OVER_SHA_END_MAGIC = 0x494B584F;        // 'OXKI'
 constexpr unsigned long HAND_OVER_TERMINATOR = 0x544B584F;           // 'OXKT'
 constexpr unsigned long HAND_OVER_PATH_BYTES = 256;
 constexpr unsigned long HAND_OVER_TERMINATOR_AT = 0x144;
@@ -46,23 +52,57 @@ static inline bool HandOverAddressOk(unsigned long Address, unsigned long Bytes)
 
 // Whether a record of this version is taken: 1 (the flashed kernel's), 3 and 4; 2 is not.
 static inline bool HandOverVersionKnown(unsigned long Version) {
-    return Version == 1 || Version == HAND_OVER_VERSION || Version == HAND_OVER_VERSION_4;
+    return Version == 1 || Version == HAND_OVER_VERSION || Version == HAND_OVER_VERSION_4 || Version == HAND_OVER_VERSION_5;
 }
 
 // The length a record of this version has when it carries the game and the table (0 for the versions that do not).
 static inline unsigned long HandOverRecordBytes(unsigned long Version) {
-    return Version == HAND_OVER_VERSION ? HAND_OVER_V3_BYTES : Version == HAND_OVER_VERSION_4 ? HAND_OVER_V4_BYTES : 0;
+    return Version == HAND_OVER_VERSION ? HAND_OVER_V3_BYTES : Version == HAND_OVER_VERSION_4 ? HAND_OVER_V4_BYTES : Version == HAND_OVER_VERSION_5 ? HAND_OVER_V5_BYTES : 0;
 }
 
 // The host kernel's system time of a version 4 record (Words: the record as 32-bit words, whose Magic, Self and Version the caller has checked). False when
 // the version is not 4, or the length or the end mark is wrong; *Time is then 0. A time that is no plausible date is the kernel's to judge (core/system_time.h).
 static inline bool HandOverSystemTime(const volatile unsigned long *Words, unsigned long long *Time) {
     *Time = 0;
-    if (Words[2] != HAND_OVER_VERSION_4 || Words[0x3C / 4] != HAND_OVER_V4_BYTES || Words[HAND_OVER_TIME_END_AT / 4] != HAND_OVER_TIME_END_MAGIC)
+    if ((Words[2] != HAND_OVER_VERSION_4 && Words[2] != HAND_OVER_VERSION_5) || Words[0x3C / 4] != HandOverRecordBytes(Words[2]) ||
+        Words[HAND_OVER_TIME_END_AT / 4] != HAND_OVER_TIME_END_MAGIC)
         return false;
     *Time = (unsigned long long)Words[HAND_OVER_TIME_AT / 4 + 1] << 32 | Words[HAND_OVER_TIME_AT / 4];
     return true;
 }
+
+// The kernel id of a version 5 record (Words: as above): copies the 32 bytes of the SHA-256 to Out and returns true. False, with Out zeroed, when the version
+// is not 5, the length or an end mark is wrong, or the SHA is all zero (a loader that had none to give).
+static inline bool HandOverKernelSha(const volatile unsigned long *Words, unsigned char *Out) {
+    for (unsigned long i = 0; i < HAND_OVER_SHA_BYTES; i++)
+        Out[i] = 0;
+    if (Words[2] != HAND_OVER_VERSION_5 || Words[0x3C / 4] != HAND_OVER_V5_BYTES || Words[HAND_OVER_TIME_END_AT / 4] != HAND_OVER_TIME_END_MAGIC ||
+        Words[HAND_OVER_SHA_END_AT / 4] != HAND_OVER_SHA_END_MAGIC)
+        return false;
+    unsigned long any = 0;
+    auto sha = (const volatile unsigned char *)Words + HAND_OVER_SHA_AT;
+    for (unsigned long i = 0; i < HAND_OVER_SHA_BYTES; i++) {
+        Out[i] = sha[i];
+        any |= sha[i];
+    }
+    if (!any)
+        return false;
+    return true;
+}
+
+// Export 447 (oxos_kernel_id, data, #817): what the mod and a loader read to learn whether this kernel is the build they carry. Magic and Size are always
+// set (a cold start writes them), so a reader that finds the export checks both; Flags bit 0 says Sha is the SHA-256 the loader named in its version 5 record
+// (the bytes it copied), and it stays 0 on a flashed kernel, a record of an older version, or a record with no SHA. XK_PERSIST: kept across quick reboots.
+constexpr unsigned long KERNEL_ID_MAGIC = 0x494B584F;  // 'OXKI'
+constexpr unsigned long KERNEL_ID_VERSION = 1;
+constexpr unsigned long KERNEL_ID_HAS_SHA = 1;
+struct KERNEL_ID {
+    unsigned long Magic;    // KERNEL_ID_MAGIC
+    unsigned long Size;     // sizeof(KERNEL_ID): 48
+    unsigned long Version;  // KERNEL_ID_VERSION
+    unsigned long Flags;    // KERNEL_ID_HAS_SHA
+    unsigned char Sha[32];  // the SHA-256 of the kernel image the loader copied; zero when Flags is 0
+};
 
 // The game path of a version 3 record (Words: the record as 32-bit words, whose Magic, Self and Version the caller has checked). Copies it to Out
 // (HAND_OVER_PATH_BYTES bytes) and returns its length; 0, with Out[0] = 0, when the record's length, path length, text or terminator is wrong.

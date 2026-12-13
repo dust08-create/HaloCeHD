@@ -18,7 +18,7 @@ using namespace xk::titles;
 static int failures;
 #define CHECK(c, label) do { if (!(c)) { failures++; out("FAIL: " label "\n"); } } while (0)
 
-static unsigned long rec[HAND_OVER_V4_BYTES / 4];
+static unsigned long rec[HAND_OVER_V5_BYTES / 4];
 static char got[HAND_OVER_PATH_BYTES];
 // The entry n's words in the record.
 static unsigned long *ent(u32 n) { return rec + HAND_OVER_PART_TABLE / 4 + n * HAND_OVER_PART_WORDS; }
@@ -76,7 +76,7 @@ static void gamePath() {
     CHECK(HandOverAddressOk(0x04000000 - HAND_OVER_V3_BYTES, HAND_OVER_V3_BYTES), "record ends exactly at 64 MB");
     CHECK(!HandOverAddressOk(0x04000000 - HAND_OVER_V3_BYTES + 4, HAND_OVER_V3_BYTES), "record past 64 MB");
     CHECK(HandOverVersionKnown(1) && HandOverVersionKnown(3), "versions 1 and 3 are taken");
-    CHECK(!HandOverVersionKnown(2) && !HandOverVersionKnown(0) && !HandOverVersionKnown(5) && !HandOverVersionKnown(0xFFFFFFFF), "version 2 and the others are not");
+    CHECK(!HandOverVersionKnown(2) && !HandOverVersionKnown(0) && !HandOverVersionKnown(6) && !HandOverVersionKnown(0xFFFFFFFF), "version 2 and the others are not");
     CHECK(HAND_OVER_V3_BYTES == HAND_OVER_END_AT + 4 && HAND_OVER_END_AT == HAND_OVER_PART_TABLE + HAND_OVER_PART_COUNT * HAND_OVER_PART_WORDS * 4, "the table's layout adds up");
 }
 
@@ -168,12 +168,41 @@ static void version4() {
     rec[HAND_OVER_TIME_END_AT / 4] = HAND_OVER_TIME_END_MAGIC;
     rec[0x3C / 4] = HAND_OVER_V3_BYTES;                          CHECK(!HandOverSystemTime(rec, &t) && take() == 0 && !parts(), "version 4 with a version 3 length is refused");
     rec[0x3C / 4] = HAND_OVER_V4_BYTES; rec[2] = HAND_OVER_VERSION; CHECK(take() == 0 && !parts(), "version 3 with a version 4 length is refused");
-    CHECK(HandOverRecordBytes(1) == 0 && HandOverRecordBytes(2) == 0 && HandOverRecordBytes(5) == 0, "no length for the other versions");
-    CHECK(HandOverVersionKnown(4) && !HandOverVersionKnown(5), "version 4 is taken, 5 is not");
+    CHECK(HandOverRecordBytes(1) == 0 && HandOverRecordBytes(2) == 0 && HandOverRecordBytes(6) == 0, "no length for the other versions");
+    CHECK(HandOverVersionKnown(4) && HandOverVersionKnown(5) && !HandOverVersionKnown(6), "versions 4 and 5 are taken, 6 is not");
     CHECK(HAND_OVER_V4_BYTES == HAND_OVER_TIME_END_AT + 4 && HAND_OVER_TIME_AT == HAND_OVER_V3_BYTES, "the time's layout adds up");
 }
 
+// Version 5 (#817): version 4 plus the kernel's SHA-256 and the end mark 'OXKI'; version 4 gives no id.
+static void version5() {
+    static const char good[] = "\\Device\\Harddisk0\\Partition2\\Games\\Halo\\default.xbe";
+    unsigned char sha[HAND_OVER_SHA_BYTES];
+    build(good);
+    rec[2] = HAND_OVER_VERSION_4; rec[0x3C / 4] = HAND_OVER_V4_BYTES;
+    rec[HAND_OVER_TIME_AT / 4] = 0x89ABCDEF; rec[HAND_OVER_TIME_AT / 4 + 1] = 0x01DC0123; rec[HAND_OVER_TIME_END_AT / 4] = HAND_OVER_TIME_END_MAGIC;
+    CHECK(!HandOverKernelSha(rec, sha) && !sha[0] && !sha[31], "a version 4 record carries no id");
+    rec[2] = HAND_OVER_VERSION_5; rec[0x3C / 4] = HAND_OVER_V5_BYTES;
+    for (u32 i = 0; i < HAND_OVER_SHA_BYTES; i++) ((u8 *)rec)[HAND_OVER_SHA_AT + i] = (u8)(0xA0 + i);
+    rec[HAND_OVER_SHA_END_AT / 4] = HAND_OVER_SHA_END_MAGIC;
+    unsigned long long t = 0;
+    CHECK(HandOverKernelSha(rec, sha) && sha[0] == 0xA0 && sha[31] == 0xBF, "a version 5 record gives its id");
+    CHECK(HandOverSystemTime(rec, &t) && t == 0x01DC012389ABCDEFull, "version 5 gives its time too");
+    CHECK(take() == sizeof good - 1 && same(got, good) && parts(), "version 5 gives its game and table too");
+    rec[HAND_OVER_SHA_END_AT / 4] = 0;                           CHECK(!HandOverKernelSha(rec, sha) && !sha[0], "no end mark: no id");
+    rec[HAND_OVER_SHA_END_AT / 4] = HAND_OVER_SHA_END_MAGIC;
+    rec[HAND_OVER_TIME_END_AT / 4] = 0;                          CHECK(!HandOverKernelSha(rec, sha), "no time mark: no id");
+    rec[HAND_OVER_TIME_END_AT / 4] = HAND_OVER_TIME_END_MAGIC;
+    rec[0x3C / 4] = HAND_OVER_V4_BYTES;                          CHECK(!HandOverKernelSha(rec, sha) && take() == 0, "version 5 with a version 4 length is refused");
+    rec[0x3C / 4] = HAND_OVER_V5_BYTES;
+    for (u32 i = 0; i < HAND_OVER_SHA_BYTES; i++) ((u8 *)rec)[HAND_OVER_SHA_AT + i] = 0;
+    CHECK(!HandOverKernelSha(rec, sha), "an all-zero SHA is no id");
+    CHECK(HAND_OVER_V5_BYTES == HAND_OVER_SHA_END_AT + 4 && HAND_OVER_SHA_AT == HAND_OVER_V4_BYTES && HAND_OVER_SHA_END_AT == HAND_OVER_SHA_AT + HAND_OVER_SHA_BYTES,
+          "the id's layout adds up");
+    CHECK(sizeof(KERNEL_ID) == 48, "the export's block is 48 bytes");
+}
+
 static int run() {
+    version5();
     version4();
     gamePath();
     table();

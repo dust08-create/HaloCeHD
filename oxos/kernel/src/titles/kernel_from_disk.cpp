@@ -31,6 +31,8 @@ namespace xk::titles {
 XK_PERSIST volatile ULONG KernelFromDiskFlags;
 // Where this kernel came from at its cold boot: BOOTED_FROM_*.
 ULONG BootedFrom;
+// Export 447 (oxos_kernel_id, #817): the SHA-256 the loader's version 5 record named, written at every cold boot (TakeBootRecords), kept across quick reboots.
+XK_PERSIST KERNEL_ID H720KernelId;
 // The game a version 2 hand-over record names (hand_over_record.h): taken at the cold boot's entry, used once by LaunchAtColdBoot, which clears it. Not
 // XK_PERSIST: nothing of it is kept for a quick reboot, whose title is chosen as it always was. In boot-only data (no resident bytes: the probe kernel's
 // resident part is at its page limit); TakeHandOverGame hands it out.
@@ -84,6 +86,12 @@ void TakeBootRecords(ULONG Argument) {
     auto source = (volatile ULONG *)BOOT_SOURCE_RECORD;
     BootedFrom = source[0] == BOOT_SOURCE_MAGIC && source[1] == 2 ? BOOTED_FROM_NETBOOT : BOOTED_FROM_FLASH;
     source[0] = 0;
+    H720KernelId.Magic = KERNEL_ID_MAGIC;
+    H720KernelId.Size = sizeof(KERNEL_ID);
+    H720KernelId.Version = KERNEL_ID_VERSION;
+    H720KernelId.Flags = 0;
+    for (ULONG i = 0; i < sizeof(H720KernelId.Sha); i++)
+        H720KernelId.Sha[i] = 0;
     extensions::SetKernelVersionText(false);
     if (Argument < 0x00100000 || Argument > 0x04000000 - sizeof(KERNEL_FROM_DISK_RECORD) || (Argument & 3))
         return;
@@ -99,6 +107,8 @@ void TakeBootRecords(ULONG Argument) {
         unsigned long long hostTime; // version 4: the host kernel's system time, for InitializeSystemTime (core/clock.cpp); 0 = none
         HandOverSystemTime((const volatile ULONG *)Argument, &hostTime);
         core::HandedSystemTime = (LONGLONG)hostTime;
+        if (HandOverKernelSha((const volatile ULONG *)Argument, H720KernelId.Sha)) // version 5: the kernel's id (export 447)
+            H720KernelId.Flags = KERNEL_ID_HAS_SHA;
     }
     BootedFrom = BOOTED_FROM_DISK;
     KernelFromDiskFlags = record->Flags | KERNEL_FROM_DISK_HANDED_OVER;
