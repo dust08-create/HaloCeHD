@@ -381,8 +381,8 @@ NTSTATUS OpenFile(const char *, ACCESS_MASK, ULONG, ULONG, HANDLE *) { return ST
 }
 namespace xk::hardware::ide { H720_DISK_STATS H720Stats; H720_GAME_STATUS H720Game; } // FloorOn stays 0 here: the lock's priority floor has its own test (priority_floor_sim)
 namespace xk::core {
-void FloorEnter(PKTHREAD, SCHAR) {}
-void FloorEnsure(PKTHREAD, SCHAR) {}
+bool FloorEnter(PKTHREAD, SCHAR) { return false; }
+bool FloorEnsure(PKTHREAD, SCHAR) { return false; }
 void FloorLeave(PKTHREAD) {}
 }
 namespace xk::filesystems {

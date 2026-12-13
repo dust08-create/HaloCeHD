@@ -13,6 +13,10 @@ static KEVENT HDDFSLock;
 // The title's threads run at 8 and 9 and the kernel's own at 8 and below (the hang dump thread at 1); real-time threads (16 and up) are not touched, and a thread
 // above the floor keeps its priority. 12 leaves 13 to 15 free for a title's own threads that must beat the file system.
 constexpr SCHAR HDDFS_FLOOR_PRIORITY = 12;
+#if H720_PROBE1
+// #790 stamps (PM timer ticks): when the lock was handed to a waiter (0 = none pending), and when its owner took it. One lock, so plain statics do.
+static ULONG HDDFSGrantTick, HDDFSHoldTick;
+#endif
 // Blocks mapped under the lock; unmapped when it is released (the oldest earlier if many are mapped).
 constexpr ULONG HDDFS_MAX_HELD = 12;
 static struct {
@@ -40,29 +44,54 @@ void HDDFSAcquireVolume(HDDFS_VOLUME *) {
     ULONG t0 = hardware::ide::H720Now();
 #endif
     KeWaitForSingleObject(&HDDFSLock, Executive, KernelMode, FALSE, nullptr);
+#if H720_PROBE1
+    ULONG run = hardware::ide::H720Now(); // the owner runs
+#endif
     if (hardware::ide::H720Stats.FloorOn) { // the owner normally has the floor from the hand-over already; this is the call for a lock that was free
         KIRQL old = KeRaiseIrqlToDpcLevel();
-        core::FloorEnsure(KeGetCurrentThread(), HDDFS_FLOOR_PRIORITY);
+        bool raised = core::FloorEnsure(KeGetCurrentThread(), HDDFS_FLOOR_PRIORITY);
         KiUnlockDispatcherDatabase(old);
+#if H720_PROBE1
+        hardware::ide::H720NoteFloor(false, raised);
+#else
+        (void)raised;
+#endif
     }
 #if H720_PROBE1
-    hardware::ide::H720FsMark = hardware::ide::H720Now(); // #790: the file system's own time is counted from here
-    hardware::ide::H720NoteLock(hardware::ide::H720FsMark - t0);
+    if (HDDFSGrantTick) { // the lock was handed to this thread: the time from the hand-over to here
+        hardware::ide::H720NoteGrantRun(run - HDDFSGrantTick);
+        HDDFSGrantTick = 0;
+    }
+    HDDFSHoldTick = hardware::ide::H720FsMark = run; // #790: the file system's own time and the hold time are counted from here
+    hardware::ide::H720NoteLock(run - t0);
 #endif
 }
 
 void HDDFSReleaseVolume(HDDFS_VOLUME *) {
     while (HDDFSHeldCount)
         UnmapCacheBuffer(HDDFSHeld[--HDDFSHeldCount].Buffer);
-#if H720_PROBE1
-    hardware::ide::H720FsMark = 0;
-#endif
     // The owner's floor ends and the next owner's begins in one step at DISPATCH_LEVEL, before the hand-over wakes it: the first waiter is the one the event
     // gives the lock to (the wait list is FIFO), so it is made ready already above the spinning title thread and runs at once instead of after its slice.
     KIRQL old = KeRaiseIrqlToDpcLevel();
+#if H720_PROBE1
+    ULONG now = hardware::ide::H720Now();
+    hardware::ide::H720NoteHold(now - HDDFSHoldTick);
+    hardware::ide::H720FsMark = 0;
+#endif
     core::FloorLeave(KeGetCurrentThread());
-    if (hardware::ide::H720Stats.FloorOn && !IsListEmpty(&HDDFSLock.Header.WaitListHead))
-        core::FloorEnter(CONTAINING_RECORD(HDDFSLock.Header.WaitListHead.Flink, KWAIT_BLOCK, WaitListEntry)->Thread, HDDFS_FLOOR_PRIORITY);
+    if (!IsListEmpty(&HDDFSLock.Header.WaitListHead)) {
+#if H720_PROBE1
+        HDDFSGrantTick = now; // the lock goes to the first waiter now; it runs when its acquire returns
+#endif
+        if (hardware::ide::H720Stats.FloorOn) {
+            bool raised = core::FloorEnter(CONTAINING_RECORD(HDDFSLock.Header.WaitListHead.Flink, KWAIT_BLOCK, WaitListEntry)->Thread, HDDFS_FLOOR_PRIORITY);
+#if H720_PROBE1
+            hardware::ide::H720NoteFloor(true, raised);
+#else
+            (void)raised;
+#endif
+        }
+    }
     KeSetEvent(&HDDFSLock, 0, FALSE);
     KiUnlockDispatcherDatabase(old);
     KeLeaveCriticalRegion();

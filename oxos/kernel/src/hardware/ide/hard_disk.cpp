@@ -62,6 +62,7 @@ static void H720CheckReset() {
         return;
     st.StatsReset = 0;
     memset(&st.Rd, 0, __builtin_offsetof(H720_DISK_STATS, LockWaited) + sizeof(st.LockWaited) - __builtin_offsetof(H720_DISK_STATS, Rd));
+    memset(&st.Grant, 0, sizeof(st) - __builtin_offsetof(H720_DISK_STATS, Grant)); // FloorOn (before Grant) is a switch, not a counter
 }
 
 static H720_DIR_TIMES &H720Dir(bool Write) {
@@ -93,6 +94,24 @@ void H720NoteLock(ULONG Ticks) {
     if (Ticks > st.LockMax)
         st.LockMax = Ticks;
     st.LockWaited += Ticks >= 34; // 10 us
+}
+
+// The lock was handed to a waiter Ticks ago and the waiter's acquire returns now (volume.cpp): how long the owner waited for the CPU.
+void H720NoteGrantRun(ULONG Ticks) {
+    H720_DISK_STATS &st = H720Stats;
+    H720StageAdd(st.Grant, Ticks);
+    st.GrantHist[H720WakeBucket(Ticks)]++;
+}
+
+// The lock is released after Ticks.
+void H720NoteHold(ULONG Ticks) {
+    H720StageAdd(H720Stats.Hold, Ticks);
+}
+
+// The priority floor went on a thread (volume.cpp).
+void H720NoteFloor(bool HandOver, bool Raised) {
+    H720Stats.FloorHandOvers += HandOver;
+    H720Stats.FloorRaised += Raised;
 }
 
 // DiskReadWrite is entered: the request is queued for the channel.

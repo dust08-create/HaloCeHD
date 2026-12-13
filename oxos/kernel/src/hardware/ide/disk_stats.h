@@ -61,11 +61,18 @@ struct H720_DISK_STATS {
     // #790 (probe 13), added at the end again. FloorOn is a poke byte and is not cleared by StatsReset.
     UCHAR FloorOn;     // 0x2A8 poke 0/1: the lock's owner (and the thread the lock is handed to) runs at no less than the floor priority (default 1); the switch can change while the title runs
     UCHAR FloorPad[3]; // 0x2A9
+    H720_STAGE Grant;  // 0x2AC lock handed over to a waiter, to that waiter running again: count, sum, worst (PM timer ticks); acquisitions that did not wait are not counted
+    ULONG GrantHist[8]; // 0x2B8 the same, in the buckets of the wake histogram (H720WakeBucket: <0.1, <0.25, <0.5, <1, <2, <5, <10 ms, 10 ms and over)
+    H720_STAGE Hold;   // 0x2D8 lock held: taken (its owner running) to released, every acquisition: count, sum, worst
+    ULONG FloorHandOvers; // 0x2E4 hand-overs where the next owner was put on the floor (the switch on)
+    ULONG FloorRaised; // 0x2E8 floors that changed a thread's priorities (owner or next owner below the level)
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
-static_assert(__builtin_offsetof(H720_DISK_STATS, FloorOn) == 0x2A8);
-static_assert(sizeof(H720_DISK_STATS) == 0x2AC);
+static_assert(__builtin_offsetof(H720_DISK_STATS, FloorOn) == 0x2A8 && __builtin_offsetof(H720_DISK_STATS, Grant) == 0x2AC &&
+              __builtin_offsetof(H720_DISK_STATS, GrantHist) == 0x2B8 && __builtin_offsetof(H720_DISK_STATS, Hold) == 0x2D8 &&
+              __builtin_offsetof(H720_DISK_STATS, FloorHandOvers) == 0x2E4);
+static_assert(sizeof(H720_DISK_STATS) == 0x2EC);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);
@@ -104,6 +111,9 @@ extern PVOID H720ReqIrp;               // the request IRP the stamp belongs to
 void H720NoteRequestStart(ULONG Major); // IoSynchronousFsdRequest begins
 void H720NoteRequestBack();             // IoSynchronousFsdRequest returns
 void H720NoteLock(ULONG Ticks);         // the file system lock was taken after Ticks of waiting
+void H720NoteGrantRun(ULONG Ticks);     // the lock was handed to a waiter Ticks ago and its owner runs now
+void H720NoteHold(ULONG Ticks);         // the lock is released after being held Ticks
+void H720NoteFloor(bool HandOver, bool Raised); // the floor was put on a thread (hand-over or the owner's own call); Raised = it changed the thread's priorities
 void H720NoteWakeRun(PVOID Irp);        // the completion APC of a disk request starts: its thread runs again
 #endif
 void H720LookAheadAfterReset(); // after a channel reset the drive is back to its power-on look-ahead (hard_disk.cpp)

@@ -23,12 +23,15 @@ struct FloorSetPriority {
     void operator()(PKTHREAD t, SCHAR p) const { SetPriorityThread(t, p); }
 };
 
-void FloorEnter(PKTHREAD Thread, SCHAR Level) {
+bool FloorEnter(PKTHREAD Thread, SCHAR Level) {
     PriorityFloorEnter(Floor, Thread, Level, FloorSetPriority());
+    return Floor.Thread == Thread && Floor.Raised;
 }
 
-void FloorEnsure(PKTHREAD Thread, SCHAR Level) {
+bool FloorEnsure(PKTHREAD Thread, SCHAR Level) {
+    bool had = Floor.Thread == Thread; // the hand-over put it on already
     PriorityFloorEnsure(Floor, Thread, Level, FloorSetPriority());
+    return !had && Floor.Thread == Thread && Floor.Raised;
 }
 
 void FloorLeave(PKTHREAD Thread) {
