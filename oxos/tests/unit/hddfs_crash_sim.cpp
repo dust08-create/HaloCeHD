@@ -336,6 +336,8 @@ KIRQL NTAPI KeRaiseIrqlToDpcLevel() { return 0; }
 void FASTCALL KfLowerIrql(KIRQL) {}
 void FASTCALL KiUnlockDispatcherDatabase(KIRQL) {}
 PKTHREAD NTAPI KeGetCurrentThread() { return nullptr; }
+KIRQL NTAPI KeGetCurrentIrql() { return 0; }
+NTSTATUS NTAPI KeDelayExecutionThread(KPROCESSOR_MODE, BOOLEAN, PLARGE_INTEGER) { return STATUS_SUCCESS; } // the sweeper thread never runs here: the test calls its sweep
 void FASTCALL ObfDereferenceObject(PVOID) {}
 void FASTCALL ObfReferenceObject(PVOID) {}
 NTSTATUS NTAPI ObReferenceObjectByHandle(HANDLE, POBJECT_TYPE, PVOID *) { return STATUS_INVALID_PARAMETER; }
@@ -394,6 +396,7 @@ void EXFATVolumeSize(HDDFS_VOLUME *, ULONG *, ULONG *, ULONG *) {}
 }
 
 // ---------------------------------------------------------------- volumes: configuration, format, geometry
+namespace xk::core { PKTHREAD CreateSystemThread(void(NTAPI *)(PVOID), PVOID, ULONG, LONG) { return (PKTHREAD)1; } } // the sweeper thread is not run in this one-thread test
 struct Cfg { const char *name; u64 bytes; u32 cs; bool big; };
 static const Cfg cfgs[] = {
     {"FATX16 16K", 4ull << 20, 16384, false},
@@ -870,6 +873,168 @@ static void scnGrow() {
     hDelete(d); hCleanup(d); { int m = hd[d].m; hCloseOnly(d); if (modelOn && m >= 0 && mf[m].open) mf[m].open--; } // deleted while its size is unpublished
     closeAllHandles();
 }
+// ---- more growing-file scenarios (review of probe 17, #790). Each is run like scnGrow: the model, every power cut, the cache's reordering, the I/O errors.
+static HDDFS_FCB *fcbOf(int h) { return (HDDFS_FCB *)hd[h].fo.FsContext; }
+static bool pendingOf(int h) { return h >= 0 && (fcbOf(h)->Flags & FCB_GROW_PENDING) != 0; }
+// What the sweeper thread does at each wake (volume.cpp HDDFSSweeperThread): the lock, the sweep, the lock released.
+static void sweepNow() { HDDFSAcquireVolume(gV); HDDFSGrowSweep(); HDDFSReleaseVolume(gV); }
+// The size the disk image holds for a path (the independent checker's reading), or ~0 when there is no such entry.
+static u32 diskSize(const char *path) {
+    check(live);
+    for (u32 k = 0; k < nfound; k++) if (!strncasecmp(found[k].path, path, 100)) return found[k].size;
+    return ~0u;
+}
+// The size a directory listing (the driver's own query) gives for `name` in `dir`.
+static u32 listedSize(const char *dir, const char *name) {
+    int dh = hOpen(dir, FILE_OPEN, FILE_DIRECTORY_FILE);
+    if (dh < 0) return ~0u;
+    alignas(8) static u8 buf[4096];
+    memset(buf, 0, sizeof buf);
+    OBJECT_STRING mask = {(USHORT)strlen(name), (USHORT)strlen(name), (PCHAR)name};
+    Rq r; rqInit(r, IRP_MJ_DIRECTORY_CONTROL, &hd[dh].fo);
+    r.st[1].MinorFunction = 1;
+    r.st[1].Parameters.QueryDirectory.FileInformationClass = FileDirectoryInformation;
+    r.st[1].Parameters.QueryDirectory.Length = sizeof buf;
+    r.st[1].Parameters.QueryDirectory.FileName = &mask;
+    r.irp.UserBuffer = buf;
+    NTSTATUS st = callDriver(r, &hd[dh].fo);
+    u32 size = NT_SUCCESS(st) ? *(u32 *)(buf + 0x28) : ~0u;
+    hClose(dh);
+    return size;
+}
+// The expectations below hold in a run without an error, with the deferral on and its limits out of reach.
+static bool strict() { return modelOn && !opFails && xk::hardware::ide::H720Stats.GrowOn && xk::hardware::ide::H720Stats.GrowKb > 0x100000; }
+
+// Files that exist already (a save game): overwrite inside, append, grow again past the append, truncate and rewrite, a file that is replaced.
+static void scnReopen() {
+    u32 cs = G.cs;
+    int a = newFile("\\ra"), b = newFile("\\rb");
+    hWrite(a, 0, 3000, 600); hWrite(b, 0, cs + 10, 601);
+    closeFile(a); closeFile(b);                                       // published at the close
+    a = openFile("\\ra");
+    hWrite(a, 0, 1500, 602);                                          // overwrite below the published size
+    hWrite(a, 3000, 4000, 603);                                       // append at the published size: pending
+    hWrite(a, 6000, cs, 604);                                         // overwrite the tail and grow again
+    closeFile(a);
+    b = openFile("\\rb");
+    hWrite(b, cs + 10, 2 * cs, 605);                                  // append across cluster boundaries
+    hWrite(b, 20, 50, 606);                                           // overwrite at the front while the tail is pending
+    closeFile(b);
+    b = openFile("\\rb", FILE_OVERWRITE_IF);                          // the save is rewritten from nothing
+    hWrite(b, 0, 800, 607); hWrite(b, 800, cs, 608);
+    closeFile(b);
+    closeAllHandles();
+}
+// Two handles on one file: both write beyond the published size, one closes (the size is published at its cleanup), the other writes more.
+static void scnTwoHandles() {
+    u32 cs = G.cs;
+    int h1 = newFile("\\t2");
+    hWrite(h1, 0, 2000, 610);
+    int h2 = openFile("\\t2");
+    hWrite(h2, 2000, 3000, 611); hWrite(h1, 5000, cs, 612);
+    if (strict()) CHECK(pendingOf(h1) && fcbOf(h1) == fcbOf(h2), "two handles share one FCB and its pending size");
+    closeFile(h1);
+    if (strict()) CHECK(!pendingOf(h2), "a close of one handle publishes the size for both");
+    hWrite(h2, 5000 + cs, 700, 613);                                  // grows again
+    hFlush(h2);
+    hWrite(h2, 5700 + cs, 100, 614);
+    closeFile(h2);
+    closeAllHandles();
+}
+// The GrowMs path: the sweeper's sweep and the write's own age test; and the 32-bit PM timer, which wraps in 21 minutes (the age is kept in milliseconds).
+static void scnGrowTime() {
+    auto &st = xk::hardware::ide::H720Stats;
+    u32 saveMs = st.GrowMs;
+    st.GrowMs = 1500;
+    int a = newFile("\\tm");
+    hWrite(a, 0, 5000, 630);
+    if (strict()) CHECK(pendingOf(a), "a write beyond the entry's size is pending");
+    pmTimer += 1000 * 3375; sweepNow();
+    if (strict()) CHECK(pendingOf(a), "the sweep leaves a file younger than GrowMs");
+    pmTimer += 700 * 3375; sweepNow();
+    if (strict()) { CHECK(!pendingOf(a), "the sweep publishes a file older than GrowMs"); CHECK(diskSize("\\tm") == 5000, "the entry on the disk has the size after the sweep"); }
+    hWrite(a, 5000, 3000, 631);
+    pmTimer += 2000 * 3375;
+    hWrite(a, 8000, 10, 632);                                         // the write itself finds the file old enough
+    if (strict()) CHECK(!pendingOf(a), "a write publishes the file when it is older than GrowMs");
+    st.GrowMs = 1400 * 1000;                                          // 1400 s: more than the 1272 s in which the 32-bit PM timer wraps
+    hWrite(a, 8010, 100, 633);
+    for (int i = 1; i <= 6; i++) {
+        pmTimer += 250 * 1000 * 3375;                                 // 250 s at a time: the sweeper's own pace is far finer
+        sweepNow();
+        if (strict() && i == 5) CHECK(pendingOf(a), "1250 s: younger than 1400 s");
+    }
+    if (strict()) CHECK(!pendingOf(a), "1500 s, across the PM timer's wrap: published (the age does not alias)");
+    st.GrowMs = saveMs;
+    closeFile(a);
+    closeAllHandles();
+}
+// Directory listings of files with pending sizes, and the shutdown publish and the dismount.
+static void scnEnum() {
+    u32 cs = G.cs;
+    int dd = mkdirP("\\dd"); hClose(dd);
+    int a = newFile("\\dd\\n");
+    hWrite(a, 0, 4000, 620);
+    if (strict()) CHECK(listedSize("\\dd", "n") == 4000, "a listing shows the size of a new file whose size is pending");
+    hWrite(a, 4000, 2 * cs, 621);
+    if (strict()) CHECK(listedSize("\\dd", "n") == 4000 + 2 * cs, "a listing follows the file's growth");
+    closeFile(a);
+    a = openFile("\\dd\\n");
+    hWrite(a, 4000 + 2 * cs, 100, 622);
+    if (strict()) CHECK(listedSize("\\dd", "n") == 4100 + 2 * cs, "a listing shows the grown size of a reopened file");
+    closeFile(a);
+    if (strict()) CHECK(listedSize("\\dd", "n") == 4100 + 2 * cs, "and the same after the close");
+    closeAllHandles();
+}
+// Shutdown: HDDFSPublishAll publishes every pending file, with the handles still open.
+static void scnPublishAll() {
+    u32 cs = G.cs;
+    int a = newFile("\\pa"), b = newFile("\\pb");
+    hWrite(a, 0, 3 * cs + 5, 640); hWrite(b, 0, 700, 641);
+    int c = newFile("\\pc"); hWrite(c, 0, 10, 642); closeFile(c);
+    hWrite(a, 3 * cs + 5, 900, 643);
+    HDDFSPublishAll(0);
+    if (strict()) {
+        CHECK(!pendingOf(a) && !pendingOf(b), "the shutdown publish leaves nothing pending");
+        CHECK(diskSize("\\pa") == 3 * cs + 905 && diskSize("\\pb") == 700, "the disk holds the sizes after the shutdown publish, files still open");
+        CHECK(!HDDFSGrowHasPending(), "nothing is on the list");
+    }
+    hWrite(b, 700, 50, 644);                                          // and writing goes on
+    closeAllHandles();
+}
+// The dismount publishes what is pending (a handle stays open: the volume is gone under it).
+static void scnDismount() {
+    u32 cs = G.cs;
+    int a = newFile("\\dm");
+    hWrite(a, 0, 2 * cs + 3, 650);
+    Rq r; rqInit(r, IRP_MJ_FILE_SYSTEM_CONTROL, &hd[a].fo);
+    r.st[1].Parameters.FileSystemControl.FsControlCode = FSCTL_DISMOUNT_VOLUME;
+    callDriver(r, &hd[a].fo);
+    if (strict()) {
+        CHECK(!HDDFSGrowHasPending(), "a dismount publishes the volume's pending files");
+        CHECK(diskSize("\\dm") == 2 * cs + 3, "the disk holds the size after the dismount");
+    }
+    if (modelOn && a >= 0 && hd[a].m >= 0) mf[hd[a].m].open--; // the handle is not closed: the volume is gone
+    hd[a].used = 0;
+}
+// A set-end-of-file that grows a file that has data (the link in the FAT, then the entry): the file's own bytes are written to the end, so the model can read it.
+static void scnEofGrow() {
+    u32 cs = G.cs;
+    int a = newFile("\\eg");
+    hWrite(a, 0, 100, 660); closeFile(a);
+    a = openFile("\\eg");
+    hEof(a, 3 * cs);
+    hWrite(a, 100, 3 * cs - 100, 661);
+    closeFile(a);
+    a = openFile("\\eg");
+    hEof(a, 3 * cs + 10);                                             // one more cluster by the end-of-file request alone
+    hWrite(a, 3 * cs, 10, 662);
+    closeFile(a);
+    closeAllHandles();
+}
+static void (*const kGrowScn[])() = {scnReopen, scnTwoHandles, scnGrowTime, scnEnum, scnPublishAll, scnDismount, scnEofGrow};
+static const char *const kGrowScnName[] = {"reopen", "two handles", "grow time", "listing", "shutdown publish", "dismount", "end-of-file grow"};
+
 // Free count drift: the driver's free count is too high (as after an error); asking for more than exists must end with "disk full", not spin.
 static void scnDrift() {
     u32 cs = G.cs;
@@ -1176,6 +1341,16 @@ static void runConfig(const Cfg &c, bool lite) {
         gScnName = names[variant][1]; cutTest(scnGrow, 0, 0xFFFFFFFF, c.big ? 4 : 11);
         gScnName = names[variant][2]; reorderTest(scnGrow, true, lite ? 2 : 4);
         gScnName = names[variant][3]; errTest(scnGrow, lite ? 6 : 1, 0, 0xFFFFFFFF);
+        for (u32 si = 0; si < sizeof kGrowScn / sizeof kGrowScn[0]; si++) {
+            static char lab[4][96];
+            auto label = [&](u32 k, const char *what) { char *d = lab[k]; u32 n = 0; const char *parts[3] = {kGrowScnName[si], what, variant == 1 ? ", byte limit" : variant == 2 ? ", switch off" : ""}; for (const char *s : parts) for (; *s && n < 90; s++) d[n++] = *s; d[n] = 0; return (const char *)d; };
+            gScnName = label(0, "");
+            startRun(false); modelOn = true; kGrowScn[si](); modelOn = false;
+            if (kGrowScn[si] != scnDismount) verifyClean(); // after a dismount the volume takes no more opens
+            gScnName = label(1, ", power cut"); cutTest(kGrowScn[si], 0, 0xFFFFFFFF, c.big ? 4 : 11);
+            gScnName = label(2, ", writes in any order until a flush"); reorderTest(kGrowScn[si], true, lite ? 2 : 4);
+            gScnName = label(3, ", I/O error"); errTest(kGrowScn[si], lite ? 6 : 1, 0, 0xFFFFFFFF);
+        }
     }
     gGrowKb = 0x7FFFFFF; gGrowOn = 1;
     if (c.cs == cfgs[0].cs && !c.big) { // the test's own check: without the flushes the same cuts DO damage
