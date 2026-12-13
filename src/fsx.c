@@ -546,7 +546,7 @@ static void sv_boot(void);                  /* src/sv.c (included after this fil
 #else
 #define SV_BOOT()     ((void)0)
 #endif
-#ifdef TELEM
+#if defined(TELEM) && defined(DETCTR)   /* a --det-ctr build only (D-arch-304): S1's question is answered, a normal dev build pays nothing */
 static void ks_boot(void);                  /* src/dev/kread.c (included after this file): #806 S1, the kernel section read back once (dev builds only); SV_BOOT's two call sites */
 #define KS_BOOT()     ks_boot()
 #else
