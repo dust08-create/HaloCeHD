@@ -19,11 +19,7 @@
 #pragma GCC optimize("Os")
 #include "diskmode.h"            /* inside the options: the rules are compiled small and integer-only like the rest of this file */
 
-#ifdef DEVBUILD
-#define UD_TOP        5u                    /* the list indexes the row offers: UDMA 2..6, in dev builds only until the test of D-arch-282 (ICRC count over 30 minutes of loads, read speed) passes */
-#else
-#define UD_TOP        4u                    /* UDMA 2..5 */
-#endif
+#define UD_TOP        4u                    /* the list indexes the row offers: UDMA 2..5, every flavour. Our kernel clamps UDMA 6 to 5 (no timing value for 6 on this controller; D-arch-290, probe 14), so 6 is not offered */
 #define UD_REQ        2048u                 /* one sample request: 4 sectors, sector aligned (the volume is read raw) */
 #define UD_IOCTL_PT   0x4D028u              /* IOCTL_IDE_PASS_THROUGH */
 #define UD_ORD_IOCTL  196u                  /* NtDeviceIoControlFile */
