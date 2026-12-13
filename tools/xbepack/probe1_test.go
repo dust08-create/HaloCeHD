@@ -631,6 +631,8 @@ type handoff struct {
 	ph, fb   uint32
 	k        []byte
 	sha      [32]byte // the kernel file's SHA-256 the stage was built with
+	allow    [][2]uint32 // more of memory the code that built the stage may have written (the cave's kthunk table and its swap_in at 0xF00000)
+	stack    uint32   // how much of the stack's top the code that built the stage may have used (0: 0x100)
 	writes   []smbWrite
 	ports    map[uint16]int
 	snapshot []byte
@@ -890,7 +892,8 @@ func checkHandsOver(t *testing.T, h *handoff, bssLen uint32) {
 	}
 	// nothing else in memory changed: only the block, the kernel and its bss, page 2, the directory, the screen
 	allowed := [][2]uint32{{hPh, hPh + 0x3000 + 0x1000}, {0x2000, 0x3000}, {0xF000, 0x10000}, {0x10000, 0x10000 + synthImage + bssLen}, {hFb, hFb + 4*hFbDW},
-		{0x00F00000, 0x00F00400}, {stackTop - 0x100, stackTop}}
+		{0x00F00000, 0x00F00400}, {stackTop - max(h.stack, 0x100), stackTop}}
+	allowed = append(allowed, h.allow...)
 	diffOutside(t, h.snapshot, c.mem, allowed)
 	// the ports: only the SMC's SMBus registers and the PM timer were used
 	for port := range h.ports {
