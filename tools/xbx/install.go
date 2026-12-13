@@ -470,7 +470,7 @@ func (s *Session) provenRunning(img *instImage) *instError {
 	if err != nil {
 		return instMapErr(err, "the status read")
 	}
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(installProofGap) // var: tests shorten it
 	b, _, err := s.X.Status(s.Soon())
 	if err != nil {
 		return instMapErr(err, "the status read")
@@ -492,3 +492,6 @@ func allDigitsOrWord(s string) bool {
 	}
 	return true
 }
+
+// installProofGap is the time between the two status reads that prove the running build draws frames.
+var installProofGap = 300 * time.Millisecond

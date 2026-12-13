@@ -58,7 +58,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 		return nil, err
 	}
 	end := time.Now().Add(limit)
-	nextCheck := t0.Add(2 * time.Second)
+	nextCheck := t0.Add(stuckEvery)
 	for time.Now().Before(end) {
 		try := time.Now().Add(2 * time.Second)
 		if try.After(end) {
@@ -74,7 +74,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 			return &BootResult{Hello: h, Took: time.Since(t0)}, nil
 		}
 		if err == nil && stuck != nil && time.Now().After(nextCheck) {
-			nextCheck = time.Now().Add(2 * time.Second) // asked again about every 2 s until the new boot or the limit
+			nextCheck = time.Now().Add(stuckEvery) // asked again about every 2 s until the new boot or the limit
 			if serr := stuck(); serr != nil {
 				return nil, serr
 			}
@@ -187,7 +187,7 @@ func (s *Session) waitFrames(res *BootResult, t0 time.Time) error {
 		} else if !errors.Is(err, errTimeout) {
 			return err
 		}
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(framesPoll)
 	}
 	return fmt.Errorf("boot id %08x said hello %.1f s after the request but its Present counter did not advance within %v: the game is not drawing (hung while loading?): %w", res.Hello.Boot, res.Took.Seconds(), limit, errTimeout)
 }
@@ -196,6 +196,9 @@ const relaunchNameMax = 48
 
 // framesLimit, when set (tests), replaces deploy_boot_s as the wait for the Present counter to advance.
 var framesLimit time.Duration
+
+// framesPoll is the pause between the status reads that prove the Present counter advances; tests shorten it.
+var framesPoll = 250 * time.Millisecond
 
 func relaunchErrText(e uint32) string {
 	switch e {
@@ -259,13 +262,19 @@ func (s *Session) Hold(d time.Duration) error {
 // requireSlotFree refuses a reboot or launch while an xw job holds the console's job slot (a put or
 // get in flight would be cut off, a half-written .tmp left). It asks with a harmless df job: busy
 // after a short wait is a refusal; a console without the job op is not checked.
+// stuckEvery is how often a waiting relaunch asks the console whether it refused; tests shorten it.
+var stuckEvery = 2 * time.Second
+
+// slotProbeWait is how long the df probe waits for a busy slot; tests shorten it.
+var slotProbeWait = 2 * time.Second
+
 func (s *Session) requireSlotFree() error {
 	op, err := s.X.op("job")
 	if err != nil || op == 0 {
 		return nil
 	}
 	cfg := s.Bulk
-	if _, err := s.X.RunJob(jobDf, 0, 0, nil, cfg, time.Now().Add(2*time.Second)); err != nil {
+	if _, err := s.X.RunJob(jobDf, 0, 0, nil, cfg, time.Now().Add(slotProbeWait)); err != nil {
 		if errors.Is(err, errBusySlot) {
 			return fmt.Errorf("an xw job (put, get, ...) holds the console's job slot; a reboot or launch would cut it off: wait for it (it ends after 60 s without progress) or finish it with the same command and --resume")
 		}

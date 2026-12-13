@@ -13,6 +13,15 @@ import (
 // No test may clean the real project folders: the automatic hooks are off for the whole package.
 func TestMain(m *testing.M) {
 	os.Setenv("XBX_GC", "off")
+	// #823: the verify window of toggle is a timeout the fake console either meets in 120 ms or never meets
+	timingsOverride = map[string]string{"toggle_verify_ms": "500"}
+	installProofGap = 60 * time.Millisecond
+	framesPoll = 30 * time.Millisecond
+	stuckEvery = 200 * time.Millisecond
+	timingsOverride["deploy_hello_ms"] = "50"
+	timingsOverride["menu_after_press_ms"] = "40" // the fake console moves on at once
+	timingsOverride["ensure_menu_ms"] = "100"
+	timingsOverride["menu_gap_frames"] = "10" // the fake console's carousel never slides
 	os.Exit(m.Run())
 }
 

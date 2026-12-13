@@ -492,7 +492,7 @@ func TestCmdTelemPullCapture(t *testing.T) {
 	e, f := newStreamsEnv(t)
 	e.nm("tfake", map[string]uint32{"telem_on": fsTelemOn})
 	dir := filepath.Join(t.TempDir(), "cap")
-	code, out, errs := e.run("telem", "pull", "--capture", "1s", "--out", dir)
+	code, out, errs := e.run("telem", "pull", "--capture", "300ms", "--out", dir)
 	if code != 0 {
 		t.Fatalf("pull: %d %q %q", code, out, errs)
 	}

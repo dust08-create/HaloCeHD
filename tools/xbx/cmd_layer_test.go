@@ -104,7 +104,7 @@ func TestCmdWaitExitCodes(t *testing.T) {
 	if code, out, errs := e.run("wait", "frame>=300", "map==b30"); code != 0 || !strings.Contains(out, "all conditions held") {
 		t.Fatalf("held: %d %q %q", code, out, errs)
 	}
-	if code, _, errs := e.run("--timeout", "700ms", "wait", "frame>=999"); code != 1 || !strings.Contains(errs, "timed out") {
+	if code, _, errs := e.run("--timeout", "350ms", "wait", "frame>=999"); code != 1 || !strings.Contains(errs, "timed out") {
 		t.Fatalf("timeout with the console answering: %d %q", code, errs)
 	}
 	if code, _, _ := e.run("wait", "frame~~3"); code != 2 {
@@ -112,7 +112,7 @@ func TestCmdWaitExitCodes(t *testing.T) {
 	}
 	// silent console: only the hello is answered
 	e.f.dropReq = func(n int64) bool { return n > 1 }
-	if code, _, errs := e.run("--timeout", "700ms", "wait", "frame>=300"); code != 3 {
+	if code, _, errs := e.run("--timeout", "350ms", "wait", "frame>=300"); code != 3 {
 		t.Fatalf("a silent console is exit 3: %d %q", code, errs)
 	}
 }
@@ -288,7 +288,7 @@ func (e *cmdEnv) rebooting(asTag string, after func(f *fakeXL)) {
 			file = "dev.xbe"
 		}
 		f.down.Store(true)
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(80 * time.Millisecond)
 		f.mu.Lock()
 		f.boot++
 		f.sess = map[uint32]*fakeSess{}
@@ -405,10 +405,12 @@ func TestRamPieceFitsPeekPiece(t *testing.T) {
 func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
 	e := newCmdEnv(t)
 	e.rebooting("", nil)
+	slotProbeWait = 300 * time.Millisecond
+	defer func() { slotProbeWait = 2 * time.Second }()
 	e.f.files["test.xbe"] = []byte("TAG:x\n")
 	loc := filepath.Join(t.TempDir(), "big.bin")
 	os.WriteFile(loc, randBytes(5, 300_000), 0o644)
-	if code, _, errs := e.run("put", "--fault", "abort=40", loc, "h720dev/xbx/big.bin"); code != 1 {
+	if code, _, errs := e.run("--timeout", "1s", "put", "--fault", "abort=40", loc, "h720dev/xbx/big.bin"); code != 1 {
 		t.Fatalf("held put: %d %q", code, errs)
 	}
 	for _, args := range [][]string{{"reboot"}, {"launch"}, {"launch", "--no-wait"}} {
@@ -446,6 +448,7 @@ func TestCmdRelaunch(t *testing.T) {
 	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
 	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
 	e.rebooting("tfake", nil)
+	e.nm("t764dev2", rlSyms(map[string]uint32{"xl_tick": 0x1000}))
 	var order []uint32
 	e.f.onPoke = func(a uint32, d []byte) {
 		order = append(order, a)
@@ -482,7 +485,7 @@ func TestCmdRelaunch(t *testing.T) {
 	}
 	// a hello without advancing presents is not "back"
 	e.rebooting("tfake", func(f *fakeXL) { f.freeze.Store(true) })
-	framesLimit = 3 * time.Second
+	framesLimit = 1 * time.Second
 	defer func() { framesLimit = 0 }()
 	if code, out, _ := e.run("relaunch"); code == 0 || strings.Contains(out, "relaunched") {
 		t.Fatalf("a boot whose presents do not advance must fail: %d %q", code, out)
@@ -507,6 +510,9 @@ func TestCmdRelaunchChecksTarget(t *testing.T) {
 	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
 	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
 	e.rebooting("tfake", nil)
+	for _, t := range []string{"nothere", "x", "y", "z"} {
+		e.nm(t, rlSyms(map[string]uint32{"xl_tick": 0x1000}))
+	}
 	var pokes int
 	e.f.onPoke = func(a uint32, d []byte) {
 		pokes++

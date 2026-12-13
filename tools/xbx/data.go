@@ -75,6 +75,9 @@ func loadDataJSON(name string, v any) error {
 // Timings is data/timings.tsv (key, value, unit, note).
 type Timings map[string]string
 
+// timingsOverride replaces rows of timings.tsv; only the test binary sets it (TestMain), to shorten waits that are timeouts.
+var timingsOverride map[string]string
+
 func loadTimings() (Timings, error) {
 	rows, err := loadDataTSV("timings.tsv")
 	if err != nil {
@@ -85,6 +88,9 @@ func loadTimings() (Timings, error) {
 		if r["key"] != "" {
 			t[r["key"]] = r["value"]
 		}
+	}
+	for k, v := range timingsOverride {
+		t[k] = v
 	}
 	return t, nil
 }

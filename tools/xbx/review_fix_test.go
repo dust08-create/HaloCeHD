@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Review fix round of #632 (D-proc-157): the tests run the real commands over the fake console.
@@ -234,13 +235,15 @@ func TestRebootDoesNotLookLikeACrash(t *testing.T) {
 // `wait N` in a script counts the console's frames (Presents), not PC time.
 func TestScriptWaitCountsConsoleFrames(t *testing.T) {
 	e, _ := newQEnv(t, "", "")
-	p := writeScript(t, "wait 200\n")
+	p := writeScript(t, "wait 70\n")
 	if code, out, errs := e.run("run", p); code != 0 {
-		t.Fatalf("wait 200: %d %q %q", code, out, errs)
+		t.Fatalf("wait 70: %d %q %q", code, out, errs)
 	}
 	// the fake console advances 7 Presents per status; a frozen console must keep wait N waiting
 	e.f.freeze.Store(true)
-	code, _, _ := e.run("--timeout", "1s", "run", writeScript(t, "wait 50\n"))
+	waitFramesSlack = 0
+	defer func() { waitFramesSlack = 20 * time.Second }()
+	code, _, _ := e.run("--timeout", "300ms", "run", writeScript(t, "wait 20\n"))
 	if code == 0 {
 		t.Fatal("a console whose frames stand still must not satisfy wait N")
 	}

@@ -58,7 +58,7 @@ func (e *instEnv) build(tag string, img []byte, flavour string, dirty bool) {
 
 func (e *instEnv) runT(args ...string) (int, string, string) {
 	var o, er bytes.Buffer
-	code := realMain(append([]string{"--ticket", "630", "--timeout", "1s"}, args...), &o, &er)
+	code := realMain(append([]string{"--ticket", "630", "--timeout", "120ms"}, args...), &o, &er)
 	return code, o.String(), er.String()
 }
 
