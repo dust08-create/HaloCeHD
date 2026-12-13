@@ -68,6 +68,6 @@ ensure_build {'build': 'v2.16-m149', 'deployed': True, 'was': 'v2.16-m144', 'ste
    calm burst start: [{"accepted": true, "delta": -6.558227561015428e-08, "field": "yaw", "policy": "compare", "reference": 4.879332065582275, "reload": 4.879332, "tolerance": 1e-05}, {"accepted": true, "delta": -3.262948989821157e-08, "field": "pitch", "policy": "compare", "reference": 0.0301230326294899, "reload": 0.030123, "tolerance": 1e-05}]
 == repeat 2 msaa2x b0 (frozen, k 3)
    calm burst start: [{"accepted": true, "delta": -6.558227561015428e-08, "field": "yaw", "policy": "compare", "reference": 4.879332065582275, "reload": 4.879332, "tolerance": 1e-05}, {"accepted": true, "delta": -3.262948989821157e-08, "field": "pitch", "policy": "compare", "reference": 0.0301230326294899, "reload": 0.030123, "tolerance": 1e-05}]
-analysis needs numpy / cv2 (No module named 'numpy'): run --analyse C:\Users\werlk\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\b42still149_20261116-150712 where they are installed
-out C:\Users\werlk\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\b42still149_20261116-150712
+analysis needs numpy / cv2 (No module named 'numpy'): run --analyse C:\Users\USER\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\b42still149_20261116-150712 where they are installed
+out C:\Users\USER\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\b42still149_20261116-150712
 release {'released': True, 'vpad': {'off': {'mask': 0, 'exclusive': 0, 'was': {'mask': 1, 'exclusive': 0, 'virtual': []}}}}
