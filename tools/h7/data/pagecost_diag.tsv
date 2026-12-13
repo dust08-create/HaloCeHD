@@ -1,0 +1,10 @@
+# tools/h7/data/pagecost_diag.tsv - probe and diagnostic symbols that the release build must not hold (h7 check "pagecost", #808, D-arch-304/305).
+# Tab separated: kind (exact|prefix), name, what. Names are C symbols and asm labels (OCC_ stripped). Playtest and dev may hold them; so may a kernel test branch.
+# A name that release legitimately needs does not belong here: move it out of the list in the same change.
+prefix	dv_	dev region and dev memory counters (src/dev/dv_mem.c)
+prefix	telem	telemetry (src/dev/telem.c, 62_telem.asm)
+prefix	t0d_	tool point t0d (src/dev/t0d.c)
+prefix	cv0	tool point cv0 (src/dev/cv0.c)
+prefix	prof_	profiler (src/dev/prof.c)
+prefix	burst	burst probe (src/dev/burst.c)
+exact	H720Stats	kernel probe counters (#803, D-arch-304)

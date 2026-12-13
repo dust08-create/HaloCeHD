@@ -1,0 +1,7 @@
+# tools/h7/data/pagecost.tsv - the page ledger of the h7 check "pagecost" (#808, D-arch-306; docs/modules/gate.md).
+# Every 4 KB page of RAM the release build takes, measured on the built release image. One line per item, TAB separated:
+#   item  pages  ticket  reason
+#   item    cave:asm (cave bytes before the C module), cave:c-module (code, constants, small data of the C module), buf:<symbol> (a static object of 4096 B or more), kernel (pinned kernel pages, once src/recipe/kernel.tsv exists)
+#   pages   the ceiling AND the measured value: more fails (growth), less fails too (headroom hides later growth)
+#   ticket  #N of the change that set this number; growth against main needs a ticket the merge base line did not carry
+#   reason  why the page is needed
