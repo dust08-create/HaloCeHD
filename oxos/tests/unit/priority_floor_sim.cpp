@@ -21,7 +21,7 @@ static void outn(const char *label, u64 v) {
 static int failures;
 #define CHECK(c, label) do { if (!(c)) { failures++; if (failures < 12) outn("FAIL " label " line ", __LINE__); } } while (0)
 
-struct T { signed char Priority, BasePriority; };
+struct T { signed char Priority, BasePriority, PriorityDecrement; };
 static int sets; // how often the scheduler's priority change was called
 struct Set { void operator()(T *t, signed char p) const { t->Priority = p; sets++; } };
 
@@ -93,6 +93,25 @@ extern "C" void Start() {
         CHECK(b.Priority == LEVEL, "it decays to the floor, not below");
         PriorityFloorLeave(G, &b, Set());
         CHECK(b.BasePriority == 8 && b.Priority == 15, "the saved priority comes back");
+    }
+    {   // KeBoostPriorityThread on the raised owner leaves a decrement against the floor's base: the restore clears it
+        PRIORITY_FLOOR F = {};
+        T t = {8, 8};
+        PriorityFloorEnter(F, &t, LEVEL, Set());
+        t.PriorityDecrement = 1;
+        PriorityFloorLeave(F, &t, Set());
+        CHECK(t.Priority == 8 && t.BasePriority == 8 && t.PriorityDecrement == 0, "the decrement is gone after the floor");
+    }
+    {   // another thread's floor is never replaced, and the refusal is counted
+        PRIORITY_FLOOR F = {};
+        T a = {8, 8}, b = {8, 8};
+        PriorityFloorEnter(F, &a, LEVEL, Set());
+        PriorityFloorEnter(F, &b, LEVEL, Set());
+        CHECK(F.Busy == 1 && F.Thread == &a && b.Priority == 8, "a refused floor is counted");
+        PriorityFloorEnter(F, &a, LEVEL, Set());
+        CHECK(F.Busy == 1, "the owner's own nested Enter is not a refusal");
+        PriorityFloorLeave(F, &a, Set());
+        PriorityFloorLeave(F, &a, Set());
     }
     {   // nested: the second Enter of the owner, the second Leave frees
         PRIORITY_FLOOR F = {};

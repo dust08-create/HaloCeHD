@@ -49,7 +49,7 @@ void HDDFSAcquireVolume(HDDFS_VOLUME *) {
 #endif
     if (hardware::ide::H720Stats.FloorOn) { // the owner normally has the floor from the hand-over already; this is the call for a lock that was free
         KIRQL old = KeRaiseIrqlToDpcLevel();
-        bool raised = core::FloorEnsure(KeGetCurrentThread(), HDDFS_FLOOR_PRIORITY);
+        ULONG raised = core::FloorEnsure(KeGetCurrentThread(), HDDFS_FLOOR_PRIORITY);
         KiUnlockDispatcherDatabase(old);
 #if H720_PROBE1
         hardware::ide::H720NoteFloor(false, raised);
@@ -84,7 +84,7 @@ void HDDFSReleaseVolume(HDDFS_VOLUME *) {
         HDDFSGrantTick = now; // the lock goes to the first waiter now; it runs when its acquire returns
 #endif
         if (hardware::ide::H720Stats.FloorOn) {
-            bool raised = core::FloorEnter(CONTAINING_RECORD(HDDFSLock.Header.WaitListHead.Flink, KWAIT_BLOCK, WaitListEntry)->Thread, HDDFS_FLOOR_PRIORITY);
+            ULONG raised = core::FloorEnter(CONTAINING_RECORD(HDDFSLock.Header.WaitListHead.Flink, KWAIT_BLOCK, WaitListEntry)->Thread, HDDFS_FLOOR_PRIORITY);
 #if H720_PROBE1
             hardware::ide::H720NoteFloor(true, raised);
 #else

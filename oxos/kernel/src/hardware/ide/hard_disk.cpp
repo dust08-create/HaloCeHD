@@ -64,6 +64,7 @@ static void H720CheckReset() {
     memset(&st.Rd, 0, __builtin_offsetof(H720_DISK_STATS, LockWaited) + sizeof(st.LockWaited) - __builtin_offsetof(H720_DISK_STATS, Rd));
     // FloorOn (before Grant) is a switch and CtlUdma (after the counters) a status, not counters
     memset(&st.Grant, 0, __builtin_offsetof(H720_DISK_STATS, CtlUdma) - __builtin_offsetof(H720_DISK_STATS, Grant));
+    st.FloorBusy = 0;
 }
 
 static H720_DIR_TIMES &H720Dir(bool Write) {
@@ -110,9 +111,10 @@ void H720NoteHold(ULONG Ticks) {
 }
 
 // The priority floor went on a thread (volume.cpp).
-void H720NoteFloor(bool HandOver, bool Raised) {
+void H720NoteFloor(bool HandOver, ULONG Flags) {
     H720Stats.FloorHandOvers += HandOver;
-    H720Stats.FloorRaised += Raised;
+    H720Stats.FloorRaised += (Flags & core::FLOOR_RAISED) != 0;
+    H720Stats.FloorBusy += (Flags & core::FLOOR_BUSY) != 0;
 }
 
 // DiskReadWrite is entered: the request is queued for the channel.

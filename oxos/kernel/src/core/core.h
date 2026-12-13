@@ -485,8 +485,10 @@ namespace xk::core {
 PKTHREAD CreateSystemThread(void(NTAPI *StartRoutine)(PVOID), PVOID Context, ULONG StackSize, LONG Priority);
 void TerminateThread() __attribute__((noreturn));
 // The priority floor of the file system lock's owner (thread.cpp, priority_floor.h); callers are at DISPATCH_LEVEL.
-bool FloorEnter(PKTHREAD Thread, SCHAR Level);  // true: the floor changed the thread's priorities
-bool FloorEnsure(PKTHREAD Thread, SCHAR Level); // Enter unless the thread has the floor already
+constexpr ULONG FLOOR_RAISED = 1; // the floor changed the thread's priorities
+constexpr ULONG FLOOR_BUSY = 2;   // refused: another thread has the floor (its owner never reached Leave)
+ULONG FloorEnter(PKTHREAD Thread, SCHAR Level);  // FLOOR_ flags
+ULONG FloorEnsure(PKTHREAD Thread, SCHAR Level); // Enter unless the thread has the floor already
 void FloorLeave(PKTHREAD Thread);
 SCHAR FloorRealBase(PKTHREAD Thread); // the base priority the thread really has
 } // namespace xk::core

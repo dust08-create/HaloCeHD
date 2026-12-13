@@ -17,6 +17,7 @@ struct PRIORITY_FLOOR {
     bool Raised;           // the thread's priorities are changed now (SavedPriority and SavedBase hold what they were)
     signed char Level;     // the floor
     signed char SavedPriority, SavedBase;
+    unsigned long Busy;    // Enter calls refused because another thread had the floor (never cleared by the floor itself)
 };
 
 // SetPriority(Thread, Priority) changes the current priority the way the scheduler does (ready list position, preemption); the caller is at DISPATCH_LEVEL.
@@ -41,8 +42,10 @@ static inline void PriorityFloorEnter(PRIORITY_FLOOR &F, THREAD *T, signed char 
         F.Depth++;
         return;
     }
-    if (F.Thread)
+    if (F.Thread) {
+        F.Busy++; // another thread has the floor: its owner never reached Leave, or the lock moved on without it (shows in the statistics)
         return;
+    }
     F.Thread = T;
     F.Depth = 1;
     F.Raised = false;
@@ -64,6 +67,7 @@ static inline void PriorityFloorUnraise(PRIORITY_FLOOR &F, THREAD *T, SETPRIORIT
         return;
     F.Raised = false;
     T->BasePriority = F.SavedBase;
+    T->PriorityDecrement = 0; // KeBoostPriorityThread on the raised thread set it against the floor's base: it means nothing against the restored one
     SetPriority(T, F.SavedPriority);
 }
 

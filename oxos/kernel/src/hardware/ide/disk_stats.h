@@ -69,13 +69,16 @@ struct H720_DISK_STATS {
     UCHAR CtlUdma;     // 0x2EC read-only: the IDE controller's UDMA timing byte for the hard disk (PCI 0x63) read back from configuration space before each disk command
                        //       (0xC2 UDMA 0, 0xC1 1, 0xC0 2, 0xC4 3, 0xC5 4, 0xC6 5; it should equal the byte of UdmaMode, or 0xC0 after a mode change the drive refused); 0 = not read yet
     UCHAR CtlPad[3];   // 0x2ED
+    // #790 (probe 14), added at the end again; cleared by the reset byte.
+    ULONG FloorBusy;   // 0x2F0 floors refused because another thread still had one (its owner never reached Release: the lock is dead, a stuck floor shows here)
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
 static_assert(__builtin_offsetof(H720_DISK_STATS, FloorOn) == 0x2A8 && __builtin_offsetof(H720_DISK_STATS, Grant) == 0x2AC &&
               __builtin_offsetof(H720_DISK_STATS, GrantHist) == 0x2B8 && __builtin_offsetof(H720_DISK_STATS, Hold) == 0x2D8 &&
               __builtin_offsetof(H720_DISK_STATS, FloorHandOvers) == 0x2E4 && __builtin_offsetof(H720_DISK_STATS, CtlUdma) == 0x2EC);
-static_assert(sizeof(H720_DISK_STATS) == 0x2F0);
+static_assert(__builtin_offsetof(H720_DISK_STATS, FloorBusy) == 0x2F0);
+static_assert(sizeof(H720_DISK_STATS) == 0x2F4);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);
@@ -116,7 +119,7 @@ void H720NoteRequestBack();             // IoSynchronousFsdRequest returns
 void H720NoteLock(ULONG Ticks);         // the file system lock was taken after Ticks of waiting
 void H720NoteGrantRun(ULONG Ticks);     // the lock was handed to a waiter Ticks ago and its owner runs now
 void H720NoteHold(ULONG Ticks);         // the lock is released after being held Ticks
-void H720NoteFloor(bool HandOver, bool Raised); // the floor was put on a thread (hand-over or the owner's own call); Raised = it changed the thread's priorities
+void H720NoteFloor(bool HandOver, ULONG Flags); // the floor was put on a thread (hand-over or the owner's own call); Flags = core FLOOR_RAISED, FLOOR_BUSY
 void H720NoteWakeRun(PVOID Irp);        // the completion APC of a disk request starts: its thread runs again
 #endif
 void H720LookAheadAfterReset(); // after a channel reset the drive is back to its power-on look-ahead (hard_disk.cpp)
