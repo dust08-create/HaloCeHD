@@ -60,6 +60,26 @@ static u32 ud_cmd(u8 cmd, u8 feat, u8 count, void *buf, u32 size)
     return r >= 0 && !(p.cmd & 1u);             /* p.cmd = the drive's status register as returned */
 }
 
+#ifdef DEVBUILD
+/* #786 (D-arch-292), dev builds only: the hardware's own answer, read only. ud_dev (a static in the dev image, address in the build's .map / .syms as ud_dev; xbx peek ud_dev 32):
+ * [0] "UDV1" (0x31564455), [1] the IDE controller's PCI config dword 0x60 (UDMA timing: byte 0x63 primary master, 0x62 the DVD drive; ours writes 0xC0 | code),
+ * [2] IDENTIFY word 88, [3] IDENTIFY word 93, [4] PCI dword 0 (10DE:01BC when the read is real), [5] reads so far, [6] the reads' last PCI dword 0x60 of the one before (to see a change),
+ * [7] the controller's command / status dword 4. HalReadWritePCISpace (kernel ordinal 46, stdcall, 6 args) is called with WritePCISpace = 0 only: never a write. */
+u32 ud_dev[8];
+typedef void (FX_KS *ud_pci_t)(u32, u32, u32, void *, u32, u8);
+static void ud_devread(u32 w88, u32 w93)
+{
+    ud_pci_t rd = (ud_pci_t)kx_export(46u);
+    u32 v;
+    ud_dev[0] = 0x31564455u;
+    ud_dev[6] = ud_dev[1];
+    rd(0, 9u, 0x60u, &v, 4u, 0); ud_dev[1] = v;
+    rd(0, 9u, 0x00u, &v, 4u, 0); ud_dev[4] = v;
+    rd(0, 9u, 0x04u, &v, 4u, 0); ud_dev[7] = v;
+    ud_dev[2] = w88; ud_dev[3] = w93; ud_dev[5]++;
+}
+#endif
+
 /* IDENTIFY: the selected mode (-1 = no answer, or none selected). Word 88 alone says the answer is real (a drive that lists no UDMA mode is not offered any). */
 static int ud_ident(void)
 {
@@ -70,6 +90,9 @@ static int ud_ident(void)
         w93 = (u32)fx_dbuf[186] | (u32)fx_dbuf[187] << 8;
         ud.ok = w88 != 0;
     }
+#ifdef DEVBUILD
+    ud_devread(w88, w93);
+#endif
     __asm__ volatile("rep stosl" : "+D"(z), "+c"(n) : "a"(0u) : "memory");   /* the serial number and the model are not ours to keep */
     ud.sel = ud.ok ? ud_selected(w88) : -1;
     ud.offer = ud.ok && ud.ours ? ud_offer(w88, w93, UD_TOP, ud.blk && ud.part) : 0u;      /* what the row may move to: nothing on another kernel */
