@@ -128,8 +128,35 @@ func TestWtMakesAndRemovesAWorktree(t *testing.T) {
 	}
 }
 
+// TestStockXBEPath runs its tree under the drive root, outside every checkout: stockXBEPath walks up from root,
+// and go test's GOTMPDIR sits inside the project. If the drive root cannot take a tree or remove it, the test skips.
 func TestStockXBEPath(t *testing.T) {
-	proj := t.TempDir()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	vol := filepath.VolumeName(wd)
+	if vol == "" {
+		t.Skip("the project is not on a drive letter; no drive root to build the tree under")
+	}
+	base := vol + string(filepath.Separator)
+	probe, err := os.MkdirTemp(base, "h7stockxbe-probe")
+	if err != nil {
+		t.Skipf("cannot create under %s: %v", base, err)
+	}
+	write(t, probe, "a/b.xbe", "x")
+	if err := os.RemoveAll(probe); err != nil {
+		t.Skipf("cannot remove %s: %v", probe, err)
+	}
+	proj, err := os.MkdirTemp(base, "h7stockxbe")
+	if err != nil {
+		t.Skipf("cannot create under %s: %v", base, err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(proj); err != nil {
+			t.Logf("leftover %s: %v", proj, err)
+		}
+	})
 	root := filepath.Join(proj, "wt", "9")
 	write(t, root, "README.md", "x\n")
 	t.Setenv("H7_BASE_XBE", "")
