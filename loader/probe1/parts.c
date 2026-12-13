@@ -4,10 +4,12 @@
  * calls answered by the test and check what it asked for. */
 #include "parts.h"
 
+#ifndef KFILE_STRUCTS /* kfile.c defines the same three structs and SC: one translation unit in the game's cave (#841) */
 struct astr { u16 len, max; const char *buf; };          /* the kernel's ANSI_STRING */
 struct oattr { u32 root; struct astr *name; u32 attr; }; /* OBJECT_ATTRIBUTES on the Xbox: root, name pointer, attributes */
 struct iosb { u32 status, info; };
 #define SC __attribute__((stdcall))
+#endif
 #define IOCTL_DISK_GET_PARTITION_INFO 0x74004u
 #define INFO_BYTES 32
 

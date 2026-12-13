@@ -1,8 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-only
  * A 5x7 block-letter set drawn for this project, one string of five characters per row ('#' lit, '.' dark), top row first. It is not taken from any
  * other font table. ASCII 0x20 to 0x5F as listed; anything not listed (and lower case, which the caller maps to upper case) draws as '?'. */
+#ifndef G7 /* the game's cave (src/dev/swap.c, #841) defines G7 and the three FONT_ names first: the same table packed to one byte a row (bit 7 = the glyph exists, bits 4..0 = the pixels) */
 #define G7(a, b, c, d, e, f, g) { a, b, c, d, e, f, g }
-static const char *const font5x7[96][7] = {
+#define FONT_ROWP const char *const *
+#define FONT_LIT(g, j, i) (g[j][i] == '#')
+#define FONT_T const char *const
+#endif
+static FONT_T font5x7[96][7] = {
     [' ' - 0x20] = G7(".....", ".....", ".....", ".....", ".....", ".....", "....."),
     ['!' - 0x20] = G7("..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#.."),
     ['"' - 0x20] = G7(".#.#.", ".#.#.", ".....", ".....", ".....", ".....", "....."),

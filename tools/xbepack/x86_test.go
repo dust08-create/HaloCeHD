@@ -558,6 +558,17 @@ func (c *cpu) step() {
 				return
 			}
 		}
+	case op >= 0xA0 && op <= 0xA3: // mov al/eax, [moffs32] and mov [moffs32], al/eax (the cave's C module reads and writes its globals this way, #841)
+		sz := size
+		if op&1 == 0 {
+			sz = 1
+		}
+		at := c.fetch32()
+		if op < 0xA2 {
+			c.setReg(eax, sz, c.ld(at, sz))
+		} else {
+			c.st(at, sz, c.reg(eax, sz))
+		}
 	case op == 0xA8:
 		c.alu(4, c.reg(eax, 1), c.fetch8(), 1)
 	case op == 0xA9:
@@ -670,6 +681,16 @@ func (c *cpu) step() {
 		case 3:
 			v := c.alu(5, 0, c.get(o, sz), sz)
 			c.put(o, sz, v)
+		case 6: // div r/m32: edx:eax by the operand (#841: the cave's decimal conversion at -Os)
+			if sz != 4 {
+				c.fail("F7 /6 at size %d is not modelled", sz)
+			} else if d := uint64(c.get(o, 4)); d == 0 {
+				c.fail("divide by zero")
+			} else if n := uint64(c.r[edx])<<32 | uint64(c.r[eax]); n/d > 0xFFFFFFFF {
+				c.fail("divide overflow")
+			} else {
+				c.r[eax], c.r[edx] = uint32(n/d), uint32(n%d)
+			}
 		default:
 			c.fail("F7 /%d (mul, div) is not modelled", r)
 		}
