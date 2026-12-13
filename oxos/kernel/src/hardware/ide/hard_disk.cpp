@@ -62,7 +62,8 @@ static void H720CheckReset() {
         return;
     st.StatsReset = 0;
     memset(&st.Rd, 0, __builtin_offsetof(H720_DISK_STATS, LockWaited) + sizeof(st.LockWaited) - __builtin_offsetof(H720_DISK_STATS, Rd));
-    memset(&st.Grant, 0, sizeof(st) - __builtin_offsetof(H720_DISK_STATS, Grant)); // FloorOn (before Grant) is a switch, not a counter
+    // FloorOn (before Grant) is a switch and CtlUdma (after the counters) a status, not counters
+    memset(&st.Grant, 0, __builtin_offsetof(H720_DISK_STATS, CtlUdma) - __builtin_offsetof(H720_DISK_STATS, Grant));
 }
 
 static H720_DIR_TIMES &H720Dir(bool Write) {
@@ -211,8 +212,8 @@ void H720InitDiskStats() {
 #endif
 #if H720_UDMA
     // Every start begins at UDMA 2. The drive keeps the mode a title raised it to over a quick restart, so it is sent back before the first command.
-    H720Stats.UdmaMode = kept && udma <= 6 ? udma : 2;
-    H720Stats.UdmaAsk = H720Stats.UdmaMode != 2 ? 3 : 0; // 3 = mode 2 + 1
+    H720Stats.UdmaMode = kept && udma <= UDMA_CTL_TOP ? udma : 2; // the controller has no value for UDMA 6 (disk_udma.h): the drive is never put there
+    H720Stats.UdmaAsk = UdmaAskAtStart(kept); // the first command puts drive and controller at 2 after a quick restart
 #endif
     H720Stats.Magic = H720_STATS_MAGIC;
     H720Stats.Size = sizeof(H720Stats);
@@ -415,6 +416,13 @@ static void DiskStartTransfer(PIRP Irp) {
 #if H720_PROBE1
     H720CheckReset();
     H720NoteChunkStart(Irp, s);
+#if H720_UDMA
+    { // the status byte: what the controller holds for the hard disk now (before a pending mode change)
+        ULONG flags = save_flags_cli();
+        H720Stats.CtlUdma = chipset::ReadPci8(0, 9, UDMA_CTL_BYTE_PCI);
+        restore_flags(flags);
+    }
+#endif
 #endif
     PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
     KIRQL old = KfRaiseIrql(ch->InterruptIrql);
@@ -1002,26 +1010,36 @@ static bool H720ApplyLookAhead() {
 }
 
 #if H720_UDMA
+// The controller's UDMA timing byte for the hard disk (disk_udma.h): written, then read back into the status byte. Interrupts are off for the index and data
+// port pair, which nothing else may use in between. The caller is at the channel's IRQL, the channel idle.
+static void H720SetController(UCHAR Byte) {
+    ULONG flags = save_flags_cli();
+    chipset::WritePci8(0, 9, UDMA_CTL_BYTE_PCI, Byte);
+    H720Stats.CtlUdma = chipset::ReadPci8(0, 9, UDMA_CTL_BYTE_PCI);
+    restore_flags(flags);
+}
+
 // The drive's UDMA mode (N = 0 to 6, only one IDENTIFY word 88 lists): SET FEATURES transfer mode, with the interrupt held off as for the look-ahead. The caller
 // is at the channel's IRQL and the channel is idle. True when a command was sent (the caller then waits for the drive to be ready again); *Worked, when given, says
 // whether the drive accepted it (the mode in UdmaMode is then the one in use).
+// UdmaChangeMode (disk_udma.h) sets the drive and then the controller: this is the driver's side of it.
+struct H720_UDMA_ENV {
+    bool Listed(UCHAR Mode) { return H720Stats.IdentifyValid && UdmaCountAllowed(0x40 | Mode, H720Stats.Id88); }
+    bool Send(UCHAR Mode) {
+        outb(IDE_CONTROL, 2); // nIEN
+        bool ok = DiskCommand(0xEF, 0x03, 0x40 | Mode);
+        inb(IDE_STATUS);
+        outb(IDE_CONTROL, 0);
+        return ok;
+    }
+    void Accepted(UCHAR Mode) { H720Stats.UdmaMode = Mode; }
+    void Refused() { H720Game.UdmaFail += H720Game.UdmaFail < 255; }
+    void SetController(UCHAR Byte) { H720SetController(Byte); }
+};
+
 static bool H720SetUdma(UCHAR Mode, bool *Worked) {
-    H720_DISK_STATS &st = H720Stats;
-    if (Worked)
-        *Worked = false;
-    if (Mode > 6 || !st.IdentifyValid || !UdmaCountAllowed(0x40 | Mode, st.Id88))
-        return false;
-    outb(IDE_CONTROL, 2); // nIEN
-    bool ok = DiskCommand(0xEF, 0x03, 0x40 | Mode);
-    if (ok)
-        st.UdmaMode = Mode;
-    else if (H720Game.UdmaFail < 255)
-        H720Game.UdmaFail++;
-    if (Worked)
-        *Worked = ok;
-    inb(IDE_STATUS);
-    outb(IDE_CONTROL, 0);
-    return true;
+    H720_UDMA_ENV env;
+    return UdmaChangeMode(env, Mode, Worked);
 }
 
 // The byte the PC pokes (UdmaAsk), or the step-down after interface CRC errors, or the mode sent again after a restart or a channel reset: sent before the next
@@ -1047,7 +1065,8 @@ static bool H720ApplyUdma() {
 void H720LookAheadAfterReset() {
     H720_DISK_STATS &st = H720Stats;
 #if H720_UDMA
-    st.UdmaAsk = st.UdmaMode + 1; // always, mode 2 too: the drive's default after a reset is not necessarily UDMA 2
+    st.UdmaAsk = UdmaAskAfterReset(st.UdmaMode); // always, mode 2 too: the drive's default after a reset is not necessarily UDMA 2
+    H720SetController(UDMA_CTL_SAFE); // the drive's mode is not known until that command has run: the controller is never faster than UDMA 2 meanwhile
 #endif
     if (!st.IdentifyValid || (st.LookAheadState & 0x7F) < 2)
         return;

@@ -66,13 +66,16 @@ struct H720_DISK_STATS {
     H720_STAGE Hold;   // 0x2D8 lock held: taken (its owner running) to released, every acquisition: count, sum, worst
     ULONG FloorHandOvers; // 0x2E4 hand-overs where the next owner was put on the floor (the switch on)
     ULONG FloorRaised; // 0x2E8 floors that changed a thread's priorities (owner or next owner below the level)
+    UCHAR CtlUdma;     // 0x2EC read-only: the IDE controller's UDMA timing byte for the hard disk (PCI 0x63) read back from configuration space before each disk command
+                       //       (0xC2 UDMA 0, 0xC1 1, 0xC0 2, 0xC4 3, 0xC5 4, 0xC6 5; it should equal the byte of UdmaMode, or 0xC0 after a mode change the drive refused); 0 = not read yet
+    UCHAR CtlPad[3];   // 0x2ED
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
 static_assert(__builtin_offsetof(H720_DISK_STATS, FloorOn) == 0x2A8 && __builtin_offsetof(H720_DISK_STATS, Grant) == 0x2AC &&
               __builtin_offsetof(H720_DISK_STATS, GrantHist) == 0x2B8 && __builtin_offsetof(H720_DISK_STATS, Hold) == 0x2D8 &&
-              __builtin_offsetof(H720_DISK_STATS, FloorHandOvers) == 0x2E4);
-static_assert(sizeof(H720_DISK_STATS) == 0x2EC);
+              __builtin_offsetof(H720_DISK_STATS, FloorHandOvers) == 0x2E4 && __builtin_offsetof(H720_DISK_STATS, CtlUdma) == 0x2EC);
+static_assert(sizeof(H720_DISK_STATS) == 0x2F0);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);

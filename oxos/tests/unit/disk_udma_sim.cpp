@@ -49,9 +49,161 @@ static void stepDown() {
     CHECK(mode == 2 && asks == 1 && icrc == 6, "five errors after the step make no further request");
 }
 
+// --- The controller's byte (#790): the table, and "drive and controller never disagree" over every path that changes a mode.
+static void table() {
+    // the values, from the source named in disk_udma.h: UDMA 0 to 5
+    const u8 want[6] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6};
+    for (u8 m = 0; m < 6; m++) {
+        CHECK(UdmaCtlByte(m) == want[m], "the byte of each mode");
+        CHECK(UdmaCtlMode(UdmaCtlByte(m)) == m, "and back");
+    }
+    CHECK(UdmaCtlByte(2) == 0xC0 && UDMA_CTL_SAFE == 0xC0 && UdmaCtlByte(2) == UDMA_CTL_SAFE, "UDMA 2 is the byte every start sets");
+    CHECK(UdmaCtlByte(6) == 0 && UdmaCtlByte(7) == 0 && UdmaCtlByte(255) == 0, "no value for UDMA 6 and up");
+    CHECK(UdmaClampMode(6) == 5 && UdmaClampMode(5) == 5 && UdmaClampMode(0) == 0 && UdmaClampMode(2) == 2, "UDMA 6 is limited to 5");
+    CHECK(UdmaCtlMode(0xC3) == 0xFF && UdmaCtlMode(0x00) == 0xFF && UdmaCtlMode(0xC7) == 0xFF, "other bytes are no mode");
+    for (u8 m = 0; m < 6; m++) { // all bytes differ, and each is 0xC0 plus a code below 8
+        CHECK((UdmaCtlByte(m) & 0xF8) == 0xC0, "enable bits and a 3-bit code");
+        for (u8 k = 0; k < m; k++) CHECK(UdmaCtlByte(k) != UdmaCtlByte(m), "bytes differ");
+    }
+    CHECK(UDMA_CTL_BYTE_PCI == 0x63 && 0x60 + (3 - 0) == UDMA_CTL_BYTE_PCI, "the hard disk (primary master) is byte 3 of the register at 0x60; the DVD drive's 0x62 is not touched");
+    CHECK(UdmaCtlAfter(true, 4) == 0xC5 && UdmaCtlAfter(false, 4) == 0xC0 && UdmaCtlAfter(false, 0) == 0xC0, "a refused change puts the controller at UDMA 2");
+}
+
+// The drive, the controller and the driver's bookkeeping (UdmaMode, UdmaAsk), driven by the very UdmaChangeMode, UdmaAskAtStart and UdmaAskAfterReset the driver runs.
+struct Machine {
+    // the world
+    u8 driveMode;      // the mode the drive really is in
+    u8 ctl;            // the controller's byte for the hard disk (0 = never set)
+    bool accept;       // the drive accepts SET FEATURES
+    u16 id88;          // IDENTIFY word 88
+    u8 defaultMode;    // the drive's mode after a reset
+    // the driver
+    u8 udmaMode, udmaAsk, icrc, tries, fails, sent;
+    u8 SavedCtlAfterBoot;
+    bool Listed(u8 m) { return UdmaCountAllowed(0x40 | m, id88); }
+    bool Send(u8 m) { sent++; if (!accept) return false; driveMode = m; return true; }
+    void Accepted(u8 m) { udmaMode = m; }
+    void Refused() { fails += fails < 255; }
+    void SetController(u8 b) { ctl = b; }
+    // ApplyUdma, as in hard_disk.cpp: the ask stays until the drive accepted it, three tries at most
+    bool Apply() {
+        if (udmaAsk < 1 || udmaAsk > 7) { udmaAsk = 0; return false; }
+        u8 ask = udmaAsk;
+        bool worked = false, s = UdmaChangeMode(*this, (u8)(ask - 1), &worked);
+        if (worked || !s || ++tries >= 3) { tries = 0; udmaAsk = 0; }
+        return s;
+    }
+    // the point where the next DMA command is programmed: pending changes are applied first, as DiskStartTransfer does
+    void BeforeDma() { for (int i = 0; i < 4 && udmaAsk; i++) Apply(); }
+    // events
+    void Boot(bool kept, u8 keptMode, u8 driveAtBoot) {
+        driveMode = driveAtBoot;
+        ctl = UDMA_CTL_SAFE; // InitPci
+        udmaMode = kept && keptMode <= UDMA_CTL_TOP ? keptMode : 2;
+        udmaAsk = UdmaAskAtStart(kept);
+        tries = 0;
+    }
+    void ChannelReset() { driveMode = defaultMode; udmaAsk = UdmaAskAfterReset(udmaMode); ctl = UDMA_CTL_SAFE; }
+    void Ask(u8 mode) { udmaAsk = (u8)(mode + 1); }
+    void Crc() { icrc += icrc < 255; if (UdmaStepDown(icrc, udmaMode)) udmaAsk = 3; }
+    // the invariants at a DMA start
+    void Check(bool allowSlowController, const char *what) {
+        u8 cm = UdmaCtlMode(ctl);
+        CHECK(cm != 0xFF, "the controller byte is always one of the six");
+        CHECK(cm <= driveMode, "never a faster controller than drive");
+        if (!allowSlowController) CHECK(cm == driveMode && driveMode == udmaMode, "drive, controller and bookkeeping agree");
+        (void)what;
+    }
+};
+
+static void bothAgree() {
+    const u16 words[] = {0x3F, 0x7F, 0x1F, 0x07};
+    const u8 modes[] = {0, 1, 2, 3, 4, 5, 6}; // a 7 would be UdmaAsk 8: the driver drops it
+    for (u16 w : words) for (int acc = 0; acc < 2; acc++) for (u8 def = 2; def <= 5; def++) {
+        // a title or the PC asks for each mode in turn, starting at UDMA 2 (cold boot)
+        Machine m = {}; m.id88 = w; m.accept = acc; m.defaultMode = def;
+        m.Boot(false, 0, 2);
+        m.BeforeDma(); m.Check(false, "cold start");
+        for (u8 a : modes) for (u8 b : modes) {
+            m.Ask(a); m.BeforeDma();
+            bool ok = m.accept || UdmaClampMode(a) == 2;
+            (void)ok;
+            // a request the drive refuses or does not list leaves the controller no faster than the drive
+            m.Check(true, "after a request");
+            if (m.accept && m.Listed(UdmaClampMode(a))) m.Check(false, "an accepted request");
+            m.Ask(b); m.BeforeDma(); m.Check(true, "second request");
+        }
+    }
+    for (u16 w : words) for (u8 def = 2; def <= 5; def++) {
+        // the drive accepting: every mode from every mode, both agree after each
+        for (u8 from = 0; from < 7; from++) for (u8 to = 0; to < 7; to++) { // the pokeable modes: UDMA 0 to 6 (UdmaAsk 1 to 7)
+            Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = def;
+            m.Boot(false, 0, 2); m.BeforeDma();
+            m.Ask(from); m.BeforeDma(); m.Check(false, "from");
+            m.Ask(to); m.BeforeDma(); m.Check(false, "to");
+            CHECK(m.driveMode == UdmaClampMode(to) && UdmaCtlMode(m.ctl) == UdmaClampMode(to), "UDMA 6 becomes 5 for drive and controller");
+            CHECK(!(UdmaClampMode(to) > 5), "no mode above 5 reaches the drive");
+        }
+        (void)w;
+    }
+    // quick restart: the drive kept a title's mode (any of 0 to 6), the kernel's bookkeeping kept it too (or 6 from an older kernel): the first command makes both 2
+    for (u8 kept = 0; kept <= 6; kept++) for (int acc = 0; acc < 2; acc++) {
+        Machine m = {}; m.id88 = 0x7F; m.accept = acc; m.defaultMode = 2;
+        m.Boot(true, kept, kept);
+        if (kept >= 2) m.Check(true, "right after the restart (the controller is at 2, the drive at its kept mode: no DMA yet)");
+        m.BeforeDma();
+        if (acc) { m.Check(false, "first command"); CHECK(m.driveMode == 2 && m.ctl == 0xC0, "both at 2"); }
+        else CHECK(m.ctl == UDMA_CTL_SAFE, "a drive that refuses leaves the controller at 2");
+    }
+    // a restart where the drive was reset to a default of 2..5 and the kernel still believes the kept mode
+    for (u8 kept = 0; kept <= 5; kept++) for (u8 def = 2; def <= 5; def++) {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = def;
+        m.Boot(true, kept, def);
+        m.BeforeDma(); m.Check(false, "restart with a reset drive");
+    }
+    // channel reset in the middle of a run at each mode: until the mode is asked again the controller is at 2; after it both agree again
+    for (u8 mode = 0; mode <= 5; mode++) for (u8 def = 2; def <= 5; def++) for (int acc = 0; acc < 2; acc++) {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = def;
+        m.Boot(false, 0, 2); m.BeforeDma(); m.Ask(mode); m.BeforeDma(); m.Check(false, "before the reset");
+        m.ChannelReset();
+        m.Check(true, "right after the reset");
+        CHECK(m.ctl == UDMA_CTL_SAFE, "the controller is at 2 until the mode is sent again");
+        m.accept = acc;
+        m.BeforeDma();
+        if (acc) m.Check(false, "after the reset, the mode asked for again");
+        else CHECK(m.ctl == UDMA_CTL_SAFE && UdmaCtlMode(m.ctl) <= m.driveMode, "a drive that refuses after the reset: the controller stays at 2");
+    }
+    // interface CRC errors: the second steps both down to 2
+    for (u8 mode = 3; mode <= 5; mode++) {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
+        m.Boot(false, 0, 2); m.BeforeDma(); m.Ask(mode); m.BeforeDma(); m.Check(false, "raised");
+        m.Crc(); m.BeforeDma(); m.Check(false, "first error: no change");
+        CHECK(m.driveMode == mode, "the first error keeps the mode");
+        m.Crc(); m.BeforeDma(); m.Check(false, "second error");
+        CHECK(m.driveMode == 2 && m.ctl == 0xC0 && m.udmaMode == 2, "the second error steps both down to UDMA 2");
+    }
+    // three tries at most, then the request is dropped; the controller never ends faster than the drive
+    {
+        Machine m = {}; m.id88 = 0x7F; m.accept = false; m.defaultMode = 2;
+        m.Boot(false, 0, 2); m.BeforeDma();
+        m.Ask(5); m.BeforeDma();
+        CHECK(m.sent == 3 && m.udmaAsk == 0 && m.fails == 3, "a refused mode is tried three times");
+        m.Check(false, "after three refusals everything is still at 2");
+    }
+    // a mode the drive does not list is never sent and changes nothing
+    {
+        Machine m = {}; m.id88 = 0x07; m.accept = true; m.defaultMode = 2;
+        m.Boot(false, 0, 2); m.BeforeDma();
+        m.Ask(5); m.BeforeDma();
+        CHECK(m.sent == 0 && m.driveMode == 2 && m.ctl == 0xC0, "an unlisted mode is not sent and the controller stays");
+    }
+}
+
 extern "C" void Start() {
     choice();
     stepDown();
+    table();
+    bothAgree();
     outn("failures: ", (u64)failures);
     out(failures ? "FAIL\n" : "PASS\n");
     ExitProcess(failures ? 1 : 0);
