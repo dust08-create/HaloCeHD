@@ -4,7 +4,7 @@
  * and never touches port 0xCF9, the AC97 codec or 00:00.1/00:00.2.
  * The quiesce sequence and the trampoline (tramp.asm) are derived in part from OXOS (GPL-2.0, v0.6.9, https://github.com/kooscode/oxos).
  * Licence, derivation and changes: loader/NOTICE.md; the licence text: loader/LICENSE. */
-#include "probe0.h"
+#include "common.h"
 
 #ifndef PROBE_JUMP
 #define PROBE_JUMP 0
@@ -17,7 +17,8 @@ const volatile u32 probe_jump = PROBE_JUMP;
 #define RED    0xFF4040
 #define AMBER  0xFFA000
 #define GREY   0xA0A0A0
-#define SELF_MAP 0xC0300000u
+
+#include "quiesce.h" /* the ten stages, shared with probe1 */
 
 _Static_assert(STAGE_WIN_LO > FORBID_LOW_HI, "the staging window starts above the first 16 MB");
 _Static_assert(STAGE_WIN_HI < FORBID_TOP_LO, "the staging window ends below the GPU's top-of-memory area");
@@ -37,41 +38,9 @@ static struct {
     u16 kv[4];
 } S;
 
-static char ln[80];
-static u32 ln_n;
-static void s_(const char *s) { while (*s) ln[ln_n++] = *s++; }
-static void h_(u32 v, u32 digits) {
-    for (u32 i = digits; i-- > 0;)
-        ln[ln_n++] = "0123456789ABCDEF"[(v >> (4 * i)) & 15];
-}
-static void d_(u32 v) {
-    char t[11];
-    u32 n = 0;
-    do {
-        t[n++] = (char)('0' + v % 10);
-        v /= 10;
-    } while (v);
-    while (n)
-        ln[ln_n++] = t[--n];
-}
-static void put(u32 row, u32 rgb) {
-    ln[ln_n] = 0;
-    gfx_clear_rows(row, 1);
-    gfx_text(0, row, ln, rgb);
-    ln_n = 0;
-}
+#include "text.h"
 
-static volatile u32 *pde_ptr(void) { return (volatile u32 *)SELF_MAP; }
 static u32 g_end; /* first free text row below page 1 */
-
-/* The IDE bus-master I/O base (PCI 00:09.0 register 0x20): 0 unless it is an I/O base in the range the MCPX uses (0xFF00-0xFFF0, 16-byte aligned). */
-static u16 ide_bm_base(void) {
-    u32 bar4 = pci_r32(9, 0x20);
-    u32 base = bar4 & 0xFFFC;
-    if (!(bar4 & 1) || (bar4 >> 16) != 0 || base < 0xFF00 || base > 0xFFF0 || (base & 0xF))
-        return 0;
-    return (u16)base;
-}
 
 static void gather(void) {
     __asm__ volatile("movl %%cr0,%0" : "=r"(S.cr0));
@@ -235,24 +204,6 @@ static void page1(void) {
 
 /* ---- the dry jump ---- */
 
-static u32 mapio(u32 phys, u32 dev, u32 bar_off) {
-    if ((pci_r32(dev, bar_off) & ~0xFFFu) != phys || !(pci_r32(dev, 4) & 2))
-        return 0; /* not where we expect, or memory decode off: leave it alone */
-    return k_mapio(phys, 0x1000);
-}
-
-/* The disk is idle: not busy, no data request, bus master not active. Waits up to ms milliseconds. */
-static int ide_idle(u16 bm, u32 ms) {
-    for (u32 i = 0; i <= ms; i++) {
-        u8 st = inb(0x3F6);
-        u8 b = inb((u16)(bm + 2));
-        if (!(st & 0x88) && !(b & 1))
-            return 1;
-        pm_wait_ms(1);
-    }
-    return 0;
-}
-
 /* After the first stage nothing can safely return to the host kernel: say why, show the refusal pattern, and wait for power off. */
 static void __attribute__((noreturn)) stop(u32 after_stage, const char *why) {
     ln_n = 0;
@@ -270,15 +221,6 @@ static void stage_begin(u32 n) {
 static void stage_end(u32 n) {
     gfx_box(n - 1, GREEN);
     pm_wait_ms(500);
-}
-
-static void ohci_stop(volatile u32 *r) {
-    r[0x14 / 4] = 0xC000007F; /* HcInterruptDisable: all */
-    r[0x04 / 4] = 0;          /* HcControl: USB reset state, every list off */
-    r[0x08 / 4] = 1;          /* HcCommandStatus: host controller reset */
-    for (u32 i = 0; i < 100 && (r[0x08 / 4] & 1); i++)
-        udelay(1);
-    r[0x04 / 4] = 0;          /* back to the reset state the reset leaves suspend in */
 }
 
 static void refuse(const char *why) {
@@ -345,69 +287,7 @@ static void __attribute__((noreturn)) do_jump(void) {
     gfx_text(0, row, "QUIESCE: AMBER = RUNNING, GREEN = DONE", YELLOW);
     s_("WINDOWS USB0 "); d_(usb0 != 0); s_(" USB1 "); d_(usb1 != 0); s_(" NIC "); d_(nic != 0); s_(" AC97 "); d_(ac != 0); s_(" (1 = MAPPED)");
     put(row + 1, GREY);
-    /* 1 */ stage_begin(1);
-    k_raise_irql(31);
-    __asm__ volatile("cli" ::: "memory");
-    stage_end(1);
-    /* 2 */ stage_begin(2);
-    outb(0x21, 0xFF);
-    outb(0xA1, 0xFF);
-    stage_end(2);
-    /* 3 */ stage_begin(3);
-    *(volatile u32 *)0xFD000140 = 0; /* NV2A interrupts off */
-    stage_end(3);
-    /* 4 */ stage_begin(4);
-    if (usb0) ohci_stop((volatile u32 *)usb0);
-    if (usb1) ohci_stop((volatile u32 *)usb1);
-    stage_end(4);
-    /* 5 */ stage_begin(5);
-    if (nic) {
-        volatile u32 *n = (volatile u32 *)nic;
-        n[0x84 / 4] = 0; /* transmitter off */
-        n[0x94 / 4] = 0; /* receiver off */
-        for (u32 i = 0; i < 100000 && (n[0x98 / 4] & 1); i++)
-            udelay(1);
-        n[0x144 / 4] = 0x14; /* TxRxControl: reset */
-        (void)n[0x144 / 4];
-        udelay(10);
-        n[0x144 / 4] = 0x04;
-        n[0x104 / 4] = 0;
-        n[0x100 / 4] = 0;
-        n[0x188 / 4] = 0;
-        n[0x004 / 4] = 0;     /* interrupt mask */
-        n[0x000 / 4] = 0x1FF; /* acknowledge */
-    }
-    stage_end(5);
-    /* 6 */ stage_begin(6);
-    if (ac) {
-        ((volatile u8 *)ac)[0x11B] = 0; /* PCM out DMA stopped; the codec's reset line is never touched */
-        ((volatile u8 *)ac)[0x17B] = 0; /* S/PDIF out */
-    }
-    stage_end(6);
-    /* 7 */ stage_begin(7);
-    if (!ide_idle(bm, 2000)) /* idle again, now that interrupts are off: a transfer may have started since the first check */
-        stop(6, "IDE BUSY WITH INTERRUPTS OFF");
-    outb(bm, 0); /* IDE bus master command: stop */
-    {
-        static const u8 devs[] = {2, 3, 4, 5, 6, 9}; /* USB0, USB1, NIC, APU, AC97, IDE: bus mastering off. Not 00:00.1/.2, not the codec. */
-        for (u32 i = 0; i < sizeof devs; i++)
-            pci_w16(devs[i], 4, (u16)(pci_r32(devs[i], 4) & ~4u));
-    }
-    stage_end(7);
-    /* 8 */ stage_begin(8);
-    {
-        volatile u32 *pmc = (volatile u32 *)0xFD000200; /* GPU engines: PFIFO and PGRAPH off, then on again */
-        u32 en = *pmc;
-        *pmc = en & ~0x1100u;
-        *pmc = en;
-    }
-    stage_end(8);
-    /* 9 */ stage_begin(9);
-    if (pde_ptr()[pde_idx] != 0) /* empty when chosen; checked again right before the write */
-        stop(8, "PAGE ENTRY NOT EMPTY");
-    pde_ptr()[pde_idx] = (pde_idx << 22) | 0xE3; /* identity map the staging region: 4 MB page, present, writable, accessed, dirty */
-    __asm__ volatile("movl %%cr3,%%eax; movl %%eax,%%cr3; wbinvd" ::: "eax", "memory");
-    stage_end(9);
+#include "quiesce_stages.inc" /* stages 1 to 9, shared with probe1 */
     /* 10 */ stage_begin(10);
     gfx_text(0, row + 2, "TRAMPOLINE: PAGING OFF, COPY, CHECK, PAINT", YELLOW);
     pm_wait_ms(500);

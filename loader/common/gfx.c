@@ -11,7 +11,7 @@
  *      (NTSC or PAL), which is an EEPROM setting, and nothing here reads the EEPROM.
  * The AV pack is SMC register 0x04 (spec/stock/12 section 4; the values 0 SCART, 1 HDTV, 2 VGA, 4 S-video, 6 composite, 7 none: OXOS BootModeWord).
  * Licence and what is derived from OXOS: see loader/NOTICE.md. */
-#include "probe0.h"
+#include "common.h"
 #include "font5x7.h"
 
 #define NV(o) (*(volatile u32 *)(0xFD000000u + (o)))

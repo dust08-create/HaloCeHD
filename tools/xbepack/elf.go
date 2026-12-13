@@ -49,3 +49,22 @@ func FromELF(path, thunkSym, title string, titleID uint32) (Image, error) {
 	}
 	return img, nil
 }
+
+// ElfSymbol is the value of the named symbol of a linked ELF (the address the loader sees it at), or an error when there is none.
+func ElfSymbol(path, name string) (uint32, error) {
+	f, err := elf.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	syms, err := f.Symbols()
+	if err != nil {
+		return 0, err
+	}
+	for _, s := range syms {
+		if s.Name == name {
+			return uint32(s.Value), nil
+		}
+	}
+	return 0, fmt.Errorf("symbol %s not found", name)
+}

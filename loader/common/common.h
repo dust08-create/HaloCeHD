@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only
- * probe0 (#776): shared declarations. Freestanding C for the original Xbox (i686, ring 0, no libc). Licence: loader/NOTICE.md.
- * Integer only: the build passes -mno-mmx -mno-sse -mno-80387, and a test reads the disassembly to confirm. */
-#ifndef PROBE0_H
-#define PROBE0_H
+ * Shared by probe0 and probe1 (#776, #780): declarations. Freestanding C for the original Xbox (i686, ring 0, no libc). Licence: loader/NOTICE.md.
+ * Integer only: the build passes -mno-mmx -mno-sse -mno-80387, and a test reads the disassembly to confirm.
+ * Each program supplies its own layout.h and imports.h (found through -I). */
+#ifndef LOADER_COMMON_H
+#define LOADER_COMMON_H
 
 #include "layout.h"
 
@@ -21,8 +22,9 @@ static inline u32 flags_cli(void) { u32 f; __asm__ volatile("pushfl; popl %0; cl
 static inline void flags_restore(u32 f) { __asm__ volatile("pushl %0; popfl" ::"r"(f) : "memory", "cc"); }
 
 /* ---- kernel imports, through the xbe's thunk table (hw.c) ---- */
-enum { K_RAISEIRQL, K_SMB_READ, K_TOFIRMWARE, K_MMALLOC, K_MMPHYS, K_MMVALID, K_MMSTATS, K_MMMAPIO, K_MMUNMAPIO,
-       K_KVERSION, K_IMAGENAME, K_AVOPT, K_AVSET, K_COUNT };
+#include "imports.h" /* the program's list: IMPORT_LIST(X) of X(name, ordinal); it starts with COMMON_IMPORTS(X) (common_imports.h) */
+#define IMPORT_ENUM(n, o) n,
+enum { IMPORT_LIST(IMPORT_ENUM) K_COUNT };
 extern u32 kthunk[K_COUNT + 1];
 u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot); /* a virtual address, 0 on failure */
 u32 k_phys(u32 va);
