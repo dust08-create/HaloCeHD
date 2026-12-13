@@ -1,13 +1,12 @@
 ; PART 4b  PLAYTEST FLAVOUR (h7 build --playtest only; design docs/modules/playtest.md, )
-; Bug snapshots on the screenshot button, crash capture into bug folders, last_state.txt for hangs,
-; the build tag in the pause menu. Release and telem never include this file.
+; Bug snapshots on the screenshot button, the build tag in the pause menu. Release and telem never include this file.
 ; ############################################################################
 
 ; ============================================================================
 ; BUG SNAPSHOT (the tester's screenshot button, mod menu SCREENSHOT KEYS)
 ; ============================================================================
 ; Press (dbg_present_tick, game thread, after Present):
-;   D:\bugs\NNNN\ (next free number; crash folders share the counter), event BC_SNAPSHOT,
+;   D:\bugs\NNNN\ (next free number), event BC_SNAPSHOT,
 ;   screen.bmp (take_screenshot, same capture as the plain screenshot), the state text built
 ;   in memory (pt_state_build: game state from playtest.c, mod settings, mod state, event ring).
 ;   In gameplay: Halo's own core_save is requested (byte 0x2E36B5); the main loop runs
@@ -22,11 +21,9 @@
 ; copy (3), pt_frame in gov_frame (C, 3 stores). No file I/O unless something happens.
 ; ============================================================================
 PT_CHUNK        equ 0x10000               ; core.bin copy: bytes per frame
-PT_REGION       equ 0x8000                ; text buffer regions: snapshot, last_state (async write), crash
+PT_REGION       equ 0x8000                ; text buffer: the snapshot's state.txt
 PT_SNAP         equ 0
-PT_LAST         equ PT_REGION
-PT_CRASH        equ 2 * PT_REGION
-PT_BUF_SIZE     equ 3 * PT_REGION
+PT_BUF_SIZE     equ PT_REGION
 PT_C_MAX        equ 0x5000                ; the C part of the state text (playtest.c writer is bounded by it)
 PT_ASM_MAX      equ 0x1800                ; header + settings + mod state + event ring (worst case ~3.2 KB: emu_playtest)
 PT_NOTES_MAX    equ 0x400                 ; snapshot result lines (pt_finish / the provisional line)
@@ -168,44 +165,23 @@ s_k_loading: db ' loading=', 0
 ; ---------------------------------------------------------------------------
 ; files: D:\bugs\<prefix>NNNN folders
 ; ---------------------------------------------------------------------------
-pt_mkbugs:                                ; D:\bugs (create if missing)
-    pushad
-    mov     esi, s_pt_bugs
-    mov     eax, 0x00100001               ; FILE_LIST_DIRECTORY | SYNCHRONIZE
-    mov     ecx, FILE_OPEN_IF
-    mov     edx, OPT_DIR
-    mov     ebx, 0x10
-    call    f_open
-    call    f_close
-    popad
-    ret
-
-; EBX = prefix ('' / 'crash_') -> pt_dir = \??\D:\bugs\<prefix>NNNN created, g_pt_num; CF=1 on failure.
-; ss_bug_new (shotfs.c) scans D:\bugs once, numbers without probing, and for a snapshot (not a crash folder) makes room:
-; bug_max snapshots, 700 entries, free space for the folder + the 64 MiB floor: the oldest snapshots are deleted (never a
-; crash_NNNN folder). [g_pt_deleted] = snapshots deleted by this call, [OCC_ss_err] = why it failed (1 disk full, 2 limit, 3 other).
+; -> pt_dir = \??\D:\bugs\NNNN created, g_pt_num; CF=1 on failure.
+; ss_bug_new (shotfs.c) scans D:\bugs once, numbers without probing, and makes room:
+; bug_max snapshots, 700 entries, free space for the folder + the 64 MiB floor: the oldest snapshots are deleted.
+; [g_pt_deleted] = snapshots deleted by this call, [OCC_ss_err] = why it failed (1 disk full, 2 limit, 3 other).
 pt_new_folder:
     pushad
     mov     dword [g_pt_deleted], 0
-    xor     ecx, ecx
-    xor     edx, edx
-    cmp     ebx, s_empty
-    je      .snap
-    mov     ecx, 1                        ; a crash folder only needs a name: the text goes first, the screenshot checks the space itself
-    jmp     .go
-.snap:
     mov     edx, [g_res_physW]            ; screen.bmp + core.bin + state.txt and notes
     imul    edx, [g_res_physH]
     shl     edx, 2
     add     edx, 54 + PT_CORE_SIZE + 0x10000
-.go:
     call    occ_xsave
     push    edx
-    push    ecx
     push    PT_CHUNK
     push    dword [g_pt_cbuf]
     call    OCC_ss_bug_new
-    add     esp, 16
+    add     esp, 12
     call    occ_xrest
     mov     ecx, [OCC_ss_ndel]
     mov     [g_pt_deleted], ecx
@@ -223,8 +199,6 @@ pt_new_folder:
     call    str_copy
     mov     byte [edi], '\'
     inc     edi
-    mov     esi, ebx
-    call    str_copy
     call    put_dec4_a
     mov     byte [edi], 0
     popad
@@ -320,7 +294,7 @@ pt_state_build:
     call    str_copy
     pushad
     call    occ_xsave
-    push    dword [ptr_MmIsAddressValid]  ; every game pointer is checked (also runs in the crash filter)
+    push    dword [ptr_MmIsAddressValid]  ; every game pointer is checked
     push    PT_C_MAX
     push    edi
     call    OCC_pt_state_fmt
@@ -413,7 +387,6 @@ pt_snapshot:
     pushad
     cmp     dword [g_pt_state], 0         ; one at a time
     jne     .x
-    mov     ebx, s_empty
     call    pt_new_folder
     jc      .fail
     cmp     dword [g_pt_buf], 0
@@ -780,26 +753,8 @@ pt_draw:
 .r: ret
 
 ; ---------------------------------------------------------------------------
-; main-loop event hooks (11_patch_table.asm, PLAYTEST): checkpoints, reverts, core save / load
+; main-loop event hook (11_patch_table.asm, PLAYTEST): core save
 ; ---------------------------------------------------------------------------
-pt_ckpt_hook:
-    call    0x031250
-    pushad
-    pushfd
-    xor     eax, eax                      ; no open here (the map load opened it)
-    call    pt_last_state
-    popfd
-    popad
-    ret
-
-pt_revert_hook:
-    call    0x031AA0
-    pushad
-    pushfd
-    popfd
-    popad
-    ret
-
 pt_coresave_hook:
     push    eax
     push    edx
@@ -822,89 +777,6 @@ pt_coresave_hook:
     popfd
     popad
     ret     8
-
-pt_coreload_hook:
-    call    0x031A10
-    pushad
-    pushfd
-    popfd
-    popad
-    ret
-
-; D:\bugs\last_state.txt (design item 4: a hang leaves the last known state). Map loads + checkpoints.
-; Owner rule: the checkpoint refresh must not hitch. So: the file is opened once (EAX=1: map loads only,
-; which are hitches anyway) for ASYNCHRONOUS I/O and stays open; each refresh formats the text (CPU only,
-; measured in emu_playtest), pads it to a fixed PT_REGION bytes (no truncation needed) and queues one
-; NtWriteFile at offset 0 without waiting. A refresh while the previous write is still pending is skipped.
-; The time spent inside NtWriteFile is kept (worst, us) and printed in state.txt for the HW check.
-pt_last_state:
-    pushad
-    mov     ebx, eax
-    mov     edi, [g_pt_buf]
-    test    edi, edi
-    jz      .x
-    cmp     dword [pt_ls_iosb], 0x103     ; STATUS_PENDING: the previous write is still in flight
-    je      .busy
-    cmp     dword [g_pt_ls_h], 0
-    jne     .have
-    test    ebx, ebx
-    jz      .x
-    call    pt_mkbugs
-    mov     esi, s_pt_last
-    mov     eax, GENERIC_WRITE_SYNC
-    mov     ecx, FILE_OVERWRITE_IF
-    mov     edx, 0x40                     ; FILE_NON_DIRECTORY_FILE, no FILE_SYNCHRONOUS_IO_*: asynchronous
-    mov     ebx, 0x80
-    call    f_open
-    test    eax, eax
-    jz      .x
-    mov     [g_pt_ls_h], eax
-.have:
-    add     edi, PT_LAST
-    mov     ebx, edi                      ; (pt_state_build keeps EBX)
-    call    pt_state_build
-    mov     esi, s_pt_lsw
-    call    str_copy
-    mov     eax, [g_pt_ls_us]
-    call    put_dec_a
-    mov     esi, s_pt_lsk
-    call    str_copy
-    mov     eax, [g_pt_ls_skip]
-    call    put_dec_a
-    call    crlf
-    lea     ecx, [ebx + PT_REGION - 2]    ; pad with spaces to the fixed size, CR LF last
-    sub     ecx, edi
-    mov     al, ' '
-    rep     stosb
-    call    crlf
-    mov     dword [pt_ls_iosb], 0x103
-    rdtsc
-    mov     [g_pt_t1], eax
-    push    pt_ls_off                     ; ByteOffset 0 (asynchronous handle: required)
-    push    PT_REGION
-    push    ebx                           ; the text (EBX = region start)
-    push    pt_ls_iosb
-    push    0
-    push    0
-    push    0
-    push    dword [g_pt_ls_h]
-    call    [ptr_NtWriteFile]
-    mov     ebx, eax
-    rdtsc
-    sub     eax, [g_pt_t1]
-    call    pt_tsc_us
-    cmp     eax, [g_pt_ls_us]
-    jbe     .m
-    mov     [g_pt_ls_us], eax
-.m: test    ebx, ebx
-    jns     .x                            ; pending (0x103) or done: the I/O manager fills pt_ls_iosb
-    mov     [pt_ls_iosb], ebx             ; refused: not pending
-    inc     dword [g_pt_ls_fail]
-    jmp     .x
-.busy:
-    inc     dword [g_pt_ls_skip]
-.x: popad
-    ret
 
 ALIGN 4
 g_pt_state:     dd 0                      ; 0 idle, 1 waiting for Halo's core_save, 2 copying core.bin
@@ -941,24 +813,15 @@ g_pt_shot_exp:  dd 0
 g_pt_shooting:  dd 0
 g_pt_sb0:       dd 0
 g_pt_capped:    dd 0
-g_pt_t1:        dd 0
-g_pt_ls_h:      dd 0                      ; last_state.txt (asynchronous handle, open for the session)
-g_pt_ls_us:     dd 0                      ; worst time inside its NtWriteFile (us)
-g_pt_ls_skip:   dd 0
-g_pt_ls_fail:   dd 0
-pt_ls_iosb:     dd 0, 0
-pt_ls_off:      dd 0, 0
 pt_asm_max_v:   dd PT_ASM_MAX             ; (tests)
 pt_c_max_v:     dd PT_C_MAX
 g_pt_loading:   db 0                      ; copy of g_loading_seen before loading_override_present clears it
 pt_tag_bounds:   dw 452, 12, 476, 632     ; build tag (y0, x0, y1, x1), 640x480 UI space
 pt_tag_bounds_w: dw 610, 16, 636, 985     ; 1138x640 layout
-s_empty:        db 0
 s_pt_bugs:      db '\??\D:\bugs', 0
 s_pt_screen:    db 'screen.bmp', 0
 s_pt_state:     db 'state.txt', 0
 s_pt_core:      db 'core.bin', 0
-s_pt_last:      db '\??\D:\bugs\last_state.txt', 0
 s_core_src:     db '\??\D:\core\core.bin', 0
 s_pt_head:      db 'HALO HD STATE (', BUILD_TAG, ')', 13, 10, 0
 s_pt_settings:  db 'settings: ', 0
@@ -974,8 +837,6 @@ s_pt_sw3:       db ' bytes written', 0
 s_pt_short:     db '  INCOMPLETE: short or failed write (disk full?)', 0
 s_pt_prov:      db 'snapshot in progress: core.bin not finished (if this is the last line, it never finished)', 13, 10, 0
 s_core_failed:  db 'core.bin: not copied (Halo', 39, 's core_save failed: D: read-only or full?)', 0
-s_pt_lsw:       db 'last_state.txt write: worst ', 0
-s_pt_lsk:       db ' us in NtWriteFile, skipped (write pending) ', 0
 s_pt_n_wfail:   db ' WRITE FAILED (DISK FULL?)', 0
 s_pt_c2:        db ' frames, slowest chunk ', 0
 s_pt_c3:        db ' us; Halo core_save took ', 0

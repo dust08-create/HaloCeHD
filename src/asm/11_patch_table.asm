@@ -412,13 +412,8 @@ static_patch_table:
     PATCH_D32 0x0E370C, 0x1D13FE - (0x0E370B + 5), tl_xset - (0x0E370B + 5)
 %endif
 %ifdef PLAYTEST
-    ; main-loop events for the playtest event log (64_playtest.asm)
-    PATCH_D32 0x0BD5B9, 0x031250 - (0x0BD5B8 + 5), pt_ckpt_hook - (0x0BD5B8 + 5)      ; checkpoint save
-    PATCH_D32 0x0BD537, 0x031AA0 - (0x0BD536 + 5), pt_revert_hook - (0x0BD536 + 5)    ; revert (death timer)
-    PATCH_D32 0x0BD5F5, 0x031AA0 - (0x0BD5F4 + 5), pt_revert_hook - (0x0BD5F4 + 5)    ; revert (0x2E369E)
-    PATCH_D32 0x0BD61C, 0x031AA0 - (0x0BD61B + 5), pt_revert_hook - (0x0BD61B + 5)    ; revert (0x2E369F)
+    ; main-loop event for the bug snapshot (64_playtest.asm)
     PATCH_D32 0x0BD6A0, 0x031160 - (0x0BD69F + 5), pt_coresave_hook - (0x0BD69F + 5)  ; core_save
-    PATCH_D32 0x0BD6BA, 0x031A10 - (0x0BD6B9 + 5), pt_coreload_hook - (0x0BD6B9 + 5)  ; core_load
 %endif
     dd  0                               ; end of table
 
