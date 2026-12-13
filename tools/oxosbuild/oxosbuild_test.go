@@ -138,6 +138,42 @@ func TestFlatRejects(t *testing.T) {
 	}
 }
 
+// TestFlatCraftedKernel: a crafted PE is an error, never a panic or a huge allocation.
+func TestFlatCraftedKernel(t *testing.T) {
+	// SizeOfImage near 4 GB: over the cap (and the uint32 sums below it would wrap).
+	for _, soi := range []uint32{kernelMaxBytes + 1, 0xFFFFFFE0, 0xFFFFFFFF} {
+		huge := synthPE(0x80010000, 0x400, soi, []synthSection{{name: ".data", va: 0x400, vsize: 0x10, raw: 0x10}})
+		if _, err := flatKernel(huge, synthModules(), 0); err == nil || !strings.Contains(err.Error(), "limit") {
+			t.Errorf("SizeOfImage %#x: %v", soi, err)
+		}
+	}
+	// A section table far behind a tiny SizeOfImage: its headers do not fit in the flat file.
+	d := synthPE(0x80010000, 0x400, 0x200, nil)
+	le := binary.LittleEndian
+	le.PutUint16(d[0x78+6:], 40)
+	d = append(d, make([]byte, 0x800)...)
+	copy(d[0x78+24+0xE0:], ".data") // entry 0: an empty .data
+	for _, soi := range []uint32{0x200} {
+		le.PutUint32(d[0x78+0x50:], soi)
+		if _, err := flatKernel(d, synthModules(), 0); err == nil || !strings.Contains(err.Error(), "outside the flat file") {
+			t.Errorf("section table outside the flat file: %v", err)
+		}
+	}
+	// Truncations of a good kernel at every length: an error or a result, never a panic.
+	good := synthKernel()
+	for n := 0; n < len(good); n += 7 {
+		flatKernel(good[:n], synthModules(), 0)
+	}
+	// e_lfanew and section counts pointing outside the file.
+	for _, at := range []int{0x3C, 0x78 + 6, 0x78 + 20, 0x78 + 0x50, 0x78 + 0x54} {
+		for _, v := range []uint32{0xFFFFFFFF, 0x7FFFFFFF, 0x10000} {
+			c := append([]byte{}, good...)
+			le.PutUint32(c[at:], v)
+			flatKernel(c, synthModules(), 0)
+		}
+	}
+}
+
 func TestPEChecksum(t *testing.T) {
 	// Words 0x0001 0x0002 and an odd tail byte 0x03, field skipped (offset 0..3): sum of the rest.
 	d := []byte{9, 9, 9, 9, 1, 0, 2, 0, 3}
