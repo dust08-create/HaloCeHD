@@ -162,6 +162,12 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					}
 					fmt.Fprintf(&b, "put %d files, %d bytes: %s\n", res.Files, res.Stats.Bytes, res.Stats.String())
 				}
+				for _, f := range files { // #823: the symbols of a build on the console stay under agent/syms/<tag>/
+					if t := xbeTag(f.Remote); t != "" && keepDeploySyms(filepath.Dir(f.Local), t) {
+						noteConsoleTag("put:"+strings.ToLower(f.Remote), t, t)
+						fmt.Fprintf(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
+					}
+				}
 				c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", res.Files, res.Stats.MBps(), len(res.Skipped))
 				m := map[string]any{"ok": true, "files": res.Files, "skipped": res.Skipped, "resumed": res.Resumed, "bytes": res.Stats.Bytes, "stream_bytes": res.Total}
 				if res.Files > 0 {

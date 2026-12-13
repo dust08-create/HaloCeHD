@@ -10,7 +10,7 @@ func init() {
 		Name:    "relaunch",
 		Short:   "quick-relaunch an xbe without the dashboard, wait for its hello",
 		Summary: "quick relaunch (stock HalReturnToFirmware(2) with a LaunchDataPage naming the xbe): back in seconds, no cold boot, no owner; waits for a new boot id and for frames (Present counter advancing)",
-		Usage:   "xbx --ticket N relaunch [XBE] [--tag TAG]",
+		Usage:   "xbx --ticket N relaunch [XBE] [--tag TAG] [--no-link]",
 		Help: `
 Probe harness H0 (#764, dev flavour only). Pokes the console's request cells (rl_name, rl_mask,
 rl_drill, then rl_req=1 last); the game thread, at its next Present, builds a LaunchDataPage naming
@@ -26,6 +26,9 @@ slashes (h720dev/xbx/t764.xbe: xbx put puts agent files under h720dev/xbx/, it n
 A name starting with a backslash is an absolute device path: under the game root it is split the same way, outside the root it
 keeps the old split at the last backslash (that folder becomes D:). With no XBE the console relaunches itself with the root
 unchanged. At most 47 characters. Relaunching the same tag is the unattended probe loop (20/20).
+Symbols (#823): xbx put of an xbe and xbx relaunch copy the build's .nm and .map (from beside the file or builds/) to agent/syms/TAG/,
+for the file's name and for the tag the new boot reports; peek, poke, sym and the rest read that copy first, so they work after builds/ is
+cleaned. gc keeps the copy while that build is on the console (agent/xbx_console_tags.json), else caps it by size and age.
 Before anything is sent the PC checks that the file is on the console and, when builds/<same name> exists locally, that size and
 crc32 match it (else exit 1, nothing sent). The console refuses (rl_err 8..11) when the D: link cannot be read, the running image is
 not under the root, or the path is empty or too long, and then touches nothing. A console already running from a subfolder has D:
@@ -33,6 +36,8 @@ on that subfolder: the first relaunch must start from a build the dashboard laun
 
 Arguments:
   --tag TAG    demand that the new boot reports this build tag (exit 1 otherwise)
+  --no-link    relaunch a target without the xbx link (a release build, or one with no symbols here to tell) anyway: without
+               --no-link xbx refuses (exit 2, no-link) because the console then goes silent until a person restarts it
   --drill N, --snap, --snap-gpu   refused (not-supported): the LaunchData carry (drill, snapshot mask) reads 0 at the next boot's
                kernel_init (#764, 23:47; moves to #763 P7). A snapshot now: poke rl_mask then rl_req=u32:2 (not by this command)
 
@@ -44,12 +49,13 @@ Example:
   xbx --ticket 764 relaunch
   xbx --ticket 764 relaunch h720dev/xbx/t764dev4.xbe --tag t764dev4
 
-Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console or the file check, or came back as another build; 2 refused (no seat, no symbols); 3 no hello (the console may be locked, or at the dashboard because the xbe did not load: the owner resets or launches it).`,
+Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console or the file check, or came back as another build; 2 refused (no seat, no symbols, target without the xbx link); 3 no hello (the console may be locked, or at the dashboard because the xbe did not load: the owner resets or launches it).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			tag := fs.String("tag", "", "demand this build tag")
 			drill := fs.Uint("drill", 0, "refused: the LaunchData carry does not work yet")
 			snap := fs.Bool("snap", false, "refused: the LaunchData carry does not work yet")
 			gpu := fs.Bool("snap-gpu", false, "refused: the LaunchData carry does not work yet")
+			noLink := fs.Bool("no-link", false, "relaunch a build without the xbx link anyway (the console goes silent)")
 			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if *drill != 0 || *snap || *gpu {
@@ -62,6 +68,20 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 				if len(pos) == 1 {
 					xbe = pos[0]
 				}
+				ftag := xbeTag(xbe)
+				if ftag != "" {
+					// #823: a build without the xbx link (release) leaves the console silent after the relaunch
+					if has, known := buildHasLink(ftag); !has && !*noLink {
+						why := fmt.Sprintf("%s has no xbx link (no %s in its symbols): the console would go silent until a person restarts it", ftag, linkSymbol)
+						if !known {
+							why = fmt.Sprintf("no builds/%s.nm or .map to tell whether %s has the xbx link: it may be a release build and the console would go silent until a person restarts it", ftag, ftag)
+						}
+						return c.Refuse("no-link", why+". --no-link relaunches it anyway", nil)
+					} else if !has {
+						c.Errorf("xbx: --no-link: %s has no xbx link: the console goes silent after this relaunch until a person restarts it (this command will report no hello)\n", ftag)
+					}
+					keepDeploySyms("", ftag) // before anything is sent: the symbols of the target stay under agent/syms/
+				}
 				s, rc := c.Open(*bind)
 				if s == nil {
 					return rc
@@ -71,6 +91,12 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 				r, err := s.Relaunch(xbe, *tag, 0, 0)
 				if err != nil {
 					return c.Fatal(s, err)
+				}
+				if ftag != "" {
+					keepDeploySyms("", ftag, r.Hello.Tag) // the tag the new boot reports may differ from the file name
+				}
+				if r.Hello.Tag != "" {
+					noteConsoleTag("run", r.Hello.Tag, ftagOr(ftag, r.Hello.Tag))
 				}
 				c.Detail = fmt.Sprintf("boot=%08x tag=%s hello %.1fs frames %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds(), r.Frames.Seconds())
 				c.Emit(map[string]any{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds(), "hello_seconds": r.Took.Seconds(), "frames_seconds": r.Frames.Seconds()},

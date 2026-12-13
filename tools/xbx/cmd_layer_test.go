@@ -446,6 +446,7 @@ func TestCmdRelaunch(t *testing.T) {
 	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
 	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
 	e.rebooting("tfake", nil)
+	e.nm("t764dev2", rlSyms(map[string]uint32{"xl_tick": 0x1000}))
 	var order []uint32
 	e.f.onPoke = func(a uint32, d []byte) {
 		order = append(order, a)
@@ -507,6 +508,9 @@ func TestCmdRelaunchChecksTarget(t *testing.T) {
 	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
 	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
 	e.rebooting("tfake", nil)
+	for _, t := range []string{"nothere", "x", "y", "z"} {
+		e.nm(t, rlSyms(map[string]uint32{"xl_tick": 0x1000}))
+	}
 	var pokes int
 	e.f.onPoke = func(a uint32, d []byte) {
 		pokes++
