@@ -173,6 +173,21 @@ static void bothAgree() {
         m.Boot(true, kept, def);
         m.BeforeDma(); m.Check(false, "restart with a reset drive");
     }
+    // #790 (probe 15 did not start after probe 14): the statistics block grew, so the old block's Size (0x334) was not the new one's (0x3C4). The kept state was
+    // thrown away, the drive stayed in the mode the last title left it in and the controller was at 2. The old block is taken (Size from the end of UdmaMode to now);
+    // and when nothing is kept after a quick restart the start-up sends IDENTIFY, which puts the drive at UDMA 2 (IdentifyDisk).
+    CHECK(UdmaStatsKept(true, 0x334, 0x161, 0x3C4, 1) && UdmaStatsKept(true, 0x3C4, 0x161, 0x3C4, 1), "an older, smaller block is kept, and the current one");
+    CHECK(!UdmaStatsKept(false, 0x334, 0x161, 0x3C4, 1) && !UdmaStatsKept(true, 0x334, 0x161, 0x3C4, 0) && !UdmaStatsKept(true, 0x100, 0x161, 0x3C4, 1) &&
+              !UdmaStatsKept(true, 0x400, 0x161, 0x3C4, 1), "no magic, no IDENTIFY words, a block too small or larger than ours: not kept");
+    CHECK(UdmaIdentifyAtStart(false, 1) && UdmaIdentifyAtStart(false, 0) && UdmaIdentifyAtStart(true, 0) && !UdmaIdentifyAtStart(true, 1), "IDENTIFY unless a quick restart kept the words");
+    for (u8 mode = 0; mode <= 6; mode++) for (int growth = 0; growth < 2; growth++) { // the drive left in each mode by the build before; a block of the same size or a bigger one
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
+        bool kept = UdmaStatsKept(true, growth ? 0x334 : 0x3C4, 0x161, 0x3C4, 1);
+        bool identify = UdmaIdentifyAtStart(true, kept);
+        m.Boot(kept, mode, identify ? 2 : mode); // IDENTIFY's SET FEATURES puts the drive at UDMA 2
+        m.BeforeDma(); m.Check(false, "the first command after a build that grew the block");
+        CHECK(m.driveMode == 2 && m.ctl == 0xC0, "drive and controller at 2");
+    }
     // channel reset in the middle of a run at each mode: until the mode is asked again the controller is at 2; after it both agree again
     for (u8 mode = 0; mode <= 6; mode++) for (u8 def = 2; def <= 5; def++) for (int acc = 0; acc < 2; acc++) {
         Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = def;

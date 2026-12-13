@@ -186,7 +186,9 @@ H720_GAME_STATUS H720Game; // level 2: the game's partition and the flush counte
 // Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on. After a quick reboot (the magic
 // is already there) the IDENTIFY words, IdentifyValid and LookAheadState are kept: InitDisk sends no IDENTIFY then, and without them the look-ahead code never runs.
 void H720InitDiskStats() {
-    bool kept = H720Stats.Magic == H720_STATS_MAGIC && H720Stats.Size == sizeof(H720Stats) && H720Stats.IdentifyValid;
+    // A block of an older build (smaller Size, same offsets: only ever added to at the end) is kept too, up to and including UdmaMode (#790).
+    bool kept = UdmaStatsKept(H720Stats.Magic == H720_STATS_MAGIC, H720Stats.Size, __builtin_offsetof(H720_DISK_STATS, UdmaMode) + 1, sizeof(H720Stats),
+                              H720Stats.IdentifyValid);
     USHORT ids[8];
     UCHAR valid = H720Stats.IdentifyValid, state = H720Stats.LookAheadState, level = H720Stats.WritesOn, wrote = H720Stats.WroteDisk,
           proven = H720Stats.ProvenMask, udma = H720Stats.UdmaMode;
@@ -1253,7 +1255,7 @@ static void IdentifyDisk() {
 // transfer, which the quick reboot lets complete, and it stays set up and unlocked; the cold boot's IDENTIFY results are kept, and only the devices are made
 // again.
 void InitDisk() {
-    if (KiQuickRebootFlag) {
+    if (!UdmaIdentifyAtStart(KiQuickRebootFlag, H720Stats.IdentifyValid)) {
         SetIdentifyStringLength(&HalDiskModelNumber);
         SetIdentifyStringLength(&HalDiskSerialNumber);
         XK_SERIAL("disk: %.40s, %lu sectors (kept from the cold boot)\n", DiskModel, (ULONG)DiskLengthInSectors);

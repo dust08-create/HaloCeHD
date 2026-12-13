@@ -123,3 +123,17 @@ static inline unsigned char UdmaAskAtStart(bool Kept) {
 static inline unsigned char UdmaAskAfterReset(unsigned char Mode) {
     return (unsigned char)(Mode + 1);
 }
+
+// #790 (probe 15 did not start after probe 14): the statistics block is only ever added to at the end, so a block a build with a smaller Size left behind is still
+// good for everything the kept fields name (MinSize = the end of the last kept field). Taking only a block of exactly the new Size threw the kept state away at
+// every build that grew the block: the drive stayed in the mode the last title left it in (UDMA 5 or 6) while the controller was just set to UDMA 2, and the
+// first transfers failed.
+static inline bool UdmaStatsKept(bool MagicOk, unsigned int Size, unsigned int MinSize, unsigned int NowSize, unsigned char IdentifyValid) {
+    return MagicOk && Size >= MinSize && Size <= NowSize && IdentifyValid;
+}
+
+// Whether the disk start-up must send IDENTIFY (and with it set the drive to UDMA 2, which the controller is at): a cold start always; a quick restart when the
+// kept IDENTIFY words were lost (nothing then tells which mode the drive is in or lists the modes it has, so the ask for mode 2 could not be sent either).
+static inline bool UdmaIdentifyAtStart(bool QuickRestart, unsigned char IdentifyValid) {
+    return !QuickRestart || !IdentifyValid;
+}
