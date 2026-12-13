@@ -468,6 +468,9 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if err := sp.patchSaves(x); err != nil {
 		return nil, err
 	}
+	if err := applyBytePatches(x, &r.Image); err != nil {
+		return nil, err
+	}
 	tp, err := os.MkdirTemp("", "h7-")
 	if err != nil {
 		return nil, err
