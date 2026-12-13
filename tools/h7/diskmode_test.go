@@ -180,7 +180,7 @@ func TestDiskOffer(t *testing.T) {
 		{"drive lists up to UDMA 4", "offer w88=0x101F w93=0", "7"},
 		{"a gap: UDMA 3 not listed but 5 is", "offer w88=0x2037 w93=0", "13"},
 		{"UDMA 6 is not offered in a build whose top is UDMA 5", "offer w88=0x407F w93=0", "15"},
-		{"UDMA 6 is offered in a dev build (top 5) when the drive lists it", "offer w88=0x407F w93=0 top=5", "31"},
+		{"UDMA 6 is offered when top is 5 (every flavour) when the drive lists it", "offer w88=0x407F w93=0 top=5", "31"},
 		{"a dev build, a drive that stops at UDMA 5", "offer w88=0x203F w93=0 top=5", "15"},
 		{"word 88 empty", "offer w88=0 w93=0", "1"},
 		{"selected 5 is list index 3", "sel w88=0x203F", "5 3"},
