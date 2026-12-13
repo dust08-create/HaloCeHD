@@ -36,7 +36,7 @@ func init() {
 		Rule:      "#9",
 		Always:    true,
 		AlwaysWhy: "judges the content of every changed file, whatever its name",
-		Budget:    5 * time.Second,
+		Budget:    15 * time.Second, // the gate reads the whole tree, oxos/ (#820) included
 		Run:       checkLocalPath,
 	})
 }

@@ -98,3 +98,10 @@ func TestJudgeOxosMessages(t *testing.T) {
 		t.Errorf("findings %+v", f)
 	}
 }
+
+func TestNoPythonSkipsOxos(t *testing.T) {
+	f := judgeNoPython([]Change{{Status: 'A', Path: "oxos/tools/x.py"}, {Status: 'A', Path: "tools/x.py"}})
+	if len(f) != 1 || f[0].File != "tools/x.py" {
+		t.Errorf("findings %+v", f)
+	}
+}
