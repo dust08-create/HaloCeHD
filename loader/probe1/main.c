@@ -40,7 +40,7 @@ _Static_assert(STAGE_WIN_HI < FORBID_D_LO, "the staging window ends below the GP
 _Static_assert(ST_IMAGE > ST_KEYS + KEYS_MAX && ST_KEYS >= ST_RECORD + REC_SIZE && ST_RECORD >= ST_ZERO + 0x1000, "page 0, zero page, record, key block and file sit apart");
 _Static_assert(REC_PATH + REC_PATH_MAX + 1 <= REC_SIZE - 4 && REC_SIZE % 4 == 0, "the record's path leaves room for its NUL and the terminator");
 _Static_assert(REC_TERM_AT + 4 == REC_PARTS_AT && REC_PART_TABLE == REC_PARTS_AT + 8 && REC_PART_TABLE + REC_PARTS_COUNT * REC_PART_BYTES == REC_END_AT &&
-               REC_END_AT + 4 == REC_SIZE && REC_PART_BYTES == sizeof(struct host_part) && REC_PARTS_COUNT == PARTS_COUNT, "the record's partition table adds up");
+               REC_END_AT + 4 == REC_TIME_AT && REC_TIME_AT + 8 == REC_TIME_END_AT && REC_TIME_END_AT + 4 == REC_SIZE && REC_PART_BYTES == sizeof(struct host_part) && REC_PARTS_COUNT == PARTS_COUNT, "the record's partition table adds up");
 _Static_assert(TR_CODE > PB_GDTR + 6 && TR_CODE + TR_CODE_MAX <= PB_STACK_LOW && PB_STACK_LOW < PB_STACK_TOP && PB_STACK_TOP <= ST_ZERO, "code and stack do not overlap");
 _Static_assert(PB_LED_PG < PB_GDT && PB_COPY + 4 * 12 == PB_BSS_DST, "parameters fit before the GDT");
 
@@ -244,8 +244,21 @@ static void __attribute__((noreturn)) jump(void) {
     /* the stage block: parameters, GDT, trampoline copy, zero page, record; the file is already where it will be copied from */
     u8 *P = (u8 *)S.stage_va;
     u32 ph = S.stage_phys;
+    /* the host kernel's clock, read as late as possible: KeSystemTime is three words (LowPart, High1Time, High2Time); the two high words agree when the read is whole */
+    u32 time_lo = 0, time_hi = 0;
+    {
+        volatile u32 *kt = (volatile u32 *)kthunk[K_SYSTIME];
+        for (u32 tries = 0; kt && tries < 1000; tries++) {
+            u32 hi = kt[1], lo = kt[0];
+            if (hi == kt[2]) {
+                time_lo = lo;
+                time_hi = hi;
+                break;
+            }
+        }
+    }
     struct stage_args sa = {P, ph, S.ki.entry, S.ki.image_len, 0, gfx_fb_phys(), gfx_fb_dwords(),
-                            gfx_fill_word(FILL_JUMP), gfx_fill_word(FILL_BAD), gfx_fill_word(FILL_PG), S.game, S.game_len, S.parts};
+                            gfx_fill_word(FILL_JUMP), gfx_fill_word(FILL_BAD), gfx_fill_word(FILL_PG), S.game, S.game_len, S.parts, time_lo, time_hi};
     int sb = stage_build(&sa);
     if (sb == STAGE_NO_PARTS) refuse("NO PARTITION TABLE FOR THE RECORD");
     if (sb == STAGE_BAD_GAME) refuse("GAME PATH CANNOT GO INTO THE RECORD");

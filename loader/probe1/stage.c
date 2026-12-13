@@ -56,7 +56,7 @@ int stage_build(const struct stage_args *a) {
     for (u32 i = 0; i < tramp_len; i++)
         if (P[TR_CODE + i] != ((const u8 *)tramp_start)[i])
             return STAGE_TRAMP_COPY;
-    u32 *rec = (u32 *)(P + ST_RECORD); /* version 3, 660 bytes: the 60 bytes of version 1, Length, PathLength, Path[256], Terminator, the partition table, the end */
+    u32 *rec = (u32 *)(P + ST_RECORD); /* version 4, 672 bytes (version 3 with the time at the end), version 3 as it was: the 60 bytes of version 1, Length, PathLength, Path[256], Terminator, the partition table, the end */
     rec[0] = 0x464B584F;               /* 'OXKF' */
     rec[1] = ph + ST_RECORD;           /* Self */
     rec[2] = REC_VERSION;              /* Version */
@@ -85,5 +85,8 @@ int stage_build(const struct stage_args *a) {
         }
     }
     rec[REC_END_AT / 4] = REC_END_MAGIC; /* End */
+    rec[REC_TIME_AT / 4] = a->time_lo;   /* version 4: the host kernel's system time, for the kernel to start its own clock from */
+    rec[REC_TIME_AT / 4 + 1] = a->time_hi;
+    rec[REC_TIME_END_AT / 4] = REC_TIME_END_MAGIC;
     return STAGE_OK; /* ScreenPhysical, ScreenBytes, DisplayMode, DisplayCr25 stay 0: the kernel sets its own mode */
 }
