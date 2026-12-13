@@ -57,7 +57,7 @@ void kern_boot(void)
     g_oxos = kx_has(KERN_ORD_OXOS);
     if (!g_oxos) kern_widen();
 #ifdef DETCTR
-    ks_stats = kx_has(446u) ? (u32)kx_export(446u) : 0u;
+    ks_stats = kx_has(446u) ? (u32)kx_export(446u) : 0u;        /* (kx_has bounds-checks the table: a stock or Cerbios table ends before 446) */
 #endif
     ud_boot();                                          /* #786: after the ini is loaded and the kernel is known; before Halo's init and its level cache work */
 }
