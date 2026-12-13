@@ -201,7 +201,10 @@ void H720InitDiskStats() {
     bool kept = UdmaStatsKept(H720Stats.Magic == H720_STATS_MAGIC, H720Stats.Size, UDMA_STATS_KEPT_END, sizeof(H720Stats), H720Stats.IdentifyValid);
     USHORT ids[8];
     UCHAR valid = H720Stats.IdentifyValid, state = H720Stats.LookAheadState, level = H720Stats.WritesOn, wrote = H720Stats.WroteDisk,
-          proven = H720Stats.ProvenMask, udma = H720Stats.UdmaMode;
+          proven = H720Stats.ProvenMask;
+#if H720_UDMA
+    UCHAR udma = H720Stats.UdmaMode;
+#endif
     memcpy(ids, &H720Stats.Id82, sizeof(ids));
     memset(&H720Stats, 0, sizeof(H720Stats));
     // A cold start: the cache partitions only, until the PC raises the level (or H720_START_LEVEL2 was set at the build: proven partitions too).

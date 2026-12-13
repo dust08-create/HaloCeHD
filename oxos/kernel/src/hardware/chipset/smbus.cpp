@@ -11,7 +11,10 @@
 namespace xk::hardware::chipset {
 
 // The SMC (SMBus address 0x20) and its registers that more than one section uses.
-constexpr UCHAR SMC_ADDRESS = 0x20, SMC_RESET = 0x02, SMC_TRAY_STATE = 0x03, SMC_FAN_MODE = 0x05, SMC_SCRATCH = 0x1B;
+constexpr UCHAR SMC_ADDRESS = 0x20, SMC_RESET = 0x02, SMC_TRAY_STATE = 0x03, SMC_SCRATCH = 0x1B;
+#if H720_PROBE1
+constexpr UCHAR SMC_FAN_MODE = 0x05; // only the probe kernel's start writes it (InitSmcColdBoot)
+#endif
 
 static volatile ULONG CurrentTrayState = 0xFFFFFFFF, TrayStateChanges; // updated by SMC events
 static volatile UCHAR ShutdownPending;                                 // a shutdown or reset is under way
