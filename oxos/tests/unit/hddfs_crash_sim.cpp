@@ -316,6 +316,7 @@ void InvalidateCacheDevice(FSCACHE_EXTENSION *) { for (auto &c : cache) c.valid 
 } // namespace xk::filesystems
 static void cacheReset() { for (auto &c : cache) { c.valid = false; c.maps = 0; } cacheClock = 0; }
 
+static bool gSweeperStuck; static u32 gSweeperWaits; // the shutdown publish's wait for the sweeper (see KeWaitForSingleObject below)
 // ---------------------------------------------------------------- the rest of what the three files import
 extern "C" {
 PVOID NTAPI ExAllocatePoolWithTag(SIZE_T n, ULONG) { return halloc(n); }
@@ -325,7 +326,15 @@ void NTAPI KeLeaveCriticalRegion() {}
 void NTAPI KeInitializeEvent(PKEVENT, EVENT_TYPE, BOOLEAN) {}
 LONG NTAPI KeSetEvent(PKEVENT, LONG, BOOLEAN) { return 0; }
 // The lock waits only when somebody holds it against the caller: in this one-thread test that is a lock taken twice (the wait would never end).
-NTSTATUS NTAPI KeWaitForSingleObject(PVOID, KWAIT_REASON, KPROCESSOR_MODE, BOOLEAN, PLARGE_INTEGER) {
+// A wait with a timeout is the shutdown publish waiting for the sweeper's answer (volume.cpp HDDFSPublishAll): the sweeper's work is done right here, or the
+// wait times out (gSweeperStuck: the sweeper is blocked on a stuck lock or drive).
+NTSTATUS NTAPI KeWaitForSingleObject(PVOID, KWAIT_REASON, KPROCESSOR_MODE, BOOLEAN, PLARGE_INTEGER timeout) {
+    if (timeout) {
+        gSweeperWaits++;
+        if (gSweeperStuck) return STATUS_TIMEOUT;
+        HDDFSPublishPending(true);
+        return STATUS_SUCCESS;
+    }
     CHECK(false, "the volume lock is taken twice (the second wait would never end)");
     return STATUS_SUCCESS;
 }
@@ -993,7 +1002,16 @@ static void scnPublishAll() {
     hWrite(a, 0, 3 * cs + 5, 640); hWrite(b, 0, 700, 641);
     int c = newFile("\\pc"); hWrite(c, 0, 10, 642); closeFile(c);
     hWrite(a, 3 * cs + 5, 900, 643);
-    HDDFSPublishAll(0);
+    {   // the sweeper is stuck (a lock or a drive that does not answer): the shutdown publish times out and returns, and publishes nothing
+        auto &hs = xk::hardware::ide::H720Stats;
+        u32 to = hs.PublishTimeouts, w0 = gSweeperWaits;
+        gSweeperStuck = true; HDDFSPublishAll(1000); gSweeperStuck = false;
+        if (strict()) CHECK(hs.PublishTimeouts == to + 1 && gSweeperWaits == w0 + 1 && pendingOf(a) && pendingOf(b), "a stuck sweeper: the shutdown publish times out, nothing is published, nothing blocks");
+        // the same request at DISPATCH_LEVEL's shape (no wait): only signals
+        w0 = gSweeperWaits; HDDFSPublishAll(0);
+        if (strict()) CHECK(gSweeperWaits == w0 && pendingOf(a), "a request without a wait is only signalled");
+    }
+    HDDFSPublishAll(1000);
     if (strict()) {
         CHECK(!pendingOf(a) && !pendingOf(b), "the shutdown publish leaves nothing pending");
         CHECK(diskSize("\\pa") == 3 * cs + 905 && diskSize("\\pb") == 700, "the disk holds the sizes after the shutdown publish, files still open");
