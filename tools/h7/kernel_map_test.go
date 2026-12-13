@@ -18,14 +18,24 @@ func synthPE(stamp, base, size uint32) []byte {
 	binary.LittleEndian.PutUint32(b[lf+8:], stamp)
 	binary.LittleEndian.PutUint32(b[lf+24+28:], base)
 	binary.LittleEndian.PutUint32(b[lf+24+56:], size)
+	binary.LittleEndian.PutUint16(b[lf+6:], 1)    // one section: .text, VirtualSize 0x100
+	binary.LittleEndian.PutUint16(b[lf+20:], 0xe0) // SizeOfOptionalHeader
+	tab := lf + 24 + 0xe0
+	copy(b[tab:], ".text")
+	binary.LittleEndian.PutUint32(b[tab+8:], 0x100)
 	return b
 }
 
 // synthMap is the shape of an lld-link map (made up: two functions and a data symbol).
 func synthMap(stamp string, base string, addrs ...string) string {
+	return synthMapLen(stamp, base, 0x100, addrs...)
+}
+
+// synthMapLen is synthMap with the length of the .text segment given
+func synthMapLen(stamp string, base string, textLen uint32, addrs ...string) string {
 	var sb strings.Builder
 	sb.WriteString(" synth.dbg\n\n Timestamp is " + stamp + " (test)\n\n Preferred load address is " + base + "\n\n")
-	sb.WriteString(" Start         Length     Name                   Class\n 0001:00000000 00000100H .text                   CODE\n\n")
+	fmt.Fprintf(&sb, " Start         Length     Name                   Class\n 0001:00000000 %08xH .text                   CODE\n\n", textLen)
 	sb.WriteString("  Address         Publics by Value              Rva+Base               Lib:Object\n\n")
 	for i, a := range addrs {
 		fmt.Fprintf(&sb, " 0001:%08x       _Sym%d@4        %s     a.obj\n", i*16, i, a)
@@ -56,6 +66,8 @@ func TestCheckKernelMapRepro(t *testing.T) {
 		"symbol below base":   synthMap("00000000", "0000000080010000", "000000008000ffff"),
 		"other load address":  synthMap("00000000", "0000000080020000", "0000000080020010"),
 		"no symbols":          synthMap("00000000", "0000000080010000"),
+		// a sibling build: same base, same image size, symbols inside, but a longer .text
+		"text longer": synthMapLen("00000000", "0000000080010000", 0x180, "0000000080010010"),
 		"not a map":           "hello\n",
 	} {
 		if _, err := checkKernelMap(img, m); err == nil {
@@ -96,6 +108,10 @@ func TestKernelCommandStoresMap(t *testing.T) {
 	}
 	if _, err := os.Stat(mp); err == nil {
 		t.Error("the refused map was stored")
+	}
+	out.Reset()
+	if code := realMain([]string{"kernel", kf, "--map", filepath.Join(root, "missing.map"), "--root", root}, &out, &errb); code != ExitRefused {
+		t.Fatalf("a missing map file: exit %d, want %d (refused, not a failed check)", code, ExitRefused)
 	}
 	out.Reset()
 	if code := realMain([]string{"kernel", kf, "--map", good, "--root", root}, &out, &errb); code != ExitPass {

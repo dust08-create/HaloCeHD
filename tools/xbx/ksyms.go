@@ -107,11 +107,14 @@ func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why stri
 			}
 		}
 		sort.Strings(names)
-		if len(names) > 0 {
+		if len(names) == 1 {
 			n := names[0]
 			return filepath.Join(dir, n), strings.TrimSuffix(n, ".map"), fmt.Sprintf("the store entry matching ks_idw 0x%s", pre), nil
 		}
-		note = fmt.Sprintf("no store entry has a map for ks_idw 0x%s: ", pre)
+		if len(names) > 1 {
+			return "", "", "", fmt.Errorf("ks_idw 0x%s matches %d maps in %s (%s): remove the wrong ones", pre, len(names), dir, strings.Join(names, ", "))
+		}
+		return "", "", "", fmt.Errorf("the map for ks_idw 0x%s is not stored in %s: run `h7 kernel FILE --map MAP` with that kernel (the pin is not used when --idw names another kernel)", pre, dir)
 	}
 	if pin == "" {
 		return "", "", "", fmt.Errorf("%sand no kernel is pinned (src/recipe/kernel.tsv not found from here)", note)

@@ -18,11 +18,23 @@ func kernelMapPath(sha string) string {
 // errWeakTie is returned with the text when the map's timestamp is 0 (a reproducible link): the map was accepted on the load address and the symbol range.
 var errWeakTie = fmt.Errorf("weak tie")
 
+// mapUnreadable is a map file that could not be read (missing, no access): a refusal (exit 2), not a map of another build (exit 1).
+type mapUnreadable struct{ error }
+
+func reportMapError(c *Ctx, err error) int {
+	if _, ok := err.(mapUnreadable); ok {
+		fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
+		return ExitRefused
+	}
+	fmt.Fprintf(c.Out, "FAIL: %v\n", err)
+	return ExitFail
+}
+
 // readKernelMap reads the map file and checks it against the image; the text comes back, with errWeakTie when only the weak check could be made.
 func readKernelMap(image []byte, path string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", mapUnreadable{err}
 	}
 	text := string(raw)
 	weak, err := checkKernelMap(image, text)
@@ -40,8 +52,7 @@ func storeKernelMap(c *Ctx, p *kernelPin, image []byte, path string) int {
 	text, err := readKernelMap(image, path)
 	weak := err == errWeakTie
 	if err != nil && !weak {
-		fmt.Fprintf(c.Out, "FAIL: %v\n", err)
-		return ExitFail
+		return reportMapError(c, err)
 	}
 	f := kernelMapPath(p.SHA)
 	if f == "" {

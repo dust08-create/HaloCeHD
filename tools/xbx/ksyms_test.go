@@ -55,11 +55,19 @@ func TestKernelMapFor(t *testing.T) {
 	if err != nil || sha != shaB || !strings.Contains(why, "store entry matching ks_idw 0x0badc0de") || filepath.Base(p) != shaB+".map" {
 		t.Errorf("idw match: %v %s %q", err, sha, why)
 	}
-	// no entry for that idw: the pin, and it says why
-	_, sha, why, err = kernelMapFor(dir, shaA, 0x12345678, true)
-	if err != nil || sha != shaA || !strings.Contains(why, "no store entry has a map for ks_idw 0x12345678") || !strings.Contains(why, "pinned") {
-		t.Errorf("idw miss: %v %s %q", err, sha, why)
+	// no entry for that idw: an error (never the pin's map for another kernel), even though the pin has one
+	_, _, _, err = kernelMapFor(dir, shaA, 0x12345678, true)
+	if err == nil || !strings.Contains(err.Error(), "map for ks_idw 0x12345678 is not stored") || !strings.Contains(err.Error(), "h7 kernel FILE --map MAP") {
+		t.Errorf("idw miss: %v", err)
 	}
+	// two entries with the same prefix: an error that lists them
+	shaB2 := "0badc0de11111111111111111111111111111111111111111111111111111111"
+	os.WriteFile(filepath.Join(dir, shaB2+".map"), []byte(synthKernelMap), 0o644)
+	_, _, _, err = kernelMapFor(dir, shaA, 0x0badc0de, true)
+	if err == nil || !strings.Contains(err.Error(), shaB+".map") || !strings.Contains(err.Error(), shaB2+".map") || !strings.Contains(err.Error(), "matches 2 maps") {
+		t.Errorf("ambiguous idw: %v", err)
+	}
+	os.Remove(filepath.Join(dir, shaB2+".map"))
 	// no idw: the pin
 	_, sha, why, err = kernelMapFor(dir, shaA, 0, false)
 	if err != nil || sha != shaA || !strings.Contains(why, "no ks_idw given") {

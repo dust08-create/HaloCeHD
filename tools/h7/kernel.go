@@ -235,8 +235,7 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 				if *mapFile != "" {
 					// refuse a map of another build before anything is stored
 					if _, err := readKernelMap(b, *mapFile); err != nil && err != errWeakTie {
-						fmt.Fprintf(c.Out, "FAIL: %v\n", err)
-						return ExitFail
+						return reportMapError(c, err)
 					}
 				}
 				d := kernelStoreDir()
