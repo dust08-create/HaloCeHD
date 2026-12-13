@@ -15,7 +15,7 @@ import (
 
 // Tests of the swap code the game's cave carries (#827, #806 S4c). src/dev/swap.c includes the loader's own sources (check.c, live.c, stage.c, kfile.c) and the
 // trampoline's bytes (tramp_blob.h); testdata/cave_swap.c compiles that file as the cave does, around a fake kernel, and the same x86 interpreter that runs probe1's
-// code runs it. The kernel file and the key block are synthetic, the pin is made from them (-DKS_SIZE, -DKS_H0..7 as the h7 build gives the cave).
+// code runs it. The kernel file is synthetic, the pin is made from them (-DKS_SIZE, -DKS_H0..7 as the h7 build gives the cave).
 
 const (
 	caveSrc  = "testdata/cave_swap.c"
@@ -243,11 +243,11 @@ func TestCaveStageBlockIsProbe1s(t *testing.T) {
 			}
 		}
 	}
-	if !bytes.Equal(h1.c.mem[hPh+0x2400:hPh+0x2800], h2.c.mem[hPh+0x2400:hPh+0x2800]) || !bytes.Equal(h1.c.mem[hPh+0x3000:hPh+0x3000+synthImage], h2.c.mem[hPh+0x3000:hPh+0x3000+synthImage]) {
-		t.Error("the key block or the kernel file in the stage block was touched")
+	if !bytes.Equal(h1.c.mem[hPh+0x3000:hPh+0x3000+synthImage], h2.c.mem[hPh+0x3000:hPh+0x3000+synthImage]) {
+		t.Error("the kernel file in the stage block was touched")
 	}
 	// the live list was written in the block, at ST_LIVE (probe1's block has none: it never ran its main)
-	if h2.c.r32(hPh+0x2800) == 0 {
+	if h2.c.r32(hPh+0x2400) == 0 {
 		t.Error("no live range at ST_LIVE")
 	}
 }
@@ -349,9 +349,9 @@ func TestCaveLiveRangesMerge(t *testing.T) {
 			t.Fatal(err)
 		}
 		const lv, in = 0x00F00400, 0x00F00500 // struct live {r, n, max}, struct live_in
-		c.w32(lv, hPh+0x2800)
+		c.w32(lv, hPh+0x2400)
 		c.w32(lv+4, 0)
-		c.w32(lv+8, 256)
+		c.w32(lv+8, uint32(probe1Layout(t)["LIVE_MAX"]))
 		for i, v := range []uint32{0x00700000, 0, 0, 0x00800000, 0x1F, 0x00801000, 0x7FF, hFb, hFbDW * 4, loaderVA, imgBytes, stackTop - 0x200} {
 			c.w32(in+uint32(4*i), v)
 		}
@@ -360,7 +360,7 @@ func TestCaveLiveRangesMerge(t *testing.T) {
 		}
 		n, max = c.r32(lv+4), c.r32(lv+8)
 		for i := uint32(0); i < n && i < max; i++ {
-			list = append(list, [2]uint32{c.r32(hPh + 0x2800 + 8*i), c.r32(hPh + 0x2800 + 8*i + 4)})
+			list = append(list, [2]uint32{c.r32(hPh + 0x2400 + 8*i), c.r32(hPh + 0x2400 + 8*i + 4)})
 		}
 		return
 	}
@@ -369,8 +369,8 @@ func TestCaveLiveRangesMerge(t *testing.T) {
 	if n >= 16 {
 		t.Errorf("750 pages gave %d ranges, want fewer than 16: %x", n, list)
 	}
-	if max != 256 {
-		t.Errorf("the list holds %d entries, layout.h says LIVE_MAX 256", max)
+	if lm := uint32(probe1Layout(t)["LIVE_MAX"]); max != lm || lm != 384 {
+		t.Errorf("the list holds %d entries, layout.h says LIVE_MAX %d (384 expected)", max, lm)
 	}
 	// every page of the image is inside a range, and no range is empty or touches another
 	for pg := 0; pg < pages; pg++ {

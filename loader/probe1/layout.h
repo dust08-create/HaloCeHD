@@ -6,7 +6,6 @@
 #define PROBE1_LAYOUT_H
 
 #define KFILE_NAME "oxos_probe1_kernel.bin" /* beside the loader's own xbe, same folder */
-#define KEYFILE_NAME "oxos_probe1_keys.bin" /* the key block of CONTRACT section 2, same folder: used where it is read, never shown */
 #define GAME_NAME "default.xbe"             /* the game the kernel starts: in the folder two levels above the loader's (<game>\h720dev\xbx\probe1.xbe) */
 #define GAME_FOLDER_ABOVE "h720dev"         /* the loader's folder is <game>\h720dev\xbx\: its last two names */
 #define GAME_FOLDER_OWN "xbx"
@@ -19,22 +18,19 @@
 #define STAGE_REGION_LAST  14
 
 /* The staging block: page 0 holds the trampoline's parameters, its GDT, its code and its stack; page 1 is zeros (the source of the copy to page 2);
- * the record, the key block (read here, used where it lies, never shown) and the kernel file as read follow. */
+ * the record, the live-range list and the kernel file as read follow. The kernel takes no key block (#834, #836): PB_KEYS is written 0. */
 #define ST_ZERO     0x1000  /* 4 KB of zeros */
 #define ST_RECORD   0x2000  /* the 660-byte hand-over record, version 3 (CONTRACT section 3; the kernel's titles/hand_over_record.h) */
-#define ST_KEYS     0x2400  /* the key block file as read, at most KEYS_MAX bytes */
-#define ST_LIVE     0x2800  /* scratch for the live-range list (#827: not bss; the cave has none to spare): LIVE_MAX x 8 bytes, up to ST_IMAGE; stage_build leaves it alone */
-#define LIVE_MAX    256     /* the game is about 750 pages: live.c merges physically adjacent pages, so the list stays short and a longer one is a refusal */
+#define ST_LIVE     0x2400 /* scratch for the live-range list (#827: not bss; the cave has none to spare): LIVE_MAX x 8 bytes, up to ST_IMAGE; stage_build leaves it alone */
+#define LIVE_MAX    384     /* the game is about 750 pages: live.c merges physically adjacent pages, so the list stays short and a longer one is a refusal (ST_LIVE to ST_IMAGE holds 384 x 8 bytes) */
 #define ST_IMAGE    0x3000  /* the kernel file as read: the image, byte for byte */
 #define FILE_MAX    0x200000
-#define KEYS_MIN    0x28
-#define KEYS_MAX    0x400
 #define STAGE_SLACK 0x1000  /* one page beyond the file, so a read of one byte more than expected shows a file that is too big */
 
 /* Inside page 0 (offsets from the block's start P). */
 #define PB_MAGIC     0x00   /* 'PRB1' */
 #define PB_ENTRY     0x04   /* the kernel's entry, virtual (0x80010000 + AddressOfEntryPoint) */
-#define PB_KEYS      0x08   /* physical address of the key block (KernelEntry's second argument) */
+#define PB_KEYS      0x08   /* KernelEntry's second argument: written 0, the kernel takes no key block (#834) */
 #define PB_RECORD    0x0C   /* physical address of the record (third argument) */
 #define PB_NCOPY     0x10   /* number of copies, at most 4 */
 #define PB_COPY      0x14   /* 4 x {source, destination, bytes}, physical; copy 0 is checksummed after the copy */

@@ -33,18 +33,6 @@ func synthKernel(image int, seed int64) []byte {
 	return b
 }
 
-// synthKeys builds a file of the shape of a key block (CONTRACT section 2): 32 random bytes, "OXBK", a count, count x 40 random bytes. Nothing in it is a key.
-func synthKeys(n int, seed int64) []byte {
-	r := rand.New(rand.NewSource(seed))
-	b := make([]byte, 40+40*n)
-	r.Read(b)
-	copy(b[32:], "OXBK")
-	binary.LittleEndian.PutUint32(b[36:], uint32(n))
-	return b
-}
-
-var testKeys = synthKeys(4, 1000)
-
 type p1 struct {
 	dir  string
 	elf  string
@@ -56,7 +44,7 @@ func buildP1(t *testing.T, kernel []byte) p1 {
 	t.Helper()
 	tl := tools(t)
 	dir := t.TempDir()
-	elfPath, err := BuildProbe1(tl, src1Dir, dir, kernel, testKeys)
+	elfPath, err := BuildProbe1(tl, src1Dir, dir, kernel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,14 +101,10 @@ func TestProbe1Reproducible(t *testing.T) {
 	if err := os.WriteFile(k, synthKernel(synthImage, 1), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	kf := filepath.Join(t.TempDir(), "keys.bin")
-	if err := os.WriteFile(kf, testKeys, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	var sums []string
 	for i := 0; i < 2; i++ {
 		out := t.TempDir()
-		if err := buildProbe1(src1Dir, out, k, kf); err != nil {
+		if err := buildProbe1(src1Dir, out, k); err != nil {
 			t.Fatal(err)
 		}
 		b, err := os.ReadFile(filepath.Join(out, "probe1.xbe"))
@@ -136,31 +120,24 @@ func TestProbe1Reproducible(t *testing.T) {
 	k2 := filepath.Join(t.TempDir(), "kernel2.bin")
 	os.WriteFile(k2, synthKernel(synthImage, 2), 0o644)
 	out := t.TempDir()
-	if err := buildProbe1(src1Dir, out, k2, kf); err != nil {
+	if err := buildProbe1(src1Dir, out, k2); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(out, "probe1.xbe"))
 	if fmtHex(b) == sums[0] {
 		t.Error("a different kernel file gave the same xbe: the hash is not compiled in")
 	}
-	// another key file too
-	kf2 := filepath.Join(t.TempDir(), "keys2.bin")
-	os.WriteFile(kf2, synthKeys(4, 2000), 0o644)
-	out2 := t.TempDir()
-	if err := buildProbe1(src1Dir, out2, k, kf2); err != nil {
-		t.Fatal(err)
-	}
-	b2, _ := os.ReadFile(filepath.Join(out2, "probe1.xbe"))
-	if fmtHex(b2) == sums[0] {
-		t.Error("a different key file gave the same xbe: its hash is not compiled in")
-	}
-	// and neither file's bytes are in the xbe, only their size and hash
-	if bytes.Contains(b, synthKernel(synthImage, 2)[0x1000:0x1040]) || bytes.Contains(b2, testKeys[:32]) || bytes.Contains(b, testKeys[:32]) {
-		t.Error("bytes of the kernel file or of the key file are in the xbe")
+	// and the kernel file's bytes are not in the xbe, only its size and hash
+	if bytes.Contains(b, synthKernel(synthImage, 2)[0x1000:0x1040]) {
+		t.Error("bytes of the kernel file are in the xbe")
 	}
 	// no file, no build
-	if err := buildProbe1(src1Dir, t.TempDir(), k, ""); err == nil {
-		t.Error("a build without a key file was made")
+	if err := buildProbe1(src1Dir, t.TempDir(), ""); err == nil {
+		t.Error("a build without a kernel file was made")
+	}
+	// the loader no longer knows a key file: no such name in the xbe
+	if bytes.Contains(bytes.ToLower(b), []byte("keys")) {
+		t.Error("the xbe still holds a key file name or a key text")
 	}
 }
 
@@ -574,7 +551,7 @@ func TestProbe1ReadsReadOnlyFromItsOwnFolder(t *testing.T) {
 	for _, f := range []struct {
 		name string
 		data []byte
-	}{{"oxos_probe1_kernel.bin", k}, {"oxos_probe1_keys.bin", testKeys}} {
+	}{{"oxos_probe1_kernel.bin", k}} {
 		c := p.machine(t)
 		var fc fileCall
 		p.installKernel(t, c, map[string][]byte{strings.ToLower(folder + f.name): f.data}, &fc)
@@ -602,7 +579,7 @@ func TestProbe1ReadsReadOnlyFromItsOwnFolder(t *testing.T) {
 	}
 	// the names the loader uses are the ones layout.h gives
 	lay, _ := os.ReadFile(filepath.Join(src1Dir, "layout.h"))
-	for _, n := range []string{`"oxos_probe1_kernel.bin"`, `"oxos_probe1_keys.bin"`} {
+	for _, n := range []string{`"oxos_probe1_kernel.bin"`} {
 		if !strings.Contains(string(lay), n) {
 			t.Errorf("layout.h does not name %s", n)
 		}
@@ -659,13 +636,12 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	return p.setupHandoffSha(t, bssLen, hSha)
 }
 
-// newHandoff is the machine with the synthetic kernel file and key block staged at hPh and junk in every place the trampoline writes; the snapshot is taken.
+// newHandoff is the machine with the synthetic kernel file staged at hPh and junk in every place the trampoline writes; the snapshot is taken.
 func (p p1) newHandoff(t *testing.T, sha [32]byte) *handoff {
 	c := p.machine(t)
 	k := synthKernel(synthImage, 10)
 	h := &handoff{c: c, ph: hPh, fb: hFb, k: k, sha: sha, ports: map[uint16]int{}}
 	copy(c.mem[hPh+0x3000:], k) // ST_IMAGE: the kernel file as read
-	copy(c.mem[hPh+0x2400:], testKeys) // ST_KEYS: the key block file as read
 	for _, r := range [][2]uint32{{0x2000, 0x1000}, {0xF000, 0x1000}, {0x10000, synthImage + 0x400}, {hFb, hFbDW * 4}} {
 		for i := uint32(0); i < r[1]; i++ {
 			c.mem[r[0]+i] = hJunk
@@ -780,14 +756,11 @@ func checkHandsOver(t *testing.T, h *handoff, bssLen uint32) {
 		t.Errorf("ESP %#x is not in the block's stack page", sp)
 	}
 	keys, rec := c.r32(sp+8), c.r32(sp+12)
-	if c.r32(sp+4) != 0x534F584F || keys != hPh+0x2400 || rec != hPh+0x2000 {
+	if c.r32(sp+4) != 0x534F584F || keys != 0 || rec != hPh+0x2000 {
 		t.Errorf("arguments %#x %#x %#x", c.r32(sp+4), keys, rec)
 	}
-	if keys&3 != 0 || keys < 0x100000 || keys > 0x0FFFFFFF || rec&3 != 0 || rec < 0x100000 || rec > 0x04000000-0x2C4 {
-		t.Errorf("key block %#x or record %#x outside what the kernel accepts", keys, rec)
-	}
-	if !bytes.Equal(c.mem[keys:keys+uint32(len(testKeys))], testKeys) {
-		t.Error("the key block pointer does not point at the file's tail")
+	if rec&3 != 0 || rec < 0x100000 || rec > 0x04000000-0x2C4 {
+		t.Errorf("record %#x outside what the kernel accepts", rec)
 	}
 	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 5 || c.r32(rec+12) != 0 || c.r32(rec+16) != 0 {
 		t.Errorf("record header % x", c.mem[rec:rec+20])
@@ -966,7 +939,7 @@ func TestProbe1TrampolineRefusesABadCopy(t *testing.T) {
 	}
 }
 
-// With a real kernel file on this machine, the same file check runs on it. The file holds keys: nothing of it is printed.
+// With a real kernel file on this machine, the same file check runs on it. Nothing of it is printed.
 func TestRealKernelFileIfPresent(t *testing.T) {
 	path := filepath.Join("..", "..", "..", "..", "agent", "oxos", "probe1", "oxos_probe1_kernel.bin")
 	k, err := os.ReadFile(path)

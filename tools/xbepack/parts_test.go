@@ -319,11 +319,11 @@ func TestProbe1AsksTheHostForItsPartitions(t *testing.T) {
 func TestProbe1DryBuild(t *testing.T) {
 	tl := tools(t)
 	dir1, dir2 := t.TempDir(), t.TempDir()
-	e1, err := BuildProbe1Dry(tl, src1Dir, dir1, synthKernel(synthImage, 30), testKeys)
+	e1, err := BuildProbe1Dry(tl, src1Dir, dir1, synthKernel(synthImage, 30))
 	if err != nil {
 		t.Fatal(err)
 	}
-	e2, err := BuildProbe1Dry(tl, src1Dir, dir2, synthKernel(synthImage, 31), synthKeys(4, 3000))
+	e2, err := BuildProbe1Dry(tl, src1Dir, dir2, synthKernel(synthImage, 31))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestProbe1DryBuild(t *testing.T) {
 		return b
 	}
 	if !bytes.Equal(pack(e1), pack(e2)) {
-		t.Error("the dry build differs with the kernel file or the key file: it must not depend on them")
+		t.Error("the dry build differs with the kernel file: it must not depend on them")
 	}
 	if err := CheckNoSIMDExcept(tl, e1, "tramp_start", "fninit"); err != nil {
 		t.Error(err)
