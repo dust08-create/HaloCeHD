@@ -9,6 +9,10 @@
 namespace xk::filesystems {
 
 static KEVENT HDDFSLock;
+// #790: while a thread owns the lock, or the lock was handed to it, it runs at no less than this priority (core/priority_floor.h; switch H720Stats.FloorOn).
+// The title's threads run at 8 and 9 and the kernel's own at 8 and below (the hang dump thread at 1); real-time threads (16 and up) are not touched, and a thread
+// above the floor keeps its priority. 12 leaves 13 to 15 free for a title's own threads that must beat the file system.
+constexpr SCHAR HDDFS_FLOOR_PRIORITY = 12;
 // Blocks mapped under the lock; unmapped when it is released (the oldest earlier if many are mapped).
 constexpr ULONG HDDFS_MAX_HELD = 12;
 static struct {
@@ -36,6 +40,11 @@ void HDDFSAcquireVolume(HDDFS_VOLUME *) {
     ULONG t0 = hardware::ide::H720Now();
 #endif
     KeWaitForSingleObject(&HDDFSLock, Executive, KernelMode, FALSE, nullptr);
+    if (hardware::ide::H720Stats.FloorOn) { // the owner normally has the floor from the hand-over already; this is the call for a lock that was free
+        KIRQL old = KeRaiseIrqlToDpcLevel();
+        core::FloorEnsure(KeGetCurrentThread(), HDDFS_FLOOR_PRIORITY);
+        KiUnlockDispatcherDatabase(old);
+    }
 #if H720_PROBE1
     hardware::ide::H720FsMark = hardware::ide::H720Now(); // #790: the file system's own time is counted from here
     hardware::ide::H720NoteLock(hardware::ide::H720FsMark - t0);
@@ -48,7 +57,14 @@ void HDDFSReleaseVolume(HDDFS_VOLUME *) {
 #if H720_PROBE1
     hardware::ide::H720FsMark = 0;
 #endif
+    // The owner's floor ends and the next owner's begins in one step at DISPATCH_LEVEL, before the hand-over wakes it: the first waiter is the one the event
+    // gives the lock to (the wait list is FIFO), so it is made ready already above the spinning title thread and runs at once instead of after its slice.
+    KIRQL old = KeRaiseIrqlToDpcLevel();
+    core::FloorLeave(KeGetCurrentThread());
+    if (hardware::ide::H720Stats.FloorOn && !IsListEmpty(&HDDFSLock.Header.WaitListHead))
+        core::FloorEnter(CONTAINING_RECORD(HDDFSLock.Header.WaitListHead.Flink, KWAIT_BLOCK, WaitListEntry)->Thread, HDDFS_FLOOR_PRIORITY);
     KeSetEvent(&HDDFSLock, 0, FALSE);
+    KiUnlockDispatcherDatabase(old);
     KeLeaveCriticalRegion();
 }
 

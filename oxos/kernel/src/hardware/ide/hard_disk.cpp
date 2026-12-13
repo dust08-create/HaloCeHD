@@ -199,6 +199,7 @@ void H720InitDiskStats() {
     H720Stats.Size = sizeof(H720Stats);
     H720Stats.SplitOn = 1;
     H720Stats.LookAheadOn = 1;
+    H720Stats.FloorOn = 1;
 }
 
 void DiskModelLine(char *Line, ULONG Size) {
@@ -344,7 +345,7 @@ static void DiskCompleteIrp(PIRP Irp, NTSTATUS Status) {
     bool timed = cs->MajorFunction == IRP_MJ_READ || cs->MajorFunction == IRP_MJ_WRITE;
     PKTHREAD waiter = (PKTHREAD)Irp->Tail.Overlay.Thread, running = KiPcr.PrcbData.CurrentThread;
     bool woken = timed && waiter && waiter->State == Waiting;
-    bool same = woken && H720SameBasePrio(running == KiPcr.PrcbData.IdleThread, running == waiter, running->BasePriority, waiter->BasePriority);
+    bool same = woken && H720SameBasePrio(running == KiPcr.PrcbData.IdleThread, running == waiter, core::FloorRealBase(running), core::FloorRealBase(waiter)); // the floor raises a base: the counters see the thread's own
     bool wr = cs->MajorFunction == IRP_MJ_WRITE;
     ULONG done = H720Now(), queued = (ULONG)Irp->Tail.Overlay.DriverContext[4];
     if (timed && H720DpcTick) {
@@ -353,7 +354,7 @@ static void DiskCompleteIrp(PIRP Irp, NTSTATUS Status) {
     }
     IofCompleteRequest(Irp, 1 /*IO_DISK_INCREMENT*/);
     if (timed) // the IRP lives on until its APC has run (the thread is only readied by now, at DISPATCH_LEVEL): the slot is found by its address
-        H720NoteDone(Irp, wr, woken, same, woken && H720BoostLost(waiter->State != Waiting, waiter->Priority, waiter->BasePriority, waiter->DisableBoost, 1),
+        H720NoteDone(Irp, wr, woken, same, woken && H720BoostLost(waiter->State != Waiting, waiter->Priority, core::FloorRealBase(waiter), waiter->DisableBoost, 1),
                      done, queued);
 #else
     IofCompleteRequest(Irp, 1 /*IO_DISK_INCREMENT*/);

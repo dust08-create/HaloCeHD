@@ -335,6 +335,8 @@ void NTAPI RtlTimeToTimeFields(PLARGE_INTEGER, PTIME_FIELDS f) { f->Year = 2026;
 BOOLEAN NTAPI RtlTimeFieldsToTime(PTIME_FIELDS, PLARGE_INTEGER t) { t->QuadPart = 0x01DB000000000000ll; return TRUE; }
 KIRQL NTAPI KeRaiseIrqlToDpcLevel() { return 0; }
 void FASTCALL KfLowerIrql(KIRQL) {}
+void FASTCALL KiUnlockDispatcherDatabase(KIRQL) {}
+PKTHREAD NTAPI KeGetCurrentThread() { return nullptr; }
 void FASTCALL ObfDereferenceObject(PVOID) {}
 void FASTCALL ObfReferenceObject(PVOID) {}
 NTSTATUS NTAPI ObReferenceObjectByHandle(HANDLE, POBJECT_TYPE, PVOID *) { return STATUS_INVALID_PARAMETER; }
@@ -377,7 +379,12 @@ void NTAPI IoRemoveShareAccess(PFILE_OBJECT fo, PSHARE_ACCESS sa) {
 namespace xk::io {
 NTSTATUS OpenFile(const char *, ACCESS_MASK, ULONG, ULONG, HANDLE *) { return STATUS_INVALID_PARAMETER; }
 }
-namespace xk::hardware::ide { H720_DISK_STATS H720Stats; H720_GAME_STATUS H720Game; }
+namespace xk::hardware::ide { H720_DISK_STATS H720Stats; H720_GAME_STATUS H720Game; } // FloorOn stays 0 here: the lock's priority floor has its own test (priority_floor_sim)
+namespace xk::core {
+void FloorEnter(PKTHREAD, SCHAR) {}
+void FloorEnsure(PKTHREAD, SCHAR) {}
+void FloorLeave(PKTHREAD) {}
+}
 namespace xk::filesystems {
 bool EXFATClusterFree(HDDFS_VOLUME *, ULONG, NTSTATUS *) { return false; }
 bool EXFATMayAllocate(HDDFS_VOLUME *, ULONG) { return true; }

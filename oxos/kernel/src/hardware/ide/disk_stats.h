@@ -58,10 +58,14 @@ struct H720_DISK_STATS {
     ULONG LockSum;     // 0x29C summed ticks spent waiting for it
     ULONG LockMax;     // 0x2A0 the worst wait
     ULONG LockWaited;  // 0x2A4 acquisitions that waited 10 us or more
+    // #790 (probe 13), added at the end again. FloorOn is a poke byte and is not cleared by StatsReset.
+    UCHAR FloorOn;     // 0x2A8 poke 0/1: the lock's owner (and the thread the lock is handed to) runs at no less than the floor priority (default 1); the switch can change while the title runs
+    UCHAR FloorPad[3]; // 0x2A9
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
-static_assert(sizeof(H720_DISK_STATS) == 0x2A8);
+static_assert(__builtin_offsetof(H720_DISK_STATS, FloorOn) == 0x2A8);
+static_assert(sizeof(H720_DISK_STATS) == 0x2AC);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);
