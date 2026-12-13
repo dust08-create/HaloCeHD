@@ -1,0 +1,26 @@
+# name	site	size	flavours	ticket	reason
+# tools/h7/data/buffers.tsv - the run-time buffers of the h7 check "pagecost" (#808, D-arch-306): memory the release build asks the kernel for while it runs, which is not in the built image.
+# The check finds every allocation site in the built release (a call OR jump through a kernel allocator slot, to a function allocators.tsv names, to a stock game function by address, or a kernel export by ordinal; C module and cave asm) and requires that a row names it; a site a row names that no longer allocates is STALE.
+#   name      the buffer; it counts in the page table as rt:<name>
+#   site      the functions that allocate it (comma separated): a C function, or asm:<label>
+#   size      never typed as a number: a sum (+) of products (*) of imm:SITE (the size immediate of the allocator calls of that site in the built image), sym:NAME (a static object of the C module), equ:NAME (an equate or label of the map), def:PATH:NAME (a #define or equ of that source file as the release sees it) or arena: (gpu_arena.c at the largest mode of src/asm/30_res_modes.asm). A site whose call has no immediate size makes the row a FLOOR. 0 = the site keeps no memory (frees at once, or only looks up the export)
+#   flavours  release, playtest, dev (comma separated; only a row with release counts here), and floor = part of the row is not measured (the table prints it as a floor)
+#   ticket    #N of the change that set the row; reason: what the row is and what is NOT measured
+fb_pool	fb_pool_init	imm:fb_pool_init	release,floor	#808	FB_POOL_HUGE (src/fb_pool.c), one contiguous block of 42.5 MiB for every frame buffer, depth and resolve surface; a request past the pool goes to the kernel (g_fbpool_kernel) and is not in the table
+fb_pool_carve	aa1x_alloc,hybrid_alloc,resolve_alloc,asm:shot_gpu_copy	0	release	#808	these four only carve from the pool (fb_pool_alloc) or fall back to the kernel for what does not fit
+fb_pool_probe	kern_probe_game_memory	0	release	#808	OXOS only: four blocks (0x345000, 2 x 0x1600000, 0x400000) allocated and freed at once to prove the game's own blocks are free; the game allocates the same blocks next
+kernel_export_lookup	kern_boot	0	release	#808	kx_export(166) is the address of MmAllocateContiguousMemoryEx, looked up to widen its limit; no allocation (a call through the stored pointer shows in the indirect-call count)
+arena	arena_switch	arena:	release	#808	gpu_arena.c need = page(qp*qh) + page(AR_R6_BYTES) at the largest mode of the mode table with the largest ar_qbpp; replaces the stock RT 2..6 pages, so the net against stock is lower
+ui_scratch	ui_boot	imm:ui_boot	release	#808	UI_SCRATCH (src/ui_inject.c)
+pbc_pool	asm:div_hook	imm:asm:div_hook	release	#808	PBC_POOL_BYTES (src/asm/53_cpu_levers.asm): recorded push-buffer copies, contiguous
+pbc_tables	pbj_pick	imm:pbj_pick	release	#808	PBC_N x sizeof(struct pbc_e) + PBJ_C x sizeof(struct pbj_cp) (src/occ_pbj.c)
+interp_seen	ip_tick	imm:ip_tick	release	#808	8 << IP_SEEN_BITS (src/interp.c)
+decal_cache	occ_decal	imm:occ_decal	release	#808	DCH_N x sizeof(struct dch) + the grid tables (src/occ_scenery.c)
+shot_pool	ss_pool_get	imm:ss_pool_get	release	#808	6 x SS_BM (src/shotfs.c)
+tick_group_cache	tkd_alloc	imm:tkd_alloc	release	#808	NMX_N x sizeof(struct tkd_s) (src/tick.c)
+tick_nmx	nmx_pre	imm:nmx_pre	release	#808	NMX_N x (sizeof(struct nmx_e) + 5) (src/tick.c)
+screenshot_buf	asm:take_screenshot	imm:asm:take_screenshot	release	#808	SHOT_BUF_SIZE (src/asm/60_debug_tools.asm): the 64 KB staging pool of a screenshot, kept after the first one
+seam_budget	se_palloc,se_mkvb,se_create,se_model_begin,sem_aalloc,sem_build,sem_draw,sem_fsfit,sem_lfit,sem_talk,sems_build	def:src/seam.c:SE_ABIG	release,floor	#808	se_budget() on a 128 MB console in the release branch (the largest of its branches: 64 MB stock gives 2 MB, TELEM 12 MB, the seam_arkb poke overrides): every allocation charged to the arena stays under it. FLOOR: anything SEAM allocates that is not charged is in seam_extra
+seam_extra	se_ginit,se_cload,se_cring,se_lutok,se_wstep,sc_hpost,sc_target	imm:se_cload+imm:se_cring+imm:se_lutok+imm:se_wstep+imm:sc_hpost+imm:sc_target+imm:se_ginit	release,floor	#808	allocations SEAM makes that the arena budget does not charge, as far as the call has a size immediate. FLOOR: the SC target surface (sc_va), the model scratch of sem_build (freed after the build, up to about 20,000 triangles) and sem_frames have a computed size and are not in this row
+ip_render_pool	asm:ip_render_wrap	imm:asm:ip_render_wrap	release	#808	ExAllocatePool in the interpolation render wrap (src/asm); see its source for the constant
+occ_collect_pool	asm:occ_collect	imm:asm:occ_collect	release	#808	ExAllocatePool in occ_collect (src/asm)

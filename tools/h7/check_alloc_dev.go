@@ -53,6 +53,7 @@ type allocRow struct{ Class, What string }
 type allocList struct {
 	names, members, slots, ordinals map[string]allocRow
 	slotVals, ordVals               map[uint64]allocRow
+	addrVals                        map[uint64]allocRow // stock game functions at a fixed address that allocate (#808)
 	ordcalls                        map[string]bool
 	regionFile, regionFunc          string
 	regionRows                      int
@@ -64,7 +65,7 @@ func parseAllocators(text string) (*allocList, error) {
 		return nil, err
 	}
 	l := &allocList{names: map[string]allocRow{}, members: map[string]allocRow{}, ordcalls: map[string]bool{},
-		slotVals: map[uint64]allocRow{}, ordVals: map[uint64]allocRow{}}
+		slotVals: map[uint64]allocRow{}, ordVals: map[uint64]allocRow{}, addrVals: map[uint64]allocRow{}}
 	for i, f := range t.rows {
 		kind, tok, class := f[0], f[1], f[2]
 		row := allocRow{class, f[3]}
@@ -80,6 +81,10 @@ func parseAllocators(text string) (*allocList, error) {
 			if (kind == "slot" || kind == "ordinal") && class != "kernel" {
 				return nil, bad("a slot or an ordinal is a kernel allocator")
 			}
+		case "addr":
+			if class != "wrapper" {
+				return nil, bad("an address row is a stock game function: class wrapper")
+			}
 		case "ordcall":
 		case "region-setup":
 			l.regionRows++
@@ -90,7 +95,7 @@ func parseAllocators(text string) (*allocList, error) {
 			l.regionFile, l.regionFunc = p, fn
 			continue
 		default:
-			return nil, bad("kind is name, member, slot, ordinal, ordcall or region-setup")
+			return nil, bad("kind is name, member, slot, ordinal, addr, ordcall or region-setup")
 		}
 		switch kind {
 		case "name":
@@ -99,6 +104,12 @@ func parseAllocators(text string) (*allocList, error) {
 			l.members[tok] = row
 		case "ordcall":
 			l.ordcalls[tok] = true
+		case "addr":
+			v, ok := allocNumval(tok)
+			if !ok {
+				return nil, bad("token is not a number")
+			}
+			l.addrVals[v] = row
 		case "slot", "ordinal":
 			v, ok := allocNumval(tok)
 			if !ok {

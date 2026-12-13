@@ -1,0 +1,7 @@
+# tools/h7/data/pagecost_addr.tsv - stock game functions at a fixed address that allocate (h7 check pagecost, #808).
+# Same columns and spelling as the `addr` rows that tools/h7/parseAllocators accepts: addr, address, wrapper, what. They are kept out of allocators.tsv so that an installed h7 older than #808 still parses allocators.tsv (alloc-dev, the merge gate). A call or jump of the address in the built release is an allocation site.
+addr	0x0001565A	wrapper	stock XPhysicalAlloc (re/names.tsv): the game's own contiguous allocator, called by address (h7 check pagecost)
+addr	0x00180E60	wrapper	stock D3DDevice_CreateTexture (re/names.tsv)
+addr	0x00183990	wrapper	stock D3DDevice_CreateVertexShader (re/names.tsv)
+addr	0x0019B603	wrapper	stock dsound_pool_alloc_range (re/names.tsv)
+addr	0x0019A696	wrapper	stock dsound_contig_alloc_zero (re/names.tsv)
