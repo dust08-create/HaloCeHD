@@ -25,7 +25,8 @@ void UpdateRunTime(KIRQL interruptedIrql); // run-time accounting (scheduler.cpp
 
 void ReadyThread(PKTHREAD Thread);
 void SetPriorityThread(PKTHREAD Thread, SCHAR Priority);
-bool SelectYieldThread(PKTHREAD Current);LONG SwapThread(); // caller at DISPATCH_LEVEL with its wait state set up
+bool SelectYieldThread(PKTHREAD Current);
+LONG SwapThread(); // caller at DISPATCH_LEVEL with its wait state set up
 void InitializeProcesses();
 void InitializeThread(PKTHREAD Thread, PVOID KernelStack, ULONG KernelStackSize, ULONG TlsDataSize, PKSYSTEM_ROUTINE SystemRoutine, PVOID StartRoutine,
                       PVOID StartContext, PKPROCESS Process);
