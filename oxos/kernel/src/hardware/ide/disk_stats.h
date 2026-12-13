@@ -67,7 +67,7 @@ struct H720_DISK_STATS {
     ULONG FloorHandOvers; // 0x2E4 hand-overs where the next owner was put on the floor (the switch on)
     ULONG FloorRaised; // 0x2E8 floors that changed a thread's priorities (owner or next owner below the level)
     UCHAR CtlUdma;     // 0x2EC read-only: the IDE controller's UDMA timing byte for the hard disk (PCI 0x63) read back from configuration space before each disk command
-                       //       (0xC2 UDMA 0, 0xC1 1, 0xC0 2, 0xC4 3, 0xC5 4, 0xC6 5; it should equal the byte of UdmaMode, or 0xC0 after a mode change the drive refused); 0 = not read yet
+                       //       (0xC2 UDMA 0, 0xC1 1, 0xC0 2, 0xC4 3, 0xC5 4, 0xC6 5, 0xC7 6 (0xC6 with UdmaFallback); it should equal the byte of UdmaMode, or 0xC0 after a mode change the drive refused); 0 = not read yet
     UCHAR CtlPad[3];   // 0x2ED
     // #790 (probe 14), added at the end again; cleared by the reset byte.
     ULONG FloorBusy;   // 0x2F0 floors refused because another thread still had one (its owner never reached Release: the lock is dead, a stuck floor shows here)
@@ -83,6 +83,15 @@ struct H720_DISK_STATS {
     ULONG TimeKept[2]; // 0x314 the time kept over a quick restart, with the gap added
     ULONG TimeBuild[2]; // 0x31C the build's date and time
     UCHAR RtcRaw[16];  // 0x324 the clock chip's bytes 0x00 to 0x0D at the start, [14] = byte 0x7F (century), [15] = 0
+    // #790 (probe 15), added at the end again. UDMA 6 is in (D-arch-291): the controller byte for it is 0xC7 (disk_udma.h).
+    UCHAR UdmaFallback; // 0x334 poke 0/1 (cleared at every start): 1 = UDMA 6 puts the controller at 0xC6 (the UDMA 5 timing) instead of 0xC7, the drive still at UDMA 6; applies to the next mode change
+    UCHAR FallbackPad[3]; // 0x335
+    // Per UDMA mode (index 0 to 6 = the mode the drive was in when the transfer ended); cleared by the reset byte. A chunk is one DMA command (one retry is another chunk try).
+    ULONG DmaOk[7];      // 0x338 DMA commands that ended well
+    ULONG DmaErr[7];     // 0x354 DMA commands that failed (ATA error or device fault status, or the bus master's error bit, or a timeout): the sum of the causes below, a command can have several
+    ULONG DmaBmErr[7];   // 0x370 bus master status error bit (bit 1) set together with the interrupt bit (the controller saw a transfer error)
+    ULONG DmaTimeout[7]; // 0x38C no interrupt in time (the channel's timer stopped the bus master)
+    ULONG DmaIcrc[7];    // 0x3A8 interface CRC error bit (error register bit 7) with the ATA error status
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
@@ -93,7 +102,10 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, FloorBusy) == 0x2F0);
 static_assert(__builtin_offsetof(H720_DISK_STATS, CtlMismatch) == 0x2F4);
 static_assert(__builtin_offsetof(H720_DISK_STATS, TimeUsed) == 0x2FC && __builtin_offsetof(H720_DISK_STATS, TimeBuild) == 0x31C &&
               __builtin_offsetof(H720_DISK_STATS, RtcRaw) == 0x324);
-static_assert(sizeof(H720_DISK_STATS) == 0x334);
+static_assert(__builtin_offsetof(H720_DISK_STATS, UdmaFallback) == 0x334 && __builtin_offsetof(H720_DISK_STATS, DmaOk) == 0x338 &&
+              __builtin_offsetof(H720_DISK_STATS, DmaErr) == 0x354 && __builtin_offsetof(H720_DISK_STATS, DmaBmErr) == 0x370 &&
+              __builtin_offsetof(H720_DISK_STATS, DmaTimeout) == 0x38C && __builtin_offsetof(H720_DISK_STATS, DmaIcrc) == 0x3A8);
+static_assert(sizeof(H720_DISK_STATS) == 0x3C4);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);

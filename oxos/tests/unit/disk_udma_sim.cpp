@@ -52,16 +52,19 @@ static void stepDown() {
 // --- The controller's byte (#790): the table, and "drive and controller never disagree" over every path that changes a mode.
 static void table() {
     // the values, from the source named in disk_udma.h: UDMA 0 to 5
-    const u8 want[6] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6};
-    for (u8 m = 0; m < 6; m++) {
+    const u8 want[7] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6, 0xC7};
+    for (u8 m = 0; m < 7; m++) {
         CHECK(UdmaCtlByte(m) == want[m], "the byte of each mode");
         CHECK(UdmaCtlMode(UdmaCtlByte(m)) == m, "and back");
     }
     CHECK(UdmaCtlByte(2) == 0xC0 && UDMA_CTL_SAFE == 0xC0 && UdmaCtlByte(2) == UDMA_CTL_SAFE, "UDMA 2 is the byte every start sets");
-    CHECK(UdmaCtlByte(6) == 0 && UdmaCtlByte(7) == 0 && UdmaCtlByte(255) == 0, "no value for UDMA 6 and up");
-    CHECK(UdmaClampMode(6) == 5 && UdmaClampMode(5) == 5 && UdmaClampMode(0) == 0 && UdmaClampMode(2) == 2, "UDMA 6 is limited to 5");
-    CHECK(UdmaCtlMode(0xC3) == 0xFF && UdmaCtlMode(0x00) == 0xFF && UdmaCtlMode(0xC7) == 0xFF, "other bytes are no mode");
-    for (u8 m = 0; m < 6; m++) { // all bytes differ, and each is 0xC0 plus a code below 8
+    CHECK(UdmaCtlByte(6) == 0xC7 && UdmaCtlByte(6, false) == 0xC7 && UdmaCtlByte(6, true) == 0xC6, "UDMA 6 is 0xC7, with the fallback switch 0xC6");
+    for (u8 m = 0; m < 6; m++) CHECK(UdmaCtlByte(m, true) == UdmaCtlByte(m), "the fallback switch changes UDMA 6 only");
+    CHECK(UdmaCtlByte(7) == 0 && UdmaCtlByte(255) == 0 && UdmaCtlByte(7, true) == 0, "no value for UDMA 7 and up");
+    CHECK(UdmaClampMode(6) == 6 && UdmaClampMode(7) == 6 && UdmaClampMode(5) == 5 && UdmaClampMode(0) == 0 && UdmaClampMode(2) == 2, "6 stays 6, above 6 is limited to 6");
+    CHECK(UdmaCtlMode(0xC3) == 0xFF && UdmaCtlMode(0x00) == 0xFF && UdmaCtlMode(0xC7) == 6 && UdmaCtlMode(0xC8) == 0xFF, "other bytes are no mode");
+    CHECK(UdmaCtlAfter(true, 6, 2) == 0xC7 && UdmaCtlAfter(true, 6, 2, true) == 0xC6 && UdmaCtlAfter(false, 6, 6) == 0xC0 && UdmaCtlAfter(false, 6, 6, true) == 0xC0, "UDMA 6 accepted: 0xC7 or 0xC6; refused from 6: UDMA 2");
+    for (u8 m = 0; m < 7; m++) { // all bytes differ, and each is 0xC0 plus a code below 8
         CHECK((UdmaCtlByte(m) & 0xF8) == 0xC0, "enable bits and a 3-bit code");
         for (u8 k = 0; k < m; k++) CHECK(UdmaCtlByte(k) != UdmaCtlByte(m), "bytes differ");
     }
@@ -89,6 +92,8 @@ struct Machine {
     u8 Current() { return udmaMode; }
     bool stick = true; // the controller keeps what is written to it (false: the write does not take, the byte keeps its old value)
     u8 mismatches;
+    bool alt6 = false; // the PC's UdmaFallback switch
+    bool Alt6() { return alt6; }
     bool SetController(u8 b) { if (stick) ctl = b; return ctl == b; }
     void Mismatch() { mismatches++; }
     // ApplyUdma, as in hard_disk.cpp: the ask stays until the drive accepted it, three tries at most
@@ -147,8 +152,9 @@ static void bothAgree() {
             m.Boot(false, 0, 2); m.BeforeDma();
             m.Ask(from); m.BeforeDma(); m.Check(false, "from");
             m.Ask(to); m.BeforeDma(); m.Check(false, "to");
-            CHECK(m.driveMode == UdmaClampMode(to) && UdmaCtlMode(m.ctl) == UdmaClampMode(to), "UDMA 6 becomes 5 for drive and controller");
-            CHECK(!(UdmaClampMode(to) > 5), "no mode above 5 reaches the drive");
+            CHECK(m.driveMode == to && UdmaCtlMode(m.ctl) == to, "drive and controller are at the mode asked for, UDMA 6 included (0xC7)");
+            CHECK(to != 6 || m.ctl == 0xC7, "UDMA 6 puts the controller at 0xC7");
+            CHECK(!(UdmaClampMode(to) > 6), "no mode above 6 reaches the drive");
         }
         (void)w;
     }
@@ -162,13 +168,13 @@ static void bothAgree() {
         else CHECK(m.ctl == UdmaCtlByte(m.udmaMode < 2 ? m.udmaMode : 2) && UdmaCtlMode(m.ctl) <= (kept <= 5 ? kept : 2), "a drive that refuses leaves the controller at 2 at most, at UDMA 0 or 1 when the drive is");
     }
     // a restart where the drive was reset to a default of 2..5 and the kernel still believes the kept mode
-    for (u8 kept = 0; kept <= 5; kept++) for (u8 def = 2; def <= 5; def++) {
+    for (u8 kept = 0; kept <= 6; kept++) for (u8 def = 2; def <= 5; def++) {
         Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = def;
         m.Boot(true, kept, def);
         m.BeforeDma(); m.Check(false, "restart with a reset drive");
     }
     // channel reset in the middle of a run at each mode: until the mode is asked again the controller is at 2; after it both agree again
-    for (u8 mode = 0; mode <= 5; mode++) for (u8 def = 2; def <= 5; def++) for (int acc = 0; acc < 2; acc++) {
+    for (u8 mode = 0; mode <= 6; mode++) for (u8 def = 2; def <= 5; def++) for (int acc = 0; acc < 2; acc++) {
         Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = def;
         m.Boot(false, 0, 2); m.BeforeDma(); m.Ask(mode); m.BeforeDma(); m.Check(false, "before the reset");
         m.ChannelReset();
@@ -180,7 +186,7 @@ static void bothAgree() {
         else CHECK(m.ctl == UdmaCtlByte(mode < 2 ? mode : 2) && UdmaCtlMode(m.ctl) <= m.driveMode, "a drive that refuses after the reset: the controller stays at 2 or below");
     }
     // interface CRC errors: the second steps both down to 2
-    for (u8 mode = 3; mode <= 5; mode++) {
+    for (u8 mode = 3; mode <= 6; mode++) {
         Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
         m.Boot(false, 0, 2); m.BeforeDma(); m.Ask(mode); m.BeforeDma(); m.Check(false, "raised");
         m.Crc(); m.BeforeDma(); m.Check(false, "first error: no change");
@@ -204,7 +210,7 @@ static void bothAgree() {
         CHECK(m.driveMode == from && m.ctl == UdmaCtlByte(from) && m.udmaMode == from, "drive and controller stay at the slow mode after a refusal");
     }
     // the write does not stick: counted, controller at UDMA 2 (the byte it still has), the drive sent back to 2, no request left over
-    for (u8 to = 3; to <= 5; to++) {
+    for (u8 to = 3; to <= 6; to++) {
         Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
         m.Boot(false, 0, 2); m.BeforeDma(); m.stick = false; m.Ask(to); m.BeforeDma();
         CHECK(m.mismatches >= 1 && m.ctl == UDMA_CTL_SAFE && m.driveMode == 2 && m.udmaMode == 2, "a controller byte that does not read back puts both at UDMA 2");
@@ -216,6 +222,25 @@ static void bothAgree() {
         Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
         m.Boot(false, 0, 2); m.BeforeDma(); m.stick = false; m.sent = 0; m.Ask(2); m.BeforeDma();
         CHECK(m.sent == 1 && m.mismatches == 0, "UDMA 2 over UDMA 2: the byte is 0xC0 already and reads back");
+    }
+    // the fallback switch: UDMA 6 puts the controller at 0xC6 with the drive at 6 (never faster than the drive); other modes unchanged; a step-down still goes to 2
+    for (int alt = 0; alt < 2; alt++) {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2; m.alt6 = alt;
+        m.Boot(false, 0, 2); m.BeforeDma(); m.Ask(6); m.BeforeDma();
+        CHECK(m.driveMode == 6 && m.udmaMode == 6 && m.ctl == (alt ? 0xC6 : 0xC7), "UDMA 6: controller 0xC7, or 0xC6 with the fallback");
+        m.Check(true, "fallback");
+        m.Ask(5); m.BeforeDma();
+        CHECK(m.driveMode == 5 && m.ctl == 0xC6 && m.udmaMode == 5, "UDMA 5 is 0xC6 either way");
+        m.Ask(6); m.alt6 = !alt; m.BeforeDma(); m.Ask(6); m.BeforeDma();
+        CHECK(m.ctl == (alt ? 0xC7 : 0xC6), "the switch applies to the next mode change");
+        m.Crc(); m.Crc(); m.BeforeDma();
+        CHECK(m.driveMode == 2 && m.ctl == 0xC0, "two CRC errors at UDMA 6 step both to 2");
+    }
+    // the controller byte does not stick at UDMA 6: recovery is the same as for the other modes
+    {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
+        m.Boot(false, 0, 2); m.BeforeDma(); m.stick = false; m.Ask(6); m.BeforeDma();
+        CHECK(m.mismatches >= 1 && m.ctl == 0xC0 && m.driveMode == 2 && m.udmaMode == 2, "UDMA 6: a byte that does not read back puts both at UDMA 2");
     }
     // a mode the drive does not list is never sent and changes nothing
     {

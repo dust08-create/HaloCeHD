@@ -66,6 +66,7 @@ static void H720CheckReset() {
     memset(&st.Grant, 0, __builtin_offsetof(H720_DISK_STATS, CtlUdma) - __builtin_offsetof(H720_DISK_STATS, Grant));
     st.FloorBusy = 0;
     st.CtlMismatch = 0;
+    memset(&st.DmaOk, 0, sizeof(st.DmaOk) + sizeof(st.DmaErr) + sizeof(st.DmaBmErr) + sizeof(st.DmaTimeout) + sizeof(st.DmaIcrc)); // UdmaFallback is a switch
 }
 
 static H720_DIR_TIMES &H720Dir(bool Write) {
@@ -215,7 +216,7 @@ void H720InitDiskStats() {
 #endif
 #if H720_UDMA
     // Every start begins at UDMA 2. The drive keeps the mode a title raised it to over a quick restart, so it is sent back before the first command.
-    H720Stats.UdmaMode = kept && udma <= UDMA_CTL_TOP ? udma : 2; // the controller has no value for UDMA 6 (disk_udma.h): the drive is never put there
+    H720Stats.UdmaMode = kept && udma <= UDMA_CTL_TOP ? udma : 2;
     H720Stats.UdmaAsk = UdmaAskAtStart(kept); // the first command puts drive and controller at 2 after a quick restart
 #endif
     H720Stats.Magic = H720_STATS_MAGIC;
@@ -498,10 +499,19 @@ static void NTAPI DiskFinishIo() {
         // drive half did before the error (or the channel reset) is simply done over.
         H720Stats.CmdRetries++;
         H720Stats.WriteRetries += write;
+        UCHAR dmode = H720Stats.UdmaMode <= 6 ? H720Stats.UdmaMode : 6; // the mode this command ran in (a step-down is applied before the next one)
+        H720Stats.DmaErr[dmode]++;
+        if (bm & 2) {
+            if (bm & 4)
+                H720Stats.DmaBmErr[dmode]++;
+            else
+                H720Stats.DmaTimeout[dmode]++; // the channel's timer reports a timeout as status 2 without the interrupt bit
+        }
 #if H720_UDMA
         if ((ata & IDE_STATUS_ERR) && (inb(IDE_ERROR) & 0x80)) { // an interface CRC error: the retry below goes out at UDMA 2 once there have been two
             if (H720Stats.IcrcCount < 255)
                 H720Stats.IcrcCount++;
+            H720Stats.DmaIcrc[dmode]++;
             if (UdmaStepDown(H720Stats.IcrcCount, H720Stats.UdmaMode)) {
                 H720Stats.UdmaAsk = 3; // UDMA 2 (mode + 1)
                 H720Stats.UdmaStepped = 1;
@@ -517,6 +527,7 @@ static void NTAPI DiskFinishIo() {
         return;
     }
     ULONG chunk = s->Parameters.Read.Length < IDE_MAX_TRANSFER ? s->Parameters.Read.Length : IDE_MAX_TRANSFER;
+    H720Stats.DmaOk[H720Stats.UdmaMode <= 6 ? H720Stats.UdmaMode : 6]++;
     if (write) { // writes have counters of their own: the read counters and histograms stay what the reads did
         ULONG oldBytes = H720Stats.WriteBytesLow;
         H720Stats.WritesOk++;
@@ -1042,6 +1053,7 @@ struct H720_UDMA_ENV {
     UCHAR Current() { return H720Stats.UdmaMode; }
     bool SetController(UCHAR Byte) { return H720SetController(Byte); }
     void Mismatch() { H720Stats.CtlMismatch++; }
+    bool Alt6() { return H720Stats.UdmaFallback != 0; }
 };
 
 static bool H720SetUdma(UCHAR Mode, bool *Worked) {
