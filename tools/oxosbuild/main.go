@@ -5,7 +5,8 @@
 //	oxosbuild ucode -out ucode.inc FILE...                              the Intel microcode include (was tools/mkucode.py)
 //	oxosbuild def -table exports.txt -out oxoskrnl.def [-nm llvm-nm] OBJECT...   the kernel's ordinal .def (was tools/gen_def.py)
 //	oxosbuild modules -kernel EXE -map MAP -out EXE [-base 0xB0000000] OBJECT...   link the kernel modules (was tools/link_kernel_modules.py)
-//	oxosbuild clib -src TREE                                            fail on title-only Rtl* calls in OXOS code (was tools/check_c_library_use.py)
+//	oxosbuild layout -tree KERNEL_DIR -exe EXE -map MAP [-nm llvm-nm] [-dir D] OBJECT...   check the linked kernel's layout (was tools/check_kernel_layout.py)
+//	oxosbuild clib -src TREE                                         fail on title-only Rtl* calls in OXOS code (was tools/check_c_library_use.py)
 package main
 
 import (
@@ -76,6 +77,24 @@ func main() {
 		src := fs.String("src", ".", "OXOS source tree")
 		fs.Parse(args)
 		err = checkCLibraryUse(*src)
+	case "layout":
+		fs := flag.NewFlagSet("layout", flag.ExitOnError)
+		var c layoutConfig
+		tree := fs.String("tree", "", "OXOS kernel folder (kernel/): reads BOOT_OBJS, BOOT_ENTRIES and KI_DATA_COPY_SIZE from it")
+		fs.StringVar(&c.Exe, "exe", "", "oxoskrnl.exe")
+		fs.StringVar(&c.Map, "map", "", "oxoskrnl.map")
+		fs.StringVar(&c.Nm, "nm", "llvm-nm", "llvm-nm")
+		fs.StringVar(&c.Dir, "dir", "", "folder the OBJECT paths are relative to")
+		fs.Parse(args)
+		c.Objects = fs.Args()
+		if c.Exe == "" || c.Map == "" || *tree == "" {
+			err = fmt.Errorf("layout needs -tree, -exe and -map")
+		} else if err = layoutFromTree(*tree, &c); err == nil {
+			var s string
+			if s, err = checkLayout(&c); err == nil {
+				fmt.Println(s)
+			}
+		}
 	default:
 		usage()
 	}
