@@ -63,3 +63,29 @@ The `folders` check of h7 reads the release build's dependency files and fails w
 `src/dev` or `src/playtest`.
 
 #452 / #757: `h7 build` refuses a dirty tree for the tracked files it reads (`--dirty` builds anyway and is never cached; an untracked file under `src/` prints a WARN); `h7 gate` refuses a dirty tracked tree and judges the commit. The build reads the stock xbe from `H7_BASE_XBE`, `base/` or the project folder (see gate.md).
+
+## Kernel build in Go (#829, part of #820)
+
+`tools/oxosbuild` (Go, stdlib only) builds the OXOS kernel file for the loader and the kernel-from-disk path, replacing the local driver and the Python on its path. The OXOS source tree (`kernel/`, `shared/`, `sdk/`, `third_party/`, from the fork import #807) is its input; the compiler and linker are LLVM's (`-llvm DIR` or the PATH).
+
+| Command | Does | Replaces |
+|---|---|---|
+| `oxosbuild kernel -src TREE -out DIR [-version 0.6.9]` | version header, microcode include, compile (clang, make's flags and order), `.def`, lld-link, strip, kernel modules link, flat kernel | the local driver `main.go` (kernel part) |
+| `oxosbuild flat -kernel oxoskrnl.exe -modules kernel_modules.exe -out oxoskrnl.flat.exe` | the flat kernel | `mkbios --flat-kernel` |
+| `oxosbuild ucode`, `def`, `modules`, `clib` | each step alone | mkucode (Python), gen_def (Python), link_kernel_modules (Python), check_c_library_use (Python) |
+
+**The flat kernel** (`tools/oxosbuild/flat.go`): file offset equals RVA, size a multiple of 0x20 and SizeOfImage. Headers and sections of `oxoskrnl.exe` are laid out at their RVAs (raw data with its 0xCC padding; BSS zero in the file); every section header gets raw size = virtual size to 0x20 and raw pointer = RVA; Subsystem is set to 14 (Xbox) and the PE checksum recomputed (standard algorithm, field zero). Behind the kernel's SizeOfImage comes the kernel modules header (`XK_KERNEL_MODULES_HEADER`, 20 bytes: magic `XOKM`, the kernel's TimeDateStamp, base 0xB0000000, the modules' SizeOfImage, their entry RVA, as the kernel's module loader reads it, from the fork's kernel_modules header) and the modules image mapped at its RVAs (virtual size of each section only, zero after it, headers as linked). DOS header words: 0x28 BSS bytes (.data virtual minus raw size), 0x2C .data raw size, 0x30 flash address of the init copy (constant 0xFFFFF8E0 in every build on disk; `-flash` overrides), 0x34 ImageBase + .data RVA, 0x38 the modules header's RVA. The retail key block is not in the file.
+
+**Proof.** `go test ./tools/oxosbuild` runs synthetic PE fixtures only (no kernel bytes). With `H7_OXOS_PROBES` set to a folder holding `probe*/out/` sets (`oxoskrnl.exe`, `kernel_modules.exe`, `oxoskrnl.flat.exe`), `TestFlatMatchesLocalSets` compares every set byte for byte: all 23 sets on the owner's disk match. `oxosbuild kernel` on the local v0.6.9 tree reproduced `oxoskrnl.exe` and `kernel_modules.exe` byte for byte and `oxoskrnl.def`, the version header, the `ucode.inc` body unchanged.
+
+**Python steps on the kernel path: port plan**
+
+| Step | Lines | State |
+|---|---|---|
+| mkucode (Python) | 41 | ported (`ucode.go`) |
+| gen_def (Python) | 92 | ported (`gendef.go`) |
+| link_kernel_modules (Python) | 106 | ported (`linkmods.go`); the `.dwarf.elf` copy (GNU objcopy, crash-dump symbols only, not in the image) is not made |
+| check_c_library_use (Python) | 36 | ported (`clib.go`) |
+| check_kernel_layout (Python) | 176 | follow-up: map and PE reader are in `flat.go` / `linkmods.go` (`kernelMapSymbols`, `parsePE`); port the boot-only objects and entries checks of the link as `oxosbuild layout`, run it in `kernel` after the strip |
+| harden_xcodes (Python) | 88 | follow-up, not on the flat-kernel path (boot parts: xcodes, 2BL, reset); port with the BIOS image step in the fork-import work |
+| make_kernel_symbols (Python) | n/a | debug symbol files only, already skipped by the driver |
