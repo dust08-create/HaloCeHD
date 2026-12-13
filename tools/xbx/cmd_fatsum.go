@@ -117,10 +117,12 @@ func fatFailText(je *JobError) string {
 		return "fatsum: the D: link names no partition number; the command cannot be used here"
 	case stFsFat:
 		return "fatsum: the partition does not look like FATX with the FAT where expected (no FATX magic or no media entry); nothing was written"
-	case 0xC0000022, 0xC0000043, 0xC00000BB, 0xC0000010, 0xC0000008, 0xC0000024, 0xC0000034, 0xC000003A, 0xC0000005:
+	case 0xC0000034, 0xC000003A:
+		return fmt.Sprintf("fatsum: the partition device was not found (%s): the device name the console built does not exist (a wrong partition number or name), which says nothing about what a title may read", stText(je.Status))
+	case 0xC0000022, 0xC0000043, 0xC00000BB, 0xC0000010, 0xC0000008, 0xC0000024, 0xC0000005:
 		return fmt.Sprintf("fatsum: this title could not open or read the partition device on this kernel: %s. The command is not usable on this kernel", stText(je.Status))
 	}
-	return fmt.Sprintf("fatsum: the console failed the job: %s (if this is the open of the partition device, a title cannot read it on this kernel)", stText(je.Status))
+	return fmt.Sprintf("fatsum: the console failed the job: %s (the status of the failing call; it is not known whether this is the open of the partition device)", stText(je.Status))
 }
 
 func fatCompare(c *Ctx, a, b string) int {

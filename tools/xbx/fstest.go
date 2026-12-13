@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -76,6 +77,15 @@ type fsRec struct {
 	Det  uint32 `json:"detail"`
 }
 
+// fsTrailName is the NUL-terminated name after the 16-byte records (the foreign name a clean-up stopped at).
+func fsTrailName(d []byte) string {
+	t := d[len(d)/16*16:]
+	if i := bytes.IndexByte(t, 0); i >= 0 {
+		t = t[:i]
+	}
+	return string(t)
+}
+
 func decodeFsRecs(d []byte) []fsRec {
 	var out []fsRec
 	for o := 0; o+16 <= len(d); o += 16 {
@@ -107,7 +117,10 @@ func fsKindText(r fsRec) (text string, ok bool) {
 	case 4:
 		return fmt.Sprintf("FAIL: the folder listing is wrong (%s, %d entries)", fsListWhy(r.Det&0xFF), r.Det>>8), false
 	case 5:
-		return "FAIL: the create had to be refused but it worked (the folder is there; run with --cleanup)", false
+		if r.Det == 1 {
+			return "FAIL: the create had to be refused but it worked; the folder it made was removed again (parent folders it may have made stay)", false
+		}
+		return "FAIL: the create had to be refused but it worked, and the folder could not be removed again: it is there now and empty (xbx rm -d, or --cleanup needs its marker, which this mode does not write)", false
 	case 6:
 		return fmt.Sprintf("FAIL: the create was refused (%s) but the folder appeared", stText(r.NT)), false
 	case 7:
@@ -118,6 +131,8 @@ func fsKindText(r fsRec) (text string, ok bool) {
 		return "skipped (cluster too large for the growth step)", true
 	case 10:
 		return "info", true
+	case 11:
+		return fmt.Sprintf("REFUSED: the clean-up stopped, nothing more was deleted (seed in the marker, if any: %d)", r.Det), false
 	}
 	return fmt.Sprintf("FAIL: unknown record kind %d", r.Kind), false
 }

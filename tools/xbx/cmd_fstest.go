@@ -29,21 +29,33 @@ small files stay; 13 delete all, listing empty.
 
 Where: the console takes only a folder below h720dev/xbx/ of the game folder, or Z:/h720fs/ (the level 1 rehearsal on
 the cache partition Z). Any other name is refused here and again by the console: never saves, default.xbe, C or E. The
-scratch folder must not exist yet. Without --root the folder is h720dev/xbx/fstest.
+scratch folder must not exist yet (only "file not found" / "path not found" count as not existing). Without --root the
+folder is h720dev/xbx/fstest. Missing parent folders (h720dev, xbx, h720fs) are created and stay. Step 1 writes a marker
+file (fstest.mrk, with the seed) into the folder: --cleanup needs it.
+
+Write levels of the kernel under test: level 1 already allows the cache partitions X, Y and Z and refuses the game
+partition; level 2 allows the game partition too. So the full list on Z runs at level 1 with no poke, and the refusal
+(--expect-refused) can only be seen on the game partition (h720dev/xbx/...) at level 1. On Z at level 1 --expect-refused
+fails (the create works): the folder it just made is removed again.
 
 Arguments:
   --root PATH      the scratch folder (h720dev/xbx/NAME, or Z:/h720fs/NAME; at most three parts below the fixed folder)
   --keep           step 12: leave keep/k1 (6,000 bytes) and keep/k2 (700 bytes) and print their crc32, to read back after
                    a restart (xbx hash ROOT/keep/k1) and on the host kernel; delete the rest, not the folder
   --seed N         the pattern seed (default 1)
-  --expect-refused write level 1: the create of the scratch folder must FAIL and nothing may appear; passes when it does
-  --cleanup        delete the scratch folder and everything below it (what a stopped run left, also on Z:)
-  --wait D         give up after D (default 10m; step 11 makes 300+ files, each with its flushes)
+  --expect-refused the create of the scratch folder must FAIL and nothing may appear; passes when it does. The folder must
+                   not exist first. Meaningful on the game partition at level 1 (see above)
+  --cleanup        delete the scratch folder tree a stopped run left, also on Z:. Refused unless the marker file is there;
+                   it deletes only names the test creates (s keep tmp a b c t u k1 k2 fstest.mrk fNNNN): any other name
+                   stops it, is named, and nothing more is deleted
+  --wait D         give up after D (default 10m; step 11 makes 300+ files, each with its flushes). Then the job is told to
+                   end and the command says what to do next
 
 Example:
-  xbx --ticket 780 fstest --root Z:/h720fs/t1 --expect-refused    (at write level 1: the refusal)
-  xbx --ticket 780 fstest --root Z:/h720fs/t1                      (at level 2: the whole list on Z)
-  xbx --ticket 780 fstest --root h720dev/xbx/fstest --keep
+  xbx --ticket 780 fstest --root Z:/h720fs/t1 --keep                  (whole list on Z, level 1, no poke)
+  xbx --ticket 780 fstest --root h720dev/xbx/fstest --expect-refused  (at level 1: the game partition refuses)
+  xbx --ticket 780 fstest --root h720dev/xbx/fstest --keep            (at level 2)
+  xbx --ticket 780 fstest --root Z:/h720fs/t1 --cleanup               (after a stop, or to remove the kept files)
 
 The console runs ONE job at a time: this waits for a held transfer to end (60 s without progress). The result of a
 stopped run: the step lines up to the failure, the failing step with what was wrong, exit 1.
@@ -84,7 +96,13 @@ Exit codes: 0 every step passed (with --expect-refused: the create was refused);
 				if *clean {
 					flags |= 4
 				}
-				r, err := s.X.RunJob(jobFsTest, flags, uint32(*seed), []string{name}, s.Bulk, time.Now().Add(*wait))
+				id := jobID()
+				deadline := time.Now().Add(*wait)
+				err = s.X.Submit(id, jobFsTest, flags, uint32(*seed), []string{name}, s.Bulk, deadline)
+				var r *JobRes
+				if err == nil {
+					r, err = s.X.WaitJob(id, false, s.Bulk, deadline)
+				}
 				var data []byte
 				var je *JobError
 				switch {
@@ -92,6 +110,15 @@ Exit codes: 0 every step passed (with --expect-refused: the create was refused);
 					data = r.Data
 				case errors.As(err, &je):
 					data = je.Data
+				case errors.Is(err, errTimeout) && r == nil:
+					// the wait ran out (or the console went away): ask once, then end the job properly
+					if _, perr := s.X.Poll(id, time.Now().Add(5*time.Second)); perr != nil {
+						return c.Fatal(s, err)
+					}
+					s.X.JobEnd(id, time.Now().Add(5*time.Second))
+					return c.Fail(fmt.Sprintf("fstest: the job did not finish within %s; it was told to end (it stops at the next step or after the call in progress). "+
+						"Next: wait about a minute, then look with `xbx ls %s` (folders on D: only) and clean up with `xbx fstest --root %s --cleanup` (it needs the marker and deletes only the test's own names); "+
+						"use --wait to allow more time", *wait, name, name))
 				default:
 					return c.Fatal(s, err)
 				}
@@ -116,6 +143,9 @@ Exit codes: 0 every step passed (with --expect-refused: the create was refused);
 						text = fmt.Sprintf("ok (the create was refused with %s, nothing appeared)", stText(rec.NT))
 					}
 					note := ""
+					if rec.Kind == 11 {
+						note = fmt.Sprintf(" (stopped at: %q)", fsTrailName(data))
+					}
 					if rec.Kind == 0 && rec.Step == 10 {
 						if rec.Det == 1 {
 							note = " (the folder MOVED: this kernel allows it; it was moved back)"

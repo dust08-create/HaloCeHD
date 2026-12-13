@@ -67,7 +67,7 @@ func TestConsoleFsHelpers(t *testing.T) {
 		t.Fatal("XF_PURE_BEGIN .. XF_PURE_END not found in xf.c")
 	}
 	body := s[i:j]
-	for _, f := range []string{"xf_root(", "xf_pat(", "xf_cmp(", "xf_spec("} {
+	for _, f := range []string{"xf_root(", "xf_pat(", "xf_cmp(", "xf_spec(", "xf_devname(", "xf_known("} {
 		if !strings.Contains(body, f) {
 			t.Fatalf("%s is not in the cut-out text", f)
 		}
@@ -112,6 +112,13 @@ int main(void)
     if (xf_spec(ents, 0, "")) return 17;
     if (xf_spec(ents, 1, "") != 1) return 18;
     if (xf_spec(ents, 0, "a=0") != 1) return 19;
+    { static const struct rc dv[] = { { "6", "\\Device\\Harddisk0\\Partition6" }, { "12", "\\Device\\Harddisk0\\Partition12" }, { "0", "\\Device\\Harddisk0\\Partition0" }, { "1", "\\Device\\Harddisk0\\Partition1" } };
+      for (i = 0; i < 4; i++) { u32 no = 0, q; for (q = 0; dv[i].in[q]; q++) no = no * 10u + (u32)(dv[i].in[q] - '0');
+        if (xf_devname(o, no) != slen(dv[i].want) || !same(o, dv[i].want)) return 30 + (int)i; } }
+    { static const char *const yes[] = { "s", "S", "keep", "k1", "K2", "fstest.mrk", "f0042", "F0000", "a", "u" };
+      static const char *const no[] = { "", "saves", "f004", "f00420", "fabcd", "keep.txt", "default.xbe", "s ", "x", "fstest.mrk2", "ss" };
+      for (i = 0; i < sizeof yes / sizeof yes[0]; i++) if (!xf_known(yes[i])) return 40 + (int)i;
+      for (i = 0; i < sizeof no / sizeof no[0]; i++) if (xf_known(no[i])) return 60 + (int)i; }
     return 0;
 }
 `)

@@ -93,13 +93,33 @@ XLF static u32 xf_root(char *o, const u8 *nm, u32 n)
     o[k] = 0;
     return k;
 }
+/* a name the test itself creates (the cleanup deletes nothing else): s keep tmp a b c t u k1 k2 fstest.mrk and f + four digits */
+XLF static u32 xf_known(const char *nm)
+{
+    static const char *const k[] = { "s", "keep", "tmp", "a", "b", "c", "t", "u", "k1", "k2", "fstest.mrk", 0 };
+    u32 i, n = xf_len(nm);
+    for (i = 0; k[i]; i++) if (xf_ceq(nm, n, k[i], xf_len(k[i]))) return 1;
+    if (n == 5u && (nm[0] | 0x20) == 'f') { for (i = 1; i < 5u; i++) if (nm[i] < '0' || nm[i] > '9') return 0; return 1; }
+    return 0;
+}
+/* \Device\Harddisk0\PartitionN (N 0..99): the name in o (o has room for 32 B), its length */
+XLF static u32 xf_devname(char *o, u32 no)
+{
+    static const char pf[] = "\\Device\\Harddisk0\\Partition";
+    u32 n = (u32)sizeof pf - 1u, i;
+    for (i = 0; i < n; i++) o[i] = pf[i];
+    if (no >= 10u) o[n++] = (char)('0' + no / 10u % 10u);
+    o[n++] = (char)('0' + no % 10u); o[n] = 0;
+    return n;
+}
 /* XF_PURE_END */
 
 #define XF_MAXE   1200u                                      /* listing entries held (the growth step needs bytes per cluster / 64 + 44, 1068 at 64 KB) */
 #define XF_E_STEP 0x4Cu                                      /* job result: a step failed (the records say which) */
 #define XF_E_PART 0x4Du                                      /* job result: no partition number in the D: link */
 #define XF_E_FAT  0x4Eu                                      /* job result: the FAT is not laid out as expected */
-#define XF_MODEL  0x10000u                                   /* bytes of each file model */
+#define XF_E_FOREIGN 0x4Fu                                   /* job result: the cleanup found a name the test does not create (xf.fn, appended to the records) or no marker */
+#define XF_MODEL  0x10000u                                  /* bytes of each file model */
 struct xf_m { u8 *b; u32 sz; };
 struct xf_ctx {
     char r[132]; u32 rl;                                     /* the scratch root, NT path */
@@ -107,6 +127,7 @@ struct xf_ctx {
     struct xf_m a, c;                                        /* the models of file a (b, c...) and of the file that gets replaced */
     u8 *src, *rd; struct xf_ent *ent;
     u32 seed;
+    char fn[44];                                             /* the foreign name the cleanup stopped at */
 };
 XLD static struct xf_ctx xf;
 
@@ -180,13 +201,27 @@ XLF static u32 xf_check(const char *sub, struct xf_m *m)    /* the file: size an
     return 0;
 }
 /* the entries of a folder into xf.ent (not . or ..): 0 and the count, or 1 with the failure set */
+XLF static s32 xf_qdir(void *h, u32 first, u32 *got)         /* one directory call into xw->dbuf: 0 and the bytes (0 = the end), or the NTSTATUS of a failing query (#780: xw_qdir turns that into "no more") */
+{
+    struct tl_iosb io; s32 r;
+    io.status = 0; io.info = 0;
+    xw_busy(1); r = ((k_qdir_t)kx_export(207))(h, 0, 0, 0, &io, xw->dbuf, sizeof xw->dbuf, 1, 0, first); xw_busy(-1);
+    xw_nt = (u32)r;
+    *got = 0;
+    if (r == (s32)0x80000006 || r == (s32)0xC000000F) return 0;                  /* STATUS_NO_MORE_FILES, STATUS_NO_SUCH_FILE: the end */
+    if (r < 0) return r;
+    *got = io.info;
+    return 0;
+}
+/* the entries of a folder into xf.ent (not . or ..): 0 and the count, or 1 with the failure set */
 XLF static u32 xf_list(const char *sub, u32 *cnt)
 {
-    void *h; u32 first = 1, got, n = 0;
+    void *h; u32 first = 1, got, n = 0; s32 q;
     if (xf_st(xf_open(sub, &h, 0x00100001u, 1, 1))) return 1;
     for (;;) {
         const u8 *e = xw->dbuf;
-        got = xw_qdir(h, first); first = 0;
+        q = xf_qdir(h, first, &got); first = 0;
+        if (q < 0) { xw_close(h); return xf_fail(1, (u32)q, 0xB0u); }
         if (!got) break;
         for (;;) {
             u32 nl = *(const u32 *)(e + 60); const char *en = (const char *)(e + 64);
@@ -258,18 +293,30 @@ XLF static u32 xf_loopok(void)                               /* between the call
 }
 
 /* ---- the steps: 0 = passed, 1 = failed (xf.fk / fnt / fdet say how) */
-XLF static u32 xf_s1(void)                                    /* the folders and an empty file */
+XLF static u32 xf_noroot(void)                                /* the scratch root is not there: only "file not found" / "path not found" count (kind 7 if it exists, kind 1 for any other status) */
+{
+    void *h; char p[160]; u32 n = xf_p(p, 0); s32 r = xw_open(p, n, &h, 0x00100001u, 1, 0x21, 0x10, 3);
+    xf.ci++;
+    if (r >= 0) { xw_close(h); return xf_fail(7, 0, 0); }
+    if (r != (s32)0xC0000034 && r != (s32)0xC000003A) return xf_fail(1, (u32)r, xf.ci);
+    return 0;
+}
+#define XF_MRK 0x31545346u                                    /* 'FST1': the marker file's first word, then the seed */
+XLF static u32 xf_s1(void)                                    /* the folders, the marker and an empty file */
 {
     void *h; u32 n; char p[160];
+    if (xf_noroot()) return 1;
     n = xf_p(p, 0);
-    if (xw_open(p, n, &h, 0x00100001u, 1, 0x21, 0x10, 3) >= 0) { xw_close(h); return xf_fail(7, 0, 0); }
-    xf.ci++;
     n = xw_mkdirs(p, n);
     if (n) return xf_fail(1, n, xf.ci);
     xf.bpu = xf_vol(p, xf.rl, &xf.units);
+    if (xf_creat("fstest.mrk", &h)) return 1;                 /* the marker: only a folder with it may be cleaned up */
+    ((u32 *)xf.src)[0] = XF_MRK; ((u32 *)xf.src)[1] = xf.seed;
+    if (xf_st(xf_io(h, 1, 0, 8))) { xw_close(h); return 1; }
+    xw_close(h);
     if (xf_mkd("s") || xf_creat("s/a", &h)) return 1;
     xw_close(h);
-    if (xf_dir("", "s/") || xf_dir("s", "a=0")) return 1;
+    if (xf_dir("", "s/,fstest.mrk=8") || xf_dir("s", "a=0")) return 1;
     xf.a.sz = 0;
     return xf_check("s/a", &xf.a);
 }
@@ -355,12 +402,12 @@ XLF static u32 xf_s10(void)                                   /* a folder moves 
     xf.snt = (u32)r; xf.ci++;
     if (r == (s32)0xC00000D4) {                               /* STATUS_NOT_SAME_DEVICE: nothing may have changed */
         xf.det = 0;
-        return xf_dir("", "s/") || xf_dir("s", "u/") || xf_dir("s/u", "c=100") || xf_check("s/u/c", &xf.a) || xf_gone("u");
+        return xf_dir("", "s/,fstest.mrk=8") || xf_dir("s", "u/") || xf_dir("s/u", "c=100") || xf_check("s/u/c", &xf.a) || xf_gone("u");
     }
     if (r < 0) return xf_fail(1, (u32)r, xf.ci);
     xf.det = 1;                                               /* it moved: look, then put it back for the next steps */
-    if (xf_dir("", "s/,u/") || xf_dir("s", "") || xf_dir("u", "c=100") || xf_check("u/c", &xf.a)) return 1;
-    return xf_st(xf_ren("u", "s/u", 0, 1)) || xf_dir("", "s/") || xf_dir("s", "u/") || xf_check("s/u/c", &xf.a);
+    if (xf_dir("", "s/,u/,fstest.mrk=8") || xf_dir("s", "") || xf_dir("u", "c=100") || xf_check("u/c", &xf.a)) return 1;
+    return xf_st(xf_ren("u", "s/u", 0, 1)) || xf_dir("", "s/,fstest.mrk=8") || xf_dir("s", "u/") || xf_check("s/u/c", &xf.a);
 }
 XLF static void xf_name(char *o, const char *pre, u32 i)    /* "s/u/f0042" */
 {
@@ -412,38 +459,76 @@ XLF static u32 xf_s12(void)                                   /* two small files
 XLF static u32 xf_s13(u32 keep)                               /* delete everything the run made */
 {
     if (xf_st(xf_rm("s/u/c", 0)) || xf_st(xf_rm("s/u", 1)) || xf_st(xf_rm("s", 1))) return 1;
-    if (xf_dir("", keep ? "keep/" : "")) return 1;
-    if (!keep) { if (xf_st(xf_rm(0, 1)) || xf_gone(0)) return 1; }
+    if (xf_dir("", keep ? "keep/,fstest.mrk=8" : "fstest.mrk=8")) return 1;
+    if (!keep) { if (xf_st(xf_rm("fstest.mrk", 0)) || xf_dir("", "") || xf_st(xf_rm(0, 1)) || xf_gone(0)) return 1; }
     return 0;
 }
-/* the scratch folder and everything below it (left over from a stopped run): depth is at most 4; every call checked, the first error ends it */
+/* cleanup, part 1 (deletes nothing): every name in the tree is one the test creates; the first other name stops it (xf.fn names it). Depth at most 4. */
+XLF static u32 xf_scan(char *p, u32 n, u32 depth)
+{
+    char dn[8][44]; u32 nd = 0, k, got, first = 1; void *h; s32 r, q;
+    if (depth > 4u || n + 46u > 160u) return XW_E_NAME;
+    r = xw_open(p, n, &h, 0x00100001u, 1, 0x21, 0x10, 3);
+    if (r < 0) return (u32)r;
+    for (;;) {
+        const u8 *en = xw->dbuf;
+        q = xf_qdir(h, first, &got); first = 0;
+        if (q < 0) { xw_close(h); return (u32)q; }
+        if (!got) break;
+        for (;;) {
+            u32 nl = *(const u32 *)(en + 60); const char *nm = (const char *)(en + 64);
+            if (!(nl == 1u && nm[0] == '.') && !(nl == 2u && nm[0] == '.' && nm[1] == '.')) {
+                char t[44];
+                if (nl > 43u) nl = 43u;
+                xl_cpy(t, nm, nl); t[nl] = 0;
+                if (!xf_known(t) || ((*(const u32 *)(en + 56) >> 4) & 1u && nd >= 8u)) { xl_cpy(xf.fn, t, nl + 1u); xw_close(h); return XF_E_FOREIGN; }
+                if ((*(const u32 *)(en + 56) >> 4) & 1u) xl_cpy(dn[nd++], t, nl + 1u);
+            }
+            if (!*(const u32 *)en) break;
+            en += *(const u32 *)en;
+        }
+    }
+    xw_close(h);
+    for (k = 0; k < nd; k++) {
+        u32 nl = xf_len(dn[k]), st; char *w = p + n;
+        *w++ = '\\'; xl_cpy(w, dn[k], nl + 1u);
+        st = xf_scan(p, n + 1u + nl, depth + 1u); p[n] = 0;
+        if (st) return st;
+    }
+    return 0;
+}
+/* cleanup, part 2: delete the tree below p (after xf_scan said every name is the test's own); a name that is not (it changed meanwhile) stops it, nothing more is deleted */
 XLF static u32 xf_wipe(char *p, u32 n, u32 depth)
 {
     struct { char nm[44]; u32 dir; } e[12]; u32 k, cnt, pass;
     if (depth > 4u || n + 46u > 160u) return XW_E_NAME;
     for (pass = 0; pass < 200u; pass++) {
-        void *h; u32 got; s32 r; cnt = 0;
+        void *h; u32 got; s32 r, q; cnt = 0;
         if (!xw_gate()) return xw_gst();
         r = xw_open(p, n, &h, 0x00100001u, 1, 0x21, 0x10, 3);
         if (r < 0) return (u32)r;
-        got = xw_qdir(h, 1);
-        while (got && cnt < 12u) {
+        q = xf_qdir(h, 1, &got);
+        while (q >= 0 && got && cnt < 12u) {
             const u8 *en = xw->dbuf;
             for (;;) {
                 u32 nl = *(const u32 *)(en + 60); const char *nm = (const char *)(en + 64);
-                if (!(nl == 1u && nm[0] == '.') && !(nl == 2u && nm[0] == '.' && nm[1] == '.') && cnt < 12u && nl < 43u) {
-                    xl_cpy(e[cnt].nm, nm, nl); e[cnt].nm[nl] = 0; e[cnt].dir = (*(const u32 *)(en + 56) >> 4) & 1u; cnt++;
+                if (!(nl == 1u && nm[0] == '.') && !(nl == 2u && nm[0] == '.' && nm[1] == '.') && cnt < 12u) {
+                    if (nl > 43u) nl = 43u;
+                    xl_cpy(e[cnt].nm, nm, nl); e[cnt].nm[nl] = 0; e[cnt].dir = (*(const u32 *)(en + 56) >> 4) & 1u;
+                    if (!xf_known(e[cnt].nm)) { xl_cpy(xf.fn, e[cnt].nm, nl + 1u); xw_close(h); return XF_E_FOREIGN; }
+                    cnt++;
                 }
                 if (!*(const u32 *)en) break;
                 en += *(const u32 *)en;
             }
-            got = cnt < 12u ? xw_qdir(h, 0) : 0u;
+            q = cnt < 12u ? xf_qdir(h, 0, &got) : 0;
         }
         xw_close(h);
+        if (q < 0) return (u32)q;
         if (!cnt) return 0;
         for (k = 0; k < cnt; k++) {
-            u32 nl = xf_len(e[k].nm), d = 1, st; void *hh; char *q = p + n;
-            *q++ = '\\'; xl_cpy(q, e[k].nm, nl + 1u);
+            u32 nl = xf_len(e[k].nm), d = 1, st; void *hh; char *w = p + n;
+            *w++ = '\\'; xl_cpy(w, e[k].nm, nl + 1u);
             if (e[k].dir) { st = xf_wipe(p, n + 1u + nl, depth + 1u); if (st) { p[n] = 0; return st; } }
             r = xw_open(p, n + 1u + nl, &hh, 0x00110000u | (e[k].dir ? 1u : 0u), 1, e[k].dir ? 0x21u : 0x60u, e[k].dir ? 0x10u : 0x80u, 3);
             if (r >= 0) { r = xw_setinfo(hh, &d, 1, 13); xw_close(hh); }
@@ -470,22 +555,37 @@ XLF static u32 xw_fstest(struct xw_job *j)
     if (!xf.rl) return XW_E_NAME;
     xf.src = xw->ring; xf.rd = xw->ring + 0x10000u; xf.a.b = xw->ring + 0x20000u; xf.c.b = xw->ring + 0x30000u; xf.ent = (struct xf_ent *)(xw->ring + 0x40000u);
     xf.a.sz = 0; xf.c.sz = 0;
-    if (flags & 4u) {                                         /* cleanup of a stopped run */
-        char p[160]; u32 st;
+    xf.fn[0] = 0;
+    if (flags & 4u) {                                         /* cleanup of a stopped run: only a folder with this test's marker, only names the test creates */
+        char p[160]; u32 st, k = 0; void *h;
         t0 = xf_ms(); xl_cpy(p, xf.r, xf.rl + 1u);
-        st = xf_wipe(p, xf.rl, 0);
+        st = XF_E_FOREIGN;
+        if (xf_open("fstest.mrk", &h, 0x80100000u, 1, 0) >= 0) {
+            xf.src = xw->ring; xf.rd = xw->ring + 0x10000u;
+            if (xf_io(h, 0, 0, 8) >= 0 && ((u32 *)xf.rd)[0] == XF_MRK) { st = 0; k = ((u32 *)xf.rd)[1]; }
+            xw_close(h);
+        }
+        if (st) { xl_cpy(xf.fn, "(no fstest.mrk marker)", 23); }
+        else st = xf_scan(p, xf.rl, 0);
+        if (!st) st = xf_wipe(p, xf.rl, 0);
         if (!st) { s32 r = xf_rm(0, 1); st = r < 0 ? (u32)r : 0u; }
-        xf_rec(14, st ? 1 : 0, st, xf_ms() - t0, 0);
+        xf_rec(14, st == XF_E_FOREIGN ? 11u : st ? 1u : 0u, st, xf_ms() - t0, k);          /* det = the seed the marker carries */
+        if (st == XF_E_FOREIGN) { u32 nl = xf_len(xf.fn) + 1u; xl_cpy(j->res + j->rl, xf.fn, nl); j->rl += nl; }
         j->v0 = !st; j->v1 = st ? 14u : 0u;
         return st ? XF_E_STEP : 0u;
     }
-    if (flags & 1u) {                                         /* write level 1: the create must fail and nothing may appear */
+    if (flags & 1u) {                                         /* the create must fail (write level 1 on the game partition) and nothing may appear */
         char p[160]; void *h; u32 pn = xf_p(p, 0), st; s32 r;
-        t0 = xf_ms();
+        t0 = xf_ms(); xf.ci = 0;
+        if (xf_noroot()) { xf_rec(1, xf.fk, xf.fnt, xf_ms() - t0, xf.fdet); j->v1 = 1; return XF_E_STEP; }
         st = xw_mkdirs(p, pn);
-        if (!st) { xf_rec(1, 5, 0, xf_ms() - t0, 0); j->v1 = 1; return XF_E_STEP; }       /* it worked: the folder is there now (clean it with --cleanup) */
+        if (!st) {                                            /* it worked: remove only the folder just made (it was not there a moment ago; parents stay) */
+            r = xf_rm(0, 1);
+            xf_rec(1, 5, 0, xf_ms() - t0, r < 0 ? 2u : 1u); j->v1 = 1; return XF_E_STEP;
+        }
         r = xw_open(p, pn, &h, 0x00100001u, 1, 0x21, 0x10, 3);
         if (r >= 0) { xw_close(h); xf_rec(1, 6, st, xf_ms() - t0, 0); j->v1 = 1; return XF_E_STEP; }
+        if (r != (s32)0xC0000034 && r != (s32)0xC000003A) { xf_rec(1, 1, (u32)r, xf_ms() - t0, 0xF1u); j->v1 = 1; return XF_E_STEP; }
         xf_rec(1, 0, st, xf_ms() - t0, (u32)r);                                            /* det = the status of the look afterwards (not found) */
         j->v0 = 1;
         return 0;
@@ -541,11 +641,10 @@ XLF static s32 xf_rawrd(void *h, u32 lo, u32 hi, u8 *b, u32 n)
 }
 XLF static u32 xw_fatsum(struct xw_job *j)
 {
-    char dv[40] = "\\Device\\Harddisk0\\Partition"; u32 no = 0, n, units = 0, bpu, ent, fat, region, blocks, a0 = j->a0, cnt = j->a1, k, bc, rows;
+    char dv[40]; u32 no = 0, n, units = 0, bpu, ent, fat, region, blocks, a0 = j->a0, cnt = j->a1, k, bc, rows;
     u8 *buf; void *h; s32 r; u32 *o = (u32 *)j->res;
     if (!xf_partno(&no)) return XF_E_PART;
-    n = 26; if (no >= 10u) dv[n++] = (char)('0' + no / 10u);
-    dv[n++] = (char)('0' + no % 10u); dv[n] = 0;
+    n = xf_devname(dv, no);
     bpu = xf_vol("\\??\\D:\\", 7, &units);
     if (!bpu || !units) return XW_E_READ;
     ent = units < 0xFFF0u ? 2u : 4u;
