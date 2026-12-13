@@ -6,7 +6,6 @@
 #         slot          a stock kernel import slot (numeric literal, any spelling: 0x1D6728, 0x001D6728, 1926952, 1D6728h; also the call encoding slot << 8 | 0x15, 0x1D672815).
 #         ordinal       a kernel export ordinal given to an ordcall function, any spelling.
 #         ordcall       a function that takes a kernel export ordinal: ordcall(165) is a call of the ordinal 165.
-#         addr          a stock game function at a fixed address that allocates (class wrapper; read by the h7 check pagecost from the built image: a call or jump of that address is an allocation site)
 #         region-setup  token = path:function: the one function in which a kernel-class allocator is allowed. Exactly one row.
 # class   kernel   a kernel allocator or its import slot or ordinal: allowed only in the region-setup function.
 #         wrapper  a wrapper of this tree that ends in a kernel allocator (fb_pool.c, seam.c, gpu_surf.c, occ.c): never allowed at a dev-only site.
@@ -64,8 +63,3 @@ ordinal	14	kernel	ExAllocatePool
 ordinal	15	kernel	ExAllocatePoolWithTag
 ordinal	167	kernel	MmAllocateSystemMemory
 ordinal	184	kernel	NtAllocateVirtualMemory
-addr	0x0001565A	wrapper	stock XPhysicalAlloc (re/names.tsv): the game's own contiguous allocator, called by address (h7 check pagecost)
-addr	0x00180E60	wrapper	stock D3DDevice_CreateTexture (re/names.tsv)
-addr	0x00183990	wrapper	stock D3DDevice_CreateVertexShader (re/names.tsv)
-addr	0x0019B603	wrapper	stock dsound_pool_alloc_range (re/names.tsv)
-addr	0x0019A696	wrapper	stock dsound_contig_alloc_zero (re/names.tsv)

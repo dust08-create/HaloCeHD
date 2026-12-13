@@ -37,6 +37,7 @@ const (
 	pagecostDiag   = "tools/h7/data/pagecost_diag.tsv"
 	pagecostKernel = "src/recipe/kernel.tsv"
 	pcPage         = 4096
+	pagecostAddr   = "tools/h7/data/pagecost_addr.tsv"
 )
 
 func init() {
@@ -44,7 +45,7 @@ func init() {
 		ID:     "pagecost",
 		Short:  "the release build's pages of RAM (cave, static buffers, kernel) are measured, growth against main needs a line in pagecost.tsv, and no probe symbol is in release",
 		Rule:   "D-arch-306, D-arch-304, #808",
-		Inputs: []string{"src/**", pagecostList, pagecostDiag, buffersList, allocatorsFile},
+		Inputs: []string{"src/**", pagecostList, pagecostDiag, buffersList, allocatorsFile, pagecostAddr, indirectList},
 		Needs:  "build",
 		Budget: 20 * time.Second,
 		Run:    checkPagecost,
@@ -435,22 +436,23 @@ func pcBranchTickets(ctx context.Context, e *Env) map[string]bool {
 	return m
 }
 
-// pcTicketOpen asks GitHub whether a ticket is open (gh, 8 s); "" when it is, or when gh cannot say.
-func pcTicketOpen(ctx context.Context, ticket string) string {
+// pcTicketOpen asks GitHub whether a ticket is open (gh, 8 s): "" when it is; a reason when it is not, and unknown = true
+// when gh cannot answer (missing, not signed in, offline).
+func pcTicketOpen(ctx context.Context, ticket string) (why string, unknown bool) {
 	gh, err := exec.LookPath("gh")
 	if err != nil {
-		return ""
+		return "", true
 	}
 	cx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	b, err := exec.CommandContext(cx, gh, "issue", "view", strings.TrimPrefix(ticket, "#"), "-R", "dust08-create/HaloCeHD", "--json", "state", "-q", ".state").Output()
 	if err != nil {
-		return ""
+		return "", true
 	}
 	if s := strings.TrimSpace(string(b)); s != "OPEN" {
-		return "ticket " + ticket + " is " + strings.ToLower(s) + ", not open"
+		return "ticket " + ticket + " is " + strings.ToLower(s) + ", not open", false
 	}
-	return ""
+	return "", false
 }
 
 func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
@@ -491,7 +493,7 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 		s, _ := t.Text(ctx, p)
 		return s
 	}
-	al, err := parseAllocators(text(allocatorsFile))
+	al, err := parseAllocators(text(allocatorsFile) + "\n" + text(pagecostAddr))
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +579,14 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 			if !named[tk] {
 				return "ticket " + tk + " is not named by a `Closes #N` or `Part of #N` line of a commit of this branch"
 			}
-			return pcTicketOpen(ctx, tk)
+			why, unknown := pcTicketOpen(ctx, tk)
+			if unknown {
+				if e.Mode == ModeGate {
+					return "gh could not say whether ticket " + tk + " is open (gh missing, not signed in or offline); the gate needs the answer"
+				}
+				e.Note("pagecost", "gh could not say whether ticket %s is open: not checked (the gate fails on this)", tk)
+			}
+			return why
 		}
 	}
 	out = append(out, judgePagecost(in)...)

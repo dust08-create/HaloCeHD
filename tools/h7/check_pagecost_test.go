@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -310,5 +311,30 @@ func TestPagecostTicket(t *testing.T) {
 	in.ticketOK = func(tk string) string { return "ticket " + tk + " is not named" }
 	if fs := judgePagecost(in); len(fs) != 1 || !strings.Contains(fs[0].Msg, "is not named") {
 		t.Errorf("a growth ticket the branch does not name: %s", pcMsgs(fs))
+	}
+}
+
+func TestAllocDevAddrKind(t *testing.T) {
+	base := "# kind\ttoken\tclass\twhat\nregion-setup\tsrc/dev/dv_mem.c:dv_kmem\t-\tr\nname\tse_kalloc\twrapper\tw\n"
+	l, err := parseAllocators(base + "addr\t0x0001565A\twrapper\tstock XPhysicalAlloc\n")
+	if err != nil || l.addrVals[0x1565a].What != "stock XPhysicalAlloc" || len(l.slotVals) != 0 {
+		t.Fatalf("addr row: %v %v", l, err)
+	}
+	if _, err := parseAllocators(base + "addr\t0x1565A\tkernel\tx\n"); err == nil {
+		t.Errorf("an addr row of class kernel must be refused")
+	}
+	if _, err := parseAllocators(base + "addr\tzz\twrapper\tx\n"); err == nil {
+		t.Errorf("an addr row with no number must be refused")
+	}
+	// the real files: the allocator list and the stock-function rows parse together
+	for _, p := range []string{"data/allocators.tsv", "data/pagecost_addr.tsv"} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+	a, _ := os.ReadFile("data/allocators.tsv")
+	b, _ := os.ReadFile("data/pagecost_addr.tsv")
+	if l, err := parseAllocators(string(a) + "\n" + string(b)); err != nil || len(l.addrVals) != 5 {
+		t.Errorf("real files: %v %v", len(l.addrVals), err)
 	}
 }
