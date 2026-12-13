@@ -34,9 +34,9 @@ XK_PERSIST volatile USHORT DiskSecurityWord; // IDENTIFY word 128, for diagnosti
 // H720 probe 1b: the counter block (disk_stats.h) and the PM timer readings of the command being run.
 XK_PERSIST H720_DISK_STATS H720Stats; // kept across quick reboots (the block is in the persisted section: no page of its own)
 XK_PERSIST static WRITE_PROVEN WriteProven[WRITE_PARTITIONS]; // the partitions whose place was proven (level 2), by number; kept with the level
-static bool WritesHeld;                                       // the console is going down (SettleDisk): no write command starts any more
-static bool ReadsHeld;                                        // SettleDisk is running: no read command starts either, so the flush finds the drive idle
 #if H720_PROBE1
+static bool WritesHeld; // the console is going down (SettleDisk): no write command starts any more (only the probe kernel writes: nothing reads these otherwise)
+static bool ReadsHeld;  // SettleDisk is running: no read command starts either, so the flush finds the drive idle
 static bool HostProofDone; // the host's partitions were compared with our layout (HostProofAfterLayout): no write before; false at every start
 #endif
 ULONG H720IssueTick, H720IrqTick;
@@ -835,8 +835,10 @@ static NTSTATUS NTAPI DiskFlush(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
 void SettleDisk(bool Flush) {
     PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
     diagnostics::BootStep(diagnostics::STEP_SETTLE);
+#if H720_PROBE1
     WritesHeld = true;
     ReadsHeld = true; // until the end: a read that started after the wait would leave the drive busy, and the flush would be skipped
+#endif
     for (ULONG i = 0; i < 3000 && *(volatile BOOLEAN *)&ch->ExpectingBusMasterInterrupt && !(inb(IDE_BM_STATUS) & 4); i++)
         KeStallExecutionProcessor(100); // up to 300 ms for a command of at most 128 KB
     if (*(volatile BOOLEAN *)&ch->ExpectingBusMasterInterrupt && !(inb(IDE_BM_STATUS) & 4)) {
@@ -854,7 +856,9 @@ void SettleDisk(bool Flush) {
         inb(IDE_STATUS);
         outb(IDE_CONTROL, 0);
     }
+#if H720_PROBE1
     ReadsHeld = false;
+#endif
 }
 
 // A title is being loaded from Path (null: none, or the load failed): the one partition level 2 may write besides X, Y and Z is the partition of that path,

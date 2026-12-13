@@ -345,6 +345,7 @@ extern "C" void KiQuickRebootQuiesce() {
 // title is using the GPU left most of the X-codes' GPU and memory set-up undone at the next boot (spec/oxos_internal/22 §5). The SMBus is polled, so this works
 // at any IRQL. If the SMC does not cut the power within two seconds, the reference reset follows.
 void PowerCycle() {
+    filesystems::HDDFSPublishAll(1000); // a title's growing files keep their tail (#790); bounded: the sweeper does the work, this waits at most 1 s
     ide::SettleDisk(true); // the drive's write cache is lost with the power
     for (int i = 0; i < 5 && !NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, 0x02, FALSE, 0x40)); i++) {
         // Retry until the SMC accepts the power cycle (up to five tries).
@@ -378,7 +379,8 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
 #if XK_DEBUG_SERIAL
 #endif
     if (Routine != 2) {
-        filesystems::HDDFSPublishAll(1000); // growing files whose size waits for its publish (#790); a no-op at DISPATCH_LEVEL or with the lock stuck
+        if (Routine == 1) // not a fatal error (4): the scheduler and the file system are not trusted then
+            filesystems::HDDFSPublishAll(1000); // growing files whose size waits for its publish (#790): the sweeper publishes, this waits at most 1 s
         ide::SettleDisk(true); // a write in flight finishes, the drive's cache is flushed (only if something was written)
 #if !H720_PROBE1
         if (Routine == 4)
@@ -482,6 +484,8 @@ void InitSmcColdBoot(bool HandedOver) {
 }
 
 // Final step of every SMC-driven shutdown or reset (the reference's 0x80014867 chain).
+// #790: this runs in the SMC's DPC, where no thread (the sweeper) can run, so a growing file's pending size is not published here: a power-off by the power
+// button or the eject reset loses the tail the entries do not name, at most GrowMs (2 s) plus the sweeper's 500 ms of writing. No damage (hddfs.h, growing files).
 [[noreturn]] static void SmcShutdown(UCHAR Register, UCHAR Value) {
     ShutdownPending = 1;
     HalWriteSMBusValue(SMC_ADDRESS, SMC_SHUTDOWN_NOTICE, FALSE, 1);

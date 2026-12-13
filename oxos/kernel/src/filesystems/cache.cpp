@@ -441,6 +441,11 @@ XBAPI NTSTATUS NTAPI FscSetCacheSize(ULONG NumberOfCachePages) {
     if (NumberOfCachePages > 0x800)
         return STATUS_INVALID_PARAMETER;
     KeWaitForSingleObject(&CacheSizeLock, Executive, KernelMode, FALSE, nullptr);
+    // #790: a shrink waits for the file system's readers to leave (each holds a block and may wait for a second one) and keeps the lock until the readers' limit
+    // follows the new size; a growth only raises the limit. Both before CacheSizeLock is released, so two callers cannot store the limit out of order.
+    bool shrinking = NumberOfCachePages < CachePages;
+    if (shrinking)
+        HDDFSShrinkBegin();
     Lock();
     NTSTATUS status = STATUS_SUCCESS;
     if (NumberOfCachePages > CachePages)
@@ -449,8 +454,11 @@ XBAPI NTSTATUS NTAPI FscSetCacheSize(ULONG NumberOfCachePages) {
         status = ShrinkCache(NumberOfCachePages);
     ULONG pages = CachePages;
     Unlock();
+    if (shrinking)
+        HDDFSShrinkEnd(pages);
+    else
+        HDDFSLimitShared(pages);
     KeSetEvent(&CacheSizeLock, 0, FALSE);
-    HDDFSLimitShared(pages); // the file system's shared readers may not outgrow the pages (#790)
     return status;
 }
 

@@ -216,7 +216,8 @@ NTSTATUS HDDFSGrowAfterWrite(HDDFS_VOLUME *v, HDDFS_FCB *f);        // after a d
 void HDDFSGrowSweep(bool All = false);                              // publish every pending file that is old enough, or all (errors are counted, not returned); lock held
 void HDDFSGrowPublishVolume(HDDFS_VOLUME *v);                       // dismount: publish the volume's pending files, and drop any that cannot be; lock held
 bool HDDFSGrowHasPending();                                         // some file waits for its publish
-void HDDFSPublishAll(ULONG WaitMs);                                 // takes the lock (waits up to WaitMs for it to be free) and publishes everything pending; passive level only
+void HDDFSPublishAll(ULONG WaitMs);                                 // shutdown: asks the sweeper to publish everything pending, and waits for it up to WaitMs (never blocks on the lock)
+void HDDFSPublishPending(bool All);                                 // the sweeper's own work: the lock, the publish (all, or the old ones), the lock released
 void HDDFSLimitShared(ULONG CachePages);                            // readers at once: at most half the cache's pages (each keeps two blocks mapped)
 constexpr ULONG HDDFS_GROW_BYTES = 1, HDDFS_GROW_TIME = 2, HDDFS_GROW_FLUSH = 3; // the reasons the counters tell apart (any other publish is a call that needed the entry)
 

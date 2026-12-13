@@ -137,6 +137,8 @@ struct H720_DISK_STATS {
     ULONG GrowByTime;    // 0x428 of those: GrowMs reached (at a later write or create)
     ULONG GrowFlushes;   // 0x42C file flush requests that published a size
     ULONG AllocNoBarrier; // 0x430 allocations whose new FAT entries and the link share one sector: linked without the drive flush before it
+    ULONG PublishRdWorst; // 0x434 worst wait (PM ticks) of a shared acquisition that queued behind the sweeper's publish (approximate)
+    ULONG PublishTimeouts; // 0x438 shutdown publishes (HDDFSPublishAll) the sweeper did not answer within the wait: the tail is left to the next mount
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
@@ -156,7 +158,8 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, CtlOverride) == 0x3E4);
 static_assert(__builtin_offsetof(H720_DISK_STATS, SharedOn) == 0x3E8 && __builtin_offsetof(H720_DISK_STATS, GrowKb) == 0x3EC &&
               __builtin_offsetof(H720_DISK_STATS, LockRd) == 0x3F4 && __builtin_offsetof(H720_DISK_STATS, LockWr) == 0x404 &&
               __builtin_offsetof(H720_DISK_STATS, SharedPeak) == 0x414 && __builtin_offsetof(H720_DISK_STATS, AllocNoBarrier) == 0x430);
-static_assert(sizeof(H720_DISK_STATS) == 0x434);
+static_assert(__builtin_offsetof(H720_DISK_STATS, PublishRdWorst) == 0x434 && __builtin_offsetof(H720_DISK_STATS, PublishTimeouts) == 0x438);
+static_assert(sizeof(H720_DISK_STATS) == 0x43C);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);

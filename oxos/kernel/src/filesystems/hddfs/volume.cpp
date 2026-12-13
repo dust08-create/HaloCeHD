@@ -50,6 +50,11 @@ static ULONG HDDFSBatchDepth;
 // Files whose size runs ahead of their entry (FCB_GROW_PENDING), oldest first; the exclusive holder's.
 static LIST_ENTRY HDDFSGrowList;
 
+static void HDDFSStartSweeper();
+#if H720_PROBE1
+static bool HDDFSPublishing, HDDFSAfterPublish; // the exclusive holder is the sweeper publishing; the lock was last released by one (the readers that queued behind it)
+#endif
+
 void HDDFSInitialize() {
     InitializeListHead(&HDDFSGrowList);
     memset(&HDDFSRw, 0, sizeof(HDDFSRw));
@@ -57,6 +62,7 @@ void HDDFSInitialize() {
     memset(HDDFSHolder, 0, sizeof(HDDFSHolder));
     memset(&HDDFSExcl, 0, sizeof(HDDFSExcl));
     HDDFSExcl.Max = HDDFS_MAX_HELD;
+    HDDFSStartSweeper();
 }
 
 bool HDDFSLockIsFree() {
@@ -152,6 +158,8 @@ static void HDDFSAcquire(bool Shared) {
     }
     hardware::ide::H720FsMark = run; // #790: the file system's own time (approximate while shared holders overlap)
     hardware::ide::H720NoteLock(run - t0, Shared, HDDFSRw.PeakReaders, HDDFSRw.Overlaps);
+    if (Shared && waited && HDDFSAfterPublish && run - t0 > hardware::ide::H720Stats.PublishRdWorst)
+        hardware::ide::H720Stats.PublishRdWorst = run - t0; // a reader that queued behind the sweeper's publish (approximate: the last exclusive release was its)
 #endif
 }
 
@@ -168,6 +176,10 @@ static void HDDFSRelease(bool Shared) {
     ULONG now = hardware::ide::H720Now();
     hardware::ide::H720NoteHold(now - (h ? h->HoldTick : HDDFSExclHoldTick));
     hardware::ide::H720FsMark = 0;
+    if (!h) {
+        HDDFSAfterPublish = HDDFSPublishing;
+        HDDFSPublishing = false;
+    }
 #endif
     core::FloorLeave(me);
     if (h) {
@@ -804,7 +816,6 @@ void HDDFSGrowDefer(HDDFS_VOLUME *v, HDDFS_FCB *f) {
     f->GrowSince = HDDFSNowMs();
     f->GrowVolume = v;
     InsertTailList(&HDDFSGrowList, &f->GrowLink);
-    HDDFSStartSweeper();
 }
 
 // The entry was written with FileSize (HDDFSFlushFcb): what the disk holds is what the file is.
@@ -884,41 +895,54 @@ void HDDFSGrowPublishVolume(HDDFS_VOLUME *v) {
 }
 
 // The sweeper: a system thread that publishes the files whose size has waited GrowMs, whether or not the title writes again (a title that keeps its handle open
-// and idles, or leaves, would otherwise keep the tail unpublished for ever). It starts with the first deferred write and wakes twice a second.
+// and idles, or leaves, would otherwise keep the tail unpublished for ever). It starts at HDDFSInitialize (outside every lock: the thread-create notify routines
+// of a title run in its creation) and wakes twice a second, or at once when a shutdown asks (HDDFSPublishAll).
+static KEVENT HDDFSPublishRequest, HDDFSPublishDone; // both auto-reset: the shutdown asks, the sweeper answers
+static bool HDDFSSweeperUp;                           // the sweeper thread exists
+// What the sweeper does when it wakes (and the host test, which has no thread): the lock, the publish, the lock released. All: every pending file, else the old ones.
+void HDDFSPublishPending(bool All) {
+    HDDFSAcquireVolume(nullptr);
+#if H720_PROBE1
+    HDDFSPublishing = true;
+#endif
+    HDDFSGrowSweep(All);
+    HDDFSReleaseVolume(nullptr);
+}
+
 static void NTAPI HDDFSSweeperThread(PVOID) {
     for (;;) {
         LARGE_INTEGER t;
         t.QuadPart = -10000LL * 500;
-        KeDelayExecutionThread(KernelMode, FALSE, &t);
-        if (HDDFSGrowHasPending()) {
-            HDDFSAcquireVolume(nullptr);
-            HDDFSGrowSweep();
-            HDDFSReleaseVolume(nullptr);
-        }
+        bool asked = KeWaitForSingleObject(&HDDFSPublishRequest, Executive, KernelMode, FALSE, &t) != STATUS_TIMEOUT;
+        if (asked || HDDFSGrowHasPending())
+            HDDFSPublishPending(asked);
+        if (asked)
+            KeSetEvent(&HDDFSPublishDone, 0, FALSE);
     }
 }
 
 static void HDDFSStartSweeper() {
-    static bool started;
-    if (!started && core::CreateSystemThread(HDDFSSweeperThread, nullptr, 0, 8))
-        started = true; // when it cannot start, the next deferred write tries again; the other publish points stay
+    KeInitializeEvent(&HDDFSPublishRequest, SynchronizationEvent, FALSE);
+    KeInitializeEvent(&HDDFSPublishDone, SynchronizationEvent, FALSE);
+    HDDFSSweeperUp = core::CreateSystemThread(HDDFSSweeperThread, nullptr, 0x4000, 8) != nullptr; // when it cannot start, the other publish points stay
 }
 
-// Shutdown (HalReturnToFirmware): publish everything pending, so a title that left its files open keeps what it wrote. Waits up to WaitMs for the lock to be free
-// (a call in progress ends; a caller that holds the lock itself gives up here). Not at DISPATCH_LEVEL or above: the lock is a passive-level lock.
+// Shutdown (HalReturnToFirmware, PowerCycle): publish everything pending, so a title that left its files open keeps what it wrote. It never blocks on the file
+// system: the sweeper thread does the work and this waits for its answer at most WaitMs (a stuck lock or a drive that does not answer costs the tail, which is
+// safe, not the reset). At DISPATCH_LEVEL no wait is possible: the request is signalled and the caller goes on. Above that nothing is done.
 void HDDFSPublishAll(ULONG WaitMs) {
-    if (!HDDFSGrowHasPending() || KeGetCurrentIrql() != PASSIVE_LEVEL)
+    if (!HDDFSSweeperUp || !HDDFSGrowHasPending())
         return;
-    for (ULONG waited = 0; !HDDFSLockIsFree(); waited += 10) {
-        if (waited >= WaitMs)
-            return;
-        LARGE_INTEGER t;
-        t.QuadPart = -10000LL * 10;
-        KeDelayExecutionThread(KernelMode, FALSE, &t);
-    }
-    HDDFSAcquireVolume(nullptr);
-    HDDFSGrowSweep(true);
-    HDDFSReleaseVolume(nullptr);
+    KIRQL irql = KeGetCurrentIrql();
+    if (irql > DISPATCH_LEVEL)
+        return;
+    KeSetEvent(&HDDFSPublishRequest, 0, FALSE);
+    if (irql != PASSIVE_LEVEL || !WaitMs)
+        return;
+    LARGE_INTEGER t;
+    t.QuadPart = -10000LL * WaitMs;
+    if (KeWaitForSingleObject(&HDDFSPublishDone, Executive, KernelMode, FALSE, &t) == STATUS_TIMEOUT)
+        hardware::ide::H720Stats.PublishTimeouts++;
 }
 
 // The cache may be shrunk by a title (FscSetCacheSize). A reader keeps up to two blocks mapped, so with fewer than 2 x readers pages, readers that each hold one
@@ -932,6 +956,18 @@ void HDDFSLimitShared(ULONG CachePages) {
     KIRQL old = KeRaiseIrqlToDpcLevel();
     HDDFSRw.MaxShared = n;
     KiUnlockDispatcherDatabase(old);
+}
+
+// A cache shrink (FscSetCacheSize, a title's call) discards every unmapped page. Readers inside the lock, each holding one block and waiting for a second, would
+// wait for ever once too few pages are left: the shrink takes the lock exclusive first (the readers drain: they hold it shared), and sets the readers' limit for
+// the new size before anybody comes in again. The lock order, file system lock then cache lock, is every other path's.
+void HDDFSShrinkBegin() {
+    HDDFSAcquireVolume(nullptr);
+}
+
+void HDDFSShrinkEnd(ULONG CachePages) {
+    HDDFSLimitShared(CachePages); // no reader is inside (the lock is ours): the limit is in place when the first one comes in
+    HDDFSReleaseVolume(nullptr);
 }
 
 NTSTATUS HDDFSGrowAfterWrite(HDDFS_VOLUME *v, HDDFS_FCB *f) {
