@@ -21,7 +21,7 @@ volatile ULONG LastMarkTick;         // WatchdogTicks at the last mark (the cloc
 static volatile ULONG WatchdogTicks; // clock interrupts the watchdog has seen
 static volatile BOOLEAN TitleRunning; // the title started and the 'T' record is the newest one: the watchdog keeps CMOS 0x72 current
 
-extern "C" const char H720StepMarks[40];
+extern "C" const char H720StepMarks[48];
 static volatile BOOLEAN ShutdownMarksOnly; // during a title's shutdown only step marks and callback addresses count (a live title thread's log lines do not)
 static volatile ULONG LastStep;            // the last named step + 1 (0 = none), for a bug check's record
 
@@ -42,7 +42,7 @@ static void SetMark(const char *Format) {
 void BootMark(const char *Format) {
     if (!BootMarksOn)
         return;
-    if (ShutdownMarksOnly && !(Format >= H720StepMarks && Format < H720StepMarks + 40))
+    if (ShutdownMarksOnly && !(Format >= H720StepMarks && Format < H720StepMarks + 48))
         return;
     SetMark(Format);
 }
@@ -161,8 +161,9 @@ void BootMarksDone() {
 }
 
 // The step marks: one byte each, so a step's address names it. Distinct values keep them out of .bss and apart in the image.
-extern "C" const char H720StepMarks[40] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-                                           21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40};
+extern "C" const char H720StepMarks[48] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+                                           21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+                                           41, 42, 43, 44, 45, 46, 47, 48};
 
 XK_PERSIST H720_HANG_BLOCK H720Hang; // kept across quick reboots (in the persisted section: no page of its own)
 

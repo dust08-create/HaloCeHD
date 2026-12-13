@@ -13,6 +13,7 @@
 #include <runtime/runtime.h>
 #include <titles/title_start_call.h>
 #include <hardware/chipset/chipset.h>
+#include <hardware/ide/disk_stats.h> // H720Stats: why the dashboard (#790)
 #include <hardware/video/video.h>
 #include <storage/storage.h>
 #include <memory/memory.h>
@@ -507,6 +508,10 @@ NTSTATUS LoadImage(PCSZ Path, BOOLEAN Dashboard, char *Target) {
     memory::QueueKeptPagesLast(); // the title's pages from above 0x61000 first, as on the stock kernel
     NTSTATUS status = LoadImageFile(Path, Dashboard);
     XK_SERIAL("load %s: %#lx\n", Path, status);
+    if (!NT_SUCCESS(status)) { // #790: the next question of a start that ends on the dashboard
+        hardware::ide::H720Stats.LoadFailStatus = (ULONG)status;
+        hardware::ide::H720Stats.LoadFails += hardware::ide::H720Stats.LoadFails < 255;
+    }
     return status;
 }
 
@@ -537,7 +542,11 @@ struct LAUNCH_DATA_PAGE {
 };
 static_assert(sizeof(LAUNCH_DATA_PAGE) == 0x1000);
 
-static void LaunchDashboard() {
+// noinline: the caller's return address says which launch path chose the dashboard (#790: written to the statistics block, resolved with the map).
+__attribute__((noinline)) static void LaunchDashboard() {
+    hardware::ide::H720Stats.DashCaller = (ULONG)__builtin_return_address(0);
+    hardware::ide::H720Stats.HandedOver = (KernelFromDiskFlags & KERNEL_FROM_DISK_HANDED_OVER) != 0;
+    hardware::ide::H720Stats.DashCount += hardware::ide::H720Stats.DashCount < 255;
     if (extensions::SafeMode && NT_SUCCESS(LoadImage(BOOT_MANAGER, TRUE)))
         return;
     if ((kernel_modules::Modules && kernel_modules::Modules->LoadListedDashboard(false)) || NT_SUCCESS(LoadImage(STOCK_DASHBOARD, TRUE)))
@@ -592,6 +601,8 @@ static void LaunchDashboardWithReason(ULONG Reason, ULONG Code) {
         DashboardLaunchData[1] = Reason;
         DashboardLaunchData[2] = Code;
     }
+    hardware::ide::H720Stats.DashReason = Reason;
+    hardware::ide::H720Stats.DashCode = Code;
     LaunchDashboard();
 }
 

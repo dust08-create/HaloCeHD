@@ -183,12 +183,14 @@ void H720NoteWakeRun(PVOID Irp) {
 H720_GAME_STATUS H720Game; // level 2: the game's partition and the flush counters (disk_stats.h); recomputed at every title launch, zero at every start
 #endif
 
+static_assert(__builtin_offsetof(H720_DISK_STATS, UdmaMode) + 1 == UDMA_STATS_KEPT_END, "the end of the kept fields (disk_udma.h) is the end of UdmaMode");
+
 // Before anything else of the disk path (and before the first stall calibration, which stores into it): zero, magic, both fixes on. After a quick reboot (the magic
-// is already there) the IDENTIFY words, IdentifyValid and LookAheadState are kept: InitDisk sends no IDENTIFY then, and without them the look-ahead code never runs.
+// is already there) the IDENTIFY words, IdentifyValid and LookAheadState are kept until InitDisk's IDENTIFY (every start sends one since #790) replaces them; a title that
+// starts in between never sees a block without them.
 void H720InitDiskStats() {
     // A block of an older build (smaller Size, same offsets: only ever added to at the end) is kept too, up to and including UdmaMode (#790).
-    bool kept = UdmaStatsKept(H720Stats.Magic == H720_STATS_MAGIC, H720Stats.Size, __builtin_offsetof(H720_DISK_STATS, UdmaMode) + 1, sizeof(H720Stats),
-                              H720Stats.IdentifyValid);
+    bool kept = UdmaStatsKept(H720Stats.Magic == H720_STATS_MAGIC, H720Stats.Size, UDMA_STATS_KEPT_END, sizeof(H720Stats), H720Stats.IdentifyValid);
     USHORT ids[8];
     UCHAR valid = H720Stats.IdentifyValid, state = H720Stats.LookAheadState, level = H720Stats.WritesOn, wrote = H720Stats.WroteDisk,
           proven = H720Stats.ProvenMask, udma = H720Stats.UdmaMode;
@@ -211,6 +213,9 @@ void H720InitDiskStats() {
         H720Stats.ProvenMask = 0;
     }
     H720Stats.LastRefusedPartition = 0xFF;
+    H720Stats.BootKind = KiQuickRebootFlag != 0; // #790: what the start before left, for the dashboard question
+    H720Stats.PrevFwRoutine = chipset::H720FwLast[0];
+    H720Stats.PrevFwCaller = chipset::H720FwLast[1];
 #if H720_PROBE1
     memset(&H720Game, 0, sizeof(H720Game)); // the game's partition is decided again at the first title launch of this start
     H720Game.Magic = H720_GAME_MAGIC;
@@ -993,7 +998,7 @@ volatile UCHAR DiskLastStatus; // diagnostics: the disk's status register when i
 
 static bool DiskCommand(UCHAR command, UCHAR features, UCHAR count) {
     outb(IDE_DRIVE, 0xE0);
-    if (!WaitForIdeStatus(IDE_STATUS_BSY, 0, 1000000))
+    if (!WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRQ, 0, 1000000)) // idle: not busy and no data request (a command half done has DRQ set)
         return false;
     outb(IDE_FEATURES, features);
     outb(IDE_COUNT, count);
@@ -1186,43 +1191,84 @@ void CountDiskPowerCycle() {
     }
 }
 
-// The cold boot's disk start-up (spec/stock/04 §2): wait for the disk, set its transfer modes, IDENTIFY it and keep what it reports.
-static void IdentifyDisk() {
-    outb(IDE_DRIVE, 0xA0);
-    // Wait for the disk: not busy and ready, as the reference does, for up to 30 s. OXOS deviations:
-    // - a disk that is no longer busy but has not set DRDY after 1 s is used anyway (IDENTIFY below decides), as XboxDev/cromwell does; some drives and SATA
-    //   bridges only set DRDY once they have seen a command. Only a disk still busy after 30 s is fatal error 7;
-    // - the wait runs at the caller's IRQL (the reference raises first), so the boot splash keeps running while a hard disk spins up; it only reads
-    //   the alternate status, and the interrupt handler only acknowledges an interrupt nobody expects. Its limits follow the clock, as other threads take the
-    //   processor meanwhile.
+// #790 (probe 15c): the first thing of every disk start-up, quick or cold, whatever the kernel before left the drive and the bus master doing (probes 15 and 15b
+// froze on a start after a title had put the drive above UDMA 2): the bus master is stopped and its status cleared, the controller goes to UDMA 2 (the byte the
+// drive is sent to next), the channel is reset (SRST, with the drive's interrupt held off) and the drive waited for: not busy, no data request, ready (or, as
+// before, DRDY still missing after 1 s). False after the time limit (30 s the first time, 10 s for each later try); the status is in StartStatus. A reset of both
+// devices is what a title's timeout does too (ResetIdeChannel); the DVD drive's start-up (InitDvdDrive) waits for its own device after this.
+static bool DiskStartReset() {
+    diagnostics::BootStep(diagnostics::STEP_DISK_RESET);
+    outb(IDE_BM_COMMAND, 0);                                  // stop the bus master
+    outb(IDE_BM_STATUS, (UCHAR)((inb(IDE_BM_STATUS) & 0x60) | 0x06)); // clear its error and interrupt bits (write 1); the two "drive can DMA" bits stay as they were
+#if H720_UDMA
+    H720SetController(UDMA_CTL_SAFE); // the drive is sent to UDMA 2 below: drive and controller start equal
+#endif
+    H720LookAheadAsked = 0xFF;
+    outb(IDE_DRIVE, 0xE0);
+    outb(IDE_CONTROL, 2); // nIEN: nobody mistakes the drive's interrupt for the end of a transfer
+    KeStallExecutionProcessor(50);
+    outb(IDE_CONTROL, 6); // SRST
+    KeStallExecutionProcessor(100);
+    outb(IDE_CONTROL, 2);
+    KeStallExecutionProcessor(2000); // the devices need 2 ms before their status can be read
+    // Wait for the drive: idle and ready, as the reference does, for up to 30 s. OXOS deviations:
+    // - a disk that is idle but has not set DRDY after 1 s is used anyway (IDENTIFY decides), as XboxDev/cromwell does; some drives and SATA bridges only set
+    //   DRDY once they have seen a command. A disk still busy, or with a data request, after the limit fails the attempt (fatal error 7 after the last);
+    // - the wait runs at the caller's IRQL (the reference raises first), so the boot splash keeps running while a hard disk spins up; it only reads the
+    //   alternate status. Its limits follow the clock, as other threads take the processor meanwhile.
+    const ULONG limit = H720Stats.StartTries <= 1 ? 30000 : 10000;
     const ULONGLONG start = KeQueryInterruptTime();
     for (;;) {
         UCHAR st = inb(IDE_ALT_STATUS);
-        if ((st & (IDE_STATUS_BSY | IDE_STATUS_DRDY)) == IDE_STATUS_DRDY)
-            break;
         ULONG ms = (ULONG)((KeQueryInterruptTime() - start) / 10000);
-        if (!(st & IDE_STATUS_BSY) && ms >= 1000)
+        if (IdeStartReady(st, ms >= 1000))
             break;
-        if (ms >= 30000) {
-            DiskLastStatus = st;
-            XK_SERIAL("disk: not ready after 30 s, status %#x\n", st);
-            user_interface::ShowFatalError(7);
+        if (ms >= limit) {
+            DiskLastStatus = st, H720Stats.StartStatus = st;
+            XK_SERIAL("disk: not idle after %lu s, status %#x\n", limit / 1000, st);
+            inb(IDE_STATUS);
+            outb(IDE_CONTROL, 0);
+            return false;
         }
         KeStallExecutionProcessor(10);
     }
+    inb(IDE_STATUS); // the reset's interrupt, acknowledged
+    outb(IDE_CONTROL, 0);
+    diagnostics::BootStep(diagnostics::STEP_DISK_RESET_DONE);
+    return true;
+}
+
+// One attempt at the cold or quick start-up: the reset, then SET FEATURES (PIO 4, UDMA 2) and IDENTIFY. 0 when it worked, else the code of the fatal error it
+// would be: 7 the reset or the wait for idle, 9 SET FEATURES, 8 IDENTIFY. Mode 2 is the drive's and the controller's from here on (UdmaMode 2, nothing to ask).
+static UCHAR IdentifyTry(USHORT *id) {
+    if (!DiskStartReset())
+        return 7;
+    diagnostics::BootStep(diagnostics::STEP_DISK_SETFEAT);
     KIRQL old = KfRaiseIrql(IdexChannelObject.InterruptIrql);
     DiskLastStatus = inb(IDE_ALT_STATUS);
-    if (!DiskCommand(0xEF, 0x03, 0x0C) || !DiskCommand(0xEF, 0x03, 0x42)) // PIO 4, UDMA 2
-        user_interface::ShowFatalError((DiskLastStatus = inb(IDE_ALT_STATUS), 9));
+    if (!DiskCommand(0xEF, 0x03, 0x0C) || !DiskCommand(0xEF, 0x03, 0x42)) { // PIO 4, UDMA 2
+        KfLowerIrql(old);
+        DiskLastStatus = inb(IDE_ALT_STATUS), H720Stats.StartStatus = DiskLastStatus;
+        return 9;
+    }
+    diagnostics::BootStep(diagnostics::STEP_DISK_SETFEAT_DONE);
+#if H720_UDMA
+    H720Stats.UdmaMode = 2;
+    H720Stats.UdmaAsk = 0;
+#endif
+    diagnostics::BootStep(diagnostics::STEP_DISK_IDENTIFY);
     outb(IDE_DRIVE, 0xE0);
     outb(IDE_COMMAND, 0xEC); // IDENTIFY DEVICE
     KeStallExecutionProcessor(1);
-    if (!WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRQ, IDE_STATUS_DRQ, 5000000))
-        user_interface::ShowFatalError((DiskLastStatus = inb(IDE_ALT_STATUS), 8));
-    USHORT id[256];
-    for (auto &w : id)
-        w = inw(IDE_DATA);
+    if (!WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRQ, IDE_STATUS_DRQ, 5000000)) {
+        KfLowerIrql(old);
+        DiskLastStatus = inb(IDE_ALT_STATUS), H720Stats.StartStatus = DiskLastStatus;
+        return 8;
+    }
+    for (ULONG i = 0; i < 256; i++)
+        id[i] = inw(IDE_DATA);
     inb(IDE_STATUS);
+    diagnostics::BootStep(diagnostics::STEP_DISK_IDENTIFY_DONE);
     // H720 probe 1b: keep the capability words (no serial, no model) and turn look-ahead on if the drive has it, it is off and the switch says so.
     H720Stats.Id82 = id[82], H720Stats.Id83 = id[83], H720Stats.Id85 = id[85], H720Stats.Id86 = id[86];
     H720Stats.Id88 = id[88], H720Stats.Id93 = id[93], H720Stats.Id49 = id[49], H720Stats.Id53 = id[53];
@@ -1233,7 +1279,24 @@ static void IdentifyDisk() {
         H720Stats.LookAheadState = (id[85] & 0x40) ? 3 : 2;
     H720ApplyLookAhead();
     KfLowerIrql(old);
+    return 0;
+}
 
+// The disk's start-up at every boot, quick or cold (spec/stock/04 §2, changed for #790): reset, set its transfer modes, IDENTIFY it and keep what it reports. A
+// failed attempt is counted (StartFails, StartErr, StartStatus) and tried again after a new reset, at most UDMA_START_TRIES times; the last failing is fatal.
+static void IdentifyDisk() {
+    USHORT id[256];
+    for (;;) {
+        H720Stats.StartTries++;
+        UCHAR err = IdentifyTry(id);
+        if (!err)
+            break;
+        H720Stats.StartFails++;
+        H720Stats.StartErr = err;
+        XK_SERIAL("disk: start attempt %u failed, step %u, status %#x\n", (unsigned)H720Stats.StartTries, (unsigned)err, (unsigned)H720Stats.StartStatus);
+        if (!UdmaStartRetry(H720Stats.StartTries))
+            user_interface::ShowFatalError(err);
+    }
     CopyIdentifyString(&id[27], 20, DiskModel, &HalDiskModelNumber);
     CopyIdentifyString(&id[10], 10, DiskSerial, &HalDiskSerialNumber);
     // Words 83 and 86 bit 10: the 48-bit feature set, supported and enabled; its size is words 100-103.
@@ -1251,17 +1314,11 @@ static void IdentifyDisk() {
               DiskSecurityWord, DiskLastStatus);
 }
 
-// The disk at every boot. A quick reboot sends it no command, as the reference (spec/stock/29 §3): the drive may still be finishing the last title's
-// transfer, which the quick reboot lets complete, and it stays set up and unlocked; the cold boot's IDENTIFY results are kept, and only the devices are made
-// again.
+// The disk at every boot. The reference sends a quick reboot no command (spec/stock/29 §3), because the drive may still be finishing the last title's transfer.
+// Here (#790) every start resets the channel first (the shutdown has flushed the cache and waited for the bus master, SettleDisk) and then runs IDENTIFY, so the
+// drive and the controller start in the same mode, UDMA 2, whatever state the kernel before left them in; the drive stays unlocked (a reset does not lock it).
 void InitDisk() {
-    if (!UdmaIdentifyAtStart(KiQuickRebootFlag, H720Stats.IdentifyValid)) {
-        SetIdentifyStringLength(&HalDiskModelNumber);
-        SetIdentifyStringLength(&HalDiskSerialNumber);
-        XK_SERIAL("disk: %.40s, %lu sectors (kept from the cold boot)\n", DiskModel, (ULONG)DiskLengthInSectors);
-    } else {
-        IdentifyDisk();
-    }
+    IdentifyDisk();
     OBJECT_STRING name = objects::ObjectName("\\Device\\Harddisk0");
     OBJECT_ATTRIBUTES attrs = {nullptr, &name, OBJ_PERMANENT | OBJ_CASE_INSENSITIVE};
     PVOID dir;

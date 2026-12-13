@@ -365,7 +365,11 @@ NTSTATUS ResetConsole(ULONG Kind) {
 
 // Routine 2 (quick reboot) runs the shutdown notifications and re-enters the kernel; every other routine resets at once: 4 (fatal error) first leaves scratch 2
 // for the next boot (spec/stock/12 §2).
+XK_PERSIST volatile ULONG H720FwLast[2];
+
 XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
+    H720FwLast[0] = Routine;
+    H720FwLast[1] = (ULONG)__builtin_return_address(0);
     XK_SERIAL("firmware: HalReturnToFirmware(%lu) from %p\n", Routine, __builtin_return_address(0));
 #if XK_DEBUG_SERIAL
 #endif

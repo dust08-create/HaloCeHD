@@ -84,7 +84,7 @@ static_assert(sizeof(H720_HANG_BLOCK) == 0xD8);
 extern H720_HANG_BLOCK H720Hang; // XK_PERSIST; zero at a cold start (except what TakePreviousBootMarks copies from CMOS)
 
 // Named start-up steps: a step's mark is the address H720StepMarks + step, so a hang names the step by that address (see the map for H720StepMarks).
-extern "C" const char H720StepMarks[40];
+extern "C" const char H720StepMarks[48];
 enum : ULONG {
     STEP_ENTRY,           // 0 kernel entry, record of the previous start taken
     STEP_STALL_CAL,       // 1 stall calibration (PM timer)
@@ -123,6 +123,12 @@ enum : ULONG {
     STEP_SETTLE,          // 34 SettleDisk entered (the disk's wait and flush; not on a power-off or reset: the marks are off then)
     STEP_SETTLE_TIMEOUT,  // 35 SettleDisk: the bus master did not finish in 300 ms and was stopped
     STEP_JUMP,            // 36 just before the data restore and the jump into KernelEntry: the one mark that makes a shutdown count as clean
+    STEP_DISK_RESET,      // 37 disk start-up (#790): bus master stopped, controller at UDMA 2, SRST begins
+    STEP_DISK_RESET_DONE, // 38 the drive answered not busy, no data request after the reset
+    STEP_DISK_SETFEAT,    // 39 SET FEATURES PIO 4 and UDMA 2 begin
+    STEP_DISK_SETFEAT_DONE, // 40 both accepted
+    STEP_DISK_IDENTIFY,   // 41 IDENTIFY begins
+    STEP_DISK_IDENTIFY_DONE, // 42 the 256 words are read
     STEP_COUNT
 };
 void BootStep(ULONG Step);   // BootMark(&H720StepMarks[Step])

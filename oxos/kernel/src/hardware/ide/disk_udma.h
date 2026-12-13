@@ -132,8 +132,24 @@ static inline bool UdmaStatsKept(bool MagicOk, unsigned int Size, unsigned int M
     return MagicOk && Size >= MinSize && Size <= NowSize && IdentifyValid;
 }
 
-// Whether the disk start-up must send IDENTIFY (and with it set the drive to UDMA 2, which the controller is at): a cold start always; a quick restart when the
-// kept IDENTIFY words were lost (nothing then tells which mode the drive is in or lists the modes it has, so the ask for mode 2 could not be sent either).
-static inline bool UdmaIdentifyAtStart(bool QuickRestart, unsigned char IdentifyValid) {
-    return !QuickRestart || !IdentifyValid;
+// The end of the last field a block of an older build is kept up to (offsetof(UdmaMode) + 1, asserted in hard_disk.cpp); the block's offsets up to here never change.
+constexpr unsigned UDMA_STATS_KEPT_END = 0x161;
+
+// #790 (probe 15c, after 15 and 15b froze on a restart from a drive above UDMA 2): every start, quick or through the loader, begins with the same steps, whatever the
+// previous kernel left the drive doing: stop the bus master, clear its status, put the controller at UDMA 2, reset the channel (SRST), wait for the drive to be idle,
+// then SET FEATURES (PIO 4, UDMA 2) and IDENTIFY. So drive and controller start equal, and nothing of the old state (a half-done DMA command, a data request, a
+// mode above 2) is left to meet the first command. A drive is idle when it is not busy and has no data request (DRQ): not-busy and ready alone also holds for a
+// command half done with DRQ set.
+constexpr unsigned char IDE_ST_BSY = 0x80, IDE_ST_DRDY = 0x40, IDE_ST_DRQ = 0x08;
+static inline bool IdeStartIdle(unsigned char Status) {
+    return (Status & (IDE_ST_BSY | IDE_ST_DRQ)) == 0;
+}
+// The start-up wait is over: idle and ready, or (a drive that only sets DRDY once it saw a command, as before) idle and DRDY still missing after the grace time.
+static inline bool IdeStartReady(unsigned char Status, bool GraceOver) {
+    return IdeStartIdle(Status) && ((Status & IDE_ST_DRDY) || GraceOver);
+}
+// The attempts at the start-up (reset, SET FEATURES, IDENTIFY): a failed one is counted and tried again after a new reset; only the last failing is fatal.
+constexpr unsigned UDMA_START_TRIES = 3;
+static inline bool UdmaStartRetry(unsigned Tried) {
+    return Tried < UDMA_START_TRIES;
 }

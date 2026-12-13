@@ -10,6 +10,8 @@ namespace xk::hardware::ide {
 
 constexpr ULONG H720_STATS_MAGIC = 0x31423748; // "H7B1"
 
+// The block is only ever added to at the end: offsets up to and including UdmaMode (0x160) are frozen (a block of an older build is kept up to there,
+// UdmaStatsKept, UDMA_STATS_KEPT_END); a field there never changes its meaning or place.
 struct H720_DISK_STATS {
     ULONG Magic;           // 0x00
     ULONG Size;            // 0x04
@@ -92,6 +94,22 @@ struct H720_DISK_STATS {
     ULONG DmaBmErr[7];   // 0x370 bus master status error bit (bit 1) set together with the interrupt bit (the controller saw a transfer error)
     ULONG DmaTimeout[7]; // 0x38C no interrupt in time (the channel's timer stopped the bus master)
     ULONG DmaIcrc[7];    // 0x3A8 interface CRC error bit (error register bit 7) with the ATA error status
+    // #790 (probe 15c): the disk start-up (reset, SET FEATURES, IDENTIFY), counted at every start (zeroed with the block, not kept).
+    UCHAR StartTries;    // 0x3C4 attempts made (1 = the first worked)
+    UCHAR StartFails;    // 0x3C5 attempts that failed (each followed by a new reset, unless it was the last)
+    UCHAR StartErr;      // 0x3C6 the step of the last failed attempt: 7 the reset or wait for idle, 9 SET FEATURES, 8 IDENTIFY (the fatal error codes); 0 = none failed
+    UCHAR StartStatus;   // 0x3C7 the drive's status register when that attempt gave up
+    // #790 (probe 15c): why the console is on the dashboard (probes 15 and 15b started, then the dashboard came up within seconds). Zero when it did not.
+    ULONG DashCaller;    // 0x3C8 the return address of LaunchDashboard's caller (look it up in the map); 0 = the dashboard was not launched in this start
+    ULONG DashReason;    // 0x3CC the reason LaunchDashboardWithReason was given (0 when called without)
+    ULONG DashCode;      // 0x3D0 and its code
+    ULONG LoadFailStatus; // 0x3D4 the status of the last image load that failed in this start (0 = none)
+    ULONG PrevFwRoutine; // 0x3D8 the routine of the last HalReturnToFirmware of the start before (2 = quick reboot, 1 reset, 4 fatal error); meaningful when BootKind is 1
+    ULONG PrevFwCaller;  // 0x3DC and its caller (a return address of the kernel before: look it up in that build's map)
+    UCHAR BootKind;      // 0x3E0 1 = quick reboot, 0 = cold (power-on, or the loader's jump into this kernel)
+    UCHAR HandedOver;    // 0x3E1 1 = a host kernel handed the console over (set when the dashboard is launched)
+    UCHAR LoadFails;     // 0x3E2 image loads that failed in this start
+    UCHAR DashCount;     // 0x3E3 dashboard launches in this start
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
@@ -105,7 +123,9 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, TimeUsed) == 0x2FC && __builti
 static_assert(__builtin_offsetof(H720_DISK_STATS, UdmaFallback) == 0x334 && __builtin_offsetof(H720_DISK_STATS, DmaOk) == 0x338 &&
               __builtin_offsetof(H720_DISK_STATS, DmaErr) == 0x354 && __builtin_offsetof(H720_DISK_STATS, DmaBmErr) == 0x370 &&
               __builtin_offsetof(H720_DISK_STATS, DmaTimeout) == 0x38C && __builtin_offsetof(H720_DISK_STATS, DmaIcrc) == 0x3A8);
-static_assert(sizeof(H720_DISK_STATS) == 0x3C4);
+static_assert(__builtin_offsetof(H720_DISK_STATS, StartTries) == 0x3C4 && __builtin_offsetof(H720_DISK_STATS, StartStatus) == 0x3C7);
+static_assert(__builtin_offsetof(H720_DISK_STATS, DashCaller) == 0x3C8 && __builtin_offsetof(H720_DISK_STATS, PrevFwCaller) == 0x3DC && __builtin_offsetof(H720_DISK_STATS, DashCount) == 0x3E3);
+static_assert(sizeof(H720_DISK_STATS) == 0x3E4);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);

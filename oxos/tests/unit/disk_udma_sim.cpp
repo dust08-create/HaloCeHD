@@ -114,6 +114,9 @@ struct Machine {
         udmaAsk = UdmaAskAtStart(kept);
         tries = 0;
     }
+    // The disk start-up (hard_disk.cpp DiskStartReset, IdentifyTry): the channel reset puts the drive at its default and the controller at 2; SET FEATURES then sends
+    // the drive to UDMA 2 (a drive that refuses leaves the pair as the reset did: drive at its default, controller at 2, mode 2 booked as the code does).
+    void StartUp() { driveMode = defaultMode; ctl = UDMA_CTL_SAFE; if (accept) driveMode = 2; else driveMode = defaultMode; udmaMode = 2; udmaAsk = 0; tries = 0; }
     void ChannelReset() { driveMode = defaultMode; udmaAsk = UdmaAskAfterReset(udmaMode); ctl = UDMA_CTL_SAFE; }
     void Ask(u8 mode) { udmaAsk = (u8)(mode + 1); }
     void Crc() { icrc += icrc < 255; if (UdmaStepDown(icrc, udmaMode)) udmaAsk = 3; }
@@ -173,21 +176,40 @@ static void bothAgree() {
         m.Boot(true, kept, def);
         m.BeforeDma(); m.Check(false, "restart with a reset drive");
     }
-    // #790 (probe 15 did not start after probe 14): the statistics block grew, so the old block's Size (0x334) was not the new one's (0x3C4). The kept state was
-    // thrown away, the drive stayed in the mode the last title left it in and the controller was at 2. The old block is taken (Size from the end of UdmaMode to now);
-    // and when nothing is kept after a quick restart the start-up sends IDENTIFY, which puts the drive at UDMA 2 (IdentifyDisk).
-    CHECK(UdmaStatsKept(true, 0x334, 0x161, 0x3C4, 1) && UdmaStatsKept(true, 0x3C4, 0x161, 0x3C4, 1), "an older, smaller block is kept, and the current one");
-    CHECK(!UdmaStatsKept(false, 0x334, 0x161, 0x3C4, 1) && !UdmaStatsKept(true, 0x334, 0x161, 0x3C4, 0) && !UdmaStatsKept(true, 0x100, 0x161, 0x3C4, 1) &&
-              !UdmaStatsKept(true, 0x400, 0x161, 0x3C4, 1), "no magic, no IDENTIFY words, a block too small or larger than ours: not kept");
-    CHECK(UdmaIdentifyAtStart(false, 1) && UdmaIdentifyAtStart(false, 0) && UdmaIdentifyAtStart(true, 0) && !UdmaIdentifyAtStart(true, 1), "IDENTIFY unless a quick restart kept the words");
-    for (u8 mode = 0; mode <= 6; mode++) for (int growth = 0; growth < 2; growth++) { // the drive left in each mode by the build before; a block of the same size or a bigger one
+    // #790 (probe 15 did not start after probe 14): the statistics block grew, so the old block's Size (0x334) was not the new one's. The kept state was thrown away,
+    // the drive stayed in the mode the last title left it in and the controller was at 2. Two steps: an older block is taken (Size from the end of UdmaMode to now),
+    // and (probe 15c) every start resets the channel and sends SET FEATURES and IDENTIFY, so no kept state is needed to get the drive to UDMA 2.
+    const unsigned now = 0x3C8; // sizeof(H720_DISK_STATS), asserted in disk_stats.h
+    CHECK(UDMA_STATS_KEPT_END == 0x161, "the kept fields end after UdmaMode (0x160)");
+    CHECK(UdmaStatsKept(true, 0x334, UDMA_STATS_KEPT_END, now, 1) && UdmaStatsKept(true, now, UDMA_STATS_KEPT_END, now, 1), "an older, smaller block is kept, and the current one");
+    CHECK(!UdmaStatsKept(false, 0x334, UDMA_STATS_KEPT_END, now, 1) && !UdmaStatsKept(true, 0x334, UDMA_STATS_KEPT_END, now, 0) && !UdmaStatsKept(true, 0x100, UDMA_STATS_KEPT_END, now, 1) &&
+              !UdmaStatsKept(true, now + 4, UDMA_STATS_KEPT_END, now, 1), "no magic, no IDENTIFY words, a block too small or larger than ours: not kept");
+    // The old rule (probe 15: kept only when Size == the new size; a quick restart with nothing kept sends nothing) against the drive left in each mode: it fails
+    // exactly where the drive was not at 2 and the block had grown, which is the probe 15 freeze.
+    for (u8 mode = 0; mode <= 6; mode++) for (int growth = 0; growth < 2; growth++) {
         Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = 2;
-        bool kept = UdmaStatsKept(true, growth ? 0x334 : 0x3C4, 0x161, 0x3C4, 1);
-        bool identify = UdmaIdentifyAtStart(true, kept);
-        m.Boot(kept, mode, identify ? 2 : mode); // IDENTIFY's SET FEATURES puts the drive at UDMA 2
-        m.BeforeDma(); m.Check(false, "the first command after a build that grew the block");
-        CHECK(m.driveMode == 2 && m.ctl == 0xC0, "drive and controller at 2");
+        bool kept = (growth ? 0x334u : now) == now; // OldKept: MagicOk && Size == NowSize && IdentifyValid (all true here)
+        m.Boot(kept, mode, mode);                   // quick restart: no IDENTIFY, the drive is as the title left it
+        m.BeforeDma();
+        bool agree = m.driveMode == UdmaCtlMode(m.ctl) && m.driveMode == m.udmaMode;
+        CHECK(agree == !(growth && mode != 2), "the old rule disagrees after a grown block unless the drive was at 2");
     }
+    // The new start (disk start-up of probe 15c): the channel reset puts the drive at its default and the controller at 2, SET FEATURES puts the drive at 2 and clears
+    // the ask. Whatever the kept state was (the block taken, dropped, or a cold start), the first command finds drive, controller and bookkeeping at 2.
+    for (u8 mode = 0; mode <= 6; mode++) for (int growth = 0; growth < 2; growth++) for (int quick = 0; quick < 2; quick++) for (u8 def = 2; def <= 5; def++) {
+        Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = def;
+        bool kept = quick && UdmaStatsKept(true, growth ? 0x334 : now, UDMA_STATS_KEPT_END, now, 1);
+        m.Boot(kept, mode, mode);
+        m.StartUp();
+        m.BeforeDma(); m.Check(false, "the first command after the start-up");
+        CHECK(m.driveMode == 2 && m.ctl == 0xC0 && m.udmaMode == 2 && m.udmaAsk == 0, "drive, controller and bookkeeping at 2, nothing asked");
+    }
+    // The start-up's idle test: not busy and no data request. The old test (not busy and ready) also held with a data request, a command half done.
+    for (unsigned st = 0; st < 256; st++) CHECK(IdeStartIdle((unsigned char)st) == !(st & 0x88), "idle = not BSY and not DRQ");
+    CHECK(!IdeStartIdle(0x58) && !IdeStartIdle(0x48) && !IdeStartIdle(0xD0) && IdeStartIdle(0x50) && IdeStartIdle(0x40) && IdeStartIdle(0x00), "a data request or busy is not idle");
+    CHECK(((0x48 & 0x80) == 0 && (0x48 & 0x40)) && !IdeStartReady(0x48, false) && !IdeStartReady(0x48, true), "DRDY with DRQ set (half-done DMA command) passed the old wait, fails the new one");
+    CHECK(IdeStartReady(0x50, false) && !IdeStartReady(0x10, false) && IdeStartReady(0x10, true) && !IdeStartReady(0x90, true), "ready, or idle without DRDY after the grace time; never busy");
+    CHECK(UdmaStartRetry(0) && UdmaStartRetry(1) && UdmaStartRetry(2) && !UdmaStartRetry(3) && UDMA_START_TRIES == 3, "three attempts, the third failing is final");
     // channel reset in the middle of a run at each mode: until the mode is asked again the controller is at 2; after it both agree again
     for (u8 mode = 0; mode <= 6; mode++) for (u8 def = 2; def <= 5; def++) for (int acc = 0; acc < 2; acc++) {
         Machine m = {}; m.id88 = 0x7F; m.accept = true; m.defaultMode = def;

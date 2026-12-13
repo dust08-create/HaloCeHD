@@ -78,6 +78,7 @@ namespace xk::hardware::chipset {
 XBAPI NTSTATUS NTAPI HalReadSMCTrayState(PULONG TrayState, PULONG TrayStateChangeCount);
 XBAPI void NTAPI HalReturnToFirmware(ULONG Routine);
 namespace xk::hardware::chipset {
+extern volatile ULONG H720FwLast[2]; // XK_PERSIST: the routine and the caller of the last HalReturnToFirmware (#790, read into the statistics block at the next start)
 void InitSmcColdBoot(bool HandedOver);
 void StartSmcEvents();
 BOOLEAN ArmSmcEvents(BOOLEAN Dashboard);
