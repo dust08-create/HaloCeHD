@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"slices"
 )
 
 // addSection adds the .cave section to the stock XBE: a port of git:archive/gate-pre-h7:gate/crates/build/src/xbe.rs `add_section`, which is a
@@ -124,6 +125,12 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 	}
 	blob := slice(blobStart, hdrSize)
 	newHdrEnd := newBlobStart + int64(len(blob))
+	if over := newHdrEnd - firstRaw; over > 0 && over <= int64(len(blob)) && !slices.ContainsFunc(blob[int64(len(blob))-over:], func(b byte) bool { return b != 0 }) {
+		// #806: the second added section (H7KRNL) needs 0x40 bytes more header than the stock padding leaves; the blob's trailing zero
+		// bytes are padding up to the first section's raw data, so they give the room (nothing but zeros is cut, no pointer moves)
+		blob = blob[:int64(len(blob))-over]
+		newHdrEnd = newBlobStart + int64(len(blob))
+	}
 	if newHdrEnd > firstRaw {
 		return nil, none, fmt.Errorf("header would overrun first section raw data (0x%x > 0x%x)", newHdrEnd, firstRaw)
 	}

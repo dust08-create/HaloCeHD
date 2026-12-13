@@ -95,7 +95,8 @@
     "src/fsx.c",
     "src/shotfs.c",
     "src/sv.c",
-    "src/sv_path.h"
+    "src/sv_path.h",
+    "src/dev/kread.c"
   ],
   "fx": [
     "src/asm/43_lights.asm",

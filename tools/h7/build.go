@@ -39,6 +39,7 @@ type buildArgs struct {
 	dirty, force    bool
 	noCache         bool
 	timeout         int // seconds, 0 = none
+	noKernel        bool // any flavour: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
 }
 
 // spec is one resolved build: a flavour at an optimization level with its variants, tag, cave and tools.
@@ -60,6 +61,7 @@ type spec struct {
 	dbgStats  bool
 	detCtr    bool
 	rate      string
+	kern      *kernelPin // the kernel pin of the checkout (nil: none pinned, or --no-kernel): its image goes in as the section H7KRNL
 }
 
 // absSlash is os.path.abspath with forward slashes.
@@ -139,6 +141,14 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, imageSize: "exact", ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, rate: a.rate}
 	sp.defines = r.cDefines(fl, on, env)
 	sp.asm = r.asmDefines(fl, on, env)
+	if !a.noKernel {
+		if sp.kern, err = loadKernelPin(root); err != nil {
+			return nil, err
+		}
+		if sp.kern != nil && contains(fl.CDefines, "TELEM") {
+			sp.defines = append(sp.defines, sp.kern.defines()...) // the dev reader checks what it read against the pin (src/dev/kread.c)
+		}
+	}
 	sp.cave = r.caveSize(fl, opt)
 	if a.caveSet {
 		v, ok := pyInt0(a.caveSize)
@@ -477,6 +487,15 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: info.rs, over: over}
 	}
 	copy(x[info.raw:], cave)
+	if sp.kern != nil {
+		kb, _, err := sp.kern.findBytes()
+		if err != nil {
+			return nil, err
+		}
+		if x, _, err = addKernel(x, kb, sp.imageSize); err != nil {
+			return nil, err
+		}
+	}
 	gdir := filepath.Join(tp, "gen")
 	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.rs, VA: info.va, Raw: info.raw}
 	if a.Syms, err = os.ReadFile(filepath.Join(gdir, "occ_syms.inc")); err != nil {
