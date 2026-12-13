@@ -9,7 +9,7 @@
 fb_pool	fb_pool_init	imm:fb_pool_init	release,floor	#808	FB_POOL_HUGE (src/fb_pool.c), one contiguous block of 42.5 MiB for every frame buffer, depth and resolve surface; a request past the pool goes to the kernel (g_fbpool_kernel) and is not in the table
 fb_pool_carve	aa1x_alloc,hybrid_alloc,resolve_alloc,asm:shot_gpu_copy	0	release	#808	these four only carve from the pool (fb_pool_alloc) or fall back to the kernel for what does not fit
 fb_pool_probe	kern_probe_game_memory	0	release	#808	OXOS only: four blocks (0x345000, 2 x 0x1600000, 0x400000) allocated and freed at once to prove the game's own blocks are free; the game allocates the same blocks next
-kernel_export_lookup	kern_boot	0	release	#808	kx_export(166) is the address of MmAllocateContiguousMemoryEx, looked up to widen its limit; no allocation (a call through the stored pointer shows in the indirect-call count)
+kernel_export_lookup	kern_widen	0	release	#808	kx_export(166) is the address of MmAllocateContiguousMemoryEx, looked up to widen its limit; no allocation (a call through the stored pointer shows in the indirect-call count)
 arena	arena_switch	arena:	release	#808	gpu_arena.c need = page(qp*qh) + page(AR_R6_BYTES) at the largest mode of the mode table with the largest ar_qbpp; replaces the stock RT 2..6 pages, so the net against stock is lower
 ui_scratch	ui_boot	imm:ui_boot	release	#808	UI_SCRATCH (src/ui_inject.c)
 pbc_pool	asm:div_hook	imm:asm:div_hook	release	#808	PBC_POOL_BYTES (src/asm/53_cpu_levers.asm): recorded push-buffer copies, contiguous
