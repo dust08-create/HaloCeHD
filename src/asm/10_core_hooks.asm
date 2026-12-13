@@ -18,7 +18,7 @@ kernel_init:
     call    mod_menu_boot_init
 
     ; settings from D:\halo_hd.ini (if present)
-%ifdef HANGG
+%ifdef DEVFLAV
     call    dev_boot
     mov     dword [OCC_dv_img], CAVE_SIZE - CAVE_SIZE_REL   ; the dev image's extra bytes over the release (dv_mem.c)
 %endif

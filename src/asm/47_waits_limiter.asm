@@ -196,7 +196,7 @@ ld_frame:
     mov     [OCC_pf_s_vbl], eax
     mov     [OCC_pf_s_pace], eax
     mov     [ld_prev], eax
-%ifdef HANGG
+%ifdef DEVFLAV
     mov     eax, [OCC_dev_total]             ; stats off: do not charge earlier off-screen dev work to the next readout
     mov     [ld_dev_prev], eax
 %endif
@@ -227,6 +227,6 @@ g_ld_n:      dd 0
 ALIGN 4
 
 ; ---------------------------------------------------------------------------
-%ifdef HANGG
+%ifdef DEVFLAV
 ld_dev_prev: dd 0
 %endif

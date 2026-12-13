@@ -99,37 +99,6 @@ func TestMapUIRefusedBeforeOpen(t *testing.T) {
 	}
 }
 
-func TestDeployKeepsSymbols(t *testing.T) {
-	e := newCmdEnv(t)
-	e.image("t632sym", 7, "dev", true)
-	if _, err := resolveImage("t632sym", false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := deployKeepSymbols("t632sym", "t632sym", false); err != nil {
-		t.Fatal(err)
-	}
-	kept := filepath.Join(e.agent, "syms", "t632sym", "t632sym.nm")
-	if _, err := os.Stat(kept); err != nil {
-		t.Fatalf("the symbols were not kept: %v", err)
-	}
-	os.Remove(filepath.Join(e.builds, "t632sym.nm")) // builds/ cleaned: the kept copy still decodes
-	if st, err := loadSymTab("t632sym"); err != nil || len(st.Syms) == 0 {
-		t.Fatalf("symtab from the kept copy: %v", err)
-	}
-	e.image("t632none", 8, "dev", true)
-	os.Remove(filepath.Join(e.builds, "t632none.nm"))
-	// good set (a rollback) resolves a symbol-less image; only the deploy refuses it, unless --no-symbols
-	if _, err := resolveImage("t632none", false); err != nil {
-		t.Fatalf("good set must work without symbols: %v", err)
-	}
-	if _, err := deployKeepSymbols("t632none", "t632none", false); err == nil || !strings.Contains(err.Error(), ".nm") {
-		t.Fatalf("a deploy without .nm and .map must be refused: %v", err)
-	}
-	if warn, err := deployKeepSymbols("t632none", "t632none", true); err != nil || !strings.Contains(warn, "cannot be decoded") {
-		t.Fatalf("--no-symbols must warn and go on: %q %v", warn, err)
-	}
-}
-
 func TestMCPNeedsTicketAndNamesIt(t *testing.T) {
 	e, _ := newQEnv(t, "", "")
 	m := &mcpServer{c: &Ctx{}}

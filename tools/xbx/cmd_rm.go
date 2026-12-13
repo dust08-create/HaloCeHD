@@ -17,8 +17,8 @@ func init() {
 		Help: `
 Deletes each PATH on the console. The console refuses (status "protected name") the game's own
 folders and files (maps, bink, xdemos, _resources, default.*, test.xbe, fanart.jpg, icon.png) and,
-for rm, the boot chain and its settings (dev.xbe, good.xbe, rescue.xbe, halo_hd.ini, ini.old,
-h720boot.flg, crash.log) in the root folder. A delete cannot be undone.
+for rm, the boot chain and its settings (dev.xbe, good.xbe, rescue.xbe, halo_hd.ini, ini.old)
+in the root folder. A delete cannot be undone.
 
 Arguments:
   -d   PATH is an empty folder

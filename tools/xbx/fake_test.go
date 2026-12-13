@@ -151,7 +151,7 @@ func (f *fakeXL) protected(name string, wr bool) bool {
 		return true
 	}
 	if !wr && !strings.Contains(l, "/") {
-		for _, d := range []string{"dev.xbe", "good.xbe", "rescue.xbe", "halo_hd.ini", "ini.old", "h720boot.flg", "crash.log"} {
+		for _, d := range []string{"dev.xbe", "good.xbe", "rescue.xbe", "halo_hd.ini", "ini.old"} {
 			if l == d {
 				return true
 			}
@@ -779,15 +779,3 @@ func (f *fakeXL) protoHello(v uint16) *fakeXL {
 	return f
 }
 
-// setRec writes the boot guard's record (hang.c struct bg_rec, 104 B) into the fake's disk.
-func (f *fakeXL) setRec(cur string, state, stage uint32, bad string) {
-	b := make([]byte, 104)
-	binary.LittleEndian.PutUint32(b, bgMagic)
-	binary.LittleEndian.PutUint32(b[4:], state)
-	copy(b[8:48], cur)
-	copy(b[48:88], bad)
-	binary.LittleEndian.PutUint32(b[92:], stage)
-	f.mu.Lock()
-	f.files["h720boot.flg"] = b
-	f.mu.Unlock()
-}

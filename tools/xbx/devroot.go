@@ -56,9 +56,9 @@ func devFolder(name string) (DevFolder, bool) {
 // What the game root may hold (lower case). Anything else is a stray.
 var (
 	// the boot chain and its settings: fixed names the modchip, the boot guard and the ini loader open
-	rootBootNames = []string{"dev.xbe", "good.xbe", "test.xbe", "rescue.xbe", "h720boot.flg", "halo_hd.ini"}
+	rootBootNames = []string{"dev.xbe", "good.xbe", "test.xbe", "rescue.xbe", "halo_hd.ini"}
 	// fixed names a build opens by itself before or without any folder logic, each bounded (why: see docs/modules/filesystem.md)
-	rootFixedNames = []string{"h720ini.bad", "debug.log", "crash.log", "replay.dwb"}
+	rootFixedNames = []string{"h720ini.bad", "replay.dwb"}
 	// the owner kept these two old mod images (D-proc-218)
 	rootOwnerKept = []string{"defaultv1.xbe", "defaultnewcavev2.xbe"}
 	// the stock install when the mirror (Halo 720p/) cannot be read

@@ -6,14 +6,14 @@
  * PASSIVE, synchronous): zero cost per frame. Kernel calls by ordinal from the PE export table (as telem.c / seam.c do).
  *
  * One scan per boot and folder, lazily at the first request: NtQueryDirectoryFile over the folder fills number bitmaps
- * (shotNNNN.bmp / occNNNN.bin / shotNNNN.tmp; or NNNN / crash_NNNN folders) and the entry count. From then on the folder state
+ * (shotNNNN.bmp / occNNNN.bin / shotNNNN.tmp; or NNNN folders) and the entry count. From then on the folder state
  * is tracked in RAM (create / delete / rename update it): no more probing with FILE_CREATE, no O(N^2) walk. FILE_CREATE stays
  * the authority (a foreign file with a free-looking name is a collision: the number is marked used and the next one tried).
  * Numbers form a window on the circle 0..9999: next = the number after the newest = the start of the largest free gap, oldest =
  * the first used number after that gap. The counter wraps instead of stopping at 9999.
  * Limits (all bounded): shot_max / bug_max items (ini, defaults 250 / 100), a hard cap of SS_ENT_CAP entries per folder (under
  * the FATX knee at 768), a free-space floor of SS_FLOOR bytes on the volume. Over a limit the oldest item (shot + its occ dump;
- * a bug folder with its three files, never a crash_NNNN folder) is deleted. A shot is written as shotNNNN.tmp and renamed to
+ * a bug folder with its three files) is deleted. A shot is written as shotNNNN.tmp and renamed to
  * .bmp only when every write succeeded: no short .bmp can exist; a failed write deletes the .tmp. */
 
 #pragma GCC push_options
@@ -37,7 +37,7 @@ u32 ss_prune_keep = 0xFFFFFFFFu;           /* telem mailbox (set by xbx): keep t
 u32 ss_prune_done;                         /* ... completed prunes */
 
 struct ss_store {
-    u8 *a, *b, *c;                         /* a: shot / snapshot-folder numbers, b: occ / crash-folder numbers, c: .tmp numbers (shots) */
+    u8 *a, *b, *c;                         /* a: shot / snapshot-folder numbers, b: occ numbers (bug store: foreign names), c: .tmp numbers (shots) */
     u32 nent, nitems, next, scanned;
     const char *dir;
 };
@@ -81,7 +81,7 @@ static void ss_pool_get(void)
     ss_st[0].a = ss_pool; ss_st[0].b = ss_pool + SS_BM; ss_st[0].c = ss_pool + 2u * SS_BM;
     ss_st[1].a = ss_pool + 3u * SS_BM; ss_st[1].b = ss_pool + 4u * SS_BM; ss_st[1].c = ss_pool + 5u * SS_BM;
 }
-void ss_boot(void) { ss_pool_get(); }       /* playtest: the crash path must not allocate */
+void ss_boot(void) { ss_pool_get(); }       /* playtest: allocated at boot, not at the first snapshot */
 
 /* used numbers of store k on the circle: the count, the first number of the largest free gap (= the next number) and the first
  * used number after it (= the oldest) */
@@ -145,7 +145,6 @@ static u32 ss_scan(u32 k, u8 *buf, u32 blen)
                                && ((u8)nm[8] | 0x20u) == 'b' && ((u8)nm[9] | 0x20u) == 'i' && ((u8)nm[10] | 0x20u) == 'n') ss_set(s->b, n, 1);
                 } else {
                     if (nl == 4u && (n = ss_num(nm, 4)) < 10000u) ss_set(s->a, n, 1);
-                    else if (nl == 10u && ss_pfx(nm, nl, "crash_", 6) && (n = ss_num(nm + 6, 4)) < 10000u) ss_set(s->b, n, 1);
                 }
             }
             if (!*(u32 *)e || s->nent > 4100u) break;
@@ -208,7 +207,7 @@ static u32 ss_del_item(u32 k, u32 n)
     } else {
         static const char *const fl[3] = { "\\screen.bmp", "\\core.bin", "\\state.txt" };
         u32 d, j;
-        d = ss_dec4(ss_cat(ss_cat(0, s->dir), "\\"), n);     /* \??\D:\bugs\NNNN: its three files, then the folder (a crash folder is never here) */
+        d = ss_dec4(ss_cat(ss_cat(0, s->dir), "\\"), n);     /* \??\D:\bugs\NNNN: its three files, then the folder */
         for (j = 0; j < 3u; j++) ss_rm(ss_cat(d, fl[j]), 0);
         if (ss_rm(d, 1)) return 0;
         ss_set(s->a, n, 0); if (s->nent) s->nent--;
@@ -217,7 +216,7 @@ static u32 ss_del_item(u32 k, u32 n)
     ss_del++; ss_ndel++; ss_account(k);
     return 1;
 }
-/* delete the oldest deletable item at or after *pos on the circle (crash folders are never candidates); 1 = deleted */
+/* delete the oldest deletable item at or after *pos on the circle; 1 = deleted */
 static u32 ss_del_oldest(u32 k, u32 *pos)
 {
     struct ss_store *s = &ss_st[k]; u32 t, n = *pos, j;
@@ -299,26 +298,26 @@ void ss_occ_note(u32 ok)
 }
 
 /* playtest bug snapshots -------------------------------------------------------------------------------------------------- */
-/* a new bug folder D:\bugs\NNNN (crash 0) or crash_NNNN (crash 1): the number, or 0xFFFFFFFF with ss_err. A snapshot first makes
- * room (limit, free space for 'need' bytes: oldest snapshots are deleted, crash folders never); a crash folder only needs a name. */
-u32 ss_bug_new(u8 *buf, u32 blen, u32 crash, u32 need)
+/* a new bug folder D:\bugs\NNNN: the number, or 0xFFFFFFFF with ss_err. It first makes room (limit, free space for 'need' bytes:
+ * the oldest snapshots are deleted). */
+u32 ss_bug_new(u8 *buf, u32 blen, u32 need)
 {
     struct ss_store *s = &ss_st[1]; u32 r, n, i, t; void *h; s32 st;
     ss_err = 0; ss_ndel = 0;
     if (!ss_scan(1, buf, blen)) { ss_fail(1, 3); return 0xFFFFFFFFu; }
-    if (!crash) { r = ss_room(1, need); if (r) { ss_fail(1, r); return 0xFFFFFFFFu; } }
+    r = ss_room(1, need); if (r) { ss_fail(1, r); return 0xFFFFFFFFu; }
     for (t = 0; t < 16u; t++) {
         n = ss_pick(1);
         if (n >= 10000u) { ss_fail(1, 2); return 0xFFFFFFFFu; }
-        i = ss_cat(ss_cat(0, s->dir), crash ? "\\crash_" : "\\"); i = ss_dec4(i, n);
+        i = ss_cat(ss_cat(0, s->dir), "\\"); i = ss_dec4(i, n);
         st = ss_open(i, &h, 0x00100001u, 2 /* FILE_CREATE */, 0x21, 0x10);
         if (st >= 0) {
             ss_close(h); ss_cur = n;
-            if (crash) ss_set(s->b, n, 1); else { ss_set(s->a, n, 1); s->nitems++; }
+            ss_set(s->a, n, 1); s->nitems++;
             s->nent++; s->next = n + 1u >= 10000u ? 0u : n + 1u; ss_account(1);
             return n;
         }
-        if (st == (s32)0xC0000035) { ss_set(s->b, n, 1); s->nent++; continue; }      /* occupied by something else: used (never deleted) */
+        if (st == (s32)0xC0000035) { ss_set(s->b, n, 1); s->nent++; continue; }      /* occupied by something else: used (never deleted: bit in b, not a) */
         if (st == (s32)0xC000003A || st == (s32)0xC0000034) s->scanned = 0;
         ss_fail(1, 3); return 0xFFFFFFFFu;
     }

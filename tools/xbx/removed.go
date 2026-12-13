@@ -2,12 +2,15 @@ package main
 
 import "flag"
 
-// Commands whose whole implementation read or drove console code that #733 removed (the crash
-// reports and dumps, the crash bundles, the crash hold). They stay in the command list so a caller
-// gets the same refusal as for deploy and good (see removedCmds in registry.go), not "unknown command".
+// Commands whose whole implementation read or drove console code that #733 removed (deploy and good with
+// the boot guard, the crash reports and dumps, the crash bundles, the crash hold). Their code is gone (#803);
+// they stay in the command list so a caller gets the refusal (see removedCmds in registry.go), not "unknown command".
 func init() {
 	for _, s := range []struct{ name, what string }{
-		{"crash ls", "list crash reports and the boot guard counters"},
+		{"deploy", "trial-boot a build, hold it healthy, promote it to dev.xbe"},
+		{"good show", "show the boot files and which builds they are"},
+		{"good set", "make a build the good.xbe fallback"},
+		{"crash ls","list crash reports and the boot guard counters"},
 		{"crash pull", "download the crash logs from the console, optionally decode"},
 		{"crash decode", "decode crash reports and name the crash site"},
 		{"crash mem", "read the game's memory out of a full crash dump"},

@@ -27,7 +27,7 @@ func TestClassifyRoot(t *testing.T) {
 		{"maps", true, clsStock, ""},
 		{"Maps", true, clsStock, ""},
 		{"dev.xbe", false, clsBoot, ""},
-		{"H720BOOT.FLG", false, clsBoot, ""},
+		{"H720BOOT.FLG", false, clsStray, ""}, // no build writes it any more (#803): a stray for the owner to delete
 		{"defaultv1.xbe", false, clsBoot, ""},
 		{"defaultNewCavev2.xbe", false, clsBoot, ""},
 		{"replay.dwb", false, clsBoot, ""},
@@ -53,7 +53,7 @@ func TestClassifyRoot(t *testing.T) {
 }
 
 func TestCheckPutName(t *testing.T) {
-	ok := []string{"dev.xbe", "GOOD.xbe", "halo_hd.ini", "h720boot.flg", "replay.dwb", "h720dev/xbx/a.bin", "h720dev/xbx/sub/a.bin", "D:\\h720dev\\scenes\\a30_x.bin", "h720dev/rec/rec0001.inp"}
+	ok := []string{"dev.xbe", "GOOD.xbe", "halo_hd.ini", "replay.dwb", "h720dev/xbx/a.bin", "h720dev/xbx/sub/a.bin", "D:\\h720dev\\scenes\\a30_x.bin", "h720dev/rec/rec0001.inp"}
 	bad := []string{"big.bin", "scene_a.bin", "xlt/up.bin", "maps/x.map", "h720dev", "h720dev/xbx", "h720dev/telem/telem0001.bin", "h720dev/burst/0001/h00.raw", "h720dev/nosuch/a", "other/h720dev/xbx/a"}
 	for _, n := range ok {
 		if err := checkPutName(n); err != nil {
@@ -227,6 +227,8 @@ func TestSweepMovesRotatesAndFlagsStrays(t *testing.T) {
 	delete(e.f.files, "big.bin")
 	delete(e.f.files, "psub1.inp")
 	delete(e.f.files, "xlt/up.bin")
+	delete(e.f.files, "h720boot.flg")
+	delete(e.f.files, "debug.log")
 	if code, out, errs := e.run("gc", "--console"); code != 0 || !strings.Contains(out, "game root: clean") {
 		t.Fatalf("clean root: %d\n%s\n%s", code, out, errs)
 	}

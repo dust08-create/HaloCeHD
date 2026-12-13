@@ -290,7 +290,7 @@ render_skip_counter: dd 0
 ; ============================================================================
 
 ; the C module (src/occ.c), linked at OCC_VA = cave + OCC_OFF
-%ifdef HANGG
+%ifdef DEVFLAV
 align 4
 %macro DEV_SLOT 1-*
 %rep %0

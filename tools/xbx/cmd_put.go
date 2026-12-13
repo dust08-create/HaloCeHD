@@ -29,7 +29,7 @@ starting with a dot. The console keeps 64 MiB free and takes at most 700 entries
 refuses to overwrite the game's own files. It also lists a stream of 2 GiB or more as too big.
 
 Where (#700, D-proc-216): the game root stays clean, so xbx refuses (exit 2, "outside-owning-folder") any put that is not
-a boot-chain name in the root (dev.xbe, good.xbe, test.xbe, rescue.xbe, halo_hd.ini, h720boot.flg; replay.dwb) or a file in
+a boot-chain name in the root (dev.xbe, good.xbe, test.xbe, rescue.xbe, halo_hd.ini; replay.dwb) or a file in
 h720dev/xbx/ (agent scratch: at most 64 entries and 256 MiB, the oldest go first, wiped when you release the seat),
 h720dev/scenes/ or h720dev/rec/.
 
@@ -43,7 +43,7 @@ sent again and the RTT.
 
 Arguments:
   --resume    skip identical files; continue an interrupted put
-  --boot-file allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe (refused otherwise: use deploy)
+  --boot-file allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe (refused otherwise)
   --dry-run   show what would be sent and send nothing (still needs the seat, not the console)
   --fault F   self-test of the hardware proofs: crc (send a wrong crc for the first file: the console must
               refuse and keep the old file) or abort=N (stop after N blocks as if this process died; the
@@ -110,7 +110,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 				}
 				for _, f := range files {
 					if bootFile(f.Remote) && !*bootOK {
-						return c.Refuse("boot-file", fmt.Sprintf("%s is a boot file: a raw put could replace what the console boots. Use xbx deploy (a trial launch, then promote) or xbx good set; --boot-file allows it anyway", f.Remote), nil)
+						return c.Refuse("boot-file", fmt.Sprintf("%s is a boot file: a raw put could replace what the console boots. --boot-file allows it", f.Remote), nil)
 					}
 				}
 				if len(files) == 0 {
