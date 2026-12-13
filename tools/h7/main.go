@@ -11,7 +11,15 @@ import (
 	"strings"
 )
 
-func main() { os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "gate" {
+		release := acquireGateLock(os.Stderr)
+		code := realMain(os.Args[1:], os.Stdout, os.Stderr)
+		release()
+		os.Exit(code)
+	}
+	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+}
 
 // clk is the process clock; tests replace it.
 var clk Clock = realClock{}

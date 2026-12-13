@@ -154,7 +154,7 @@ func (r *Report) Text(verbose bool) string {
 		}
 		switch c.Verdict {
 		case VBudget:
-			fmt.Fprintf(&b, "BUDGET %s overran %.0fs  fix: make the check cheaper, or raise Budget in its check_*.go\n", c.ID, c.BudgetS)
+			fmt.Fprintf(&b, "BUDGET %s overran its %.0fs budget (ran %.1fs before it was killed)  fix: rerun first (a loaded machine, e.g. another gate or go test, can overrun a tree that passes alone); if it repeats, make the check cheaper or raise Budget in its check_*.go\n", c.ID, c.BudgetS, c.WallS)
 		case VTool:
 			fmt.Fprintf(&b, "TOOL %s %s  fix: install or repair the tool named\n", c.ID, c.ToolError)
 		}
