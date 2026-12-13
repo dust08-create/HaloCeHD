@@ -1,6 +1,7 @@
 // Start-up marks and the start-up watchdog (spec/oxos_internal/03 §8): CMOS records that name where a start-up that froze stopped, for the next boot to report.
 // Off once the title starts, or once a last-words record owns the CMOS bytes (last_words.cpp).
 #include <diagnostics/diagnostics.h>
+#include <diagnostics/hang_pack.h>
 #include <arch/arch.h>
 #include <hardware/chipset/chipset.h>
 #include <runtime/runtime.h>
@@ -59,13 +60,6 @@ ULONG LastBootStep() {
 
 #if H720_PROBE1
 static ULONG SampleEip[2]; // the title-time samples before the newest (the newest is in the call), for the CMOS record
-// 27 low bits and bit 31 in 28 bits (kernel and title addresses are below 0x08000000 or 0x80000000 + that; the module range 0xB0000000 reads as 0x80000000).
-static ULONG Pack28(ULONG E) {
-    return (E & 0x07FFFFFF) | (E >> 31) << 27;
-}
-static ULONG Unpack28(ULONG V) {
-    return (V & 0x07FFFFFF) | (V >> 27 & 1) << 31;
-}
 #endif
 
 // Start-up watchdog (clock interrupt, all builds): no mark for 3 s while the marks are on means start-up is stuck. Each tick from then on leaves the
@@ -81,12 +75,21 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
             else {
 #if H720_PROBE1
                 // Where the processor was, the last three times (CMOS 0x73-0x7E, free while 'T' stands; 0x7F is the clock's century): newest EIP 0x78-0x7B,
-                // its IRQL (bits 0-6) and idle-thread flag (bit 7) 0x7C, the two before it as 28 bits each (Pack28) in 0x73-0x77 and 0x7D-0x7E. Before 0x72.
-                ULONGLONG old = (ULONGLONG)Pack28(SampleEip[0]) | (ULONGLONG)Pack28(SampleEip[1]) << 28;
+                // its IRQL (bits 0-6) and idle-thread flag (bit 7) 0x7C, the two before it as 28 bits each (hang_pack.h) in 0x73-0x77 and 0x7D-0x7E. Before 0x72.
+                // Each byte is read back, written once more when it did not stay, and HungPad counts the bytes that still did not (a bit of a sample read back
+                // wrong once, 12-12: the count says whether the CMOS keeps what it is given).
+                UCHAR packed[7];
+                HangPackSamples(SampleEip[0], SampleEip[1], packed);
                 SampleEip[1] = SampleEip[0];
                 SampleEip[0] = Eip;
-                for (int i = 0; i < 7; i++)
-                    hardware::chipset::WriteCmos((UCHAR)(i < 5 ? 0x73 + i : 0x78 + i), (UCHAR)(old >> (8 * i)));
+                for (int i = 0; i < 7; i++) {
+                    hardware::chipset::WriteCmos(HANG_SAMPLE_CMOS[i], packed[i]);
+                    if (hardware::chipset::ReadCmos(HANG_SAMPLE_CMOS[i]) != packed[i]) {
+                        hardware::chipset::WriteCmos(HANG_SAMPLE_CMOS[i], packed[i]);
+                        if (hardware::chipset::ReadCmos(HANG_SAMPLE_CMOS[i]) != packed[i] && H720Hang.HungPad < 255)
+                            H720Hang.HungPad++;
+                    }
+                }
                 for (int i = 0; i < 4; i++)
                     hardware::chipset::WriteCmos((UCHAR)(0x78 + i), (UCHAR)(Eip >> (8 * i)));
                 hardware::chipset::WriteCmos(0x7C, (UCHAR)((Irql & 0x7F) | (Idle ? 0x80 : 0)));
@@ -226,12 +229,11 @@ void TakePreviousBootMarks() {
         b.HungRun = hardware::chipset::ReadCmos(0x72);
 #if H720_PROBE1
         if (b.HungRun) { // the first tick (4 s) writes the samples before it writes 0x72
-            ULONGLONG old = 0;
+            UCHAR packed[7];
             for (int i = 0; i < 7; i++)
-                old |= (ULONGLONG)hardware::chipset::ReadCmos((UCHAR)(i < 5 ? 0x73 + i : 0x78 + i)) << (8 * i);
+                packed[i] = hardware::chipset::ReadCmos(HANG_SAMPLE_CMOS[i]);
             b.HungEip[0] = Cmos32(0x78);
-            b.HungEip[1] = Unpack28((ULONG)old & 0x0FFFFFFF);
-            b.HungEip[2] = Unpack28((ULONG)(old >> 28));
+            HangUnpackSamples(packed, &b.HungEip[1], &b.HungEip[2]);
             UCHAR at = hardware::chipset::ReadCmos(0x7C);
             b.HungIrql = at & 0x7F;
             b.HungIdle = at >> 7;
