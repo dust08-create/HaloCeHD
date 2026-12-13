@@ -1,0 +1,26 @@
+# oxos-import allowlist (#820, #807): files under oxos/ that hold public table data, file hashes or test vectors.
+# Format: PATH or PREFIX/ then the rules it may break (hex bytes base64 blob). Each file is already published
+# unchanged in kooscode/oxos (the #807 audit, section 1). A new line needs the owner's OK on the ticket.
+oxos/apps/oxos_boot_manager/debug_font.inc bytes             # font table
+oxos/kernel/boot/padcal_table.inc bytes                      # pad calibration table
+oxos/kernel/extensions/oxos_usb/virtual_ohci.cpp bytes       # USB descriptors
+oxos/kernel/src/hardware/video/video_modes.inc bytes         # video mode register tables
+oxos/kernel/Makefile hex                                     # commit and file hashes of the pinned build inputs
+oxos/tools/xodk_version.mk hex                               # SHA-256 of the XODK download
+oxos/third_party/intel_ucode/README.md hex                   # upstream commit id
+oxos/third_party/intel_ucode/SHA256SUMS hex                  # file hashes
+oxos/spec/oxos_internal/07_exfat_driver.md bytes             # a partition type GUID
+oxos/spec/oxos_internal/45_fatx_disk_layouts.md hex          # hashes of downloaded tool files
+oxos/spec/oxos_internal/50_modern_controllers.md bytes       # controller init frames
+oxos/spec/stock/21_mcpx_bringup.md bytes                     # clock and PLL register tables
+oxos/spec/stock/22_nv2a_display.md bytes                     # display register tables
+oxos/spec/stock/25_ac97_codec.md hex                         # SHA-256 of stock kernel files (a hash, not the file)
+oxos/spec/stock/26_symbolic_link_targets.md hex              # same
+oxos/spec/stock/27_wc_alias_and_routine_calls.md hex         # same
+oxos/spec/stock/28_saved_display_move.md hex                 # same
+oxos/spec/stock/29_quick_reboot_ide.md hex                   # same
+oxos/spec/stock/30_query_directory_object.md hex             # same
+oxos/spec/stock/31_debug_kit_network_sharing.md hex          # same
+oxos/spec/stock/32_ohci_usb_access.md hex                    # same
+oxos/tests/exfat.py hex                                      # a test image fragment
+oxos/tests/kernel_self_tests/crypto.cpp hex bytes            # published cipher and hash test vectors
