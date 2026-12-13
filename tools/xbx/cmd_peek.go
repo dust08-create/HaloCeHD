@@ -28,6 +28,13 @@ unreadable (and the exit code is 1); the others still return.
 
 Arguments:
   --max-len N   refuse a LEN above N (default: data/timings.tsv peek_max_len)
+  --full        print every byte of a long range. Without it a range over 32 bytes prints its first 32 and says so (the --json output always has all of them).
+
+Our kernel's stats block (#825): a --det-ctr dev build publishes the address of H720Stats (the kernel's data export 446, the counter block) as the variable ks_stats
+(0 on a kernel without it). Read the address, then the block:
+  xbx --ticket N peek ks_stats            -> the block's address
+  xbx --ticket N peek 0xADDR:0x80 --full  -> its first 0x80 bytes (the field layout is in the kernel's H720Stats; names of its code are in: xbx sym --kernel)
+Which kernel runs: xbx peek ks_id ks_idw (ks_idw feeds xbx sym --kernel --idw).
 
 Example:
   xbx --ticket 628 peek cm_on cm_n_on 0x2e3594:2
@@ -37,6 +44,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			maxLen := fs.Int("max-len", 0, "longest range (0 = data/timings.tsv peek_max_len)")
 			bind := fs.String("bind", "", "PC adapter address")
+			full := fs.Bool("full", false, "print every byte of a long range (the text shows the first 32 bytes; --json always has all)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
 					return c.Refuse("no-target", "give at least one address or symbol (see: xbx peek --help)", nil)
@@ -126,7 +134,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 						if v, ok := leValue(r.Data); ok {
 							m["value"] = v
 						}
-						fmt.Fprintf(&b, "%s (%#08x): %s\n", pos[i], r.Addr, describeBytes(r.Data))
+						fmt.Fprintf(&b, "%s (%#08x): %s\n", pos[i], r.Addr, describeBytesN(r.Data, *full))
 					}
 					out = append(out, m)
 				}

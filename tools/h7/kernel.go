@@ -173,16 +173,20 @@ func init() {
 	register(&Cmd{
 		Name:  "kernel",
 		Short: "the pinned kernel (src/recipe/kernel.tsv): check a local file against the pin and store it, or say where it is",
-		Usage: "h7 kernel [FILE] [--root DIR]",
+		Usage: "h7 kernel [FILE] [--map MAP] [--root DIR]",
 		Help: `
 #806 S1 (D-arch-296): every build carries the kernel image as data in the section H7KRNL. src/recipe/kernel.tsv pins its size and SHA-256;
 the bytes are never committed (public repository). With a FILE: the file must match the pin (size and sha256) and is copied to the local
 store %LOCALAPPDATA%\h7\kernel\<sha256>.bin, where h7 build finds it. Without: prints the pin and where the bytes are (H7_KERNEL=FILE
 overrides the store). A build with the pin and no kernel fails with this fix.
-Exit: 0 the kernel is available (stored), 1 the file does not match the pin, 2 bad arguments or no pin, 4 the kernel is not available (no FILE given).
-Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin`,
+With --map MAP (#825): the kernel's lld-link linker map is stored as <sha256>.map beside <sha256>.bin, so that "xbx sym --kernel" can name addresses in the running
+kernel. The map must belong to the image: its "Timestamp is" must equal the image's PE TimeDateStamp (a mismatch is refused). A reproducible link prints
+00000000 there; then the load address and the range of every symbol are checked against the image instead (weaker, and the output says so).
+Exit: 0 the kernel is available (stored), 1 the file does not match the pin or the map is not this kernel's, 2 bad arguments or no pin, 4 the kernel is not available (no FILE given).
+Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/probe17c/oxoskrnl.map`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			root := fs.String("root", "", "the checkout (default: the current directory)")
+			mapFile := fs.String("map", "", "the kernel's linker map (lld-link): stored as <sha256>.map beside the image, tied to it by the PE TimeDateStamp")
 			return func(c *Ctx, pos []string) int {
 				rt := absSlash(*root)
 				if *root == "" {
@@ -202,13 +206,21 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin`,
 					return ExitRefused
 				}
 				if len(pos) == 0 {
-					_, from, err := p.findBytes()
+					b, from, err := p.findBytes()
 					fmt.Fprintf(c.Out, "pin: %d B, sha256 %s\n", p.Size, p.SHA)
 					if err != nil {
 						fmt.Fprintf(c.Out, "kernel: not available: %v\n", err)
 						return ExitTool
 					}
 					fmt.Fprintf(c.Out, "kernel: available at %s\n", from)
+					if *mapFile != "" {
+						return storeKernelMap(c, p, b, *mapFile)
+					}
+					if mp := kernelMapPath(p.SHA); mp != "" && fileExists(mp) {
+						fmt.Fprintf(c.Out, "map: %s\n", mp)
+					} else {
+						fmt.Fprintln(c.Out, "map: none (h7 kernel FILE --map MAP stores one: xbx sym --kernel names the kernel's addresses with it)")
+					}
 					return ExitPass
 				}
 				b, err := os.ReadFile(pos[0])
@@ -219,6 +231,12 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin`,
 				if !p.matches(b) {
 					fmt.Fprintf(c.Out, "FAIL: %s is %d B, sha256 %s; the pin is %d B, sha256 %s\n", pos[0], len(b), sha256hex(b), p.Size, p.SHA)
 					return ExitFail
+				}
+				if *mapFile != "" {
+					// refuse a map of another build before anything is stored
+					if _, err := readKernelMap(b, *mapFile); err != nil && err != errWeakTie {
+						return reportMapError(c, err)
+					}
 				}
 				d := kernelStoreDir()
 				if d == "" {
@@ -232,13 +250,16 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin`,
 				f := filepath.Join(d, p.SHA+".bin")
 				if old, err := os.ReadFile(f); err == nil && bytes.Equal(old, b) {
 					fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is already in %s\n", p.Size, short(p.SHA), f)
-					return ExitPass
+				} else {
+					if err := os.WriteFile(f, b, 0o644); err != nil {
+						fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
+						return ExitRefused
+					}
+					fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is stored in %s\n", p.Size, short(p.SHA), f)
 				}
-				if err := os.WriteFile(f, b, 0o644); err != nil {
-					fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
-					return ExitRefused
+				if *mapFile != "" {
+					return storeKernelMap(c, p, b, *mapFile)
 				}
-				fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is stored in %s\n", p.Size, short(p.SHA), f)
 				return ExitPass
 			}
 		},

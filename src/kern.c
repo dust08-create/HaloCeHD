@@ -22,6 +22,12 @@
 
 u32 g_oxos;                             /* 1 = the running kernel is OXOS (set by kern_boot) */
 
+#ifdef DETCTR
+/* #825 (S4b): the address of our kernel's stats block H720Stats (data export 446 oxos_disk_stats), or 0 on a kernel without it (stock, Cerbios, an older OXOS).
+ * --det-ctr dev builds only (0 bytes elsewhere). PC: `xbx peek ks_stats` is the address; `xbx peek 0xADDR:LEN --full` reads the block, so no map by hand. */
+u32 ks_stats;
+#endif
+
 typedef u32 __attribute__((packed, aligned(1))) kern_u32u;   /* a dword at any byte (the constant sits at an odd offset in the machine code) */
 
 /* kernel_init (replaces the asm patch_mem_limit_signature, same place in the order): detect the kernel, then on stock / Cerbios widen the 64 MB limit.
@@ -50,6 +56,9 @@ void kern_boot(void)
     pf_cal_boot();                                      /* #789: the CPU's cycle counter rate, 2 ms against the PM timer (profiling module); no code that ran before it converts cycles to time (they run per frame or later) */
     g_oxos = kx_has(KERN_ORD_OXOS);
     if (!g_oxos) kern_widen();
+#ifdef DETCTR
+    ks_stats = kx_has(446u) ? (u32)kx_export(446u) : 0u;        /* (kx_has bounds-checks the table: a stock or Cerbios table ends before 446) */
+#endif
     ud_boot();                                          /* #786: after the ini is loaded and the kernel is known; before Halo's init and its level cache work */
 }
 

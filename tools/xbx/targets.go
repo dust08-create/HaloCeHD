@@ -244,10 +244,13 @@ func leValue(b []byte) (uint32, bool) {
 }
 
 // describeBytes: hex, plus the decimal value of a 1, 2 or 4 byte read (and its f32 reading).
-func describeBytes(b []byte) string {
+func describeBytes(b []byte) string { return describeBytesN(b, false) }
+
+// describeBytesN is describeBytes; all prints every byte (xbx peek --full), else a range over 32 bytes shows its first 32 and says how to get the rest.
+func describeBytesN(b []byte, all bool) string {
 	s := hex.EncodeToString(b)
-	if len(b) > 32 {
-		s = hex.EncodeToString(b[:32]) + fmt.Sprintf("... (%d bytes)", len(b))
+	if len(b) > 32 && !all {
+		s = hex.EncodeToString(b[:32]) + fmt.Sprintf("... (%d bytes, first 32 shown: --full prints all, --json has all)", len(b))
 	}
 	if v, ok := leValue(b); ok {
 		s += fmt.Sprintf("  = %d", v)
