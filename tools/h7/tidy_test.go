@@ -368,3 +368,29 @@ func TestTidyTableParsesAndNeverList(t *testing.T) {
 		t.Error("run.log is not protected")
 	}
 }
+
+func TestTidyUntrackedInTheCheckout(t *testing.T) {
+	p := newProj(t)
+	tfile(t, filepath.Join(p.repo, ".gitignore"), "ignored/\n")
+	tgit(t, p.repo, "add", "-A")
+	tgit(t, p.repo, "commit", "-qm", "ignore")
+	tfile(t, filepath.Join(p.repo, "=1800"), "stray")
+	tfile(t, filepath.Join(p.repo, "evidence", "a.bin"), "e")
+	tfile(t, filepath.Join(p.repo, "ignored", "b.bin"), "i")
+	tfile(t, filepath.Join(p.repo, "fresh.txt"), "f")
+	for _, f := range []string{"=1800", "evidence", "ignored", "a.txt"} {
+		tage(t, filepath.Join(p.repo, f), 5)
+	}
+	table := "kind\tfolder\tmode\tpattern\tskip\tmax_mb\tmax_age_days\tkeep_newest\tnote\nrepostray\trepo:\tuntracked\t*\t-\t-\t1\t0\tn\n"
+	p.tidy(false, table).run(context.Background())
+	for _, gone := range []string{"=1800", "evidence"} {
+		if _, err := os.Lstat(filepath.Join(p.repo, gone)); err == nil {
+			t.Errorf("%s should be trashed", gone)
+		}
+	}
+	for _, stay := range []string{"ignored/b.bin", "a.txt", "fresh.txt", ".gitignore"} {
+		if _, err := os.Lstat(filepath.Join(p.repo, stay)); err != nil {
+			t.Errorf("%s must stay", stay)
+		}
+	}
+}

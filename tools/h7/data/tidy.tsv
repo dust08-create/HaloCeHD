@@ -2,6 +2,7 @@
 # folder: project root (root:) | wt: | agent: | gate: (the gate cache, default ~/.cache/halo720-gate/wt) | trash: (archive/trash)
 # mode:  any        each entry (file or folder) that matches pattern is a unit; skip = names left alone (several globs joined with |)
 #        files|dirs only files / only folders; a folder that holds .git (a checkout) or a keep/ folder is never a unit
+#        untracked  like any, but only top-level entries git lists as untracked (not ignored, not tracked)
 #        worktrees  wt/ folders that are git work folders: removed when the ticket is closed, the branch is merged into origin/main and nothing is uncommitted or untracked; the branch stays
 #        gatewt     gate work folders: removed through git when older than max_age_days and not in use
 #        rotate     one file; over max_mb it becomes NAME.1, .1 -> .2 ...; keep_newest old copies stay, older ones go to the trash
@@ -18,3 +19,5 @@ agentdirs	agent:	dirs	*	keep|syms|telem|crash|ram|ftp|inbox|jobs|jobs_held|done|
 agentscratch	agent:scratch	any	*	-	300	14	3	agent/scratch, where agents put throwaway files
 hwlog	agent:	rotate	hw_log.jsonl	-	50	-	2	hardware log
 trash	trash:	expire	*	-	-	14	0	trash older than 14 days (D-proc-240)
+repostray	repo:	untracked	*	-	-	1	0	untracked clutter at the top of the HaloCeHD checkout (old evidence folders, a gate/ cargo target, a file a shell redirect made); git-ignored and tracked paths are never touched
+repotelem	repo:telemetry	dirs	*	-	500	14	3	HaloCeHD/telemetry pulls of the old tools (git-ignored); xbx gc covers agent/telem, not this

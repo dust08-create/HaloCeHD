@@ -134,6 +134,8 @@ func (t *tidy) folder(f string) string {
 	switch {
 	case f == "root:":
 		return t.Project
+	case strings.HasPrefix(f, "repo:"):
+		return filepath.Join(t.Repo, strings.TrimPrefix(f, "repo:"))
 	case f == "wt:":
 		return filepath.Join(t.Project, "wt")
 	case f == "gate:":
@@ -199,7 +201,28 @@ func isCheckout(p string) bool {
 }
 
 // sweep handles the any/files/dirs modes: age, then size, never the newest keep_newest.
-func (t *tidy) sweep(ctx context.Context, r tidyRule) {
+// untrackedTop names the top-level entries of the main checkout that git lists as untracked and not ignored
+// (bugs_pta1/, gate/, a file named =1800): files nobody added. Tracked and git-ignored paths are never in it.
+func (t *tidy) untrackedTop(ctx context.Context) map[string]bool {
+	m := map[string]bool{}
+	o, err := gitIn(ctx, t.Repo, "-c", "core.quotepath=off", "status", "--porcelain", "--untracked-files=normal")
+	if err != nil {
+		return m
+	}
+	for _, l := range strings.Split(string(o), "\n") {
+		l = strings.TrimRight(l, "\r")
+		if !strings.HasPrefix(l, "?? ") {
+			continue
+		}
+		n := strings.Trim(strings.TrimPrefix(l, "?? "), `"`)
+		if !strings.Contains(strings.TrimSuffix(n, "/"), "/") {
+			m[strings.TrimSuffix(n, "/")] = true
+		}
+	}
+	return m
+}
+
+func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 	dir := t.folder(r.Folder)
 	ents, err := os.ReadDir(dir)
 	if err != nil {
@@ -216,6 +239,9 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule) {
 			return
 		}
 		name, p := e.Name(), filepath.Join(dir, e.Name())
+		if only != nil && !only[name] {
+			continue
+		}
 		if !matchAny(r.Pattern, name) || matchAny(r.Skip, name) || tidyProtected(name) || strings.HasPrefix(name, ".h7tidy") {
 			continue
 		}
@@ -576,7 +602,9 @@ func (t *tidy) run(ctx context.Context) {
 		}
 		switch r.Mode {
 		case "any", "files", "dirs":
-			t.sweep(ctx, r)
+			t.sweep(ctx, r, nil)
+		case "untracked":
+			t.sweep(ctx, r, t.untrackedTop(ctx))
 		case "worktrees":
 			t.worktrees(ctx, r)
 		case "gatewt":
