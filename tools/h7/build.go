@@ -39,7 +39,7 @@ type buildArgs struct {
 	dirty, force    bool
 	noCache         bool
 	timeout         int // seconds, 0 = none
-	noKernel        bool // dev only: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
+	noKernel        bool // any flavour: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
 }
 
 // spec is one resolved build: a flavour at an optimization level with its variants, tag, cave and tools.
