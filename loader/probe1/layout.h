@@ -65,9 +65,12 @@
 #define PAGE2_LEN   0x1000
 #define PD_PHYS     0x0000F000  /* the page directory the trampoline writes (4 KB) */
 #define PD_LEN      0x1000
-#define REC_SIZE    0x2A0       /* version 4 (#805): version 3 (the 60 bytes of version 1, Length, PathLength, Path[256], Terminator, the partition table, its end mark) plus the host's system time */
+#define REC_SIZE    0x2C4       /* version 5 (#817): version 4 (#805: version 3, the 60 bytes of version 1, Length, PathLength, Path[256], Terminator, the partition table, its end mark, plus the host's system time) plus the kernel's SHA-256 and 'OXKI' */
 #define REC_V1_SIZE 0x3C
-#define REC_VERSION 4
+#define REC_VERSION 5
+#define REC_SHA_AT  0x2A0       /* the SHA-256 of the kernel file the loader copied (32 bytes: expect.h's, checked against the staged bytes) */
+#define REC_SHA_END_AT 0x2C0    /* 'OXKI', the last four bytes */
+#define REC_SHA_END_MAGIC 0x494B584F
 #define REC_TIME_AT 0x294       /* the host kernel's KeSystemTime (100 ns since 1601): low word, then high word */
 #define REC_TIME_END_AT 0x29C   /* 'OXKD', the last four bytes */
 #define REC_TIME_END_MAGIC 0x444B584F

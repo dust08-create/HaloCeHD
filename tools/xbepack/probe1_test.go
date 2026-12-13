@@ -479,7 +479,7 @@ func TestProbe1LayoutH(t *testing.T) {
 			t.Errorf("%s is inside the staging window", f.name)
 		}
 	}
-	if need("REC_SIZE") != 0x2A0 || need("REC_VERSION") != 4 || need("REC_TIME_AT") != 0x294 || need("REC_TIME_END_AT") != 0x29C || need("REC_TIME_END_MAGIC") != 0x444B584F || need("REC_PARTS_AT") != 0x148 || need("REC_PART_TABLE") != 0x150 || need("REC_END_AT") != 0x290 ||
+	if need("REC_SIZE") != 0x2C4 || need("REC_VERSION") != 5 || need("REC_SHA_AT") != 0x2A0 || need("REC_SHA_END_AT") != 0x2C0 || need("REC_SHA_END_MAGIC") != 0x494B584F || need("REC_TIME_AT") != 0x294 || need("REC_TIME_END_AT") != 0x29C || need("REC_TIME_END_MAGIC") != 0x444B584F || need("REC_PARTS_AT") != 0x148 || need("REC_PART_TABLE") != 0x150 || need("REC_END_AT") != 0x290 ||
 		need("REC_PARTS_MAGIC") != 0x504B584F || need("REC_END_MAGIC") != 0x454B584F || need("REC_PARTS_COUNT") != 8 || need("REC_PART_BYTES") != 40 || need("REC_TERM") != 0x544B584F || need("K_PHYS") != 0x10000 || need("K_BASE") != 0x80010000 || need("ARG_OXOS") != 0x534F584F || need("PD_PHYS") != 0xF000 {
 		t.Error("a number of CONTRACT.md changed: re-read the contract")
 	}
@@ -633,6 +633,8 @@ const (
 	hTimeHi  = 0x01DC0123
 )
 
+var hSha = [32]byte{0xA0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 0xBF}
+
 // setupHandoff builds the stage with the real stage_build around a synthetic file, with junk in every place the trampoline writes.
 func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	c := p.machine(t)
@@ -650,12 +652,13 @@ func (p p1) setupHandoff(t *testing.T, bssLen uint32) *handoff {
 	// the stage args struct at 0x00F00000: P, ph, entry, image_len, bss_len, fb_phys, fb_dwords, fill_jump, fill_bad, fill_pg, game, game_len
 	const sa = 0x00F00000
 	copy(c.mem[sa+0x40:], hGame)
+	copy(c.mem[sa+0x380:], hSha[:]) // the kernel file's SHA-256, a made-up value: the test checks that it arrives in the record
 	for n, e := range hostTable() { // the host's partitions, as parts.c leaves them (struct host_part, 40 bytes each)
 		for i, v := range e {
 			c.w32(sa+0x200+uint32(40*n+4*i), v)
 		}
 	}
-	for i, v := range []uint32{hPh, hPh, hEntry, synthImage, bssLen, hFb, hFbDW, fillJump, fillBad, fillPG, sa + 0x40, uint32(len(hGame)), sa + 0x200, hTimeLo, hTimeHi} {
+	for i, v := range []uint32{hPh, hPh, hEntry, synthImage, bssLen, hFb, hFbDW, fillJump, fillBad, fillPG, sa + 0x40, uint32(len(hGame)), sa + 0x200, hTimeLo, hTimeHi, sa + 0x380} {
 		c.w32(sa+uint32(4*i), v)
 	}
 	rc, err := c.call(p.fn(t, "stage_build"), sa)
@@ -739,13 +742,13 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 	if c.r32(sp+4) != 0x534F584F || keys != hPh+0x2400 || rec != hPh+0x2000 {
 		t.Errorf("arguments %#x %#x %#x", c.r32(sp+4), keys, rec)
 	}
-	if keys&3 != 0 || keys < 0x100000 || keys > 0x0FFFFFFF || rec&3 != 0 || rec < 0x100000 || rec > 0x04000000-0x2A0 {
+	if keys&3 != 0 || keys < 0x100000 || keys > 0x0FFFFFFF || rec&3 != 0 || rec < 0x100000 || rec > 0x04000000-0x2C4 {
 		t.Errorf("key block %#x or record %#x outside what the kernel accepts", keys, rec)
 	}
 	if !bytes.Equal(c.mem[keys:keys+uint32(len(testKeys))], testKeys) {
 		t.Error("the key block pointer does not point at the file's tail")
 	}
-	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 4 || c.r32(rec+12) != 0 || c.r32(rec+16) != 0 {
+	if c.r32(rec) != 0x464B584F || c.r32(rec+4) != rec || c.r32(rec+8) != 5 || c.r32(rec+12) != 0 || c.r32(rec+16) != 0 {
 		t.Errorf("record header % x", c.mem[rec:rec+20])
 	}
 	if got := string(bytes.TrimRight(c.mem[rec+0x14:rec+0x2C], "\x00")); got != "H720 probe1 loader" || len(got) > 23 {
@@ -759,7 +762,7 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 	}
 	// version 3: Length, PathLength, Path (NUL-terminated, the rest zero), Terminator 'OXKT', the partition table, 'OXKE'; the kernel's checks
 	// (kernel/src/titles/hand_over_record.h)
-	if c.r32(rec+0x3C) != 0x2A0 || c.r32(rec+0x40) != uint32(len(hGame)) || c.r32(rec+0x144) != 0x544B584F {
+	if c.r32(rec+0x3C) != 0x2C4 || c.r32(rec+0x40) != uint32(len(hGame)) || c.r32(rec+0x144) != 0x544B584F {
 		t.Errorf("record length %#x, path length %d, terminator %#x", c.r32(rec+0x3C), c.r32(rec+0x40), c.r32(rec+0x144))
 	}
 	if got := string(c.mem[rec+0x44 : rec+0x44+uint32(len(hGame))]); got != hGame {
@@ -778,6 +781,10 @@ func TestProbe1TrampolineHandsOver(t *testing.T) {
 	// version 4 (#805): the host's system time after the table's end mark, then 'OXKD' (kernel: HandOverSystemTime)
 	if c.r32(rec+0x294) != hTimeLo || c.r32(rec+0x298) != hTimeHi || c.r32(rec+0x29C) != 0x444B584F {
 		t.Errorf("record time %#x:%#x end %#x, want %#x:%#x end 0x444b584f", c.r32(rec+0x298), c.r32(rec+0x294), c.r32(rec+0x29C), hTimeHi, hTimeLo)
+	}
+	// version 5 (#817): the kernel file's SHA-256 handed in, then 'OXKI' (kernel: HandOverKernelSha)
+	if !bytes.Equal(c.mem[rec+0x2A0:rec+0x2C0], hSha[:]) || c.r32(rec+0x2C0) != 0x494B584F {
+		t.Errorf("record SHA % x end %#x, want % x end 0x494b584f", c.mem[rec+0x2A0:rec+0x2C0], c.r32(rec+0x2C0), hSha[:])
 	}
 	for n, e := range hostTable() {
 		for i, v := range e {
