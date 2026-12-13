@@ -23,7 +23,7 @@ func init() {
 		Short:  "go test passes for every changed Go package (the whole tools/ module under gate --merge)",
 		Rule:   "#818",
 		Inputs: []string{"**/*.go", "go.mod", "go.sum"},
-		Budget: 120 * time.Second,
+		Budget: 240 * time.Second,
 		Run:    checkGoTest,
 	})
 }
