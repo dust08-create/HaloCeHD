@@ -315,7 +315,6 @@ static void ReleaseImage() {
 
 static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
     diagnostics::BootStep(diagnostics::STEP_IMAGE);
-    hardware::ide::SetGamePartition(nullptr); // decided again for this image, below, once it loaded
     if (XeImageFileName.Buffer)
         ExFreePool(XeImageFileName.Buffer);
     ULONG n = 0;
@@ -495,6 +494,9 @@ static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
 // Path's title-loading event (spec/oxos_internal/34 §7.2), then Path. Target (INI_REDIRECT_MAX_PATH + 1 bytes), for a launch an extension may redirect: when
 // one names an XBE there (oxos_title_redirect), Path is not loaded and the result is STATUS_REPARSE.
 NTSTATUS LoadImage(PCSZ Path, BOOLEAN Dashboard, char *Target) {
+    // Level 2's partition is forgotten before anything else runs, the title-loading event of the extensions included; LoadImageFile decides it again for the
+    // image once it loaded (a failed load, a redirect and a reparse leave it 0).
+    hardware::ide::SetGamePartition(nullptr);
     if (Target)
         Target[0] = 0;
     extensions::TitleLoading(Path, Dashboard, Target, INI_REDIRECT_MAX_PATH + 1);
