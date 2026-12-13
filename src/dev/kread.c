@@ -24,7 +24,7 @@ static void ks_boot(const u8 *ini)
     if (mode > 2u) mode = 0;
     act = ks_front(mode);
     if (act == KA_NOOP || act == KA_REPORT) return;
-    if (act == KA_GO) ksw_run(mode);                               /* does not return: the swap, or a refusal that ends at the dashboard */
+    if (act == KA_GO) { swap_bind(); ksw_run(mode); }              /* the kernel calls from its export table first; ksw_run does not return: the swap, or a refusal that ends at the dashboard */
     if (ks_state) return;
 #ifdef KS_SIZE
     struct kexpect ex;

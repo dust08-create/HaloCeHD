@@ -41,7 +41,7 @@ void __attribute__((stdcall)) dv_contig_free(u32 va, u32 n) { (void)va; (void)n;
 
 u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 {
-    return ((u32(__attribute__((stdcall)) *)(u32, u32, u32, u32, u32))kthunk[K_MMALLOC])(n, lo, hi, align, prot);
+    return ((u32(__attribute__((stdcall)) *)(u32, u32, u32, u32, u32))0xFFF00040u)(n, lo, hi, align, prot); /* the test's MmAllocateContiguousMemoryEx trap (not through kthunk: the real dv_contig_alloc does not use it either) */
 }
 
 /* S1's file layer, as kread.c calls it: counted, and the open fails (the S1 read itself is not under test here) */

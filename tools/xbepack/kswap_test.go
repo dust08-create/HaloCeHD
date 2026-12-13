@@ -534,6 +534,10 @@ func TestKswapBootReadsTheIniAndActs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c, fk := cv.ksMachine(t, sum, tc.id)
 			xbeHeaderAt(c, kwSecRaw, synthImage)
+			thunk := cv.fn(t, "kthunk") - loaderVA + loaderPhys
+			for i := uint32(0); i < 20; i++ {
+				c.w32(thunk+4*i, 0) // ksMachine bound the table for the other tests: here ks_boot must be the one that does it, and only on the way to the swap
+			}
 			ini := uint32(iniAt)
 			if tc.ini == "-" {
 				ini = 0
@@ -555,6 +559,9 @@ func TestKswapBootReadsTheIniAndActs(t *testing.T) {
 			}
 			if reached != tc.goRun || cv.sym32(t, c, "ks_state") != tc.state || cv.sym32(t, c, "h_fx_open") != tc.s1 {
 				t.Errorf("ksw_run reached %v, ks_state %d, S1 opens %d; want %v, %d, %d", reached, cv.sym32(t, c, "ks_state"), cv.sym32(t, c, "h_fx_open"), tc.goRun, tc.state, tc.s1)
+			}
+			if bound := c.r32(thunk+4*3) == trapBase+0x40; bound != tc.goRun { // K_MMALLOC is entry 3: swap_bind ran
+				t.Errorf("thunk table bound %v, want %v (bound only on the way to ksw_run)", bound, tc.goRun)
 			}
 			if tc.state == 9 || tc.state == 10 {
 				if len(fk.hits) != 0 || cv.sym32(t, c, "h_fx_io") != 0 || cv.sym32(t, c, "h_free") != 0 {
