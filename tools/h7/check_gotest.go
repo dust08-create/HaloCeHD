@@ -1,0 +1,140 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+	"time"
+)
+
+// gotest (#818): `go test` for every Go package the change touches. The gate used to judge the tool's own tests never
+// (h7 passed while `go test ./...` in tools/h7 failed). Author pass and plain gate: the packages with a changed .go
+// file. `gate --merge`: the same, read from the merge result. go.mod or go.sum changed: the whole tools/ module.
+// The whole module on every Go change was measured (#818): 115 s cold, 230 s on the gate (tools/scratch and tools/xbx run
+// 94 s each, and a fresh merge worktree has new file mtimes, so Go's test cache misses): too close to any budget. Go's test cache keeps a repeat run to a lookup; the
+// tests behind -tags e2e / -tags real are not run (see docs/modules/gate.md, Budgets).
+
+func init() {
+	registerCheck(&Check{
+		ID:     "gotest",
+		Short:  "go test passes for every changed Go package under tools/",
+		Rule:   "#818",
+		Inputs: []string{"**/*.go", "go.mod", "go.sum"},
+		Budget: 150 * time.Second,
+		Run:    checkGoTest,
+	})
+}
+
+// goTestTargets turns the changes into `go test` package arguments: "./dir" per changed directory, or "./tools/..."
+// for everything. A deleted file still names its directory (the package may fail without it); testdata is no package.
+func goTestTargets(changes []Change, whole bool) []string {
+	dirs := map[string]bool{}
+	touched := false
+	for _, c := range changes {
+		for _, p := range []string{c.Path, c.Old} {
+			if p == "" {
+				continue
+			}
+			if p == "go.mod" || p == "go.sum" {
+				touched, whole = true, true
+				continue
+			}
+			if path.Ext(p) != ".go" {
+				continue
+			}
+			d := path.Dir(p)
+			if d != "tools" && !strings.HasPrefix(d, "tools/") {
+				continue // only the tools/ module is gated
+			}
+			if i := strings.Index(d+"/", "/testdata/"); i >= 0 {
+				continue
+			}
+			touched = true
+			dirs[d] = true
+		}
+	}
+	if !touched {
+		return nil
+	}
+	if whole {
+		return []string{"./tools/..."}
+	}
+	var out []string
+	for d := range dirs {
+		out = append(out, "./"+d)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
+	args := goTestTargets(e.Changes, false)
+	if len(args) == 0 {
+		return nil, nil
+	}
+	prog, env := goTool(selfStarts(e.Root)...)
+	if prog == "" {
+		return nil, fmt.Errorf("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
+	}
+	out, err := runGo(ctx, e.Root, prog, env, append([]string{"test", "-trimpath"}, args...)...)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		// a package that failed gets one fresh run (-count=1): tools/scratch counts every process of the machine and fails
+		// on a busy one; a real failure fails twice, a pass is noted so the flake stays visible
+		if bad := failedPackages(out); len(bad) > 0 {
+			out2, err2 := runGo(ctx, e.Root, prog, env, append([]string{"test", "-trimpath", "-count=1"}, bad...)...)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if err2 == nil && len(failedPackages(out)) == len(bad) {
+				e.Note("gotest", "flaky: %s failed once and passed on a rerun", strings.Join(bad, " "))
+				err = nil
+			} else {
+				out = append(out, out2...)
+			}
+		}
+	}
+	if err == nil {
+		e.Note("gotest", "go test %s: ok", strings.Join(args, " "))
+		return nil, nil
+	}
+	var fs []Finding
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		l := strings.TrimRight(sc.Text(), "\r")
+		if strings.HasPrefix(l, "--- FAIL") || strings.HasPrefix(l, "FAIL\t") || strings.HasPrefix(l, "panic:") {
+			fs = append(fs, Finding{Rule: "gotest", Msg: l, Fix: "run `go test " + strings.Join(args, " ") + "` in the checkout, fix the failing test or the code it judges"})
+			if len(fs) >= 12 {
+				break
+			}
+		}
+	}
+	if len(fs) == 0 { // a build or vet error prints no FAIL line of its own
+		msg := strings.TrimSpace(string(out))
+		if len(msg) > 600 {
+			msg = msg[:600] + " ..."
+		}
+		fs = append(fs, Finding{Rule: "gotest", Msg: "go test failed: " + msg, Fix: "run `go test " + strings.Join(args, " ") + "` in the checkout and fix what it prints"})
+	}
+	return fs, nil
+}
+
+// failedPackages lists the packages `go test` reported as "FAIL\t<import path>\t<time>" as ./dir arguments. A build failure
+// ("FAIL\t<pkg> [build failed]") counts too; it fails the rerun the same way.
+func failedPackages(out []byte) []string {
+	var pk []string
+	for _, l := range strings.Split(string(out), "\n") {
+		f := strings.Split(strings.TrimRight(l, "\r"), "\t")
+		if len(f) >= 2 && f[0] == "FAIL" && strings.HasPrefix(f[1], "halo720/") {
+			pk = append(pk, "./"+strings.TrimPrefix(strings.Fields(f[1])[0], "halo720/"))
+		}
+	}
+	return pk
+}

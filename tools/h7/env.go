@@ -32,6 +32,7 @@ type Env struct {
 	Mode      Mode
 	Changes   []Change
 	Clock     Clock
+	Merged    bool // the checks run in the temporary merge worktree of gate --merge (the merge result, not the branch)
 
 	notesMu sync.Mutex
 	notes   map[string][]string

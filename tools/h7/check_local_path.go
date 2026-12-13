@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -46,20 +48,38 @@ func nameDigest(w string) string {
 
 // localPathHits returns, per offending line, a description that never repeats the user name.
 func localPathHits(body []byte, denyText string) (lines []int, kinds []string) {
+	return localPathHitsWith(body, parseAllow(denyText), map[string]bool{})
+}
+
+// localPathHitsWith is localPathHits with the deny set parsed once and a per-worker memo of word -> denied (the words of a
+// tree repeat a lot; a SHA-256 per word occurrence was most of the check's time, #818).
+func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) (lines []int, kinds []string) {
 	if bytes.IndexByte(body[:min(len(body), 8000)], 0) >= 0 {
 		return nil, nil // binary
 	}
-	deny := parseAllow(denyText)
+	// every folder form needs "users" or "home" in the line: skip the regex for a file that has neither
+	low := bytes.ToLower(body)
+	mayPath := bytes.Contains(low, []byte("users")) || bytes.Contains(low, []byte("home"))
 	for i, l := range strings.Split(string(body), "\n") {
 		hit := ""
-		for _, m := range localPathRe.FindAllStringSubmatch(l, -1) {
+		for _, m := range func() [][]string {
+			if !mayPath {
+				return nil
+			}
+			return localPathRe.FindAllStringSubmatch(l, -1)
+		}() {
 			if !placeholderUsers[strings.ToLower(m[1])] {
 				hit = "a local user folder"
 			}
 		}
 		if hit == "" && len(deny) > 0 {
 			for _, w := range wordRe.FindAllString(l, -1) {
-				if deny[nameDigest(w)] {
+				d, ok := memo[w]
+				if !ok {
+					d = deny[nameDigest(w)]
+					memo[w] = d
+				}
+				if d {
 					hit = "the owner's user name"
 					break
 				}
@@ -95,13 +115,34 @@ func checkLocalPath(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
+	deny := parseAllow(userNameDeny)
+	type hit struct {
+		lines []int
+		kinds []string
+	}
+	hits := make([]hit, len(bodies))
+	workers := runtime.NumCPU()
+	if workers > 8 {
+		workers = 8
+	}
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			memo := map[string]bool{}
+			for i := w; i < len(bodies); i += workers {
+				hits[i].lines, hits[i].kinds = localPathHitsWith(bodies[i], deny, memo)
+			}
+		}(w)
+	}
+	wg.Wait()
 	var out []Finding
-	for i, body := range bodies {
-		lines, kinds := localPathHits(body, userNameDeny)
-		if len(lines) > 0 {
+	for i, h := range hits {
+		if len(h.lines) > 0 {
 			out = append(out, Finding{
-				File: paths[i], Line: lines[0], Rule: "local_path",
-				Msg: fmt.Sprintf("%d line(s) hold a local user path or the owner's user name; first: %s", len(lines), kinds[0]),
+				File: paths[i], Line: h.lines[0], Rule: "local_path",
+				Msg: fmt.Sprintf("%d line(s) hold a local user path or the owner's user name; first: %s", len(h.lines), h.kinds[0]),
 				Fix: "replace it with a placeholder such as C:/Users/USER/... (the repo is public), then rerun h7 check local_path",
 			})
 		}

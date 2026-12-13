@@ -26,6 +26,9 @@ A merge worktree has no base/: the stock xbe is found by H7_BASE_XBE or in the p
 The contract of the merge step (pm_merge): run h7 gate --merge on the PR head; accept builds/gate/<head>.json only when
 verdict=PASS, base=origin/main, merge=true, head=<the PR head>, base_sha=<origin/main now> and merge_base=<git merge-base
 origin/main head>; when origin/main moved, run it again.
+--merge --self (#818) judges with the h7 built from the merge result: it builds tools/h7 from the merge worktree into a temporary directory
+and runs it as gate --merge on this repository (its stamp replaces the installed h7's). The merge step runs both and needs a PASS
+from each when the PR touches tools/h7.
 Example: h7 gate --base origin/main      h7 gate --merge`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			var o opts
