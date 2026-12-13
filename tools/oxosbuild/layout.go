@@ -310,7 +310,7 @@ func checkLayout(c *layoutConfig) (string, error) {
 }
 
 var (
-	reMakeList = regexp.MustCompile(`^(BOOT_OBJS|BOOT_ENTRIES)\s*:=\s*(.*?)\s*$`)
+	reMakeAny  = regexp.MustCompile(`^(BOOT_OBJS|BOOT_ENTRIES)\s*(\+=|\?=|::=|:=|=)\s*(.*)$`)
 	reDataCopy = regexp.MustCompile(`(?m)^#define KI_DATA_COPY_SIZE (0x[0-9A-Fa-f]+)`)
 )
 
@@ -323,9 +323,19 @@ func layoutFromTree(kdir string, c *layoutConfig) error {
 	}
 	lists := map[string]string{}
 	for _, line := range strings.Split(strings.ReplaceAll(string(mk), "\r", ""), "\n") {
-		if m := reMakeList.FindStringSubmatch(line); m != nil {
-			v := strings.ReplaceAll(m[2], "$("+m[1]+")", lists[m[1]])
-			lists[m[1]] = strings.TrimPrefix(v, ",")
+		if m := reMakeAny.FindStringSubmatch(line); m != nil {
+			name, op, val := m[1], m[2], strings.TrimSpace(m[3])
+			if op != ":=" {
+				return fmt.Errorf("kernel/Makefile: %s uses %q; layout.go reads only `:=` lines (update tools/oxosbuild/layout.go)", name, op)
+			}
+			rest, hasPrefix := strings.CutPrefix(val, "$("+name+"),")
+			if strings.HasSuffix(val, "\\") || strings.Contains(val, "#") || strings.Contains(rest, "$(") {
+				return fmt.Errorf("kernel/Makefile: %s line %q has a continuation, comment or variable layout.go does not read (update tools/oxosbuild/layout.go)", name, line)
+			}
+			if hasPrefix {
+				rest = lists[name] + "," + rest
+			}
+			lists[name] = strings.TrimPrefix(rest, ",")
 		}
 	}
 	for _, s := range strings.Split(lists["BOOT_OBJS"], ",") {

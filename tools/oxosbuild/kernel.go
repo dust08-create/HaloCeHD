@@ -275,6 +275,7 @@ func buildKernel(cfg kernelConfig) error {
 	// The checks on the link: a fault fails the build (and removes the kernel, as the Makefile did).
 	lc := layoutConfig{Exe: filepath.Join(out, "oxoskrnl.exe"), Map: filepath.Join(out, "oxoskrnl.map"), Nm: NM, Dir: b.kdir, Objects: objs}
 	if err := layoutFromTree(b.kdir, &lc); err != nil {
+		os.Remove(lc.Exe)
 		return err
 	}
 	summary, err := checkLayout(&lc)

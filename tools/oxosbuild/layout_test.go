@@ -88,11 +88,27 @@ func TestLayoutFaults(t *testing.T) {
 		t.Errorf("title call in .xkb: %v", err)
 	}
 	// An initialiser larger than the quick-reboot copy.
-	big := layoutKernel(withTitleCall)
-	binary.LittleEndian.PutUint32(big[0x78+24+0xE0+40+16:], 0x600) // .data raw size
-	binary.LittleEndian.PutUint32(big[0x78+24+0xE0+40+8:], 0x800)  // .data virtual size
-	if _, err := runLayout(t, append(big, make([]byte, 0x600)...), layoutMapOK, nil, ""); err == nil {
-		t.Error("an initialiser over the copy size was accepted")
+	withData := func(raw uint32) []byte {
+		k := layoutKernel(withTitleCall)
+		binary.LittleEndian.PutUint32(k[0x78+24+0xE0+40+16:], raw)  // .data raw size
+		binary.LittleEndian.PutUint32(k[0x78+24+0xE0+40+8:], 0x800) // .data virtual size
+		return append(k, make([]byte, 0x600)...)
+	}
+	if _, err := runLayout(t, withData(0x520), layoutMapOK, nil, ""); err != nil {
+		t.Errorf("an initialiser equal to the copy size: %v", err)
+	}
+	for _, raw := range []uint32{0x530, 0x600} {
+		if _, err := runLayout(t, withData(raw), layoutMapOK, nil, ""); err == nil || !strings.Contains(err.Error(), "the initialised .data is") {
+			t.Errorf("initialiser %#x over the copy size: %v", raw, err)
+		}
+	}
+	// PrdTable (0x108 bytes) ending exactly at a 64 KB boundary passes, one byte further crosses.
+	at := func(addr string) string { return strings.Replace(layoutMapOK, "0000000080010100", addr, 1) }
+	if _, err := runLayout(t, layoutKernel(withTitleCall), at("000000008001fef8"), nil, ""); err != nil {
+		t.Errorf("a table ending at the boundary: %v", err)
+	}
+	if _, err := runLayout(t, layoutKernel(withTitleCall), at("000000008001fef9"), nil, ""); err == nil || !strings.Contains(err.Error(), "crosses a 64 KB boundary") {
+		t.Errorf("a table one byte over the boundary: %v", err)
 	}
 	if _, err := runLayout(t, []byte("not a PE"), layoutMapOK, nil, ""); err == nil {
 		t.Error("a non-PE kernel was accepted")
@@ -181,5 +197,18 @@ func TestLayoutFromTree(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("all:\n"), 0o644)
 	if err := layoutFromTree(dir, &layoutConfig{}); err == nil {
 		t.Error("a Makefile without the lists was accepted")
+	}
+	for name, mk := range map[string]string{
+		"continuation": "BOOT_OBJS := a.obj,\\\nb.obj\nBOOT_ENTRIES := x::F\n",
+		"comment":      "BOOT_OBJS := a.obj # more\nBOOT_ENTRIES := x::F\n",
+		"variable":     "BOOT_OBJS := $(OTHER),a.obj\nBOOT_ENTRIES := x::F\n",
+		"mid variable": "BOOT_OBJS := a.obj\nBOOT_OBJS := $(BOOT_OBJS),$(MORE)\nBOOT_ENTRIES := x::F\n",
+		"plus equals":  "BOOT_OBJS := a.obj\nBOOT_OBJS += b.obj\nBOOT_ENTRIES := x::F\n",
+		"equals":       "BOOT_OBJS = a.obj\nBOOT_ENTRIES := x::F\n",
+	} {
+		os.WriteFile(filepath.Join(dir, "Makefile"), []byte(mk), 0o644)
+		if err := layoutFromTree(dir, &layoutConfig{}); err == nil || !strings.Contains(err.Error(), "kernel/Makefile") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
