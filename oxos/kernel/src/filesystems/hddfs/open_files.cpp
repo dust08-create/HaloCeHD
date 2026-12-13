@@ -28,6 +28,7 @@ HDDFS_FCB *HDDFSCreateFcb(HDDFS_FCB *Parent, const HDDFS_ENTRY *e, ULONG Index) 
     f->FirstCluster = e->FirstCluster;
     f->FileSize = (f->Flags & FCB_DIRECTORY) ? 0 : e->FileSize;
     f->FileSizeHigh = (f->Flags & FCB_DIRECTORY) ? 0 : e->FileSizeHigh;
+    f->PublishedSize = f->FileSize; // the entry on the disk says this
     f->DirentIndex = Index;
     f->CreationTime = e->CreationTime;
     f->LastWriteTime = e->LastWriteTime;
@@ -45,6 +46,7 @@ void HDDFSDereferenceFcb(HDDFS_FCB *f) {
     while (f && --f->ReferenceCount == 0 && !(f->Flags & (FCB_ROOT | FCB_VOLUME))) {
         HDDFS_FCB *parent = f->Parent;
         RemoveEntryList(&f->SiblingLink);
+        HDDFSGrowForget(f); // never left on the publish list when freed
         ExFreePool(f);
         f = parent;
     }

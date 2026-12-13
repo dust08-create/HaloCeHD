@@ -315,6 +315,7 @@ static NTSTATUS NTAPI HDDFSFsdCreate(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
 #else
     status = HDDFSEndCall(v, status);
 #endif
+    HDDFSGrowSweep(); // a growing file that waited long enough is published here (its errors are counted, not this create's)
     HDDFSReleaseVolume(v);
     return HDDFSComplete(Irp, status, NT_SUCCESS(status) ? info : 0);
 }
@@ -327,10 +328,12 @@ static NTSTATUS NTAPI HDDFSFsdCleanup(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     if (f) {
         HDDFSAcquireVolume(v);
         IoRemoveShareAccess(fo, &f->ShareAccess);
-        if (--f->CleanupCount == 0 && (f->Flags & FCB_DELETE_PENDING) && !(f->Flags & (FCB_ROOT | FCB_VOLUME)))
+        if (--f->CleanupCount == 0 && (f->Flags & FCB_DELETE_PENDING) && !(f->Flags & (FCB_ROOT | FCB_VOLUME))) {
+            HDDFSGrowForget(f); // a deleted file has no size to publish
             status = HDDFSDeleteDirent(v, f);
-        else if (f->Flags & FCB_DIRENT_DIRTY)
-            status = HDDFSFlushFcb(v, f);
+        } else if (f->Flags & (FCB_DIRENT_DIRTY | FCB_GROW_PENDING)) {
+            status = HDDFSFlushFcb(v, f); // a growing file's size is published here: the drive flush, the entry, and the end of the call's flush below
+        }
         status = HDDFSEndCall(v, status);
         HDDFSReleaseVolume(v);
     }
@@ -561,7 +564,7 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     // it (an overlapped streaming loop that only advances on a pending read; XMV playback). Ours transfers synchronously, then completes the request as a
     // pended one.
     bool asyncNoCache = !(fo->Flags & FO_SYNCHRONOUS_IO) && (Irp->Flags & IRP_NOCACHE) && length && !unaligned;
-    bool pend = false;
+    bool pend = false, defer = false, skipEnd = false;
     // #790 (probe 17): a read holds the lock shared, so reads of one or of several files overlap across the disk wait; a write holds it alone.
     if (write)
         HDDFSAcquireVolume(v);
@@ -578,18 +581,23 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         // Growing the file checks the size: past 4 GB only on exFAT (HDDFSSetFileSize).
         // FATX (as the stock driver, spec/stock/04b): the chain grows first, the entry gets the new size after the data is written.
         bool growLate = offset.QuadPart >= 0 && length && end > size && !v->IsEXFAT;
+        // #790 probe 17: a write wholly beyond the entry's size on the game's FATX partition leaves the entry and the drive flushes to a later publish.
+        defer = offset.QuadPart >= 0 && length && (ULONGLONG)offset.QuadPart >= f->PublishedSize && HDDFSGrowOn(v);
         if (offset.QuadPart < 0)
             status = (NTSTATUS)0xC000007F; // STATUS_DISK_FULL
         else if (length && end > size)
             status = HDDFSSetFileSize(v, f, end, growLate);
         if (NT_SUCCESS(status) && length)
             status = HDDFSTransferIrp(v, f, Irp, true, (ULONGLONG)offset.QuadPart, buffer, length);
-        if (NT_SUCCESS(status) && growLate)
+        if (NT_SUCCESS(status) && growLate && !defer)
             status = HDDFSBarrier(v); // the data is on the disk before the entry publishes the new size
         if (NT_SUCCESS(status) && growLate) {
             f->FileSize = (ULONG)end;
             f->Flags |= FCB_DIRENT_DIRTY;
-            status = HDDFSFlushFcb(v, f);
+            if (defer)
+                HDDFSGrowDefer(v, f); // the entry, and the drive flushes for it, wait (hddfs.h, "growing files")
+            else
+                status = HDDFSFlushFcb(v, f);
         }
         if (NT_SUCCESS(status)) {
             done = length;
@@ -597,6 +605,7 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
             f->Attributes |= FILE_ATTRIBUTE_ARCHIVE;
             f->Flags |= FCB_DIRENT_DIRTY;
         }
+        skipEnd = defer && NT_SUCCESS(status);
     } else {
         ULONGLONG size = HDDFSFileSize64(f);
         if (offset.QuadPart < 0 || (ULONGLONG)offset.QuadPart >= size) {
@@ -627,7 +636,13 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
                 done = 0;
         }
     }
-    if (write) {
+    if (write && skipEnd) {
+        // No flush at the end of this call: its data and link are flushed by the publish. The publish comes when the limits are reached; an error of it is the
+        // call's, as an error of the old end-of-call flush was.
+        status = HDDFSGrowAfterWrite(v, f);
+        if (!NT_SUCCESS(status))
+            done = 0;
+    } else if (write) {
         status = HDDFSEndCall(v, status);
         if (!NT_SUCCESS(status))
             done = 0;
@@ -1153,6 +1168,19 @@ static NTSTATUS NTAPI HDDFSFsdQueryVolumeInformation(PDEVICE_OBJECT DeviceObject
 // --- Flush, device and file-system control, dismount, and the driver object
 static NTSTATUS NTAPI HDDFSFsdFlushOrDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     // Flushing: the cache is write-through, so only the drive cache is left: pass down. Device controls on a volume handle go to the partition.
+    // #790 probe 17: a flush of a file whose size is not published yet publishes it first (the drive flush the request passes down then makes the entry durable).
+    PIO_STACK_LOCATION cur = IoGetCurrentIrpStackLocation(Irp);
+    if (cur->MajorFunction == IRP_MJ_FLUSH_BUFFERS && cur->FileObject) {
+        HDDFS_FCB *f = HDDFSFcbOf(cur->FileObject);
+        if (f && (f->Flags & FCB_GROW_PENDING)) {
+            HDDFS_VOLUME *v = HDDFSVolume(DeviceObject);
+            HDDFSAcquireVolume(v);
+            NTSTATUS published = (f->Flags & FCB_GROW_PENDING) ? HDDFSGrowPublish(v, f, HDDFS_GROW_FLUSH) : STATUS_SUCCESS;
+            HDDFSReleaseVolume(v);
+            if (!NT_SUCCESS(published))
+                return HDDFSComplete(Irp, published);
+        }
+    }
     IoCopyCurrentIrpStackLocationToNext(Irp);
     return IofCallDriver(HDDFSVolume(DeviceObject)->MountTarget, Irp);
 }

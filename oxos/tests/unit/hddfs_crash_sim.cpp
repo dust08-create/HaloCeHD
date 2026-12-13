@@ -693,6 +693,14 @@ static NTSTATUS hAlloc(int i, u64 size) {
     if (!NT_SUCCESS(st)) opFails++;
     return st;
 }
+// A flush request for the file (NtFlushBuffersFile): the driver publishes a pending size, then passes the request down (the stub below the driver answers
+// "invalid device request", which is not the driver's result to judge).
+static NTSTATUS hFlush(int i) {
+    if (i < 0) return STATUS_INVALID_PARAMETER;
+    setWhat("flush", ((HDDFS_FCB *)hd[i].fo.FsContext)->Name);
+    Rq r; rqInit(r, IRP_MJ_FLUSH_BUFFERS, &hd[i].fo);
+    return callDriver(r, &hd[i].fo);
+}
 static NTSTATUS hDelete(int i) {
     if (i < 0) return STATUS_INVALID_PARAMETER;
     u8 one = 1;
@@ -736,11 +744,15 @@ static void closeFile(int h) {
     if (modelOn && m >= 0 && !mf[m].isDir && mf[m].open) { if (!--mf[m].open && mf[m].pending) mf[m].used = 0; }
 }
 
+static u32 gGrowOn = 1, gGrowKb = 0x7FFFFFF, gGrowMs = 0x7FFFFFF;
 // ---------------------------------------------------------------- one run: image -> mounted volume
 static void startRun(bool journal) {
     heapReset(); cacheReset();
     HDDFSInitialize();
     xk::hardware::ide::H720Stats.SharedOn = 1; // reads hold the lock shared, as the kernel does by default
+    // Growing files (probe 17): on in every flush-mode run, with limits no scenario reaches unless it sets them (gGrowKb, gGrowMs): the sizes are published at
+    // cleanup, flush and the calls that write the entry.
+    xk::hardware::ide::H720Stats.GrowOn = gGrowOn; xk::hardware::ide::H720Stats.GrowKb = gGrowKb; xk::hardware::ide::H720Stats.GrowMs = gGrowMs;
     live.copyFrom(baseS);
     D.s = &live; D.journal = journal; D.cmdNo = 0; D.reads = 0; D.failCmd = -1; D.failed = false; nj = 0; gOpNo = 0; nflush = 0; memset(opFlush, 0, sizeof opFlush);
     xk::hardware::ide::H720Game.GamePart = gFlushMode ? 1 : 0; xk::hardware::ide::H720Game.FlushOn = 1;
@@ -827,6 +839,35 @@ static void scnFill() {
         int h = openFile(name); if (h >= 0) { hDelete(h); closeFile(h); }
     }
     { int h = openFile("\\over"); if (h >= 0) { hDelete(h); closeFile(h); } }
+    closeAllHandles();
+}
+// Growing files (probe 17): appends that cross sector and cluster boundaries on two files at once, a flush request, an overwrite in the unpublished tail and one
+// that straddles the published size, a rename and a truncate of a file with an unpublished size, a delete of another, then everything closed. The model checks
+// the clean run; the cuts and the reordering check every image.
+static void scnGrow() {
+    u32 cs = G.cs;
+    // On a FAT32 volume (128 entries to a sector) a pad file of 125 clusters puts the next file's growth across a FAT sector boundary: its link and its new entries are
+    // in two sectors, which needs the drive flush between them.
+    if (G.fes == 2 && G.ncl > 1000) { int pad = newFile("\\pad"); hEof(pad, 125ull * cs); closeFile(pad); }
+    int a = newFile("\\a"), b = newFile("\\b"), c = newFile("\\c");
+    u32 w[8] = {700, 5000, cs, cs + 3000, 100, 2 * cs + 17, 512, cs - 1};
+    u32 offA = 0, offB = 0;
+    for (int i = 0; i < 8; i++) {
+        hWrite(a, offA, w[i], 100 + i, i == 6, 0); offA += w[i];       // the 512-byte one with no cache: sector aligned
+        if (i & 1) { hWrite(b, offB, w[7 - i], 200 + i); offB += w[7 - i]; }
+        if (i == 3) hFlush(a);                                          // published here
+        if (i == 5) hWrite(a, offA - 4000, 300, 300);                   // inside the unpublished tail
+    }
+    hWrite(a, 10, 300, 301);                                            // below the published size: the ordinary path
+    hWrite(a, 0, offA + 50, 302, false, 1);                             // straddles the published size and grows
+    offA += 50;
+    hWrite(c, 0, 9000, 400); hWrite(c, 9000, 3 * cs, 401);              // c grows and is never touched again before the close
+    hRename(b, "\\b2", false, nullptr);                                  // the entry is written with the pending size
+    hWrite(b, offB, 3000, 210); offB += 3000;                            // grows again after the rename
+    hEof(a, offA / 2);                                                  // truncate a file with an unpublished size
+    hWrite(a, offA / 2, 1234, 303); offA = offA / 2 + 1234;
+    int d = newFile("\\d"); hWrite(d, 0, 2 * cs + 5, 500);
+    hDelete(d); hCleanup(d); { int m = hd[d].m; hCloseOnly(d); if (modelOn && m >= 0 && mf[m].open) mf[m].open--; } // deleted while its size is unpublished
     closeAllHandles();
 }
 // Free count drift: the driver's free count is too high (as after an error); asking for more than exists must end with "disk full", not spin.
@@ -1123,6 +1164,20 @@ static void runConfig(const Cfg &c, bool lite) {
     gScnName = "basic, power cut, flush mode"; cutTest(scnBasic, 0, 0xFFFFFFFF, c.big ? 4 : 11);
     gScnName = "basic, writes in any order until a flush"; reorderTest(scnBasic, true, lite ? 2 : 4);
     gScnName = "basic, I/O error, flush mode"; errTest(scnBasic, lite ? 6 : 1, 0, 0xFFFFFFFF);
+    // 1c. growing files (probe 17): the size and the flushes wait for a publish. Once with the limits out of reach (cleanup, flush and the entry's writers
+    // publish), once with every write over the byte limit (GrowKb 1), once with the switch off.
+    for (int variant = 0; variant < 3; variant++) {
+        gGrowKb = variant == 1 ? 1 : 0x7FFFFFF; gGrowOn = variant != 2;
+        static const char *names[3][5] = {{"grow", "grow, power cut", "grow, writes in any order until a flush", "grow, I/O error", ""},
+                                          {"grow, byte limit", "grow, byte limit, power cut", "grow, byte limit, writes in any order until a flush", "grow, byte limit, I/O error", ""},
+                                          {"grow, switch off", "grow, switch off, power cut", "grow, switch off, writes in any order until a flush", "grow, switch off, I/O error", ""}};
+        gScnName = names[variant][0];
+        startRun(false); modelOn = true; scnGrow(); modelOn = false; verifyClean();
+        gScnName = names[variant][1]; cutTest(scnGrow, 0, 0xFFFFFFFF, c.big ? 4 : 11);
+        gScnName = names[variant][2]; reorderTest(scnGrow, true, lite ? 2 : 4);
+        gScnName = names[variant][3]; errTest(scnGrow, lite ? 6 : 1, 0, 0xFFFFFFFF);
+    }
+    gGrowKb = 0x7FFFFFF; gGrowOn = 1;
     if (c.cs == cfgs[0].cs && !c.big) { // the test's own check: without the flushes the same cuts DO damage
         u32 before = reorderDamage;
         gScnName = "basic, the cache without any flush"; reorderTest(scnBasic, false, 4);
@@ -1175,6 +1230,37 @@ static void driftTest(const Cfg &c) {
     const Rep &r = check(live);
     CHECK(r.damage() == 0, "drift: no damage"); CHECK(r.leaks == 0, "drift: a refused allocation leaks nothing");
 }
+// The level-2 file test of #780 (a file grown to 11.8 MB: 319 drive flushes, 0.46 MB/s): 11.8 MB appended in 112 KB writes on the game's partition, the drive
+// flushes counted with the deferral off and on (the kernel's byte limit, 4 MB). The data read back must be what was written, and the disk the checker reads has no
+// damage and no leak after the close.
+static u32 growRun(const Cfg &c, bool on, u32 *published) {
+    gCfgName = c.name; gScnName = on ? "11.8 MB grow, deferral on" : "11.8 MB grow, deferral off";
+    gGrowOn = on; gGrowKb = 4096; gGrowMs = 0x7FFFFFF;
+    formatImage(baseS, c, 0); D.bytes = c.bytes; gFlushMode = true;
+    startRun(true); modelOn = false;
+    xk::hardware::ide::H720Stats.GrowPublishes = xk::hardware::ide::H720Stats.GrowByBytes = xk::hardware::ide::H720Stats.AllocNoBarrier = 0;
+    constexpr u32 W = 112 * 1024, N = 108;
+    int h = newFile("\\big");
+    for (u32 i = 0; i < N; i++) CHECK(NT_SUCCESS(hWrite(h, i * W, W, 600 + (i & 7))), "the write works");
+    hClose(h);
+    u32 flushes = nflush;
+    const Rep &r = check(live);
+    CHECK(r.damage() == 0 && r.leaks == 0 && r.files == 1, "11.8 MB grow: no damage, no leaks, the file is there");
+    CHECK(nfound >= 1 && found[0].size == N * W, "11.8 MB grow: the size on the disk is what was written");
+    h = openFile("\\big");
+    for (u32 i = 0; i < N && h >= 0; i++) {
+        u32 got = 0;
+        NTSTATUS st = hRead(h, i * W, W, rbuf, &got);
+        fillPat(wbuf, W, 600 + (i & 7), (u64)i * W);
+        CHECK(NT_SUCCESS(st) && got == W && !memcmp(rbuf, wbuf, W), "11.8 MB grow: the bytes read are the bytes written");
+        if (i == 3) break; // the first 448 KB and the end are enough: the data path is the same
+    }
+    if (h >= 0) { u32 got = 0; hRead(h, (N - 1) * W, W, rbuf, &got); fillPat(wbuf, W, 600 + ((N - 1) & 7), (u64)(N - 1) * W); CHECK(got == W && !memcmp(rbuf, wbuf, W), "11.8 MB grow: the last write's bytes"); hClose(h); }
+    if (published) *published = xk::hardware::ide::H720Stats.GrowPublishes;
+    outn("   AllocNoBarrier (links without a flush before them): ", xk::hardware::ide::H720Stats.AllocNoBarrier);
+    gFlushMode = false; gGrowOn = 1; gGrowKb = 0x7FFFFFF;
+    return flushes;
+}
 // The directory filled to its limit of 4096 entries by the driver itself (every create looks the name up first: this is the slow one).
 static void fullDirectory(const Cfg &c) {
     gCfgName = c.name; gScnName = "4096 entries";
@@ -1204,6 +1290,15 @@ extern "C" void Start() {
     fullDirectory(cfgs[1]);
     driftTest(cfgs[0]);
     driftTest(cfgs[2]);
+    {
+        u32 pubOff = 0, pubOn = 0;
+        u32 off = growRun(cfgs[2], false, &pubOff), on = growRun(cfgs[2], true, &pubOn);
+        outn("11.8 MB in 108 writes of 112 KB: drive flushes with the deferral off: ", off);
+        outn("11.8 MB in 108 writes of 112 KB: drive flushes with the deferral on: ", on);
+        outn("   sizes published with it on: ", pubOn);
+        CHECK(off >= 2 * 108, "without the deferral every growing write flushes the drive two or three times");
+        CHECK(on * 8 < off && on <= 60, "with the deferral the same grow takes a few flushes");
+    }
     out("-- totals\n");
     outn("power cuts checked: ", T.cuts); outn("fresh mounts of a cut image: ", T.remounts);
     outn("I/O error runs: ", T.errRuns); outn("I/O error runs with damage: ", T.errDamage);

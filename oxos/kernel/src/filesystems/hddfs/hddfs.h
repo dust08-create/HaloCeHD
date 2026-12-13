@@ -63,8 +63,10 @@ struct HDDFS_ENTRY {
 };
 
 constexpr ULONG FCB_DIRECTORY = 0x02, FCB_DELETE_PENDING = 0x10, FCB_ROOT = 0x20, FCB_VOLUME = 0x40, FCB_DIRENT_DIRTY = 0x80,
-                FCB_EXFAT_DISK_ROOT = 0x100; // the exFAT root directory: no length, its FAT chain ends it
+                FCB_EXFAT_DISK_ROOT = 0x100, // the exFAT root directory: no length, its FAT chain ends it
+                FCB_GROW_PENDING = 0x200;    // #790 probe 17: FileSize is ahead of the entry on the disk (PublishedSize); see HDDFSGrowDefer
 
+struct HDDFS_VOLUME;
 struct HDDFS_FCB {
     LIST_ENTRY SiblingLink;
     LIST_ENTRY ChildList;
@@ -85,6 +87,11 @@ struct HDDFS_FCB {
     UCHAR EXFATFlags, EXFATEntries;      // exFAT (HDDFS_ENTRY)
     ULONG EXFATAllocClusters, EXFATDirLength;
     ULONG FileSizeHigh;                  // exFAT: files of 4 GB or more (FATX sizes are 32-bit)
+    // #790 probe 17, a growing file on the game's FATX partition: the size and first cluster the entry on the disk holds (what a power cut leaves); the file's
+    // FileSize runs ahead of it while FCB_GROW_PENDING is set, and the file is on HDDFSGrowList from GrowSince (PM timer) until it is published.
+    ULONG PublishedSize, GrowSince;
+    HDDFS_VOLUME *GrowVolume;
+    LIST_ENTRY GrowLink;
     CHAR Name[HDDFS_MAX_NAME];           // last: the other fields stay at short offsets
 };
 
@@ -192,10 +199,27 @@ static inline NTSTATUS HDDFSEndCall(HDDFS_VOLUME *, NTSTATUS Status) { return St
 static inline bool HDDFSIsGamePartition(HDDFS_VOLUME *) { return false; }
 #endif
 
+// #790 probe 17: growing files on the game's FATX partition (volume.cpp). A write wholly beyond the entry's size (HDDFS_FCB::PublishedSize) does not write the
+// entry, flush the drive or wait for it: it raises the file's FileSize in memory, marks the file FCB_GROW_PENDING and puts it on a list. The size is published
+// (HDDFSFlushFcb: drive flush, then the entry, then a flush) at: the file's cleanup, a flush request for it, GrowKb written beyond the entry, GrowMs since the
+// first unpublished write (tested at the next write or create), and any call that writes the entry (rename, set information, delete, truncate). What a power cut
+// leaves: the old entry (old size, old first cluster) and a FAT in which the new clusters are marked used and, unless the entry was never published, chained
+// after the old last cluster: never a size beyond a chain, never a chain into a free cluster; the tail the entry does not name is lost. Why the FAT stays right:
+// the new clusters' own entries reach the disk before the link to them (a drive flush between, or one sector holding all of them: HDDFSAllocateClusters), and
+// the entry is written only after a flush that follows the data and the link.
+bool HDDFSGrowOn(HDDFS_VOLUME *v);                                  // the deferral applies to this volume (game partition, FATX, switch GrowOn, flushes on)
+void HDDFSGrowDefer(HDDFS_VOLUME *v, HDDFS_FCB *f);                 // the write that just ended raised FileSize beyond the entry
+void HDDFSGrowPublished(HDDFS_FCB *f);                              // the entry was written with FileSize: no longer pending
+void HDDFSGrowForget(HDDFS_FCB *f);                                 // the file is deleted or freed: drop it from the list
+NTSTATUS HDDFSGrowPublish(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Why); // publish now, and flush the entry to the disk
+NTSTATUS HDDFSGrowAfterWrite(HDDFS_VOLUME *v, HDDFS_FCB *f);        // after a deferred write: publish f if its limits are reached; then any other that is old enough
+void HDDFSGrowSweep();                                              // publish every pending file that is old enough (errors are counted, not returned)
+constexpr ULONG HDDFS_GROW_BYTES = 1, HDDFS_GROW_TIME = 2, HDDFS_GROW_FLUSH = 3; // the reasons the counters tell apart (any other publish is a call that needed the entry)
+
 // Clusters: the FAT, allocation and the chain of a file.
 NTSTATUS HDDFSGetFatEntry(HDDFS_VOLUME *v, ULONG Cluster, ULONG *Value);
 NTSTATUS HDDFSSetFatEntry(HDDFS_VOLUME *v, ULONG Cluster, ULONG Value);
-NTSTATUS HDDFSAllocateClusters(HDDFS_VOLUME *v, ULONG PreviousLast, ULONG Count, ULONG *First);
+NTSTATUS HDDFSAllocateClusters(HDDFS_VOLUME *v, ULONG PreviousLast, ULONG Count, ULONG *First, bool SameSectorLink = false);
 NTSTATUS HDDFSFreeChain(HDDFS_VOLUME *v, ULONG First, ULONG Limit = ~0u);
 NTSTATUS HDDFSFileChain(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG *Count, ULONG *Last);
 NTSTATUS HDDFSClusterAtIndex(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Index, ULONG *Cluster);
@@ -253,8 +277,18 @@ inline NTSTATUS HDDFSCreateDirent(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_
 }
 
 // Write the FCB's size, cluster, attributes and times back into its entry.
+// A file whose size runs ahead of its entry (FCB_GROW_PENDING) gets the drive flushed first: the data and the FAT link under the new size are on the disk before
+// the entry names them. Every write of the entry goes through here, so no call can publish a size early.
 inline NTSTATUS HDDFSFlushFcb(HDDFS_VOLUME *v, HDDFS_FCB *f) {
-    return v->Format->FlushFcb(v, f);
+    if (f->Flags & FCB_GROW_PENDING) {
+        NTSTATUS barrier = HDDFSBarrier(v);
+        if (!NT_SUCCESS(barrier))
+            return barrier;
+    }
+    NTSTATUS status = v->Format->FlushFcb(v, f);
+    if (NT_SUCCESS(status))
+        HDDFSGrowPublished(f);
+    return status;
 }
 
 // Delete the entry and free the file's clusters.

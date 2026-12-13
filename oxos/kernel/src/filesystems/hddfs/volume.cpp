@@ -47,8 +47,11 @@ static ULONG HDDFSExclHoldTick; // the same for the exclusive holder (there is o
 // not a sector per cluster. Halo 2 formats its cache partition at every start and creates 80 MB files there: one cluster at a time, emptying the folder
 // took 7 s and creating the files 17 s (2026-11-15). Batches belong to the exclusive holder.
 static ULONG HDDFSBatchDepth;
+// Files whose size runs ahead of their entry (FCB_GROW_PENDING), oldest first; the exclusive holder's.
+static LIST_ENTRY HDDFSGrowList;
 
 void HDDFSInitialize() {
+    InitializeListHead(&HDDFSGrowList);
     memset(&HDDFSRw, 0, sizeof(HDDFSRw));
     HDDFSRw.MaxShared = HDDFS_SHARED_SLOTS;
     memset(HDDFSHolder, 0, sizeof(HDDFSHolder));
@@ -413,10 +416,20 @@ static bool HDDFSIsLast(ULONG e) {
 
 static NTSTATUS HDDFSFreeInBatch(HDDFS_VOLUME *v, ULONG First, ULONG Limit);
 
+// The lowest and highest cluster the last allocation took (the exclusive holder's; HDDFSAllocateClusters tests whether all their FAT entries share a sector).
+static ULONG HDDFSAllocLow, HDDFSAllocHigh;
+
+// The sector (of the volume) that holds Cluster's FAT entry. FATX only: entries are 2 or 4 bytes, never across a sector.
+static ULONG HDDFSFatSector(HDDFS_VOLUME *v, ULONG Cluster) {
+    return (v->FatByteOffset + (Cluster << v->FatEntryShift)) / v->SectorSize;
+}
+
 // Allocate Count clusters chained together, linked to nothing yet. In a batch. The free count is only a hint (an error can leave it too high), so the scan
 // looks at each cluster once: a scan that does not find Count free clusters ends with "disk full", takes back what it marked and corrects the count (it
 // went round the volume for ever before).
 static NTSTATUS HDDFSAllocateInBatch(HDDFS_VOLUME *v, ULONG Count, ULONG *First) {
+    HDDFSAllocLow = ~0u;
+    HDDFSAllocHigh = 0;
     if (Count > v->Alloc->FreeClusters || (v->IsEXFAT && !EXFATMayAllocate(v, Count)))
         return (NTSTATUS)0xC000007F; // STATUS_DISK_FULL
     ULONG prev = 0, c = v->Alloc->AllocationHint, n = 0, scanned = 0;
@@ -449,6 +462,10 @@ static NTSTATUS HDDFSAllocateInBatch(HDDFS_VOLUME *v, ULONG Count, ULONG *First)
                 break;
             if (!prev)
                 *First = c;
+            if (c < HDDFSAllocLow)
+                HDDFSAllocLow = c;
+            if (c > HDDFSAllocHigh)
+                HDDFSAllocHigh = c;
             prev = c;
             v->Alloc->FreeClusters--;
             v->UsedClusters++;
@@ -469,10 +486,17 @@ static NTSTATUS HDDFSAllocateInBatch(HDDFS_VOLUME *v, ULONG Count, ULONG *First)
 
 // Allocate Count clusters and link them after PreviousLast (0 = new chain). The link is written after the batch: the new clusters are on the disk before a
 // chain reaches them, so a power cut leaves at most clusters no file owns, never a chain into clusters marked free.
-NTSTATUS HDDFSAllocateClusters(HDDFS_VOLUME *v, ULONG PreviousLast, ULONG Count, ULONG *First) {
+// SameSectorLink (a growing file on the game's partition, HDDFSGrowOn): when the link and every new entry are in one sector, no drive flush is needed between
+// them. The link write carries the whole sector, new entries included, so whichever of the writes the drive puts on the disk (in any order, or only one), the
+// sector is either as before (nothing linked) or has the new entries and the link together.
+NTSTATUS HDDFSAllocateClusters(HDDFS_VOLUME *v, ULONG PreviousLast, ULONG Count, ULONG *First, bool SameSectorLink) {
     HDDFSBeginBatch();
     NTSTATUS status = HDDFSEndBatch(HDDFSAllocateInBatch(v, Count, First));
-    if (NT_SUCCESS(status))
+    bool oneSector = SameSectorLink && !v->IsEXFAT && PreviousLast && NT_SUCCESS(status) && HDDFSAllocLow <= HDDFSAllocHigh &&
+                     HDDFSFatSector(v, PreviousLast) == HDDFSFatSector(v, HDDFSAllocLow) && HDDFSFatSector(v, PreviousLast) == HDDFSFatSector(v, HDDFSAllocHigh);
+    if (oneSector)
+        hardware::ide::H720Stats.AllocNoBarrier++;
+    else if (NT_SUCCESS(status))
         status = HDDFSBarrier(v); // the new clusters are on the disk before anything links to them
     if (NT_SUCCESS(status) && PreviousLast)
         status = HDDFSSetFatEntry(v, PreviousLast, *First);
@@ -699,7 +723,7 @@ NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool
         return status;
     if (need > have) {
         ULONG first;
-        status = HDDFSAllocateClusters(v, last, need - have, &first);
+        status = HDDFSAllocateClusters(v, last, need - have, &first, LeaveSize && HDDFSGrowOn(v));
         if (!NT_SUCCESS(status))
             return status;
         if (!f->FirstCluster)
@@ -747,6 +771,86 @@ NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool
     f->FileSizeHigh = (ULONG)(NewSize >> 32);
     f->Flags |= FCB_DIRENT_DIRTY;
     return HDDFSFlushFcb(v, f);
+}
+
+// --- Growing files (#790 probe 17; the rules are at HDDFSGrowOn in hddfs.h)
+
+bool HDDFSGrowOn(HDDFS_VOLUME *v) {
+#if H720_FLUSH
+    return hardware::ide::H720Stats.GrowOn && hardware::ide::H720Game.FlushOn && !v->IsEXFAT && HDDFSIsGamePartition(v);
+#else
+    (void)v;
+    return false;
+#endif
+}
+
+// A write raised f's FileSize beyond the entry (or wrote inside what is already beyond it): f waits on the list for its publish. The first such write stamps the time.
+void HDDFSGrowDefer(HDDFS_VOLUME *v, HDDFS_FCB *f) {
+    hardware::ide::H720Stats.GrowWrites++;
+    if (f->Flags & FCB_GROW_PENDING)
+        return;
+    f->Flags |= FCB_GROW_PENDING;
+    f->GrowSince = hardware::ide::H720Now();
+    f->GrowVolume = v;
+    InsertTailList(&HDDFSGrowList, &f->GrowLink);
+}
+
+// The entry was written with FileSize (HDDFSFlushFcb): what the disk holds is what the file is.
+void HDDFSGrowPublished(HDDFS_FCB *f) {
+    f->PublishedSize = f->FileSize;
+    if (f->Flags & FCB_GROW_PENDING) {
+        f->Flags &= ~FCB_GROW_PENDING;
+        RemoveEntryList(&f->GrowLink);
+        hardware::ide::H720Stats.GrowPublishes++;
+    }
+}
+
+void HDDFSGrowForget(HDDFS_FCB *f) {
+    if (f->Flags & FCB_GROW_PENDING) {
+        f->Flags &= ~FCB_GROW_PENDING;
+        RemoveEntryList(&f->GrowLink);
+    }
+}
+
+NTSTATUS HDDFSGrowPublish(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Why) {
+    auto &st = hardware::ide::H720Stats;
+    st.GrowByBytes += Why == HDDFS_GROW_BYTES;
+    st.GrowByTime += Why == HDDFS_GROW_TIME;
+    st.GrowFlushes += Why == HDDFS_GROW_FLUSH;
+    NTSTATUS status = HDDFSFlushFcb(v, f); // the drive flush for the data and the link, then the entry
+    if (NT_SUCCESS(status))
+        status = HDDFSBarrier(v); // and the entry on the disk
+    return status;
+}
+
+// Ticks of the PM timer per millisecond.
+constexpr ULONG HDDFS_TICKS_PER_MS = 3375;
+
+void HDDFSGrowSweep() {
+    if (IsListEmpty(&HDDFSGrowList))
+        return;
+    ULONG now = hardware::ide::H720Now();
+    PLIST_ENTRY next;
+    for (PLIST_ENTRY l = HDDFSGrowList.Flink; l != &HDDFSGrowList; l = next) {
+        next = l->Flink; // publishing takes f off the list
+        auto f = CONTAINING_RECORD(l, HDDFS_FCB, GrowLink);
+        if ((now - f->GrowSince) / HDDFS_TICKS_PER_MS >= hardware::ide::H720Stats.GrowMs)
+            HDDFSGrowPublish(f->GrowVolume, f, HDDFS_GROW_TIME); // a failure leaves it pending: the next call tries again
+    }
+}
+
+NTSTATUS HDDFSGrowAfterWrite(HDDFS_VOLUME *v, HDDFS_FCB *f) {
+    auto &st = hardware::ide::H720Stats;
+    NTSTATUS status = STATUS_SUCCESS;
+    if (f->Flags & FCB_GROW_PENDING) {
+        ULONG ahead = f->FileSize - f->PublishedSize, age = (hardware::ide::H720Now() - f->GrowSince) / HDDFS_TICKS_PER_MS;
+        if ((ahead >> 10) >= st.GrowKb)
+            status = HDDFSGrowPublish(v, f, HDDFS_GROW_BYTES);
+        else if (age >= st.GrowMs)
+            status = HDDFSGrowPublish(v, f, HDDFS_GROW_TIME);
+    }
+    HDDFSGrowSweep();
+    return status;
 }
 
 } // namespace xk::filesystems
