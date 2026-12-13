@@ -327,6 +327,9 @@ func (c *Ctx) expect(a []string) (int, string) {
 // waitFrames waits N console frames: it reads the console's Present counter (status) and waits on
 // the console until the counter has advanced by N, so a slow or stalled console waits longer and
 // the count is the console's, not the PC clock's. A console that stops ticking fails the wait.
+// waitFramesSlack is added to twice the nominal time of N frames to give the wait's timeout; tests shorten it so a frozen console fails fast.
+var waitFramesSlack = 20 * time.Second
+
 func (c *Ctx) waitFrames(n int) (code int, et string) {
 	code, res, et := c.sub([]string{"status"})
 	if code != 0 {
@@ -338,7 +341,7 @@ func (c *Ctx) waitFrames(n int) (code int, et string) {
 		return ExitFailed, "wait N: the status reply has no presents counter"
 	}
 	cc := *c
-	if need := time.Duration(n)*time.Second/60*2 + 20*time.Second; cc.Timeout < need {
+	if need := time.Duration(n)*time.Second/60*2 + waitFramesSlack; cc.Timeout < need {
 		cc.Timeout = need
 	}
 	code, _, et = cc.sub([]string{"wait", fmt.Sprintf("presents>=%d", uint32(p)+uint32(n))})
