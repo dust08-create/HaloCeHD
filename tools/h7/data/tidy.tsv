@@ -9,7 +9,7 @@
 # Order for any/files/dirs: never the newest keep_newest; then older than max_age_days; then oldest first until under max_mb.
 # Never touched whatever this table says (code, tidy_never): key/token/password files, XboxBios.bin, links, anything git-tracked in a checkout, the folders named in the card, agent/keep, anything a running process has open.
 kind	folder	mode	pattern	skip	max_mb	max_age_days	keep_newest	note
-root	root:	any	*	CLAUDE.md|Halo 720p|HaloCeHD|XboxBios.bin|agent|archive|ghidra|oxos|restore|sdk docs|telemetry|toolchain|wt|.claude|.git|.gitignore|.gitattributes|.vscode	-	1	0	project root: only what belongs there; the rest untouched for a day goes to the trash
+root	root:	any	*	CLAUDE.*|Halo 720p|HaloCeHD|XboxBios.bin|agent|archive|ghidra|oxos|restore|sdk docs|telemetry|toolchain|wt|.claude|.git|.gitignore|.gitattributes|.vscode	-	1	0	project root: only what belongs there; the rest untouched for a day goes to the trash
 wtloose	wt:	any	*	-	-	1	0	loose files and folders in wt/ (logs, diffs, builds)
 worktrees	wt:	worktrees	*	-	-	-	0	finished work folders
 gate	gate:	gatewt	*	-	-	1	0	gate work folders left behind

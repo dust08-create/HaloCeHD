@@ -340,7 +340,7 @@ func probeRename(dir string) error {
 		if err = os.Rename(tmp, dir); err == nil {
 			return nil
 		}
-		time.Sleep(100 * time.Millisecond)
+		<-clk.After(100 * time.Millisecond)
 	}
 	return fmt.Errorf("PROBE LEFT %s: rename it back to %s by hand (%v)", tmp, dir, err)
 }
