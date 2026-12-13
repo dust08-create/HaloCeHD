@@ -158,8 +158,14 @@ struct HDDFS_VOLUME {
 // cache (filesystems/cache.cpp) and a block mapped while the lock is held stays usable until the lock is released.
 
 void HDDFSForgetVolume(HDDFS_VOLUME *v);
-void HDDFSAcquireVolume(HDDFS_VOLUME *v);
+void HDDFSAcquireVolume(HDDFS_VOLUME *v); // exclusive: every call that writes or changes what readers walk (FCB tree, directories, FAT, sizes)
 void HDDFSReleaseVolume(HDDFS_VOLUME *v);
+// Shared (#790, probe 17): file data reads and information queries. Any number of them hold the lock together, across the disk wait; a writer waits for them and
+// they queue behind a waiting writer. A shared holder changes nothing the others look at (FCB fields it touches are the chain hint, kept as a pair at
+// DISPATCH_LEVEL), and keeps at most two cache blocks mapped. HDDFSReleaseShared matches whichever of the two kinds the acquire gave.
+void HDDFSAcquireShared(HDDFS_VOLUME *v);
+void HDDFSReleaseShared(HDDFS_VOLUME *v);
+bool HDDFSLockIsFree(); // nobody holds or waits for the lock (the host tests check it between requests)
 NTSTATUS HDDFSDeviceIo(HDDFS_VOLUME *v, UCHAR Major, LONGLONG Offset, PVOID Buffer, ULONG Length);
 NTSTATUS HDDFSMapBlock(HDDFS_VOLUME *v, LONGLONG Offset, PUCHAR *Data);
 NTSTATUS HDDFSWriteBlockRange(HDDFS_VOLUME *v, LONGLONG BlockOffset, ULONG Start, ULONG Length);

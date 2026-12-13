@@ -317,17 +317,16 @@ void InvalidateCacheDevice(FSCACHE_EXTENSION *) { for (auto &c : cache) c.valid 
 static void cacheReset() { for (auto &c : cache) { c.valid = false; c.maps = 0; } cacheClock = 0; }
 
 // ---------------------------------------------------------------- the rest of what the three files import
-static int lockDepth;
 extern "C" {
 PVOID NTAPI ExAllocatePoolWithTag(SIZE_T n, ULONG) { return halloc(n); }
 void NTAPI ExFreePool(PVOID p) { hfree(p); }
 void NTAPI KeEnterCriticalRegion() {}
 void NTAPI KeLeaveCriticalRegion() {}
-void NTAPI KeInitializeEvent(PKEVENT, EVENT_TYPE, BOOLEAN) { lockDepth = 0; }
-LONG NTAPI KeSetEvent(PKEVENT, LONG, BOOLEAN) { lockDepth--; return 0; }
+void NTAPI KeInitializeEvent(PKEVENT, EVENT_TYPE, BOOLEAN) {}
+LONG NTAPI KeSetEvent(PKEVENT, LONG, BOOLEAN) { return 0; }
+// The lock waits only when somebody holds it against the caller: in this one-thread test that is a lock taken twice (the wait would never end).
 NTSTATUS NTAPI KeWaitForSingleObject(PVOID, KWAIT_REASON, KPROCESSOR_MODE, BOOLEAN, PLARGE_INTEGER) {
-    CHECK(lockDepth == 0, "the volume lock is taken twice (the second wait would never end)");
-    lockDepth++;
+    CHECK(false, "the volume lock is taken twice (the second wait would never end)");
     return STATUS_SUCCESS;
 }
 void NTAPI KeQuerySystemTime(PLARGE_INTEGER t) { static LONGLONG n; t->QuadPart = 0x01DB000000000000ll + (n += 10000000); }
@@ -614,7 +613,7 @@ static NTSTATUS callDriver(Rq &r, PFILE_OBJECT fo) {
     u8 major = r.st[1].MajorFunction;
     if (gOpNo < 8191) { gOpNo++; u32 n = 0; char *t = gOpText[gOpNo]; t[n++] = (char)('0' + major / 10); t[n++] = (char)('0' + major % 10); t[n++] = ' '; for (u32 q = 0; gWhat[q] && n < 62; q++) t[n++] = gWhat[q]; t[n] = 0; }
     HDDFSDriverObject.MajorFunction[major](gDev, &r.irp);
-    CHECK(lockDepth == 0, "the volume lock is still held after the request");
+    CHECK(HDDFSLockIsFree(), "the volume lock is still held after the request");
     (void)fo;
     return r.irp.IoStatus.Status;
 }
@@ -741,7 +740,7 @@ static void closeFile(int h) {
 static void startRun(bool journal) {
     heapReset(); cacheReset();
     HDDFSInitialize();
-    lockDepth = 0;
+    xk::hardware::ide::H720Stats.SharedOn = 1; // reads hold the lock shared, as the kernel does by default
     live.copyFrom(baseS);
     D.s = &live; D.journal = journal; D.cmdNo = 0; D.reads = 0; D.failCmd = -1; D.failed = false; nj = 0; gOpNo = 0; nflush = 0; memset(opFlush, 0, sizeof opFlush);
     xk::hardware::ide::H720Game.GamePart = gFlushMode ? 1 : 0; xk::hardware::ide::H720Game.FlushOn = 1;
@@ -884,7 +883,7 @@ static void verifyClean() {
 }
 // A fresh mount of the live image counts the same free clusters.
 static void verifyRemount(const Store &s, const Rep &r) {
-    heapReset(); cacheReset(); HDDFSInitialize(); lockDepth = 0;
+    heapReset(); cacheReset(); HDDFSInitialize();
     D.s = const_cast<Store *>(&s); D.journal = false; D.failCmd = -1;
     memset(&gTarget, 0, sizeof gTarget); gTarget.StackSize = 1;
     NTSTATUS st = FATXMountVolume(&gTarget);

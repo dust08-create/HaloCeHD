@@ -211,6 +211,30 @@ extern "C" void Start() {
         PriorityFloorLeave(F, &t, Set());
         CHECK(PriorityFloorRealBase(F, &t) == 8, "and the plain one after");
     }
+    {   // several holders (probe 17: readers share the lock): one slot each, restored exactly and independently, a full set refuses and counts
+        PRIORITY_FLOOR_SET<3> S = {};
+        T a = {8, 8}, b = {9, 9}, c = {8, 8}, d = {8, 8};
+        // a slot is taken by Enter (as the kernel's FloorEnter does: Take, then Enter at once)
+        PRIORITY_FLOOR *fa = PriorityFloorTake(S, &a);
+        PriorityFloorEnter(*fa, &a, LEVEL, Set());
+        PRIORITY_FLOOR *fb = PriorityFloorTake(S, &b);
+        PriorityFloorEnter(*fb, &b, LEVEL, Set());
+        PRIORITY_FLOOR *fc = PriorityFloorTake(S, &c);
+        PriorityFloorEnter(*fc, &c, LEVEL, Set());
+        CHECK(fa && fb && fc && fa != fb && fb != fc && fa != fc, "three holders get three slots");
+        CHECK(a.Priority == LEVEL && b.Priority == LEVEL && c.Priority == LEVEL, "all three are raised");
+        CHECK(PriorityFloorTake(S, &d) == nullptr && S.Busy == 1, "a fourth holder finds no slot and is counted");
+        CHECK(PriorityFloorTake(S, &a) == fa && PriorityFloorFind(S, &b) == fb && PriorityFloorFind(S, &d) == nullptr, "a thread finds its own slot again");
+        PriorityFloorLeave(*PriorityFloorFind(S, &b), &b, Set());
+        CHECK(b.Priority == 9 && b.BasePriority == 9 && a.Priority == LEVEL && c.Priority == LEVEL, "one leaves, the others keep the floor");
+        PRIORITY_FLOOR *fd = PriorityFloorTake(S, &d);
+        CHECK(fd == fb, "its slot is free for the next");
+        PriorityFloorEnter(*fd, &d, LEVEL, Set());
+        PriorityFloorEnded(*PriorityFloorFind(S, &a), &a); // a ends while holding
+        CHECK(PriorityFloorFind(S, &a) == nullptr && a.Priority == LEVEL, "an ended thread frees its slot and nothing is written to it");
+        PriorityFloorLeave(*PriorityFloorFind(S, &c), &c, Set()); PriorityFloorLeave(*PriorityFloorFind(S, &d), &d, Set());
+        CHECK(c.Priority == 8 && d.Priority == 8 && !S.Slot[0].Thread && !S.Slot[1].Thread && !S.Slot[2].Thread, "all restored, all free");
+    }
     outn("failures: ", (u64)failures);
     out(failures ? "FAIL\n" : "PASS\n");
     ExitProcess(failures ? 1 : 0);

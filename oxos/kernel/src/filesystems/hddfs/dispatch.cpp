@@ -562,7 +562,11 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     // pended one.
     bool asyncNoCache = !(fo->Flags & FO_SYNCHRONOUS_IO) && (Irp->Flags & IRP_NOCACHE) && length && !unaligned;
     bool pend = false;
-    HDDFSAcquireVolume(v);
+    // #790 (probe 17): a read holds the lock shared, so reads of one or of several files overlap across the disk wait; a write holds it alone.
+    if (write)
+        HDDFSAcquireVolume(v);
+    else
+        HDDFSAcquireShared(v);
     NTSTATUS status = STATUS_SUCCESS;
     ULONG done = 0;
     if (write) {
@@ -634,7 +638,10 @@ static NTSTATUS NTAPI HDDFSFsdReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     if (!write)
         HDDFSLogRead(f, (ULONGLONG)offset.QuadPart, length, status, done);
 #endif
-    HDDFSReleaseVolume(v);
+    if (write)
+        HDDFSReleaseVolume(v);
+    else
+        HDDFSReleaseShared(v);
     if (pend) {
         IoMarkIrpPending(Irp);
         HDDFSComplete(Irp, status, done);
@@ -690,7 +697,7 @@ static NTSTATUS NTAPI HDDFSFsdQueryInformation(PDEVICE_OBJECT DeviceObject, PIRP
     auto out = (PUCHAR)Irp->UserBuffer;
     if (!f || (f->Flags & FCB_VOLUME))
         return HDDFSComplete(Irp, STATUS_INVALID_PARAMETER);
-    HDDFSAcquireVolume(v);
+    HDDFSAcquireShared(v); // reads FCB fields only; a writer changes them under the exclusive lock
     NTSTATUS status = STATUS_SUCCESS;
     ULONG info = 0;
     LARGE_INTEGER times[4];
@@ -768,7 +775,7 @@ static NTSTATUS NTAPI HDDFSFsdQueryInformation(PDEVICE_OBJECT DeviceObject, PIRP
     default:
         status = STATUS_INVALID_PARAMETER;
     }
-    HDDFSReleaseVolume(v);
+    HDDFSReleaseShared(v);
     return HDDFSComplete(Irp, status, info);
 }
 

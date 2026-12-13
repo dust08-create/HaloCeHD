@@ -17,27 +17,52 @@ extern "C" void KiThreadStartup();
 
 KPROCESS IdleProcess, SystemProcess;
 
-// #790: the floor under the file system lock's owner (priority_floor.h). Every call is at DISPATCH_LEVEL.
-static PRIORITY_FLOOR Floor;
+// #790: the floors under the file system lock's holders (priority_floor.h): one slot per holder, as many as the lock admits at once (one writer, or the readers).
+// Every call is at DISPATCH_LEVEL.
+constexpr unsigned FLOOR_SLOTS = 6;
+static PRIORITY_FLOOR_SET<FLOOR_SLOTS> Floor;
 struct FloorSetPriority {
     void operator()(PKTHREAD t, SCHAR p) const { SetPriorityThread(t, p); }
 };
 
+// These take the set where priority_floor.h's take one floor, so the call sites in this file stay as they were: a thread that has no slot has no floor.
+template <class SETPRIORITY>
+static inline void PriorityFloorSuspend(PRIORITY_FLOOR_SET<FLOOR_SLOTS> &S, PKTHREAD T, SETPRIORITY SetPriority) {
+    if (PRIORITY_FLOOR *f = PriorityFloorFind(S, T))
+        PriorityFloorSuspend(*f, T, SetPriority);
+}
+template <class SETPRIORITY>
+static inline void PriorityFloorResume(PRIORITY_FLOOR_SET<FLOOR_SLOTS> &S, PKTHREAD T, SETPRIORITY SetPriority) {
+    if (PRIORITY_FLOOR *f = PriorityFloorFind(S, T))
+        PriorityFloorResume(*f, T, SetPriority);
+}
+static inline void PriorityFloorEnded(PRIORITY_FLOOR_SET<FLOOR_SLOTS> &S, PKTHREAD T) {
+    if (PRIORITY_FLOOR *f = PriorityFloorFind(S, T))
+        PriorityFloorEnded(*f, T);
+}
+static inline SCHAR PriorityFloorRealBase(PRIORITY_FLOOR_SET<FLOOR_SLOTS> &S, PKTHREAD T) {
+    PRIORITY_FLOOR *f = PriorityFloorFind(S, T);
+    return f ? PriorityFloorRealBase(*f, T) : T->BasePriority;
+}
+
 ULONG FloorEnter(PKTHREAD Thread, SCHAR Level) {
     unsigned long busy = Floor.Busy;
-    PriorityFloorEnter(Floor, Thread, Level, FloorSetPriority());
-    return (Floor.Thread == Thread && Floor.Raised ? FLOOR_RAISED : 0) | (Floor.Busy != busy ? FLOOR_BUSY : 0);
+    PRIORITY_FLOOR *f = PriorityFloorTake(Floor, Thread);
+    if (!f)
+        return FLOOR_BUSY; // more holders than slots: the thread runs without a floor
+    PriorityFloorEnter(*f, Thread, Level, FloorSetPriority());
+    return (f->Thread == Thread && f->Raised ? FLOOR_RAISED : 0) | (Floor.Busy != busy ? FLOOR_BUSY : 0);
 }
 
 ULONG FloorEnsure(PKTHREAD Thread, SCHAR Level) {
-    bool had = Floor.Thread == Thread; // the hand-over put it on already
-    unsigned long busy = Floor.Busy;
-    PriorityFloorEnsure(Floor, Thread, Level, FloorSetPriority());
-    return (!had && Floor.Thread == Thread && Floor.Raised ? FLOOR_RAISED : 0) | (Floor.Busy != busy ? FLOOR_BUSY : 0);
+    if (PriorityFloorFind(Floor, Thread))
+        return 0; // the hand-over put it on already
+    return FloorEnter(Thread, Level);
 }
 
 void FloorLeave(PKTHREAD Thread) {
-    PriorityFloorLeave(Floor, Thread, FloorSetPriority());
+    if (PRIORITY_FLOOR *f = PriorityFloorFind(Floor, Thread))
+        PriorityFloorLeave(*f, Thread, FloorSetPriority());
 }
 
 SCHAR FloorRealBase(PKTHREAD Thread) {

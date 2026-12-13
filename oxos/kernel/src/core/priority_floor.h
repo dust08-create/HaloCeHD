@@ -110,3 +110,35 @@ template <class THREAD>
 static inline signed char PriorityFloorRealBase(const PRIORITY_FLOOR &F, const THREAD *T) {
     return F.Thread == T && F.Raised ? F.SavedBase : T->BasePriority;
 }
+
+// #790 (probe 17): the file system lock now has several holders at once (readers), each with a floor. The set keeps one PRIORITY_FLOOR per holder; a thread's
+// floor is the slot that names it. Find: the thread's slot or null. Take: the thread's slot, else a free one, else null (more holders than slots: the caller counts
+// it as Busy and the thread simply runs without a floor). Slots are never moved, so a pointer stays valid until Leave or Ended frees it.
+template <unsigned N>
+struct PRIORITY_FLOOR_SET {
+    PRIORITY_FLOOR Slot[N];
+    unsigned long Busy; // Enter calls that found no slot
+};
+
+template <unsigned N, class THREAD>
+static inline PRIORITY_FLOOR *PriorityFloorFind(PRIORITY_FLOOR_SET<N> &S, const THREAD *T) {
+    for (unsigned i = 0; i < N; i++) {
+        if (S.Slot[i].Thread == T)
+            return &S.Slot[i];
+    }
+    return nullptr;
+}
+
+template <unsigned N, class THREAD>
+static inline PRIORITY_FLOOR *PriorityFloorTake(PRIORITY_FLOOR_SET<N> &S, const THREAD *T) {
+    PRIORITY_FLOOR *free = nullptr;
+    for (unsigned i = 0; i < N; i++) {
+        if (S.Slot[i].Thread == T)
+            return &S.Slot[i];
+        if (!S.Slot[i].Thread && !free)
+            free = &S.Slot[i];
+    }
+    if (!free)
+        S.Busy++;
+    return free;
+}

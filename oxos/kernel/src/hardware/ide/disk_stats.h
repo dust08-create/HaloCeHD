@@ -10,6 +10,11 @@ namespace xk::hardware::ide {
 
 constexpr ULONG H720_STATS_MAGIC = 0x31423748; // "H7B1"
 
+// One class of file system lock acquisitions (#790 probe 17): how many, the time they waited in all, the worst wait, and how many waited 10 us or more.
+struct H720_LOCK_CLASS {
+    ULONG Count, Sum, Max, Waited;
+};
+
 // The block is only ever added to at the end: offsets up to and including UdmaMode (0x160) are frozen (a block of an older build is kept up to there,
 // UdmaStatsKept, UDMA_STATS_KEPT_END); a field there never changes its meaning or place.
 struct H720_DISK_STATS {
@@ -114,6 +119,24 @@ struct H720_DISK_STATS {
     // value; the read-back is compared and counted in CtlMismatch, and with the byte set a mismatch is only counted (no recovery to 0xC0, no drive step back to UDMA 2). Cleared at every start.
     UCHAR CtlOverride;   // 0x3E4
     UCHAR CtlOverridePad[3]; // 0x3E5
+    // #790 (probe 17): the file system lock shared for reads, and growing files that publish their size later. SharedOn, GrowOn, GrowKb and GrowMs are pokes (not
+    // cleared by the reset byte); everything from LockRd on is counters, cleared by it.
+    UCHAR SharedOn;      // 0x3E8 poke 0/1 (default 1): file data reads and information queries hold the lock shared; 0 = exclusive as before probe 17
+    UCHAR GrowOn;        // 0x3E9 poke 0/1 (default 1): a write beyond the published size of a file on the game's FATX partition leaves the size, and the drive flushes, to
+                         //       a later publish (close, flush, GrowKb, GrowMs, any call that needs the entry); 0 = every growing write publishes at once, as before
+    UCHAR GrowPad[2];    // 0x3EA
+    ULONG GrowKb;        // 0x3EC poke: publish a growing file's size when this many KB were written beyond the published size (default 4096)
+    ULONG GrowMs;        // 0x3F0 poke: and when the oldest unpublished write is this old, ms (default 2000), tested at the next write or create
+    H720_LOCK_CLASS LockRd; // 0x3F4 acquisitions of the lock shared: count, wait sum, worst wait, waits of 10 us or more (PM timer ticks)
+    H720_LOCK_CLASS LockWr; // 0x404 the same for exclusive acquisitions (writes, creates, metadata, and reads while SharedOn is 0)
+    ULONG SharedPeak;    // 0x414 most shared holders at one time (the lock's own total since the start, refreshed at each acquisition; counted from the grant)
+    ULONG SharedOverlap; // 0x418 shared acquisitions that found another shared holder inside (the same)
+    ULONG GrowWrites;    // 0x41C writes that left the size and the flushes to a later publish
+    ULONG GrowPublishes; // 0x420 sizes published (any reason)
+    ULONG GrowByBytes;   // 0x424 of those: GrowKb reached
+    ULONG GrowByTime;    // 0x428 of those: GrowMs reached (at a later write or create)
+    ULONG GrowFlushes;   // 0x42C file flush requests that published a size
+    ULONG AllocNoBarrier; // 0x430 allocations whose new FAT entries and the link share one sector: linked without the drive flush before it
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
@@ -130,7 +153,10 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, UdmaSpare) == 0x334 && __built
 static_assert(__builtin_offsetof(H720_DISK_STATS, StartTries) == 0x3C4 && __builtin_offsetof(H720_DISK_STATS, StartStatus) == 0x3C7);
 static_assert(__builtin_offsetof(H720_DISK_STATS, DashCaller) == 0x3C8 && __builtin_offsetof(H720_DISK_STATS, PrevFwCaller) == 0x3DC && __builtin_offsetof(H720_DISK_STATS, DashCount) == 0x3E3);
 static_assert(__builtin_offsetof(H720_DISK_STATS, CtlOverride) == 0x3E4);
-static_assert(sizeof(H720_DISK_STATS) == 0x3E8);
+static_assert(__builtin_offsetof(H720_DISK_STATS, SharedOn) == 0x3E8 && __builtin_offsetof(H720_DISK_STATS, GrowKb) == 0x3EC &&
+              __builtin_offsetof(H720_DISK_STATS, LockRd) == 0x3F4 && __builtin_offsetof(H720_DISK_STATS, LockWr) == 0x404 &&
+              __builtin_offsetof(H720_DISK_STATS, SharedPeak) == 0x414 && __builtin_offsetof(H720_DISK_STATS, AllocNoBarrier) == 0x430);
+static_assert(sizeof(H720_DISK_STATS) == 0x434);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);
@@ -168,7 +194,7 @@ extern ULONG H720FsMark, H720ReqStart; // file system lock taken or last request
 extern PVOID H720ReqIrp;               // the request IRP the stamp belongs to
 void H720NoteRequestStart(ULONG Major); // IoSynchronousFsdRequest begins
 void H720NoteRequestBack();             // IoSynchronousFsdRequest returns
-void H720NoteLock(ULONG Ticks);         // the file system lock was taken after Ticks of waiting
+void H720NoteLock(ULONG Ticks, bool Shared, ULONG SharedPeak, ULONG SharedOverlap); // the file system lock was taken (shared or not) after Ticks of waiting
 void H720NoteGrantRun(ULONG Ticks);     // the lock was handed to a waiter Ticks ago and its owner runs now
 void H720NoteHold(ULONG Ticks);         // the lock is released after being held Ticks
 void H720NoteFloor(bool HandOver, ULONG Flags); // the floor was put on a thread (hand-over or the owner's own call); Flags = core FLOOR_RAISED, FLOOR_BUSY

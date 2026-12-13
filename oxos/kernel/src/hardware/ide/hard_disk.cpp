@@ -66,6 +66,7 @@ static void H720CheckReset() {
     memset(&st.Grant, 0, __builtin_offsetof(H720_DISK_STATS, CtlUdma) - __builtin_offsetof(H720_DISK_STATS, Grant));
     st.FloorBusy = 0;
     st.CtlMismatch = 0;
+    memset(&st.LockRd, 0, sizeof(H720_DISK_STATS) - __builtin_offsetof(H720_DISK_STATS, LockRd)); // probe 17 counters, to the end of the block
     memset(&st.DmaOk, 0, sizeof(st.DmaOk) + sizeof(st.DmaErr) + sizeof(st.DmaBmErr) + sizeof(st.DmaTimeout) + sizeof(st.DmaIcrc));}
 
 static H720_DIR_TIMES &H720Dir(bool Write) {
@@ -90,13 +91,21 @@ void H720NoteRequestBack() {
 }
 
 // The file system lock was waited for (volume.cpp).
-void H720NoteLock(ULONG Ticks) {
+void H720NoteLock(ULONG Ticks, bool Shared, ULONG SharedPeak, ULONG SharedOverlap) {
     H720_DISK_STATS &st = H720Stats;
     st.LockCount++;
     st.LockSum += Ticks;
     if (Ticks > st.LockMax)
         st.LockMax = Ticks;
     st.LockWaited += Ticks >= 34; // 10 us
+    H720_LOCK_CLASS &c = Shared ? st.LockRd : st.LockWr; // #790 probe 17: reads and the rest apart
+    c.Count++;
+    c.Sum += Ticks;
+    if (Ticks > c.Max)
+        c.Max = Ticks;
+    c.Waited += Ticks >= 34;
+    st.SharedPeak = SharedPeak; // the lock's own totals (they restart with the kernel; the reset byte clears these copies)
+    st.SharedOverlap = SharedOverlap;
 }
 
 // The lock was handed to a waiter Ticks ago and the waiter's acquire returns now (volume.cpp): how long the owner waited for the CPU.
@@ -230,6 +239,10 @@ void H720InitDiskStats() {
     H720Stats.SplitOn = 1;
     H720Stats.LookAheadOn = 1;
     H720Stats.FloorOn = 1;
+    H720Stats.SharedOn = 1;
+    H720Stats.GrowOn = 1;
+    H720Stats.GrowKb = 4096;
+    H720Stats.GrowMs = 2000;
 }
 
 void DiskModelLine(char *Line, ULONG Size) {
