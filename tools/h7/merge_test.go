@@ -128,19 +128,47 @@ func TestWtMakesAndRemovesAWorktree(t *testing.T) {
 	}
 }
 
+// outsideBase returns a directory that is not under any checkout and where creating and removing a tree works
+// here, or "" when none does. stockXBEPath walks up from root, so the tree must not sit under a checkout.
+// go test's GOTMPDIR is inside the project, and os.RemoveAll fails under AppData\Local on some machines.
+func outsideBase(t *testing.T) string {
+	var cands []string
+	if wd, err := os.Getwd(); err == nil {
+		if vol := filepath.VolumeName(wd); vol != "" {
+			cands = append(cands, vol+string(filepath.Separator))
+		}
+	}
+	if d, err := os.UserCacheDir(); err == nil && d != "" {
+		cands = append(cands, d)
+	}
+	for _, base := range cands {
+		probe, err := os.MkdirTemp(base, "h7stockxbe-probe")
+		if err != nil {
+			continue
+		}
+		write(t, probe, "a/b.xbe", "x")
+		if os.RemoveAll(probe) == nil {
+			return base
+		}
+	}
+	return ""
+}
+
 func TestStockXBEPath(t *testing.T) {
-	proj := t.TempDir()
+	base := outsideBase(t)
+	if base == "" {
+		t.Skip("no directory outside the checkout where a temp tree can be created and removed on this machine")
+	}
+	proj, err := os.MkdirTemp(base, "h7stockxbe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(proj) })
 	root := filepath.Join(proj, "wt", "9")
 	write(t, root, "README.md", "x\n")
 	t.Setenv("H7_BASE_XBE", "")
-	// stockXBEPath walks up from root. go test's temp dir sits inside the project (GOTMPDIR), so a stock copy
-	// above the temp dir is found by design: the no-copy outcome is that ancestor copy when one exists.
-	want := filepath.Join(root, "base", stockXBEName)
-	if up := ancestorStock(root); up != "" {
-		want = up
-	}
-	if got := stockXBEPath(root); got != want {
-		t.Errorf("nothing under the root: want %s, got %s", want, got)
+	if got := stockXBEPath(root); got != filepath.Join(root, "base", stockXBEName) {
+		t.Errorf("nothing exists: %s", got)
 	}
 	write(t, proj, "HaloCeHD/base/"+stockXBEName, "stock")
 	if got := stockXBEPath(root); got != filepath.Join(proj, "HaloCeHD", "base", stockXBEName) {
@@ -153,27 +181,6 @@ func TestStockXBEPath(t *testing.T) {
 	t.Setenv("H7_BASE_XBE", "elsewhere.xbe")
 	if got := stockXBEPath(root); got != "elsewhere.xbe" {
 		t.Errorf("the env var wins: %s", got)
-	}
-}
-
-// ancestorStock is the first stock copy the walk meets above root (the candidates stockXBEPath checks), or "".
-func ancestorStock(root string) string {
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return ""
-	}
-	for a := filepath.Dir(abs); ; a = filepath.Dir(a) {
-		for _, c := range []string{
-			filepath.Join(a, "base", stockXBEName),
-			filepath.Join(a, "HaloCeHD", "base", stockXBEName),
-		} {
-			if fileExists(c) {
-				return c
-			}
-		}
-		if filepath.Dir(a) == a {
-			return ""
-		}
 	}
 }
 
