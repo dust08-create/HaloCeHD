@@ -39,7 +39,7 @@ struct H720_HANG_BLOCK {
     ULONG Magic;         // 0x00
     ULONG Size;          // 0x04
     UCHAR SuspendOn;     // 0x08 switch (a), default 0: suspend the other title threads before the shutdown callbacks (poke 1 = on)
-    UCHAR GpuOn;         // 0x09 switch (b), default 0: stop the GPU's FIFO and graphics engines in the quick reboot's quiesce (poke 1 = on)
+    UCHAR GpuOff;        // 0x09 switch (b), default 0 = ON: the quick reboot's quiesce drains the GPU's command FIFO (100 ms at most), stops its pusher and puller and resets the FIFO and graphics engines; poke 1 = leave the GPU alone (for comparison)
     UCHAR HungSeq;       // 0x0A BootSeq (low byte) of the start whose title was running when the last start found CMOS 0x70 = 'T' (0 otherwise)
     UCHAR HungRun;       // 0x0B how long that start had run, in units of 4.096 s since the kernel started (0xFF = 255 or more, about 17 minutes); 0 otherwise
     ULONG BootSeq;       // 0x0C starts this block has seen (cold start 1, each quick reboot +1)
@@ -61,8 +61,18 @@ struct H720_HANG_BLOCK {
     UCHAR HungIdle;      // 0x8D 1 = the newest sample interrupted the idle thread (everything waits)
     UCHAR HungSamples;   // 0x8E how many of HungEip are valid (0 to 3; 0 unless CMOS 0x70 was 'T' and that start ran at least 4 s)
     UCHAR HungPad;       // 0x8F
+    // The graphics stop of the quick reboot's quiesce (last run; GpuRuns, GpuPmcBefore and GpuPmcAfter above are its counter and PMC words):
+    ULONG GpuStBefore;   // 0x90 PGRAPH status 0x400700 when the quiesce began (0 = idle)
+    ULONG GpuStAfter;    // 0x94 the same after the reset
+    ULONG GpuDmaGet;     // 0x98 PFIFO CACHE1 DMA_GET 0x3244 when the wait ended (equal to DmaPut = the FIFO had run empty)
+    ULONG GpuDmaPut;     // 0x9C DMA_PUT 0x3240 then
+    ULONG GpuIntr[3];    // 0xA0 the interrupt causes pending when the wait ended, as the wait leaves them (interrupts are off): PMC 0x100, PGRAPH 0x400100, PFIFO 0x2100
+    ULONG GpuWaitTicks;  // 0xAC PM timer ticks (3.375 MHz) the wait took; 0 = nothing to wait for
+    UCHAR GpuWaitOut;    // 0xB0 1 = the last wait ran out (100 ms) before the FIFO was empty and 0x400700 read 0
+    UCHAR GpuOuts;       // 0xB1 times the wait ran out (up to 255)
+    UCHAR GpuPad[2];     // 0xB2
 };
-static_assert(sizeof(H720_HANG_BLOCK) == 0x90);
+static_assert(sizeof(H720_HANG_BLOCK) == 0xB4);
 extern H720_HANG_BLOCK H720Hang; // XK_PERSIST; zero at a cold start (except what TakePreviousBootMarks copies from CMOS)
 
 // Named start-up steps: a step's mark is the address H720StepMarks + step, so a hang names the step by that address (see the map for H720StepMarks).

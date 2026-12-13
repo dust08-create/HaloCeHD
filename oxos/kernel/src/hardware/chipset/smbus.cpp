@@ -269,19 +269,49 @@ extern "C" void KiQuickRebootQuiesce() {
     *(volatile UCHAR *)0xFEC0011B = 0;  // PCM out: stopped
     *(volatile UCHAR *)0xFEC0017B = 0;  // S/PDIF out: stopped
     *(volatile ULONG *)0xFD000140 = 0; // NV2A interrupts off
-    if (diagnostics::H720Hang.GpuOn) {
-        // Probe 4 switch (b): the GPU's FIFO and graphics engines reset (PMC_ENABLE 0xFD000200 bits 8 and 12 off, then the old value back), as
-        // QuiesceBusMasters does at a cold boot (spec/oxos_internal/10 §2 step 7.2). Nothing else: the scan-out (PCRTC, PRAMDAC) and the overlay stay.
-        auto pmc = (volatile ULONG *)0xFD000200;
-        ULONG enable = *pmc;
-        diagnostics::H720Hang.GpuPmcBefore = enable;
-        if ((enable & 0x1100) == 0x1100) { // both engines on: a switched-off block is left alone
-            *pmc = enable & ~0x1100u;
-            (void)*pmc;
-            *pmc = enable;
-            diagnostics::H720Hang.GpuRuns++;
+    if (!diagnostics::H720Hang.GpuOff) {
+        // The GPU's graphics stop (H720 #780: the new title's start-up waits for PGRAPH 0x400700 = 0 for ever when the engine is left busy). The title's threads
+        // are stopped, so nobody adds commands. In this order: (a) wait, 100 ms at most, until the command FIFO has run empty (DMA_GET 0x3244 = DMA_PUT 0x3240)
+        // and the engine is idle; (b) the FIFO's pusher and puller off, as the error screens do (spec/oxos_internal/29 §3 step 2) and the stock graphics device's
+        // teardown (spec/stock/29 §6); (c) the FIFO and graphics engines reset (PMC_ENABLE 0xFD000200 bits 8 and 12 off, then the old value back), as
+        // QuiesceBusMasters does at a cold boot (spec/oxos_internal/10 §2 step 7.2), in every case: it is what helps when the engine is stuck and would never
+        // drain. Only the scan-out (PCRTC, PRAMDAC) and the overlay stay. A block that is switched off is never touched (reading it can hang).
+        auto &hang = diagnostics::H720Hang;
+        auto nv = [](ULONG offset) -> volatile ULONG & { return *(volatile ULONG *)(0xFD000000 + offset); };
+        ULONG enable = nv(0x200);
+        hang.GpuPmcBefore = enable;
+        if ((enable & 0x1100) == 0x1100) {
+            hang.GpuStBefore = nv(0x400700);
+            ULONG start = inl(0x8008), waited = 0; // the ACPI PM timer, 3.375 MHz: 337500 ticks = 100 ms
+            while (nv(0x3244) != nv(0x3240) || nv(0x400700) != 0) {
+                waited = inl(0x8008) - start;
+                if (waited >= 337500)
+                    break;
+            }
+            hang.GpuWaitTicks = waited;
+            hang.GpuWaitOut = waited >= 337500;
+            if (hang.GpuWaitOut && hang.GpuOuts < 255)
+                hang.GpuOuts++;
+            hang.GpuDmaGet = nv(0x3244);
+            hang.GpuDmaPut = nv(0x3240);
+            hang.GpuIntr[0] = nv(0x100);
+            hang.GpuIntr[1] = nv(0x400100);
+            hang.GpuIntr[2] = nv(0x2100);
+            nv(0x3220) = 0; // the push buffer fetch (the pusher) off
+            nv(0x3200) = 0; // CACHE1 access off
+            nv(0x3250) = 0; // the puller off
+            nv(0x2500) = 0; // no channel switches
+            nv(0x400720) = 0; // the graphics engine's FIFO off
+            nv(0x200) = enable & ~0x1100u;
+            (void)nv(0x200);
+            nv(0x200) = enable;
+            hang.GpuRuns++;
+            hang.GpuPmcAfter = nv(0x200);
+            if ((hang.GpuPmcAfter & 0x1100) == 0x1100)
+                hang.GpuStAfter = nv(0x400700);
+        } else {
+            hang.GpuPmcAfter = nv(0x200);
         }
-        diagnostics::H720Hang.GpuPmcAfter = *pmc;
         diagnostics::BootStep(diagnostics::STEP_QUIESCE_GPU);
     }
     // NIC (spec/oxos_internal/25 §7): transmitter and receiver off, then the descriptor engine reset and the card left as the 2BL leaves it at a cold boot
