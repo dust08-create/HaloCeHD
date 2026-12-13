@@ -110,6 +110,10 @@ struct H720_DISK_STATS {
     UCHAR HandedOver;    // 0x3E1 1 = a host kernel handed the console over (set when the dashboard is launched)
     UCHAR LoadFails;     // 0x3E2 image loads that failed in this start
     UCHAR DashCount;     // 0x3E3 dashboard launches in this start
+    // #790 (probe 15e): a dev poke. Nonzero = every controller timing write of a mode change (and of the re-ask after a channel reset) writes exactly this byte to PCI 0x63 instead of the table's
+    // value; the read-back is compared and counted in CtlMismatch, and with the byte set a mismatch is only counted (no recovery to 0xC0, no drive step back to UDMA 2). Cleared at every start.
+    UCHAR CtlOverride;   // 0x3E4
+    UCHAR CtlOverridePad[3]; // 0x3E5
 };
 static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
               __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
@@ -125,7 +129,8 @@ static_assert(__builtin_offsetof(H720_DISK_STATS, UdmaFallback) == 0x334 && __bu
               __builtin_offsetof(H720_DISK_STATS, DmaTimeout) == 0x38C && __builtin_offsetof(H720_DISK_STATS, DmaIcrc) == 0x3A8);
 static_assert(__builtin_offsetof(H720_DISK_STATS, StartTries) == 0x3C4 && __builtin_offsetof(H720_DISK_STATS, StartStatus) == 0x3C7);
 static_assert(__builtin_offsetof(H720_DISK_STATS, DashCaller) == 0x3C8 && __builtin_offsetof(H720_DISK_STATS, PrevFwCaller) == 0x3DC && __builtin_offsetof(H720_DISK_STATS, DashCount) == 0x3E3);
-static_assert(sizeof(H720_DISK_STATS) == 0x3E4);
+static_assert(__builtin_offsetof(H720_DISK_STATS, CtlOverride) == 0x3E4);
+static_assert(sizeof(H720_DISK_STATS) == 0x3E8);
 // Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);

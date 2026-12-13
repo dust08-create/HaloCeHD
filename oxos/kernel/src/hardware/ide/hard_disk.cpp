@@ -1036,9 +1036,16 @@ static bool H720ApplyLookAhead() {
 // access goes through HalReadWritePCISpace, which does its own cli around the index and data port pair (and ends with sti, so no outer cli would hold): the
 // two accesses are each atomic, the write and the read-back are not, and nothing else writes this byte. The caller is at the channel's IRQL, the channel idle.
 static bool H720SetController(UCHAR Byte) {
+    UCHAR over = H720Stats.CtlOverride; // probe 15e: the PC's byte replaces the table's; a read-back that differs is counted only (no recovery while it is set)
+    if (over)
+        Byte = over;
     chipset::WritePci8(0, 9, UDMA_CTL_BYTE_PCI, Byte);
     UCHAR back = chipset::ReadPci8(0, 9, UDMA_CTL_BYTE_PCI);
     H720Stats.CtlUdma = back;
+    if (over) {
+        H720Stats.CtlMismatch += back != Byte;
+        return true;
+    }
     return back == Byte;
 }
 
