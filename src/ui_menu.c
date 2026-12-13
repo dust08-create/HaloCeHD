@@ -78,7 +78,7 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
             sp = ui_row_spinner(row);
             if (!sp) continue;
             o = &mod_options[r];
-            v = *o->set;
+            v = r == O_DISK ? ud_row_init() : *o->set;      /* DISK SPEED shows the mode IN USE (a fresh IDENTIFY), not the saved choice (#786) */
             if (o->list == UI_AA_LIST && v < UI_AA_N) v = aa_i2p[v];
             W16(sp, 0x3C) = (u16)v;
         }
@@ -102,6 +102,7 @@ u32 GC_FAST ui_opts_save(u32 w)
             o = &mod_options[r];
             v = W16(sp, 0x3C);
             if (v >= mod_lists[o->list][0]) v = 0;  /* clamp to the list count */
+            if (r == O_DISK) { ud_commit(v); continue; }   /* DISK SPEED: applied and tested by diskmode.c, which sets set_disk itself (#786) */
             if (o->list == UI_AA_LIST) v = aa_p2i[v];   /* AA rows: display position -> ini value */
             *o->set = (u8)v;
         }
@@ -200,8 +201,14 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
     sp = ui_row_spinner(row);
     if (sp) {
         u32 r = mod_pages[pg].row[idx];
-        if (!(r & 0x8000u)) ui_aa_skip(r, sp, rm, ss);   /* AA rows skip entries the mode can't use */
-        help += W16(sp, 0x3C);
+        if (r == O_DISK) {                           /* DISK SPEED: only what the drive offers; the state's help line when there is one to tell (#786) */
+            u32 v = ud_row(W16(sp, 0x3C));
+            W16(sp, 0x3C) = (u16)v;
+            help += ud_help_off(v);
+        } else {
+            if (!(r & 0x8000u)) ui_aa_skip(r, sp, rm, ss);   /* AA rows skip entries the mode can't use */
+            help += W16(sp, 0x3C);
+        }
     }
     d = W32(w, 0x48);                               /* ext-desc instance = help text box */
     if (d) W16(d, 0x40) = (u16)help;                /* string index */

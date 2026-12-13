@@ -23,6 +23,7 @@ g_gm_cheap_set	fixed	-	governor measurement / on-off A/B, no cost trade
 g_gm_kick	fixed	-	governor measurement / on-off A/B, no cost trade
 g_gov_en	fixed	-	governor measurement / on-off A/B, no cost trade
 g_hy_rtt	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_ini_dirty	fixed	-	correctness state: the settings changed, the next present hook writes the ini (#786: C sets it too); no frame-cost effect
 g_ip_en	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 g_lgt_live	fixed	-	governor measurement / on-off A/B, no cost trade
 g_loading_override	fixed	-	correctness state: the loading screen shows in plain 720P, no frame-cost lever
@@ -83,6 +84,8 @@ seam_tca	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes
 seam_tcfd	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
 seam_tcoff	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
 seam_wmode	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+set_disk	fixed	-	owner setting (mod menu / ini)
+set_disk_try	fixed	-	the "trying" mark of set_disk (ini disk_try; no row)
 set_dyn_max	fixed	-	owner setting (mod menu / ini)
 set_dyn_menu	fixed	-	owner setting (mod menu / ini)
 set_dyn_min	fixed	-	owner setting (mod menu / ini)
@@ -126,3 +129,4 @@ rate_ip_en	fixed	-	#330 rating build only (H720_RATE, owner-test playtest): the 
 rl_req	fixed	-	dev poke (#764): 1 = quick relaunch, 2 = register snapshot now; written last by xbx relaunch
 rl_mask	fixed	-	dev poke (#764): register groups of the next boot's snapshot (APU 1, NIC 2, OHCI 4, AC97 8, NV2A 16)
 rl_drill	fixed	-	dev poke (#764): the drill selector the next boot's kernel_init reads (plumbing, no drill yet)
+ud_wait	fixed	-	correctness state: a raised disk mode is in use and no level has loaded at it yet (#786); no frame-cost effect

@@ -1,2 +1,3 @@
 # tools/h7/data/indirect.tsv - growth of indirect calls and jumps of the h7 check "pagecost" (#808, D-arch-306).
 # The release image holds call/jmp through a register or memory (a function pointer, a jump table); an allocator can hide behind one. They are counted per C function and asm label, and a function whose count GROWS against main needs a line here: function, count (the new count), ticket (#N, open, named by a Closes/Part of line of the branch, and not the ticket of the merge base line), reason. TAB separated. Lines stay as the record; a function that did not grow needs none.
+ud_cmd	1	#786	the IDENTIFY and SET FEATURES pass-through is one call through the kernel's NtDeviceIoControlFile export (a fixed ordinal, no allocation)

@@ -180,7 +180,6 @@ label g_hy_te	1
 label g_hy_ts0	1
 label g_in_obj	1
 label g_ini_buf	1
-label g_ini_dirty	1
 label g_ini_loaded	1
 label g_ini_warned	1
 label g_ip_low	1

@@ -30,12 +30,10 @@ typedef u32 __attribute__((packed, aligned(1))) kern_u32u;   /* a dword at any b
  * EFLAGS back (the mod's other code patches). Not on OXOS: there the clamp is two constants (the first 0x3FDF at +0x32, the second at +0x3B of its
  * MmAllocateContiguousMemoryEx), and widening only the first leaves the clamp for every request above 0x7FCF and drops it for those between: the
  * ceiling has to change in OXOS itself (#771). */
-void kern_boot(void)
+void ud_boot(void);                                     /* diskmode.c (filesystem module, #786): the saved DISK SPEED, on this kernel only if it is ours */
+static void kern_widen(void)
 {
     u8 *fn, *p; u32 fl, cr0;
-    pf_cal_boot();                                      /* #789: the CPU's cycle counter rate, 2 ms against the PM timer (profiling module); no code that ran before it converts cycles to time (they run per frame or later) */
-    g_oxos = kx_has(KERN_ORD_OXOS);
-    if (g_oxos) return;
     fn = (u8 *)kx_export(166u);                         /* MmAllocateContiguousMemoryEx */
     for (p = fn; p < fn + 0x80; p++) {
         if (*(kern_u32u *)p != 0x00003FDFu) continue;
@@ -45,6 +43,14 @@ void kern_boot(void)
         __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
         return;
     }
+}
+
+void kern_boot(void)
+{
+    pf_cal_boot();                                      /* #789: the CPU's cycle counter rate, 2 ms against the PM timer (profiling module); no code that ran before it converts cycles to time (they run per frame or later) */
+    g_oxos = kx_has(KERN_ORD_OXOS);
+    if (!g_oxos) kern_widen();
+    ud_boot();                                          /* #786: after the ini is loaded and the kernel is known; before Halo's init and its level cache work */
 }
 
 /* Stop with a readable screen. l1 (<= 24 chars: it is drawn large) and l2 (<= 45 chars) are the status lines of OXOS's bug-check screen; code and
