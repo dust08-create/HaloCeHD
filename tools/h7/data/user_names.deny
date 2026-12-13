@@ -1,0 +1,3 @@
+# SHA-256 of the lower-cased owner user name (D-proc-103 style: the repo is public, the name must not be in it).
+# One hash per line; checked by the local_path check against every word of every changed text file.
+e38c15d627f02b173387f8da461e7db4db373ffb28e121aa41c61eaeea9ee3a7

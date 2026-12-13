@@ -14,6 +14,6 @@ ensure_build {'build': 'v2.16-m126b', 'deployed': True, 'was': 'v2.16-m104', 'st
    failed: calm core/pose drift: reloaded scene differs from the reference
 == repeat 3 off_spx1 b0 (frozen, k 20)
    failed: calm core/pose drift: reloaded scene differs from the reference
-analysis needs numpy / cv2 (No module named 'numpy'): run --analyse C:\Users\werlk\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\v2.16-m126b_20261116-074351 where they are installed
-out C:\Users\werlk\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\v2.16-m126b_20261116-074351
+analysis needs numpy / cv2 (No module named 'numpy'): run --analyse C:\Users\USER\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\v2.16-m126b_20261116-074351 where they are installed
+out C:\Users\USER\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\v2.16-m126b_20261116-074351
 release {'released': True, 'vpad': {'off': {'mask': 0, 'exclusive': 0, 'was': {'mask': 1, 'exclusive': 0, 'virtual': []}}}}
