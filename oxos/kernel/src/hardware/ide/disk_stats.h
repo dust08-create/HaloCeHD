@@ -4,6 +4,7 @@
 #pragma once
 #include <arch/arch.h>
 #include <runtime/runtime.h>
+#include <hardware/ide/disk_time_stats.h>
 
 namespace xk::hardware::ide {
 
@@ -48,8 +49,20 @@ struct H720_DISK_STATS {
                        //       then clears the byte; the same request a title can make through the IDE pass-through (0xEF, features 3, count 0x40 + N)
     UCHAR UdmaStepped; // 0x162 1 = the second interface CRC error of this start sent the drive back to UDMA 2
     UCHAR IcrcCount;   // 0x163 transfers that ended with an interface CRC error (error register bit 7) in this start (up to 255)
+    // #790: where a request spends its time. All ULONG, little endian, PM timer ticks (3375 per ms); the layout of one direction is H720_DIR_TIMES (disk_time_stats.h).
+    UCHAR StatsReset;  // 0x164 poke 1: the counters from 0x168 on are cleared before the next disk command, then the byte reads 0 again
+    UCHAR TimePad[3];  // 0x165
+    H720_DIR_TIMES Rd; // 0x168 reads (a disk read request the file system sent): 9 stages of {Count, Sum, Max} from 0x168, wake histogram at 0x1D4, Wakes 0x1F4, SamePrio, BoostLost
+    H720_DIR_TIMES Wr; // 0x200 writes, the same layout (stages from 0x200, histogram 0x26C, Wakes 0x28C, SamePrio 0x290, BoostLost 0x294)
+    ULONG LockCount;   // 0x298 file system lock taken (every file call, every partition)
+    ULONG LockSum;     // 0x29C summed ticks spent waiting for it
+    ULONG LockMax;     // 0x2A0 the worst wait
+    ULONG LockWaited;  // 0x2A4 acquisitions that waited 10 us or more
 };
-static_assert(sizeof(H720_DISK_STATS) == 0x164);
+static_assert(sizeof(H720_DIR_TIMES) == 0x98 && __builtin_offsetof(H720_DISK_STATS, Rd) == 0x168 && __builtin_offsetof(H720_DISK_STATS, Wr) == 0x200 &&
+              __builtin_offsetof(H720_DISK_STATS, LockCount) == 0x298);
+static_assert(sizeof(H720_DISK_STATS) == 0x2A8);
+// Everything from StatsReset on is #790 and was added at the end: the offsets before it are unchanged.
 // Read by the OXOS mod through export 446 (oxos_disk_stats, the address of H720Stats): it checks Magic and Size, then reads CmdRetries (ULONG) and IcrcCount (UCHAR).
 static_assert(__builtin_offsetof(H720_DISK_STATS, CmdRetries) == 0x34 && sizeof(H720_DISK_STATS::CmdRetries) == 4);
 static_assert(__builtin_offsetof(H720_DISK_STATS, IcrcCount) == 0x163 && sizeof(H720_DISK_STATS::IcrcCount) == 1);
@@ -79,6 +92,15 @@ extern H720_GAME_STATUS H720Game;
 extern H720_DISK_STATS H720Stats;
 extern ULONG H720IssueTick, H720IrqTick; // PM timer at the start of the command in flight, and at its interrupt
 void H720InitDiskStats();
+#if H720_PROBE1
+// #790 request time stamps (hard_disk.cpp). The I/O manager and the file system call these; each is a few PM timer reads and adds.
+extern ULONG H720FsMark, H720ReqStart; // file system lock taken or last request back (0 = none); the request being built started
+extern PVOID H720ReqIrp;               // the request IRP the stamp belongs to
+void H720NoteRequestStart(ULONG Major); // IoSynchronousFsdRequest begins
+void H720NoteRequestBack();             // IoSynchronousFsdRequest returns
+void H720NoteLock(ULONG Ticks);         // the file system lock was taken after Ticks of waiting
+void H720NoteWakeRun(PVOID Irp);        // the completion APC of a disk request starts: its thread runs again
+#endif
 void H720LookAheadAfterReset(); // after a channel reset the drive is back to its power-on look-ahead (hard_disk.cpp)
 
 static inline ULONG H720Now() {

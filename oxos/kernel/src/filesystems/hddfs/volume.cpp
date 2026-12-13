@@ -32,12 +32,22 @@ void HDDFSInitialize() {
 // launch's or a screenshot's pause of the title, spec/oxos_internal/22 §9.3) would leave every other file call waiting for ever.
 void HDDFSAcquireVolume(HDDFS_VOLUME *) {
     KeEnterCriticalRegion();
+#if H720_PROBE1
+    ULONG t0 = hardware::ide::H720Now();
+#endif
     KeWaitForSingleObject(&HDDFSLock, Executive, KernelMode, FALSE, nullptr);
+#if H720_PROBE1
+    hardware::ide::H720FsMark = hardware::ide::H720Now(); // #790: the file system's own time is counted from here
+    hardware::ide::H720NoteLock(hardware::ide::H720FsMark - t0);
+#endif
 }
 
 void HDDFSReleaseVolume(HDDFS_VOLUME *) {
     while (HDDFSHeldCount)
         UnmapCacheBuffer(HDDFSHeld[--HDDFSHeldCount].Buffer);
+#if H720_PROBE1
+    hardware::ide::H720FsMark = 0;
+#endif
     KeSetEvent(&HDDFSLock, 0, FALSE);
     KeLeaveCriticalRegion();
 }

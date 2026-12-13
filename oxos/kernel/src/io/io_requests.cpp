@@ -3,6 +3,7 @@
 #include <arch/arch.h>
 #include <core/core.h>
 #include <runtime/runtime.h>
+#include <hardware/ide/disk_stats.h>
 
 namespace xk::io {
 
@@ -82,6 +83,9 @@ static void QueueToPort(PIRP Irp, PIO_COMPLETION_CONTEXT Context) {
 // completions.
 void NTAPI CompleteRequest(PKAPC Apc, PKNORMAL_ROUTINE *, PVOID *, PVOID *SystemArgument1, PVOID *) {
     PIRP irp = CONTAINING_RECORD(Apc, IRP, Tail.Apc);
+#if H720_PROBE1
+    hardware::ide::H720NoteWakeRun(irp); // #790: the thread that waited for a disk request runs again
+#endif
     auto fo = (PFILE_OBJECT)*SystemArgument1;
     NTSTATUS status = irp->IoStatus.Status;
     bool syncApi = irp->Flags & IRP_SYNCHRONOUS_API;
@@ -257,17 +261,26 @@ XBAPI PIRP NTAPI IoBuildDeviceIoControlRequest(ULONG IoControlCode, PDEVICE_OBJE
 }
 
 XBAPI NTSTATUS NTAPI IoSynchronousFsdRequest(ULONG MajorFunction, PDEVICE_OBJECT DeviceObject, PVOID Buffer, ULONG Length, PLARGE_INTEGER StartingOffset) {
+#if H720_PROBE1
+    hardware::ide::H720NoteRequestStart(MajorFunction);
+#endif
     KEVENT event;
     KeInitializeEvent(&event, NotificationEvent, FALSE);
     IO_STATUS_BLOCK iosb;
     PIRP irp = IoBuildSynchronousFsdRequest(MajorFunction, DeviceObject, Buffer, Length, StartingOffset, &event, &iosb);
     if (!irp)
         return STATUS_INSUFFICIENT_RESOURCES;
+#if H720_PROBE1
+    hardware::ide::H720ReqIrp = irp;
+#endif
     NTSTATUS status = IofCallDriver(DeviceObject, irp);
     if (status == STATUS_PENDING) {
         KeWaitForSingleObject(&event, Executive, KernelMode, FALSE, nullptr);
         status = iosb.Status;
     }
+#if H720_PROBE1
+    hardware::ide::H720NoteRequestBack();
+#endif
     return status;
 }
 

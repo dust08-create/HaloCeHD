@@ -10,6 +10,7 @@
 #include <titles/titles.h>
 #include <hardware/ide/ide.h>
 #include <hardware/ide/disk_stats.h>
+#include <core/core.h>
 #include <hardware/ide/disk_write_guard.h>
 #include <hardware/ide/disk_udma.h>
 #include <hardware/ide/host_proof.h>
@@ -39,6 +40,121 @@ static bool ReadsHeld;                                        // SettleDisk is r
 static bool HostProofDone; // the host's partitions were compared with our layout (HostProofAfterLayout): no write before; false at every start
 #endif
 ULONG H720IssueTick, H720IrqTick;
+#if H720_PROBE1
+// #790 request time stamps (PM timer ticks). One request at a time is on the channel and the file system lock admits one file call, so plain statics do:
+ULONG H720FsMark;                  // the file system lock was taken, or the last request of this call came back; 0 = no file call in progress
+ULONG H720ReqStart;                // the file system started building the request (IoSynchronousFsdRequest)
+PVOID H720ReqIrp;                  // the request IRP that stamp belongs to (the disk driver matches it in its dispatch routine)
+static ULONG H720PollTick;         // the current chunk's start (DiskStartTransfer)
+static ULONG H720DpcTick;          // the current chunk's finish DPC started; 0 = none since the last completion
+// Completed requests whose thread has not run its completion APC yet: the slot is free when Irp is null (written by the DPC, read by the APC, Irp stored last).
+static struct H720_WAKE_SLOT {
+    volatile PVOID Irp;
+    ULONG Done, Queued;
+    UCHAR Write, Woken, Lost, Same;
+} H720WakeSlot[4];
+static UCHAR H720WakeNext;
+
+// poke StatsReset = 1: the #790 counters restart from zero (the byte is cleared first, so a poke during the clearing is not lost)
+static void H720CheckReset() {
+    H720_DISK_STATS &st = H720Stats;
+    if (!st.StatsReset)
+        return;
+    st.StatsReset = 0;
+    memset(&st.Rd, 0, __builtin_offsetof(H720_DISK_STATS, LockWaited) + sizeof(st.LockWaited) - __builtin_offsetof(H720_DISK_STATS, Rd));
+}
+
+static H720_DIR_TIMES &H720Dir(bool Write) {
+    return Write ? H720Stats.Wr : H720Stats.Rd;
+}
+
+// IoSynchronousFsdRequest begins (a read or write only): the file system's own work since the lock was taken or the last request came back.
+void H720NoteRequestStart(ULONG Major) {
+    if (Major != IRP_MJ_READ && Major != IRP_MJ_WRITE)
+        return;
+    H720CheckReset();
+    H720ReqStart = H720Now();
+    H720ReqIrp = nullptr;
+    if (H720FsMark)
+        H720StageAdd(H720Dir(Major == IRP_MJ_WRITE).Stage[H720_ST_FS], H720ReqStart - H720FsMark);
+}
+
+// IoSynchronousFsdRequest returns (any kind): the file system works on from here.
+void H720NoteRequestBack() {
+    if (H720FsMark)
+        H720FsMark = H720Now();
+}
+
+// The file system lock was waited for (volume.cpp).
+void H720NoteLock(ULONG Ticks) {
+    H720_DISK_STATS &st = H720Stats;
+    st.LockCount++;
+    st.LockSum += Ticks;
+    if (Ticks > st.LockMax)
+        st.LockMax = Ticks;
+    st.LockWaited += Ticks >= 34; // 10 us
+}
+
+// DiskReadWrite is entered: the request is queued for the channel.
+static void H720NoteQueued(PIRP Irp, bool Write) {
+    H720CheckReset();
+    ULONG now = H720Now();
+    if (H720ReqIrp == Irp) {
+        H720ReqIrp = nullptr;
+        H720StageAdd(H720Dir(Write).Stage[H720_ST_BUILD], now - H720ReqStart);
+    }
+    Irp->Tail.Overlay.DriverContext[4] = (PVOID)now; // free in a queued request (the device queue entry takes 4 words); the completion APC overwrites it later
+}
+
+// A chunk starts (DiskStartTransfer): the first one ends the request's wait in the queue.
+static void H720NoteChunkStart(PIRP Irp, PIO_STACK_LOCATION S) {
+    H720PollTick = H720Now();
+    if (S->Parameters.Read.Length == Irp->IoStatus.Information && Irp->Tail.Overlay.DriverContext[4])
+        H720StageAdd(H720Dir(S->MajorFunction == IRP_MJ_WRITE).Stage[H720_ST_QUEUE], H720PollTick - (ULONG)Irp->Tail.Overlay.DriverContext[4]);
+}
+
+// The completion call is about to run: the thread that waits (if it waits) is classified; after the call, whether its boost survived.
+// Queued is the stamp DiskReadWrite left in the IRP (the completion call overwrites that word), read before the call.
+static void H720NoteDone(PIRP Irp, bool Write, bool Woken, bool Same, bool Lost, ULONG Done, ULONG Queued) {
+    ULONG queued = Queued;
+    H720_WAKE_SLOT *w = nullptr;
+    for (ULONG i = 0; i < 4 && !w; i++)
+        if (!H720WakeSlot[i].Irp)
+            w = &H720WakeSlot[i];
+    if (!w)
+        w = &H720WakeSlot[H720WakeNext++ & 3];
+    w->Done = Done;
+    w->Queued = queued;
+    w->Write = Write;
+    w->Woken = Woken;
+    w->Same = Same;
+    w->Lost = Lost;
+    w->Irp = Irp;
+}
+
+// The waiting thread runs again: its completion APC starts (CompleteRequest).
+void H720NoteWakeRun(PVOID Irp) {
+    H720_WAKE_SLOT *w = nullptr;
+    for (ULONG i = 0; i < 4; i++)
+        if (H720WakeSlot[i].Irp == Irp)
+            w = &H720WakeSlot[i];
+    if (!w)
+        return;
+    ULONG now = H720Now();
+    H720_DIR_TIMES &d = H720Dir(w->Write);
+    if (w->Woken) {
+        ULONG wake = now - w->Done;
+        H720StageAdd(d.Stage[H720_ST_WAKE], wake);
+        d.HistWake[H720WakeBucket(wake)]++;
+        d.Wakes++;
+        d.SamePrio += w->Same;
+        d.BoostLost += w->Lost;
+        if (w->Queued)
+            H720StageAdd(d.Stage[H720_ST_TOTAL], now - w->Queued);
+    }
+    w->Irp = nullptr;
+}
+#endif
 #if H720_PROBE1
 H720_GAME_STATUS H720Game; // level 2: the game's partition and the flush counters (disk_stats.h); recomputed at every title launch, zero at every start
 #endif
@@ -160,6 +276,9 @@ static NTSTATUS NTAPI DiskReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(Irp);
     PPARTITION_INFORMATION part = &DiskExtension(DeviceObject)->PartitionInformation;
     ULONG len = s->Parameters.Read.Length;
+#if H720_PROBE1
+    H720NoteQueued(Irp, s->MajorFunction == IRP_MJ_WRITE);
+#endif
     LONGLONG offset = s->Parameters.Read.ByteOffset.QuadPart;
     PUCHAR buffer = (PUCHAR)Irp->UserBuffer + s->Parameters.Read.BufferOffset;
     UCHAR kind = DiskKind(DeviceObject);
@@ -219,7 +338,26 @@ static void DiskCompleteIrp(PIRP Irp, NTSTATUS Status) {
     Irp->IoStatus.Status = Status;
     if (!NT_SUCCESS(Status))
         Irp->IoStatus.Information = 0;
+#if H720_PROBE1
+    // #790: the thread that waits for this request, and the thread that has the CPU now (the DPC runs on whatever the disk interrupt interrupted)
+    PIO_STACK_LOCATION cs = IoGetCurrentIrpStackLocation(Irp);
+    bool timed = cs->MajorFunction == IRP_MJ_READ || cs->MajorFunction == IRP_MJ_WRITE;
+    PKTHREAD waiter = (PKTHREAD)Irp->Tail.Overlay.Thread, running = KiPcr.PrcbData.CurrentThread;
+    bool woken = timed && waiter && waiter->State == Waiting;
+    bool same = woken && H720SameBasePrio(running == KiPcr.PrcbData.IdleThread, running == waiter, running->BasePriority, waiter->BasePriority);
+    bool wr = cs->MajorFunction == IRP_MJ_WRITE;
+    ULONG done = H720Now(), queued = (ULONG)Irp->Tail.Overlay.DriverContext[4];
+    if (timed && H720DpcTick) {
+        H720StageAdd(H720Dir(wr).Stage[H720_ST_FINISH], done - H720DpcTick);
+        H720DpcTick = 0;
+    }
     IofCompleteRequest(Irp, 1 /*IO_DISK_INCREMENT*/);
+    if (timed) // the IRP lives on until its APC has run (the thread is only readied by now, at DISPATCH_LEVEL): the slot is found by its address
+        H720NoteDone(Irp, wr, woken, same, woken && H720BoostLost(waiter->State != Waiting, waiter->Priority, waiter->BasePriority, waiter->DisableBoost, 1),
+                     done, queued);
+#else
+    IofCompleteRequest(Irp, 1 /*IO_DISK_INCREMENT*/);
+#endif
     StartNextIdePacket();
 }
 
@@ -253,6 +391,10 @@ static void DiskStartTransfer(PIRP Irp) {
         }
         H720Stats.WroteDisk = 1; // the drive may now hold data in its write cache (SettleDisk flushes it)
     }
+#endif
+#if H720_PROBE1
+    H720CheckReset();
+    H720NoteChunkStart(Irp, s);
 #endif
     PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
     KIRQL old = KfRaiseIrql(ch->InterruptIrql);
@@ -303,6 +445,9 @@ static void DiskStartTransfer(PIRP Irp) {
     ch->ExpectingBusMasterInterrupt = TRUE;
     ch->Timeout = 10;
     H720IssueTick = H720Now();
+#if H720_PROBE1
+    H720StageAdd(H720Dir(!read).Stage[H720_ST_POLL], H720IssueTick - H720PollTick);
+#endif
     outb(IDE_BM_COMMAND, read ? 0x09 : 0x01);
     XK_MARK("mark: disk DMA started");
     KfLowerIrql(old);
@@ -364,6 +509,14 @@ static void NTAPI DiskFinishIo() {
         st.HistCmdTime[H720TimeBucket(cmdTicks)]++;
         st.HistDpc[H720DpcBucket(dpcTicks)]++;
     }
+#if H720_PROBE1
+    {   // #790: the chunk's disk time and the interrupt-to-DPC time, for reads and writes alike
+        H720_DIR_TIMES &d = H720Dir(write);
+        H720StageAdd(d.Stage[H720_ST_DISK], H720IrqTick - H720IssueTick);
+        H720StageAdd(d.Stage[H720_ST_IRQDPC], nowTick - H720IrqTick);
+        H720DpcTick = nowTick;
+    }
+#endif
     s->Parameters.Read.Length -= chunk;
     if (s->Parameters.Read.Length) {
         s->Parameters.Read.CacheBuffer = (PUCHAR)s->Parameters.Read.CacheBuffer + chunk;
