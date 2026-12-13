@@ -7,6 +7,7 @@
 #include <core/core.h>
 #include <titles/titles.h>
 #include <extensions/extensions.h>
+#include <filesystems/filesystems.h>
 
 namespace xk::hardware::chipset {
 
@@ -377,6 +378,7 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
 #if XK_DEBUG_SERIAL
 #endif
     if (Routine != 2) {
+        filesystems::HDDFSPublishAll(1000); // growing files whose size waits for its publish (#790); a no-op at DISPATCH_LEVEL or with the lock stuck
         ide::SettleDisk(true); // a write in flight finishes, the drive's cache is flushed (only if something was written)
 #if !H720_PROBE1
         if (Routine == 4)
@@ -403,6 +405,7 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
     diagnostics::BootStep(diagnostics::STEP_SHUT_EXT);
     titles::SuspendTitleThreadsForShutdown();
     diagnostics::BootStep(diagnostics::STEP_SHUT_SUSPENDED);
+    filesystems::HDDFSPublishAll(1000); // the title's threads are stopped (outside the lock: it is held in a critical region): its open files keep what they wrote
     RunShutdownNotifications();
     ide::SettleDisk(false); // the restarted kernel hands the title's buffers out again: a write still reading them must be over first
     diagnostics::BootStep(diagnostics::STEP_SHUT_DONE);

@@ -447,8 +447,10 @@ XBAPI NTSTATUS NTAPI FscSetCacheSize(ULONG NumberOfCachePages) {
         status = GrowCache(NumberOfCachePages);
     else if (NumberOfCachePages < CachePages)
         status = ShrinkCache(NumberOfCachePages);
+    ULONG pages = CachePages;
     Unlock();
     KeSetEvent(&CacheSizeLock, 0, FALSE);
+    HDDFSLimitShared(pages); // the file system's shared readers may not outgrow the pages (#790)
     return status;
 }
 

@@ -227,8 +227,8 @@ bool HDDFSIsGamePartition(HDDFS_VOLUME *v) {
     return !v->IsEXFAT && game && v->PartitionNumber == game && (game < 3 || game > 5);
 }
 
-NTSTATUS HDDFSBarrier(HDDFS_VOLUME *v) {
-    if (!HDDFSWroteSinceFlush || !hardware::ide::H720Game.FlushOn || !HDDFSIsGamePartition(v))
+NTSTATUS HDDFSBarrier(HDDFS_VOLUME *v, bool Force) {
+    if (!HDDFSWroteSinceFlush || (!Force && !hardware::ide::H720Game.FlushOn) || !HDDFSIsGamePartition(v))
         return STATUS_SUCCESS;
     LARGE_INTEGER o;
     o.QuadPart = 0;
@@ -767,6 +767,13 @@ NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool
     f->EXFATAllocClusters = need;
     if (LeaveSize) // a growing write: the caller publishes the new size, with the entry, after its data is on the disk
         return STATUS_SUCCESS;
+    if (need > have && last && !v->IsEXFAT) {
+        // The link to the new clusters is on the disk before the entry names the larger size: a drive that reorders must not land the entry first (a size beyond
+        // the chain). The file is not pending here, so HDDFSFlushFcb adds no barrier of its own.
+        status = HDDFSBarrier(v);
+        if (!NT_SUCCESS(status))
+            return status;
+    }
     f->FileSize = (ULONG)NewSize;
     f->FileSizeHigh = (ULONG)(NewSize >> 32);
     f->Flags |= FCB_DIRENT_DIRTY;
@@ -774,6 +781,10 @@ NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool
 }
 
 // --- Growing files (#790 probe 17; the rules are at HDDFSGrowOn in hddfs.h)
+
+constexpr ULONG HDDFS_TICKS_PER_MS = 3375; // ticks of the PM timer per millisecond
+static ULONG HDDFSNowMs();
+static void HDDFSStartSweeper();
 
 bool HDDFSGrowOn(HDDFS_VOLUME *v) {
 #if H720_FLUSH
@@ -790,9 +801,10 @@ void HDDFSGrowDefer(HDDFS_VOLUME *v, HDDFS_FCB *f) {
     if (f->Flags & FCB_GROW_PENDING)
         return;
     f->Flags |= FCB_GROW_PENDING;
-    f->GrowSince = hardware::ide::H720Now();
+    f->GrowSince = HDDFSNowMs();
     f->GrowVolume = v;
     InsertTailList(&HDDFSGrowList, &f->GrowLink);
+    HDDFSStartSweeper();
 }
 
 // The entry was written with FileSize (HDDFSFlushFcb): what the disk holds is what the file is.
@@ -819,31 +831,114 @@ NTSTATUS HDDFSGrowPublish(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Why) {
     st.GrowFlushes += Why == HDDFS_GROW_FLUSH;
     NTSTATUS status = HDDFSFlushFcb(v, f); // the drive flush for the data and the link, then the entry
     if (NT_SUCCESS(status))
-        status = HDDFSBarrier(v); // and the entry on the disk
+        status = HDDFSBarrier(v, true); // and the entry on the disk
     return status;
 }
 
-// Ticks of the PM timer per millisecond.
-constexpr ULONG HDDFS_TICKS_PER_MS = 3375;
+// Milliseconds since the first call, from the 32-bit PM timer (3375 ticks per ms, so it wraps in 21 minutes). The elapsed ticks are added up at every call, and the
+// sweeper thread calls twice a second while anything is pending, so no wrap is missed and a file's age never aliases. Under the lock.
+static ULONG HDDFSNowMs() {
+    static ULONG lastTick, ms, rem;
+    ULONG tick = hardware::ide::H720Now(), delta = tick - lastTick; // modulo 2^32: right for any gap under 21 minutes
+    lastTick = tick;
+    ms += delta / HDDFS_TICKS_PER_MS;
+    rem += delta % HDDFS_TICKS_PER_MS;
+    if (rem >= HDDFS_TICKS_PER_MS) {
+        rem -= HDDFS_TICKS_PER_MS;
+        ms++;
+    }
+    return ms;
+}
 
-void HDDFSGrowSweep() {
+bool HDDFSGrowHasPending() {
+    return !IsListEmpty(&HDDFSGrowList);
+}
+
+void HDDFSGrowSweep(bool All) {
     if (IsListEmpty(&HDDFSGrowList))
         return;
-    ULONG now = hardware::ide::H720Now();
+    ULONG now = HDDFSNowMs();
     PLIST_ENTRY next;
     for (PLIST_ENTRY l = HDDFSGrowList.Flink; l != &HDDFSGrowList; l = next) {
         next = l->Flink; // publishing takes f off the list
         auto f = CONTAINING_RECORD(l, HDDFS_FCB, GrowLink);
-        if ((now - f->GrowSince) / HDDFS_TICKS_PER_MS >= hardware::ide::H720Stats.GrowMs)
+        if (f->GrowVolume->Dismounted)
+            continue; // its pending files were published, or dropped, at the dismount
+        if (All || now - f->GrowSince >= hardware::ide::H720Stats.GrowMs)
             HDDFSGrowPublish(f->GrowVolume, f, HDDFS_GROW_TIME); // a failure leaves it pending: the next call tries again
     }
+}
+
+// The volume goes away: what it still has pending is published now. A file that cannot be published (an I/O error) is dropped from the list: a later sweep
+// must not write its entry through this volume's cache over whatever is mounted next.
+void HDDFSGrowPublishVolume(HDDFS_VOLUME *v) {
+    PLIST_ENTRY next;
+    for (PLIST_ENTRY l = HDDFSGrowList.Flink; l != &HDDFSGrowList; l = next) {
+        next = l->Flink;
+        auto f = CONTAINING_RECORD(l, HDDFS_FCB, GrowLink);
+        if (f->GrowVolume != v)
+            continue;
+        HDDFSGrowPublish(v, f, HDDFS_GROW_TIME);
+        HDDFSGrowForget(f);
+    }
+}
+
+// The sweeper: a system thread that publishes the files whose size has waited GrowMs, whether or not the title writes again (a title that keeps its handle open
+// and idles, or leaves, would otherwise keep the tail unpublished for ever). It starts with the first deferred write and wakes twice a second.
+static void NTAPI HDDFSSweeperThread(PVOID) {
+    for (;;) {
+        LARGE_INTEGER t;
+        t.QuadPart = -10000LL * 500;
+        KeDelayExecutionThread(KernelMode, FALSE, &t);
+        if (HDDFSGrowHasPending()) {
+            HDDFSAcquireVolume(nullptr);
+            HDDFSGrowSweep();
+            HDDFSReleaseVolume(nullptr);
+        }
+    }
+}
+
+static void HDDFSStartSweeper() {
+    static bool started;
+    if (!started && core::CreateSystemThread(HDDFSSweeperThread, nullptr, 0, 8))
+        started = true; // when it cannot start, the next deferred write tries again; the other publish points stay
+}
+
+// Shutdown (HalReturnToFirmware): publish everything pending, so a title that left its files open keeps what it wrote. Waits up to WaitMs for the lock to be free
+// (a call in progress ends; a caller that holds the lock itself gives up here). Not at DISPATCH_LEVEL or above: the lock is a passive-level lock.
+void HDDFSPublishAll(ULONG WaitMs) {
+    if (!HDDFSGrowHasPending() || KeGetCurrentIrql() != PASSIVE_LEVEL)
+        return;
+    for (ULONG waited = 0; !HDDFSLockIsFree(); waited += 10) {
+        if (waited >= WaitMs)
+            return;
+        LARGE_INTEGER t;
+        t.QuadPart = -10000LL * 10;
+        KeDelayExecutionThread(KernelMode, FALSE, &t);
+    }
+    HDDFSAcquireVolume(nullptr);
+    HDDFSGrowSweep(true);
+    HDDFSReleaseVolume(nullptr);
+}
+
+// The cache may be shrunk by a title (FscSetCacheSize). A reader keeps up to two blocks mapped, so with fewer than 2 x readers pages, readers that each hold one
+// block and wait for a second could wait for ever: at most half the pages (and at least one) hold the lock shared at once. Readers already inside stay.
+void HDDFSLimitShared(ULONG CachePages) {
+    ULONG n = CachePages / HDDFS_SHARED_HELD;
+    if (n > HDDFS_SHARED_SLOTS)
+        n = HDDFS_SHARED_SLOTS;
+    if (n < 1)
+        n = 1;
+    KIRQL old = KeRaiseIrqlToDpcLevel();
+    HDDFSRw.MaxShared = n;
+    KiUnlockDispatcherDatabase(old);
 }
 
 NTSTATUS HDDFSGrowAfterWrite(HDDFS_VOLUME *v, HDDFS_FCB *f) {
     auto &st = hardware::ide::H720Stats;
     NTSTATUS status = STATUS_SUCCESS;
     if (f->Flags & FCB_GROW_PENDING) {
-        ULONG ahead = f->FileSize - f->PublishedSize, age = (hardware::ide::H720Now() - f->GrowSince) / HDDFS_TICKS_PER_MS;
+        ULONG ahead = f->FileSize - f->PublishedSize, age = HDDFSNowMs() - f->GrowSince;
         if ((ahead >> 10) >= st.GrowKb)
             status = HDDFSGrowPublish(v, f, HDDFS_GROW_BYTES);
         else if (age >= st.GrowMs)

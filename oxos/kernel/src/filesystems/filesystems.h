@@ -23,6 +23,8 @@ namespace xk::filesystems {
 void ReadCachePartitions();
 
 void InitCache();
+void HDDFSPublishAll(ULONG WaitMs);      // shutdown: publish every growing file's size (hddfs/volume.cpp, #790)
+void HDDFSLimitShared(ULONG CachePages); // the file system's readers at once follow the cache's size (hddfs/volume.cpp, #790)
 // Map the block holding `offset` (read from the device if not cached); *buffer points at `offset` itself. Every map is matched by UnmapCacheBuffer,
 // WriteCacheBuffer or DiscardCacheBuffer.
 NTSTATUS MapCacheBuffer(FSCACHE_EXTENSION *ext, LONGLONG offset, BOOLEAN writable, PVOID *buffer);

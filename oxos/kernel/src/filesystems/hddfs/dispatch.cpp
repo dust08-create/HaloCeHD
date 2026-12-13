@@ -989,6 +989,14 @@ static NTSTATUS NTAPI HDDFSFsdDirectoryControl(PDEVICE_OBJECT DeviceObject, PIRP
             ccb->NextIndex++;
             continue;
         }
+        if (HDDFSGrowHasPending() && !(e->FileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            // An open file whose size waits for its publish: the entry on the disk is behind, the open file's size is the file's.
+            HDDFS_FCB *open = HDDFSFindOpenFcb(f, e->FileName, e->FileNameLength);
+            if (open && (open->Flags & FCB_GROW_PENDING)) {
+                e->FileSize = open->FileSize;
+                e->FileSizeHigh = open->FileSizeHigh;
+            }
+        }
         ULONG offset = (used + 7) & ~7u, need = fixed + e->FileNameLength;
         if (offset + fixed > len) {
             if (!any)
@@ -1199,6 +1207,8 @@ static NTSTATUS NTAPI HDDFSFsdFileSystemControl(PDEVICE_OBJECT DeviceObject, PIR
 static NTSTATUS NTAPI HDDFSDismountVolume(PDEVICE_OBJECT DeviceObject) {
     HDDFS_VOLUME *v = HDDFSVolume(DeviceObject);
     HDDFSAcquireVolume(v);
+    HDDFSGrowPublishVolume(v); // files still waiting for their size are published through this mount, never later through a stale one
+    HDDFSEndCall(v, STATUS_SUCCESS);
     v->Dismounted = TRUE;
     KIRQL old = KeRaiseIrqlToDpcLevel();
     if (v->MountTarget->MountedOrSelfDevice == DeviceObject)

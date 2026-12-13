@@ -88,7 +88,7 @@ struct HDDFS_FCB {
     ULONG EXFATAllocClusters, EXFATDirLength;
     ULONG FileSizeHigh;                  // exFAT: files of 4 GB or more (FATX sizes are 32-bit)
     // #790 probe 17, a growing file on the game's FATX partition: the size and first cluster the entry on the disk holds (what a power cut leaves); the file's
-    // FileSize runs ahead of it while FCB_GROW_PENDING is set, and the file is on HDDFSGrowList from GrowSince (PM timer) until it is published.
+    // FileSize runs ahead of it while FCB_GROW_PENDING is set, and the file is on HDDFSGrowList from GrowSince (milliseconds, HDDFSNowMs) until it is published.
     ULONG PublishedSize, GrowSince;
     HDDFS_VOLUME *GrowVolume;
     LIST_ENTRY GrowLink;
@@ -190,11 +190,11 @@ void HDDFSInvalidateRange(HDDFS_VOLUME *v, LONGLONG Offset, ULONG Length);
 #define H720_FLUSH H720_PROBE1
 #endif
 #if H720_FLUSH
-NTSTATUS HDDFSBarrier(HDDFS_VOLUME *v);
+NTSTATUS HDDFSBarrier(HDDFS_VOLUME *v, bool Force = false); // Force: flush even with FlushOn poked to 0 (a publish decides at its own time, not by what was on at the write)
 NTSTATUS HDDFSEndCall(HDDFS_VOLUME *v, NTSTATUS Status);
 bool HDDFSIsGamePartition(HDDFS_VOLUME *v); // a FATX volume of the game's partition that is not X, Y or Z
 #else
-static inline NTSTATUS HDDFSBarrier(HDDFS_VOLUME *) { return STATUS_SUCCESS; }
+static inline NTSTATUS HDDFSBarrier(HDDFS_VOLUME *, bool = false) { return STATUS_SUCCESS; }
 static inline NTSTATUS HDDFSEndCall(HDDFS_VOLUME *, NTSTATUS Status) { return Status; }
 static inline bool HDDFSIsGamePartition(HDDFS_VOLUME *) { return false; }
 #endif
@@ -213,7 +213,11 @@ void HDDFSGrowPublished(HDDFS_FCB *f);                              // the entry
 void HDDFSGrowForget(HDDFS_FCB *f);                                 // the file is deleted or freed: drop it from the list
 NTSTATUS HDDFSGrowPublish(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Why); // publish now, and flush the entry to the disk
 NTSTATUS HDDFSGrowAfterWrite(HDDFS_VOLUME *v, HDDFS_FCB *f);        // after a deferred write: publish f if its limits are reached; then any other that is old enough
-void HDDFSGrowSweep();                                              // publish every pending file that is old enough (errors are counted, not returned)
+void HDDFSGrowSweep(bool All = false);                              // publish every pending file that is old enough, or all (errors are counted, not returned); lock held
+void HDDFSGrowPublishVolume(HDDFS_VOLUME *v);                       // dismount: publish the volume's pending files, and drop any that cannot be; lock held
+bool HDDFSGrowHasPending();                                         // some file waits for its publish
+void HDDFSPublishAll(ULONG WaitMs);                                 // takes the lock (waits up to WaitMs for it to be free) and publishes everything pending; passive level only
+void HDDFSLimitShared(ULONG CachePages);                            // readers at once: at most half the cache's pages (each keeps two blocks mapped)
 constexpr ULONG HDDFS_GROW_BYTES = 1, HDDFS_GROW_TIME = 2, HDDFS_GROW_FLUSH = 3; // the reasons the counters tell apart (any other publish is a call that needed the entry)
 
 // Clusters: the FAT, allocation and the chain of a file.
@@ -281,7 +285,7 @@ inline NTSTATUS HDDFSCreateDirent(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_
 // the entry names them. Every write of the entry goes through here, so no call can publish a size early.
 inline NTSTATUS HDDFSFlushFcb(HDDFS_VOLUME *v, HDDFS_FCB *f) {
     if (f->Flags & FCB_GROW_PENDING) {
-        NTSTATUS barrier = HDDFSBarrier(v);
+        NTSTATUS barrier = HDDFSBarrier(v, true); // forced: the decision is taken now, whatever GrowOn or FlushOn were at the write
         if (!NT_SUCCESS(barrier))
             return barrier;
     }
