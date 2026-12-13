@@ -162,7 +162,7 @@ func TestParseBatch(t *testing.T) {
 
 func TestLocalPathHits(t *testing.T) {
 	deny := "# c\n" + nameDigest("zork") + "\n"
-	body := "ok C:/Users/USER/x and C:\\Users\\me\\y and /c/Users/Public/z\nbad C:\\Users\\Zork\\a\nname Zork here\nfine /home/runner/w\n/mnt/c/Users/bob/q\nbin"
+	body := "ok C:/Users/USER/x and C:\\Users\\me\\y and /c/Users/Public/z\nbad C:\\Users\\Zork\\a\nname Zork here\nfine /home/runner/w\n/mnt/c/Users/" + "bob/q\nbin"
 	lines, kinds := localPathHits([]byte(body), deny)
 	if len(lines) != 3 || lines[0] != 2 || lines[1] != 3 || lines[2] != 5 {
 		t.Fatalf("%v %v", lines, kinds)
