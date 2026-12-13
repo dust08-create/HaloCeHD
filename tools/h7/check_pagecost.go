@@ -69,7 +69,7 @@ type pcRow struct {
 }
 
 var pcHex = regexp.MustCompile(`^[0-9A-Fa-f]{8}$`)
-var pcTicket =regexp.MustCompile(`^#\d+$`)
+var pcTicket = regexp.MustCompile(`^#\d+$`)
 
 func parsePcList(text string) (rows []pcRow, bad []Finding) {
 	for i, line := range strings.Split(normNL(text), "\n") {
