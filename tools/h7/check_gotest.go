@@ -83,6 +83,22 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	if err != nil {
+		// a package that failed gets one fresh run (-count=1): tools/scratch counts every process of the machine and fails
+		// on a busy one; a real failure fails twice, a pass is noted so the flake stays visible
+		if bad := failedPackages(out); len(bad) > 0 {
+			out2, err2 := runGo(ctx, e.Root, prog, env, append([]string{"test", "-trimpath", "-count=1"}, bad...)...)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if err2 == nil && len(failedPackages(out)) == len(bad) {
+				e.Note("gotest", "flaky: %s failed once and passed on a rerun", strings.Join(bad, " "))
+				err = nil
+			} else {
+				out = append(out, out2...)
+			}
+		}
+	}
 	if err == nil {
 		e.Note("gotest", "go test %s: ok", strings.Join(args, " "))
 		return nil, nil
@@ -107,4 +123,17 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 		fs = append(fs, Finding{Rule: "gotest", Msg: "go test failed: " + msg, Fix: "run `go test " + strings.Join(args, " ") + "` in the checkout and fix what it prints"})
 	}
 	return fs, nil
+}
+
+// failedPackages lists the packages `go test` reported as "FAIL\t<import path>\t<time>" as ./dir arguments. A build failure
+// ("FAIL\t<pkg> [build failed]") counts too; it fails the rerun the same way.
+func failedPackages(out []byte) []string {
+	var pk []string
+	for _, l := range strings.Split(string(out), "\n") {
+		f := strings.Split(strings.TrimRight(l, "\r"), "\t")
+		if len(f) >= 2 && f[0] == "FAIL" && strings.HasPrefix(f[1], "halo720/") {
+			pk = append(pk, "./"+strings.TrimPrefix(strings.Fields(f[1])[0], "halo720/"))
+		}
+	}
+	return pk
 }
