@@ -56,8 +56,8 @@ struct H720_HANG_BLOCK {
     ULONG FreeGuardHits; // 0x38 times MmFreeContiguousMemory stopped at a page that is no allocation's (a page table, GPU instance page or kernel page)
     ULONG FreeGuardInfo; // 0x3C the first such hit: pfn of the call's first page (bits 0-15), the pfn stopped at (bits 16-31); 0 = none
     H720_HANG_RECORD Rec[2]; // 0x40, 0x60
-    ULONG HungEip[3];    // 0x80 EIPs the clock tick sampled in the last start while its title ran (CMOS 0x73-0x7E), newest first; [1] and [2] keep only the low 27 bits and bit 31 (0xB0000000 reads as 0x80000000); only HungSamples of them are valid
-    UCHAR HungIrql;      // 0x8C IRQL at the newest sample
+    ULONG HungEip[3];    // 0x80 EIPs the clock tick sampled in the last start while its title ran (CMOS 0x73-0x7E), newest first; [1] keeps only the low 27 bits and bit 31, [2] also loses bit 0 (hang_pack.h) (0xB0000000 reads as 0x80000000); only HungSamples of them are valid
+    UCHAR HungIrql;      // 0x8C IRQL at the newest sample (CMOS 0x7C bits 0 to 4)
     UCHAR HungIdle;      // 0x8D 1 = the newest sample interrupted the idle thread (everything waits)
     UCHAR HungSamples;   // 0x8E how many of HungEip are valid (0 to 3; 0 unless CMOS 0x70 was 'T' and that start ran at least 4 s)
     UCHAR HungPad;       // 0x8F
@@ -71,8 +71,12 @@ struct H720_HANG_BLOCK {
     UCHAR GpuWaitOut;    // 0xB0 1 = the last wait ran out (100 ms) before the FIFO was empty and 0x400700 read 0
     UCHAR GpuOuts;       // 0xB1 times the wait ran out (up to 255)
     UCHAR GpuPad[2];     // 0xB2
+    // The CMOS self-test (BootMarksDone, once per start, interrupts off; the old contents are put back): per byte 0x70 to 0x7E, a bit is set when a value written
+    // (0x00, 0xFF, each single bit) did not read back with that bit as written.
+    UCHAR CmosBad[15];   // 0xB4 CMOS 0x70 at 0xB4, 0x71 at 0xB5, ... 0x7E at 0xC2: the bits that do not hold (0 = all hold)
+    UCHAR CmosTested;    // 0xC3 1 = the self-test ran in this start (0 = it has not yet: the mask is not known)
 };
-static_assert(sizeof(H720_HANG_BLOCK) == 0xB4);
+static_assert(sizeof(H720_HANG_BLOCK) == 0xC4);
 extern H720_HANG_BLOCK H720Hang; // XK_PERSIST; zero at a cold start (except what TakePreviousBootMarks copies from CMOS)
 
 // Named start-up steps: a step's mark is the address H720StepMarks + step, so a hang names the step by that address (see the map for H720StepMarks).

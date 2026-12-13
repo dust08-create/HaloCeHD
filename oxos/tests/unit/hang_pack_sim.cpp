@@ -28,7 +28,8 @@ static void roundTrip(unsigned long e0, unsigned long e1, unsigned long want0, u
     unsigned long r0, r1;
     HangUnpackSamples(cmos, &r0, &r1);
     CHECK(r0 == want0, "older sample");
-    CHECK(r1 == want1, "newer sample");
+    CHECK(r1 == (want1 & ~1ul), "older sample's second (27 bits: its lowest bit is not kept)");
+    CHECK(!(cmos[5] & 0x80), "bit 7 of the byte for CMOS 0x7D is never used");
 }
 
 extern "C" void Start() {
@@ -51,7 +52,8 @@ extern "C" void Start() {
         roundTrip(v, 0x87654321 & 0x87FFFFFF, kept, 0x87654321 & 0x87FFFFFF);
         roundTrip(0x07A5A5A5, v, 0x07A5A5A5, kept);
     }
-    // every bit of the 7 CMOS bytes is used: setting each alone gives a different pair
+    // 55 of the 56 bits of the 7 CMOS bytes are used (all but bit 7 of the byte for 0x7D, record bit 47): setting each alone gives a different pair that packs
+    // back to the same bytes; bit 47 alone unpacks to nothing
     for (int bit = 0; bit < 56; bit++) {
         u8 c[7] = {0, 0, 0, 0, 0, 0, 0};
         c[bit >> 3] = (u8)(1u << (bit & 7));
@@ -61,7 +63,24 @@ extern "C" void Start() {
         HangPackSamples(a, b, back);
         bool same = true;
         for (int i = 0; i < 7; i++) same &= back[i] == c[i];
-        CHECK(same, "the 56 bits of the record are all used and come back");
+        if (bit == 47) {
+            CHECK(a == 0 && b == 0, "bit 47 is not part of any sample");
+            continue;
+        }
+        CHECK(same, "the 55 used bits of the record come back");
+    }
+    {   // every input bit pattern that could set it: all ones in both samples
+        u8 c[7];
+        HangPackSamples(0xFFFFFFFFul, 0xFFFFFFFFul, c);
+        CHECK(!(c[5] & 0x80), "all ones: bit 7 of the byte for 0x7D stays 0");
+    }
+    // IRQL and the idle flag: IRQL 0 to 31 and the flag come back, bit 7 and bit 6 are never set
+    for (unsigned irql = 0; irql < 32; irql++) {
+        for (int idle = 0; idle < 2; idle++) {
+            u8 p = HangPackIrql((u8)irql, idle != 0);
+            CHECK(HangUnpackIrql(p) == irql && HangUnpackIdle(p) == idle, "IRQL and the idle flag come back");
+            CHECK(!(p & 0xC0), "bits 6 and 7 of CMOS 0x7C are never used");
+        }
     }
     // the layout table: seven different bytes below 0x80, outside the bytes the other records of the tick use (0x70 to 0x72, 0x78 to 0x7C, 0x7F)
     for (int i = 0; i < 7; i++) {
