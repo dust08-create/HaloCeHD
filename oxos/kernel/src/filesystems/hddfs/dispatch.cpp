@@ -303,7 +303,18 @@ static NTSTATUS NTAPI HDDFSFsdCreate(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     HDDFSAcquireVolume(v);
     ULONG_PTR info = 0;
     NTSTATUS status = HDDFSCommonCreate(v, Irp, &info);
+#if H720_FLUSH
+    // A create that worked stays a success when the flush that closes the call fails: the caller would get an error with the file object, the share access and
+    // the FCB's reference left behind (the I/O manager sends no cleanup or close for a failed create). The flush is counted, and the next barrier or end of
+    // call flushes again (HDDFSWroteSinceFlush stays set).
+    NTSTATUS flushed = HDDFSEndCall(v, status);
+    if (NT_SUCCESS(status) && !NT_SUCCESS(flushed))
+        hardware::ide::H720Game.CreateFlushLost++;
+    else
+        status = flushed;
+#else
     status = HDDFSEndCall(v, status);
+#endif
     HDDFSReleaseVolume(v);
     return HDDFSComplete(Irp, status, NT_SUCCESS(status) ? info : 0);
 }

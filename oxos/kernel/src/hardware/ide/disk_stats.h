@@ -84,8 +84,9 @@ struct H720_GAME_STATUS {
     ULONG Flushes;     // 0x0C FLUSH CACHE commands that were queued and finished well (the file system's)
     ULONG FlushErrors; // 0x10 flushes that failed or timed out (the error went up to the caller)
     ULONG FlushTicksMax; // 0x14 the slowest flush, PM timer ticks (3.375 MHz)
+    ULONG CreateFlushLost; // 0x18 creates that worked although the flush that closed the call failed (the create returned success; the flush is counted in FlushErrors too)
 };
-static_assert(sizeof(H720_GAME_STATUS) == 0x18);
+static_assert(sizeof(H720_GAME_STATUS) == 0x1C);
 extern H720_GAME_STATUS H720Game;
 
 // hard_disk.cpp; XK_PERSIST: the IDENTIFY words, IdentifyValid, LookAheadState, WritesOn, WroteDisk and ProvenMask survive a quick reboot, the rest restarts at 0

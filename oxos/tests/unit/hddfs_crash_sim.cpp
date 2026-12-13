@@ -1060,6 +1060,39 @@ static void scnFolderMoveRefused() {
     CHECK(r.files == 1 && r.dirs == 3, "after the refused move: the tree is what it should be");
 }
 
+// A create that worked must not fail because the flush that closes the call failed (the file object, the share access and the FCB's reference would stay
+// behind): the first run counts the create's commands, the second fails the last one (the end-of-call flush).
+static void scnCreateFlushFails(const Cfg &c) {
+    gFlushMode = true;
+    formatImage(baseS, c, 0); D.bytes = c.bytes;
+    startRun(false); modelOn = false;
+    u32 c0 = D.cmdNo;
+    int h = hOpen("\\x", FILE_CREATE, FILE_NON_DIRECTORY_FILE);
+    u32 n = D.cmdNo - c0;
+    CHECK(h >= 0 && n >= 2, "the create works and sends commands");
+    hClose(h);
+    startRun(false); modelOn = false;
+    c0 = D.cmdNo;
+    xk::hardware::ide::H720Game.CreateFlushLost = 0;
+    D.failCmd = (int)(c0 + n - 1); D.failMode = 0;
+    NTSTATUS st = 0;
+    h = hOpen("\\x", FILE_CREATE, FILE_NON_DIRECTORY_FILE, 0, SHARE_ALL, &st);
+    CHECK(D.failed, "the last command of the create (its closing flush) failed");
+    CHECK(NT_SUCCESS(st) && h >= 0, "a create that worked stays a success when its closing flush fails");
+    CHECK(xk::hardware::ide::H720Game.CreateFlushLost == 1, "the lost flush is counted");
+    D.failCmd = -1;
+    if (h >= 0) {
+        CHECK(NT_SUCCESS(hWrite(h, 0, 3000, 5)), "the new file takes a write");
+        hClose(h);
+    }
+    int g = hOpen("\\x", FILE_OPEN, FILE_NON_DIRECTORY_FILE, 0, 0); // share nothing: nothing of the first open is left behind
+    CHECK(g >= 0, "after the close, the file opens with no sharing: the first open left nothing behind");
+    hClose(g);
+    const Rep &r = check(live);
+    CHECK(r.damage() == 0 && r.leaks == 0 && r.files == 1, "after the lost flush: no damage, no leaks, the file is there");
+    gFlushMode = false;
+}
+
 // ---------------------------------------------------------------- the whole
 static u32 timeMs() { return GetTickCount(); }
 static void runConfig(const Cfg &c, bool lite) {
@@ -1080,6 +1113,7 @@ static void runConfig(const Cfg &c, bool lite) {
     gScnName = "basic, flush mode";
     startRun(false); modelOn = true; scnBasic(); modelOn = false; verifyClean(); if (c.cs == cfgs[0].cs && !c.big) reportFlushes(c.name);
     gScnName = "folder move refused"; startRun(false); modelOn = false; scnFolderMoveRefused();
+    gScnName = "create, closing flush fails"; scnCreateFlushFails(c); gFlushMode = true;
     gScnName = "basic, power cut, flush mode"; cutTest(scnBasic, 0, 0xFFFFFFFF, c.big ? 4 : 11);
     gScnName = "basic, writes in any order until a flush"; reorderTest(scnBasic, true, lite ? 2 : 4);
     gScnName = "basic, I/O error, flush mode"; errTest(scnBasic, lite ? 6 : 1, 0, 0xFFFFFFFF);
