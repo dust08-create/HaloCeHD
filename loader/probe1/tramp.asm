@@ -3,7 +3,7 @@
 ; quiesced and the stage block's page-directory entry set. Position independent: relative jumps and calls only, every datum through EBX (the block's
 ; address), no relocation. Own GDT, paging off, the copies, the bss clear, a checksum of the copied kernel and a zero check of page 2, then the signs
 ; (LED pattern and screen colour) and the hand-over exactly as agent/oxos/probe1/CONTRACT.md section 4 gives it: the 2BL's page directory at 0xF000,
-; CR4/CR3/CR0, 'OXOS', the key block and the record on the stack, a call to the kernel's entry. A failed check ends in a red screen, an LED pattern and
+; CR4/CR3/CR0, 'OXOS', a zero key argument and the record on the stack, a call to the kernel's entry. A failed check ends in a red screen, an LED pattern and
 ; the SMC power cycle. Derived in part from OXOS's kernel-from-disk trampoline (GPL-2.0, v0.6.9, https://github.com/kooscode/oxos), see
 ; loader/NOTICE.md. Never touches 0xCF9, flash, EEPROM or disk; the only SMBus address written is the SMC's 0x20.
 bits 32

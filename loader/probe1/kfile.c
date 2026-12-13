@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only
- * probe1: the kernel file and the key block file, through the running kernel's file calls (#780). Read access only and FILE_OPEN, so nothing can be created,
+ * probe1: the kernel file, through the running kernel's file calls (#780). Read access only and FILE_OPEN, so nothing can be created,
  * written, renamed or deleted. The Go tests run these functions on the interpreter with the three kernel calls answered by the test, and check what it asked for.
  * Shared with the game's cave (#827, src/dev/swap.c), where kthunk is filled from the kernel's export table. */
 #include "kfile.h"

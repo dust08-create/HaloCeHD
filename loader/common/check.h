@@ -18,13 +18,10 @@ u32 sumdw(const u8 *data, u32 n);
 struct kexpect { u32 size; u8 sha[32]; };
 /* What a good kernel file says about itself. */
 struct kinfo { u32 image_len; u32 entry; };
-enum { KF_OK = 0, KF_SIZE = 1, KF_HASH = 2, KF_HEADER = 3, KF_NOKEYS = 4 };
+enum { KF_OK = 0, KF_SIZE = 1, KF_HASH = 2, KF_HEADER = 3 };
 /* Checks the kernel file as read into f (len bytes): the size is the one compiled in, the SHA-256 is the one compiled in, and the header is a PE image
  * at 0x80010000 whose SizeOfImage is the file's size (file offset == RVA, CONTRACT section 1) and whose entry lies inside it. */
 int kfile_check(const u8 *f, u32 len, const struct kexpect *e, struct kinfo *k);
-/* Checks the key block file the same way (size and SHA-256 compiled in), then its shape only (CONTRACT section 2: two 16-byte keys, 'OXBK', a count n,
- * n x 40 bytes). Nothing of its contents is read but those two words, and nothing is ever shown. */
-int keys_check(const u8 *f, u32 len, const struct kexpect *e);
 
 /* The staging layout. The block must lie in the window, outside every forbidden range (what the kernel overwrites or hands out), outside every copy
  * target (where the trampoline writes) and outside everything live (page tables, GDT, IDT, the screen buffer, the loader). which gets the index

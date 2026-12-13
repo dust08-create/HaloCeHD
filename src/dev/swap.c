@@ -63,7 +63,7 @@ static u32 swap_pin(struct kexpect *e)
 }
 
 /* What swap_prepare needs. The staging block (stage_alloc, ST_IMAGE + the file's pages + STAGE_SLACK bytes) already holds the kernel file at ST_IMAGE (read_file_at: the
- * section H7KRNL of the running xbe) and the key block at ST_KEYS; env describes the running machine (CR3, the page directory through its self map, GDT, IDT, the screen
+ * section H7KRNL of the running xbe); the kernel takes no key block (#834: the key argument is 0); env describes the running machine (CR3, the page directory through its self map, GDT, IDT, the screen
  * buffer, the image from 0x10000, the stack pointer: the loader reads them from the CPU, S4d does the same). */
 struct swap_in {
     u32 stage_va, stage_phys, stage_bytes;

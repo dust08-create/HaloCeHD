@@ -22,11 +22,11 @@ int stage_build(const struct stage_args *a) {
             return STAGE_BAD_GAME; /* the kernel takes printable ASCII only */
     u8 *P = a->P;
     u32 ph = a->ph;
-    memset(P, 0, ST_KEYS); /* page 0, the zero page and the record: the key block and the file above are left alone */
+    memset(P, 0, ST_LIVE); /* page 0, the zero page and the record: the live-range list and the file above are left alone */
     u32 *p = (u32 *)P;
     p[PB_MAGIC / 4] = 0x31425250; /* PRB1 */
     p[PB_ENTRY / 4] = a->entry;
-    p[PB_KEYS / 4] = ph + ST_KEYS;
+    p[PB_KEYS / 4] = 0; /* no key block (#834): the kernel's second argument is 0 */
     p[PB_RECORD / 4] = ph + ST_RECORD;
     p[PB_NCOPY / 4] = 2;
     p[PB_COPY / 4 + 0] = ph + ST_IMAGE; /* the kernel image, to 0x10000 */

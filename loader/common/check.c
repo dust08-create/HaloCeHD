@@ -93,18 +93,6 @@ int kfile_check(const u8 *f, u32 len, const struct kexpect *e, struct kinfo *k) 
     return KF_OK;
 }
 
-int keys_check(const u8 *f, u32 len, const struct kexpect *e) {
-    if (len < KEYS_MIN || len > KEYS_MAX || (len & 3))
-        return KF_SIZE;
-    int rc = same_as_build(f, len, e);
-    if (rc)
-        return rc;
-    u32 n = ld32le(f + 36);
-    if (ld32le(f + 32) != 0x4B42584F /* 'OXBK' */ || n > KEYS_MAX / 40 || 40 + 40 * n != len)
-        return KF_NOKEYS;
-    return KF_OK;
-}
-
 int range_hit(u32 lo, u32 hi, const struct lrange *list, u32 n) {
     for (u32 i = 0; i < n; i++)
         if (lo <= list[i].hi && list[i].lo <= hi)

@@ -20,6 +20,7 @@ type kernelConfig struct {
 	LLVM     string // folder of clang, lld-link, llvm-nm, llvm-objcopy; empty: the PATH
 	Probe1   string // H720_PROBE1 (0 or 1)
 	Level2   string // H720_START_LEVEL2 (0 or 1)
+	Stamp    string // "Dec 13 2026 12:00:00": fixes __DATE__ and __TIME__ so the same tree and flags give the same bytes; empty: the compiler's clock
 	Jobs     int
 }
 
@@ -143,6 +144,12 @@ func buildKernel(cfg kernelConfig) error {
 		"-DXK_BOOT_SELFTEST=0", "-DXK_RETAIL_MEDIA_POLICY=0", "-DXK_TRACE_IMPORTS=0", "-DXK_DEBUG_SERIAL=0", "-DXK_STATEDUMP=0", "-DXK_REBOOT_TEST=0",
 		"-DXK_GDB=0", "-DXK_GDB_WAIT=0", "-I"+B+"/generated", "-I"+ROOT+"/sdk/include", "-I"+ROOT+"/sdk/src", "-I"+ROOT+"/shared", "-DOXOS_KERNEL",
 		"-DXK_NETBOOT_IP=192,168,1,222", "-DH720_PROBE1="+b.Probe1, "-DH720_START_LEVEL2="+b.Level2)
+	if b.Stamp != "" {
+		if len(b.Stamp) != 20 {
+			return fmt.Errorf("-stamp wants \"Mon DD YYYY HH:MM:SS\" (DD space padded), got %q", b.Stamp)
+		}
+		cxxflags = append(cxxflags, "-Wno-builtin-macro-redefined", `-D__DATE__="`+b.Stamp[:11]+`"`, `-D__TIME__="`+b.Stamp[12:]+`"`)
+	}
 	asflags := append(append([]string{}, target...), "-Isrc")
 
 	// Ucode include (processor.obj).

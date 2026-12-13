@@ -22,8 +22,8 @@ struct stage_args {
     const u8 *kernel_sha;          /* 32 bytes: the SHA-256 of the kernel file at ST_IMAGE (version 5, export 447); null is STAGE_NO_SHA */
 };
 enum { STAGE_OK = 0, STAGE_TRAMP_BIG = 1, STAGE_TRAMP_COPY = 2, STAGE_BAD_GAME = 3, STAGE_NO_PARTS = 4, STAGE_NO_SHA = 5 };
-/* Writes the parameters, the GDT, the trampoline's copy, the zero page and the record. Returns a STAGE_ code. The kernel file at ST_IMAGE and the key block at
- * ST_KEYS are not touched (the clear stops at ST_KEYS); the key block is only pointed at. */
+/* Writes the parameters, the GDT, the trampoline's copy, the zero page and the record. Returns a STAGE_ code. The kernel file at ST_IMAGE and the live-range list at
+ * ST_LIVE are not touched (the clear stops at ST_LIVE). The key argument is written 0. */
 int stage_build(const struct stage_args *a);
 
 #endif

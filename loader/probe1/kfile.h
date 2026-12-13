@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only
- * probe1: reading the kernel file and the key block file (#780). */
+ * probe1: reading the kernel file (#780). */
 #ifndef PROBE1_KFILE_H
 #define PROBE1_KFILE_H
 #include "../common/common.h"
