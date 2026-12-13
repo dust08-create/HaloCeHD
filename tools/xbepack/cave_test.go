@@ -365,6 +365,7 @@ func TestCaveLiveRangesMerge(t *testing.T) {
 		return
 	}
 	n, max, list := run(phys, pages*0x1000)
+	t.Logf("750 pages: %d ranges", n)
 	if n >= 16 {
 		t.Errorf("750 pages gave %d ranges, want fewer than 16: %x", n, list)
 	}
