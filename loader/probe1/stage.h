@@ -18,6 +18,7 @@ struct stage_args {
     const char *game; /* the game's path for the record (version 2): "\Device\...\default.xbe" */
     u32 game_len;     /* its characters, 1 to REC_PATH_MAX */
     const struct host_part *parts; /* the host's answer for partitions 0 to 7 (parts.h, PARTS_COUNT entries): copied into the record */
+    u32 time_lo, time_hi;          /* the host kernel's KeSystemTime read just before (0 and 0 when it could not be read): copied into the record's time (version 4) */
 };
 enum { STAGE_OK = 0, STAGE_TRAMP_BIG = 1, STAGE_TRAMP_COPY = 2, STAGE_BAD_GAME = 3, STAGE_NO_PARTS = 4 };
 /* Writes the parameters, the GDT, the trampoline's copy, the zero page and the record. Returns a STAGE_ code. The kernel file at ST_IMAGE and the key block at

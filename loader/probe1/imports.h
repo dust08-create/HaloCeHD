@@ -10,5 +10,6 @@
     X(K_NTCREATE, 190) /* NtCreateFile */ \
     X(K_NTREAD, 219)   /* NtReadFile */ \
     X(K_NTCLOSE, 187)  /* NtClose */ \
-    X(K_NTIOCTL, 196)  /* NtDeviceIoControlFile: IOCTL_DISK_GET_PARTITION_INFO only, a query (parts.c) */
+    X(K_NTIOCTL, 196)  /* NtDeviceIoControlFile: IOCTL_DISK_GET_PARTITION_INFO only, a query (parts.c) */ \
+    X(K_SYSTIME, 154)  /* KeSystemTime (data: the thunk becomes its address; read only, for the record's time) */
 #endif

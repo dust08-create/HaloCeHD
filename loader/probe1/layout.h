@@ -65,9 +65,12 @@
 #define PAGE2_LEN   0x1000
 #define PD_PHYS     0x0000F000  /* the page directory the trampoline writes (4 KB) */
 #define PD_LEN      0x1000
-#define REC_SIZE    0x294       /* version 3: the 60 bytes of version 1, Length, PathLength, Path[256], Terminator, the partition table, its end mark */
+#define REC_SIZE    0x2A0       /* version 4 (#805): version 3 (the 60 bytes of version 1, Length, PathLength, Path[256], Terminator, the partition table, its end mark) plus the host's system time */
 #define REC_V1_SIZE 0x3C
-#define REC_VERSION 3
+#define REC_VERSION 4
+#define REC_TIME_AT 0x294       /* the host kernel's KeSystemTime (100 ns since 1601): low word, then high word */
+#define REC_TIME_END_AT 0x29C   /* 'OXKD', the last four bytes */
+#define REC_TIME_END_MAGIC 0x444B584F
 #define REC_PATH    0x44        /* the game's path, 256 bytes, NUL-terminated */
 #define REC_PATH_MAX 255        /* characters */
 #define REC_TERM    0x544B584F  /* 'OXKT' at offset 0x144, the end of the game part */
