@@ -36,7 +36,8 @@ on that subfolder: the first relaunch must start from a build the dashboard laun
 
 Arguments:
   --tag TAG    demand that the new boot reports this build tag (exit 1 otherwise)
-  --no-link    relaunch a target without the xbx link (a release build, or one with no symbols here to tell) anyway: without
+  --no-link    relaunch a target without the xbx link (a release or playtest build: only dev builds carry xl_tick; or one with no
+               symbols here to tell; the symbols are looked up by --tag first, then by the file name) anyway: without
                --no-link xbx refuses (exit 2, no-link) because the console then goes silent until a person restarts it
   --drill N, --snap, --snap-gpu   refused (not-supported): the LaunchData carry (drill, snapshot mask) reads 0 at the next boot's
                kernel_init (#764, 23:47; moves to #763 P7). A snapshot now: poke rl_mask then rl_req=u32:2 (not by this command)
@@ -69,18 +70,35 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 					xbe = pos[0]
 				}
 				ftag := xbeTag(xbe)
-				if ftag != "" {
-					// #823: a build without the xbx link (release) leaves the console silent after the relaunch
-					if has, known := buildHasLink(ftag); !has && !*noLink {
-						why := fmt.Sprintf("%s has no xbx link (no %s in its symbols): the console would go silent until a person restarts it", ftag, linkSymbol)
+				stag := "" // the tag whose symbols describe the target: --tag first (xbx install puts default.xbe, whose build is named by its tag), then the file name
+				if xbe != "" && (ftag != "" || *tag != "") {
+					// #823: a build without the xbx link (release, playtest) leaves the console silent after the relaunch
+					has, known := false, false
+					for _, cand := range []string{*tag, ftag} {
+						if cand == "" {
+							continue
+						}
+						h, k := buildHasLink(cand)
+						if k { // the first tag with symbols decides
+							has, known, stag = h, true, cand
+							break
+						}
+					}
+					name := ftagOr(*tag, ftag)
+					if !has && !*noLink {
+						why := fmt.Sprintf("%s has no xbx link (no %s in its symbols; release and playtest builds have none): the console would go silent until a person restarts it", name, linkSymbol)
 						if !known {
-							why = fmt.Sprintf("no builds/%s.nm or .map to tell whether %s has the xbx link: it may be a release build and the console would go silent until a person restarts it", ftag, ftag)
+							why = fmt.Sprintf("cannot tell whether %s has the xbx link: no .nm or .map of it in builds/ or agent/syms (a release or playtest build has no link and would leave the console silent until a person restarts it)", name)
 						}
 						return c.Refuse("no-link", why+". --no-link relaunches it anyway", nil)
+					} else if !has && known {
+						c.Errorf("xbx: --no-link: %s has no xbx link: the console goes silent after this relaunch until a person restarts it (this command will report no hello)\n", name)
 					} else if !has {
-						c.Errorf("xbx: --no-link: %s has no xbx link: the console goes silent after this relaunch until a person restarts it (this command will report no hello)\n", ftag)
+						c.Errorf("xbx: --no-link: %s has no symbols here to tell whether it has the xbx link: if it has none the console goes silent after this relaunch until a person restarts it\n", name)
 					}
-					keepDeploySyms("", ftag) // before anything is sent: the symbols of the target stay under agent/syms/
+					if stag != "" {
+						keepDeploySyms("", stag) // before anything is sent: the symbols of the target stay under agent/syms/
+					}
 				}
 				s, rc := c.Open(*bind)
 				if s == nil {
@@ -92,8 +110,8 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 				if err != nil {
 					return c.Fatal(s, err)
 				}
-				if ftag != "" {
-					keepDeploySyms("", ftag, r.Hello.Tag) // the tag the new boot reports may differ from the file name
+				if stag != "" {
+					keepDeploySyms("", stag, r.Hello.Tag) // the tag the new boot reports may differ from the file name
 				}
 				if r.Hello.Tag != "" {
 					noteConsoleTag("run", r.Hello.Tag, ftagOr(ftag, r.Hello.Tag))

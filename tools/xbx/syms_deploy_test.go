@@ -117,3 +117,41 @@ func rlSyms(extra map[string]uint32) map[string]uint32 {
 	}
 	return m
 }
+
+// The flow after xbx install: `xbx relaunch default.xbe --tag TAG`. The file name says nothing about the build, so the
+// symbols are looked up by --tag first; the refusal and the --no-link warning name the case (silent vs not known).
+func TestRelaunchDefaultXbeUsesTag(t *testing.T) {
+	e := newCmdEnv(t)
+	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
+	e.nm("tfake", rlSyms(nil))
+	e.rebooting("tfake", nil)
+	pokes := 0
+	e.f.onPoke = func(a uint32, d []byte) {
+		pokes++
+		if a == cell(3) && d[0] == 1 {
+			go e.f.onBoot(e.f, "")
+		}
+	}
+	relaunchLocalDirs = []string{t.TempDir()}
+	defer func() { relaunchLocalDirs = []string{"builds"} }()
+	e.f.files["default.xbe"] = []byte("xbe")
+	e.nm("tdev823", rlSyms(map[string]uint32{"xl_tick": 0x1000}))
+	e.nm("tplay823", rlSyms(map[string]uint32{"main_loop": 0x1000})) // playtest: symbols without xl_tick
+	if code, out, errs := e.run("relaunch", "default.xbe", "--tag", "tnone823"); code != 2 || !strings.Contains(errs, "no-link") || !strings.Contains(errs, "cannot tell") || pokes != 0 {
+		t.Fatalf("a tag with no symbols anywhere cannot be told: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := e.run("relaunch", "default.xbe", "--tag", "tplay823"); code != 2 || !strings.Contains(errs, "has no xbx link") || pokes != 0 {
+		t.Fatalf("a playtest build without xl_tick is refused by its tag: %d %q", code, errs)
+	}
+	e.rebooting("tdev823", nil)
+	if code, out, errs := e.run("relaunch", "default.xbe", "--tag", "tdev823"); code != 0 {
+		t.Fatalf("default.xbe with the tag of a dev build must pass the link check: %d %q %q", code, out, errs)
+	}
+	if pokes == 0 {
+		t.Fatal("the dev build's relaunch was never sent")
+	}
+	// unknown symbols with --no-link: the warning does not claim the console goes silent for sure
+	if code, _, errs := e.run("relaunch", "default.xbe", "--tag", "tnone823", "--no-link"); !strings.Contains(errs, "no symbols here") || strings.Contains(errs, "goes silent after this relaunch until") && !strings.Contains(errs, "if it has none") {
+		t.Fatalf("unknown-symbols --no-link warning: %d %q", code, errs)
+	}
+}
