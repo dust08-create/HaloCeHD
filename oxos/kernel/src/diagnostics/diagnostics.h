@@ -75,8 +75,12 @@ struct H720_HANG_BLOCK {
     // (0x00, 0xFF, each single bit) did not read back with that bit as written.
     UCHAR CmosBad[15];   // 0xB4 CMOS 0x70 at 0xB4, 0x71 at 0xB5, ... 0x7E at 0xC2: the bits that do not hold (0 = all hold)
     UCHAR CmosTested;    // 0xC3 1 = the self-test ran in this start (0 = it has not yet: the mask is not known)
+    // #805: the same test for bytes of the first bank that no record of ours uses (the clock-set signature lives in the second bank): candidates to take the hang
+    // samples off 0x7D and 0x7E. [0] and [1] CMOS 0x0E and 0x0F, [2 + n] CMOS 0x60 + n for n = 0 to 15.
+    UCHAR CmosFreeBad[18]; // 0xC4 the bits that do not hold (0 = all hold)
+    UCHAR CmosFreePad[2];  // 0xD6
 };
-static_assert(sizeof(H720_HANG_BLOCK) == 0xC4);
+static_assert(sizeof(H720_HANG_BLOCK) == 0xD8);
 extern H720_HANG_BLOCK H720Hang; // XK_PERSIST; zero at a cold start (except what TakePreviousBootMarks copies from CMOS)
 
 // Named start-up steps: a step's mark is the address H720StepMarks + step, so a hang names the step by that address (see the map for H720StepMarks).

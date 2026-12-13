@@ -129,6 +129,17 @@ static void TestCmosBits() {
         hardware::chipset::WriteCmos(reg, old);
         b.CmosBad[reg - 0x70] = bad;
     }
+    for (ULONG n = 0; n < 18; n++) { // the same for 0x0E, 0x0F and 0x60 to 0x6F (CmosFreeBad)
+        UCHAR reg = n < 2 ? (UCHAR)(0x0E + n) : (UCHAR)(0x60 + n - 2);
+        UCHAR old = hardware::chipset::ReadCmos(reg), bad = 0;
+        for (int i = 0; i < 10; i++) {
+            UCHAR pattern = i == 0 ? 0x00 : i == 1 ? 0xFF : (UCHAR)(1u << (i - 2));
+            hardware::chipset::WriteCmos(reg, pattern);
+            bad |= (UCHAR)(hardware::chipset::ReadCmos(reg) ^ pattern);
+        }
+        hardware::chipset::WriteCmos(reg, old);
+        b.CmosFreeBad[n] = bad;
+    }
     b.CmosTested = 1;
     restore_flags(flags);
 }
