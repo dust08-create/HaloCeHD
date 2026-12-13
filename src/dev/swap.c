@@ -383,4 +383,8 @@ void __attribute__((noreturn)) ksw_run(u32 mode)
     if (code) ksw_refuse(code, K.arg);
     ksw_jump(&K);
 }
+#undef stop
+#undef KC_RED
+#undef KC_YELLOW
+#undef KC_GREY
 #pragma GCC pop_options

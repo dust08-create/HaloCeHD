@@ -13,7 +13,6 @@ buf:rng	7	#808	seed (today's number): static buffer of the C module
 buf:vc_s	4	#808	seed (today's number): static buffer of the C module
 cave:asm	17	#808	seed (today's number): asm code and data of the cave
 cave:c-module	77	#786	DISK SPEED row (diskmode.c, UDMA 2 to 6 in every flavour): +2.9 KB of C module code
-kernel	74	#841	our pinned kernel image (src/recipe/kernel.tsv pages row, D-arch-296): the pages a swapped game keeps at 0x10000 once ini kswap switches to it (S4d, det-ctr dev only; no release byte, the section H7KRNL is not preloaded)
 rt:arena	529	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
 rt:decal_cache	16	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
 rt:fb_pool	10880	#808	seed (today's number): run-time buffer, derivation in buffers.tsv
