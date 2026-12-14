@@ -155,7 +155,7 @@ func readPids(t *testing.T, path string, wait time.Duration) []int {
 func survivors(pids []int) []int {
 	var s []int
 	for _, p := range pids {
-		if alive(p) {
+		if alive(p) && isOurs(p) {
 			s = append(s, p)
 		}
 	}
@@ -176,10 +176,7 @@ func requireDead(t *testing.T, pids []int, within time.Duration) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	for _, p := range s {
-		if h, err := syscall.OpenProcess(1, false, uint32(p)); err == nil {
-			syscall.TerminateProcess(h, 1) // do not leave them behind after the failure
-			syscall.CloseHandle(h)
-		}
+		killOurs(p) // do not leave them behind after the failure
 	}
 	t.Fatalf("survivors after %v: %v (of %v)", within, s, pids)
 }
@@ -342,12 +339,9 @@ func killShell(t *testing.T, name string, shell *exec.Cmd, pf string) {
 		t.Fatalf("the launcher's parent is %d (%s), not a shell", ppid, exe)
 	}
 	t.Logf("%s: launcher %d, calling shell %d (%s)", name, launcher, ppid, exe)
-	h, err := syscall.OpenProcess(1, false, uint32(ppid))
-	if err != nil {
-		t.Fatal(err)
+	if !killOurs(ppid) {
+		t.Fatalf("calling shell %d (%s) is not a process of this test; not ended", ppid, exe)
 	}
-	syscall.TerminateProcess(h, 1)
-	syscall.CloseHandle(h)
 	requireDead(t, append(pids, launcher), 8*time.Second)
 }
 
@@ -383,7 +377,7 @@ func TestEmptyScriptRefusedAtOnce(t *testing.T) {
 		if r.code != exitRefused || !strings.Contains(r.out, "empty script") {
 			t.Fatalf("%q: code %d\n%s", in, r.code, r.out)
 		}
-		if r.dur > time.Second {
+		if r.dur > 5*time.Second { // a wait on stdin is minutes; 1 s flaked on a loaded PC (#860)
 			t.Fatalf("%q: took %v", in, r.dur)
 		}
 	}

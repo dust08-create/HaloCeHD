@@ -134,13 +134,16 @@ func (e seatEnv) TakeWait(want Lock, book BookFunc, wait time.Duration, progress
 	life := want.Expires - want.Taken
 	deadline := time.Now().Add(wait)
 	lastNote := time.Time{}
+	busy := 0
 	for {
 		touchWaiter(w)
 		cand := want
 		cand.Taken = e.Now().Unix()
 		cand.Expires = cand.Taken + life
 		res, err := e.takeAs(cand, book, w.Path)
-		if err != nil && isBusyErr(err) && time.Now().Before(deadline) {
+		if err != nil && isBusyErr(err) && busy < 20 && time.Now().Before(deadline) {
+			// a persistent denial (ACL, not a passing handle) gives up after 20 polls and is reported
+			busy++
 			// the holder's release (or another waiter) has the file open this very moment: poll again (#860)
 			time.Sleep(waitPoll)
 			continue

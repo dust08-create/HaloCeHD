@@ -52,6 +52,50 @@ func descendants(root int) []int {
 	return out
 }
 
+// A pid is only ever ended by these tests when it is one of ours. Windows reuses pids quickly and the tests run in
+// parallel, so a pid read from a file or a process snapshot can name an unrelated program by the time it is used (a
+// reused pid once hit the owner's Task Manager, #860). Ours means: started after this test binary started, and one of
+// the programs these tests start. Anything else is neither counted as a survivor nor ended.
+var (
+	testStart int64 // creation time of this test process (FILETIME), set at the first use
+	ourExes   = map[string]bool{"python.exe": true, "scratch.exe": true, "bash.exe": true, "powershell.exe": true, "conhost.exe": true, "cmd.exe": true}
+)
+
+func ownStart() int64 {
+	if testStart == 0 {
+		me, _ := syscall.GetCurrentProcess()
+		testStart, _ = startTime(me)
+	}
+	return testStart
+}
+
+func isOurs(pid int) bool {
+	h, err := syscall.OpenProcess(0x1000, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	t, ok := startTime(h)
+	if !ok || t < ownStart() {
+		return false
+	}
+	_, exe := parentOf(pid)
+	return ourExes[strings.ToLower(exe)]
+}
+
+// killOurs ends pid when isOurs says it is ours; it reports whether it did.
+func killOurs(pid int) bool {
+	if !isOurs(pid) {
+		return false
+	}
+	h, err := syscall.OpenProcess(1, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	return syscall.TerminateProcess(h, 1) == nil
+}
+
 // settle waits up to within for every pid to end, then ends and returns the ones that did not.
 func settle(pids []int, within time.Duration) []int {
 	end := time.Now().Add(within)
@@ -60,20 +104,12 @@ func settle(pids []int, within time.Duration) []int {
 	}
 	s := survivors(pids)
 	for _, p := range s {
-		if h, err := syscall.OpenProcess(1, false, uint32(p)); err == nil {
-			syscall.TerminateProcess(h, 1)
-			syscall.CloseHandle(h)
-		}
+		killOurs(p)
 	}
 	return s
 }
 
-func killPid(pid int) {
-	if h, err := syscall.OpenProcess(1, false, uint32(pid)); err == nil {
-		syscall.TerminateProcess(h, 1)
-		syscall.CloseHandle(h)
-	}
-}
+func killPid(pid int) { killOurs(pid) }
 
 // killWorkers is how many kill runs go at once. Each run has its own process tree and pid file, and the survivor count
 // is per run, so the runs do not see each other; the random moment is still random.
