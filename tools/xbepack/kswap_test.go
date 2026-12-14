@@ -162,6 +162,7 @@ const okGame = `\Device\Harddisk0\Partition1\Games\Halo\default.xbe`
 
 // every check passed: the block is staged, the section was read once, read-only, from the running xbe, and nothing else was opened but the partitions (read-only too)
 func TestKswapPassesAndStages(t *testing.T) {
+	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
@@ -229,6 +230,7 @@ func TestKswapPassesAndStages(t *testing.T) {
 
 // every refusal, by reason: the code, its argument, and what the cave had asked the kernel for until then (nothing is written: opens are read-only and the checks that need no file come first)
 func TestKswapRefusals(t *testing.T) {
+	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
@@ -338,6 +340,7 @@ func TestKswapRefusals(t *testing.T) {
 
 // the refusal screen's first line: 'KSWAP REFUSED: <reason>' for every code, short enough for two rows
 func TestKswapRefusalText(t *testing.T) {
+	t.Parallel()
 	cv := buildCave(t, synthKernel(synthImage, 10))
 	ln, lnN := cv.fn(t, "ln")-loaderVA+loaderPhys, cv.fn(t, "ln_n")-loaderVA+loaderPhys
 	for _, tc := range []struct {
@@ -443,6 +446,7 @@ func (cv p1) sym32(t *testing.T, c *cpu, name string) uint32 {
 }
 
 func TestKswapFrontOnEveryKernel(t *testing.T) {
+	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
@@ -506,6 +510,7 @@ func xbeHeaderAt(c *cpu, raw, size uint32) {
 }
 
 func TestKswapBootReadsTheIniAndActs(t *testing.T) {
+	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
@@ -574,6 +579,7 @@ func TestKswapBootReadsTheIniAndActs(t *testing.T) {
 
 // the one fx_ini_key of the harness is the text of src/fsx.c's
 func TestKswapHarnessIniKeyIsFsxs(t *testing.T) {
+	t.Parallel()
 	get := func(path string) string {
 		b, err := os.ReadFile(path)
 		if err != nil {

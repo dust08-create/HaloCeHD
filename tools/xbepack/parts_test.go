@@ -36,6 +36,7 @@ func refSum(s []byte) uint32 {
 }
 
 func TestProbe1PartSum(t *testing.T) {
+	t.Parallel()
 	p := buildP1(t, synthKernel(synthImage, 20))
 	sector := make([]byte, 512)
 	for i := range sector {
@@ -77,6 +78,7 @@ func info(start, length uint64, number uint32) []byte {
 }
 
 func TestProbe1PartFromInfo(t *testing.T) {
+	t.Parallel()
 	p := buildP1(t, synthKernel(synthImage, 21))
 	const out, in = 0x00F30000, 0x00F31000
 	cases := []struct {
@@ -217,6 +219,7 @@ func (p p1) installHost(t *testing.T, c *cpu, host map[string]hostPart, calls *p
 }
 
 func TestProbe1AsksTheHostForItsPartitions(t *testing.T) {
+	t.Parallel()
 	p := buildP1(t, synthKernel(synthImage, 22))
 	sec := func(seed byte) []byte {
 		b := make([]byte, 512)
@@ -317,6 +320,7 @@ func TestProbe1AsksTheHostForItsPartitions(t *testing.T) {
 // The dry build: it builds beside probe1.xbe, does not depend on the kernel file, has its result block, imports no more than probe1, and the real build has none of
 // the dry code.
 func TestProbe1DryBuild(t *testing.T) {
+	t.Parallel()
 	tl := tools(t)
 	dir1, dir2 := t.TempDir(), t.TempDir()
 	e1, err := BuildProbe1Dry(tl, src1Dir, dir1, synthKernel(synthImage, 30))

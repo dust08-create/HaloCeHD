@@ -66,6 +66,7 @@ func (p p1) fn(t *testing.T, name string) uint32 {
 
 // The probe0 files must stay what the owner already ran on the console: sharing code with probe1 may not change one byte of them.
 func TestProbe0StaysByteIdentical(t *testing.T) {
+	t.Parallel()
 	tools(t)
 	out := t.TempDir()
 	if err := buildProbe0(srcDir, out); err != nil {
@@ -96,6 +97,7 @@ func fmtHex(b []byte) string {
 
 // The same kernel file and the same sources give the same xbe, byte for byte, from two different build directories.
 func TestProbe1Reproducible(t *testing.T) {
+	t.Parallel()
 	tools(t)
 	k := filepath.Join(t.TempDir(), "kernel.bin")
 	if err := os.WriteFile(k, synthKernel(synthImage, 1), 0o644); err != nil {
@@ -143,6 +145,7 @@ func TestProbe1Reproducible(t *testing.T) {
 
 // The import table, read back from the built file: exactly these kernel exports, by name, and none that writes a file, touches the settings (EEPROM) or the SMBus.
 func TestProbe1Imports(t *testing.T) {
+	t.Parallel()
 	b := buildP1(t, synthKernel(synthImage, 3))
 	img, err := FromELF(b.elf, "kthunk", "PROBE1", 0x50524F44)
 	if err != nil {
@@ -186,6 +189,7 @@ func TestProbe1Imports(t *testing.T) {
 // The linked file: no x87 except the one fninit of the trampoline (after the point of no return), no MMX or SSE anywhere, no use of port 0xCF9, the
 // trampoline has no relocation and fits its slot, and the detector really sees what it claims to see.
 func TestProbe1BuildChecks(t *testing.T) {
+	t.Parallel()
 	tl := tools(t)
 	b := buildP1(t, synthKernel(synthImage, 4))
 	if err := CheckNoSIMDExcept(tl, b.elf, "tramp_start", "fninit"); err != nil {
@@ -246,6 +250,7 @@ func (p p1) machine(t *testing.T) *cpu {
 
 // SHA-256 and the copy checksum, on the real code, against Go's SHA-256 and a reference of the sum.
 func TestProbe1Sha256AndSum(t *testing.T) {
+	t.Parallel()
 	p := buildP1(t, synthKernel(synthImage, 5))
 	c := p.machine(t)
 	rnd := rand.New(rand.NewSource(9))
@@ -281,6 +286,7 @@ func TestProbe1Sha256AndSum(t *testing.T) {
 
 // layout_check on the real code with good and bad layouts, and the kernel's own forbidden table read out of the linked file and compared with layout.h.
 func TestProbe1LayoutCheck(t *testing.T) {
+	t.Parallel()
 	p := buildP1(t, synthKernel(synthImage, 7))
 	v := probe1Layout(t)
 	c := p.machine(t)
@@ -387,6 +393,7 @@ func probe1Layout(t *testing.T) map[string]uint64 {
 // The numbers in layout.h: the window avoids what the kernel keeps, every 4 MB region the block may use does too, the largest block fits a region, and
 // the parts of page 0 do not overlap.
 func TestProbe1LayoutH(t *testing.T) {
+	t.Parallel()
 	v := probe1Layout(t)
 	need := func(n string) uint64 {
 		x, ok := v[n]
@@ -555,6 +562,7 @@ func fileTrap(base uint32, files map[string][]byte, calls *fileCall) func(c *cpu
 }
 
 func TestProbe1ReadsReadOnlyFromItsOwnFolder(t *testing.T) {
+	t.Parallel()
 	k := synthKernel(synthImage, 8)
 	p := buildP1(t, k)
 	folder := "\\Device\\Harddisk0\\Partition2\\Games\\Halo720\\"
@@ -732,6 +740,7 @@ func (h *handoff) enter(budget int) {
 }
 
 func TestProbe1TrampolineHandsOver(t *testing.T) {
+	t.Parallel()
 	p := buildP1(t, synthKernel(synthImage, 10))
 	checkHandsOver(t, p.setupHandoff(t, 0x100), 0x100)
 }
@@ -913,6 +922,7 @@ func diffOutside(t *testing.T, before, after []byte, allowed [][2]uint32) {
 
 // A copy that does not check out ends in a red screen, the LED pattern, and the SMC power cycle: the kernel is never called.
 func TestProbe1TrampolineRefusesABadCopy(t *testing.T) {
+	t.Parallel()
 	p := buildP1(t, synthKernel(synthImage, 10))
 	v := probe1Layout(t)
 	for name, mutate := range map[string]func(h *handoff){
@@ -952,6 +962,7 @@ func TestProbe1TrampolineRefusesABadCopy(t *testing.T) {
 
 // With a real kernel file on this machine, the same file check runs on it. Nothing of it is printed.
 func TestRealKernelFileIfPresent(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join("..", "..", "..", "..", "agent", "oxos", "probe1", "oxos_probe1_kernel.bin")
 	k, err := os.ReadFile(path)
 	if err != nil {
@@ -980,6 +991,7 @@ func TestRealKernelFileIfPresent(t *testing.T) {
 // The game is found from the loader's own path alone: <game folder>h720dev\xbx\ gives <game folder>default.xbe, on any partition and below any folders,
 // whatever the case; anything else is refused (probe1/game.c).
 func TestProbe1FindsTheGameFromItsOwnPath(t *testing.T) {
+	t.Parallel()
 	p := buildP1(t, synthKernel(synthImage, 8))
 	const pathAt, outAt, folAt = 0x00800000, 0x00800400, 0x00800800
 	cases := []struct {

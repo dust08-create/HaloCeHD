@@ -57,6 +57,7 @@ var blockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
 
 // The PCI access: function 0 of bus 0 only, and the only device-0 register read is 0x84.
 func TestPCIAccessIsNarrow(t *testing.T) {
+	t.Parallel()
 	for _, p := range []prog{probe0Prog, probe1Prog} {
 		t.Run(p.name, func(t *testing.T) {
 			hw := p.read(t, "common/hw.c")
@@ -91,6 +92,7 @@ func TestPCIAccessIsNarrow(t *testing.T) {
 // No access to the EEPROM (SMBus address 0xA8/0xA9), the disk's task file, flash or a file write: the only SMBus address either program writes is the
 // SMC's 0x20 and it reads 0x21. probe1 names NtCreateFile and NtReadFile (read-only, see TestProbe1Imports) and nothing that writes.
 func TestNoForbiddenDevices(t *testing.T) {
+	t.Parallel()
 	for _, p := range []prog{probe0Prog, probe1Prog} {
 		for _, f := range p.files {
 			s := strings.ToLower(p.read(t, f))
@@ -115,6 +117,7 @@ func TestNoForbiddenDevices(t *testing.T) {
 // A mode word is only ever sent when it is the kernel's own current one or the one documented 480p word (stock spec 17 section 2a): gfx.c holds
 // no other eight-digit mode-like literal.
 func TestOnlyDocumentedModeWord(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join(commonDir, "gfx.c"))
 	if err != nil {
 		t.Fatal(err)
@@ -133,6 +136,7 @@ func TestOnlyDocumentedModeWord(t *testing.T) {
 // probe0 depends on nothing about the folder it is started from: no path, drive, partition or file name is compared or built anywhere; the path is
 // only read from the kernel and shown.
 func TestNothingDependsOnTheLaunchFolder(t *testing.T) {
+	t.Parallel()
 	p := probe0Prog
 	for _, f := range p.files {
 		code := blockComment.ReplaceAllString(p.read(t, f), "")
