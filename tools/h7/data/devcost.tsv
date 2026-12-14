@@ -73,7 +73,7 @@ asm:t0d_rw	dev	1355	4	128	113	101	73	xbx	#779	D-arch-260	tool points t0d_on / cv
 asm:take_screenshot	both	21	0	0	0	5	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 asm:telem_burn	dev	122	5	24	21	27	1	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:telem_burn_pt	dev	117	5	24	21	27	1	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
-asm:telem_file_tick	dev	15185	43	1196	1155	783	748	telem	#796	D-proc-242	telem frame record, net tick and study hooks of the tick path (once per frame or per hook); +27 instructions from #793: the name check of the write guard (xw_prot), which runs only when the PC asks for a file job; #796: 152 instructions fewer, one loop more in the count after the test code moved out
+asm:telem_file_tick	dev	16333	46	1217	1174	814	804	telem	#857	D-arch-252	telem frame record, net tick and study hooks of the tick path (once per frame or per hook); #857: svs_tick, the read-only save scanner (src/sv_scan.c: a compare outside the main menu, a slice of at most 8 ms inside it) is reached from telem_net_tick; +27 instructions from #793: the name check of the write guard (xw_prot), which runs only when the PC asks for a file job; #796: 152 instructions fewer, one loop more in the count after the test code moved out
 asm:telem_frame_start	dev	25	0	15	15	6	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:tl_dc_dip	dev	113	2	10	10	11	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
 asm:tl_dc_dv	dev	98	2	4	4	9	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
@@ -114,7 +114,7 @@ fa_s_plyb	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game
 fa_s_snd	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 fa_s_tmr	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 fc_window	dev	0	0	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-fx_ini_load	dev	34	0	1	1	0	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+fx_ini_load	dev	4	0	0	1	0	5	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 fz_clear_dir	both	10	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 fz_del_list	both	11	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 fz_init	both	11	0	0	0	1	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
@@ -243,4 +243,5 @@ tl_flush_batch	dev	45	0	9	9	7	2	telem	#796	D-proc-242	telem send batch (telem.c)
 tl_poll	dev	646	2	40	40	59	35	telem	#796	D-proc-242	telem command poll and send (telem.c): the PC side reads it
 tl_socket_open	dev	290	2	23	23	25	7	telem	#796	D-proc-242	telem socket (telem.c): the PC side reads it
 tl_us	dev	8	0	0	0	1	0	telem	#779	D-arch-260	telem frame record, net tick and study hooks of the tick path (once per frame or per hook)
+ui_inject	dev	0	0	1	1	0	0	xbx	#857	D-arch-252	g_ui_gen counts the menu block builds, so the save scanner (src/sv_scan.c) knows when the unused tail it works in was overwritten; one store per map load of ui.map, dev only (SAVES_FOLDER)
 vis_result	both	10	0	0	0	2	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
