@@ -374,7 +374,14 @@ static u32 ui_build(u32 orig)
     b = W32(g_tmpl_data[TX_OPTS], 4) + 4u * 20u;
     ui_cp(W32(b, 12), (u32)s_exit, sizeof(s_exit));
     W32(b, 0) = sizeof(s_exit);
-    e = W32(g_tmpl_data[TX_ITEM], 0x54 + 4);
+    b = g_tmpl_data[TX_ITEM];                                      /* the rows are bitmaps (the words as pictures): EXIT GAME has none, so the */
+    W32(b, 0x3C) = 0;                                              /* row draws its string: no bitmap, the label template's font (large_ui), */
+    W32(b, 0x44) = 0xFFFFFFFFu;                                    /* opaque (alpha 1; its colour is the menu blue, the engine whitens it on focus), centred */
+    W32(b, 0x100) = W32(g_tmpl_data[4], 0x100);
+    W32(b, 0x108) = W32(g_tmpl_data[4], 0x108);
+    W32(b, 0x10C) = 0x3F800000u;
+    W16(b, 0x11C) = 2;
+    e = W32(b, 0x54 + 4);
     W32(e, 0) &= ~0x80u;
     for (i = 1; i < 3u; i++) {
         W32(e, i * UI_EVENT) = 8;
