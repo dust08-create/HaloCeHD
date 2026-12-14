@@ -48,6 +48,9 @@ static int nn;
 static u32 cap_bytes, lie;                 /* 0 = unlimited; lie is added to the free space the machine is told (a disk that fills up after the check) */
 static int mut_n, cut_at = -1, cutflag, torn, lose, flip_at = -1, wr_n, rev;
 static int srcmut, livemut;
+static char lie_name[48];            /* a delete of this name says "gone" and leaves it (fx_rm does that for 0xC0000033/34/3A) */
+static int g_nick_src, g_nick_live;  /* the source holds NICKNAME.XBN; LIVE holds one */
+static u64 origNick, srcNick;
 static u32 muts_at_loc[4];
 static int fails, checks, cutruns;
 static void fail(const char *f, ...)
@@ -80,7 +83,7 @@ static void disk_reset(void)
     addnode(0, "SRC", 1);          /* 1 */
     addnode(0, "saves", 1);        /* 2 */
     addnode(2, "UDATA", 1);        /* 3 */
-    cap_bytes = 0; lie = 0; mut_n = 0; cut_at = -1; cutflag = 0; torn = lose = 0; flip_at = -1; wr_n = 0; srcmut = livemut = 0;
+    lie_name[0] = 0; cap_bytes = 0; lie = 0; mut_n = 0; cut_at = -1; cutflag = 0; torn = lose = 0; flip_at = -1; wr_n = 0; srcmut = livemut = 0;
     memset(muts_at_loc, 0, sizeof muts_at_loc);
 }
 static void snap_take(struct node *o, int *n) { int i; memcpy(o, N, sizeof N); for (i = 0; i < nn; i++) if (N[i].data) { o[i].data = malloc(N[i].cap ? N[i].cap : 1); memcpy(o[i].data, N[i].data, N[i].size); } *n = nn; }
@@ -220,6 +223,7 @@ static u32 svi_del(u32 loc, const char *nm, const char *leaf)
     if (cutflag) return 1;
     n = resolve(loc, nm, leaf);
     if (n < 0) return 0;
+    if (lie_name[0] && ieq(N[n].name, lie_name)) return 0;
     for (i = 0; i < nn; i++) if (N[i].used && N[i].parent == n && i != n) return 1;     /* not empty */
     if (!mutok(loc)) return 1;
     dropnode(n);
@@ -304,6 +308,8 @@ static u32 nrec;
 static u64 origsig[SVS_NREC], srcsig[SVS_NREC];   /* per record: what LIVE held (0 = nothing) and what the source holds */
 static int sel_live[SVS_NREC];
 
+static u64 nick_sig(u32 loc) { int n = resolve(loc, "NICKNAME.XBN", 0); return n < 0 ? 0 : fnv(1469598103934665603ull, N[n].data, N[n].size) | 1ull; }
+static u64 nick_want(void) { return g_nick_src && !g_nick_live ? srcNick : origNick; }
 static void mkrec(struct svs_rec *r, u32 i, u32 kind, u32 meta, u32 main_, u32 bin)
 {
     char t[16];
@@ -326,7 +332,10 @@ static void build(u32 nsrc, const int *have, u32 nother)
         putsave(1, &R[i], 1);
         if (have && have[i]) putsave(3, &R[i], 2);
     }
+    if (g_nick_src) putfile(1, "NICKNAME.XBN", 300, 77);
+    if (g_nick_live) putfile(3, "NICKNAME.XBN", 200, 99);
     for (i = 0; i < nother; i++) { struct svs_rec o; mkrec(&o, 5000u + i, SVS_K_PROFILE, 70, 512, 3000u); putsave(3, &o, 2); }
+    origNick = nick_sig(SVI_L_LIVE); srcNick = nick_sig(SVI_L_SRC);
     for (i = 0; i < nsrc; i++) { char nm[13]; svi_nm(&R[i], nm); srcsig[i] = sig_of(SVI_L_SRC, nm); origsig[i] = sig_of(SVI_L_LIVE, nm); }
 }
 
@@ -364,7 +373,8 @@ static int committed(void)
 /* a state the power may have left: no save is a mix, and none is lost. i over the selected records. */
 static void check_between(const char *when, u64 livetree_before_nonsel)
 {
-    u32 j;
+    u32 j; u64 ns = nick_sig(SVI_L_LIVE);
+    CHECK(ns == origNick || ns == nick_want(), "%s: NICKNAME.XBN is neither the old nor the new one", when);
     (void)livetree_before_nonsel;
     for (j = 0; j < C.nsel; j++) {
         u32 i = C.sel[j]; u64 l = live_sig(i), o = old_sig(i), n = in_sig(i);
@@ -382,6 +392,7 @@ static void check_sources(const char *when) { CHECK(!srcmut, "%s: the source was
 static void check_final(const char *when)
 {
     u32 j;
+    CHECK(nick_sig(SVI_L_LIVE) == nick_want(), "%s: NICKNAME.XBN is %llx, want %llx", when, nick_sig(SVI_L_LIVE), nick_want());
     for (j = 0; j < C.nsel; j++) {
         u32 i = C.sel[j];
         CHECK(live_sig(i) == srcsig[i], "%s: save %u is not the new one (%llx want %llx)", when, i, live_sig(i), srcsig[i]);
@@ -395,7 +406,7 @@ static u64 others_sig(void)
 {
     int p = locnode(SVI_L_LIVE), i; u64 s = 5;
     for (i = 0; i < nn; i++) if (N[i].used && N[i].parent == p && i != p) {
-        u32 j; int mine = 0;
+        u32 j; int mine = ieq(N[i].name, "NICKNAME.XBN");
         for (j = 0; j < C.nsel; j++) if (ieq(N[i].name, R[C.sel[j]].name) ) mine = 1;
         if (!mine) s += treesig(i) * 31ull + 1;
     }
@@ -457,6 +468,7 @@ static void scenario_cuts(const char *name, u32 nsrc, const int *have, u32 nothe
                         u32 j;
                         for (j = 0; j < C.nsel; j++) CHECK(live_sig(C.sel[j]) == origsig[C.sel[j]], "%s cut %u/%u: an import that never committed changed save %u", name, k, kb, C.sel[j]);
                         CHECK(resolve(SVI_L_IN, 0, 0) < 0, "%s cut %u/%u: stale staging after the start", name, k, kb);
+                        CHECK(nick_sig(SVI_L_LIVE) == origNick, "%s cut %u/%u: NICKNAME.XBN changed without a commit", name, k, kb);
                     }
                     CHECK(run_boot() == SVI_B_NONE, "%s cut %u/%u: not idempotent", name, k, kb);
                     CHECK(others_sig() == oth, "%s cut %u/%u: another save changed at the end", name, k, kb);
@@ -635,6 +647,21 @@ static void stuck(void)
     CHECK(run_boot() == SVI_B_DONE, "the swap after the way was cleared"); check_final("stuck");
 }
 
+/* an entry in IN that a delete says is gone but stays: the start must not hang */
+static void stubborn(void)
+{
+    int have[NSAVE] = { 1, 0, 0, 0 };
+    int in; u32 r;
+    build(2, have, 1); ctx_init(0, 2);
+    in = addnode(2, "in", 1); putfile(in, "stubborn.bin", 50, 3); putfile(in, "other.bin", 50, 4);
+    snprintf(lie_name, sizeof lie_name, "stubborn.bin");
+    r = run_boot();
+    CHECK(r == SVI_B_STUCK, "a stubborn entry: the start returned %u, want STUCK", r);
+    CHECK(live_sig(0) == origsig[0], "a stubborn entry: live changed");
+    lie_name[0] = 0;
+    CHECK(run_boot() == SVI_B_DISCARD, "the next start after the entry could be removed");
+}
+
 int main(int argc, char **argv)
 {
     int have1[NSAVE] = { 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
@@ -646,8 +673,12 @@ int main(int argc, char **argv)
         picks(); marker_rules();
         scenario_cuts("replace one, add two, keep one", 3, have1, 1);
         scenario_cuts("one new save", 1, have2, 0);
+        g_nick_src = 1; g_nick_live = 0; scenario_cuts("with NICKNAME.XBN, none here", 3, have1, 1);
+        g_nick_src = 1; g_nick_live = 1; scenario_cuts("with NICKNAME.XBN, one here", 2, have1, 1);
+        g_nick_src = 0; g_nick_live = 1; scenario_cuts("only here a NICKNAME.XBN", 2, have1, 1);
+        g_nick_src = g_nick_live = 0;
         scenario_cuts("four saves, three replaced", 4, (const int[NSAVE]){ 1, 1, 0, 1 }, 2);
-        failures(); twice(); stale(); stuck();
+        failures(); twice(); stale(); stuck(); stubborn();
     }
     printf("%s checks=%d cutruns=%d fails=%d\n", fails ? "FAIL" : "OK", checks, cutruns, fails);
     return fails ? 1 : 0;

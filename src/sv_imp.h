@@ -55,12 +55,14 @@
 #define SVI_MARK_MAGIC  0x4D493748u               /* "H7IM" */
 #define SVI_MARK_MAX    (12u + 12u * SVI_MAXLIVE + 4u)
 #define SVI_MARK_LEAF   "ready"
+#define SVI_NICK        "NICKNAME.XBN"           /* the system link name: copied when LIVE has none (design section 7); at most one chunk long */
+#define SVI_DISCARD_MAX 4096u                     /* steps of emptying IN before a start gives up (a delete that says "gone" for an entry that stays would loop for ever) */
 
 enum { SVI_L_SRC = 0, SVI_L_LIVE = 1, SVI_L_IN = 2, SVI_L_OLD = 3 };
 enum { SVI_M_RD = 0, SVI_M_NEW = 1 };
 enum { SVI_T_NONE = 0, SVI_T_FILE = 1, SVI_T_DIR = 2, SVI_T_ERR = 3 };
 /* the import state (svi_ctx.state) */
-enum { SVI_S_IDLE = 0, SVI_S_CLEAN = 1, SVI_S_COPY = 2, SVI_S_VERIFY = 3, SVI_S_MARK = 4, SVI_S_DONE = 5, SVI_S_FAIL = 6, SVI_S_UNDO = 7 };
+enum { SVI_S_IDLE = 0, SVI_S_CLEAN = 1, SVI_S_COPY = 2, SVI_S_VERIFY = 3, SVI_S_MARK = 4, SVI_S_DONE = 5, SVI_S_FAIL = 6, SVI_S_UNDO = 7, SVI_S_NCOPY = 8, SVI_S_NVERIFY = 9 };
 /* why it stopped (svi_ctx.err) */
 enum { SVI_E_NONE = 0, SVI_E_BUSY = 1 /* a marker is there: restart first */, SVI_E_PLAN = 2 /* nothing selected */, SVI_E_MANY = 3 /* more than 99 saves would be here */,
        SVI_E_SPACE = 4, SVI_E_MEM = 5 /* buffers under 2 KB */, SVI_E_READ = 6, SVI_E_WRITE = 7, SVI_E_VERIFY = 8, SVI_E_DISK = 9 /* a folder call failed */,
@@ -80,6 +82,7 @@ struct svi_ctx {
     u8 *a, *b;                                   /* the two buffers, chunk bytes each */
     u32 chunk;
     u32 steps, bytes;                            /* done so far (bytes = copied) */
+    u32 nick;                                    /* NICKNAME.XBN is staged too (the source has it, LIVE has not) */
     u32 nrep;                                    /* of the selected, saves LIVE already has (they are replaced) */
     u32 total;                                   /* bytes to copy */
     u8 sel[SVI_MAXSEL];
@@ -137,7 +140,7 @@ static u32 svi_empty_step(u32 loc)
 static u32 svi_mark_build(const struct svi_ctx *c, u8 *o)
 {
     u32 i, n = 12u;
-    svi_put(o, SVI_MARK_MAGIC); svi_put(o + 4, 1u); svi_put(o + 8, c->nsel);
+    svi_put(o, SVI_MARK_MAGIC); svi_put(o + 4, c->nick ? 2u : 1u); svi_put(o + 8, c->nsel);
     for (i = 0; i < c->nsel; i++) { u32 k; for (k = 0; k < SVS_NAMELEN; k++) o[n + k] = (u8)c->rec[c->sel[i]].name[k]; n += SVS_NAMELEN; }
     svi_put(o + n, svi_crc(o, n));
     return n + 4u;
@@ -146,7 +149,7 @@ static u32 svi_mark_build(const struct svi_ctx *c, u8 *o)
 static u32 svi_mark_ok(const u8 *b, u32 n)
 {
     u32 c, i;
-    if (n < 16u || svi_get(b) != SVI_MARK_MAGIC || svi_get(b + 4) != 1u) return 0u;
+    if (n < 16u || svi_get(b) != SVI_MARK_MAGIC || (svi_get(b + 4) != 1u && svi_get(b + 4) != 2u)) return 0u;
     c = svi_get(b + 8);
     if (!c || c > SVI_MAXLIVE || n != 16u + 12u * c) return 0u;
     if (svi_get(b + 12u + 12u * c) != svi_crc(b, 12u + 12u * c)) return 0u;
@@ -185,6 +188,10 @@ static u32 svi_start(struct svi_ctx *c)
     live = svi_nlive();
     if (live == 0xFFFFFFFFu) return SVI_E_DISK;
     c->nrep = 0; c->total = 0;
+    t = svi_stat(SVI_L_SRC, SVI_NICK, 0);
+    if (t == SVI_T_ERR) return SVI_E_DISK;
+    c->nick = t == SVI_T_FILE;
+    if (c->nick) { t = svi_stat(SVI_L_LIVE, SVI_NICK, 0); if (t == SVI_T_ERR) return SVI_E_DISK; c->nick = t == SVI_T_NONE; }
     for (i = 0; i < c->nsel; i++) {
         const struct svs_rec *r = &c->rec[c->sel[i]]; u32 f;
         svi_nm(r, nm);
@@ -223,7 +230,7 @@ static u32 svi_copy_step(struct svi_ctx *c)
 {
     const struct svs_rec *r; char nm[13]; u32 n;
     if (!c->hs) {
-        if (!svi_seek(c)) { c->ent = c->file = 0; c->state = SVI_S_VERIFY; return 0u; }
+        if (!svi_seek(c)) { c->ent = c->file = 0; c->state = c->nick ? SVI_S_NCOPY : SVI_S_VERIFY; return 0u; }
         r = &c->rec[c->sel[c->ent]]; svi_nm(r, nm);
         if (c->made != c->ent + 1u) { if (svi_mkdir(SVI_L_IN, nm)) return SVI_E_DISK; c->made = c->ent + 1u; }
         if (svi_open(SVI_L_SRC, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hs)) { c->hs = 0; return SVI_E_READ; }
@@ -249,7 +256,7 @@ static u32 svi_verify_step(struct svi_ctx *c)
 {
     const struct svs_rec *r; char nm[13]; u32 n;
     if (!c->hs) {
-        if (!svi_seek(c)) { c->state = SVI_S_MARK; return 0u; }
+        if (!svi_seek(c)) { c->state = c->nick ? SVI_S_NVERIFY : SVI_S_MARK; return 0u; }
         r = &c->rec[c->sel[c->ent]]; svi_nm(r, nm);
         if (svi_open(SVI_L_SRC, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hs)) { c->hs = 0; return SVI_E_READ; }
         if (svi_open(SVI_L_IN, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hd)) { c->hd = 0; return SVI_E_VERIFY; }
@@ -267,6 +274,31 @@ static u32 svi_verify_step(struct svi_ctx *c)
     if (svi_rd(c->hd, c->b, 1u)) return SVI_E_VERIFY;                           /* the copy must end where the record says */
     svi_close_files(c);
     c->file++;
+    return 0u;
+}
+
+/* NICKNAME.XBN: a small file, in one step. verify 0: copy it (read once, write, flush); 1: read both again and compare */
+static u32 svi_nick_step(struct svi_ctx *c, u32 verify)
+{
+    void *h = 0; u32 n;
+    if (svi_open(SVI_L_SRC, 0, SVI_NICK, SVI_M_RD, &h)) return SVI_E_READ;
+    c->hs = h;
+    n = svi_rd(h, c->a, c->chunk);
+    svi_close(h); c->hs = 0;
+    if (!n || n >= c->chunk) return SVI_E_READ;
+    if (!verify) {
+        if (svi_open(SVI_L_IN, 0, SVI_NICK, SVI_M_NEW, &h)) return SVI_E_WRITE;
+        c->hd = h;
+        if (!svi_wr(h, c->a, n) || !svi_flush(h)) return SVI_E_WRITE;
+        svi_close(h); c->hd = 0;
+        c->state = SVI_S_VERIFY;
+        return 0u;
+    }
+    if (svi_open(SVI_L_IN, 0, SVI_NICK, SVI_M_RD, &h)) return SVI_E_VERIFY;
+    c->hd = h;
+    if (svi_rd(h, c->b, c->chunk) != n || svi_cmp(c->a, c->b, n)) return SVI_E_VERIFY;
+    svi_close(h); c->hd = 0;
+    c->state = SVI_S_MARK;
     return 0u;
 }
 
@@ -305,6 +337,8 @@ static void svi_step(struct svi_ctx *c)
     case SVI_S_CLEAN: e = svi_clean_step(c); break;
     case SVI_S_COPY: e = svi_copy_step(c); break;
     case SVI_S_VERIFY: e = svi_verify_step(c); break;
+    case SVI_S_NCOPY: e = svi_nick_step(c, 0u); break;
+    case SVI_S_NVERIFY: e = svi_nick_step(c, 1u); break;
     case SVI_S_MARK: e = svi_mark_step(c); if (!e) c->state = SVI_S_DONE; break;
     case SVI_S_UNDO: svi_undo_step(c); return;
     default: return;
@@ -313,11 +347,12 @@ static void svi_step(struct svi_ctx *c)
 }
 
 /* ---- the swap at the start of the game */
-static void svi_discard(void)
+static u32 svi_discard(void)                                               /* 0 = IN is gone, 1 = it is not (an entry that cannot be removed: the start goes on without) */
 {
-    u32 r;
-    do r = svi_empty_step(SVI_L_IN); while (r == 1u);
-    if (!r) svi_del(SVI_L_IN, 0, 0);
+    u32 r, k = 0;
+    do r = svi_empty_step(SVI_L_IN); while (r == 1u && ++k < SVI_DISCARD_MAX);
+    if (r) return 1u;
+    return svi_del(SVI_L_IN, 0, 0) ? 1u : 0u;
 }
 /* one save: 0 = done (or moved earlier), 1 = a move failed */
 static u32 svi_swap(const char *nm)
@@ -340,8 +375,7 @@ static u32 svi_boot(u8 *buf)
     t = svi_stat(SVI_L_IN, 0, SVI_MARK_LEAF);
     if (t == SVI_T_NONE) {
         if (svi_stat(SVI_L_IN, 0, 0) != SVI_T_DIR) return SVI_B_NONE;
-        svi_discard();                                                        /* no marker: that import never committed */
-        return SVI_B_DISCARD;
+        return svi_discard() ? SVI_B_STUCK : SVI_B_DISCARD;                   /* no marker: that import never committed */
     }
     if (t != SVI_T_FILE) return SVI_B_STUCK;
     if (svi_open(SVI_L_IN, 0, SVI_MARK_LEAF, SVI_M_RD, &h)) return SVI_B_STUCK;
@@ -350,14 +384,18 @@ static u32 svi_boot(u8 *buf)
     n = svi_mark_ok(buf, got);
     if (!n) {                                                                  /* a marker cut in the middle of its write (even empty: created, its bytes not on disk) or unreadable: the import never committed, and only the staged copy is lost */
         if (svi_del(SVI_L_IN, 0, SVI_MARK_LEAF)) return SVI_B_STUCK;
-        svi_discard();
-        return SVI_B_DISCARD;
+        return svi_discard() ? SVI_B_STUCK : SVI_B_DISCARD;
     }
     for (i = 0; i < n; i++) {
         u32 k;
         for (k = 0; k < SVS_NAMELEN; k++) nm[k] = (char)buf[12u + 12u * i + k];
         nm[SVS_NAMELEN] = 0;
         if (svi_swap(nm)) return SVI_B_STUCK;
+    }
+    if (svi_get(buf + 4) == 2u && svi_stat(SVI_L_IN, SVI_NICK, 0) == SVI_T_FILE) {      /* the system link name: only when LIVE has none (now) */
+        t = svi_stat(SVI_L_LIVE, SVI_NICK, 0);
+        if (t == SVI_T_NONE) { if (svi_move(SVI_L_IN, SVI_NICK, SVI_L_LIVE, SVI_NICK)) return SVI_B_STUCK; }
+        else if (t != SVI_T_FILE || svi_del(SVI_L_IN, 0, SVI_NICK)) return SVI_B_STUCK;
     }
     if (svi_del(SVI_L_IN, 0, SVI_MARK_LEAF)) return SVI_B_STUCK;
     svi_del(SVI_L_IN, 0, 0);                                                   /* empty now; a failure leaves an empty folder the next import removes */

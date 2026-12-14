@@ -23,9 +23,9 @@
 
 static u32 svi_mkdir(u32 loc, const char *nm);
 static u32 svi_open(u32 loc, const char *nm, const char *leaf, u32 mode, void **h);
-static u32 svi_rd(void *h, void *p, u32 n);
-static u32 svi_wr(void *h, const void *p, u32 n);
-static u32 svi_flush(void *h);
+#define svi_rd(h, p, n)  fx_rd(h, p, n)                    /* the primitives that are one fsx.c call */
+#define svi_wr(h, p, n)  fx_io(h, 1u, (void *)(p), n, 0)
+#define svi_flush(h)     fx_flush(h)
 static void svi_close(void *h);
 static u32 svi_stat(u32 loc, const char *nm, const char *leaf);
 static u32 svi_move(u32 l1, const char *n1, u32 l2, const char *n2);
@@ -94,9 +94,6 @@ static u32 svi_open(u32 loc, const char *nm, const char *leaf, u32 mode, void **
     *h = x;
     return 0u;
 }
-static u32 svi_rd(void *h, void *p, u32 n) { return fx_rd(h, p, n); }
-static u32 svi_wr(void *h, const void *p, u32 n) { return fx_io(h, 1u, (void *)p, n, 0); }
-static u32 svi_flush(void *h) { return fx_flush(h); }
 static void svi_close(void *h)
 {
     u32 i;
@@ -108,17 +105,14 @@ static u32 svi_stat(u32 loc, const char *nm, const char *leaf)
 {
     void *h; s32 r; u32 n = svi_path(loc, nm, leaf);
     if (!n) return SVI_T_ERR;
-    r = fx_open(svi_pb, n, &h, 0x00100080u, 1, 0x60, 0x80);                    /* as a file: read attributes only */
+    r = fx_open(svi_pb, n, &h, 0x00100080u, 1, 0x60, 0x80);                    /* as a file, read attributes only: a folder answers STATUS_FILE_IS_A_DIRECTORY ([U] on FATX: the console run tells) */
     if (r >= 0) { fx_close(h); return SVI_T_FILE; }
-    if (svi_nf(r)) return SVI_T_NONE;
-    r = fx_open(svi_pb, n, &h, 0x00100080u, 1, 0x21, 0x10);                    /* as a folder */
-    if (r >= 0) { fx_close(h); return SVI_T_DIR; }
-    return svi_nf(r) ? SVI_T_NONE : SVI_T_ERR;
+    return r == (s32)0xC00000BA ? SVI_T_DIR : svi_nf(r) ? SVI_T_NONE : SVI_T_ERR;
 }
 static u32 svi_move(u32 l1, const char *n1, u32 l2, const char *n2)
 {
     void *h; s32 r; u32 n = svi_path(l1, n1, 0);
-    if (!n || fx_open(svi_pb, n, &h, 0x00110001u, 1, 0x21, 0x10) < 0) return 1u;       /* the folder, with DELETE (rename needs it) */
+    if (!n || fx_open(svi_pb, n, &h, 0x00110001u, 1, 0x20, 0x80) < 0) return 1u;       /* a folder or a file (NICKNAME.XBN), with DELETE (rename needs it) */
     n = svi_path(l2, n2, 0);
     r = n ? fx_rename(h, svi_pb, n, 0u) : -1;                                           /* never over an existing name */
     fx_close(h);
@@ -129,36 +123,35 @@ static u32 svi_del(u32 loc, const char *nm, const char *leaf)
     u32 n = svi_path(loc, nm, leaf);
     return n ? fx_rm(svi_pb, n, leaf ? 0u : 1u) : 1u;
 }
-struct svi_fctx { u32 attr, nl; char nm[48]; };
-static u32 svi_cb_first(const u8 *e, void *ctx)
+struct svi_fctx { u32 attr, nl, seen, live; char nm[48]; };
+static u32 svi_cb(const u8 *e, void *ctx)                                              /* the first entry's name and kind, and the count of save folders (svi_first, svi_nlive) */
 {
     struct svi_fctx *f = (struct svi_fctx *)ctx; u32 nl = FXE_NLEN(e), i; const char *nm = FXE_NAME(e);
-    f->attr = FXE_ATTR(e); f->nl = nl;
-    if (nl < sizeof f->nm) { for (i = 0; i < nl; i++) f->nm[i] = nm[i]; f->nm[nl] = 0; }
-    return 1u;
+    if (!f->seen) {
+        f->seen = 1; f->attr = FXE_ATTR(e); f->nl = nl;
+        if (nl < sizeof f->nm) { for (i = 0; i < nl; i++) f->nm[i] = nm[i]; f->nm[nl] = 0; }
+    }
+    if ((FXE_ATTR(e) & 0x10u) && svs_hex12(nm, nl)) f->live++;
+    return 0u;
 }
 static u32 svi_first(u32 loc, const char *nm, char *out)
 {
     struct svi_fctx f; u32 c, i, n = svi_path(loc, nm, 0);
     if (!n) return SVI_T_ERR;
-    f.attr = f.nl = 0;
-    c = fx_each(svi_pb, n, svi_cb_first, &f, 1u);
+    f.attr = f.nl = f.seen = f.live = 0;
+    c = fx_each(svi_pb, n, svi_cb, &f, 1u);
     if (c == 0xFFFFFFFFu) return svi_nf((s32)fx_last) ? SVI_T_NONE : SVI_T_ERR;
     if (!c) return SVI_T_NONE;
     if (f.nl >= sizeof f.nm) return SVI_T_ERR;                                         /* a name longer than FATX allows: not ours to delete */
     for (i = 0; i <= f.nl; i++) out[i] = f.nm[i];
     return (f.attr & 0x10u) ? SVI_T_DIR : SVI_T_FILE;
 }
-static u32 svi_cb_live(const u8 *e, void *ctx)
-{
-    if ((FXE_ATTR(e) & 0x10u) && svs_hex12(FXE_NAME(e), FXE_NLEN(e))) ++*(u32 *)ctx;
-    return 0u;
-}
 static u32 svi_nlive(void)
 {
-    u32 cnt = 0, n = svi_path(SVI_L_LIVE, 0, 0);
-    if (!n || fx_each(svi_pb, n, svi_cb_live, &cnt, 0xFFFFu) == 0xFFFFFFFFu) return 0xFFFFFFFFu;
-    return cnt;
+    struct svi_fctx f; u32 n = svi_path(SVI_L_LIVE, 0, 0);
+    f.seen = f.live = 0;
+    if (!n || fx_each(svi_pb, n, svi_cb, &f, 0xFFFFu) == 0xFFFFFFFFu) return 0xFFFFFFFFu;
+    return f.live;
 }
 static u32 svi_free(void)
 {

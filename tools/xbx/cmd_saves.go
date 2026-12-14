@@ -23,6 +23,8 @@ to the main menu (xbx menu, or leave the level) and ask again. To scan again aft
 To import the saves of one drive into <game folder>\saves (#867, staged: copied, read back, a marker written last, swapped in at the next start before Halo opens a save):
 xbx poke svs_imp_drv=N (the drive index above: E: 0, C: 1, F: 2 .. N: 10), then xbx poke svs_imp_req=1, in the main menu once the scan is done. xbx peek svi_state: 5 = done
 (restart: xbx relaunch), 6 = failed (svi_err says why, sv_imp.h SVI_E_*); svi_bytes / svi_total show the progress; after the restart svi_bres 1 = swapped.
+NICKNAME.XBN is imported too when the game folder has none. The read-back may be served by the kernel's cache (it proves what went through the file layer).
+A leftover saves\old\<name> blocks the swap of that save (svi_bres 3, the marker stays, a new import says BUSY) until you delete it by hand.
 The block lives in the unused tail of the menu block and moves when the menu is rebuilt (after a level): the command reads its address every time (symbol svs_ptr).
 The layout is src/sv_scan.h; the decoder is tools/xbx/saves_decode.go.
 
