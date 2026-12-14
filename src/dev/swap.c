@@ -144,7 +144,7 @@ void ks_idcheck(void)
     struct kexpect ex;
     const u8 *b; u32 i;
     swap_pin(&ex);
-    if (!kx_has(447u)) { ks_id = 3; return; }
+    if (!kx_has(447u)) { ks_id = kx_has(445u) ? 6u : 3u; return; }   /* 445 without 447: an older OXOS (kern_boot's marker): reported only until S5b (D-arch-321) */
     b = (const u8 *)kx_export(447u);
     if (*(const u32 *)b != 0x494B584Fu || *(const u32 *)(b + 4) != 48u || *(const u32 *)(b + 8) != 1u) { ks_id = 5; return; }
     if (!(*(const u32 *)(b + 12) & 1u)) { ks_id = 4; return; }
@@ -156,8 +156,8 @@ void ks_idcheck(void)
 #endif
 }
 
-/* What ks_boot does first: the kernel that runs decides. Our kernel with the pinned SHA: nothing (S1's re-read is skipped too). Another OXOS and a swap asked: report only. A host that is no
- * OXOS (export 447 absent: stock, Cerbios) and a swap asked: go. A build with no pin (ks_id 8) and a swap asked: go too, so ksw_run refuses with KR_NOPIN (a player never stays on the host kernel, D-arch-316).
+/* What ks_boot does first: the kernel that runs decides. Our kernel with the pinned SHA: nothing (S1's re-read is skipped too). Another OXOS (ks_id 2, 4, 5, or 6: export 445 present, 447 absent, an older OXOS) and a swap asked: report only until S5b. A host that is no
+ * OXOS (neither 445 nor 447: stock, Cerbios) and a swap asked: go. A build with no pin (ks_id 8) and a swap asked: go too, so ksw_run refuses with KR_NOPIN (a player never stays on the host kernel, D-arch-316).
  * Anything else: the S1 read as before. mode: 1 swap (no marker file), 0 off (the marker D:\kswap.skip exists). */
 enum { KA_NONE = 0, KA_NOOP = 1, KA_REPORT = 2, KA_GO = 3 };
 u32 ks_front(u32 mode)
@@ -165,7 +165,7 @@ u32 ks_front(u32 mode)
     ks_idcheck();
     if (ks_id == 1u) { ks_state = 9; return KA_NOOP; }
     if (!mode) return KA_NONE;
-    if (ks_id == 2u || ks_id == 4u || ks_id == 5u) { ks_state = 10; return KA_REPORT; }
+    if (ks_id == 2u || ks_id == 4u || ks_id == 5u || ks_id == 6u) { ks_state = 10; return KA_REPORT; }
     return ks_id == 3u || ks_id == 8u ? KA_GO : KA_NONE;
 }
 
