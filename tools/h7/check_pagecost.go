@@ -565,6 +565,7 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 		e.Note("pagecost", "no build of main: no delta")
 	}
 	pcPrint(e, headItems, baseItems, hasBase, firstRT, kernel)
+	e.pages.Store(&pageTables{headItems, baseItems})
 
 	in := pcIn{head: headItems, base: baseItems, hasBase: hasBase}
 	in.list, in.bad = parsePcList(text(pagecostList))

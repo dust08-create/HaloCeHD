@@ -1,0 +1,16 @@
+key	measure	rule	param	band	grow	state	note
+targets/rows	rows	cap	20	-	none	on	#874
+tools/code	go-code	lock	-	-	none	report	#874
+tools/code/*	go-code	step	1	-	none	report	#874
+tools/test	go-test	lock	-	-	none	report	#874
+tools/h7/checks	registry	lock	-	-	none	report	#874
+tools/h7/bench	cpu-seconds	step	5	5%	none	report	#874
+tools/terms/*	terms	step	1	-	none	report	#874
+pm/code	pm-code	lock	-	-	none	report	#874
+xbe/release/bytes	cave-bytes	lock	-	-	budget	report	#874
+xbe/release/bytes/module/*	symbol-bytes	lock	-	64	budget	report	#874
+xbe/release/bytes/unassigned	symbol-bytes	lock	-	64	none	report	#874
+xbe/playtest/extra	cave-bytes	lock	-	-	budget	report	#874
+xbe/release/pages	pagecost	lock	-	-	budget	report	#874
+xbe/release/pages/*	pagecost	lock	-	-	budget	report	#874
+xbe/dev/region	cave-bytes	cap	10485760	-	none	on	#874

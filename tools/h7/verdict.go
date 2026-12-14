@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"halo720/tools/ratchet"
 )
 
 // Verdicts, in the order of the exit codes.
@@ -65,6 +67,8 @@ type Report struct {
 	Verdict   string        `json:"verdict"`
 	Message   string        `json:"message,omitempty"` // a refusal's reason
 	WallS     float64       `json:"wall_s"`
+	CPUS      float64       `json:"cpu_s,omitempty"` // CPU seconds of the whole run: h7 itself plus the process trees of its checks
+	Ratchet   *ratchet.Report `json:"ratchet,omitempty"` // the budget stage's judgement of targets.tsv
 	Base      string        `json:"base,omitempty"`
 	BaseSHA   string        `json:"base_sha,omitempty"`
 	MergeBase string        `json:"merge_base,omitempty"`
