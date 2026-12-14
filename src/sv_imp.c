@@ -14,7 +14,7 @@
  * 8 ms of a frame are used (the design's 10 ms less one step's margin).
  * MEMORY: no new block: the import's context (struct svi_ctx, about 270 bytes) and its two chunk buffers lie in the unused tail of the 192 KB menu block, right after the
  * scanner's block (so a tail of 16 KB, which the scan needs, holds them: chunk >= 2 KB; a bigger tail gives bigger chunks, up to 16 KB). A rebuild of the menu block (a level
- * was loaded: svs_ptr is 0) stops the import with SVI_E_ABORT; what was staged without a marker is removed at the next import or start. Static: two path buffers (576 bytes).
+ * was loaded: svs_ptr is 0) stops the import with SVI_E_ABORT; what was staged without a marker is removed at the next import or start. Static: one path buffer (320 bytes).
  * Time per frame outside the menu: two compares. SIMD: rejected: cold code, file calls. */
 #ifdef SAVES_FOLDER
 #pragma GCC push_options
@@ -43,8 +43,7 @@ u32 svi_active;                              /* an import is running (sv_scan.c 
 u32 svi_bytes, svi_total;                    /* copied so far / to copy */
 u32 svi_steps, svi_us_max;                   /* steps done, the longest slice in microseconds */
 u32 svi_bres = 0xFFFFFFFFu;                  /* what the swap at the start did (SVI_B_*), 0xFFFFFFFF = not run */
-static char svi_root[256];                   /* <game folder>\saves, NUL terminated (set at boot) */
-static u32 svi_rn;                           /* its length, 0 = not set */
+static u32 svi_rn;                           /* length of <game folder>\saves, the start of fx_dm_dir (which sv_boot leaves at ...\saves\TDATA: fx_dmap runs once, nothing else writes it), 0 = not set */
 static char svi_pb[320];                     /* the path under construction */
 static u32 svi_srcpart;                      /* the partition being imported from */
 static void *svi_oh[2];                      /* the files open right now (so an abort can close them) */
@@ -65,8 +64,9 @@ static u32 svi_path(u32 loc, const char *nm, const char *leaf)
         n = svi_cat(n, "\\UDATA\\4D530004");
     } else {
         if (!svi_rn) return 0u;
-        for (i = 0; i <= svi_rn; i++) svi_pb[i] = svi_root[i];
-        n = svi_cat(svi_rn, loc == SVI_L_LIVE ? "\\UDATA" : loc == SVI_L_IN ? "\\in" : "\\old");
+        for (i = 0; i < svi_rn; i++) svi_pb[i] = fx_dm_dir[i];
+        svi_pb[svi_rn] = 0;
+        n = svi_cat(svi_rn,loc == SVI_L_LIVE ? "\\UDATA" : loc == SVI_L_IN ? "\\in" : "\\old");
     }
     if (nm) { n = svi_cat(n, "\\"); n = svi_cat(n, nm); }
     if (leaf) { n = svi_cat(n, "\\"); n = svi_cat(n, leaf); }
@@ -168,13 +168,10 @@ static u32 svi_free(void)
     return av > 0xFFFFFFFEull ? 0xFFFFFFFEu : (u32)av;
 }
 
-/* ---- the start of the game: from sv_boot, b = <game folder>\saves (n chars) */
-static void svi_boot_run(const char *b, u32 n)
+/* ---- the start of the game: from sv_boot, <game folder>\saves is the first n chars of fx_dm_dir */
+static void svi_boot_run(u32 n)
 {
-    u32 i;
-    if (n >= sizeof svi_root) return;
-    for (i = 0; i < n; i++) svi_root[i] = b[i];
-    svi_root[n] = 0; svi_rn = n;
+    svi_rn = n;
     svi_bres = svi_boot(fx_dbuf);                  /* fx_dbuf (2 KB, fsx.c) holds the marker: no primitive the swap calls lists a folder while it is read */
 }
 

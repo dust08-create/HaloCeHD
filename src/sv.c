@@ -27,7 +27,7 @@ u32 sv_state;                                /* 0 not run, 2 folders made and U:
 u32 sv_head;                                 /* the first four characters of the game folder path, or at a patch stop the 4 bytes found at 0x18BFD (P1; P4 = path head) */
 u32 sv_len;                                /* length of the game folder path (device part included) */
 
-static void svi_boot_run(const char *b, u32 n);                                               /* src/sv_imp.c (included after this file): the swap of a staged import, #867 */
+static void svi_boot_run(u32 n);                                             /* src/sv_imp.c (included after this file): the swap of a staged import, #867 */
 
 /* the stop texts: line 1 is drawn large (<= 24 chars), line 2 <= 45 (OXOS bug-check status lines, kern.c). Plain: what is wrong, what to do. */
 struct sv_msg { const char *l1, *l2; };
@@ -182,7 +182,7 @@ static void sv_boot(void)
     if (st) sv_fail(SV_E_LINK, st);
     sv_state = 2;
     sv_nick();
-    svi_boot_run(b, root + 6u);                                                               /* #867: a committed import is swapped in now, before Halo opens a save (sv_imp.c) */
+    svi_boot_run(root + 6u);                                                                  /* #867: a committed import is swapped in now, before Halo opens a save (sv_imp.c reads <game folder>\saves from the start of fx_dm_dir, which stays as it is now) */
 }
 
 #pragma GCC pop_options
