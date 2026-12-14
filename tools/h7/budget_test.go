@@ -31,7 +31,6 @@ func TestToolVals(t *testing.T) {
 
 // The check count the row reads from the source is the registry's own.
 func TestCheckCountIsTheRegistry(t *testing.T) {
-	t.Parallel()
 	disk := map[string]string{}
 	fs, _ := filepath.Glob("*.go")
 	for _, f := range fs {
