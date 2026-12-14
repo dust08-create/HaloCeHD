@@ -16,7 +16,7 @@ import (
 
 // hook: the harness-side half of the efficiency loop (#876). Claude Code runs `h7 hook` for two events and it never blocks:
 // every failure is swallowed and the exit code is 0 (a broken hook must not lock the PM).
-//   PostToolUse (AskUserQuestion, main session): a picked "Grant #N: key +n" becomes a row of H7_STATE/grants.tsv, a picked
+//   PostToolUse (AskUserQuestion, main session): a picked "Grant #N: key +n" becomes a row of H7_STATE/granted.tsv, a picked
 //   "valve key 8hex" a line of H7_STATE/owner.tsv; any other answer writes nothing.
 //   SubagentStop: one row (time, ticket, role, model, input, output, agent) into H7_STATE/models.tsv, summed from the
 //   agent's transcript (one usage per message id; input counts cache reads and writes).
@@ -28,8 +28,9 @@ func init() {
 		Usage: "h7 hook   (event JSON on stdin)",
 		Help: `
 Run by the Claude Code hooks (PostToolUse on AskUserQuestion, SubagentStop), never by hand. Reads the event JSON from stdin.
-Owner answer (AskUserQuestion, main session only): the label "Grant #N: key +n" appends "time N key n" to H7_STATE/grants.tsv,
+Owner answer (AskUserQuestion, main session only): the label "Grant #N: key +n" appends "time N key n" to H7_STATE/granted.tsv,
 "valve key 8hex" appends itself to H7_STATE/owner.tsv (the budget stage reads both). Other answers and subagent events: nothing.
+A multi-select answer never grants (the labels must be single-select).
 Agent end: appends "time ticket role model input output agent" to H7_STATE/models.tsv.
 Always exits 0 and prints nothing.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
@@ -65,7 +66,7 @@ func hookEvent(r io.Reader) {
 	case ev.Event == "PostToolUse" && ev.Tool == "AskUserQuestion" && ev.AgentID == "": // only the main session's owner answers count
 		for _, a := range ev.Response.Answers { // "Grant #N: key +n" is a grant row, "valve key 8hex" an approval line
 			if m := reGrant.FindStringSubmatch(a); m != nil {
-				appendState("grants.tsv", fmt.Sprintf("%s\t%s\t%s\t%s\n", time.Now().Format("2006-01-02T15:04"), m[1], m[2], m[3]))
+				appendState("granted.tsv", fmt.Sprintf("%s\t%s\t%s\t%s\n", time.Now().Format("2006-01-02T15:04"), m[1], m[2], m[3]))
 			} else if reValve.MatchString(a) {
 				appendState("owner.tsv", a+"\n")
 			}
