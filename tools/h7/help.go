@@ -9,7 +9,7 @@ import (
 
 // h7 help: the whole tool surface on one screen; `h7 help CMD` (or CMD --help) the details.
 
-const exitHelp = "Exit: 0 PASS, 1 FAIL, 2 REFUSED (nothing judged), 3 BUDGET (a check overran: never a pass), 4 TOOL (a needed tool is missing)."
+const exitHelp = "Exit: 0 PASS, 1 FAIL, 2 REFUSED (nothing judged), 4 TOOL (a needed tool is missing, or the whole gate passed 600 s)."
 
 func printRootHelp(w io.Writer) {
 	fmt.Fprintln(w, "h7 - the Halo720 gate. One verdict line, then one line per failure with its fix. h7 help COMMAND gives the details.")
@@ -19,7 +19,7 @@ func printRootHelp(w io.Writer) {
 	for _, n := range sortedNames() {
 		fmt.Fprintf(w, "  %-8s %s\n", n, registry[n].Short)
 	}
-	fmt.Fprintln(w, "\nchecks (h7 checks lists each with its rule, inputs and budget)")
+	fmt.Fprintln(w, "\nchecks (h7 checks lists each with its rule, inputs and expected wall)")
 	for _, c := range checks {
 		fmt.Fprintf(w, "  %-13s %s\n", c.ID, c.Short)
 	}

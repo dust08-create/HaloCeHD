@@ -26,10 +26,13 @@ func TestHelpListsTheWholeSurface(t *testing.T) {
 			t.Errorf("help omits check %s", c.ID)
 		}
 	}
-	for _, want := range []string{"h7 check", "h7 gate", "Exit: 0 PASS, 1 FAIL, 2 REFUSED", "3 BUDGET", "4 TOOL"} {
+	for _, want := range []string{"h7 check", "h7 gate", "Exit: 0 PASS, 1 FAIL, 2 REFUSED", "4 TOOL"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help lacks %q", want)
 		}
+	}
+	if strings.Contains(exitHelp, "BUDGET") || strings.Contains(out.String(), "BUDGET") {
+		t.Error("the exit help still names the retired BUDGET verdict")
 	}
 	for _, n := range sortedNames() {
 		out.Reset()

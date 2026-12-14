@@ -19,10 +19,9 @@ The data the checks judge stays with its owners: the RE ledger `re/names.tsv`, `
 - `h7 gate [--merge]`: the merge verdict on committed HEAD (dirty tracked tree refused, exit 2). It writes `builds/gate/<head>.json`, git-ignored.
 - `h7 gate --merge` (#757): makes the merge of HEAD into `origin/main` in a temporary worktree `builds/merge/<head>-<pid>-<n>` (unique per run), runs every check there, removes it, and stamps the PR head. A conflict is a FAIL on the check `merge`.
 - The contract of the merge step (`pm_merge`, PM tooling outside the repo): run `h7 gate --merge` on the PR head, then accept `builds/gate/<head>.json` only when `verdict` is PASS, `base` is `origin/main`, `merge` is true, `head` is the PR head, `base_sha` is `origin/main` now and `merge_base` equals `git merge-base origin/main <head>`; when `origin/main` moved, gate again. A stamp without `merge: true` judged the branch alone and does not allow a merge (`--allow-base` stamps share the file name and carry another `base`).
-- `--self` is gone (#873): the installed h7 judges every merge; the merge script must stop calling `h7 gate --merge --self`.
 - `h7 merge-check [--apply]`: does HEAD merge cleanly with `origin/main` (git merge-tree, nothing touched), and `--apply` merges it into the branch. It replaces `merge_main`; the code map it used to regenerate is no longer committed.
 - `h7 wt BRANCH DIR` / `h7 wt --remove DIR`: a ready-to-build worktree (branch, stock xbe sha-checked, `re/maps`) and its removal. It replaces `wt_setup`.
-- `h7 build`, `cave`, `info`, `analysis`, `map`: the build and its evidence (see tooling). `h7 checks` lists every check with its rule, inputs and budget; `h7 help` is the whole surface.
+- `h7 build`, `cave`, `info`, `analysis`, `map`: the build and its evidence (see tooling). `h7 checks` lists every check with its rule, inputs and expected wall; `h7 help` is the whole surface.
 - The stock xbe is local only. `H7_BASE_XBE=<file>`, else `<root>/base/defaultHaloCE.xbe`, else `base/` or `HaloCeHD/base/` of a parent folder: so a clean clone, a reviewer's checkout and the gate's merge worktree find it, and the `-tags real` tests run.
 
 ## Budgets
@@ -31,7 +30,7 @@ Release cave bytes: zero; host tool. Per-frame GPU work: none. No check has a ti
 
 ## Rules
 
-- D-proc-78 / D-proc-86: the gate checks architecture compliance on the changed code; behaviour is proven on hardware; bottlenecks are measured, not guessed. [check: `h7 gate` budgets]
+- D-proc-78 / D-proc-86: the gate checks architecture compliance on the changed code; behaviour is proven on hardware; bottlenecks are measured, not guessed. [check: `h7 gate` cpu and wall rows]
 - D-proc-79 (retired, #757): the old rule fixed the gate's language; every PC program is now Go (D-proc-142..144) and `no-python` refuses a new `.py`. [check: no-python]
 - D-proc-103: every commit of the range has an author and committer email on the allowlist (hashes only; the repo is public). [check: emails]
 - #9: a changed text file holds no local user folder (C:/Users/NAME, /c/Users/NAME) and no owner user name (hash in `tools/h7/data/user_names.deny`); the repo is public, old history still holds copies. [check: local_path]
@@ -57,7 +56,7 @@ Release cave bytes: zero; host tool. Per-frame GPU work: none. No check has a ti
 
 ## Design
 
-One binary, one `cmd_*.go` per command and one `check_*.go` per check, registered from `init()`. A check declares input globs, a budget and a rule; one pure function selects the checks the diff needs (`diff.go`). Verdict exit codes: 0 PASS, 1 FAIL, 2 REFUSED, 4 TOOL (3 is retired). The runner (`runner.go`) runs the checks the others need (the builds) first, then the rest in parallel; no check has a time limit, the whole run has one of 600 s (`gateTimeout`) and passing it is TOOL, killing the process trees. Each row has `wall_s` and `cpu_s` (CPU of the process trees the check started, from a job object), and the gate appends a line per row to the gate log in the `H7_STATE` directory (`gatelog.go`). In gate mode every file is read from the commit (`git cat-file --batch`), never the working tree. The tools (gcc, nasm, objdump, ld) are found by walking up from the current directory or `h7.exe` to a `toolchain/bin`; outside the project folder set `H720_TOOLCHAIN`.
+One binary, one `cmd_*.go` per command and one `check_*.go` per check, registered from `init()`. A check declares input globs, an expected wall and a rule; one pure function selects the checks the diff needs (`diff.go`). Verdict exit codes: 0 PASS, 1 FAIL, 2 REFUSED, 4 TOOL (3 is retired). The runner (`runner.go`) runs the checks the others need (the builds) first, then the rest in parallel; no check has a time limit, the whole run has one of 600 s (`gateTimeout`) and passing it is TOOL, killing the process trees. Each row has `wall_s` and `cpu_s` (CPU of the process trees the check started, from a job object), and the gate appends a line per row to the gate log in the `H7_STATE` directory (`gatelog.go`). In gate mode every file is read from the commit (`git cat-file --batch`), never the working tree. The tools (gcc, nasm, objdump, ld) are found by walking up from the current directory or `h7.exe` to a `toolchain/bin`; outside the project folder set `H720_TOOLCHAIN`.
 
 ## Open questions
 
