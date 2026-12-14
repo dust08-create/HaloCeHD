@@ -192,9 +192,8 @@ To make one on purpose: the test extension `tests/extensions/crash_now.cpp` (`cr
 `C:\OXOS\crash\crash_now` exists). `make test_crash_dump` runs the whole path in xemu.
 
 ## What the image contains
-- OXOS's code, Cromwell's X-codes and EEPROM key states (GPL-2.0) and Intel's CPU microcode ([`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)).
-- No Microsoft code. Microsoft-derived data: the video encoder and pad calibration tables, and the retail certificate key, so saves and System Link work with
-  stock consoles (`dmca_compliance.md` §5, §6).
+- OXOS's code, Cromwell's X-codes (GPL-2.0) and Intel's CPU microcode ([`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)).
+- No Microsoft code and no key of any kind (D-arch-314). Microsoft-derived data: the video encoder and pad calibration tables (`dmca_compliance.md` §5).
 - The boot: the MCPX boot ROM runs Cromwell's X-codes, whose "overflow trick" hands control to OXOS's 2BL without a Microsoft key (spec stock/01 §5).
 - `IMAGE=base` packs the kernel into your own Microsoft BIOS for comparisons: never distribute that image.
 

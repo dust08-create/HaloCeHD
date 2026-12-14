@@ -23,8 +23,8 @@ The work was iterative: each feature (a kernel subsystem, a driver, a milestone 
 │  [THE WALL: INTEROPERABILITY SPECIFICATION]                    │
 │  Crosses: plain-text behavioural specs (spec/stock,            │
 │           spec/evox), the video encoder register and NV2A      │
-│           calibration tables as flat data (§5), and the        │
-│           16-byte certificate key (§6). Nothing else.          │
+│           calibration tables as flat data (§5). Nothing        │
+│           else; no key material crosses it (§6).               │
 │  *ZERO source, machine or disassembled code past this wall*    │
 │                                                                │
 │                               ▼                                │
@@ -71,8 +71,8 @@ OXOS was checked against the retail kernel by running the same software on both 
 ### 5. Integration of Video Encoder and NV2A Calibration Lookup Tables (LUTs)
 Hardware-level configuration constants (the I2C register values required to initialize the Conexant, Focus, or Xcalibur video chips, and the NV2A memory pad drive/slew/delay calibration table the boot loader interpolates between) were extracted as flat data: the encoder tables from the Complex 4627 BIOS image and from the 5838 BIOS image, the pad calibration table from the retail 4817-5713 BIOS images (the same bytes in all four) and the 1.6 breakpoints from the 5838 image. They are recorded as plain english description of register maps and function (register, value, functional purpose) in `spec/stock/18_conexant_encoder.md`, `19_focus_encoder.md`, `20_xcalibur_encoder.md` and `21_mcpx_bringup.md` §3.9. Phase 2 derives functional hardware constants from those described encoder maps for the sole purpose of achieving an interoperable working video output on original physical hardware (the kernel's switch to them is in progress at the time of writing).
 
-### 6. The Certificate Key
-The 16-byte certificate key (Legal Basis §1.1) is the value the retail boot loader hands to the kernel. It crosses the wall as a single flat value, together with a behavioural description of its one use: deriving each game's save-signature, alternate-signature and System Link keys (`spec/stock/05_title_launch_xbe.md` §7). The OXOS boot loader passes it to the OXOS kernel in the same place, and the kernel derives the per-game keys from it with its own HMAC-SHA1 code (`kernel/src/titles/title_loader.cpp`). No other key material from the boot loader, the boot ROM or the kernel is used.
+### 6. No Key Material
+No key material from the boot loader, the boot ROM, the EEPROM, the hard drive or the kernel crosses the wall or is used by OXOS (Legal Basis §1.1). An earlier version carried the retail certificate key to derive per-game save and System Link keys; that code and value were removed (owner decision D-arch-314) and the kernel is keyless.
 
 ***
 
@@ -92,22 +92,12 @@ The hardware and software analysis performed during this project implicates **17
 The analysis of the original Xbox kernel, including its extraction and examination from BIOS images, hardware initialization sequences, NV2A graphics configuration, video encoder register tables, and functional cryptographic mechanisms, is undertaken to achieve hardware and software interoperability. This includes:
 * Reproducing the functional hardware initialization requirements necessary for an independently developed kernel to operate on original Xbox motherboards.
 * Identifying video encoder register configurations necessary to produce correct video output across supported television standards.
-* Identifying functional cryptographic inputs and key-derivation behavior necessary to maintain compatibility with existing game-generated data and networking protocols.
+* Documenting, as behaviour only, how the platform signs a game's saved data and System Link traffic, so that the kernel's own interfaces are specified correctly.
 
-#### 1.1 Cryptographic Interoperability: Save-Game and System Link Compatibility
-One specific interoperability requirement concerns a fixed 16-byte cryptographic value used by retail original Xbox consoles (the certificate key).
+#### 1.1 No Cryptographic Key Material
+OXOS holds no secret keys of any kind. It does not contain, receive from its boot loader, derive or use the retail certificate key, an EEPROM key, a hard-drive key or any per-game key. The kernel ignores any key block a boot loader hands it, does not decrypt the EEPROM, does not unlock the hard drive and does not compute the per-game save-signature, alternate-signature or System Link keys. The only fixed values from the original platform that the kernel carries are functional hardware constants (§5) and the XBE entry-point and kernel-thunk address encoding constants that are needed to load a title's executable image.
 
-This value is identical across retail Xbox systems. The boot loader hands it to the kernel, and its only use there is as an input to the platform's per-game key-derivation process: when a game starts, the value is combined through HMAC-SHA1 with values from that game's own header to derive game-specific keys. These derived keys serve three functional purposes:
-1. **Save-game signature authentication.** Games use their derived signature key to generate and validate signatures on their own saved games and configuration data. This allows a game to recognize data created by the same title.
-2. **Alternate save-game signature authentication.** Additional derived keys let a game accept data from related titles that its header names, such as other regional releases.
-3. **System Link network authentication.** A separate derived key is used to authenticate and secure System Link communications between consoles running the same game.
-
-Without the original value, OXOS derives different per-game keys from those used by retail consoles. Consequently:
-* Existing user-created save files from retail consoles may be rejected as damaged when loaded under OXOS.
-* Save files created under OXOS may be rejected by retail consoles.
-* System Link communications between OXOS and retail consoles fail, because their independently derived LAN keys do not match.
-
-OXOS passes the 16-byte value from its boot loader to its kernel exclusively to reproduce this existing key-derivation behavior. Providing it restores compatibility with these existing formats and protocols.
+As a consequence, OXOS does not itself produce or check a game's save-game signatures or System Link authentication. A game that signs its own saves with keys it derives for itself is unaffected; behaviour that depends on the platform's per-game keys is not provided.
 
 Importantly, this value does not decrypt, unlock, authorize, or execute games. It does not replace Microsoft's RSA executable-signature verification, authenticate original discs, defeat copy protection, or bypass hard-drive security mechanisms. Those functions use separate mechanisms and keys.
 
@@ -122,7 +112,7 @@ In *Sega Enterprises Ltd. v. Accolade, Inc.*, 977 F.2d 1510 (9th Cir. 1992), the
 
 The video encoder register values are technical necessities for interfacing with the physical motherboard hardware. They are not expressive content but functional parameters required to initialize and operate the hardware.
 
-Likewise, the cryptographic analysis concerns functional inputs and algorithms necessary to reproduce existing interoperability behavior, rather than the expressive content of the original operating system. The ability to reproduce save-game authentication and System Link communications is a legitimate interoperability objective, not an attempt to reproduce Microsoft's copyrighted operating system or game content.
+Likewise, the study of the platform's behaviour concerns functional facts necessary for interoperability, rather than the expressive content of the original operating system. OXOS contains no key material (§1.1) and is not an attempt to reproduce Microsoft's copyrighted operating system or game content.
 
 ### 3. Judicial Precedent: *Sony Computer Entertainment, Inc. v. Connectix Corp.* (9th Cir. 2000)
 In *Sony Computer Entertainment, Inc. v. Connectix Corp.*, 203 F.3d 596 (9th Cir. 2000), the court affirmed that reverse-engineering a proprietary BIOS to develop an independently created, interoperable alternative can constitute **Fair Use**. The court recognized that intermediate copying during reverse engineering may be justified when necessary to understand functional requirements and develop a non-infringing alternative.
@@ -130,30 +120,27 @@ In *Sony Computer Entertainment, Inc. v. Connectix Corp.*, 203 F.3d 596 (9th Cir
 This precedent is particularly relevant to OXOS because the project involves examining original Xbox BIOS and kernel behavior to develop an independently implemented operating system. OXOS does not require Microsoft's original kernel implementation to provide compatible hardware initialization, save-game handling, or System Link functionality. Instead, it independently implements the functional requirements necessary for compatibility.
 
 ### 4. The Merger Doctrine and Non-Copyrightability of Functional Data
-Under **17 U.S.C. § 102(b)**, copyright protection does not extend to *"any idea, procedure, process, system, method of operation, concept, principle, or discovery."* This distinction applies to both hardware configuration data and functional cryptographic parameters.
+Under **17 U.S.C. § 102(b)**, copyright protection does not extend to *"any idea, procedure, process, system, method of operation, concept, principle, or discovery."* This distinction applies to hardware configuration data; OXOS carries no cryptographic parameters (§1.1).
 
 #### 4.1 Hardware Configuration Data
 The video encoder tables are numeric configurations dictated by the encoder chips' register design, the television standards they must produce (NTSC, PAL, EIA-770, SMPTE), and the console's motherboard wiring. Each value performs a specific hardware function, such as a clock divider, sync width, colour gain, or output routing. These are functional settings rather than creative expression.
 
 Where hardware requirements dictate the available configurations and the ways of expressing those configurations are limited, the expression may merge with the underlying functional idea. The **Merger Doctrine** therefore provides an additional basis for distinguishing functional hardware parameters from copyrightable expression.
 
-#### 4.2 Functional Cryptographic Parameters
-The same distinction applies to the 16-byte cryptographic value and its role in the original Xbox's key-derivation process. The value is a fixed binary input to a mathematical cryptographic operation. Its purpose is to produce specific functional outputs required by existing software protocols. It does not represent source code, executable instructions, game content, or creative expression. Its function is determined by the original platform's cryptographic implementation and the interoperability requirements of the programs using it.
-
-Similarly, the HMAC-SHA1 operation and the resulting key-derivation behavior are functional processes rather than copyrightable expression under § 102(b). The objective is not to reproduce the original implementation's expressive elements, but to reproduce the necessary functional behavior so independently developed software can interoperate with existing software.
+#### 4.2 Cryptographic Primitives
+OXOS holds no keys (§1.1). The generic algorithms it implements for its own use (SHA-1, HMAC, RC4, DES) are published, standard mathematical procedures, functional processes rather than copyrightable expression under § 102(b).
 
 ### 5. Separation from Copyrighted Content and Access-Control Mechanisms
 OXOS maintains a distinction between interoperability information and mechanisms protecting copyrighted content.
 
-The project does not rely on the interoperability information discussed here to circumvent Microsoft's RSA executable authentication, authorize unsigned executables, decrypt commercial game content, authenticate copied discs, or defeat unrelated platform security mechanisms. The cryptographic value discussed in §1.1 is used only as an input to the original platform's per-game key-derivation process. Its inclusion does not change the existing authorization requirements governing whether a game may execute.
+The project does not rely on the interoperability information discussed here to circumvent Microsoft's RSA executable authentication, authorize unsigned executables, decrypt commercial game content, authenticate copied discs, or defeat unrelated platform security mechanisms. OXOS holds no key material (§1.1) and does not change the existing authorization requirements governing whether a game may execute.
 
-Historical original Xbox soft-modification techniques involving specially constructed save files are also distinct from this interoperability implementation. Those techniques relied on vulnerabilities in particular games. The cryptographic value itself does not execute code or independently authorize the execution of modified software.
+Historical original Xbox soft-modification techniques involving specially constructed save files are also distinct from this interoperability implementation. Those techniques relied on vulnerabilities in particular games. OXOS holds no key that could authorize the execution of modified software.
 
 ### 6. Project Scope and Interoperability Objective
-All reverse-engineering and implementation activities described in this disclosure are directed toward developing an independently created operating system capable of interoperating with the original Xbox platform. The functional information used by OXOS serves three principal objectives:
+All reverse-engineering and implementation activities described in this disclosure are directed toward developing an independently created operating system capable of interoperating with the original Xbox platform. The functional information used by OXOS serves its principal objectives:
 * **Hardware interoperability:** correctly initialize and operate the original Xbox motherboard, graphics hardware, and video output circuitry.
-* **Data interoperability:** allow users to exchange and continue using their existing game-generated save files and configuration data across retail Xbox systems and independently developed systems.
-* **Network interoperability:** allow independently developed systems to participate in existing retail Xbox System Link networking protocols.
+* **Data interoperability:** read the storage formats (FATX and others) so users can keep using their existing files on independently developed systems.
 
 These objectives are consistent with the definition of interoperability in **17 U.S.C. § 1201(f)(4)**:
 

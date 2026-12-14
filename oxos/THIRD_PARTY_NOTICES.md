@@ -5,7 +5,7 @@ material. This file is also inside every `oxos_vX.Y.Z.zip` (from v0.4.9), as the
 
 | Release file | Third-party material | Section |
 |---|---|---|
-| `OXOS/bios/bios_*.bin` (in `oxos_vX.Y.Z.zip`) | Intel's CPU microcode; Cromwell's X-codes and EEPROM key states; rmenhal's in-game reset (its button combination, now the kernel's last resort); the interfaces and formats it follows (below); hardware tables | [BIOS images](#bios-images) |
+| `OXOS/bios/bios_*.bin` (in `oxos_vX.Y.Z.zip`) | Intel's CPU microcode; Cromwell's X-codes; rmenhal's in-game reset (its button combination, now the kernel's last resort); the interfaces and formats it follows (below); hardware tables | [BIOS images](#bios-images) |
 | `OXOS/apps/oxos_boot_video.xbe`, `OXOS/extensions/oxos_trainers.xbe` (in `oxos_vX.Y.Z.zip`) | XODK's libraries, SDL 3 and what XODK links (`XODK_LICENSES/XODK_THIRD_PARTY.md`) | [The programs built with XODK](#the-programs-built-with-xodk-oxos_boot_videoxbe-oxos_trainersxbe-xodk_dashxbe) |
 | `OXOS/apps/xodk_dash.xbe` and `.ini` (in `oxos_vX.Y.Z.zip`, from v0.6.0; the FTP server, `oxos_ftp.xbe` before it) | XODK's own program, unchanged | [The programs built with XODK](#the-programs-built-with-xodk-oxos_boot_videoxbe-oxos_trainersxbe-xodk_dashxbe) |
 | `OXOS/trainers/*.etm` (in `oxos_vX.Y.Z.zip`, from v0.4.10) | game trainers by members of the Xbox scene | [Game trainers](#game-trainers-oxostrainers) |
@@ -66,7 +66,7 @@ Intel does not endorse OXOS.
 
 ### XboxDev/cromwell
 
-The X-code table and the EEPROM key states come from [XboxDev/cromwell](https://github.com/XboxDev/cromwell) (GPL-2.0, the same licence as OXOS), at the commit
+The X-code table comes from [XboxDev/cromwell](https://github.com/XboxDev/cromwell) (GPL-2.0, the same licence as OXOS), at the commit
 pinned in `kernel/Makefile`.
 
 ### rmenhal's NKPatcher (in-game reset)
