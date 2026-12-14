@@ -8,7 +8,7 @@
 # Order of deletion for files and dirs: never the newest keep_newest; then older than max_age_days; then oldest first until under max_mb.
 # after: commands that run this kind when they finish (writers of screenshots and the log call the cleaner themselves).
 kind	folder	mode	pattern	max_mb	max_age_days	keep_newest	after	note
-shots	shots:	files	*.png|*.bmp	300	3	20	-	screenshots (shot, step, pad, run looks, mcp, old tools)
+shots	shots:	files	*.png|*.bmp	300	3	20	-	screenshots (shot, step, pad, run looks, old tools)
 telem	agent:telem	dirs	*	200	14	3	telem pull	telemetry pulls
 crash	agent:crash	dirs	*	200	14	3	crash pull	crash pulls
 ram	agent:ram	files	ram_*.bin	1024	3	2	ram	ram captures

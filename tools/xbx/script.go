@@ -81,7 +81,7 @@ func parseScript(src string) ([]ScriptLine, error) {
 			continue
 		}
 		switch w[0] {
-		case "run", "replay", "mcp", "help":
+		case "run", "replay", "help":
 			return nil, fmt.Errorf("line %d: %q cannot be used inside a script", i+1, w[0])
 		}
 		out = append(out, ScriptLine{N: i + 1, Text: strings.TrimSpace(ln), Args: w})

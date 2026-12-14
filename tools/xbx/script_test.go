@@ -1,18 +1,12 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
-	"image"
-	"image/png"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestParseScript(t *testing.T) {
@@ -23,7 +17,7 @@ func TestParseScript(t *testing.T) {
 	if len(ls) != 3 || strings.Join(ls[0].Args, "|") != "press|A" || ls[1].Args[1] != "DOWN" || ls[2].Args[2] != "a30 x" || ls[2].N != 5 {
 		t.Fatalf("%+v", ls)
 	}
-	for _, bad := range []string{"run other.xbx", "mcp", "press 'A"} {
+	for _, bad := range []string{"run other.xbx", "press 'A"} {
 		if _, err := parseScript(bad); err == nil {
 			t.Errorf("%q must be refused", bad)
 		}
@@ -138,7 +132,7 @@ func TestHelpSurface(t *testing.T) {
 		t.Fatalf("%d %q", code, er.String())
 	}
 	out := o.String()
-	for _, g := range []string{"seat", "link and status", "memory and toggles", "files and deploy", "input and pictures", "scenes and maps", "scripts", "mcp", "how to verify things"} {
+	for _, g := range []string{"seat", "link and status", "memory and toggles", "files and deploy", "input and pictures", "scenes and maps", "scripts", "how to verify things"} {
 		if !strings.Contains(out, g) {
 			t.Errorf("group %q missing", g)
 		}
@@ -152,7 +146,7 @@ func TestHelpSurface(t *testing.T) {
 			}
 		}
 	}
-	for _, mine := range []string{"press", "pad", "shot", "step", "run", "replay", "scene ls", "scene load", "scene save", "map", "menu", "mcp", "toggle", "status"} {
+	for _, mine := range []string{"press", "pad", "shot", "step", "run", "replay", "scene ls", "scene load", "scene save", "map", "menu", "toggle", "status"} {
 		if !inGroup[mine] {
 			t.Errorf("%s is not in a help group", mine)
 		}
@@ -196,161 +190,4 @@ func TestHelpPlay(t *testing.T) {
 	if _, err := extractPlayCard("nothing"); err == nil {
 		t.Error("a doc without the card is an error")
 	}
-}
-
-// ---- mcp
-
-type mcpClient struct {
-	t   *testing.T
-	in  io.WriteCloser
-	out *bufio.Reader
-	id  int
-}
-
-func startMCP(t *testing.T, e *cmdEnv) *mcpClient {
-	t.Helper()
-	ir, iw := io.Pipe()
-	or, ow := io.Pipe()
-	m := &mcpServer{c: &Ctx{Ticket: "630", Timeout: 4 * time.Second}, tools: mcpTools("PLAYCARD"), card: "PLAYCARD", out: ow}
-	done := make(chan struct{})
-	go func() { m.serve(ir); ow.Close(); close(done) }()
-	t.Cleanup(func() { iw.Close(); <-done })
-	return &mcpClient{t: t, in: iw, out: bufio.NewReader(or)}
-}
-
-func (c *mcpClient) call(method string, params any) map[string]any {
-	c.t.Helper()
-	c.id++
-	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": c.id, "method": method, "params": params})
-	c.in.Write(append(b, '\n'))
-	line, err := c.out.ReadBytes('\n')
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	var r map[string]any
-	if err := json.Unmarshal(line, &r); err != nil {
-		c.t.Fatalf("%v: %q", err, line)
-	}
-	if int(r["id"].(float64)) != c.id {
-		c.t.Fatalf("reply id %v for request %d", r["id"], c.id)
-	}
-	return r
-}
-
-func TestMCPProtocol(t *testing.T) {
-	e, fq := newQEnv(t, "", "")
-	c := startMCP(t, e)
-	r := c.call("initialize", map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "t", "version": "1"}})
-	res := r["result"].(map[string]any)
-	if res["protocolVersion"] != "2025-03-26" || res["serverInfo"].(map[string]any)["name"] != "xbx" || !strings.Contains(res["instructions"].(string), "PLAYCARD") {
-		t.Fatalf("initialize: %v", res)
-	}
-	if _, ok := res["capabilities"].(map[string]any)["tools"]; !ok {
-		t.Fatal("the server must announce tools")
-	}
-	// a notification gets no reply: the next reply must be for the next request
-	c.in.Write([]byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\n"))
-	if r := c.call("ping", nil); r["error"] != nil {
-		t.Fatalf("ping: %v", r)
-	}
-	r = c.call("tools/list", nil)
-	var names []string
-	for _, x := range r["result"].(map[string]any)["tools"].([]any) {
-		tm := x.(map[string]any)
-		names = append(names, tm["name"].(string))
-		if tm["inputSchema"].(map[string]any)["type"] != "object" || tm["description"].(string) == "" {
-			t.Errorf("tool %v has no schema or description", tm["name"])
-		}
-	}
-	for _, want := range []string{"step", "shot", "press", "hold", "status", "toggle", "scene"} {
-		if !strings.Contains(strings.Join(names, " "), want) {
-			t.Errorf("tool %s missing from %v", want, names)
-		}
-	}
-	// step: one call acts and sees
-	r = c.call("tools/call", map[string]any{"name": "step", "arguments": map[string]any{"buttons": "A", "hold": 4, "wait": 3}})
-	img := imageOf(t, r)
-	if len(fq.Pads) != 1 || fq.Pads[0].Hold != 4 || fq.Pads[0].D[2] != 255 {
-		t.Fatalf("the step's pad: %+v", fq.Pads)
-	}
-	if img.Bounds().Dx() != 320 || img.Bounds().Dy() != 180 {
-		t.Fatalf("the default picture is tiny: %v", img.Bounds())
-	}
-	// hold: sticks for N frames, then a picture
-	r = c.call("tools/call", map[string]any{"name": "hold", "arguments": map[string]any{"ls": "0,1", "frames": 12, "size": "half"}})
-	if img := imageOf(t, r); img.Bounds().Dx() != 640 {
-		t.Fatalf("hold size: %v", img.Bounds())
-	}
-	if len(fq.Pads) != 2 || fq.Pads[1].Hold != 12 {
-		t.Fatalf("hold pad: %+v", fq.Pads)
-	}
-	// press: several presses, a picture
-	r = c.call("tools/call", map[string]any{"name": "press", "arguments": map[string]any{"buttons": "DOWN DOWN A"}})
-	imageOf(t, r)
-	if len(fq.Pads) != 5 {
-		t.Fatalf("press pads: %d", len(fq.Pads))
-	}
-	// status: text with the screen, no picture
-	e.setScreen("the_main_menu")
-	r = c.call("tools/call", map[string]any{"name": "status", "arguments": map[string]any{}})
-	cont := r["result"].(map[string]any)["content"].([]any)
-	if len(cont) != 1 || !strings.Contains(cont[0].(map[string]any)["text"].(string), "the_main_menu") {
-		t.Fatalf("status: %v", cont)
-	}
-	// scene load returns a picture
-	r = c.call("tools/call", map[string]any{"name": "scene", "arguments": map[string]any{"action": "load", "name": "b30_x", "level": "b30"}})
-	imageOf(t, r)
-	if len(fq.Scenes) != 1 {
-		t.Fatalf("scene: %d", len(fq.Scenes))
-	}
-	// errors: a tool failure is a result with isError, an unknown tool a protocol error
-	r = c.call("tools/call", map[string]any{"name": "toggle", "arguments": map[string]any{"name": "nope", "action": "on"}})
-	if r["result"].(map[string]any)["isError"] != true {
-		t.Fatalf("a failing tool must say isError: %v", r)
-	}
-	if r := c.call("tools/call", map[string]any{"name": "fly", "arguments": map[string]any{}}); r["error"] == nil {
-		t.Fatal("unknown tool must be a protocol error")
-	}
-	if r := c.call("nothing/here", nil); r["error"] == nil {
-		t.Fatal("unknown method must be a protocol error")
-	}
-	r = c.call("tools/call", map[string]any{"name": "hold", "arguments": map[string]any{"ls": "0,1"}})
-	if r["result"].(map[string]any)["isError"] != true {
-		t.Fatalf("hold without frames: %v", r)
-	}
-}
-
-// imageOf checks a tool result carries a text block and a PNG image block and returns the image.
-func imageOf(t *testing.T, r map[string]any) image.Image {
-	t.Helper()
-	res, ok := r["result"].(map[string]any)
-	if !ok || res["isError"] == true {
-		t.Fatalf("tool failed: %v", r)
-	}
-	var data string
-	var sawText bool
-	for _, b := range res["content"].([]any) {
-		bm := b.(map[string]any)
-		switch bm["type"] {
-		case "text":
-			sawText = true
-		case "image":
-			if bm["mimeType"] != "image/png" {
-				t.Fatalf("image block: %v", bm["mimeType"])
-			}
-			data = bm["data"].(string)
-		}
-	}
-	if !sawText || data == "" {
-		t.Fatalf("a reply has the result text and the picture: %v", res["content"])
-	}
-	raw, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	im, err := png.Decode(bytes.NewReader(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return im
 }
