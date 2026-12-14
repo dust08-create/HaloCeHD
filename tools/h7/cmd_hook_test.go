@@ -25,11 +25,7 @@ func TestHookRecordsPickedAnswers(t *testing.T) {
 		hookEvent(strings.NewReader(`{` + agent + `"hook_event_name":"PostToolUse","tool_name":"AskUserQuestion","tool_response":{"answers":{"Q?":` + mustJSON(c.pick) + `}}}`))
 		g, _ := os.ReadFile(filepath.Join(d, "grants.tsv"))
 		o, _ := os.ReadFile(filepath.Join(d, "owner.tsv"))
-		gs := string(g)
-		if i := strings.Index(gs, "\t"); i >= 0 {
-			gs = gs[i:] // without the time
-		}
-		if gs != c.grants || string(o) != c.owner {
+		if (c.grants == "") != (len(g) == 0) || !strings.HasSuffix(string(g), c.grants) || string(o) != c.owner { // the row starts with the time
 			t.Errorf("%q: grants %q owner %q", c.pick, g, o)
 		}
 	}

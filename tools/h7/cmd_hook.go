@@ -27,7 +27,7 @@ func init() {
 		Short: "Claude Code hook: record the owner's picked grants, log agent tokens (never blocks)",
 		Usage: "h7 hook   (event JSON on stdin)",
 		Help: `
-Run by the Claude Code hooks (PostToolUse on Agent, SubagentStop), never by hand. Reads the event JSON from stdin.
+Run by the Claude Code hooks (PostToolUse on AskUserQuestion, SubagentStop), never by hand. Reads the event JSON from stdin.
 Owner answer (AskUserQuestion, main session only): the label "Grant #N: key +n" appends "time N key n" to H7_STATE/grants.tsv,
 "valve key 8hex" appends itself to H7_STATE/owner.tsv (the budget stage reads both). Other answers and subagent events: nothing.
 Agent end: appends "time ticket role model input output agent" to H7_STATE/models.tsv.
@@ -49,17 +49,10 @@ var (
 	reValve  = regexp.MustCompile(`^valve \S+ [0-9a-f]{8}$`)
 )
 
-func briefTicket(prompt string) string {
-	if m := reTicket.FindStringSubmatch(prompt); m != nil {
-		return m[1]
-	}
-	return ""
-}
-
 func hookEvent(r io.Reader) {
 	var ev struct {
-		Event      string                  `json:"hook_event_name"`
-		Tool       string                  `json:"tool_name"`
+		Event      string                              `json:"hook_event_name"`
+		Tool       string                              `json:"tool_name"`
 		Response   struct{ Answers map[string]string } `json:"tool_response"` // AskUserQuestion: question text -> picked label
 		AgentPath  string                              `json:"agent_transcript_path"`
 		Transcript string                              `json:"transcript_path"`
@@ -142,7 +135,7 @@ func tokenRow(path, agent string, now time.Time) string {
 	for _, u := range byID {
 		in, out = in+u.in, out+u.out
 	}
-	role, t := "-", cmp.Or(briefTicket(prompt), "-")
+	role, t := "-", cmp.Or(append(reTicket.FindStringSubmatch(prompt), "", "")[1], "-")
 	if m := reRole.FindStringSubmatch(prompt); m != nil {
 		role = strings.ToLower(m[1])
 	}
