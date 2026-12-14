@@ -1,5 +1,6 @@
 // Kernel start-up after the 2BL hand-off (spec/stock/01_boot.md, spec/stock/02_executive_init.md).
 #include <core/core.h>
+#include <core/system_time.h> // XK_BUILD_DATE, XK_BUILD_TIME (the banner)
 #include <core/scheduler.h> // StartHangDumps (serial builds)
 #include <arch/arch.h>
 #include <hardware/chipset/chipset.h>
@@ -60,7 +61,7 @@ extern "C" void KiSystemStartup(ULONG, const UCHAR *, ULONG handOverRecord) {
     SetStage(post_code::Entry);
 #if XK_DEBUG_SERIAL
     hardware::chipset::InitSerial();
-    XK_SERIAL("\nOXOS kernel (" __DATE__ " " __TIME__ "): %s boot\n", KiQuickRebootFlag ? "quick" : "cold");
+    XK_SERIAL("\nOXOS kernel (" XK_BUILD_DATE " " XK_BUILD_TIME "): %s boot\n", KiQuickRebootFlag ? "quick" : "cold");
 #endif
 
     // arg0 and the key block the 2BL hands over are ignored (D-arch-314: OXOS holds no keys). Erase the 2BL image (0x6000 bytes at 0x80400000), as the stock

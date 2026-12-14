@@ -6,6 +6,15 @@
 // is always plausible, and the last resort is the start of 2020, so the time is never 0. The clock chip is only read.
 #pragma once
 
+// The build's date and time, in the form of the compiler's __DATE__ / __TIME__. A fixed text, not the compiler's clock, so two builds of the same source are
+// byte-identical (reproducible build). Move it by hand when the kernel is worth a later last-resort clock value, or pass -DXK_BUILD_DATE / -DXK_BUILD_TIME.
+#ifndef XK_BUILD_DATE
+#define XK_BUILD_DATE "Dec 14 2026"
+#endif
+#ifndef XK_BUILD_TIME
+#define XK_BUILD_TIME "00:00:00"
+#endif
+
 namespace xk::core {
 
 constexpr long long SYSTEM_TIME_2020 = 132223104000000000LL; // 2020-01-01 00:00:00

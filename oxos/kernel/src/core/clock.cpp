@@ -189,7 +189,7 @@ void InitializeSystemTime() {
     LONGLONG kept = 0;
     if (KiQuickRebootFlag && KiKeptTime.Magic == KEPT_TIME_MAGIC)
         kept = KeptSystemTime((LONGLONG)((ULONGLONG)KiKeptTime.TimeHigh << 32 | KiKeptTime.TimeLow), KiKeptTime.Pm, inl(ACPI_PM_TIMER));
-    LONGLONG build = SystemTimeFromBuild(__DATE__, __TIME__);
+    LONGLONG build = SystemTimeFromBuild(XK_BUILD_DATE, XK_BUILD_TIME);
     SYSTEM_TIME_CHOICE c = ChooseSystemTime(kept, HandedSystemTime, chip, build);
     SetSystemTime(c.Time);
     SaveKeptTime((ULONGLONG)c.Time);
