@@ -74,7 +74,6 @@ func TestSavesPatchAddressInTheStockImage(t *testing.T) {
 	t.Fatal("0x1D6870 is in no section")
 }
 
-
 // A recipe copy with image.tsv changed by edit.
 func recipeWith(t *testing.T, edit func(string) string) error {
 	t.Helper()

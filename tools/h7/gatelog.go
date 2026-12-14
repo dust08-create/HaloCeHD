@@ -28,25 +28,27 @@ func stateDir() string {
 	return h7Local("state")
 }
 
-// appendGateLog adds one line per check row that ran to H7_STATE/gate.tsv: time, head, merge (true/false), check, verdict, wall_s,
-// cpu_s, the same fields as the stamp's rows. A log that cannot be written is not a verdict: it is skipped.
-func appendGateLog(rep *Report) {
+// appendState adds text to a file of the state directory. A log that cannot be written is not a verdict: it is skipped.
+func appendState(name, text string) {
 	dir := stateDir()
 	if dir == "" || os.MkdirAll(dir, 0o755) != nil {
 		return
 	}
+	if f, err := os.OpenFile(filepath.Join(dir, name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		defer f.Close()
+		f.WriteString(text)
+	}
+}
+
+// appendGateLog adds one line per check row that ran to H7_STATE/gate.tsv: time, head, merge (true/false), check, verdict, wall_s,
+// cpu_s, the same fields as the stamp's rows.
+func appendGateLog(rep *Report) {
 	var b strings.Builder
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, c := range rep.Checks {
-		if c.Verdict == VSkipped {
-			continue
+		if c.Verdict != VSkipped {
+			fmt.Fprintf(&b, "%s\t%s\t%t\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), rep.Merge, c.ID, c.Verdict, c.WallS, c.CPUS)
 		}
-		fmt.Fprintf(&b, "%s\t%s\t%t\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), rep.Merge, c.ID, c.Verdict, c.WallS, c.CPUS)
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "gate.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	f.WriteString(b.String())
+	appendState("gate.tsv", b.String())
 }

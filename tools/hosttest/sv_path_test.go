@@ -185,9 +185,9 @@ func TestSavesPathAppend(t *testing.T) {
 	}
 	for _, x := range []c{
 		{256, hd1 + `\Halo`, `\saves`, true},
-		{16, "abcd", "efghij", true},      // 10 chars + NUL in 16
-		{11, "abcd", "efghij", true},      // 10 chars + NUL = exactly 11
-		{10, "abcd", "efghij", false},     // one short
+		{16, "abcd", "efghij", true},  // 10 chars + NUL in 16
+		{11, "abcd", "efghij", true},  // 10 chars + NUL = exactly 11
+		{10, "abcd", "efghij", false}, // one short
 		{256, strings.Repeat("a", 250), `\UDATA`, false},
 		{256, strings.Repeat("a", 249), `\`, true},
 		{256, strings.Repeat("a", 255), ``, true}, // nothing to add always fits (base is already inside the buffer)
@@ -207,6 +207,7 @@ func TestSavesPathAppend(t *testing.T) {
 }
 
 const hd1 = `\Device\Harddisk0\Partition1`
+
 // D: may point at another drive letter; the boot follows one level (sv_dlink) and then applies the same folder check.
 func TestSavesDriveLetterTarget(t *testing.T) {
 	t.Parallel()

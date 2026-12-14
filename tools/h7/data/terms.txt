@@ -1,5 +1,3 @@
-# Halo-specific terms: tools other than the Halo ones should hold none (tools/terms/<tool> = matches in its non-test Go code).
-# One case-insensitive regular expression per line.
 \bhalo
 \bxbox
 \bxbe\b

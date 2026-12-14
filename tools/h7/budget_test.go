@@ -56,7 +56,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	code := func(n int) string { return "package x\n\n" + strings.Repeat("var a = 1\n", n) }
 	gitFx(t, dir, "init", "-q", "-b", "main")
 	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
-	putFx(t, dir, termsFile, "# terms\nhalo\n")
+	putFx(t, dir, termsFile, "halo\n")
 	putFx(t, dir, "tools/x/a.go", code(200))
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
