@@ -35,9 +35,14 @@ func refSum(s []byte) uint32 {
 	return sum
 }
 
+// each of the three runs on probe1's parts.c and on the cave's own MIT copy (#895: src/dev/swap_core.c), the same expectations
 func TestProbe1PartSum(t *testing.T) {
 	t.Parallel()
-	p := buildP1(t, synthKernel(synthImage, 20))
+	k := synthKernel(synthImage, 20)
+	partSum(t, buildP1(t, k))
+	partSum(t, buildCave(t, k))
+}
+func partSum(t *testing.T, p p1) {
 	sector := make([]byte, 512)
 	for i := range sector {
 		sector[i] = byte(i*7 + 3)
@@ -79,7 +84,11 @@ func info(start, length uint64, number uint32) []byte {
 
 func TestProbe1PartFromInfo(t *testing.T) {
 	t.Parallel()
-	p := buildP1(t, synthKernel(synthImage, 21))
+	k := synthKernel(synthImage, 21)
+	partFromInfo(t, buildP1(t, k))
+	partFromInfo(t, buildCave(t, k))
+}
+func partFromInfo(t *testing.T, p p1) {
 	const out, in = 0x00F30000, 0x00F31000
 	cases := []struct {
 		name  string
@@ -220,7 +229,11 @@ func (p p1) installHost(t *testing.T, c *cpu, host map[string]hostPart, calls *p
 
 func TestProbe1AsksTheHostForItsPartitions(t *testing.T) {
 	t.Parallel()
-	p := buildP1(t, synthKernel(synthImage, 22))
+	k := synthKernel(synthImage, 22)
+	asksTheHost(t, buildP1(t, k))
+	asksTheHost(t, buildCave(t, k))
+}
+func asksTheHost(t *testing.T, p p1) {
 	sec := func(seed byte) []byte {
 		b := make([]byte, 512)
 		for i := range b {

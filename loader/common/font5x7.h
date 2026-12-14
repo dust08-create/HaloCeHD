@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: MIT OR GPL-2.0-only
+ * Relicensed MIT in addition to GPL-2.0-only by owner decision D-arch-334: the glyphs were drawn for this project, so the game's MIT code (src/dev/swap_hw.c) may carry them.
  * A 5x7 block-letter set drawn for this project, one string of five characters per row ('#' lit, '.' dark), top row first. It is not taken from any
  * other font table. ASCII 0x20 to 0x5F as listed; anything not listed (and lower case, which the caller maps to upper case) draws as '?'. */
 #ifndef G7 /* the game's cave (src/dev/swap.c, #841) defines G7 and the three FONT_ names first: the same table packed to one byte a row (bit 7 = the glyph exists, bits 4..0 = the pixels) */

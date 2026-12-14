@@ -51,6 +51,7 @@
   "memory": [
     "src/fb_pool.c",
     "src/kern.c",
+    "src/kio.h",
     "src/dev/dv_mem.c",
     "src/gpu_arena.c",
     "src/asm/51_fb_pool.asm"
@@ -103,7 +104,9 @@
     "src/sv_scan.c",
     "src/sv_scan.h",
     "src/dev/kread.c",
-    "src/dev/swap.c"
+    "src/dev/swap.c",
+    "src/dev/swap_core.c",
+    "src/dev/swap_hw.c"
   ],
   "fx": [
     "src/asm/43_lights.asm",

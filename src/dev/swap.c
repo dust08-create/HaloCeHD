@@ -1,54 +1,34 @@
-/* swap.c - #827 (#806 S4c, D-arch-296): the loader's swap code, as ONE copy shared with probe1. TELEM + DETCTR builds only (#included by occ.c after kread.c; 0 bytes in
- * release, playtest and a normal dev build). Nothing here is called from the game yet (S4d calls it); the code is carried and host-tested.
+/* SPDX-License-Identifier: MIT
+ * swap.c - #827 (#806 S4c, D-arch-296), #841 (S4d), #895 (S5c): the game's own switch to our kernel, in the game's cave. TELEM + DETCTR builds only (#included by occ.c after kread.c; 0 bytes in
+ * release, playtest and a normal dev build).
  *
- * What is shared, by #include of the loader's own sources (loader/common/check.c, live.c; loader/probe1/stage.c, kfile.c; the trampoline as the bytes of
- * loader/probe1/tramp_blob.h, made from tramp.asm by `xbepack tramp-blob` and checked against it by a test): the SHA-256, the kernel-file and layout checks,
- * the live-range list (physically adjacent pages merged, the list kept in the staging block at ST_LIVE), the staging-block allocation window, stage_build (the
- * trampoline's parameters, its GDT and code, the hand-over record version 5 with the kernel's SHA-256) and the read-only file read (FILE_OPEN, read access).
- * What is the cave's own: the kernel calls. probe1 gets its kernel calls from the xbe's import thunk table (kthunk); the cave has no import table of its own, so
- * swap_bind fills the same table from the kernel's export table (kx_export), one ordinal per entry of probe1's list (loader/probe1/imports.h), and the three
- * memory calls of common.h (k_alloc, k_phys, k_valid) go through it. The quiesce (devices off) and the jump are S4d's.
+ * MIT, clean room (#895): nothing under loader/ (GPL-2.0-only, the standalone probe1) is compiled into the .xbe any more. This file and swap_core.c, swap_hw.c were written from the behaviour in
+ * docs/modules/loader.md, the hand-over record's format, FIPS 180-4 and the PC tests, not from the loader's sources (what was read of loader/ is listed in the headers of swap_core.c and swap_hw.c; the font table of swap_hw.c is open, see there).
+ * What is where: swap_core.c = SHA-256, the kernel file's checks, the live ranges, the layout checks, the stage block (parameters, GDT, trampoline copy, record version 5), the read-only file
+ * reads (xbe, host partitions); swap_hw.c = the polled SMC and LEDs, PCI, the PM timer, the screen, the device quiesce, the trampoline (assembly in a global asm block, position independent);
+ * this file = the kernel calls' table (swap_bind: the cave has no import table, so the table is filled from the kernel's export table), the checks in probe order (kswap_check), the refusal
+ * screen, the jump, and S4d's wiring (ks_front, ks_idcheck, ksw_run).
  *
- * Integer only (no MMX / SSE: one-shot work at boot, no FPU state to save; the SHA-256 is a serial chain of 32-bit rotates and adds, and a packed form would not
- * shorten it; the copies are done by the trampoline's own rep movsb, with paging off): size matters more than speed here.
- * Names: the loader's `struct range` is `struct lrange` and its rd32 / rol / ror have other names, because this is one translation unit with the game's own. */
+ * Integer only (no MMX / SSE: one-shot work at boot, no FPU state to save; the SHA-256 is a serial chain of 32-bit rotates and adds, and a packed form would not shorten it; the copies are
+ * done by the trampoline's own rep movsb, with paging off): size matters more than speed here. */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#include "../../loader/probe1/layout.h"  /* (first: common.h skips its own `#include "layout.h"` and "imports.h" when these two were read, #841) */
-#include "../../loader/probe1/imports.h"
-#define LOADER_HW_CAVE                   /* loader/common/hw.c and gfx.c: the cave has its own thunk table, memory calls and memcpy, and no use for probe0's accessors */
-#include "../../loader/common/common.h"  /* u8..u32, the port access, K_COUNT (the thunk table's size), the kernel-call and screen declarations */
-#define SW_IMPORT_ORD(n, o) (u16)(o),
-static const u16 sw_ord[] = { IMPORT_LIST(SW_IMPORT_ORD) };
-u32 kthunk[K_COUNT + 1];                 /* the kernel's entry points (probe1: the xbe's thunk table), filled by swap_bind */
-u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot);
-u32 k_phys(u32 va);
-u32 k_valid(u32 va);
-#define tramp_start swap_tramp           /* stage.c: the trampoline's bytes are data here */
-#define tramp_end   (swap_tramp + sizeof swap_tramp)
-#include "../../loader/probe1/tramp_blob.h"
-#include "../../loader/common/check.c"
-#include "../../loader/common/live.c"
-#include "../../loader/probe1/stage.c"
-#include "../../loader/probe1/kfile.c"
-/* #841 (S4d): what the swap needs from the machine itself, the same sources probe1 is built from: the polled SMC, PCI and PM timer (hw.c), the screen (gfx.c; the font packed to one byte
- * a row, bit 7 = the glyph exists), one text line at a time (text.h), the host's partitions (parts.c) and the device quiesce (quiesce.h, stages in quiesce_stages.inc). */
-#include "../../loader/common/hw.c"
-#define G7(a, b, c, d, e, f, g) { SW_P5(a), SW_P5(b), SW_P5(c), SW_P5(d), SW_P5(e), SW_P5(f), SW_P5(g) }
-#define SW_P5(s) (0x80 | ((s)[0] == '#') << 4 | ((s)[1] == '#') << 3 | ((s)[2] == '#') << 2 | ((s)[3] == '#') << 1 | ((s)[4] == '#'))
-#define FONT_ROWP const u8 *
-#define FONT_LIT(g, j, i) ((g[j] >> (4 - (i))) & 1)
-#define FONT_T const u8
-#include "../../loader/common/gfx.c"
-#include "../../loader/common/text.h"
-#include "../../loader/probe1/parts.c"
-
+#include "../kio.h"
+/* the kernel's entry points by number, in the order of the table kthunk (the ordinals of xboxkrnl are sw_ord's) */
+enum { K_RAISEIRQL, K_SMB_READ, K_TOFIRMWARE, K_MMALLOC, K_MMPHYS, K_MMVALID, K_MMSTATS, K_MMMAPIO, K_MMUNMAPIO, K_KVERSION, K_IMAGENAME, K_AVOPT, K_AVSET,
+       K_NTCREATE, K_NTREAD, K_NTCLOSE, K_NTIOCTL, K_SYSTIME, K_COUNT };
+static const u16 sw_ord[K_COUNT] = { 160, 45, 49, 166, 173, 174, 181, 177, 183, 324, 326, 2, 3, 190, 219, 187, 196, 154 };
+u32 kthunk[K_COUNT + 1];                 /* the kernel's entry points, filled by swap_bind */
 #define SW_SC __attribute__((stdcall))
 u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot) { return dv_contig_alloc(bytes, lowest, highest, align, prot); } /* (#841) the cave's dev memory (dv_mem, the cap), not a kernel allocator of its own: the staging block and the screen buffer */
 u32 k_phys(u32 va) { return ((u32(SW_SC *)(u32))kthunk[K_MMPHYS])(va); }
 u32 k_valid(u32 va) { return ((u32(SW_SC *)(u32))kthunk[K_MMVALID])(va) & 0xFF; }
+#undef SW_SC
+#include "swap_core.c"
+#include "swap_hw.c"
+
 
 /* The kernel's entry points from its export table (the data imports, XeImageFileName and the like, become their addresses, as the xbe loader does for probe1). */
 void swap_bind(void)
@@ -290,11 +270,6 @@ void ksw_text(u32 code, u32 arg)
 #define KC_RED    0xFF4040
 #define KC_YELLOW 0xFFE040
 #define KC_GREY   0xA0A0A0
-#define stop ksw_stop
-static void __attribute__((noreturn)) ksw_stop(u32 after_stage, const char *why);
-#include "../../loader/common/quiesce.h"
-static void stage_begin(u32 n) { led_stage(n); }
-static void stage_end(u32 n) { (void)n; }
 /* After the first stage nothing can safely return to the host kernel: say why, show the refusal pattern, and wait for power off. */
 static void __attribute__((noreturn)) ksw_stop(u32 after_stage, const char *why)
 {
@@ -335,23 +310,38 @@ static void __attribute__((noreturn)) ksw_refuse(u32 code, u32 arg)
     k_to_dashboard();
 }
 
-/* The jump (probe1's jump()): the last checks that need the hardware, the register windows, the quiesce, the trampoline. The block is staged (kswap_check). */
+/* The jump: the last checks that need the hardware, the register windows, the quiesce stages (swap_hw.c's hw_*, each shown on the LED), the trampoline. The block is staged (kswap_check). */
 static void __attribute__((noreturn)) ksw_jump(struct ksw *K)
 {
     struct kexpect ex; struct kinfo ki;
-    u32 pde_idx = K->stage_region, ph = K->stage_phys, usb0, usb1, nic, ac;
+    volatile u32 *pde = (volatile u32 *)pde_ptr();
+    u32 region = K->stage_region, ph = K->stage_phys, usb0, usb1, nic, ac, n;
     u16 bm;
     swap_pin(&ex);
     if (!K->fb_bytes) ksw_refuse(KR_NOFB, 0);
     bm = ide_bm_base();
     if (!bm) ksw_refuse(KR_IDE_BASE, 0);
-    if (!ide_idle(bm, 5000)) ksw_refuse(KR_IDE_BUSY, 0);
+    if (!ide_idle(bm, 2000)) ksw_refuse(KR_IDE_BUSY, 0);
     /* the kernel file again, now that everything is staged: what will be copied must be what the build was made from */
     if (kfile_check((u8 *)K->stage_va + ST_IMAGE, ex.size, &ex, &ki) != KF_OK) ksw_refuse(KR_CHANGED, 0);
     /* map the register windows we will write (before interrupts go off: the kernel's mapper needs them) */
-    usb0 = mapio(MMIO_USB0, 2, 0x10); usb1 = mapio(MMIO_USB1, 3, 0x10); nic = mapio(MMIO_NIC, 4, 0x10); ac = mapio(MMIO_AC97, 6, 0x10);
-#include "../../loader/common/quiesce_stages.inc" /* stages 1 to 9, shared with probe0 and probe1 */
-    /* 10 */ stage_begin(10);
+    usb0 = sw_mapio(MMIO_USB0, 0x1000u); usb1 = sw_mapio(MMIO_USB1, 0x1000u); nic = sw_mapio(MMIO_NIC, 0x1000u); ac = sw_mapio(MMIO_AC97, 0x1000u);
+    led_stage(1); hw_irq_off();                          /* 1 raise IRQL, interrupts off */
+    led_stage(2); hw_pic_mask();                         /* 2 both PICs masked */
+    led_stage(3); hw_nv_irq_off();                       /* 3 NV2A interrupts off */
+    led_stage(4); hw_usb_stop(usb0); hw_usb_stop(usb1);  /* 4 both USB hosts stopped */
+    led_stage(5); hw_nic_stop(nic);                      /* 5 the network chip stopped */
+    led_stage(6); hw_audio_stop(ac);                     /* 6 AC'97 and S/PDIF DMA stopped */
+    led_stage(7);                                        /* 7 IDE bus master stopped, bus mastering off */
+    if (!ide_idle(bm, 50)) ksw_stop(7, "IDE BUSY WITH INTERRUPTS OFF");
+    hw_ide_stop(bm); pci_masters_off();
+    led_stage(8); hw_gpu_cycle();                        /* 8 GPU engines off and on */
+    led_stage(9);                                        /* 9 the block's 4 MB region identity mapped, caches written back */
+    if (pde[region]) ksw_stop(9, "STAGING REGION NO LONGER EMPTY");
+    pde[region] = region << 22 | 0xE3u;
+    __asm__ volatile("movl %%cr3, %0; movl %0, %%cr3" : "=r"(n) :: "memory");
+    hw_flush();
+    led_stage(10);                                       /* 10 the trampoline */
     ((void (*)(u32))(ph + TR_CODE))(ph);
     for (;;) __asm__ volatile("hlt");
 }
@@ -419,7 +409,6 @@ void __attribute__((noreturn)) ksw_run(void)
     if (code) ksw_refuse(code, K.arg);
     ksw_jump(&K);
 }
-#undef stop
 #undef KC_RED
 #undef KC_YELLOW
 #undef KC_GREY

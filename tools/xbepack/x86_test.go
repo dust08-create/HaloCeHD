@@ -572,7 +572,11 @@ func (c *cpu) step() {
 	case op == 0xA8:
 		c.alu(4, c.reg(eax, 1), c.fetch8(), 1)
 	case op == 0xA9:
-		c.alu(4, c.reg(eax, size), c.fetch32(), size)
+		if size == 2 {
+			c.alu(4, c.reg(eax, 2), c.fetch16(), 2)
+		} else {
+			c.alu(4, c.reg(eax, size), c.fetch32(), size)
+		}
 	case op >= 0xB0 && op <= 0xB7:
 		c.setReg(int(op&7), 1, c.fetch8())
 	case op >= 0xB8 && op <= 0xBF:

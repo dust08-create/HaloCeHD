@@ -16,7 +16,7 @@ These files were written new for the Halo720 project on 2026-12-12 (ticket #776,
 
 ## Font
 
-`loader/probe0/font5x7.h` is a 5x7 block-letter set drawn for this project (written as rows of `#` and `.`), not taken from any other font table, and is GPL-2.0-only like the rest of `loader/`. (An earlier draft used letter shapes written from memory of the Adafruit glcdfont table; that table and its BSD notice were removed so nothing rests on memory.)
+`loader/common/font5x7.h` is a 5x7 block-letter set drawn for this project (written as rows of `#` and `.`), not taken from any other font table. By owner decision D-arch-334 it is licensed `MIT OR GPL-2.0-only` (the rest of `loader/` stays GPL-2.0-only), so the game's MIT code (`src/dev/swap_hw.c`) may carry the same glyphs. (An earlier draft used letter shapes written from memory of the Adafruit glcdfont table; that table and its BSD notice were removed so nothing rests on memory.)
 
 ## probe1 (#780)
 

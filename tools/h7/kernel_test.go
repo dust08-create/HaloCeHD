@@ -65,11 +65,11 @@ func TestAddKernelSectionReadBack(t *testing.T) {
 	}
 }
 
-// the SHA-256 round constants typed into loader/common/check.c (the one SHA-256 of probe1, the swap and src/dev/kread.c, #827) are the first 32 fractional bits of
+// the SHA-256 round constants typed into src/dev/swap_core.c (the one SHA-256 of the swap and src/dev/kread.c, #827, #895) are the first 32 fractional bits of
 // the cube roots of the first 64 primes (FIPS 180-4 4.2.2), computed here exactly with integers; a typo would make the on-console check report a false mismatch
 func TestKreadRoundConstants(t *testing.T) {
 	t.Parallel()
-	b, err := os.ReadFile(filepath.Join("..", "..", "loader", "common", "check.c"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "src", "dev", "swap_core.c"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestKreadRoundConstants(t *testing.T) {
 	i := strings.Index(s, "K256[64] = {")
 	j := strings.Index(s[i:], "};")
 	if i < 0 || j < 0 {
-		t.Fatal("K256 table not found in check.c")
+		t.Fatal("K256 table not found in swap_core.c")
 	}
 	got := regexp.MustCompile(`0x([0-9a-f]{8})\b`).FindAllStringSubmatch(s[i:i+j], -1)
 	if len(got) != 64 {

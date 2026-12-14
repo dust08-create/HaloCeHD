@@ -152,3 +152,16 @@ func TestNothingDependsOnTheLaunchFolder(t *testing.T) {
 		t.Errorf("S.path appears %d times: re-check that it is only displayed", len(uses))
 	}
 }
+
+// #895: loader/ is GPL-2.0-only and the game's .xbe is MIT: no file of src/ includes anything under loader/ (the -MD list of a det-ctr build is the same set).
+func TestNoLoaderFileInTheGame(t *testing.T) {
+	t.Parallel()
+	// the build's own input list: every file the compiler opens for src/occ.c as a det-ctr dev build compiles it (gcc -MM)
+	args := []string{"-MM", "-DTELEM", "-DDETCTR", "-DDV_CAP=1", "-DKS_SIZE=1"}
+	for i := 0; i < 8; i++ {
+		args = append(args, "-DKS_H"+string(rune('0'+i))+"=0")
+	}
+	if out, err := run(tools(t).CC, append(args, "../../src/occ.c")...); err != nil || !strings.Contains(out, "swap_hw.c") || strings.Contains(out, "loader/") {
+		t.Errorf("the det-ctr build's input list holds a file of loader/, or does not list swap_hw.c (%v)", err)
+	}
+}

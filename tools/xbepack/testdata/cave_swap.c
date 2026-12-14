@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: GPL-2.0-only
- * Test harness of tools/xbepack/cave_test.go and kswap_test.go (#827, #841): src/dev/swap.c and src/dev/kread.c, the game's cave's copy of the loader's swap code and its
+/* SPDX-License-Identifier: MIT
+ * Test harness of tools/xbepack/cave_test.go and kswap_test.go (#827, #841, #895): src/dev/swap.c and src/dev/kread.c, the game's cave's switch code and its
  * boot hook, compiled as the cave compiles them (the files themselves, not copies) around a fake kernel. The cave's kx_export (src/helpers.h) reads the kernel's export
  * table; here every ordinal is a trap address that the test's x86 interpreter answers (0xFFF00000 + 0x10 * slot): the file calls, the three memory calls, and a trap for
  * anything else, which fails the test. Export 447 (the kernel id block) and 326 (XeImageFileName) are memory the test writes (0x00F10000, 0x00F10100). What stands in for the

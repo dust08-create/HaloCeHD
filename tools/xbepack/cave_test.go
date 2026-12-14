@@ -13,9 +13,8 @@ import (
 	"testing"
 )
 
-// Tests of the swap code the game's cave carries (#827, #806 S4c). src/dev/swap.c includes the loader's own sources (check.c, live.c, stage.c, kfile.c) and the
-// trampoline's bytes (tramp_blob.h); testdata/cave_swap.c compiles that file as the cave does, around a fake kernel, and the same x86 interpreter that runs probe1's
-// code runs it. The kernel file is synthetic, the pin is made from them (-DKS_SIZE, -DKS_H0..7 as the h7 build gives the cave).
+// Tests of the swap code the game's cave carries (#827, #806 S4c; #895: MIT code of its own, src/dev/swap*.c, apart from probe1's). testdata/cave_swap.c compiles it as the cave
+// does, around a fake kernel, and the same x86 interpreter that runs probe1's code runs it. The kernel file is synthetic, the pin is made from them (-DKS_SIZE, -DKS_H0..7 as the h7 build gives the cave).
 
 const (
 	caveSrc  = "testdata/cave_swap.c"
@@ -192,44 +191,6 @@ func caveMap(k *fakeKernel) {
 	}
 }
 
-func TestTrampBlobIsCurrent(t *testing.T) {
-	t.Parallel()
-	tl := tools(t)
-	b, err := TrampBlob(tl, src1Dir, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile(filepath.Join(src1Dir, "tramp_blob.h"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != TrampBlobHeader(b) {
-		t.Error("loader/probe1/tramp_blob.h is not what tramp.asm assembles to: run `xbepack tramp-blob` (go run ./tools/xbepack tramp-blob) and commit the file")
-	}
-	if bytes.Contains(got, []byte("\r")) {
-		t.Error("tramp_blob.h has CR bytes")
-	}
-}
-
-// the flat binary the cave carries is the same bytes as probe1's linked trampoline
-func TestTrampBlobIsProbe1sText(t *testing.T) {
-	t.Parallel()
-	tl := tools(t)
-	b, err := TrampBlob(tl, src1Dir, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := buildP1(t, synthKernel(synthImage, 3))
-	c := p.machine(t)
-	lo, hi := p.fn(t, "tramp_start"), p.fn(t, "tramp_end")
-	if int(hi-lo) != len(b) {
-		t.Fatalf("probe1's trampoline is %d bytes, the flat binary %d", hi-lo, len(b))
-	}
-	if !bytes.Equal(c.mem[lo-loaderVA+loaderPhys:hi-loaderVA+loaderPhys], b) {
-		t.Error("probe1's linked trampoline differs from the flat binary: it has a relocation or a different encoding")
-	}
-}
-
 // the stage block the cave builds is byte for byte probe1's for the same inputs: page 0 (parameters, GDT, trampoline), the zero page, the record
 func TestCaveStageBlockIsProbe1s(t *testing.T) {
 	t.Parallel()
@@ -247,7 +208,15 @@ func TestCaveStageBlockIsProbe1s(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("swap_prepare returned %d (which %d)", rc, h2.c.r32(caveWhich))
 	}
-	a, b := h1.c.mem[hPh:hPh+0x2400], h2.c.mem[hPh:hPh+0x2400]
+	a, b := append([]byte(nil), h1.c.mem[hPh:hPh+0x2400]...), append([]byte(nil), h2.c.mem[hPh:hPh+0x2400]...)
+	for i, x := range [][]byte{a, b} { // the trampoline's code (its own length in each) and its checksum of the copy are each program's own (#895: the cave's is MIT code, written apart from probe1's)
+		clear(x[0x4C:0x50])
+		lo, hi := p.fn(t, "tramp_start"), p.fn(t, "tramp_end")
+		if i == 1 {
+			lo, hi = cv.fn(t, "swap_tramp_start"), cv.fn(t, "swap_tramp_end")
+		}
+		clear(x[0x100 : 0x100+hi-lo])
+	}
 	if !bytes.Equal(a, b) {
 		for i := range a {
 			if a[i] != b[i] {

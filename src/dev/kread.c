@@ -16,7 +16,7 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-/* (#827: the SHA-256 is the loader's, loader/common/check.c, carried by src/dev/swap.c, which occ.c includes first: one copy for the check, the swap and probe1. #841: ks_state, ks_id, ks_idcheck and ks_find moved there too.)
+/* (#827: the SHA-256 is src/dev/swap_core.c's (MIT, #895), carried by src/dev/swap.c, which occ.c includes first: one copy for the check and the swap. #841: ks_state, ks_id, ks_idcheck and ks_find moved there too.)
  * The marker file is only tested, never written. */
 
 static const char ks_skip_path[] = "\\??\\D:\\kswap.skip";
