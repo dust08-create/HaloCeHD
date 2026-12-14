@@ -33,6 +33,7 @@ filesystem = ["ud_boot", # called by kern_boot (kern.c): the saved DISK SPEED at
   "fz_mok", "fz_mbegin", "fz_note", "fx_avail", "fx_open", "fx_close", "fx_crc", "fx_hex", "fx_rename", "fx_rm", "fx_unlink",
   "fx_each", # static of fsx.c (unity build), called by dev/devdir.c
   "svs_tick", # src/sv_scan.c (#857), called once per Present by dev/telem.c telem_net_tick
+  "svi_tick", # src/sv_imp.c (#867), the staged save import, called right after svs_tick
 ]
 fx = []
 hal = ["proj_view"]
