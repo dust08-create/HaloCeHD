@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // meter (#317 S0 = #326, D-arch-86, D-arch-93, D-arch-94; ported from git:archive/gate-pre-h7:gate/crates/archcheck/src/meter.rs): every
@@ -31,7 +30,6 @@ func init() {
 		Short:  "rdtsc / rdpmc / wrmsr only in the profiling module, else on the shrink-only exception list",
 		Rule:   "D-arch-86, D-arch-93, D-proc-124",
 		Inputs: []string{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", meterExceptions},
-		Budget: 5 * time.Second,
 		Run:    checkMeter,
 	})
 }

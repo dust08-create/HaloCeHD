@@ -4,7 +4,6 @@ import (
 	"context"
 	"path"
 	"strings"
-	"time"
 )
 
 // no-python (D-proc-142..144, D-proc-233): every PC-side program is Go; no Python file may be added. Existing
@@ -18,7 +17,6 @@ func init() {
 		Short:  "no .py, .pyw or .pyi file is added (PC programs are Go)",
 		Rule:   "D-proc-142..144, D-proc-233",
 		Inputs: []string{"**/*.[pP][yY]", "**/*.[pP][yY][wWiI]"},
-		Budget: 5 * time.Second,
 		Run:    checkNoPython,
 	})
 }

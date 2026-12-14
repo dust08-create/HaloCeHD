@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 )
 
 // dpath (#257, D-arch-64 and its 12-01 addendum, D-arch-74; port of git:archive/gate-pre-h7:gate/crates/checks/src/dpath.rs for #749): the built
@@ -149,7 +148,6 @@ func init() {
 		Rule:   "D-arch-64, D-arch-74 (#257)",
 		Inputs: buildInputs,
 		Needs:  "build",
-		Budget: 15 * time.Second,
 		Run:    checkDpath,
 	})
 }

@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // push-hook (D-proc-42, replaces tests/host/test_push_hook.py): the pre-push hook refuses direct pushes to
@@ -24,7 +23,6 @@ func init() {
 		Short:  "tools/hooks/pre-push refuses main and v1, lets other branches through",
 		Rule:   "D-proc-42",
 		Inputs: []string{"tools/hooks/**"},
-		Budget: 10 * time.Second,
 		Run:    checkPushHook,
 	})
 }

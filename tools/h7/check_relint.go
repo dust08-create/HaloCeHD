@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // relint (was `tools/re lint`; ported from git:archive/gate-pre-h7:gate/crates/checks/src/relint.rs): the git-authored RE ledger
@@ -31,7 +30,6 @@ func init() {
 		Short:  "re/names.tsv is a valid ledger and names every absolute stock symbol",
 		Rule:   "RE ledger (tools/re lint, D-proc-81)",
 		Inputs: []string{reNames, reStock},
-		Budget: 5 * time.Second,
 		Run:    checkRelint,
 	})
 }

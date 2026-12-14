@@ -71,7 +71,7 @@ func TestChecksRegistry(t *testing.T) {
 	var got []string
 	for _, c := range checks {
 		got = append(got, c.ID)
-		if c.Rule == "" || c.Short == "" || c.Budget <= 0 {
+		if c.Rule == "" || c.Short == "" {
 			t.Errorf("check %s is incomplete", c.ID)
 		}
 	}
@@ -79,7 +79,7 @@ func TestChecksRegistry(t *testing.T) {
 		t.Errorf("registered %v, but the sources define %v: a check must call registerCheck from init() (nothing else to edit; this test needs no list)", got, want)
 	}
 	var out, errb bytes.Buffer
-	if realMain([]string{"checks"}, &out, &errb) != 0 || !strings.Contains(out.String(), "expected 10s") {
+	if realMain([]string{"checks"}, &out, &errb) != 0 || !strings.Contains(out.String(), "selected by") {
 		t.Errorf("h7 checks: %q", out.String())
 	}
 }

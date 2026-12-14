@@ -259,8 +259,8 @@ func TestSimdLinesAndDeps(t *testing.T) {
 
 func TestSelectPullsInNeeds(t *testing.T) {
 	t.Parallel()
-	b := &Check{ID: "b", Inputs: []string{"src/**"}, Budget: time.Second}
-	d := &Check{ID: "d", Inputs: []string{"never/**"}, Needs: "b", Budget: time.Second}
+	b := &Check{ID: "b", Inputs: []string{"src/**"}}
+	d := &Check{ID: "d", Inputs: []string{"never/**"}, Needs: "b"}
 	// named: d alone is named, b is needed
 	ds := Select([]*Check{b, d}, nil, []string{"d"}, false)
 	if !ds[0].Run || !strings.Contains(ds[0].Because, "needed by d") || !ds[1].Run {
@@ -276,11 +276,11 @@ func TestRunnerWaitsForNeedsAndSkipsWhenItFailsToFinish(t *testing.T) {
 	clk := newFakeClock()
 	e := &Env{Clock: clk}
 	order := make(chan string, 4)
-	a := &Check{ID: "a", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) {
+	a := &Check{ID: "a", Run: func(context.Context, *Env) ([]Finding, error) {
 		order <- "a"
 		return nil, nil
 	}}
-	b := &Check{ID: "b", Budget: time.Second, Needs: "a", Run: func(context.Context, *Env) ([]Finding, error) {
+	b := &Check{ID: "b", Needs: "a", Run: func(context.Context, *Env) ([]Finding, error) {
 		order <- "b"
 		return nil, nil
 	}}
@@ -288,7 +288,7 @@ func TestRunnerWaitsForNeedsAndSkipsWhenItFailsToFinish(t *testing.T) {
 	if first := <-order; first != "a" || rows[0].Verdict != VPass || rows[1].Verdict != VPass {
 		t.Errorf("a must finish first: %s %+v", first, rows)
 	}
-	broken := &Check{ID: "a", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no tool") }}
+	broken := &Check{ID: "a", Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no tool") }}
 	rows = runChecks(context.Background(), e, decide(b, broken))
 	if rows[0].Verdict != VSkipped || !strings.Contains(rows[0].SkippedBecause, "did not finish") || rows[1].Verdict != VTool {
 		t.Errorf("a dependent of a broken check is skipped: %+v", rows)

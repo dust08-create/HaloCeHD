@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // alloc-dev (#746, S2b of #734; owner D-arch-237, D-proc-232 Q4; design section 1b): every memory allocation that
@@ -41,7 +40,6 @@ func init() {
 		Short:  "allocations that exist only in playtest or dev builds go through the dev region (dv_*), not a kernel allocator",
 		Rule:   "D-arch-237, D-proc-232 Q4, D-proc-124",
 		Inputs: []string{"src/**", allocatorsFile},
-		Budget: 15 * time.Second,
 		Run:    checkAllocDev,
 	})
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"time"
 )
 
 // control_char (fragcheck rule, #209): a changed text file holds an ASCII control byte other than tab, LF and
@@ -23,7 +22,6 @@ func init() {
 		Short:  "no control byte (other than tab, LF, CR) in a changed text file",
 		Rule:   "#209 fragcheck control_char",
 		Inputs: inputs,
-		Budget: 5 * time.Second,
 		Run:    checkControlChar,
 	})
 }

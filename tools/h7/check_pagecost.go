@@ -47,7 +47,6 @@ func init() {
 		Rule:   "D-arch-306, D-arch-304, #808",
 		Inputs: []string{"src/**", pagecostList, pagecostDiag, buffersList, allocatorsFile, pagecostAddr, indirectList},
 		Needs:  "build",
-		Budget: 20 * time.Second,
 		Run:    checkPagecost,
 	})
 }

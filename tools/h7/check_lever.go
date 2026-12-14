@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 )
 
 // lever (#133, D-arch-18 check 4, owner rule D-proc-96; ported from git:archive/gate-pre-h7:gate/crates/checks/src/integ/lever.rs, #753):
@@ -36,7 +35,6 @@ func init() {
 		Short:  "every knob is classified (lever or fixed); a lever has an LR_* id and is written only by the governor or its module",
 		Rule:   "D-arch-18 check 4, D-proc-96, #133",
 		Inputs: []string{"src/**", leverTable, leverModules, leverBaseline},
-		Budget: 20 * time.Second,
 		Run:    checkLever,
 	})
 }

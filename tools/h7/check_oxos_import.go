@@ -8,7 +8,6 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"time"
 )
 
 // oxos-import (#820, #807, D-arch-297): the OXOS fork source lives under oxos/ in this public repo (#152: no
@@ -52,7 +51,6 @@ func init() {
 		Rule:      "D-arch-297, #807",
 		Always:    true,
 		AlwaysWhy: "judges names and content of changed files and the commit messages of the range, whatever their paths",
-		Budget:    20 * time.Second,
 		Run:       checkOxosImport,
 	})
 }

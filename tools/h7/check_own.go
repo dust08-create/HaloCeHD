@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // own (#752, S6 of #734; port of git:archive/gate-pre-h7:gate/crates/checks/src/integ/own.rs, #113, D-arch-18 check 1): a call crosses modules only
@@ -56,7 +55,6 @@ func init() {
 		Short:  "a call from one module into another goes through an entry point the owner declares (entries.toml), against a shrink-only baseline",
 		Rule:   "D-arch-18 check 1, #113, #752",
 		Inputs: []string{"src/**", ownBaseline, ownAsmBaseline, ownEntries, ownModules},
-		Budget: 60 * time.Second,
 		Run:    checkOwn,
 	})
 }

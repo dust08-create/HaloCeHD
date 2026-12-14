@@ -9,7 +9,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 )
 
 // gotest (#818): `go test` for every Go package the change touches. The gate used to judge the tool's own tests never
@@ -25,7 +24,6 @@ func init() {
 		Short:  "go test passes for every changed Go package under tools/",
 		Rule:   "#818",
 		Inputs: append([]string{"**/*.go", "go.mod", "go.sum"}, hostSrc...),
-		Budget: 150 * time.Second,
 		Run:    checkGoTest,
 	})
 }

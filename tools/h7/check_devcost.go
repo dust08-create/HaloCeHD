@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // devcost (#785, D-proc-236; follows #779, D-arch-259/260): a normal dev build and a playtest build carry no test code
@@ -56,7 +55,6 @@ func init() {
 		Rule:   "D-proc-236, #785",
 		Inputs: []string{"src/**", devcostList},
 		Needs:  "build",
-		Budget: 40 * time.Second,
 		Run:    checkDevcost,
 	})
 }

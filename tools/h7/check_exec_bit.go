@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"strings"
-	"time"
 )
 
 // exec-bit (#155, replaces tests/host/test_shell_exec_bit.py): every tracked shell script under tools/ and every
@@ -15,7 +14,6 @@ func init() {
 		Short:  "tracked tools/**/*.sh and tools/hooks/* keep git mode 100755",
 		Rule:   "#155",
 		Inputs: []string{"tools/**/*.sh", "tools/hooks/**"},
-		Budget: 5 * time.Second,
 		Run:    checkExecBit,
 	})
 }

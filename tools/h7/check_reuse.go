@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // reuse and reuse_asm (#199, #448, check 5a of #56; ported from git:archive/gate-pre-h7:gate/crates/checks/src/integ/reuse.rs, #753): a
@@ -44,7 +43,6 @@ func init() {
 		Short:  "a registered pure value is computed once by its filler: no other call, raw address or tick-path read of the context",
 		Rule:   "#199, check 5a of #56",
 		Inputs: []string{"src/**", pureTable, reuseBaseline},
-		Budget: 20 * time.Second,
 		Run:    checkReuse,
 	})
 	registerCheck(&Check{
@@ -52,7 +50,6 @@ func init() {
 		Short:  "assembly never spells a registered raw input, in any spelling, outside a baselined site",
 		Rule:   "#448, D-arch-129",
 		Inputs: []string{"src/**", pureTable, reuseAsmBaseline},
-		Budget: 20 * time.Second,
 		Run:    checkReuseAsm,
 	})
 }
