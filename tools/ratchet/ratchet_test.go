@@ -293,7 +293,7 @@ func TestCase31(t *testing.T) {
 func TestCase32(t *testing.T) {
 	g := "t\t857\t" + fs + "\t100\nt\t857\t" + fs + "\t900\n"
 	x := get(t, judge(t, fx(), nil, nil, g, "857"), fs)
-	if x.Grant != 100 || x.Allowed != 8118+100+64 {
+	if x.Grant != 900 || x.Allowed != 8118+900+64 {
 		t.Errorf("%+v", x)
 	}
 }

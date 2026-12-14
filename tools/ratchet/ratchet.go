@@ -205,7 +205,7 @@ func Judge(in Input) (Report, error) {
 	}
 
 	grants, seenG := map[string]int64{}, map[string]bool{}
-	for _, l := range strings.Split(string(in.Grants), "\n") {
+	for _, l := range slices.Backward(strings.Split(string(in.Grants), "\n")) { // the latest row of a ticket and key wins
 		f := strings.Split(l, "\t")
 		if len(f) < 4 || f[1] != in.Ticket || seenG[f[2]] {
 			continue

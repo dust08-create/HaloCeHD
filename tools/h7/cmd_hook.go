@@ -16,20 +16,20 @@ import (
 
 // hook: the harness-side half of the efficiency loop (#876). Claude Code runs `h7 hook` for two events and it never blocks:
 // every failure is swallowed and the exit code is 0 (a broken hook must not lock the PM).
-//   PostToolUse (Agent): the BUDGET line of the first author launch of a ticket is frozen into H7_STATE/grants.tsv.
+//   PostToolUse (AskUserQuestion, main session): a picked "Grant #N: key +n" becomes a row of H7_STATE/grants.tsv, a picked
+//   "valve key 8hex" a line of H7_STATE/owner.tsv; any other answer writes nothing.
 //   SubagentStop: one row (time, ticket, role, model, input, output, agent) into H7_STATE/models.tsv, summed from the
 //   agent's transcript (one usage per message id; input counts cache reads and writes).
 
 func init() {
 	register(&Cmd{
 		Name:  "hook",
-		Short: "Claude Code hook: freeze an author's feature budget, log agent tokens (never blocks)",
+		Short: "Claude Code hook: record the owner's picked grants, log agent tokens (never blocks)",
 		Usage: "h7 hook   (event JSON on stdin)",
 		Help: `
 Run by the Claude Code hooks (PostToolUse on Agent, SubagentStop), never by hand. Reads the event JSON from stdin.
-Author launch: the brief's "BUDGET: key=+n, key=+n" line (or "BUDGET: none") is frozen once per ticket: a row
-"time ticket key n" per key in H7_STATE/grants.tsv (the budget stage reads it); a second launch never changes it.
-A background launch is frozen at launch; a foreground one only when it returns. Launches made by subagents are ignored.
+Owner answer (AskUserQuestion, main session only): the label "Grant #N: key +n" appends "time N key n" to H7_STATE/grants.tsv,
+"valve key 8hex" appends itself to H7_STATE/owner.tsv (the budget stage reads both). Other answers and subagent events: nothing.
 Agent end: appends "time ticket role model input output agent" to H7_STATE/models.tsv.
 Always exits 0 and prints nothing.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
@@ -43,10 +43,10 @@ Always exits 0 and prints nothing.`,
 }
 
 var (
-	reBudget = regexp.MustCompile(`(?m)^\s*BUDGET:[ \t]*(.*)$`)
 	reTicket = regexp.MustCompile(`(?m)^\s*TICKET[^:\n]*:(?:[^\n#]*#|\s*)(\d+)`) // "#107 in o/r" or "107"
 	reRole   = regexp.MustCompile(`(?m)^\s*ROLE:[ \t]*([A-Za-z-]+)`)
-	reGrant  = regexp.MustCompile(`^\s*([^\s=*]+)\s*=\s*\+?(\d+)\s*$`)
+	reGrant  = regexp.MustCompile(`^Grant #(\d+): ([^\s*]+) \+(\d+)$`)
+	reValve  = regexp.MustCompile(`^valve \S+ [0-9a-f]{8}$`)
 )
 
 func briefTicket(prompt string) string {
@@ -60,17 +60,17 @@ func hookEvent(r io.Reader) {
 	var ev struct {
 		Event      string                  `json:"hook_event_name"`
 		Tool       string                  `json:"tool_name"`
-		ToolInput  struct{ Prompt string } `json:"tool_input"`
-		AgentPath  string                  `json:"agent_transcript_path"`
-		Transcript string                  `json:"transcript_path"`
-		AgentID    string                  `json:"agent_id"`
+		Response   struct{ Answers map[string]string } `json:"tool_response"` // AskUserQuestion: question text -> picked label
+		AgentPath  string                              `json:"agent_transcript_path"`
+		Transcript string                              `json:"transcript_path"`
+		AgentID    string                              `json:"agent_id"`
 	}
 	if json.NewDecoder(io.LimitReader(r, 4<<20)).Decode(&ev) != nil {
 		return
 	}
 	switch {
-	case ev.Event == "PostToolUse" && ev.Tool == "Agent" && ev.AgentID == "": // a subagent's own launch is not the PM's
-		freezeBudget(ev.ToolInput.Prompt, time.Now())
+	case ev.Event == "PostToolUse" && ev.Tool == "AskUserQuestion" && ev.AgentID == "": // only the main session's owner answers count
+		ownerAnswer(ev.Response.Answers, time.Now())
 	case ev.Event == "SubagentStop":
 		p := ev.AgentPath
 		if p == "" && ev.Transcript != "" && ev.AgentID != "" {
@@ -82,26 +82,15 @@ func hookEvent(r io.Reader) {
 	}
 }
 
-// freezeBudget writes the grants of an author launch once per ticket (PostToolUse: the launch was not refused). frozen.tsv
-// holds the tickets already decided, also those with "BUDGET: none".
-func freezeBudget(prompt string, now time.Time) {
-	role, b, t := reRole.FindStringSubmatch(prompt), reBudget.FindStringSubmatch(prompt), briefTicket(prompt)
-	if role == nil || !strings.HasPrefix(strings.ToLower(role[1]), "author") || b == nil || t == "" {
-		return
-	}
-	if old, _ := os.ReadFile(filepath.Join(stateDir(), "frozen.tsv")); strings.Contains("\n"+string(old), "\n"+t+"\n") {
-		return
-	}
-	ts := now.Format("2006-01-02T15:04")
-	var rows strings.Builder
-	list, _, _ := strings.Cut(b[1], "(") // a trailing "(comment)" is not part of the grants
-	for _, g := range strings.Split(list, ",") {
-		if m := reGrant.FindStringSubmatch(g); m != nil {
-			fmt.Fprintf(&rows, "%s\t%s\t%s\t%s\n", ts, t, m[1], m[2])
+// ownerAnswer records the options the owner picked: "Grant #N: key +n" is a grant row, "valve key 8hex" an approval line.
+func ownerAnswer(answers map[string]string, now time.Time) {
+	for _, a := range answers {
+		if m := reGrant.FindStringSubmatch(a); m != nil {
+			appendState("grants.tsv", fmt.Sprintf("%s\t%s\t%s\t%s\n", now.Format("2006-01-02T15:04"), m[1], m[2], m[3]))
+		} else if reValve.MatchString(a) {
+			appendState("owner.tsv", a+"\n")
 		}
 	}
-	appendState("grants.tsv", rows.String())
-	appendState("frozen.tsv", t+"\n")
 }
 
 // tokenRow sums an agent transcript (jsonl): the last usage of each assistant message id, ticket and role from the first prompt.

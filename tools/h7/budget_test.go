@@ -51,7 +51,6 @@ func TestCheckCountIsTheRegistry(t *testing.T) {
 func TestBudgetRowThroughGit(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("H7_STATE", state)
-	t.Setenv("H7_APPROVALS", "")
 	dir := t.TempDir()
 	code := func(n int) string { return "package x\n\n" + strings.Repeat("var a = 1\n", n) }
 	gitFx(t, dir, "init", "-q", "-b", "main")
@@ -96,7 +95,6 @@ func TestBudgetRowThroughGit(t *testing.T) {
 func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("H7_STATE", state)
-	t.Setenv("H7_APPROVALS", "")
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
 	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
