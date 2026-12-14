@@ -157,7 +157,8 @@ void ks_idcheck(void)
 }
 
 /* What ks_boot does first: the kernel that runs decides. Our kernel with the pinned SHA: nothing (S1's re-read is skipped too). Another OXOS and a swap asked: report only. A host that is no
- * OXOS (export 447 absent: stock, Cerbios) and a swap asked: go. Anything else: the S1 read as before. mode: the ini's kswap (0 off, 1 swap, 2 dry). */
+ * OXOS (export 447 absent: stock, Cerbios) and a swap asked: go. A build with no pin (ks_id 8) and a swap asked: go too, so ksw_run refuses with KR_NOPIN (a player never stays on the host kernel, D-arch-316).
+ * Anything else: the S1 read as before. mode: the ini's kswap (0 off, 1 swap, 2 dry). */
 enum { KA_NONE = 0, KA_NOOP = 1, KA_REPORT = 2, KA_GO = 3 };
 u32 ks_front(u32 mode)
 {
@@ -165,7 +166,7 @@ u32 ks_front(u32 mode)
     if (ks_id == 1u) { ks_state = 9; return KA_NOOP; }
     if (!mode) return KA_NONE;
     if (ks_id == 2u || ks_id == 4u || ks_id == 5u) { ks_state = 10; return KA_REPORT; }
-    return ks_id == 3u ? KA_GO : KA_NONE;
+    return ks_id == 3u || ks_id == 8u ? KA_GO : KA_NONE;
 }
 
 /* The refusal reasons. 1..4, 17..23 and 33..37 are swap_prepare's own results (it returns 0, 1 / 2 / 3 the file's size / SHA-256 / header, 4 no pin, 16 + LAY_*, 32 + STAGE_*). */
@@ -256,15 +257,15 @@ static const char *ksw_why(u32 c)
     case KR_IDE_BASE: return "IDE BUS MASTER BASE UNEXPECTED";
     case KR_IDE_BUSY: return "IDE NOT IDLE";
     case KR_CHANGED: return "STAGED KERNEL CHANGED AFTER STAGING";
-    case KR_DRY: return "DRY: ALL CHECKS PASSED";
+    case KR_DRY: return "ALL CHECKS PASSED";
     }
     return "UNKNOWN REASON";
 }
-/* The first line of the refusal screen, in the text line buffer (ln, ln_n): 'KSWAP REFUSED: <reason>' (the dry mode's reason is its own sentence). */
+/* The first line of the refusal screen, in the text line buffer (ln, ln_n): 'KSWAP REFUSED: <reason>', or 'KSWAP DRY RUN: <reason>' for the dry mode (KR_DRY: every check passed, nothing refused). */
 void ksw_text(u32 code, u32 arg)
 {
     ln_n = 0;
-    s_("KSWAP REFUSED: ");
+    s_(code == KR_DRY ? "KSWAP DRY RUN: " : "KSWAP REFUSED: ");
     if (code == KR_RAM) { s_("RAM IS "); d_(arg); s_(" MB, NEED 128"); }
     else {
         s_(ksw_why(code));

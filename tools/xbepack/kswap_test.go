@@ -375,7 +375,7 @@ func TestKswapRefusalText(t *testing.T) {
 		{"KR_IDE_BASE", 0, "IDE BUS MASTER BASE UNEXPECTED"},
 		{"KR_IDE_BUSY", 0, "IDE NOT IDLE"},
 		{"KR_CHANGED", 0, "STAGED KERNEL CHANGED AFTER STAGING"},
-		{"KR_DRY", 0, "DRY: ALL CHECKS PASSED"},
+		{"KR_DRY", 0, "ALL CHECKS PASSED"},
 	} {
 		c := cv.machine(t)
 		if _, err := c.call(cv.fn(t, "ksw_text"), kr[tc.code], tc.arg); err != nil {
@@ -383,7 +383,11 @@ func TestKswapRefusalText(t *testing.T) {
 		}
 		n := c.r32(lnN)
 		got := string(c.mem[ln : ln+n])
-		want := "KSWAP REFUSED: " + tc.want
+		prefix := "KSWAP REFUSED: "
+		if tc.code == "KR_DRY" {
+			prefix = "KSWAP DRY RUN: " // the dry run is not a refusal: no REFUSED on its line
+		}
+		want := prefix + tc.want
 		if got != want || n > 79 || c.mem[ln+n] != 0 {
 			t.Errorf("%s: %q (%d characters), want %q", tc.code, got, n, want)
 		}
@@ -475,12 +479,16 @@ func TestKswapFrontOnEveryKernel(t *testing.T) {
 			}
 		}
 	}
-	// a build without a pin never acts
+	// a build without a pin: nothing without a swap asked; a swap asked goes to the refusal path (KR_NOPIN), never the host kernel
 	np := buildCavePin(t, k, false)
 	for mode := uint32(0); mode < 3; mode++ {
 		c, _ := np.ksMachine(t, sum, "none")
-		if act, err := c.call(np.fn(t, "ks_front"), mode); err != nil || act != none || np.sym32(t, c, "ks_id") != 8 {
-			t.Errorf("no pin, mode %d: action %d id %d (%v)", mode, act, np.sym32(t, c, "ks_id"), err)
+		want := uint32(none)
+		if mode > 0 {
+			want = goSwap
+		}
+		if act, err := c.call(np.fn(t, "ks_front"), mode); err != nil || act != want || np.sym32(t, c, "ks_id") != 8 {
+			t.Errorf("no pin, mode %d: action %d id %d (%v), want action %d id 8", mode, act, np.sym32(t, c, "ks_id"), err, want)
 		}
 	}
 }
