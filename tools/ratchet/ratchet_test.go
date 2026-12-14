@@ -380,6 +380,14 @@ func TestCase38(t *testing.T) {
 		t.Errorf("an unmeasured on row outside the unchanged prefixes passed: %+v", r)
 	}
 }
+func TestCase39(t *testing.T) {
+	none := strings.Replace(rBytes, "budget", "none", 1)
+	for i, c := range [][2][]byte{{mk(rBytes), mk(none)}, {mk(none), mk(rBytes)}} {
+		if r, _ := Judge(Input{Head: c[1], Base: c[0], Unchanged: []string{"xbe/"}}); len(r.Loosenings) != i {
+			t.Errorf("%d: %+v", i, r.Loosenings)
+		}
+	}
+}
 func TestCase35(t *testing.T) {
 	a, b := Token("old", "new"), Token("old", "new")
 	if a != b || len(a) != 8 || Token("old", "") == a {

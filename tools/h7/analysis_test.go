@@ -147,7 +147,6 @@ func tObject() []byte {
 }
 
 func TestSectionSymbol(t *testing.T) {
-	t.Parallel()
 	for in, want := range map[string]string{
 		".text.foo": "foo", ".text.unlikely.foo.cold": "foo.cold", ".data.rel.local.tab": "tab", ".bss.g_x.0": "g_x.0",
 		".text": "", ".rodata": "", ".rodata.str1.1": "", ".rodata.cst16": "", ".rodata.cst4": "", ".comment": "", "text.x": "",
@@ -160,7 +159,6 @@ func TestSectionSymbol(t *testing.T) {
 }
 
 func TestFnHashesZeroRelocations(t *testing.T) {
-	t.Parallel()
 	o, err := openElf(tObject())
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +180,6 @@ func TestFnHashesZeroRelocations(t *testing.T) {
 }
 
 func TestFnHashesRelocationTypeAndOffsetStay(t *testing.T) {
-	t.Parallel()
 	o, err := openElf(tObject())
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +206,6 @@ func TestFnHashesRelocationTypeAndOffsetStay(t *testing.T) {
 }
 
 func TestCallsAndFuncs(t *testing.T) {
-	t.Parallel()
 	o, err := openElf(tObject())
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +234,6 @@ func TestCallsAndFuncs(t *testing.T) {
 }
 
 func TestOpenElfRefuses(t *testing.T) {
-	t.Parallel()
 	if _, err := openElf([]byte("hello")); err == nil {
 		t.Error("a non-ELF is refused")
 	}
@@ -254,7 +249,6 @@ func TestOpenElfRefuses(t *testing.T) {
 }
 
 func TestNmAndLdText(t *testing.T) {
-	t.Parallel()
 	nm := "Symbols from occ.o:\n\nName                  Value   Class        Type         Size     Line  Section\n" +
 		"occ_main             |00000010|   T  |            FUNC|00000020|     |.text.occ_main\n" +
 		"loc                  |00000000|   d  |          OBJECT|00000004|     |.data.loc\n" +
@@ -330,7 +324,6 @@ func TestDeadKeysCountCompilerNumberedSymbols(t *testing.T) {
 }
 
 func TestDeadAllowRows(t *testing.T) {
-	t.Parallel()
 	a, err := parseDeadAllow("# c\ntool_read\ttools/syms_reader.py\tthe tool reads it\n")
 	if err != nil || a["tool_read"].File != "tools/syms_reader.py" {
 		t.Fatalf("%v %v", a, err)
