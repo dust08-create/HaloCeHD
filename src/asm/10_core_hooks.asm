@@ -14,13 +14,6 @@ kernel_init:
     ; Resolve kernel exports
     call    resolve_kernel_exports
 
-%ifdef DETCTR
-    ; the switch to our kernel (src/dev/kread.c ks_first, #891): first, before anything writes on the host kernel (dev_boot, the ini, the saves import, ud_boot); does not return when it swaps
-    call    occ_xsave
-    call    OCC_ks_first
-    call    occ_xrest
-%endif
-
     ; scratch memory for runtime UI tag injection (mod options menu)
     call    mod_menu_boot_init
 

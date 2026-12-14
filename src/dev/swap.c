@@ -104,8 +104,8 @@ u32 swap_prepare(const struct swap_in *in, u32 *which)
 }
 
 /* ======================= #841 S4d (D-arch-311..313): the game switches to our kernel from the cave =======================
- * Where: ks_boot (kread.c), called by ks_first as the FIRST thing in kernel_init (after the kernel exports resolve; before dev_boot, the ini, SV_BOOT and ud_boot, so nothing is written on
- * the host kernel before the quiesce, #891). The swap is on unless the marker file D:\kswap.skip exists beside the xbe (D-arch-303, D-arch-318; the ini key kswap= and the dry mode are gone, D-arch-324). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
+ * Where: ks_boot (kread.c), called by ks_first, the first statement of fx_ini_load (after the kernel exports resolve; before the ini read, SV_BOOT and ud_boot, so nothing is written on
+ * the host kernel before the quiesce, #891; dev_boot only stores pointers). The swap is on unless the marker file D:\kswap.skip exists beside the xbe (D-arch-303, D-arch-318; the ini key kswap= and the dry mode are gone, D-arch-324). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
  * RUNNING xbe read once straight into it (read_file_at: FILE_OPEN, read access, one open), SHA-256 against the pin, the live-range list (adjacent pages merged), stage_build (hand-over
  * record version 5, the key argument 0), the device quiesce and the trampoline. A refusal draws 'KSWAP REFUSED: <reason>' and 'NOTHING STARTED, NOTHING WRITTEN', waits 20 s and goes to the
  * host's dashboard; nothing was written (D-arch-311); no tray guard (D-arch-312: an agent puts the marker file); the swap costs +3-5 s once per cold start (D-arch-313).

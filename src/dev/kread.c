@@ -3,7 +3,7 @@
  *
  * The build (tools/h7 addKernel) appends the section H7KRNL after the cave: flags 0 (not preloaded, not writable, not executable), the pinned kernel file
  * (src/recipe/kernel.tsv: size KS_SIZE, SHA-256 KS_H0..KS_H7, both given to this file as -D by the build) in its raw data. The loader does not map a section
- * without the preload flag, so it costs no RAM at start. ks_boot (called once by ks_first, the first thing kernel_init does after the exports resolve, #891) first asks which kernel runs (ks_front, src/dev/swap.c: #841 S4d, the swap
+ * without the preload flag, so it costs no RAM at start. ks_boot (called once by ks_first, the first statement of fx_ini_load: before the ini read, the saves import and ud_boot, #891) first asks which kernel runs (ks_front, src/dev/swap.c: #841 S4d, the swap
  * to our kernel unless the marker file D:\kswap.skip exists, D-arch-311..313, D-arch-318; our own pinned kernel: nothing at all, no file opened, ks_state 9). With the marker and a host kernel it finds the section by name in the section
  * table of the image header (mapped at 0x10000, ks_find in swap.c), opens the running XBE read-only by XeImageFileName (326), reads the kernel bytes from the section's raw
  * offset into one dev block (dv_contig_alloc, the staging block of the swap in miniature), hashes them (SHA-256) and compares size and hash with the
@@ -65,4 +65,4 @@ static void ks_boot(void)
 #endif
 }
 #pragma GCC pop_options
-void ks_first(void) { ks_boot(); }                                  /* kernel_init's first call after the exports resolve (src/asm/10_core_hooks.asm) */
+void ks_first(void) { ks_boot(); }                                  /* the first statement of fx_ini_load (fsx.c): before the ini read, SV_BOOT and ud_boot */
