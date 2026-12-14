@@ -672,7 +672,10 @@ func TestStartupCost(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	const n = 9
+	n := 9
+	if testing.Short() {
+		n = 3 // -short: 3 rounds (the figure is only logged; the bound catches a hang)
+	}
 	var plain, wrapped []time.Duration
 	for i := 0; i < n; i++ {
 		t0 := time.Now()
