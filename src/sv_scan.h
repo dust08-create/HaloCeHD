@@ -5,10 +5,12 @@
  * What the scanner reads (all read-only): for each partition P in 1, 2, 6..14 the folder \Device\Harddisk0\Partition<P>\UDATA\4D530004 (Halo's U:) and
  * \TDATA\4D530004 (T:). A Halo save in it is a folder with a 12 hex digit name (the hash of the save name, 0x13D41) holding
  *   SaveMeta.xbx   the save's name ("Name=<text>", UTF-16, 0x1417C writes it, 0x13FA2 reads it)
- *   blam.sav       a profile, exactly 512 bytes: the first 0x30 bytes, then their 20 byte signature          (0x30A10 checks it)
- *   blam.lst       a game type, exactly 512 bytes: the first 0x68 bytes, then their 20 byte signature        (0x2F9F0 checks it)
+ *   blam.sav       a profile, exactly 512 bytes
+ *   blam.lst       a game type, exactly 512 bytes
  *   savegame.bin   the profile's campaign save, 0x380000 bytes from the day the profile is made (0x313D0)
- * A folder with a hex name that lacks SaveMeta.xbx, or has no 512 byte blam file, or whose signature does not match, is DAMAGED: counted, never listed as a save.
+ * VALID BY STRUCTURE ONLY (D-arch-316: players run our kernel, which holds no keys; the game's own signature compares are patched out by #833; S3 proves its copies by
+ * read-back): a folder with a 12 hex digit name that has a readable SaveMeta.xbx and a blam file of exactly 512 bytes. A hex-named folder that fails that is DAMAGED:
+ * counted, never listed as a save. Signatures are NOT checked.
  * One folder seen under two drives (a Cerbios redirect, P3) is listed once: same name, same sizes, same times = DUP.
  *
  * The result block (what xbx reads: tools/xbx/cmd_saves.go decodes exactly this layout; _Static_asserts pin the sizes). All fields little endian. */
@@ -22,9 +24,6 @@
 #define SVS_NAMELEN     12u
 #define SVS_LABEL       20u                       /* 19 characters of the save's name and a NUL */
 #define SVS_MAIN_SIZE   512u                      /* blam.sav / blam.lst */
-#define SVS_PROF_SIGN   0x30u                     /* bytes the profile's signature covers; the signature follows */
-#define SVS_GT_SIGN     0x68u                     /* the same for a game type */
-#define SVS_SIG_LEN     20u
 #define SVS_BIN_SIZE    0x380000u                 /* savegame.bin */
 #define SVS_TDATA_NONE  0xFFFFu                   /* tdata count: no TDATA folder */
 
@@ -35,11 +34,11 @@ enum { SVS_D_NEW = 0, SVS_D_NONE = 1 /* no UDATA\4D530004 (status says why) */, 
 /* record flags (svs_rec.flags) */
 #define SVF_META       0x01u                     /* SaveMeta.xbx is there */
 #define SVF_MAIN       0x02u                     /* a 512 byte blam.sav or blam.lst is there */
-#define SVF_SIG        0x04u                     /* its signature matched */
+/*                     0x04u                        (was: signature matched; retired, D-arch-316) */
 #define SVF_BIN        0x08u                     /* savegame.bin is there with its full size */
 #define SVF_BINDATA    0x10u                     /* and its first 16 bytes are not all zero (a campaign save was written; [L], P3 tells) */
 #define SVF_DUP        0x20u                     /* the same folder was seen earlier on another drive */
-#define SVF_UNCHK      0x40u                     /* not verifiable on this kernel: the title's signature key is null or all zero (a no-keys kernel, D-arch-314) or the game's signature routine gave no handle. Listed, counted apart (nunv), neither valid nor damaged */
+/*                     0x40u                        (was: signature not verifiable; retired, D-arch-316) */
 #define SVF_DONE       0x80u                     /* the files were read */
 enum { SVS_K_NONE = 0, SVS_K_PROFILE = 1, SVS_K_GAMETYPE = 2 };
 
@@ -63,8 +62,7 @@ struct svs_drv {                                  /* 40 bytes */
     u16 other;                                   /* UDATA entries that are not save folders (NICKNAME.XBN ...) */
     u32 newlo, newhi;                            /* the newest blam file time among its valid, not duplicate saves (0 = none; the PC says whether the clock is plausible) */
     u16 first, nrec;                             /* its records: rec[first .. first + nrec) */
-    u16 nunv;                                    /* files complete but not verifiable on this kernel (SVF_UNCHK), duplicates not counted */
-    u16 spare;
+    u32 spare;
 };
 struct svs_hdr {                                  /* 64 bytes */
     u32 magic, ver;
@@ -124,16 +122,6 @@ static void svs_sized(struct svs_rec *r)
     if (r->kind == SVS_K_PROFILE && r->szbin == SVS_BIN_SIZE) r->flags |= SVF_BIN;
 }
 
-/* the bytes the signature covers for this record's kind, 0 if the record has no blam file */
-static u32 svs_signed(const struct svs_rec *r) { return r->kind == SVS_K_PROFILE ? SVS_PROF_SIGN : r->kind == SVS_K_GAMETYPE ? SVS_GT_SIGN : 0u; }
-/* the 512 bytes d (a blam file) against the 20 byte digest g computed over svs_signed bytes: 1 = the stored signature is g */
-static u32 svs_sig_ok(const struct svs_rec *r, const u8 *d, const u8 *g)
-{
-    u32 i, at = svs_signed(r);
-    if (!at) return 0;
-    for (i = 0; i < SVS_SIG_LEN; i++) if (d[at + i] != g[i]) return 0;
-    return 1;
-}
 /* the first 16 bytes of savegame.bin hold anything but zero */
 static u32 svs_any(const u8 *d, u32 n) { u32 i; for (i = 0; i < n; i++) if (d[i]) return 1; return 0; }
 
@@ -184,31 +172,19 @@ static u32 svs_dedup(struct svs_rec *r, u32 n)
     }
     return d;
 }
-/* a save folder that is a save: its files are there and its signature matched */
+/* a save folder that is a save: by structure only (D-arch-316): SaveMeta.xbx read and a blam file of exactly 512 bytes read */
 static u32 svs_valid(const struct svs_rec *r)
 {
-    return (r->flags & SVF_META) && (r->flags & SVF_MAIN) && (r->flags & SVF_SIG);
-}
-/* its files are there but the signature could not be judged on this kernel (no key): neither valid nor damaged */
-static u32 svs_unv(const struct svs_rec *r)
-{
-    return (r->flags & SVF_META) && (r->flags & SVF_MAIN) && !(r->flags & SVF_SIG) && (r->flags & SVF_UNCHK);
-}
-/* the 16 key bytes k (4 dwords, read in place and only OR-ed: never copied or stored) can sign: not null, not all zero. A no-keys kernel exports zero (D-arch-314). */
-static u32 svs_key_usable(const volatile u32 *k)
-{
-    if (!k) return 0;
-    return (k[0] | k[1] | k[2] | k[3]) != 0;
+    return (r->flags & SVF_META) && (r->flags & SVF_MAIN);
 }
 /* the summaries of drive index di out of its records (after svs_dedup): counts and the newest blam time */
 static void svs_sum(struct svs_drv *d, const struct svs_rec *r)
 {
     u32 i;
-    d->nprof = d->ngt = d->ndmg = d->ncamp = d->ndup = d->nunv = 0; d->newlo = d->newhi = 0;
+    d->nprof = d->ngt = d->ndmg = d->ncamp = d->ndup = 0; d->newlo = d->newhi = 0;
     for (i = 0; i < d->nrec; i++) {
         const struct svs_rec *x = &r[d->first + i];
         if (x->flags & SVF_DUP) { d->ndup++; continue; }
-        if (svs_unv(x)) { d->nunv++; continue; }
         if (!svs_valid(x)) { d->ndmg++; continue; }
         if (x->kind == SVS_K_PROFILE) { d->nprof++; if ((x->flags & SVF_BIN) && (x->flags & SVF_BINDATA)) d->ncamp++; } else d->ngt++;
         if (x->mhi > d->newhi || (x->mhi == d->newhi && x->mlo > d->newlo)) { d->newhi = x->mhi; d->newlo = x->mlo; }

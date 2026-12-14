@@ -1,8 +1,8 @@
 /* sv_scan.c - the save scanner (#857 = #772 S2; D-arch-252, D-arch-256..258). Only in a flavour whose C defines hold SAVES_FOLDER (dev now; release with the page, S4).
  * READ-ONLY: it lists and reads, it never opens a file for write, delete or rename (every open below is GENERIC_READ / LIST_DIRECTORY with FILE_OPEN: access 0x80100000 or
- * 0x00100001, disposition 1). It finds the Halo saves of every partition (E:, C:, F: .. N: = partitions 1, 2, 6 .. 14), checks the signature of each with the
- * game's own XCalculateSignature routines, counts the damaged ones, de-duplicates a folder seen under two drives and sums up per drive. The rules (names, sizes,
- * signature offsets, de-dup, summaries, the SaveMeta.xbx text) are src/sv_scan.h, run on the PC by tools/h7/sv_scan_test.go.
+ * 0x00100001, disposition 1). It finds the Halo saves of every partition (E:, C:, F: .. N: = partitions 1, 2, 6 .. 14), checks the structure of each,
+ * counts the damaged ones, de-duplicates a folder seen under two drives and sums up per drive. The rules (names, sizes,
+ * de-dup, summaries, the SaveMeta.xbx text) are src/sv_scan.h, run on the PC by tools/h7/sv_scan_test.go.
  *
  * WHEN: only in the main menu (map type 2, the ui.map injection done) and never while Halo copies a map to Z: (byte 0x2E2CE0). Called once per Present from
  * telem_net_tick (dev builds; the release call comes with S4's page). A slice is <= SVS_SLICE_US (8 ms): steps run until the slice is used. One step is one
@@ -12,14 +12,9 @@
  * scratch (g_ui_scratch), after g_ui_bump, and is refused when that tail is under 16 KB (SVS_S_REFUSED, svs_free says how much there was). The tail is only free
  * between two ui.map injections: ui_build counts g_ui_gen, and a scan whose generation is not the current one starts again in the new tail. The directory buffer is
  * fsx.c's fx_dbuf (2 KB, game thread only, nothing kept in it between calls).
- * SIGNATURE: the game's own routines, by their stock addresses: XCalculateSignatureBegin 0x15BA5 (stdcall flags -> handle, -1 failed), the update 0x15BE3 (handle, data,
- * length), the end 0x15BFD (handle, 20 byte output): flags 0 = no EEPROM / console key; the title's XboxSignatureKey is
- * used: the slot 0x1D6750 holds a POINTER to its 16 bytes and the begin routine always takes them as the HMAC key.
- * #833 patched the five stock COMPARES to always pass, so the stock verifiers cannot tell a good save from a bad one any more; the digest is computed here and
- * compared with the stored one (svs_sig_ok). [L] on Cerbios and stock until P3 on the console.
- * NO KEY (D-arch-298 / D-arch-314): our no-keys kernel exports those 16 bytes as zero, and a digest under a zero key proves nothing. Before every digest the 16 bytes
- * are compared with zero IN PLACE (never copied, stored, printed or hashed); a null slot or an all-zero key makes the record SVF_UNCHK = "not verifiable on this
- * kernel": it is listed (names, sizes, times, campaign) but counted apart from valid and damaged (svs_unv, drive count nunv). A keyless kernel can list saves, not verify them.
+ * SIGNATURES ARE NOT CHECKED (D-arch-316: players run our kernel, which holds no keys; #833 patched the game's own compares to always pass; S3 proves its copies by
+ * read-back). The scanner calls none of the game's XCalculateSignature routines and reads no key. A save is valid by STRUCTURE: a 12 hex digit folder, SaveMeta.xbx
+ * read, blam.sav or blam.lst of exactly 512 bytes read; anything else in a hex-named folder is damaged.
  * PC: svs_ptr = the address of the block (0 = none), svs_state (SVS_S_*), svs_free; `xbx saves` reads and prints them (tools/xbx/cmd_saves.go); the layout is sv_scan.h.
  * Time per frame outside the menu: 0 (one compare). SIMD: rejected: cold code, a few file calls per slice. */
 #ifdef SAVES_FOLDER
@@ -30,7 +25,6 @@
 
 #define SVS_SLICE_US   8000u                /* a slice of menu time stops starting steps after this (the design's 10 ms less one step's margin) */
 #define SVS_NEED       0x4000u              /* the menu block tail must be at least this much (16 KB) */
-#define SVS_SIGKEY     0x1D6750u            /* import slot of the kernel's XboxSignatureKey (ordinal 325): it holds a pointer to the 16 key bytes the begin routine uses as the HMAC key */
 
 struct svs_blk {
     struct svs_hdr h;
@@ -103,25 +97,6 @@ static u32 svs_read(u32 pn, void *p, u32 n)
     fx_close(h);
     return got;
 }
-/* the title's signature key is usable: the slot holds a pointer and the 16 bytes behind it are not all zero. Read in place and only OR-ed together: no byte of the key is
- * copied, stored, printed or hashed here. */
-static u32 svs_keyed(void)
-{
-    const volatile u32 *k = (const volatile u32 *)*(volatile u32 *)SVS_SIGKEY;
-    if ((u32)k < 0x10000u) return 0;
-    return svs_key_usable(k);
-}
-/* the 20 byte digest of the first n bytes of d, by the game's own routines; 0 = it could not be made or would prove nothing (no key) */
-static u32 svs_digest(const u8 *d, u32 n, u8 *out)
-{
-    u32 h;
-    if (!svs_keyed()) return 0;
-    h = ((u32 (FX_KS *)(u32))0x15BA5u)(0);
-    if (h == 0xFFFFFFFFu || !h) return 0;
-    ((u32 (FX_KS *)(u32, const u8 *, u32))0x15BE3u)(h, d, n);
-    ((u32 (FX_KS *)(u32, u8 *))0x15BFDu)(h, out);                           /* also frees the handle */
-    return 1;
-}
 
 /* the menu block tail: claim the work block, or refuse. 1 = claimed */
 static u32 svs_claim(void)
@@ -156,10 +131,10 @@ static void svs_list(u32 i)
     if (n != 0xFFFFFFFFu) d->tdata = (u16)(n > 0xFFFEu ? 0xFFFEu : n);
 }
 
-/* step: one save folder: its listing, SaveMeta.xbx, the blam file and its signature, the first bytes of savegame.bin */
+/* step: one save folder: its listing, SaveMeta.xbx, the blam file (512 bytes read), the first bytes of savegame.bin */
 static void svs_do_rec(u32 k)
 {
-    struct svs_rec *r = &svs_b->r[k]; u32 n, pn; u8 g[SVS_SIG_LEN];
+    struct svs_rec *r = &svs_b->r[k]; u32 n, pn;
     pn = svs_sub(r, 0);
     n = fx_each(svs_pb, pn, svs_cb_file, r, 64u);
     if (n != 0xFFFFFFFFu) {
@@ -168,13 +143,11 @@ static void svs_do_rec(u32 k)
             pn = svs_sub(r, "SaveMeta.xbx");
             n = svs_read(pn, svs_b->mbuf, r->szmeta < sizeof svs_b->mbuf ? r->szmeta : (u32)sizeof svs_b->mbuf);
             if (n) svs_label(svs_b->mbuf, n, r->label, SVS_LABEL);
+            else r->flags &= (u8)~SVF_META;                            /* SaveMeta.xbx is there but cannot be read: damaged */
         }
         if (r->flags & SVF_MAIN) {
             pn = svs_sub(r, r->kind == SVS_K_PROFILE ? "blam.sav" : "blam.lst");
-            if (svs_read(pn, svs_b->buf, SVS_MAIN_SIZE) == SVS_MAIN_SIZE) {
-                if (!svs_digest(svs_b->buf, svs_signed(r), g)) r->flags |= SVF_UNCHK;
-                else if (svs_sig_ok(r, svs_b->buf, g)) r->flags |= SVF_SIG;
-            } else r->flags &= (u8)~SVF_MAIN;                          /* it vanished or could not be read: not a good file */
+            if (svs_read(pn, svs_b->buf, SVS_MAIN_SIZE) != SVS_MAIN_SIZE) r->flags &= (u8)~SVF_MAIN;   /* it vanished or could not be read in full: not a good file */
         }
         if (r->flags & SVF_BIN) {
             pn = svs_sub(r, "savegame.bin");

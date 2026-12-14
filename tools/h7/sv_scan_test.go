@@ -65,12 +65,7 @@ int main(void)
                 a = e;
             }
             svs_sized(&r);
-            printf("%u %u %u %u %u %u %u %u\n", r.kind, r.flags, r.szmeta, r.szmain, r.szbin, r.mlo, r.mhi, svs_signed(&r));
-        }
-        else if (!strcmp(cmd, "sig")) {                           /* sig<TAB>kind<TAB>hex 512 bytes<TAB>hex 20 bytes */
-            struct svs_rec r; u8 d[512], g[20]; memset(&r, 0, sizeof r); r.kind = (u8)atoi(tab(&p)); a = tab(&p); b = tab(&p);
-            memset(d, 0, sizeof d); unhex(a, d, sizeof d); unhex(b, g, sizeof g);
-            printf("%u\n", svs_sig_ok(&r, d, g));
+            printf("%u %u %u %u %u %u %u\n", r.kind, r.flags, r.szmeta, r.szmain, r.szbin, r.mlo, r.mhi);
         }
         else if (!strcmp(cmd, "any")) { u8 d[16]; u32 m; a = tab(&p); m = unhex(a, d, sizeof d); printf("%u\n", svs_any(d, m)); }
         else if (!strcmp(cmd, "dedup") || !strcmp(cmd, "sum")) {  /* records separated by spaces; sum: the drive table is built from the drv field (0.. in order) */
@@ -86,17 +81,10 @@ int main(void)
                 if (!D[k].nrec) D[k].first = (u16)i;
                 D[k].nrec++;
             }
-            for (i = 0; i < nd; i++) { svs_sum(&D[i], R); printf("%u %u %u %u %u %u %u %u\n", D[i].nprof, D[i].ngt, D[i].ndmg, D[i].ncamp, D[i].ndup, D[i].newhi, D[i].newlo, D[i].nunv); }
+            for (i = 0; i < nd; i++) { svs_sum(&D[i], R); printf("%u %u %u %u %u %u %u\n", D[i].nprof, D[i].ngt, D[i].ndmg, D[i].ncamp, D[i].ndup, D[i].newhi, D[i].newlo); }
             (void)b; (void)c;
         }
         else if (!strcmp(cmd, "valid")) { struct svs_rec r; memset(&r, 0, sizeof r); r.flags = (u8)atoi(tab(&p)); printf("%u\n", svs_valid(&r)); }
-        else if (!strcmp(cmd, "unv")) { struct svs_rec r; memset(&r, 0, sizeof r); r.flags = (u8)atoi(tab(&p)); printf("%u\n", svs_unv(&r)); }
-        else if (!strcmp(cmd, "key")) {                           /* key<TAB>null | 32 hex digits */
-            u32 k[4]; u8 b[16]; a = tab(&p);
-            if (!strcmp(a, "null")) { printf("%u\n", svs_key_usable(0)); continue; }
-            memset(b, 0, sizeof b); unhex(a, b, sizeof b); memcpy(k, b, sizeof k);
-            printf("%u\n", svs_key_usable(k));
-        }
         else if (!strcmp(cmd, "sizes")) printf("%u %u %u\n", (u32)sizeof(struct svs_rec), (u32)sizeof(struct svs_drv), (u32)sizeof(struct svs_hdr));
         else puts("bad");
     }
@@ -239,23 +227,23 @@ func TestSaveScanSaveMeta(t *testing.T) {
 
 func TestSaveScanFolderListing(t *testing.T) {
 	exe := buildSvsDriver(t)
-	// output: kind flags szmeta szmain szbin mlo mhi signed-bytes ; kinds 0 none 1 profile 2 game type; flags META 1, MAIN 2, BIN 8
+	// output: kind flags szmeta szmain szbin mlo mhi ; kinds 0 none 1 profile 2 game type; flags META 1, MAIN 2, BIN 8
 	cases := []struct {
 		name, list, want string
 	}{
-		{"a profile with a campaign save", "SaveMeta.xbx,60,1,2;blam.sav,512,100,200;savegame.bin,3670016,5,6", "1 11 60 512 3670016 100 200 48"},
-		{"a profile that has not saved", "SaveMeta.xbx,60,1,2;blam.sav,512,100,200;savegame.bin,3670016,5,6;extra.tmp,1,1,1", "1 11 60 512 3670016 100 200 48"},
-		{"a game type", "SaveMeta.xbx,60,1,2;blam.lst,512,7,8", "2 3 60 512 0 7 8 104"},
-		{"upper case names (FATX does not care)", "SAVEMETA.XBX,60,1,2;BLAM.SAV,512,3,4", "1 3 60 512 0 3 4 48"},
-		{"the blam file is not 512 bytes", "SaveMeta.xbx,60,1,2;blam.sav,500,3,4", "1 1 60 500 0 3 4 48"},
-		{"no SaveMeta.xbx", "blam.sav,512,3,4", "1 2 0 512 0 3 4 48"},
-		{"no blam file", "SaveMeta.xbx,60,1,2", "0 1 60 0 0 0 0 0"},
-		{"campaign file of the wrong size", "SaveMeta.xbx,60,1,2;blam.sav,512,3,4;savegame.bin,1000,5,6", "1 3 60 512 1000 3 4 48"},
-		{"a game type never has the campaign flag", "SaveMeta.xbx,60,1,2;blam.lst,512,3,4;savegame.bin,3670016,5,6", "2 3 60 512 3670016 3 4 104"},
-		{"both blam files: the first one wins", "SaveMeta.xbx,60,1,2;blam.sav,512,3,4;blam.lst,512,7,8", "1 3 60 512 0 3 4 48"},
-		{"empty folder", "", "0 0 0 0 0 0 0 0"},
-		{"a prefix of a name is not the name", "SaveMeta.xb,60,1,2;blam.sa,512,3,4;savegame.bi,3670016,5,6", "0 0 0 0 0 0 0 0"},
-		{"a longer name is not the name", "SaveMeta.xbx2,60,1,2;blam.sav.old,512,3,4", "0 0 0 0 0 0 0 0"},
+		{"a profile with a campaign save", "SaveMeta.xbx,60,1,2;blam.sav,512,100,200;savegame.bin,3670016,5,6", "1 11 60 512 3670016 100 200"},
+		{"a profile that has not saved", "SaveMeta.xbx,60,1,2;blam.sav,512,100,200;savegame.bin,3670016,5,6;extra.tmp,1,1,1", "1 11 60 512 3670016 100 200"},
+		{"a game type", "SaveMeta.xbx,60,1,2;blam.lst,512,7,8", "2 3 60 512 0 7 8"},
+		{"upper case names (FATX does not care)", "SAVEMETA.XBX,60,1,2;BLAM.SAV,512,3,4", "1 3 60 512 0 3 4"},
+		{"the blam file is not 512 bytes", "SaveMeta.xbx,60,1,2;blam.sav,500,3,4", "1 1 60 500 0 3 4"},
+		{"no SaveMeta.xbx", "blam.sav,512,3,4", "1 2 0 512 0 3 4"},
+		{"no blam file", "SaveMeta.xbx,60,1,2", "0 1 60 0 0 0 0"},
+		{"campaign file of the wrong size", "SaveMeta.xbx,60,1,2;blam.sav,512,3,4;savegame.bin,1000,5,6", "1 3 60 512 1000 3 4"},
+		{"a game type never has the campaign flag", "SaveMeta.xbx,60,1,2;blam.lst,512,3,4;savegame.bin,3670016,5,6", "2 3 60 512 3670016 3 4"},
+		{"both blam files: the first one wins", "SaveMeta.xbx,60,1,2;blam.sav,512,3,4;blam.lst,512,7,8", "1 3 60 512 0 3 4"},
+		{"empty folder", "", "0 0 0 0 0 0 0"},
+		{"a prefix of a name is not the name", "SaveMeta.xb,60,1,2;blam.sa,512,3,4;savegame.bi,3670016,5,6", "0 0 0 0 0 0 0"},
+		{"a longer name is not the name", "SaveMeta.xbx2,60,1,2;blam.sav.old,512,3,4", "0 0 0 0 0 0 0"},
 	}
 	var in []string
 	for _, c := range cases {
@@ -268,68 +256,18 @@ func TestSaveScanFolderListing(t *testing.T) {
 	}
 }
 
-func TestSaveScanSignature(t *testing.T) {
+// D-arch-316: a save is valid by STRUCTURE only (SaveMeta.xbx read, blam file of 512 bytes read); there is no signature, no key and no 'not verifiable' state
+func TestSaveScanStructure(t *testing.T) {
 	exe := buildSvsDriver(t)
-	sig := "0102030405060708090a0b0c0d0e0f1011121314"
-	file := func(at int, s string) string { return strings.Repeat("00", at) + s }
-	cases := []struct {
-		name, kind, data, digest, want string
-	}{
-		{"profile: signature right after 0x30", "1", file(0x30, sig), sig, "1"},
-		{"game type: signature right after 0x68", "2", file(0x68, sig), sig, "1"},
-		{"profile with the signature of a game type", "1", file(0x68, sig), sig, "0"},
-		{"game type with the signature of a profile", "2", file(0x30, sig), sig, "0"},
-		{"one byte differs", "1", file(0x30, strings.Replace(sig, "0102", "0103", 1)), sig, "0"},
-		{"the last byte differs", "1", file(0x30, sig[:38]+"15"), sig, "0"},
-		{"zeros", "1", "", sig, "0"},
-		{"no kind: nothing is signed", "0", file(0x30, sig), sig, "0"},
-	}
-	var in []string
-	for _, c := range cases {
-		in = append(in, fmt.Sprintf("sig\t%s\t%s\t%s", c.kind, c.data, c.digest))
-	}
-	for i, g := range svsAsk(t, exe, in) {
-		if g != cases[i].want {
-			t.Errorf("%s: %s, want %s", cases[i].name, g, cases[i].want)
-		}
-	}
 	for _, c := range []struct{ hex, want string }{{"", "0"}, {"00000000000000000000000000000000", "0"}, {"0000000000000000000000000000000100", "1"}, {"01", "1"}} {
 		if g := svsAsk(t, exe, []string{"any\t" + c.hex})[0]; g != c.want {
 			t.Errorf("any(%q) = %s, want %s", c.hex, g, c.want)
 		}
 	}
-	// valid = META and MAIN and SIG: 1 META, 2 MAIN, 4 SIG, 0x40 UNCHK (not verifiable) is NOT valid since the zero-key review (#857)
-	for f, w := range map[int]string{7: "1", 3 | 0x40: "0", 3: "0", 5: "0", 6: "0", 7 | 0x20: "1", 0: "0", 0xFF: "1"} {
+	// valid = META (1) and MAIN (2); every other bit is irrelevant, the retired signature bits 0x04 and 0x40 included
+	for f, w := range map[int]string{3: "1", 3 | 0x04: "1", 3 | 0x40: "1", 3 | 0x20: "1", 0xFF: "1", 1: "0", 2: "0", 0: "0", 0x04: "0", 0x40: "0", 0x7C: "0"} {
 		if g := svsAsk(t, exe, []string{fmt.Sprintf("valid\t%d", f)})[0]; g != w {
 			t.Errorf("valid(flags %#x) = %s, want %s", f, g, w)
-		}
-	}
-	// not verifiable = META and MAIN and UNCHK and not SIG: apart from valid and from damaged
-	for f, w := range map[int]string{3 | 0x40: "1", 7 | 0x40: "0", 7: "0", 3: "0", 0x40: "0", 1 | 0x40: "0", 2 | 0x40: "0"} {
-		if g := svsAsk(t, exe, []string{fmt.Sprintf("unv\t%d", f)})[0]; g != w {
-			t.Errorf("unv(flags %#x) = %s, want %s", f, g, w)
-		}
-	}
-}
-
-// the title's signature key: a null slot or 16 zero bytes (our no-keys kernel, D-arch-314) cannot sign, anything else can
-func TestSaveScanKey(t *testing.T) {
-	exe := buildSvsDriver(t)
-	cases := []struct{ name, key, want string }{
-		{"null pointer", "null", "0"},
-		{"16 zero bytes (no-keys kernel)", strings.Repeat("00", 16), "0"},
-		{"first byte set", "01" + strings.Repeat("00", 15), "1"},
-		{"last byte set", strings.Repeat("00", 15) + "80", "1"},
-		{"a byte in the middle", strings.Repeat("00", 7) + "ff" + strings.Repeat("00", 8), "1"},
-		{"all ones", strings.Repeat("ff", 16), "1"},
-	}
-	var in []string
-	for _, c := range cases {
-		in = append(in, "key\t"+c.key)
-	}
-	for i, g := range svsAsk(t, exe, in) {
-		if g != cases[i].want {
-			t.Errorf("%s: %s, want %s", cases[i].name, g, cases[i].want)
 		}
 	}
 }
@@ -341,7 +279,7 @@ func TestSaveScanSourceIsReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	for _, bad := range []string{"fx_setinfo", "fx_rename", "fx_rm", "fx_unlink", "fx_flush", "fx_io(", "fx_aread", "FILE_OVERWRITE", "FILE_CREATE", "0x40000000", "kx_export"} {
+	for _, bad := range []string{"fx_setinfo", "fx_rename", "fx_rm", "fx_unlink", "fx_flush", "fx_io(", "fx_aread", "FILE_OVERWRITE", "FILE_CREATE", "0x40000000", "kx_export", "0x15BA5", "0x15BE3", "0x15BFD", "0x1D6750", "1D6750", "SIGKEY", "FX_KS"} {
 		if strings.Contains(src, bad) {
 			t.Errorf("src/sv_scan.c mentions %q: the scanner must not write, rename, delete or flush", bad)
 		}
@@ -416,19 +354,12 @@ func TestSaveScanSummary(t *testing.T) {
 			r(0, "000000000001", 1, 3670016, 100, 9, valid|camp), // a profile with a campaign save
 			r(0, "000000000002", 1, 3670016, 300, 9, valid|8),    // its campaign file is still empty: not counted
 			r(0, "000000000003", 2, 0, 50, 10, valid),            // a game type, the newest
-			r(0, "000000000004", 1, 0, 400, 12, 3),               // damaged: signature mismatch (newest, but does not count)
-			r(0, "000000000005", 1, 0, 1, 1, 3|0x40),             // no key on this kernel: not verifiable, apart from valid and damaged
+			r(0, "000000000004", 1, 0, 400, 12, 1),               // damaged: no 512 byte blam file (newest, but does not count)
+			r(0, "000000000005", 1, 0, 1, 1, 3),                  // structure only: valid whatever its signature bits
 		}
 		got := svsAsk(t, exe, []string{"sum\t" + strings.Join(recs, " ")})
-		if got[0] != "2 1 1 1 0 10 50 1" {
-			t.Errorf("summary %q, want %q", got[0], "2 1 1 1 0 10 50 1")
-		}
-	})
-	t.Run("a keyless kernel: every complete save is not verifiable, none valid, none damaged", func(t *testing.T) {
-		recs := []string{r(0, "000000000001", 1, 0, 5, 5, 3|0x40), r(0, "000000000002", 2, 0, 6, 6, 3|0x40)}
-		got := svsAsk(t, exe, []string{"sum\t" + strings.Join(recs, " ")})
-		if got[0] != "0 0 0 0 0 0 0 2" {
-			t.Errorf("summary %q", got[0])
+		if got[0] != "3 1 1 1 0 10 50" {
+			t.Errorf("summary %q, want %q", got[0], "3 1 1 1 0 10 50")
 		}
 	})
 	t.Run("two drives, a duplicate between them", func(t *testing.T) {
@@ -439,7 +370,7 @@ func TestSaveScanSummary(t *testing.T) {
 			r(1, "000000000009", 1, 0, 70, 20, valid),            // only here
 			r(1, "00000000000a", 1, 0, 70, 20, 1),                // damaged
 		}
-		want := []string{"1 1 0 1 0 9 100 0", "1 0 1 0 1 20 70 0"}
+		want := []string{"1 1 0 1 0 9 100", "1 0 1 0 1 20 70"}
 		// the driver prints one line per drive, so read both lines directly
 		out := runSvDriver(t, exe, "x", "sum\t"+strings.Join(recs, " ")+"\n")
 		if len(out) != 2 || out[0] != want[0] || out[1] != want[1] {
@@ -448,7 +379,7 @@ func TestSaveScanSummary(t *testing.T) {
 	})
 	t.Run("an empty drive is all zero", func(t *testing.T) {
 		out := runSvDriver(t, exe, "x", "sum\t"+r(1, "000000000001", 1, 0, 5, 5, valid)+"\n")
-		if len(out) != 2 || out[0] != "0 0 0 0 0 0 0 0" || out[1] != "1 0 0 0 0 5 5 0" {
+		if len(out) != 2 || out[0] != "0 0 0 0 0 0 0" || out[1] != "1 0 0 0 0 5 5" {
 			t.Errorf("summary %v", out)
 		}
 	})
