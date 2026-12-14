@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // This test binary re-executes itself as a helper: "parent" starts a "child" and prints its pid, both then block.
@@ -27,6 +28,10 @@ func TestMain(m *testing.M) {
 		blockForever()
 	case "child":
 		blockForever()
+	case "spin": // about 200 ms of CPU, for TestRunnerCPUSeconds
+		for t0 := time.Now(); time.Since(t0) < 200*time.Millisecond; {
+		}
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }

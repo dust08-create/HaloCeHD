@@ -28,7 +28,7 @@ func stateDir() string {
 	return h7Local("state")
 }
 
-// appendGateLog adds one line per check row that ran to H7_STATE/gate.tsv: time, head, merge (0/1), check, verdict, wall_s,
+// appendGateLog adds one line per check row that ran to H7_STATE/gate.tsv: time, head, merge (true/false), check, verdict, wall_s,
 // cpu_s, the same fields as the stamp's rows. A log that cannot be written is not a verdict: it is skipped.
 func appendGateLog(rep *Report) {
 	dir := stateDir()
@@ -41,11 +41,7 @@ func appendGateLog(rep *Report) {
 		if c.Verdict == VSkipped {
 			continue
 		}
-		merge := 0
-		if rep.Merge {
-			merge = 1
-		}
-		fmt.Fprintf(&b, "%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), merge, c.ID, c.Verdict, c.WallS, c.CPUS)
+		fmt.Fprintf(&b, "%s\t%s\t%t\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), rep.Merge,c.ID, c.Verdict, c.WallS, c.CPUS)
 	}
 	f, err := os.OpenFile(filepath.Join(dir, "gate.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {

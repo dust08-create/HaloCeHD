@@ -16,5 +16,5 @@ func killTree(pid int) error {
 	return p.Kill()
 }
 
-// trackTree: elsewhere the CPU time is the child's own.
-func trackTree(int) func(*os.ProcessState) time.Duration { return cpuOf }
+// trackTree: elsewhere the CPU time is the child's own and there is nothing to close.
+func trackTree(int) (func(*os.ProcessState) time.Duration, func()) { return cpuOf, func() {} }

@@ -38,7 +38,8 @@ func runTracked(ctx context.Context, cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	cpu := trackTree(cmd.Process.Pid)
+	cpu, done := trackTree(cmd.Process.Pid)
+	defer done() // after the time is read
 	err := cmd.Wait()
 	if m, ok := ctx.Value(meterKey{}).(*cpuMeter); ok && cmd.ProcessState != nil {
 		m.ns.Add(int64(cpu(cmd.ProcessState)))

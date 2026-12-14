@@ -374,7 +374,7 @@ func analysisCacheDir() string {
 func (j analysisJob) key(treeID string, tv *toolVersions) string {
 	sp := j.sp
 	lines := []string{
-		"analysis v1", fmt.Sprint("h7 cache ", cacheVersion),"src " + treeID, "recipe " + sp.r.SHA,
+		"analysis v1", fmt.Sprint("h7 cache ", cacheVersion), "src " + treeID, "recipe " + sp.r.SHA,
 		"gcc " + tv.gcc, "ld " + tv.ld, "bins " + tv.bins,
 		"cc " + sp.tc.cc, "copt " + sp.tc.copt, "cextra " + strings.Join(sp.tc.cextra, " "), "ldextra " + strings.Join(sp.tc.ldextra, " "),
 		"flavour " + sp.fl.Name, "defines " + strings.Join(sp.defines, ","),

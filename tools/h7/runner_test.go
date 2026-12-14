@@ -132,14 +132,15 @@ func TestRunnerNeedsFirst(t *testing.T) {
 
 // A check's row carries the CPU time of the processes it started (a real child here: the test binary itself).
 func TestRunnerCPUSeconds(t *testing.T) {
-	t.Parallel()
 	e := &Env{Clock: newFakeClock()}
 	c := &Check{ID: "cpu", Budget: time.Second, Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
-		_, _, err := runCmd(ctx, "", nil, os.Args[0], "-test.run=^$")
+		os.Setenv("H7_HELPER", "spin") // the test binary's TestMain spins and exits
+		defer os.Unsetenv("H7_HELPER")
+		_, _, err := runCmd(ctx, "", nil, os.Args[0])
 		return nil, err
 	}}
 	rows := runChecks(context.Background(), e, decide(c))
-	if rows[0].Verdict != VPass || rows[0].CPUS <= 0 {
+	if rows[0].Verdict != VPass || rows[0].CPUS < 0.1 {
 		t.Fatalf("%+v", rows[0])
 	}
 }
@@ -155,7 +156,7 @@ func TestGateLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := strings.Split(strings.TrimSpace(string(b)), "\t")
-	if len(f) != 7 || strings.Count(string(b), "\n") != 1 || f[1] != "01234567" || f[2] != "1" || f[3] != "a" || f[4] != VPass || f[5] != "1.50" || f[6] != "2.25" {
+	if len(f) != 7 || strings.Count(string(b), "\n") != 1 || f[1] != "01234567" || f[2] != "true" || f[3] != "a" || f[4] != VPass || f[5] != "1.50" || f[6] != "2.25" {
 		t.Fatalf("gate log %q", b)
 	}
 }
