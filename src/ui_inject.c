@@ -61,7 +61,8 @@ static u32 g_tmpl_data[18];                  /* data ptrs of the templates (mod_
 #define TX_ITEM  17u
 #define UI_EVT_TABLE 0x209030u               /* ui_event_function_table (re/names.tsv), 102 ptrs */
 #define UI_EVT_DEMOS 87u                     /* its slot 87 = 0xCA020: sets the "launch the demos" flag (the main loop calls q_launch_demos 0xD6050) */
-static const u16 s_exit[] UI_A2 = u"EXIT GAME";
+#define UI_EVT_HIDE  86u                     /* slot 86 = 0xCBDE0: the row's init event (hid the row without XDemos); ours composes CLOSE GAME */
+static u8 g_cg_done;                         /* the row bitmap is composed (cleared by every ui_build: a map load re-reads the pixels) */
 static const u16 s_exit_q[] UI_A2 = u"Are you sure you wish\r\nto exit the game? The\r\nconsole will restart.";
 u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg);   /* ui_menu.c */
 static u32 g_new_data[K_TOTAL] UI_A4;        /* data ptr per new tag k */
@@ -234,6 +235,101 @@ static u32 ui_page(u32 pg)
     return 1;
 }
 
+/* CLOSE GAME (#802, D-arch-328): the main menu row's 2-frame bitmap (tag 912, 256x64 DXT3) is rebuilt from the stock row lettering, no game bytes
+ * in the repo. RECIPE: {source, first column, columns} in the stock frames, laid left to right from column 27 (centre ~128, the other rows);
+ * source 0 = tag 912 GAME DEMOS, 1 = tag 277 CAMPAIGN, 2 = tag 382 MULTIPLAYER; the same columns in frame 0 (blue) and frame 1 (white + glow).
+ *   C 277:46..68 | gap 912:144..145 | L 382:80..92 | gap | O 912:189..209 | gap | S 912:210..228 | gap | E 912:146..161 |
+ *   word gap 912:113..125 | GAME 912:31..112 | right glow 912:113..119
+ * (the gap columns are the stock D|E gap: they carry the glow between letters in frame 1). Done once per ui build, in place in the texture cache
+ * slot of tag 912 (the engine's own pixels, resident once the row is shown), band by band so the sources are read before they are overwritten. */
+static const u8 s_cg[12][3] = { {1,46,23}, {0,144,2}, {2,80,13}, {0,144,2}, {0,189,21}, {0,144,2}, {0,210,19}, {0,144,2}, {0,146,16},
+                                {0,113,13}, {0,31,82}, {0,113,7} };
+static const u16 s_cg_tag[3] = { 912, 277, 382 };
+
+static u32 ui_e565(u32 c)                    /* RGB565 -> 0xRRGGBB */
+{
+    u32 r = (c >> 11) & 31u, g = (c >> 5) & 63u, b = c & 31u;
+    return (((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8) | (b << 3) | (b >> 2);
+}
+static u32 ui_pal(u32 e0, u32 e1, u32 k)     /* DXT colour k of the block palette (always the 4 colour mode in DXT3) */
+{
+    u32 r = 0, s, a, b;
+    if (k < 2u) return k ? e1 : e0;
+    for (s = 0; s < 24u; s += 8) {
+        a = (e0 >> s) & 255u;
+        b = (e1 >> s) & 255u;
+        r |= (((k == 2u ? 2u * a + b : a + 2u * b) / 3u) << s);
+    }
+    return r;
+}
+static u32 ui_getpx(const u8 *f, u32 x, u32 y)   /* 0xAARRGGBB of one pixel of a DXT3 frame */
+{
+    const u8 *b = f + (((y >> 2) << 6) + (x >> 2)) * 16u;
+    u32 i = ((y & 3u) << 2) | (x & 3u);
+    return (((b[i >> 1] >> ((i & 1u) << 2)) & 15u) * 17u) << 24 | ui_pal(ui_e565(W16(b, 8)), ui_e565(W16(b, 10)), (W32(b, 12) >> (i << 1)) & 3u);
+}
+static u32 ui_q565(u32 c) { return ((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x1Fu); }
+static void ui_enc(const u32 *p, u8 *o)          /* 16 pixels -> one DXT3 block: alpha exact, colours = the lightest and darkest seen, nearest index */
+{
+    u32 i, k, any = 0, hi = 0, lo = 0, hl = 0, ll = ~0u, l, aw0 = 0, aw1 = 0, ix = 0, e0, e1, best, d, c, s, t;
+    for (i = 0; i < 16u; i++) any |= p[i] >> 24;
+    for (i = 0; i < 16u; i++) {
+        if (any && !(p[i] >> 24)) continue;
+        l = ((p[i] >> 16) & 255u) * 3u + ((p[i] >> 8) & 255u) * 6u + (p[i] & 255u);
+        if (l >= hl) { hl = l; hi = p[i]; }
+        if (l < ll) { ll = l; lo = p[i]; }
+    }
+    W16(o, 8) = (u16)ui_q565(hi);
+    W16(o, 10) = (u16)ui_q565(lo);
+    e0 = ui_e565(ui_q565(hi));
+    e1 = ui_e565(ui_q565(lo));
+    for (i = 0; i < 16u; i++) {
+        if (i < 8u) aw0 |= (p[i] >> 28) << (i * 4u); else aw1 |= (p[i] >> 28) << ((i - 8u) * 4u);
+        for (best = 0, d = ~0u, k = 0; k < 4u; k++) {
+            c = ui_pal(e0, e1, k);
+            for (t = 0, s = 0; s < 24u; s += 8) { l = ((p[i] >> s) & 255u) - ((c >> s) & 255u); t += l * l; }
+            if (t < d) { d = t; best = k; }
+        }
+        ix |= best << (i * 2u);
+    }
+    W32(o, 0) = aw0;
+    W32(o, 4) = aw1;
+    W32(o, 12) = ix;
+}
+
+/* the row's init event (slot 86, fn(ECX = widget, 1 stack arg) -> AL, ret 4, as ui_exit_yes): load the 3 source bitmaps through the engine's texture
+ * cache (0x325C0, EAX = bitmap, stdcall(1, 1): as q_set_texture 0x80250 does, waits until resident), then compose both frames */
+u32 GC_FAST ui_row_init(u32 w, u32 dummy_edx, u32 arg)
+{
+    u8 *src[2][3];
+    u32 band[4][208];                        /* destination columns 24..231 (the lettering spans 27..228); the other blocks are empty */
+    u32 t, f, by, bx, k, x, j, dx, e;
+    (void)w; (void)dummy_edx; (void)arg;
+    if (g_ui_inject_status != 1 && g_ui_inject_status != 6) return 1;
+    if (g_cg_done) return 1;
+    for (t = 0; t < 3u; t++)
+        for (f = 0; f < 2u; f++) {
+            u32 bm = W32(W32(W32(STK_TAG_ARRAY, 0) + s_cg_tag[t] * 32u, 0x14), 0x64) + f * 48u;
+            e = bm;
+            __asm__ volatile("push $1\n\tpush $1\n\tcall *%1" : "+a"(e) : "r"(0x325C0u) : "ecx", "edx", "memory", "cc");
+            src[f][t] = (u8 *)W32(bm, 0x2C);
+        }
+    for (f = 0; f < 2u; f++)
+        for (by = 0; by < 16u; by++) {
+            ui_zero((u32)band, sizeof band);
+            for (dx = 3, k = 0; k < 12u; k++)
+                for (x = 0; x < s_cg[k][2]; x++, dx++)
+                    for (j = 0; j < 4u; j++) band[j][dx] = ui_getpx(src[f][s_cg[k][0]], s_cg[k][1] + x, by * 4u + j);
+            for (bx = 0; bx < 64u; bx++) {
+                u32 p[16], i;
+                for (i = 0; i < 16u; i++) { u32 c = bx * 4u + (i & 3u) - 24u; p[i] = c < 208u ? band[i >> 2][c] : 0; }
+                ui_enc(p, src[f][0] + ((by << 6) + bx) * 16u);
+            }
+        }
+    g_cg_done = 1;
+    return 1;
+}
+
 /* CR0.WP off + cli (crash_rel.c pattern); the hook's popfd restores IF */
 static inline u32 ui_wp_off(void)
 {
@@ -371,23 +467,15 @@ static u32 ui_build(u32 orig)
     /* ---- GAME DEMOS -> EXIT GAME (#802, D-arch-284): the row's text (ref 4 of main_menu_options, 22 B in place), the row always shown (its init
      * event, fn 86, hid it without the XDemos folder: no longer run) and A / START open our confirm modal instead of the demos wait screen
      * (flags 0x88 -> 0x08: open the dependency, no fn). Slot 87 of the event table, only the demos row ran it, becomes the YES action. */
-    b = W32(g_tmpl_data[TX_OPTS], 4) + 4u * 20u;
-    ui_cp(W32(b, 12), (u32)s_exit, sizeof(s_exit));
-    W32(b, 0) = sizeof(s_exit);
-    b = g_tmpl_data[TX_ITEM];                                      /* the rows are bitmaps (the words as pictures): EXIT GAME has none, so the */
-    W32(b, 0x3C) = 0;                                              /* row draws its string: no bitmap, the label template's font (large_ui), */
-    W32(b, 0x44) = 0xFFFFFFFFu;                                    /* opaque (alpha 1; its colour is the menu blue, the engine whitens it on focus), centred */
-    W32(b, 0x100) = W32(g_tmpl_data[4], 0x100);
-    W32(b, 0x108) = W32(g_tmpl_data[4], 0x108);
-    W32(b, 0x10C) = 0x3F800000u;
-    W16(b, 0x11C) = 2;
-    e = W32(b, 0x54 + 4);
-    W32(e, 0) &= ~0x80u;
+    b = g_tmpl_data[TX_ITEM];                                      /* the row keeps its bitmap (tag 912, the stock 2-frame swap on focus): CLOSE GAME, */
+    e = W32(b, 0x54 + 4);                                          /* composed in place by ui_row_init (event 0, fn 86, now ours) */
     for (i = 1; i < 3u; i++) {
         W32(e, i * UI_EVENT) = 8;
         W32(e, i * UI_EVENT + 8 + 0x0C) = ui_tagid(K_XMODAL);
     }
+    g_cg_done = 0;
     if (W32(UI_EVT_TABLE, UI_EVT_DEMOS * 4u) == 0x000CA020u) W32(UI_EVT_TABLE, UI_EVT_DEMOS * 4u) = (u32)ui_exit_yes;
+    if (W32(UI_EVT_TABLE, UI_EVT_HIDE * 4u) == 0x000CBDE0u) W32(UI_EVT_TABLE, UI_EVT_HIDE * 4u) = (u32)ui_row_init;
     /* ---- go live: new tag array + count */
     W32(STK_TAG_ARRAY, 0) = nt;
     W32(W32(STK_TAG_HEADER, 0), 0x0C) = UI_TAGS + K_TOTAL;
