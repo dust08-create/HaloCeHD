@@ -49,38 +49,102 @@ func descendants(root int) []int {
 			p = pp
 		}
 	}
+	noteDescendants(root, out)
 	return out
 }
 
-// A pid is only ever ended by these tests when it is one of ours. Windows reuses pids quickly and the tests run in
-// parallel, so a pid read from a file or a process snapshot can name an unrelated program by the time it is used (a
-// reused pid once hit the owner's Task Manager, #860). Ours means: started after this test binary started, and one of
-// the programs these tests start. Anything else is neither counted as a survivor nor ended.
+// noteDescendants records what a snapshot of root's tree shows as ours. While root lives its chain to us must hold; once it
+// is gone (its children keep its pid as their parent) it counts when no live process has root's id any more, because a
+// live one with that id is not the process these children came from.
+func noteDescendants(root int, pids []int) {
+	if _, alive := ctimeOf(root); alive {
+		noteOurs(pids)
+		return
+	}
+	for _, p := range pids {
+		if ct, ok := ctimeOf(p); ok && ct >= testStart {
+			seenPids.Store(p, ct)
+		}
+	}
+}
+
+// A pid is only ever ended by these tests when it is provably one of ours. Windows reuses pids quickly and the tests run
+// in parallel, so a pid read from a file or a process snapshot can name an unrelated program by the time it is used (a
+// reused pid once hit the owner's Task Manager, #860). A pid is ours when all of these hold:
+//   - it started after this test binary and is one of the programs these tests start (extra guards), and
+//   - either its parent chain leads to this test process with every parent no younger than its child (a reused parent id
+//     is younger, so it breaks the chain), or this test saw it earlier (descendants snapshot, pid file read with the
+//     chain intact) and it still has the creation time it had then.
+//
+// A detached process whose parent is gone is only ours through the second route. Anything else is neither counted as a
+// survivor nor ended.
 var (
-	testStart int64 // creation time of this test process (FILETIME), set at the first use
+	testStart int64 // creation time of this test process (FILETIME); set once in TestMain, read only afterwards
 	ourExes   = map[string]bool{"python.exe": true, "scratch.exe": true, "bash.exe": true, "powershell.exe": true, "conhost.exe": true, "cmd.exe": true}
+	seenPids  sync.Map // pid -> creation time it had when this test saw it as its own
 )
 
-func ownStart() int64 {
-	if testStart == 0 {
-		me, _ := syscall.GetCurrentProcess()
-		testStart, _ = startTime(me)
+func initOwnStart() {
+	me, _ := syscall.GetCurrentProcess()
+	testStart, _ = startTime(me)
+}
+
+// ctimeOf is the creation time of pid.
+func ctimeOf(pid int) (int64, bool) {
+	h, err := syscall.OpenProcess(0x1000, false, uint32(pid))
+	if err != nil {
+		return 0, false
 	}
-	return testStart
+	defer syscall.CloseHandle(h)
+	return startTime(h)
+}
+
+// chainToUs says whether pid's parents, each no younger than its child, lead to this test process.
+func chainToUs(pid int) bool {
+	ct, ok := ctimeOf(pid)
+	if !ok {
+		return false
+	}
+	for n := 0; n < 32; n++ {
+		pp, _ := parentOf(pid)
+		if pp == 0 {
+			return false
+		}
+		if pp == os.Getpid() {
+			return true
+		}
+		pt, ok := ctimeOf(pp)
+		if !ok || pt > ct {
+			return false
+		}
+		pid, ct = pp, pt
+	}
+	return false
+}
+
+// noteOurs records the pids whose chain to us holds right now, so that they stay ours after their parents are gone.
+func noteOurs(pids []int) {
+	for _, p := range pids {
+		if chainToUs(p) {
+			if ct, ok := ctimeOf(p); ok {
+				seenPids.Store(p, ct)
+			}
+		}
+	}
 }
 
 func isOurs(pid int) bool {
-	h, err := syscall.OpenProcess(0x1000, false, uint32(pid))
-	if err != nil {
+	ct, ok := ctimeOf(pid)
+	if !ok || ct < testStart {
 		return false
 	}
-	defer syscall.CloseHandle(h)
-	t, ok := startTime(h)
-	if !ok || t < ownStart() {
+	if _, exe := parentOf(pid); !ourExes[strings.ToLower(exe)] {
 		return false
 	}
-	_, exe := parentOf(pid)
-	return ourExes[strings.ToLower(exe)]
+	if v, ok := seenPids.Load(pid); ok && v.(int64) == ct {
+		return true
+	}
+	return chainToUs(pid)
 }
 
 // killOurs ends pid when isOurs says it is ours; it reports whether it did.

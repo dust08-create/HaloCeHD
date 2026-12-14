@@ -47,6 +47,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "build: %v\n%s", err, out)
 		os.Exit(2)
 	}
+	initOwnStart()
 	os.Setenv("SCRATCH_ROOT", testRoot)
 	code := m.Run()
 	os.RemoveAll(d)
@@ -144,6 +145,7 @@ func readPids(t *testing.T, path string, wait time.Duration) []int {
 					out = append(out, n)
 				}
 			}
+			noteOurs(out)
 			return out
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -339,8 +341,11 @@ func killShell(t *testing.T, name string, shell *exec.Cmd, pf string) {
 		t.Fatalf("the launcher's parent is %d (%s), not a shell", ppid, exe)
 	}
 	t.Logf("%s: launcher %d, calling shell %d (%s)", name, launcher, ppid, exe)
+	if !isOurs(ppid) {
+		t.Fatalf("guard refused: calling shell %d (%s) is not provably a process of this test; not ended", ppid, exe)
+	}
 	if !killOurs(ppid) {
-		t.Fatalf("calling shell %d (%s) is not a process of this test; not ended", ppid, exe)
+		t.Fatalf("kill failed: TerminateProcess of the calling shell %d (%s) did not succeed", ppid, exe)
 	}
 	requireDead(t, append(pids, launcher), 8*time.Second)
 }
