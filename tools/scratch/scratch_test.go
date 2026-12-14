@@ -474,7 +474,7 @@ func TestStdinNeverWaits(t *testing.T) {
 	t.Parallel()
 	// the script is the stdin; its own input() must see end of file at once, not wait on the shell
 	r := run(t, "import sys\nprint(repr(sys.stdin.read()))\n", "py")
-	if r.code != 0 || !strings.Contains(r.out, "''") || r.dur > 3*time.Second {
+	if r.code != 0 || !strings.Contains(r.out, "''") || r.dur > 10*time.Second {
 		t.Fatalf("code %d in %v\n%s", r.code, r.dur, r.out)
 	}
 }

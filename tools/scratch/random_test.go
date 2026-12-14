@@ -62,7 +62,7 @@ func noteDescendants(root int, pids []int) {
 		return
 	}
 	for _, p := range pids {
-		if ct, ok := ctimeOf(p); ok && ct >= testStart {
+		if ct, ok := ctimeOf(p); ok && ct >= testStart && exeOK(p) {
 			seenPids.Store(p, ct)
 		}
 	}
@@ -125,7 +125,7 @@ func chainToUs(pid int) bool {
 // noteOurs records the pids whose chain to us holds right now, so that they stay ours after their parents are gone.
 func noteOurs(pids []int) {
 	for _, p := range pids {
-		if chainToUs(p) {
+		if chainToUs(p) && exeOK(p) {
 			if ct, ok := ctimeOf(p); ok {
 				seenPids.Store(p, ct)
 			}
@@ -133,18 +133,28 @@ func noteOurs(pids []int) {
 	}
 }
 
+// exeOK says whether pid runs one of the programs these tests start.
+func exeOK(pid int) bool {
+	_, exe := parentOf(pid)
+	return ourExes[strings.ToLower(exe)]
+}
+
 func isOurs(pid int) bool {
 	ct, ok := ctimeOf(pid)
 	if !ok || ct < testStart {
 		return false
 	}
-	if _, exe := parentOf(pid); !ourExes[strings.ToLower(exe)] {
+	if v, ok := seenPids.Load(pid); ok && v.(int64) == ct {
+		return true // decided before for this very process (same creation time)
+	}
+	if !exeOK(pid) {
 		return false
 	}
-	if v, ok := seenPids.Load(pid); ok && v.(int64) == ct {
+	if chainToUs(pid) {
+		seenPids.Store(pid, ct)
 		return true
 	}
-	return chainToUs(pid)
+	return false
 }
 
 // killOurs ends pid when isOurs says it is ours; it reports whether it did.
