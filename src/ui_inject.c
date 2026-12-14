@@ -44,6 +44,9 @@ _Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 12 && UI_PAGE_COUNT == 6, "
 /* the state: the scratch block and its bump pointer, the template data pointers, the data pointer and kind of every new tag, the menu tag
  * per page (the asm dispatch), the first help string per page row (6 per page) and the edit list's tag id */
 u32 g_ui_scratch, g_ui_bump;                 /* base of the UI_SCRATCH block (alloc at boot), bump pointer */
+#ifdef SAVES_FOLDER
+u32 g_ui_gen;                                /* counts ui_build runs: the unused tail of the block is only free until the next one (sv_scan.c keeps its work block there; #857) */
+#endif
 u32 g_ui_inject_status;                      /* 0 never, 1 ok, 2+ = fail reason (debug) */
 static u32 g_tmpl_data[13];                  /* data ptrs of the 13 templates (mod_tmpl_check order, the scenario last) */
 static u32 g_new_data[K_TOTAL] UI_A4;        /* data ptr per new tag k */
@@ -231,6 +234,9 @@ static u32 ui_build(u32 orig)
     u32 i, d, b, e, n, src, nt, t;
     u32 tref = W32(g_tmpl_data[8], 4);
     g_ui_bump = g_ui_scratch;
+#ifdef SAVES_FOLDER
+    g_ui_gen++;
+#endif
     g_ui_inject_status = 5;
     /* ---- new tag array */
     if (!(nt = ui_salloc((UI_TAGS + K_TOTAL) * 32u))) return 0;
