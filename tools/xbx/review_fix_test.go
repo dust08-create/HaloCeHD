@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -13,8 +12,8 @@ import (
 
 // Review fix round of #632 (D-proc-157): the tests run the real commands over the fake console.
 
-// the boot note reaches --json (Emit, Fail, Refuse) and the MCP reply
-func TestBootNoteInJSONAndMCP(t *testing.T) {
+// the boot note reaches --json (Emit, Fail, Refuse)
+func TestBootNoteInJSON(t *testing.T) {
 	e, _ := newQEnv(t, "", "")
 	e.f.mapName = "a30"
 	writeBootLast(0x1111) // xbx last saw another boot: the console restarted since
@@ -42,14 +41,6 @@ func TestBootNoteInJSONAndMCP(t *testing.T) {
 		if err := json.Unmarshal(b.Bytes(), &m); err != nil || m["boot_note"] != "the console restarted" {
 			t.Errorf("%s: %q (%v)", name, b.String(), err)
 		}
-	}
-	// through the MCP path: the text block of a tool reply carries it
-	writeBootLast(0x1111)
-	c := startMCP(t, e)
-	r := c.call("tools/call", map[string]any{"name": "status", "arguments": map[string]any{}})
-	txt := r["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(txt, `"boot_note"`) || !strings.Contains(txt, `"ticket":"630"`) {
-		t.Fatalf("MCP reply lacks boot_note or the ticket: %s", txt)
 	}
 }
 
@@ -97,93 +88,6 @@ func TestMapUIRefusedBeforeOpen(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(os.Getenv("XBX_AGENT"), seatFile)); err == nil {
 		t.Error("a refused map ui must not create or renew the seat")
-	}
-}
-
-func TestMCPNeedsTicketAndNamesIt(t *testing.T) {
-	e, _ := newQEnv(t, "", "")
-	m := &mcpServer{c: &Ctx{}}
-	if m.ticket() != "" { // the seat in the env is held by ticket 630: it must not be borrowed
-		t.Fatalf("no fallback to the seat holder, got %q", m.ticket())
-	}
-	var o, er bytes.Buffer
-	if code := realMain([]string{"mcp"}, &o, &er); code != 2 || !strings.Contains(er.String(), "ticket") {
-		t.Fatalf("mcp without a ticket: %d %q", code, er.String())
-	}
-	c := startMCP(t, e)
-	r := c.call("tools/call", map[string]any{"name": "toggle", "arguments": map[string]any{"name": "nope", "action": "on"}})
-	if txt := r["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string); !strings.Contains(txt, "ticket 630") {
-		t.Fatalf("an error reply names the ticket: %q", txt)
-	}
-}
-
-func TestMCPArgumentValidation(t *testing.T) {
-	e, fq := newQEnv(t, "", "")
-	c := startMCP(t, e)
-	bad := []struct {
-		tool string
-		args map[string]any
-	}{
-		{"press", map[string]any{"buttons": "-x"}},
-		{"press", map[string]any{"buttons": "A --json"}},
-		{"press", map[string]any{"buttons": "FLY"}},
-		{"step", map[string]any{"buttons": "A+NOPE"}},
-		{"toggle", map[string]any{"name": "--json", "action": "on"}},
-		{"toggle", map[string]any{"name": "god", "action": "maybe"}},
-		{"scene", map[string]any{"action": "load", "name": "../x"}},
-		{"scene", map[string]any{"action": "save", "name": "a30_x", "note": "--json"}},
-		{"map", map[string]any{"level": "-a30"}},
-		{"menu", map[string]any{"route": "--help"}},
-		{"hold", map[string]any{"frames": 5, "ls": "9,9"}},
-	}
-	for _, b := range bad {
-		r := c.call("tools/call", map[string]any{"name": b.tool, "arguments": b.args})
-		if r["result"].(map[string]any)["isError"] != true {
-			t.Errorf("%s %v must be rejected: %v", b.tool, b.args, r)
-		}
-	}
-	if len(fq.Pads) != 0 || len(fq.Scenes) != 0 {
-		t.Errorf("a rejected call sent something: pads %d scenes %d", len(fq.Pads), len(fq.Scenes))
-	}
-	if err := checkMCPArgs("press", map[string]any{"buttons": "DOWN a+x LT"}); err != nil {
-		t.Errorf("valid buttons rejected: %v", err)
-	}
-}
-
-func TestMcpJSONPathForm(t *testing.T) {
-	p, err := repoFile(".mcp.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(p)
-	var cfg struct {
-		McpServers map[string]struct {
-			Command string            `json:"command"`
-			Args    []string          `json:"args"`
-			Env     map[string]string `json:"env"`
-		} `json:"mcpServers"`
-	}
-	if err := json.Unmarshal(b, &cfg); err != nil {
-		t.Fatal(err)
-	}
-	x, ok := cfg.McpServers["xbx"]
-	if !ok || len(x.Args) != 1 || x.Args[0] != "mcp" {
-		t.Fatalf("xbx server: %+v", x)
-	}
-	// from the HaloCeHD checkout the default is the sibling toolchain folder; XBX_EXE overrides it
-	if !regexp.MustCompile(`^\$\{XBX_EXE:-\.\./toolchain/bin/xbx\.exe\}$`).MatchString(x.Command) {
-		t.Errorf("command %q: want ${XBX_EXE:-../toolchain/bin/xbx.exe}", x.Command)
-	}
-	if strings.Contains(x.Command, ":\\") || strings.Contains(x.Command, "/Users/") {
-		t.Errorf("no absolute user path in .mcp.json: %q", x.Command)
-	}
-	if !strings.Contains(x.Env["XBX_TICKET"], "XBX_TICKET") {
-		t.Errorf("the ticket must be passed on to the server: %v", x.Env)
-	}
-	doc, _ := repoFile("docs/modules/tooling.md")
-	d, _ := os.ReadFile(doc)
-	if !strings.Contains(string(d), "XBX_EXE") {
-		t.Error("tooling.md must document XBX_EXE for worktrees")
 	}
 }
 

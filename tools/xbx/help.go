@@ -25,7 +25,6 @@ var surfaceGroups = []helpGroup{
 	{"scripts and bundles", []string{"run", "replay", "bundle ls", "bundle pull", "bundle replay"}},
 	{"crash and telemetry", []string{"crash ls", "crash pull", "crash decode", "crash mem", "crash bt", "crash rings", "recover status", "recover dump", "recover resume", "telem ls", "telem pull", "telem tail"}},
 	{"outputs and cleanup", []string{"gc", "keep"}},
-	{"mcp", []string{"mcp"}},
 }
 
 const outputsHelp = `outputs and cleanup
