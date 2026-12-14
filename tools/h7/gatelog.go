@@ -8,11 +8,8 @@ import (
 	"time"
 )
 
-// stateDir is H7_STATE, default %LOCALAPPDATA%/h7/state: the machine-local files the gate and its stages share.
-func stateDir() string {
-	if d := os.Getenv("H7_STATE"); d != "" {
-		return d
-	}
+// h7Local is %LOCALAPPDATA%/h7/<name> (the user cache directory when that is unset), "" when neither exists.
+func h7Local(name string) string {
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
 		var err error
@@ -20,7 +17,15 @@ func stateDir() string {
 			return ""
 		}
 	}
-	return filepath.Join(base, "h7", "state")
+	return filepath.Join(base, "h7", name)
+}
+
+// stateDir is H7_STATE, default %LOCALAPPDATA%/h7/state: the machine-local files the gate and its stages share.
+func stateDir() string {
+	if d := os.Getenv("H7_STATE"); d != "" {
+		return d
+	}
+	return h7Local("state")
 }
 
 // appendGateLog adds one line per check row that ran to H7_STATE/gate.tsv: time, head, merge (0/1), check, verdict, wall_s,

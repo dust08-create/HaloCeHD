@@ -31,15 +31,9 @@ func openCache() *buildCache {
 	case d == "off":
 		return nil
 	case d == "":
-		l := os.Getenv("LOCALAPPDATA")
-		if l == "" {
-			c, err := os.UserCacheDir()
-			if err != nil {
-				return nil
-			}
-			l = c
+		if d = h7Local("cache"); d == "" {
+			return nil
 		}
-		d = filepath.Join(l, "h7", "cache")
 	}
 	return &buildCache{dir: d}
 }

@@ -76,7 +76,7 @@ func TestChecksRegistry(t *testing.T) {
 		t.Errorf("registered %v, but the sources define %v: a check must call registerCheck from init() (nothing else to edit; this test needs no list)", got, want)
 	}
 	var out, errb bytes.Buffer
-	if realMain([]string{"checks"}, &out, &errb) != 0 || !strings.Contains(out.String(), "budget 10s") {
+	if realMain([]string{"checks"}, &out, &errb) != 0 || !strings.Contains(out.String(), "expected 10s") {
 		t.Errorf("h7 checks: %q", out.String())
 	}
 }

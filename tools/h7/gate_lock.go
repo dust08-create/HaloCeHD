@@ -26,14 +26,7 @@ func gateLockDir() string {
 	if v := os.Getenv("H7_GATE_LOCK"); v != "" {
 		return v
 	}
-	base := os.Getenv("LOCALAPPDATA")
-	if base == "" {
-		var err error
-		if base, err = os.UserCacheDir(); err != nil {
-			return ""
-		}
-	}
-	return filepath.Join(base, "h7", "gate.lock")
+	return h7Local("gate.lock")
 }
 
 // acquireGateLock returns the release function (never nil).
