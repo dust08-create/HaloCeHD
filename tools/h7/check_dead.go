@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 )
 
 // dead (#752, S6 of #734; port of git:archive/gate-pre-h7:gate/crates/checks/src/integ/dead.rs, #120): symbols nothing reaches. The analysis link
@@ -30,7 +29,6 @@ func init() {
 		Short:  "no function or object that the analysis link (ld --gc-sections) discards in every flavour, against a shrink-only baseline",
 		Rule:   "D-arch-18 check 3, #120, #752",
 		Inputs: []string{"src/**", deadBaseline, deadAllow},
-		Budget: 60 * time.Second,
 		Run:    checkDead,
 	})
 }

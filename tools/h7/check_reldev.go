@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // reldev (#750, S7 of #734; port of git:archive/gate-pre-h7:gate/crates/checks/src/reldev.rs, #445): the release image holds no dev or playtest
@@ -52,7 +51,6 @@ func init() {
 		Rule:   "#445, #750, D-proc-124",
 		Inputs: []string{"src/**", reldevAllowFile},
 		Needs:  "build", // reads the gate's head builds (#749)
-		Budget: 60 * time.Second,
 		Run:    checkReldev,
 	})
 }

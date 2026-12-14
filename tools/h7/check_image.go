@@ -10,7 +10,6 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // The checks of the build stage that read what the build made (#749, S4 of #734): cave, release, dev-cap, folders.
@@ -23,7 +22,6 @@ func init() {
 		Rule:   "D-arch-13 (the cave grows as needed; flavours.tsv)",
 		Inputs: buildInputs,
 		Needs:  "build",
-		Budget: 5 * time.Second,
 		Run:    checkCave,
 	})
 	registerCheck(&Check{
@@ -32,7 +30,6 @@ func init() {
 		Rule:   "release bytes are reported on the ticket (D-arch-13); #734 S4",
 		Inputs: buildInputs,
 		Needs:  "build",
-		Budget: 5 * time.Second,
 		Run:    checkRelease,
 	})
 	registerCheck(&Check{
@@ -41,7 +38,6 @@ func init() {
 		Rule:   "D-arch-237, D-proc-232 Q4 (src/recipe/memory.tsv dev_region_bytes). The static dev image is a recipe constraint (dv_img = cave - cave_release, set by 10_core_hooks.asm) plus the cave bytes measured on the built images; peak use is hardware evidence (xbx telem)",
 		Inputs: buildInputs,
 		Needs:  "build",
-		Budget: 15 * time.Second,
 		Run:    checkDevCap,
 	})
 	registerCheck(&Check{
@@ -50,7 +46,6 @@ func init() {
 		Rule:   "D-arch-238 (release, playtest, dev); replaces the old build-folders test",
 		Inputs: buildInputs,
 		Needs:  "build",
-		Budget: 5 * time.Second,
 		Run:    checkFolders,
 	})
 }

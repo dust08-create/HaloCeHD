@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // emails (D-proc-103, #245): every commit in base..HEAD has an author and a committer email on the allowlist
@@ -25,7 +24,6 @@ func init() {
 		Rule:      "D-proc-103",
 		Always:    true,
 		AlwaysWhy: "judges the commits of the range, not files",
-		Budget:    5 * time.Second,
 		Run:       checkEmails,
 	})
 }

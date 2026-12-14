@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 func decide(cs ...*Check) []Decision {
@@ -23,12 +22,12 @@ func decide(cs ...*Check) []Decision {
 func TestRunnerVerdicts(t *testing.T) {
 	clk := newFakeClock()
 	e := &Env{Clock: clk}
-	pass := &Check{ID: "pass", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) { return nil, nil }}
-	fail := &Check{ID: "fail", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) {
+	pass := &Check{ID: "pass", Run: func(context.Context, *Env) ([]Finding, error) { return nil, nil }}
+	fail := &Check{ID: "fail", Run: func(context.Context, *Env) ([]Finding, error) {
 		return []Finding{{Rule: "r", Msg: "m", Fix: "f"}}, nil
 	}}
-	tool := &Check{ID: "tool", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no such tool") }}
-	skipped := &Check{ID: "skipped", Budget: time.Second}
+	tool := &Check{ID: "tool", Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no such tool") }}
+	skipped := &Check{ID: "skipped"}
 	ds := append(decide(pass, fail, tool), Decision{Check: skipped, Because: "nothing changed"})
 	rows := runChecks(context.Background(), e, ds)
 	want := []string{VPass, VFail, VTool, VSkipped}
@@ -52,7 +51,7 @@ func TestRunnerGateTimeout(t *testing.T) {
 	clk := newFakeClock()
 	e := &Env{Clock: clk}
 	cancelled := make(chan struct{})
-	slow := &Check{ID: "slow", Budget: time.Second, Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
+	slow := &Check{ID: "slow", Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
 		<-ctx.Done()
 		close(cancelled)
 		return nil, ctx.Err()
@@ -81,7 +80,7 @@ func TestRunnerAbandonsStuckCheck(t *testing.T) {
 	e := &Env{Clock: clk}
 	release := make(chan struct{})
 	defer close(release)
-	stuck := &Check{ID: "stuck", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) {
+	stuck := &Check{ID: "stuck", Run: func(context.Context, *Env) ([]Finding, error) {
 		<-release
 		return nil, nil
 	}}
@@ -104,18 +103,18 @@ func TestRunnerNeedsFirst(t *testing.T) {
 	e := &Env{Clock: newFakeClock()}
 	var buildDone atomic.Bool
 	var early atomic.Bool
-	build := &Check{ID: "build", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) {
+	build := &Check{ID: "build", Run: func(context.Context, *Env) ([]Finding, error) {
 		for range 500 {
 			runtime.Gosched() // give a wrongly early start a chance to show
 		}
 		buildDone.Store(true)
 		return nil, nil
 	}}
-	user := &Check{ID: "user", Budget: time.Second, Needs: "build", Run: func(context.Context, *Env) ([]Finding, error) {
+	user := &Check{ID: "user", Needs: "build", Run: func(context.Context, *Env) ([]Finding, error) {
 		early.Store(!buildDone.Load())
 		return nil, nil
 	}}
-	other := &Check{ID: "other", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) {
+	other := &Check{ID: "other", Run: func(context.Context, *Env) ([]Finding, error) {
 		early.Store(early.Load() || !buildDone.Load())
 		return nil, nil
 	}}
@@ -123,7 +122,7 @@ func TestRunnerNeedsFirst(t *testing.T) {
 	if early.Load() {
 		t.Fatal("a check started before the build finished")
 	}
-	broken := &Check{ID: "build", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no gcc") }}
+	broken := &Check{ID: "build", Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no gcc") }}
 	rows := runChecks(context.Background(), e, decide(user, broken))
 	if rows[0].Verdict != VSkipped || rows[1].Verdict != VTool {
 		t.Fatalf("%+v", rows)
@@ -133,7 +132,7 @@ func TestRunnerNeedsFirst(t *testing.T) {
 // A check's row carries the CPU time of the processes it started (a real child here: the test binary itself).
 func TestRunnerCPUSeconds(t *testing.T) {
 	e := &Env{Clock: newFakeClock()}
-	c := &Check{ID: "cpu", Budget: time.Second, Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
+	c := &Check{ID: "cpu", Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
 		os.Setenv("H7_HELPER", "spin") // the test binary's TestMain spins and exits
 		defer os.Unsetenv("H7_HELPER")
 		_, _, err := runCmd(ctx, "", nil, os.Args[0])
@@ -195,7 +194,7 @@ func TestAggregateAndExit(t *testing.T) {
 func TestRunnerPanicIsATool(t *testing.T) {
 	t.Parallel()
 	e := &Env{Clock: newFakeClock()}
-	boom := &Check{ID: "boom", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) { panic("bug") }}
+	boom := &Check{ID: "boom", Run: func(context.Context, *Env) ([]Finding, error) { panic("bug") }}
 	rows := runChecks(context.Background(), e, decide(boom))
 	if rows[0].Verdict != VTool || rows[0].ToolError != "check panicked: bug" {
 		t.Fatalf("%+v", rows[0])

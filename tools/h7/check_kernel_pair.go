@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // kernel-pair (#806 S1, D-arch-296, D-arch-299, D-arch-305): the kernel the image carries is the pinned one. For every built flavour it
@@ -21,7 +20,6 @@ func init() {
 		Rule:   "D-arch-296, D-arch-299, D-arch-305 (#806)",
 		Inputs: []string{"src/**", "tools/h7/**"},
 		Needs:  "build",
-		Budget: 20 * time.Second,
 		Run:    checkKernelPair,
 	})
 }

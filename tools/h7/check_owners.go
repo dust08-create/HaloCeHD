@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 )
 
 // owners (D-arch-2; ported from the owner rule of git:archive/gate-pre-h7:gate/crates/codemap/src/descr.rs `inventory`): every file under
@@ -27,7 +26,6 @@ func init() {
 		Short:  "every src file has exactly one module owner (modules.json), and the hand inputs parse",
 		Rule:   "D-arch-2",
 		Inputs: []string{"src/**", ownersModules, ownersEntries},
-		Budget: 5 * time.Second,
 		Run:    checkOwners,
 	})
 }

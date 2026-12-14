@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -28,7 +27,6 @@ func init() {
 		Short:  "file references in the changed authored files resolve",
 		Rule:   "refcheck (#48 048g), diff only (#734)",
 		Inputs: []string{"*.md", "**/*.md", "src/**", "tools/**", "tests/**", "docs/**"},
-		Budget: 10 * time.Second,
 		Run:    checkRefcheck,
 	})
 }

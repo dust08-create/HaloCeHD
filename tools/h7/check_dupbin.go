@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // dupbin (#752, S6 of #734; port of the object-byte half of git:archive/gate-pre-h7:gate/crates/checks/src/integ/dup.rs, #121): the same code is
@@ -29,7 +28,6 @@ func init() {
 		Short:  "no two functions compile to the same bytes (analysis objects), against a shrink-only baseline",
 		Rule:   "D-arch-18 check 2, #121, #752",
 		Inputs: []string{"src/**", dupbinBaseline},
-		Budget: 60 * time.Second,
 		Run:    checkDupbin,
 	})
 }

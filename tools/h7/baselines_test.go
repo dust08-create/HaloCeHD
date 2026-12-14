@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Every baseline path the code names is in data/baselines.txt, and every row of the list is well formed. A new
@@ -128,7 +127,7 @@ func TestNewBaselineThroughGit(t *testing.T) {
 				t.Fatalf("%v %+v", err, rep)
 			}
 			var msgs []string
-			for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"asm"}, false))) {
+			for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"asm"}, false)) {
 				if r.Verdict == VTool {
 					t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
 				}
@@ -184,7 +183,7 @@ func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
 		t.Fatalf("%v %+v", err, rep)
 	}
 	got := map[string]string{}
-	for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"stack"}, false))) {
+	for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack"}, false)) {
 		for _, f := range r.Findings {
 			got[r.ID] += f.Msg + "|"
 		}
@@ -192,20 +191,4 @@ func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
 	if !strings.Contains(got["stack"], "row added vs the merge base: src/asm/a.asm:g") {
 		t.Errorf("stack: %q", got["stack"])
 	}
-}
-
-// roomy gives every selected check a budget of at least a minute. These tests judge a check's findings through real git
-// and real processes; the production budget (5 s for asm) is exercised by the runner tests, and on a loaded PC (the
-// whole gate runs at once) a test that borrows the production budget fails with BUDGET instead of judging (#860).
-func roomy(ds []Decision) []Decision {
-	out := make([]Decision, len(ds))
-	for i, d := range ds {
-		out[i] = d
-		if d.Check.Budget < time.Minute {
-			c := *d.Check
-			c.Budget = time.Minute
-			out[i].Check = &c
-		}
-	}
-	return out
 }

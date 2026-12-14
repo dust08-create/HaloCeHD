@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"time"
 )
 
 // local_path (#9): the repo is public, so a changed text file must not hold a local user folder (C:\Users\NAME,
@@ -36,7 +35,6 @@ func init() {
 		Rule:      "#9",
 		Always:    true,
 		AlwaysWhy: "judges the content of every changed file, whatever its name",
-		Budget:    15 * time.Second, // the gate reads the whole tree, oxos/ (#820) included
 		Run:       checkLocalPath,
 	})
 }

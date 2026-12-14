@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 )
 
 // stack (task 044a, issue #44 rule 2b; ported from git:archive/gate-pre-h7:gate/crates/archcheck/src/stack.rs): an asm routine reserves at
@@ -27,7 +26,6 @@ func init() {
 		Short:  "an asm routine reserves at most 4096 bytes of stack",
 		Rule:   "#44 rule 2b (task 044a)",
 		Inputs: []string{"src/**/*.asm", "src/**/*.inc", stackBaseline},
-		Budget: 5 * time.Second,
 		Run:    checkStack,
 	})
 }

@@ -73,7 +73,7 @@ func acquireGateLock(errw io.Writer, cmdName string) func() {
 }
 
 // heavyCmds take the seat: the commands that load the machine and whose wall time is measured.
-var heavyCmds = map[string]bool{"check": true, "gate": true, "test": true}
+var heavyCmds = map[string]bool{"check": true, "gate": true, "test": true, "merge": true}
 
 // worktreeName is the ticket worktree (wt/<n>) the directory is in, else its last element.
 func worktreeName(dir string) string {

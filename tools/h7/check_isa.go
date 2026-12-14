@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // isa (#749, S4 of #734; replaces tools/check_isa.py and its capstone dependency): the Xbox CPU is a Pentium III, so
@@ -244,7 +243,6 @@ func init() {
 		Rule:   "P3 = MMX + SSE1 only (replaces tools/check_isa.py)",
 		Inputs: []string{"src/**", "tools/h7/data/isa_mnemonics.tsv"},
 		Needs:  "build",
-		Budget: 15 * time.Second,
 		Run:    checkIsa,
 	})
 }

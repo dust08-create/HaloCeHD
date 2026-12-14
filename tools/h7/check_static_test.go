@@ -327,7 +327,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		// through the runner: the checks share one tree listing while each has its own context (a cancelled
 		// context of a finished check must not break the others)
 		out := map[string][]Finding{}
-		for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"stack", "asm", "owners", "meter", "refcheck"}, false))) {
+		for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "asm", "owners", "meter", "refcheck"}, false)) {
 			if r.Verdict == VTool {
 				t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
 			}

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // asm (#109, D-arch-18 check 6, D-arch-129; ported from git:archive/gate-pre-h7:gate/crates/checks/src/integ/asm.rs and baseline.rs): the
@@ -29,7 +28,6 @@ func init() {
 		Short:  "asm only shrinks: line counts and global labels against a shrink-only baseline",
 		Rule:   "D-arch-129, D-arch-18 check 6",
 		Inputs: []string{"src/**/*.asm", "src/**/*.inc", asmBaseline},
-		Budget: 5 * time.Second,
 		Run:    checkAsm,
 	})
 }

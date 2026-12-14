@@ -5,7 +5,6 @@ import (
 	"flag"
 	"io"
 	"sort"
-	"time"
 )
 
 // Check is one rule the gate enforces. One check_*.go file defines one and registers it from init().
@@ -18,7 +17,6 @@ type Check struct {
 	// Always runs the check whatever the diff is; AlwaysWhy says why (shown in the JSON).
 	Always    bool
 	AlwaysWhy string
-	Budget    time.Duration // the check's expected wall time, shown by `h7 checks`; nothing judges it (#873)
 	// Needs names a check that must finish first: the runner waits for it before it starts this one's clock, selects
 	// it whenever this one runs, and skips this one when that check did not leave its result (e.Stage).
 	Needs string
@@ -34,9 +32,6 @@ func registerCheck(c *Check) {
 		if o.ID == c.ID {
 			panic("h7: check registered twice: " + c.ID)
 		}
-	}
-	if c.Budget <= 0 {
-		panic("h7: check without a budget: " + c.ID)
 	}
 	if !c.Always && len(c.Inputs) == 0 {
 		panic("h7: check selected by nothing: " + c.ID)
