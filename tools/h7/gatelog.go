@@ -1,0 +1,51 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// stateDir is H7_STATE, default %LOCALAPPDATA%/h7/state: the machine-local files the gate and its stages share.
+func stateDir() string {
+	if d := os.Getenv("H7_STATE"); d != "" {
+		return d
+	}
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		var err error
+		if base, err = os.UserCacheDir(); err != nil {
+			return ""
+		}
+	}
+	return filepath.Join(base, "h7", "state")
+}
+
+// appendGateLog adds one line per check row that ran to H7_STATE/gate.tsv: time, head, merge (0/1), check, verdict, wall_s,
+// cpu_s, the same fields as the stamp's rows. A log that cannot be written is not a verdict: it is skipped.
+func appendGateLog(rep *Report) {
+	dir := stateDir()
+	if dir == "" || os.MkdirAll(dir, 0o755) != nil {
+		return
+	}
+	var b strings.Builder
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, c := range rep.Checks {
+		if c.Verdict == VSkipped {
+			continue
+		}
+		merge := 0
+		if rep.Merge {
+			merge = 1
+		}
+		fmt.Fprintf(&b, "%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), merge, c.ID, c.Verdict, c.WallS, c.CPUS)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "gate.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	f.WriteString(b.String())
+}

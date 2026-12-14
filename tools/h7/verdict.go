@@ -12,7 +12,6 @@ const (
 	VPass    = "PASS"
 	VFail    = "FAIL"
 	VRefused = "REFUSED"
-	VBudget  = "BUDGET"
 	VTool    = "TOOL"
 	VSkipped = "SKIPPED"
 )
@@ -22,8 +21,7 @@ const (
 	ExitPass    = 0 // every selected check passed
 	ExitFail    = 1 // a check found a problem
 	ExitRefused = 2 // h7 would not start (dirty tree, bad base, bad arguments): nothing was judged
-	ExitBudget  = 3 // a check overran its budget: never a pass
-	ExitTool    = 4 // a tool a check needs is missing or broke: nothing can be said about the change
+	ExitTool    = 4 // a tool a check needs is missing or broke, or the whole gate passed 600 s: nothing can be said (3 is retired)
 )
 
 // exitFor maps a verdict to its exit code.
@@ -33,8 +31,6 @@ func exitFor(v string) int {
 		return ExitPass
 	case VFail:
 		return ExitFail
-	case VBudget:
-		return ExitBudget
 	case VTool:
 		return ExitTool
 	}
@@ -53,10 +49,9 @@ type Finding struct {
 // CheckResult is one check's row in the report.
 type CheckResult struct {
 	ID             string    `json:"id"`
-	Verdict        string    `json:"verdict"` // PASS FAIL BUDGET TOOL, or SKIPPED
+	Verdict        string    `json:"verdict"` // PASS FAIL TOOL, or SKIPPED
 	WallS          float64   `json:"wall_s"`
-	FirstWallS     float64   `json:"first_wall_s,omitempty"` // the first, overrun run when the check was rerun alone (#866)
-	BudgetS        float64   `json:"budget_s"`
+	CPUS           float64   `json:"cpu_s"` // CPU seconds (user + kernel) of the process trees the check started
 	RanBecause     string    `json:"ran_because,omitempty"`
 	SkippedBecause string    `json:"skipped_because,omitempty"`
 	Findings       []Finding `json:"findings,omitempty"`
@@ -79,16 +74,13 @@ type Report struct {
 	Checks    []CheckResult `json:"checks,omitempty"`
 }
 
-// aggregate is the run's verdict: a FAIL is definitive and wins, then an overrun, then a broken tool.
-// Skipped checks do not count.
+// aggregate is the run's verdict: a FAIL is definitive and wins, then a broken tool. Skipped checks do not count.
 func aggregate(rs []CheckResult) string {
-	var fail, budget, tool bool
+	var fail, tool bool
 	for _, r := range rs {
 		switch r.Verdict {
 		case VFail:
 			fail = true
-		case VBudget:
-			budget = true
 		case VTool:
 			tool = true
 		}
@@ -96,8 +88,6 @@ func aggregate(rs []CheckResult) string {
 	switch {
 	case fail:
 		return VFail
-	case budget:
-		return VBudget
 	case tool:
 		return VTool
 	}
@@ -138,7 +128,7 @@ func (r *Report) Text(verbose bool) string {
 			if c.Verdict == VSkipped {
 				why = c.SkippedBecause
 			}
-			fmt.Fprintf(&b, "  %-12s %-7s %5.2fs / %.0fs  %s\n", c.ID, c.Verdict, c.WallS, c.BudgetS, why)
+			fmt.Fprintf(&b, "  %-12s %-7s %6.2fs wall %6.2fs cpu  %s\n", c.ID, c.Verdict, c.WallS, c.CPUS, why)
 		}
 		for _, l := range c.Info {
 			fmt.Fprintf(&b, "  %s\n", l)
@@ -153,10 +143,7 @@ func (r *Report) Text(verbose bool) string {
 			}
 			fmt.Fprintf(&b, "FAIL %s %s%s  fix: %s\n", c.ID, loc, f.Msg, f.Fix)
 		}
-		switch c.Verdict {
-		case VBudget:
-			fmt.Fprintf(&b, "BUDGET %s overran its %.0fs budget (first run %.1fs, rerun alone %.1fs, killed at the budget)  fix: it overran alone too, so the check is too slow for its budget: make it cheaper or raise Budget in its check_*.go\n", c.ID, c.BudgetS, c.FirstWallS, c.WallS)
-		case VTool:
+		if c.Verdict == VTool {
 			fmt.Fprintf(&b, "TOOL %s %s  fix: install or repair the tool named\n", c.ID, c.ToolError)
 		}
 	}

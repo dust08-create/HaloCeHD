@@ -15,7 +15,7 @@ import (
 // The build cache (#744, design "Incremental runs, cache and budgets"): content addressed, shared by every worktree,
 // in %LOCALAPPDATA%\h7\cache (H7_CACHE overrides it; "off" disables it). The key is the git tree id of src/ (which holds
 // the recipe), the stock sha, the toolchain versions, everything that selects the bytes (tag, level, flavour, defines,
-// cave, image size, extra flags) and the sha of this program, so a change of the build code never hits an old entry.
+// cave, image size, extra flags) and cacheVersion (hand-bumped when the build code changes the bytes).
 // An entry holds the xbe, map, syms and nm and the sizes; the manifest is written fresh (commit, time, paths).
 // Only the 12 newest entries are kept.
 
@@ -44,21 +44,14 @@ func openCache() *buildCache {
 	return &buildCache{dir: d}
 }
 
-var selfSHA = sync.OnceValue(func() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return "unknown"
-	}
-	b, err := os.ReadFile(exe)
-	if err != nil {
-		return "unknown"
-	}
-	return sha256hex(b)
-})
+// cacheVersion replaces the hash of h7.exe in the keys (#873): a merge that rebuilds h7.exe no longer makes the next gate
+// cold. Bump it by hand in the same change as anything that alters the bytes a build or analysis produces (the compile
+// and link steps, the xbe packing, the analysis); a change that does not need no bump.
+const cacheVersion = 1
 
 func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
 	lines := []string{
-		"h7 " + selfSHA(), "src " + treeID, "recipe " + sp.r.SHA, "stock " + baseSHA,
+		fmt.Sprint("h7 cache ", cacheVersion), "src " + treeID, "recipe " + sp.r.SHA, "stock " + baseSHA,
 		"nasm " + tv.nasm, "gcc " + tv.gcc, "ld " + tv.ld, "bins " + tv.bins,
 		"cc " + sp.tc.cc, "copt " + sp.tc.copt, "cextra " + strings.Join(sp.tc.cextra, " "), "ldextra " + strings.Join(sp.tc.ldextra, " "),
 		"tag " + sp.tag, "opt " + sp.opt, "flavour " + sp.fl.Name, "defines " + strings.Join(sp.defines, ","), "asm " + sp.asm,

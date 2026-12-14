@@ -13,8 +13,8 @@ import (
 // until a check overruns (exit 3 on a tree that passes alone). `h7 gate` therefore takes one lock per machine, a directory
 // %LOCALAPPDATA%/h7/gate.lock (H7_GATE_LOCK overrides the path; "off" disables), made with os.Mkdir (atomic), and the budget
 // clock of every check starts after it. A second gate waits and says whom. A lock older than gateLockStale is a crashed
-// gate's and is taken over; a wait longer than gateLockWait goes on without the lock and says so. `gate --self` runs a
-// child h7 that inherits H7_GATE_LOCKED and does not take it again. Only main() takes the lock, so tests never queue.
+// gate's and is taken over; a wait longer than gateLockWait goes on without the lock and says so. A nested
+// h7 (a check's child) inherits H7_GATE_LOCKED and does not take it again. Only main() takes the lock, so tests never queue.
 
 const (
 	gateLockStale = 30 * time.Minute

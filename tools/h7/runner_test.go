@@ -3,6 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -40,21 +45,21 @@ func TestRunnerVerdicts(t *testing.T) {
 	}
 }
 
-// A check that never returns on its own is cancelled when the injected clock passes its budget: BUDGET, never a
-// pass, and the check saw its context cancelled (that is what kills its process tree). No sleeping: the test
-// moves the fake clock when the runner has armed the budget timer.
-func TestRunnerBudgetOverrun(t *testing.T) {
+// No check has a time limit: a slow check is judged on what it finds. Only the whole run has one (gateTimeout): past it the
+// checks still going are cancelled (they see their context end, which kills their process trees) and the rows are TOOL,
+// never a pass. No sleeping: the test moves the fake clock when the runner has armed the timer.
+func TestRunnerGateTimeout(t *testing.T) {
 	clk := newFakeClock()
 	e := &Env{Clock: clk}
 	cancelled := make(chan struct{})
-	slow := &Check{ID: "slow", Budget: 10 * time.Second, Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
+	slow := &Check{ID: "slow", Budget: time.Second, Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
 		<-ctx.Done()
 		close(cancelled)
 		return nil, ctx.Err()
 	}}
 	go func() {
 		<-clk.registered
-		clk.Advance(10 * time.Second)
+		clk.Advance(gateTimeout)
 	}()
 	rows := runChecks(context.Background(), e, decide(slow))
 	select {
@@ -62,15 +67,15 @@ func TestRunnerBudgetOverrun(t *testing.T) {
 	default:
 		t.Fatal("the overrun check was not cancelled")
 	}
-	if rows[0].Verdict != VBudget || rows[0].WallS != 10 || rows[0].BudgetS != 10 {
+	if rows[0].Verdict != VTool || rows[0].WallS != gateTimeout.Seconds() || !strings.Contains(rows[0].ToolError, "600 s limit") {
 		t.Fatalf("got %+v", rows[0])
 	}
-	if aggregate(rows) != VBudget || exitFor(VBudget) != ExitBudget {
-		t.Fatal("an overrun must exit 3")
+	if aggregate(rows) != VTool || exitFor(VTool) != 4 {
+		t.Fatal("the whole-gate limit must exit 4")
 	}
 }
 
-// A check that ignores its context is abandoned after the reap grace, still BUDGET.
+// A check that ignores its context is abandoned after the reap grace, still TOOL.
 func TestRunnerAbandonsStuckCheck(t *testing.T) {
 	clk := newFakeClock()
 	e := &Env{Clock: clk}
@@ -81,14 +86,77 @@ func TestRunnerAbandonsStuckCheck(t *testing.T) {
 		return nil, nil
 	}}
 	go func() {
-		<-clk.registered // the budget timer
-		clk.Advance(time.Second)
+		<-clk.registered // the whole-gate timer
+		clk.Advance(gateTimeout)
 		<-clk.registered // the reap-grace timer
 		clk.Advance(reapGrace)
 	}()
 	rows := runChecks(context.Background(), e, decide(stuck))
-	if rows[0].Verdict != VBudget {
+	if rows[0].Verdict != VTool {
 		t.Fatalf("got %+v", rows[0])
+	}
+}
+
+// The checks another check needs finish before the others start, whatever order they are listed in, and a Needs that came
+// to TOOL skips its dependents.
+func TestRunnerNeedsFirst(t *testing.T) {
+	t.Parallel()
+	e := &Env{Clock: newFakeClock()}
+	var buildDone atomic.Bool
+	var early atomic.Bool
+	build := &Check{ID: "build", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) {
+		for range 500 {
+			runtime.Gosched() // give a wrongly early start a chance to show
+		}
+		buildDone.Store(true)
+		return nil, nil
+	}}
+	user := &Check{ID: "user", Budget: time.Second, Needs: "build", Run: func(context.Context, *Env) ([]Finding, error) {
+		early.Store(!buildDone.Load())
+		return nil, nil
+	}}
+	other := &Check{ID: "other", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) {
+		early.Store(early.Load() || !buildDone.Load())
+		return nil, nil
+	}}
+	runChecks(context.Background(), e, decide(user, other, build))
+	if early.Load() {
+		t.Fatal("a check started before the build finished")
+	}
+	broken := &Check{ID: "build", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no gcc") }}
+	rows := runChecks(context.Background(), e, decide(user, broken))
+	if rows[0].Verdict != VSkipped || rows[1].Verdict != VTool {
+		t.Fatalf("%+v", rows)
+	}
+}
+
+// A check's row carries the CPU time of the processes it started (a real child here: the test binary itself).
+func TestRunnerCPUSeconds(t *testing.T) {
+	t.Parallel()
+	e := &Env{Clock: newFakeClock()}
+	c := &Check{ID: "cpu", Budget: time.Second, Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
+		_, _, err := runCmd(ctx, "", nil, os.Args[0], "-test.run=^$")
+		return nil, err
+	}}
+	rows := runChecks(context.Background(), e, decide(c))
+	if rows[0].Verdict != VPass || rows[0].CPUS <= 0 {
+		t.Fatalf("%+v", rows[0])
+	}
+}
+
+// The gate log gets one line per row that ran: time, head, merge, check, verdict, wall, cpu.
+func TestGateLog(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("H7_STATE", d)
+	appendGateLog(&Report{Head: "0123456789abcdef", Merge: true, Checks: []CheckResult{
+		{ID: "a", Verdict: VPass, WallS: 1.5, CPUS: 2.25}, {ID: "b", Verdict: VSkipped}}})
+	b, err := os.ReadFile(filepath.Join(d, "gate.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := strings.Split(strings.TrimSpace(string(b)), "\t")
+	if len(f) != 7 || strings.Count(string(b), "\n") != 1 || f[1] != "01234567" || f[2] != "1" || f[3] != "a" || f[4] != VPass || f[5] != "1.50" || f[6] != "2.25" {
+		t.Fatalf("gate log %q", b)
 	}
 }
 
@@ -102,10 +170,8 @@ func TestAggregateAndExit(t *testing.T) {
 		{nil, VPass, 0},
 		{[]string{VPass, VSkipped}, VPass, 0},
 		{[]string{VPass, VFail}, VFail, 1},
-		{[]string{VBudget, VPass}, VBudget, 3},
 		{[]string{VTool}, VTool, 4},
-		{[]string{VTool, VBudget, VFail}, VFail, 1},
-		{[]string{VTool, VBudget}, VBudget, 3},
+		{[]string{VTool, VFail}, VFail, 1},
 	}
 	for _, tc := range tests {
 		var rs []CheckResult

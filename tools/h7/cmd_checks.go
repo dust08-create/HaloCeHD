@@ -25,6 +25,6 @@ func printChecks(w io.Writer) {
 		if !c.Always {
 			sel = fmt.Sprint(c.Inputs)
 		}
-		fmt.Fprintf(w, "%-13s %s\n  rule %s; selected by %s; budget %.0fs\n", c.ID, c.Short, c.Rule, sel, c.Budget.Seconds())
+		fmt.Fprintf(w, "%-13s %s\n  rule %s; selected by %s; expected %.0fs\n", c.ID, c.Short, c.Rule, sel, c.Budget.Seconds())
 	}
 }
