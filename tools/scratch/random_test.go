@@ -62,6 +62,9 @@ func noteDescendants(root int, pids []int) {
 		return
 	}
 	for _, p := range pids {
+		if _, known := seenPids.Load(p); known {
+			continue
+		}
 		if ct, ok := ctimeOf(p); ok && ct >= testStart && exeOK(p) {
 			seenPids.Store(p, ct)
 		}
@@ -125,6 +128,9 @@ func chainToUs(pid int) bool {
 // noteOurs records the pids whose chain to us holds right now, so that they stay ours after their parents are gone.
 func noteOurs(pids []int) {
 	for _, p := range pids {
+		if _, known := seenPids.Load(p); known {
+			continue // already recorded; isOurs compares the creation time, so a reused id is not taken for it
+		}
 		if chainToUs(p) && exeOK(p) {
 			if ct, ok := ctimeOf(p); ok {
 				seenPids.Store(p, ct)
