@@ -114,7 +114,7 @@ fa_s_plyb	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game
 fa_s_snd	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 fa_s_tmr	dev	5	0	0	0	0	0	overlay	#779	D-arch-260	PF thunks (two stamps per game call) and the overlay page: REST attribution, SITES line, stats text
 fc_window	dev	0	0	1	1	1	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
-fx_ini_load	dev	34	0	1	1	0	4	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
+fx_ini_load	dev	4	0	0	1	0	5	unclassified	#857	D-arch-252	found on main by the first run (#785); #857: the scanner (src/sv_scan.c) calls fx_each three more times, so gcc inlines fx_each into the Z: code behind fx_ini_load differently (one loop more in dev, boot only); no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 fz_clear_dir	both	10	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 fz_del_list	both	11	0	0	0	0	0	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)
 fz_init	both	11	0	0	0	1	1	unclassified	#785	D-proc-236	found on main by the first run; no reader documented: the owner decides (keep and name the reader, move behind --det-ctr, or delete)

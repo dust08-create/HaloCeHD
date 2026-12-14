@@ -43,8 +43,6 @@ u32 svs_free;                               /* free bytes of the menu block tail
 u32 svs_req;                                /* poke 1 = scan again (once done or refused) */
 static struct svs_blk *svs_b;
 static u32 svs_gen;                         /* g_ui_gen the block was claimed in (0 = none; the first injection makes g_ui_gen 1); a refused tail is not retried within one generation */
-/* fx_each is reached through this pointer on purpose: its inlining into the Z: code (fz_*, fx_ini_load) depends on how many direct callers it has, and the scanner must not change the code of the other modules (devcost, #857) */
-static u32 (*volatile svs_each)(const char *, u32, fx_each_t, void *, u32) = fx_each;
 static char svs_pb[112];                    /* the path under construction */
 static u32 svs_pn;                          /* its length */
 
@@ -137,12 +135,12 @@ static void svs_list(u32 i)
     d->letter = (u8)svs_letter(part); d->part = (u8)part; d->tdata = SVS_TDATA_NONE; d->first = (u16)svs_b->h.nrec;
     c.d = d; c.other = 0;
     svs_base(part, "UDATA");
-    n = svs_each(svs_pb, svs_pn, svs_cb_list, &c, 0xFFFFu);
+    n = fx_each(svs_pb, svs_pn, svs_cb_list, &c, 0xFFFFu);
     d->status = fx_last;
     if (n == 0xFFFFFFFFu) d->state = SVS_D_NONE;
     else { d->status = 0; d->other = (u16)c.other; d->state = SVS_D_LISTED; svs_b->h.cur = d->first; }
     svs_base(part, "TDATA");
-    n = svs_each(svs_pb, svs_pn, svs_cb_none, 0, 0xFFFFu);
+    n = fx_each(svs_pb, svs_pn, svs_cb_none, 0, 0xFFFFu);
     if (n != 0xFFFFFFFFu) d->tdata = (u16)(n > 0xFFFEu ? 0xFFFEu : n);
 }
 
@@ -151,7 +149,7 @@ static void svs_do_rec(u32 k)
 {
     struct svs_rec *r = &svs_b->r[k]; u32 n, pn; u8 g[SVS_SIG_LEN];
     pn = svs_sub(r, 0);
-    n = svs_each(svs_pb, pn, svs_cb_file, r, 64u);
+    n = fx_each(svs_pb, pn, svs_cb_file, r, 64u);
     if (n != 0xFFFFFFFFu) {
         svs_sized(r);
         if (r->flags & SVF_META) {
