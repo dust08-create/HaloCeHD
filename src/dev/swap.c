@@ -105,7 +105,7 @@ u32 swap_prepare(const struct swap_in *in, u32 *which)
 
 /* ======================= #841 S4d (D-arch-311..313): the game switches to our kernel from the cave =======================
  * Where: ks_boot (kread.c), called from fx_ini_load at kernel_init, before any heap, D3D or hook. ini `kswap=` 0 off (default), 1 swap, 2 dry (every check, then the refusal
- * screen 'DRY: ALL CHECKS PASSED'). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
+ * screen 'KSWAP DRY RUN: ALL CHECKS PASSED'). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
  * RUNNING xbe read once straight into it (read_file_at: FILE_OPEN, read access, one open), SHA-256 against the pin, the live-range list (adjacent pages merged), stage_build (hand-over
  * record version 5, the key argument 0), the device quiesce and the trampoline. A refusal draws 'KSWAP REFUSED: <reason>' and 'NOTHING STARTED, NOTHING WRITTEN', waits 20 s and goes to the
  * host's dashboard; nothing was written (D-arch-311); no tray guard (D-arch-312: an agent sets kswap=0); the swap costs +3-5 s once per cold start (D-arch-313).

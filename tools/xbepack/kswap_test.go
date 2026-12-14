@@ -330,9 +330,12 @@ func TestKswapRefusals(t *testing.T) {
 	}
 	// a build that carries no pin refuses before it looks at anything
 	np := buildCavePin(t, k, false)
-	r := np.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil, 1)
-	if r.rc != kr["KR_NOPIN"] || len(r.fk.calls.opens) != 0 {
-		t.Errorf("no pin: returned %d with %d opens", r.rc, len(r.fk.calls.opens))
+	// swap (1) and dry (2): both refuse with KR_NOPIN, never KR_DRY, and open nothing
+	for _, m := range []int{1, 2} {
+		r := np.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil, m)
+		if r.rc != kr["KR_NOPIN"] || len(r.fk.calls.opens) != 0 {
+			t.Errorf("no pin, mode %d: returned %d (KR_NOPIN %d) with %d opens", m, r.rc, kr["KR_NOPIN"], len(r.fk.calls.opens))
+		}
 	}
 }
 
