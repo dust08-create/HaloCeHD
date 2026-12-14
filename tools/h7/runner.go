@@ -95,3 +95,28 @@ func runOne(parent context.Context, e *Env, d Decision) CheckResult {
 	res.Info = e.takeNotes(c.ID)
 	return res
 }
+
+// runChecksRetry is runChecks plus one rerun (#866): a check that failed only on its time budget is rerun once, alone (after
+// every other check ended, the caller still holds the PC seat), and its second row replaces the first with the first run's
+// wall time kept in FirstWallS. A check skipped because its Needs overran is rerun after the one it needs. A second overrun
+// stays BUDGET.
+func runChecksRetry(ctx context.Context, e *Env, ds []Decision) []CheckResult {
+	rows := runChecks(ctx, e, ds)
+	redone := map[string]bool{}
+	for i, d := range ds {
+		skippedByNeed := rows[i].Verdict == VSkipped && d.Run && d.Check.Needs != "" && redone[d.Check.Needs]
+		if rows[i].Verdict != VBudget && !skippedByNeed {
+			continue
+		}
+		first := rows[i].WallS
+		rows[i] = runOne(ctx, e, d)
+		rows[i].FirstWallS = first
+		redone[d.Check.ID] = true
+		if rows[i].Verdict == VBudget {
+			rows[i].Info = append(rows[i].Info, fmt.Sprintf("%s overran twice (%.1fs, then %.1fs alone)", d.Check.ID, first, rows[i].WallS))
+		} else if first > 0 {
+			rows[i].Info = append(rows[i].Info, fmt.Sprintf("%s overran its %.0fs budget once (%.1fs under load) and passed its rerun alone in %.1fs", d.Check.ID, rows[i].BudgetS, first, rows[i].WallS))
+		}
+	}
+	return rows
+}

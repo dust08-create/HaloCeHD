@@ -55,6 +55,7 @@ type CheckResult struct {
 	ID             string    `json:"id"`
 	Verdict        string    `json:"verdict"` // PASS FAIL BUDGET TOOL, or SKIPPED
 	WallS          float64   `json:"wall_s"`
+	FirstWallS     float64   `json:"first_wall_s,omitempty"` // the first, overrun run when the check was rerun alone (#866)
 	BudgetS        float64   `json:"budget_s"`
 	RanBecause     string    `json:"ran_because,omitempty"`
 	SkippedBecause string    `json:"skipped_because,omitempty"`
@@ -154,7 +155,7 @@ func (r *Report) Text(verbose bool) string {
 		}
 		switch c.Verdict {
 		case VBudget:
-			fmt.Fprintf(&b, "BUDGET %s overran its %.0fs budget (ran %.1fs before it was killed)  fix: rerun first (a loaded machine, e.g. another gate or go test, can overrun a tree that passes alone); if it repeats, make the check cheaper or raise Budget in its check_*.go\n", c.ID, c.BudgetS, c.WallS)
+			fmt.Fprintf(&b, "BUDGET %s overran its %.0fs budget (first run %.1fs, rerun alone %.1fs, killed at the budget)  fix: it overran alone too, so the check is too slow for its budget: make it cheaper or raise Budget in its check_*.go\n", c.ID, c.BudgetS, c.FirstWallS, c.WallS)
 		case VTool:
 			fmt.Fprintf(&b, "TOOL %s %s  fix: install or repair the tool named\n", c.ID, c.ToolError)
 		}

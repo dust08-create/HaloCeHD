@@ -105,7 +105,7 @@ func runVerdict(c *Ctx, mode Mode, o opts, named []string) int {
 	if o.merge {
 		rep = runMerged(ctx, e, o)
 	} else {
-		rep.Checks = runChecks(ctx, e, Select(checks, e.Changes, named, o.all))
+		rep.Checks = runChecksRetry(ctx, e, Select(checks, e.Changes, named, o.all))
 		rep.Verdict = aggregate(rep.Checks)
 	}
 	if mode == ModeGate {
