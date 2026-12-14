@@ -20,7 +20,8 @@ func TestEmailAllowlist(t *testing.T) {
 	if got := len(parseAllow(emailAllow)); got != 6 {
 		t.Errorf("shipped allowlist has %d identities, want 6", got)
 	}
-	for _, e := range []string{"agent@halo720.local", "pm@halo720.local", "noreply@anthropic.com", "noreply@github.com"} {
+	for _, e := range []string{"agent@halo720.local", "pm@halo720.local", "noreply@anthropic.com", "noreply@github.com",
+		"244081431+dust08-create@users.noreply.github.com"} {
 		if !parseAllow(emailAllow)[emailDigest(e)] {
 			t.Errorf("%s missing from the shipped allowlist", e)
 		}

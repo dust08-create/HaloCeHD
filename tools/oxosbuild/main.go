@@ -39,7 +39,7 @@ func main() {
 		fs.StringVar(&c.LLVM, "llvm", "", "folder of the LLVM tools (default: the PATH)")
 		fs.StringVar(&c.Probe1, "probe1", "0", "H720_PROBE1 (0 or 1)")
 		fs.StringVar(&c.Level2, "level2", "0", "H720_START_LEVEL2 (0 or 1)")
-		fs.StringVar(&c.Stamp, "stamp", "", "fixed __DATE__ __TIME__, \"Dec 13 2026 12:00:00\" (default: the clock, so every build differs)")
+		fs.StringVar(&c.Stamp, "stamp", "", "XK_BUILD_DATE and XK_BUILD_TIME, \"Dec 13 2026 12:00:00\" (default: the fixed pair in core/system_time.h)")
 		fs.IntVar(&c.Jobs, "j", 8, "parallel compiles")
 		fs.Parse(args)
 		if c.Src == "" || c.Out == "" {

@@ -1,0 +1,383 @@
+// HDDFS, the hard disk's file system driver (src/filesystems/hddfs/; the files named below are there): one driver for FATX volumes (spec/stock/04 §6,
+// spec/stock/04b) and the folder partitions of an exFAT disk (spec/oxos_internal/07_exfat_driver.md). Titles see every volume as "FATX".
+//
+// Names say which format code serves: HDDFS for what both share (HDDFSLookup, HDDFS_VOLUME; dispatch.cpp, volume.cpp, open_files.cpp), FATX for FATX only
+// (FATXLookup, *_fatx.cpp), EXFAT for exFAT only (EXFATWalk, EXFATFlags, *_exfat.cpp). The format names are in capitals so they cannot be read as the NT
+// executive's Ex prefix (ExAllocatePoolWithTag).
+#pragma once
+#include <filesystems/filesystems.h>
+#include <storage/storage.h>
+#include <runtime/runtime.h>
+
+namespace xk::filesystems {
+
+// --- FATX's on-disk format. Its name limits apply on exFAT volumes too: titles expect them.
+
+constexpr ULONG FATX_SIGNATURE = 0x58544146; // "FATX"
+constexpr ULONG FATX_MAX_NAME = 42, FATX_MAX_PATH = 250; // FATX's own limits: exFAT volumes have exFAT's (HDDFS_MAX_NAME, no path limit)
+constexpr UCHAR FATX_DIRENT_NEVER_USED = 0x00, FATX_DIRENT_NEVER_USED2 = 0xFF, FATX_DIRENT_DELETED = 0xE5;
+
+struct FATX_DIRENT {
+    UCHAR FileNameLength;
+    UCHAR FileAttributes;
+    CHAR FileName[FATX_MAX_NAME];
+    ULONG FirstCluster;
+    ULONG FileSize;
+    ULONG CreationTime;
+    ULONG LastWriteTime;
+    ULONG LastAccessTime;
+};
+static_assert(sizeof(FATX_DIRENT) == 64);
+
+// --- Shared by both formats
+
+// FAT entry values (the same on FATX32 and exFAT) and the block size of the cache.
+constexpr ULONG HDDFS_CLUSTER_FREE = 0, HDDFS_CLUSTER_LAST = 0xFFFFFFFF, HDDFS_CLUSTER_BAD = 0xFFFFFFF7;
+constexpr ULONG HDDFS_BLOCK_SIZE = 0x1000;
+
+// The results of a create (NT's values; the file attributes are in io/io.h).
+constexpr ULONG FILE_SUPERSEDED = 0, FILE_OPENED = 1, FILE_CREATED = 2, FILE_OVERWRITTEN = 3;
+
+// EXFATFlags: the file's clusters are consecutive; its FAT entries are not used.
+constexpr UCHAR EXFAT_NOFATCHAIN = 0x01;
+
+// The longest name: exFAT's (FATX's is FATX_MAX_NAME).
+constexpr ULONG HDDFS_MAX_NAME = 255;
+
+// A directory entry as the layers exchange it: the fields both formats have, what an exFAT entry set adds, and a name as long as exFAT's (last, so the other
+// fields stay at short offsets).
+struct HDDFS_ENTRY {
+    UCHAR FileNameLength;
+    UCHAR FileAttributes;
+    ULONG FirstCluster;
+    ULONG FileSize;
+    ULONG CreationTime;
+    ULONG LastWriteTime;
+    ULONG LastAccessTime;
+    UCHAR EXFATFlags;         // EXFAT_NOFATCHAIN
+    UCHAR EXFATEntries;       // entries in the set (file, stream, names)
+    ULONG EXFATAllocClusters; // clusters allocated (DataLength rounded up)
+    ULONG EXFATDirLength;     // directories: DataLength
+    ULONG FileSizeHigh;       // exFAT files of 4 GB or more: the size's high dword
+    CHAR FileName[HDDFS_MAX_NAME];
+};
+
+constexpr ULONG FCB_DIRECTORY = 0x02, FCB_DELETE_PENDING = 0x10, FCB_ROOT = 0x20, FCB_VOLUME = 0x40, FCB_DIRENT_DIRTY = 0x80,
+                FCB_EXFAT_DISK_ROOT = 0x100, // the exFAT root directory: no length, its FAT chain ends it
+                FCB_GROW_PENDING = 0x200;    // #790 probe 17: FileSize is ahead of the entry on the disk (PublishedSize); see HDDFSGrowDefer
+
+struct HDDFS_VOLUME;
+struct HDDFS_FCB {
+    LIST_ENTRY SiblingLink;
+    LIST_ENTRY ChildList;
+    HDDFS_FCB *Parent;
+    ULONG Flags;
+    LONG ReferenceCount; // file objects not yet closed, plus open children
+    // Titles' XGetFilePhysicalSortKey reads the first cluster at FsContext + 0x1C on a "FATX" volume (and returns 0 when bit 0 of the first byte is set:
+    // SiblingLink is a pointer, so it never is). spec/oxos_internal/25.
+    ULONG FirstCluster;
+    LONG CleanupCount; // file objects not yet cleaned up
+    SHARE_ACCESS ShareAccess;
+    UCHAR Attributes;
+    UCHAR NameLength;
+    ULONG FileSize;
+    ULONG DirentIndex;                   // position of the entry in the parent directory
+    ULONG CreationTime, LastWriteTime, LastAccessTime;
+    ULONG HintClusterIndex, HintCluster; // last chain position looked up
+    UCHAR EXFATFlags, EXFATEntries;      // exFAT (HDDFS_ENTRY)
+    ULONG EXFATAllocClusters, EXFATDirLength;
+    ULONG FileSizeHigh;                  // exFAT: files of 4 GB or more (FATX sizes are 32-bit)
+    // #790 probe 17, a growing file on the game's FATX partition: the size and first cluster the entry on the disk holds (what a power cut leaves); the file's
+    // FileSize runs ahead of it while FCB_GROW_PENDING is set, and the file is on HDDFSGrowList from GrowSince (milliseconds, HDDFSNowMs) until it is published.
+    ULONG PublishedSize, GrowSince;
+    HDDFS_VOLUME *GrowVolume;
+    LIST_ENTRY GrowLink;
+    CHAR Name[HDDFS_MAX_NAME];           // last: the other fields stay at short offsets
+};
+
+XK_OFFSET(HDDFS_FCB, FirstCluster, 0x1C);
+
+inline ULONGLONG HDDFSFileSize64(const HDDFS_FCB *f) {
+    return (ULONGLONG)f->FileSizeHigh << 32 | f->FileSize;
+}
+
+// Per file object (FsContext2): directory enumeration state.
+struct HDDFS_CCB {
+    ULONG NextIndex;
+    BOOLEAN HaveMask;
+    USHORT MaskLength;
+    CHAR Mask[HDDFS_MAX_NAME + 2];
+};
+
+struct HDDFS_ALLOC {
+    ULONG FreeClusters;
+    ULONG AllocationHint;
+};
+struct EXFAT_DISK;
+
+// A format's directory operations (directory_fatx.cpp, directory_exfat.cpp), chosen when the volume is mounted.
+struct HDDFS_VOLUME;
+struct HDDFS_FORMAT {
+    NTSTATUS (*Lookup)(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_STRING *Name, HDDFS_ENTRY *Found, ULONG *Index);
+    NTSTATUS (*ReadEntry)(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG Index, HDDFS_ENTRY *Entry);
+    NTSTATUS (*NextEntry)(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG *Index, HDDFS_ENTRY *Entry);
+    NTSTATUS (*InitDirectory)(HDDFS_VOLUME *v, ULONG *First);
+    NTSTATUS (*RemoveDirent)(HDDFS_VOLUME *v, HDDFS_FCB *f);
+    NTSTATUS (*CreateDirent)(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_STRING *Name, UCHAR Attributes, ULONG FirstCluster, ULONG *Index);
+    NTSTATUS (*FlushFcb)(HDDFS_VOLUME *v, HDDFS_FCB *f);
+    NTSTATUS (*DeleteDirent)(HDDFS_VOLUME *v, HDDFS_FCB *f);
+    NTSTATUS (*IsDirectoryEmpty)(HDDFS_VOLUME *v, HDDFS_FCB *dir);
+};
+
+struct HDDFS_VOLUME {
+    PDEVICE_OBJECT TargetDevice; // where the blocks are (exFAT: the exFAT partition)
+    PDEVICE_OBJECT MountTarget;  // the device mounted (FATX: TargetDevice; exFAT: the folder partition)
+    BOOLEAN IsEXFAT;
+    const HDDFS_FORMAT *Format;  // its directory operations
+    ULONG FirstClusterNumber;    // 1 (FATX) or 2 (exFAT)
+    HDDFS_ALLOC *Alloc;          // FATX: OwnAlloc; exFAT: shared by the disk's folder partitions
+    HDDFS_ALLOC OwnAlloc;
+    EXFAT_DISK *EXFATDisk;
+    ULONG PartitionNumber;       // exFAT: the folder partition's number
+    ULONG UsedClusters;          // exFAT X/Y/Z: clusters in the folder (their size is fixed at 750 MB)
+    ULONG OwnClusters;           // exFAT X/Y/Z: of those, the folder's own directory clusters (at the last count)
+    LONGLONG ReportedLength;     // exFAT: the folder partition's reported length
+    LONGLONG PartitionLength;
+    ULONG SectorSize;
+    UCHAR ClusterShift;
+    UCHAR FatEntryShift;    // 1 = FATX16, 2 = FATX32
+    BOOLEAN Dismounted;
+    ULONG BytesPerCluster;
+    ULONG NumberOfClusters; // data clusters are numbered FirstClusterNumber..FirstClusterNumber+NumberOfClusters-1
+    ULONG FatByteOffset;
+    LONGLONG DataByteOffset;
+    ULONG SerialNumber;
+    HDDFS_FCB RootFcb;
+    HDDFS_FCB VolumeFcb;              // opens of the volume itself
+    FSCACHE_EXTENSION CacheExtension; // a FATX partition's key in the file system cache
+    // The key its blocks are cached under: &CacheExtension on FATX; on exFAT one key for the whole disk, shared by every folder volume (C:, E:, X:, ...), so a
+    // block (the allocation bitmap, the FAT) has one cached copy. With a key each, a folder volume wrote back its stale copy of a bitmap sector over another's
+    // change.
+    FSCACHE_EXTENSION *Cache;
+};
+
+// --- Volume layer (volume.cpp): shared by both formats. One lock serves all volumes; blocks come from the file system
+// cache (filesystems/cache.cpp) and a block mapped while the lock is held stays usable until the lock is released.
+
+void HDDFSForgetVolume(HDDFS_VOLUME *v);
+void HDDFSAcquireVolume(HDDFS_VOLUME *v); // exclusive: every call that writes or changes what readers walk (FCB tree, directories, FAT, sizes)
+void HDDFSReleaseVolume(HDDFS_VOLUME *v);
+// Shared (#790, probe 17): file data reads and information queries. Any number of them hold the lock together, across the disk wait; a writer waits for them and
+// they queue behind a waiting writer. A shared holder changes nothing the others look at (FCB fields it touches are the chain hint, kept as a pair at
+// DISPATCH_LEVEL), and keeps at most two cache blocks mapped. HDDFSReleaseShared matches whichever of the two kinds the acquire gave.
+void HDDFSAcquireShared(HDDFS_VOLUME *v);
+void HDDFSReleaseShared(HDDFS_VOLUME *v);
+bool HDDFSLockIsFree(); // nobody holds or waits for the lock (the host tests check it between requests)
+NTSTATUS HDDFSDeviceIo(HDDFS_VOLUME *v, UCHAR Major, LONGLONG Offset, PVOID Buffer, ULONG Length);
+NTSTATUS HDDFSMapBlock(HDDFS_VOLUME *v, LONGLONG Offset, PUCHAR *Data);
+NTSTATUS HDDFSWriteBlockRange(HDDFS_VOLUME *v, LONGLONG BlockOffset, ULONG Start, ULONG Length);
+// A batch: block writes between the two are made once, at the end of the outermost batch. HDDFSEndBatch returns Status, or the first failed write when Status
+// is a success. The lock is held throughout.
+void HDDFSBeginBatch();
+NTSTATUS HDDFSEndBatch(NTSTATUS Status);
+void HDDFSInvalidateRange(HDDFS_VOLUME *v, LONGLONG Offset, ULONG Length);
+
+// H720 #780 level 2 (F1 of the review): the drive keeps writes in its cache and may put them on the disk in any order, so on the game's partition (and there only:
+// the cache partitions X, Y, Z keep today's timing) the file system asks the drive to flush (FLUSH CACHE through the disk's request queue) at its ordering points
+// (HDDFSBarrier: what was written so far must be on the disk before the next step) and at the end of each call that wrote (HDDFSEndCall: the error goes to the
+// caller). Both do nothing when nothing was written since the last flush or the volume is not the game's partition.
+#ifndef H720_FLUSH
+#define H720_FLUSH H720_PROBE1
+#endif
+#if H720_FLUSH
+NTSTATUS HDDFSBarrier(HDDFS_VOLUME *v, bool Force = false); // Force: flush even with FlushOn poked to 0 (a publish decides at its own time, not by what was on at the write)
+NTSTATUS HDDFSEndCall(HDDFS_VOLUME *v, NTSTATUS Status);
+bool HDDFSIsGamePartition(HDDFS_VOLUME *v); // a FATX volume of the game's partition that is not X, Y or Z
+#else
+static inline NTSTATUS HDDFSBarrier(HDDFS_VOLUME *, bool = false) { return STATUS_SUCCESS; }
+static inline NTSTATUS HDDFSEndCall(HDDFS_VOLUME *, NTSTATUS Status) { return Status; }
+static inline bool HDDFSIsGamePartition(HDDFS_VOLUME *) { return false; }
+#endif
+
+// #790 probe 17: growing files on the game's FATX partition (volume.cpp). A write wholly beyond the entry's size (HDDFS_FCB::PublishedSize) does not write the
+// entry, flush the drive or wait for it: it raises the file's FileSize in memory, marks the file FCB_GROW_PENDING and puts it on a list. The size is published
+// (HDDFSFlushFcb: drive flush, then the entry, then a flush) at: the file's cleanup, a flush request for it, GrowKb written beyond the entry, GrowMs since the
+// first unpublished write (tested at the next write or create), and any call that writes the entry (rename, set information, delete, truncate). What a power cut
+// leaves: the old entry (old size, old first cluster) and a FAT in which the new clusters are marked used and, unless the entry was never published, chained
+// after the old last cluster: never a size beyond a chain, never a chain into a free cluster; the tail the entry does not name is lost. Why the FAT stays right:
+// the new clusters' own entries reach the disk before the link to them (a drive flush between, or one sector holding all of them: HDDFSAllocateClusters), and
+// the entry is written only after a flush that follows the data and the link.
+bool HDDFSGrowOn(HDDFS_VOLUME *v);                                  // the deferral applies to this volume (game partition, FATX, switch GrowOn, flushes on)
+void HDDFSGrowDefer(HDDFS_VOLUME *v, HDDFS_FCB *f);                 // the write that just ended raised FileSize beyond the entry
+void HDDFSGrowPublished(HDDFS_FCB *f);                              // the entry was written with FileSize: no longer pending
+void HDDFSGrowForget(HDDFS_FCB *f);                                 // the file is deleted or freed: drop it from the list
+NTSTATUS HDDFSGrowPublish(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Why); // publish now, and flush the entry to the disk
+NTSTATUS HDDFSGrowAfterWrite(HDDFS_VOLUME *v, HDDFS_FCB *f);        // after a deferred write: publish f if its limits are reached; then any other that is old enough
+void HDDFSGrowSweep(bool All = false);                              // publish every pending file that is old enough, or all (errors are counted, not returned); lock held
+void HDDFSGrowPublishVolume(HDDFS_VOLUME *v);                       // dismount: publish the volume's pending files, and drop any that cannot be; lock held
+bool HDDFSGrowHasPending();                                         // some file waits for its publish
+void HDDFSPublishAll(ULONG WaitMs);                                 // shutdown: asks the sweeper to publish everything pending, and waits for it up to WaitMs (never blocks on the lock)
+void HDDFSPublishPending(bool All);                                 // the sweeper's own work: the lock, the publish (all, or the old ones), the lock released
+void HDDFSLimitShared(ULONG CachePages);                            // readers at once: at most half the cache's pages (each keeps two blocks mapped)
+constexpr ULONG HDDFS_GROW_BYTES = 1, HDDFS_GROW_TIME = 2, HDDFS_GROW_FLUSH = 3; // the reasons the counters tell apart (any other publish is a call that needed the entry)
+
+// Clusters: the FAT, allocation and the chain of a file.
+NTSTATUS HDDFSGetFatEntry(HDDFS_VOLUME *v, ULONG Cluster, ULONG *Value);
+NTSTATUS HDDFSSetFatEntry(HDDFS_VOLUME *v, ULONG Cluster, ULONG Value);
+NTSTATUS HDDFSAllocateClusters(HDDFS_VOLUME *v, ULONG PreviousLast, ULONG Count, ULONG *First, bool SameSectorLink = false);
+NTSTATUS HDDFSFreeChain(HDDFS_VOLUME *v, ULONG First, ULONG Limit = ~0u);
+NTSTATUS HDDFSFileChain(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG *Count, ULONG *Last);
+NTSTATUS HDDFSClusterAtIndex(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Index, ULONG *Cluster);
+NTSTATUS HDDFSChainLength(HDDFS_VOLUME *v, ULONG First, ULONG *Count, ULONG *Last);
+NTSTATUS HDDFSNextCluster(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONG Cluster, ULONG *Next);
+LONGLONG HDDFSClusterOffset(HDDFS_VOLUME *v, ULONG Cluster);
+bool HDDFSIsValidCluster(HDDFS_VOLUME *v, ULONG Cluster);
+void HDDFSVolumeSize(HDDFS_VOLUME *v, ULONG *Total, ULONG *Free, ULONG *SectorsPerUnit);
+NTSTATUS HDDFSSetFileSize(HDDFS_VOLUME *v, HDDFS_FCB *f, ULONGLONG NewSize, bool LeaveSize = false); // grow or shrink the file's chain (LeaveSize: grow only)
+
+// Names (FATX's rules, on both formats) and timestamps (FATX's format in the FCB).
+bool HDDFSIsValidName(const HDDFS_VOLUME *v, const OBJECT_STRING *Name); // the volume's format's rules
+bool HDDFSNameEqual(const CHAR *a, ULONG alen, const CHAR *b, ULONG blen);
+bool HDDFSWildcardMatch(const CHAR *mask, ULONG mlen, const CHAR *name, ULONG nlen);
+ULONG HDDFSCurrentTimestamp();
+void HDDFSTimestampToTime(ULONG Stamp, PLARGE_INTEGER Time);
+ULONG HDDFSTimeToTimestamp(const LARGE_INTEGER *Time);
+
+// --- Open files (open_files.cpp): the FCB tree.
+
+HDDFS_FCB *HDDFSFindOpenFcb(HDDFS_FCB *dir, const CHAR *Name, ULONG Length);
+HDDFS_FCB *HDDFSCreateFcb(HDDFS_FCB *Parent, const HDDFS_ENTRY *e, ULONG Index);
+void HDDFSDereferenceFcb(HDDFS_FCB *f);
+
+// --- Directory layer: each operation goes to the volume's format (HDDFS_VOLUME::Format).
+
+// An entry by name; STATUS_OBJECT_NAME_NOT_FOUND if there is none.
+inline NTSTATUS HDDFSLookup(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_STRING *Name, HDDFS_ENTRY *Found, ULONG *Index) {
+    return v->Format->Lookup(v, dir, Name, Found, Index);
+}
+
+// The entry at Index (an index Lookup, NextEntry or CreateDirent returned).
+inline NTSTATUS HDDFSReadEntry(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG Index, HDDFS_ENTRY *Entry) {
+    return v->Format->ReadEntry(v, dir, Index, Entry);
+}
+
+// The first visible entry at *Index or after it; STATUS_END_OF_FILE after the last.
+inline NTSTATUS HDDFSNextEntry(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG *Index, HDDFS_ENTRY *Entry) {
+    return v->Format->NextEntry(v, dir, Index, Entry);
+}
+
+// One cluster for a new directory.
+inline NTSTATUS HDDFSInitDirectory(HDDFS_VOLUME *v, ULONG *First) {
+    return v->Format->InitDirectory(v, First);
+}
+
+// Drop the entry only (a move).
+inline NTSTATUS HDDFSRemoveDirent(HDDFS_VOLUME *v, HDDFS_FCB *f) {
+    return v->Format->RemoveDirent(v, f);
+}
+
+// A new entry; *Index is where it is.
+inline NTSTATUS HDDFSCreateDirent(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_STRING *Name, UCHAR Attributes, ULONG FirstCluster, ULONG *Index) {
+    return v->Format->CreateDirent(v, dir, Name, Attributes, FirstCluster, Index);
+}
+
+// Write the FCB's size, cluster, attributes and times back into its entry.
+// A file whose size runs ahead of its entry (FCB_GROW_PENDING) gets the drive flushed first: the data and the FAT link under the new size are on the disk before
+// the entry names them. Every write of the entry goes through here, so no call can publish a size early.
+inline NTSTATUS HDDFSFlushFcb(HDDFS_VOLUME *v, HDDFS_FCB *f) {
+    if (f->Flags & FCB_GROW_PENDING) {
+        NTSTATUS barrier = HDDFSBarrier(v, true); // forced: the decision is taken now, whatever GrowOn or FlushOn were at the write
+        if (!NT_SUCCESS(barrier))
+            return barrier;
+    }
+    NTSTATUS status = v->Format->FlushFcb(v, f);
+    if (NT_SUCCESS(status))
+        HDDFSGrowPublished(f);
+    return status;
+}
+
+// Delete the entry and free the file's clusters.
+inline NTSTATUS HDDFSDeleteDirent(HDDFS_VOLUME *v, HDDFS_FCB *f) {
+    return v->Format->DeleteDirent(v, f);
+}
+
+// STATUS_SUCCESS, or STATUS_DIRECTORY_NOT_EMPTY.
+inline NTSTATUS HDDFSIsDirectoryEmpty(HDDFS_VOLUME *v, HDDFS_FCB *dir) {
+    return v->Format->IsDirectoryEmpty(v, dir);
+}
+
+// --- FATX: its directory entries (directory_fatx.cpp) and its mount (volume_fatx.cpp).
+
+NTSTATUS FATXLookup(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_STRING *Name, HDDFS_ENTRY *Found, ULONG *Index);
+NTSTATUS FATXReadEntry(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG Index, HDDFS_ENTRY *Entry);
+NTSTATUS FATXNextEntry(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG *Index, HDDFS_ENTRY *Entry);
+NTSTATUS FATXInitDirectory(HDDFS_VOLUME *v, ULONG *First);
+NTSTATUS FATXRemoveDirent(HDDFS_VOLUME *v, HDDFS_FCB *f);
+NTSTATUS FATXCreateDirent(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_STRING *Name, UCHAR Attributes, ULONG FirstCluster, ULONG *Index);
+NTSTATUS FATXFlushFcb(HDDFS_VOLUME *v, HDDFS_FCB *f);
+NTSTATUS FATXDeleteDirent(HDDFS_VOLUME *v, HDDFS_FCB *f);
+NTSTATUS FATXIsDirectoryEmpty(HDDFS_VOLUME *v, HDDFS_FCB *dir);
+NTSTATUS FATXMountVolume(PDEVICE_OBJECT TargetDevice);
+extern const HDDFS_FORMAT FATXFormat;
+
+// --- exFAT (spec/oxos_internal/07_exfat_driver.md): its entry sets and folder walks (directory_exfat.cpp), its
+// allocation bitmap, folder partitions and mount (volume_exfat.cpp).
+
+// The exFAT disk all folder volumes share (volume_exfat.cpp).
+struct EXFAT_DISK {
+    BOOLEAN Mounted;
+    UCHAR ClusterShift;
+    ULONG BytesPerCluster, ClusterCount, FatByteOffset, Serial;
+    LONGLONG HeapByteOffset, BitmapByteOffset;
+    HDDFS_ALLOC Alloc;
+    USHORT Upcase[256];
+    HDDFS_FCB Root; // the volume's root directory (it has no entry set)
+};
+extern EXFAT_DISK *EXFATDisk; // from the first exFAT mount (volume_exfat.cpp)
+
+// Directory entry types and an entry set as read from the disk.
+constexpr UCHAR EXFAT_ENTRY_END = 0x00, EXFAT_ENTRY_BITMAP = 0x81, EXFAT_ENTRY_UPCASE = 0x82, EXFAT_ENTRY_FILE = 0x85, EXFAT_ENTRY_STREAM = 0xC0,
+                EXFAT_ENTRY_NAME = 0xC1;
+constexpr ULONG EXFAT_MAX_SET = 19; // file + stream + 17 name entries (255 characters)
+struct EXFAT_SET {
+    UCHAR e[EXFAT_MAX_SET][32];
+    ULONG Count;
+};
+
+NTSTATUS EXFATLookup(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_STRING *Name, HDDFS_ENTRY *Found, ULONG *Index);
+NTSTATUS EXFATReadEntry(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG Index, HDDFS_ENTRY *Entry);
+NTSTATUS EXFATNextEntry(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG *Index, HDDFS_ENTRY *Entry);
+NTSTATUS EXFATInitDirectory(HDDFS_VOLUME *v, ULONG *First);
+NTSTATUS EXFATRemoveDirent(HDDFS_VOLUME *v, HDDFS_FCB *f);
+NTSTATUS EXFATCreateDirent(HDDFS_VOLUME *v, HDDFS_FCB *dir, const OBJECT_STRING *Name, UCHAR Attributes, ULONG FirstCluster, ULONG *Index);
+NTSTATUS EXFATFlushFcb(HDDFS_VOLUME *v, HDDFS_FCB *f);
+NTSTATUS EXFATDeleteDirent(HDDFS_VOLUME *v, HDDFS_FCB *f);
+NTSTATUS EXFATIsDirectoryEmpty(HDDFS_VOLUME *v, HDDFS_FCB *dir);
+NTSTATUS EXFATMakeChain(HDDFS_VOLUME *v, HDDFS_FCB *f); // a NoFatChain file gets FAT entries (before it changes size)
+bool EXFATClusterFree(HDDFS_VOLUME *v, ULONG Cluster, NTSTATUS *Status);
+bool EXFATMayAllocate(HDDFS_VOLUME *v, ULONG Count);    // X/Y/Z hold at most their retail 750 MB
+NTSTATUS EXFATMarkCluster(HDDFS_VOLUME *v, ULONG Cluster, bool Used);
+NTSTATUS EXFATVolumeTransfer(HDDFS_VOLUME *v, PIRP Irp);
+void EXFATVolumeSize(HDDFS_VOLUME *v, ULONG *Total, ULONG *Free, ULONG *SectorsPerUnit);
+NTSTATUS EXFATMountVolume(PDEVICE_OBJECT Target, PCSZ Folder);
+extern const HDDFS_FORMAT EXFATFormat;
+
+// Shared by the two exFAT files: directory_exfat.cpp's slots and folder walks, volume_exfat.cpp's cluster helpers.
+NTSTATUS EXFATMapSlot(HDDFS_VOLUME *v, HDDFS_FCB *dir, ULONG Slot, PUCHAR *Entry, LONGLONG *Block);
+bool EXFATIsCacheFolder(HDDFS_VOLUME *v); // X:, Y: or Z:
+#if XK_BOOT_SELFTEST
+void EXFATForgetCachePartitions(); // the boot self-tests: forget X/Y/Z's formats, as a power-off does (volume_exfat.cpp)
+#endif
+NTSTATUS EXFATWalk(HDDFS_VOLUME *v, HDDFS_FCB *dir, bool Delete, ULONG Depth, ULONG *Used);
+NTSTATUS EXFATCountFolder(HDDFS_VOLUME *v);
+NTSTATUS EXFATZeroCluster(HDDFS_VOLUME *v, ULONG Cluster);
+NTSTATUS EXFATFreeFile(HDDFS_VOLUME *v, HDDFS_FCB *f);
+
+// --- Requests (dispatch.cpp): the driver every volume of either format belongs to.
+
+extern DRIVER_OBJECT HDDFSDriverObject;
+static inline HDDFS_VOLUME *HDDFSVolume(PDEVICE_OBJECT dev) {
+    return (HDDFS_VOLUME *)dev->DeviceExtension;
+}
+
+} // namespace xk::filesystems

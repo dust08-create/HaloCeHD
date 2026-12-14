@@ -20,7 +20,7 @@ type kernelConfig struct {
 	LLVM     string // folder of clang, lld-link, llvm-nm, llvm-objcopy; empty: the PATH
 	Probe1   string // H720_PROBE1 (0 or 1)
 	Level2   string // H720_START_LEVEL2 (0 or 1)
-	Stamp    string // "Dec 13 2026 12:00:00": fixes __DATE__ and __TIME__ so the same tree and flags give the same bytes; empty: the compiler's clock
+	Stamp    string // "Dec 13 2026 12:00:00": overrides XK_BUILD_DATE and XK_BUILD_TIME (core/system_time.h); empty: the fixed pair in the source, so the same tree and flags always give the same bytes
 	Jobs     int
 }
 
@@ -148,7 +148,7 @@ func buildKernel(cfg kernelConfig) error {
 		if len(b.Stamp) != 20 {
 			return fmt.Errorf("-stamp wants \"Mon DD YYYY HH:MM:SS\" (DD space padded), got %q", b.Stamp)
 		}
-		cxxflags = append(cxxflags, "-Wno-builtin-macro-redefined", `-D__DATE__="`+b.Stamp[:11]+`"`, `-D__TIME__="`+b.Stamp[12:]+`"`)
+		cxxflags = append(cxxflags, `-DXK_BUILD_DATE="`+b.Stamp[:11]+`"`, `-DXK_BUILD_TIME="`+b.Stamp[12:]+`"`)
 	}
 	asflags := append(append([]string{}, target...), "-Isrc")
 

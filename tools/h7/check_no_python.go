@@ -34,8 +34,8 @@ func isPython(p string) bool {
 func judgeNoPython(changes []Change) []Finding {
 	var out []Finding
 	for _, c := range changes {
-		if !isPython(c.Path) {
-			continue
+		if !isPython(c.Path) || strings.HasPrefix(c.Path, "oxos/") {
+			continue // oxos/ is the GPL fork's own source (D-arch-297, #820): its Python tools stay as upstream wrote them
 		}
 		added := c.Status == 'A' || c.Status == 'C' || (c.Status == 'R' && !isPython(c.Old))
 		if added {

@@ -1,0 +1,304 @@
+# 52. Debugging over the network: any modchip, a debug name, F5 from VS Code, and the debug dashboard
+
+Status: **implemented 2026-11-28: phases 1, 2 and 3** (§11): the network transport in `oxos_gdb.xos` with mDNS, and the card shared with XDK titles (Halo 2
+debugged over the LAN on a 1.4 and a 1.6 while online); phases 2b and 4–6 are proposals. OXOS's own design. It builds the network part of spec 41 (§3, choice
+1) on the GDB debugger of spec 51 (§4.2). User, 2026-11-28: full debugging over the LAN "like the XDK does"; the debug name in the debugger's settings with a
+clever default; a debug dashboard with FTP that lists the development titles and launches and deletes them; F5 in VS Code sends the title and its assets and
+starts it; "nobody MUST have a Modxo ... all debugging, launching etc. happens through the debugger's network extension"; the Modxo stays for serial-level
+kernel debugging; "a network based debugger that is compatible with existing titles ... even if halo is using the network card". Ease of use for the developer
+decides over what is easier to build (user, 2026-11-28).
+
+How a debug kit does it (the XDK debug kernel and its debug monitor `xbdm.dll`, 1.0.4400.1) and what titles' network libraries expect from it are in
+spec/stock/31; §2 summarises what this design rests on.
+
+
+## 1. What the developer gets
+| Step | How |
+|---|---|
+| **Set up** | any modchip that boots OXOS; `oxos_gdb.xos` turned on in `oxos_extensions.ini`; the console's debug name is shown on the debug dashboard (§8) |
+| **Connect** | VS Code (or gdb, CLion, IDA, Ghidra) connects to `NAME.local:2159`: no bridge, no Python, no serial cable on the PC |
+| **F5** | VS Code builds the title, copies the changed files to `E:\oxos_dev\<title>\` over the debugger's connection, starts the title and stops at `main` or the first breakpoint (§7) |
+| **Debug** | everything spec 51 does over serial today: breakpoints, steps, watchpoints, threads, memory, memory search, the kernel's and extensions' symbols, the console followed from one title into the next, `run` / `monitor launch` |
+| **Log** | the kernel's log and the title's `DbgPrint` / `OutputDebugString` in VS Code's debug console (§4.4) |
+| **Crash** | a crash stops in the debugger; after a bug check gdb can still connect and look (§4.3) |
+| **On the console** | the debug dashboard: the development titles (launch, delete), the debug name, a static IP or DHCP, FTP (§8) |
+
+What still needs a serial line (a Modxo, or a SuperIO on the LPC header): §9.
+
+## 2. How a debug kit shares the network card (the reference)
+- **One owner for the whole boot.** The debug monitor has its own complete driver for the network card and its own TCP/IP stack, started before the title.
+  The debug kernel has no network driver of its own.
+- **Titles step aside on their own.** When its driver runs, the monitor publishes a frame-level interface in the processor block, `KPRCB` +0x24C (OXOS's
+  `DmEnetFunc`, `kernel/src/core/core.h`), with the signature 0x58424436 at +4 and the title's MAC at +8. The network library every XDK title links in reads
+  that slot when it starts its network: set, it writes no register of the card (no reset, no rings, no interrupt) and sends and receives whole Ethernet
+  frames through the interface; empty (a retail console), it drives the card itself.
+- **Two MAC addresses on one card.** The title gets the factory MAC with bit 0 of its last byte clear; the monitor uses the same address with that bit set.
+  Received frames go to the owner of their destination MAC, broadcasts to both. Each side has its own IP address (its own DHCP lease, or the monitor's static
+  IP).
+- **The interface is version 2 for later titles:** signature 0x58424436 at +4, version word 0x58424456 at +8, version 2 at +0xC, nine `thiscall` methods
+  (spec/stock/31 §4); titles built with XDK 4721 and later use it, Halo 2 among them; 3911 and 4361 titles ask for the card back (method 0) and drive it
+  themselves.
+
+- **Nothing is enforced.** No register trapping, no page protection, no virtualisation: a title with its own card driver would reset the monitor's card
+  under it.
+- **The processor never stops.** The monitor stops only title threads, at passive level; interrupts, DPCs and its own server thread keep the connection up.
+- **Protocol:** text commands over TCP port 731, notifications on TCP connections from the console back to the PC, discovery by name over UDP 731.
+- **A title switch reloads the monitor** from the disk; the console connects back to the PC and says `hello`.
+
+## 3. The design
+### 3.1 Who owns the network card
+The network transport (§4) owns the card during every launch it runs in (`oxos_gdb.xos` enabled, `transport = network` or `both`): it sets the card up at the
+launch's start, before the title, and stops it at the launch's end; a title never programs it unless it brings its own driver (§6.3). Its two addresses are
+the reference's: the **debug MAC** (factory MAC, last byte bit 0 set) for the debugger, the **title MAC** (bit 0 clear) for titles. Otherwise OXOS is as
+before and `DmEnetFunc` stays 0.
+- **The card takes every frame; the stack routes them.** The station address register holds the title MAC; the multicast filter keeps nxdk's setting (address
+  1, mask 0), which matches every frame, and the stack keeps frames to the title MAC for the title, frames to the debug MAC for itself, broadcasts and
+  multicasts for both, and drops the rest (`shared/network/ip.cpp` `FrameReceived`). The reference's set-up (the debug MAC in the multicast filter with a full
+  mask) kept multicast out, so mDNS (§4.1) never arrived, and the promiscuous bit (0x80) stopped all reception on a 1.4 console (2026-11-28).
+- `PhyInitialize` runs at the transport's start (the stock routine, with the 1.6's vendor register fix): a title sharing the card never calls it, but needs
+  `PhyGetLinkState` to report the link (spec/stock/31 §6).
+- **The rings go in before the engine starts** (`shared/network/network_card.h` `ProgramCard`, 2026-11-30). After the card's reset (TxRxControl 0x14, then
+  0x04) the receive and transmit ring addresses (0x104, 0x100) and the ring sizes (0x108) are written, then the descriptor engine is started (TxRxControl bit
+  1, waiting for 0x130 bit 31), as forcedeth does. Without a link the card is reset again (`ResetCard`) and the caller may free the rings.
+  - **Seen with:** the 1.6 console after a power-off of minutes, the boot video on: the console froze hard (no clock interrupt, no debugger) about a second
+    into loading the title after the first quick reboot, every time (18 of 18 cold boots; none after a 3 s power-off, none with `oxos_gdb.xos` off). The
+    transport cannot start at a cold boot (no kept memory below 0x61000 is free then), so it first started the card at that quick reboot. The old order
+    started the engine while the ring addresses still held the reset's 0. Read back after the start on the boot that froze, the card's copy of its current
+    receive descriptor (0x12C, 0x130) was 0xFFFFFFFF, 0xFFFFFFFF: a descriptor taken from physical address 0, which nothing writes. On the boot that passed it
+    was the ring's first entry (its buffer, 0x80000800). The first frame received then went to address 0xFFFFFFFF.
+  - **Checked:** the 1.6, cold boots (5 minutes off): 3 of 3 into a title that quick-reboots at once, then the dashboard; 3 of 3 with the boot video played
+    to its end, then the dashboard. xemu: `test_extensions`, `test_upload`, `test_gdb_extension`, `test_gdb_network`.
+
+### 3.2 Where it lives
+Inside `oxos_gdb.xos` (user, 2026-11-28: one extension, chosen with `transport`; its code costs about 3 pages even with `transport = serial`): the network
+transport (`shared/gdb_stub/network_transport.cpp`) on the kernel's own network stack (`shared/network/`, the File Manager's, moved there for it), registered
+with the debug port as an `OXOS_DEBUG_TRANSPORT` (spec 51 §4), with no change to the stub. Extensions are loaded again at every launch (spec 34 §1); what must
+outlive a launch (the TCP connection's state, the DHCP lease, the ARP cache, the frame interface's client) is kept in the extension's state page, which
+survives quick reboots.
+
+### 3.3 Settings: `C:\OXOS\extensions\oxos_gdb.ini`
+The debugger's own settings file (spec 51 §3) gets the network:
+```ini
+transport = both           ; how gdb reaches the console: both (the default; gdb on whichever connects), network, or serial
+name      = oxos-gdb       ; the console's debug name on the LAN: NAME.local
+static_ip =                ; empty: DHCP. A.B.C.D[/BITS] [gateway G] for a fixed address
+port      = 2159           ; the TCP port gdb connects to
+```
+- **The default name** is `oxos-gdb` (user, 2026-11-28; first the MAC address's last 3 bytes, `oxos-9eccb7`): one name for every console, so with several on
+  one network each gets its own `name`. Letters, digits and `-` (up to 63); a trailing `.local` is taken off (mDNS adds it).
+- `transport` decides which transports the debugger uses (spec 51 §4): `serial` is today's behaviour (no network driver loaded, the title keeps the card),
+  `network` loads the network transport and leaves the serial port to the log, `both` listens on both and talks over the one gdb connected on. Default:
+  `both` (user, 2026-11-28; also when the setting is missing).
+- The debug dashboard (§8) shows and changes `transport`, `name` and `static_ip`.
+
+## 4. The network transport
+### 4.1 The connection: TCP, found by name
+- **gdb connects straight to the console** over TCP (`target extended-remote NAME.local:2159`): every gdb client works without anything installed on the PC.
+  Chosen over UDP plus a PC bridge for the developer's ease of use (user, 2026-11-28).
+- **mDNS:** the console answers A and ANY queries for `NAME.local` (UDP 5353, multicast 224.0.0.251, and one-shot queries from other ports by unicast, with
+  their id; IP TTL 255; `shared/network/mdns.cpp`), so no one types an address. Windows 10 and later, macOS and Linux resolve `.local` names (Linux with mDNS
+  on in systemd-resolved or avahi). The kernel's File Manager answers as `OXOS.local` the same way.
+
+- **The stack:** the kernel's own (`shared/network/`, moved there from `kernel/src/network/` for this): ARP, IPv4, ICMP echo, UDP (DHCP with the debug name as
+  host name, mDNS), TCP (two connection slots: a new connection from gdb replaces the old one, for a gdb started again on the PC). No fragmentation, no IP
+  options, no idle time-out on gdb's connection.
+- **gdb's end** (2026-11-29): gdb's FIN (it detached, quit or was killed) closes the debugger's side as soon as everything gdb sent has been read, so no
+  connection stays half open, and the debugger's ATTACHED bit (spec 51 §3.5) clears at once.
+- **A connection that ends without a detach is one** (2026-12-07, `oxos_gdb` 1.2.1): closed, reset, or replaced by a new one (gdb killed during `continue`,
+  a tool that gave up on an error and reset its socket). Until then only `D`, `k` and `vKill` detached, and the session in the state page kept `Attached`,
+  "waiting for a stop" and gdb's breakpoints across launches: the next title stopped at its library stop or at a breakpoint and waited for a gdb that was
+  gone, until any new connection let it go on (XODK, on the 1.6: a long black screen before a title's first frame, a title frozen at a `printf`). The
+  transport now tells the stub (`EndClient`, only a flag), which detaches as at `D` at the next safe point: a trap (a breakpoint the detach takes out runs its
+  own instruction), the title-loaded event, an exception or bug check stop, and a stop waiting for gdb's next packet (which then resumes; a stop that holds the
+  title for gdb, at its start or after a bug check, waits on for the next gdb). A launch that finds gdb's connection gone does the same. Over the serial port
+  only a detach counts (the bridge's port stays open between gdb sessions); with `transport = both`, a network connection's end counts only while gdb last
+  talked over the network (kept across launches).
+
+### 4.2 The stop model: all-stop, polled
+gdb stops the whole console, as over serial (spec 51 §4: a transport works with interrupts off, at any IRQL, from a trap). The transport drives the card
+**polled** (`shared/gdb_stub/network_transport.cpp`): bytes the stub writes wait in an 8 KB buffer (a whole reply; 512 bytes until 2026-12-07) and go to TCP
+at the next read, which sends them in full segments, so a packet is not one segment per byte. While stopped a byte goes into the buffer without the stack
+(the connection is looked up at the next push), and binary `x` reads halve what a screenshot sends (spec 51 §6).
+- **While gdb has the target stopped** (`gdb_stub::IsStopped`), `ReadByte` polls the card itself; a title's frames are dropped then (the title is frozen).
+- **While the title runs**, the clock tick's break-in check (`PollBreakIn`, every millisecond) only queues the extension's DPC; the DPC polls the card at
+  DISPATCH_LEVEL (`network_transport::Service`), where the title's frames may reach its callbacks (§6.1). A busy flag keeps the clock tick out of the stack
+  while the stub's own code or a title's call is inside it.
+- **Break-in:** a Ctrl-C from gdb arrives in the receive ring; the DPC takes it into TCP's buffer and the next clock tick's check finds it, as on serial.
+- **Writes never wait while the title runs** (2026-12-07): only debug text goes out then (`O` packets, while gdb waits for a stop). A write waits for room
+  in TCP's send buffer (up to 2 s, polling for gdb's acknowledgements) only while stopped; while the title runs, the text that does not fit the 8 KB buffer
+  now is dropped whole (the stub asks for the room first), so a gdb that does not read never holds the title up. Until then each byte waited 2 s.
+
+### 4.3 After a bug check
+The bug check path calls the debugger's `WaitAfterBugCheck` with interrupts off (spec 51 §2.2). The polled transport keeps working there: gdb can connect to a
+crashed console over the network and read its memory, threads and registers. (The reference's network dies with a bug check; only its serial debugger
+survives one.)
+
+### 4.5 Discovery: UDP 2161 (2026-11-29)
+For PCs that cannot resolve `NAME.local` (no mDNS on the PC) and for tools that list consoles (XODK's VS Code extension), the debugger answers a query:
+- **Query:** the datagram `OXOS-GDB?` (a trailing CR or LF is allowed) to UDP 2161, to 255.255.255.255 or to the debug address. The same port as the FTP
+  server's and XODK Dash's discovery (`OXOS?`, `XODK?`): each answers only its own query from its own address, so one broadcast per query to one port
+  finds them all.
+- **Answer:** one line of ASCII to the sender's address and port, from port 2161:
+  `oxos_gdb name=NAME ip=A.B.C.D mac=XX:XX:XX:XX:XX:XX port=2159 transport=network|both|serial attached=0|1 peer=A.B.C.D|serial| waiting=0|1 held=0|1
+  ram_mb=64|128 kernel=VERSION title_id=4D530064 title_name=Halo%202 title=PATH`.
+  `mac` is the debugger's (the console's with bit 0 of its last byte set), `attached` the ATTACHED bit and `waiting` the WAIT_FOR_GDB bit of spec 51 §3.5
+  (the setting: `wait_for_gdb`, or `monitor wait`), `kernel` `oxos_kernel_version()`. `peer` (2026-12-07) is the attached gdb's address, `serial` when it
+  talks over the serial port, empty while none is attached; `held` (2026-12-07) is 1 while the target is stopped and held for gdb (a title waiting at its
+  start for gdb, a bug check), as opposed to the setting; `ram_mb` (2026-12-07) the console's RAM, the end of what a screenshot may read (spec 51 §6.3). A
+  tool's own `monitor info` over gdb's protocol finds itself attached (its packets attach it). `title_id` (8 hex digits) and `title_name` come from the running title's XBE certificate (the title-loaded event; the
+  name as plain text, a character outside ASCII as `?`), both empty before this launch's title is loaded; `title_name` is percent-encoded (a space, `%` and
+  anything outside printable ASCII as `%XX`, so `Halo 2` reads `Halo%202`) (2026-11-29, for XODK's console list). `title` comes last and runs to the
+  end of the line, spaces included: the running title's XBE as the kernel loaded it (the same event), empty before this launch's title is loaded; the
+  title gdb debugs (`monitor title`) may be another one (2026-12-01, for XODK's console list).
+- **Only while the network transport runs** (`transport = network` or `both`, the card set up, an address). Serial only, or a title that took the card
+  (§6.3): no answer. Over the serial port the same line comes from gdb's protocol instead: `monitor info` (spec 51 §6.3; `transport=serial` and an empty
+  `ip` when the network transport does not run). Answered from the network's DPC, as mDNS is: nothing else polls, and a title's frames on the shared card are untouched.
+- **Later:** a DNS-SD service (`_oxos-gdb._tcp`, these facts as TXT records) for tools that browse mDNS.
+- **Checked by** `test_gdb_network` (through xemu's UDP port forward: the answer's name, port, transport and kernel).
+
+### 4.6 The debug text, read without stopping the console (2026-12-07)
+Every line that reaches the debugger (titles' `DbgPrint` and `OutputDebugString`, extensions' `oxos_log`, a `SERIAL=1` kernel's own lines) also goes into a
+16 KB ring in `oxos_gdb` (`kernel/extensions/oxos_gdb/debug_text.cpp`), numbered by its bytes' position since the cold boot (kept in the state page, so a
+PC's position stays valid across launches). A PC reads it on the discovery port, with nothing stopped and nothing sent unless it asks (for XODK's
+`xodk log`, polling every 100-200 ms):
+- **Query:** `OXOS-LOG? N` (N decimal: the position to read from; a trailing CR or LF is allowed) to UDP 2161, at the debug address. `OXOS-LOG?` alone
+  asks for the position only.
+- **Answer:** the line `OXOS-LOG from=F next=X dropped=D`, a LF, then the text from position F up to X (raw bytes, as printed: lines may be cut between
+  answers), at most one datagram (1464 bytes with the line). The PC asks again with `X`. F is N while the ring still holds N; older text is gone: F is the
+  oldest kept and D = F - N bytes were lost (a ring overrun, or text from an earlier launch that was not read before it ended). N past the end (the
+  console booted again since): F is the oldest kept, D 0. With `OXOS-LOG?` alone F = X = the end, no text.
+- **What is kept:** from the extension's start at each launch (the ring itself does not outlive a launch; its numbering does). The serial log and gdb's `O`
+  packets still get every line as before.
+- **Checked by** `test_gdb_network`: the title's rounds read this way while it runs on without gdb.
+
+### 4.7 Remote pads: `OXOS-PAD` (2026-12-08)
+A PC presses a pad's buttons on the console with nothing stopped (spec 50 §8.4: `oxos_usb` turns them into a pad the title reads):
+- **Query** to UDP 2161 at the debug address: `OXOS-PAD port=N [off] [buttons=NAME+NAME...] [NAME=0-255 ...] [STICK=-32768-32767 ...]`, the words in
+  any order, the names in any case. `port` 1-4 (the player); `buttons` presses fully any of `up down left right start back ls rs a b x y black white lt
+  rt`; `a b x y black white lt rt` with a value give an analog button's pressure; `lx ly rx ry` the sticks (up positive, as the original pad's report).
+  Anything not given is released or centred. `off` unplugs the player's remote pad at once.
+- **Answer:** `OXOS-PAD port=N ok` (or `off`); `OXOS-PAD error bad request`, `OXOS-PAD error port=1-4 missing`, `OXOS-PAD port=N error oxos_usb is not
+  running`.
+- **State, not events:** each request is the pad's whole state; a PC sends it again to hold it (every 50 ms), and a pad with no request for 5 s unplugs.
+  A press is a state with the button, then one without it. A new remote pad is a new controller to the title: plug it in with a neutral state 2 s before
+  the first press (spec 50 §8.4).
+
+### 4.4 The log
+The kernel's log lines and the title's debug text go to gdb as console output (`O` packets) while gdb is attached, as the serial bridge does today. Without gdb
+a PC reads them with `OXOS-LOG?` (§4.6, 2026-12-07; a TCP log port was the first plan). Lines from before the debugger starts (the 2BL, the kernel's start,
+the cold boot's choices) are not on the network: §9.
+
+OXOS once had a network log (removed in ee638ee, 2026-10-28: the user moved logging to the serial port, and kernels built with it hung at the quick reboot
+into a title). This log differs: it exists only while the debugger's network is on, uses the debug MAC and IP, and quiesces the card before every quick reboot
+(§5).
+
+## 5. Title switches
+A quick reboot (a title launch) does not lose the connection:
+1. **The extension's terminate** (spec 34 §4.3, before the kernel's shutdown notifications): the interface of §6.1 is withdrawn first (every frame the title
+  handed over completed, the slot cleared; its methods do nothing afterwards, because the title's own shutdown routine still calls method 8, spec/stock/31 §6,
+  and the extension's code is still in memory then), the DPC removed, then the transport sends what is queued and stops the card; the TCP connections' state
+  (sequence numbers, peer, window) and the address stay in the extension's state page (`network_transport::STATE`, after gdb's session). The lesson of the
+  removed network log (§4.4): nothing of the network may be running when the kernel's quick reboot path takes the card over.
+2. **The kernel's quick reboot resets the card's descriptor engine** (spec 25 §7.1), as it does for every launch.
+3. **The extension's start** (before the title's entry point): the card is set up from scratch with the same addresses; the kept address is used without DHCP
+  (only a DHCP lease is kept, never a static address or the link-local fallback: emptying `static_ip` brings DHCP back at the next launch, 2026-12-04),
+  the TCP connections carry on with empty buffers and fresh timers (`NETWORK_SETTINGS::Resume`), and the debugger says `stub ready` as on serial. Measured on
+  a 1.4: three `vRun` relaunches in a row, each new launch's library stop 0.7 s after the request, on the same connection.
+4. A cold boot ends everything: gdb reconnects.
+
+## 6. Sharing the card with titles
+### 6.1 XDK titles: the frame interface in `KPRCB` +0x24C
+While the transport runs, `oxos_gdb.xos` publishes the interface of spec/stock/31 §4 in `DmEnetFunc` (`kernel/extensions/oxos_gdb/title_network.cpp`): version
+2, all nine methods `thiscall` and callee-cleanup, the title MAC from method 1 and method 7's rule with the write-back.
+- **Receive:** frames for the title MAC and broadcasts reach its callback 1 from the DPC only (§4.2), with the EtherType as it lies in the frame and LLC/SNAP
+  removed.
+- **Transmit:** method 5 copies the frame into a transmit buffer at once (so page-crossing frames need nothing special); its completion (callback 0) follows
+  from the next DPC, never from inside the title's own call. Method 6 answers from the free transmit buffers and the completion queue (64); callback 2 follows
+  when room is back. Methods 5 and 6 work from inside the title's callbacks (they run under the DPC's hold of the stack).
+- **Method 3, 8 and the launch's end** complete every pending frame first; method 0 (3911/4361 titles) stops the debugger's network for the rest of the launch
+  and gives the title the card.
+- **The log** (`logging_enabled`): "the title shares the card", "the title's frames go both ways", and at the launch's end the frame counts or that the title
+  took the card back.
+- **Tested** (2026-11-28): Halo 2 in xemu, and on a 1.6 and a 1.4: its own DHCP lease on the title MAC next to the debugger's address, its frames both ways,
+  gdb attached over the LAN while it runs (threads, its code and memory, ten break-ins at ten different places in its code, a 2 KB read in 7 ms).
+
+
+### 6.2 XODK titles
+XODK's network driver checks the same slot (one check at start, then frames through the interface): XODK titles share the card like XDK titles. On a console
+without the debugger's network, the slot is 0 and XODK drives the card as today.
+
+### 6.3 Other homebrew (nxdk's own driver, any title with its own card driver)
+Such a title programs the card itself and takes it from the debugger: the network connection is lost until the next launch (the transport sets the card up
+again then). OXOS does not trap the card's registers (the reference does not either; it would cost a trap per register access and splitting the kernel's
+large-page mapping of the card). The developer uses the serial port for such a title, or an XODK build of it.
+
+### 6.4 Titles that do not use the network
+Nothing to share: the transport has the card to itself. Most titles.
+
+## 7. F5: send, start, debug
+- **Files go through the console's FTP server** (user, 2026-11-28; built and tested on a 1.4 the same day): gdb's host I/O packets (`vFile:`, `remote put`)
+  cannot be used, because gdb sends them while the target is stopped, and a stopped OXOS console is inside a trap with interrupts off (§4.2), where the disk
+  driver cannot run (xbdm can: it never stops the processor, spec/stock/31 §1). `tools/oxos_deploy.py HOST DIR`, the F5 task:
+1. finds the console's FTP server, XODK Dash, by its discovery answer (UDP 2161, `oxos_ftp MAC IP`; the server whose MAC address is the debugger's with bit
+   0 of the last byte cleared). When none answers, it asks the debugger over gdb's protocol for `monitor title NAME`, `monitor wait on` (spec 51 §6.3) and
+   `monitor launch C:\OXOS\apps\xodk_dash.xbe`, detaches, and waits for the answer (XODK Dash, `oxos_ftp.xbe` until v0.5.x; it shares the card while it
+   runs, §6.2);
+2. uploads DIR (assets included) to `E:\oxos_dev\NAME\`, the old folder removed first, and starts NAME\`default.xbe` (`SITE LAUNCH`);
+3. returns once the debugger answers again; the title waits for gdb at its start, so breakpoints from the start hold. Measured on a 1.4: 14 s from a running
+   title to the debugger answering again, the upload at 5.5 MB/s.
+- **Where:** `E:\oxos_dev\<title>\` (the title's `xbox/` folder as XODK builds it: `default.xbe` and its data files).
+- **VS Code** (`tools/vscode/`): `oxos.consoleAddress` in `settings.json` (NAME.local or the debug IP); "OXOS: debug on the console over the network" is F5:
+  build (DEBUG=y), the task "oxos: send to the console over the network" (`oxos_deploy.py`), then gdb attaches to `oxos.consoleAddress:2159` with the app's
+  symbols and finds it waiting at its start; "OXOS: attach to the console over the network" attaches to whatever runs. The serial configurations (the Modxo
+  rig: `oxos.console`) stay as they were.
+
+## 8. The debug dashboard
+OXOS's development dashboard, made `dashboard_1` on a development console (spec 19), grown out of the FTP server app (`apps/oxos_ftp/`: its screen, FTP
+server and launching); XODK Dash (`C:\OXOS\apps\xodk_dash.xbe`, XODK's) has replaced that app as the FTP server since v0.6.0:
+- **the development titles** in `E:\oxos_dev\`: launch, delete;
+- **the console's identity:** debug name, debug IP (DHCP or static), whether a debugger is connected; changing the name or the static IP writes `oxos_gdb.ini`
+  (it applies at the next launch);
+- **FTP** stays on, for anything by hand;
+- every title's exit comes back to it.
+
+**The debugger's address for the dashboard (2026-12-04):** the debugger has its own MAC and so its own address, apart from the title's (XODK Dash's FTP);
+the dashboard learns it from `oxos_gdb`'s status line in the extension list (export 442 `oxos_extension_set_status`, `OXOS_EXTENSION_INFO.StatusText`, API
+1.2, spec 34 §4.5): `NAME.local` while DHCP has not answered or the card has no link (read once a second: a pulled cable takes the address off until
+the link is back), `NAME.local ADDRESS:PORT` (`oxos-gdb.local 192.168.1.79:2159`) otherwise, `serial` without the network transport. A serial kernel's log has the same line once (`gdb: NAME.local at ADDRESS, port PORT`).
+
+## 9. What still needs a serial line
+| Need | Why the network cannot |
+|---|---|
+| The 2BL, the kernel's start, the cold boot's disk and settings work | before any extension loads |
+| Debugging the kernel's own network and quick reboot code | the transport's card is what changes under it |
+| A hang with interrupts off (e.g. the 1.6 dashboard hang, 2026-11-27) | nothing polls the card |
+| Power on, off and cycle from the PC; POST codes | that is the Modxo itself, not a serial port |
+The serial transport (spec 51 §4.1) stays as it is; `transport` (§3.3) and `oxos.transport` (§7) choose between them on the console and in VS Code.
+
+## 10. Costs
+Off unless enabled: nothing. Measured with `test_memory` on a disk with only `oxos_gdb.xos` enabled (2026-11-28; 15 967 free pages without it): **15 942 with
+`transport = serial`** (25 pages; 20 before the network code, 2026-11-27) and **15 923 with `transport = network`** (44 pages). The network's share: the
+extension's network code (49.5 KB in all, 31.2 KB before), the card's descriptors (one page) and 16 receive and 8 transmit frame buffers of 2 KB (12 pages; 8
+and 4 when the low memory is short) from the kept low memory below 0x61000 (oxos_sdk.h §2), and 24 KB of TCP buffers (two connections, 4 KB in, 8 KB out).
+At a cold boot the extensions load before the boot-only pages below 0x61000 are freed, so the network starts on 8 and 4; 8 receive buffers, polled each
+millisecond, overflow in a burst at 100 Mbit/s, and a title sharing the card lost about a tenth of what it was sent (an FTP upload at 0.8 MB/s instead of
+11, 2026-12-02, a 1.6). The debugger's title-loaded hook, after those pages are freed and before the title starts, then restarts the card on the full set.
+Both are below `test_memory`'s 15 960 limit, as `oxos_gdb.xos` already was: a developer's setting, off as shipped.
+
+## 11. Phases
+| # | What | Done when |
+|---|---|---|
+| 1 | **Hardware and survey.** Done 2026-11-28: two DHCP leases on one card (1.4, 1.6), the survey of eight titles from XDK 3911 to 5849 (spec/stock/31) | both checks pass; the survey's table |
+| 2 | **The network transport:** card driver (polled), debug MAC, ARP, IPv4, DHCP / static IP, mDNS, TCP, `oxos_gdb.ini` settings; title switches (§5). Done 2026-11-28 (`test_gdb_network`, memory §10; the log without gdb: §4.6, 2026-12-07) | gdb by name through title switches; `test_gdb` over the network in xemu; memory measured |
+| 2b | **F5 over the network:** files through the console's FTP server, the title waiting for gdb (§7). Done 2026-11-28 | F5 sends and starts a changed title |
+| 3 | **The frame interface** in `DmEnetFunc` for XDK titles. Done 2026-11-28 (§6.1) | an XDK title's network works while gdb stays connected |
+| 4 | **XODK's driver** uses the frame interface | an XODK network title works while gdb stays connected |
+| 5 | **The debug dashboard** | list, launch, delete, name, static IP on hardware |
+| 6 | **Docs:** `kernel/README.md` debugging section, `oxos_gdb.ini`, VS Code configuration, the release notes | |
+
+## 12. Open questions
+- Whether the DPC polling once per millisecond gives XDK titles enough throughput for online play (Halo 2's menus and DHCP work; a full online match is
+  untested), or the transport also needs the card's interrupt while the title runs.
+- Security: the debugger on the LAN can do anything to the console. Off unless enabled; a password setting is open.
+- Speaking the reference's protocol (TCP 731) so Microsoft's PC tools could connect: not planned; gdb covers the debugging.
+- A real SuperIO on a 1.6 with a Xenium (2026-11-28): the chip answers nothing on the bus; open, investigated separately.

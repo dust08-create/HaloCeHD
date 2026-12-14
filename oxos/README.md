@@ -1,0 +1,199 @@
+# OXOS = Open Xbox Operating System
+
+OXOS is an open-source replacement for the original Xbox's kernel and BIOS. It runs retail games and dashboards in [xemu](https://xemu.app) and on real
+consoles, from a **fully open BIOS image**: no Microsoft code or boot-ROM dump is needed to build or run it.
+
+## Try it
+
+**Original Xbox Console (Physical Hardware)**
+1. Download `oxos_vX.Y.Z.zip` from the [latest release](https://github.com/kooscode/oxos/releases/latest) and unzip it.
+2. Flash the BIOS image from `OXOS/bios/` that fits your console.
+3. Copy the whole `OXOS` folder to `C:\` (exFAT: `/C/`):
+   - Hold **X** at boot and upload OXOS folder from a browser ([OXOS File Manager](#oxos-file-manager)), or
+   - Launch `OXOS/apps/xodk_dash.xbe` from the browser if you want a fast FTP server to copy data
+
+**[xemu](https://xemu.app/) (Xbox Emulator)**
+1. Download `oxos_vX.Y.Z.zip` and `oxos_vX.Y.Z_xemu_disk.zip` from the [latest release](https://github.com/kooscode/oxos/releases/latest) and unzip both.
+2. In xemu, *Machine → Settings → System*:
+   - *Flash (BIOS) File*: `OXOS/bios/bios_vX.Y.Z.bin`
+   - *MCPX Boot ROM File*: empty
+   - *Hard Disk*: `oxos_xemu_disk.qcow2`
+3. Start it: OXOS is already installed on that disk and boots into XODK Dash.
+
+
+
+## Modern controllers
+
+<img width="683" src="docs/controller_support.png" alt="Full controller support in games: PS5 controllers, Xbox Series controllers, original Xbox controllers">
+
+> [!TIP]
+> **Modern controllers are OFF by default**\
+> To turn them on, set **`enabled = yes`** under `[oxos_usb]` in **`C:\OXOS\oxos_extensions.ini`**.
+
+- **Native support + Rumble:** plug a wired **Xbox One / Series** or **PS5 DualSense** straight into any controller port with a simple [Xbox to USB adapter](https://www.amazon.com/Mcbazel-Xbox-Converter-Adapter-Original-Console/dp/B076HHZ41Z). NO Special dongles required!
+- **Mix and Match:** Use OG Xbox, Xbox Series X/S and PlayStation 5 all at the same time! (i.e. split screen with all three kinds works).
+- **Buttons:** A B X Y (✕ ○ □ △ on a DualSense) as they are; LB / L1 = WHITE, RB / R1 = BLACK; Menu / Options = START, View / Create = BACK.
+- **Every game:** All Retail and Homebrew games supported.
+- **PS5 DualSense light bar**: Lights up when plugged in; Port1=Green, Port2=Blue, Port3=Red, Port4=White.
+- **NOT supported:** memory units and headsets in original controllers, Xbox 360 pads, and special controllers like wheels, light guns, Steel Battalion's - to use those, disable the feature.
+
+## Kernel From Disk and Live Updates via Internet
+
+<table>
+<tr>
+<td width="50%"><img width="100%" src="docs/oxos_boot_manager_installing.png" alt="OXOS Boot Manager: installing a release"></td>
+<td width="50%"><img width="100%" src="docs/oxos_boot_manager_set_default.png" alt="OXOS Boot Manager: choosing the kernel used at power up"></td>
+</tr>
+<tr>
+<td align="center"><em>Installing a release</em></td>
+<td align="center"><em>Choose the kernel used at power up</em></td>
+</tr>
+</table>
+
+Flash OXOS **0.6.7 or newer once**: later releases boot from the hard disk and install over the internet, no reflash.
+
+- **Kernel From Disk:** the OXOS in flash boots an OXOS image from `C:\OXOS\bios\`.
+- **OXOS Boot Manager** (`C:\OXOS\apps\oxos_boot_manager.xbe`; hold **B** at power-on for safe mode):
+  - **LIVE UPDATE:** Install latest OXOS's releases directly from GitHub 
+  - **BOOT:** Choose any OXOS kernel to boot at power up from HDD.
+  - **SETTINGS** and **EXTENSIONS:** turn OXOS's features and extensions on and off.
+  - **FTP:** starts XODK Dash for Fast FTP Server.
+- **Forks:** If forked OXOS, you can edit `C:\OXOS\oxos_settings.ini` and set `live_update_repo` to point to your own repo
+
+## OXOS Highlights
+- **Modern controllers:** Xbox One / Series and PS5 pads in every game, natively (Off by default).
+- **[Kernel From Disk (KFD) + Live Update](#kernel-from-disk-and-live-updates-via-internet):** flash once, then install new OXOS releases over the internet.
+- **Every console revision, 1.0 to 1.6:** Conexant, Focus and Xcalibur video encoders, composite to 1080i.
+- **Complete kernel:** every function and variable of the retail kernel, written [clean-room](dmca_compliance.md).
+- **Open source BIOS:** OXOS's own code from the first instruction at boot to running any Xbox title.
+- **Big disks:** exFAT (no size limits) and LBA48; FATX disks with extra F:/G: partitions keep working.
+- **Blank disk to dashboard without a PC:** a new disk is formatted as exFAT at boot; press X for the [OXOS File Manager](#oxos-file-manager).
+- **Titles from disc images:** your own discs dumped to the hard disk, XISO or CCI.
+- **[Universal Trainers](#universal-trainers):** a trainer menu for games matching any of the 1,000 trainers included (off as shipped).
+- **Title patches:** patch any title from an `.ini` file.
+- **Custom Dashboards:** Configure the `[dashboard]` section in `C:\OXOS\oxos_settings.ini` to specify load order.
+- **Boot video:** Use OXOS's intro video or replace with your own. (`[boot_video]`; [make your own](docs/boot_video.md)).
+- **Launch redirects:** `[launch_redirect]` starts another XBE in place of one a title launches ([how](docs/launch_redirect.md)). i.e. Title Update and Xbox Live XBE's can be redirected.
+- **Kernel extensions + SDK:** Hook any kernel function and title events (like launch, exit, etc.)
+- **In-game shortcuts (IGS):** button combos in any game (`C:\OXOS\extensions\oxos_igs.ini`):
+  - **In-game reset:** LT + RT + BACK + BLACK.
+  - **[Screenshots](#screenshots):** LThumb + RThumb saves the screen as a PNG in `C:\OXOS\screenshots` (Off by default).
+  - **Your own combos:** start any XBE.
+- **Video mode toast:** each title's video mode shows briefly ("Video Mode: 720p"; `show_video_mode = no` under `[toasts]` turns it off).
+- **Saves, System Link, Xbox Live:** compatible with stock consoles and XB Live / Insignia.
+- **Error screens that explain themselves:** what happened and what to try; a kernel crash shows its code for a bug report.
+- **Crash dumps:** a kernel crash saves the console's memory for a bug report, read back to the exact line of code ([how](kernel/README.md#crash-dumps-the-consoles-memory-at-a-crash)).
+- **XODK Homebrew:** Tight integration with latest [Xbox Open Development Kit (XODK)](https://github.com/kooscode/xodk) to build your own games and apps.
+- **GDB debugger:** Remotely debug homebrew, any running title or even the kernel on a real console from gdb or VS Code via LAN or Serial, and take screenshots from XODK's tools. ([how](kernel/README.md#debugging-with-gdb-or-vs-code)).
+  - **Remote pads:** a PC presses a pad's buttons over the network, in any title, with no controller plugged in (with modern controllers on).
+  - **Debug text from a PC:** a title's debug output read over the network without stopping the console.
+- **Release testing:** 1,080 automated tests (host + xemu) plus hardware boots.
+
+## OXOS File Manager
+<table>
+<tr>
+<td width="50%"><img width="100%" src="docs/oxos_format_drive.png" alt="Blank Hard Disk Found: a countdown before OXOS formats the disk as exFAT"></td>
+<td width="50%"><img width="100%" src="docs/oxos_no_dashboard.png" alt="No Dashboard Found: no dashboard could be loaded, check C:\OXOS\oxos_settings.ini or add the default C:\\xboxdash.xbe; Press X to launch Web File Manager"></td>
+</tr>
+<tr>
+<td align="center"><em>1. A blank disk is formatted as exFAT</em></td>
+<td align="center"><em>2. No dashboard yet: press X</em></td>
+</tr>
+<tr>
+<td width="50%"><img width="100%" src="docs/oxos_file_manager_xbox.png" alt="The OXOS File Manager screen on the Xbox, with its web address"></td>
+<td width="50%"><img width="100%" src="docs/oxos_file_manager_browser.jpg" alt="The OXOS File Manager in a browser"></td>
+</tr>
+<tr>
+<td align="center"><em>3. The File Manager on the Xbox</em></td>
+<td align="center"><em>4. The File Manager in the browser</em></td>
+</tr>
+</table>
+
+Press **X** at the boot logo or on "No Dashboard Found", then open the web address shown in any browser on the same network:
+- browse the drives; upload files or whole folders (about 11 MB/s);
+- create, rename and delete files and folders;
+- launch any `.xbe`.
+
+No log-in: anyone on the network can use it while it is on screen. Built into the kernel, freed when a title starts
+([details](spec/oxos_internal/32_file_manager_button.md)).
+
+**Whole disks:** XODK Dash, `OXOS/apps/xodk_dash.xbe` (the FTP server and debug dashboard from [XODK](https://github.com/kooscode/xodk)): start it, then any
+FTP client (FileZilla, WinSCP, lftp), several at once.
+
+## Universal Trainers
+
+> [!TIP]
+> **Trainers are OFF by default**\
+> To turn them on, set **`enabled = yes`** under `[oxos_trainers]` in **`C:\OXOS\oxos_extensions.ini`**.
+
+<table>
+<tr>
+<td width="50%"><img width="100%" src="docs/oxos_trainers_compatible.png" alt="The trainer menu before Halo 2: trainer 1 of 8, made for this version, switched on with 4 of 13 cheats; Cloaked selected, switched in the game with BACK"></td>
+<td width="50%"><img width="100%" src="docs/oxos_trainers_not_compatible.png" alt="The trainer menu before Halo 2: trainer 2 of 8, made for another version, greyed out under a red VERSION NOT COMPATIBLE band"></td>
+</tr>
+<tr>
+<td align="center"><em>A trainer for this version of the game: on, with its cheats</em></td>
+<td align="center"><em>A trainer for another version: not compatible, stays off</em></td>
+</tr>
+</table>
+
+Start a game that has a trainer, from any dashboard, launcher or disc: the trainer menu comes first. Switch on the trainer and cheats, then **Start Game**
+(A), or BACK for the dashboard.
+- **About 1,000 trainers** ship in `C:\OXOS\trainers\`; add or delete `.etm` files there (rescanned at each menu, or run
+  `C:\OXOS\extensions\oxos_trainers.xbe`).
+- **In-game buttons** are shown in the menu (Halo 2's Cloaked: BACK).
+- **Several trainers for a game:** LEFT and RIGHT; those for another game version are marked.
+- **Title updates** are recognized and get the trainer for the updated version.
+- **Works everywhere:** every dashboard, disc images, original discs, xemu (also **Load Disc**); XBMC4Gamers' own trainers keep working.
+- [Details](spec/oxos_internal/37_universal_trainers.md).
+
+## Screenshots
+- Enable screenshots in `C:\OXOS\extensions\oxos_igs.ini` by setting `enabled = yes` under `[screenshot]` (off by default).
+- Default button combo is LThumb + RThumb (change `buttons` in the same `.ini` if needed).
+- Default screenshot location is `C:\OXOS\screenshots` (change `screenshot_folder` in the same `.ini` if needed).
+
+<table>
+<tr>
+<td width="50%"><img width="100%" src="docs/oxos_screenshot_toast.png" alt="Halo 2 on the TV, captured over HDMI, with the Screenshot Saved toast at the bottom"></td>
+<td width="50%"><img width="100%" src="docs/oxos_screenshot_saved.png" alt="The 640x480 PNG the console saved of the same Halo 2 moment"></td>
+</tr>
+<tr>
+<td align="center"><em>On the TV: the toast after the shot</em></td>
+<td align="center"><em>The PNG saved on the console</em></td>
+</tr>
+</table>
+
+## Games and disks
+- **exFAT:** format the disk on a PC, or let OXOS: a blank or non-Xbox disk is formatted at boot after a 30 s countdown (power off to keep it). The drives
+  are folders at its root: `/C`, `/E`, `/F`, ... ([details](spec/oxos_internal/30_disk_format.md)).
+- **Game folders:** [`tools/oxos_isonator`](tools/oxos_isonator) turns a disc image into a folder dashboards list as the game.
+- **Trainers:** [Universal Trainers](#universal-trainers); XBMC4Gamers trainers (.etm, .xbtf) work as on a modded stock BIOS
+  ([the pack](third_party/xbox_trainers/README.md)).
+
+OXOS includes no games: make the images from discs you own.
+
+## Developers
+- Build, test, debug, source layout: [`kernel/README.md`](kernel/README.md).
+- Crash reports: [crash dumps](kernel/README.md#crash-dumps-the-consoles-memory-at-a-crash), read with each release's debug symbols.
+- Specifications: [`spec/`](spec/README.md); what OXOS adds and plans: [`spec/oxos_features.md`](spec/oxos_features.md).
+- Real-console testing: the [hardware-in-the-loop rig](docs/hwitl.md).
+
+## Not yet
+- One image for every revision (the 1.6 still needs its own).
+- Retail 1.0 – 1.3 consoles are untested (the Conexant encoder is tested on a 1.0 debug kit).
+
+## Credits and license
+OXOS is GPL-2.0 ([`LICENSE`](LICENSE)). It uses [XboxDev/cromwell](https://github.com/XboxDev/cromwell) (GPL-2.0), rmenhal's in-game reset and virtual DVD
+drive from NKPatcher (GPL-2.0), Paul Bartholomew's (oz_paulb) LBA48 patch and partition table (GPL), Team Resurgent's
+[Hermes](https://github.com/Team-Resurgent/Hermes) mount request (GPL-3.0) and libCCI's CCI format (GPL-2.0), the scene's BIOS loaders (The PhoeniX Project's
+Phoenix Bios Loader, rmenhal's PBL Metoo Edition, Xbox-Linux's xbeboot, Cromwell's Xromwell, XBlast OS) as the prior art of Kernel From Disk, EvoX M8+ as the
+reference studied for large disks and the in-game reset, Intel's Pentium III microcode, [xemu-dashboard](https://github.com/xemu-project/xemu-dashboard)
+(MIT), and for its console apps [XODK](https://github.com/kooscode/xodk) (MIT), downloaded at build time, with SDL3 and the libraries its notices list. Full
+notices: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+**Thank you, Roasted,** for [OG-AmpJack](https://github.com/Roasted-Codes/OG-AmpJack), the Xbox Series X controller driver for the original Xbox: it
+showed how to start a wired Xbox One / Series pad on the console, and the Series X support of [modern controllers](#modern-controllers) follows it.
+
+## Legal
+An independent project, not affiliated with or endorsed by Microsoft. "Xbox" is a trademark of Microsoft Corporation. How OXOS was made, and the legal basis for
+it: [`dmca_compliance.md`](dmca_compliance.md).
