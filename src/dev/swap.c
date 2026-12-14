@@ -109,7 +109,7 @@ u32 swap_prepare(const struct swap_in *in, u32 *which)
  * RUNNING xbe read once straight into it (read_file_at: FILE_OPEN, read access, one open), SHA-256 against the pin, the live-range list (adjacent pages merged), stage_build (hand-over
  * record version 5, the key argument 0), the device quiesce and the trampoline. A refusal draws 'KSWAP REFUSED: <reason>' and 'NOTHING STARTED, NOTHING WRITTEN', waits 20 s and goes to the
  * host's dashboard; nothing was written (D-arch-311); no tray guard (D-arch-312: an agent puts the marker file); the swap costs +3-5 s once per cold start (D-arch-313).
- * ks_state (peek): 9 = our kernel with the pinned SHA runs (ks_id 1): nothing done and S1's re-read skipped; 10 = another OXOS runs (ks_id 2, 4, 5), no marker: reported only; 11 = refused (ks_why
+ * ks_state (peek): 9 = our kernel with the pinned SHA runs (ks_id 1): nothing done and S1's re-read skipped; (10 retired, D-arch-325); 11 = refused (ks_why
  * the KR_ code). The pure parts (ks_front, kswap_check, ksw_text) are run by the tests on the x86 interpreter; the rest touches the machine (ksw_run, ksw_jump). */
 #define KS_HDR       0x10000u          /* the image header: where the loader maps it (the section table pointer is a VA inside it) */
 u32 ks_state, ks_why;
@@ -144,7 +144,7 @@ void ks_idcheck(void)
     struct kexpect ex;
     const u8 *b; u32 i;
     swap_pin(&ex);
-    if (!kx_has(447u)) { ks_id = kx_has(445u) ? 6u : 3u; return; }   /* 445 without 447: an older OXOS (kern_boot's marker): reported only until S5b (D-arch-321) */
+    if (!kx_has(447u)) { ks_id = 3; return; }
     b = (const u8 *)kx_export(447u);
     if (*(const u32 *)b != 0x494B584Fu || *(const u32 *)(b + 4) != 48u || *(const u32 *)(b + 8) != 1u) { ks_id = 5; return; }
     if (!(*(const u32 *)(b + 12) & 1u)) { ks_id = 4; return; }
@@ -156,17 +156,15 @@ void ks_idcheck(void)
 #endif
 }
 
-/* What ks_boot does first: the kernel that runs decides. Our kernel with the pinned SHA: nothing (S1's re-read is skipped too). Another OXOS (ks_id 2, 4, 5, or 6: export 445 present, 447 absent, an older OXOS) and a swap asked: report only until S5b. A host that is no
- * OXOS (neither 445 nor 447: stock, Cerbios) and a swap asked: go. A build with no pin (ks_id 8) and a swap asked: go too, so ksw_run refuses with KR_NOPIN (a player never stays on the host kernel, D-arch-316).
- * Anything else: the S1 read as before. mode: 1 swap (no marker file), 0 off (the marker D:\kswap.skip exists). */
-enum { KA_NONE = 0, KA_NOOP = 1, KA_REPORT = 2, KA_GO = 3 };
+/* What ks_boot does first: the kernel that runs decides. Our kernel with the pinned SHA: nothing (S1's re-read is skipped too). With no marker, EVERY other kernel goes (D-arch-325, D-arch-321): stock, Cerbios, any other or older OXOS (ks_id 2..5), and a build with no pin (ks_id 8: ksw_run
+ * refuses with KR_NOPIN; a player never stays on the host kernel, D-arch-316). With the marker: the S1 read as before. mode: 1 swap (no marker file), 0 off (the marker D:\kswap.skip exists). */
+enum { KA_NONE = 0, KA_NOOP = 1, KA_GO = 3 };
 u32 ks_front(u32 mode)
 {
     ks_idcheck();
     if (ks_id == 1u) { ks_state = 9; return KA_NOOP; }
     if (!mode) return KA_NONE;
-    if (ks_id == 2u || ks_id == 4u || ks_id == 5u || ks_id == 6u) { ks_state = 10; return KA_REPORT; }
-    return ks_id == 3u || ks_id == 8u ? KA_GO : KA_NONE;
+    return KA_GO;
 }
 
 /* The refusal reasons. 1..4, 17..23 and 33..37 are swap_prepare's own results (it returns 0, 1 / 2 / 3 the file's size / SHA-256 / header, 4 no pin, 16 + LAY_*, 32 + STAGE_*). */

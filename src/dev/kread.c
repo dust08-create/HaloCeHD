@@ -10,7 +10,7 @@
  * compiled-in pin. Nothing is written and nothing changes. The block is freed at the end.
  * PC (xbx peek ks_state, the one result byte; S1's other readings were taken on hardware 12-13 and went, D-arch-304): 1 = match; 2 = no section H7KRNL in the image; 3 = the XBE did not open;
  * 4 = the read came back short; 5 = no memory for the block; 6 = the section is too small for KS_SIZE; 7 = read, but the SHA-256 differs from the pin; 8 = the build carries no pin;
- * 9 = our kernel runs (ks_id 1): nothing done; 10 = another OXOS runs, no marker file: reported only; 11 = the swap refused (ks_why: the reason's number, swap.c KR_*).
+ * 9 = our kernel runs (ks_id 1): nothing done; (10 retired);11 = the swap refused (ks_why: the reason's number, swap.c KR_*).
  * SHA-256 is a serial chain of 32-bit rotates and adds, one 300 KB pass at boot, integer only (no MMX / SSE: boot, no FPU state to save). */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
@@ -33,7 +33,7 @@ static void ks_boot(void)
     ks_idcheck();
     mode = ks_id != 1u && !ks_marker();                            /* our kernel: no file is opened at all */
     act = ks_front(mode);
-    if (act == KA_NOOP || act == KA_REPORT) return;
+    if (act == KA_NOOP) return;
     if (act == KA_GO) { swap_bind(); ksw_run(); }                  /* the kernel calls from its export table first; ksw_run does not return: the swap, or a refusal that ends at the dashboard */
     if (ks_state) return;
 #ifdef KS_SIZE

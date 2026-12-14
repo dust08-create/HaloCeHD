@@ -12,7 +12,7 @@ import (
 )
 
 // Tests of the switch to our kernel from the game's cave (#841, S4d of #806; D-arch-311..313). src/dev/swap.c and src/dev/kread.c are compiled as the cave compiles them
-// (testdata/cave_swap.c) and the code runs on the same x86 interpreter as probe1's: ks_front, ks_boot (the marker file, the no-op on our own kernel, the report on another or an older OXOS),
+// (testdata/cave_swap.c) and the code runs on the same x86 interpreter as probe1's: ks_front, ks_boot (the marker file, the no-op on our own kernel, the swap on every other kernel, D-arch-325),
 // kswap_check (every refusal, the staged block) and ksw_text (the refusal screen's line). The kernel file is synthetic; the fake kernel
 // answers the file and memory calls and counts them. What the tests cannot reach is the part that touches the machine (ksw_run, ksw_jump: CPU registers, the screen,
 // the device quiesce), which is probe1's own code and ran in probe1's hardware proof; the trampoline's hand-over from the cave's stage block is cave_test.go's.
@@ -408,9 +408,6 @@ func (cv p1) ksMachine(t *testing.T, sha [32]byte, id string) (*cpu, *fakeKernel
 		block[20] ^= 0xFF
 	case "none": // no export 447: stock, Cerbios
 		block = make([]byte, 48)
-	case "old": // export 445 (OXOS) without 447: an older OXOS
-		block = make([]byte, 48)
-		c.w32(cv.fn(t, "h_has445")-loaderVA+loaderPhys, 1)
 	case "nosha":
 		block[12] = 0
 	case "oddblock":
@@ -434,7 +431,7 @@ func TestKswapFrontOnEveryKernel(t *testing.T) {
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
 	const (
-		none, noop, report, goSwap = 0, 1, 2, 3
+		none, noop, goSwap = 0, 1, 3
 	)
 	for _, tc := range []struct {
 		id    string
@@ -443,10 +440,9 @@ func TestKswapFrontOnEveryKernel(t *testing.T) {
 		state [2]uint32
 	}{
 		{"ours", 1, [2]uint32{noop, noop}, [2]uint32{9, 9}},
-		{"other", 2, [2]uint32{none, report}, [2]uint32{0, 10}},
-		{"nosha", 4, [2]uint32{none, report}, [2]uint32{0, 10}},
-		{"oddblock", 5, [2]uint32{none, report}, [2]uint32{0, 10}},
-		{"old", 6, [2]uint32{none, report}, [2]uint32{0, 10}},
+		{"other", 2, [2]uint32{none, goSwap}, [2]uint32{0, 0}},
+		{"nosha", 4, [2]uint32{none, goSwap}, [2]uint32{0, 0}},
+		{"oddblock", 5, [2]uint32{none, goSwap}, [2]uint32{0, 0}},
 		{"none", 3, [2]uint32{none, goSwap}, [2]uint32{0, 0}},
 	} {
 		for mode := 0; mode < 2; mode++ {
@@ -513,9 +509,8 @@ func TestKswapBootMarkerFileAndActs(t *testing.T) {
 	}{
 		{"our kernel, no marker: nothing, no file opened", "ours", false, 9, false, 0, 0},
 		{"our kernel, marker: nothing, no file opened", "ours", true, 9, false, 0, 0},
-		{"another OXOS, no marker: reported only", "other", false, 10, false, 0, 1},
+		{"another OXOS, no marker: the swap runs (D-arch-325)", "other", false, 0, true, 0, 1},
 		{"another OXOS, marker: S1 as before", "other", true, 3, false, 1, 1},
-		{"older OXOS (445, no 447), no marker: reported only, never the host path", "old", false, 10, false, 0, 1},
 		{"host, no marker: the swap runs", "none", false, 0, true, 0, 1},
 		{"host, marker: stays, S1 as before", "none", true, 3, false, 1, 1},
 	} {

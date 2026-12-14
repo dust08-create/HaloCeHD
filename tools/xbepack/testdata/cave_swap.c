@@ -30,8 +30,7 @@ static void *kx_export(u32 ord)
     }
     return (void *)(0xFFF01000u + ord * 16u); /* anything else: a trap that names its ordinal */
 }
-volatile u32 h_has445;                  /* the test's switch: export 445 (the OXOS marker) exists */
-static u32 kx_has(u32 ord) { return ord == 445u ? h_has445 : ord != 447u || *(volatile u32 *)0x00F10000u != 0u; } /* 447 absent: the block's first word is 0 */
+static u32 kx_has(u32 ord) { return ord != 447u || *(volatile u32 *)0x00F10000u != 0u; } /* 447 absent: the block's first word is 0 */
 
 /* the dev region's allocator: the cave's dv_contig_alloc, here the kernel's allocation call itself (the test's trap answers it) */
 u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot);
