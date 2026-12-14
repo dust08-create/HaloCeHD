@@ -195,11 +195,11 @@ func (m *merger) do(ctx context.Context) int {
 	git(repo, "branch", "-D", B)
 	git(repo, "push", "-q", "origin", "--delete", B)
 	head, _ := git(repo, "rev-parse", "--short", "HEAD")
-	line := ""
-	if rep.Ratchet != nil {
-		line = " " + rep.Ratchet.Line()
-	}
 	if st, _ := gh("issue", "view", T, "--json", "state", "-q", ".state"); st == "OPEN" {
+		line := ""
+		if rep.Ratchet != nil {
+			line = " " + rep.Ratchet.Line()
+		}
 		gh("issue", "close", T, "-c", fmt.Sprintf("Merged by h7 merge (main %s).%s", head, line))
 	}
 	say("#%s merged; main %s", T, head)

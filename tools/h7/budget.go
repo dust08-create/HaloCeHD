@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -211,10 +212,8 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if hasHead && err == nil {
 		headT, err = e.Read(ctx, targetsFile) // a deleted file is judged as an empty one: every row is a removal
 	}
-	ticket := os.Getenv("H7_TICKET")
-	if br, _ := e.Git(ctx, "rev-parse", "--abbrev-ref", "HEAD"); ticket == "" {
-		ticket = ticketHere(filepath.Base(e.Root), strings.TrimSpace(string(br)))
-	}
+	br, _ := e.Git(ctx, "rev-parse", "--abbrev-ref", "HEAD")
+	ticket := cmp.Or(os.Getenv("H7_TICKET"), ticketHere(filepath.Base(e.Root), string(br)))
 	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); ticket == "" && gerr == nil {
 		ms := closesRe.FindAllStringSubmatch(string(out), -1)
 		if ms = slices.CompactFunc(ms, func(a, b []string) bool { return a[1] == b[1] }); len(ms) == 1 {
@@ -255,14 +254,9 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	rep.Checks = append(rep.Checks, row)
 }
 
-var placeRe = regexp.MustCompile(`^(?:task/)?(\d+)(?:-|$)`)
+var placeRe = regexp.MustCompile(`(?:^|\s|task/)(\d+)(?:-|\s|$)`)
 
 // ticketHere is the ticket digits of the worktree folder (wt/N) or the branch (task/N-...), "" when neither names one.
 func ticketHere(folder, branch string) string {
-	for _, s := range []string{folder, branch} {
-		if m := placeRe.FindStringSubmatch(s); m != nil {
-			return m[1]
-		}
-	}
-	return ""
+	return append(placeRe.FindStringSubmatch(folder+" "+branch), "", "")[1]
 }
