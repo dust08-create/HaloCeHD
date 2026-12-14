@@ -12,8 +12,8 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "gate" {
-		release := acquireGateLock(os.Stderr)
+	if len(os.Args) > 1 && heavyCmds[os.Args[1]] {
+		release := acquireGateLock(os.Stderr, os.Args[1])
 		code := realMain(os.Args[1:], os.Stdout, os.Stderr)
 		release()
 		os.Exit(code)
@@ -36,6 +36,9 @@ func realMain(args []string, out, errw io.Writer) int {
 			return ExitPass
 		}
 		return printHelpFor(out, errw, args[1])
+	}
+	if args[0] == "test" && !(len(args) == 2 && (args[1] == "--help" || args[1] == "-h")) {
+		return runGoTest(c, args[1:]) // go test's own flags are not h7's
 	}
 	cmd := registry[args[0]]
 	if cmd == nil {
