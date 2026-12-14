@@ -24,6 +24,7 @@ func realRoot(t *testing.T) string {
 }
 
 func TestRealCave(t *testing.T) {
+	t.Parallel()
 	root := realRoot(t)
 	var o, e bytes.Buffer
 	if c := realMain([]string{"cave", "--root", root}, &o, &e); c != ExitPass {

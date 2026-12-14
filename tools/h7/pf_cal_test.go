@@ -146,6 +146,7 @@ func runCal(t *testing.T, exe string, cases []calCase) [][4]uint64 {
 // The rate at each CPU speed the ticket names, from a stock 733 MHz to 2 GHz, with the start of the window and the starting values of both counters varied (a PM start
 // just under its 24-bit wrap, a cycle counter just under its 32-bit wrap), with and without an interrupt inside the window: the answer is the model's MHz, within 1.
 func TestCpuRateMeasuredAtEverySpeed(t *testing.T) {
+	t.Parallel()
 	exe := buildCalDriver(t)
 	var cases []calCase
 	for _, f := range []uint{733, 1000, 1400, 2000} {
@@ -174,6 +175,7 @@ func TestCpuRateMeasuredAtEverySpeed(t *testing.T) {
 // A counter that reads as a stock 733 MHz is measured as 733 (what a BIOS that scales the counter shows the game's own code is what is measured, so nothing is scaled twice),
 // and the two failures that must leave the boot default alone give 0: a PM timer that does not run, a cycle counter that does not run.
 func TestCpuRateFailuresGiveZero(t *testing.T) {
+	t.Parallel()
 	exe := buildCalDriver(t)
 	cases := []calCase{
 		{"a BIOS-scaled counter on a 1400 MHz CPU reads 733", 733, 5, 0, 0, 0, 0},
@@ -211,6 +213,7 @@ func calSweepBad(t *testing.T, exe string) (bad, n int) {
 }
 
 func TestCpuRateInterruptAtAnyRead(t *testing.T) {
+	t.Parallel()
 	if bad, n := calSweepBad(t, buildCalDriver(t)); bad != 0 {
 		t.Errorf("%d of %d interrupt positions gave a wrong rate", bad, n)
 	}
@@ -218,6 +221,7 @@ func TestCpuRateInterruptAtAnyRead(t *testing.T) {
 
 // The same sweep with the interrupt switch made a no-op (the code before the fix) must fail: the test sees the gap between a PM read and its rdtsc.
 func TestCpuRateInterruptSweepSeesMissingCli(t *testing.T) {
+	t.Parallel()
 	if bad, _ := calSweepBad(t, buildCalDriver(t, "-DCAL_NOCLI")); bad == 0 {
 		t.Errorf("no interrupt position gave a wrong rate without the interrupt switch: the model does not see the gap")
 	}
@@ -225,6 +229,7 @@ func TestCpuRateInterruptSweepSeesMissingCli(t *testing.T) {
 
 // A PM timer that stops (never starts, or stops inside the window) ends the measurement with 0 within about 16 ms of model time (2^14 port reads of 1 us), not 1 s.
 func TestCpuRateStoppedTimerEndsQuickly(t *testing.T) {
+	t.Parallel()
 	exe := buildCalDriver(t)
 	cases := []calCase{
 		{"the PM timer never runs", 1400, 0, 0, 0, 1, 0},

@@ -108,6 +108,7 @@ func runSvDriver(t *testing.T, exe, mode, in string) []string {
 }
 
 func TestSavesPathRules(t *testing.T) {
+	t.Parallel()
 	const (
 		ok, empty, notHDD, tooLong = 0, 1, 2, 3 // sv_path.h SV_OK, SV_E_ROOT, SV_E_HDD, SV_E_LONG
 		hd                         = `\Device\Harddisk0\Partition1`
@@ -175,6 +176,7 @@ func TestSavesPathRules(t *testing.T) {
 }
 
 func TestSavesPathAppend(t *testing.T) {
+	t.Parallel()
 	exe := buildSvDriver(t)
 	type c struct {
 		cap        int
@@ -208,6 +210,7 @@ const hd1 = `\Device\Harddisk0\Partition1`
 
 // The image patch is made by the build, only for a flavour with the switch, and only over the stock bytes.
 func TestPatchSavesOnlyWhereTheSwitchIsOn(t *testing.T) {
+	t.Parallel()
 	r := loadReal(t)
 	im := r.Image
 	at := int(im.TextRaw + im.SavesVA - im.TextVA)
@@ -238,6 +241,7 @@ func TestPatchSavesOnlyWhereTheSwitchIsOn(t *testing.T) {
 
 // The addresses against the real stock image (local only, as the real build tests: skipped without it).
 func TestSavesPatchAddressInTheStockImage(t *testing.T) {
+	t.Parallel()
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
 	b, err := os.ReadFile(stockXBEPath(root))
 	if err != nil {
@@ -272,6 +276,7 @@ func TestSavesPatchAddressInTheStockImage(t *testing.T) {
 
 // D: may point at another drive letter; the boot follows one level (sv_dlink) and then applies the same folder check.
 func TestSavesDriveLetterTarget(t *testing.T) {
+	t.Parallel()
 	exe := buildSvDriver(t)
 	cases := []struct {
 		in   string
@@ -319,6 +324,7 @@ func recipeWith(t *testing.T, edit func(string) string) error {
 // An h7 that does not know an image.tsv key would ignore it silently (and build a dev image without the saves patch): it refuses instead;
 // and a flavour with SAVES_FOLDER is refused when the saves_* rows are gone.
 func TestRecipeRefusesUnknownImageKeysAndMissingSavesRows(t *testing.T) {
+	t.Parallel()
 	if err := recipeWith(t, func(s string) string { return s }); err != nil {
 		t.Fatal(err)
 	}

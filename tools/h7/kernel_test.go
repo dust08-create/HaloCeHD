@@ -14,6 +14,7 @@ import (
 const testPinText = "# key\tvalue\n# a comment\nsize\t6\nsha256\t%s\nsource\tx\n"
 
 func TestKernelPinParse(t *testing.T) {
+	t.Parallel()
 	k := []byte("kernel")
 	p, err := parseKernelPin(strings.Replace(testPinText, "%s", sha256hex(k), 1))
 	if err != nil {
@@ -35,6 +36,7 @@ func TestKernelPinParse(t *testing.T) {
 
 // the section the build adds is found by name, is not preloaded, sits after the cave and holds the bytes at its raw offset
 func TestAddKernelSectionReadBack(t *testing.T) {
+	t.Parallel()
 	x, cave, err := addSection(miniXBE(), ".cave", 0x1800, 7, "exact")
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +68,7 @@ func TestAddKernelSectionReadBack(t *testing.T) {
 // the SHA-256 round constants typed into loader/common/check.c (the one SHA-256 of probe1, the swap and src/dev/kread.c, #827) are the first 32 fractional bits of
 // the cube roots of the first 64 primes (FIPS 180-4 4.2.2), computed here exactly with integers; a typo would make the on-console check report a false mismatch
 func TestKreadRoundConstants(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "..", "loader", "common", "check.c"))
 	if err != nil {
 		t.Fatal(err)

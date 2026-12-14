@@ -81,6 +81,7 @@ func TestGateMergeConflictAndClean(t *testing.T) {
 }
 
 func TestMergeFlagIsGateOnly(t *testing.T) {
+	t.Parallel()
 	var out, errb strings.Builder
 	_ = errb
 	dir := t.TempDir()
@@ -178,6 +179,7 @@ func TestStockXBEPath(t *testing.T) {
 }
 
 func TestCapToolKeepsTheErrorLines(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	for i := 0; i < 300; i++ {
 		b.WriteString("note: line of a long link log\n")

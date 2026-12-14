@@ -45,6 +45,7 @@ const dcTestDis = `
 `
 
 func TestDevCostScanC(t *testing.T) {
+	t.Parallel()
 	fns, syms := dcScanC(dcTestDis, dcTestSyms)
 	f := fns["hotf"]
 	if f == nil {
@@ -78,6 +79,7 @@ func TestDevCostScanC(t *testing.T) {
 }
 
 func TestDevCostClockCall(t *testing.T) {
+	t.Parallel()
 	fns, syms := dcScanC(dcTestDis, dcTestSyms)
 	fl := &dcFlavour{Name: "dev", C: fns, Syms: syms}
 	clock := fl.clockFns()
@@ -91,6 +93,7 @@ func TestDevCostClockCall(t *testing.T) {
 }
 
 func TestDevCostScanAsm(t *testing.T) {
+	t.Parallel()
 	mp := "          3B5000            3B5000  kernel_init\n          3B5010            3B5010  frame_hook\n          3B5010            3B5010  frame_hook.loop\n          3B5030            3B5030  dev_tick\n00000010  OCC_cnt\n"
 	simd := "3b5000\t60\t<2>     pushad\n3b5001\tE8\t<2>     call    frame_hook\n3b5010\t0F31\t<1>     rdtsc\n3b5012\t8305\t<1>     add     dword [OCC_cnt], 1\n3b5019\t8B\t<1>     mov     eax, [OCC_cnt]\n3b5020\tE8\t<1>     call    OCC_work\n3b5025\tE8\t<1>     call    dev_tick\n3b5030\tC3\t<1>     ret\n"
 	fns, labels, boot := dcScanAsm(simd, mp, 0x3B5000, 0x3B5100)
@@ -134,6 +137,7 @@ func dcGraph() *dcFlavour {
 }
 
 func TestDevCostHot(t *testing.T) {
+	t.Parallel()
 	fl := dcGraph()
 	hot, boot := fl.hot()
 	for _, n := range []string{"a:hook_lbl", "c:work", "c:leaf", "c:hooked"} {
@@ -152,6 +156,7 @@ func TestDevCostHot(t *testing.T) {
 }
 
 func TestDevCostMeasureAndEntries(t *testing.T) {
+	t.Parallel()
 	rel := dcGraph()
 	rel.Syms = map[string]bool{"shared": true}
 	dev := dcGraph()
@@ -184,6 +189,7 @@ func TestDevCostMeasureAndEntries(t *testing.T) {
 }
 
 func TestDevCostInliningIsNotExcess(t *testing.T) {
+	t.Parallel()
 	// dev inlined `small` into f (f's call list lost it, its body grew by small's size); release did not
 	mk := func(ins int, calls ...string) *dcFn {
 		f := newDcFn("f", false, ins)
@@ -219,6 +225,7 @@ func dcRowsOf(t *testing.T, text string) []dcRow {
 }
 
 func TestDevCostList(t *testing.T) {
+	t.Parallel()
 	_, bad := parseDcList("a\tdev\t1\t0\t0\t0\t0\t0\ttelem\t#1\tnot-an-id\twhy\n")
 	if len(bad) != 1 || !strings.Contains(bad[0].Msg, "decision ID") {
 		t.Errorf("a line without a decision ID: %v", bad)
@@ -234,6 +241,7 @@ func TestDevCostList(t *testing.T) {
 }
 
 func TestDevCostJudge(t *testing.T) {
+	t.Parallel()
 	item := func(fn, fl string, m dcM) dcItem { return dcItem{Fn: fn, Flav: fl, M: m} }
 	count := func(fs []Finding, sub string) int {
 		n := 0
@@ -310,6 +318,7 @@ func TestDevCostJudge(t *testing.T) {
 }
 
 func TestDevCostLocalStaticSuffix(t *testing.T) {
+	t.Parallel()
 	// gcc names a function-local static name.N; N differs per flavour, so the same static must get the same name
 	_, data, alias := dcSymtab("00401000 l     O .bss\t00000004 counter.12\n00401004 g     O .bss\t00000004 plain\n")
 	if len(data) != 2 || data[0].name != "counter" || alias["counter"] != "counter" || data[1].name != "plain" {

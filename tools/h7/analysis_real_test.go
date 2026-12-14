@@ -18,6 +18,7 @@ import (
 // TestRealAnalysisObjects compiles a fixture the way the analysis objects are compiled and reads it back: equal bytes
 // hash alike, a call of an extern and of a static function are edges, and a string constant keeps two functions apart.
 func TestRealAnalysisObjects(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	src := `extern int foo(int);
 extern int puts(const char *);

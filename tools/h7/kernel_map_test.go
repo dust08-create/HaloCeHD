@@ -44,6 +44,7 @@ func synthMapLen(stamp string, base string, textLen uint32, addrs ...string) str
 }
 
 func TestCheckKernelMapStamp(t *testing.T) {
+	t.Parallel()
 	img := synthPE(0xAA1C7BAB, 0x80010000, 0x1000)
 	weak, err := checkKernelMap(img, synthMap("aa1c7bab", "0000000080010000", "0000000080010010"))
 	if err != nil || weak {
@@ -56,6 +57,7 @@ func TestCheckKernelMapStamp(t *testing.T) {
 }
 
 func TestCheckKernelMapRepro(t *testing.T) {
+	t.Parallel()
 	img := synthPE(0xAA1C7BAB, 0x80010000, 0x1000)
 	weak, err := checkKernelMap(img, synthMap("00000000", "0000000080010000", "0000000080010010", "0000000080010fff"))
 	if err != nil || !weak {

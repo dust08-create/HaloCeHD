@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseNameStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -32,6 +33,7 @@ func TestParseNameStatus(t *testing.T) {
 }
 
 func TestMatchGlob(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		pat, path string
 		want      bool
@@ -64,6 +66,7 @@ func TestMatchGlob(t *testing.T) {
 }
 
 func TestSelect(t *testing.T) {
+	t.Parallel()
 	cs := []*Check{
 		{ID: "always", Always: true, AlwaysWhy: "commits"},
 		{ID: "py", Inputs: []string{"**/*.py"}},

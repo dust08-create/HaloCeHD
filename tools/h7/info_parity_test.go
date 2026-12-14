@@ -107,6 +107,7 @@ func TestInfoParityWithH720Build(t *testing.T) {
 }
 
 func TestRecipeFilesLoad(t *testing.T) {
+	t.Parallel()
 	r, err := LoadRecipe(recipeDir(t))
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +124,7 @@ func TestRecipeFilesLoad(t *testing.T) {
 }
 
 func TestRecipeRefusesBadFiles(t *testing.T) {
+	t.Parallel()
 	good, err := os.ReadFile(filepath.Join(recipeDir(t), "memory.tsv"))
 	if err != nil {
 		t.Fatal(err)
@@ -149,6 +151,7 @@ func TestRecipeRefusesBadFiles(t *testing.T) {
 }
 
 func TestInfoFlavourFlag(t *testing.T) {
+	t.Parallel()
 	var a, b, e bytes.Buffer
 	rd := recipeDir(t)
 	if realMain([]string{"info", "--json", "--cc", "gcc", "--flavour", "dev", "--root", ".", "--recipe", rd}, &a, &e) != 0 ||
@@ -163,6 +166,7 @@ func TestInfoFlavourFlag(t *testing.T) {
 }
 
 func TestPyInt0(t *testing.T) {
+	t.Parallel()
 	for s, want := range map[string]int64{"0x6E000": 0x6E000, "4096": 4096, "0o17": 15, "0b101": 5, "-0x10": -16, " 1_000 ": 1000, "0x_1f": 31, "00": 0} {
 		if v, ok := pyInt0(s); !ok || v != want {
 			t.Errorf("%q: %d %v", s, v, ok)

@@ -36,6 +36,7 @@ func withPath(img []byte, p string) []byte {
 }
 
 func TestDpathAllowedPaths(t *testing.T) {
+	t.Parallel()
 	if got := len(dpathScan(goodImage())); got != 3 {
 		t.Errorf("good image has %d literals, want 3", got)
 	}
@@ -52,6 +53,7 @@ func TestDpathAllowedPaths(t *testing.T) {
 }
 
 func TestDpathPlantedPathsFail(t *testing.T) {
+	t.Parallel()
 	for _, p := range []string{`\??\D:\crash.log`, `\??\D:\debug.log`, `\??\D:\bugs`, `\??\D:\aa`, `\??\D:\screenshotsX`, `\??\D:\foo`, `\??\d:\debug.log`} {
 		v := dpathViolations(withPath(goodImage(), p), nil)
 		if len(v) != 1 || v[0].path != p {
@@ -67,6 +69,7 @@ func TestDpathPlantedPathsFail(t *testing.T) {
 }
 
 func TestDpathDotAndStrayBytes(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{`\??\D:\screenshots\..\debug.log`, `\??\D:\screenshots\.\x`, `\??\D:\screenshots\\x`, `\??\D:\screenshots\x\..`, `\??\D:\screenshots\`} {
 		if dpathOK(bad) {
 			t.Errorf("allowed %s", bad)
@@ -103,6 +106,7 @@ func TestDpathDotAndStrayBytes(t *testing.T) {
 }
 
 func TestDpathStockLiteralsAreNotOurs(t *testing.T) {
+	t.Parallel()
 	stock := append(make([]byte, 8), []byte(`\??\D:\old`+"\x00")...)
 	if v := dpathViolations(stock, stock); len(v) != 0 {
 		t.Errorf("the stock's own literal at the same offset: %v", v)
@@ -114,6 +118,7 @@ func TestDpathStockLiteralsAreNotOurs(t *testing.T) {
 }
 
 func TestIsaTableParsesAndJudges(t *testing.T) {
+	t.Parallel()
 	tab, err := parseIsaTable(isaTableTSV)
 	if err != nil {
 		t.Fatal(err)
@@ -166,6 +171,7 @@ func TestIsaTableParsesAndJudges(t *testing.T) {
 }
 
 func TestIsaScanC(t *testing.T) {
+	t.Parallel()
 	tab, _ := parseIsaTable(isaTableTSV)
 	dis := `
 00001000 <good>:
@@ -200,6 +206,7 @@ func TestIsaScanC(t *testing.T) {
 }
 
 func TestIsaScanAsm(t *testing.T) {
+	t.Parallel()
 	tab, _ := parseIsaTable(isaTableTSV)
 	simd := []byte("3b5000\t0F28C1\tmovaps xmm0, xmm1\n3b5010\t0FD4C1\tpaddq mm0, mm1\nbroken line\n")
 	bin, starts, lines := isaAsmChunks(simd)
@@ -214,6 +221,7 @@ func TestIsaScanAsm(t *testing.T) {
 }
 
 func TestSimdLinesAndDeps(t *testing.T) {
+	t.Parallel()
 	// every instruction line is kept whatever its source names (a %define hides xmm0 from a text match), data is not
 	lst := "     1 00000000 90                      nop\n" +
 		"     2 00000001 660F6FC1                movdqa RR, xmm1\n" +
@@ -250,6 +258,7 @@ func TestSimdLinesAndDeps(t *testing.T) {
 }
 
 func TestSelectPullsInNeeds(t *testing.T) {
+	t.Parallel()
 	b := &Check{ID: "b", Inputs: []string{"src/**"}, Budget: time.Second}
 	d := &Check{ID: "d", Inputs: []string{"never/**"}, Needs: "b", Budget: time.Second}
 	// named: d alone is named, b is needed
@@ -287,6 +296,7 @@ func TestRunnerWaitsForNeedsAndSkipsWhenItFailsToFinish(t *testing.T) {
 }
 
 func TestStageChecks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	mk := func(name string, xbe string, used, rs int64, deps string) *flavBuild {
 		return &flavBuild{Name: name, A: &artifacts{Xbe: []byte(xbe), CaveUsed: used, CaveRS: rs, AsmUsed: used / 2, OccSize: used - used/2, Deps: []byte(deps)}}
@@ -345,6 +355,7 @@ func TestStageChecks(t *testing.T) {
 }
 
 func TestFoldersPathRules(t *testing.T) {
+	t.Parallel()
 	e := &Env{Clock: newFakeClock()}
 	st := &buildStage{Root: "C:/repo", Head: []*flavBuild{{Name: "release", A: &artifacts{}}}}
 	e.stage.Store(st)
@@ -365,6 +376,7 @@ func TestFoldersPathRules(t *testing.T) {
 }
 
 func TestIsaRefusesAnEmptyAsmScan(t *testing.T) {
+	t.Parallel()
 	fb := &flavBuild{Name: "release", A: &artifacts{Elf: []byte("elf")}}
 	tab, _ := parseIsaTable(isaTableTSV)
 	if _, _, err := isaFlavour(context.Background(), tab, fb); err == nil || !strings.Contains(err.Error(), "empty asm scan") {
@@ -376,6 +388,7 @@ func TestIsaRefusesAnEmptyAsmScan(t *testing.T) {
 }
 
 func TestErrorLinesFindsTheErrorUnderTheWarnings(t *testing.T) {
+	t.Parallel()
 	msg := "gcc failed: exit status 1\nIn file included from a.c:1:\na.c:3:5: warning: x\n  3 | int y;\na.c:9:1: error: expected expression\nld: undefined reference to `foo'"
 	if got := errorLines(msg, 6); got != "a.c:9:1: error: expected expression | ld: undefined reference to `foo'" {
 		t.Errorf("%q", got)

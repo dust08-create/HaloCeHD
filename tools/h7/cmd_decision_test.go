@@ -9,6 +9,7 @@ import (
 )
 
 func TestDecisionExactMatch(t *testing.T) {
+	t.Parallel()
 	js := `[{"number":7,"title":"T","url":"u7","body":"x\nD-arch-16 holds here\nD-arch-160 other","comments":[{"body":"see D-arch-16-b and (D-arch-16).","url":"c1"},{"body":"D-arch-16","url":"c2"}]}]`
 	p := filepath.Join(t.TempDir(), "i.json")
 	if err := os.WriteFile(p, []byte(js), 0o644); err != nil {

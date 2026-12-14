@@ -93,6 +93,7 @@ func TestRunnerAbandonsStuckCheck(t *testing.T) {
 }
 
 func TestAggregateAndExit(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		vs   []string
 		want string
@@ -125,6 +126,7 @@ func TestAggregateAndExit(t *testing.T) {
 }
 
 func TestRunnerPanicIsATool(t *testing.T) {
+	t.Parallel()
 	e := &Env{Clock: newFakeClock()}
 	boom := &Check{ID: "boom", Budget: time.Second, Run: func(context.Context, *Env) ([]Finding, error) { panic("bug") }}
 	rows := runChecks(context.Background(), e, decide(boom))
