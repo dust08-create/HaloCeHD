@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 2
-	cacheDigest    = "965c344cd4358808"
+	cacheDigest    = "d75d749e0c225653" // #895: xbepack's tramp-blob command and trampblob.go removed; no build byte changes, so cacheVersion stays
 )
 
 func byteProducers(t *testing.T) string {
