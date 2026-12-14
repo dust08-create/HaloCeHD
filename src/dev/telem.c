@@ -715,6 +715,9 @@ void telem_net_tick(void)
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
     if (rl_req) rl_service();                     /* #764: quick relaunch / register snapshot request (rl.c; a relaunch does not return) */
+#ifdef SAVES_FOLDER
+    svs_tick();                                   /* #857: the read-only save scanner, main menu only, <= 8 ms a frame (sv_scan.c) */
+#endif
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
 #ifdef DETCTR

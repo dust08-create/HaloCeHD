@@ -98,6 +98,8 @@
     "src/shotfs.c",
     "src/sv.c",
     "src/sv_path.h",
+    "src/sv_scan.c",
+    "src/sv_scan.h",
     "src/dev/kread.c",
     "src/dev/swap.c"
   ],
