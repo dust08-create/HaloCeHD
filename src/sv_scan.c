@@ -19,7 +19,7 @@
  * compared with the stored one (svs_sig_ok). [L] on Cerbios and stock until P3 on the console.
  * NO KEY (D-arch-298 / D-arch-314): our no-keys kernel exports those 16 bytes as zero, and a digest under a zero key proves nothing. Before every digest the 16 bytes
  * are compared with zero IN PLACE (never copied, stored, printed or hashed); a null slot or an all-zero key makes the record SVF_UNCHK = "not verifiable on this
- * kernel": it is listed (names, sizes, times, campaign) but counted apart from valid and damaged (svs_unv, drive count nunv). A keyless kernel can list saves, not verify them. */
+ * kernel": it is listed (names, sizes, times, campaign) but counted apart from valid and damaged (svs_unv, drive count nunv). A keyless kernel can list saves, not verify them.
  * PC: svs_ptr = the address of the block (0 = none), svs_state (SVS_S_*), svs_free; `xbx saves` reads and prints them (tools/xbx/cmd_saves.go); the layout is sv_scan.h.
  * Time per frame outside the menu: 0 (one compare). SIMD: rejected: cold code, a few file calls per slice. */
 #ifdef SAVES_FOLDER
