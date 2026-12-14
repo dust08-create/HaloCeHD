@@ -4,7 +4,7 @@
  * Clean room. Written from the behaviour in docs/modules/loader.md (what each quiesce stage does and in which order, the picture, the LED signs, the refusal path), the Xbox hardware
  * facts in the SDK documents and the device classes' own register definitions (OHCI, the nForce MAC and AC'97 blocks, the NV2A's PMC), and the PC tests' demands of the trampoline
  * (probe1_test.go checkHandsOver). What was read of loader/ and OXOS, exactly: the numbers of loader/probe1/layout.h and the import ordinals (see swap_core.c); the font
- * table was NOT written independently of loader/common/font5x7.h (33 of its 41 glyphs match it: its licence is open, #895 review). No loader/ code and no OXOS code was read otherwise, and nothing of loader/ is included.
+ * table (sw_font) comes from loader/common/font5x7.h, which is licensed MIT OR GPL-2.0-only by owner decision D-arch-334 (33 of the 41 glyphs match it; the rest are drawn here). No other loader/ code and no OXOS code was read otherwise, and nothing of loader/ is included.
  *
  * What is here: the polled SMC (LED signs), the PM timer, PCI configuration of the bus masters, the screen (a text mode of our own: 5x7 glyphs drawn by this file at 2x), the device quiesce
  * (the stages swap.c's ksw_jump runs one by one), and the trampoline (position independent assembly in a global asm block, copied into the stage block by stage_build). */
