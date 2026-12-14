@@ -41,7 +41,7 @@ func appendGateLog(rep *Report) {
 		if c.Verdict == VSkipped {
 			continue
 		}
-		fmt.Fprintf(&b, "%s\t%s\t%t\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), rep.Merge,c.ID, c.Verdict, c.WallS, c.CPUS)
+		fmt.Fprintf(&b, "%s\t%s\t%t\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), rep.Merge, c.ID, c.Verdict, c.WallS, c.CPUS)
 	}
 	f, err := os.OpenFile(filepath.Join(dir, "gate.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
