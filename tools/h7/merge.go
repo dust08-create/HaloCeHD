@@ -122,7 +122,7 @@ func runMerged(ctx context.Context, e *Env, o opts) *Report {
 	}
 	rep.Merged = e2.Head
 	e2.Merged = true
-	rep.Checks = runChecksRetry(ctx, e2, Select(checks, e2.Changes, nil, o.all))
+	rep.Checks = runChecks(ctx, e2, Select(checks, e2.Changes, nil, o.all))
 	rep.Verdict = aggregate(rep.Checks)
 	return rep
 }

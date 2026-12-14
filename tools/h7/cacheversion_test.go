@@ -1,0 +1,47 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"sort"
+	"testing"
+)
+
+// cacheDigest is the digest of the files that make the bytes a build or analysis caches, as of cacheVersion. The cache key
+// holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
+const (
+	cacheDigestFor = 2
+	cacheDigest    = "3fa479a42d8bd7c5"
+)
+
+func byteProducers(t *testing.T) string {
+	var files []string
+	for _, g := range []string{"build*.go", "analysis_*.go", "recipe.go", "kernel.go", "../xbepack/*.go"} {
+		m, _ := filepath.Glob(g)
+		files = append(files, m...)
+	}
+	sort.Strings(files)
+	var all []byte
+	for _, f := range files {
+		if filepath.Ext(f) != ".go" || len(f) > 8 && f[len(f)-8:] == "_test.go" {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, filepath.ToSlash(f)+"\n"...)
+		all = append(all, bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))...)
+	}
+	return sha256hex(all)[:16]
+}
+
+func TestCacheVersionGuard(t *testing.T) {
+	t.Parallel()
+	got := byteProducers(t)
+	if got != cacheDigest || cacheVersion != cacheDigestFor {
+		t.Fatalf("the build or analysis code changed (digest %s, recorded %s for cacheVersion %d, now %d): if the change alters the bytes a build or analysis produces, bump cacheVersion in cache.go; then set cacheDigestFor to cacheVersion and cacheDigest to %s here",
+			got, cacheDigest, cacheDigestFor, cacheVersion, got)
+	}
+}

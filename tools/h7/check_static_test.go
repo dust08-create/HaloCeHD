@@ -341,7 +341,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		// context of a finished check must not break the others)
 		out := map[string][]Finding{}
 		for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"stack", "asm", "owners", "meter", "refcheck"}, false))) {
-			if r.Verdict == VTool || r.Verdict == VBudget {
+			if r.Verdict == VTool {
 				t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
 			}
 			out[r.ID] = r.Findings

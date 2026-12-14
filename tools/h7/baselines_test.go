@@ -129,7 +129,7 @@ func TestNewBaselineThroughGit(t *testing.T) {
 			}
 			var msgs []string
 			for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"asm"}, false))) {
-				if r.Verdict == VTool || r.Verdict == VBudget {
+				if r.Verdict == VTool {
 					t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
 				}
 				for _, f := range r.Findings {

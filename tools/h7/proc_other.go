@@ -2,7 +2,10 @@
 
 package main
 
-import "os"
+import (
+	"os"
+	"time"
+)
 
 // killTree: h7 is a Windows tool (D-proc-119); elsewhere it kills the child only.
 func killTree(pid int) error {
@@ -12,3 +15,6 @@ func killTree(pid int) error {
 	}
 	return p.Kill()
 }
+
+// trackTree: elsewhere the CPU time is the child's own and there is nothing to close.
+func trackTree(int) (func(*os.ProcessState) time.Duration, func()) { return cpuOf, func() {} }

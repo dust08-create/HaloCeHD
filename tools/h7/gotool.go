@@ -9,7 +9,7 @@ import (
 	"runtime"
 )
 
-// goTool finds the Go toolchain for the gotest check and `gate --merge --self`: `go` on PATH, else the first
+// goTool finds the Go toolchain for the gotest check:`go` on PATH, else the first
 // toolchain/go/bin/go(.exe) above start (the repository, the current directory, this program). It also returns the
 // environment to run it in: GOTMPDIR defaults to the toolchain/bin/gotmp beside it when that directory exists (the owner
 // excluded it from the virus scanner), so a build there is not scanned file by file.
@@ -71,8 +71,6 @@ func runGo(ctx context.Context, dir string, prog string, env []string, args ...s
 	cmd.Dir, cmd.Env = dir, env
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	cmd.Cancel = func() error { return killTree(cmd.Process.Pid) }
-	cmd.WaitDelay = killGrace
-	err := cmd.Run()
+	err := runTracked(ctx, cmd)
 	return out.Bytes(), err
 }

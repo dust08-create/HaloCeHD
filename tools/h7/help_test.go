@@ -26,10 +26,13 @@ func TestHelpListsTheWholeSurface(t *testing.T) {
 			t.Errorf("help omits check %s", c.ID)
 		}
 	}
-	for _, want := range []string{"h7 check", "h7 gate", "Exit: 0 PASS, 1 FAIL, 2 REFUSED", "3 BUDGET", "4 TOOL"} {
+	for _, want := range []string{"h7 check", "h7 gate", "Exit: 0 PASS, 1 FAIL, 2 REFUSED", "4 TOOL"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help lacks %q", want)
 		}
+	}
+	if strings.Contains(exitHelp, "BUDGET") || strings.Contains(out.String(), "BUDGET") {
+		t.Error("the exit help still names the retired BUDGET verdict")
 	}
 	for _, n := range sortedNames() {
 		out.Reset()
@@ -76,7 +79,7 @@ func TestChecksRegistry(t *testing.T) {
 		t.Errorf("registered %v, but the sources define %v: a check must call registerCheck from init() (nothing else to edit; this test needs no list)", got, want)
 	}
 	var out, errb bytes.Buffer
-	if realMain([]string{"checks"}, &out, &errb) != 0 || !strings.Contains(out.String(), "budget 10s") {
+	if realMain([]string{"checks"}, &out, &errb) != 0 || !strings.Contains(out.String(), "expected 10s") {
 		t.Errorf("h7 checks: %q", out.String())
 	}
 }

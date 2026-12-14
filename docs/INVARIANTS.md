@@ -20,7 +20,7 @@ An ID names the owner decision a rule comes from.
 - D-proc-24: probe new console sequences with inspected before/after captures and validate comparison automation with a base-versus-base control. [no check yet]
 - D-proc-25: use a test scene that visibly contains the effect and invalidate comparisons when toggling the effect changes no pixels. [no check yet]
 - D-proc-70 (retired, #757): the Python emulator hot-path rule went with the emulator suites and the Python; the harness is archived. [no check]
-- D-proc-86: each gate check runs under a wall budget; no language rules for host tooling; console code is C/asm (supersedes D-proc-81 / D-proc-82 / D-proc-85). [check: h7 budgets, tools/h7/registry.go]
+- D-proc-86: the per-check time verdict was retired by #873 (D-proc-263), one whole-gate limit of 600 s remains; no language rules for host tooling; console code is C/asm (supersedes D-proc-81 / D-proc-82 / D-proc-85). [check: tools/h7/runner.go]
 - Implement and merge work only within the owner-authorized focus. [no check yet]
 - D-arch-119 (owner 12-05, #55): the asm port covers the dev, playtest and stock-thunk asm too, ported last. [no check yet]
 - D-arch-128 (owner 12-06, #55): delete the dead variables hy_direct, g_hy_exp / g_hy_mark_at, g_hy_ran / g_hy_last, g_vis_force and g_vis_dbg_exp / raw. Quote: "Yes delete dead variables". [no check yet]

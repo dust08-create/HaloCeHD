@@ -18,7 +18,7 @@ type Check struct {
 	// Always runs the check whatever the diff is; AlwaysWhy says why (shown in the JSON).
 	Always    bool
 	AlwaysWhy string
-	Budget    time.Duration // the per-check wall budget; an overrun is a BUDGET verdict, never a pass
+	Budget    time.Duration // the check's expected wall time, shown by `h7 checks`; nothing judges it (#873)
 	// Needs names a check that must finish first: the runner waits for it before it starts this one's clock, selects
 	// it whenever this one runs, and skips this one when that check did not leave its result (e.Stage).
 	Needs string
