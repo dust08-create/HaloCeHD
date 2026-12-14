@@ -30,7 +30,7 @@ static void *kx_export(u32 ord)
     }
     return (void *)(0xFFF01000u + ord * 16u); /* anything else: a trap that names its ordinal */
 }
-static u32 kx_has(u32 ord) { return ord != 447u || *(volatile u32 *)0x00F10000u != 0u; } /* absent: the block's first word is 0 */
+static u32 kx_has(u32 ord) { return ord != 447u || *(volatile u32 *)0x00F10000u != 0u; } /* 447 absent: the block's first word is 0 */
 
 /* the dev region's allocator: the cave's dv_contig_alloc, here the kernel's allocation call itself (the test's trap answers it) */
 u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot);
@@ -45,25 +45,28 @@ u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u
 }
 
 /* S1's file layer, as kread.c calls it: counted, and the open fails (the S1 read itself is not under test here) */
-u32 h_fx_open, h_fx_io, h_fx_close;
-static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr) { (void)p; (void)n; (void)h; (void)access; (void)disp; (void)opts; (void)attr; h_fx_open++; return -1; }
+u32 h_fx_open, h_fx_io, h_fx_close, h_marker_opens, h_marker, h_marker_bad;   /* h_marker: the test's switch, 1 = the marker file D:\kswap.skip exists */
+static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)
+{
+    static const char mk[] = "\\??\\D:\\kswap.skip";
+    u32 i, is_marker = n == sizeof mk - 1u;
+    (void)h;
+    for (i = 0; is_marker && i < n; i++) if (p[i] != mk[i]) is_marker = 0;
+    if (is_marker) {
+        h_marker_opens++;
+        if (access != 0x80100000u || disp != 1u) h_marker_bad++;   /* read-only (GENERIC_READ | SYNCHRONIZE) and FILE_OPEN, nothing else */
+        (void)opts; (void)attr;
+        return h_marker ? 0 : -1;
+    }
+    h_fx_open++;
+    return -1;
+}
 static u32 fx_io(void *h, u32 wr, void *p, u32 n, const u32 *at) { (void)h; (void)wr; (void)p; (void)n; (void)at; h_fx_io++; return 0; }
 static void fx_close(void *h) { (void)h; h_fx_close++; }
-/* the ini key reader: the same text as src/fsx.c's (a test compares them) */
-static u32 fx_ini_key(const u8 *b, const char *key, u32 def)
-{
-    u32 i, v;
-    while (*b) {
-        for (i = 0; key[i] && b[i] == (u8)key[i]; i++) ;
-        if (!key[i]) { for (v = 0, b += i; *b >= '0' && *b <= '9'; b++) v = v * 10u + (*b - '0'); return v; }
-        while (*b && *b++ != 0x0A) ;
-    }
-    return def;
-}
 
 #include "../../../src/dev/kread.c"
 
-void h_ks_boot(const u8 *ini) { ks_boot(ini); } /* (ks_boot is static) */
+void h_ks_boot(void) { ks_boot(); } /* (ks_boot is static) */
 
 _Static_assert(__builtin_offsetof(struct ksw, ram_pages) == 0 && __builtin_offsetof(struct ksw, pde) == 16 && __builtin_offsetof(struct ksw, fb_lo) == 36 &&
                __builtin_offsetof(struct ksw, fill_jump) == 56 && __builtin_offsetof(struct ksw, game) == 68 && __builtin_offsetof(struct ksw, sec_raw) == 76 &&
