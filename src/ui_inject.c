@@ -246,50 +246,44 @@ static const u8 s_cg[12][3] = { {1,46,23}, {0,144,2}, {2,80,13}, {0,144,2}, {0,1
                                 {0,113,13}, {0,31,82}, {0,113,7} };
 static const u16 s_cg_tag[3] = { 912, 277, 382 };
 
-static u32 ui_e565(u32 c)                    /* RGB565 -> 0xRRGGBB */
+static u32 ui_pal(u32 c0, u32 c1, u32 k)     /* DXT colour k of the block palette in RGB565 (DXT3 is always in the 4 colour mode) */
 {
-    u32 r = (c >> 11) & 31u, g = (c >> 5) & 63u, b = c & 31u;
-    return (((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8) | (b << 3) | (b >> 2);
-}
-static u32 ui_pal(u32 e0, u32 e1, u32 k)     /* DXT colour k of the block palette (always the 4 colour mode in DXT3) */
-{
-    u32 r = 0, s, a, b;
-    if (k < 2u) return k ? e1 : e0;
-    for (s = 0; s < 24u; s += 8) {
-        a = (e0 >> s) & 255u;
-        b = (e1 >> s) & 255u;
-        r |= (((k == 2u ? 2u * a + b : a + 2u * b) / 3u) << s);
+    static const u8 f[3][2] = { {11, 31}, {5, 63}, {0, 31} };
+    u32 r = 0, i, a, b;
+    if (k < 2u) return k ? c1 : c0;
+    for (i = 0; i < 3u; i++) {
+        a = (c0 >> f[i][0]) & f[i][1];
+        b = (c1 >> f[i][0]) & f[i][1];
+        r |= (((k == 2u ? 2u * a + b : a + 2u * b) / 3u) << f[i][0]);
     }
     return r;
 }
-static u32 ui_getpx(const u8 *f, u32 x, u32 y)   /* 0xAARRGGBB of one pixel of a DXT3 frame */
+static u32 ui_getpx(const u8 *f, u32 x, u32 y)   /* alpha nibble << 16 | RGB565 of one pixel of a DXT3 frame */
 {
     const u8 *b = f + (((y >> 2) << 6) + (x >> 2)) * 16u;
     u32 i = ((y & 3u) << 2) | (x & 3u);
-    return (((b[i >> 1] >> ((i & 1u) << 2)) & 15u) * 17u) << 24 | ui_pal(ui_e565(W16(b, 8)), ui_e565(W16(b, 10)), (W32(b, 12) >> (i << 1)) & 3u);
+    return ((b[i >> 1] >> ((i & 1u) << 2)) & 15u) << 16 | ui_pal(W16(b, 8), W16(b, 10), (W32(b, 12) >> (i << 1)) & 3u);
 }
-static u32 ui_q565(u32 c) { return ((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x1Fu); }
-static void ui_enc(const u32 *p, u8 *o)          /* 16 pixels -> one DXT3 block: alpha exact, colours = the lightest and darkest seen, nearest index */
+static void ui_enc(const u32 *p, u8 *o)          /* 16 pixels -> one DXT3 block: alpha exact, colours = the lightest and darkest seen, luma index */
 {
-    u32 i, any = 0, hi = 0, lo = 0, hl = 0, ll = ~0u, l, aw0 = 0, aw1 = 0, ix = 0, r;
-    u32 lm[16];
-    for (i = 0; i < 16u; i++) any |= p[i] >> 24;
+    u32 i, any = 0, hi = 0, lo = 0, hl = 0, ll = ~0u, l, ix = 0, r, lm[16];
+    for (i = 0; i < 16u; i++) any |= p[i] >> 16;
     for (i = 0; i < 16u; i++) {
-        lm[i] = ((p[i] >> 16) & 255u) * 3u + ((p[i] >> 8) & 255u) * 6u + (p[i] & 255u);
-        if (any && !(p[i] >> 24)) continue;
+        lm[i] = ((p[i] >> 11) & 31u) * 5u + ((p[i] >> 5) & 63u) * 5u + (p[i] & 31u) * 2u;
+        if (any && !(p[i] >> 16)) continue;
         if (lm[i] >= hl) { hl = lm[i]; hi = p[i]; }
         if (lm[i] < ll) { ll = lm[i]; lo = p[i]; }
     }
-    W16(o, 8) = (u16)ui_q565(hi);
-    W16(o, 10) = (u16)ui_q565(lo);
+    W32(o, 0) = 0;
+    W32(o, 4) = 0;
+    W16(o, 8) = (u16)hi;
+    W16(o, 10) = (u16)lo;
     for (i = 0; i < 16u; i++) {
-        if (i < 8u) aw0 |= (p[i] >> 28) << (i * 4u); else aw1 |= (p[i] >> 28) << ((i - 8u) * 4u);
+        o[i >> 1] |= (u8)((p[i] >> 16) << ((i & 1u) << 2));
         l = lm[i] < ll ? ll : lm[i] > hl ? hl : lm[i];
         r = hl > ll ? ((hl - l) * 6u + (hl - ll)) / ((hl - ll) * 2u) : 0;      /* 0..3 along the palette, lightest first */
         ix |= ((0x78u >> (r * 2u)) & 3u) << (i * 2u);                          /* palette order 0, 2, 3, 1 */
     }
-    W32(o, 0) = aw0;
-    W32(o, 4) = aw1;
     W32(o, 12) = ix;
 }
 
