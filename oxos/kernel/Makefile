@@ -173,7 +173,7 @@ BOOT_OBJS := splash.obj,card.obj,network.obj,ip.obj,mdns.obj,tcp.obj,webserver.o
 BOOT_OBJS := $(BOOT_OBJS),host_controller.obj,devices.obj,gamepad.obj,file_manager_screen.obj,vector_renderer.obj,ac97.obj
 # ... and the boot-only functions kept code calls during a cold boot, before the pages are freed, or that a kept file defines for the boot-only code.
 BOOT_ENTRIES := boot_splash::StartSplash,boot_splash::WaitForSplash,webserver::Start,webserver::Stop
-BOOT_ENTRIES := $(BOOT_ENTRIES),user_interface::NoDashboardError
+BOOT_ENTRIES := $(BOOT_ENTRIES),user_interface::NoDashboardError,user_interface::ShowGameNotLoaded
 BOOT_ENTRIES := $(BOOT_ENTRIES),gamepad::WaitForXButton
 # The disk checks of a cold boot (storage/disk_format.cpp), called by storage/disk_layout.cpp's boot-only code.
 BOOT_ENTRIES := $(BOOT_ENTRIES),storage::BlankDiskCountdown,storage::IsDiskBlank,storage::DescribeDisk

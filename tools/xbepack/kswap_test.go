@@ -324,63 +324,33 @@ func TestKswapRefusalText(t *testing.T) {
 	t.Parallel()
 	cv := buildCave(t, synthKernel(synthImage, 10))
 	ln, lnN := cv.fn(t, "ln")-loaderVA+loaderPhys, cv.fn(t, "ln_n")-loaderVA+loaderPhys
-	for _, tc := range []struct {
-		code string
-		arg  uint32
-		want string
-	}{
-		{"KR_SIZE", 0, "KERNEL SIZE DIFFERS FROM THE PIN"},
-		{"KR_HASH", 0, "SHA-256 OF THE SECTION DIFFERS FROM THE PIN"},
-		{"KR_HEADER", 0, "SECTION IS NOT A KERNEL IMAGE AT 80010000"},
-		{"KR_NOPIN", 0, "THIS BUILD CARRIES NO KERNEL PIN"},
-		{"KR_FULL", 0, "TOO MANY LIVE RANGES TO CHECK"},
-		{"KR_WINDOW", 0, "STAGING BLOCK OUTSIDE ITS WINDOW"},
-		{"KR_FORBID", 2, "STAGING BLOCK IN A RANGE THE KERNEL KEEPS #2"},
-		{"KR_TARGET", 1, "STAGING BLOCK ON A COPY TARGET #1"},
-		{"KR_LIVE", 12, "STAGING BLOCK ON A LIVE RANGE #12"},
-		{"KR_FB_TARGET", 0, "SCREEN BUFFER ON A COPY TARGET"},
-		{"KR_FB_STAGE", 0, "STAGING BLOCK ON THE SCREEN BUFFER"},
-		{"KR_TRAMP_BIG", 0, "TRAMPOLINE TOO BIG"},
-		{"KR_TRAMP_COPY", 0, "TRAMPOLINE COPY DIFFERS"},
-		{"KR_BAD_GAME", 0, "GAME PATH CANNOT GO INTO THE RECORD"},
-		{"KR_NO_PARTS", 0, "NO PARTITION TABLE FOR THE RECORD"},
-		{"KR_NO_SHA", 0, "NO KERNEL ID FOR THE RECORD"},
-		{"KR_RAM", 64, "RAM IS 64 MB, NEED 128"},
-		{"KR_PATH", 0, "NOT STARTED FROM THE FIRST HARD DISK"},
-		{"KR_SELFMAP", 0, "NO SELF MAP"},
-		{"KR_PSE", 0, "CR4 PSE OFF"},
-		{"KR_NOREGION", 0, "NO FREE REGION FOR THE STAGING BLOCK"},
-		{"KR_BADBLOCK", 0, "BAD STAGING BLOCK"},
-		{"KR_NOSEC", 0, "NO SECTION H7KRNL IN THIS XBE"},
-		{"KR_SECSMALL", 0, "SECTION H7KRNL SMALLER THAN THE PIN"},
-		{"KR_READ", 0xC0000034, "CANNOT READ THE XBE, STATUS C0000034"},
-		{"KR_SHORT", 0, "READ OF THE SECTION CAME BACK SHORT"},
-		{"KR_NOFB", 0, "NO FRAME BUFFER"},
-		{"KR_IDE_BASE", 0, "IDE BUS MASTER BASE UNEXPECTED"},
-		{"KR_IDE_BUSY", 0, "IDE NOT IDLE"},
-		{"KR_CHANGED", 0, "STAGED KERNEL CHANGED AFTER STAGING"},
-	} {
+	text := func(code, arg uint32) (string, uint32, byte) { // ksw_text's line, its length and the byte after it
 		c := cv.machine(t)
-		if _, err := c.call(cv.fn(t, "ksw_text"), kr[tc.code], tc.arg); err != nil {
+		if _, err := c.call(cv.fn(t, "ksw_text"), code, arg); err != nil {
 			t.Fatal(err)
 		}
 		n := c.r32(lnN)
-		got := string(c.mem[ln : ln+n])
-		want := "KSWAP REFUSED: " + tc.want
-		if got != want || n > 79 || c.mem[ln+n] != 0 {
-			t.Errorf("%s: %q (%d characters), want %q", tc.code, got, n, want)
+		return string(c.mem[ln : ln+n]), n, c.mem[ln+n]
+	}
+	rows := "KR_SIZE:0:KERNEL SIZE DIFFERS FROM THE PIN|KR_HASH:0:SHA-256 OF THE SECTION DIFFERS FROM THE PIN|KR_HEADER:0:SECTION IS NOT A KERNEL IMAGE AT 80010000|" +
+		"KR_NOPIN:0:THIS BUILD CARRIES NO KERNEL PIN|KR_FULL:0:TOO MANY LIVE RANGES TO CHECK|KR_WINDOW:0:STAGING BLOCK OUTSIDE ITS WINDOW|" +
+		"KR_FORBID:2:STAGING BLOCK IN A RANGE THE KERNEL KEEPS #2|KR_TARGET:1:STAGING BLOCK ON A COPY TARGET #1|KR_LIVE:12:STAGING BLOCK ON A LIVE RANGE #12|" +
+		"KR_FB_TARGET:0:SCREEN BUFFER ON A COPY TARGET|KR_FB_STAGE:0:STAGING BLOCK ON THE SCREEN BUFFER|KR_TRAMP_BIG:0:TRAMPOLINE TOO BIG|KR_TRAMP_COPY:0:TRAMPOLINE COPY DIFFERS|" +
+		"KR_BAD_GAME:0:GAME PATH CANNOT GO INTO THE RECORD|KR_NO_PARTS:0:NO PARTITION TABLE FOR THE RECORD|KR_NO_SHA:0:NO KERNEL ID FOR THE RECORD|KR_RAM:64:RAM IS 64 MB, NEED 128|" +
+		"KR_PATH:0:NOT STARTED FROM THE FIRST HARD DISK|KR_SELFMAP:0:NO SELF MAP|KR_PSE:0:CR4 PSE OFF|KR_NOREGION:0:NO FREE REGION FOR THE STAGING BLOCK|KR_BADBLOCK:0:BAD STAGING BLOCK|" +
+		"KR_NOSEC:0:NO SECTION H7KRNL IN THIS XBE|KR_SECSMALL:0:SECTION H7KRNL SMALLER THAN THE PIN|KR_READ:0xC0000034:CANNOT READ THE XBE, STATUS C0000034|" +
+		"KR_SHORT:0:READ OF THE SECTION CAME BACK SHORT|KR_NOFB:0:NO FRAME BUFFER|KR_IDE_BASE:0:IDE BUS MASTER BASE UNEXPECTED|KR_IDE_BUSY:0:IDE NOT IDLE|KR_CHANGED:0:STAGED KERNEL CHANGED AFTER STAGING"
+	for _, row := range strings.Split(rows, "|") {
+		f := strings.SplitN(row, ":", 3)
+		a, _ := strconv.ParseUint(f[1], 0, 32)
+		got, n, end := text(kr[f[0]], uint32(a))
+		if want := "KSWAP REFUSED: " + f[2]; got != want || n > 79 || end != 0 {
+			t.Errorf("%s: %q (%d characters), want %q", f[0], got, n, want)
 		}
 	}
 	// every code of the enum has a line of its own (an unlisted code would show UNKNOWN REASON)
 	for name, v := range kr {
-		if name == "KR_OK" {
-			continue
-		}
-		c := cv.machine(t)
-		if _, err := c.call(cv.fn(t, "ksw_text"), v, 0); err != nil {
-			t.Fatal(err)
-		}
-		if got := string(c.mem[ln : ln+c.r32(lnN)]); strings.Contains(got, "UNKNOWN") {
+		if got, _, _ := text(v, 0); name != "KR_OK" && strings.Contains(got, "UNKNOWN") {
 			t.Errorf("%s has no text", name)
 		}
 	}
@@ -559,5 +529,37 @@ func TestKswapBootMarkerFileAndActs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// #893: the record carries the launch's D: as "root;rest" (ks_recpath) and kswap_check puts it into the record, the xbe being read through its own path.
+func TestKswapRecordCarriesRootAndRest(t *testing.T) {
+	t.Parallel()
+	k := synthKernel(synthImage, 10)
+	sum := sha256.Sum256(k)
+	cv := buildCave(t, k)
+	const root = `\Device\Harddisk0\Partition1\Games\Halo`
+	const rec = root + `;h720dev\xbx\default.xbe`
+	r := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil)
+	c := r.h.c
+	for _, f := range [][3]string{{root, root + `\h720dev\xbx\default.xbe`, rec}, {strings.ToUpper(root), root + `\t.xbe`, root + `;t.xbe`}, {"", root + `\a.xbe`, ""},
+		{root + `\h7`, root + `\h720dev\a.xbe`, ""}, {root, root + `\a;b.xbe`, ""}, {root, root, ""}} {
+		copy(c.mem[kwGameAt+0x800:], f[0]+"\x00")
+		copy(c.mem[kwGameAt+0xA00:], f[1]+"\x00")
+		n, err := c.call(cv.fn(t, "h_ks_recpath"), kwGameAt+0xC00, 272, kwGameAt+0x800, uint32(len(f[0])), kwGameAt+0xA00, uint32(len(f[1])))
+		if got := string(c.mem[kwGameAt+0xC00 : kwGameAt+0xC00+n]); err != nil || got != f[2] {
+			t.Errorf("recpath(%q, %q) = %q (%v), want %q", f[0], f[1], got, err, f[2])
+		}
+	}
+	// into the record: struct ksw's rec and rec_len (after the eight partition entries), the string in the struct's own page
+	w, p := ksDefault(okGame), append([]byte(rec), 0, 0, 0, 0)
+	w[112+8*40], w[112+8*40+4] = kwStruct+0x400, uint32(len(rec))
+	for i := 0; i+4 <= len(p); i += 4 {
+		w[0x400+uint32(i)] = binary.LittleEndian.Uint32(p[i:])
+	}
+	r = cv.ksRun(t, sum, okGame, xbeWith(k), w, nil)
+	at := uint32(hPh + 0x2000)
+	if n, others := r.opened(okGame); r.rc != 0 || n != 1 || len(others) != 0 || string(r.h.c.mem[at+0x44:at+0x44+uint32(len(rec))]) != rec || r.h.c.r32(at+0x40) != uint32(len(rec)) {
+		t.Errorf("rc %d, xbe opens %d %v", r.rc, n, others)
 	}
 }

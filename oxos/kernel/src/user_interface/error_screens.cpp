@@ -124,6 +124,24 @@ void NoDashboardError(ULONG Code) {
     hardware::chipset::SetBootLed(0x0F);
 }
 
+// The game a hand-over record named does not load (#893): the bug-check screen with the reason (the status in the second status line and in the first
+// parameter), about 15 seconds, then a power cycle. Boot-only; does not return. No wait on the idle thread's account: it stalls the processor.
+[[noreturn]] void ShowGameNotLoaded(NTSTATUS Status, const char *Game) {
+    XK_SERIAL("*** hand-over game did not load: %#lx %s\n", Status, Game);
+    char reason[XK_FATAL_LINE + 1];
+    snprintf(reason, sizeof(reason), "Status %08lX", (ULONG)Status);
+    boot_splash::StopSplash();
+    ShowBugCheckStatus("GAME DID NOT LOAD", reason); // before the screen is up: the lines it comes up with
+    const ULONG_PTR parameters[4] = {(ULONG_PTR)Status, 0, 0, 0};
+    ShowBugCheck(0x4F580001, parameters);
+    for (ULONG i = 0; i < 15000; i++)
+        KeStallExecutionProcessor(1000);
+    for (;;) {
+        HalWriteSMBusValue(0x20, 0x02, FALSE, 0x40); // power cycle
+        KeStallExecutionProcessor(1000000);
+    }
+}
+
 #pragma code_seg()
 #pragma const_seg()
 

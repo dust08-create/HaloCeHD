@@ -138,16 +138,44 @@ static inline unsigned long HandOverGamePath(const volatile unsigned long *Words
             return 0;
         }
     }
-    unsigned long slash = 0;
+    unsigned long slash = 0, semi = 0, semis = 0;
     for (unsigned long i = 0; i < length; i++) {
         if (Out[i] == '\\')
             slash = i;
+        if (Out[i] == ';') {
+            semi = i;
+            semis++;
+        }
+    }
+    if (semis) {
+        // The launch's own form "root;rest" (the launch data page, #893): root is D:, rest the image under it. One ';', a root that is more than the device
+        // prefix and does not end in a backslash, a rest that is not empty, does not start with a backslash and ends in a file name.
+        if (semis > 1 || semi <= sizeof(device) - 1 || Out[semi - 1] == '\\' || semi + 1 >= length || Out[semi + 1] == '\\' || Out[length - 1] == '\\') {
+            Out[0] = 0;
+            return 0;
+        }
+        return length;
     }
     if (slash + 1 >= length) {
         Out[0] = 0;
         return 0;
     }
     return length;
+}
+
+// The length of the folder of a path HandOverGamePath accepted: that is D: when the game starts. "root;rest" (the launch's form) is turned into the plain
+// path in place, root\rest, and its folder is root; any other path's folder is up to its last backslash.
+static inline unsigned long HandOverGameFolder(char *Path) {
+    unsigned long folder = 0;
+    for (unsigned long i = 0; Path[i]; i++) {
+        if (Path[i] == ';') {
+            Path[i] = '\\';
+            return i;
+        }
+        if (Path[i] == '\\')
+            folder = i;
+    }
+    return folder;
 }
 
 // ---- The partitions the host kernel reported (#780, D-arch-277)
