@@ -1,0 +1,70 @@
+# Tests
+Each phase boots xemu on a copy of the default hard disk (the xemu-dashboard image, fetched on first use; `HDD_IMAGE=...` for another) and prints
+`[PASS]`/`[FAIL]` per check and `RESULT: PASS`. Most checks are the kernel's boot self-tests (`kernel_self_tests/`, in the self-test build only), read back by
+`boot_test.py`.
+
+## Test phases (make targets, in `kernel/`)
+| Target | Checks |
+|---|---|
+| `make test` | the self-test kernel's boot: CPU, memory, scheduler, I/O, FATX, DVD, EEPROM, crypto, the title loader, the serial log; then `test_dash`, `test_relaunch`, `test_fatal`, `test_udf` |
+| `make test_dash` | the release kernel boots the dashboard |
+| `make test_relaunch` | a title restarts itself through a quick reboot (as `XLaunchNewImage`), at 64 and 128 MB; launch redirects |
+| `make test_fatal` | no hard disk: the fatal error (LED, EEPROM history, screen) |
+| `make test_udf` | a UDF (DVD-video) disc |
+| `make test_mcpx` | `test_dash` through a real MCPX boot ROM (`MCPX_ROM=...` only) |
+| `make test_exfat` | the self-tests on an exFAT disk, Halo 2's cache format, the volume checked (spec oxos_internal/07; about 8 minutes) |
+| `make test_lba48` | a 2 TB disk: sectors either side of the 28-bit limit and at the end (spec oxos_internal/04) |
+| `make test_fatx_layouts` | nine FATX disks as disk formatters make them, up to 4 TB (spec oxos_internal/45 §8–9); `ONLY_CASES=name,...` |
+| `make test_extensions` | the test extensions, the SDK's examples and the shipped ones over a cold boot and two quick reboots (spec oxos_internal/34 §9.3) |
+| `make test_format` | blank and foreign disks formatted as exFAT at boot; no dashboard: error 13, X starts the File Manager |
+| `make test_upload` | the File Manager: page, listings, upload, folders, launching an XBE |
+| `make test_iso` | the ISO launcher: plain, split, CCI, split CCI, over 4 GB (spec oxos_internal/16) |
+| `make test_encoders` | the encoder tables up to date; probe, flags and mode sets on Conexant, Focus and Xcalibur |
+| `make test_controller` | every input of a virtual pad reaches an XODK title; in-game shortcuts, a screenshot (a PNG on the disk) and the reset combination (spec oxos_internal/48) |
+| `make test_usb` | the same through `oxos_usb.xos`: the title reads the pad through the extension's virtual USB controller; the shortcuts still see it (spec oxos_internal/50) |
+| `make test_boot_video` | the boot video plays, is skipped, a missing file or player, switched off (spec oxos_internal/38) |
+| `make test_gdb` | a `GDB=1` kernel's stub driven as gdb does: breakpoints, Ctrl-C, threads, steps, watchpoints, `vRun`, a crash, a bug check (about 10 s) |
+| `make test_gdb_extension` | the same with `oxos_gdb.xos` on the release kernel, through `tools/gdb_bridge.py` (spec oxos_internal/51 §3; about 15 s) |
+| `make test_gdb_network` | the same over xemu's network, no bridge (spec oxos_internal/52; about 15 s) |
+| `make test_crash_dump` | crash dumps (spec oxos_internal/53): oxos_gdb with save_crash_dump = yes and the test extension crash_now on xemu's FATX disk: a bug check, the next boot keeping it under its crash's date and time, an exception, the rotation; the dump read back and opened in gdb, and `tools/oxos_crash_dump.py report` with the build's debug symbols naming the crash's source line (about 6 minutes) |
+| `make test_memory` | the memory the kernel gives a title (its free pages and its own), with and without the "limit to 64 MB" flag; `MEMORY=128`, `MEMORY_BIOS=...` |
+| `make image_test` / `run_image_test` | the image test title ([`image_test_title/`](image_test_title/README.md)); not in the regression |
+
+Needs: `test_format`, `test_upload`, `test_controller`, `test_usb` and `test_boot_video` write access to `/dev/uinput`; `test_controller` and `test_memory` XODK (`make -C
+kernel xodk`) and cmake, flex, bison; `test_boot_video` ffmpeg and the PC's X display.
+
+## Regression run
+`make regression` (in `kernel/`): the host unit tests, then every phase above (about 20 minutes).
+- Goes on after a failure; one summary (result, checks, time per phase) and each phase's log in `build/regression/`.
+- Fails when any phase fails or `test_memory` reports fewer than 16 212 pages given to a title on 64 MB (stock: 16 216, spec oxos_internal/18 §7).
+- `MCPX_ROM=...` adds `test_mcpx`; `ONLY=test_exfat,test_iso` runs some phases.
+- `make release` runs only the unit tests and `test_dash`.
+- Run it on request and after a large change (file systems, memory, boot, the title loader, quick reboot, many files).
+
+**xemu sometimes freezes** (no CPU, no QMP answer): the tests give up after 60 s without an answer (`[FAIL] xemu: no answer ... (xemu froze)`,
+`QMP_TIMEOUT` in `controller_test.py`), and a phase stops after 30 minutes (`PHASE_LIMIT_MINUTES` in `tools/regression.py`). Not a kernel failure: run it
+again.
+
+## Files
+| File | What it is |
+|---|---|
+| `boot_test.py` | the runner of most phases: test disc, disk copy, xemu, results over QMP |
+| `kernel_self_tests/` | the boot self-tests compiled into the self-test kernel, one file per part |
+| `unit/` | the host unit tests ([`unit/README.md`](unit/README.md), spec oxos_internal/11) |
+| `extensions/` | the test extensions for `test_extensions` (hook chain, failing load, wrong version, slow run loop, plain C) |
+| `kernel_test_title/` | the kernel test title: loading, clock, pool, disc reads, threads, drive letters, sections, SHA-1, relaunch |
+| `controller_test_title/` | shows every controller input and records what arrived (XODK, SDL3) |
+| `memory_test_title/` | counts the memory a title gets (XODK, SDL3) |
+| `gdb_test_title/`, `gdb_test.py` | the title and the driver of the `test_gdb*` phases |
+| `partition_probe_title/`, `fatx_layout_test.py` | the title and the checks of `test_fatx_layouts` |
+| `boot_video_test.py` | `test_boot_video` |
+| `memory_test.py` | `test_memory` |
+| `controller_test.py` | `test_controller` (`--igs`: the shortcuts), `test_usb` (`--usb`: through oxos_usb) |
+| `virtual_gamepad.py` | a uinput gamepad that xemu sees as a USB pad (`VirtualPad`) |
+| `mkxiso.py` | the XDVDFS test disc, or any folder as a disc |
+| `mkcci.py` | a CCI image from an ISO |
+| `mkudf.py` | the UDF test disc |
+| `fatx.py` | reads FATX disks, writes test disks: `python3 tests/fatx.py SRC.qcow2 --add "E:\Folder=host/folder" --out NEW.qcow2` |
+| `exfat.py` | builds and checks exFAT disks: `--from-fatx SRC DST`, `--check IMG`, `--ls IMG /path`, `--add /F/dir=HOST` |
+| `qcow2.py` | reads xemu disk images (never writes the source); `--grow SRC DST 2T` |
+| `test_lzx_frames.py` | checks the LZX compressor: `python3 tests/test_lzx_frames.py` |

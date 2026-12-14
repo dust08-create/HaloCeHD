@@ -1,0 +1,97 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "oxos: build (debug)",
+            "type": "shell",
+            // The app's XODK debug build (its Makefile includes XODK's xodk.mk, which finds LLVM 21 itself): build/debug/xbox/ (default.xbe and the data
+            // files) and build/debug/bin/main.elf (the symbols for gdb).
+            "command": "make -j$(nproc) XODK_DEBUG=yes",
+            "options": {"cwd": "${workspaceFolder}"},
+            "group": "build",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            // Builds OXOS's debug kernel if needed, packs build/debug/xbox/ as a disc and starts xemu paused, with the GDB server on localhost:1234 and the kernel's debug
+            // serial output in this terminal.
+            "label": "oxos: start xemu",
+            "type": "shell",
+            "command": "python3",
+            "args": ["-I", "${config:oxos.dir}/tools/debug_app.py", "${workspaceFolder}/build/debug", "--port", "1234"],
+            "dependsOn": "oxos: build (debug)",
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "oxos",
+                // VS Code needs a pattern naming file and message groups; this one never matches (errors show in the terminal). Only the background part
+                // matters: it tells VS Code when xemu is ready.
+                "pattern": {"regexp": "^__never_matches__(.)(.)(.)$", "file": 1, "location": 2, "message": 3},
+                "background": {"activeBegin": true, "beginsPattern": "OXOS debug: starting", "endsPattern": "OXOS debug: (ready|error)"}
+            }
+        },
+        {
+            // bin/ (assets included) to E:\oxos_dev\<app>\ through the console's FTP server, then the app starts waiting for gdb (tools/oxos_deploy.py).
+            "label": "oxos: send to the console over the network",
+            "type": "shell",
+            "command": "python3",
+            "args": ["-I", "${config:oxos.dir}/tools/oxos_deploy.py", "${config:oxos.consoleAddress}", "${workspaceFolder}/build/debug/xbox"],
+            "dependsOn": "oxos: build (debug)",
+            "problemMatcher": []
+        },
+        {
+            // The console: the release kernel, oxos_gdb.xos and build/debug/xbox/ as the title by netboot, the console power-cycled through the Modxo rig. The first
+            // time (and when oxos_gdb.xos changed) it boots the console's FTP server once to put oxos_gdb.xos on C: (the task "oxos: remove the debugger
+            // from the console" takes it off again).
+            "label": "oxos: start on console",
+            "type": "shell",
+            "command": "python3",
+            "args": ["-I", "${config:oxos.dir}/tools/debug_console.py", "${workspaceFolder}/build/debug", "--release"],
+            "options": {"env": {"OXOS_CONSOLE": "${config:oxos.console}", "OXOS_CONSOLE_MCPX16": "${config:oxos.consoleMcpx16}"}},
+            "dependsOn": "oxos: build (debug)",
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "oxos",
+                "pattern": {"regexp": "^__never_matches__(.)(.)(.)$", "file": 1, "location": 2, "message": 3},
+                "background": {"activeBegin": true, "beginsPattern": "OXOS debug: starting", "endsPattern": "OXOS debug: (ready|error)"}
+            }
+        },
+        {
+            // A GDB=1 kernel and bin/ as the title by netboot (OXOS development: the kernel waits for gdb at boot).
+            "label": "oxos: start on console (GDB kernel)",
+            "type": "shell",
+            "command": "python3",
+            "args": ["-I", "${config:oxos.dir}/tools/debug_console.py", "${workspaceFolder}/build/debug"],
+            "options": {"env": {"OXOS_CONSOLE": "${config:oxos.console}", "OXOS_CONSOLE_MCPX16": "${config:oxos.consoleMcpx16}"}},
+            "dependsOn": "oxos: build (debug)",
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "oxos",
+                "pattern": {"regexp": "^__never_matches__(.)(.)(.)$", "file": 1, "location": 2, "message": 3},
+                "background": {"activeBegin": true, "beginsPattern": "OXOS debug: starting", "endsPattern": "OXOS debug: (ready|error)"}
+            }
+        },
+        {
+            "label": "oxos: stop on console",
+            "type": "shell",
+            "command": "python3",
+            "args": ["-I", "${config:oxos.dir}/tools/debug_console.py", "--stop"],
+            "options": {"env": {"OXOS_CONSOLE": "${config:oxos.console}"}},
+            "problemMatcher": []
+        },
+        {
+            // oxos_gdb.xos off the console again: its FTP server once more, the console's own oxos_extensions.ini back.
+            "label": "oxos: remove the debugger from the console",
+            "type": "shell",
+            "command": "python3",
+            "args": ["-I", "${config:oxos.dir}/tools/debug_console.py", "--remove"],
+            "options": {"env": {"OXOS_CONSOLE": "${config:oxos.console}", "OXOS_CONSOLE_MCPX16": "${config:oxos.consoleMcpx16}"}},
+            "problemMatcher": []
+        },
+        {
+            "label": "oxos: stop xemu",
+            "type": "shell",
+            "command": "python3",
+            "args": ["-I", "${config:oxos.dir}/tools/debug_app.py", "${workspaceFolder}/build/debug", "--stop"],
+            "problemMatcher": []
+        }
+    ]
+}

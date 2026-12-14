@@ -1,0 +1,27 @@
+# Copyrighted inputs: never commit (BIOS/MCPX dumps, HDD images, Microsoft kernel binaries, game discs).
+# Put them in xbox_files/ (see README.md) and game disc images in xiso/.
+xbox_files/
+xiso/
+# xemu's persistent hard-disk copies and EEPROMs for make run and the other run targets
+xemu_state/
+# Local notes, ideas and discussions for future work (never committed)
+experimental/
+xboxkrnl.exe
+*.bin
+*.qcow2
+*.cab
+*.iso
+*.bundle
+
+# Build output: everything builds into build/ (kernel/, tools/, tests/, sdk/)
+/build/
+# Fetched by the build, except Intel's microcode and the game trainers, which are kept in the repo
+# (third_party/intel_ucode/README.md, third_party/xbox_trainers/README.md)
+third_party/*
+!third_party/intel_ucode/
+!third_party/xbox_trainers/
+__pycache__/
+
+# Local tool state
+.claude/
+claude-resume.sh
