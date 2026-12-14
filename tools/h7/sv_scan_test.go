@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -85,10 +86,17 @@ int main(void)
                 if (!D[k].nrec) D[k].first = (u16)i;
                 D[k].nrec++;
             }
-            for (i = 0; i < nd; i++) { svs_sum(&D[i], R); printf("%u %u %u %u %u %u %u\n", D[i].nprof, D[i].ngt, D[i].ndmg, D[i].ncamp, D[i].ndup, D[i].newhi, D[i].newlo); }
+            for (i = 0; i < nd; i++) { svs_sum(&D[i], R); printf("%u %u %u %u %u %u %u %u\n", D[i].nprof, D[i].ngt, D[i].ndmg, D[i].ncamp, D[i].ndup, D[i].newhi, D[i].newlo, D[i].nunv); }
             (void)b; (void)c;
         }
         else if (!strcmp(cmd, "valid")) { struct svs_rec r; memset(&r, 0, sizeof r); r.flags = (u8)atoi(tab(&p)); printf("%u\n", svs_valid(&r)); }
+        else if (!strcmp(cmd, "unv")) { struct svs_rec r; memset(&r, 0, sizeof r); r.flags = (u8)atoi(tab(&p)); printf("%u\n", svs_unv(&r)); }
+        else if (!strcmp(cmd, "key")) {                           /* key<TAB>null | 32 hex digits */
+            u32 k[4]; u8 b[16]; a = tab(&p);
+            if (!strcmp(a, "null")) { printf("%u\n", svs_key_usable(0)); continue; }
+            memset(b, 0, sizeof b); unhex(a, b, sizeof b); memcpy(k, b, sizeof k);
+            printf("%u\n", svs_key_usable(k));
+        }
         else if (!strcmp(cmd, "sizes")) printf("%u %u %u\n", (u32)sizeof(struct svs_rec), (u32)sizeof(struct svs_drv), (u32)sizeof(struct svs_hdr));
         else puts("bad");
     }
@@ -290,11 +298,71 @@ func TestSaveScanSignature(t *testing.T) {
 			t.Errorf("any(%q) = %s, want %s", c.hex, g, c.want)
 		}
 	}
-	// valid = META and MAIN and (SIG or UNCHK): 1 META, 2 MAIN, 4 SIG, 0x40 UNCHK
-	for f, w := range map[int]string{7: "1", 3 | 0x40: "1", 3: "0", 5: "0", 6: "0", 7 | 0x20: "1", 0: "0", 0xFF: "1"} {
+	// valid = META and MAIN and SIG: 1 META, 2 MAIN, 4 SIG, 0x40 UNCHK (not verifiable) is NOT valid since the zero-key review (#857)
+	for f, w := range map[int]string{7: "1", 3 | 0x40: "0", 3: "0", 5: "0", 6: "0", 7 | 0x20: "1", 0: "0", 0xFF: "1"} {
 		if g := svsAsk(t, exe, []string{fmt.Sprintf("valid\t%d", f)})[0]; g != w {
 			t.Errorf("valid(flags %#x) = %s, want %s", f, g, w)
 		}
+	}
+	// not verifiable = META and MAIN and UNCHK and not SIG: apart from valid and from damaged
+	for f, w := range map[int]string{3 | 0x40: "1", 7 | 0x40: "0", 7: "0", 3: "0", 0x40: "0", 1 | 0x40: "0", 2 | 0x40: "0"} {
+		if g := svsAsk(t, exe, []string{fmt.Sprintf("unv\t%d", f)})[0]; g != w {
+			t.Errorf("unv(flags %#x) = %s, want %s", f, g, w)
+		}
+	}
+}
+
+// the title's signature key: a null slot or 16 zero bytes (our no-keys kernel, D-arch-314) cannot sign, anything else can
+func TestSaveScanKey(t *testing.T) {
+	exe := buildSvsDriver(t)
+	cases := []struct{ name, key, want string }{
+		{"null pointer", "null", "0"},
+		{"16 zero bytes (no-keys kernel)", strings.Repeat("00", 16), "0"},
+		{"first byte set", "01" + strings.Repeat("00", 15), "1"},
+		{"last byte set", strings.Repeat("00", 15) + "80", "1"},
+		{"a byte in the middle", strings.Repeat("00", 7) + "ff" + strings.Repeat("00", 8), "1"},
+		{"all ones", strings.Repeat("ff", 16), "1"},
+	}
+	var in []string
+	for _, c := range cases {
+		in = append(in, "key\t"+c.key)
+	}
+	for i, g := range svsAsk(t, exe, in) {
+		if g != cases[i].want {
+			t.Errorf("%s: %s, want %s", cases[i].name, g, cases[i].want)
+		}
+	}
+}
+
+// #857 review: the scanner stays read-only. A source test: sv_scan.c calls only the open, list, read and close layer of fsx.c, and opens only with the two read accesses.
+func TestSaveScanSourceIsReadOnly(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "src", "sv_scan.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, bad := range []string{"fx_setinfo", "fx_rename", "fx_rm", "fx_unlink", "fx_flush", "fx_io(", "fx_aread", "FILE_OVERWRITE", "FILE_CREATE", "0x40000000", "kx_export"} {
+		if strings.Contains(src, bad) {
+			t.Errorf("src/sv_scan.c mentions %q: the scanner must not write, rename, delete or flush", bad)
+		}
+	}
+	allowed := map[string]bool{"fx_each": true, "fx_open": true, "fx_close": true, "fx_rd": true, "fx_dbuf": true, "fx_last": true}
+	for _, m := range regexp.MustCompile(`\bfx_[a-z_]+`).FindAllString(src, -1) {
+		if !allowed[m] {
+			t.Errorf("src/sv_scan.c uses %s (read-only layer: fx_each, fx_open, fx_close, fx_rd)", m)
+		}
+	}
+	opens := regexp.MustCompile(`fx_open\(([^;]*)\)`).FindAllStringSubmatch(src, -1)
+	if len(opens) != 1 || !strings.Contains(opens[0][1], "0x80100000u") || !strings.Contains(opens[0][1], "1 /* FILE_OPEN */") {
+		t.Errorf("sv_scan.c must open with exactly one fx_open: access 0x80100000u, disposition FILE_OPEN; found %v", opens)
+	}
+	// fx_each opens folders with 0x00100001 and FILE_OPEN: the same test on its definition
+	f, err := os.ReadFile(filepath.Join("..", "..", "src", "fsx.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(f), "if (fx_open(p, n, &h, 0x00100001u, 1, 0x21, 0x10) < 0) return 0xFFFFFFFFu;") {
+		t.Error("fx_each no longer opens a folder with access 0x00100001 and disposition OPEN: the scanner's read-only claim needs a new look")
 	}
 }
 
@@ -349,11 +417,18 @@ func TestSaveScanSummary(t *testing.T) {
 			r(0, "000000000002", 1, 3670016, 300, 9, valid|8),    // its campaign file is still empty: not counted
 			r(0, "000000000003", 2, 0, 50, 10, valid),            // a game type, the newest
 			r(0, "000000000004", 1, 0, 400, 12, 3),               // damaged: signature mismatch (newest, but does not count)
-			r(0, "000000000005", 1, 0, 1, 1, 3|0x40),             // signature not computable: valid
+			r(0, "000000000005", 1, 0, 1, 1, 3|0x40),             // no key on this kernel: not verifiable, apart from valid and damaged
 		}
 		got := svsAsk(t, exe, []string{"sum\t" + strings.Join(recs, " ")})
-		if got[0] != "3 1 1 1 0 10 50" {
-			t.Errorf("summary %q, want %q", got[0], "3 1 1 1 0 10 50")
+		if got[0] != "2 1 1 1 0 10 50 1" {
+			t.Errorf("summary %q, want %q", got[0], "2 1 1 1 0 10 50 1")
+		}
+	})
+	t.Run("a keyless kernel: every complete save is not verifiable, none valid, none damaged", func(t *testing.T) {
+		recs := []string{r(0, "000000000001", 1, 0, 5, 5, 3|0x40), r(0, "000000000002", 2, 0, 6, 6, 3|0x40)}
+		got := svsAsk(t, exe, []string{"sum\t" + strings.Join(recs, " ")})
+		if got[0] != "0 0 0 0 0 0 0 2" {
+			t.Errorf("summary %q", got[0])
 		}
 	})
 	t.Run("two drives, a duplicate between them", func(t *testing.T) {
@@ -364,7 +439,7 @@ func TestSaveScanSummary(t *testing.T) {
 			r(1, "000000000009", 1, 0, 70, 20, valid),            // only here
 			r(1, "00000000000a", 1, 0, 70, 20, 1),                // damaged
 		}
-		want := []string{"1 1 0 1 0 9 100", "1 0 1 0 1 20 70"}
+		want := []string{"1 1 0 1 0 9 100 0", "1 0 1 0 1 20 70 0"}
 		// the driver prints one line per drive, so read both lines directly
 		out := runSvDriver(t, exe, "x", "sum\t"+strings.Join(recs, " ")+"\n")
 		if len(out) != 2 || out[0] != want[0] || out[1] != want[1] {
@@ -373,7 +448,7 @@ func TestSaveScanSummary(t *testing.T) {
 	})
 	t.Run("an empty drive is all zero", func(t *testing.T) {
 		out := runSvDriver(t, exe, "x", "sum\t"+r(1, "000000000001", 1, 0, 5, 5, valid)+"\n")
-		if len(out) != 2 || out[0] != "0 0 0 0 0 0 0" || out[1] != "1 0 0 0 0 5 5" {
+		if len(out) != 2 || out[0] != "0 0 0 0 0 0 0 0" || out[1] != "1 0 0 0 0 5 5 0" {
 			t.Errorf("summary %v", out)
 		}
 	})

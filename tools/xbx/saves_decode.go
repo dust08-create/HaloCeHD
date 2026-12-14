@@ -42,6 +42,7 @@ type svsDrive struct {
 	Status                    uint32
 	NFold, NProf, NGT, NDmg   uint16
 	NCamp, NDup, TData, Other uint16
+	NUnv                      uint16
 	NewLo, NewHi              uint32
 	First, NRec               uint16
 }
@@ -77,7 +78,7 @@ func decodeSvsDrive(b []byte) svsDrive {
 		Letter: b[0], Part: b[1], State: b[2], Status: le.Uint32(b[4:]),
 		NFold: le.Uint16(b[8:]), NProf: le.Uint16(b[10:]), NGT: le.Uint16(b[12:]), NDmg: le.Uint16(b[14:]),
 		NCamp: le.Uint16(b[16:]), NDup: le.Uint16(b[18:]), TData: le.Uint16(b[20:]), Other: le.Uint16(b[22:]),
-		NewLo: le.Uint32(b[24:]), NewHi: le.Uint32(b[28:]), First: le.Uint16(b[32:]), NRec: le.Uint16(b[34:]),
+		NewLo: le.Uint32(b[24:]), NewHi: le.Uint32(b[28:]), First: le.Uint16(b[32:]), NRec: le.Uint16(b[34:]), NUnv: le.Uint16(b[36:]),
 	}
 }
 
@@ -108,9 +109,14 @@ func svsTime(ticks uint64) (t time.Time, ok bool) {
 
 func svsTicks(lo, hi uint32) uint64 { return uint64(hi)<<32 | uint64(lo) }
 
-// valid: the files are there and the signature matched (or could not be computed).
+// valid: the files are there and the signature matched.
 func (s svsSave) valid() bool {
-	return s.Flags&svfMeta != 0 && s.Flags&svfMain != 0 && s.Flags&(svfSig|svfUnchk) != 0
+	return s.Flags&svfMeta != 0 && s.Flags&svfMain != 0 && s.Flags&svfSig != 0
+}
+
+// unverifiable: the files are there but this kernel has no signature key (null or all zero, D-arch-314), so nothing can be said about the signature.
+func (s svsSave) unverifiable() bool {
+	return s.Flags&svfMeta != 0 && s.Flags&svfMain != 0 && s.Flags&svfSig == 0 && s.Flags&svfUnchk != 0
 }
 
 func (s svsSave) kindName() string {
@@ -123,15 +129,15 @@ func (s svsSave) kindName() string {
 	return "-"
 }
 
-// status is one word for the list: ok, damaged, dup (seen under an earlier drive), unchecked (signature not computed).
+// status is one word for the list: ok, damaged, dup (seen under an earlier drive), not verifiable (no signature key on this kernel).
 func (s svsSave) status() string {
 	switch {
 	case s.Flags&svfDup != 0:
 		return "dup"
+	case s.unverifiable():
+		return "not verifiable"
 	case !s.valid():
 		return "damaged"
-	case s.Flags&svfUnchk != 0:
-		return "unchecked"
 	}
 	return "ok"
 }
@@ -196,8 +202,8 @@ func (r *svsResult) text() string {
 		if d.TData != svsNoTData {
 			td = fmt.Sprintf("TDATA %d entries", d.TData)
 		}
-		fmt.Fprintf(&b, "%c: partition %d: %d profiles, %d game types, %d damaged, %d with a campaign save, %d seen under an earlier drive, %d other entries, %s, newest %s\n",
-			d.Letter, d.Part, d.NProf, d.NGT, d.NDmg, d.NCamp, d.NDup, d.Other, td, svsDate(d.NewLo, d.NewHi))
+		fmt.Fprintf(&b, "%c: partition %d: %d profiles, %d game types, %d damaged, %d with a campaign save, %d not verifiable (no signature key on this kernel), %d seen under an earlier drive, %d other entries, %s, newest %s\n",
+			d.Letter, d.Part, d.NProf, d.NGT, d.NDmg, d.NCamp, d.NUnv, d.NDup, d.Other, td, svsDate(d.NewLo, d.NewHi))
 	}
 	if len(r.Saves) > 0 {
 		fmt.Fprintln(&b, "drive\tfolder\tkind\tname\tstatus\tcampaign\tmodified")
@@ -229,6 +235,7 @@ func (r *svsResult) json() map[string]any {
 		if d.State != 1 {
 			t, ok := svsTime(svsTicks(d.NewLo, d.NewHi))
 			m["profiles"], m["game_types"], m["damaged"], m["campaign"], m["duplicates"], m["other"] = d.NProf, d.NGT, d.NDmg, d.NCamp, d.NDup, d.Other
+			m["not_verifiable"] = d.NUnv
 			if d.TData != svsNoTData {
 				m["tdata"] = d.TData
 			}

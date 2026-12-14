@@ -39,7 +39,7 @@ enum { SVS_D_NEW = 0, SVS_D_NONE = 1 /* no UDATA\4D530004 (status says why) */, 
 #define SVF_BIN        0x08u                     /* savegame.bin is there with its full size */
 #define SVF_BINDATA    0x10u                     /* and its first 16 bytes are not all zero (a campaign save was written; [L], P3 tells) */
 #define SVF_DUP        0x20u                     /* the same folder was seen earlier on another drive */
-#define SVF_UNCHK      0x40u                     /* the signature could not be computed (no memory): not counted damaged */
+#define SVF_UNCHK      0x40u                     /* not verifiable on this kernel: the title's signature key is null or all zero (a no-keys kernel, D-arch-314) or the game's signature routine gave no handle. Listed, counted apart (nunv), neither valid nor damaged */
 #define SVF_DONE       0x80u                     /* the files were read */
 enum { SVS_K_NONE = 0, SVS_K_PROFILE = 1, SVS_K_GAMETYPE = 2 };
 
@@ -63,7 +63,8 @@ struct svs_drv {                                  /* 40 bytes */
     u16 other;                                   /* UDATA entries that are not save folders (NICKNAME.XBN ...) */
     u32 newlo, newhi;                            /* the newest blam file time among its valid, not duplicate saves (0 = none; the PC says whether the clock is plausible) */
     u16 first, nrec;                             /* its records: rec[first .. first + nrec) */
-    u32 spare;
+    u16 nunv;                                    /* files complete but not verifiable on this kernel (SVF_UNCHK), duplicates not counted */
+    u16 spare;
 };
 struct svs_hdr {                                  /* 64 bytes */
     u32 magic, ver;
@@ -183,19 +184,31 @@ static u32 svs_dedup(struct svs_rec *r, u32 n)
     }
     return d;
 }
-/* a save folder that is a save: its files are there and its signature matched (or could not be computed) */
+/* a save folder that is a save: its files are there and its signature matched */
 static u32 svs_valid(const struct svs_rec *r)
 {
-    return (r->flags & SVF_META) && (r->flags & SVF_MAIN) && (r->flags & (SVF_SIG | SVF_UNCHK));
+    return (r->flags & SVF_META) && (r->flags & SVF_MAIN) && (r->flags & SVF_SIG);
+}
+/* its files are there but the signature could not be judged on this kernel (no key): neither valid nor damaged */
+static u32 svs_unv(const struct svs_rec *r)
+{
+    return (r->flags & SVF_META) && (r->flags & SVF_MAIN) && !(r->flags & SVF_SIG) && (r->flags & SVF_UNCHK);
+}
+/* the 16 key bytes k (4 dwords, read in place and only OR-ed: never copied or stored) can sign: not null, not all zero. A no-keys kernel exports zero (D-arch-314). */
+static u32 svs_key_usable(const volatile u32 *k)
+{
+    if (!k) return 0;
+    return (k[0] | k[1] | k[2] | k[3]) != 0;
 }
 /* the summaries of drive index di out of its records (after svs_dedup): counts and the newest blam time */
 static void svs_sum(struct svs_drv *d, const struct svs_rec *r)
 {
     u32 i;
-    d->nprof = d->ngt = d->ndmg = d->ncamp = d->ndup = 0; d->newlo = d->newhi = 0;
+    d->nprof = d->ngt = d->ndmg = d->ncamp = d->ndup = d->nunv = 0; d->newlo = d->newhi = 0;
     for (i = 0; i < d->nrec; i++) {
         const struct svs_rec *x = &r[d->first + i];
         if (x->flags & SVF_DUP) { d->ndup++; continue; }
+        if (svs_unv(x)) { d->nunv++; continue; }
         if (!svs_valid(x)) { d->ndmg++; continue; }
         if (x->kind == SVS_K_PROFILE) { d->nprof++; if ((x->flags & SVF_BIN) && (x->flags & SVF_BINDATA)) d->ncamp++; } else d->ngt++;
         if (x->mhi > d->newhi || (x->mhi == d->newhi && x->mlo > d->newlo)) { d->newhi = x->mhi; d->newlo = x->mlo; }

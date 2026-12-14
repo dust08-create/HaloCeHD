@@ -13,9 +13,13 @@
  * between two ui.map injections: ui_build counts g_ui_gen, and a scan whose generation is not the current one starts again in the new tail. The directory buffer is
  * fsx.c's fx_dbuf (2 KB, game thread only, nothing kept in it between calls).
  * SIGNATURE: the game's own routines, by their stock addresses: XCalculateSignatureBegin 0x15BA5 (stdcall flags -> handle, -1 failed), the update 0x15BE3 (handle, data,
- * length), the end 0x15BFD (handle, 20 byte output): flags 0 = save game mode (no console key); the key is the kernel's XboxSignatureKey (import slot 0x1D6750).
+ * length), the end 0x15BFD (handle, 20 byte output): flags 0 = no EEPROM / console key; the title's XboxSignatureKey is
+ * used: the slot 0x1D6750 holds a POINTER to its 16 bytes and the begin routine always takes them as the HMAC key.
  * #833 patched the five stock COMPARES to always pass, so the stock verifiers cannot tell a good save from a bad one any more; the digest is computed here and
- * compared with the stored one (svs_sig_ok). [L] on Cerbios and our kernel until P3 on the console.
+ * compared with the stored one (svs_sig_ok). [L] on Cerbios and stock until P3 on the console.
+ * NO KEY (D-arch-298 / D-arch-314): our no-keys kernel exports those 16 bytes as zero, and a digest under a zero key proves nothing. Before every digest the 16 bytes
+ * are compared with zero IN PLACE (never copied, stored, printed or hashed); a null slot or an all-zero key makes the record SVF_UNCHK = "not verifiable on this
+ * kernel": it is listed (names, sizes, times, campaign) but counted apart from valid and damaged (svs_unv, drive count nunv). A keyless kernel can list saves, not verify them. */
  * PC: svs_ptr = the address of the block (0 = none), svs_state (SVS_S_*), svs_free; `xbx saves` reads and prints them (tools/xbx/cmd_saves.go); the layout is sv_scan.h.
  * Time per frame outside the menu: 0 (one compare). SIMD: rejected: cold code, a few file calls per slice. */
 #ifdef SAVES_FOLDER
@@ -26,7 +30,7 @@
 
 #define SVS_SLICE_US   8000u                /* a slice of menu time stops starting steps after this (the design's 10 ms less one step's margin) */
 #define SVS_NEED       0x4000u              /* the menu block tail must be at least this much (16 KB) */
-#define SVS_SIGKEY     0x1D6750u            /* import slot of the kernel's XboxSignatureKey (ordinal 77): the begin routine reads it */
+#define SVS_SIGKEY     0x1D6750u            /* import slot of the kernel's XboxSignatureKey (ordinal 325): it holds a pointer to the 16 key bytes the begin routine uses as the HMAC key */
 
 struct svs_blk {
     struct svs_hdr h;
@@ -99,11 +103,19 @@ static u32 svs_read(u32 pn, void *p, u32 n)
     fx_close(h);
     return got;
 }
-/* the 20 byte digest of the first n bytes of d, by the game's own routines; 0 = it could not be made */
+/* the title's signature key is usable: the slot holds a pointer and the 16 bytes behind it are not all zero. Read in place and only OR-ed together: no byte of the key is
+ * copied, stored, printed or hashed here. */
+static u32 svs_keyed(void)
+{
+    const volatile u32 *k = (const volatile u32 *)*(volatile u32 *)SVS_SIGKEY;
+    if ((u32)k < 0x10000u) return 0;
+    return svs_key_usable(k);
+}
+/* the 20 byte digest of the first n bytes of d, by the game's own routines; 0 = it could not be made or would prove nothing (no key) */
 static u32 svs_digest(const u8 *d, u32 n, u8 *out)
 {
     u32 h;
-    if (!*(volatile u32 *)SVS_SIGKEY) return 0;                              /* no key import: the begin routine would read it */
+    if (!svs_keyed()) return 0;
     h = ((u32 (FX_KS *)(u32))0x15BA5u)(0);
     if (h == 0xFFFFFFFFu || !h) return 0;
     ((u32 (FX_KS *)(u32, const u8 *, u32))0x15BE3u)(h, d, n);

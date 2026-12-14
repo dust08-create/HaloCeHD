@@ -45,7 +45,8 @@ _Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 12 && UI_PAGE_COUNT == 6, "
  * per page (the asm dispatch), the first help string per page row (6 per page) and the edit list's tag id */
 u32 g_ui_scratch, g_ui_bump;                 /* base of the UI_SCRATCH block (alloc at boot), bump pointer */
 #ifdef SAVES_FOLDER
-u32 g_ui_gen;                                /* counts ui_build runs: the unused tail of the block is only free until the next one (sv_scan.c keeps its work block there; #857) */
+extern u32 svs_ptr;                          /* sv_scan.c */
+u32 g_ui_gen;                              /* counts ui_build runs: the unused tail of the block is only free until the next one (sv_scan.c keeps its work block there; #857) */
 #endif
 u32 g_ui_inject_status;                      /* 0 never, 1 ok, 2+ = fail reason (debug) */
 static u32 g_tmpl_data[13];                  /* data ptrs of the 13 templates (mod_tmpl_check order, the scenario last) */
@@ -236,6 +237,7 @@ static u32 ui_build(u32 orig)
     g_ui_bump = g_ui_scratch;
 #ifdef SAVES_FOLDER
     g_ui_gen++;
+    svs_ptr = 0;                             /* the scanner's block (sv_scan.c) is overwritten from here: xbx must not read it as a result */
 #endif
     g_ui_inject_status = 5;
     /* ---- new tag array */

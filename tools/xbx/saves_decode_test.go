@@ -29,7 +29,7 @@ func putRec(b []byte, drive byte, name string, kind, flags byte, label string, f
 func TestSavesDecode(t *testing.T) {
 	le := binary.LittleEndian
 	hdr := make([]byte, svsHdrSize)
-	for i, v := range []uint32{svsMagic, 1, 2, 7, 11, 3, 3, 0, 5, 9, 4200, 9000, 40000, 1} {
+	for i, v := range []uint32{svsMagic, 1, 2, 7, 11, 3, 4, 0, 5, 9, 4200, 9000, 40000, 1} {
 		le.PutUint32(hdr[i*4:], v)
 	}
 	drv := make([]byte, svsNPart*svsDrvSize)
@@ -42,11 +42,13 @@ func TestSavesDecode(t *testing.T) {
 	le.PutUint32(d6[24:], uint32(good))
 	le.PutUint32(d6[28:], uint32(good>>32))
 	le.PutUint16(d6[32:], 0)
-	le.PutUint16(d6[34:], 3)
+	le.PutUint16(d6[34:], 4)
+	le.PutUint16(d6[36:], 1) // nunv
 	d1 := drv[0*svsDrvSize:] // E: has no UDATA
 	d1[0], d1[1], d1[2] = 'E', 1, 1
 	le.PutUint32(d1[4:], 0xC0000034)
-	rec := make([]byte, 3*svsRecSize)
+	rec := make([]byte, 4*svsRecSize)
+	putRec(rec[3*svsRecSize:], 'F', "0000000000AA", 1, svfMeta|svfMain|svfUnchk, "NOKEY", good, good, 60, 512, 0)
 	putRec(rec[0:], 'F', "0123456789AB", 1, svfMeta|svfMain|svfSig|svfBin|svfBinData, "ALEX", good, good, 60, 512, 0x380000)
 	putRec(rec[svsRecSize:], 'F', "00000000000C", 2, svfMeta|svfMain|svfSig, "SPEEDRUN", good, good, 60, 512, 0)
 	putRec(rec[2*svsRecSize:], 'F', "0000000000FF", 1, svfMeta|svfMain, "", good, 0, 60, 512, 0)
@@ -55,7 +57,7 @@ func TestSavesDecode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Hdr.State != 2 || r.Hdr.NRec != 3 || r.Hdr.USMax != 4200 || r.Hdr.FreeTail != 40000 || len(r.Saves) != 3 {
+	if r.Hdr.State != 2 || r.Hdr.NRec != 4 || r.Hdr.USMax != 4200 || r.Hdr.FreeTail != 40000 || len(r.Saves) != 4 {
 		t.Fatalf("header %+v", r.Hdr)
 	}
 	if s := r.Saves[0]; s.Name != "0123456789AB" || s.Label != "ALEX" || !s.valid() || !s.campaign() || s.status() != "ok" || s.kindName() != "profile" || s.SzBin != 0x380000 {
@@ -67,18 +69,21 @@ func TestSavesDecode(t *testing.T) {
 	if s := r.Saves[2]; s.valid() || s.status() != "damaged" {
 		t.Errorf("save 2 %+v", s)
 	}
-	if d := r.Drives[2]; d.Letter != 'F' || d.Part != 6 || d.NProf != 1 || d.NGT != 1 || d.NDmg != 1 || d.NCamp != 1 || d.TData != 4 || d.Other != 2 || d.NRec != 3 {
+	if s := r.Saves[3]; s.valid() || !s.unverifiable() || s.status() != "not verifiable" || s.Label != "NOKEY" {
+		t.Errorf("save 3 (no key) %+v", s)
+	}
+	if d := r.Drives[2]; d.Letter != 'F' || d.Part != 6 || d.NProf != 1 || d.NGT != 1 || d.NDmg != 1 || d.NCamp != 1 || d.TData != 4 || d.Other != 2 || d.NRec != 4 || d.NUnv != 1 {
 		t.Errorf("drive F %+v", d)
 	}
 	txt := r.text()
 	for _, w := range []string{"E: partition 1: no UDATA\\4D530004 (status 0xc0000034)", "F: partition 6: 1 profiles, 1 game types, 1 damaged, 1 with a campaign save", "TDATA 4 entries", "newest 2026-12-03 10:30",
-		"F:\t0123456789AB\tprofile\tALEX\tok\tyes\t2026-12-03 10:30", "F:\t0000000000FF\tprofile\t\tdamaged\t-"} {
+		"F:\t0123456789AB\tprofile\tALEX\tok\tyes\t2026-12-03 10:30", "F:\t0000000000FF\tprofile\t\tdamaged\t-", "1 not verifiable (no signature key on this kernel)", "F:\t0000000000AA\tprofile\tNOKEY\tnot verifiable\t-"} {
 		if !strings.Contains(txt, w) {
 			t.Errorf("report lacks %q:\n%s", w, txt)
 		}
 	}
 	js := r.json()
-	if js["state"] != "done" || len(js["saves"].([]map[string]any)) != 3 || len(js["drives"].([]map[string]any)) != 2 {
+	if js["state"] != "done" || len(js["saves"].([]map[string]any)) != 4 || len(js["drives"].([]map[string]any)) != 2 {
 		t.Errorf("json %v", js)
 	}
 }
