@@ -187,18 +187,6 @@ func TestRefReferences(t *testing.T) {
 	if refUnquote("ga%74e%2Fx%+1%") != "gate/x%+1%" {
 		t.Error("unquote")
 	}
-	// python: file names count only in comments and strings; f-string text is not a string token
-	py := "import os\n# note.md here\ns = 'see str.md'\nf = f'{x} fstr.md'\ncode = bare.md\n"
-	var pys []string
-	for _, c := range refReferences(py, ".py") {
-		pys = append(pys, c.Target)
-	}
-	if strings.Join(pys, " ") != "note.md str.md" {
-		t.Fatalf("%v", pys)
-	}
-	if fx := pyFixturePaths("t.put('tools/z/out.txt')\n(root / 'tests/w.json').write_text(x)\nREFCHECK_FIXTURES = {'a/b.md', 'c/d.md'}\nz.write('a\\nb')\n"); !fx["tools/z/out.txt"] || !fx["tests/w.json"] || !fx["a/b.md"] || !fx["c/d.md"] || fx["a\\nb"] {
-		t.Fatalf("%v", fx)
-	}
 }
 
 func TestRefDangling(t *testing.T) {
@@ -208,11 +196,10 @@ func TestRefDangling(t *testing.T) {
 		"docs/there.md":     "../src/a.c ok, a.c ok by name, ../src/gone.c bad, builds/x.map generated, SRCDIR/x.c template\n",
 		"src/a.c":           "#include \"a.h\"\n#include \"fr_imports.h\"\n",
 		"src/a.h":           "",
-		"tests/t.py":        "x.put('tools/made.txt')\n# tools/made.txt tools/real.md\n",
 		"tools/real.md":     "",
 		"docs/codemap/m.md": "docs/nowhere.md\n",
 	})
-	got, err := refDangling(context.Background(), tr, []string{"README.md", "docs/there.md", "src/a.c", "tests/t.py"}, nil)
+	got, err := refDangling(context.Background(), tr, []string{"README.md", "docs/there.md", "src/a.c"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

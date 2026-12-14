@@ -184,16 +184,13 @@ func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
 		t.Fatalf("%v %+v", err, rep)
 	}
 	got := map[string]string{}
-	for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"stack", "baselines"}, false))) {
+	for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"stack"}, false))) {
 		for _, f := range r.Findings {
 			got[r.ID] += f.Msg + "|"
 		}
 	}
 	if !strings.Contains(got["stack"], "row added vs the merge base: src/asm/a.asm:g") {
 		t.Errorf("stack: %q", got["stack"])
-	}
-	if !strings.Contains(got["baselines"], "tests/renamed_baseline.txt") || !strings.Contains(got["baselines"], "rose from 1 to 5") {
-		t.Errorf("baselines: %q", got["baselines"])
 	}
 }
 

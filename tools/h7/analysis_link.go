@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -520,7 +519,6 @@ func analysisByName(rs []*analysisRes, name string) *analysisRes {
 	return nil
 }
 
-func itoa(n int) string { return strconv.Itoa(n) }
 
 // toolHint adds the fix to an error that says a tool was not found (a checkout outside the project folder has no
 // toolchain/bin above it).

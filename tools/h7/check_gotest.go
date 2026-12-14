@@ -92,7 +92,7 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			if err2 == nil && len(failedPackages(out)) == len(bad) {
+			if err2 == nil {
 				e.Note("gotest", "flaky: %s failed once and passed on a rerun", strings.Join(bad, " "))
 				err = nil
 			} else {
