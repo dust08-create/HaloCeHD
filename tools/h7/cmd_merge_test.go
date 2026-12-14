@@ -164,3 +164,5 @@ func TestInstallBuildThenRename(t *testing.T) {
 		t.Error("a failed build must be an error and leave h7.exe alone")
 	}
 }
+
+const mergeRepo = "dust08-create/HaloCeHD"

@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -18,43 +20,26 @@ func init() {
 		Short: "merge a reviewed, gated ticket branch into main (replaces pm_merge.sh)",
 		Usage: "h7 merge TICKET [BRANCH]",
 		Help: `
-The PM's merge (#875, spec #866 S3), run from anywhere under the project folder. It stops at the first failure, so a
-failed merge never deletes the branch. In order:
- 1. refuses without a review row for the ticket: a line of .claude/pm/models.tsv (written by pm_guard.py --outcome)
-    with outcome, this ticket, role review, ok;
- 2. fetches, and wt/TICKET must be at origin/BRANCH (BRANCH defaults to the branch checked out there);
- 3. runs the gate on the MERGE result (the h7 gate --merge flow, with H7_TICKET set, so grants and the budget stage
-    apply); the tools/ code-line rule is the budget stage's tools/code rows, not a second check here;
- 4. accepts builds/gate/<head>.json only on PASS, base origin/main, merge=true, this head, origin/main as it is now and
-    its merge base; opens the PR (title from the ticket, body "Closes #N") unless one is open; refuses if main moved
-    after the gate; merges with --match-head-commit and fast-forwards the checkout;
- 5. installs the new h7.exe and xbx.exe from main by build-then-rename in toolchain/bin (a running h7.exe may be
-    locked: the old file is renamed aside to <name>.old.exe), and writes pm/code to H7_STATE/values.tsv;
- 6. removes the worktree and branch, closes the ticket with a comment holding the merge line, and closes the parent
-    with its last child (or says what is left).
-Exit 0 merged, 2 refused (no review row, wrong head, stamp rejected), 1 gate FAIL, 4 tool.
-Example: h7 merge 875          h7 merge 875 task/875-merge`,
+The PM's merge (#875), run from anywhere under the project folder; it stops at the first failure and keeps the branch.
+Needs an ok review row (.claude/pm/models.tsv) and wt/TICKET at origin/BRANCH; gates the merge result (H7_TICKET set),
+opens the PR, merges with --match-head-commit, installs h7.exe and xbx.exe (old files kept as <name>.old.exe), writes
+pm/code to H7_STATE/values.tsv, removes worktree and branch, closes the ticket and its parent with the last child.
+Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7 merge 875 task/875-merge`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			return func(c *Ctx, pos []string) int {
 				if len(pos) < 1 || len(pos) > 2 {
 					fmt.Fprintln(c.Out, "h7 merge: REFUSED  usage: h7 merge TICKET [BRANCH]")
 					return ExitRefused
 				}
-				wd, _ := os.Getwd()
-				root := wd
+				root, _ := os.Getwd()
 				for ; !dirExists(filepath.Join(root, "HaloCeHD")) && filepath.Dir(root) != root; root = filepath.Dir(root) {
 				}
-				m := &merger{c: c, root: root, ticket: strings.TrimPrefix(pos[0], "#"), run: mergeRun, gate: realGate}
-				if len(pos) == 2 {
-					m.branch = pos[1]
-				}
+				m := &merger{c: c, root: root, ticket: strings.TrimPrefix(pos[0], "#"), branch: strings.Join(pos[1:], ""), run: mergeRun, gate: realGate}
 				return m.do(context.Background())
 			}
 		},
 	})
 }
-
-const mergeRepo = "dust08-create/HaloCeHD"
 
 // merger is one merge. run and gate are the seams the test replaces; everything else is the real flow.
 type merger struct {
@@ -81,14 +66,13 @@ func realGate(ctx context.Context, c *Ctx, wt, ticket string) (int, error) {
 
 // reviewed is true when the latest review outcome row of the ticket in models.tsv is ok and is stamped at or after
 // `since` (the head's commit time, "2006-01-02T15:04"): a later fail cancels an earlier ok, and a review of an older head does not count.
-func reviewed(models, ticket, since string) bool {
-	ok := false
+func reviewed(models, ticket, since string) (ok bool) {
 	for _, l := range strings.Split(models, "\n") {
 		if f := strings.Split(l, "\t"); len(f) >= 6 && f[1] == "outcome" && f[2] == ticket && f[3] == "review" {
 			ok = f[5] == "ok" && f[0] >= since
 		}
 	}
-	return ok
+	return
 }
 
 // stampWhy is "" when the stamp allows a merge of head g onto main (whose merge base with g is mb), else the reason.
@@ -127,20 +111,13 @@ func writeValues(root string) {
 	}
 	v := readValues()
 	v["pm/code"] = n
-	var ks []string
-	for k := range v {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
 	var b strings.Builder
-	for _, k := range ks {
+	for _, k := range slices.Sorted(maps.Keys(v)) {
 		fmt.Fprintf(&b, "%s\t%d\n", k, v[k])
 	}
 	os.MkdirAll(stateDir(), 0o755)
 	os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte(b.String()), 0o644)
 }
-
-var parentRe = regexp.MustCompile(`Parent: #(\d+)`)
 
 func (m *merger) do(ctx context.Context) int {
 	T, repo := m.ticket, filepath.Join(m.root, "HaloCeHD")
@@ -148,8 +125,9 @@ func (m *merger) do(ctx context.Context) int {
 	say := func(f string, a ...any) { fmt.Fprintf(m.c.Out, "h7 merge: "+f+"\n", a...) }
 	refuse := func(f string, a ...any) int { say("REFUSED  "+f, a...); return ExitRefused }
 	gh := func(args ...string) (string, error) {
-		return m.run(ctx, m.root, "gh", append(args, "-R", mergeRepo)...)
+		return m.run(ctx, m.root, "gh", append(args, "-R", "dust08-create/HaloCeHD")...)
 	}
+	ghs := func(args ...string) string { s, _ := gh(args...); return s }
 	git := func(dir string, args ...string) (string, error) { return m.run(ctx, dir, "git", args...) }
 	fail := func(err error) int { say("TOOL  %v", err); return ExitTool }
 	if !dirExists(W) {
@@ -180,10 +158,7 @@ func (m *merger) do(ctx context.Context) int {
 	}
 	var rep Report
 	sb, err := os.ReadFile(stampPath(W, G))
-	if err == nil {
-		err = json.Unmarshal(sb, &rep)
-	}
-	if err != nil {
+	if err = errors.Join(err, json.Unmarshal(sb, &rep)); err != nil {
 		return refuse("no readable stamp for %s: %v; gate again", short(G), err)
 	}
 	main, _ := git(repo, "rev-parse", "origin/main")
@@ -192,8 +167,7 @@ func (m *merger) do(ctx context.Context) int {
 		return refuse("stamp rejected (%s); gate again", why)
 	}
 	if st, _ := gh("pr", "view", B, "--json", "state", "-q", ".state"); st != "OPEN" {
-		title, _ := gh("issue", "view", T, "--json", "title", "-q", ".title")
-		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", title, "--body", fmt.Sprintf("Closes #%s\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)", T))
+		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", ghs("issue", "view", T, "--json", "title", "-q", ".title"), "--body", fmt.Sprintf("Closes #%s\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)", T))
 		if err != nil {
 			return fail(err)
 		}
@@ -221,22 +195,17 @@ func (m *merger) do(ctx context.Context) int {
 	git(repo, "branch", "-D", B)
 	git(repo, "push", "-q", "origin", "--delete", B)
 	head, _ := git(repo, "rev-parse", "--short", "HEAD")
+	line := ""
+	if rep.Ratchet != nil {
+		line = " " + rep.Ratchet.Line()
+	}
 	if st, _ := gh("issue", "view", T, "--json", "state", "-q", ".state"); st == "OPEN" {
-		line := ""
-		if rep.Ratchet != nil {
-			line = " " + rep.Ratchet.Line()
-		}
 		gh("issue", "close", T, "-c", fmt.Sprintf("Merged by h7 merge (main %s).%s", head, line))
 	}
 	say("#%s merged; main %s", T, head)
-	body, _ := gh("issue", "view", T, "--json", "body", "-q", ".body")
-	if p := parentRe.FindStringSubmatch(body); p != nil {
-		if st, _ := gh("issue", "view", p[1], "--json", "state", "-q", ".state"); st != "OPEN" {
-			return ExitPass
-		}
+	if p := regexp.MustCompile(`Parent: #(\d+)`).FindStringSubmatch(ghs("issue", "view", T, "--json", "body", "-q", ".body")); p != nil && ghs("issue", "view", p[1], "--json", "state", "-q", ".state") == "OPEN" {
 		left, _ := gh("issue", "list", "--state", "open", "--search", fmt.Sprintf("\"Parent: #%s\" in:body", p[1]), "--limit", "100", "--json", "number", "-q", `[.[].number|tostring]|join(" ")`)
-		pb, _ := gh("issue", "view", p[1], "--json", "body", "-q", ".body")
-		todo := strings.Count(pb, "- [ ]")
+		todo := strings.Count(ghs("issue", "view", p[1], "--json", "body", "-q", ".body"), "- [ ]")
 		if left == "" && todo == 0 {
 			gh("issue", "close", p[1], "-c", fmt.Sprintf("Closed by h7 merge: its last child #%s merged (D-proc-247).", T))
 			say("parent #%s CLOSED (no open child left)", p[1])

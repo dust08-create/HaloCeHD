@@ -128,3 +128,14 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 		t.Errorf("deleting targets.tsv escaped: %+v", c)
 	}
 }
+
+func TestTicketHere(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ folder, branch, want string }{
+		{"885", "task/1-x", "885"}, {"HaloCeHD", "task/885-switch-on", "885"}, {"HaloCeHD", "main", ""}, {"wt", "task/12", "12"},
+	} {
+		if got := ticketHere(c.folder, c.branch); got != c.want {
+			t.Errorf("%v = %q", c, got)
+		}
+	}
+}
