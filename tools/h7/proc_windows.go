@@ -24,6 +24,7 @@ var (
 
 // killTree ends pid and every process it started: the job's processes when pid runs in one, else taskkill /T /F.
 func killTree(pid int) error {
+	// If done() closed the job first, TerminateJobObject fails and taskkill runs on an exited pid: narrow, accepted.
 	if j, ok := jobs.Load(pid); ok {
 		if r, _, _ := pTermJob.Call(j.(uintptr), 1); r != 0 {
 			return nil

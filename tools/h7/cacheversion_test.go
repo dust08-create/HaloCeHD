@@ -11,13 +11,13 @@ import (
 // cacheDigest is the digest of the files that make the bytes a build or analysis caches, as of cacheVersion. The cache key
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
-	cacheDigestFor = 1
-	cacheDigest    = "10f665c6d7cf9872"
+	cacheDigestFor = 2
+	cacheDigest    = "3fa479a42d8bd7c5"
 )
 
 func byteProducers(t *testing.T) string {
 	var files []string
-	for _, g := range []string{"build*.go", "analysis_*.go", "recipe.go", "../xbepack/*.go"} {
+	for _, g := range []string{"build*.go", "analysis_*.go", "recipe.go", "kernel.go","../xbepack/*.go"} {
 		m, _ := filepath.Glob(g)
 		files = append(files, m...)
 	}
