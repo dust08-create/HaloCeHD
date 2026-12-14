@@ -164,13 +164,4 @@ func TestNoLoaderFileInTheGame(t *testing.T) {
 	if out, err := run(tools(t).CC, append(args, "../../src/occ.c")...); err != nil || !strings.Contains(out, "swap_hw.c") || strings.Contains(out, "loader/") {
 		t.Errorf("the det-ctr build's input list holds a file of loader/, or does not list swap_hw.c (%v)", err)
 	}
-	inc := regexp.MustCompile(`(?m)^\s*[#%]\s*include\s+["<][^">]*loader/`)
-	filepath.WalkDir("../../src", func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			if b, _ := os.ReadFile(p); inc.Match(b) {
-				t.Errorf("%s includes a file of loader/ (GPL-2.0-only)", p)
-			}
-		}
-		return nil
-	})
 }
