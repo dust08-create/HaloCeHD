@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -23,11 +24,14 @@ func init() {
 		ID:     "gotest",
 		Short:  "go test passes for every changed Go package under tools/",
 		Rule:   "#818",
-		Inputs: []string{"**/*.go", "go.mod", "go.sum"},
+		Inputs: append([]string{"**/*.go", "go.mod", "go.sum"}, hostSrc...),
 		Budget: 150 * time.Second,
 		Run:    checkGoTest,
 	})
 }
+
+// hostSrc is the console C that tools/hosttest compiles or reads: a change to one runs that package, though no .go file changed.
+var hostSrc = []string{"src/diskmode.h", "src/pf_cal.h", "src/sv_path.h", "src/sv_scan.h", "src/sv_scan.c", "src/sv_imp.h", "src/fsx.c"}
 
 // goTestTargets turns the changes into `go test` package arguments: "./dir" per changed directory, or "./tools/..."
 // for everything. A deleted file still names its directory (the package may fail without it); testdata is no package.
@@ -42,6 +46,10 @@ func goTestTargets(changes []Change, whole bool) []string {
 			if p == "go.mod" || p == "go.sum" {
 				touched, whole = true, true
 				continue
+			}
+			if slices.Contains(hostSrc, p) {
+				touched = true
+				dirs["tools/hosttest"] = true
 			}
 			if path.Ext(p) != ".go" {
 				continue
@@ -80,7 +88,11 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	if prog == "" {
 		return nil, fmt.Errorf("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
 	}
-	out, err := runGo(ctx, e.Root, prog, env, append([]string{"test", "-short", "-trimpath"}, args...)...)
+	pre := []string{"test", "-short", "-trimpath"}
+	if slices.Contains(args, "./tools/hosttest") {
+		pre = append(pre, "-count=1") // the C the package compiles is not a file Go's test cache watches
+	}
+	out, err := runGo(ctx, e.Root, prog, env, append(pre, args...)...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
