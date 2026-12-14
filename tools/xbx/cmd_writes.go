@@ -4,16 +4,68 @@ import (
 	"encoding/binary"
 	"flag"
 	"fmt"
+	"io"
+	"os"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
 )
+
+// Seams of --for, so the tests can drive the panic and signal paths without killing the test process.
+var (
+	forRun     = func(args []string, out, errw io.Writer) int { return realMain(args, out, errw) }
+	forExit    = os.Exit
+	forSignals = func() (chan os.Signal, func()) {
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+		return ch, func() { signal.Stop(ch) }
+	}
+)
+
+// splitQuoted splits a command line on spaces, keeping "double" or 'single' quoted parts together (no escapes: a
+// backslash is a path separator here).
+func splitQuoted(s string) ([]string, error) {
+	var out []string
+	var cur strings.Builder
+	var q rune
+	has := false
+	for _, r := range s {
+		switch {
+		case q != 0:
+			if r == q {
+				q = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			q, has = r, true
+		case r == ' ' || r == '\t':
+			if has || cur.Len() > 0 {
+				out = append(out, cur.String())
+				cur.Reset()
+				has = false
+			}
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	if q != 0 {
+		return nil, fmt.Errorf("unclosed %c quote in %q", q, s)
+	}
+	if has || cur.Len() > 0 {
+		out = append(out, cur.String())
+	}
+	return out, nil
+}
 
 // The kernel's disk stats block (OXOS H720_DISK_STATS, #825): ks_stats holds its address; the block starts
 // with the magic "H7B1" and its own size; WritesOn is the byte at +0x158 (frozen offset).
 const (
 	statsMagic    = 0x31423748
 	writesOnOff   = 0x158
-	statsMinSize  = 0x160 // the frozen part of the block ends after UdmaMode (0x160)
-	writesHintMsg = "the game partition refuses writes at level 1 (cache partitions only): raise the write level with `xbx --ticket N writes 2`, " +
+	statsMinSize  = 0x161 // the frozen part of the block ends with the UdmaMode byte at 0x160
+	writesHintMsg = "if the write level is 1 (cache partitions only) the game partition refuses writes: raise it with `xbx --ticket N writes 2`, " +
 		"put, then lower it again with `xbx --ticket N writes 1` (or `xbx writes 2 --for \"put ...\"` does all three)"
 )
 
@@ -118,7 +170,9 @@ Needs a --det-ctr dev build and the seat.
 
 Arguments:
   --for "CMD"   raise to the level, run the xbx command CMD (for example "put a.xbe h720dev/xbx/a.xbe"), and always
-                set the level back to what it was; the exit code is the command's (or 1 if the restore failed)
+                set the level back to what it was; the exit code is the command's (or 1 if the restore failed).
+                Quote parts with spaces ("put 'my dir/a.xbe' h720dev/xbx/a.xbe"). The level is restored on a panic and on
+                Ctrl-C or SIGTERM too; only a hard kill of xbx leaves it raised (then run: xbx writes 1)
 
 Example:
   xbx --ticket 858 writes
@@ -143,7 +197,11 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 				}
 				var inner []string
 				if *forCmd != "" {
-					inner = strings.Fields(*forCmd)
+					var qerr error
+					inner, qerr = splitQuoted(*forCmd)
+					if qerr != nil {
+						return c.Refuse("usage", "--for: "+qerr.Error(), nil)
+					}
 					if len(inner) == 0 || inner[0] == "writes" {
 						return c.Refuse("usage", "--for wants another xbx command, for example \"put a b\"", nil)
 					}
@@ -196,22 +254,49 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 				if c.Timeout > 0 {
 					args = append(args, "--timeout", c.Timeout.String())
 				}
-				code := realMain(append(args, inner...), c.Out, c.Err)
 				if old == want {
-					return code
+					return forRun(append(args, inner...), c.Out, c.Err)
 				}
-				s2, _ := c.Open(*bind)
-				if s2 == nil {
-					c.Errorf("xbx: writes: the command ended (exit %d) but the console could not be reopened to set the level back to %d: DO THIS NOW: xbx --ticket %s writes %d\n", code, old, c.Ticket, old)
+				// The restore runs once, whichever comes first: the command ends, it panics, or Ctrl-C / SIGTERM arrives.
+				var once sync.Once
+				restoreFailed := false
+				restore := func(why string) {
+					once.Do(func() {
+						s2, _ := c.Open(*bind)
+						if s2 == nil {
+							restoreFailed = true
+							c.Errorf("xbx: writes: %s but the console could not be reopened to set the level back to %d: DO THIS NOW: xbx --ticket %s writes %d\n", why, old, c.Ticket, old)
+							return
+						}
+						_, _, back, why2, err2 := setWriteLevel(s2, old)
+						s2.Close()
+						if err2 != nil || why2 != "" || back != old {
+							restoreFailed = true
+							c.Errorf("xbx: writes: %s but the level could NOT be set back to %d (%v %s read %d): run xbx --ticket %s writes %d\n", why, old, err2, why2, back, c.Ticket, old)
+							return
+						}
+						c.Printf("write level %d -> %d (restored)\n", want, back)
+					})
+				}
+				sigs, stop := forSignals()
+				defer stop()
+				go func() {
+					if sg, ok := <-sigs; ok {
+						restore("interrupted by " + sg.String())
+						forExit(130)
+					}
+				}()
+				defer func() {
+					if r := recover(); r != nil {
+						restore("the command panicked")
+						panic(r)
+					}
+				}()
+				code := forRun(append(args, inner...), c.Out, c.Err)
+				restore(fmt.Sprintf("the command ended (exit %d)", code))
+				if restoreFailed {
 					return ExitFailed
 				}
-				_, _, back, why2, err2 := setWriteLevel(s2, old)
-				s2.Close()
-				if err2 != nil || why2 != "" || back != old {
-					c.Errorf("xbx: writes: the command ended (exit %d) but the level could NOT be set back to %d (%v %s read %d): run xbx --ticket %s writes %d\n", code, old, err2, why2, back, c.Ticket, old)
-					return ExitFailed
-				}
-				c.Printf("write level %d -> %d (restored)\n", want, back)
 				return code
 			}
 		},
