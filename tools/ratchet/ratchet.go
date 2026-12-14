@@ -26,22 +26,31 @@ type Input struct {
 }
 
 type Result struct {
-	Key, Rule, State, Verdict, Why string
-	Base, Head, Allowed, Grant     int64
-	Over                           bool
+	Key     string `json:"key"`
+	Rule    string `json:"rule"`
+	State   string `json:"state"`
+	Verdict string `json:"verdict"`
+	Why     string `json:"why"`
+	Base    int64  `json:"base"`
+	Head    int64  `json:"head"`
+	Allowed int64  `json:"allowed"`
+	Grant   int64  `json:"grant"`
+	Over    bool   `json:"over"`
 }
 
 type Loosening struct {
-	Key, What, Token string
-	Approved         bool
+	Key      string `json:"key"`
+	What     string `json:"what"`
+	Token    string `json:"token"`
+	Approved bool   `json:"approved"`
 }
 
 type Report struct {
-	Verdict    string
-	Rows       []Result
-	Loosenings []Loosening
-	BadGrants  []string
-	states     map[string]int // file rows by state
+	Verdict    string         `json:"verdict"`
+	Rows       []Result       `json:"rows"`
+	Loosenings []Loosening    `json:"loosenings"`
+	BadGrants  []string       `json:"bad_grants"`
+	States     map[string]int `json:"states"` // file rows by state
 }
 
 const header = "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote"
@@ -84,10 +93,11 @@ func (r Row) check() error {
 	if r.Grow != "none" && r.Grow != "budget" || r.Rule == "cap" && r.Grow != "none" {
 		return fmt.Errorf("bad grow %q", r.Grow)
 	}
-	if !strings.Contains(" report on floor valve ", " "+r.State+" ") {
-		return fmt.Errorf("unknown state %q", r.State)
+	switch r.State {
+	case "report", "on", "floor", "valve":
+		return nil
 	}
-	return nil
+	return fmt.Errorf("unknown state %q", r.State)
 }
 
 func ParseTargets(b []byte) ([]Row, error) {
@@ -191,9 +201,9 @@ func Judge(in Input) (Report, error) {
 		}
 		return Row{}, false
 	}
-	rep := Report{Verdict: "PASS", states: map[string]int{}}
+	rep := Report{Verdict: "PASS", States: map[string]int{}}
 	for _, r := range head {
-		rep.states[r.State]++
+		rep.States[r.State]++
 	}
 
 	grants, seenG := map[string]int64{}, map[string]bool{}
@@ -235,7 +245,7 @@ func Judge(in Input) (Report, error) {
 		h, hok := in.HeadVal[k]
 		x := Result{Key: k, Rule: r.Rule, State: r.State, Base: b, Head: h}
 		for g, n := range grants {
-			if g == k || strings.HasPrefix(g, k+"/") {
+			if r.Grow == "budget" && (g == k || strings.HasPrefix(g, k+"/")) {
 				x.Grant += n
 			}
 		}
@@ -248,7 +258,7 @@ func Judge(in Input) (Report, error) {
 			x.Allowed = p
 		} else {
 			var due int64
-			if r.Rule == "step" && r.State == "on" && a > 0 {
+			if r.Rule == "step" && (r.State == "on" || r.State == "report") && a > 0 {
 				due = min((b*p+99)/100, a)
 			}
 			x.Allowed = b - due + x.Grant + band
@@ -258,6 +268,9 @@ func Judge(in Input) (Report, error) {
 			x.Verdict, x.Why = "UNMEASURED", "no head value"
 		case r.State == "report":
 			x.Verdict, x.Over = "REPORT", h > x.Allowed
+			if !hok {
+				x.Why = "no head value"
+			}
 		case r.State == "valve":
 			x.Verdict = "PASS"
 			if a > 0 || h != b {
@@ -277,21 +290,36 @@ func Judge(in Input) (Report, error) {
 	sort.Slice(rep.Rows, func(i, j int) bool { return rep.Rows[i].Key < rep.Rows[j].Key })
 
 	appr := strings.ToLower(string(in.Approvals))
+	baseBy := map[string]Row{}
 	for _, o := range base {
-		n, ok := headBy[o.Key]
-		what, nt := "row removed", ""
-		if ok {
-			w := loosens(o, n)
-			what, nt = strings.Join(w, ", "), n.text()
-			if len(w) == 0 {
-				continue
-			}
-		}
-		t := Token(o.text(), nt)
-		l := Loosening{o.Key, what, t, strings.Contains(appr, "valve "+strings.ToLower(o.Key)+" "+t)}
+		baseBy[o.Key] = o
+	}
+	add := func(key, what, old, nu string) {
+		t := Token(old, nu)
+		l := Loosening{key, what, t, strings.Contains(appr, "valve "+strings.ToLower(key)+" "+t)}
 		rep.Loosenings = append(rep.Loosenings, l)
 		if !l.Approved {
 			rep.Verdict = "FAIL"
+		}
+	}
+	for _, o := range base {
+		n, ok := headBy[o.Key]
+		if !ok {
+			add(o.Key, "row removed", o.text(), "")
+		} else if w := loosens(o, n); len(w) > 0 {
+			add(o.Key, strings.Join(w, ", "), o.text(), n.text())
+		}
+	}
+	for _, n := range head {
+		i := strings.LastIndex(n.Key, "/")
+		if _, ok := baseBy[n.Key]; ok || in.Base == nil || i < 0 {
+			continue
+		}
+		// a new exact row shadowing a * row of the base is an edit of that row
+		if s, ok := baseBy[n.Key[:i]+"/*"]; ok {
+			if w := loosens(s, n); len(w) > 0 {
+				add(n.Key, strings.Join(w, ", "), s.text(), n.text())
+			}
 		}
 	}
 	sort.Slice(rep.Loosenings, func(i, j int) bool { return rep.Loosenings[i].Key < rep.Loosenings[j].Key })
@@ -302,16 +330,19 @@ func Judge(in Input) (Report, error) {
 }
 
 func (r Report) Line() string {
-	n := r.states
+	n := r.States
 	s := []string{fmt.Sprintf("ratchet %s rows=%d on=%d report=%d floor=%d valve=%d",
 		r.Verdict, n["on"]+n["report"]+n["floor"]+n["valve"], n["on"], n["report"], n["floor"], n["valve"])}
 	for _, x := range r.Rows {
-		if x.Head == x.Base && x.Verdict == "PASS" {
+		if x.Head == x.Base && !x.Over && (x.Verdict == "PASS" || x.Verdict == "REPORT") {
 			continue
 		}
 		t := fmt.Sprintf("%s %d>%d %s", x.Key, x.Base, x.Head, x.Verdict)
 		if x.Verdict != "PASS" {
 			t += fmt.Sprintf(" allowed=%d", x.Allowed)
+		}
+		if x.Over {
+			t += " over"
 		}
 		if x.Grant != 0 {
 			t += fmt.Sprintf(" grant=%d", x.Grant)

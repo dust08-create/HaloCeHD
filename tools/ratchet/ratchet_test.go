@@ -149,6 +149,10 @@ func TestCase14(t *testing.T) {
 		t.Error("not over")
 	}
 	total(t, r, "PASS")
+	r = judge(t, fx(), m{"tools/h7/bench": 101}, m{"tools/h7/bench": 10}, "", "1")
+	if x := get(t, r, "tools/h7/bench"); !x.Over || x.Allowed != 100 || !strings.Contains(r.Line(), "allowed=100 over") {
+		t.Errorf("%+v %s", x, r.Line())
+	}
 }
 func TestCase15(t *testing.T) {
 	want(t, judge(t, fx(), m{"xbe/dev/region": 10485760}, nil, "", "1"), "xbe/dev/region", "PASS", -1)
@@ -292,6 +296,7 @@ func TestCase31(t *testing.T) {
 		{hdr + row("a", "bogus", "-", "-", "none", "on"), "line 2"},
 		{hdr + row("a", "cap", "-", "-", "none", "on"), "line 2"},
 		{"key\tx\n", "line 1"},
+		{hdr + row("a", "lock", "-", "-", "none", "on floor"), "line 2"},
 	} {
 		if _, err := ParseTargets([]byte(c.file)); err == nil || !strings.Contains(err.Error(), c.line) {
 			t.Errorf("%q: %v", c.file, err)
@@ -310,7 +315,7 @@ func TestCase32(t *testing.T) {
 }
 func TestCase33(t *testing.T) {
 	got := judge(t, fx(), case17, nil, grant857, "857").Line()
-	const exp = "ratchet PASS rows=7 on=6 report=1 floor=0 valve=0 | tools/h7/bench 100>100 REPORT allowed=105 | xbe/release/bytes 444800>446682 PASS grant=2048" +
+	const exp = "ratchet PASS rows=7 on=6 report=1 floor=0 valve=0 | xbe/release/bytes 444800>446682 PASS grant=2048" +
 		" | xbe/release/bytes/module/filesystem 8118>10000 PASS grant=2048"
 	if got != exp {
 		t.Errorf("got %q", got)
@@ -327,6 +332,8 @@ func TestCase34(t *testing.T) {
 		n          int64
 	}{
 		{"a.go", goSrc, 5},
+		{"a.go", "s := `a /* b`\nc := \"/*\"\nd := '\"'\ne()\n", 4},
+		{"a.go", "s := `\n/* x\n`\nd()\n", 4},
 		{"a.asm", "; c\n  mov eax,1 ; t\n\nlabel:\n", 2},
 		{"a.sh", "#!/bin/sh\n# c\necho hi # t\n\nls\n", 2},
 		{"a.md", "a\n\nb\n", 2},
@@ -344,6 +351,25 @@ func TestCase34(t *testing.T) {
 	if _, err := Matches("x", []string{"("}); err == nil {
 		t.Error("bad regex")
 	}
+}
+func TestCase36(t *testing.T) {
+	exact := func(rule, p, st string) []byte {
+		return mk(rCode, row(h7, rule, p, "-", "none", st))
+	}
+	r, err := Judge(Input{Head: exact("lock", "-", "report"), Base: mk(rCode), HeadVal: m{h7: 1}, BaseVal: m{h7: 1}})
+	if err != nil || r.Verdict != "FAIL" || len(r.Loosenings) != 1 || r.Loosenings[0].Key != h7 {
+		t.Errorf("%v %+v", err, r)
+	}
+	r, err = Judge(Input{Head: exact("step", "1", "on"), Base: mk(rCode), HeadVal: m{h7: 1}, BaseVal: m{h7: 1}})
+	if err != nil || len(r.Loosenings) != 0 {
+		t.Errorf("%v %+v", err, r.Loosenings)
+	}
+}
+func TestCase37(t *testing.T) {
+	f := mk(strings.Replace(rBytes, "budget", "none", 1), rMod)
+	r := judge(t, f, case17, nil, grant857, "857")
+	want(t, r, bytes, "FAIL", 444800)
+	want(t, r, fs, "PASS", 10230)
 }
 func TestCase35(t *testing.T) {
 	a, b := Token("old", "new"), Token("old", "new")
