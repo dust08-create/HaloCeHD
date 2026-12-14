@@ -3,7 +3,7 @@
  * release, playtest and a normal dev build).
  *
  * MIT, clean room (#895): nothing under loader/ (GPL-2.0-only, the standalone probe1) is compiled into the .xbe any more. This file and swap_core.c, swap_hw.c were written from the behaviour in
- * docs/modules/loader.md, the hand-over record's format, FIPS 180-4 and the PC tests, not from the loader's sources (the loader's sources and OXOS's were not opened for them).
+ * docs/modules/loader.md, the hand-over record's format, FIPS 180-4 and the PC tests, not from the loader's sources (what was read of loader/ is listed in the headers of swap_core.c and swap_hw.c; the font table of swap_hw.c is open, see there).
  * What is where: swap_core.c = SHA-256, the kernel file's checks, the live ranges, the layout checks, the stage block (parameters, GDT, trampoline copy, record version 5), the read-only file
  * reads (xbe, host partitions); swap_hw.c = the polled SMC and LEDs, PCI, the PM timer, the screen, the device quiesce, the trampoline (assembly in a global asm block, position independent);
  * this file = the kernel calls' table (swap_bind: the cave has no import table, so the table is filled from the kernel's export table), the checks in probe order (kswap_check), the refusal
@@ -321,7 +321,7 @@ static void __attribute__((noreturn)) ksw_jump(struct ksw *K)
     if (!K->fb_bytes) ksw_refuse(KR_NOFB, 0);
     bm = ide_bm_base();
     if (!bm) ksw_refuse(KR_IDE_BASE, 0);
-    if (!ide_idle(bm, 5000)) ksw_refuse(KR_IDE_BUSY, 0);
+    if (!ide_idle(bm, 2000)) ksw_refuse(KR_IDE_BUSY, 0);
     /* the kernel file again, now that everything is staged: what will be copied must be what the build was made from */
     if (kfile_check((u8 *)K->stage_va + ST_IMAGE, ex.size, &ex, &ki) != KF_OK) ksw_refuse(KR_CHANGED, 0);
     /* map the register windows we will write (before interrupts go off: the kernel's mapper needs them) */

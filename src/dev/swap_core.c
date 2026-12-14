@@ -3,8 +3,10 @@
  * release, playtest and a normal dev build).
  *
  * Clean room. Written from the behaviour in docs/modules/loader.md, the hand-over record's format (the kernel's titles/hand_over_record.h: fields, magics, lengths), FIPS 180-4 (SHA-256),
- * the PE format, and what the PC tests (tools/xbepack/kswap_test.go, cave_test.go, parts_test.go, probe1_test.go's hand-over checks) demand of it. No file under loader/ was read for this or
- * included by it.
+ * the PE format, and what the PC tests (tools/xbepack/kswap_test.go, cave_test.go, parts_test.go, probe1_test.go's hand-over checks) demand of it. What was read of loader/ and the kernel
+ * fork, exactly: the numbers of loader/probe1/layout.h (addresses and offsets of the stage block, window and regions), the kernel import ordinals of loader/common/common_imports.h and
+ * loader/probe1/imports.h (their order is what the tests pin), and the kernel's titles/hand_over_record.h and hardware/ide/host_proof.h (the record's format, the checksum and flag meanings).
+ * No loader/ source code was read, and nothing of loader/ is included by this file.
  *
  * What is here: the SHA-256, the kernel file's checks (size, SHA-256, PE header), the list of live physical ranges (adjacent pages merged), the layout checks, the staging block's
  * allocation, the stage block itself (the trampoline's parameters, its GDT and code, the hand-over record version 5), the read-only file reads (the running xbe's section, the host's
@@ -89,7 +91,7 @@ static void live_add(struct live *l, u32 lo, u32 hi)
     if (l->n > l->max) { l->n++; return; }
     while (i < l->n) {                   /* take in every listed range this one overlaps or touches (a merge can make it touch the next) */
         struct lrange *r = &l->r[i];
-        if ((r->hi >= lo || r->hi + 1u == lo) && (r->lo <= hi || hi + 1u == r->lo)) {
+        if ((r->hi >= lo || (r->hi != 0xFFFFFFFFu && r->hi + 1u == lo)) && (r->lo <= hi || (hi != 0xFFFFFFFFu && hi + 1u == r->lo))) {
             if (r->lo < lo) lo = r->lo;
             if (r->hi > hi) hi = r->hi;
             *r = l->r[--l->n];

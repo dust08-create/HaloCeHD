@@ -209,9 +209,13 @@ func TestCaveStageBlockIsProbe1s(t *testing.T) {
 		t.Fatalf("swap_prepare returned %d (which %d)", rc, h2.c.r32(caveWhich))
 	}
 	a, b := append([]byte(nil), h1.c.mem[hPh:hPh+0x2400]...), append([]byte(nil), h2.c.mem[hPh:hPh+0x2400]...)
-	for _, x := range [][]byte{a, b} { // the trampoline's code and its checksum of the copy are each program's own (#895: the cave's is MIT code, written apart from probe1's)
+	for i, x := range [][]byte{a, b} { // the trampoline's code (its own length in each) and its checksum of the copy are each program's own (#895: the cave's is MIT code, written apart from probe1's)
 		clear(x[0x4C:0x50])
-		clear(x[0x100:0x800])
+		lo, hi := p.fn(t, "tramp_start"), p.fn(t, "tramp_end")
+		if i == 1 {
+			lo, hi = cv.fn(t, "swap_tramp_start"), cv.fn(t, "swap_tramp_end")
+		}
+		clear(x[0x100 : 0x100+hi-lo])
 	}
 	if !bytes.Equal(a, b) {
 		for i := range a {

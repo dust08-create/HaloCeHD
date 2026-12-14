@@ -3,7 +3,8 @@
  *
  * Clean room. Written from the behaviour in docs/modules/loader.md (what each quiesce stage does and in which order, the picture, the LED signs, the refusal path), the Xbox hardware
  * facts in the SDK documents and the device classes' own register definitions (OHCI, the nForce MAC and AC'97 blocks, the NV2A's PMC), and the PC tests' demands of the trampoline
- * (probe1_test.go checkHandsOver). No file under loader/ and no OXOS file was read for this or included by it.
+ * (probe1_test.go checkHandsOver). What was read of loader/ and OXOS, exactly: the numbers of loader/probe1/layout.h and the import ordinals (see swap_core.c); the font
+ * table was NOT written independently of loader/common/font5x7.h (33 of its 41 glyphs match it: its licence is open, #895 review). No loader/ code and no OXOS code was read otherwise, and nothing of loader/ is included.
  *
  * What is here: the polled SMC (LED signs), the PM timer, PCI configuration of the bus masters, the screen (a text mode of our own: 5x7 glyphs drawn by this file at 2x), the device quiesce
  * (the stages swap.c's ksw_jump runs one by one), and the trampoline (position independent assembly in a global asm block, copied into the stage block by stage_build). */
@@ -31,11 +32,14 @@ static void pm_wait_ms(u32 ms) { while (ms) { u32 c = ms > 1000u ? 1000u : ms; p
 /* ---- the SMC by polling the SMBus host (0xC000: status, +2 control, +4 address, +6 data, +8 command), as kern.c's reset does; the LED signs ---- */
 static void smc_w(u32 reg, u32 val)
 {
-    u32 n;
-    for (n = 0x20000; n; n--) if (!(kio_in16(0xC000u) & 0x0800u)) break;      /* a transfer of the kernel's still running: wait for the host to go idle */
-    kio_out16(0xC000u, 0xFFFFu);
-    kio_out8(0xC004u, 0x20); kio_out8(0xC008u, (u8)reg); kio_out8(0xC006u, (u8)val); kio_out8(0xC002u, 0x1A);
-    for (n = 0x100000; n; n--) if (kio_in8(0xC000u) & 0x36u) break;
+    u32 n, t;
+    for (t = 0; t < 20u; t++) {           /* up to 20 tries; one is done when the status shows no error bit (0x24) */
+        for (n = 0x20000; n; n--) if (!(kio_in16(0xC000u) & 0x0800u)) break;      /* a transfer of the kernel's still running: wait for the host to go idle */
+        kio_out16(0xC000u, 0xFFFFu);
+        kio_out8(0xC004u, 0x20); kio_out8(0xC008u, (u8)reg); kio_out8(0xC006u, (u8)val); kio_out8(0xC002u, 0x1A);
+        for (n = 0x100000; n; n--) if (kio_in8(0xC000u) & 0x36u) break;
+        if (!(kio_in8(0xC000u) & 0x24u)) break;
+    }
 }
 /* the LED: register 7 = 1 (ours), register 8 = a pattern, bit i green and bit 4+i red for the i-th quarter (O orange, R red, G green) */
 static void led_raw(u32 v) { smc_w(7u, 1u); smc_w(8u, v); }
@@ -303,13 +307,15 @@ __asm__(
     ".Lt_fill:\n"                                                                               /* eax = the colour word: the whole screen */
     "    mov edi, [ebx+0x50]\n    mov ecx, [ebx+0x54]\n    rep stosd\n    ret\n"
     ".Lt_wait:\n"                                                                               /* eax = PM ticks (3.375 MHz, 24-bit differences) */
-    "    mov esi, eax\n    mov dx, 0x8008\n    in eax, dx\n    and eax, 0xFFFFFF\n    mov edi, eax\n"
+    "    mov esi, eax\n    mov dx, 0x8008\n    in eax, dx\n    and eax, 0xFFFFFF\n    mov edi, eax\n    mov ebp, 0x4000000\n"       /* at most 64 M reads: a PM timer that does not run ends the wait anyway */
     ".Lt_w1:\n"
-    "    in eax, dx\n    and eax, 0xFFFFFF\n    sub eax, edi\n    and eax, 0xFFFFFF\n    cmp eax, esi\n    jb .Lt_w1\n    ret\n"
+    "    in eax, dx\n    and eax, 0xFFFFFF\n    sub eax, edi\n    and eax, 0xFFFFFF\n    cmp eax, esi\n    jae .Lt_w2\n    dec ebp\n    jnz .Lt_w1\n.Lt_w2:\n    ret\n"
     ".Lt_led:\n"                                                                                /* al = the pattern: register 7 = 1, register 8 = al */
     "    push eax\n    mov cx, 0x0107\n    call .Lt_smc\n    pop eax\n    mov ch, al\n    mov cl, 8\n    call .Lt_smc\n    ret\n"
     ".Lt_smc:\n"                                                                                /* cl = register, ch = value: one polled SMC write */
-    "    mov dx, 0xC000\n    mov eax, 0x20000\n"
+    "    movzx edi, cx\n    mov esi, 20\n"                                                   /* up to 20 tries */
+    ".Lt_r:\n"
+    "    mov cx, di\n    mov dx, 0xC000\n    mov eax, 0x20000\n"
     ".Lt_s1:\n"
     "    push eax\n    in ax, dx\n    test ax, 0x800\n    pop eax\n    jz .Lt_s2\n    dec eax\n    jnz .Lt_s1\n"
     ".Lt_s2:\n"
@@ -321,7 +327,7 @@ __asm__(
     "    mov dx, 0xC000\n    mov ecx, 0x100000\n"
     ".Lt_s3:\n"
     "    in al, dx\n    test al, 0x36\n    jnz .Lt_s4\n    dec ecx\n    jnz .Lt_s3\n"
-    ".Lt_s4:\n    ret\n"
+    ".Lt_s4:\n    test al, 0x24\n    jz .Lt_ok\n    dec esi\n    jnz .Lt_r\n.Lt_ok:\n    ret\n"
     ".globl swap_tramp_end\n"
     "swap_tramp_end:\n"
     ".att_syntax prefix\n"

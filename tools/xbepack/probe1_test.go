@@ -725,7 +725,7 @@ func (h *handoff) installIO() {
 			}
 			return 0
 		case write && port == 0xC002:
-			if val&0xF != 0x0A { // the byte-data write protocol (0x0A), with or without the start bit (0x10)
+			if val != 0x0A && val != 0x1A { // the byte-data write protocol (0x0A), with or without the start bit (0x10)
 				c.fail("SMBus control %#x written", val)
 			}
 			return 0
