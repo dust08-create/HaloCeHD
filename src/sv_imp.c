@@ -33,6 +33,8 @@ static u32 svi_del(u32 loc, const char *nm, const char *leaf);
 static u32 svi_first(u32 loc, const char *nm, char *out);
 static u32 svi_nlive(void);
 static u32 svi_free(void);
+#define SVI_EXT_CRC
+#define svi_crc fx_crc
 #include "sv_imp.h"
 
 u32 svs_imp_req;                             /* dev poke: 1 = import the drive svs_imp_drv (once the scan of it is done; cleared when taken) */

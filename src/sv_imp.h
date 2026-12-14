@@ -97,12 +97,14 @@ static void svi_nm(const struct svs_rec *r, char *o) { u32 i; for (i = 0; i < SV
 static u32 svi_cmp(const u8 *a, const u8 *b, u32 n) { u32 i; for (i = 0; i < n; i++) if (a[i] != b[i]) return 1; return 0; }
 static void svi_put(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static u32 svi_get(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+#ifndef SVI_EXT_CRC                                /* sv_imp.c has fsx.c's fx_crc, the same CRC-32 (one copy: the gate refuses two identical functions) */
 static u32 svi_crc(const u8 *p, u32 n)
 {
     u32 c = 0xFFFFFFFFu, i, k;
     for (i = 0; i < n; i++) { c ^= p[i]; for (k = 0; k < 8u; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
     return ~c;
 }
+#endif
 
 /* the saves of one drive to import: its valid records (SaveMeta.xbx read, a 512 byte blam file) that are not duplicates of an earlier drive; their indices into sel.
  * first / n: the drive's records. The count. */
