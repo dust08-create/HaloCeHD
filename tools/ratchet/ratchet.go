@@ -1,0 +1,338 @@
+// Package ratchet judges measured things against targets.tsv: a pure core, callers pass bytes and maps.
+package ratchet
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+type Row struct {
+	Key, Measure, Rule, Param, Band, Grow, State, Note string
+	Line                                               int
+}
+
+type Input struct {
+	Head, Base       []byte
+	HeadVal, BaseVal map[string]int64
+	Added            map[string]int64
+	Grants           []byte
+	Ticket           string
+	Approvals        []byte
+}
+
+type Result struct {
+	Key, Rule, State, Verdict, Why string
+	Base, Head, Allowed, Grant     int64
+	Over                           bool
+}
+
+type Loosening struct {
+	Key, What, Token string
+	Approved         bool
+}
+
+type Report struct {
+	Verdict    string
+	Rows       []Result
+	Loosenings []Loosening
+	BadGrants  []string
+	states     map[string]int // file rows by state
+}
+
+const header = "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote"
+
+var segRe = regexp.MustCompile(`^[A-Za-z0-9_.:-]+$`)
+
+// parseBand returns the kind ('%' percent, '#' absolute, 0 none) and the number of a band field.
+func parseBand(s string) (byte, int64, bool) {
+	if s == "-" {
+		return 0, 0, true
+	}
+	kind := byte('#')
+	if t, ok := strings.CutSuffix(s, "%"); ok {
+		s, kind = t, '%'
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return kind, n, err == nil && n >= 0 && s[0] != '+'
+}
+
+func (r Row) check() error {
+	segs := strings.Split(r.Key, "/")
+	for i, s := range segs {
+		if !segRe.MatchString(s) && !(s == "*" && i == len(segs)-1) {
+			return fmt.Errorf("bad key %q", r.Key)
+		}
+	}
+	n, err := strconv.ParseInt(r.Param, 10, 64)
+	switch {
+	case r.Measure == "":
+		return fmt.Errorf("empty measure")
+	case r.Rule == "cap" && (err != nil || n < 0), r.Rule == "step" && (err != nil || n < 1 || n > 100),
+		r.Rule == "lock" && r.Param != "-":
+		return fmt.Errorf("bad param %q for rule %s", r.Param, r.Rule)
+	case r.Rule != "cap" && r.Rule != "step" && r.Rule != "lock":
+		return fmt.Errorf("unknown rule %q", r.Rule)
+	}
+	if _, _, ok := parseBand(r.Band); !ok {
+		return fmt.Errorf("bad band %q", r.Band)
+	}
+	if r.Grow != "none" && r.Grow != "budget" || r.Rule == "cap" && r.Grow != "none" {
+		return fmt.Errorf("bad grow %q", r.Grow)
+	}
+	if !strings.Contains(" report on floor valve ", " "+r.State+" ") {
+		return fmt.Errorf("unknown state %q", r.State)
+	}
+	return nil
+}
+
+func ParseTargets(b []byte) ([]Row, error) {
+	var rows []Row
+	seen := map[string]bool{}
+	head := false
+	for i, l := range strings.Split(string(b), "\n") {
+		if strings.TrimSpace(l) == "" || l[0] == '#' {
+			continue
+		}
+		if !head {
+			if l != header {
+				return nil, fmt.Errorf("line %d: bad header", i+1)
+			}
+			head = true
+			continue
+		}
+		f := strings.SplitN(l, "\t", 8)
+		if len(f) < 8 {
+			return nil, fmt.Errorf("line %d: want 8 fields", i+1)
+		}
+		r := Row{f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], i + 1}
+		if err := r.check(); err != nil {
+			return nil, fmt.Errorf("line %d: %v", i+1, err)
+		}
+		if seen[r.Key] {
+			return nil, fmt.Errorf("line %d: duplicate key %s", i+1, r.Key)
+		}
+		seen[r.Key] = true
+		rows = append(rows, r)
+	}
+	if !head {
+		return nil, fmt.Errorf("line 1: bad header")
+	}
+	return rows, nil
+}
+
+func (r Row) text() string {
+	return strings.Join([]string{r.Key, r.Measure, r.Rule, r.Param, r.Band, r.Grow, r.State}, "\t")
+}
+
+func Token(oldRow, newRow string) string {
+	s := sha256.Sum256([]byte(oldRow + "\n" + newRow))
+	return hex.EncodeToString(s[:])[:8]
+}
+
+func atoi(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
+
+// loosens lists why the change from o to n needs the owner.
+func loosens(o, n Row) []string {
+	var w []string
+	if o.Measure != n.Measure || o.Rule != n.Rule || o.Grow != n.Grow {
+		w = append(w, "measure, rule or grow changed")
+	} else if o.Rule == "cap" && atoi(n.Param) > atoi(o.Param) || o.Rule == "step" && atoi(n.Param) < atoi(o.Param) {
+		w = append(w, "param loosened")
+	}
+	ko, vo, _ := parseBand(o.Band)
+	kn, vn, _ := parseBand(n.Band)
+	if ko == 0 {
+		ko = kn
+	}
+	if kn == 0 {
+		kn = ko
+	}
+	if kn != ko || vn > vo {
+		w = append(w, "band loosened")
+	}
+	if strings.Contains(" on>report on>floor report>floor floor>report valve>on valve>report valve>floor ", " "+o.State+">"+n.State+" ") {
+		w = append(w, "state loosened")
+	}
+	return w
+}
+
+func Judge(in Input) (Report, error) {
+	head, err := ParseTargets(in.Head)
+	if err != nil {
+		return Report{}, err
+	}
+	var base []Row
+	if in.Base != nil {
+		if base, err = ParseTargets(in.Base); err != nil {
+			return Report{}, err
+		}
+	}
+	exact, stars, headBy := map[string]Row{}, map[string]Row{}, map[string]Row{}
+	for _, r := range head {
+		headBy[r.Key] = r
+		if p, ok := strings.CutSuffix(r.Key, "/*"); ok {
+			stars[p] = r
+		} else {
+			exact[r.Key] = r
+		}
+	}
+	resolve := func(k string) (Row, bool) {
+		if r, ok := exact[k]; ok {
+			return r, true
+		}
+		if i := strings.LastIndex(k, "/"); i >= 0 {
+			r, ok := stars[k[:i]]
+			return r, ok
+		}
+		return Row{}, false
+	}
+	rep := Report{Verdict: "PASS", states: map[string]int{}}
+	for _, r := range head {
+		rep.states[r.State]++
+	}
+
+	grants, seenG := map[string]int64{}, map[string]bool{}
+	for _, l := range strings.Split(string(in.Grants), "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) < 4 || f[1] != in.Ticket || seenG[f[2]] {
+			continue
+		}
+		key := f[2]
+		seenG[key] = true
+		amt, e := strconv.ParseInt(f[3], 10, 64)
+		r, ok := resolve(key)
+		bad := e != nil || amt <= 0 || strings.Contains(key, "*") || !ok || r.Grow != "budget"
+		for _, h := range head {
+			bad = bad || strings.HasPrefix(h.Key, key+"/")
+		}
+		if bad {
+			rep.BadGrants = append(rep.BadGrants, key)
+		} else {
+			grants[key] = amt
+		}
+	}
+
+	jobs := map[string]Row{}
+	for k, r := range exact {
+		jobs[k] = r
+	}
+	for _, m := range []map[string]int64{in.HeadVal, in.BaseVal, in.Added} {
+		for k := range m {
+			if _, ok := exact[k]; !ok {
+				if r, ok := resolve(k); ok {
+					jobs[k] = r
+				}
+			}
+		}
+	}
+	for k, r := range jobs {
+		b, a := in.BaseVal[k], in.Added[k]
+		h, hok := in.HeadVal[k]
+		x := Result{Key: k, Rule: r.Rule, State: r.State, Base: b, Head: h}
+		for g, n := range grants {
+			if g == k || strings.HasPrefix(g, k+"/") {
+				x.Grant += n
+			}
+		}
+		kind, band, _ := parseBand(r.Band)
+		if kind == '%' {
+			band = (b*band + 99) / 100
+		}
+		p := atoi(r.Param)
+		if r.Rule == "cap" {
+			x.Allowed = p
+		} else {
+			var due int64
+			if r.Rule == "step" && r.State == "on" && a > 0 {
+				due = min((b*p+99)/100, a)
+			}
+			x.Allowed = b - due + x.Grant + band
+		}
+		switch {
+		case !hok && r.Key == k && r.State != "report":
+			x.Verdict, x.Why = "UNMEASURED", "no head value"
+		case r.State == "report":
+			x.Verdict, x.Over = "REPORT", h > x.Allowed
+		case r.State == "valve":
+			x.Verdict = "PASS"
+			if a > 0 || h != b {
+				x.Verdict, x.Why = "VALVE", "owner discussion pending"
+			}
+		default:
+			x.Verdict = "PASS"
+			if h > x.Allowed {
+				x.Verdict, x.Why = "FAIL", "head above allowed"
+			}
+		}
+		if x.Verdict == "FAIL" || x.Verdict == "VALVE" || x.Verdict == "UNMEASURED" {
+			rep.Verdict = "FAIL"
+		}
+		rep.Rows = append(rep.Rows, x)
+	}
+	sort.Slice(rep.Rows, func(i, j int) bool { return rep.Rows[i].Key < rep.Rows[j].Key })
+
+	appr := strings.ToLower(string(in.Approvals))
+	for _, o := range base {
+		n, ok := headBy[o.Key]
+		what, nt := "row removed", ""
+		if ok {
+			w := loosens(o, n)
+			what, nt = strings.Join(w, ", "), n.text()
+			if len(w) == 0 {
+				continue
+			}
+		}
+		t := Token(o.text(), nt)
+		l := Loosening{o.Key, what, t, strings.Contains(appr, "valve "+strings.ToLower(o.Key)+" "+t)}
+		rep.Loosenings = append(rep.Loosenings, l)
+		if !l.Approved {
+			rep.Verdict = "FAIL"
+		}
+	}
+	sort.Slice(rep.Loosenings, func(i, j int) bool { return rep.Loosenings[i].Key < rep.Loosenings[j].Key })
+	if len(rep.BadGrants) > 0 {
+		rep.Verdict = "FAIL"
+	}
+	return rep, nil
+}
+
+func (r Report) Line() string {
+	n := r.states
+	s := []string{fmt.Sprintf("ratchet %s rows=%d on=%d report=%d floor=%d valve=%d",
+		r.Verdict, n["on"]+n["report"]+n["floor"]+n["valve"], n["on"], n["report"], n["floor"], n["valve"])}
+	for _, x := range r.Rows {
+		if x.Head == x.Base && x.Verdict == "PASS" {
+			continue
+		}
+		t := fmt.Sprintf("%s %d>%d %s", x.Key, x.Base, x.Head, x.Verdict)
+		if x.Verdict != "PASS" {
+			t += fmt.Sprintf(" allowed=%d", x.Allowed)
+		}
+		if x.Grant != 0 {
+			t += fmt.Sprintf(" grant=%d", x.Grant)
+		}
+		s = append(s, t)
+	}
+	for _, l := range r.Loosenings {
+		if !l.Approved {
+			s = append(s, fmt.Sprintf("loosen %s needs: valve %s %s", l.Key, l.Key, l.Token))
+		}
+	}
+	for _, g := range r.BadGrants {
+		s = append(s, "badgrant "+g)
+	}
+	return strings.Join(s, " | ")
+}
+
+func (r Report) LogLines(time, head, ticket string) []string {
+	var out []string
+	for _, x := range r.Rows {
+		out = append(out, fmt.Sprintf("%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s", time, head, ticket, x.Key, x.Base, x.Head, x.Allowed, x.Verdict))
+	}
+	return out
+}
