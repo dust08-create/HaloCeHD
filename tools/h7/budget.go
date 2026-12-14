@@ -20,8 +20,8 @@ import (
 // base and on head, judges them with tools/ratchet and adds one row `budget` to the report; the report goes into the stamp
 // (ratchet) and one line per row into H7_STATE/ratchet.tsv. Everything is an adapter: sizes come from git, the images and the
 // code map's symbol sizes from the build stage, the pages from pagecost. Things outside the repository take their base
-// from H7_STATE/values.tsv (`key<TAB>value`); a key it lacks is unmeasured. Grants: H7_STATE/grants.tsv, approvals: the
-// file named by H7_APPROVALS. The ticket is H7_TICKET when set, else the one
+// from H7_STATE/values.tsv (`key<TAB>value`); a key it lacks is unmeasured. Grants: H7_STATE/granted.tsv, approvals: H7_STATE/owner.tsv
+// (both written only by `h7 hook` from the owner's picked AskUserQuestion answers). The ticket is H7_TICKET when set, else the one
 // `Closes #N` of the branch's commits (as digits); none or several distinct ones: no ticket, so no grants. Image rows are
 // measured when the build stage ran (a src/ change); without one src/ is unchanged and the xbe rows are passed to the
 // ratchet as Unchanged (not judged). A deleted targets.tsv is judged as empty. The ticket H7_TICKET wins over the commits.
@@ -231,8 +231,8 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	} else if e.pages.Load() == nil {
 		in.Unchanged = []string{"xbe/release/pages"}
 	}
-	in.Grants, _ = os.ReadFile(filepath.Join(stateDir(), "grants.tsv"))
-	in.Approvals, _ = os.ReadFile(os.Getenv("H7_APPROVALS"))
+	in.Grants, _ = os.ReadFile(filepath.Join(stateDir(), "granted.tsv"))
+	in.Approvals, _ = os.ReadFile(filepath.Join(stateDir(), "owner.tsv"))
 	if err == nil {
 		var r ratchet.Report
 		if r, err = ratchet.Judge(in); err == nil {

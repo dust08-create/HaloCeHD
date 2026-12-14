@@ -8,25 +8,26 @@ import (
 	"testing"
 )
 
-func TestHookFreezesFirstAuthorBudget(t *testing.T) {
-	d := t.TempDir()
-	t.Setenv("H7_STATE", d)
-	ev := func(brief string) string {
-		b := mustJSON(brief)
-		return `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_input":{"prompt":` + b + `}}`
-	}
-	brief := "ROLE: author\nTICKET: #12 in o/r\nBUDGET: tools/code/h7=+150, xbe/release/pages=+2 (a ceiling, not a target)\nFRICTION: x\n"
-	hookEvent(strings.NewReader(ev(brief)))
-	hookEvent(strings.NewReader(ev(strings.Replace(brief, "+150", "+900", 1)))) // a relaunch must not change it
-	hookEvent(strings.NewReader(ev("ROLE: review\nTICKET: 13\nBUDGET: a/b=+1\nFRICTION: x\n")))
-	hookEvent(strings.NewReader(ev("ROLE: author\nTICKET: 14\nBUDGET: none\nFRICTION: x\n")))
-	hookEvent(strings.NewReader(ev("ROLE: author\nTICKET: 14\nBUDGET: a/b=+5\nFRICTION: x\n")))
-	sub := strings.Replace(ev("ROLE: author\nTICKET: 15\nBUDGET: a/b=+5\nFRICTION: x\n"), `{"hook_event_name"`, `{"agent_id":"a9","hook_event_name"`, 1)
-	hookEvent(strings.NewReader(sub)) // from a subagent: ignored
-	got, _ := os.ReadFile(filepath.Join(d, "grants.tsv"))
-	rows := strings.Split(strings.TrimSpace(string(got)), "\n")
-	if len(rows) != 2 || !strings.HasSuffix(rows[0], "\t12\ttools/code/h7\t150") || !strings.HasSuffix(rows[1], "\t12\txbe/release/pages\t2") {
-		t.Fatalf("grants.tsv = %q", got)
+func TestHookRecordsPickedAnswers(t *testing.T) {
+	for _, c := range []struct{ pick, agent, grants, owner string }{
+		{"Grant #900: xbe/release/bytes/module/filesystem +2048", "", "\t900\txbe/release/bytes/module/filesystem\t2048\n", ""},
+		{"valve tools/code/* 3fa9c2d1", "", "", "valve tools/code/* 3fa9c2d1\n"},
+		{"Grant #900: xbe/release/bytes +2048", "a9", "", ""}, // a subagent's event
+		{"No, pay by savings", "", "", ""},
+		{"Grant #900: tools/code/* +5 and more", "", "", ""},
+	} {
+		d := t.TempDir()
+		t.Setenv("H7_STATE", d)
+		agent := ""
+		if c.agent != "" {
+			agent = `"agent_id":"` + c.agent + `",`
+		}
+		hookEvent(strings.NewReader(`{` + agent + `"hook_event_name":"PostToolUse","tool_name":"AskUserQuestion","tool_response":{"answers":{"Q?":` + mustJSON(c.pick) + `}}}`))
+		g, _ := os.ReadFile(filepath.Join(d, "granted.tsv"))
+		o, _ := os.ReadFile(filepath.Join(d, "owner.tsv"))
+		if (c.grants == "") != (len(g) == 0) || !strings.HasSuffix(string(g), c.grants) || string(o) != c.owner { // the row starts with the time
+			t.Errorf("%q: grants %q owner %q", c.pick, g, o)
+		}
 	}
 }
 

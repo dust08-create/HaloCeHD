@@ -205,7 +205,7 @@ func Judge(in Input) (Report, error) {
 	}
 
 	grants, seenG := map[string]int64{}, map[string]bool{}
-	for _, l := range strings.Split(string(in.Grants), "\n") {
+	for _, l := range slices.Backward(strings.Split(string(in.Grants), "\n")) { // the latest row of a ticket and key wins
 		f := strings.Split(l, "\t")
 		if len(f) < 4 || f[1] != in.Ticket || seenG[f[2]] {
 			continue
@@ -215,9 +215,7 @@ func Judge(in Input) (Report, error) {
 		amt, e := strconv.ParseInt(f[3], 10, 64)
 		r, ok := resolve(key)
 		bad := e != nil || amt <= 0 || strings.Contains(key, "*") || !ok || r.Grow != "budget"
-		for _, h := range head {
-			bad = bad || strings.HasPrefix(h.Key, key+"/")
-		}
+		bad = bad || slices.ContainsFunc(head, func(h Row) bool { return strings.HasPrefix(h.Key, key+"/") })
 		if bad {
 			rep.BadGrants = append(rep.BadGrants, key)
 		} else {
