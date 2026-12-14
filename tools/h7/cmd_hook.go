@@ -63,7 +63,13 @@ func hookEvent(r io.Reader) {
 	}
 	switch {
 	case ev.Event == "PostToolUse" && ev.Tool == "AskUserQuestion" && ev.AgentID == "": // only the main session's owner answers count
-		ownerAnswer(ev.Response.Answers, time.Now())
+		for _, a := range ev.Response.Answers { // "Grant #N: key +n" is a grant row, "valve key 8hex" an approval line
+			if m := reGrant.FindStringSubmatch(a); m != nil {
+				appendState("grants.tsv", fmt.Sprintf("%s\t%s\t%s\t%s\n", time.Now().Format("2006-01-02T15:04"), m[1], m[2], m[3]))
+			} else if reValve.MatchString(a) {
+				appendState("owner.tsv", a+"\n")
+			}
+		}
 	case ev.Event == "SubagentStop":
 		p := ev.AgentPath
 		if p == "" && ev.Transcript != "" && ev.AgentID != "" {
@@ -71,17 +77,6 @@ func hookEvent(r io.Reader) {
 		}
 		if row := tokenRow(p, ev.AgentID, time.Now()); row != "" {
 			appendState("models.tsv", row)
-		}
-	}
-}
-
-// ownerAnswer records the options the owner picked: "Grant #N: key +n" is a grant row, "valve key 8hex" an approval line.
-func ownerAnswer(answers map[string]string, now time.Time) {
-	for _, a := range answers {
-		if m := reGrant.FindStringSubmatch(a); m != nil {
-			appendState("grants.tsv", fmt.Sprintf("%s\t%s\t%s\t%s\n", now.Format("2006-01-02T15:04"), m[1], m[2], m[3]))
-		} else if reValve.MatchString(a) {
-			appendState("owner.tsv", a+"\n")
 		}
 	}
 }
