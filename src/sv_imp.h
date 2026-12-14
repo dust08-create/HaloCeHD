@@ -64,7 +64,7 @@ enum { SVI_S_IDLE = 0, SVI_S_CLEAN = 1, SVI_S_COPY = 2, SVI_S_VERIFY = 3, SVI_S_
 /* why it stopped (svi_ctx.err) */
 enum { SVI_E_NONE = 0, SVI_E_BUSY = 1 /* a marker is there: restart first */, SVI_E_PLAN = 2 /* nothing selected */, SVI_E_MANY = 3 /* more than 99 saves would be here */,
        SVI_E_SPACE = 4, SVI_E_MEM = 5 /* buffers under 2 KB */, SVI_E_READ = 6, SVI_E_WRITE = 7, SVI_E_VERIFY = 8, SVI_E_DISK = 9 /* a folder call failed */,
-       SVI_E_ABORT = 10 /* the menu block was rebuilt under the import (sv_imp.c) */ };
+       SVI_E_ABORT = 10 /* the menu block was rebuilt under the import (sv_imp.c) */, SVI_E_SCAN = 11 /* no finished scan of that drive (sv_imp.c) */ };
 /* what svi_boot did */
 enum { SVI_B_NONE = 0, SVI_B_DONE = 1, SVI_B_DISCARD = 2, SVI_B_STUCK = 3 };
 

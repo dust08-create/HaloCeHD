@@ -39,6 +39,7 @@ u32 svs_ptr;                                /* the block (0 = none: not claimed 
 u32 svs_state;                              /* SVS_S_*: same as the header's, kept apart so a refusal can be seen without a block */
 u32 svs_free;                               /* free bytes of the menu block tail when the scan was started */
 u32 svs_req;                                /* poke 1 = scan again (once done or refused) */
+extern u32 svi_active;                      /* sv_imp.c */
 static struct svs_blk *svs_b;
 static u32 svs_gen;                         /* g_ui_gen the block was claimed in (0 = none; the first injection makes g_ui_gen 1); a refused tail is not retried within one generation */
 static char svs_pb[112];                    /* the path under construction */
@@ -185,7 +186,7 @@ static u32 svs_menu(void)
 void svs_tick(void)
 {
     u32 t0, lim, us;
-    if (!svs_menu()) return;
+    if (svi_active || !svs_menu()) return;                                  /* an import is using the records (sv_imp.c, #867) */
     if (svs_gen && svs_gen != g_ui_gen) { svs_gen = 0; svs_b = 0; svs_ptr = 0; svs_state = SVS_S_IDLE; }   /* the menu block was rebuilt: what was in its tail is gone, start again */
     if (svs_state == SVS_S_DONE || svs_state == SVS_S_REFUSED) {
         if (!svs_req) return;

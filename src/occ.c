@@ -353,6 +353,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "ui_inject.c"                  /* the ui module: the MOD OPTIONS tag injection at every map load (was 20_menu.asm code, #412) */
 #include "ui_menu.c"                    /* the ui module: the MOD OPTIONS menu events, the AA skip (was 20_menu.asm code, #413) */
 #include "sv_scan.c"                    /* the save scanner (#857; only a flavour with SAVES_FOLDER; called once per Present from telem_net_tick, in the main menu only) */
+#include "sv_imp.c"                     /* the staged save import (#867; only a flavour with SAVES_FOLDER; svi_tick from telem_net_tick in the main menu, svi_boot_run from sv_boot) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
 #if defined(TELEM)
 #ifdef DETCTR
