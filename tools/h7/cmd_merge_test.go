@@ -16,11 +16,16 @@ func TestReviewed(t *testing.T) {
 	log := "2026-12-14T13:29\toutcome\t880\treview\tsonnet\tok\tapprove\n" +
 		"2026-12-14T13:30\toutcome\t881\treview\tsonnet\tfail\tno\n" +
 		"2026-12-14T13:31\toutcome\t882\tauthor\tsonnet\tok\tdone\n" +
-		"2026-12-14T13:32\tlaunch\t883\treview\tsonnet\t\n"
-	for tk, want := range map[string]bool{"880": true, "881": false, "882": false, "883": false, "88": false} {
-		if reviewed(log, tk) != want {
+		"2026-12-14T13:32\tlaunch\t883\treview\tsonnet\t\n" +
+		"2026-12-14T13:33\toutcome\t884\treview\tsonnet\tok\ta\n2026-12-14T13:40\toutcome\t884\treview\tsonnet\tfail\tb\n" +
+		"2026-12-14T13:33\toutcome\t885\treview\tsonnet\tfail\ta\n2026-12-14T13:40\toutcome\t885\treview\tsonnet\tok\tb\n"
+	for tk, want := range map[string]bool{"880": true, "881": false, "882": false, "883": false, "88": false, "884": false, "885": true} {
+		if reviewed(log, tk, "2026-12-14T13:00") != want {
 			t.Errorf("reviewed(%s) = %v", tk, !want)
 		}
+	}
+	if !reviewed(log, "880", "2026-12-14T13:29") || reviewed(log, "880", "2026-12-14T13:30") {
+		t.Error("a review older than the head's commit minute must not count; the same minute does")
 	}
 }
 
@@ -62,12 +67,13 @@ func fakeMerge(t *testing.T, models string) (*merger, *[]string, *bytes.Buffer) 
 	ans := map[string]string{
 		"git rev-parse --abbrev-ref HEAD": "task/875-x", "git rev-parse origin/task/875-x": "G1", "git rev-parse HEAD": "G1",
 		"git rev-parse origin/main": "M1", "git merge-base origin/main G1": "B1", "git ls-remote origin refs/heads/main": "M1\trefs/heads/main",
-		"gh pr view task/875-x --json state -q .state -R " + mergeRepo: "OPEN",
-		"gh issue view 875 --json state -q .state -R " + mergeRepo:     "OPEN",
-		"gh issue view 875 --json body -q .body -R " + mergeRepo:       "Parent: #866",
-		"gh issue view 866 --json state -q .state -R " + mergeRepo:     "OPEN",
-		"gh issue view 866 --json body -q .body -R " + mergeRepo:       "- [x] S3",
-		"git rev-parse --short HEAD":                                   "abc1234",
+		"gh pr view task/875-x --json state -q .state -R " + mergeRepo:  "OPEN",
+		"gh issue view 875 --json state -q .state -R " + mergeRepo:      "OPEN",
+		"gh issue view 875 --json body -q .body -R " + mergeRepo:        "Parent: #866",
+		"gh issue view 866 --json state -q .state -R " + mergeRepo:      "OPEN",
+		"gh issue view 866 --json body -q .body -R " + mergeRepo:        "- [x] S3",
+		"git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M G1": "2026-12-14T12:00",
+		"git rev-parse --short HEAD":                                    "abc1234",
 	}
 	m := &merger{c: &Ctx{Out: &bytes.Buffer{}}, root: root, ticket: "875",
 		run: func(_ context.Context, dir, name string, args ...string) (string, error) {
@@ -81,7 +87,7 @@ func fakeMerge(t *testing.T, models string) (*merger, *[]string, *bytes.Buffer) 
 
 func TestMergeRefusesWithoutReview(t *testing.T) {
 	m, calls, out := fakeMerge(t, "2026-12-14T13:31\tlaunch\t875\tauthor\tsonnet\t\n")
-	if code := m.do(context.Background()); code != ExitRefused || len(*calls) != 0 || !strings.Contains(out.String(), "no review row") {
+	if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "no ok review row") {
 		t.Fatalf("code %d calls %v out %q", code, *calls, out)
 	}
 }
@@ -131,6 +137,9 @@ func TestMergeGateFailKeepsBranch(t *testing.T) {
 
 // install builds a real tiny module and moves it over a file that is in use by name only: old aside, new in.
 func TestInstallBuildThenRename(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds with go")
+	}
 	root := t.TempDir()
 	tools, bin := filepath.Join(root, "HaloCeHD", "tools"), filepath.Join(root, "toolchain", "bin")
 	os.MkdirAll(filepath.Join(tools, "h7"), 0o755)

@@ -79,14 +79,16 @@ func realGate(ctx context.Context, c *Ctx, wt, ticket string) (int, error) {
 	return runVerdict(c, ModeGate, opts{dir: wt, base: defaultBase, merge: true}, nil), nil
 }
 
-// reviewed is true when models.tsv has an ok review outcome for the ticket.
-func reviewed(models, ticket string) bool {
+// reviewed is true when the latest review outcome row of the ticket in models.tsv is ok and is stamped at or after
+// `since` (the head's commit time, "2006-01-02T15:04"): a later fail cancels an earlier ok, and a review of an older head does not count.
+func reviewed(models, ticket, since string) bool {
+	ok := false
 	for _, l := range strings.Split(models, "\n") {
-		if f := strings.Split(l, "\t"); len(f) >= 6 && f[1] == "outcome" && f[2] == ticket && f[3] == "review" && f[5] == "ok" {
-			return true
+		if f := strings.Split(l, "\t"); len(f) >= 6 && f[1] == "outcome" && f[2] == ticket && f[3] == "review" {
+			ok = f[5] == "ok" && f[0] >= since
 		}
 	}
-	return false
+	return ok
 }
 
 // stampWhy is "" when the stamp allows a merge of head g onto main (whose merge base with g is mb), else the reason.
@@ -110,7 +112,11 @@ func (m *merger) install(ctx context.Context, name string) error {
 	if err := os.Rename(filepath.Join(bin, exe), old); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return os.Rename(filepath.Join(bin, name+".new.exe"), filepath.Join(bin, exe))
+	err := os.Rename(filepath.Join(bin, name+".new.exe"), filepath.Join(bin, exe))
+	if err != nil {
+		os.Rename(old, filepath.Join(bin, exe)) // never leave the tool missing
+	}
+	return err
 }
 
 // writeValues records what lives outside the repository (the PM's hooks) in H7_STATE/values.tsv, the base the budget stage uses.
@@ -146,9 +152,6 @@ func (m *merger) do(ctx context.Context) int {
 	}
 	git := func(dir string, args ...string) (string, error) { return m.run(ctx, dir, "git", args...) }
 	fail := func(err error) int { say("TOOL  %v", err); return ExitTool }
-	if b, _ := os.ReadFile(filepath.Join(m.root, ".claude", "pm", "models.tsv")); !reviewed(string(b), T) {
-		return refuse("no review row for #%s in .claude/pm/models.tsv; a reviewer's `pm_guard.py --outcome %s review <model> ok \"...\"` comes first", T, T)
-	}
 	if !dirExists(W) {
 		return refuse("%s is missing; the gate needs the worktree", W)
 	}
@@ -166,6 +169,10 @@ func (m *merger) do(ctx context.Context) int {
 	G, err := git(repo, "rev-parse", "origin/"+B)
 	if h, err2 := git(W, "rev-parse", "HEAD"); err != nil || err2 != nil || h != G {
 		return refuse("%s is not at origin/%s (%s); push or pull first", W, B, G)
+	}
+	since, _ := git(repo, "log", "-1", "--format=%cd", "--date=format-local:%Y-%m-%dT%H:%M", G)
+	if b, _ := os.ReadFile(filepath.Join(m.root, ".claude", "pm", "models.tsv")); !reviewed(string(b), T, since) {
+		return refuse("no ok review row for #%s at or after the head's commit time (%s) as the latest review row in .claude/pm/models.tsv; a reviewer's `pm_guard.py --outcome %s review <model> ok \"...\"` comes first", T, since, T)
 	}
 	if code, err := m.gate(ctx, m.c, W, T); err != nil || code != ExitPass {
 		say("the gate did not PASS (exit %d %v); not merged, branch kept (conflicts: h7 merge-check --apply in %s)", code, err, W)
