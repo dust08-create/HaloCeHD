@@ -548,23 +548,16 @@ func TestKswapRecordCarriesRootAndRest(t *testing.T) {
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
-	const root = `\Device\Harddisk0\Partition1\Games\Halo`
+	const root, rec = `\Device\Harddisk0\Partition1\Games\Halo`, root + `;h720dev\xbx\default.xbe`
 	r := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil)
 	c := r.h.c
-	recpath := func(root, img string) string { // "" when ks_recpath returns 0
-		copy(c.mem[kwGameAt+0x800:], root+"\x00")
-		copy(c.mem[kwGameAt+0xA00:], img+"\x00")
-		n, err := c.call(cv.fn(t, "h_ks_recpath"), kwGameAt+0xC00, 272, kwGameAt+0x800, uint32(len(root)), kwGameAt+0xA00, uint32(len(img)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(c.mem[kwGameAt+0xC00 : kwGameAt+0xC00+n])
-	}
-	rec := root + `;h720dev\xbx\default.xbe`
-	for _, c := range [][3]string{{root, root + `\h720dev\xbx\default.xbe`, rec}, {strings.ToUpper(root), root + `\t.xbe`, root + `;t.xbe`},
-		{"", root + `\a.xbe`, ""}, {root + `\h7`, root + `\h720dev\a.xbe`, ""}, {root, root + `\a;b.xbe`, ""}, {root, root, ""}} {
-		if got := recpath(c[0], c[1]); got != c[2] {
-			t.Errorf("recpath(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+	for _, f := range [][3]string{{root, root + `\h720dev\xbx\default.xbe`, rec}, {strings.ToUpper(root), root + `\t.xbe`, root + `;t.xbe`}, {"", root + `\a.xbe`, ""},
+		{root + `\h7`, root + `\h720dev\a.xbe`, ""}, {root, root + `\a;b.xbe`, ""}, {root, root, ""}} {
+		copy(c.mem[kwGameAt+0x800:], f[0]+"\x00")
+		copy(c.mem[kwGameAt+0xA00:], f[1]+"\x00")
+		n, err := c.call(cv.fn(t, "h_ks_recpath"), kwGameAt+0xC00, 272, kwGameAt+0x800, uint32(len(f[0])), kwGameAt+0xA00, uint32(len(f[1])))
+		if got := string(c.mem[kwGameAt+0xC00 : kwGameAt+0xC00+n]); err != nil || got != f[2] {
+			t.Errorf("recpath(%q, %q) = %q (%v), want %q", f[0], f[1], got, err, f[2])
 		}
 	}
 	// into the record: struct ksw's rec and rec_len (after the eight partition entries), the string in the struct's own page
@@ -576,6 +569,6 @@ func TestKswapRecordCarriesRootAndRest(t *testing.T) {
 	r = cv.ksRun(t, sum, okGame, xbeWith(k), w, nil)
 	at := uint32(hPh + 0x2000)
 	if n, others := r.opened(okGame); r.rc != 0 || n != 1 || len(others) != 0 || string(r.h.c.mem[at+0x44:at+0x44+uint32(len(rec))]) != rec || r.h.c.r32(at+0x40) != uint32(len(rec)) {
-		t.Errorf("rc %d, xbe opens %d %v, record path %q", r.rc, n, others, r.h.c.mem[at+0x44:at+0x44+uint32(len(rec))])
+		t.Errorf("rc %d, xbe opens %d %v", r.rc, n, others)
 	}
 }
