@@ -61,11 +61,15 @@ func noteDescendants(root int, pids []int) {
 		noteOurs(pids)
 		return
 	}
+	var tab procTab
 	for _, p := range pids {
 		if _, known := seenPids.Load(p); known {
 			continue
 		}
-		if ct, ok := ctimeOf(p); ok && ct >= testStart && exeOK(p) {
+		if tab == nil {
+			tab = snapTab()
+		}
+		if ct, ok := ctimeOf(p); ok && ct >= testStart && exeOK(tab, p) {
 			seenPids.Store(p, ct)
 		}
 	}
@@ -103,13 +107,13 @@ func ctimeOf(pid int) (int64, bool) {
 }
 
 // chainToUs says whether pid's parents, each no younger than its child, lead to this test process.
-func chainToUs(pid int) bool {
+func chainToUs(tab procTab, pid int) bool {
 	ct, ok := ctimeOf(pid)
 	if !ok {
 		return false
 	}
 	for n := 0; n < 32; n++ {
-		pp, _ := parentOf(pid)
+		pp := tab[pid].ppid
 		if pp == 0 {
 			return false
 		}
@@ -127,11 +131,15 @@ func chainToUs(pid int) bool {
 
 // noteOurs records the pids whose chain to us holds right now, so that they stay ours after their parents are gone.
 func noteOurs(pids []int) {
+	var tab procTab // one process-table snapshot for the whole list, taken when a pid is new
 	for _, p := range pids {
 		if _, known := seenPids.Load(p); known {
 			continue // already recorded; isOurs compares the creation time, so a reused id is not taken for it
 		}
-		if chainToUs(p) && exeOK(p) {
+		if tab == nil {
+			tab = snapTab()
+		}
+		if chainToUs(tab, p) && exeOK(tab, p) {
 			if ct, ok := ctimeOf(p); ok {
 				seenPids.Store(p, ct)
 			}
@@ -140,9 +148,31 @@ func noteOurs(pids []int) {
 }
 
 // exeOK says whether pid runs one of the programs these tests start.
-func exeOK(pid int) bool {
-	_, exe := parentOf(pid)
-	return ourExes[strings.ToLower(exe)]
+func exeOK(tab procTab, pid int) bool {
+	return ourExes[strings.ToLower(tab[pid].exe)]
+}
+
+type procRec struct {
+	ppid int
+	exe  string
+}
+
+// procTab is one snapshot of the process table: parent id and program of every process.
+type procTab map[int]procRec
+
+func snapTab() procTab {
+	tab := procTab{}
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return tab
+	}
+	defer syscall.CloseHandle(snap)
+	var pe syscall.ProcessEntry32
+	pe.Size = uint32(unsafe.Sizeof(pe))
+	for err = syscall.Process32First(snap, &pe); err == nil; err = syscall.Process32Next(snap, &pe) {
+		tab[int(pe.ProcessID)] = procRec{int(pe.ParentProcessID), syscall.UTF16ToString(pe.ExeFile[:])}
+	}
+	return tab
 }
 
 func isOurs(pid int) bool {
@@ -153,10 +183,11 @@ func isOurs(pid int) bool {
 	if v, ok := seenPids.Load(pid); ok && v.(int64) == ct {
 		return true // decided before for this very process (same creation time)
 	}
-	if !exeOK(pid) {
+	tab := snapTab()
+	if !exeOK(tab, pid) {
 		return false
 	}
-	if chainToUs(pid) {
+	if chainToUs(tab, pid) {
 		seenPids.Store(pid, ct)
 		return true
 	}
