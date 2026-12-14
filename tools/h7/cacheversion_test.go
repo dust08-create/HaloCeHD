@@ -17,7 +17,7 @@ const (
 
 func byteProducers(t *testing.T) string {
 	var files []string
-	for _, g := range []string{"build*.go", "analysis_*.go", "recipe.go", "kernel.go","../xbepack/*.go"} {
+	for _, g := range []string{"build*.go", "analysis_*.go", "recipe.go", "kernel.go", "../xbepack/*.go"} {
 		m, _ := filepath.Glob(g)
 		files = append(files, m...)
 	}
