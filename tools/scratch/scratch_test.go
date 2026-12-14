@@ -86,8 +86,14 @@ func run(t *testing.T, stdin string, args ...string) result {
 	return r
 }
 
+// writeScript puts the file in a folder of its own per test, so tests can run in parallel and write the same name.
 func writeScript(t *testing.T, name, text string) string {
-	p := filepath.Join(testTmp, name)
+	t.Helper()
+	dir := filepath.Join(testTmp, strings.NewReplacer("/", "_", " ", "_").Replace(t.Name()))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, name)
 	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -211,6 +217,7 @@ func pidFile(name string) string {
 }
 
 func TestNormalEndLeavesNothing(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("end.pids")
 	r := run(t, "", "py", writeScript(t, "spawn.py", spawnScript), pf, "end")
 	if r.code != 0 {
@@ -220,6 +227,7 @@ func TestNormalEndLeavesNothing(t *testing.T) {
 }
 
 func TestExitCodePassesThrough(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("exit7.pids")
 	r := run(t, "", "py", writeScript(t, "spawn.py", spawnScript), pf, "exit7")
 	if r.code != 7 || !strings.Contains(r.out, "scratch: exit 7 |") {
@@ -229,6 +237,7 @@ func TestExitCodePassesThrough(t *testing.T) {
 }
 
 func TestErrorLeavesNothingAndIsShort(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("err.pids")
 	r := run(t, "", "py", writeScript(t, "spawn.py", spawnScript), pf, "error")
 	if r.code != 1 || !strings.Contains(r.out, "error: ValueError: boom") || !strings.Contains(r.out, "spawn.py:") {
@@ -241,6 +250,7 @@ func TestErrorLeavesNothingAndIsShort(t *testing.T) {
 }
 
 func TestErrorShowsFailingLineNumber(t *testing.T) {
+	t.Parallel()
 	r := run(t, "import json\n\ndef f(x):\n    return json.loads(x)\n\nf('{bad')\n", "py")
 	if r.code != 1 || !strings.Contains(r.out, ":4 in f  ->  return json.loads(x)") || !strings.Contains(r.out, ":6 in <module>") {
 		t.Fatalf("code %d\n%s", r.code, r.out)
@@ -267,6 +277,7 @@ func TestTimeLimitKillsTree(t *testing.T) {
 }
 
 func TestLauncherKilledHardLeavesNothing(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("kill.pids")
 	cmd := exec.Command(testBin, "py", writeScript(t, "spawn.py", spawnScript), pf, "sleep")
 	if err := cmd.Start(); err != nil {
@@ -284,6 +295,7 @@ func TestLauncherKilledHardLeavesNothing(t *testing.T) {
 }
 
 func TestDetachedChildDies(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("detach.pids")
 	r := run(t, "", "py", writeScript(t, "spawn.py", spawnScript), pf, "detach")
 	if r.code != 0 {
@@ -338,6 +350,7 @@ func killShell(t *testing.T, name string, shell *exec.Cmd, pf string) {
 }
 
 func TestShellKilledHardBash(t *testing.T) {
+	t.Parallel()
 	bash := gitBash()
 	if bash == "" {
 		t.Skip("no Git bash on this machine")
@@ -351,6 +364,7 @@ func TestShellKilledHardBash(t *testing.T) {
 }
 
 func TestShellKilledHardPowerShell(t *testing.T) {
+	t.Parallel()
 	ps, err := exec.LookPath("powershell.exe")
 	if err != nil {
 		t.Skip("no PowerShell")
@@ -405,6 +419,7 @@ for p in ps: p.wait()
 }
 
 func TestArgumentsArriveUnchanged(t *testing.T) {
+	t.Parallel()
 	want := []string{"a b", `say "hi"`, `back\slash`, `trail\`, `x\"y`, "ünï €", "", "--flag", "-", "a=b"}
 	script := "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
 	f := writeScript(t, "args.py", script)
@@ -427,6 +442,7 @@ func TestArgumentsArriveUnchanged(t *testing.T) {
 }
 
 func TestHeredocArrivesByteForByte(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"lf":    "import sys\n# tab\there \\n \\\\ \"q\" 'q' €ünï\nsys.stdout.buffer.write(open(__file__,'rb').read())\n",
 		"crlf":  "import sys\r\n# line\r\nsys.stdout.buffer.write(open(__file__,'rb').read())\r\n",
@@ -454,6 +470,7 @@ func TestHeredocArrivesByteForByte(t *testing.T) {
 }
 
 func TestStdinNeverWaits(t *testing.T) {
+	t.Parallel()
 	// the script is the stdin; its own input() must see end of file at once, not wait on the shell
 	r := run(t, "import sys\nprint(repr(sys.stdin.read()))\n", "py")
 	if r.code != 0 || !strings.Contains(r.out, "''") || r.dur > 3*time.Second {
@@ -462,6 +479,7 @@ func TestStdinNeverWaits(t *testing.T) {
 }
 
 func TestOutputCap(t *testing.T) {
+	t.Parallel()
 	r := run(t, "for i in range(1000): print('line', i)\n", "py")
 	lines := strings.Count(r.out, "\n")
 	if r.code != 0 || lines > 205 || !strings.Contains(r.out, "line 0\n") || !strings.Contains(r.out, "line 999\n") || !strings.Contains(r.out, "left out") {
@@ -481,6 +499,7 @@ func TestOutputCap(t *testing.T) {
 }
 
 func TestHeadTail(t *testing.T) {
+	t.Parallel()
 	var b bytes.Buffer
 	for i := 0; i < 300; i++ {
 		fmt.Fprintf(&b, "l%d\n", i)
@@ -495,6 +514,7 @@ func TestHeadTail(t *testing.T) {
 }
 
 func TestGuardRails(t *testing.T) {
+	t.Parallel()
 	root := filepath.ToSlash(testRoot)
 	attempts := map[string]string{
 		"src write":       root + "/HaloCeHD/src/a.c",
@@ -556,6 +576,7 @@ print('ok')
 }
 
 func TestStartFolder(t *testing.T) {
+	t.Parallel()
 	other := t.TempDir()
 	cmd := exec.Command(testBin, "py")
 	cmd.Dir = other
@@ -571,6 +592,7 @@ func TestStartFolder(t *testing.T) {
 }
 
 func TestUsageRefusals(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"py", "--time", "0"}, {"py", "--time", "31m"}, {"py", "--cpus", "0"}, {"py", "--bogus"}, {"nope"}, {"py", filepath.Join(testTmp, "missing.py")}} {
 		if r := run(t, "print(1)\n", args...); r.code != exitRefused {
 			t.Fatalf("%v: code %d\n%s", args, r.code, r.out)
@@ -582,6 +604,7 @@ func TestUsageRefusals(t *testing.T) {
 }
 
 func TestNoPythonOnPath(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command(testBin, "py")
 	cmd.Env = append(os.Environ(), "PATH="+t.TempDir())
 	cmd.Stdin = strings.NewReader("print(1)\n")
@@ -593,6 +616,7 @@ func TestNoPythonOnPath(t *testing.T) {
 
 // The launcher itself inside a job (the desktop app's shells do this): it must still work and still end the tree.
 func TestRunsInsideAnotherJob(t *testing.T) {
+	t.Parallel()
 	parent, _, err := NewJob(0, 0)
 	if err != nil {
 		t.Fatal(err)

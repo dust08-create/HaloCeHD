@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -73,16 +75,43 @@ func killPid(pid int) {
 	}
 }
 
+// killWorkers is how many kill runs go at once. Each run has its own process tree and pid file, and the survivor count
+// is per run, so the runs do not see each other; the random moment is still random.
+var killWorkers = min(max(runtime.NumCPU()/2, 2), 6)
+
+// forEachRun calls f(0..n-1) on killWorkers goroutines and returns when all are done.
+func forEachRun(n int, f func(i int)) {
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < killWorkers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				f(i)
+			}
+		}()
+	}
+	for i := 0; i < n; i++ {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+}
+
 func TestLauncherKilledAtRandomMoments(t *testing.T) {
 	const runs = 150
 	script := writeScript(t, "spawn.py", spawnScript)
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	seed := time.Now().UnixNano()
+	var mu sync.Mutex
 	total, bad, started := 0, 0, 0
-	for i := 0; i < runs; i++ {
+	forEachRun(runs, func(i int) {
+		rng := rand.New(rand.NewSource(seed + int64(i)))
 		d := time.Duration(rng.Intn(251)) * time.Millisecond
 		cmd := exec.Command(testBin, "py", script, pidFile(fmt.Sprintf("rk%d.pids", i)), "sleep")
 		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		// look at the tree all the time until the kill: the launcher's death takes the tree down within milliseconds
 		var kids []int
@@ -92,15 +121,18 @@ func TestLauncherKilledAtRandomMoments(t *testing.T) {
 		cmd.Process.Kill()
 		cmd.Wait() // the launcher is gone: nothing can start a process after this
 		kids = union(kids, noConhost(descendants(cmd.Process.Pid)))
+		s := settle(kids, 6*time.Second)
+		mu.Lock()
+		defer mu.Unlock()
 		if len(kids) > 0 {
 			started++
 		}
 		total += len(kids)
-		if s := settle(kids, 6*time.Second); len(s) > 0 {
+		if len(s) > 0 {
 			bad++
 			t.Errorf("run %d (killed after %v): survivors %s", i, d, named(s))
 		}
-	}
+	})
 	t.Logf("%d runs, kill after 0 to 250 ms; in %d of them the child existed at the kill (%d processes seen); runs with survivors: %d", runs, started, total, bad)
 }
 
@@ -115,7 +147,7 @@ func TestShellKilledAtRandomMoments(t *testing.T) {
 	}
 	ps, _ := exec.LookPath("powershell.exe")
 	script := writeScript(t, "spawn.py", spawnScript)
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	seed := time.Now().UnixNano()
 	type kind struct {
 		name     string
 		runs     int
@@ -125,8 +157,10 @@ func TestShellKilledAtRandomMoments(t *testing.T) {
 		if k.name == "powershell" && ps == "" {
 			continue
 		}
+		var mu sync.Mutex
 		total, started, bad := 0, 0, 0
-		for i := 0; i < k.runs; i++ {
+		forEachRun(k.runs, func(i int) {
+			rng := rand.New(rand.NewSource(seed + int64(i)))
 			pf := pidFile(fmt.Sprintf("sk%s%d.pids", k.name, i))
 			var cmd *exec.Cmd
 			if k.name == "bash" {
@@ -135,7 +169,8 @@ func TestShellKilledAtRandomMoments(t *testing.T) {
 				cmd = exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", fmt.Sprintf("& '%s' py '%s' '%s' sleep; Write-Output after", testBin, script, pf))
 			}
 			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
+				t.Error(err)
+				return
 			}
 			time.Sleep(time.Duration(k.lo+rng.Intn(k.span)) * time.Millisecond)
 			killPid(cmd.Process.Pid)
@@ -149,21 +184,25 @@ func TestShellKilledAtRandomMoments(t *testing.T) {
 				}
 			}
 			kids := noConhost(union(before, descendants(cmd.Process.Pid)))
+			kn := named(kids)
+			s := settle(kids, 8*time.Second)
+			mu.Lock()
+			defer mu.Unlock()
 			if len(kids) > 0 {
 				started++
 			}
 			total += len(kids)
-			kn := named(kids)
-			if s := settle(kids, 8*time.Second); len(s) > 0 {
+			if len(s) > 0 {
 				bad++
 				t.Errorf("%s run %d: survivors %v of %s", k.name, i, s, kn)
 			}
-		}
+		})
 		t.Logf("%s: %d runs; the tree existed at the kill in %d (%d processes seen); runs with survivors: %d", k.name, k.runs, started, total, bad)
 	}
 }
 
 func TestStdinPipeNeverClosesIsRefused(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command(testBin, "py", "--time", "2")
 	w, _ := cmd.StdinPipe() // held open, nothing written
 	var out strings.Builder
@@ -184,6 +223,7 @@ func TestStdinPipeNeverClosesIsRefused(t *testing.T) {
 }
 
 func TestStdinEndlessIsRefused(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command(testBin, "py")
 	w, _ := cmd.StdinPipe()
 	var out strings.Builder
@@ -219,6 +259,7 @@ func TestStdinEndlessIsRefused(t *testing.T) {
 }
 
 func TestLongOutputThenErrorShowsTheError(t *testing.T) {
+	t.Parallel()
 	r := run(t, "import sys\nline = 'x' * 99 + '\\n'\nfor _ in range(300000):\n    sys.stdout.write(line)\nraise ValueError('THE REAL ERROR')\n", "py", "--time", "60")
 	if r.code != 1 || !strings.Contains(r.out, "error: ValueError: THE REAL ERROR") || !strings.Contains(r.out, "left out") {
 		t.Fatalf("code %d, %d bytes\n%.300s ... %s", r.code, len(r.out), r.out, r.out[max(0, len(r.out)-400):])
@@ -232,6 +273,7 @@ func TestLongOutputThenErrorShowsTheError(t *testing.T) {
 }
 
 func TestClosingLineGivesReasonFor124To127(t *testing.T) {
+	t.Parallel()
 	for _, c := range []int{124, 125, 126, 127} {
 		r := run(t, fmt.Sprintf("import sys\nsys.exit(%d)\n", c), "py")
 		if r.code != c || !strings.Contains(r.out, fmt.Sprintf("scratch: exit %d (the script's own exit code", c)) {
@@ -249,6 +291,7 @@ func TestClosingLineGivesReasonFor124To127(t *testing.T) {
 }
 
 func TestMoreGuardRails(t *testing.T) {
+	t.Parallel()
 	root := filepath.ToSlash(testRoot)
 	for _, p := range []string{root + "/CLAUDE.md", root + "/.claude/hooks/x.txt", root + "/toolchain/bin/x.exe"} {
 		os.MkdirAll(filepath.Join(testRoot, ".claude", "hooks"), 0o755)
@@ -278,6 +321,7 @@ func TestMoreGuardRails(t *testing.T) {
 }
 
 func TestPowerShell51PipedNonASCII(t *testing.T) {
+	t.Parallel()
 	ps, err := exec.LookPath("powershell.exe")
 	if err != nil {
 		t.Skip("no PowerShell")
