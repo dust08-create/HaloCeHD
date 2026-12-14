@@ -418,8 +418,10 @@ void ui_inject(void)
     for (i = 0; mod_tmpl_check[i].index != 0xFFFFFFFFu; i++) {
         u32 e = orig + mod_tmpl_check[i].index * 32u;
         const char *a = (const char *)W32(e, 0x10), *b = mod_tmpl_check[i].name;
-        while (*a == *b && *a) { a++; b++; }
-        if (*a != *b) return;
+        if (b) {                                    /* a template with no name is reached through a named one (the EXIT GAME box and text box, #802) */
+            while (*a == *b && *a) { a++; b++; }
+            if (*a != *b) return;
+        }
         g_tmpl_data[i] = W32(e, 0x14);
     }
     c = ui_wp_off();                                /* writes to tag memory follow */

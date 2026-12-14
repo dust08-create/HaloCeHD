@@ -378,8 +378,8 @@ const struct ui_tmpl mod_tmpl_check[] UI_A4 = {
     { 982, "levels\\ui\\ui" },                                       /* UI_TAG_COUNT - 1: the scenario */
     /* EXIT GAME (#802, D-arch-284): the confirm modal's three tags (cloned) and the main menu's row and its strings (edited in place) */
     { 905, UI_ERR "confirm_delete_profile_modal_fullscreen" },       /* TI_X_MODAL */
-    { 906, UI_ERR "confirm_delete_profile" },                        /* TI_X_BOX */
-    { 907, UI_ERR "confirm_delete_profile_text_box" },               /* TI_X_TEXT */
+    { 906, 0 },                                                      /* TI_X_BOX: the modal's child (confirm_delete_profile), unnamed here */
+    { 907, 0 },                                                      /* TI_X_TEXT: the box's first child (confirm_delete_profile_text_box) */
     { 380, UI_MM "main_menu_options" },                              /* TI_X_OPTS: the main menu's row strings */
     { 911, UI_MM "main_menu_item_game_demos" },                      /* TI_X_ITEM: the GAME DEMOS row */
     { 0xFFFFFFFFu, 0 },
