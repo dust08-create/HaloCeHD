@@ -21,6 +21,8 @@ func TestHookFreezesFirstAuthorBudget(t *testing.T) {
 	hookEvent(strings.NewReader(ev("ROLE: review\nTICKET: 13\nBUDGET: a/b=+1\nFRICTION: x\n")))
 	hookEvent(strings.NewReader(ev("ROLE: author\nTICKET: 14\nBUDGET: none\nFRICTION: x\n")))
 	hookEvent(strings.NewReader(ev("ROLE: author\nTICKET: 14\nBUDGET: a/b=+5\nFRICTION: x\n")))
+	sub := strings.Replace(ev("ROLE: author\nTICKET: 15\nBUDGET: a/b=+5\nFRICTION: x\n"), `{"hook_event_name"`, `{"agent_id":"a9","hook_event_name"`, 1)
+	hookEvent(strings.NewReader(sub)) // from a subagent: ignored
 	got, _ := os.ReadFile(filepath.Join(d, "grants.tsv"))
 	rows := strings.Split(strings.TrimSpace(string(got)), "\n")
 	if len(rows) != 2 || !strings.HasSuffix(rows[0], "\t12\ttools/code/h7\t150") || !strings.HasSuffix(rows[1], "\t12\txbe/release/pages\t2") {

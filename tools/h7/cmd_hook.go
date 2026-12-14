@@ -29,6 +29,7 @@ func init() {
 Run by the Claude Code hooks (PostToolUse on Agent, SubagentStop), never by hand. Reads the event JSON from stdin.
 Author launch: the brief's "BUDGET: key=+n, key=+n" line (or "BUDGET: none") is frozen once per ticket: a row
 "time ticket key n" per key in H7_STATE/grants.tsv (the budget stage reads it); a second launch never changes it.
+A background launch is frozen at launch; a foreground one only when it returns. Launches made by subagents are ignored.
 Agent end: appends "time ticket role model input output agent" to H7_STATE/models.tsv.
 Always exits 0 and prints nothing.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
@@ -68,7 +69,7 @@ func hookEvent(r io.Reader) {
 		return
 	}
 	switch {
-	case ev.Event == "PostToolUse" && ev.Tool == "Agent":
+	case ev.Event == "PostToolUse" && ev.Tool == "Agent" && ev.AgentID == "": // a subagent's own launch is not the PM's
 		freezeBudget(ev.ToolInput.Prompt, time.Now())
 	case ev.Event == "SubagentStop":
 		p := ev.AgentPath
