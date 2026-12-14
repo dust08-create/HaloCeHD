@@ -224,17 +224,15 @@ func TestKswapRefusals(t *testing.T) {
 	badGame := "\\Device\\Harddisk0\\Partition1\\a\x01.xbe"
 	short := xbeWith(k)[:kwSecRaw+synthImage-100]
 	for _, tc := range []struct {
-		name    string
-		cave    p1
-		sha     [32]byte
-		game    string
-		xbe     []byte
-		edit    func(w map[uint32]uint32)
-		fkEdit  func(fk *fakeKernel)
-		want    string
-		arg     uint32
-		xbeOpen int  // opens of the xbe expected
-		anyOpen bool // the partitions are asked for (parts_query ran)
+		name, game, want string
+		cave             p1
+		sha              [32]byte
+		xbe              []byte
+		edit             func(w map[uint32]uint32)
+		fkEdit           func(fk *fakeKernel)
+		arg              uint32
+		xbeOpen          int  // opens of the xbe expected
+		anyOpen          bool // the partitions are asked for (parts_query ran)
 	}{
 		{"ram", cv, sum, okGame, xbeWith(k), func(w map[uint32]uint32) { w[ofRam] = 16384 }, nil, "KR_RAM", 64, 0, false},
 		{"path", cv, sum, `\Device\Harddisk1\Partition1\h.xbe`, xbeWith(k), nil, nil, "KR_PATH", 0, 0, false},
@@ -324,6 +322,14 @@ func TestKswapRefusalText(t *testing.T) {
 	t.Parallel()
 	cv := buildCave(t, synthKernel(synthImage, 10))
 	ln, lnN := cv.fn(t, "ln")-loaderVA+loaderPhys, cv.fn(t, "ln_n")-loaderVA+loaderPhys
+	text := func(code, arg uint32) (string, uint32, byte) { // ksw_text's line, its length and the byte after it
+		c := cv.machine(t)
+		if _, err := c.call(cv.fn(t, "ksw_text"), code, arg); err != nil {
+			t.Fatal(err)
+		}
+		n := c.r32(lnN)
+		return string(c.mem[ln : ln+n]), n, c.mem[ln+n]
+	}
 	rows := "KR_SIZE:0:KERNEL SIZE DIFFERS FROM THE PIN|KR_HASH:0:SHA-256 OF THE SECTION DIFFERS FROM THE PIN|KR_HEADER:0:SECTION IS NOT A KERNEL IMAGE AT 80010000|" +
 		"KR_NOPIN:0:THIS BUILD CARRIES NO KERNEL PIN|KR_FULL:0:TOO MANY LIVE RANGES TO CHECK|KR_WINDOW:0:STAGING BLOCK OUTSIDE ITS WINDOW|" +
 		"KR_FORBID:2:STAGING BLOCK IN A RANGE THE KERNEL KEEPS #2|KR_TARGET:1:STAGING BLOCK ON A COPY TARGET #1|KR_LIVE:12:STAGING BLOCK ON A LIVE RANGE #12|" +
@@ -335,32 +341,14 @@ func TestKswapRefusalText(t *testing.T) {
 	for _, row := range strings.Split(rows, "|") {
 		f := strings.SplitN(row, ":", 3)
 		a, _ := strconv.ParseUint(f[1], 0, 32)
-		tc := struct {
-			code string
-			arg  uint32
-			want string
-		}{f[0], uint32(a), f[2]}
-		c := cv.machine(t)
-		if _, err := c.call(cv.fn(t, "ksw_text"), kr[tc.code], tc.arg); err != nil {
-			t.Fatal(err)
-		}
-		n := c.r32(lnN)
-		got := string(c.mem[ln : ln+n])
-		want := "KSWAP REFUSED: " + tc.want
-		if got != want || n > 79 || c.mem[ln+n] != 0 {
-			t.Errorf("%s: %q (%d characters), want %q", tc.code, got, n, want)
+		got, n, end := text(kr[f[0]], uint32(a))
+		if want := "KSWAP REFUSED: " + f[2]; got != want || n > 79 || end != 0 {
+			t.Errorf("%s: %q (%d characters), want %q", f[0], got, n, want)
 		}
 	}
 	// every code of the enum has a line of its own (an unlisted code would show UNKNOWN REASON)
 	for name, v := range kr {
-		if name == "KR_OK" {
-			continue
-		}
-		c := cv.machine(t)
-		if _, err := c.call(cv.fn(t, "ksw_text"), v, 0); err != nil {
-			t.Fatal(err)
-		}
-		if got := string(c.mem[ln : ln+c.r32(lnN)]); strings.Contains(got, "UNKNOWN") {
+		if got, _, _ := text(v, 0); name != "KR_OK" && strings.Contains(got, "UNKNOWN") {
 			t.Errorf("%s has no text", name)
 		}
 	}
@@ -548,7 +536,8 @@ func TestKswapRecordCarriesRootAndRest(t *testing.T) {
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
-	const root, rec = `\Device\Harddisk0\Partition1\Games\Halo`, root + `;h720dev\xbx\default.xbe`
+	const root = `\Device\Harddisk0\Partition1\Games\Halo`
+	const rec = root + `;h720dev\xbx\default.xbe`
 	r := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil)
 	c := r.h.c
 	for _, f := range [][3]string{{root, root + `\h720dev\xbx\default.xbe`, rec}, {strings.ToUpper(root), root + `\t.xbe`, root + `;t.xbe`}, {"", root + `\a.xbe`, ""},
