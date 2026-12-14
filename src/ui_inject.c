@@ -271,26 +271,22 @@ static u32 ui_getpx(const u8 *f, u32 x, u32 y)   /* 0xAARRGGBB of one pixel of a
 static u32 ui_q565(u32 c) { return ((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x1Fu); }
 static void ui_enc(const u32 *p, u8 *o)          /* 16 pixels -> one DXT3 block: alpha exact, colours = the lightest and darkest seen, nearest index */
 {
-    u32 i, k, any = 0, hi = 0, lo = 0, hl = 0, ll = ~0u, l, aw0 = 0, aw1 = 0, ix = 0, e0, e1, best, d, c, s, t;
+    u32 i, any = 0, hi = 0, lo = 0, hl = 0, ll = ~0u, l, aw0 = 0, aw1 = 0, ix = 0, r;
+    u32 lm[16];
     for (i = 0; i < 16u; i++) any |= p[i] >> 24;
     for (i = 0; i < 16u; i++) {
+        lm[i] = ((p[i] >> 16) & 255u) * 3u + ((p[i] >> 8) & 255u) * 6u + (p[i] & 255u);
         if (any && !(p[i] >> 24)) continue;
-        l = ((p[i] >> 16) & 255u) * 3u + ((p[i] >> 8) & 255u) * 6u + (p[i] & 255u);
-        if (l >= hl) { hl = l; hi = p[i]; }
-        if (l < ll) { ll = l; lo = p[i]; }
+        if (lm[i] >= hl) { hl = lm[i]; hi = p[i]; }
+        if (lm[i] < ll) { ll = lm[i]; lo = p[i]; }
     }
     W16(o, 8) = (u16)ui_q565(hi);
     W16(o, 10) = (u16)ui_q565(lo);
-    e0 = ui_e565(ui_q565(hi));
-    e1 = ui_e565(ui_q565(lo));
     for (i = 0; i < 16u; i++) {
         if (i < 8u) aw0 |= (p[i] >> 28) << (i * 4u); else aw1 |= (p[i] >> 28) << ((i - 8u) * 4u);
-        for (best = 0, d = ~0u, k = 0; k < 4u; k++) {
-            c = ui_pal(e0, e1, k);
-            for (t = 0, s = 0; s < 24u; s += 8) { l = ((p[i] >> s) & 255u) - ((c >> s) & 255u); t += l * l; }
-            if (t < d) { d = t; best = k; }
-        }
-        ix |= best << (i * 2u);
+        l = lm[i] < ll ? ll : lm[i] > hl ? hl : lm[i];
+        r = hl > ll ? ((hl - l) * 6u + (hl - ll)) / ((hl - ll) * 2u) : 0;      /* 0..3 along the palette, lightest first */
+        ix |= ((0x78u >> (r * 2u)) & 3u) << (i * 2u);                          /* palette order 0, 2, 3, 1 */
     }
     W32(o, 0) = aw0;
     W32(o, 4) = aw1;
@@ -311,7 +307,7 @@ u32 GC_FAST ui_row_init(u32 w, u32 dummy_edx, u32 arg)
         for (f = 0; f < 2u; f++) {
             u32 bm = W32(W32(W32(STK_TAG_ARRAY, 0) + s_cg_tag[t] * 32u, 0x14), 0x64) + f * 48u;
             e = bm;
-            __asm__ volatile("push $1\n\tpush $1\n\tcall *%1" : "+a"(e) : "r"(0x325C0u) : "ecx", "edx", "memory", "cc");
+            __asm__ volatile("push $1\n\tpush $1\n\tcall 0x325C0" : "+a"(e) :: "ecx", "edx", "memory", "cc");
             src[f][t] = (u8 *)W32(bm, 0x2C);
         }
     for (f = 0; f < 2u; f++)
