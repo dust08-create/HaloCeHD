@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,8 +22,9 @@ import (
 // from H7_STATE/values.tsv (`key<TAB>value`); a key it lacks is unmeasured. Grants: H7_STATE/grants.tsv, approvals: the
 // file named by H7_APPROVALS. The ticket is H7_TICKET when set, else the one
 // `Closes #N` of the branch's commits (as digits); none or several distinct ones: no ticket, so no grants. Image rows are
-// measured when the build stage ran (a src/ change); without one src/ is unchanged and they carry their last known value
-// (values.tsv); a row with none stays unmeasured, which fails in `on`. A deleted targets.tsv is judged as empty.
+// measured when the build stage ran (a src/ change); without one src/ is unchanged and the xbe rows are passed to the
+// ratchet as Unchanged (not judged). A deleted targets.tsv is judged as empty. The ticket H7_TICKET wins over the commits.
+// The CPU seconds of the run are in the report (cpu_s); the bench row stays unmeasured until a fixed benchmark exists (S5).
 
 const (
 	targetsFile = "tools/h7/data/targets.tsv"
@@ -32,9 +32,6 @@ const (
 )
 
 var closesRe = regexp.MustCompile(`(?i)\bcloses\s+#(\d+)`)
-
-// pageTables are the page items of the release at head and at the merge base (what pagecost printed).
-type pageTables struct{ head, base []pcItem }
 
 // toolVals measures Go files (path -> text): code lines by tool, test lines, term matches by tool, registered checks.
 // count is ratchet.CodeLines, or ratchet.AddedCodeLines when the texts are the added lines of a diff.
@@ -76,11 +73,12 @@ func addedGo(ctx context.Context, e *Env) (map[string]string, error) {
 // imageVals are the xbe rows of the builds: the release's cave bytes, the playtest and dev flavours' bytes over it (when
 // given), and the release's text symbols by module (the code map's rule: a symbol runs to the next text symbol) with the
 // cave bytes no symbol covers.
-func imageVals(ctx context.Context, e *Env, rev string, rel, play, dev *artifacts) (map[string]int64, error) {
+func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild) (map[string]int64, error) {
 	files, err := mapSourceFromGit(ctx, e.Root, rev)
 	if err != nil {
 		return nil, err
 	}
+	rel := rf.A
 	mods, _ := sxParseModules(files[mapModulesJSON])
 	byName, sizeOf := mapSizes(append(mapParseNm(string(rel.Nm)), mapParseNasm(string(rel.Map))...))
 	v, seen, sum := map[string]int64{"xbe/release/bytes": rel.CaveUsed}, map[uint32]bool{}, int64(0)
@@ -92,17 +90,16 @@ func imageVals(ctx context.Context, e *Env, rev string, rel, play, dev *artifact
 			}
 		}
 		if found && !seen[at] {
-			seen[at] = true
+			seen[at], sum = true, sum+int64(sizeOf(at))
 			v["xbe/release/bytes/module/"+strings.Trim(mapModOf(s.File, mods), "()")] += int64(sizeOf(at))
-			sum += int64(sizeOf(at))
 		}
 	}
 	v["xbe/release/bytes/unassigned"] = max(0, rel.CaveUsed-sum)
-	if play != nil {
-		v["xbe/playtest/extra"] = play.CaveUsed - rel.CaveUsed
+	if play != nil && play.A != nil {
+		v["xbe/playtest/extra"] = play.A.CaveUsed - rel.CaveUsed
 	}
-	if dev != nil {
-		v["xbe/dev/region"] = dev.CaveUsed - rel.CaveUsed
+	if dev != nil && dev.A != nil {
+		v["xbe/dev/region"] = dev.A.CaveUsed - rel.CaveUsed
 	}
 	return v, nil
 }
@@ -114,10 +111,8 @@ func pmCode(root string) (n int64, ok bool) {
 		if len(fs) == 0 {
 			continue
 		}
-		for _, g := range []string{"*.sh", "*.py"} {
-			more, _ := filepath.Glob(filepath.Join(d, ".claude", "pm", g))
-			fs = append(fs, more...)
-		}
+		more, _ := filepath.Glob(filepath.Join(d, ".claude", "pm", "*.[sp][hy]")) // .sh and .py
+		fs = append(fs, more...)
 		for _, f := range fs {
 			if b, err := os.ReadFile(f); err == nil {
 				n += ratchet.CodeLines(f, string(b))
@@ -143,23 +138,25 @@ func readValues() map[string]int64 {
 
 // budgetVals measures head and base: what git, the build stage and pagecost know. A measurer that did not run leaves its
 // keys out (unmeasured).
-func budgetVals(ctx context.Context, e *Env, rep *Report, headT []byte) (head, base, added map[string]int64, err error) {
+func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (head, base, added map[string]int64, err error) {
 	tb, err := e.Read(ctx, termsFile)
 	terms := strings.Fields(string(tb))
-	if err == nil {
-		_, err = ratchet.Matches("", terms)
-	}
+	_, merr := ratchet.Matches("", terms)
 	isGo := func(p string) bool { return strings.HasSuffix(p, ".go") }
 	hf, err1 := gitFiles(ctx, e.Root, "HEAD", isGo, "tools")
 	bf, err2 := gitFiles(ctx, e.Root, e.MergeBase, isGo, "tools")
 	af, err3 := addedGo(ctx, e)
-	if err = errors.Join(err, err1, err2, err3); err != nil {
+	if err = errors.Join(err, merr, err1, err2, err3); err != nil {
 		return
 	}
 	head, base, added = toolVals(hf, terms, ratchet.CodeLines), readValues(), toolVals(af, terms, ratchet.AddedCodeLines)
 	maps.Copy(base, toolVals(bf, terms, ratchet.CodeLines))
-	rows, _ := ratchet.ParseTargets(headT)
-	head["targets/rows"] = int64(len(rows))
+	if rows, err := ratchet.ParseTargets(headT); err == nil {
+		head["targets/rows"] = int64(len(rows))
+	}
+	if rows, err := ratchet.ParseTargets(baseT); err == nil {
+		base["targets/rows"] = int64(len(rows))
+	}
 	if n, ok := pmCode(e.Root); ok {
 		head["pm/code"] = n
 	}
@@ -167,46 +164,32 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT []byte) (head, b
 		rep.CPUS += c.CPUS
 	}
 	rep.CPUS += ownCPU().Seconds()
-	head["tools/h7/bench"] = int64(math.Ceil(rep.CPUS))
 	if st := e.stage.Load(); st != nil {
-		art := func(n string) (a *artifacts) {
-			if fb := st.head(n); fb != nil {
-				a = fb.A
-			}
-			return
-		}
-		if rel := art("release"); rel != nil {
-			hv, err := imageVals(ctx, e, "HEAD", rel, art("playtest"), art("dev"))
+		if rel := st.head("release"); rel != nil && rel.A != nil {
+			hv, err := imageVals(ctx, e, "HEAD", rel, st.head("playtest"), st.head("dev"))
 			maps.Copy(head, hv)
 			if st.SameTree && err == nil { // src/ is the same tree: the image rows are unchanged
 				maps.Copy(base, hv)
 			} else if st.Base != nil && st.Base.A != nil {
-				bv, err := imageVals(ctx, e, e.MergeBase, st.Base.A, nil, nil)
+				bv, err := imageVals(ctx, e, e.MergeBase, st.Base, nil, nil)
 				if err != nil {
 					e.Note("budget", "the image rows of the merge base were not measured: %v", err)
 				}
 				maps.Copy(base, bv)
 			}
 		}
-	} else {
-		for k, v := range base { // no build ran, so src/ is unchanged: the image rows are the last known ones
-			if _, ok := head[k]; !ok && strings.HasPrefix(k, "xbe/") {
-				head[k] = v
-			}
-		}
 	}
 	if p := e.pages.Load(); p != nil {
-		for _, t := range []struct {
-			items []pcItem
-			into  map[string]int64
-		}{{p.head, head}, {p.base, base}} {
-			if t.items != nil {
-				t.into["xbe/release/pages"] = int64(pcTotal(t.items))
+		put := func(m map[string]int64, items []pcItem) {
+			if items != nil {
+				m["xbe/release/pages"] = int64(pcTotal(items))
 			}
-			for _, it := range t.items {
-				t.into["xbe/release/pages/"+it.Name] = int64(it.Pages)
+			for _, it := range items {
+				m["xbe/release/pages/"+it.Name] = int64(it.Pages)
 			}
 		}
+		put(head, p[0])
+		put(base, p[1])
 	}
 	return
 }
@@ -230,20 +213,22 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	}
 	ticket := os.Getenv("H7_TICKET")
 	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); ticket == "" && gerr == nil {
-		set := map[string]bool{}
-		for _, m := range closesRe.FindAllStringSubmatch(string(out), -1) {
-			set[m[1]] = true
-		}
-		if len(set) == 1 {
-			ticket = slices.Collect(maps.Keys(set))[0]
+		ms := closesRe.FindAllStringSubmatch(string(out), -1)
+		if ms = slices.CompactFunc(ms, func(a, b []string) bool { return a[1] == b[1] }); len(ms) == 1 {
+			ticket = ms[0][1]
 		}
 	}
 	ticket = strings.TrimPrefix(ticket, "#")
 	var hv, bv, added map[string]int64
 	if err == nil {
-		hv, bv, added, err = budgetVals(ctx, e, rep, headT)
+		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
 	}
 	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Ticket: ticket}
+	if e.stage.Load() == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
+		in.Unchanged = []string{"xbe/"}
+	} else if e.pages.Load() == nil {
+		in.Unchanged = []string{"xbe/release/pages"}
+	}
 	in.Grants, _ = os.ReadFile(filepath.Join(stateDir(), "grants.tsv"))
 	in.Approvals, _ = os.ReadFile(os.Getenv("H7_APPROVALS"))
 	if err == nil {

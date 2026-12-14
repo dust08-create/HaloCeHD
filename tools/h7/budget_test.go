@@ -92,8 +92,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	}
 }
 
-// A deleted targets.tsv is not an escape (every row is a removal), and an `on` image row with no build stage carries its last
-// known value, or fails as unmeasured.
+// A deleted targets.tsv is not an escape (every row is a removal), and an `on` image row is not judged when no build ran.
 func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("H7_STATE", state)
@@ -120,12 +119,8 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 	}
 	putFx(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "tools only")
-	if c := judge(); c.Verdict != "FAIL" {
-		t.Errorf("an on row nothing measured passed: %+v", c)
-	}
-	putFx(t, state, "values.tsv", "xbe/dev/region\t50\n")
 	if c := judge(); c.Verdict != "PASS" {
-		t.Errorf("the last known value was not carried: %+v", c)
+		t.Errorf("an on image row failed with no build: %+v", c)
 	}
 	gitFx(t, dir, "rm", "-q", targetsFile)
 	gitFx(t, dir, "commit", "-q", "-m", "delete the targets")

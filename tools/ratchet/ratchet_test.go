@@ -371,6 +371,15 @@ func TestCase37(t *testing.T) {
 	want(t, r, bytes, "FAIL", 444800)
 	want(t, r, fs, "PASS", 10230)
 }
+func TestCase38(t *testing.T) {
+	r, err := Judge(Input{Head: mk(rBytes), Unchanged: []string{"xbe/"}})
+	if err != nil || r.Verdict != "PASS" || len(r.Rows) != 0 {
+		t.Errorf("%v %+v", err, r)
+	}
+	if r, _ = Judge(Input{Head: mk(rBytes), Unchanged: []string{"tools/"}}); r.Verdict != "FAIL" {
+		t.Errorf("an unmeasured on row outside the unchanged prefixes passed: %+v", r)
+	}
+}
 func TestCase35(t *testing.T) {
 	a, b := Token("old", "new"), Token("old", "new")
 	if a != b || len(a) != 8 || Token("old", "") == a {

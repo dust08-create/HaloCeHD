@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 2
-	cacheDigest    = "fb0374175cdefdd9"
+	cacheDigest    = "965c344cd4358808"
 )
 
 func byteProducers(t *testing.T) string {
