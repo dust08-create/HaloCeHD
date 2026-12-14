@@ -63,6 +63,23 @@ static void gamePath() {
     build("Games\\Halo\\default.xbe");                       CHECK(take() == 0, "not a device path");
     build("\\Device\\Harddisk0\\Partition2\\Games\\");       CHECK(take() == 0, "trailing backslash");
     build("\\Device\\default.xbe");                          CHECK(take() == 19, "a file directly under the device name is a path");
+    { // the launch's own form "root;rest" (#893): D: is root
+        static const char root[] = "\\Device\\Harddisk0\\Partition2\\Games\\Halo;h720dev\\xbx\\default.xbe";
+        build(root);
+        CHECK(take() == sizeof root - 1 && same(got, root), "root;rest is taken as it is");
+        CHECK(HandOverGameFolder(got) == 39 && same(got, "\\Device\\Harddisk0\\Partition2\\Games\\Halo\\h720dev\\xbx\\default.xbe"), "root;rest: the folder is root, the path root\\rest");
+        build(good); take();
+        CHECK(HandOverGameFolder(got) == 39 && same(got, good), "a plain path: the folder is up to its last backslash, the path is unchanged");
+        build("\\Device\\Harddisk0\\Partition2\\Games\\Halo;test.xbe");   CHECK(take() > 0, "root;file at the root");
+        build("\\Device\\Harddisk0\\Partition2;a;b.xbe");                 CHECK(take() == 0 && !got[0], "two semicolons");
+        build("\\Device\\Harddisk0\\Partition2\\;a.xbe");                 CHECK(take() == 0, "root ends in a backslash");
+        build("\\Device\\Harddisk0\\Partition2;\\a.xbe");                 CHECK(take() == 0, "rest starts with a backslash");
+        build("\\Device\\Harddisk0\\Partition2;");                        CHECK(take() == 0, "empty rest");
+        build("\\Device\\Harddisk0\\Partition2;sub\\");                   CHECK(take() == 0, "rest ends in a backslash");
+        build("\\Device\\;a.xbe");                                        CHECK(take() == 0, "no root beyond the device prefix");
+        build(";a.xbe");                                                  CHECK(take() == 0, "no root at all");
+        build("Games\\Halo;a.xbe");                                       CHECK(take() == 0, "root is no device path");
+    }
     build(good); rec[HAND_OVER_TERMINATOR_AT / 4] = 0;       CHECK(take() == 0 && !got[0], "wrong terminator");
     build(good); rec[HAND_OVER_TERMINATOR_AT / 4] = HAND_OVER_TERMINATOR ^ 1; CHECK(take() == 0, "terminator off by one bit");
     { // the longest path: 255 characters

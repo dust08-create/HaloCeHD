@@ -12,6 +12,7 @@
 #include <core/scheduler.h> // TitleMainThread (serial builds)
 #include <runtime/runtime.h>
 #include <titles/title_start_call.h>
+#include <titles/hand_over_record.h>
 #include <hardware/chipset/chipset.h>
 #include <hardware/ide/disk_stats.h> // H720Stats: why the dashboard (#790)
 #include <hardware/video/video.h>
@@ -1114,17 +1115,20 @@ void LaunchAtColdBoot() {
     if (extensions::SafeMode)
         ReadColdBootSwitches(); // again: safe mode reads none
     // The game the hand-over record names, straight away: no boot video, no first-boot check, no dashboard. D: is its folder, as after any start from the hard
-    // disk. X held (the File Manager above) skips it. A game that does not load leaves the launch as it would have been: the dashboard.
+    // disk. X held (the File Manager above) skips it. A game that does not load shows why and power cycles (#893).
     bool extensionsLoaded = false;
     if (game[0] && !fileManager) {
         extensions::LoadExtensions();
         extensionsLoaded = true;
-        NTSTATUS status = LoadFromFolder(game, PathFolderLength(game), true);
+        ULONG folder = HandOverGameFolder(game); // "root;rest" (the launch's form, #893): D: is root, else the game's own folder
+        NTSTATUS status = LoadFromFolder(game, folder, true);
         XK_SERIAL("launch: hand-over game %s: %#lx\n", game, status);
         if (NT_SUCCESS(status)) {
             TitleLaunched = 3;
             return;
         }
+        // The game the loader named does not load: the reason on the screen, once, then a power cycle (a normal start follows; nothing is started from here).
+        user_interface::ShowGameNotLoaded(status, game);
     }
     // No dashboard on the disk: the No Dashboard Found screen before anything starts, boot video and disc included, with X for the File Manager. A title
     // delivered by netboot still runs: it may be what puts a dashboard on the disk (spec/oxos_internal/19 §5).

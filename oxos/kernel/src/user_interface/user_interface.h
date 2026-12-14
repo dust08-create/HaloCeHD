@@ -25,6 +25,9 @@ const XK_FATAL_HELP *FatalHelp(ULONG Code);
 // the keys, until X is pressed; then it returns, the screen closed, for the File Manager.
 void NoDashboardError(ULONG Code);
 
+// The game of the hand-over record does not load (#893; boot-only): why on the bug-check screen, then a power cycle.
+[[noreturn]] void ShowGameNotLoaded(NTSTATUS Status, const char *Game);
+
 // The bug check screen, drawn into the frame buffer on screen (KeBugCheckEx, interrupts off).
 void ShowBugCheck(ULONG Code, const ULONG_PTR *Parameters);
 void ShowBugCheckStatus(const char *Line1, const char *Line2); // export 414: the bug-check screen's last two lines (a crash dump's progress)
