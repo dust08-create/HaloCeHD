@@ -128,3 +128,9 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 		t.Errorf("deleting targets.tsv escaped: %+v", c)
 	}
 }
+
+func TestTicketHere(t *testing.T) {
+	if a, b, c := ticketHere("885", "task/1-x"), ticketHere("HaloCeHD", "task/9-x\n"), ticketHere("HaloCeHD", "main"); a != "885" || b != "9" || c != "" {
+		t.Errorf("%q %q %q", a, b, c)
+	}
+}

@@ -3,7 +3,6 @@ package ratchet
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"regexp"
 	"slices"
@@ -138,20 +137,17 @@ func ParseTargets(b []byte) ([]Row, error) {
 }
 
 func (r Row) text() string {
-	return strings.Join([]string{r.Key, r.Measure, r.Rule, r.Param, r.Band, r.Grow, r.State}, "\t")
+	return strings.Join([]string{r.Key, r.Measure, r.Rule, r.Param, r.Band, r.Grow, r.State, r.Note}, "\t")
 }
 
-func Token(oldRow, newRow string) string {
-	s := sha256.Sum256([]byte(oldRow + "\n" + newRow))
-	return hex.EncodeToString(s[:])[:8]
-}
+func Token(o, n string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(o+"\n"+n)))[:8] }
 
 func atoi(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
 
 // loosens lists why the change from o to n needs the owner.
 func loosens(o, n Row) []string {
 	var w []string
-	if o.Measure != n.Measure || o.Rule != n.Rule || o.Grow != n.Grow {
+	if o.Measure != n.Measure || o.Rule != n.Rule || o.Grow != n.Grow && n.Grow != "none" {
 		w = append(w, "measure, rule or grow changed")
 	} else if o.Rule == "cap" && atoi(n.Param) > atoi(o.Param) || o.Rule == "step" && atoi(n.Param) < atoi(o.Param) {
 		w = append(w, "param loosened")

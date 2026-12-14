@@ -67,13 +67,13 @@ func fakeMerge(t *testing.T, models string) (*merger, *[]string, *bytes.Buffer) 
 	ans := map[string]string{
 		"git rev-parse --abbrev-ref HEAD": "task/875-x", "git rev-parse origin/task/875-x": "G1", "git rev-parse HEAD": "G1",
 		"git rev-parse origin/main": "M1", "git merge-base origin/main G1": "B1", "git ls-remote origin refs/heads/main": "M1\trefs/heads/main",
-		"gh pr view task/875-x --json state -q .state -R " + mergeRepo:  "OPEN",
-		"gh issue view 875 --json state -q .state -R " + mergeRepo:      "OPEN",
-		"gh issue view 875 --json body -q .body -R " + mergeRepo:        "Parent: #866",
-		"gh issue view 866 --json state -q .state -R " + mergeRepo:      "OPEN",
-		"gh issue view 866 --json body -q .body -R " + mergeRepo:        "- [x] S3",
-		"git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M G1": "2026-12-14T12:00",
-		"git rev-parse --short HEAD":                                    "abc1234",
+		"gh pr view task/875-x --json state -q .state -R dust08-create/HaloCeHD": "OPEN",
+		"gh issue view 875 --json state -q .state -R dust08-create/HaloCeHD":     "OPEN",
+		"gh issue view 875 --json body -q .body -R dust08-create/HaloCeHD":       "Parent: #866",
+		"gh issue view 866 --json state -q .state -R dust08-create/HaloCeHD":     "OPEN",
+		"gh issue view 866 --json body -q .body -R dust08-create/HaloCeHD":       "- [x] S3",
+		"git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M G1":          "2026-12-14T12:00",
+		"git rev-parse --short HEAD":                                             "abc1234",
 	}
 	m := &merger{c: &Ctx{Out: &bytes.Buffer{}}, root: root, ticket: "875",
 		run: func(_ context.Context, dir, name string, args ...string) (string, error) {
@@ -98,7 +98,7 @@ func TestMergeFlow(t *testing.T) {
 		t.Fatalf("code %d: %s", code, out)
 	}
 	all := strings.Join(*calls, "\n")
-	for _, want := range []string{"gh pr merge task/875-x --merge --match-head-commit G1 -R " + mergeRepo, "git pull --ff-only -q",
+	for _, want := range []string{"gh pr merge task/875-x --merge --match-head-commit G1 -R dust08-create/HaloCeHD", "git pull --ff-only -q",
 		"git push -q origin --delete task/875-x", "Merged by h7 merge (main abc1234). ratchet PASS", "gh issue close 866"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing %q in\n%s", want, all)
