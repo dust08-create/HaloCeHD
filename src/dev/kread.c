@@ -18,6 +18,7 @@
 
 /* (#827: the SHA-256 is the loader's, loader/common/check.c, carried by src/dev/swap.c, which occ.c includes first: one copy for the check, the swap and probe1. #841: ks_state, ks_id, ks_idcheck and ks_find moved there too.)
  * The marker file is only tested, never written. */
+
 static const char ks_skip_path[] = "\\??\\D:\\kswap.skip";
 /* Any open error (not found, no media, anything) counts as no marker: the switch runs. Only a successful read-only open skips it. */
 static u32 ks_marker(void)                                       /* 1 = the skip marker file exists beside the xbe (D-arch-303, D-arch-318); D: is made usable by fx_open itself */

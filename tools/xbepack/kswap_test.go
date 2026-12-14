@@ -506,15 +506,22 @@ func TestKswapBootMarkerFileAndActs(t *testing.T) {
 		goRun  bool   // ksw_run reached
 		s1     uint32 // S1's open calls
 		mOpens uint32 // opens of the marker file
+		nopin  bool   // a build that carries no kernel pin (ks_id 8)
 	}{
-		{"our kernel, no marker: nothing, no file opened", "ours", false, 9, false, 0, 0},
-		{"our kernel, marker: nothing, no file opened", "ours", true, 9, false, 0, 0},
-		{"another OXOS, no marker: the swap runs (D-arch-325)", "other", false, 0, true, 0, 1},
-		{"another OXOS, marker: S1 as before", "other", true, 3, false, 1, 1},
-		{"host, no marker: the swap runs", "none", false, 0, true, 0, 1},
-		{"host, marker: stays, S1 as before", "none", true, 3, false, 1, 1},
+		{"no pin, marker: stays, no swap, no S1 open (ks_state 8)", "none", true, 8, false, 0, 1, true},
+		{"no pin, no marker: the swap path (it refuses with KR_NOPIN)", "none", false, 0, true, 0, 1, true},
+		{"our kernel, no marker: nothing, no file opened", "ours", false, 9, false, 0, 0, false},
+		{"our kernel, marker: nothing, no file opened", "ours", true, 9, false, 0, 0, false},
+		{"another OXOS, no marker: the swap runs (D-arch-325)", "other", false, 0, true, 0, 1, false},
+		{"another OXOS, marker: S1 as before", "other", true, 3, false, 1, 1, false},
+		{"host, no marker: the swap runs", "none", false, 0, true, 0, 1, false},
+		{"host, marker: stays, S1 as before", "none", true, 3, false, 1, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			cv := cv
+			if tc.nopin {
+				cv = buildCavePin(t, k, false)
+			}
 			c, fk := cv.ksMachine(t, sum, tc.id)
 			xbeHeaderAt(c, kwSecRaw, synthImage)
 			thunk := cv.fn(t, "kthunk") - loaderVA + loaderPhys
