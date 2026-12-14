@@ -330,9 +330,12 @@ func TestKswapRefusals(t *testing.T) {
 	}
 	// a build that carries no pin refuses before it looks at anything
 	np := buildCavePin(t, k, false)
-	r := np.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil, 1)
-	if r.rc != kr["KR_NOPIN"] || len(r.fk.calls.opens) != 0 {
-		t.Errorf("no pin: returned %d with %d opens", r.rc, len(r.fk.calls.opens))
+	// swap (1) and dry (2): both refuse with KR_NOPIN, never KR_DRY, and open nothing
+	for _, m := range []int{1, 2} {
+		r := np.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil, m)
+		if r.rc != kr["KR_NOPIN"] || len(r.fk.calls.opens) != 0 {
+			t.Errorf("no pin, mode %d: returned %d (KR_NOPIN %d) with %d opens", m, r.rc, kr["KR_NOPIN"], len(r.fk.calls.opens))
+		}
 	}
 }
 
@@ -375,7 +378,7 @@ func TestKswapRefusalText(t *testing.T) {
 		{"KR_IDE_BASE", 0, "IDE BUS MASTER BASE UNEXPECTED"},
 		{"KR_IDE_BUSY", 0, "IDE NOT IDLE"},
 		{"KR_CHANGED", 0, "STAGED KERNEL CHANGED AFTER STAGING"},
-		{"KR_DRY", 0, "DRY: ALL CHECKS PASSED"},
+		{"KR_DRY", 0, "ALL CHECKS PASSED"},
 	} {
 		c := cv.machine(t)
 		if _, err := c.call(cv.fn(t, "ksw_text"), kr[tc.code], tc.arg); err != nil {
@@ -383,7 +386,11 @@ func TestKswapRefusalText(t *testing.T) {
 		}
 		n := c.r32(lnN)
 		got := string(c.mem[ln : ln+n])
-		want := "KSWAP REFUSED: " + tc.want
+		prefix := "KSWAP REFUSED: "
+		if tc.code == "KR_DRY" {
+			prefix = "KSWAP DRY RUN: " // the dry run is not a refusal: no REFUSED on its line
+		}
+		want := prefix + tc.want
 		if got != want || n > 79 || c.mem[ln+n] != 0 {
 			t.Errorf("%s: %q (%d characters), want %q", tc.code, got, n, want)
 		}
@@ -475,12 +482,16 @@ func TestKswapFrontOnEveryKernel(t *testing.T) {
 			}
 		}
 	}
-	// a build without a pin never acts
+	// a build without a pin: nothing without a swap asked; a swap asked goes to the refusal path (KR_NOPIN), never the host kernel
 	np := buildCavePin(t, k, false)
 	for mode := uint32(0); mode < 3; mode++ {
 		c, _ := np.ksMachine(t, sum, "none")
-		if act, err := c.call(np.fn(t, "ks_front"), mode); err != nil || act != none || np.sym32(t, c, "ks_id") != 8 {
-			t.Errorf("no pin, mode %d: action %d id %d (%v)", mode, act, np.sym32(t, c, "ks_id"), err)
+		want := uint32(none)
+		if mode > 0 {
+			want = goSwap
+		}
+		if act, err := c.call(np.fn(t, "ks_front"), mode); err != nil || act != want || np.sym32(t, c, "ks_id") != 8 {
+			t.Errorf("no pin, mode %d: action %d id %d (%v), want action %d id 8", mode, act, np.sym32(t, c, "ks_id"), err, want)
 		}
 	}
 }
