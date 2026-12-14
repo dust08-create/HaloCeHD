@@ -32,6 +32,7 @@ filesystem = ["ud_boot", # called by kern_boot (kern.c): the saved DISK SPEED at
   "ud_loaded", "ud_wait", # called by ui_inject.c after a map load: the first level at a raised mode clears the "trying" mark (#786)
   "fz_mok", "fz_mbegin", "fz_note", "fx_avail", "fx_open", "fx_close", "fx_crc", "fx_hex", "fx_rename", "fx_rm", "fx_unlink",
   "fx_each", # static of fsx.c (unity build), called by dev/devdir.c
+  "svs_tick", # src/sv_scan.c (#857), called once per Present by dev/telem.c telem_net_tick
 ]
 fx = []
 hal = ["proj_view"]

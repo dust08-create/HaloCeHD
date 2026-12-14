@@ -105,7 +105,7 @@ u32 swap_prepare(const struct swap_in *in, u32 *which)
 
 /* ======================= #841 S4d (D-arch-311..313): the game switches to our kernel from the cave =======================
  * Where: ks_boot (kread.c), called from fx_ini_load at kernel_init, before any heap, D3D or hook. ini `kswap=` 0 off (default), 1 swap, 2 dry (every check, then the refusal
- * screen 'DRY: ALL CHECKS PASSED'). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
+ * screen 'KSWAP DRY RUN: ALL CHECKS PASSED'). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
  * RUNNING xbe read once straight into it (read_file_at: FILE_OPEN, read access, one open), SHA-256 against the pin, the live-range list (adjacent pages merged), stage_build (hand-over
  * record version 5, the key argument 0), the device quiesce and the trampoline. A refusal draws 'KSWAP REFUSED: <reason>' and 'NOTHING STARTED, NOTHING WRITTEN', waits 20 s and goes to the
  * host's dashboard; nothing was written (D-arch-311); no tray guard (D-arch-312: an agent sets kswap=0); the swap costs +3-5 s once per cold start (D-arch-313).
@@ -157,7 +157,8 @@ void ks_idcheck(void)
 }
 
 /* What ks_boot does first: the kernel that runs decides. Our kernel with the pinned SHA: nothing (S1's re-read is skipped too). Another OXOS and a swap asked: report only. A host that is no
- * OXOS (export 447 absent: stock, Cerbios) and a swap asked: go. Anything else: the S1 read as before. mode: the ini's kswap (0 off, 1 swap, 2 dry). */
+ * OXOS (export 447 absent: stock, Cerbios) and a swap asked: go. A build with no pin (ks_id 8) and a swap asked: go too, so ksw_run refuses with KR_NOPIN (a player never stays on the host kernel, D-arch-316).
+ * Anything else: the S1 read as before. mode: the ini's kswap (0 off, 1 swap, 2 dry). */
 enum { KA_NONE = 0, KA_NOOP = 1, KA_REPORT = 2, KA_GO = 3 };
 u32 ks_front(u32 mode)
 {
@@ -165,7 +166,7 @@ u32 ks_front(u32 mode)
     if (ks_id == 1u) { ks_state = 9; return KA_NOOP; }
     if (!mode) return KA_NONE;
     if (ks_id == 2u || ks_id == 4u || ks_id == 5u) { ks_state = 10; return KA_REPORT; }
-    return ks_id == 3u ? KA_GO : KA_NONE;
+    return ks_id == 3u || ks_id == 8u ? KA_GO : KA_NONE;
 }
 
 /* The refusal reasons. 1..4, 17..23 and 33..37 are swap_prepare's own results (it returns 0, 1 / 2 / 3 the file's size / SHA-256 / header, 4 no pin, 16 + LAY_*, 32 + STAGE_*). */
@@ -256,15 +257,15 @@ static const char *ksw_why(u32 c)
     case KR_IDE_BASE: return "IDE BUS MASTER BASE UNEXPECTED";
     case KR_IDE_BUSY: return "IDE NOT IDLE";
     case KR_CHANGED: return "STAGED KERNEL CHANGED AFTER STAGING";
-    case KR_DRY: return "DRY: ALL CHECKS PASSED";
+    case KR_DRY: return "ALL CHECKS PASSED";
     }
     return "UNKNOWN REASON";
 }
-/* The first line of the refusal screen, in the text line buffer (ln, ln_n): 'KSWAP REFUSED: <reason>' (the dry mode's reason is its own sentence). */
+/* The first line of the refusal screen, in the text line buffer (ln, ln_n): 'KSWAP REFUSED: <reason>', or 'KSWAP DRY RUN: <reason>' for the dry mode (KR_DRY: every check passed, nothing refused). */
 void ksw_text(u32 code, u32 arg)
 {
     ln_n = 0;
-    s_("KSWAP REFUSED: ");
+    s_(code == KR_DRY ? "KSWAP DRY RUN: " : "KSWAP REFUSED: ");
     if (code == KR_RAM) { s_("RAM IS "); d_(arg); s_(" MB, NEED 128"); }
     else {
         s_(ksw_why(code));
