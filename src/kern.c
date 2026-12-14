@@ -79,9 +79,7 @@ static void __attribute__((noreturn)) kern_stop(const char *l1, const char *l2, 
  * (retail, host, ours). Every wait is bounded; if the SMC does not take it (error / timeout) or the box is still running ~1 s later, 0xCF9 = 0x0E
  * (CPU + MCPX reset: the kernel is reloaded from flash, the dashboard boots) is the last resort. Never returns. */
 #define SMB_IO 0xC000u
-static inline u8 kio_in8(u32 p) { u8 v; __asm__ volatile("inb %w1, %0" : "=a"(v) : "Nd"((u16)p)); return v; }
-static inline void kio_out8(u32 p, u8 v) { __asm__ volatile("outb %0, %w1" :: "a"(v), "Nd"((u16)p)); }
-static inline void kio_out16(u32 p, u16 v) { __asm__ volatile("outw %0, %w1" :: "a"(v), "Nd"((u16)p)); }
+#include "kio.h"                                  /* kio_in8, kio_out8, kio_out16 (and the others the kernel switch uses) */
 void __attribute__((noreturn)) smc_reset_polled(void)
 {
     u32 n;
