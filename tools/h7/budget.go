@@ -208,7 +208,8 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (
 	}
 	rep.CPUS = cpu
 	head["tools/h7/bench"] = int64(math.Ceil(cpu))
-	if st := e.stage.Load(); st != nil {
+	st := e.stage.Load()
+	if st != nil {
 		if rel := st.head("release"); rel != nil && rel.A != nil {
 			play, dev := st.head("playtest"), st.head("dev")
 			var pa, da *artifacts
@@ -221,10 +222,7 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (
 			if v, err := imageVals(ctx, e, "HEAD", rel.A, pa, da); err == nil {
 				maps.Copy(head, v)
 			}
-			switch {
-			case st.SameTree:
-				maps.Copy(base, head) // src/ is the same tree: every image row is unchanged
-			case st.Base != nil && st.Base.A != nil:
+			if st.Base != nil && st.Base.A != nil {
 				if v, err := imageVals(ctx, e, e.MergeBase, st.Base.A, nil, nil); err == nil {
 					maps.Copy(base, v)
 				}
@@ -235,6 +233,11 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (
 		maps.Copy(head, pageVals(p.head))
 		if p.base != nil {
 			maps.Copy(base, pageVals(p.base))
+		}
+	}
+	for k, v := range head { // src/ is the same tree: the image rows are unchanged
+		if st != nil && st.SameTree && strings.HasPrefix(k, "xbe/") {
+			base[k] = v
 		}
 	}
 	for k, v := range base { // no src change, no build: the image rows are the last known ones
