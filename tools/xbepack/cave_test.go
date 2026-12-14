@@ -233,6 +233,9 @@ func TestTrampBlobIsProbe1sText(t *testing.T) {
 // the stage block the cave builds is byte for byte probe1's for the same inputs: page 0 (parameters, GDT, trampoline), the zero page, the record
 func TestCaveStageBlockIsProbe1s(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	p := buildP1(t, k)
@@ -284,6 +287,9 @@ func TestCaveTrampolineHandsOver(t *testing.T) {
 // a kernel file that is not the pin is refused before anything is staged
 func TestCaveRefusesAFileThatIsNotThePin(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	k := synthKernel(synthImage, 10)
 	cv := buildCave(t, k)
 	badHeader := synthKernel(synthImage, 10)

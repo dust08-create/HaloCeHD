@@ -14,6 +14,9 @@ const (
 
 func TestProbe1KfileCheck(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	p := buildP1(t, synthKernel(synthImage, 6))
 	c := p.machine(t)
 	const fbuf, ebuf, kbuf = 0x00900000, 0x00F00000, 0x00F01000

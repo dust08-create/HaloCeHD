@@ -210,7 +210,10 @@ func forEachRun(n int, f func(i int)) {
 }
 
 func TestLauncherKilledAtRandomMoments(t *testing.T) {
-	const runs = 150
+	runs := 150
+	if testing.Short() {
+		runs = 12 // one short round still proves the cleanup; the full 150 run without -short
+	}
 	script := writeScript(t, "spawn.py", spawnScript)
 	seed := time.Now().UnixNano()
 	var mu sync.Mutex
@@ -264,6 +267,9 @@ func TestShellKilledAtRandomMoments(t *testing.T) {
 		lo, span int
 	}
 	for _, k := range []kind{{"bash", 60, 0, 251}, {"powershell", 20, 700, 1500}} {
+		if testing.Short() {
+			k.runs = max(3, k.runs/10) // -short: a tenth of the rounds; run without -short for all of them
+		}
 		if k.name == "powershell" && ps == "" {
 			continue
 		}

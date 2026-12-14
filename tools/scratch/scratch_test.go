@@ -265,6 +265,9 @@ func TestErrorShowsFailingLineNumber(t *testing.T) {
 
 func TestTimeLimitKillsTree(t *testing.T) {
 	t.Parallel() // it mostly waits for the limit
+	if testing.Short() {
+		t.Skip("long: run without -short (TestClosingLineGivesReasonFor124To127 still proves the limit kills)")
+	}
 	pf := pidFile("time.pids")
 	// 5 s: the script must get its pid file out before the limit also on a loaded machine (2 s flaked under the gate, #860)
 	r := run(t, "", "py", "--time", "5", writeScript(t, "spawn.py", spawnScript), pf, "sleep")
@@ -389,6 +392,9 @@ func TestEmptyScriptRefusedAtOnce(t *testing.T) {
 }
 
 func TestBusyLoopStaysUnderOneThread(t *testing.T) {
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	n := runtime.NumCPU()
 	if n < 2 {
 		t.Skip("one CPU")

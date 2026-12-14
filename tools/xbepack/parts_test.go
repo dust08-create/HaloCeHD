@@ -321,6 +321,9 @@ func TestProbe1AsksTheHostForItsPartitions(t *testing.T) {
 // the dry code.
 func TestProbe1DryBuild(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	tl := tools(t)
 	dir1, dir2 := t.TempDir(), t.TempDir()
 	e1, err := BuildProbe1Dry(tl, src1Dir, dir1, synthKernel(synthImage, 30))

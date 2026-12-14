@@ -98,6 +98,9 @@ func fmtHex(b []byte) string {
 // The same kernel file and the same sources give the same xbe, byte for byte, from two different build directories.
 func TestProbe1Reproducible(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	tools(t)
 	k := filepath.Join(t.TempDir(), "kernel.bin")
 	if err := os.WriteFile(k, synthKernel(synthImage, 1), 0o644); err != nil {
@@ -190,6 +193,9 @@ func TestProbe1Imports(t *testing.T) {
 // trampoline has no relocation and fits its slot, and the detector really sees what it claims to see.
 func TestProbe1BuildChecks(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	tl := tools(t)
 	b := buildP1(t, synthKernel(synthImage, 4))
 	if err := CheckNoSIMDExcept(tl, b.elf, "tramp_start", "fninit"); err != nil {
@@ -963,6 +969,9 @@ func TestProbe1TrampolineRefusesABadCopy(t *testing.T) {
 // With a real kernel file on this machine, the same file check runs on it. Nothing of it is printed.
 func TestRealKernelFileIfPresent(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	path := filepath.Join("..", "..", "..", "..", "agent", "oxos", "probe1", "oxos_probe1_kernel.bin")
 	k, err := os.ReadFile(path)
 	if err != nil {

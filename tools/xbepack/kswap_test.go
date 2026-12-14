@@ -231,6 +231,9 @@ func TestKswapPassesAndStages(t *testing.T) {
 // every refusal, by reason: the code, its argument, and what the cave had asked the kernel for until then (nothing is written: opens are read-only and the checks that need no file come first)
 func TestKswapRefusals(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
