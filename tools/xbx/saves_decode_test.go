@@ -140,7 +140,7 @@ func TestSavesLayoutMatchesHeader(t *testing.T) {
 	for _, w := range []string{
 		"#define SVS_MAGIC       0x4E435353u", "#define SVS_NPART       11u", "#define SVS_NREC        160u", "#define SVS_TDATA_NONE  0xFFFFu",
 		"sizeof(struct svs_rec) == 64u", "sizeof(struct svs_drv) == 40u", "sizeof(struct svs_hdr) == 64u",
-		"#define SVF_META       0x01u", "#define SVF_MAIN       0x02u", "#define SVF_BIN       0x08u",
+		"#define SVF_META       0x01u", "#define SVF_MAIN       0x02u", "#define SVF_BIN        0x08u",
 		"#define SVF_BINDATA    0x10u", "#define SVF_DUP        0x20u", "#define SVF_DONE       0x80u",
 	} {
 		if !strings.Contains(h, w) {
