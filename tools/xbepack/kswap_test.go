@@ -224,15 +224,17 @@ func TestKswapRefusals(t *testing.T) {
 	badGame := "\\Device\\Harddisk0\\Partition1\\a\x01.xbe"
 	short := xbeWith(k)[:kwSecRaw+synthImage-100]
 	for _, tc := range []struct {
-		name, game, want string
-		cave             p1
-		sha              [32]byte
-		xbe              []byte
-		edit             func(w map[uint32]uint32)
-		fkEdit           func(fk *fakeKernel)
-		arg              uint32
-		xbeOpen          int  // opens of the xbe expected
-		anyOpen          bool // the partitions are asked for (parts_query ran)
+		name    string
+		cave    p1
+		sha     [32]byte
+		game    string
+		xbe     []byte
+		edit    func(w map[uint32]uint32)
+		fkEdit  func(fk *fakeKernel)
+		want    string
+		arg     uint32
+		xbeOpen int  // opens of the xbe expected
+		anyOpen bool // the partitions are asked for (parts_query ran)
 	}{
 		{"ram", cv, sum, okGame, xbeWith(k), func(w map[uint32]uint32) { w[ofRam] = 16384 }, nil, "KR_RAM", 64, 0, false},
 		{"path", cv, sum, `\Device\Harddisk1\Partition1\h.xbe`, xbeWith(k), nil, nil, "KR_PATH", 0, 0, false},
