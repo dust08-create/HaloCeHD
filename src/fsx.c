@@ -553,6 +553,12 @@ void ks_first(void);                                 /* src/dev/kread.c (include
 #else
 #define KS_FIRST()    ((void)0)
 #endif
+#ifdef TELEM
+void zp_run(void);                                   /* src/dev/zprobe.c (included after this file): #898, the read-only Z: probe at kernel_init */
+#define ZP_RUN()      zp_run()
+#else
+#define ZP_RUN()      ((void)0)
+#endif
 /* read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was. */
 u32 fx_ini_load(u8 *buf, u32 cap)
 {
@@ -560,6 +566,7 @@ u32 fx_ini_load(u8 *buf, u32 cap)
     fx_ini_state = 0; buf[0] = 0;
     KS_FIRST();                                                              /* #891: the switch to our kernel is the first thing kernel_init's ini step does: no ini read, saves import or disk-speed write happens on the host kernel; does not return when it swaps */
     fx_dmap();                                                            /* D: usable before anything reads it */
+    ZP_RUN();                                                             /* #898: dev only, read-only probe of Z:\cache002.map */
     fx_ini_status = (u32)fx_open(fx_ini_path, fx_len(fx_ini_path), &h, 0x80100000u, 1, 0x60, 0x80);
     if ((s32)fx_ini_status < 0) { SV_BOOT(); return 0; }
     n = fx_rd(h, buf, cap - 1u);

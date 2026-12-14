@@ -103,6 +103,7 @@
     "src/sv_scan.c",
     "src/sv_scan.h",
     "src/dev/kread.c",
+    "src/dev/zprobe.c",
     "src/dev/swap.c"
   ],
   "fx": [

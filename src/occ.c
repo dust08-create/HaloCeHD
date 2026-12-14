@@ -360,6 +360,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/swap.c"                       /* #827 (S4c): the loader's swap code, one copy shared with probe1 (loader/), and the SHA-256 kread.c uses: carried, the swap not called yet (S4d; --det-ctr dev builds only) */
 #include "dev/kread.c"                      /* #806 S1: the kernel image carried as the section H7KRNL, read back and checked once at boot (called from fx_ini_load; --det-ctr dev builds only) */
 #endif
+#include "dev/zprobe.c"                     /* #898: the read-only Z:\cache002.map probe at kernel_init (dev) */
 #include "dev/devdir.c"                     /* #700: the dev root D:\h720dev, its owning folders, caps and rotation (before telem.c, burst.c and the asm telem file) */
 #include "dev/telem.c"                      /* debug builds only (-DTELEM) */
 #include "dev/camo.c"                       /* BACK+L3 active-camo test switch (#51; debug builds) */
