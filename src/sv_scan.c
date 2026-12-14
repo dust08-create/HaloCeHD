@@ -42,8 +42,7 @@ u32 svs_state;                              /* SVS_S_*: same as the header's, ke
 u32 svs_free;                               /* free bytes of the menu block tail when the scan was started */
 u32 svs_req;                                /* poke 1 = scan again (once done or refused) */
 static struct svs_blk *svs_b;
-static u32 svs_gen;                         /* g_ui_gen the block was claimed in */
-static u32 svs_gen0;                        /* 1 once a scan has started in svs_gen (a refused tail is not retried within one generation) */
+static u32 svs_gen;                         /* g_ui_gen the block was claimed in (0 = none; the first injection makes g_ui_gen 1); a refused tail is not retried within one generation */
 static char svs_pb[112];                    /* the path under construction */
 static u32 svs_pn;                          /* its length */
 
@@ -115,13 +114,14 @@ static u32 svs_digest(const u8 *d, u32 n, u8 *out)
 /* the menu block tail: claim the work block, or refuse. 1 = claimed */
 static u32 svs_claim(void)
 {
-    u32 end = g_ui_scratch + UI_SCRATCH, p;
-    svs_b = 0; svs_ptr = 0; svs_free = 0; svs_gen = g_ui_gen; svs_gen0 = 1u;
+    u32 end = g_ui_scratch + UI_SCRATCH, p, z, zn;
+    svs_b = 0; svs_ptr = 0; svs_free = 0; svs_gen = g_ui_gen;
     if (!g_ui_scratch || g_ui_bump < g_ui_scratch || g_ui_bump > end) { svs_state = SVS_S_REFUSED; return 0; }
     svs_free = end - g_ui_bump;
     p = (g_ui_bump + 31u) & ~31u;
     if (svs_free < SVS_NEED || p + sizeof(struct svs_blk) > end) { svs_state = SVS_S_REFUSED; return 0; }
-    ui_zero(p, sizeof(struct svs_blk));
+    z = p; zn = sizeof(struct svs_blk);
+    __asm__ volatile("rep stosb" : "+D"(z), "+c"(zn) : "a"(0) : "memory");                    /* (ui_inject.c's ui_zero is another module's) */
     svs_b = (struct svs_blk *)p; svs_ptr = p;
     svs_b->h.magic = SVS_MAGIC; svs_b->h.ver = SVS_VER; svs_b->h.state = SVS_S_RUN; svs_b->h.gen = g_ui_gen; svs_b->h.free_tail = svs_free;
     svs_state = SVS_S_RUN;
@@ -201,12 +201,12 @@ void svs_tick(void)
 {
     u32 t0, lim, us;
     if (!svs_menu()) return;
-    if (svs_gen0 && svs_gen != g_ui_gen) { svs_gen0 = 0; svs_b = 0; svs_ptr = 0; svs_state = SVS_S_IDLE; }   /* the menu block was rebuilt: what was in its tail is gone, start again */
+    if (svs_gen && svs_gen != g_ui_gen) { svs_gen = 0; svs_b = 0; svs_ptr = 0; svs_state = SVS_S_IDLE; }   /* the menu block was rebuilt: what was in its tail is gone, start again */
     if (svs_state == SVS_S_DONE || svs_state == SVS_S_REFUSED) {
         if (!svs_req) return;
-        svs_req = 0; svs_gen0 = 0; svs_b = 0; svs_ptr = 0; svs_state = SVS_S_IDLE;
+        svs_req = 0; svs_gen = 0; svs_b = 0; svs_ptr = 0; svs_state = SVS_S_IDLE;
     }
-    if (!svs_gen0 && !svs_claim()) return;                                  /* refused: svs_gen0 is set, so it is not tried again in this generation */
+    if (!svs_gen && !svs_claim()) return;                                   /* refused: svs_gen is set, so it is not tried again in this generation */
     if (svs_b->h.state != SVS_S_RUN) return;
     t0 = rdtsc32(); lim = pf_tsc_us * SVS_SLICE_US;
     do svs_step(); while (svs_b->h.state == SVS_S_RUN && rdtsc32() - t0 < lim);
