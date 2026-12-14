@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -189,5 +190,15 @@ func (c *Ctx) TransferFail(s *Session, err error, what string) int {
 		}
 		return c.Fatal(s, err)
 	}
+	var je *JobError
+	if what == "put" && errors.As(err, &je) && putWriteRefused(je.Status) {
+		return c.Fail(err.Error() + "\nhint: " + writesHintMsg)
+	}
 	return c.Fail(err.Error())
+}
+
+// putWriteRefused: the job statuses a write-protected game partition produces (write error, access denied,
+// STATUS_MEDIA_WRITE_PROTECTED).
+func putWriteRefused(st uint32) bool {
+	return st == 0x4A || st == 0xC0000022 || st == 0xC00000A2
 }
