@@ -142,6 +142,7 @@ const tTable = "kind\tfolder\tmode\tpattern\tskip\tmax_mb\tmax_age_days\tkeep_ne
 	"trash\ttrash:\texpire\t*\t-\t-\t14\t0\tn\n"
 
 func TestTidyWorkFolders(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	merged := p.worktree(t, 101, "CLOSED")
 	uncommitted := p.worktree(t, 102, "CLOSED")
@@ -214,6 +215,7 @@ func TestTidyWorkFolders(t *testing.T) {
 }
 
 func TestTidyTrashRestoreAndNeverTouched(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	data := "line1\r\nline2\x00\xff bytes\n"
 	tfile(t, filepath.Join(p.root, "stray.log"), data)
@@ -276,6 +278,7 @@ func TestTidyTrashRestoreAndNeverTouched(t *testing.T) {
 }
 
 func TestTidyTrashExpiryRotationAndDryRun(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	oldDay := time.Now().AddDate(0, 0, -15).Format(trashDateFmt)
 	newDay := time.Now().AddDate(0, 0, -3).Format(trashDateFmt)
@@ -329,6 +332,7 @@ func TestTidyTrashExpiryRotationAndDryRun(t *testing.T) {
 }
 
 func TestTidyGateLeftovers(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	g := p.tidy(false, tTable).GateDir
 	old := filepath.Join(g, "old-1")
@@ -355,6 +359,7 @@ func TestTidyGateLeftovers(t *testing.T) {
 }
 
 func TestTidyTableParsesAndNeverList(t *testing.T) {
+	t.Parallel()
 	rules, err := parseTidyRules(tidyTable)
 	if err != nil || len(rules) < 8 {
 		t.Fatalf("embedded table: %v %d", err, len(rules))
@@ -370,6 +375,7 @@ func TestTidyTableParsesAndNeverList(t *testing.T) {
 }
 
 func TestTidyUntrackedInTheCheckout(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	tfile(t, filepath.Join(p.repo, ".gitignore"), "ignored/\n")
 	tgit(t, p.repo, "add", "-A")
@@ -404,6 +410,7 @@ const tTable2 = "kind\tfolder\tmode\tpattern\tskip\tmax_mb\tmax_age_days\tkeep_n
 	"trash\ttrash:\texpire\t*\t-\t-\t14\t0\tn\n"
 
 func TestTidyIgnoredFilesKeepTheFolder(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	tfile(t, filepath.Join(p.repo, ".gitignore"), "builds/\ngotmp/\n")
 	tgit(t, p.repo, "add", "-A")
@@ -428,6 +435,7 @@ func TestTidyIgnoredFilesKeepTheFolder(t *testing.T) {
 }
 
 func TestTidyTrashAgeFromTheManifest(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	day := func(daysAgo int) string { return time.Now().AddDate(0, 0, -daysAgo).Format(trashDateFmt) }
 	mk := func(name string, at time.Time) {
@@ -453,6 +461,7 @@ func TestTidyTrashAgeFromTheManifest(t *testing.T) {
 }
 
 func TestTidyLockAndAtomicManifest(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	rel1, ok := lockTidy(p.root, time.Now(), time.Minute)
 	if !ok {
@@ -487,6 +496,7 @@ func TestTidyLockAndAtomicManifest(t *testing.T) {
 }
 
 func TestTidyStrayListOnly(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	tfile(t, filepath.Join(p.repo, "=1800"), "stray")
 	tfile(t, filepath.Join(p.repo, "newdocs", "a.md"), "uncommitted work")
@@ -508,6 +518,7 @@ func TestTidyStrayListOnly(t *testing.T) {
 }
 
 func TestTidyFoldersWithCheckoutsOrKeysAreOnlyListed(t *testing.T) {
+	t.Parallel()
 	p := newProj(t)
 	tgit(t, p.repo, "worktree", "add", "-q", "--detach", filepath.Join(p.root, "wt", "group", "t1"), "main")
 	tfile(t, filepath.Join(p.root, "wt", "plain", "a.txt"), "a")

@@ -31,6 +31,7 @@ func overlap(a, b rng) bool { return a.lo <= b.hi && b.lo <= a.hi }
 // Staging and trampoline against the forbidden ranges: every place the staging block can land, every region whose page-directory entry the
 // probe sets, and every range inside the block.
 func TestStagingAvoidsForbiddenRanges(t *testing.T) {
+	t.Parallel()
 	v := loadLayout(t)
 	need := func(n string) uint64 {
 		x, ok := v[n]
@@ -115,6 +116,7 @@ func TestStagingAvoidsForbiddenRanges(t *testing.T) {
 }
 
 func TestLayoutIncHasEveryDefine(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(layoutPath)
 	if err != nil {
 		t.Fatal(err)

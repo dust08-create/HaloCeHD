@@ -29,6 +29,7 @@ func realEnv(t *testing.T) *Env {
 }
 
 func TestRealReldevOnThisTree(t *testing.T) {
+	t.Parallel()
 	e := realEnv(t)
 	t0 := time.Now()
 	o, err := reldevRun(context.Background(), e)
@@ -197,6 +198,7 @@ func reldevThunkOffset(t *testing.T, d []byte) int {
 // TestRealReldevDerivedSet compares the derived C dev set with the Rust scanner's (`gate check reldev --dump FILE` over
 // every C file of src, combined the way dev_symbols does): what only one side finds is listed. Needs H7_RUST_GATE.
 func TestRealReldevDerivedSet(t *testing.T) {
+	t.Parallel()
 	rust := os.Getenv("H7_RUST_GATE")
 	if rust == "" {
 		t.Skip("no H7_RUST_GATE")
@@ -254,6 +256,7 @@ func TestRealReldevDerivedSet(t *testing.T) {
 // The views over a fixture tree with the real gcc -E: a dev-only definition behind TELEM, one made by a macro (which the
 // Rust scanner could not see), a name defined in a dev region and in a live one, and a dev folder's file.
 func TestRealReldevDeriveFixture(t *testing.T) {
+	t.Parallel()
 	cc := allocCC(t)
 	tr, root := allocFixture(t, func(f map[string]string) {
 		f["src/occ.c"] = "typedef unsigned int u32;\n#define MK(n) u32 n(void) { return 1u; }\nu32 live_g;\nvoid shared(void) { }\n" +

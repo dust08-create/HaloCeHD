@@ -21,6 +21,7 @@ func fileNames(fs []Finding) string {
 }
 
 func TestStackLiteral(t *testing.T) {
+	t.Parallel()
 	ok := map[string]int64{
 		"0x2000": 8192, "dword 5000": 5000, "1000h": 4096, "(0x10 << 8) + 1": 4097, "100 & 0xff | 3": 103,
 		"2*2048+1": 4097, "0b101": 5, "-4": -4, "5000 - 1000": 4000, "word 0x10": 16, "1 << 32": 1 << 32,
@@ -49,6 +50,7 @@ func TestStackLiteral(t *testing.T) {
 }
 
 func TestStackJudge(t *testing.T) {
+	t.Parallel()
 	asm := "f1:\n sub esp, 0x2000 ; sub esp, 0x9000\n lea esp, [esp-8]\n sub esp, eax\ng: add esp, -5000\nh: sub esp, 'sub esp, 9999'\n"
 	tr := newMemTree(map[string]string{"src/asm/a.asm": asm, "src/gen/x.asm": "sub esp, 0x9999\n"})
 	sites, err := stackSites(context.Background(), tr, tr.Under("src", ".asm", ".inc"))
@@ -70,6 +72,7 @@ func TestStackJudge(t *testing.T) {
 }
 
 func TestMeter(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"src/a.c":     "x = rdtsc(); /* rdtsc\n wrmsr */ y = __rdtsc(); // rdpmc\nxrdtsc rdtsc_ rdtsc\n",
 		"src/b.asm":   "  rdtsc ; rdtsc\n  RDTSC\n",
@@ -96,6 +99,7 @@ func TestMeter(t *testing.T) {
 }
 
 func TestAsm(t *testing.T) {
+	t.Parallel()
 	src := "; comment\n\nfoo:\n    mov eax, 1\n.local:\n    ret\nbar: nop\n  baz:\n"
 	n, labels := asmScan(src)
 	if n != 6 || strings.Join(labels, ",") != "foo,bar,baz" {
@@ -136,6 +140,7 @@ func TestAsm(t *testing.T) {
 }
 
 func TestRelint(t *testing.T) {
+	t.Parallel()
 	const hdr = "addr\tname\tsignature\tcomment\ttrust\tevidence\tkind\n"
 	row := func(k int, v string) string {
 		f := []string{"0x00185100", "canonical_draw", "", "alias: old\\nkeep", "reviewed", "evidence", "func"}
@@ -169,6 +174,7 @@ func TestRelint(t *testing.T) {
 }
 
 func TestRefReferences(t *testing.T) {
+	t.Parallel()
 	text := "See docs/a.md:12 and [x](b/c.md#frag) and https://x.org/q/r.md and /abs/dir/f.c, `foo.c` and bar.md.\n" +
 		"#include \"inc/h.h\"\nglob src/*.c, tmpl <x>/y.md\n"
 	var got []string
@@ -196,6 +202,7 @@ func TestRefReferences(t *testing.T) {
 }
 
 func TestRefDangling(t *testing.T) {
+	t.Parallel()
 	tr := newMemTree(map[string]string{
 		"README.md":         "docs/there.md ok, docs/missing.md bad, [l](docs/there.md), [m](nope/x.md)\n",
 		"docs/there.md":     "../src/a.c ok, a.c ok by name, ../src/gone.c bad, builds/x.map generated, SRCDIR/x.c template\n",
@@ -225,6 +232,7 @@ func TestRefDangling(t *testing.T) {
 }
 
 func TestOwners(t *testing.T) {
+	t.Parallel()
 	mods := `{"gpu": ["src/gpu_*.c", "src/asm/3*.asm"], "gov": ["src/gov.c", "src/asm/*.asm"], "dev": ["src/dev/*"]}`
 	fs := judgeOwners([]string{"src/gpu_a.c", "src/gov.c", "src/orphan.c", "src/asm/30_x.asm", "src/dev/deep/x.c"}, mods, "gpu = [\"a\"]\ngov = [\n  \"b\", # c\n]\n")
 	if fileNames(fs) != "src/orphan.c src/asm/30_x.asm" || !strings.Contains(fs[1].Msg, "2 module owners (gpu, gov)") {
@@ -251,6 +259,7 @@ func TestOwners(t *testing.T) {
 
 // Each static check is selected by the paths of its rule.
 func TestStaticSelection(t *testing.T) {
+	t.Parallel()
 	want := map[string][]string{
 		"stack":    {"src/asm/a.asm", "src/dev/x.inc", "tests/stack_baseline.txt"},
 		"meter":    {"src/a.c", "src/stock/b.h", "tools/h7/data/meter_exceptions.tsv", "src/asm/x.asm"},
@@ -303,6 +312,7 @@ func putFx(t *testing.T, dir, rel, body string) {
 
 // One fixture repository: the checks through git, in check mode (working tree) and gate mode (committed HEAD).
 func TestStaticChecksThroughGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
@@ -330,7 +340,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		// through the runner: the checks share one tree listing while each has its own context (a cancelled
 		// context of a finished check must not break the others)
 		out := map[string][]Finding{}
-		for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "asm", "owners", "meter", "refcheck"}, false)) {
+		for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"stack", "asm", "owners", "meter", "refcheck"}, false))) {
 			if r.Verdict == VTool || r.Verdict == VBudget {
 				t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
 			}
@@ -375,6 +385,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 }
 
 func TestRefcheckOnlyAddedLines(t *testing.T) {
+	t.Parallel()
 	diff := "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,0 +2,2 @@\n+x\n+y\n@@ -9 +11 @@\n-o\n+n\n--- a/gone.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-z\n"
 	got := parseAddedLines(diff)
 	if len(got) != 1 || len(got["a.md"]) != 3 || !got["a.md"][2] || !got["a.md"][3] || !got["a.md"][11] || got["a.md"][1] {
@@ -389,6 +400,7 @@ func TestRefcheckOnlyAddedLines(t *testing.T) {
 }
 
 func TestStackIsCaseInsensitive(t *testing.T) {
+	t.Parallel()
 	tr := newMemTree(map[string]string{"src/asm/u.asm": "F:\n    SUB ESP, 0x3000\n    Lea Esp, [ESP-0x2000]\n    ADD esp, -0x2000\n"})
 	sites, err := stackSites(context.Background(), tr, []string{"src/asm/u.asm"})
 	if err != nil || len(sites) != 3 {
@@ -400,6 +412,7 @@ func TestStackIsCaseInsensitive(t *testing.T) {
 }
 
 func TestParseAddedLinesIgnoresContentThatLooksLikeHeaders(t *testing.T) {
+	t.Parallel()
 	// the added line `++ x` shows in the diff as `+++ x`; the second hunk must still belong to a.md
 	diff := "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,0 +2,2 @@\n+++ x\n+--- y\n@@ -9,2 +12,0 @@\n-@@ -1 +1 @@\n--- z\n@@ -20 +21 @@\n-o\n+docs/n.md\n\\ No newline at end of file\n" +
 		"diff --git a/b.md b/b.md\n--- a/b.md\n+++ b/b.md\n@@ -3 +3 @@\n-q\n+r\n"

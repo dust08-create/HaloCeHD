@@ -104,7 +104,7 @@ func TestCmdWaitExitCodes(t *testing.T) {
 	if code, out, errs := e.run("wait", "frame>=300", "map==b30"); code != 0 || !strings.Contains(out, "all conditions held") {
 		t.Fatalf("held: %d %q %q", code, out, errs)
 	}
-	if code, _, errs := e.run("--timeout", "350ms", "wait", "frame>=999"); code != 1 || !strings.Contains(errs, "timed out") {
+	if code, _, errs := e.run("--timeout", "1200ms", "wait", "frame>=999"); code != 1 || !strings.Contains(errs, "timed out") {
 		t.Fatalf("timeout with the console answering: %d %q", code, errs)
 	}
 	if code, _, _ := e.run("wait", "frame~~3"); code != 2 {
@@ -112,7 +112,7 @@ func TestCmdWaitExitCodes(t *testing.T) {
 	}
 	// silent console: only the hello is answered
 	e.f.dropReq = func(n int64) bool { return n > 1 }
-	if code, _, errs := e.run("--timeout", "350ms", "wait", "frame>=300"); code != 3 {
+	if code, _, errs := e.run("--timeout", "1200ms", "wait", "frame>=300"); code != 3 {
 		t.Fatalf("a silent console is exit 3: %d %q", code, errs)
 	}
 }

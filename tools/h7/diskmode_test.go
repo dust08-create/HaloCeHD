@@ -170,6 +170,7 @@ func runDiskCases(t *testing.T, cases []diskCase) {
 
 // What is offered and what is shown as selected: IDENTIFY word 88 (low byte supported, high byte selected) and word 93 (cable, a hint).
 func TestDiskOffer(t *testing.T) {
+	t.Parallel()
 	runDiskCases(t, []diskCase{
 		{"modes 0..5 supported, no cable word (a SATA bridge): all offered", "offer w88=0x203F w93=0", "15"},
 		{"80-wire cable: all offered", "offer w88=0x203F w93=0x6000", "15"},
@@ -199,6 +200,7 @@ func TestDiskOffer(t *testing.T) {
 
 // The sample: where it is read and how much of it must hold data.
 func TestDiskSample(t *testing.T) {
+	t.Parallel()
 	runDiskCases(t, []diskCase{
 		{"first place: 16 MB, past the FAT", "place k=0", "16777216"},
 		{"places are 64 MB apart", "place k=1", "83886080"},
@@ -223,6 +225,7 @@ func TestDiskSample(t *testing.T) {
 
 // The three situations of the counters and the sample (#786): the counter rises, there is no counter export, the disk is nearly empty. Output as TestDiskFlow / TestDiskRun.
 func TestDiskCounters(t *testing.T) {
+	t.Parallel()
 	const full = "w88=0x203F w93=0"
 	runDiskCases(t, []diskCase{
 		{"the counter rises during the raised pass: fell back to UDMA 2", "run mode=2 from=0 to=3 errmode=5", "2 2 2 2 16"},
@@ -240,6 +243,7 @@ func TestDiskCounters(t *testing.T) {
 
 // The spinner: only what the drive offers, in the direction the player turned (the list has 7 entries and wraps).
 func TestDiskPick(t *testing.T) {
+	t.Parallel()
 	runDiskCases(t, []diskCase{
 		{"first look, shown mode is offered", "pick cur=3 prev=255 offer=0xF", "3"},
 		{"first look, not offered: the next offered above (the console always offers the mode in use)", "pick cur=1 prev=255 offer=0x9", "3"},
@@ -258,6 +262,7 @@ func TestDiskPick(t *testing.T) {
 // The test of a raised mode: the same sample at UDMA 2 and at the new mode, compared (a difference once more), the kernel's error count watched; an error or a difference
 // goes back to UDMA 2. Output: code mode sets reads places (code 0 OK, 1 NOTEST, 2 FELL).
 func TestDiskRun(t *testing.T) {
+	t.Parallel()
 	runDiskCases(t, []diskCase{
 		{"raise 2 -> 5, healthy: kept; one baseline and one test read of 8 places, one SET FEATURES", "run mode=2 from=0 to=3", "0 5 1 2 16"},
 		{"raise 2 -> 3, healthy", "run mode=2 from=0 to=1", "0 3 1 2 16"},
@@ -291,6 +296,7 @@ func TestDiskRun(t *testing.T) {
 
 // The start and the menu: what is applied, what is saved. Output: saved try fell dirty mode sets reads (fell 0 none, 1 unavailable, 3 could not keep it).
 func TestDiskFlow(t *testing.T) {
+	t.Parallel()
 	const full = "w88=0x203F w93=0"
 	runDiskCases(t, []diskCase{
 		// the start (a proven mode: quick)

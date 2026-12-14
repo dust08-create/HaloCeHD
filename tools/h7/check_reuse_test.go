@@ -68,6 +68,7 @@ func reuseC(t *testing.T, extra map[string]string) (map[string]string, []Finding
 }
 
 func TestReuseMainLikeTree(t *testing.T) {
+	t.Parallel()
 	cur, hard := reuseC(t, nil)
 	if hard != nil || len(cur) != 1 || !hasKey(cur, "raw 0x2FC6C0 src/old.c:old_read") {
 		t.Fatalf("only the raw site of old.c: the filler, its consumer and the tick file are clean: %v %v", cur, hard)
@@ -75,6 +76,7 @@ func TestReuseMainLikeTree(t *testing.T) {
 }
 
 func TestReuseCallOutsideFiller(t *testing.T) {
+	t.Parallel()
 	cur, _ := reuseC(t, map[string]string{"src/features/shadows.c": "#include \"hal/proj.c\"\n" + tFeat + "int again(void) { int pv; return proj_view(&pv); }\n"})
 	if !hasKey(cur, "call proj_view src/features/shadows.c:again") {
 		t.Fatal(cur)
@@ -91,6 +93,7 @@ func TestReuseCallOutsideFiller(t *testing.T) {
 }
 
 func TestReuseTickPath(t *testing.T) {
+	t.Parallel()
 	cur, _ := reuseC(t, map[string]string{"src/tick.c": "#include \"hal/fctx.h\"\nint tk_step(void) { return fc_w.ok; }\n"})
 	if !hasKey(cur, "tick fc_w src/tick.c:tk_step") {
 		t.Fatal(cur)
@@ -105,6 +108,7 @@ func TestReuseTickPath(t *testing.T) {
 }
 
 func TestReuseRawTokenAndAlias(t *testing.T) {
+	t.Parallel()
 	cur, _ := reuseC(t, map[string]string{"src/gpu_rs.c": "unsigned rs(void) { return *(volatile unsigned short *)0X002FC6C0; }\n"})
 	if !hasKey(cur, "raw 0x2FC6C0 src/gpu_rs.c:rs") {
 		t.Fatal(cur)
@@ -121,6 +125,7 @@ func TestReuseRawTokenAndAlias(t *testing.T) {
 }
 
 func TestReuseBadRegistryFailsOutright(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ table, want string }{
 		{"proj_view\tfn\tfc_w.pv\tnosuch\twhy\n", "filler nosuch"},
 		{"nosuch_fn\tfn\tfc_w.pv\tfc_window\twhy\n", "nosuch_fn is not a C function"},
@@ -143,6 +148,7 @@ func TestReuseBadRegistryFailsOutright(t *testing.T) {
 }
 
 func TestReuseCInlineAsmString(t *testing.T) {
+	t.Parallel()
 	cur, _ := reuseC(t, map[string]string{"src/gpu_x.c": "/* 0x2FAD20 */\nvoid f(void) { /* 0x2FAD20 */ }  // 0x2FAD20\n"})
 	if hasKey(cur, "raw 0x2FAD20") {
 		t.Fatalf("comments stay free: %v", cur)
@@ -164,6 +170,7 @@ func reuseAsm(t *testing.T, a string, extra map[string]string) (map[string]strin
 }
 
 func TestReuseAsmPlantedPushAndSpellings(t *testing.T) {
+	t.Parallel()
 	cur, hard := reuseAsm(t, "hook:\n    ret\n", nil)
 	if len(cur) != 0 || hard != nil {
 		t.Fatal(cur, hard)
@@ -185,6 +192,7 @@ func TestReuseAsmPlantedPushAndSpellings(t *testing.T) {
 }
 
 func TestReuseAsmAliasMacroContinuation(t *testing.T) {
+	t.Parallel()
 	cur, _ := reuseAsm(t, "PL equ 0x2FAD20\nPL2 equ (PL)\n%macro GETP 0\n    mov eax,[PL2]\n%endmacro\nhook:\n    mov eax,[PL]\n    ret\n", nil)
 	if !hasKey(cur, "raw 0x2FAD20 src/asm/a.asm:-") || !hasKey(cur, "raw 0x2FAD20 src/asm/a.asm:hook") {
 		t.Fatal(cur)
@@ -201,6 +209,7 @@ func TestReuseAsmAliasMacroContinuation(t *testing.T) {
 }
 
 func TestReuseAsmCommentsStringsOffsetsPass(t *testing.T) {
+	t.Parallel()
 	cur, hard := reuseAsm(t, "; push 0x2FAD20 in a comment, it's fine\nhook:\n    mov eax,[eax+0x24]   ; [0x2FAD20] again\n    push 0x2FC6C4\n    push 0x2FAD2\n    push 0x2FAD200\n    push x2FAD20h\n    push 0x24\n    push 36\nmsg: db \"0x2FAD20\", 0\n    db '2FAD20h', `0x2FAD20`\ng_0x2FAD20: dd 0\n    ret\n", nil)
 	if len(cur) != 0 || hard != nil {
 		t.Fatal(cur, hard)
@@ -208,6 +217,7 @@ func TestReuseAsmCommentsStringsOffsetsPass(t *testing.T) {
 }
 
 func TestReuseAsmDataLabelOwnsItsRows(t *testing.T) {
+	t.Parallel()
 	cur, _ := reuseAsm(t, "hook:\n    push 0x2FAD20\n    ret\ntbl: dd 1,0x2FC6C0\n    dd 0\n", nil)
 	if len(cur) != 2 || !hasKey(cur, "raw 0x2FAD20 src/asm/a.asm:hook") || !hasKey(cur, "raw 0x2FC6C0 src/asm/a.asm:tbl") {
 		t.Fatal(cur)
@@ -215,6 +225,7 @@ func TestReuseAsmDataLabelOwnsItsRows(t *testing.T) {
 }
 
 func TestReuseAsmUnscannedIncludeFailsOutright(t *testing.T) {
+	t.Parallel()
 	_, hard := reuseAsm(t, "hook:\n    ret\n", map[string]string{"src/halo720.asm": "BITS 32\n%include \"asm/a.asm\"\n%ifdef X\n%include \"asm/missing.asm\"\n%endif\n"})
 	if len(hard) != 1 || !strings.Contains(hard[0].Msg, "missing.asm") {
 		t.Fatal(hard)
@@ -229,6 +240,7 @@ func TestReuseAsmUnscannedIncludeFailsOutright(t *testing.T) {
 }
 
 func TestReuseEmptyRegistrySkips(t *testing.T) {
+	t.Parallel()
 	tr := newMemTree(map[string]string{"src/a.c": "int a;\n"})
 	_, _, skip, err := reuseRun(context.Background(), tr, "reuse", false, func() (*sxIndex, error) { t.Fatal("no index needed"); return nil, nil })
 	if err != nil || !skip {
@@ -257,6 +269,7 @@ func lever(t *testing.T, extra map[string]string) (map[string]string, []Finding)
 }
 
 func TestLeverCleanTree(t *testing.T) {
+	t.Parallel()
 	cur, hard := lever(t, nil)
 	if len(cur) != 0 || hard != nil {
 		t.Fatal(cur, hard)
@@ -264,6 +277,7 @@ func TestLeverCleanTree(t *testing.T) {
 }
 
 func TestLeverKnobWithoutRow(t *testing.T) {
+	t.Parallel()
 	extra := lvA + "int a_new = 0; /* toggle */\nvoid a_use(void) { if (a_new) { } }\n"
 	cur, _ := lever(t, map[string]string{"src/a.c": extra})
 	if !hasKey(cur, "unlisted a_new") {
@@ -276,6 +290,7 @@ func TestLeverKnobWithoutRow(t *testing.T) {
 }
 
 func TestLeverIDMustBeInEnumAndRanked(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{"LR_NOPE", "LR_Y", "LR_N"} {
 		cur, _ := lever(t, map[string]string{leverTable: strings.ReplaceAll(lvTsv, "LR_X", id)})
 		if !hasKey(cur, "lever a_knob") {
@@ -285,6 +300,7 @@ func TestLeverIDMustBeInEnumAndRanked(t *testing.T) {
 }
 
 func TestLeverClassAndIDAgree(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ tsv, key string }{
 		{strings.Replace(lvTsv, "\tlever\t", "\tmaybe\t", 1), "class a_knob"},
 		{strings.Replace(lvTsv, "a_fix\tfixed\t-", "a_fix\tfixed\tLR_X", 1), "class a_fix"},
@@ -298,6 +314,7 @@ func TestLeverClassAndIDAgree(t *testing.T) {
 }
 
 func TestLeverWrittenOutsideGovAndOwner(t *testing.T) {
+	t.Parallel()
 	// the owner and gov.c may write; a fixed knob may be written by anyone
 	cur, _ := lever(t, map[string]string{
 		"src/a.c": lvA + "void a_set(void) { a_knob = 2; }\n",
@@ -313,6 +330,7 @@ func TestLeverWrittenOutsideGovAndOwner(t *testing.T) {
 }
 
 func TestLeverBadTableFailsOutright(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ tsv, want string }{
 		{lvTsv + "ghost\tfixed\t-\tno such knob\n", "ghost is not a knob"},
 		{lvTsv + "a_fix\tfixed\t-\ttwice\n", "duplicate row for a_fix"},
@@ -332,6 +350,7 @@ func TestLeverBadTableFailsOutright(t *testing.T) {
 // ---- the baseline ----
 
 func TestSetBaseline(t *testing.T) {
+	t.Parallel()
 	cur := map[string]string{"raw A f:g": "why"}
 	if f := judgeSetBaseline("b.txt", "r", "# h\nraw A f:g\twhy\n", nil, cur); len(f) != 0 {
 		t.Fatal(f)

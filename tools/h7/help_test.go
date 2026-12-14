@@ -11,6 +11,7 @@ import (
 )
 
 func TestHelpListsTheWholeSurface(t *testing.T) {
+	t.Parallel()
 	var out, errb bytes.Buffer
 	if code := realMain([]string{"help"}, &out, &errb); code != 0 {
 		t.Fatal(code)
@@ -46,6 +47,7 @@ func TestHelpListsTheWholeSurface(t *testing.T) {
 }
 
 func TestChecksRegistry(t *testing.T) {
+	t.Parallel()
 	// the expected IDs come from the sources: every ID: "x" literal in a non-test source file must be registered
 	re := regexp.MustCompile(`(?m)^\s+ID:\s+"([^"]+)"`)
 	files, _ := filepath.Glob("*.go")
@@ -81,6 +83,7 @@ func TestChecksRegistry(t *testing.T) {
 
 // The tests move time only through the injected clock: no source in this package may sleep.
 func TestNoSleepsInThisPackage(t *testing.T) {
+	t.Parallel()
 	files, _ := filepath.Glob("*.go")
 	for _, f := range files {
 		if f == "help_test.go" {

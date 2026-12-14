@@ -8,11 +8,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Every baseline path the code names is in data/baselines.txt, and every row of the list is well formed. A new
 // constant such as "tests/integ_new_baseline.txt" without a row fails here.
 func TestEveryBaselinePathConstantIsListed(t *testing.T) {
+	t.Parallel()
 	list, err := os.ReadFile("data/baselines.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +56,7 @@ func TestEveryBaselinePathConstantIsListed(t *testing.T) {
 }
 
 func TestJudgeNewBaseline(t *testing.T) {
+	t.Parallel()
 	list := "tests/a_baseline.txt\t2\tPM 12-11 test\n"
 	two := "# c\nk1\tw\nk2\tw\n"
 	three := two + "k3\tw\n"
@@ -75,6 +78,7 @@ func TestJudgeNewBaseline(t *testing.T) {
 }
 
 func TestParseBaselinesRefusesBadRows(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{"tests/a.txt\tx\tline\n", "tests/a.txt\t3\n", "tests/a.txt\t3\t\n", "tests/a.txt\t1\tl\ntests/a.txt\t1\tl\n"} {
 		if _, err := parseBaselines(bad); err == nil {
 			t.Errorf("%q parsed", bad)
@@ -85,6 +89,7 @@ func TestParseBaselinesRefusesBadRows(t *testing.T) {
 // The loophole through git: a baseline file the merge base does not have is a finding unless the merge base's list
 // allows it, and a list row added in the same change does not count.
 func TestNewBaselineThroughGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
@@ -123,7 +128,7 @@ func TestNewBaselineThroughGit(t *testing.T) {
 				t.Fatalf("%v %+v", err, rep)
 			}
 			var msgs []string
-			for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"asm"}, false)) {
+			for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"asm"}, false))) {
 				if r.Verdict == VTool || r.Verdict == VBudget {
 					t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
 				}
@@ -146,6 +151,7 @@ func TestNewBaselineThroughGit(t *testing.T) {
 }
 
 func TestFirstKeys(t *testing.T) {
+	t.Parallel()
 	k := firstKeys("# c\nsrc/a.asm:f reason here\n\nsym\tfile\twhy\n")
 	if len(k) != 2 || !k["src/a.asm:f"] || !k["sym"] {
 		t.Errorf("%v", k)
@@ -155,6 +161,7 @@ func TestFirstKeys(t *testing.T) {
 // The debt lists (stack baseline, dead allow, reldev allow) only shrink, and the `baselines` check ties the path
 // constants of the code to the list at the merge base.
 func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
+	t.Parallel()
 	fullOnly(t)
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
@@ -177,7 +184,7 @@ func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
 		t.Fatalf("%v %+v", err, rep)
 	}
 	got := map[string]string{}
-	for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "baselines"}, false)) {
+	for _, r := range runChecks(ctx, e, roomy(Select(checks, nil, []string{"stack", "baselines"}, false))) {
 		for _, f := range r.Findings {
 			got[r.ID] += f.Msg + "|"
 		}
@@ -188,4 +195,20 @@ func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
 	if !strings.Contains(got["baselines"], "tests/renamed_baseline.txt") || !strings.Contains(got["baselines"], "rose from 1 to 5") {
 		t.Errorf("baselines: %q", got["baselines"])
 	}
+}
+
+// roomy gives every selected check a budget of at least a minute. These tests judge a check's findings through real git
+// and real processes; the production budget (5 s for asm) is exercised by the runner tests, and on a loaded PC (the
+// whole gate runs at once) a test that borrows the production budget fails with BUDGET instead of judging (#860).
+func roomy(ds []Decision) []Decision {
+	out := make([]Decision, len(ds))
+	for i, d := range ds {
+		out[i] = d
+		if d.Check.Budget < time.Minute {
+			c := *d.Check
+			c.Budget = time.Minute
+			out[i].Check = &c
+		}
+	}
+	return out
 }

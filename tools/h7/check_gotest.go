@@ -80,7 +80,7 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	if prog == "" {
 		return nil, fmt.Errorf("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
 	}
-	out, err := runGo(ctx, e.Root, prog, env, append([]string{"test", "-trimpath"}, args...)...)
+	out, err := runGo(ctx, e.Root, prog, env, append([]string{"test", "-short", "-trimpath"}, args...)...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -88,7 +88,7 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 		// a package that failed gets one fresh run (-count=1): tools/scratch counts every process of the machine and fails
 		// on a busy one; a real failure fails twice, a pass is noted so the flake stays visible
 		if bad := failedPackages(out); len(bad) > 0 {
-			out2, err2 := runGo(ctx, e.Root, prog, env, append([]string{"test", "-trimpath", "-count=1"}, bad...)...)
+			out2, err2 := runGo(ctx, e.Root, prog, env, append([]string{"test", "-short", "-trimpath", "-count=1"}, bad...)...)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}

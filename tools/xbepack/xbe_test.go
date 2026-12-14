@@ -30,6 +30,7 @@ func sampleImage() Image {
 }
 
 func TestPackParseRoundTrip(t *testing.T) {
+	t.Parallel()
 	img := sampleImage()
 	b, err := Pack(img)
 	if err != nil {
@@ -89,6 +90,7 @@ func TestPackParseRoundTrip(t *testing.T) {
 }
 
 func TestPackRefuses(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*Image){
 		"entry outside":   func(i *Image) { i.Entry = 0x90000 },
 		"thunk outside":   func(i *Image) { i.Thunk = 0x1000 },
@@ -108,6 +110,7 @@ func TestPackRefuses(t *testing.T) {
 }
 
 func TestParseRefusesJunk(t *testing.T) {
+	t.Parallel()
 	if _, err := Parse([]byte("nope")); err == nil {
 		t.Error("short junk accepted")
 	}

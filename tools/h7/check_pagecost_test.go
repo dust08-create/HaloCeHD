@@ -15,6 +15,7 @@ func pcMsgs(fs []Finding) string {
 }
 
 func TestPagecostTable(t *testing.T) {
+	t.Parallel()
 	objs := []dcSym{{0x1000, 4095, "small"}, {0x2000, 4096, "exact"}, {0x3000, 4097, "two"}}
 	got := pcTable(0x20000, 0x10000, objs, 0, nil)
 	want := map[string]int{"buf:exact": 1, "buf:two": 2, "cave:asm": 16, "cave:c-module": pcPages(0x10000 - 4096 - 4097)}
@@ -32,6 +33,7 @@ func TestPagecostTable(t *testing.T) {
 }
 
 func TestPagecostList(t *testing.T) {
+	t.Parallel()
 	rows, bad := parsePcList("# c\nbuf:x\t2\t#808\tbecause\nbad line\nbuf:y\t2\t808\twhy\nbuf:z\t2\t#1\t \n")
 	if len(rows) != 1 || len(bad) != 3 {
 		t.Errorf("rows %v bad %d", rows, len(bad))
@@ -44,6 +46,7 @@ func pcBase() ([]pcItem, []pcRow) {
 }
 
 func TestJudgePagecost(t *testing.T) {
+	t.Parallel()
 	base, list := pcBase()
 	// main passes with itself
 	if fs := judgePagecost(pcIn{head: base, base: base, hasBase: true, list: list, baseList: list, hasBaseLst: true}); len(fs) != 0 {
@@ -81,6 +84,7 @@ func TestJudgePagecost(t *testing.T) {
 }
 
 func TestPagecostDiag(t *testing.T) {
+	t.Parallel()
 	list, bad := parsePcDiag("# c\nprefix\tdv_\tdev\nexact\tH720Stats\tk\nweird\n")
 	if len(list) != 2 || len(bad) != 1 {
 		t.Fatalf("list %v bad %v", list, bad)
@@ -143,6 +147,7 @@ const pcTestDis = `
 `
 
 func TestPagecostSites(t *testing.T) {
+	t.Parallel()
 	got, ind := pcSitesC(pcTestDis, pcTestAlloc())
 	var names []string
 	for n := range got {
@@ -170,6 +175,7 @@ func TestPagecostSites(t *testing.T) {
 }
 
 func TestPagecostSitesAsm(t *testing.T) {
+	t.Parallel()
 	simd := "3b5000\t90\t<1> start:\n3b5001\t68 00 00 10 00\t<1> push 0x100000\n3b5006\te8\t<1> call fb_pool_alloc\n" +
 		"3b5010\t90\t<1> mov [ptr_MmAllocateContiguous], eax\n3b5020\t6a 08\t<1> push 8\n3b5022\tff\t<1> jmp OCC_se_kalloc\n3b5030\tff\t<1> call [ptr_MmAllocateContiguous]\n" +
 		"3b5040\tff\t<1> call [0x1D6728]\n3b5050\tff\t<1> call eax\n3b5052\tff\t<1> jmp [table+eax*4]\n3b5060\tff\t<1> call 0x1565A\n"
@@ -224,6 +230,7 @@ func pcTestCtx() *pcCtx {
 }
 
 func TestPagecostBuffers(t *testing.T) {
+	t.Parallel()
 	rows, bad := parsePcBuffers("# c\nb1\tfn_a,asm:x\timm:fn_b*2\trelease\t#1\twhy\nb2\tfn_b\tsym:tab\tdev\t#1\twhy\nb3\tfn_c\t0\trelease,dev\t#1\tfree\nb4\tfn_d\t1\tbogus\t#1\tw\nb5\tfn_a\timm:fn_a\trelease,floor\t#1\tx\n")
 	if len(rows) != 4 || len(bad) != 1 {
 		t.Fatalf("rows %d bad %d", len(rows), len(bad))
@@ -272,6 +279,7 @@ func TestPagecostBuffers(t *testing.T) {
 }
 
 func TestPagecostIndirect(t *testing.T) {
+	t.Parallel()
 	base := map[string]int{"f": 1, "g": 2}
 	rows := []pcIndRow{{"h", 3, "#9", "new", 1}}
 	if fs := pcIndirectJudge(map[string]int{"f": 1, "g": 1}, base, true, nil, nil); len(fs) != 0 {
@@ -289,6 +297,7 @@ func TestPagecostIndirect(t *testing.T) {
 }
 
 func TestPagecostDiagDerived(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"src/dev/a.c":   "u32 dv_only;\nstatic u32 hidden;\nvoid dv_fn(void) { }\nvoid shared_fn(void) { }\n",
 		"src/occ.c":     "void shared_fn(void) { }\nvoid rel_fn(void) { }\n",
@@ -301,6 +310,7 @@ func TestPagecostDiagDerived(t *testing.T) {
 }
 
 func TestPagecostTicket(t *testing.T) {
+	t.Parallel()
 	base, list := pcBase()
 	g := []pcItem{{Name: "buf:a", Bytes: 12288, Pages: 3}, base[1]}
 	l := []pcRow{{"buf:a", 3, "#2", "x", 1}, list[1]}
@@ -315,6 +325,7 @@ func TestPagecostTicket(t *testing.T) {
 }
 
 func TestAllocDevAddrKind(t *testing.T) {
+	t.Parallel()
 	base := "# kind\ttoken\tclass\twhat\nregion-setup\tsrc/dev/dv_mem.c:dv_kmem\t-\tr\nname\tse_kalloc\twrapper\tw\n"
 	l, err := parseAllocators(base + "addr\t0x0001565A\twrapper\tstock XPhysicalAlloc\n")
 	if err != nil || l.addrVals[0x1565a].What != "stock XPhysicalAlloc" || len(l.slotVals) != 0 {

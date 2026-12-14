@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -47,7 +49,162 @@ func descendants(root int) []int {
 			p = pp
 		}
 	}
+	noteDescendants(root, out)
 	return out
+}
+
+// noteDescendants records what a snapshot of root's tree shows as ours. While root lives its chain to us must hold; once it
+// is gone (its children keep its pid as their parent) it counts when no live process has root's id any more, because a
+// live one with that id is not the process these children came from.
+func noteDescendants(root int, pids []int) {
+	if _, alive := ctimeOf(root); alive {
+		noteOurs(pids)
+		return
+	}
+	var tab procTab
+	for _, p := range pids {
+		if _, known := seenPids.Load(p); known {
+			continue
+		}
+		if tab == nil {
+			tab = snapTab()
+		}
+		if ct, ok := ctimeOf(p); ok && ct >= testStart && exeOK(tab, p) {
+			seenPids.Store(p, ct)
+		}
+	}
+}
+
+// A pid is only ever ended by these tests when it is provably one of ours. Windows reuses pids quickly and the tests run
+// in parallel, so a pid read from a file or a process snapshot can name an unrelated program by the time it is used (a
+// reused pid once hit the owner's Task Manager, #860). A pid is ours when all of these hold:
+//   - it started after this test binary and is one of the programs these tests start (extra guards), and
+//   - either its parent chain leads to this test process with every parent no younger than its child (a reused parent id
+//     is younger, so it breaks the chain), or this test saw it earlier (descendants snapshot, pid file read with the
+//     chain intact) and it still has the creation time it had then.
+//
+// A detached process whose parent is gone is only ours through the second route. Anything else is neither counted as a
+// survivor nor ended.
+var (
+	testStart int64 // creation time of this test process (FILETIME); set once in TestMain, read only afterwards
+	ourExes   = map[string]bool{"python.exe": true, "scratch.exe": true, "bash.exe": true, "powershell.exe": true, "conhost.exe": true, "cmd.exe": true}
+	seenPids  sync.Map // pid -> creation time it had when this test saw it as its own
+)
+
+func initOwnStart() {
+	me, _ := syscall.GetCurrentProcess()
+	testStart, _ = startTime(me)
+}
+
+// ctimeOf is the creation time of pid.
+func ctimeOf(pid int) (int64, bool) {
+	h, err := syscall.OpenProcess(0x1000, false, uint32(pid))
+	if err != nil {
+		return 0, false
+	}
+	defer syscall.CloseHandle(h)
+	return startTime(h)
+}
+
+// chainToUs says whether pid's parents, each no younger than its child, lead to this test process.
+func chainToUs(tab procTab, pid int) bool {
+	ct, ok := ctimeOf(pid)
+	if !ok {
+		return false
+	}
+	for n := 0; n < 32; n++ {
+		pp := tab[pid].ppid
+		if pp == 0 {
+			return false
+		}
+		if pp == os.Getpid() {
+			return true
+		}
+		pt, ok := ctimeOf(pp)
+		if !ok || pt > ct {
+			return false
+		}
+		pid, ct = pp, pt
+	}
+	return false
+}
+
+// noteOurs records the pids whose chain to us holds right now, so that they stay ours after their parents are gone.
+func noteOurs(pids []int) {
+	var tab procTab // one process-table snapshot for the whole list, taken when a pid is new
+	for _, p := range pids {
+		if _, known := seenPids.Load(p); known {
+			continue // already recorded; isOurs compares the creation time, so a reused id is not taken for it
+		}
+		if tab == nil {
+			tab = snapTab()
+		}
+		if chainToUs(tab, p) && exeOK(tab, p) {
+			if ct, ok := ctimeOf(p); ok {
+				seenPids.Store(p, ct)
+			}
+		}
+	}
+}
+
+// exeOK says whether pid runs one of the programs these tests start.
+func exeOK(tab procTab, pid int) bool {
+	return ourExes[strings.ToLower(tab[pid].exe)]
+}
+
+type procRec struct {
+	ppid int
+	exe  string
+}
+
+// procTab is one snapshot of the process table: parent id and program of every process.
+type procTab map[int]procRec
+
+func snapTab() procTab {
+	tab := procTab{}
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return tab
+	}
+	defer syscall.CloseHandle(snap)
+	var pe syscall.ProcessEntry32
+	pe.Size = uint32(unsafe.Sizeof(pe))
+	for err = syscall.Process32First(snap, &pe); err == nil; err = syscall.Process32Next(snap, &pe) {
+		tab[int(pe.ProcessID)] = procRec{int(pe.ParentProcessID), syscall.UTF16ToString(pe.ExeFile[:])}
+	}
+	return tab
+}
+
+func isOurs(pid int) bool {
+	ct, ok := ctimeOf(pid)
+	if !ok || ct < testStart {
+		return false
+	}
+	if v, ok := seenPids.Load(pid); ok && v.(int64) == ct {
+		return true // decided before for this very process (same creation time)
+	}
+	tab := snapTab()
+	if !exeOK(tab, pid) {
+		return false
+	}
+	if chainToUs(tab, pid) {
+		seenPids.Store(pid, ct)
+		return true
+	}
+	return false
+}
+
+// killOurs ends pid when isOurs says it is ours; it reports whether it did.
+func killOurs(pid int) bool {
+	if !isOurs(pid) {
+		return false
+	}
+	h, err := syscall.OpenProcess(1, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	return syscall.TerminateProcess(h, 1) == nil
 }
 
 // settle waits up to within for every pid to end, then ends and returns the ones that did not.
@@ -58,31 +215,53 @@ func settle(pids []int, within time.Duration) []int {
 	}
 	s := survivors(pids)
 	for _, p := range s {
-		if h, err := syscall.OpenProcess(1, false, uint32(p)); err == nil {
-			syscall.TerminateProcess(h, 1)
-			syscall.CloseHandle(h)
-		}
+		killOurs(p)
 	}
 	return s
 }
 
-func killPid(pid int) {
-	if h, err := syscall.OpenProcess(1, false, uint32(pid)); err == nil {
-		syscall.TerminateProcess(h, 1)
-		syscall.CloseHandle(h)
+func killPid(pid int) { killOurs(pid) }
+
+// killWorkers is how many kill runs go at once. Each run has its own process tree and pid file, and the survivor count
+// is per run, so the runs do not see each other; the random moment is still random.
+var killWorkers = min(max(runtime.NumCPU()/2, 2), 6)
+
+// forEachRun calls f(0..n-1) on killWorkers goroutines and returns when all are done.
+func forEachRun(n int, f func(i int)) {
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < killWorkers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				f(i)
+			}
+		}()
 	}
+	for i := 0; i < n; i++ {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
 }
 
 func TestLauncherKilledAtRandomMoments(t *testing.T) {
-	const runs = 150
+	runs := 150
+	if testing.Short() {
+		runs = 12 // one short round still proves the cleanup; the full 150 run without -short
+	}
 	script := writeScript(t, "spawn.py", spawnScript)
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	seed := time.Now().UnixNano()
+	var mu sync.Mutex
 	total, bad, started := 0, 0, 0
-	for i := 0; i < runs; i++ {
+	forEachRun(runs, func(i int) {
+		rng := rand.New(rand.NewSource(seed + int64(i)))
 		d := time.Duration(rng.Intn(251)) * time.Millisecond
 		cmd := exec.Command(testBin, "py", script, pidFile(fmt.Sprintf("rk%d.pids", i)), "sleep")
 		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		// look at the tree all the time until the kill: the launcher's death takes the tree down within milliseconds
 		var kids []int
@@ -92,15 +271,18 @@ func TestLauncherKilledAtRandomMoments(t *testing.T) {
 		cmd.Process.Kill()
 		cmd.Wait() // the launcher is gone: nothing can start a process after this
 		kids = union(kids, noConhost(descendants(cmd.Process.Pid)))
+		s := settle(kids, 6*time.Second)
+		mu.Lock()
+		defer mu.Unlock()
 		if len(kids) > 0 {
 			started++
 		}
 		total += len(kids)
-		if s := settle(kids, 6*time.Second); len(s) > 0 {
+		if len(s) > 0 {
 			bad++
 			t.Errorf("run %d (killed after %v): survivors %s", i, d, named(s))
 		}
-	}
+	})
 	t.Logf("%d runs, kill after 0 to 250 ms; in %d of them the child existed at the kill (%d processes seen); runs with survivors: %d", runs, started, total, bad)
 }
 
@@ -115,18 +297,23 @@ func TestShellKilledAtRandomMoments(t *testing.T) {
 	}
 	ps, _ := exec.LookPath("powershell.exe")
 	script := writeScript(t, "spawn.py", spawnScript)
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	seed := time.Now().UnixNano()
 	type kind struct {
 		name     string
 		runs     int
 		lo, span int
 	}
 	for _, k := range []kind{{"bash", 60, 0, 251}, {"powershell", 20, 700, 1500}} {
+		if testing.Short() {
+			k.runs = max(3, k.runs/10) // -short: a tenth of the rounds; run without -short for all of them
+		}
 		if k.name == "powershell" && ps == "" {
 			continue
 		}
+		var mu sync.Mutex
 		total, started, bad := 0, 0, 0
-		for i := 0; i < k.runs; i++ {
+		forEachRun(k.runs, func(i int) {
+			rng := rand.New(rand.NewSource(seed + int64(i)))
 			pf := pidFile(fmt.Sprintf("sk%s%d.pids", k.name, i))
 			var cmd *exec.Cmd
 			if k.name == "bash" {
@@ -135,7 +322,8 @@ func TestShellKilledAtRandomMoments(t *testing.T) {
 				cmd = exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", fmt.Sprintf("& '%s' py '%s' '%s' sleep; Write-Output after", testBin, script, pf))
 			}
 			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
+				t.Error(err)
+				return
 			}
 			time.Sleep(time.Duration(k.lo+rng.Intn(k.span)) * time.Millisecond)
 			killPid(cmd.Process.Pid)
@@ -149,21 +337,25 @@ func TestShellKilledAtRandomMoments(t *testing.T) {
 				}
 			}
 			kids := noConhost(union(before, descendants(cmd.Process.Pid)))
+			kn := named(kids)
+			s := settle(kids, 8*time.Second)
+			mu.Lock()
+			defer mu.Unlock()
 			if len(kids) > 0 {
 				started++
 			}
 			total += len(kids)
-			kn := named(kids)
-			if s := settle(kids, 8*time.Second); len(s) > 0 {
+			if len(s) > 0 {
 				bad++
 				t.Errorf("%s run %d: survivors %v of %s", k.name, i, s, kn)
 			}
-		}
+		})
 		t.Logf("%s: %d runs; the tree existed at the kill in %d (%d processes seen); runs with survivors: %d", k.name, k.runs, started, total, bad)
 	}
 }
 
 func TestStdinPipeNeverClosesIsRefused(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command(testBin, "py", "--time", "2")
 	w, _ := cmd.StdinPipe() // held open, nothing written
 	var out strings.Builder
@@ -184,6 +376,7 @@ func TestStdinPipeNeverClosesIsRefused(t *testing.T) {
 }
 
 func TestStdinEndlessIsRefused(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command(testBin, "py")
 	w, _ := cmd.StdinPipe()
 	var out strings.Builder
@@ -219,6 +412,7 @@ func TestStdinEndlessIsRefused(t *testing.T) {
 }
 
 func TestLongOutputThenErrorShowsTheError(t *testing.T) {
+	t.Parallel()
 	r := run(t, "import sys\nline = 'x' * 99 + '\\n'\nfor _ in range(300000):\n    sys.stdout.write(line)\nraise ValueError('THE REAL ERROR')\n", "py", "--time", "60")
 	if r.code != 1 || !strings.Contains(r.out, "error: ValueError: THE REAL ERROR") || !strings.Contains(r.out, "left out") {
 		t.Fatalf("code %d, %d bytes\n%.300s ... %s", r.code, len(r.out), r.out, r.out[max(0, len(r.out)-400):])
@@ -232,6 +426,7 @@ func TestLongOutputThenErrorShowsTheError(t *testing.T) {
 }
 
 func TestClosingLineGivesReasonFor124To127(t *testing.T) {
+	t.Parallel()
 	for _, c := range []int{124, 125, 126, 127} {
 		r := run(t, fmt.Sprintf("import sys\nsys.exit(%d)\n", c), "py")
 		if r.code != c || !strings.Contains(r.out, fmt.Sprintf("scratch: exit %d (the script's own exit code", c)) {
@@ -249,6 +444,7 @@ func TestClosingLineGivesReasonFor124To127(t *testing.T) {
 }
 
 func TestMoreGuardRails(t *testing.T) {
+	t.Parallel()
 	root := filepath.ToSlash(testRoot)
 	for _, p := range []string{root + "/CLAUDE.md", root + "/.claude/hooks/x.txt", root + "/toolchain/bin/x.exe"} {
 		os.MkdirAll(filepath.Join(testRoot, ".claude", "hooks"), 0o755)
@@ -278,6 +474,7 @@ func TestMoreGuardRails(t *testing.T) {
 }
 
 func TestPowerShell51PipedNonASCII(t *testing.T) {
+	t.Parallel()
 	ps, err := exec.LookPath("powershell.exe")
 	if err != nil {
 		t.Skip("no PowerShell")

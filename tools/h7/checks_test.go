@@ -9,6 +9,7 @@ import (
 )
 
 func TestEmailAllowlist(t *testing.T) {
+	t.Parallel()
 	a := parseAllow("# header\n\n  AB12  # who \n")
 	if len(a) != 1 || !a["ab12"] {
 		t.Fatalf("%v", a)
@@ -27,6 +28,7 @@ func TestEmailAllowlist(t *testing.T) {
 }
 
 func TestJudgeEmails(t *testing.T) {
+	t.Parallel()
 	log := "aaaaaaaaaaaa1111\tagent@halo720.local\tnoreply@github.com\n" +
 		"bbbbbbbbbbbb2222\tsomeone@halo720.local\tagent@halo720.local\n" + // a shared domain is not enough
 		"cccccccccccc3333\tagent@halo720.local\ta@b\n"
@@ -46,6 +48,7 @@ func TestJudgeEmails(t *testing.T) {
 }
 
 func TestControlChars(t *testing.T) {
+	t.Parallel()
 	line, col, val := controlChars([]byte("ok\tline\r\nsecond\x01x\nthird\x00\x1f\n\x0b"))
 	if len(val) != 4 || line[0] != 2 || col[0] != 7 || val[0] != 1 || line[1] != 3 || line[3] != 4 {
 		t.Errorf("%v %v %v", line, col, val)
@@ -61,6 +64,7 @@ func TestControlChars(t *testing.T) {
 }
 
 func TestJudgeModes(t *testing.T) {
+	t.Parallel()
 	recs := "100755 blob aaa\ttools/ok.sh\x00" +
 		"100644 blob bbb\ttools/pm/bad.sh\x00" +
 		"100644 blob ccc\ttools/hooks/pre-push\x00" +
@@ -81,6 +85,7 @@ func TestJudgeModes(t *testing.T) {
 }
 
 func TestJudgeNoPython(t *testing.T) {
+	t.Parallel()
 	ch := []Change{
 		{'A', "tools/new.py", ""}, {'M', "tools/old.py", ""}, {'D', "tools/gone.py", ""},
 		{'R', "tools/moved.py", "tools/was.py"}, {'C', "tools/copy.py", "tools/old.py"}, {'A', "tools/new.go", ""},
@@ -105,6 +110,7 @@ func TestJudgeNoPython(t *testing.T) {
 }
 
 func TestEmailsMalformedLogLineIsAToolError(t *testing.T) {
+	t.Parallel()
 	if _, err := judgeEmails("abc\tonly-two-fields\n", emailAllow); err == nil {
 		t.Fatal("a log line without 3 fields must be an error")
 	}
@@ -115,6 +121,7 @@ func TestEmailsMalformedLogLineIsAToolError(t *testing.T) {
 
 // The hook cases run the repository's real pre-push hook, not a stand-in.
 func TestPushHookCasesAgainstTheRealHook(t *testing.T) {
+	t.Parallel()
 	sh, err := findShell()
 	if err != nil {
 		t.Skip(err)
@@ -149,6 +156,7 @@ func TestPushHookCasesAgainstTheRealHook(t *testing.T) {
 }
 
 func TestParseBatch(t *testing.T) {
+	t.Parallel()
 	got, err := parseBatch([]byte("abc blob 5\nhel\nl\nabd blob 0\n\n"), []string{"a", "b"})
 	if err != nil || string(got[0]) != "hel\nl" || len(got[1]) != 0 {
 		t.Fatalf("%q %v", got, err)
@@ -161,6 +169,7 @@ func TestParseBatch(t *testing.T) {
 }
 
 func TestLocalPathHits(t *testing.T) {
+	t.Parallel()
 	deny := "# c\n" + nameDigest("zork") + "\n"
 	body := "ok C:/Users/USER/x and C:\\Users\\me\\y and /c/Users/Public/z\nbad C:\\Users\\" + "Zork\\a\nname Zork here\nfine /home/runner/w\n/mnt/c/Users/" + "bob/q\nbin\nescaped C:\\\\Users\\\\" + "Zork\\\\a"
 	lines, kinds := localPathHits([]byte(body), deny)

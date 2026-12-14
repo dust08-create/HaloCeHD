@@ -193,6 +193,7 @@ func caveMap(k *fakeKernel) {
 }
 
 func TestTrampBlobIsCurrent(t *testing.T) {
+	t.Parallel()
 	tl := tools(t)
 	b, err := TrampBlob(tl, src1Dir, t.TempDir())
 	if err != nil {
@@ -212,6 +213,7 @@ func TestTrampBlobIsCurrent(t *testing.T) {
 
 // the flat binary the cave carries is the same bytes as probe1's linked trampoline
 func TestTrampBlobIsProbe1sText(t *testing.T) {
+	t.Parallel()
 	tl := tools(t)
 	b, err := TrampBlob(tl, src1Dir, t.TempDir())
 	if err != nil {
@@ -230,6 +232,10 @@ func TestTrampBlobIsProbe1sText(t *testing.T) {
 
 // the stage block the cave builds is byte for byte probe1's for the same inputs: page 0 (parameters, GDT, trampoline), the zero page, the record
 func TestCaveStageBlockIsProbe1s(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	p := buildP1(t, k)
@@ -260,6 +266,7 @@ func TestCaveStageBlockIsProbe1s(t *testing.T) {
 
 // the cave's trampoline, from its own stage, reaches the contract's entry state with the record handed over; the record's SHA-256 is the pin
 func TestCaveTrampolineHandsOver(t *testing.T) {
+	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
@@ -279,6 +286,10 @@ func TestCaveTrampolineHandsOver(t *testing.T) {
 
 // a kernel file that is not the pin is refused before anything is staged
 func TestCaveRefusesAFileThatIsNotThePin(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	k := synthKernel(synthImage, 10)
 	cv := buildCave(t, k)
 	badHeader := synthKernel(synthImage, 10)
@@ -318,6 +329,7 @@ func TestCaveRefusesAFileThatIsNotThePin(t *testing.T) {
 // 750 pages of the game, in a few physical runs (and one run laid out backwards), come to fewer than 16 ranges with everything else live; a list that cannot hold
 // them all refuses instead of checking against a short one
 func TestCaveLiveRangesMerge(t *testing.T) {
+	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	cv := buildCave(t, k)
 	const pages = 750
@@ -420,6 +432,7 @@ func TestCaveLiveRangesMerge(t *testing.T) {
 
 // a live page inside the staging block, and a full list, are refusals of swap_prepare, with nothing staged
 func TestCaveRefusesAStageOnLiveMemory(t *testing.T) {
+	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	cv := buildCave(t, k)
 	sum := sha256.Sum256(k)
@@ -455,6 +468,7 @@ func TestCaveRefusesAStageOnLiveMemory(t *testing.T) {
 
 // the cave's kernel calls come from the export table, one trap per ordinal of probe1's import list, and the file read is read access and FILE_OPEN only
 func TestCaveBindsTheImportList(t *testing.T) {
+	t.Parallel()
 	cv := buildCave(t, synthKernel(synthImage, 10))
 	var ords []uint32
 	for _, f := range []string{filepath.Join(commonDir, "common_imports.h"), filepath.Join(src1Dir, "imports.h")} {
@@ -502,6 +516,7 @@ func TestCaveBindsTheImportList(t *testing.T) {
 }
 
 func TestCaveReadsReadOnlyWithFileOpen(t *testing.T) {
+	t.Parallel()
 	cv := buildCave(t, synthKernel(synthImage, 10))
 	game := `\Device\Harddisk0\Partition2\Games\Halo\default.xbe`
 	file := make([]byte, 0x6000)
@@ -569,6 +584,7 @@ func TestCaveReadsReadOnlyWithFileOpen(t *testing.T) {
 
 // the staging allocation: the first region with an empty page-directory entry that the kernel can give a block in, none when there is no room
 func TestCaveStageAlloc(t *testing.T) {
+	t.Parallel()
 	cv := buildCave(t, synthKernel(synthImage, 10))
 	for _, tc := range []struct {
 		name     string

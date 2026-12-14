@@ -147,6 +147,7 @@ func tObject() []byte {
 }
 
 func TestSectionSymbol(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		".text.foo": "foo", ".text.unlikely.foo.cold": "foo.cold", ".data.rel.local.tab": "tab", ".bss.g_x.0": "g_x.0",
 		".text": "", ".rodata": "", ".rodata.str1.1": "", ".rodata.cst16": "", ".rodata.cst4": "", ".comment": "", "text.x": "",
@@ -159,6 +160,7 @@ func TestSectionSymbol(t *testing.T) {
 }
 
 func TestFnHashesZeroRelocations(t *testing.T) {
+	t.Parallel()
 	o, err := openElf(tObject())
 	if err != nil {
 		t.Fatal(err)
@@ -180,6 +182,7 @@ func TestFnHashesZeroRelocations(t *testing.T) {
 }
 
 func TestFnHashesRelocationTypeAndOffsetStay(t *testing.T) {
+	t.Parallel()
 	o, err := openElf(tObject())
 	if err != nil {
 		t.Fatal(err)
@@ -206,6 +209,7 @@ func TestFnHashesRelocationTypeAndOffsetStay(t *testing.T) {
 }
 
 func TestCallsAndFuncs(t *testing.T) {
+	t.Parallel()
 	o, err := openElf(tObject())
 	if err != nil {
 		t.Fatal(err)
@@ -234,6 +238,7 @@ func TestCallsAndFuncs(t *testing.T) {
 }
 
 func TestOpenElfRefuses(t *testing.T) {
+	t.Parallel()
 	if _, err := openElf([]byte("hello")); err == nil {
 		t.Error("a non-ELF is refused")
 	}
@@ -249,6 +254,7 @@ func TestOpenElfRefuses(t *testing.T) {
 }
 
 func TestNmAndLdText(t *testing.T) {
+	t.Parallel()
 	nm := "Symbols from occ.o:\n\nName                  Value   Class        Type         Size     Line  Section\n" +
 		"occ_main             |00000010|   T  |            FUNC|00000020|     |.text.occ_main\n" +
 		"loc                  |00000000|   d  |          OBJECT|00000004|     |.data.loc\n" +
@@ -279,6 +285,7 @@ func res(flavour string, gc, defs []string) *analysisRes {
 }
 
 func TestDeadOnlyWhenEveryCompilingFlavourDiscardsIt(t *testing.T) {
+	t.Parallel()
 	// x: discarded in release, reached in dev: gated. y: discarded in release only and compiled nowhere else: dead. z: all three.
 	rs := []*analysisRes{
 		res("release", []string{"x", "y", "z"}, []string{"x", "y", "z"}),
@@ -295,6 +302,7 @@ func TestDeadOnlyWhenEveryCompilingFlavourDiscardsIt(t *testing.T) {
 }
 
 func TestDeadKeysCountCompilerNumberedSymbols(t *testing.T) {
+	t.Parallel()
 	k := deadKeyed(map[string][]string{"gov_reset": {"release"}, "pm0.7": {"release"}, "pm0.9": {"release"}, "qq.3": {"dev", "release"}})
 	var keys []string
 	for key := range k {
@@ -322,6 +330,7 @@ func TestDeadKeysCountCompilerNumberedSymbols(t *testing.T) {
 }
 
 func TestDeadAllowRows(t *testing.T) {
+	t.Parallel()
 	a, err := parseDeadAllow("# c\ntool_read\ttools/syms_reader.py\tthe tool reads it\n")
 	if err != nil || a["tool_read"].File != "tools/syms_reader.py" {
 		t.Fatalf("%v %v", a, err)
@@ -363,6 +372,7 @@ func TestDeadAllowRows(t *testing.T) {
 // ---- the baseline ----
 
 func TestSetBaselineIsShrinkOnly(t *testing.T) {
+	t.Parallel()
 	cur := map[string]setFinding{"a": {Why: "x"}, "c": {Why: "added"}}
 	mb := "a\told\n"
 	fs := judgeAnBaseline("r", "tests/b.txt", cur, "a\told\nc\tadded in this change\n", &mb, "fix it")
@@ -390,6 +400,7 @@ func TestSetBaselineIsShrinkOnly(t *testing.T) {
 // ---- dupbin ----
 
 func TestDupbinGroupsByHashAcrossFlavours(t *testing.T) {
+	t.Parallel()
 	rel := &analysisRes{Flavour: "release", Hash: []string{
 		"aa 63 aip_post", "aa 63 att_post", "bb 12 tiny1", "bb 12 tiny2", "cc 20 solo", "dd 18 clampi", "dd 18 rt_clamp", "dd 18 other_flavour_only",
 	}}
@@ -412,6 +423,7 @@ func TestDupbinGroupsByHashAcrossFlavours(t *testing.T) {
 // ---- own ----
 
 func TestParseEntries(t *testing.T) {
+	t.Parallel()
 	m, err := parseEntries("# head\nshadows = []\nculler = [\"a\", \"b\"] # why\nlong = [\n  \"x\", # c ]\n  \"y\",\n]\n")
 	if err != nil {
 		t.Fatal(err)
@@ -427,6 +439,7 @@ func TestParseEntries(t *testing.T) {
 }
 
 func TestScanOwnAsm(t *testing.T) {
+	t.Parallel()
 	f := scanOwnAsm("hook:\n    call OCC_c_fn\n    jne .local\n    jmp other   ; call commented_out\n"+
 		"ptr_x:    dd 0\nptr_y:\n    dd 0\nsub:\n    call [ptr_x]\n    FR_KCALL k, KIMP_X, fr_pool_free\n    jmp dword [tab]\n", nil, false)
 	if !reflect.DeepEqual(f.labels, []string{"hook", "sub"}) {
@@ -458,6 +471,7 @@ func TestScanOwnAsm(t *testing.T) {
 }
 
 func TestOwnEdgesAndEntries(t *testing.T) {
+	t.Parallel()
 	mods := []ownerModule{{"a", []string{"src/a*"}}, {"b", []string{"src/b*"}}, {"c", []string{"src/c.asm"}}}
 	cfiles := map[string]map[string]string{
 		"src/occ.c": {"a_fn": "src/a.c", "b_entry": "src/b.c", "b_other": "src/b.c", "same": "src/a.c", "a_helper": "src/a2.c", "b_var": "src/b.c"},
@@ -507,6 +521,7 @@ func TestOwnEdgesAndEntries(t *testing.T) {
 }
 
 func TestAnalysisChecksAreSelectedBySource(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{"dead", "dupbin", "own"} {
 		for _, p := range []string{"src/a.c", "src/asm/x.asm", "src/recipe/flavours.tsv"} {
 			ran := false
@@ -523,6 +538,7 @@ func TestAnalysisChecksAreSelectedBySource(t *testing.T) {
 }
 
 func TestScanOwnAsmMacrosAndNearShort(t *testing.T) {
+	t.Parallel()
 	hdr := "%macro HYB_CALL0 1\n    pushfd\n    call occ_xsave\n    call %1\n    popfd\n%endmacro\n%macro T0D_PT 1\n    call near OCC_%1\n    jmp short fixed_tail\n%endmacro\n%macro NOARG 1\n    nop\n%endmacro\n"
 	macros := map[string]*ownMacro{}
 	collectOwnMacros(hdr, macros)
@@ -548,6 +564,7 @@ func TestScanOwnAsmMacrosAndNearShort(t *testing.T) {
 }
 
 func TestFirstErrorKeepsTheRealError(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // a sibling's failure cancelled this context
 	real := fmt.Errorf("occ.c: boom")

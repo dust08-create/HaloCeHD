@@ -42,6 +42,7 @@ func symbols(t *testing.T, path string) map[string]uint32 {
 // Both builds, from the real sources with the real tools: the SIMD check of the disassembly, the header read back from the file, the import
 // table, the trampoline's size and position independence, and no use of port 0xCF9.
 func TestRealBuild(t *testing.T) {
+	t.Parallel()
 	tl := tools(t)
 	v := loadLayout(t)
 	for _, jump := range []bool{false, true} {
@@ -115,6 +116,7 @@ func TestRealBuild(t *testing.T) {
 
 // The detector must see what it claims to see: an object with an x87 and an SSE instruction in it is refused.
 func TestSIMDCheckSeesRealInstructions(t *testing.T) {
+	t.Parallel()
 	tl := tools(t)
 	dir := t.TempDir()
 	for name, line := range map[string]string{"x87": "fld1", "sse": "movaps xmm0, xmm1", "mmx": "paddb mm0, mm1", "emms": "emms"} {
@@ -154,6 +156,7 @@ func namesPortCF9(disasm string) bool {
 
 // The port-0xCF9 detector finds a real use of the port in real objdump output, and ignores the flat-code descriptor 0x00CF9A00.
 func TestPortCF9DetectorSeesTheRealThing(t *testing.T) {
+	t.Parallel()
 	tl := tools(t)
 	dir := t.TempDir()
 	asm := filepath.Join(dir, "r.asm")

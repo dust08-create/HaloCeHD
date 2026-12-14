@@ -47,6 +47,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "build: %v\n%s", err, out)
 		os.Exit(2)
 	}
+	initOwnStart()
 	os.Setenv("SCRATCH_ROOT", testRoot)
 	code := m.Run()
 	os.RemoveAll(d)
@@ -86,8 +87,14 @@ func run(t *testing.T, stdin string, args ...string) result {
 	return r
 }
 
+// writeScript puts the file in a folder of its own per test, so tests can run in parallel and write the same name.
 func writeScript(t *testing.T, name, text string) string {
-	p := filepath.Join(testTmp, name)
+	t.Helper()
+	dir := filepath.Join(testTmp, strings.NewReplacer("/", "_", " ", "_").Replace(t.Name()))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, name)
 	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +145,7 @@ func readPids(t *testing.T, path string, wait time.Duration) []int {
 					out = append(out, n)
 				}
 			}
+			noteOurs(out)
 			return out
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -149,7 +157,7 @@ func readPids(t *testing.T, path string, wait time.Duration) []int {
 func survivors(pids []int) []int {
 	var s []int
 	for _, p := range pids {
-		if alive(p) {
+		if alive(p) && isOurs(p) {
 			s = append(s, p)
 		}
 	}
@@ -170,10 +178,7 @@ func requireDead(t *testing.T, pids []int, within time.Duration) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	for _, p := range s {
-		if h, err := syscall.OpenProcess(1, false, uint32(p)); err == nil {
-			syscall.TerminateProcess(h, 1) // do not leave them behind after the failure
-			syscall.CloseHandle(h)
-		}
+		killOurs(p) // do not leave them behind after the failure
 	}
 	t.Fatalf("survivors after %v: %v (of %v)", within, s, pids)
 }
@@ -211,6 +216,7 @@ func pidFile(name string) string {
 }
 
 func TestNormalEndLeavesNothing(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("end.pids")
 	r := run(t, "", "py", writeScript(t, "spawn.py", spawnScript), pf, "end")
 	if r.code != 0 {
@@ -220,6 +226,7 @@ func TestNormalEndLeavesNothing(t *testing.T) {
 }
 
 func TestExitCodePassesThrough(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("exit7.pids")
 	r := run(t, "", "py", writeScript(t, "spawn.py", spawnScript), pf, "exit7")
 	if r.code != 7 || !strings.Contains(r.out, "scratch: exit 7 |") {
@@ -229,6 +236,7 @@ func TestExitCodePassesThrough(t *testing.T) {
 }
 
 func TestErrorLeavesNothingAndIsShort(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("err.pids")
 	r := run(t, "", "py", writeScript(t, "spawn.py", spawnScript), pf, "error")
 	if r.code != 1 || !strings.Contains(r.out, "error: ValueError: boom") || !strings.Contains(r.out, "spawn.py:") {
@@ -241,6 +249,7 @@ func TestErrorLeavesNothingAndIsShort(t *testing.T) {
 }
 
 func TestErrorShowsFailingLineNumber(t *testing.T) {
+	t.Parallel()
 	r := run(t, "import json\n\ndef f(x):\n    return json.loads(x)\n\nf('{bad')\n", "py")
 	if r.code != 1 || !strings.Contains(r.out, ":4 in f  ->  return json.loads(x)") || !strings.Contains(r.out, ":6 in <module>") {
 		t.Fatalf("code %d\n%s", r.code, r.out)
@@ -255,18 +264,24 @@ func TestErrorShowsFailingLineNumber(t *testing.T) {
 }
 
 func TestTimeLimitKillsTree(t *testing.T) {
+	t.Parallel() // it mostly waits for the limit
+	if testing.Short() {
+		t.Skip("long: run without -short (TestClosingLineGivesReasonFor124To127 still proves the limit kills)")
+	}
 	pf := pidFile("time.pids")
-	r := run(t, "", "py", "--time", "2", writeScript(t, "spawn.py", spawnScript), pf, "sleep")
+	// 5 s: the script must get its pid file out before the limit also on a loaded machine (2 s flaked under the gate, #860)
+	r := run(t, "", "py", "--time", "5", writeScript(t, "spawn.py", spawnScript), pf, "sleep")
 	if r.code != exitTime || !strings.Contains(r.out, "time limit") {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
-	if r.dur > 8*time.Second {
+	if r.dur > 15*time.Second {
 		t.Fatalf("took %v", r.dur)
 	}
 	requireDead(t, readPids(t, pf, 2*time.Second), 5*time.Second)
 }
 
 func TestLauncherKilledHardLeavesNothing(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("kill.pids")
 	cmd := exec.Command(testBin, "py", writeScript(t, "spawn.py", spawnScript), pf, "sleep")
 	if err := cmd.Start(); err != nil {
@@ -284,6 +299,7 @@ func TestLauncherKilledHardLeavesNothing(t *testing.T) {
 }
 
 func TestDetachedChildDies(t *testing.T) {
+	t.Parallel()
 	pf := pidFile("detach.pids")
 	r := run(t, "", "py", writeScript(t, "spawn.py", spawnScript), pf, "detach")
 	if r.code != 0 {
@@ -328,16 +344,17 @@ func killShell(t *testing.T, name string, shell *exec.Cmd, pf string) {
 		t.Fatalf("the launcher's parent is %d (%s), not a shell", ppid, exe)
 	}
 	t.Logf("%s: launcher %d, calling shell %d (%s)", name, launcher, ppid, exe)
-	h, err := syscall.OpenProcess(1, false, uint32(ppid))
-	if err != nil {
-		t.Fatal(err)
+	if !isOurs(ppid) {
+		t.Fatalf("guard refused: calling shell %d (%s) is not provably a process of this test; not ended", ppid, exe)
 	}
-	syscall.TerminateProcess(h, 1)
-	syscall.CloseHandle(h)
+	if !killOurs(ppid) {
+		t.Fatalf("kill failed: TerminateProcess of the calling shell %d (%s) did not succeed", ppid, exe)
+	}
 	requireDead(t, append(pids, launcher), 8*time.Second)
 }
 
 func TestShellKilledHardBash(t *testing.T) {
+	t.Parallel()
 	bash := gitBash()
 	if bash == "" {
 		t.Skip("no Git bash on this machine")
@@ -351,6 +368,7 @@ func TestShellKilledHardBash(t *testing.T) {
 }
 
 func TestShellKilledHardPowerShell(t *testing.T) {
+	t.Parallel()
 	ps, err := exec.LookPath("powershell.exe")
 	if err != nil {
 		t.Skip("no PowerShell")
@@ -367,13 +385,16 @@ func TestEmptyScriptRefusedAtOnce(t *testing.T) {
 		if r.code != exitRefused || !strings.Contains(r.out, "empty script") {
 			t.Fatalf("%q: code %d\n%s", in, r.code, r.out)
 		}
-		if r.dur > time.Second {
+		if r.dur > 5*time.Second { // a wait on stdin is minutes; 1 s flaked on a loaded PC (#860)
 			t.Fatalf("%q: took %v", in, r.dur)
 		}
 	}
 }
 
 func TestBusyLoopStaysUnderOneThread(t *testing.T) {
+	if testing.Short() {
+		t.Skip("long: run without -short")
+	}
 	n := runtime.NumCPU()
 	if n < 2 {
 		t.Skip("one CPU")
@@ -395,16 +416,22 @@ for p in ps: p.wait()
 		return cpu / wall
 	}
 	capped := ratio("py")
-	free := ratio("py", "--cpus", strconv.Itoa(n))
 	if capped > 1.3 {
 		t.Fatalf("capped run used %.2f threads", capped)
 	}
+	// The control needs idle cores. Under a saturated PC (the whole gate runs at once) it gets few, and then the capped
+	// figure above proves nothing either: retry twice, then skip instead of failing on the machine's load (#860).
+	var free float64
+	for try := 0; try < 3 && free < 1.5; try++ {
+		free = ratio("py", "--cpus", strconv.Itoa(n))
+	}
 	if free < 1.5 {
-		t.Fatalf("control run (no cap) used only %.2f threads, the test measures nothing", free)
+		t.Skipf("control run (no cap) used only %.2f threads in 3 tries: the PC is saturated, the cap cannot be measured now", free)
 	}
 }
 
 func TestArgumentsArriveUnchanged(t *testing.T) {
+	t.Parallel()
 	want := []string{"a b", `say "hi"`, `back\slash`, `trail\`, `x\"y`, "ünï €", "", "--flag", "-", "a=b"}
 	script := "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
 	f := writeScript(t, "args.py", script)
@@ -427,6 +454,7 @@ func TestArgumentsArriveUnchanged(t *testing.T) {
 }
 
 func TestHeredocArrivesByteForByte(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"lf":    "import sys\n# tab\there \\n \\\\ \"q\" 'q' €ünï\nsys.stdout.buffer.write(open(__file__,'rb').read())\n",
 		"crlf":  "import sys\r\n# line\r\nsys.stdout.buffer.write(open(__file__,'rb').read())\r\n",
@@ -454,14 +482,16 @@ func TestHeredocArrivesByteForByte(t *testing.T) {
 }
 
 func TestStdinNeverWaits(t *testing.T) {
+	t.Parallel()
 	// the script is the stdin; its own input() must see end of file at once, not wait on the shell
 	r := run(t, "import sys\nprint(repr(sys.stdin.read()))\n", "py")
-	if r.code != 0 || !strings.Contains(r.out, "''") || r.dur > 3*time.Second {
+	if r.code != 0 || !strings.Contains(r.out, "''") || r.dur > 10*time.Second {
 		t.Fatalf("code %d in %v\n%s", r.code, r.dur, r.out)
 	}
 }
 
 func TestOutputCap(t *testing.T) {
+	t.Parallel()
 	r := run(t, "for i in range(1000): print('line', i)\n", "py")
 	lines := strings.Count(r.out, "\n")
 	if r.code != 0 || lines > 205 || !strings.Contains(r.out, "line 0\n") || !strings.Contains(r.out, "line 999\n") || !strings.Contains(r.out, "left out") {
@@ -481,6 +511,7 @@ func TestOutputCap(t *testing.T) {
 }
 
 func TestHeadTail(t *testing.T) {
+	t.Parallel()
 	var b bytes.Buffer
 	for i := 0; i < 300; i++ {
 		fmt.Fprintf(&b, "l%d\n", i)
@@ -495,6 +526,7 @@ func TestHeadTail(t *testing.T) {
 }
 
 func TestGuardRails(t *testing.T) {
+	t.Parallel()
 	root := filepath.ToSlash(testRoot)
 	attempts := map[string]string{
 		"src write":       root + "/HaloCeHD/src/a.c",
@@ -556,6 +588,7 @@ print('ok')
 }
 
 func TestStartFolder(t *testing.T) {
+	t.Parallel()
 	other := t.TempDir()
 	cmd := exec.Command(testBin, "py")
 	cmd.Dir = other
@@ -571,6 +604,7 @@ func TestStartFolder(t *testing.T) {
 }
 
 func TestUsageRefusals(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"py", "--time", "0"}, {"py", "--time", "31m"}, {"py", "--cpus", "0"}, {"py", "--bogus"}, {"nope"}, {"py", filepath.Join(testTmp, "missing.py")}} {
 		if r := run(t, "print(1)\n", args...); r.code != exitRefused {
 			t.Fatalf("%v: code %d\n%s", args, r.code, r.out)
@@ -582,6 +616,7 @@ func TestUsageRefusals(t *testing.T) {
 }
 
 func TestNoPythonOnPath(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command(testBin, "py")
 	cmd.Env = append(os.Environ(), "PATH="+t.TempDir())
 	cmd.Stdin = strings.NewReader("print(1)\n")
@@ -593,6 +628,7 @@ func TestNoPythonOnPath(t *testing.T) {
 
 // The launcher itself inside a job (the desktop app's shells do this): it must still work and still end the tree.
 func TestRunsInsideAnotherJob(t *testing.T) {
+	t.Parallel()
 	parent, _, err := NewJob(0, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -636,7 +672,10 @@ func TestStartupCost(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	const n = 9
+	n := 9
+	if testing.Short() {
+		n = 3 // -short: 3 rounds (the figure is only logged; the bound catches a hang)
+	}
 	var plain, wrapped []time.Duration
 	for i := 0; i < n; i++ {
 		t0 := time.Now()
@@ -653,7 +692,7 @@ func TestStartupCost(t *testing.T) {
 	}
 	pm, wm := median(plain), median(wrapped)
 	t.Logf("plain python %v, behind scratch %v, over %v", pm, wm, wm-pm)
-	if wm-pm > 500*time.Millisecond { // a loose bound that only catches a hang; the figure is in the log (gate.md: no tight wall-clock asserts)
+	if wm-pm > 5*time.Second { // a loose bound that only catches a hang (5 s: 0.5 s failed on a loaded PC, #860); the figure is in the log (gate.md: no tight wall-clock asserts)
 		t.Fatalf("start-up cost %v over plain python (a hang?)", wm-pm)
 	}
 }

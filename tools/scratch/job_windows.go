@@ -311,7 +311,7 @@ func startTime(h syscall.Handle) (int64, bool) {
 }
 
 // WatchParent calls gone() when the process that started the launcher ends (the calling shell died). It returns a note
-// when it cannot watch. A parent that started after us (its id was reused) is not watched.
+// when it cannot watch. A parent that started after us (its id was reused) means the real parent is gone.
 func WatchParent(gone func()) (note string) {
 	ppid, ok := parentPID()
 	if !ok || ppid == 0 {
@@ -329,7 +329,11 @@ func WatchParent(gone func()) (note string) {
 	pt, ok1 := startTime(h)
 	mt, ok2 := startTime(me)
 	if ok1 && ok2 && pt > mt {
+		// The process with our parent's id started after us: a parent is always older than its child, so our real parent
+		// is gone and its id was reused (busy machine). Treat it as the calling shell having died (#860: a launcher
+		// outlived its killed shell in TestShellKilledAtRandomMoments under load).
 		syscall.CloseHandle(h)
+		gone()
 		return ""
 	}
 	go func() {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestGoTestTargets(t *testing.T) {
+	t.Parallel()
 	ch := func(p ...string) []Change {
 		var o []Change
 		for _, x := range p {

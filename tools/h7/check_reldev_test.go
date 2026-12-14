@@ -31,6 +31,7 @@ func keys(m map[string]int) []string {
 }
 
 func TestReldevMapNamesReadValueNameRowsOnly(t *testing.T) {
+	t.Parallel()
 	got := reldevMapNames("-- Symbols --\nValue Name\n0042BD3C  OCC_x\n00000005  GOR\nzzzz  nothex\n0042BD3C  two names\n")
 	if len(got) != 2 || !got["OCC_x"] || !got["GOR"] {
 		t.Errorf("%v", got)
@@ -38,6 +39,7 @@ func TestReldevMapNamesReadValueNameRowsOnly(t *testing.T) {
 }
 
 func TestReldevCScannerFindsDefinitionsNotDeclarations(t *testing.T) {
+	t.Parallel()
 	// what `gcc -E` leaves: no directives, no comments, macros expanded
 	src := "static int s1;\nextern int e1;\nint g1;\nint g2 = 3, g3[4] = {1,2};\nvoid proto(int);\n" +
 		"void def(int a) { int local; local = a; }\nstatic void sdef(void) {}\nstruct t { int a; };\nstruct t tv;\nstruct { int q; } anon;\n" +
@@ -68,6 +70,7 @@ func TestReldevCScannerFindsDefinitionsNotDeclarations(t *testing.T) {
 }
 
 func TestReldevLabelOf(t *testing.T) {
+	t.Parallel()
 	for line, want := range map[string]string{
 		"live_a:":         "live_a",
 		"DEV_EQ equ 5":    "DEV_EQ",
@@ -90,6 +93,7 @@ func TestReldevLabelOf(t *testing.T) {
 
 // the asm regions follow the guards: the labels of a dev view minus the release view's, a file of src/dev is dev whole.
 func TestReldevAsmViewsFollowTheGuards(t *testing.T) {
+	t.Parallel()
 	tr := newMemTree(map[string]string{
 		"src/halo720.asm": "live_a:\n%ifdef TELEM\ndev_a:\nDEV_EQ equ 5\n%else\nelse_live:\n%endif\n%ifndef PLAYTEST\nrel_only:\n%else\npt_only:\n%endif\n" +
 			"%ifdef OTHER\nother_live:\n%endif\n%ifndef TELEM\nboth:\n%else\nboth:\n%endif\n%include \"dev/d.asm\"\n",
@@ -124,6 +128,7 @@ func TestReldevAsmViewsFollowTheGuards(t *testing.T) {
 }
 
 func TestReldevAccNamesDefinedInDevAndLiveAreExempt(t *testing.T) {
+	t.Parallel()
 	a := newReldevAcc()
 	site := func(f string, l int) reldevSite { return reldevSite{f, l} }
 	a.add(false, map[string]reldevSite{"OCC_shared": site("src/a.c", 1), "OCC_live": site("src/a.c", 2), "OCC_inwhole": site("src/dev/w.c", 1)})
@@ -166,6 +171,7 @@ func relXBE(ords ...uint32) []byte {
 }
 
 func TestReldevImportsEqualStockPassExtraFailsAllowWaivesAndGoesStale(t *testing.T) {
+	t.Parallel()
 	stock, err := reldevImports(relXBE(1, 2, 3))
 	if err != nil || len(stock) != 3 || !stock[1] || !stock[3] {
 		t.Fatalf("%v %v", stock, err)
@@ -239,6 +245,7 @@ func relRun(set *reldevSet, rel []string, dev []string, ords ...uint32) reldevOu
 }
 
 func TestReldevCleanReleasePasses(t *testing.T) {
+	t.Parallel()
 	o := relRun(relFixtureSet(), []string{"live_l", "OCC_live_g"}, relDevNames, 1, 2, 3)
 	if len(o.findings) != 0 || !strings.Contains(o.info[0], "none of 6 dev symbol(s)") {
 		t.Errorf("%+v %v", o.findings, o.info)
@@ -246,6 +253,7 @@ func TestReldevCleanReleasePasses(t *testing.T) {
 }
 
 func TestReldevPlantedDevSymbolsFail(t *testing.T) {
+	t.Parallel()
 	for _, plant := range relDevNames {
 		o := relRun(relFixtureSet(), []string{"live_l", plant}, relDevNames, 1, 2, 3)
 		if len(o.findings) != 1 || !strings.Contains(o.findings[0].Msg, "dev symbol "+plant+" is in the release link map") || o.findings[0].File != "src/dev/d.c" || o.findings[0].Line == 0 {
@@ -255,6 +263,7 @@ func TestReldevPlantedDevSymbolsFail(t *testing.T) {
 }
 
 func TestReldevScanThatFindsNothingInTheDevMapsFails(t *testing.T) {
+	t.Parallel()
 	for name, dev := range map[string][]string{"nothing": {"unrelated"}, "half": relDevNames[:2]} {
 		o := relRun(relFixtureSet(), []string{"live_l"}, dev, 1, 2, 3)
 		found := false
@@ -268,6 +277,7 @@ func TestReldevScanThatFindsNothingInTheDevMapsFails(t *testing.T) {
 }
 
 func TestReldevEmptyDerivationAndMissingDevMapsFail(t *testing.T) {
+	t.Parallel()
 	empty := &reldevSet{Known: relSet()}
 	o := relRun(empty, []string{"live_l"}, nil, 1, 2, 3)
 	var msgs []string
@@ -289,6 +299,7 @@ func TestReldevEmptyDerivationAndMissingDevMapsFail(t *testing.T) {
 }
 
 func TestReldevCoverageGuardAndKeywordGuard(t *testing.T) {
+	t.Parallel()
 	set := relFixtureSet()
 	// the dev maps hold OCC_ names no view defined: the scan reads too little
 	unknown := append([]string{"OCC_mystery1", "OCC_mystery2", "OCC_mystery3", "OCC_mystery4"}, relDevNames...)
@@ -313,6 +324,7 @@ func TestReldevCoverageGuardAndKeywordGuard(t *testing.T) {
 }
 
 func TestReldevAllowFileHeaderRowsAreComments(t *testing.T) {
+	t.Parallel()
 	al, err := reldevAllow("# kernel imports the release image may hold\n\n12\tneeded\n")
 	if err != nil || len(al) != 1 || al[12] != "needed" {
 		t.Errorf("%v %v", al, err)

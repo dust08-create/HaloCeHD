@@ -7,6 +7,7 @@ Standalone `.xbe` programs that are not the game: the kernel loader of #774 (sta
 ## Owns
 
 - `loader/probe0/`: C (`main.c`, `hw.c`, `gfx.c`, `probe0.h`, `font5x7.h`), one assembly file (`tramp.asm`, 158 lines with comments, 146 without, 124 instructions, 330 bytes: position-independent, no relocation, copied to the staging block), `layout.h` (every address the probe stages or avoids; the build turns it into the nasm include), `probe0.ld`.
+- Under `go test -short` (the gate's gotest check) eight slow xbepack tests skip: `TestKswapRefusals`, `TestCaveRefusesAFileThatIsNotThePin`, `TestCaveStageBlockIsProbe1s`, `TestProbe1Reproducible`, `TestProbe1DryBuild`, `TestProbe1KfileCheck`, `TestProbe1BuildChecks` and `TestRealKernelFileIfPresent`. A change to kswap, the cave or probe1 needs a full `go test ./tools/xbepack` (no `-short`) run before merge (#860).
 - `tools/xbepack/` (Go, stdlib only): the xbe writer and reader, the ELF front end, the probe0 build (`xbepack probe0`) and its tests.
 
 Outside `src/`, so release, playtest and dev stay byte-identical (the `build` check is not even selected). Release +0 B, GPU work per frame none.

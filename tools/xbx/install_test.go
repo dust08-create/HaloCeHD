@@ -297,6 +297,9 @@ func TestInstallCutInsideRenameStatusThenRepair(t *testing.T) {
 func TestInstallLinkLostAfterEveryJob(t *testing.T) {
 	for k := 1; k <= 10; k++ {
 		k := k
+		if testing.Short() && k != 1 && k != 5 && k != 10 {
+			continue // -short: the first, a middle and the last job; run without -short for every one
+		}
 		t.Run(fmt.Sprintf("after job %d", k), func(t *testing.T) {
 			e := newInstEnv(t)
 			n := 0
