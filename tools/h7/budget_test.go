@@ -91,3 +91,45 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		t.Error("a pattern that does not compile was accepted")
 	}
 }
+
+// A deleted targets.tsv is not an escape (every row is a removal), and an `on` image row with no build stage carries its last
+// known value, or fails as unmeasured.
+func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("H7_STATE", state)
+	t.Setenv("H7_APPROVALS", "")
+	dir := t.TempDir()
+	gitFx(t, dir, "init", "-q", "-b", "main")
+	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
+	putFx(t, dir, termsFile, "halo\n")
+	putFx(t, dir, "tools/x/a.go", "package x\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "base")
+	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	judge := func() CheckResult {
+		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+		if err != nil || rep != nil {
+			t.Fatalf("%v %+v", err, rep)
+		}
+		r := &Report{}
+		addBudget(context.Background(), e, r)
+		if len(r.Checks) != 1 {
+			t.Fatalf("no budget row: %+v", r)
+		}
+		return r.Checks[0]
+	}
+	putFx(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
+	gitFx(t, dir, "commit", "-q", "-a", "-m", "tools only")
+	if c := judge(); c.Verdict != "FAIL" {
+		t.Errorf("an on row nothing measured passed: %+v", c)
+	}
+	putFx(t, state, "values.tsv", "xbe/dev/region\t50\n")
+	if c := judge(); c.Verdict != "PASS" {
+		t.Errorf("the last known value was not carried: %+v", c)
+	}
+	gitFx(t, dir, "rm", "-q", targetsFile)
+	gitFx(t, dir, "commit", "-q", "-m", "delete the targets")
+	if c := judge(); c.Verdict != "FAIL" || !strings.Contains(c.Findings[0].Msg, "loosen xbe/dev/region needs") {
+		t.Errorf("deleting targets.tsv escaped: %+v", c)
+	}
+}

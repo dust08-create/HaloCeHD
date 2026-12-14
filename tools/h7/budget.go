@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,13 +21,17 @@ import (
 // (ratchet) and one line per row into H7_STATE/ratchet.tsv. Everything is an adapter: sizes come from git, the images and the
 // code map's symbol sizes from the build stage, the pages from pagecost. Things outside the repository take their base
 // from H7_STATE/values.tsv (`key<TAB>value`); a key it lacks is unmeasured. Grants: H7_STATE/grants.tsv, approvals: the
-// file named by H7_APPROVALS. The ticket is the first `Closes/Part of #N` of the branch, as digits. Image rows are measured
-// when the build stage ran (a src/ change); otherwise they are unmeasured, which the `report` state allows.
+// file named by H7_APPROVALS. The ticket is H7_TICKET when set, else the one
+// `Closes #N` of the branch's commits (as digits); none or several distinct ones: no ticket, so no grants. Image rows are
+// measured when the build stage ran (a src/ change); without one src/ is unchanged and they carry their last known value
+// (values.tsv); a row with none stays unmeasured, which fails in `on`. A deleted targets.tsv is judged as empty.
 
 const (
 	targetsFile = "tools/h7/data/targets.tsv"
 	termsFile   = "tools/h7/data/terms.txt"
 )
+
+var closesRe = regexp.MustCompile(`(?i)\bcloses\s+#(\d+)`)
 
 // pageTables are the page items of the release at head and at the merge base (what pagecost printed).
 type pageTables struct{ head, base []pcItem }
@@ -176,8 +181,17 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT []byte) (head, b
 			if st.SameTree && err == nil { // src/ is the same tree: the image rows are unchanged
 				maps.Copy(base, hv)
 			} else if st.Base != nil && st.Base.A != nil {
-				bv, _ := imageVals(ctx, e, e.MergeBase, st.Base.A, nil, nil)
+				bv, err := imageVals(ctx, e, e.MergeBase, st.Base.A, nil, nil)
+				if err != nil {
+					e.Note("budget", "the image rows of the merge base were not measured: %v", err)
+				}
 				maps.Copy(base, bv)
+			}
+		}
+	} else {
+		for k, v := range base { // no build ran, so src/ is unchanged: the image rows are the last known ones
+			if _, ok := head[k]; !ok && strings.HasPrefix(k, "xbe/") {
+				head[k] = v
 			}
 		}
 	}
@@ -200,20 +214,35 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT []byte) (head, b
 // addBudget adds the `budget` row to a gate report. A head without targets.tsv has no budget yet: nothing is added.
 func addBudget(ctx context.Context, e *Env, rep *Report) {
 	start := e.Clock.Now()
-	headT, err := e.Read(ctx, targetsFile)
-	if err != nil {
-		return
+	row, msg := CheckResult{ID: "budget", Verdict: VPass}, ""
+	ls, err := e.Git(ctx, "ls-tree", "--name-only", "HEAD", "--", targetsFile)
+	txt, inBase, berr := mergeBaseText(ctx, e, targetsFile)
+	hasHead := strings.TrimSpace(string(ls)) != ""
+	if err = errors.Join(err, berr); err == nil && !hasHead && !inBase {
+		return // neither has a budget yet
 	}
-	var baseT []byte
-	if txt, ok, _ := mergeBaseText(ctx, e, targetsFile); ok {
+	headT, baseT := []byte("key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n"), []byte(nil)
+	if inBase {
 		baseT = []byte(txt)
 	}
-	ticket := ""
-	if t := slices.Sorted(maps.Keys(pcBranchTickets(ctx, e))); len(t) > 0 {
-		ticket = strings.TrimPrefix(t[0], "#")
+	if hasHead && err == nil {
+		headT, err = e.Read(ctx, targetsFile) // a deleted file is judged as an empty one: every row is a removal
 	}
-	row, msg := CheckResult{ID: "budget", Verdict: VPass}, ""
-	hv, bv, added, err := budgetVals(ctx, e, rep, headT)
+	ticket := os.Getenv("H7_TICKET")
+	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); ticket == "" && gerr == nil {
+		set := map[string]bool{}
+		for _, m := range closesRe.FindAllStringSubmatch(string(out), -1) {
+			set[m[1]] = true
+		}
+		if len(set) == 1 {
+			ticket = slices.Collect(maps.Keys(set))[0]
+		}
+	}
+	ticket = strings.TrimPrefix(ticket, "#")
+	var hv, bv, added map[string]int64
+	if err == nil {
+		hv, bv, added, err = budgetVals(ctx, e, rep, headT)
+	}
 	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Ticket: ticket}
 	in.Grants, _ = os.ReadFile(filepath.Join(stateDir(), "grants.tsv"))
 	in.Approvals, _ = os.ReadFile(os.Getenv("H7_APPROVALS"))
@@ -221,7 +250,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		var r ratchet.Report
 		if r, err = ratchet.Judge(in); err == nil {
 			rep.Ratchet = &r
-			row.Info = []string{r.Line()}
+			row.Info = append(e.takeNotes("budget"), r.Line())
 			if r.Verdict != "PASS" {
 				row.Info, msg = nil, r.Line()
 			}

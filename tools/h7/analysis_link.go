@@ -519,7 +519,6 @@ func analysisByName(rs []*analysisRes, name string) *analysisRes {
 	return nil
 }
 
-
 // toolHint adds the fix to an error that says a tool was not found (a checkout outside the project folder has no
 // toolchain/bin above it).
 func toolHint(err error) error {

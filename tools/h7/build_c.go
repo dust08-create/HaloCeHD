@@ -202,7 +202,6 @@ func symsInc(off, va, size int64, nm string) string {
 	return s.String()
 }
 
-
 // firstError is the first real failure of a set of steps: a step that only saw its siblings' cancellation (or the
 // run's own timeout) is noise, even when the context it is given has been cancelled by a failing sibling (#752: a compile
 // error was reported as "interrupted"). Only when no step has a real error does the ended context answer.
