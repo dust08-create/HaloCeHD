@@ -692,7 +692,7 @@ func TestStartupCost(t *testing.T) {
 	}
 	pm, wm := median(plain), median(wrapped)
 	t.Logf("plain python %v, behind scratch %v, over %v", pm, wm, wm-pm)
-	if wm-pm > 500*time.Millisecond { // a loose bound that only catches a hang; the figure is in the log (gate.md: no tight wall-clock asserts)
+	if wm-pm > 5*time.Second { // a loose bound that only catches a hang (5 s: 0.5 s failed on a loaded PC, #860); the figure is in the log (gate.md: no tight wall-clock asserts)
 		t.Fatalf("start-up cost %v over plain python (a hang?)", wm-pm)
 	}
 }
