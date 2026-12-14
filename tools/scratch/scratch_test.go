@@ -410,12 +410,17 @@ for p in ps: p.wait()
 		return cpu / wall
 	}
 	capped := ratio("py")
-	free := ratio("py", "--cpus", strconv.Itoa(n))
 	if capped > 1.3 {
 		t.Fatalf("capped run used %.2f threads", capped)
 	}
+	// The control needs idle cores. Under a saturated PC (the whole gate runs at once) it gets few, and then the capped
+	// figure above proves nothing either: retry twice, then skip instead of failing on the machine's load (#860).
+	var free float64
+	for try := 0; try < 3 && free < 1.5; try++ {
+		free = ratio("py", "--cpus", strconv.Itoa(n))
+	}
 	if free < 1.5 {
-		t.Fatalf("control run (no cap) used only %.2f threads, the test measures nothing", free)
+		t.Skipf("control run (no cap) used only %.2f threads in 3 tries: the PC is saturated, the cap cannot be measured now", free)
 	}
 }
 
