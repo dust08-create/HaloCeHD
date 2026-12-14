@@ -237,22 +237,26 @@ func mapParseEntries(text string) map[string][]string {
 
 // ---- reading the source ----
 
-// mapSourceFromGit reads src/ and the hand-written inputs of a commit with one ls-tree and one cat-file --batch.
+// mapSourceFromGit reads src/ and the hand-written inputs of a commit.
 func mapSourceFromGit(ctx context.Context, root, commit string) (map[string]string, error) {
-	ls, err := gitIn(ctx, root, "ls-tree", "-r", "-z", "--name-only", commit, "--", "src", "docs/modules", mapDescTSV)
+	return gitFiles(ctx, root, commit, func(p string) bool {
+		return strings.HasPrefix(p, "src/") && !hasComponent(p, "gen") || p == mapModulesJSON || p == mapEntriesTOML || p == mapDescTSV || p == mapKnobsTSV
+	}, "src", "docs/modules", mapDescTSV)
+}
+
+// gitFiles reads the files of rev under paths that keep accepts (newlines normalised) with one ls-tree and one cat-file --batch.
+func gitFiles(ctx context.Context, root, rev string, keep func(string) bool, paths ...string) (map[string]string, error) {
+	ls, err := gitIn(ctx, root, append([]string{"ls-tree", "-r", "-z", "--name-only", rev, "--"}, paths...)...)
 	if err != nil {
 		return nil, err
 	}
-	paths := splitNul(ls)
 	var want []string
-	for _, p := range paths {
-		if strings.HasPrefix(p, "src/") && !hasComponent(p, "gen") || p == mapModulesJSON || p == mapEntriesTOML || p == mapDescTSV || p == mapKnobsTSV {
-			want = append(want, p)
-		}
-	}
 	var in bytes.Buffer
-	for _, p := range want {
-		in.WriteString(commit + ":" + p + "\n")
+	for _, p := range splitNul(ls) {
+		if keep(p) {
+			want = append(want, p)
+			in.WriteString(rev + ":" + p + "\n")
+		}
 	}
 	so, se, err := runCmd(ctx, root, in.Bytes(), "git", "cat-file", "--batch")
 	if err != nil {
@@ -320,6 +324,26 @@ func mapModOf(file string, mods []sxModule) string {
 	return "(unowned)"
 }
 
+// mapSizes indexes the build's symbols by name and gives a text symbol's size: the distance to the next one.
+func mapSizes(addrs []mapAddr) (map[string][]mapAddr, func(uint32) int) {
+	byName := map[string][]mapAddr{}
+	var text []uint32
+	for _, a := range addrs {
+		byName[a.name] = append(byName[a.name], a)
+		if a.typ == 'T' || a.typ == 't' || a.typ == 'L' {
+			text = append(text, a.addr)
+		}
+	}
+	sort.Slice(text, func(i, j int) bool { return text[i] < text[j] })
+	return byName, func(a uint32) int {
+		i := sort.Search(len(text), func(i int) bool { return text[i] > a })
+		if i == len(text) || text[i]-a > mapMaxSize {
+			return 0
+		}
+		return int(text[i] - a)
+	}
+}
+
 // generateMap writes the map of one build and returns what it wrote.
 func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	t0 := time.Now()
@@ -385,25 +409,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		}
 		addrs = append(addrs, mapParseNasm(string(raw))...)
 	}
-	byName := map[string][]mapAddr{}
-	var text []uint32
-	for _, a := range addrs {
-		switch a.typ {
-		case 'T', 't', 'L':
-			byName[a.name] = append(byName[a.name], a)
-			text = append(text, a.addr)
-		default:
-			byName[a.name] = append(byName[a.name], a)
-		}
-	}
-	sort.Slice(text, func(i, j int) bool { return text[i] < text[j] })
-	sizeOf := func(a uint32) int {
-		i := sort.Search(len(text), func(i int) bool { return text[i] > a })
-		if i == len(text) || text[i]-a > mapMaxSize {
-			return 0
-		}
-		return int(text[i] - a)
-	}
+	byName, sizeOf := mapSizes(addrs)
 	syms := make([]*mapSym, len(ix.Syms))
 	used := map[string]bool{}
 	for i, s := range ix.Syms {

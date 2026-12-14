@@ -98,6 +98,9 @@ func runVerdict(c *Ctx, mode Mode, o opts, named []string) int {
 		rep = runMerged(ctx, e, o)
 	} else {
 		rep.Checks = runChecks(ctx, e, Select(checks, e.Changes, named, o.all))
+		if mode == ModeGate {
+			addBudget(ctx, e, rep)
+		}
 		rep.Verdict = aggregate(rep.Checks)
 	}
 	if mode == ModeGate {

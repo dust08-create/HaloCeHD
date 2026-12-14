@@ -22,6 +22,15 @@ var (
 	jobs       sync.Map // pid -> job handle, while the process runs under runTracked
 )
 
+// ownCPU is the CPU time (user + kernel) this process has used.
+func ownCPU() time.Duration {
+	var c, x, k, u syscall.Filetime
+	if syscall.GetProcessTimes(syscall.Handle(^uintptr(0)), &c, &x, &k, &u) != nil {
+		return 0
+	}
+	return time.Duration(int64(k.HighDateTime)<<32|int64(k.LowDateTime))*100 + time.Duration(int64(u.HighDateTime)<<32|int64(u.LowDateTime))*100
+}
+
 // killTree ends pid and every process it started: the job's processes when pid runs in one, else taskkill /T /F.
 func killTree(pid int) error {
 	// If done() closed the job first, TerminateJobObject fails and taskkill runs on an exited pid: narrow, accepted.

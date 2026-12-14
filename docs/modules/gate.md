@@ -6,7 +6,7 @@ Decide whether a change may merge, and say in one line per failure how to fix it
 
 ## Owns
 
-`tools/h7` (commands, checks, recipe reader, build, cache), its data (`tools/h7/data/`: `allocators.tsv`, `commit_emails.allow`, `isa_mnemonics.tsv`, `meter_exceptions.tsv`, `devcost.tsv`, `baselines.txt`) and the baselines the checks read (`tests/integ_<check>_baseline.txt`, `tests/stack_baseline.txt`). The image recipe it builds from is `src/recipe/*.tsv` (the build module owns the values, `tooling` owns `h7 build`).
+`tools/h7` (commands, checks, recipe reader, build, cache), its data (`tools/h7/data/`: `allocators.tsv`, `commit_emails.allow`, `isa_mnemonics.tsv`, `meter_exceptions.tsv`, `devcost.tsv`, `baselines.txt`, `targets.tsv`, `terms.txt`), `tools/hosttest` (the product C host tests) and the baselines the checks read (`tests/integ_<check>_baseline.txt`, `tests/stack_baseline.txt`). The image recipe it builds from is `src/recipe/*.tsv` (the build module owns the values, `tooling` owns `h7 build`).
 No runtime buffers or stock game hooks.
 
 ## Does NOT own
@@ -58,6 +58,8 @@ Release cave bytes: zero; host tool. Per-frame GPU work: none. No check has a ti
 ## Design
 
 One binary, one `cmd_*.go` per command and one `check_*.go` per check, registered from `init()`. A check declares input globs, an expected wall and a rule; one pure function selects the checks the diff needs (`diff.go`). Verdict exit codes: 0 PASS, 1 FAIL, 2 REFUSED, 4 TOOL (3 is retired). The runner (`runner.go`) runs the checks the others need (the builds) first, then the rest in parallel; no check has a time limit, the whole run has one of 600 s (`gateTimeout`) and passing it is TOOL, killing the process trees. Each row has `wall_s` and `cpu_s` (CPU of the process trees the check started, from a job object), and the gate appends a line per row to the gate log in the `H7_STATE` directory (`gatelog.go`). In gate mode every file is read from the commit (`git cat-file --batch`), never the working tree. The tools (gcc, nasm, objdump, ld) are found by walking up from the current directory or `h7.exe` to a `toolchain/bin`; outside the project folder set `H720_TOOLCHAIN`.
+
+The budget stage (`budget.go`, #874, spec #866) runs after the checks of a gate (also `--merge`, on the merge result) and adds one row `budget`. It measures the rows of `tools/h7/data/targets.tsv` on the merge base and on head (Go code lines by tool, test lines, Halo terms from `terms.txt`, registered checks, whole-run CPU seconds, the release cave bytes, module bytes by the code map's symbol rule, the page tables of pagecost), has `tools/ratchet` judge them against the grants (the grants file of the `H7_STATE` directory) and the approvals (the file named by `H7_APPROVALS`), prints the merge line, keeps the report in the stamp (`ratchet`) and appends one line per row to the ratchet log of the `H7_STATE` directory. Things outside the repository take their base from the values file there (`key<TAB>value`); a key it lacks is unmeasured. Image rows are measured only when the build stage ran (a `src/` change). A head without `targets.tsv` has no budget. The product C host tests live in `tools/hosttest`; the `gotest` check runs that package when one of the C files it compiles (`hostSrc` in `check_gotest.go`) changes.
 
 ## Open questions
 

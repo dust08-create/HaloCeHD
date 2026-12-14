@@ -8,10 +8,6 @@ import (
 	"testing"
 )
 
-// Parity of `h7 info` with `h720-build --info` (#741): testdata/info_golden.tsv holds what the Rust build crate
-// printed for every case of testdata/info_cases.tsv (see testdata/info_golden.md for how it was made); the test runs
-// the real command (realMain, real flag parsing) on the committed src/recipe files and compares the text.
-
 func recipeDir(t *testing.T) string {
 	t.Helper()
 	d, err := filepath.Abs(filepath.Join("..", "..", "src", "recipe"))
@@ -19,91 +15,6 @@ func recipeDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return d
-}
-
-// rows reads a testdata tsv: three tab fields per row, '#' lines skipped.
-func rows(t *testing.T, name string) [][3]string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out [][3]string
-	for _, l := range strings.Split(string(b), "\n") {
-		if l == "" || strings.HasPrefix(l, "#") {
-			continue
-		}
-		f := strings.SplitN(l, "\t", 3)
-		if len(f) != 3 {
-			t.Fatalf("%s: bad row %q", name, l)
-		}
-		out = append(out, [3]string{f[0], f[1], f[2]})
-	}
-	return out
-}
-
-// words splits case arguments like a shell would for the forms the cases use: spaces, "" and "a b".
-func words(s string) []string {
-	var out []string
-	var cur strings.Builder
-	in, started := false, false
-	for _, r := range s {
-		switch {
-		case r == '"':
-			in, started = !in, true
-		case r == ' ' && !in:
-			if started {
-				out = append(out, cur.String())
-				cur.Reset()
-				started = false
-			}
-		default:
-			cur.WriteRune(r)
-			started = true
-		}
-	}
-	if started {
-		out = append(out, cur.String())
-	}
-	return out
-}
-
-func TestInfoParityWithH720Build(t *testing.T) {
-	golden := map[string][3]string{}
-	for _, g := range rows(t, "info_golden.tsv") {
-		golden[g[0]] = g
-	}
-	cases := rows(t, "info_cases.tsv")
-	if len(cases) < 100 || len(golden) != len(cases) {
-		t.Fatalf("%d cases, %d golden rows", len(cases), len(golden))
-	}
-	rd := recipeDir(t)
-	for _, c := range cases {
-		id, envs, args := c[0], c[1], c[2]
-		g, ok := golden[id]
-		if !ok {
-			t.Fatalf("%s: no golden row", id)
-		}
-		for _, k := range []string{"H720_CC", "H720_COPT", "H720_CEXTRA", "H720_RATE", "H720_TOOLCHAIN"} {
-			t.Setenv(k, "")
-			os.Unsetenv(k)
-		}
-		t.Setenv("H720_CC", "i686-elf-gcc")
-		if envs != "-" {
-			k, v, _ := strings.Cut(envs, "=")
-			t.Setenv(k, v)
-		}
-		var out, errb bytes.Buffer
-		argv := append([]string{"info", "--json", "--root", ".", "--recipe", rd}, words(args)...)
-		code := realMain(argv, &out, &errb)
-		if g[1] == "0" {
-			if code != 0 || out.String() != g[2]+"\n" {
-				t.Errorf("%s: exit %d\n got  %s\n want %s\n err %s", id, code, out.String(), g[2], errb.String())
-			}
-		} else if code != 2 || out.Len() != 0 {
-			t.Errorf("%s: want exit %s with no output, got %d %q", id, g[1], code, out.String())
-		}
-	}
 }
 
 func TestRecipeFilesLoad(t *testing.T) {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 )
@@ -202,8 +201,6 @@ func symsInc(off, va, size int64, nm string) string {
 	}
 	return s.String()
 }
-
-func hexs(v int64) string { return strconv.FormatInt(v, 16) }
 
 // firstError is the first real failure of a set of steps: a step that only saw its siblings' cancellation (or the
 // run's own timeout) is noise, even when the context it is given has been cancelled by a failing sibling (#752: a compile

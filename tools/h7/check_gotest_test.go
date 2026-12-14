@@ -21,6 +21,7 @@ func TestGoTestTargets(t *testing.T) {
 		want    string
 	}{
 		{"none", ch("docs/x.md", "src/a.c"), false, ""},
+		{"a C header the host tests compile", ch("src/sv_path.h"), false, "./tools/hosttest"},
 		{"two packages", ch("tools/xbx/a.go", "tools/h7/b_test.go", "tools/h7/c.go"), false, "./tools/h7 ./tools/xbx"},
 		{"merge runs the module", ch("tools/xbx/a.go"), true, "./tools/..."},
 		{"go.mod is everything", ch("go.mod"), false, "./tools/..."},

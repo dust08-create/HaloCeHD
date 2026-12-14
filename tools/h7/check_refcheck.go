@@ -194,11 +194,7 @@ type refClaim struct {
 
 // refReferences lists (line, target) of every reference claim, in position order, once per line.
 func refReferences(text, suffix string) []refClaim {
-	proseText := text
-	if suffix == ".py" {
-		proseText = prosePy(text)
-	}
-	prose := splitNL(proseText)
+	prose := splitNL(text)
 	var out []refClaim
 	for i, line := range splitNL(text) {
 		masked := refMaskURLs(line)
@@ -318,10 +314,6 @@ func refDangling(ctx context.Context, t *fileTree, files []string, only map[stri
 			return nil, err
 		}
 		suf := pathSuffix(path.Base(rel))
-		fixtures := map[string]bool{}
-		if suf == ".py" {
-			fixtures = pyFixturePaths(text)
-		}
 		parent := ""
 		if i := strings.LastIndex(rel, "/"); i >= 0 {
 			parent = rel[:i]
@@ -332,17 +324,7 @@ func refDangling(ctx context.Context, t *fileTree, files []string, only map[stri
 			}
 			target := c.Target
 			slashT := "/" + target
-			if fixtures[target] || hasOutputRoot(target) {
-				continue
-			}
-			skip := false
-			for f := range fixtures {
-				if strings.HasSuffix(f, slashT) {
-					skip = true
-					break
-				}
-			}
-			if skip {
+			if hasOutputRoot(target) {
 				continue
 			}
 			joined := target

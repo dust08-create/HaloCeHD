@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ type Input struct {
 	Grants           []byte
 	Ticket           string
 	Approvals        []byte
+	Unchanged        []string // key prefixes whose inputs did not change: rows under them are neither judged nor listed
 }
 
 type Result struct {
@@ -241,6 +243,9 @@ func Judge(in Input) (Report, error) {
 		}
 	}
 	for k, r := range jobs {
+		if slices.ContainsFunc(in.Unchanged, func(p string) bool { return strings.HasPrefix(k, p) }) {
+			continue
+		}
 		b, a := in.BaseVal[k], in.Added[k]
 		h, hok := in.HeadVal[k]
 		x := Result{Key: k, Rule: r.Rule, State: r.State, Base: b, Head: h}
