@@ -15,7 +15,7 @@ func TestHookFreezesFirstAuthorBudget(t *testing.T) {
 		b := mustJSON(brief)
 		return `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_input":{"prompt":` + b + `}}`
 	}
-	brief := "ROLE: author\nTICKET: #12 in o/r\nBUDGET: tools/code/h7=+150, xbe/release/pages=+2\nFRICTION: x\n"
+	brief := "ROLE: author\nTICKET: #12 in o/r\nBUDGET: tools/code/h7=+150, xbe/release/pages=+2 (a ceiling, not a target)\nFRICTION: x\n"
 	hookEvent(strings.NewReader(ev(brief)))
 	hookEvent(strings.NewReader(ev(strings.Replace(brief, "+150", "+900", 1)))) // a relaunch must not change it
 	hookEvent(strings.NewReader(ev("ROLE: review\nTICKET: 13\nBUDGET: a/b=+1\nFRICTION: x\n")))

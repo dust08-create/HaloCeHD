@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -22,7 +23,7 @@ import (
 func init() {
 	register(&Cmd{
 		Name:  "hook",
-		Short: "Claude Code hook: freeze an author's BUDGET, log agent tokens (never blocks)",
+		Short: "Claude Code hook: freeze an author's feature budget, log agent tokens (never blocks)",
 		Usage: "h7 hook   (event JSON on stdin)",
 		Help: `
 Run by the Claude Code hooks (PostToolUse on Agent, SubagentStop), never by hand. Reads the event JSON from stdin.
@@ -42,19 +43,14 @@ Always exits 0 and prints nothing.`,
 
 var (
 	reBudget = regexp.MustCompile(`(?m)^\s*BUDGET:[ \t]*(.*)$`)
-	reTicket = regexp.MustCompile(`(?m)^\s*TICKET[^:\n]*:[ \t]*(.*)$`)
+	reTicket = regexp.MustCompile(`(?m)^\s*TICKET[^:\n]*:(?:[^\n#]*#|\s*)(\d+)`) // "#107 in o/r" or "107"
 	reRole   = regexp.MustCompile(`(?m)^\s*ROLE:[ \t]*([A-Za-z-]+)`)
-	reDigits = regexp.MustCompile(`#(\d+)|(?:^|[^\w-])(\d+)\b`)
 	reGrant  = regexp.MustCompile(`^\s*([^\s=*]+)\s*=\s*\+?(\d+)\s*$`)
 )
 
 func briefTicket(prompt string) string {
-	m := reTicket.FindStringSubmatch(prompt)
-	if m == nil {
-		return ""
-	}
-	if d := reDigits.FindStringSubmatch(m[1]); d != nil {
-		return d[1] + d[2]
+	if m := reTicket.FindStringSubmatch(prompt); m != nil {
+		return m[1]
 	}
 	return ""
 }
@@ -85,14 +81,11 @@ func hookEvent(r io.Reader) {
 	}
 }
 
-// freezeBudget writes the grants of an author launch once per ticket; a launch without all four brief lines was refused by
-// pm_guard, so it is not frozen. frozen.tsv holds the tickets already decided (also those with "BUDGET: none").
+// freezeBudget writes the grants of an author launch once per ticket (PostToolUse: the launch was not refused). frozen.tsv
+// holds the tickets already decided, also those with "BUDGET: none".
 func freezeBudget(prompt string, now time.Time) {
-	role := reRole.FindStringSubmatch(prompt)
-	b := reBudget.FindStringSubmatch(prompt)
-	t := briefTicket(prompt)
-	if role == nil || !strings.HasPrefix(strings.ToLower(role[1]), "author") || b == nil || t == "" ||
-		!regexp.MustCompile(`(?m)^\s*FRICTION:`).MatchString(prompt) {
+	role, b, t := reRole.FindStringSubmatch(prompt), reBudget.FindStringSubmatch(prompt), briefTicket(prompt)
+	if role == nil || !strings.HasPrefix(strings.ToLower(role[1]), "author") || b == nil || t == "" {
 		return
 	}
 	if old, _ := os.ReadFile(filepath.Join(stateDir(), "frozen.tsv")); strings.Contains("\n"+string(old), "\n"+t+"\n") {
@@ -100,7 +93,8 @@ func freezeBudget(prompt string, now time.Time) {
 	}
 	ts := now.Format("2006-01-02T15:04")
 	var rows strings.Builder
-	for _, g := range strings.Split(b[1], ",") {
+	list, _, _ := strings.Cut(b[1], "(") // a trailing "(comment)" is not part of the grants
+	for _, g := range strings.Split(list, ",") {
 		if m := reGrant.FindStringSubmatch(g); m != nil {
 			fmt.Fprintf(&rows, "%s\t%s\t%s\t%s\n", ts, t, m[1], m[2])
 		}
@@ -135,19 +129,13 @@ func tokenRow(path, agent string, now time.Time) string {
 				}
 			}
 		}
-		line := sc.Bytes()
-		if len(line) == 0 || json.Unmarshal(line, &l) != nil {
+		if json.Unmarshal(sc.Bytes(), &l) != nil {
 			continue
 		}
 		switch l.Type {
 		case "user":
 			if prompt == "" {
-				var blocks []struct{ Text string }
-				if json.Unmarshal(l.Message.Content, &prompt) != nil && json.Unmarshal(l.Message.Content, &blocks) == nil {
-					for _, b := range blocks {
-						prompt += b.Text + "\n"
-					}
-				}
+				json.Unmarshal(l.Message.Content, &prompt) // a string; anything else leaves ticket and role "-"
 			}
 		case "assistant":
 			u := l.Message.Usage
@@ -164,12 +152,9 @@ func tokenRow(path, agent string, now time.Time) string {
 	for _, u := range byID {
 		in, out = in+u.in, out+u.out
 	}
-	role, t := "-", briefTicket(prompt)
+	role, t := "-", cmp.Or(briefTicket(prompt), "-")
 	if m := reRole.FindStringSubmatch(prompt); m != nil {
 		role = strings.ToLower(m[1])
-	}
-	if t == "" {
-		t = "-"
 	}
 	return fmt.Sprintf("%s\t%s\t%s\t%s\t%d\t%d\t%s\n", now.Format("2006-01-02T15:04"), t, role, model, in, out, agent)
 }
