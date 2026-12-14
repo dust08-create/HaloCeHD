@@ -15,43 +15,43 @@
 #ifndef SV_SCAN_H
 #define SV_SCAN_H
 
-#define SC_MAGIC       0x4E435353u               /* "SSCN" */
-#define SC_VER         1u
-#define SC_NPART       11u                       /* partitions 1, 2, 6..14 */
-#define SC_NREC        160u                      /* save folders kept in all (more are counted in nover, not kept) */
-#define SC_NAMELEN     12u
-#define SC_LABEL       20u                       /* 19 characters of the save's name and a NUL */
-#define SC_MAIN_SIZE   512u                      /* blam.sav / blam.lst */
-#define SC_PROF_SIGN   0x30u                     /* bytes the profile's signature covers; the signature follows */
-#define SC_GT_SIGN     0x68u                     /* the same for a game type */
-#define SC_SIG_LEN     20u
-#define SC_BIN_SIZE    0x380000u                 /* savegame.bin */
-#define SC_TDATA_NONE  0xFFFFu                   /* tdata count: no TDATA folder */
+#define SVS_MAGIC       0x4E435353u               /* "SSCN" */
+#define SVS_VER         1u
+#define SVS_NPART       11u                       /* partitions 1, 2, 6..14 */
+#define SVS_NREC        160u                      /* save folders kept in all (more are counted in nover, not kept) */
+#define SVS_NAMELEN     12u
+#define SVS_LABEL       20u                       /* 19 characters of the save's name and a NUL */
+#define SVS_MAIN_SIZE   512u                      /* blam.sav / blam.lst */
+#define SVS_PROF_SIGN   0x30u                     /* bytes the profile's signature covers; the signature follows */
+#define SVS_GT_SIGN     0x68u                     /* the same for a game type */
+#define SVS_SIG_LEN     20u
+#define SVS_BIN_SIZE    0x380000u                 /* savegame.bin */
+#define SVS_TDATA_NONE  0xFFFFu                   /* tdata count: no TDATA folder */
 
-/* state of the whole scan (sc_hdr.state) */
-enum { SC_S_IDLE = 0, SC_S_RUN = 1, SC_S_DONE = 2, SC_S_REFUSED = 3 /* menu block tail under 16 KB */ };
-/* state of one partition (sc_drv.state) */
-enum { SC_D_NEW = 0, SC_D_NONE = 1 /* no UDATA\4D530004 (status says why) */, SC_D_LISTED = 2, SC_D_DONE = 3 };
-/* record flags (sc_rec.flags) */
-#define SCF_META       0x01u                     /* SaveMeta.xbx is there */
-#define SCF_MAIN       0x02u                     /* a 512 byte blam.sav or blam.lst is there */
-#define SCF_SIG        0x04u                     /* its signature matched */
-#define SCF_BIN        0x08u                     /* savegame.bin is there with its full size */
-#define SCF_BINDATA    0x10u                     /* and its first 16 bytes are not all zero (a campaign save was written; [L], P3 tells) */
-#define SCF_DUP        0x20u                     /* the same folder was seen earlier on another drive */
-#define SCF_UNCHK      0x40u                     /* the signature could not be computed (no memory): not counted damaged */
-#define SCF_DONE       0x80u                     /* the files were read */
-enum { SC_K_NONE = 0, SC_K_PROFILE = 1, SC_K_GAMETYPE = 2 };
+/* state of the whole scan (svs_hdr.state) */
+enum { SVS_S_IDLE = 0, SVS_S_RUN = 1, SVS_S_DONE = 2, SVS_S_REFUSED = 3 /* menu block tail under 16 KB */ };
+/* state of one partition (svs_drv.state) */
+enum { SVS_D_NEW = 0, SVS_D_NONE = 1 /* no UDATA\4D530004 (status says why) */, SVS_D_LISTED = 2, SVS_D_DONE = 3 };
+/* record flags (svs_rec.flags) */
+#define SVF_META       0x01u                     /* SaveMeta.xbx is there */
+#define SVF_MAIN       0x02u                     /* a 512 byte blam.sav or blam.lst is there */
+#define SVF_SIG        0x04u                     /* its signature matched */
+#define SVF_BIN        0x08u                     /* savegame.bin is there with its full size */
+#define SVF_BINDATA    0x10u                     /* and its first 16 bytes are not all zero (a campaign save was written; [L], P3 tells) */
+#define SVF_DUP        0x20u                     /* the same folder was seen earlier on another drive */
+#define SVF_UNCHK      0x40u                     /* the signature could not be computed (no memory): not counted damaged */
+#define SVF_DONE       0x80u                     /* the files were read */
+enum { SVS_K_NONE = 0, SVS_K_PROFILE = 1, SVS_K_GAMETYPE = 2 };
 
-struct sc_rec {                                  /* 64 bytes */
+struct svs_rec {                                  /* 64 bytes */
     u8 drv, flags, kind, pad;
-    char name[SC_NAMELEN];                       /* not NUL terminated */
+    char name[SVS_NAMELEN];                       /* not NUL terminated */
     u32 flo, fhi;                                /* the folder's LastWriteTime (100 ns since 1601) */
     u32 mlo, mhi;                                /* the blam file's LastWriteTime */
     u32 szmeta, szmain, szbin;                   /* sizes (EndOfFile low) of SaveMeta.xbx, the blam file, savegame.bin (0 = not there) */
-    char label[SC_LABEL];                        /* the name from SaveMeta.xbx, ASCII, NUL terminated ("" if none) */
+    char label[SVS_LABEL];                        /* the name from SaveMeta.xbx, ASCII, NUL terminated ("" if none) */
 };
-struct sc_drv {                                  /* 40 bytes */
+struct svs_drv {                                  /* 40 bytes */
     u8 letter, part, state, pad;
     u32 status;                                  /* NTSTATUS of the open of UDATA\4D530004 (0 = opened) */
     u16 nfold;                                   /* 12 hex digit folders seen */
@@ -59,46 +59,48 @@ struct sc_drv {                                  /* 40 bytes */
     u16 ndmg;                                    /* damaged folders (not duplicates) */
     u16 ncamp;                                   /* valid profiles whose savegame.bin has data */
     u16 ndup;                                    /* folders already listed under an earlier drive */
-    u16 tdata;                                   /* entries in TDATA\4D530004, SC_TDATA_NONE if there is no such folder */
+    u16 tdata;                                   /* entries in TDATA\4D530004, SVS_TDATA_NONE if there is no such folder */
     u16 other;                                   /* UDATA entries that are not save folders (NICKNAME.XBN ...) */
-    u32 newlo, newhi;                            /* the newest blam file time among its valid, not duplicate saves (0 = none) */
+    u32 newlo, newhi;                            /* the newest blam file time among its valid, not duplicate saves (0 = none; the PC says whether the clock is plausible) */
     u16 first, nrec;                             /* its records: rec[first .. first + nrec) */
+    u32 spare;
 };
-struct sc_hdr {                                  /* 64 bytes */
+struct svs_hdr {                                  /* 64 bytes */
     u32 magic, ver;
-    u32 state;                                   /* SC_S_* */
+    u32 state;                                   /* SVS_S_* */
     u32 gen;                                     /* the menu block generation the scan runs in (g_ui_gen) */
     u32 drive;                                   /* the partition being scanned, index into drv[] */
     u32 cur;                                     /* the record being read */
     u32 nrec;                                    /* records kept */
-    u32 nover;                                   /* save folders beyond SC_NREC (counted, not kept) */
+    u32 nover;                                   /* save folders beyond SVS_NREC (counted, not kept) */
     u32 ticks, steps;                            /* menu frames that did work, steps done */
     u32 us_max;                                  /* the longest slice in microseconds */
     u32 us_total;                                /* all slices */
     u32 free_tail;                               /* free bytes of the menu block at the start (refused below 16 KB) */
     u32 scans;                                   /* scans completed since boot */
+    u32 spare[2];
 };
-_Static_assert(sizeof(struct sc_rec) == 64u, "sc_rec is 64 bytes: tools/xbx/cmd_saves.go decodes it");
-_Static_assert(sizeof(struct sc_drv) == 40u, "sc_drv is 40 bytes: tools/xbx/cmd_saves.go decodes it");
-_Static_assert(sizeof(struct sc_hdr) == 64u, "sc_hdr is 64 bytes: tools/xbx/cmd_saves.go decodes it");
+_Static_assert(sizeof(struct svs_rec) == 64u, "svs_rec is 64 bytes: tools/xbx/cmd_saves.go decodes it");
+_Static_assert(sizeof(struct svs_drv) == 40u, "svs_drv is 40 bytes: tools/xbx/cmd_saves.go decodes it");
+_Static_assert(sizeof(struct svs_hdr) == 64u, "svs_hdr is 64 bytes: tools/xbx/cmd_saves.go decodes it");
 
 /* partition number of drive index i (0..10) and its drive letter. E: is 1, C: is 2, then F: G: H: ... N: are 6 .. 14 (X, Y, Z are the caches 3 to 5, skipped; 0 is the raw disk). */
-static u32 sc_part(u32 i) { return i == 0u ? 1u : i == 1u ? 2u : i + 4u; }
-static u32 sc_letter(u32 part) { return part == 1u ? 'E' : part == 2u ? 'C' : part >= 6u && part <= 14u ? 'F' + (part - 6u) : 0u; }
+static u32 svs_part(u32 i) { return i == 0u ? 1u : i == 1u ? 2u : i + 4u; }
+static u32 svs_letter(u32 part) { return part == 1u ? 'E' : part == 2u ? 'C' : part >= 6u && part <= 14u ? 'F' + (part - 6u) : 0u; }
 
-static u32 sc_lc(u32 c) { return (c >= 'A' && c <= 'Z') ? c + 32u : c; }
-static u32 sc_ieq(const char *a, u32 an, const char *b)   /* the name a (an chars) equals the NUL terminated b, case-insensitive (FATX) */
+static u32 svs_lc(u32 c) { return (c >= 'A' && c <= 'Z') ? c + 32u : c; }
+static u32 svs_ieq(const char *a, u32 an, const char *b)   /* the name a (an chars) equals the NUL terminated b, case-insensitive (FATX) */
 {
     u32 i;
-    for (i = 0; i < an; i++) if (!b[i] || sc_lc((u8)a[i]) != sc_lc((u8)b[i])) return 0;
+    for (i = 0; i < an; i++) if (!b[i] || svs_lc((u8)a[i]) != svs_lc((u8)b[i])) return 0;
     return !b[an];
 }
 
 /* a save folder name: exactly 12 hex digits */
-static u32 sc_hex12(const char *s, u32 n)
+static u32 svs_hex12(const char *s, u32 n)
 {
     u32 i, c;
-    if (n != SC_NAMELEN) return 0;
+    if (n != SVS_NAMELEN) return 0;
     for (i = 0; i < n; i++) {
         c = (u8)s[i];
         if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return 0;
@@ -107,37 +109,37 @@ static u32 sc_hex12(const char *s, u32 n)
 }
 
 /* the folder's own listing entry: name, size and time of one file of a save folder, folded into the record */
-static void sc_entry(struct sc_rec *r, const char *nm, u32 nl, u32 size, u32 tlo, u32 thi)
+static void svs_entry(struct svs_rec *r, const char *nm, u32 nl, u32 size, u32 tlo, u32 thi)
 {
-    if (sc_ieq(nm, nl, "SaveMeta.xbx")) { r->flags |= SCF_META; r->szmeta = size; }
-    else if (sc_ieq(nm, nl, "blam.sav") && r->kind != SC_K_GAMETYPE) { r->kind = SC_K_PROFILE; r->szmain = size; r->mlo = tlo; r->mhi = thi; }
-    else if (sc_ieq(nm, nl, "blam.lst") && r->kind != SC_K_PROFILE) { r->kind = SC_K_GAMETYPE; r->szmain = size; r->mlo = tlo; r->mhi = thi; }
-    else if (sc_ieq(nm, nl, "savegame.bin")) r->szbin = size;
+    if (svs_ieq(nm, nl, "SaveMeta.xbx")) { r->flags |= SVF_META; r->szmeta = size; }
+    else if (svs_ieq(nm, nl, "blam.sav") && r->kind != SVS_K_GAMETYPE) { r->kind = SVS_K_PROFILE; r->szmain = size; r->mlo = tlo; r->mhi = thi; }
+    else if (svs_ieq(nm, nl, "blam.lst") && r->kind != SVS_K_PROFILE) { r->kind = SVS_K_GAMETYPE; r->szmain = size; r->mlo = tlo; r->mhi = thi; }
+    else if (svs_ieq(nm, nl, "savegame.bin")) r->szbin = size;
 }
 /* the listing is done: which flags the sizes give */
-static void sc_sized(struct sc_rec *r)
+static void svs_sized(struct svs_rec *r)
 {
-    if (r->kind != SC_K_NONE && r->szmain == SC_MAIN_SIZE) r->flags |= SCF_MAIN;
-    if (r->kind == SC_K_PROFILE && r->szbin == SC_BIN_SIZE) r->flags |= SCF_BIN;
+    if (r->kind != SVS_K_NONE && r->szmain == SVS_MAIN_SIZE) r->flags |= SVF_MAIN;
+    if (r->kind == SVS_K_PROFILE && r->szbin == SVS_BIN_SIZE) r->flags |= SVF_BIN;
 }
 
 /* the bytes the signature covers for this record's kind, 0 if the record has no blam file */
-static u32 sc_signed(const struct sc_rec *r) { return r->kind == SC_K_PROFILE ? SC_PROF_SIGN : r->kind == SC_K_GAMETYPE ? SC_GT_SIGN : 0u; }
-/* the 512 bytes d (a blam file) against the 20 byte digest g computed over sc_signed bytes: 1 = the stored signature is g */
-static u32 sc_sig_ok(const struct sc_rec *r, const u8 *d, const u8 *g)
+static u32 svs_signed(const struct svs_rec *r) { return r->kind == SVS_K_PROFILE ? SVS_PROF_SIGN : r->kind == SVS_K_GAMETYPE ? SVS_GT_SIGN : 0u; }
+/* the 512 bytes d (a blam file) against the 20 byte digest g computed over svs_signed bytes: 1 = the stored signature is g */
+static u32 svs_sig_ok(const struct svs_rec *r, const u8 *d, const u8 *g)
 {
-    u32 i, at = sc_signed(r);
+    u32 i, at = svs_signed(r);
     if (!at) return 0;
-    for (i = 0; i < SC_SIG_LEN; i++) if (d[at + i] != g[i]) return 0;
+    for (i = 0; i < SVS_SIG_LEN; i++) if (d[at + i] != g[i]) return 0;
     return 1;
 }
 /* the first 16 bytes of savegame.bin hold anything but zero */
-static u32 sc_any(const u8 *d, u32 n) { u32 i; for (i = 0; i < n; i++) if (d[i]) return 1; return 0; }
+static u32 svs_any(const u8 *d, u32 n) { u32 i; for (i = 0; i < n; i++) if (d[i]) return 1; return 0; }
 
 /* the save's name out of SaveMeta.xbx (d, n bytes): UTF-16 text with or without the byte order mark FF FE, or plain 8 bit text; the line "Name=<text>" (the key
  * case-insensitive), up to the end of the line. Characters above 0x7E or below 0x20 become '?'. o gets at most cap - 1 characters and a NUL; the count.
  * Not found: o is "" and 0. */
-static u32 sc_label(const u8 *d, u32 n, char *o, u32 cap)
+static u32 svs_label(const u8 *d, u32 n, char *o, u32 cap)
 {
     static const char key[] = "name=";
     u32 w = 1u, i = 0, k, c, m = 0;
@@ -149,7 +151,7 @@ static u32 sc_label(const u8 *d, u32 n, char *o, u32 cap)
         if (i + 5u * w > n) break;
         for (k = 0; k < 5u; k++) {
             c = d[i + k * w] | (w == 2u ? (u32)d[i + k * w + 1u] << 8 : 0u);
-            if (sc_lc(c) != (u32)(u8)key[k]) break;
+            if (svs_lc(c) != (u32)(u8)key[k]) break;
         }
         if (k < 5u) { if (w == 1u) while (i < n && d[i] != '\n') i++; continue; }
         for (i += 5u * w; i + w <= n; i += w) {
@@ -164,47 +166,40 @@ static u32 sc_label(const u8 *d, u32 n, char *o, u32 cap)
 }
 
 /* a and b are the same folder: the same name, sizes and times (the case of the name does not count) */
-static u32 sc_same(const struct sc_rec *a, const struct sc_rec *b)
+static u32 svs_same(const struct svs_rec *a, const struct svs_rec *b)
 {
     u32 i;
-    for (i = 0; i < SC_NAMELEN; i++) if (sc_lc((u8)a->name[i]) != sc_lc((u8)b->name[i])) return 0;
+    for (i = 0; i < SVS_NAMELEN; i++) if (svs_lc((u8)a->name[i]) != svs_lc((u8)b->name[i])) return 0;
     return a->kind == b->kind && a->szmeta == b->szmeta && a->szmain == b->szmain && a->szbin == b->szbin &&
            a->flo == b->flo && a->fhi == b->fhi && a->mlo == b->mlo && a->mhi == b->mhi;
 }
-/* every record that repeats an EARLIER one (lower index = lower drive order) gets SCF_DUP; the count */
-static u32 sc_dedup(struct sc_rec *r, u32 n)
+/* every record that repeats an EARLIER one (lower index = lower drive order) gets SVF_DUP; the count */
+static u32 svs_dedup(struct svs_rec *r, u32 n)
 {
     u32 i, j, d = 0;
     for (i = 1; i < n; i++) {
         for (j = 0; j < i; j++)
-            if (r[j].drv != r[i].drv && !(r[j].flags & SCF_DUP) && sc_same(&r[j], &r[i])) { r[i].flags |= SCF_DUP; d++; break; }
+            if (r[j].drv != r[i].drv && !(r[j].flags & SVF_DUP) && svs_same(&r[j], &r[i])) { r[i].flags |= SVF_DUP; d++; break; }
     }
     return d;
 }
 /* a save folder that is a save: its files are there and its signature matched (or could not be computed) */
-static u32 sc_valid(const struct sc_rec *r)
+static u32 svs_valid(const struct svs_rec *r)
 {
-    return (r->flags & SCF_META) && (r->flags & SCF_MAIN) && (r->flags & (SCF_SIG | SCF_UNCHK));
+    return (r->flags & SVF_META) && (r->flags & SVF_MAIN) && (r->flags & (SVF_SIG | SVF_UNCHK));
 }
-/* the summaries of drive index di out of its records (after sc_dedup): counts and the newest blam time */
-static void sc_sum(struct sc_drv *d, const struct sc_rec *r)
+/* the summaries of drive index di out of its records (after svs_dedup): counts and the newest blam time */
+static void svs_sum(struct svs_drv *d, const struct svs_rec *r)
 {
     u32 i;
     d->nprof = d->ngt = d->ndmg = d->ncamp = d->ndup = 0; d->newlo = d->newhi = 0;
     for (i = 0; i < d->nrec; i++) {
-        const struct sc_rec *x = &r[d->first + i];
-        if (x->flags & SCF_DUP) { d->ndup++; continue; }
-        if (!sc_valid(x)) { d->ndmg++; continue; }
-        if (x->kind == SC_K_PROFILE) { d->nprof++; if ((x->flags & SCF_BIN) && (x->flags & SCF_BINDATA)) d->ncamp++; } else d->ngt++;
+        const struct svs_rec *x = &r[d->first + i];
+        if (x->flags & SVF_DUP) { d->ndup++; continue; }
+        if (!svs_valid(x)) { d->ndmg++; continue; }
+        if (x->kind == SVS_K_PROFILE) { d->nprof++; if ((x->flags & SVF_BIN) && (x->flags & SVF_BINDATA)) d->ncamp++; } else d->ngt++;
         if (x->mhi > d->newhi || (x->mhi == d->newhi && x->mlo > d->newlo)) { d->newhi = x->mhi; d->newlo = x->mlo; }
     }
 }
-/* the clock is plausible: a time (100 ns since 1601-01-01) between 2002-01-01 and 2100-01-01. The console's clock without a battery starts at 2001-01-01
- * or later, and the owner's reading is the only thing that tells a real date from a reset one. */
-static u32 sc_plausible(u32 lo, u32 hi)
-{
-    if (hi < 0x01C19257u || (hi == 0x01C19257u && lo < 0x41648000u)) return 0;      /* before 2002-01-01 (146462 days x 86400 s x 10^7) */
-    if (hi > 0x022F7163u || (hi == 0x022F7163u && lo >= 0x77640000u)) return 0;     /* from 2100-01-01 (182256 days) */
-    return 1;
-}
+/* Whether a time is a real date (the console clock without a battery restarts at 2001-01-01) is the PC's to say: tools/xbx/cmd_saves.go svsPlausible, 2002-01-01 .. 2100-01-01. */
 #endif
