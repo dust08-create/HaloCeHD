@@ -265,12 +265,14 @@ func TestErrorShowsFailingLineNumber(t *testing.T) {
 }
 
 func TestTimeLimitKillsTree(t *testing.T) {
+	t.Parallel() // it mostly waits for the limit
 	pf := pidFile("time.pids")
-	r := run(t, "", "py", "--time", "2", writeScript(t, "spawn.py", spawnScript), pf, "sleep")
+	// 5 s: the script must get its pid file out before the limit also on a loaded machine (2 s flaked under the gate, #860)
+	r := run(t, "", "py", "--time", "5", writeScript(t, "spawn.py", spawnScript), pf, "sleep")
 	if r.code != exitTime || !strings.Contains(r.out, "time limit") {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
-	if r.dur > 8*time.Second {
+	if r.dur > 15*time.Second {
 		t.Fatalf("took %v", r.dur)
 	}
 	requireDead(t, readPids(t, pf, 2*time.Second), 5*time.Second)

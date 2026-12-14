@@ -140,6 +140,11 @@ func (e seatEnv) TakeWait(want Lock, book BookFunc, wait time.Duration, progress
 		cand.Taken = e.Now().Unix()
 		cand.Expires = cand.Taken + life
 		res, err := e.takeAs(cand, book, w.Path)
+		if err != nil && isBusyErr(err) && time.Now().Before(deadline) {
+			// the holder's release (or another waiter) has the file open this very moment: poll again (#860)
+			time.Sleep(waitPoll)
+			continue
+		}
 		if err != nil || (res.Held == nil && res.Queue == nil) {
 			return res, err
 		}
