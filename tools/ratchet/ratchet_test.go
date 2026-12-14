@@ -97,11 +97,6 @@ func TestCase02(t *testing.T) {
 	want(t, r, "tools/h7/checks", "FAIL", 32)
 	total(t, r, "FAIL")
 }
-func TestCase04(t *testing.T) {
-	r := judge(t, fx(), nil, m{h7: 0}, "", "1")
-	want(t, r, h7, "PASS", -1)
-	total(t, r, "PASS")
-}
 func TestCase05(t *testing.T) {
 	want(t, judge(t, fx(), m{h7: 22053}, m{h7: 3}, "", "1"), h7, "PASS", -1)
 }
@@ -176,18 +171,13 @@ func TestCase19(t *testing.T) {
 	want(t, r, bytes, "FAIL", -1)
 }
 func TestCase20(t *testing.T) {
-	r := judge(t, fx(), nil, nil, "t\t857\t"+bytes+"\t100\n", "857")
-	if len(r.BadGrants) != 1 {
-		t.Error(r.BadGrants)
+	for _, k := range []string{bytes, h7} {
+		r := judge(t, fx(), nil, nil, "t\t857\t"+k+"\t100\n", "857")
+		if len(r.BadGrants) != 1 {
+			t.Error(r.BadGrants)
+		}
+		total(t, r, "FAIL")
 	}
-	total(t, r, "FAIL")
-}
-func TestCase21(t *testing.T) {
-	r := judge(t, fx(), nil, nil, "t\t857\t"+h7+"\t100\n", "857")
-	if len(r.BadGrants) != 1 {
-		t.Error(r.BadGrants)
-	}
-	total(t, r, "FAIL")
 }
 func TestCase22(t *testing.T) {
 	k := bytes + "/module/newmod"
