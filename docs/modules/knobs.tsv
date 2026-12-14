@@ -129,5 +129,8 @@ rate_ip_en	fixed	-	#330 rating build only (H720_RATE, owner-test playtest): the 
 rl_req	fixed	-	dev poke (#764): 1 = quick relaunch, 2 = register snapshot now; written last by xbx relaunch
 rl_mask	fixed	-	dev poke (#764): register groups of the next boot's snapshot (APU 1, NIC 2, OHCI 4, AC97 8, NV2A 16)
 rl_drill	fixed	-	dev poke (#764): the drill selector the next boot's kernel_init reads (plumbing, no drill yet)
+svi_rn	fixed	-	correctness state (#867): length of <game folder>\saves, the first characters of fx_dm_dir, set once at boot by sv_boot; 0 = the saves folder is not set up (src/sv_imp.c); no frame-cost effect
+svs_imp_drv	fixed	-	dev poke (#867): the drive index (0 = E:, 1 = C:, 2 = F: .. 10 = N:, as `xbx saves` lists them) the next import takes its saves from (src/sv_imp.c); read only when svs_imp_req is taken, no frame-cost effect
+svs_imp_req	fixed	-	dev poke (#867): 1 = import every valid save of drive svs_imp_drv into <game folder>\saves\in (staged, swapped in at the next start); taken in the main menu only, cleared when taken (src/sv_imp.c); no frame-cost effect
 svs_req	fixed	-	dev poke (#857): 1 = scan the saves again once the scan is done or refused (src/sv_scan.c); the scan is read-only and runs only in the main menu, no frame-cost effect
 ud_wait	fixed	-	correctness state: a raised disk mode is in use and no level has loaded at it yet (#786); no frame-cost effect
