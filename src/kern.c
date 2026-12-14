@@ -72,4 +72,39 @@ static void __attribute__((noreturn)) kern_stop(const char *l1, const char *l2, 
     for (;;) __asm__ volatile("cli; hlt");
 }
 
+/* Reset the box from any context (was the asm smc_reset_polled of 10_core_hooks.asm; #802: EXIT GAME on the main menu uses it in every flavour, the dev
+ * PC command 5 `xbx reboot` jumps here). Interrupts off. The SMC power command (SMBus address 0x20 = SMC write, register 2, value 1 = reset; the
+ * request HalWriteSMBusValue(0x20, 2, 0, 1) makes) is written by POLLING the MCPX SMBus host controller at I/O 0xC000 (status +0, control +2, address
+ * +4, data +6, command +8; control 0x1A = start a byte-data write), not through the kernel's interrupt-driven driver, so it works on every kernel
+ * (retail, host, ours). Every wait is bounded; if the SMC does not take it (error / timeout) or the box is still running ~1 s later, 0xCF9 = 0x0E
+ * (CPU + MCPX reset: the kernel is reloaded from flash, the dashboard boots) is the last resort. Never returns. */
+#define SMB_IO 0xC000u
+static inline u8 kio_in8(u32 p) { u8 v; __asm__ volatile("inb %w1, %0" : "=a"(v) : "Nd"((u16)p)); return v; }
+static inline void kio_out8(u32 p, u8 v) { __asm__ volatile("outb %0, %w1" :: "a"(v), "Nd"((u16)p)); }
+static inline void kio_out16(u32 p, u16 v) { __asm__ volatile("outw %0, %w1" :: "a"(v), "Nd"((u16)p)); }
+void __attribute__((noreturn)) smc_reset_polled(void)
+{
+    u32 n;
+    u8 s;
+    __asm__ volatile("cli");
+    for (n = 0x20000; n; n--) {                         /* a transfer of the kernel's still running: wait for the host to go idle */
+        u16 w;
+        __asm__ volatile("inw %w1, %0" : "=a"(w) : "Nd"((u16)SMB_IO));
+        if (!(w & 0x0800)) break;
+    }
+    kio_out16(SMB_IO, 0xFFFF);                          /* clear every status / error bit */
+    kio_out8(SMB_IO + 4, 0x20);                         /* SMC, write */
+    kio_out8(SMB_IO + 8, 0x02);                         /* register 2: power / reset control */
+    kio_out8(SMB_IO + 6, 0x01);                         /* 1 = reset */
+    kio_out8(SMB_IO + 2, 0x1A);                         /* start, byte-data protocol */
+    for (n = 0x100000; n; n--) {                        /* ~1 s of status reads at most */
+        s = kio_in8(SMB_IO);
+        if (!(s & 0x36)) continue;                      /* done (0x10) or an error bit */
+        if (!(s & 0x24)) for (n = 0x40000000; n; n--) __asm__ volatile("");   /* taken: the SMC resets the box within ms; give it ~1 s */
+        break;
+    }
+    kio_out8(0xCF9, 0x0E);
+    for (;;) __asm__ volatile("hlt");
+}
+
 #pragma GCC pop_options

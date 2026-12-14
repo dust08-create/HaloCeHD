@@ -392,7 +392,7 @@ telem_file_tick:
     TL_AT   0
 .nm:cmp     byte [OCC_telem_reboot_req], 0    ; PC cmd 5: reboot (polled SMC reset)
     je      .nr
-    jmp     smc_reset_polled                  ; (the handler's ordinary path needs the routine argument; this one resets from any context)
+    jmp     OCC_smc_reset_polled               ; (the handler's ordinary path needs the routine argument; this one resets from any context)
 .nr:cmp     byte [OCC_telem_shot_req], 0      ; PC cmd 6: screenshot
     je      .ns
     mov     byte [OCC_telem_shot_req], 0
