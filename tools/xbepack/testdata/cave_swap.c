@@ -67,6 +67,8 @@ static void fx_close(void *h) { (void)h; h_fx_close++; }
 #include "../../../src/dev/kread.c"
 
 void h_ks_boot(void) { ks_boot(); } /* (ks_boot is static) */
+u32 h_ks_recpath(char *out, u32 cap, const char *root, u32 rn, const char *img, u32 in) { return ks_recpath(out, cap, root, rn, img, in); } /* #893 (static) */
+_Static_assert(__builtin_offsetof(struct ksw, rec) == 112 + 8 * 40 && __builtin_offsetof(struct ksw, rec_len) == 112 + 8 * 40 + 4, "kswap_test.go's offsets of rec");
 
 _Static_assert(__builtin_offsetof(struct ksw, ram_pages) == 0 && __builtin_offsetof(struct ksw, pde) == 16 && __builtin_offsetof(struct ksw, fb_lo) == 36 &&
                __builtin_offsetof(struct ksw, fill_jump) == 56 && __builtin_offsetof(struct ksw, game) == 68 && __builtin_offsetof(struct ksw, sec_raw) == 76 &&

@@ -186,7 +186,28 @@ struct ksw {
     u32 time_lo, time_hi;                     /* the host kernel's KeSystemTime */
     u32 stage_va, stage_phys, stage_bytes, stage_region, arg;
     struct host_part parts[PARTS_COUNT];
+    const char *rec; u32 rec_len;             /* the game's path as the record carries it ("root;rest", ks_recpath, #893); rec_len 0: game itself */
 };
+
+/* #893: the record's game path in the launch's own form "root;rest", so the kernel makes root the D: of the game (a dev build started from h720dev\xbx\ keeps the game root as D:
+ * and its saves folder). img: this xbe's path, root: the target of the D: link (rn characters, no trailing backslash). When img is root\rest (case-insensitive, a backslash
+ * after root, a rest, no ';' anywhere) the result is img with that backslash turned into ';' (same length) written to out (cap with the NUL) and its length is returned;
+ * else 0: the caller keeps img, whose own folder is D: as before. */
+static u32 ks_recpath(char *out, u32 cap, const char *root, u32 rn, const char *img, u32 in)
+{
+    u32 i;
+    if (!rn || in <= rn + 1u || in + 1u > cap || img[rn] != '\\') return 0;
+    for (i = 0; i < rn; i++) {
+        char a = img[i], b = root[i];
+        if (a >= 'A' && a <= 'Z') a += 32;
+        if (b >= 'A' && b <= 'Z') b += 32;
+        if (a != b) return 0;
+    }
+    for (i = 0; i < in; i++) if (img[i] == ';') return 0;
+    for (i = 0; i < in; i++) out[i] = img[i];
+    out[rn] = ';'; out[in] = 0;
+    return in;
+}
 
 /* Every check up to the staged block, probe1's order (cheap ones first). 0 = all passed and the block is ready for the quiesce; else a KR_ code (K->arg: its number). */
 u32 kswap_check(struct ksw *K)
@@ -211,7 +232,7 @@ u32 kswap_check(struct ksw *K)
     if (got != ex.size) return KR_SHORT;
     in = (struct swap_in){ K->stage_va, K->stage_phys, K->stage_bytes, ex.size,
                            { K->cr3, K->selfmap, K->pde, K->gdt_base, K->gdt_lim, K->idt_base, K->idt_lim, K->fb_lo, K->fb_bytes, K->img_va, K->img_bytes, K->sp },
-                           K->fill_jump, K->fill_bad, K->fill_pg, K->game, K->game_len, K->parts, K->time_lo, K->time_hi };
+                           K->fill_jump, K->fill_bad, K->fill_pg, K->rec_len ? K->rec : K->game, K->rec_len ? K->rec_len : K->game_len, K->parts, K->time_lo, K->time_hi };
     rc = swap_prepare(&in, &which);
     K->arg = which;
     return rc;
@@ -335,6 +356,25 @@ static void __attribute__((noreturn)) ksw_jump(struct ksw *K)
     for (;;) __asm__ volatile("hlt");
 }
 
+/* #893: the target of the \??\D: link (the launch's D:, the game folder), trailing backslashes cut, into b (cap bytes); its length, 0 if it cannot be read (the query of rl.c rl_read_root and
+ * sv.c sv_qlink, which are not in every build that carries the swap). */
+static u32 ks_dlink(char *b, u32 cap)
+{
+    struct { u16 len, max; char *buf; } ln, tg;
+    struct { void *root; void *name; u32 attr; } oa;
+    static char nm[] = "\\??\\D:";
+    void *h = 0; s32 r; u32 n;
+    ln.len = 6; ln.max = 7; ln.buf = nm; oa.root = 0; oa.name = &ln; oa.attr = 0x40u;
+    if (((s32 (SW_SC *)(void **, void *))kx_export(203))(&h, &oa) < 0 || !h) return 0;     /* NtOpenSymbolicLinkObject */
+    tg.len = 0; tg.max = (u16)(cap - 1u); tg.buf = b;
+    r = ((s32 (SW_SC *)(void *, void *, u32 *))kx_export(215))(h, &tg, 0);                 /* NtQuerySymbolicLinkObject */
+    ((s32 (SW_SC *)(void *))kx_export(187))(h);                                           /* NtClose */
+    if (r < 0 || tg.len >= cap) return 0;
+    for (n = tg.len; n && b[n - 1u] == '\\'; n--) ;
+    b[n] = 0;
+    return n;
+}
+
 /* The run: the host kernel still runs, the cave is inside the game's entry. Does not return (the swap starts our kernel; a refusal ends at the dashboard). */
 void __attribute__((noreturn)) ksw_run(void)
 {
@@ -364,7 +404,12 @@ void __attribute__((noreturn)) ksw_run(void)
     K.fill_jump = gfx_fill_word(0x000000); K.fill_bad = gfx_fill_word(0xE00000); K.fill_pg = gfx_fill_word(0x0000E0);
     K.img_va = KS_HDR; K.img_bytes = *(const u32 *)(KS_HDR + 0x10Cu);   /* the image: from its header to SizeOfImage */
     __asm__ volatile("movl %%esp,%0" : "=r"(K.sp));
-    if (img && img->buf && img->len) { K.game = (const char *)img->buf; K.game_len = img->len; }
+    if (img && img->buf && img->len) {
+        static char dlink[272], rec[272];
+        K.game = (const char *)img->buf; K.game_len = img->len;
+        K.rec_len = K.game_len < sizeof rec ? ks_recpath(rec, sizeof rec, dlink, ks_dlink(dlink, sizeof dlink), K.game, K.game_len) : 0;
+        K.rec = rec;
+    }
     if (ks_find(&raw, &rsz)) { K.sec_raw = raw; K.sec_size = rsz; }
     for (screen = 0; kt && screen < 1000u; screen++) {   /* the host's clock, three words (Low, High1, High2): the two high words agree when the read is whole */
         u32 hi = kt[1], lo = kt[0];
