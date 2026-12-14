@@ -21,9 +21,7 @@ func init() {
 		Usage: "h7 merge TICKET [BRANCH]",
 		Help: `
 The PM's merge (#875), run from anywhere under the project folder; it stops at the first failure and keeps the branch.
-Needs an ok review row (.claude/pm/models.tsv) and wt/TICKET at origin/BRANCH; gates the merge result (H7_TICKET set),
-opens the PR, merges with --match-head-commit, installs h7.exe and xbx.exe (old files kept as <name>.old.exe), writes
-pm/code to H7_STATE/values.tsv, removes worktree and branch, closes the ticket and its parent with the last child.
+Needs an ok review row (.claude/pm/models.tsv) and wt/TICKET at origin/BRANCH; gates the merge result (H7_TICKET set), opens the PR, merges, installs h7.exe and xbx.exe, removes worktree and branch, closes the ticket and its parent.
 Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7 merge 875 task/875-merge`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			return func(c *Ctx, pos []string) int {
