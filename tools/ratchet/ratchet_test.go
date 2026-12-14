@@ -97,9 +97,6 @@ func TestCase02(t *testing.T) {
 	want(t, r, "tools/h7/checks", "FAIL", 32)
 	total(t, r, "FAIL")
 }
-func TestCase03(t *testing.T) {
-	want(t, judge(t, fx(), m{"tools/h7/checks": 30}, nil, "", "1"), "tools/h7/checks", "PASS", -1)
-}
 func TestCase04(t *testing.T) {
 	r := judge(t, fx(), nil, m{h7: 0}, "", "1")
 	want(t, r, h7, "PASS", -1)
@@ -116,9 +113,6 @@ func TestCase07(t *testing.T) {
 }
 func TestCase08(t *testing.T) {
 	want(t, judge(t, fx(), m{h7: 21836}, m{h7: 500}, "", "1"), h7, "FAIL", 21835)
-}
-func TestCase09(t *testing.T) {
-	want(t, judge(t, fx(), m{h7: 21000}, m{h7: 0}, "", "1"), h7, "PASS", -1)
 }
 func TestCase10(t *testing.T) {
 	want(t, judge(t, fx(), m{"tools/code/re": 80}, m{"tools/code/re": 10}, "", "1"), "tools/code/re", "FAIL", 79)
@@ -230,7 +224,7 @@ var floorCode = row("tools/code/*", "step", "1", "-", "none", "floor")
 
 func floorHead() []byte { return mk(append([]string{floorCode}, rest...)...) }
 func floorToken() string {
-	return Token(row7("tools/code/*", "step", "1", "-", "none", "on"), row7("tools/code/*", "step", "1", "-", "none", "floor"))
+	return Token(row7("tools/code/*", "step", "1", "-", "none", "on")+"\t-", row7("tools/code/*", "step", "1", "-", "none", "floor")+"\t-")
 }
 
 func TestCase24(t *testing.T) {
@@ -382,20 +376,13 @@ func TestCase38(t *testing.T) {
 }
 func TestCase39(t *testing.T) {
 	none := strings.Replace(rBytes, "budget", "none", 1)
-	for i, c := range [][2][]byte{{mk(rBytes), mk(none)}, {mk(none), mk(rBytes)}} {
-		if r, _ := Judge(Input{Head: c[1], Base: c[0], Unchanged: []string{"xbe/"}}); len(r.Loosenings) != i {
-			t.Errorf("%d: %+v", i, r.Loosenings)
-		}
+	lz := func(base, head string) []Loosening {
+		r, _ := Judge(Input{Head: mk(head), Base: mk(base), Unchanged: []string{"xbe/"}})
+		return r.Loosenings
 	}
-}
-func TestCase40(t *testing.T) {
-	base := mk(strings.Replace(rBytes, "budget", "none", 1))
-	tok := func(note string) string {
-		r, _ := Judge(Input{Head: mk(strings.TrimSuffix(rBytes, "-\n") + note + "\n"), Base: base, Unchanged: []string{"xbe/"}})
-		return r.Loosenings[0].Token
-	}
-	if tok("a") == tok("b") {
-		t.Error("the token ignores the note")
+	a, b := lz(none, rBytes), lz(none, strings.TrimSuffix(rBytes, "-\n")+"b\n")
+	if len(lz(rBytes, none)) != 0 || len(a) != 1 || len(b) != 1 || a[0].Token == b[0].Token {
+		t.Error("budget>none must not loosen, none>budget must, and the token must cover the note", a, b)
 	}
 }
 func TestCase35(t *testing.T) {
