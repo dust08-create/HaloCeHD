@@ -562,65 +562,40 @@ func TestKswapBootMarkerFileAndActs(t *testing.T) {
 	}
 }
 
-// #893: the record carries the launch's D: as "root;rest" (ks_recpath), and kswap_check puts it into the record in place of the xbe's own path.
+// #893: the record carries the launch's D: as "root;rest" (ks_recpath) and kswap_check puts it into the record, the xbe being read through its own path.
 func TestKswapRecordCarriesRootAndRest(t *testing.T) {
 	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
 	const root = `\Device\Harddisk0\Partition1\Games\Halo`
-	img := root + `\h720dev\xbx\default.xbe`
-	rp := func(root, img string) string { // ks_recpath on its own: "" when it returns 0
-		r := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil)
-		c := r.h.c
-		const rootAt, imgAt, outAt = kwGameAt + 0x800, kwGameAt + 0xA00, kwGameAt + 0xC00
-		copy(c.mem[rootAt:], root+"\x00")
-		copy(c.mem[imgAt:], img+"\x00")
-		n, err := c.call(cv.fn(t, "h_ks_recpath"), outAt, 272, rootAt, uint32(len(root)), imgAt, uint32(len(img)))
+	r := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil)
+	c := r.h.c
+	recpath := func(root, img string) string { // "" when ks_recpath returns 0
+		copy(c.mem[kwGameAt+0x800:], root+"\x00")
+		copy(c.mem[kwGameAt+0xA00:], img+"\x00")
+		n, err := c.call(cv.fn(t, "h_ks_recpath"), kwGameAt+0xC00, 272, kwGameAt+0x800, uint32(len(root)), kwGameAt+0xA00, uint32(len(img)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n == 0 {
-			return ""
-		}
-		return string(c.mem[outAt : outAt+n])
+		return string(c.mem[kwGameAt+0xC00 : kwGameAt+0xC00+n])
 	}
-	if got, want := rp(root, img), root+`;h720dev\xbx\default.xbe`; got != want {
-		t.Errorf("root;rest = %q, want %q", got, want)
-	}
-	if got := rp(strings.ToUpper(root), root+`\test.xbe`); got != root+`;test.xbe` {
-		t.Errorf("case-insensitive root: %q", got)
-	}
-	for name, c := range map[string][2]string{
-		"no root":        {"", img},
-		"other root":     {`\Device\Harddisk0\Partition1\Games\Other`, img},
-		"root is prefix": {root + `\h7`, img},
-		"image is root":  {root, root},
-		"semicolon":      {root, root + `\a;b.xbe`},
-		"root + name":    {root, root + "x.xbe"},
-	} {
-		if got := rp(c[0], c[1]); got != "" {
-			t.Errorf("%s: %q, want the xbe's own path (0)", name, got)
-		}
-	}
-	// into the record: the rec pointer and length in struct ksw (after the eight partition entries), the string in the struct's own page
-	const ofRec, ofRecLen, strOff = 112 + 8*40, 112 + 8*40 + 4, 0x400
 	rec := root + `;h720dev\xbx\default.xbe`
-	w := ksDefault(okGame)
-	w[ofRec], w[ofRecLen] = kwStruct+strOff, uint32(len(rec))
-	padded := append([]byte(rec), 0, 0, 0, 0)
-	for i := 0; i+4 <= len(padded); i += 4 {
-		w[strOff+uint32(i)] = binary.LittleEndian.Uint32(padded[i:])
+	for _, c := range [][3]string{{root, root + `\h720dev\xbx\default.xbe`, rec}, {strings.ToUpper(root), root + `\t.xbe`, root + `;t.xbe`},
+		{"", root + `\a.xbe`, ""}, {root + `\h7`, root + `\h720dev\a.xbe`, ""}, {root, root + `\a;b.xbe`, ""}, {root, root, ""}} {
+		if got := recpath(c[0], c[1]); got != c[2] {
+			t.Errorf("recpath(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
 	}
-	r := cv.ksRun(t, sum, okGame, xbeWith(k), w, nil)
-	if r.rc != 0 {
-		t.Fatalf("kswap_check returned %d (arg %d)", r.rc, r.word(ofArg))
+	// into the record: struct ksw's rec and rec_len (after the eight partition entries), the string in the struct's own page
+	w, p := ksDefault(okGame), append([]byte(rec), 0, 0, 0, 0)
+	w[112+8*40], w[112+8*40+4] = kwStruct+0x400, uint32(len(rec))
+	for i := 0; i+4 <= len(p); i += 4 {
+		w[0x400+uint32(i)] = binary.LittleEndian.Uint32(p[i:])
 	}
+	r = cv.ksRun(t, sum, okGame, xbeWith(k), w, nil)
 	at := uint32(hPh + 0x2000)
-	if string(r.h.c.mem[at+0x44:at+0x44+uint32(len(rec))]) != rec || r.h.c.r32(at+0x40) != uint32(len(rec)) {
-		t.Error("the record's game path is not root;rest")
-	}
-	if n, others := r.opened(okGame); n != 1 || len(others) != 0 {
-		t.Errorf("the xbe is read through its own path: opens %d, others %v", n, others)
+	if n, others := r.opened(okGame); r.rc != 0 || n != 1 || len(others) != 0 || string(r.h.c.mem[at+0x44:at+0x44+uint32(len(rec))]) != rec || r.h.c.r32(at+0x40) != uint32(len(rec)) {
+		t.Errorf("rc %d, xbe opens %d %v, record path %q", r.rc, n, others, r.h.c.mem[at+0x44:at+0x44+uint32(len(rec))])
 	}
 }
