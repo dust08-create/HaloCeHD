@@ -1,5 +1,7 @@
 # OXOS for coding agents
 
+> Halo720 import (D-proc-142): the upstream Python scripts (`*.py`: tools, tests, SDK generator) are not in this tree; `tools/oxosbuild` (Go) builds the kernel. Commands below that name a `.py` file describe upstream and do not run here.
+
 How to build, run, test, debug and look at OXOS (the Open Xbox Operating System: a BIOS and kernel for the original Xbox) from a terminal. Setting up the
 machine, the source layout and the details of each target are in [`kernel/README.md`](kernel/README.md); the tests in [`tests/README.md`](tests/README.md); the
 tools in [`tools/README.md`](tools/README.md); the specifications in [`spec/`](spec/README.md).

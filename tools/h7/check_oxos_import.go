@@ -110,6 +110,8 @@ func oxosNameProblem(p string) string {
 			}
 		}
 		switch {
+		case ext == ".py":
+			return "Python (D-proc-142: PC-side programs are Go; the kernel is built by tools/oxosbuild)"
 		case oxosBannedExt[ext]:
 			return "a binary or media file type (" + ext + ")"
 		case strings.Contains(base, "keys"):

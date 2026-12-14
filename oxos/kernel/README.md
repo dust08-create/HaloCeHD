@@ -1,4 +1,5 @@
 # Open Xbox kernel
+> Halo720 import (D-proc-142): the upstream Python scripts (`*.py`) are not in this tree; `tools/oxosbuild` (Go) builds the kernel. Commands here and in the Makefile that name a `.py` file describe upstream and do not run here.
 A clean-room C++ reimplementation of the original Xbox kernel, ABI-compatible with retail 1.0.4627.1, built as `oxoskrnl.exe`.
 - Written from the behavioural specs in `../spec/stock/`: no Microsoft code. The only Microsoft data: the video encoder and pad calibration tables
   ([`../dmca_compliance.md`](../dmca_compliance.md)).

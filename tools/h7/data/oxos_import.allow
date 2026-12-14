@@ -22,5 +22,4 @@ oxos/spec/stock/29_quick_reboot_ide.md hex                   # same
 oxos/spec/stock/30_query_directory_object.md hex             # same
 oxos/spec/stock/31_debug_kit_network_sharing.md hex          # same
 oxos/spec/stock/32_ohci_usb_access.md hex                    # same
-oxos/tests/exfat.py hex                                      # a test image fragment
 oxos/tests/kernel_self_tests/crypto.cpp hex bytes            # published cipher and hash test vectors
