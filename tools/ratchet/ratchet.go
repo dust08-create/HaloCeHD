@@ -3,7 +3,6 @@ package ratchet
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"regexp"
 	"slices"
@@ -137,12 +136,11 @@ func ParseTargets(b []byte) ([]Row, error) {
 	return rows, nil
 }
 
-func (r Row) text() string { return strings.Join([]string{r.Key, r.Measure, r.Rule, r.Param, r.Band, r.Grow, r.State}, "\t") }
-
-func Token(oldRow, newRow string) string {
-	s := sha256.Sum256([]byte(oldRow + "\n" + newRow))
-	return hex.EncodeToString(s[:])[:8]
+func (r Row) text() string {
+	return strings.Join([]string{r.Key, r.Measure, r.Rule, r.Param, r.Band, r.Grow, r.State, r.Note}, "\t")
 }
+
+func Token(o, n string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(o+"\n"+n)))[:8] }
 
 func atoi(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
 

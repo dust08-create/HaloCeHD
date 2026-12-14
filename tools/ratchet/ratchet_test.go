@@ -388,6 +388,15 @@ func TestCase39(t *testing.T) {
 		}
 	}
 }
+func TestCase40(t *testing.T) {
+	base, tok := mk(strings.Replace(rBytes, "budget", "none", 1)), func(note string) string {
+		r, _ := Judge(Input{Head: mk(strings.TrimSuffix(rBytes, "-\n") + note + "\n"), Base: base, Unchanged: []string{"xbe/"}})
+		return r.Loosenings[0].Token
+	}
+	if tok("a") == tok("b") {
+		t.Error("the token ignores the note")
+	}
+}
 func TestCase35(t *testing.T) {
 	a, b := Token("old", "new"), Token("old", "new")
 	if a != b || len(a) != 8 || Token("old", "") == a {

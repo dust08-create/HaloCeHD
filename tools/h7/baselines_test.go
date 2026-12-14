@@ -13,6 +13,7 @@ import (
 // Every baseline path the code names is in data/baselines.txt, and every row of the list is well formed. A new
 // constant such as "tests/integ_new_baseline.txt" without a row fails here.
 func TestEveryBaselinePathConstantIsListed(t *testing.T) {
+	t.Parallel()
 	list, err := os.ReadFile("data/baselines.txt")
 	if err != nil {
 		t.Fatal(err)

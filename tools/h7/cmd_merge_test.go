@@ -12,6 +12,7 @@ import (
 )
 
 func TestReviewed(t *testing.T) {
+	t.Parallel()
 	log := "2026-12-14T13:29\toutcome\t880\treview\tsonnet\tok\tapprove\n" +
 		"2026-12-14T13:30\toutcome\t881\treview\tsonnet\tfail\tno\n" +
 		"2026-12-14T13:31\toutcome\t882\tauthor\tsonnet\tok\tdone\n" +
@@ -29,6 +30,7 @@ func TestReviewed(t *testing.T) {
 }
 
 func TestStampWhy(t *testing.T) {
+	t.Parallel()
 	ok := Report{Verdict: VPass, Base: defaultBase, Merge: true, Head: "g", BaseSHA: "m", MergeBase: "b"}
 	if w := stampWhy(&ok, "g", "m", "b"); w != "" {
 		t.Errorf("good stamp rejected: %s", w)
