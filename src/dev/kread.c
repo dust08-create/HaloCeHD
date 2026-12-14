@@ -3,28 +3,37 @@
  *
  * The build (tools/h7 addKernel) appends the section H7KRNL after the cave: flags 0 (not preloaded, not writable, not executable), the pinned kernel file
  * (src/recipe/kernel.tsv: size KS_SIZE, SHA-256 KS_H0..KS_H7, both given to this file as -D by the build) in its raw data. The loader does not map a section
- * without the preload flag, so it costs no RAM at start. ks_boot (called once from fx_ini_load, after D: is usable) first asks which kernel runs (ks_front, src/dev/swap.c: #841 S4d, the swap
- * to our kernel with ini kswap=1 or 2, D-arch-311..313; our own pinned kernel: nothing at all, ks_state 9). With kswap off and a host kernel it finds the section by name in the section
+ * without the preload flag, so it costs no RAM at start. ks_boot (called once by ks_first, the first thing kernel_init does after the exports resolve, #891) first asks which kernel runs (ks_front, src/dev/swap.c: #841 S4d, the swap
+ * to our kernel unless the marker file D:\kswap.skip exists, D-arch-311..313, D-arch-318; our own pinned kernel: nothing at all, no file opened, ks_state 9). With the marker and a host kernel it finds the section by name in the section
  * table of the image header (mapped at 0x10000, ks_find in swap.c), opens the running XBE read-only by XeImageFileName (326), reads the kernel bytes from the section's raw
  * offset into one dev block (dv_contig_alloc, the staging block of the swap in miniature), hashes them (SHA-256) and compares size and hash with the
  * compiled-in pin. Nothing is written and nothing changes. The block is freed at the end.
  * PC (xbx peek ks_state, the one result byte; S1's other readings were taken on hardware 12-13 and went, D-arch-304): 1 = match; 2 = no section H7KRNL in the image; 3 = the XBE did not open;
  * 4 = the read came back short; 5 = no memory for the block; 6 = the section is too small for KS_SIZE; 7 = read, but the SHA-256 differs from the pin; 8 = the build carries no pin;
- * 9 = our kernel runs (ks_id 1): nothing done; 10 = another OXOS runs and kswap was asked: reported only; 11 = the swap refused (ks_why: the reason's number, swap.c KR_*).
+ * 9 = our kernel runs (ks_id 1): nothing done; 10 = another OXOS runs, no marker file: reported only; 11 = the swap refused (ks_why: the reason's number, swap.c KR_*).
  * SHA-256 is a serial chain of 32-bit rotates and adds, one 300 KB pass at boot, integer only (no MMX / SSE: boot, no FPU state to save). */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
 /* (#827: the SHA-256 is the loader's, loader/common/check.c, carried by src/dev/swap.c, which occ.c includes first: one copy for the check, the swap and probe1. #841: ks_state, ks_id, ks_idcheck and ks_find moved there too.)
- * ini: the cleaned ini text (fx_ini_load), or 0 when the file is missing (no key, no swap). */
-static void ks_boot(const u8 *ini)
+ * The marker file is only tested, never written. */
+static const char ks_skip_path[] = "\\??\\D:\\kswap.skip";
+static u32 ks_marker(void)                                         /* 1 = the skip marker file exists beside the xbe (D-arch-303, D-arch-318); D: is made usable by fx_open itself */
 {
-    struct fx_astr *img; void *h = 0; u8 *buf; u32 at[2], i, raw = 0, rsz = 0, sz = 0, mode = ini ? fx_ini_key(ini, "kswap=", 0) : 0, act;
-    if (mode > 2u) mode = 0;
+    void *h;
+    if (fx_open(ks_skip_path, sizeof ks_skip_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80) < 0) return 0;
+    fx_close(h);
+    return 1;
+}
+static void ks_boot(void)
+{
+    struct fx_astr *img; void *h = 0; u8 *buf; u32 at[2], i, raw = 0, rsz = 0, sz = 0, mode, act;
+    ks_idcheck();
+    mode = ks_id != 1u && !ks_marker();                            /* our kernel: no file is opened at all */
     act = ks_front(mode);
     if (act == KA_NOOP || act == KA_REPORT) return;
-    if (act == KA_GO) { swap_bind(); ksw_run(mode); }              /* the kernel calls from its export table first; ksw_run does not return: the swap, or a refusal that ends at the dashboard */
+    if (act == KA_GO) { swap_bind(); ksw_run(); }                  /* the kernel calls from its export table first; ksw_run does not return: the swap, or a refusal that ends at the dashboard */
     if (ks_state) return;
 #ifdef KS_SIZE
     struct kexpect ex;
@@ -56,3 +65,4 @@ static void ks_boot(const u8 *ini)
 #endif
 }
 #pragma GCC pop_options
+void ks_first(void) { ks_boot(); }                                  /* kernel_init's first call after the exports resolve (src/asm/10_core_hooks.asm) */

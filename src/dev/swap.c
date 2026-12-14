@@ -104,13 +104,13 @@ u32 swap_prepare(const struct swap_in *in, u32 *which)
 }
 
 /* ======================= #841 S4d (D-arch-311..313): the game switches to our kernel from the cave =======================
- * Where: ks_boot (kread.c), called from fx_ini_load at kernel_init, before any heap, D3D or hook. ini `kswap=` 0 off (default), 1 swap, 2 dry (every check, then the refusal
- * screen 'KSWAP DRY RUN: ALL CHECKS PASSED'). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
+ * Where: ks_boot (kread.c), called by ks_first as the FIRST thing in kernel_init (after the kernel exports resolve; before dev_boot, the ini, SV_BOOT and ud_boot, so nothing is written on
+ * the host kernel before the quiesce, #891). The swap is on unless the marker file D:\kswap.skip exists beside the xbe (D-arch-303, D-arch-318; the ini key kswap= and the dry mode are gone, D-arch-324). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
  * RUNNING xbe read once straight into it (read_file_at: FILE_OPEN, read access, one open), SHA-256 against the pin, the live-range list (adjacent pages merged), stage_build (hand-over
  * record version 5, the key argument 0), the device quiesce and the trampoline. A refusal draws 'KSWAP REFUSED: <reason>' and 'NOTHING STARTED, NOTHING WRITTEN', waits 20 s and goes to the
- * host's dashboard; nothing was written (D-arch-311); no tray guard (D-arch-312: an agent sets kswap=0); the swap costs +3-5 s once per cold start (D-arch-313).
- * ks_state (peek): 9 = our kernel with the pinned SHA runs (ks_id 1): nothing done and S1's re-read skipped; 10 = another OXOS runs (ks_id 2, 4, 5), kswap asked: reported only; 11 = refused (ks_why
- * the KR_ code). The pure parts (ks_front, kswap_check, kswap_decide, ksw_text) are run by the tests on the x86 interpreter; the rest touches the machine (ksw_run, ksw_jump). */
+ * host's dashboard; nothing was written (D-arch-311); no tray guard (D-arch-312: an agent puts the marker file); the swap costs +3-5 s once per cold start (D-arch-313).
+ * ks_state (peek): 9 = our kernel with the pinned SHA runs (ks_id 1): nothing done and S1's re-read skipped; 10 = another OXOS runs (ks_id 2, 4, 5), no marker: reported only; 11 = refused (ks_why
+ * the KR_ code). The pure parts (ks_front, kswap_check, ksw_text) are run by the tests on the x86 interpreter; the rest touches the machine (ksw_run, ksw_jump). */
 #define KS_HDR       0x10000u          /* the image header: where the loader maps it (the section table pointer is a VA inside it) */
 u32 ks_state, ks_why;
 u32 ks_id, ks_idw;
@@ -158,7 +158,7 @@ void ks_idcheck(void)
 
 /* What ks_boot does first: the kernel that runs decides. Our kernel with the pinned SHA: nothing (S1's re-read is skipped too). Another OXOS and a swap asked: report only. A host that is no
  * OXOS (export 447 absent: stock, Cerbios) and a swap asked: go. A build with no pin (ks_id 8) and a swap asked: go too, so ksw_run refuses with KR_NOPIN (a player never stays on the host kernel, D-arch-316).
- * Anything else: the S1 read as before. mode: the ini's kswap (0 off, 1 swap, 2 dry). */
+ * Anything else: the S1 read as before. mode: 1 swap (no marker file), 0 off (the marker D:\kswap.skip exists). */
 enum { KA_NONE = 0, KA_NOOP = 1, KA_REPORT = 2, KA_GO = 3 };
 u32 ks_front(u32 mode)
 {
@@ -174,7 +174,7 @@ enum {
     KR_OK = 0, KR_SIZE = 1, KR_HASH = 2, KR_HEADER = 3, KR_NOPIN = 4,
     KR_FULL = 17, KR_WINDOW = 18, KR_FORBID = 19, KR_TARGET = 20, KR_LIVE = 21, KR_FB_TARGET = 22, KR_FB_STAGE = 23,
     KR_TRAMP_BIG = 33, KR_TRAMP_COPY = 34, KR_BAD_GAME = 35, KR_NO_PARTS = 36, KR_NO_SHA = 37,
-    KR_RAM = 64, KR_PATH, KR_SELFMAP, KR_PSE, KR_NOREGION, KR_BADBLOCK, KR_NOSEC, KR_SECSMALL, KR_READ, KR_SHORT, KR_NOFB, KR_IDE_BASE, KR_IDE_BUSY, KR_CHANGED, KR_DRY
+    KR_RAM = 64, KR_PATH, KR_SELFMAP, KR_PSE, KR_NOREGION, KR_BADBLOCK, KR_NOSEC, KR_SECSMALL, KR_READ, KR_SHORT, KR_NOFB, KR_IDE_BASE, KR_IDE_BUSY, KR_CHANGED
 };
 
 /* The machine as the checks see it. The run fills it from the CPU, the screen and the kernel; a test fills it by hand. In: up to sec_size / time_hi. Out: the rest. */
@@ -218,13 +218,6 @@ u32 kswap_check(struct ksw *K)
     K->arg = which;
     return rc;
 }
-/* The whole decision: the checks, then the mode. 0 = go (kswap 1); KR_DRY = every check passed and the dry mode refuses (kswap 2); else the refusal. */
-u32 kswap_decide(struct ksw *K, u32 mode)
-{
-    u32 rc = kswap_check(K);
-    return rc ? rc : mode == 2u ? (u32)KR_DRY : 0u;
-}
-
 static const char *ksw_why(u32 c)
 {
     switch (c) {
@@ -257,15 +250,14 @@ static const char *ksw_why(u32 c)
     case KR_IDE_BASE: return "IDE BUS MASTER BASE UNEXPECTED";
     case KR_IDE_BUSY: return "IDE NOT IDLE";
     case KR_CHANGED: return "STAGED KERNEL CHANGED AFTER STAGING";
-    case KR_DRY: return "ALL CHECKS PASSED";
     }
     return "UNKNOWN REASON";
 }
-/* The first line of the refusal screen, in the text line buffer (ln, ln_n): 'KSWAP REFUSED: <reason>', or 'KSWAP DRY RUN: <reason>' for the dry mode (KR_DRY: every check passed, nothing refused). */
+/* The first line of the refusal screen, in the text line buffer (ln, ln_n): 'KSWAP REFUSED: <reason>'. */
 void ksw_text(u32 code, u32 arg)
 {
     ln_n = 0;
-    s_(code == KR_DRY ? "KSWAP DRY RUN: " : "KSWAP REFUSED: ");
+    s_("KSWAP REFUSED: ");
     if (code == KR_RAM) { s_("RAM IS "); d_(arg); s_(" MB, NEED 128"); }
     else {
         s_(ksw_why(code));
@@ -316,7 +308,7 @@ static void __attribute__((noreturn)) ksw_refuse(u32 code, u32 arg)
     ks_state = 11; ks_why = code;
     gfx_clear_rows(0, gfx_rows());
     ksw_text(code, arg);
-    r = ksw_put(1, code == KR_DRY ? KC_YELLOW : KC_RED);
+    r = ksw_put(1, KC_RED);
     s_("NOTHING STARTED, NOTHING WRITTEN"); r = ksw_put(r, KC_YELLOW);
     s_("DASHBOARD IN 20 S"); ksw_put(r, KC_GREY);
     led_raw(LED_REFUSED);
@@ -345,8 +337,8 @@ static void __attribute__((noreturn)) ksw_jump(struct ksw *K)
     for (;;) __asm__ volatile("hlt");
 }
 
-/* The run: the host kernel still runs, the cave is inside the game's entry. Does not return (the swap starts our kernel; a refusal ends at the dashboard). mode 1 swap, 2 dry. */
-void __attribute__((noreturn)) ksw_run(u32 mode)
+/* The run: the host kernel still runs, the cave is inside the game's entry. Does not return (the swap starts our kernel; a refusal ends at the dashboard). */
+void __attribute__((noreturn)) ksw_run(void)
 {
     static struct ksw K;                      /* (static: it is bss, and the frame stays small) */
     u32 raw = 0, rsz = 0, code, screen;
@@ -380,7 +372,7 @@ void __attribute__((noreturn)) ksw_run(u32 mode)
         u32 hi = kt[1], lo = kt[0];
         if (hi == kt[2]) { K.time_lo = lo; K.time_hi = hi; break; }
     }
-    code = kswap_decide(&K, mode);
+    code = kswap_check(&K);
     if (code) ksw_refuse(code, K.arg);
     ksw_jump(&K);
 }

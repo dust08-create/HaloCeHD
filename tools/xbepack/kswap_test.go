@@ -111,9 +111,9 @@ func (r ksResult) opened(game string) (n int, others []string) {
 	return
 }
 
-// run: fn is kswap_check (mode < 0) or kswap_decide with the mode. The machine is probe1's handoff machine with junk in every place the trampoline writes; the block at hPh
+// run: kswap_check on a struct ksw filled by hand. The machine is probe1's handoff machine with junk in every place the trampoline writes; the block at hPh
 // (the first region whose entry is empty is region 5: region 4 is busy) is zeroed where the file lands, so only the cave's read can fill it.
-func (cv p1) ksRun(t *testing.T, sha [32]byte, game string, xbe []byte, words map[uint32]uint32, fkEdit func(*fakeKernel), mode int) ksResult {
+func (cv p1) ksRun(t *testing.T, sha [32]byte, game string, xbe []byte, words map[uint32]uint32, fkEdit func(*fakeKernel)) ksResult {
 	t.Helper()
 	h := cv.newHandoff(t, sha)
 	c := h.c
@@ -144,13 +144,7 @@ func (cv p1) ksRun(t *testing.T, sha [32]byte, game string, xbe []byte, words ma
 	for off, v := range words {
 		c.w32(kwStruct+off, v)
 	}
-	var rc uint32
-	var err error
-	if mode < 0 {
-		rc, err = c.call(cv.fn(t, "kswap_check"), kwStruct)
-	} else {
-		rc, err = c.call(cv.fn(t, "kswap_decide"), kwStruct, uint32(mode))
-	}
+	rc, err := c.call(cv.fn(t, "kswap_check"), kwStruct)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +160,7 @@ func TestKswapPassesAndStages(t *testing.T) {
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
-	r := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil, -1)
+	r := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil)
 	c := r.h.c
 	if r.rc != 0 || r.word(ofArg) != 0 {
 		t.Fatalf("kswap_check returned %d (arg %d), want 0", r.rc, r.word(ofArg))
@@ -210,21 +204,6 @@ func TestKswapPassesAndStages(t *testing.T) {
 		if c.r32(rec+0x150+40*n) != 0xC0000034 || c.r32(rec+0x150+40*n+4) != 0 {
 			t.Errorf("partition %d entry: status %#x flags %#x", n, c.r32(rec+0x150+40*n), c.r32(rec+0x150+40*n+4))
 		}
-	}
-	// the dry mode refuses with its own reason when every check passed; the swap mode goes
-	r2 := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil, 2)
-	if r2.rc != kr["KR_DRY"] {
-		t.Errorf("dry: kswap_decide returned %d, want KR_DRY %d", r2.rc, kr["KR_DRY"])
-	}
-	if n, _ := r2.opened(okGame); n != 1 || r2.fk.calls.reads != 1 {
-		t.Errorf("dry: the checks differ from the swap's (xbe opens %d, reads %d)", n, r2.fk.calls.reads)
-	}
-	if !bytes.Equal(r2.h.c.mem[hPh+0x3000:hPh+0x3000+synthImage], k) || r2.h.c.r32(hPh+0x2000) != 0x464B584F {
-		t.Error("dry: the block is not staged as the swap's is (every check runs)")
-	}
-	r1 := cv.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil, 1)
-	if r1.rc != 0 {
-		t.Errorf("swap: kswap_decide returned %d, want 0", r1.rc)
 	}
 }
 
@@ -294,7 +273,7 @@ func TestKswapRefusals(t *testing.T) {
 			if tc.edit != nil {
 				tc.edit(w)
 			}
-			r := tc.cave.ksRun(t, tc.sha, tc.game, tc.xbe, w, tc.fkEdit, 1)
+			r := tc.cave.ksRun(t, tc.sha, tc.game, tc.xbe, w, tc.fkEdit)
 			if r.rc != kr[tc.want] {
 				t.Fatalf("kswap_decide returned %d, want %s %d", r.rc, tc.want, kr[tc.want])
 			}
@@ -335,12 +314,8 @@ func TestKswapRefusals(t *testing.T) {
 	}
 	// a build that carries no pin refuses before it looks at anything
 	np := buildCavePin(t, k, false)
-	// swap (1) and dry (2): both refuse with KR_NOPIN, never KR_DRY, and open nothing
-	for _, m := range []int{1, 2} {
-		r := np.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil, m)
-		if r.rc != kr["KR_NOPIN"] || len(r.fk.calls.opens) != 0 {
-			t.Errorf("no pin, mode %d: returned %d (KR_NOPIN %d) with %d opens", m, r.rc, kr["KR_NOPIN"], len(r.fk.calls.opens))
-		}
+	if r := np.ksRun(t, sum, okGame, xbeWith(k), ksDefault(okGame), nil); r.rc != kr["KR_NOPIN"] || len(r.fk.calls.opens) != 0 {
+		t.Errorf("no pin: returned %d (KR_NOPIN %d) with %d opens", r.rc, kr["KR_NOPIN"], len(r.fk.calls.opens))
 	}
 }
 
@@ -384,7 +359,6 @@ func TestKswapRefusalText(t *testing.T) {
 		{"KR_IDE_BASE", 0, "IDE BUS MASTER BASE UNEXPECTED"},
 		{"KR_IDE_BUSY", 0, "IDE NOT IDLE"},
 		{"KR_CHANGED", 0, "STAGED KERNEL CHANGED AFTER STAGING"},
-		{"KR_DRY", 0, "ALL CHECKS PASSED"},
 	} {
 		c := cv.machine(t)
 		if _, err := c.call(cv.fn(t, "ksw_text"), kr[tc.code], tc.arg); err != nil {
@@ -392,11 +366,7 @@ func TestKswapRefusalText(t *testing.T) {
 		}
 		n := c.r32(lnN)
 		got := string(c.mem[ln : ln+n])
-		prefix := "KSWAP REFUSED: "
-		if tc.code == "KR_DRY" {
-			prefix = "KSWAP DRY RUN: " // the dry run is not a refusal: no REFUSED on its line
-		}
-		want := prefix + tc.want
+		want := "KSWAP REFUSED: " + tc.want
 		if got != want || n > 79 || c.mem[ln+n] != 0 {
 			t.Errorf("%s: %q (%d characters), want %q", tc.code, got, n, want)
 		}
@@ -466,16 +436,16 @@ func TestKswapFrontOnEveryKernel(t *testing.T) {
 	for _, tc := range []struct {
 		id    string
 		ksID  uint32
-		want  [3]uint32 // by mode 0, 1, 2
-		state [3]uint32
+		want  [2]uint32 // by mode 0 (marker file), 1 (swap)
+		state [2]uint32
 	}{
-		{"ours", 1, [3]uint32{noop, noop, noop}, [3]uint32{9, 9, 9}},
-		{"other", 2, [3]uint32{none, report, report}, [3]uint32{0, 10, 10}},
-		{"nosha", 4, [3]uint32{none, report, report}, [3]uint32{0, 10, 10}},
-		{"oddblock", 5, [3]uint32{none, report, report}, [3]uint32{0, 10, 10}},
-		{"none", 3, [3]uint32{none, goSwap, goSwap}, [3]uint32{0, 0, 0}},
+		{"ours", 1, [2]uint32{noop, noop}, [2]uint32{9, 9}},
+		{"other", 2, [2]uint32{none, report}, [2]uint32{0, 10}},
+		{"nosha", 4, [2]uint32{none, report}, [2]uint32{0, 10}},
+		{"oddblock", 5, [2]uint32{none, report}, [2]uint32{0, 10}},
+		{"none", 3, [2]uint32{none, goSwap}, [2]uint32{0, 0}},
 	} {
-		for mode := 0; mode < 3; mode++ {
+		for mode := 0; mode < 2; mode++ {
 			c, fk := cv.ksMachine(t, sum, tc.id)
 			act, err := c.call(cv.fn(t, "ks_front"), uint32(mode))
 			if err != nil {
@@ -491,7 +461,7 @@ func TestKswapFrontOnEveryKernel(t *testing.T) {
 	}
 	// a build without a pin: nothing without a swap asked; a swap asked goes to the refusal path (KR_NOPIN), never the host kernel
 	np := buildCavePin(t, k, false)
-	for mode := uint32(0); mode < 3; mode++ {
+	for mode := uint32(0); mode < 2; mode++ {
 		c, _ := np.ksMachine(t, sum, "none")
 		want := uint32(none)
 		if mode > 0 {
@@ -523,32 +493,26 @@ func xbeHeaderAt(c *cpu, raw, size uint32) {
 	}
 }
 
-func TestKswapBootReadsTheIniAndActs(t *testing.T) {
+func TestKswapBootMarkerFileAndActs(t *testing.T) {
 	t.Parallel()
 	k := synthKernel(synthImage, 10)
 	sum := sha256.Sum256(k)
 	cv := buildCave(t, k)
 	for _, tc := range []struct {
-		name  string
-		id    string
-		ini   string // "-": no ini file (null)
-		state uint32 // ks_state after
-		goRun bool   // ksw_run reached
-		s1    uint32 // S1's open calls
+		name   string
+		id     string
+		marker bool   // the file D:\kswap.skip exists
+		state  uint32 // ks_state after
+		goRun  bool   // ksw_run reached
+		s1     uint32 // S1's open calls
+		mOpens uint32 // opens of the marker file
 	}{
-		{"our kernel, kswap 1: nothing, S1 skipped", "ours", "kswap=1\n", 9, false, 0},
-		{"our kernel, kswap 2", "ours", "a=1\nkswap=2\n", 9, false, 0},
-		{"our kernel, kswap off", "ours", "kswap=0\n", 9, false, 0},
-		{"our kernel, no ini", "ours", "-", 9, false, 0},
-		{"another OXOS, kswap 1: reported only", "other", "kswap=1\n", 10, false, 0},
-		{"another OXOS, kswap 2", "other", "kswap=2\n", 10, false, 0},
-		{"another OXOS, kswap off: S1 as before", "other", "kswap=0\n", 3, false, 1},
-		{"host, kswap 1: the swap runs", "none", "kswap=1\n", 0, true, 0},
-		{"host, kswap 2: the dry run", "none", "x=1\nkswap=2\n", 0, true, 0},
-		{"host, no key: S1 as before", "none", "disk_slow=1\n", 3, false, 1},
-		{"host, no ini: S1 as before", "none", "-", 3, false, 1},
-		{"host, kswap=7 is not a mode: S1 as before", "none", "kswap=7\n", 3, false, 1},
-		{"host, kswap=1x is not a key (the ini cleaner turns it into a comment)", "none", ";kswap=1\n", 3, false, 1},
+		{"our kernel, no marker: nothing, no file opened", "ours", false, 9, false, 0, 0},
+		{"our kernel, marker: nothing, no file opened", "ours", true, 9, false, 0, 0},
+		{"another OXOS, no marker: reported only", "other", false, 10, false, 0, 1},
+		{"another OXOS, marker: S1 as before", "other", true, 3, false, 1, 1},
+		{"host, no marker: the swap runs", "none", false, 0, true, 0, 1},
+		{"host, marker: stays, S1 as before", "none", true, 3, false, 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, fk := cv.ksMachine(t, sum, tc.id)
@@ -557,11 +521,8 @@ func TestKswapBootReadsTheIniAndActs(t *testing.T) {
 			for i := uint32(0); i < 20; i++ {
 				c.w32(thunk+4*i, 0) // ksMachine bound the table for the other tests: here ks_boot must be the one that does it, and only on the way to the swap
 			}
-			ini := uint32(iniAt)
-			if tc.ini == "-" {
-				ini = 0
-			} else {
-				copy(c.mem[iniAt:], tc.ini+"\x00")
+			if tc.marker {
+				c.w32(cv.fn(t, "h_marker")-loaderVA+loaderPhys, 1)
 			}
 			run := cv.fn(t, "ksw_run")
 			reached := false
@@ -573,11 +534,11 @@ func TestKswapBootReadsTheIniAndActs(t *testing.T) {
 				}
 				return inner(c)
 			}
-			if _, err := c.call(cv.fn(t, "h_ks_boot"), ini); err != nil {
+			if _, err := c.call(cv.fn(t, "h_ks_boot")); err != nil {
 				t.Fatal(err)
 			}
-			if reached != tc.goRun || cv.sym32(t, c, "ks_state") != tc.state || cv.sym32(t, c, "h_fx_open") != tc.s1 {
-				t.Errorf("ksw_run reached %v, ks_state %d, S1 opens %d; want %v, %d, %d", reached, cv.sym32(t, c, "ks_state"), cv.sym32(t, c, "h_fx_open"), tc.goRun, tc.state, tc.s1)
+			if reached != tc.goRun || cv.sym32(t, c, "ks_state") != tc.state || cv.sym32(t, c, "h_fx_open") != tc.s1 || cv.sym32(t, c, "h_marker_opens") != tc.mOpens {
+				t.Errorf("ksw_run reached %v, ks_state %d, S1 opens %d, marker opens %d; want %v, %d, %d, %d", reached, cv.sym32(t, c, "ks_state"), cv.sym32(t, c, "h_fx_open"), cv.sym32(t, c, "h_marker_opens"), tc.goRun, tc.state, tc.s1, tc.mOpens)
 			}
 			if bound := c.r32(thunk+4*3) == trapBase+0x40; bound != tc.goRun { // K_MMALLOC is entry 3: swap_bind ran
 				t.Errorf("thunk table bound %v, want %v (bound only on the way to ksw_run)", bound, tc.goRun)
@@ -588,24 +549,5 @@ func TestKswapBootReadsTheIniAndActs(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// the one fx_ini_key of the harness is the text of src/fsx.c's
-func TestKswapHarnessIniKeyIsFsxs(t *testing.T) {
-	t.Parallel()
-	get := func(path string) string {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := regexp.MustCompile(`(?s)static u32 fx_ini_key\(const u8 \*b, const char \*key, u32 def\)\n\{.*?\n\}\n`).Find(b)
-		if m == nil {
-			t.Fatalf("no fx_ini_key in %s", path)
-		}
-		return string(m)
-	}
-	if a, b := get("../../src/fsx.c"), get(caveSrc); a != b {
-		t.Errorf("fx_ini_key differs between src/fsx.c and the harness:\n%s\n---\n%s", a, b)
 	}
 }
