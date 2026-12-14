@@ -309,6 +309,7 @@ u32 part_sum(const u8 *s)
 }
 /* The host's PARTITION_INFORMATION (got bytes of it at in: start in bytes at 0, length in bytes at 8, the number at 20) into out's start, length, number and flags. A start or length that is 0 or not
  * a whole number of 512-byte sectors is "not reported"; a number above 255 is dropped; fewer than 24 bytes is no answer at all. */
+static u32 sw_sect(u32 lo, u32 hi) { return (lo >> 9) + ((hi & 0x1FFu) << 23); }    /* the low word of a 64-bit byte count in sectors (no double shift: the test interpreter has none) */
 void part_from_info(struct host_part *o, const u8 *in, u32 got)
 {
     u32 sl, sh, ll, lh, nr;
@@ -316,8 +317,8 @@ void part_from_info(struct host_part *o, const u8 *in, u32 got)
     if (got < 24u) return;
     sl = sw_r32(in); sh = sw_r32(in + 4); ll = sw_r32(in + 8); lh = sw_r32(in + 12); nr = sw_r32(in + 20);
     o->flags = HP_ANSWER;
-    if ((sl | sh) && !(sl & 511u)) { o->flags |= HP_START; o->start_lo = sl >> 9 | sh << 23; o->start_hi = sh >> 9; }
-    if ((ll | lh) && !(ll & 511u)) { o->flags |= HP_LENGTH; o->len_lo = ll >> 9 | lh << 23; o->len_hi = lh >> 9; }
+    if ((sl | sh) && !(sl & 511u)) { o->flags |= HP_START; o->start_lo = sw_sect(sl, sh); o->start_hi = sh >> 9; }
+    if ((ll | lh) && !(ll & 511u)) { o->flags |= HP_LENGTH; o->len_lo = sw_sect(ll, lh); o->len_hi = lh >> 9; }
     if (nr < 256u) o->number = nr;
 }
 static u8 sector[512] __attribute__((aligned(16)));

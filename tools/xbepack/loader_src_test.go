@@ -152,3 +152,17 @@ func TestNothingDependsOnTheLaunchFolder(t *testing.T) {
 		t.Errorf("S.path appears %d times: re-check that it is only displayed", len(uses))
 	}
 }
+
+// #895: loader/ is GPL-2.0-only and the game's .xbe is MIT: no file of src/ includes anything under loader/ (the -MD list of a det-ctr build is the same set).
+func TestNoLoaderFileInTheGame(t *testing.T) {
+	t.Parallel()
+	inc := regexp.MustCompile(`(?m)^\s*[#%]\s*include\s+["<][^">]*loader/`)
+	filepath.WalkDir("../../src", func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if b, _ := os.ReadFile(p); inc.Match(b) {
+				t.Errorf("%s includes a file of loader/ (GPL-2.0-only)", p)
+			}
+		}
+		return nil
+	})
+}
