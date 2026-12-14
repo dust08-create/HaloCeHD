@@ -41,7 +41,6 @@ call culler->gpu:push_end	culler calls gpu's undeclared push_end (grandfathered,
 call culler->gpu:push_kick	culler calls gpu's undeclared push_kick (grandfathered, #113)
 call culler->hal:maxf	culler calls hal's undeclared maxf (grandfathered, #113)
 call culler->hal:minf	culler calls hal's undeclared minf (grandfathered, #113)
-call dev->build:smc_reset_polled	dev calls build's undeclared smc_reset_polled (grandfathered, #113)
 call dev->build:str_cat	dev calls build's undeclared str_cat (grandfathered, #113)
 call dev->culler:memset	dev calls culler's undeclared memset (grandfathered, #113)
 call dev->culler:occ_dump_prep	dev calls culler's undeclared occ_dump_prep (grandfathered, #113)

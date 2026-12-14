@@ -37,8 +37,12 @@
 #define K_PAGES         (K_SPINS + UI_LIST_COUNT)
 enum { PK_SCREEN, PK_MENU, PK_HEADER, PK_HELP_DEF, PK_USTR_MAIN, PK_USTR_HELP, PK_ROWS, PK_LABELS = PK_ROWS + UI_PAGE_MAXR,
        PAGE_K = PK_LABELS + UI_PAGE_MAXR };
-#define K_TOTAL         (K_PAGES + UI_PAGE_COUNT * PAGE_K)
-_Static_assert(K_TOTAL == 133, "K_TOTAL (20_menu.asm): the new-tag count");
+#define K_XUSTR         (K_PAGES + UI_PAGE_COUNT * PAGE_K)  /* EXIT GAME (#802): the confirm text ustr, its text box, the box, the modal */
+#define K_XTEXT         (K_XUSTR + 1u)
+#define K_XBOX          (K_XUSTR + 2u)
+#define K_XMODAL        (K_XUSTR + 3u)
+#define K_TOTAL         (K_XUSTR + 4u)
+_Static_assert(K_TOTAL == 137, "K_TOTAL (20_menu.asm): the new-tag count");
 _Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 12 && UI_PAGE_COUNT == 6, "the page / list counts the numbering above is built from");
 
 /* the state: the scratch block and its bump pointer, the template data pointers, the data pointer and kind of every new tag, the menu tag
@@ -49,14 +53,24 @@ extern u32 svs_ptr;                          /* sv_scan.c */
 u32 g_ui_gen;                              /* counts ui_build runs: the unused tail of the block is only free until the next one (sv_scan.c keeps its work block there; #857) */
 #endif
 u32 g_ui_inject_status;                      /* 0 never, 1 ok, 2+ = fail reason (debug) */
-static u32 g_tmpl_data[13];                  /* data ptrs of the 13 templates (mod_tmpl_check order, the scenario last) */
+static u32 g_tmpl_data[18];                  /* data ptrs of the templates (mod_tmpl_check order: 13 incl. the scenario, then the 5 EXIT GAME ones, #802) */
+#define TX_MODAL 13u                         /* the EXIT GAME templates' indexes in g_tmpl_data */
+#define TX_BOX   14u
+#define TX_TEXT  15u
+#define TX_OPTS  16u
+#define TX_ITEM  17u
+#define UI_EVT_TABLE 0x209030u               /* ui_event_function_table (re/names.tsv), 102 ptrs */
+#define UI_EVT_DEMOS 87u                     /* its slot 87 = 0xCA020: sets the "launch the demos" flag (the main loop calls q_launch_demos 0xD6050) */
+static const u16 s_exit[] UI_A2 = u"EXIT GAME";
+static const u16 s_exit_q[] UI_A2 = u"Are you sure you wish\r\nto exit the game? The\r\nconsole will restart.";
+u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg);   /* ui_menu.c */
 static u32 g_new_data[K_TOTAL] UI_A4;        /* data ptr per new tag k */
 static u8 g_new_isustr[K_TOTAL];             /* 1 = a ustr tag (the entry template differs) */
 u32 g_page_menu_tag[UI_PAGE_COUNT];          /* menu tag id per page (init / save / help dispatch) */
 u16 g_help_base[UI_PAGE_COUNT * UI_PAGE_MAXR] UI_A2;   /* first help string per page row */
 u32 g_edit_list_tag;
 static u32 mod_newtags;                      /* the copy of the tag array (983 + K_TOTAL entries) */
-_Static_assert(sizeof(g_new_data) == 532, "g_new_data: 4 B per new tag");
+_Static_assert(sizeof(g_new_data) == 548, "g_new_data: 4 B per new tag");
 _Static_assert(sizeof(g_help_base) == 72 && sizeof(g_page_menu_tag) == 24, "help_base 36 words, page_menu_tag 6");
 
 typedef u32 __attribute__((may_alias)) ui_w32;
@@ -278,6 +292,29 @@ static u32 ui_build(u32 orig)
     if (!(e = ui_clone(W32(b, 0x54 + 4), n * UI_EVENT))) return 0;
     W32(b, 0x54 + 4) = e;
     for (; n; n--, e += UI_EVENT) W32(e, 8 + 0x0C) = ui_tagid(K_PAGES + PK_SCREEN);   /* -> root page screen */
+    /* ---- EXIT GAME confirm (#802): clones of the delete-profile confirm (modal -> box -> text box -> our ustr); YES (A, START: event fn 76) runs fn 87 */
+    d = (u32)s_exit_q;
+    if (!(d = ui_ustr(&d, 1u, tref))) return 0;
+    g_new_data[K_XUSTR] = d;
+    g_new_isustr[K_XUSTR] = 1;
+    if (!(d = ui_clone(g_tmpl_data[TX_TEXT], UI_DEF))) return 0;
+    W32(d, 0xEC + 0x0C) = ui_tagid(K_XUSTR);
+    W16(d, 0x12E) = 0;
+    g_new_data[K_XTEXT] = d;
+    if (!(d = ui_clone(g_tmpl_data[TX_BOX], UI_DEF))) return 0;       /* children [text box, buttons, header]: the first is ours */
+    if (!(e = ui_clone(W32(d, 0x3E0 + 4), 3u * UI_CHILD))) return 0;
+    W32(d, 0x3E0 + 4) = e;
+    W32(e, 0x0C) = ui_tagid(K_XTEXT);
+    g_new_data[K_XBOX] = d;
+    if (!(d = ui_clone(g_tmpl_data[TX_MODAL], UI_DEF))) return 0;     /* child [box]; events: A / START fn 76 -> 87, B / BACK fn 78 stay (cancel) */
+    if (!(e = ui_clone(W32(d, 0x3E0 + 4), UI_CHILD))) return 0;
+    W32(d, 0x3E0 + 4) = e;
+    W32(e, 0x0C) = ui_tagid(K_XBOX);
+    n = W32(d, 0x54);
+    if (!(e = ui_clone(W32(d, 0x54 + 4), n * UI_EVENT))) return 0;
+    W32(d, 0x54 + 4) = e;
+    for (; n; n--, e += UI_EVENT) if (W16(e, 6) == 76) W16(e, 6) = UI_EVT_DEMOS;
+    g_new_data[K_XMODAL] = d;
     /* ---- append tag entries */
     for (i = 0; i < K_TOTAL; i++) {
         d = nt + (UI_TAGS + i) * 32u;
@@ -331,6 +368,26 @@ static u32 ui_build(u32 orig)
         t = W32(b, 0x3E0 + 4) + 7u * UI_CHILD;
         if (W32(t, 0x0C) == UI_BLUELINE) W16(t, 0x36) += 33;
     }
+    /* ---- GAME DEMOS -> EXIT GAME (#802, D-arch-284): the row's text (ref 4 of main_menu_options, 22 B in place), the row always shown (its init
+     * event, fn 86, hid it without the XDemos folder: no longer run) and A / START open our confirm modal instead of the demos wait screen
+     * (flags 0x88 -> 0x08: open the dependency, no fn). Slot 87 of the event table, only the demos row ran it, becomes the YES action. */
+    b = W32(g_tmpl_data[TX_OPTS], 4) + 4u * 20u;
+    ui_cp(W32(b, 12), (u32)s_exit, sizeof(s_exit));
+    W32(b, 0) = sizeof(s_exit);
+    b = g_tmpl_data[TX_ITEM];                                      /* the rows are bitmaps (the words as pictures): EXIT GAME has none, so the */
+    W32(b, 0x3C) = 0;                                              /* row draws its string: no bitmap, the label template's font (large_ui), */
+    W32(b, 0x44) = 0xFFFFFFFFu;                                    /* opaque (alpha 1; its colour is the menu blue, the engine whitens it on focus), centred */
+    W32(b, 0x100) = W32(g_tmpl_data[4], 0x100);
+    W32(b, 0x108) = W32(g_tmpl_data[4], 0x108);
+    W32(b, 0x10C) = 0x3F800000u;
+    W16(b, 0x11C) = 2;
+    e = W32(b, 0x54 + 4);
+    W32(e, 0) &= ~0x80u;
+    for (i = 1; i < 3u; i++) {
+        W32(e, i * UI_EVENT) = 8;
+        W32(e, i * UI_EVENT + 8 + 0x0C) = ui_tagid(K_XMODAL);
+    }
+    if (W32(UI_EVT_TABLE, UI_EVT_DEMOS * 4u) == 0x000CA020u) W32(UI_EVT_TABLE, UI_EVT_DEMOS * 4u) = (u32)ui_exit_yes;
     /* ---- go live: new tag array + count */
     W32(STK_TAG_ARRAY, 0) = nt;
     W32(W32(STK_TAG_HEADER, 0), 0x0C) = UI_TAGS + K_TOTAL;
@@ -361,8 +418,10 @@ void ui_inject(void)
     for (i = 0; mod_tmpl_check[i].index != 0xFFFFFFFFu; i++) {
         u32 e = orig + mod_tmpl_check[i].index * 32u;
         const char *a = (const char *)W32(e, 0x10), *b = mod_tmpl_check[i].name;
-        while (*a == *b && *a) { a++; b++; }
-        if (*a != *b) return;
+        if (b) {                                    /* a template with no name is reached through a named one (the EXIT GAME box and text box, #802) */
+            while (*a == *b && *a) { a++; b++; }
+            if (*a != *b) return;
+        }
         g_tmpl_data[i] = W32(e, 0x14);
     }
     c = ui_wp_off();                                /* writes to tag memory follow */

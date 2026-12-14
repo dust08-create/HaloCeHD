@@ -221,4 +221,15 @@ void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
     else ui_help(w, rm, ss);
 }
 
+/* event fn 87 (#802, D-arch-284): YES in the EXIT GAME confirm (the engine's slot 87 was the demos launch flag; ui_inject points it here). Engine
+ * contract fn(ECX, 1 stack arg) -> AL, ret 4, as ui_opts_init. Restarts the console cold to the dashboard (smc_reset_polled, kern.c: the SMC reset
+ * by polling, on any kernel). The writes are done before the press: the ini is written by the present hook one frame after a change, and every
+ * write (fx_*) is synchronous with a flush; a press that lands in that frame (g_ini_dirty) is ignored, the confirm closes and the player asks again. */
+u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg)
+{
+    (void)w; (void)dummy_edx; (void)arg;
+    if (!g_ini_dirty) smc_reset_polled();
+    return 1;
+}
+
 #pragma GCC pop_options

@@ -348,7 +348,7 @@ const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
 _Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 6, "PAGE_COUNT");
 _Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
-_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 133, "K_TOTAL (ui_inject.c)");
+_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) + 4 == 137, "K_TOTAL (ui_inject.c): the pages and lists, plus the 4 EXIT GAME tags (#802)");
 _Static_assert(sizeof(help_disk) / sizeof(help_disk[0]) == UD_HELP_N && sizeof(list_disk.s) / sizeof(list_disk.s[0]) == UD_LIST, "DISK SPEED: the values and the states (diskmode.h)");
 
 /* description pic remap for the 6-item profile edit list (the bitmap has 5 pics) */
@@ -358,7 +358,9 @@ const u16 edit_pic_map[6] UI_A2 = { 0, 1, 2, 3, 2, 4 };
  * Template verification (ui_inject): tag index (the last is UI_TAGS - 1, ui_inject.c) and the name the
  * ui.map tag must have, ended by 0xFFFFFFFF. The injection copies these templates, so a different map must not match.
  * ------------------------------------------------------------------------- */
-#define UI_PPE "ui\\shell\\main_menu\\settings_select\\player_setup\\player_profile_edit\\"
+#define UI_MM  "ui\\shell\\main_menu\\"
+#define UI_ERR "ui\\shell\\error\\"
+#define UI_PPE UI_MM "settings_select\\player_setup\\player_profile_edit\\"
 struct ui_tmpl { u32 index; const char *name; };
 const struct ui_tmpl mod_tmpl_check[] UI_A4 = {
     { 0x1CC, UI_PPE "color_profile_item" },                         /* TI_COLOR_ITEM */
@@ -374,6 +376,12 @@ const struct ui_tmpl mod_tmpl_check[] UI_A4 = {
     { 0x18C, UI_PPE "player_profile_edit_screen" },                  /* TI_EDIT_SCREEN */
     { 0x1B3, UI_PPE "advanced_controls\\advanced_controls_help" },   /* TI_ADV_HELP */
     { 982, "levels\\ui\\ui" },                                       /* UI_TAG_COUNT - 1: the scenario */
+    /* EXIT GAME (#802, D-arch-284): the confirm modal's three tags (cloned) and the main menu's row and its strings (edited in place) */
+    { 905, UI_ERR "confirm_delete_profile_modal_fullscreen" },       /* TI_X_MODAL */
+    { 906, 0 },                                                      /* TI_X_BOX: the modal's child (confirm_delete_profile), unnamed here */
+    { 907, 0 },                                                      /* TI_X_TEXT: the box's first child (confirm_delete_profile_text_box) */
+    { 380, UI_MM "main_menu_options" },                              /* TI_X_OPTS: the main menu's row strings */
+    { 911, UI_MM "main_menu_item_game_demos" },                      /* TI_X_ITEM: the GAME DEMOS row */
     { 0xFFFFFFFFu, 0 },
 };
 const char n_newtag[] UI_A2 = "ui\\mod720\\mod_options";                 /* the name of the injected ui tag */

@@ -255,54 +255,7 @@ cold_boot_handler:
     hlt
     jmp     $ - 2
 
-; b40d (every flavour): reset the box from any context (interrupts off; used by PC command 5, `xbx reboot`): the SMC reset command
-; (SMBus address 0x20 = SMC write, register 2, value 1 = reset; the same request HalWriteSMBusValue(0x20, 2, 0, 1) makes)
-; written by POLLING the MCPX SMBus host controller at I/O 0xC000 (status +0, control +2, address +4, data +6, command +8;
-; control 0x1A = start a byte-data write) instead of the kernel's interrupt-driven driver. Every wait is bounded; if the SMC
-; does not take it (error / timeout) or the box is still running ~1 s later, 0xCF9 = 0x0E is the last resort. Never returns.
-smc_reset_polled:
-    cli
-    mov     ecx, 0x20000                      ; a transfer of the kernel's still running: wait for the host to go idle (bounded)
-.bz:mov     dx, 0xC000
-    in      ax, dx
-    test    ax, 0x0800
-    jz      .go
-    dec     ecx
-    jnz     .bz
-.go:mov     dx, 0xC000
-    mov     ax, 0xFFFF                        ; clear every status / error bit
-    out     dx, ax
-    mov     dx, 0xC004
-    mov     al, 0x20                          ; SMC, write
-    out     dx, al
-    mov     dx, 0xC008
-    mov     al, 0x02                          ; register 2: power / reset control
-    out     dx, al
-    mov     dx, 0xC006
-    mov     al, 0x01                          ; 1 = reset
-    out     dx, al
-    mov     dx, 0xC002
-    mov     al, 0x1A                          ; start, byte-data protocol
-    out     dx, al
-    mov     ecx, 0x100000                     ; ~1 s of status reads at most
-.st:mov     dx, 0xC000
-    in      al, dx
-    test    al, 0x36                          ; done (0x10) or an error bit
-    jnz     .dn
-    dec     ecx
-    jnz     .st
-    jmp     .cf9
-.dn:test    al, 0x24                          ; collision / device error: the SMC did not take it
-    jnz     .cf9
-    mov     ecx, 0x40000000                   ; taken: the SMC resets the box within ms; give it ~1 s
-.sw:dec     ecx
-    jnz     .sw
-.cf9:
-    mov     dx, 0xCF9
-    mov     al, 0x0E
-    out     dx, al
-.h: hlt
-    jmp     .h
+; (the polled SMC reset, smc_reset_polled, is C since #802: src/kern.c)
 
 ; JMP widget_scale_entry at HOOK_WIDGET (0x5D8D0), the call to
 ; widget_render_all in the frame: UI widgets get drawn in a 640x480

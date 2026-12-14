@@ -883,7 +883,6 @@ label sky_vis	1
 label sky_w	1
 label sky_zero	1
 label slow_rpt	1
-label smc_reset_polled	1
 label sphere_scissor	1
 label st_bounds	1
 label st_cap_bounds	1
@@ -973,7 +972,7 @@ label zoom_mask_bind3	1
 label zoom_mask_bind4	1
 label zoom_vsc_hook	1
 lines src/asm/00_header.asm	161
-lines src/asm/10_core_hooks.asm	838
+lines src/asm/10_core_hooks.asm	795
 lines src/asm/11_patch_table.asm	330
 lines src/asm/20_menu.asm	54
 lines src/asm/30_res_modes.asm	704
