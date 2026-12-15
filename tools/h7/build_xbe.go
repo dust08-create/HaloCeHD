@@ -109,7 +109,21 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 	}
 	blobStart := alignUp(namesEnd, 4)
 	refsStart := tblEnd + xbeSecSize
-	refsEnd := refsStart + (n+2)*2
+	// the page-ref words chain: a section's tail word is the next one's head word. A section the game loads and frees (executable, not preloaded: H7BOOT, #900)
+	// gets a fresh head word, else its head counter is the preloaded neighbour's tail and stays 1 after XeUnloadSection (the head page is not freed)
+	head, idx := make([]int64, n+1), int64(0)
+	for i := range head {
+		f := flags
+		if int64(i) < n {
+			f = secs[i].words[0]
+		}
+		if f&6 == 4 && i > 0 {
+			idx++
+		}
+		head[i] = idx
+		idx++
+	}
+	refsEnd := refsStart + (idx+1)*2
 	nameB := append([]byte(name), 0)
 	var namesBlob []byte
 	for _, s := range secs {
@@ -150,7 +164,7 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 	cur := base + refsEnd
 	for i, s := range secs {
 		vals := []int64{int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
-			cur, int64(s.refcnt), base + refsStart + 2*int64(i), base + refsStart + 2*int64(i+1)}
+			cur, int64(s.refcnt), base + refsStart + 2*head[i], base + refsStart + 2*(head[i]+1)}
 		for _, v := range vals {
 			if err := pack(v); err != nil {
 				return nil, none, err
@@ -159,7 +173,7 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 		out = append(out, s.digest[:]...)
 		cur += int64(len(s.name)) + 1
 	}
-	for _, v := range []int64{int64(flags), va, size, raw, size, cur, 0, base + refsStart + 2*n, base + refsStart + 2*(n+1)} {
+	for _, v := range []int64{int64(flags), va, size, raw, size, cur, 0, base + refsStart + 2*head[n], base + refsStart + 2*(head[n]+1)} {
 		if err := pack(v); err != nil {
 			return nil, none, err
 		}
