@@ -183,10 +183,10 @@ func TestIsaScanC(t *testing.T) {
     2000:	paddb  %xmm1,%xmm0
 `
 	fns := []fSym{{Name: "good", VA: 0x1000, Size: 0x10}, {Name: "bad", VA: 0x1010, Size: 8}, {Name: "cut", VA: 0x1020, Size: 4}}
-	n, hits := tab.scanC(tFacts(nil, dis, "", "").Ins, fns)
+	n, hits := tab.scanC(tFacts(nil, dis, "", ""), fns)
 	errIf(t, n != 8, "%d instructions judged, want 8 (the code outside the functions is data)", n)
 	errIf(t, len(hits) != 2 || hits[0].where != "bad" || hits[0].addr != 0x1010 || hits[1].where != "cut" || !hits[1].incomp, "hits %+v", hits)
-	if _, hits := tab.scanC(nil, []fSym{{Name: "empty", VA: 0x1000, Size: 4}}); len(hits) != 1 || !hits[0].incomp {
+	if _, hits := tab.scanC(&cFacts{}, []fSym{{Name: "empty", VA: 0x1000, Size: 4}}); len(hits) != 1 || !hits[0].incomp {
 		t.Errorf("a function with no decoded instruction is an incomplete scan: %+v", hits)
 	}
 }

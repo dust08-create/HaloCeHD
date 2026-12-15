@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -110,27 +109,18 @@ type isaHit struct {
 	incomp bool
 }
 
-// scanC judges the instructions of the C module (in address order) that lie inside a function. It returns the number
-// of instructions judged and the hits.
-func (t *isaTable) scanC(ins []fIns, fns []fSym) (int, []isaHit) {
-	var hits []isaHit
-	n, k := 0, 0
+// scanC judges the instructions of the C module that lie inside a function. It returns the number of instructions judged
+// and the hits.
+func (t *isaTable) scanC(cf *cFacts, fns []fSym) (n int, hits []isaHit) {
 	for _, f := range fns {
-		for k < len(ins) && ins[k].VA < f.VA {
-			k++
-		}
-		got := 0
-		for _, in := range ins[k:] {
-			if in.VA >= f.VA+f.Size {
-				break
-			}
-			got++
+		ins := cf.of(f)
+		for _, in := range ins {
 			if why, incomp := t.judgeIns(in, "the scan does not decode to the end of the function"); why != "" {
 				hits = append(hits, isaHit{addr: in.VA, text: in.Text, why: why, where: f.Name, incomp: incomp})
 			}
 		}
-		n += got
-		if got == 0 && f.Size > 0 {
+		n += len(ins)
+		if len(ins) == 0 && f.Size > 0 {
 			hits = append(hits, isaHit{addr: f.VA, text: "(no instruction)", why: "the scan decoded nothing of the function", where: f.Name, incomp: true})
 		}
 	}
@@ -280,7 +270,7 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 	if len(fns) == 0 {
 		return nil, "", fmt.Errorf("no C function symbols found in the linked module; refusing an empty scan")
 	}
-	nc, hits := tab.scanC(slices.DeleteFunc(slices.Clone(cf.Ins), func(in fIns) bool { return in.Sec != ".all" }), fns)
+	nc, hits := tab.scanC(cf, fns)
 	na, ahits := tab.scanAsm(newFacts(nil, adis, "", "").Ins, starts, lines)
 	if na == 0 {
 		return nil, "", fmt.Errorf("the asm decode produced no instruction; refusing an empty scan")

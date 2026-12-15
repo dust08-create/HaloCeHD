@@ -1,6 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -39,33 +43,18 @@ const dcTestDis = `
 func TestDevCostScanC(t *testing.T) {
 	t.Parallel()
 	fns, syms := dcScanC(tFacts(dcTestSyms, dcTestDis, "", ""))
-	f := fns["hotf"]
-	fatalIf(t, f == nil, "hotf not scanned: %v", fns)
-	errIf(t, f.Ins != 15, "hotf has %d instructions, want 15 (nops left out)", f.Ins)
-	errIf(t, f.Tsc != 1 || f.Loops != 1 || f.Ind != 1, "tsc %d loops %d ind %d, want 1 1 1", f.Tsc, f.Loops, f.Ind)
-	// stores: movl, movntps, movaps, movq, addl = 5 (to ctr x3 incl. addl at +4, tab x2); cmpl and the loads are reads
-	errIf(t, f.writes() != 5 || f.Wr["ctr"] != 2 || f.Wr["tab"] != 3, "stores %v, want ctr 2 and tab 3 (movntps, movaps, movq, movl, addl)", f.Wr)
-	if f.Rd["ctr"] != 2 { // cmpl $0,0x500008 and mov 0x500010,%eax; the indirect call reads 0x500020 in ctr as well
-		t.Logf("reads %v", f.Rd)
-	}
-	if f.Rd["ctr"] < 2 {
-		t.Errorf("reads of ctr %d, want at least 2 (cmpl and mov)", f.Rd["ctr"])
-	}
-	errIf(t, f.Calls["clk"] != 1, "calls %v, want clk once", f.Calls)
-	errIf(t, syms["ctr"] != "ctr" || syms["tab"] != "tab", "data symbols %v", syms)
-	errIf(t, fns["helper"] == nil || fns["helper.constprop.0"] != nil, "a clone folds into its function: %v", fns)
-}
-
-func TestDevCostClockCall(t *testing.T) {
-	t.Parallel()
-	fns, _ := dcScanC(tFacts(dcTestSyms, dcTestDis, "", ""))
-	fl := &dcFlavour{Name: "dev", C: fns}
-	clock := fl.clockFns()
-	fatalIf(t, !clock["clk"] || clock["hotf"], "clock functions %v", clock)
-	// hotf: its own rdtsc plus the call of the bare clock
-	if got := fl.tsc(fns["hotf"], clock); got != 2 {
-		t.Errorf("hotf reads the time stamp %d times, want 2", got)
-	}
+	fatalIf(t, fns["c:hotf"] == nil, "hotf not scanned: %v", fns)
+	hot := *fns["c:hotf"]
+	clock := (&dcFlavour{Fns: fns}).clocks()
+	same(t, "instructions (nops left out), time-stamp reads, loops, indirect calls", []int{hot.Ins, hot.Tsc, hot.Loops, hot.Ind}, []int{15, 1, 1, 1},
+		// to ctr movl and addl (at +4), to tab movntps, movaps, movq; cmpl and the loads are reads
+		"stores", hot.Wr, map[string]int{"ctr": 2, "tab": 3},
+		"reads: cmpl, mov and the slot of the indirect call", hot.Rd, map[string]int{"ctr": 3},
+		"calls", hot.Calls, map[string]int{"c:clk": 1},
+		"data symbols", syms, map[string]string{"ctr": "ctr", "tab": "tab"},
+		"a clone folds into its function", slices.Sorted(maps.Keys(fns)), []string{"c:clk", "c:helper", "c:hotf"},
+		"clock functions", clock, map[string]bool{"c:clk": true},
+		"its own rdtsc plus the call of the bare clock", fns["c:hotf"].Tsc, 2)
 }
 
 func TestDevCostScanAsm(t *testing.T) {
@@ -73,107 +62,64 @@ func TestDevCostScanAsm(t *testing.T) {
 	mp := "          3B5000            3B5000  kernel_init\n          3B5010            3B5010  frame_hook\n          3B5010            3B5010  frame_hook.loop\n          3B5030            3B5030  dev_tick\n00000010  OCC_cnt\n"
 	simd := "3b5000\t60\t<2>     pushad\n3b5001\tE8\t<2>     call    frame_hook\n3b5010\t0F31\t<1>     rdtsc\n3b5012\t8305\t<1>     add     dword [OCC_cnt], 1\n3b5019\t8B\t<1>     mov     eax, [OCC_cnt]\n3b5020\tE8\t<1>     call    OCC_work\n3b5025\tE8\t<1>     call    dev_tick\n3b5030\tC3\t<1>     ret\n"
 	fns, labels, boot := dcScanAsm(tFacts(nil, "", simd, mp), 0x3B5000, 0x3B5100)
-	errIf(t, boot != "kernel_init", "boot %q", boot)
-	h := fns["frame_hook"]
-	errIf(t, h == nil || h.Ins != 5 || h.Tsc != 1 || h.Wr["cnt"] != 1 || h.Rd["cnt"] != 1 || h.Calls["c:work"] != 1 || h.Calls["dev_tick"] != 1, "frame_hook %+v", h)
-	if fns["kernel_init"].Calls["frame_hook"] != 1 || !labels["dev_tick"] {
-		t.Errorf("kernel_init %+v labels %v", fns["kernel_init"], labels)
+	one := map[string]int{"cnt": 1}
+	same(t, "boot", boot, "a:kernel_init",
+		"a hook", fns["a:frame_hook"], &dcFn{ID: "a:frame_hook", Ins: 5, Tsc: 1, Wr: one, Rd: one, Calls: map[string]int{"c:work": 1, "a:dev_tick": 1}, Refs: map[string]int{}},
+		"the boot code's calls", fns["a:kernel_init"].Calls, map[string]int{"a:frame_hook": 1},
+		"a label", labels["dev_tick"], true)
+}
+
+// dcFns are functions of one line each: the ID, its instructions, what it calls and (&) takes the address of.
+func dcFns(lines ...string) map[string]*dcFn {
+	out := map[string]*dcFn{}
+	for _, l := range lines {
+		w := strings.Fields(l)
+		f := newDcFn(w[0])
+		f.Ins, _ = strconv.Atoi(w[1])
+		for _, n := range w[2:] {
+			if x, ref := strings.CutPrefix(n, "&"); ref {
+				f.Refs[x]++
+			} else {
+				f.Calls[n]++
+			}
+		}
+		out[f.ID] = f
 	}
+	return out
 }
 
 func dcGraph() *dcFlavour {
-	mk := func(name string, asm bool, calls, refs []string) *dcFn {
-		f := newDcFn(name, asm, 10)
-		f.Ins = 10
-		for _, c := range calls {
-			f.Calls[c]++
-		}
-		for _, r := range refs {
-			f.Refs[r]++
-		}
-		return f
-	}
-	return &dcFlavour{Name: "dev", Boot: "boot", Hooks: map[string]bool{"OCC_hooked": true},
-		Asm: map[string]*dcFn{
-			"boot":     mk("boot", true, []string{"init2", "c:bootonly"}, []string{"hook_lbl"}),
-			"init2":    mk("init2", true, nil, nil),
-			"hook_lbl": mk("hook_lbl", true, nil, []string{"c:work"}),
-		},
-		C: map[string]*dcFn{
-			"work":     mk("work", false, []string{"leaf"}, nil),
-			"leaf":     mk("leaf", false, nil, nil),
-			"bootonly": mk("bootonly", false, nil, nil),
-			"hooked":   mk("hooked", false, nil, nil),
-			"cold":     mk("cold", false, nil, nil),
-		}}
+	return &dcFlavour{Name: "dev", Boot: "a:boot", Hooks: setOf("OCC_hooked"), Syms: setOf("shared"),
+		Fns: dcFns("a:boot 10 a:init2 c:bootonly &a:hook_lbl", "a:init2 10", "a:hook_lbl 10 &c:work", "c:work 10 c:leaf", "c:leaf 10", "c:bootonly 10", "c:hooked 10", "c:cold 10")}
 }
 
 func TestDevCostHot(t *testing.T) {
 	t.Parallel()
-	fl := dcGraph()
-	hot, boot := fl.hot()
-	for _, n := range []string{"a:hook_lbl", "c:work", "c:leaf", "c:hooked"} {
-		errIf(t, !hot[n], "%s should be hot (a hook, what it reaches, a hook table entry)", n)
-	}
-	for _, n := range []string{"a:boot", "a:init2", "c:bootonly", "c:cold"} {
-		errIf(t, hot[n], "%s should be cold (boot code and what only boot reaches)", n)
-	}
-	errIf(t, !boot["boot"] || !boot["init2"], "boot closure %v", boot)
+	hot, boot := dcGraph().hot()
+	same(t, "hot: a hook, what it reaches, a hook table entry; not boot code and what only boot reaches", hot, setOf("a:hook_lbl", "c:work", "c:leaf", "c:hooked"),
+		"boot closure", boot, setOf("a:boot", "a:init2"))
 }
 
 func TestDevCostMeasureAndEntries(t *testing.T) {
 	t.Parallel()
-	rel := dcGraph()
-	rel.Syms = map[string]bool{"shared": true}
-	dev := dcGraph()
-	dev.Syms = map[string]bool{"shared": true, "ctr": true}
 	// dev's work holds a counter, a timer and a loop that release's does not; a dev-only helper hangs below leaf
-	w := dev.C["work"]
-	w.Ins += 12
-	w.Tsc++
-	w.Loops++
-	w.Wr["ctr"]++
-	w.Rd["tunable"] += 2
-	dev.C["devonly"] = newDcFn("devonly", false, 5)
-	dev.C["devonly"].Ins = 7
-	dev.C["devonly"].Wr["ctr"] = 2
-	dev.C["leaf"].Calls["devonly"] = 1
-	items, _, _ := dcItems(dev, rel)
-	got := map[string]dcItem{}
-	for _, it := range items {
-		got[it.Fn] = it
-	}
-	if m := got["work"].M; m != (dcM{Ins: 12, Tsc: 1, Gw: 1, Gwd: 1, Vr: 2, Loops: 1}) {
-		t.Errorf("work excess %+v", m)
-	}
-	if it, ok := got["devonly"]; !ok || !it.Only || it.M.Ins != 7 || it.M.Gwd != 2 {
-		t.Errorf("devonly entry %+v", got["devonly"])
-	}
-	if _, ok := got["leaf"]; ok {
-		t.Errorf("leaf only calls a dev-only function: that call is the entry's, not leaf's excess (its instruction count did not change)")
-	}
+	dev := dcGraph()
+	maps.Copy(dev.Fns, dcFns("c:work 22 c:leaf", "c:devonly 7", "c:leaf 10 c:devonly"))
+	w := dev.Fns["c:work"]
+	w.Tsc, w.Loops, w.Wr["ctr"], w.Rd["tunable"] = 1, 1, 1, 2
+	dev.Fns["c:devonly"].Wr["ctr"] = 2
+	items, _ := dcItems(dev, dcGraph())
+	same(t, "work's excess and the dev-only entry; leaf only calls it: that call is the entry's, not leaf's excess", items,
+		[]dcItem{{"devonly", "dev", dcM{mIns: 7, mGw: 2, mGwd: 2}, 1}, {"work", "dev", dcM{12, 1, 1, 1, 2, 1}, 0}})
 }
 
 func TestDevCostInliningIsNotExcess(t *testing.T) {
 	t.Parallel()
 	// dev inlined `small` into f (f's call list lost it, its body grew by small's size); release did not
-	mk := func(ins int, calls ...string) *dcFn {
-		f := newDcFn("f", false, ins)
-		f.Ins = ins
-		for _, c := range calls {
-			f.Calls[c]++
-		}
-		return f
-	}
-	small := func() *dcFn { f := newDcFn("small", false, 40); f.Ins = 40; return f }
-	rel := &dcFlavour{Name: "release", C: map[string]*dcFn{"f": mk(100, "small"), "small": small()}, Syms: map[string]bool{}}
-	dev := &dcFlavour{Name: "dev", C: map[string]*dcFn{"f": mk(140), "small": small()}, Syms: map[string]bool{}}
-	m := dcMeasure(dev, rel, nil, nil, dev.C["f"], rel.C["f"], false)
-	errIf(t, !m.zero(), "an inlined callee counted as excess: %+v", m)
-	// the same growth with no call removed is a real addition
-	dev2 := &dcFlavour{Name: "dev", C: map[string]*dcFn{"f": mk(140, "small"), "small": small()}, Syms: map[string]bool{}}
-	if m := dcMeasure(dev2, rel, nil, nil, dev2.C["f"], rel.C["f"], false); m.Ins != 40 {
-		t.Errorf("real growth: %+v, want +40 instructions", m)
+	rel := &dcFlavour{Fns: dcFns("c:f 100 c:small", "c:small 40")}
+	for body, want := range map[string]dcM{"c:f 140": {}, "c:f 140 c:small": {mIns: 40}} { // no call removed: a real addition
+		dev := &dcFlavour{Fns: dcFns(body, "c:small 40")}
+		same(t, body, dcMeasure(dev, rel, dev.Fns["c:f"], rel.Fns["c:f"], false), want)
 	}
 }
 
@@ -186,63 +132,36 @@ func dcRowsOf(t *testing.T, text string) []dcRow {
 
 func TestDevCostList(t *testing.T) {
 	t.Parallel()
-	_, bad := parseDcList("a\tdev\t1\t0\t0\t0\t0\t0\ttelem\t#1\tnot-an-id\twhy\n")
-	errIf(t, len(bad) != 1 || !strings.Contains(bad[0].Msg, "decision ID"), "a line without a decision ID: %v", bad)
-	_, bad = parseDcList("a\tdev\t1\n")
-	errIf(t, len(bad) != 1, "a short line: %v", bad)
-	rows := dcRowsOf(t, "# c\na\tboth\t1\t2\t3\t4\t5\t6\toverlay\t#7\tD-arch-9\tbecause\n")
-	errIf(t, len(rows) != 1 || rows[0].Loops != 6 || rows[0].Gwd != 4 || rows[0].DID != "D-arch-9", "row %+v", rows)
+	_, bad := parseDcList("a\tdev\t1\t0\t0\t0\t0\t0\ttelem\t#1\tnot-an-id\twhy\na\tdev\t1\n")
+	wantFindings(t, "a line without a decision ID, a short line", bad, "decision ID|column(s), want 12")
+	same(t, "row", dcRowsOf(t, "# c\na\tboth\t1\t2\t3\t4\t5\t6\toverlay\t#7\tD-arch-9\tbecause\n"),
+		[]dcRow{{"a", "both", dcM{1, 2, 3, 4, 5, 6}, []string{"overlay", "#7", "D-arch-9", "because"}, 2}})
 }
 
 func TestDevCostJudge(t *testing.T) {
 	t.Parallel()
-	item := func(fn, fl string, m dcM) dcItem { return dcItem{Fn: fn, Flav: fl, M: m} }
-	count := func(fs []Finding, sub string) int {
-		n := 0
-		for _, f := range fs {
-			if strings.Contains(f.Msg, sub) {
-				n++
-			}
-		}
-		return n
+	row := func(fn string, ins, tsc, gw int) string {
+		return fmt.Sprintf("%s\tdev\t%d\t%d\t%d\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n", fn, ins, tsc, gw)
 	}
-	list := dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\ng\tboth\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\twhy\n")
-	// within the line: pass
-	fs := judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Gw: 2}), item("g", "playtest", dcM{Tsc: 1})}, list: list})
-	errIf(t, len(fs) != 0, "within the list: %v", fs)
-	// more than the line allows, and an item with no line
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 30, Gw: 2, Loops: 1}), item("h", "dev", dcM{Tsc: 1}), item("g", "dev", dcM{Tsc: 1})}, list: list})
-	errIf(t, count(fs, "dev: f holds") != 1 || count(fs, "dev: h holds") != 1 || len(fs) != 2, "over the line / unlisted: %v", fs)
-	for _, f := range fs {
-		errIf(t, !strings.Contains(f.Fix, "--det-ctr"), "the fix must say --det-ctr: %v", f)
+	f, g := row("f", 10, 0, 2), "g\tboth\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\twhy\n"
+	f10, g1 := dcItem{"f", "dev", dcM{10, 0, 2}, 0}, dcItem{"g", "dev", dcM{0, 1}, 0}
+	for _, c := range []struct {
+		what             string
+		items            []dcItem
+		list, base, want string // base "": no merge base; want: a finding per |, each holding its ; parts (Msg or Fix)
+	}{
+		{"within the line", []dcItem{f10, {"g", "playtest", dcM{0, 1}, 0}}, f + g, "", ""},
+		{"more than the line allows, an item with no line", []dcItem{{"f", "dev", dcM{mIns: 30, mGw: 2, mLoops: 1}, 0}, {"h", "dev", dcM{0, 1}, 0}, g1}, f + g, "", "dev: f holds;--det-ctr|dev: h holds;--det-ctr"},
+		{"a line with no excess any more is stale", nil, f + g, "", "STALE|STALE"},
+		{"a new line with an old decision ID", []dcItem{f10, g1}, f + "g\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\treused id\n", f, "not new in this diff"},
+		{"a new line with a new decision ID", []dcItem{f10, g1}, f + "g\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#2\tD-proc-300\tnew decision\n", f, ""},
+		{"a raised number with the old decision ID", []dcItem{{"f", "dev", dcM{10, 1, 2}, 0}}, row("f", 10, 1, 2), f, "a raised number"},
+		{"a rename with equal numbers and the same decision", []dcItem{{"f2", "dev", dcM{10, 0, 2}, 0}}, row("f2", 10, 0, 2), f, ""},
+		{"a rename that raises a number is a new line", []dcItem{{"f2", "dev", dcM{11, 0, 2}, 0}}, row("f2", 11, 0, 2), f, "not new in this diff"},
+		{"a line never keeps headroom: the fix is the line cut down", []dcItem{{"f", "dev", dcM{4, 0, 1}, 0}}, f, "", "f\tdev\t4\t0\t1\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy"},
+		{"headroom inside the tolerance of 3", []dcItem{{"f", "dev", dcM{8, 0, 2}, 0}}, f, "", ""},
+		{"a lowered number is the shrink the list wants", []dcItem{{"f", "dev", dcM{5, 0, 1}, 0}}, row("f", 5, 0, 1), f, ""},
+	} {
+		wantFindings(t, c.what, judgeDevcost(dcIn{items: c.items, list: dcRowsOf(t, c.list), hasBs: c.base != "", base: dcRowsOf(t, c.base)}), c.want)
 	}
-	// a line whose function has no excess any more is stale
-	fs = judgeDevcost(dcIn{items: nil, list: list})
-	errIf(t, count(fs, "STALE") != 2, "stale lines: %v", fs)
-	// shrink-only against the merge base: a new line or a raised number needs a decision that is new
-	base := dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	head := dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\ng\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\treused id\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Gw: 2}), item("g", "dev", dcM{Tsc: 1})}, list: head, base: base, hasBs: true})
-	errIf(t, count(fs, "not new in this diff") != 1, "a new line with an old decision ID: %v", fs)
-	head = dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\ng\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#2\tD-proc-300\tnew decision\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Gw: 2}), item("g", "dev", dcM{Tsc: 1})}, list: head, base: base, hasBs: true})
-	errIf(t, len(fs) != 0, "a new line with a new decision ID must pass: %v", fs)
-	raised := dcRowsOf(t, "f\tdev\t10\t1\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Tsc: 1, Gw: 2})}, list: raised, base: base, hasBs: true})
-	errIf(t, count(fs, "a raised number") != 1, "a raised number with the old decision ID: %v", fs)
-	// a rename: the old line is gone, the new name carries the same numbers and the same decision ID
-	renamed := dcRowsOf(t, "f2\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f2", "dev", dcM{Ins: 10, Gw: 2})}, list: renamed, base: base, hasBs: true})
-	errIf(t, len(fs) != 0, "a rename with equal numbers and the same decision must pass: %v", fs)
-	bigger := dcRowsOf(t, "f2\tdev\t11\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f2", "dev", dcM{Ins: 11, Gw: 2})}, list: bigger, base: base, hasBs: true})
-	errIf(t, count(fs, "not new in this diff") != 1, "a rename that raises a number is a new line: %v", fs)
-	// a line never keeps headroom: it must be cut down to what is measured, and the finding carries the new line
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 4, Gw: 1})}, list: base})
-	errIf(t, len(fs) != 1 || !strings.Contains(fs[0].Fix, "f\tdev\t4\t0\t1\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy"), "a line that allows more than is measured: %v", fs)
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 8, Gw: 2})}, list: base}) // within the tolerance of 3
-	errIf(t, len(fs) != 0, "headroom inside the tolerance: %v", fs)
-	lowered := dcRowsOf(t, "f\tdev\t5\t0\t1\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 5, Gw: 1})}, list: lowered, base: base, hasBs: true})
-	errIf(t, len(fs) != 0, "a lowered number is the shrink the list wants: %v", fs)
 }

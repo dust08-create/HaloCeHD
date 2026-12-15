@@ -21,7 +21,7 @@ import (
 // instruction lines of the cave and the nasm map. A check takes a filter of these and never reads the text again.
 type cFacts struct {
 	Syms []fSym     // the C module's symbols, by address then name
-	Ins  []fIns     // the C module's instructions, in objdump's order
+	Ins  []fIns     // the C module's instructions, by address
 	Asm  []caveLine // the cave's instruction lines (the build's Simd)
 	Map  nasmMap
 }
@@ -91,6 +91,7 @@ func newFacts(syms []fSym, dis, simd, mapText string) *cFacts {
 			f.Ins = append(f.Ins, fIns{a, head, fn, sec, t, mn, ops})
 		}
 	}
+	slices.SortStableFunc(f.Ins, func(a, b fIns) int { return cmp.Compare(a.VA, b.VA) })
 	for _, l := range strings.Split(simd, "\n") {
 		if p := strings.SplitN(l, "\t", 3); len(p) == 3 {
 			if va, ok := hexOf(p[0]); ok {
@@ -177,6 +178,12 @@ func elfSyms(b []byte) ([]fSym, error) {
 func sortSyms(s []fSym) []fSym {
 	slices.SortStableFunc(s, func(a, b fSym) int { return cmp.Or(cmp.Compare(a.VA, b.VA), strings.Compare(a.Name, b.Name)) })
 	return s
+}
+
+// of are the instructions inside s.
+func (f *cFacts) of(s fSym) []fIns {
+	at := func(va int64) int { return sort.Search(len(f.Ins), func(i int) bool { return f.Ins[i].VA >= va }) }
+	return f.Ins[at(s.VA):at(s.VA+s.Size)]
 }
 
 // funcs are the function symbols of section sec (the C module is one section, .all).

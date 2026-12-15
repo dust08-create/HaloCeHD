@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -15,40 +14,75 @@ import (
 // build: every instruction line of the asm part, flavour resolved, macros expanded, with its address). Nothing here
 // judges; check_devcost.go compares the flavours.
 
-// dcFn is one function (a C function of the C module, or an asm label with its instructions up to the next label).
+// dcFn is one function: a C function of the C module (ID `c:name`), or an asm label with its instructions up to the next
+// label (ID `a:label`). Calls and Refs hold such IDs.
 type dcFn struct {
-	Name  string
-	Asm   bool
-	Size  int
+	ID    string
 	Ins   int            // instructions (padding nops not counted)
-	Tsc   int            // rdtsc / rdtscp / rdpmc / rdmsr / wrmsr
+	Tsc   int            // rdtsc / rdtscp / rdpmc / rdmsr / wrmsr, and calls of a bare clock (dcFlavour.clocks)
 	Loops int            // backward jumps inside the function (C only)
 	Ind   int            // indirect calls (call *x): where they go cannot be followed
 	Wr    map[string]int // global (data symbol) -> stores to it
 	Rd    map[string]int // global -> reads of it
-	Calls map[string]int // direct calls and jumps out of the function (C names, asm labels)
+	Calls map[string]int // direct calls and jumps out of the function
 	Refs  map[string]int // addresses taken (C functions, asm labels), also the C functions an asm line names (OCC_x)
 }
 
-func newDcFn(name string, asm bool, size int) *dcFn {
-	return &dcFn{Name: name, Asm: asm, Size: size, Wr: map[string]int{}, Rd: map[string]int{}, Calls: map[string]int{}, Refs: map[string]int{}}
+func newDcFn(id string) *dcFn {
+	return &dcFn{ID: id, Wr: map[string]int{}, Rd: map[string]int{}, Calls: map[string]int{}, Refs: map[string]int{}}
 }
 
-func (f *dcFn) writes() (n int) {
-	for _, c := range f.Wr {
+func dcAsm(id string) bool { return strings.HasPrefix(id, "a:") }
+
+// dcID is the ID of a name of the asm: OCC_x is the C function x, any other an asm label.
+func dcID(name string) string {
+	if x, ok := strings.CutPrefix(name, "OCC_"); ok {
+		return "c:" + x
+	}
+	return "a:" + name
+}
+
+// listed is the function as the list names it: the C name, or asm:<label>.
+func (f *dcFn) listed() string {
+	if dcAsm(f.ID) {
+		return "asm:" + f.ID[2:]
+	}
+	return f.ID[2:]
+}
+
+func dcSum(m map[string]int) (n int) {
+	for _, c := range m {
 		n += c
 	}
 	return n
 }
 
+// add folds the cost of f into g; calls and references by base name, those of g itself left out.
+func (g *dcFn) add(f *dcFn) {
+	g.Ins += f.Ins
+	g.Tsc += f.Tsc
+	g.Loops += f.Loops
+	g.Ind += f.Ind
+	for i, from := range []map[string]int{f.Wr, f.Rd, f.Calls, f.Refs} {
+		to := []map[string]int{g.Wr, g.Rd, g.Calls, g.Refs}[i]
+		for k, v := range from {
+			if i > 1 {
+				k = dcBase(k)
+			}
+			if k != g.ID {
+				to[k] += v
+			}
+		}
+	}
+}
+
 // dcFlavour is everything read from one flavour.
 type dcFlavour struct {
 	Name  string
-	C     map[string]*dcFn
-	Asm   map[string]*dcFn
-	Syms  map[string]bool // every global name: C data symbols and asm labels (an OCC_x of the asm is the C symbol x)
-	Boot  string          // the asm function at the cave start (the hook at hook_va calls it)
-	Hooks map[string]bool // names in the data lines of the asm: the hook table
+	Fns   map[string]*dcFn // by ID
+	Syms  map[string]bool  // every global name: C data symbols and asm labels (an OCC_x of the asm is the C symbol x)
+	Boot  string           // the asm function at the cave start (the hook at hook_va calls it)
+	Hooks map[string]bool  // names in the data lines of the asm: the hook table
 }
 
 // ---- C ----
@@ -77,8 +111,6 @@ func dcDataAt(data []fSym, a int64) (string, bool) {
 	return data[i].Name, true
 }
 
-var dcMemDisp = regexp.MustCompile(`^(?:%[a-z]s:)?(-?0x[0-9a-f]+)?(\(.*\))?$`)
-
 // dcSplitOps splits operands at the commas outside the brackets open and shut (AT&T: parentheses, Intel: square brackets).
 func dcSplitOps(ops string, open, shut byte) []string {
 	var out []string
@@ -105,141 +137,87 @@ func dcSplitOps(ops string, open, shut byte) []string {
 // dcMemAddr is the displacement of a memory operand (an absolute address, or an array base with an index), ok false
 // for a register, an immediate or a stack/pointer access with a small or negative displacement.
 func dcMemAddr(op string) (int64, bool) {
-	if op == "" || op[0] == '$' || op[0] == '*' || op[0] == '%' && !strings.Contains(op, ":") {
-		return 0, false
+	if m := dcMemDisp.FindStringSubmatch(op); m != nil {
+		return hexOf(m[1])
 	}
-	m := dcMemDisp.FindStringSubmatch(op)
-	if m == nil || m[1] == "" || strings.HasPrefix(m[1], "-") {
-		return 0, false
-	}
-	v, err := strconv.ParseInt(m[1][2:], 16, 64)
-	return v, err == nil
+	return 0, false
 }
 
-// dcNoWrite are the mnemonics whose last operand is a memory operand that is only read (or no access at all).
+var (
+	dcMemDisp = regexp.MustCompile(`^(?:%[a-z]s:)?0x([0-9a-f]+)(?:\(.*\))?$`)
+	dcImm     = regexp.MustCompile(`^\$0x([0-9a-f]+)$`)
+	dcNop     = regexp.MustCompile(`^(?:nop|fnop |xchg %ax,%ax$|lea 0x0\(.*\),[^,]*$|mov (?:%esi,%esi|%edi,%edi)$)`)
+	dcTsc     = regexp.MustCompile(`^(?:rdtscp?|rdpmc|rdmsr|wrmsr)$`)
+	// the mnemonics (AT&T and Intel) whose memory operand is only read, or no access at all; the second those of one operand
+	dcReads  = regexp.MustCompile(`^(?:cmp|test|push|call|j|lea|prefetch|u?comis|fld|fu?com|fi?add|fi?sub|fi?mul|fi?div|ficom|fild|ldmxcsr|fxrstor|bound|ver[rw]|l[gi]dt|invlpg|out|bt(?:$|[^crs]))`)
+	dcReads1 = regexp.MustCompile(`^i?(?:mul|div)`)
+)
+
 func dcNoWrite(mn string, nops int) bool {
-	for _, p := range []string{"cmp", "test", "push", "call", "jmp", "lea", "prefetch", "ucomis", "comis", "fld", "fcom", "fucom", "fadd", "fsub",
-		"fmul", "fdiv", "fiadd", "fisub", "fimul", "fidiv", "ficom", "fild", "ldmxcsr", "fxrstor", "bound", "verr", "verw", "lgdt", "lidt", "invlpg", "bt"} {
-		if strings.HasPrefix(mn, p) {
-			if p == "bt" && (mn == "btc" || mn == "bts" || mn == "btr" || strings.HasPrefix(mn, "btc") || strings.HasPrefix(mn, "bts") || strings.HasPrefix(mn, "btr")) {
-				return false
-			}
-			return true
-		}
-	}
-	if mn[0] == 'j' {
-		return true
-	}
-	if nops == 1 {
-		for _, p := range []string{"mul", "imul", "div", "idiv"} {
-			if strings.HasPrefix(mn, p) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func dcNop(mn, ops string) bool {
-	switch {
-	case strings.HasPrefix(mn, "nop"), mn == "xchg" && ops == "%ax,%ax", mn == "fnop":
-		return true
-	case mn == "lea" && strings.HasPrefix(ops, "0x0(") && strings.HasSuffix(ops, ")"+","+ops[strings.LastIndex(ops, ",")+1:]):
-		return true
-	case mn == "mov" && (ops == "%esi,%esi" || ops == "%edi,%edi"):
-		return true
-	}
-	return false
-}
-
-func dcIsTsc(mn string) bool {
-	return mn == "rdtsc" || mn == "rdtscp" || mn == "rdpmc" || mn == "rdmsr" || mn == "wrmsr"
+	return dcReads.MatchString(mn) || nops == 1 && dcReads1.MatchString(mn)
 }
 
 // dcScanC reads the instructions of the C module against its symbols; alias is codeAndData's (every data name).
 func dcScanC(cf *cFacts) (fns map[string]*dcFn, alias map[string]string) {
-	fsyms, data, alias := cf.codeAndData()
-	type rng struct {
-		va, end int64
-		f       *dcFn
-	}
-	var rs []rng
-	byVA := map[int64][]string{}
+	code, data, alias := cf.codeAndData()
 	fns = map[string]*dcFn{}
-	seen := map[int64]*dcFn{}
-	for _, s := range fsyms {
-		byVA[s.VA] = append(byVA[s.VA], s.Name)
-		if f := seen[s.VA]; f != nil {
-			fns[s.Name] = f // an alias of the same code
-			continue
+	at := map[int64]*dcFn{}
+	for _, s := range code { // a second name of one address is an alias of the same code
+		if at[s.VA] == nil {
+			at[s.VA] = newDcFn("c:" + s.Name)
 		}
-		f := newDcFn(s.Name, false, int(s.Size))
-		seen[s.VA] = f
-		fns[s.Name] = f
-		rs = append(rs, rng{s.VA, s.VA + s.Size, f})
+		fns["c:"+s.Name] = at[s.VA]
 	}
-	k := 0
-	for _, in := range cf.Ins {
-		addr, mn, ops := in.VA, in.Mn, in.Ops
-		for k > 0 && rs[k-1].va > addr {
-			k--
-		}
-		for k < len(rs) && rs[k].end <= addr {
-			k++
-		}
-		if k >= len(rs) || addr < rs[k].va {
+	for _, s := range code {
+		f := at[s.VA]
+		if f.ID != "c:"+s.Name {
 			continue
 		}
-		f := rs[k].f
-		if mn == "" || dcNop(mn, ops) {
-			continue
-		}
-		f.Ins++
-		if dcIsTsc(mn) {
-			f.Tsc++
-		}
-		if b, ok := in.branch(); ok {
-			switch n := byVA[b.At]; {
-			case b.Ind:
-				if b.Call {
-					f.Ind++
-				}
-				if n, ok := dcDataAt(data, b.At); ok && b.Mem {
-					f.Rd[n]++
-				}
-			case b.At < 0:
-			case b.At >= rs[k].va && b.At < rs[k].end:
-				if b.At <= addr && !b.Call {
-					f.Loops++
-				}
-			case len(n) > 0:
-				f.Calls[n[0]]++
-			case b.Name != "":
-				f.Calls[strings.SplitN(b.Name, "+", 2)[0]]++
+		for _, in := range cf.of(s) {
+			if in.Mn == "" || dcNop.MatchString(in.Mn+" "+in.Ops) {
+				continue
 			}
-			continue
-		}
-		args := dcSplitOps(ops, '(', ')')
-		for i, a := range args {
-			if strings.HasPrefix(a, "$0x") && !strings.HasPrefix(a, "$0x-") {
-				if v, err := strconv.ParseInt(a[3:], 16, 64); err == nil {
-					if names := byVA[v]; len(names) > 0 && v >= 0x1000 {
-						f.Refs[names[0]]++
+			f.Ins++
+			if dcTsc.MatchString(in.Mn) {
+				f.Tsc++
+			}
+			if b, ok := in.branch(); ok {
+				switch to := at[b.At]; {
+				case b.Ind:
+					if b.Call {
+						f.Ind++
+					}
+					if n, ok := dcDataAt(data, b.At); ok && b.Mem {
+						f.Rd[n]++
+					}
+				case b.At < 0:
+				case b.At >= s.VA && b.At < s.VA+s.Size:
+					if b.At <= in.VA && !b.Call {
+						f.Loops++
+					}
+				case to != nil:
+					f.Calls[to.ID]++
+				case b.Name != "":
+					f.Calls["c:"+strings.SplitN(b.Name, "+", 2)[0]]++
+				}
+				continue
+			}
+			args := dcSplitOps(in.Ops, '(', ')')
+			for i, a := range args {
+				if m := dcImm.FindStringSubmatch(a); m != nil {
+					if v, _ := hexOf(m[1]); v >= 0x1000 && at[v] != nil {
+						f.Refs[at[v].ID]++
 					}
 				}
-			}
-			a2, ok := dcMemAddr(a)
-			if !ok || mn == "lea" {
-				continue
-			}
-			n, ok := dcDataAt(data, a2)
-			if !ok {
-				continue
-			}
-			if i == len(args)-1 && !dcNoWrite(mn, len(args)) {
-				f.Wr[n]++
-			} else {
-				f.Rd[n]++
+				v, ok := dcMemAddr(a)
+				n, ok2 := dcDataAt(data, v)
+				switch {
+				case !ok || !ok2 || in.Mn == "lea":
+				case i == len(args)-1 && !dcNoWrite(in.Mn, len(args)):
+					f.Wr[n]++
+				default:
+					f.Rd[n]++
+				}
 			}
 		}
 	}
@@ -252,13 +230,10 @@ var (
 	dcAsmMarker = regexp.MustCompile(`^(?:<\d+>\s*)+`)
 	dcAsmLabel  = regexp.MustCompile(`^[A-Za-z_@$?.][A-Za-z0-9_@$?#~.]*:\s*`)
 	dcAsmIdent  = regexp.MustCompile(`[A-Za-z_@$?][A-Za-z0-9_@$?#~]*`)
+	dcAsmPrefix = regexp.MustCompile(`^(?:(?:lock|rep|repn?[ez]|[oa]16)\s+)+`)
+	// the words of an operand that are no symbol: sizes, registers, keywords of nasm
+	dcAsmSkip = regexp.MustCompile(`(?i)^(?:[dqto]?word|byte|near|short|far|ptr|e?[abcd]x|e?[sd]i|e?[bs]p|[abcd][lh]|[cdefgs]s|st[01]|to|strict|nosplit|rel|abs|cr[0234])$`)
 )
-
-var dcAsmSkip = map[string]bool{"dword": true, "word": true, "byte": true, "qword": true, "tword": true, "oword": true, "near": true, "short": true, "far": true,
-	"ptr": true, "eax": true, "ebx": true, "ecx": true, "edx": true, "esi": true, "edi": true, "ebp": true, "esp": true, "ax": true, "bx": true, "cx": true,
-	"dx": true, "si": true, "di": true, "bp": true, "sp": true, "al": true, "ah": true, "bl": true, "bh": true, "cl": true, "ch": true, "dl": true, "dh": true,
-	"cs": true, "ds": true, "es": true, "fs": true, "gs": true, "ss": true, "st0": true, "st1": true, "to": true, "strict": true, "nosplit": true, "rel": true, "abs": true,
-	"cr0": true, "cr2": true, "cr3": true, "cr4": true}
 
 // asmLabels are the labels of the asm part [org, end) by address; a local label (`x.y`) belongs to its function.
 func (m nasmMap) asmLabels(org, end int64) (out []fSym) {
@@ -280,81 +255,61 @@ func dcScanAsm(cf *cFacts, org, end int64) (fns map[string]*dcFn, labelSet map[s
 	fns = map[string]*dcFn{}
 	minVA := int64(1 << 40)
 	dcWalkAsm(cf.Asm, labels, func(label string, va int64, _, src string) {
-		fn := fns[label]
+		id := "a:" + label
+		fn := fns[id]
 		if fn == nil {
-			fn = newDcFn(label, true, 0)
-			fns[label] = fn
+			fn = newDcFn(id)
+			fns[id] = fn
 		}
 		if va < minVA {
-			minVA, boot = va, label
+			minVA, boot = va, id
 		}
 		if src == "" {
 			return
 		}
-		w := strings.Fields(src)
-		for len(w) > 1 && (w[0] == "lock" || w[0] == "rep" || w[0] == "repe" || w[0] == "repne" || w[0] == "repz" || w[0] == "repnz" || w[0] == "o16" || w[0] == "a16") {
-			w = w[1:]
-		}
-		mn := strings.ToLower(w[0])
-		rest := strings.TrimSpace(src[strings.Index(src, w[0])+len(w[0]):])
+		src = dcAsmPrefix.ReplaceAllString(src, "")
+		mn := strings.ToLower(strings.Fields(src)[0])
 		fn.Ins++
-		if dcIsTsc(mn) {
+		if dcTsc.MatchString(mn) {
 			fn.Tsc++
 		}
-		args := dcSplitOps(rest, '[', ']')
-		idents := func(op string) []string {
-			var out []string
-			for _, id := range dcAsmIdent.FindAllString(op, -1) {
-				if !dcAsmSkip[strings.ToLower(id)] {
-					out = append(out, id)
-				}
-			}
-			return out
-		}
-		isCall, isJmp := mn == "call", mn == "jmp" || mn[0] == 'j' || mn == "loop"
-		if (isCall || isJmp) && len(args) == 1 {
-			ids := idents(args[0])
-			target := ""
-			if len(ids) == 1 && !strings.Contains(args[0], "[") {
-				target = ids[0]
-			}
-			if target == "" {
-				if isCall {
-					fn.Ind++
-				}
-				for _, id := range ids {
-					fn.Rd[strings.TrimPrefix(id, "OCC_")]++
-				}
-				return
-			}
-			if x, ok := strings.CutPrefix(target, "OCC_"); ok {
-				fn.Calls["c:"+x]++
-			} else if labelSet[target] && target != fn.Name {
-				fn.Calls[target]++
-			}
-			return
+		args := dcSplitOps(src[len(mn):], '[', ']')
+		jump := len(args) == 1 && (mn == "call" || mn[0] == 'j' || mn == "loop")
+		if jump && mn == "call" && (strings.Contains(args[0], "[") || len(dcIdents(args[0])) != 1) {
+			fn.Ind++
 		}
 		for i, a := range args {
-			inBr := strings.Contains(a, "[")
-			for _, id := range idents(a) {
-				x, isC := strings.CutPrefix(id, "OCC_")
-				_, equ := cf.Map.Equ[id]
+			ids := dcIdents(a)
+			mem := strings.Contains(a, "[")
+			for _, n := range ids {
+				x, isC := strings.CutPrefix(n, "OCC_")
+				_, equ := cf.Map.Equ[n]
+				to := dcID(n)
+				known := isC || labelSet[n] && to != id
 				switch {
-				case inBr && (isC || labelSet[id] || equ):
-					if i == 0 && !dcAsmNoWrite(mn, len(args)) {
+				case jump && (mem || len(ids) > 1):
+					fn.Rd[x]++
+				case jump && known:
+					fn.Calls[to]++
+				case jump:
+				case mem && (isC || labelSet[n] || equ):
+					if i == 0 && !dcNoWrite(mn, len(args)) {
 						fn.Wr[x]++
 					} else {
 						fn.Rd[x]++
 					}
-				case !inBr && isC:
-					fn.Refs["c:"+x]++
-				case !inBr && labelSet[id] && id != fn.Name:
-					fn.Refs[id]++
+				case !mem && known:
+					fn.Refs[to]++
 				}
 			}
 		}
 	})
 	return fns, labelSet, boot
+}
+
+// dcIdents are the symbols an operand names.
+func dcIdents(op string) []string {
+	return slices.DeleteFunc(dcAsmIdent.FindAllString(op, -1), dcAsmSkip.MatchString)
 }
 
 // dcWalkAsm calls visit for every line of the cave listing (simd: `va<TAB>hex<TAB>source`) with the asm label of labels that holds
@@ -370,70 +325,31 @@ func dcWalkAsm(lines []caveLine, labels []fSym, visit func(label string, va int6
 	}
 }
 
-func dcAsmNoWrite(mn string, nops int) bool {
-	for _, p := range []string{"cmp", "test", "push", "lea", "prefetch", "ucomis", "comis", "fld", "fcom", "fucom", "fadd", "fsub", "fmul", "fdiv", "fild", "fiadd", "fisub", "fimul", "fidiv", "bt", "ldmxcsr", "lgdt", "lidt", "invlpg", "out"} {
-		if strings.HasPrefix(mn, p) {
-			return !(p == "bt" && len(mn) == 3 && mn != "bt")
-		}
-	}
-	if nops == 1 {
-		for _, p := range []string{"mul", "imul", "div", "idiv"} {
-			if mn == p {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 var dcClone = regexp.MustCompile(`(\.(constprop|isra|part|cold|lto_priv)(\.\d+)?)+$`)
 
 // dcBase is a function name without the suffixes gcc gives a clone (foo.constprop.0, foo.isra.0, foo.part.0, foo.cold):
 // a clone exists in one flavour and not in the other by the inlining of the day, so a function and its clones are one.
 func dcBase(n string) string { return dcClone.ReplaceAllString(n, "") }
 
-// dcMerge folds the clones of every function into it, by base name (the metrics add up; the call and reference names are
-// base names too).
+// dcMerge folds the clones of every function into it, by base name (the metrics add up).
 func dcMerge(in map[string]*dcFn) map[string]*dcFn {
 	out := map[string]*dcFn{}
 	done := map[*dcFn]*dcFn{}
-	names := slices.Sorted(maps.Keys(in))
-	for _, n := range names {
+	for _, n := range slices.Sorted(maps.Keys(in)) {
 		f := in[n]
 		if done[f] != nil {
 			continue // an alias of code already folded in
 		}
 		b := dcBase(n)
-		g := out[b]
-		if g == nil {
-			g = newDcFn(b, f.Asm, 0)
-			out[b] = g
+		if out[b] == nil {
+			out[b] = newDcFn(b)
 		}
-		done[f] = g
-		g.Size += f.Size
-		g.Ins += f.Ins
-		g.Tsc += f.Tsc
-		g.Loops += f.Loops
-		g.Ind += f.Ind
-		for _, p := range []struct{ to, from map[string]int }{{g.Wr, f.Wr}, {g.Rd, f.Rd}} {
-			for k, v := range p.from {
-				p.to[k] += v
-			}
-		}
-		for k, v := range f.Calls {
-			if kb := dcBase(k); kb != b {
-				g.Calls[kb] += v
-			}
-		}
-		for k, v := range f.Refs {
-			if kb := dcBase(k); kb != b {
-				g.Refs[kb] += v
-			}
-		}
+		done[f] = out[b]
+		out[b].add(f)
 	}
 	// aliases (two names of one address) keep their own name
 	for n, f := range in {
-		if _, ok := out[n]; !ok && dcBase(n) == n && done[f] != nil {
+		if out[n] == nil && dcBase(n) == n {
 			out[n] = done[f]
 		}
 	}

@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,12 +64,33 @@ func init() {
 // ---- the list ----
 
 type dcRow struct {
-	Fn, Flavour       string
-	Ins, Tsc, Gw, Gwd int
-	Vr, Loops         int
-	Feeds, Ticket     string
-	DID, Why          string
-	Line              int
+	Fn, Flavour string
+	M           dcM
+	Rest        []string // feeds, ticket, decision ID, reason
+	Line        int
+}
+
+func (r dcRow) did() string { return r.Rest[2] }
+
+// flavs are the flavours the line is for.
+func (r dcRow) flavs() []string {
+	if r.Flavour == "both" {
+		return []string{"dev", "playtest"}
+	}
+	return []string{r.Flavour}
+}
+
+// dcKey is a function in a flavour; dcIndex finds its line.
+type dcKey struct{ fn, flav string }
+
+func dcIndex(rows []dcRow) map[dcKey]dcRow {
+	out := map[dcKey]dcRow{}
+	for _, r := range rows {
+		for _, fl := range r.flavs() {
+			out[dcKey{r.Fn, fl}] = r
+		}
+	}
+	return out
 }
 
 var dcDID = regexp.MustCompile(`^D-[a-z]+-\d+$`)
@@ -75,21 +98,19 @@ var dcDID = regexp.MustCompile(`^D-[a-z]+-\d+$`)
 // parseDcList reads the list; a line that does not parse is returned as a finding.
 func parseDcList(text string) (rows []dcRow, bad []Finding) {
 	bad = ledgerRows(text, devcostList, "devcost", "write the line as function, flavour (dev|playtest|both), ins, tsc, gw, gwd, vr, loops, feeds, ticket, decision ID, reason (TAB separated; see the header)", 12, func(f []string, line int) string {
-		r := dcRow{Fn: f[0], Flavour: f[1], Feeds: f[8], Ticket: f[9], DID: f[10], Why: f[11], Line: line}
-		ok := r.Fn != "" && (r.Flavour == "dev" || r.Flavour == "playtest" || r.Flavour == "both")
-		for k, p := range []*int{&r.Ins, &r.Tsc, &r.Gw, &r.Gwd, &r.Vr, &r.Loops} {
+		r := dcRow{Fn: f[0], Flavour: f[1], Rest: f[8:], Line: line}
+		ok := r.Fn != "" && slices.Contains([]string{"dev", "playtest", "both"}, r.Flavour)
+		for k := range r.M {
 			n, err := strconv.Atoi(f[2+k])
-			if err != nil || n < 0 {
-				ok = false
-			}
-			*p = n
+			ok = ok && err == nil && n >= 0
+			r.M[k] = n
 		}
 		switch {
 		case !ok:
 			return "function, flavour or a number is wrong"
-		case !dcDID.MatchString(r.DID):
-			return "`" + r.DID + "` is not a decision ID (D-xxx-N)"
-		case r.Feeds == "" || r.Why == "":
+		case !dcDID.MatchString(r.did()):
+			return "`" + r.did() + "` is not a decision ID (D-xxx-N)"
+		case f[8] == "" || f[11] == "":
 			return "what it feeds and the reason must be written"
 		}
 		rows = append(rows, r)
@@ -100,68 +121,33 @@ func parseDcList(text string) (rows []dcRow, bad []Finding) {
 
 // ---- the graph and the hot list ----
 
-func (fl *dcFlavour) node(id string) *dcFn {
-	if x, ok := strings.CutPrefix(id, "c:"); ok {
-		return fl.C[x]
-	}
-	return fl.Asm[strings.TrimPrefix(id, "a:")]
-}
-
 // edges are the nodes a function reaches: calls, jumps, addresses taken.
-func (fl *dcFlavour) edges(id string) []string {
-	f := fl.node(id)
-	if f == nil {
-		return nil
-	}
-	var out []string
-	if f.Asm {
-		for t := range f.Calls {
-			if x, ok := strings.CutPrefix(t, "c:"); ok {
-				if fl.C[x] != nil {
+func (fl *dcFlavour) edges(id string) (out []string) {
+	if f := fl.Fns[id]; f != nil {
+		for _, m := range []map[string]int{f.Calls, f.Refs} {
+			for t := range m {
+				if fl.Fns[t] != nil {
 					out = append(out, t)
 				}
-			} else if fl.Asm[t] != nil {
-				out = append(out, "a:"+t)
-			}
-		}
-		for t := range f.Refs {
-			if x, ok := strings.CutPrefix(t, "c:"); ok {
-				if fl.C[x] != nil {
-					out = append(out, t)
-				}
-			} else if fl.Asm[t] != nil {
-				out = append(out, "a:"+t)
-			}
-		}
-	} else {
-		for t := range f.Calls {
-			if fl.C[t] != nil {
-				out = append(out, "c:"+t)
-			}
-		}
-		for t := range f.Refs {
-			if fl.C[t] != nil {
-				out = append(out, "c:"+t)
 			}
 		}
 	}
-	sort.Strings(out)
 	return out
 }
 
-func (fl *dcFlavour) reach(from []string, follow func(string) bool) map[string]bool {
+// reach is the closure of from over the edges n -> t that follow lets through.
+func (fl *dcFlavour) reach(from []string, follow func(n, t string) bool) map[string]bool {
 	seen := map[string]bool{}
-	st := append([]string(nil), from...)
-	for len(st) > 0 {
-		n := st[len(st)-1]
-		st = st[:len(st)-1]
+	for len(from) > 0 {
+		n := from[len(from)-1]
+		from = from[:len(from)-1]
 		if seen[n] {
 			continue
 		}
 		seen[n] = true
 		for _, t := range fl.edges(n) {
-			if !seen[t] && (follow == nil || follow(t)) {
-				st = append(st, t)
+			if follow(n, t) {
+				from = append(from, t)
 			}
 		}
 	}
@@ -170,215 +156,142 @@ func (fl *dcFlavour) reach(from []string, follow func(string) bool) map[string]b
 
 // hot is every node the per-frame hooks reach, and the boot closure that is left out of the roots.
 func (fl *dcFlavour) hot() (hot, boot map[string]bool) {
-	boot = map[string]bool{}
-	if fl.Boot != "" {
-		st := []string{fl.Boot}
-		for len(st) > 0 {
-			n := st[len(st)-1]
-			st = st[:len(st)-1]
-			if boot[n] {
-				continue
-			}
-			boot[n] = true
-			if f := fl.Asm[n]; f != nil {
-				for t := range f.Calls {
-					if fl.Asm[t] != nil {
-						st = append(st, t)
-					}
-				}
-			}
-		}
-	}
+	boot = fl.reach([]string{fl.Boot}, func(n, t string) bool { return dcAsm(t) && fl.Fns[n].Calls[t] > 0 })
 	var roots []string
-	for n := range fl.Asm {
-		if !boot[n] {
-			roots = append(roots, "a:"+n)
+	for id := range fl.Fns {
+		if dcAsm(id) && !boot[id] {
+			roots = append(roots, id)
 		}
 	}
 	// the hook table: the names the data lines of the asm (PATCH, PATCH_D32, dd) hold are the places the game jumps to
 	for n := range fl.Hooks {
-		if x, ok := strings.CutPrefix(n, "OCC_"); ok {
-			if fl.C[x] != nil {
-				roots = append(roots, "c:"+x)
-			}
-		} else if fl.Asm[n] != nil {
-			roots = append(roots, "a:"+n)
+		if id := dcID(n); fl.Fns[id] != nil {
+			roots = append(roots, id)
 		}
 	}
 	// what boot code only takes the address of is a hook it installs: the game calls it later
 	for n := range boot {
-		if f := fl.Asm[n]; f != nil {
-			for t := range f.Refs {
-				if x, ok := strings.CutPrefix(t, "c:"); ok && fl.C[x] != nil {
-					roots = append(roots, t)
-				} else if !ok && fl.Asm[t] != nil {
-					roots = append(roots, "a:"+t)
-				}
+		for _, t := range fl.edges(n) {
+			if fl.Fns[n].Refs[t] > 0 {
+				roots = append(roots, t)
 			}
 		}
 	}
-	return fl.reach(roots, nil), boot
+	return fl.reach(roots, func(string, string) bool { return true }), boot
 }
 
-// clockFns are the C functions that are a bare clock: they read the time-stamp counter in a body of at most 12
-// instructions (pf_now, a thunk of it); a call of one is a time-stamp read of the caller.
-func (fl *dcFlavour) clockFns() map[string]bool {
+// clocks are the C functions that are a bare clock: they read the time-stamp counter in a body of at most 12
+// instructions (pf_now, a thunk of it). A call of one becomes a time-stamp read of the caller.
+func (fl *dcFlavour) clocks() map[string]bool {
 	out := map[string]bool{}
-	for n, f := range fl.C {
-		if f.Tsc > 0 && f.Ins <= 12 {
-			out[n] = true
+	for id, f := range fl.Fns {
+		if !dcAsm(id) && f.Tsc > 0 && f.Ins <= 12 {
+			out[id] = true
 		}
+	}
+	done := map[*dcFn]bool{} // a function may have two names
+	for _, f := range fl.Fns {
+		for t, c := range f.Calls {
+			if out[t] && !done[f] {
+				f.Tsc += c
+			}
+		}
+		done[f] = true
 	}
 	return out
 }
 
-func (fl *dcFlavour) tsc(f *dcFn, clock map[string]bool) int {
-	n := f.Tsc
-	if f.Asm {
-		for t, c := range f.Calls {
-			if x, ok := strings.CutPrefix(t, "c:"); ok && clock[x] {
-				n += c
-			}
-		}
-		return n
-	}
-	for t, c := range f.Calls {
-		if clock[t] {
-			n += c
-		}
-	}
-	return n
-}
-
 // ---- the metrics ----
 
-type dcM struct{ Ins, Tsc, Gw, Gwd, Vr, Loops int }
+// dcM are the numbers of a line, in the order of its columns.
+type dcM [6]int
 
-func (m dcM) zero() bool { return m == dcM{} }
+const (
+	mIns   = iota
+	mTsc   // time-stamp reads
+	mGw    // global stores
+	mGwd   // stores to a dev-only global
+	mVr    // reads of a variable release has as a constant
+	mLoops // loops
+)
+
+var dcWords = [6]string{"instruction(s)", "time-stamp read(s)", "global store(s)", "store(s) to a dev-only global", "read(s) of a variable release has as a constant", "loop(s)"}
 
 func (m dcM) String() string {
 	var p []string
-	for _, x := range []struct {
-		n int
-		s string
-	}{{m.Ins, "instruction(s)"}, {m.Tsc, "time-stamp read(s)"}, {m.Gw, "global store(s)"}, {m.Gwd, "store(s) to a dev-only global"}, {m.Vr, "read(s) of a variable release has as a constant"}, {m.Loops, "loop(s)"}} {
-		if x.n > 0 {
-			p = append(p, fmt.Sprintf("+%d %s", x.n, x.s))
+	for i, n := range m {
+		if n > 0 {
+			p = append(p, fmt.Sprintf("+%d %s", n, dcWords[i]))
 		}
 	}
 	return strings.Join(p, ", ")
 }
 
-func (m dcM) allText() string {
-	return fmt.Sprintf("ins %d, tsc %d, gw %d, gwd %d, vr %d, loops %d", m.Ins, m.Tsc, m.Gw, m.Gwd, m.Vr, m.Loops)
-}
+const dcAll = "ins %d, tsc %d, gw %d, gwd %d, vr %d, loops %d"
+
+func (m dcM) format(f string) string { return fmt.Sprintf(f, m[0], m[1], m[2], m[3], m[4], m[5]) }
 
 func (m dcM) add(o dcM) dcM {
-	return dcM{m.Ins + o.Ins, m.Tsc + o.Tsc, m.Gw + o.Gw, m.Gwd + o.Gwd, m.Vr + o.Vr, m.Loops + o.Loops}
-}
-
-func dcPos(n int) int { return max(n, 0) }
-
-// dcEff is a function's cost with what the compiler inlined into it counted: the same code costs the same however it
-// was inlined, so a callee one flavour inlined and the other did not (a call in one flavour's list and not in the
-// other's) is added to the side that did not inline it.
-type dcEff struct {
-	Ins, Tsc, Loops int
-	Wr, Rd          map[string]int
-}
-
-func (e *dcEff) addFn(fl *dcFlavour, clock map[string]bool, f *dcFn) {
-	e.Ins += f.Ins
-	e.Tsc += fl.tsc(f, clock)
-	e.Loops += f.Loops
-	for s, c := range f.Wr {
-		e.Wr[s] += c
+	for i := range m {
+		m[i] += o[i]
 	}
-	for s, c := range f.Rd {
-		e.Rd[s] += c
-	}
+	return m
 }
 
-func (e *dcEff) writes() (n int) {
-	for _, c := range e.Wr {
-		n += c
+// over is what m holds more than o, number by number. tol: less the compiler noise in the instruction count.
+func (m dcM) over(o dcM, tol bool) dcM {
+	for i := range m {
+		m[i] = max(m[i]-o[i], 0)
 	}
-	return n
+	if tol && m[mIns] <= max(dcTolAbs, o[mIns]*dcTolPct/100) {
+		m[mIns] = 0
+	}
+	return m
 }
 
-// dcCredit adds to e the cost of the functions `from` (and, two levels down, what they call that the other side does not),
-// when both flavours have them: a function the other flavour may have inlined.
-func dcCredit(fl *dcFlavour, clock map[string]bool, e *dcEff, from []string, otherCalls map[string]int, otherHas map[string]*dcFn) {
+// dcEffective is the cost of f in fl, compared with the same function g of `of` (the other flavour), with what the compiler
+// inlined into it counted: the same code costs the same however it was inlined, so a callee the other flavour may have
+// inlined (a call in this side's list and not in the other's, of a function both have; two levels down) is added to it.
+func dcEffective(fl, of *dcFlavour, f, g *dcFn) *dcFn {
+	e := newDcFn("")
+	e.add(f)
+	if dcAsm(f.ID) || g == nil {
+		return e
+	}
 	seen := map[string]bool{}
-	st := append([]string(nil), from...)
-	for depth := 0; depth < 2 && len(st) > 0; depth++ {
-		var next []string
-		for _, g := range st {
-			if seen[g] {
-				continue
-			}
-			seen[g] = true
-			gf := fl.C[g]
-			if gf == nil || otherHas[g] == nil {
-				continue // not a function both flavours have: a real call, not an inlining
-			}
-			e.addFn(fl, clock, gf)
-			for h := range gf.Calls {
-				if otherCalls[h] == 0 {
-					next = append(next, h)
+	st := []*dcFn{f}
+	for range 2 {
+		var next []*dcFn
+		for _, p := range st {
+			for c := range p.Calls {
+				if g.Calls[c] == 0 && !seen[c] && fl.Fns[c] != nil && of.Fns[c] != nil {
+					seen[c] = true
+					e.add(fl.Fns[c])
+					next = append(next, fl.Fns[c])
 				}
 			}
 		}
 		st = next
 	}
-}
-
-// dcEffective is the cost of f in fl, compared with the same function of `of` (the other flavour).
-func dcEffective(fl, of *dcFlavour, clock map[string]bool, f, g *dcFn) *dcEff {
-	e := &dcEff{Wr: map[string]int{}, Rd: map[string]int{}}
-	e.addFn(fl, clock, f)
-	if f.Asm || g == nil {
-		return e
-	}
-	var from []string
-	for c := range f.Calls {
-		if g.Calls[c] == 0 {
-			from = append(from, c) // this side calls it and the other does not: the other inlined it (or never ran it)
-		}
-	}
-	sort.Strings(from)
-	dcCredit(fl, clock, e, from, g.Calls, of.C)
 	return e
 }
 
 // dcMeasure is f's excess over rel (nil: over nothing, f is the whole cost). rl is release (its set of globals).
-func dcMeasure(fl, rl *dcFlavour, clockF, clockR map[string]bool, f, rel *dcFn, hot bool) dcM {
-	var m dcM
-	ef := dcEffective(fl, rl, clockF, f, rel)
-	var er *dcEff
+func dcMeasure(fl, rl *dcFlavour, f, rel *dcFn, hot bool) dcM {
+	ef, er := dcEffective(fl, rl, f, rel), newDcFn("")
 	if rel != nil {
-		er = dcEffective(rl, fl, clockR, rel, f)
-	} else {
-		er = &dcEff{Wr: map[string]int{}, Rd: map[string]int{}}
+		er = dcEffective(rl, fl, rel, f)
 	}
-	m.Ins = dcPos(ef.Ins - er.Ins)
-	m.Tsc = dcPos(ef.Tsc - er.Tsc)
-	m.Gw = dcPos(ef.writes() - er.writes())
-	m.Loops = dcPos(ef.Loops - er.Loops)
+	cost := func(e *dcFn) dcM { return dcM{mIns: e.Ins, mTsc: e.Tsc, mGw: dcSum(e.Wr), mLoops: e.Loops} }
+	m := cost(ef).over(cost(er), rel != nil && !dcAsm(f.ID))
 	for s, c := range ef.Wr {
 		if !rl.Syms[s] {
-			m.Gwd += c
+			m[mGwd] += c
 		}
 	}
 	if hot {
 		for s, c := range ef.Rd {
-			m.Vr += dcPos(c - er.Rd[s])
-		}
-	}
-	if rel != nil && !f.Asm {
-		tol := max(dcTolAbs, er.Ins*dcTolPct/100)
-		if m.Ins <= tol {
-			m.Ins = 0
+			m[mVr] += max(c-er.Rd[s], 0)
 		}
 	}
 	return m
@@ -389,85 +302,41 @@ type dcItem struct {
 	Fn   string // as the list names it: the C name, or asm:<label>
 	Flav string
 	M    dcM
-	Only bool // exists in no release build: an entry of a dev-only subtree
-	Subs int
+	Subs int // an entry of a dev-only subtree (it exists in no release build): its size; 0 for a common function
 }
 
-// dcItems compares one flavour with release.
-func dcItems(fl, rl *dcFlavour) (items []dcItem, hotN, hotAsm int) {
-	clockF, clockR := fl.clockFns(), rl.clockFns()
-	hot, _ := fl.hot()
-	for n := range hot {
-		if strings.HasPrefix(n, "a:") {
-			hotAsm++
-		} else {
-			hotN++
-		}
-	}
-	// common functions
-	cm := func(id string, f *dcFn, rel *dcFn) {
-		m := dcMeasure(fl, rl, clockF, clockR, f, rel, hot[id])
-		if !m.zero() {
-			name := f.Name
-			if f.Asm {
-				name = "asm:" + name
+// dcItems compares one flavour with release; hot is its hot list.
+func dcItems(fl, rl *dcFlavour) (items []dcItem, hot map[string]bool) {
+	hot, _ = fl.hot()
+	for id, f := range fl.Fns {
+		if r := rl.Fns[id]; r != nil {
+			if m := dcMeasure(fl, rl, f, r, hot[id]); m != (dcM{}) {
+				items = append(items, dcItem{Fn: f.listed(), Flav: fl.Name, M: m})
 			}
-			items = append(items, dcItem{Fn: name, Flav: fl.Name, M: m})
 		}
 	}
-	for n, f := range fl.C {
-		if r := rl.C[n]; r != nil {
-			cm("c:"+n, f, r)
-		}
-	}
-	for n, f := range fl.Asm {
-		if r := rl.Asm[n]; r != nil {
-			cm("a:"+n, f, r)
-		}
-	}
-	// dev-only entries on the hot path
-	only := func(id string) bool {
-		f := fl.node(id)
-		return f != nil && (f.Asm && rl.Asm[f.Name] == nil || !f.Asm && rl.C[f.Name] == nil)
-	}
-	incoming := map[string][]string{}
+	// dev-only entries on the hot path: nothing calls it, or code release has does
+	only := func(id string) bool { return rl.Fns[fl.Fns[id].ID] == nil }
+	called, live := map[string]bool{}, map[string]bool{}
 	for n := range hot {
 		for _, t := range fl.edges(n) {
-			incoming[t] = append(incoming[t], n)
+			called[t] = true
+			live[t] = live[t] || !only(n)
 		}
 	}
-	var ids []string
 	for n := range hot {
-		if only(n) {
-			ids = append(ids, n)
-		}
-	}
-	sort.Strings(ids)
-	for _, n := range ids {
-		entry := len(incoming[n]) == 0
-		for _, c := range incoming[n] {
-			if !only(c) {
-				entry = true
-			}
-		}
-		if !entry {
+		if !only(n) || called[n] && !live[n] {
 			continue
 		}
-		sub := fl.reach([]string{n}, func(t string) bool { return hot[t] && only(t) })
-		var m dcM
+		sub := fl.reach([]string{n}, func(_, t string) bool { return hot[t] && only(t) })
+		it := dcItem{Fn: fl.Fns[n].listed(), Flav: fl.Name, Subs: len(sub)}
 		for s := range sub {
-			f := fl.node(s)
-			m = m.add(dcMeasure(fl, rl, clockF, clockR, f, nil, true))
+			it.M = it.M.add(dcMeasure(fl, rl, fl.Fns[s], nil, true))
 		}
-		f := fl.node(n)
-		name := f.Name
-		if f.Asm {
-			name = "asm:" + name
-		}
-		items = append(items, dcItem{Fn: name, Flav: fl.Name, M: m, Only: true, Subs: len(sub)})
+		items = append(items, it)
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Fn < items[j].Fn })
-	return items, hotN, hotAsm
+	return items, hot
 }
 
 // ---- the judgement ----
@@ -476,123 +345,91 @@ type dcIn struct {
 	items []dcItem
 	list  []dcRow
 	bad   []Finding
-	base  []dcRow // the merge base's list; nil with baseHas false: none
+	base  []dcRow // the merge base's list; nil with hasBs false: none
 	hasBs bool
 }
 
 const devcostFix = "put the code behind --det-ctr (DET_WORK / DET_ONLY in src/pf.h), or delete it; if it must stay in a normal dev build because an overlay, telem, xbx or a debug view reads it, add a line to " + devcostList + " with the decision ID of the owner"
 
 func judgeDevcost(in dcIn) []Finding {
-	out := append([]Finding(nil), in.bad...)
-	type key struct{ fn, flav string }
-	allowed := map[key]dcRow{}
-	for _, r := range in.list {
-		for _, fl := range []string{"dev", "playtest"} {
-			if r.Flavour == fl || r.Flavour == "both" {
-				allowed[key{r.Fn, fl}] = r
-			}
-		}
+	out := slices.Clone(in.bad)
+	at := func(r dcRow, fix, format string, a ...any) {
+		out = append(out, Finding{File: devcostList, Line: r.Line, Rule: "devcost", Msg: fmt.Sprintf("%s (%s)", r.Fn, r.Flavour) + fmt.Sprintf(format, a...), Fix: fix})
 	}
-	have := map[key]dcItem{}
+	allowed := dcIndex(in.list)
+	have := map[dcKey]dcM{}
 	for _, it := range in.items {
-		have[key{it.Fn, it.Flav}] = it
-	}
-	for _, it := range in.items {
-		row, ok := allowed[key{it.Fn, it.Flav}]
+		k := dcKey{it.Fn, it.Flav}
+		have[k] = it.M
 		kind := "holds"
-		if it.Only {
+		if it.Subs > 0 {
 			kind = fmt.Sprintf("is dev-only code the per-frame path reaches (with %d dev-only function(s) below it) and holds", it.Subs)
 		}
-		if !ok {
-			out = append(out, Finding{Rule: "devcost", Msg: fmt.Sprintf("%s: %s %s %s over release", it.Flav, it.Fn, kind, it.M), Fix: devcostFix})
-			continue
+		f := Finding{Rule: "devcost", Msg: fmt.Sprintf("%s: %s %s %s over release", it.Flav, it.Fn, kind, it.M), Fix: devcostFix}
+		if row, ok := allowed[k]; ok {
+			if it.M.over(row.M, true) == (dcM{}) { // the same compiler noise as against release
+				continue
+			}
+			f.File, f.Line = devcostList, row.Line
+			f.Msg += fmt.Sprintf("; its line allows %s (%s)", row.M.format(dcAll), row.Rest[0])
 		}
-		over := dcM{dcPos(it.M.Ins - row.Ins), dcPos(it.M.Tsc - row.Tsc), dcPos(it.M.Gw - row.Gw), dcPos(it.M.Gwd - row.Gwd), dcPos(it.M.Vr - row.Vr), dcPos(it.M.Loops - row.Loops)}
-		if over.Ins <= max(dcTolAbs, row.Ins*dcTolPct/100) { // the same compiler noise as against release
-			over.Ins = 0
-		}
-		if !over.zero() {
-			out = append(out, Finding{File: devcostList, Line: row.Line, Rule: "devcost", Msg: fmt.Sprintf("%s: %s %s %s over release; its line allows ins %d, tsc %d, gw %d, gwd %d, vr %d, loops %d (%s)",
-				it.Flav, it.Fn, kind, it.M, row.Ins, row.Tsc, row.Gw, row.Gwd, row.Vr, row.Loops, row.Feeds), Fix: devcostFix})
-		}
+		out = append(out, f)
 	}
 	for _, r := range in.list {
 		used := false
 		var mx dcM // the most any flavour of the line measures
-		for _, fl := range []string{"dev", "playtest"} {
-			if r.Flavour == fl || r.Flavour == "both" {
-				it, ok := have[key{r.Fn, fl}]
-				used = used || ok
-				if ok {
-					mx = dcM{max(mx.Ins, it.M.Ins), max(mx.Tsc, it.M.Tsc), max(mx.Gw, it.M.Gw), max(mx.Gwd, it.M.Gwd), max(mx.Vr, it.M.Vr), max(mx.Loops, it.M.Loops)}
-				}
-			}
+		for _, fl := range r.flavs() {
+			m, ok := have[dcKey{r.Fn, fl}]
+			used = used || ok
+			mx = mx.add(m.over(mx, false))
 		}
 		if !used {
 			out = append(out, Finding{File: devcostList, Line: r.Line, Rule: "devcost", Msg: fmt.Sprintf("STALE: %s (%s) has no excess over release any more", r.Fn, r.Flavour),
 				Fix: "delete that line from " + devcostList})
-			continue
-		}
-		// a line never keeps headroom: what it allows above what is measured (past the tolerance) could hide new cost later
-		if r.Ins > mx.Ins+max(dcTolAbs, mx.Ins*dcTolPct/100) || r.Tsc > mx.Tsc || r.Gw > mx.Gw || r.Gwd > mx.Gwd || r.Vr > mx.Vr || r.Loops > mx.Loops {
-			nl := fmt.Sprintf("%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s", r.Fn, r.Flavour, mx.Ins, mx.Tsc, mx.Gw, mx.Gwd, mx.Vr, mx.Loops, r.Feeds, r.Ticket, r.DID, r.Why)
-			out = append(out, Finding{File: devcostList, Line: r.Line, Rule: "devcost", Msg: fmt.Sprintf("%s (%s): the line allows ins %d, tsc %d, gw %d, gwd %d, vr %d, loops %d but only %s is measured; old headroom could hide new cost",
-				r.Fn, r.Flavour, r.Ins, r.Tsc, r.Gw, r.Gwd, r.Vr, r.Loops, mx.allText()),
-				Fix: "replace the line in " + devcostList + " with: " + nl})
+		} else if r.M.over(mx, true) != (dcM{}) {
+			// a line never keeps headroom: what it allows above what is measured (past the tolerance) could hide new cost later
+			at(r, "replace the line in "+devcostList+" with: "+r.Fn+"\t"+r.Flavour+mx.format("\t%d\t%d\t%d\t%d\t%d\t%d\t")+strings.Join(r.Rest, "\t"),
+				": the line allows %s but only %s is measured; old headroom could hide new cost", r.M.format(dcAll), mx.format(dcAll))
 		}
 	}
 	// the decision rule against the merge base
 	if in.hasBs {
-		old := map[key]dcRow{}
-		dids := map[string]bool{}
-		for _, r := range in.base {
-			dids[r.DID] = true
-			for _, fl := range []string{"dev", "playtest"} {
-				if r.Flavour == fl || r.Flavour == "both" {
-					old[key{r.Fn, fl}] = r
-				}
-			}
-		}
-		// a rename: a line of the base whose function has no line any more, with numbers at least as big and the same decision
-		gone := []dcRow{}
-		inList := map[string]bool{}
+		old := dcIndex(in.base)
+		dids, inList := map[string]bool{}, map[string]bool{}
 		for _, r := range in.list {
 			inList[r.Fn] = true
 		}
+		// a rename: a line of the base whose function has no line any more, with numbers at least as big and the same decision
+		var gone []dcRow
 		for _, r := range in.base {
+			dids[r.did()] = true
 			if !inList[r.Fn] {
 				gone = append(gone, r)
 			}
 		}
 		for _, r := range in.list {
 			why := ""
-			for _, fl := range []string{"dev", "playtest"} {
-				if r.Flavour != fl && r.Flavour != "both" {
-					continue
-				}
-				o, ok := old[key{r.Fn, fl}]
+			for _, fl := range r.flavs() {
+				o, ok := old[dcKey{r.Fn, fl}]
 				switch {
+				case why != "":
 				case !ok:
 					why = "a new line"
-				case r.Ins > o.Ins || r.Tsc > o.Tsc || r.Gw > o.Gw || r.Gwd > o.Gwd || r.Vr > o.Vr || r.Loops > o.Loops:
+				case r.M.over(o.M, false) != dcM{}:
 					why = "a raised number"
-				}
-				if why != "" {
-					break
 				}
 			}
 			if why == "a new line" {
-				for i, g := range gone {
-					if g.DID == r.DID && g.Flavour == r.Flavour && r.Ins <= g.Ins && r.Tsc <= g.Tsc && r.Gw <= g.Gw && r.Gwd <= g.Gwd && r.Vr <= g.Vr && r.Loops <= g.Loops {
-						why = "" // the old line moved to a new function name: nothing is raised
-						gone = append(gone[:i:i], gone[i+1:]...)
-						break
-					}
+				if i := slices.IndexFunc(gone, func(g dcRow) bool {
+					return g.did() == r.did() && g.Flavour == r.Flavour && r.M.over(g.M, false) == dcM{}
+				}); i >= 0 {
+					why = "" // the old line moved to a new function name: nothing is raised
+					gone = slices.Delete(gone, i, i+1)
 				}
 			}
-			if why != "" && dids[r.DID] {
-				out = append(out, Finding{File: devcostList, Line: r.Line, Rule: "devcost", Msg: fmt.Sprintf("%s (%s) is %s, and its decision %s is already on a line of the merge base: it is not new in this diff", r.Fn, r.Flavour, why, r.DID),
-					Fix: "a new line or a raised number needs the ID of a decision the owner made for it; or remove the new cost"})
+			if why != "" && dids[r.did()] {
+				at(r, "a new line or a raised number needs the ID of a decision the owner made for it; or remove the new cost",
+					" is %s, and its decision %s is already on a line of the merge base: it is not new in this diff", why, r.did())
 			}
 		}
 	}
@@ -611,10 +448,9 @@ func checkDevcost(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	var flavs []*dcFlavour
 	var wg sync.WaitGroup
 	errs := make([]error, len(st.Head))
-	flavs = make([]*dcFlavour, len(st.Head))
+	flavs := make([]*dcFlavour, len(st.Head))
 	for i, fb := range st.Head {
 		if fb.A == nil {
 			return nil, fmt.Errorf("%s: the build stage has no image (%v)", fb.Name, fb.Err)
@@ -635,26 +471,38 @@ func checkDevcost(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, fl := range flavs {
-		fl.Hooks = hooks
-	}
 	rel := flavs[0]
-	var items []dcItem
+	var in dcIn
 	for _, fl := range flavs[1:] {
-		its, hn, ha := dcItems(fl, rel)
-		items = append(items, its...)
+		fl.Hooks = hooks
+		its, hot := dcItems(fl, rel)
+		in.items = append(in.items, its...)
 		if dead := dcWriteOnly(fl, rel); len(dead) > 0 {
 			e.Note("devcost", "%s: %d dev-only global(s) are written and never read by any code (information, no failure; an address taken with lea is not seen): %s",
 				fl.Name, len(dead), strings.Join(dead, " "))
 		}
+		asm, ind := 0, 0
+		var ns []string // the hot functions with indirect calls
+		for id := range hot {
+			if dcAsm(id) {
+				asm++
+			}
+			if f := fl.Fns[id]; f.Ind > 0 {
+				ind += f.Ind
+				ns = append(ns, f.ID[2:])
+			}
+		}
+		sort.Strings(ns)
+		if len(ns) > 12 {
+			ns = append(ns[:12], fmt.Sprintf("... %d more", len(ns)-12))
+		}
 		e.Note("devcost", "%s: %d hot C function(s), %d hot asm label(s); %d line(s) of excess over release; %d call(s) cannot be followed (indirect) in hot code: %s",
-			fl.Name, hn, ha, len(its), dcIndirect(fl), dcIndirectNames(fl))
+			fl.Name, len(hot)-asm, asm, len(its), ind, strings.Join(ns, " "))
 	}
-	in := dcIn{items: items}
 	if p := os.Getenv("H7_DEVCOST_EMIT"); p != "" {
 		var b strings.Builder
-		for _, it := range items {
-			fmt.Fprintf(&b, "%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%v\t%d\n", it.Fn, it.Flav, it.M.Ins, it.M.Tsc, it.M.Gw, it.M.Gwd, it.M.Vr, it.M.Loops, it.Only, it.Subs)
+		for _, it := range in.items {
+			fmt.Fprintf(&b, "%s\t%s\t%s\t%v\t%d\n", it.Fn, it.Flav, it.M.format("%d\t%d\t%d\t%d\t%d\t%d"), it.Subs > 0, it.Subs)
 		}
 		os.WriteFile(p, []byte(b.String()), 0o644)
 	}
@@ -665,93 +513,49 @@ func checkDevcost(ctx context.Context, e *Env) ([]Finding, error) {
 		}
 	}
 	in.list, in.bad = parseDcList(listText)
-	if bt, ok, err := mergeBaseText(ctx, e, devcostList); err != nil {
+	bt, ok, err := mergeBaseText(ctx, e, devcostList)
+	if err != nil {
 		return nil, err
-	} else if ok {
-		in.hasBs = true
-		in.base, _ = parseDcList(bt)
 	}
+	in.hasBs = ok
+	in.base, _ = parseDcList(bt)
 	return judgeDevcost(in), nil
 }
 
 // dcWriteOnly lists the globals that release does not have, that some code of fl writes and no code reads.
 func dcWriteOnly(fl, rl *dcFlavour) []string {
-	wr, rd := map[string]bool{}, map[string]bool{}
-	for _, m := range []map[string]*dcFn{fl.C, fl.Asm} {
-		for _, f := range m {
-			for s := range f.Wr {
-				wr[s] = true
-			}
-			for s := range f.Rd {
-				rd[s] = true
-			}
-		}
+	all := newDcFn("")
+	for _, f := range fl.Fns {
+		all.add(f)
 	}
-	var out []string
-	for s := range wr {
-		if !rd[s] && !rl.Syms[s] {
-			out = append(out, s)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func dcIndirect(fl *dcFlavour) int {
-	hot, _ := fl.hot()
-	n := 0
-	for id := range hot {
-		if f := fl.node(id); f != nil {
-			n += f.Ind
-		}
-	}
-	return n
-}
-
-func dcIndirectNames(fl *dcFlavour) string {
-	hot, _ := fl.hot()
-	var ns []string
-	for id := range hot {
-		if f := fl.node(id); f != nil && f.Ind > 0 {
-			ns = append(ns, f.Name)
-		}
-	}
-	sort.Strings(ns)
-	if len(ns) > 12 {
-		ns = append(ns[:12], fmt.Sprintf("... %d more", len(ns)-12))
-	}
-	return strings.Join(ns, " ")
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(all.Wr)), func(s string) bool { return all.Rd[s] > 0 || rl.Syms[s] })
 }
 
 // dcRead reads one flavour of the stage: the C module (objdump), the asm (the listing chunks and the map).
 func dcRead(ctx context.Context, st *buildStage, fb *flavBuild) (*dcFlavour, error) {
-	a := fb.A
-	if len(a.Elf) == 0 || len(a.Simd) == 0 {
-		return nil, fmt.Errorf("the build left no linked C module or asm lines (cache entry without them)")
+	if len(fb.A.Simd) == 0 {
+		return nil, fmt.Errorf("the build left no asm lines (cache entry without them)")
 	}
 	cf, err := fb.facts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	fl := &dcFlavour{Name: fb.Name, Syms: map[string]bool{}}
-	var alias map[string]string
-	fl.C, alias = dcScanC(cf)
 	end, ok := cf.Map.asmEnd()
 	if !ok {
 		return nil, fmt.Errorf("the map has no asm_end")
 	}
-	var labels map[string]bool
-	fl.Asm, labels, fl.Boot = dcScanAsm(cf, st.Recipe.Image.Org, end)
-	dcCanonAsm(fl.Asm, alias)
+	c, alias := dcScanC(cf)
+	asm, labels, boot := dcScanAsm(cf, st.Recipe.Image.Org, end)
+	dcCanonAsm(asm, alias)
+	if len(c) < 100 || len(asm) < 50 || boot == "" {
+		return nil, fmt.Errorf("the scan read %d C function(s) and %d asm label(s): too little", len(c), len(asm))
+	}
 	for n := range alias {
-		fl.Syms[n] = true
+		labels[n] = true
 	}
-	for n := range labels {
-		fl.Syms[n] = true
-	}
-	if len(fl.C) < 100 || len(fl.Asm) < 50 || fl.Boot == "" {
-		return nil, fmt.Errorf("the scan read %d C function(s) and %d asm label(s): too little", len(fl.C), len(fl.Asm))
-	}
+	maps.Copy(c, asm)
+	fl := &dcFlavour{Name: fb.Name, Fns: c, Syms: labels, Boot: boot}
+	fl.clocks()
 	return fl, nil
 }
 
