@@ -20,6 +20,7 @@ var emailAllow string
 func init() {
 	registerCheck(&Check{
 		ID:        "emails",
+		Core:      true,
 		Short:     "every commit's author and committer email is on the allowlist",
 		Rule:      "D-proc-103",
 		Always:    true,

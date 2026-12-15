@@ -51,6 +51,7 @@ const (
 func init() {
 	registerCheck(&Check{
 		ID:     "devcost",
+		Core:   true,
 		Short:  "playtest and dev hold no more instructions, time-stamp reads, global stores or loops than release, nor dev-only code on the hot path, unless the list says so",
 		Rule:   "D-proc-236, #785",
 		Inputs: []string{"src/**", devcostList},

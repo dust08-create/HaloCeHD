@@ -239,6 +239,7 @@ func (t *isaTable) scanAsm(dis string, starts []int, lines []isaAsmLine) (int, [
 func init() {
 	registerCheck(&Check{
 		ID:     "isa",
+		Core:   true,
 		Short:  "every instruction of the C module and the asm is Pentium III: MMX and SSE1 at most (objdump over the build's objects)",
 		Rule:   "P3 = MMX + SSE1 only (replaces tools/check_isa.py)",
 		Inputs: []string{"src/**", "tools/h7/data/isa_mnemonics.tsv"},

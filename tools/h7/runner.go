@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -28,6 +30,13 @@ func runChecks(ctx context.Context, e *Env, ds []Decision) []CheckResult {
 		}
 	}()
 	rows := make([]CheckResult, len(ds))
+	ds = slices.Clone(ds)
+	expired := expiredChecks()
+	for i, d := range ds { // a check Select picked by its diff or by Always expires; one named or under --all still runs
+		if d.Run && expired[d.Check.ID] && !d.Check.Core && (strings.HasPrefix(d.Because, "changed: ") || strings.HasPrefix(d.Because, "always runs: ")) {
+			ds[i].Run, ds[i].Because = false, fmt.Sprintf("expired: no FAIL in the last %d merge runs (D-proc-290); `h7 check %s` still runs it", expiryRuns, d.Check.ID)
+		}
+	}
 	needed := map[string]bool{}
 	for _, d := range ds {
 		if d.Run && d.Check.Needs != "" {

@@ -31,6 +31,7 @@ var wordRe = regexp.MustCompile(`[A-Za-z0-9_]+`)
 func init() {
 	registerCheck(&Check{
 		ID:        "local_path",
+		Core:      true,
 		Short:     "no local user folder or owner user name in a changed text file",
 		Rule:      "#9",
 		Always:    true,

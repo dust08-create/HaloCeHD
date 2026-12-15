@@ -17,6 +17,8 @@ type Check struct {
 	// Always runs the check whatever the diff is; AlwaysWhy says why (shown in the JSON).
 	Always    bool
 	AlwaysWhy string
+	// Core checks never expire (D-proc-290): the gate runs them even when the log shows no FAIL for 50 merge runs.
+	Core bool
 	// Needs names a check that must finish first: the runner waits for it before it starts this one's clock, selects
 	// it whenever this one runs, and skips this one when that check did not leave its result (e.Stage).
 	Needs string
