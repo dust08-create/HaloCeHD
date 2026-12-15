@@ -49,7 +49,7 @@ func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
 		"nasm " + tv.nasm, "gcc " + tv.gcc, "ld " + tv.ld, "bins " + tv.bins,
 		"cc " + sp.tc.cc, "copt " + sp.tc.copt, "cextra " + strings.Join(sp.tc.cextra, " "), "ldextra " + strings.Join(sp.tc.ldextra, " "),
 		"tag " + sp.tag, "opt " + sp.opt, "flavour " + sp.fl.Name, "defines " + strings.Join(sp.defines, ","), "asm " + sp.asm,
-		fmt.Sprintf("cave %d %d", sp.cave, sp.caveRel), "image " + sp.imageSize,
+		fmt.Sprintf("cave %d %d", sp.cave, sp.caveRel), "image exact",
 	}
 	if sp.kern != nil {
 		lines = append(lines, fmt.Sprintf("kernel %d %s", sp.kern.Size, sp.kern.SHA))

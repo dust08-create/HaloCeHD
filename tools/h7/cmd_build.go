@@ -70,7 +70,6 @@ Example: h7 build t744d --opt O3 --flavour playtest --dbg-stats`,
 			fs.BoolVar(&a.all, "all", false, "the three flavours, in parallel")
 			fs.StringVar(&a.out, "out", "", "the xbe path (default ROOT/builds/TAG.xbe); .map .syms .nm .json beside it")
 			fs.StringVar(&a.src, "src", "", "the asm entry (default src/halo720.asm; local experiments)")
-			fs.StringVar(&a.imageSize, "image-size", "", "exact (default) or xploder")
 			fs.BoolVar(&a.dirty, "dirty", false, "build from a dirty tree or outside git")
 			fs.BoolVar(&a.force, "force", false, "overwrite existing outputs")
 			fs.BoolVar(&a.noCache, "no-cache", false, "do not read or write the build cache")

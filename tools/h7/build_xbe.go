@@ -14,8 +14,8 @@ import (
 //	[align 4][rest of the old header blob shifted; pointers into it fixed]
 //
 // The new section: VA = align_up(max(va+vs), 0x1000); raw = align_up(last raw end, 0x1000), inserted into the file at
-// that offset (later bytes shifted). imageSize "xploder" adds the section size to SizeOfImage as XboxImageXploder does;
-// "exact" (the default) sets it to align(maxVA+VS)-base, which stays correct for large caves.
+// that offset (later bytes shifted). SizeOfImage becomes align(maxVA+VS)-base, which stays correct for large caves
+// (the retired --image-size xploder, which added the section size, is gone).
 
 const xbeSecSize = 0x38
 
@@ -81,7 +81,7 @@ func xbeSections(d []byte) (base, sh int64, secs []xbeSection, err error) {
 	return
 }
 
-func addSection(d []byte, name string, size int64, flags uint32, imageSize string) ([]byte, secInfo, error) {
+func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInfo, error) {
 	var none secInfo
 	base, sh, secs, err := xbeSections(d)
 	if err != nil {
@@ -206,11 +206,7 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 	if err != nil {
 		return nil, none, err
 	}
-	if imageSize == "xploder" {
-		put32(out, 0x10C, int64(old)+size)
-	} else {
-		put32(out, 0x10C, max(int64(old), va+size-base))
-	}
+	put32(out, 0x10C, max(int64(old), va+size-base))
 	body := slice(firstRaw, int64(len(d)))
 	rel := min(max(raw-firstRaw, 0), int64(len(body)))
 	out = append(out, body[:rel]...)

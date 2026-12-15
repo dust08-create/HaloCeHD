@@ -35,7 +35,6 @@ type buildArgs struct {
 	tag, out, src   string
 	caveSize        string
 	caveSet         bool
-	imageSize       string
 	dirty, force    bool
 	noCache         bool
 	timeout         int // seconds, 0 = none
@@ -54,7 +53,6 @@ type spec struct {
 	asm       string
 	cave      int64
 	caveRel   int64 // the release cave at this level: CAVE_SIZE_REL in the asm
-	imageSize string
 	src       string // the asm entry, absolute, forward slashes
 	srcGiven  bool
 	ownerTest bool
@@ -138,7 +136,7 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		}
 		return ""
 	}
-	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, imageSize: "exact", ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, rate: a.rate}
+	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt,ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, rate: a.rate}
 	sp.defines = r.cDefines(fl, on, env)
 	sp.asm = r.asmDefines(fl, on, env)
 	if !a.noKernel {
@@ -158,12 +156,6 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		sp.cave = v
 	}
 	sp.caveRel = r.caveSize(&r.Flavours[0], opt)
-	if a.imageSize != "" {
-		if a.imageSize != "exact" && a.imageSize != "xploder" {
-			return nil, fmt.Errorf("--image-size: %q is not exact or xploder", a.imageSize)
-		}
-		sp.imageSize = a.imageSize
-	}
 	sp.src = absSlash(filepath.Join(root, "src", "halo720.asm"))
 	if a.src != "" {
 		sp.srcGiven = true
@@ -461,7 +453,7 @@ func (c *caveOverflow) Error() string {
 // compile builds the artifacts of sp from the stock image.
 func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	r := sp.r
-	x, info, err := addSection(stock, ".cave", sp.cave, 7, sp.imageSize)
+	x, info, err := addSection(stock, ".cave", sp.cave, 7)
 	if err != nil {
 		return nil, err
 	}
@@ -504,7 +496,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if sp.bootVA() != 0 { // the section after the cave, before H7KRNL
 		bb, err := os.ReadFile(filepath.Join(tp, "gen", "boot.bin"))
 		if err == nil {
-			x, boot, err = addSection(x, "H7BOOT", int64(len(bb)), 5, sp.imageSize)
+			x, boot, err = addSection(x, "H7BOOT", int64(len(bb)), 5)
 			copy(x[boot.raw:], bb)
 		}
 		if err == nil && boot.va != sp.bootVA() {
@@ -519,7 +511,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		if err != nil {
 			return nil, err
 		}
-		if x, _, err = addKernel(x, kb, sp.imageSize); err != nil {
+		if x, _, err = addKernel(x, kb); err != nil {
 			return nil, err
 		}
 	}
@@ -758,7 +750,7 @@ func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions
 		{"tag", sp.tag}, {"commit", opt(g.commit)}, {"describe", opt(g.describe)}, {"dirty", dirty},
 		{"flags", obj{
 			{"playtest", sp.on["playtest"]}, {"dev", f.Name == "dev"}, {"owner_test", sp.ownerTest}, {"dbg_stats", sp.dbgStats}, {"det_ctr", sp.detCtr},
-			{"flavour", f.Name}, {"cave_size", fmt.Sprintf("0x%x", sp.cave)}, {"image_size", sp.imageSize}, {"opt", sp.opt},
+			{"flavour", f.Name}, {"cave_size", fmt.Sprintf("0x%x", sp.cave)}, {"image_size", "exact"}, {"opt", sp.opt},
 			{"src", sp.src}, {"out", out}, {"force", a.force}, {"allow_dirty", a.dirty},
 		}},
 		{"toolchain", obj{{"nasm", tv.nasm}, {"gcc", tv.gcc}, {"ld", tv.ld}}},
