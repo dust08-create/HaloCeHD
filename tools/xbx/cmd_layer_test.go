@@ -53,15 +53,6 @@ func (e *cmdEnv) store(names ...string) {
 	}
 }
 
-func (e *cmdEnv) holds(want bool, names ...string) {
-	e.t.Helper()
-	for _, n := range names {
-		if _, ok := e.f.files[n]; ok != want {
-			e.t.Errorf("%s on the console: %v, want %v", n, ok, want)
-		}
-	}
-}
-
 func (e *cmdEnv) seat(held bool) {
 	p := filepath.Join(e.agent, seatFile)
 	if !held {
