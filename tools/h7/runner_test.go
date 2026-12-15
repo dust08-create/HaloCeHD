@@ -51,14 +51,16 @@ func TestRunnerVerdicts(t *testing.T) {
 func TestRunnerGateTimeout(t *testing.T) {
 	clk := newFakeClock()
 	e := &Env{Clock: clk}
-	cancelled := make(chan struct{})
+	cancelled, started := make(chan struct{}), make(chan struct{})
 	slow := &Check{ID: "slow", Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
+		close(started)
 		<-ctx.Done()
 		close(cancelled)
 		return nil, ctx.Err()
 	}}
 	go func() {
 		<-clk.registered
+		<-started
 		clk.Advance(gateTimeout)
 	}()
 	rows := runChecks(context.Background(), e, decide(slow))
