@@ -74,20 +74,8 @@ var dcDID = regexp.MustCompile(`^D-[a-z]+-\d+$`)
 
 // parseDcList reads the list; a line that does not parse is returned as a finding.
 func parseDcList(text string) (rows []dcRow, bad []Finding) {
-	for i, line := range strings.Split(normNL(text), "\n") {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		f := strings.Split(line, "\t")
-		fail := func(why string) {
-			bad = append(bad, Finding{File: devcostList, Line: i + 1, Rule: "devcost", Msg: why + ": " + line,
-				Fix: "write the line as function, flavour (dev|playtest|both), ins, tsc, gw, gwd, vr, loops, feeds, ticket, decision ID, reason (TAB separated; see the header)"})
-		}
-		if len(f) != 12 {
-			fail(fmt.Sprintf("%d column(s), want 12", len(f)))
-			continue
-		}
-		r := dcRow{Fn: f[0], Flavour: f[1], Feeds: f[8], Ticket: f[9], DID: f[10], Why: f[11], Line: i + 1}
+	bad = ledgerRows(text, devcostList, "devcost", "write the line as function, flavour (dev|playtest|both), ins, tsc, gw, gwd, vr, loops, feeds, ticket, decision ID, reason (TAB separated; see the header)", 12, func(f []string, line int) string {
+		r := dcRow{Fn: f[0], Flavour: f[1], Feeds: f[8], Ticket: f[9], DID: f[10], Why: f[11], Line: line}
 		ok := r.Fn != "" && (r.Flavour == "dev" || r.Flavour == "playtest" || r.Flavour == "both")
 		for k, p := range []*int{&r.Ins, &r.Tsc, &r.Gw, &r.Gwd, &r.Vr, &r.Loops} {
 			n, err := strconv.Atoi(f[2+k])
@@ -98,15 +86,15 @@ func parseDcList(text string) (rows []dcRow, bad []Finding) {
 		}
 		switch {
 		case !ok:
-			fail("function, flavour or a number is wrong")
+			return "function, flavour or a number is wrong"
 		case !dcDID.MatchString(r.DID):
-			fail("`" + r.DID + "` is not a decision ID (D-xxx-N)")
+			return "`" + r.DID + "` is not a decision ID (D-xxx-N)"
 		case r.Feeds == "" || r.Why == "":
-			fail("what it feeds and the reason must be written")
-		default:
-			rows = append(rows, r)
+			return "what it feeds and the reason must be written"
 		}
-	}
+		rows = append(rows, r)
+		return ""
+	})
 	return rows, bad
 }
 

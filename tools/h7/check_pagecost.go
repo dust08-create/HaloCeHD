@@ -70,32 +70,39 @@ type pcRow struct {
 
 var pcTicket = regexp.MustCompile(`^#\d+$`)
 
-func parsePcList(text string) (rows []pcRow, bad []Finding) {
+// ledgerRows reads a TAB ledger of the gate (devcost, pagecost, buffers, indirect, diag): row gets the cells of every line
+// that is not blank or a comment and answers why the line is wrong ("" keeps it); a line of another width is wrong too.
+func ledgerRows(text, file, rule, fix string, cols int, row func(f []string, line int) string) (bad []Finding) {
 	for i, line := range strings.Split(normNL(text), "\n") {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		fail := func(why string) {
-			bad = append(bad, Finding{File: pagecostList, Line: i + 1, Rule: "pagecost", Msg: why + ": " + line,
-				Fix: "write the line as item, pages, ticket (#N), reason (TAB separated; see the header)"})
+		why := fmt.Sprintf("%d column(s), want %d", len(f), cols)
+		if len(f) == cols {
+			why = row(f, i+1)
 		}
-		if len(f) != 4 {
-			fail(fmt.Sprintf("%d column(s), want 4", len(f)))
-			continue
+		if why != "" {
+			bad = append(bad, Finding{File: file, Line: i + 1, Rule: rule, Msg: why + ": " + line, Fix: fix})
 		}
+	}
+	return bad
+}
+
+func parsePcList(text string) (rows []pcRow, bad []Finding) {
+	bad = ledgerRows(text, pagecostList, "pagecost", "write the line as item, pages, ticket (#N), reason (TAB separated; see the header)", 4, func(f []string, line int) string {
 		n, err := strconv.Atoi(f[1])
 		switch {
 		case f[0] == "" || err != nil || n < 0:
-			fail("item or pages is wrong")
+			return "item or pages is wrong"
 		case !pcTicket.MatchString(f[2]):
-			fail("`" + f[2] + "` is not a ticket (#N)")
+			return "`" + f[2] + "` is not a ticket (#N)"
 		case strings.TrimSpace(f[3]) == "":
-			fail("the reason must be written")
-		default:
-			rows = append(rows, pcRow{f[0], n, f[2], f[3], i + 1})
+			return "the reason must be written"
 		}
-	}
+		rows = append(rows, pcRow{f[0], n, f[2], f[3], line})
+		return ""
+	})
 	return rows, bad
 }
 
@@ -141,17 +148,13 @@ type pcDiag struct {
 }
 
 func parsePcDiag(text string) (out []pcDiag, bad []Finding) {
-	for i, line := range strings.Split(normNL(text), "\n") {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		f := strings.Split(line, "\t")
-		if len(f) != 3 || (f[0] != "exact" && f[0] != "prefix") || f[1] == "" {
-			bad = append(bad, Finding{File: pagecostDiag, Line: i + 1, Rule: "pagecost", Msg: "bad line: " + line, Fix: "write kind (exact|prefix), name, what (TAB separated)"})
-			continue
+	bad = ledgerRows(text, pagecostDiag, "pagecost", "write kind (exact|prefix), name, what (TAB separated)", 3, func(f []string, _ int) string {
+		if (f[0] != "exact" && f[0] != "prefix") || f[1] == "" {
+			return "bad line"
 		}
 		out = append(out, pcDiag{f[0], f[1], f[2]})
-	}
+		return ""
+	})
 	return out, bad
 }
 
