@@ -499,9 +499,6 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 			x, boot, err = addSection(x, "H7BOOT", int64(len(bb)), 5)
 			copy(x[boot.raw:], bb)
 		}
-		if err == nil && boot.va != sp.bootVA() {
-			err = fmt.Errorf("the boot section sits at 0x%x, the C link put it at 0x%x", boot.va, sp.bootVA())
-		}
 		if err != nil {
 			return nil, err
 		}

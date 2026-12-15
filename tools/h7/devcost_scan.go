@@ -327,7 +327,6 @@ func dcScanC(dis, symtab string) (fns map[string]*dcFn, syms map[string]bool) {
 			}
 			continue
 		}
-		write := false
 		for i, a := range args {
 			if strings.HasPrefix(a, "$0x") && !strings.HasPrefix(a, "$0x-") {
 				if v, err := strconv.ParseInt(a[3:], 16, 64); err == nil {
@@ -345,13 +344,11 @@ func dcScanC(dis, symtab string) (fns map[string]*dcFn, syms map[string]bool) {
 				continue
 			}
 			if i == len(args)-1 && !dcNoWrite(mn, len(args)) {
-				write = true
 				f.Wr[n]++
 			} else {
 				f.Rd[n]++
 			}
 		}
-		_ = write
 	}
 	return dcMerge(fns), syms
 }
