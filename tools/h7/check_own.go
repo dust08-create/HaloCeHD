@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -148,53 +147,26 @@ func parseEntries(text string) (map[string][]string, error) {
 // ownCFiles is, per translation unit, the file that defines each name (the first definition of the views of every
 // flavour and variant set).
 func ownCFiles(ctx context.Context, t *fileTree, root, cc string) (all, fns map[string]map[string]string, err error) {
-	r, err := LoadRecipe(filepath.Join(root, "src", "recipe"))
-	if err != nil {
-		return nil, nil, fmt.Errorf("src/recipe does not load: %w", err)
-	}
-	defs, err := allocViewDefs(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	flags := r.cflags(cc, "-O2", nil, "")
-	jobs := allocJobs(t, r, defs, false)
-	type res struct{ m, f map[string]string }
-	results, err := allocPar(jobs, func(j allocJob) (res, error) {
-		v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
-		if err != nil {
-			return res{}, err
-		}
-		at, isFn := cDefsKinds(string(v.Text))
-		m, f := make(map[string]string, len(at)), map[string]string{}
-		for n, line := range at {
-			if line >= 0 && line < len(v.Origins) {
-				m[n] = v.Origins[line].File
-				if isFn[n] {
-					f[n] = m[n]
-				}
-			}
-		}
-		return res{m, f}, nil
-	})
-	if err != nil {
-		return nil, nil, err
-	}
+	_, jobs, views, err := cViewDefs(ctx, t, root, cc)
 	all, fns = map[string]map[string]string{}, map[string]map[string]string{}
-	merge := func(dst map[string]map[string]string, tu string, src map[string]string) {
-		if dst[tu] == nil {
-			dst[tu] = map[string]string{}
+	for i, defs := range views {
+		tu := jobs[i].src
+		merge := func(dst map[string]map[string]string, n, file string) {
+			if dst[tu] == nil {
+				dst[tu] = map[string]string{}
+			}
+			if old, ok := dst[tu][n]; !ok || file < old {
+				dst[tu][n] = file
+			}
 		}
-		for n, f := range src {
-			if old, ok := dst[tu][n]; !ok || f < old {
-				dst[tu][n] = f
+		for n, d := range defs {
+			merge(all, n, d.File)
+			if d.fn {
+				merge(fns, n, d.File)
 			}
 		}
 	}
-	for i, rs := range results {
-		merge(all, jobs[i].src, rs.m)
-		merge(fns, jobs[i].src, rs.f)
-	}
-	return all, fns, nil
+	return
 }
 
 // ---- the asm scanner ----

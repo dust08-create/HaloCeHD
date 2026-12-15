@@ -45,7 +45,9 @@ Example: h7 check            h7 check no-python exec-bit -v`,
 	})
 }
 
-func knownID(id string) bool { return slices.ContainsFunc(checks, func(c *Check) bool { return c.ID == id }) }
+func knownID(id string) bool {
+	return slices.ContainsFunc(checks, func(c *Check) bool { return c.ID == id })
+}
 
 // runVerdict is the flow behind `h7 check` and `h7 gate`: resolve the range, select by the diff, run under
 // budgets, print the verdict and return its exit code.

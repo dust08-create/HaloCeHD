@@ -50,7 +50,10 @@ func TestReldevCScannerFindsDefinitionsNotDeclarations(t *testing.T) {
 		"__asm__(\".text\\n.globl fa_s_c87\\n\" \"fa_s_c87\" \":\\n    pushl $\" \"1\" \"\\n    jmp pf_post\\n\");\n" +
 		"__asm__(\"b42_tick:\\n    call x\");\n" +
 		"const char *label = \"hp:\";\n"
-	got := cDefsAt(src)
+	got := map[string]int{}
+	for n, d := range cDefs(src) {
+		got[n] = d.Line
+	}
 	for _, n := range []string{"g1", "g2", "g3", "def", "tv", "anon", "fp", "msg", "attr_fn", "s1", "sdef", "xq_hold", "inl", "tab", "slw_nop", "fa_s_c87", "b42_tick"} {
 		if _, ok := got[n]; !ok {
 			t.Errorf("%s missing in %v", n, keys(got))
