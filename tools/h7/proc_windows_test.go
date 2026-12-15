@@ -33,7 +33,14 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	state, err := os.MkdirTemp("", "h7-test-state-")
+	if err != nil {
+		os.Exit(2)
+	}
+	os.Setenv("H7_STATE", state)
+	code := m.Run()
+	os.RemoveAll(state)
+	os.Exit(code)
 }
 
 // blockForever waits on a signal channel (a bare `select {}` would die at once of the deadlock detector).

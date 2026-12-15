@@ -121,33 +121,54 @@ func TestCoverFindingsOnARepository(t *testing.T) {
 		{"another tool has no registry", nil, []string{"tools/xbx/o.go"}, []Change{ch("D", "tools/xbx/o.go")}, ""},
 		{"a package that lost all its tests holds 0 %", map[string]string{"tools/h7/a.go": "package main\n\n// edited\n"}, nil, []Change{ch("M", "tools/h7/a.go")}, "statement coverage of tools/h7 fell from 71.2% (main) to 0.0%"},
 	}
+	// Set read-only H7_STATE and H7_TICKET once for this serial test so its 8 subtests can run in parallel.
+	// Parent runs serially, and t.Cleanup runs only after all parallel subtests finish.
+	state := filepath.Join(t.TempDir(), "state")
+	os.MkdirAll(state, 0o755)
+	os.WriteFile(filepath.Join(state, "values.tsv"), []byte("cover/tools/h7\t712\n"), 0o644)
+	prevState, hadState := os.LookupEnv("H7_STATE")
+	prevTicket, hadTicket := os.LookupEnv("H7_TICKET")
+	os.Setenv("H7_STATE", state)
+	os.Setenv("H7_TICKET", "923")
+	t.Cleanup(func() {
+		if hadState {
+			os.Setenv("H7_STATE", prevState)
+		} else {
+			os.Unsetenv("H7_STATE")
+		}
+		if hadTicket {
+			os.Setenv("H7_TICKET", prevTicket)
+		} else {
+			os.Unsetenv("H7_TICKET")
+		}
+	})
+	baseDir := t.TempDir()
+	runGit := func(t *testing.T, dir string, a ...string) string {
+		t.Helper()
+		out, err := gitIn(context.Background(), dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, a...)...)
+		fatalIf(t, err != nil, "%v", err)
+		return strings.TrimSpace(string(out))
+	}
+	runGit(t, baseDir, "init", "-q")
+	for p, s := range base {
+		write(t, baseDir, p, s)
+	}
+	runGit(t, baseDir, "add", "-A")
+	runGit(t, baseDir, "commit", "-qm", "base")
+	mb := runGit(t, baseDir, "rev-parse", "HEAD")
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
-			t.Setenv("H7_STATE", filepath.Join(dir, "state"))
-			t.Setenv("H7_TICKET", "923")
-			os.MkdirAll(stateDir(), 0o755)
-			os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte("cover/tools/h7\t712\n"), 0o644)
-			git := func(a ...string) string {
-				out, err := gitIn(context.Background(), dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, a...)...)
-				fatalIf(t, err != nil, "%v", err)
-				return strings.TrimSpace(string(out))
-			}
-			git("init", "-q")
-			for p, s := range base {
-				write(t, dir, p, s)
-			}
-			git("add", "-A")
-			git("commit", "-qm", "base")
-			mb := git("rev-parse", "HEAD")
+			copyTree(t, baseDir, dir)
 			for p, s := range c.head {
 				write(t, dir, p, s)
 			}
 			for _, p := range c.del {
 				os.Remove(filepath.Join(dir, p))
 			}
-			git("add", "-A")
-			git("commit", "-qm", "head")
+			runGit(t, dir, "add", "-A")
+			runGit(t, dir, "commit", "-qm", "head")
 			cv := map[string]int64{"tools/h7": 712}
 			if strings.Contains(c.name, "lost all") {
 				cv = map[string]int64{}

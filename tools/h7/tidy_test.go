@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -75,28 +76,68 @@ type tproj struct {
 	tk         map[int]string
 }
 
+// Cached template project (bare origin + main checkout with one commit pushed/fetched) copied into each test's TempDir.
+var tidyTmpl struct {
+	mu   sync.Mutex
+	dir  string
+	refs int
+}
+
 // newProj: a project folder with the main checkout HaloCeHD (origin = a bare repo, main pushed) and an empty wt/.
 func newProj(t *testing.T) *tproj {
 	t.Helper()
+	tidyTmpl.mu.Lock()
+	if tidyTmpl.dir == "" {
+		d, err := os.MkdirTemp("", "h7-tidy-tmpl-")
+		if err != nil {
+			tidyTmpl.mu.Unlock()
+			t.Fatal(err)
+		}
+		buildProjTemplate(t, d)
+		tidyTmpl.dir = d
+	}
+	tidyTmpl.refs++
+	src := tidyTmpl.dir
+	tidyTmpl.mu.Unlock()
+	t.Cleanup(func() {
+		tidyTmpl.mu.Lock()
+		defer tidyTmpl.mu.Unlock()
+		if tidyTmpl.refs--; tidyTmpl.refs == 0 {
+			os.RemoveAll(tidyTmpl.dir)
+			tidyTmpl.dir = ""
+		}
+	})
 	base := t.TempDir()
+	copyTree(t, src, base)
 	p := &tproj{root: filepath.Join(base, "proj"), tk: map[int]string{}}
 	p.repo = filepath.Join(p.root, "HaloCeHD")
+	cfgPath := filepath.Join(p.repo, ".git", "config")
+	cfg, err := os.ReadFile(cfgPath)
+	fatalIf(t, err != nil, "read git config: %v", err)
+	cfg = bytes.ReplaceAll(cfg, []byte(filepath.ToSlash(src)), []byte(filepath.ToSlash(base)))
+	fatalIf(t, os.WriteFile(cfgPath, cfg, 0o644) != nil, "write git config")
+	return p
+}
+
+func buildProjTemplate(t *testing.T, base string) {
+	t.Helper()
+	root := filepath.Join(base, "proj")
+	repo := filepath.Join(root, "HaloCeHD")
 	bare := filepath.Join(base, "origin.git")
-	for _, d := range []string{p.repo, bare, filepath.Join(p.root, "wt"), filepath.Join(p.root, "agent"), filepath.Join(p.root, "archive")} {
+	for _, d := range []string{repo, bare, filepath.Join(root, "wt"), filepath.Join(root, "agent"), filepath.Join(root, "archive")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	tfile(t, filepath.Join(p.root, "CLAUDE.md"), "card")
+	tfile(t, filepath.Join(root, "CLAUDE.md"), "card")
 	tgit(t, bare, "init", "--bare", "-q")
-	tgit(t, p.repo, "init", "-q")
-	tfile(t, filepath.Join(p.repo, "a.txt"), "one\n")
-	tgit(t, p.repo, "add", "-A")
-	tgit(t, p.repo, "commit", "-qm", "first")
-	tgit(t, p.repo, "remote", "add", "origin", bare)
-	tgit(t, p.repo, "push", "-q", "origin", "main")
-	tgit(t, p.repo, "fetch", "-q")
-	return p
+	tgit(t, repo, "init", "-q")
+	tfile(t, filepath.Join(repo, "a.txt"), "one\n")
+	tgit(t, repo, "add", "-A")
+	tgit(t, repo, "commit", "-qm", "first")
+	tgit(t, repo, "remote", "add", "origin", filepath.ToSlash(bare))
+	tgit(t, repo, "push", "-q", "origin", "main")
+	tgit(t, repo, "fetch", "-q")
 }
 
 func (p *tproj) worktree(t *testing.T, n int, state string) string {
