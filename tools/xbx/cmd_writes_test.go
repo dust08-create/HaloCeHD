@@ -113,13 +113,13 @@ func TestPutHintOnWriteRefusal(t *testing.T) {
 	for _, st := range []uint32{0x4A, 0xC0000022, 0xC00000A2} {
 		var o, er bytes.Buffer
 		c := &Ctx{Out: &o, Err: &er}
-		if rc := c.TransferFail(nil, &JobError{Status: st}, "put"); rc != 1 || !strings.Contains(er.String(), "writes 2") {
+		if rc := c.TransferFail(nil, &JobError{Status: st}, "put"); rc != 1 || !strings.Contains(er.String(), "H720HostProof") {
 			t.Fatalf("status %#x: %d %q", st, rc, er.String())
 		}
 	}
 	var o, er bytes.Buffer
 	c := &Ctx{Out: &o, Err: &er}
-	if c.TransferFail(nil, &JobError{Status: 0x40}, "put"); strings.Contains(er.String(), "writes 2") {
+	if c.TransferFail(nil, &JobError{Status: 0x40}, "put"); strings.Contains(er.String(), "H720HostProof") {
 		t.Fatalf("no hint for a full disk: %q", er.String())
 	}
 }
