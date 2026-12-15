@@ -55,6 +55,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
 	putFx(t, dir, termsFile, "halo\n")
 	putFx(t, dir, "tools/x/a.go", code(200))
+	putFx(t, dir, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
@@ -74,7 +75,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		if len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil {
 			t.Fatalf("%s: %+v", c.name, r)
 		}
-		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198") {
+		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
 			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
 		}
 	}
