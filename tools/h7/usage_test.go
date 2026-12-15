@@ -20,16 +20,13 @@ func TestUsageCapThroughTheGate(t *testing.T) {
 	t.Setenv("H7_STATE", state)
 	t.Setenv("H7_TICKET", "7")
 	dir := t.TempDir()
-	gitFx(t, dir, "init", "-q", "-b", "main")
+	gitInit(t, dir)
 	write(t, dir, targetsFile, usageTargets)
 	write(t, dir, termsFile, "halo\n")
 	write(t, dir, "HaloCeHD/"+targetsFile, usageTargets) // the checkout `h7 usage over` reads
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "base")
-	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	startWork(t, dir)
 	write(t, dir, "tools/x/a.go", "package x\n")
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "work")
+	commitAll(t, dir, "work")
 	run := func(context.Context, string, string, ...string) (string, error) { return "", nil }
 	verdict := func(models, grants string) (string, int) {
 		write(t, state, "models.tsv", models)

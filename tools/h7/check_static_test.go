@@ -240,12 +240,22 @@ func TestStaticSelection(t *testing.T) {
 	}
 }
 
+func gitInit(t *testing.T, dir string) { gitFx(t, dir, "init", "-q", "-b", "main") }
+
+func commitAll(t *testing.T, dir, msg string) {
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", msg)
+}
+
+// startWork commits what is written as main's base and branches `work` off it.
+func startWork(t *testing.T, dir string) {
+	commitAll(t, dir, "base")
+	gitFx(t, dir, "checkout", "-q", "-b", "work")
+}
+
 func gitFx(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v %s", args, err, out)
-	}
+	git(t, dir, okEmail, args...)
 }
 
 // One fixture repository: the checks through git, in check mode (working tree) and gate mode (committed HEAD).
@@ -255,15 +265,13 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		t.Skip("git not installed")
 	}
 	dir := t.TempDir()
-	gitFx(t, dir, "init", "-q", "-b", "main")
+	gitInit(t, dir)
 	write(t, dir, "src/asm/a.asm", "f:\n    ret\n")
 	write(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t2\nlabel f\t1\n")
 	write(t, dir, "docs/modules/modules.json", `{"m": ["src/asm/*"]}`)
 	write(t, dir, "docs/modules/entries.toml", "m = []\n")
 	write(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\n")
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "base")
-	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	startWork(t, dir)
 	write(t, dir, "src/asm/a.asm", "f:\n    sub esp, 0x4000\n    ret\n")
 	write(t, dir, "src/asm/new.asm", "g:\n    ret\n")
 	write(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t9\nlabel f\t1\n")
@@ -304,8 +312,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		t.Errorf("meter: %+v", got["meter"])
 	}
 	// gate mode judges the commit: after committing it finds the same
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "work")
+	commitAll(t, dir, "work")
 	g := run(ModeGate)
 	errIf(t, len(g["stack"]) != 1 || len(g["asm"]) != len(got["asm"]) || len(g["owners"]) != len(got["owners"]) || len(g["refcheck"]) != 1, "gate mode differs from check mode: %+v", g)
 }

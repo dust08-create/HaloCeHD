@@ -71,14 +71,12 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	t.Setenv("H7_STATE", state)
 	dir := t.TempDir()
 	code := func(n int) string { return "package x\n\n" + strings.Repeat("var a = 1\n", n) }
-	gitFx(t, dir, "init", "-q", "-b", "main")
+	gitInit(t, dir)
 	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
 	write(t, dir, termsFile, "halo\n")
 	write(t, dir, "tools/x/a.go", code(200))
 	write(t, dir, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "base")
-	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	startWork(t, dir)
 	for _, c := range []struct {
 		name  string
 		lines int
@@ -111,13 +109,11 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("H7_STATE", state)
 	dir := t.TempDir()
-	gitFx(t, dir, "init", "-q", "-b", "main")
+	gitInit(t, dir)
 	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
 	write(t, dir, termsFile, "halo\n")
 	write(t, dir, "tools/x/a.go", "package x\n")
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "base")
-	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	startWork(t, dir)
 	judge := func() CheckResult {
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 		fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
@@ -156,13 +152,11 @@ func TestReleaseRows(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	gitFx(t, dir, "init", "-q", "-b", "main")
+	gitInit(t, dir)
 	write(t, dir, targetsFile, targets)
 	write(t, dir, termsFile, "halo\n")
 	write(t, dir, "tools/x/a.go", "package x\n")
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "base")
-	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	startWork(t, dir)
 	write(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "work")
 	e, _, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
@@ -231,14 +225,12 @@ func TestBuildCodeSelectsAndKeys(t *testing.T) {
 		errIf(t, !ran["build"] || !ran["release"] || !ran["pagecost"], "%s does not select the build stage: %v", p, ran)
 	}
 	dir := t.TempDir()
-	gitFx(t, dir, "init", "-q", "-b", "main")
+	gitInit(t, dir)
 	write(t, dir, "tools/h7/build.go", "package main\n")
 	write(t, dir, "src/a.c", "int a;\n")
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "a")
+	commitAll(t, dir, "a")
 	write(t, dir, "tools/h7/other.go", "package main\n")
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "b")
+	commitAll(t, dir, "b")
 	write(t, dir, "tools/h7/build.go", "package main\n\nvar x = 1\n")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "c")
 	ctx := context.Background()

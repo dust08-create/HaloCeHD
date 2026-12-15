@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// h7 build (#744, S3 of #734): the build of git:archive/gate-pre-h7:gate/crates/build (the old build tool) as a Go program that reads only src/recipe.
+// h7 build (#744, S3 of #734): the build of git:archive/gate-pre-h7:gate/crates/build (h720-build) as a Go program that reads only src/recipe.
 // Same steps, same bytes: the stock xbe + the .cave section, the C module, nasm over src/halo720.asm, the hook patch;
 // outputs <out>.xbe .map .syms .nm .json. The S3 matrix (see the ticket) proves the xbe, map, syms and nm equal.
 
@@ -27,7 +27,7 @@ type buildArgs struct {
 	noMap           bool // a throwaway build (reldev): no code map
 	flavour         string
 	all             bool
-	playtest, dev   bool // the old build tool's switches, accepted as aliases of --flavour
+	playtest, dev   bool // the h720-build switches, accepted as aliases of --flavour
 	ownerTest       bool
 	dbgStats        bool
 	detCtr          bool
@@ -307,7 +307,7 @@ func (sp *spec) bootVA() int64 {
 
 // assembleCave lays out the cave of one flavour, the single copy of the layout (the C module, then nasm over the
 // wrapper): the cave bytes and the map text. tp is a per-run directory; nasm runs in it with relative file names, so
-// the map header is the same in every run (the old build tool wrote the temp directory's random name there).
+// the map header is the same in every run (h720-build wrote the temp directory's random name there).
 func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err error) {
 	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: sp.fl.Name, bootVA: sp.bootVA()}
 	if _, err = cm.build(ctx, filepath.Join(tp, "gen"), sp.cave-sp.r.occOff(sp.defines)); err != nil {
@@ -705,7 +705,7 @@ func (sp *spec) toolVersions(ctx context.Context) (*toolVersions, error) {
 	return &v, nil
 }
 
-// manifest is the .json next to the xbe: the keys and their order are the old build tool's.
+// manifest is the .json next to the xbe: the keys and their order are h720-build's.
 func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions, baseSHA, outSHA, out string, ar *artifacts) obj {
 	f := sp.fl
 	opt := func(s string) any {

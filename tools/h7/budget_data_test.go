@@ -14,7 +14,7 @@ func TestDataAndTermsRows(t *testing.T) {
 	state, dir := t.TempDir(), t.TempDir()
 	t.Setenv("H7_STATE", state)
 	t.Setenv("H7_TICKET", "7")
-	gitFx(t, dir, "init", "-q", "-b", "main")
+	gitInit(t, dir)
 	b, err := os.ReadFile("data/targets.tsv")
 	_, row, _ := strings.Cut(string(b), "\ntools/data\t")
 	row, _, _ = strings.Cut(row, "\n")
@@ -24,9 +24,7 @@ func TestDataAndTermsRows(t *testing.T) {
 	write(t, dir, "tools/x/data/a.tsv", "# c\na\nb\n")
 	write(t, dir, "tests/x_baseline.txt", "a\n")
 	write(t, dir, "tools/x/a.go", "package x\n\n// halo\nvar a = 1\n")
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "base")
-	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	startWork(t, dir)
 	judge := func() CheckResult {
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 		if err != nil || rep != nil {
@@ -71,7 +69,7 @@ func TestDataAndTermsRows(t *testing.T) {
 
 func TestOriginRepo(t *testing.T) {
 	dir := t.TempDir()
-	gitFx(t, dir, "init", "-q", "-b", "main")
+	gitInit(t, dir)
 	if got := originRepo(dir); got != "" {
 		t.Errorf("no remote: %q", got)
 	}
