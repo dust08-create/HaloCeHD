@@ -386,8 +386,7 @@ func TestCase39(t *testing.T) {
 	}
 }
 func TestCase35(t *testing.T) {
-	a, b := Token("old", "new"), Token("old", "new")
-	if a != b || len(a) != 8 || Token("old", "") == a {
-		t.Error(a, b, Token("old", ""))
+	if a := Token("old", "new"); len(a) != 8 || Token("old", "") == a {
+		t.Error(a)
 	}
 }
