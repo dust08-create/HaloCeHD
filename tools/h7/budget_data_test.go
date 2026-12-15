@@ -43,17 +43,18 @@ func TestDataAndTermsRows(t *testing.T) {
 		return judge()
 	}
 	for _, c := range []struct{ rel, body, want string }{
-		{"tools/x/data/a.tsv", "# c\na\nb\nc\n", "8 FAIL"},
-		{"tools/x/data/a.tsv", "# c\na\nc\n", "7 FAIL"},
-		{"tests/x_baseline.txt", "a\nb\n", "8 FAIL"},
+		{"tools/x/data/a.tsv", "# c\na\nb\nc\n", "5 FAIL"},
+		{"tools/x/data/a.tsv", "# c\na\nc\n", "4 FAIL"},
+		{"tests/x_baseline.txt", "a\nb\n", "5 FAIL"},
 		{"tools/x/data/a.tsv", "# c\na\n# a comment more\n", "PASS"},
 	} {
 		r := step(c.rel, c.body)
-		if (r.Verdict == "PASS") != (c.want == "PASS") || c.want != "PASS" && !strings.Contains(r.Findings[0].Msg, "tools/data 7>"+c.want) {
+		if (r.Verdict == "PASS") != (c.want == "PASS") || c.want != "PASS" && !strings.Contains(r.Findings[0].Msg, "tools/data 4>"+c.want) {
 			t.Errorf("%s: %+v", c.body, r)
 		}
 		gitFx(t, dir, "reset", "-q", "--hard", "HEAD~1")
 	}
+	errIf(t, isToolData(targetsFile) || isToolCode(targetsFile), "targets.tsv must be exempt from tools/data and tools/code")
 	step("tools/x/data/a.tsv", "# c\na\nb\nc\n")
 	if err := os.WriteFile(filepath.Join(state, "granted.tsv"), []byte("t\t7\ttools/data\t2\n"), 0o644); err != nil {
 		t.Fatal(err)

@@ -106,6 +106,31 @@ func TestMergeFlow(t *testing.T) {
 	}
 }
 
+func TestWriteValuesAdaptiveRatchet(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("H7_STATE", filepath.Join(root, "state"))
+	// Backoff halves step (1 -> 0.5), band initializes best to min(base, head).
+	writeValues(root, &Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
+		{Key: "tools/code", Step: 1, DefaultStep: 1, Backoff: true, Verdict: "PASS"},
+		{Key: "xbe/bench/ms", Base: 100, Head: 102, HasBand: true, Verdict: "PASS"},
+	}}})
+	errIf(t, readSteps()["tools/code"] != 0.5 || readValues()[ratchet.Best+"xbe/bench/ms"] != 100, "steps=%v vals=%v", readSteps(), readValues())
+
+	// Second backoff halves 0.5 -> 0.25; band head=95 lowers best; head=98 does not raise best.
+	writeValues(root, &Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
+		{Key: "tools/code", Step: 0.5, DefaultStep: 1, Backoff: true, Verdict: "PASS"},
+		{Key: "xbe/bench/ms", Base: 100, Head: 95, HasBand: true, Verdict: "PASS"},
+	}}})
+	errIf(t, readSteps()["tools/code"] != 0.25 || readValues()[ratchet.Best+"xbe/bench/ms"] != 95, "steps=%v vals=%v", readSteps(), readValues())
+
+	// Grant resets step back to DefaultStep (1); band head=98 leaves best at 95.
+	writeValues(root, &Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
+		{Key: "tools/code", Step: 0.25, DefaultStep: 1, Grant: 500, Verdict: "PASS"},
+		{Key: "xbe/bench/ms", Base: 95, Head: 98, HasBand: true, Verdict: "PASS"},
+	}}})
+	errIf(t, readSteps()["tools/code"] != 1 || readValues()[ratchet.Best+"xbe/bench/ms"] != 95, "steps=%v vals=%v", readSteps(), readValues())
+}
+
 func TestMergeStopsWhenMainMoved(t *testing.T) {
 	m, calls, out := fakeMerge(t, okReviewJSON)
 	run := m.run

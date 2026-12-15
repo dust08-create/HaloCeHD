@@ -24,8 +24,8 @@ const (
 )
 
 var (
-	reGrantLine = regexp.MustCompile(`(?m)^[ \t]*Grant #(\d+): ([^\s*]+) \+(\d+)[ \t]*$`)
-	reValveLine = regexp.MustCompile(`(?m)^[ \t]*(valve \S+ [0-9a-f]{8})[ \t]*$`)
+	reGrantLine   = regexp.MustCompile(`(?m)^[ \t]*Grant #(\d+): ([^\s*]+) \+(\d+)[ \t]*$`)
+	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?)[ \t]*$`)
 )
 
 type ghComment struct {
@@ -76,7 +76,7 @@ func parseOwnerComments(cs []ghComment, ticket string) (grants, approvals []byte
 				fmt.Fprintf(&g, "%s\t%s\t%s\t%s\n", when, m[1], m[2], m[3])
 			}
 		}
-		for _, m := range reValveLine.FindAllStringSubmatch(body, -1) {
+		for _, m := range reApproveLine.FindAllStringSubmatch(body, -1) {
 			a.WriteString(m[1] + "\n")
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -21,6 +22,7 @@ type Input struct {
 	Head, Base       []byte
 	HeadVal, BaseVal map[string]int64
 	Added            map[string]int64
+	Steps            map[string]float64 // per-row adaptive step override (step/<key> from values.tsv)
 	Grants           []byte
 	Ticket           string
 	Approvals        []byte
@@ -28,16 +30,20 @@ type Input struct {
 }
 
 type Result struct {
-	Key     string `json:"key"`
-	State   string `json:"state"`
-	Verdict string `json:"verdict"`
-	Base    int64  `json:"base"`
-	Head    int64  `json:"head"`
-	Allowed int64  `json:"allowed"`
-	Grant   int64  `json:"grant"`
-	Over    bool   `json:"over"`
-	Touched bool   `json:"touched"` // the change touched the row; its counter under Touches+key is written by h7 merge (#917)
-	Kids    string `json:"kids"`    // FAIL rows: the five leaf keys under this one that grew most, then the biggest
+	Key         string  `json:"key"`
+	State       string  `json:"state"`
+	Verdict     string  `json:"verdict"`
+	Base        int64   `json:"base"`
+	Head        int64   `json:"head"`
+	Allowed     int64   `json:"allowed"`
+	Grant       int64   `json:"grant"`
+	Over        bool    `json:"over"`
+	Touched     bool    `json:"touched"`                // the change touched the row; its counter under Touches+key is written by h7 merge (#917)
+	Step        float64 `json:"step,omitempty"`         // effective step % before backoff (for h7 merge halving)
+	DefaultStep float64 `json:"default_step,omitempty"` // targets.tsv step % (for h7 merge reset on grant)
+	Backoff     bool    `json:"backoff,omitempty"`      // owner backoff active on this row
+	HasBand     bool    `json:"has_band,omitempty"`     // row has a non-zero noise band (best/<key> tracked)
+	Kids        string  `json:"kids"`                   // FAIL rows: the five leaf keys under this one that grew most, then the biggest
 }
 
 type Loosening struct {
@@ -55,8 +61,20 @@ type Report struct {
 	Expired    []string       `json:"expired"` // floor rows judged as on this touch, each with the approval line that keeps it
 }
 
-// Touches plus a row key is the key of BaseVal (the values file) that counts the touches of that row.
-const Touches = "ratchet/touches/"
+// Touches, Best, and StepPrefix are key prefixes in values.tsv.
+const (
+	Touches    = "ratchet/touches/"
+	Best       = "best/"
+	StepPrefix = "step/"
+)
+
+// HalveStep halves an adaptive step percentage; values below 0.1 snap to 0.
+func HalveStep(s float64) float64 {
+	if s /= 2; s < 0.1 {
+		return 0
+	}
+	return s
+}
 
 const header = "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote"
 
@@ -83,18 +101,19 @@ func (r Row) check(strict bool) error {
 		}
 	}
 	n, err := strconv.ParseInt(r.Param, 10, 64)
+	f, ferr := strconv.ParseFloat(r.Param, 64)
 	switch {
 	case r.Measure == "":
 		return fmt.Errorf("empty measure")
-	case r.Rule == "cap" && (err != nil || n < 0), r.Rule == "step" && (err != nil || n < 1 || n > 100),
+	case r.Rule == "cap" && (err != nil || n < 0),
+		r.Rule == "step" && (ferr != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f > 100),
 		r.Rule == "lock" && r.Param != "-":
 		return fmt.Errorf("bad param %q for rule %s", r.Param, r.Rule)
 	case r.Rule != "cap" && r.Rule != "step" && r.Rule != "lock":
 		return fmt.Errorf("unknown rule %q", r.Rule)
 	}
-	bk, bv, ok := parseBand(r.Band)
-	if !ok || strict && r.Band != "-" && (r.Rule != "step" || bk != '%' || bv >= n) {
-		return fmt.Errorf("bad band %q: only a step row has one, a percent below its param", r.Band)
+	if _, _, ok := parseBand(r.Band); !ok {
+		return fmt.Errorf("bad band %q", r.Band)
 	}
 	if r.Grow != "none" && r.Grow != "budget" {
 		return fmt.Errorf("bad grow %q", r.Grow)
@@ -148,12 +167,25 @@ func (r Row) text() string {
 
 func Token(o, n string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(o+"\n"+n)))[:8] }
 
-func atoi(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
+func atoi(s string) int64   { n, _ := strconv.ParseInt(s, 10, 64); return n }
+func atof(s string) float64 { f, _ := strconv.ParseFloat(s, 64); return f }
+
+// hasBackoff reports whether approvals (lowercased) contains a standalone "backoff <key>" line.
+func hasBackoff(appr, key string) bool {
+	want := "backoff " + strings.ToLower(key)
+	for _, l := range strings.Split(appr, "\n") {
+		if strings.Join(strings.Fields(l), " ") == want {
+			return true
+		}
+	}
+	return false
+}
 
 // loosens reports whether the change from o to n needs the owner.
 func loosens(o, n Row) bool {
-	if o.Measure != n.Measure || o.Rule != n.Rule || o.Grow != n.Grow && n.Grow != "none" ||
-		o.Rule == "cap" && atoi(n.Param) > atoi(o.Param) || o.Rule == "step" && atoi(n.Param) < atoi(o.Param) {
+	ruleLoosen := o.Rule != n.Rule && !(o.Rule == "lock" && n.Rule == "step")
+	if o.Measure != n.Measure || ruleLoosen || o.Grow != n.Grow && n.Grow != "none" ||
+		o.Rule == "cap" && atoi(n.Param) > atoi(o.Param) || o.Rule == "step" && atof(n.Param) < atof(o.Param) {
 		return true
 	}
 	ko, vo, _ := parseBand(o.Band)
@@ -247,16 +279,34 @@ func Judge(in Input) (Report, error) {
 			}
 		}
 		kind, band, _ := parseBand(r.Band)
+		x.HasBand = kind != 0 && band > 0
+		anchor := b
+		if x.HasBand {
+			if best, ok := in.BaseVal[Best+k]; ok && best < anchor {
+				anchor = best
+			}
+		}
 		if kind == '%' {
-			band = (b*band + 99) / 100
+			band = (anchor*band + 99) / 100
 		}
-		p, due := atoi(r.Param), int64(0)
-		if r.Rule == "step" && (st == "on" || st == "report") && a > 0 {
-			due = min((b*p+99)/100, a)
+		due := int64(0)
+		if r.Rule == "step" {
+			x.DefaultStep = atof(r.Param)
+			eff := x.DefaultStep
+			if s, ok := in.Steps[k]; ok {
+				eff = s
+			} else if s, ok := in.Steps[r.Key]; ok {
+				eff = s
+			}
+			x.Step = eff
+			x.Backoff = hasBackoff(appr, k) || (r.Key != k && hasBackoff(appr, r.Key))
+			if !x.Backoff && eff > 0 && (st == "on" || st == "report") && a > 0 {
+				due = min(int64(math.Ceil(float64(anchor)*eff/100-1e-9)), a)
+			}
 		}
-		x.Allowed = b - due + x.Grant + band
+		x.Allowed = anchor - due + x.Grant + band
 		if r.Rule == "cap" {
-			x.Allowed = p + x.Grant + band
+			x.Allowed = atoi(r.Param) + x.Grant + band
 		}
 		switch {
 		case !hok && r.Key == k && st != "report":

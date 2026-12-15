@@ -86,10 +86,10 @@ func coverValues(rep *Report) map[string]int64 {
 
 func pct(n int64) string { return fmt.Sprintf("%d.%d%%", n/10, n%10) }
 
-// judgeCover fails every package whose head coverage is below its recorded base, unless the owner approved that value.
+// judgeCover fails every package whose head coverage is more than 0.2% below its recorded base, unless the owner approved that value.
 func judgeCover(head, base map[string]int64, approvals, ticket string) (fs []Finding) {
 	for _, d := range slices.Sorted(maps.Keys(head)) {
-		if b, ok := base["cover/"+d]; ok && head[d] < b {
+		if b, ok := base["cover/"+d]; ok && head[d]+2 < b {
 			if line, ok := ownerLine(approvals, ticket, "cover/"+d, pct(head[d])); !ok {
 				fs = append(fs, Finding{File: d, Rule: "cover", Msg: fmt.Sprintf("statement coverage of %s fell from %s (main) to %s", d, pct(b), pct(head[d])),
 					Fix: "a deleted test or untested new code: restore or add tests until `go test -cover ./" + d + "` reads " + pct(b) + " again, or ask the owner for: " + line})

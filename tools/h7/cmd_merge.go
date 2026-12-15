@@ -11,8 +11,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+
+	"halo720/tools/ratchet"
 )
 
 func init() {
@@ -169,18 +172,47 @@ func (m *merger) install(ctx context.Context, name string) error {
 	return err
 }
 
-// writeValues records what lives outside the repository (main's coverage) in H7_STATE/values.tsv, the base
-// the budget and cover stages use. It never depends on any PM folder: a missing state dir is the only stop.
+// writeValues records what lives outside the repository (main's coverage, adaptive step overrides, and noise-band low-water marks)
+// in H7_STATE/values.tsv, the base the budget and cover stages use.
 func writeValues(_ string, rep *Report) {
 	if stateDir() == "" {
 		return
 	}
-	v := readValues()
+	v, steps := readValues(), readSteps()
 	delete(v, "pm/code") // the retired PM-code row (#931): a stale value must not linger as a base
 	maps.Copy(v, coverValues(rep))
+	if rep != nil && rep.Ratchet != nil {
+		for _, x := range rep.Ratchet.Rows {
+			if x.Backoff {
+				steps[x.Key] = ratchet.HalveStep(x.Step)
+			}
+			if x.Grant > 0 && x.DefaultStep > 0 {
+				steps[x.Key] = x.DefaultStep
+			}
+			if x.HasBand && x.Verdict != "UNMEASURED" {
+				bk := ratchet.Best + x.Key
+				if cur, ok := v[bk]; !ok {
+					if x.Base > 0 && x.Base < x.Head {
+						v[bk] = x.Base
+					} else {
+						v[bk] = x.Head
+					}
+				} else if x.Head < cur {
+					v[bk] = x.Head
+				}
+			}
+		}
+	}
+	lines := make(map[string]string, len(v)+len(steps))
+	for k, n := range v {
+		lines[k] = strconv.FormatInt(n, 10)
+	}
+	for k, f := range steps {
+		lines[ratchet.StepPrefix+k] = strconv.FormatFloat(f, 'f', -1, 64)
+	}
 	var b strings.Builder
-	for _, k := range slices.Sorted(maps.Keys(v)) {
-		fmt.Fprintf(&b, "%s\t%d\n", k, v[k])
+	for _, k := range slices.Sorted(maps.Keys(lines)) {
+		fmt.Fprintf(&b, "%s\t%s\n", k, lines[k])
 	}
 	os.MkdirAll(stateDir(), 0o755)
 	os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte(b.String()), 0o644)
