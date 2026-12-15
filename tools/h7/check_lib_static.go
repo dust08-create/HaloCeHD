@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,26 +26,6 @@ type fileTree struct {
 
 	mu    sync.Mutex
 	cache map[string]string
-}
-
-// newMemTree builds a tree from file contents (tests, and the parts of a check that judge text only).
-func newMemTree(files map[string]string) *fileTree {
-	paths := make([]string, 0, len(files))
-	for p := range files {
-		paths = append(paths, p)
-	}
-	t := newTree(paths, func(_ context.Context, rels []string) ([][]byte, error) {
-		out := make([][]byte, len(rels))
-		for i, r := range rels {
-			s, ok := files[r]
-			if !ok {
-				return nil, fmt.Errorf("read %s: no such file", r)
-			}
-			out[i] = []byte(s)
-		}
-		return out, nil
-	})
-	return t
 }
 
 func newTree(paths []string, read func(context.Context, []string) ([][]byte, error)) *fileTree {
@@ -116,14 +96,7 @@ func (t *fileTree) Under(dir string, suffixes ...string) []string {
 	return out
 }
 
-func hasComponent(p, c string) bool {
-	for _, s := range strings.Split(p, "/") {
-		if s == c {
-			return true
-		}
-	}
-	return false
-}
+func hasComponent(p, c string) bool { return slices.Contains(strings.Split(p, "/"), c) }
 
 func normNL(s string) string {
 	if !strings.Contains(s, "\r") {
@@ -218,6 +191,15 @@ func pyStrip(s string) string { return strings.TrimFunc(s, pySpace) }
 // pyWord is the \w of Python str patterns.
 func pyWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
 
+// setOf is a set of words.
+func setOf(words ...string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range words {
+		m[w] = true
+	}
+	return m
+}
+
 func isASCIIWord(c byte) bool {
 	return c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
@@ -233,9 +215,7 @@ func pySplitLines(s string) []string {
 
 // lineOf is the 1-based line of byte offset off in text.
 func lineOf(text string, off int) int {
-	if off > len(text) {
-		off = len(text)
-	}
+	off = min(off, len(text))
 	return strings.Count(text[:off], "\n") + 1
 }
 

@@ -46,12 +46,7 @@ func nameDigest(w string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// localPathHits returns, per offending line, a description that never repeats the user name.
-func localPathHits(body []byte, denyText string) (lines []int, kinds []string) {
-	return localPathHitsWith(body, parseAllow(denyText), map[string]bool{})
-}
-
-// localPathHitsWith is localPathHits with the deny set parsed once and a per-worker memo of word -> denied (the words of a
+// localPathHitsWith returns, per offending line, a description that never repeats the user name, with the deny set parsed once and a per-worker memo of word -> denied (the words of a
 // tree repeat a lot; a SHA-256 per word occurrence was most of the check's time, #818).
 func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) (lines []int, kinds []string) {
 	if bytes.IndexByte(body[:min(len(body), 8000)], 0) >= 0 {
@@ -76,7 +71,7 @@ func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) 
 			for _, w := range wordRe.FindAllString(l, -1) {
 				d, ok := memo[w]
 				if !ok {
-					d = deny[nameDigest(w)]
+					d = deny[emailDigest(w)]
 					memo[w] = d
 				}
 				if d {

@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The real compiler, nasm and the stock xbe (base/, local only): `go test -tags real -run Reldev ./tools/h7/`.
@@ -24,26 +23,6 @@ func realEnv(t *testing.T) *Env {
 		mode = ModeCheck
 	}
 	return &Env{Root: root, Mode: mode}
-}
-
-func TestRealReldevOnThisTree(t *testing.T) {
-	t.Parallel()
-	e := realEnv(t)
-	t0 := time.Now()
-	o, err := reldevRun(context.Background(), e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("reldev took %s", time.Since(t0).Round(time.Millisecond))
-	for _, l := range o.info {
-		t.Log(l)
-	}
-	for _, f := range o.findings {
-		t.Errorf("%s:%d %s", f.File, f.Line, f.Msg)
-	}
-	if os.Getenv("H7_REL_PRINT") != "" {
-		t.Log("printed")
-	}
 }
 
 // TestRealReldevFaults reads the release image, map, stock image and dev maps clean and with two faults (a dev symbol in the
@@ -85,9 +64,7 @@ func TestRealReldevFaults(t *testing.T) {
 			leak = n
 		}
 	}
-	if leak == "" {
-		t.Fatal("no derived dev name in the dev map")
-	}
+	fatalIf(t, leak == "", "no derived dev name in the dev map")
 	// a kernel import beyond stock: the first thunk word becomes an ordinal that stock lacks
 	patched := append([]byte(nil), base.xbe...)
 	stockImp, _ := reldevImports(stock)
@@ -127,9 +104,7 @@ func TestRealReldevFaults(t *testing.T) {
 		}
 		sort.Strings(goLeak)
 		sort.Strings(goImp)
-		if len(o.findings) != c.wantFindings || strings.Join(goLeak, " ") != strings.Join(c.wantLeak, " ") || strings.Join(goImp, " ") != strings.Join(c.wantImports, " ") {
-			t.Errorf("%s: Go leaks %v imports %v findings %d", c.name, goLeak, goImp, len(o.findings))
-		}
+		errIf(t, len(o.findings) != c.wantFindings || strings.Join(goLeak, " ") != strings.Join(c.wantLeak, " ") || strings.Join(goImp, " ") != strings.Join(c.wantImports, " "), "%s: Go leaks %v imports %v findings %d", c.name, goLeak, goImp, len(o.findings))
 	}
 }
 
@@ -155,7 +130,6 @@ func reldevThunkOffset(t *testing.T, d []byte) int {
 // The views over a fixture tree with the real gcc -E: a dev-only definition behind TELEM, one made by a macro (which the
 // Rust scanner could not see), a name defined in a dev region and in a live one, and a dev folder's file.
 func TestRealReldevDeriveFixture(t *testing.T) {
-	t.Parallel()
 	cc := allocCC(t)
 	tr, root := allocFixture(t, func(f map[string]string) {
 		f["src/occ.c"] = "typedef unsigned int u32;\n#define MK(n) u32 n(void) { return 1u; }\nu32 live_g;\nvoid shared(void) { }\n" +
@@ -185,7 +159,5 @@ func TestRealReldevDeriveFixture(t *testing.T) {
 	if _, ok := set.Asm["shared_asm"]; ok {
 		t.Errorf("shared_asm wrongly dev-only")
 	}
-	if strings.Join(set.Both, " ") != "OCC_twice" {
-		t.Errorf("both %v", set.Both)
-	}
+	errIf(t, strings.Join(set.Both, " ") != "OCC_twice", "both %v", set.Both)
 }

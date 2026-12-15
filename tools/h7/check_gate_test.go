@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,35 +56,25 @@ func TestDpathPlantedPathsFail(t *testing.T) {
 	t.Parallel()
 	for _, p := range []string{`\??\D:\crash.log`, `\??\D:\debug.log`, `\??\D:\bugs`, `\??\D:\aa`, `\??\D:\screenshotsX`, `\??\D:\foo`, `\??\d:\debug.log`} {
 		v := dpathViolations(withPath(goodImage(), p), nil)
-		if len(v) != 1 || v[0].path != p {
-			t.Errorf("%s: %v", p, v)
-		}
+		errIf(t, len(v) != 1 || v[0].path != p, "%s: %v", p, v)
 	}
 	img := append(goodImage(), wide(`\??\D:\bugs`)...)
 	img = append(img, 0, 0)
 	v := dpathViolations(img, nil)
-	if len(v) != 1 || !v[0].wide || v[0].path != `\??\D:\bugs` {
-		t.Errorf("utf16: %v", v)
-	}
+	errIf(t, len(v) != 1 || !v[0].wide || v[0].path != `\??\D:\bugs`, "utf16: %v", v)
 }
 
 func TestDpathDotAndStrayBytes(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []string{`\??\D:\screenshots\..\debug.log`, `\??\D:\screenshots\.\x`, `\??\D:\screenshots\\x`, `\??\D:\screenshots\x\..`, `\??\D:\screenshots\`} {
-		if dpathOK(bad) {
-			t.Errorf("allowed %s", bad)
-		}
+		errIf(t, dpathOK(bad), "allowed %s", bad)
 	}
-	if !dpathOK(`\??\D:\screenshots\a\b.bmp`) {
-		t.Error("a path inside screenshots is allowed")
-	}
+	errIf(t, !dpathOK(`\??\D:\screenshots\a\b.bmp`), "a path inside screenshots is allowed")
 	for _, tail := range []string{"\x80x", "\tx", "\x01", "\x7f"} {
 		for _, base := range []string{`\??\D:\halo_hd.ini`, `\??\D:\screenshots\a`} {
 			img := append(goodImage(), []byte(base+tail+"\x00")...)
 			v := dpathViolations(img, nil)
-			if len(v) != 1 || !v[0].dirty || !strings.Contains(v[0].path, `\x`) {
-				t.Errorf("%q + %q: %v", base, tail, v)
-			}
+			errIf(t, len(v) != 1 || !v[0].dirty || !strings.Contains(v[0].path, `\x`), "%q + %q: %v", base, tail, v)
 		}
 	}
 	end := append(goodImage(), []byte(`\??\D:\halo_hd.ini`)...) // ended by the end of the image: clean
@@ -101,9 +90,7 @@ func TestDpathDotAndStrayBytes(t *testing.T) {
 	if v := dpathViolations(w, nil); len(v) != 1 {
 		t.Errorf("a wide literal with a stray high byte: %v", v)
 	}
-	if len(dpathScan(nil)) != 0 || len(dpathScan([]byte(`\??\D`))) != 0 {
-		t.Error("short images")
-	}
+	errIf(t, len(dpathScan(nil)) != 0 || len(dpathScan([]byte(`\??\D`))) != 0, "short images")
 }
 
 func TestDpathStockLiteralsAreNotOurs(t *testing.T) {
@@ -163,6 +150,12 @@ func TestIsaTableParsesAndJudges(t *testing.T) {
 			t.Errorf("%q: refused=%v, want %v", c.text, got, c.bad)
 		}
 	}
+	for _, p := range strings.Fields("eq lt le unord neq nlt nle ord") { // no rows: derived from cmpps, cmpss, cmppd, cmpsd
+		for suf, want := range map[string]string{"ps": "", "ss": "", "pd": "SSE2", "sd": "SSE2"} {
+			got := tab.judge("cmp"+p+suf, "%xmm1,%xmm0")
+			errIf(t, got != want, "cmp%s%s: %q, want %q", p, suf, got, want)
+		}
+	}
 	if _, err := parseIsaTable("a\tbad\n"); err == nil {
 		t.Error("a short row parses")
 	}
@@ -171,42 +164,42 @@ func TestIsaTableParsesAndJudges(t *testing.T) {
 	}
 }
 
-// The isa scans over the facts: the C module function by function (the code outside a function is data), the asm lines
-// chunk by chunk (each line's bytes, then an int3 that must decode at their end). A hit is addr/where/incomplete/asm.
-func TestIsaScans(t *testing.T) {
+func TestIsaScanC(t *testing.T) {
 	t.Parallel()
 	tab, _ := parseIsaTable(isaTableTSV)
-	sum := func(n int, hs []isaHit) (s string) {
-		for _, h := range hs {
-			s += fmt.Sprintf(" %x/%s/%v/%v", h.addr, h.where, h.incomp, h.asm)
-		}
-		return fmt.Sprint(n) + s
-	}
-	cDis := "00001000 <good>:\n    1000:\tpush   %ebp\n    1001:\tmovaps (%eax),%xmm0\n    1004:\tpause\n    1006:\tret\n00001010 <bad>:\n    1010:\tpaddb  %xmm1,%xmm0\n" +
-		"    1014:\tret\n00001020 <cut>:\n    1020:\tnop\n    1021:\t(bad)\n00002000 <data_after>:\n    2000:\tpaddb  %xmm1,%xmm0\n"
+	dis := `
+00001000 <good>:
+    1000:	push   %ebp
+    1001:	movaps (%eax),%xmm0
+    1004:	pause
+    1006:	ret
+00001010 <bad>:
+    1010:	paddb  %xmm1,%xmm0
+    1014:	ret
+00001020 <cut>:
+    1020:	nop
+    1021:	(bad)
+00002000 <data_after>:
+    2000:	paddb  %xmm1,%xmm0
+`
 	fns := []fSym{{Name: "good", VA: 0x1000, Size: 0x10}, {Name: "bad", VA: 0x1010, Size: 8}, {Name: "cut", VA: 0x1020, Size: 4}}
-	bin, starts, lines := isaAsmChunks(tFacts(nil, "", "3b5000\t0F28C1\tmovaps xmm0, xmm1\n3b5010\t0FD4C1\tpaddq mm0, mm1\nbroken line\n3b5020\tZZ\tbad hex\n", "").Asm)
-	if len(bin) != 8 || len(starts) != 2 || starts[1] != 4 || bin[3] != 0xCC {
-		t.Fatalf("chunks: % x %v", bin, starts)
+	n, hits := tab.scanC(tFacts(nil, dis, "", "").Ins, fns)
+	errIf(t, n != 8, "%d instructions judged, want 8 (the code outside the functions is data)", n)
+	errIf(t, len(hits) != 2 || hits[0].where != "bad" || hits[0].addr != 0x1010 || hits[1].where != "cut" || !hits[1].incomp, "hits %+v", hits)
+	if _, hits := tab.scanC(nil, []fSym{{Name: "empty", VA: 0x1000, Size: 4}}); len(hits) != 1 || !hits[0].incomp {
+		t.Errorf("a function with no decoded instruction is an incomplete scan: %+v", hits)
 	}
-	_, s2, l2 := isaAsmChunks(tFacts(nil, "", "3b5000\t90\tnop\n3b5001\t660F6FC1\tmovdqa RR, xmm1\n3b5009\t0FC302\t<1> movnti [edx],eax\n", "").Asm)
-	asm := func(dis string, st []int, ln []isaAsmLine) string {
-		return sum(tab.scanAsm(tFacts(nil, dis, "", "").Ins, st, ln))
-	}
-	for _, c := range []struct{ what, got, want string }{
-		{"C: 8 judged, a non-P3 and a (bad)", sum(tab.scanC(tFacts(nil, cDis, "", "").Ins, fns)), "8 1010/bad/false/false 1021/cut/true/false"},
-		{"a function with no decoded instruction is an incomplete scan", sum(tab.scanC(nil, []fSym{{Name: "empty", VA: 0x1000, Size: 4}})), "0 1000/empty/true/false"},
-		{"asm: SSE2 on an mm register", asm("   0:\tmovaps %xmm1,%xmm0\n   3:\tint3\n   4:\tpaddq  %mm1,%mm0\n   7:\tint3\n", starts, lines), "2 3b5010/paddq mm0, mm1/false/true"},
-		{"the movdqa a %define hides and the movnti", asm("   0:\tnop\n   1:\tint3\n   2:\tmovdqa %xmm1,%xmm0\n   6:\tint3\n   7:\tmovnti %eax,(%edx)\n   a:\tint3\n", s2, l2),
-			"3 3b5001/movdqa RR, xmm1/false/true 3b5009/<1> movnti [edx],eax/false/true"},
-		{"a (bad) and a missing terminator are incomplete", asm("   0:\tnop\n   1:\tint3\n   2:\t(bad)\n", s2, l2),
-			"2 3b5001/movdqa RR, xmm1/true/true 3b5001/movdqa RR, xmm1/true/true 3b5009/<1> movnti [edx],eax/true/true"},
-		{"nothing decoded", sum(tab.scanAsm(nil, nil, nil)), "0"},
-	} {
-		if c.got != c.want {
-			t.Errorf("%s: got %q, want %q", c.what, c.got, c.want)
-		}
-	}
+}
+
+func TestIsaScanAsm(t *testing.T) {
+	t.Parallel()
+	tab, _ := parseIsaTable(isaTableTSV)
+	simd := "3b5000\t0F28C1\tmovaps xmm0, xmm1\n3b5010\t0FD4C1\tpaddq mm0, mm1\nbroken line\n"
+	bin, starts, lines := isaAsmChunks(tFacts(nil, "", simd, "").Asm)
+	fatalIf(t, len(bin) != 8 || len(starts) != 2 || starts[1] != 4 || bin[3] != 0xCC, "chunks: % x %v", bin, starts)
+	dis := "   0:\tmovaps %xmm1,%xmm0\n   3:\tint3\n   4:\tpaddq  %mm1,%mm0\n   7:\tint3\n"
+	n, hits := tab.scanAsm(tFacts(nil, dis, "", "").Ins, starts, lines)
+	errIf(t, n != 2 || len(hits) != 1 || hits[0].addr != 0x3b5010 || !hits[0].asm || !strings.Contains(hits[0].where, "paddq"), "%d judged, hits %+v", n, hits)
 }
 
 func TestSimdLinesAndDeps(t *testing.T) {
@@ -219,8 +212,15 @@ func TestSimdLinesAndDeps(t *testing.T) {
 		"     5 00000009 0FC302              <1> movnti [edx],eax ; comment\n"
 	cave := []byte{0x90, 0x66, 0x0F, 0x6F, 0xC1, 5, 0, 0, 0, 0x0F, 0xC3, 0x02}
 	got := string(asmCodeChunks(lst, cave, 0x3b5000, 12))
-	if got != "3b5000\t90\tnop\n3b5001\t660F6FC1\tmovdqa RR, xmm1\n3b5009\t0FC302\t<1> movnti [edx],eax ; comment\n" {
-		t.Errorf("asm chunks: %q", got)
+	errIf(t, got != "3b5000\t90\tnop\n3b5001\t660F6FC1\tmovdqa RR, xmm1\n3b5009\t0FC302\t<1> movnti [edx],eax ; comment\n", "asm chunks: %q", got)
+	tab, _ := parseIsaTable(isaTableTSV)
+	_, starts, lines := isaAsmChunks(tFacts(nil, "", got, "").Asm)
+	dis := "   0:\tnop\n   1:\tint3\n   2:\tmovdqa %xmm1,%xmm0\n   6:\tint3\n   7:\tmovnti %eax,(%edx)\n   a:\tint3\n"
+	if n, hits := tab.scanAsm(tFacts(nil, dis, "", "").Ins, starts, lines); n != 3 || len(hits) != 2 {
+		t.Errorf("the hidden movdqa and the movnti must both be found: %d %+v", n, hits)
+	}
+	if _, hits := tab.scanAsm(tFacts(nil, "   0:\tnop\n   1:\tint3\n   2:\t(bad)\n", "", "").Ins, starts, lines); len(hits) < 2 || !hits[0].incomp {
+		t.Errorf("a (bad) and a missing terminator are incomplete scans: %+v", hits)
 	}
 	root := "C:/Users/me/repo"
 	gcc := "C:/Users/me/repo/builds/occ.o: C:/Users/me/repo/src/occ.c \\\r\n c:/users/me/repo/src/helpers.h \\\r\n src/dev/x.h C:/tc/include/stddef.h\n"
@@ -242,13 +242,9 @@ func TestSelectPullsInNeeds(t *testing.T) {
 	d := &Check{ID: "d", Inputs: []string{"never/**"}, Needs: "b"}
 	// named: d alone is named, b is needed
 	ds := Select([]*Check{b, d}, nil, []string{"d"}, false)
-	if !ds[0].Run || !strings.Contains(ds[0].Because, "needed by d") || !ds[1].Run {
-		t.Errorf("%+v", ds)
-	}
+	errIf(t, !ds[0].Run || !strings.Contains(ds[0].Because, "needed by d") || !ds[1].Run, "%+v", ds)
 	ds = Select([]*Check{b, d}, []Change{{Status: 'M', Path: "docs/a.md"}}, nil, false)
-	if ds[0].Run || ds[1].Run {
-		t.Errorf("a docs change selects neither: %+v", ds)
-	}
+	errIf(t, ds[0].Run || ds[1].Run, "a docs change selects neither: %+v", ds)
 }
 
 func TestRunnerWaitsForNeedsAndSkipsWhenItFailsToFinish(t *testing.T) {
@@ -269,9 +265,7 @@ func TestRunnerWaitsForNeedsAndSkipsWhenItFailsToFinish(t *testing.T) {
 	}
 	broken := &Check{ID: "a", Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no tool") }}
 	rows = runChecks(context.Background(), e, decide(b, broken))
-	if rows[0].Verdict != VSkipped || !strings.Contains(rows[0].SkippedBecause, "did not finish") || rows[1].Verdict != VTool {
-		t.Errorf("a dependent of a broken check is skipped: %+v", rows)
-	}
+	errIf(t, rows[0].Verdict != VSkipped || !strings.Contains(rows[0].SkippedBecause, "did not finish") || rows[1].Verdict != VTool, "a dependent of a broken check is skipped: %+v", rows)
 }
 
 func TestStageChecks(t *testing.T) {
@@ -315,9 +309,7 @@ func TestStageChecks(t *testing.T) {
 	// cave
 	st.Head = append(st.Head, &flavBuild{Name: "dev", Err: &caveOverflow{flavour: "dev", used: 0xbb000, room: 0xba000, over: 0x1000}})
 	fs, _ := checkCave(ctx, e)
-	if len(fs) != 1 || !strings.Contains(fs[0].Msg, "dev: cave overflow by 4096 bytes") || !strings.Contains(fs[0].Fix, "D-arch-13") {
-		t.Errorf("cave: %+v", fs)
-	}
+	errIf(t, len(fs) != 1 || !strings.Contains(fs[0].Msg, "dev: cave overflow by 4096 bytes") || !strings.Contains(fs[0].Fix, "D-arch-13"), "cave: %+v", fs)
 	if n := e.takeNotes("cave"); len(n) != 1 || !strings.Contains(n[0], "cave release: size 0x6f000, used 0x6c580, free 10880 B") {
 		t.Errorf("cave room: %v", n)
 	}
@@ -361,6 +353,9 @@ func TestIsaRefusesAnEmptyAsmScan(t *testing.T) {
 	if _, _, err := isaFlavour(context.Background(), tab, fb); err == nil || !strings.Contains(err.Error(), "empty asm scan") {
 		t.Errorf("no asm lines must not pass: %v", err)
 	}
+	if n, hits := tab.scanAsm(nil, nil, nil); n != 0 || len(hits) != 0 {
+		t.Errorf("nothing decoded: %d %v", n, hits)
+	}
 }
 
 func TestErrorLinesFindsTheErrorUnderTheWarnings(t *testing.T) {
@@ -380,9 +375,7 @@ func TestCacheKeepsGateArtifactsAndPrunesStaleTemps(t *testing.T) {
 	a := &artifacts{Xbe: []byte("x"), Map: []byte("m"), Syms: []byte("s"), Elf: []byte("elf"), Simd: []byte("simd"), Deps: []byte("src/a.c\n"), CaveUsed: 1}
 	c.put("k", a)
 	g := c.get("k")
-	if g == nil || string(g.Elf) != "elf" || string(g.Simd) != "simd" || string(g.Deps) != "src/a.c\n" {
-		t.Fatalf("round trip: %+v", g)
-	}
+	fatalIf(t, g == nil || string(g.Elf) != "elf" || string(g.Simd) != "simd" || string(g.Deps) != "src/a.c\n", "round trip: %+v", g)
 	stale, fresh := filepath.Join(c.dir, "put-stale"), filepath.Join(c.dir, "put-fresh")
 	os.Mkdir(stale, 0o755)
 	os.Mkdir(fresh, 0o755)

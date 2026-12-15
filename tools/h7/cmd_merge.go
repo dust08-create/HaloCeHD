@@ -102,13 +102,14 @@ func (m *merger) install(ctx context.Context, name string) error {
 }
 
 // writeValues records what lives outside the repository (the PM's hooks) in H7_STATE/values.tsv, the base the budget stage uses.
-func writeValues(root string) {
+func writeValues(root string, rep *Report) {
 	n, ok := pmCode(root)
 	if !ok || stateDir() == "" {
 		return
 	}
 	v := readValues()
 	v["pm/code"] = n
+	maps.Copy(v, coverValues(rep))
 	var b strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(v)) {
 		fmt.Fprintf(&b, "%s\t%d\n", k, v[k])
@@ -185,7 +186,7 @@ func (m *merger) do(ctx context.Context) int {
 			say("INSTALL FAILED (%v); rebuild %s by hand", err, n)
 		}
 	}
-	writeValues(m.root)
+	writeValues(m.root, &rep)
 	if wtRemove(ctx, m.c.Out, W, true) != ExitPass {
 		git(repo, "worktree", "remove", "--force", W)
 	}

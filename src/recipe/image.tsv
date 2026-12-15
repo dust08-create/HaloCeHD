@@ -1,10 +1,11 @@
 # key	value
 # Same conventions as flavours.tsv: tab separated, line 1 names the columns, "#" lines are comments, "-" is an empty field.
 # The stock image and where the cave goes (source: flavour.rs STOCK_SHA, HOOK_*; cmod.rs ORG, OCC_MAX; image.rs; #741). Numbers are hex or decimal.
-# stock_sha: SHA-256 of the stock default.xbe.  org: the cave VA.  hook_va / hook_orig: the CALL redirected to the cave and its five stock bytes.
+# stock_sha: SHA-256 of the stock default.xbe.  stock_name: the stock image's file name under base/ (local only).  org: the cave VA.  hook_va / hook_orig: the CALL redirected to the cave and its five stock bytes.
 # init_flags_off / init_flags_clear: byte offset in the XBE header and the bits cleared (InitFlags 0x05 -> 0x01).  text_va / text_raw: .text VA and raw offset (hook file offset = text_raw + hook_va - text_va).
 # occ_max: the standalone C module builder default room.
 stock_sha	ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac
+stock_name	defaultHaloCE.xbe
 org	0x3B5000
 hook_va	0x15CB1
 hook_orig	e8,aa,0c,04,00

@@ -247,7 +247,7 @@ func pcDefValue(text, name string) (int64, error) {
 		return 0, fmt.Errorf("no #define or equ %s", name)
 	}
 	e := &pcExpr{s: v, defs: defs}
-	n, err := e.or()
+	n, err := e.level(0)
 	if err == nil {
 		e.ws()
 		if e.i != len(e.s) {
@@ -266,64 +266,51 @@ func (e *pcExpr) peek(op string) bool {
 	e.ws()
 	return strings.HasPrefix(e.s[e.i:], op)
 }
-func (e *pcExpr) or() (int64, error) {
-	a, err := e.shift()
-	for err == nil && e.peek("|") && !e.peek("||") {
-		e.i++
+
+var pcLevels = [][]string{{"|"}, {"<<", ">>"}, {"+", "-"}, {"*", "/"}}
+
+// level reads the binary operators of one precedence level, left to right (a `/` by zero leaves the left side).
+func (e *pcExpr) level(l int) (int64, error) {
+	if l == len(pcLevels) {
+		return e.atom()
+	}
+	a, err := e.level(l + 1)
+	for op := e.op(l); err == nil && op != ""; op = e.op(l) {
+		e.i += len(op)
 		var b int64
-		if b, err = e.shift(); err == nil {
+		if b, err = e.level(l + 1); err != nil {
+			break
+		}
+		switch op {
+		case "|":
 			a |= b
-		}
-	}
-	return a, err
-}
-func (e *pcExpr) shift() (int64, error) {
-	a, err := e.add()
-	for err == nil && (e.peek("<<") || e.peek(">>")) {
-		l := e.peek("<<")
-		e.i += 2
-		var b int64
-		if b, err = e.add(); err == nil {
-			if l {
-				a <<= uint(b)
-			} else {
-				a >>= uint(b)
-			}
-		}
-	}
-	return a, err
-}
-func (e *pcExpr) add() (int64, error) {
-	a, err := e.mul()
-	for err == nil && (e.peek("+") || e.peek("-")) {
-		plus := e.peek("+")
-		e.i++
-		var b int64
-		if b, err = e.mul(); err == nil {
-			if plus {
-				a += b
-			} else {
-				a -= b
-			}
-		}
-	}
-	return a, err
-}
-func (e *pcExpr) mul() (int64, error) {
-	a, err := e.atom()
-	for err == nil && (e.peek("*") || e.peek("/")) {
-		m := e.peek("*")
-		e.i++
-		var b int64
-		if b, err = e.atom(); err == nil {
-			if m {
-				a *= b
-			} else if b != 0 {
+		case "<<":
+			a <<= uint(b)
+		case ">>":
+			a >>= uint(b)
+		case "+":
+			a += b
+		case "-":
+			a -= b
+		case "*":
+			a *= b
+		case "/":
+			if b != 0 {
 				a /= b
 			}
 		}
 	}
 	return a, err
+}
+
+// op is the operator of level l the text continues with ("" when none; `||` is no `|`).
+func (e *pcExpr) op(l int) string {
+	for _, o := range pcLevels[l] {
+		if e.peek(o) && !(o == "|" && e.peek("||")) {
+			return o
+		}
+	}
+	return ""
 }
 
 var pcTok = regexp.MustCompile(`^(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*`)
@@ -334,7 +321,7 @@ func (e *pcExpr) atom() (int64, error) {
 	switch {
 	case strings.HasPrefix(rest, "("):
 		e.i++
-		n, err := e.or()
+		n, err := e.level(0)
 		if err != nil {
 			return 0, err
 		}
@@ -358,7 +345,7 @@ func (e *pcExpr) atom() (int64, error) {
 	}
 	e.i += len(id)
 	sub := &pcExpr{s: v, defs: e.defs, deep: e.deep + 1}
-	n, err := sub.or()
+	n, err := sub.level(0)
 	if err == nil && sub.i != len(sub.s) {
 		err = fmt.Errorf("cannot evaluate `%s`", v)
 	}

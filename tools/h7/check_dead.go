@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -62,19 +63,7 @@ func parseDeadAllow(text string) (map[string]deadAllowRow, error) {
 }
 
 func hasWord(text, word string) bool {
-	id := func(c byte) bool { return isASCIIWord(c) }
-	for i := 0; ; {
-		j := strings.Index(text[i:], word)
-		if j < 0 {
-			return false
-		}
-		j += i
-		end := j + len(word)
-		if (j == 0 || !id(text[j-1])) && (end >= len(text) || !id(text[end])) {
-			return true
-		}
-		i = j + 1
-	}
+	return regexp.MustCompile(`(?:^|\W)` + regexp.QuoteMeta(word) + `(?:\W|$)`).MatchString(text)
 }
 
 // deadStale are the allow rows that no longer hold.

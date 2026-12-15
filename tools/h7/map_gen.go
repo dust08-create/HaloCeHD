@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -215,26 +216,6 @@ func mapParseDesc(text string) map[string]mapDesc {
 	return out
 }
 
-var (
-	mapEntryLineRe = regexp.MustCompile(`^\s*([A-Za-z_]\w*)\s*=\s*\[(.*)\]\s*(?:#.*)?$`)
-	mapQuotedRe    = regexp.MustCompile(`"([^"]*)"`)
-)
-
-// mapParseEntries reads entries.toml: module = ["symbol", ...].
-func mapParseEntries(text string) map[string][]string {
-	out := map[string][]string{}
-	for _, line := range strings.Split(text, "\n") {
-		if m := mapEntryLineRe.FindStringSubmatch(line); m != nil {
-			var syms []string
-			for _, q := range mapQuotedRe.FindAllStringSubmatch(m[2], -1) {
-				syms = append(syms, q[1])
-			}
-			out[m[1]] = syms
-		}
-	}
-	return out
-}
-
 // ---- reading the source ----
 
 // mapSourceFromGit reads src/ and the hand-written inputs of a commit.
@@ -389,7 +370,10 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", mapModulesJSON, err)
 	}
-	entries := mapParseEntries(files[mapEntriesTOML])
+	entries, err := parseEntries(files[mapEntriesTOML])
+	if err != nil {
+		return nil, err
+	}
 	descs := mapParseDesc(files[mapDescTSV])
 	ix := sxBuild(files)
 
@@ -725,7 +709,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	if flav == "" {
 		flav = "?"
 	}
-	fmt.Fprintf(&b, "- Build: `%s`, %s flavour, optimization %s, commit `%s`%s, built %s\n", rq.Tag, flav, orDash(man.Flags.Opt), orDash(man.Describe), map[bool]string{true: " (dirty)", false: ""}[man.Dirty], orDash(man.Built))
+	fmt.Fprintf(&b, "- Build: `%s`, %s flavour, optimization %s, commit `%s`%s, built %s\n", rq.Tag, flav, cmp.Or(man.Flags.Opt, "-"), cmp.Or(man.Describe, "-"), map[bool]string{true: " (dirty)", false: ""}[man.Dirty], cmp.Or(man.Built, "-"))
 	if man.CaveSize > 0 {
 		fmt.Fprintf(&b, "- Cave: %d of %d bytes used\n", man.CaveUsed, man.CaveSize)
 	}
@@ -775,13 +759,6 @@ func utf8Len(s string) int { return len([]rune(s)) }
 func firstLine(s string) string {
 	l, _, _ := strings.Cut(s, "\n")
 	return l
-}
-
-func orDash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }
 
 func sumInts(m map[string]int) int {

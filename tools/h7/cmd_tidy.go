@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"flag"
@@ -46,7 +47,7 @@ Probe window: a real run renames a work folder away and back for a moment to see
 It runs below normal priority and stops at --budget (default 55s); a partial run is safe.
 Flags: --dry-run lists and changes nothing (per rule counts and sizes, one line per item; a folder in use is not probed);
 -v lists the items of a real run; --list shows the trash; --restore ITEM; --project DIR; --gate-dir DIR (default ~/.cache/halo720-gate/wt);
---repo NAME (default dust08-create/HaloCeHD, for gh); --no-gc; --budget DUR.
+--repo NAME (default: the origin remote of the main checkout, for gh); --no-gc; --budget DUR.
 A real run writes agent/tidy_last.tsv (every item with its verdict) for the PM.
 Example: h7 tidy --dry-run          h7 tidy --restore 2026-12-13/old_build.log
 Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, ITEM not restorable), 4 the rule table or a tool is broken.`,
@@ -56,7 +57,7 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 			var budget time.Duration
 			fs.StringVar(&project, "project", "", "the project folder (default: found upward from the current folder)")
 			fs.StringVar(&gateDir, "gate-dir", "", "the gate work folders (default ~/.cache/halo720-gate/wt)")
-			fs.StringVar(&repoName, "repo", "dust08-create/HaloCeHD", "GitHub repository for ticket states")
+			fs.StringVar(&repoName, "repo", "", "GitHub repository for ticket states")
 			fs.StringVar(&restore, "restore", "", "put the trash item DATE/NAME back")
 			fs.BoolVar(&dry, "dry-run", false, "list, change nothing")
 			fs.BoolVar(&verbose, "v", false, "list every item")
@@ -108,7 +109,7 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 				}
 				cwd, _ := os.Getwd()
 				t := &tidy{Project: project, Repo: filepath.Join(project, "HaloCeHD"), GateDir: gateDir, Now: clk.Now(), Dry: dry,
-					Rules: rules, Cwd: cwd, Ticket: ghTicketState(repoName)}
+					Rules: rules, Cwd: cwd, Ticket: ghTicketState(cmp.Or(repoName, originRepo(filepath.Join(project, "HaloCeHD"))))}
 				if !dry {
 					release, ok := lockTidy(project, t.Now, budget+time.Minute)
 					if !ok {

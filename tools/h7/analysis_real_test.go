@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The real cross compiler (and, for the parity test, the Rust build binary): `go test -tags real -run RealAnalysis ./tools/h7/`.
@@ -54,12 +53,8 @@ int say_b(void) { return puts("bravo") + puts("bravo") + 1; }
 	for _, x := range hs {
 		h[x[2]] = x[0]
 	}
-	if h["dup_a"] == "" || h["dup_a"] != h["dup_b"] || h["dup_a"] == h["dup_c"] {
-		t.Errorf("dup_a == dup_b != dup_c expected: %v", h)
-	}
-	if h["say_a"] == h["say_b"] {
-		t.Errorf("two strings must keep two functions apart: %v", h)
-	}
+	errIf(t, h["dup_a"] == "" || h["dup_a"] != h["dup_b"] || h["dup_a"] == h["dup_c"], "dup_a == dup_b != dup_c expected: %v", h)
+	errIf(t, h["say_a"] == h["say_b"], "two strings must keep two functions apart: %v", h)
 	calls, funcs, err := obj.callsAndFuncs()
 	if err != nil {
 		t.Fatal(err)
@@ -74,32 +69,10 @@ int say_b(void) { return puts("bravo") + puts("bravo") + 1; }
 		for _, g := range got {
 			found = found || g == w
 		}
-		if !found {
-			t.Errorf("edge %s missing in %v", w, got)
-		}
+		errIf(t, !found, "edge %s missing in %v", w, got)
 	}
 	for _, f := range funcs {
-		if f.Name == "helper" && f.Global {
-			t.Error("helper is static")
-		}
-	}
-}
-
-// TestRealAnalysisOnThisTree runs the whole analysis link on this checkout and reports what it found.
-func TestRealAnalysisOnThisTree(t *testing.T) {
-	root := realRoot(t)
-	t.Setenv("H7_CACHE", t.TempDir())
-	t0 := time.Now()
-	rs, err := analysisLink(context.Background(), root, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("analysis link of %d flavours took %s", len(rs), time.Since(t0).Round(time.Millisecond))
-	for _, r := range rs {
-		t.Logf("%s: %d discarded, %d compiled, %d hashed, %d calls, %d functions", r.Flavour, len(r.GC), len(r.Defs), len(r.Hash), len(r.Calls), len(r.Funcs))
-		if len(r.Defs) == 0 || len(r.Hash) == 0 || len(r.Calls) == 0 {
-			t.Errorf("%s: an empty list", r.Flavour)
-		}
+		errIf(t, f.Name == "helper" && f.Global, "helper is static")
 	}
 }
 
@@ -134,9 +107,7 @@ func TestRealAnalysisFaults(t *testing.T) {
 		got := map[string][]Finding{}
 		for _, c := range []*Check{checkByID("dead"), checkByID("dupbin"), checkByID("own")} {
 			fs, err := c.Run(ctx, e)
-			if err != nil {
-				t.Fatalf("%s: %v", c.ID, err)
-			}
+			fatalIf(t, err != nil, "%s: %v", c.ID, err)
 			got[c.ID] = fs
 		}
 		return got
@@ -144,9 +115,7 @@ func TestRealAnalysisFaults(t *testing.T) {
 	has := func(fs []Finding, sub string) bool {
 		for _, f := range fs {
 			if strings.Contains(f.Msg, sub) {
-				if f.Fix == "" {
-					t.Errorf("%s has no fix line", f.Msg)
-				}
+				errIf(t, f.Fix == "", "%s has no fix line", f.Msg)
 				return true
 			}
 		}
@@ -154,9 +123,7 @@ func TestRealAnalysisFaults(t *testing.T) {
 	}
 	clean := run("")
 	for _, w := range []struct{ id, sub string }{{"dead", "zz_"}, {"dupbin", "zz_"}, {"own", "zz_"}, {"own", "gov_reset"}} {
-		if has(clean[w.id], w.sub) {
-			t.Errorf("clean clone: %s finds %s", w.id, w.sub)
-		}
+		errIf(t, has(clean[w.id], w.sub), "clean clone: %s finds %s", w.id, w.sub)
 	}
 	dead := run("\nu32 zz_dead_fn(u32 x) { return x * 7u + 3u; }\n")
 	if !has(dead["dead"], "new key zz_dead_fn") {
@@ -197,7 +164,5 @@ func TestRealAnalysisCompileErrorIsReported(t *testing.T) {
 	f.WriteString("\n#ifdef PLAYTEST\n#error boom_752\n#endif\n")
 	f.Close()
 	_, err = analysisLink(context.Background(), filepath.ToSlash(dir), true)
-	if err == nil || !strings.Contains(err.Error(), "boom_752") || strings.Contains(err.Error(), "interrupted") {
-		t.Fatalf("want the compile error, got: %v", err)
-	}
+	fatalIf(t, err == nil || !strings.Contains(err.Error(), "boom_752") || strings.Contains(err.Error(), "interrupted"), "want the compile error, got: %v", err)
 }

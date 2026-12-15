@@ -59,14 +59,7 @@ func init() {
 
 // ---- the dev set, from the views ----
 
-type reldevSite struct {
-	File string
-	Line int
-}
-
-func (a reldevSite) less(b reldevSite) bool {
-	return a.File < b.File || a.File == b.File && a.Line < b.Line
-}
+type reldevSite = allocOrigin
 
 func reldevWhole(file string) bool {
 	return strings.HasPrefix(file, "src/dev/") || strings.HasPrefix(file, "src/playtest/")
@@ -102,7 +95,7 @@ func (a *reldevAcc) add(devView bool, defs map[string]reldevSite) {
 		a.known[n] = true
 		switch {
 		case reldevWhole(s.File) || devView:
-			if old, ok := a.dev[n]; !ok || s.less(old) {
+			if old, ok := a.dev[n]; !ok || s.compare(old) < 0 {
 				a.dev[n] = s
 			}
 			a.devDefs = append(a.devDefs, struct {
@@ -151,9 +144,8 @@ func reldevLabels(v *allocView) map[string]reldevSite {
 			continue
 		}
 		if n := reldevLabelOf(code); n != "" {
-			o := v.Origins[i]
-			s := reldevSite{o.File, o.Line}
-			if old, ok := out[n]; !ok || s.less(old) {
+			s := v.Origins[i]
+			if old, ok := out[n]; !ok || s.compare(old) < 0 {
 				out[n] = s
 			}
 		}
@@ -202,39 +194,20 @@ func reldevLabelOf(line string) string {
 
 // reldevDerive compiles every view and derives the dev set.
 func reldevDerive(ctx context.Context, t *fileTree, root, cc string) (*reldevSet, error) {
-	r, err := LoadRecipe(filepath.Join(root, "src", "recipe"))
-	if err != nil {
-		return nil, fmt.Errorf("src/recipe does not load: %w", err)
-	}
-	defs, err := allocViewDefs(r)
-	if err != nil {
-		return nil, err
-	}
-	flags := r.cflags(cc, "-O2", nil, "")
-	jobs := allocJobs(t, r, defs, false)
-	results, err := allocPar(jobs, func(j allocJob) (map[string]reldevSite, error) {
-		v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
-		if err != nil {
-			return nil, err
-		}
-		at := cDefsAt(string(v.Text))
-		m := make(map[string]reldevSite, len(at))
-		for n, line := range at {
-			if line >= 0 && line < len(v.Origins) {
-				m["OCC_"+n] = reldevSite{v.Origins[line].File, v.Origins[line].Line}
-			}
-		}
-		return m, nil
-	})
+	views, jobs, results, err := cViewDefs(ctx, t, root, cc)
 	if err != nil {
 		return nil, err
 	}
 	c, a := newReldevAcc(), newReldevAcc()
-	for i, rs := range results {
-		c.add(jobs[i].def.Dev, rs)
+	for i, defs := range results {
+		m := map[string]reldevSite{}
+		for n, d := range defs {
+			m["OCC_"+n] = d.allocOrigin
+		}
+		c.add(jobs[i].def.Dev, m)
 	}
 	if t.set["src/halo720.asm"] {
-		for _, d := range defs {
+		for _, d := range views {
 			v, err := allocAsmView(ctx, t, "src/halo720.asm", d.ASM, d.Name+" asm")
 			if err != nil {
 				return nil, err

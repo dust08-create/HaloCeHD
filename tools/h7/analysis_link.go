@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -258,7 +256,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 		}
 	}
 	var kept strings.Builder
-	for _, s := range sortedSet(keep) {
+	for _, s := range sortedStrKeys(keep) {
 		fmt.Fprintf(&kept, "KEEP(*(%s)) ", s)
 	}
 	va := r.Image.Org + r.occOff(sp.defines)
@@ -268,7 +266,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	}
 	// the -u list of a flavour is long: a response file keeps the command line under the Windows limit
 	rsp := []string{"-m", "elf_i386", "--gc-sections", "--print-gc-sections"}
-	for _, g := range sortedSet(globals) {
+	for _, g := range sortedStrKeys(globals) {
 		rsp = append(rsp, "-u", g)
 	}
 	rsp = append(rsp, "-T", jn("occ.ld"), "-o", jn("occ.elf"), occO)
@@ -295,7 +293,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 			copies[s]++
 		}
 	}
-	compiled := sortedSet(compiledSet)
+	compiled := sortedStrKeys(compiledSet)
 	// a name several objects define (a `static inline` helper of a header, compiled into each user with inlining off) is
 	// dead only when every copy was discarded: one live copy keeps the name out of the list
 	gcSet := map[string]bool{}
@@ -345,8 +343,6 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	res.Hash = uniq(hashes)
 	return res, nil
 }
-
-func sortedSet(m map[string]bool) []string { return slices.Sorted(maps.Keys(m)) }
 
 // analysisSem bounds the compiler processes of all flavours at once.
 var analysisSem = make(chan struct{}, max(2, runtime.NumCPU()))
@@ -500,16 +496,6 @@ func analysisOf(ctx context.Context, e *Env) ([]*analysisRes, error) {
 	o := v.(*analysisOnce)
 	o.once.Do(func() { o.res, o.err = analysisLink(ctx, e.Root, e.Mode == ModeCheck) })
 	return o.res, o.err
-}
-
-// analysisByName finds one flavour's result.
-func analysisByName(rs []*analysisRes, name string) *analysisRes {
-	for _, r := range rs {
-		if r.Flavour == name {
-			return r
-		}
-	}
-	return nil
 }
 
 // toolHint adds the fix to an error that says a tool was not found (a checkout outside the project folder has no

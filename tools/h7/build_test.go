@@ -94,12 +94,8 @@ func TestToolLookupRules(t *testing.T) {
 func TestImageFieldsPinned(t *testing.T) {
 	t.Parallel()
 	im := loadReal(t).Image
-	if im.StockSHA != "ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac" {
-		t.Errorf("stock_sha %s", im.StockSHA)
-	}
-	if !bytes.Equal(im.HookOrig, []byte{0xe8, 0xaa, 0x0c, 0x04, 0x00}) {
-		t.Errorf("hook_orig % x", im.HookOrig)
-	}
+	errIf(t, im.StockSHA != "ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac", "stock_sha %s", im.StockSHA)
+	errIf(t, !bytes.Equal(im.HookOrig, []byte{0xe8, 0xaa, 0x0c, 0x04, 0x00}), "hook_orig % x", im.HookOrig)
 	for name, p := range map[string][2]int64{"init_flags_off": {im.InitFlagsOff, 0x124}, "init_flags_clear": {im.InitFlagsClear, 0x4},
 		"text_va": {im.TextVA, 0x11000}, "text_raw": {im.TextRaw, 0x1000}, "occ_max": {im.OccMax, 0x24000}, "hook_va": {im.HookVA, 0x15CB1}, "org": {im.Org, 0x3B5000}} {
 		if p[0] != p[1] {
@@ -124,9 +120,7 @@ func TestRecipeRefusesUnknownSwitchNames(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(recipeDir(t), n+".tsv"))
 			s := string(b)
 			if n+".tsv" == c.file {
-				if !strings.Contains(s, c.from) {
-					t.Fatalf("%s has no %q", c.file, c.from)
-				}
+				fatalIf(t, !strings.Contains(s, c.from), "%s has no %q", c.file, c.from)
 				s = strings.Replace(s, c.from, c.to, 1)
 			}
 			os.WriteFile(filepath.Join(dir, n+".tsv"), []byte(s), 0o644)
@@ -180,9 +174,7 @@ func TestTagRules(t *testing.T) {
 	}
 	// the level suffix: an explicit level owns -o2/-os/-o3, a contradiction is refused, bad names are refused
 	sp, err := resolve(&buildArgs{opt: "O3", optSet: true}, r, "/x", "", "t1")
-	if err != nil || sp.tag != "t1-o3" || sp.cave != 0x78000 {
-		t.Errorf("O3: %+v %v", sp, err)
-	}
+	errIf(t, err != nil || sp.tag != "t1-o3" || sp.cave != 0x78000, "O3: %+v %v", sp, err)
 	if _, err := resolve(&buildArgs{opt: "Os", optSet: true}, r, "/x", "", "t1-o3"); err == nil || !strings.Contains(err.Error(), "conflicts with --opt Os") {
 		t.Errorf("conflict: %v", err)
 	}
@@ -197,9 +189,7 @@ func TestTagRules(t *testing.T) {
 	}
 	// a rating build's defines and asm text (variants.tsv, #330)
 	sp, err = resolve(&buildArgs{rate: "ip", ownerTest: true}, r, "/x", "playtest", "t1op")
-	if err != nil || !contains(sp.defines, "RATE_LEV=6") || !strings.Contains(sp.asm, "%define IP_EN_SRC OCC_rate_ip_en\n") || strings.Contains(sp.asm, "g_ip_en") {
-		t.Errorf("rate: %v %v %q", err, sp.defines, sp.asm)
-	}
+	errIf(t, err != nil || !contains(sp.defines, "RATE_LEV=6") || !strings.Contains(sp.asm, "%define IP_EN_SRC OCC_rate_ip_en\n") || strings.Contains(sp.asm, "g_ip_en"), "rate: %v %v %q", err, sp.defines, sp.asm)
 	// the --all tags
 	pt := &r.Flavours[1]
 	if got := r.flavourTag("t1", pt, true, false, false); got != "t1op" {
@@ -208,20 +198,14 @@ func TestTagRules(t *testing.T) {
 	if got := r.flavourTag("t1", &r.Flavours[2], false, true, false); got != "t1ddev" {
 		t.Errorf("flavourTag %s", got)
 	}
-	if r.excluded(&r.Flavours[0], true, false, false) == "" || r.excluded(&r.Flavours[2], false, true, false) == "" || r.excluded(pt, true, true, false) != "" {
-		t.Errorf("--all exclusions: owner-test skips release, dbg-stats skips dev")
-	}
+	errIf(t, r.excluded(&r.Flavours[0], true, false, false) == "" || r.excluded(&r.Flavours[2], false, true, false) == "" || r.excluded(pt, true, true, false) != "", "--all exclusions: owner-test skips release, dbg-stats skips dev")
 	// --det-ctr (#779): dev only, the tag gets a c before the owner marker and the flavour suffix
 	if got := r.flavourTag("t1", &r.Flavours[2], true, false, true); got != "t1codev" {
 		t.Errorf("det-ctr flavourTag %s", got)
 	}
-	if r.excluded(&r.Flavours[0], false, false, true) == "" || r.excluded(pt, false, false, true) == "" || r.excluded(&r.Flavours[2], false, false, true) != "" {
-		t.Errorf("--all exclusions: det-ctr is dev only")
-	}
+	errIf(t, r.excluded(&r.Flavours[0], false, false, true) == "" || r.excluded(pt, false, false, true) == "" || r.excluded(&r.Flavours[2], false, false, true) != "", "--all exclusions: det-ctr is dev only")
 	sp, err = resolve(&buildArgs{detCtr: true}, r, "/x", "dev", "t1cdev")
-	if err != nil || !contains(sp.defines, "DETCTR") || !sp.detCtr {
-		t.Errorf("det-ctr dev: %v %v", err, sp.defines)
-	}
+	errIf(t, err != nil || !contains(sp.defines, "DETCTR") || !sp.detCtr, "det-ctr dev: %v %v", err, sp.defines)
 	if _, err = resolve(&buildArgs{detCtr: true}, r, "/x", "dev", "t1dev"); err == nil {
 		t.Errorf("det-ctr without the c marker must be refused")
 	}
@@ -229,9 +213,7 @@ func TestTagRules(t *testing.T) {
 		t.Errorf("det-ctr on playtest must be refused")
 	}
 	sp, err = resolve(&buildArgs{}, r, "/x", "dev", "t1dev")
-	if err != nil || contains(sp.defines, "DETCTR") {
-		t.Errorf("a normal dev build has no DETCTR: %v %v", err, sp.defines)
-	}
+	errIf(t, err != nil || contains(sp.defines, "DETCTR"), "a normal dev build has no DETCTR: %v %v", err, sp.defines)
 }
 
 func TestSymsInc(t *testing.T) {
@@ -239,12 +221,8 @@ func TestSymsInc(t *testing.T) {
 	nm := "003c5300 t pf_pre\r\n003c5354 T fa_s_tick\n003c53ad d .LC0\n003c53b0 b my.sym\n003c53b1 U undefd\n003c53b2 R rodata_x\nshort\n003c53b3 T 1bad-name\n003c53b4 T Ünicode\n"
 	got := symsInc(0x10300, 0x3c5300, 0x5c3e0, strings.ReplaceAll(nm, "\r\n", "\n"))
 	want := "; generated by tools/build_c.py\nOCC_OFF equ 0x10300\nOCC_VA equ 0x3c5300\nOCC_SIZE equ 0x5c3e0\nOCC_pf_pre equ 0x003c5300\nOCC_fa_s_tick equ 0x003c5354\nOCC_rodata_x equ 0x003c53b2\nOCC_1bad equ"
-	if !strings.HasPrefix(got, want[:strings.Index(want, "OCC_1bad")]) || strings.Contains(got, "my.sym") || strings.Contains(got, "undefd") || strings.Contains(got, ".LC0") {
-		t.Errorf("syms.inc:\n%s", got)
-	}
-	if strings.Contains(got, "1bad-name") || strings.Contains(got, "nicode") {
-		t.Errorf("names with other characters are dropped:\n%s", got)
-	}
+	errIf(t, !strings.HasPrefix(got, want[:strings.Index(want, "OCC_1bad")]) || strings.Contains(got, "my.sym") || strings.Contains(got, "undefd") || strings.Contains(got, ".LC0"), "syms.inc:\n%s", got)
+	errIf(t, strings.Contains(got, "1bad-name") || strings.Contains(got, "nicode"), "names with other characters are dropped:\n%s", got)
 }
 
 func TestManifestJSONIsPython(t *testing.T) {
@@ -258,9 +236,13 @@ func TestManifestJSONIsPython(t *testing.T) {
 
 func TestAsmEndAndOverflow(t *testing.T) {
 	t.Parallel()
-	if caveOver(0x1000, 0x1000) != 0 || caveOver(0x1000, 0x1001) != 1 || caveOver(0x1000, 0xfff) != 0 {
-		t.Error("exactly full fits, one byte more is over by one")
+	if v, ok := asmEnd("Source file: x\n  3CC8C0  3CC8C0  asm_end\n"); !ok || v != 0x3CC8C0 {
+		t.Errorf("asmEnd %x %v", v, ok)
 	}
+	if _, ok := asmEnd("3CC8C0 asm_end\n"); ok {
+		t.Error("two fields are not a map line")
+	}
+	errIf(t, caveOver(0x1000, 0x1000) != 0 || caveOver(0x1000, 0x1001) != 1 || caveOver(0x1000, 0xfff) != 0, "exactly full fits, one byte more is over by one")
 	if got := fitLine("dev", 0xba000, 0xb2ae4); got != "cave dev: size 0xba000, used 0xb2ae4, free 29980 B" {
 		t.Error(got)
 	}
@@ -297,12 +279,8 @@ func TestAddSectionLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the section lands after the last one, page aligned, and the size is a page multiple
-	if info.va != 0x13000 {
-		t.Errorf("va 0x%x", info.va)
-	}
-	if info.vs != 0x2000 || info.raw != 0x3000 || info.rs != 0x2000 {
-		t.Errorf("%+v", info)
-	}
+	errIf(t, info.va != 0x13000, "va 0x%x", info.va)
+	errIf(t, info.vs != 0x2000 || info.raw != 0x3000 || info.rs != 0x2000, "%+v", info)
 	u := func(o int) uint32 { return binary.LittleEndian.Uint32(x[o:]) }
 	if u(0x11C) != 2 || u(0x10C) != 0x5000 { // exact size of image: align(maxVA+VS) - base
 		t.Errorf("section count %d, size of image 0x%x", u(0x11C), u(0x10C))
@@ -311,9 +289,7 @@ func TestAddSectionLayout(t *testing.T) {
 		t.Errorf("file grew by 0x%x, or the old sections moved", len(x)-len(d))
 	}
 	// the new entry is the second one: .cave name present after .text, pointer into the shifted blob fixed
-	if !bytes.Contains(x[0x200:0x400], []byte(".cave\x00")) {
-		t.Errorf("no .cave name")
-	}
+	errIf(t, !bytes.Contains(x[0x200:0x400], []byte(".cave\x00")), "no .cave name")
 	if p := u(0x14C); !bytes.HasPrefix(x[p-0x10000:], []byte("debug\x00")) {
 		t.Errorf("the debug path pointer (0x%x) no longer reaches its string", p)
 	}
@@ -325,9 +301,7 @@ func TestAddSectionLayout(t *testing.T) {
 	k, ref := int64(binary.LittleEndian.Uint32(b[0x11C:]))-1, func(i, w int64) uint32 {
 		return binary.LittleEndian.Uint32(b[int64(binary.LittleEndian.Uint32(b[0x120:]))-0x10000+i*0x38+4*w:])
 	}
-	if ref(k, 7) == ref(k-1, 8) || ref(k, 8) == ref(k-1, 7) {
-		t.Errorf("H7BOOT shares a ref word with .cave")
-	}
+	errIf(t, ref(k, 7) == ref(k-1, 8) || ref(k, 8) == ref(k-1, 7), "H7BOOT shares a ref word with .cave")
 }
 
 func TestCachePutGetPrune(t *testing.T) {
@@ -342,20 +316,12 @@ func TestCachePutGetPrune(t *testing.T) {
 		os.Chtimes(filepath.Join(c.dir, keys[i]), past, past)
 	}
 	c.prune()
-	if c.get(keys[0]) != nil || c.get(keys[1]) != nil {
-		t.Errorf("the two oldest entries survived (keep %d)", cacheKeep)
-	}
+	errIf(t, c.get(keys[0]) != nil || c.get(keys[1]) != nil, "the two oldest entries survived (keep %d)", cacheKeep)
 	g := c.get(keys[2])
-	if g == nil || string(g.Xbe) != "x" || g.Nm != nil || g.CaveUsed != 5 || g.AsmUsed != 6 || g.OccSize != 7 || g.ImageEnd != 8 || g.CaveRS != 9 || g.VA != 10 || g.Raw != 11 {
-		t.Errorf("round trip: %+v", g)
-	}
-	if c.get(keys[len(keys)-1]) == nil {
-		t.Errorf("the newest entry is kept")
-	}
+	errIf(t, g == nil || string(g.Xbe) != "x" || g.Nm != nil || g.CaveUsed != 5 || g.AsmUsed != 6 || g.OccSize != 7 || g.ImageEnd != 8 || g.CaveRS != 9 || g.VA != 10 || g.Raw != 11, "round trip: %+v", g)
+	errIf(t, c.get(keys[len(keys)-1]) == nil, "the newest entry is kept")
 	t.Setenv("H7_CACHE", "off")
-	if openCache() != nil {
-		t.Errorf("H7_CACHE=off still opens a cache")
-	}
+	errIf(t, openCache() != nil, "H7_CACHE=off still opens a cache")
 }
 
 // A damaged entry is a miss: a changed output, a changed size, an unparsable or incomplete facts file.
@@ -364,9 +330,7 @@ func TestCacheDamagedEntryIsAMiss(t *testing.T) {
 	c := openCache()
 	a := &artifacts{Xbe: []byte("xbe"), Map: []byte("map"), Syms: []byte("syms"), Nm: []byte("nm"), CaveUsed: 5, AsmUsed: 6, OccSize: 7, ImageEnd: 8, CaveRS: 9, VA: 10, Raw: 11}
 	c.put("k", a)
-	if c.get("k") == nil {
-		t.Fatal("fresh entry misses")
-	}
+	fatalIf(t, c.get("k") == nil, "fresh entry misses")
 	d := filepath.Join(c.dir, "k")
 	for name, damage := range map[string]func(){
 		"flipped byte": func() { os.WriteFile(filepath.Join(d, "xbe"), []byte("xbf"), 0o644) },
@@ -381,9 +345,7 @@ func TestCacheDamagedEntryIsAMiss(t *testing.T) {
 		os.RemoveAll(d)
 		c.put("k", a)
 		damage()
-		if c.get("k") != nil {
-			t.Errorf("%s: a damaged entry hit", name)
-		}
+		errIf(t, c.get("k") != nil, "%s: a damaged entry hit", name)
 	}
 	if es, _ := os.ReadDir(c.dir); len(es) != 1 {
 		t.Errorf("put left temp directories behind: %v", es)
@@ -400,15 +362,11 @@ func TestRecipeSHAFollowsContent(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, n+".tsv"), b, 0o644)
 	}
 	r2, err := LoadRecipe(dir)
-	if err != nil || r2.SHA != r1.SHA || len(r1.SHA) != 64 {
-		t.Fatalf("same files, same sha: %v %q %q", err, r1.SHA, r2.SHA)
-	}
+	fatalIf(t, err != nil || r2.SHA != r1.SHA || len(r1.SHA) != 64, "same files, same sha: %v %q %q", err, r1.SHA, r2.SHA)
 	b, _ := os.ReadFile(filepath.Join(dir, "memory.tsv"))
 	os.WriteFile(filepath.Join(dir, "memory.tsv"), append(b, []byte("# a comment\n")...), 0o644)
 	r3, err := LoadRecipe(dir)
-	if err != nil || r3.SHA == r1.SHA {
-		t.Errorf("a changed recipe file keeps the sha: %v", err)
-	}
+	errIf(t, err != nil || r3.SHA == r1.SHA, "a changed recipe file keeps the sha: %v", err)
 	mk := func(r *Recipe) string {
 		sp, err := resolve(&buildArgs{}, r, "/x", "", "t1")
 		if err != nil {
@@ -416,9 +374,7 @@ func TestRecipeSHAFollowsContent(t *testing.T) {
 		}
 		return sp.cacheKey("tree", "stock", &toolVersions{})
 	}
-	if mk(r1) == mk(r3) {
-		t.Errorf("the cache key ignores the recipe")
-	}
+	errIf(t, mk(r1) == mk(r3), "the cache key ignores the recipe")
 }
 
 // The refusals that happen before any tool runs, on a fixture repository.
@@ -466,9 +422,7 @@ func TestBuildRefusals(t *testing.T) {
 func TestCaveAndBuildAreRegistered(t *testing.T) {
 	t.Parallel()
 	for _, n := range []string{"build", "cave", "info"} {
-		if registry[n] == nil {
-			t.Errorf("command %s is not registered", n)
-		}
+		errIf(t, registry[n] == nil, "command %s is not registered", n)
 	}
 	var o, e bytes.Buffer
 	if realMain([]string{"cave", "--root", ".", "--recipe", recipeDir(t), "ptagent"}, &o, &e) != ExitRefused {
@@ -493,9 +447,7 @@ func TestAllAndCaveSkipLikeEachOther(t *testing.T) {
 	}
 	r := loadReal(t)
 	sp, err := resolve(&buildArgs{}, r, "/x", "dev", "t1dev")
-	if err != nil || sp.caveRS() != sp.cave {
-		t.Errorf("caveRS %v %v", err, sp)
-	}
+	errIf(t, err != nil || sp.caveRS() != sp.cave, "caveRS %v %v", err, sp)
 	sp.cave = 0x1800
 	if sp.caveRS() != 0x2000 {
 		t.Errorf("a cave of 0x1800 is a 0x2000 section: 0x%x", sp.caveRS())
@@ -506,9 +458,7 @@ func TestAllAndCaveSkipLikeEachOther(t *testing.T) {
 func TestBytePatches(t *testing.T) {
 	t.Parallel()
 	p, err := parseBytePatch("0x2DB8A:75,08:90,90")
-	if err != nil || p.VA != 0x2DB8A || !bytes.Equal(p.Stock, []byte{0x75, 0x08}) || !bytes.Equal(p.New, []byte{0x90, 0x90}) {
-		t.Fatalf("parse: %+v %v", p, err)
-	}
+	fatalIf(t, err != nil || p.VA != 0x2DB8A || !bytes.Equal(p.Stock, []byte{0x75, 0x08}) || !bytes.Equal(p.New, []byte{0x90, 0x90}), "parse: %+v %v", p, err)
 	for _, bad := range []string{"0x1:75", "0x1:75:90,90", "zz:75:90", "0x1:7g:90"} {
 		if _, err := parseBytePatch(bad); err == nil {
 			t.Errorf("%q parsed", bad)

@@ -35,18 +35,22 @@ const (
 
 var closesRe = regexp.MustCompile(`(?i)\bcloses\s+#(\d+)`)
 
-// toolVals measures Go files (path -> text): code lines by tool, test lines, term matches by tool, registered checks.
+// toolVals measures the files of tools/ and the tests/ data (path -> text): code tokens by tool, test tokens, term matches
+// by tool, registered checks, data lines (budget_data.go).
 func toolVals(files map[string]string, terms []string) map[string]int64 {
-	v := map[string]int64{}
+	v := dataVals(files)
 	for p, s := range files {
-		d, n := strings.Split(p, "/"), ratchet.CodeLines(p, s)
+		d := strings.Split(p, "/")
 		switch {
-		case len(d) < 3 || !strings.HasSuffix(p, ".go"):
-		case strings.HasSuffix(p, "_test.go"):
-			v["tools/test"] += n
-		default:
+		case isGoTest(p):
+			v["tools/test"] += toolTokens(p, s)
+		case isToolCode(p):
+			n := toolTokens(p, s)
 			m, _ := ratchet.Matches(s, terms)
 			v["tools/code"] += n
+			if len(d) < 3 {
+				continue // directly under tools/: no tool, so no tool row
+			}
 			v["tools/code/"+d[1]] += n
 			v["tools/code/"+p[len("tools/"):]] += n // the file: a FAIL on the tool names its three largest
 			v["tools/terms/"+d[1]] += m
@@ -163,9 +167,9 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (
 	tb, err := e.Read(ctx, termsFile)
 	terms := strings.Fields(string(tb))
 	_, merr := ratchet.Matches("", terms)
-	isGo := func(p string) bool { return strings.HasSuffix(p, ".go") }
-	hf, err1 := gitFiles(ctx, e.Root, "HEAD", isGo, "tools")
-	bf, err2 := gitFiles(ctx, e.Root, e.MergeBase, isGo, "tools")
+	counted := func(p string) bool { return isToolCode(p) || isGoTest(p) || isToolData(p) }
+	hf, err1 := gitFiles(ctx, e.Root, "HEAD", counted, "tools", "tests")
+	bf, err2 := gitFiles(ctx, e.Root, e.MergeBase, counted, "tools", "tests")
 	if err = errors.Join(err, merr, err1, err2); err != nil {
 		return
 	}
@@ -277,15 +281,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if hasHead && err == nil {
 		headT, err = e.Read(ctx, targetsFile) // a deleted file is judged as an empty one: every row is a removal
 	}
-	br, _ := e.Git(ctx, "rev-parse", "--abbrev-ref", "HEAD")
-	ticket := cmp.Or(os.Getenv("H7_TICKET"), ticketHere(filepath.Base(e.Root), string(br)))
-	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); ticket == "" && gerr == nil {
-		ms := closesRe.FindAllStringSubmatch(string(out), -1)
-		if ms = slices.CompactFunc(ms, func(a, b []string) bool { return a[1] == b[1] }); len(ms) == 1 {
-			ticket = ms[0][1]
-		}
-	}
-	ticket = strings.TrimPrefix(ticket, "#")
+	ticket := runTicket(ctx, e)
 	var hv, bv, added map[string]int64
 	if err == nil {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
@@ -325,6 +321,19 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 }
 
 var placeRe = regexp.MustCompile(`(?:^|\s|task/)(\d+)(?:-|\s|$)`)
+
+// runTicket is the ticket of the run: H7_TICKET, else the worktree folder or branch, else the one `Closes #N` of the branch's commits (digits).
+func runTicket(ctx context.Context, e *Env) string {
+	br, _ := e.Git(ctx, "rev-parse", "--abbrev-ref", "HEAD")
+	ticket := cmp.Or(os.Getenv("H7_TICKET"), ticketHere(filepath.Base(e.Root), string(br)))
+	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); ticket == "" && gerr == nil {
+		ms := closesRe.FindAllStringSubmatch(string(out), -1)
+		if ms = slices.CompactFunc(ms, func(a, b []string) bool { return a[1] == b[1] }); len(ms) == 1 {
+			ticket = ms[0][1]
+		}
+	}
+	return strings.TrimPrefix(ticket, "#")
+}
 
 // ticketHere is the ticket digits of the worktree folder (wt/N) or the branch (task/N-...), "" when neither names one.
 func ticketHere(folder, branch string) string {

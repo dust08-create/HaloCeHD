@@ -13,7 +13,6 @@ src/asm/53_cpu_levers.asm:div_hook direct call through the kernel pointer ptr_Mm
 src/asm/60_debug_tools.asm:shot_gpu_copy calls fb_pool_alloc, contiguous allocation outside the memory module
 src/asm/80_data.asm:ptr_MmAllocateContiguous kernel pointer slot (data label, filled at boot)
 src/fr_state.c:<top> file-scope reference to fr_contig_alloc (define, prototype or table)
-src/fsx.c:fx_ldp direct call of kernel export 165 (MmAllocateContiguousMemory)
 src/gpu_hybrid.c:hybrid_alloc calls fb_pool_alloc, contiguous allocation outside the memory module
 src/gpu_resolve.c:aa1x_alloc calls fb_pool_alloc, contiguous allocation outside the memory module
 src/gpu_resolve.c:resolve_alloc calls fb_pool_alloc, contiguous allocation outside the memory module
@@ -45,7 +44,6 @@ src/seam_skin.c:sems_build calls se_kalloc, contiguous allocation outside the me
 src/asm/31_present_pacing.asm:ip_render_wrap kernel pool, moves to the memory manager (#435)
 src/asm/60_debug_tools.asm:<top> kernel pool, moves to the memory manager (#435)
 src/asm/60_debug_tools.asm:take_screenshot kernel pool, moves to the memory manager (#435)
-src/asm/70_crash.asm:crash_init kernel pool, moves to the memory manager (#435)
 src/interp.c:ip_tick kernel pool, moves to the memory manager (#435)
 src/occ.c:EXALLOC_OCC kernel pool, moves to the memory manager (#435)
 src/occ_pbj.c:pbj_init kernel pool, moves to the memory manager (#435)

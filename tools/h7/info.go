@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -83,49 +85,29 @@ func (o obj) json() string {
 }
 
 // pyInt0 is Python's int(s, 0) for the values --cave-size takes.
+var pyIntRe = regexp.MustCompile(`^([+-]?)(?:0x_?[0-9a-f]+(?:_[0-9a-f]+)*|0o_?[0-7]+(?:_[0-7]+)*|0b_?[01]+(?:_[01]+)*|0(?:_?0)*|[1-9](?:_?[0-9])*)$`)
+
 func pyInt0(s string) (int64, bool) {
-	s = strings.TrimSpace(s)
-	neg := false
-	if s != "" && (s[0] == '-' || s[0] == '+') {
-		neg, s = s[0] == '-', s[1:]
-	}
-	lower := strings.ToLower(s)
-	digits, radix := lower, 10
-	for _, p := range []struct {
-		pre string
-		r   int
-	}{{"0x", 16}, {"0o", 8}, {"0b", 2}} {
-		if strings.HasPrefix(lower, p.pre) {
-			digits, radix = strings.TrimPrefix(strings.TrimPrefix(lower, p.pre), "_"), p.r
-			break
-		}
-	}
-	if digits == "" || strings.HasPrefix(digits, "_") || strings.HasSuffix(digits, "_") || strings.Contains(digits, "__") {
+	m := pyIntRe.FindStringSubmatch(strings.ToLower(strings.TrimSpace(s)))
+	if m == nil {
 		return 0, false
 	}
-	clean := strings.ReplaceAll(digits, "_", "")
-	if radix == 10 && len(clean) > 1 && clean[0] == '0' && strings.Trim(clean, "0") != "" {
-		return 0, false
-	}
-	v, err := strconv.ParseInt(clean, radix, 64)
-	if err != nil || strings.ContainsAny(clean, "+-") {
-		return 0, false
-	}
-	if neg {
+	v, err := strconv.ParseInt(strings.ReplaceAll(m[0][len(m[1]):], "_", ""), 0, 64)
+	if m[1] == "-" {
 		v = -v
 	}
-	return v, true
+	return v, err == nil
 }
 
 // infoArgs is what `h7 info` takes: h720-build --info's flags.
 type infoArgs struct {
-	flavour                             string
-	playtest, dev, ownerTest, dbgStats, detCtr  bool
-	opt, tag, cc, copt, root, recipeDir string
-	optSet, defSet, tagSet              bool
-	defines                             string
-	caveSize                            string
-	caveSet                             bool
+	flavour                                    string
+	playtest, dev, ownerTest, dbgStats, detCtr bool
+	opt, tag, cc, copt, root, recipeDir        string
+	optSet, defSet, tagSet                     bool
+	defines                                    string
+	caveSize                                   string
+	caveSet                                    bool
 }
 
 // joinPath is os.path.join(a, b) for a relative b.
@@ -277,11 +259,7 @@ func (r *Recipe) asmDefines(f *Flavour, on map[string]bool, getenv func(string) 
 func (r *Recipe) occOff(defines []string) int64 {
 	best, off := int64(-1), int64(0)
 	for _, f := range r.Flavours {
-		hit := f.OccWhen == "-"
-		for _, d := range defines {
-			hit = hit || d == f.OccWhen
-		}
-		if hit && f.OccPrio > best {
+		if (f.OccWhen == "-" || slices.Contains(defines, f.OccWhen)) && f.OccPrio > best {
 			best, off = f.OccPrio, f.OccOff
 		}
 	}
@@ -323,11 +301,7 @@ func (r *Recipe) cflags(cc, copt string, cextra []string, opt string) []string {
 func (r *Recipe) layerFlags(cc string, cflags []string, s Source, defines []string, root string) []string {
 	out := []string{cc}
 	for _, c := range cflags {
-		drop := false
-		for _, d := range r.LayerDrop {
-			drop = drop || c == d
-		}
-		if !drop {
+		if !slices.Contains(r.LayerDrop, c) {
 			out = append(out, c)
 		}
 	}
@@ -397,11 +371,7 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 	if !a.optSet {
 		opt = strings.TrimPrefix(copt, "-")
 	}
-	known := false
-	for _, l := range r.OptLevels {
-		known = known || l == opt
-	}
-	if !known {
+	if !slices.Contains(r.OptLevels, opt) {
 		return fail(fmt.Sprintf("unsupported optimization %s (use --opt %s)", opt, optList(r.OptLevels)))
 	}
 	res := obj{{"opt", opt}}

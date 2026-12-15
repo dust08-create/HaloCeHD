@@ -4,10 +4,11 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,12 +52,12 @@ func init() {
 type allocRow struct{ Class, What string }
 
 type allocList struct {
-	names, members, slots, ordinals map[string]allocRow
-	slotVals, ordVals               map[uint64]allocRow
-	addrVals                        map[uint64]allocRow // stock game functions at a fixed address that allocate (#808)
-	ordcalls                        map[string]bool
-	regionFile, regionFunc          string
-	regionRows                      int
+	names, members         map[string]allocRow
+	slotVals, ordVals      map[uint64]allocRow
+	addrVals               map[uint64]allocRow // stock game functions at a fixed address that allocate (#808)
+	ordcalls               map[string]bool
+	regionFile, regionFunc string
+	regionRows             int
 }
 
 func parseAllocators(text string) (*allocList, error) {
@@ -155,210 +156,72 @@ type allocHit struct {
 	Row  allocRow
 }
 
-func isWordB(c byte) bool { return isASCIIWord(c) }
+var (
+	allocWordRe = regexp.MustCompile(`\w+`)
+	allocArgRe  = regexp.MustCompile(`^[ \t\n]*\([ \t]*(\w+)[ \t]*\)`) // the one word in parentheses after an ordinal call's name
+)
 
-// allocHits finds the allocator tokens in stripped text.
-func (l *allocList) hits(t []byte, asm bool) []allocHit {
-	var out []allocHit
-	n := len(t)
-	for i := 0; i < n; {
-		c := t[i]
-		if !isWordB(c) {
-			i++
-			continue
-		}
-		j := i
-		for j < n && isWordB(t[j]) {
-			j++
-		}
-		tok := string(t[i:j])
-		if c >= '0' && c <= '9' {
-			prevDot := i > 0 && t[i-1] == '.'
-			nextDot := j < n && t[j] == '.'
-			if !prevDot && !nextDot {
-				s := tok
-				if !asm {
-					s = strings.TrimRight(s, "uUlL")
-				}
-				if v, ok := allocNumval(s); ok {
-					if r, ok := l.slotVals[v]; ok {
-						out = append(out, allocHit{i, "slot", tok, r})
-					} else if r, ok := l.slotVals[v>>8]; ok && v&0xFF == 0x15 {
-						out = append(out, allocHit{i, "slot-call", tok, r})
-					}
+// hits finds the allocator tokens in stripped text.
+func (l *allocList) hits(t string, asm bool) (out []allocHit) {
+	for _, m := range allocWordRe.FindAllStringIndex(t, -1) {
+		i, j := m[0], m[1]
+		tok := t[i:j]
+		add := func(kind, tok string, r allocRow) { out = append(out, allocHit{i, kind, tok, r}) }
+		if tok[0] <= '9' {
+			s := tok
+			if !asm {
+				s = strings.TrimRight(s, "uUlL")
+			}
+			if v, ok := allocNumval(s); ok && (i == 0 || t[i-1] != '.') && (j == len(t) || t[j] != '.') {
+				if r, ok := l.slotVals[v]; ok {
+					add("slot", tok, r)
+				} else if r, ok := l.slotVals[v>>8]; ok && v&0xFF == 0x15 {
+					add("slot-call", tok, r)
 				}
 			}
-			i = j
 			continue
 		}
-		if r, ok := l.names[tok]; ok {
-			out = append(out, allocHit{i, "name", tok, r})
-		} else if strings.HasPrefix(tok, "ptr_") {
-			if r, ok := l.names[tok[4:]]; ok {
-				out = append(out, allocHit{i, "name", tok, r})
-			}
+		r, ok := l.names[tok]
+		if !ok {
+			r, ok = l.names[strings.TrimPrefix(tok, "ptr_")]
 		}
-		if len(l.members) > 0 && strings.Contains(tok, "Create") {
+		if ok {
+			add("name", tok, r)
+		}
+		if strings.Contains(tok, "Create") {
 			for m, r := range l.members {
 				if tok == m || strings.HasSuffix(tok, "_"+m) {
-					out = append(out, allocHit{i, "member", tok, r})
+					add("member", tok, r)
 					break
 				}
 			}
 		}
 		if l.ordcalls[tok] {
-			k := j
-			for k < n && (t[k] == ' ' || t[k] == '\t' || t[k] == '\n') {
-				k++
-			}
-			if k < n && t[k] == '(' {
-				a := k + 1
-				for a < n && (t[a] == ' ' || t[a] == '\t') {
-					a++
-				}
-				e := a
-				for e < n && isWordB(t[e]) {
-					e++
-				}
-				z := e
-				for z < n && (t[z] == ' ' || t[z] == '\t') {
-					z++
-				}
-				if e > a && z < n && t[z] == ')' {
-					if v, ok := allocNumval(strings.TrimRight(string(t[a:e]), "uUlL")); ok {
-						if r, ok := l.ordVals[v]; ok {
-							out = append(out, allocHit{i, "ordinal", tok + "(" + string(t[a:e]) + ")", r})
-						}
+			if a := allocArgRe.FindStringSubmatch(t[j:]); a != nil {
+				if v, ok := allocNumval(strings.TrimRight(a[1], "uUlL")); ok {
+					if r, ok := l.ordVals[v]; ok {
+						add("ordinal", tok+"("+a[1]+")", r)
 					}
 				}
 			}
 		}
-		i = j
 	}
-	sort.SliceStable(out, func(a, b int) bool { return out[a].Off < out[b].Off })
-	return out
+	return
 }
 
 // ---- the enclosing function ----
 
+// allocCWords and allocIntRe are the keywords and types that are no function name before a parenthesis.
 var (
-	allocCKeywords = map[string]bool{"if": true, "while": true, "for": true, "switch": true, "sizeof": true, "return": true, "__attribute__": true, "defined": true,
-		"__asm__": true, "asm": true, "__typeof__": true, "typeof": true, "__alignof__": true, "_Alignof": true, "__extension__": true}
-	allocCTypes = map[string]bool{"void": true, "int": true, "char": true, "float": true, "double": true, "long": true, "short": true,
-		"unsigned": true, "signed": true, "struct": true, "const": true, "static": true, "inline": true}
+	allocCWords = setOf("if", "while", "for", "switch", "sizeof", "return", "__attribute__", "defined",
+		"__asm__", "asm", "__typeof__", "typeof", "__alignof__", "_Alignof", "__extension__",
+		"void", "int", "char", "float", "double", "long", "short", "unsigned", "signed", "struct", "const", "static", "inline")
+	allocIntRe = regexp.MustCompile(`^[us][0-9]+$`)
 )
 
-func allocIsCType(s string) bool {
-	if len(s) > 1 && (s[0] == 'u' || s[0] == 's') && strings.Trim(s[1:], "0123456789") == "" {
-		return true
-	}
-	return allocCTypes[s]
-}
-
-// allocFuncName is the first `name(` of a function header that is not a keyword or a type.
-func allocFuncName(p []byte) string {
-	for _, m := range regexp.MustCompile(`\b([A-Za-z_]\w*)[ \t\n]*\(`).FindAllSubmatch(p, -1) {
-		if name := string(m[1]); !allocCKeywords[name] && !allocIsCType(name) {
-			return name
-		}
-	}
-	return ""
-}
-
-// allocCFuncs maps each offset to the innermost enclosing C function ("<top>" at file scope). A position in a header
-// before its '{' belongs to that function; in a prototype (ended by ';') to "<top>"; a preprocessor line at file
-// scope to "<top>" (its text is not part of any header).
-func allocCFuncs(t []byte, offs []int) map[int]string {
-	res := map[int]string{}
-	k := 0
-	depth := 0
-	name := "<top>"
-	var pend []byte
-	var pendPos []int
-	directive := false
-	bol := true
-	for i := 0; i <= len(t); i++ {
-		for k < len(offs) && offs[k] == i {
-			switch {
-			case depth > 0:
-				res[i] = name
-			case directive:
-				res[i] = "<top>"
-			default:
-				pendPos = append(pendPos, i)
-			}
-			k++
-		}
-		if i == len(t) {
-			break
-		}
-		ch := t[i]
-		if bol && ch != ' ' && ch != '\t' && ch != '\n' {
-			directive = ch == '#'
-			bol = false
-		}
-		if ch == '\n' {
-			bol = true
-			directive = false
-			if depth == 0 {
-				pend = append(pend, ' ')
-			}
-			continue
-		}
-		if directive {
-			continue
-		}
-		switch {
-		case ch == '{':
-			if depth == 0 {
-				fn := allocFuncName(pend)
-				if fn == "" {
-					fn = "<top>"
-				}
-				for _, p := range pendPos {
-					res[p] = fn
-				}
-				pendPos, pend, name = nil, nil, fn
-			}
-			depth++
-		case ch == '}':
-			if depth > 0 {
-				depth--
-			}
-			if depth == 0 {
-				name, pend, pendPos = "<top>", nil, nil
-			}
-		case depth == 0:
-			if ch == ';' {
-				for _, p := range pendPos {
-					res[p] = "<top>"
-				}
-				pend, pendPos = nil, nil
-			} else {
-				pend = append(pend, ch)
-			}
-		}
-	}
-	for _, p := range pendPos {
-		res[p] = "<top>"
-	}
-	return res
-}
-
-// allocLabels is the nearest preceding asm label for an offset ("<top>" before any): `^name:` at the start of a line.
-func allocAsmFuncs(t []byte, offs []int) map[int]string {
-	labs, res := asmLabels(string(t)), map[int]string{}
-	for _, o := range offs {
-		res[o] = labelAt(labs, o)
-	}
-	return res
-}
-
 type allocSiteKey struct {
-	File string
-	Line int
-	Kind string
-	Tok  string
+	allocOrigin
+	Kind, Tok string
 }
 
 type allocSite struct {
@@ -370,35 +233,21 @@ type allocSite struct {
 
 // sites lists the allocator sites of a view, with the first origin that names each.
 func (l *allocList) sites(v *allocView) []allocSite {
-	t := []byte(stripCode(string(v.Text), v.Asm))
+	t := stripCode(string(v.Text), v.Asm)
 	hs := l.hits(t, v.Asm)
 	if len(hs) == 0 {
 		return nil
 	}
-	offs := make([]int, len(hs))
-	for i, h := range hs {
-		offs[i] = h.Off
-	}
-	var fn map[int]string
+	funcs := cFuncLabels
 	if v.Asm {
-		fn = allocAsmFuncs(t, offs)
-	} else {
-		fn = allocCFuncs(t, offs)
+		funcs = asmLabels
 	}
-	// line of an offset: count newlines up to it (hits are sorted)
+	labels := funcs(t)
 	var out []allocSite
-	line, at := 0, 0
 	for _, h := range hs {
-		for ; at < h.Off; at++ {
-			if t[at] == '\n' {
-				line++
-			}
+		if line := lineOf(t, h.Off); line <= len(v.Origins) {
+			out = append(out, allocSite{allocSiteKey: allocSiteKey{v.Origins[line-1], h.Kind, h.Tok}, Func: labelAt(labels, h.Off), Row: h.Row})
 		}
-		if line >= len(v.Origins) {
-			continue
-		}
-		o := v.Origins[line]
-		out = append(out, allocSite{allocSiteKey: allocSiteKey{o.File, o.Line, h.Kind, h.Tok}, Func: fn[h.Off], Row: h.Row})
 	}
 	return out
 }
@@ -504,37 +353,16 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 	}
 
 	// 3. judge
-	var keys []allocSiteKey
-	for k := range all {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(a, b int) bool {
-		if keys[a].File != keys[b].File {
-			return keys[a].File < keys[b].File
-		}
-		if keys[a].Line != keys[b].Line {
-			return keys[a].Line < keys[b].Line
-		}
-		return keys[a].Tok < keys[b].Tok
-	})
 	var out []Finding
-	var unk []allocOrigin
-	for u := range unknown {
-		unk = append(unk, u)
-	}
-	sort.Slice(unk, func(a, b int) bool {
-		if unk[a].File != unk[b].File {
-			return unk[a].File < unk[b].File
-		}
-		return unk[a].Line < unk[b].Line
-	})
-	for _, u := range unk {
+	for _, u := range slices.SortedFunc(maps.Keys(unknown), allocOrigin.compare) {
 		out = append(out, Finding{File: u.File, Line: u.Line, Rule: "alloc-dev",
 			Msg: "an %if the check cannot decide outside src/dev and src/playtest: a dev-only allocation under it would be missed",
 			Fix: "use %ifdef / %ifndef / %else on a flavour define here, or move the condition into a %define"})
 	}
 	regionHeld := 0
-	for _, k := range keys {
+	for _, k := range slices.SortedFunc(maps.Keys(all), func(a, b allocSiteKey) int {
+		return cmp.Or(a.compare(b.allocOrigin), cmp.Compare(a.Tok, b.Tok))
+	}) {
 		s := all[k]
 		if s.Row.Class == "kernel" && k.File == l.regionFile && s.Func == l.regionFunc {
 			regionHeld++

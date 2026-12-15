@@ -65,32 +65,20 @@ func TestMapFromTheBuildsCommit(t *testing.T) {
 	}
 	idx := read("index.md")
 	for _, w := range []string{"Code map of build tmap1", "[alpha](modules/alpha.md)", "[beta](modules/beta.md)", "commit " + commit[:12]} {
-		if !strings.Contains(idx, w) {
-			t.Errorf("index.md lacks %q:\n%s", w, idx)
-		}
+		errIf(t, !strings.Contains(idx, w), "index.md lacks %q:\n%s", w, idx)
 	}
 	syms := read("SYMBOLS.tsv")
-	if strings.Contains(syms, "a_later") {
-		t.Error("the map read the working tree, not the build's commit")
-	}
+	errIf(t, strings.Contains(syms, "a_later"), "the map read the working tree, not the build's commit")
 	for _, w := range []string{"a_main\tfunc\talpha\tsrc/a.c\t3\t0x003c9e80\t64\ttrue\tRuns alpha once per frame.", "b_inner\tfunc\tbeta\tsrc/b.c\t2\t0x003c9ee0", "asm_hook\tasm\tbeta\tsrc/asm/x.asm\t2\t0x003b5000", "a_knob\tdata\talpha\tsrc/a.c\t1\t0x003d0000"} {
-		if !strings.Contains(syms, w) {
-			t.Errorf("SYMBOLS.tsv lacks %q:\n%s", w, syms)
-		}
+		errIf(t, !strings.Contains(syms, w), "SYMBOLS.tsv lacks %q:\n%s", w, syms)
 	}
 	calls := read("CALLS.tsv")
-	if !strings.Contains(calls, "a_main\tb_entry\talpha\tbeta") || !strings.Contains(calls, "asm_hook\tb_entry\tbeta\tbeta") {
-		t.Errorf("CALLS.tsv:\n%s", calls)
-	}
+	errIf(t, !strings.Contains(calls, "a_main\tb_entry\talpha\tbeta") || !strings.Contains(calls, "asm_hook\tb_entry\tbeta\tbeta"), "CALLS.tsv:\n%s", calls)
 	a := read("modules/alpha.md")
-	if !strings.Contains(a, "The alpha module.") || !strings.Contains(a, "1 of them into a symbol that is not an entry point") || !strings.Contains(a, "`a_knob`") {
-		t.Errorf("alpha.md:\n%s", a)
-	}
+	errIf(t, !strings.Contains(a, "The alpha module.") || !strings.Contains(a, "1 of them into a symbol that is not an entry point") || !strings.Contains(a, "`a_knob`"), "alpha.md:\n%s", a)
 	// a missing description is a draft row, never an error
 	d := read("DRAFT_DESCRIPTIONS.tsv")
-	if !strings.Contains(d, "function:src/b.c:b_entry\tfunction") || !strings.Contains(d, "module:beta\tmodule") || strings.Contains(d, "function:src/a.c:a_main") {
-		t.Errorf("drafts:\n%s", d)
-	}
+	errIf(t, !strings.Contains(d, "function:src/b.c:b_entry\tfunction") || !strings.Contains(d, "module:beta\tmodule") || strings.Contains(d, "function:src/a.c:a_main"), "drafts:\n%s", d)
 	if res.Missing == 0 || !strings.Contains(read("map.json"), `"tag": "tmap1"`) {
 		t.Error(res.Missing)
 	}
@@ -142,9 +130,7 @@ func TestMapNotesAWorkingTreeSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Notes) == 0 || !strings.Contains(res.Notes[0], "not in this repository") {
-		t.Errorf("a commit that is not here must say so: %v", res.Notes)
-	}
+	errIf(t, len(res.Notes) == 0 || !strings.Contains(res.Notes[0], "not in this repository"), "a commit that is not here must say so: %v", res.Notes)
 }
 
 func TestMapRefusesAManifestOfAnotherTag(t *testing.T) {

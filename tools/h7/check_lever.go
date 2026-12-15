@@ -25,7 +25,6 @@ import (
 const (
 	leverTable    = "docs/modules/knobs.tsv"
 	leverGov      = "src/gov.c"
-	leverModules  = "docs/modules/modules.json"
 	leverBaseline = "tests/integ_lever_baseline.txt"
 )
 
@@ -34,7 +33,7 @@ func init() {
 		ID:     "lever",
 		Short:  "every knob is classified (lever or fixed); a lever has an LR_* id and is written only by the governor or its module",
 		Rule:   "D-arch-18 check 4, D-proc-96, #133",
-		Inputs: []string{"src/**", leverTable, leverModules, leverBaseline},
+		Inputs: []string{"src/**", leverTable, mapModulesJSON, leverBaseline},
 		Run:    checkLever,
 	})
 }
@@ -152,16 +151,16 @@ func leverRun(ctx context.Context, t *fileTree, getIx func() (*sxIndex, error)) 
 		}
 		return t.Text(ctx, p)
 	}
-	if !t.set[leverModules] && !t.set[leverTable] {
+	if !t.set[mapModulesJSON] && !t.set[leverTable] {
 		return nil, nil, nil // no module map and no knob table: a tree that has no code map to classify
 	}
-	modText, err := read(leverModules)
+	modText, err := read(mapModulesJSON)
 	if err != nil {
 		return nil, nil, err
 	}
 	mods, err := sxParseModules(modText)
 	if err != nil {
-		return nil, failFindings(leverModules, "lever", []string{leverModules + ": " + err.Error()}, "repair modules.json"), nil
+		return nil, failFindings(mapModulesJSON, "lever", []string{mapModulesJSON + ": " + err.Error()}, "repair modules.json"), nil
 	}
 	tbl, err := read(leverTable)
 	if err != nil {

@@ -20,13 +20,9 @@ func TestKernelPinParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Size != 6 || !p.matches(k) || p.matches([]byte("kernes")) || p.matches(k[:5]) {
-		t.Errorf("pin %+v: matches the kernel, not a flipped byte, not a short file", p)
-	}
+	errIf(t, p.Size != 6 || !p.matches(k) || p.matches([]byte("kernes")) || p.matches(k[:5]), "pin %+v: matches the kernel, not a flipped byte, not a short file", p)
 	d := p.defines()
-	if len(d) != 9 || d[0] != "KS_SIZE=6" || !strings.HasPrefix(d[1], "KS_H0=0x") || !strings.HasSuffix(d[8], "u") {
-		t.Errorf("defines %v", d)
-	}
+	errIf(t, len(d) != 9 || d[0] != "KS_SIZE=6" || !strings.HasPrefix(d[1], "KS_H0=0x") || !strings.HasSuffix(d[8], "u"), "defines %v", d)
 	for _, bad := range []string{"# key\tvalue\nsize\t6\n", "# key\tvalue\nsha256\tab\nsize\t6\n", "# a\tb\nsize\t6\n"} {
 		if _, err := parseKernelPin(bad); err == nil {
 			t.Errorf("accepted %q", bad)
@@ -47,16 +43,10 @@ func TestAddKernelSectionReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	sec, err := findKernelSection(x)
-	if err != nil || sec == nil {
-		t.Fatalf("section: %v %v", sec, err)
-	}
-	if sec.Flags != 0 || sec.VA != info.va || sec.Raw != info.raw || sec.VA < cave.va+cave.vs {
-		t.Errorf("section %+v after the cave %+v", sec, cave)
-	}
+	fatalIf(t, err != nil || sec == nil, "section: %v %v", sec, err)
+	errIf(t, sec.Flags != 0 || sec.VA != info.va || sec.Raw != info.raw || sec.VA < cave.va+cave.vs, "section %+v after the cave %+v", sec, cave)
 	got, err := sec.bytes(x, int64(len(k)))
-	if err != nil || !bytes.Equal(got, k) {
-		t.Errorf("read back differs: %v", err)
-	}
+	errIf(t, err != nil || !bytes.Equal(got, k), "read back differs: %v", err)
 	if _, err := sec.bytes(x, sec.RawSz+1); err == nil {
 		t.Error("a read past the raw size is accepted")
 	}
@@ -76,13 +66,9 @@ func TestKreadRoundConstants(t *testing.T) {
 	s := string(b)
 	i := strings.Index(s, "K256[64] = {")
 	j := strings.Index(s[i:], "};")
-	if i < 0 || j < 0 {
-		t.Fatal("K256 table not found in swap_core.c")
-	}
+	fatalIf(t, i < 0 || j < 0, "K256 table not found in swap_core.c")
 	got := regexp.MustCompile(`0x([0-9a-f]{8})\b`).FindAllStringSubmatch(s[i:i+j], -1)
-	if len(got) != 64 {
-		t.Fatalf("%d constants, want 64", len(got))
-	}
+	fatalIf(t, len(got) != 64, "%d constants, want 64", len(got))
 	n := 0
 	for p := int64(2); n < 64; p++ {
 		if !big.NewInt(p).ProbablyPrime(20) {

@@ -30,6 +30,12 @@ func keys(m map[string]int) []string {
 	return s
 }
 
+func TestReldevMapNamesReadValueNameRowsOnly(t *testing.T) {
+	t.Parallel()
+	got := reldevMapNames("-- Symbols --\nValue Name\n0042BD3C  OCC_x\n00000005  GOR\nzzzz  nothex\n0042BD3C  two names\n")
+	errIf(t, len(got) != 2 || !got["OCC_x"] || !got["GOR"], "%v", got)
+}
+
 func TestReldevCScannerFindsDefinitionsNotDeclarations(t *testing.T) {
 	t.Parallel()
 	// what `gcc -E` leaves: no directives, no comments, macros expanded
@@ -44,7 +50,10 @@ func TestReldevCScannerFindsDefinitionsNotDeclarations(t *testing.T) {
 		"__asm__(\".text\\n.globl fa_s_c87\\n\" \"fa_s_c87\" \":\\n    pushl $\" \"1\" \"\\n    jmp pf_post\\n\");\n" +
 		"__asm__(\"b42_tick:\\n    call x\");\n" +
 		"const char *label = \"hp:\";\n"
-	got := cDefsAt(src)
+	got := map[string]int{}
+	for n, d := range cDefs(src) {
+		got[n] = d.Line
+	}
 	for _, n := range []string{"g1", "g2", "g3", "def", "tv", "anon", "fp", "msg", "attr_fn", "s1", "sdef", "xq_hold", "inl", "tab", "slw_nop", "fa_s_c87", "b42_tick"} {
 		if _, ok := got[n]; !ok {
 			t.Errorf("%s missing in %v", n, keys(got))
@@ -114,9 +123,7 @@ func TestReldevAsmViewsFollowTheGuards(t *testing.T) {
 	if only["whole_dev"].File != "src/dev/d.asm" || only["dev_a"].Line != 3 {
 		t.Errorf("sites: %+v %+v", only["whole_dev"], only["dev_a"])
 	}
-	if strings.Join(both, " ") != "both" {
-		t.Errorf("both %v", both)
-	}
+	errIf(t, strings.Join(both, " ") != "both", "both %v", both)
 }
 
 func TestReldevAccNamesDefinedInDevAndLiveAreExempt(t *testing.T) {
@@ -137,9 +144,7 @@ func TestReldevAccNamesDefinedInDevAndLiveAreExempt(t *testing.T) {
 	if want := "OCC_devonly OCC_dupb OCC_inwhole"; strings.Join(got, " ") != want {
 		t.Errorf("dev only %v, want %s", got, want)
 	}
-	if strings.Join(both, " ") != "OCC_dup" {
-		t.Errorf("both %v", both)
-	}
+	errIf(t, strings.Join(both, " ") != "OCC_dup", "both %v", both)
 }
 
 // ---- the image ----
@@ -165,9 +170,7 @@ func relXBE(ords ...uint32) []byte {
 func TestReldevImportsEqualStockPassExtraFailsAllowWaivesAndGoesStale(t *testing.T) {
 	t.Parallel()
 	stock, err := reldevImports(relXBE(1, 2, 3))
-	if err != nil || len(stock) != 3 || !stock[1] || !stock[3] {
-		t.Fatalf("%v %v", stock, err)
-	}
+	fatalIf(t, err != nil || len(stock) != 3 || !stock[1] || !stock[3], "%v %v", stock, err)
 	set := &reldevSet{C: map[string]reldevSite{"OCC_a": {}}, Asm: map[string]reldevSite{"b": {}}, Known: relSet("OCC_a")}
 	in := func(xbe []byte, allow string) reldevOut {
 		return reldevJudge(reldevIn{set: set, relMap: relMapText(), devMaps: []string{relMapText("OCC_a", "b")}, xbe: xbe, stock: relXBE(1, 2, 3), allow: allow, minC: 1, minAsm: 1})
@@ -176,16 +179,12 @@ func TestReldevImportsEqualStockPassExtraFailsAllowWaivesAndGoesStale(t *testing
 		t.Errorf("same set: %+v", o.findings)
 	}
 	o := in(relXBE(1, 2, 3, 99), "")
-	if len(o.findings) != 1 || !strings.Contains(o.findings[0].Msg, "ordinal 99") || o.findings[0].File != reldevAllowFile {
-		t.Errorf("extra: %+v", o.findings)
-	}
+	errIf(t, len(o.findings) != 1 || !strings.Contains(o.findings[0].Msg, "ordinal 99") || o.findings[0].File != reldevAllowFile, "extra: %+v", o.findings)
 	if o := in(relXBE(1, 2, 3, 99), "# c\n99\tneeded for x\n"); len(o.findings) != 0 {
 		t.Errorf("allowed: %+v", o.findings)
 	}
 	o = in(relXBE(3, 2, 1), "99\tneeded for x\n")
-	if len(o.findings) != 1 || !strings.Contains(o.findings[0].Fix, "delete the row") {
-		t.Errorf("stale: %+v", o.findings)
-	}
+	errIf(t, len(o.findings) != 1 || !strings.Contains(o.findings[0].Fix, "delete the row"), "stale: %+v", o.findings)
 	for _, bad := range []string{"99\t\n", "x\twhy\n", "1\ta\n1\tb\n", "99 no tab\n"} {
 		if _, err := reldevAllow(bad); err == nil {
 			t.Errorf("allow %q accepted", bad)
@@ -239,18 +238,14 @@ func relRun(set *reldevSet, rel []string, dev []string, ords ...uint32) reldevOu
 func TestReldevCleanReleasePasses(t *testing.T) {
 	t.Parallel()
 	o := relRun(relFixtureSet(), []string{"live_l", "OCC_live_g"}, relDevNames, 1, 2, 3)
-	if len(o.findings) != 0 || !strings.Contains(o.info[0], "none of 6 dev symbol(s)") {
-		t.Errorf("%+v %v", o.findings, o.info)
-	}
+	errIf(t, len(o.findings) != 0 || !strings.Contains(o.info[0], "none of 6 dev symbol(s)"), "%+v %v", o.findings, o.info)
 }
 
 func TestReldevPlantedDevSymbolsFail(t *testing.T) {
 	t.Parallel()
 	for _, plant := range relDevNames {
 		o := relRun(relFixtureSet(), []string{"live_l", plant}, relDevNames, 1, 2, 3)
-		if len(o.findings) != 1 || !strings.Contains(o.findings[0].Msg, "dev symbol "+plant+" is in the release link map") || o.findings[0].File != "src/dev/d.c" || o.findings[0].Line == 0 {
-			t.Errorf("%s: %+v", plant, o.findings)
-		}
+		errIf(t, len(o.findings) != 1 || !strings.Contains(o.findings[0].Msg, "dev symbol "+plant+" is in the release link map") || o.findings[0].File != "src/dev/d.c" || o.findings[0].Line == 0, "%s: %+v", plant, o.findings)
 	}
 }
 
@@ -262,9 +257,7 @@ func TestReldevScanThatFindsNothingInTheDevMapsFails(t *testing.T) {
 		for _, f := range o.findings {
 			found = found || strings.Contains(f.Msg, "reads too little")
 		}
-		if !found {
-			t.Errorf("%s: %+v", name, o.findings)
-		}
+		errIf(t, !found, "%s: %+v", name, o.findings)
 	}
 }
 
@@ -280,14 +273,10 @@ func TestReldevEmptyDerivationAndMissingDevMapsFail(t *testing.T) {
 		t.Errorf("%v", msgs)
 	}
 	o = reldevJudge(reldevIn{set: relFixtureSet(), relMap: relMapText(), xbe: relXBE(1, 2, 3), stock: relXBE(1, 2, 3)})
-	if len(o.findings) == 0 || !strings.Contains(o.findings[0].Msg, "no dev map") {
-		t.Errorf("%+v", o.findings)
-	}
+	errIf(t, len(o.findings) == 0 || !strings.Contains(o.findings[0].Msg, "no dev map"), "%+v", o.findings)
 	// a release "map" that is not a map
 	o = reldevJudge(reldevIn{set: relFixtureSet(), relMap: "Value Name\n", xbe: relXBE(1, 2, 3), stock: relXBE(1, 2, 3)})
-	if len(o.findings) != 1 || !strings.Contains(o.findings[0].Msg, "not a NASM map") {
-		t.Errorf("%+v", o.findings)
-	}
+	errIf(t, len(o.findings) != 1 || !strings.Contains(o.findings[0].Msg, "not a NASM map"), "%+v", o.findings)
 }
 
 func TestReldevCoverageGuardAndKeywordGuard(t *testing.T) {
@@ -300,9 +289,7 @@ func TestReldevCoverageGuardAndKeywordGuard(t *testing.T) {
 	for _, f := range o.findings {
 		found = found || strings.Contains(f.Msg, "the C scan knows")
 	}
-	if !found {
-		t.Errorf("coverage: %+v", o.findings)
-	}
+	errIf(t, !found, "coverage: %+v", o.findings)
 	kw := relFixtureSet()
 	kw.C["OCC_while"] = reldevSite{"src/dev/d.c", 9}
 	o = relRun(kw, []string{"live_l"}, append([]string{"OCC_while"}, relDevNames...), 1, 2, 3)
@@ -310,15 +297,11 @@ func TestReldevCoverageGuardAndKeywordGuard(t *testing.T) {
 	for _, f := range o.findings {
 		found = found || strings.Contains(f.Msg, "OCC_while is a C keyword")
 	}
-	if !found {
-		t.Errorf("keyword: %+v", o.findings)
-	}
+	errIf(t, !found, "keyword: %+v", o.findings)
 }
 
 func TestReldevAllowFileHeaderRowsAreComments(t *testing.T) {
 	t.Parallel()
 	al, err := reldevAllow("# kernel imports the release image may hold\n\n12\tneeded\n")
-	if err != nil || len(al) != 1 || al[12] != "needed" {
-		t.Errorf("%v %v", al, err)
-	}
+	errIf(t, err != nil || len(al) != 1 || al[12] != "needed", "%v %v", al, err)
 }

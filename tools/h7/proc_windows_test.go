@@ -76,9 +76,7 @@ func TestCancelKillsTheProcessTree(t *testing.T) {
 		t.Fatal("a cancelled command must report an error")
 	}
 	pid := <-w.pid
-	if pid == 0 {
-		t.Fatal("helper did not print its child's pid")
-	}
+	fatalIf(t, pid == 0, "helper did not print its child's pid")
 	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid))
 	if err != nil {
 		if err == syscall.Errno(87) { // ERROR_INVALID_PARAMETER: no such process, the tree is gone

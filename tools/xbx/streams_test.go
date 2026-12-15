@@ -458,51 +458,25 @@ func TestSnapshotAndCounters(t *testing.T) {
 // ---- the commands
 
 func newStreamsEnv(t *testing.T) (*cmdEnv, *fakeStreams) {
-	e := &cmdEnv{t: t, agent: t.TempDir(), builds: t.TempDir()}
-	t.Setenv("XBX_AGENT", e.agent)
-	t.Setenv("XBX_BUILDS", e.builds)
-	t.Setenv("XBX_TICKET", "")
-	e.seat(true)
 	f := newFakeStreams(t)
-	linkOverride = func(port int) (net.PacketConn, linkPlan, *net.UDPAddr, *net.UDPAddr, error) {
-		conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
-		return conn, linkPlan{CIP: loop.To4(), Conf: Config{ConsoleIP: "127.0.0.1"}}, f.addr(), f.addr(), err
-	}
-	t.Cleanup(func() { linkOverride = nil })
-	return e, f
+	return cmdEnvAt(t, f.addr()), f
 }
 
 func TestCmdTelemLs(t *testing.T) {
 	e, f := newStreamsEnv(t)
 	f.addBatch()
-	code, out, errs := e.run("telem", "ls")
-	if code != 0 || !strings.Contains(out, "frame") || !strings.Contains(out, "ring") || !strings.Contains(out, "batches 0..0") || !strings.Contains(out, "counters") {
-		t.Fatalf("ls: %d %q %q", code, out, errs)
-	}
-	code, out, _ = e.run("telem", "ls", "frame")
-	if code != 0 || !strings.Contains(out, "frame_us") || !strings.Contains(out, "f32[3]") || !strings.Contains(out, "+8") {
-		t.Fatalf("ls frame: %d %q", code, out)
-	}
-	if code, _, errs := e.run("telem", "ls", "nope"); code != 2 || !strings.Contains(errs, "no stream") {
-		t.Fatalf("an unknown stream is refused: %d %q", code, errs)
-	}
+	e.prints(0, "frame|ring|batches 0..0|counters", "telem", "ls")
+	e.prints(0, "frame_us|f32[3]|+8", "telem", "ls", "frame")
+	e.warns(2, "no stream", "telem", "ls", "nope")
 }
 
 func TestCmdTelemPullCapture(t *testing.T) {
 	e, f := newStreamsEnv(t)
 	e.nm("tfake", map[string]uint32{"telem_on": fsTelemOn})
 	dir := filepath.Join(t.TempDir(), "cap")
-	code, out, errs := e.run("telem", "pull", "--capture", "300ms", "--out", dir)
-	if code != 0 {
-		t.Fatalf("pull: %d %q %q", code, out, errs)
-	}
+	e.prints(0, "frame_us|fps|frames       seq 1..|0 gaps|counters that moved", "telem", "pull", "--capture", "300ms", "--out", dir)
 	if f.on || f.pokes != 2 {
 		t.Fatalf("the capture must be switched on and off again: on=%v pokes=%d", f.on, f.pokes)
-	}
-	for _, w := range []string{"frame_us", "fps", "frames       seq 1..", "0 gaps", "counters that moved"} {
-		if !strings.Contains(out, w) {
-			t.Fatalf("summary lacks %q:\n%s", w, out)
-		}
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "frame.tsv"))
 	if err != nil {
@@ -526,10 +500,7 @@ func TestCmdTelemPullCapture(t *testing.T) {
 func TestCmdTelemTail(t *testing.T) {
 	e, f := newStreamsEnv(t)
 	e.nm("tfake", map[string]uint32{"telem_on": fsTelemOn})
-	code, out, errs := e.run("telem", "tail", "--capture", "--seconds", "1", "--fields", "seq,frame_us,cam")
-	if code != 0 {
-		t.Fatalf("tail: %d %q %q", code, out, errs)
-	}
+	out := e.prints(0, "", "telem", "tail", "--capture", "--seconds", "1", "--fields", "seq,frame_us,cam")
 	ls := strings.Split(strings.TrimSpace(out), "\n")
 	if ls[0] != "seq\tframe_us\tcam" || len(ls) < 5 {
 		t.Fatalf("tail output: %q", out)
@@ -537,7 +508,5 @@ func TestCmdTelemTail(t *testing.T) {
 	if f.on {
 		t.Fatal("the capture must be off after the tail")
 	}
-	if code, _, errs := e.run("telem", "tail", "--fields", "nope", "frame"); code != 2 || !strings.Contains(errs, "no field") {
-		t.Fatalf("an unknown field is refused: %d %q", code, errs)
-	}
+	e.warns(2, "no field", "telem", "tail", "--fields", "nope", "frame")
 }

@@ -59,7 +59,7 @@ the stock xbe + the .cave section, the C module (gcc), the asm (nasm), the hook 
   --dirty         build from a dirty tree or outside git (local experiments only; never cached).
 Cache: %LOCALAPPDATA%\h7\cache, keyed on the git tree id of src/, the stock sha, the toolchain versions and everything
 that selects the bytes; the 12 newest entries are kept (cacheKeep). H7_CACHE=DIR moves it, H7_CACHE=off or --no-cache skips it.
-Stock xbe (local only, sha-checked): H7_BASE_XBE=<file>, else <root>/base/defaultHaloCE.xbe, else base/ or HaloCeHD/base/ of a parent folder
+Stock xbe (local only, sha-checked): H7_BASE_XBE=<file>, else <root>/base/ (the stock_name of src/recipe/image.tsv), else base/ of a parent folder or its main checkout
 (the project folder), so a clean clone, a reviewer's checkout and the gate's merge worktree find it.
 Environment: H720_CC, H720_LD, H720_NASM, H720_TOOLCHAIN (the tools: found by walking up from the current directory or this program to a toolchain/bin, so a checkout outside the project folder (outside wt/) needs H720_TOOLCHAIN=<project>/toolchain/bin, the folder holding i686-elf-gcc.exe), H720_COPT.
 Exit: 0 built, 1 a build step failed, 2 refused (bad flag, bad tag, dirty tree, output exists).

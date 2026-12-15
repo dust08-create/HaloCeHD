@@ -9,17 +9,20 @@ import (
 	"testing"
 )
 
-// synthPE is a minimal PE image (a made-up one: no real kernel bytes): the DOS pointer, the signature, TimeDateStamp, ImageBase and SizeOfImage.
+// synthPE is a minimal PE image (a made-up one: no real kernel bytes): the DOS header, the signature, TimeDateStamp, the PE32 magic, ImageBase and SizeOfImage.
 func synthPE(stamp, base, size uint32) []byte {
 	b := make([]byte, 0x200)
 	const lf = 0x80
 	binary.LittleEndian.PutUint32(b[0x3c:], lf)
+	copy(b, "MZ")
 	copy(b[lf:], "PE\x00\x00")
 	binary.LittleEndian.PutUint32(b[lf+8:], stamp)
+	binary.LittleEndian.PutUint16(b[lf+24:], 0x10b) // PE32
 	binary.LittleEndian.PutUint32(b[lf+24+28:], base)
 	binary.LittleEndian.PutUint32(b[lf+24+56:], size)
-	binary.LittleEndian.PutUint16(b[lf+6:], 1)    // one section: .text, VirtualSize 0x100
-	binary.LittleEndian.PutUint16(b[lf+20:], 0xe0) // SizeOfOptionalHeader
+	binary.LittleEndian.PutUint32(b[lf+24+92:], 16) // data directories
+	binary.LittleEndian.PutUint16(b[lf+6:], 1)      // one section: .text, VirtualSize 0x100
+	binary.LittleEndian.PutUint16(b[lf+20:], 0xe0)  // SizeOfOptionalHeader
 	tab := lf + 24 + 0xe0
 	copy(b[tab:], ".text")
 	binary.LittleEndian.PutUint32(b[tab+8:], 0x100)
@@ -47,22 +50,16 @@ func TestCheckKernelMapStamp(t *testing.T) {
 	t.Parallel()
 	img := synthPE(0xAA1C7BAB, 0x80010000, 0x1000)
 	weak, err := checkKernelMap(img, synthMap("aa1c7bab", "0000000080010000", "0000000080010010"))
-	if err != nil || weak {
-		t.Errorf("matching stamp: weak=%v err=%v", weak, err)
-	}
+	errIf(t, err != nil || weak, "matching stamp: weak=%v err=%v", weak, err)
 	_, err = checkKernelMap(img, synthMap("aa1c7bac", "0000000080010000", "0000000080010010"))
-	if err == nil || !strings.Contains(err.Error(), "another build") {
-		t.Errorf("a stamp mismatch must be refused: %v", err)
-	}
+	errIf(t, err == nil || !strings.Contains(err.Error(), "another build"), "a stamp mismatch must be refused: %v", err)
 }
 
 func TestCheckKernelMapRepro(t *testing.T) {
 	t.Parallel()
 	img := synthPE(0xAA1C7BAB, 0x80010000, 0x1000)
 	weak, err := checkKernelMap(img, synthMap("00000000", "0000000080010000", "0000000080010010", "0000000080010fff"))
-	if err != nil || !weak {
-		t.Errorf("repro map inside the image: weak=%v err=%v", weak, err)
-	}
+	errIf(t, err != nil || !weak, "repro map inside the image: weak=%v err=%v", weak, err)
 	for name, m := range map[string]string{
 		"symbol past the end": synthMap("00000000", "0000000080010000", "0000000080011000"),
 		"symbol below base":   synthMap("00000000", "0000000080010000", "000000008000ffff"),
@@ -70,7 +67,7 @@ func TestCheckKernelMapRepro(t *testing.T) {
 		"no symbols":          synthMap("00000000", "0000000080010000"),
 		// a sibling build: same base, same image size, symbols inside, but a longer .text
 		"text longer": synthMapLen("00000000", "0000000080010000", 0x180, "0000000080010010"),
-		"not a map":           "hello\n",
+		"not a map":   "hello\n",
 	} {
 		if _, err := checkKernelMap(img, m); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -120,9 +117,7 @@ func TestKernelCommandStoresMap(t *testing.T) {
 		t.Fatalf("the right map: exit %d, %s %s", code, out.String(), errb.String())
 	}
 	got, err := os.ReadFile(mp)
-	if err != nil || !strings.Contains(string(got), "Timestamp is 11223344") {
-		t.Errorf("stored map: %v", err)
-	}
+	errIf(t, err != nil || !strings.Contains(string(got), "Timestamp is 11223344"), "stored map: %v", err)
 	// a reproducible link (timestamp 0) is accepted on the weak check, and says so
 	out.Reset()
 	os.WriteFile(good, []byte(synthMap("00000000", "0000000080010000", "0000000080010010")), 0o644)

@@ -1,0 +1,82 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The data row and the terms row through git (#915): a touched data row owes its 1 % (D-proc-293, the
+// shipped row), a grant lets a new line PASS, and a touched tool whose term count stays FAILs.
+func TestDataAndTermsRows(t *testing.T) {
+	state, dir := t.TempDir(), t.TempDir()
+	t.Setenv("H7_STATE", state)
+	t.Setenv("H7_TICKET", "7")
+	gitFx(t, dir, "init", "-q", "-b", "main")
+	b, err := os.ReadFile("data/targets.tsv")
+	_, row, _ := strings.Cut(string(b), "\ntools/data\t")
+	row, _, _ = strings.Cut(row, "\n")
+	fatalIf(t, err != nil || row == "", "no tools/data row: %v", err)
+	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/data\t"+row+"\ntools/terms/*\tterms\tstep\t1\t-\tnone\ton\tt\n")
+	write(t, dir, termsFile, "halo\n")
+	write(t, dir, "tools/x/data/a.tsv", "# c\na\nb\n")
+	write(t, dir, "tests/x_baseline.txt", "a\n")
+	write(t, dir, "tools/x/a.go", "package x\n\n// halo\nvar a = 1\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "base")
+	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	judge := func() CheckResult {
+		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+		if err != nil || rep != nil {
+			t.Fatalf("%v %+v", err, rep)
+		}
+		r := &Report{}
+		addBudget(context.Background(), e, r)
+		return r.Checks[0]
+	}
+	step := func(rel, body string) CheckResult {
+		write(t, dir, rel, body)
+		gitFx(t, dir, "commit", "-q", "-a", "-m", "step")
+		return judge()
+	}
+	for _, c := range []struct{ rel, body, want string }{
+		{"tools/x/data/a.tsv", "# c\na\nb\nc\n", "8 FAIL"},
+		{"tools/x/data/a.tsv", "# c\na\nc\n", "7 FAIL"},
+		{"tests/x_baseline.txt", "a\nb\n", "8 FAIL"},
+		{"tools/x/data/a.tsv", "# c\na\n# a comment more\n", "PASS"},
+	} {
+		r := step(c.rel, c.body)
+		if (r.Verdict == "PASS") != (c.want == "PASS") || c.want != "PASS" && !strings.Contains(r.Findings[0].Msg, "tools/data 7>"+c.want) {
+			t.Errorf("%s: %+v", c.body, r)
+		}
+		gitFx(t, dir, "reset", "-q", "--hard", "HEAD~1")
+	}
+	step("tools/x/data/a.tsv", "# c\na\nb\nc\n")
+	if err := os.WriteFile(filepath.Join(state, "granted.tsv"), []byte("t\t7\ttools/data\t2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := judge(); r.Verdict != "PASS" {
+		t.Errorf("a grant of the line and the fee for one more data line: %+v", r)
+	}
+	gitFx(t, dir, "reset", "-q", "--hard", "HEAD~1")
+	if r := step("tools/x/a.go", "package x\n\n// halo\nvar a = 2\n"); r.Verdict != "FAIL" || !strings.Contains(r.Findings[0].Msg, "tools/terms/x 1>1 FAIL") {
+		t.Errorf("a touched tool with the same term count: %+v", r)
+	}
+	if r := step("tools/x/a.go", "package x\n\nvar a = 3\n"); r.Verdict != "PASS" {
+		t.Errorf("a touched tool with fewer terms: %+v", r)
+	}
+}
+
+func TestOriginRepo(t *testing.T) {
+	dir := t.TempDir()
+	gitFx(t, dir, "init", "-q", "-b", "main")
+	if got := originRepo(dir); got != "" {
+		t.Errorf("no remote: %q", got)
+	}
+	gitFx(t, dir, "remote", "add", "origin", "git@github.com:o/n.git")
+	if got := originRepo(dir); got != "o/n" {
+		t.Errorf("%q", got)
+	}
+}

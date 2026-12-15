@@ -21,20 +21,36 @@ type cmdEnv struct {
 	f      *fakeXL
 	agent  string
 	builds string
+	limit  string // the --timeout of every run
 }
 
 func newCmdEnv(t *testing.T) *cmdEnv {
-	e := &cmdEnv{t: t, f: newFakeXL(t), agent: t.TempDir(), builds: t.TempDir()}
+	f := newFakeXL(t)
+	e := cmdEnvAt(t, f.addr())
+	e.f = f
+	return e
+}
+
+// cmdEnvAt is a command env with fresh folders, a held seat and a link to the fake console at addr.
+func cmdEnvAt(t *testing.T, addr *net.UDPAddr) *cmdEnv {
+	e := &cmdEnv{t: t, agent: t.TempDir(), builds: t.TempDir(), limit: "4s"}
 	t.Setenv("XBX_AGENT", e.agent)
 	t.Setenv("XBX_BUILDS", e.builds)
 	t.Setenv("XBX_TICKET", "")
 	e.seat(true)
 	linkOverride = func(port int) (net.PacketConn, linkPlan, *net.UDPAddr, *net.UDPAddr, error) {
 		conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
-		return conn, linkPlan{CIP: loop.To4(), Conf: Config{ConsoleIP: "127.0.0.1"}}, e.f.addr(), e.f.addr(), err
+		return conn, linkPlan{CIP: loop.To4(), Conf: Config{ConsoleIP: "127.0.0.1"}}, addr, addr, err
 	}
 	t.Cleanup(func() { linkOverride = nil })
 	return e
+}
+
+// store puts small files on the fake console's disk; holds fails unless every name is there (want) or none is (!want).
+func (e *cmdEnv) store(names ...string) {
+	for _, n := range names {
+		e.f.files[n] = []byte("x")
+	}
 }
 
 func (e *cmdEnv) seat(held bool) {
@@ -50,11 +66,47 @@ func (e *cmdEnv) seat(held bool) {
 	}
 }
 
-// run: xbx --ticket 630 --timeout 4s ARGS
+// run: xbx --ticket 630 --timeout LIMIT ARGS
 func (e *cmdEnv) run(args ...string) (code int, out, errs string) {
 	var o, er bytes.Buffer
-	code = realMain(append([]string{"--ticket", "630", "--timeout", "4s"}, args...), &o, &er)
+	code = realMain(append([]string{"--ticket", "630", "--timeout", e.limit}, args...), &o, &er)
 	return code, o.String(), er.String()
+}
+
+// expect runs the command and fails the test unless it exits with code and prints every one of texts (separated by |) on
+// stdout (prints) or stderr (warns). It returns what that stream got.
+func (e *cmdEnv) expect(code int, texts string, stderr bool, args []string) string {
+	e.t.Helper()
+	got, out, errs := e.run(args...)
+	s := out
+	if stderr {
+		s = errs
+	}
+	for _, x := range strings.Split(texts, "|") {
+		if got != code || !strings.Contains(s, x) {
+			e.t.Fatalf("xbx %q: exit %d, want %d with %q (on stderr: %v)\nstdout: %s\nstderr: %s", args, got, code, x, stderr, out, errs)
+		}
+	}
+	return s
+}
+
+func (e *cmdEnv) prints(code int, texts string, args ...string) string {
+	e.t.Helper()
+	return e.expect(code, texts, false, args)
+}
+
+func (e *cmdEnv) warns(code int, texts string, args ...string) string {
+	e.t.Helper()
+	return e.expect(code, texts, true, args)
+}
+
+// locFile is a local file of a fresh folder.
+func locFile(t *testing.T, name string, data []byte) string {
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 func (e *cmdEnv) nm(tag string, syms map[string]uint32) {
@@ -81,102 +133,68 @@ func TestCmdToggleVerify(t *testing.T) {
 			}()
 		}
 	}
-	if code, out, errs := e.run("toggle", "camo", "show"); code != 0 || !strings.Contains(out, "off") {
-		t.Fatalf("show: %d %q %q", code, out, errs)
-	}
-	code, out, errs := e.run("toggle", "camo", "on")
-	if code != 0 || !strings.Contains(out, "verified") {
-		t.Fatalf("on: %d %q %q", code, out, errs)
-	}
-	if code, out, _ := e.run("toggle", "camo", "on"); code != 0 || !strings.Contains(out, "already on") || e.f.pokes.Load() != 1 {
-		t.Fatalf("on again must write nothing: %d %q (%d pokes)", code, out, e.f.pokes.Load())
+	e.prints(0, "off", "toggle", "camo", "show")
+	e.prints(0, "verified", "toggle", "camo", "on")
+	e.prints(0, "already on", "toggle", "camo", "on")
+	if n := e.f.pokes.Load(); n != 1 {
+		t.Fatalf("on again must write nothing: %d pokes", n)
 	}
 	// a console that never applies the request: the verify fails (exit 1)
 	e.f.onPoke = nil
 	e.f.mem[0x104] = 0
-	if code, _, errs := e.run("toggle", "camo", "on"); code != 1 || !strings.Contains(errs, "still reads") {
-		t.Fatalf("an unapplied toggle must fail: %d %q", code, errs)
-	}
+	e.warns(1, "still reads", "toggle", "camo", "on")
 }
 
 func TestCmdWaitExitCodes(t *testing.T) {
 	e := newCmdEnv(t)
-	if code, out, errs := e.run("wait", "frame>=300", "map==b30"); code != 0 || !strings.Contains(out, "all conditions held") {
-		t.Fatalf("held: %d %q %q", code, out, errs)
-	}
-	if code, _, errs := e.run("--timeout", "1200ms", "wait", "frame>=999"); code != 1 || !strings.Contains(errs, "timed out") {
-		t.Fatalf("timeout with the console answering: %d %q", code, errs)
-	}
-	if code, _, _ := e.run("wait", "frame~~3"); code != 2 {
-		t.Fatalf("a bad condition is refused: %d", code)
-	}
+	e.prints(0, "all conditions held", "wait", "frame>=300", "map==b30")
+	e.warns(1, "timed out", "--timeout", "1200ms", "wait", "frame>=999") // the console answers
+	e.warns(2, "", "wait", "frame~~3")
 	// silent console: only the hello is answered
 	e.f.dropReq = func(n int64) bool { return n > 1 }
-	if code, _, errs := e.run("--timeout", "1200ms", "wait", "frame>=300"); code != 3 {
-		t.Fatalf("a silent console is exit 3: %d %q", code, errs)
-	}
+	e.warns(3, "", "--timeout", "1200ms", "wait", "frame>=300")
 }
 
 func TestCmdPokeRouting(t *testing.T) {
 	e := newCmdEnv(t)
 	// --code goes out as a cpoke (op 5) and shows the read-back
-	code, out, errs := e.run("poke", "--code", "0x10010=hex:c3")
-	if code != 0 || !strings.Contains(out, "read-back c3") || e.f.mem[0x10] != 0xC3 {
-		t.Fatalf("cpoke: %d %q %q mem=%x", code, out, errs, e.f.mem[0x10])
-	}
+	e.prints(0, "read-back c3", "poke", "--code", "0x10010=hex:c3")
 	// a plain poke into the read-only range is refused by the console (exit 1) and says use --code
-	if code, out, _ := e.run("poke", "0x10810=u8:1"); code != 1 || !strings.Contains(out, "use --code") {
-		t.Fatalf("read-only poke: %d %q", code, out)
+	e.prints(1, "use --code", "poke", "0x10810=u8:1")
+	e.prints(0, "", "poke", "0x10020=u32:0x01020304")
+	if m := e.f.mem; m[0x10] != 0xC3 || m[0x20] != 4 || m[0x23] != 1 {
+		t.Fatalf("poked memory: %x", m[0x10:0x24])
 	}
-	if code, out, errs := e.run("poke", "0x10020=u32:0x01020304"); code != 0 || e.f.mem[0x20] != 4 || e.f.mem[0x23] != 1 {
-		t.Fatalf("plain poke: %d %q %q", code, out, errs)
-	}
-	if code, _, _ := e.run("poke", "0x10020=u8:300"); code != 2 {
-		t.Fatalf("a bad value is refused before anything is sent: %d", code)
-	}
+	e.warns(2, "", "poke", "0x10020=u8:300") // refused before anything is sent
 	// a poke cut off in the middle prints what was answered before the cut
-	var specs []string
+	args := []string{"--timeout", "600ms", "poke"}
 	for i := 0; i < 100; i++ {
-		specs = append(specs, fmt.Sprintf("%#x=u8:%d", 0x10100+i, i+1))
+		args = append(args, fmt.Sprintf("%#x=u8:%d", 0x10100+i, i+1))
 	}
 	var seen atomic.Int64
 	e.f.dropReq = func(int64) bool { return seen.Add(1) > 2 } // the hello and the first datagram only
-	code, _, errs = e.run(append([]string{"--timeout", "600ms", "poke"}, specs...)...)
-	if code != 3 || !strings.Contains(errs, "stopped part way") || !strings.Contains(errs, "0x00010100") {
-		t.Fatalf("partial poke: %d %q", code, errs)
-	}
+	e.warns(3, "stopped part way|0x00010100", args...)
 }
 
 func TestCmdMissingNmRefused(t *testing.T) {
 	e := newCmdEnv(t)
-	code, _, errs := e.run("peek", "cm_on")
-	if code != 2 || !strings.Contains(errs, "no symbols") {
-		t.Fatalf("a symbol without the console build's .nm is refused: %d %q", code, errs)
-	}
+	e.warns(2, "no symbols", "peek", "cm_on")
 	if e.f.rx.Load() > 1 {
 		t.Fatalf("nothing but the hello may be sent, console saw %d datagrams", e.f.rx.Load())
 	}
-	if code, out, errs := e.run("peek", "0x10000:4"); code != 0 || !strings.Contains(out, "0x00010000") {
-		t.Fatalf("raw peek: %d %q %q", code, out, errs)
-	}
+	e.prints(0, "0x00010000", "peek", "0x10000:4")
 }
 
 func TestEveryConsoleCommandNeedsTheSeat(t *testing.T) {
 	e := newCmdEnv(t)
 	e.seat(false)
-	dir := t.TempDir()
-	loc := filepath.Join(dir, "f.bin")
-	os.WriteFile(loc, []byte("x"), 0o644)
-	cases := [][]string{
+	loc := locFile(t, "f.bin", []byte("x"))
+	for _, args := range [][]string{
 		{"status"}, {"peek", "0x10000"}, {"poke", "0x10000=u8:1"}, {"wait", "frame>=1"}, {"toggle", "camo", "show"}, {"reboot"},
-		{"ls"}, {"rm", "a.bin"}, {"df"}, {"hash", "a.bin"}, {"put", loc, "a.bin"}, {"put", "--dry-run", loc, "a.bin"}, {"get", "a.bin", filepath.Join(dir, "o")},
+		{"ls"}, {"rm", "a.bin"}, {"df"}, {"hash", "a.bin"}, {"put", loc, "a.bin"}, {"put", "--dry-run", loc, "a.bin"}, {"get", "a.bin", loc + ".o"},
 		{"ram", "0x10000", "16"}, {"launch"}, {"link", "hello"},
-	}
-	for _, args := range cases {
-		code, _, errs := e.run(args...)
-		if code != 2 || !strings.Contains(errs, "seat") {
-			t.Errorf("%v without the seat: exit %d %q", args, code, errs)
-		}
+	} {
+		e.warns(2, "seat", args...)
 	}
 	if e.f.rx.Load() != 0 {
 		t.Fatalf("a refused command sent %d datagrams", e.f.rx.Load())
@@ -185,57 +203,36 @@ func TestEveryConsoleCommandNeedsTheSeat(t *testing.T) {
 
 func TestCmdFileCommandsEndToEnd(t *testing.T) {
 	e := newCmdEnv(t)
-	dir := t.TempDir()
 	data := randBytes(21, 120_000)
-	loc := filepath.Join(dir, "up.bin")
-	os.WriteFile(loc, data, 0o644)
+	loc := locFile(t, "up.bin", data)
+	dir := filepath.Dir(loc)
 	lossy(e.f, 25, 25)
-	code, out, errs := e.run("put", loc, "h720dev/xbx/xlt/up.bin")
-	if code != 0 || !strings.Contains(out, "MB/s") || !bytes.Equal(e.f.files["h720dev/xbx/xlt/up.bin"], data) {
-		t.Fatalf("put: %d %q %q", code, out, errs)
+	const up = "h720dev/xbx/xlt/up.bin"
+	e.prints(0, "MB/s", "put", loc, up)
+	if !bytes.Equal(e.f.files[up], data) {
+		t.Fatal("uploaded file differs")
 	}
-	if code, out, _ := e.run("put", "--resume", loc, "h720dev/xbx/xlt/up.bin"); code != 0 || !strings.Contains(out, "nothing to send") {
-		t.Fatalf("put --resume of identical: %d %q", code, out)
-	}
-	if code, out, _ := e.run("put", "--dry-run", dir, "h720dev/xbx/xlt/dir"); code != 0 || !strings.Contains(out, "h720dev/xbx/xlt/dir/up.bin") || !strings.Contains(out, "nothing sent") {
-		t.Fatalf("dry run: %d %q", code, out)
-	}
-	if code, out, _ := e.run("ls", "-R", "h720dev/xbx/xlt"); code != 0 || !strings.Contains(out, "h720dev/xbx/xlt/up.bin") {
-		t.Fatalf("ls: %d %q", code, out)
-	}
-	if code, out, _ := e.run("hash", "--against", loc, "h720dev/xbx/xlt/up.bin"); code != 0 || !strings.Contains(out, "same as") {
-		t.Fatalf("hash: %d %q", code, out)
-	}
+	e.prints(0, "nothing to send", "put", "--resume", loc, up)
+	e.prints(0, "h720dev/xbx/xlt/dir/up.bin|nothing sent", "put", "--dry-run", dir, "h720dev/xbx/xlt/dir")
+	e.prints(0, up, "ls", "-R", "h720dev/xbx/xlt")
+	e.prints(0, "same as", "hash", "--against", loc, up)
 	os.WriteFile(loc, []byte("different"), 0o644)
-	if code, out, _ := e.run("hash", "--against", loc, "h720dev/xbx/xlt/up.bin"); code != 1 || !strings.Contains(out, "DIFFERS") {
-		t.Fatalf("hash differs: %d %q", code, out)
+	e.prints(1, "DIFFERS", "hash", "--against", loc, up)
+	e.prints(0, "", "get", up, filepath.Join(dir, "back.bin"))
+	e.prints(0, "", "get", "h720dev/xbx/xlt", filepath.Join(dir, "tree"))
+	for _, p := range []string{"back.bin", "tree/up.bin"} {
+		if got, _ := os.ReadFile(filepath.Join(dir, p)); !bytes.Equal(got, data) {
+			t.Fatalf("downloaded %s differs", p)
+		}
 	}
-	back := filepath.Join(dir, "back.bin")
-	if code, out, errs := e.run("get", "h720dev/xbx/xlt/up.bin", back); code != 0 {
-		t.Fatalf("get: %d %q %q", code, out, errs)
-	}
-	if got, _ := os.ReadFile(back); !bytes.Equal(got, data) {
-		t.Fatal("downloaded file differs")
-	}
-	if code, out, errs := e.run("get", "h720dev/xbx/xlt", filepath.Join(dir, "tree")); code != 0 {
-		t.Fatalf("get folder: %d %q %q", code, out, errs)
-	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "tree", "up.bin")); !bytes.Equal(got, data) {
-		t.Fatal("folder download differs")
-	}
-	if code, out, _ := e.run("df"); code != 0 || !strings.Contains(out, "1024.0 MiB") {
-		t.Fatalf("df: %d %q", code, out)
-	}
-	if code, out, _ := e.run("rm", "-r", "h720dev/xbx/xlt"); code != 0 || len(e.f.files) != 0 {
-		t.Fatalf("rm -r: %d %q files=%d", code, out, len(e.f.files))
+	e.prints(0, "1024.0 MiB", "df")
+	e.prints(0, "", "rm", "-r", "h720dev/xbx/xlt")
+	if len(e.f.files) != 0 {
+		t.Fatalf("rm -r: files=%d", len(e.f.files))
 	}
 	e.f.files["dev.xbe"] = []byte("x")
-	if code, out, _ := e.run("rm", "dev.xbe"); code != 1 || !strings.Contains(out, "protected") {
-		t.Fatalf("rm of a protected name: %d %q", code, out)
-	}
-	if code, _, _ := e.run("put", loc, "../x"); code != 2 {
-		t.Fatalf("a bad remote name is refused: %d", code)
-	}
+	e.prints(1, "protected", "rm", "dev.xbe")
+	e.warns(2, "", "put", loc, "../x")
 }
 
 func TestCmdRamAndHelp(t *testing.T) {
@@ -244,26 +241,14 @@ func TestCmdRamAndHelp(t *testing.T) {
 		e.f.mem[i] = byte(i)
 	}
 	out := filepath.Join(t.TempDir(), "r.bin")
-	code, text, errs := e.run("ram", "--out", out, "0x10000", "0x400")
-	if code != 0 || !strings.Contains(text, "MB/s") {
-		t.Fatalf("ram: %d %q %q", code, text, errs)
-	}
+	e.prints(0, "MB/s", "ram", "--out", out, "0x10000", "0x400")
 	if got, _ := os.ReadFile(out); !bytes.Equal(got, e.f.mem[:0x400]) {
 		t.Fatal("capture differs")
 	}
-	if code, _, _ := e.run("ram", "0x10000", "0"); code != 2 {
-		t.Fatalf("a zero length is refused: %d", code)
-	}
+	e.warns(2, "", "ram", "0x10000", "0")
 	// every new command has help with usage, example and exit codes
 	for _, c := range []string{"ls", "rm", "df", "hash", "put", "get", "ram", "launch"} {
-		var o, er bytes.Buffer
-		if code := realMain(append([]string{"help"}, strings.Fields(c)...), &o, &er); code != 0 {
-			t.Fatalf("help %s: %d", c, code)
-		}
-		h := o.String()
-		if !strings.Contains(h, "Usage:") || !strings.Contains(h, "Example") || !strings.Contains(h, "Exit codes") {
-			t.Errorf("help of %q lacks usage, example or exit codes:\n%s", c, h)
-		}
+		e.prints(0, "Usage:|Example|Exit codes", "help", c)
 	}
 }
 
@@ -310,35 +295,26 @@ func (e *cmdEnv) rebooting(asTag string, after func(f *fakeXL)) {
 
 func TestCmdPutRefusesBootFiles(t *testing.T) {
 	e := newCmdEnv(t)
-	loc := filepath.Join(t.TempDir(), "x.bin")
-	os.WriteFile(loc, []byte("x"), 0o644)
+	loc := locFile(t, "x.bin", []byte("x"))
 	for _, n := range []string{"dev.xbe", "good.xbe", "test.xbe", "DEV.XBE"} {
-		if code, _, errs := e.run("put", loc, n); code != 2 || !strings.Contains(errs, "boot file") {
-			t.Fatalf("put to %s: %d %q", n, code, errs)
-		}
+		e.warns(2, "boot file", "put", loc, n)
 	}
 	if e.f.putBlks.Load() != 0 {
 		t.Fatal("nothing may be sent")
 	}
-	if code, _, errs := e.run("put", "--boot-file", loc, "test.xbe"); code != 0 {
-		t.Fatalf("--boot-file: %d %q", code, errs)
-	}
+	e.warns(0, "", "put", "--boot-file", loc, "test.xbe")
 }
 
 func TestCmdLaunch(t *testing.T) {
 	e := newCmdEnv(t)
 	e.rebooting("tfake2", nil)
-	code, out, errs := e.run("launch")
-	if code != 0 || !strings.Contains(out, "tfake2") || e.f.reboots.Load() != 1 {
-		t.Fatalf("launch: %d %q %q", code, out, errs)
+	e.prints(0, "tfake2", "launch")
+	if n := e.f.reboots.Load(); n != 1 {
+		t.Fatalf("launch: %d reboots", n)
 	}
 	e.rebooting("tfake3", nil)
-	if code, _, errs := e.run("launch", "--tag", "wanted"); code != 1 || !strings.Contains(errs, "tfake3") {
-		t.Fatalf("launch --tag with another build: %d %q", code, errs)
-	}
-	if code, _, errs := e.run("launch", "--file", "test.xbe"); code != 2 || !strings.Contains(errs, "unavailable") {
-		t.Fatalf("launch --file is removed (#733): %d %q", code, errs)
-	}
+	e.warns(1, "tfake3", "launch", "--tag", "wanted") // another build came up
+	e.warns(2, "unavailable", "launch", "--file", "test.xbe")
 }
 
 // The commands whose console side went away in #733 refuse with "unavailable ... deploy by FTP",
@@ -348,17 +324,11 @@ func TestRemovedCommandsAreUnavailable(t *testing.T) {
 	e.seat(false)
 	for name := range removedCmds {
 		args := strings.Fields(name)
-		code, out, errs := e.run(args...)
-		if code != 2 || !strings.Contains(errs, "unavailable") || !strings.Contains(errs, "deploy by FTP") {
-			t.Errorf("%s: exit %d %q %q", name, code, out, errs)
-		}
+		e.warns(2, "unavailable|deploy by FTP", args...)
 		if _, ok := registry[name]; !ok {
 			t.Errorf("%s: not registered", name)
 		}
-		code, out, _ = e.run(append([]string{"help"}, args...)...)
-		if code != 0 || !strings.Contains(out, "UNAVAILABLE") {
-			t.Errorf("help %s: exit %d %q", name, code, out)
-		}
+		e.prints(0, "UNAVAILABLE", append([]string{"help"}, args...)...)
 	}
 	if e.f.rx.Load() != 0 {
 		t.Fatalf("a removed command sent %d datagrams", e.f.rx.Load())
@@ -372,9 +342,7 @@ func TestSeatRenewedByCommands(t *testing.T) {
 	now := time.Now().Unix()
 	b, _ := json.Marshal(Lock{Holder: "test", Ticket: "630", Taken: now, Expires: now + 30})
 	os.WriteFile(p, b, 0o644)
-	if code, _, errs := e.run("status"); code != 0 {
-		t.Fatalf("status: %d %q", code, errs)
-	}
+	e.prints(0, "", "status")
 	raw, _ := os.ReadFile(p)
 	var l Lock
 	json.Unmarshal(raw, &l)
@@ -383,9 +351,7 @@ func TestSeatRenewedByCommands(t *testing.T) {
 	}
 	b, _ = json.Marshal(Lock{Holder: "test", Ticket: "630", Taken: now - 100, Expires: now - 5})
 	os.WriteFile(p, b, 0o644)
-	if code, _, _ := e.run("status"); code != 2 {
-		t.Fatalf("a lapsed seat is refused, not revived: %d", code)
-	}
+	e.warns(2, "", "status")
 }
 
 // ram_piece fits in one peek piece, so a capture datagram is a single entry.
@@ -408,16 +374,12 @@ func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
 	slotProbeWait = 300 * time.Millisecond
 	defer func() { slotProbeWait = 2 * time.Second }()
 	e.f.files["test.xbe"] = []byte("TAG:x\n")
-	loc := filepath.Join(t.TempDir(), "big.bin")
-	os.WriteFile(loc, randBytes(5, 300_000), 0o644)
-	if code, _, errs := e.run("--timeout", "1s", "put", "--fault", "abort=40", loc, "h720dev/xbx/big.bin"); code != 1 {
-		t.Fatalf("held put: %d %q", code, errs)
-	}
+	e.warns(1, "", "--timeout", "1s", "put", "--fault", "abort=40", locFile(t, "big.bin", randBytes(5, 300_000)), "h720dev/xbx/big.bin")
 	for _, args := range [][]string{{"reboot"}, {"launch"}, {"launch", "--no-wait"}} {
-		code, _, errs := e.run(args...)
-		if code != 1 || !strings.Contains(errs, "job slot") || e.f.reboots.Load() != 0 {
-			t.Fatalf("%v with a put held: %d %q (%d reboots)", args, code, errs, e.f.reboots.Load())
-		}
+		e.warns(1, "job slot", args...)
+	}
+	if n := e.f.reboots.Load(); n != 0 {
+		t.Fatalf("%d reboots with a put held", n)
 	}
 }
 
@@ -425,64 +387,65 @@ func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
 func TestCmdRmFolderWithoutRHintsAtR(t *testing.T) {
 	e := newCmdEnv(t)
 	e.f.files["xlt/a.bin"] = []byte("a")
-	code, out, _ := e.run("rm", "xlt")
-	if code != ExitFailed || !strings.Contains(out, "use -r for a folder") || !strings.Contains(out, "0xc00000ba") {
-		t.Fatalf("rm of a folder without -r: %d %q", code, out)
-	}
+	e.prints(ExitFailed, "use -r for a folder|0xc00000ba", "rm", "xlt")
 	if len(e.f.files) != 1 {
 		t.Fatal("nothing may be deleted")
 	}
-	if code, out, _ := e.run("rm", "nothere.bin"); code != ExitFailed || strings.Contains(out, "use -r") {
-		t.Fatalf("a missing file gets no folder hint: %d %q", code, out)
+	if out := e.prints(ExitFailed, "", "rm", "nothere.bin"); strings.Contains(out, "use -r") {
+		t.Fatalf("a missing file gets no folder hint: %q", out)
 	}
-	if code, out, _ := e.run("rm", "-r", "xlt"); code != 0 || len(e.f.files) != 0 {
-		t.Fatalf("rm -r: %d %q", code, out)
+	e.prints(0, "", "rm", "-r", "xlt")
+	if len(e.f.files) != 0 {
+		t.Fatal("rm -r left the file")
 	}
+}
+
+// rlCell is the address of the n-th relaunch request cell of the fake console.
+func rlCell(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
+
+// relaunchEnv is a console that runs tag tfake and takes a relaunch: a poke of rl_req reboots it. The addresses poked so far
+// are in the list; relaunchLocalDirs is one empty folder.
+func relaunchEnv(t *testing.T) (*cmdEnv, *[]uint32) {
+	e, order := newCmdEnv(t), new([]uint32)
+	e.nm("tfake", rlSyms(nil))
+	e.rebooting("tfake", nil)
+	e.f.onPoke = func(a uint32, d []byte) {
+		*order = append(*order, a)
+		if a == rlCell(3) && d[0] == 1 {
+			go e.f.onBoot(e.f, "")
+		}
+	}
+	relaunchLocalDirs = []string{t.TempDir()}
+	t.Cleanup(func() { relaunchLocalDirs = []string{"builds"} })
+	return e, order
 }
 
 // #764 relaunch: the request cells are poked (name, mask, drill, then rl_req last); back means a new
 // boot id AND advancing presents; the LaunchData-carry flags are refused (not-supported); a console refusal
 // (rl_st=2) ends the wait with its reason.
 func TestCmdRelaunch(t *testing.T) {
-	e := newCmdEnv(t)
-	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
-	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
-	e.rebooting("tfake", nil)
+	e, order := relaunchEnv(t)
 	e.nm("t764dev2", rlSyms(map[string]uint32{"xl_tick": 0x1000}))
-	var order []uint32
-	e.f.onPoke = func(a uint32, d []byte) {
-		order = append(order, a)
-		if a == cell(3) && d[0] == 1 {
-			go e.f.onBoot(e.f, "")
-		}
-	}
 	for _, fl := range [][]string{{"--drill", "7"}, {"--snap"}, {"--snap-gpu"}} {
-		args := append([]string{"relaunch", "t764dev2.xbe"}, fl...)
-		if code, _, errs := e.run(args...); code != 2 || !strings.Contains(errs, "not-supported") || !strings.Contains(errs, "carry") {
-			t.Fatalf("%v must be refused as not-supported: %d %q", fl, code, errs)
-		}
+		e.warns(2, "not-supported|carry", append([]string{"relaunch", "t764dev2.xbe"}, fl...)...)
 	}
-	if len(order) != 0 {
-		t.Fatalf("a refused flag sends nothing: %x", order)
+	if len(*order) != 0 {
+		t.Fatalf("a refused flag sends nothing: %x", *order)
 	}
 	e.f.files["h720dev/xbx/t764dev2.xbe"] = []byte("xbe")
-	code, out, errs := e.run("relaunch", "h720dev/xbx/t764dev2.xbe")
-	if code != 0 || !strings.Contains(out, "relaunched") || !strings.Contains(out, "frames advancing") {
-		t.Fatalf("relaunch: %d %q %q", code, out, errs)
-	}
-	if len(order) != 4 || order[3] != cell(3) {
-		t.Fatalf("rl_req must be poked last: %x", order)
+	e.prints(0, "relaunched|frames advancing", "relaunch", "h720dev/xbx/t764dev2.xbe")
+	if o := *order; len(o) != 4 || o[3] != rlCell(3) {
+		t.Fatalf("rl_req must be poked last: %x", o)
 	}
 	e.f.mu.Lock()
-	name := string(bytes.TrimRight(e.f.mem[cell(0)-fakeBase:cell(0)-fakeBase+48], "\x00"))
-	mask, drill := e.f.mem[cell(1)-fakeBase], e.f.mem[cell(2)-fakeBase]
+	cells := e.f.mem[rlCell(0)-fakeBase:]
+	name := string(bytes.TrimRight(cells[:48], "\x00"))
+	mask, drill := cells[0x40], cells[0x80]
 	e.f.mu.Unlock()
 	if name != "h720dev\\xbx\\t764dev2.xbe" || mask != 0 || drill != 0 {
 		t.Fatalf("cells: %q mask %#x drill %d", name, mask, drill)
 	}
-	if code, _, errs := e.run("relaunch", strings.Repeat("x", 60)); code == 0 || !strings.Contains(errs, "rl_name holds") {
-		t.Fatalf("a long name must be refused: %d %q", code, errs)
-	}
+	e.warns(1, "rl_name holds", "relaunch", strings.Repeat("x", 60))
 	// a hello without advancing presents is not "back"
 	e.rebooting("tfake", func(f *fakeXL) { f.freeze.Store(true) })
 	framesLimit = 1 * time.Second
@@ -493,59 +456,41 @@ func TestCmdRelaunch(t *testing.T) {
 	e.f.freeze.Store(false)
 	// refused by the console: rl_st=2, rl_err=3, no new boot
 	e.f.onPoke = func(a uint32, d []byte) {
-		if a == cell(3) {
-			e.f.mem[cell(4)-fakeBase] = 2 // (the fake holds its lock in onPoke)
-			e.f.mem[cell(4)-fakeBase+4] = 3
+		if a == rlCell(3) {
+			e.f.mem[rlCell(4)-fakeBase] = 2 // (the fake holds its lock in onPoke)
+			e.f.mem[rlCell(4)-fakeBase+4] = 3
 		}
 	}
-	if code, _, errs := e.run("relaunch"); code == 0 || !strings.Contains(errs, "rl_err=3") {
-		t.Fatalf("refusal: %d %q", code, errs)
-	}
+	e.warns(1, "rl_err=3", "relaunch")
 }
 
 // #767: a relaunch is refused before anything is poked when the xbe is not on the console, or when its size or crc32 differs from a
 // local build of the same name; a name starting with a backslash is not checked; the no-reply text names the dashboard.
 func TestCmdRelaunchChecksTarget(t *testing.T) {
-	e := newCmdEnv(t)
-	cell := func(n uint32) uint32 { return fakeBase + 0x200 + n*0x40 }
-	e.nm("tfake", map[string]uint32{"rl_name": cell(0), "rl_mask": cell(1), "rl_drill": cell(2), "rl_req": cell(3), "rl_st": cell(4), "rl_err": cell(4) + 4})
-	e.rebooting("tfake", nil)
+	e, pokes := relaunchEnv(t)
 	for _, t := range []string{"nothere", "x", "y", "z"} {
 		e.nm(t, rlSyms(map[string]uint32{"xl_tick": 0x1000}))
 	}
-	var pokes int
-	e.f.onPoke = func(a uint32, d []byte) {
-		pokes++
-		if a == cell(3) && d[0] == 1 {
-			go e.f.onBoot(e.f, "")
+	local := func(body string) {
+		if err := os.WriteFile(filepath.Join(relaunchLocalDirs[0], "x.xbe"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
-	dir := t.TempDir()
-	relaunchLocalDirs = []string{dir}
-	defer func() { relaunchLocalDirs = []string{"builds"} }()
-	if code, _, errs := e.run("relaunch", "h720dev/xbx/nothere.xbe"); code == 0 || !strings.Contains(errs, "not on the console") || pokes != 0 {
-		t.Fatalf("a missing file must be refused, nothing sent: %d %q pokes %d", code, errs, pokes)
-	}
+	e.warns(1, "not on the console", "relaunch", "h720dev/xbx/nothere.xbe")
 	e.f.files["h720dev/xbx/x.xbe"] = []byte("console copy")
-	if err := os.WriteFile(filepath.Join(dir, "x.xbe"), []byte("other local build"), 0o644); err != nil {
-		t.Fatal(err)
+	local("other local build")
+	e.warns(1, "differs from the local build", "relaunch", "h720dev\\xbx\\x.xbe")
+	if len(*pokes) != 0 {
+		t.Fatalf("a missing or differing file must be refused, nothing sent: pokes %x", *pokes)
 	}
-	if code, _, errs := e.run("relaunch", "h720dev\\xbx\\x.xbe"); code == 0 || !strings.Contains(errs, "differs from the local build") || pokes != 0 {
-		t.Fatalf("a size or crc mismatch must be refused, nothing sent: %d %q pokes %d", code, errs, pokes)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "x.xbe"), []byte("console copy"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if code, out, errs := e.run("relaunch", "h720dev/xbx/x.xbe"); code != 0 || !strings.Contains(out, "relaunched") {
-		t.Fatalf("a matching file relaunches: %d %q %q", code, out, errs)
-	}
+	local("console copy")
+	e.prints(0, "relaunched", "relaunch", "h720dev/xbx/x.xbe")
 	e.f.files["h720dev/xbx/y.xbe"] = []byte("no local build")
-	if code, _, errs := e.run("relaunch", "h720dev/xbx/y.xbe"); code != 0 {
-		t.Fatalf("no local build of the name: no comparison: %d %q", code, errs)
-	}
-	before := pokes
-	if code, _, errs := e.run("relaunch", "\\Device\\Harddisk0\\Partition1\\elsewhere\\z.xbe"); code != 0 || pokes == before {
-		t.Fatalf("an absolute device path is not checked on the PC: %d %q", code, errs)
+	e.warns(0, "", "relaunch", "h720dev/xbx/y.xbe") // no local build of the name: no comparison
+	before := len(*pokes)
+	e.warns(0, "", "relaunch", "\\Device\\Harddisk0\\Partition1\\elsewhere\\z.xbe") // an absolute device path is not checked on the PC
+	if len(*pokes) == before {
+		t.Fatal("the relaunch of a device path was never sent")
 	}
 	if !strings.Contains(noHelloHint, "dashboard") || !strings.Contains(noHelloHint, "locked") {
 		t.Fatal("the no-hello text must say the console may be at the dashboard")
