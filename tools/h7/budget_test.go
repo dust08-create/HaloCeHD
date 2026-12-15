@@ -52,10 +52,10 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	dir := t.TempDir()
 	code := func(n int) string { return "package x\n\n" + strings.Repeat("var a = 1\n", n) }
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
-	putFx(t, dir, termsFile, "halo\n")
-	putFx(t, dir, "tools/x/a.go", code(200))
-	putFx(t, dir, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
+	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
+	write(t, dir, termsFile, "halo\n")
+	write(t, dir, "tools/x/a.go", code(200))
+	write(t, dir, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
@@ -64,7 +64,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		lines int
 		want  string
 	}{{"grows", 210, "FAIL"}, {"touched", 200, "FAIL"}, {"shrinks", 150, "PASS"}} { // D-proc-293: a touched row pays 1 % of its base
-		putFx(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
+		write(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
 		gitFx(t, dir, "commit", "-q", "-a", "-m", c.name)
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 		if err != nil || rep != nil {
@@ -82,7 +82,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(state, "ratchet.tsv")); strings.Count(string(b), "\ttools/code/x\t") != 3 {
 		t.Errorf("ratchet.tsv: %q", b)
 	}
-	putFx(t, dir, termsFile, "[")
+	write(t, dir, termsFile, "[")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "bad terms")
 	e, _, _ := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 	if r := (&Report{}); func() bool { addBudget(context.Background(), e, r); return r.Checks[0].Verdict != "FAIL" }() {
@@ -96,9 +96,9 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 	t.Setenv("H7_STATE", state)
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
-	putFx(t, dir, termsFile, "halo\n")
-	putFx(t, dir, "tools/x/a.go", "package x\n")
+	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
+	write(t, dir, termsFile, "halo\n")
+	write(t, dir, "tools/x/a.go", "package x\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
@@ -114,7 +114,7 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 		}
 		return r.Checks[0]
 	}
-	putFx(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
+	write(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "tools only")
 	if c := judge(); c.Verdict != "PASS" {
 		t.Errorf("an on image row failed with no build: %+v", c)

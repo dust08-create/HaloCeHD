@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -286,17 +284,6 @@ func gitFx(t *testing.T, dir string, args ...string) {
 	}
 }
 
-func putFx(t *testing.T, dir, rel, body string) {
-	t.Helper()
-	p := filepath.Join(dir, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // One fixture repository: the checks through git, in check mode (working tree) and gate mode (committed HEAD).
 func TestStaticChecksThroughGit(t *testing.T) {
 	t.Parallel()
@@ -305,19 +292,19 @@ func TestStaticChecksThroughGit(t *testing.T) {
 	}
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	putFx(t, dir, "src/asm/a.asm", "f:\n    ret\n")
-	putFx(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t2\nlabel f\t1\n")
-	putFx(t, dir, "docs/modules/modules.json", `{"m": ["src/asm/*"]}`)
-	putFx(t, dir, "docs/modules/entries.toml", "m = []\n")
-	putFx(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\n")
+	write(t, dir, "src/asm/a.asm", "f:\n    ret\n")
+	write(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t2\nlabel f\t1\n")
+	write(t, dir, "docs/modules/modules.json", `{"m": ["src/asm/*"]}`)
+	write(t, dir, "docs/modules/entries.toml", "m = []\n")
+	write(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
-	putFx(t, dir, "src/asm/a.asm", "f:\n    sub esp, 0x4000\n    ret\n")
-	putFx(t, dir, "src/asm/new.asm", "g:\n    ret\n")
-	putFx(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t9\nlabel f\t1\n")
-	putFx(t, dir, "src/owned_not.c", "int x;\n")
-	putFx(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\nnew docs/fresh_gone.md added\n")
+	write(t, dir, "src/asm/a.asm", "f:\n    sub esp, 0x4000\n    ret\n")
+	write(t, dir, "src/asm/new.asm", "g:\n    ret\n")
+	write(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t9\nlabel f\t1\n")
+	write(t, dir, "src/owned_not.c", "int x;\n")
+	write(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\nnew docs/fresh_gone.md added\n")
 	ctx := context.Background()
 	run := func(mode Mode) map[string][]Finding {
 		e, rep, err := prepare(ctx, dir, "main", mode, realClock{})
