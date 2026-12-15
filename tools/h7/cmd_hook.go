@@ -14,12 +14,13 @@ import (
 	"time"
 )
 
-// hook: the harness-side half of the efficiency loop (#876). Claude Code runs `h7 hook` for two events and it never blocks:
+// hook: the harness-side half of the efficiency loop (#876). Claude Code runs `h7 hook` for four events and it never blocks:
 // every failure is swallowed and the exit code is 0 (a broken hook must not lock the PM).
 //   PostToolUse (AskUserQuestion, main session): a picked "Grant #N: key +n" becomes a row of H7_STATE/granted.tsv, a picked
 //   "valve key 8hex" a line of H7_STATE/owner.tsv; any other answer writes nothing.
 //   SubagentStop: one row (time, ticket, role, model, input, output, agent) into H7_STATE/models.tsv, summed from the
 //   agent's transcript (one usage per message id; input counts cache reads and writes).
+//   PreCompact, SessionEnd (main session): the same row for the PM (role pm, agent pm-SESSION). Rows are cumulative; readers take the latest per agent (usage.go).
 
 func init() {
 	register(&Cmd{
@@ -27,11 +28,12 @@ func init() {
 		Short: "Claude Code hook: record the owner's picked grants, log agent tokens (never blocks)",
 		Usage: "h7 hook   (event JSON on stdin)",
 		Help: `
-Run by the Claude Code hooks (PostToolUse on AskUserQuestion, SubagentStop), never by hand. Reads the event JSON from stdin.
+Run by the Claude Code hooks (PostToolUse on AskUserQuestion, SubagentStop, PreCompact, SessionEnd), never by hand. Reads the event JSON from stdin.
 Owner answer (AskUserQuestion, main session only): the label "Grant #N: key +n" appends "time N key n" to H7_STATE/granted.tsv,
 "valve key 8hex" appends itself to H7_STATE/owner.tsv (the budget stage reads both). Other answers and subagent events: nothing.
 A multi-select answer never grants (the labels must be single-select).
 Agent end: appends "time ticket role model input output agent" to H7_STATE/models.tsv.
+PM (PreCompact, SessionEnd): the same row, role pm, ticket -, agent pm-SESSIONID, from the main transcript.
 Always exits 0 and prints nothing.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			return func(c *Ctx, pos []string) int {
@@ -58,6 +60,7 @@ func hookEvent(r io.Reader) {
 		AgentPath  string                              `json:"agent_transcript_path"`
 		Transcript string                              `json:"transcript_path"`
 		AgentID    string                              `json:"agent_id"`
+		Session    string                              `json:"session_id"`
 	}
 	if json.NewDecoder(io.LimitReader(r, 4<<20)).Decode(&ev) != nil {
 		return
@@ -76,14 +79,15 @@ func hookEvent(r io.Reader) {
 		if p == "" && ev.Transcript != "" && ev.AgentID != "" {
 			p = filepath.Join(strings.TrimSuffix(ev.Transcript, ".jsonl"), "subagents", "agent-"+ev.AgentID+".jsonl")
 		}
-		if row := tokenRow(p, ev.AgentID, time.Now()); row != "" {
-			appendState("models.tsv", row)
-		}
+		appendState("models.tsv", tokenRow(p, ev.AgentID, false, time.Now()))
+	case (ev.Event == "PreCompact" || ev.Event == "SessionEnd") && ev.AgentID == "": // the PM: the main transcript, one agent per session
+		appendState("models.tsv", tokenRow(ev.Transcript, "pm-"+ev.Session, true, time.Now()))
 	}
 }
 
-// tokenRow sums an agent transcript (jsonl): the last usage of each assistant message id, ticket and role from the first prompt.
-func tokenRow(path, agent string, now time.Time) string {
+// tokenRow sums an agent transcript (jsonl): the last usage of each assistant message id, ticket and role from the first
+// prompt; the PM's (pm) is role pm, no ticket. A row is cumulative: readers take the latest of an agent (usage.go).
+func tokenRow(path, agent string, pm bool, now time.Time) string {
 	f, err := os.Open(path)
 	if err != nil {
 		return ""
@@ -134,6 +138,9 @@ func tokenRow(path, agent string, now time.Time) string {
 	role, t := "-", cmp.Or(append(reTicket.FindStringSubmatch(prompt), "", "")[1], "-")
 	if m := reRole.FindStringSubmatch(prompt); m != nil {
 		role = strings.ToLower(m[1])
+	}
+	if pm {
+		role, t = "pm", "-"
 	}
 	return fmt.Sprintf("%s\t%s\t%s\t%s\t%d\t%d\t%s\n", now.Format("2006-01-02T15:04"), t, role, model, in, out, agent)
 }

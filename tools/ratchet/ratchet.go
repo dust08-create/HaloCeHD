@@ -21,6 +21,7 @@ type Input struct {
 	Head, Base       []byte
 	HeadVal, BaseVal map[string]int64
 	Added            map[string]int64
+	Caps             map[string]int64 // cap rows that tightened themselves: the lower of the row's param and this
 	Grants           []byte
 	Ticket           string
 	Approvals        []byte
@@ -256,7 +257,7 @@ func Judge(in Input) (Report, error) {
 		}
 		x.Allowed = b - due + x.Grant + band
 		if r.Rule == "cap" {
-			x.Allowed = p + x.Grant + band
+			x.Allowed = min(p, cmp.Or(in.Caps[k], p)) + x.Grant + band
 		}
 		switch {
 		case !hok && r.Key == k && st != "report":

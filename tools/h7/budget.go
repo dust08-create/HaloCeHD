@@ -286,7 +286,12 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if err == nil {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
 	}
-	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Ticket: ticket}
+	u := loadUsage() // the model usage of the ticket against its cap (#914): a cap row
+	if err == nil {
+		hv[usageKey] = u.totals()[u.top(ticket)]
+	}
+	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Ticket: ticket,
+		Caps: u.caps(landLog(func(a ...string) ([]byte, error) { return e.Git(ctx, a...) }, e.MergeBase))}
 	if e.stage.Load() == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
 		in.Unchanged = []string{"xbe/"}
 	} else if e.pages.Load() == nil {

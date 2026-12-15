@@ -316,6 +316,10 @@ func TestCase40(t *testing.T) {
 	chk(t, len(r.BadGrants) == 1 && r.Verdict == "FAIL", r.Line())
 	r, _ = Judge(Input{Head: capRow("budget"), Base: capRow("none")})
 	chk(t, len(r.Loosenings) == 1, "none>budget must loosen")
+	for _, c := range []struct{ cap, allowed int64 }{{10485790, 10485790}, {20000000, 10485760}} { // a cap that tightened itself, never one that rose
+		r, _ = Judge(Input{Head: capRow("budget"), HeadVal: m{k: 1}, Caps: m{k: c.cap}})
+		want(t, r, k, "PASS", c.allowed)
+	}
 }
 func TestCase41(t *testing.T) {
 	two := mk(append([]string{row("tools/code/*", "step", "2", "-", "none", "floor")}, rest...)...) // the same key, another row text

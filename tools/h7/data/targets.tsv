@@ -10,6 +10,7 @@ tools/h7/checks	registry	lock	-	-	none	on	#874
 tools/h7/bench	cpu-seconds	step	5	4%	none	report	#874
 tools/terms/*	terms	step	1	-	none	on	#874
 pm/code	pm-code	lock	-	-	none	report	#874
+pm/usage/ticket	model-tokens	cap	24000000	-	budget	on	#914 D-proc-264, D-proc-291, D-proc-296: model usage (input with cache plus output, not code size) of the judged ticket, parent and children summed; the cap tightens itself to 3x the median of the last 30 merged tickets
 xbe/release/bytes	cave-bytes	step	1	-	budget	on	#904
 xbe/release/bytes/module/*	symbol-bytes	lock	-	-	budget	report	#874
 xbe/release/bytes/unassigned	symbol-bytes	step	1	-	none	on	#904
