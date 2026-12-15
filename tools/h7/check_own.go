@@ -403,7 +403,7 @@ func buildOwnGraph(rs []*analysisRes, cfiles, cfns map[string]map[string]string,
 			if local[c.TU][c.Callee] {
 				to = []string{cfiles[c.TU][c.Callee]}
 			} else {
-				to = sortedSet(global[c.Callee])
+				to = sortedStrKeys(global[c.Callee])
 			}
 			for _, f := range to {
 				if f != "" && f != from {
@@ -475,11 +475,7 @@ func ownFindings(g *ownGraph, mods []sxModule, entries map[string][]string) (map
 	var bad []Finding
 	ms := slices.Sorted(maps.Keys(entries))
 	for _, m := range ms {
-		known := false
-		for _, mod := range mods {
-			known = known || mod.Name == m
-		}
-		if !known {
+		if !slices.ContainsFunc(mods, func(mod sxModule) bool { return mod.Name == m }) {
 			bad = append(bad, Finding{File: mapEntriesTOML, Rule: "own", Msg: m + " is not a module of " + mapModulesJSON,
 				Fix: "rename the entry list to an existing module, or add the module to " + mapModulesJSON})
 			continue

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -206,9 +207,7 @@ func refReferences(text, suffix string) []refClaim {
 			t, _, _ := strings.Cut(f.Target, "#")
 			t = refLineNo.ReplaceAllString(refUnquote(t), "")
 			pos := f.Pos
-			if pos > len(masked) {
-				pos = len(masked)
-			}
+			pos = min(pos, len(masked))
 			before, has := prevRune(masked, pos)
 			if strings.ContainsAny(t, "*?{}<>$") || (has && strings.ContainsRune("*<{$", before)) {
 				continue
@@ -321,14 +320,7 @@ func refDangling(ctx context.Context, t *fileTree, files []string, only map[stri
 			if refExists(t, parent, target) {
 				continue
 			}
-			ends := false
-			for _, p := range basenames[pathName(target)] {
-				if p == target || strings.HasSuffix(p, slashT) {
-					ends = true
-					break
-				}
-			}
-			if ends {
+			if slices.ContainsFunc(basenames[pathName(target)], func(p string) bool { return p == target || strings.HasSuffix(p, slashT) }) {
 				continue
 			}
 			found[refClaim2{rel, c.Line, target}] = true

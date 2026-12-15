@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -116,14 +117,7 @@ func (t *fileTree) Under(dir string, suffixes ...string) []string {
 	return out
 }
 
-func hasComponent(p, c string) bool {
-	for _, s := range strings.Split(p, "/") {
-		if s == c {
-			return true
-		}
-	}
-	return false
-}
+func hasComponent(p, c string) bool { return slices.Contains(strings.Split(p, "/"), c) }
 
 func normNL(s string) string {
 	if !strings.Contains(s, "\r") {
@@ -233,9 +227,7 @@ func pySplitLines(s string) []string {
 
 // lineOf is the 1-based line of byte offset off in text.
 func lineOf(text string, off int) int {
-	if off > len(text) {
-		off = len(text)
-	}
+	off = min(off, len(text))
 	return strings.Count(text[:off], "\n") + 1
 }
 

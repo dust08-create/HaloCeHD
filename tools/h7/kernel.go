@@ -175,22 +175,23 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 			root := fs.String("root", "", "the checkout (default: the current directory)")
 			mapFile := fs.String("map", "", "the kernel's linker map (lld-link): stored as <sha256>.map beside the image, tied to it by the PE TimeDateStamp")
 			return func(c *Ctx, pos []string) int {
+				refuse := func(f string, a ...any) int {
+					fmt.Fprintf(c.Err, "h7 kernel: "+f+"\n", a...)
+					return ExitRefused
+				}
 				rt := absSlash(*root)
 				if *root == "" {
 					rt = absSlash(".")
 				}
 				p, err := loadKernelPin(rt)
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
-					return ExitRefused
+					return refuse("%v", err)
 				}
 				if p == nil {
-					fmt.Fprintf(c.Err, "h7 kernel: %s does not exist: no kernel is pinned\n", kernelPinFile)
-					return ExitRefused
+					return refuse("%s does not exist: no kernel is pinned", kernelPinFile)
 				}
 				if len(pos) > 1 {
-					fmt.Fprintln(c.Err, "h7 kernel: at most one FILE")
-					return ExitRefused
+					return refuse("at most one FILE")
 				}
 				if len(pos) == 0 {
 					b, from, err := p.findBytes()
@@ -212,8 +213,7 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 				}
 				b, err := os.ReadFile(pos[0])
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
-					return ExitRefused
+					return refuse("%v", err)
 				}
 				if !p.matches(b) {
 					fmt.Fprintf(c.Out, "FAIL: %s is %d B, sha256 %s; the pin is %d B, sha256 %s\n", pos[0], len(b), sha256hex(b), p.Size, p.SHA)
@@ -227,20 +227,17 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 				}
 				d := h7Local("kernel")
 				if d == "" {
-					fmt.Fprintln(c.Err, "h7 kernel: no store folder (LOCALAPPDATA is not set)")
-					return ExitRefused
+					return refuse("no store folder (LOCALAPPDATA is not set)")
 				}
 				if err := os.MkdirAll(d, 0o755); err != nil {
-					fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
-					return ExitRefused
+					return refuse("%v", err)
 				}
 				f := filepath.Join(d, p.SHA+".bin")
 				if old, err := os.ReadFile(f); err == nil && bytes.Equal(old, b) {
 					fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is already in %s\n", p.Size, short(p.SHA), f)
 				} else {
 					if err := os.WriteFile(f, b, 0o644); err != nil {
-						fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
-						return ExitRefused
+						return refuse("%v", err)
 					}
 					fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is stored in %s\n", p.Size, short(p.SHA), f)
 				}

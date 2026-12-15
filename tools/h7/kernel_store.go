@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,10 +57,8 @@ func storeKernelMap(c *Ctx, p *kernelPin, image []byte, path string) int {
 	}
 	f := kernelMapPath(p.SHA)
 	if f == "" {
-		fmt.Fprintln(c.Err, "h7 kernel: no store folder (LOCALAPPDATA is not set)")
-		return ExitRefused
-	}
-	if err = os.MkdirAll(filepath.Dir(f), 0o755); err == nil {
+		err = errors.New("no store folder (LOCALAPPDATA is not set)")
+	} else if err = os.MkdirAll(filepath.Dir(f), 0o755); err == nil {
 		err = os.WriteFile(f, []byte(text), 0o644)
 	}
 	if err != nil {

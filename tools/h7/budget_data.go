@@ -28,17 +28,14 @@ func isToolData(p string) bool {
 	return len(d) > 3 && d[0] == "tools" && d[2] == "data" || testsData.MatchString(p)
 }
 
-// isToolCode: a file of a tool (tools/NAME/...) that is neither a test, nor data, nor documentation.
-func isToolCode(p string) bool {
-	d := strings.Split(p, "/")
-	return len(d) >= 3 && d[0] == "tools" && !isToolData(p) && !hasComponent(p, "testdata") &&
-		!strings.HasSuffix(p, "_test.go") && !strings.HasSuffix(p, ".md")
+// toolFile: a file of a tool (tools/NAME/...) that is neither data, nor test data, nor documentation.
+func toolFile(p string) bool {
+	return strings.Count(p, "/") >= 2 && strings.HasPrefix(p, "tools/") && !isToolData(p) && !hasComponent(p, "testdata") && !strings.HasSuffix(p, ".md")
 }
 
-// isGoTest: a Go test file of a tool.
-func isGoTest(p string) bool {
-	return strings.HasPrefix(p, "tools/") && len(strings.Split(p, "/")) >= 3 && strings.HasSuffix(p, "_test.go")
-}
+// isToolCode is a tool file that is not a Go test; isGoTest is a Go test of a tool.
+func isToolCode(p string) bool { return toolFile(p) && !strings.HasSuffix(p, "_test.go") }
+func isGoTest(p string) bool   { return toolFile(p) && strings.HasSuffix(p, "_test.go") }
 
 // toolTokens is the size of a tool file: its tokens.
 func toolTokens(p, s string) (n int64) {

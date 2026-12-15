@@ -19,9 +19,9 @@ const decisionLimit = 2000
 // originRepo is OWNER/NAME of the origin remote of the checkout in dir (the one place the tools learn the repository's
 // name, for gh -R), "" when the folder has no such remote.
 func originRepo(dir string) string {
-	out, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
+	out, _ := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
 	u := strings.TrimSuffix(strings.TrimSpace(string(out)), ".git")
-	if i := strings.LastIndexAny(u, ":/"); err == nil && i > 0 {
+	if i := strings.LastIndexAny(u, ":/"); i > 0 {
 		return u[strings.LastIndexAny(u[:i], ":/")+1:]
 	}
 	return ""

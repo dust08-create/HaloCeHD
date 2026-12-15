@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -708,7 +709,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	if flav == "" {
 		flav = "?"
 	}
-	fmt.Fprintf(&b, "- Build: `%s`, %s flavour, optimization %s, commit `%s`%s, built %s\n", rq.Tag, flav, orDash(man.Flags.Opt), orDash(man.Describe), map[bool]string{true: " (dirty)", false: ""}[man.Dirty], orDash(man.Built))
+	fmt.Fprintf(&b, "- Build: `%s`, %s flavour, optimization %s, commit `%s`%s, built %s\n", rq.Tag, flav, cmp.Or(man.Flags.Opt, "-"), cmp.Or(man.Describe, "-"), map[bool]string{true: " (dirty)", false: ""}[man.Dirty], cmp.Or(man.Built, "-"))
 	if man.CaveSize > 0 {
 		fmt.Fprintf(&b, "- Cave: %d of %d bytes used\n", man.CaveUsed, man.CaveSize)
 	}
@@ -758,13 +759,6 @@ func utf8Len(s string) int { return len([]rune(s)) }
 func firstLine(s string) string {
 	l, _, _ := strings.Cut(s, "\n")
 	return l
-}
-
-func orDash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }
 
 func sumInts(m map[string]int) int {

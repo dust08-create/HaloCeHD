@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -38,7 +39,7 @@ type buildArgs struct {
 	caveSet         bool
 	dirty, force    bool
 	noCache         bool
-	timeout         int // seconds, 0 = none
+	timeout         int  // seconds, 0 = none
 	noKernel        bool // any flavour: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
 }
 
@@ -53,7 +54,7 @@ type spec struct {
 	defines   []string
 	asm       string
 	cave      int64
-	caveRel   int64 // the release cave at this level: CAVE_SIZE_REL in the asm
+	caveRel   int64  // the release cave at this level: CAVE_SIZE_REL in the asm
 	src       string // the asm entry, absolute, forward slashes
 	srcGiven  bool
 	ownerTest bool
@@ -659,7 +660,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	if cached {
 		via = " (cached)"
 	}
-	fmt.Fprintf(w, "commit %s%s\n", orNone(g.commit), map[bool]string{true: " (DIRTY)", false: ""}[dirty])
+	fmt.Fprintf(w, "commit %s%s\n", cmp.Or(g.commit, "None"), map[bool]string{true: " (DIRTY)", false: ""}[dirty])
 	fmt.Fprintf(w, "%s  sha256 %s%s\n", out, outSHA, via)
 	fmt.Fprintf(w, "cave 0x%x/0x%x bytes used (%.1f%%), VA 0x%x file 0x%x\n", arts.CaveUsed, arts.CaveRS, 100*float64(arts.CaveUsed)/float64(arts.CaveRS), arts.VA, arts.Raw)
 	off := sp.r.occOff(sp.defines)
@@ -672,13 +673,6 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		sp.mapAfterBuild(ctx, w, stem, dirty, a.out != "")
 	}
 	return nil
-}
-
-func orNone(s string) string {
-	if s == "" {
-		return "None"
-	}
-	return s
 }
 
 func sha256hex(b []byte) string {

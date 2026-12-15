@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -100,13 +101,13 @@ func pyInt0(s string) (int64, bool) {
 
 // infoArgs is what `h7 info` takes: h720-build --info's flags.
 type infoArgs struct {
-	flavour                             string
-	playtest, dev, ownerTest, dbgStats, detCtr  bool
-	opt, tag, cc, copt, root, recipeDir string
-	optSet, defSet, tagSet              bool
-	defines                             string
-	caveSize                            string
-	caveSet                             bool
+	flavour                                    string
+	playtest, dev, ownerTest, dbgStats, detCtr bool
+	opt, tag, cc, copt, root, recipeDir        string
+	optSet, defSet, tagSet                     bool
+	defines                                    string
+	caveSize                                   string
+	caveSet                                    bool
 }
 
 // joinPath is os.path.join(a, b) for a relative b.
@@ -258,11 +259,7 @@ func (r *Recipe) asmDefines(f *Flavour, on map[string]bool, getenv func(string) 
 func (r *Recipe) occOff(defines []string) int64 {
 	best, off := int64(-1), int64(0)
 	for _, f := range r.Flavours {
-		hit := f.OccWhen == "-"
-		for _, d := range defines {
-			hit = hit || d == f.OccWhen
-		}
-		if hit && f.OccPrio > best {
+		if (f.OccWhen == "-" || slices.Contains(defines, f.OccWhen)) && f.OccPrio > best {
 			best, off = f.OccPrio, f.OccOff
 		}
 	}
@@ -304,11 +301,7 @@ func (r *Recipe) cflags(cc, copt string, cextra []string, opt string) []string {
 func (r *Recipe) layerFlags(cc string, cflags []string, s Source, defines []string, root string) []string {
 	out := []string{cc}
 	for _, c := range cflags {
-		drop := false
-		for _, d := range r.LayerDrop {
-			drop = drop || c == d
-		}
-		if !drop {
+		if !slices.Contains(r.LayerDrop, c) {
 			out = append(out, c)
 		}
 	}
@@ -378,11 +371,7 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 	if !a.optSet {
 		opt = strings.TrimPrefix(copt, "-")
 	}
-	known := false
-	for _, l := range r.OptLevels {
-		known = known || l == opt
-	}
-	if !known {
+	if !slices.Contains(r.OptLevels, opt) {
 		return fail(fmt.Sprintf("unsupported optimization %s (use --opt %s)", opt, optList(r.OptLevels)))
 	}
 	res := obj{{"opt", opt}}

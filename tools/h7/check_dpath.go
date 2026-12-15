@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -22,10 +23,8 @@ var dpathAllowed = []string{`\??\D:\screenshots`, `\??\D:\halo_hd.ini`, `\??\D:\
 // dpathOK: a listed string, or a path inside the screenshots folder (after a separator, so `\??\D:\screenshotsX` is not)
 // whose components are all non-empty and none is `.` or `..`.
 func dpathOK(path string) bool {
-	for _, a := range dpathAllowed {
-		if path == a {
-			return true
-		}
+	if slices.Contains(dpathAllowed, path) {
+		return true
 	}
 	rest, ok := strings.CutPrefix(path, dpathAllowed[0])
 	if !ok {
@@ -128,13 +127,7 @@ func dpathViolations(img, stock []byte) []dpathHit {
 		if !(h.dirty || !dpathOK(h.path)) {
 			continue
 		}
-		stockOwn := false
-		for _, o := range own {
-			if o == h {
-				stockOwn = true
-			}
-		}
-		if !stockOwn {
+		if !slices.Contains(own, h) {
 			bad = append(bad, h)
 		}
 	}

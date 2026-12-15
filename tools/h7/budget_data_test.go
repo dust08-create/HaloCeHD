@@ -55,7 +55,6 @@ func TestDataAndTermsRows(t *testing.T) {
 	if r := judge(); r.Verdict != "PASS" {
 		t.Errorf("a grant of 1 for one more data line: %+v", r)
 	}
-	os.Remove(filepath.Join(state, "granted.tsv"))
 	gitFx(t, dir, "reset", "-q", "--hard", "HEAD~1")
 	if r := step("tools/x/a.go", "package x\n\n// halo\nvar a = 2\n"); r.Verdict != "FAIL" || !strings.Contains(r.Findings[0].Msg, "tools/terms/x 1>1 FAIL") {
 		t.Errorf("a touched tool with the same term count: %+v", r)

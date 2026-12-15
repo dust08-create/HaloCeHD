@@ -184,3 +184,8 @@ func TestLocalPathHits(t *testing.T) {
 		t.Errorf("shipped deny list has %d hashes, want 1", got)
 	}
 }
+
+// localPathHits is localPathHitsWith for one body and a deny text.
+func localPathHits(body []byte, denyText string) (lines []int, kinds []string) {
+	return localPathHitsWith(body, parseAllow(denyText), map[string]bool{})
+}

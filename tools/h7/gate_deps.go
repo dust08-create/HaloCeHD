@@ -160,9 +160,7 @@ func asmCodeChunks(lst string, cave []byte, org, end int64) []byte {
 				}
 			}
 		}
-		if stop > int64(len(cave)) {
-			stop = int64(len(cave))
-		}
+		stop = min(stop, int64(len(cave)))
 		if off >= stop {
 			continue
 		}

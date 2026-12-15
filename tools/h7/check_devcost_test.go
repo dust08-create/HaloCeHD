@@ -213,8 +213,6 @@ func TestDevCostInliningIsNotExcess(t *testing.T) {
 	}
 }
 
-const dcListHead = "x\tdev\t0\t0\t0\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n"
-
 func dcRowsOf(t *testing.T, text string) []dcRow {
 	t.Helper()
 	rows, bad := parseDcList(text)
