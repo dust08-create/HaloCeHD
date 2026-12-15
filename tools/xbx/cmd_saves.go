@@ -97,17 +97,11 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				n := int(h.NRec)
-				if n > svsNRec {
-					n = svsNRec
-				}
+				n := min(int(h.NRec), svsNRec)
 				body := svsHdrSize + svsNPart*svsDrvSize + n*svsRecSize
 				var parts []PeekReq
 				for off := svsHdrSize; off < body; off += 1024 {
-					l := 1024
-					if off+l > body {
-						l = body - off
-					}
+					l := min(1024, body-off)
 					parts = append(parts, PeekReq{Addr: ptr + uint32(off), Len: l})
 				}
 				pres, err := s.X.Peek(parts, s.Deadline)

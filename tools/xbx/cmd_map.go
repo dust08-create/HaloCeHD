@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -80,10 +81,10 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				if !*direct && level != "ui" && indexOf(levels, level) < 0 {
+				if !*direct && level != "ui" && slices.Index(levels, level) < 0 {
 					return c.Refuse("no-route", fmt.Sprintf("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")), nil)
 				}
-				if *from != "" && indexOf(levels, *from) < 0 {
+				if *from != "" && slices.Index(levels, *from) < 0 {
 					return c.Refuse("bad-from", fmt.Sprintf("--from %q: want one of %s", *from, strings.Join(levels, " ")), nil)
 				}
 				s, rc := c.Open(*bind)
@@ -108,13 +109,13 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				var text strings.Builder
 				// the carousel opens on the level last played from it (and wraps): where it stands is needed
 				start := *from
-				if start == "" && indexOf(levels, st.Map) >= 0 {
+				if start == "" && slices.Index(levels, st.Map) >= 0 {
 					start = st.Map
 				}
 				if start == "" {
 					start = readMenuLast()
 				}
-				if indexOf(levels, start) < 0 {
+				if slices.Index(levels, start) < 0 {
 					return c.Refuse("no-start", "the carousel wraps and opens on the level last played (any map xbx saw a level in is remembered), which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)", nil)
 				}
 				if st.Map != "ui" {
@@ -177,7 +178,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					}
 					time.Sleep(200 * time.Millisecond)
 				}
-				if indexOf(levels, last.Map) >= 0 {
+				if slices.Index(levels, last.Map) >= 0 {
 					writeMenuLast(last.Map) // what the carousel will open on next time
 				}
 				if last.Map != level {

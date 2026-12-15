@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // Relaunch detection. The console relaunches itself after a crash within about 5 s, which looks
@@ -88,7 +89,7 @@ func (s *Session) crashOr(err error, during string) error {
 // rememberLevel records a campaign level the console is in: the level carousel opens on the level
 // last PLAYED (by any means, a scene load too), which is where the next menu walk starts.
 func rememberLevel(m string) {
-	if lv, err := loadLevels(); err == nil && indexOf(lv, m) >= 0 {
+	if lv, err := loadLevels(); err == nil && slices.Index(lv, m) >= 0 {
 		writeMenuLast(m)
 	}
 }
