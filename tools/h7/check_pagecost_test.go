@@ -49,36 +49,32 @@ func TestJudgePagecost(t *testing.T) {
 	t.Parallel()
 	base, list := pcBase()
 	// main passes with itself
-	if fs := judgePagecost(pcIn{head: base, base: base, hasBase: true, list: list, baseList: list, hasBaseLst: true}); len(fs) != 0 {
+	if fs := judgePagecost(pcIn{head: base, base: base, hasBase: true, list: list}); len(fs) != 0 {
 		t.Fatalf("main: %s", pcMsgs(fs))
 	}
 	// a buffer added without a line fails
 	head := append(append([]pcItem(nil), base...), pcItem{Name: "buf:new", Bytes: 4096, Pages: 1})
-	fs := judgePagecost(pcIn{head: head, base: base, hasBase: true, list: list, baseList: list, hasBaseLst: true})
+	fs := judgePagecost(pcIn{head: head, base: base, hasBase: true, list: list})
 	if len(fs) != 1 || !strings.Contains(fs[0].Msg, "buf:new") || !strings.Contains(fs[0].Msg, "no line") {
 		t.Errorf("new buffer: %s", pcMsgs(fs))
 	}
 	// with a line and a new ticket it passes
 	l2 := append(append([]pcRow(nil), list...), pcRow{"buf:new", 1, "#9", "z", 3})
-	if fs := judgePagecost(pcIn{head: head, base: base, hasBase: true, list: l2, baseList: list, hasBaseLst: true}); len(fs) != 0 {
+	if fs := judgePagecost(pcIn{head: head, base: base, hasBase: true, list: l2}); len(fs) != 0 {
 		t.Errorf("with a line: %s", pcMsgs(fs))
 	}
 	// growth above the line fails; growth with the line raised but the same ticket fails
 	g := []pcItem{{Name: "buf:a", Bytes: 12288, Pages: 3}, base[1]}
-	if fs := judgePagecost(pcIn{head: g, base: base, hasBase: true, list: list, baseList: list, hasBaseLst: true}); len(fs) != 1 || !strings.Contains(fs[0].Msg, "its line allows 2") {
+	if fs := judgePagecost(pcIn{head: g, base: base, hasBase: true, list: list}); len(fs) != 1 || !strings.Contains(fs[0].Msg, "its line allows 2") {
 		t.Errorf("above the line: %s", pcMsgs(fs))
-	}
-	l3 := []pcRow{{"buf:a", 3, "#1", "x", 1}, list[1]}
-	if fs := judgePagecost(pcIn{head: g, base: base, hasBase: true, list: l3, baseList: list, hasBaseLst: true}); len(fs) != 1 || !strings.Contains(fs[0].Msg, "still carries ticket #1") {
-		t.Errorf("same ticket: %s", pcMsgs(fs))
 	}
 	// shrinking without lowering the line: headroom
 	s := []pcItem{{Name: "buf:a", Bytes: 4096, Pages: 1}, base[1]}
-	if fs := judgePagecost(pcIn{head: s, base: base, hasBase: true, list: list, baseList: list, hasBaseLst: true}); len(fs) != 1 || !strings.Contains(fs[0].Msg, "headroom") {
+	if fs := judgePagecost(pcIn{head: s, base: base, hasBase: true, list: list}); len(fs) != 1 || !strings.Contains(fs[0].Msg, "headroom") {
 		t.Errorf("headroom: %s", pcMsgs(fs))
 	}
 	// a line whose item is gone is stale
-	if fs := judgePagecost(pcIn{head: base[:1], base: base, hasBase: true, list: list, baseList: list, hasBaseLst: true}); len(fs) != 1 || !strings.Contains(fs[0].Msg, "STALE: cave:asm") {
+	if fs := judgePagecost(pcIn{head: base[:1], base: base, hasBase: true, list: list}); len(fs) != 1 || !strings.Contains(fs[0].Msg, "STALE: cave:asm") {
 		t.Errorf("stale: %s", pcMsgs(fs))
 	}
 }
@@ -306,21 +302,6 @@ func TestPagecostDiagDerived(t *testing.T) {
 	d := pcDiagDerived(files)
 	if d["dv_only"] == "" || d["dv_fn"] == "" || d["shared_fn"] != "" || d["rel_fn"] != "" || d["hidden"] != "" {
 		t.Errorf("derived %v", d)
-	}
-}
-
-func TestPagecostTicket(t *testing.T) {
-	t.Parallel()
-	base, list := pcBase()
-	g := []pcItem{{Name: "buf:a", Bytes: 12288, Pages: 3}, base[1]}
-	l := []pcRow{{"buf:a", 3, "#2", "x", 1}, list[1]}
-	in := pcIn{head: g, base: base, hasBase: true, list: l, baseList: list, hasBaseLst: true}
-	if fs := judgePagecost(in); len(fs) != 0 {
-		t.Errorf("no ticket check: %s", pcMsgs(fs))
-	}
-	in.ticketOK = func(tk string) string { return "ticket " + tk + " is not named" }
-	if fs := judgePagecost(in); len(fs) != 1 || !strings.Contains(fs[0].Msg, "is not named") {
-		t.Errorf("a growth ticket the branch does not name: %s", pcMsgs(fs))
 	}
 }
 

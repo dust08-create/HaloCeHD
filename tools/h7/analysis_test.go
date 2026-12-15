@@ -472,7 +472,7 @@ func TestScanOwnAsm(t *testing.T) {
 
 func TestOwnEdgesAndEntries(t *testing.T) {
 	t.Parallel()
-	mods := []ownerModule{{"a", []string{"src/a*"}}, {"b", []string{"src/b*"}}, {"c", []string{"src/c.asm"}}}
+	mods := []sxModule{{"a", []string{"src/a*"}}, {"b", []string{"src/b*"}}, {"c", []string{"src/c.asm"}}}
 	cfiles := map[string]map[string]string{
 		"src/occ.c": {"a_fn": "src/a.c", "b_entry": "src/b.c", "b_other": "src/b.c", "same": "src/a.c", "a_helper": "src/a2.c", "b_var": "src/b.c"},
 	}

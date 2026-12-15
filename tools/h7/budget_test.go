@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +18,8 @@ func TestToolVals(t *testing.T) {
 		"tools/README.md":   "halo\n",
 	}
 	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`})
-	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1}
+	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1,
+		"tools/code/a/x.go": 2, "tools/code/h7/c.go": 4}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %d, want %d", k, got[k], v)
@@ -75,7 +77,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		if len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil {
 			t.Fatalf("%s: %+v", c.name, r)
 		}
-		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
+		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198 pay=") || c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " tools/code/x/a.go") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
 			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
 		}
 	}
@@ -129,5 +131,122 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 func TestTicketHere(t *testing.T) {
 	if a, b, c := ticketHere("885", "task/1-x"), ticketHere("HaloCeHD", "task/9-x\n"), ticketHere("HaloCeHD", "main"); a != "885" || b != "9" || c != "" {
 		t.Errorf("%q %q %q", a, b, c)
+	}
+}
+
+// The release rows through the whole budget stage (#904): synthetic images in a build stage over a git fixture, the real rows of
+// targets.tsv. Each FAIL case is a rule that would pass if its code were gone.
+func TestReleaseRows(t *testing.T) {
+	t.Setenv("H7_STATE", t.TempDir())
+	rows, _ := os.ReadFile("data/targets.tsv")
+	targets := "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n"
+	for _, l := range strings.Split(string(rows), "\n") {
+		if strings.HasPrefix(l, "xbe/") {
+			targets += l + "\n"
+		}
+	}
+	dir := t.TempDir()
+	gitFx(t, dir, "init", "-q", "-b", "main")
+	putFx(t, dir, targetsFile, targets)
+	putFx(t, dir, termsFile, "halo\n")
+	putFx(t, dir, "tools/x/a.go", "package x\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "base")
+	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	putFx(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
+	gitFx(t, dir, "commit", "-q", "-a", "-m", "work")
+	e, _, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// main: asm 1000, C module 500; the cave pad grows with the asm and the playtest cave is 11 MB over, so only the code bytes and the
+	// image end (one section, as the xbe table says) give the rows their numbers
+	fb := func(name string, asm int64, x, pin string, over int64) *flavBuild {
+		xbe := make([]byte, 0x300)
+		for o, v := range map[int]uint32{0x104: 0x10000, 0x11C: 1, 0x120: 0x10200, 0x204: 0x1000, 0x208: 1<<24 + uint32(over), 0x214: 0x102c0} { // base, one section at 0x200: va, size, name
+			binary.LittleEndian.PutUint32(xbe[o:], v)
+		}
+		used := 2*asm - 400
+		if name == "playtest" {
+			used += 11 << 20
+		}
+		return &flavBuild{Name: name, sp: &spec{kern: &kernelPin{SHA: pin}}, A: &artifacts{AsmUsed: asm, OccSize: 500, CaveUsed: used, Xbe: append(xbe, x...)}}
+	}
+	for _, c := range []struct {
+		name, want, x, pin string
+		asm, extra         int64
+		pg                 int
+		noBase             bool
+	}{
+		{"identical release, nothing paid", "PASS", "A", "k1", 1000, 200, 2, false},
+		{"saving under 1 %", "FAIL xbe/release/bytes", "B", "k1", 990, 200, 2, false},
+		{"saving of 1 %", "PASS", "B", "k1", 980, 200, 2, false},
+		{"unassigned owes its 1 % too", "FAIL xbe/release/bytes/unassigned", "B", "k1", 1000, 200, 2, false},
+		{"changed with equal bytes", "FAIL xbe/release/bytes", "B", "k1", 1000, 200, 2, false},
+		{"bytes up", "FAIL xbe/release/bytes", "B", "k1", 1010, 200, 2, false},
+		{"pinned kernel differs", "FAIL xbe/release/bytes", "A", "k2", 1000, 200, 2, false},
+		{"playtest over the 10 MB cap", "FAIL xbe/playtest/extra", "B", "k1", 980, 11 << 20, 2, false},
+		{"pages up", "FAIL xbe/release/pages", "A", "k1", 1000, 200, 3, false},
+		{"missing base image", "TOOL", "A", "k1", 1000, 200, 2, true},
+	} {
+		st := &buildStage{Head: []*flavBuild{fb("release", c.asm, c.x, c.pin, 0), fb("playtest", c.asm+c.extra, c.x, c.pin, c.extra), fb("dev", c.asm+300, c.x, c.pin, 0)},
+			Base: fb("release", 1000, "A", "k1", 0)}
+		if c.noBase {
+			st.Base.A = nil
+		}
+		e.stage.Store(st)
+		e.pages.Store(&[2][]pcItem{{{Name: "cave:asm", Pages: c.pg}}, {{Name: "cave:asm", Pages: 2}}})
+		r := &Report{}
+		addBudget(context.Background(), e, r)
+		got := r.Checks[0].Verdict
+		if len(r.Checks[0].Findings) > 0 {
+			got += " " + r.Checks[0].Findings[0].Msg
+		}
+		verdict, key, _ := strings.Cut(c.want, " ")
+		hit := key == ""
+		for _, seg := range strings.Split(got, " | ") {
+			hit = hit || strings.HasPrefix(seg, key+" ") && strings.Contains(seg, " FAIL ")
+		}
+		if !strings.HasPrefix(got, verdict) || !hit {
+			t.Errorf("%s: want %s, got %s", c.name, c.want, got)
+		}
+	}
+}
+
+// Hole 12 (#904): the build code selects the build stage and keys its cache.
+func TestBuildCodeSelectsAndKeys(t *testing.T) {
+	for _, p := range append([]string{"src/recipe/kernel.tsv"}, buildCode...) {
+		ran := map[string]bool{}
+		for _, d := range Select(checks, []Change{{Status: 'M', Path: p}}, nil, false) {
+			ran[d.Check.ID] = d.Run
+		}
+		if !ran["build"] || !ran["release"] || !ran["pagecost"] {
+			t.Errorf("%s does not select the build stage: %v", p, ran)
+		}
+	}
+	dir := t.TempDir()
+	gitFx(t, dir, "init", "-q", "-b", "main")
+	putFx(t, dir, "tools/h7/build.go", "package main\n")
+	putFx(t, dir, "src/a.c", "int a;\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "a")
+	putFx(t, dir, "tools/h7/other.go", "package main\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "b")
+	putFx(t, dir, "tools/h7/build.go", "package main\n\nvar x = 1\n")
+	gitFx(t, dir, "commit", "-q", "-a", "-m", "c")
+	ctx := context.Background()
+	k := func(rev string) string { s, _ := srcKey(ctx, dir, rev); return s }
+	if a, b, c := k("HEAD~2"), k("HEAD~1"), k("HEAD"); a == "" || a != b || b == c || (&spec{root: dir}).snapshot(ctx).treeID != c {
+		t.Errorf("the key of a build (head and merge base) follows src/ and the build code only: %q %q %q", a, b, c)
+	}
+}
+
+// The per-function and per-module keys of the release bytes come from the code map's symbol rule (#904).
+func TestImageValsBySymbol(t *testing.T) {
+	root, commit := mpRepo(t)
+	v, err := imageVals(context.Background(), &Env{Root: root}, commit, &flavBuild{A: &artifacts{AsmUsed: 100, OccSize: 400, Nm: []byte(mpNm), Map: []byte(mpNasm)}}, nil, nil)
+	if k := "xbe/release/bytes/module/"; err != nil || v[k+"alpha/a_main"] != 0x40 || v[k+"alpha"] != 0x40 || v[k+"beta/b_entry"] != 0x20 || v["xbe/release/bytes"] != 500 || v["xbe/release/bytes/unassigned"] >= 500 {
+		t.Errorf("%v %v", err, v)
 	}
 }
