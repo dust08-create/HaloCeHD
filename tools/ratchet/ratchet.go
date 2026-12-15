@@ -36,7 +36,8 @@ type Result struct {
 	Allowed int64  `json:"allowed"`
 	Grant   int64  `json:"grant"`
 	Over    bool   `json:"over"`
-	Kids    string `json:"kids"` // FAIL rows: the three largest keys under this one, by head value
+	Touched bool   `json:"touched"` // the change touched the row; its counter under Touches+key is written by h7 merge (#917)
+	Kids    string `json:"kids"`    // FAIL rows: the five leaf keys under this one that grew most, then the biggest
 }
 
 type Loosening struct {
@@ -50,8 +51,12 @@ type Report struct {
 	Rows       []Result       `json:"rows"`
 	Loosenings []Loosening    `json:"loosenings"`
 	BadGrants  []string       `json:"bad_grants"`
-	States     map[string]int `json:"states"` // file rows by state
+	States     map[string]int `json:"states"`  // file rows by state
+	Expired    []string       `json:"expired"` // floor rows judged as on this touch, each with the approval line that keeps it
 }
+
+// Touches plus a row key is the key of BaseVal (the values file) that counts the touches of that row.
+const Touches = "ratchet/touches/"
 
 const header = "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote"
 
@@ -70,7 +75,7 @@ func parseBand(s string) (byte, int64, bool) {
 	return kind, n, err == nil && n >= 0 && s[0] != '+'
 }
 
-func (r Row) check() error {
+func (r Row) check(strict bool) error {
 	segs := strings.Split(r.Key, "/")
 	for i, s := range segs {
 		if !segRe.MatchString(s) && !(s == "*" && i == len(segs)-1) {
@@ -87,10 +92,11 @@ func (r Row) check() error {
 	case r.Rule != "cap" && r.Rule != "step" && r.Rule != "lock":
 		return fmt.Errorf("unknown rule %q", r.Rule)
 	}
-	if _, _, ok := parseBand(r.Band); !ok {
-		return fmt.Errorf("bad band %q", r.Band)
+	bk, bv, ok := parseBand(r.Band)
+	if !ok || strict && r.Band != "-" && (r.Rule != "step" || bk != '%' || bv >= n) {
+		return fmt.Errorf("bad band %q: only a step row has one, a percent below its param", r.Band)
 	}
-	if r.Grow != "none" && r.Grow != "budget" || r.Rule == "cap" && r.Grow != "none" {
+	if r.Grow != "none" && r.Grow != "budget" {
 		return fmt.Errorf("bad grow %q", r.Grow)
 	}
 	switch r.State {
@@ -100,7 +106,8 @@ func (r Row) check() error {
 	return fmt.Errorf("unknown state %q", r.State)
 }
 
-func ParseTargets(b []byte) ([]Row, error) {
+// ParseTargets reads the rows; the band rules apply unless lenient is given (the merge base may predate them).
+func ParseTargets(b []byte, lenient ...bool) ([]Row, error) {
 	var rows []Row
 	seen := map[string]bool{}
 	head := false
@@ -120,7 +127,7 @@ func ParseTargets(b []byte) ([]Row, error) {
 			return nil, fmt.Errorf("line %d: want 8 fields", i+1)
 		}
 		r := Row{f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]}
-		if err := r.check(); err != nil {
+		if err := r.check(len(lenient) == 0); err != nil {
 			return nil, fmt.Errorf("line %d: %v", i+1, err)
 		}
 		if seen[r.Key] {
@@ -151,13 +158,7 @@ func loosens(o, n Row) bool {
 	}
 	ko, vo, _ := parseBand(o.Band)
 	kn, vn, _ := parseBand(n.Band)
-	if ko == 0 {
-		ko = kn
-	}
-	if kn == 0 {
-		kn = ko
-	}
-	return kn != ko || vn > vo ||
+	return ko != kn && ko != 0 && kn != 0 || vn > vo ||
 		strings.Contains(" on>report on>floor report>floor floor>report valve>on valve>report valve>floor ", " "+o.State+">"+n.State+" ")
 }
 
@@ -168,7 +169,7 @@ func Judge(in Input) (Report, error) {
 	}
 	var base []Row
 	if in.Base != nil {
-		if base, err = ParseTargets(in.Base); err != nil {
+		if base, err = ParseTargets(in.Base, true); err != nil {
 			return Report{}, err
 		}
 	}
@@ -215,16 +216,12 @@ func Judge(in Input) (Report, error) {
 		}
 	}
 
-	jobs := map[string]Row{}
-	for k, r := range exact {
-		jobs[k] = r
-	}
+	appr := strings.ToLower(string(in.Approvals))
+	jobs := maps.Clone(exact)
 	for _, m := range []map[string]int64{in.HeadVal, in.BaseVal, in.Added} {
 		for k := range m {
-			if _, ok := exact[k]; !ok {
-				if r, ok := resolve(k); ok {
-					jobs[k] = r
-				}
+			if r, ok := resolve(k); ok {
+				jobs[k] = r
 			}
 		}
 	}
@@ -234,7 +231,16 @@ func Judge(in Input) (Report, error) {
 		}
 		b, a := in.BaseVal[k], in.Added[k]
 		h, hok := in.HeadVal[k]
-		x := Result{Key: k, State: r.State, Base: b, Head: h}
+		st := r.State
+		if n := in.BaseVal[Touches+r.Key]; st == "floor" && a > 0 && n > 0 && n%20 == 0 { // every 20th touch the floor lapses unless re-confirmed
+			tok := Token(fmt.Sprint(in.Ticket, "\ttouch", n), r.text())
+			if st = "on"; strings.Contains(appr, "valve "+strings.ToLower(r.Key)+" "+tok) {
+				st = "floor"
+			} else {
+				rep.Expired = append(rep.Expired, "floor lapsed, keep it with: valve "+r.Key+" "+tok)
+			}
+		}
+		x := Result{Key: k, State: st, Base: b, Head: h, Touched: a > 0}
 		for g, n := range grants {
 			if r.Grow == "budget" && (g == k || strings.HasPrefix(g, k+"/")) {
 				x.Grant += n
@@ -244,22 +250,20 @@ func Judge(in Input) (Report, error) {
 		if kind == '%' {
 			band = (b*band + 99) / 100
 		}
-		p := atoi(r.Param)
+		p, due := atoi(r.Param), int64(0)
+		if r.Rule == "step" && (st == "on" || st == "report") && a > 0 {
+			due = min((b*p+99)/100, a)
+		}
+		x.Allowed = b - due + x.Grant + band
 		if r.Rule == "cap" {
-			x.Allowed = p
-		} else {
-			var due int64
-			if r.Rule == "step" && (r.State == "on" || r.State == "report") && a > 0 {
-				due = min((b*p+99)/100, a)
-			}
-			x.Allowed = b - due + x.Grant + band
+			x.Allowed = p + x.Grant + band
 		}
 		switch {
-		case !hok && r.Key == k && r.State != "report":
+		case !hok && r.Key == k && st != "report":
 			x.Verdict = "UNMEASURED"
-		case r.State == "report":
+		case st == "report":
 			x.Verdict, x.Over = "REPORT", h > x.Allowed
-		case r.State == "valve":
+		case st == "valve":
 			x.Verdict = "PASS"
 			if a > 0 || h != b {
 				x.Verdict = "VALVE"
@@ -268,9 +272,14 @@ func Judge(in Input) (Report, error) {
 			x.Verdict = "PASS"
 			if h > x.Allowed {
 				x.Verdict = "FAIL"
-				kids := slices.DeleteFunc(slices.Collect(maps.Keys(in.HeadVal)), func(c string) bool { return !strings.HasPrefix(c, k+"/") })
-				slices.SortFunc(kids, func(p, q string) int { return cmp.Or(cmp.Compare(in.HeadVal[q], in.HeadVal[p]), cmp.Compare(p, q)) })
-				x.Kids = strings.Join(append([]string{""}, kids[:min(3, len(kids))]...), " ")
+				all, grow := slices.Collect(maps.Keys(in.HeadVal)), func(c string) int64 { return in.HeadVal[c] - in.BaseVal[c] }
+				kids := slices.DeleteFunc(slices.Clone(all), func(c string) bool {
+					return !strings.HasPrefix(c, k+"/") || slices.ContainsFunc(all, func(o string) bool { return strings.HasPrefix(o, c+"/") })
+				})
+				slices.SortFunc(kids, func(p, q string) int {
+					return cmp.Or(cmp.Compare(grow(q), grow(p)), cmp.Compare(in.HeadVal[q], in.HeadVal[p]), cmp.Compare(p, q))
+				})
+				x.Kids = strings.Join(append([]string{""}, kids[:min(5, len(kids))]...), " ")
 			}
 		}
 		if x.Verdict == "FAIL" || x.Verdict == "VALVE" || x.Verdict == "UNMEASURED" {
@@ -280,7 +289,7 @@ func Judge(in Input) (Report, error) {
 	}
 	sort.Slice(rep.Rows, func(i, j int) bool { return rep.Rows[i].Key < rep.Rows[j].Key })
 
-	appr := strings.ToLower(string(in.Approvals))
+	rep.Expired = slices.Compact(slices.Sorted(slices.Values(rep.Expired)))
 	baseBy := map[string]Row{}
 	for _, o := range base {
 		baseBy[o.Key] = o
@@ -307,10 +316,8 @@ func Judge(in Input) (Report, error) {
 			continue
 		}
 		// a new exact row shadowing a * row of the base is an edit of that row
-		if s, ok := baseBy[n.Key[:i]+"/*"]; ok {
-			if loosens(s, n) {
-				add(n.Key, s.text(), n.text())
-			}
+		if s, ok := baseBy[n.Key[:i]+"/*"]; ok && loosens(s, n) {
+			add(n.Key, s.text(), n.text())
 		}
 	}
 	sort.Slice(rep.Loosenings, func(i, j int) bool { return rep.Loosenings[i].Key < rep.Loosenings[j].Key })
@@ -345,6 +352,7 @@ func (r Report) Line() string {
 			s = append(s, fmt.Sprintf("loosen %s needs: valve %s %s", l.Key, l.Key, l.Token))
 		}
 	}
+	s = append(s, r.Expired...)
 	for _, g := range r.BadGrants {
 		s = append(s, "badgrant "+g)
 	}
