@@ -40,7 +40,7 @@ type buildStage struct {
 	Root     string
 	Head     []*flavBuild // recipe order: release, playtest, dev
 	Base     *flavBuild   // the release of the merge base; nil when SameTree
-	SameTree bool         // src/ is the same tree at the merge base and at head: the release is identical by construction
+	SameTree bool         // src/ and the build code are the same at the merge base and at head: the release is identical by construction
 	Stock    []byte
 	StockSHA string
 }
@@ -169,7 +169,7 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 
 	var baseTmp string
 	var baseG *gitState
-	if mbTree, ok := gitLine(ctx, root, "rev-parse", e.MergeBase+":src"); ok {
+	if mbTree, ok := srcKey(ctx, root, e.MergeBase); ok {
 		if !dirty && mbTree == g.treeID {
 			st.SameTree = true
 		} else {
@@ -253,8 +253,30 @@ func (fb *flavBuild) how() string {
 	return fmt.Sprintf("built in %.1fs", fb.Wall.Seconds())
 }
 
+// buildCode are the files that make the image bytes besides src/ (the recipe and the kernel pin are under src/recipe): a
+// change to one selects the build stage, and their blob ids are in the cache key, so a build that moved bytes is rebuilt (#904).
+var buildCode = []string{"tools/h7/build.go", "tools/h7/build_c.go", "tools/h7/build_xbe.go", "tools/h7/info.go", "tools/h7/kernel.go", "tools/h7/recipe.go", "tools/h7/toolpath.go"}
+
 // buildInputs select the build stage and everything that reads its images.
-var buildInputs = []string{"src/**"}
+var buildInputs = append([]string{"src/**"}, buildCode...)
+
+// srcKey is the tree id of src/ at rev with the id of the build code: what the build cache and the same-tree test key on.
+func srcKey(ctx context.Context, root, rev string) (string, bool) {
+	t, ok := gitLine(ctx, root, "rev-parse", rev+":src")
+	if ok {
+		t += codeID(ctx, root, rev)
+	}
+	return t, ok
+}
+
+// codeID is "+" and a digest of the blob ids of the build code at rev ("" when git cannot say).
+func codeID(ctx context.Context, root, rev string) string {
+	out, ok := gitLine(ctx, root, append([]string{"ls-tree", rev, "--"}, buildCode...)...)
+	if !ok {
+		return ""
+	}
+	return "+" + sha256hex([]byte(out))[:12]
+}
 
 func init() {
 	registerCheck(&Check{

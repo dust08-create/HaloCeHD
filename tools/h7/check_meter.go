@@ -35,43 +35,6 @@ func init() {
 	})
 }
 
-// meterStrip is `text` without comments, line by line: /* */ and // in C, ; to the end of the line in asm.
-func meterStrip(text string, asm bool) []string {
-	var out []string
-	block := false
-	for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
-		var sb strings.Builder
-		for i := 0; i < len(line); i++ {
-			c := line[i]
-			switch {
-			case block:
-				if c == '*' && i+1 < len(line) && line[i+1] == '/' {
-					block = false
-					i++
-				}
-			case asm:
-				if c == ';' {
-					i = len(line)
-				} else {
-					sb.WriteByte(c)
-				}
-			case c == '/' && i+1 < len(line) && line[i+1] == '*':
-				block = true
-				i++
-			case c == '/' && i+1 < len(line) && line[i+1] == '/':
-				i = len(line)
-			default:
-				sb.WriteByte(c)
-			}
-		}
-		out = append(out, sb.String())
-	}
-	if text == "" {
-		return nil
-	}
-	return out
-}
-
 // meterCount counts needle in line as a whole word (no letter, digit or underscore on either side), ASCII case-folded.
 func meterCount(line, needle string) int {
 	low := strings.ToLower(line)
@@ -100,7 +63,13 @@ func meterSites(files map[string]string) map[string]int {
 		}
 		asm := strings.HasSuffix(rel, ".asm") || strings.HasSuffix(rel, ".inc")
 		n := 0
-		for _, line := range meterStrip(text, asm) {
+		if !asm { // the comments are blanked, the strings kept: C inline asm spells the instruction in one
+			text = reuseMaskComments(text)
+		}
+		for _, line := range strings.Split(text, "\n") {
+			if asm { // ; to the end of the line
+				line, _, _ = strings.Cut(line, ";")
+			}
 			for _, w := range meterWords {
 				n += meterCount(line, w)
 			}

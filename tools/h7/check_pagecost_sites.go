@@ -2,7 +2,6 @@ package main
 
 import (
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -165,49 +164,24 @@ func pcAsmPushImm(hex string) (pcCallSize, bool) {
 // through a register or memory are counted per label.
 func pcSitesAsm(simd, mapText string, org, end int64, l *allocList) (sites map[string]*pcSite, indirect map[string]int) {
 	labels, _ := dcAsmLabels(mapText, org, end)
-	type lab struct {
-		a    int64
-		name string
-	}
-	var ls []lab
-	for n, a := range labels {
-		ls = append(ls, lab{a, n})
-	}
-	sort.Slice(ls, func(i, j int) bool { return ls[i].a < ls[j].a || ls[i].a == ls[j].a && ls[i].name < ls[j].name })
 	sites, indirect = map[string]*pcSite{}, map[string]int{}
-	curLab := -1
+	cur := ""
 	var recent []string // the hex of the previous instructions of this label
-	for _, ln := range strings.Split(simd, "\n") {
-		f := strings.SplitN(ln, "\t", 3)
-		if len(f) != 3 {
-			continue
+	dcWalkAsm(simd, labels, func(label string, _ int64, hexb, src string) {
+		if label != cur {
+			cur, recent = label, recent[:0]
 		}
-		va, err := strconv.ParseInt(f[0], 16, 64)
-		if err != nil {
-			continue
-		}
-		i := sort.Search(len(ls), func(i int) bool { return ls[i].a > va }) - 1
-		if i < 0 {
-			continue
-		}
-		if i != curLab {
-			curLab, recent = i, recent[:0]
-		}
-		src := dcAsmMarker.ReplaceAllString(strings.TrimSpace(f[2]), "")
-		src, _, _ = strings.Cut(src, ";")
-		src = strings.TrimSpace(dcAsmLabel.ReplaceAllString(src, ""))
-		hexb := strings.TrimSpace(f[1])
 		recent = append(recent, hexb)
 		if len(recent) > 10 {
 			recent = recent[1:]
 		}
 		w := strings.Fields(src)
 		if len(w) < 2 || (strings.ToLower(w[0]) != "call" && strings.ToLower(w[0]) != "jmp") {
-			continue
+			return
 		}
-		name := "asm:" + ls[i].name
-		if _, isWrapper := l.names[ls[i].name]; isWrapper {
-			continue
+		name := "asm:" + label
+		if _, isWrapper := l.names[label]; isWrapper {
+			return
 		}
 		operand := strings.TrimSpace(strings.TrimPrefix(src, w[0]))
 		operand = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(operand, "near"), "short"))
@@ -235,7 +209,7 @@ func pcSitesAsm(simd, mapText string, org, end int64, l *allocList) (sites map[s
 			if strings.Contains(operand, "[") || pcAsmReg32.MatchString(operand) {
 				indirect[name]++
 			}
-			continue
+			return
 		}
 		s := sites[name]
 		if s == nil {
@@ -253,6 +227,6 @@ func pcSitesAsm(simd, mapText string, org, end int64, l *allocList) (sites map[s
 			}
 		}
 		s.Sizes = append(s.Sizes, sz)
-	}
+	})
 	return sites, indirect
 }

@@ -435,18 +435,9 @@ func buildOwnGraph(rs []*analysisRes, cfiles, cfns map[string]map[string]string,
 }
 
 // ownFindings judges the edges against the modules and the entries.
-func ownFindings(g *ownGraph, mods []ownerModule, entries map[string][]string) (map[string]setFinding, []Finding) {
+func ownFindings(g *ownGraph, mods []sxModule, entries map[string][]string) (map[string]setFinding, []Finding) {
 	owner := func(file string) string {
-		var own []string
-		for _, m := range mods {
-			for _, gl := range m.Globs {
-				if fnmatch(file, gl) {
-					own = append(own, m.Name)
-					break
-				}
-			}
-		}
-		if len(own) == 1 {
+		if own := sxOwners(file, mods); len(own) == 1 {
 			return own[0]
 		}
 		return ""
@@ -527,7 +518,7 @@ func checkOwn(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	mods, err := parseModules(mtxt)
+	mods, err := sxParseModules(mtxt)
 	if err != nil {
 		return []Finding{{File: ownModules, Rule: "own", Msg: "unreadable: " + err.Error(), Fix: "make it a JSON object of module name to a list of glob strings"}}, nil
 	}

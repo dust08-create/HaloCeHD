@@ -1049,16 +1049,19 @@ func sxParseModules(text string) ([]sxModule, error) {
 	return out, nil
 }
 
-// sxOwner is the first module with a glob matching the path ("" for none).
-func sxOwner(path string, mods []sxModule) string {
+// sxOwners are the modules with a glob matching the path, in file order.
+func sxOwners(path string, mods []sxModule) (own []string) {
 	for _, m := range mods {
-		for _, g := range m.Globs {
-			if fnmatch(path, g) {
-				return m.Name
-			}
+		if slices.ContainsFunc(m.Globs, func(g string) bool { return fnmatch(path, g) }) {
+			own = append(own, m.Name)
 		}
 	}
-	return ""
+	return
+}
+
+// sxOwner is the first module with a glob matching the path ("" for none).
+func sxOwner(path string, mods []sxModule) string {
+	return append(sxOwners(path, mods), "")[0]
 }
 
 type sxUse struct {

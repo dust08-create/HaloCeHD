@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -23,8 +24,8 @@ import (
 // from H7_STATE/values.tsv (`key<TAB>value`); a key it lacks is unmeasured. Grants: H7_STATE/granted.tsv, approvals: H7_STATE/owner.tsv
 // (both written only by `h7 hook` from the owner's picked AskUserQuestion answers). The ticket is H7_TICKET when set, else the one
 // `Closes #N` of the branch's commits (as digits); none or several distinct ones: no ticket, so no grants. Image rows are
-// measured when the build stage ran (a src/ change); without one src/ is unchanged and the xbe rows are passed to the
-// ratchet as Unchanged (not judged). A deleted targets.tsv is judged as empty. The ticket H7_TICKET wins over the commits.
+// measured when the build stage ran (a src/ change or a change to the build code); without one the release is unchanged and
+// the xbe rows are passed to the ratchet as Unchanged (not judged). A deleted targets.tsv is judged as empty. The ticket H7_TICKET wins over the commits.
 // The CPU seconds of the run are in the report (cpu_s); the bench row stays unmeasured until a fixed benchmark exists (S5).
 
 const (
@@ -47,6 +48,7 @@ func toolVals(files map[string]string, terms []string) map[string]int64 {
 			m, _ := ratchet.Matches(s, terms)
 			v["tools/code"] += n
 			v["tools/code/"+d[1]] += n
+			v["tools/code/"+p[len("tools/"):]] += n // the file: a FAIL on the tool names its three largest
 			v["tools/terms/"+d[1]] += m
 			if d[1] == "h7" {
 				v["tools/h7/checks"] += int64(strings.Count(s, "\n\tregisterCheck(&Check{"))
@@ -73,9 +75,23 @@ func addedVals(hf, bf map[string]string, terms []string) map[string]int64 {
 	return add
 }
 
-// imageVals are the xbe rows of the builds: the release's cave bytes, the playtest and dev flavours' bytes over it (when
-// given), and the release's text symbols by module (the code map's rule: a symbol runs to the next text symbol) with the
-// cave bytes no symbol covers.
+// codeBytes are the bytes of an image that count (D-proc-295): the asm part and the C module, not the padding between them
+// (the module sits at a fixed offset, so the cave's size hides a change of either).
+func codeBytes(a *artifacts) int64 { return a.AsmUsed + a.OccSize }
+
+// memEnd is the end address of the last section of an xbe: what the image takes in memory (cave, H7BOOT, H7KRNL), 0 when it
+// has no readable section table.
+func memEnd(x []byte) (end int64) {
+	_, _, secs, _ := xbeSections(x)
+	for _, s := range secs {
+		end = max(end, int64(s.words[1])+int64(s.words[2]))
+	}
+	return
+}
+
+// imageVals are the xbe rows of the builds: the release's code bytes, the playtest and dev flavours' bytes over it (when
+// given), and the release's text symbols by module and by function (the code map's rule: a symbol runs to the next text
+// symbol) with the bytes no symbol covers.
 func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild) (map[string]int64, error) {
 	files, err := mapSourceFromGit(ctx, e.Root, rev)
 	if err != nil {
@@ -84,7 +100,7 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	rel := rf.A
 	mods, _ := sxParseModules(files[mapModulesJSON])
 	byName, sizeOf := mapSizes(append(mapParseNm(string(rel.Nm)), mapParseNasm(string(rel.Map))...))
-	v, seen, sum := map[string]int64{"xbe/release/bytes": rel.CaveUsed}, map[uint32]bool{}, int64(0)
+	v, seen, sum := map[string]int64{"xbe/release/bytes": codeBytes(rel)}, map[uint32]bool{}, int64(0)
 	for _, s := range sxBuild(files).Syms {
 		at, found := uint32(0), false
 		for _, c := range byName[s.Name] {
@@ -94,12 +110,14 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 		}
 		if found && !seen[at] {
 			seen[at], sum = true, sum+int64(sizeOf(at))
-			v["xbe/release/bytes/module/"+strings.Trim(mapModOf(s.File, mods), "()")] += int64(sizeOf(at))
+			mod := "xbe/release/bytes/module/" + strings.Trim(mapModOf(s.File, mods), "()")
+			v[mod] += int64(sizeOf(at))
+			v[mod+"/"+s.Name] += int64(sizeOf(at))
 		}
 	}
-	v["xbe/release/bytes/unassigned"] = max(0, rel.CaveUsed-sum)
+	v["xbe/release/bytes/unassigned"] = max(0, codeBytes(rel)-sum)
 	if play != nil && play.A != nil {
-		v["xbe/playtest/extra"] = play.A.CaveUsed - rel.CaveUsed
+		v["xbe/playtest/extra"] = memEnd(play.A.Xbe) - memEnd(rel.Xbe)
 	}
 	if dev != nil && dev.A != nil {
 		v["xbe/dev/region"] = dev.A.CaveUsed - rel.CaveUsed
@@ -166,34 +184,80 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (
 		rep.CPUS += c.CPUS
 	}
 	rep.CPUS += ownCPU().Seconds()
-	if st := e.stage.Load(); st != nil {
-		if rel := st.head("release"); rel != nil && rel.A != nil {
-			hv, err := imageVals(ctx, e, "HEAD", rel, st.head("playtest"), st.head("dev"))
-			maps.Copy(head, hv)
-			if st.SameTree && err == nil { // src/ is the same tree: the image rows are unchanged
-				maps.Copy(base, hv)
-			} else if st.Base != nil && st.Base.A != nil {
-				bv, err := imageVals(ctx, e, e.MergeBase, st.Base, nil, nil)
-				if err != nil {
-					e.Note("budget", "the image rows of the merge base were not measured: %v", err)
-				}
-				maps.Copy(base, bv)
-			}
+	m := &vals{head, base, added}
+	for _, f := range measurers {
+		if err = errors.Join(err, f(ctx, e, m)); err != nil {
+			return
 		}
-	}
-	if p := e.pages.Load(); p != nil {
-		put := func(m map[string]int64, items []pcItem) {
-			if items != nil {
-				m["xbe/release/pages"] = int64(pcTotal(items))
-			}
-			for _, it := range items {
-				m["xbe/release/pages/"+it.Name] = int64(it.Pages)
-			}
-		}
-		put(head, p[0])
-		put(base, p[1])
 	}
 	return
+}
+
+// vals are the values a measurer fills: head and base per key, and added, the keys a change touched (D-proc-293).
+type vals struct{ head, base, added map[string]int64 }
+
+// measurers fill the rows that come from outside the git tree of tools/. A later slice appends its own from an init in its
+// own file; a measurer whose input did not run leaves its keys out (unmeasured).
+var measurers = []func(context.Context, *Env, *vals) error{measureImages, measurePages}
+
+// errNoBase: the merge base's image is missing, so nothing can be judged against it (a TOOL error, never a pass).
+var errNoBase = errors.New("main's release image is not available")
+
+// measureImages reads the xbe rows from the build stage. The release is touched when its hash or the pinned kernel's differs;
+// the playtest extra is the memory the playtest image takes over the release (its end address), a cap row.
+func measureImages(ctx context.Context, e *Env, m *vals) error {
+	st := e.stage.Load()
+	if st == nil {
+		return nil
+	}
+	rel, b := st.head("release"), st.Base
+	if rel == nil || rel.A == nil {
+		return nil
+	}
+	hv, err := imageVals(ctx, e, "HEAD", rel, st.head("playtest"), st.head("dev"))
+	if err != nil {
+		return err
+	}
+	maps.Copy(m.head, hv)
+	if st.SameTree { // src/ and the build code are the same: the image rows are unchanged
+		maps.Copy(m.base, hv)
+		return nil
+	}
+	if b == nil || b.A == nil {
+		return fmt.Errorf("%w: the build of the merge base is missing", errNoBase)
+	}
+	bv, err := imageVals(ctx, e, e.MergeBase, b, nil, nil)
+	if err != nil {
+		return err
+	}
+	maps.Copy(m.base, bv)
+	pin := func(f *flavBuild) (s string) {
+		if f.sp.kern != nil {
+			s = f.sp.kern.SHA
+		}
+		return
+	}
+	if sha256hex(rel.A.Xbe) != sha256hex(b.A.Xbe) || pin(rel) != pin(b) {
+		for _, k := range []string{"xbe/release/bytes", "xbe/release/bytes/unassigned"} {
+			m.added[k] = bv[k] // a touched row owes 1 % of its base (D-proc-298)
+		}
+	}
+	return nil
+}
+
+// measurePages reads the release pages from the pagecost check.
+func measurePages(_ context.Context, e *Env, m *vals) error {
+	if p := e.pages.Load(); p != nil {
+		for i, to := range []map[string]int64{m.head, m.base} {
+			if p[i] != nil {
+				to["xbe/release/pages"] = int64(pcTotal(p[i]))
+			}
+			for _, it := range p[i] {
+				to["xbe/release/pages/"+it.Name] = int64(it.Pages)
+			}
+		}
+	}
+	return nil
 }
 
 // addBudget adds the `budget` row to a gate report. A head without targets.tsv has no budget yet: nothing is added.
@@ -248,7 +312,9 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if err != nil {
 		msg = "targets.tsv cannot be judged: " + err.Error()
 	}
-	if msg != "" {
+	if errors.Is(err, errNoBase) {
+		row.Verdict, row.ToolError = VTool, msg
+	} else if msg != "" {
 		row.Verdict, row.Findings = VFail, []Finding{{File: targetsFile, Rule: "budget", Msg: msg, Fix: "bring the measured rows back inside targets.tsv (see the line above)"}}
 	}
 	row.WallS = e.Clock.Now().Sub(start).Seconds()

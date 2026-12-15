@@ -162,15 +162,15 @@ func dcDataAt(data []dcSym, a int64) (string, bool) {
 
 var dcMemDisp = regexp.MustCompile(`^(?:%[a-z]s:)?(-?0x[0-9a-f]+)?(\(.*\))?$`)
 
-// dcSplitOps splits AT&T operands at the commas outside parentheses.
-func dcSplitOps(ops string) []string {
+// dcSplitOps splits operands at the commas outside the brackets open and shut (AT&T: parentheses, Intel: square brackets).
+func dcSplitOps(ops string, open, shut byte) []string {
 	var out []string
 	depth, from := 0, 0
 	for i := 0; i < len(ops); i++ {
 		switch ops[i] {
-		case '(':
+		case open:
 			depth++
-		case ')':
+		case shut:
 			depth--
 		case ',':
 			if depth == 0 {
@@ -292,7 +292,7 @@ func dcScanC(dis, symtab string) (fns map[string]*dcFn, syms map[string]bool) {
 		if dcIsTsc(mn) {
 			f.Tsc++
 		}
-		args := dcSplitOps(ops)
+		args := dcSplitOps(ops, '(', ')')
 		isCall, isJmp := mn == "call", mn == "jmp" || (mn[0] == 'j' && mn != "jmp") || strings.HasPrefix(mn, "loop")
 		if (isCall || isJmp) && len(args) == 1 {
 			t := args[0]
@@ -389,45 +389,23 @@ func dcAsmLabels(mapText string, org, end int64) (labels map[string]int64, all m
 // dcScanAsm reads the cave's instruction lines (simd: `va<TAB>hex<TAB>source`) against the labels of the map.
 func dcScanAsm(simd, mapText string, org, end int64) (fns map[string]*dcFn, labelSet map[string]bool, boot string) {
 	labels, all := dcAsmLabels(mapText, org, end)
-	type lab struct {
-		a    int64
-		name string
-	}
-	var ls []lab
 	labelSet = map[string]bool{}
-	for n, a := range labels {
-		ls = append(ls, lab{a, n})
+	for n := range labels {
 		labelSet[n] = true
 	}
-	sort.Slice(ls, func(i, j int) bool { return ls[i].a < ls[j].a || ls[i].a == ls[j].a && ls[i].name < ls[j].name })
 	fns = map[string]*dcFn{}
 	minVA := int64(1 << 40)
-	for _, l := range strings.Split(simd, "\n") {
-		f := strings.SplitN(l, "\t", 3)
-		if len(f) != 3 {
-			continue
-		}
-		va, err := strconv.ParseInt(f[0], 16, 64)
-		if err != nil {
-			continue
-		}
-		i := sort.Search(len(ls), func(i int) bool { return ls[i].a > va }) - 1
-		if i < 0 {
-			continue
-		}
-		fn := fns[ls[i].name]
+	dcWalkAsm(simd, labels, func(label string, va int64, _, src string) {
+		fn := fns[label]
 		if fn == nil {
-			fn = newDcFn(ls[i].name, true, 0)
-			fns[ls[i].name] = fn
+			fn = newDcFn(label, true, 0)
+			fns[label] = fn
 		}
 		if va < minVA {
-			minVA, boot = va, ls[i].name
+			minVA, boot = va, label
 		}
-		src := dcAsmMarker.ReplaceAllString(strings.TrimSpace(f[2]), "")
-		src, _, _ = strings.Cut(src, ";")
-		src = strings.TrimSpace(dcAsmLabel.ReplaceAllString(src, ""))
 		if src == "" {
-			continue
+			return
 		}
 		w := strings.Fields(src)
 		for len(w) > 1 && (w[0] == "lock" || w[0] == "rep" || w[0] == "repe" || w[0] == "repne" || w[0] == "repz" || w[0] == "repnz" || w[0] == "o16" || w[0] == "a16") {
@@ -439,7 +417,7 @@ func dcScanAsm(simd, mapText string, org, end int64) (fns map[string]*dcFn, labe
 		if dcIsTsc(mn) {
 			fn.Tsc++
 		}
-		args := dcSplitAsm(rest)
+		args := dcSplitOps(rest, '[', ']')
 		idents := func(op string) []string {
 			var out []string
 			for _, id := range dcAsmIdent.FindAllString(op, -1) {
@@ -463,14 +441,14 @@ func dcScanAsm(simd, mapText string, org, end int64) (fns map[string]*dcFn, labe
 				for _, id := range ids {
 					fn.Rd[strings.TrimPrefix(id, "OCC_")]++
 				}
-				continue
+				return
 			}
 			if x, ok := strings.CutPrefix(target, "OCC_"); ok {
 				fn.Calls["c:"+x]++
 			} else if labelSet[target] && target != fn.Name {
 				fn.Calls[target]++
 			}
-			continue
+			return
 		}
 		for i, a := range args {
 			inBr := strings.Contains(a, "[")
@@ -490,8 +468,39 @@ func dcScanAsm(simd, mapText string, org, end int64) (fns map[string]*dcFn, labe
 				}
 			}
 		}
-	}
+	})
 	return fns, labelSet, boot
+}
+
+// dcWalkAsm calls visit for every line of the cave listing (simd: `va<TAB>hex<TAB>source`) with the asm label of labels that holds
+// it and the source without its line marker, label and comment.
+func dcWalkAsm(simd string, labels map[string]int64, visit func(label string, va int64, hex, src string)) {
+	type lab struct {
+		a    int64
+		name string
+	}
+	var ls []lab
+	for n, a := range labels {
+		ls = append(ls, lab{a, n})
+	}
+	sort.Slice(ls, func(i, j int) bool { return ls[i].a < ls[j].a || ls[i].a == ls[j].a && ls[i].name < ls[j].name })
+	for _, l := range strings.Split(simd, "\n") {
+		f := strings.SplitN(l, "\t", 3)
+		if len(f) != 3 {
+			continue
+		}
+		va, err := strconv.ParseInt(f[0], 16, 64)
+		if err != nil {
+			continue
+		}
+		i := sort.Search(len(ls), func(i int) bool { return ls[i].a > va }) - 1
+		if i < 0 {
+			continue
+		}
+		src := dcAsmMarker.ReplaceAllString(strings.TrimSpace(f[2]), "")
+		src, _, _ = strings.Cut(src, ";")
+		visit(ls[i].name, va, strings.TrimSpace(f[1]), strings.TrimSpace(dcAsmLabel.ReplaceAllString(src, "")))
+	}
 }
 
 func dcAsmNoWrite(mn string, nops int) bool {
@@ -508,29 +517,6 @@ func dcAsmNoWrite(mn string, nops int) bool {
 		}
 	}
 	return false
-}
-
-// dcSplitAsm splits Intel operands at the commas outside brackets.
-func dcSplitAsm(ops string) []string {
-	var out []string
-	depth, from := 0, 0
-	for i := 0; i < len(ops); i++ {
-		switch ops[i] {
-		case '[':
-			depth++
-		case ']':
-			depth--
-		case ',':
-			if depth == 0 {
-				out = append(out, strings.TrimSpace(ops[from:i]))
-				from = i + 1
-			}
-		}
-	}
-	if s := strings.TrimSpace(ops[from:]); s != "" {
-		out = append(out, s)
-	}
-	return out
 }
 
 var dcClone = regexp.MustCompile(`(\.(constprop|isra|part|cold|lto_priv)(\.\d+)?)+$`)
