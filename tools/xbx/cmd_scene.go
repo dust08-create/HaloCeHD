@@ -118,29 +118,9 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				row, known := findScene(rows, name)
-				level := row.Level
-				if *mp != "" {
-					if level, err = levelOf(*mp); err != nil {
-						return c.Refuse("bad-map", err.Error(), nil)
-					}
-				}
-				if level == "" {
-					level = levelFromSceneName(name)
-				}
-				if level == "" {
-					return c.Refuse("no-level", fmt.Sprintf("scene %q has no row and its name does not start with a level: give --map LEVEL", name), nil)
-				}
-				ds := *diff
-				if ds == "" && known {
-					ds = row.Diff
-				}
-				d, err := diffOf(ds)
-				if err != nil {
-					return c.Refuse("bad-diff", err.Error(), nil)
-				}
-				if !sceneNameRe.MatchString(name) {
-					return c.Refuse("bad-name", fmt.Sprintf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name), nil)
+				level, d, code, msg := resolveScene(rows, name, *mp, *diff)
+				if code != "" {
+					return c.Refuse(code, msg, nil)
 				}
 				pm, err := loadPads()
 				if err != nil {

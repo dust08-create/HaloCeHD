@@ -136,3 +136,33 @@ func upsertScene(rows []SceneRow, r SceneRow) []SceneRow {
 	}
 	return append(rows, r)
 }
+
+// resolveScene validates a scene name and resolves its level and difficulty from rows, flags, or name prefix.
+func resolveScene(rows []SceneRow, name, mp, diff string) (level string, d uint32, code, msg string) {
+	row, known := findScene(rows, name)
+	level = row.Level
+	if mp != "" {
+		var err error
+		if level, err = levelOf(mp); err != nil {
+			return "", 0, "bad-map", err.Error()
+		}
+	}
+	if level == "" {
+		level = levelFromSceneName(name)
+	}
+	if level == "" {
+		return "", 0, "no-level", fmt.Sprintf("scene %q has no row and its name does not start with a level: give --map LEVEL", name)
+	}
+	ds := diff
+	if ds == "" && known {
+		ds = row.Diff
+	}
+	var err error
+	if d, err = diffOf(ds); err != nil {
+		return "", 0, "bad-diff", err.Error()
+	}
+	if !sceneNameRe.MatchString(name) {
+		return "", 0, "bad-name", fmt.Sprintf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name)
+	}
+	return level, d, "", ""
+}
