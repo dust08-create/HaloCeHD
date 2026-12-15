@@ -3,9 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"fmt"
 	"regexp"
 	"runtime"
@@ -39,11 +37,6 @@ func init() {
 		AlwaysWhy: "judges the content of every changed file, whatever its name",
 		Run:       checkLocalPath,
 	})
-}
-
-func nameDigest(w string) string {
-	h := sha256.Sum256([]byte(strings.ToLower(w)))
-	return hex.EncodeToString(h[:])
 }
 
 // localPathHitsWith returns, per offending line, a description that never repeats the user name, with the deny set parsed once and a per-worker memo of word -> denied (the words of a

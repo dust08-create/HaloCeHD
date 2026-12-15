@@ -408,7 +408,9 @@ func reuseRun(ctx context.Context, t *fileTree, rule string, asm bool, getIx fun
 	return cur, nil, false, nil
 }
 
-func checkReuse(ctx context.Context, e *Env) ([]Finding, error) { return reuseCheck(ctx, e, "reuse", false, reuseBaseline) }
+func checkReuse(ctx context.Context, e *Env) ([]Finding, error) {
+	return reuseCheck(ctx, e, "reuse", false, reuseBaseline)
+}
 
 func checkReuseAsm(ctx context.Context, e *Env) ([]Finding, error) {
 	return reuseCheck(ctx, e, "reuse_asm", true, reuseAsmBaseline)

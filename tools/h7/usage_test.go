@@ -39,7 +39,7 @@ func TestUsageCapThroughTheGate(t *testing.T) {
 		return r.Checks[0].Verdict, usageMain(context.Background(), &Ctx{Out: &strings.Builder{}}, run, dir, []string{"over", "7"})
 	}
 	one := usageRowText("7", 400, 50, "a1") + usageRowText("7", 600, 100, "a1") + usageRowText("8", 5000, 0, "b1") // a1 counts once: 700
-	two := one + usageRowText("7", 250, 50, "a2") // 700 + 300 = the cap
+	two := one + usageRowText("7", 250, 50, "a2")                                                                  // 700 + 300 = the cap
 	over := two + usageRowText("7", 1, 0, "a3")
 	for _, c := range []struct{ models, grants, verdict, name string }{
 		{one, "", VPass, "two rows of one agent"},

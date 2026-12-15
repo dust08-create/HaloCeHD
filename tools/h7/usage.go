@@ -186,7 +186,10 @@ func weekOf(date string) string {
 // weekly is the table: a week per line. Tickets count in the week they merged; usage in the week it was recorded.
 // pm is the PM's models.tsv (launch and outcome rows), unmerged the tickets closed without a merge.
 func (u *usage) weekly(land []landed, pm string, unmerged []string) string {
-	type week struct{ tickets []int64; all, src, pm, waste, rounds int64 }
+	type week struct {
+		tickets                     []int64
+		all, src, pm, waste, rounds int64
+	}
 	weeks, tot, top, rounds := map[string]*week{}, u.totals(), map[string]bool{}, map[string]int{}
 	get := func(d string) *week {
 		if weeks[weekOf(d)] == nil {
