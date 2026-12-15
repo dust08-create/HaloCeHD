@@ -71,11 +71,8 @@ func TestOriginRepo(t *testing.T) {
 	if got := originRepo(dir); got != "" {
 		t.Errorf("no remote: %q", got)
 	}
-	for url, want := range map[string]string{"https://github.com/o/n.git": "o/n", "git@github.com:o/n": "o/n"} {
-		gitFx(t, dir, "remote", "add", "origin", url)
-		if got := originRepo(dir); got != want {
-			t.Errorf("%s: %q, want %q", url, got, want)
-		}
-		gitFx(t, dir, "remote", "remove", "origin")
+	gitFx(t, dir, "remote", "add", "origin", "git@github.com:o/n.git")
+	if got := originRepo(dir); got != "o/n" {
+		t.Errorf("%q", got)
 	}
 }

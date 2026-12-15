@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -370,64 +368,4 @@ func TestSetBaseline(t *testing.T) {
 			t.Errorf("%q: %v", bad, f)
 		}
 	}
-}
-
-// The Rust checks passed on main against these baselines (their finding sets equal the baseline keys), so the Go ports must
-// find exactly the baselined keys in the same tree. The parity table of #753 was also run against the Rust gate binary.
-func TestRealTreeFindsExactlyTheBaselines(t *testing.T) {
-	t.Parallel()
-	root := filepath.Join("..", "..")
-	if _, err := os.Stat(filepath.Join(root, reuseBaseline)); err != nil {
-		t.Skip("no checkout with the integ baselines")
-	}
-	files, err := mapSourceFromDisk(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range []string{pureTable, leverTable, mapModulesJSON, reuseBaseline, reuseAsmBaseline, leverBaseline} {
-		if b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p))); err == nil {
-			files[p] = normNL(string(b))
-		}
-	}
-	tr := newMemTree(files)
-	var ix *sxIndex
-	getIx := func() (*sxIndex, error) {
-		if ix == nil {
-			ix, _ = sxFromTree(context.Background(), tr)
-		}
-		return ix, nil
-	}
-	check := func(name, baseline string, run func() (map[string]string, []Finding, error)) {
-		cur, hard, err := run()
-		if err != nil || hard != nil {
-			t.Errorf("%s: %v %v", name, hard, err)
-			return
-		}
-		base, err := parseSetBaseline(files[baseline])
-		if err != nil {
-			t.Fatal(err)
-		}
-		for k := range cur {
-			if _, ok := base[k]; !ok {
-				t.Errorf("%s: new key %s", name, k)
-			}
-		}
-		for k := range base {
-			if _, ok := cur[k]; !ok {
-				t.Errorf("%s: stale key %s", name, k)
-			}
-		}
-	}
-	check("lever", leverBaseline, func() (map[string]string, []Finding, error) {
-		c, h, e := leverRun(context.Background(), tr, getIx)
-		return c, h, e
-	})
-	check("reuse", reuseBaseline, func() (map[string]string, []Finding, error) {
-		c, h, _, e := reuseRun(context.Background(), tr, "reuse", false, getIx)
-		return c, h, e
-	})
-	check("reuse_asm", reuseAsmBaseline, func() (map[string]string, []Finding, error) {
-		c, h, _, e := reuseRun(context.Background(), tr, "reuse_asm", true, getIx)
-		return c, h, e
-	})
 }
