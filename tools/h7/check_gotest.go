@@ -91,24 +91,9 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	if slices.Contains(args, "./tools/hosttest") {
 		pre = append(pre, "-count=1") // the C the package compiles is not a file Go's test cache watches
 	}
-	out, err := runGo(ctx, e.Root, prog, env, append(pre, args...)...)
+	out, err := goTestRun(ctx, e, func(a ...string) ([]byte, error) { return runGo(ctx, e.Root, prog, env, a...) }, append(pre, args...))
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
-	}
-	if err != nil {
-		// a package that failed gets one fresh run (-count=1): tools/scratch counts every process of the machine and fails
-		// on a busy one; a real failure fails twice, a pass is noted so the flake stays visible
-		if bad := failedPackages(out); len(bad) > 0 {
-			out2, err2 := runGo(ctx, e.Root, prog, env, append([]string{"test", "-short", "-trimpath", "-cover", "-count=1"}, bad...)...)
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			out = append(out, out2...)
-			if err2 == nil {
-				e.Note("gotest", "flaky: %s failed once and passed on a rerun", strings.Join(bad, " "))
-				err = nil
-			}
-		}
 	}
 	if err == nil {
 		e.Note("gotest", "go test %s: ok", strings.Join(args, " "))
@@ -147,4 +132,20 @@ func failedPackages(out []byte) []string {
 		}
 	}
 	return pk
+}
+
+// goTestRun runs go test; a package that failed gets one fresh run (-count=1): tools/scratch counts every process of the
+// machine and fails on a busy one. A real failure fails twice, a pass is noted so the flake stays visible; the output of the
+// rerun is kept (its coverage lines are the package's).
+func goTestRun(ctx context.Context, e *Env, run func(...string) ([]byte, error), args []string) ([]byte, error) {
+	out, err := run(args...)
+	if bad := failedPackages(out); err != nil && ctx.Err() == nil && len(bad) > 0 {
+		out2, err2 := run(append([]string{"test", "-short", "-trimpath", "-cover", "-count=1"}, bad...)...)
+		out = append(out, out2...)
+		if err2 == nil {
+			e.Note("gotest", "flaky: %s failed once and passed on a rerun", strings.Join(bad, " "))
+			err = nil
+		}
+	}
+	return out, err
 }
