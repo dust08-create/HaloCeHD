@@ -10,10 +10,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "rm",
-		Short:   "delete files or folders on the console disk",
-		Summary: "delete files (or folders) on the console's disk; the boot chain and the game's own files are protected",
-		Usage:   "xbx --ticket N rm [-d | -r] PATH...",
+		Name:  "rm",
+		Short: "delete files or folders on the console disk",
+		Usage: "xbx --ticket N rm [-d | -r] PATH...",
 		Help: `
 Deletes each PATH on the console. The console refuses (status "protected name") the game's own
 folders and files (maps, bink, xdemos, _resources, default.*, test.xbe, fanart.jpg, icon.png) and,
@@ -39,7 +38,6 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 			dir := fs.Bool("d", false, "PATH is an empty folder")
 			rec := fs.Bool("r", false, "delete a folder's contents too")
 			saves := fs.Bool("delete-saves", false, "allow a delete in the saves folder (the player's saves)")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
 					return c.Refuse("usage", "give at least one PATH (see: xbx rm --help)", nil)
@@ -58,7 +56,7 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 					}
 					names = append(names, n)
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

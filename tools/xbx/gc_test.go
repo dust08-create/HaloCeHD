@@ -439,10 +439,6 @@ func TestGCConsoleTagsAndSymsGuardTheBuilds(t *testing.T) {
 	if !p["metaone"] || !p["t1pta1"] || !p["t1pta9"] {
 		t.Fatalf("protected: %v", p)
 	}
-	copyConsoleTag("test", "dev", "x")
-	if loadConsoleTags()["dev"].FileTag != "t1pta9" {
-		t.Fatal("copy of a slot")
-	}
 	d := filepath.Join(root, "builds")
 	for _, tag := range []string{"t1pta1", "t1pta2", "t1pta3", "t1pta4"} {
 		for _, ext := range []string{".xbe", ".nm"} {

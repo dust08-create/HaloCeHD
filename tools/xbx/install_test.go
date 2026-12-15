@@ -370,7 +370,7 @@ func TestInstallKeptFilesAreNeverRotated(t *testing.T) {
 
 func openSessionForTest(t *testing.T, e *cmdEnv) *Session {
 	t.Helper()
-	s, rc := (&Ctx{Ticket: "630", Timeout: 4 * time.Second, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open("")
+	s, rc := (&Ctx{Ticket: "630", Timeout: 4 * time.Second, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open()
 	if s == nil {
 		t.Fatalf("open: %d", rc)
 	}

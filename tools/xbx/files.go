@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -369,15 +370,13 @@ func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResu
 
 // putAlive: the console still holds put job id (queued or running).
 func (s *Session) putAlive(id uint32) bool {
-	r, err := s.X.callNamed("putsync", le32b(id), time.Now().Add(s.Bulk.SyncWait))
+	r, err := s.X.callNamed("putsync", binary.LittleEndian.AppendUint32(nil, id), time.Now().Add(s.Bulk.SyncWait))
 	if err != nil {
 		return false
 	}
 	p, err := check(r.Op, r)
 	return err == nil && len(p) >= 20 && (le32(p, 8) == jobQueued || le32(p, 8) == jobRunning)
 }
-
-func le32b(v uint32) []byte { return []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)} }
 
 // ---- get
 

@@ -11,10 +11,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "put",
-		Short:   "upload files or a folder to the console disk",
-		Summary: "upload files or a folder to the console's disk as one bundle, checked by crc, resumable",
-		Usage:   "xbx --ticket N put [--resume] [--dry-run] LOCAL... REMOTE",
+		Name:  "put",
+		Short: "upload files or a folder to the console disk",
+		Usage: "xbx --ticket N put [--resume] [--dry-run] LOCAL... REMOTE",
 		Help: `
 Uploads to the console's D: drive. The last argument is the console side. All files go in one
 bundle stream: per file a header, the name, the data and a crc32. The console writes each file as
@@ -59,7 +58,6 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 			resume := fs.Bool("resume", false, "skip identical files, continue an interrupted put")
 			dry := fs.Bool("dry-run", false, "show the plan only")
 			bootOK := fs.Bool("boot-file", false, "allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe")
-			bind := fs.String("bind", "", "PC adapter address")
 			fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
 			return func(c *Ctx, pos []string) int {
 				if err := parseFault(*fault); err != nil {
@@ -135,7 +133,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					c.Emit(map[string]any{"ok": true, "dry_run": true, "files": rows, "bytes": total}, b.String())
 					return ExitOK
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
