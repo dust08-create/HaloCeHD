@@ -67,58 +67,72 @@ func TestCheckCountIsTheRegistry(t *testing.T) {
 
 // addBudget through git: the merge base and head sizes, the added lines, the report row, the stamp part and the log.
 func TestBudgetRowThroughGit(t *testing.T) {
-	state := t.TempDir()
-	t.Setenv("H7_STATE", state)
-	dir := t.TempDir()
+	t.Parallel()
+	base := t.TempDir()
+	ratchetLog := filepath.Join(stateDir(), "ratchet.tsv")
+	beforeBytes, _ := os.ReadFile(ratchetLog)
+	before := strings.Count(string(beforeBytes), "\ttools/code/x\t")
 	code := func(n int) string { return "package x\n\n" + strings.Repeat("var a = 1\n", n) }
-	gitFx(t, dir, "init", "-q", "-b", "main")
-	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
-	write(t, dir, termsFile, "halo\n")
-	write(t, dir, "tools/x/a.go", code(200))
-	write(t, dir, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "base")
-	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	gitFx(t, base, "init", "-q", "-b", "main")
+	write(t, base, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
+	write(t, base, termsFile, "halo\n")
+	write(t, base, "tools/x/a.go", code(200))
+	write(t, base, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
+	gitFx(t, base, "add", "-A")
+	gitFx(t, base, "commit", "-q", "-m", "base")
+	gitFx(t, base, "checkout", "-q", "-b", "work")
+	t.Cleanup(func() {
+		if b, _ := os.ReadFile(ratchetLog); strings.Count(string(b), "\ttools/code/x\t")-before != 3 {
+			t.Errorf("ratchet.tsv: %q", b)
+		}
+	})
 	for _, c := range []struct {
 		name  string
 		lines int
 		want  string
 	}{{"grows", 210, "FAIL"}, {"touched", 200, "FAIL"}, {"shrinks", 150, "PASS"}} { // D-proc-293: a touched row pays 1 % of its base
-		write(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
-		gitFx(t, dir, "commit", "-q", "-a", "-m", c.name)
-		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
-		fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
-		r := &Report{}
-		addBudget(context.Background(), e, r)
-		fatalIf(t, len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil, "%s: %+v", c.name, r)
-		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=793 pay=") || c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " tools/code/x/a.go") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
-			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			copyTree(t, base, dir)
+			write(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
+			gitFx(t, dir, "commit", "-q", "-a", "-m", c.name)
+			e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+			fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
+			r := &Report{}
+			addBudget(context.Background(), e, r)
+			fatalIf(t, len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil, "%s: %+v", c.name, r)
+			if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=793 pay=") || c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " tools/code/x/a.go") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
+				t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
+			}
+		})
+	}
+	t.Run("bad_terms", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		copyTree(t, base, dir)
+		write(t, dir, termsFile, "[")
+		gitFx(t, dir, "commit", "-q", "-a", "-m", "bad terms")
+		e, _, _ := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+		if r := (&Report{}); func() bool { addBudget(context.Background(), e, r); return r.Checks[0].Verdict != "FAIL" }() {
+			t.Error("a pattern that does not compile was accepted")
 		}
-	}
-	if b, _ := os.ReadFile(filepath.Join(state, "ratchet.tsv")); strings.Count(string(b), "\ttools/code/x\t") != 3 {
-		t.Errorf("ratchet.tsv: %q", b)
-	}
-	write(t, dir, termsFile, "[")
-	gitFx(t, dir, "commit", "-q", "-a", "-m", "bad terms")
-	e, _, _ := prepare(context.Background(), dir, "main", ModeGate, realClock{})
-	if r := (&Report{}); func() bool { addBudget(context.Background(), e, r); return r.Checks[0].Verdict != "FAIL" }() {
-		t.Error("a pattern that does not compile was accepted")
-	}
+	})
 }
 
 // A deleted targets.tsv is not an escape (every row is a removal), and an `on` image row is not judged when no build ran.
 func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
-	state := t.TempDir()
-	t.Setenv("H7_STATE", state)
-	dir := t.TempDir()
-	gitFx(t, dir, "init", "-q", "-b", "main")
-	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
-	write(t, dir, termsFile, "halo\n")
-	write(t, dir, "tools/x/a.go", "package x\n")
-	gitFx(t, dir, "add", "-A")
-	gitFx(t, dir, "commit", "-q", "-m", "base")
-	gitFx(t, dir, "checkout", "-q", "-b", "work")
-	judge := func() CheckResult {
+	t.Parallel()
+	base := t.TempDir()
+	gitFx(t, base, "init", "-q", "-b", "main")
+	write(t, base, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
+	write(t, base, termsFile, "halo\n")
+	write(t, base, "tools/x/a.go", "package x\n")
+	gitFx(t, base, "add", "-A")
+	gitFx(t, base, "commit", "-q", "-m", "base")
+	gitFx(t, base, "checkout", "-q", "-b", "work")
+	judge := func(t *testing.T, dir string) CheckResult {
+		t.Helper()
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 		fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
 		r := &Report{}
@@ -126,19 +140,30 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 		fatalIf(t, len(r.Checks) != 1, "no budget row: %+v", r)
 		return r.Checks[0]
 	}
-	write(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
-	gitFx(t, dir, "commit", "-q", "-a", "-m", "tools only")
-	if c := judge(); c.Verdict != "PASS" {
-		t.Errorf("an on image row failed with no build: %+v", c)
-	}
-	gitFx(t, dir, "rm", "-q", targetsFile)
-	gitFx(t, dir, "commit", "-q", "-m", "delete the targets")
-	if c := judge(); c.Verdict != "FAIL" || !strings.Contains(c.Findings[0].Msg, "loosen xbe/dev/region needs") {
-		t.Errorf("deleting targets.tsv escaped: %+v", c)
-	}
+	t.Run("tools_only", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		copyTree(t, base, dir)
+		write(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
+		gitFx(t, dir, "commit", "-q", "-a", "-m", "tools only")
+		if c := judge(t, dir); c.Verdict != "PASS" {
+			t.Errorf("an on image row failed with no build: %+v", c)
+		}
+	})
+	t.Run("delete_targets", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		copyTree(t, base, dir)
+		gitFx(t, dir, "rm", "-q", targetsFile)
+		gitFx(t, dir, "commit", "-q", "-m", "delete the targets")
+		if c := judge(t, dir); c.Verdict != "FAIL" || !strings.Contains(c.Findings[0].Msg, "loosen xbe/dev/region needs") {
+			t.Errorf("deleting targets.tsv escaped: %+v", c)
+		}
+	})
 }
 
 func TestTicketHere(t *testing.T) {
+	t.Parallel()
 	if a, b, c := ticketHere("885", "task/1-x"), ticketHere("HaloCeHD", "task/9-x\n"), ticketHere("HaloCeHD", "main"); a != "885" || b != "9" || c != "" {
 		t.Errorf("%q %q %q", a, b, c)
 	}
@@ -147,7 +172,7 @@ func TestTicketHere(t *testing.T) {
 // The release rows through the whole budget stage (#904): synthetic images in a build stage over a git fixture, the real rows of
 // targets.tsv. Each FAIL case is a rule that would pass if its code were gone.
 func TestReleaseRows(t *testing.T) {
-	t.Setenv("H7_STATE", t.TempDir())
+	t.Parallel()
 	rows, _ := os.ReadFile("data/targets.tsv")
 	targets := "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n"
 	for _, l := range strings.Split(string(rows), "\n") {
@@ -208,30 +233,35 @@ func TestReleaseRows(t *testing.T) {
 		{"pages up", "FAIL xbe/release/pages", "A", "k1", 1000, 200, 0, 3, false},
 		{"missing base image", "TOOL", "A", "k1", 1000, 200, 0, 2, true},
 	} {
-		st := &buildStage{Head: []*flavBuild{fb("release", c.asm, c.x, c.pin, 0), fb("playtest", c.asm+c.extra, c.x, c.pin, c.extra), fb("dev", c.asm+300, c.x, c.pin, c.devEx)},
-			Base: fb("release", 1000, "A", "k1", 0)}
-		if c.noBase {
-			st.Base.A = nil
-		}
-		e.stage.Store(st)
-		e.pages.Store(&[2][]pcItem{{{Name: "cave:asm", Pages: c.pg}}, {{Name: "cave:asm", Pages: 2}}})
-		r := &Report{}
-		addBudget(context.Background(), e, r)
-		got := r.Checks[0].Verdict
-		if len(r.Checks[0].Findings) > 0 {
-			got += " " + r.Checks[0].Findings[0].Msg
-		}
-		verdict, key, _ := strings.Cut(c.want, " ")
-		hit := key == ""
-		for _, seg := range strings.Split(got, " | ") {
-			hit = hit || strings.HasPrefix(seg, key+" ") && strings.Contains(seg, " FAIL ")
-		}
-		errIf(t, !strings.HasPrefix(got, verdict) || !hit, "%s: want %s, got %s", c.name, c.want, got)
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			ec := &Env{Root: e.Root, Base: e.Base, BaseSHA: e.BaseSHA, MergeBase: e.MergeBase, Head: e.Head, Mode: e.Mode, Changes: e.Changes, Clock: e.Clock}
+			st := &buildStage{Head: []*flavBuild{fb("release", c.asm, c.x, c.pin, 0), fb("playtest", c.asm+c.extra, c.x, c.pin, c.extra), fb("dev", c.asm+300, c.x, c.pin, c.devEx)},
+				Base: fb("release", 1000, "A", "k1", 0)}
+			if c.noBase {
+				st.Base.A = nil
+			}
+			ec.stage.Store(st)
+			ec.pages.Store(&[2][]pcItem{{{Name: "cave:asm", Pages: c.pg}}, {{Name: "cave:asm", Pages: 2}}})
+			r := &Report{}
+			addBudget(context.Background(), ec, r)
+			got := r.Checks[0].Verdict
+			if len(r.Checks[0].Findings) > 0 {
+				got += " " + r.Checks[0].Findings[0].Msg
+			}
+			verdict, key, _ := strings.Cut(c.want, " ")
+			hit := key == ""
+			for _, seg := range strings.Split(got, " | ") {
+				hit = hit || strings.HasPrefix(seg, key+" ") && strings.Contains(seg, " FAIL ")
+			}
+			errIf(t, !strings.HasPrefix(got, verdict) || !hit, "%s: want %s, got %s", c.name, c.want, got)
+		})
 	}
 }
 
 // Hole 12 (#904): the build code selects the build stage and keys its cache.
 func TestBuildCodeSelectsAndKeys(t *testing.T) {
+	t.Parallel()
 	for _, p := range append([]string{"src/recipe/kernel.tsv"}, buildCode...) {
 		ran := map[string]bool{}
 		for _, d := range Select(checks, []Change{{Status: 'M', Path: p}}, nil, false) {
@@ -259,6 +289,7 @@ func TestBuildCodeSelectsAndKeys(t *testing.T) {
 
 // The per-function and per-module keys of the release bytes come from the code map's symbol rule (#904).
 func TestImageValsBySymbol(t *testing.T) {
+	t.Parallel()
 	root, commit := mpRepo(t)
 	v, err := imageVals(context.Background(), &Env{Root: root}, commit, &flavBuild{A: &artifacts{AsmUsed: 100, OccSize: 400, Nm: []byte(mpNm), Map: []byte(mpNasm)}}, nil, nil)
 	if k := "xbe/release/bytes/module/"; err != nil || v[k+"alpha/a_main"] != 0x40 || v[k+"alpha"] != 0x40 || v[k+"beta/b_entry"] != 0x20 || v["xbe/release/bytes"] != 500 || v["xbe/release/bytes/unassigned"] >= 500 {

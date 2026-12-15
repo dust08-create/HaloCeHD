@@ -86,10 +86,7 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	if prog == "" {
 		return nil, fmt.Errorf("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
 	}
-	pre := []string{"test", "-short", "-trimpath", "-cover"}
-	if slices.Contains(args, "./tools/hosttest") {
-		pre = append(pre, "-count=1") // the C the package compiles is not a file Go's test cache watches
-	}
+	pre := []string{"test", "-short", "-trimpath", "-cover", "-count=1"} // skip testlog hashing of repo/game assets opened by h7 tests (#940)
 	out, err := goTestRun(ctx, e, func(a ...string) ([]byte, error) { return runGo(ctx, e.Root, prog, env, a...) }, append(pre, args...))
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
