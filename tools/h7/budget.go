@@ -48,6 +48,9 @@ func toolVals(files map[string]string, terms []string) map[string]int64 {
 			n := toolTokens(p, s)
 			m, _ := ratchet.Matches(s, terms)
 			v["tools/code"] += n
+			if len(d) < 3 {
+				continue // directly under tools/: no tool, so no tool row
+			}
 			v["tools/code/"+d[1]] += n
 			v["tools/code/"+p[len("tools/"):]] += n // the file: a FAIL on the tool names its three largest
 			v["tools/terms/"+d[1]] += m

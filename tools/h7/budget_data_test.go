@@ -8,14 +8,18 @@ import (
 	"testing"
 )
 
-// The data row and the terms row through git (#915): a data line added with none removed FAILs, a grant lets it PASS, and a
-// touched tool whose term count stays FAILs.
+// The data row and the terms row through git (#915): a touched data row owes its 1 % (D-proc-293, the
+// shipped row), a grant lets a new line PASS, and a touched tool whose term count stays FAILs.
 func TestDataAndTermsRows(t *testing.T) {
 	state, dir := t.TempDir(), t.TempDir()
 	t.Setenv("H7_STATE", state)
 	t.Setenv("H7_TICKET", "7")
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/data\tdata-lines\tlock\t-\t-\tbudget\ton\tt\ntools/terms/*\tterms\tstep\t1\t-\tnone\ton\tt\n")
+	b, err := os.ReadFile("data/targets.tsv")
+	_, row, _ := strings.Cut(string(b), "\ntools/data\t")
+	row, _, _ = strings.Cut(row, "\n")
+	fatalIf(t, err != nil || row == "", "no tools/data row: %v", err)
+	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/data\t"+row+"\ntools/terms/*\tterms\tstep\t1\t-\tnone\ton\tt\n")
 	write(t, dir, termsFile, "halo\n")
 	write(t, dir, "tools/x/data/a.tsv", "# c\na\nb\n")
 	write(t, dir, "tests/x_baseline.txt", "a\n")
@@ -38,22 +42,23 @@ func TestDataAndTermsRows(t *testing.T) {
 		return judge()
 	}
 	for _, c := range []struct{ rel, body, want string }{
-		{"tools/x/data/a.tsv", "# c\na\nb\nc\n", "FAIL"},
-		{"tests/x_baseline.txt", "a\nb\n", "FAIL"},
+		{"tools/x/data/a.tsv", "# c\na\nb\nc\n", "8 FAIL"},
+		{"tools/x/data/a.tsv", "# c\na\nc\n", "7 FAIL"},
+		{"tests/x_baseline.txt", "a\nb\n", "8 FAIL"},
 		{"tools/x/data/a.tsv", "# c\na\n# a comment more\n", "PASS"},
 	} {
 		r := step(c.rel, c.body)
-		if r.Verdict != c.want || c.want == "FAIL" && !strings.Contains(r.Findings[0].Msg, "tools/data 7>8 FAIL") {
+		if (r.Verdict == "PASS") != (c.want == "PASS") || c.want != "PASS" && !strings.Contains(r.Findings[0].Msg, "tools/data 7>"+c.want) {
 			t.Errorf("%s: %+v", c.body, r)
 		}
 		gitFx(t, dir, "reset", "-q", "--hard", "HEAD~1")
 	}
 	step("tools/x/data/a.tsv", "# c\na\nb\nc\n")
-	if err := os.WriteFile(filepath.Join(state, "granted.tsv"), []byte("t\t7\ttools/data\t1\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(state, "granted.tsv"), []byte("t\t7\ttools/data\t2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if r := judge(); r.Verdict != "PASS" {
-		t.Errorf("a grant of 1 for one more data line: %+v", r)
+		t.Errorf("a grant of the line and the fee for one more data line: %+v", r)
 	}
 	gitFx(t, dir, "reset", "-q", "--hard", "HEAD~1")
 	if r := step("tools/x/a.go", "package x\n\n// halo\nvar a = 2\n"); r.Verdict != "FAIL" || !strings.Contains(r.Findings[0].Msg, "tools/terms/x 1>1 FAIL") {

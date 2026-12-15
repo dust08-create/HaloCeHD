@@ -15,6 +15,7 @@
 # Two rules are not rows: an instruction with an xmm, ymm or zmm register operand whose mnemonic is not a `sse1` row is
 # refused (every MMX integer instruction is SSE2 once it names an xmm register: pand, paddb, movd, movq, pshufw ...), and
 # a mnemonic that starts with v (AVX, AVX-512, VMX; verr and verw excepted) is refused.
+# The objdump pseudo-ops of cmpps, cmpss, cmppd and cmpsd (cmpeqps, cmpltsd, ...) have no row: the check gives them the row of the instruction.
 # "-" is not used; lines starting with # and blank lines are comments.
 pause	ok	rep nop
 addps	sse1	SSE1
@@ -23,22 +24,6 @@ andnps	sse1	SSE1
 andps	sse1	SSE1
 cmpps	sse1	SSE1
 cmpss	sse1	SSE1
-cmpeqps	sse1	SSE1 (objdump pseudo-op of cmpps)
-cmpltps	sse1	SSE1
-cmpleps	sse1	SSE1
-cmpunordps	sse1	SSE1
-cmpneqps	sse1	SSE1
-cmpnltps	sse1	SSE1
-cmpnleps	sse1	SSE1
-cmpordps	sse1	SSE1
-cmpeqss	sse1	SSE1 (objdump pseudo-op of cmpss)
-cmpltss	sse1	SSE1
-cmpless	sse1	SSE1
-cmpunordss	sse1	SSE1
-cmpneqss	sse1	SSE1
-cmpnltss	sse1	SSE1
-cmpnless	sse1	SSE1
-cmpordss	sse1	SSE1
 comiss	sse1	SSE1
 cvtpi2ps	sse1	SSE1
 cvtps2pi	sse1	SSE1
@@ -86,22 +71,6 @@ andnpd	bad	SSE2
 andpd	bad	SSE2
 cmppd	bad	SSE2
 cmpsd	bad	SSE2
-cmpeqpd	bad	SSE2
-cmpltpd	bad	SSE2
-cmplepd	bad	SSE2
-cmpunordpd	bad	SSE2
-cmpneqpd	bad	SSE2
-cmpnltpd	bad	SSE2
-cmpnlepd	bad	SSE2
-cmpordpd	bad	SSE2
-cmpeqsd	bad	SSE2
-cmpltsd	bad	SSE2
-cmplesd	bad	SSE2
-cmpunordsd	bad	SSE2
-cmpneqsd	bad	SSE2
-cmpnltsd	bad	SSE2
-cmpnlesd	bad	SSE2
-cmpordsd	bad	SSE2
 comisd	bad	SSE2
 cvtdq2pd	bad	SSE2
 cvtdq2ps	bad	SSE2

@@ -22,9 +22,11 @@ func TestToolVals(t *testing.T) {
 		"tools/a/data/t.tsv":   "# c\nk\tv\n\nz\n",
 		"tests/x_baseline.txt": "a\n# b\nc\n",
 		"tests/other.txt":      "a\n",
+		"tools/a/data/g.go":    "package d\n",    // code in a data folder is code
+		"tools/p.toml":         "a = 1 # halo\n", // no tool, no tool row
 	}
 	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`})
-	want := map[string]int64{"tools/code": 31, "tools/code/a": 6, "tools/code/b": 7, "tools/code/h7": 18, "tools/test": 8, "tools/terms/a": 2, "tools/terms/b": 1, "tools/terms/h7": 0, "tools/h7/checks": 1,
+	want := map[string]int64{"tools/code": 36, "tools/code/a": 8, "tools/code/a/data/g.go": 2, "tools/code/b": 7, "tools/code/h7": 18, "tools/test": 8, "tools/terms/a": 2, "tools/terms/b": 1, "tools/terms/h7": 0, "tools/h7/checks": 1,
 		"tools/code/a/x.go": 6, "tools/code/b/S.java": 5, "tools/code/b/run.xbx": 2, "tools/code/h7/c.go": 18,
 		"tools/data": 4, "tools/data/a/data/t.tsv": 2, "tools/data/tests/x_baseline.txt": 2}
 	for k, v := range want {
@@ -35,13 +37,15 @@ func TestToolVals(t *testing.T) {
 	errIf(t, len(got) != len(want), "%v", got)
 }
 
-// Packing lines pays nothing: the same tokens on one line count the same (hole 8).
+// Packing lines pays nothing: the same tokens on one line count the same (hole 8).// Nor does code moved into a string.
 func TestTokensIgnoreLayout(t *testing.T) {
 	t.Parallel()
 	a, b := "package a\nfunc f() {\n\tx := 1\n\ty := 2\n\t_, _ = x, y\n}\n", "package a; func f() { x := 1; y := 2; _, _ = x, y }\n"
 	if toolTokens("a.go", a) != toolTokens("a.go", b)-3 { // the three explicit semicolons of the packed form are tokens
 		t.Errorf("%d vs %d", toolTokens("a.go", a), toolTokens("a.go", b))
 	}
+	s := "package a\nvar s = `" + strings.Repeat("x", 158) + "`\n"
+	errIf(t, toolTokens("a.go", s) != 8, "a 160-byte string is %d tokens of 8", toolTokens("a.go", s))
 }
 
 // The check count the row reads from the source is the registry's own.

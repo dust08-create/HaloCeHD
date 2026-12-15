@@ -150,6 +150,12 @@ func TestIsaTableParsesAndJudges(t *testing.T) {
 			t.Errorf("%q: refused=%v, want %v", c.text, got, c.bad)
 		}
 	}
+	for _, p := range strings.Fields("eq lt le unord neq nlt nle ord") { // no rows: derived from cmpps, cmpss, cmppd, cmpsd
+		for suf, want := range map[string]string{"ps": "", "ss": "", "pd": "SSE2", "sd": "SSE2"} {
+			got := tab.judge("cmp"+p+suf, "%xmm1,%xmm0")
+			errIf(t, got != want, "cmp%s%s: %q, want %q", p, suf, got, want)
+		}
+	}
 	if _, err := parseIsaTable("a\tbad\n"); err == nil {
 		t.Error("a short row parses")
 	}
