@@ -69,13 +69,12 @@ func (r pureRow) container() string {
 var (
 	reuseTokenRe  = regexp.MustCompile(`\b(?:0[xX][0-9a-fA-F]+[uUlL]*|[A-Za-z_]\w*)\b`)
 	reuseDefineRe = regexp.MustCompile(`^\s*#\s*define\s+([A-Za-z_]\w*)(.*)$`)
-	reuseCCommRe  = regexp.MustCompile(`(?s)"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|/\*.*?\*/|//[^\n]*`)
 )
 
 // reuseMaskComments blanks the comments and keeps the string and character literals: C inline asm spells a registered
 // address inside a string, and the check must see it.
 func reuseMaskComments(text string) string {
-	return reuseCCommRe.ReplaceAllStringFunc(text, func(s string) string {
+	return sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
 		if s[0] == '/' {
 			return sxBlank(s)
 		}
