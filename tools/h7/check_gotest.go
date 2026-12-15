@@ -111,10 +111,8 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 		}
 	}
 	if err == nil {
-		cv := parseCover(out)
-		e.cover.Store(&cv)
 		e.Note("gotest", "go test %s: ok", strings.Join(args, " "))
-		return nil, nil
+		return coverFindings(ctx, e, parseCover(out))
 	}
 	var fs []Finding
 	sc := bufio.NewScanner(bytes.NewReader(out))

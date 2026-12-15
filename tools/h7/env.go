@@ -36,9 +36,8 @@ type Env struct {
 
 	notesMu sync.Mutex
 	notes   map[string][]string
-	stage   atomic.Pointer[buildStage]       // the build stage's result, set by the `build` check (gate_stage.go)
-	pages   atomic.Pointer[[2][]pcItem]      // the page items of the release at head and at the merge base, set by `pagecost`
-	cover   atomic.Pointer[map[string]int64] // statement coverage in tenths of a percent by package dir, set by `gotest`
+	stage   atomic.Pointer[buildStage]  // the build stage's result, set by the `build` check (gate_stage.go)
+	pages   atomic.Pointer[[2][]pcItem] // the page items of the release at head and at the merge base, set by `pagecost`
 }
 
 // Note records a fact a check reports whatever its verdict (shown under the verdict line and in the JSON).

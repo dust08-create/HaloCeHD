@@ -51,7 +51,7 @@ func TestJudgeRemoved(t *testing.T) {
 }
 
 func TestCoverValues(t *testing.T) {
-	rep := &Report{Checks: []CheckResult{{ID: "gotest", Info: []string{"tools/h7 1.0% (main x)"}}, {ID: "cover", Info: []string{"tools/h7 81.2% (main 81.0%)", "tools/xbx 5.5% (main unrecorded)"}}}}
+	rep := &Report{Checks: []CheckResult{{ID: "cover", Info: []string{"tools/h7 1.0% (main x)"}}, {ID: "gotest", Info: []string{"tools/h7 81.2% (main 81.0%)", "tools/xbx 5.5% (main unrecorded)", "go test ./tools/h7: ok"}}}}
 	if v := coverValues(rep); len(v) != 2 || v["cover/tools/h7"] != 812 || v["cover/tools/xbx"] != 55 {
 		t.Errorf("%v", v)
 	}
@@ -85,21 +85,20 @@ func TestCheckCoverRemovedLine(t *testing.T) {
 	git("add", "-A")
 	git("commit", "-qm", "head")
 	e := &Env{Root: dir, MergeBase: mb, Mode: ModeGate, Changes: []Change{{Status: 'M', Path: "tools/h7/x.go"}}}
-	if fs, err := checkCover(context.Background(), e); err != nil || len(fs) != 1 || !strings.Contains(fs[0].Msg, "gone") {
+	cv := map[string]int64{"tools/h7": 700}
+	if fs, err := coverFindings(context.Background(), e, cv); err != nil || len(fs) != 1 || !strings.Contains(fs[0].Msg, "gone") {
 		t.Fatalf("a removed line must FAIL: %v %+v", err, fs)
 	}
 	put("y.go", "package main\n\nfunc init() {\n\tregisterCheck(&Check{ID: \"gone\"})\n}\n")
 	git("add", "-A")
 	git("commit", "-qm", "moved")
 	e.Changes = append(e.Changes, Change{Status: 'A', Path: "tools/h7/y.go"})
-	if fs, err := checkCover(context.Background(), e); err != nil || len(fs) != 0 {
+	if fs, err := coverFindings(context.Background(), e, cv); err != nil || len(fs) != 0 {
 		t.Fatalf("a moved line must PASS: %v %+v", err, fs)
 	}
-	cv := map[string]int64{"tools/h7": 700}
-	e.cover.Store(&cv)
 	os.MkdirAll(stateDir(), 0o755)
 	os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte("cover/tools/h7\t712\n"), 0o644)
-	if fs, err := checkCover(context.Background(), e); err != nil || len(fs) != 1 || fs[0].File != "tools/h7" {
+	if fs, err := coverFindings(context.Background(), e, cv); err != nil || len(fs) != 1 || fs[0].File != "tools/h7" {
 		t.Fatalf("coverage below main's must FAIL: %v %+v", err, fs)
 	}
 }
