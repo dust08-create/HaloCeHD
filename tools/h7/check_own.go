@@ -438,8 +438,7 @@ func buildOwnGraph(rs []*analysisRes, cfiles, cfns map[string]map[string]string,
 		}
 	}
 	for path, af := range asm {
-		for lbl, callees := range af.calls {
-			_ = lbl
+		for _, callees := range af.calls {
 			for name := range callees {
 				files := funcs[name]
 				if len(files) == 0 {

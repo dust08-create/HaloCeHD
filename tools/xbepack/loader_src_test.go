@@ -161,7 +161,8 @@ func TestNoLoaderFileInTheGame(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		args = append(args, "-DKS_H"+string(rune('0'+i))+"=0")
 	}
-	if out, err := run(tools(t).CC, append(args, "../../src/occ.c")...); err != nil || !strings.Contains(out, "swap_hw.c") || strings.Contains(out, "loader/") {
+	// (#900: the switch code is its own object, src/dev/boot_sec.c, the boot-only section; occ.c holds only its stub: both are listed)
+	if out, err := run(tools(t).CC, append(args, "../../src/occ.c", "../../src/dev/boot_sec.c")...); err != nil || !strings.Contains(out, "swap_hw.c") || strings.Contains(out, "loader/") {
 		t.Errorf("the det-ctr build's input list holds a file of loader/, or does not list swap_hw.c (%v)", err)
 	}
 }

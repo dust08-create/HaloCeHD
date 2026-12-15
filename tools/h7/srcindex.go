@@ -104,10 +104,6 @@ var (
 	sxTailRe    = regexp.MustCompile(`^(?:\s*\[[^\]]*\]|\s*(?:->|\.)\s*\w+)*`)
 )
 
-func sxMaskC(text string) string {
-	return sxCMaskRe.ReplaceAllStringFunc(text, sxBlank)
-}
-
 func sxLastIdx(s string) int {
 	if s == "" {
 		return 0
@@ -320,7 +316,7 @@ func sxBlankRange(s []byte, a, b int) {
 }
 
 func sxCScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
-	cleanB := []byte(sxMaskC(text))
+	cleanB := []byte(sxCMaskRe.ReplaceAllStringFunc(text, sxBlank))
 	clean := string(cleanB)
 	attrs := sxAttrRe.FindAllStringIndex(clean, -1)
 	for i := len(attrs) - 1; i >= 0; i-- {

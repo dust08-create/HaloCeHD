@@ -103,6 +103,8 @@
     "src/sv_imp.h",
     "src/sv_scan.c",
     "src/sv_scan.h",
+    "src/dev/boot_sec.c",
+    "src/dev/bootsec.c",
     "src/dev/kread.c",
     "src/dev/swap.c",
     "src/dev/swap_core.c",
