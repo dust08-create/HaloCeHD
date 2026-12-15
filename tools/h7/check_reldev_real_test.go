@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The real compiler, nasm and the stock xbe (base/, local only): `go test -tags real -run Reldev ./tools/h7/`.
@@ -24,26 +23,6 @@ func realEnv(t *testing.T) *Env {
 		mode = ModeCheck
 	}
 	return &Env{Root: root, Mode: mode}
-}
-
-func TestRealReldevOnThisTree(t *testing.T) {
-	t.Parallel()
-	e := realEnv(t)
-	t0 := time.Now()
-	o, err := reldevRun(context.Background(), e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("reldev took %s", time.Since(t0).Round(time.Millisecond))
-	for _, l := range o.info {
-		t.Log(l)
-	}
-	for _, f := range o.findings {
-		t.Errorf("%s:%d %s", f.File, f.Line, f.Msg)
-	}
-	if os.Getenv("H7_REL_PRINT") != "" {
-		t.Log("printed")
-	}
 }
 
 // TestRealReldevFaults reads the release image, map, stock image and dev maps clean and with two faults (a dev symbol in the
