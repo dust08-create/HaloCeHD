@@ -1,7 +1,7 @@
 package main
 
 import (
-	"strings"
+	"fmt"
 	"testing"
 )
 
@@ -200,8 +200,6 @@ func TestDevCostInliningIsNotExcess(t *testing.T) {
 	}
 }
 
-const dcListHead = "x\tdev\t0\t0\t0\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n"
-
 func dcRowsOf(t *testing.T, text string) []dcRow {
 	t.Helper()
 	rows, bad := parseDcList(text)
@@ -213,14 +211,8 @@ func dcRowsOf(t *testing.T, text string) []dcRow {
 
 func TestDevCostList(t *testing.T) {
 	t.Parallel()
-	_, bad := parseDcList("a\tdev\t1\t0\t0\t0\t0\t0\ttelem\t#1\tnot-an-id\twhy\n")
-	if len(bad) != 1 || !strings.Contains(bad[0].Msg, "decision ID") {
-		t.Errorf("a line without a decision ID: %v", bad)
-	}
-	_, bad = parseDcList("a\tdev\t1\n")
-	if len(bad) != 1 {
-		t.Errorf("a short line: %v", bad)
-	}
+	_, bad := parseDcList("a\tdev\t1\t0\t0\t0\t0\t0\ttelem\t#1\tnot-an-id\twhy\na\tdev\t1\n")
+	wantFindings(t, "a line without a decision ID, a short line", bad, "decision ID|column(s), want 12")
 	rows := dcRowsOf(t, "# c\na\tboth\t1\t2\t3\t4\t5\t6\toverlay\t#7\tD-arch-9\tbecause\n")
 	if len(rows) != 1 || rows[0].Loops != 6 || rows[0].Gwd != 4 || rows[0].DID != "D-arch-9" {
 		t.Errorf("row %+v", rows)
@@ -229,77 +221,33 @@ func TestDevCostList(t *testing.T) {
 
 func TestDevCostJudge(t *testing.T) {
 	t.Parallel()
-	item := func(fn, fl string, m dcM) dcItem { return dcItem{Fn: fn, Flav: fl, M: m} }
-	count := func(fs []Finding, sub string) int {
-		n := 0
-		for _, f := range fs {
-			if strings.Contains(f.Msg, sub) {
-				n++
-			}
+	it := func(fn, fl string, m dcM) dcItem { return dcItem{Fn: fn, Flav: fl, M: m} }
+	row := func(fn string, n ...int) string { // dev, ins tsc gw, reason telem #1 D-arch-1
+		return fmt.Sprintf("%s\tdev\t%d\t%d\t%d\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n", fn, n[0], n[1], n[2])
+	}
+	f, g, f10 := row("f", 10, 0, 2), "g\tboth\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\twhy\n", it("f", "dev", dcM{Ins: 10, Gw: 2})
+	gDev := it("g", "dev", dcM{Tsc: 1})
+	for _, c := range []struct {
+		what             string
+		items            []dcItem
+		list, base, want string // base "": no merge base; want: a finding per |, each holding its ; parts (Msg or Fix)
+	}{
+		{"within the line", []dcItem{f10, it("g", "playtest", dcM{Tsc: 1})}, f + g, "", ""},
+		{"more than the line allows, an item with no line", []dcItem{it("f", "dev", dcM{Ins: 30, Gw: 2, Loops: 1}), it("h", "dev", dcM{Tsc: 1}), gDev}, f + g, "", "dev: f holds;--det-ctr|dev: h holds;--det-ctr"},
+		{"a line with no excess any more is stale", nil, f + g, "", "STALE|STALE"},
+		{"a new line with an old decision ID", []dcItem{f10, gDev}, f + "g\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\treused id\n", f, "not new in this diff"},
+		{"a new line with a new decision ID", []dcItem{f10, gDev}, f + "g\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#2\tD-proc-300\tnew decision\n", f, ""},
+		{"a raised number with the old decision ID", []dcItem{it("f", "dev", dcM{Ins: 10, Tsc: 1, Gw: 2})}, row("f", 10, 1, 2), f, "a raised number"},
+		{"a rename with equal numbers and the same decision", []dcItem{it("f2", "dev", dcM{Ins: 10, Gw: 2})}, row("f2", 10, 0, 2), f, ""},
+		{"a rename that raises a number is a new line", []dcItem{it("f2", "dev", dcM{Ins: 11, Gw: 2})}, row("f2", 11, 0, 2), f, "not new in this diff"},
+		{"a line never keeps headroom: the fix is the line cut down", []dcItem{it("f", "dev", dcM{Ins: 4, Gw: 1})}, f, "", "f\tdev\t4\t0\t1\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy"},
+		{"headroom inside the tolerance of 3", []dcItem{it("f", "dev", dcM{Ins: 8, Gw: 2})}, f, "", ""},
+		{"a lowered number is the shrink the list wants", []dcItem{it("f", "dev", dcM{Ins: 5, Gw: 1})}, row("f", 5, 0, 1), f, ""},
+	} {
+		in := dcIn{items: c.items, list: dcRowsOf(t, c.list), hasBs: c.base != ""}
+		if in.hasBs {
+			in.base = dcRowsOf(t, c.base)
 		}
-		return n
-	}
-	list := dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\ng\tboth\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\twhy\n")
-	// within the line: pass
-	fs := judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Gw: 2}), item("g", "playtest", dcM{Tsc: 1})}, list: list})
-	if len(fs) != 0 {
-		t.Errorf("within the list: %v", fs)
-	}
-	// more than the line allows, and an item with no line
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 30, Gw: 2, Loops: 1}), item("h", "dev", dcM{Tsc: 1}), item("g", "dev", dcM{Tsc: 1})}, list: list})
-	if count(fs, "dev: f holds") != 1 || count(fs, "dev: h holds") != 1 || len(fs) != 2 {
-		t.Errorf("over the line / unlisted: %v", fs)
-	}
-	for _, f := range fs {
-		if !strings.Contains(f.Fix, "--det-ctr") {
-			t.Errorf("the fix must say --det-ctr: %v", f)
-		}
-	}
-	// a line whose function has no excess any more is stale
-	fs = judgeDevcost(dcIn{items: nil, list: list})
-	if count(fs, "STALE") != 2 {
-		t.Errorf("stale lines: %v", fs)
-	}
-	// shrink-only against the merge base: a new line or a raised number needs a decision that is new
-	base := dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	head := dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\ng\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#1\tD-arch-1\treused id\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Gw: 2}), item("g", "dev", dcM{Tsc: 1})}, list: head, base: base, hasBs: true})
-	if count(fs, "not new in this diff") != 1 {
-		t.Errorf("a new line with an old decision ID: %v", fs)
-	}
-	head = dcRowsOf(t, "f\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\ng\tdev\t0\t1\t0\t0\t0\t0\toverlay\t#2\tD-proc-300\tnew decision\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Gw: 2}), item("g", "dev", dcM{Tsc: 1})}, list: head, base: base, hasBs: true})
-	if len(fs) != 0 {
-		t.Errorf("a new line with a new decision ID must pass: %v", fs)
-	}
-	raised := dcRowsOf(t, "f\tdev\t10\t1\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 10, Tsc: 1, Gw: 2})}, list: raised, base: base, hasBs: true})
-	if count(fs, "a raised number") != 1 {
-		t.Errorf("a raised number with the old decision ID: %v", fs)
-	}
-	// a rename: the old line is gone, the new name carries the same numbers and the same decision ID
-	renamed := dcRowsOf(t, "f2\tdev\t10\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f2", "dev", dcM{Ins: 10, Gw: 2})}, list: renamed, base: base, hasBs: true})
-	if len(fs) != 0 {
-		t.Errorf("a rename with equal numbers and the same decision must pass: %v", fs)
-	}
-	bigger := dcRowsOf(t, "f2\tdev\t11\t0\t2\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f2", "dev", dcM{Ins: 11, Gw: 2})}, list: bigger, base: base, hasBs: true})
-	if count(fs, "not new in this diff") != 1 {
-		t.Errorf("a rename that raises a number is a new line: %v", fs)
-	}
-	// a line never keeps headroom: it must be cut down to what is measured, and the finding carries the new line
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 4, Gw: 1})}, list: base})
-	if len(fs) != 1 || !strings.Contains(fs[0].Fix, "f\tdev\t4\t0\t1\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy") {
-		t.Errorf("a line that allows more than is measured: %v", fs)
-	}
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 8, Gw: 2})}, list: base}) // within the tolerance of 3
-	if len(fs) != 0 {
-		t.Errorf("headroom inside the tolerance: %v", fs)
-	}
-	lowered := dcRowsOf(t, "f\tdev\t5\t0\t1\t0\t0\t0\ttelem\t#1\tD-arch-1\twhy\n")
-	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 5, Gw: 1})}, list: lowered, base: base, hasBs: true})
-	if len(fs) != 0 {
-		t.Errorf("a lowered number is the shrink the list wants: %v", fs)
+		wantFindings(t, c.what, judgeDevcost(in), c.want)
 	}
 }

@@ -14,6 +14,21 @@ func tFacts(syms []fSym, dis, simd, mapText string) *cFacts {
 	return newFacts(sortSyms(slices.Clone(syms)), dis, simd, mapText)
 }
 
+// wantFindings: one finding per |-part of want ("" = none), in order, holding each ;-part in its Msg or Fix.
+func wantFindings(t *testing.T, what string, fs []Finding, want string) {
+	t.Helper()
+	ws := strings.Split(want, "|")
+	ok := len(fs) == len(ws) || want == "" && len(fs) == 0
+	for i := 0; ok && want != "" && i < len(ws); i++ {
+		for _, p := range strings.Split(ws[i], ";") {
+			ok = ok && strings.Contains(fs[i].Msg+"\n"+fs[i].Fix, p)
+		}
+	}
+	if !ok {
+		t.Errorf("%s: got %d finding(s), want %q:\n%v", what, len(fs), want, fs)
+	}
+}
+
 func TestFactsReaders(t *testing.T) {
 	t.Parallel()
 	const fn, objL, objG, label = 0x12, 0x01, 0x11, 0x00
