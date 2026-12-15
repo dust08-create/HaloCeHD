@@ -337,7 +337,7 @@ void parts_query(struct host_part *out)
         if (st < 0 || !h) { out[n].status = st < 0 ? (u32)st : 0xC0000001u; continue; }
         for (i = 0; i < sizeof info; i++) info[i] = 0;
         io.status = 0; io.info = 0;
-        st = ((s32 (SW_SC *)(void *, void *, void *, void *, void *, u32, void *, u32, void *, u32))kthunk[K_NTIOCTL])(h, 0, 0, 0, &io, 0x74004u, 0, 0, info, 28u);   /* IOCTL_DISK_GET_PARTITION_INFO */
+        st = ((s32 (SW_SC *)(void *, void *, void *, void *, void *, u32, void *, u32, void *, u32))kthunk[K_NTIOCTL])(h, 0, 0, 0, &io, 0x74004u, 0, 0, info, 32u);   /* IOCTL_DISK_GET_PARTITION_INFO; the out length is the buffer's 32 bytes (the 28-byte struct may be padded to 32: #908) */
         if (st < 0) out[n].status = (u32)st;
         else {
             part_from_info(&out[n], info, io.info);

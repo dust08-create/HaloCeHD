@@ -29,6 +29,30 @@ static void outn(const char *label, u64 v) {
 static int failures;
 #define CHECK(c, label) do { if (!(c)) { failures++; if (failures < 12) outn("FAIL " label " line ", __LINE__); } } while (0)
 
+// The level a cold start begins at (#908): 2 only when the proof ran and a game-folder partition (1, 6, 7) is proven; every other outcome stays at 1 with a reason.
+// Whatever the level, C:, the config area, the partition tables and the whole disk stay refused.
+static void startLevel() {
+    unsigned char why;
+    CHECK(WriteStartLevel(true, 1, 1u << 1, &why) == 2 && why == LEVEL2_STARTED, "proven E: starts level 2");
+    CHECK(WriteStartLevel(true, 1, 1u << 7, &why) == 2 && why == LEVEL2_STARTED, "proven partition 7 starts level 2");
+    CHECK(WriteStartLevel(true, 1, (1u << 3) | (1u << 4) | (1u << 5), &why) == 1 && why == LEVEL2_NOTHING, "cache partitions alone stay at 1");
+    CHECK(WriteStartLevel(true, 1, 1u << 2, &why) == 1 && why == LEVEL2_NOTHING, "C: proven alone stays at 1");
+    CHECK(WriteStartLevel(true, 1, 0, &why) == 1 && why == LEVEL2_NOTHING, "nothing proven stays at 1");
+    CHECK(WriteStartLevel(true, 0, 0xFE, &why) == 1 && why == LEVEL2_NO_PROOF, "no run stays at 1");
+    CHECK(WriteStartLevel(true, 2, 0xFE, &why) == 1 && why == LEVEL2_NO_PROOF, "skipped run stays at 1");
+    CHECK(WriteStartLevel(false, 1, 0xFE, &why) == 1 && why == LEVEL2_NOT_ASKED, "build without level 2");
+    // a started level 2 with C: proven too (a hostile table): C:, the config area and the tables are still refused
+    WRITE_PROVEN pr[WRITE_PARTITIONS] = {};
+    pr[1] = {0x55F400, 0x9896B0};
+    pr[2] = {0x465400, 0xFA000};
+    for (unsigned long gp = 0; gp < WRITE_PARTITIONS; gp++) {
+        CHECK(!WriteSectorsAllowed(2, 0x465400, 1, pr, gp) && !WriteSectorsAllowed(2, 0x465400 + 0xFA000 - 1, 1, pr, gp), "C: refused at level 2");
+        CHECK(!WriteSectorsAllowed(2, 0, 1, pr, gp) && !WriteSectorsAllowed(2, 0x3FF, 1, pr, gp) && !WriteSectorsAllowed(2, 0x200, 0x400, pr, gp), "config area refused");
+    }
+    CHECK(!WritePartitionAllowed(2, 2, 0x465400, 0xFA000, pr, 2) && !WritePartitionAllowed(2, 0, 0, 0x1000000, pr, 1), "C: and the whole disk refused");
+    CHECK(WriteSectorsAllowed(2, 0x55F400, 8, pr, 1) && !WriteSectorsAllowed(2, 0x55F400, 8, pr, 6), "only the game's own partition");
+}
+
 // --- The guard's edges
 
 static const unsigned long GP = 1; // the game's partition in these checks: E:
@@ -235,6 +259,7 @@ static void wrongPlace() {
 
 static int run() {
     guardEdges();
+    startLevel();
     randomWrites();
     wrongPlace();
     outn("failures: ", (u64)failures);
