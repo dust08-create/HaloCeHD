@@ -1,6 +1,9 @@
 package ratchet
 
 import (
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -21,11 +24,11 @@ func row(k, rule, p, band, grow, st string) string { return row7(k, rule, p, ban
 var (
 	rCode   = row("tools/code/*", "step", "1", "-", "none", "on")
 	rChecks = row("tools/h7/checks", "lock", "-", "-", "none", "on")
-	rBench  = row("tools/h7/bench", "step", "5", "5%", "none", "report")
+	rBench  = row("tools/h7/bench", "step", "5", "4%", "none", "report")
 	rBytes  = row(bytes, "lock", "-", "-", "budget", "on")
-	rMod    = row(bytes+"/module/*", "lock", "-", "64", "budget", "on")
+	rMod    = row(bytes+"/module/*", "lock", "-", "-", "budget", "on")
 	rRegion = row("xbe/dev/region", "cap", "10485760", "-", "none", "on")
-	rTimed  = row("misc/timed", "lock", "-", "5%", "none", "on")
+	rTimed  = row("xbe/bench/t", "lock", "-", "5%", "none", "on")
 	rest    = []string{rChecks, rBench, rBytes, rMod, rRegion, rTimed}
 )
 
@@ -34,7 +37,7 @@ func fx() []byte               { return mk(append([]string{rCode}, rest...)...) 
 
 var baseVals = map[string]int64{
 	"tools/h7/checks": 32, h7: 22056, "tools/code/re": 80, "tools/h7/bench": 100, bytes: 444800,
-	fs: 8118, cu: 44187, "xbe/dev/region": 10485760, "misc/timed": 100,
+	fs: 8118, cu: 44187, "xbe/dev/region": 10485760, "xbe/bench/t": 100,
 }
 
 func vals(over map[string]int64) map[string]int64 {
@@ -139,7 +142,7 @@ func TestCase14(t *testing.T) {
 	}
 	total(t, r, "PASS")
 	r = judge(t, fx(), m{"tools/h7/bench": 101}, m{"tools/h7/bench": 10}, "", "1")
-	if x := get(t, r, "tools/h7/bench"); !x.Over || x.Allowed != 100 || !strings.Contains(r.Line(), "allowed=100 over") {
+	if x := get(t, r, "tools/h7/bench"); !x.Over || x.Allowed != 99 || !strings.Contains(r.Line(), "allowed=99 over") {
 		t.Errorf("%+v %s", x, r.Line())
 	}
 }
@@ -148,8 +151,8 @@ func TestCase15(t *testing.T) {
 	want(t, judge(t, fx(), m{"xbe/dev/region": 10485761}, nil, "", "1"), "xbe/dev/region", "FAIL", -1)
 }
 func TestCase16(t *testing.T) {
-	want(t, judge(t, fx(), m{"misc/timed": 105}, nil, "", "1"), "misc/timed", "PASS", -1)
-	want(t, judge(t, fx(), m{"misc/timed": 106}, nil, "", "1"), "misc/timed", "FAIL", -1)
+	want(t, judge(t, fx(), m{"xbe/bench/t": 105}, nil, "", "1"), "xbe/bench/t", "PASS", -1)
+	want(t, judge(t, fx(), m{"xbe/bench/t": 106}, nil, "", "1"), "xbe/bench/t", "FAIL", -1)
 }
 
 const grant857 = "t\t857\t" + fs + "\t2048\n"
@@ -158,17 +161,17 @@ var case17 = m{fs: 10000, bytes: 446682}
 
 func TestCase17(t *testing.T) {
 	r := judge(t, fx(), case17, nil, grant857, "857")
-	want(t, r, fs, "PASS", 10230)
+	want(t, r, fs, "PASS", 10166)
 	want(t, r, bytes, "PASS", 446848)
 	total(t, r, "PASS")
-	if l := judge(t, fx(), m{fs: 11000, bytes: 446682}, nil, grant857, "857").Line(); !strings.Contains(l, " pay=770 grant=2048") || strings.Count(l, "pay=") != 1 {
+	if l := judge(t, fx(), m{fs: 11000, bytes: 446682}, nil, grant857, "857").Line(); !strings.Contains(l, " pay=834 grant=2048") || strings.Count(l, "pay=") != 1 {
 		t.Error(l)
 	}
 }
 func TestCase18(t *testing.T) {
-	want(t, judge(t, fx(), m{cu: 44500}, nil, grant857, "857"), cu, "FAIL", 44251)
-	kids := m{h7: 22060, h7 + "/a.go": 5, h7 + "/b.go": 5, h7 + "/c.go": 9, h7 + "/d.go": 1}
-	if l := judge(t, fx(), kids, nil, "", "1").Line(); !strings.HasSuffix(l, " pay=4 "+h7+"/c.go "+h7+"/a.go "+h7+"/b.go") {
+	want(t, judge(t, fx(), m{cu: 44500}, nil, grant857, "857"), cu, "FAIL", 44187)
+	kids := m{h7: 22060, h7 + "/a.go": 5, h7 + "/b.go": 5, h7 + "/c.go": 9, h7 + "/d.go": 1, h7 + "/e.go": 2, h7 + "/f.go": 3, h7 + "/x": 8, h7 + "/x/y.go": 7}
+	if l := judge(t, fx(), kids, nil, "", "1").Line(); !strings.HasSuffix(l, " pay=4 "+h7+"/c.go "+h7+"/x/y.go "+h7+"/a.go "+h7+"/b.go "+h7+"/f.go") {
 		t.Error(l)
 	}
 }
@@ -189,9 +192,9 @@ func TestCase20(t *testing.T) {
 func TestCase22(t *testing.T) {
 	k := bytes + "/module/newmod"
 	r := judge(t, fx(), m{k: 500}, nil, "", "857")
-	want(t, r, k, "FAIL", 64)
+	want(t, r, k, "FAIL", 0)
 	r = judge(t, fx(), m{k: 500}, nil, "t\t857\t"+k+"\t500\n", "857")
-	want(t, r, k, "PASS", 564)
+	want(t, r, k, "PASS", 500)
 	total(t, r, "PASS")
 }
 func TestCase23(t *testing.T) {
@@ -267,9 +270,9 @@ func TestCase28(t *testing.T) {
 	}
 }
 func TestCase29(t *testing.T) {
-	head := mk(rCode, rChecks, row("tools/h7/bench", "step", "5", "5%", "none", "on"), rBytes, rMod,
+	head := mk(rCode, rChecks, row("tools/h7/bench", "step", "5", "4%", "none", "on"), rBytes, rMod,
 		row("xbe/dev/region", "cap", "1048576", "-", "none", "on"),
-		row("misc/timed", "lock", "-", "5%", "none", "valve"), row("new/row", "lock", "-", "-", "none", "on"))
+		row("xbe/bench/t", "lock", "-", "5%", "none", "valve"), row("new/row", "lock", "-", "-", "none", "on"))
 	head = []byte(strings.Replace(string(head), "tools/h7/checks\tm\tlock\t-\t-\tnone\ton\t-", "tools/h7/checks\tm\tlock\t-\t-\tnone\ton\tnote", 1))
 	r := loose(t, head, "")
 	if len(r.Loosenings) != 0 {
@@ -277,8 +280,8 @@ func TestCase29(t *testing.T) {
 	}
 }
 func TestCase30(t *testing.T) {
-	head := mk(rCode, rChecks, row("tools/h7/bench", "step", "3", "5%", "none", "report"), rBytes, rMod,
-		row("xbe/dev/region", "cap", "20000000", "-", "none", "on"), row("misc/timed", "lock", "-", "10%", "none", "on"))
+	head := mk(rCode, rChecks, row("tools/h7/bench", "step", "3", "2%", "none", "report"), rBytes, rMod,
+		row("xbe/dev/region", "cap", "20000000", "-", "none", "on"), row("xbe/bench/t", "lock", "-", "10%", "none", "on"))
 	r := loose(t, head, "")
 	if len(r.Loosenings) != 3 {
 		t.Errorf("%+v", r.Loosenings)
@@ -291,6 +294,9 @@ func TestCase31(t *testing.T) {
 		{hdr + row("a", "cap", "-", "-", "none", "on"), "line 2"},
 		{"key\tx\n", "line 1"},
 		{hdr + row("a", "lock", "-", "-", "none", "on floor"), "line 2"},
+		{hdr + row("a", "lock", "-", "5%", "none", "on"), "line 2"},
+		{hdr + row("xbe/bench/a", "step", "5", "5%", "none", "on"), "line 2"},
+		{hdr + row("xbe/bench/a", "step", "5", "3", "none", "on"), "line 2"},
 	} {
 		if _, err := ParseTargets([]byte(c.file)); err == nil || !strings.Contains(err.Error(), c.line) {
 			t.Errorf("%q: %v", c.file, err)
@@ -303,7 +309,7 @@ func TestCase31(t *testing.T) {
 func TestCase32(t *testing.T) {
 	g := "t\t857\t" + fs + "\t100\nt\t857\t" + fs + "\t900\n"
 	x := get(t, judge(t, fx(), nil, nil, g, "857"), fs)
-	if x.Grant != 900 || x.Allowed != 8118+900+64 {
+	if x.Grant != 900 || x.Allowed != 8118+900 {
 		t.Errorf("%+v", x)
 	}
 }
@@ -360,7 +366,7 @@ func TestCase37(t *testing.T) {
 	f := mk(strings.Replace(rBytes, "budget", "none", 1), rMod)
 	r := judge(t, f, case17, nil, grant857, "857")
 	want(t, r, bytes, "FAIL", 444800)
-	want(t, r, fs, "PASS", 10230)
+	want(t, r, fs, "PASS", 10166)
 }
 func TestCase38(t *testing.T) {
 	r, err := Judge(Input{Head: mk(rBytes), Unchanged: []string{"xbe/"}})
@@ -385,5 +391,60 @@ func TestCase39(t *testing.T) {
 func TestCase35(t *testing.T) {
 	if a := Token("old", "new"); len(a) != 8 || Token("old", "") == a {
 		t.Error(a)
+	}
+}
+func TestCase40(t *testing.T) {
+	const k = "xbe/dev/region"
+	capRow := func(grow string) []byte { return mk(row(k, "cap", "10485760", "-", grow, "on")) }
+	run := func(file []byte, g string) Report {
+		r, _ := Judge(Input{Head: file, Base: file, HeadVal: m{k: 10485800}, BaseVal: m{k: 10485760}, Grants: []byte(g), Ticket: "9"})
+		return r
+	}
+	g := "t\t9\t" + k + "\t100\n"
+	want(t, run(capRow("budget"), ""), k, "FAIL", 10485760)
+	want(t, run(capRow("budget"), g), k, "PASS", 10485860)
+	if r := run(capRow("none"), g); len(r.BadGrants) != 1 || r.Verdict != "FAIL" {
+		t.Error(r.Line())
+	}
+	if r, _ := Judge(Input{Head: capRow("budget"), Base: capRow("none")}); len(r.Loosenings) != 1 {
+		t.Error("none>budget must loosen")
+	}
+}
+func TestCase41(t *testing.T) {
+	run := func(n int64, appr string) Report {
+		r, _ := Judge(Input{Head: floorHead(), Base: floorHead(), HeadVal: vals(m{h7: 22056}), BaseVal: vals(m{Touches: n}),
+			Added: m{h7: 500}, Approvals: []byte(appr), Ticket: "903"})
+		return r
+	}
+	want(t, run(19, ""), h7, "PASS", 22056)
+	r := run(20, "")
+	want(t, r, h7, "FAIL", 21835)
+	if len(r.Expired) != 1 || !strings.Contains(r.Line(), "keep it with: "+r.Expired[0]) {
+		t.Fatal(r.Line())
+	}
+	want(t, run(20, r.Expired[0]), h7, "PASS", 22056)
+	want(t, run(40, r.Expired[0]), h7, "FAIL", 21835)
+}
+func TestImports(t *testing.T) {
+	foreign := func(name string, src any) (bad []string) {
+		f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range f.Imports {
+			if p := strings.Trim(i.Path.Value, `"`); strings.Contains(strings.Split(p, "/")[0], ".") || strings.HasPrefix(p, "halo720") {
+				bad = append(bad, p)
+			}
+		}
+		return
+	}
+	if len(foreign("x.go", "package x\nimport (\n\"fmt\"\n\"golang.org/x/y\"\n\"halo720/tools/h7\"\n)")) != 2 {
+		t.Fatal("a foreign import is not seen")
+	}
+	files, _ := filepath.Glob("*.go")
+	for _, f := range files {
+		if !strings.HasSuffix(f, "_test.go") && len(foreign(f, nil)) > 0 {
+			t.Errorf("%s imports outside the standard library: %v", f, foreign(f, nil))
+		}
 	}
 }
