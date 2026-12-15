@@ -1,6 +1,12 @@
 package main
 
-import "flag"
+import (
+	"cmp"
+	"context"
+	"flag"
+	"fmt"
+	"os"
+)
 
 func init() {
 	register(&Cmd{
@@ -33,7 +39,20 @@ Example: h7 gate --base origin/main      h7 gate --merge`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			var o opts
 			addCommon(fs, &o)
-			return func(c *Ctx, pos []string) int { return runVerdict(c, ModeGate, o, pos) }
+			bench := fs.Bool("bench", false, "print the CPU milliseconds of every check on HEAD, best of 3 (the bench row; no verdict, no stamp)")
+			return func(c *Ctx, pos []string) int {
+				if *bench {
+					exe, _ := os.Executable()
+					ms, err := benchOf(context.Background(), cmp.Or(o.dir, "."), exe)
+					if err != nil {
+						fmt.Fprintln(c.Err, "h7 gate --bench:", err)
+						return ExitTool
+					}
+					fmt.Fprintf(c.Out, "bench cpu_ms=%d\n", ms)
+					return ExitPass
+				}
+				return runVerdict(c, ModeGate, o, pos)
+			}
 		},
 	})
 }

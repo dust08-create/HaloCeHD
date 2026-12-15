@@ -26,7 +26,7 @@ import (
 // `Closes #N` of the branch's commits (as digits); none or several distinct ones: no ticket, so no grants. Image rows are
 // measured when the build stage ran (a src/ change or a change to the build code); without one the release is unchanged and
 // the xbe rows are passed to the ratchet as Unchanged (not judged). A deleted targets.tsv is judged as empty. The ticket H7_TICKET wins over the commits.
-// The CPU seconds of the run are in the report (cpu_s); the bench row stays unmeasured until a fixed benchmark exists (S5).
+// The CPU seconds of the run are in the report (cpu_s); the bench row is measured by bench.go.
 
 const (
 	targetsFile = "tools/h7/data/targets.tsv"
@@ -295,6 +295,9 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		in.Unchanged = []string{"xbe/"}
 	} else if e.pages.Load() == nil {
 		in.Unchanged = []string{"xbe/release/pages"}
+	}
+	if !benchWanted(ctx, e) {
+		in.Unchanged = append(in.Unchanged, benchKey)
 	}
 	in.Grants, _ = os.ReadFile(filepath.Join(stateDir(), "granted.tsv"))
 	in.Approvals, _ = os.ReadFile(filepath.Join(stateDir(), "owner.tsv"))

@@ -202,9 +202,19 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 		fb.A, fb.Cached, fb.Err = fb.sp.obtain(ctx, stock, st.StockSHA, tv, cache, g, dirty, ready)
 		fb.Wall = e.Clock.Now().Sub(t0)
 	}
+	own := !dirty && g.treeID != "" && codeID(ctx, root, "HEAD") != codeID(ctx, root, e.MergeBase) // #913: head's build code made these bytes
 	for _, fb := range st.Head {
 		wg.Add(1)
-		go do(fb, tv, g, dirty, nil)
+		if !own {
+			go do(fb, tv, g, dirty, nil)
+			continue
+		}
+		go func() {
+			defer wg.Done()
+			t0 := e.Clock.Now()
+			fb.A, fb.Err = delegateBuild(ctx, e, fb, cache, fb.sp.cacheKey(g.treeID, st.StockSHA, tv))
+			fb.Wall = e.Clock.Now().Sub(t0)
+		}()
 	}
 	if st.Base != nil && st.Base.Err == nil {
 		wg.Add(1)
