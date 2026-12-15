@@ -24,7 +24,7 @@ How work reaches this repository. Product rules are in [INVARIANTS](INVARIANTS.m
 - D-proc-121 (owner 12-06, #432): a hardware job that changes a game or mod setting restores the setting it found, before the lease is released, even when the job fails.
 - D-proc-122 (owner 12-06, #435): compliance is found by tools, not by the owner: an automated audit of every rule over all existing C and asm; every finding becomes a ticket or a shrink-only baseline line, and the gate enforces each rule.
 - D-proc-123 (owner 12-07, #435, Q7): the "no ticket refs in comments" rule is retired; the stray "governor" comments are cleaned up.
-- D-proc-124 (owner 12-07, #435, Q8): new gate checks start as FAIL, with shrink-only baselines; the meter check (`h7 meter`) moves to FAIL.
+- D-proc-290 (owner 12-14, #866, replaces D-proc-124): a gate check with no FAIL in any gate run since the 50th most recent merge run is skipped by `h7 gate` and shown as expired (`h7 check ID` still runs it); core checks (emails, local_path, build, cave, isa, release, devcost) never expire.
 - D-proc-125 (owner 12-07, #435, Q11): the #54 shrink test is proven on hardware.
 - D-proc-126 (owner 12-07, #435, Q12): the #426 cold boot runs through `crash_test_job` (archived in #634 S9; the cold boot is now driven with `xbx`); if it hangs, the owner power-cycles the console.
 

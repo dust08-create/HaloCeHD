@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,14 +51,16 @@ func TestRunnerVerdicts(t *testing.T) {
 func TestRunnerGateTimeout(t *testing.T) {
 	clk := newFakeClock()
 	e := &Env{Clock: clk}
-	cancelled := make(chan struct{})
+	cancelled, started := make(chan struct{}), make(chan struct{})
 	slow := &Check{ID: "slow", Run: func(ctx context.Context, _ *Env) ([]Finding, error) {
+		close(started)
 		<-ctx.Done()
 		close(cancelled)
 		return nil, ctx.Err()
 	}}
 	go func() {
 		<-clk.registered
+		<-started
 		clk.Advance(gateTimeout)
 	}()
 	rows := runChecks(context.Background(), e, decide(slow))
@@ -198,5 +201,42 @@ func TestRunnerPanicIsATool(t *testing.T) {
 	rows := runChecks(context.Background(), e, decide(boom))
 	if rows[0].Verdict != VTool || rows[0].ToolError != "check panicked: bug" {
 		t.Fatalf("%+v", rows[0])
+	}
+}
+
+// A check with no FAIL since the 50th most recent merge run expires; core, caught, new and named checks still run, and a TOOL row is no catch (D-proc-290).
+func TestExpiry(t *testing.T) {
+	t.Setenv("H7_STATE", t.TempDir())
+	find := func(id string) *Check {
+		return &Check{ID: id, Core: id == "core", Always: true, AlwaysWhy: "t", Run: func(context.Context, *Env) ([]Finding, error) { return []Finding{{Rule: "r"}}, nil }}
+	}
+	cs := []*Check{find("quiet"), find("caught"), find("core"), find("tool"), find("new")}
+	run := func(ds []Decision) []CheckResult {
+		return runChecks(context.Background(), &Env{Clock: newFakeClock()}, ds)
+	}
+	row := func(i int, id, v string) {
+		appendState("gate.tsv", fmt.Sprintf("2026-12-01T00:00:%02dZ\th\ttrue\t%s\t%s\t1\t1\n", i, id, v))
+	}
+	for i := range 49 {
+		row(i, "quiet", VPass)
+		row(i, "core", VPass)
+		row(i, "tool", VTool)
+	}
+	if rows := run(Select(cs, nil, nil, false)); rows[0].Verdict != VFail {
+		t.Fatalf("49 merge runs expire nothing: %+v", rows[0])
+	}
+	row(49, "caught", VFail)
+	row(49, "quiet", VPass)
+	rows := run(Select(cs, nil, nil, false))
+	for i, want := range []string{VSkipped, VFail, VFail, VSkipped, VFail} {
+		if rows[i].Verdict != want {
+			t.Errorf("%s: %s want %s", cs[i].ID, rows[i].Verdict, want)
+		}
+	}
+	if !strings.Contains(rows[0].SkippedBecause, "expired") {
+		t.Errorf("reason %q", rows[0].SkippedBecause)
+	}
+	if r := run(Select(cs[:1], nil, []string{"quiet"}, false)); r[0].Verdict != VFail {
+		t.Errorf("a named check still runs: %+v", r[0])
 	}
 }
