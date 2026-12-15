@@ -5,23 +5,12 @@ import (
 	"strings"
 )
 
-// style is the comment style of a file name: "/" for // and /* */, "#", ";", or "" for none.
-func style(name string) string {
-	ext := name[strings.LastIndex(name, ".")+1:]
-	switch ext {
-	case "go", "c", "h":
-		return "/"
-	case "sh", "py", "tsv", "toml", "txt":
-		return "#"
-	case "asm", "inc":
-		return ";"
-	}
-	return ""
-}
+// styles maps a file extension to its comment style: "/" for // and /* */, "#" or ";" for a line comment; none for no comments.
+var styles = map[string]string{"go": "/", "c": "/", "h": "/", "sh": "#", "py": "#", "tsv": "#", "toml": "#", "txt": "#", "asm": ";", "inc": ";"}
 
 // CodeLines counts the lines of text that are not blank and not only a comment.
 func CodeLines(name, text string) int64 {
-	st := style(name)
+	st := styles[name[strings.LastIndex(name, ".")+1:]]
 	var n int64
 	block, raw := false, false
 	for _, l := range strings.Split(text, "\n") {

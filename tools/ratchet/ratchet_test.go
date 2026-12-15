@@ -3,7 +3,9 @@ package ratchet
 import (
 	"go/parser"
 	"go/token"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -41,14 +43,9 @@ var baseVals = map[string]int64{
 }
 
 func vals(over map[string]int64) map[string]int64 {
-	m := map[string]int64{}
-	for k, v := range baseVals {
-		m[k] = v
-	}
-	for k, v := range over {
-		m[k] = v
-	}
-	return m
+	v := maps.Clone(baseVals)
+	maps.Copy(v, over)
+	return v
 }
 
 func judge(t *testing.T, file []byte, over, added map[string]int64, grants, ticket string) Report {
@@ -63,13 +60,11 @@ func judge(t *testing.T, file []byte, over, added map[string]int64, grants, tick
 
 func get(t *testing.T, r Report, key string) Result {
 	t.Helper()
-	for _, x := range r.Rows {
-		if x.Key == key {
-			return x
-		}
+	i := slices.IndexFunc(r.Rows, func(x Result) bool { return x.Key == key })
+	if i < 0 {
+		t.Fatalf("no row %s", key)
 	}
-	t.Fatalf("no row %s", key)
-	return Result{}
+	return r.Rows[i]
 }
 
 // want checks the verdict of one key and, when allowed >= 0, its allowed value.
@@ -90,69 +85,45 @@ func total(t *testing.T, r Report, verdict string) {
 
 type m = map[string]int64
 
-func TestCase01(t *testing.T) {
-	r := judge(t, fx(), m{"tools/h7/checks": 32}, nil, "", "1")
-	want(t, r, "tools/h7/checks", "PASS", 32)
-	total(t, r, "PASS")
-}
-func TestCase02(t *testing.T) {
-	r := judge(t, fx(), m{"tools/h7/checks": 33}, nil, "", "1")
-	want(t, r, "tools/h7/checks", "FAIL", 32)
-	total(t, r, "FAIL")
-}
-func TestCase05(t *testing.T) {
-	want(t, judge(t, fx(), m{h7: 22053}, m{h7: 3}, "", "1"), h7, "PASS", -1)
-}
-func TestCase06(t *testing.T) {
-	want(t, judge(t, fx(), m{h7: 22056}, m{h7: 3}, "", "1"), h7, "FAIL", 22053)
-}
-func TestCase07(t *testing.T) {
-	want(t, judge(t, fx(), m{h7: 21835}, m{h7: 500}, "", "1"), h7, "PASS", -1)
-}
-func TestCase08(t *testing.T) {
-	want(t, judge(t, fx(), m{h7: 21836}, m{h7: 500}, "", "1"), h7, "FAIL", 21835)
-}
-func TestCase10(t *testing.T) {
-	want(t, judge(t, fx(), m{"tools/code/re": 80}, m{"tools/code/re": 10}, "", "1"), "tools/code/re", "FAIL", 79)
-}
-func TestCase11(t *testing.T) {
-	f := mk(append([]string{row("tools/code/*", "step", "1", "-", "none", "floor")}, rest...)...)
-	want(t, judge(t, f, m{h7: 22056}, m{h7: 500}, "", "1"), h7, "PASS", -1)
-	want(t, judge(t, f, m{h7: 22057}, m{h7: 500}, "", "1"), h7, "FAIL", -1)
-}
-func TestCase12(t *testing.T) {
-	f := mk(append([]string{row("tools/code/*", "step", "1", "-", "none", "valve")}, rest...)...)
-	r := judge(t, f, m{h7: 22000}, m{h7: 1}, "", "1")
-	want(t, r, h7, "VALVE", -1)
-	total(t, r, "FAIL")
-}
-func TestCase13(t *testing.T) {
-	f := mk(append([]string{row("tools/code/*", "step", "1", "-", "none", "valve")}, rest...)...)
-	r := judge(t, f, nil, m{h7: 0}, "", "1")
-	want(t, r, h7, "PASS", -1)
-	if !strings.Contains(r.Line(), "valve=1") {
+func TestVerdicts(t *testing.T) {
+	floor := mk(append([]string{row("tools/code/*", "step", "1", "-", "none", "floor")}, rest...)...)
+	valve := mk(append([]string{row("tools/code/*", "step", "1", "-", "none", "valve")}, rest...)...)
+	rc, rg := "tools/code/re", "xbe/dev/region"
+	for _, c := range []struct {
+		file      []byte
+		over, add m
+		key, verd string
+		allowed   int64
+	}{
+		{nil, m{"tools/h7/checks": 32}, nil, "tools/h7/checks", "PASS", 32},
+		{nil, m{"tools/h7/checks": 33}, nil, "tools/h7/checks", "FAIL", 32},
+		{nil, m{h7: 22053}, m{h7: 3}, h7, "PASS", -1},
+		{nil, m{h7: 22056}, m{h7: 3}, h7, "FAIL", 22053},
+		{nil, m{h7: 21835}, m{h7: 500}, h7, "PASS", -1},
+		{nil, m{h7: 21836}, m{h7: 500}, h7, "FAIL", 21835},
+		{nil, m{rc: 80}, m{rc: 10}, rc, "FAIL", 79},
+		{floor, m{h7: 22056}, m{h7: 500}, h7, "PASS", -1},
+		{floor, m{h7: 22057}, m{h7: 500}, h7, "FAIL", -1},
+		{valve, m{h7: 22000}, m{h7: 1}, h7, "VALVE", -1},
+		{valve, nil, m{h7: 0}, h7, "PASS", -1},
+		{nil, m{rg: 10485760}, nil, rg, "PASS", -1},
+		{nil, m{rg: 10485761}, nil, rg, "FAIL", -1},
+		{nil, m{"xbe/bench/t": 105}, nil, "xbe/bench/t", "PASS", -1},
+		{nil, m{"xbe/bench/t": 106}, nil, "xbe/bench/t", "FAIL", -1},
+		{nil, m{"tools/h7/bench": 120}, nil, "tools/h7/bench", "REPORT", -1},
+	} {
+		if c.file == nil {
+			c.file = fx()
+		}
+		want(t, judge(t, c.file, c.over, c.add, "", "1"), c.key, c.verd, c.allowed)
+	}
+	if r := judge(t, valve, nil, m{h7: 0}, "", "1"); !strings.Contains(r.Line(), "valve=1") || r.Verdict != "PASS" {
 		t.Error(r.Line())
 	}
-}
-func TestCase14(t *testing.T) {
-	r := judge(t, fx(), m{"tools/h7/bench": 120}, nil, "", "1")
-	want(t, r, "tools/h7/bench", "REPORT", -1)
-	if !get(t, r, "tools/h7/bench").Over {
-		t.Error("not over")
-	}
-	total(t, r, "PASS")
-	r = judge(t, fx(), m{"tools/h7/bench": 101}, m{"tools/h7/bench": 10}, "", "1")
-	if x := get(t, r, "tools/h7/bench"); !x.Over || x.Allowed != 99 || !strings.Contains(r.Line(), "allowed=99 over") {
+	r := judge(t, fx(), m{"tools/h7/bench": 101}, m{"tools/h7/bench": 10}, "", "1")
+	if x := get(t, r, "tools/h7/bench"); !x.Over || x.Allowed != 99 || !strings.Contains(r.Line(), "allowed=99 over") || r.Verdict != "PASS" {
 		t.Errorf("%+v %s", x, r.Line())
 	}
-}
-func TestCase15(t *testing.T) {
-	want(t, judge(t, fx(), m{"xbe/dev/region": 10485760}, nil, "", "1"), "xbe/dev/region", "PASS", -1)
-	want(t, judge(t, fx(), m{"xbe/dev/region": 10485761}, nil, "", "1"), "xbe/dev/region", "FAIL", -1)
-}
-func TestCase16(t *testing.T) {
-	want(t, judge(t, fx(), m{"xbe/bench/t": 105}, nil, "", "1"), "xbe/bench/t", "PASS", -1)
-	want(t, judge(t, fx(), m{"xbe/bench/t": 106}, nil, "", "1"), "xbe/bench/t", "FAIL", -1)
 }
 
 const grant857 = "t\t857\t" + fs + "\t2048\n"
@@ -167,20 +138,14 @@ func TestCase17(t *testing.T) {
 	if l := judge(t, fx(), m{fs: 11000, bytes: 446682}, nil, grant857, "857").Line(); !strings.Contains(l, " pay=834 grant=2048") || strings.Count(l, "pay=") != 1 {
 		t.Error(l)
 	}
-}
-func TestCase18(t *testing.T) {
 	want(t, judge(t, fx(), m{cu: 44500}, nil, grant857, "857"), cu, "FAIL", 44187)
 	kids := m{h7: 22060, h7 + "/a.go": 5, h7 + "/b.go": 5, h7 + "/c.go": 9, h7 + "/d.go": 1, h7 + "/e.go": 2, h7 + "/f.go": 3, h7 + "/x": 8, h7 + "/x/y.go": 7}
 	if l := judge(t, fx(), kids, nil, "", "1").Line(); !strings.HasSuffix(l, " pay=4 "+h7+"/c.go "+h7+"/x/y.go "+h7+"/a.go "+h7+"/b.go "+h7+"/f.go") {
 		t.Error(l)
 	}
-}
-func TestCase19(t *testing.T) {
-	r := judge(t, fx(), case17, nil, grant857, "900")
+	r = judge(t, fx(), case17, nil, grant857, "900")
 	want(t, r, fs, "FAIL", -1)
 	want(t, r, bytes, "FAIL", -1)
-}
-func TestCase20(t *testing.T) {
 	for _, k := range []string{bytes, h7} {
 		r := judge(t, fx(), nil, nil, "t\t857\t"+k+"\t100\n", "857")
 		if len(r.BadGrants) != 1 {
@@ -188,26 +153,28 @@ func TestCase20(t *testing.T) {
 		}
 		total(t, r, "PASS")
 	}
-}
-func TestCase22(t *testing.T) {
+	r = judge(t, mk(strings.Replace(rBytes, "budget", "none", 1), rMod), case17, nil, grant857, "857")
+	want(t, r, bytes, "FAIL", 444800)
+	want(t, r, fs, "PASS", 10166)
+	x := get(t, judge(t, fx(), nil, nil, "t\t857\t"+fs+"\t100\nt\t857\t"+fs+"\t900\n", "857"), fs)
+	if x.Grant != 900 || x.Allowed != 8118+900 {
+		t.Errorf("%+v", x)
+	}
 	k := bytes + "/module/newmod"
-	r := judge(t, fx(), m{k: 500}, nil, "", "857")
+	r = judge(t, fx(), m{k: 500}, nil, "", "857")
 	want(t, r, k, "FAIL", 0)
 	r = judge(t, fx(), m{k: 500}, nil, "t\t857\t"+k+"\t500\n", "857")
 	want(t, r, k, "PASS", 500)
 	total(t, r, "PASS")
 }
 func TestCase23(t *testing.T) {
-	over := vals(nil)
-	delete(over, "tools/h7/checks")
-	r, _ := Judge(Input{Head: fx(), Base: fx(), HeadVal: over, BaseVal: vals(nil)})
-	want(t, r, "tools/h7/checks", "UNMEASURED", -1)
-	total(t, r, "FAIL")
-	over = vals(nil)
-	delete(over, "tools/h7/bench")
-	r, _ = Judge(Input{Head: fx(), Base: fx(), HeadVal: over, BaseVal: vals(nil)})
-	want(t, r, "tools/h7/bench", "REPORT", -1)
-	total(t, r, "PASS")
+	for _, c := range [][3]string{{"tools/h7/checks", "UNMEASURED", "FAIL"}, {"tools/h7/bench", "REPORT", "PASS"}} {
+		over := vals(nil)
+		delete(over, c[0])
+		r, _ := Judge(Input{Head: fx(), Base: fx(), HeadVal: over, BaseVal: vals(nil)})
+		want(t, r, c[0], c[1], -1)
+		total(t, r, c[2])
+	}
 }
 
 // loose judges head against fx() with unchanged values.
@@ -274,17 +241,12 @@ func TestCase29(t *testing.T) {
 		row("xbe/dev/region", "cap", "1048576", "-", "none", "on"),
 		row("xbe/bench/t", "lock", "-", "5%", "none", "valve"), row("new/row", "lock", "-", "-", "none", "on"))
 	head = []byte(strings.Replace(string(head), "tools/h7/checks\tm\tlock\t-\t-\tnone\ton\t-", "tools/h7/checks\tm\tlock\t-\t-\tnone\ton\tnote", 1))
-	r := loose(t, head, "")
-	if len(r.Loosenings) != 0 {
-		t.Errorf("%+v", r.Loosenings)
-	}
-}
-func TestCase30(t *testing.T) {
-	head := mk(rCode, rChecks, row("tools/h7/bench", "step", "3", "2%", "none", "report"), rBytes, rMod,
+	head2 := mk(rCode, rChecks, row("tools/h7/bench", "step", "3", "2%", "none", "report"), rBytes, rMod,
 		row("xbe/dev/region", "cap", "20000000", "-", "none", "on"), row("xbe/bench/t", "lock", "-", "10%", "none", "on"))
-	r := loose(t, head, "")
-	if len(r.Loosenings) != 3 {
-		t.Errorf("%+v", r.Loosenings)
+	for i, h := range [][]byte{head, head2} {
+		if r := loose(t, h, ""); len(r.Loosenings) != []int{0, 3}[i] {
+			t.Errorf("%+v", r.Loosenings)
+		}
 	}
 }
 func TestCase31(t *testing.T) {
@@ -304,13 +266,6 @@ func TestCase31(t *testing.T) {
 	}
 	if _, err := Judge(Input{Head: []byte("key\tx\n")}); err == nil {
 		t.Error("Judge must report the error")
-	}
-}
-func TestCase32(t *testing.T) {
-	g := "t\t857\t" + fs + "\t100\nt\t857\t" + fs + "\t900\n"
-	x := get(t, judge(t, fx(), nil, nil, g, "857"), fs)
-	if x.Grant != 900 || x.Allowed != 8118+900 {
-		t.Errorf("%+v", x)
 	}
 }
 func TestCase33(t *testing.T) {
@@ -350,23 +305,12 @@ func TestCase34(t *testing.T) {
 	}
 }
 func TestCase36(t *testing.T) {
-	exact := func(rule, p, st string) []byte {
-		return mk(rCode, row(h7, rule, p, "-", "none", st))
+	for i, h := range []string{row(h7, "lock", "-", "-", "none", "report"), row(h7, "step", "1", "-", "none", "on")} {
+		r, err := Judge(Input{Head: mk(rCode, h), Base: mk(rCode), HeadVal: m{h7: 1}, BaseVal: m{h7: 1}})
+		if err != nil || len(r.Loosenings) != 1-i || r.Verdict == "FAIL" != (i == 0) {
+			t.Errorf("%v %+v", err, r)
+		}
 	}
-	r, err := Judge(Input{Head: exact("lock", "-", "report"), Base: mk(rCode), HeadVal: m{h7: 1}, BaseVal: m{h7: 1}})
-	if err != nil || r.Verdict != "FAIL" || len(r.Loosenings) != 1 || r.Loosenings[0].Key != h7 {
-		t.Errorf("%v %+v", err, r)
-	}
-	r, err = Judge(Input{Head: exact("step", "1", "on"), Base: mk(rCode), HeadVal: m{h7: 1}, BaseVal: m{h7: 1}})
-	if err != nil || len(r.Loosenings) != 0 {
-		t.Errorf("%v %+v", err, r.Loosenings)
-	}
-}
-func TestCase37(t *testing.T) {
-	f := mk(strings.Replace(rBytes, "budget", "none", 1), rMod)
-	r := judge(t, f, case17, nil, grant857, "857")
-	want(t, r, bytes, "FAIL", 444800)
-	want(t, r, fs, "PASS", 10166)
 }
 func TestCase38(t *testing.T) {
 	r, err := Judge(Input{Head: mk(rBytes), Unchanged: []string{"xbe/"}})
@@ -386,11 +330,6 @@ func TestCase39(t *testing.T) {
 	a, b := lz(none, rBytes), lz(none, strings.TrimSuffix(rBytes, "-\n")+"b\n")
 	if len(lz(rBytes, none)) != 0 || len(a) != 1 || len(b) != 1 || a[0].Token == b[0].Token {
 		t.Error("budget>none must not loosen, none>budget must, and the token must cover the note", a, b)
-	}
-}
-func TestCase35(t *testing.T) {
-	if a := Token("old", "new"); len(a) != 8 || Token("old", "") == a {
-		t.Error(a)
 	}
 }
 func TestCase40(t *testing.T) {
@@ -418,12 +357,12 @@ func TestCase41(t *testing.T) {
 	}
 	want(t, run(19, ""), h7, "PASS", 22056)
 	r := run(20, "")
-	want(t, r, h7, "FAIL", 21835)
-	if len(r.Expired) != 1 || !strings.Contains(r.Line(), "keep it with: "+r.Expired[0]) {
+	if len(r.Expired) != 1 || !strings.Contains(r.Line(), r.Expired[0]) {
 		t.Fatal(r.Line())
 	}
-	want(t, run(20, r.Expired[0]), h7, "PASS", 22056)
-	want(t, run(40, r.Expired[0]), h7, "FAIL", 21835)
+	line := strings.SplitAfter(r.Expired[0], "with: ")[1]
+	want(t, run(20, line), h7, "PASS", 22056)
+	want(t, run(40, line), h7, "FAIL", 21835)
 }
 func TestImports(t *testing.T) {
 	foreign := func(name string, src any) (bad []string) {

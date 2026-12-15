@@ -51,7 +51,7 @@ type Report struct {
 	Loosenings []Loosening    `json:"loosenings"`
 	BadGrants  []string       `json:"bad_grants"`
 	States     map[string]int `json:"states"`  // file rows by state
-	Expired    []string       `json:"expired"` // floor rows judged as on this touch: the line that keeps each floor
+	Expired    []string       `json:"expired"` // floor rows judged as on this touch, each with the approval line that keeps it
 }
 
 // Touches is the key of BaseVal (the values file) that counts the touches of targets.tsv.
@@ -157,13 +157,7 @@ func loosens(o, n Row) bool {
 	}
 	ko, vo, _ := parseBand(o.Band)
 	kn, vn, _ := parseBand(n.Band)
-	if ko == 0 {
-		ko = kn
-	}
-	if kn == 0 {
-		kn = ko
-	}
-	return kn != ko || vn > vo ||
+	return ko != kn && ko != 0 && kn != 0 || vn > vo ||
 		strings.Contains(" on>report on>floor report>floor floor>report valve>on valve>report valve>floor ", " "+o.State+">"+n.State+" ")
 }
 
@@ -222,16 +216,11 @@ func Judge(in Input) (Report, error) {
 	}
 
 	appr := strings.ToLower(string(in.Approvals))
-	jobs := map[string]Row{}
-	for k, r := range exact {
-		jobs[k] = r
-	}
+	jobs := maps.Clone(exact)
 	for _, m := range []map[string]int64{in.HeadVal, in.BaseVal, in.Added} {
 		for k := range m {
-			if _, ok := exact[k]; !ok {
-				if r, ok := resolve(k); ok {
-					jobs[k] = r
-				}
+			if r, ok := resolve(k); ok {
+				jobs[k] = r
 			}
 		}
 	}
@@ -247,7 +236,7 @@ func Judge(in Input) (Report, error) {
 			if st = "on"; strings.Contains(appr, "valve "+strings.ToLower(r.Key)+" "+tok) {
 				st = "floor"
 			} else {
-				rep.Expired = append(rep.Expired, "valve "+r.Key+" "+tok)
+				rep.Expired = append(rep.Expired, "floor lapsed, keep it with: valve "+r.Key+" "+tok)
 			}
 		}
 		x := Result{Key: k, State: st, Base: b, Head: h}
@@ -362,9 +351,7 @@ func (r Report) Line() string {
 			s = append(s, fmt.Sprintf("loosen %s needs: valve %s %s", l.Key, l.Key, l.Token))
 		}
 	}
-	for _, e := range r.Expired {
-		s = append(s, "floor lapsed, keep it with: "+e)
-	}
+	s = append(s, r.Expired...)
 	for _, g := range r.BadGrants {
 		s = append(s, "badgrant "+g)
 	}
