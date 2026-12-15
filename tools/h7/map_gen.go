@@ -551,7 +551,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			purpose := ""
 			if ls := pySplitLines(ix.Files[f]); len(ls) > 0 {
 				for _, l := range ls[:min(8, len(ls))] {
-					if s := strings.Trim(pyStrip(l), " ;/*#\""); len([]rune(s)) > 8 {
+					if s := strings.Trim(pyStrip(l), " ;/*#\""); utf8Len(s) > 8 {
 						purpose = sxHead(s, 180)
 						break
 					}
@@ -769,6 +769,8 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	res.Elapsed = time.Since(t0)
 	return res, nil
 }
+
+func utf8Len(s string) int { return len([]rune(s)) }
 
 func firstLine(s string) string {
 	l, _, _ := strings.Cut(s, "\n")

@@ -228,6 +228,8 @@ func sxLineAt(starts []int, p int) int {
 	return sort.Search(len(starts), func(i int) bool { return starts[i] > p })
 }
 
+func sxSquash(s string) string { return strings.Join(strings.FieldsFunc(s, pySpace), " ") }
+
 // ---- the C scan ----
 
 type sxCScan struct {
@@ -414,7 +416,7 @@ func sxCScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			}
 		}
 		funcs = append(funcs, &sxSym{Name: name, Kind: "func", File: rel, Line: line, End: sxLineAt(starts, end),
-			Signature: strings.Join(strings.FieldsFunc(text[a:b], pySpace), " "), Body: clean[b:e1], Exported: exported, Summary: sxSummary(lines, line)})
+			Signature: sxSquash(text[a:b]), Body: clean[b:e1], Exported: exported, Summary: sxSummary(lines, line)})
 		spans = append(spans, span{a, e1})
 	}
 	scan := &sxCScan{rel: rel, clean: clean, starts: starts, lines: lines}
