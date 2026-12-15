@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -344,14 +346,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	return res, nil
 }
 
-func sortedSet(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
+func sortedSet(m map[string]bool) []string { return slices.Sorted(maps.Keys(m)) }
 
 // analysisSem bounds the compiler processes of all flavours at once.
 var analysisSem = make(chan struct{}, max(2, runtime.NumCPU()))

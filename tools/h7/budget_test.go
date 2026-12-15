@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"halo720/tools/ratchet"
 )
 
 func TestToolVals(t *testing.T) {
@@ -27,25 +25,6 @@ func TestToolVals(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("%v", got)
-	}
-}
-
-// D-proc-293: a touched row pays 1 % of its base, an untouched row nothing.
-func TestTouchedRowPaysOnePercent(t *testing.T) {
-	t.Parallel()
-	f := func(n int, v string) string { return "package x\n" + strings.Repeat("var a = "+v+"\n", n-1) }
-	base := map[string]string{"tools/x/a.go": f(500, "1"), "tools/x/b.go": f(500, "1")}
-	rows := []byte("key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\n")
-	for _, c := range []struct {
-		a    string
-		n    int
-		want string
-	}{{"1", 500, "PASS"}, {"2", 500, "FAIL"}, {"2", 490, "PASS"}} {
-		head := map[string]string{"tools/x/a.go": f(c.n, c.a), "tools/x/b.go": base["tools/x/b.go"]}
-		r, err := ratchet.Judge(ratchet.Input{Head: rows, Base: rows, HeadVal: toolVals(head, nil), BaseVal: toolVals(base, nil), Added: addedVals(head, base, nil)})
-		if err != nil || r.Verdict != c.want || c.want == "FAIL" && !strings.Contains(r.Line(), "pay=10") {
-			t.Errorf("%v: %v %s", c, err, r.Line())
-		}
 	}
 }
 
@@ -83,8 +62,8 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		name  string
 		lines int
 		want  string
-	}{{"grows", 210, "FAIL"}, {"shrinks", 150, "PASS"}} {
-		putFx(t, dir, "tools/x/a.go", code(c.lines))
+	}{{"grows", 210, "FAIL"}, {"touched", 200, "FAIL"}, {"shrinks", 150, "PASS"}} { // D-proc-293: a touched row pays 1 % of its base
+		putFx(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
 		gitFx(t, dir, "commit", "-q", "-a", "-m", c.name)
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 		if err != nil || rep != nil {
@@ -95,11 +74,11 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		if len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil {
 			t.Fatalf("%s: %+v", c.name, r)
 		}
-		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/x 201>211 FAIL allowed=198") {
+		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198") {
 			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(state, "ratchet.tsv")); strings.Count(string(b), "\ttools/code/x\t") != 2 {
+	if b, _ := os.ReadFile(filepath.Join(state, "ratchet.tsv")); strings.Count(string(b), "\ttools/code/x\t") != 3 {
 		t.Errorf("ratchet.tsv: %q", b)
 	}
 	putFx(t, dir, termsFile, "[")

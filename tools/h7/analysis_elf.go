@@ -7,7 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -277,12 +277,6 @@ func (o *elfObject) callsAndFuncs() ([]elfCall, []elfFunc, error) {
 
 // uniq returns the sorted distinct strings.
 func uniq(v []string) []string {
-	sort.Strings(v)
-	out := v[:0]
-	for i, s := range v {
-		if i == 0 || s != v[i-1] {
-			out = append(out, s)
-		}
-	}
-	return out
+	slices.Sort(v)
+	return slices.Compact(v)
 }

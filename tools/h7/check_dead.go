@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -87,7 +88,7 @@ func deadStale(ctx context.Context, t *fileTree, allow map[string]deadAllowRow, 
 	for _, sym := range syms {
 		file := allow[sym].File
 		parts := strings.Split(file, "/")
-		inside := !strings.HasPrefix(file, "/") && !strings.Contains(file, ":") && !hasDotDot(parts)
+		inside := !strings.HasPrefix(file, "/") && !strings.Contains(file, ":") && !slices.Contains(parts, "..")
 		switch {
 		case !inside:
 			bad(sym+": "+file+" is not a path inside the tree", "write the reader as a path relative to the repository")
@@ -106,15 +107,6 @@ func deadStale(ctx context.Context, t *fileTree, allow map[string]deadAllowRow, 
 		}
 	}
 	return out
-}
-
-func hasDotDot(parts []string) bool {
-	for _, p := range parts {
-		if p == ".." {
-			return true
-		}
-	}
-	return false
 }
 
 // deadClassify: dead = symbol to the flavours naming it (every flavour that compiles it discards it); gated = discarded in

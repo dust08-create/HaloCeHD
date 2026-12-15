@@ -5,8 +5,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -391,15 +393,6 @@ func reldevAllow(text string) (map[uint32]string, error) {
 	return out, nil
 }
 
-func sortedU32(m map[uint32]bool) []uint32 {
-	var s []uint32
-	for k := range m {
-		s = append(s, k)
-	}
-	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
-	return s
-}
-
 // ---- the judgement ----
 
 // reldevIn is what the judgement reads: the derived set, the release map, the dev maps, the images, the allowance.
@@ -525,7 +518,7 @@ func reldevJudge(in reldevIn) reldevOut {
 			return err
 		}
 		nrel, nstock = len(relI), len(stockI)
-		for _, ord := range sortedU32(relI) {
+		for _, ord := range slices.Sorted(maps.Keys(relI)) {
 			if !stockI[ord] {
 				if _, ok := al[ord]; !ok {
 					fail(reldevAllowFile, 0, fmt.Sprintf("kernel import ordinal %d is in the release image but not in the stock image", ord),
