@@ -211,54 +211,27 @@ func reldevDerive(ctx context.Context, t *fileTree, root, cc string) (*reldevSet
 		return nil, err
 	}
 	flags := r.cflags(cc, "-O2", nil, "")
-	type job struct {
-		def allocViewDef
-		src string
-	}
-	var jobs []job
-	for _, d := range defs {
-		for _, s := range r.Sources {
-			if t.set[s.Path] {
-				jobs = append(jobs, job{d, s.Path})
+	jobs := allocJobs(t, r, defs, false)
+	results, err := allocPar(jobs, func(j allocJob) (map[string]reldevSite, error) {
+		v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
+		if err != nil {
+			return nil, err
+		}
+		at := cDefsAt(string(v.Text))
+		m := make(map[string]reldevSite, len(at))
+		for n, line := range at {
+			if line >= 0 && line < len(v.Origins) {
+				m["OCC_"+n] = reldevSite{v.Origins[line].File, v.Origins[line].Line}
 			}
 		}
+		return m, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	type res struct {
-		dev  bool
-		defs map[string]reldevSite
-		err  error
-	}
-	results := make([]res, len(jobs))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for i, j := range jobs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
-			if err != nil {
-				results[i] = res{err: err}
-				return
-			}
-			at := cDefsAt(string(v.Text))
-			m := make(map[string]reldevSite, len(at))
-			for n, line := range at {
-				if line >= 0 && line < len(v.Origins) {
-					m["OCC_"+n] = reldevSite{v.Origins[line].File, v.Origins[line].Line}
-				}
-			}
-			results[i] = res{dev: j.def.Dev, defs: m}
-		}()
-	}
-	wg.Wait()
 	c, a := newReldevAcc(), newReldevAcc()
-	for _, rs := range results {
-		if rs.err != nil {
-			return nil, rs.err
-		}
-		c.add(rs.dev, rs.defs)
+	for i, rs := range results {
+		c.add(jobs[i].def.Dev, rs)
 	}
 	if t.set["src/halo720.asm"] {
 		for _, d := range defs {

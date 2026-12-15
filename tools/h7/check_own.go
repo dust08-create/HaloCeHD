@@ -159,50 +159,28 @@ func ownCFiles(ctx context.Context, t *fileTree, root, cc string) (all, fns map[
 		return nil, nil, err
 	}
 	flags := r.cflags(cc, "-O2", nil, "")
-	type job struct {
-		def allocViewDef
-		src string
-	}
-	var jobs []job
-	for _, d := range defs {
-		for _, s := range r.Sources {
-			if t.set[s.Path] {
-				jobs = append(jobs, job{d, s.Path})
-			}
+	jobs := allocJobs(t, r, defs, false)
+	type res struct{ m, f map[string]string }
+	results, err := allocPar(jobs, func(j allocJob) (res, error) {
+		v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
+		if err != nil {
+			return res{}, err
 		}
-	}
-	type res struct {
-		m, f map[string]string
-		err  error
-	}
-	results := make([]res, len(jobs))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for i, j := range jobs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
-			if err != nil {
-				results[i] = res{err: err}
-				return
-			}
-			at, isFn := cDefsKinds(string(v.Text))
-			m, f := make(map[string]string, len(at)), map[string]string{}
-			for n, line := range at {
-				if line >= 0 && line < len(v.Origins) {
-					m[n] = v.Origins[line].File
-					if isFn[n] {
-						f[n] = m[n]
-					}
+		at, isFn := cDefsKinds(string(v.Text))
+		m, f := make(map[string]string, len(at)), map[string]string{}
+		for n, line := range at {
+			if line >= 0 && line < len(v.Origins) {
+				m[n] = v.Origins[line].File
+				if isFn[n] {
+					f[n] = m[n]
 				}
 			}
-			results[i] = res{m: m, f: f}
-		}()
+		}
+		return res{m, f}, nil
+	})
+	if err != nil {
+		return nil, nil, err
 	}
-	wg.Wait()
 	all, fns = map[string]map[string]string{}, map[string]map[string]string{}
 	merge := func(dst map[string]map[string]string, tu string, src map[string]string) {
 		if dst[tu] == nil {
@@ -215,9 +193,6 @@ func ownCFiles(ctx context.Context, t *fileTree, root, cc string) (all, fns map[
 		}
 	}
 	for i, rs := range results {
-		if rs.err != nil {
-			return nil, nil, rs.err
-		}
 		merge(all, jobs[i].src, rs.m)
 		merge(fns, jobs[i].src, rs.f)
 	}

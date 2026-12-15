@@ -207,23 +207,9 @@ func judgeOxosMessages(log string) []Finding {
 }
 
 func checkOxosImport(ctx context.Context, e *Env) ([]Finding, error) {
-	var paths []string
-	if e.Mode == ModeGate { // the merge verdict sweeps the whole committed tree
-		ls, err := e.Git(ctx, "ls-tree", "-r", "-z", "--name-only", "HEAD")
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range strings.Split(string(ls), "\x00") {
-			if p != "" {
-				paths = append(paths, p)
-			}
-		}
-	} else {
-		for _, ch := range e.Changes {
-			if ch.Status != 'D' {
-				paths = append(paths, ch.Path)
-			}
-		}
+	paths, err := gatePaths(ctx, e)
+	if err != nil {
+		return nil, err
 	}
 	var rd []string // content is read only for files under oxos/ that the name rules let through
 	for _, p := range paths {

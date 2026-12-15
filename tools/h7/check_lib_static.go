@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"unicode"
-	"unicode/utf8"
 )
 
 // Shared helpers of the static checks (stack, meter, asm, relint, refcheck, owners; #742 S5). No check lives
@@ -224,27 +223,11 @@ func isASCIIWord(c byte) bool {
 
 // pySplitLines is Python's str.splitlines().
 func pySplitLines(s string) []string {
-	var out []string
-	start := 0
-	for i := 0; i < len(s); {
-		r, w := utf8.DecodeRuneInString(s[i:])
-		switch r {
-		case '\n', '\r', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
-			end := i + w
-			if r == '\r' && end < len(s) && s[end] == '\n' {
-				end++
-			}
-			out = append(out, s[start:i])
-			start = end
-			i = end
-		default:
-			i += w
-		}
+	l := sxSplitKeep(s)
+	for i := range l {
+		l[i] = strings.TrimRight(l[i], "\r\n\v\f\x1c\x1d\x1e\u0085\u2028\u2029")
 	}
-	if start < len(s) {
-		out = append(out, s[start:])
-	}
-	return out
+	return l
 }
 
 // lineOf is the 1-based line of byte offset off in text.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -92,23 +93,9 @@ func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) 
 }
 
 func checkLocalPath(ctx context.Context, e *Env) ([]Finding, error) {
-	var paths []string
-	if e.Mode == ModeGate { // the merge verdict sweeps the whole committed tree, not only the diff
-		ls, err := e.Git(ctx, "ls-tree", "-r", "-z", "--name-only", "HEAD")
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range strings.Split(string(ls), "\x00") {
-			if p != "" {
-				paths = append(paths, p)
-			}
-		}
-	} else {
-		for _, ch := range e.Changes {
-			if ch.Status != 'D' {
-				paths = append(paths, ch.Path)
-			}
-		}
+	paths, err := gatePaths(ctx, e)
+	if err != nil {
+		return nil, err
 	}
 	bodies, err := e.ReadMany(ctx, paths)
 	if err != nil {
@@ -120,10 +107,7 @@ func checkLocalPath(ctx context.Context, e *Env) ([]Finding, error) {
 		kinds []string
 	}
 	hits := make([]hit, len(bodies))
-	workers := runtime.NumCPU()
-	if workers > 8 {
-		workers = 8
-	}
+	workers := min(runtime.NumCPU(), 8)
 	var wg sync.WaitGroup
 	for w := 0; w < workers; w++ {
 		wg.Add(1)
@@ -147,4 +131,18 @@ func checkLocalPath(ctx context.Context, e *Env) ([]Finding, error) {
 		}
 	}
 	return out, nil
+}
+
+// gatePaths is what a whole-tree check judges: every committed path in the gate (the merge verdict sweeps the whole tree), else the changed paths that still exist.
+func gatePaths(ctx context.Context, e *Env) (paths []string, err error) {
+	if e.Mode != ModeGate {
+		for _, ch := range e.Changes {
+			if ch.Status != 'D' {
+				paths = append(paths, ch.Path)
+			}
+		}
+		return
+	}
+	ls, err := e.Git(ctx, "ls-tree", "-r", "-z", "--name-only", "HEAD")
+	return slices.DeleteFunc(strings.Split(string(ls), "\x00"), func(p string) bool { return p == "" }), err
 }
