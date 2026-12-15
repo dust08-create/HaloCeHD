@@ -208,7 +208,8 @@ void H720InitDiskStats() {
     memcpy(ids, &H720Stats.Id82, sizeof(ids));
     memset(&H720Stats, 0, sizeof(H720Stats));
     // A cold start: the cache partitions only, until the PC raises the level (or H720_START_LEVEL2 was set at the build: proven partitions too).
-    H720Stats.WritesOn = H720_START_LEVEL2 ? WRITE_LEVEL_PROVEN : WRITE_LEVEL_CACHE;
+    // With the host proof (H720_PROBE1) level 2 is decided after the proof (HostProofAfterLayout); without it the build switch decides here.
+    H720Stats.WritesOn = H720_START_LEVEL2 && !H720_PROBE1 ? WRITE_LEVEL_PROVEN : WRITE_LEVEL_CACHE;
     if (kept) {
         memcpy(&H720Stats.Id82, ids, sizeof(ids));
         H720Stats.IdentifyValid = valid;
@@ -893,6 +894,14 @@ void HostProofAfterLayout() {
         H720HostProof.Run = 2;
         for (ULONG n = 1; n < WRITE_PARTITIONS; n++)
             H720HostProof.Reason[n] = titles::HOST_PROOF_SKIPPED;
+    }
+    // A cold start (the boot pages are there) decides its level from the proof; a quick restart keeps the level it had (#908, D-arch-336).
+    if (memory::BootPagesPresent()) {
+        UCHAR why;
+        ULONG level = WriteStartLevel(H720_START_LEVEL2, H720HostProof.Run, H720Stats.ProvenMask, &why);
+        H720HostProof.Level2 = why;
+        if (level > H720Stats.WritesOn)
+            H720Stats.WritesOn = (UCHAR)level;
     }
     HostProofDone = true;
 }

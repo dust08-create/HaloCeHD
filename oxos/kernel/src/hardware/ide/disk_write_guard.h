@@ -33,6 +33,32 @@ static inline bool WriteTouchesC(unsigned long long start, unsigned long long le
     return start < WRITE_C_FIRST + WRITE_C_SECTORS && start + length > WRITE_C_FIRST && length;
 }
 
+// Why a cold start is at level 2 or stays at level 1 (H720HostProof.Level2, #908, D-arch-336): the PC reads one byte.
+constexpr unsigned char LEVEL2_UNDECIDED = 0;  // no cold start decided it (a quick restart keeps what it had)
+constexpr unsigned char LEVEL2_STARTED = 1;    // the proof ran and a partition other than C: is proven: level 2
+constexpr unsigned char LEVEL2_NOT_ASKED = 2;  // the build does not start at level 2
+constexpr unsigned char LEVEL2_NO_PROOF = 3;   // no table, a malformed one, or the comparison did not run: level 1
+constexpr unsigned char LEVEL2_NOTHING = 4;    // the proof ran and proved no partition for the game (all refused): level 1
+
+// The level a cold start begins at, from the proof's outcome: run 1 = the comparison ran; provenMask bit n = partition n proven. Partition 2 (C:) never counts.
+// Level 2 only ever adds the one proven game partition (WriteSectorsAllowed), so this changes nothing a failed proof could not already refuse.
+static inline unsigned long WriteStartLevel(bool buildAsks, unsigned run, unsigned long provenMask, unsigned char *why) {
+    if (!buildAsks) {
+        *why = LEVEL2_NOT_ASKED;
+        return WRITE_LEVEL_CACHE;
+    }
+    if (run != 1) {
+        *why = LEVEL2_NO_PROOF;
+        return WRITE_LEVEL_CACHE;
+    }
+    if (!(provenMask & 0xC2)) { // partitions 1, 6, 7: the places a game folder can be (3 to 5 are the cache partitions, already level 1; 2 is C:)
+        *why = LEVEL2_NOTHING;
+        return WRITE_LEVEL_CACHE;
+    }
+    *why = LEVEL2_STARTED;
+    return WRITE_LEVEL_PROVEN;
+}
+
 // A number the game's own partition may be: 1 and 3 up to 7 (never 0, the whole disk, nor 2, C:).
 static inline bool WriteGamePartitionValid(unsigned long number) {
     return number >= 1 && number < WRITE_PARTITIONS && number != 2;

@@ -65,8 +65,8 @@ const (
 	statsMagic    = 0x31423748
 	writesOnOff   = 0x158
 	statsMinSize  = 0x161 // the frozen part of the block ends with the UdmaMode byte at 0x160
-	writesHintMsg = "if the write level is 1 (cache partitions only) the game partition refuses writes: raise it with `xbx --ticket N writes 2`, " +
-		"put, then lower it again with `xbx --ticket N writes 1` (or `xbx writes 2 --for \"put ...\"` does all three)"
+	writesHintMsg = "our kernel starts at write level 2 when the host proof passes (D-arch-336): peek H720HostProof (+7 = why: 1 started, 3 no proof, 4 nothing proven) " +
+		"and the level with `xbx writes`; a kernel that stayed at 1 is a failed proof or a lowered level, not something to raise"
 )
 
 // resolveWritesOn finds WritesOn on the running kernel: ks_stats -> the block's address, the header read back
@@ -158,9 +158,10 @@ func init() {
 		Usage:   "xbx --ticket N writes [1|2] [--for \"COMMAND ARGS\"]",
 		Help: `
 Shows (no argument) or sets the write level of our kernel's disk driver (WritesOn in the stats block H720Stats):
-1 = writes to the cache partitions only (the default), 2 = also the proven ones, which includes the game partition,
-so a put or an install there succeeds. Owner approval D-proc-251: raise to 2 only to install test builds, and always
-set it back to 1.
+1 = writes to the cache partitions only, 2 = also the proven ones, which includes the game partition. Our kernel
+starts at 2 by itself when the host's partitions are proven (D-arch-336, #908); at 1 it says why (H720HostProof byte
++7: 1 started, 2 build did not ask, 3 no proof ran, 4 nothing proven). Agents do not raise the level; this command is
+for lowering it (writes 1) and for reading it.
 
 The address is never a constant: it is resolved from the running kernel (the variable ks_stats = the block, +0x158).
 It refuses (exit 2, nothing written) when ks_stats is 0 (no stats block: stock, Cerbios, older OXOS), when the header at
