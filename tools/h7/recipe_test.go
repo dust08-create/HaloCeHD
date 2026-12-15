@@ -26,12 +26,8 @@ func TestRecipeFilesLoad(t *testing.T) {
 	if got := len(r.Flavours); got != 3 {
 		t.Errorf("%d flavours, want release, playtest, dev (D-arch-238)", got)
 	}
-	if r.DevRegionBytes != 10485760 {
-		t.Errorf("dev_region_bytes %d, want 10485760 (D-arch-237)", r.DevRegionBytes)
-	}
-	if r.Image.Org != 0x3B5000 || r.Image.HookVA != 0x15CB1 || len(r.Image.StockSHA) != 64 {
-		t.Errorf("image.tsv: %+v", r.Image)
-	}
+	errIf(t, r.DevRegionBytes != 10485760, "dev_region_bytes %d, want 10485760 (D-arch-237)", r.DevRegionBytes)
+	errIf(t, r.Image.Org != 0x3B5000 || r.Image.HookVA != 0x15CB1 || len(r.Image.StockSHA) != 64, "image.tsv: %+v", r.Image)
 }
 
 func TestRecipeRefusesBadFiles(t *testing.T) {
@@ -70,9 +66,7 @@ func TestInfoFlavourFlag(t *testing.T) {
 		t.Errorf("--flavour dev differs from --dev: %s", e.String())
 	}
 	for _, args := range [][]string{{"--flavour", "ptagent"}, {"--flavour", "release", "--dev"}} {
-		if realMain(append([]string{"info", "--json", "--root", ".", "--recipe", rd}, args...), &a, &e) != ExitRefused {
-			t.Errorf("%v accepted", args)
-		}
+		errIf(t, realMain(append([]string{"info", "--json", "--root", ".", "--recipe", rd}, args...), &a, &e) != ExitRefused, "%v accepted", args)
 	}
 }
 

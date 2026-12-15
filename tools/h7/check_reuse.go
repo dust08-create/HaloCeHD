@@ -69,13 +69,12 @@ func (r pureRow) container() string {
 var (
 	reuseTokenRe  = regexp.MustCompile(`\b(?:0[xX][0-9a-fA-F]+[uUlL]*|[A-Za-z_]\w*)\b`)
 	reuseDefineRe = regexp.MustCompile(`^\s*#\s*define\s+([A-Za-z_]\w*)(.*)$`)
-	reuseCCommRe  = regexp.MustCompile(`(?s)"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|/\*.*?\*/|//[^\n]*`)
 )
 
 // reuseMaskComments blanks the comments and keeps the string and character literals: C inline asm spells a registered
 // address inside a string, and the check must see it.
 func reuseMaskComments(text string) string {
-	return reuseCCommRe.ReplaceAllStringFunc(text, func(s string) string {
+	return sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
 		if s[0] == '/' {
 			return sxBlank(s)
 		}
@@ -337,14 +336,7 @@ func reuseFindings(ix *sxIndex, rows []pureRow) (map[string]string, []string) {
 	out := map[string]string{}
 	var bad []string
 	funcs := reuseFuncs(ix)
-	defined := func(n string) bool {
-		for _, s := range funcs {
-			if s.Name == n {
-				return true
-			}
-		}
-		return false
-	}
+	defined := func(n string) bool { return slices.ContainsFunc(funcs, func(s *sxSym) bool { return s.Name == n }) }
 	for _, r := range rows {
 		if r.kind != "tick" && !defined(r.filler) {
 			bad = append(bad, fmt.Sprintf("%s: %s: filler %s is not a C function of the tree", pureTable, r.name, r.filler))

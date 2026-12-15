@@ -120,9 +120,7 @@ func TestAllocDevFaults(t *testing.T) {
 	for _, f := range fs {
 		tok := "undecidable"
 		if !strings.Contains(f.Msg, "cannot decide") {
-			if f.Rule != "alloc-dev" || !strings.Contains(f.Fix, "dv_pool_alloc") {
-				t.Errorf("finding without its fix: %+v", f)
-			}
+			errIf(t, f.Rule != "alloc-dev" || !strings.Contains(f.Fix, "dv_pool_alloc"), "finding without its fix: %+v", f)
 			tok = strings.SplitN(strings.SplitN(f.Msg, "`", 3)[1], "`", 2)[0]
 		}
 		got[f.File+":"+strconv.Itoa(f.Line)+" "+tok] = true
@@ -136,9 +134,7 @@ func TestAllocDevFaults(t *testing.T) {
 		"src/occ.c:8 ExAllocatePool", "src/occ.c:9 0x1D66A0", "src/occ.c:12 ExAllocatePoolWithTag",
 	}
 	for _, w := range want {
-		if !got[w] {
-			t.Errorf("missing %s", w)
-		}
+		errIf(t, !got[w], "missing %s", w)
 		delete(got, w)
 	}
 	for g := range got {
@@ -151,9 +147,7 @@ func TestAllocDevRegionSetupStale(t *testing.T) {
 	fs := allocRun(t, func(f map[string]string) {
 		f["src/dev/dv_mem.c"] = strings.Replace(f["src/dev/dv_mem.c"], "0x1D66A0", "0x1234", 1)
 	})
-	if len(fs) != 1 || fs[0].File != allocatorsFile || !strings.Contains(fs[0].Msg, "holds no kernel allocator") {
-		t.Errorf("%+v", fs)
-	}
+	errIf(t, len(fs) != 1 || fs[0].File != allocatorsFile || !strings.Contains(fs[0].Msg, "holds no kernel allocator"), "%+v", fs)
 }
 
 // an include that does not resolve must not be skipped silently
@@ -186,9 +180,7 @@ func TestAllocDevBadAllocatorList(t *testing.T) {
 		}
 		tr, root := allocFixture(t, func(f map[string]string) { f[allocatorsFile] = mut(string(b)) })
 		fs, err := allocScan(context.Background(), tr, root, cc)
-		if err != nil || len(fs) != 1 || fs[0].File != allocatorsFile {
-			t.Errorf("%s: %+v %v", name, fs, err)
-		}
+		errIf(t, err != nil || len(fs) != 1 || fs[0].File != allocatorsFile, "%s: %+v %v", name, fs, err)
 	}
 }
 

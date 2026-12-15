@@ -46,9 +46,7 @@ func TestHookTokenRow(t *testing.T) {
 	hookEvent(strings.NewReader(`{"hook_event_name":"SubagentStop","agent_id":"a1","agent_transcript_path":` + mustJSON(tr) + `}`))
 	got, _ := os.ReadFile(filepath.Join(d, "models.tsv"))
 	f := strings.Split(strings.TrimSpace(string(got)), "\t")
-	if len(f) != 7 || f[1] != "7" || f[2] != "author" || f[3] != "claude-sonnet-5-5" || f[4] != "113" || f[5] != "13" || f[6] != "a1" {
-		t.Fatalf("models.tsv = %q", got)
-	}
+	fatalIf(t, len(f) != 7 || f[1] != "7" || f[2] != "author" || f[3] != "claude-sonnet-5-5" || f[4] != "113" || f[5] != "13" || f[6] != "a1", "models.tsv = %q", got)
 }
 
 func mustJSON(s string) string {

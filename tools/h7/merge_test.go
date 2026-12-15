@@ -27,22 +27,16 @@ func TestGateMergeJudgesTheMergeResult(t *testing.T) {
 		}
 	}
 	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base", "--merge")
-	if code != ExitFail || finding(rep, "refcheck") == nil || finding(rep, "refcheck").Verdict != VFail {
-		t.Fatalf("the merge result must fail refcheck: %d %s", code, txt)
-	}
+	fatalIf(t, code != ExitFail || finding(rep, "refcheck") == nil || finding(rep, "refcheck").Verdict != VFail, "the merge result must fail refcheck: %d %s", code, txt)
 	st, err := readStamp(t, dir, head)
-	if err != nil || !st.Merge || st.Merged == "" || st.Head != head || st.BaseSHA != mainSHA || st.Verdict != VFail {
-		t.Fatalf("a merge stamp names the PR head, the base sha and the merge commit: %+v %v", st, err)
-	}
+	fatalIf(t, err != nil || !st.Merge || st.Merged == "" || st.Head != head || st.BaseSHA != mainSHA || st.Verdict != VFail, "a merge stamp names the PR head, the base sha and the merge commit: %+v %v", st, err)
 	if ents, _ := os.ReadDir(filepath.Join(dir, "builds", "merge")); len(ents) != 0 {
 		t.Error("the temporary merge worktree was left behind")
 	}
 	if wl := git(t, dir, okEmail, "worktree", "list"); strings.Count(wl, "\n") != 1 {
 		t.Errorf("worktrees left: %s", wl)
 	}
-	if strings.Contains(strings.TrimSpace(git(t, dir, okEmail, "status", "--porcelain", "--untracked-files=no")), " ") {
-		t.Error("the merge touched the branch's tree")
-	}
+	errIf(t, strings.Contains(strings.TrimSpace(git(t, dir, okEmail, "status", "--porcelain", "--untracked-files=no")), " "), "the merge touched the branch's tree")
 }
 
 func TestGateMergeConflictAndClean(t *testing.T) {
@@ -58,9 +52,7 @@ func TestGateMergeConflictAndClean(t *testing.T) {
 	commit(t, dir, okEmail, "main edit")
 	git(t, dir, okEmail, "checkout", "-q", "work")
 	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base", "--merge")
-	if code != ExitFail || finding(rep, "merge") == nil || finding(rep, "merge").Findings[0].File != "README.md" || !strings.Contains(txt, "h7 merge-check --apply") {
-		t.Fatalf("a conflict is a FAIL naming the file and the fix: %d %s", code, txt)
-	}
+	fatalIf(t, code != ExitFail || finding(rep, "merge") == nil || finding(rep, "merge").Findings[0].File != "README.md" || !strings.Contains(txt, "h7 merge-check --apply"), "a conflict is a FAIL naming the file and the fix: %d %s", code, txt)
 	// merge-check says the same, and --apply leaves the conflict for a person
 	var out, errb strings.Builder
 	_ = errb
@@ -75,9 +67,7 @@ func TestGateMergeConflictAndClean(t *testing.T) {
 		t.Errorf("merge-check after the merge: %d %s", code, out.String())
 	}
 	code, rep, txt = h7(t, "gate", "-C", dir, "--base", "main", "--allow-base", "--merge")
-	if code != ExitPass || !rep.Merge || rep.Merged == "" {
-		t.Errorf("clean merge: %d %s", code, txt)
-	}
+	errIf(t, code != ExitPass || !rep.Merge || rep.Merged == "", "clean merge: %d %s", code, txt)
 }
 
 func TestMergeFlagIsGateOnly(t *testing.T) {
@@ -124,9 +114,7 @@ func TestWtMakesAndRemovesAWorktree(t *testing.T) {
 	if _, err := os.Stat(wt); err == nil {
 		t.Error("the worktree is still there")
 	}
-	if !strings.Contains(git(t, dir, okEmail, "branch", "--list", "task/1-x"), "task/1-x") {
-		t.Error("the branch must stay")
-	}
+	errIf(t, !strings.Contains(git(t, dir, okEmail, "branch", "--list", "task/1-x"), "task/1-x"), "the branch must stay")
 }
 
 // TestStockXBEPath runs its tree under the drive root, outside every checkout: stockXBEPath walks up from root,
@@ -186,9 +174,7 @@ func TestCapToolKeepsTheErrorLines(t *testing.T) {
 	}
 	b.WriteString("a.o: in function `f': undefined reference to `g'\nld: error: link failed\n")
 	got := capTool(b.String())
-	if !strings.Contains(got, "undefined reference to `g'") || strings.Count(got, "\n") > toolMsgLines+2 {
-		t.Errorf("capTool: %q", got)
-	}
+	errIf(t, !strings.Contains(got, "undefined reference to `g'") || strings.Count(got, "\n") > toolMsgLines+2, "capTool: %q", got)
 	if short := "one line"; capTool(short) != short {
 		t.Error("a short message must be untouched")
 	}

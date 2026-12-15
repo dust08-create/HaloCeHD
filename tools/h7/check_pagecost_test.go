@@ -19,9 +19,7 @@ func TestPagecostTable(t *testing.T) {
 	objs := []dcSym{{0x1000, 4095, "small"}, {0x2000, 4096, "exact"}, {0x3000, 4097, "two"}}
 	got := pcTable(0x20000, 0x10000, objs, 0, nil)
 	want := map[string]int{"buf:exact": 1, "buf:two": 2, "cave:asm": 16, "cave:c-module": pcPages(0x10000 - 4096 - 4097)}
-	if len(got) != len(want) {
-		t.Fatalf("items %v", got)
-	}
+	fatalIf(t, len(got) != len(want), "items %v", got)
 	for _, it := range got {
 		if want[it.Name] != it.Pages {
 			t.Errorf("%s: %d page(s), want %d", it.Name, it.Pages, want[it.Name])
@@ -35,9 +33,7 @@ func TestPagecostTable(t *testing.T) {
 func TestPagecostList(t *testing.T) {
 	t.Parallel()
 	rows, bad := parsePcList("# c\nbuf:x\t2\t#808\tbecause\nbad line\nbuf:y\t2\t808\twhy\nbuf:z\t2\t#1\t \n")
-	if len(rows) != 1 || len(bad) != 3 {
-		t.Errorf("rows %v bad %d", rows, len(bad))
-	}
+	errIf(t, len(rows) != 1 || len(bad) != 3, "rows %v bad %d", rows, len(bad))
 }
 
 func pcBase() ([]pcItem, []pcRow) {
@@ -82,17 +78,11 @@ func TestJudgePagecost(t *testing.T) {
 func TestPagecostDiag(t *testing.T) {
 	t.Parallel()
 	list, bad := parsePcDiag("# c\nprefix\tdv_\tdev\nexact\tH720Stats\tk\nweird\n")
-	if len(list) != 2 || len(bad) != 1 {
-		t.Fatalf("list %v bad %v", list, bad)
-	}
+	fatalIf(t, len(list) != 2 || len(bad) != 1, "list %v bad %v", list, bad)
 	hits := pcDiagHits([]string{"dv_img", "occ_x", "H720Stats", "H720StatsX", "xdv_"}, list)
-	if strings.Join(hits, " ") != "H720Stats dv_img" {
-		t.Errorf("hits %v", hits)
-	}
+	errIf(t, strings.Join(hits, " ") != "H720Stats dv_img", "hits %v", hits)
 	names := pcNames([]byte("003c5300 t pf_pre\n"), []byte("Value     Name\n003FEDB0  OCC_aa_i2p\n003C5300  dbg_x\n"))
-	if strings.Join(names, " ") != "aa_i2p dbg_x pf_pre" {
-		t.Errorf("names %v", names)
-	}
+	errIf(t, strings.Join(names, " ") != "aa_i2p dbg_x pf_pre", "names %v", names)
 }
 
 func pcTestAlloc() *allocList {
@@ -150,9 +140,7 @@ func TestPagecostSites(t *testing.T) {
 		names = append(names, n)
 	}
 	sortStrings(names)
-	if strings.Join(names, " ") != "clone fn_addr fn_ord fn_slot fn_tail fn_tail_slot fn_wrap" {
-		t.Errorf("sites %v", names)
-	}
+	errIf(t, strings.Join(names, " ") != "clone fn_addr fn_ord fn_slot fn_tail fn_tail_slot fn_wrap", "sites %v", names)
 	if s := got["fn_slot"]; len(s.Sizes) != 1 || !s.Sizes[0].Known || s.Sizes[0].Imm != 0x8000 {
 		t.Errorf("fn_slot size %v", s.Sizes)
 	}
@@ -165,9 +153,7 @@ func TestPagecostSites(t *testing.T) {
 	if s := got["fn_addr"]; s == nil || !strings.Contains(s.Why, "XPhysicalAlloc") {
 		t.Errorf("a stock function by address: %v", s)
 	}
-	if ind["fn_ind"] != 3 || len(ind) != 1 {
-		t.Errorf("indirect %v", ind)
-	}
+	errIf(t, ind["fn_ind"] != 3 || len(ind) != 1, "indirect %v", ind)
 }
 
 func TestPagecostSitesAsm(t *testing.T) {
@@ -182,18 +168,14 @@ func TestPagecostSitesAsm(t *testing.T) {
 		names = append(names, n)
 	}
 	sortStrings(names)
-	if strings.Join(names, " ") != "asm:addr asm:caller asm:slot asm:start asm:tail" {
-		t.Errorf("asm sites %v", names)
-	}
+	errIf(t, strings.Join(names, " ") != "asm:addr asm:caller asm:slot asm:start asm:tail", "asm sites %v", names)
 	if s := as["asm:start"]; len(s.Sizes) != 1 || s.Sizes[0].Imm != 0x100000 {
 		t.Errorf("push imm32 size %v", s.Sizes)
 	}
 	if s := as["asm:tail"]; len(s.Sizes) != 1 || s.Sizes[0].Imm != 8 {
 		t.Errorf("a jmp is a site, push imm8 size: %v", s)
 	}
-	if ind["asm:ind"] != 2 || len(ind) != 1 {
-		t.Errorf("asm indirect %v", ind)
-	}
+	errIf(t, ind["asm:ind"] != 2 || len(ind) != 1, "asm indirect %v", ind)
 }
 
 func sortStrings(s []string) {
@@ -228,13 +210,9 @@ func pcTestCtx() *pcCtx {
 func TestPagecostBuffers(t *testing.T) {
 	t.Parallel()
 	rows, bad := parsePcBuffers("# c\nb1\tfn_a,asm:x\timm:fn_b*2\trelease\t#1\twhy\nb2\tfn_b\tsym:tab\tdev\t#1\twhy\nb3\tfn_c\t0\trelease,dev\t#1\tfree\nb4\tfn_d\t1\tbogus\t#1\tw\nb5\tfn_a\timm:fn_a\trelease,floor\t#1\tx\n")
-	if len(rows) != 4 || len(bad) != 1 {
-		t.Fatalf("rows %d bad %d", len(rows), len(bad))
-	}
+	fatalIf(t, len(rows) != 4 || len(bad) != 1, "rows %d bad %d", len(rows), len(bad))
 	items, bad := pcBufItems(rows, pcTestCtx())
-	if len(bad) != 0 || len(items) != 2 || items[0].Name != "rt:b1" || items[0].Bytes != 0x2000 || items[0].Pages != 2 || items[0].Floor {
-		t.Errorf("items %v bad %v", items, bad)
-	}
+	errIf(t, len(bad) != 0 || len(items) != 2 || items[0].Name != "rt:b1" || items[0].Bytes != 0x2000 || items[0].Pages != 2 || items[0].Floor, "items %v bad %v", items, bad)
 	if items[1].Name != "rt:b5" || !items[1].Floor || items[1].Bytes != 0x2000 {
 		t.Errorf("a call without a size immediate makes a floor: %v", items[1])
 	}
@@ -300,18 +278,14 @@ func TestPagecostDiagDerived(t *testing.T) {
 		"src/asm/x.asm": "rel_label:\n    ret\n",
 	}
 	d := pcDiagDerived(files)
-	if d["dv_only"] == "" || d["dv_fn"] == "" || d["shared_fn"] != "" || d["rel_fn"] != "" || d["hidden"] != "" {
-		t.Errorf("derived %v", d)
-	}
+	errIf(t, d["dv_only"] == "" || d["dv_fn"] == "" || d["shared_fn"] != "" || d["rel_fn"] != "" || d["hidden"] != "", "derived %v", d)
 }
 
 func TestAllocDevAddrKind(t *testing.T) {
 	t.Parallel()
 	base := "# kind\ttoken\tclass\twhat\nregion-setup\tsrc/dev/dv_mem.c:dv_kmem\t-\tr\nname\tse_kalloc\twrapper\tw\n"
 	l, err := parseAllocators(base + "addr\t0x0001565A\twrapper\tstock XPhysicalAlloc\n")
-	if err != nil || l.addrVals[0x1565a].What != "stock XPhysicalAlloc" || len(l.slotVals) != 0 {
-		t.Fatalf("addr row: %v %v", l, err)
-	}
+	fatalIf(t, err != nil || l.addrVals[0x1565a].What != "stock XPhysicalAlloc" || len(l.slotVals) != 0, "addr row: %v %v", l, err)
 	if _, err := parseAllocators(base + "addr\t0x1565A\tkernel\tx\n"); err == nil {
 		t.Errorf("an addr row of class kernel must be refused")
 	}

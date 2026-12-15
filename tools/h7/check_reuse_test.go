@@ -70,9 +70,7 @@ func reuseC(t *testing.T, extra map[string]string) (map[string]string, []Finding
 func TestReuseMainLikeTree(t *testing.T) {
 	t.Parallel()
 	cur, hard := reuseC(t, nil)
-	if hard != nil || len(cur) != 1 || !hasKey(cur, "raw 0x2FC6C0 src/old.c:old_read") {
-		t.Fatalf("only the raw site of old.c: the filler, its consumer and the tick file are clean: %v %v", cur, hard)
-	}
+	fatalIf(t, hard != nil || len(cur) != 1 || !hasKey(cur, "raw 0x2FC6C0 src/old.c:old_read"), "only the raw site of old.c: the filler, its consumer and the tick file are clean: %v %v", cur, hard)
 }
 
 func TestReuseCallOutsideFiller(t *testing.T) {
@@ -83,9 +81,7 @@ func TestReuseCallOutsideFiller(t *testing.T) {
 	}
 	// reading the context passes; reading it never excuses a recompute
 	cur, _ = reuseC(t, map[string]string{"src/features/shadows.c": tFeat + "int two(void) { return fc_w.ok + fc_w.htan; }\n"})
-	if len(cur) != 1 {
-		t.Fatalf("an fc_w read passes: %v", cur)
-	}
+	fatalIf(t, len(cur) != 1, "an fc_w read passes: %v", cur)
 	cur, _ = reuseC(t, map[string]string{"src/features/shadows.c": "#include \"hal/proj.c\"\n" + tFeat + "int both(void) { int pv; return fc_w.ok + proj_view(&pv); }\n"})
 	if !hasKey(cur, "call proj_view src/features/shadows.c:both") {
 		t.Fatal(cur)
@@ -114,9 +110,7 @@ func TestReuseRawTokenAndAlias(t *testing.T) {
 		t.Fatal(cur)
 	}
 	cur, _ = reuseC(t, map[string]string{"src/gpu_rs.c": "#define MY_WIN 0x2FC6C0\n#define MY_WIN2 (MY_WIN)\nunsigned rs(void) { return *(volatile unsigned short *)MY_WIN2; }\n"})
-	if !hasKey(cur, "raw 0x2FC6C0 src/gpu_rs.c:rs") || !hasKey(cur, "raw 0x2FC6C0 src/gpu_rs.c:-") {
-		t.Fatalf("alias use and alias define at file scope: %v", cur)
-	}
+	fatalIf(t, !hasKey(cur, "raw 0x2FC6C0 src/gpu_rs.c:rs") || !hasKey(cur, "raw 0x2FC6C0 src/gpu_rs.c:-"), "alias use and alias define at file scope: %v", cur)
 	// the filler's own aliases in its own file are free; another function of that file is not the filler
 	cur, _ = reuseC(t, map[string]string{"src/fctx.c": tFctx + "unsigned other(void) { return FC_PLAYERS; }\n"})
 	if !hasKey(cur, "raw 0x2FAD20 src/fctx.c:other") || hasKey(cur, "raw 0x2FAD20 src/fctx.c:fc_window") || hasKey(cur, "raw 0x2FC6C0 src/fctx.c") {
@@ -141,18 +135,14 @@ func TestReuseBadRegistryFailsOutright(t *testing.T) {
 		for _, f := range hard {
 			found = found || strings.Contains(f.Msg, c.want)
 		}
-		if !found {
-			t.Errorf("%q: %v", c.table, hard)
-		}
+		errIf(t, !found, "%q: %v", c.table, hard)
 	}
 }
 
 func TestReuseCInlineAsmString(t *testing.T) {
 	t.Parallel()
 	cur, _ := reuseC(t, map[string]string{"src/gpu_x.c": "/* 0x2FAD20 */\nvoid f(void) { /* 0x2FAD20 */ }  // 0x2FAD20\n"})
-	if hasKey(cur, "raw 0x2FAD20") {
-		t.Fatalf("comments stay free: %v", cur)
-	}
+	fatalIf(t, hasKey(cur, "raw 0x2FAD20"), "comments stay free: %v", cur)
 	cur, _ = reuseC(t, map[string]string{"src/gpu_x.c": "void f(void) { __asm__(\"movl 0x2FAD20,%%eax\"); }\n"})
 	if !hasKey(cur, "raw 0x2FAD20 src/gpu_x.c:f") {
 		t.Fatal(cur)
@@ -176,18 +166,14 @@ func TestReuseAsmPlantedPushAndSpellings(t *testing.T) {
 		t.Fatal(cur, hard)
 	}
 	cur, _ = reuseAsm(t, "%macro GETP 0\n    push 0x2FAD20\n%endmacro\nhook:\n    ret\n", nil)
-	if !hasKey(cur, "raw 0x2FAD20 src/asm/a.asm:-") {
-		t.Fatalf("a macro body is `-`: %v", cur)
-	}
+	fatalIf(t, !hasKey(cur, "raw 0x2FAD20 src/asm/a.asm:-"), "a macro body is `-`: %v", cur)
 	for _, c := range []struct{ line, row string }{
 		{"mov eax,[0x2FAD20]", "0x2FAD20"}, {"cmp word [0x2FC6C0+2],0", "0x2FC6C0"}, {"mov ax,[ebx+0x2FC6C0]", "0x2FC6C0"},
 		{"dd 1,0x2FAD20", "0x2FAD20"}, {"dw 2,0X2fad20", "0x2FAD20"}, {"push 2FAD20h", "0x2FAD20"}, {"push 0h2FAD20", "0x2FAD20"},
 		{"push $2FAD20", "0x2FAD20"}, {"push 0x2F_AD20", "0x2FAD20"}, {"push 0x002FAD20", "0x2FAD20"}, {"push 3124512", "0x2FAD20"},
 	} {
 		cur, _ := reuseAsm(t, "hook:\n    "+c.line+"\n    ret\n", nil)
-		if !hasKey(cur, fmt.Sprintf("raw %s src/asm/a.asm:hook", c.row)) {
-			t.Errorf("%s: %v", c.line, cur)
-		}
+		errIf(t, !hasKey(cur, fmt.Sprintf("raw %s src/asm/a.asm:hook", c.row)), "%s: %v", c.line, cur)
 	}
 }
 
@@ -203,9 +189,7 @@ func TestReuseAsmAliasMacroContinuation(t *testing.T) {
 		t.Fatal(cur)
 	}
 	cur, _ = reuseAsm(t, "hook:\n    push \\\n        0x2FAD20\n    ret\n", nil)
-	if !hasKey(cur, "raw 0x2FAD20 src/asm/a.asm:hook") {
-		t.Fatalf("a value on the continuation line belongs to the first line's label: %v", cur)
-	}
+	fatalIf(t, !hasKey(cur, "raw 0x2FAD20 src/asm/a.asm:hook"), "a value on the continuation line belongs to the first line's label: %v", cur)
 }
 
 func TestReuseAsmCommentsStringsOffsetsPass(t *testing.T) {
@@ -293,9 +277,7 @@ func TestLeverIDMustBeInEnumAndRanked(t *testing.T) {
 	t.Parallel()
 	for _, id := range []string{"LR_NOPE", "LR_Y", "LR_N"} {
 		cur, _ := lever(t, map[string]string{leverTable: strings.ReplaceAll(lvTsv, "LR_X", id)})
-		if !hasKey(cur, "lever a_knob") {
-			t.Errorf("%s: %v", id, cur)
-		}
+		errIf(t, !hasKey(cur, "lever a_knob"), "%s: %v", id, cur)
 	}
 }
 
@@ -307,9 +289,7 @@ func TestLeverClassAndIDAgree(t *testing.T) {
 		{strings.Replace(lvTsv, "\tlever\tLR_X", "\tlever\t-", 1), "class a_knob"},
 	} {
 		cur, _ := lever(t, map[string]string{leverTable: c.tsv})
-		if !hasKey(cur, c.key) {
-			t.Errorf("%s: %v", c.key, cur)
-		}
+		errIf(t, !hasKey(cur, c.key), "%s: %v", c.key, cur)
 	}
 }
 
@@ -324,9 +304,7 @@ func TestLeverWrittenOutsideGovAndOwner(t *testing.T) {
 		t.Fatal(cur)
 	}
 	cur, _ = lever(t, map[string]string{"src/b.c": "extern int a_knob;\nvoid b_fn(void) { a_knob = 9; }\n"})
-	if len(cur) != 1 || !hasKey(cur, "write a_knob src/b.c:b_fn") {
-		t.Fatalf("only b writes it wrongly: %v", cur)
-	}
+	fatalIf(t, len(cur) != 1 || !hasKey(cur, "write a_knob src/b.c:b_fn"), "only b writes it wrongly: %v", cur)
 }
 
 func TestLeverBadTableFailsOutright(t *testing.T) {
@@ -341,34 +319,7 @@ func TestLeverBadTableFailsOutright(t *testing.T) {
 		for _, f := range hard {
 			found = found || strings.Contains(f.Msg, c.want)
 		}
-		if !found {
-			t.Errorf("%q: %v", c.tsv, hard)
-		}
-	}
-}
-
-// ---- the baseline ----
-
-func TestSetBaseline(t *testing.T) {
-	t.Parallel()
-	cur := map[string]string{"raw A f:g": "why"}
-	if f := judgeSetBaseline("b.txt", "r", "# h\nraw A f:g\twhy\n", nil, cur); len(f) != 0 {
-		t.Fatal(f)
-	}
-	if f := judgeSetBaseline("b.txt", "r", "", nil, cur); len(f) != 1 || !strings.Contains(f[0].Msg, "new key raw A f:g") {
-		t.Fatal(f)
-	}
-	if f := judgeSetBaseline("b.txt", "r", "raw A f:g\twhy\nraw B f:h\twhy\n", nil, cur); len(f) != 1 || f[0].Msg != "stale key raw B f:h" {
-		t.Fatal(f)
-	}
-	mb := "raw B f:h\twhy\n"
-	if f := judgeSetBaseline("b.txt", "r", "raw A f:g\twhy\n", &mb, cur); len(f) != 1 || !strings.Contains(f[0].Msg, "line added vs the merge base: raw A f:g") {
-		t.Fatal(f)
-	}
-	for _, bad := range []string{"no tab here\n", "k\t \n", "k\tv\nk\tw\n"} {
-		if f := judgeSetBaseline("b.txt", "r", bad, nil, nil); len(f) != 1 {
-			t.Errorf("%q: %v", bad, f)
-		}
+		errIf(t, !found, "%q: %v", c.tsv, hard)
 	}
 }
 

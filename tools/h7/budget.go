@@ -277,15 +277,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if hasHead && err == nil {
 		headT, err = e.Read(ctx, targetsFile) // a deleted file is judged as an empty one: every row is a removal
 	}
-	br, _ := e.Git(ctx, "rev-parse", "--abbrev-ref", "HEAD")
-	ticket := cmp.Or(os.Getenv("H7_TICKET"), ticketHere(filepath.Base(e.Root), string(br)))
-	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); ticket == "" && gerr == nil {
-		ms := closesRe.FindAllStringSubmatch(string(out), -1)
-		if ms = slices.CompactFunc(ms, func(a, b []string) bool { return a[1] == b[1] }); len(ms) == 1 {
-			ticket = ms[0][1]
-		}
-	}
-	ticket = strings.TrimPrefix(ticket, "#")
+	ticket := runTicket(ctx, e)
 	var hv, bv, added map[string]int64
 	if err == nil {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
@@ -322,6 +314,19 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 }
 
 var placeRe = regexp.MustCompile(`(?:^|\s|task/)(\d+)(?:-|\s|$)`)
+
+// runTicket is the ticket of the run: H7_TICKET, else the worktree folder or branch, else the one `Closes #N` of the branch's commits (digits).
+func runTicket(ctx context.Context, e *Env) string {
+	br, _ := e.Git(ctx, "rev-parse", "--abbrev-ref", "HEAD")
+	ticket := cmp.Or(os.Getenv("H7_TICKET"), ticketHere(filepath.Base(e.Root), string(br)))
+	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); ticket == "" && gerr == nil {
+		ms := closesRe.FindAllStringSubmatch(string(out), -1)
+		if ms = slices.CompactFunc(ms, func(a, b []string) bool { return a[1] == b[1] }); len(ms) == 1 {
+			ticket = ms[0][1]
+		}
+	}
+	return strings.TrimPrefix(ticket, "#")
+}
 
 // ticketHere is the ticket digits of the worktree folder (wt/N) or the branch (task/N-...), "" when neither names one.
 func ticketHere(folder, branch string) string {

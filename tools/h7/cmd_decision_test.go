@@ -25,9 +25,7 @@ func TestDecisionExactMatch(t *testing.T) {
 		"#7 T (comment c1): see D-arch-16-b and (D-arch-16).",
 		"#7 T (comment c2): D-arch-16",
 	}
-	if len(got) != len(want) {
-		t.Fatalf("got %q", got)
-	}
+	fatalIf(t, len(got) != len(want), "got %q", got)
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("line %d: %q want %q", i, got[i], want[i])

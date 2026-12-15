@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 )
 
 // control_char (fragcheck rule, #209): a changed text file holds an ASCII control byte other than tab, LF and
@@ -26,15 +27,7 @@ func init() {
 	})
 }
 
-func isTextFile(p string) bool {
-	ext := path.Ext(p)
-	for _, s := range textSuffixes {
-		if ext == s {
-			return true
-		}
-	}
-	return false
-}
+func isTextFile(p string) bool { return slices.Contains(textSuffixes, path.Ext(p)) }
 
 // controlChars returns the 1-based line and byte column of each control byte other than tab, LF and CR.
 func controlChars(text []byte) (line, col []int, val []byte) {

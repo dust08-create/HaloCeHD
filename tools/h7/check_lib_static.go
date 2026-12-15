@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,26 +26,6 @@ type fileTree struct {
 
 	mu    sync.Mutex
 	cache map[string]string
-}
-
-// newMemTree builds a tree from file contents (tests, and the parts of a check that judge text only).
-func newMemTree(files map[string]string) *fileTree {
-	paths := make([]string, 0, len(files))
-	for p := range files {
-		paths = append(paths, p)
-	}
-	t := newTree(paths, func(_ context.Context, rels []string) ([][]byte, error) {
-		out := make([][]byte, len(rels))
-		for i, r := range rels {
-			s, ok := files[r]
-			if !ok {
-				return nil, fmt.Errorf("read %s: no such file", r)
-			}
-			out[i] = []byte(s)
-		}
-		return out, nil
-	})
-	return t
 }
 
 func newTree(paths []string, read func(context.Context, []string) ([][]byte, error)) *fileTree {
@@ -116,14 +96,7 @@ func (t *fileTree) Under(dir string, suffixes ...string) []string {
 	return out
 }
 
-func hasComponent(p, c string) bool {
-	for _, s := range strings.Split(p, "/") {
-		if s == c {
-			return true
-		}
-	}
-	return false
-}
+func hasComponent(p, c string) bool { return slices.Contains(strings.Split(p, "/"), c) }
 
 func normNL(s string) string {
 	if !strings.Contains(s, "\r") {

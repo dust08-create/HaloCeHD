@@ -37,44 +37,9 @@ func parseSetBaseline(text string) (map[string]string, error) {
 	return out, nil
 }
 
-func sortedStrKeys[V any](m map[string]V) []string {
-	ks := slices.Sorted(maps.Keys(m))
-	return ks
-}
+func sortedStrKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
 
-// judgeSetBaseline compares the findings (key to reason) with the baseline at head and at the merge base (mb nil: none).
-func judgeSetBaseline(file, rule, head string, mb *string, cur map[string]string) []Finding {
-	mk := func(msg, fix string) Finding { return Finding{File: file, Rule: rule, Msg: msg, Fix: fix} }
-	base, err := parseSetBaseline(head)
-	if err != nil {
-		return []Finding{mk(err.Error(), "repair the baseline file")}
-	}
-	var out []Finding
-	for _, k := range sortedStrKeys(cur) {
-		if _, ok := base[k]; !ok {
-			out = append(out, mk(fmt.Sprintf("new key %s (%s)", k, cur[k]), "fix it, do not baseline it"))
-		}
-	}
-	for _, k := range sortedStrKeys(base) {
-		if _, ok := cur[k]; !ok {
-			out = append(out, mk("stale key "+k, "delete that line from "+file))
-		}
-	}
-	if mb != nil {
-		old, err := parseSetBaseline(*mb)
-		if err != nil {
-			return append(out, mk("at the merge base: "+err.Error(), "repair the baseline file"))
-		}
-		for _, k := range sortedStrKeys(base) {
-			if _, ok := old[k]; !ok {
-				out = append(out, mk("line added vs the merge base: "+k+" (a baseline only shrinks)", "remove that line: fix the finding instead"))
-			}
-		}
-	}
-	return out
-}
-
-// setBaselineFor reads the baseline of a check (head text, merge-base copy) and judges the findings against it.
+// setBaselineFor judges the findings (key to reason) of a check against its baseline file (see runSetBaseline).
 func setBaselineFor(ctx context.Context, e *Env, t *fileTree, file, rule string, cur map[string]string) ([]Finding, error) {
 	head := ""
 	if t.set[file] {
@@ -86,11 +51,11 @@ func setBaselineFor(ctx context.Context, e *Env, t *fileTree, file, rule string,
 	if base, err := parseSetBaseline(head); err == nil && len(base) == 0 && len(cur) == 0 {
 		return nil, nil // nothing found and nothing grandfathered: no merge-base copy to compare (saves two git calls)
 	}
-	mb, extra, err := baselineAtMergeBase(ctx, e, rule, file, head, t.set[file])
-	if err != nil {
-		return nil, err
+	fs := map[string]setFinding{}
+	for k, why := range cur {
+		fs[k] = setFinding{why, file}
 	}
-	return append(extra, judgeSetBaseline(file, rule, head, mb, cur)...), nil
+	return runSetBaseline(ctx, e, t, rule, file, fs, "fix it, do not baseline it")
 }
 
 func failFindings(file, rule string, msgs []string, fix string) []Finding {
