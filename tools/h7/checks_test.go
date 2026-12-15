@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -139,6 +140,14 @@ func TestParseBatch(t *testing.T) {
 			t.Errorf("%q must be an error", bad)
 		}
 	}
+}
+
+// The source checks run on this checkout as `h7 check` runs them: the finding sets equal their baselines, no key new or stale.
+func TestSourceChecksPassOnThisTree(t *testing.T) {
+	t.Parallel()
+	var o, e bytes.Buffer
+	code := realMain([]string{"check", "-C", "../..", "-base", "HEAD", "-v", "reuse", "reuse_asm", "lever", "owners", "control_char", "oxos-import", "refcheck", "asm"}, &o, &e)
+	fatalIf(t, code != ExitPass || !strings.Contains(o.String(), "8 ran"), "exit %d\n%s\n%s", code, &o, &e)
 }
 
 func TestLocalPathHits(t *testing.T) {
