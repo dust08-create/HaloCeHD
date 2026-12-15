@@ -52,9 +52,7 @@ func TestRealBuildIsStable(t *testing.T) {
 	}
 	_, a := run("--no-cache")
 	_, b := run("--no-cache")
-	if a != b {
-		t.Errorf("two builds of one tree differ: %s %s", a, b)
-	}
+	errIf(t, a != b, "two builds of one tree differ: %s %s", a, b)
 }
 
 // #778: the dev image has the stock title-data mapping call replaced (add esp,8 ; xor eax,eax) in the OUTPUT FILE; release and playtest keep the stock call.
@@ -97,9 +95,7 @@ func TestRealSaveSignaturePatchedInTheBuiltImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[int64]bool{0x2DB8A: true, 0x2DE4A: true, 0x2E2F7: true, 0x2FB03: true, 0x30B23: true}
-	if len(r.Image.Patches) != len(want) {
-		t.Fatalf("image.tsv has %d patch rows, want %d", len(r.Image.Patches), len(want))
-	}
+	fatalIf(t, len(r.Image.Patches) != len(want), "image.tsv has %d patch rows, want %d", len(r.Image.Patches), len(want))
 	for _, fl := range []string{"release", "playtest", "dev"} {
 		out := filepath.Join(t.TempDir(), fl+".xbe")
 		tag := map[string]string{"release": "s833r", "playtest": "s833p", "dev": "s833dev"}[fl]
@@ -112,9 +108,7 @@ func TestRealSaveSignaturePatchedInTheBuiltImages(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, p := range r.Image.Patches {
-			if !want[p.VA] {
-				t.Errorf("unexpected patch at 0x%X", p.VA)
-			}
+			errIf(t, !want[p.VA], "unexpected patch at 0x%X", p.VA)
 			at := int(r.Image.TextRaw + p.VA - r.Image.TextVA)
 			if got := b[at : at+2]; !bytes.Equal(got, []byte{0x90, 0x90}) {
 				t.Errorf("%s: bytes at 0x%X are % x, want 90 90", fl, p.VA, got)

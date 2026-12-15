@@ -12,9 +12,7 @@ func TestOxosNameProblem(t *testing.T) {
 		"oxos/kernel/splash/oxos_boot_video.mpg", "oxos/build/out.o", "oxos/tools/probe_keys.txt", "oxos/a/blob.bin",
 		"x/xboxkrnl.exe", "anywhere/mcpx_1.0.bin", "anywhere/probe1_keys.bin", "anywhere/eeprom.bin", "anywhere/bios.rom"}
 	for _, p := range bad {
-		if oxosNameProblem(p) == "" {
-			t.Errorf("%s: want a name problem", p)
-		}
+		errIf(t, oxosNameProblem(p) == "", "%s: want a name problem", p)
 	}
 	ok := []string{"oxos/kernel/src/crypto/public_key.cpp", "oxos/spec/stock/21_mcpx_bringup.md", "oxos/LICENSE",
 		"oxos/spec/stock/02_boot.md", "tools/h7/hotkeys.go", "screenshots/a.png", "src/keyboard.c", "oxos/third_party/intel_ucode/license"}
@@ -53,9 +51,7 @@ func TestOxosContentHits(t *testing.T) {
 				t.Errorf("%s: line %d, want 2", c.name, lines[0])
 			}
 		}
-		if got != c.want {
-			t.Errorf("%s: got %q want %q", c.name, got, c.want)
-		}
+		errIf(t, got != c.want, "%s: got %q want %q", c.name, got, c.want)
 	}
 	if r, _ := oxosContentHits([]byte(hex32), map[string]bool{"hex": true}); len(r) != 0 {
 		t.Errorf("skip rule ignored")
@@ -72,14 +68,10 @@ func TestJudgeOxosImport(t *testing.T) {
 	got := map[string]string{}
 	for _, x := range f {
 		got[x.File] = x.Msg
-		if strings.Contains(x.Msg, hex32) || strings.Contains(x.Fix, hex32) {
-			t.Errorf("finding repeats the value")
-		}
+		errIf(t, strings.Contains(x.Msg, hex32) || strings.Contains(x.Fix, hex32), "finding repeats the value")
 	}
 	for _, want := range []string{"oxos/a.cpp", "oxos/k.bin", "oxos/data/big.dat", "oxos/tools/mkbios.py"} {
-		if got[want] == "" {
-			t.Errorf("%s not refused (%v)", want, got)
-		}
+		errIf(t, got[want] == "", "%s not refused (%v)", want, got)
 	}
 	for _, no := range []string{"oxos/t/table.inc", "oxos/data/small.dat", "src/a.c"} {
 		if got[no] != "" {
@@ -94,14 +86,10 @@ func TestJudgeOxosImport(t *testing.T) {
 func TestJudgeOxosMessages(t *testing.T) {
 	log := "\x01" + strings.Repeat("1", 40) + "\x02Probe 17: kernel id f55d7036 shown\n\n\x01" + strings.Repeat("2", 40) + "\x02secret " + strings.Repeat("ab", 16) + "\n"
 	f := judgeOxosMessages(log)
-	if len(f) != 1 || !strings.Contains(f[0].Msg, "22222222") {
-		t.Errorf("findings %+v", f)
-	}
+	errIf(t, len(f) != 1 || !strings.Contains(f[0].Msg, "22222222"), "findings %+v", f)
 }
 
 func TestNoPythonSkipsOxos(t *testing.T) {
 	f := judgeNoPython([]Change{{Status: 'A', Path: "oxos/tools/x.py"}, {Status: 'A', Path: "tools/x.py"}})
-	if len(f) != 1 || f[0].File != "tools/x.py" {
-		t.Errorf("findings %+v", f)
-	}
+	errIf(t, len(f) != 1 || f[0].File != "tools/x.py", "findings %+v", f)
 }

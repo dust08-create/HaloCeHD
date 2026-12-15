@@ -24,9 +24,7 @@ func TestReviewed(t *testing.T) {
 			t.Errorf("reviewed(%s) = %v", tk, !want)
 		}
 	}
-	if !reviewed(log, "880", "2026-12-14T13:29") || reviewed(log, "880", "2026-12-14T13:30") {
-		t.Error("a review older than the head's commit minute must not count; the same minute does")
-	}
+	errIf(t, !reviewed(log, "880", "2026-12-14T13:29") || reviewed(log, "880", "2026-12-14T13:30"), "a review older than the head's commit minute must not count; the same minute does")
 }
 
 func TestStampWhy(t *testing.T) {
@@ -42,9 +40,7 @@ func TestStampWhy(t *testing.T) {
 	} {
 		r := ok
 		mut(&r)
-		if stampWhy(&r, "g", "m", "b") == "" {
-			t.Errorf("%s: stamp accepted", name)
-		}
+		errIf(t, stampWhy(&r, "g", "m", "b") == "", "%s: stamp accepted", name)
 	}
 }
 
@@ -100,13 +96,9 @@ func TestMergeFlow(t *testing.T) {
 	all := strings.Join(*calls, "\n")
 	for _, want := range []string{"gh pr merge task/875-x --merge --match-head-commit G1 -R dust08-create/HaloCeHD", "git pull --ff-only -q",
 		"git push -q origin --delete task/875-x", "Merged by h7 merge (main abc1234). ratchet PASS", "gh issue close 866"} {
-		if !strings.Contains(all, want) {
-			t.Errorf("missing %q in\n%s", want, all)
-		}
+		errIf(t, !strings.Contains(all, want), "missing %q in\n%s", want, all)
 	}
-	if strings.Contains(all, "pr create") {
-		t.Error("the PR was open: none to create")
-	}
+	errIf(t, strings.Contains(all, "pr create"), "the PR was open: none to create")
 	if v, _ := os.ReadFile(filepath.Join(stateDir(), "values.tsv")); string(v) != "pm/code\t2\n" {
 		t.Errorf("values.tsv %q", v)
 	}

@@ -37,9 +37,7 @@ func TestRunnerVerdicts(t *testing.T) {
 			t.Errorf("%s: %s, want %s", rows[i].ID, rows[i].Verdict, w)
 		}
 	}
-	if rows[2].ToolError != "no such tool" || len(rows[1].Findings) != 1 || rows[3].SkippedBecause != "nothing changed" {
-		t.Errorf("rows lost detail: %+v", rows)
-	}
+	errIf(t, rows[2].ToolError != "no such tool" || len(rows[1].Findings) != 1 || rows[3].SkippedBecause != "nothing changed", "rows lost detail: %+v", rows)
 	if got := aggregate(rows); got != VFail {
 		t.Errorf("aggregate %s", got)
 	}
@@ -72,9 +70,7 @@ func TestRunnerGateTimeout(t *testing.T) {
 	if rows[0].Verdict != VTool || rows[0].WallS != gateTimeout.Seconds() || !strings.Contains(rows[0].ToolError, "600 s limit") {
 		t.Fatalf("got %+v", rows[0])
 	}
-	if aggregate(rows) != VTool || exitFor(VTool) != 4 {
-		t.Fatal("the whole-gate limit must exit 4")
-	}
+	fatalIf(t, aggregate(rows) != VTool || exitFor(VTool) != 4, "the whole-gate limit must exit 4")
 }
 
 // A check that ignores its context is abandoned after the reap grace, still TOOL.
@@ -122,14 +118,10 @@ func TestRunnerNeedsFirst(t *testing.T) {
 		return nil, nil
 	}}
 	runChecks(context.Background(), e, decide(user, other, build))
-	if early.Load() {
-		t.Fatal("a check started before the build finished")
-	}
+	fatalIf(t, early.Load(), "a check started before the build finished")
 	broken := &Check{ID: "build", Run: func(context.Context, *Env) ([]Finding, error) { return nil, errors.New("no gcc") }}
 	rows := runChecks(context.Background(), e, decide(user, broken))
-	if rows[0].Verdict != VSkipped || rows[1].Verdict != VTool {
-		t.Fatalf("%+v", rows)
-	}
+	fatalIf(t, rows[0].Verdict != VSkipped || rows[1].Verdict != VTool, "%+v", rows)
 }
 
 // A check's row carries the CPU time of the processes it started (a real child here: the test binary itself).
@@ -158,9 +150,7 @@ func TestGateLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := strings.Split(strings.TrimSpace(string(b)), "\t")
-	if len(f) != 7 || strings.Count(string(b), "\n") != 1 || f[1] != "01234567" || f[2] != "true" || f[3] != "a" || f[4] != VPass || f[5] != "1.50" || f[6] != "2.25" {
-		t.Fatalf("gate log %q", b)
-	}
+	fatalIf(t, len(f) != 7 || strings.Count(string(b), "\n") != 1 || f[1] != "01234567" || f[2] != "true" || f[3] != "a" || f[4] != VPass || f[5] != "1.50" || f[6] != "2.25", "gate log %q", b)
 }
 
 func TestAggregateAndExit(t *testing.T) {
@@ -182,16 +172,12 @@ func TestAggregateAndExit(t *testing.T) {
 			rs = append(rs, CheckResult{Verdict: v})
 		}
 		got := aggregate(rs)
-		if got != tc.want {
-			t.Errorf("%v: %s want %s", tc.vs, got, tc.want)
-		}
+		errIf(t, got != tc.want, "%v: %s want %s", tc.vs, got, tc.want)
 		if e := exitFor(got); e != tc.exit {
 			t.Errorf("%v: exit %d want %d", tc.vs, e, tc.exit)
 		}
 	}
-	if exitFor(VRefused) != ExitRefused || ExitRefused != 2 {
-		t.Error("a refusal must exit 2")
-	}
+	errIf(t, exitFor(VRefused) != ExitRefused || ExitRefused != 2, "a refusal must exit 2")
 }
 
 func TestRunnerPanicIsATool(t *testing.T) {

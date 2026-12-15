@@ -25,9 +25,7 @@ func TestToolVals(t *testing.T) {
 			t.Errorf("%s = %d, want %d", k, got[k], v)
 		}
 	}
-	if len(got) != len(want) {
-		t.Errorf("%v", got)
-	}
+	errIf(t, len(got) != len(want), "%v", got)
 }
 
 // The check count the row reads from the source is the registry's own.
@@ -69,14 +67,10 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		write(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
 		gitFx(t, dir, "commit", "-q", "-a", "-m", c.name)
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
-		if err != nil || rep != nil {
-			t.Fatalf("%v %+v", err, rep)
-		}
+		fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
 		r := &Report{}
 		addBudget(context.Background(), e, r)
-		if len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil {
-			t.Fatalf("%s: %+v", c.name, r)
-		}
+		fatalIf(t, len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil, "%s: %+v", c.name, r)
 		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198 pay=") || c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " tools/code/x/a.go") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
 			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
 		}
@@ -106,14 +100,10 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
 	judge := func() CheckResult {
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
-		if err != nil || rep != nil {
-			t.Fatalf("%v %+v", err, rep)
-		}
+		fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
 		r := &Report{}
 		addBudget(context.Background(), e, r)
-		if len(r.Checks) != 1 {
-			t.Fatalf("no budget row: %+v", r)
-		}
+		fatalIf(t, len(r.Checks) != 1, "no budget row: %+v", r)
 		return r.Checks[0]
 	}
 	write(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
@@ -207,9 +197,7 @@ func TestReleaseRows(t *testing.T) {
 		for _, seg := range strings.Split(got, " | ") {
 			hit = hit || strings.HasPrefix(seg, key+" ") && strings.Contains(seg, " FAIL ")
 		}
-		if !strings.HasPrefix(got, verdict) || !hit {
-			t.Errorf("%s: want %s, got %s", c.name, c.want, got)
-		}
+		errIf(t, !strings.HasPrefix(got, verdict) || !hit, "%s: want %s, got %s", c.name, c.want, got)
 	}
 }
 
@@ -220,9 +208,7 @@ func TestBuildCodeSelectsAndKeys(t *testing.T) {
 		for _, d := range Select(checks, []Change{{Status: 'M', Path: p}}, nil, false) {
 			ran[d.Check.ID] = d.Run
 		}
-		if !ran["build"] || !ran["release"] || !ran["pagecost"] {
-			t.Errorf("%s does not select the build stage: %v", p, ran)
-		}
+		errIf(t, !ran["build"] || !ran["release"] || !ran["pagecost"], "%s does not select the build stage: %v", p, ran)
 	}
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")

@@ -15,9 +15,7 @@ func TestParseCover(t *testing.T) {
 		"\thalo720/tools/hooks\t\tcoverage: 0.0% of statements\nFAIL\thalo720/tools/xbx\t1s\tcoverage: 5.5% of statements\nok  \thalo720/tools/z\t1s\n"
 	got := parseCover([]byte(out))
 	want := map[string]int64{"tools/h7": 812, "tools/ratchet": 1000, "tools/hooks": 0, "tools/xbx": 55}
-	if len(got) != len(want) {
-		t.Fatalf("got %v", got)
-	}
+	fatalIf(t, len(got) != len(want), "got %v", got)
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s: %d, want %d", k, got[k], v)
@@ -41,13 +39,9 @@ func TestJudgeRemoved(t *testing.T) {
 	base := map[string]bool{"a": true, "b": true, "c": true}
 	line := "valve check/c " + ratchet.Token("923\tcheck c", "")
 	fs := judgeRemoved(base, map[string]bool{"a": true}, map[string]bool{"b": true}, "x\n"+line+"\n", "923")
-	if len(fs) != 0 {
-		t.Errorf("a stays, b expired, c approved: %+v", fs)
-	}
+	errIf(t, len(fs) != 0, "a stays, b expired, c approved: %+v", fs)
 	fs = judgeRemoved(base, map[string]bool{"a": true}, nil, "x\n"+line+"\n", "924")
-	if len(fs) != 2 || !strings.Contains(fs[0].Fix, "valve check/b "+ratchet.Token("924\tcheck b", "")) {
-		t.Errorf("b and c removed, the approval was for another ticket: %+v", fs)
-	}
+	errIf(t, len(fs) != 2 || !strings.Contains(fs[0].Fix, "valve check/b "+ratchet.Token("924\tcheck b", "")), "b and c removed, the approval was for another ticket: %+v", fs)
 }
 
 func TestCoverValues(t *testing.T) {

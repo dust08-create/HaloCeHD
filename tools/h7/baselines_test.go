@@ -40,9 +40,7 @@ func TestEveryBaselinePathConstantIsListed(t *testing.T) {
 			}
 		}
 	}
-	if found < 8 {
-		t.Errorf("the scan found only %d baseline constants; the pattern is stale", found)
-	}
+	errIf(t, found < 8, "the scan found only %d baseline constants; the pattern is stale", found)
 	for p, r := range rows {
 		body, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(p)))
 		if err != nil {
@@ -123,14 +121,10 @@ func TestNewBaselineThroughGit(t *testing.T) {
 			gitFx(t, dir, "commit", "-q", "-m", "work")
 			ctx := context.Background()
 			e, rep, err := prepare(ctx, dir, "main", ModeGate, realClock{})
-			if err != nil || rep != nil {
-				t.Fatalf("%v %+v", err, rep)
-			}
+			fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
 			var msgs []string
 			for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"asm"}, false)) {
-				if r.Verdict == VTool {
-					t.Fatalf("%s: %s %s", r.ID, r.Verdict, r.ToolError)
-				}
+				fatalIf(t, r.Verdict == VTool, "%s: %s %s", r.ID, r.Verdict, r.ToolError)
 				for _, f := range r.Findings {
 					msgs = append(msgs, f.Msg)
 				}
@@ -138,9 +132,7 @@ func TestNewBaselineThroughGit(t *testing.T) {
 			j := strings.Join(msgs, "|")
 			if c.want == "" {
 				for _, m := range msgs {
-					if strings.Contains(m, "baseline") && strings.Contains(m, "allow") {
-						t.Errorf("a listed baseline within its max was refused: %v", msgs)
-					}
+					errIf(t, strings.Contains(m, "baseline") && strings.Contains(m, "allow"), "a listed baseline within its max was refused: %v", msgs)
 				}
 			} else if !strings.Contains(j, c.want) {
 				t.Errorf("want a finding with %q, got %v", c.want, msgs)
@@ -152,9 +144,7 @@ func TestNewBaselineThroughGit(t *testing.T) {
 func TestFirstKeys(t *testing.T) {
 	t.Parallel()
 	k := firstKeys("# c\nsrc/a.asm:f reason here\n\nsym\tfile\twhy\n")
-	if len(k) != 2 || !k["src/a.asm:f"] || !k["sym"] {
-		t.Errorf("%v", k)
-	}
+	errIf(t, len(k) != 2 || !k["src/a.asm:f"] || !k["sym"], "%v", k)
 }
 
 // The debt lists (stack baseline, dead allow, reldev allow) only shrink, and the `baselines` check ties the path
@@ -179,9 +169,7 @@ func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
 	gitFx(t, dir, "commit", "-q", "-m", "work")
 	ctx := context.Background()
 	e, rep, err := prepare(ctx, dir, "main", ModeGate, realClock{})
-	if err != nil || rep != nil {
-		t.Fatalf("%v %+v", err, rep)
-	}
+	fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
 	got := map[string]string{}
 	for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack"}, false)) {
 		for _, f := range r.Findings {
