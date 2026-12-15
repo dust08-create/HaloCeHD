@@ -2,8 +2,9 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -455,11 +456,7 @@ func judgePcSites(sites map[string]*pcSite, rows []pcBuf) []Finding {
 			}
 		}
 	}
-	var names []string
-	for s := range sites {
-		names = append(names, s)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(sites))
 	for _, s := range names {
 		if !covered[s] {
 			out = append(out, Finding{File: buffersList, Rule: "pagecost", Msg: fmt.Sprintf("the release build allocates in %s (%s) and no buffer row names it", s, sites[s].Why),
@@ -495,11 +492,7 @@ func pcIndirectJudge(head, base map[string]int, hasBase bool, rows, baseRows []p
 	for _, r := range baseRows {
 		bl[r.Fn] = r
 	}
-	var fns []string
-	for f := range head {
-		fns = append(fns, f)
-	}
-	sort.Strings(fns)
+	fns := slices.Sorted(maps.Keys(head))
 	for _, f := range fns {
 		h, b := head[f], base[f]
 		if h <= b {

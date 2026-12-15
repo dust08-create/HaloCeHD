@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -79,11 +80,7 @@ func hasWord(text, word string) bool {
 // deadStale are the allow rows that no longer hold.
 func deadStale(ctx context.Context, t *fileTree, allow map[string]deadAllowRow, listed map[string]bool) []Finding {
 	var out []Finding
-	syms := make([]string, 0, len(allow))
-	for s := range allow {
-		syms = append(syms, s)
-	}
-	sort.Strings(syms)
+	syms := slices.Sorted(maps.Keys(allow))
 	bad := func(msg, fix string) { out = append(out, Finding{File: deadAllow, Rule: "dead", Msg: msg, Fix: fix}) }
 	for _, sym := range syms {
 		file := allow[sym].File
@@ -158,11 +155,7 @@ func deadStem(sym string) (string, bool) {
 
 // deadKeyed is the baseline rows of the dead symbols.
 func deadKeyed(dead map[string][]string) map[string]setFinding {
-	names := make([]string, 0, len(dead))
-	for s := range dead {
-		names = append(names, s)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(dead))
 	seen := map[string]int{}
 	out := map[string]setFinding{}
 	for _, s := range names {

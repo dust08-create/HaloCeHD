@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -47,11 +49,7 @@ func judgeAnBaseline(rule, file string, cur map[string]setFinding, head string, 
 		return []Finding{mk(file, err.Error(), "repair the baseline file")}
 	}
 	var out []Finding
-	keys := make([]string, 0, len(cur))
-	for k := range cur {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(cur))
 	for _, k := range keys {
 		if _, ok := base[k]; !ok {
 			out = append(out, mk(cur[k].File, fmt.Sprintf("new key %s (%s)", k, cur[k].Why), newFix+"; a baseline never grows, do not add the row"))

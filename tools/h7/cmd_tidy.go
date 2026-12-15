@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -244,11 +246,7 @@ func (t *tidy) report(out io.Writer, detail, cut bool, gc string) int {
 		return acts[i].Path < acts[j].Path
 	})
 	if detail {
-		var keys []string
-		for k := range byKind {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(maps.Keys(byKind))
 		fmt.Fprintln(out, "per rule:")
 		for _, k := range keys {
 			fmt.Fprintf(out, "  %-14s %4d  %s\n", k, byKind[k].n, humanBytes(byKind[k].size))

@@ -135,11 +135,7 @@ func (a *reldevAcc) only() (map[string]reldevSite, []string) {
 			both[d.name] = true
 		}
 	}
-	var b []string
-	for n := range both {
-		b = append(b, n)
-	}
-	sort.Strings(b)
+	b := slices.Sorted(maps.Keys(both))
 	return out, b
 }
 

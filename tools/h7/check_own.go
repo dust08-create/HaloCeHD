@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -507,11 +509,7 @@ func ownFindings(g *ownGraph, mods []ownerModule, entries map[string][]string) (
 		}
 	}
 	var bad []Finding
-	var ms []string
-	for m := range entries {
-		ms = append(ms, m)
-	}
-	sort.Strings(ms)
+	ms := slices.Sorted(maps.Keys(entries))
 	for _, m := range ms {
 		known := false
 		for _, mod := range mods {

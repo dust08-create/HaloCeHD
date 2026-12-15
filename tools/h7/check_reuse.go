@@ -3,8 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -316,11 +317,7 @@ func reuseTickReads(ix *sxIndex, rows []pureRow, out map[string]string) {
 	for i, st := range structs {
 		res[i] = regexp.MustCompile(`\b` + regexp.QuoteMeta(st) + `\b`)
 	}
-	idx := make([]int, 0, len(from))
-	for i := range from {
-		idx = append(idx, i)
-	}
-	sort.Ints(idx)
+	idx := slices.Sorted(maps.Keys(from))
 	for _, i := range idx {
 		s := ix.Syms[i]
 		if s.Kind != "func" || fillers[s.Name] {
