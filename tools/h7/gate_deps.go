@@ -27,7 +27,7 @@ func parseDepFile(root, path string) []byte {
 }
 
 func depLines(root, text string) []byte {
-	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = normNL(text)
 	text = strings.ReplaceAll(text, "\\\n", " ")
 	var deps []string
 	for _, rule := range strings.Split(text, "\n") {
@@ -137,7 +137,7 @@ func asmIsData(src string) bool {
 // address of the listing, never past end (the asm part ends at asm_end). Data directives are left out; everything else
 // the asm part holds is judged by the isa check, whatever registers its source names (a %define can hide xmm0).
 func asmCodeChunks(lst string, cave []byte, org, end int64) []byte {
-	lines := strings.Split(strings.ReplaceAll(lst, "\r\n", "\n"), "\n")
+	lines := strings.Split(normNL(lst), "\n")
 	var b strings.Builder
 	for i, l := range lines {
 		m := lstLine.FindStringSubmatch(l)

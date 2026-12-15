@@ -1,10 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -114,7 +114,7 @@ func dpathScan(img []byte) []dpathHit {
 			}
 		}
 	}
-	sort.SliceStable(hits, func(i, j int) bool { return hits[i].off < hits[j].off })
+	slices.SortStableFunc(hits, func(a, b dpathHit) int { return cmp.Compare(a.off, b.off) })
 	return hits
 }
 

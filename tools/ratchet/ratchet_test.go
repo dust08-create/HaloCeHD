@@ -242,9 +242,9 @@ func TestCase31(t *testing.T) {
 		{hdr + row("a", "cap", "-", "-", "none", "on"), "line 2"},
 		{"key\tx\n", "line 1"},
 		{hdr + row("a", "lock", "-", "-", "none", "on floor"), "line 2"},
-		{hdr + row("a", "lock", "-", "5%", "none", "on"), "line 2"},
-		{hdr + row("a", "step", "5", "5%", "none", "on"), "line 2"},
-		{hdr + row("a", "step", "5", "3", "none", "on"), "line 2"},
+		{hdr + row("a", "lock", "-", "-5%", "none", "on"), "line 2"},
+		{hdr + row("a", "step", "5", "+5", "none", "on"), "line 2"},
+		{hdr + row("a", "step", "-1", "-", "none", "on"), "line 2"},
 	} {
 		_, err := ParseTargets([]byte(c.file))
 		chk(t, err != nil && strings.Contains(err.Error(), c.line), c.file, err)
@@ -335,6 +335,73 @@ func TestCase41(t *testing.T) {
 	want(t, run(40, 500, line, "903", floorHead()), h7, "FAIL", 21835) // another touch count
 	want(t, run(20, 500, line, "904", floorHead()), h7, "FAIL", 21835) // another ticket
 	want(t, run(20, 500, line, "903", two), h7, "FAIL", -1)            // another row text
+}
+func TestAdaptiveStep(t *testing.T) {
+	// Fractional steps and decoupled bands parse cleanly.
+	f := mk(
+		row("tools/code", "step", "1", "-", "budget", "on"),
+		row("xbe/bench/ms", "step", "0.5", "4%", "none", "on"),
+		row("xbe/bench/zero", "step", "0", "4%", "none", "on"),
+		row("xbe/bench/lock", "lock", "-", "4%", "none", "on"),
+	)
+	if _, err := ParseTargets(f); err != nil {
+		t.Fatal(err)
+	}
+	// Per-row Steps override: 0.5% of 10000 = 50 -> allowed 9950.
+	r, err := Judge(Input{
+		Head: f, Base: f,
+		HeadVal: m{"tools/code": 9950, "xbe/bench/ms": 100, "xbe/bench/zero": 104, "xbe/bench/lock": 104},
+		BaseVal: m{"tools/code": 10000, "xbe/bench/ms": 100, "xbe/bench/zero": 100, "xbe/bench/lock": 100},
+		Added:   m{"tools/code": 10000},
+		Steps:   map[string]float64{"tools/code": 0.5},
+	})
+	chk(t, err == nil && r.Verdict == "PASS", err, r.Line())
+	x := get(t, r, "tools/code")
+	chk(t, x.Allowed == 9950 && x.Step == 0.5 && x.DefaultStep == 1 && !x.Backoff, x)
+
+	// Owner backoff judges at step=0 (zero-regression) and marks Backoff=true with pre-backoff Step.
+	r, err = Judge(Input{
+		Head: f, Base: f,
+		HeadVal:   m{"tools/code": 10000, "xbe/bench/ms": 100, "xbe/bench/zero": 100, "xbe/bench/lock": 100},
+		BaseVal:   m{"tools/code": 10000, "xbe/bench/ms": 100, "xbe/bench/zero": 100, "xbe/bench/lock": 100},
+		Added:     m{"tools/code": 10000},
+		Steps:     map[string]float64{"tools/code": 0.5},
+		Approvals: []byte("backoff tools/code\n"),
+	})
+	chk(t, err == nil && r.Verdict == "PASS", err, r.Line())
+	x = get(t, r, "tools/code")
+	chk(t, x.Allowed == 10000 && x.Backoff && x.Step == 0.5, x)
+
+	// Best low-water mark anchors noisy band rows to min(base, best) + band.
+	r, err = Judge(Input{
+		Head: f, Base: f,
+		HeadVal: m{"tools/code": 10000, "xbe/bench/ms": 105, "xbe/bench/zero": 100, "xbe/bench/lock": 105},
+		BaseVal: m{"tools/code": 10000, "xbe/bench/ms": 103, Best + "xbe/bench/ms": 100, "xbe/bench/zero": 100, "xbe/bench/lock": 103, Best + "xbe/bench/lock": 100},
+	})
+	chk(t, err == nil && r.Verdict == "FAIL", err, r.Line())
+	want(t, r, "xbe/bench/ms", "FAIL", 104)
+	want(t, r, "xbe/bench/lock", "FAIL", 104)
+	chk(t, get(t, r, "xbe/bench/ms").HasBand && !get(t, r, "tools/code").HasBand, r.Rows)
+
+	// A zero best/<key> never collapses anchor, and an unmeasured report band row sets Measured=false.
+	repRow := mk(row("tools/h7/bench", "step", "5", "4%", "none", "report"))
+	r, err = Judge(Input{
+		Head: repRow, Base: repRow,
+		HeadVal: m{},
+		BaseVal: m{"tools/h7/bench": 100, Best + "tools/h7/bench": 0},
+	})
+	chk(t, err == nil && r.Verdict == "PASS", err, r.Line())
+	bx := get(t, r, "tools/h7/bench")
+	chk(t, bx.HasBand && !bx.Measured && bx.Allowed == 104, bx)
+
+	// HalveStep snaps values < 0.1 to 0.
+	chk(t, HalveStep(1) == 0.5 && HalveStep(0.5) == 0.25 && HalveStep(0.25) == 0.125 && HalveStep(0.125) == 0 && HalveStep(0) == 0, "HalveStep")
+
+	// Tightening lock/report -> step/on must not loosen.
+	base := mk(row("tools/code", "lock", "-", "-", "budget", "report"))
+	head := mk(row("tools/code", "step", "1", "-", "budget", "on"))
+	r, err = Judge(Input{Head: head, Base: base, HeadVal: m{"tools/code": 100}, BaseVal: m{"tools/code": 100}})
+	chk(t, err == nil && len(r.Loosenings) == 0 && r.Verdict == "PASS", err, r)
 }
 func TestImports(t *testing.T) {
 	foreign := func(name string, src any) (bad []string) {

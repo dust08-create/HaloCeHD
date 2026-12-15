@@ -192,22 +192,23 @@ func TestReleaseRows(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, want, x, pin string
-		asm, extra         int64
+		asm, extra, devEx  int64
 		pg                 int
 		noBase             bool
 	}{
-		{"identical release, nothing paid", "PASS", "A", "k1", 1000, 200, 2, false},
-		{"saving under 1 %", "FAIL xbe/release/bytes", "B", "k1", 990, 200, 2, false},
-		{"saving of 1 %", "PASS", "B", "k1", 980, 200, 2, false},
-		{"unassigned owes its 1 % too", "FAIL xbe/release/bytes/unassigned", "B", "k1", 1000, 200, 2, false},
-		{"changed with equal bytes", "FAIL xbe/release/bytes", "B", "k1", 1000, 200, 2, false},
-		{"bytes up", "FAIL xbe/release/bytes", "B", "k1", 1010, 200, 2, false},
-		{"pinned kernel differs", "FAIL xbe/release/bytes", "A", "k2", 1000, 200, 2, false},
-		{"playtest over the 10 MB cap", "FAIL xbe/playtest/extra", "B", "k1", 980, 11 << 20, 2, false},
-		{"pages up", "FAIL xbe/release/pages", "A", "k1", 1000, 200, 3, false},
-		{"missing base image", "TOOL", "A", "k1", 1000, 200, 2, true},
+		{"identical release, nothing paid", "PASS", "A", "k1", 1000, 200, 0, 2, false},
+		{"saving under 1 %", "FAIL xbe/release/bytes", "B", "k1", 990, 200, 0, 2, false},
+		{"saving of 1 %", "PASS", "B", "k1", 980, 200, 0, 2, false},
+		{"unassigned owes its 1 % too", "FAIL xbe/release/bytes/unassigned", "B", "k1", 1000, 200, 0, 2, false},
+		{"changed with equal bytes", "FAIL xbe/release/bytes", "B", "k1", 1000, 200, 0, 2, false},
+		{"bytes up", "FAIL xbe/release/bytes", "B", "k1", 1010, 200, 0, 2, false},
+		{"pinned kernel differs", "FAIL xbe/release/bytes", "A", "k2", 1000, 200, 0, 2, false},
+		{"playtest over the 10 MB cap", "FAIL xbe/playtest/extra", "B", "k1", 980, 11 << 20, 0, 2, false},
+		{"dev over the 10 MB memEnd cap", "FAIL xbe/dev/region", "B", "k1", 980, 200, 11 << 20, 2, false},
+		{"pages up", "FAIL xbe/release/pages", "A", "k1", 1000, 200, 0, 3, false},
+		{"missing base image", "TOOL", "A", "k1", 1000, 200, 0, 2, true},
 	} {
-		st := &buildStage{Head: []*flavBuild{fb("release", c.asm, c.x, c.pin, 0), fb("playtest", c.asm+c.extra, c.x, c.pin, c.extra), fb("dev", c.asm+300, c.x, c.pin, 0)},
+		st := &buildStage{Head: []*flavBuild{fb("release", c.asm, c.x, c.pin, 0), fb("playtest", c.asm+c.extra, c.x, c.pin, c.extra), fb("dev", c.asm+300, c.x, c.pin, c.devEx)},
 			Base: fb("release", 1000, "A", "k1", 0)}
 		if c.noBase {
 			st.Base.A = nil

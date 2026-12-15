@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -315,7 +316,7 @@ func mapSizes(addrs []mapAddr) (map[string][]mapAddr, func(uint32) int) {
 			text = append(text, a.addr)
 		}
 	}
-	sort.Slice(text, func(i, j int) bool { return text[i] < text[j] })
+	slices.Sort(text)
 	return byName, func(a uint32) int {
 		i := sort.Search(len(text), func(i int) bool { return text[i] > a })
 		if i == len(text) || text[i]-a > mapMaxSize {
@@ -408,7 +409,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		}
 		if len(cands) > 0 {
 			used[s.Name] = true
-			sort.Slice(cands, func(i, j int) bool { return cands[i].addr < cands[j].addr })
+			slices.SortFunc(cands, func(a, b mapAddr) int { return cmp.Compare(a.addr, b.addr) })
 			ms.Addr = cands[0].addr
 			ms.Bytes = sizeOf(cands[0].addr)
 			var parts []string
@@ -430,7 +431,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		}
 		if len(parts) > 0 {
 			used[g.Name] = true
-			sort.Strings(parts)
+			slices.Sort(parts)
 			gaddr[i] = strings.Join(parts, "|")
 		}
 	}
@@ -603,7 +604,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		return nil, err
 	}
 	// DRAFT_DESCRIPTIONS.tsv
-	sort.Strings(drafts)
+	slices.Sort(drafts)
 	if err := write("DRAFT_DESCRIPTIONS.tsv", "id\tkind\towner_text\tagent_text\n"+strings.Join(drafts, "\n")+map[bool]string{true: "\n", false: ""}[len(drafts) > 0]); err != nil {
 		return nil, err
 	}
@@ -645,7 +646,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 						names = append(names, e.to.Name)
 					}
 				}
-				sort.Strings(names)
+				slices.Sort(names)
 				more := ""
 				if len(names) > 12 {
 					more = fmt.Sprintf(" and %d more", len(names)-12)
@@ -680,12 +681,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		b.WriteString("\n## Functions\n\nAddress and bytes are from the build's symbols; bytes is the distance to the next symbol. A symbol with no address is not in this build (compiled out, or inlined).\n\n")
 		b.WriteString("| symbol | address | bytes | where | what it does |\n|---|---|---|---|---|\n")
 		list := byModule[name]
-		sort.SliceStable(list, func(i, j int) bool {
-			if list[i].File != list[j].File {
-				return list[i].File < list[j].File
-			}
-			return list[i].Line < list[j].Line
-		})
+		slices.SortStableFunc(list, func(a, b *mapSym) int { return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line)) })
 		for _, s := range list {
 			by := ""
 			if s.Bytes > 0 {

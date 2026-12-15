@@ -23,15 +23,18 @@ var (
 	testsData = regexp.MustCompile(`^tests/[^/]+_(baseline|allow)\.txt$`)
 )
 
-// isToolData: a file of a tool's data folder (a .go file there is code), or a baseline or allow file of tests/.
+// isToolData: a file of a tool's data folder (a .go file there is code; targets.tsv is exempt), or a baseline or allow file of tests/.
 func isToolData(p string) bool {
+	if p == targetsFile {
+		return false
+	}
 	d := strings.Split(p, "/")
 	return len(d) > 3 && d[0] == "tools" && d[2] == "data" && path.Ext(p) != ".go" || testsData.MatchString(p)
 }
 
-// toolFile: a file under tools/ that is neither data, nor test data, nor documentation.
+// toolFile: a file under tools/ that is neither data, nor targets.tsv, nor test data, nor documentation.
 func toolFile(p string) bool {
-	return strings.HasPrefix(p, "tools/") && !isToolData(p) && !hasComponent(p, "testdata") && !strings.HasSuffix(p, ".md")
+	return strings.HasPrefix(p, "tools/") && p != targetsFile && !isToolData(p) && !hasComponent(p, "testdata") && !strings.HasSuffix(p, ".md")
 }
 
 // isToolCode is a tool file that is not a Go test; isGoTest is a Go test of a tool.

@@ -533,7 +533,7 @@ func (sp *spec) snapshot(ctx context.Context) *gitState {
 		return g
 	}
 	var tracked, untracked []string
-	for _, l := range strings.Split(strings.ReplaceAll(string(st), "\r\n", "\n"), "\n") {
+	for _, l := range strings.Split(normNL(string(st)), "\n") {
 		if len(l) <= 3 {
 			continue
 		}

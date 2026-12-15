@@ -11,8 +11,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+
+	"halo720/tools/ratchet"
 )
 
 func init() {
@@ -65,18 +68,18 @@ func realGate(ctx context.Context, c *Ctx, wt, ticket string) (int, error) {
 }
 
 type prReview struct {
-	State       string
-	Body        string
-	SubmittedAt time.Time
+	State       string    `json:"state"`
+	Body        string    `json:"body"`
+	SubmittedAt time.Time `json:"submittedAt"`
 }
 type prComment struct {
-	Body      string
-	CreatedAt time.Time
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // hasReviewOKLine is true when any line in body (trimmed, case-insensitive) is exactly "REVIEW: OK".
 func hasReviewOKLine(body string) bool {
-	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	body = normNL(body)
 	for _, line := range strings.Split(body, "\n") {
 		if strings.EqualFold(strings.TrimSpace(line), "REVIEW: OK") {
 			return true
@@ -117,28 +120,13 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 		return false, fmt.Sprintf("gh pr view failed: %v", err)
 	}
 	var v struct {
-		Reviews []struct {
-			State       string    `json:"state"`
-			Body        string    `json:"body"`
-			SubmittedAt time.Time `json:"submittedAt"`
-		} `json:"reviews"`
-		Comments []struct {
-			Body      string    `json:"body"`
-			CreatedAt time.Time `json:"createdAt"`
-		} `json:"comments"`
+		Reviews  []prReview  `json:"reviews"`
+		Comments []prComment `json:"comments"`
 	}
 	if err := json.Unmarshal([]byte(out), &v); err != nil {
 		return false, fmt.Sprintf("invalid gh pr view JSON: %v", err)
 	}
-	reviews := make([]prReview, 0, len(v.Reviews))
-	for _, r := range v.Reviews {
-		reviews = append(reviews, prReview{r.State, r.Body, r.SubmittedAt})
-	}
-	comments := make([]prComment, 0, len(v.Comments))
-	for _, c := range v.Comments {
-		comments = append(comments, prComment{c.Body, c.CreatedAt})
-	}
-	return prReviewOK(reviews, comments, sinceT), ""
+	return prReviewOK(v.Reviews, v.Comments, sinceT), ""
 }
 
 // stampWhy is "" when the stamp allows a merge of head g onto main (whose merge base with g is mb), else the reason.
@@ -169,18 +157,47 @@ func (m *merger) install(ctx context.Context, name string) error {
 	return err
 }
 
-// writeValues records what lives outside the repository (main's coverage) in H7_STATE/values.tsv, the base
-// the budget and cover stages use. It never depends on any PM folder: a missing state dir is the only stop.
+// writeValues records what lives outside the repository (main's coverage, adaptive step overrides, and noise-band low-water marks)
+// in H7_STATE/values.tsv, the base the budget and cover stages use.
 func writeValues(_ string, rep *Report) {
 	if stateDir() == "" {
 		return
 	}
-	v := readValues()
+	v, steps := readValues(), readSteps()
 	delete(v, "pm/code") // the retired PM-code row (#931): a stale value must not linger as a base
 	maps.Copy(v, coverValues(rep))
+	if rep != nil && rep.Ratchet != nil {
+		for _, x := range rep.Ratchet.Rows {
+			if x.Backoff {
+				steps[x.Key] = ratchet.HalveStep(x.Step)
+			}
+			if x.Grant > 0 && x.DefaultStep > 0 {
+				steps[x.Key] = x.DefaultStep
+			}
+			if x.HasBand && x.Measured && x.Head > 0 {
+				bk := ratchet.Best + x.Key
+				if cur, ok := v[bk]; !ok {
+					if x.Base > 0 && x.Base < x.Head {
+						v[bk] = x.Base
+					} else {
+						v[bk] = x.Head
+					}
+				} else if x.Head < cur {
+					v[bk] = x.Head
+				}
+			}
+		}
+	}
+	lines := make(map[string]string, len(v)+len(steps))
+	for k, n := range v {
+		lines[k] = strconv.FormatInt(n, 10)
+	}
+	for k, f := range steps {
+		lines[ratchet.StepPrefix+k] = strconv.FormatFloat(f, 'f', -1, 64)
+	}
 	var b strings.Builder
-	for _, k := range slices.Sorted(maps.Keys(v)) {
-		fmt.Fprintf(&b, "%s\t%d\n", k, v[k])
+	for _, k := range slices.Sorted(maps.Keys(lines)) {
+		fmt.Fprintf(&b, "%s\t%s\n", k, lines[k])
 	}
 	os.MkdirAll(stateDir(), 0o755)
 	os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte(b.String()), 0o644)

@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -112,7 +113,7 @@ func gcCounts(ld string) map[string]int {
 // objects are built with cloning off, so this should not fire).
 func cloneKept(x string, compiled []string, gc map[string]bool) bool {
 	p := x + "."
-	i := sort.SearchStrings(compiled, p)
+	i, _ := slices.BinarySearch(compiled, p)
 	for ; i < len(compiled) && strings.HasPrefix(compiled[i], p); i++ {
 		c := compiled[i]
 		r := c[len(p):]
@@ -308,7 +309,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 			gc = append(gc, s)
 		}
 	}
-	sort.Strings(gc)
+	slices.Sort(gc)
 
 	res := &analysisRes{Flavour: sp.fl.Name, GC: gc, Defs: compiled}
 	var hashes []string
@@ -405,24 +406,7 @@ func analysisCachePut(dir, key string, r *analysisRes) {
 		os.Remove(tmp.Name())
 		return
 	}
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	type ent struct {
-		name string
-		t    time.Time
-	}
-	var all []ent
-	for _, e := range ents {
-		if st, err := e.Info(); err == nil && strings.HasSuffix(e.Name(), ".json") {
-			all = append(all, ent{e.Name(), st.ModTime()})
-		}
-	}
-	sort.Slice(all, func(i, k int) bool { return all[i].t.After(all[k].t) })
-	for i := analysisKeep; i < len(all); i++ {
-		os.Remove(filepath.Join(dir, all[i].name))
-	}
+	pruneOldest(dir, analysisKeep, func(e os.DirEntry, _ fs.FileInfo) bool { return strings.HasSuffix(e.Name(), ".json") }, os.Remove)
 }
 
 // analysisLink runs (or takes from the cache) the analysis link of every flavour of the recipe, in parallel.
@@ -482,20 +466,13 @@ func analysisLink(ctx context.Context, root string, dirty bool) ([]*analysisRes,
 	return out, nil
 }
 
-type analysisOnce struct {
-	once sync.Once
-	res  []*analysisRes
-	err  error
-}
-
-var analysisMemo sync.Map // *Env -> *analysisOnce
+var analysisMemo memoMap[*Env, []*analysisRes]
 
 // analysisOf is the analysis of the tree e judges, computed once per Env however many checks ask.
 func analysisOf(ctx context.Context, e *Env) ([]*analysisRes, error) {
-	v, _ := analysisMemo.LoadOrStore(e, &analysisOnce{})
-	o := v.(*analysisOnce)
-	o.once.Do(func() { o.res, o.err = analysisLink(ctx, e.Root, e.Mode == ModeCheck) })
-	return o.res, o.err
+	return analysisMemo.get(e, func() ([]*analysisRes, error) {
+		return analysisLink(ctx, e.Root, e.Mode == ModeCheck)
+	})
 }
 
 // toolHint adds the fix to an error that says a tool was not found (a checkout outside the project folder has no

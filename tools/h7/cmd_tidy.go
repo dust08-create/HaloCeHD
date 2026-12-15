@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -238,15 +237,9 @@ func (t *tidy) report(out io.Writer, detail, cut bool, gc string) int {
 		line += "; STOPPED at the time budget (a partial run is safe)"
 	}
 	fmt.Fprintln(out, line)
-	acts := append([]tidyAct(nil), t.Acts...)
-	sort.SliceStable(acts, func(i, j int) bool {
-		if acts[i].Kind != acts[j].Kind {
-			return acts[i].Kind < acts[j].Kind
-		}
-		if acts[i].Verb != acts[j].Verb {
-			return acts[i].Verb < acts[j].Verb
-		}
-		return acts[i].Path < acts[j].Path
+	acts := slices.Clone(t.Acts)
+	slices.SortStableFunc(acts, func(a, b tidyAct) int {
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Verb, b.Verb), cmp.Compare(a.Path, b.Path))
 	})
 	if detail {
 		keys := slices.Sorted(maps.Keys(byKind))

@@ -13,12 +13,13 @@ func TestParseOwnerComments(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 15, 10, 30, 0, 0, time.UTC)
 	cs := []ghComment{
-		{Login: "dust08-create", Body: "Grant #931: tools/code/h7 +10\r\nvalve tools/code/* 3fa9c2d1\r\nGrant #999: tools/code/h7 +5\r\n", CreatedAt: at},
-		{Login: "someone-else", Body: "Grant #931: tools/code/h7 +999\r\nvalve tools/code/* deadbeef", CreatedAt: at},
+		{Login: "dust08-create", Body: "Grant #931: tools/code/h7 +10\r\nvalve tools/code/* 3fa9c2d1\r\nbackoff tools/code\r\ntradeoff xbe/release/bytes +512\r\ntradeoff xbe/release/ram\r\nGrant #999: tools/code/h7 +5\r\n", CreatedAt: at},
+		{Login: "someone-else", Body: "Grant #931: tools/code/h7 +999\r\nvalve tools/code/* deadbeef\r\nbackoff tools/code\r\ntradeoff xbe/release/bytes +999", CreatedAt: at},
 	}
 	g, a := parseOwnerComments(cs, "931")
 	errIf(t, string(g) != "2026-12-15T10:30\t931\ttools/code/h7\t10\n", "grants = %q", g)
-	errIf(t, string(a) != "valve tools/code/* 3fa9c2d1\n", "approvals = %q", a)
+	wantA := "valve tools/code/* 3fa9c2d1\nbackoff tools/code\ntradeoff xbe/release/bytes +512\ntradeoff xbe/release/ram\n"
+	errIf(t, string(a) != wantA, "approvals = %q", a)
 }
 
 func TestOwnerTextsCombinesLocalAndGitHub(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"unicode"
@@ -29,7 +28,7 @@ type fileTree struct {
 }
 
 func newTree(paths []string, read func(context.Context, []string) ([][]byte, error)) *fileTree {
-	sort.Strings(paths)
+	slices.Sort(paths)
 	t := &fileTree{paths: paths, set: map[string]bool{}, dirs: map[string]bool{}, read: read, cache: map[string]string{}}
 	for _, p := range paths {
 		t.set[p] = true
@@ -105,61 +104,53 @@ func normNL(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 }
 
-var treeCache sync.Map // *Env -> *treeOnce
-
-type treeOnce struct {
+// memoMap caches a single-flight computation per key.
+type onceVal[V any] struct {
 	once sync.Once
-	t    *fileTree
+	val  V
 	err  error
 }
+type memoMap[K comparable, V any] struct{ m sync.Map }
+
+func (c *memoMap[K, V]) get(k K, fn func() (V, error)) (V, error) {
+	v, _ := c.m.LoadOrStore(k, &onceVal[V]{})
+	o := v.(*onceVal[V])
+	o.once.Do(func() { o.val, o.err = fn() })
+	return o.val, o.err
+}
+
+var treeCache memoMap[*Env, *fileTree]
 
 // treeOf lists the repository once per run; the static checks run in parallel and share it.
 func treeOf(ctx context.Context, e *Env) (*fileTree, error) {
-	v, _ := treeCache.LoadOrStore(e, &treeOnce{})
-	o := v.(*treeOnce)
-	o.once.Do(func() {
+	return treeCache.get(e, func() (*fileTree, error) {
 		var paths []string
 		if e.Mode == ModeGate {
 			b, err := e.Git(ctx, "ls-tree", "-r", "-z", "--name-only", "HEAD")
 			if err != nil {
-				o.err = err
-				return
+				return nil, err
 			}
 			paths = splitNul(b)
 		} else {
 			b, err := e.Git(ctx, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 			if err != nil {
-				o.err = err
-				return
+				return nil, err
 			}
 			for _, p := range splitNul(b) {
 				if _, err := os.Lstat(filepath.Join(e.Root, filepath.FromSlash(p))); err == nil {
 					paths = append(paths, p)
 				}
 			}
-			paths = dedupe(paths)
+			paths = uniq(paths)
 		}
-		o.t = newTree(paths, func(c context.Context, rels []string) ([][]byte, error) { return e.ReadMany(c, rels) })
+		return newTree(paths, e.ReadMany), nil
 	})
-	return o.t, o.err
 }
 
 func splitNul(b []byte) []string {
 	var out []string
 	for _, p := range strings.Split(strings.TrimRight(string(b), "\x00"), "\x00") {
 		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-func dedupe(in []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, p := range in {
-		if !seen[p] {
-			seen[p] = true
 			out = append(out, p)
 		}
 	}

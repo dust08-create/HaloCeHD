@@ -25,7 +25,7 @@ type tsv struct {
 
 func parseTSV(file, text string, want []string) (*tsv, error) {
 	t := &tsv{file: file}
-	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	lines := strings.Split(normNL(text), "\n")
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], "#") {
 		return nil, fmt.Errorf("%s: line 1 must be the column header starting with #", file)
 	}

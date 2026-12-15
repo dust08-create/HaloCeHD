@@ -32,7 +32,7 @@ type isaTable struct{ rows map[string]isaRow }
 
 func parseIsaTable(text string) (*isaTable, error) {
 	t := &isaTable{rows: map[string]isaRow{}}
-	for n, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+	for n, l := range strings.Split(normNL(text), "\n") {
 		if l == "" || l[0] == '#' {
 			continue
 		}

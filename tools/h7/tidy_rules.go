@@ -9,7 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -303,7 +303,7 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 			us = append(us, unit{name, p, fi.Size(), fi.ModTime()})
 		}
 	}
-	sort.Slice(us, func(i, j int) bool { return us[i].mt.After(us[j].mt) })
+	slices.SortFunc(us, func(a, b unit) int { return b.mt.Compare(a.mt) })
 	take := make([]bool, len(us))
 	why := make([]string, len(us))
 	var rest int64

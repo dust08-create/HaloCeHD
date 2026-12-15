@@ -125,22 +125,45 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 		v["xbe/playtest/extra"] = memEnd(play.A.Xbe) - memEnd(rel.Xbe)
 	}
 	if dev != nil && dev.A != nil {
-		v["xbe/dev/region"] = dev.A.CaveUsed - rel.CaveUsed
+		v["xbe/dev/region"] = memEnd(dev.A.Xbe) - memEnd(rel.Xbe)
 	}
 	return v, nil
 }
 
-// readValues reads values.tsv (`key<TAB>value`); a missing file is no values.
-func readValues() map[string]int64 {
-	v := map[string]int64{}
+// eachValue calls fn for each tab-separated line in H7_STATE/values.tsv.
+func eachValue(fn func(k, s string)) {
 	b, _ := os.ReadFile(filepath.Join(stateDir(), "values.tsv"))
 	for _, l := range strings.Split(string(b), "\n") {
-		k, s, _ := strings.Cut(strings.TrimSpace(l), "\t")
-		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-			v[k] = n
+		if k, s, ok := strings.Cut(strings.TrimSpace(l), "\t"); ok {
+			fn(k, s)
 		}
 	}
+}
+
+// readValues reads integer rows of values.tsv (`key<TAB>value`), skipping step/ float overrides.
+func readValues() map[string]int64 {
+	v := map[string]int64{}
+	eachValue(func(k, s string) {
+		if !strings.HasPrefix(k, ratchet.StepPrefix) {
+			if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+				v[k] = n
+			}
+		}
+	})
 	return v
+}
+
+// readSteps reads per-row adaptive step overrides (`step/<key><TAB>float`) from values.tsv.
+func readSteps() map[string]float64 {
+	st := map[string]float64{}
+	eachValue(func(k, s string) {
+		if row, ok := strings.CutPrefix(k, ratchet.StepPrefix); ok {
+			if f, err := strconv.ParseFloat(s, 64); err == nil {
+				st[row] = f
+			}
+		}
+	})
+	return st
 }
 
 // budgetVals measures head and base: what git, the build stage and pagecost know. A measurer that did not run leaves its
@@ -265,7 +288,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if err == nil {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
 	}
-	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Ticket: ticket}
+	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Steps: readSteps(), Ticket: ticket}
 	if e.stage.Load() == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
 		in.Unchanged = []string{"xbe/"}
 	} else if e.pages.Load() == nil {

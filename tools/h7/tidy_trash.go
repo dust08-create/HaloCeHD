@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -92,12 +92,7 @@ func writeManifest(path string, items []trashItem) error {
 }
 
 func dropManifestLine(path, name string) {
-	var keep []trashItem
-	for _, it := range readManifest(path) {
-		if it.Name != name {
-			keep = append(keep, it)
-		}
-	}
+	keep := slices.DeleteFunc(readManifest(path), func(it trashItem) bool { return it.Name == name })
 	if len(keep) == 0 {
 		os.Remove(path)
 		return
@@ -113,22 +108,9 @@ func restoreTrash(project, item string) (string, error) {
 		day, name = item[:i], item[i+1:]
 	} else {
 		name = item
-		days, _ := os.ReadDir(trashDir(project))
-		var ds []string
-		for _, d := range days {
-			if d.IsDir() {
-				ds = append(ds, d.Name())
-			}
-		}
-		sort.Sort(sort.Reverse(sort.StringSlice(ds)))
-		for _, d := range ds {
-			for _, it := range readManifest(filepath.Join(trashDir(project), d, manifestName)) {
-				if it.Name == name {
-					day = d
-					break
-				}
-			}
-			if day != "" {
+		for _, it := range listTrash(project) {
+			if it.Name == name {
+				day = it.Day
 				break
 			}
 		}
@@ -168,25 +150,21 @@ func restoreTrash(project, item string) (string, error) {
 	return found.Orig, nil
 }
 
-// listTrash is every trashed item, newest day first.
-func listTrash(project string) []struct {
+type trashListed struct {
 	Day string
 	trashItem
-} {
-	var out []struct {
-		Day string
-		trashItem
-	}
+}
+
+// listTrash is every trashed item, newest day first.
+func listTrash(project string) []trashListed {
+	var out []trashListed
 	days, _ := os.ReadDir(trashDir(project))
 	for i := len(days) - 1; i >= 0; i-- {
 		if !days[i].IsDir() {
 			continue
 		}
 		for _, it := range readManifest(filepath.Join(trashDir(project), days[i].Name(), manifestName)) {
-			out = append(out, struct {
-				Day string
-				trashItem
-			}{days[i].Name(), it})
+			out = append(out, trashListed{days[i].Name(), it})
 		}
 	}
 	return out
@@ -198,7 +176,7 @@ func rmTree(p string) error {
 	if err != nil {
 		return err
 	}
-	if fi.IsDir() && fi.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0 {
+	if fi.IsDir() && !isLink(fi.Mode()) {
 		ents, err := os.ReadDir(p)
 		if err != nil {
 			return err

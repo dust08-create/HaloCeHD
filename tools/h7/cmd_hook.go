@@ -158,7 +158,7 @@ func ghIssue58Body(cmd, cwd string) (string, bool) {
 			p = filepath.Join(cwd, p)
 		}
 		if b, err := os.ReadFile(p); err == nil {
-			return strings.ReplaceAll(string(b), "\r\n", "\n"), true
+			return normNL(string(b)), true
 		}
 		return "", false
 	}
@@ -206,5 +206,5 @@ func parseQuoted(s string, q byte) string {
 		}
 		b.WriteByte(s[i])
 	}
-	return strings.ReplaceAll(b.String(), "\r\n", "\n")
+	return normNL(b.String())
 }

@@ -22,14 +22,14 @@ func TestParseCover(t *testing.T) {
 	}
 }
 
-// A coverage drop FAILs with the approval line in the Fix; the line for this ticket and this value lets it pass.
+// A coverage drop beyond 0.2% jitter FAILs with the approval line in the Fix; within 0.2% PASSes.
 func TestJudgeCover(t *testing.T) {
 	base := map[string]int64{"cover/tools/h7": 812, "cover/tools/xbx": 500}
-	drop := map[string]int64{"tools/h7": 811, "tools/xbx": 600, "tools/new": 1}
+	drop := map[string]int64{"tools/h7": 809, "tools/xbx": 600, "tools/new": 1}
 	fs := judgeCover(drop, base, "", "923")
-	line := "valve cover/tools/h7 " + ratchet.Token("923\tcover/tools/h7", "81.1%")
-	errIf(t, len(fs) != 1 || fs[0].File != "tools/h7" || !strings.Contains(fs[0].Msg, "81.2% (main) to 81.1%") || !strings.HasSuffix(fs[0].Fix, line), "a drop of 0.1 must FAIL once: %+v", fs)
-	errIf(t, len(judgeCover(map[string]int64{"tools/h7": 812, "tools/xbx": 500}, base, "", "923")) != 0, "a refactor that keeps coverage must PASS")
+	line := "valve cover/tools/h7 " + ratchet.Token("923\tcover/tools/h7", "80.9%")
+	errIf(t, len(fs) != 1 || fs[0].File != "tools/h7" || !strings.Contains(fs[0].Msg, "81.2% (main) to 80.9%") || !strings.HasSuffix(fs[0].Fix, line), "a drop of 0.3 must FAIL once: %+v", fs)
+	errIf(t, len(judgeCover(map[string]int64{"tools/h7": 810, "tools/xbx": 498}, base, "", "923")) != 0, "a drop within 0.2%% jitter must PASS")
 	errIf(t, len(judgeCover(drop, base, "x\n"+line+"\n", "923")) != 0, "the approved drop must PASS")
 	errIf(t, len(judgeCover(drop, base, line, "924")) != 1, "an approval for another ticket does not count")
 	errIf(t, len(judgeCover(map[string]int64{"tools/h7": 700}, base, line, "923")) != 1, "an approval for another value does not count")

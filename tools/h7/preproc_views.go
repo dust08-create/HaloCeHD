@@ -43,7 +43,7 @@ func allocFlatten(name, cpp string) *allocView {
 	var sb strings.Builder
 	file, line := "", 0
 	keep := false
-	for _, l := range strings.Split(strings.ReplaceAll(cpp, "\r\n", "\n"), "\n") {
+	for _, l := range strings.Split(normNL(cpp), "\n") {
 		if strings.HasPrefix(l, "# ") && len(l) > 2 && l[2] >= '0' && l[2] <= '9' {
 			f := strings.Fields(l)
 			if q := strings.Index(l, `"`); q > 0 && len(f) >= 3 {
