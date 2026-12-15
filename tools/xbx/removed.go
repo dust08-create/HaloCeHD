@@ -10,7 +10,7 @@ func init() {
 		{"deploy", "trial-boot a build, hold it healthy, promote it to dev.xbe"},
 		{"good show", "show the boot files and which builds they are"},
 		{"good set", "make a build the good.xbe fallback"},
-		{"crash ls","list crash reports and the boot guard counters"},
+		{"crash ls", "list crash reports and the boot guard counters"},
 		{"crash pull", "download the crash logs from the console, optionally decode"},
 		{"crash decode", "decode crash reports and name the crash site"},
 		{"crash mem", "read the game's memory out of a full crash dump"},
@@ -24,11 +24,10 @@ func init() {
 		{"recover dump", "end the crash hold, then take a full crash dump next boot"},
 	} {
 		register(&Cmd{
-			Name:    s.name,
-			Short:   s.what,
-			Summary: s.what,
-			Usage:   "xbx --ticket N " + s.name,
-			Help:    "Its console side and its code were removed in #733.",
+			Name:  s.name,
+			Short: s.what,
+			Usage: "xbx --ticket N " + s.name,
+			Help:  "Its console side and its code were removed in #733.",
 			Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 				return func(c *Ctx, _ []string) int { return c.Refuse("unavailable", removedMsg, nil) }
 			},

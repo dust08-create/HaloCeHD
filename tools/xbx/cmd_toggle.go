@@ -9,10 +9,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "toggle",
-		Short:   "switch a console feature on or off, or show it",
-		Summary: "switch a named console feature on or off, or show it (camo); verified by reading the state back",
-		Usage:   "xbx --ticket N toggle NAME on|off|show   |   xbx toggle --list",
+		Name:  "toggle",
+		Short: "switch a console feature on or off, or show it",
+		Usage: "xbx --ticket N toggle NAME on|off|show   |   xbx toggle --list",
 		Help: `
 A toggle is a row of tools/xbx/data/toggles.tsv: the symbol that is written, the values, the
 symbol that is read to know the state, and whether the game applies the write at once (level) or
@@ -39,7 +38,6 @@ Exit codes: 0 the console shows the asked state; 1 the write was refused or the 
 change in time; 2 refused (unknown toggle or action, no seat, no symbols for the console's build); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			list := fs.Bool("list", false, "list the toggles")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				ts, err := loadToggles()
 				if err != nil {
@@ -66,7 +64,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 				if act != "on" && act != "off" && act != "show" {
 					return c.Refuse("bad-action", fmt.Sprintf("action %q: want on, off or show", act), nil)
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

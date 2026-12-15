@@ -92,10 +92,9 @@ func (c cond) eval(st StatusInfo, mem uint32) (bool, string) {
 
 func init() {
 	register(&Cmd{
-		Name:    "wait",
-		Short:   "wait until status fields or memory meet conditions",
-		Summary: "wait until status fields or memory values meet conditions (map loaded, frame N, a flag set)",
-		Usage:   "xbx --ticket N wait [--timeout D] COND...",
+		Name:  "wait",
+		Short: "wait until status fields or memory meet conditions",
+		Usage: "xbx --ticket N wait [--timeout D] COND...",
 		Help: `
 Polls the console at 20 Hz (data/timings.tsv wait_poll_ms) until every COND holds, or the
 timeout passes. A COND is NAME OP VALUE as one argument, OP one of == != >= <= > <:
@@ -114,7 +113,6 @@ Exit codes: 0 every condition held (the values are printed); 1 timeout with the 
 (the last values are printed); 2 refused (bad condition, no seat, no symbols); 3 the console was
 silent at the end of the timeout (or never answered).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
 					return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)", nil)
@@ -127,7 +125,7 @@ silent at the end of the timeout (or never answered).`,
 					}
 					conds = append(conds, cd)
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

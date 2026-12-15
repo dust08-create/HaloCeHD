@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -22,10 +23,9 @@ func logLine(l MenuLog) string {
 
 func init() {
 	register(&Cmd{
-		Name:    "map",
-		Short:   "go to a level through the game's menus, or --direct",
-		Summary: "go to a level through the game's own menus (checked with the screen id), or --direct to load it at once",
-		Usage:   "xbx --ticket N map LEVEL [--diff D] [--look] [--direct]",
+		Name:  "map",
+		Short: "go to a level through the game's menus, or --direct",
+		Usage: "xbx --ticket N map LEVEL [--diff D] [--look] [--direct]",
 		Help: `
 The default way to a level is the menus: from the main menu campaign-open, the level carousel (shortest way round, it wraps) and campaign-go of data/menus.tsv are walked
 (each step: the screen it starts from, the presses, the screen it must reach; a wrong screen stops
@@ -52,7 +52,6 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 			direct := fs.Bool("direct", false, "load the map at once, no menus")
 			from := fs.String("from", "", "the level the carousel opens on (default: the level last played, remembered in agent/menu_last.json)")
 			look := fs.Bool("look", false, "a tiny picture after each menu step")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
 					return c.Refuse("usage", "want: map LEVEL", nil)
@@ -80,13 +79,13 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				if !*direct && level != "ui" && indexOf(levels, level) < 0 {
+				if !*direct && level != "ui" && slices.Index(levels, level) < 0 {
 					return c.Refuse("no-route", fmt.Sprintf("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")), nil)
 				}
-				if *from != "" && indexOf(levels, *from) < 0 {
+				if *from != "" && slices.Index(levels, *from) < 0 {
 					return c.Refuse("bad-from", fmt.Sprintf("--from %q: want one of %s", *from, strings.Join(levels, " ")), nil)
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
@@ -108,13 +107,13 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				var text strings.Builder
 				// the carousel opens on the level last played from it (and wraps): where it stands is needed
 				start := *from
-				if start == "" && indexOf(levels, st.Map) >= 0 {
+				if start == "" && slices.Index(levels, st.Map) >= 0 {
 					start = st.Map
 				}
 				if start == "" {
 					start = readMenuLast()
 				}
-				if indexOf(levels, start) < 0 {
+				if slices.Index(levels, start) < 0 {
 					return c.Refuse("no-start", "the carousel wraps and opens on the level last played (any map xbx saw a level in is remembered), which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)", nil)
 				}
 				if st.Map != "ui" {
@@ -177,7 +176,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					}
 					time.Sleep(200 * time.Millisecond)
 				}
-				if indexOf(levels, last.Map) >= 0 {
+				if slices.Index(levels, last.Map) >= 0 {
 					writeMenuLast(last.Map) // what the carousel will open on next time
 				}
 				if last.Map != level {
@@ -197,10 +196,9 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 		},
 	})
 	register(&Cmd{
-		Name:    "menu",
-		Short:   "show the screen id, or walk a menu route",
-		Summary: "which screen is up (the top widget's id), or walk a menu route from data/menus.tsv with each step checked",
-		Usage:   "xbx --ticket N menu [ROUTE] [--list] [--look]",
+		Name:  "menu",
+		Short: "show the screen id, or walk a menu route",
+		Usage: "xbx --ticket N menu [ROUTE] [--list] [--look]",
 		Help: `
 Without ROUTE: prints the screen id (the name of the top UI widget, read with peeks: no picture) and the
 map name. An agent navigates by this: press, check the id, decide, press again; take a tiny shot only
@@ -216,7 +214,6 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			list := fs.Bool("list", false, "list the routes")
 			look := fs.Bool("look", false, "a tiny picture after each step")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				m, err := loadMenus()
 				if err != nil {
@@ -244,7 +241,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

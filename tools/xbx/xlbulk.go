@@ -29,7 +29,6 @@ const (
 	jobRename = 6
 	jobPut    = 7
 	jobGet    = 8
-	jobMkdir  = 9
 )
 
 // Job states.
@@ -45,7 +44,6 @@ const (
 	stBusy     = 0x30
 	stNoJob    = 0x31
 	stNotReady = 0x32
-	stNoWorker = 0x33
 	stCRC      = 0x43
 	stProt     = 0x46
 )
@@ -250,12 +248,6 @@ func (x *XL) Poll(id uint32, deadline time.Time) (*JobRes, error) {
 		r.Data = append([]byte(nil), p[48:48+rl]...)
 	}
 	return r, nil
-}
-
-// xlStatusIs: err is a console status reply with this code.
-func xlStatusIs(err error, code uint32) bool {
-	var xe *xlError
-	return errors.As(err, &xe) && xe.Code == code
 }
 
 // WaitJob polls until the job is done or failed, or (wantRdy) the console says the stream is

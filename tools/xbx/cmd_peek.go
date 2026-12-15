@@ -9,10 +9,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "peek",
-		Short:   "read console memory by address or symbol",
-		Summary: "read console memory, raw or by symbol, several targets in one call",
-		Usage:   "xbx --ticket N peek [--max-len N] SPEC[:LEN]...",
+		Name:  "peek",
+		Short: "read console memory by address or symbol",
+		Usage: "xbx --ticket N peek [--max-len N] SPEC[:LEN]...",
 		Help: `
 Reads memory on the console. Every SPEC is read in the same call, packed into as few datagrams
 as fit (up to 64 ranges and 1400 reply bytes each; a longer range is split over datagrams).
@@ -43,7 +42,6 @@ Example:
 Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, no symbols for the console's build, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			maxLen := fs.Int("max-len", 0, "longest range (0 = data/timings.tsv peek_max_len)")
-			bind := fs.String("bind", "", "PC adapter address")
 			full := fs.Bool("full", false, "print every byte of a long range (the text shows the first 32 bytes; --json always has all)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
@@ -70,7 +68,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 						}
 					}
 				}
-				s, code := c.Open(*bind)
+				s, code := c.Open()
 				if s == nil {
 					return code
 				}

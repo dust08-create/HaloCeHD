@@ -60,3 +60,11 @@ func TestHelpSurfaceGroupsEveryCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestBindIsAGlobalFlag(t *testing.T) {
+	c := &Ctx{}
+	rest, err := stripGlobals(c, []string{"link", "--bind", "10.0.0.5", "hello", "--ticket=7"})
+	if err != nil || c.Bind != "10.0.0.5" || c.Ticket != "7" || strings.Join(rest, " ") != "link hello" {
+		t.Fatalf("bind %q ticket %q rest %v err %v", c.Bind, c.Ticket, rest, err)
+	}
+}

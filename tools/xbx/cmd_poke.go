@@ -9,10 +9,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "poke",
-		Short:   "write console memory by address or symbol",
-		Summary: "write console memory, raw or by symbol, several targets in one call; --code for code bytes",
-		Usage:   "xbx --ticket N poke [--code] SPEC=TYPE:VALUE...",
+		Name:  "poke",
+		Short: "write console memory by address or symbol",
+		Usage: "xbx --ticket N poke [--code] SPEC=TYPE:VALUE...",
 		Help: `
 Writes memory on the console. Every SPEC=VALUE is sent in the same call, packed into as few
 datagrams as fit (up to 64 entries and 1400 request bytes each). The console parses a whole
@@ -42,7 +41,6 @@ Example:
 Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refused (bad SPEC or VALUE, no symbols for the console's build, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			code := fs.Bool("code", false, "code poke")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
 					return c.Refuse("no-target", "give at least one SPEC=TYPE:VALUE (see: xbx poke --help)", nil)
@@ -61,7 +59,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 						return c.Refuse("bad-target", err.Error(), nil)
 					}
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
