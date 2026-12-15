@@ -356,10 +356,3 @@ func (s *bundleSink) step() error {
 	return nil
 }
 
-// localJoin maps a remote relative name onto a local root, refusing anything that would leave it.
-func localJoin(root, remote string) (string, bool) {
-	if remote == "" || strings.Contains(remote, "..") || strings.HasPrefix(remote, "/") || strings.ContainsAny(remote, `\:`) {
-		return "", false
-	}
-	return filepath.Join(root, filepath.FromSlash(remote)), true
-}

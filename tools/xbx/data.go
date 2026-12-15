@@ -60,18 +60,6 @@ func loadDataTSV(name string) ([]map[string]string, error) {
 	return readTSVFile(filepath.Join(d, name))
 }
 
-func loadDataJSON(name string, v any) error {
-	d, err := dataDir()
-	if err != nil {
-		return err
-	}
-	b, err := os.ReadFile(filepath.Join(d, name))
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, v)
-}
-
 // Timings is data/timings.tsv (key, value, unit, note).
 type Timings map[string]string
 

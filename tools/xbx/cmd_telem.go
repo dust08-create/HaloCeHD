@@ -17,17 +17,6 @@ import (
 // frame_us / cpu_us / gpu_us fields) are the ones the capture summary is about, and a console
 // without them gets a plain table instead of a summary.
 
-// ringStreams: the streams of kind ring, in the console's order.
-func ringStreams(infos []StreamInfo) []StreamInfo {
-	var out []StreamInfo
-	for _, s := range infos {
-		if s.Kind == xkRing {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func findStream(infos []StreamInfo, name string) (StreamInfo, bool) {
 	for _, s := range infos {
 		if s.Name == name {
