@@ -217,24 +217,7 @@ func (r *Recipe) ownerTag(tag, marker string) bool {
 	return false
 }
 
-// dbgTag: a dbg marker before an optional owner marker, the flavour suffix and the level suffix (t381d, t381dp, t381do).
-func (r *Recipe) dbgTag(tag, marker, ownerMarker string) bool {
-	for _, f := range r.tagSuffixes() {
-		for _, l := range r.levelSuffixes() {
-			head, ok := strings.CutSuffix(tag, f+l)
-			if !ok {
-				continue
-			}
-			head = strings.TrimSuffix(head, ownerMarker)
-			if h, ok := strings.CutSuffix(head, marker); ok && h != "" && !strings.HasSuffix(h, "-") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// detTag: the det-ctr marker before an optional owner marker, the flavour suffix and the level suffix (t779cdev, t779codev).
+// detTag: a dbg marker (owner true) or the det-ctr marker before an optional owner marker, the flavour suffix and the level suffix (t381d, t381dp, t779cdev, t779codev).
 func (r *Recipe) detTag(tag, marker, ownerMarker string, owner bool) bool {
 	for _, f := range r.tagSuffixes() {
 		for _, l := range r.levelSuffixes() {
@@ -284,7 +267,7 @@ func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 		if contains(dbg.Refuses, fl.Name) {
 			return fmt.Errorf("--dbg-stats is not supported on the %s flavour (it has no room in its cave for the debug lines)", fl.Name)
 		}
-		if !r.dbgTag(tag, dbg.TagMarker, owner.TagMarker) {
+		if !r.detTag(tag, dbg.TagMarker, owner.TagMarker, true) {
 			return fmt.Errorf("--dbg-stats builds need a tag ending in \"%s\" before the flavour suffix (e.g. t381d, t381dp)", dbg.TagMarker)
 		}
 	}

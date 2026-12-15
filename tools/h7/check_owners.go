@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -28,40 +27,6 @@ func init() {
 		Inputs: []string{"src/**", ownersModules, ownersEntries},
 		Run:    checkOwners,
 	})
-}
-
-type ownerModule struct {
-	Name  string
-	Globs []string
-}
-
-// parseModules reads modules.json keeping the file's key order.
-func parseModules(text string) ([]ownerModule, error) {
-	dec := json.NewDecoder(strings.NewReader(text))
-	tok, err := dec.Token()
-	if err != nil {
-		return nil, err
-	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return nil, fmt.Errorf("not a JSON object")
-	}
-	var out []ownerModule
-	for dec.More() {
-		k, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		name, _ := k.(string)
-		var globs []string
-		if err := dec.Decode(&globs); err != nil {
-			return nil, fmt.Errorf("module %q: not a list of glob strings", name)
-		}
-		out = append(out, ownerModule{name, globs})
-	}
-	if _, err := dec.Token(); err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 // entryModules lists the table names of entries.toml (`module = ["symbol", ...]`, a list may span lines).
@@ -107,22 +72,14 @@ func entryModules(text string) ([]string, error) {
 }
 
 func judgeOwners(srcFiles []string, modulesText, entriesText string) []Finding {
-	mods, err := parseModules(modulesText)
+	mods, err := sxParseModules(modulesText)
 	if err != nil {
 		return []Finding{{File: ownersModules, Rule: "owners", Msg: "unreadable: " + err.Error(),
 			Fix: `make it a JSON object of module name to a list of glob strings, e.g. {"gpu": ["src/gpu_*.c"]}`}}
 	}
 	var out []Finding
 	for _, p := range srcFiles {
-		var own []string
-		for _, m := range mods {
-			for _, g := range m.Globs {
-				if fnmatch(p, g) {
-					own = append(own, m.Name)
-					break
-				}
-			}
-		}
+		own := sxOwners(p, mods)
 		switch {
 		case len(own) == 0:
 			out = append(out, Finding{File: p, Rule: "owners", Msg: "has 0 module owners",

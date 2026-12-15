@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -238,59 +239,43 @@ func lineOf(text string, off int) int {
 	return strings.Count(text[:off], "\n") + 1
 }
 
-// fnmatch is Python's fnmatch.fnmatchcase: * crosses /, ? is one char, [seq] and [!seq] are classes.
+// fnmatch is Python's fnmatch.fnmatchcase: * crosses /, ? is one char, [seq] and [!seq] are classes. The pattern is
+// translated to a regexp once.
 func fnmatch(name, pat string) bool {
-	n, p := []rune(name), []rune(pat)
-	var class func(j int, c rune) (bool, int, bool)
-	class = func(j int, c rune) (bool, int, bool) {
-		j++
-		neg := j < len(p) && p[j] == '!'
-		if neg {
-			j++
-		}
-		start, hit := j, false
-		for j < len(p) && (p[j] != ']' || j == start) {
-			if j+2 < len(p) && p[j+1] == '-' && p[j+2] != ']' {
-				if p[j] <= c && c <= p[j+2] {
-					hit = true
+	re, ok := fnCache.Load(pat)
+	if !ok {
+		var b strings.Builder
+		b.WriteString("(?s)^")
+		for i := 0; i < len(pat); i++ {
+			switch c := pat[i]; c {
+			case '*':
+				b.WriteString(".*")
+			case '?':
+				b.WriteByte('.')
+			case '[':
+				k := i + 2 // the class ends at the first ] after its first character (after a !)
+				if k-1 < len(pat) && pat[k-1] == '!' {
+					k++
 				}
-				j += 3
-			} else {
-				if p[j] == c {
-					hit = true
+				k = min(k, len(pat))
+				j := strings.IndexByte(pat[k:], ']') + k
+				if j < k {
+					b.WriteString(`\[`)
+					continue
 				}
-				j++
+				cls := strings.ReplaceAll(pat[i+1:j], `\`, `\\`)
+				if cls[0] == '!' {
+					cls = "^" + cls[1:]
+				}
+				b.WriteString("[" + cls + "]")
+				i = j
+			default:
+				b.WriteString(regexp.QuoteMeta(pat[i : i+1]))
 			}
 		}
-		if j >= len(p) {
-			return false, 0, false
-		}
-		return hit != neg, j + 1, true
+		re, _ = fnCache.LoadOrStore(pat, regexp.MustCompile(b.String()+"$"))
 	}
-	var go_ func(i, j int) bool
-	go_ = func(i, j int) bool {
-		if j == len(p) {
-			return i == len(n)
-		}
-		switch p[j] {
-		case '*':
-			for k := i; k <= len(n); k++ {
-				if go_(k, j+1) {
-					return true
-				}
-			}
-			return false
-		case '?':
-			return i < len(n) && go_(i+1, j+1)
-		case '[':
-			if i < len(n) {
-				if ok, nj, valid := class(j, n[i]); valid {
-					return ok && go_(i+1, nj)
-				}
-			}
-			return i < len(n) && n[i] == '[' && go_(i+1, j+1)
-		}
-		return i < len(n) && n[i] == p[j] && go_(i+1, j+1)
-	}
-	return go_(0, 0)
+	return re.(*regexp.Regexp).MatchString(name)
 }
+
+var fnCache sync.Map // pattern -> *regexp.Regexp

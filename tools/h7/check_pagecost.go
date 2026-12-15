@@ -43,7 +43,7 @@ const (
 func init() {
 	registerCheck(&Check{
 		ID:     "pagecost",
-		Short:  "the release build's pages of RAM (cave, static buffers, kernel) are measured, growth against main needs a line in pagecost.tsv, and no probe symbol is in release",
+		Short:  "the release build's pages of RAM (cave, static buffers, kernel) are measured, each needs its line in pagecost.tsv (growth against main is the ratchet's), and no probe symbol is in release",
 		Rule:   "D-arch-306, D-arch-304, #808",
 		Inputs: slices.Concat(buildInputs, []string{pagecostList, pagecostDiag, buffersList, allocatorsFile, pagecostAddr, indirectList}),
 		Needs:  "build",

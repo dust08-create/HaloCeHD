@@ -54,73 +54,28 @@ type stackSite struct {
 	Text  string
 }
 
-// stripCode blanks comments and string/char literals to spaces (newlines kept, so offsets map to lines). asm
-// comments run from ; to the end of the line; C comments are /* */ and //.
+// stripCode blanks comments and string/char literals to spaces (newlines kept, so offsets map to lines); the quotes stay. asm
+// comments run from ; to the end of the line; C comments are /* */ and //, and a backslash escapes inside a literal.
 func stripCode(text string, asm bool) string {
-	t := []byte(text)
-	n := len(t)
-	out := make([]byte, 0, n)
-	blank := func(b []byte) {
-		for _, c := range b {
-			if c == '\n' {
-				out = append(out, '\n')
-			} else {
-				out = append(out, ' ')
-			}
-		}
+	re := stackStripC
+	if asm {
+		re = stackStripAsm
 	}
-	for i := 0; i < n; {
-		c := t[i]
-		if !asm && c == '/' && i+1 < n && t[i+1] == '*' {
-			j := strings.Index(text[i+2:], "*/")
-			end := n
-			if j >= 0 {
-				end = i + 2 + j + 2
-			}
-			blank(t[i:end])
-			i = end
-			continue
+	return re.ReplaceAllStringFunc(text, func(s string) string {
+		if c := s[0]; c != '"' && c != '\'' {
+			return sxBlank(s)
 		}
-		if (!asm && c == '/' && i+1 < n && t[i+1] == '/') || (asm && c == ';') {
-			j := i
-			for j < n && t[j] != '\n' {
-				j++
-			}
-			blank(t[i:j])
-			i = j
-			continue
+		if n := len(s); n > 1 && s[n-1] == s[0] {
+			return s[:1] + sxBlank(s[1:n-1]) + s[n-1:]
 		}
-		if c == '"' || c == '\'' {
-			j := i + 1
-			for j < n && t[j] != c && t[j] != '\n' {
-				if !asm && t[j] == '\\' {
-					j += 2
-				} else {
-					j++
-				}
-			}
-			if j > n {
-				j = n
-			}
-			end := j
-			if j < n && t[j] == c {
-				end = j + 1
-			}
-			out = append(out, c)
-			for k := 0; k < j-i-1; k++ {
-				out = append(out, ' ')
-			}
-			if end > j {
-				out = append(out, c)
-			}
-			i = end
-			continue
-		}
-		out = append(out, c)
-		i++
-	}
-	return string(out)
+		return s[:1] + sxBlank(s[1:])
+	})
 }
+
+var (
+	stackStripC   = regexp.MustCompile(`(?s)/\*.*?(?:\*/|\z)|//[^\n]*|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?`)
+	stackStripAsm = regexp.MustCompile(`;[^\n]*|"[^"\n]*"?|'[^'\n]*'?`)
+)
 
 type asmLabel struct {
 	At   int

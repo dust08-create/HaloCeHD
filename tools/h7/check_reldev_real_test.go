@@ -5,9 +5,7 @@ package main
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,12 +46,9 @@ func TestRealReldevOnThisTree(t *testing.T) {
 	}
 }
 
-// TestRealReldevParity is the parity table of #750: the Go rule and git:archive/gate-pre-h7:gate/crates/checks/src/reldev.rs (built from main,
-// path in H7_RUST_GATE) read the same release image, map, stock image and dev maps, clean and with two faults (a dev
-// symbol in the release map; a kernel import beyond stock). The finding sets of the two rules must be equal. The Rust
-// check's calibration findings (floors of the five-flavour old gate, the residue pin) are not part of the rule and
-// are listed, not compared. The Go side also runs without the Rust binary: the faults must FAIL.
-func TestRealReldevParity(t *testing.T) {
+// TestRealReldevFaults reads the release image, map, stock image and dev maps clean and with two faults (a dev symbol in the
+// release map; a kernel import beyond stock): the faults must FAIL.
+func TestRealReldevFaults(t *testing.T) {
 	e := realEnv(t)
 	ctx := context.Background()
 	t.Setenv("H7_CACHE", os.Getenv("H7_CACHE"))
@@ -113,8 +108,6 @@ func TestRealReldevParity(t *testing.T) {
 		{"leak", base.relMap + "00401000  " + leak + "\n", base.xbe, []string{leak}, nil, 1},
 		{"import", base.relMap, patched, nil, []string{"ordinal " + strconv.Itoa(int(extra))}, 1},
 	}
-	rust := os.Getenv("H7_RUST_GATE")
-	dir := t.TempDir()
 	for _, c := range cases {
 		in := base
 		in.relMap, in.xbe = c.relMap, c.xbe
@@ -137,42 +130,6 @@ func TestRealReldevParity(t *testing.T) {
 		if len(o.findings) != c.wantFindings || strings.Join(goLeak, " ") != strings.Join(c.wantLeak, " ") || strings.Join(goImp, " ") != strings.Join(c.wantImports, " ") {
 			t.Errorf("%s: Go leaks %v imports %v findings %d", c.name, goLeak, goImp, len(o.findings))
 		}
-		line := fmt.Sprintf("parity %-7s Go: %d finding(s) leaks=%v imports=%v", c.name, len(o.findings), goLeak, goImp)
-		if rust == "" {
-			t.Log(line + " (no H7_RUST_GATE: Rust side not run)")
-			continue
-		}
-		x, m, s := filepath.Join(dir, c.name+".xbe"), filepath.Join(dir, c.name+".map"), filepath.Join(dir, "stock.xbe")
-		os.WriteFile(x, c.xbe, 0o644)
-		os.WriteFile(m, []byte(c.relMap), 0o644)
-		os.WriteFile(s, stock, 0o644)
-		args := []string{"check", "reldev", "--xbe", x, "--stock", s, "--map", m, "--root", e.Root}
-		for i, dm := range base.devMaps {
-			p := filepath.Join(dir, fmt.Sprintf("dev%d.map", i))
-			os.WriteFile(p, []byte(dm), 0o644)
-			args = append(args, "--dev-map", p)
-		}
-		so, _, _ := runCmd(ctx, e.Root, nil, rust, args...)
-		var rLeak, rImp, other []string
-		for _, l := range strings.Split(string(so), "\n") {
-			l = strings.TrimSpace(l)
-			switch {
-			case strings.HasPrefix(l, "dev symbol "):
-				rLeak = append(rLeak, strings.Fields(l)[2])
-			case strings.HasPrefix(l, "kernel import ordinal "):
-				rImp = append(rImp, "ordinal "+strings.Fields(l)[3])
-			case strings.HasPrefix(l, "tests/rel_kernel_allow.txt: ordinal "):
-				rImp = append(rImp, "stale "+strings.Fields(l)[2])
-			case l != "" && !strings.HasPrefix(l, "reldev:") && !strings.HasPrefix(l, "info:"):
-				other = append(other, l[:min(len(l), 90)])
-			}
-		}
-		sort.Strings(rLeak)
-		sort.Strings(rImp)
-		t.Logf("%s | Rust: leaks=%v imports=%v; calibration findings not compared: %d", line, rLeak, rImp, len(other))
-		if strings.Join(rLeak, " ") != strings.Join(goLeak, " ") || strings.Join(rImp, " ") != strings.Join(goImp, " ") {
-			t.Errorf("%s: finding sets differ: Go %v %v, Rust %v %v\n%s", c.name, goLeak, goImp, rLeak, rImp, so)
-		}
 	}
 }
 
@@ -193,64 +150,6 @@ func reldevThunkOffset(t *testing.T, d []byte) int {
 	}
 	t.Fatal("thunk table not found")
 	return 0
-}
-
-// TestRealReldevDerivedSet compares the derived C dev set with the Rust scanner's (`gate check reldev --dump FILE` over
-// every C file of src, combined the way dev_symbols does): what only one side finds is listed. Needs H7_RUST_GATE.
-func TestRealReldevDerivedSet(t *testing.T) {
-	t.Parallel()
-	rust := os.Getenv("H7_RUST_GATE")
-	if rust == "" {
-		t.Skip("no H7_RUST_GATE")
-	}
-	e := realEnv(t)
-	ctx := context.Background()
-	tr, err := treeOf(ctx, e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	set, err := reldevDerive(ctx, tr, e.Root, toolCC(os.LookupEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	dev, live := map[string]bool{}, map[string]bool{}
-	for _, p := range tr.Under("src", ".c", ".h") {
-		if strings.HasPrefix(p, "src/gen/") {
-			continue
-		}
-		so, _, _ := runCmd(ctx, e.Root, nil, rust, "check", "reldev", "--dump", p)
-		for _, l := range strings.Split(string(so), "\n") {
-			f := strings.Fields(l)
-			if len(f) != 2 || !strings.HasPrefix(f[1], "OCC_") {
-				continue
-			}
-			if f[0] == "dev" || f[0] == "both" {
-				dev[f[1]] = true
-			}
-			if f[0] == "live" || f[0] == "both" {
-				live[f[1]] = true
-			}
-		}
-	}
-	var onlyRust, onlyGo []string
-	nr := 0
-	for n := range dev {
-		if live[n] {
-			continue
-		}
-		nr++
-		if _, ok := set.C[n]; !ok {
-			onlyRust = append(onlyRust, n)
-		}
-	}
-	for n := range set.C {
-		if !dev[n] || live[n] {
-			onlyGo = append(onlyGo, n)
-		}
-	}
-	sort.Strings(onlyRust)
-	sort.Strings(onlyGo)
-	t.Logf("derived C dev set: Rust %d, Go %d; only Rust %d: %v; only Go %d: %.40v", nr, len(set.C), len(onlyRust), onlyRust[:min(len(onlyRust), 40)], len(onlyGo), onlyGo)
 }
 
 // The views over a fixture tree with the real gcc -E: a dev-only definition behind TELEM, one made by a macro (which the
