@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -742,28 +741,13 @@ func dcRead(ctx context.Context, st *buildStage, fb *flavBuild) (*dcFlavour, err
 	if len(a.Elf) == 0 || len(a.Simd) == 0 {
 		return nil, fmt.Errorf("the build left no linked C module or asm lines (cache entry without them)")
 	}
-	dir, err := os.MkdirTemp("", "h7-devcost-")
+	cf, err := fb.facts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
-	elf := filepath.ToSlash(filepath.Join(dir, "occ.elf"))
-	if err := os.WriteFile(elf, a.Elf, 0o644); err != nil {
-		return nil, err
-	}
-	od := fb.sp.tc.prog("objdump")
-	var symtab, dis string
-	var e1, e2 error
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); symtab, e1 = runTool(ctx, "", od, "-t", elf) }()
-	go func() { defer wg.Done(); dis, e2 = runTool(ctx, "", od, "-d", "--no-show-raw-insn", elf) }()
-	wg.Wait()
-	if e1 != nil || e2 != nil {
-		return nil, fmt.Errorf("objdump: %v %v", e1, e2)
-	}
+	symtab := cf.Symtab
 	fl := &dcFlavour{Name: fb.Name}
-	fl.C, fl.Syms = dcScanC(dis, symtab)
+	fl.C, fl.Syms = dcScanC(cf.Dis, symtab)
 	end, ok := asmEnd(string(a.Map))
 	if !ok {
 		return nil, fmt.Errorf("the map has no asm_end")

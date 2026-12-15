@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -320,32 +318,6 @@ func pcPrint(e *Env, head, base []pcItem, hasBase bool, firstRT bool, kernel str
 	e.Note("pagecost", "  NOT in the table: requests past the fb pool go to the kernel (g_fbpool_kernel, a run-time counter); stock allocations (D3D, texture cache, XPhysicalAlloc by the game); kernel: %s", kernel)
 }
 
-// pcRead is the symbol table of the linked C module, and with wantDis its disassembly.
-func pcRead(ctx context.Context, fb *flavBuild, wantDis bool) (symtab, dis string, err error) {
-	if len(fb.A.Elf) == 0 {
-		return "", "", fmt.Errorf("the cache entry holds no linked C module (rebuild with --no-cache)")
-	}
-	dir, err := os.MkdirTemp("", "h7-pagecost-")
-	if err != nil {
-		return "", "", err
-	}
-	defer os.RemoveAll(dir)
-	elf := filepath.ToSlash(filepath.Join(dir, "occ.elf"))
-	if err := os.WriteFile(elf, fb.A.Elf, 0o644); err != nil {
-		return "", "", err
-	}
-	od := fb.sp.tc.prog("objdump")
-	if symtab, err = runTool(ctx, "", od, "-t", elf); err != nil {
-		return "", "", fmt.Errorf("objdump: %v", err)
-	}
-	if wantDis {
-		if dis, err = runTool(ctx, "", od, "-d", "--no-show-raw-insn", elf); err != nil {
-			return "", "", fmt.Errorf("objdump: %v", err)
-		}
-	}
-	return symtab, dis, nil
-}
-
 // pcImage is everything read from one release image.
 type pcImage struct {
 	fb       *flavBuild
@@ -355,13 +327,13 @@ type pcImage struct {
 }
 
 func pcLoad(ctx context.Context, st *buildStage, fb *flavBuild, al *allocList) (*pcImage, error) {
-	symtab, dis, err := pcRead(ctx, fb, true)
+	cf, err := fb.facts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	_, objs, _ := dcSymtab(symtab)
+	_, objs, _ := dcSymtab(cf.Symtab)
 	im := &pcImage{fb: fb, objs: objs}
-	im.sites, im.indirect = pcSitesC(dis, al)
+	im.sites, im.indirect = pcSitesC(cf.Dis, al)
 	if end, ok := asmEnd(string(fb.A.Map)); ok {
 		as, ai := pcSitesAsm(string(fb.A.Simd), string(fb.A.Map), st.Recipe.Image.Org, end, al)
 		for k, v := range as {

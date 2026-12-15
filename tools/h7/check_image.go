@@ -6,9 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"strings"
 )
 
@@ -172,19 +170,7 @@ func checkDevCap(ctx context.Context, e *Env) ([]Finding, error) {
 // capInImage looks for the 32-bit constant cap inside the functions dv_* of the linked C module, read from the image.
 func capInImage(ctx context.Context, fb *flavBuild, capB int64) (bool, error) {
 	a, sp := fb.A, fb.sp
-	if len(a.Elf) == 0 {
-		return false, errors.New("the build left no linked C module (cache entry without elf)")
-	}
-	dir, err := os.MkdirTemp("", "h7-cap-")
-	if err != nil {
-		return false, err
-	}
-	defer os.RemoveAll(dir)
-	elf := filepath.ToSlash(filepath.Join(dir, "occ.elf"))
-	if err := os.WriteFile(elf, a.Elf, 0o644); err != nil {
-		return false, err
-	}
-	symtab, err := runTool(ctx, "", sp.tc.prog("objdump"), "-t", elf)
+	cf, err := fb.facts(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -193,7 +179,7 @@ func capInImage(ctx context.Context, fb *flavBuild, capB int64) (bool, error) {
 	var needle [4]byte
 	binary.LittleEndian.PutUint32(needle[:], uint32(capB))
 	n := 0
-	for _, f := range isaFunctions(symtab) {
+	for _, f := range cf.Fns {
 		if !strings.HasPrefix(f.name, "dv_") {
 			continue
 		}

@@ -298,43 +298,28 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 	if len(a.Simd) == 0 {
 		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
 	}
+	bin, starts, lines := isaAsmChunks(a.Simd)
+	if len(bin) == 0 {
+		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
+	}
 	dir, err := os.MkdirTemp("", "h7-isa-")
 	if err != nil {
 		return nil, "", err
 	}
 	defer os.RemoveAll(dir)
-	elf := filepath.ToSlash(filepath.Join(dir, "occ.elf"))
-	if err := os.WriteFile(elf, a.Elf, 0o644); err != nil {
+	bf := filepath.ToSlash(filepath.Join(dir, "asm.bin"))
+	if err := os.WriteFile(bf, bin, 0o644); err != nil {
 		return nil, "", err
 	}
-	od := fb.sp.tc.prog("objdump")
-	bin, starts, lines := isaAsmChunks(a.Simd)
-	var symtab, dis, adis string
-	var e1, e2, e3 error
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); symtab, e1 = runTool(ctx, "", od, "-t", elf) }()
-	go func() { defer wg.Done(); dis, e2 = runTool(ctx, "", od, "-d", "-j", ".all", "--no-show-raw-insn", elf) }()
-	if len(bin) > 0 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			bf := filepath.ToSlash(filepath.Join(dir, "asm.bin"))
-			if e3 = os.WriteFile(bf, bin, 0o644); e3 == nil {
-				adis, e3 = runTool(ctx, "", od, "-D", "-b", "binary", "-m", "i386", "--no-show-raw-insn", bf)
-			}
-		}()
+	adis, err := runTool(ctx, "", fb.sp.tc.prog("objdump"), "-D", "-b", "binary", "-m", "i386", "--no-show-raw-insn", bf)
+	if err != nil {
+		return nil, "", err
 	}
-	wg.Wait()
-	if len(bin) == 0 {
-		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
+	cf, err := fb.facts(ctx)
+	if err != nil {
+		return nil, "", err
 	}
-	for _, e := range []error{e1, e2, e3} {
-		if e != nil {
-			return nil, "", e
-		}
-	}
-	fns := isaFunctions(symtab)
+	fns, dis := cf.Fns, inSection(cf.Dis, ".all")
 	if len(fns) == 0 {
 		return nil, "", fmt.Errorf("no C function symbols found in the linked module; refusing an empty scan")
 	}
