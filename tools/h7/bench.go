@@ -49,63 +49,44 @@ func benchWanted(ctx context.Context, e *Env) bool {
 	return err == nil && strings.Contains(string(out), ".go")
 }
 
-// goBuild builds ./tools/h7 of the tree in dir to exe.
-func goBuild(ctx context.Context, dir, exe string) error {
-	prog, env := goTool(dir)
-	if prog == "" {
-		return errors.New("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
-	}
-	out, err := runGo(ctx, dir, prog, env, "build", "-trimpath", "-o", exe, "./tools/h7")
-	if err != nil {
-		return fmt.Errorf("go build ./tools/h7: %v: %s", err, firstLines(string(out), 6))
-	}
-	return nil
-}
+var h7Exes sync.Map // tools tree id -> *h7Exe
 
-var branchExes sync.Map // tools tree id -> *branchExe
-
-type branchExe struct {
+type h7Exe struct {
 	once sync.Once
 	path string
 	err  error
 }
 
-// branchH7 is the h7 of the tree under e.Root, built once per run (and per tools tree: a file in the temp folder).
-func branchH7(ctx context.Context, e *Env) (string, error) {
-	id, ok := gitLine(ctx, e.Root, "rev-parse", "HEAD:tools")
+// h7At is the h7 of rev's committed tools tree (the merge base's, or head's), built once per run and per tree: a file in the
+// temp folder.
+func h7At(ctx context.Context, e *Env, rev string) (string, error) {
+	id, ok := gitLine(ctx, e.Root, "rev-parse", rev+":tools")
 	if !ok {
-		return "", errors.New("the tools tree of HEAD is unknown")
+		return "", fmt.Errorf("the tools tree of %s is unknown", rev)
 	}
-	v, _ := branchExes.LoadOrStore(id, &branchExe{})
-	b := v.(*branchExe)
+	v, _ := h7Exes.LoadOrStore(id, &h7Exe{path: filepath.Join(os.TempDir(), "h7-"+id[:12]+".exe")})
+	b := v.(*h7Exe)
 	b.once.Do(func() {
-		b.path = filepath.Join(os.TempDir(), "h7-branch-"+id[:12]+".exe")
-		if !fileExists(b.path) {
-			b.err = goBuild(ctx, e.Root, b.path)
+		if fileExists(b.path) {
+			return
+		}
+		prog, env := goTool(e.Root)
+		tmp, err := os.MkdirTemp("", "h7-src-")
+		switch {
+		case prog == "":
+			b.err = errors.New("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
+		case err != nil:
+			b.err = err
+		default:
+			defer os.RemoveAll(tmp)
+			if b.err = e.extractPaths(ctx, rev, tmp, "tools", "go.mod"); b.err == nil {
+				if out, err := runGo(ctx, tmp, prog, env, "build", "-trimpath", "-o", b.path, "./tools/h7"); err != nil {
+					b.err = fmt.Errorf("go build ./tools/h7: %v: %s", err, firstLines(string(out), 6))
+				}
+			}
 		}
 	})
 	return b.path, b.err
-}
-
-// baseH7 builds the h7 of the merge base from its committed files.
-func baseH7(ctx context.Context, e *Env) (string, error) {
-	id, ok := gitLine(ctx, e.Root, "rev-parse", e.MergeBase+":tools")
-	if !ok {
-		return "", errors.New("the tools tree of the merge base is unknown")
-	}
-	exe := filepath.Join(os.TempDir(), "h7-base-"+id[:12]+".exe")
-	if fileExists(exe) {
-		return exe, nil
-	}
-	tmp, err := os.MkdirTemp("", "h7-basesrc-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(tmp)
-	if err := e.extractPaths(ctx, e.MergeBase, tmp, "tools", "go.mod"); err != nil {
-		return "", err
-	}
-	return exe, goBuild(ctx, tmp, exe)
 }
 
 // measureBench fills the row when h7 changed: the base's and the head's own binary on the same tree.
@@ -113,23 +94,17 @@ func measureBench(ctx context.Context, e *Env, m *vals) error {
 	if !benchWanted(ctx, e) {
 		return nil
 	}
-	bexe, err := baseH7(ctx, e)
-	if err != nil {
-		return fmt.Errorf("%w: the h7 of the merge base: %v", errNoBase, err)
+	var v [2]int64 // the merge base's, head's
+	for i, rev := range []string{e.MergeBase, "HEAD"} {
+		exe, err := h7At(ctx, e, rev)
+		if err == nil {
+			v[i], err = benchOf(ctx, e.Root, exe)
+		}
+		if err != nil {
+			return fmt.Errorf("%w: the h7 of %s: %v", errNoBase, rev, err)
+		}
 	}
-	hexe, err := branchH7(ctx, e)
-	if err != nil {
-		return fmt.Errorf("%w: the h7 of head: %v", errNoBase, err)
-	}
-	bv, err := benchOf(ctx, e.Root, bexe)
-	if err != nil {
-		return fmt.Errorf("%w: %v", errNoBase, err)
-	}
-	hv, err := benchOf(ctx, e.Root, hexe)
-	if err != nil {
-		return fmt.Errorf("%w: %v", errNoBase, err)
-	}
-	m.base[benchKey], m.head[benchKey], m.added[benchKey] = bv, hv, bv
+	m.base[benchKey], m.head[benchKey], m.added[benchKey] = v[0], v[1], v[0]
 	return nil
 }
 
@@ -139,7 +114,7 @@ func delegateBuild(ctx context.Context, e *Env, fb *flavBuild, cache *buildCache
 	if cache == nil || key == "" {
 		return nil, errors.New("the build code changed and the build cache is off: the head cannot be built by its own h7")
 	}
-	exe, err := branchH7(ctx, e)
+	exe, err := h7At(ctx, e, "HEAD")
 	if err != nil {
 		return nil, err
 	}
