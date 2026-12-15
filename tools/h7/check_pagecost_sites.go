@@ -21,9 +21,6 @@ import (
 // check fails on growth against main (pcIndirectJudge).
 
 var (
-	pcJmpSlot  = regexp.MustCompile(`\b(?:call|jmp)\s+\*0x([0-9a-f]+)\s*$`)
-	pcJmpTo    = regexp.MustCompile(`\b(?:call|jmp)\s+([0-9a-f]+)(?:\s+<([^>]*)>)?\s*$`)
-	pcJmpInd   = regexp.MustCompile(`\b(?:call|jmp)\s+\*`)
 	pcImm      = regexp.MustCompile(`\$0x([0-9a-f]+)`)
 	pcPushImm  = regexp.MustCompile(`\bpush\s+\$0x([0-9a-f]+)\s*$`)
 	pcMovEsp   = regexp.MustCompile(`\bmov[l]?\s+(?:\$0x([0-9a-f]+)|[^,]+),\(%esp\)\s*$`)
@@ -93,26 +90,17 @@ func pcSitesC(ins []fIns, l *allocList) (sites map[string]*pcSite, indirect map[
 				s.Sizes = append(s.Sizes, pcSizeBefore(recent))
 			}
 		}
-		switch {
-		case pcJmpSlot.MatchString(ln):
-			m := pcJmpSlot.FindStringSubmatch(ln)
-			v, _ := strconv.ParseUint(m[1], 16, 64)
-			if r, ok := l.slotVals[v]; ok {
-				hit("slot 0x"+m[1]+" ("+r.What+")", true)
-			} else {
-				indirect[cur]++
-			}
-		case pcJmpInd.MatchString(ln):
+		b, ok := in.branch()
+		ok = ok && (b.Call || in.Mn == "jmp")
+		at, hex := uint64(b.At), strconv.FormatInt(b.At, 16)
+		if r, slot := l.slotVals[at]; ok && b.Slot && slot {
+			hit("slot 0x"+hex+" ("+r.What+")", true)
+		} else if ok && b.Ind {
 			indirect[cur]++
-		default:
-			m := pcJmpTo.FindStringSubmatch(ln)
-			if m == nil {
-				break
-			}
-			addr, _ := strconv.ParseUint(m[1], 16, 64)
-			callee := pcClone.ReplaceAllString(m[2], "")
-			if r, ok := l.addrVals[addr]; ok {
-				hit("address 0x"+m[1]+" ("+r.What+")", true)
+		} else if ok && b.At >= 0 {
+			callee := pcClone.ReplaceAllString(b.Name, "")
+			if r, ok := l.addrVals[at]; ok {
+				hit("address 0x"+hex+" ("+r.What+")", true)
 			} else if pcOffName.MatchString(callee) || callee == cur {
 				// a jump inside the function
 			} else if r, ok := l.names[callee]; ok {

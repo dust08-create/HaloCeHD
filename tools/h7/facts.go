@@ -113,6 +113,38 @@ func newFacts(syms []fSym, dis, simd, mapText string) *cFacts {
 	return f
 }
 
+// fBr is a call or jump of one operand (jcc and loop jump too). Direct: At the target, Name what objdump printed of it
+// (`se_kalloc`, `f+0x10`). Ind (`*x`, through memory or a register): At the address it reads when it has one (Mem), Slot
+// when that address is the whole operand (`*0x1d6728`, a kernel import slot).
+type fBr struct {
+	Call, Ind, Mem, Slot bool
+	At                   int64
+	Name                 string
+}
+
+// branch decodes in as a call or jump, the walkers' one reading of them (devcost, pagecost); ok false for any other
+// instruction; At is -1 for a direct one whose target does not read as an address.
+func (in fIns) branch() (b fBr, ok bool) {
+	args := dcSplitOps(in.Ops, '(', ')')
+	if in.Mn == "" || len(args) != 1 || in.Mn != "call" && in.Mn[0] != 'j' && !strings.HasPrefix(in.Mn, "loop") {
+		return b, false
+	}
+	b.Call = in.Mn == "call"
+	if t, ind := strings.CutPrefix(args[0], "*"); ind {
+		b.Ind = true
+		b.At, b.Mem = dcMemAddr(t)
+		b.Slot = b.Mem && !strings.ContainsAny(t, "(:")
+		return b, true
+	}
+	f := append(strings.Fields(args[0]), "", "")
+	if a, ok := hexOf(f[0]); ok {
+		b.At, b.Name = a, strings.Trim(f[1], "<>")
+	} else {
+		b.At = -1
+	}
+	return b, true
+}
+
 // asmEnd is the end of the asm part: the map's label asm_end.
 func (m nasmMap) asmEnd() (int64, bool) {
 	for _, l := range m.Labels {

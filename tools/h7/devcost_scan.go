@@ -198,43 +198,28 @@ func dcScanC(cf *cFacts) (fns map[string]*dcFn, alias map[string]string) {
 		if dcIsTsc(mn) {
 			f.Tsc++
 		}
-		args := dcSplitOps(ops, '(', ')')
-		isCall, isJmp := mn == "call", mn == "jmp" || (mn[0] == 'j' && mn != "jmp") || strings.HasPrefix(mn, "loop")
-		if (isCall || isJmp) && len(args) == 1 {
-			t := args[0]
-			if strings.HasPrefix(t, "*") {
-				if isCall {
+		if b, ok := in.branch(); ok {
+			switch n := byVA[b.At]; {
+			case b.Ind:
+				if b.Call {
 					f.Ind++
 				}
-				if a, ok := dcMemAddr(t[1:]); ok {
-					if n, ok := dcDataAt(data, a); ok {
-						f.Rd[n]++
-					}
+				if n, ok := dcDataAt(data, b.At); ok && b.Mem {
+					f.Rd[n]++
 				}
-				continue
-			}
-			fld := strings.Fields(t)
-			if len(fld) == 0 {
-				continue
-			}
-			ta, err := strconv.ParseInt(fld[0], 16, 64)
-			if err != nil {
-				continue
-			}
-			inside := ta >= rs[k].va && ta < rs[k].end
-			if inside {
-				if ta <= addr && !isCall {
+			case b.At < 0:
+			case b.At >= rs[k].va && b.At < rs[k].end:
+				if b.At <= addr && !b.Call {
 					f.Loops++
 				}
-				continue
-			}
-			if names := byVA[ta]; len(names) > 0 {
-				f.Calls[names[0]]++
-			} else if len(fld) > 1 {
-				f.Calls[strings.Trim(strings.SplitN(fld[1], "+", 2)[0], "<>")]++
+			case len(n) > 0:
+				f.Calls[n[0]]++
+			case b.Name != "":
+				f.Calls[strings.SplitN(b.Name, "+", 2)[0]]++
 			}
 			continue
 		}
+		args := dcSplitOps(ops, '(', ')')
 		for i, a := range args {
 			if strings.HasPrefix(a, "$0x") && !strings.HasPrefix(a, "$0x-") {
 				if v, err := strconv.ParseInt(a[3:], 16, 64); err == nil {

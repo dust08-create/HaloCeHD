@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,6 +13,15 @@ import (
 
 func tFacts(syms []fSym, dis, simd, mapText string) *cFacts {
 	return newFacts(sortSyms(slices.Clone(syms)), dis, simd, mapText)
+}
+
+func tBranches(text ...string) (out []string) {
+	for _, s := range text {
+		mn, ops := isaSplit(s)
+		b, ok := fIns{Text: s, Mn: mn, Ops: ops}.branch()
+		out = append(out, fmt.Sprintf("%+v %v", b, ok))
+	}
+	return out
 }
 
 // wantFindings: one finding per |-part of want ("" = none), in order, holding each ;-part in its Msg or Fix.
@@ -62,6 +72,10 @@ func TestFactsReaders(t *testing.T) {
 		{"cave lines", cf.Asm, []caveLine{{0x3b5000, "0F28C1", "<1> movaps xmm0, xmm1"}}},
 		{"instructions: section, heading, prefixes", [][5]any{{in[0].VA, in[0].Sec, in[0].Fn, in[0].Head, in[0].Mn}, {in[1].VA, in[1].Text, in[1].Mn, in[1].Ops, in[2].Head}},
 			[][5]any{{int64(0x1000), ".all", "good", 1, "push"}, {int64(0x1001), "rep stos %eax,%es:(%edi)", "stos", "%eax,%es:(%edi)", 2}}},
+		{"branches: a slot, a table, a register, a direct one, a loop, not one", tBranches("call *0x1d6728", "notrack jmp *0x400000(,%eax,4)", "call *%eax", "jne 1010 <f+0x10>", "loop zz", "mov %eax,%ebx"),
+			[]string{"{Call:true Ind:true Mem:true Slot:true At:1926952 Name:} true", "{Call:false Ind:true Mem:true Slot:false At:4194304 Name:} true",
+				"{Call:true Ind:true Mem:false Slot:false At:0 Name:} true", "{Call:false Ind:false Mem:false Slot:false At:4112 Name:f+0x10} true",
+				"{Call:false Ind:false Mem:false Slot:false At:-1 Name:} true", "{Call:false Ind:false Mem:false Slot:false At:0 Name:} false"}},
 	} {
 		if !reflect.DeepEqual(c.got, c.want) {
 			t.Errorf("%s: got %+v, want %+v", c.what, c.got, c.want)
