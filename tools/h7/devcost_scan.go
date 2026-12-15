@@ -66,7 +66,7 @@ func (g *dcFn) add(f *dcFn) {
 	for i, from := range []map[string]int{f.Wr, f.Rd, f.Calls, f.Refs} {
 		to := []map[string]int{g.Wr, g.Rd, g.Calls, g.Refs}[i]
 		for k, v := range from {
-			if i > 1 {
+			if i > 1 && strings.Contains(k, ".") {
 				k = dcBase(k)
 			}
 			if k != g.ID {
