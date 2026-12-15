@@ -3,9 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"fmt"
 	"regexp"
 	"runtime"
@@ -41,11 +39,6 @@ func init() {
 	})
 }
 
-func nameDigest(w string) string {
-	h := sha256.Sum256([]byte(strings.ToLower(w)))
-	return hex.EncodeToString(h[:])
-}
-
 // localPathHits returns, per offending line, a description that never repeats the user name.
 func localPathHits(body []byte, denyText string) (lines []int, kinds []string) {
 	return localPathHitsWith(body, parseAllow(denyText), map[string]bool{})
@@ -76,7 +69,7 @@ func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) 
 			for _, w := range wordRe.FindAllString(l, -1) {
 				d, ok := memo[w]
 				if !ok {
-					d = deny[nameDigest(w)]
+					d = deny[emailDigest(w)]
 					memo[w] = d
 				}
 				if d {

@@ -502,16 +502,6 @@ func analysisOf(ctx context.Context, e *Env) ([]*analysisRes, error) {
 	return o.res, o.err
 }
 
-// analysisByName finds one flavour's result.
-func analysisByName(rs []*analysisRes, name string) *analysisRes {
-	for _, r := range rs {
-		if r.Flavour == name {
-			return r
-		}
-	}
-	return nil
-}
-
 // toolHint adds the fix to an error that says a tool was not found (a checkout outside the project folder has no
 // toolchain/bin above it).
 func toolHint(err error) error {

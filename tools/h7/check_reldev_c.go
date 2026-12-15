@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // The file-scope definitions of a preprocessed C text (reldev #750). A port of c_defs in git:archive/gate-pre-h7:gate/crates/checks/src/reldev.rs,
 // minus the conditionals and macros: the text it reads is `gcc -E` output, so every #if is decided and every macro
@@ -174,14 +177,7 @@ var cDefMacros = map[string]bool{"PF_THUNK": true}
 
 var cNotDecl = map[string]bool{"__attribute__": true, "__declspec": true, "__asm__": true, "asm": true, "sizeof": true, "_Alignas": true}
 
-func cHasWord(st []cTok, w string) bool {
-	for _, t := range st {
-		if t.id == w {
-			return true
-		}
-	}
-	return false
-}
+func cHasWord(st []cTok, w string) bool { return slices.ContainsFunc(st, func(t cTok) bool { return t.id == w }) }
 
 func cHasP(st []cTok, c byte) bool {
 	for _, t := range st {

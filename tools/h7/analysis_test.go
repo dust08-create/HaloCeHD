@@ -514,7 +514,7 @@ func TestOwnEdgesAndEntries(t *testing.T) {
 		t.Errorf("%v", msgs)
 	}
 	for _, f := range bad {
-		if f.Fix == "" || f.File != ownEntries {
+		if f.Fix == "" || f.File != mapEntriesTOML {
 			t.Errorf("no fix line: %+v", f)
 		}
 	}

@@ -47,8 +47,6 @@ import (
 const (
 	ownBaseline    = "tests/integ_own_baseline.txt"
 	ownAsmBaseline = "tests/integ_own_asm_baseline.txt"
-	ownEntries     = "docs/modules/entries.toml"
-	ownModules     = "docs/modules/modules.json"
 )
 
 func init() {
@@ -56,7 +54,7 @@ func init() {
 		ID:     "own",
 		Short:  "a call from one module into another goes through an entry point the owner declares (entries.toml), against a shrink-only baseline",
 		Rule:   "D-arch-18 check 1, #113, #752",
-		Inputs: []string{"src/**", ownBaseline, ownAsmBaseline, ownEntries, ownModules},
+		Inputs: []string{"src/**", ownBaseline, ownAsmBaseline, mapEntriesTOML, mapModulesJSON},
 		Run:    checkOwn,
 	})
 }
@@ -72,7 +70,7 @@ func parseEntries(text string) (map[string][]string, error) {
 		i := strings.IndexByte(body, '[')
 		j := strings.LastIndexByte(body, ']')
 		if i < 0 || j < i {
-			return fmt.Errorf("%s:%d: expected `module = [\"symbol\", ...]`", ownEntries, line)
+			return fmt.Errorf("%s:%d: expected `module = [\"symbol\", ...]`", mapEntriesTOML, line)
 		}
 		var syms []string
 		rest := body[i+1 : j]
@@ -83,13 +81,13 @@ func parseEntries(text string) (map[string][]string, error) {
 			}
 			b := strings.IndexByte(rest[a+1:], '"')
 			if b < 0 {
-				return fmt.Errorf("%s:%d: unterminated string", ownEntries, line)
+				return fmt.Errorf("%s:%d: unterminated string", mapEntriesTOML, line)
 			}
 			syms = append(syms, rest[a+1:a+1+b])
 			rest = rest[a+b+2:]
 		}
 		if _, dup := out[key]; dup {
-			return fmt.Errorf("%s:%d: module %s is listed twice", ownEntries, line, key)
+			return fmt.Errorf("%s:%d: module %s is listed twice", mapEntriesTOML, line, key)
 		}
 		out[key] = syms
 		return nil
@@ -114,7 +112,7 @@ func parseEntries(text string) (map[string][]string, error) {
 			k, v, ok := strings.Cut(l, "=")
 			k, v = strings.TrimSpace(k), strings.TrimSpace(v)
 			if !ok || k == "" || !strings.HasPrefix(v, "[") {
-				return nil, fmt.Errorf("%s:%d: expected `module = [\"symbol\", ...]`", ownEntries, n+1)
+				return nil, fmt.Errorf("%s:%d: expected `module = [\"symbol\", ...]`", mapEntriesTOML, n+1)
 			}
 			key = k
 			buf.Reset()
@@ -140,7 +138,7 @@ func parseEntries(text string) (map[string][]string, error) {
 		}
 	}
 	if depth != 0 {
-		return nil, fmt.Errorf("%s: unbalanced [ ] (a list is not closed)", ownEntries)
+		return nil, fmt.Errorf("%s: unbalanced [ ] (a list is not closed)", mapEntriesTOML)
 	}
 	return out, nil
 }
@@ -482,8 +480,8 @@ func ownFindings(g *ownGraph, mods []sxModule, entries map[string][]string) (map
 			known = known || mod.Name == m
 		}
 		if !known {
-			bad = append(bad, Finding{File: ownEntries, Rule: "own", Msg: m + " is not a module of " + ownModules,
-				Fix: "rename the entry list to an existing module, or add the module to " + ownModules})
+			bad = append(bad, Finding{File: mapEntriesTOML, Rule: "own", Msg: m + " is not a module of " + mapModulesJSON,
+				Fix: "rename the entry list to an existing module, or add the module to " + mapModulesJSON})
 			continue
 		}
 		for _, name := range entries[m] {
@@ -492,8 +490,8 @@ func ownFindings(g *ownGraph, mods []sxModule, entries map[string][]string) (map
 				ok = ok || owner(f) == m
 			}
 			if !ok {
-				bad = append(bad, Finding{File: ownEntries, Rule: "own", Msg: fmt.Sprintf("%s declares %s, which no file of %s defines", m, name, m),
-					Fix: "delete " + name + " from the " + m + " list of " + ownEntries + ", or define it in a file of " + m})
+				bad = append(bad, Finding{File: mapEntriesTOML, Rule: "own", Msg: fmt.Sprintf("%s declares %s, which no file of %s defines", m, name, m),
+					Fix: "delete " + name + " from the " + m + " list of " + mapEntriesTOML + ", or define it in a file of " + m})
 			}
 		}
 	}
@@ -505,26 +503,26 @@ func checkOwn(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range []string{ownModules, ownEntries} {
+	for _, p := range []string{mapModulesJSON, mapEntriesTOML} {
 		if !t.set[p] {
 			return []Finding{{File: p, Rule: "own", Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
 		}
 	}
-	mtxt, err := t.Text(ctx, ownModules)
+	mtxt, err := t.Text(ctx, mapModulesJSON)
 	if err != nil {
 		return nil, err
 	}
-	etxt, err := t.Text(ctx, ownEntries)
+	etxt, err := t.Text(ctx, mapEntriesTOML)
 	if err != nil {
 		return nil, err
 	}
 	mods, err := sxParseModules(mtxt)
 	if err != nil {
-		return []Finding{{File: ownModules, Rule: "own", Msg: "unreadable: " + err.Error(), Fix: "make it a JSON object of module name to a list of glob strings"}}, nil
+		return []Finding{{File: mapModulesJSON, Rule: "own", Msg: "unreadable: " + err.Error(), Fix: "make it a JSON object of module name to a list of glob strings"}}, nil
 	}
 	entries, err := parseEntries(etxt)
 	if err != nil {
-		return []Finding{{File: ownEntries, Rule: "own", Msg: err.Error(), Fix: `write each line as module = ["symbol", ...]`}}, nil
+		return []Finding{{File: mapEntriesTOML, Rule: "own", Msg: err.Error(), Fix: `write each line as module = ["symbol", ...]`}}, nil
 	}
 	var (
 		rs           []*analysisRes
@@ -573,7 +571,7 @@ func checkOwn(ctx context.Context, e *Env) ([]Finding, error) {
 			extra[k] = v
 		}
 	}
-	fix := "declare the callee in " + ownEntries + " under its module, or move the call behind an entry point"
+	fix := "declare the callee in " + mapEntriesTOML + " under its module, or move the call behind an entry point"
 	a, err := runSetBaseline(ctx, e, t, "own", ownBaseline, old, fix)
 	if err != nil {
 		return nil, err

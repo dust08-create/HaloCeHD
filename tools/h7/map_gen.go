@@ -215,26 +215,6 @@ func mapParseDesc(text string) map[string]mapDesc {
 	return out
 }
 
-var (
-	mapEntryLineRe = regexp.MustCompile(`^\s*([A-Za-z_]\w*)\s*=\s*\[(.*)\]\s*(?:#.*)?$`)
-	mapQuotedRe    = regexp.MustCompile(`"([^"]*)"`)
-)
-
-// mapParseEntries reads entries.toml: module = ["symbol", ...].
-func mapParseEntries(text string) map[string][]string {
-	out := map[string][]string{}
-	for _, line := range strings.Split(text, "\n") {
-		if m := mapEntryLineRe.FindStringSubmatch(line); m != nil {
-			var syms []string
-			for _, q := range mapQuotedRe.FindAllStringSubmatch(m[2], -1) {
-				syms = append(syms, q[1])
-			}
-			out[m[1]] = syms
-		}
-	}
-	return out
-}
-
 // ---- reading the source ----
 
 // mapSourceFromGit reads src/ and the hand-written inputs of a commit.
@@ -389,7 +369,10 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", mapModulesJSON, err)
 	}
-	entries := mapParseEntries(files[mapEntriesTOML])
+	entries, err := parseEntries(files[mapEntriesTOML])
+	if err != nil {
+		return nil, err
+	}
 	descs := mapParseDesc(files[mapDescTSV])
 	ix := sxBuild(files)
 

@@ -258,7 +258,7 @@ const (
 )
 
 func lever(t *testing.T, extra map[string]string) (map[string]string, []Finding) {
-	files := map[string]string{leverModules: lvMods, leverTable: lvTsv, "src/a.c": lvA, "src/b.c": "void b_fn(void) { }\n", leverGov: lvGov}
+	files := map[string]string{mapModulesJSON: lvMods, leverTable: lvTsv, "src/a.c": lvA, "src/b.c": "void b_fn(void) { }\n", leverGov: lvGov}
 	for k, v := range extra {
 		files[k] = v
 	}
@@ -384,7 +384,7 @@ func TestRealTreeFindsExactlyTheBaselines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{pureTable, leverTable, leverModules, reuseBaseline, reuseAsmBaseline, leverBaseline} {
+	for _, p := range []string{pureTable, leverTable, mapModulesJSON, reuseBaseline, reuseAsmBaseline, leverBaseline} {
 		if b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p))); err == nil {
 			files[p] = normNL(string(b))
 		}

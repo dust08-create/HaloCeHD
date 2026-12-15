@@ -228,10 +228,10 @@ func TestOwners(t *testing.T) {
 	if fs := judgeOwners(nil, mods, "ghost = []\n"); len(fs) != 1 || !strings.Contains(fs[0].Msg, "module ghost") {
 		t.Fatalf("%+v", fs)
 	}
-	if fs := judgeOwners(nil, `{"a": 5}`, ""); len(fs) != 1 || fs[0].File != ownersModules {
+	if fs := judgeOwners(nil, `{"a": 5}`, ""); len(fs) != 1 || fs[0].File != mapModulesJSON {
 		t.Fatalf("%+v", fs)
 	}
-	if fs := judgeOwners(nil, `{"a": []}`, "junk\n"); len(fs) != 1 || fs[0].File != ownersEntries {
+	if fs := judgeOwners(nil, `{"a": []}`, "junk\n"); len(fs) != 1 || fs[0].File != mapEntriesTOML {
 		t.Fatalf("%+v", fs)
 	}
 	for _, c := range []struct {
