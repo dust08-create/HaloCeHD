@@ -28,6 +28,11 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os")                 /* cold code: size over speed */
 #define FX_KS         __attribute__((stdcall))
+#if defined(TELEM) && defined(DETCTR)
+#define BS_API                             /* #900: the boot section (src/dev/boot_sec.c, its own object) calls these three: external in a --det-ctr dev build, static in every other build */
+#else
+#define BS_API        static
+#endif
 #define FZ_BUDGET     0x02F00000u          /* 47 MiB of mod files on Z: in all (.sm + .smm): the size of Halo's cache005.map, the slot the five-slot patch freed (D-arch-64, #249; was 6 MiB, O2) */
 #define FZ_SMCAP      0x600000u            /* one SEAM edge cache file stays under 6 MiB (it is not the pinned map file) */
 #define FZ_FLOOR      0x400000u            /* a write needs free space >= its growth + 4 MiB (O2) */
@@ -106,8 +111,8 @@ static u32 fx_ieq(const char *a, const char *b)   /* names equal, case-insensiti
         if (!x) return 1;
     }
 }
-static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr);
-static void fx_close(void *h);
+BS_API s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr);
+BS_API void fx_close(void *h);
 /* ====== D: after a direct boot  ================================================================================ */
 /* A dashboard launch maps D: to the launching XBE's folder; booting straight into the XBE (the console's autoboot) leaves D: at the DVD
  * drive, so every \??\D:\ path (ini, D:\bugs, screenshots, telemetry files) fails with STATUS_NO_MEDIA_IN_DEVICE (0xC0000013).
@@ -142,7 +147,7 @@ static void fx_dmap(void)
     if (r >= 0) { fx_close(h); fx_dmap_state = 2; }
 }
 /* p (n chars) opened with the given access / disposition / options / attributes */
-static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)
+BS_API s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)
 {
     struct fx_astr nm; struct fx_oattr oa; struct fx_iosb io; s32 r;
     nm.len = (u16)n; nm.max = (u16)(n + 1u); nm.buf = (char *)p; oa.root = 0; oa.name = &nm; oa.attr = 0x40;
@@ -155,7 +160,7 @@ static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opt
     if (r < 0) *h = 0;
     return r;
 }
-static void fx_close(void *h) { fx_busy++; ((fx_close_t)kx_export(187))(h); fx_busy--; }
+BS_API void fx_close(void *h) { fx_busy++; ((fx_close_t)kx_export(187))(h); fx_busy--; }
 static s32 fx_setinfo(void *h, void *info, u32 len, u32 cls)
 {
     struct fx_iosb io; s32 r;
@@ -164,7 +169,7 @@ static s32 fx_setinfo(void *h, void *info, u32 len, u32 cls)
 }
 static void fx_unlink(void *h) { u32 d = 1; fx_setinfo(h, &d, 1, 13); }       /* FileDispositionInformation: delete on close (needs DELETE access) */
 /* n bytes at byte offset *at (a LARGE_INTEGER pointer) or the file position (at 0). 1 = all n moved. */
-static u32 fx_io(void *h, u32 wr, void *p, u32 n, const u32 *at)
+BS_API u32 fx_io(void *h, u32 wr, void *p, u32 n, const u32 *at)
 {
     struct fx_iosb io; s32 r;
     io.status = 0; io.info = 0;

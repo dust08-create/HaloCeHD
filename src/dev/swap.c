@@ -92,8 +92,12 @@ u32 swap_prepare(const struct swap_in *in, u32 *which)
  * ks_state (peek): 9 = our kernel with the pinned SHA runs (ks_id 1): nothing done and S1's re-read skipped; (10 retired, D-arch-325); 11 = refused (ks_why
  * the KR_ code). The pure parts (ks_front, kswap_check, ksw_text) are run by the tests on the x86 interpreter; the rest touches the machine (ksw_run, ksw_jump). */
 #define KS_HDR       0x10000u          /* the image header: where the loader maps it (the section table pointer is a VA inside it) */
+#ifdef BOOT_SEC
+extern u32 ks_state, ks_why, ks_id, ks_idw;   /* #900: the results stay in the cave (src/dev/bootsec.c) when this file runs from the boot section, which is freed after the boot */
+#else
 u32 ks_state, ks_why;
 u32 ks_id, ks_idw;
+#endif
 
 /* the section row named H7KRNL: 1 = found (*raw and *rsz set) */
 static u32 ks_find(u32 *raw, u32 *rsz)

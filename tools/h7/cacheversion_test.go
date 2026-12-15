@@ -11,8 +11,8 @@ import (
 // cacheDigest is the digest of the files that make the bytes a build or analysis caches, as of cacheVersion. The cache key
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
-	cacheDigestFor = 2
-	cacheDigest    = "d75d749e0c225653" // #895: xbepack's tramp-blob command and trampblob.go removed; no build byte changes, so cacheVersion stays
+	cacheDigestFor = 3
+	cacheDigest    = "f9253c7cd94d2c36" // #900: the det-ctr dev build links src/dev/boot_sec.c at its own address and adds the section H7BOOT (build_c.go, build.go); the cache facts hold its sizes
 )
 
 func byteProducers(t *testing.T) string {

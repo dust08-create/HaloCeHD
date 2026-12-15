@@ -326,11 +326,20 @@ func (r *Recipe) flavourTag(base string, fl *Flavour, owner, dbg, det bool) stri
 // ---------------------------------------------------------------------------------------------------------------
 // the cave
 
+// bootVA (#900, S5d of #889) is where the boot-only section H7BOOT sits: right after the cave, page aligned. 0: no such section. Only a --det-ctr build has one (the kernel
+// switch, src/dev/boot_sec.c): the game's loader skips it (flags 5: writable, executable, not preloaded); src/dev/bootsec.c loads it with XeLoadSection, runs it, frees it.
+func (sp *spec) bootVA() int64 {
+	if contains(sp.defines, "DETCTR") {
+		return sp.r.Image.Org + alignUp(sp.cave, 0x1000)
+	}
+	return 0
+}
+
 // assembleCave lays out the cave of one flavour, the single copy of the layout (the C module, then nasm over the
 // wrapper): the cave bytes and the map text. tp is a per-run directory; nasm runs in it with relative file names, so
 // the map header is the same in every run (h720-build wrote the temp directory's random name there).
 func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err error) {
-	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: sp.fl.Name}
+	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: sp.fl.Name, bootVA: sp.bootVA()}
 	if _, err = cm.build(ctx, filepath.Join(tp, "gen"), sp.cave-sp.r.occOff(sp.defines)); err != nil {
 		return nil, err
 	}
@@ -429,6 +438,7 @@ type artifacts struct {
 	OccSize, ImageEnd  int64
 	CaveRS             int64 // the section size (the cave size, page rounded)
 	VA, Raw            int64
+	Boot               int64 // #900: the size of the boot-only section H7BOOT (page rounded; 0: none). Not resident: never part of CaveUsed
 	// for the image checks of the gate (#749): the linked C module (isa), the asm SIMD lines (isa), the opened files (folders)
 	Elf, Simd, Deps []byte
 }
@@ -490,6 +500,20 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: info.rs, over: over}
 	}
 	copy(x[info.raw:], cave)
+	var boot secInfo
+	if sp.bootVA() != 0 { // the section after the cave, before H7KRNL
+		bb, err := os.ReadFile(filepath.Join(tp, "gen", "boot.bin"))
+		if err == nil {
+			x, boot, err = addSection(x, "H7BOOT", int64(len(bb)), 5, sp.imageSize)
+			copy(x[boot.raw:], bb)
+		}
+		if err == nil && boot.va != sp.bootVA() {
+			err = fmt.Errorf("the boot section sits at 0x%x, the C link put it at 0x%x", boot.va, sp.bootVA())
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	if sp.kern != nil {
 		kb, _, err := sp.kern.findBytes()
 		if err != nil {
@@ -500,7 +524,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		}
 	}
 	gdir := filepath.Join(tp, "gen")
-	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.rs, VA: info.va, Raw: info.raw}
+	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.rs, VA: info.va, Raw: info.raw, Boot: boot.vs}
 	if a.Syms, err = os.ReadFile(filepath.Join(gdir, "occ_syms.inc")); err != nil {
 		return nil, err
 	}
@@ -675,6 +699,9 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	off := sp.r.occOff(sp.defines)
 	fmt.Fprintf(w, "asm part 0x%x of OCC_OFF 0x%x (0x%x free); C module 0x%x (0x%x free to the cave end)\n",
 		arts.AsmUsed, off, off-arts.AsmUsed, arts.OccSize, arts.CaveRS-off-arts.OccSize)
+	if arts.Boot != 0 {
+		fmt.Fprintf(w, "boot-only section H7BOOT: 0x%x bytes at VA 0x%x (loaded for the boot, freed after); resident: the cave, 0x%x bytes used\n", arts.Boot, sp.bootVA(), arts.CaveUsed)
+	}
 	if !a.noMap {
 		sp.mapAfterBuild(ctx, w, stem, dirty, a.out != "")
 	}

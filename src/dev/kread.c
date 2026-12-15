@@ -67,4 +67,6 @@ static void ks_boot(void)
 #endif
 }
 #pragma GCC pop_options
-void ks_first(void) { ks_boot(); }                                  /* the first statement of fx_ini_load (fsx.c): before the ini read, SV_BOOT and ud_boot */
+#ifndef BOOT_SEC                                                    /* #900: in the boot section the entry is boot_sec.c's boot_main; ks_first is the cave's stub (src/dev/bootsec.c) */
+void ks_first(void) { ks_boot(); }                                /* the first statement of fx_ini_load (fsx.c): before the ini read, SV_BOOT and ud_boot */
+#endif
