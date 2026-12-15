@@ -44,7 +44,7 @@ Arguments:
 
 Example:
   xbx --ticket 632 map a30 --look
-  xbx --ticket 632 launch                  back to the main menu from a level
+  xbx --ticket 632 relaunch                back to the main menu from a level
 
 Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
@@ -61,7 +61,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					return c.Refuse("bad-map", err.Error(), nil)
 				}
 				if level == "ui" {
-					return c.Refuse("no-ui-load", "a direct load of the menu map leaves the bare background with no menu (#225, #579). To get back to the main menu use: xbx launch (map ui is refused before the console is touched)", nil)
+					return c.Refuse("no-ui-load", "a direct load of the menu map leaves the bare background with no menu (#225, #579). To get back to the main menu use: xbx relaunch (map ui is refused before the console is touched)", nil)
 				}
 				d, err := diffOf(*diff)
 				if err != nil {
@@ -117,7 +117,8 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					return c.Refuse("no-start", "the carousel wraps and opens on the level last played (any map xbx saw a level in is remembered), which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)", nil)
 				}
 				if st.Map != "ui" {
-					if _, err := s.Launch("", ""); err != nil {
+					rememberLevel(st.Map)
+					if _, err := s.Relaunch("", "", 0, 0); err != nil {
 						return c.Fatal(s, err)
 					}
 					if _, ok, err := s.WaitScreen("the_main_menu", 30*time.Second, 300*time.Millisecond); err != nil || !ok {

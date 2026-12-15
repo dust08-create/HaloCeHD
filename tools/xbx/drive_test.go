@@ -300,15 +300,28 @@ func TestMenuWalkAndMap(t *testing.T) {
 	if code, _, errs := e.run("map", "zz9"); code != 2 || !strings.Contains(errs, "carousel") {
 		t.Fatalf("a level outside the carousel is refused: %d %q", code, errs)
 	}
-	// from inside a level the console is relaunched to the menu first (a direct ui load leaves no menu)
+	// from inside a level the console is quick-relaunched to the menu first (no cold reboot, no direct ui load: #905, #934)
 	e.f.mapName = "b30"
 	fq.Maps = nil
 	e.setScreen("the_main_menu")
-	e.f.files["dev.xbe"] = []byte("TAG:tfake\n")
-	e.rebooting("", func(f *fakeXL) { f.mapName = "ui" })
+	e.nm("tfake", map[string]uint32{
+		"rl_name":  fakeBase + 0x400,
+		"rl_mask":  fakeBase + 0x440,
+		"rl_drill": fakeBase + 0x480,
+		"rl_req":   fakeBase + 0x4C0,
+		"rl_st":    fakeBase + 0x500,
+	})
+	e.rebooting("tfake", func(f *fakeXL) { f.mapName = "ui" })
+	relaunched := false
+	e.f.onPoke = func(a uint32, d []byte) {
+		if a == fakeBase+0x4C0 && d[0] == 1 {
+			relaunched = true
+			go e.f.onBoot(e.f, "")
+		}
+	}
 	code, out, errs = e.run("map", "a30")
-	if code != 0 || len(fq.Maps) != 0 || e.f.reboots.Load() != 1 {
-		t.Fatalf("in a level: relaunch first, no ui map load: %d %q %q maps %+v reboots %d", code, out, errs, fq.Maps, e.f.reboots.Load())
+	if code != 0 || len(fq.Maps) != 0 || !relaunched || e.f.reboots.Load() != 0 {
+		t.Fatalf("in a level: quick-relaunch first, no cold reboot or ui map load: %d %q %q maps %+v relaunched %v reboots %d", code, out, errs, fq.Maps, relaunched, e.f.reboots.Load())
 	}
 }
 
