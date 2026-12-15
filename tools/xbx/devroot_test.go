@@ -432,11 +432,6 @@ func TestOldBuildKeepsItsRootFiles(t *testing.T) {
 			t.Errorf("%s was moved off an old build", n)
 		}
 	}
-	s, _ := (&Ctx{Ticket: "630", Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open("")
-	defer s.Close()
-	if s.sceneFile("x") != "scene_x.bin" {
-		t.Errorf("old build scene path %q", s.sceneFile("x"))
-	}
 }
 
 // the scratch byte cap counts what is inside subfolders

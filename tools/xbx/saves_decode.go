@@ -25,7 +25,6 @@ const (
 	svfBin     = 0x08
 	svfBinData = 0x10
 	svfDup     = 0x20
-	svfDone    = 0x80
 )
 
 // svsStates are the scan states of the header (SVS_S_*).

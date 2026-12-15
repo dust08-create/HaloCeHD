@@ -540,8 +540,6 @@ func (s StatusInfo) field(name string) (num uint32, str string, isStr, ok bool) 
 	return 0, "", false, false
 }
 
-var statusFieldNames = []string{"presents", "ticks", "frame", "netup", "boot", "map", "rx", "tx", "replay", "badsum", "badreq", "txdrop", "arps", "hellos", "bc", "nosess"}
-
 func (x *XL) Status(deadline time.Time) (StatusInfo, xlResult, error) {
 	res, err := x.callNamed("status", nil, deadline)
 	if err != nil {

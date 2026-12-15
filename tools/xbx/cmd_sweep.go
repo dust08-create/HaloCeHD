@@ -123,11 +123,3 @@ func (s *Session) NewLayout() bool {
 	}
 	return s.layout == 1
 }
-
-// sceneFile is the console path of scene name on the running build.
-func (s *Session) sceneFile(name string) string {
-	if s.NewLayout() {
-		return devRoot + "/scenes/" + name + ".bin"
-	}
-	return "scene_" + name + ".bin"
-}

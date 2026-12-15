@@ -511,19 +511,6 @@ func noteConsoleTag(slot, tag, fileTag string) {
 	saveConsoleTags(m)
 }
 
-// copyConsoleTag records slot to := what slot from holds (a console-side copy); when from is not
-// recorded the fallback tag is used for both names.
-func copyConsoleTag(from, to, fallback string) {
-	m := loadConsoleTags()
-	ct, ok := m[from]
-	if !ok {
-		ct = consoleTag{Tag: fallback, FileTag: fallback}
-	}
-	ct.At = nowStamp()
-	m[to] = ct
-	saveConsoleTags(m)
-}
-
 // ---- run ----
 
 // gcRunRule applies one rule. dry reports and deletes nothing.
