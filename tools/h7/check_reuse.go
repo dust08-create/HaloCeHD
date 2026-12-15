@@ -169,6 +169,36 @@ func reuseFuncs(ix *sxIndex) []*sxSym {
 	return out
 }
 
+// reuseValues is the value of a token that spells a registered input: a literal (lit parses it) or an alias, a define whose
+// body has such a token (re finds them), grown until nothing more resolves.
+func reuseValues(ins map[uint64]pureRow, lit func(string) (uint64, bool), re *regexp.Regexp, defs [][2]string) func(string) (uint64, bool) {
+	alias := map[string]uint64{}
+	valueOf := func(tok string) (uint64, bool) {
+		if v, ok := lit(tok); ok {
+			if _, in := ins[v]; in {
+				return v, true
+			}
+		}
+		v, ok := alias[tok]
+		return v, ok
+	}
+	for grew := true; grew; {
+		grew = false
+		for _, d := range defs {
+			if _, ok := alias[d[0]]; ok {
+				continue
+			}
+			for _, m := range re.FindAllString(d[1], -1) {
+				if v, ok := valueOf(m); ok {
+					alias[d[0]], grew = v, true
+					break
+				}
+			}
+		}
+	}
+	return valueOf
+}
+
 // reuseRawSites adds the raw-input findings: every spelling of a registered token or of an alias outside the filler.
 func reuseRawSites(ix *sxIndex, funcs []*sxSym, rows []pureRow, out map[string]string) {
 	ins := reuseIns(rows)
@@ -189,40 +219,15 @@ func reuseRawSites(ix *sxIndex, funcs []*sxSym, rows []pureRow, out map[string]s
 			text = append(text, ftext{p, strings.Split(reuseMaskComments(ix.Files[p]), "\n")})
 		}
 	}
-	alias := map[string]uint64{}
-	valueOf := func(tok string) (uint64, bool) {
-		if v, ok := hexVal(tok); ok {
-			if _, in := ins[v]; in {
-				return v, true
-			}
-		}
-		v, ok := alias[tok]
-		return v, ok
-	}
-	type def struct{ name, body string }
-	var defs []def
+	var defs [][2]string
 	for _, f := range text {
 		for _, l := range f.lines {
 			if c := reuseDefineRe.FindStringSubmatch(l); c != nil {
-				defs = append(defs, def{c[1], c[2]})
+				defs = append(defs, [2]string{c[1], c[2]})
 			}
 		}
 	}
-	for grew := true; grew; {
-		grew = false
-		for _, d := range defs {
-			if _, ok := alias[d.name]; ok {
-				continue
-			}
-			for _, m := range reuseTokenRe.FindAllString(d.body, -1) {
-				if v, ok := valueOf(m); ok {
-					alias[d.name] = v
-					grew = true
-					break
-				}
-			}
-		}
-	}
+	valueOf := reuseValues(ins, hexVal, reuseTokenRe, defs)
 	for _, f := range text {
 		for i, l := range f.lines {
 			for _, m := range reuseTokenRe.FindAllString(l, -1) {
@@ -403,16 +408,22 @@ func reuseRun(ctx context.Context, t *fileTree, rule string, asm bool, getIx fun
 	return cur, nil, false, nil
 }
 
-func checkReuse(ctx context.Context, e *Env) ([]Finding, error) {
+func checkReuse(ctx context.Context, e *Env) ([]Finding, error) { return reuseCheck(ctx, e, "reuse", false, reuseBaseline) }
+
+func checkReuseAsm(ctx context.Context, e *Env) ([]Finding, error) {
+	return reuseCheck(ctx, e, "reuse_asm", true, reuseAsmBaseline)
+}
+
+func reuseCheck(ctx context.Context, e *Env, rule string, asm bool, baseline string) ([]Finding, error) {
 	t, err := treeOf(ctx, e)
 	if err != nil {
 		return nil, err
 	}
-	cur, hard, skip, err := reuseRun(ctx, t, "reuse", false, func() (*sxIndex, error) { return sxOf(ctx, e) })
+	cur, hard, skip, err := reuseRun(ctx, t, rule, asm, func() (*sxIndex, error) { return sxOf(ctx, e) })
 	if err != nil || skip || hard != nil {
 		return hard, err
 	}
-	return setBaselineFor(ctx, e, t, reuseBaseline, "reuse", cur)
+	return setBaselineFor(ctx, e, t, baseline, rule, cur)
 }
 
 // ---- the asm half ----
@@ -563,48 +574,18 @@ func reuseAsmSites(ix *sxIndex, rows []pureRow, out map[string]string) []string 
 			files = append(files, afile{p, asmLogical(ix.Files[p])})
 		}
 	}
-	alias := map[string]uint64{}
-	val := func(tok string) (uint64, bool) {
-		if v, ok := asmVal(tok); ok {
-			if _, in := ins[v]; in {
-				return v, true
-			}
-		}
-		v, ok := alias[tok]
-		return v, ok
-	}
-	defOf := func(l string) (string, string, bool) {
-		for _, re := range asmDefRes {
-			if c := re.FindStringSubmatch(l); c != nil {
-				return c[1], c[2], true
-			}
-		}
-		return "", "", false
-	}
-	type def struct{ name, body string }
-	var defs []def
+	var defs [][2]string
 	for _, f := range files {
 		for _, l := range f.lines {
-			if n, b, ok := defOf(l.text); ok {
-				defs = append(defs, def{n, b})
-			}
-		}
-	}
-	for grew := true; grew; {
-		grew = false
-		for _, d := range defs {
-			if _, ok := alias[d.name]; ok {
-				continue
-			}
-			for _, m := range asmWordRe.FindAllString(d.body, -1) {
-				if v, ok := val(m); ok {
-					alias[d.name] = v
-					grew = true
+			for _, re := range asmDefRes {
+				if c := re.FindStringSubmatch(l.text); c != nil {
+					defs = append(defs, [2]string{c[1], c[2]})
 					break
 				}
 			}
 		}
 	}
+	val := reuseValues(ins, asmVal, asmWordRe, defs)
 	spans := reuseSpans{}
 	for _, s := range ix.Syms {
 		if s.Kind == "label" {
@@ -661,16 +642,4 @@ func reuseAsmSites(ix *sxIndex, rows []pureRow, out map[string]string) []string 
 		}
 	}
 	return nil
-}
-
-func checkReuseAsm(ctx context.Context, e *Env) ([]Finding, error) {
-	t, err := treeOf(ctx, e)
-	if err != nil {
-		return nil, err
-	}
-	cur, hard, skip, err := reuseRun(ctx, t, "reuse_asm", true, func() (*sxIndex, error) { return sxOf(ctx, e) })
-	if err != nil || skip || hard != nil {
-		return hard, err
-	}
-	return setBaselineFor(ctx, e, t, reuseAsmBaseline, "reuse_asm", cur)
 }

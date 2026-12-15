@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// The `h720-build --info` answer, derived from the recipe tsv files (#741). Output order and Python-style JSON
+// The old build tool's --info answer, derived from the recipe tsv files (#741). Output order and Python-style JSON
 // separators match the Rust crate byte for byte so the parity test compares text, not just values.
 
 // obj is an ordered JSON object.
@@ -99,7 +99,7 @@ func pyInt0(s string) (int64, bool) {
 	return v, err == nil
 }
 
-// infoArgs is what `h7 info` takes: h720-build --info's flags.
+// infoArgs is what `h7 info` takes: the old build tool's --info flags.
 type infoArgs struct {
 	flavour                                    string
 	playtest, dev, ownerTest, dbgStats, detCtr bool
@@ -337,7 +337,7 @@ func (r *Recipe) optTag(tag, opt string, optGiven bool) (string, error) {
 	return tag + suffix, nil
 }
 
-// Info is `h720-build --info`: the JSON line, or an error answer ({"error": ...}); err is a usage error (exit 2).
+// Info is the old build tool's --info: the JSON line, or an error answer ({"error": ...}); err is a usage error (exit 2).
 func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out string, err error) {
 	getenv := func(k string) string { v, _ := lookup(k); return v }
 	flavour, on, err := r.switches(a)

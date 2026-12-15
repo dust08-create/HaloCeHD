@@ -144,6 +144,25 @@ func treeOf(ctx context.Context, e *Env) (*fileTree, error) {
 	return o.t, o.err
 }
 
+// needFiles is the tree and the text of the files a check reads; a missing one is the check's finding (the texts are then nil).
+func needFiles(ctx context.Context, e *Env, rule string, paths ...string) (t *fileTree, txt []string, miss []Finding, err error) {
+	if t, err = treeOf(ctx, e); err != nil {
+		return
+	}
+	for _, p := range paths {
+		if !t.set[p] {
+			return t, nil, []Finding{{File: p, Rule: rule, Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
+		}
+	}
+	for _, p := range paths {
+		var s string
+		if s, err = t.Text(ctx, p); err != nil {
+			return t, nil, nil, err
+		}
+		txt = append(txt, s)
+	}
+	return
+}
 func splitNul(b []byte) []string {
 	var out []string
 	for _, p := range strings.Split(strings.TrimRight(string(b), "\x00"), "\x00") {

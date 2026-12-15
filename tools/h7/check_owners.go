@@ -64,18 +64,9 @@ func judgeOwners(srcFiles []string, modulesText, entriesText string) []Finding {
 }
 
 func checkOwners(ctx context.Context, e *Env) ([]Finding, error) {
-	t, err := treeOf(ctx, e)
-	if err != nil {
-		return nil, err
+	t, txt, miss, err := needFiles(ctx, e, "owners", mapModulesJSON, mapEntriesTOML)
+	if txt == nil {
+		return miss, err
 	}
-	var texts [2]string
-	for i, p := range []string{mapModulesJSON, mapEntriesTOML} {
-		if !t.set[p] {
-			return []Finding{{File: p, Rule: "owners", Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
-		}
-		if texts[i], err = t.Text(ctx, p); err != nil {
-			return nil, err
-		}
-	}
-	return judgeOwners(t.Under("src", ""), texts[0], texts[1]), nil
+	return judgeOwners(t.Under("src", ""), txt[0], txt[1]), nil
 }

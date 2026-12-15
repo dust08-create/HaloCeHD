@@ -13,7 +13,7 @@ import (
 )
 
 // The build recipe as data (#741, design section 2): src/recipe/*.tsv. This file parses and validates them; info.go
-// derives the `h720-build --info` answer from them. A tsv has one header line "# col<TAB>col..." that names the
+// derives the old build tool's --info answer from them. A tsv has one header line "# col<TAB>col..." that names the
 // columns (checked against the columns the code reads), "#" lines and blank lines are comments, "-" is an empty field.
 
 // tsv is one parsed table.

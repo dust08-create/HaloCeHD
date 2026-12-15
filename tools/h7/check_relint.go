@@ -240,23 +240,11 @@ func relintJudge(namesText, stockText string) string {
 }
 
 func checkRelint(ctx context.Context, e *Env) ([]Finding, error) {
-	t, err := treeOf(ctx, e)
-	if err != nil {
-		return nil, err
+	_, txt, miss, err := needFiles(ctx, e, "relint", reNames, reStock)
+	if txt == nil {
+		return miss, err
 	}
-	for _, p := range []string{reNames, reStock} {
-		if !t.set[p] {
-			return []Finding{{File: p, Rule: "relint", Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
-		}
-	}
-	names, err := t.Text(ctx, reNames)
-	if err != nil {
-		return nil, err
-	}
-	stock, err := t.Text(ctx, reStock)
-	if err != nil {
-		return nil, err
-	}
+	names, stock := txt[0], txt[1]
 	if msg := relintJudge(names, stock); msg != "" {
 		file := reNames
 		if strings.HasPrefix(msg, "stock symbols missing") {

@@ -13,7 +13,7 @@ import (
 // The C module (git:archive/gate-pre-h7:gate/crates/build/src/cmod.rs `build`): compile src/occ.c (Pentium III: MMX + SSE1) and the strict
 // layer objects and link them flat at OCC_VA inside the cave -> <gen>/occ.bin + <gen>/occ_syms.inc (nasm equates
 // OCC_<name>). The flags, sources and offsets come from src/recipe (info.go); the order of the steps, the linker
-// script and the equates file are the build's own and must stay byte for byte what h720-build writes (the S3 matrix).
+// script and the equates file are the build's own and must stay byte for byte what the old build tool writes (the S3 matrix).
 
 // toolchain is the compiler and its optimization override (H720_CC, H720_COPT; the compiler-matrix H720_CEXTRA / H720_LDEXTRA are retired).
 type toolchain struct {

@@ -203,18 +203,17 @@ func (u *usage) weekly(land []landed, pm string, unmerged []string) string {
 			rounds[u.top(f[2])]++
 		}
 	}
-	for _, l := range land {
-		if t := u.top(l.ticket); !top[t] {
-			w := get(l.date)
-			w.tickets, top[t] = append(w.tickets, tot[t]), true
-			if rounds[t] >= 3 {
-				w.rounds++
-			}
-		}
-	}
 	srcT := map[string]bool{}
 	for _, l := range land {
-		srcT[u.top(l.ticket)] = srcT[u.top(l.ticket)] || l.src
+		t := u.top(l.ticket)
+		srcT[t] = srcT[t] || l.src
+		if !top[t] && tot[t] > 0 { // a ticket without usage rows is not measured
+			get(l.date).tickets = append(get(l.date).tickets, tot[t])
+		}
+		if !top[t] && rounds[t] >= 3 {
+			get(l.date).rounds++
+		}
+		top[t] = true
 	}
 	for _, r := range u.rows {
 		w, t := get(r.when), u.top(r.ticket)

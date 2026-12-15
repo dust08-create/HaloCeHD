@@ -467,28 +467,15 @@ func ownFindings(g *ownGraph, mods []sxModule, entries map[string][]string) (map
 }
 
 func checkOwn(ctx context.Context, e *Env) ([]Finding, error) {
-	t, err := treeOf(ctx, e)
-	if err != nil {
-		return nil, err
+	t, txt, miss, err := needFiles(ctx, e, "own", mapModulesJSON, mapEntriesTOML)
+	if txt == nil {
+		return miss, err
 	}
-	for _, p := range []string{mapModulesJSON, mapEntriesTOML} {
-		if !t.set[p] {
-			return []Finding{{File: p, Rule: "own", Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
-		}
-	}
-	mtxt, err := t.Text(ctx, mapModulesJSON)
-	if err != nil {
-		return nil, err
-	}
-	etxt, err := t.Text(ctx, mapEntriesTOML)
-	if err != nil {
-		return nil, err
-	}
-	mods, err := sxParseModules(mtxt)
+	mods, err := sxParseModules(txt[0])
 	if err != nil {
 		return []Finding{{File: mapModulesJSON, Rule: "own", Msg: "unreadable: " + err.Error(), Fix: "make it a JSON object of module name to a list of glob strings"}}, nil
 	}
-	entries, err := parseEntries(etxt)
+	entries, err := parseEntries(txt[1])
 	if err != nil {
 		return []Finding{{File: mapEntriesTOML, Rule: "own", Msg: err.Error(), Fix: `write each line as module = ["symbol", ...]`}}, nil
 	}

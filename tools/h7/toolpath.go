@@ -8,7 +8,7 @@ import (
 )
 
 // The program for a build tool: a port of git:archive/gate-pre-h7:gate/crates/build/src/toolpath.rs (#393), so `h7 build` runs the very
-// compilers h720-build runs. kind is one of cc, ld, objcopy, nm, nasm, ar. Order: the env var H720_<KIND>; on
+// compilers the old build tool ran. kind is one of cc, ld, objcopy, nm, nasm, ar. Order: the env var H720_<KIND>; on
 // Windows the cross toolchain in H720_TOOLCHAIN (a SET but empty variable is the directory "", not the default) or,
 // unset, the first toolchain/bin above the current directory and then above this program, as <prefix>-<tool>.exe for
 // the prefixes i686-elf- and i386-elf- (nasm: PATH, then %LOCALAPPDATA%\bin\NASM, then Program Files); else the bare
