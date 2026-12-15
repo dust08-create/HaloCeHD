@@ -18,6 +18,7 @@ import (
 func init() {
 	registerCheck(&Check{
 		ID:     "cave",
+		Core:   true,
 		Short:  "every flavour fits its cave (C module + asm); the room left is shown",
 		Rule:   "D-arch-13 (the cave grows as needed; flavours.tsv)",
 		Inputs: buildInputs,
@@ -26,6 +27,7 @@ func init() {
 	})
 	registerCheck(&Check{
 		ID:     "release",
+		Core:   true,
 		Short:  "the release image is identical to main's (sha), or the delta in bytes against a cached main build",
 		Rule:   "release bytes are reported on the ticket (D-arch-13); #734 S4",
 		Inputs: buildInputs,

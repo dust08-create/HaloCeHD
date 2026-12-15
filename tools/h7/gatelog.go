@@ -40,6 +40,38 @@ func appendState(name, text string) {
 	}
 }
 
+// expiryRuns is how many merge runs a check may go without a FAIL (D-proc-290).
+const expiryRuns = 50
+
+// expiredChecks lists the checks that ran since the expiryRuns-th most recent merge run of gate.tsv and never FAILed
+// in it (a TOOL row is no catch). With fewer merge runs in the log nothing expires; early rows wrote the merge flag as 1.
+func expiredChecks() map[string]bool {
+	b, _ := os.ReadFile(filepath.Join(stateDir(), "gate.tsv"))
+	rows := strings.Split(string(b), "\n")
+	var times []string
+	for _, r := range rows {
+		if f := strings.Split(r, "\t"); len(f) >= 5 && (f[2] == "true" || f[2] == "1") && (len(times) == 0 || times[len(times)-1] != f[0]) {
+			times = append(times, f[0])
+		}
+	}
+	if len(times) < expiryRuns {
+		return nil
+	}
+	seen, caught := map[string]bool{}, map[string]bool{}
+	for _, r := range rows {
+		if f := strings.Split(r, "\t"); len(f) >= 5 && f[0] >= times[len(times)-expiryRuns] {
+			seen[f[3]] = true
+			caught[f[3]] = caught[f[3]] || f[4] == VFail
+		}
+	}
+	for id := range caught {
+		if caught[id] {
+			delete(seen, id)
+		}
+	}
+	return seen
+}
+
 // appendGateLog adds one line per check row that ran to H7_STATE/gate.tsv: time, head, merge (true/false), check, verdict, wall_s,
 // cpu_s, the same fields as the stamp's rows.
 func appendGateLog(rep *Report) {

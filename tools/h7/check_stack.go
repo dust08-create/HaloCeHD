@@ -130,25 +130,8 @@ type asmLabel struct {
 // asmLabels finds `^([A-Za-z_]\w*)\s*:` (multi-line) in stripped text.
 func asmLabels(t string) []asmLabel {
 	var out []asmLabel
-	n := len(t)
-	for i := 0; i < n; {
-		bol := i == 0 || t[i-1] == '\n'
-		if bol && (t[i] == '_' || (t[i] >= 'a' && t[i] <= 'z') || (t[i] >= 'A' && t[i] <= 'Z')) {
-			j := i + 1
-			for j < n && isASCIIWord(t[j]) {
-				j++
-			}
-			k := j
-			for k < n && (t[k] == ' ' || t[k] == '\t' || t[k] == '\n' || t[k] == '\v' || t[k] == '\f' || t[k] == '\r') {
-				k++
-			}
-			if k < n && t[k] == ':' {
-				out = append(out, asmLabel{i, t[i:j]})
-				i = k + 1
-				continue
-			}
-		}
-		i++
+	for _, m := range regexp.MustCompile(`(?m)^([A-Za-z_]\w*)\s*:`).FindAllStringSubmatchIndex(t, -1) {
+		out = append(out, asmLabel{m[0], t[m[2]:m[3]]})
 	}
 	return out
 }

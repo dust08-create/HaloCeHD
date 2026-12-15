@@ -259,6 +259,7 @@ var buildInputs = []string{"src/**"}
 func init() {
 	registerCheck(&Check{
 		ID:     "build",
+		Core:   true,
 		Short:  "the head builds in all three flavours (h7 build, from the cache when src/ was built before)",
 		Rule:   "#734 S4; D-arch-13 (the cave grows as needed), D-arch-238 (release, playtest, dev)",
 		Inputs: buildInputs,
