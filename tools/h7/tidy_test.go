@@ -354,7 +354,7 @@ func TestTidyTableParsesAndNeverList(t *testing.T) {
 	t.Parallel()
 	rules, err := parseTidyRules(tidyTable)
 	fatalIf(t, err != nil || len(rules) < 8, "embedded table: %v %d", err, len(rules))
-	for _, n := range []string{"XboxBios.bin", "my_keys.txt", "api_token.txt", "HaloCeHD", "Halo 720p", "toolchain", "sdk docs", ".claude", "archive", "oxos", "ghidra", "bridge_token.txt"} {
+	for _, n := range []string{"AGENTS.md", "PM.md", "XboxBios.bin", "my_keys.txt", "api_token.txt", "HaloCeHD", "Halo 720p", "toolchain", "sdk docs", ".agents", ".claude", "archive", "oxos", "ghidra", "bridge_token.txt"} {
 		errIf(t, !tidyProtected(n), "%s must be protected", n)
 	}
 	errIf(t, tidyProtected("run.log"), "run.log is not protected")
@@ -527,4 +527,23 @@ func TestTidyFoldersWithCheckoutsOrKeysAreOnlyListed(t *testing.T) {
 	if v := r.verdict("root", "plainfolder"); !strings.Contains(v, "key/token") {
 		t.Errorf("holdskeys: %q", v)
 	}
+}
+
+func TestFindProject(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "proj")
+	repo := filepath.Join(root, "HaloCeHD")
+	sub := filepath.Join(root, "wt", "931")
+	os.MkdirAll(repo, 0o755)
+	os.MkdirAll(sub, 0o755)
+	// without toolchain, root itself must not match (walking up may still find a real parent project when GOTMPDIR is inside one)
+	tfile(t, filepath.Join(repo, "AGENTS.md"), "agents\n")
+	errIf(t, findProject(sub) == root, "without toolchain must not match root: %q", findProject(sub))
+	// with sibling toolchain + HaloCeHD/AGENTS.md (no CLAUDE.md), matches from nested worktree
+	os.MkdirAll(filepath.Join(root, "toolchain"), 0o755)
+	errIf(t, findProject(sub) != root, "got %q, want %q", findProject(sub), root)
+	// with HaloCeHD/.git instead of AGENTS.md, still matches
+	os.Remove(filepath.Join(repo, "AGENTS.md"))
+	os.MkdirAll(filepath.Join(repo, ".git"), 0o755)
+	errIf(t, findProject(repo) != root, "got %q, want %q", findProject(repo), root)
 }

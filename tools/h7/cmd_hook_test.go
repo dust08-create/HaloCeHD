@@ -8,59 +8,142 @@ import (
 	"testing"
 )
 
-func TestHookRecordsPickedAnswers(t *testing.T) {
-	for _, c := range []struct{ pick, agent, grants, owner string }{
-		{"Grant #900: xbe/release/bytes/module/filesystem +2048", "", "\t900\txbe/release/bytes/module/filesystem\t2048\n", ""},
-		{"valve tools/code/* 3fa9c2d1", "", "", "valve tools/code/* 3fa9c2d1\n"},
-		{"Grant #900: xbe/release/bytes +2048", "a9", "", ""}, // a subagent's event
-		{"No, pay by savings", "", "", ""},
-		{"Grant #900: tools/code/* +5 and more", "", "", ""},
-	} {
-		d := t.TempDir()
-		t.Setenv("H7_STATE", d)
-		agent := ""
-		if c.agent != "" {
-			agent = `"agent_id":"` + c.agent + `",`
-		}
-		hookEvent(strings.NewReader(`{` + agent + `"hook_event_name":"PostToolUse","tool_name":"AskUserQuestion","tool_response":{"answers":{"Q?":` + mustJSON(c.pick) + `}}}`))
-		g, _ := os.ReadFile(filepath.Join(d, "granted.tsv"))
-		o, _ := os.ReadFile(filepath.Join(d, "owner.tsv"))
-		if (c.grants == "") != (len(g) == 0) || !strings.HasSuffix(string(g), c.grants) || string(o) != c.owner { // the row starts with the time
-			t.Errorf("%q: grants %q owner %q", c.pick, g, o)
-		}
-	}
-}
+func TestPMGuardDecisions(t *testing.T) {
+	t.Parallel()
+	longLines := strings.Repeat("line\n", 31)
+	longChars := strings.Repeat("a", 3001)
+	okBody := strings.Repeat("line\n", 10)
+	bodyFile := filepath.Join(t.TempDir(), "board.md")
+	os.WriteFile(bodyFile, []byte(longLines), 0o644)
 
-func TestHookTokenRow(t *testing.T) {
-	d := t.TempDir()
-	t.Setenv("H7_STATE", d)
-	tr := filepath.Join(d, "agent-a1.jsonl")
-	lines := []string{
-		`{"type":"user","message":{"role":"user","content":"ROLE: author\nTICKET: #7\nx"}}`,
-		`{"type":"assistant","message":{"id":"m1","model":"claude-sonnet-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":10,"cache_read_input_tokens":100,"output_tokens":5}}}`,
-		`{"type":"assistant","message":{"id":"m1","model":"claude-sonnet-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":10,"cache_read_input_tokens":100,"output_tokens":9}}}`,
-		`not json`,
-		`{"type":"assistant","message":{"id":"m2","model":"claude-sonnet-5-5","usage":{"input_tokens":1,"output_tokens":4}}}`,
+	cases := []struct {
+		name     string
+		input    string
+		wantDeny bool
+		wantSub  string
+	}{
+		{
+			name:     "allow gemini normal edit in worktree",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"edit_file","args":{"Path":"c:\\proj\\Halo720Project\\wt\\931\\tools\\h7\\cmd_hook.go"}}}`,
+			wantDeny: false,
+		},
+		{
+			name:     "allow edit of PM.md in HaloCeHD root",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"write_file","args":{"Path":"c:\\proj\\Halo720Project\\HaloCeHD\\PM.md"}}}`,
+			wantDeny: false,
+		},
+		{
+			name:     "deny claude modelName",
+			input:    `{"modelName":"Claude-Sonnet-4-5","toolCall":{"name":"run_command","args":{"CommandLine":"git status"}}}`,
+			wantDeny: true,
+			wantSub:  "Claude/Anthropic",
+		},
+		{
+			name:     "deny anthropic modelName",
+			input:    `{"modelName":"anthropic/opus","toolCall":{"name":"run_command","args":{"CommandLine":"git status"}}}`,
+			wantDeny: true,
+			wantSub:  "Claude/Anthropic",
+		},
+		{
+			name:     "deny invoke_subagent targeting claude",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"invoke_subagent","args":{"Model":"claude-opus","Prompt":"hi"}}}`,
+			wantDeny: true,
+			wantSub:  "Claude/Anthropic",
+		},
+		{
+			name:     "deny swarm targeting anthropic",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"swarm","args":{"action":"add","model":"anthropic-sonnet"}}}`,
+			wantDeny: true,
+			wantSub:  "Claude/Anthropic",
+		},
+		{
+			name:     "deny edit_file in HaloCeHD/src",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"edit_file","args":{"Path":"c:\\proj\\HaloCeHD\\src\\main.c"}}}`,
+			wantDeny: true,
+			wantSub:  "wt/<ticket>",
+		},
+		{
+			name:     "deny write_file in HaloCeHD/oxos",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"write_file","args":{"Path":"HaloCeHD/oxos/kernel.c"}}}`,
+			wantDeny: true,
+			wantSub:  "wt/<ticket>",
+		},
+		{
+			name:     "deny write_file in HaloCeHD/loader",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"write_file","args":{"Path":"/proj/HaloCeHD/loader/boot.c"}}}`,
+			wantDeny: true,
+			wantSub:  "wt/<ticket>",
+		},
+		{
+			name:     "deny edit_file in HaloCeHD/tools",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"edit_file","args":{"Path":"c:/proj/HaloCeHD/tools/h7/main.go"}}}`,
+			wantDeny: true,
+			wantSub:  "wt/<ticket>",
+		},
+		{
+			name:     "deny xbx writes",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":"xbx.exe writes on"}}}`,
+			wantDeny: true,
+			wantSub:  "xbx writes",
+		},
+		{
+			name:     "deny eeprom write",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":"xbx eeprom write dump.bin"}}}`,
+			wantDeny: true,
+			wantSub:  "EEPROM",
+		},
+		{
+			name:     "deny drive C write",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":"xbx write drive C foo.bin"}}}`,
+			wantDeny: true,
+			wantSub:  "drive C",
+		},
+		{
+			name:     "allow normal windows path on C drive",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":"Set-Location 'c:\\proj\\wt\\931'; go test ./..."}}}`,
+			wantDeny: false,
+		},
+		{
+			name:     "allow gh issue edit 58 within limits",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":` + mustJSON(`gh issue edit 58 --body "`+strings.ReplaceAll(okBody, "\n", `\n`)+`"`) + `}}}`,
+			wantDeny: false,
+		},
+		{
+			name:     "deny gh issue edit 58 over 30 lines",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":` + mustJSON(`gh issue edit 58 --body "`+strings.ReplaceAll(longLines, "\n", `\n`)+`"`) + `}}}`,
+			wantDeny: true,
+			wantSub:  "board #58",
+		},
+		{
+			name:     "deny gh issue edit 58 over 3000 chars",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":` + mustJSON(`gh issue edit 58 -b "`+longChars+`"`) + `}}}`,
+			wantDeny: true,
+			wantSub:  "board #58",
+		},
+		{
+			name:     "deny gh issue edit 58 via body-file over 30 lines",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":` + mustJSON(`gh issue edit 58 --body-file "`+bodyFile+`"`) + `}}}`,
+			wantDeny: true,
+			wantSub:  "board #58",
+		},
+		{
+			name:     "malformed json defaults to allow",
+			input:    `{not json`,
+			wantDeny: false,
+		},
 	}
-	os.WriteFile(tr, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-	hookEvent(strings.NewReader(`{"hook_event_name":"SubagentStop","agent_id":"a1","agent_transcript_path":` + mustJSON(tr) + `}`))
-	got, _ := os.ReadFile(filepath.Join(d, "models.tsv"))
-	f := strings.Split(strings.TrimSpace(string(got)), "\t")
-	fatalIf(t, len(f) != 7 || f[1] != "7" || f[2] != "author" || f[3] != "claude-sonnet-5-5" || f[4] != "113" || f[5] != "13" || f[6] != "a1", "models.tsv = %q", got)
+
+	for _, tc := range cases {
+		dec := evalPMGuard(strings.NewReader(tc.input))
+		if tc.wantDeny {
+			errIf(t, dec.Decision != "deny" || !strings.Contains(dec.Reason, tc.wantSub), "%s: got %+v, want deny containing %q", tc.name, dec, tc.wantSub)
+		} else {
+			errIf(t, dec.Decision != "allow", "%s: got %+v, want allow", tc.name, dec)
+		}
+	}
 }
 
 func mustJSON(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
-}
-
-func TestHookNeverBlocks(t *testing.T) {
-	t.Setenv("H7_STATE", t.TempDir())
-	for _, in := range []string{"", "{", `{"hook_event_name":"SubagentStop","agent_transcript_path":"/nope"}`, "[1]"} {
-		hookEvent(strings.NewReader(in))
-	}
-	var out, errw strings.Builder
-	if realMain([]string{"hook"}, &out, &errw) != ExitPass || out.String()+errw.String() != "" {
-		t.Fatalf("hook output %q %q", out.String(), errw.String())
-	}
 }

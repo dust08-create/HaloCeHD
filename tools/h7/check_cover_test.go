@@ -59,15 +59,14 @@ func TestCoverValues(t *testing.T) {
 	errIf(t, len(v) != 2 || v["cover/tools/h7"] != 812 || v["cover/tools/xbx"] != 55, "%v", v)
 }
 
-// h7 merge records main's coverage next to the PM code lines.
+// h7 merge records main's coverage without needing any PM folder.
 func TestWriteValuesRecordsCoverage(t *testing.T) {
 	root := t.TempDir()
-	os.MkdirAll(filepath.Join(root, ".claude", "hooks"), 0o755)
-	os.WriteFile(filepath.Join(root, ".claude", "hooks", "h.py"), []byte("x = 1\n"), 0o644)
 	t.Setenv("H7_STATE", filepath.Join(root, "state"))
 	writeValues(root, &Report{Checks: []CheckResult{{ID: "gotest", Info: []string{"tools/h7 81.2% (main unrecorded)"}}}})
 	v := readValues()
-	errIf(t, v["cover/tools/h7"] != 812 || v["pm/code"] != 1, "values %v", v)
+	_, hasPM := v["pm/code"]
+	errIf(t, v["cover/tools/h7"] != 812 || hasPM, "values %v", v)
 }
 
 // gotest is a core check: expiry cannot switch the tests and their coverage off.

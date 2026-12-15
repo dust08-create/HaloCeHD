@@ -39,7 +39,7 @@ h7 tidy applies the table tools/h7/data/tidy.tsv to the project folder (found up
   trash    archive/trash/DATE/ with .manifest.tsv saying where each item came from. h7 tidy --restore DATE/NAME (or NAME) puts it
            back, same bytes. DATE folders older than 14 days are deleted for good (D-proc-240); nothing else is ever deleted
   then     xbx gc --no-console (xbx's own outputs), unless --no-gc
-Never touched: key and token files, XboxBios.bin, the game folder, HaloCeHD, oxos, toolchain, sdk docs, ghidra, .claude,
+Never touched: key and token files, XboxBios.bin, the game folder, HaloCeHD, oxos, toolchain, sdk docs, ghidra, AGENTS.md, PM.md, .claude,
 the rest of archive/, links (never followed), anything a running process has open (a folder is probed by renaming it).
 A work folder is kept when git lists any ignored path in it that is not on the regenerable list (tidy.tsv, worktrees row), because git cannot give such a file back.
 Folders without their own .git, or holding a checkout or a key/token file, and any leftover .h7tidy-* name are only listed. One tidy runs at a time (agent/.h7tidy.lock).
@@ -75,7 +75,7 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 					project = findProject(cwd)
 				}
 				if project == "" {
-					fmt.Fprintln(c.Out, "h7 tidy: REFUSED  no project folder (a folder with CLAUDE.md and HaloCeHD) above here; pass --project DIR")
+					fmt.Fprintln(c.Out, "h7 tidy: REFUSED  no project folder (a folder with HaloCeHD and toolchain) above here; pass --project DIR")
 					return ExitRefused
 				}
 				project, _ = filepath.Abs(project)
@@ -134,9 +134,11 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 
 func findProject(dir string) string {
 	for d := dir; d != ""; {
-		_, e1 := os.Stat(filepath.Join(d, "CLAUDE.md"))
-		_, e2 := os.Stat(filepath.Join(d, "HaloCeHD"))
-		if e1 == nil && e2 == nil {
+		repo := filepath.Join(d, "HaloCeHD")
+		_, eTC := os.Stat(filepath.Join(d, "toolchain"))
+		_, eGit := os.Stat(filepath.Join(repo, ".git"))
+		_, eAgents := os.Stat(filepath.Join(repo, "AGENTS.md"))
+		if eTC == nil && (eGit == nil || eAgents == nil) {
 			return d
 		}
 		p := filepath.Dir(d)

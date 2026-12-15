@@ -7,24 +7,20 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"halo720/tools/ratchet"
 )
 
-func TestReviewed(t *testing.T) {
+func TestPRReviewOK(t *testing.T) {
 	t.Parallel()
-	log := "2026-12-14T13:29\toutcome\t880\treview\tsonnet\tok\tapprove\n" +
-		"2026-12-14T13:30\toutcome\t881\treview\tsonnet\tfail\tno\n" +
-		"2026-12-14T13:31\toutcome\t882\tauthor\tsonnet\tok\tdone\n" +
-		"2026-12-14T13:32\tlaunch\t883\treview\tsonnet\t\n" +
-		"2026-12-14T13:33\toutcome\t884\treview\tsonnet\tok\ta\n2026-12-14T13:40\toutcome\t884\treview\tsonnet\tfail\tb\n" +
-		"2026-12-14T13:33\toutcome\t885\treview\tsonnet\tfail\ta\n2026-12-14T13:40\toutcome\t885\treview\tsonnet\tok\tb\n"
-	for tk, want := range map[string]bool{"880": true, "881": false, "882": false, "883": false, "88": false, "884": false, "885": true} {
-		if reviewed(log, tk, "2026-12-14T13:00") != want {
-			t.Errorf("reviewed(%s) = %v", tk, !want)
-		}
-	}
-	errIf(t, !reviewed(log, "880", "2026-12-14T13:29") || reviewed(log, "880", "2026-12-14T13:30"), "a review older than the head's commit minute must not count; the same minute does")
+	since := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	at := func(h int) time.Time { return time.Date(2026, 12, 14, h, 0, 0, 0, time.UTC) }
+	errIf(t, !prReviewOK([]prReview{{State: "APPROVED", SubmittedAt: at(13)}}, nil, since), "an approved review at or after the head counts")
+	errIf(t, prReviewOK([]prReview{{State: "APPROVED", SubmittedAt: at(11)}}, nil, since), "a review older than the head must not count")
+	errIf(t, !prReviewOK(nil, []prComment{{Body: "checked: REVIEW: OK", CreatedAt: at(12)}}, since), "a REVIEW: OK comment at the head minute counts")
+	errIf(t, !prReviewOK([]prReview{{State: "COMMENTED", Body: "REVIEW: OK", SubmittedAt: at(13)}}, nil, since), "a REVIEW: OK review counts")
+	errIf(t, prReviewOK([]prReview{{State: "CHANGES_REQUESTED", Body: "no", SubmittedAt: at(13)}}, []prComment{{Body: "ok", CreatedAt: at(13)}}, since), "no approval and no REVIEW: OK must not count")
 }
 
 func TestStampWhy(t *testing.T) {
@@ -44,17 +40,15 @@ func TestStampWhy(t *testing.T) {
 	}
 }
 
-// fakeMerge is a project folder (HaloCeHD, wt/875, models.tsv, a stamp) and a runner that answers git and gh from a table.
-func fakeMerge(t *testing.T, models string) (*merger, *[]string, *bytes.Buffer) {
+// fakeMerge is a project folder (HaloCeHD, wt/875, a stamp) and a runner that answers git and gh from a table.
+func fakeMerge(t *testing.T, prReviewJSON string) (*merger, *[]string, *bytes.Buffer) {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("H7_STATE", filepath.Join(root, "state"))
 	W := filepath.Join(root, "wt", "875")
-	for _, d := range []string{"HaloCeHD", W, filepath.Join(root, ".claude", "pm"), filepath.Join(root, ".claude", "hooks")} {
+	for _, d := range []string{"HaloCeHD", W} {
 		os.MkdirAll(d, 0o755)
 	}
-	os.WriteFile(filepath.Join(root, ".claude", "pm", "models.tsv"), []byte(models), 0o644)
-	os.WriteFile(filepath.Join(root, ".claude", "hooks", "h.py"), []byte("a = 1\n\n# c\nb = 2\n"), 0o644)
 	st := Report{Verdict: VPass, Base: defaultBase, Merge: true, Head: "G1", BaseSHA: "M1", MergeBase: "B1",
 		Ratchet: &ratchet.Report{Verdict: "PASS", States: map[string]int{"on": 2}}}
 	os.MkdirAll(filepath.Dir(stampPath(W, "G1")), 0o755)
@@ -63,7 +57,8 @@ func fakeMerge(t *testing.T, models string) (*merger, *[]string, *bytes.Buffer) 
 	ans := map[string]string{
 		"git rev-parse --abbrev-ref HEAD": "task/875-x", "git rev-parse origin/task/875-x": "G1", "git rev-parse HEAD": "G1",
 		"git rev-parse origin/main": "M1", "git merge-base origin/main G1": "B1", "git ls-remote origin refs/heads/main": "M1\trefs/heads/main",
-		"gh pr view task/875-x --json state -q .state -R dust08-create/HaloCeHD": "OPEN",
+		"gh pr view task/875-x --json reviews,comments -R dust08-create/HaloCeHD": prReviewJSON,
+		"gh pr view task/875-x --json state -q .state -R dust08-create/HaloCeHD":   "OPEN",
 		"gh issue view 875 --json state -q .state -R dust08-create/HaloCeHD":     "OPEN",
 		"gh issue view 875 --json body -q .body -R dust08-create/HaloCeHD":       "Parent: #866",
 		"gh issue view 866 --json state -q .state -R dust08-create/HaloCeHD":     "OPEN",
@@ -81,15 +76,19 @@ func fakeMerge(t *testing.T, models string) (*merger, *[]string, *bytes.Buffer) 
 	return m, &calls, m.c.Out.(*bytes.Buffer)
 }
 
+const okReviewJSON = `{"reviews":[{"state":"APPROVED","body":"","submittedAt":"2026-12-14T23:59:00Z"}],"comments":[]}`
+
 func TestMergeRefusesWithoutReview(t *testing.T) {
-	m, calls, out := fakeMerge(t, "2026-12-14T13:31\tlaunch\t875\tauthor\tsonnet\t\n")
-	if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "no ok review row") {
+	m, calls, out := fakeMerge(t, `{"reviews":[],"comments":[{"body":"wip","createdAt":"2026-12-14T23:59:00Z"}]}`)
+	if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "no independent review") {
 		t.Fatalf("code %d calls %v out %q", code, *calls, out)
 	}
 }
 
 func TestMergeFlow(t *testing.T) {
-	m, calls, out := fakeMerge(t, "2026-12-14T13:29\toutcome\t875\treview\tsonnet\tok\tapprove\n")
+	m, calls, out := fakeMerge(t, okReviewJSON)
+	os.MkdirAll(stateDir(), 0o755)
+	os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte("pm/code\t99\ncover/tools/h7\t550\n"), 0o644)
 	if code := m.do(context.Background()); code != ExitPass {
 		t.Fatalf("code %d: %s", code, out)
 	}
@@ -99,13 +98,13 @@ func TestMergeFlow(t *testing.T) {
 		errIf(t, !strings.Contains(all, want), "missing %q in\n%s", want, all)
 	}
 	errIf(t, strings.Contains(all, "pr create"), "the PR was open: none to create")
-	if v, _ := os.ReadFile(filepath.Join(stateDir(), "values.tsv")); string(v) != "pm/code\t2\n" {
+	if v, _ := os.ReadFile(filepath.Join(stateDir(), "values.tsv")); string(v) != "cover/tools/h7\t550\n" {
 		t.Errorf("values.tsv %q", v)
 	}
 }
 
 func TestMergeStopsWhenMainMoved(t *testing.T) {
-	m, calls, out := fakeMerge(t, "x\toutcome\t875\treview\tsonnet\tok\t\n")
+	m, calls, out := fakeMerge(t, okReviewJSON)
 	run := m.run
 	m.run = func(ctx context.Context, d, n string, a ...string) (string, error) {
 		if n == "git" && a[0] == "ls-remote" {
@@ -120,7 +119,7 @@ func TestMergeStopsWhenMainMoved(t *testing.T) {
 }
 
 func TestMergeGateFailKeepsBranch(t *testing.T) {
-	m, calls, _ := fakeMerge(t, "x\toutcome\t875\treview\tsonnet\tok\t\n")
+	m, calls, _ := fakeMerge(t, okReviewJSON)
 	m.gate = func(context.Context, *Ctx, string, string) (int, error) { return ExitFail, nil }
 	if code := m.do(context.Background()); code != ExitFail || strings.Contains(strings.Join(*calls, "\n"), "pr merge") {
 		t.Fatalf("code %d calls %v", code, *calls)

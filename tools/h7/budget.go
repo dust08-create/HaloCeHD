@@ -22,7 +22,8 @@ import (
 // (ratchet) and one line per row into H7_STATE/ratchet.tsv. Everything is an adapter: sizes come from git, the images and the
 // code map's symbol sizes from the build stage, the pages from pagecost. Things outside the repository take their base
 // from H7_STATE/values.tsv (`key<TAB>value`); a key it lacks is unmeasured. Grants: H7_STATE/granted.tsv, approvals: H7_STATE/owner.tsv
-// (both written only by `h7 hook` from the owner's picked AskUserQuestion answers). The ticket is H7_TICKET when set, else the one
+// (kept for unit tests and offline use), plus owner grants and valves (`Grant #N: ...`, `valve KEY TOKEN`) read from the
+// ticket's GitHub issue comments when authored by the repo owner (owner_texts.go). The ticket is H7_TICKET when set, else the one
 // `Closes #N` of the branch's commits (as digits); none or several distinct ones: no ticket, so no grants. Image rows are
 // measured when the build stage ran (a src/ change or a change to the build code); without one the release is unchanged and
 // the xbe rows are passed to the ratchet as Unchanged (not judged). A deleted targets.tsv is judged as empty. The ticket H7_TICKET wins over the commits.
@@ -129,25 +130,6 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	return v, nil
 }
 
-// pmCode is the code lines of the PM's hooks and scripts: .claude/hooks and .claude/pm of the project folder above the checkout.
-func pmCode(root string) (n int64, ok bool) {
-	for d := root; filepath.Dir(d) != d; d = filepath.Dir(d) {
-		fs, _ := filepath.Glob(filepath.Join(d, ".claude", "hooks", "*"))
-		if len(fs) == 0 {
-			continue
-		}
-		more, _ := filepath.Glob(filepath.Join(d, ".claude", "pm", "*.[sp][hy]")) // .sh and .py
-		fs = append(fs, more...)
-		for _, f := range fs {
-			if b, err := os.ReadFile(f); err == nil {
-				n += ratchet.CodeLines(f, string(b))
-			}
-		}
-		return n, true
-	}
-	return 0, false
-}
-
 // readValues reads values.tsv (`key<TAB>value`); a missing file is no values.
 func readValues() map[string]int64 {
 	v := map[string]int64{}
@@ -180,9 +162,6 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (
 	}
 	if rows, err := ratchet.ParseTargets(baseT); err == nil {
 		base["targets/rows"] = int64(len(rows))
-	}
-	if n, ok := pmCode(e.Root); ok {
-		head["pm/code"] = n
 	}
 	for _, c := range rep.Checks {
 		rep.CPUS += c.CPUS
@@ -292,8 +271,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	} else if e.pages.Load() == nil {
 		in.Unchanged = []string{"xbe/release/pages"}
 	}
-	in.Grants, _ = os.ReadFile(filepath.Join(stateDir(), "granted.tsv"))
-	in.Approvals, _ = os.ReadFile(filepath.Join(stateDir(), "owner.tsv"))
+	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
 	if err == nil {
 		var r ratchet.Report
 		if r, err = ratchet.Judge(in); err == nil {
