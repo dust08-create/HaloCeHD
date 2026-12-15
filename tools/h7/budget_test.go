@@ -19,7 +19,7 @@ func TestToolVals(t *testing.T) {
 		"tools/README.md":   "halo\n",
 	}
 	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`}, ratchet.CodeLines)
-	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/code/a/x.go": 2, "tools/code/h7/c.go": 4,"tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1}
+	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/code/a/x.go": 2, "tools/code/h7/c.go": 4, "tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %d, want %d", k, got[k], v)

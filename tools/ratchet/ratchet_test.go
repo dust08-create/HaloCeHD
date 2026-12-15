@@ -167,6 +167,10 @@ func TestCase17(t *testing.T) {
 }
 func TestCase18(t *testing.T) {
 	want(t, judge(t, fx(), m{cu: 44500}, nil, grant857, "857"), cu, "FAIL", 44251)
+	kids := m{h7: 22060, h7 + "/a.go": 5, h7 + "/b.go": 5, h7 + "/c.go": 9, h7 + "/d.go": 1}
+	if l := judge(t, fx(), kids, nil, "", "1").Line(); !strings.HasSuffix(l, " pay=4 "+h7+"/c.go "+h7+"/a.go "+h7+"/b.go") {
+		t.Error(l)
+	}
 }
 func TestCase19(t *testing.T) {
 	r := judge(t, fx(), case17, nil, grant857, "900")
