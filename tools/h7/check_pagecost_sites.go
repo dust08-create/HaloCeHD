@@ -21,10 +21,6 @@ import (
 // check fails on growth against main (pcIndirectJudge).
 
 var (
-	pcFnHead   = regexp.MustCompile(`^[0-9a-f]+ <([^>]+)>:$`)
-	pcJmpSlot  = regexp.MustCompile(`\b(?:call|jmp)\s+\*0x([0-9a-f]+)\s*$`)
-	pcJmpTo    = regexp.MustCompile(`\b(?:call|jmp)\s+([0-9a-f]+)(?:\s+<([^>]*)>)?\s*$`)
-	pcJmpInd   = regexp.MustCompile(`\b(?:call|jmp)\s+\*`)
 	pcImm      = regexp.MustCompile(`\$0x([0-9a-f]+)`)
 	pcPushImm  = regexp.MustCompile(`\bpush\s+\$0x([0-9a-f]+)\s*$`)
 	pcMovEsp   = regexp.MustCompile(`\bmov[l]?\s+(?:\$0x([0-9a-f]+)|[^,]+),\(%esp\)\s*$`)
@@ -67,20 +63,19 @@ func pcSizeBefore(recent []string) pcCallSize {
 	return pcCallSize{}
 }
 
-// pcSitesC scans `objdump -d --no-show-raw-insn` text: the sites, and the indirect call/jump count per function.
-func pcSitesC(dis string, l *allocList) (sites map[string]*pcSite, indirect map[string]int) {
+// pcSitesC scans the instructions of the C module: the sites, and the indirect call/jump count per function.
+func pcSitesC(ins []fIns, l *allocList) (sites map[string]*pcSite, indirect map[string]int) {
 	sites, indirect = map[string]*pcSite{}, map[string]int{}
-	cur := ""
+	cur, head := "", -1
 	var recent []string
-	for _, ln := range strings.Split(strings.ReplaceAll(dis, "\r\n", "\n"), "\n") {
-		if m := pcFnHead.FindStringSubmatch(ln); m != nil {
-			cur = pcClone.ReplaceAllString(m[1], "")
-			recent = recent[:0]
+	for _, in := range ins {
+		if in.Head != head {
+			cur, head, recent = pcClone.ReplaceAllString(in.Fn, ""), in.Head, recent[:0]
+		}
+		if cur == "" {
 			continue
 		}
-		if cur == "" || !strings.Contains(ln, ":\t") {
-			continue
-		}
+		ln := in.Text
 		_, isWrapper := l.names[cur]
 		hit := func(why string, size bool) {
 			if isWrapper {
@@ -95,26 +90,17 @@ func pcSitesC(dis string, l *allocList) (sites map[string]*pcSite, indirect map[
 				s.Sizes = append(s.Sizes, pcSizeBefore(recent))
 			}
 		}
-		switch {
-		case pcJmpSlot.MatchString(ln):
-			m := pcJmpSlot.FindStringSubmatch(ln)
-			v, _ := strconv.ParseUint(m[1], 16, 64)
-			if r, ok := l.slotVals[v]; ok {
-				hit("slot 0x"+m[1]+" ("+r.What+")", true)
-			} else {
-				indirect[cur]++
-			}
-		case pcJmpInd.MatchString(ln):
+		b, ok := in.branch()
+		ok = ok && (b.Call || in.Mn == "jmp")
+		at, hex := uint64(b.At), strconv.FormatInt(b.At, 16)
+		if r, slot := l.slotVals[at]; ok && b.Slot && slot {
+			hit("slot 0x"+hex+" ("+r.What+")", true)
+		} else if ok && b.Ind {
 			indirect[cur]++
-		default:
-			m := pcJmpTo.FindStringSubmatch(ln)
-			if m == nil {
-				break
-			}
-			addr, _ := strconv.ParseUint(m[1], 16, 64)
-			callee := pcClone.ReplaceAllString(m[2], "")
-			if r, ok := l.addrVals[addr]; ok {
-				hit("address 0x"+m[1]+" ("+r.What+")", true)
+		} else if ok && b.At >= 0 {
+			callee := pcClone.ReplaceAllString(b.Name, "")
+			if r, ok := l.addrVals[at]; ok {
+				hit("address 0x"+hex+" ("+r.What+")", true)
 			} else if pcOffName.MatchString(callee) || callee == cur {
 				// a jump inside the function
 			} else if r, ok := l.names[callee]; ok {
@@ -162,12 +148,11 @@ func pcAsmPushImm(hex string) (pcCallSize, bool) {
 // ("asm:<label>") whose `call` or `jmp` goes to an allocator: a listed function (`OCC_<name>` too), the `ptr_<Export>`
 // pointer of a kernel allocator, a kernel import slot or a stock function address as a number. Other calls and jumps
 // through a register or memory are counted per label.
-func pcSitesAsm(simd, mapText string, org, end int64, l *allocList) (sites map[string]*pcSite, indirect map[string]int) {
-	labels, _ := dcAsmLabels(mapText, org, end)
+func pcSitesAsm(cf *cFacts, org, end int64, l *allocList) (sites map[string]*pcSite, indirect map[string]int) {
 	sites, indirect = map[string]*pcSite{}, map[string]int{}
 	cur := ""
 	var recent []string // the hex of the previous instructions of this label
-	dcWalkAsm(simd, labels, func(label string, _ int64, hexb, src string) {
+	dcWalkAsm(cf.Asm, cf.Map.asmLabels(org, end), func(label string, _ int64, hexb, src string) {
 		if label != cur {
 			cur, recent = label, recent[:0]
 		}

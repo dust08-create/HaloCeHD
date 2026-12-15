@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -19,6 +20,14 @@ func fatalIf(t *testing.T, cond bool, format string, a ...any) {
 	t.Helper()
 	if cond {
 		t.Fatalf(format, a...)
+	}
+}
+
+// same takes rows of three: what, got, want.
+func same(t *testing.T, rows ...any) {
+	t.Helper()
+	for ; len(rows) > 0; rows = rows[3:] {
+		errIf(t, !reflect.DeepEqual(rows[1], rows[2]), "%v: got %+v, want %+v", rows[0], rows[1], rows[2])
 	}
 }
 

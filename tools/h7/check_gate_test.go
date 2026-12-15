@@ -182,25 +182,23 @@ func TestIsaScanC(t *testing.T) {
 00002000 <data_after>:
     2000:	paddb  %xmm1,%xmm0
 `
-	fns := []isaFn{{0x1000, 0x10, "good"}, {0x1010, 8, "bad"}, {0x1020, 4, "cut"}}
-	n, hits := tab.scanC(dis, fns)
+	fns := []fSym{{Name: "good", VA: 0x1000, Size: 0x10}, {Name: "bad", VA: 0x1010, Size: 8}, {Name: "cut", VA: 0x1020, Size: 4}}
+	n, hits := tab.scanC(tFacts(nil, dis, "", ""), fns)
 	errIf(t, n != 8, "%d instructions judged, want 8 (the code outside the functions is data)", n)
 	errIf(t, len(hits) != 2 || hits[0].where != "bad" || hits[0].addr != 0x1010 || hits[1].where != "cut" || !hits[1].incomp, "hits %+v", hits)
-	if _, hits := tab.scanC("", []isaFn{{0x1000, 4, "empty"}}); len(hits) != 1 || !hits[0].incomp {
+	if _, hits := tab.scanC(&cFacts{}, []fSym{{Name: "empty", VA: 0x1000, Size: 4}}); len(hits) != 1 || !hits[0].incomp {
 		t.Errorf("a function with no decoded instruction is an incomplete scan: %+v", hits)
 	}
-	fns2 := isaFunctions("003b5000 g     F .all\t00000020 fn_a\n003b5020 l     O .all\t00000004 data\n003b5030 g     F .all\t00000010 fn_b\r\n")
-	errIf(t, len(fns2) != 2 || fns2[0].name != "fn_a" || fns2[1].va != 0x3b5030 || fns2[1].size != 0x10, "functions: %+v", fns2)
 }
 
 func TestIsaScanAsm(t *testing.T) {
 	t.Parallel()
 	tab, _ := parseIsaTable(isaTableTSV)
-	simd := []byte("3b5000\t0F28C1\tmovaps xmm0, xmm1\n3b5010\t0FD4C1\tpaddq mm0, mm1\nbroken line\n")
-	bin, starts, lines := isaAsmChunks(simd)
+	simd := "3b5000\t0F28C1\tmovaps xmm0, xmm1\n3b5010\t0FD4C1\tpaddq mm0, mm1\nbroken line\n"
+	bin, starts, lines := isaAsmChunks(tFacts(nil, "", simd, "").Asm)
 	fatalIf(t, len(bin) != 8 || len(starts) != 2 || starts[1] != 4 || bin[3] != 0xCC, "chunks: % x %v", bin, starts)
 	dis := "   0:\tmovaps %xmm1,%xmm0\n   3:\tint3\n   4:\tpaddq  %mm1,%mm0\n   7:\tint3\n"
-	n, hits := tab.scanAsm(dis, starts, lines)
+	n, hits := tab.scanAsm(tFacts(nil, dis, "", "").Ins, starts, lines)
 	errIf(t, n != 2 || len(hits) != 1 || hits[0].addr != 0x3b5010 || !hits[0].asm || !strings.Contains(hits[0].where, "paddq"), "%d judged, hits %+v", n, hits)
 }
 
@@ -216,13 +214,12 @@ func TestSimdLinesAndDeps(t *testing.T) {
 	got := string(asmCodeChunks(lst, cave, 0x3b5000, 12))
 	errIf(t, got != "3b5000\t90\tnop\n3b5001\t660F6FC1\tmovdqa RR, xmm1\n3b5009\t0FC302\t<1> movnti [edx],eax ; comment\n", "asm chunks: %q", got)
 	tab, _ := parseIsaTable(isaTableTSV)
-	bin, starts, lines := isaAsmChunks([]byte(got))
+	_, starts, lines := isaAsmChunks(tFacts(nil, "", got, "").Asm)
 	dis := "   0:\tnop\n   1:\tint3\n   2:\tmovdqa %xmm1,%xmm0\n   6:\tint3\n   7:\tmovnti %eax,(%edx)\n   a:\tint3\n"
-	_ = bin
-	if n, hits := tab.scanAsm(dis, starts, lines); n != 3 || len(hits) != 2 {
+	if n, hits := tab.scanAsm(tFacts(nil, dis, "", "").Ins, starts, lines); n != 3 || len(hits) != 2 {
 		t.Errorf("the hidden movdqa and the movnti must both be found: %d %+v", n, hits)
 	}
-	if _, hits := tab.scanAsm("   0:\tnop\n   1:\tint3\n   2:\t(bad)\n", starts, lines); len(hits) < 2 || !hits[0].incomp {
+	if _, hits := tab.scanAsm(tFacts(nil, "   0:\tnop\n   1:\tint3\n   2:\t(bad)\n", "", "").Ins, starts, lines); len(hits) < 2 || !hits[0].incomp {
 		t.Errorf("a (bad) and a missing terminator are incomplete scans: %+v", hits)
 	}
 	root := "C:/Users/me/repo"
@@ -356,7 +353,7 @@ func TestIsaRefusesAnEmptyAsmScan(t *testing.T) {
 	if _, _, err := isaFlavour(context.Background(), tab, fb); err == nil || !strings.Contains(err.Error(), "empty asm scan") {
 		t.Errorf("no asm lines must not pass: %v", err)
 	}
-	if n, hits := tab.scanAsm("", nil, nil); n != 0 || len(hits) != 0 {
+	if n, hits := tab.scanAsm(nil, nil, nil); n != 0 || len(hits) != 0 {
 		t.Errorf("nothing decoded: %d %v", n, hits)
 	}
 }

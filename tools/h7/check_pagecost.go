@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -70,47 +68,53 @@ type pcRow struct {
 	Line   int
 }
 
-var pcHex = regexp.MustCompile(`^[0-9A-Fa-f]{8}$`)
 var pcTicket = regexp.MustCompile(`^#\d+$`)
 
-func parsePcList(text string) (rows []pcRow, bad []Finding) {
+// ledgerRows reads a TAB ledger of the gate (devcost, pagecost, buffers, indirect, diag): row gets the cells of every line
+// that is not blank or a comment and answers why the line is wrong ("" keeps it); a line of another width is wrong too.
+func ledgerRows(text, file, rule, fix string, cols int, row func(f []string, line int) string) (bad []Finding) {
 	for i, line := range strings.Split(normNL(text), "\n") {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		fail := func(why string) {
-			bad = append(bad, Finding{File: pagecostList, Line: i + 1, Rule: "pagecost", Msg: why + ": " + line,
-				Fix: "write the line as item, pages, ticket (#N), reason (TAB separated; see the header)"})
+		why := fmt.Sprintf("%d column(s), want %d", len(f), cols)
+		if len(f) == cols {
+			why = row(f, i+1)
 		}
-		if len(f) != 4 {
-			fail(fmt.Sprintf("%d column(s), want 4", len(f)))
-			continue
+		if why != "" {
+			bad = append(bad, Finding{File: file, Line: i + 1, Rule: rule, Msg: why + ": " + line, Fix: fix})
 		}
+	}
+	return bad
+}
+
+func parsePcList(text string) (rows []pcRow, bad []Finding) {
+	bad = ledgerRows(text, pagecostList, "pagecost", "write the line as item, pages, ticket (#N), reason (TAB separated; see the header)", 4, func(f []string, line int) string {
 		n, err := strconv.Atoi(f[1])
 		switch {
 		case f[0] == "" || err != nil || n < 0:
-			fail("item or pages is wrong")
+			return "item or pages is wrong"
 		case !pcTicket.MatchString(f[2]):
-			fail("`" + f[2] + "` is not a ticket (#N)")
+			return "`" + f[2] + "` is not a ticket (#N)"
 		case strings.TrimSpace(f[3]) == "":
-			fail("the reason must be written")
-		default:
-			rows = append(rows, pcRow{f[0], n, f[2], f[3], i + 1})
+			return "the reason must be written"
 		}
-	}
+		rows = append(rows, pcRow{f[0], n, f[2], f[3], line})
+		return ""
+	})
 	return rows, bad
 }
 
-// pcTable builds the items of one release image. objs are the sized objects of the C module (objdump -t); occSize is
-// the C module's size, caveUsed the whole cave.
-func pcTable(caveUsed, occSize int64, objs []dcSym, kernelPages int, rt []pcItem) []pcItem {
+// pcTable builds the items of one release image. objs are the sized objects of the C module; occSize is the C module's
+// size, caveUsed the whole cave.
+func pcTable(caveUsed, occSize int64, objs []fSym, kernelPages int, rt []pcItem) []pcItem {
 	items := append([]pcItem(nil), rt...)
 	var bufBytes int64
 	for _, o := range objs {
-		if o.size >= pcPage {
-			items = append(items, pcItem{Name: "buf:" + o.name, Bytes: o.size, Pages: pcPages(o.size)})
-			bufBytes += o.size
+		if o.Size >= pcPage {
+			items = append(items, pcItem{Name: "buf:" + o.Name, Bytes: o.Size, Pages: pcPages(o.Size)})
+			bufBytes += o.Size
 		}
 	}
 	items = append(items, pcItem{Name: "cave:asm", Bytes: caveUsed - occSize, Pages: pcPages(caveUsed - occSize)})
@@ -144,17 +148,13 @@ type pcDiag struct {
 }
 
 func parsePcDiag(text string) (out []pcDiag, bad []Finding) {
-	for i, line := range strings.Split(normNL(text), "\n") {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		f := strings.Split(line, "\t")
-		if len(f) != 3 || (f[0] != "exact" && f[0] != "prefix") || f[1] == "" {
-			bad = append(bad, Finding{File: pagecostDiag, Line: i + 1, Rule: "pagecost", Msg: "bad line: " + line, Fix: "write kind (exact|prefix), name, what (TAB separated)"})
-			continue
+	bad = ledgerRows(text, pagecostDiag, "pagecost", "write kind (exact|prefix), name, what (TAB separated)", 3, func(f []string, _ int) string {
+		if (f[0] != "exact" && f[0] != "prefix") || f[1] == "" {
+			return "bad line"
 		}
 		out = append(out, pcDiag{f[0], f[1], f[2]})
-	}
+		return ""
+	})
 	return out, bad
 }
 
@@ -166,23 +166,6 @@ func pcDiagHits(names []string, list []pcDiag) []string {
 			if d.Kind == "exact" && n == d.Name || d.Kind == "prefix" && strings.HasPrefix(n, d.Name) {
 				seen[n] = true
 			}
-		}
-	}
-	out := slices.Sorted(maps.Keys(seen))
-	return out
-}
-
-// pcNames are the symbol names of a build: the C module's nm and the map's equates (OCC_x is the C symbol x).
-func pcNames(nm, mp []byte) []string {
-	seen := map[string]bool{}
-	for _, l := range strings.Split(normNL(string(nm)), "\n") {
-		if f := strings.Fields(l); len(f) == 3 {
-			seen[f[2]] = true
-		}
-	}
-	for _, l := range strings.Split(normNL(string(mp)), "\n") {
-		if f := strings.Fields(l); len(f) == 2 && pcHex.MatchString(f[0]) {
-			seen[strings.TrimPrefix(f[1], "OCC_")] = true
 		}
 	}
 	out := slices.Sorted(maps.Keys(seen))
@@ -320,50 +303,28 @@ func pcPrint(e *Env, head, base []pcItem, hasBase bool, firstRT bool, kernel str
 	e.Note("pagecost", "  NOT in the table: requests past the fb pool go to the kernel (g_fbpool_kernel, a run-time counter); stock allocations (D3D, texture cache, XPhysicalAlloc by the game); kernel: %s", kernel)
 }
 
-// pcRead is the symbol table of the linked C module, and with wantDis its disassembly.
-func pcRead(ctx context.Context, fb *flavBuild, wantDis bool) (symtab, dis string, err error) {
-	if len(fb.A.Elf) == 0 {
-		return "", "", fmt.Errorf("the cache entry holds no linked C module (rebuild with --no-cache)")
-	}
-	dir, err := os.MkdirTemp("", "h7-pagecost-")
-	if err != nil {
-		return "", "", err
-	}
-	defer os.RemoveAll(dir)
-	elf := filepath.ToSlash(filepath.Join(dir, "occ.elf"))
-	if err := os.WriteFile(elf, fb.A.Elf, 0o644); err != nil {
-		return "", "", err
-	}
-	od := fb.sp.tc.prog("objdump")
-	if symtab, err = runTool(ctx, "", od, "-t", elf); err != nil {
-		return "", "", fmt.Errorf("objdump: %v", err)
-	}
-	if wantDis {
-		if dis, err = runTool(ctx, "", od, "-d", "--no-show-raw-insn", elf); err != nil {
-			return "", "", fmt.Errorf("objdump: %v", err)
-		}
-	}
-	return symtab, dis, nil
-}
-
 // pcImage is everything read from one release image.
 type pcImage struct {
-	fb       *flavBuild
-	objs     []dcSym
+	cf       *cFacts
+	objs     []fSym
 	sites    map[string]*pcSite
 	indirect map[string]int
 }
 
+func (im *pcImage) ctx(file func(string) (string, bool)) *pcCtx {
+	return &pcCtx{objs: im.objs, equ: im.cf.Map.Equ, sites: im.sites, file: file}
+}
+
 func pcLoad(ctx context.Context, st *buildStage, fb *flavBuild, al *allocList) (*pcImage, error) {
-	symtab, dis, err := pcRead(ctx, fb, true)
+	cf, err := fb.facts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	_, objs, _ := dcSymtab(symtab)
-	im := &pcImage{fb: fb, objs: objs}
-	im.sites, im.indirect = pcSitesC(dis, al)
-	if end, ok := asmEnd(string(fb.A.Map)); ok {
-		as, ai := pcSitesAsm(string(fb.A.Simd), string(fb.A.Map), st.Recipe.Image.Org, end, al)
+	_, objs, _ := cf.codeAndData()
+	im := &pcImage{cf: cf, objs: objs}
+	im.sites, im.indirect = pcSitesC(cf.Ins, al)
+	if end, ok := cf.Map.asmEnd(); ok {
+		as, ai := pcSitesAsm(cf, st.Recipe.Image.Org, end, al)
 		for k, v := range as {
 			im.sites[k] = v
 		}
@@ -452,7 +413,7 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 		rows, bad = parsePcBuffers(text(buffersList))
 		out = append(out, bad...)
 		var bad2 []Finding
-		rt, bad2 = pcBufItems(rows, &pcCtx{objs: head.objs, mapText: string(rel.A.Map), sites: head.sites, file: srcFile})
+		rt, bad2 = pcBufItems(rows, head.ctx(srcFile))
 		out = append(out, bad2...)
 	}
 	out = append(out, judgePcSites(head.sites, rows)...)
@@ -479,7 +440,7 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 			var brt []pcItem
 			if bt, ok, err := mergeBaseText(ctx, e, buffersList); err == nil && ok {
 				br, _ := parsePcBuffers(bt)
-				brt, _ = pcBufItems(br, &pcCtx{objs: bi.objs, mapText: string(bfb.A.Map), sites: bi.sites, file: srcFile})
+				brt, _ = pcBufItems(br, bi.ctx(srcFile))
 			} else if err == nil {
 				brt, firstRT = rt, true // main has no registry: this PR's rt: rows are the baseline
 			}
@@ -531,7 +492,7 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 	derived := pcDiagDerived(files)
 	dl, dbad := parsePcDiag(text(pagecostDiag))
 	out = append(out, dbad...)
-	names := pcNames(rel.A.Nm, rel.A.Map)
+	names := head.cf.names()
 	var hits []string
 	for _, n := range names {
 		if p, ok := derived[n]; ok {

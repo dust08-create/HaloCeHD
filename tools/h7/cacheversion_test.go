@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 4
-	cacheDigest    = "c1039cb332a49c29" // #904 the tree id of a build carries the build code's blob ids (same bytes); #910 stdlib helpers, same bytes; #900: the det-ctr dev build links src/dev/boot_sec.c at its own address and adds the section H7BOOT (build_c.go, build.go); the cache facts hold its sizes
+	cacheDigest    = "76e705ff9038bb0c" // #913 asmEnd moved to facts.go, same bytes; #904 the tree id of a build carries the build code's blob ids (same bytes); #910 stdlib helpers, same bytes; #900: the det-ctr dev build links src/dev/boot_sec.c at its own address and adds the section H7BOOT (build_c.go, build.go); the cache facts hold its sizes
 )
 
 func byteProducers(t *testing.T) string {
@@ -40,5 +40,8 @@ func byteProducers(t *testing.T) string {
 func TestCacheVersionGuard(t *testing.T) {
 	t.Parallel()
 	got := byteProducers(t)
-	fatalIf(t, got != cacheDigest || cacheVersion != cacheDigestFor, "the build or analysis code changed (digest %s, recorded %s for cacheVersion %d, now %d): if the change alters the bytes a build or analysis produces, bump cacheVersion in cache.go; then set cacheDigestFor to cacheVersion and cacheDigest to %s here", got, cacheDigest, cacheDigestFor, cacheVersion, got)
+	if got != cacheDigest || cacheVersion != cacheDigestFor {
+		t.Fatalf("the build or analysis code changed (digest %s, recorded %s for cacheVersion %d, now %d): if the change alters the bytes a build or analysis produces, bump cacheVersion in cache.go; then set cacheDigestFor to cacheVersion and cacheDigest to %s here",
+			got, cacheDigest, cacheDigestFor, cacheVersion, got)
+	}
 }

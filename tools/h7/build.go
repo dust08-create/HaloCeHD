@@ -354,22 +354,6 @@ type caveOut struct {
 	Simd, Deps []byte
 }
 
-// asmEnd is the end of the asm part: the first map line "<hex> <hex> asm_end".
-func asmEnd(m string) (int64, bool) {
-	isHex := func(s string) bool {
-		_, err := strconv.ParseUint(s, 16, 64)
-		return s != "" && err == nil && !strings.HasPrefix(s, "+")
-	}
-	for _, l := range strings.Split(m, "\n") {
-		w := strings.Fields(l)
-		if len(w) == 3 && w[2] == "asm_end" && isHex(w[0]) && isHex(w[1]) {
-			v, _ := strconv.ParseInt(w[0], 16, 64)
-			return v, true
-		}
-	}
-	return 0, false
-}
-
 // caveOver is the one overflow rule of the cave: the bytes used over the section size, or 0 when it fits.
 func caveOver(rs, used int64) int64 {
 	if used > rs {
