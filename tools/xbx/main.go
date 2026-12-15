@@ -130,12 +130,7 @@ func resolve(rest []string) (*Cmd, []string) {
 }
 
 func allDigits(s string) bool {
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return s != ""
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
 }
 
 func unknown(out, errw io.Writer, rest []string) int {

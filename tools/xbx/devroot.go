@@ -76,12 +76,7 @@ const savesRoot = "saves"
 // isSavesPath says whether the remote path n is, or is inside, a folder named saves anywhere under the game root (any part, any case): saves/UDATA, h720dev/xbx/saves/a,
 // and h720dev/../saves (the parts are looked at before any dot-dot is resolved, so it cannot hide).
 func isSavesPath(n string) bool {
-	for _, p := range strings.Split(normRemote(n), "/") {
-		if strings.EqualFold(p, savesRoot) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(strings.Split(normRemote(n), "/"), func(p string) bool { return strings.EqualFold(p, savesRoot) })
 }
 
 // errSavesProtected is the refusal of a delete in the saves folder.

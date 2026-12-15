@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -828,10 +829,5 @@ func ramDefaultFile(name string) string {
 
 // globAny matches name against pattern, which may hold several globs joined with |.
 func globAny(pattern, name string) bool {
-	for _, p := range strings.Split(pattern, "|") {
-		if m, _ := filepath.Match(p, name); m {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(strings.Split(pattern, "|"), func(p string) bool { m, _ := filepath.Match(p, name); return m })
 }
