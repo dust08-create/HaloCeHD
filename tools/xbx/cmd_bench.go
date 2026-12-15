@@ -110,8 +110,25 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				const remBase, remHead = devRoot + "/xbx/bench_base.xbe", devRoot + "/xbx/bench_head.xbe"
 				ab := *baseXBE != ""
 				var putFiles []PutFile
+				var baseFTag, headFTag string
 				if ab {
-					for _, pair := range [][2]string{{*baseXBE, remBase}, {*headXBE, remHead}} {
+					for i, pair := range [][2]string{{*baseXBE, remBase}, {*headXBE, remHead}} {
+						ftag := xbeTag(pair[0])
+						if ftag == "" {
+							return c.Refuse("bad-file", fmt.Sprintf("%s: want a .xbe file", pair[0]), nil)
+						}
+						if has, known := buildHasLink(ftag); !has {
+							why := fmt.Sprintf("%s has no xbx link (no %s in its symbols; release/playtest builds have none)", ftag, linkSymbol)
+							if !known {
+								why = fmt.Sprintf("cannot tell whether %s has the xbx link: no .nm or .map in builds/ or agent/syms", ftag)
+							}
+							return c.Refuse("no-link", why, nil)
+						}
+						if i == 0 {
+							baseFTag = ftag
+						} else {
+							headFTag = ftag
+						}
 						fl, err := localFiles(pair[0], pair[1], false)
 						if err != nil {
 							return c.Refuse("bad-file", err.Error(), nil)
@@ -182,13 +199,16 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				var baseTag, headTag string
 				for i := 0; i < *samples; i++ {
 					for _, st := range []struct {
-						rem string
-						acc []sceneAcc
-						tag *string
-					}{{remBase, baseAcc, &baseTag}, {remHead, headAcc, &headTag}} {
+						rem, ftag string
+						acc       []sceneAcc
+						tag       *string
+					}{{remBase, baseFTag, baseAcc, &baseTag}, {remHead, headFTag, headAcc, &headTag}} {
 						r, err := s.Relaunch(st.rem, "", 0, 0)
 						if err != nil {
 							return c.Fatal(s, err)
+						}
+						if st.ftag != "" && r.Hello.Tag != "" {
+							keepDeploySyms("", st.ftag, r.Hello.Tag)
 						}
 						*st.tag = r.Hello.Tag
 						if err := runPass(st.acc); err != nil {
@@ -226,8 +246,15 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		}
 	}
 	// Reset dv_avail_min before loading so peak RAM captures both load and steady-state.
-	if _, err := s.X.Poke([]PokeReq{{ramAddrs[1], []byte{0xFF, 0xFF, 0xFF, 0xFF}}}, s.Soon()); err != nil {
+	sts, err := s.X.Poke([]PokeReq{{ramAddrs[1], []byte{0xFF, 0xFF, 0xFF, 0xFF}}}, s.Soon())
+	if err != nil {
 		return nil, 0, err
+	}
+	if len(sts) == 0 || sts[0] != 0 {
+		if len(sts) == 0 {
+			return nil, 0, fmt.Errorf("dv_avail_min reset: no status")
+		}
+		return nil, 0, fmt.Errorf("dv_avail_min reset: %s", pokeStatusText(sts[0]))
 	}
 	if _, err := s.EnsureMenu(pm, ticket); err != nil {
 		return nil, 0, err
@@ -317,7 +344,7 @@ func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) float64 
 		tot = 32768 // 128 MiB in 4 KiB pages
 	}
 	avail := availMin
-	if avail == 0 || avail == 0xFFFFFFFF {
+	if avail == 0xFFFFFFFF {
 		avail = availNow
 	}
 	var used int64

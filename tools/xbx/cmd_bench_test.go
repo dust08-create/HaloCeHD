@@ -21,6 +21,11 @@ func TestBenchCalcReleasePeakRAMMB(t *testing.T) {
 	if math.Abs(got-120.0) > 1e-6 {
 		t.Fatalf("fallback got %.4f, want 120.0", got)
 	}
+	// dv_avail_min == 0 is a real 0-free-page OOM peak (128 MiB used), NOT unset.
+	got = calcReleasePeakRAMMB(32768, 0, 4096, 4<<20, 0) // 128 - 4 = 124 MiB
+	if math.Abs(got-124.0) > 1e-6 {
+		t.Fatalf("zero availMin got %.4f, want 124.0", got)
+	}
 	// tot == 0 defaults to 32768; used <= dev clamps to 0.
 	if got := calcReleasePeakRAMMB(0, 32768, 32768, 1<<20, 0); got != 0 {
 		t.Fatalf("clamped got %.4f, want 0", got)
@@ -287,6 +292,17 @@ func TestBenchRefusals(t *testing.T) {
 	e.warns(2, "--samples", "bench", "--samples", "0")
 	e.warns(2, "both --base and --head", "bench", "--base", "a.xbe")
 	e.warns(2, "no row", "bench", "--scenes", "unknownscene")
+	// Non-.xbe or build without xl_tick must be refused before opening the console.
+	notXBE := locFile(t, "foo.bin", []byte("x"))
+	relXBE := locFile(t, "trel.xbe", []byte("x"))
+	nosymXBE := locFile(t, "tnosym.xbe", []byte("x"))
+	e.nm("trel", map[string]uint32{"some_sym": 0x1000}) // no xl_tick -> release/playtest build
+	e.warns(2, ".xbe", "bench", "--scenes", "a30_sun", "--base", notXBE, "--head", relXBE)
+	e.warns(2, "no-link|no xbx link", "bench", "--scenes", "a30_sun", "--base", relXBE, "--head", relXBE)
+	e.warns(2, "no-link|cannot tell", "bench", "--scenes", "a30_sun", "--base", nosymXBE, "--head", nosymXBE)
+	if e.f.rx.Load() != 0 {
+		t.Fatalf("refused bench sent %d datagrams", e.f.rx.Load())
+	}
 	e.seat(false)
 	e.warns(2, "seat", "bench", "--scenes", "a30_sun")
 }
