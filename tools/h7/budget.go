@@ -47,9 +47,7 @@ func toolVals(files map[string]string, terms []string, count func(string, string
 		default:
 			m, _ := ratchet.Matches(s, terms)
 			v["tools/code"] += count(p, s)
-			v["tools/code/"+d[1]] += count(p, s)
-			v["tools/code/"+d[1]+"/"+d[len(d)-1]] += count(p, s)
-			v["tools/terms/"+d[1]] += m
+			v["tools/code/"+d[1]] += count(p, s)			v["tools/terms/"+d[1]] += m
 			if d[1] == "h7" {
 				v["tools/h7/checks"] += int64(strings.Count(s, "\n\tregisterCheck(&Check{"))
 			}
