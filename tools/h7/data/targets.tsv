@@ -1,8 +1,8 @@
 key	measure	rule	param	band	grow	state	note
 targets/rows	rows	cap	20	-	none	on	#874
-tools/code	go-code	lock	-	48	none	on	#874
+tools/code	go-code	lock	-	-none	on	#874
 tools/code/*	go-code	step	1	-	none	report	#874
-tools/code/h7	go-code	step	1	105	none	on	#885
+tools/code/h7	go-code	step	1	-none	on	#885
 tools/code/ratchet	go-code	step	1	-	none	on	#885
 tools/test	go-test	lock	-	-	none	on	#874
 tools/h7/checks	registry	lock	-	-	none	on	#874
