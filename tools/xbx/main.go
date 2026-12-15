@@ -74,7 +74,7 @@ func realMain(args []string, out, errw io.Writer) int {
 	return code
 }
 
-// stripGlobals takes --ticket, --json, --timeout out of args (they may sit anywhere).
+// stripGlobals takes --ticket, --json, --timeout, --bind out of args (they may sit anywhere).
 func stripGlobals(c *Ctx, args []string) ([]string, error) {
 	var rest []string
 	for i := 0; i < len(args); i++ {
@@ -90,7 +90,7 @@ func stripGlobals(c *Ctx, args []string) ([]string, error) {
 			if hasVal && val == "false" {
 				c.JSON = false
 			}
-		case "ticket", "timeout":
+		case "ticket", "timeout", "bind":
 			if !hasVal {
 				if i+1 >= len(args) {
 					return nil, fmt.Errorf("--%s needs a value", name)
@@ -100,6 +100,8 @@ func stripGlobals(c *Ctx, args []string) ([]string, error) {
 			}
 			if name == "ticket" {
 				c.Ticket = strings.TrimPrefix(val, "#")
+			} else if name == "bind" {
+				c.Bind = val
 			} else {
 				d, err := time.ParseDuration(val)
 				if err != nil || d <= 0 {
@@ -185,5 +187,5 @@ func printCmdHelp(w io.Writer, cmd *Cmd, fs *flag.FlagSet) {
 		fs.PrintDefaults()
 		fs.SetOutput(io.Discard)
 	}
-	fmt.Fprintln(w, "\nGlobal flags: --ticket N, --json, --timeout D. Exit codes: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down.")
+	fmt.Fprintln(w, "\nGlobal flags: --ticket N, --json, --timeout D, --bind IP (the PC adapter address). Exit codes: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down.")
 }

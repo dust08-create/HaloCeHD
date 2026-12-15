@@ -8,9 +8,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "reboot",
-		Short:   "ask the console for a cold boot",
-		Usage:   "xbx --ticket N reboot",
+		Name:  "reboot",
+		Short: "ask the console for a cold boot",
+		Usage: "xbx --ticket N reboot",
 		Help: `
 Sends the reboot request ("BOOT", mode 0). The console's game thread performs the SMC cold boot;
 the 0xCF9 reset from the receive handler (mode 1) locked the console on hardware (12-08) and the
@@ -33,9 +33,8 @@ Example:
 
 Exit codes: 0 the console accepted the request; 1 it refused or the reply was malformed; 2 refused (no seat); 3 no reply.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, _ []string) int {
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

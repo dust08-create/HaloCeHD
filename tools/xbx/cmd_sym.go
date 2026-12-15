@@ -9,9 +9,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "sym",
-		Short:   "look up a symbol address or the symbol at an address",
-		Usage:   "xbx sym [--tag TAG] [--kernel] [--idw WORD] [--exact] [--limit N] NAME|0xADDR...",
+		Name:  "sym",
+		Short: "look up a symbol address or the symbol at an address",
+		Usage: "xbx sym [--tag TAG] [--kernel] [--idw WORD] [--exact] [--limit N] NAME|0xADDR...",
 		Help: `
 Looks symbols up in builds/<tag>.nm, builds/<tag>.map (the cave's NASM map: the C functions and the asm labels), agent/ftp/default.* when that is the owner's FTP build of the tag, and the RE ledger
 re/names.tsv. Local only; sends nothing to the console.

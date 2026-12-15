@@ -93,12 +93,12 @@ func (c *Ctx) makeRoomFor(s *Session, files []PutFile, removed *[]string) int {
 // releaseSweep is the console step of `seat release`: while this ticket still holds the seat, empty
 // the agent scratch folder and check the game root. It never stops the release: a console that does
 // not answer is said and skipped (exit 0); a stray in the game root is exit 1.
-func (c *Ctx) releaseSweep(bind, holder string) int {
+func (c *Ctx) releaseSweep(holder string) int {
 	l, ok := c.seatHeld()
 	if !ok || l.Holder != holder {
 		return ExitOK // nothing held, not ours, or another holder: the release itself says so, and nothing is swept first
 	}
-	s, rc := c.Open(bind)
+	s, rc := c.Open()
 	if s == nil {
 		if rc == ExitDown {
 			c.Errorf("xbx: the console did not answer: game-root check and scratch wipe skipped; run xbx gc --console --wipe-scratch when it is back\n")

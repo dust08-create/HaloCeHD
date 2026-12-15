@@ -152,9 +152,9 @@ func setWriteLevel(s *Session, want byte) (addr uint32, old, now byte, refusal s
 
 func init() {
 	register(&Cmd{
-		Name:    "writes",
-		Short:   "show or set the kernel's disk write level (1 or 2)",
-		Usage:   "xbx --ticket N writes [1|2] [--for \"COMMAND ARGS\"]",
+		Name:  "writes",
+		Short: "show or set the kernel's disk write level (1 or 2)",
+		Usage: "xbx --ticket N writes [1|2] [--for \"COMMAND ARGS\"]",
 		Help: `
 Shows (no argument) or sets the write level of our kernel's disk driver (WritesOn in the stats block H720Stats):
 1 = writes to the cache partitions only, 2 = also the proven ones, which includes the game partition. Our kernel
@@ -181,7 +181,6 @@ Example:
 
 Exit codes: 0 done (or already at that level); 1 the write did not read back, or the command failed; 2 refused (bad level, no stats block, bad header, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			bind := fs.String("bind", "", "PC adapter address")
 			forCmd := fs.String("for", "", "command to run at the raised level")
 			return func(c *Ctx, pos []string) int {
 				var want byte
@@ -209,7 +208,7 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 				if rc, ok := c.RequireSeat(); !ok {
 					return rc
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
@@ -262,7 +261,7 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 				restoreFailed := false
 				restore := func(why string) {
 					once.Do(func() {
-						s2, _ := c.Open(*bind)
+						s2, _ := c.Open()
 						if s2 == nil {
 							restoreFailed = true
 							c.Errorf("xbx: writes: %s but the console could not be reopened to set the level back to %d: DO THIS NOW: xbx --ticket %s writes %d\n", why, old, c.Ticket, old)

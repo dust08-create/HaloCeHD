@@ -321,7 +321,7 @@ func TestSceneSaveRotatesButKeepsListedScenes(t *testing.T) {
 		e.f.files[fmt.Sprintf("h720dev/scenes/s%02d.bin", i)] = []byte("x")
 	}
 	// the save itself needs a queue-capable console; the part under test is the folder step, called as scene save calls it
-	s, rc := (&Ctx{Ticket: "630", Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open("")
+	s, rc := (&Ctx{Ticket: "630", Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open()
 	if s == nil {
 		t.Fatalf("open: %d", rc)
 	}
@@ -441,7 +441,7 @@ func TestScratchByteCapCountsSubfolders(t *testing.T) {
 	e.f.files["h720dev/xbx/a/one.bin"] = big
 	e.f.files["h720dev/xbx/b/two.bin"] = big
 	e.f.files["h720dev/xbx/c/three.bin"] = big
-	s, _ := (&Ctx{Ticket: "630", Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open("")
+	s, _ := (&Ctx{Ticket: "630", Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Open()
 	defer s.Close()
 	rr, err := s.MakeRoom("xbx", 1, 10<<20, nil)
 	if err != nil || len(rr.Removed) != 1 || rr.Removed[0] != "h720dev/xbx/a" {

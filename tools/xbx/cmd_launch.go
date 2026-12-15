@@ -7,9 +7,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "launch",
-		Short:   "cold boot the console and wait for its hello",
-		Usage:   "xbx --ticket N launch [--file NAME] [--tag TAG] [--no-wait]",
+		Name:  "launch",
+		Short: "cold boot the console and wait for its hello",
+		Usage: "xbx --ticket N launch [--file NAME] [--tag TAG] [--no-wait]",
 		Help: `
 Sends the reboot request (xl op reboot, mode 0: the game thread's SMC cold boot; the modchip then
 boots dev.xbe, or good.xbe if the boot guard falls back; then the dashboard: rescue.xbe is W2, not built) and waits for the hello of
@@ -41,12 +41,11 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 			tag := fs.String("tag", "", "demand this build tag")
 			file := fs.String("file", "", "boot this file with the launch op")
 			nowait := fs.Bool("no-wait", false, "do not wait for the new boot")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, _ []string) int {
 				if *file != "" {
 					return c.Refuse("unavailable", "--file: "+removedMsg, nil)
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

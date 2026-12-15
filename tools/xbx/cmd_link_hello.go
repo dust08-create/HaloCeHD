@@ -8,9 +8,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "link hello",
-		Short:   "show the console's hello: build, boot id, ops, RTT",
-		Usage:   "xbx --ticket N link hello [--bind IP]",
+		Name:  "link hello",
+		Short: "show the console's hello: build, boot id, ops, RTT",
+		Usage: "xbx --ticket N link hello",
 		Help: `
 Takes the seat check, binds UDP 7721 on the PC adapter that is on the console's subnet and sends
 the hello as the limited broadcast 255.255.255.255 (the PC cannot ARP for the console yet; XNet
@@ -23,7 +23,7 @@ Needs the seat (xbx --ticket N seat take): without it the command is refused (ex
 nothing is sent. UDP 7721 is bound by one xbx command at a time.
 
 Arguments:
-  --bind IP     the PC adapter address (default: agent/config.json "bind", else the adapter on the console's subnet)
+  --bind IP     (global) the PC adapter address (default: agent/config.json "bind", else the adapter on the console's subnet)
   --timeout D   (global) give up after D with exit 3 (default 20 s)
 
 Example:
@@ -31,9 +31,8 @@ Example:
 
 Exit codes: 0 console answered; 1 failed; 2 refused (no seat, seat held by another ticket, UDP 7721 busy, no adapter on the console's subnet); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, _ []string) int {
-				s, code := c.Open(*bind)
+				s, code := c.Open()
 				if s == nil {
 					return code
 				}

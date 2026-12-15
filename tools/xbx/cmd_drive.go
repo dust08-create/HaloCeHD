@@ -17,7 +17,6 @@ type padFlags struct {
 	size         *string
 	name         *string
 	label        *string
-	bind         *string
 	look, noWait *bool
 }
 
@@ -27,7 +26,6 @@ func addPadFlags(fs *flag.FlagSet, withShot bool) *padFlags {
 		hold: fs.Int("hold", 0, "Presents (frames at 60 Hz) the input is held (default: data/timings.tsv press_hold_frames)"),
 		ls:   fs.String("ls", "", "left stick X,Y each -1..1 (0,1 = walk forward, 0,-1 back, -1,0 left)"),
 		rs:   fs.String("rs", "", "right stick X,Y each -1..1 (1,0 = turn right, 0,1 = look up)"),
-		bind: fs.String("bind", "", "PC adapter address"),
 	}
 	if withShot {
 		f.wait = fs.Int("wait", -1, "Presents between the release and the picture (default: data/timings.tsv step_wait_frames)")
@@ -105,7 +103,7 @@ func runStep(c *Ctx, f *padFlags, pos []string, needPad, needShot bool, defaultS
 		}
 	}
 	o.Done = !f.nowait()
-	s, rc := c.Open(*f.bind)
+	s, rc := c.Open()
 	if s == nil {
 		return rc
 	}
@@ -159,9 +157,9 @@ turns right). See: xbx help play.`
 
 func init() {
 	register(&Cmd{
-		Name:    "press",
-		Short:   "press pad buttons one after another",
-		Usage:   "xbx --ticket N press BUTTONS... [--hold N] [--gap N] [--port N] [--shot SIZE]",
+		Name:  "press",
+		Short: "press pad buttons one after another",
+		Usage: "xbx --ticket N press BUTTONS... [--hold N] [--gap N] [--port N] [--shot SIZE]",
 		Help: `
 Presses each argument in turn: press A, then DOWN+A after the gap. Returns when the last one is
 released. With --shot SIZE it takes a picture (tiny 320x180, half, full) one step_wait after the
@@ -222,7 +220,7 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 				if *wait >= 0 {
 					w = *wait
 				}
-				s, rc := c.Open(*f.bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
@@ -242,9 +240,9 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 		},
 	})
 	register(&Cmd{
-		Name:    "pad",
-		Short:   "hold buttons or sticks for N frames",
-		Usage:   "xbx --ticket N pad [BUTTONS] [--ls X,Y] [--rs X,Y] [--for N] [--port N] [--no-wait] [--shot SIZE]",
+		Name:  "pad",
+		Short: "hold buttons or sticks for N frames",
+		Usage: "xbx --ticket N pad [BUTTONS] [--ls X,Y] [--rs X,Y] [--for N] [--port N] [--no-wait] [--shot SIZE]",
 		Help: `
 Holds the given buttons and stick positions for --for frames (default press_hold_frames), then the
 pad is released by the console itself. Waits for the hold to end unless --no-wait. At 60 frames a
@@ -273,9 +271,9 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or st
 		},
 	})
 	register(&Cmd{
-		Name:    "shot",
-		Short:   "take a screenshot as a PNG on the PC",
-		Usage:   "xbx --ticket N shot [--size tiny|half|full] [--name FILE]",
+		Name:  "shot",
+		Short: "take a screenshot as a PNG on the PC",
+		Usage: "xbx --ticket N shot [--size tiny|half|full] [--name FILE]",
 		Help: `
 Grabs the front buffer on the console (the GPU scales it down), fetches it over the link and saves it as
 a PNG in HaloCeHD/screenshots (local only, never in the repo; XBX_SHOTS overrides the folder). The
@@ -294,7 +292,6 @@ Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat
 			fs.StringVar(f.size, "size", "tiny", "picture size: tiny 320x180, half 640x360, full 1280x720")
 			fs.StringVar(f.name, "name", "", "PNG file name (default: a fresh name in the screenshots folder)")
 			fs.StringVar(f.label, "label", "", "text added to the PNG file name")
-			fs.StringVar(f.bind, "bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 0 {
 					return c.Refuse("usage", "shot takes no arguments (see: xbx shot --help)", nil)
@@ -305,9 +302,9 @@ Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat
 		},
 	})
 	register(&Cmd{
-		Name:    "step",
-		Short:   "press, wait N frames, take a shot in one call",
-		Usage:   "xbx --ticket N step [BUTTONS] [--ls X,Y] [--rs X,Y] [--hold N] [--wait N] [--size tiny|half|full]",
+		Name:  "step",
+		Short: "press, wait N frames, take a shot in one call",
+		Usage: "xbx --ticket N step [BUTTONS] [--ls X,Y] [--rs X,Y] [--hold N] [--wait N] [--size tiny|half|full]",
 		Help: `
 The agent's loop: press (held --hold frames), wait --wait frames after the release, grab a picture
 (tiny by default) and save it. One call acts and sees. Without buttons or sticks it is just a shot

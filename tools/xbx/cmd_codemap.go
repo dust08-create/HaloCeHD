@@ -22,9 +22,9 @@ var moduleNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 func init() {
 	register(&Cmd{
-		Name:    "codemap",
-		Short:   "the code map of the build the console runs: where to read it",
-		Usage:   "xbx codemap [MODULE] [--tag TAG] [--print] [--no-make] [--root DIR]",
+		Name:  "codemap",
+		Short: "the code map of the build the console runs: where to read it",
+		Usage: "xbx codemap [MODULE] [--tag TAG] [--print] [--no-make] [--root DIR]",
 		Help: `
 Asks the console which build it runs (the build tag of xbx status), finds that build's code map under
 builds/codemap/<tag>/ and prints the entry page path (index.md: the modules, who calls whom, every function with its
@@ -51,7 +51,6 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 			show := fs.Bool("print", false, "also print the page")
 			noMake := fs.Bool("no-make", false, "do not run h7 map")
 			root := fs.String("root", "", "the checkout h7 map runs in")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 {
 					return c.Refuse("usage", "want: codemap [MODULE]", nil)
@@ -65,7 +64,7 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 				}
 				tag, fromConsole := *tagF, false
 				if tag == "" {
-					s, rc := c.Open(*bind)
+					s, rc := c.Open()
 					if s == nil {
 						return rc
 					}

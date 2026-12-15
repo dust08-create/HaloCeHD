@@ -14,9 +14,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "ram",
-		Short:   "capture console memory to a file",
-		Usage:   "xbx --ticket N ram [--out FILE] ADDR LEN",
+		Name:  "ram",
+		Short: "capture console memory to a file",
+		Usage: "xbx --ticket N ram [--out FILE] ADDR LEN",
 		Help: `
 Copies LEN bytes of console memory from ADDR to a file by many peeks in flight at once (up to
 data/timings.tsv ram_inflight, each ram_piece bytes). A peek is answered in the console's receive
@@ -37,7 +37,6 @@ Example:
 Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (bad ADDR or LEN, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			out := fs.String("out", "", "output file")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 2 {
 					return c.Refuse("usage", "want ADDR LEN (see: xbx ram --help)", nil)
@@ -54,7 +53,7 @@ Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (ba
 				if file == "" {
 					file = ramDefaultFile(fmt.Sprintf("ram_%08x_%x.bin", addr, n))
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

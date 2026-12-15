@@ -8,9 +8,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "seat release",
-		Short:   "give the seat back and book the console time",
-		Usage:   "xbx --ticket N seat release [--holder NAME] [--no-console] [--force --why TEXT]",
+		Name:  "seat release",
+		Short: "give the seat back and book the console time",
+		Usage: "xbx --ticket N seat release [--holder NAME] [--no-console] [--force --why TEXT]",
 		Help: `
 Books the hold time (now minus the take time, never past the expiry) to agent/xbx.log.tsv as
 console time for the lock's ticket, then removes agent/seat.lock. If the booking cannot be
@@ -38,7 +38,6 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 			holder := fs.String("holder", "", "holder name")
 			force := fs.Bool("force", false, "release someone else's live seat")
 			noCon := fs.Bool("no-console", false, "skip the console sweep (game-root check and scratch wipe)")
-			bind := fs.String("bind", "", "PC adapter address")
 			why := fs.String("why", "", "reason, required with --force")
 			return func(c *Ctx, _ []string) int {
 				if *force && *why == "" {
@@ -67,7 +66,7 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 				}
 				sweepCode := ExitOK
 				if !*force && !*noCon {
-					sweepCode = c.releaseSweep(*bind, h)
+					sweepCode = c.releaseSweep(h)
 				}
 				var secs int64
 				book := func(l *Lock, w string) error {

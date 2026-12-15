@@ -10,9 +10,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "get",
-		Short:   "download files or a folder from the console disk",
-		Usage:   "xbx --ticket N get [--resume] REMOTE... LOCAL",
+		Name:  "get",
+		Short: "download files or a folder from the console disk",
+		Usage: "xbx --ticket N get [--resume] REMOTE... LOCAL",
 		Help: `
 Downloads from the console's D: drive. The last argument is the PC side.
 
@@ -41,7 +41,6 @@ Example:
 Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused (bad name, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			resume := fs.Bool("resume", false, "skip identical local files")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) < 2 {
 					return c.Refuse("usage", "want REMOTE... LOCAL (see: xbx get --help)", nil)
@@ -61,7 +60,7 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 						return c.Refuse("bad-name", err.Error(), nil)
 					}
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

@@ -7,9 +7,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "relaunch",
-		Short:   "quick-relaunch an xbe without the dashboard, wait for its hello",
-		Usage:   "xbx --ticket N relaunch [XBE] [--tag TAG] [--no-link]",
+		Name:  "relaunch",
+		Short: "quick-relaunch an xbe without the dashboard, wait for its hello",
+		Usage: "xbx --ticket N relaunch [XBE] [--tag TAG] [--no-link]",
 		Help: `
 Probe harness H0 (#764, dev flavour only). Pokes the console's request cells (rl_name, rl_mask,
 rl_drill, then rl_req=1 last); the game thread, at its next Present, builds a LaunchDataPage naming
@@ -56,7 +56,6 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 			snap := fs.Bool("snap", false, "refused: the LaunchData carry does not work yet")
 			gpu := fs.Bool("snap-gpu", false, "refused: the LaunchData carry does not work yet")
 			noLink := fs.Bool("no-link", false, "relaunch a build without the xbx link anyway (the console goes silent)")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if *drill != 0 || *snap || *gpu {
 					return c.Refuse("not-supported", "--drill, --snap and --snap-gpu: the LaunchData carry does not reach the next boot yet (rl_boot reads 0 at kernel_init, #764 23:47; moves to #763 P7)", nil)
@@ -99,7 +98,7 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 						keepDeploySyms("", stag) // before anything is sent: the symbols of the target stay under agent/syms/
 					}
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

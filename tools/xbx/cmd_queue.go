@@ -7,9 +7,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "queue",
-		Short:   "show or flush the console's frame queue",
-		Usage:   "xbx --ticket N queue [--flush]",
+		Name:  "queue",
+		Short: "show or flush the console's frame queue",
+		Usage: "xbx --ticket N queue [--flush]",
 		Help: `
 Shows the frame queue of the console (xq.c): the Present counter, how many entries wait, the running
 scene or map job (kind and phase), the attract patch state and the last results (entry id, status,
@@ -20,9 +20,8 @@ Use it when a step or shot gets no reply: a due entry that has to wait holds eve
 Exit codes: 0 shown; 1 the console refused; 2 refused (no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			flush := fs.Bool("flush", false, "drop every waiting entry")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, _ []string) int {
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

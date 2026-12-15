@@ -8,9 +8,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "install",
-		Short:   "install a build as default.xbe with two backups, or restore one",
-		Usage:   "xbx --ticket N install [--release] [--allow-dirty] [--unproven] TAG|PATH.xbe   |   install --restore [--prev|--stock]   |   install --show",
+		Name:  "install",
+		Short: "install a build as default.xbe with two backups, or restore one",
+		Usage: "xbx --ticket N install [--release] [--allow-dirty] [--unproven] TAG|PATH.xbe   |   install --restore [--prev|--stock]   |   install --show",
 		Help: `
 Installs a build as default.xbe without the owner (D-proc-241). The direct start on our kernel always starts default.xbe, so
 this is how a new dev build becomes the one the console starts at the next boot. A plain 'xbx put' to default.xbe stays refused.
@@ -79,7 +79,6 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 			show := fs.Bool("show", false, "say which build default.xbe is")
 			release := fs.Bool("release", false, "allow a release build")
 			dirty := fs.Bool("allow-dirty", false, "allow a dirty-tree build")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				switch {
 				case *show || *restore:
@@ -98,7 +97,7 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 						return c.instFail(nil, err)
 					}
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

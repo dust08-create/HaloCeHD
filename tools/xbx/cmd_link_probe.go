@@ -11,9 +11,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "link probe",
-		Short:   "measure link loss and round-trip time",
-		Usage:   "xbx link probe [--duration D] [--interval D] [--dest IP] [--unicast] [--bind IP]",
+		Name:  "link probe",
+		Short: "measure link loss and round-trip time",
+		Usage: "xbx link probe [--duration D] [--interval D] [--dest IP] [--unicast]",
 		Help: `
 Sends the old telem hello and then one ping per interval for the duration, and records every
 reply. Reports: pings sent, replies, late replies, unanswered pings and loss percent; RTT min,
@@ -37,7 +37,7 @@ Arguments:
                  only the limited broadcast, not the subnet's directed one)
   --unicast      after the first reply, send to console_ip instead of the broadcast
   --dest-port N  destination port, only to test against a fake console (default: the console_port, 7720)
-  --bind IP      the PC adapter address to bind and send from. Default: agent/config.json "bind",
+  --bind IP      (global) the PC adapter address to bind and send from. Default: agent/config.json "bind",
                  else the adapter whose subnet holds console_ip. No such adapter: refused (exit 2),
                  naming the adapters found.
   --timeout D    (global) how long to wait for the first reply before exiting 3
@@ -54,7 +54,6 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 			sil := fs.Duration("silence", 0, "silence threshold")
 			dest := fs.String("dest", "", "destination IP (default: data probe_dest)")
 			unicast := fs.Bool("unicast", false, "switch to unicast to console_ip after the first reply")
-			bind := fs.String("bind", "", "local adapter IP")
 			destPort := fs.Int("dest-port", 0, "destination port (default: the console_port; for tests against a fake console)")
 			return func(c *Ctx, _ []string) int {
 				if code, ok := c.RequireSeat(); !ok {
@@ -91,7 +90,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				if p.Timeout, err = c.DefaultTimeout(); err != nil {
 					return c.Fail(err.Error())
 				}
-				plan, refusal, err := planLink(*bind)
+				plan, refusal, err := planLink(c.Bind)
 				if refusal != "" {
 					return c.Refuse(refusal, err.Error(), nil)
 				}

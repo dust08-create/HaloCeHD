@@ -25,6 +25,7 @@ type Ctx struct {
 	Ticket   string
 	JSON     bool
 	Timeout  time.Duration // 0 = not given: use DefaultTimeout()
+	Bind     string        // --bind IP: the PC adapter address (global flag); "" = config.json bind, else the adapter on the console subnet
 	Out      io.Writer
 	Err      io.Writer
 	Detail   string // set by the command: one short phrase for the log line

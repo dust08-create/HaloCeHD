@@ -9,9 +9,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "seat take",
-		Short:   "take the single console seat",
-		Usage:   "xbx --ticket N seat take [--holder NAME] [--ttl-min M] [--pid PID] [--wait SECS]",
+		Name:  "seat take",
+		Short: "take the single console seat",
+		Usage: "xbx --ticket N seat take [--holder NAME] [--ttl-min M] [--pid PID] [--wait SECS]",
 		Help: `
 Takes the console seat for a ticket. Only one holder at a time. If another live holder has it,
 xbx refuses at once (exit 2) and names the holder, the ticket and when the seat expires, unless

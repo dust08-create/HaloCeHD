@@ -10,9 +10,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "seat status",
-		Short:   "show who holds the seat and time used per ticket",
-		Usage:   "xbx seat status [--all]",
+		Name:  "seat status",
+		Short: "show who holds the seat and time used per ticket",
+		Usage: "xbx seat status [--all]",
 		Help: `
 Shows the seat (free, held, or stale with the reason) and the console time used (information only, no cap)
 for the --ticket (or, with --all, for every ticket in the log). Always exits 0 when it can read

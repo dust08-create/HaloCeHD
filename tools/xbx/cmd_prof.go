@@ -77,9 +77,9 @@ type ProfRow struct {
 
 func init() {
 	register(&Cmd{
-		Name:    "prof",
-		Short:   "name the functions of a profiler sample dump",
-		Usage:   "xbx prof [--tag TAG] [--top N] [--n N] [--exclude LO-HI,...] [--max-gap N] [--export DIR] [--xbe FILE] DUMP.bin",
+		Name:  "prof",
+		Short: "name the functions of a profiler sample dump",
+		Usage: "xbx prof [--tag TAG] [--top N] [--n N] [--exclude LO-HI,...] [--max-gap N] [--export DIR] [--xbe FILE] DUMP.bin",
 		Help: `
 Reads a profiler dump (a file of little-endian u32 EIP samples, zero = empty slot) and prints, for each
 function, how many samples fell in it and the share of the total, most samples first. A sample in the retail image
