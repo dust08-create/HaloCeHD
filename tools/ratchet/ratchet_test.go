@@ -117,7 +117,9 @@ func TestVerdicts(t *testing.T) {
 		if c.file == nil {
 			c.file = fx()
 		}
-		want(t, judge(t, c.file, c.over, c.add, "", "1"), c.key, c.verd, c.allowed)
+		r := judge(t, c.file, c.over, c.add, "", "1")
+		want(t, r, c.key, c.verd, c.allowed)
+		total(t, r, map[bool]string{true: "PASS", false: "FAIL"}[c.verd == "PASS" || c.verd == "REPORT"])
 	}
 	r := judge(t, valve, nil, m{h7: 0}, "", "1")
 	chk(t, strings.Contains(r.Line(), "valve=1") && r.Verdict == "PASS", r.Line())
@@ -146,11 +148,11 @@ func TestCase17(t *testing.T) {
 		r, _ := Judge(Input{Head: fx(), Base: fx(), HeadVal: vals(head), BaseVal: vals(base), Added: add})
 		return r.Line()
 	}
-	base := m{h7 + "/a.go": 5, h7 + "/b.go": 20, h7 + "/c.go": 3, h7 + "/d.go": 1, h7 + "/f.go": 7, h7 + "/x": 8}
-	head := m{h7: 22060, h7 + "/a.go": 5, h7 + "/b.go": 20, h7 + "/c.go": 12, h7 + "/d.go": 2, h7 + "/e.go": 4, h7 + "/f.go": 7, h7 + "/x": 8, h7 + "/x/y.go": 7}
+	base := m{h7 + "/a.go": 5, h7 + "/b.go": 20, h7 + "/c.go": 3, h7 + "/d.go": 1, h7 + "/f.go": 7, h7 + "/g.go": 5, h7 + "/x": 8}
+	head := m{h7: 22060, h7 + "/a.go": 5, h7 + "/b.go": 20, h7 + "/c.go": 12, h7 + "/d.go": 2, h7 + "/e.go": 4, h7 + "/f.go": 7, h7 + "/g.go": 5, h7 + "/x": 30, h7 + "/x/y.go": 7}
 	k := h7 + "/"
 	chk(t, strings.HasSuffix(line(head, base, nil), " pay=4 "+k+"c.go "+k+"x/y.go "+k+"e.go "+k+"d.go "+k+"b.go"), line(head, base, nil))
-	chk(t, strings.HasSuffix(line(base, base, m{h7: 3}), " pay=3 "+k+"b.go "+k+"x "+k+"f.go "+k+"a.go "+k+"c.go"), line(base, base, m{h7: 3}))
+	chk(t, strings.HasSuffix(line(base, base, m{h7: 3}), " pay=3 "+k+"b.go "+k+"x "+k+"f.go "+k+"a.go "+k+"g.go"), line(base, base, m{h7: 3}))
 	r = judge(t, fx(), case17, nil, grant857, "900")
 	want(t, r, fs, "FAIL", -1)
 	want(t, r, bytes, "FAIL", -1)
@@ -281,7 +283,7 @@ func TestCase34(t *testing.T) {
 func TestCase36(t *testing.T) {
 	for i, h := range []string{row(h7, "lock", "-", "-", "none", "report"), row(h7, "step", "1", "-", "none", "on")} {
 		r, err := Judge(Input{Head: mk(rCode, h), Base: mk(rCode), HeadVal: m{h7: 1}, BaseVal: m{h7: 1}})
-		chk(t, err == nil && len(r.Loosenings) == 1-i && (r.Verdict == "FAIL") == (i == 0), err, r)
+		chk(t, err == nil && len(r.Loosenings) == 1-i && (i == 1 || r.Loosenings[0].Key == h7) && (r.Verdict == "FAIL") == (i == 0), err, r)
 	}
 }
 func TestCase38(t *testing.T) {

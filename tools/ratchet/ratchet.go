@@ -36,7 +36,7 @@ type Result struct {
 	Allowed int64  `json:"allowed"`
 	Grant   int64  `json:"grant"`
 	Over    bool   `json:"over"`
-	Touched bool   `json:"touched"` // the change touched the row: h7 merge counts it under Touches+key
+	Touched bool   `json:"touched"` // the change touched the row; its counter under Touches+key is written by h7 merge (#917)
 	Kids    string `json:"kids"`    // FAIL rows: the five leaf keys under this one that grew most, then the biggest
 }
 
