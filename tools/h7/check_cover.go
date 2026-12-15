@@ -110,9 +110,7 @@ func coverFindings(ctx context.Context, e *Env, cv map[string]int64) ([]Finding,
 		}
 	}
 	owner, _ := os.ReadFile(filepath.Join(stateDir(), "owner.tsv"))
-	br, _ := e.Git(ctx, "rev-parse", "--abbrev-ref", "HEAD")
-	ticket := strings.TrimPrefix(cmp.Or(os.Getenv("H7_TICKET"), ticketHere(filepath.Base(e.Root), string(br))), "#")
-	fs := judgeRemoved(base, head, expired, string(owner), ticket)
+	fs := judgeRemoved(base, head, expired, string(owner), runTicket(ctx, e))
 	vals, bv := readValues(), map[string]int64{}
 	for _, a := range goTestTargets(e.Changes, false) { // a package that lost its tests prints no line: it holds 0 %
 		d := strings.TrimPrefix(a, "./")
