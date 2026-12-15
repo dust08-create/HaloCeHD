@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 4
-	cacheDigest    = "39dee47f0172416c" // #900: the det-ctr dev build links src/dev/boot_sec.c at its own address and adds the section H7BOOT (build_c.go, build.go); the cache facts hold its sizes
+	cacheDigest    = "e4e6dc6e454210cd" // #910 stdlib helpers, same bytes; #900: the det-ctr dev build links src/dev/boot_sec.c at its own address and adds the section H7BOOT (build_c.go, build.go); the cache facts hold its sizes
 )
 
 func byteProducers(t *testing.T) string {
