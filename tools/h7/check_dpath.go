@@ -127,13 +127,7 @@ func dpathViolations(img, stock []byte) []dpathHit {
 		if !(h.dirty || !dpathOK(h.path)) {
 			continue
 		}
-		stockOwn := false
-		for _, o := range own {
-			if o == h {
-				stockOwn = true
-			}
-		}
-		if !stockOwn {
+		if !slices.Contains(own, h) {
 			bad = append(bad, h)
 		}
 	}

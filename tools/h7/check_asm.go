@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"maps"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -89,7 +87,7 @@ func judgeAsm(cur map[string]int64, head string, mb *string) []Finding {
 		return []Finding{mk(err.Error(), "repair the baseline file")}
 	}
 	var out []Finding
-	keys := sortedKeys(cur)
+	keys := sortedStrKeys(cur)
 	for _, k := range keys {
 		n := cur[k]
 		if n <= 0 {
@@ -106,7 +104,7 @@ func judgeAsm(cur map[string]int64, head string, mb *string) []Finding {
 			out = append(out, mk(fmt.Sprintf("%s is down to %d, baseline %d", k, n, b), "lower that line in "+asmBaseline+" to the new count"))
 		}
 	}
-	for _, k := range sortedKeys(base) {
+	for _, k := range sortedStrKeys(base) {
 		if cur[k] <= 0 {
 			out = append(out, mk("stale key "+k, "delete that line from "+asmBaseline))
 		}
@@ -116,7 +114,7 @@ func judgeAsm(cur map[string]int64, head string, mb *string) []Finding {
 		if err != nil {
 			return append(out, mk("at the merge base: "+err.Error(), "repair the baseline file"))
 		}
-		for _, k := range sortedKeys(base) {
+		for _, k := range sortedStrKeys(base) {
 			if was := old[k]; base[k] > was {
 				out = append(out, mk(fmt.Sprintf("baseline %s is %d, the merge base has %d (a baseline only shrinks)", k, base[k], was),
 					"restore the merge-base value; a baseline never grows"))
@@ -125,8 +123,6 @@ func judgeAsm(cur map[string]int64, head string, mb *string) []Finding {
 	}
 	return out
 }
-
-func sortedKeys(m map[string]int64) []string { return slices.Sorted(maps.Keys(m)) }
 
 func checkAsm(ctx context.Context, e *Env) ([]Finding, error) {
 	t, err := treeOf(ctx, e)

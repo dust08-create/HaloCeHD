@@ -140,7 +140,7 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 	}
 	stock, err := os.ReadFile(stockXBEPath(root))
 	if err != nil {
-		return nil, fmt.Errorf("the stock xbe is missing (base/defaultHaloCE.xbe is local only; H7_BASE_XBE names another copy): %v", err)
+		return nil, fmt.Errorf("the stock xbe is missing (the stock xbe under base/ is local only; H7_BASE_XBE names another copy): %v", err)
 	}
 	st := &buildStage{Recipe: r, Root: root, Stock: stock, StockSHA: sha256hex(stock)}
 	if st.StockSHA != r.Image.StockSHA {

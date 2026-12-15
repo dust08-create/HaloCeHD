@@ -71,7 +71,7 @@ func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) 
 			for _, w := range wordRe.FindAllString(l, -1) {
 				d, ok := memo[w]
 				if !ok {
-					d = deny[nameDigest(w)]
+					d = deny[emailDigest(w)]
 					memo[w] = d
 				}
 				if d {

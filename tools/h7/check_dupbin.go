@@ -62,7 +62,7 @@ func dupbinFindings(rs []*analysisRes) map[string]setFinding {
 			if len(names) < 2 {
 				continue
 			}
-			key := strings.Join(sortedSet(names), ",")
+			key := strings.Join(sortedStrKeys(names), ",")
 			g := groups[key]
 			if g == nil {
 				g = &grp{n: size[h]}

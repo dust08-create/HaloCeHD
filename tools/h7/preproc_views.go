@@ -1,9 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,6 +22,10 @@ import (
 type allocOrigin struct {
 	File string
 	Line int
+}
+
+func (a allocOrigin) compare(b allocOrigin) int {
+	return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line))
 }
 
 type allocView struct {
@@ -71,9 +78,7 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 	v := &allocView{Name: name, Asm: true}
 	var sb strings.Builder
 	d := map[string]bool{}
-	for k := range defs {
-		d[k] = true
-	}
+	maps.Copy(d, defs)
 	type cond struct{ parent, taken, active, unknown bool }
 	var walk func(file string, depth int) error
 	walk = func(file string, depth int) error {
@@ -170,12 +175,9 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 					}
 				}
 				// a define line is kept when active: `%define KIMP_EXALLOCATEPOOL 0x1D66A0` is a site
-				if active() && (dir == "%define" || dir == "%xdefine" || dir == "%assign") {
-					sb.WriteString(raw)
-					sb.WriteByte('\n')
-					v.Origins = append(v.Origins, allocOrigin{file, line})
+				if dir != "%define" && dir != "%xdefine" && dir != "%assign" {
+					continue
 				}
-				continue
 			}
 			if active() {
 				sb.WriteString(raw)
@@ -272,6 +274,33 @@ func allocCompileRun(ctx context.Context, root, cc string, flags []string, def a
 		return nil, fmt.Errorf("%s -E %s (%s): %v: %s", cc, src, def.Name, err, strings.TrimSpace(firstLines(string(se), 6)))
 	}
 	return allocFlatten(def.Name+" "+src, string(so)), nil
+}
+
+// cViewDefs is the file-scope definitions of every view of every C source (the jobs): name to the line of src/ that
+// defines it. own and reldev both ask; they share the compiled views (ppMemo).
+func cViewDefs(ctx context.Context, t *fileTree, root, cc string) (views []allocViewDef, jobs []allocJob, out []map[string]cDef, err error) {
+	r, err := LoadRecipe(filepath.Join(root, "src", "recipe"))
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("src/recipe does not load: %w", err)
+	}
+	if views, err = allocViewDefs(r); err != nil {
+		return
+	}
+	flags := r.cflags(cc, "-O2", nil, "")
+	jobs = allocJobs(t, r, views, false)
+	out, err = allocPar(jobs, func(j allocJob) (map[string]cDef, error) {
+		v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
+		if err != nil {
+			return nil, err
+		}
+		defs := cDefs(string(v.Text))
+		for n, d := range defs {
+			d.allocOrigin = v.Origins[d.Line]
+			defs[n] = d
+		}
+		return defs, nil
+	})
+	return
 }
 
 func firstLines(s string, n int) string {

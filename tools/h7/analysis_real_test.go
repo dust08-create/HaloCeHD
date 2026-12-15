@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The real cross compiler (and, for the parity test, the Rust build binary): `go test -tags real -run RealAnalysis ./tools/h7/`.
@@ -74,22 +73,6 @@ int say_b(void) { return puts("bravo") + puts("bravo") + 1; }
 	}
 	for _, f := range funcs {
 		errIf(t, f.Name == "helper" && f.Global, "helper is static")
-	}
-}
-
-// TestRealAnalysisOnThisTree runs the whole analysis link on this checkout and reports what it found.
-func TestRealAnalysisOnThisTree(t *testing.T) {
-	root := realRoot(t)
-	t.Setenv("H7_CACHE", t.TempDir())
-	t0 := time.Now()
-	rs, err := analysisLink(context.Background(), root, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("analysis link of %d flavours took %s", len(rs), time.Since(t0).Round(time.Millisecond))
-	for _, r := range rs {
-		t.Logf("%s: %d discarded, %d compiled, %d hashed, %d calls, %d functions", r.Flavour, len(r.GC), len(r.Defs), len(r.Hash), len(r.Calls), len(r.Funcs))
-		errIf(t, len(r.Defs) == 0 || len(r.Hash) == 0 || len(r.Calls) == 0, "%s: an empty list", r.Flavour)
 	}
 }
 

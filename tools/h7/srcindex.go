@@ -298,12 +298,7 @@ func (c *sxCScan) declaration(decl string, off, end int, local bool) {
 		if len(dims) > 0 {
 			kind = "array"
 		}
-		static := false
-		for _, w := range strings.FieldsFunc(typ, pySpace) {
-			if w == "static" {
-				static = true
-			}
-		}
+		static := slices.Contains(strings.FieldsFunc(typ, pySpace), "static")
 		c.globals = append(c.globals, &sxGlob{Name: name, File: c.rel, Line: line, Typ: typ, Dims: dims, Kind: kind, IsStatic: static,
 			Size: size, Local: local, Summary: sxSummary(c.lines, line)})
 	}
@@ -1162,12 +1157,7 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 		if sxSuffixRe.MatchString(g.Name) {
 			continue
 		}
-		isConst := false
-		for _, w := range strings.FieldsFunc(g.Typ, pySpace) {
-			if w == "const" {
-				isConst = true
-			}
-		}
+		isConst := slices.Contains(strings.FieldsFunc(g.Typ, pySpace), "const")
 		if isConst {
 			continue
 		}

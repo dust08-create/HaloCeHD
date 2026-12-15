@@ -9,17 +9,20 @@ import (
 	"testing"
 )
 
-// synthPE is a minimal PE image (a made-up one: no real kernel bytes): the DOS pointer, the signature, TimeDateStamp, ImageBase and SizeOfImage.
+// synthPE is a minimal PE image (a made-up one: no real kernel bytes): the DOS header, the signature, TimeDateStamp, the PE32 magic, ImageBase and SizeOfImage.
 func synthPE(stamp, base, size uint32) []byte {
 	b := make([]byte, 0x200)
 	const lf = 0x80
 	binary.LittleEndian.PutUint32(b[0x3c:], lf)
+	copy(b, "MZ")
 	copy(b[lf:], "PE\x00\x00")
 	binary.LittleEndian.PutUint32(b[lf+8:], stamp)
+	binary.LittleEndian.PutUint16(b[lf+24:], 0x10b) // PE32
 	binary.LittleEndian.PutUint32(b[lf+24+28:], base)
 	binary.LittleEndian.PutUint32(b[lf+24+56:], size)
-	binary.LittleEndian.PutUint16(b[lf+6:], 1)     // one section: .text, VirtualSize 0x100
-	binary.LittleEndian.PutUint16(b[lf+20:], 0xe0) // SizeOfOptionalHeader
+	binary.LittleEndian.PutUint32(b[lf+24+92:], 16) // data directories
+	binary.LittleEndian.PutUint16(b[lf+6:], 1)      // one section: .text, VirtualSize 0x100
+	binary.LittleEndian.PutUint16(b[lf+20:], 0xe0)  // SizeOfOptionalHeader
 	tab := lf + 24 + 0xe0
 	copy(b[tab:], ".text")
 	binary.LittleEndian.PutUint32(b[tab+8:], 0x100)

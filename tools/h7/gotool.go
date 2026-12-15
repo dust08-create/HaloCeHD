@@ -18,7 +18,6 @@ func goTool(starts ...string) (prog string, env []string) {
 	if runtime.GOOS == "windows" {
 		exe = "go.exe"
 	}
-	prog = ""
 	var tc string // the project folder's toolchain directory, when found
 	for _, s := range starts {
 		for a := s; a != ""; a = filepath.Dir(a) {

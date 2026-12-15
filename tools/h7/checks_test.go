@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -141,9 +142,17 @@ func TestParseBatch(t *testing.T) {
 	}
 }
 
+// The source checks run on this checkout as `h7 check` runs them: the finding sets equal their baselines, no key new or stale.
+func TestSourceChecksPassOnThisTree(t *testing.T) {
+	t.Parallel()
+	var o, e bytes.Buffer
+	code := realMain([]string{"check", "-C", "../..", "-base", "HEAD", "-v", "reuse", "reuse_asm", "lever"}, &o, &e)
+	fatalIf(t, code != ExitPass || !strings.Contains(o.String(), "3 ran"), "exit %d\n%s\n%s", code, &o, &e)
+}
+
 func TestLocalPathHits(t *testing.T) {
 	t.Parallel()
-	deny := "# c\n" + nameDigest("zork") + "\n"
+	deny := "# c\n" + emailDigest("zork") + "\n"
 	body := "ok C:/Users/USER/x and C:\\Users\\me\\y and /c/Users/Public/z\nbad C:\\Users\\" + "Zork\\a\nname Zork here\nfine /home/runner/w\n/mnt/c/Users/" + "bob/q\nbin\nescaped C:\\\\Users\\\\" + "Zork\\\\a"
 	lines, kinds := localPathHits([]byte(body), deny)
 	fatalIf(t, len(lines) != 4 || lines[0] != 2 || lines[1] != 3 || lines[2] != 5 || lines[3] != 7, "%v %v", lines, kinds)

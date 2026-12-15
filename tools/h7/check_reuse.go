@@ -102,11 +102,7 @@ func parsePure(text string) ([]pureRow, []string) {
 		}
 		f := strings.SplitN(strings.TrimRight(line, "\r"), "\t", 5)
 		at := i + 1
-		empty := false
-		for _, x := range f {
-			empty = empty || strings.TrimSpace(x) == ""
-		}
-		if len(f) != 5 || empty {
+		if len(f) != 5 || slices.ContainsFunc(f, func(x string) bool { return strings.TrimSpace(x) == "" }) {
 			bad = append(bad, fmt.Sprintf("%s:%d: want `name<TAB>kind<TAB>field<TAB>filler<TAB>why`, all five set", pureTable, at))
 			continue
 		}
@@ -345,14 +341,7 @@ func reuseFindings(ix *sxIndex, rows []pureRow) (map[string]string, []string) {
 			bad = append(bad, fmt.Sprintf("%s: %s is not a C function of the tree", pureTable, r.name))
 		}
 		if r.kind == "tick" {
-			found := false
-			for _, s := range ix.Syms {
-				if s.Name == r.name || s.File == r.name {
-					found = true
-					break
-				}
-			}
-			if !found {
+			if !slices.ContainsFunc(ix.Syms, func(s *sxSym) bool { return s.Name == r.name || s.File == r.name }) {
 				bad = append(bad, fmt.Sprintf("%s: tick root %s is neither a function nor a file of the tree", pureTable, r.name))
 			}
 		}

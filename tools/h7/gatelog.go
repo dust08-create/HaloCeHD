@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,29 +48,29 @@ const expiryRuns = 50
 // in it (a TOOL row is no catch). With fewer merge runs in the log nothing expires; early rows wrote the merge flag as 1.
 func expiredChecks() map[string]bool {
 	b, _ := os.ReadFile(filepath.Join(stateDir(), "gate.tsv"))
-	rows := strings.Split(string(b), "\n")
+	var rows [][]string
 	var times []string
-	for _, r := range rows {
-		if f := strings.Split(r, "\t"); len(f) >= 5 && (f[2] == "true" || f[2] == "1") && (len(times) == 0 || times[len(times)-1] != f[0]) {
+	for _, r := range strings.Split(string(b), "\n") {
+		f := strings.Split(r, "\t")
+		if len(f) < 5 {
+			continue
+		}
+		rows = append(rows, f)
+		if (f[2] == "true" || f[2] == "1") && (len(times) == 0 || times[len(times)-1] != f[0]) {
 			times = append(times, f[0])
 		}
 	}
 	if len(times) < expiryRuns {
 		return nil
 	}
-	seen, caught := map[string]bool{}, map[string]bool{}
-	for _, r := range rows {
-		if f := strings.Split(r, "\t"); len(f) >= 5 && f[0] >= times[len(times)-expiryRuns] {
-			seen[f[3]] = true
-			caught[f[3]] = caught[f[3]] || f[4] == VFail
+	clean := map[string]bool{} // ran since then, and never FAILed
+	for _, f := range rows {
+		if v, ran := clean[f[3]]; f[0] >= times[len(times)-expiryRuns] {
+			clean[f[3]] = (v || !ran) && f[4] != VFail
 		}
 	}
-	for id := range caught {
-		if caught[id] {
-			delete(seen, id)
-		}
-	}
-	return seen
+	maps.DeleteFunc(clean, func(_ string, v bool) bool { return !v })
+	return clean
 }
 
 // appendGateLog adds one line per check row that ran to H7_STATE/gate.tsv: time, head, merge (true/false), check, verdict, wall_s,

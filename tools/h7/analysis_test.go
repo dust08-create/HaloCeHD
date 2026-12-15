@@ -468,7 +468,7 @@ func TestOwnEdgesAndEntries(t *testing.T) {
 	wantMsgs := []string{"a declares b_entry, which no file of a defines", "b declares gone, which no file of b defines", "zz is not a module of docs/modules/modules.json"}
 	errIf(t, !reflect.DeepEqual(msgs, wantMsgs), "%v", msgs)
 	for _, f := range bad {
-		errIf(t, f.Fix == "" || f.File != ownEntries, "no fix line: %+v", f)
+		errIf(t, f.Fix == "" || f.File != mapEntriesTOML, "no fix line: %+v", f)
 	}
 }
 

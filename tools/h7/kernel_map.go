@@ -1,7 +1,8 @@
 package main
 
 import (
-	"encoding/binary"
+	"bytes"
+	"debug/pe"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -30,25 +31,17 @@ type peHeader struct {
 }
 
 func parsePEHeader(b []byte) (peHeader, error) {
-	if len(b) < 0x40 {
-		return peHeader{}, fmt.Errorf("the kernel file is %d B: too short for a PE image", len(b))
+	f, err := pe.NewFile(bytes.NewReader(b))
+	if err != nil {
+		return peHeader{}, fmt.Errorf("the kernel file is not a PE image: %v", err)
 	}
-	lf := int(binary.LittleEndian.Uint32(b[0x3c:]))
-	if lf < 0x40 || lf+0x80 > len(b) || string(b[lf:lf+4]) != "PE\x00\x00" {
-		return peHeader{}, fmt.Errorf("the kernel file has no PE header")
+	oh, ok := f.OptionalHeader.(*pe.OptionalHeader32)
+	if !ok {
+		return peHeader{}, fmt.Errorf("the kernel file is not a PE32 image")
 	}
-	h := peHeader{
-		Stamp: binary.LittleEndian.Uint32(b[lf+8:]),
-		Base:  binary.LittleEndian.Uint32(b[lf+24+28:]),
-		Size:  binary.LittleEndian.Uint32(b[lf+24+56:]),
-	}
-	ns := int(binary.LittleEndian.Uint16(b[lf+6:]))
-	tab := lf + 24 + int(binary.LittleEndian.Uint16(b[lf+20:]))
-	if ns > 96 || tab+40*ns > len(b) {
-		return peHeader{}, fmt.Errorf("the kernel file's section table (%d sections) does not fit in the file", ns)
-	}
-	for i := 0; i < ns; i++ {
-		h.VSizes = append(h.VSizes, binary.LittleEndian.Uint32(b[tab+40*i+8:]))
+	h := peHeader{Stamp: f.TimeDateStamp, Base: oh.ImageBase, Size: oh.SizeOfImage}
+	for _, s := range f.Sections {
+		h.VSizes = append(h.VSizes, s.VirtualSize)
 	}
 	return h, nil
 }

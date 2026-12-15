@@ -191,6 +191,15 @@ func pyStrip(s string) string { return strings.TrimFunc(s, pySpace) }
 // pyWord is the \w of Python str patterns.
 func pyWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
 
+// setOf is a set of words.
+func setOf(words ...string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range words {
+		m[w] = true
+	}
+	return m
+}
+
 func isASCIIWord(c byte) bool {
 	return c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
@@ -206,9 +215,7 @@ func pySplitLines(s string) []string {
 
 // lineOf is the 1-based line of byte offset off in text.
 func lineOf(text string, off int) int {
-	if off > len(text) {
-		off = len(text)
-	}
+	off = min(off, len(text))
 	return strings.Count(text[:off], "\n") + 1
 }
 

@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -184,20 +183,25 @@ func TestAllocDevBadAllocatorList(t *testing.T) {
 	}
 }
 
+// own and reldev read the definitions of the same views: the file of every name, and the names only a dev view defines.
+func TestViewDefinitionsForOwnAndReldev(t *testing.T) {
+	cc := allocCC(t)
+	tr, root := allocFixture(t, nil)
+	all, fns, err := ownCFiles(context.Background(), tr, root, cc)
+	occ := fns["src/occ.c"]
+	fatalIf(t, err != nil || occ["shared"] != "src/occ.c" || occ["dv_pool_alloc"] != "src/dev/dv_mem.c", "%v %v", fns, err)
+	const sh = "src/features/shadows.c"
+	fatalIf(t, all[sh]["shadows"] != sh || fns[sh]["shadows"] != "", "a variable is no function: %v %v", all, fns)
+	set, err := reldevDerive(context.Background(), tr, root, cc)
+	fatalIf(t, err != nil || len(set.C) != 3 || set.C["OCC_tuser"] != reldevSite{"src/occ.c", 5} || set.Asm["telem_glue"].Line != 1 || len(set.Asm) != 1, "%+v %v", set, err)
+}
+
 func TestAllocCFuncNames(t *testing.T) {
 	src := "#pragma GCC target(\"no-sse\")\nstatic u32 a1(u32 n) { return 1; }\nvoid *__attribute__((stdcall)) b2(u32 n)\n{\n  if (n) { return 0; }\n  return 7;\n}\n" +
 		"u32 tab[] = { 1, 2 };\n#define M(x) x\nstruct s { int a; };\nint c3(void);\nu32 d4(u32 x) { u32 k = 0x1D6728; return k; }\n"
-	t4 := []byte(src)
-	want := map[string]string{"return 1": "a1", "return 0": "b2", "return 7": "b2", "0x1D6728": "d4", "c3(void)": "<top>", "M(x)": "<top>"} // a prototype and a directive are <top>
-	var offs []int
-	for m := range want {
-		offs = append(offs, strings.Index(src, m))
-	}
-	sort.Ints(offs)
-	got := allocCFuncs(t4, offs)
-	for m, w := range want {
-		if o := strings.Index(src, m); got[o] != w {
-			t.Errorf("%q: %q, want %q", m, got[o], w)
-		}
+	// a prototype and a directive are <top>, a header belongs to its function
+	for m, w := range map[string]string{"return 1": "a1", "static u32 a1": "a1", "return 0": "b2", "return 7": "b2", "0x1D6728": "d4", "c3(void)": "<top>", "M(x)": "<top>"} {
+		got := labelAt(cFuncLabels(src), strings.Index(src, m))
+		errIf(t, got != w, "%q: %q, want %q", m, got, w)
 	}
 }

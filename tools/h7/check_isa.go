@@ -53,6 +53,9 @@ var isaPrefixes = map[string]bool{"rep": true, "repz": true, "repnz": true, "rep
 	"data16": true, "data32": true, "addr16": true, "addr32": true, "cs": true, "ds": true, "es": true, "fs": true, "gs": true,
 	"ss": true, "notrack": true, "bnd": true, "xacquire": true, "xrelease": true}
 
+// cmpPred is an objdump pseudo-op of cmpps, cmpss, cmppd or cmpsd (the predicate in the name): it has the row of its instruction.
+var cmpPred = regexp.MustCompile(`^cmp(?:eq|lt|le|unord|neq|nlt|nle|ord)([ps][sd])$`)
+
 var wideReg = regexp.MustCompile(`%[xyz]mm\d+`)
 
 // isaSplit is the mnemonic and operands of one objdump instruction text, prefixes skipped.
@@ -75,7 +78,7 @@ func (t *isaTable) judge(mn, ops string) string {
 	if mn == "" {
 		return ""
 	}
-	row, listed := t.rows[mn]
+	row, listed := t.rows[cmpPred.ReplaceAllString(mn, "cmp$1")]
 	if listed {
 		switch row.rule {
 		case "ok":
