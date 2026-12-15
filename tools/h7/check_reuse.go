@@ -336,14 +336,7 @@ func reuseFindings(ix *sxIndex, rows []pureRow) (map[string]string, []string) {
 	out := map[string]string{}
 	var bad []string
 	funcs := reuseFuncs(ix)
-	defined := func(n string) bool {
-		for _, s := range funcs {
-			if s.Name == n {
-				return true
-			}
-		}
-		return false
-	}
+	defined := func(n string) bool { return slices.ContainsFunc(funcs, func(s *sxSym) bool { return s.Name == n }) }
 	for _, r := range rows {
 		if r.kind != "tick" && !defined(r.filler) {
 			bad = append(bad, fmt.Sprintf("%s: %s: filler %s is not a C function of the tree", pureTable, r.name, r.filler))

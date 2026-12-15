@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -246,24 +247,12 @@ func pathName(p string) string {
 }
 
 func hasOutputRoot(rel string) bool {
-	for _, r := range refOutputRoots {
-		if strings.HasPrefix(rel, r) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(refOutputRoots, func(r string) bool { return strings.HasPrefix(rel, r) })
 }
 
 func refSkipDir(rel string) bool {
-	if hasComponent(rel, ".git") || hasComponent(rel, "_inputs") || hasComponent(rel, "__pycache__") {
-		return true
-	}
-	for _, r := range refOutputRoots {
-		if strings.HasPrefix(rel+"/", r) {
-			return true
-		}
-	}
-	return false
+	return hasComponent(rel, ".git") || hasComponent(rel, "_inputs") || hasComponent(rel, "__pycache__") ||
+		slices.ContainsFunc(refOutputRoots, func(r string) bool { return strings.HasPrefix(rel+"/", r) })
 }
 
 // isAuthored says whether the refcheck reads the file: root *.md, or an authored suffix under src, tools, tests
