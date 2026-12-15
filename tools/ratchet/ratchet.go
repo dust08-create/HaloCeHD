@@ -74,7 +74,7 @@ func parseBand(s string) (byte, int64, bool) {
 	return kind, n, err == nil && n >= 0 && s[0] != '+'
 }
 
-func (r Row) check() error {
+func (r Row) check(strict bool) error {
 	segs := strings.Split(r.Key, "/")
 	for i, s := range segs {
 		if !segRe.MatchString(s) && !(s == "*" && i == len(segs)-1) {
@@ -93,7 +93,7 @@ func (r Row) check() error {
 	}
 	bk, bv, ok := parseBand(r.Band)
 	timed := strings.HasPrefix(r.Key, "tools/h7/bench") || strings.HasPrefix(r.Key, "xbe/bench/")
-	if !ok || r.Band != "-" && !timed || r.Rule == "step" && r.Band != "-" && (bk != '%' || bv >= n) {
+	if !ok || strict && (r.Band != "-" && !timed || r.Rule == "step" && r.Band != "-" && (bk != '%' || bv >= n)) {
 		return fmt.Errorf("bad band %q: only a timed row has one, a step row's below its fee", r.Band)
 	}
 	if r.Grow != "none" && r.Grow != "budget" {
@@ -106,7 +106,8 @@ func (r Row) check() error {
 	return fmt.Errorf("unknown state %q", r.State)
 }
 
-func ParseTargets(b []byte) ([]Row, error) {
+// ParseTargets reads the rows; the band rules apply unless lenient is given (the merge base may predate them).
+func ParseTargets(b []byte, lenient ...bool) ([]Row, error) {
 	var rows []Row
 	seen := map[string]bool{}
 	head := false
@@ -126,7 +127,7 @@ func ParseTargets(b []byte) ([]Row, error) {
 			return nil, fmt.Errorf("line %d: want 8 fields", i+1)
 		}
 		r := Row{f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]}
-		if err := r.check(); err != nil {
+		if err := r.check(len(lenient) == 0); err != nil {
 			return nil, fmt.Errorf("line %d: %v", i+1, err)
 		}
 		if seen[r.Key] {
@@ -168,7 +169,7 @@ func Judge(in Input) (Report, error) {
 	}
 	var base []Row
 	if in.Base != nil {
-		if base, err = ParseTargets(in.Base); err != nil {
+		if base, err = ParseTargets(in.Base, true); err != nil {
 			return Report{}, err
 		}
 	}

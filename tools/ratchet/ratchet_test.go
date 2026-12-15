@@ -230,7 +230,7 @@ func TestCase28(t *testing.T) {
 	if b.Verdict != "PASS" {
 		t.Error("new file must not loosen")
 	}
-	r, err := Judge(Input{Head: mk(rCode), Base: mk(row("tools/code/*", "step", "1", "-", "none", "valve")),
+	r, err := Judge(Input{Head: mk(rCode), Base: mk(row("tools/code/*", "step", "1", "5%", "none", "valve")), // an old base may break the band rules
 		HeadVal: m{}, BaseVal: m{}})
 	if err != nil || r.Verdict != "FAIL" || len(r.Loosenings) != 1 {
 		t.Errorf("%v %+v", err, r)
