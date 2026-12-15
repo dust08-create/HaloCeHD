@@ -108,7 +108,6 @@ func baseH7(ctx context.Context, e *Env) (string, error) {
 	return exe, goBuild(ctx, tmp, exe)
 }
 
-
 // measureBench fills the row when h7 changed: the base's and the head's own binary on the same tree.
 func measureBench(ctx context.Context, e *Env, m *vals) error {
 	if !benchWanted(ctx, e) {
