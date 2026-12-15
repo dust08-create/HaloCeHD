@@ -18,7 +18,7 @@ func TestToolVals(t *testing.T) {
 		"tools/h7/c.go":     "package main\n\nfunc init() {\n\tregisterCheck(&Check{ID: \"c\"})\n}\n",
 		"tools/README.md":   "halo\n",
 	}
-	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`}, ratchet.CodeLines)
+	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`})
 	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1}
 	for k, v := range want {
 		if got[k] != v {
@@ -27,6 +27,24 @@ func TestToolVals(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("%v", got)
+	}
+}
+
+// D-proc-292: growth is the sum of the files' net growth; the verdict comes from the ratchet.
+func TestAddedIsNetPerFile(t *testing.T) {
+	t.Parallel()
+	f := func(n int) string { return "package x\n" + strings.Repeat("var a = 1\n", n-1) }
+	base := map[string]string{"tools/x/a.go": f(500), "tools/x/b.go": f(500)}
+	rows := []byte("key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\n")
+	for _, c := range []struct {
+		a, b int
+		want string
+	}{{495, 497, "PASS"}, {500, 500, "PASS"}, {510, 490, "FAIL"}} {
+		head := map[string]string{"tools/x/a.go": f(c.a), "tools/x/b.go": f(c.b)}
+		r, err := ratchet.Judge(ratchet.Input{Head: rows, Base: rows, HeadVal: toolVals(head, nil), BaseVal: toolVals(base, nil), Added: addedVals(head, base, nil)})
+		if err != nil || r.Verdict != c.want || c.want == "FAIL" && !strings.Contains(r.Line(), "pay=10") {
+			t.Errorf("%v: %v %s", c, err, r.Line())
+		}
 	}
 }
 
@@ -42,7 +60,7 @@ func TestCheckCountIsTheRegistry(t *testing.T) {
 		}
 		disk["tools/h7/"+f] = string(b)
 	}
-	if n := toolVals(disk, nil, ratchet.CodeLines)["tools/h7/checks"]; n != int64(len(checks)) {
+	if n := toolVals(disk, nil)["tools/h7/checks"]; n != int64(len(checks)) {
 		t.Errorf("source says %d registered checks, the registry has %d", n, len(checks))
 	}
 }

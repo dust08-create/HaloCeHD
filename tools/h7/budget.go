@@ -35,19 +35,18 @@ const (
 var closesRe = regexp.MustCompile(`(?i)\bcloses\s+#(\d+)`)
 
 // toolVals measures Go files (path -> text): code lines by tool, test lines, term matches by tool, registered checks.
-// count is ratchet.CodeLines, or ratchet.AddedCodeLines when the texts are the added lines of a diff.
-func toolVals(files map[string]string, terms []string, count func(string, string) int64) map[string]int64 {
+func toolVals(files map[string]string, terms []string) map[string]int64 {
 	v := map[string]int64{}
 	for p, s := range files {
-		d := strings.Split(p, "/")
+		d, n := strings.Split(p, "/"), ratchet.CodeLines(p, s)
 		switch {
 		case len(d) < 3 || !strings.HasSuffix(p, ".go"):
 		case strings.HasSuffix(p, "_test.go"):
-			v["tools/test"] += count(p, s)
+			v["tools/test"] += n
 		default:
 			m, _ := ratchet.Matches(s, terms)
-			v["tools/code"] += count(p, s)
-			v["tools/code/"+d[1]] += count(p, s)
+			v["tools/code"] += n
+			v["tools/code/"+d[1]] += n
 			v["tools/terms/"+d[1]] += m
 			if d[1] == "h7" {
 				v["tools/h7/checks"] += int64(strings.Count(s, "\n\tregisterCheck(&Check{"))
@@ -57,18 +56,16 @@ func toolVals(files map[string]string, terms []string, count func(string, string
 	return v
 }
 
-// addedGo is the lines the change adds (git diff since the merge base) to each file under tools/.
-func addedGo(ctx context.Context, e *Env) (map[string]string, error) {
-	out, err := e.Git(ctx, "diff", "-U0", "--no-color", e.MergeBase, "HEAD", "--", "tools")
-	add, cur := map[string]string{}, ""
-	for _, l := range strings.Split(string(out), "\n") {
-		if f, ok := strings.CutPrefix(l, "+++ b/"); ok {
-			cur = f
-		} else if s, ok := strings.CutPrefix(l, "+"); ok && !strings.HasPrefix(l, "+++") {
-			add[cur] += s + "\n"
+// addedVals is the growth of each row (D-proc-292): the sum over its files of max(0, head lines - base lines).
+func addedVals(hf, bf map[string]string, terms []string) map[string]int64 {
+	add := map[string]int64{}
+	for p, s := range hf {
+		h, b := toolVals(map[string]string{p: s}, terms), toolVals(map[string]string{p: bf[p]}, terms)
+		for k, n := range h {
+			add[k] += max(0, n-b[k])
 		}
 	}
-	return add, err
+	return add
 }
 
 // imageVals are the xbe rows of the builds: the release's cave bytes, the playtest and dev flavours' bytes over it (when
@@ -146,12 +143,11 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (
 	isGo := func(p string) bool { return strings.HasSuffix(p, ".go") }
 	hf, err1 := gitFiles(ctx, e.Root, "HEAD", isGo, "tools")
 	bf, err2 := gitFiles(ctx, e.Root, e.MergeBase, isGo, "tools")
-	af, err3 := addedGo(ctx, e)
-	if err = errors.Join(err, merr, err1, err2, err3); err != nil {
+	if err = errors.Join(err, merr, err1, err2); err != nil {
 		return
 	}
-	head, base, added = toolVals(hf, terms, ratchet.CodeLines), readValues(), toolVals(af, terms, ratchet.AddedCodeLines)
-	maps.Copy(base, toolVals(bf, terms, ratchet.CodeLines))
+	head, base, added = toolVals(hf, terms), readValues(), addedVals(hf, bf, terms)
+	maps.Copy(base, toolVals(bf, terms))
 	if rows, err := ratchet.ParseTargets(headT); err == nil {
 		head["targets/rows"] = int64(len(rows))
 	}
