@@ -29,7 +29,6 @@ type Input struct {
 
 type Result struct {
 	Key     string `json:"key"`
-	Rule    string `json:"rule"`
 	State   string `json:"state"`
 	Verdict string `json:"verdict"`
 	Base    int64  `json:"base"`
@@ -235,7 +234,7 @@ func Judge(in Input) (Report, error) {
 		}
 		b, a := in.BaseVal[k], in.Added[k]
 		h, hok := in.HeadVal[k]
-		x := Result{Key: k, Rule: r.Rule, State: r.State, Base: b, Head: h}
+		x := Result{Key: k, State: r.State, Base: b, Head: h}
 		for g, n := range grants {
 			if r.Grow == "budget" && (g == k || strings.HasPrefix(g, k+"/")) {
 				x.Grant += n
