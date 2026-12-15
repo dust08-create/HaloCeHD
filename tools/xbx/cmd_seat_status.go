@@ -12,7 +12,6 @@ func init() {
 	register(&Cmd{
 		Name:    "seat status",
 		Short:   "show who holds the seat and time used per ticket",
-		Summary: "who holds the console seat, and console time used per ticket",
 		Usage:   "xbx seat status [--all]",
 		Help: `
 Shows the seat (free, held, or stale with the reason) and the console time used (information only, no cap)

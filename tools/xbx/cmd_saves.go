@@ -10,7 +10,6 @@ func init() {
 	register(&Cmd{
 		Name:    "saves",
 		Short:   "list the saves found on every partition",
-		Summary: "list the saves of every partition (E:, C:, F: .. N:) as the dev build's menu scanner found them",
 		Usage:   "xbx --ticket N saves [--min-state N]",
 		Help: `
 Reads the result of the dev build's save scanner (#857, S2 of #772) and prints it: per drive (E: partition 1, C: partition 2, F: .. N: partitions 6 .. 14) the

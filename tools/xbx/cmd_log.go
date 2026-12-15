@@ -11,7 +11,6 @@ func init() {
 	register(&Cmd{
 		Name:    "log",
 		Short:   "show wall time per command and per ticket",
-		Summary: "show agent/xbx.log.tsv: wall time per command and per ticket",
 		Usage:   "xbx [--ticket N] log [--tail N] [--sum]",
 		Help: `
 Every xbx command appends one line to agent/xbx.log.tsv (append-only, retried 3 times because

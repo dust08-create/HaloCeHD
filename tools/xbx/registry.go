@@ -33,11 +33,10 @@ type Ctx struct {
 
 // Cmd is one command: one file registers one of these from init().
 type Cmd struct {
-	Name    string // "seat take"
-	Short   string // one complete short phrase for the `xbx help` screen (no truncation anywhere)
-	Summary string // one line for the command list
-	Usage   string // "xbx seat take [flags]"
-	Help    string // what it does, arguments, an example, exit codes
+	Name  string // "seat take"
+	Short string // one complete short phrase for the `xbx help` screen (no truncation anywhere)
+	Usage string // "xbx seat take [flags]"
+	Help  string // what it does, arguments, an example, exit codes
 	// Setup registers the command's own flags on fs and returns the run function.
 	// pos are the non-flag arguments. The return value is the exit code.
 	Setup func(fs *flag.FlagSet) func(c *Ctx, pos []string) int
@@ -66,9 +65,8 @@ func register(c *Cmd) {
 	}
 	if removedCmds[c.Name] {
 		c.Removed = true
-		c.Help = "UNAVAILABLE: " + removedMsg + ".\nWhat it did:" + c.Summary + "\n" + c.Help
+		c.Help = "UNAVAILABLE: " + removedMsg + ".\nWhat it did:" + c.Short + "\n" + c.Help
 		c.Short = "unavailable, removed by #733: deploy by FTP"
-		c.Summary = c.Short
 	}
 	registry[c.Name] = c
 }

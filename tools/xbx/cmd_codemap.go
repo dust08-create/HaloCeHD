@@ -24,7 +24,6 @@ func init() {
 	register(&Cmd{
 		Name:    "codemap",
 		Short:   "the code map of the build the console runs: where to read it",
-		Summary: "print the path of the code map (index page, or one module page) of the build the console reports, making it with h7 map when missing",
 		Usage:   "xbx codemap [MODULE] [--tag TAG] [--print] [--no-make] [--root DIR]",
 		Help: `
 Asks the console which build it runs (the build tag of xbx status), finds that build's code map under

@@ -9,7 +9,6 @@ func init() {
 	register(&Cmd{
 		Name:    "relaunch",
 		Short:   "quick-relaunch an xbe without the dashboard, wait for its hello",
-		Summary: "quick relaunch (stock HalReturnToFirmware(2) with a LaunchDataPage naming the xbe): back in seconds, no cold boot, no owner; waits for a new boot id and for frames (Present counter advancing)",
 		Usage:   "xbx --ticket N relaunch [XBE] [--tag TAG] [--no-link]",
 		Help: `
 Probe harness H0 (#764, dev flavour only). Pokes the console's request cells (rl_name, rl_mask,

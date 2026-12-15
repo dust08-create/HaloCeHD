@@ -14,7 +14,6 @@ func init() {
 	register(&Cmd{
 		Name:    "scene ls",
 		Short:   "list the saved scenes with level and note",
-		Summary: "list the scene library: name, level, difficulty, a one-line note (--console also checks the console's disk)",
 		Usage:   "xbx scene ls [--level L] [--console]",
 		Help: `
 Lists tools/xbx/data/scenes.tsv, the sidecar of the scenes on the console (D:\h720dev\scenes\NAME.bin).
@@ -96,7 +95,6 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 	register(&Cmd{
 		Name:    "scene load",
 		Short:   "jump to a saved scene",
-		Summary: "load a saved scene: the full game state of that spot (loads its level first when needed)",
 		Usage:   "xbx --ticket N scene load NAME [--map LEVEL] [--diff D]",
 		Help: `
 Loads D:\h720dev\scenes\NAME.bin on the console. The level (and difficulty) come from the scene's row in
@@ -173,7 +171,6 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 	register(&Cmd{
 		Name:    "scene save",
 		Short:   "bookmark the current spot as a scene",
-		Summary: "bookmark the running level's full state as a scene, with a note (the way to mark a benchmark spot)",
 		Usage:   "xbx --ticket N scene save NAME [--note TEXT]",
 		Help: `
 Saves the game state of the running level (Halo's core save, then a copy to D:\h720dev\scenes\NAME.bin; the folder keeps at most 32 scenes, the oldest scene no table lists goes first) and adds

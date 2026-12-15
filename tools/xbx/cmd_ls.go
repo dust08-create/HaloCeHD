@@ -10,7 +10,6 @@ func init() {
 	register(&Cmd{
 		Name:    "ls",
 		Short:   "list a folder on the console disk",
-		Summary: "list a folder on the console's disk (D:), optionally with everything below it",
 		Usage:   "xbx --ticket N ls [-R] [PATH]",
 		Help: `
 Lists PATH on the console (names are relative to D:\ with / as separator; no PATH is the root).

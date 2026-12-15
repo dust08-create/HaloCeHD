@@ -9,7 +9,6 @@ func init() {
 	register(&Cmd{
 		Name:    "df",
 		Short:   "free and total space of the console disk",
-		Summary: "free and total space of the console's disk",
 		Usage:   "xbx --ticket N df",
 		Help: `
 Shows the free and total bytes of the console's D: drive. The console refuses a put or copy that

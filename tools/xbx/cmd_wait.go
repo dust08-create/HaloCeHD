@@ -94,7 +94,6 @@ func init() {
 	register(&Cmd{
 		Name:    "wait",
 		Short:   "wait until status fields or memory meet conditions",
-		Summary: "wait until status fields or memory values meet conditions (map loaded, frame N, a flag set)",
 		Usage:   "xbx --ticket N wait [--timeout D] COND...",
 		Help: `
 Polls the console at 20 Hz (data/timings.tsv wait_poll_ms) until every COND holds, or the

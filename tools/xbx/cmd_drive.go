@@ -161,7 +161,6 @@ func init() {
 	register(&Cmd{
 		Name:    "press",
 		Short:   "press pad buttons one after another",
-		Summary: "press buttons on the console's pad (each argument is one press, held --hold frames), optionally look after",
 		Usage:   "xbx --ticket N press BUTTONS... [--hold N] [--gap N] [--port N] [--shot SIZE]",
 		Help: `
 Presses each argument in turn: press A, then DOWN+A after the gap. Returns when the last one is
@@ -245,7 +244,6 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 	register(&Cmd{
 		Name:    "pad",
 		Short:   "hold buttons or sticks for N frames",
-		Summary: "hold buttons and/or sticks for N frames (walk, turn, aim), optionally look after",
 		Usage:   "xbx --ticket N pad [BUTTONS] [--ls X,Y] [--rs X,Y] [--for N] [--port N] [--no-wait] [--shot SIZE]",
 		Help: `
 Holds the given buttons and stick positions for --for frames (default press_hold_frames), then the
@@ -277,7 +275,6 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or st
 	register(&Cmd{
 		Name:    "shot",
 		Short:   "take a screenshot as a PNG on the PC",
-		Summary: "a picture of the console's screen, saved as a PNG on the PC (tiny 320x180 by default)",
 		Usage:   "xbx --ticket N shot [--size tiny|half|full] [--name FILE]",
 		Help: `
 Grabs the front buffer on the console (the GPU scales it down), fetches it over the link and saves it as
@@ -310,7 +307,6 @@ Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat
 	register(&Cmd{
 		Name:    "step",
 		Short:   "press, wait N frames, take a shot in one call",
-		Summary: "one live round trip: press, wait N frames, shot; prints the PNG path (0.4 s plus the frames)",
 		Usage:   "xbx --ticket N step [BUTTONS] [--ls X,Y] [--rs X,Y] [--hold N] [--wait N] [--size tiny|half|full]",
 		Help: `
 The agent's loop: press (held --hold frames), wait --wait frames after the release, grab a picture

@@ -14,7 +14,6 @@ func init() {
 	register(&Cmd{
 		Name:    "status",
 		Short:   "console status: build, boot id, map, counters",
-		Summary: "console status: build, boot id, map, frame counters, link counters; --soak polls at 50 Hz and reports loss and latency",
 		Usage:   "xbx --ticket N status [--screen] [--soak D] [--hz N] [--slow D] [--bind IP]",
 		Help: `
 One status request: Present count, tick and frame counters, network-up flag, boot id, the map

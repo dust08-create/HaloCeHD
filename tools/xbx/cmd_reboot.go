@@ -10,7 +10,6 @@ func init() {
 	register(&Cmd{
 		Name:    "reboot",
 		Short:   "ask the console for a cold boot",
-		Summary: "ask the console for a cold boot (mode 0: the game thread's SMC request; the only mode the console takes)",
 		Usage:   "xbx --ticket N reboot",
 		Help: `
 Sends the reboot request ("BOOT", mode 0). The console's game thread performs the SMC cold boot;

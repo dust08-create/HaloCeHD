@@ -147,7 +147,7 @@ func unknown(out, errw io.Writer, rest []string) int {
 		if len(sub) > 0 && (a == "--help" || a == "-h") {
 			fmt.Fprintf(out, "xbx %s: subcommands\n", rest[0])
 			for _, n := range sub {
-				fmt.Fprintf(out, "  %-14s %s\n", n, registry[n].Summary)
+				fmt.Fprintf(out, "  %-14s %s\n", n, registry[n].Short)
 			}
 			fmt.Fprintf(out, "xbx %s SUB --help gives the details.\n", rest[0])
 			return ExitOK
@@ -176,7 +176,7 @@ func printHelpFor(out, errw io.Writer, rest []string) int {
 }
 
 func printCmdHelp(w io.Writer, cmd *Cmd, fs *flag.FlagSet) {
-	fmt.Fprintf(w, "%s\n\nUsage:\n  %s\n\n%s\n", cmd.Summary, cmd.Usage, strings.TrimSpace(cmd.Help))
+	fmt.Fprintf(w, "%s\n\nUsage:\n  %s\n\n%s\n", cmd.Short, cmd.Usage, strings.TrimSpace(cmd.Help))
 	n := 0
 	fs.VisitAll(func(*flag.Flag) { n++ })
 	if n > 0 {

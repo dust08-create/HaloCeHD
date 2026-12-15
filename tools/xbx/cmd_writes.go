@@ -154,7 +154,6 @@ func init() {
 	register(&Cmd{
 		Name:    "writes",
 		Short:   "show or set the kernel's disk write level (1 or 2)",
-		Summary: "show or set the kernel's write level by symbol: 1 cache partitions only, 2 also the proven ones (game partition)",
 		Usage:   "xbx --ticket N writes [1|2] [--for \"COMMAND ARGS\"]",
 		Help: `
 Shows (no argument) or sets the write level of our kernel's disk driver (WritesOn in the stats block H720Stats):

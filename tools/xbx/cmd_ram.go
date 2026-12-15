@@ -16,7 +16,6 @@ func init() {
 	register(&Cmd{
 		Name:    "ram",
 		Short:   "capture console memory to a file",
-		Summary: "capture console memory to a file with pipelined peeks (ADDR LEN)",
 		Usage:   "xbx --ticket N ram [--out FILE] ADDR LEN",
 		Help: `
 Copies LEN bytes of console memory from ADDR to a file by many peeks in flight at once (up to

@@ -69,7 +69,6 @@ func init() {
 	register(&Cmd{
 		Name:    "run",
 		Short:   "run a script of xbx command lines",
-		Summary: "run a script of xbx command lines in one process; look steps save pictures, the summary lists their paths",
 		Usage:   "xbx --ticket N run SCRIPT [--look-every N] [--size S] [--keep-going]",
 		Help: `
 Runs SCRIPT line by line.` + scriptHelp + `
@@ -91,7 +90,6 @@ Exit codes: 0 every step ok; 1 a step failed (the run stopped); 2 refused (no sc
 	register(&Cmd{
 		Name:    "replay",
 		Short:   "run a script and look after every step",
-		Summary: "run a script and look after every step: the check that a recorded flow still goes the same way",
 		Usage:   "xbx --ticket N replay SCRIPT [--look-every N] [--size S] [--keep-going]",
 		Help: `
 Runs SCRIPT exactly as run does, with a picture after every step (--look-every 1) unless you give

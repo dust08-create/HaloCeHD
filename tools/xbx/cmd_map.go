@@ -25,7 +25,6 @@ func init() {
 	register(&Cmd{
 		Name:    "map",
 		Short:   "go to a level through the game's menus, or --direct",
-		Summary: "go to a level through the game's own menus (checked with the screen id), or --direct to load it at once",
 		Usage:   "xbx --ticket N map LEVEL [--diff D] [--look] [--direct]",
 		Help: `
 The default way to a level is the menus: from the main menu campaign-open, the level carousel (shortest way round, it wraps) and campaign-go of data/menus.tsv are walked
@@ -200,7 +199,6 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 	register(&Cmd{
 		Name:    "menu",
 		Short:   "show the screen id, or walk a menu route",
-		Summary: "which screen is up (the top widget's id), or walk a menu route from data/menus.tsv with each step checked",
 		Usage:   "xbx --ticket N menu [ROUTE] [--list] [--look]",
 		Help: `
 Without ROUTE: prints the screen id (the name of the top UI widget, read with peeks: no picture) and the

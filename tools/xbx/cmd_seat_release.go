@@ -10,7 +10,6 @@ func init() {
 	register(&Cmd{
 		Name:    "seat release",
 		Short:   "give the seat back and book the console time",
-		Summary: "give the console seat back and book the console time to the ticket",
 		Usage:   "xbx --ticket N seat release [--holder NAME] [--no-console] [--force --why TEXT]",
 		Help: `
 Books the hold time (now minus the take time, never past the expiry) to agent/xbx.log.tsv as

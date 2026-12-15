@@ -79,7 +79,6 @@ func init() {
 	register(&Cmd{
 		Name:    "prof",
 		Short:   "name the functions of a profiler sample dump",
-		Summary: "attribute a profiler EIP dump to function names",
 		Usage:   "xbx prof [--tag TAG] [--top N] [--n N] [--exclude LO-HI,...] [--max-gap N] [--export DIR] [--xbe FILE] DUMP.bin",
 		Help: `
 Reads a profiler dump (a file of little-endian u32 EIP samples, zero = empty slot) and prints, for each

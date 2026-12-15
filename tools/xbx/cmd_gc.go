@@ -15,7 +15,6 @@ func init() {
 	register(&Cmd{
 		Name:    "gc",
 		Short:   "clean xbx's own outputs now (screenshots, pulls, builds, log)",
-		Summary: "garbage-collect xbx's outputs by the caps in data/gc.tsv; --dry-run lists, deletes nothing",
 		Usage:   "xbx gc [--dry-run] [--kind KIND]",
 		Help: `
 xbx cleans its own outputs as it writes them (no script, no scheduled task): every command that writes an
@@ -160,7 +159,6 @@ func init() {
 	register(&Cmd{
 		Name:    "keep",
 		Short:   "pin a file or folder as evidence: gc never touches it",
-		Summary: "move PATH into agent/keep/ with a note; xbx gc never deletes there",
 		Usage:   `xbx keep PATH --note "why"`,
 		Help: `
 Moves a screenshot, pull or capture (a file or a whole folder) out of the cleaned folders into agent/keep/

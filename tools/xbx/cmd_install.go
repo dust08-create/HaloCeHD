@@ -10,7 +10,6 @@ func init() {
 	register(&Cmd{
 		Name:    "install",
 		Short:   "install a build as default.xbe with two backups, or restore one",
-		Summary: "install builds/TAG.xbe as default.xbe: staged upload, checked on the console, one backup, one rename; --restore puts the backup back; --show says which build default.xbe is",
 		Usage:   "xbx --ticket N install [--release] [--allow-dirty] [--unproven] TAG|PATH.xbe   |   install --restore [--prev|--stock]   |   install --show",
 		Help: `
 Installs a build as default.xbe without the owner (D-proc-241). The direct start on our kernel always starts default.xbe, so

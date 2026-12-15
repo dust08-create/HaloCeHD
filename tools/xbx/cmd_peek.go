@@ -11,7 +11,6 @@ func init() {
 	register(&Cmd{
 		Name:    "peek",
 		Short:   "read console memory by address or symbol",
-		Summary: "read console memory, raw or by symbol, several targets in one call",
 		Usage:   "xbx --ticket N peek [--max-len N] SPEC[:LEN]...",
 		Help: `
 Reads memory on the console. Every SPEC is read in the same call, packed into as few datagrams

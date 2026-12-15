@@ -11,7 +11,6 @@ func init() {
 	register(&Cmd{
 		Name:    "toggle",
 		Short:   "switch a console feature on or off, or show it",
-		Summary: "switch a named console feature on or off, or show it (camo); verified by reading the state back",
 		Usage:   "xbx --ticket N toggle NAME on|off|show   |   xbx toggle --list",
 		Help: `
 A toggle is a row of tools/xbx/data/toggles.tsv: the symbol that is written, the values, the
