@@ -102,19 +102,13 @@ func (m *merger) install(ctx context.Context, name string) error {
 }
 
 // writeValues records what lives outside the repository (the PM's hooks) in H7_STATE/values.tsv, the base the budget stage uses.
-// touched is true when the merge changed targets.tsv: ratchet/touches counts those merges (#911 reads it).
-func writeValues(root string, touched bool) {
+func writeValues(root string) {
 	n, ok := pmCode(root)
-	if stateDir() == "" {
+	if !ok || stateDir() == "" {
 		return
 	}
 	v := readValues()
-	if ok {
-		v["pm/code"] = n
-	}
-	if touched {
-		v["ratchet/touches"]++
-	}
+	v["pm/code"] = n
 	var b strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(v)) {
 		fmt.Fprintf(&b, "%s\t%d\n", k, v[k])
@@ -191,8 +185,7 @@ func (m *merger) do(ctx context.Context) int {
 			say("INSTALL FAILED (%v); rebuild %s by hand", err, n)
 		}
 	}
-	changed, _ := git(repo, "diff", "--name-only", mb, G, "--", targetsFile)
-	writeValues(m.root, changed != "")
+	writeValues(m.root)
 	if wtRemove(ctx, m.c.Out, W, true) != ExitPass {
 		git(repo, "worktree", "remove", "--force", W)
 	}

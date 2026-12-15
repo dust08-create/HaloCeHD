@@ -200,7 +200,7 @@ func TestReleaseRows(t *testing.T) {
 	}
 }
 
-// Hole 12 (#904): the build code selects the build stage and keys its cache; each merge that changes targets.tsv is counted.
+// Hole 12 (#904): the build code selects the build stage and keys its cache.
 func TestBuildCodeSelectsAndKeys(t *testing.T) {
 	for _, p := range append([]string{"src/recipe/kernel.tsv"}, buildCode...) {
 		ran := map[string]bool{}
@@ -224,12 +224,5 @@ func TestBuildCodeSelectsAndKeys(t *testing.T) {
 	ctx := context.Background()
 	if a, b, c := codeID(ctx, dir, "HEAD~2"), codeID(ctx, dir, "HEAD~1"), codeID(ctx, dir, "HEAD"); a == "" || a != b || b == c {
 		t.Errorf("the id follows the build code only: %q %q %q", a, b, c)
-	}
-	t.Setenv("H7_STATE", t.TempDir())
-	writeValues(dir, true)
-	writeValues(dir, false)
-	writeValues(dir, true)
-	if readValues()["ratchet/touches"] != 2 {
-		t.Errorf("touches: %v", readValues())
 	}
 }
