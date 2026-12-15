@@ -23,6 +23,15 @@ func TestRealBuildCodeGrowthFails(t *testing.T) {
 		t.Fatal("build.go changed shape: update this test")
 	}
 	os.WriteFile(p, bytes.Replace(b, []byte("a.OccSize = st.Size()\n"), []byte("a.OccSize = st.Size() + 4096\n"), 1), 0o644)
+	tp := filepath.Join(dir, "tools", "h7", "data", "targets.tsv")
+	tb, _ := os.ReadFile(tp)
+	if !bytes.Contains(tb, []byte("xbe/release/bytes\tcave-bytes\tstep\t1\t-\tbudget\ton\t")) {
+		tb2 := bytes.Replace(tb, []byte("xbe/release/bytes\tcave-bytes\tstep\t1\t-\tbudget\treport\t"), []byte("xbe/release/bytes\tcave-bytes\tstep\t1\t-\tbudget\ton\t"), 1)
+		if bytes.Equal(tb2, tb) {
+			t.Fatal("targets.tsv changed shape: update this test")
+		}
+		os.WriteFile(tp, tb2, 0o644)
+	}
 	git(t, dir, okEmail, "commit", "-q", "-a", "-m", "grow\n\nCloses #1")
 	t.Setenv("H7_GATE_LOCKED", "1")
 	t.Setenv("H7_CACHE", t.TempDir())

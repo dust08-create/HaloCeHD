@@ -33,20 +33,27 @@ func h7At(ctx context.Context, e *Env, rev string) (string, error) {
 		if fileExists(b.path) {
 			return
 		}
-		prog, env := goTool(e.Root)
-		tmp, err := os.MkdirTemp("", "h7-src-")
-		switch {
-		case prog == "":
+		prog, env := goTool(selfStarts(e.Root)...)
+		if prog == "" {
 			b.err = errors.New("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
-		case err != nil:
+			return
+		}
+		tmp, err := os.MkdirTemp("", "h7-src-")
+		if err != nil {
 			b.err = err
-		default:
-			defer os.RemoveAll(tmp)
-			if b.err = e.extractPaths(ctx, rev, tmp, "tools", "go.mod"); b.err == nil {
-				if out, err := runGo(ctx, tmp, prog, env, "build", "-trimpath", "-o", b.path, "./tools/h7"); err != nil {
-					b.err = fmt.Errorf("go build ./tools/h7: %v: %s", err, firstLines(string(out), 6))
-				}
-			}
+			return
+		}
+		defer os.RemoveAll(tmp)
+		if b.err = e.extractPaths(ctx, rev, tmp, "tools", "go.mod"); b.err != nil {
+			return
+		}
+		staged := filepath.Join(tmp, "h7.exe")
+		if out, err := runGo(ctx, tmp, prog, env, "build", "-trimpath", "-o", staged, "./tools/h7"); err != nil {
+			b.err = fmt.Errorf("go build ./tools/h7: %v: %s", err, firstLines(string(out), 6))
+			return
+		}
+		if err := os.Rename(staged, b.path); err != nil && !fileExists(b.path) {
+			b.err = err
 		}
 	})
 	return b.path, b.err
