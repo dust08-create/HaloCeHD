@@ -153,8 +153,6 @@ type allocHit struct {
 	Row  allocRow
 }
 
-func isWordB(c byte) bool { return isASCIIWord(c) }
-
 // allocStrip blanks comments and the inside of string and char literals, keeping newlines, so offsets stay lines.
 func allocStrip(src string, asm bool) []byte {
 	t := []byte(src)
@@ -214,12 +212,12 @@ func (l *allocList) hits(t []byte, asm bool) []allocHit {
 	n := len(t)
 	for i := 0; i < n; {
 		c := t[i]
-		if !isWordB(c) {
+		if !isASCIIWord(c) {
 			i++
 			continue
 		}
 		j := i
-		for j < n && isWordB(t[j]) {
+		for j < n && isASCIIWord(t[j]) {
 			j++
 		}
 		tok := string(t[i:j])
@@ -268,7 +266,7 @@ func (l *allocList) hits(t []byte, asm bool) []allocHit {
 					a++
 				}
 				e := a
-				for e < n && isWordB(t[e]) {
+				for e < n && isASCIIWord(t[e]) {
 					e++
 				}
 				z := e
@@ -310,9 +308,9 @@ func allocIsCType(s string) bool {
 func allocFuncName(p []byte) string {
 	n := len(p)
 	for i := 0; i < n; {
-		if (p[i] >= 'a' && p[i] <= 'z' || p[i] >= 'A' && p[i] <= 'Z' || p[i] == '_') && (i == 0 || !isWordB(p[i-1])) {
+		if (p[i] >= 'a' && p[i] <= 'z' || p[i] >= 'A' && p[i] <= 'Z' || p[i] == '_') && (i == 0 || !isASCIIWord(p[i-1])) {
 			j := i + 1
-			for j < n && isWordB(p[j]) {
+			for j < n && isASCIIWord(p[j]) {
 				j++
 			}
 			k := j
@@ -422,7 +420,7 @@ func allocAsmFuncs(t []byte, offs []int) map[int]string {
 	for i := 0; i < len(t); i++ {
 		if (i == 0 || t[i-1] == '\n') && (t[i] >= 'a' && t[i] <= 'z' || t[i] >= 'A' && t[i] <= 'Z' || t[i] == '_') {
 			j := i + 1
-			for j < len(t) && isWordB(t[j]) {
+			for j < len(t) && isASCIIWord(t[j]) {
 				j++
 			}
 			k := j

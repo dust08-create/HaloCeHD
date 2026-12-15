@@ -6,12 +6,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path"
 	"sync/atomic"
 	"time"
 )
-
-func pathMatch(p, s string) (bool, error) { return path.Match(p, s) }
 
 // killGrace is how long a cancelled command gets to be reaped before Wait gives up on its pipes.
 const killGrace = 2 * time.Second

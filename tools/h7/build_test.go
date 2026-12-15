@@ -328,7 +328,9 @@ func TestAddSectionLayout(t *testing.T) {
 	}
 	// #900: a section the game loads and frees (executable, not preloaded) shares no page-ref word with its neighbour (else its head page is never freed)
 	b, _, _ := addSection(x, "H7BOOT", 0x1000, 5)
-	k, ref := int64(binary.LittleEndian.Uint32(b[0x11C:]))-1, func(i, w int64) uint32 { return binary.LittleEndian.Uint32(b[int64(binary.LittleEndian.Uint32(b[0x120:]))-0x10000+i*0x38+4*w:]) }
+	k, ref := int64(binary.LittleEndian.Uint32(b[0x11C:]))-1, func(i, w int64) uint32 {
+		return binary.LittleEndian.Uint32(b[int64(binary.LittleEndian.Uint32(b[0x120:]))-0x10000+i*0x38+4*w:])
+	}
 	if ref(k, 7) == ref(k-1, 8) || ref(k, 8) == ref(k-1, 7) {
 		t.Errorf("H7BOOT shares a ref word with .cave")
 	}

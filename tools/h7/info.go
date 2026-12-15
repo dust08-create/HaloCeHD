@@ -119,13 +119,13 @@ func pyInt0(s string) (int64, bool) {
 
 // infoArgs is what `h7 info` takes: h720-build --info's flags.
 type infoArgs struct {
-	flavour                             string
-	playtest, dev, ownerTest, dbgStats, detCtr  bool
-	opt, tag, cc, copt, root, recipeDir string
-	optSet, defSet, tagSet              bool
-	defines                             string
-	caveSize                            string
-	caveSet                             bool
+	flavour                                    string
+	playtest, dev, ownerTest, dbgStats, detCtr bool
+	opt, tag, cc, copt, root, recipeDir        string
+	optSet, defSet, tagSet                     bool
+	defines                                    string
+	caveSize                                   string
+	caveSet                                    bool
 }
 
 // joinPath is os.path.join(a, b) for a relative b.

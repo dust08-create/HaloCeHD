@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path"
 	"strings"
 )
 
@@ -76,7 +77,7 @@ func matchSegs(p, n []string) bool {
 
 // matchOne is path.Match on one segment, without its error case (a bad pattern matches nothing).
 func matchOne(p, s string) bool {
-	ok, err := pathMatch(p, s)
+	ok, err := path.Match(p, s)
 	return err == nil && ok
 }
 

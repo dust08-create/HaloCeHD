@@ -37,7 +37,7 @@ type buildArgs struct {
 	caveSet         bool
 	dirty, force    bool
 	noCache         bool
-	timeout         int // seconds, 0 = none
+	timeout         int  // seconds, 0 = none
 	noKernel        bool // any flavour: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
 }
 
@@ -52,7 +52,7 @@ type spec struct {
 	defines   []string
 	asm       string
 	cave      int64
-	caveRel   int64 // the release cave at this level: CAVE_SIZE_REL in the asm
+	caveRel   int64  // the release cave at this level: CAVE_SIZE_REL in the asm
 	src       string // the asm entry, absolute, forward slashes
 	srcGiven  bool
 	ownerTest bool
@@ -136,7 +136,7 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		}
 		return ""
 	}
-	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt,ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, rate: a.rate}
+	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, rate: a.rate}
 	sp.defines = r.cDefines(fl, on, env)
 	sp.asm = r.asmDefines(fl, on, env)
 	if !a.noKernel {

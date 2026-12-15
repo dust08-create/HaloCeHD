@@ -265,4 +265,3 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 		},
 	})
 }
-
