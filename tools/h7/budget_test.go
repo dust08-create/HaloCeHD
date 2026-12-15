@@ -30,17 +30,18 @@ func TestToolVals(t *testing.T) {
 	}
 }
 
-// D-proc-292: growth is the sum of the files' net growth; the verdict comes from the ratchet.
-func TestAddedIsNetPerFile(t *testing.T) {
+// D-proc-293: a touched row pays 1 % of its base, an untouched row nothing.
+func TestTouchedRowPaysOnePercent(t *testing.T) {
 	t.Parallel()
-	f := func(n int) string { return "package x\n" + strings.Repeat("var a = 1\n", n-1) }
-	base := map[string]string{"tools/x/a.go": f(500), "tools/x/b.go": f(500)}
+	f := func(n int, v string) string { return "package x\n" + strings.Repeat("var a = "+v+"\n", n-1) }
+	base := map[string]string{"tools/x/a.go": f(500, "1"), "tools/x/b.go": f(500, "1")}
 	rows := []byte("key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\n")
 	for _, c := range []struct {
-		a, b int
+		a    string
+		n    int
 		want string
-	}{{495, 497, "PASS"}, {500, 500, "PASS"}, {510, 490, "FAIL"}} {
-		head := map[string]string{"tools/x/a.go": f(c.a), "tools/x/b.go": f(c.b)}
+	}{{"1", 500, "PASS"}, {"2", 500, "FAIL"}, {"2", 490, "PASS"}} {
+		head := map[string]string{"tools/x/a.go": f(c.n, c.a), "tools/x/b.go": base["tools/x/b.go"]}
 		r, err := ratchet.Judge(ratchet.Input{Head: rows, Base: rows, HeadVal: toolVals(head, nil), BaseVal: toolVals(base, nil), Added: addedVals(head, base, nil)})
 		if err != nil || r.Verdict != c.want || c.want == "FAIL" && !strings.Contains(r.Line(), "pay=10") {
 			t.Errorf("%v: %v %s", c, err, r.Line())

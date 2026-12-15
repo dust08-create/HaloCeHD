@@ -56,13 +56,18 @@ func toolVals(files map[string]string, terms []string) map[string]int64 {
 	return v
 }
 
-// addedVals is the growth of each row (D-proc-292): the sum over its files of max(0, head lines - base lines).
+// addedVals is the base of every row that is touched (D-proc-293): one of its files differs between base and head. The
+// ratchet's fee is then min(1 % of base, added) = 1 % of base; an untouched row has nothing added and is not judged.
 func addedVals(hf, bf map[string]string, terms []string) map[string]int64 {
-	add := map[string]int64{}
-	for p, s := range hf {
-		h, b := toolVals(map[string]string{p: s}, terms), toolVals(map[string]string{p: bf[p]}, terms)
-		for k, n := range h {
-			add[k] += max(0, n-b[k])
+	base, add := toolVals(bf, terms), map[string]int64{}
+	for _, m := range []map[string]string{hf, bf} {
+		for p, s := range m {
+			h, hok := hf[p]
+			if b, bok := bf[p]; hok != bok || h != b {
+				for k := range toolVals(map[string]string{p: s}, terms) {
+					add[k] = base[k]
+				}
+			}
 		}
 	}
 	return add
