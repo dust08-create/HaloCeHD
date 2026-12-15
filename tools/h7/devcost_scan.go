@@ -235,8 +235,6 @@ func dcNop(mn, ops string) bool {
 	return false
 }
 
-var dcInsLine = regexp.MustCompile(`^\s*([0-9a-f]+):\t(.*)$`)
-
 func dcIsTsc(mn string) bool {
 	return mn == "rdtsc" || mn == "rdtscp" || mn == "rdpmc" || mn == "rdmsr" || mn == "wrmsr"
 }
@@ -269,7 +267,7 @@ func dcScanC(dis, symtab string) (fns map[string]*dcFn, syms map[string]bool) {
 	}
 	k := 0
 	for _, l := range strings.Split(strings.ReplaceAll(dis, "\r\n", "\n"), "\n") {
-		m := dcInsLine.FindStringSubmatch(l)
+		m := objLine.FindStringSubmatch(l)
 		if m == nil {
 			continue
 		}
