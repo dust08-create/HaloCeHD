@@ -18,7 +18,7 @@ How work reaches this repository: the owner's decisions about the working loop t
 - D-proc-142 to D-proc-144 / D-proc-238: every PC program is Go; throwaway scripts run only through `tools/scratch`; console code is C and asm. [check: no-python]
 - D-proc-232 (#757): the emulator suites are archived; behaviour is proven on the console. No new emulator suite or check.
 - D-proc-52 / D-proc-70: existing violations are held in shrink-only baselines; a new baseline file is listed in `tools/h7/data/baselines.txt` first.
-- D-proc-290 (#866): a gate check with no FAIL since the 50th most recent merge run is skipped by `h7 gate` and shown as expired (`h7 check ID` still runs it); core checks (emails, local_path, build, cave, isa, release, devcost) never expire.
+- D-proc-290 (#866): a gate check with no FAIL since the 50th most recent merge run is skipped by `h7 gate` and shown as expired (`h7 check ID` still runs it); core checks (emails, local_path, the build, cave, release, isa, devcost, gotest) never expire.
 - D-proc-280: release bytes shrink on every release change; additions are paid by cuts elsewhere. [check: the xbe rows of tools/h7/data/targets.tsv]
 - D-proc-293 / D-proc-299 (#866): a pull request that touches a tool row owes 1 % of it plus its own growth, paid by redesign in the same pull request; nothing is stored or carried over; behaviour is proven identical. Exceptions are the owner's. [check: tools/h7/data/targets.tsv]
 - D-proc-107: an author and a reviewer both say whether SIMD (MMX, SSE1) applies to the change.
