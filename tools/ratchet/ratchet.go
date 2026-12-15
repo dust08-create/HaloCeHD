@@ -36,7 +36,8 @@ type Result struct {
 	Allowed int64  `json:"allowed"`
 	Grant   int64  `json:"grant"`
 	Over    bool   `json:"over"`
-	Kids    string `json:"kids"` // FAIL rows: the five leaf keys under this one that grew most
+	Touched bool   `json:"touched"` // the change touched the row: h7 merge counts it under Touches+key
+	Kids    string `json:"kids"`    // FAIL rows: the five leaf keys under this one that grew most, then the biggest
 }
 
 type Loosening struct {
@@ -54,8 +55,8 @@ type Report struct {
 	Expired    []string       `json:"expired"` // floor rows judged as on this touch, each with the approval line that keeps it
 }
 
-// Touches is the key of BaseVal (the values file) that counts the touches of targets.tsv.
-const Touches = "ratchet/touches"
+// Touches plus a row key is the key of BaseVal (the values file) that counts the touches of that row.
+const Touches = "ratchet/touches/"
 
 const header = "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote"
 
@@ -92,9 +93,8 @@ func (r Row) check(strict bool) error {
 		return fmt.Errorf("unknown rule %q", r.Rule)
 	}
 	bk, bv, ok := parseBand(r.Band)
-	timed := strings.HasPrefix(r.Key, "tools/h7/bench") || strings.HasPrefix(r.Key, "xbe/bench/")
-	if !ok || strict && (r.Band != "-" && !timed || r.Rule == "step" && r.Band != "-" && (bk != '%' || bv >= n)) {
-		return fmt.Errorf("bad band %q: only a timed row has one, a step row's below its fee", r.Band)
+	if !ok || strict && r.Band != "-" && (r.Rule != "step" || bk != '%' || bv >= n) {
+		return fmt.Errorf("bad band %q: only a step row has one, a percent below its param", r.Band)
 	}
 	if r.Grow != "none" && r.Grow != "budget" {
 		return fmt.Errorf("bad grow %q", r.Grow)
@@ -232,7 +232,7 @@ func Judge(in Input) (Report, error) {
 		b, a := in.BaseVal[k], in.Added[k]
 		h, hok := in.HeadVal[k]
 		st := r.State
-		if n := in.BaseVal[Touches]; st == "floor" && n > 0 && n%20 == 0 { // every 20th touch the floor lapses unless re-confirmed
+		if n := in.BaseVal[Touches+r.Key]; st == "floor" && a > 0 && n > 0 && n%20 == 0 { // every 20th touch the floor lapses unless re-confirmed
 			tok := Token(fmt.Sprint(in.Ticket, "\ttouch", n), r.text())
 			if st = "on"; strings.Contains(appr, "valve "+strings.ToLower(r.Key)+" "+tok) {
 				st = "floor"
@@ -240,7 +240,7 @@ func Judge(in Input) (Report, error) {
 				rep.Expired = append(rep.Expired, "floor lapsed, keep it with: valve "+r.Key+" "+tok)
 			}
 		}
-		x := Result{Key: k, State: st, Base: b, Head: h}
+		x := Result{Key: k, State: st, Base: b, Head: h, Touched: a > 0}
 		for g, n := range grants {
 			if r.Grow == "budget" && (g == k || strings.HasPrefix(g, k+"/")) {
 				x.Grant += n
@@ -274,9 +274,11 @@ func Judge(in Input) (Report, error) {
 				x.Verdict = "FAIL"
 				all, grow := slices.Collect(maps.Keys(in.HeadVal)), func(c string) int64 { return in.HeadVal[c] - in.BaseVal[c] }
 				kids := slices.DeleteFunc(slices.Clone(all), func(c string) bool {
-					return !strings.HasPrefix(c, k+"/") || grow(c) <= 0 || slices.ContainsFunc(all, func(o string) bool { return strings.HasPrefix(o, c+"/") })
+					return !strings.HasPrefix(c, k+"/") || slices.ContainsFunc(all, func(o string) bool { return strings.HasPrefix(o, c+"/") })
 				})
-				slices.SortFunc(kids, func(p, q string) int { return cmp.Or(cmp.Compare(grow(q), grow(p)), cmp.Compare(p, q)) })
+				slices.SortFunc(kids, func(p, q string) int {
+					return cmp.Or(cmp.Compare(grow(q), grow(p)), cmp.Compare(in.HeadVal[q], in.HeadVal[p]), cmp.Compare(p, q))
+				})
 				x.Kids = strings.Join(append([]string{""}, kids[:min(5, len(kids))]...), " ")
 			}
 		}
@@ -314,10 +316,8 @@ func Judge(in Input) (Report, error) {
 			continue
 		}
 		// a new exact row shadowing a * row of the base is an edit of that row
-		if s, ok := baseBy[n.Key[:i]+"/*"]; ok {
-			if loosens(s, n) {
-				add(n.Key, s.text(), n.text())
-			}
+		if s, ok := baseBy[n.Key[:i]+"/*"]; ok && loosens(s, n) {
+			add(n.Key, s.text(), n.text())
 		}
 	}
 	sort.Slice(rep.Loosenings, func(i, j int) bool { return rep.Loosenings[i].Key < rep.Loosenings[j].Key })
