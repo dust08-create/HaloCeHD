@@ -40,6 +40,10 @@ void HostProofTake(const volatile ULONG *Record) {
         H720HostProof.Start[n] = e[n].Start;
         H720HostProof.Length[n] = e[n].Length;
         H720HostProof.Sum[n] = e[n].Sum;
+        H720HostProof.Status[n] = e[n].Status;
+        H720HostProof.RawFlags[n] = e[n].RawFlags;
+        if (n && (e[n].Status || e[n].RawFlags))
+            H720HostProof.Ran = 1;
     }
 }
 
@@ -50,7 +54,7 @@ void HostProofRun() {
     p.Run = 1;
     bool layout = !storage::DiskHasEXFATLayout && !storage::DiskHasForeignLayout && !storage::DiskReformatted;
     for (ULONG n = 1; n < WRITE_PARTITIONS; n++) {
-        titles::HOST_ENTRY host = {p.Start[n], p.Length[n], p.Sum[n], p.Flags[n]};
+        titles::HOST_ENTRY host = {p.Start[n], p.Length[n], p.Sum[n], p.Flags[n], p.Status[n], p.RawFlags[n]};
         titles::HOST_OURS ours = {layout, storage::DiskPartitions[n].Start, storage::DiskPartitions[n].Length};
         UCHAR why = titles::HostProofReason(host, ours);
         p.Reason[n] = why;

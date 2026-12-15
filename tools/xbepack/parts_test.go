@@ -195,7 +195,7 @@ func (p p1) installHost(t *testing.T, c *cpu, host map[string]hostPart, calls *p
 			calls.codes = append(calls.codes, arg(5))
 			calls.outLens = append(calls.outLens, arg(9))
 			h := byHandle[arg(0)]
-			if arg(5) != 0x74004 || arg(9) < 28 || arg(6) != 0 || arg(7) != 0 {
+			if arg(5) != 0x74004 || arg(9) != 32 || arg(6) != 0 || arg(7) != 0 {
 				calls.badOutput = true
 			}
 			if h.ioctlStatus != 0 {

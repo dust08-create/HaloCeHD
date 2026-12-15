@@ -110,7 +110,7 @@ static void table() {
     CHECK(tab[3].Start == 0 && tab[3].Length == 0x177000 && tab[3].Sum == 0x1234 && tab[3].Flags == (HOST_KEPT_OK | HOST_KEPT_LENGTH | HOST_KEPT_SUM), "length and sum only");
     CHECK(tab[4].Flags == 0 && tab[5].Flags == 0 && tab[7].Flags == 0, "partitions the host does not have");
     // a failed open: the status is set, the flags are not
-    ent(4)[0] = 0xC0000034; ent(4)[8] = 0; CHECK(parts() && tab[4].Flags == 0, "a failed open keeps nothing");
+    ent(4)[0] = 0xC0000034; ent(4)[8] = 0; CHECK(parts() && tab[4].Flags == 0 && tab[4].Status == 0xC0000034 && tab[4].RawFlags == 0 && tab[1].Status == 0 && tab[1].RawFlags == 0x0B, "a failed open keeps no flags, but its status stays readable (#908)");
     ent(4)[1] = HOST_PART_LENGTH | HOST_PART_START; ent(4)[4] = 5; ent(4)[2] = 7;
     CHECK(parts() && !(tab[4].Flags & HOST_KEPT_OK) && (tab[4].Flags & HOST_KEPT_LENGTH), "values with an error status are never OK");
     part(4, 0, 0, 0, 0);
@@ -139,7 +139,7 @@ static void table() {
     ent(2)[8] = 0;                                                                          CHECK(parts() && !(tab[2].Flags & HOST_KEPT_NUMBER), "no number is fine");
 }
 
-static HOST_ENTRY host(unsigned long start, unsigned long length, unsigned long sum, unsigned char flags) { return {start, length, sum, flags}; }
+static HOST_ENTRY host(unsigned long start, unsigned long length, unsigned long sum, unsigned char flags) { return {start, length, sum, flags, 0, 0}; }
 static HOST_OURS ours(unsigned long long start, unsigned long long length) { return {true, start, length}; }
 
 static void compare() {

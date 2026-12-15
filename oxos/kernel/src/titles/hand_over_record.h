@@ -190,6 +190,8 @@ constexpr unsigned long HOST_PART_KNOWN = 0xF;
 struct HOST_ENTRY {
     unsigned long Start, Length, Sum; // sectors; the checksum
     unsigned char Flags;              // HOST_KEPT_*
+    unsigned long Status;             // the loader's status word for this partition, as sent (#908: peekable, not used for the proof)
+    unsigned char RawFlags;           // the loader's flags word, as sent (HOST_PART_*)
 };
 constexpr unsigned char HOST_KEPT_OK = 1;     // opened, status 0, the number it carries is this slot's (or none)
 constexpr unsigned char HOST_KEPT_LENGTH = 2; // a length was reported (not 0)
@@ -220,7 +222,7 @@ constexpr unsigned char HOST_PROOF_SKIPPED = 15;  // the boot-only code was alre
 // False, with every entry zero, when the length, the magics, the count, a flag no one defined, a reserved word, or entry 0 is wrong.
 static inline bool HandOverParts(const volatile unsigned long *Words, HOST_ENTRY *Out) {
     for (unsigned long i = 0; i < HAND_OVER_PART_COUNT; i++)
-        Out[i] = {0, 0, 0, 0};
+        Out[i] = {0, 0, 0, 0, 0, 0};
     if (!HandOverRecordBytes(Words[2]) || Words[0x3C / 4] != HandOverRecordBytes(Words[2]) || Words[HAND_OVER_PARTS_AT / 4] != HAND_OVER_PARTS_MAGIC || Words[HAND_OVER_PARTS_AT / 4 + 1] != HAND_OVER_PART_COUNT ||
         Words[HAND_OVER_END_AT / 4] != HAND_OVER_END_MAGIC)
         return false;
@@ -235,7 +237,7 @@ static inline bool HandOverParts(const volatile unsigned long *Words, HOST_ENTRY
                 return false;
             continue;
         }
-        e[n] = {0, 0, 0, 0};
+        e[n] = {0, 0, 0, 0, 0, 0};
         unsigned char kept = 0;
         if ((flags & HOST_PART_OPENED) && !status)
             kept |= HOST_KEPT_OK;
@@ -258,8 +260,10 @@ static inline bool HandOverParts(const volatile unsigned long *Words, HOST_ENTRY
             e[n].Sum = sum;
         }
         e[n].Flags = kept;
+        e[n].Status = status;
+        e[n].RawFlags = (unsigned char)flags;
     }
-    e[0] = {0, 0, 0, 0};
+    e[0] = {0, 0, 0, 0, 0, 0};
     for (unsigned long i = 0; i < HAND_OVER_PART_COUNT; i++)
         Out[i] = e[i];
     return true;
