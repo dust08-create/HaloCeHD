@@ -2,8 +2,10 @@
 package ratchet
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -13,7 +15,6 @@ import (
 
 type Row struct {
 	Key, Measure, Rule, Param, Band, Grow, State, Note string
-	Line                                               int
 }
 
 type Input struct {
@@ -28,20 +29,18 @@ type Input struct {
 
 type Result struct {
 	Key     string `json:"key"`
-	Rule    string `json:"rule"`
 	State   string `json:"state"`
 	Verdict string `json:"verdict"`
-	Why     string `json:"why"`
 	Base    int64  `json:"base"`
 	Head    int64  `json:"head"`
 	Allowed int64  `json:"allowed"`
 	Grant   int64  `json:"grant"`
 	Over    bool   `json:"over"`
+	Kids    string `json:"kids"` // FAIL rows: the three largest keys under this one, by head value
 }
 
 type Loosening struct {
 	Key      string `json:"key"`
-	What     string `json:"what"`
 	Token    string `json:"token"`
 	Approved bool   `json:"approved"`
 }
@@ -120,7 +119,7 @@ func ParseTargets(b []byte) ([]Row, error) {
 		if len(f) < 8 {
 			return nil, fmt.Errorf("line %d: want 8 fields", i+1)
 		}
-		r := Row{f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], i + 1}
+		r := Row{f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]}
 		if err := r.check(); err != nil {
 			return nil, fmt.Errorf("line %d: %v", i+1, err)
 		}
@@ -144,13 +143,11 @@ func Token(o, n string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(o
 
 func atoi(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
 
-// loosens lists why the change from o to n needs the owner.
-func loosens(o, n Row) []string {
-	var w []string
-	if o.Measure != n.Measure || o.Rule != n.Rule || o.Grow != n.Grow && n.Grow != "none" {
-		w = append(w, "measure, rule or grow changed")
-	} else if o.Rule == "cap" && atoi(n.Param) > atoi(o.Param) || o.Rule == "step" && atoi(n.Param) < atoi(o.Param) {
-		w = append(w, "param loosened")
+// loosens reports whether the change from o to n needs the owner.
+func loosens(o, n Row) bool {
+	if o.Measure != n.Measure || o.Rule != n.Rule || o.Grow != n.Grow && n.Grow != "none" ||
+		o.Rule == "cap" && atoi(n.Param) > atoi(o.Param) || o.Rule == "step" && atoi(n.Param) < atoi(o.Param) {
+		return true
 	}
 	ko, vo, _ := parseBand(o.Band)
 	kn, vn, _ := parseBand(n.Band)
@@ -160,13 +157,8 @@ func loosens(o, n Row) []string {
 	if kn == 0 {
 		kn = ko
 	}
-	if kn != ko || vn > vo {
-		w = append(w, "band loosened")
-	}
-	if strings.Contains(" on>report on>floor report>floor floor>report valve>on valve>report valve>floor ", " "+o.State+">"+n.State+" ") {
-		w = append(w, "state loosened")
-	}
-	return w
+	return kn != ko || vn > vo ||
+		strings.Contains(" on>report on>floor report>floor floor>report valve>on valve>report valve>floor ", " "+o.State+">"+n.State+" ")
 }
 
 func Judge(in Input) (Report, error) {
@@ -242,7 +234,7 @@ func Judge(in Input) (Report, error) {
 		}
 		b, a := in.BaseVal[k], in.Added[k]
 		h, hok := in.HeadVal[k]
-		x := Result{Key: k, Rule: r.Rule, State: r.State, Base: b, Head: h}
+		x := Result{Key: k, State: r.State, Base: b, Head: h}
 		for g, n := range grants {
 			if r.Grow == "budget" && (g == k || strings.HasPrefix(g, k+"/")) {
 				x.Grant += n
@@ -264,21 +256,21 @@ func Judge(in Input) (Report, error) {
 		}
 		switch {
 		case !hok && r.Key == k && r.State != "report":
-			x.Verdict, x.Why = "UNMEASURED", "no head value"
+			x.Verdict = "UNMEASURED"
 		case r.State == "report":
 			x.Verdict, x.Over = "REPORT", h > x.Allowed
-			if !hok {
-				x.Why = "no head value"
-			}
 		case r.State == "valve":
 			x.Verdict = "PASS"
 			if a > 0 || h != b {
-				x.Verdict, x.Why = "VALVE", "owner discussion pending"
+				x.Verdict = "VALVE"
 			}
 		default:
 			x.Verdict = "PASS"
 			if h > x.Allowed {
-				x.Verdict, x.Why = "FAIL", "head above allowed"
+				x.Verdict = "FAIL"
+				kids := slices.DeleteFunc(slices.Collect(maps.Keys(in.HeadVal)), func(c string) bool { return !strings.HasPrefix(c, k+"/") })
+				slices.SortFunc(kids, func(p, q string) int { return cmp.Or(cmp.Compare(in.HeadVal[q], in.HeadVal[p]), cmp.Compare(p, q)) })
+				x.Kids = strings.Join(append([]string{""}, kids[:min(3, len(kids))]...), " ")
 			}
 		}
 		if x.Verdict == "FAIL" || x.Verdict == "VALVE" || x.Verdict == "UNMEASURED" {
@@ -293,9 +285,9 @@ func Judge(in Input) (Report, error) {
 	for _, o := range base {
 		baseBy[o.Key] = o
 	}
-	add := func(key, what, old, nu string) {
-		t := Token(old, nu)
-		l := Loosening{key, what, t, strings.Contains(appr, "valve "+strings.ToLower(key)+" "+t)}
+	add := func(key, old, nu string) {
+		t := Token(in.Ticket+"\t"+old, nu) // the ticket is in the hash: an approval recorded for one ticket is no good for another
+		l := Loosening{key, t, strings.Contains(appr, "valve "+strings.ToLower(key)+" "+t)}
 		rep.Loosenings = append(rep.Loosenings, l)
 		if !l.Approved {
 			rep.Verdict = "FAIL"
@@ -304,9 +296,9 @@ func Judge(in Input) (Report, error) {
 	for _, o := range base {
 		n, ok := headBy[o.Key]
 		if !ok {
-			add(o.Key, "row removed", o.text(), "")
-		} else if w := loosens(o, n); len(w) > 0 {
-			add(o.Key, strings.Join(w, ", "), o.text(), n.text())
+			add(o.Key, o.text(), "")
+		} else if loosens(o, n) {
+			add(o.Key, o.text(), n.text())
 		}
 	}
 	for _, n := range head {
@@ -316,8 +308,8 @@ func Judge(in Input) (Report, error) {
 		}
 		// a new exact row shadowing a * row of the base is an edit of that row
 		if s, ok := baseBy[n.Key[:i]+"/*"]; ok {
-			if w := loosens(s, n); len(w) > 0 {
-				add(n.Key, strings.Join(w, ", "), s.text(), n.text())
+			if loosens(s, n) {
+				add(n.Key, s.text(), n.text())
 			}
 		}
 	}
@@ -336,6 +328,9 @@ func (r Report) Line() string {
 		t := fmt.Sprintf("%s %d>%d %s", x.Key, x.Base, x.Head, x.Verdict)
 		if x.Verdict != "PASS" {
 			t += fmt.Sprintf(" allowed=%d", x.Allowed)
+			if x.Verdict == "FAIL" {
+				t += fmt.Sprintf(" pay=%d%s", x.Head-x.Allowed, x.Kids)
+			}
 		}
 		if x.Over {
 			t += " over"

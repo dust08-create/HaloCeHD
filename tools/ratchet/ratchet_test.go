@@ -161,9 +161,16 @@ func TestCase17(t *testing.T) {
 	want(t, r, fs, "PASS", 10230)
 	want(t, r, bytes, "PASS", 446848)
 	total(t, r, "PASS")
+	if l := judge(t, fx(), m{fs: 11000, bytes: 446682}, nil, grant857, "857").Line(); !strings.Contains(l, " pay=770 grant=2048") || strings.Count(l, "pay=") != 1 {
+		t.Error(l)
+	}
 }
 func TestCase18(t *testing.T) {
 	want(t, judge(t, fx(), m{cu: 44500}, nil, grant857, "857"), cu, "FAIL", 44251)
+	kids := m{h7: 22060, h7 + "/a.go": 5, h7 + "/b.go": 5, h7 + "/c.go": 9, h7 + "/d.go": 1}
+	if l := judge(t, fx(), kids, nil, "", "1").Line(); !strings.HasSuffix(l, " pay=4 "+h7+"/c.go "+h7+"/a.go "+h7+"/b.go") {
+		t.Error(l)
+	}
 }
 func TestCase19(t *testing.T) {
 	r := judge(t, fx(), case17, nil, grant857, "900")
@@ -203,7 +210,7 @@ func TestCase23(t *testing.T) {
 // loose judges head against fx() with unchanged values.
 func loose(t *testing.T, head []byte, approvals string) Report {
 	t.Helper()
-	r, err := Judge(Input{Head: head, Base: fx(), HeadVal: vals(nil), BaseVal: vals(nil), Approvals: []byte(approvals)})
+	r, err := Judge(Input{Head: head, Base: fx(), HeadVal: vals(nil), BaseVal: vals(nil), Approvals: []byte(approvals), Ticket: "903"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +221,7 @@ var floorCode = row("tools/code/*", "step", "1", "-", "none", "floor")
 
 func floorHead() []byte { return mk(append([]string{floorCode}, rest...)...) }
 func floorToken() string {
-	return Token(row7("tools/code/*", "step", "1", "-", "none", "on")+"\t-", row7("tools/code/*", "step", "1", "-", "none", "floor")+"\t-")
+	return Token("903\t"+row7("tools/code/*", "step", "1", "-", "none", "on")+"\t-", row7("tools/code/*", "step", "1", "-", "none", "floor")+"\t-")
 }
 
 func TestCase24(t *testing.T) {
@@ -235,7 +242,10 @@ func TestCase25(t *testing.T) {
 	}
 }
 func TestCase26(t *testing.T) {
-	total(t, loose(t, floorHead(), "d\tt\tvalve tools/code/* 00000000\n"), "FAIL")
+	appr := "d\tt\tvalve tools/code/* " + floorToken() + "\n" // recorded for #903: valid there, not under #904
+	r, _ := Judge(Input{Head: floorHead(), Base: fx(), HeadVal: vals(nil), BaseVal: vals(nil), Approvals: []byte(appr), Ticket: "904"})
+	total(t, r, "FAIL")
+	total(t, loose(t, floorHead(), appr), "PASS")
 }
 func TestCase27(t *testing.T) {
 	r := loose(t, mk(append([]string{rCode}, rest[1:]...)...), "")
@@ -376,8 +386,7 @@ func TestCase39(t *testing.T) {
 	}
 }
 func TestCase35(t *testing.T) {
-	a, b := Token("old", "new"), Token("old", "new")
-	if a != b || len(a) != 8 || Token("old", "") == a {
-		t.Error(a, b, Token("old", ""))
+	if a := Token("old", "new"); len(a) != 8 || Token("old", "") == a {
+		t.Error(a)
 	}
 }

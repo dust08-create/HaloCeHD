@@ -99,16 +99,6 @@ func allocRun(t *testing.T, edit func(f map[string]string)) []Finding {
 	return fs
 }
 
-func wantAlloc(t *testing.T, fs []Finding, file string, line int, tok string) {
-	t.Helper()
-	for _, f := range fs {
-		if f.File == file && f.Line == line && strings.Contains(f.Msg, "`"+tok) && f.Rule == "alloc-dev" && strings.Contains(f.Fix, "dv_pool_alloc") {
-			return
-		}
-	}
-	t.Errorf("no finding for %s:%d %s in %+v", file, line, tok, fs)
-}
-
 // One fixture carries every fault at once and is preprocessed once (a run is a dozen gcc processes: the tests would
 // otherwise cost more than the rest of the package). The findings must be exactly the injected sites: the shared
 // ExAllocatePool (line 4), dv_pool_alloc (line 7) and the `%ifdef NOPE` slot must not be among them.
