@@ -35,5 +35,5 @@ Archived files are copied to the local `archive/761-last-python/` (same paths), 
 | tools/pm/routing/* (3 scripts and a ledger TSV), tools/pm/ctx_usage, tools/pm/review_wt (shell) | archived: old PM experiments |
 | tools/ctx/views/* (4 JS and a CSS), the retired ctx README | archived: front end of the retired map page (h7 map and xbx codemap replace it) |
 | tests/cbmc/run (shell) | archived: WSL-only CBMC trial; the harness C file in tests/cbmc stays |
-| tools/toolchain/build_cross (shell) | archived as the toolchain recipe (D-proc-233) |
+| tools/toolchain/build_cross (shell) | archived; its recipe is in docs/modules/tooling.md, "Windows toolchain" |
 | the codemap flow, overview and hooks files and the figures folder in docs/codemap | archived: artifacts of the retired map page; h7 map does not read them |
