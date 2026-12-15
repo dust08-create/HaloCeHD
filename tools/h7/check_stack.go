@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -102,166 +104,8 @@ func labelAt(ls []asmLabel, p int) string {
 	return name
 }
 
-// --- Python-literal constant expressions (the former check parsed them with ast) ---
-
-type tokKind int
-
-const (
-	tkInt tokKind = iota
-	tkNotInt
-	tkOp
-)
-
-type stackTok struct {
-	k  tokKind
-	v  int64
-	op string
-}
-
-func isDig(c byte, radix int) bool {
-	switch {
-	case c >= '0' && c <= '9':
-		return int(c-'0') < radix
-	case c >= 'a' && c <= 'f':
-		return radix == 16
-	case c >= 'A' && c <= 'F':
-		return radix == 16
-	}
-	return false
-}
-
-func parseRadix(s string, radix int) (int64, bool) {
-	var v int64
-	for i := 0; i < len(s); i++ {
-		d := int64(s[i])
-		switch {
-		case d >= '0' && d <= '9':
-			d -= '0'
-		case d >= 'a' && d <= 'f':
-			d = d - 'a' + 10
-		default:
-			d = d - 'A' + 10
-		}
-		if v > (1<<63-1-d)/int64(radix) {
-			return 0, false
-		}
-		v = v*int64(radix) + d
-	}
-	return v, true
-}
-
-// stackTokenize is Python's tokenizer on the operand charset; ok is false on a syntax error.
-func stackTokenize(t string) ([]stackTok, bool) {
-	n := len(t)
-	ident := func(k int) bool { return k < n && isASCIIWord(t[k]) }
-	var out []stackTok
-	for i := 0; i < n; {
-		ch := t[i]
-		switch {
-		case ch == ' ' || ch == '\t':
-			i++
-		case ch >= '0' && ch <= '9':
-			s := i
-			if ch == '0' && i+1 < n && (t[i+1] == 'x' || t[i+1] == 'X' || t[i+1] == 'b' || t[i+1] == 'B') {
-				radix := 2
-				if t[i+1] == 'x' || t[i+1] == 'X' {
-					radix = 16
-				}
-				i += 2
-				ds := i
-				for i < n && isDig(t[i], radix) {
-					i++
-				}
-				if i == ds || ident(i) {
-					return nil, false
-				}
-				if v, ok := parseRadix(t[ds:i], radix); ok {
-					out = append(out, stackTok{k: tkInt, v: v})
-				} else {
-					out = append(out, stackTok{k: tkNotInt})
-				}
-				continue
-			}
-			for i < n && t[i] >= '0' && t[i] <= '9' {
-				i++
-			}
-			if i < n && (t[i] == 'e' || t[i] == 'E') {
-				k := i + 1
-				if k < n && (t[k] == '+' || t[k] == '-') {
-					k++
-				}
-				ds := k
-				for k < n && t[k] >= '0' && t[k] <= '9' {
-					k++
-				}
-				if k == ds || ident(k) {
-					return nil, false
-				}
-				i = k
-				out = append(out, stackTok{k: tkNotInt})
-				continue
-			}
-			if ident(i) {
-				return nil, false
-			}
-			digits := t[s:i]
-			if digits[0] == '0' && strings.Trim(digits, "0") != "" {
-				return nil, false
-			}
-			if v, ok := parseRadix(digits, 10); ok {
-				out = append(out, stackTok{k: tkInt, v: v})
-			} else {
-				out = append(out, stackTok{k: tkNotInt})
-			}
-		case ch == '_' || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'):
-			for ident(i) {
-				i++
-			}
-			out = append(out, stackTok{k: tkNotInt})
-		default:
-			op := ""
-			if i+1 < n {
-				switch t[i : i+2] {
-				case "<<":
-					op = "<<"
-				case ">>":
-					op = ">>"
-				case "**":
-					op = "**"
-				case "<>":
-					return nil, false
-				}
-			}
-			if op == "" {
-				switch ch {
-				case '+', '-', '*', '(', ')', '<', '>', '&', '|':
-					op = string(ch)
-				default:
-					return nil, false
-				}
-			}
-			i += len(op)
-			out = append(out, stackTok{k: tkOp, op: op})
-		}
-	}
-	return out, true
-}
-
-// stackEval is a recursive-descent reader of Python's expression grammar restricted to the operand charset: ints,
-// unary + -, binary + - * << >> & |; anything else (names, floats, comparisons, **, a shift outside 0..32, a
-// result above 2**40 in magnitude) is not a constant.
-type stackEval struct {
-	t []stackTok
-	p int
-}
-
-func (e *stackEval) eat(op string) bool {
-	if e.p < len(e.t) && e.t[e.p].k == tkOp && e.t[e.p].op == op {
-		e.p++
-		return true
-	}
-	return false
-}
+// --- Python-literal constant expressions: ints, unary + -, binary + - * << >> & | and parentheses; anything else (names,
+// floats, comparisons, **, a shift outside 0..32, a result above 2**40 in magnitude) is not a constant ---
 
 func absI(v int64) int64 {
 	if v < 0 {
@@ -312,83 +156,72 @@ func stackBin(op string, a, b int64) (int64, bool) {
 	return v, true
 }
 
-func (e *stackEval) comparison() (int64, bool) {
-	v, ok := e.level(0)
-	if !ok {
-		return 0, false
-	}
-	if e.eat("<") || e.eat(">") {
-		e.level(0)
-		return 0, false
-	}
-	return v, true
-}
-
 var stackLevels = [][]string{{"|"}, {"&"}, {"<<", ">>"}, {"+", "-"}, {"*"}}
 
-func (e *stackEval) level(l int) (int64, bool) {
+// stackNum is one int literal: 0x.., 0b.., or decimal without a leading zero; a following word character spoils it (08, 12ab, 1e3).
+var stackNum = regexp.MustCompile(`^(?:0[xX]([0-9A-Fa-f]+)|0[bB]([01]+)|(0+|[1-9][0-9]*))([A-Za-z0-9_]?)`)
+
+type stackParser struct {
+	s string
+	i int
+}
+
+func (p *stackParser) eat(op string) bool {
+	p.i += len(p.s[p.i:]) - len(strings.TrimLeft(p.s[p.i:], " \t"))
+	ok := strings.HasPrefix(p.s[p.i:], op)
+	if ok {
+		p.i += len(op)
+	}
+	return ok
+}
+
+func (p *stackParser) level(l int) (v int64, ok bool) {
 	if l == len(stackLevels) {
-		return e.factor()
+		return p.factor()
 	}
-	v, ok := e.level(l + 1)
-	if !ok {
+	if v, ok = p.level(l + 1); !ok {
 		return 0, false
 	}
-outer:
 	for {
-		for _, op := range stackLevels[l] {
-			if e.eat(op) {
-				r, ok := e.level(l + 1)
-				if !ok {
-					return 0, false
-				}
-				if v, ok = stackBin(op, v, r); !ok {
-					return 0, false
-				}
-				continue outer
-			}
+		i := slices.IndexFunc(stackLevels[l], p.eat)
+		if i < 0 {
+			return v, true
 		}
-		return v, true
-	}
-}
-
-func (e *stackEval) factor() (int64, bool) {
-	if e.eat("-") {
-		v, ok := e.factor()
-		return -v, ok
-	}
-	if e.eat("+") {
-		return e.factor()
-	}
-	v, ok := e.atom()
-	if !ok {
-		return 0, false
-	}
-	if e.eat("**") {
-		e.factor()
-		return 0, false
-	}
-	return v, true
-}
-
-func (e *stackEval) atom() (int64, bool) {
-	if e.p >= len(e.t) {
-		return 0, false
-	}
-	t := e.t[e.p]
-	switch {
-	case t.k == tkInt:
-		e.p++
-		return t.v, true
-	case t.k == tkOp && t.op == "(":
-		e.p++
-		v, ok := e.comparison()
-		if !ok || !e.eat(")") {
+		r, ok := p.level(l + 1)
+		if !ok {
 			return 0, false
 		}
-		return v, true
+		if v, ok = stackBin(stackLevels[l][i], v, r); !ok {
+			return 0, false
+		}
 	}
-	return 0, false
+}
+
+func (p *stackParser) factor() (int64, bool) {
+	switch {
+	case p.eat("-"):
+		v, ok := p.factor()
+		return -v, ok
+	case p.eat("+"):
+		return p.factor()
+	case p.eat("("):
+		v, ok := p.level(0)
+		return v, ok && p.eat(")")
+	}
+	p.eat("")
+	m := stackNum.FindStringSubmatch(p.s[p.i:])
+	if m == nil || m[4] != "" {
+		return 0, false
+	}
+	p.i += len(m[0])
+	base, d := 10, m[3]
+	if m[1] != "" {
+		base, d = 16, m[1]
+	} else if m[2] != "" {
+		base, d = 2, m[2]
+	}
+	v, err := strconv.ParseInt(d, base, 64)
+	return v, err == nil
 }
 
 // stackLiteral is the int a constant operand spells (size prefix allowed); ok is false when it is not a constant.
@@ -398,16 +231,9 @@ func stackLiteral(text string) (int64, bool) {
 	if t == "" || !stackCharset.MatchString(t) {
 		return 0, false
 	}
-	toks, ok := stackTokenize(t)
-	if !ok {
-		return 0, false
-	}
-	e := &stackEval{t: toks}
-	v, ok := e.comparison()
-	if !ok || e.p != len(toks) {
-		return 0, false
-	}
-	return v, true
+	p := &stackParser{s: t}
+	v, ok := p.level(0)
+	return v, ok && p.eat("") && p.i == len(t)
 }
 
 // stackReservation is the bytes one stack instruction reserves.
