@@ -23,6 +23,7 @@ func init() {
 		ID:     "gotest",
 		Short:  "go test passes for every changed Go package under tools/",
 		Rule:   "#818",
+		Core:   true, // #923: the tests and their coverage are not judged away by expiry
 		Inputs: append([]string{"**/*.go", "go.mod", "go.sum"}, hostSrc...),
 		Run:    checkGoTest,
 	})
@@ -86,7 +87,7 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	if prog == "" {
 		return nil, fmt.Errorf("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
 	}
-	pre := []string{"test", "-short", "-trimpath"}
+	pre := []string{"test", "-short", "-trimpath", "-cover"}
 	if slices.Contains(args, "./tools/hosttest") {
 		pre = append(pre, "-count=1") // the C the package compiles is not a file Go's test cache watches
 	}
@@ -98,19 +99,20 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 		// a package that failed gets one fresh run (-count=1): tools/scratch counts every process of the machine and fails
 		// on a busy one; a real failure fails twice, a pass is noted so the flake stays visible
 		if bad := failedPackages(out); len(bad) > 0 {
-			out2, err2 := runGo(ctx, e.Root, prog, env, append([]string{"test", "-short", "-trimpath", "-count=1"}, bad...)...)
+			out2, err2 := runGo(ctx, e.Root, prog, env, append([]string{"test", "-short", "-trimpath", "-cover", "-count=1"}, bad...)...)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			out = append(out, out2...)
 			if err2 == nil {
 				e.Note("gotest", "flaky: %s failed once and passed on a rerun", strings.Join(bad, " "))
 				err = nil
-			} else {
-				out = append(out, out2...)
 			}
 		}
 	}
 	if err == nil {
+		cv := parseCover(out)
+		e.cover.Store(&cv)
 		e.Note("gotest", "go test %s: ok", strings.Join(args, " "))
 		return nil, nil
 	}
