@@ -11,9 +11,11 @@ import (
 func TestPMGuardDecisions(t *testing.T) {
 	t.Parallel()
 	longLines := strings.Repeat("line\n", 31)
+	exact30Lines := strings.Repeat("line\n", 30)
 	longChars := strings.Repeat("a", 3001)
 	okBody := strings.Repeat("line\n", 10)
-	bodyFile := filepath.Join(t.TempDir(), "board.md")
+	bodyDir := t.TempDir()
+	bodyFile := filepath.Join(bodyDir, "board.md")
 	os.WriteFile(bodyFile, []byte(longLines), 0o644)
 
 	cases := []struct {
@@ -81,6 +83,12 @@ func TestPMGuardDecisions(t *testing.T) {
 			wantSub:  "wt/<ticket>",
 		},
 		{
+			name:     "deny path traversal into HaloCeHD/src",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"edit_file","args":{"Path":"c:/proj/HaloCeHD/docs/../src/main.c"}}}`,
+			wantDeny: true,
+			wantSub:  "wt/<ticket>",
+		},
+		{
 			name:     "deny xbx writes",
 			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":"xbx.exe writes on"}}}`,
 			wantDeny: true,
@@ -109,6 +117,11 @@ func TestPMGuardDecisions(t *testing.T) {
 			wantDeny: false,
 		},
 		{
+			name:     "allow gh issue edit 58 with exact 30 lines and trailing newline",
+			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":` + mustJSON(`gh issue edit 58 --body "`+strings.ReplaceAll(exact30Lines, "\n", `\n`)+`"`) + `}}}`,
+			wantDeny: false,
+		},
+		{
 			name:     "deny gh issue edit 58 over 30 lines",
 			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":` + mustJSON(`gh issue edit 58 --body "`+strings.ReplaceAll(longLines, "\n", `\n`)+`"`) + `}}}`,
 			wantDeny: true,
@@ -123,6 +136,12 @@ func TestPMGuardDecisions(t *testing.T) {
 		{
 			name:     "deny gh issue edit 58 via body-file over 30 lines",
 			input:    `{"modelName":"gemini-4-neon","toolCall":{"name":"run_command","args":{"CommandLine":` + mustJSON(`gh issue edit 58 --body-file "`+bodyFile+`"`) + `}}}`,
+			wantDeny: true,
+			wantSub:  "board #58",
+		},
+		{
+			name:     "deny gh issue edit 58 via relative body-file resolved against cwd",
+			input:    `{"modelName":"gemini-4-neon","cwd":` + mustJSON(bodyDir) + `,"toolCall":{"name":"run_command","args":{"CommandLine":"gh issue edit 58 --body-file board.md"}}}`,
 			wantDeny: true,
 			wantSub:  "board #58",
 		},

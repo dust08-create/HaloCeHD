@@ -18,8 +18,11 @@ func TestPRReviewOK(t *testing.T) {
 	at := func(h int) time.Time { return time.Date(2026, 12, 14, h, 0, 0, 0, time.UTC) }
 	errIf(t, !prReviewOK([]prReview{{State: "APPROVED", SubmittedAt: at(13)}}, nil, since), "an approved review at or after the head counts")
 	errIf(t, prReviewOK([]prReview{{State: "APPROVED", SubmittedAt: at(11)}}, nil, since), "a review older than the head must not count")
-	errIf(t, !prReviewOK(nil, []prComment{{Body: "checked: REVIEW: OK", CreatedAt: at(12)}}, since), "a REVIEW: OK comment at the head minute counts")
+	errIf(t, !prReviewOK(nil, []prComment{{Body: "looks good\r\n  review: ok  \r\n", CreatedAt: at(12)}}, since), "a standalone REVIEW: OK comment line at the head time counts")
+	errIf(t, prReviewOK(nil, []prComment{{Body: "not yet REVIEW: OK", CreatedAt: at(13)}}, since), "an inline REVIEW: OK substring must not count")
 	errIf(t, !prReviewOK([]prReview{{State: "COMMENTED", Body: "REVIEW: OK", SubmittedAt: at(13)}}, nil, since), "a REVIEW: OK review counts")
+	errIf(t, prReviewOK([]prReview{{State: "CHANGES_REQUESTED", Body: "REVIEW: OK", SubmittedAt: at(13)}}, nil, since), "CHANGES_REQUESTED must be ignored even with REVIEW: OK")
+	errIf(t, prReviewOK([]prReview{{State: "DISMISSED", Body: "REVIEW: OK", SubmittedAt: at(13)}}, nil, since), "DISMISSED must be ignored even with REVIEW: OK")
 	errIf(t, prReviewOK([]prReview{{State: "CHANGES_REQUESTED", Body: "no", SubmittedAt: at(13)}}, []prComment{{Body: "ok", CreatedAt: at(13)}}, since), "no approval and no REVIEW: OK must not count")
 }
 
@@ -63,7 +66,7 @@ func fakeMerge(t *testing.T, prReviewJSON string) (*merger, *[]string, *bytes.Bu
 		"gh issue view 875 --json body -q .body -R dust08-create/HaloCeHD":       "Parent: #866",
 		"gh issue view 866 --json state -q .state -R dust08-create/HaloCeHD":     "OPEN",
 		"gh issue view 866 --json body -q .body -R dust08-create/HaloCeHD":       "- [x] S3",
-		"git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M G1":          "2026-12-14T12:00",
+		"git log -1 --format=%cI G1":                                             "2026-12-14T12:00:00Z",
 		"git rev-parse --short HEAD":                                             "abc1234",
 	}
 	m := &merger{c: &Ctx{Out: &bytes.Buffer{}}, root: root, ticket: "875",

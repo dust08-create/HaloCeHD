@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -44,6 +46,7 @@ type pmGuardDecision struct {
 
 type pmGuardInput struct {
 	ModelName string `json:"modelName"`
+	Cwd       string `json:"cwd"`
 	ToolCall  struct {
 		Name string         `json:"name"`
 		Args map[string]any `json:"args"`
@@ -94,8 +97,12 @@ func checkPMGuard(in pmGuardInput) string {
 			return "forbidden console command: never write to EEPROM or Xbox drive C"
 		}
 		if reGHIssueEdit.MatchString(cmd) {
-			if body, ok := ghIssue58Body(cmd); ok {
-				lines := strings.Count(body, "\n") + 1
+			if body, ok := ghIssue58Body(cmd, in.Cwd); ok {
+				trimmed := strings.TrimRight(body, "\n")
+				lines := 0
+				if trimmed != "" {
+					lines = strings.Count(trimmed, "\n") + 1
+				}
 				if lines > 30 || len(body) > 3000 {
 					return fmt.Sprintf("board #58 body exceeds limit (%d lines, %d chars; max 30 lines and 3000 chars)", lines, len(body))
 				}
@@ -128,7 +135,7 @@ func isProtectedProductPath(p string) bool {
 	if p == "" {
 		return false
 	}
-	norm := strings.ToLower(strings.ReplaceAll(p, "\\", "/"))
+	norm := path.Clean(strings.ToLower(strings.ReplaceAll(p, "\\", "/")))
 	for _, root := range protectedRoots {
 		if strings.HasPrefix(norm, root) || strings.Contains(norm, "/"+root) {
 			return true
@@ -138,7 +145,7 @@ func isProtectedProductPath(p string) bool {
 }
 
 // ghIssue58Body extracts the body string passed to `gh issue edit 58` via --body/-b or --body-file/-F.
-func ghIssue58Body(cmd string) (string, bool) {
+func ghIssue58Body(cmd, cwd string) (string, bool) {
 	if m := reGHBodyFile.FindStringSubmatch(cmd); m != nil {
 		p := m[1]
 		if p == "" {
@@ -146,6 +153,9 @@ func ghIssue58Body(cmd string) (string, bool) {
 		}
 		if p == "" {
 			p = m[3]
+		}
+		if cwd != "" && !filepath.IsAbs(p) {
+			p = filepath.Join(cwd, p)
 		}
 		if b, err := os.ReadFile(p); err == nil {
 			return strings.ReplaceAll(string(b), "\r\n", "\n"), true

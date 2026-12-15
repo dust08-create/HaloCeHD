@@ -74,16 +74,31 @@ type prComment struct {
 	CreatedAt time.Time
 }
 
-// prReviewOK is true when an APPROVED review, or a review or comment containing "REVIEW: OK", is stamped
-// at or after since (the head's commit time): a review of an older head does not count.
+// hasReviewOKLine is true when any line in body (trimmed, case-insensitive) is exactly "REVIEW: OK".
+func hasReviewOKLine(body string) bool {
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	for _, line := range strings.Split(body, "\n") {
+		if strings.EqualFold(strings.TrimSpace(line), "REVIEW: OK") {
+			return true
+		}
+	}
+	return false
+}
+
+// prReviewOK is true when an APPROVED review, or a non-blocking review/comment with a standalone
+// "REVIEW: OK" line, is stamped at or after since (the head's commit time). CHANGES_REQUESTED and
+// DISMISSED reviews are ignored.
 func prReviewOK(reviews []prReview, comments []prComment, since time.Time) bool {
 	for _, r := range reviews {
-		if !r.SubmittedAt.Before(since) && (strings.EqualFold(r.State, "APPROVED") || strings.Contains(r.Body, "REVIEW: OK")) {
+		if strings.EqualFold(r.State, "CHANGES_REQUESTED") || strings.EqualFold(r.State, "DISMISSED") {
+			continue
+		}
+		if !r.SubmittedAt.Before(since) && (strings.EqualFold(r.State, "APPROVED") || hasReviewOKLine(r.Body)) {
 			return true
 		}
 	}
 	for _, c := range comments {
-		if !c.CreatedAt.Before(since) && strings.Contains(c.Body, "REVIEW: OK") {
+		if !c.CreatedAt.Before(since) && hasReviewOKLine(c.Body) {
 			return true
 		}
 	}
@@ -91,15 +106,15 @@ func prReviewOK(reviews []prReview, comments []prComment, since time.Time) bool 
 }
 
 // prReviewed reads the branch's PR reviews and comments through the run seam (gh in production, a table
-// in tests, so no test hits the network). No PR, a gh error, or bad JSON counts as no review.
-func (m *merger) prReviewed(ctx context.Context, since string) bool {
-	sinceT, err := time.ParseInLocation("2006-01-02T15:04", since, time.Local)
+// in tests, so no test hits the network). Returns (true, "") on a valid review, or (false, detail).
+func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
+	sinceT, err := time.Parse(time.RFC3339, since)
 	if err != nil {
-		return false
+		return false, fmt.Sprintf("invalid head commit time %q: %v", since, err)
 	}
 	out, err := m.run(ctx, m.root, "gh", "pr", "view", m.branch, "--json", "reviews,comments", "-R", repoSlug)
 	if err != nil {
-		return false
+		return false, fmt.Sprintf("gh pr view failed: %v", err)
 	}
 	var v struct {
 		Reviews []struct {
@@ -112,8 +127,8 @@ func (m *merger) prReviewed(ctx context.Context, since string) bool {
 			CreatedAt time.Time `json:"createdAt"`
 		} `json:"comments"`
 	}
-	if json.Unmarshal([]byte(out), &v) != nil {
-		return false
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		return false, fmt.Sprintf("invalid gh pr view JSON: %v", err)
 	}
 	reviews := make([]prReview, 0, len(v.Reviews))
 	for _, r := range v.Reviews {
@@ -123,7 +138,7 @@ func (m *merger) prReviewed(ctx context.Context, since string) bool {
 	for _, c := range v.Comments {
 		comments = append(comments, prComment{c.Body, c.CreatedAt})
 	}
-	return prReviewOK(reviews, comments, sinceT)
+	return prReviewOK(reviews, comments, sinceT), ""
 }
 
 // stampWhy is "" when the stamp allows a merge of head g onto main (whose merge base with g is mb), else the reason.
@@ -200,9 +215,12 @@ func (m *merger) do(ctx context.Context) int {
 	if h, err2 := git(W, "rev-parse", "HEAD"); err != nil || err2 != nil || h != G {
 		return refuse("%s is not at origin/%s (%s); push or pull first", W, B, G)
 	}
-	since, _ := git(repo, "log", "-1", "--format=%cd", "--date=format-local:%Y-%m-%dT%H:%M", G)
-	if !m.prReviewed(ctx, since) {
-		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s): an APPROVED PR review, or a PR review or comment containing REVIEW: OK, comes first", T, since)
+	since, _ := git(repo, "log", "-1", "--format=%cI", G)
+	if ok, detail := m.prReviewed(ctx, since); !ok {
+		if detail != "" {
+			return refuse("no independent review on the PR for #%s at or after the head's commit time (%s) (%s): an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
+		}
+		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s): an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since)
 	}
 	if code, err := m.gate(ctx, m.c, W, T); err != nil || code != ExitPass {
 		say("the gate did not PASS (exit %d %v); not merged, branch kept (conflicts: h7 merge-check --apply in %s)", code, err, W)
