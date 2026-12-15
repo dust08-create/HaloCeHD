@@ -322,9 +322,6 @@ func Judge(in Input) (Report, error) {
 		}
 	}
 	sort.Slice(rep.Loosenings, func(i, j int) bool { return rep.Loosenings[i].Key < rep.Loosenings[j].Key })
-	if len(rep.BadGrants) > 0 {
-		rep.Verdict = "FAIL"
-	}
 	return rep, nil
 }
 

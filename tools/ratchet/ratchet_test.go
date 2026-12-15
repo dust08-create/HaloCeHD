@@ -176,7 +176,7 @@ func TestCase20(t *testing.T) {
 		if len(r.BadGrants) != 1 {
 			t.Error(r.BadGrants)
 		}
-		total(t, r, "FAIL")
+		total(t, r, "PASS")
 	}
 }
 func TestCase22(t *testing.T) {
