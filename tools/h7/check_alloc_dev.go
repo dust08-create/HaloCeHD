@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -155,59 +156,6 @@ type allocHit struct {
 
 func isWordB(c byte) bool { return isASCIIWord(c) }
 
-// allocStrip blanks comments and the inside of string and char literals, keeping newlines, so offsets stay lines.
-func allocStrip(src string, asm bool) []byte {
-	t := []byte(src)
-	out := make([]byte, len(t))
-	copy(out, t)
-	blank := func(a, b int) {
-		for k := a; k < b && k < len(out); k++ {
-			if out[k] != '\n' {
-				out[k] = ' '
-			}
-		}
-	}
-	for i := 0; i < len(t); {
-		c := t[i]
-		switch {
-		case !asm && c == '/' && i+1 < len(t) && t[i+1] == '*':
-			j := strings.Index(string(t[i+2:]), "*/")
-			end := len(t)
-			if j >= 0 {
-				end = i + 2 + j + 2
-			}
-			blank(i, end)
-			i = end
-		case !asm && c == '/' && i+1 < len(t) && t[i+1] == '/', asm && c == ';':
-			j := i
-			for j < len(t) && t[j] != '\n' {
-				j++
-			}
-			blank(i, j)
-			i = j
-		case c == '"' || c == '\'':
-			j := i + 1
-			for j < len(t) && t[j] != c && t[j] != '\n' {
-				if !asm && t[j] == '\\' {
-					j++
-				}
-				j++
-			}
-			if j > len(t) {
-				j = len(t)
-			}
-			blank(i+1, j)
-			if j < len(t) && t[j] == c {
-				j++
-			}
-			i = j
-		default:
-			i++
-		}
-	}
-	return out
-}
-
 // allocHits finds the allocator tokens in stripped text.
 func (l *allocList) hits(t []byte, asm bool) []allocHit {
 	var out []allocHit
@@ -308,26 +256,10 @@ func allocIsCType(s string) bool {
 
 // allocFuncName is the first `name(` of a function header that is not a keyword or a type.
 func allocFuncName(p []byte) string {
-	n := len(p)
-	for i := 0; i < n; {
-		if (p[i] >= 'a' && p[i] <= 'z' || p[i] >= 'A' && p[i] <= 'Z' || p[i] == '_') && (i == 0 || !isWordB(p[i-1])) {
-			j := i + 1
-			for j < n && isWordB(p[j]) {
-				j++
-			}
-			k := j
-			for k < n && (p[k] == ' ' || p[k] == '\t' || p[k] == '\n') {
-				k++
-			}
-			if k < n && p[k] == '(' {
-				if name := string(p[i:j]); !allocCKeywords[name] && !allocIsCType(name) {
-					return name
-				}
-			}
-			i = j
-			continue
+	for _, m := range regexp.MustCompile(`\b([A-Za-z_]\w*)[ \t\n]*\(`).FindAllSubmatch(p, -1) {
+		if name := string(m[1]); !allocCKeywords[name] && !allocIsCType(name) {
+			return name
 		}
-		i++
 	}
 	return ""
 }
@@ -414,36 +346,9 @@ func allocCFuncs(t []byte, offs []int) map[int]string {
 
 // allocLabels is the nearest preceding asm label for an offset ("<top>" before any): `^name:` at the start of a line.
 func allocAsmFuncs(t []byte, offs []int) map[int]string {
-	type lab struct {
-		at   int
-		name string
-	}
-	var labs []lab
-	for i := 0; i < len(t); i++ {
-		if (i == 0 || t[i-1] == '\n') && (t[i] >= 'a' && t[i] <= 'z' || t[i] >= 'A' && t[i] <= 'Z' || t[i] == '_') {
-			j := i + 1
-			for j < len(t) && isWordB(t[j]) {
-				j++
-			}
-			k := j
-			for k < len(t) && (t[k] == ' ' || t[k] == '\t') {
-				k++
-			}
-			if k < len(t) && t[k] == ':' {
-				labs = append(labs, lab{i, string(t[i:j])})
-			}
-		}
-	}
-	res := map[int]string{}
+	labs, res := asmLabels(string(t)), map[int]string{}
 	for _, o := range offs {
-		name := "<top>"
-		for _, l := range labs {
-			if l.at > o {
-				break
-			}
-			name = l.name
-		}
-		res[o] = name
+		res[o] = labelAt(labs, o)
 	}
 	return res
 }
@@ -464,7 +369,7 @@ type allocSite struct {
 
 // sites lists the allocator sites of a view, with the first origin that names each.
 func (l *allocList) sites(v *allocView) []allocSite {
-	t := allocStrip(string(v.Text), v.Asm)
+	t := []byte(stripCode(string(v.Text), v.Asm))
 	hs := l.hits(t, v.Asm)
 	if len(hs) == 0 {
 		return nil
