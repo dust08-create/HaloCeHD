@@ -30,52 +30,44 @@ func writesEnv(t *testing.T, level byte) *cmdEnv {
 
 func TestWritesShowAndSet(t *testing.T) {
 	e := writesEnv(t, 1)
-	if code, out, errs := e.run("writes"); code != 0 || !strings.Contains(out, "write level 1") || e.f.pokes.Load() != 0 {
-		t.Fatalf("show: %d %q %q", code, out, errs)
+	for _, c := range []struct {
+		args, want string
+		level      byte
+		pokes      int64
+	}{
+		{"writes", "write level 1", 1, 0},
+		{"writes 2", "1 -> 2", 2, 1},
+		{"writes 2", "", 2, 1}, // the same level writes nothing
+		{"writes 1", "2 -> 1", 1, 2},
+	} {
+		e.prints(0, c.want, strings.Fields(c.args)...)
+		if l, n := e.f.mem[wByte], e.f.pokes.Load(); l != c.level || n != c.pokes {
+			t.Fatalf("%s: level %d, %d pokes, want %+v", c.args, l, n, c)
+		}
 	}
-	if code, out, errs := e.run("writes", "2"); code != 0 || !strings.Contains(out, "1 -> 2") || e.f.mem[wByte] != 2 {
-		t.Fatalf("raise: %d %q %q mem=%d", code, out, errs, e.f.mem[wByte])
-	}
-	if code, out, _ := e.run("writes", "2"); code != 0 || e.f.pokes.Load() != 1 {
-		t.Fatalf("same level must write nothing: %d %q pokes %d", code, out, e.f.pokes.Load())
-	}
-	if code, out, errs := e.run("writes", "1"); code != 0 || !strings.Contains(out, "2 -> 1") || e.f.mem[wByte] != 1 {
-		t.Fatalf("lower: %d %q %q", code, out, errs)
-	}
-	if code, _, _ := e.run("writes", "3"); code != 2 {
-		t.Fatalf("level 3 must be refused: %d", code)
-	}
+	e.warns(2, "", "writes", "3")
 }
 
 func TestWritesRefusals(t *testing.T) {
-	// no stats block
-	e := writesEnv(t, 1)
-	binary.LittleEndian.PutUint32(e.f.mem[wKS:], 0)
-	if code, _, errs := e.run("writes", "2"); code != 2 || !strings.Contains(errs, "no stats block") || e.f.pokes.Load() != 0 {
-		t.Fatalf("ks_stats 0: %d %q", code, errs)
-	}
-	// a stale address: the header is not the magic, so not one byte is written
-	e = writesEnv(t, 1)
-	binary.LittleEndian.PutUint32(e.f.mem[wBlk:], 0xdeadbeef)
-	if code, _, errs := e.run("writes", "2"); code != 2 || !strings.Contains(errs, "stats magic") || e.f.pokes.Load() != 0 {
-		t.Fatalf("bad header: %d %q", code, errs)
-	}
-	// too short a block
-	e = writesEnv(t, 1)
-	binary.LittleEndian.PutUint32(e.f.mem[wBlk+4:], 0x100)
-	if code, _, _ := e.run("writes", "2"); code != 2 || e.f.pokes.Load() != 0 {
-		t.Fatalf("short block: %d", code)
-	}
-	// a level byte that is neither 1 nor 2
-	e = writesEnv(t, 0)
-	if code, _, errs := e.run("writes", "2"); code != 2 || !strings.Contains(errs, "only 1 and 2") || e.f.pokes.Load() != 0 {
-		t.Fatalf("level 0: %d %q", code, errs)
-	}
-	// no symbols for the build
-	e = writesEnv(t, 1)
-	e.nm("tfake", map[string]uint32{"other": fakeBase})
-	if code, _, _ := e.run("writes", "2"); code != 2 || e.f.pokes.Load() != 0 {
-		t.Fatalf("no ks_stats symbol: %d", code)
+	for _, c := range []struct {
+		want     string
+		level    byte
+		off, val uint32
+		sym      string
+	}{
+		{"no stats block", 1, wKS, 0, "ks_stats"},
+		{"stats magic", 1, wBlk, 0xdeadbeef, "ks_stats"}, // a stale address: the header is not the magic, so not one byte is written
+		{"", 1, wBlk + 4, 0x100, "ks_stats"},             // too short a block
+		{"only 1 and 2", 0, wBlk + 4, 0x2F4, "ks_stats"},
+		{"", 1, wBlk + 4, 0x2F4, "other"}, // no symbols for the build
+	} {
+		e := writesEnv(t, c.level)
+		e.nm("tfake", map[string]uint32{c.sym: fakeBase + wKS})
+		binary.LittleEndian.PutUint32(e.f.mem[c.off:], c.val)
+		e.warns(2, c.want, "writes", "2")
+		if n := e.f.pokes.Load(); n != 0 {
+			t.Fatalf("%+v: %d pokes", c, n)
+		}
 	}
 }
 
@@ -83,29 +75,18 @@ func TestWritesReadBackMismatch(t *testing.T) {
 	e := writesEnv(t, 1)
 	// the console ignores the write: the byte reads back unchanged, exit 1
 	e.f.onPoke = func(a uint32, d []byte) { e.f.mem[wByte] = 1 }
-	if code, _, errs := e.run("writes", "2"); code != 1 || !strings.Contains(errs, "reads back 1") {
-		t.Fatalf("mismatch: %d %q", code, errs)
-	}
+	e.warns(1, "reads back 1", "writes", "2")
 }
 
 func TestWritesFor(t *testing.T) {
 	e := writesEnv(t, 1)
 	// the inner command is a real one (peek); the level pokes are recorded in order
-	var seen []byte
-	e.f.onPoke = func(a uint32, d []byte) {
-		if a == fakeBase+wByte {
-			seen = append(seen, d[0])
-		}
-	}
-	code, out, errs := e.run("writes", "2", "--for", "peek ks_stats")
-	if code != 0 || e.f.mem[wByte] != 1 || len(seen) != 2 || seen[0] != 2 || seen[1] != 1 || !strings.Contains(out, "restored") {
-		t.Fatalf("for: %d %q %q seen %v mem %d", code, out, errs, seen, e.f.mem[wByte])
-	}
+	seen := recordLevelPokes(e)
+	e.prints(0, "restored", "writes", "2", "--for", "peek ks_stats")
 	// an inner command that fails: the level is still lowered
-	seen = nil
-	code, _, _ = e.run("writes", "2", "--for", "peek 0x1:4")
-	if code == 0 || e.f.mem[wByte] != 1 || len(seen) != 2 {
-		t.Fatalf("failing inner: %d mem %d seen %v", code, e.f.mem[wByte], seen)
+	code, _, _ := e.run("writes", "2", "--for", "peek 0x1:4")
+	if code == 0 || e.f.mem[wByte] != 1 || string(*seen) != "\x02\x01\x02\x01" {
+		t.Fatalf("failing inner: %d mem %d seen %v", code, e.f.mem[wByte], *seen)
 	}
 }
 
