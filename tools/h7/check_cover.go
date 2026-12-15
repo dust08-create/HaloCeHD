@@ -55,7 +55,7 @@ func pct(n int64) string { return fmt.Sprintf("%d.%d%%", n/10, n%10) }
 // judgeCover fails every package whose head coverage is below its recorded base.
 func judgeCover(head, base map[string]int64) (fs []Finding) {
 	for _, d := range slices.Sorted(maps.Keys(head)) {
-		if b, ok := base[d]; ok && head[d] < b {
+		if b, ok := base["cover/"+d]; ok && head[d] < b {
 			fs = append(fs, Finding{File: d, Rule: "cover", Msg: fmt.Sprintf("statement coverage of %s fell from %s (main) to %s", d, pct(b), pct(head[d])),
 				Fix: "a deleted test or untested new code: restore or add tests until `go test -cover ./" + d + "` reads " + pct(b) + " again"})
 		}
@@ -111,7 +111,7 @@ func coverFindings(ctx context.Context, e *Env, cv map[string]int64) ([]Finding,
 	}
 	owner, _ := os.ReadFile(filepath.Join(stateDir(), "owner.tsv"))
 	fs := judgeRemoved(base, head, expired, string(owner), runTicket(ctx, e))
-	vals, bv := readValues(), map[string]int64{}
+	vals := readValues()
 	for _, a := range goTestTargets(e.Changes, false) { // a package that lost its tests prints no line: it holds 0 %
 		d := strings.TrimPrefix(a, "./")
 		if _, ok := cv[d]; !ok && vals["cover/"+d] > 0 {
@@ -123,9 +123,9 @@ func coverFindings(ctx context.Context, e *Env, cv map[string]int64) ([]Finding,
 	for d, n := range cv {
 		main := "unrecorded"
 		if b, ok := vals["cover/"+d]; ok {
-			bv[d], main = b, pct(b)
+			main = pct(b)
 		}
 		e.Note("gotest", "%s %s (main %s)", d, pct(n), main)
 	}
-	return append(fs, judgeCover(cv, bv)...), nil
+	return append(fs, judgeCover(cv, vals)...), nil
 }

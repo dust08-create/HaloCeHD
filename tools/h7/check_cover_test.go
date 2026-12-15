@@ -25,7 +25,7 @@ func TestParseCover(t *testing.T) {
 
 // A deleted test that drops coverage FAILs; equal or higher coverage, and a package with no recorded base, PASS.
 func TestJudgeCover(t *testing.T) {
-	base := map[string]int64{"tools/h7": 812, "tools/xbx": 500}
+	base := map[string]int64{"cover/tools/h7": 812, "cover/tools/xbx": 500}
 	if fs := judgeCover(map[string]int64{"tools/h7": 811, "tools/xbx": 600, "tools/new": 1}, base); len(fs) != 1 || fs[0].File != "tools/h7" || !strings.Contains(fs[0].Msg, "81.2% (main) to 81.1%") {
 		t.Errorf("a drop of 0.1 must FAIL once: %+v", fs)
 	}
