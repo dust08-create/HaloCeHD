@@ -419,13 +419,11 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 	} else {
 		defines = r.cDefines(flavour, on, getenv)
 	}
-	var cextra []string
-	cextra = strings.Fields(getenv("H720_CEXTRA"))
 	optArg := ""
 	if a.optSet {
 		optArg = a.opt
 	}
-	cflags := r.cflags(cc, copt, cextra, optArg)
+	cflags := r.cflags(cc, copt, nil, optArg)
 	cave := r.caveSize(flavour, opt)
 	if a.caveSet {
 		cave = caveArg

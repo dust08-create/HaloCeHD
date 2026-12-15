@@ -121,10 +121,6 @@ func oxosNameProblem(p string) string {
 	return ""
 }
 
-func oxosIsBinary(body []byte) bool {
-	return bytes.IndexByte(body[:min(len(body), 8000)], 0) >= 0
-}
-
 // oxosContentHits returns the rule and line of each offending line of a text body. Never the matched text.
 func oxosContentHits(body []byte, skip map[string]bool) (rules []string, lines []int) {
 	for i, l := range strings.Split(string(body), "\n") {
@@ -172,7 +168,7 @@ func judgeOxosImport(paths []string, bodies [][]byte, allowText string) []Findin
 			continue
 		}
 		body := bodies[i]
-		if oxosIsBinary(body) {
+		if bytes.IndexByte(body[:min(len(body), 8000)], 0) >= 0 { // a NUL in the first 8000 bytes: binary
 			if len(body) >= oxosBlobMax && !oxosAllowed(allow, p, "blob") {
 				out = append(out, Finding{File: p, Rule: "oxos-import", Msg: "the file is " + oxosRuleText["blob"],
 					Fix: "do not import it; or list the path with the rule blob in data/oxos_import.allow with the owner's OK"})

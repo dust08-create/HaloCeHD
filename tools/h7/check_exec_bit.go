@@ -18,17 +18,12 @@ func init() {
 	})
 }
 
-// needsExec says which tracked paths must be executable.
-func needsExec(p string) bool {
-	return (strings.HasPrefix(p, "tools/") && strings.HasSuffix(p, ".sh")) || strings.HasPrefix(p, "tools/hooks/")
-}
-
 // judgeModes reads `git ls-tree -r -z` / `git ls-files -s -z` style records ("<mode> <type|sha...>\t<path>").
 func judgeModes(records string) []Finding {
 	var out []Finding
 	for _, rec := range strings.Split(records, "\x00") {
 		meta, p, ok := strings.Cut(rec, "\t")
-		if !ok || !needsExec(p) {
+		if !ok || !(strings.HasPrefix(p, "tools/") && strings.HasSuffix(p, ".sh") || strings.HasPrefix(p, "tools/hooks/")) { // only tools/**/*.sh and tools/hooks/* must be executable
 			continue
 		}
 		mode, _, _ := strings.Cut(meta, " ")

@@ -160,8 +160,8 @@ func (s *kernelSection) bytes(x []byte, n int64) ([]byte, error) {
 }
 
 // addKernel appends the H7KRNL section holding the pinned kernel to a built xbe.
-func addKernel(x []byte, kern []byte, imageSize string) ([]byte, secInfo, error) {
-	out, info, err := addSection(x, kernelSecName, int64(len(kern)), kernelSecFlags, imageSize)
+func addKernel(x []byte, kern []byte) ([]byte, secInfo, error) {
+	out, info, err := addSection(x, kernelSecName, int64(len(kern)), kernelSecFlags)
 	if err != nil {
 		return nil, info, err
 	}
@@ -265,4 +265,3 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 		},
 	})
 }
-

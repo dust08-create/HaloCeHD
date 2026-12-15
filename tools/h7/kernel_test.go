@@ -37,12 +37,12 @@ func TestKernelPinParse(t *testing.T) {
 // the section the build adds is found by name, is not preloaded, sits after the cave and holds the bytes at its raw offset
 func TestAddKernelSectionReadBack(t *testing.T) {
 	t.Parallel()
-	x, cave, err := addSection(miniXBE(), ".cave", 0x1800, 7, "exact")
+	x, cave, err := addSection(miniXBE(), ".cave", 0x1800, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
 	k := bytes.Repeat([]byte("0123456789abcdef"), 300) // 4800 B: a page multiple is not needed
-	x, info, err := addKernel(x, k, "exact")
+	x, info, err := addKernel(x, k)
 	if err != nil {
 		t.Fatal(err)
 	}

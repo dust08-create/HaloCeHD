@@ -14,8 +14,8 @@ import (
 //	[align 4][rest of the old header blob shifted; pointers into it fixed]
 //
 // The new section: VA = align_up(max(va+vs), 0x1000); raw = align_up(last raw end, 0x1000), inserted into the file at
-// that offset (later bytes shifted). imageSize "xploder" adds the section size to SizeOfImage as XboxImageXploder does;
-// "exact" (the default) sets it to align(maxVA+VS)-base, which stays correct for large caves.
+// that offset (later bytes shifted). SizeOfImage becomes align(maxVA+VS)-base, which stays correct for large caves
+// (the retired --image-size xploder, which added the section size, is gone).
 
 const xbeSecSize = 0x38
 
@@ -81,7 +81,7 @@ func xbeSections(d []byte) (base, sh int64, secs []xbeSection, err error) {
 	return
 }
 
-func addSection(d []byte, name string, size int64, flags uint32, imageSize string) ([]byte, secInfo, error) {
+func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInfo, error) {
 	var none secInfo
 	base, sh, secs, err := xbeSections(d)
 	if err != nil {
@@ -109,7 +109,16 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 	}
 	blobStart := alignUp(namesEnd, 4)
 	refsStart := tblEnd + xbeSecSize
-	refsEnd := refsStart + (n+2)*2
+	// the page-ref words chain: a section's tail word is the next one's head word. A section the game loads and frees (executable, not preloaded: H7BOOT, #900)
+	// gets a fresh head word, else its head counter is the preloaded neighbour's tail and stays 1 after XeUnloadSection (the head page is not freed)
+	head, skip := make([]int64, n+1), int64(0)
+	for i := range head {
+		if i < len(secs) && secs[i].words[0]&6 == 4 || i == len(secs) && flags&6 == 4 {
+			skip++
+		}
+		head[i] = int64(i) + skip
+	}
+	refsEnd := refsStart + (head[n]+2)*2
 	nameB := append([]byte(name), 0)
 	var namesBlob []byte
 	for _, s := range secs {
@@ -150,7 +159,7 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 	cur := base + refsEnd
 	for i, s := range secs {
 		vals := []int64{int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
-			cur, int64(s.refcnt), base + refsStart + 2*int64(i), base + refsStart + 2*int64(i+1)}
+			cur, int64(s.refcnt), base + refsStart + 2*head[i], base + refsStart + 2*(head[i]+1)}
 		for _, v := range vals {
 			if err := pack(v); err != nil {
 				return nil, none, err
@@ -159,7 +168,7 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 		out = append(out, s.digest[:]...)
 		cur += int64(len(s.name)) + 1
 	}
-	for _, v := range []int64{int64(flags), va, size, raw, size, cur, 0, base + refsStart + 2*n, base + refsStart + 2*(n+1)} {
+	for _, v := range []int64{int64(flags), va, size, raw, size, cur, 0, base + refsStart + 2*head[n], base + refsStart + 2*(head[n]+1)} {
 		if err := pack(v); err != nil {
 			return nil, none, err
 		}
@@ -192,11 +201,7 @@ func addSection(d []byte, name string, size int64, flags uint32, imageSize strin
 	if err != nil {
 		return nil, none, err
 	}
-	if imageSize == "xploder" {
-		put32(out, 0x10C, int64(old)+size)
-	} else {
-		put32(out, 0x10C, max(int64(old), va+size-base))
-	}
+	put32(out, 0x10C, max(int64(old), va+size-base))
 	body := slice(firstRaw, int64(len(d)))
 	rel := min(max(raw-firstRaw, 0), int64(len(body)))
 	out = append(out, body[:rel]...)
