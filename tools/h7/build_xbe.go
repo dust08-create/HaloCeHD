@@ -111,19 +111,14 @@ func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInf
 	refsStart := tblEnd + xbeSecSize
 	// the page-ref words chain: a section's tail word is the next one's head word. A section the game loads and frees (executable, not preloaded: H7BOOT, #900)
 	// gets a fresh head word, else its head counter is the preloaded neighbour's tail and stays 1 after XeUnloadSection (the head page is not freed)
-	head, idx := make([]int64, n+1), int64(0)
+	head, skip := make([]int64, n+1), int64(0)
 	for i := range head {
-		f := flags
-		if int64(i) < n {
-			f = secs[i].words[0]
+		if i < len(secs) && secs[i].words[0]&6 == 4 || i == len(secs) && flags&6 == 4 {
+			skip++
 		}
-		if f&6 == 4 && i > 0 {
-			idx++
-		}
-		head[i] = idx
-		idx++
+		head[i] = int64(i) + skip
 	}
-	refsEnd := refsStart + (idx+1)*2
+	refsEnd := refsStart + (head[n]+2)*2
 	nameB := append([]byte(name), 0)
 	var namesBlob []byte
 	for _, s := range secs {

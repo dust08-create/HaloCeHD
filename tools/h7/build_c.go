@@ -15,19 +15,17 @@ import (
 // OCC_<name>). The flags, sources and offsets come from src/recipe (info.go); the order of the steps, the linker
 // script and the equates file are the build's own and must stay byte for byte what h720-build writes (the S3 matrix).
 
-// toolchain is the compiler and the legacy compiler-matrix environment (H720_CC, H720_COPT, H720_CEXTRA, H720_LDEXTRA).
+// toolchain is the compiler and its optimization override (H720_CC, H720_COPT; the compiler-matrix H720_CEXTRA / H720_LDEXTRA are retired).
 type toolchain struct {
 	probe    toolProbe
 	cc, copt string
-	cextra   []string
-	ldextra  []string
 }
 
 func newToolchain(r *Recipe, lookup func(string) (string, bool)) *toolchain {
 	p := realProbe()
 	p.env = lookup
 	get := func(k string) string { v, _ := lookup(k); return v }
-	t := &toolchain{probe: p, cc: toolProg("cc", p), copt: get("H720_COPT"), cextra: strings.Fields(get("H720_CEXTRA")), ldextra: strings.Fields(get("H720_LDEXTRA"))}
+	t := &toolchain{probe: p, cc: toolProg("cc", p), copt: get("H720_COPT")}
 	if t.copt == "" {
 		for _, c := range r.CFlags {
 			if c.OptSlot {
@@ -94,16 +92,17 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	if err := os.WriteFile(ld, []byte(script), 0o644); err != nil {
 		return 0, err
 	}
-	cflags := r.cflags(c.tc.cc, c.tc.copt, c.tc.cextra, c.opt)
+	cflags := r.cflags(c.tc.cc, c.tc.copt, nil, c.opt)
 	defs := make([]string, len(c.defines))
 	for i, d := range c.defines {
 		defs[i] = "-D" + d
 	}
 	cc := append([]string{c.tc.cc}, cflags...)
 	cc = append(cc, defs...)
-	var bootCC []string
+	var bootCC, link []string
 	if c.bootVA != 0 {
 		bootCC = append(append([]string(nil), cc...), "-I", gdir, "-c", c.root+"/src/dev/boot_sec.c", "-o", j("boot_sec.o"))
+		link = append(link, j("boot_sec.o"))
 		cc = append(cc, fmt.Sprintf("-DBOOT_VA=0x%x", c.bootVA))
 	}
 	cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
@@ -142,7 +141,6 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	lib := j("libhal.a")
 	os.Remove(lib)
 	ar := []string{c.tc.prog("ar"), "rcs", lib}
-	var link []string
 	for i, s := range layers {
 		if s.Role == "hal" {
 			ar = append(ar, objs[i])
@@ -153,13 +151,10 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	if _, err := runTool(ctx, "", ar...); err != nil {
 		return 0, err
 	}
-	ldCmd := append([]string{c.tc.prog("ld"), "-m", "elf_i386"}, c.tc.ldextra...)
+	ldCmd := []string{c.tc.prog("ld"), "-m", "elf_i386"}
 	ldCmd = append(ldCmd, "-T", ld, "-o", elf, o)
 	ldCmd = append(ldCmd, link...)
 	ldCmd = append(ldCmd, lib)
-	if bootCC != nil {
-		ldCmd = append(ldCmd, j("boot_sec.o"))
-	}
 	if _, err := runTool(ctx, "", ldCmd...); err != nil {
 		return 0, err
 	}

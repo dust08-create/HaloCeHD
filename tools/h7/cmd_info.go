@@ -23,7 +23,7 @@ the build and cave commands will read (#734 S3). Without --json it prints a shor
   --cave-size N   overrides the cave size (int(x, 0): 0x..., 0o..., 0b..., 1_000)    --defines A,B   replaces the -D list
   --cc CC --copt -OX   the compiler (else H720_CC or the toolchain) and its default level
   --root DIR      the checkout (default: the current directory); --recipe DIR the data files (default: ROOT/src/recipe)
-Environment: H720_CC, H720_COPT, H720_CEXTRA, H720_TOOLCHAIN, and H720_RATE (rating build, see variants.tsv).
+Environment: H720_CC, H720_COPT, H720_TOOLCHAIN, and H720_RATE (rating build, see variants.tsv).
 A refused level or tag prints {"error": ...} and exits 0, as h720-build does.
 Exit: 0 answered, 2 bad arguments or an unreadable or invalid recipe.
 Example: h7 info --dev --opt O3 --tag t1 --json`,

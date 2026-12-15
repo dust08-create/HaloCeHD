@@ -47,7 +47,7 @@ func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
 	lines := []string{
 		fmt.Sprint("h7 cache ", cacheVersion), "src " + treeID, "recipe " + sp.r.SHA, "stock " + baseSHA,
 		"nasm " + tv.nasm, "gcc " + tv.gcc, "ld " + tv.ld, "bins " + tv.bins,
-		"cc " + sp.tc.cc, "copt " + sp.tc.copt, "cextra " + strings.Join(sp.tc.cextra, " "), "ldextra " + strings.Join(sp.tc.ldextra, " "),
+		"cc " + sp.tc.cc, "copt " + sp.tc.copt,
 		"tag " + sp.tag, "opt " + sp.opt, "flavour " + sp.fl.Name, "defines " + strings.Join(sp.defines, ","), "asm " + sp.asm,
 		fmt.Sprintf("cave %d %d", sp.cave, sp.caveRel), "image exact",
 	}

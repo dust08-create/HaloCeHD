@@ -310,17 +310,11 @@ func TestAddSectionLayout(t *testing.T) {
 		t.Errorf("%+v", info)
 	}
 	u := func(o int) uint32 { return binary.LittleEndian.Uint32(x[o:]) }
-	if u(0x11C) != 2 {
-		t.Errorf("section count %d", u(0x11C))
+	if u(0x11C) != 2 || u(0x10C) != 0x5000 { // exact size of image: align(maxVA+VS) - base
+		t.Errorf("section count %d, size of image 0x%x", u(0x11C), u(0x10C))
 	}
-	if u(0x10C) != 0x5000 { // exact: align(maxVA+VS) - base
-		t.Errorf("size of image 0x%x", u(0x10C))
-	}
-	if len(x) != len(d)+0x2000 {
-		t.Errorf("file grew by 0x%x", len(x)-len(d))
-	}
-	if !bytes.Equal(x[0x1000:0x3000], d[0x1000:0x3000]) {
-		t.Errorf("the old sections moved")
+	if len(x) != len(d)+0x2000 || !bytes.Equal(x[0x1000:0x3000], d[0x1000:0x3000]) {
+		t.Errorf("file grew by 0x%x, or the old sections moved", len(x)-len(d))
 	}
 	// the new entry is the second one: .cave name present after .text, pointer into the shifted blob fixed
 	if !bytes.Contains(x[0x200:0x400], []byte(".cave\x00")) {

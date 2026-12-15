@@ -182,8 +182,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	}
 	defer os.RemoveAll(gdir)
 	gdir = filepath.ToSlash(gdir)
-	cextra := append(append([]string{}, tc.cextra...), analysisNoFold...)
-	cflags := r.cflags(tc.cc, tc.copt, cextra, "")
+	cflags := r.cflags(tc.cc, tc.copt, analysisNoFold, "")
 	defs := make([]string, len(sp.defines))
 	for i, d := range sp.defines {
 		defs[i] = "-D" + d
@@ -267,7 +266,6 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	}
 	// the -u list of a flavour is long: a response file keeps the command line under the Windows limit
 	rsp := []string{"-m", "elf_i386", "--gc-sections", "--print-gc-sections"}
-	rsp = append(rsp, tc.ldextra...)
 	for _, g := range sortedSet(globals) {
 		rsp = append(rsp, "-u", g)
 	}
@@ -375,7 +373,7 @@ func (j analysisJob) key(treeID string, tv *toolVersions) string {
 	lines := []string{
 		"analysis v1", fmt.Sprint("h7 cache ", cacheVersion), "src " + treeID, "recipe " + sp.r.SHA,
 		"gcc " + tv.gcc, "ld " + tv.ld, "bins " + tv.bins,
-		"cc " + sp.tc.cc, "copt " + sp.tc.copt, "cextra " + strings.Join(sp.tc.cextra, " "), "ldextra " + strings.Join(sp.tc.ldextra, " "),
+		"cc " + sp.tc.cc, "copt " + sp.tc.copt,
 		"flavour " + sp.fl.Name, "defines " + strings.Join(sp.defines, ","),
 	}
 	return sha256hex([]byte(strings.Join(lines, "\n")))[:32]
