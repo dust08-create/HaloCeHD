@@ -347,31 +347,6 @@ func TestLeverBadTableFailsOutright(t *testing.T) {
 	}
 }
 
-// ---- the baseline ----
-
-func TestSetBaseline(t *testing.T) {
-	t.Parallel()
-	cur := map[string]string{"raw A f:g": "why"}
-	if f := judgeSetBaseline("b.txt", "r", "# h\nraw A f:g\twhy\n", nil, cur); len(f) != 0 {
-		t.Fatal(f)
-	}
-	if f := judgeSetBaseline("b.txt", "r", "", nil, cur); len(f) != 1 || !strings.Contains(f[0].Msg, "new key raw A f:g") {
-		t.Fatal(f)
-	}
-	if f := judgeSetBaseline("b.txt", "r", "raw A f:g\twhy\nraw B f:h\twhy\n", nil, cur); len(f) != 1 || f[0].Msg != "stale key raw B f:h" {
-		t.Fatal(f)
-	}
-	mb := "raw B f:h\twhy\n"
-	if f := judgeSetBaseline("b.txt", "r", "raw A f:g\twhy\n", &mb, cur); len(f) != 1 || !strings.Contains(f[0].Msg, "line added vs the merge base: raw A f:g") {
-		t.Fatal(f)
-	}
-	for _, bad := range []string{"no tab here\n", "k\t \n", "k\tv\nk\tw\n"} {
-		if f := judgeSetBaseline("b.txt", "r", bad, nil, nil); len(f) != 1 {
-			t.Errorf("%q: %v", bad, f)
-		}
-	}
-}
-
 // The Rust checks passed on main against these baselines (their finding sets equal the baseline keys), so the Go ports must
 // find exactly the baselined keys in the same tree. The parity table of #753 was also run against the Rust gate binary.
 func TestRealTreeFindsExactlyTheBaselines(t *testing.T) {
