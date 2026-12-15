@@ -40,7 +40,8 @@ type buildStage struct {
 	Root     string
 	Head     []*flavBuild // recipe order: release, playtest, dev
 	Base     *flavBuild   // the release of the merge base; nil when SameTree
-	SameTree bool         // src/ is the same tree at the merge base and at head: the release is identical by construction
+	BasePlay *flavBuild   // the playtest of the merge base (the base of the row xbe/playtest/extra); nil when SameTree
+	SameTree bool         // src/ and the build code are the same at the merge base and at head: the release is identical by construction
 	Stock    []byte
 	StockSHA string
 }
@@ -170,6 +171,7 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 	var baseTmp string
 	var baseG *gitState
 	if mbTree, ok := gitLine(ctx, root, "rev-parse", e.MergeBase+":src"); ok {
+		mbTree += codeID(ctx, root, e.MergeBase)
 		if !dirty && mbTree == g.treeID {
 			st.SameTree = true
 		} else {
@@ -189,6 +191,14 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 			} else {
 				sp.tc = newToolchain(br, os.LookupEnv)
 				st.Base.sp = sp
+				for i := range br.Flavours {
+					if f := &br.Flavours[i]; f.Name == "playtest" {
+						st.BasePlay = &flavBuild{Name: "playtest@main"}
+						if st.BasePlay.sp, st.BasePlay.Err = resolve(&buildArgs{}, br, absSlash(baseTmp), f.Name, br.flavourTag(gateTag, f, false, false, false)); st.BasePlay.Err == nil {
+							st.BasePlay.sp.tc = sp.tc
+						}
+					}
+				}
 			}
 		}
 	} else {
@@ -215,9 +225,14 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 				wg.Done()
 				return
 			}
-			do(st.Base, btv, baseG, false, func() error {
-				return e.extractPaths(ctx, e.MergeBase, baseTmp, "src")
-			})
+			src := func() error { return e.extractPaths(ctx, e.MergeBase, baseTmp, "src") }
+			wg.Add(1) // the playtest follows the release in this goroutine: the extraction is shared
+			do(st.Base, btv, baseG, false, src)
+			if st.BasePlay != nil && st.BasePlay.Err == nil {
+				do(st.BasePlay, btv, baseG, false, src)
+			} else {
+				wg.Done()
+			}
 		}()
 	}
 	wg.Wait()
@@ -253,8 +268,21 @@ func (fb *flavBuild) how() string {
 	return fmt.Sprintf("built in %.1fs", fb.Wall.Seconds())
 }
 
+// buildCode are the files that make the image bytes besides src/ (the recipe and the kernel pin are under src/recipe): a
+// change to one selects the build stage, and their blob ids are in the cache key, so a build that moved bytes is rebuilt (#904).
+var buildCode = []string{"tools/h7/build.go", "tools/h7/build_c.go", "tools/h7/build_xbe.go", "tools/h7/info.go", "tools/h7/kernel.go", "tools/h7/recipe.go", "tools/h7/toolpath.go"}
+
 // buildInputs select the build stage and everything that reads its images.
-var buildInputs = []string{"src/**"}
+var buildInputs = append([]string{"src/**"}, buildCode...)
+
+// codeID is "+" and a digest of the blob ids of the build code at rev ("" when git cannot say).
+func codeID(ctx context.Context, root, rev string) string {
+	out, ok := gitLine(ctx, root, append([]string{"ls-tree", rev, "--"}, buildCode...)...)
+	if !ok {
+		return ""
+	}
+	return "+" + sha256hex([]byte(out))[:12]
+}
 
 func init() {
 	registerCheck(&Check{

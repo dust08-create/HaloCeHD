@@ -5,14 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // pagecost (#808, D-arch-306): every 4 KB page of RAM the release build takes is measured on the BUILT release image,
@@ -29,8 +27,8 @@ import (
 //
 // The list tools/h7/data/pagecost.tsv holds one line per item: item, pages, ticket, reason. The line is the ceiling of the
 // item. An item without a line, above its line, or a line above what is measured (headroom would hide later growth) fails;
-// a line whose item is gone is STALE and fails; growth against main needs the line to carry a ticket that the line of the
-// merge base did not (a new decision for the growth). Release also fails when it holds a symbol of the probe and diagnostic
+// a line whose item is gone is STALE and fails; growth against main is the ratchet row xbe/release/pages's to judge
+// (#904: a ledger edit no longer approves it). Release also fails when it holds a symbol of the probe and diagnostic
 // list (tools/h7/data/pagecost_diag.tsv, D-arch-304): exact names or prefixes that only dev, playtest or a kernel test
 // branch may have.
 
@@ -47,7 +45,7 @@ func init() {
 		ID:     "pagecost",
 		Short:  "the release build's pages of RAM (cave, static buffers, kernel) are measured, growth against main needs a line in pagecost.tsv, and no probe symbol is in release",
 		Rule:   "D-arch-306, D-arch-304, #808",
-		Inputs: []string{"src/**", pagecostList, pagecostDiag, buffersList, allocatorsFile, pagecostAddr, indirectList},
+		Inputs: slices.Concat(buildInputs, []string{pagecostList, pagecostDiag, buffersList, allocatorsFile, pagecostAddr, indirectList}),
 		Needs:  "build",
 		Run:    checkPagecost,
 	})
@@ -195,27 +193,21 @@ type pcIn struct {
 	head, base []pcItem
 	hasBase    bool
 	list       []pcRow
-	baseList   []pcRow
-	hasBaseLst bool
 	bad        []Finding
-	ticketOK   func(ticket string) string // "" = fine; else why not (nil: not checked)
 }
 
+// judgePagecost holds the ledger to what is measured. Growth against main is not judged here: the ratchet row
+// xbe/release/pages decides (#904), so a ledger edit cannot approve it.
 func judgePagecost(in pcIn) []Finding {
 	out := append([]Finding(nil), in.bad...)
 	line := map[string]pcRow{}
 	for _, r := range in.list {
 		line[r.Item] = r
 	}
-	bl := map[string]pcRow{}
-	for _, r := range in.baseList {
-		bl[r.Item] = r
-	}
 	add := func(f Finding) { f.Rule = "pagecost"; out = append(out, f) }
 	for _, it := range in.head {
 		r, ok := line[it.Name]
 		b, hadBase := pcFind(in.base, it.Name)
-		grew := in.hasBase && it.Pages > b.Pages
 		delta := ""
 		if in.hasBase {
 			delta = fmt.Sprintf(" (main: %d page(s))", b.Pages)
@@ -234,14 +226,6 @@ func judgePagecost(in pcIn) []Finding {
 		case it.Pages < r.Pages:
 			add(Finding{File: pagecostList, Line: r.Line, Msg: fmt.Sprintf("%s takes %d page(s)%s, its line allows %d: headroom would hide later growth", it.Name, it.Pages, delta, r.Pages),
 				Fix: "lower the line to " + strconv.Itoa(it.Pages) + " page(s)"})
-		case grew && in.hasBaseLst:
-			if o, had := bl[it.Name]; had && o.Ticket == r.Ticket {
-				add(Finding{File: pagecostList, Line: r.Line, Msg: fmt.Sprintf("%s grew from %d to %d page(s) and its line still carries ticket %s of the merge base", it.Name, b.Pages, it.Pages, r.Ticket),
-					Fix: "growth needs the ticket and the reason of this change on the line"})
-			} else if why := pcTicketWhy(in, r.Ticket); why != "" {
-				add(Finding{File: pagecostList, Line: r.Line, Msg: fmt.Sprintf("%s grew from %d to %d page(s): %s", it.Name, b.Pages, it.Pages, why),
-					Fix: "name the open ticket of this change on the line, and in a `Closes #N` or `Part of #N` line of a commit of the branch"})
-			}
 		}
 	}
 	for _, r := range in.list {
@@ -252,14 +236,6 @@ func judgePagecost(in pcIn) []Finding {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Msg < out[j].Msg })
 	return out
-}
-
-// pcTicketWhy is "" when the ticket of a growth line is named by the branch (and open, when that could be asked).
-func pcTicketWhy(in pcIn, ticket string) string {
-	if in.ticketOK == nil {
-		return ""
-	}
-	return in.ticketOK(ticket)
 }
 
 // pcDiagDerived are the symbols defined in src/dev and src/playtest and nowhere else: a release that holds one has
@@ -410,40 +386,6 @@ func pcKernelPages(text string) (int, string) {
 	return 0, pagecostKernel + " has no `pages` row: kernel pages not counted"
 }
 
-var pcClosesRe = regexp.MustCompile(`(?i)\b(?:closes|fixes|resolves|part of|refs)\s+#(\d+)`)
-
-// pcBranchTickets are the tickets named by `Closes #N` / `Part of #N` lines of the commits since the merge base.
-func pcBranchTickets(ctx context.Context, e *Env) map[string]bool {
-	out, err := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD")
-	if err != nil {
-		return nil
-	}
-	m := map[string]bool{}
-	for _, x := range pcClosesRe.FindAllStringSubmatch(string(out), -1) {
-		m["#"+x[1]] = true
-	}
-	return m
-}
-
-// pcTicketOpen asks GitHub whether a ticket is open (gh, 8 s): "" when it is; a reason when it is not, and unknown = true
-// when gh cannot answer (missing, not signed in, offline).
-func pcTicketOpen(ctx context.Context, ticket string) (why string, unknown bool) {
-	gh, err := exec.LookPath("gh")
-	if err != nil {
-		return "", true
-	}
-	cx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
-	b, err := exec.CommandContext(cx, gh, "issue", "view", strings.TrimPrefix(ticket, "#"), "-R", "dust08-create/HaloCeHD", "--json", "state", "-q", ".state").Output()
-	if err != nil {
-		return "", true
-	}
-	if s := strings.TrimSpace(string(b)); s != "OPEN" {
-		return "ticket " + ticket + " is " + strings.ToLower(s) + ", not open", false
-	}
-	return "", false
-}
-
 func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 	st, err := needStage(e)
 	if err != nil {
@@ -558,27 +500,6 @@ func checkPagecost(ctx context.Context, e *Env) ([]Finding, error) {
 
 	in := pcIn{head: headItems, base: baseItems, hasBase: hasBase}
 	in.list, in.bad = parsePcList(text(pagecostList))
-	if bt, ok, err := mergeBaseText(ctx, e, pagecostList); err != nil {
-		return nil, err
-	} else if ok {
-		in.hasBaseLst = true
-		in.baseList, _ = parsePcList(bt)
-	}
-	if named := pcBranchTickets(ctx, e); named != nil && e.MergeBase != "" {
-		in.ticketOK = func(tk string) string {
-			if !named[tk] {
-				return "ticket " + tk + " is not named by a `Closes #N` or `Part of #N` line of a commit of this branch"
-			}
-			why, unknown := pcTicketOpen(ctx, tk)
-			if unknown {
-				if e.Mode == ModeGate {
-					return "gh could not say whether ticket " + tk + " is open (gh missing, not signed in or offline); the gate needs the answer"
-				}
-				e.Note("pagecost", "gh could not say whether ticket %s is open: not checked (the gate fails on this)", tk)
-			}
-			return why
-		}
-	}
 	out = append(out, judgePagecost(in)...)
 
 	// indirect calls and jumps: growth against main needs a line

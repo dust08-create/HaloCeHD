@@ -17,7 +17,8 @@ func TestToolVals(t *testing.T) {
 		"tools/README.md":   "halo\n",
 	}
 	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`})
-	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1}
+	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1,
+		"tools/code/a/x.go": 2, "tools/code/h7/c.go": 4}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %d, want %d", k, got[k], v)
@@ -75,7 +76,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		if len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil {
 			t.Fatalf("%s: %+v", c.name, r)
 		}
-		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
+		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198 pay=") || c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " tools/code/x/a.go") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
 			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
 		}
 	}
@@ -129,5 +130,72 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 func TestTicketHere(t *testing.T) {
 	if a, b, c := ticketHere("885", "task/1-x"), ticketHere("HaloCeHD", "task/9-x\n"), ticketHere("HaloCeHD", "main"); a != "885" || b != "9" || c != "" {
 		t.Errorf("%q %q %q", a, b, c)
+	}
+}
+
+// The release rows through the whole budget stage (#904): synthetic images in a build stage over a git fixture, the real rows of
+// targets.tsv. Each FAIL case is a rule that would pass if its code were gone.
+func TestReleaseRows(t *testing.T) {
+	t.Setenv("H7_STATE", t.TempDir())
+	rows, _ := os.ReadFile("data/targets.tsv")
+	targets := "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n"
+	for _, l := range strings.Split(string(rows), "\n") {
+		if strings.HasPrefix(l, "xbe/") {
+			targets += l + "\n"
+		}
+	}
+	dir := t.TempDir()
+	gitFx(t, dir, "init", "-q", "-b", "main")
+	putFx(t, dir, targetsFile, targets)
+	putFx(t, dir, termsFile, "halo\n")
+	putFx(t, dir, "tools/x/a.go", "package x\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "base")
+	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	putFx(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
+	gitFx(t, dir, "commit", "-q", "-a", "-m", "work")
+	e, _, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb := func(name string, asm int64, x, pin string) *flavBuild { // main: asm 1000, C module 500
+		return &flavBuild{Name: name, sp: &spec{kern: &kernelPin{SHA: pin}}, A: &artifacts{AsmUsed: asm, OccSize: 500, CaveUsed: asm + 600, Xbe: []byte(x)}}
+	}
+	for _, c := range []struct {
+		name, want, x, pin string
+		asm, extra         int64
+		pg                 int
+		noBase             bool
+	}{
+		{"identical release, nothing paid", "PASS", "A", "k1", 1000, 200, 2, false},
+		{"asm-only saving", "PASS", "B", "k1", 990, 200, 2, false},
+		{"changed with equal bytes", "FAIL xbe/release/bytes", "B", "k1", 1000, 200, 2, false},
+		{"bytes up", "FAIL xbe/release/bytes", "B", "k1", 1010, 200, 2, false},
+		{"pinned kernel differs", "FAIL xbe/release/bytes", "A", "k2", 1000, 200, 2, false},
+		{"playtest extra up", "FAIL xbe/playtest/extra", "B", "k1", 995, 210, 2, false},
+		{"pages up", "FAIL xbe/release/pages", "A", "k1", 1000, 200, 3, false},
+		{"missing base image", "TOOL", "A", "k1", 1000, 200, 2, true},
+	} {
+		st := &buildStage{Head: []*flavBuild{fb("release", c.asm, c.x, c.pin), fb("playtest", c.asm+c.extra, c.x, c.pin), fb("dev", c.asm+300, c.x, c.pin)},
+			Base: fb("release", 1000, "A", "k1"), BasePlay: fb("playtest", 1200, "A", "k1")}
+		if c.noBase {
+			st.Base.A = nil
+		}
+		e.stage.Store(st)
+		e.pages.Store(&[2][]pcItem{{{Name: "cave:asm", Pages: c.pg}}, {{Name: "cave:asm", Pages: 2}}})
+		r := &Report{}
+		addBudget(context.Background(), e, r)
+		got := r.Checks[0].Verdict
+		if len(r.Checks[0].Findings) > 0 {
+			got += " " + r.Checks[0].Findings[0].Msg
+		}
+		verdict, key, _ := strings.Cut(c.want, " ")
+		hit := key == ""
+		for _, seg := range strings.Split(got, " | ") {
+			hit = hit || strings.HasPrefix(seg, key+" ") && strings.Contains(seg, " FAIL ")
+		}
+		if !strings.HasPrefix(got, verdict) || !hit {
+			t.Errorf("%s: want %s, got %s", c.name, c.want, got)
+		}
 	}
 }
