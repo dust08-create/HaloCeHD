@@ -54,7 +54,7 @@ Size rules (`tools/h7/data/targets.tsv`): release bytes must shrink with every r
 ## The console
 
 - Only through `xbx`, one user at a time: `xbx --ticket N seat take`, and `seat release` when done. It needs the dev flavour running.
-- `xbx relaunch` restarts the game. `xbx launch` and `xbx reboot` restart the whole Xbox, which lands on the dashboard, where nobody can reach it until the owner starts the game. `xbx map` from inside a level also restarts the Xbox today (#905).
+- `xbx relaunch` (and `xbx map` from inside a level) restarts the game. `xbx launch` and `xbx reboot` restart the whole Xbox, which lands on the dashboard, where nobody can reach it until the owner starts the game.
 - Anything drawn needs a hardware check with a picture, in a scene that shows the effect.
 - Never write the flash, the EEPROM, the disk's configuration area (sectors below 0x400) or drive C. Never raise the disk write level with `xbx writes`. Never print or store the disk key, the EEPROM or drive identity. Replace `default.xbe` only with `xbx install` (it accepts only a build that is already running, and it refuses while our own kernel runs, which cannot write the disk yet), and ask the owner first.
 - A locked console is not a disaster: say so and ask the owner to reset it.
