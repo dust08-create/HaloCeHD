@@ -4,6 +4,8 @@ import (
 	"context"
 	"flag"
 	"io"
+	"maps"
+	"slices"
 	"sort"
 )
 
@@ -67,11 +69,7 @@ func register(c *Cmd) {
 }
 
 func sortedNames() []string {
-	names := make([]string, 0, len(registry))
-	for n := range registry {
-		names = append(names, n)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(registry))
 	return names
 }
 

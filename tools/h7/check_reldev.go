@@ -5,8 +5,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -133,11 +135,7 @@ func (a *reldevAcc) only() (map[string]reldevSite, []string) {
 			both[d.name] = true
 		}
 	}
-	var b []string
-	for n := range both {
-		b = append(b, n)
-	}
-	sort.Strings(b)
+	b := slices.Sorted(maps.Keys(both))
 	return out, b
 }
 
@@ -213,54 +211,27 @@ func reldevDerive(ctx context.Context, t *fileTree, root, cc string) (*reldevSet
 		return nil, err
 	}
 	flags := r.cflags(cc, "-O2", nil, "")
-	type job struct {
-		def allocViewDef
-		src string
-	}
-	var jobs []job
-	for _, d := range defs {
-		for _, s := range r.Sources {
-			if t.set[s.Path] {
-				jobs = append(jobs, job{d, s.Path})
+	jobs := allocJobs(t, r, defs, false)
+	results, err := allocPar(jobs, func(j allocJob) (map[string]reldevSite, error) {
+		v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
+		if err != nil {
+			return nil, err
+		}
+		at := cDefsAt(string(v.Text))
+		m := make(map[string]reldevSite, len(at))
+		for n, line := range at {
+			if line >= 0 && line < len(v.Origins) {
+				m["OCC_"+n] = reldevSite{v.Origins[line].File, v.Origins[line].Line}
 			}
 		}
+		return m, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	type res struct {
-		dev  bool
-		defs map[string]reldevSite
-		err  error
-	}
-	results := make([]res, len(jobs))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for i, j := range jobs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
-			if err != nil {
-				results[i] = res{err: err}
-				return
-			}
-			at := cDefsAt(string(v.Text))
-			m := make(map[string]reldevSite, len(at))
-			for n, line := range at {
-				if line >= 0 && line < len(v.Origins) {
-					m["OCC_"+n] = reldevSite{v.Origins[line].File, v.Origins[line].Line}
-				}
-			}
-			results[i] = res{dev: j.def.Dev, defs: m}
-		}()
-	}
-	wg.Wait()
 	c, a := newReldevAcc(), newReldevAcc()
-	for _, rs := range results {
-		if rs.err != nil {
-			return nil, rs.err
-		}
-		c.add(rs.dev, rs.defs)
+	for i, rs := range results {
+		c.add(jobs[i].def.Dev, rs)
 	}
 	if t.set["src/halo720.asm"] {
 		for _, d := range defs {
@@ -391,15 +362,6 @@ func reldevAllow(text string) (map[uint32]string, error) {
 	return out, nil
 }
 
-func sortedU32(m map[uint32]bool) []uint32 {
-	var s []uint32
-	for k := range m {
-		s = append(s, k)
-	}
-	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
-	return s
-}
-
 // ---- the judgement ----
 
 // reldevIn is what the judgement reads: the derived set, the release map, the dev maps, the images, the allowance.
@@ -525,7 +487,7 @@ func reldevJudge(in reldevIn) reldevOut {
 			return err
 		}
 		nrel, nstock = len(relI), len(stockI)
-		for _, ord := range sortedU32(relI) {
+		for _, ord := range slices.Sorted(maps.Keys(relI)) {
 			if !stockI[ord] {
 				if _, ok := al[ord]; !ok {
 					fail(reldevAllowFile, 0, fmt.Sprintf("kernel import ordinal %d is in the release image but not in the stock image", ord),

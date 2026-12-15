@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -431,71 +432,38 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 	flags := r.cflags(cc, "-O2", nil, "")
 
 	// 1. the preprocessed views, in parallel
-	type job struct {
-		def allocViewDef
-		src string // "" = the asm entry
-	}
-	var jobs []job
-	for _, d := range defs {
-		for _, s := range r.Sources {
-			if t.set[s.Path] {
-				jobs = append(jobs, job{d, s.Path})
-			}
-		}
-		if t.set["src/halo720.asm"] {
-			jobs = append(jobs, job{d, ""})
-		}
-	}
+	jobs := allocJobs(t, r, defs, true)
 	type res struct {
-		def   allocViewDef
 		sites []allocSite
 		unk   []allocOrigin
-		err   error
 	}
-	results := make([]res, len(jobs))
-	// the asm views are in-process and cheap: a broken include stops the run before any compiler starts
-	for i, j := range jobs {
-		if j.src != "" {
-			continue
-		}
-		v, err := allocAsmView(ctx, t, "src/halo720.asm", j.def.ASM, j.def.Name+" asm")
-		if err != nil {
-			return nil, err
-		}
-		results[i] = res{def: j.def, sites: l.sites(v), unk: v.Unknown}
-	}
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for i, j := range jobs {
+	results, err := allocPar(jobs, func(j allocJob) (res, error) {
+		var (
+			v   *allocView
+			err error
+		)
 		if j.src == "" {
-			continue
+			v, err = allocAsmView(ctx, t, "src/halo720.asm", j.def.ASM, j.def.Name+" asm")
+		} else {
+			v, err = allocCompile(ctx, root, cc, flags, j.def, j.src)
 		}
-		wg.Add(1)
-		go func(i int, j job) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
-			if err != nil {
-				results[i] = res{err: err}
-				return
-			}
-			results[i] = res{def: j.def, sites: l.sites(v), unk: v.Unknown}
-		}(i, j)
+		if err != nil {
+			return res{}, err
+		}
+		return res{l.sites(v), v.Unknown}, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	wg.Wait()
 	release := map[allocSiteKey]bool{}
 	dev := map[allocSiteKey]allocSite{}
 	unknown := map[allocOrigin]bool{}
-	for _, rs := range results {
-		if rs.err != nil {
-			return nil, rs.err
-		}
+	for i, rs := range results {
 		for _, u := range rs.unk {
 			unknown[u] = true
 		}
 		for _, s := range rs.sites {
-			if rs.def.Dev {
+			if jobs[i].def.Dev {
 				if _, ok := dev[s.allocSiteKey]; !ok {
 					dev[s.allocSiteKey] = s
 				}
@@ -595,4 +563,43 @@ func checkAllocDev(ctx context.Context, e *Env) ([]Finding, error) {
 	}
 	cc := toolCC(os.LookupEnv)
 	return allocScan(ctx, t, e.Root, cc)
+}
+
+// allocJob is one view of the allocator scans with one source.
+type allocJob struct {
+	def allocViewDef
+	src string // "" = the asm entry
+}
+
+// allocJobs is every (view, C source of t) pair, and each view's asm entry when asm is set.
+func allocJobs(t *fileTree, r *Recipe, defs []allocViewDef, asm bool) (jobs []allocJob) {
+	for _, d := range defs {
+		for _, s := range r.Sources {
+			if t.set[s.Path] {
+				jobs = append(jobs, allocJob{d, s.Path})
+			}
+		}
+		if asm && t.set["src/halo720.asm"] {
+			jobs = append(jobs, allocJob{d, ""})
+		}
+	}
+	return
+}
+
+// allocPar runs run over the jobs, eight at a time: the results in job order, and the first error.
+func allocPar[T any](jobs []allocJob, run func(allocJob) (T, error)) ([]T, error) {
+	out, errs := make([]T, len(jobs)), make([]error, len(jobs))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for i, j := range jobs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			out[i], errs[i] = run(j)
+		}()
+	}
+	wg.Wait()
+	return out, cmp.Or(errs...)
 }

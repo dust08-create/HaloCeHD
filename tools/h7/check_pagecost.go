@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -168,11 +170,7 @@ func pcDiagHits(names []string, list []pcDiag) []string {
 			}
 		}
 	}
-	var out []string
-	for n := range seen {
-		out = append(out, n)
-	}
-	sort.Strings(out)
+	out := slices.Sorted(maps.Keys(seen))
 	return out
 }
 
@@ -189,11 +187,7 @@ func pcNames(nm, mp []byte) []string {
 			seen[strings.TrimPrefix(f[1], "OCC_")] = true
 		}
 	}
-	var out []string
-	for n := range seen {
-		out = append(out, n)
-	}
-	sort.Strings(out)
+	out := slices.Sorted(maps.Keys(seen))
 	return out
 }
 
@@ -322,11 +316,7 @@ func pcPrint(e *Env, head, base []pcItem, hasBase bool, firstRT bool, kernel str
 	for _, it := range base {
 		names[it.Name] = true
 	}
-	var ns []string
-	for n := range names {
-		ns = append(ns, n)
-	}
-	sort.Strings(ns)
+	ns := slices.Sorted(maps.Keys(names))
 	floors := 0
 	for _, n := range ns {
 		h, _ := pcFind(head, n)

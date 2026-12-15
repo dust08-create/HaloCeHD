@@ -1,7 +1,9 @@
 package main
 
 import (
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,7 +62,7 @@ type dcSym struct {
 // dcStaticN is the number gcc appends to a function-local static (counter.12).
 var dcStaticN = regexp.MustCompile(`\.\d+$`)
 
-var dcHexOnly =regexp.MustCompile(`^[0-9a-f]+$`)
+var dcHexOnly = regexp.MustCompile(`^[0-9a-f]+$`)
 
 // dcSymtab reads `objdump -t`: the functions (F) and the data objects (O), any section.
 func dcSymtab(t string) (fns, data []dcSym, alias map[string]string) {
@@ -542,11 +544,7 @@ func dcBase(n string) string { return dcClone.ReplaceAllString(n, "") }
 func dcMerge(in map[string]*dcFn) map[string]*dcFn {
 	out := map[string]*dcFn{}
 	done := map[*dcFn]*dcFn{}
-	names := make([]string, 0, len(in))
-	for n := range in {
-		names = append(names, n)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(in))
 	for _, n := range names {
 		f := in[n]
 		if done[f] != nil {

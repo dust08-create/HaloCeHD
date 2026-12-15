@@ -336,9 +336,6 @@ func TestCase34(t *testing.T) {
 			t.Errorf("%s: %d, want %d", c.name, n, c.n)
 		}
 	}
-	if n := AddedCodeLines("a.go", " * x\n/* y\n*/\ncode\n\n// z\n"); n != 1 {
-		t.Errorf("added %d", n)
-	}
 	if n, err := Matches("Foo foo bar", []string{"foo", "BAR"}); n != 3 || err != nil {
 		t.Errorf("%d %v", n, err)
 	}

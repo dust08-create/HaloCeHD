@@ -3,7 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -142,11 +143,7 @@ func parseMeterList(text string) (map[string]meterRow, []Finding) {
 
 func judgeMeter(sites map[string]int, list map[string]meterRow, bad []Finding) []Finding {
 	out := append([]Finding(nil), bad...)
-	paths := make([]string, 0, len(sites))
-	for p := range sites {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(sites))
 	for _, p := range paths {
 		n := sites[p]
 		row, ok := list[p]
@@ -159,11 +156,7 @@ func judgeMeter(sites map[string]int, list map[string]meterRow, bad []Finding) [
 				Fix: "remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)"})
 		}
 	}
-	var listed []string
-	for p := range list {
-		listed = append(listed, p)
-	}
-	sort.Strings(listed)
+	listed := slices.Sorted(maps.Keys(list))
 	for _, p := range listed {
 		if _, ok := sites[p]; !ok {
 			out = append(out, Finding{File: meterExceptions, Rule: "meter", Msg: fmt.Sprintf("STALE %s: listed with %d site(s), none left", p, list[p].Sites),

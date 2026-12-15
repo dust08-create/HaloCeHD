@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"halo720/tools/ratchet"
 )
 
 func TestToolVals(t *testing.T) {
@@ -18,7 +16,7 @@ func TestToolVals(t *testing.T) {
 		"tools/h7/c.go":     "package main\n\nfunc init() {\n\tregisterCheck(&Check{ID: \"c\"})\n}\n",
 		"tools/README.md":   "halo\n",
 	}
-	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`}, ratchet.CodeLines)
+	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`})
 	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1}
 	for k, v := range want {
 		if got[k] != v {
@@ -42,7 +40,7 @@ func TestCheckCountIsTheRegistry(t *testing.T) {
 		}
 		disk["tools/h7/"+f] = string(b)
 	}
-	if n := toolVals(disk, nil, ratchet.CodeLines)["tools/h7/checks"]; n != int64(len(checks)) {
+	if n := toolVals(disk, nil)["tools/h7/checks"]; n != int64(len(checks)) {
 		t.Errorf("source says %d registered checks, the registry has %d", n, len(checks))
 	}
 }
@@ -57,6 +55,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
 	putFx(t, dir, termsFile, "halo\n")
 	putFx(t, dir, "tools/x/a.go", code(200))
+	putFx(t, dir, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
@@ -64,8 +63,8 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		name  string
 		lines int
 		want  string
-	}{{"grows", 210, "FAIL"}, {"shrinks", 150, "PASS"}} {
-		putFx(t, dir, "tools/x/a.go", code(c.lines))
+	}{{"grows", 210, "FAIL"}, {"touched", 200, "FAIL"}, {"shrinks", 150, "PASS"}} { // D-proc-293: a touched row pays 1 % of its base
+		putFx(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
 		gitFx(t, dir, "commit", "-q", "-a", "-m", c.name)
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 		if err != nil || rep != nil {
@@ -76,11 +75,11 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		if len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil {
 			t.Fatalf("%s: %+v", c.name, r)
 		}
-		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/x 201>211 FAIL allowed=198") {
+		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
 			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(state, "ratchet.tsv")); strings.Count(string(b), "\ttools/code/x\t") != 2 {
+	if b, _ := os.ReadFile(filepath.Join(state, "ratchet.tsv")); strings.Count(string(b), "\ttools/code/x\t") != 3 {
 		t.Errorf("ratchet.tsv: %q", b)
 	}
 	putFx(t, dir, termsFile, "[")

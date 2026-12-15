@@ -70,21 +70,6 @@ func CodeLines(name, text string) int64 {
 	return n
 }
 
-// AddedCodeLines counts code lines among lines taken out of a diff, where block comments cannot be tracked.
-func AddedCodeLines(name, addedLines string) int64 {
-	st := style(name)
-	var n int64
-	for _, l := range strings.Split(addedLines, "\n") {
-		t := strings.TrimSpace(l)
-		if t == "" || st == "/" && (strings.HasPrefix(t, "//") || strings.HasPrefix(t, "/*") || t[0] == '*') ||
-			st != "/" && st != "" && t[:1] == st {
-			continue
-		}
-		n++
-	}
-	return n
-}
-
 // Matches counts the case-insensitive matches of the patterns in text.
 func Matches(text string, patterns []string) (int64, error) {
 	var n int64

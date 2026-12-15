@@ -3,8 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -140,14 +141,7 @@ func judgeAsm(cur map[string]int64, head string, mb *string) []Finding {
 	return out
 }
 
-func sortedKeys(m map[string]int64) []string {
-	ks := make([]string, 0, len(m))
-	for k := range m {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
-	return ks
-}
+func sortedKeys(m map[string]int64) []string { return slices.Sorted(maps.Keys(m)) }
 
 func checkAsm(ctx context.Context, e *Env) ([]Finding, error) {
 	t, err := treeOf(ctx, e)

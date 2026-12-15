@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -757,11 +759,7 @@ func (ix *sxIndex) link() {
 				names[c[1]] = true
 			}
 		}
-		sorted := make([]string, 0, len(names))
-		for n := range names {
-			sorted = append(sorted, n)
-		}
-		sort.Strings(sorted)
+		sorted := slices.Sorted(maps.Keys(names))
 		for _, name := range sorted {
 			if sxKW[name] {
 				continue
@@ -779,11 +777,7 @@ func (ix *sxIndex) link() {
 				candSet[w] = true
 			}
 		}
-		cands := make([]string, 0, len(candSet))
-		for w := range candSet {
-			cands = append(cands, w)
-		}
-		sort.Strings(cands)
+		cands := slices.Sorted(maps.Keys(candSet))
 		for _, name := range cands {
 			read, write := sxAccesses(s.Body, name, asm)
 			address := asm && !read && !write
@@ -808,11 +802,7 @@ func (ix *sxIndex) link() {
 			for _, c := range sxOccRe.FindAllStringSubmatch(s.Body, -1) {
 				occ[c[1]] = true
 			}
-			var names []string
-			for n := range occ {
-				names = append(names, n)
-			}
-			sort.Strings(names)
+			names := slices.Sorted(maps.Keys(occ))
 			for _, name := range names {
 				read, write := sxAccesses(s.Body, name, true)
 				for range ix.resolveGlob(name, s.File) {
