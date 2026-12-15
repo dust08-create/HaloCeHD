@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -75,26 +76,12 @@ const savesRoot = "saves"
 // isSavesPath says whether the remote path n is, or is inside, a folder named saves anywhere under the game root (any part, any case): saves/UDATA, h720dev/xbx/saves/a,
 // and h720dev/../saves (the parts are looked at before any dot-dot is resolved, so it cannot hide).
 func isSavesPath(n string) bool {
-	for _, p := range strings.Split(normRemote(n), "/") {
-		if strings.EqualFold(p, savesRoot) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(strings.Split(normRemote(n), "/"), func(p string) bool { return strings.EqualFold(p, savesRoot) })
 }
 
 // errSavesProtected is the refusal of a delete in the saves folder.
 func errSavesProtected(n string) error {
 	return fmt.Errorf("%q is in the saves folder (%s/). It holds the player's saves and xbx does not delete in it; rm --delete-saves PATH does, on purpose", n, savesRoot)
-}
-
-func inList(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // mirrorNames is the top level of the PC mirror of the stock install (Halo 720p/), lower case.
@@ -134,9 +121,9 @@ func classifyRoot(name string, dir bool, mirror map[string]bool) (class, moveTo 
 	switch {
 	case mirror[l]:
 		return clsStock, ""
-	case inList(rootBootNames, l), inList(rootFixedNames, l), inList(rootOwnerKept, l):
+	case slices.Contains(rootBootNames, l), slices.Contains(rootFixedNames, l), slices.Contains(rootOwnerKept, l):
 		return clsBoot, ""
-	case dir && inList(rootOwned, l):
+	case dir && slices.Contains(rootOwned, l):
 		return clsOwned, ""
 	case !dir && reLegacyScene.MatchString(name):
 		return clsLegacy, devRoot + "/scenes/" + reLegacyScene.FindStringSubmatch(name)[1] + ".bin"
@@ -159,7 +146,7 @@ func checkPutName(remote string) error {
 	n := normRemote(remote)
 	l := strings.ToLower(n)
 	if !strings.Contains(l, "/") {
-		if inList(rootBootNames, l) || l == "replay.dwb" {
+		if slices.Contains(rootBootNames, l) || l == "replay.dwb" {
 			return nil
 		}
 		return fmt.Errorf("%q would be a new file in the game root. The root keeps the stock install and the boot chain (%s); put your file under %s/xbx/ (agent scratch, wiped at seat release) or another owning folder", n, strings.Join(rootBootNames, ", "), devRoot)

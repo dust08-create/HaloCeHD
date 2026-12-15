@@ -135,10 +135,9 @@ func telemOutDir(flagDir, tag string) (string, error) {
 
 func init() {
 	register(&Cmd{
-		Name:    "telem ls",
-		Short:   "list the console's streams and their fields",
-		Summary: "list the console's streams (telemetry, counters, profiler, boot record) and their fields",
-		Usage:   "xbx --ticket N telem ls [STREAM]",
+		Name:  "telem ls",
+		Short: "list the console's streams and their fields",
+		Usage: "xbx --ticket N telem ls [STREAM]",
 		Help: `
 Lists the streams the console registered (src/dev/xl/xs.c): name, kind, record size and field
 count; for a ring stream also the batches it holds right now. With a STREAM name it prints that
@@ -155,12 +154,11 @@ Example:
 
 Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 {
 					return c.Refuse("usage", "telem ls takes at most one STREAM (see: xbx telem ls --help)", nil)
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
@@ -211,10 +209,9 @@ Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console d
 	})
 
 	register(&Cmd{
-		Name:    "telem pull",
-		Short:   "pull streams and write one TSV per stream",
-		Summary: "pull streams from the console, decode them by the console's schema, write one TSV per stream and summarise",
-		Usage:   "xbx --ticket N telem pull [--capture 20s] [--out DIR] [STREAM...]",
+		Name:  "telem pull",
+		Short: "pull streams and write one TSV per stream",
+		Usage: "xbx --ticket N telem pull [--capture 20s] [--out DIR] [STREAM...]",
 		Help: `
 Reads streams by cursor and decodes every record with the field names, types and offsets the
 console sent (telem ls shows them). Writes DIR/<stream>.tsv, one row per record, array fields
@@ -244,12 +241,11 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			capture := fs.Duration("capture", 0, "capture length")
 			out := fs.String("out", "", "output folder")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if *capture < 0 || *capture > 10*time.Minute {
 					return c.Refuse("bad-capture", "--capture: want a length between 1s and 10m", nil)
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
@@ -289,10 +285,9 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 	})
 
 	register(&Cmd{
-		Name:    "telem tail",
-		Short:   "follow a stream live as decoded records",
-		Summary: "follow a stream live: new records as they arrive, decoded by the console's schema",
-		Usage:   "xbx --ticket N telem tail [--seconds N] [--fields a,b] [--capture] [STREAM]",
+		Name:  "telem tail",
+		Short: "follow a stream live as decoded records",
+		Usage: "xbx --ticket N telem tail [--seconds N] [--fields a,b] [--capture] [STREAM]",
 		Help: `
 Prints the new records of a stream as they arrive (default stream: frame), one line each, with the
 fields the console's schema names (default: every scalar field; --fields picks and orders them).
@@ -316,7 +311,6 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 			fields := fs.String("fields", "", "columns")
 			capture := fs.Bool("capture", false, "switch the capture on")
 			diff := fs.Bool("diff", false, "only changed values")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 || *secs < 1 || *secs > 3600 {
 					return c.Refuse("usage", "want at most one STREAM and --seconds 1..3600 (see: xbx telem tail --help)", nil)
@@ -325,7 +319,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 				if len(pos) == 1 {
 					name = pos[0]
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

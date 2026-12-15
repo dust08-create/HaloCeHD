@@ -124,17 +124,7 @@ func (e *rttEst) RTO() time.Duration {
 	if e.boff > base {
 		base = e.boff
 	}
-	return clampDur(base, e.cfg.Min, e.cfg.Max)
-}
-
-func clampDur(d, lo, hi time.Duration) time.Duration {
-	if d < lo {
-		return lo
-	}
-	if d > hi {
-		return hi
-	}
-	return d
+	return max(e.cfg.Min, min(base, e.cfg.Max))
 }
 
 type xlReply struct {
@@ -314,10 +304,7 @@ func (x *XL) Do(op byte, payload []byte, deadline time.Time, bcast bool) (xlResu
 	rto := x.est.RTO()
 	for attempt := 0; ; attempt++ {
 		x.send(pkt, attempt, bcast)
-		wait := rto
-		if left := time.Until(deadline); left < wait {
-			wait = left
-		}
+		wait := min(rto, time.Until(deadline))
 		if wait <= 0 {
 			return xlResult{Resends: attempt}, errTimeout
 		}
@@ -553,8 +540,6 @@ func (s StatusInfo) field(name string) (num uint32, str string, isStr, ok bool) 
 	return 0, "", false, false
 }
 
-var statusFieldNames = []string{"presents", "ticks", "frame", "netup", "boot", "map", "rx", "tx", "replay", "badsum", "badreq", "txdrop", "arps", "hellos", "bc", "nosess"}
-
 func (x *XL) Status(deadline time.Time) (StatusInfo, xlResult, error) {
 	res, err := x.callNamed("status", nil, deadline)
 	if err != nil {
@@ -597,10 +582,7 @@ func planPeek(reqs []PeekReq, maxPiece int) [][]piece {
 	need := 8
 	for i, r := range reqs {
 		for off := 0; off < r.Len; {
-			n := r.Len - off
-			if n > maxPiece {
-				n = maxPiece
-			}
+			n := min(r.Len-off, maxPiece)
 			if len(cur) >= xlMaxEntries || need+4+n > xlMaxP {
 				out = append(out, cur)
 				cur, need = nil, 8

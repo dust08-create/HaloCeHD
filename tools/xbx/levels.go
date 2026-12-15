@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // The campaign level carousel (data/levels.tsv): it wraps and opens on the level last played from it.
@@ -21,18 +22,9 @@ func loadLevels() ([]string, error) {
 	return out, nil
 }
 
-func indexOf(l []string, v string) int {
-	for i, x := range l {
-		if x == v {
-			return i
-		}
-	}
-	return -1
-}
-
 // carouselPresses is the shortest way round the wrapping carousel: RIGHT presses or LEFT presses.
 func carouselPresses(levels []string, from, to string) ([]string, error) {
-	a, b := indexOf(levels, from), indexOf(levels, to)
+	a, b := slices.Index(levels, from), slices.Index(levels, to)
 	if a < 0 || b < 0 {
 		return nil, fmt.Errorf("levels %q -> %q: both must be campaign levels (%v)", from, to, levels)
 	}
@@ -84,7 +76,7 @@ func writeMenuLast(level string) {
 // opened on the level that is `presses` away from got (RIGHT = +1, LEFT = -1). That level is what
 // `--from` should have said. "" when got is not a carousel level.
 func staleStart(levels []string, got string, presses []string) string {
-	g := indexOf(levels, got)
+	g := slices.Index(levels, got)
 	if g < 0 || len(levels) == 0 {
 		return ""
 	}

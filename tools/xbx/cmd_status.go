@@ -12,10 +12,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "status",
-		Short:   "console status: build, boot id, map, counters",
-		Summary: "console status: build, boot id, map, frame counters, link counters; --soak polls at 50 Hz and reports loss and latency",
-		Usage:   "xbx --ticket N status [--screen] [--soak D] [--hz N] [--slow D] [--bind IP]",
+		Name:  "status",
+		Short: "console status: build, boot id, map, counters",
+		Usage: "xbx --ticket N status [--screen] [--soak D] [--hz N] [--slow D]",
 		Help: `
 One status request: Present count, tick and frame counters, network-up flag, boot id, the map
 name and the link's own counters (rx, tx, replayed requests, bad checksums, bad requests,
@@ -36,7 +35,7 @@ Arguments:
   --soak D     poll for D, e.g. 10m
   --hz N       polls per second in --soak (default: data/timings.tsv soak_hz)
   --slow D     a poll slower than this counts as slow in the report (default: data/timings.tsv soak_slow_ms)
-  --bind IP    the PC adapter address
+  --bind IP    (global) the PC adapter address
   --timeout D  (global) command deadline: a command is lost only when it got no reply in this long
 
 Example:
@@ -48,10 +47,9 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 			soak := fs.Duration("soak", 0, "poll for this long")
 			hz := fs.Int("hz", 0, "polls per second")
 			slow := fs.Duration("slow", 0, "slow poll threshold")
-			bind := fs.String("bind", "", "PC adapter address")
 			withScreen := fs.Bool("screen", false, "also read the screen id (the top UI widget: which menu page is up)")
 			return func(c *Ctx, _ []string) int {
-				s, code := c.Open(*bind)
+				s, code := c.Open()
 				if s == nil {
 					return code
 				}

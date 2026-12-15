@@ -187,12 +187,12 @@ func errorsIsDown(err error) bool { return errors.Is(err, errTimeout) }
 // Open checks the seat (and renews it: each command refreshes the lock, a long one keeps doing so
 // until Close), binds UDP 7721 on the console's adapter and says hello. A non-zero code means the
 // command must return it (2 refused, 1 failed, 3 console down). Close the session.
-func (c *Ctx) Open(bind string) (*Session, int) {
+func (c *Ctx) Open() (*Session, int) {
 	if code, ok := c.RequireSeat(); !ok {
 		return nil, code
 	}
 	stop := c.keepSeat()
-	s, code := c.open2(bind)
+	s, code := c.open2(c.Bind)
 	if s == nil {
 		stop()
 		return nil, code

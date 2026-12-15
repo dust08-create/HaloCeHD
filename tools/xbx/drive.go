@@ -118,16 +118,15 @@ func writePNG(path string, w, h int, rgb []byte) error {
 
 // Shot describes one picture.
 type Shot struct {
-	Path     string  `json:"path"`
-	W        int     `json:"w"`
-	H        int     `json:"h"`
-	Size     string  `json:"size"`
-	Frame    uint32  `json:"frame"`
-	GPUus    uint32  `json:"console_gpu_us"`
-	CPUus    uint32  `json:"console_cpu_us"`
-	TotalMS  float64 `json:"total_ms"`
-	FetchMS  float64 `json:"fetch_ms"`
-	ShotNote string  `json:"-"`
+	Path    string  `json:"path"`
+	W       int     `json:"w"`
+	H       int     `json:"h"`
+	Size    string  `json:"size"`
+	Frame   uint32  `json:"frame"`
+	GPUus   uint32  `json:"console_gpu_us"`
+	CPUus   uint32  `json:"console_cpu_us"`
+	TotalMS float64 `json:"total_ms"`
+	FetchMS float64 `json:"fetch_ms"`
 }
 
 func sizeCode(name string) (uint16, error) {

@@ -8,10 +8,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "hash",
-		Short:   "crc32 and size of console files",
-		Summary: "crc32 and size of files on the console, optionally compared with local files",
-		Usage:   "xbx --ticket N hash [--against LOCALFILE] PATH...",
+		Name:  "hash",
+		Short: "crc32 and size of console files",
+		Usage: "xbx --ticket N hash [--against LOCALFILE] PATH...",
 		Help: `
 The console reads each file and reports its CRC-32 (the same CRC-32 as zip and the put/get streams)
 and size. With --against the one PATH is compared with a local file: exit 0 when both size and
@@ -30,7 +29,6 @@ transfer is still held (it ends after 60 s without progress) this waits, then sa
 Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the console failed, or the files differ; 2 refused (bad name, no seat); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			against := fs.String("against", "", "local file to compare with")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 || (*against != "" && len(pos) != 1) {
 					return c.Refuse("usage", "give PATH... (exactly one with --against); see: xbx hash --help", nil)
@@ -51,7 +49,7 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 						return c.Refuse("bad-file", err.Error(), nil)
 					}
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
