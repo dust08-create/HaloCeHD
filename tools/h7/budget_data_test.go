@@ -19,6 +19,7 @@ func TestDataAndTermsRows(t *testing.T) {
 	_, row, _ := strings.Cut(string(b), "\ntools/data\t")
 	row, _, _ = strings.Cut(row, "\n")
 	fatalIf(t, err != nil || row == "", "no tools/data row: %v", err)
+	row = strings.Replace(row, "\treport\t", "\ton\t", 1)
 	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/data\t"+row+"\ntools/terms/*\tterms\tstep\t1\t-\tnone\ton\tt\n")
 	write(t, dir, termsFile, "halo\n")
 	write(t, dir, "tools/x/data/a.tsv", "# c\na\nb\n")

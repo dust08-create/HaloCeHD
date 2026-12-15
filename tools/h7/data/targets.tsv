@@ -1,19 +1,18 @@
 key	measure	rule	param	band	grow	state	note
-targets/rows	rows	cap	20	-	none	on	#874
-tools/code	go-code	lock	-	-	budget	on	#874
-tools/code/*	go-code	step	1	-	budget	on	#874
-tools/code/h7	go-code	step	1	-	budget	on	#885
-tools/code/ratchet	go-code	step	1	-	budget	on	#885
-tools/data	data-lines	step	1	-	budget	on	#915 D-proc-265, D-proc-293: non-comment lines of tools/*/data/** and the baseline and allow files of tests/
-tools/test	go-test	step	1	-	none	on	#923
-tools/h7/checks	registry	lock	-	-	none	on	#874
+targets/rows	rows	cap	20	-	none	report	#874 # paused for clean forced-efficiency redesign (owner 12-15)
+tools/code	go-code	lock	-	-	budget	report	#874 # paused for clean forced-efficiency redesign (owner 12-15)
+tools/code/*	go-code	step	1	-	budget	report	#874 # paused for clean forced-efficiency redesign (owner 12-15)
+tools/code/h7	go-code	step	1	-	budget	report	#885 # paused for clean forced-efficiency redesign (owner 12-15)
+tools/code/ratchet	go-code	step	1	-	budget	report	#885 # paused for clean forced-efficiency redesign (owner 12-15)
+tools/data	data-lines	step	1	-	budget	report	#915 D-proc-265, D-proc-293: non-comment lines of tools/*/data/** and the baseline and allow files of tests/ # paused for clean forced-efficiency redesign (owner 12-15)
+tools/test	go-test	step	1	-	none	report	#923 # paused for clean forced-efficiency redesign (owner 12-15)
+tools/h7/checks	registry	lock	-	-	none	report	#874 # paused for clean forced-efficiency redesign (owner 12-15)
 tools/h7/bench	cpu-seconds	step	5	4%	none	report	#874
-tools/terms/*	terms	step	1	-	none	on	#874
-pm/code	pm-code	lock	-	-	none	report	#874
-xbe/release/bytes	cave-bytes	step	1	-	budget	on	#904
+tools/terms/*	terms	step	1	-	none	report	#874 # paused for clean forced-efficiency redesign (owner 12-15)
+xbe/release/bytes	cave-bytes	step	1	-	budget	report	#904 # paused for clean forced-efficiency redesign (owner 12-15)
 xbe/release/bytes/module/*	symbol-bytes	lock	-	-	budget	report	#874
-xbe/release/bytes/unassigned	symbol-bytes	step	1	-	none	on	#904
-xbe/playtest/extra	cave-bytes	cap	10485760	-	none	on	#904 D-proc-298: playtest and dev stay within 10 MB over release, the larger .xbe included
-xbe/release/pages	pagecost	lock	-	-	none	floor	#435 (release ticket: the memory manager owns every allocation); the built-image page count is a floor until then
+xbe/release/bytes/unassigned	symbol-bytes	step	1	-	none	report	#904 # paused for clean forced-efficiency redesign (owner 12-15)
+xbe/playtest/extra	cave-bytes	cap	10485760	-	none	report	#904 D-proc-298: playtest and dev stay within 10 MB over release, the larger .xbe included # paused for clean forced-efficiency redesign (owner 12-15)
+xbe/release/pages	pagecost	lock	-	-	none	report	#435 (release ticket: the memory manager owns every allocation); the built-image page count is a floor until then # paused for clean forced-efficiency redesign (owner 12-15)
 xbe/release/pages/*	pagecost	lock	-	-	budget	report	#874
-xbe/dev/region	cave-bytes	cap	10485760	-	none	on	#874
+xbe/dev/region	cave-bytes	cap	10485760	-	none	report	#874 # paused for clean forced-efficiency redesign (owner 12-15)

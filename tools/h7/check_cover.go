@@ -9,9 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -141,8 +139,8 @@ func coverFindings(ctx context.Context, e *Env, cv map[string]int64) ([]Finding,
 			delete(expired, c.ID)
 		}
 	}
-	approvals, _ := os.ReadFile(filepath.Join(stateDir(), "owner.tsv"))
 	ticket := runTicket(ctx, e)
+	_, approvals := ownerTexts(ctx, e, ticket)
 	fs := judgeRemoved(base, head, expired, string(approvals), ticket)
 	vals := readValues()
 	for _, a := range goTestTargets(e.Changes, false) { // a package that lost its tests prints no line: it holds 0 %

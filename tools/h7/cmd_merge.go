@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 func init() {
@@ -21,7 +22,8 @@ func init() {
 		Usage: "h7 merge TICKET [BRANCH]",
 		Help: `
 The PM's merge (#875), run from anywhere under the project folder; it stops at the first failure and keeps the branch.
-Needs an ok review row (.claude/pm/models.tsv) and wt/TICKET at origin/BRANCH; gates the merge result (H7_TICKET set), opens the PR, merges, installs h7.exe and xbx.exe, removes worktree and branch, closes the ticket and its parent.
+Needs an independent review on the ticket's PR (an APPROVED PR review, or a PR review or comment containing
+REVIEW: OK, at or after the branch head's commit time; read via gh) and wt/TICKET at origin/BRANCH; gates the merge result (H7_TICKET set), opens the PR, merges, installs h7.exe and xbx.exe, removes worktree and branch, closes the ticket and its parent.
 Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7 merge 875 task/875-merge`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			return func(c *Ctx, pos []string) int {
@@ -42,7 +44,7 @@ Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7
 // merger is one merge. run and gate are the seams the test replaces; everything else is the real flow.
 type merger struct {
 	c              *Ctx
-	root           string // the project folder: HaloCeHD, wt/, toolchain/, .claude/
+	root           string // the project folder: HaloCeHD, wt/, toolchain/
 	ticket, branch string
 	run            func(ctx context.Context, dir, name string, args ...string) (string, error) // trimmed stdout
 	gate           func(ctx context.Context, c *Ctx, wt, ticket string) (int, error)
@@ -62,15 +64,81 @@ func realGate(ctx context.Context, c *Ctx, wt, ticket string) (int, error) {
 	return runVerdict(c, ModeGate, opts{dir: wt, base: defaultBase, merge: true}, nil), nil
 }
 
-// reviewed is true when the latest review outcome row of the ticket in models.tsv is ok and is stamped at or after
-// `since` (the head's commit time, "2006-01-02T15:04"): a later fail cancels an earlier ok, and a review of an older head does not count.
-func reviewed(models, ticket, since string) (ok bool) {
-	for _, l := range strings.Split(models, "\n") {
-		if f := strings.Split(l, "\t"); len(f) >= 6 && f[1] == "outcome" && f[2] == ticket && f[3] == "review" {
-			ok = f[5] == "ok" && f[0] >= since
+type prReview struct {
+	State       string
+	Body        string
+	SubmittedAt time.Time
+}
+type prComment struct {
+	Body      string
+	CreatedAt time.Time
+}
+
+// hasReviewOKLine is true when any line in body (trimmed, case-insensitive) is exactly "REVIEW: OK".
+func hasReviewOKLine(body string) bool {
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	for _, line := range strings.Split(body, "\n") {
+		if strings.EqualFold(strings.TrimSpace(line), "REVIEW: OK") {
+			return true
 		}
 	}
-	return
+	return false
+}
+
+// prReviewOK is true when an APPROVED review, or a non-blocking review/comment with a standalone
+// "REVIEW: OK" line, is stamped at or after since (the head's commit time). CHANGES_REQUESTED and
+// DISMISSED reviews are ignored.
+func prReviewOK(reviews []prReview, comments []prComment, since time.Time) bool {
+	for _, r := range reviews {
+		if strings.EqualFold(r.State, "CHANGES_REQUESTED") || strings.EqualFold(r.State, "DISMISSED") {
+			continue
+		}
+		if !r.SubmittedAt.Before(since) && (strings.EqualFold(r.State, "APPROVED") || hasReviewOKLine(r.Body)) {
+			return true
+		}
+	}
+	for _, c := range comments {
+		if !c.CreatedAt.Before(since) && hasReviewOKLine(c.Body) {
+			return true
+		}
+	}
+	return false
+}
+
+// prReviewed reads the branch's PR reviews and comments through the run seam (gh in production, a table
+// in tests, so no test hits the network). Returns (true, "") on a valid review, or (false, detail).
+func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
+	sinceT, err := time.Parse(time.RFC3339, since)
+	if err != nil {
+		return false, fmt.Sprintf("invalid head commit time %q: %v", since, err)
+	}
+	out, err := m.run(ctx, m.root, "gh", "pr", "view", m.branch, "--json", "reviews,comments", "-R", repoSlug)
+	if err != nil {
+		return false, fmt.Sprintf("gh pr view failed: %v", err)
+	}
+	var v struct {
+		Reviews []struct {
+			State       string    `json:"state"`
+			Body        string    `json:"body"`
+			SubmittedAt time.Time `json:"submittedAt"`
+		} `json:"reviews"`
+		Comments []struct {
+			Body      string    `json:"body"`
+			CreatedAt time.Time `json:"createdAt"`
+		} `json:"comments"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		return false, fmt.Sprintf("invalid gh pr view JSON: %v", err)
+	}
+	reviews := make([]prReview, 0, len(v.Reviews))
+	for _, r := range v.Reviews {
+		reviews = append(reviews, prReview{r.State, r.Body, r.SubmittedAt})
+	}
+	comments := make([]prComment, 0, len(v.Comments))
+	for _, c := range v.Comments {
+		comments = append(comments, prComment{c.Body, c.CreatedAt})
+	}
+	return prReviewOK(reviews, comments, sinceT), ""
 }
 
 // stampWhy is "" when the stamp allows a merge of head g onto main (whose merge base with g is mb), else the reason.
@@ -101,14 +169,14 @@ func (m *merger) install(ctx context.Context, name string) error {
 	return err
 }
 
-// writeValues records what lives outside the repository (the PM's hooks) in H7_STATE/values.tsv, the base the budget stage uses.
-func writeValues(root string, rep *Report) {
-	n, ok := pmCode(root)
-	if !ok || stateDir() == "" {
+// writeValues records what lives outside the repository (main's coverage) in H7_STATE/values.tsv, the base
+// the budget and cover stages use. It never depends on any PM folder: a missing state dir is the only stop.
+func writeValues(_ string, rep *Report) {
+	if stateDir() == "" {
 		return
 	}
 	v := readValues()
-	v["pm/code"] = n
+	delete(v, "pm/code") // the retired PM-code row (#931): a stale value must not linger as a base
 	maps.Copy(v, coverValues(rep))
 	var b strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(v)) {
@@ -124,7 +192,7 @@ func (m *merger) do(ctx context.Context) int {
 	say := func(f string, a ...any) { fmt.Fprintf(m.c.Out, "h7 merge: "+f+"\n", a...) }
 	refuse := func(f string, a ...any) int { say("REFUSED  "+f, a...); return ExitRefused }
 	gh := func(args ...string) (string, error) {
-		return m.run(ctx, m.root, "gh", append(args, "-R", "dust08-create/HaloCeHD")...)
+		return m.run(ctx, m.root, "gh", append(args, "-R", repoSlug)...)
 	}
 	ghs := func(args ...string) string { s, _ := gh(args...); return s }
 	git := func(dir string, args ...string) (string, error) { return m.run(ctx, dir, "git", args...) }
@@ -147,9 +215,12 @@ func (m *merger) do(ctx context.Context) int {
 	if h, err2 := git(W, "rev-parse", "HEAD"); err != nil || err2 != nil || h != G {
 		return refuse("%s is not at origin/%s (%s); push or pull first", W, B, G)
 	}
-	since, _ := git(repo, "log", "-1", "--format=%cd", "--date=format-local:%Y-%m-%dT%H:%M", G)
-	if b, _ := os.ReadFile(filepath.Join(m.root, ".claude", "pm", "models.tsv")); !reviewed(string(b), T, since) {
-		return refuse("no ok review row for #%s at or after the head's commit time (%s) as the latest review row in .claude/pm/models.tsv; a reviewer's `pm_guard.py --outcome %s review <model> ok \"...\"` comes first", T, since, T)
+	since, _ := git(repo, "log", "-1", "--format=%cI", G)
+	if ok, detail := m.prReviewed(ctx, since); !ok {
+		if detail != "" {
+			return refuse("no independent review on the PR for #%s at or after the head's commit time (%s) (%s): an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
+		}
+		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s): an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since)
 	}
 	if code, err := m.gate(ctx, m.c, W, T); err != nil || code != ExitPass {
 		say("the gate did not PASS (exit %d %v); not merged, branch kept (conflicts: h7 merge-check --apply in %s)", code, err, W)
@@ -166,7 +237,7 @@ func (m *merger) do(ctx context.Context) int {
 		return refuse("stamp rejected (%s); gate again", why)
 	}
 	if st, _ := gh("pr", "view", B, "--json", "state", "-q", ".state"); st != "OPEN" {
-		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", ghs("issue", "view", T, "--json", "title", "-q", ".title"), "--body", fmt.Sprintf("Closes #%s\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)", T))
+		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", ghs("issue", "view", T, "--json", "title", "-q", ".title"), "--body", fmt.Sprintf("Closes #%s", T))
 		if err != nil {
 			return fail(err)
 		}

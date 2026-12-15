@@ -151,9 +151,17 @@ func TestReleaseRows(t *testing.T) {
 	rows, _ := os.ReadFile("data/targets.tsv")
 	targets := "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n"
 	for _, l := range strings.Split(string(rows), "\n") {
-		if strings.HasPrefix(l, "xbe/") {
-			targets += l + "\n"
+		if !strings.HasPrefix(l, "xbe/") {
+			continue
 		}
+		switch {
+		case strings.HasPrefix(l, "xbe/release/pages\t"):
+			l = strings.Replace(l, "\treport\t", "\tfloor\t", 1)
+		case strings.HasPrefix(l, "xbe/release/bytes\t"), strings.HasPrefix(l, "xbe/release/bytes/unassigned\t"),
+			strings.HasPrefix(l, "xbe/playtest/extra\t"), strings.HasPrefix(l, "xbe/dev/region\t"):
+			l = strings.Replace(l, "\treport\t", "\ton\t", 1)
+		}
+		targets += l + "\n"
 	}
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")

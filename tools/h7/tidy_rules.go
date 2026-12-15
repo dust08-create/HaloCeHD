@@ -60,9 +60,9 @@ func parseTidyRules(b []byte) ([]tidyRule, error) {
 }
 
 // tidyNever are root names tidy never moves; tidyProtected adds key/token/BIOS names; sweep tests every name inside a folder unit too, so a folder holding one is listed, never moved.
-var tidyNever = map[string]bool{"claude.md": true, "halo 720p": true, "halocehd": true, "xboxbios.bin": true, "agent": true,
+var tidyNever = map[string]bool{"agents.md": true, "pm.md": true, "claude.md": true, "halo 720p": true, "halocehd": true, "xboxbios.bin": true, "agent": true,
 	"archive": true, "ghidra": true, "oxos": true, "restore": true, "sdk docs": true, "telemetry": true, "toolchain": true,
-	"wt": true, ".claude": true, ".git": true}
+	"wt": true, ".agents": true, ".claude": true, ".git": true}
 
 func tidyProtected(name string) bool {
 	n := strings.ToLower(name)
@@ -262,11 +262,14 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 			t.add(tidyAct{r.Kind, "keep", t.rel(p), "LEFTOVER of an interrupted tidy: rename it back by hand (drop the .h7tidy-... suffix) or delete it", 0})
 			continue
 		}
+		if tidyProtected(name) {
+			continue
+		}
 		if only != nil && !matchAny(r.Pattern, name) {
 			t.add(tidyAct{r.Kind, "keep", t.rel(p), "untracked, not on the stray list in tidy.tsv: listed only", 0})
 			continue
 		}
-		if !matchAny(r.Pattern, name) || matchAny(r.Skip, name) || tidyProtected(name) {
+		if !matchAny(r.Pattern, name) || matchAny(r.Skip, name) {
 			continue
 		}
 		fi, err := os.Lstat(p)

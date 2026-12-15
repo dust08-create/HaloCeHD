@@ -1,0 +1,16 @@
+{
+  "pm-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file|run_command|swarm|invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cmd /c \"if exist ..\\toolchain\\bin\\h7.exe (..\\toolchain\\bin\\h7.exe pm-guard) else if exist ..\\..\\toolchain\\bin\\h7.exe (..\\..\\toolchain\\bin\\h7.exe pm-guard) else if exist ..\\..\\..\\toolchain\\bin\\h7.exe (..\\..\\..\\toolchain\\bin\\h7.exe pm-guard) else (h7.exe pm-guard)\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
