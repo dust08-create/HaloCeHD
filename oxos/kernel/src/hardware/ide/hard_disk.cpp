@@ -884,13 +884,11 @@ void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length) {
 }
 
 #if H720_PROBE1
-// The layout was just read (storage::DetectDiskLayout, under its lock, before any partition device is used): compare the host's partitions with it while the
-// boot-only code is there. When it is not (a quick restart, which keeps the proof of the cold start, or a late first layout read) nothing is compared. Either
-// way writes may start now: what is not proven stays read-only.
+// The layout was just read (storage::DetectDiskLayout, under its lock, before any partition device is used): the host's partitions were taken as it (Run 1) when
+// the record held some and the boot-only code was there to check their headers, or a quick restart kept what the cold start took. A late first layout read
+// (no boot-only code) used our own detection. Either way writes may start now: what is not proven stays read-only.
 void HostProofAfterLayout() {
-    if (memory::BootPagesPresent())
-        HostProofRun();
-    else if (H720HostProof.Table == 1 && !H720HostProof.Run) {
+    if (!memory::BootPagesPresent() && H720HostProof.Table == 1 && H720HostProof.Ran && !H720HostProof.Run) {
         H720HostProof.Run = 2;
         for (ULONG n = 1; n < WRITE_PARTITIONS; n++)
             H720HostProof.Reason[n] = titles::HOST_PROOF_SKIPPED;

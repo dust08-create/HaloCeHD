@@ -17,6 +17,7 @@
 // Flags HOST_PART_*, Start and Length in sectors as the host reported them, Sum the checksum of the partition's first sector (HostSectorSum) when the loader
 // read it, Number the partition number the host's answer carried (0: none).
 #pragma once
+#include <hardware/ide/disk_write_guard.h>
 
 namespace xk::titles {
 
@@ -199,24 +200,19 @@ constexpr unsigned char HOST_KEPT_START = 4;  // a start was reported
 constexpr unsigned char HOST_KEPT_SUM = 8;    // a checksum was sent
 constexpr unsigned char HOST_KEPT_BIG = 16;   // a start or length does not fit 32 bits, or start plus length does not
 constexpr unsigned char HOST_KEPT_NUMBER = 32; // the host's answer carried another partition number
-
-// Why a partition is or is not proven (HOST_PROOF_*): the PC reads one byte per partition.
-constexpr unsigned char HOST_PROOF_NOT_RUN = 0;   // the comparison has not run for it
-constexpr unsigned char HOST_PROOF_PLACE = 1;     // proven: the host's start and length are ours
-constexpr unsigned char HOST_PROOF_SUM = 2;       // unused now (was: proven by length and first-sector checksum)
-constexpr unsigned char HOST_PROOF_NO_TABLE = 3;  // no record, a record without a table, or a cold start that left nothing: nothing to compare
-constexpr unsigned char HOST_PROOF_MISSING = 4;   // the host has no such partition (it did not open, or answered with an error)
+// Why a partition is or is not in the layout and proven (HOST_PROOF_*): the PC reads one byte per partition.
+constexpr unsigned char HOST_PROOF_NOT_RUN = 0;   // the layout has not been taken yet
+constexpr unsigned char HOST_PROOF_PLACE = 1;     // taken from the host, its FATX header checks out: provable
+constexpr unsigned char HOST_PROOF_NO_TABLE = 3;  // no record, a record without a table, or a cold start that left nothing: the layout is our own detection
+constexpr unsigned char HOST_PROOF_MISSING = 4;   // the host has no such partition (it did not open, or answered with an error): it does not exist
 constexpr unsigned char HOST_PROOF_NO_LENGTH = 5; // the host answered but reported no length
-constexpr unsigned char HOST_PROOF_LENGTH = 6;    // the lengths differ
-constexpr unsigned char HOST_PROOF_START = 7;     // the starts differ
-constexpr unsigned char HOST_PROOF_NOT_OURS = 8;  // our layout has no such partition, or it is not the FATX layout the guard knows
-constexpr unsigned char HOST_PROOF_NO_SUM = 9;    // the host gave a length and no start: not proven
+constexpr unsigned char HOST_PROOF_NO_START = 9;  // the host gave a length and no start
 constexpr unsigned char HOST_PROOF_BIG = 10;      // a value does not fit 32 bits
 constexpr unsigned char HOST_PROOF_NUMBER = 11;   // the host's answer carried another partition number
 constexpr unsigned char HOST_PROOF_BAD_TABLE = 12; // the table in the record is malformed: nothing is taken from it
-constexpr unsigned char HOST_PROOF_UNREAD = 13;   // unused now
-constexpr unsigned char HOST_PROOF_SUM_DIFFERS = 14; // unused now
-constexpr unsigned char HOST_PROOF_SKIPPED = 15;  // the boot-only code was already gone when the layout was read: nothing was compared
+constexpr unsigned char HOST_PROOF_SKIPPED = 15;  // the boot-only code was already gone when the layout was read: our own detection was used
+constexpr unsigned char HOST_PROOF_HEADER = 16;   // taken, but its FATX header does not check out: in the table, read-only
+constexpr unsigned char HOST_PROOF_REFUSED = 17;  // the host's place is one no write may reach (below sector 0x400, beyond the disk, over C:): not in the table
 
 // The table of a version 3 record (Words: the record as 32-bit words, whose Magic, Self and Version the caller has checked) into Out[HAND_OVER_PART_COUNT].
 // False, with every entry zero, when the length, the magics, the count, a flag no one defined, a reserved word, or entry 0 is wrong.
@@ -269,30 +265,57 @@ static inline bool HandOverParts(const volatile unsigned long *Words, HOST_ENTRY
     return true;
 }
 
-// What this kernel knows of one partition itself.
-struct HOST_OURS {
-    bool Layout;                  // the layout is the FATX one the write guard knows: not exFAT, not foreign, not formatted since boot
-    unsigned long long Start, Length; // sectors; Length 0 = no such partition
+// The host's answers are the layout (#922, D-arch-337): HostLayoutBuild turns the kept entries into the partition table, HostLayoutHeader applies the per-partition
+// FATX header check, HostLayoutProves says whether the guard may prove the partition. Pure, so the host test runs the very code the kernel does.
+struct HOST_LAYOUT {
+    unsigned long Start, Length; // sectors; Length 0 = the partition does not exist under this layout
+    unsigned char Reason;        // HOST_PROOF_*: PLACE = taken (and, after HostLayoutHeader, its header checks out)
 };
 
-// Why partition Slot is or is not proven. Only HOST_PROOF_PLACE proves it (the host's start and length are ours); every other answer leaves it read-only. A
-// host that gives a length and no start is not proven: the length-plus-checksum proof is gone (the host kernel reports every start).
-static inline unsigned char HostProofReason(const HOST_ENTRY &Host, const HOST_OURS &Ours) {
-    if (!(Host.Flags & HOST_KEPT_OK))
-        return HOST_PROOF_MISSING;
-    if (Host.Flags & HOST_KEPT_NUMBER)
-        return HOST_PROOF_NUMBER;
-    if (!(Host.Flags & HOST_KEPT_LENGTH))
-        return HOST_PROOF_NO_LENGTH;
-    if ((Host.Flags & HOST_KEPT_BIG) || Ours.Start > 0xFFFFFFFFull || Ours.Length > 0xFFFFFFFFull - Ours.Start)
-        return HOST_PROOF_BIG;
-    if (!Ours.Layout || !Ours.Length)
-        return HOST_PROOF_NOT_OURS;
-    if (Host.Length != Ours.Length)
-        return HOST_PROOF_LENGTH;
-    if (Host.Flags & HOST_KEPT_START)
-        return Host.Start == Ours.Start ? HOST_PROOF_PLACE : HOST_PROOF_START;
-    return HOST_PROOF_NO_SUM;
+// Out[n] for every partition number the host was asked about. A partition is taken as the host reported it (start and length), except when the host did not
+// open it, gave another number, no length or no start, or a value over 32 bits (not in the table), or when the place is one no write may reach: below sector
+// 0x400, beyond the disk's end, or over C: for a partition other than C: itself (HOST_PROOF_REFUSED: not in the table either). Entry 0, the whole disk, is never
+// in it. True when at least one partition was taken.
+static inline bool HostLayoutBuild(const HOST_ENTRY *Host, unsigned long long DiskSectors, HOST_LAYOUT *Out) {
+    bool any = false;
+    for (unsigned long n = 0; n < HAND_OVER_PART_COUNT; n++) {
+        const HOST_ENTRY &h = Host[n];
+        Out[n] = {0, 0, HOST_PROOF_MISSING};
+        if (!n)
+            continue;
+        unsigned char why = HOST_PROOF_PLACE;
+        if (!(h.Flags & HOST_KEPT_OK))
+            why = HOST_PROOF_MISSING;
+        else if (h.Flags & HOST_KEPT_NUMBER)
+            why = HOST_PROOF_NUMBER;
+        else if (!(h.Flags & HOST_KEPT_LENGTH))
+            why = HOST_PROOF_NO_LENGTH;
+        else if (h.Flags & HOST_KEPT_BIG)
+            why = HOST_PROOF_BIG;
+        else if (!(h.Flags & HOST_KEPT_START))
+            why = HOST_PROOF_NO_START;
+        else if (h.Start < hardware::ide::WRITE_CACHE_FIRST || h.Start + (unsigned long long)h.Length > DiskSectors ||
+                 (n != 2 && hardware::ide::WriteTouchesC(h.Start, h.Length)))
+            why = HOST_PROOF_REFUSED;
+        Out[n].Reason = why;
+        if (why == HOST_PROOF_PLACE) {
+            Out[n].Start = h.Start;
+            Out[n].Length = h.Length;
+            any = true;
+        }
+    }
+    return any;
+}
+
+// The FATX header check of a taken partition (storage::DiskCheckFATXVolume): a failing header leaves it in the table, read-only, with its reason.
+static inline void HostLayoutHeader(HOST_LAYOUT &Part, bool HeaderOk) {
+    if (Part.Length && !HeaderOk)
+        Part.Reason = HOST_PROOF_HEADER;
+}
+
+// The guard may prove partition N (writable at level 2 when it is the game's): taken, header fine, and not C:.
+static inline bool HostLayoutProves(unsigned long N, const HOST_LAYOUT &Part) {
+    return N != 2 && Part.Length && Part.Reason == HOST_PROOF_PLACE;
 }
 
 } // namespace xk::titles

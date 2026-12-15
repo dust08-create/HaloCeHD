@@ -7,6 +7,7 @@
 #include <runtime/runtime.h>
 #include <hardware/ide/ide.h>
 #include <hardware/ide/host_proof.h>
+#include <titles/hand_over_record.h>
 #include <storage/storage.h>
 #include <storage/disk_format.h>
 #include <filesystems/filesystems.h>
@@ -406,6 +407,45 @@ static void DiskReadLayout() {
     }
 }
 
+#if H720_PROBE1
+// The host kernel's partitions are the layout (#922, D-arch-337): when the hand-over record held partitions (hardware::ide::H720HostProof), DiskPartitions are the
+// host's entries and our own detection is not consulted. A partition the host did not answer does not exist; one whose place no write may reach (titles::
+// HostLayoutBuild) is left out; one whose FATX header fails the check stays in, read-only. The check needs the boot-only code, so a cold start does it and keeps
+// the outcome in H720HostProof.Reason; a quick restart takes the table again from that. False (and DiskPartitions untouched): no usable record, or a late first
+// layout read, and the caller detects the layout itself.
+static bool DiskTakeHostLayout() {
+    using hardware::ide::H720HostProof;
+    bool cold = memory::BootPagesPresent();
+    if (H720HostProof.Table != 1 || !H720HostProof.Ran || (!cold && H720HostProof.Run != 1))
+        return false;
+    titles::HOST_ENTRY e[titles::HAND_OVER_PART_COUNT];
+    titles::HOST_LAYOUT l[titles::HAND_OVER_PART_COUNT];
+    for (ULONG n = 0; n < titles::HAND_OVER_PART_COUNT; n++)
+        e[n] = {H720HostProof.Start[n], H720HostProof.Length[n], H720HostProof.Sum[n], H720HostProof.Flags[n], H720HostProof.Status[n], H720HostProof.RawFlags[n]};
+    if (!titles::HostLayoutBuild(e, hardware::ide::DiskLengthInSectors, l))
+        return false;
+    auto sector = cold ? (PUCHAR)ExAllocatePoolWithTag(512, 'tyLI') : nullptr;
+    if (cold && !sector)
+        return false;
+    memset(DiskPartitions, 0, sizeof(DiskPartitions));
+    for (ULONG n = 1; n < titles::HAND_OVER_PART_COUNT; n++) {
+        if (cold)
+            titles::HostLayoutHeader(l[n], l[n].Length && DiskCheckFATXVolume(l[n].Start, l[n].Length, sector));
+        else if (l[n].Length && H720HostProof.Reason[n] == titles::HOST_PROOF_HEADER)
+            titles::HostLayoutHeader(l[n], false);
+        H720HostProof.Reason[n] = l[n].Reason;
+        DiskPartitions[n] = {l[n].Start, l[n].Length};
+        if (titles::HostLayoutProves(n, l[n]))
+            hardware::ide::ProveWritePartition(n, l[n].Start, l[n].Length);
+        XK_SERIAL("host layout: partition %lu start %lu length %lu: reason %u\n", n, l[n].Start, l[n].Length, (ULONG)l[n].Reason);
+    }
+    if (sector)
+        ExFreePool(sector);
+    H720HostProof.Run = 1;
+    return true;
+}
+#endif
+
 // Reads the layout once, before the first partition is used. A blank disk is formatted first; a foreign one (a PC partition table without a usable exFAT
 // volume, or a PC file system on the whole disk, and no FATX at C: or E:) is formatted after a countdown that names what it holds (spec/oxos_internal/30 §4).
 void DetectDiskLayout() {
@@ -416,8 +456,10 @@ void DetectDiskLayout() {
         // A blank or foreign disk is formatted only on a cold boot, while the boot-only code that recognises it is there: a quick reboot finds the disk the
         // cold boot left.
 #if H720_PROBE1
-        // The probe kernel only reads the layout: a blank or foreign disk is not formatted, and no countdown is shown or counted.
-        DiskReadLayout();
+        // The probe kernel only reads the layout: a blank or foreign disk is not formatted, and no countdown is shown or counted. The host kernel's partitions are
+        // the layout when the record held some; else our own detection reads it, and writes stay at level 1.
+        if (!DiskTakeHostLayout())
+            DiskReadLayout();
         XK_SERIAL("disk: format %s\n", DiskHasEXFATLayout ? "exFAT" : DiskHasForeignLayout ? "foreign (no partitions)" : "FATX");
         DiskLayoutKnown = 1;
         hardware::ide::HostProofAfterLayout(); // #780: the host's partitions against this layout, before any write can start
