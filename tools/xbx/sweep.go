@@ -166,15 +166,9 @@ func (s *Session) MakeRoom(name string, count int, bytes int64, prot map[string]
 	}
 	var mb int64
 	if f.Bytes > 0 {
-		mb = f.Bytes - bytes
-		if mb < 1 {
-			mb = 1
-		}
+		mb = max(f.Bytes-bytes, 1)
 	}
-	me := f.Entries - count
-	if me < 0 {
-		me = 0
-	}
+	me := max(f.Entries-count, 0)
 	s.rotateDev(f, es, me, mb, SweepOpts{Protect: prot}, res)
 	return res, nil
 }

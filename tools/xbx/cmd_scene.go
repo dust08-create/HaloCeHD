@@ -12,10 +12,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "scene ls",
-		Short:   "list the saved scenes with level and note",
-		Summary: "list the scene library: name, level, difficulty, a one-line note (--console also checks the console's disk)",
-		Usage:   "xbx scene ls [--level L] [--console]",
+		Name:  "scene ls",
+		Short: "list the saved scenes with level and note",
+		Usage: "xbx scene ls [--level L] [--console]",
 		Help: `
 Lists tools/xbx/data/scenes.tsv, the sidecar of the scenes on the console (D:\h720dev\scenes\NAME.bin).
 The naming convention is <level>_<zone or encounter>: a30_cliff, b30_beach, c20_library_2. Build the
@@ -35,7 +34,6 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			level := fs.String("level", "", "only this level")
 			con := fs.Bool("console", false, "also check the console's disk")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, _ []string) int {
 				rows, err := loadScenes()
 				if err != nil {
@@ -43,7 +41,7 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 				}
 				on := map[string]bool{}
 				if *con {
-					s, rc := c.Open(*bind)
+					s, rc := c.Open()
 					if s == nil {
 						return rc
 					}
@@ -94,10 +92,9 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 		},
 	})
 	register(&Cmd{
-		Name:    "scene load",
-		Short:   "jump to a saved scene",
-		Summary: "load a saved scene: the full game state of that spot (loads its level first when needed)",
-		Usage:   "xbx --ticket N scene load NAME [--map LEVEL] [--diff D]",
+		Name:  "scene load",
+		Short: "jump to a saved scene",
+		Usage: "xbx --ticket N scene load NAME [--map LEVEL] [--diff D]",
 		Help: `
 Loads D:\h720dev\scenes\NAME.bin on the console. The level (and difficulty) come from the scene's row in
 data/scenes.tsv, else from the name (a30_cliff is level a30), else --map. In the menu map one press first
@@ -112,7 +109,6 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			mp := fs.String("map", "", "level of the scene when it has no row")
 			diff := fs.String("diff", "", "difficulty: easy, normal, hard, legendary (default: the row's, else unchanged)")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
 					return c.Refuse("usage", "want: scene load NAME", nil)
@@ -150,7 +146,7 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
@@ -171,10 +167,9 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 		},
 	})
 	register(&Cmd{
-		Name:    "scene save",
-		Short:   "bookmark the current spot as a scene",
-		Summary: "bookmark the running level's full state as a scene, with a note (the way to mark a benchmark spot)",
-		Usage:   "xbx --ticket N scene save NAME [--note TEXT]",
+		Name:  "scene save",
+		Short: "bookmark the current spot as a scene",
+		Usage: "xbx --ticket N scene save NAME [--note TEXT]",
 		Help: `
 Saves the game state of the running level (Halo's core save, then a copy to D:\h720dev\scenes\NAME.bin; the folder keeps at most 32 scenes, the oldest scene no table lists goes first) and adds
 or updates the row of agent/scenes.local.tsv (local and untracked, so the checkout stays clean; name, level, map, difficulty, note). Name it <level>_<zone or
@@ -188,7 +183,6 @@ Example:
 Exit codes: 0 saved; 1 the console failed the save (not in a level, core save busy); 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			note := fs.String("note", "", "one-line note: where this is and why it is worth coming back to")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
 					return c.Refuse("usage", "want: scene save NAME [--note TEXT]", nil)
@@ -197,7 +191,7 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 				if !sceneNameRe.MatchString(name) {
 					return c.Refuse("bad-name", fmt.Sprintf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name), nil)
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}

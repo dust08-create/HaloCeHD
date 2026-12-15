@@ -8,10 +8,9 @@ import (
 
 func init() {
 	register(&Cmd{
-		Name:    "saves",
-		Short:   "list the saves found on every partition",
-		Summary: "list the saves of every partition (E:, C:, F: .. N:) as the dev build's menu scanner found them",
-		Usage:   "xbx --ticket N saves [--min-state N]",
+		Name:  "saves",
+		Short: "list the saves found on every partition",
+		Usage: "xbx --ticket N saves [--min-state N]",
 		Help: `
 Reads the result of the dev build's save scanner (#857, S2 of #772) and prints it: per drive (E: partition 1, C: partition 2, F: .. N: partitions 6 .. 14) the
 profiles, game types, damaged folders, campaign saves, folders already seen under an earlier drive (a Cerbios redirect shows one folder twice; it is listed once),
@@ -38,7 +37,6 @@ Example:
 Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range unreadable; 2 refused (no seat, a build without the scanner); 3 console down.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			minState := fs.Int("min-state", 2, "exit 1 unless the scan state is at least this")
-			bind := fs.String("bind", "", "PC adapter address")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 0 {
 					return c.Refuse("usage", "no arguments (see: xbx saves --help)", nil)
@@ -46,7 +44,7 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 				if code, ok := c.RequireSeat(); !ok {
 					return code
 				}
-				s, rc := c.Open(*bind)
+				s, rc := c.Open()
 				if s == nil {
 					return rc
 				}
@@ -97,17 +95,11 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				n := int(h.NRec)
-				if n > svsNRec {
-					n = svsNRec
-				}
+				n := min(int(h.NRec), svsNRec)
 				body := svsHdrSize + svsNPart*svsDrvSize + n*svsRecSize
 				var parts []PeekReq
 				for off := svsHdrSize; off < body; off += 1024 {
-					l := 1024
-					if off+l > body {
-						l = body - off
-					}
+					l := min(1024, body-off)
 					parts = append(parts, PeekReq{Addr: ptr + uint32(off), Len: l})
 				}
 				pres, err := s.X.Peek(parts, s.Deadline)

@@ -1,7 +1,7 @@
 key	measure	rule	param	band	grow	state	note
 targets/rows	rows	cap	20	-	none	on	#874
 tools/code	go-code	lock	-	-	budget	on	#874
-tools/code/*	go-code	step	1	-	budget	report	#874
+tools/code/*	go-code	step	1	-	budget	on	#874
 tools/code/h7	go-code	step	1	-	budget	on	#885
 tools/code/ratchet	go-code	step	1	-	budget	on	#885
 tools/test	go-test	lock	-	-	none	on	#874

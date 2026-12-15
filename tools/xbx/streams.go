@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -340,9 +339,6 @@ type RingPull struct {
 	Lost     uint32 // batches lost to ring wrap
 	Requests int
 }
-
-// ErrNoProgress: the console kept answering the same cursor with nothing.
-var errNoProgress = errors.New("the console made no progress on the cursor")
 
 // PullRing reads a ring stream from cursor up to the console's head (the ring as it stands),
 // maxb batches per request. It stops when the cursor reaches the head or the console stops
