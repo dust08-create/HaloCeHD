@@ -383,6 +383,17 @@ func TestAdaptiveStep(t *testing.T) {
 	want(t, r, "xbe/bench/lock", "FAIL", 104)
 	chk(t, get(t, r, "xbe/bench/ms").HasBand && !get(t, r, "tools/code").HasBand, r.Rows)
 
+	// A zero best/<key> never collapses anchor, and an unmeasured report band row sets Measured=false.
+	repRow := mk(row("tools/h7/bench", "step", "5", "4%", "none", "report"))
+	r, err = Judge(Input{
+		Head: repRow, Base: repRow,
+		HeadVal: m{},
+		BaseVal: m{"tools/h7/bench": 100, Best + "tools/h7/bench": 0},
+	})
+	chk(t, err == nil && r.Verdict == "PASS", err, r.Line())
+	bx := get(t, r, "tools/h7/bench")
+	chk(t, bx.HasBand && !bx.Measured && bx.Allowed == 104, bx)
+
 	// HalveStep snaps values < 0.1 to 0.
 	chk(t, HalveStep(1) == 0.5 && HalveStep(0.5) == 0.25 && HalveStep(0.25) == 0.125 && HalveStep(0.125) == 0 && HalveStep(0) == 0, "HalveStep")
 

@@ -189,7 +189,7 @@ func writeValues(_ string, rep *Report) {
 			if x.Grant > 0 && x.DefaultStep > 0 {
 				steps[x.Key] = x.DefaultStep
 			}
-			if x.HasBand && x.Verdict != "UNMEASURED" {
+			if x.HasBand && x.Measured && x.Head > 0 {
 				bk := ratchet.Best + x.Key
 				if cur, ok := v[bk]; !ok {
 					if x.Base > 0 && x.Base < x.Head {

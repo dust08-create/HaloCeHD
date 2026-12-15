@@ -39,6 +39,7 @@ type Result struct {
 	Grant       int64   `json:"grant"`
 	Over        bool    `json:"over"`
 	Touched     bool    `json:"touched"`                // the change touched the row; its counter under Touches+key is written by h7 merge (#917)
+	Measured    bool    `json:"measured,omitempty"`     // head value was present in HeadVal
 	Step        float64 `json:"step,omitempty"`         // effective step % before backoff (for h7 merge halving)
 	DefaultStep float64 `json:"default_step,omitempty"` // targets.tsv step % (for h7 merge reset on grant)
 	Backoff     bool    `json:"backoff,omitempty"`      // owner backoff active on this row
@@ -272,7 +273,7 @@ func Judge(in Input) (Report, error) {
 				rep.Expired = append(rep.Expired, "floor lapsed, keep it with: valve "+r.Key+" "+tok)
 			}
 		}
-		x := Result{Key: k, State: st, Base: b, Head: h, Touched: a > 0}
+		x := Result{Key: k, State: st, Base: b, Head: h, Touched: a > 0, Measured: hok}
 		for g, n := range grants {
 			if r.Grow == "budget" && (g == k || strings.HasPrefix(g, k+"/")) {
 				x.Grant += n
@@ -282,7 +283,7 @@ func Judge(in Input) (Report, error) {
 		x.HasBand = kind != 0 && band > 0
 		anchor := b
 		if x.HasBand {
-			if best, ok := in.BaseVal[Best+k]; ok && best < anchor {
+			if best, ok := in.BaseVal[Best+k]; ok && best > 0 && best < anchor {
 				anchor = best
 			}
 		}
