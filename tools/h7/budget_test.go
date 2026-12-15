@@ -158,8 +158,8 @@ func TestReleaseRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fb := func(name string, asm int64, x, pin string) *flavBuild { // main: asm 1000, C module 500
-		return &flavBuild{Name: name, sp: &spec{kern: &kernelPin{SHA: pin}}, A: &artifacts{AsmUsed: asm, OccSize: 500, CaveUsed: asm + 600, Xbe: []byte(x)}}
+	fb := func(name string, asm int64, x, pin string, over int64) *flavBuild { // main: asm 1000, C module 500
+		return &flavBuild{Name: name, sp: &spec{kern: &kernelPin{SHA: pin}}, A: &artifacts{AsmUsed: asm, OccSize: 500, CaveUsed: asm + 600, ImageEnd: 1<<24 + over, Xbe: []byte(x)}}
 	}
 	for _, c := range []struct {
 		name, want, x, pin string
@@ -168,16 +168,18 @@ func TestReleaseRows(t *testing.T) {
 		noBase             bool
 	}{
 		{"identical release, nothing paid", "PASS", "A", "k1", 1000, 200, 2, false},
-		{"asm-only saving", "PASS", "B", "k1", 990, 200, 2, false},
+		{"saving under 1 %", "FAIL xbe/release/bytes", "B", "k1", 990, 200, 2, false},
+		{"saving of 1 %", "PASS", "B", "k1", 980, 200, 2, false},
+		{"unassigned owes its 1 % too", "FAIL xbe/release/bytes/unassigned", "B", "k1", 1000, 200, 2, false},
 		{"changed with equal bytes", "FAIL xbe/release/bytes", "B", "k1", 1000, 200, 2, false},
 		{"bytes up", "FAIL xbe/release/bytes", "B", "k1", 1010, 200, 2, false},
 		{"pinned kernel differs", "FAIL xbe/release/bytes", "A", "k2", 1000, 200, 2, false},
-		{"playtest extra up", "FAIL xbe/playtest/extra", "B", "k1", 995, 210, 2, false},
+		{"playtest over the 10 MB cap", "FAIL xbe/playtest/extra", "B", "k1", 980, 11 << 20, 2, false},
 		{"pages up", "FAIL xbe/release/pages", "A", "k1", 1000, 200, 3, false},
 		{"missing base image", "TOOL", "A", "k1", 1000, 200, 2, true},
 	} {
-		st := &buildStage{Head: []*flavBuild{fb("release", c.asm, c.x, c.pin), fb("playtest", c.asm+c.extra, c.x, c.pin), fb("dev", c.asm+300, c.x, c.pin)},
-			Base: fb("release", 1000, "A", "k1"), BasePlay: fb("playtest", 1200, "A", "k1")}
+		st := &buildStage{Head: []*flavBuild{fb("release", c.asm, c.x, c.pin, 0), fb("playtest", c.asm+c.extra, c.x, c.pin, c.extra), fb("dev", c.asm+300, c.x, c.pin, 0)},
+			Base: fb("release", 1000, "A", "k1", 0)}
 		if c.noBase {
 			st.Base.A = nil
 		}

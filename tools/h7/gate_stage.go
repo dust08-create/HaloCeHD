@@ -40,7 +40,6 @@ type buildStage struct {
 	Root     string
 	Head     []*flavBuild // recipe order: release, playtest, dev
 	Base     *flavBuild   // the release of the merge base; nil when SameTree
-	BasePlay *flavBuild   // the playtest of the merge base (the base of the row xbe/playtest/extra); nil when SameTree
 	SameTree bool         // src/ and the build code are the same at the merge base and at head: the release is identical by construction
 	Stock    []byte
 	StockSHA string
@@ -191,14 +190,6 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 			} else {
 				sp.tc = newToolchain(br, os.LookupEnv)
 				st.Base.sp = sp
-				for i := range br.Flavours {
-					if f := &br.Flavours[i]; f.Name == "playtest" {
-						st.BasePlay = &flavBuild{Name: "playtest@main"}
-						if st.BasePlay.sp, st.BasePlay.Err = resolve(&buildArgs{}, br, absSlash(baseTmp), f.Name, br.flavourTag(gateTag, f, false, false, false)); st.BasePlay.Err == nil {
-							st.BasePlay.sp.tc = sp.tc
-						}
-					}
-				}
 			}
 		}
 	} else {
@@ -225,14 +216,9 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 				wg.Done()
 				return
 			}
-			src := func() error { return e.extractPaths(ctx, e.MergeBase, baseTmp, "src") }
-			wg.Add(1) // the playtest follows the release in this goroutine: the extraction is shared
-			do(st.Base, btv, baseG, false, src)
-			if st.BasePlay != nil && st.BasePlay.Err == nil {
-				do(st.BasePlay, btv, baseG, false, src)
-			} else {
-				wg.Done()
-			}
+			do(st.Base, btv, baseG, false, func() error {
+				return e.extractPaths(ctx, e.MergeBase, baseTmp, "src")
+			})
 		}()
 	}
 	wg.Wait()

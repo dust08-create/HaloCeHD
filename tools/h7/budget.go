@@ -24,8 +24,8 @@ import (
 // from H7_STATE/values.tsv (`key<TAB>value`); a key it lacks is unmeasured. Grants: H7_STATE/granted.tsv, approvals: H7_STATE/owner.tsv
 // (both written only by `h7 hook` from the owner's picked AskUserQuestion answers). The ticket is H7_TICKET when set, else the one
 // `Closes #N` of the branch's commits (as digits); none or several distinct ones: no ticket, so no grants. Image rows are
-// measured when the build stage ran (a src/ change); without one src/ is unchanged and the xbe rows are passed to the
-// ratchet as Unchanged (not judged). A deleted targets.tsv is judged as empty. The ticket H7_TICKET wins over the commits.
+// measured when the build stage ran (a src/ change or a change to the build code); without one the release is unchanged and
+// the xbe rows are passed to the ratchet as Unchanged (not judged). A deleted targets.tsv is judged as empty. The ticket H7_TICKET wins over the commits.
 // The CPU seconds of the run are in the report (cpu_s); the bench row stays unmeasured until a fixed benchmark exists (S5).
 
 const (
@@ -107,7 +107,7 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	}
 	v["xbe/release/bytes/unassigned"] = max(0, codeBytes(rel)-sum)
 	if play != nil && play.A != nil {
-		v["xbe/playtest/extra"] = codeBytes(play.A) - codeBytes(rel)
+		v["xbe/playtest/extra"] = play.A.ImageEnd - rel.ImageEnd
 	}
 	if dev != nil && dev.A != nil {
 		v["xbe/dev/region"] = dev.A.CaveUsed - rel.CaveUsed
@@ -193,7 +193,8 @@ var measurers = []func(context.Context, *Env, *vals) error{measureImages, measur
 // errNoBase: the merge base's image is missing, so nothing can be judged against it (a TOOL error, never a pass).
 var errNoBase = errors.New("main's release image is not available")
 
-// measureImages reads the xbe rows from the build stage. The release is touched when its hash or the pinned kernel's differs.
+// measureImages reads the xbe rows from the build stage. The release is touched when its hash or the pinned kernel's differs;
+// the playtest extra is the memory the playtest image takes over the release (its end address), a cap row.
 func measureImages(ctx context.Context, e *Env, m *vals) error {
 	st := e.stage.Load()
 	if st == nil {
@@ -212,10 +213,10 @@ func measureImages(ctx context.Context, e *Env, m *vals) error {
 		maps.Copy(m.base, hv)
 		return nil
 	}
-	if b == nil || b.A == nil || st.BasePlay == nil || st.BasePlay.A == nil {
-		return fmt.Errorf("%w: the build of the merge base is missing, or it has no playtest flavour", errNoBase)
+	if b == nil || b.A == nil {
+		return fmt.Errorf("%w: the build of the merge base is missing", errNoBase)
 	}
-	bv, err := imageVals(ctx, e, e.MergeBase, b, st.BasePlay, nil)
+	bv, err := imageVals(ctx, e, e.MergeBase, b, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -227,7 +228,9 @@ func measureImages(ctx context.Context, e *Env, m *vals) error {
 		return
 	}
 	if sha256hex(rel.A.Xbe) != sha256hex(b.A.Xbe) || pin(rel) != pin(b) {
-		m.added["xbe/release/bytes"] = 1
+		for _, k := range []string{"xbe/release/bytes", "xbe/release/bytes/unassigned"} {
+			m.added[k] = bv[k] // a touched row owes 1 % of its base (D-proc-298)
+		}
 	}
 	return nil
 }
