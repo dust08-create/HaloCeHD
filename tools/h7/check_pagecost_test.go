@@ -16,7 +16,7 @@ func pcMsgs(fs []Finding) string {
 
 func TestPagecostTable(t *testing.T) {
 	t.Parallel()
-	objs := []dcSym{{0x1000, 4095, "small"}, {0x2000, 4096, "exact"}, {0x3000, 4097, "two"}}
+	objs := []fSym{{Name: "small", Size: 4095}, {Name: "exact", Size: 4096}, {Name: "two", Size: 4097}}
 	got := pcTable(0x20000, 0x10000, objs, 0, nil)
 	want := map[string]int{"buf:exact": 1, "buf:two": 2, "cave:asm": 16, "cave:c-module": pcPages(0x10000 - 4096 - 4097)}
 	fatalIf(t, len(got) != len(want), "items %v", got)
@@ -81,8 +81,6 @@ func TestPagecostDiag(t *testing.T) {
 	fatalIf(t, len(list) != 2 || len(bad) != 1, "list %v bad %v", list, bad)
 	hits := pcDiagHits([]string{"dv_img", "occ_x", "H720Stats", "H720StatsX", "xdv_"}, list)
 	errIf(t, strings.Join(hits, " ") != "H720Stats dv_img", "hits %v", hits)
-	names := pcNames([]byte("003c5300 t pf_pre\n"), []byte("Value     Name\n003FEDB0  OCC_aa_i2p\n003C5300  dbg_x\n"))
-	errIf(t, strings.Join(names, " ") != "aa_i2p dbg_x pf_pre", "names %v", names)
 }
 
 func pcTestAlloc() *allocList {
@@ -134,7 +132,7 @@ const pcTestDis = `
 
 func TestPagecostSites(t *testing.T) {
 	t.Parallel()
-	got, ind := pcSitesC(pcTestDis, pcTestAlloc())
+	got, ind := pcSitesC(tFacts(nil, pcTestDis, "", "").Ins, pcTestAlloc())
 	var names []string
 	for n := range got {
 		names = append(names, n)
@@ -162,7 +160,7 @@ func TestPagecostSitesAsm(t *testing.T) {
 		"3b5010\t90\t<1> mov [ptr_MmAllocateContiguous], eax\n3b5020\t6a 08\t<1> push 8\n3b5022\tff\t<1> jmp OCC_se_kalloc\n3b5030\tff\t<1> call [ptr_MmAllocateContiguous]\n" +
 		"3b5040\tff\t<1> call [0x1D6728]\n3b5050\tff\t<1> call eax\n3b5052\tff\t<1> jmp [table+eax*4]\n3b5060\tff\t<1> call 0x1565A\n"
 	m := "\nValue     Name\n  00000000  003B5000  start\n  00000010  003B5010  stor\n  00000020  003B5020  tail\n  00000030  003B5030  caller\n  00000040  003B5040  slot\n  00000050  003B5050  ind\n  00000060  003B5060  addr\n"
-	as, ind := pcSitesAsm(simd, m, 0x3b5000, 0x3b5100, pcTestAlloc())
+	as, ind := pcSitesAsm(tFacts(nil, "", simd, m), 0x3b5000, 0x3b5100, pcTestAlloc())
 	var names []string
 	for n := range as {
 		names = append(names, n)
@@ -190,9 +188,9 @@ func sortStrings(s []string) {
 
 func pcTestCtx() *pcCtx {
 	return &pcCtx{
-		objs:    []dcSym{{0, 77, "tab"}},
-		mapText: "Value Name\n0005C680  OCC_SIZE\n",
-		sites:   map[string]*pcSite{"fn_a": {Sizes: []pcCallSize{{0x2000, true}, {0, false}}}, "fn_b": {Sizes: []pcCallSize{{0x1000, true}}}},
+		objs:  []fSym{{Name: "tab", Size: 77}},
+		equ:   map[string]int64{"OCC_SIZE": 0x5C680},
+		sites: map[string]*pcSite{"fn_a": {Sizes: []pcCallSize{{0x2000, true}, {0, false}}}, "fn_b": {Sizes: []pcCallSize{{0x1000, true}}}},
 		file: func(p string) (string, bool) {
 			switch p {
 			case "src/x.c":

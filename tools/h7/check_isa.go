@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 )
@@ -110,85 +109,42 @@ type isaHit struct {
 	incomp bool
 }
 
-var objLine = regexp.MustCompile(`^\s*([0-9a-f]+):\t(.*)$`)
-var fnSym = regexp.MustCompile(`(?m)^([0-9a-f]+)\s+\w+\s+F\s+\.all\s+([0-9a-f]+)\s+(\S+)\s*$`)
-
-type isaFn struct {
-	va, size int64
-	name     string
-}
-
-// isaFunctions reads the function symbols of `objdump -t` (the C module is one section, .all).
-func isaFunctions(symtab string) []isaFn {
-	var fs []isaFn
-	for _, m := range fnSym.FindAllStringSubmatch(strings.ReplaceAll(symtab, "\r\n", "\n"), -1) {
-		va, _ := strconv.ParseInt(m[1], 16, 64)
-		sz, _ := strconv.ParseInt(m[2], 16, 64)
-		fs = append(fs, isaFn{va, sz, m[3]})
-	}
-	sort.Slice(fs, func(i, j int) bool { return fs[i].va < fs[j].va })
-	return fs
-}
-
-// isaScanC judges the instructions of `objdump -d` (--no-show-raw-insn) that lie inside a function. It returns the
-// number of instructions judged and the hits.
-func (t *isaTable) scanC(dis string, fns []isaFn) (int, []isaHit) {
-	type ins struct {
-		addr int64
-		text string
-	}
-	var all []ins
-	for _, l := range strings.Split(strings.ReplaceAll(dis, "\r\n", "\n"), "\n") {
-		if m := objLine.FindStringSubmatch(l); m != nil {
-			a, _ := strconv.ParseInt(m[1], 16, 64)
-			all = append(all, ins{a, strings.TrimSpace(m[2])})
-		}
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].addr < all[j].addr })
-	var hits []isaHit
-	n := 0
-	k := 0
+// scanC judges the instructions of the C module that lie inside a function. It returns the number of instructions judged
+// and the hits.
+func (t *isaTable) scanC(cf *cFacts, fns []fSym) (n int, hits []isaHit) {
 	for _, f := range fns {
-		for k < len(all) && all[k].addr < f.va {
-			k++
-		}
-		got := 0
-		for j := k; j < len(all) && all[j].addr < f.va+f.size; j++ {
-			got++
-			n++
-			mn, ops := isaSplit(all[j].text)
-			if strings.HasPrefix(mn, "(bad)") || mn == ".byte" {
-				hits = append(hits, isaHit{addr: all[j].addr, text: all[j].text, why: "the scan does not decode to the end of the function", where: f.name, incomp: true})
-				continue
-			}
-			if why := t.judge(mn, ops); why != "" {
-				hits = append(hits, isaHit{addr: all[j].addr, text: all[j].text, why: why, where: f.name})
+		ins := cf.of(f)
+		for _, in := range ins {
+			if why, incomp := t.judgeIns(in, "the scan does not decode to the end of the function"); why != "" {
+				hits = append(hits, isaHit{addr: in.VA, text: in.Text, why: why, where: f.Name, incomp: incomp})
 			}
 		}
-		if got == 0 && f.size > 0 {
-			hits = append(hits, isaHit{addr: f.va, text: "(no instruction)", why: "the scan decoded nothing of the function", where: f.name, incomp: true})
+		n += len(ins)
+		if len(ins) == 0 && f.Size > 0 {
+			hits = append(hits, isaHit{addr: f.VA, text: "(no instruction)", why: "the scan decoded nothing of the function", where: f.Name, incomp: true})
 		}
 	}
 	return n, hits
 }
 
-// isaAsmChunks is the binary the asm SIMD lines are decoded from (each line's bytes, then an int3) and where each
-// line starts in it.
-func isaAsmChunks(simd []byte) (bin []byte, starts []int, lines []isaAsmLine) {
-	for _, l := range strings.Split(string(simd), "\n") {
-		f := strings.SplitN(l, "\t", 3)
-		if len(f) != 3 {
-			continue
+// judgeIns is judge, or bad when the decode lost step there ((bad), .byte): an incomplete scan.
+func (t *isaTable) judgeIns(in fIns, bad string) (string, bool) {
+	if strings.HasPrefix(in.Mn, "(bad)") || in.Mn == ".byte" {
+		return bad, true
+	}
+	return t.judge(in.Mn, in.Ops), false
+}
+
+// isaAsmChunks is the binary the asm lines are decoded from (each line's bytes, then an int3) and where each line
+// starts in it.
+func isaAsmChunks(asm []caveLine) (bin []byte, starts []int, lines []isaAsmLine) {
+	for _, l := range asm {
+		if code, err := hex.DecodeString(l.Hex); err == nil {
+			starts = append(starts, len(bin))
+			bin = append(bin, code...)
+			lines = append(lines, isaAsmLine{va: l.VA, src: l.Src, end: len(bin)})
+			bin = append(bin, 0xCC)
 		}
-		code, err := hex.DecodeString(f[1])
-		va, err2 := strconv.ParseInt(f[0], 16, 64)
-		if err != nil || err2 != nil {
-			continue
-		}
-		starts = append(starts, len(bin))
-		bin = append(bin, code...)
-		lines = append(lines, isaAsmLine{va: va, src: f[2], end: len(bin)})
-		bin = append(bin, 0xCC)
 	}
 	return bin, starts, lines
 }
@@ -199,35 +155,23 @@ type isaAsmLine struct {
 	end int // where the line's bytes end in the chunk binary: the int3 that follows must decode there
 }
 
-// scanAsm judges the decoded chunks. dis is `objdump -D -b binary -m i386` over the chunks of isaAsmChunks.
-func (t *isaTable) scanAsm(dis string, starts []int, lines []isaAsmLine) (int, []isaHit) {
+// scanAsm judges the decoded chunks: ins is `objdump -D -b binary -m i386` over the chunks of isaAsmChunks.
+func (t *isaTable) scanAsm(ins []fIns, starts []int, lines []isaAsmLine) (int, []isaHit) {
 	var hits []isaHit
 	n := 0
 	int3At := map[int64]bool{}
-	for _, l := range strings.Split(strings.ReplaceAll(dis, "\r\n", "\n"), "\n") {
-		m := objLine.FindStringSubmatch(l)
-		if m == nil {
-			continue
-		}
-		off, _ := strconv.ParseInt(m[1], 16, 64)
-		i := sort.Search(len(starts), func(i int) bool { return int64(starts[i]) > off }) - 1
+	for _, in := range ins {
+		i := sort.Search(len(starts), func(i int) bool { return int64(starts[i]) > in.VA }) - 1
 		if i < 0 {
 			continue
 		}
-		text := strings.TrimSpace(m[2])
-		mn, ops := isaSplit(text)
-		if mn == "int3" {
-			int3At[off] = true
+		if in.Mn == "int3" {
+			int3At[in.VA] = true
 			continue
 		}
 		n++
-		why := t.judge(mn, ops)
-		incomp := false
-		if strings.HasPrefix(mn, "(bad)") || mn == ".byte" {
-			why, incomp = "the bytes of the line do not decode", true
-		}
-		if why != "" {
-			hits = append(hits, isaHit{addr: lines[i].va + (off - int64(starts[i])), text: text, why: why, where: strings.TrimSpace(lines[i].src), asm: true, incomp: incomp})
+		if why, incomp := t.judgeIns(in, "the bytes of the line do not decode"); why != "" {
+			hits = append(hits, isaHit{addr: lines[i].va + (in.VA - int64(starts[i])), text: in.Text, why: why, where: strings.TrimSpace(lines[i].src), asm: true, incomp: incomp})
 		}
 	}
 	// full coverage: the int3 after every line must decode at the end of its bytes, else the decode lost step in it
@@ -301,48 +245,33 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 	if len(a.Simd) == 0 {
 		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
 	}
+	cf, err := fb.facts(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	bin, starts, lines := isaAsmChunks(cf.Asm)
+	if len(bin) == 0 {
+		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
+	}
 	dir, err := os.MkdirTemp("", "h7-isa-")
 	if err != nil {
 		return nil, "", err
 	}
 	defer os.RemoveAll(dir)
-	elf := filepath.ToSlash(filepath.Join(dir, "occ.elf"))
-	if err := os.WriteFile(elf, a.Elf, 0o644); err != nil {
+	bf := filepath.ToSlash(filepath.Join(dir, "asm.bin"))
+	if err := os.WriteFile(bf, bin, 0o644); err != nil {
 		return nil, "", err
 	}
-	od := fb.sp.tc.prog("objdump")
-	bin, starts, lines := isaAsmChunks(a.Simd)
-	var symtab, dis, adis string
-	var e1, e2, e3 error
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); symtab, e1 = runTool(ctx, "", od, "-t", elf) }()
-	go func() { defer wg.Done(); dis, e2 = runTool(ctx, "", od, "-d", "-j", ".all", "--no-show-raw-insn", elf) }()
-	if len(bin) > 0 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			bf := filepath.ToSlash(filepath.Join(dir, "asm.bin"))
-			if e3 = os.WriteFile(bf, bin, 0o644); e3 == nil {
-				adis, e3 = runTool(ctx, "", od, "-D", "-b", "binary", "-m", "i386", "--no-show-raw-insn", bf)
-			}
-		}()
+	adis, err := runTool(ctx, "", fb.sp.tc.prog("objdump"), "-D", "-b", "binary", "-m", "i386", "--no-show-raw-insn", bf)
+	if err != nil {
+		return nil, "", err
 	}
-	wg.Wait()
-	if len(bin) == 0 {
-		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
-	}
-	for _, e := range []error{e1, e2, e3} {
-		if e != nil {
-			return nil, "", e
-		}
-	}
-	fns := isaFunctions(symtab)
+	fns := cf.funcs(".all")
 	if len(fns) == 0 {
 		return nil, "", fmt.Errorf("no C function symbols found in the linked module; refusing an empty scan")
 	}
-	nc, hits := tab.scanC(dis, fns)
-	na, ahits := tab.scanAsm(adis, starts, lines)
+	nc, hits := tab.scanC(cf, fns)
+	na, ahits := tab.scanAsm(newFacts(nil, adis, "", "").Ins, starts, lines)
 	if na == 0 {
 		return nil, "", fmt.Errorf("the asm decode produced no instruction; refusing an empty scan")
 	}

@@ -228,14 +228,8 @@ func reldevDerive(ctx context.Context, t *fileTree, root, cc string) (*reldevSet
 // reldevMapNames are the symbol names of a NASM map (`Value  Name` rows, value 8 hex digits).
 func reldevMapNames(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, l := range strings.Split(text, "\n") {
-		f := strings.Fields(l)
-		if len(f) != 2 || len(f[0]) != 8 {
-			continue
-		}
-		if _, err := strconv.ParseUint(f[0], 16, 32); err == nil {
-			out[f[1]] = true
-		}
+	for n := range newFacts(nil, "", "", text).Map.Equ {
+		out[n] = true
 	}
 	return out
 }

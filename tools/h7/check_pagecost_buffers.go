@@ -47,20 +47,8 @@ type pcBuf struct {
 
 func parsePcBuffers(text string) (rows []pcBuf, bad []Finding) {
 	seen := map[string]bool{}
-	for i, line := range strings.Split(normNL(text), "\n") {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		f := strings.Split(line, "\t")
-		fail := func(why string) {
-			bad = append(bad, Finding{File: buffersList, Line: i + 1, Rule: "pagecost", Msg: why + ": " + line,
-				Fix: "write the line as name, site, size, flavours, ticket (#N), reason (TAB separated; see the header)"})
-		}
-		if len(f) != 6 {
-			fail(fmt.Sprintf("%d column(s), want 6", len(f)))
-			continue
-		}
-		b := pcBuf{Name: f[0], Size: f[2], Ticket: f[4], Why: f[5], Line: i + 1, Flavours: f[3]}
+	bad = ledgerRows(text, buffersList, "pagecost", "write the line as name, site, size, flavours, ticket (#N), reason (TAB separated; see the header)", 6, func(f []string, line int) string {
+		b := pcBuf{Name: f[0], Size: f[2], Ticket: f[4], Why: f[5], Line: line, Flavours: f[3]}
 		for _, s := range strings.Split(f[1], ",") {
 			if s = strings.TrimSpace(s); s != "" {
 				b.Sites = append(b.Sites, s)
@@ -80,27 +68,27 @@ func parsePcBuffers(text string) (rows []pcBuf, bad []Finding) {
 		}
 		switch {
 		case b.Name == "" || seen[b.Name]:
-			fail("name is empty or twice")
+			return "name is empty or twice"
 		case len(b.Sites) == 0:
-			fail("a buffer needs at least one allocation site")
+			return "a buffer needs at least one allocation site"
 		case !okFl:
-			fail("flavours is a comma list of release, playtest, dev, floor")
+			return "flavours is a comma list of release, playtest, dev, floor"
 		case !pcTicket.MatchString(b.Ticket) || strings.TrimSpace(b.Why) == "":
-			fail("ticket (#N) and reason must be written")
-		default:
-			seen[b.Name] = true
-			rows = append(rows, b)
+			return "ticket (#N) and reason must be written"
 		}
-	}
+		seen[b.Name] = true
+		rows = append(rows, b)
+		return ""
+	})
 	return rows, bad
 }
 
 // pcCtx is what a size can be read from.
 type pcCtx struct {
-	objs    []dcSym
-	mapText string
-	sites   map[string]*pcSite
-	file    func(path string) (string, bool) // the source of the commit
+	objs  []fSym
+	equ   map[string]int64 // the map's equates
+	sites map[string]*pcSite
+	file  func(path string) (string, bool) // the source of the commit
 }
 
 var pcNum = regexp.MustCompile(`^(0x[0-9A-Fa-f]+|\d+)$`)
@@ -119,16 +107,15 @@ func (c *pcCtx) factor(term string) (pcSz, error) {
 		return pcSz{n, false}, err
 	case strings.HasPrefix(term, "sym:"):
 		for _, o := range c.objs {
-			if o.name == term[4:] {
-				return pcSz{o.size, false}, nil
+			if o.Name == term[4:] {
+				return pcSz{o.Size, false}, nil
 			}
 		}
 		return pcSz{}, fmt.Errorf("no static object %s in the C module", term[4:])
 	case strings.HasPrefix(term, "equ:"):
-		for _, l := range strings.Split(normNL(c.mapText), "\n") {
-			if f := strings.Fields(l); len(f) == 2 && pcHex.MatchString(f[0]) && (f[1] == "OCC_"+term[4:] || f[1] == term[4:]) {
-				n, _ := strconv.ParseInt(f[0], 16, 64)
-				return pcSz{n, false}, nil
+		for _, n := range []string{"OCC_" + term[4:], term[4:]} {
+			if v, ok := c.equ[n]; ok {
+				return pcSz{v, false}, nil
 			}
 		}
 		return pcSz{}, fmt.Errorf("no equate %s in the map", term[4:])
@@ -509,20 +496,13 @@ type pcIndRow struct {
 }
 
 func parsePcIndirect(text string) (rows []pcIndRow, bad []Finding) {
-	for i, line := range strings.Split(normNL(text), "\n") {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
+	bad = ledgerRows(text, indirectList, "pagecost", "write function, count, ticket (#N), reason (TAB separated)", 4, func(f []string, line int) string {
+		n, err := strconv.Atoi(f[1])
+		if err != nil || f[0] == "" || n < 0 || !pcTicket.MatchString(f[2]) || strings.TrimSpace(f[3]) == "" {
+			return "bad line"
 		}
-		f := strings.Split(line, "\t")
-		n, err := 0, error(nil)
-		if len(f) == 4 {
-			n, err = strconv.Atoi(f[1])
-		}
-		if len(f) != 4 || err != nil || f[0] == "" || n < 0 || !pcTicket.MatchString(f[2]) || strings.TrimSpace(f[3]) == "" {
-			bad = append(bad, Finding{File: indirectList, Line: i + 1, Rule: "pagecost", Msg: "bad line: " + line, Fix: "write function, count, ticket (#N), reason (TAB separated)"})
-			continue
-		}
-		rows = append(rows, pcIndRow{f[0], n, f[2], f[3], i + 1})
-	}
+		rows = append(rows, pcIndRow{f[0], n, f[2], f[3], line})
+		return ""
+	})
 	return rows, bad
 }
