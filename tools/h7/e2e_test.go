@@ -23,9 +23,7 @@ func git(t *testing.T, dir, email string, args ...string) string {
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL="+email, "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL="+email)
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
+	fatalIf(t, err != nil, "git %v: %v\n%s", args, err, out)
 	return string(out)
 }
 
@@ -156,22 +154,12 @@ func TestGateCleanBranchPasses(t *testing.T) {
 	git(t, dir, okEmail, "add", "docs/a.md")
 	commit(t, dir, okEmail, "docs")
 	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
-	if code != ExitPass || rep.Verdict != VPass {
-		t.Fatalf("exit %d: %s", code, txt)
-	}
-	if !strings.HasPrefix(txt, "h7 gate: PASS") || strings.Count(txt, "\n") != 1 {
-		t.Errorf("a pass is one verdict line, got %q", txt)
-	}
-	if finding(rep, "emails").Verdict != VPass || finding(rep, "control_char").Verdict != VPass || finding(rep, "no-python").Verdict != VSkipped {
-		t.Errorf("selection: %+v", rep.Checks)
-	}
-	if finding(rep, "no-python").SkippedBecause == "" || finding(rep, "emails").RanBecause == "" {
-		t.Error("the JSON must say why each check ran or was skipped")
-	}
+	fatalIf(t, code != ExitPass || rep.Verdict != VPass, "exit %d: %s", code, txt)
+	errIf(t, !strings.HasPrefix(txt, "h7 gate: PASS") || strings.Count(txt, "\n") != 1, "a pass is one verdict line, got %q", txt)
+	errIf(t, finding(rep, "emails").Verdict != VPass || finding(rep, "control_char").Verdict != VPass || finding(rep, "no-python").Verdict != VSkipped, "selection: %+v", rep.Checks)
+	errIf(t, finding(rep, "no-python").SkippedBecause == "" || finding(rep, "emails").RanBecause == "", "the JSON must say why each check ran or was skipped")
 	stamp, err := os.ReadFile(filepath.Join(dir, "builds", "gate", rep.Head+".json"))
-	if err != nil || !strings.Contains(string(stamp), `"verdict": "PASS"`) {
-		t.Errorf("no PASS stamp for head: %v %s", err, stamp)
-	}
+	errIf(t, err != nil || !strings.Contains(string(stamp), `"verdict": "PASS"`), "no PASS stamp for head: %v %s", err, stamp)
 }
 
 func TestGateFaultPerCheck(t *testing.T) {
@@ -213,17 +201,11 @@ func TestGateFaultPerCheck(t *testing.T) {
 			email := f.inject(t, dir)
 			commit(t, dir, email, "fault")
 			code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
-			if code != ExitFail || rep.Verdict != VFail {
-				t.Fatalf("exit %d, want 1: %s", code, txt)
-			}
+			fatalIf(t, code != ExitFail || rep.Verdict != VFail, "exit %d, want 1: %s", code, txt)
 			r := finding(rep, f.check)
-			if r.Verdict != VFail || len(r.Findings) == 0 {
-				t.Fatalf("%s did not fail: %+v", f.check, r)
-			}
+			fatalIf(t, r.Verdict != VFail || len(r.Findings) == 0, "%s did not fail: %+v", f.check, r)
 			for _, o := range rep.Checks {
-				if o.ID != f.check && o.Verdict == VFail {
-					t.Errorf("%s also failed: %+v", o.ID, o.Findings)
-				}
+				errIf(t, o.ID != f.check && o.Verdict == VFail, "%s also failed: %+v", o.ID, o.Findings)
 			}
 			var line string
 			for _, l := range strings.Split(txt, "\n") {
@@ -231,12 +213,8 @@ func TestGateFaultPerCheck(t *testing.T) {
 					line = l
 				}
 			}
-			if !strings.Contains(line, "fix: ") || !strings.Contains(line, f.fixHas) {
-				t.Errorf("the failure line lacks its fix (%q): %q", f.fixHas, line)
-			}
-			if !strings.HasPrefix(txt, "h7 gate: FAIL") {
-				t.Errorf("verdict line: %q", txt)
-			}
+			errIf(t, !strings.Contains(line, "fix: ") || !strings.Contains(line, f.fixHas), "the failure line lacks its fix (%q): %q", f.fixHas, line)
+			errIf(t, !strings.HasPrefix(txt, "h7 gate: FAIL"), "verdict line: %q", txt)
 		})
 	}
 }
@@ -250,9 +228,7 @@ func TestGateRefusals(t *testing.T) {
 	}
 	write(t, dir, "README.md", "dirty\n")
 	code, _, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
-	if code != ExitRefused || !strings.Contains(txt, "REFUSED") || !strings.Contains(txt, "commit or stash") {
-		t.Errorf("dirty tree: %d %s", code, txt)
-	}
+	errIf(t, code != ExitRefused || !strings.Contains(txt, "REFUSED") || !strings.Contains(txt, "commit or stash"), "dirty tree: %d %s", code, txt)
 	if code, _, _ := h7(t, "gate", "-C", t.TempDir(), "--base", "main", "--allow-base"); code != ExitRefused {
 		t.Errorf("not a repository: %d", code)
 	}
@@ -270,19 +246,13 @@ func TestCheckSeesTheWorkingTree(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
 	code, rep, _ := h7(t, "check", "-C", dir, "--base", "main", "--allow-base")
-	if code != ExitPass || finding(rep, "no-python").Verdict != VSkipped {
-		t.Fatalf("clean tree: %d %+v", code, rep.Checks)
-	}
+	fatalIf(t, code != ExitPass || finding(rep, "no-python").Verdict != VSkipped, "clean tree: %d %+v", code, rep.Checks)
 	write(t, dir, "tools/untracked.py", "print(1)\n")
 	write(t, dir, "notes.md", "ctl \x02\n")
 	code, rep, txt := h7(t, "check", "-C", dir, "--base", "main", "--allow-base")
-	if code != ExitFail || finding(rep, "no-python").Verdict != VFail || finding(rep, "control_char").Verdict != VFail {
-		t.Fatalf("working tree faults: %d\n%s", code, txt)
-	}
+	fatalIf(t, code != ExitFail || finding(rep, "no-python").Verdict != VFail || finding(rep, "control_char").Verdict != VFail, "working tree faults: %d\n%s", code, txt)
 	code, rep, _ = h7(t, "check", "-C", dir, "--base", "main", "--allow-base", "no-python")
-	if code != ExitFail || finding(rep, "control_char").Verdict != VSkipped || finding(rep, "control_char").SkippedBecause != "not named" {
-		t.Errorf("named check: %d %+v", code, rep.Checks)
-	}
+	errIf(t, code != ExitFail || finding(rep, "control_char").Verdict != VSkipped || finding(rep, "control_char").SkippedBecause != "not named", "named check: %d %+v", code, rep.Checks)
 }
 
 func readStamp(t *testing.T, dir, head string) (Report, error) {
@@ -306,13 +276,9 @@ func TestGateBaseRule(t *testing.T) {
 	commit(t, dir, okEmail, "fault")
 	head := strings.TrimSpace(git(t, dir, okEmail, "rev-parse", "HEAD"))
 	code, rep, _ := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
-	if code != ExitFail {
-		t.Fatalf("exit %d", code)
-	}
+	fatalIf(t, code != ExitFail, "exit %d", code)
 	st, err := readStamp(t, dir, head)
-	if err != nil || st.Verdict != VFail || st.Base != "main" || st.BaseSHA == "" || st.MergeBase != rep.MergeBase || st.MergeBase == "" {
-		t.Fatalf("stamp must carry verdict, base, base_sha and merge_base: %+v %v", st, err)
-	}
+	fatalIf(t, err != nil || st.Verdict != VFail || st.Base != "main" || st.BaseSHA == "" || st.MergeBase != rep.MergeBase || st.MergeBase == "", "stamp must carry verdict, base, base_sha and merge_base: %+v %v", st, err)
 	if code, _, txt := h7(t, "gate", "-C", dir, "--base", "HEAD"); code != ExitRefused || !strings.Contains(txt, "--allow-base") {
 		t.Errorf("--base HEAD: %d %s", code, txt)
 	}
@@ -340,9 +306,7 @@ func TestGateRemovesTheOldStampAndFailsWhenItCannotWrite(t *testing.T) {
 	}
 	write(t, dir, "builds", "a file where the directory must go\n") // MkdirAll cannot succeed
 	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base")
-	if code != ExitTool || rep.Verdict != VTool || !strings.Contains(txt, "stamp could not be written") {
-		t.Errorf("stamp failure: %d %s", code, txt)
-	}
+	errIf(t, code != ExitTool || rep.Verdict != VTool || !strings.Contains(txt, "stamp could not be written"), "stamp failure: %d %s", code, txt)
 }
 
 func TestMissingGitIsATool(t *testing.T) {

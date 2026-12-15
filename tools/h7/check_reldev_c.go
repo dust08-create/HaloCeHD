@@ -177,25 +177,13 @@ var cDefMacros = map[string]bool{"PF_THUNK": true}
 
 var cNotDecl = map[string]bool{"__attribute__": true, "__declspec": true, "__asm__": true, "asm": true, "sizeof": true, "_Alignas": true}
 
-func cHasWord(st []cTok, w string) bool { return slices.ContainsFunc(st, func(t cTok) bool { return t.id == w }) }
-
-func cHasP(st []cTok, c byte) bool {
-	for _, t := range st {
-		if t.isP(c) {
-			return true
-		}
-	}
-	return false
+func cHasWord(st []cTok, w string) bool {
+	return slices.ContainsFunc(st, func(t cTok) bool { return t.id == w })
 }
 
-func cPos(st []cTok, c byte) int {
-	for i, t := range st {
-		if t.isP(c) {
-			return i
-		}
-	}
-	return -1
-}
+func cPos(st []cTok, c byte) int { return slices.IndexFunc(st, func(t cTok) bool { return t.isP(c) }) }
+
+func cHasP(st []cTok, c byte) bool { return cPos(st, c) >= 0 }
 
 // cDropAttrs drops `__attribute__((..))` and friends with their parentheses.
 func cDropAttrs(raw []cTok) []cTok {

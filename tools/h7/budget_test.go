@@ -32,9 +32,7 @@ func TestToolVals(t *testing.T) {
 			t.Errorf("%s = %d, want %d", k, got[k], v)
 		}
 	}
-	if len(got) != len(want) {
-		t.Errorf("%v", got)
-	}
+	errIf(t, len(got) != len(want), "%v", got)
 }
 
 // Packing lines pays nothing: the same tokens on one line count the same (hole 8).
@@ -70,10 +68,10 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	dir := t.TempDir()
 	code := func(n int) string { return "package x\n\n" + strings.Repeat("var a = 1\n", n) }
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
-	putFx(t, dir, termsFile, "halo\n")
-	putFx(t, dir, "tools/x/a.go", code(200))
-	putFx(t, dir, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
+	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tnone\ton\tt\ntargets/rows\trows\tcap\t20\t-\tnone\ton\tt\n")
+	write(t, dir, termsFile, "halo\n")
+	write(t, dir, "tools/x/a.go", code(200))
+	write(t, dir, "tools/y/a.go", code(50)) // never touched: its row is not judged, so it never fails even at head = base
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
@@ -82,17 +80,13 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		lines int
 		want  string
 	}{{"grows", 210, "FAIL"}, {"touched", 200, "FAIL"}, {"shrinks", 150, "PASS"}} { // D-proc-293: a touched row pays 1 % of its base
-		putFx(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
+		write(t, dir, "tools/x/a.go", strings.Replace(code(c.lines), "1", c.name[:1], 1))
 		gitFx(t, dir, "commit", "-q", "-a", "-m", c.name)
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
-		if err != nil || rep != nil {
-			t.Fatalf("%v %+v", err, rep)
-		}
+		fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
 		r := &Report{}
 		addBudget(context.Background(), e, r)
-		if len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil {
-			t.Fatalf("%s: %+v", c.name, r)
-		}
+		fatalIf(t, len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil, "%s: %+v", c.name, r)
 		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=793 pay=") || c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " tools/code/x/a.go") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
 			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
 		}
@@ -100,7 +94,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(state, "ratchet.tsv")); strings.Count(string(b), "\ttools/code/x\t") != 3 {
 		t.Errorf("ratchet.tsv: %q", b)
 	}
-	putFx(t, dir, termsFile, "[")
+	write(t, dir, termsFile, "[")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "bad terms")
 	e, _, _ := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 	if r := (&Report{}); func() bool { addBudget(context.Background(), e, r); return r.Checks[0].Verdict != "FAIL" }() {
@@ -114,25 +108,21 @@ func TestBudgetDeletedFileAndImageRowWithoutBuild(t *testing.T) {
 	t.Setenv("H7_STATE", state)
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
-	putFx(t, dir, termsFile, "halo\n")
-	putFx(t, dir, "tools/x/a.go", "package x\n")
+	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\nxbe/dev/region\tcave-bytes\tcap\t100\t-\tnone\ton\tt\n")
+	write(t, dir, termsFile, "halo\n")
+	write(t, dir, "tools/x/a.go", "package x\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
 	judge := func() CheckResult {
 		e, rep, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
-		if err != nil || rep != nil {
-			t.Fatalf("%v %+v", err, rep)
-		}
+		fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
 		r := &Report{}
 		addBudget(context.Background(), e, r)
-		if len(r.Checks) != 1 {
-			t.Fatalf("no budget row: %+v", r)
-		}
+		fatalIf(t, len(r.Checks) != 1, "no budget row: %+v", r)
 		return r.Checks[0]
 	}
-	putFx(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
+	write(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "tools only")
 	if c := judge(); c.Verdict != "PASS" {
 		t.Errorf("an on image row failed with no build: %+v", c)
@@ -163,13 +153,13 @@ func TestReleaseRows(t *testing.T) {
 	}
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	putFx(t, dir, targetsFile, targets)
-	putFx(t, dir, termsFile, "halo\n")
-	putFx(t, dir, "tools/x/a.go", "package x\n")
+	write(t, dir, targetsFile, targets)
+	write(t, dir, termsFile, "halo\n")
+	write(t, dir, "tools/x/a.go", "package x\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
-	putFx(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
+	write(t, dir, "tools/x/a.go", "package x\n\nvar a = 1\n")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "work")
 	e, _, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
 	if err != nil {
@@ -223,9 +213,7 @@ func TestReleaseRows(t *testing.T) {
 		for _, seg := range strings.Split(got, " | ") {
 			hit = hit || strings.HasPrefix(seg, key+" ") && strings.Contains(seg, " FAIL ")
 		}
-		if !strings.HasPrefix(got, verdict) || !hit {
-			t.Errorf("%s: want %s, got %s", c.name, c.want, got)
-		}
+		errIf(t, !strings.HasPrefix(got, verdict) || !hit, "%s: want %s, got %s", c.name, c.want, got)
 	}
 }
 
@@ -236,20 +224,18 @@ func TestBuildCodeSelectsAndKeys(t *testing.T) {
 		for _, d := range Select(checks, []Change{{Status: 'M', Path: p}}, nil, false) {
 			ran[d.Check.ID] = d.Run
 		}
-		if !ran["build"] || !ran["release"] || !ran["pagecost"] {
-			t.Errorf("%s does not select the build stage: %v", p, ran)
-		}
+		errIf(t, !ran["build"] || !ran["release"] || !ran["pagecost"], "%s does not select the build stage: %v", p, ran)
 	}
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	putFx(t, dir, "tools/h7/build.go", "package main\n")
-	putFx(t, dir, "src/a.c", "int a;\n")
+	write(t, dir, "tools/h7/build.go", "package main\n")
+	write(t, dir, "src/a.c", "int a;\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "a")
-	putFx(t, dir, "tools/h7/other.go", "package main\n")
+	write(t, dir, "tools/h7/other.go", "package main\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "b")
-	putFx(t, dir, "tools/h7/build.go", "package main\n\nvar x = 1\n")
+	write(t, dir, "tools/h7/build.go", "package main\n\nvar x = 1\n")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "c")
 	ctx := context.Background()
 	k := func(rev string) string { s, _ := srcKey(ctx, dir, rev); return s }

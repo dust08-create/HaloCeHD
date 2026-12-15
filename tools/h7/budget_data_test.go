@@ -15,11 +15,11 @@ func TestDataAndTermsRows(t *testing.T) {
 	t.Setenv("H7_STATE", state)
 	t.Setenv("H7_TICKET", "7")
 	gitFx(t, dir, "init", "-q", "-b", "main")
-	putFx(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/data\tdata-lines\tlock\t-\t-\tbudget\ton\tt\ntools/terms/*\tterms\tstep\t1\t-\tnone\ton\tt\n")
-	putFx(t, dir, termsFile, "halo\n")
-	putFx(t, dir, "tools/x/data/a.tsv", "# c\na\nb\n")
-	putFx(t, dir, "tests/x_baseline.txt", "a\n")
-	putFx(t, dir, "tools/x/a.go", "package x\n\n// halo\nvar a = 1\n")
+	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/data\tdata-lines\tlock\t-\t-\tbudget\ton\tt\ntools/terms/*\tterms\tstep\t1\t-\tnone\ton\tt\n")
+	write(t, dir, termsFile, "halo\n")
+	write(t, dir, "tools/x/data/a.tsv", "# c\na\nb\n")
+	write(t, dir, "tests/x_baseline.txt", "a\n")
+	write(t, dir, "tools/x/a.go", "package x\n\n// halo\nvar a = 1\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
@@ -33,7 +33,7 @@ func TestDataAndTermsRows(t *testing.T) {
 		return r.Checks[0]
 	}
 	step := func(rel, body string) CheckResult {
-		putFx(t, dir, rel, body)
+		write(t, dir, rel, body)
 		gitFx(t, dir, "commit", "-q", "-a", "-m", "step")
 		return judge()
 	}

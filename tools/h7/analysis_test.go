@@ -193,19 +193,11 @@ func TestFnHashesRelocationTypeAndOffsetStay(t *testing.T) {
 		h[x[2]] = x[0]
 	}
 	// f1 (PC32) and f2 (PLT32) share bytes; the relocation type is part of the hash
-	if h["f1"] == h["f2"] {
-		t.Error("PC32 and PLT32 relocations hash alike")
-	}
-	if h["f1"] == h["f3"] {
-		t.Error("another byte (0x91) must change the hash")
-	}
+	errIf(t, h["f1"] == h["f2"], "PC32 and PLT32 relocations hash alike")
+	errIf(t, h["f1"] == h["f3"], "another byte (0x91) must change the hash")
 	// constants of a mergeable string section are read: "a" and "b" differ, g1 and g3 point at the same "a"
-	if h["g1"] == h["g2"] {
-		t.Error("puts(\"a\") and puts(\"b\") hash alike")
-	}
-	if h["g1"] != h["g3"] {
-		t.Error("two functions with the same code and the same string are not told equal")
-	}
+	errIf(t, h["g1"] == h["g2"], "puts(\"a\") and puts(\"b\") hash alike")
+	errIf(t, h["g1"] != h["g3"], "two functions with the same code and the same string are not told equal")
 }
 
 func TestCallsAndFuncs(t *testing.T) {
@@ -263,19 +255,13 @@ func TestNmAndLdText(t *testing.T) {
 		".text                |00000000|   t  |         SECTION|        |     |.text.a\n"
 	got := definedSymbols(nm)
 	want := []nmDef{{"occ_main", true, ".text.occ_main"}, {"loc", false, ".data.loc"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("%+v", got)
-	}
+	errIf(t, !reflect.DeepEqual(got, want), "%+v", got)
 	ld := "ld: removing unused section '.text.dead_fn' in file 'occ.o'\nld: removing unused section '.rodata.str1.1' in file 'occ.o'\n" +
 		"ld: removing unused section '.data.old' in file 'libhal.a(rt.o)'\nld: removing unused section '.text.old' in file 'x.o'\n"
 	c := gcCounts(ld)
-	if c["dead_fn"] != 1 || c["old"] != 2 || len(c) != 2 {
-		t.Errorf("%v", c)
-	}
-	if !cloneKept("f", []string{"f", "f.part.1", "g"}, map[string]bool{}) || cloneKept("f", []string{"f", "f.part.1"}, map[string]bool{"f.part.1": true}) ||
-		cloneKept("f", []string{"f", "f.7"}, map[string]bool{}) {
-		t.Error("a linked clone of f means f is reached; a discarded clone, or a counter, does not")
-	}
+	errIf(t, c["dead_fn"] != 1 || c["old"] != 2 || len(c) != 2, "%v", c)
+	errIf(t, !cloneKept("f", []string{"f", "f.part.1", "g"}, map[string]bool{}) || cloneKept("f", []string{"f", "f.part.1"}, map[string]bool{"f.part.1": true}) ||
+		cloneKept("f", []string{"f", "f.7"}, map[string]bool{}), "a linked clone of f means f is reached; a discarded clone, or a counter, does not")
 }
 
 // ---- dead ----
@@ -293,12 +279,8 @@ func TestDeadOnlyWhenEveryCompilingFlavourDiscardsIt(t *testing.T) {
 		res("playtest", []string{"z"}, []string{"z"}),
 	}
 	dead, gated := deadClassify(rs)
-	if len(dead) != 2 || !reflect.DeepEqual(dead["y"], []string{"release"}) || !reflect.DeepEqual(dead["z"], []string{"dev", "playtest", "release"}) {
-		t.Errorf("dead %v", dead)
-	}
-	if !gated["x"] || len(gated) != 1 {
-		t.Errorf("gated %v", gated)
-	}
+	errIf(t, len(dead) != 2 || !reflect.DeepEqual(dead["y"], []string{"release"}) || !reflect.DeepEqual(dead["z"], []string{"dev", "playtest", "release"}), "dead %v", dead)
+	errIf(t, !gated["x"] || len(gated) != 1, "gated %v", gated)
 }
 
 func TestDeadKeysCountCompilerNumberedSymbols(t *testing.T) {
@@ -311,9 +293,7 @@ func TestDeadKeysCountCompilerNumberedSymbols(t *testing.T) {
 	sort.Strings(keys)
 	want := []string{"gov_reset", "pm0.N@release", "pm0.N@release #2", "qq.N@dev,release"}
 	sort.Strings(want)
-	if !reflect.DeepEqual(keys, want) {
-		t.Errorf("%v", keys)
-	}
+	errIf(t, !reflect.DeepEqual(keys, want), "%v", keys)
 	for in, w := range map[string]string{"pm0.7": "pm0", "g_x.0": "g_x", "f.constprop.12": "f.constprop"} {
 		if got, ok := deadStem(in); !ok || got != w {
 			t.Errorf("stem(%q) = %q %v", in, got, ok)
@@ -332,9 +312,7 @@ func TestDeadKeysCountCompilerNumberedSymbols(t *testing.T) {
 func TestDeadAllowRows(t *testing.T) {
 	t.Parallel()
 	a, err := parseDeadAllow("# c\ntool_read\ttools/syms_reader.py\tthe tool reads it\n")
-	if err != nil || a["tool_read"].File != "tools/syms_reader.py" {
-		t.Fatalf("%v %v", a, err)
-	}
+	fatalIf(t, err != nil || a["tool_read"].File != "tools/syms_reader.py", "%v %v", a, err)
 	for _, bad := range []string{"only_two\ttools/x\n", "s\t\twhy\n", "a\tf\ty\na\tf\ty\n"} {
 		if _, err := parseDeadAllow(bad); err == nil {
 			t.Errorf("%q must fail", bad)
@@ -359,14 +337,10 @@ func TestDeadAllowRows(t *testing.T) {
 		"not discarded now":       {"tools/syms_reader.py", map[string]bool{}, "not discarded by any analysis link"},
 	} {
 		f := deadStale(ctx, tree, row("tool_read", c.file), c.live)
-		if len(f) != 1 || !strings.Contains(f[0].Msg, c.want) || f[0].Fix == "" {
-			t.Errorf("%s: %+v", name, f)
-		}
+		errIf(t, len(f) != 1 || !strings.Contains(f[0].Msg, c.want) || f[0].Fix == "", "%s: %+v", name, f)
 	}
-	if !hasWord("a(ss_prune_keep)", "ss_prune_keep") || hasWord("ss_prune_keep2", "ss_prune_keep") || hasWord("my_ss_prune_keep", "ss_prune_keep") ||
-		!hasWord("x ss_prune_keep ss_prune_keep2", "ss_prune_keep") {
-		t.Error("hasWord is a whole identifier")
-	}
+	errIf(t, !hasWord("a(ss_prune_keep)", "ss_prune_keep") || hasWord("ss_prune_keep2", "ss_prune_keep") || hasWord("my_ss_prune_keep", "ss_prune_keep") ||
+		!hasWord("x ss_prune_keep ss_prune_keep2", "ss_prune_keep"), "hasWord is a whole identifier")
 }
 
 // ---- the baseline ----
@@ -376,20 +350,14 @@ func TestSetBaselineIsShrinkOnly(t *testing.T) {
 	cur := map[string]setFinding{"a": {Why: "x"}, "c": {Why: "added"}}
 	mb := "a\told\n"
 	fs := judgeAnBaseline("r", "tests/b.txt", cur, "a\told\nc\tadded in this change\n", &mb, "fix it")
-	if len(fs) != 1 || !strings.Contains(fs[0].Msg, "line added vs the merge base: c") {
-		t.Errorf("a line added since the merge base fails: %+v", fs)
-	}
+	errIf(t, len(fs) != 1 || !strings.Contains(fs[0].Msg, "line added vs the merge base: c"), "a line added since the merge base fails: %+v", fs)
 	if fs := judgeAnBaseline("r", "tests/b.txt", map[string]setFinding{"a": {}}, "a\told\n", &mb, "fix"); len(fs) != 0 {
 		t.Errorf("the unchanged file passes: %+v", fs)
 	}
 	fs = judgeAnBaseline("r", "tests/b.txt", map[string]setFinding{"a": {}, "n": {Why: "z", File: "src/n.c"}}, "a\told\n", nil, "fix it")
-	if len(fs) != 1 || !strings.Contains(fs[0].Msg, "new key n (z)") || fs[0].File != "src/n.c" || !strings.Contains(fs[0].Fix, "fix it") {
-		t.Errorf("a new key fails with its fix: %+v", fs)
-	}
+	errIf(t, len(fs) != 1 || !strings.Contains(fs[0].Msg, "new key n (z)") || fs[0].File != "src/n.c" || !strings.Contains(fs[0].Fix, "fix it"), "a new key fails with its fix: %+v", fs)
 	fs = judgeAnBaseline("r", "tests/b.txt", map[string]setFinding{}, "a\told\n", nil, "fix")
-	if len(fs) != 1 || !strings.Contains(fs[0].Msg, "stale key a") {
-		t.Errorf("a stale key fails: %+v", fs)
-	}
+	errIf(t, len(fs) != 1 || !strings.Contains(fs[0].Msg, "stale key a"), "a stale key fails: %+v", fs)
 	for _, bad := range []string{"no tab\n", "a\t\n", "a\t1\na\t2\n"} {
 		if fs := judgeAnBaseline("r", "f", nil, bad, nil, ""); len(fs) != 1 {
 			t.Errorf("%q must be refused: %+v", bad, fs)
@@ -412,9 +380,7 @@ func TestDupbinGroupsByHashAcrossFlavours(t *testing.T) {
 	}
 	sort.Strings(keys)
 	want := []string{"dupbin aip_post,att_post", "dupbin clampi,other_flavour_only,rt_clamp", "dupbin gpu_wait_clock,t0d_wait"}
-	if !reflect.DeepEqual(keys, want) {
-		t.Fatalf("%v", keys)
-	}
+	fatalIf(t, !reflect.DeepEqual(keys, want), "%v", keys)
 	if w := got["dupbin aip_post,att_post"].Why; w != "2 functions of 63 identical bytes in dev,release" {
 		t.Errorf("%s", w)
 	}
@@ -428,9 +394,7 @@ func TestParseEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m["shadows"]) != 0 || !reflect.DeepEqual(m["culler"], []string{"a", "b"}) || !reflect.DeepEqual(m["long"], []string{"x", "y"}) || len(m) != 3 {
-		t.Errorf("%v", m)
-	}
+	errIf(t, len(m["shadows"]) != 0 || !reflect.DeepEqual(m["culler"], []string{"a", "b"}) || !reflect.DeepEqual(m["long"], []string{"x", "y"}) || len(m) != 3, "%v", m)
 	for _, bad := range []string{"junk\n", "a = \"x\"\n", "a = [\"x\"\n", "a = []\na = []\n"} {
 		if _, err := parseEntries(bad); err == nil {
 			t.Errorf("%q must fail", bad)
@@ -442,9 +406,7 @@ func TestScanOwnAsm(t *testing.T) {
 	t.Parallel()
 	f := scanOwnAsm("hook:\n    call OCC_c_fn\n    jne .local\n    jmp other   ; call commented_out\n"+
 		"ptr_x:    dd 0\nptr_y:\n    dd 0\nsub:\n    call [ptr_x]\n    FR_KCALL k, KIMP_X, fr_pool_free\n    jmp dword [tab]\n", nil, false)
-	if !reflect.DeepEqual(f.labels, []string{"hook", "sub"}) {
-		t.Errorf("code labels only, no data labels: %v", f.labels)
-	}
+	errIf(t, !reflect.DeepEqual(f.labels, []string{"hook", "sub"}), "code labels only, no data labels: %v", f.labels)
 	var got []string
 	for l, cs := range f.calls {
 		for c := range cs {
@@ -461,13 +423,9 @@ func TestScanOwnAsm(t *testing.T) {
 		return false
 	}
 	for _, w := range []string{"hook>OCC_c_fn", "hook>other", "sub>ptr_x", "sub>fr_pool_free", "sub>tab"} {
-		if !has(w) {
-			t.Errorf("missing edge %s in %v", w, got)
-		}
+		errIf(t, !has(w), "missing edge %s in %v", w, got)
 	}
-	if has("hook>commented_out") || has("hook>local") {
-		t.Errorf("a comment and a local label are no calls: %v", got)
-	}
+	errIf(t, has("hook>commented_out") || has("hook>local"), "a comment and a local label are no calls: %v", got)
 }
 
 func TestOwnEdgesAndEntries(t *testing.T) {
@@ -496,9 +454,7 @@ func TestOwnEdgesAndEntries(t *testing.T) {
 	// a->b:b_other is undeclared; b_entry is declared; same-module (a_fn -> same, a_fn -> a_helper in a2.c of module a) is free;
 	// c's asm calls b_entry (declared), the variant-only b function (undeclared); b_var is a variable, not a callee
 	want := []string{"call a->b:b_other", "call c->b:b_variant_only"}
-	if !reflect.DeepEqual(keys, want) || len(bad) != 0 {
-		t.Errorf("%v %+v", keys, bad)
-	}
+	errIf(t, !reflect.DeepEqual(keys, want) || len(bad) != 0, "%v %+v", keys, bad)
 	if cur["call a->b:b_other"].File != "src/a.c" {
 		t.Errorf("the finding names the caller's file: %+v", cur["call a->b:b_other"])
 	}
@@ -510,13 +466,9 @@ func TestOwnEdgesAndEntries(t *testing.T) {
 	}
 	sort.Strings(msgs)
 	wantMsgs := []string{"a declares b_entry, which no file of a defines", "b declares gone, which no file of b defines", "zz is not a module of docs/modules/modules.json"}
-	if !reflect.DeepEqual(msgs, wantMsgs) {
-		t.Errorf("%v", msgs)
-	}
+	errIf(t, !reflect.DeepEqual(msgs, wantMsgs), "%v", msgs)
 	for _, f := range bad {
-		if f.Fix == "" || f.File != mapEntriesTOML {
-			t.Errorf("no fix line: %+v", f)
-		}
+		errIf(t, f.Fix == "" || f.File != mapEntriesTOML, "no fix line: %+v", f)
 	}
 }
 
@@ -530,9 +482,7 @@ func TestAnalysisChecksAreSelectedBySource(t *testing.T) {
 					ran = d.Run
 				}
 			}
-			if !ran {
-				t.Errorf("%s does not run for %s", id, p)
-			}
+			errIf(t, !ran, "%s does not run for %s", id, p)
 		}
 	}
 }
@@ -550,17 +500,13 @@ func TestScanOwnAsmMacrosAndNearShort(t *testing.T) {
 	got := f.calls["l2"]
 	// the invocations of the macros are edges to their arguments (and the fixed names), the macro bodies' own lines stay out of the use
 	for _, w := range []string{"t0d_ev", "fixed_tail", "far_fn", "near_one"} {
-		if !got[w] {
-			t.Errorf("l2 misses %s: %v", w, got)
-		}
+		errIf(t, !got[w], "l2 misses %s: %v", w, got)
 	}
 	if !f.calls["start"]["hyb_begin"] || !f.calls["start"]["occ_xsave"] || got["other"] || got["eax"] && false {
 		t.Errorf("start %v, l2 %v", f.calls["start"], got)
 	}
 	old := scanOwnAsm(hdr+use, nil, true)
-	if old.calls["start"]["hyb_begin"] || old.calls["l2"]["t0d_ev"] || !old.calls["l2"]["near"] {
-		t.Errorf("the legacy reading has no macros and reads `near` as the callee: %v", old.calls)
-	}
+	errIf(t, old.calls["start"]["hyb_begin"] || old.calls["l2"]["t0d_ev"] || !old.calls["l2"]["near"], "the legacy reading has no macros and reads `near` as the callee: %v", old.calls)
 }
 
 func TestFirstErrorKeepsTheRealError(t *testing.T) {

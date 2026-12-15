@@ -155,20 +155,18 @@ type allocHit struct {
 	Row  allocRow
 }
 
-func isWordB(c byte) bool { return isASCIIWord(c) }
-
 // allocHits finds the allocator tokens in stripped text.
 func (l *allocList) hits(t []byte, asm bool) []allocHit {
 	var out []allocHit
 	n := len(t)
 	for i := 0; i < n; {
 		c := t[i]
-		if !isWordB(c) {
+		if !isASCIIWord(c) {
 			i++
 			continue
 		}
 		j := i
-		for j < n && isWordB(t[j]) {
+		for j < n && isASCIIWord(t[j]) {
 			j++
 		}
 		tok := string(t[i:j])
@@ -217,7 +215,7 @@ func (l *allocList) hits(t []byte, asm bool) []allocHit {
 					a++
 				}
 				e := a
-				for e < n && isWordB(t[e]) {
+				for e < n && isASCIIWord(t[e]) {
 					e++
 				}
 				z := e

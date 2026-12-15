@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,22 +60,10 @@ func allocFlatten(name, cpp string) *allocView {
 }
 
 // allocCutAsmComment cuts a nasm line at the first ';' outside quotes.
-func allocCutAsmComment(s string) string {
-	var q byte
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
-		case q != 0:
-			if c == q {
-				q = 0
-			}
-		case c == '"' || c == '\'':
-			q = c
-		case c == ';':
-			return s[:i]
-		}
-	}
-	return s
-}
+func allocCutAsmComment(s string) string { return asmCodeRe.FindString(s) }
+
+// asmCodeRe is a line up to its first ';' outside quotes (a quote left open runs to the end of the line).
+var asmCodeRe = regexp.MustCompile(`^(?:[^;"']|"[^"]*"|'[^']*'|["'].*)*`)
 
 // allocAsmView resolves the nasm source from entry the way the preprocessor does for the conditionals that matter here
 // (see the header comment). defs are the %define names of the flavour.

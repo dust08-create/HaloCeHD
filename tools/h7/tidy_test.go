@@ -22,9 +22,7 @@ func tgit(t *testing.T, dir string, args ...string) string {
 	c := exec.Command("git", full...)
 	c.Dir = dir
 	o, err := c.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v in %s: %v\n%s", args, dir, err, o)
-	}
+	fatalIf(t, err != nil, "git %v in %s: %v\n%s", args, dir, err, o)
 	return strings.TrimSpace(string(o))
 }
 
@@ -198,9 +196,7 @@ func TestTidyWorkFolders(t *testing.T) {
 	if _, err := os.Stat(merged); err == nil {
 		t.Error("the finished work folder is still there")
 	}
-	if tgit(t, p.repo, "branch", "--list", "task/101-x") == "" {
-		t.Error("the branch must stay")
-	}
+	errIf(t, tgit(t, p.repo, "branch", "--list", "task/101-x") == "", "the branch must stay")
 	for _, d := range []string{uncommitted, untracked, unmerged, open, linked, inuse} {
 		if _, err := os.Stat(d); err != nil {
 			t.Errorf("%s was removed", filepath.Base(d))
@@ -302,9 +298,7 @@ func TestTidyTrashExpiryRotationAndDryRun(t *testing.T) {
 	before := snap()
 	d := p.tidy(true, tTable)
 	d.run(context.Background())
-	if snap() != before {
-		t.Fatal("a dry run changed the tree")
-	}
+	fatalIf(t, snap() != before, "a dry run changed the tree")
 	if v := d.verdict("trash", "archive/trash/"+oldDay); !strings.HasPrefix(v, "expire") {
 		t.Errorf("dry run expiry: %q", v)
 	}
@@ -353,25 +347,17 @@ func TestTidyGateLeftovers(t *testing.T) {
 	if _, err := os.Stat(fresh); err != nil {
 		t.Error("the fresh gate folder must stay")
 	}
-	if strings.Contains(tgit(t, p.repo, "worktree", "list"), "old-1") {
-		t.Error("git still lists the removed gate folder")
-	}
+	errIf(t, strings.Contains(tgit(t, p.repo, "worktree", "list"), "old-1"), "git still lists the removed gate folder")
 }
 
 func TestTidyTableParsesAndNeverList(t *testing.T) {
 	t.Parallel()
 	rules, err := parseTidyRules(tidyTable)
-	if err != nil || len(rules) < 8 {
-		t.Fatalf("embedded table: %v %d", err, len(rules))
-	}
+	fatalIf(t, err != nil || len(rules) < 8, "embedded table: %v %d", err, len(rules))
 	for _, n := range []string{"XboxBios.bin", "my_keys.txt", "api_token.txt", "HaloCeHD", "Halo 720p", "toolchain", "sdk docs", ".claude", "archive", "oxos", "ghidra", "bridge_token.txt"} {
-		if !tidyProtected(n) {
-			t.Errorf("%s must be protected", n)
-		}
+		errIf(t, !tidyProtected(n), "%s must be protected", n)
 	}
-	if tidyProtected("run.log") {
-		t.Error("run.log is not protected")
-	}
+	errIf(t, tidyProtected("run.log"), "run.log is not protected")
 }
 
 func TestTidyUntrackedInTheCheckout(t *testing.T) {
@@ -464,9 +450,7 @@ func TestTidyLockAndAtomicManifest(t *testing.T) {
 	t.Parallel()
 	p := newProj(t)
 	rel1, ok := lockTidy(p.root, time.Now(), time.Minute)
-	if !ok {
-		t.Fatal("first lock")
-	}
+	fatalIf(t, !ok, "first lock")
 	if _, ok := lockTidy(p.root, time.Now(), time.Minute); ok {
 		t.Fatal("a second tidy must not start")
 	}

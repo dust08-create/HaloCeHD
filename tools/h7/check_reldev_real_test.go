@@ -64,9 +64,7 @@ func TestRealReldevFaults(t *testing.T) {
 			leak = n
 		}
 	}
-	if leak == "" {
-		t.Fatal("no derived dev name in the dev map")
-	}
+	fatalIf(t, leak == "", "no derived dev name in the dev map")
 	// a kernel import beyond stock: the first thunk word becomes an ordinal that stock lacks
 	patched := append([]byte(nil), base.xbe...)
 	stockImp, _ := reldevImports(stock)
@@ -106,9 +104,7 @@ func TestRealReldevFaults(t *testing.T) {
 		}
 		sort.Strings(goLeak)
 		sort.Strings(goImp)
-		if len(o.findings) != c.wantFindings || strings.Join(goLeak, " ") != strings.Join(c.wantLeak, " ") || strings.Join(goImp, " ") != strings.Join(c.wantImports, " ") {
-			t.Errorf("%s: Go leaks %v imports %v findings %d", c.name, goLeak, goImp, len(o.findings))
-		}
+		errIf(t, len(o.findings) != c.wantFindings || strings.Join(goLeak, " ") != strings.Join(c.wantLeak, " ") || strings.Join(goImp, " ") != strings.Join(c.wantImports, " "), "%s: Go leaks %v imports %v findings %d", c.name, goLeak, goImp, len(o.findings))
 	}
 }
 
@@ -164,7 +160,5 @@ func TestRealReldevDeriveFixture(t *testing.T) {
 	if _, ok := set.Asm["shared_asm"]; ok {
 		t.Errorf("shared_asm wrongly dev-only")
 	}
-	if strings.Join(set.Both, " ") != "OCC_twice" {
-		t.Errorf("both %v", set.Both)
-	}
+	errIf(t, strings.Join(set.Both, " ") != "OCC_twice", "both %v", set.Both)
 }

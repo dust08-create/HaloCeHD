@@ -34,9 +34,7 @@ func TestPatchSavesOnlyWhereTheSwitchIsOn(t *testing.T) {
 	if err := sp.patchSaves(make([]byte, at+64)); err == nil {
 		t.Error("a patch over bytes that are not the stock call was made")
 	}
-	if !bytes.Equal(im.SavesNew, []byte{0x83, 0xC4, 0x08, 0x31, 0xC0}) {
-		t.Errorf("saves_new % x: add esp,8 ; xor eax,eax", im.SavesNew)
-	}
+	errIf(t, !bytes.Equal(im.SavesNew, []byte{0x83, 0xC4, 0x08, 0x31, 0xC0}), "saves_new % x: add esp,8 ; xor eax,eax", im.SavesNew)
 }
 
 // The addresses against the real stock image (local only, as the real build tests: skipped without it).
@@ -65,9 +63,7 @@ func TestSavesPatchAddressInTheStockImage(t *testing.T) {
 			off := int64(s.words[3]) + va - int64(s.words[1])
 			rec := b[off : off+8+48]
 			want := append([]byte{0x2F, 0, 0x30, 0, 0x78, 0x68, 0x1D, 0}, append([]byte(`\Device\Harddisk0\partition1\UDATA\NICKNAME.XBN`), 0)...)
-			if !bytes.Equal(rec, want) {
-				t.Fatalf("record at 0x1D6870 (section %s, base 0x%x): % x", s.name, base, rec)
-			}
+			fatalIf(t, !bytes.Equal(rec, want), "record at 0x1D6870 (section %s, base 0x%x): % x", s.name, base, rec)
 			return
 		}
 	}

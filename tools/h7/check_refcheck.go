@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"os"
 	"path"
 	"regexp"
@@ -160,14 +159,19 @@ func refUnquote(s string) string {
 	if !strings.Contains(s, "%") {
 		return s
 	}
-	dec := refPct.ReplaceAllStringFunc(s, func(m string) string {
-		b, _ := hex.DecodeString(strings.ReplaceAll(m, "%", ""))
-		return string(b)
-	})
-	return strings.ToValidUTF8(dec, "�")
+	b := []byte(s)
+	var out []byte
+	for i := 0; i < len(b); i++ {
+		if b[i] == '%' && i+2 < len(b) {
+			if n, err := strconv.ParseUint(string(b[i+1:i+3]), 16, 8); err == nil {
+				out, i = append(out, byte(n)), i+2
+				continue
+			}
+		}
+		out = append(out, b[i])
+	}
+	return strings.ToValidUTF8(string(out), "�")
 }
-
-var refPct = regexp.MustCompile(`(?:%[0-9A-Fa-f]{2})+`)
 
 type refClaim struct {
 	Line   int
@@ -241,24 +245,12 @@ func pathName(p string) string {
 }
 
 func hasOutputRoot(rel string) bool {
-	for _, r := range refOutputRoots {
-		if strings.HasPrefix(rel, r) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(refOutputRoots, func(r string) bool { return strings.HasPrefix(rel, r) })
 }
 
 func refSkipDir(rel string) bool {
-	if hasComponent(rel, ".git") || hasComponent(rel, "_inputs") || hasComponent(rel, "__pycache__") {
-		return true
-	}
-	for _, r := range refOutputRoots {
-		if strings.HasPrefix(rel+"/", r) {
-			return true
-		}
-	}
-	return false
+	return hasComponent(rel, ".git") || hasComponent(rel, "_inputs") || hasComponent(rel, "__pycache__") ||
+		slices.ContainsFunc(refOutputRoots, func(r string) bool { return strings.HasPrefix(rel+"/", r) })
 }
 
 // isAuthored says whether the refcheck reads the file: root *.md, or an authored suffix under src, tools, tests

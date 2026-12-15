@@ -104,8 +104,68 @@ func labelAt(ls []asmLabel, p int) string {
 	return name
 }
 
-// --- Python-literal constant expressions: ints, unary + -, binary + - * << >> & | and parentheses; anything else (names,
-// floats, comparisons, **, a shift outside 0..32, a result above 2**40 in magnitude) is not a constant ---
+// --- constant operands: ints, unary + -, binary + - * << >> & | and parentheses; anything else (a name, a float, **, a
+// comparison, a number with a letter or underscore stuck to it, a leading zero, a shift outside 0..32, a result above
+// 2**40 in magnitude) is not a constant ---
+
+var stackTokRe = regexp.MustCompile(`^(?:0[xX][0-9A-Fa-f]+|0[bB][01]+|[0-9]+|<<|>>|[-+*()&|])`)
+
+var stackLevels = [][]string{{"|"}, {"&"}, {"<<", ">>"}, {"+", "-"}, {"*"}}
+
+// stackTokens splits an operand into numbers and operators; ok is false on anything else.
+func stackTokens(t string) (out []string, ok bool) {
+	for s := strings.TrimLeft(t, " \t"); s != ""; s = strings.TrimLeft(s, " \t") {
+		m := stackTokRe.FindString(s)
+		if m == "" || m[0] >= '0' && m[0] <= '9' && len(s) > len(m) && isASCIIWord(s[len(m)]) || len(m) > 1 && m[0] == '0' && m[1] >= '0' && m[1] <= '9' && strings.Trim(m, "0") != "" {
+			return nil, false
+		}
+		out, s = append(out, m), s[len(m):]
+	}
+	return out, true
+}
+
+type stackP struct {
+	t []string
+	i int
+}
+
+func (p *stackP) bin(l int) (int64, bool) {
+	if l == len(stackLevels) {
+		return p.unary()
+	}
+	v, ok := p.bin(l + 1)
+	for ok && p.i < len(p.t) && slices.Contains(stackLevels[l], p.t[p.i]) {
+		op, r := p.t[p.i], int64(0)
+		p.i++
+		if r, ok = p.bin(l + 1); ok {
+			v, ok = stackBin(op, v, r)
+		}
+	}
+	return v, ok
+}
+
+func (p *stackP) unary() (int64, bool) {
+	if p.i >= len(p.t) {
+		return 0, false
+	}
+	s := p.t[p.i]
+	p.i++
+	switch s {
+	case "-":
+		v, ok := p.unary()
+		return -v, ok
+	case "+":
+		return p.unary()
+	case "(":
+		v, ok := p.bin(0)
+		if ok = ok && p.i < len(p.t) && p.t[p.i] == ")"; ok {
+			p.i++
+		}
+		return v, ok
+	}
+	v, err := strconv.ParseInt(s, 0, 64)
+	return v, err == nil
+}
 
 func absI(v int64) int64 {
 	if v < 0 {
@@ -156,74 +216,6 @@ func stackBin(op string, a, b int64) (int64, bool) {
 	return v, true
 }
 
-var stackLevels = [][]string{{"|"}, {"&"}, {"<<", ">>"}, {"+", "-"}, {"*"}}
-
-// stackNum is one int literal: 0x.., 0b.., or decimal without a leading zero; a following word character spoils it (08, 12ab, 1e3).
-var stackNum = regexp.MustCompile(`^(?:0[xX]([0-9A-Fa-f]+)|0[bB]([01]+)|(0+|[1-9][0-9]*))([A-Za-z0-9_]?)`)
-
-type stackParser struct {
-	s string
-	i int
-}
-
-func (p *stackParser) eat(op string) bool {
-	p.i += len(p.s[p.i:]) - len(strings.TrimLeft(p.s[p.i:], " \t"))
-	ok := strings.HasPrefix(p.s[p.i:], op)
-	if ok {
-		p.i += len(op)
-	}
-	return ok
-}
-
-func (p *stackParser) level(l int) (v int64, ok bool) {
-	if l == len(stackLevels) {
-		return p.factor()
-	}
-	if v, ok = p.level(l + 1); !ok {
-		return 0, false
-	}
-	for {
-		i := slices.IndexFunc(stackLevels[l], p.eat)
-		if i < 0 {
-			return v, true
-		}
-		r, ok := p.level(l + 1)
-		if !ok {
-			return 0, false
-		}
-		if v, ok = stackBin(stackLevels[l][i], v, r); !ok {
-			return 0, false
-		}
-	}
-}
-
-func (p *stackParser) factor() (int64, bool) {
-	switch {
-	case p.eat("-"):
-		v, ok := p.factor()
-		return -v, ok
-	case p.eat("+"):
-		return p.factor()
-	case p.eat("("):
-		v, ok := p.level(0)
-		return v, ok && p.eat(")")
-	}
-	p.eat("")
-	m := stackNum.FindStringSubmatch(p.s[p.i:])
-	if m == nil || m[4] != "" {
-		return 0, false
-	}
-	p.i += len(m[0])
-	base, d := 10, m[3]
-	if m[1] != "" {
-		base, d = 16, m[1]
-	} else if m[2] != "" {
-		base, d = 2, m[2]
-	}
-	v, err := strconv.ParseInt(d, base, 64)
-	return v, err == nil
-}
-
 // stackLiteral is the int a constant operand spells (size prefix allowed); ok is false when it is not a constant.
 func stackLiteral(text string) (int64, bool) {
 	t := stackSizePrefix.ReplaceAllString(pyStrip(text), "")
@@ -231,9 +223,13 @@ func stackLiteral(text string) (int64, bool) {
 	if t == "" || !stackCharset.MatchString(t) {
 		return 0, false
 	}
-	p := &stackParser{s: t}
-	v, ok := p.level(0)
-	return v, ok && p.eat("") && p.i == len(t)
+	toks, ok := stackTokens(t)
+	if !ok {
+		return 0, false
+	}
+	p := &stackP{t: toks}
+	v, ok := p.bin(0)
+	return v, ok && p.i == len(toks)
 }
 
 // stackReservation is the bytes one stack instruction reserves.

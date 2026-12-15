@@ -40,8 +40,5 @@ func byteProducers(t *testing.T) string {
 func TestCacheVersionGuard(t *testing.T) {
 	t.Parallel()
 	got := byteProducers(t)
-	if got != cacheDigest || cacheVersion != cacheDigestFor {
-		t.Fatalf("the build or analysis code changed (digest %s, recorded %s for cacheVersion %d, now %d): if the change alters the bytes a build or analysis produces, bump cacheVersion in cache.go; then set cacheDigestFor to cacheVersion and cacheDigest to %s here",
-			got, cacheDigest, cacheDigestFor, cacheVersion, got)
-	}
+	fatalIf(t, got != cacheDigest || cacheVersion != cacheDigestFor, "the build or analysis code changed (digest %s, recorded %s for cacheVersion %d, now %d): if the change alters the bytes a build or analysis produces, bump cacheVersion in cache.go; then set cacheDigestFor to cacheVersion and cacheDigest to %s here", got, cacheDigest, cacheDigestFor, cacheVersion, got)
 }

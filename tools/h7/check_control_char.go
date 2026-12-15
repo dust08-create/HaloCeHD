@@ -27,9 +27,7 @@ func init() {
 	})
 }
 
-func isTextFile(p string) bool {
-	return slices.Contains(textSuffixes, path.Ext(p))
-}
+func isTextFile(p string) bool { return slices.Contains(textSuffixes, path.Ext(p)) }
 
 // controlChars returns the 1-based line and byte column of each control byte other than tab, LF and CR.
 func controlChars(text []byte) (line, col []int, val []byte) {

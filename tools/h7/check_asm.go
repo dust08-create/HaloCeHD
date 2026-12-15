@@ -65,33 +65,18 @@ func asmCounts(files map[string]string) map[string]int64 {
 	return out
 }
 
-// parseCountBaseline reads `key<TAB>N` rows: blank and # lines skipped; a key twice, a line without TAB or a count
-// that is not a positive integer is an error.
+// parseCountBaseline reads `key<TAB>N` rows (parseSetBaseline's rules); a count that is not a positive integer is an error.
 func parseCountBaseline(text string) (map[string]int64, error) {
+	set, err := parseSetBaseline(text)
 	out := map[string]int64{}
-	for i, line := range strings.Split(text, "\n") {
-		line = strings.TrimRight(line, " \t\r\n")
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(line, "\t")
-		if !ok {
-			return nil, fmt.Errorf("line %d: expected key<TAB>value", i+1)
-		}
-		v = strings.TrimSpace(v)
-		if k == "" || v == "" {
-			return nil, fmt.Errorf("line %d: empty key or value", i+1)
-		}
-		if _, dup := out[k]; dup {
-			return nil, fmt.Errorf("line %d: key %s listed twice", i+1, k)
-		}
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n <= 0 {
-			return nil, fmt.Errorf("%s: count %q is not a positive integer", k, v)
+	for _, k := range sortedStrKeys(set) {
+		n, perr := strconv.ParseInt(set[k], 10, 64)
+		if perr != nil || n <= 0 {
+			return nil, fmt.Errorf("%s: count %q is not a positive integer", k, set[k])
 		}
 		out[k] = n
 	}
-	return out, nil
+	return out, err
 }
 
 // judgeAsm compares the counts with the baseline at head and the baseline at the merge base (mb nil: none).

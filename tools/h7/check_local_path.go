@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"runtime"
@@ -39,7 +41,12 @@ func init() {
 	})
 }
 
-// localPathHitsWith is localPathHits with the deny set parsed once and a per-worker memo of word -> denied (the words of a
+func nameDigest(w string) string {
+	h := sha256.Sum256([]byte(strings.ToLower(w)))
+	return hex.EncodeToString(h[:])
+}
+
+// localPathHitsWith returns, per offending line, a description that never repeats the user name, with the deny set parsed once and a per-worker memo of word -> denied (the words of a
 // tree repeat a lot; a SHA-256 per word occurrence was most of the check's time, #818).
 func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) (lines []int, kinds []string) {
 	if bytes.IndexByte(body[:min(len(body), 8000)], 0) >= 0 {

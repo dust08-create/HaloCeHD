@@ -23,12 +23,8 @@ func TestParseNameStatus(t *testing.T) {
 	}
 	for _, tc := range tests {
 		got, err := parseNameStatus([]byte(tc.in))
-		if (err != nil) != tc.bad {
-			t.Fatalf("%s: err %v, bad %v", tc.name, err, tc.bad)
-		}
-		if !tc.bad && !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
-		}
+		fatalIf(t, (err != nil) != tc.bad, "%s: err %v, bad %v", tc.name, err, tc.bad)
+		errIf(t, !tc.bad && !reflect.DeepEqual(got, tc.want), "%s: got %v want %v", tc.name, got, tc.want)
 	}
 }
 
