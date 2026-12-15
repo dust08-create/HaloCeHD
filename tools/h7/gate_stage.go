@@ -169,8 +169,7 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 
 	var baseTmp string
 	var baseG *gitState
-	if mbTree, ok := gitLine(ctx, root, "rev-parse", e.MergeBase+":src"); ok {
-		mbTree += codeID(ctx, root, e.MergeBase)
+	if mbTree, ok := srcKey(ctx, root, e.MergeBase); ok {
 		if !dirty && mbTree == g.treeID {
 			st.SameTree = true
 		} else {
@@ -260,6 +259,15 @@ var buildCode = []string{"tools/h7/build.go", "tools/h7/build_c.go", "tools/h7/b
 
 // buildInputs select the build stage and everything that reads its images.
 var buildInputs = append([]string{"src/**"}, buildCode...)
+
+// srcKey is the tree id of src/ at rev with the id of the build code: what the build cache and the same-tree test key on.
+func srcKey(ctx context.Context, root, rev string) (string, bool) {
+	t, ok := gitLine(ctx, root, "rev-parse", rev+":src")
+	if ok {
+		t += codeID(ctx, root, rev)
+	}
+	return t, ok
+}
 
 // codeID is "+" and a digest of the blob ids of the build code at rev ("" when git cannot say).
 func codeID(ctx context.Context, root, rev string) string {

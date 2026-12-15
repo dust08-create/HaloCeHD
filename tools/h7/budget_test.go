@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,8 +159,18 @@ func TestReleaseRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fb := func(name string, asm int64, x, pin string, over int64) *flavBuild { // main: asm 1000, C module 500
-		return &flavBuild{Name: name, sp: &spec{kern: &kernelPin{SHA: pin}}, A: &artifacts{AsmUsed: asm, OccSize: 500, CaveUsed: asm + 600, ImageEnd: 1<<24 + over, Xbe: []byte(x)}}
+	// main: asm 1000, C module 500; the cave pad grows with the asm and the playtest cave is 11 MB over, so only the code bytes and the
+	// image end (one section, as the xbe table says) give the rows their numbers
+	fb := func(name string, asm int64, x, pin string, over int64) *flavBuild {
+		xbe := make([]byte, 0x300)
+		for o, v := range map[int]uint32{0x104: 0x10000, 0x11C: 1, 0x120: 0x10200, 0x204: 0x1000, 0x208: 1<<24 + uint32(over), 0x214: 0x102c0} { // base, one section at 0x200: va, size, name
+			binary.LittleEndian.PutUint32(xbe[o:], v)
+		}
+		used := 2*asm - 400
+		if name == "playtest" {
+			used += 11 << 20
+		}
+		return &flavBuild{Name: name, sp: &spec{kern: &kernelPin{SHA: pin}}, A: &artifacts{AsmUsed: asm, OccSize: 500, CaveUsed: used, Xbe: append(xbe, x...)}}
 	}
 	for _, c := range []struct {
 		name, want, x, pin string
@@ -216,6 +227,7 @@ func TestBuildCodeSelectsAndKeys(t *testing.T) {
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
 	putFx(t, dir, "tools/h7/build.go", "package main\n")
+	putFx(t, dir, "src/a.c", "int a;\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "a")
 	putFx(t, dir, "tools/h7/other.go", "package main\n")
@@ -224,7 +236,17 @@ func TestBuildCodeSelectsAndKeys(t *testing.T) {
 	putFx(t, dir, "tools/h7/build.go", "package main\n\nvar x = 1\n")
 	gitFx(t, dir, "commit", "-q", "-a", "-m", "c")
 	ctx := context.Background()
-	if a, b, c := codeID(ctx, dir, "HEAD~2"), codeID(ctx, dir, "HEAD~1"), codeID(ctx, dir, "HEAD"); a == "" || a != b || b == c {
-		t.Errorf("the id follows the build code only: %q %q %q", a, b, c)
+	k := func(rev string) string { s, _ := srcKey(ctx, dir, rev); return s }
+	if a, b, c := k("HEAD~2"), k("HEAD~1"), k("HEAD"); a == "" || a != b || b == c || (&spec{root: dir}).snapshot(ctx).treeID != c {
+		t.Errorf("the key of a build (head and merge base) follows src/ and the build code only: %q %q %q", a, b, c)
+	}
+}
+
+// The per-function and per-module keys of the release bytes come from the code map's symbol rule (#904).
+func TestImageValsBySymbol(t *testing.T) {
+	root, commit := mpRepo(t)
+	v, err := imageVals(context.Background(), &Env{Root: root}, commit, &flavBuild{A: &artifacts{AsmUsed: 100, OccSize: 400, Nm: []byte(mpNm), Map: []byte(mpNasm)}}, nil, nil)
+	if k := "xbe/release/bytes/module/"; err != nil || v[k+"alpha/a_main"] != 0x40 || v[k+"alpha"] != 0x40 || v[k+"beta/b_entry"] != 0x20 || v["xbe/release/bytes"] != 500 || v["xbe/release/bytes/unassigned"] >= 500 {
+		t.Errorf("%v %v", err, v)
 	}
 }

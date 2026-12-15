@@ -273,9 +273,11 @@ func fnmatch(name, pat string) bool {
 				b.WriteString(regexp.QuoteMeta(pat[i : i+1]))
 			}
 		}
-		re, _ = fnCache.LoadOrStore(pat, regexp.MustCompile(b.String()+"$"))
+		r, _ := regexp.Compile(b.String() + "$") // a class Python drops (a descending range, [z-a]) never matches
+		re, _ = fnCache.LoadOrStore(pat, r)
 	}
-	return re.(*regexp.Regexp).MatchString(name)
+	r, _ := re.(*regexp.Regexp)
+	return r != nil && r.MatchString(name)
 }
 
 var fnCache sync.Map // pattern -> *regexp.Regexp

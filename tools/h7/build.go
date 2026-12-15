@@ -541,9 +541,7 @@ func (sp *spec) snapshot(ctx context.Context) *gitState {
 		return g
 	}
 	g.describe, _ = gitLine(ctx, sp.root, "describe", "--always", "--dirty")
-	if g.treeID, _ = gitLine(ctx, sp.root, "rev-parse", "HEAD:src"); g.treeID != "" {
-		g.treeID += codeID(ctx, sp.root, "HEAD")
-	}
+	g.treeID, _ = srcKey(ctx, sp.root, "HEAD")
 	st, err := gitIn(ctx, sp.root, append([]string{"status", "--porcelain", "--"}, trackedDirs...)...)
 	if err != nil {
 		g.why = err.Error()

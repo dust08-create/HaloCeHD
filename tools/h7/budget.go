@@ -79,6 +79,16 @@ func addedVals(hf, bf map[string]string, terms []string) map[string]int64 {
 // (the module sits at a fixed offset, so the cave's size hides a change of either).
 func codeBytes(a *artifacts) int64 { return a.AsmUsed + a.OccSize }
 
+// memEnd is the end address of the last section of an xbe: what the image takes in memory (cave, H7BOOT, H7KRNL), 0 when it
+// has no readable section table.
+func memEnd(x []byte) (end int64) {
+	_, _, secs, _ := xbeSections(x)
+	for _, s := range secs {
+		end = max(end, int64(s.words[1])+int64(s.words[2]))
+	}
+	return
+}
+
 // imageVals are the xbe rows of the builds: the release's code bytes, the playtest and dev flavours' bytes over it (when
 // given), and the release's text symbols by module and by function (the code map's rule: a symbol runs to the next text
 // symbol) with the bytes no symbol covers.
@@ -107,7 +117,7 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	}
 	v["xbe/release/bytes/unassigned"] = max(0, codeBytes(rel)-sum)
 	if play != nil && play.A != nil {
-		v["xbe/playtest/extra"] = play.A.ImageEnd - rel.ImageEnd
+		v["xbe/playtest/extra"] = memEnd(play.A.Xbe) - memEnd(rel.Xbe)
 	}
 	if dev != nil && dev.A != nil {
 		v["xbe/dev/region"] = dev.A.CaveUsed - rel.CaveUsed

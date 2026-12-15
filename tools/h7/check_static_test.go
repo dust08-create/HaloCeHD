@@ -237,7 +237,7 @@ func TestOwners(t *testing.T) {
 	for _, c := range []struct {
 		n, p string
 		w    bool
-	}{{"src/a/b.c", "src/*.c", true}, {"src/a.c", "src/?.c", true}, {"src/ab.c", "src/[a-b]b.c", true}, {"src/ab.c", "src/[!a]b.c", false}, {"x", "src/*", false}} {
+	}{{"src/a/b.c", "src/*.c", true}, {"src/a.c", "src/?.c", true}, {"src/ab.c", "src/[a-b]b.c", true}, {"src/ab.c", "src/[!a]b.c", false}, {"x", "src/*", false}, {"src/a", "src/[z-a]", false}} {
 		if fnmatch(c.n, c.p) != c.w {
 			t.Errorf("fnmatch(%q, %q) != %v", c.n, c.p, c.w)
 		}
