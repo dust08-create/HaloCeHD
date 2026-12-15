@@ -376,7 +376,7 @@ func (r *Recipe) loadImage(t *tsv) error {
 			continue
 		}
 		switch f[0] {
-		case "stock_sha", "org", "hook_va", "hook_orig", "init_flags_off", "init_flags_clear", "text_va", "text_raw", "occ_max", "saves_va", "saves_orig", "saves_new", "saves_define":
+		case "stock_sha", "org", "hook_va", "hook_orig", "init_flags_off", "init_flags_clear", "text_va", "text_raw", "occ_max", "saves_va", "saves_orig", "saves_new", "saves_define", "stock_name":
 		default:
 			return fmt.Errorf("image.tsv: unknown key %q (a key this program does not know would be ignored silently: build the h7 of this checkout)", f[0])
 		}

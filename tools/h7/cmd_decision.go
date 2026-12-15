@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -14,6 +15,17 @@ import (
 // decision, for reviewers. Exact ID match: D-arch-16 never matches D-arch-160 or D-arch-16-b.
 
 const decisionLimit = 2000
+
+// originRepo is OWNER/NAME of the origin remote of the checkout in dir (the one place the tools learn the repository's
+// name, for gh -R), "" when the folder has no such remote.
+func originRepo(dir string) string {
+	out, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
+	u := strings.TrimSuffix(strings.TrimSpace(string(out)), ".git")
+	if i := strings.LastIndexAny(u, ":/"); err == nil && i > 0 {
+		return u[strings.LastIndexAny(u[:i], ":/")+1:]
+	}
+	return ""
+}
 
 var decisionIDRe = regexp.MustCompile(`^D-[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`)
 
@@ -82,7 +94,7 @@ Exact ID match (D-arch-16 never matches D-arch-160 or D-arch-16-b) over the body
 open and closed, read with gh issue list --json (or from a saved gh JSON file with --json: no network). One line per
 match: #N title (body|comment url): the line. Exit 0 with matches, 1 with none, 2 refused.`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			repo := fs.String("repo", "dust08-create/HaloCeHD", "the GitHub repository")
+			repo := fs.String("repo", "", "the GitHub repository (default: the origin remote)")
 			file := fs.String("json", "", "read the issues from this gh JSON file instead of gh")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 || !decisionIDRe.MatchString(pos[0]) {
@@ -94,7 +106,7 @@ match: #N title (body|comment url): the line. Exit 0 with matches, 1 with none, 
 				if *file != "" {
 					raw, err = os.ReadFile(*file)
 				} else {
-					raw, err = exec.Command("gh", "issue", "list", "-R", *repo, "--state", "all", "--limit", fmt.Sprint(decisionLimit),
+					raw, err = exec.Command("gh", "issue", "list", "-R", cmp.Or(*repo, originRepo(".")), "--state", "all", "--limit", fmt.Sprint(decisionLimit),
 						"--json", "number,title,url,body,comments").Output()
 				}
 				if err != nil {

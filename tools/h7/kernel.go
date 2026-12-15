@@ -76,19 +76,6 @@ func (p *kernelPin) matches(b []byte) bool {
 	return int64(len(b)) == p.Size && sha256hex(b) == p.SHA
 }
 
-// kernelStoreDir is the local store of pinned kernels.
-func kernelStoreDir() string {
-	l := os.Getenv("LOCALAPPDATA")
-	if l == "" {
-		c, err := os.UserCacheDir()
-		if err != nil {
-			return ""
-		}
-		l = c
-	}
-	return filepath.Join(l, "h7", "kernel")
-}
-
 // kernelFix is the one-line fix of a missing kernel.
 const kernelFix = "run `h7 kernel FILE` once with the pinned kernel file (or set H7_KERNEL=FILE); the bytes are local only, never committed"
 
@@ -104,7 +91,7 @@ func (p *kernelPin) findBytes() ([]byte, string, error) {
 		}
 		return b, f, nil
 	}
-	d := kernelStoreDir()
+	d := h7Local("kernel")
 	if d == "" {
 		return nil, "", fmt.Errorf("the pinned kernel (%s) is not available and the store folder is unknown: %s", short(p.SHA), kernelFix)
 	}
@@ -238,7 +225,7 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 						return reportMapError(c, err)
 					}
 				}
-				d := kernelStoreDir()
+				d := h7Local("kernel")
 				if d == "" {
 					fmt.Fprintln(c.Err, "h7 kernel: no store folder (LOCALAPPDATA is not set)")
 					return ExitRefused

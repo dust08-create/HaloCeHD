@@ -159,17 +159,17 @@ func TestStockXBEPath(t *testing.T) {
 		}
 	})
 	root := filepath.Join(proj, "wt", "9")
-	write(t, root, "README.md", "x\n")
+	write(t, root, "src/recipe/image.tsv", "stock_name\tstock.xbe\n")
 	t.Setenv("H7_BASE_XBE", "")
-	if got := stockXBEPath(root); got != filepath.Join(root, "base", stockXBEName) {
+	if got := stockXBEPath(root); got != filepath.Join(root, "base", "stock.xbe") {
 		t.Errorf("nothing exists: %s", got)
 	}
-	write(t, proj, "HaloCeHD/base/"+stockXBEName, "stock")
-	if got := stockXBEPath(root); got != filepath.Join(proj, "HaloCeHD", "base", stockXBEName) {
+	write(t, proj, "HaloCeHD/base/stock.xbe", "stock")
+	if got := stockXBEPath(root); got != filepath.Join(proj, "HaloCeHD", "base", "stock.xbe") {
 		t.Errorf("the project folder's checkout: %s", got)
 	}
-	write(t, root, "base/"+stockXBEName, "own")
-	if got := stockXBEPath(root); got != filepath.Join(root, "base", stockXBEName) {
+	write(t, root, "base/stock.xbe", "own")
+	if got := stockXBEPath(root); got != filepath.Join(root, "base", "stock.xbe") {
 		t.Errorf("the root's own copy wins: %s", got)
 	}
 	t.Setenv("H7_BASE_XBE", "elsewhere.xbe")

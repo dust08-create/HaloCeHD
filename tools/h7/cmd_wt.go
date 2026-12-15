@@ -23,7 +23,7 @@ func init() {
 		Usage: "h7 wt BRANCH DIR [--from REF]   |   h7 wt --remove DIR [--force]",
 		Help: `
 h7 wt BRANCH DIR: a new BRANCH from --from (default main) at DIR, or BRANCH attached when it exists (detached at its
-tip when another worktree has it checked out). Then base/defaultHaloCE.xbe (checked against the recipe's stock sha) and
+tip when another worktree has it checked out). Then the stock xbe under base/ (checked against the recipe's stock sha) and
 re/maps/ are copied in from the first checkout that has them: H7_BASE_XBE, then $H720_ASSETS, then the worktrees of
 the repository. A DIR that already is a worktree only gets its assets refreshed.
 h7 wt --remove DIR: removes a linked worktree (never the main checkout); the branch stays. Uncommitted or untracked work
@@ -118,7 +118,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 				if err := os.MkdirAll(filepath.Join(absDir, "base"), 0o755); err != nil {
 					return tool(err)
 				}
-				if err := os.WriteFile(filepath.Join(absDir, "base", stockXBEName), b, 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(absDir, "base", stockXBEName(absDir)), b, 0o644); err != nil {
 					return tool(err)
 				}
 				if c.maps != "" {
@@ -129,7 +129,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 		}
 	}
 	if stock == "" {
-		fmt.Fprintf(out, "h7 wt: TOOL  no stock base/defaultHaloCE.xbe found (set H7_BASE_XBE or H720_ASSETS); the worktree is made but cannot build\n")
+		fmt.Fprintf(out, "h7 wt: TOOL  no stock xbe found under base/ (set H7_BASE_XBE or H720_ASSETS); the worktree is made but cannot build\n")
 		return ExitTool
 	}
 	n := 0
@@ -138,7 +138,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 	} else {
 		fmt.Fprintf(out, "h7 wt: WARNING no re/maps found beside the stock xbe\n")
 	}
-	fmt.Fprintf(out, "h7 wt: assets from %s: base/%s (stock sha ok), re/maps/ (%d files)\nh7 wt: next: cd %s && h7 build TAG\n", filepath.Dir(filepath.Dir(stock)), stockXBEName, n, dir)
+	fmt.Fprintf(out, "h7 wt: assets from %s: base/%s (stock sha ok), re/maps/ (%d files)\nh7 wt: next: cd %s && h7 build TAG\n", filepath.Dir(filepath.Dir(stock)), stockXBEName(absDir), n, dir)
 	return ExitPass
 }
 
@@ -149,7 +149,7 @@ func wtAssetSources(ctx context.Context, repo, self string) []wtSource {
 	var out []wtSource
 	add := func(root string) {
 		if a, err := filepath.Abs(root); err == nil && !sameDir(a, self) {
-			out = append(out, wtSource{xbe: filepath.Join(a, "base", stockXBEName), maps: filepath.Join(a, "re", "maps")})
+			out = append(out, wtSource{xbe: filepath.Join(a, "base", stockXBEName(self)), maps: filepath.Join(a, "re", "maps")})
 		}
 	}
 	if v := os.Getenv("H7_BASE_XBE"); v != "" {

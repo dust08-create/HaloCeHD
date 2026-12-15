@@ -12,14 +12,21 @@ import (
 func TestToolVals(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
-		"tools/a/x.go":      "package a\n\n// halo here\nvar x = 1 // xbe\n",
-		"tools/a/x_test.go": "package a\n\nfunc T() {}\n",
-		"tools/h7/c.go":     "package main\n\nfunc init() {\n\tregisterCheck(&Check{ID: \"c\"})\n}\n",
-		"tools/README.md":   "halo\n",
+		"tools/a/x.go":         "package a\n\n// halo here\nvar x = 1 // xbe\n",
+		"tools/a/x_test.go":    "package a\n\nfunc T() {}\n",
+		"tools/h7/c.go":        "package main\n\nfunc init() {\n\tregisterCheck(&Check{ID: \"c\"})\n}\n",
+		"tools/README.md":      "halo\n",
+		"tools/b/S.java":       "// halo\nint x = 1; /* c */\n",
+		"tools/b/run.xbx":      "# c\nwait 30\n",
+		"tools/b/testdata/t.c": "int x;\n",
+		"tools/a/data/t.tsv":   "# c\nk\tv\n\nz\n",
+		"tests/x_baseline.txt": "a\n# b\nc\n",
+		"tests/other.txt":      "a\n",
 	}
 	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`})
-	want := map[string]int64{"tools/code": 6, "tools/code/a": 2, "tools/code/h7": 4, "tools/test": 2, "tools/terms/a": 2, "tools/terms/h7": 0, "tools/h7/checks": 1,
-		"tools/code/a/x.go": 2, "tools/code/h7/c.go": 4}
+	want := map[string]int64{"tools/code": 31, "tools/code/a": 6, "tools/code/b": 7, "tools/code/h7": 18, "tools/test": 8, "tools/terms/a": 2, "tools/terms/b": 1, "tools/terms/h7": 0, "tools/h7/checks": 1,
+		"tools/code/a/x.go": 6, "tools/code/b/S.java": 5, "tools/code/b/run.xbx": 2, "tools/code/h7/c.go": 18,
+		"tools/data": 4, "tools/data/a/data/t.tsv": 2, "tools/data/tests/x_baseline.txt": 2}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %d, want %d", k, got[k], v)
@@ -27,6 +34,15 @@ func TestToolVals(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("%v", got)
+	}
+}
+
+// Packing lines pays nothing: the same tokens on one line count the same (hole 8).
+func TestTokensIgnoreLayout(t *testing.T) {
+	t.Parallel()
+	a, b := "package a\nfunc f() {\n\tx := 1\n\ty := 2\n\t_, _ = x, y\n}\n", "package a; func f() { x := 1; y := 2; _, _ = x, y }\n"
+	if toolTokens("a.go", a) != toolTokens("a.go", b)-3 { // the three explicit semicolons of the packed form are tokens
+		t.Errorf("%d vs %d", toolTokens("a.go", a), toolTokens("a.go", b))
 	}
 }
 
@@ -77,7 +93,7 @@ func TestBudgetRowThroughGit(t *testing.T) {
 		if len(r.Checks) != 1 || r.Checks[0].Verdict != c.want || r.Ratchet == nil {
 			t.Fatalf("%s: %+v", c.name, r)
 		}
-		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=198 pay=") || c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " tools/code/x/a.go") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
+		if c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " FAIL allowed=793 pay=") || c.want == "FAIL" && !strings.Contains(r.Checks[0].Findings[0].Msg, " tools/code/x/a.go") || c.want == "FAIL" && strings.Contains(r.Checks[0].Findings[0].Msg, "tools/code/y") {
 			t.Errorf("%s: %s", c.name, r.Checks[0].Findings[0].Msg)
 		}
 	}

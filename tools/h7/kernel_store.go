@@ -8,7 +8,7 @@ import (
 
 // kernelMapPath is where the map of the kernel with this SHA-256 lives in the store ("" when there is no store folder).
 func kernelMapPath(sha string) string {
-	d := kernelStoreDir()
+	d := h7Local("kernel")
 	if d == "" {
 		return ""
 	}
@@ -59,11 +59,10 @@ func storeKernelMap(c *Ctx, p *kernelPin, image []byte, path string) int {
 		fmt.Fprintln(c.Err, "h7 kernel: no store folder (LOCALAPPDATA is not set)")
 		return ExitRefused
 	}
-	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-		fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
-		return ExitRefused
+	if err = os.MkdirAll(filepath.Dir(f), 0o755); err == nil {
+		err = os.WriteFile(f, []byte(text), 0o644)
 	}
-	if err := os.WriteFile(f, []byte(text), 0o644); err != nil {
+	if err != nil {
 		fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
 		return ExitRefused
 	}
