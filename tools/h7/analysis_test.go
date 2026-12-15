@@ -21,9 +21,10 @@ type tSec struct {
 }
 
 type tSym struct {
-	name  string
-	info  byte
-	shndx uint16
+	name        string
+	info        byte
+	shndx       uint16
+	value, size uint32
 }
 
 // tELF assembles a relocatable i386 ELF32 object: the sections as given (index 0 is the null section), then .strtab,
@@ -42,6 +43,8 @@ func tELF(secs []tSec, syms []tSym) []byte {
 		}
 		e := make([]byte, 16)
 		binary.LittleEndian.PutUint32(e, uint32(off))
+		binary.LittleEndian.PutUint32(e[4:], s.value)
+		binary.LittleEndian.PutUint32(e[8:], s.size)
 		e[12] = s.info
 		binary.LittleEndian.PutUint16(e[14:], s.shndx)
 		symtab = append(symtab, e...)
@@ -134,14 +137,14 @@ func tObject() []byte {
 		{name: ".text", typ: 1, flags: secText, data: []byte{0xC3}},                           // 14: no function name
 	}
 	syms := []tSym{
-		{"f1", tFuncGlobal, 1},        // 1
-		{"f2", tFuncGlobal, 3},        // 2
-		{"foo", tNotypeUndef, 0},      // 3
-		{"bar", tNotypeUndef, 0},      // 4
-		{"", tSectionSym, 1},          // 5: section symbol of .text.f1
-		{"", tSectionSym, 7},          // 6: .rodata.str1.1
-		{"f3", tFuncLocal, 5},         // 7
-		{"static_one", tFuncLocal, 8}, // 8
+		{"f1", tFuncGlobal, 1, 0, 0},        // 1
+		{"f2", tFuncGlobal, 3, 0, 0},        // 2
+		{"foo", tNotypeUndef, 0, 0, 0},      // 3
+		{"bar", tNotypeUndef, 0, 0, 0},      // 4
+		{"", tSectionSym, 1, 0, 0},          // 5: section symbol of .text.f1
+		{"", tSectionSym, 7, 0, 0},          // 6: .rodata.str1.1
+		{"f3", tFuncLocal, 5, 0, 0},         // 7
+		{"static_one", tFuncLocal, 8, 0, 0}, // 8
 	}
 	return tELF(secs, syms)
 }

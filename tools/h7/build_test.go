@@ -258,12 +258,6 @@ func TestManifestJSONIsPython(t *testing.T) {
 
 func TestAsmEndAndOverflow(t *testing.T) {
 	t.Parallel()
-	if v, ok := asmEnd("Source file: x\n  3CC8C0  3CC8C0  asm_end\n"); !ok || v != 0x3CC8C0 {
-		t.Errorf("asmEnd %x %v", v, ok)
-	}
-	if _, ok := asmEnd("3CC8C0 asm_end\n"); ok {
-		t.Error("two fields are not a map line")
-	}
 	if caveOver(0x1000, 0x1000) != 0 || caveOver(0x1000, 0x1001) != 1 || caveOver(0x1000, 0xfff) != 0 {
 		t.Error("exactly full fits, one byte more is over by one")
 	}

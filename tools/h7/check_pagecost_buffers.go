@@ -97,10 +97,10 @@ func parsePcBuffers(text string) (rows []pcBuf, bad []Finding) {
 
 // pcCtx is what a size can be read from.
 type pcCtx struct {
-	objs    []dcSym
-	mapText string
-	sites   map[string]*pcSite
-	file    func(path string) (string, bool) // the source of the commit
+	objs  []fSym
+	equ   map[string]int64 // the map's equates
+	sites map[string]*pcSite
+	file  func(path string) (string, bool) // the source of the commit
 }
 
 var pcNum = regexp.MustCompile(`^(0x[0-9A-Fa-f]+|\d+)$`)
@@ -119,16 +119,15 @@ func (c *pcCtx) factor(term string) (pcSz, error) {
 		return pcSz{n, false}, err
 	case strings.HasPrefix(term, "sym:"):
 		for _, o := range c.objs {
-			if o.name == term[4:] {
-				return pcSz{o.size, false}, nil
+			if o.Name == term[4:] {
+				return pcSz{o.Size, false}, nil
 			}
 		}
 		return pcSz{}, fmt.Errorf("no static object %s in the C module", term[4:])
 	case strings.HasPrefix(term, "equ:"):
-		for _, l := range strings.Split(normNL(c.mapText), "\n") {
-			if f := strings.Fields(l); len(f) == 2 && pcHex.MatchString(f[0]) && (f[1] == "OCC_"+term[4:] || f[1] == term[4:]) {
-				n, _ := strconv.ParseInt(f[0], 16, 64)
-				return pcSz{n, false}, nil
+		for _, n := range []string{"OCC_" + term[4:], term[4:]} {
+			if v, ok := c.equ[n]; ok {
+				return pcSz{v, false}, nil
 			}
 		}
 		return pcSz{}, fmt.Errorf("no equate %s in the map", term[4:])

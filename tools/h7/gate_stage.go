@@ -32,7 +32,7 @@ type flavBuild struct {
 	Cached bool
 	Err    error
 	Wall   time.Duration
-	cf     cFacts
+	cf     factsOnce
 }
 
 // buildStage is what the build check leaves for the checks that need images.

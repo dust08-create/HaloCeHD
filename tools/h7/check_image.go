@@ -179,16 +179,16 @@ func capInImage(ctx context.Context, fb *flavBuild, capB int64) (bool, error) {
 	var needle [4]byte
 	binary.LittleEndian.PutUint32(needle[:], uint32(capB))
 	n := 0
-	for _, f := range cf.Fns {
-		if !strings.HasPrefix(f.name, "dv_") {
+	for _, f := range cf.funcs(".all") {
+		if !strings.HasPrefix(f.Name, "dv_") {
 			continue
 		}
 		n++
-		lo := a.Raw + off + (f.va - occVA)
-		if lo < 0 || lo+f.size > int64(len(a.Xbe)) {
-			return false, fmt.Errorf("function %s lies outside the image", f.name)
+		lo := a.Raw + off + (f.VA - occVA)
+		if lo < 0 || lo+f.Size > int64(len(a.Xbe)) {
+			return false, fmt.Errorf("function %s lies outside the image", f.Name)
 		}
-		if bytes.Contains(a.Xbe[lo:lo+f.size], needle[:]) {
+		if bytes.Contains(a.Xbe[lo:lo+f.Size], needle[:]) {
 			return true, nil
 		}
 	}

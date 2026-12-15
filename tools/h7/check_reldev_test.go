@@ -30,14 +30,6 @@ func keys(m map[string]int) []string {
 	return s
 }
 
-func TestReldevMapNamesReadValueNameRowsOnly(t *testing.T) {
-	t.Parallel()
-	got := reldevMapNames("-- Symbols --\nValue Name\n0042BD3C  OCC_x\n00000005  GOR\nzzzz  nothex\n0042BD3C  two names\n")
-	if len(got) != 2 || !got["OCC_x"] || !got["GOR"] {
-		t.Errorf("%v", got)
-	}
-}
-
 func TestReldevCScannerFindsDefinitionsNotDeclarations(t *testing.T) {
 	t.Parallel()
 	// what `gcc -E` leaves: no directives, no comments, macros expanded

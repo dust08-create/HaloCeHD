@@ -745,17 +745,19 @@ func dcRead(ctx context.Context, st *buildStage, fb *flavBuild) (*dcFlavour, err
 	if err != nil {
 		return nil, err
 	}
-	symtab := cf.Symtab
-	fl := &dcFlavour{Name: fb.Name}
-	fl.C, fl.Syms = dcScanC(cf.Dis, symtab)
-	end, ok := asmEnd(string(a.Map))
+	fl := &dcFlavour{Name: fb.Name, Syms: map[string]bool{}}
+	var alias map[string]string
+	fl.C, alias = dcScanC(cf)
+	end, ok := cf.Map.asmEnd()
 	if !ok {
 		return nil, fmt.Errorf("the map has no asm_end")
 	}
 	var labels map[string]bool
-	fl.Asm, labels, fl.Boot = dcScanAsm(string(a.Simd), string(a.Map), st.Recipe.Image.Org, end)
-	_, _, alias := dcSymtab(symtab)
+	fl.Asm, labels, fl.Boot = dcScanAsm(cf, st.Recipe.Image.Org, end)
 	dcCanonAsm(fl.Asm, alias)
+	for n := range alias {
+		fl.Syms[n] = true
+	}
 	for n := range labels {
 		fl.Syms[n] = true
 	}

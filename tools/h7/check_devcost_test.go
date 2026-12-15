@@ -5,16 +5,8 @@ import (
 	"testing"
 )
 
-const dcTestSyms = `
-SYMBOL TABLE:
-00000000 l    df *ABS*	00000000 occ.c
-00400000 l     F .all	00000040 hotf
-00400040 g     F .all	00000030 clk
-00400070 g     F .all	00000030 helper.constprop.0
-00400070 l       .all	00000000 alias_label
-00500000 g     O .all	00000040 ctr
-00500040 g     O .all	00000100 tab
-`
+var dcTestSyms = []fSym{{"hotf", 0x400000, 0x40, 2, 0, ".all", 0}, {"clk", 0x400040, 0x30, 2, 1, ".all", 0}, {"helper.constprop.0", 0x400070, 0x30, 2, 1, ".all", 0},
+	{"alias_label", 0x400070, 0, 0, 0, ".all", 0}, {"ctr", 0x500000, 0x40, 1, 1, ".all", 0}, {"tab", 0x500040, 0x100, 1, 1, ".all", 0}}
 
 // objdump -d --no-show-raw-insn of the functions above: a counter, a time-stamp read, SSE and MMX stores to globals,
 // a loop, a padding nop, an indirect call and a call.
@@ -46,7 +38,7 @@ const dcTestDis = `
 
 func TestDevCostScanC(t *testing.T) {
 	t.Parallel()
-	fns, syms := dcScanC(dcTestDis, dcTestSyms)
+	fns, syms := dcScanC(tFacts(dcTestSyms, dcTestDis, "", ""))
 	f := fns["hotf"]
 	if f == nil {
 		t.Fatalf("hotf not scanned: %v", fns)
@@ -70,18 +62,13 @@ func TestDevCostScanC(t *testing.T) {
 	if f.Calls["clk"] != 1 {
 		t.Errorf("calls %v, want clk once", f.Calls)
 	}
-	if !syms["ctr"] || !syms["tab"] {
+	if syms["ctr"] != "ctr" || syms["tab"] != "tab" {
 		t.Errorf("data symbols %v", syms)
 	}
 	if fns["helper"] == nil || fns["helper.constprop.0"] != nil {
 		t.Errorf("a clone folds into its function: %v", fns)
 	}
-}
-
-func TestDevCostClockCall(t *testing.T) {
-	t.Parallel()
-	fns, syms := dcScanC(dcTestDis, dcTestSyms)
-	fl := &dcFlavour{Name: "dev", C: fns, Syms: syms}
+	fl := &dcFlavour{Name: "dev", C: fns}
 	clock := fl.clockFns()
 	if !clock["clk"] || clock["hotf"] {
 		t.Fatalf("clock functions %v", clock)
@@ -96,7 +83,7 @@ func TestDevCostScanAsm(t *testing.T) {
 	t.Parallel()
 	mp := "          3B5000            3B5000  kernel_init\n          3B5010            3B5010  frame_hook\n          3B5010            3B5010  frame_hook.loop\n          3B5030            3B5030  dev_tick\n00000010  OCC_cnt\n"
 	simd := "3b5000\t60\t<2>     pushad\n3b5001\tE8\t<2>     call    frame_hook\n3b5010\t0F31\t<1>     rdtsc\n3b5012\t8305\t<1>     add     dword [OCC_cnt], 1\n3b5019\t8B\t<1>     mov     eax, [OCC_cnt]\n3b5020\tE8\t<1>     call    OCC_work\n3b5025\tE8\t<1>     call    dev_tick\n3b5030\tC3\t<1>     ret\n"
-	fns, labels, boot := dcScanAsm(simd, mp, 0x3B5000, 0x3B5100)
+	fns, labels, boot := dcScanAsm(tFacts(nil, "", simd, mp), 0x3B5000, 0x3B5100)
 	if boot != "kernel_init" {
 		t.Errorf("boot %q", boot)
 	}
@@ -314,14 +301,5 @@ func TestDevCostJudge(t *testing.T) {
 	fs = judgeDevcost(dcIn{items: []dcItem{item("f", "dev", dcM{Ins: 5, Gw: 1})}, list: lowered, base: base, hasBs: true})
 	if len(fs) != 0 {
 		t.Errorf("a lowered number is the shrink the list wants: %v", fs)
-	}
-}
-
-func TestDevCostLocalStaticSuffix(t *testing.T) {
-	t.Parallel()
-	// gcc names a function-local static name.N; N differs per flavour, so the same static must get the same name
-	_, data, alias := dcSymtab("00401000 l     O .bss\t00000004 counter.12\n00401004 g     O .bss\t00000004 plain\n")
-	if len(data) != 2 || data[0].name != "counter" || alias["counter"] != "counter" || data[1].name != "plain" {
-		t.Errorf("local static suffix not normalised: %+v %v", data, alias)
 	}
 }
