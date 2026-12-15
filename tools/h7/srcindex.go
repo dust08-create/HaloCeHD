@@ -1082,7 +1082,6 @@ type sxKnob struct {
 	Line              int
 	Module            string
 	Gates             string
-	Uses              []sxUse
 }
 
 var sxExplicit = map[string]bool{"nmx_on": true, "obi_on": true, "ip_on": true, "ip_lazy_n": true, "seam_src": true, "g_occ_on": true,
@@ -1201,7 +1200,7 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 				gate = gates[0].Text
 			}
 		}
-		rows = append(rows, sxKnob{Name: g.Name, Value: pyStrip(value), File: g.File, Line: g.Line, Module: sxOwner(g.File, mods), Gates: gate, Uses: gates})
+		rows = append(rows, sxKnob{Name: g.Name, Value: pyStrip(value), File: g.File, Line: g.Line, Module: sxOwner(g.File, mods), Gates: gate})
 	}
 	if text, ok := ix.Files["src/features/shadows.c"]; ok {
 		for i, l := range pySplitLines(text) {
@@ -1214,7 +1213,7 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 			if len(used) > 0 {
 				gate = used[0].Text
 			}
-			rows = append(rows, sxKnob{Name: m[1], Value: m[2], File: "src/features/shadows.c", Line: i + 1, Module: "shadows", Gates: gate, Uses: used})
+			rows = append(rows, sxKnob{Name: m[1], Value: m[2], File: "src/features/shadows.c", Line: i + 1, Module: "shadows", Gates: gate})
 		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool {

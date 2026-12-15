@@ -65,10 +65,9 @@ type mapManifest struct {
 		Flavour string `json:"flavour"`
 		Opt     string `json:"opt"`
 	} `json:"flags"`
-	Built     string `json:"built_utc"`
-	CaveUsed  int    `json:"cave_used"`
-	CaveSize  int    `json:"cave_size"`
-	XbeSHA256 string `json:"xbe_sha256"`
+	Built    string `json:"built_utc"`
+	CaveUsed int    `json:"cave_used"`
+	CaveSize int    `json:"cave_size"`
 }
 
 // mapFindArtifacts locates the artifacts of a tag: builds/<tag>.* of the checkout, else the owner's FTP build
