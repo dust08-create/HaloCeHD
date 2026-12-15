@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -83,38 +84,18 @@ func (o obj) json() string {
 }
 
 // pyInt0 is Python's int(s, 0) for the values --cave-size takes.
+var pyIntRe = regexp.MustCompile(`^([+-]?)(?:0x_?[0-9a-f]+(?:_[0-9a-f]+)*|0o_?[0-7]+(?:_[0-7]+)*|0b_?[01]+(?:_[01]+)*|0(?:_?0)*|[1-9](?:_?[0-9])*)$`)
+
 func pyInt0(s string) (int64, bool) {
-	s = strings.TrimSpace(s)
-	neg := false
-	if s != "" && (s[0] == '-' || s[0] == '+') {
-		neg, s = s[0] == '-', s[1:]
-	}
-	lower := strings.ToLower(s)
-	digits, radix := lower, 10
-	for _, p := range []struct {
-		pre string
-		r   int
-	}{{"0x", 16}, {"0o", 8}, {"0b", 2}} {
-		if strings.HasPrefix(lower, p.pre) {
-			digits, radix = strings.TrimPrefix(strings.TrimPrefix(lower, p.pre), "_"), p.r
-			break
-		}
-	}
-	if digits == "" || strings.HasPrefix(digits, "_") || strings.HasSuffix(digits, "_") || strings.Contains(digits, "__") {
+	m := pyIntRe.FindStringSubmatch(strings.ToLower(strings.TrimSpace(s)))
+	if m == nil {
 		return 0, false
 	}
-	clean := strings.ReplaceAll(digits, "_", "")
-	if radix == 10 && len(clean) > 1 && clean[0] == '0' && strings.Trim(clean, "0") != "" {
-		return 0, false
-	}
-	v, err := strconv.ParseInt(clean, radix, 64)
-	if err != nil || strings.ContainsAny(clean, "+-") {
-		return 0, false
-	}
-	if neg {
+	v, err := strconv.ParseInt(strings.ReplaceAll(m[0][len(m[1]):], "_", ""), 0, 64)
+	if m[1] == "-" {
 		v = -v
 	}
-	return v, true
+	return v, err == nil
 }
 
 // infoArgs is what `h7 info` takes: h720-build --info's flags.
