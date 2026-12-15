@@ -58,7 +58,7 @@ Culler work may move between CPU and GPU, but arbitrary visibility suppression i
 ## Open questions
 
 CPU/GPU hybrid promotion criteria and proven GPU-readback lifetime: not documented as accepted production behavior.
-Per-scene conservative-cull hardware coverage remains a verification obligation (`tests/emu_res.py`, `emu_hyb`).
+Per-scene conservative-cull hardware coverage remains a verification obligation (on the console; the emulator suites are archived).py`, `emu_hyb`).
 
 ## #315 hot-loop profile (D-proc-108), culler
 

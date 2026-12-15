@@ -9,7 +9,7 @@ uses the same eight headings and names source files or symbols for code facts.
 ## Module map
 
 [modules.json](modules/modules.json) gives file globs to tools and the living-doc
-check. Each of the 101 files under `src` has exactly one owner. The previous
+check. Each file under `src` has exactly one owner. The previous
 broad GPU/tooling groups are split along responsibilities already present in code;
 no scheduler implementation is invented. Most legacy C is still included into
 `src/occ.c`; only the new feature/HAL objects are separately compiled
@@ -31,7 +31,11 @@ no scheduler implementation is invented. Most legacy C is still included into
 | [hal](modules/hal.md) | typed projection, target and scissor access | `proj_*`, `rt_current`, `scis_set` |
 | [stock](modules/stock.md) | retail addresses, layouts and calling conventions | `stk_*`, `stock_ptr_t` |
 | [build](modules/build.md) | cave entry, runtime patches and configuration | `kernel_init`, patch table, `c_defines` |
-| [tooling](modules/tooling.md) | host builds, tests, indexing and analysis | [tools inventory](../tools/README.md) |
+| [ui](modules/ui.md) | MOD OPTIONS registry, settings bytes, menu injection | `ui_inject`, `set_*` |
+| [profiling](modules/profiling.md) | every timer, counter and meter | `pf_*` |
+| [recovery](modules/recovery.md) | probe harness and quick relaunch, dev flavour only | `rl_boot`, `rl_snap` |
+| [gate](modules/gate.md) | build, checks and merge of every change | `h7` |
+| [tooling](modules/tooling.md) | host tools: console driver, RE lookup, scratch runner | [tools inventory](../tools/README.md) |
 
 Current flow: the initial 0x15CB1 hook enters `kernel_init`; the runtime table
 redirects stock calls to assembly wrappers. Window begin reaches culler work;
@@ -114,26 +118,10 @@ regression evidence and do not model NV2A/bus time.
 
 ## Size evidence
 
-Baseline is `ca67630f635749ffbe1c04dbe8a10c27dc9a78b4`, O2, built with
-`h7 build --all d225base`. The release map records
-`OCC_OFF=0x17D40`, `OCC_SIZE=0x537A0`, `asm_end=0x3CC74C`: 96,076 B assembly,
-341,920 B C blob, and 1,524 B padding between assembly and C; total cave used
-439,520 B of 442,368 B. Tag text is embedded, so this assembly count is specific
-to the stated tag length.
-
-Per-module budgets report an **attributable C-symbol subset**, not an invented
-whole-module total. Method: rebuild the identical release C ELF with
-`h7 build` (the C module ELF is kept by `h7 analysis`), read `nm -S`, join each symbol's address to its
-`OCC_` equate in the release `.map`, and assign only names with a unique module
-from the function and global declarations of the source index (`h7 map`) and `modules.json`.
-Sum each retained symbol size once. Inlining is charged to its surviving caller;
-static data not recognized by the conservative scanner stays unassigned.
-The module values sum to 302,466 B; another 1,055 B of sized symbols are
-unassigned. The remaining 38,399 B of the blob include padding and symbols not
-matched by that conservative join. Assembly is 96,076 B globally; exact
-per-module assembly/data attribution is not documented. Zero matched C symbols
-therefore does not mean zero module cave cost. No soft per-module CPU/GPU target
-has been fabricated from those sizes.
+Sizes change with every merge, so none are written here. `h7 build TAG --all`
+builds the three flavours with a `.map` beside each image, and `h7 cave` shows the
+use of the code space. A release change must make the release image smaller
+(D-proc-280).
 
 ## Working roles and review
 
