@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -74,7 +73,7 @@ func goTestTargets(changes []Change, whole bool) []string {
 	for d := range dirs {
 		out = append(out, "./"+d)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

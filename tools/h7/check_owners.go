@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -48,13 +47,11 @@ func judgeOwners(srcFiles []string, modulesText, entriesText string) []Finding {
 	if err != nil {
 		return append(out, Finding{File: mapEntriesTOML, Rule: "owners", Msg: err.Error(), Fix: `write each line as module = ["symbol", ...]`})
 	}
-	names := slices.Collect(maps.Keys(ents))
 	known := map[string]bool{}
 	for _, m := range mods {
 		known[m.Name] = true
 	}
-	sort.Strings(names)
-	for _, n := range names {
+	for _, n := range slices.Sorted(maps.Keys(ents)) {
 		if !known[n] {
 			out = append(out, Finding{File: mapEntriesTOML, Rule: "owners", Msg: "module " + n + " is not a module of " + mapModulesJSON,
 				Fix: "rename the entry to an existing module, or add the module to " + mapModulesJSON})

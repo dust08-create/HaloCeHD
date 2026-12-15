@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"fmt"
 	"strings"
 )
@@ -30,8 +28,7 @@ func init() {
 }
 
 func emailDigest(email string) string {
-	h := sha256.Sum256([]byte(strings.ToLower(email)))
-	return hex.EncodeToString(h[:])
+	return sha256hex([]byte(strings.ToLower(email)))
 }
 
 // parseAllow reads the allowlist: the first word of each line, `#` starts a comment, blank lines ignored.

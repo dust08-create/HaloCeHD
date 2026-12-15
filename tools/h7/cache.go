@@ -2,10 +2,11 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -176,9 +177,9 @@ func (c *buildCache) put(key string, a *artifacts) {
 // putStale is how old a put-* temp directory is when prune removes it: a killed run leaves one behind (S3 review nit).
 const putStale = time.Hour
 
-// prune keeps the cacheKeep newest entries and removes put-* temp directories older than putStale.
-func (c *buildCache) prune() {
-	ents, err := os.ReadDir(c.dir)
+// pruneOldest keeps the keep newest entries in dir matching match (returning true to keep as a candidate) and removes the rest with rm.
+func pruneOldest(dir string, keep int, match func(os.DirEntry, fs.FileInfo) bool, rm func(string) error) {
+	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
@@ -188,23 +189,28 @@ func (c *buildCache) prune() {
 	}
 	var all []ent
 	for _, e := range ents {
-		if !e.IsDir() {
-			continue
+		if st, err := e.Info(); err == nil && match(e, st) {
+			all = append(all, ent{e.Name(), st.ModTime()})
 		}
-		st, err := e.Info()
-		if err != nil {
-			continue
+	}
+	slices.SortFunc(all, func(a, b ent) int { return b.t.Compare(a.t) })
+	for i := keep; i < len(all); i++ {
+		rm(filepath.Join(dir, all[i].name))
+	}
+}
+
+// prune keeps the cacheKeep newest entries and removes put-* temp directories older than putStale.
+func (c *buildCache) prune() {
+	pruneOldest(c.dir, cacheKeep, func(e os.DirEntry, st fs.FileInfo) bool {
+		if !e.IsDir() {
+			return false
 		}
 		if strings.HasPrefix(e.Name(), "put-") {
 			if time.Since(st.ModTime()) > putStale {
 				os.RemoveAll(filepath.Join(c.dir, e.Name()))
 			}
-			continue
+			return false
 		}
-		all = append(all, ent{e.Name(), st.ModTime()})
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].t.After(all[j].t) })
-	for i := cacheKeep; i < len(all); i++ {
-		os.RemoveAll(filepath.Join(c.dir, all[i].name))
-	}
+		return true
+	}, os.RemoveAll)
 }

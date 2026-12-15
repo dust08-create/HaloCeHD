@@ -6,7 +6,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -122,7 +121,7 @@ func deadClassify(rs []*analysisRes) (dead map[string][]string, gated map[string
 				named = append(named, r.Flavour)
 			}
 		}
-		sort.Strings(named)
+		slices.Sort(named)
 		if len(named) == compiles {
 			dead[s] = named
 		} else {

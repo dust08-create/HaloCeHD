@@ -72,21 +72,32 @@ func parseAllocators(text string) (*allocList, error) {
 		row := allocRow{class, f[3]}
 		bad := func(m string) error { return fmt.Errorf("%s: row %d (%s %s): %s", allocatorsFile, i+1, kind, tok, m) }
 		switch kind {
-		case "name", "member", "slot", "ordinal":
-			if class != "kernel" && class != "wrapper" && class != "d3d" && class != "heap" {
+		case "name", "member":
+			if !slices.Contains([]string{"kernel", "wrapper", "d3d", "heap"}, class) {
 				return nil, bad("class is kernel, wrapper, d3d or heap")
 			}
-			if kind == "member" && class == "kernel" {
-				return nil, bad("a member (a D3D call by name) is never class kernel")
+			if kind == "member" {
+				if class == "kernel" {
+					return nil, bad("a member (a D3D call by name) is never class kernel")
+				}
+				l.members[tok] = row
+			} else {
+				l.names[tok] = row
 			}
-			if (kind == "slot" || kind == "ordinal") && class != "kernel" {
-				return nil, bad("a slot or an ordinal is a kernel allocator")
-			}
-		case "addr":
-			if class != "wrapper" {
+		case "slot", "ordinal", "addr":
+			if kind == "addr" && class != "wrapper" {
 				return nil, bad("an address row is a stock game function: class wrapper")
 			}
+			if kind != "addr" && class != "kernel" {
+				return nil, bad("a slot or an ordinal is a kernel allocator")
+			}
+			v, ok := allocNumval(tok)
+			if !ok {
+				return nil, bad("token is not a number")
+			}
+			map[string]map[uint64]allocRow{"addr": l.addrVals, "slot": l.slotVals, "ordinal": l.ordVals}[kind][v] = row
 		case "ordcall":
+			l.ordcalls[tok] = true
 		case "region-setup":
 			l.regionRows++
 			p, fn, ok := strings.Cut(tok, ":")
@@ -94,33 +105,8 @@ func parseAllocators(text string) (*allocList, error) {
 				return nil, bad("token is path:function")
 			}
 			l.regionFile, l.regionFunc = p, fn
-			continue
 		default:
 			return nil, bad("kind is name, member, slot, ordinal, addr, ordcall or region-setup")
-		}
-		switch kind {
-		case "name":
-			l.names[tok] = row
-		case "member":
-			l.members[tok] = row
-		case "ordcall":
-			l.ordcalls[tok] = true
-		case "addr":
-			v, ok := allocNumval(tok)
-			if !ok {
-				return nil, bad("token is not a number")
-			}
-			l.addrVals[v] = row
-		case "slot", "ordinal":
-			v, ok := allocNumval(tok)
-			if !ok {
-				return nil, bad("token is not a number")
-			}
-			if kind == "slot" {
-				l.slotVals[v] = row
-			} else {
-				l.ordVals[v] = row
-			}
 		}
 	}
 	if l.regionRows != 1 {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -181,7 +181,7 @@ func leverRun(ctx context.Context, t *fileTree, getIx func() (*sxIndex, error)) 
 	ids, ord := leverIDs(gov)
 	cur, bad = leverFindings(ix, mods, rows, ids, ord)
 	if len(bad) > 0 {
-		sort.Strings(bad)
+		slices.Sort(bad)
 		return nil, failFindings(leverTable, "lever", bad, "delete the row of a knob the code map no longer has"), nil
 	}
 	return cur, nil, nil

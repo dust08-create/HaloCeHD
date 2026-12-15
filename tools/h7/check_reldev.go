@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -398,18 +397,16 @@ func reldevJudge(in reldevIn) reldevOut {
 	}
 	// coverage: the C names the dev maps hold and the release map lacks must be (almost all) names some view defined
 	var missed []string
+	derived := 0
 	for n := range devOcc {
 		if !set.Known[n] {
 			missed = append(missed, n)
 		}
-	}
-	sort.Strings(missed)
-	derived := 0
-	for n := range devOcc {
 		if _, ok := set.C[n]; ok {
 			derived++
 		}
 	}
+	slices.Sort(missed)
 	cover := 100.0
 	if len(devOcc) > 0 {
 		cover = 100 * float64(len(devOcc)-len(missed)) / float64(len(devOcc))
@@ -426,14 +423,10 @@ func reldevJudge(in reldevIn) reldevOut {
 		}
 	}
 	// the leaks: the derived dev set found in the release map, sorted
-	var leaked []string
-	for n := range all {
-		if rel[n] {
-			leaked = append(leaked, n)
+	for _, n := range slices.Sorted(maps.Keys(all)) {
+		if !rel[n] {
+			continue
 		}
-	}
-	sort.Strings(leaked)
-	for _, n := range leaked {
 		s := all[n]
 		fail(s.File, s.Line, fmt.Sprintf("dev symbol %s is in the release link map (defined in src/dev, src/playtest or a dev flavour's view only)", n),
 			"guard the definition with the dev flavour's define, or move it into src/dev")
@@ -462,12 +455,7 @@ func reldevJudge(in reldevIn) reldevOut {
 				}
 			}
 		}
-		var ords []uint32
-		for ord := range al {
-			ords = append(ords, ord)
-		}
-		sort.Slice(ords, func(i, j int) bool { return ords[i] < ords[j] })
-		for _, ord := range ords {
+		for _, ord := range slices.Sorted(maps.Keys(al)) {
 			if !relI[ord] || stockI[ord] {
 				fail(reldevAllowFile, 0, fmt.Sprintf("ordinal %d is not an extra import of the release image now", ord), "delete the row")
 			}

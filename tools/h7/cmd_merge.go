@@ -68,18 +68,18 @@ func realGate(ctx context.Context, c *Ctx, wt, ticket string) (int, error) {
 }
 
 type prReview struct {
-	State       string
-	Body        string
-	SubmittedAt time.Time
+	State       string    `json:"state"`
+	Body        string    `json:"body"`
+	SubmittedAt time.Time `json:"submittedAt"`
 }
 type prComment struct {
-	Body      string
-	CreatedAt time.Time
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // hasReviewOKLine is true when any line in body (trimmed, case-insensitive) is exactly "REVIEW: OK".
 func hasReviewOKLine(body string) bool {
-	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	body = normNL(body)
 	for _, line := range strings.Split(body, "\n") {
 		if strings.EqualFold(strings.TrimSpace(line), "REVIEW: OK") {
 			return true
@@ -120,28 +120,13 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 		return false, fmt.Sprintf("gh pr view failed: %v", err)
 	}
 	var v struct {
-		Reviews []struct {
-			State       string    `json:"state"`
-			Body        string    `json:"body"`
-			SubmittedAt time.Time `json:"submittedAt"`
-		} `json:"reviews"`
-		Comments []struct {
-			Body      string    `json:"body"`
-			CreatedAt time.Time `json:"createdAt"`
-		} `json:"comments"`
+		Reviews  []prReview  `json:"reviews"`
+		Comments []prComment `json:"comments"`
 	}
 	if err := json.Unmarshal([]byte(out), &v); err != nil {
 		return false, fmt.Sprintf("invalid gh pr view JSON: %v", err)
 	}
-	reviews := make([]prReview, 0, len(v.Reviews))
-	for _, r := range v.Reviews {
-		reviews = append(reviews, prReview{r.State, r.Body, r.SubmittedAt})
-	}
-	comments := make([]prComment, 0, len(v.Comments))
-	for _, c := range v.Comments {
-		comments = append(comments, prComment{c.Body, c.CreatedAt})
-	}
-	return prReviewOK(reviews, comments, sinceT), ""
+	return prReviewOK(v.Reviews, v.Comments, sinceT), ""
 }
 
 // stampWhy is "" when the stamp allows a merge of head g onto main (whose merge base with g is mb), else the reason.

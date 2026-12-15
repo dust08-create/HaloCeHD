@@ -1,6 +1,6 @@
 key	measure	rule	param	band	grow	state	note
 targets/rows	rows	cap	20	-	none	report	#874 report-only (#936)
-tools/code	go-code	step	1	-	budget	on	#936 adaptive-step ratchet (4-pillar enforced)
+tools/code	go-code	lock	-	-	budget	on	#936 zero-growth ratchet (4-pillar enforced)
 tools/code/*	go-code	step	1	-	budget	report	#874 report-only (#936)
 tools/code/h7	go-code	step	1	-	budget	report	#885 report-only (#936)
 tools/code/ratchet	go-code	step	1	-	budget	report	#885 report-only (#936)

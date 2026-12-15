@@ -1,12 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"io"
 	"maps"
 	"slices"
-	"sort"
 )
 
 // Check is one rule the gate enforces. One check_*.go file defines one and registers it from init().
@@ -41,7 +41,7 @@ func registerCheck(c *Check) {
 		panic("h7: check selected by nothing: " + c.ID)
 	}
 	checks = append(checks, c)
-	sort.Slice(checks, func(i, j int) bool { return checks[i].ID < checks[j].ID })
+	slices.SortFunc(checks, func(a, b *Check) int { return cmp.Compare(a.ID, b.ID) })
 }
 
 // Ctx is what a command gets from the dispatcher.

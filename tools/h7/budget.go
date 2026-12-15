@@ -130,34 +130,39 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	return v, nil
 }
 
-// readValues reads integer rows of values.tsv (`key<TAB>value`), skipping step/ float overrides; a missing file is no values.
-func readValues() map[string]int64 {
-	v := map[string]int64{}
+// eachValue calls fn for each tab-separated line in H7_STATE/values.tsv.
+func eachValue(fn func(k, s string)) {
 	b, _ := os.ReadFile(filepath.Join(stateDir(), "values.tsv"))
 	for _, l := range strings.Split(string(b), "\n") {
-		k, s, _ := strings.Cut(strings.TrimSpace(l), "\t")
-		if strings.HasPrefix(k, ratchet.StepPrefix) {
-			continue
-		}
-		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-			v[k] = n
+		if k, s, ok := strings.Cut(strings.TrimSpace(l), "\t"); ok {
+			fn(k, s)
 		}
 	}
+}
+
+// readValues reads integer rows of values.tsv (`key<TAB>value`), skipping step/ float overrides.
+func readValues() map[string]int64 {
+	v := map[string]int64{}
+	eachValue(func(k, s string) {
+		if !strings.HasPrefix(k, ratchet.StepPrefix) {
+			if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+				v[k] = n
+			}
+		}
+	})
 	return v
 }
 
 // readSteps reads per-row adaptive step overrides (`step/<key><TAB>float`) from values.tsv.
 func readSteps() map[string]float64 {
 	st := map[string]float64{}
-	b, _ := os.ReadFile(filepath.Join(stateDir(), "values.tsv"))
-	for _, l := range strings.Split(string(b), "\n") {
-		k, s, _ := strings.Cut(strings.TrimSpace(l), "\t")
+	eachValue(func(k, s string) {
 		if row, ok := strings.CutPrefix(k, ratchet.StepPrefix); ok {
 			if f, err := strconv.ParseFloat(s, 64); err == nil {
 				st[row] = f
 			}
 		}
-	}
+	})
 	return st
 }
 

@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -73,7 +73,7 @@ func dupbinFindings(rs []*analysisRes) map[string]setFinding {
 	}
 	out := map[string]setFinding{}
 	for names, g := range groups {
-		sort.Strings(g.fl)
+		slices.Sort(g.fl)
 		out["dupbin "+names] = setFinding{Why: fmt.Sprintf("%d functions of %d identical bytes in %s", strings.Count(names, ",")+1, g.n, strings.Join(g.fl, ","))}
 	}
 	return out

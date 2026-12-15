@@ -1,15 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
-	"sync"
 	"unicode/utf8"
 )
 
@@ -227,7 +226,8 @@ func sxLineStarts(text string) []int {
 
 // sxLineAt is the 1-based line of byte offset p.
 func sxLineAt(starts []int, p int) int {
-	return sort.Search(len(starts), func(i int) bool { return starts[i] > p })
+	i, _ := slices.BinarySearch(starts, p+1)
+	return i
 }
 
 func sxSquash(s string) string { return strings.Join(strings.FieldsFunc(s, pySpace), " ") }
@@ -642,7 +642,7 @@ func sxBuild(files map[string]string) *sxIndex {
 			ix.FileNames = append(ix.FileNames, p)
 		}
 	}
-	sort.Strings(ix.FileNames)
+	slices.Sort(ix.FileNames)
 	for _, rel := range ix.FileNames {
 		text := ix.Files[rel]
 		fname := rel[strings.LastIndexByte(rel, '/')+1:]
@@ -811,15 +811,8 @@ func (ix *sxIndex) link() {
 			}
 		}
 	}
-	for c := range calls {
-		ix.Calls = append(ix.Calls, c)
-	}
-	sort.Slice(ix.Calls, func(i, j int) bool {
-		if ix.Calls[i][0] != ix.Calls[j][0] {
-			return ix.Calls[i][0] < ix.Calls[j][0]
-		}
-		return ix.Calls[i][1] < ix.Calls[j][1]
-	})
+	ix.Calls = slices.Collect(maps.Keys(calls))
+	slices.SortFunc(ix.Calls, func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
 }
 
 func (ix *sxIndex) resolveIn(name, file string, cands map[string][]int, info func(i int) (string, int, bool)) []int {
@@ -1200,45 +1193,25 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 			rows = append(rows, sxKnob{Name: m[1], Value: m[2], File: "src/features/shadows.c", Line: i + 1, Module: "shadows", Gates: gate, Uses: used})
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		if a.Module != b.Module {
-			return a.Module < b.Module
-		}
-		if a.File != b.File {
-			return a.File < b.File
-		}
-		if a.Line != b.Line {
-			return a.Line < b.Line
-		}
-		return a.Name < b.Name
+	slices.SortStableFunc(rows, func(a, b sxKnob) int {
+		return cmp.Or(cmp.Compare(a.Module, b.Module), cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Name, b.Name))
 	})
 	return rows
 }
 
 // ---- the index of a run, shared by the checks ----
 
-type sxOnce struct {
-	once sync.Once
-	ix   *sxIndex
-	err  error
-}
-
-var sxCache sync.Map // *Env -> *sxOnce
+var sxCache memoMap[*Env, *sxIndex]
 
 // sxOf indexes src/ of the tree once per run; lever, reuse and reuse_asm share it.
 func sxOf(ctx context.Context, e *Env) (*sxIndex, error) {
-	v, _ := sxCache.LoadOrStore(e, &sxOnce{})
-	o := v.(*sxOnce)
-	o.once.Do(func() {
+	return sxCache.get(e, func() (*sxIndex, error) {
 		t, err := treeOf(ctx, e)
 		if err != nil {
-			o.err = err
-			return
+			return nil, err
 		}
-		o.ix, o.err = sxFromTree(ctx, t)
+		return sxFromTree(ctx, t)
 	})
-	return o.ix, o.err
 }
 
 func sxFromTree(ctx context.Context, t *fileTree) (*sxIndex, error) {

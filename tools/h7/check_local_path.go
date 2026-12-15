@@ -3,9 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"fmt"
 	"regexp"
 	"runtime"
@@ -41,11 +39,6 @@ func init() {
 	})
 }
 
-func nameDigest(w string) string {
-	h := sha256.Sum256([]byte(strings.ToLower(w)))
-	return hex.EncodeToString(h[:])
-}
-
 // localPathHitsWith returns, per offending line, a description that never repeats the user name, with the deny set parsed once and a per-worker memo of word -> denied (the words of a
 // tree repeat a lot; a SHA-256 per word occurrence was most of the check's time, #818).
 func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) (lines []int, kinds []string) {
@@ -57,14 +50,11 @@ func localPathHitsWith(body []byte, deny map[string]bool, memo map[string]bool) 
 	mayPath := bytes.Contains(low, []byte("users")) || bytes.Contains(low, []byte("home"))
 	for i, l := range strings.Split(string(body), "\n") {
 		hit := ""
-		for _, m := range func() [][]string {
-			if !mayPath {
-				return nil
-			}
-			return localPathRe.FindAllStringSubmatch(l, -1)
-		}() {
-			if !placeholderUsers[strings.ToLower(m[1])] {
-				hit = "a local user folder"
+		if mayPath {
+			for _, m := range localPathRe.FindAllStringSubmatch(l, -1) {
+				if !placeholderUsers[strings.ToLower(m[1])] {
+					hit = "a local user folder"
+				}
 			}
 		}
 		if hit == "" && len(deny) > 0 {

@@ -1,13 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
 	"os"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -420,19 +420,9 @@ func ownFindings(g *ownGraph, mods []sxModule, entries map[string][]string) (map
 		}
 	}
 	out := map[string]setFinding{}
-	var edges []ownEdge
-	for e := range g.edges {
-		edges = append(edges, e)
-	}
-	sort.Slice(edges, func(i, j int) bool {
-		a, b := edges[i], edges[j]
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		if a.From != b.From {
-			return a.From < b.From
-		}
-		return a.To < b.To
+	edges := slices.Collect(maps.Keys(g.edges))
+	slices.SortFunc(edges, func(a, b ownEdge) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
 	})
 	for _, e := range edges {
 		a, b := owner(e.From), owner(e.To)

@@ -1,11 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -318,11 +318,8 @@ func judgeStack(sites []stackSite, baseline string) []Finding {
 		}
 		offenders = append(offenders, s)
 	}
-	sort.SliceStable(offenders, func(i, j int) bool {
-		if offenders[i].Path != offenders[j].Path {
-			return offenders[i].Path < offenders[j].Path
-		}
-		return offenders[i].Line < offenders[j].Line
+	slices.SortStableFunc(offenders, func(a, b stackSite) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Line, b.Line))
 	})
 	for _, s := range offenders {
 		if _, ok := al.Allow[s.Path+":"+s.Func]; ok {

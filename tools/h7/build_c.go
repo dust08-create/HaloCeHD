@@ -39,7 +39,7 @@ func newToolchain(r *Recipe, lookup func(string) (string, bool)) *toolchain {
 func (t *toolchain) prog(kind string) string { return toolProg(kind, t.probe) }
 
 // text is a tool's stdout as text: the CR LF of a Windows tool is LF.
-func text(b []byte) string { return strings.ReplaceAll(string(b), "\r\n", "\n") }
+func text(b []byte) string { return normNL(string(b)) }
 
 // runTool runs argv and returns its stdout; a failure carries the command and what it printed.
 func runTool(ctx context.Context, dir string, argv ...string) (string, error) {
