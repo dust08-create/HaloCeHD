@@ -183,17 +183,6 @@ func TestAllocDevBadAllocatorList(t *testing.T) {
 	}
 }
 
-// The views give the definitions the checks read: the file of every name, functions told from variables.
-func TestViewDefinitions(t *testing.T) {
-	cc := allocCC(t)
-	tr, root := allocFixture(t, nil)
-	all, fns, err := ownCFiles(context.Background(), tr, root, cc)
-	occ := fns["src/occ.c"]
-	fatalIf(t, err != nil || occ["shared"] != "src/occ.c" || occ["dv_pool_alloc"] != "src/dev/dv_mem.c", "%v %v", fns, err)
-	const sh = "src/features/shadows.c"
-	fatalIf(t, all[sh]["shadows"] != sh || fns[sh]["shadows"] != "", "a variable is no function: %v %v", all, fns)
-}
-
 func TestAllocCFuncNames(t *testing.T) {
 	src := "#pragma GCC target(\"no-sse\")\nstatic u32 a1(u32 n) { return 1; }\nvoid *__attribute__((stdcall)) b2(u32 n)\n{\n  if (n) { return 0; }\n  return 7;\n}\n" +
 		"u32 tab[] = { 1, 2 };\n#define M(x) x\nstruct s { int a; };\nint c3(void);\nu32 d4(u32 x) { u32 k = 0x1D6728; return k; }\n"

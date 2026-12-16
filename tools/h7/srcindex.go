@@ -98,10 +98,8 @@ var (
 	sxMacroUp   = regexp.MustCompile(`\b[A-Z][A-Z_]+\b`)
 	sxWordRe    = regexp.MustCompile(`[A-Za-z_]\w*`)
 	sxCallRe    = regexp.MustCompile(`\b([A-Za-z_]\w*)\s*\(`)
-	sxOccRe     = regexp.MustCompile(`\[(OCC_\w+)`)
 	sxAsmCallRe = regexp.MustCompile(`\b(?:call|jmp|j[a-z]{1,3})\s+(?:dword\s+)?\[?(\w+)|FR_KCALL\s+\w+,\s*([^,\n]+),\s*(\w+)`)
 	sxAllocRe   = regexp.MustCompile(`(?i)^(?:MmAllocate\w*|ExAllocate\w*|\w*alloc\w*|\w*Create(?:Tex(?:ture)?|RenderTarget|DepthStencilSurface|ImageSurface)\w*)$`)
-	sxTailRe    = regexp.MustCompile(`^(?:\s*\[[^\]]*\]|\s*(?:->|\.)\s*\w+)*`)
 )
 
 func sxLastIdx(s string) int {
@@ -739,7 +737,6 @@ func (ix *sxIndex) link() {
 	for i, g := range ix.Globals {
 		ix.GlobalNames[g.Name] = append(ix.GlobalNames[g.Name], i)
 	}
-	globalSet := ix.GlobalNames
 	calls := map[[2]string]bool{}
 	for si, s := range ix.Syms {
 		asm := s.Kind == "label"
@@ -762,50 +759,6 @@ func (ix *sxIndex) link() {
 				if ti != si {
 					calls[[2]string{s.key(), ix.Syms[ti].key()}] = true
 					s.Calls = append(s.Calls, ix.Syms[ti].key())
-				}
-			}
-		}
-		candSet := map[string]bool{}
-		for _, w := range sxWordRe.FindAllString(s.Body, -1) {
-			if _, ok := globalSet[w]; ok {
-				candSet[w] = true
-			}
-		}
-		cands := slices.Sorted(maps.Keys(candSet))
-		for _, name := range cands {
-			read, write := sxAccesses(s.Body, name, asm)
-			address := asm && !read && !write
-			if address {
-				continue
-			}
-			for _, gi := range ix.resolveGlob(name, s.File) {
-				g := ix.Globals[gi]
-				if g.Local && !(g.File == s.File && s.Line <= g.Line && g.Line <= s.End) {
-					continue
-				}
-				if read {
-					s.Reads = append(s.Reads, g.Name)
-				}
-				if write {
-					s.Writes = append(s.Writes, g.Name)
-				}
-			}
-		}
-		if asm {
-			occ := map[string]bool{}
-			for _, c := range sxOccRe.FindAllStringSubmatch(s.Body, -1) {
-				occ[c[1]] = true
-			}
-			names := slices.Sorted(maps.Keys(occ))
-			for _, name := range names {
-				read, write := sxAccesses(s.Body, name, true)
-				for range ix.resolveGlob(name, s.File) {
-					if read {
-						s.Reads = append(s.Reads, name[4:])
-					}
-					if write {
-						s.Writes = append(s.Writes, name[4:])
-					}
 				}
 			}
 		}
@@ -846,13 +799,6 @@ func (ix *sxIndex) resolveSym(name, file string) []int {
 	})
 }
 
-func (ix *sxIndex) resolveGlob(name, file string) []int {
-	return ix.resolveIn(name, file, ix.GlobalNames, func(i int) (string, int, bool) {
-		g := ix.Globals[i]
-		return g.File, g.Visible, g.IsStatic
-	})
-}
-
 type sxAsmCall struct {
 	name       string
 	start, end int
@@ -876,132 +822,6 @@ func sxAsmCalls(body string) []sxAsmCall {
 		out = append(out, sxAsmCall{name, m[0], m[1]})
 	}
 	return out
-}
-
-// ---- lexical accesses ----
-
-func sxBoundary(s string, i int) bool {
-	before, after := false, false
-	if i > 0 {
-		r, _ := utf8.DecodeLastRuneInString(s[:i])
-		before = pyWord(r)
-	}
-	if i < len(s) {
-		r, _ := utf8.DecodeRuneInString(s[i:])
-		after = pyWord(r)
-	}
-	return before != after
-}
-
-// sxFindWords is the byte offsets of \bNAME\b (NAME literal) in s.
-func sxFindWords(s, name string) []int {
-	var out []int
-	if name == "" {
-		return out
-	}
-	from := 0
-	for from <= len(s) {
-		p := strings.Index(s[from:], name)
-		if p < 0 {
-			break
-		}
-		at := from + p
-		if sxBoundary(s, at) && sxBoundary(s, at+len(name)) {
-			out = append(out, at)
-			from = at + len(name)
-		} else {
-			_, w := utf8.DecodeRuneInString(s[at:])
-			from = at + max(w, 1)
-		}
-	}
-	return out
-}
-
-var sxAsmDest = map[string]bool{"mov": true, "movzx": true, "movsx": true, "add": true, "sub": true, "and": true, "or": true, "xor": true,
-	"inc": true, "dec": true, "not": true, "neg": true, "xchg": true, "xadd": true, "pop": true, "setz": true, "setnz": true}
-
-func sxAccesses(body, name string, asm bool) (read, write bool) {
-	if asm {
-		for _, line := range pySplitLines(body) {
-			if !strings.Contains(line, name) {
-				continue
-			}
-			t := pyStrip(line)
-			sp := strings.IndexFunc(t, pySpace)
-			if sp < 0 {
-				continue
-			}
-			op := t[:sp]
-			args := strings.TrimLeftFunc(t[sp:], pySpace)
-			if op == "lea" {
-				continue
-			}
-			for j, operand := range sxSplitArgs(args) {
-				if !sxOperandHas(operand, name) {
-					continue
-				}
-				dest := j == 0 && sxAsmDest[op]
-				write = write || dest
-				read = read || !dest || !(op == "mov" || op == "pop" || op == "setz" || op == "setnz")
-			}
-		}
-		return
-	}
-	for _, st := range sxFindWords(body, name) {
-		en := st + len(name)
-		b0 := st
-		for k := 0; k < 3 && b0 > 0; k++ {
-			_, w := utf8.DecodeLastRuneInString(body[:b0])
-			b0 -= w
-		}
-		before := strings.TrimRightFunc(body[b0:st], pySpace)
-		after := body[en:]
-		tail := after
-		if loc := sxTailRe.FindStringIndex(after); loc != nil {
-			tail = after[loc[1]:]
-		}
-		assign := sxAssignOp(tail)
-		change := strings.HasSuffix(before, "++") || strings.HasSuffix(before, "--")
-		addr := strings.HasSuffix(before, "&")
-		callArg := strings.HasSuffix(before, "(") || strings.HasSuffix(before, ",")
-		write = write || assign != "" || change || addr || callArg
-		read = read || assign != "=" || change || addr
-	}
-	return
-}
-
-// sxAssignOp is `re.match(r'\s*(\+\+|--|(?:<<|>>|[+*/%&|^\-])?=(?!=))', tail)[1]`, "" for no match. Note "" is also
-// what a missing match means for the callers (assign is None).
-func sxAssignOp(tail string) string {
-	t := strings.TrimLeftFunc(tail, pySpace)
-	if strings.HasPrefix(t, "++") || strings.HasPrefix(t, "--") {
-		return t[:2]
-	}
-	n := 0
-	if strings.HasPrefix(t, "<<") || strings.HasPrefix(t, ">>") {
-		n = 2
-	} else if t != "" && strings.IndexByte("+*/%&|^-", t[0]) >= 0 {
-		n = 1
-	}
-	if strings.HasPrefix(t[n:], "=") {
-		if strings.HasPrefix(t[n+1:], "=") {
-			return ""
-		}
-		return t[:n+1]
-	}
-	return ""
-}
-
-func sxOperandHas(operand, name string) bool {
-	for _, st := range sxFindWords(operand, name) {
-		pre := operand[:st]
-		o, c := strings.LastIndexByte(pre, '['), strings.LastIndexByte(pre, ']')
-		opened := o >= 0 && (c < 0 || o > c)
-		if opened && strings.Contains(operand[st+len(name):], "]") {
-			return true
-		}
-	}
-	return false
 }
 
 // ---- modules.json and knobs ----

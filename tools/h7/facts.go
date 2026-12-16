@@ -5,7 +5,6 @@ import (
 	"context"
 	"debug/elf"
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -44,12 +43,10 @@ type fSym struct {
 	Vis      elf.SymVis
 }
 
-// fIns is one instruction: Fn is the heading objdump printed above it (Head numbers the headings), Mn and Ops its text
-// without prefixes.
+// fIns is one instruction: Mn and Ops are its text without prefixes.
 type fIns struct {
-	VA                     int64
-	Head                   int
-	Fn, Sec, Text, Mn, Ops string
+	VA            int64
+	Text, Mn, Ops string
 }
 
 // caveLine is one instruction line of the cave listing: `va<TAB>hex<TAB>source`.
@@ -65,10 +62,7 @@ type nasmMap struct {
 	Labels []fSym
 }
 
-var (
-	disHead = regexp.MustCompile(`^[0-9a-f]+ <([^>]+)>:$`)
-	objLine = regexp.MustCompile(`^\s*([0-9a-f]+):\t(.*)$`)
-)
+var objLine = regexp.MustCompile(`^\s*([0-9a-f]+):\t(.*)$`)
 
 func hexOf(s string) (int64, bool) {
 	v, err := strconv.ParseUint(s, 16, 63)
@@ -78,17 +72,12 @@ func hexOf(s string) (int64, bool) {
 // newFacts parses the text parts: the disassembly, the cave listing and the map.
 func newFacts(syms []fSym, dis, simd, mapText string) *cFacts {
 	f := &cFacts{Syms: syms, Map: nasmMap{Equ: map[string]int64{}}}
-	sec, fn, head := "", "", 0
 	for _, l := range strings.Split(normNL(dis), "\n") {
-		if s, ok := strings.CutPrefix(l, "Disassembly of section "); ok {
-			sec = strings.TrimSuffix(strings.TrimSpace(s), ":")
-		} else if m := disHead.FindStringSubmatch(l); m != nil {
-			fn, head = m[1], head+1
-		} else if m := objLine.FindStringSubmatch(l); m != nil {
+		if m := objLine.FindStringSubmatch(l); m != nil {
 			a, _ := hexOf(m[1])
 			t := strings.TrimSpace(m[2])
 			mn, ops := isaSplit(t)
-			f.Ins = append(f.Ins, fIns{a, head, fn, sec, t, mn, ops})
+			f.Ins = append(f.Ins, fIns{a, t, mn, ops})
 		}
 	}
 	slices.SortStableFunc(f.Ins, func(a, b fIns) int { return cmp.Compare(a.VA, b.VA) })
@@ -112,72 +101,6 @@ func newFacts(syms []fSym, dis, simd, mapText string) *cFacts {
 		}
 	}
 	return f
-}
-
-// dcSplitOps splits operands at the commas outside the brackets open and shut (AT&T: parentheses, Intel: square brackets).
-func dcSplitOps(ops string, open, shut byte) []string {
-	var out []string
-	depth, from := 0, 0
-	for i := 0; i < len(ops); i++ {
-		switch ops[i] {
-		case open:
-			depth++
-		case shut:
-			depth--
-		case ',':
-			if depth == 0 {
-				out = append(out, strings.TrimSpace(ops[from:i]))
-				from = i + 1
-			}
-		}
-	}
-	if s := strings.TrimSpace(ops[from:]); s != "" {
-		out = append(out, s)
-	}
-	return out
-}
-
-var dcMemDisp = regexp.MustCompile(`^(?:%[a-z]s:)?0x([0-9a-f]+)(?:\(.*\))?$`)
-
-// dcMemAddr is the displacement of a memory operand (an absolute address, or an array base with an index), ok false
-// for a register, an immediate or a stack/pointer access with a small or negative displacement.
-func dcMemAddr(op string) (int64, bool) {
-	if m := dcMemDisp.FindStringSubmatch(op); m != nil {
-		return hexOf(m[1])
-	}
-	return 0, false
-}
-
-// fBr is a call or jump of one operand (jcc and loop jump too). Direct: At the target, Name what objdump printed of it
-// (`se_kalloc`, `f+0x10`). Ind (`*x`, through memory or a register): At the address it reads when it has one (Mem), Slot
-// when that address is the whole operand (`*0x1d6728`, a kernel import slot).
-type fBr struct {
-	Call, Ind, Mem, Slot bool
-	At                   int64
-	Name                 string
-}
-
-// branch decodes in as a call or jump, the walkers' one reading of them; ok false for any other
-// instruction; At is -1 for a direct one whose target does not read as an address.
-func (in fIns) branch() (b fBr, ok bool) {
-	args := dcSplitOps(in.Ops, '(', ')')
-	if in.Mn == "" || len(args) != 1 || in.Mn != "call" && in.Mn[0] != 'j' && !strings.HasPrefix(in.Mn, "loop") {
-		return b, false
-	}
-	b.Call = in.Mn == "call"
-	if t, ind := strings.CutPrefix(args[0], "*"); ind {
-		b.Ind = true
-		b.At, b.Mem = dcMemAddr(t)
-		b.Slot = b.Mem && !strings.ContainsAny(t, "(:")
-		return b, true
-	}
-	f := append(strings.Fields(args[0]), "", "")
-	if a, ok := hexOf(f[0]); ok {
-		b.At, b.Name = a, strings.Trim(f[1], "<>")
-	} else {
-		b.At = -1
-	}
-	return b, true
 }
 
 // asmEnd is the end of the asm part: the map's label asm_end.
@@ -228,68 +151,6 @@ func (f *cFacts) funcs(sec string) (out []fSym) {
 		}
 	}
 	return out
-}
-
-// names are the symbol names nm prints (no file or section symbol) and the map's equates (OCC_x is the C symbol x).
-func (f *cFacts) names() []string {
-	seen := map[string]bool{}
-	for _, s := range f.Syms {
-		if s.Name != "" && s.Type != elf.STT_FILE && s.Type != elf.STT_SECTION {
-			seen[s.Name] = true
-		}
-	}
-	for n := range f.Map.Equ {
-		seen[strings.TrimPrefix(n, "OCC_")] = true
-	}
-	return slices.Sorted(maps.Keys(seen))
-}
-
-// dcStaticN is the number gcc appends to a function-local static (counter.12).
-var dcStaticN = regexp.MustCompile(`\.\d+$`)
-
-// code and data are the walkers' view of the symbols, any section. code: the functions, and the labels of a global asm block
-// of the C module (no type, no size: one runs to the next symbol of any kind; one at a function's address is a name of it).
-// data: the objects, a function-local static without its .N (N differs per flavour), two names of one address folded into
-// the first by name (alias maps every name to it: gov_tsc_us = pf_tsc_us must win in every flavour alike).
-func (f *cFacts) codeAndData() (code, data []fSym, alias map[string]string) {
-	var labels []fSym
-	var all []int64
-	fnAt := map[int64]bool{}
-	for _, s := range f.Syms {
-		switch {
-		case s.Vis != 0:
-			continue
-		case s.Type == elf.STT_FUNC:
-			code, fnAt[s.VA] = append(code, s), true
-		case s.Type == elf.STT_OBJECT:
-			s.Name = dcStaticN.ReplaceAllString(s.Name, "")
-			data = append(data, s)
-		case s.Type == elf.STT_NOTYPE && s.Bind != elf.STB_WEAK && s.Size == 0 && s.Sec != "":
-			labels = append(labels, s)
-		default:
-			continue
-		}
-		all = append(all, s.VA)
-	}
-	slices.Sort(all)
-	for _, l := range labels {
-		if i := sort.Search(len(all), func(i int) bool { return all[i] > l.VA }); !fnAt[l.VA] && i < len(all) {
-			l.Size = all[i] - l.VA
-			code = append(code, l)
-		}
-	}
-	alias = map[string]string{}
-	var uniq []fSym
-	for _, d := range sortSyms(data) {
-		if n := len(uniq); n > 0 && uniq[n-1].VA == d.VA {
-			uniq[n-1].Size = max(uniq[n-1].Size, d.Size)
-			alias[d.Name] = uniq[n-1].Name
-			continue
-		}
-		alias[d.Name] = d.Name
-		uniq = append(uniq, d)
-	}
-	return sortSyms(code), uniq, alias
 }
 
 // facts reads fb once: the symbols of its .elf natively, its disassembly with the build's own objdump.
