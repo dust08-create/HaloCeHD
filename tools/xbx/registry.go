@@ -6,7 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -41,6 +42,7 @@ type Cmd struct {
 	// Setup registers the command's own flags on fs and returns the run function.
 	// pos are the non-flag arguments. The return value is the exit code.
 	Setup func(fs *flag.FlagSet) func(c *Ctx, pos []string) int
+	Run   func(c *Ctx, pos []string) int
 	// Removed: set by register for the names in removedCmds; main refuses the command before it runs.
 	Removed bool
 }
@@ -72,14 +74,7 @@ func register(c *Cmd) {
 	registry[c.Name] = c
 }
 
-func sortedNames() []string {
-	names := make([]string, 0, len(registry))
-	for n := range registry {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
-}
+func sortedNames() []string { return slices.Sorted(maps.Keys(registry)) }
 
 // Printf writes to the command's stdout.
 func (c *Ctx) Printf(format string, a ...any) { fmt.Fprintf(c.Out, format, a...) }

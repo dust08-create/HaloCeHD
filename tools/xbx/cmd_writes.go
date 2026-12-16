@@ -205,9 +205,6 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 						return c.Refuse("usage", "--for wants another xbx command, for example \"put a b\"", nil)
 					}
 				}
-				if rc, ok := c.RequireSeat(); !ok {
-					return rc
-				}
 				s, rc := c.Open()
 				if s == nil {
 					return rc

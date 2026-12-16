@@ -49,43 +49,40 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 						return c.Refuse("bad-file", err.Error(), nil)
 					}
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				code := ExitOK
-				var b strings.Builder
-				var rows []map[string]any
-				for _, n := range names {
-					crc, size, ok, err := s.HashIf(n, s.Soon())
-					if err != nil {
-						return c.Fatal(s, err)
-					}
-					row := map[string]any{"path": n, "present": ok}
-					if !ok {
-						code = ExitFailed
-						fmt.Fprintf(&b, "%s: missing\n", n)
-					} else {
-						row["crc32"], row["size"] = fmt.Sprintf("%08x", crc), size
-						fmt.Fprintf(&b, "%s: crc32 %08x size %d", n, crc, size)
-						if *against != "" {
-							same := int64(size) == lsize && crc == lcrc
-							row["same"] = same
-							if same {
-								fmt.Fprintf(&b, " (same as %s)", *against)
-							} else {
-								code = ExitFailed
-								fmt.Fprintf(&b, " (DIFFERS from %s: crc32 %08x size %d)", *against, lcrc, lsize)
-							}
+				return c.withSession(func(s *Session) int {
+					code := ExitOK
+					var b strings.Builder
+					var rows []map[string]any
+					for _, n := range names {
+						crc, size, ok, err := s.HashIf(n, s.Soon())
+						if err != nil {
+							return c.Fatal(s, err)
 						}
-						b.WriteString("\n")
+						row := map[string]any{"path": n, "present": ok}
+						if !ok {
+							code = ExitFailed
+							fmt.Fprintf(&b, "%s: missing\n", n)
+						} else {
+							row["crc32"], row["size"] = fmt.Sprintf("%08x", crc), size
+							fmt.Fprintf(&b, "%s: crc32 %08x size %d", n, crc, size)
+							if *against != "" {
+								same := int64(size) == lsize && crc == lcrc
+								row["same"] = same
+								if same {
+									fmt.Fprintf(&b, " (same as %s)", *against)
+								} else {
+									code = ExitFailed
+									fmt.Fprintf(&b, " (DIFFERS from %s: crc32 %08x size %d)", *against, lcrc, lsize)
+								}
+							}
+							b.WriteString("\n")
+						}
+						rows = append(rows, row)
 					}
-					rows = append(rows, row)
-				}
-				c.Detail = fmt.Sprintf("%d files", len(names))
-				c.Emit(map[string]any{"ok": code == ExitOK, "files": rows}, b.String())
-				return code
+					c.Detail = fmt.Sprintf("%d files", len(names))
+					c.Emit(map[string]any{"ok": code == ExitOK, "files": rows}, b.String())
+					return code
+				})
 			}
 		},
 	})

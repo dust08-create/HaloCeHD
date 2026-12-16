@@ -1,7 +1,5 @@
 package main
 
-import "flag"
-
 // Commands whose whole implementation read or drove console code that #733 removed (deploy and good with
 // the boot guard, the crash reports and dumps, the crash bundles, the crash hold). Their code is gone (#803);
 // they stay in the command list so a caller gets the refusal (see removedCmds in registry.go), not "unknown command".
@@ -28,9 +26,7 @@ func init() {
 			Short: s.what,
 			Usage: "xbx --ticket N " + s.name,
 			Help:  "Its console side and its code were removed in #733.",
-			Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-				return func(c *Ctx, _ []string) int { return c.Refuse("unavailable", removedMsg, nil) }
-			},
+			Run:   func(c *Ctx, _ []string) int { return c.Refuse("unavailable", removedMsg, nil) },
 		})
 	}
 }

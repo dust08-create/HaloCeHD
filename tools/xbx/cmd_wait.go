@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -112,24 +111,19 @@ Example:
 Exit codes: 0 every condition held (the values are printed); 1 timeout with the console answering
 (the last values are printed); 2 refused (bad condition, no seat, no symbols); 3 the console was
 silent at the end of the timeout (or never answered).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			return func(c *Ctx, pos []string) int {
-				if len(pos) == 0 {
-					return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)", nil)
+		Run: func(c *Ctx, pos []string) int {
+			if len(pos) == 0 {
+				return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)", nil)
+			}
+			var conds []cond
+			for _, p := range pos {
+				cd, err := parseCond(p)
+				if err != nil {
+					return c.Refuse("bad-condition", err.Error(), nil)
 				}
-				var conds []cond
-				for _, p := range pos {
-					cd, err := parseCond(p)
-					if err != nil {
-						return c.Refuse("bad-condition", err.Error(), nil)
-					}
-					conds = append(conds, cd)
-				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
+				conds = append(conds, cd)
+			}
+			return c.withSession(func(s *Session) int {
 				poll, err := s.Timings.Millis("wait_poll_ms")
 				if err != nil {
 					return c.Fail(err.Error())
@@ -213,7 +207,7 @@ silent at the end of the timeout (or never answered).`,
 					return ExitDown
 				}
 				return code
-			}
+			})
 		},
 	})
 }

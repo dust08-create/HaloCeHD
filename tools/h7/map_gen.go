@@ -76,33 +76,25 @@ type mapManifest struct {
 // mapFindArtifacts locates the artifacts of a tag: builds/<tag>.* of the checkout, else the owner's FTP build
 // agent/ftp/default.* when its manifest names the tag (walking up from the checkout to the project folder).
 func mapFindArtifacts(root, tag string) (req mapReq, err error) {
-	req = mapReq{Root: root, Tag: tag}
-	b := filepath.Join(root, "builds", tag)
-	for _, c := range []struct {
-		ext string
-		dst *string
-	}{{".nm", &req.Nm}, {".map", &req.Map}, {".json", &req.JSON}} {
-		if _, e := os.Stat(b + c.ext); e == nil {
-			*c.dst = filepath.ToSlash(b + c.ext)
+	scan := func(prefix, from string) bool {
+		req = mapReq{Root: root, Tag: tag, From: from}
+		for _, c := range []struct {
+			ext string
+			dst *string
+		}{{".nm", &req.Nm}, {".map", &req.Map}, {".json", &req.JSON}} {
+			if _, e := os.Stat(prefix + c.ext); e == nil {
+				*c.dst = filepath.ToSlash(prefix + c.ext)
+			}
 		}
+		return req.Nm != "" || req.Map != ""
 	}
-	if req.Nm != "" || req.Map != "" {
-		req.From = "builds/" + tag + ".*"
+	if scan(filepath.Join(root, "builds", tag), "builds/"+tag+".*") {
 		return req, nil
 	}
 	if dir := mapFTPDir(root); dir != "" {
 		var m mapManifest
 		if raw, e := os.ReadFile(filepath.Join(dir, "default.json")); e == nil && json.Unmarshal(raw, &m) == nil && m.Tag == tag {
-			req = mapReq{Root: root, Tag: tag, From: "agent/ftp/default.* (the owner's FTP build)"}
-			for _, c := range []struct {
-				ext string
-				dst *string
-			}{{".nm", &req.Nm}, {".map", &req.Map}, {".json", &req.JSON}} {
-				if _, e := os.Stat(filepath.Join(dir, "default"+c.ext)); e == nil {
-					*c.dst = filepath.ToSlash(filepath.Join(dir, "default"+c.ext))
-				}
-			}
-			if req.Nm != "" || req.Map != "" {
+			if scan(filepath.Join(dir, "default"), "agent/ftp/default.* (the owner's FTP build)") {
 				return req, nil
 			}
 		}

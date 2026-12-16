@@ -29,29 +29,16 @@ type driveCfg struct {
 }
 
 func loadDriveCfg(t Timings) (driveCfg, error) {
-	var c driveCfg
-	var err error
-	if c.PressHold, err = t.Int("press_hold_frames"); err != nil {
-		return c, err
-	}
-	if c.StepWait, err = t.Int("step_wait_frames"); err != nil {
-		return c, err
-	}
-	if c.Poll, err = t.Millis("result_poll_ms"); err != nil {
-		return c, err
-	}
-	if c.HoldSlack, err = t.Millis("hold_slack_ms"); err != nil {
-		return c, err
-	}
-	if c.PresentHz, err = t.Int("present_hz"); err != nil {
-		return c, err
-	}
-	in, err := t.Ints("grab_inflight", "grab_resend_ms", "grab_total_s", "grab_run_blocks")
+	in, err := t.Ints("press_hold_frames", "step_wait_frames", "result_poll_ms", "hold_slack_ms", "present_hz",
+		"grab_inflight", "grab_resend_ms", "grab_total_s", "grab_run_blocks")
 	if err != nil {
-		return c, err
+		return driveCfg{}, err
 	}
-	c.Grab = grabCfg{Inflight: in[0], Resend: time.Duration(in[1]) * time.Millisecond, Total: time.Duration(in[2]) * time.Second, Run: in[3]}
-	return c, nil
+	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+	return driveCfg{
+		PressHold: in[0], StepWait: in[1], Poll: ms(in[2]), HoldSlack: ms(in[3]), PresentHz: in[4],
+		Grab: grabCfg{Inflight: in[5], Resend: ms(in[6]), Total: time.Duration(in[7]) * time.Second, Run: in[8]},
+	}, nil
 }
 
 // shotsDir is where the PNGs go: XBX_SHOTS, else <project>/HaloCeHD/screenshots (local only).
@@ -234,34 +221,48 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 		if q.GID != r.Val || q.GBytes == 0 {
 			return nil, fmt.Errorf("the grab the console describes (id %d) is not this shot's (id %d)", q.GID, r.Val)
 		}
-		tf := time.Now()
-		buf, err := s.X.FetchGrab(q.GID, int(q.GBytes), s.Hello.BulkBS, cfg.Grab)
+		sh, err := s.saveShot(cfg, q, ticket, o.Label, o.Name, o.Size, r.Frame, t0)
 		if err != nil {
 			return nil, err
 		}
-		fetch := time.Since(tf)
-		path, err := shotPath(ticket, o.Label, o.Name)
-		if err != nil {
-			return nil, err
-		}
-		if err := writePNG(path, int(q.GW), int(q.GH), buf); err != nil {
-			return nil, err
-		}
-		res.Shot = &Shot{Path: path, W: int(q.GW), H: int(q.GH), Size: o.Size, Frame: r.Frame, GPUus: q.GpuUS, CPUus: q.CpuUS, TotalMS: ms(time.Since(t0)), FetchMS: ms(fetch)}
-		if res.Shot.Size == "" {
-			res.Shot.Size = "tiny"
-		}
+		res.Shot = sh
 	} else if o.Done && res.PadFrame != 0 {
 		// no picture: return when the hold is over (the console releases the pad itself)
-		target := res.PadFrame + uint32(o.Hold)
-		for int32(q.Presents-target) < 0 {
-			time.Sleep(cfg.Poll * 2)
-			if q, err = s.X.Qstat(0, dl); err != nil {
-				return nil, err
-			}
-			res.Presents = q.Presents
+		if res.Presents, err = s.waitPresents(cfg, q, res.PadFrame+uint32(o.Hold), dl); err != nil {
+			return nil, err
 		}
 	}
 	res.Millis = ms(time.Since(t0))
 	return res, nil
+}
+
+func (s *Session) saveShot(cfg driveCfg, q *QInfo, ticket, label, name, size string, frame uint32, t0 time.Time) (*Shot, error) {
+	tf := time.Now()
+	buf, err := s.X.FetchGrab(q.GID, int(q.GBytes), s.Hello.BulkBS, cfg.Grab)
+	if err != nil {
+		return nil, err
+	}
+	fetch := time.Since(tf)
+	path, err := shotPath(ticket, label, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := writePNG(path, int(q.GW), int(q.GH), buf); err != nil {
+		return nil, err
+	}
+	if size == "" {
+		size = "tiny"
+	}
+	return &Shot{Path: path, W: int(q.GW), H: int(q.GH), Size: size, Frame: frame, GPUus: q.GpuUS, CPUus: q.CpuUS, TotalMS: ms(time.Since(t0)), FetchMS: ms(fetch)}, nil
+}
+
+func (s *Session) waitPresents(cfg driveCfg, q *QInfo, target uint32, dl time.Time) (uint32, error) {
+	for int32(q.Presents-target) < 0 {
+		time.Sleep(cfg.Poll * 2)
+		var err error
+		if q, err = s.X.Qstat(0, dl); err != nil {
+			return 0, err
+		}
+	}
+	return q.Presents, nil
 }

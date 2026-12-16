@@ -31,7 +31,6 @@ type sxSym struct {
 	Summary          string
 	Visible          int
 	Calls            []string // keys of the called symbols
-	Reads, Writes    []string // names of the globals touched
 }
 
 func (s *sxSym) key() string { return fmt.Sprintf("%s:%d:%s", s.File, s.Line, s.Name) }

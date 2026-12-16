@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"strings"
 )
@@ -30,13 +29,8 @@ Example:
   xbx --ticket 628 link hello --json
 
 Exit codes: 0 console answered; 1 failed; 2 refused (no seat, seat held by another ticket, UDP 7721 busy, no adapter on the console's subnet); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			return func(c *Ctx, _ []string) int {
-				s, code := c.Open()
-				if s == nil {
-					return code
-				}
-				defer s.Close()
+		Run: func(c *Ctx, _ []string) int {
+			return c.withSession(func(s *Session) int {
 				n, err := s.Timings.Int("xl_hello_tries")
 				if err != nil {
 					return c.Fail(err.Error())
@@ -81,7 +75,7 @@ Exit codes: 0 console answered; 1 failed; 2 refused (no seat, seat held by anoth
 					return ExitFailed
 				}
 				return ExitOK
-			}
+			})
 		},
 	})
 }

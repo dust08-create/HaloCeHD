@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 4
-	cacheDigest    = "fa948d4adebc3429" // #944 pruned checks (analysis_baseline.go gone, comments), same bytes; #936 deduplicated normNL/pruneOldest/memoMap/slices helpers, same bytes; #913 asmEnd moved to facts.go, same bytes; #904 the tree id of a build carries the build code's blob ids (same bytes); #910 stdlib helpers, same bytes; #900: the det-ctr dev build links src/dev/boot_sec.c at its own address and adds the section H7BOOT (build_c.go, build.go); the cache facts hold its sizes
+	cacheDigest    = "bf6344ee4439953a" // #960 pruned dead analysisOf/analysisMemo, same bytes; #944 pruned checks (analysis_baseline.go gone, comments), same bytes; #936 deduplicated normNL/pruneOldest/memoMap/slices helpers, same bytes; #913 asmEnd moved to facts.go, same bytes; #904 the tree id of a build carries the build code's blob ids (same bytes); #910 stdlib helpers, same bytes; #900: the det-ctr dev build links src/dev/boot_sec.c at its own address and adds the section H7BOOT (build_c.go, build.go); the cache facts hold its sizes
 )
 
 func byteProducers(t *testing.T) string {

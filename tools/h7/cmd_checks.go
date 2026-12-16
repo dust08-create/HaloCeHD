@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 )
@@ -13,9 +12,7 @@ func init() {
 		Usage: "h7 checks",
 		Help: `
 Lists every check with the rule it enforces, the globs of changed paths that select it (or "always").`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			return func(c *Ctx, pos []string) int { printChecks(c.Out); return ExitPass }
-		},
+		Run: func(c *Ctx, pos []string) int { printChecks(c.Out); return ExitPass },
 	})
 }
 

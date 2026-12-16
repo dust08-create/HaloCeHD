@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 )
 
@@ -32,13 +31,8 @@ Example:
   xbx --ticket 628 reboot
 
 Exit codes: 0 the console accepted the request; 1 it refused or the reply was malformed; 2 refused (no seat); 3 no reply.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			return func(c *Ctx, _ []string) int {
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
+		Run: func(c *Ctx, _ []string) int {
+			return c.withSession(func(s *Session) int {
 				old := s.Hello.Boot
 				if err := s.requireSlotFree(); err != nil {
 					return c.Fail(err.Error())
@@ -54,7 +48,7 @@ Exit codes: 0 the console accepted the request; 1 it refused or the reply was ma
 				c.Detail = fmt.Sprintf("boot_id=%08x tag=%s", old, s.Hello.Tag)
 				c.Emit(map[string]any{"ok": true, "boot_id": old, "build_tag": s.Hello.Tag}, fmt.Sprintf("reboot requested; the console (build %q, boot id %08x) answered and will cold boot\n", s.Hello.Tag, old))
 				return ExitOK
-			}
+			})
 		},
 	})
 }

@@ -133,6 +133,24 @@ func telemOutDir(flagDir, tag string) (string, error) {
 	return filepath.Join(a, "telem", tag+"_"+time.Now().Format("20060102_150405")), nil
 }
 
+func (c *Ctx) withStreams(fn func(*Session, []StreamInfo) int) int {
+	return c.withSession(func(s *Session) int {
+		infos, err := s.X.Streams(s.Soon())
+		if err != nil {
+			return c.Fatal(s, err)
+		}
+		return fn(s, infos)
+	})
+}
+
+func (c *Ctx) mustStream(infos []StreamInfo, name string) (StreamInfo, int) {
+	si, ok := findStream(infos, name)
+	if !ok {
+		return si, c.Refuse("no-stream", fmt.Sprintf("no stream %q (the console has: %s)", name, streamNames(infos)), nil)
+	}
+	return si, 0
+}
+
 func init() {
 	register(&Cmd{
 		Name:  "telem ls",
@@ -153,24 +171,15 @@ Example:
   xbx --ticket 633 telem ls frame
 
 Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			return func(c *Ctx, pos []string) int {
-				if len(pos) > 1 {
-					return c.Refuse("usage", "telem ls takes at most one STREAM (see: xbx telem ls --help)", nil)
-				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				infos, err := s.X.Streams(s.Soon())
-				if err != nil {
-					return c.Fatal(s, err)
-				}
+		Run: func(c *Ctx, pos []string) int {
+			if len(pos) > 1 {
+				return c.Refuse("usage", "telem ls takes at most one STREAM (see: xbx telem ls --help)", nil)
+			}
+			return c.withStreams(func(s *Session, infos []StreamInfo) int {
 				if len(pos) == 1 {
-					si, ok := findStream(infos, pos[0])
-					if !ok {
-						return c.Refuse("no-stream", fmt.Sprintf("no stream %q (the console has: %s)", pos[0], streamNames(infos)), nil)
+					si, rc := c.mustStream(infos, pos[0])
+					if rc != 0 {
+						return rc
 					}
 					var b strings.Builder
 					fmt.Fprintf(&b, "%s: %s, %d-byte records, %d fields\n", si.Name, si.KindName(), si.RecSize, len(si.Fields))
@@ -204,7 +213,7 @@ Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console d
 				c.Detail = fmt.Sprintf("%d streams tag=%s", len(infos), s.Hello.Tag)
 				c.Emit(map[string]any{"ok": true, "build_tag": s.Hello.Tag, "streams": rows}, b.String())
 				return ExitOK
-			}
+			})
 		},
 	})
 
@@ -245,41 +254,34 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 				if *capture < 0 || *capture > 10*time.Minute {
 					return c.Refuse("bad-capture", "--capture: want a length between 1s and 10m", nil)
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				infos, err := s.X.Streams(s.Soon())
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				var want []StreamInfo
-				if len(pos) == 0 {
-					for _, si := range infos {
-						if si.Name != "boot" {
-							want = append(want, si)
+				return c.withStreams(func(s *Session, infos []StreamInfo) int {
+					var want []StreamInfo
+					if len(pos) == 0 {
+						for _, si := range infos {
+							if si.Name != "boot" {
+								want = append(want, si)
+							}
 						}
 					}
-				}
-				for _, n := range pos {
-					si, ok := findStream(infos, n)
-					if !ok {
-						return c.Refuse("no-stream", fmt.Sprintf("no stream %q (the console has: %s)", n, streamNames(infos)), nil)
+					for _, n := range pos {
+						si, rc := c.mustStream(infos, n)
+						if rc != 0 {
+							return rc
+						}
+						want = append(want, si)
 					}
-					want = append(want, si)
-				}
-				dir, err := telemOutDir(*out, s.Hello.Tag)
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				res, code := c.telemPull(s, infos, want, *capture, dir)
-				if res == nil {
-					return code
-				}
-				c.Detail = fmt.Sprintf("%d streams %d records tag=%s", len(want), res.total, s.Hello.Tag)
-				c.Emit(res.json, res.text)
-				return ExitOK
+					dir, err := telemOutDir(*out, s.Hello.Tag)
+					if err != nil {
+						return c.Fail(err.Error())
+					}
+					res, code := c.telemPull(s, infos, want, *capture, dir)
+					if res == nil {
+						return code
+					}
+					c.Detail = fmt.Sprintf("%d streams %d records tag=%s", len(want), res.total, s.Hello.Tag)
+					c.Emit(res.json, res.text)
+					return ExitOK
+				})
 			}
 		},
 	})
@@ -319,92 +321,85 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 				if len(pos) == 1 {
 					name = pos[0]
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				infos, err := s.X.Streams(s.Soon())
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				si, ok := findStream(infos, name)
-				if !ok {
-					return c.Refuse("no-stream", fmt.Sprintf("no stream %q (the console has: %s)", name, streamNames(infos)), nil)
-				}
-				cols, err := tailColumns(si, *fields)
-				if err != nil {
-					return c.Refuse("no-field", err.Error(), nil)
-				}
-				if *capture && si.Kind == xkRing {
-					if err := s.setCapture(infos, true); err != nil {
+				return c.withStreams(func(s *Session, infos []StreamInfo) int {
+					si, rc := c.mustStream(infos, name)
+					if rc != 0 {
+						return rc
+					}
+					cols, err := tailColumns(si, *fields)
+					if err != nil {
+						return c.Refuse("no-field", err.Error(), nil)
+					}
+					if *capture && si.Kind == xkRing {
+						if err := s.setCapture(infos, true); err != nil {
+							return c.Fail(err.Error())
+						}
+						defer func() { s.setCapture(infos, false) }()
+					}
+					poll, err := s.Timings.Millis("telem_poll_ms")
+					if err != nil {
 						return c.Fail(err.Error())
 					}
-					defer func() { s.setCapture(infos, false) }()
-				}
-				poll, err := s.Timings.Millis("telem_poll_ms")
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				maxb, err := s.Timings.Int("telem_maxb")
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				fmt.Fprintln(c.Out, strings.Join(colNames(cols), "\t"))
-				end := time.Now().Add(time.Duration(*secs) * time.Second)
-				n := 0
-				if si.Kind == xkRing {
-					r0, err := s.X.Pull(si, 1, 0x7FFFFFFF, s.Soon())
+					maxb, err := s.Timings.Int("telem_maxb")
 					if err != nil {
-						return c.Fatal(s, err)
+						return c.Fail(err.Error())
 					}
-					cur := r0.Head
-					for time.Now().Before(end) {
-						rp, err := s.X.PullRing(si, cur, maxb, s.Soon())
+					fmt.Fprintln(c.Out, strings.Join(colNames(cols), "\t"))
+					end := time.Now().Add(time.Duration(*secs) * time.Second)
+					n := 0
+					if si.Kind == xkRing {
+						r0, err := s.X.Pull(si, 1, 0x7FFFFFFF, s.Soon())
 						if err != nil {
 							return c.Fatal(s, err)
 						}
-						cur = rp.Next
-						for _, rec := range rp.Recs {
-							fmt.Fprintln(c.Out, strings.Join(rowOf(si, cols, rec), "\t"))
-							n++
-						}
-						if rp.Lost > 0 {
-							fmt.Fprintf(c.Out, "# %d batches lost to ring wrap\n", rp.Lost)
-						}
-						time.Sleep(poll)
-					}
-				} else {
-					var last []string
-					for time.Now().Before(end) {
-						r, err := s.X.Pull(si, 0, 0, s.Soon())
-						if err != nil {
-							return c.Fatal(s, err)
-						}
-						if r.Count == 1 {
-							row := rowOf(si, cols, r.Recs)
-							if *diff {
-								var ch []string
-								for i, v := range row {
-									if last == nil || last[i] != v {
-										ch = append(ch, cols[i].Name+"="+v)
-									}
-								}
-								if len(ch) > 0 {
-									fmt.Fprintf(c.Out, "presents=%d\t%s\n", r.Presents, strings.Join(ch, " "))
-									n++
-								}
-							} else {
-								fmt.Fprintln(c.Out, strings.Join(row, "\t"))
+						cur := r0.Head
+						for time.Now().Before(end) {
+							rp, err := s.X.PullRing(si, cur, maxb, s.Soon())
+							if err != nil {
+								return c.Fatal(s, err)
+							}
+							cur = rp.Next
+							for _, rec := range rp.Recs {
+								fmt.Fprintln(c.Out, strings.Join(rowOf(si, cols, rec), "\t"))
 								n++
 							}
-							last = row
+							if rp.Lost > 0 {
+								fmt.Fprintf(c.Out, "# %d batches lost to ring wrap\n", rp.Lost)
+							}
+							time.Sleep(poll)
 						}
-						time.Sleep(poll)
+					} else {
+						var last []string
+						for time.Now().Before(end) {
+							r, err := s.X.Pull(si, 0, 0, s.Soon())
+							if err != nil {
+								return c.Fatal(s, err)
+							}
+							if r.Count == 1 {
+								row := rowOf(si, cols, r.Recs)
+								if *diff {
+									var ch []string
+									for i, v := range row {
+										if last == nil || last[i] != v {
+											ch = append(ch, cols[i].Name+"="+v)
+										}
+									}
+									if len(ch) > 0 {
+										fmt.Fprintf(c.Out, "presents=%d\t%s\n", r.Presents, strings.Join(ch, " "))
+										n++
+									}
+								} else {
+									fmt.Fprintln(c.Out, strings.Join(row, "\t"))
+									n++
+								}
+								last = row
+							}
+							time.Sleep(poll)
+						}
 					}
-				}
-				c.Detail = fmt.Sprintf("%s %d lines", name, n)
-				return ExitOK
+					c.Detail = fmt.Sprintf("%s %d lines", name, n)
+					return ExitOK
+				})
 			}
 		},
 	})

@@ -60,66 +60,63 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 						return c.Refuse("bad-name", err.Error(), nil)
 					}
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				dest := map[string]string{}
-				single := len(remotes) == 1 && !localDir
-				for _, r := range remotes {
-					n := normRemote(r)
-					isDir, err := s.IsDir(n, s.Soon())
-					if err != nil {
-						return c.Fatal(s, err)
-					}
-					if isDir {
-						es, err := s.Walk(n, s.Soon())
+				return c.withSession(func(s *Session) int {
+					dest := map[string]string{}
+					single := len(remotes) == 1 && !localDir
+					for _, r := range remotes {
+						n := normRemote(r)
+						isDir, err := s.IsDir(n, s.Soon())
 						if err != nil {
 							return c.Fatal(s, err)
 						}
-						single = false
-						for _, e := range es {
-							if e.Dir {
-								continue
+						if isDir {
+							es, err := s.Walk(n, s.Soon())
+							if err != nil {
+								return c.Fatal(s, err)
 							}
-							rel := strings.TrimPrefix(strings.TrimPrefix(e.Path, n), "/")
-							dest[e.Path] = filepath.Join(local, filepath.FromSlash(rel))
-							names = append(names, e.Path)
+							single = false
+							for _, e := range es {
+								if e.Dir {
+									continue
+								}
+								rel := strings.TrimPrefix(strings.TrimPrefix(e.Path, n), "/")
+								dest[e.Path] = filepath.Join(local, filepath.FromSlash(rel))
+								names = append(names, e.Path)
+							}
+							continue
 						}
-						continue
+						if n == "" {
+							return c.Refuse("bad-name", "the root is a folder: name a file", nil)
+						}
+						if single {
+							dest[n] = local
+						} else {
+							dest[n] = filepath.Join(local, path_base(n))
+						}
+						names = append(names, n)
 					}
-					if n == "" {
-						return c.Refuse("bad-name", "the root is a folder: name a file", nil)
+					if len(names) == 0 {
+						return c.Fail("there is no file to fetch (empty folder?)")
 					}
-					if single {
-						dest[n] = local
-					} else {
-						dest[n] = filepath.Join(local, path_base(n))
+					res, err := s.GetFiles(names, dest, *resume)
+					if err != nil {
+						return c.TransferFail(s, err, "get")
 					}
-					names = append(names, n)
-				}
-				if len(names) == 0 {
-					return c.Fail("there is no file to fetch (empty folder?)")
-				}
-				res, err := s.GetFiles(names, dest, *resume)
-				if err != nil {
-					return c.TransferFail(s, err, "get")
-				}
-				var b strings.Builder
-				for _, k := range res.Skipped {
-					fmt.Fprintf(&b, "skipped %s (the local copy is identical)\n", k)
-				}
-				if len(res.Files) > 0 {
-					fmt.Fprintf(&b, "got %d files, %d bytes: %s\n", len(res.Files), res.Stats.Bytes, res.Stats.String())
-				}
-				c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", len(res.Files), res.Stats.MBps(), len(res.Skipped))
-				m := map[string]any{"ok": true, "files": res.Files, "skipped": res.Skipped, "bytes": res.Stats.Bytes}
-				if len(res.Files) > 0 {
-					m["transfer"] = res.Stats.json()
-				}
-				c.Emit(m, b.String())
-				return ExitOK
+					var b strings.Builder
+					for _, k := range res.Skipped {
+						fmt.Fprintf(&b, "skipped %s (the local copy is identical)\n", k)
+					}
+					if len(res.Files) > 0 {
+						fmt.Fprintf(&b, "got %d files, %d bytes: %s\n", len(res.Files), res.Stats.Bytes, res.Stats.String())
+					}
+					c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", len(res.Files), res.Stats.MBps(), len(res.Skipped))
+					m := map[string]any{"ok": true, "files": res.Files, "skipped": res.Skipped, "bytes": res.Stats.Bytes}
+					if len(res.Files) > 0 {
+						m["transfer"] = res.Stats.json()
+					}
+					c.Emit(m, b.String())
+					return ExitOK
+				})
 			}
 		},
 	})

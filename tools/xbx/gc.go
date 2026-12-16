@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -90,6 +91,13 @@ func keepBuildSyms(dir string, u gcUnit) error {
 	return nil
 }
 
+func addConsoleTags(p map[string]bool) {
+	for _, ct := range loadConsoleTags() {
+		p[ct.Tag], p[ct.FileTag] = true, true
+	}
+	delete(p, "")
+}
+
 // gcDeployedTags: every tag this tool ever put on the console (xbx_images.json, console tags).
 func gcDeployedTags() map[string]bool {
 	p := map[string]bool{}
@@ -104,10 +112,7 @@ func gcDeployedTags() map[string]bool {
 	for _, e := range m {
 		p[e.Tag] = true
 	}
-	for _, ct := range loadConsoleTags() {
-		p[ct.Tag], p[ct.FileTag] = true, true
-	}
-	delete(p, "")
+	addConsoleTags(p)
 	return p
 }
 
@@ -348,12 +353,7 @@ func gcList(rule gcRule) ([]gcUnit, error) {
 	case "rotate":
 		return nil, nil
 	}
-	sort.Slice(us, func(i, j int) bool {
-		if !us[i].Mod.Equal(us[j].Mod) {
-			return us[i].Mod.After(us[j].Mod)
-		}
-		return us[i].Name > us[j].Name
-	})
+	slices.SortFunc(us, func(a, b gcUnit) int { return cmp.Or(b.Mod.Compare(a.Mod), strings.Compare(b.Name, a.Name)) })
 	return us, nil
 }
 
@@ -459,10 +459,7 @@ func gcProtectedTags() map[string]bool {
 			p[e.Tag] = true
 		}
 	}
-	for _, ct := range loadConsoleTags() {
-		p[ct.Tag], p[ct.FileTag] = true, true
-	}
-	delete(p, "")
+	addConsoleTags(p)
 	return p
 }
 
@@ -722,14 +719,21 @@ func gcStatePath() string {
 	return filepath.Join(a, "gc_state.json")
 }
 
-func gcDue(kind string, now time.Time) bool {
+func readGCState() (string, map[string]int64) {
 	p := gcStatePath()
+	m := map[string]int64{}
+	if p != "" {
+		if b, err := os.ReadFile(p); err == nil {
+			json.Unmarshal(b, &m)
+		}
+	}
+	return p, m
+}
+
+func gcDue(kind string, now time.Time) bool {
+	p, m := readGCState()
 	if p == "" {
 		return false
-	}
-	m := map[string]int64{}
-	if b, err := os.ReadFile(p); err == nil {
-		json.Unmarshal(b, &m)
 	}
 	if t, ok := m[kind]; ok && now.Sub(time.Unix(t, 0)) < gcThrottle && now.After(time.Unix(t, 0)) {
 		return false
@@ -738,13 +742,9 @@ func gcDue(kind string, now time.Time) bool {
 }
 
 func gcMark(kinds []string, now time.Time) {
-	p := gcStatePath()
+	p, m := readGCState()
 	if p == "" {
 		return
-	}
-	m := map[string]int64{}
-	if b, err := os.ReadFile(p); err == nil {
-		json.Unmarshal(b, &m)
 	}
 	for _, k := range kinds {
 		m[k] = now.Unix()
@@ -762,14 +762,7 @@ func gcAfterWrite(kind string) { gcAuto(os.Stderr, func(r gcRule) bool { return 
 
 // gcAfterCommand runs the kinds whose "after" column names the command that just finished.
 func gcAfterCommand(w io.Writer, cmd string) {
-	gcAuto(w, func(r gcRule) bool {
-		for _, a := range r.After {
-			if a == cmd {
-				return true
-			}
-		}
-		return false
-	})
+	gcAuto(w, func(r gcRule) bool { return slices.Contains(r.After, cmd) })
 }
 
 func gcAuto(w io.Writer, pick func(gcRule) bool) {

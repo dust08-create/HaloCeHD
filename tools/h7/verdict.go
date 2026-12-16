@@ -63,19 +63,20 @@ type CheckResult struct {
 
 // Report is the whole run.
 type Report struct {
-	Command   string          `json:"command"` // "check" or "gate"
-	Verdict   string          `json:"verdict"`
-	Message   string          `json:"message,omitempty"` // a refusal's reason
-	WallS     float64         `json:"wall_s"`
-	CPUS      float64         `json:"cpu_s,omitempty"`   // CPU seconds of the whole run: h7 itself plus the process trees of its checks
-	Ratchet   *ratchet.Report `json:"ratchet,omitempty"` // the budget stage's judgement of targets.tsv
-	Base      string          `json:"base,omitempty"`
-	BaseSHA   string          `json:"base_sha,omitempty"`
-	MergeBase string          `json:"merge_base,omitempty"`
-	Merge     bool            `json:"merge,omitempty"`  // gate --merge: the checks judged the merge result, not the head alone
-	Merged    string          `json:"merged,omitempty"` // sha of the merge commit the checks judged
-	Head      string          `json:"head,omitempty"`
-	Checks    []CheckResult   `json:"checks,omitempty"`
+	Command        string          `json:"command"` // "check" or "gate"
+	Verdict        string          `json:"verdict"`
+	Message        string          `json:"message,omitempty"` // a refusal's reason
+	WallS          float64         `json:"wall_s"`
+	CPUS           float64         `json:"cpu_s,omitempty"`   // CPU seconds of the whole run: h7 itself plus the process trees of its checks
+	Ratchet        *ratchet.Report `json:"ratchet,omitempty"` // the budget stage's judgement of targets.tsv
+	Base           string          `json:"base,omitempty"`
+	BaseSHA        string          `json:"base_sha,omitempty"`
+	MergeBase      string          `json:"merge_base,omitempty"`
+	Merge          bool            `json:"merge,omitempty"`  // gate --merge: the checks judged the merge result, not the head alone
+	Merged         string          `json:"merged,omitempty"` // sha of the merge commit the checks judged
+	Head           string          `json:"head,omitempty"`
+	ReleaseChanged bool            `json:"release_changed,omitempty"` // release XBE bytes differ from main
+	Checks         []CheckResult   `json:"checks,omitempty"`
 }
 
 // aggregate is the run's verdict: a FAIL is definitive and wins, then a broken tool. Skipped checks do not count.

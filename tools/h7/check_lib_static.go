@@ -39,9 +39,6 @@ func newTree(paths []string, read func(context.Context, []string) ([][]byte, err
 	return t
 }
 
-// Exists says whether a path is a file or a directory of the tree.
-func (t *fileTree) Exists(p string) bool { return t.set[p] || t.dirs[p] }
-
 // Prefetch reads the files in one call (one `git cat-file --batch` in gate mode).
 func (t *fileTree) Prefetch(ctx context.Context, rels []string) error {
 	t.mu.Lock()
@@ -175,9 +172,6 @@ func pySpace(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f
 
 // pyStrip is Python's str.strip().
 func pyStrip(s string) string { return strings.TrimFunc(s, pySpace) }
-
-// pyWord is the \w of Python str patterns.
-func pyWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // setOf is a set of words.
 func setOf(words ...string) map[string]bool {

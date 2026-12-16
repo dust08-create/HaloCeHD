@@ -53,33 +53,30 @@ Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (ba
 				if file == "" {
 					file = ramDefaultFile(fmt.Sprintf("ram_%08x_%x.bin", addr, n))
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				f, err := os.Create(file)
-				if err != nil {
-					return c.Refuse("bad-file", err.Error(), nil)
-				}
-				defer f.Close()
-				rep, err := s.X.capture(uint32(addr), int(n), s.Bulk, f, s.Timeout)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				code := ExitOK
-				if len(rep.Holes) > 0 {
-					code = ExitFailed
-				}
-				text := fmt.Sprintf("captured %d bytes from %#x to %s in %.2f s = %.2f MB/s (%d datagrams re-sent)\n", n, addr, file, rep.Dur.Seconds(), float64(n)/rep.Dur.Seconds()/1e6, rep.Resent)
-				var hs []map[string]any
-				for _, h := range rep.Holes {
-					text += fmt.Sprintf("hole: %#x..%#x is not readable on the console (zero bytes in the file)\n", h.Lo, h.Hi)
-					hs = append(hs, map[string]any{"lo": h.Lo, "hi": h.Hi})
-				}
-				c.Detail = fmt.Sprintf("%d bytes %.2fMB/s holes=%d", n, float64(n)/rep.Dur.Seconds()/1e6, len(rep.Holes))
-				c.Emit(map[string]any{"ok": code == ExitOK, "file": file, "bytes": n, "seconds": rep.Dur.Seconds(), "mb_per_s": float64(n) / rep.Dur.Seconds() / 1e6, "resent": rep.Resent, "holes": hs}, text)
-				return code
+				return c.withSession(func(s *Session) int {
+					f, err := os.Create(file)
+					if err != nil {
+						return c.Refuse("bad-file", err.Error(), nil)
+					}
+					defer f.Close()
+					rep, err := s.X.capture(uint32(addr), int(n), s.Bulk, f, s.Timeout)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					code := ExitOK
+					if len(rep.Holes) > 0 {
+						code = ExitFailed
+					}
+					text := fmt.Sprintf("captured %d bytes from %#x to %s in %.2f s = %.2f MB/s (%d datagrams re-sent)\n", n, addr, file, rep.Dur.Seconds(), float64(n)/rep.Dur.Seconds()/1e6, rep.Resent)
+					var hs []map[string]any
+					for _, h := range rep.Holes {
+						text += fmt.Sprintf("hole: %#x..%#x is not readable on the console (zero bytes in the file)\n", h.Lo, h.Hi)
+						hs = append(hs, map[string]any{"lo": h.Lo, "hi": h.Hi})
+					}
+					c.Detail = fmt.Sprintf("%d bytes %.2fMB/s holes=%d", n, float64(n)/rep.Dur.Seconds()/1e6, len(rep.Holes))
+					c.Emit(map[string]any{"ok": code == ExitOK, "file": file, "bytes": n, "seconds": rep.Dur.Seconds(), "mb_per_s": float64(n) / rep.Dur.Seconds() / 1e6, "resent": rep.Resent, "holes": hs}, text)
+					return code
+				})
 			}
 		},
 	})

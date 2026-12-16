@@ -56,71 +56,68 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 					}
 					names = append(names, n)
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				s.AllowSaves = *saves
-				code := ExitOK
-				var b strings.Builder
-				var rows []map[string]any
-				del := func(path string, isDir bool) error {
-					err := s.Rm(path, isDir, s.Soon())
-					row := map[string]any{"path": path, "dir": isDir, "ok": err == nil}
-					if err != nil {
-						if errorsIsDown(err) {
-							return err
-						}
-						code = ExitFailed
-						msg := err.Error()
-						if h := rmDirHint(err, isDir); h != "" {
-							msg += " (" + h + ")"
-						}
-						row["error"] = msg
-						fmt.Fprintf(&b, "%s: %s\n", path, msg)
-					} else {
-						fmt.Fprintf(&b, "deleted %s\n", path)
-					}
-					rows = append(rows, row)
-					return nil
-				}
-				for _, n := range names {
-					if *rec {
-						es, err := s.Walk(n, s.Soon())
+				return c.withSession(func(s *Session) int {
+					s.AllowSaves = *saves
+					code := ExitOK
+					var b strings.Builder
+					var rows []map[string]any
+					del := func(path string, isDir bool) error {
+						err := s.Rm(path, isDir, s.Soon())
+						row := map[string]any{"path": path, "dir": isDir, "ok": err == nil}
 						if err != nil {
 							if errorsIsDown(err) {
-								return c.Fatal(s, err)
+								return err
 							}
 							code = ExitFailed
-							fmt.Fprintf(&b, "%s: %v\n", n, err)
-							continue
+							msg := err.Error()
+							if h := rmDirHint(err, isDir); h != "" {
+								msg += " (" + h + ")"
+							}
+							row["error"] = msg
+							fmt.Fprintf(&b, "%s: %s\n", path, msg)
+						} else {
+							fmt.Fprintf(&b, "deleted %s\n", path)
 						}
-						var guard error
-						for _, e := range es {
-							if guard == nil && !*saves && isSavesPath(e.Path) {
-								guard = errSavesProtected(e.Path)
+						rows = append(rows, row)
+						return nil
+					}
+					for _, n := range names {
+						if *rec {
+							es, err := s.Walk(n, s.Soon())
+							if err != nil {
+								if errorsIsDown(err) {
+									return c.Fatal(s, err)
+								}
+								code = ExitFailed
+								fmt.Fprintf(&b, "%s: %v\n", n, err)
+								continue
+							}
+							var guard error
+							for _, e := range es {
+								if guard == nil && !*saves && isSavesPath(e.Path) {
+									guard = errSavesProtected(e.Path)
+								}
+							}
+							if guard != nil { // nothing of the tree is deleted: a half-deleted tree is worse than none
+								code = ExitFailed
+								fmt.Fprintf(&b, "%s: left alone, not deleted: %v\n", n, guard)
+								continue
+							}
+							sort.Slice(es, func(i, j int) bool { return len(es[i].Path) > len(es[j].Path) }) // deepest first
+							for _, e := range es {
+								if err := del(e.Path, e.Dir); err != nil {
+									return c.Fatal(s, err)
+								}
 							}
 						}
-						if guard != nil { // nothing of the tree is deleted: a half-deleted tree is worse than none
-							code = ExitFailed
-							fmt.Fprintf(&b, "%s: left alone, not deleted: %v\n", n, guard)
-							continue
-						}
-						sort.Slice(es, func(i, j int) bool { return len(es[i].Path) > len(es[j].Path) }) // deepest first
-						for _, e := range es {
-							if err := del(e.Path, e.Dir); err != nil {
-								return c.Fatal(s, err)
-							}
+						if err := del(n, *dir || *rec); err != nil {
+							return c.Fatal(s, err)
 						}
 					}
-					if err := del(n, *dir || *rec); err != nil {
-						return c.Fatal(s, err)
-					}
-				}
-				c.Detail = fmt.Sprintf("%d paths", len(names))
-				c.Emit(map[string]any{"ok": code == ExitOK, "results": rows}, b.String())
-				return code
+					c.Detail = fmt.Sprintf("%d paths", len(names))
+					c.Emit(map[string]any{"ok": code == ExitOK, "results": rows}, b.String())
+					return code
+				})
 			}
 		},
 	})

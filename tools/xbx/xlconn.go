@@ -201,3 +201,12 @@ func (c *Ctx) Open() (*Session, int) {
 	c.noteBoot(s)
 	return s, 0
 }
+
+func (c *Ctx) withSession(fn func(*Session) int) int {
+	s, rc := c.Open()
+	if s == nil {
+		return rc
+	}
+	defer s.Close()
+	return fn(s)
+}

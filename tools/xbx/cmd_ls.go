@@ -42,33 +42,30 @@ Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder
 						}
 					}
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				var es []LsEntry
-				var err error
-				if *rec {
-					es, err = s.Walk(path, s.Soon())
-				} else {
-					es, err = s.Ls(path, s.Soon())
-				}
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				var b strings.Builder
-				for _, e := range es {
-					d := " "
-					if e.Dir {
-						d = "d"
+				return c.withSession(func(s *Session) int {
+					var es []LsEntry
+					var err error
+					if *rec {
+						es, err = s.Walk(path, s.Soon())
+					} else {
+						es, err = s.Ls(path, s.Soon())
 					}
-					fmt.Fprintf(&b, "%10d  %-19s %s %s\n", e.Size, e.MTime, d, e.Path)
-				}
-				fmt.Fprintf(&b, "%d entries\n", len(es))
-				c.Detail = fmt.Sprintf("%d entries", len(es))
-				c.Emit(map[string]any{"ok": true, "path": path, "entries": es}, b.String())
-				return ExitOK
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					var b strings.Builder
+					for _, e := range es {
+						d := " "
+						if e.Dir {
+							d = "d"
+						}
+						fmt.Fprintf(&b, "%10d  %-19s %s %s\n", e.Size, e.MTime, d, e.Path)
+					}
+					fmt.Fprintf(&b, "%d entries\n", len(es))
+					c.Detail = fmt.Sprintf("%d entries", len(es))
+					c.Emit(map[string]any{"ok": true, "path": path, "entries": es}, b.String())
+					return ExitOK
+				})
 			}
 		},
 	})
