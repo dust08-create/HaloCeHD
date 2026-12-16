@@ -12,6 +12,8 @@
 #include <storage/storage.h>
 #include <boot_splash/boot_splash.h>
 #include <gamepad/gamepad.h>
+#include <hardware/ide/host_proof.h>
+#include <hardware/ide/disk_write_guard.h>
 
 namespace xk::user_interface {
 
@@ -124,15 +126,35 @@ void NoDashboardError(ULONG Code) {
     hardware::chipset::SetBootLed(0x0F);
 }
 
-// The game a hand-over record named does not load (#893): the bug-check screen with the reason (the status in the second status line and in the first
-// parameter), about 15 seconds, then a power cycle. Boot-only; does not return. No wait on the idle thread's account: it stalls the processor.
+// The game a hand-over record named does not load (#893, #978): the bug-check screen with the status, the failing game path, and (on probe builds) the
+// host-partition adoption diagnostics in Parameters[1..3], about 15 seconds, then a power cycle. Boot-only; does not return. No wait on the idle thread's account: it stalls the processor.
 [[noreturn]] void ShowGameNotLoaded(NTSTATUS Status, const char *Game) {
     XK_SERIAL("*** hand-over game did not load: %#lx %s\n", Status, Game);
-    char reason[XK_FATAL_LINE + 1];
-    snprintf(reason, sizeof(reason), "Status %08lX", (ULONG)Status);
+    char line1[XK_FATAL_LINE + 1];
+    snprintf(line1, sizeof(line1), "GAME DID NOT LOAD (%08lX)", (ULONG)Status);
+    char line2[XK_FATAL_LINE + 1];
+    line2[0] = 0;
+    if (Game) {
+        ULONG len = strlen(Game);
+        if (len <= XK_FATAL_LINE)
+            snprintf(line2, sizeof(line2), "%s", Game);
+        else
+            snprintf(line2, sizeof(line2), "...%s", Game + len - (XK_FATAL_LINE - 3));
+    }
     boot_splash::StopSplash();
-    ShowBugCheckStatus("GAME DID NOT LOAD", reason); // before the screen is up: the lines it comes up with
+    ShowBugCheckStatus(line1, line2); // before the screen is up: the lines it comes up with
+#if H720_PROBE1
+    const auto &hp = hardware::ide::H720HostProof;
+    ULONG p1 = ((ULONG)hp.Reason[1] << 24) | ((ULONG)hp.Reason[2] << 16) | ((ULONG)hp.Reason[3] << 8) | hp.Reason[4];
+    ULONG p2 = ((ULONG)hp.Reason[5] << 24) | ((ULONG)hp.Reason[6] << 16) | ((ULONG)hp.Reason[7] << 8) | hp.Table;
+    ULONG part = Game ? hardware::ide::WriteGamePartitionOfPath(Game) : 0;
+    if (!part && Game && strncmp(Game, "\\Device\\Harddisk0\\Partition2\\", 29) == 0)
+        part = 2;
+    ULONG p3 = part ? hp.Status[part] : hp.Status[6];
+    const ULONG_PTR parameters[4] = {(ULONG_PTR)Status, p1, p2, p3};
+#else
     const ULONG_PTR parameters[4] = {(ULONG_PTR)Status, 0, 0, 0};
+#endif
     ShowBugCheck(0x4F580001, parameters);
     for (ULONG i = 0; i < 15000; i++)
         KeStallExecutionProcessor(1000);

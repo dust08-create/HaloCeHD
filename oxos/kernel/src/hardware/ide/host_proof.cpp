@@ -46,8 +46,8 @@ void HostAdoptLayout(ULONGLONG DiskSectors, bool (*CheckFatx)(ULONGLONG, ULONGLO
         bool fatxOk = false;
         if (n != 2 && (p.Flags[n] & titles::HOST_KEPT_OK) && !(p.Flags[n] & (titles::HOST_KEPT_BIG | titles::HOST_KEPT_NUMBER)) &&
             in.Status == 0 && in.Length && in.Start >= WRITE_CACHE_FIRST && in.Start < DiskSectors &&
-            in.Length <= DiskSectors - in.Start && in.Start <= 0xFFFFFFFFULL && in.Length <= 0xFFFFFFFFULL - in.Start &&
-            !WriteTouchesC(in.Start, in.Length))
+            in.Length <= DiskSectors - in.Start && in.Start < titles::HOST_LBA48_LIMIT && in.Length < titles::HOST_LBA48_LIMIT &&
+            in.Length <= titles::HOST_LBA48_LIMIT - in.Start && !WriteTouchesC(in.Start, in.Length))
             fatxOk = CheckFatx(in.Start, in.Length, Ctx);
         adopted[n] = HostAdoptPartition(n, in, DiskSectors, adopted, fatxOk);
         p.Reason[n] = adopted[n].Reason;
@@ -55,8 +55,8 @@ void HostAdoptLayout(ULONGLONG DiskSectors, bool (*CheckFatx)(ULONGLONG, ULONGLO
             storage::DiskPartitions[n] = {adopted[n].Start, adopted[n].Length};
         if (adopted[n].Proven)
             ProveWritePartition(n, adopted[n].Start, adopted[n].Length);
-        XK_SERIAL("host adopt: partition %lu start %lu length %lu: reason %u\n",
-                  n, (ULONG)adopted[n].Start, (ULONG)adopted[n].Length, (ULONG)adopted[n].Reason);
+        XK_SERIAL("host adopt: partition %lu start %llu length %llu: reason %u\n",
+                  n, adopted[n].Start, adopted[n].Length, (ULONG)adopted[n].Reason);
     }
 }
 
