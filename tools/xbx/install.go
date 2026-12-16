@@ -12,14 +12,14 @@ import (
 	"time"
 )
 
-// xbx install (#793, D-proc-241): put a build in as the console's default.xbe, and put the old one back.
+// xbx install (#793, D-proc-241; #809, D-proc-245): put a build in as the console's default.xbe, or restore stock.
+// Backups live on the laptop in builds/TAG.xbe (no default.bak / default.bak2 copies are kept on the console).
 //
 // Console names (all relative to D:\):
 //
 //	default.xbe                   the target. Only a rename onto it is allowed by the dev build's guard (xw.c xw_prot, mode 2).
 //	h720dev/boot/default.new      the staging copy of the new build (put writes default.new.tmp first, checks the crc, renames)
-//	h720dev/boot/default.bak      the ONE backup of the file that was default.xbe (a console-side copy, crc checked)
-//	h720dev/boot/default.rst      the staging copy of a restore (a copy of default.bak or of default.xbe_orig)
+//	h720dev/boot/default.rst      the staging copy of a stock restore (a copy of default.xbe_orig)
 //
 // default.xbe_orig, default_hdd_patched.xbe, defaultv1.xbe, the saves and halo_hd.ini are never written: the only reads are
 // hashes, and default.xbe_orig as the source of a copy for --stock.
@@ -27,8 +27,6 @@ const (
 	instTarget  = "default.xbe"
 	instOld     = "default.xbe.old" // what the console's rename-over leaves when it is cut in the middle (xw.c xw_rename_over)
 	instNew     = devRoot + "/boot/default.new"
-	instBak     = devRoot + "/boot/default.bak"
-	instBak2    = devRoot + "/boot/default.bak2" // the backup before the last one: default.bak moves here when the next install replaces it
 	instRst     = devRoot + "/boot/default.rst"
 	instStock   = "default.xbe_orig"
 	kernelProbe = 0x80010000 // the first bytes of the kernel image: 4d5a7800 is ours (it refuses disk writes for now), 4d5a9000 the others
@@ -37,7 +35,7 @@ const (
 // instKept says whether a file under h720dev/boot is one install keeps across the sweep's rotation and its floor drops.
 func instKept(path string) bool {
 	switch strings.ToLower(normRemote(path)) {
-	case instNew, instBak, instBak2, instRst:
+	case instNew, instRst:
 		return true
 	}
 	return false
@@ -194,11 +192,10 @@ type InstallStep struct {
 
 // InstallResult is what install or restore did.
 type InstallResult struct {
-	State  string        `json:"state"` // installed, already, restored
-	CRC    string        `json:"crc32"`
-	Size   int64         `json:"size"`
-	Steps  []InstallStep `json:"steps"`
-	Backup string        `json:"backup,omitempty"` // what the backup holds after the command: "this-run", "kept", "none"
+	State string        `json:"state"` // installed, already, restored
+	CRC   string        `json:"crc32"`
+	Size  int64         `json:"size"`
+	Steps []InstallStep `json:"steps"`
 }
 
 func (r *InstallResult) say(step, f string, a ...any) {
@@ -230,7 +227,7 @@ func instMapErr(err error, where string) *instError {
 	return &instError{Err: err, Msg: fmt.Sprintf("%s failed: %v", where, err)}
 }
 
-// stockCRC gives the checksum of the stock default.xbe: the console's own default.xbe_orig, else the PC mirror's copy.
+// stockInfo gives the checksum of the stock default.xbe: the console's own default.xbe_orig, else the PC mirror's copy.
 func (s *Session) stockInfo() fileInfo {
 	if fi, err := s.info(instStock); err == nil && fi.OK {
 		return fi
@@ -253,7 +250,7 @@ func (s *Session) swapIn(staged string, want fileInfo, res *InstallResult) *inst
 		return instMapErr(err, "the check of default.xbe")
 	}
 	if !fi.same(want) {
-		return failInst("default.xbe does not match after the rename (crc %08x, %d bytes; wanted %08x, %d): run xbx install --restore, or install again", fi.CRC, fi.Size, want.CRC, want.Size)
+		return failInst("default.xbe does not match after the rename (crc %08x, %d bytes; wanted %08x, %d): run xbx install --restore --stock, or install again", fi.CRC, fi.Size, want.CRC, want.Size)
 	}
 	res.say("rename", "%s -> default.xbe, checked: crc %08x, %d bytes", staged, fi.CRC, fi.Size)
 	return nil
@@ -295,11 +292,7 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 	}
 	if !cur.OK {
 		note("default.xbe is missing on the console: repairing")
-		res.say("repair", "default.xbe is missing: installing the new build over the gap (the old one is in h720dev/boot/default.bak or default.xbe.old)")
-	}
-	bak, err := s.info(instBak)
-	if err != nil {
-		return nil, instMapErr(err, "the hash of the backup")
+		res.say("repair", "default.xbe is missing: installing the new build over the gap (the old one may still be at default.xbe.old)")
 	}
 	// 1. upload beside the target, under the fixed staging name
 	stg, err := s.info(instNew)
@@ -321,37 +314,7 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 	} else {
 		res.say("upload", "%s is already this build: not sent again", instNew)
 	}
-	// 2. the one backup of what is default.xbe now
-	res.Backup = "none"
-	if cur.OK {
-		switch {
-		case bak.same(cur):
-			res.Backup = "kept"
-			res.say("backup", "default.bak already is the current default.xbe (crc %08x)", cur.CRC)
-		case bak.OK && cur.same(s.stockInfo()):
-			res.Backup = "kept"
-			res.say("backup", "default.xbe is the stock game and default.bak holds another build (crc %08x): the backup is KEPT, not overwritten by the stock file (default.xbe_orig is the stock copy)", bak.CRC)
-		default:
-			if bak.OK { // two slots: the backup before this one keeps the build before it (two bad installs in a row still leave the last good one)
-				if err := s.Rename(instBak, instBak2, s.Soon()); err != nil {
-					return nil, instMapErr(err, "moving default.bak to default.bak2")
-				}
-				res.say("backup", "the old backup (crc %08x) moved to default.bak2", bak.CRC)
-			}
-			crc, size, err := s.Copy(instTarget, instBak, s.Soon())
-			if err != nil {
-				return nil, instMapErr(err, "the backup copy")
-			}
-			if crc != cur.CRC || size != cur.Size {
-				return nil, failInst("the backup copy does not match default.xbe (crc %08x, %d bytes; wanted %08x, %d): default.xbe was not touched", crc, size, cur.CRC, cur.Size)
-			}
-			res.Backup = "this-run"
-			res.say("backup", "default.xbe copied to default.bak, checked: crc %08x, %d bytes", crc, size)
-		}
-	} else if bak.OK {
-		res.Backup = "kept"
-	}
-	// 3. the swap: one rename of the checked staging file over default.xbe
+	// 2. the swap: one rename of the checked staging file over default.xbe
 	note("renaming %s over default.xbe", instNew)
 	if e := s.swapIn(instNew, stg, res); e != nil {
 		return nil, e
@@ -360,7 +323,7 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 	return res, nil
 }
 
-// Restore puts the backup (or, with stock, the console's default.xbe_orig) back as default.xbe through the staging name default.rst.
+// Restore puts the console's default.xbe_orig back as default.xbe through the staging name default.rst.
 func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult, *instError) {
 	res := &InstallResult{}
 	note := func(f string, a ...any) {
@@ -371,26 +334,23 @@ func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult
 	if s.ourKernel() {
 		return nil, refuseInst("own-kernel", "the console runs our own kernel, which refuses disk writes for now: nothing can be restored (use the Cerbios boot)")
 	}
+	if prev {
+		return nil, refuseInst("no-backup", "--prev is retired: console backups (default.bak/default.bak2) are no longer kept; backups live on the laptop in builds/ (use xbx install TAG, or xbx install --restore --stock)")
+	}
+	if !stock {
+		return nil, refuseInst("no-backup", "console backups (default.bak/default.bak2) are no longer kept; backups live on the laptop in builds/ (use xbx install TAG, or xbx install --restore --stock to restore default.xbe_orig)")
+	}
 	if r, err := s.ResumeHeld(); err != nil {
 		return nil, instMapErr(err, "the held put")
 	} else if r != nil {
 		res.say("resume", "finished the interrupted put the console still held (%d bytes)", r.Total)
 	}
-	src, label := instBak, "default.bak"
-	if stock {
-		src, label = instStock, instStock
-	} else if prev {
-		src, label = instBak2, "default.bak2"
-	}
-	want, err := s.info(src)
+	want, err := s.info(instStock)
 	if err != nil {
-		return nil, instMapErr(err, "the hash of "+label)
+		return nil, instMapErr(err, "the hash of "+instStock)
 	}
 	if !want.OK {
-		if stock {
-			return nil, refuseInst("no-stock", "the console has no %s to restore from", instStock)
-		}
-		return nil, refuseInst("no-backup", "there is no %s (%s): nothing to restore. xbx install --restore --stock puts default.xbe_orig back", label, src)
+		return nil, refuseInst("no-stock", "the console has no %s to restore from", instStock)
 	}
 	cur, err := s.info(instTarget)
 	if err != nil {
@@ -399,21 +359,21 @@ func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult
 	res.CRC, res.Size = fmt.Sprintf("%08x", want.CRC), int64(want.Size)
 	if cur.same(want) {
 		res.State = "already"
-		res.say("check", "default.xbe already is %s (crc %08x): nothing to do", label, want.CRC)
+		res.say("check", "default.xbe already is %s (crc %08x): nothing to do", instStock, want.CRC)
 		return res, nil
 	}
 	if !cur.OK {
-		res.say("repair", "default.xbe is missing: restoring it from %s", label)
+		res.say("repair", "default.xbe is missing: restoring it from %s", instStock)
 	}
-	note("copying %s to %s", label, instRst)
-	crc, size, err := s.Copy(src, instRst, s.Soon())
+	note("copying %s to %s", instStock, instRst)
+	crc, size, err := s.Copy(instStock, instRst, s.Soon())
 	if err != nil {
 		return nil, instMapErr(err, "the copy to the staging file")
 	}
 	if crc != want.CRC || size != want.Size {
-		return nil, failInst("the staged copy does not match %s (crc %08x, %d bytes; wanted %08x, %d): default.xbe was not touched", label, crc, size, want.CRC, want.Size)
+		return nil, failInst("the staged copy does not match %s (crc %08x, %d bytes; wanted %08x, %d): default.xbe was not touched", instStock, crc, size, want.CRC, want.Size)
 	}
-	res.say("stage", "%s copied to %s, checked: crc %08x, %d bytes", label, instRst, crc, size)
+	res.say("stage", "%s copied to %s, checked: crc %08x, %d bytes", instStock, instRst, crc, size)
 	note("renaming %s over default.xbe", instRst)
 	if e := s.swapIn(instRst, want, res); e != nil {
 		return nil, e
