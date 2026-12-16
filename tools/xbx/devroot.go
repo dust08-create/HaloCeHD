@@ -40,7 +40,7 @@ var devFolders = []DevFolder{
 	{"telem", 20, 0, false},      // console telem_file_tick (telemNNNN.bin, a capture the PC did not hear)
 	{"rec", 20, 0, true},         // console input recorder (recNNNN.inp); a played file may be put here
 	{"burst", 6, 0, false},       // console burst.c (NNNN\ folders of the AA frame burst)
-	{"boot", 4, 0, false},        // xbx install (default.new, default.bak, default.rst: never rotated, #793), halo_hd.ini.old
+	{"boot", 4, 0, false},        // xbx install (default.new, default.rst: never rotated, #793 / #809), halo_hd.ini.old
 	{"xbx", 64, 256 << 20, true}, // xbx put (agent scratch, wiped at seat release)
 }
 

@@ -82,8 +82,14 @@ func TestInstallHappyPathRestoreAndAlready(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("install: %d %q %q", code, out, errs)
 	}
-	if !e.is("default.xbe", e.nw) || !e.is(instBak, e.old) {
-		t.Fatal("default.xbe must be the new build and default.bak the old one")
+	if !e.is("default.xbe", e.nw) {
+		t.Fatal("default.xbe must be the new build")
+	}
+	if _, has := e.f.files[devRoot+"/boot/default.bak"]; has {
+		t.Fatal("install must not create default.bak on the console")
+	}
+	if _, has := e.f.files[devRoot+"/boot/default.bak2"]; has {
+		t.Fatal("install must not create default.bak2 on the console")
 	}
 	if _, left := e.f.files[instNew]; left {
 		t.Fatal("the staging file is renamed into place, not copied")
@@ -96,41 +102,39 @@ func TestInstallHappyPathRestoreAndAlready(t *testing.T) {
 	if code, out, _ := e.runT("install", "tnew"); code != 0 || !strings.Contains(out, "already") {
 		t.Fatalf("second install: %d %q", code, out)
 	}
-	if !e.is(instBak, e.old) {
-		t.Fatal("an install that has nothing to do must not touch the backup")
-	}
 	// show
 	if code, out, _ := e.runT("install", "--show"); code != 0 || !strings.Contains(out, "build tnew") {
 		t.Fatalf("show: %d %q", code, out)
 	}
-	// restore: the old build is back, the backup stays
-	code, out, errs = e.runT("install", "--restore")
-	if code != 0 || !e.is("default.xbe", e.old) || !e.is(instBak, e.old) {
-		t.Fatalf("restore: %d %q %q", code, out, errs)
+	// restore without --stock is refused (backups live on the laptop in builds/)
+	if code, _, errs := e.runT("install", "--restore"); code != 2 || !strings.Contains(errs, "builds/") || !strings.Contains(errs, "--stock") {
+		t.Fatalf("restore without --stock: %d %q", code, errs)
 	}
-	if code, out, _ := e.runT("install", "--restore"); code != 0 || !strings.Contains(out, "already") {
-		t.Fatalf("second restore: %d %q", code, out)
+	// restore --stock puts default.xbe_orig back
+	code, out, errs = e.runT("install", "--restore", "--stock")
+	if code != 0 || !e.is("default.xbe", e.stock) {
+		t.Fatalf("restore --stock: %d %q %q", code, out, errs)
+	}
+	if code, out, _ := e.runT("install", "--restore", "--stock"); code != 0 || !strings.Contains(out, "already") {
+		t.Fatalf("second restore --stock: %d %q", code, out)
 	}
 	e.untouched(t)
 }
 
-func TestInstallKeepsAModBackupWhenCurrentIsStock(t *testing.T) {
+func TestInstallLeavesLegacyBackupUntouched(t *testing.T) {
 	e := newInstEnv(t)
-	mod := instImg(9, 1150000)
-	e.f.files["default.xbe"] = append([]byte(nil), e.stock...)
-	e.f.files[instBak] = mod
+	legacy := instImg(9, 1150000)
+	bakPath := devRoot + "/boot/default.bak"
+	e.f.files[bakPath] = legacy
 	code, out, errs := e.runT("install", "tnew")
 	if code != 0 || !e.is("default.xbe", e.nw) {
 		t.Fatalf("install: %d %q %q", code, out, errs)
 	}
-	if !e.is(instBak, mod) || !strings.Contains(out, "KEPT") {
-		t.Fatalf("the mod backup must stay, and the report must say so: %q", out)
+	if !e.is(bakPath, legacy) {
+		t.Fatal("pre-existing legacy default.bak must not be overwritten or deleted by install")
 	}
-	// a stock default.xbe and NO backup: the stock file becomes the backup
-	e2 := newInstEnv(t)
-	e2.f.files["default.xbe"] = append([]byte(nil), e2.stock...)
-	if code, out, _ := e2.runT("install", "tnew"); code != 0 || !e2.is(instBak, e2.stock) {
-		t.Fatalf("stock as the first backup: %d %q", code, out)
+	if _, has := e.f.files[devRoot+"/boot/default.bak2"]; has {
+		t.Fatal("install must not rotate legacy default.bak into default.bak2")
 	}
 }
 
@@ -179,7 +183,7 @@ func TestInstallRefusesOurKernelButNotTheOthers(t *testing.T) {
 	if code != 2 || !strings.Contains(errs, "own kernel") || !e.is("default.xbe", e.old) || len(e.f.files) != 4 {
 		t.Fatalf("own kernel: %d %q (nothing may be sent)", code, errs)
 	}
-	if code, _, _ := e.runT("install", "--restore"); code != 2 {
+	if code, _, _ := e.runT("install", "--restore", "--stock"); code != 2 {
 		t.Fatalf("restore on our kernel: %d", code)
 	}
 	e.f.kernel = []byte{0x4d, 0x5a, 0x90, 0x00}
@@ -202,7 +206,7 @@ func TestInstallOldGuardAndInUseSayOneLine(t *testing.T) {
 		t.Fatalf("in use: %d %q", code, errs)
 	}
 	e.f.renameFail = nil
-	if code, _, errs := e.runT("install", "tnew"); code != 0 || !e.is("default.xbe", e.nw) || !e.is(instBak, e.old) {
+	if code, _, errs := e.runT("install", "tnew"); code != 0 || !e.is("default.xbe", e.nw) {
 		t.Fatalf("after the refusal the same command finishes: %d %q", code, errs)
 	}
 }
@@ -212,34 +216,23 @@ func TestInstallRepairsEveryCutState(t *testing.T) {
 	type st struct {
 		name  string
 		setup func(e *instEnv)
-		bak   func(e *instEnv) []byte // what the backup holds at the end
 	}
-	oldBak := func(e *instEnv) []byte { return e.old }
 	for _, c := range []st{
-		{"cut during the upload: a partial staging file", func(e *instEnv) { e.f.files[instNew] = e.nw[:5000] }, oldBak},
-		{"cut during the upload: only the .tmp is left", func(e *instEnv) { e.f.files[instNew+".tmp"] = e.nw[:5000] }, oldBak},
-		{"after the upload, before the backup", func(e *instEnv) { e.f.files[instNew] = e.nw }, oldBak},
-		{"during the backup copy: a .tmp and an older backup", func(e *instEnv) {
-			e.f.files[instNew] = e.nw
-			e.f.files[instBak] = instImg(9, 1000000)
-			e.f.files[instBak+".tmp"] = e.old[:100]
-		}, oldBak},
-		{"after the backup, before the rename", func(e *instEnv) { e.f.files[instNew] = e.nw; e.f.files[instBak] = e.old }, oldBak},
+		{"cut during the upload: a partial staging file", func(e *instEnv) { e.f.files[instNew] = e.nw[:5000] }},
+		{"cut during the upload: only the .tmp is left", func(e *instEnv) { e.f.files[instNew+".tmp"] = e.nw[:5000] }},
+		{"after the upload, before the rename", func(e *instEnv) { e.f.files[instNew] = e.nw }},
 		{"inside the rename: default.xbe missing, the old one at default.xbe.old", func(e *instEnv) {
 			e.f.files[instNew] = e.nw
-			e.f.files[instBak] = e.old
 			e.f.files[instOld] = e.old
 			delete(e.f.files, "default.xbe")
-		}, oldBak},
+		}},
 		{"inside the rename, and the staging file is gone too", func(e *instEnv) {
-			e.f.files[instBak] = e.old
 			delete(e.f.files, "default.xbe")
-		}, oldBak},
+		}},
 		{"after the rename, the old file not yet deleted", func(e *instEnv) {
 			e.f.files["default.xbe"] = e.nw
-			e.f.files[instBak] = e.old
 			e.f.files[instOld] = e.old
-		}, oldBak},
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newInstEnv(t)
@@ -248,8 +241,8 @@ func TestInstallRepairsEveryCutState(t *testing.T) {
 			if code != 0 || !e.is("default.xbe", e.nw) {
 				t.Fatalf("%d %q %q", code, out, errs)
 			}
-			if !e.is(instBak, c.bak(e)) {
-				t.Fatal("the backup is not what it should be")
+			if _, has := e.f.files[devRoot+"/boot/default.bak"]; has {
+				t.Fatal("install must not create default.bak")
 			}
 			if _, left := e.f.files[instNew]; left && !strings.Contains(c.name, "after the rename") {
 				t.Fatal("the staging file is still there")
@@ -267,30 +260,29 @@ func TestInstallCutInsideRenameStatusThenRepair(t *testing.T) {
 	if code != 1 || !strings.Contains(errs, "MISSING") || !strings.Contains(errs, "again") {
 		t.Fatalf("%d %q", code, errs)
 	}
-	if _, there := e.f.files["default.xbe"]; there || !e.is(instOld, e.old) || !e.is(instNew, e.nw) || !e.is(instBak, e.old) {
-		t.Fatal("the disk must be: no default.xbe, the old file at default.xbe.old, the new staged, the backup there")
+	if _, there := e.f.files["default.xbe"]; there || !e.is(instOld, e.old) || !e.is(instNew, e.nw) {
+		t.Fatal("the disk must be: no default.xbe, the old file at default.xbe.old, the new staged")
 	}
 	e.f.renameFail = nil
 	if code, out, errs := e.runT("install", "tnew"); code != 0 || !e.is("default.xbe", e.nw) {
 		t.Fatalf("repair: %d %q %q", code, out, errs)
 	}
-	// and a restore from the same state, when there is no new build to hand
+	// no default.xbe: plain --restore refuses, and --stock is the way out
 	e2 := newInstEnv(t)
-	e2.f.files[instBak] = e2.old
 	delete(e2.f.files, "default.xbe")
-	if code, out, errs := e2.runT("install", "--restore"); code != 0 || !e2.is("default.xbe", e2.old) {
-		t.Fatalf("restore with no default.xbe: %d %q %q", code, out, errs)
+	if code, _, errs := e2.runT("install", "--restore"); code != 2 || !strings.Contains(errs, "--stock") {
+		t.Fatalf("restore without --stock: %d %q", code, errs)
 	}
-	// no backup and no default.xbe: refuse, and --stock is the way out
-	e3 := newInstEnv(t)
-	delete(e3.f.files, "default.xbe")
-	if code, _, errs := e3.runT("install", "--restore"); code != 2 || !strings.Contains(errs, "--stock") {
-		t.Fatalf("no backup: %d %q", code, errs)
-	}
-	if code, out, errs := e3.runT("install", "--restore", "--stock"); code != 0 || !e3.is("default.xbe", e3.stock) {
+	if code, out, errs := e2.runT("install", "--restore", "--stock"); code != 0 || !e2.is("default.xbe", e2.stock) {
 		t.Fatalf("stock: %d %q %q", code, out, errs)
 	}
-	e3.untouched(t)
+	e2.untouched(t)
+	// no default.xbe_orig on console: --stock refuses cleanly
+	e3 := newInstEnv(t)
+	delete(e3.f.files, "default.xbe_orig")
+	if code, _, errs := e3.runT("install", "--restore", "--stock"); code != 2 || !strings.Contains(errs, "default.xbe_orig") {
+		t.Fatalf("missing stock: %d %q", code, errs)
+	}
 }
 
 // The link goes down after the k-th console job: the command ends with exit 3 (or done), and running it again ends installed.
@@ -317,8 +309,8 @@ func TestInstallLinkLostAfterEveryJob(t *testing.T) {
 			if code, out, errs := e.runT("install", "tnew"); code != 0 || !e.is("default.xbe", e.nw) {
 				t.Fatalf("second run: %d %q %q", code, out, errs)
 			}
-			if !e.is(instBak, e.old) {
-				t.Fatal("the backup must be the old build")
+			if _, has := e.f.files[devRoot+"/boot/default.bak"]; has {
+				t.Fatal("install must not create default.bak")
 			}
 			e.untouched(t)
 		})
@@ -342,10 +334,10 @@ func TestPutToDefaultXbeStaysRefused(t *testing.T) {
 	if _, _, err := s.Copy("default.xbe_orig", "default.xbe", s.Soon()); err == nil {
 		t.Fatal("a copy onto default.xbe must stay refused")
 	}
-	if err := s.Rename("default.xbe", instBak, s.Soon()); err == nil {
+	if err := s.Rename("default.xbe", instNew, s.Soon()); err == nil {
 		t.Fatal("a rename FROM default.xbe must stay refused")
 	}
-	if err := s.Rename(instBak, "default.xbe_orig", s.Soon()); err == nil {
+	if err := s.Rename(instNew, "default.xbe_orig", s.Soon()); err == nil {
 		t.Fatal("a rename onto another default* name must stay refused")
 	}
 	if !e.is("default.xbe", e.old) || !e.is("default.xbe_orig", e.stock) {
@@ -355,17 +347,19 @@ func TestPutToDefaultXbeStaysRefused(t *testing.T) {
 
 func TestInstallKeptFilesAreNeverRotated(t *testing.T) {
 	t.Parallel()
-	for _, n := range []string{instNew, instBak, instBak2, instRst, "H720DEV/boot/Default.BAK"} {
+	for _, n := range []string{instNew, instRst, "H720DEV/boot/Default.NEW"} {
 		if !instKept(n) {
 			t.Errorf("%s must be kept", n)
 		}
 	}
-	if instKept(devRoot+"/boot/halo_hd.ini.old") || instKept(devRoot+"/xbx/default.bak") {
-		t.Error("only the three install files under boot are kept")
+	for _, n := range []string{devRoot + "/boot/default.bak", devRoot + "/boot/default.bak2", devRoot + "/boot/halo_hd.ini.old", devRoot + "/xbx/default.new"} {
+		if instKept(n) {
+			t.Errorf("%s must not be kept", n)
+		}
 	}
 	boot, _ := devFolder("boot")
-	if !sceneProtected(nil, boot, LsEntry{Path: instBak}) || sceneProtected(nil, boot, LsEntry{Path: devRoot + "/boot/halo_hd.ini.old"}) {
-		t.Error("the sweep's rotation must skip default.bak and only it")
+	if !sceneProtected(nil, boot, LsEntry{Path: instNew}) || sceneProtected(nil, boot, LsEntry{Path: devRoot + "/boot/default.bak"}) || sceneProtected(nil, boot, LsEntry{Path: devRoot + "/boot/halo_hd.ini.old"}) {
+		t.Error("the sweep's rotation must skip default.new/default.rst and allow legacy default.bak cleanup")
 	}
 }
 
@@ -399,36 +393,36 @@ func TestInstallOnlyTheRunningBuild(t *testing.T) {
 	if code != 0 || !e.is("default.xbe", e.f.files["default.xbe"]) || !strings.Contains(out, "--unproven") {
 		t.Fatalf("unproven: %d %q %q", code, out, errs)
 	}
-	// and restore needs no proof
-	if code, _, errs := e.runT("install", "--restore"); code != 0 || !e.is("default.xbe", e.old) {
-		t.Fatalf("restore: %d %q", code, errs)
+	// and restore --stock needs no proof
+	if code, _, errs := e.runT("install", "--restore", "--stock"); code != 0 || !e.is("default.xbe", e.stock) {
+		t.Fatalf("restore --stock: %d %q", code, errs)
 	}
 }
 
-// Two installs in a row, then both restores: default.bak2 keeps the build before the last backup.
-func TestInstallTwoBackupsAndBothRestores(t *testing.T) {
+// Two installs in a row create no console backups, and --prev returns a clear refusal explaining backups live in builds/.
+func TestInstallNoBackupsAndPrevRetired(t *testing.T) {
 	e := newInstEnv(t)
 	n2 := instImg(12, 1250000)
 	e.build("tnew2", n2, "dev", false)
 	if code, _, errs := e.runT("install", "tnew"); code != 0 {
 		t.Fatalf("first: %d %q", code, errs)
 	}
-	if _, has := e.f.files[instBak2]; has {
-		t.Fatal("no second backup after the first install")
-	}
 	e.f.tag = "tnew2"
 	code, out, errs := e.runT("install", "tnew2")
-	if code != 0 || !e.is("default.xbe", n2) || !e.is(instBak, e.nw) || !e.is(instBak2, e.old) {
+	if code != 0 || !e.is("default.xbe", n2) {
 		t.Fatalf("second: %d %q %q", code, out, errs)
 	}
-	if code, out, _ := e.runT("install", "--show"); code != 0 || !strings.Contains(out, "default.bak2") || !strings.Contains(out, "build tnew2") {
+	if _, has := e.f.files[devRoot+"/boot/default.bak"]; has {
+		t.Fatal("no default.bak after installs")
+	}
+	if _, has := e.f.files[devRoot+"/boot/default.bak2"]; has {
+		t.Fatal("no default.bak2 after installs")
+	}
+	if code, out, _ := e.runT("install", "--show"); code != 0 || strings.Contains(out, "default.bak") || !strings.Contains(out, "build tnew2") {
 		t.Fatalf("show: %q", out)
 	}
-	if code, _, errs := e.runT("install", "--restore"); code != 0 || !e.is("default.xbe", e.nw) || !e.is(instBak, e.nw) || !e.is(instBak2, e.old) {
-		t.Fatalf("restore: %d %q", code, errs)
-	}
-	if code, _, errs := e.runT("install", "--restore", "--prev"); code != 0 || !e.is("default.xbe", e.old) || !e.is(instBak, e.nw) || !e.is(instBak2, e.old) {
-		t.Fatalf("restore --prev: %d %q", code, errs)
+	if code, _, errs := e.runT("install", "--restore", "--prev"); code != 2 || !strings.Contains(errs, "builds/") {
+		t.Fatalf("--prev must refuse explaining builds/: %d %q", code, errs)
 	}
 	if code, _, errs := e.runT("install", "--restore", "--prev", "--stock"); code != 2 {
 		t.Fatalf("--prev with --stock is a usage error: %d %q", code, errs)
@@ -437,19 +431,6 @@ func TestInstallTwoBackupsAndBothRestores(t *testing.T) {
 		t.Fatalf("--prev needs --restore: %d", code)
 	}
 	e.untouched(t)
-	// no second backup yet: --prev refuses and says what is missing
-	e2 := newInstEnv(t)
-	if code, _, errs := e2.runT("install", "--restore", "--prev"); code != 2 || !strings.Contains(errs, "default.bak2") {
-		t.Fatalf("no bak2: %d %q", code, errs)
-	}
-	// a cut after default.bak moved to default.bak2 and before the new default.bak exists: the next call does not shift again
-	e3 := newInstEnv(t)
-	prev := instImg(13, 1000000)
-	e3.f.files[instBak2] = prev
-	e3.f.files[instNew] = e3.nw
-	if code, _, errs := e3.runT("install", "tnew"); code != 0 || !e3.is(instBak, e3.old) || !e3.is(instBak2, prev) || !e3.is("default.xbe", e3.nw) {
-		t.Fatalf("cut after the shift: %d %q", code, errs)
-	}
 }
 
 // The collision path of the real rename: a cut between its two renames leaves no default.xbe, the old file at default.xbe.old, the new one staged.
@@ -465,8 +446,8 @@ func TestInstallCutBetweenTheTwoRenames(t *testing.T) {
 	if code, _, _ := e.runT("install", "tnew"); code != 3 {
 		t.Fatalf("a cut is exit 3, got %d", code)
 	}
-	if _, there := e.f.files["default.xbe"]; there || !e.is(instOld, e.old) || !e.is(instNew, e.nw) || !e.is(instBak, e.old) {
-		t.Fatal("cut state wrong: no default.xbe, old at default.xbe.old, new staged, backup made")
+	if _, there := e.f.files["default.xbe"]; there || !e.is(instOld, e.old) || !e.is(instNew, e.nw) {
+		t.Fatal("cut state wrong: no default.xbe, old at default.xbe.old, new staged")
 	}
 	e.f.down.Store(false)
 	e.f.midRename = nil
