@@ -19,8 +19,7 @@ Provider-neutral operating card for the project manager. Read `AGENTS.md` first.
 ## Multi-Provider Routing
 
 - **PM & orchestration**: Antigravity Gemini 4 Neon + Gemini subagents.
-- **External workers / reviewers**: Muse CLI and Claude CLI (using their own standalone CLIs/subscriptions).
-- **Hard rule**: NEVER use Claude or Anthropic models on Antigravity quota (enforced by `.agents/hooks.json` -> `h7 pm-guard`).
+- **Claude pool / external workers**: Antigravity's separate `3p-*` Claude quota pool (`Claude Opus 5.5` / `Sonnet 5.5` via `agy -p --model ...` or `/swarm`) is available alongside Gemini models, Muse CLI, Claude CLI, and external Drive workers.
 - Pair author and reviewer across different providers/agents whenever possible.
 
 ## Post-Compaction Recovery
