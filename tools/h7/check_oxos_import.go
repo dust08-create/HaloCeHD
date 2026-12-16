@@ -37,8 +37,7 @@ var (
 )
 
 // oxosBannedExt are file types that are never source under oxos/: ROMs, images, binaries, media.
-var oxosBannedExt = map[string]bool{".bin": true, ".rom": true, ".xbe": true, ".img": true, ".iso": true, ".qcow2": true,
-	".cab": true, ".dll": true, ".elf": true, ".o": true, ".mpg": true, ".png": true, ".jpg": true, ".jpeg": true, ".gif": true}
+var oxosBannedExt = setOf(".bin", ".rom", ".xbe", ".img", ".iso", ".qcow2", ".cab", ".dll", ".elf", ".o", ".mpg", ".png", ".jpg", ".jpeg", ".gif")
 
 // oxosBannedPrefix are the paths the #807 audit excluded (relative to oxos/); a trailing / is a folder.
 var oxosBannedPrefix = []string{"spec/stock/01_boot.md", "tools/mkbios.py", "third_party/xbox_trainers/", "third_party/cromwell/",

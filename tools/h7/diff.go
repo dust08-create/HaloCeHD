@@ -91,10 +91,7 @@ type Decision struct {
 // else a check runs when it is Always, or when a non-deleted changed path matches one of its Inputs globs.
 // Decisions come back in the order of checks.
 func Select(checks []*Check, changes []Change, named []string, all bool) []Decision {
-	isNamed := map[string]bool{}
-	for _, n := range named {
-		isNamed[n] = true
-	}
+	isNamed := setOf(named...)
 	out := make([]Decision, 0, len(checks))
 	for _, c := range checks {
 		d := Decision{Check: c}

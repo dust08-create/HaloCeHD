@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -302,11 +303,11 @@ func sxCScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 	continuation := false
 	for _, line := range cleanLines {
 		directive := continuation || sxHashRe.MatchString(line)
+		sl := line
 		if directive {
-			syntaxLines = append(syntaxLines, strings.Repeat(" ", len(line)))
-		} else {
-			syntaxLines = append(syntaxLines, line)
+			sl = strings.Repeat(" ", len(line))
 		}
+		syntaxLines = append(syntaxLines, sl)
 		continuation = directive && strings.HasSuffix(strings.TrimRightFunc(line, pySpace), "\\")
 	}
 	syntax := strings.Join(syntaxLines, "")
@@ -334,11 +335,9 @@ func sxCScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 				if len(branches) > 0 {
 					top := branches[len(branches)-1]
 					branches = branches[:len(branches)-1]
-					m := depth
 					for _, e := range top.endings {
-						m = max(m, e)
+						depth = max(depth, e)
 					}
-					depth = m
 				}
 			}
 		}
@@ -426,17 +425,9 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 	}
 	var labels []lab
 	var globals []*sxGlob
-	var pending *struct {
-		name string
-		line int
-	}
-	current := -1
-	name := ""
+	pendingLine, current, name := 0, -1, ""
 	for i, raw := range lines {
-		code := raw
-		if p := strings.IndexByte(code, ';'); p >= 0 {
-			code = code[:p]
-		}
+		code, _, _ := strings.Cut(raw, ";")
 		code = pyStrip(code)
 		m := sxLabelRe.FindStringSubmatch(code)
 		if m == nil {
@@ -445,22 +436,14 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 		var rest string
 		switch {
 		case m != nil:
-			name = m[1]
-			rest = m[2]
-			pending = &struct {
-				name string
-				line int
-			}{name, i + 1}
-			current = -1
+			name, rest, pendingLine, current = m[1], m[2], i+1, -1
 			labels = append(labels, lab{name, i + 1, false})
 		case sxThunkRe.MatchString(code):
 			t := sxThunkRe.FindStringSubmatch(code)
 			labels = append(labels, lab{t[1], i + 1, true})
-			pending = nil
-			current = -1
+			pendingLine, current = 0, -1
 			continue
-		case pending != nil && code != "" && !strings.HasPrefix(code, "ALIGN") && !strings.HasPrefix(code, "%"):
-			name = pending.name
+		case pendingLine > 0 && code != "" && !strings.HasPrefix(code, "ALIGN") && !strings.HasPrefix(code, "%"):
 			rest = code
 		case current >= 0 && sxDataRe.MatchString(code):
 			rest = code
@@ -471,11 +454,9 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			count, hasCount := d[1], d[1] != ""
 			directive, value := d[2], d[3]
 			lower := strings.ToLower(directive)
-			var n string
+			n := fmt.Sprint(len(sxSplitArgs(value)))
 			if strings.HasPrefix(lower, "res") {
 				n = value
-			} else {
-				n = fmt.Sprint(len(sxSplitArgs(value)))
 			}
 			if lower == "db" && strings.ContainsAny(value, `"'`) {
 				n = "bytes(" + value + ")"
@@ -484,8 +465,8 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 				globals[current].Scalar = 2
 			} else {
 				ln := i + 1
-				if pending != nil {
-					ln = pending.line
+				if pendingLine > 0 {
+					ln = pendingLine
 				}
 				dim := n
 				if hasCount {
@@ -499,10 +480,9 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 					Scalar: sc, Summary: sxSummary(lines, ln)})
 				current = len(globals) - 1
 			}
-			pending = nil
+			pendingLine = 0
 		} else if pyStrip(rest) != "" {
-			pending = nil
-			current = -1
+			pendingLine, current = 0, -1
 		}
 	}
 	dataNames := map[string]bool{}
@@ -536,48 +516,6 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			Body: strings.Join(body, "\n"), Exported: true, Summary: sxSummary(lines, l.line)})
 	}
 	return funcs, globals
-}
-
-// ---- paths ----
-
-func sxNormPath(p string) string {
-	abs := strings.HasPrefix(p, "/")
-	var parts []string
-	for _, c := range strings.Split(p, "/") {
-		switch c {
-		case "", ".":
-		case "..":
-			if len(parts) > 0 && parts[len(parts)-1] != ".." {
-				parts = parts[:len(parts)-1]
-			} else if !abs {
-				parts = append(parts, "..")
-			}
-		default:
-			parts = append(parts, c)
-		}
-	}
-	s := strings.Join(parts, "/")
-	switch {
-	case abs:
-		return "/" + s
-	case s == "":
-		return "."
-	}
-	return s
-}
-
-func sxParent(rel string) string {
-	if i := strings.LastIndexByte(rel, '/'); i >= 0 {
-		return rel[:i]
-	}
-	return ""
-}
-
-func sxJoin(parent, name string) string {
-	if strings.HasPrefix(name, "/") || parent == "" {
-		return name
-	}
-	return parent + "/" + name
 }
 
 // ---- building ----
@@ -628,7 +566,10 @@ func (ix *sxIndex) link() {
 			if m == nil {
 				continue
 			}
-			target := sxNormPath(sxJoin(sxParent(rel), m[1]))
+			target := path.Join(path.Dir(rel), m[1])
+			if strings.HasPrefix(m[1], "/") {
+				target = path.Clean(m[1])
+			}
 			if _, ok := ix.Files[target]; ok {
 				add(rel, target)
 				add(target, rel)
@@ -665,21 +606,16 @@ func (ix *sxIndex) link() {
 		closureID[file] = len(ix.Visible) - 1
 		return len(ix.Visible) - 1
 	}
-	for _, s := range ix.Syms {
+	for i, s := range ix.Syms {
 		s.Visible = closure(s.File)
 		if s.Signature != "" {
-			head := s.Signature
-			if i := strings.IndexByte(head, '('); i >= 0 {
-				head = head[:i]
-			}
+			head, _, _ := strings.Cut(s.Signature, "(")
 			for _, m := range sxMacroUp.FindAllString(head, -1) {
 				if staticMacros[m] {
 					s.Exported = false
 				}
 			}
 		}
-	}
-	for i, s := range ix.Syms {
 		ix.ByName[s.Name] = append(ix.ByName[s.Name], i)
 		ix.ByKey[s.key()] = i
 	}

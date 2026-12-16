@@ -20,9 +20,9 @@ import (
 const meterExceptions = "tools/h7/data/meter_exceptions.tsv"
 
 var (
-	meterModule  = map[string]bool{"src/pf.h": true, "src/pf.c": true, "src/pf_q.h": true}
+	meterModule  = setOf("src/pf.h", "src/pf.c", "src/pf_q.h")
 	meterWords   = []string{"rdtsc", "rdpmc", "wrmsr", "__builtin_ia32_rdtsc", "__builtin_ia32_rdpmc", "__rdtsc"}
-	meterClasses = map[string]bool{"asm-only": true, "c": true, "clock": true}
+	meterClasses = setOf("asm-only", "c", "clock")
 )
 
 // reuseMaskComments blanks the comments and keeps the string and character literals: C inline asm spells an

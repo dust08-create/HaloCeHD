@@ -32,6 +32,9 @@ func TestMain(m *testing.M) {
 		for t0 := time.Now(); time.Since(t0) < 200*time.Millisecond; {
 		}
 		os.Exit(0)
+	case "delegate-build":
+		delegateBuildTestHelper(os.Args[1:])
+		os.Exit(0)
 	}
 	state, err := os.MkdirTemp("", "h7-test-state-")
 	if err != nil {

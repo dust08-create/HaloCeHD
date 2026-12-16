@@ -344,13 +344,11 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 }
 
 func (t *tidy) discard(kind, p, why string, size int64) {
-	if t.Dry {
-		t.act(kind, "trash", p, why, size)
-		return
-	}
-	if _, err := trashMove(t.Project, t.Now, p, kind, size); err != nil {
-		t.act(kind, "busy", p, "not moved (in use?): "+shortErr(err), size)
-		return
+	if !t.Dry {
+		if _, err := trashMove(t.Project, t.Now, p, kind, size); err != nil {
+			t.act(kind, "busy", p, "not moved (in use?): "+shortErr(err), size)
+			return
+		}
 	}
 	t.act(kind, "trash", p, why, size)
 }
@@ -533,10 +531,7 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 				sz += walkInfo(ctx, filepath.Join(p, filepath.FromSlash(o)), "").Size
 			}
 		}
-		show := odd
-		if len(show) > 3 {
-			show = show[:3]
-		}
+		show := odd[:min(len(odd), 3)]
 		keep(fmt.Sprintf("UNSAVED WORK: %d git-ignored paths not on the regenerable list (%s)", len(odd), strings.Join(show, ", ")), sz)
 		return
 	}

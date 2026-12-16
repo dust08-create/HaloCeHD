@@ -536,12 +536,11 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	for _, f := range ix.FileNames {
 		if _, ok := mapDescribed(descs, "file:"+f); !ok {
 			purpose := ""
-			if ls := pySplitLines(ix.Files[f]); len(ls) > 0 {
-				for _, l := range ls[:min(8, len(ls))] {
-					if s := strings.Trim(pyStrip(l), " ;/*#\""); utf8.RuneCountInString(s) > 8 {
-						purpose = sxHead(s, 180)
-						break
-					}
+			ls := pySplitLines(ix.Files[f])
+			for _, l := range ls[:min(8, len(ls))] {
+				if s := strings.Trim(pyStrip(l), " ;/*#\""); utf8.RuneCountInString(s) > 8 {
+					purpose = sxHead(s, 180)
+					break
 				}
 			}
 			draft("file:"+f, "file", purpose, "")
@@ -678,11 +677,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		list := byModule[name]
 		slices.SortStableFunc(list, func(a, b *mapSym) int { return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line)) })
 		for _, s := range list {
-			addr := s.AddrText
-			if addr == "" {
-				addr = "-"
-			}
-			fmt.Fprintf(&b, "| `%s` | %s | %s | %s:%d | %s |\n", s.Name, addr, s.bytesText(), s.File, s.Line, mapMD(mapDescText(s)))
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s:%d | %s |\n", s.Name, cmp.Or(s.AddrText, "-"), s.bytesText(), s.File, s.Line, mapMD(mapDescText(s)))
 		}
 		write("modules/"+name+".md", b.String())
 	}
@@ -690,10 +685,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	// index.md
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Code map of build %s\n\n", rq.Tag)
-	flav := man.Flags.Flavour
-	if flav == "" {
-		flav = "?"
-	}
+	flav := cmp.Or(man.Flags.Flavour, "?")
 	fmt.Fprintf(&b, "- Build: `%s`, %s flavour, optimization %s, commit `%s`%s, built %s\n", rq.Tag, flav, cmp.Or(man.Flags.Opt, "-"), cmp.Or(man.Describe, "-"), map[bool]string{true: " (dirty)", false: ""}[man.Dirty], cmp.Or(man.Built, "-"))
 	if man.CaveSize > 0 {
 		fmt.Fprintf(&b, "- Cave: %d of %d bytes used\n", man.CaveUsed, man.CaveSize)
@@ -709,10 +701,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	b.WriteString("| module | what it is | files | functions | asm labels | bytes | calls out | called by |\n|---|---|---|---|---|---|---|---|\n")
 	for _, name := range order {
 		m := mi[name]
-		what := ""
-		if d, ok := descs["module:"+name]; ok {
-			what = sxHead(d.Owner, 140)
-		}
+		what := sxHead(descs["module:"+name].Owner, 140)
 		fmt.Fprintf(&b, "| [%s](modules/%s.md) | %s | %d | %d | %d | %d | %d | %d |\n", name, name, mapMD(what), len(m.files), m.funcs, m.labels, m.bytes, len(m.outSyms), sumInts(m.in))
 	}
 	b.WriteString("\n## Tables\n\n- `SYMBOLS.tsv`: every function, asm label and data cell with its module, file:line, address and bytes\n- `CALLS.tsv`: every call edge with both modules\n")
