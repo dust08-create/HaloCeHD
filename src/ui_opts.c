@@ -11,7 +11,7 @@
  *   mod_pages row, 36 B: +0 title, +4 link help, +8 row count, +12 rows[6]: an option index, or 0x8000 | page for a row that opens a page
  *   a value list: u32 count, then count UTF-16 string pointers
  * The ini bytes are what the registry says: key order = row order, value = the setting byte. Nothing here is read per frame.
- * One accessor so far: ui_map_pick (end of file, #513). The gate refuses C that nothing reaches (dead check); ui_opt_n / key / get / set return with their first C caller (the next slices of #55).
+ * Two accessors so far: ui_map_pick (#513) and ui_ini_cap (#692), at the end of the file. The gate refuses C that nothing reaches (dead check); ui_opt_n / key / get / set return with their first C caller (the next slices of #55).
  * Integer-only (no SSE / MMX). SIMD: rejected (tables only; no loop). */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
@@ -177,7 +177,6 @@ static const u16 s_lbl_fps_sp[] UI_A2 = u"FRAME RATE (SP):";
 static const u16 s_lbl_fps_mp[] UI_A2 = u"FRAME RATE (MP):";
 static const u16 s_lbl_vsync_sp[] UI_A2 = u"VSYNC (SP):";
 static const u16 s_lbl_vsync_mp[] UI_A2 = u"VSYNC (MP):";
-static const u16 s_header[] UI_A2 = u"MOD OPTIONS";
 const u16 s_item[] UI_A2 = u"MOD OPTIONS";
 const u16 s_item_desc[] UI_A2 = u"Halo HD mod settings\r\n\r\nCurrent Profile:";
 
@@ -338,7 +337,7 @@ enum {
 struct ui_page { const u16 *title; const u16 *link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };
 _Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: 12 + 4 * PAGE_MAXR (read by ui_menu.c / ui_inject.c)");
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
-    { s_header, h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0, 0 } },
+    { s_item,   h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0 } },   /* 5 links + 1 = UI_PAGE_MAXR (was ", 0, 0": one initializer too many, #692) */
     { s_pg_res, h_lk1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, 0, 0 } },
     { s_pg_aa,  h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
     { s_pg_fps, h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
@@ -411,5 +410,24 @@ u32 ui_map_pick(void)
     set_texfilt = *map_pick[4][i];
     set_dyn = i == 2u ? set_dyn_menu : i ? set_dyn_mp : set_dyn_sp;
     return *map_pick[0][i] | (u32)*map_pick[1][i] << 8;
+}
+#pragma GCC pop_options
+
+/* ---- ui_ini_cap (#692, D-arch-205): fsx.c's ini cleaner asks, for every `key=value` line, how many values the key's list has: a value at
+ * or past it never reaches the asm parser (the line becomes a comment, the setting keeps its default). The AA rows take one more (ini value 10
+ * loads as GEAA, ini_load). 0 = not a registry key (the cleaner leaves those to their own readers). n = the key's length (no '='). Runs once
+ * per boot, per ini line. Integer-only. SIMD: rejected: a short string compare over 27 rows, once per boot. ---- */
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+#pragma GCC optimize("Os")
+static u32 ui_ini_cap(const u8 *k, u32 n)
+{
+    const struct ui_opt *o;
+    u32 j;
+    for (o = mod_options; o < mod_options + UI_OPT_COUNT; o++) {
+        for (j = 0; j < n && (u8)o->key[j] == k[j]; j++) ;
+        if (j == n && !o->key[j]) return mod_lists[o->list][0] + (o->list == UI_AA_LIST);
+    }
+    return 0;
 }
 #pragma GCC pop_options

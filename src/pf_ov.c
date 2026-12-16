@@ -37,7 +37,11 @@ u8 ov_rel;                                                /* dev --dbg-stats ima
 #ifndef OV_TEST_LINES
 #define OV_TEST_LINES(d)                                  /* the playtest page's extra lines go here (an empty hook, 0 bytes) */
 #endif
-#define OV_TEXT_N 4096u                                   /* wchars of the text buffer and of the wrap buffer */
+#if defined(TELEM) || defined(PLAYTEST)
+#define OV_TEXT_N 4096u                                   /* wchars of the text buffer and of the wrap buffer (dev/playtest: full debug lines) */
+#else
+#define OV_TEXT_N 2048u                                   /* release (incl. --dbg-stats): <= 13 lines (~1,100 wchars), 2048 keeps ~2x headroom */
+#endif
 #define OV_DYN_MODE 6u                                    /* 00_header.asm DYN_MODE: the DYNAMIC RESOLUTION row of res_modes */
 #define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / IDLE / CULL: PF_GPH_N) */
 _Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u == PF_GPH_IDLE && OV_PH + 2u == PF_GPH_CULL, "pf_ov.c: GPU_PHASE slots");

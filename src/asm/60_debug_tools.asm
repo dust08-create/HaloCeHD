@@ -1309,7 +1309,6 @@ k_geaa_debug:  db 'geaa_debug', 0
 k_shot_custom: db 'screenshot_custom', 0
 k_dyn_test:    db 'dyn_test', 0
 k_perf_opts:   db 'perf_disable', 0
-k_vis_div:     db 'vis_div', 0
 
 ; str_copy: ESI -> EDI (no terminator copied), EDI advanced
 str_copy:

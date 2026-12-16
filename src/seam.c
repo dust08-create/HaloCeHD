@@ -318,7 +318,11 @@ u8  g_seam_menu;                           /* Menu/telem request, equal to g_sea
 u8  g_seam_on;                             /* the switch: res_compute sets it from the AA menu (index 9, ); telem pokes it too */
 u8  seam_part;                             /* P1, 61_stats: the live set is an incremental one ("SEAM PARTIAL"); written when a set is made */
 u32 seam_runs, seam_cpu_us, seam_cpu_n, seam_gpu_us, seam_gpu_n;   /* , 61_stats: draws (while an overlay is shown), summed CPU / GPU us and their samples (61_stats clears the sums) */
+#ifdef TELEM
 u32 seam_st[SM_NST], seam_bst[SB_NST], seam_fv[20], seam_res;
+#else
+u32 seam_st[SM_NST], seam_bst[SB_NST], seam_fv[20];
+#endif
 #ifdef TELEM
 static u32 sem_rec_wait;                 /* wait cycles in recording / contrast polling before seam_post */
 static u32 sem_rec_culler[2];
@@ -1846,7 +1850,9 @@ SE_NI u32 se_sum(u32 sum, const u32 *p, u32 n)
 #include "seam_ctr.c"                   /* the frame-contrast service (luma 80 x 45, contrast of a screen rect) */
 #include "seam_model.c"                 /* CPU tables, per-draw node copies, P1 rigid lines */
 #ifdef DETCTR
+#ifdef DETCTR
 #include "seam_p2.c"                   /* item 3: the P2 probe (GPU per-edge test: vertex cost, VB memory, submit CPU) */
+#endif
 #endif
 
 /* Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit. */
