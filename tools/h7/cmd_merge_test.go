@@ -19,6 +19,7 @@ func TestPRReviewOK(t *testing.T) {
 	errIf(t, !prReviewOK([]prReview{{State: "APPROVED", SubmittedAt: at(13)}}, nil, since), "an approved review at or after the head counts")
 	errIf(t, prReviewOK([]prReview{{State: "APPROVED", SubmittedAt: at(11)}}, nil, since), "a review older than the head must not count")
 	errIf(t, !prReviewOK(nil, []prComment{{Body: "looks good\r\n  review: ok  \r\n", CreatedAt: at(12)}}, since), "a standalone REVIEW: OK comment line at the head time counts")
+	errIf(t, !prReviewOK(nil, []prComment{{Body: "\uFEFFREVIEW: OK\r\n", CreatedAt: at(13)}}, since), "a REVIEW: OK first line after a UTF-8 BOM (PowerShell 5.1 gh --body-file -) counts")
 	errIf(t, prReviewOK(nil, []prComment{{Body: "not yet REVIEW: OK", CreatedAt: at(13)}}, since), "an inline REVIEW: OK substring must not count")
 	errIf(t, !prReviewOK([]prReview{{State: "COMMENTED", Body: "REVIEW: OK", SubmittedAt: at(13)}}, nil, since), "a REVIEW: OK review counts")
 	errIf(t, prReviewOK([]prReview{{State: "CHANGES_REQUESTED", Body: "REVIEW: OK", SubmittedAt: at(13)}}, nil, since), "CHANGES_REQUESTED must be ignored even with REVIEW: OK")

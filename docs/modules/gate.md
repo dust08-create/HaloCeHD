@@ -11,7 +11,7 @@ No runtime buffers or stock game hooks.
 
 ## Does NOT own
 
-The data the checks judge stays with its owners: the RE ledger `re/names.tsv`, `docs/modules/modules.json`, `entries.toml`, `knobs.tsv`, `pure.tsv`. The offline map page and the context tools are retired (D-proc-232 Q3); `h7 map` writes a generated map into git-ignored `builds/codemap/`. The emulator suites were dropped from the gate (D-proc-232 Q1, after #733: behaviour is proven on the console). `docs/codemap/flow.json`, `figures/*.json` and `hooks.tsv` are not checked any more (see Rules, #757).
+The data the checks judge stays with its owners: the RE ledger `re/names.tsv`, `docs/modules/modules.json`, `entries.toml`. The offline map page and the context tools are retired (D-proc-232 Q3); `h7 map` writes a generated map into git-ignored `builds/codemap/`. The emulator suites were dropped from the gate (D-proc-232 Q1, after #733: behaviour is proven on the console). `docs/codemap/flow.json`, `figures/*.json` and `hooks.tsv` are not checked any more (see Rules, #757).
 
 ## Entry points and who calls them
 
