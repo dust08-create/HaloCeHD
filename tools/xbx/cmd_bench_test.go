@@ -10,25 +10,24 @@ import (
 )
 
 func TestBenchCalcReleasePeakRAMMB(t *testing.T) {
-	// 128 MiB = 32768 pages (4 KiB). 2560 pages free = 10 MiB free -> 118 MiB used total.
-	// Subtract 8 MiB dev (dv_mem=6 MiB, dv_img=2 MiB) -> 110 MiB Release peak RAM.
-	got := calcReleasePeakRAMMB(32768, 2560, 3000, 6<<20, 2<<20)
-	if math.Abs(got-110.0) > 1e-6 {
-		t.Fatalf("got %.4f, want 110.0", got)
+	ok := func(want float64, tot, availMin, availNow, dvMem, dvImg uint32) {
+		t.Helper()
+		got, err := calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg)
+		if err != nil || math.Abs(got-want) > 1e-6 {
+			t.Fatalf("got %.4f, %v, want %.1f", got, err, want)
+		}
 	}
-	// dv_avail_min == 0xFFFFFFFF falls back to dv_avail_now.
-	got = calcReleasePeakRAMMB(32768, 0xFFFFFFFF, 1024, 4<<20, 0) // 124 - 4 = 120 MiB
-	if math.Abs(got-120.0) > 1e-6 {
-		t.Fatalf("fallback got %.4f, want 120.0", got)
-	}
-	// dv_avail_min == 0 is a real 0-free-page OOM peak (128 MiB used), NOT unset.
-	got = calcReleasePeakRAMMB(32768, 0, 4096, 4<<20, 0) // 128 - 4 = 124 MiB
-	if math.Abs(got-124.0) > 1e-6 {
-		t.Fatalf("zero availMin got %.4f, want 124.0", got)
-	}
-	// tot == 0 defaults to 32768; used <= dev clamps to 0.
-	if got := calcReleasePeakRAMMB(0, 32768, 32768, 1<<20, 0); got != 0 {
-		t.Fatalf("clamped got %.4f, want 0", got)
+	// 128 MiB = 32768 pages (4 KiB); 2560 free -> 118 MiB used; minus 8 MiB dev -> 110.
+	ok(110, 32768, 2560, 3000, 6<<20, 2<<20)
+	// dv_avail_min == 0xFFFFFFFF falls back to dv_avail_now: 124 - 4 = 120.
+	ok(120, 32768, 0xFFFFFFFF, 1024, 4<<20, 0)
+	// dv_avail_min == 0 is a real OOM peak (128 MiB used), NOT unset: 128 - 4 = 124.
+	ok(124, 32768, 0, 4096, 4<<20, 0)
+	// Impossible readings are errors, not a silent 0 MB: used <= dev, avail > tot.
+	for _, c := range [][3]uint32{{0, 32768, 1 << 20}, {32768, 40000, 0}} { // tot==0 defaults to 32768
+		if got, err := calcReleasePeakRAMMB(c[0], c[1], c[1], c[2], 0); err == nil {
+			t.Fatalf("%v: want error, got %.2f", c, got)
+		}
 	}
 }
 
@@ -280,8 +279,8 @@ func TestBenchABMode(t *testing.T) {
 	if math.Abs(got.DeltaMS-(-1.0)) > 1e-3 {
 		t.Fatalf("expected delta_ms = -1.0, got %.3f", got.DeltaMS)
 	}
-	if strings.Join(bf.boots, ",") != "tbase,thead,tbase,thead" {
-		t.Fatalf("expected alternating relaunch order, got %v", bf.boots)
+	if strings.Join(bf.boots, ",") != "tbase,thead,thead,tbase" {
+		t.Fatalf("expected ABBA relaunch order, got %v", bf.boots)
 	}
 	bf.env.prints(0, "bench A/B|base=tbase head=thead|-1.00|RAM OK", "bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--base", baseFile, "--head", headFile)
 }

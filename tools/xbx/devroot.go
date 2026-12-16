@@ -30,19 +30,18 @@ const devFloor = 64 << 20
 // DevFolder is one owning folder under devRoot.
 type DevFolder struct {
 	Name    string
-	Entries int    // most entries (files, or folders for burst) kept after a sweep
-	Bytes   int64  // most bytes kept (0: no byte cap)
-	PutOK   bool   // `xbx put` may write here
-	Writer  string // who writes it
+	Entries int   // most entries (files, or folders for burst) kept after a sweep
+	Bytes   int64 // most bytes kept (0: no byte cap)
+	PutOK   bool  // `xbx put` may write here
 }
 
 var devFolders = []DevFolder{
-	{"scenes", 32, 0, true, "console tl_scene_do (xbx scene save / load), xbx bundle replay"},
-	{"telem", 20, 0, false, "console telem_file_tick (telemNNNN.bin, a capture the PC did not hear)"},
-	{"rec", 20, 0, true, "console input recorder (recNNNN.inp); a played file may be put here"},
-	{"burst", 6, 0, false, "console burst.c (NNNN\\ folders of the AA frame burst)"},
-	{"boot", 4, 0, false, "xbx install (default.new, default.bak, default.rst: never rotated, #793), halo_hd.ini.old"},
-	{"xbx", 64, 256 << 20, true, "xbx put (agent scratch, wiped at seat release)"},
+	{"scenes", 32, 0, true},      // console tl_scene_do (xbx scene save / load), xbx bundle replay
+	{"telem", 20, 0, false},      // console telem_file_tick (telemNNNN.bin, a capture the PC did not hear)
+	{"rec", 20, 0, true},         // console input recorder (recNNNN.inp); a played file may be put here
+	{"burst", 6, 0, false},       // console burst.c (NNNN\ folders of the AA frame burst)
+	{"boot", 4, 0, false},        // xbx install (default.new, default.bak, default.rst: never rotated, #793), halo_hd.ini.old
+	{"xbx", 64, 256 << 20, true}, // xbx put (agent scratch, wiped at seat release)
 }
 
 func devFolder(name string) (DevFolder, bool) {
