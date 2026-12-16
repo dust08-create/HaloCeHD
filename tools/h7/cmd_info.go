@@ -46,9 +46,12 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 			fs.Func("defines", "", func(s string) error { a.defines, a.defSet = s, true; return nil })
 			fs.Func("cave-size", "", func(s string) error { a.caveSize, a.caveSet = s, true; return nil })
 			return func(c *Ctx, pos []string) int {
-				if len(pos) > 0 {
-					fmt.Fprintf(c.Err, "h7 info: unexpected %s\n", pos[0])
+				fail := func(f string, a ...any) int {
+					fmt.Fprintf(c.Err, "h7 info: "+f+"\n", a...)
 					return ExitRefused
+				}
+				if len(pos) > 0 {
+					return fail("unexpected %s", pos[0])
 				}
 				if a.root == "" {
 					a.root, _ = os.Getwd()
@@ -57,19 +60,16 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 				a.recipeDir = cmp.Or(a.recipeDir, filepath.Join(a.root, "src", "recipe"))
 				r, err := LoadRecipe(a.recipeDir)
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 info: %v\n", err)
-					return ExitRefused
+					return fail("%v", err)
 				}
 				out, err := r.Info(a, os.LookupEnv)
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 info: %v\n", err)
-					return ExitRefused
+					return fail("%v", err)
 				}
-				if asJSON {
-					fmt.Fprint(c.Out, out)
-				} else {
-					fmt.Fprint(c.Out, summary(out))
+				if !asJSON {
+					out = summary(out)
 				}
+				fmt.Fprint(c.Out, out)
 				return ExitPass
 			}
 		},
@@ -89,16 +89,15 @@ func summary(line string) string {
 
 // jsonField returns the raw value text of a top-level key of one of our info lines (keys are plain ASCII words).
 func jsonField(line, key string) (string, bool) {
-	i := strings.Index(line, `"`+key+`": `)
-	if i < 0 {
+	_, rest, ok := strings.Cut(line, `"`+key+`": `)
+	if !ok {
 		return "", false
-	}
-	rest := line[i+len(key)+4:]
-	if end := strings.Index(rest, `, "`); end >= 0 && !strings.HasPrefix(rest, "[") {
-		return rest[:end], true
 	}
 	if strings.HasPrefix(rest, "[") {
 		return rest[:strings.Index(rest, "]")+1], true
+	}
+	if end := strings.Index(rest, `, "`); end >= 0 {
+		return rest[:end], true
 	}
 	return strings.TrimRight(rest, "}\n"), true
 }

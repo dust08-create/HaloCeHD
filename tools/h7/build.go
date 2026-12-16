@@ -110,19 +110,13 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		return nil, err
 	}
 	if a.rate != "" {
-		var rv *Variant
-		for i := range r.Variants {
-			if r.Variants[i].Env == "H720_RATE" {
-				rv = &r.Variants[i]
-			}
-		}
-		if rv == nil {
+		i := slices.IndexFunc(r.Variants, func(v Variant) bool { return v.Env == "H720_RATE" })
+		if i < 0 {
 			return nil, fmt.Errorf("--rate: src/recipe/variants.tsv has no rating variant")
 		}
-		if !contains(rv.Values, a.rate) {
+		if rv := r.Variants[i]; !contains(rv.Values, a.rate) {
 			return nil, fmt.Errorf("--rate %s: not a lever (%s)", a.rate, strings.Join(rv.Values, ", "))
-		}
-		if !on["owner-test"] || !on["playtest"] {
+		} else if !on["owner-test"] || !on["playtest"] {
 			return nil, fmt.Errorf("--rate is for owner-test playtest or dev builds: a rating build (#330)")
 		}
 	}
@@ -641,19 +635,16 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 			cache.put(key, arts)
 		}
 	}
-	fmt.Fprintf(w, "optimization -%s; image end 0x%x\n", sp.opt, arts.ImageEnd)
 	outSHA := sha256hex(arts.Xbe)
 	man := sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)
 	files := [][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(man) + "\n"), arts.Xbe}
 	if err := install(files, finals); err != nil {
 		return err
 	}
-	via := map[bool]string{true: " (cached)"}[cached]
-	fmt.Fprintf(w, "commit %s%s\n", cmp.Or(g.commit, "None"), map[bool]string{true: " (DIRTY)", false: ""}[dirty])
-	fmt.Fprintf(w, "%s  sha256 %s%s\n", out, outSHA, via)
-	fmt.Fprintf(w, "cave 0x%x/0x%x bytes used (%.1f%%), VA 0x%x file 0x%x\n", arts.CaveUsed, arts.CaveRS, 100*float64(arts.CaveUsed)/float64(arts.CaveRS), arts.VA, arts.Raw)
 	off := sp.r.occOff(sp.defines)
-	fmt.Fprintf(w, "asm part 0x%x of OCC_OFF 0x%x (0x%x free); C module 0x%x (0x%x free to the cave end)\n",
+	fmt.Fprintf(w, "optimization -%s; image end 0x%x\ncommit %s%s\n%s  sha256 %s%s\ncave 0x%x/0x%x bytes used (%.1f%%), VA 0x%x file 0x%x\nasm part 0x%x of OCC_OFF 0x%x (0x%x free); C module 0x%x (0x%x free to the cave end)\n",
+		sp.opt, arts.ImageEnd, cmp.Or(g.commit, "None"), map[bool]string{true: " (DIRTY)"}[dirty], out, outSHA, map[bool]string{true: " (cached)"}[cached],
+		arts.CaveUsed, arts.CaveRS, 100*float64(arts.CaveUsed)/float64(arts.CaveRS), arts.VA, arts.Raw,
 		arts.AsmUsed, off, off-arts.AsmUsed, arts.OccSize, arts.CaveRS-off-arts.OccSize)
 	if arts.Boot != 0 {
 		fmt.Fprintf(w, "boot-only section H7BOOT: 0x%x bytes at VA 0x%x (loaded for the boot, freed after); resident: the cave, 0x%x bytes used\n", arts.Boot, sp.bootVA(), arts.CaveUsed)

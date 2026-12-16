@@ -92,8 +92,8 @@ func parseNames(sc *bufio.Scanner) ([]Sym, error) {
 
 type SymTab struct {
 	Tag     string
-	DetCtr  bool // the build manifest's flags.det_ctr (a --det-ctr dev build, #779); false when no manifest is found
-	NoMan   bool // no manifest (builds/<tag>.json) was found: DetCtr is a guess
+	DetCtr  bool  // the build manifest's flags.det_ctr (a --det-ctr dev build, #779); false when no manifest is found
+	NoMan   bool  // no manifest (builds/<tag>.json) was found: DetCtr is a guess
 	Syms    []Sym // sorted by address, then name
 	Sources []string
 }
@@ -239,13 +239,7 @@ func loadSymTab(tag string) (*SymTab, error) {
 // symsDir is the durable per-tag symbol folder (agent/syms/<tag>/): a deploy copies the build's
 // .nm and .map there, so crash decode and symbol peeks work for every deployed tag even after
 // builds/ is cleaned.
-func symsDir(tag string) (string, error) {
-	a, err := agentDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(a, "syms", tag), nil
-}
+func symsDir(tag string) (string, error) { return agentPath("syms", tag) }
 
 // symFile is the file to read for a tag: the durable copy when it exists, else builds/<tag><ext>, else the owner's FTP
 // build agent/ftp/default<ext> when its manifest names the tag (#753: the owner deploys by FTP, and h7 build never
@@ -306,32 +300,10 @@ func ftpMeta() (tag, commit string) {
 }
 
 // ftpDir is the owner's FTP build folder agent/ftp (default.nm, .map, .json, .xbe).
-func ftpDir() string {
-	a, err := agentDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(a, "ftp")
-}
+func ftpDir() string { p, _ := agentPath("ftp"); return p }
 
 // ftpTag is the tag that agent/ftp/default.json names, "" when there is none.
-func ftpTag() string {
-	d := ftpDir()
-	if d == "" {
-		return ""
-	}
-	raw, err := os.ReadFile(filepath.Join(d, "default.json"))
-	if err != nil {
-		return ""
-	}
-	var m struct {
-		Tag string `json:"tag"`
-	}
-	if json.Unmarshal(raw, &m) != nil {
-		return ""
-	}
-	return m.Tag
-}
+func ftpTag() string { tag, _ := ftpMeta(); return tag }
 
 // ftpFile is agent/ftp/default<ext> when the FTP build is the tag and the file exists, else "".
 func ftpFile(tag, ext string) string {

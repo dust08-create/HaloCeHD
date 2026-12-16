@@ -82,6 +82,14 @@ func (c *Ctx) Printf(format string, a ...any) { fmt.Fprintf(c.Out, format, a...)
 // Errorf writes to stderr.
 func (c *Ctx) Errorf(format string, a ...any) { fmt.Fprintf(c.Err, format, a...) }
 
+func (c *Ctx) needSyms(s *Session, specs ...string) (symLookup, int) {
+	sym, err := s.symsFor(specs...)
+	if err != nil {
+		return nil, c.Refuse("no-symbols", err.Error(), nil)
+	}
+	return sym, 0
+}
+
 // withBootNote adds "boot_note" to a JSON object (every --json result carries it when the console
 // restarted since xbx last looked; a non-object value is left alone).
 func withBootNote(b []byte, note string) []byte {

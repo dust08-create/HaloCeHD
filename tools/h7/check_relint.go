@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -36,7 +37,7 @@ func init() {
 
 // reUnescape reads `\\`, `\t`, `\n`, `\r`.
 func reUnescape(v string) string {
-	return strings.NewReplacer("\\\\", "\\", "\\t", "\t", "\\n", "\n", "\\r", "\r").Replace(v)
+	return strings.NewReplacer(`\\`, `\`, `\t`, "\t", `\n`, "\n", `\r`, "\r").Replace(v)
 }
 
 func reEscape(v string) string {
@@ -87,13 +88,7 @@ func reReadTSV(path, text string) ([]reRow, error) {
 		if len(cells) > len(header) {
 			return nil, fmt.Errorf("%s:%d: too many fields", path, number)
 		}
-		hasTrust := false
-		for _, h := range header {
-			if h == "trust" {
-				hasTrust = true
-			}
-		}
-		if hasTrust && len(cells) != len(header) {
+		if slices.Contains(header, "trust") && len(cells) != len(header) {
 			return nil, fmt.Errorf("%s:%d: missing provenance fields", path, number)
 		}
 		r := reRow{}

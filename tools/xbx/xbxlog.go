@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -75,7 +74,7 @@ func appendOnce(path, line string, timeout time.Duration) error {
 
 // appendLog writes one entry, retrying per data/timings.tsv.
 func appendLog(e logEntry) error {
-	dir, err := agentDir()
+	path, err := agentPath(logName)
 	if err != nil {
 		return err
 	}
@@ -83,19 +82,11 @@ func appendLog(e logEntry) error {
 	if err != nil {
 		return err
 	}
-	n, err := t.Int("log_retries")
+	in, err := t.Ints("log_retries", "log_retry_ms", "log_write_timeout_ms")
 	if err != nil {
 		return err
 	}
-	gap, err := t.Millis("log_retry_ms")
-	if err != nil {
-		return err
-	}
-	to, err := t.Millis("log_write_timeout_ms")
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(dir, logName)
+	n, gap, to := in[0], time.Duration(in[1])*time.Millisecond, time.Duration(in[2])*time.Millisecond
 	for i := 0; i < n; i++ {
 		if err = appendOnce(path, e.line(), to); err == nil {
 			gcAfterWrite("log")
@@ -111,11 +102,11 @@ func nowEntry(ticket, cmd string, exit int, wall time.Duration, detail string) l
 }
 
 func readLog() ([]logEntry, error) {
-	dir, err := agentDir()
+	p, err := agentPath(logName)
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(filepath.Join(dir, logName))
+	f, err := os.Open(p)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

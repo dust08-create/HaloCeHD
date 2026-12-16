@@ -27,14 +27,19 @@ func printRootHelp(w io.Writer) {
 	fmt.Fprintln(w, "Install: go build -o toolchain/bin/h7.exe ./tools/h7   Test: go test ./tools/h7/...")
 }
 
+func newCmdFlags(cmd *Cmd) *flag.FlagSet {
+	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs
+}
+
 func printHelpFor(out, errw io.Writer, name string) int {
 	cmd := registry[name]
 	if cmd == nil {
 		fmt.Fprintf(errw, "h7: unknown command %q (see: h7 help)\n", name)
 		return ExitRefused
 	}
-	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newCmdFlags(cmd)
 	if cmd.Setup != nil {
 		cmd.Setup(fs)
 	}

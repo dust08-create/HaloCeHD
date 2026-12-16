@@ -87,14 +87,12 @@ func (e seatEnv) enqueue(ticket string) (waiter, error) {
 		req = mine[0].Req // the oldest entry's place
 	}
 	p := e.waitPath(req, ticket, os.Getpid())
-	if len(mine) > 0 && mine[0].Path != p {
-		if err := os.Rename(mine[0].Path, p); err != nil {
-			os.Remove(mine[0].Path)
-			if err := os.WriteFile(p, []byte(ticket+"\n"), 0o644); err != nil {
-				return waiter{}, err
-			}
-		}
-	} else if len(mine) == 0 {
+	write := len(mine) == 0
+	if !write && mine[0].Path != p && os.Rename(mine[0].Path, p) != nil {
+		os.Remove(mine[0].Path)
+		write = true
+	}
+	if write {
 		if err := os.WriteFile(p, []byte(ticket+"\n"), 0o644); err != nil {
 			return waiter{}, err
 		}

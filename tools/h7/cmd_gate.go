@@ -1,7 +1,5 @@
 package main
 
-import "flag"
-
 func init() {
 	register(&Cmd{
 		Name:  "gate",
@@ -30,10 +28,6 @@ The builds run first and finish before the other checks start. No check has a ti
 and passing it is TOOL (exit 4). Each row of the report and the stamp has wall_s and cpu_s (CPU seconds of the process
 trees the check started), and the gate appends one line per row to H7_STATE/gate.tsv (default %LOCALAPPDATA%/h7/state).
 Example: h7 gate --base origin/main      h7 gate --merge`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			var o opts
-			addCommon(fs, &o)
-			return func(c *Ctx, pos []string) int { return runVerdict(c, ModeGate, o, pos) }
-		},
+		Setup: verdictSetup(ModeGate),
 	})
 }

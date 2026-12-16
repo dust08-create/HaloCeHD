@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -15,11 +14,11 @@ import (
 
 // Addr reads an address key (a number, 0x hex allowed).
 func (t Timings) Addr(key string) (uint32, error) {
-	v, ok := t[key]
-	if !ok {
-		return 0, fmt.Errorf("data/timings.tsv has no key %q", key)
+	v, err := t.raw(key)
+	if err != nil {
+		return 0, err
 	}
-	n, err := strconv.ParseUint(strings.TrimSpace(v), 0, 32)
+	n, err := strconv.ParseUint(v, 0, 32)
 	if err != nil {
 		return 0, fmt.Errorf("data/timings.tsv key %q: %v", key, err)
 	}
@@ -80,23 +79,23 @@ func (s *Session) Screen() (Screen, error) {
 	if sc.Top == 0 || !sc.Active {
 		return sc, nil
 	}
-	r, err = s.X.Peek([]PeekReq{{sc.Top + 4, 4}}, s.Soon())
+	d, ok, err := s.X.peek1(sc.Top+4, 4, s.Soon())
 	if err != nil {
 		return sc, err
 	}
-	if r[0].Status != 0 || le32(r[0].Data, 0) == 0 {
+	if !ok || le32(d, 0) == 0 {
 		sc.Note = "the top widget has no name"
 		return sc, nil
 	}
-	r, err = s.X.Peek([]PeekReq{{le32(r[0].Data, 0), 48}}, s.Soon())
+	d, ok, err = s.X.peek1(le32(d, 0), 48, s.Soon())
 	if err != nil {
 		return sc, err
 	}
-	if r[0].Status != 0 {
+	if !ok {
 		sc.Note = "the widget name is not readable"
 		return sc, nil
 	}
-	sc.ID = cstr(r[0].Data)
+	sc.ID = cstr(d)
 	for _, ch := range sc.ID {
 		if ch < 0x20 || ch > 0x7e {
 			sc.Note, sc.ID = "the widget name is not text", ""

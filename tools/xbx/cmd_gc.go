@@ -89,34 +89,33 @@ Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder 
 }
 
 // gcPC is the PC half of xbx gc.
-func (c *Ctx) gcPC(dryRun bool, kindName string) int {
-	dry, kind := &dryRun, &kindName
+func (c *Ctx) gcPC(dry bool, kind string) int {
 	rules, err := loadGCRules()
 	if err != nil {
 		return c.Fail(err.Error())
 	}
-	if *kind != "" {
+	if kind != "" {
 		found := false
 		var names []string
 		for _, r := range rules {
 			names = append(names, r.Kind)
-			found = found || r.Kind == *kind
+			found = found || r.Kind == kind
 		}
 		if !found {
-			return c.Refuse("bad-kind", fmt.Sprintf("no output kind %q (have: %s)", *kind, strings.Join(names, ", ")), nil)
+			return c.Refuse("bad-kind", fmt.Sprintf("no output kind %q (have: %s)", kind, strings.Join(names, ", ")), nil)
 		}
 	}
 	now := time.Now()
-	rs := gcAll(rules, *kind, *dry, now)
+	rs := gcAll(rules, kind, dry, now)
 	var kinds []string
 	for _, r := range rs {
 		kinds = append(kinds, r.Kind)
 	}
-	if !*dry {
+	if !dry {
 		gcMark(kinds, now)
 	}
 	verb := "freed"
-	if *dry {
+	if dry {
 		verb = "would free"
 	}
 	var b strings.Builder
@@ -130,7 +129,7 @@ func (c *Ctx) gcPC(dryRun bool, kindName string) int {
 		for _, n := range r.Notes {
 			fmt.Fprintf(&b, "        %s\n", n)
 		}
-		if *dry {
+		if dry {
 			for i, n := range r.Names {
 				if i == 8 {
 					fmt.Fprintf(&b, "        ... and %d more\n", len(r.Names)-8)
@@ -144,13 +143,13 @@ func (c *Ctx) gcPC(dryRun bool, kindName string) int {
 		b.WriteString("no output folder to clean\n")
 	}
 	fmt.Fprintf(&b, "total: before %s, %s %s\n", humanSize(before), verb, humanSize(freed))
-	c.Detail = fmt.Sprintf("%s %d bytes dry=%v", verb, freed, *dry)
+	c.Detail = fmt.Sprintf("%s %d bytes dry=%v", verb, freed, dry)
 	code := ExitOK
 	if failed > 0 {
 		code = ExitFailed
 		fmt.Fprintf(&b, "%d item(s) could not be deleted (in use?)\n", failed)
 	}
-	c.Emit(map[string]any{"ok": code == ExitOK, "dry_run": *dry, "kinds": rs, "bytes_before": before, "bytes_freed": freed}, b.String())
+	c.Emit(map[string]any{"ok": code == ExitOK, "dry_run": dry, "kinds": rs, "bytes_before": before, "bytes_freed": freed}, b.String())
 	return code
 }
 

@@ -178,6 +178,16 @@ func (x *XL) op(name string) (byte, error) {
 	return 0, fmt.Errorf("this console build (%q) has no %q op (it has: %s): deploy a newer dev image", x.Info.Tag, name, strings.Join(have, ", "))
 }
 
+// callCheck resolves name, sends payload, and checks the console status word.
+func (x *XL) callCheck(name string, payload []byte, deadline time.Time) (xlResult, []byte, error) {
+	res, err := x.callNamed(name, payload, deadline)
+	if err != nil {
+		return res, nil, err
+	}
+	p, err := check(res.Op, res)
+	return res, p, err
+}
+
 // callNamed resolves the op by name and Calls it.
 func (x *XL) callNamed(name string, payload []byte, deadline time.Time) (xlResult, error) {
 	op, err := x.op(name)
@@ -369,6 +379,39 @@ func check(op byte, res xlResult) ([]byte, error) {
 func le32(b []byte, o int) uint32 { return binary.LittleEndian.Uint32(b[o:]) }
 func le16(b []byte, o int) uint16 { return binary.LittleEndian.Uint16(b[o:]) }
 
+func (x *XL) peek1(addr uint32, n int, deadline time.Time) ([]byte, bool, error) {
+	r, err := x.Peek([]PeekReq{{Addr: addr, Len: n}}, deadline)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(r) != 1 || r[0].Status != 0 || len(r[0].Data) < n {
+		return nil, false, nil
+	}
+	return r[0].Data, true, nil
+}
+
+func (x *XL) peekU32s(addrs []uint32, deadline time.Time) ([]uint32, int, error) {
+	reqs := make([]PeekReq, len(addrs))
+	for i, a := range addrs {
+		reqs[i] = PeekReq{Addr: a, Len: 4}
+	}
+	reps, err := x.Peek(reqs, deadline)
+	if err != nil {
+		return nil, -1, err
+	}
+	if len(reps) != len(addrs) {
+		return nil, 0, nil
+	}
+	out := make([]uint32, len(addrs))
+	for i, r := range reps {
+		if r.Status != 0 || len(r.Data) < 4 {
+			return nil, i, nil
+		}
+		out[i] = le32(r.Data, 0)
+	}
+	return out, -1, nil
+}
+
 // ---- hello
 
 type OpName struct {
@@ -494,49 +537,20 @@ func parseStatus(p []byte) (StatusInfo, error) {
 
 // field gives a status field by name as a number (ok) or, for map, a string.
 func (s StatusInfo) field(name string) (num uint32, str string, isStr, ok bool) {
-	switch name {
-	case "presents":
-		return s.Presents, "", false, true
-	case "ticks":
-		return s.Ticks, "", false, true
-	case "frame":
-		return s.Frame, "", false, true
-	case "netup":
-		return s.NetUp, "", false, true
-	case "boot":
-		return s.Boot, "", false, true
-	case "map":
+	if name == "map" {
 		return 0, s.Map, true, true
-	case "rx":
-		return s.Rx, "", false, true
-	case "tx":
-		return s.Tx, "", false, true
-	case "replay":
-		return s.Replay, "", false, true
-	case "badsum":
-		return s.BadSum, "", false, true
-	case "badreq":
-		return s.BadReq, "", false, true
-	case "txdrop":
-		return s.TxDrop, "", false, true
-	case "arps":
-		return s.Arps, "", false, true
-	case "hellos":
-		return s.Hellos, "", false, true
-	case "bc":
-		return s.BC, "", false, true
-	case "nosess":
-		return s.NoSess, "", false, true
 	}
-	return 0, "", false, false
+	v, ok := map[string]uint32{
+		"presents": s.Presents, "ticks": s.Ticks, "frame": s.Frame, "netup": s.NetUp,
+		"boot": s.Boot, "rx": s.Rx, "tx": s.Tx, "replay": s.Replay, "badsum": s.BadSum,
+		"badreq": s.BadReq, "txdrop": s.TxDrop, "arps": s.Arps, "hellos": s.Hellos,
+		"bc": s.BC, "nosess": s.NoSess,
+	}[name]
+	return v, "", false, ok
 }
 
 func (x *XL) Status(deadline time.Time) (StatusInfo, xlResult, error) {
-	res, err := x.callNamed("status", nil, deadline)
-	if err != nil {
-		return StatusInfo{}, res, err
-	}
-	p, err := check(res.Op, res)
+	res, p, err := x.callCheck("status", nil, deadline)
 	if err != nil {
 		return StatusInfo{}, res, err
 	}
@@ -559,7 +573,6 @@ type PeekRes struct {
 
 type piece struct {
 	idx  int    // which request
-	off  int    // byte offset inside it
 	addr uint32 // start
 	n    int
 }
@@ -578,7 +591,7 @@ func planPeek(reqs []PeekReq, maxPiece int) [][]piece {
 				out = append(out, cur)
 				cur, need = nil, 8
 			}
-			cur = append(cur, piece{i, off, r.Addr + uint32(off), n})
+			cur = append(cur, piece{i, r.Addr + uint32(off), n})
 			need += 4 + n
 			off += n
 		}
@@ -629,11 +642,7 @@ func (x *XL) Peek(reqs []PeekReq, deadline time.Time) ([]PeekRes, error) {
 		out[i] = PeekRes{Addr: r.Addr, Data: make([]byte, 0, r.Len)}
 	}
 	for _, batch := range planPeek(reqs, x.est.cfg.MaxPiece) {
-		res, err := x.callNamed("peek", encodePeek(batch), deadline)
-		if err != nil {
-			return nil, err
-		}
-		p, err := check(res.Op, res)
+		_, p, err := x.callCheck("peek", encodePeek(batch), deadline)
 		if err != nil {
 			return nil, err
 		}
@@ -667,19 +676,15 @@ type PokeReq struct {
 
 // pokeStatusText explains an entry status of the poke op.
 func pokeStatusText(st uint16) string {
-	switch st {
-	case 0:
-		return "ok"
-	case 1:
-		return "read-only image (use --code)"
-	case 2:
-		return "address not readable on the console"
-	case 3:
-		return "zero length"
-	case 4:
-		return "the console's own link memory (refused)"
-	case pokeUnknown:
-		return "no reply (the write may or may not have been applied)"
+	if s, ok := map[uint16]string{
+		0:           "ok",
+		1:           "read-only image (use --code)",
+		2:           "address not readable on the console",
+		3:           "zero length",
+		4:           "the console's own link memory (refused)",
+		pokeUnknown: "no reply (the write may or may not have been applied)",
+	}[st]; ok {
+		return s
 	}
 	return fmt.Sprintf("status %d", st)
 }
@@ -730,11 +735,7 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 			binary.LittleEndian.PutUint16(h[4:], uint16(len(reqs[i].Data)))
 			b = append(append(b, h...), reqs[i].Data...)
 		}
-		res, err := x.callNamed("poke", b, deadline)
-		if err != nil {
-			return out, err
-		}
-		p, err := check(res.Op, res)
+		_, p, err := x.callCheck("poke", b, deadline)
 		if err != nil {
 			return out, err
 		}
@@ -750,19 +751,15 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 
 // cpokeStatusText explains the status of the code poke.
 func cpokeStatusText(st uint32) string {
-	switch st {
-	case 0:
-		return "ok"
-	case 1:
-		return "address is outside the code range"
-	case 2:
-		return "address not readable on the console"
-	case 3:
-		return "bad length (1 to 64 bytes)"
-	case 4:
-		return "written, but the read-back differs"
-	case 5:
-		return "the hook site of the xl link (refused)"
+	if s, ok := map[uint32]string{
+		0: "ok",
+		1: "address is outside the code range",
+		2: "address not readable on the console",
+		3: "bad length (1 to 64 bytes)",
+		4: "written, but the read-back differs",
+		5: "the hook site of the xl link (refused)",
+	}[st]; ok {
+		return s
 	}
 	return fmt.Sprintf("status %d", st)
 }
@@ -791,11 +788,7 @@ func (x *XL) Cpoke(addr uint32, data []byte, deadline time.Time) (uint32, []byte
 
 // Reboot asks for the game thread's cold boot (mode 0, the only mode the console takes).
 func (x *XL) Reboot(deadline time.Time) error {
-	res, err := x.callNamed("reboot", []byte{'B', 'O', 'O', 'T', 0, 0, 0, 0}, deadline)
-	if err != nil {
-		return err
-	}
-	_, err = check(res.Op, res)
+	_, _, err := x.callCheck("reboot", []byte{'B', 'O', 'O', 'T', 0, 0, 0, 0}, deadline)
 	return err
 }
 
@@ -814,11 +807,7 @@ const (
 // page) shows in the status tail, so a few status reads follow the accept, and a refusal fails at
 // once instead of waiting out the boot timeout. A console that already went down is launching.
 func (x *XL) LaunchFile(name string, deadline time.Time) error {
-	res, err := x.callNamed("launch", append([]byte(name), 0), deadline)
-	if err != nil {
-		return err
-	}
-	if _, err = check(res.Op, res); err != nil {
+	if _, _, err := x.callCheck("launch", append([]byte(name), 0), deadline); err != nil {
 		return err
 	}
 	for i := 0; i < 4; i++ {
@@ -827,13 +816,9 @@ func (x *XL) LaunchFile(name string, deadline time.Time) error {
 		if d.After(deadline) {
 			d = deadline
 		}
-		r, err := x.callNamed("status", nil, d)
-		if err != nil {
-			return nil // silent: the console is rebooting
-		}
-		p, err := check(r.Op, r)
+		_, p, err := x.callCheck("status", nil, d)
 		if err != nil || len(p) < xlLaunchWordOff+4 {
-			return nil // an older tail: nothing to read
+			return nil // silent (rebooting) or an older tail
 		}
 		switch w := le32(p, xlLaunchWordOff) & 0xFF; w {
 		case xlLaunchNoFile:

@@ -211,7 +211,7 @@ func symsInc(off, va, size int64, nm string) string {
 			continue
 		}
 		for _, ch := range name {
-			ok = ok && (ch == '_' || ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z')
+			ok = ok && ch <= 0x7f && isASCIIWord(byte(ch))
 		}
 		if ok && !seen[name] {
 			seen[name] = true

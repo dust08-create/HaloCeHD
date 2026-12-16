@@ -98,19 +98,21 @@ func addConsoleTags(p map[string]bool) {
 	delete(p, "")
 }
 
+func readImageMap(dir, name string) map[string]imageEntry {
+	m := map[string]imageEntry{}
+	if b, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
+		json.Unmarshal(b, &m)
+	}
+	return m
+}
+
 // gcDeployedTags: every tag this tool ever put on the console (xbx_images.json, console tags).
 func gcDeployedTags() map[string]bool {
 	p := map[string]bool{}
-	a, err := agentDir()
-	if err != nil {
-		return p
-	}
-	m := map[string]imageEntry{}
-	if b, err := os.ReadFile(filepath.Join(a, "xbx_images.json")); err == nil {
-		json.Unmarshal(b, &m)
-	}
-	for _, e := range m {
-		p[e.Tag] = true
+	if a, err := agentDir(); err == nil {
+		for _, e := range readImageMap(a, "xbx_images.json") {
+			p[e.Tag] = true
+		}
 	}
 	addConsoleTags(p)
 	return p
@@ -430,29 +432,13 @@ func gcProtectedTags() map[string]bool {
 	if err != nil {
 		return p
 	}
-	type ent struct {
-		Tag string `json:"tag"`
-		At  string `json:"at"`
-	}
-	read := func(name string) []ent {
-		b, err := os.ReadFile(filepath.Join(a, name))
-		if err != nil {
-			return nil
-		}
-		m := map[string]ent{}
-		if json.Unmarshal(b, &m) != nil {
-			return nil
-		}
-		var es []ent
-		for _, e := range m {
-			es = append(es, e)
-		}
-		return es
-	}
-	for _, e := range read("xbx_proven.json") {
+	for _, e := range readImageMap(a, "xbx_proven.json") {
 		p[e.Tag] = true
 	}
-	imgs := read("xbx_images.json")
+	var imgs []imageEntry
+	for _, e := range readImageMap(a, "xbx_images.json") {
+		imgs = append(imgs, e)
+	}
 	sort.Slice(imgs, func(i, j int) bool { return imgs[i].At > imgs[j].At })
 	for i, e := range imgs {
 		if i < 3 {
@@ -472,13 +458,7 @@ type consoleTag struct {
 	At      string `json:"at,omitempty"`
 }
 
-func consoleTagsPath() string {
-	a, err := agentDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(a, "xbx_console_tags.json")
-}
+func consoleTagsPath() string { p, _ := agentPath("xbx_console_tags.json"); return p }
 
 func loadConsoleTags() map[string]consoleTag {
 	m := map[string]consoleTag{}
@@ -711,13 +691,7 @@ func fileSum(p string) [32]byte {
 
 // ---- automatic hooks ----
 
-func gcStatePath() string {
-	a, err := agentDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(a, "gc_state.json")
-}
+func gcStatePath() string { p, _ := agentPath("gc_state.json"); return p }
 
 func readGCState() (string, map[string]int64) {
 	p := gcStatePath()

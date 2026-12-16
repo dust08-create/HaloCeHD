@@ -169,13 +169,7 @@ type putState struct {
 	Files []PutFile `json:"files"` // the files of the stream (those the console did not already hold)
 }
 
-func putStatePath() (string, error) {
-	a, err := agentDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(a, "xbx_put.json"), nil
-}
+func putStatePath() (string, error) { return agentPath("xbx_put.json") }
 
 func streamKey(files []PutFile) string {
 	h := crc32.NewIEEE()

@@ -33,6 +33,10 @@ Example: h7 analysis --out builds/analysis`,
 					fmt.Fprintf(c.Err, "h7 analysis: unexpected argument %q\n", pos[0])
 					return ExitRefused
 				}
+				fail := func(err error) int {
+					fmt.Fprintf(c.Err, "h7 analysis: %v\n", err)
+					return ExitFail
+				}
 				start := clk.Now()
 				root := dir
 				if root == "" {
@@ -41,15 +45,13 @@ Example: h7 analysis --out builds/analysis`,
 				root = absSlash(root)
 				rs, err := analysisLink(context.Background(), root, dirty)
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 analysis: %v\n", err)
-					return ExitFail
+					return fail(err)
 				}
 				if out == "" {
 					out = filepath.Join(root, "builds", "analysis")
 				}
 				if err := os.MkdirAll(out, 0o755); err != nil {
-					fmt.Fprintf(c.Err, "h7 analysis: %v\n", err)
-					return ExitFail
+					return fail(err)
 				}
 				lines := func(v []string) string {
 					if len(v) == 0 {
@@ -64,8 +66,7 @@ Example: h7 analysis --out builds/analysis`,
 					}
 					for ext, v := range map[string][]string{"gc": r.GC, "defs": r.Defs, "fnhash": r.Hash, "calls": uniq(calls)} {
 						if err := os.WriteFile(filepath.Join(out, r.Flavour+"."+ext+".txt"), []byte(lines(v)), 0o644); err != nil {
-							fmt.Fprintf(c.Err, "h7 analysis: %v\n", err)
-							return ExitFail
+							return fail(err)
 						}
 					}
 					fmt.Fprintf(c.Out, "%s: %d discarded, %d compiled, %d functions hashed, %d call edges\n", r.Flavour, len(r.GC), len(r.Defs), len(r.Hash), len(r.Calls))

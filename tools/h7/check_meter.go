@@ -114,13 +114,13 @@ func judgeMeter(sites, list map[string]int, bad []Finding) []Finding {
 	out := append([]Finding(nil), bad...)
 	for _, p := range slices.Sorted(maps.Keys(sites)) {
 		n := sites[p]
-		want, ok := list[p]
+		maxSites, ok := list[p]
 		switch {
 		case !ok:
 			out = append(out, Finding{File: p, Rule: "meter", Msg: fmt.Sprintf("NEW: %d rdtsc/rdpmc/wrmsr site(s), not on the exception list", n),
 				Fix: "read the clock through the profiling module (src/pf.h: pf_now, pf_clk); the list in " + meterExceptions + " only shrinks, it does not take new files"})
-		case n > want:
-			out = append(out, Finding{File: p, Rule: "meter", Msg: fmt.Sprintf("GREW: %d site(s), the list says %d", n, want),
+		case n > maxSites:
+			out = append(out, Finding{File: p, Rule: "meter", Msg: fmt.Sprintf("GREW: %d site(s), the list says %d", n, maxSites),
 				Fix: "remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)"})
 		}
 	}

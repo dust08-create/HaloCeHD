@@ -125,15 +125,9 @@ Exit codes: 0 done; 1 no symbol files or no samples; 2 refused (no file, bad ran
 				if err != nil {
 					return c.Refuse("no-file", err.Error(), nil)
 				}
-				tm, err := loadTimings()
+				maxGap, err := resolveMaxGap(*gap)
 				if err != nil {
 					return c.Fail(err.Error())
-				}
-				maxGap := *gap
-				if maxGap <= 0 {
-					if maxGap, err = tm.Int("sym_max_gap_bytes"); err != nil {
-						return c.Fail(err.Error())
-					}
 				}
 				t, err := loadSymTab(*tag)
 				if err != nil {

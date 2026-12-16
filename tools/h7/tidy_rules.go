@@ -25,6 +25,8 @@ type tidyRule struct {
 	AgeDays, Keep                     int
 }
 
+func (r tidyRule) maxAge() time.Duration { return time.Duration(r.AgeDays) * 24 * time.Hour }
+
 func parseTidyRules(b []byte) ([]tidyRule, error) {
 	var out []tidyRule
 	header := false
@@ -129,21 +131,18 @@ func (t *tidy) holdsCwd(p string) bool {
 }
 
 func (t *tidy) folder(f string) string {
-	switch {
-	case f == "root:":
-		return t.Project
-	case strings.HasPrefix(f, "repo:"):
-		return filepath.Join(t.Repo, strings.TrimPrefix(f, "repo:"))
-	case f == "wt:":
-		return filepath.Join(t.Project, "wt")
-	case f == "gate:":
-		return t.GateDir
-	case f == "trash:":
-		return trashDir(t.Project)
-	case strings.HasPrefix(f, "agent:"):
-		return filepath.Join(t.Project, "agent", strings.TrimPrefix(f, "agent:"))
+	if s, ok := strings.CutPrefix(f, "repo:"); ok {
+		return filepath.Join(t.Repo, s)
 	}
-	return ""
+	if s, ok := strings.CutPrefix(f, "agent:"); ok {
+		return filepath.Join(t.Project, "agent", s)
+	}
+	return map[string]string{
+		"root:":  t.Project,
+		"wt:":    filepath.Join(t.Project, "wt"),
+		"gate:":  t.GateDir,
+		"trash:": trashDir(t.Project),
+	}[f]
 }
 
 func (t *tidy) rel(p string) string {
@@ -321,7 +320,7 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 			rest += u.size
 			continue
 		}
-		if r.AgeDays > 0 && t.Now.Sub(u.mt) >= time.Duration(r.AgeDays)*24*time.Hour {
+		if r.AgeDays > 0 && t.Now.Sub(u.mt) >= r.maxAge() {
 			take[i], why[i] = true, fmt.Sprintf("untouched %d days", int(t.Now.Sub(u.mt).Hours()/24))
 			continue
 		}
@@ -580,7 +579,7 @@ func (t *tidy) gatewt(ctx context.Context, r tidyRule) {
 		if ti.Newest.IsZero() {
 			ti.Newest = fi.ModTime()
 		}
-		if t.Now.Sub(ti.Newest) < time.Duration(r.AgeDays)*24*time.Hour {
+		if t.Now.Sub(ti.Newest) < r.maxAge() {
 			continue
 		}
 		if _, ok := known[norm(p)]; !ok {
@@ -676,7 +675,7 @@ func (t *tidy) expire(ctx context.Context, r tidyRule) {
 				}
 			}
 		}
-		if t.Now.Sub(ref) < time.Duration(r.AgeDays)*24*time.Hour {
+		if t.Now.Sub(ref) < r.maxAge() {
 			continue
 		}
 		ti := walkInfo(ctx, p, "")

@@ -129,8 +129,7 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) ([]byte, se
 	nameB := append([]byte(name), 0)
 	var namesBlob []byte
 	for _, s := range secs {
-		namesBlob = append(namesBlob, s.name...)
-		namesBlob = append(namesBlob, 0)
+		namesBlob = append(append(namesBlob, s.name...), 0)
 	}
 	newBlobStart := alignUp(refsEnd+int64(len(namesBlob))+int64(len(nameB)), 4)
 	shift := newBlobStart - blobStart
@@ -182,18 +181,12 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) ([]byte, se
 	zeros := func(k int64) { out = append(out, make([]byte, max(k, 0))...) }
 	zeros(20)
 	zeros(refsEnd - refsStart)
-	out = append(out, namesBlob...)
-	out = append(out, nameB...)
+	out = append(out, append(namesBlob, nameB...)...)
 	zeros(newBlobStart - int64(len(out)))
 	out = append(out, blob...)
 	zeros(firstRaw - int64(len(out)))
 	put32(out, 0x11C, n+1)
-	end := alignUp(newHdrEnd, 0x1000)
-	if end >= firstRaw {
-		put32(out, 0x108, firstRaw)
-	} else {
-		put32(out, 0x108, end)
-	}
+	put32(out, 0x108, min(alignUp(newHdrEnd, 0x1000), firstRaw))
 	for _, off := range xbeHdrPtrs {
 		v, err := u32At(out, int64(off))
 		if err != nil {
