@@ -517,13 +517,13 @@ static const char fx_ini_path[] = "\\??\\D:\\halo_hd.ini";
  * vsyn3_menu / vsyn3_sp / vsyn3_mp. An older ini's `vsync_*=v` (0 OFF 1 ON 2 SOFT 3 ADAPTIVE) is rewritten in place, same length, as
  * `vsyn3_*=v'` with v' = v ? v - 1 : 0, so OFF loads as ON and SOFT / ADAPTIVE keep their choice. b = the line start, j = the first
  * digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON). */
-static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d)
+static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d, u32 *vp)
 {
-    u32 i, v = 0;
+    u32 i, v = *vp;
     for (i = 0; i < 6u; i++) if (b[s + i] != (u8)"vsync_"[i]) return;
     b[s + 4u] = '3';
-    for (i = j; i < d; i++) v = v * 10u + (u32)(b[i] - '0');
     if (v) v--;
+    *vp = v;
     for (i = d; i > j; i--) { b[i - 1u] = (u8)('0' + v % 10u); v /= 10u; }
 }
 static u32 ui_ini_cap(const u8 *k, u32 n);  /* src/ui_opts.c (included after this file): the value count of a registry key, 0 = not one (#692) */
@@ -535,10 +535,13 @@ static u32 fx_ini_kc(u8 c) { u8 l = c | 0x20u; return (l >= 'a' && l <= 'z') || 
  * (the LAST line wins, whatever order the asm reads in). Lines are bounded by n: no line length can overrun, every loop ends. */
 static void fx_ini_clean(u8 *b, u32 n)
 {
-    u32 i, s, e, j, d, t, k, v, ok;
-    for (i = 0; i < n; i++) if (b[i] == 0x0D && b[i + 1u] != 0x0A) b[i] = 0x0A;
+    u32 i, s, e, j, d, t, k, v, kl, ok;
     for (i = 0; i < n; i++) {
-        s = i; while (i < n && b[i] != 0x0A) i++;
+        s = i;
+        while (i < n && b[i] != 0x0A) {
+            if (b[i] == 0x0D && b[i + 1u] != 0x0A) { b[i] = 0x0A; break; }
+            i++;
+        }
         e = i;
         if (s == e || b[s] == ';' || b[s] == 0x0D) continue;
         for (j = s; j < e && fx_ini_kc(b[j]); j++) ;
@@ -548,14 +551,13 @@ static void fx_ini_clean(u8 *b, u32 n)
             ok = d > j && d - j <= 9u && (d == e || b[d] == 0x0D || b[d] == ' ' || b[d] == ';');
         }
         if (!ok) { b[s] = ';'; continue; }
-        fx_ini_vs3(b, s, j, d);
-        if ((k = ui_ini_cap(b + s, j - 1u - s)) != 0) {
-            for (v = 0, t = j; t < d; t++) v = v * 10u + (u32)(b[t] - '0');
-            if (v >= k) { b[s] = ';'; continue; }
-        }
+        for (v = 0, t = j; t < d; t++) v = v * 10u + (u32)(b[t] - '0');
+        fx_ini_vs3(b, s, j, d, &v);
+        kl = j - s;
+        if ((k = ui_ini_cap(b + s, kl - 1u)) != 0 && v >= k) { b[s] = ';'; continue; }
         for (t = 0; t < s; ) {                                   /* earlier lines (each ends in LF: line s starts past one) */
-            for (k = 0; k < j - s && b[t + k] == b[s + k]; k++) ;
-            if (k == j - s) b[t] = ';';
+            for (k = 0; k < kl && b[t + k] == b[s + k]; k++) ;
+            if (k == kl) b[t] = ';';
             while (b[t++] != 0x0A) ;
         }
     }
@@ -570,10 +572,13 @@ static u32 fx_ini_text(u8 *buf, u32 n)
     for (i = 0; i < n && buf[i]; i++) ;
     n = i; buf[n] = 0;
     fx_ini_state = 2;
-    if (n >= FX_INI_SIZE && buf[FX_INI_BODY] == 's' && buf[FX_INI_BODY + 1u] == 'u' && buf[FX_INI_BODY + 2u] == 'm' && buf[FX_INI_BODY + 3u] == '=') {
-        for (k = 0; k < 8u; k++) { u8 c = buf[FX_INI_BODY + 4u + k] | 0x20u; sum = sum << 4 | (u32)(c <= '9' ? c - '0' : c - 'a' + 10); }
-        if (sum != fx_crc(buf, FX_INI_BODY)) { fx_ini_state = 3; buf[0] = 0; return 0; }
-        fx_ini_state = 1; n = FX_INI_SIZE; buf[n] = 0;           /* the saved text ends here: stale bytes of an older, longer file never count */
+    if (n >= FX_INI_SIZE) {
+        for (k = 0; k < 4u && buf[FX_INI_BODY + k] == (u8)"sum="[k]; k++) ;
+        if (k == 4u) {
+            for (k = 0; k < 8u; k++) { u8 c = buf[FX_INI_BODY + 4u + k] | 0x20u; sum = sum << 4 | (u32)(c <= '9' ? c - '0' : c - 'a' + 10); }
+            if (sum != fx_crc(buf, FX_INI_BODY)) { fx_ini_state = 3; buf[0] = 0; return 0; }
+            fx_ini_state = 1; n = FX_INI_SIZE; buf[n] = 0;       /* the saved text ends here: stale bytes of an older, longer file never count */
+        }
     }
     fx_ini_clean(buf, n);
     return n;
@@ -597,7 +602,7 @@ u32 fx_ini_load(u8 *buf, u32 cap)
     fx_ini_state = 0; buf[0] = 0;
     KS_FIRST();                                                              /* #891: the switch to our kernel is the first thing kernel_init's ini step does: no ini read, saves import or disk-speed write happens on the host kernel; does not return when it swaps */
     fx_dmap();                                                            /* D: usable before anything reads it */
-    fx_ini_status = (u32)fx_open(fx_ini_path, fx_len(fx_ini_path), &h, 0x80100000u, 1, 0x60, 0x80);
+    fx_ini_status = (u32)fx_open(fx_ini_path, sizeof fx_ini_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80);
     if ((s32)fx_ini_status < 0) { SV_BOOT(); return 0; }
     n = fx_ini_text(buf, fx_rd(h, buf, cap - 1u));            /* fx_rd: at most cap - 1 bytes, 0 on an error: buf[n] stays in the buffer */
     fx_close(h);
@@ -617,7 +622,7 @@ u32 fx_ini_save(u8 *buf, u32 len)
         buf[FX_INI_BODY] = 's'; buf[FX_INI_BODY + 1u] = 'u'; buf[FX_INI_BODY + 2u] = 'm'; buf[FX_INI_BODY + 3u] = '=';
         fx_hex(buf + FX_INI_BODY + 4u, fx_crc(buf, FX_INI_BODY));
         buf[FX_INI_SIZE - 2u] = 0x0D; buf[FX_INI_SIZE - 1u] = 0x0A;
-        if (fx_open(fx_ini_path, fx_len(fx_ini_path), &h, 0x40110000u, 3 /* FILE_OPEN_IF: no truncate */, 0x60, 0x80) >= 0) {
+        if (fx_open(fx_ini_path, sizeof fx_ini_path - 1u, &h, 0x40110000u, 3 /* FILE_OPEN_IF: no truncate */, 0x60, 0x80) >= 0) {
             u32 created = fx_info == 2u;
             ok = fx_io(h, 1, buf, FX_INI_SIZE, 0);
             if (ok) fx_flush(h);
