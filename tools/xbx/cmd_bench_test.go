@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"math"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -335,4 +339,215 @@ func TestBenchWaitMenuReady(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), stateNoMenu) || !strings.Contains(err.Error(), "xbx launch") {
 		t.Fatalf("stuck in ui: err=%v, want the %q error with the xbx launch recovery", err, stateNoMenu)
 	}
+}
+
+const (
+	hxBase = 0x10000
+	hxCave = 0x200000
+	hxRaw  = 0x1000
+	hxSize = 0x2000
+)
+
+// hitXBE writes a minimal XBE (header + one .cave section at VA cave, with a valid digest, and
+// dv_hit zero at cave+tbl) as DIR/NAME.xbe, and its symbols as DIR/NAME.nm.
+func hitXBE(t *testing.T, dir, name string, cave, tbl uint32, syms map[string]uint32) (xbe, nm string) {
+	t.Helper()
+	le := binary.LittleEndian
+	img := make([]byte, hxRaw+hxSize)
+	copy(img, "XBEH")
+	le.PutUint32(img[0x104:], hxBase)
+	le.PutUint32(img[0x11C:], 1)
+	le.PutUint32(img[0x120:], hxBase+0x200)
+	h := img[0x200:]
+	le.PutUint32(h[4:], cave)
+	le.PutUint32(h[8:], hxSize)
+	le.PutUint32(h[0xC:], hxRaw)
+	le.PutUint32(h[0x10:], hxSize)
+	le.PutUint32(h[0x14:], hxBase+0x300)
+	copy(img[0x300:], ".cave\x00")
+	for i := hxRaw; i < len(img); i++ {
+		img[i] = byte(i*7 + 3) // recognisable code bytes
+	}
+	for i := 0; i < hitTblLen; i++ {
+		img[hxRaw+int(tbl)+i] = 0 // dv_hit in BSS, zero in the file
+	}
+	d := hitDigest(img[hxRaw:])
+	copy(h[0x24:], d[:])
+	xbe, nm = filepath.Join(dir, name+".xbe"), filepath.Join(dir, name+".nm")
+	var b strings.Builder
+	for n, va := range syms {
+		fmt.Fprintf(&b, "%08x T %s\n", va, n)
+	}
+	if os.WriteFile(xbe, img, 0o644) != nil || os.WriteFile(nm, []byte(b.String()), 0o644) != nil {
+		t.Fatal("write fixture")
+	}
+	return xbe, nm
+}
+
+func TestBenchHitArm(t *testing.T) {
+	syms := map[string]uint32{
+		"dv_hit": hxCave + 0x1000, "dv_hit_stub": hxCave + 0x10, "dv_hit_fire": hxCave + 0x40,
+		"fa": hxCave + 0x100, "fb.constprop.0": hxCave + 0x200, "fb.isra.1": hxCave + 0x280,
+		"fshort": hxCave + 0x300, "fnext": hxCave + 0x303, "fout": 0x1000,
+	}
+	xbe, nm := hitXBE(t, t.TempDir(), "tdev", hxCave, 0x1000, syms)
+	orig, _ := os.ReadFile(xbe)
+	a, err := armHits(xbe, nm, []string{"fa", "fb", "fshort", "fout", "nosuch", "fa", "dv_hit_fire"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(filepath.Dir(a.Path))
+	if now, _ := os.ReadFile(xbe); !bytes.Equal(now, orig) {
+		t.Fatal("armHits changed the input file")
+	}
+	if filepath.Base(a.Path) != "tdev.xbe" || filepath.Dir(a.Path) == filepath.Dir(xbe) {
+		t.Fatalf("armed copy at %s, want tdev.xbe in a temp dir", a.Path)
+	}
+	wantVA := []uint32{hxCave + 0x100, hxCave + 0x200, hxCave + 0x280}
+	if !reflect.DeepEqual(a.VAs, wantVA) || !reflect.DeepEqual(a.Names, []string{"fa", "fb", "fb"}) {
+		t.Fatalf("slots %x %v", a.VAs, a.Names)
+	}
+	if !reflect.DeepEqual(a.Unarmed, []string{"fshort", "fout", "nosuch", "dv_hit_fire"}) {
+		t.Fatalf("unarmed %v", a.Unarmed)
+	}
+	img, _ := os.ReadFile(a.Path)
+	le := binary.LittleEndian
+	sec, osec := img[hxRaw:], orig[hxRaw:]
+	tbl := sec[0x1000:]
+	if le.Uint32(tbl) != 3 {
+		t.Fatalf("dv_hit.n = %d, want 3", le.Uint32(tbl))
+	}
+	for i, va := range wantVA {
+		o, e := va-hxCave, tbl[4+i*hitEnt:]
+		rel := int32(syms["dv_hit_stub"] - (va + 5))
+		if sec[o] != 0xE8 || int32(le.Uint32(sec[o+1:])) != rel {
+			t.Fatalf("site %#x: % x, want E8 %08x", va, sec[o:o+5], uint32(rel))
+		}
+		if le.Uint32(e) != va || !bytes.Equal(e[4:9], osec[o:o+5]) || e[9] != 0 {
+			t.Fatalf("entry %d: % x", i, e[:12])
+		}
+	}
+	// Nothing else moved: undo the three sites and the table, and the section is the original.
+	for i, va := range wantVA {
+		copy(sec[va-hxCave:], tbl[4+i*hitEnt+4:4+i*hitEnt+9])
+	}
+	for i := range hitTblLen {
+		tbl[i] = 0
+	}
+	if !bytes.Equal(sec, osec) {
+		t.Fatal("bytes outside the sites and the table changed")
+	}
+	// The valid digest was recomputed over the armed section.
+	img, _ = os.ReadFile(a.Path)
+	if d := hitDigest(img[hxRaw:]); !bytes.Equal(img[0x200+0x24:0x200+0x38], d[:]) {
+		t.Fatal("section digest not recomputed")
+	}
+}
+
+func TestBenchHitArmCap(t *testing.T) {
+	syms := map[string]uint32{"dv_hit": hxCave + 0x1000, "dv_hit_stub": hxCave + 0x10}
+	var funcs []string
+	for i := range hitN + 1 {
+		n := fmt.Sprintf("f%03d", i)
+		syms[n], funcs = hxCave+0x20+uint32(i)*8, append(funcs, n)
+	}
+	xbe, nm := hitXBE(t, t.TempDir(), "tdev", hxCave, 0x1000, syms)
+	a, err := armHits(xbe, nm, funcs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(filepath.Dir(a.Path))
+	if len(a.VAs) != hitN || !reflect.DeepEqual(a.Unarmed, []string{"f160"}) {
+		t.Fatalf("armed %d, unarmed %v; want %d and [f160]", len(a.VAs), a.Unarmed, hitN)
+	}
+	// dv_hit outside the file's bytes (a release build, or a .cave whose RawSize was trimmed).
+	syms["dv_hit"] = hxCave + hxSize - 8
+	xbe, nm = hitXBE(t, t.TempDir(), "tdev", hxCave, 0x1000, syms)
+	if _, err := armHits(xbe, nm, funcs); err == nil || !strings.Contains(err.Error(), "dv_hit") {
+		t.Fatalf("want a dv_hit refusal, got %v", err)
+	}
+	if _, err := armHits(nm, nm, funcs); err == nil || !strings.Contains(err.Error(), "XBE") {
+		t.Fatalf("want a not-an-XBE refusal, got %v", err)
+	}
+}
+
+func TestBenchHitMark(t *testing.T) {
+	a := &hitArm{VAs: []uint32{0x100, 0x200, 0x280, 0x300}, Names: []string{"fa", "fb", "fb", "fc"}}
+	tbl := make([]byte, hitTblLen)
+	binary.LittleEndian.PutUint32(tbl, 4)
+	for i, va := range a.VAs {
+		binary.LittleEndian.PutUint32(tbl[4+i*hitEnt:], va)
+	}
+	tbl[4+2*hitEnt+9] = 1 // fb's second clone ran
+	tbl[4+0*hitEnt+9] = 1 // fa ran
+	ran := map[string]bool{}
+	err := a.mark(tbl, ran)
+	hit, missed := a.split(ran)
+	if err != nil || !reflect.DeepEqual(hit, []string{"fa", "fb"}) || !reflect.DeepEqual(missed, []string{"fc"}) {
+		t.Fatalf("hit %v missed %v err %v", hit, missed, err)
+	}
+	binary.LittleEndian.PutUint32(tbl, 0) // the running build is not the armed copy
+	if err := a.mark(tbl, ran); err == nil {
+		t.Fatal("want an error for n mismatch")
+	}
+}
+
+func TestBenchHitCoverList(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct{ body string }{
+		{`["b","c"]`}, {`{"changed_funcs":["b","c"]}`}, {"b\n# note\n c  # why\n\n"},
+	} {
+		p := filepath.Join(dir, "cover")
+		os.WriteFile(p, []byte(c.body), 0o644)
+		got, err := hitCoverList("a, b,", p)
+		if err != nil || !reflect.DeepEqual(got, []string{"a", "b", "c"}) {
+			t.Fatalf("%q: %v %v", c.body, got, err)
+		}
+	}
+	if got, _ := hitCoverList("", ""); len(got) != 0 {
+		t.Fatalf("empty: %v", got)
+	}
+}
+
+// End to end on the fake console: --cover-funcs arms only --head, reads dv_hit after each head
+// pass, and reports hit, missed and unarmed names; the --head file itself is never changed.
+func TestBenchCoverAB(t *testing.T) {
+	bf := newBenchFake(t)
+	const tbl = 0x400 // dv_hit at fakeBase+0x400 in both the .nm and the fake's memory
+	baseFile := locFile(t, "tbase.xbe", []byte("base-xbe-bytes"))
+	headFile, _ := hitXBE(t, filepath.Dir(locFile(t, "thead.xbe", nil)), "thead", fakeBase, tbl, map[string]uint32{
+		"dv_hit": fakeBase + tbl, "dv_hit_stub": fakeBase + 0x10, "fa": fakeBase + 0x100, "fb": fakeBase + 0x200,
+	})
+	orig, _ := os.ReadFile(headFile)
+	prev := bf.env.f.onPoke
+	bf.env.f.onPoke = func(addr uint32, d []byte) {
+		prev(addr, d)
+		if addr == rlCell(3) && bf.env.f.tag == "thead" { // head booted: fa runs, fb does not
+			m := bf.env.f.mem[tbl:]
+			binary.LittleEndian.PutUint32(m, 2)
+			binary.LittleEndian.PutUint32(m[4:], fakeBase+0x100)
+			binary.LittleEndian.PutUint32(m[16:], fakeBase+0x200)
+			m[4+9], m[16+9] = 1, 0
+		}
+	}
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8",
+		"--base", baseFile, "--head", headFile, "--cover-funcs", "fa,fb,nosuch", "--json")
+	if code != ExitOK {
+		t.Fatalf("cover bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	var got struct {
+		Hit     []string `json:"hit_funcs"`
+		Missed  []string `json:"missed_funcs"`
+		Unarmed []string `json:"unarmed_funcs"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("bad json: %v\n%s", err, out)
+	}
+	if !reflect.DeepEqual(got.Hit, []string{"fa"}) || !reflect.DeepEqual(got.Missed, []string{"fb"}) || !reflect.DeepEqual(got.Unarmed, []string{"nosuch"}) {
+		t.Fatalf("coverage %+v", got)
+	}
+	if now, _ := os.ReadFile(headFile); !bytes.Equal(now, orig) {
+		t.Fatal("bench --cover-funcs changed the --head file")
+	}
+	bf.env.warns(2, "A/B mode", "bench", "--scenes", "a30_sun", "--cover-funcs", "fa")
 }
