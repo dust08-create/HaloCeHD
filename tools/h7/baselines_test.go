@@ -40,7 +40,7 @@ func TestEveryBaselinePathConstantIsListed(t *testing.T) {
 			}
 		}
 	}
-	errIf(t, found < 8, "the scan found only %d baseline constants; the pattern is stale", found)
+	errIf(t, found < 1, "the scan found only %d baseline constants; the pattern is stale", found)
 	for p, r := range rows {
 		body, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(p)))
 		if err != nil {
@@ -90,14 +90,14 @@ func TestNewBaselineThroughGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
-	const asmBase = "tests/integ_asm_baseline.txt"
+	const asmBase = "tests/stack_baseline.txt"
 	row := asmBase + "\t3\tPM test row\n"
 	cases := []struct {
 		name, baseList, headList, baseline, want string
 	}{
-		{"listed in the same change only", "x\t1\tother\n" + "", row, "# h\nlines src/asm/a.asm\t2\nlabel f\t1\n", "is a new baseline and is not in tools/h7/data/baselines.txt"},
-		{"listed at the merge base, over its max", row, row, "# h\nlines src/asm/a.asm\t2\nlabel f\t1\nlabel g\t1\nlabel h\t1\n", "allows at most 3"},
-		{"listed at the merge base, within its max", row, row, "# h\nlines src/asm/a.asm\t2\nlabel f\t1\n", ""},
+		{"listed in the same change only", "x\t1\tother\n" + "", row, "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g reason\n", "is a new baseline and is not in tools/h7/data/baselines.txt"},
+		{"listed at the merge base, over its max", row, row, "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g reason\nsrc/asm/a.asm:h reason\nsrc/asm/a.asm:i reason\n", "allows at most 3"},
+		{"listed at the merge base, within its max", row, row, "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g reason\n", ""},
 	}
 	for _, c := range cases {
 		if !fullE2E && !strings.HasPrefix(c.name, "listed in the same") {
@@ -123,7 +123,7 @@ func TestNewBaselineThroughGit(t *testing.T) {
 			e, rep, err := prepare(ctx, dir, "main", ModeGate, realClock{})
 			fatalIf(t, err != nil || rep != nil, "%v %+v", err, rep)
 			var msgs []string
-			for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"asm"}, false)) {
+			for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack"}, false)) {
 				fatalIf(t, r.Verdict == VTool, "%s: %s %s", r.ID, r.Verdict, r.ToolError)
 				for _, f := range r.Findings {
 					msgs = append(msgs, f.Msg)
@@ -147,7 +147,7 @@ func TestFirstKeys(t *testing.T) {
 	errIf(t, len(k) != 2 || !k["src/a.asm:f"] || !k["sym"], "%v", k)
 }
 
-// The debt lists (stack baseline, dead allow, reldev allow) only shrink, and the `baselines` check ties the path
+// The debt lists (the stack baseline) only shrink, and the `baselines` check ties the path
 // constants of the code to the list at the merge base.
 func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
 	t.Parallel()

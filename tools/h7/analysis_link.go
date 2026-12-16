@@ -22,7 +22,7 @@ import (
 // assembly is read for every flavour, so a symbol only another flavour's %if branch uses stays a root: the list can only
 // miss dead code, never name live code.
 //
-// The same objects feed dupbin (per-function byte hashes) and own (the call edges, from the relocations). One run per
+// The same objects hold the per-function byte hashes and the call edges (from the relocations). One run per
 // recipe flavour; the three checks that read it share the result of this process (analysisOf) and the disk cache
 // (%LOCALAPPDATA%/h7/analysis, keyed by the tree id of src/, the recipe, the tools and this program).
 

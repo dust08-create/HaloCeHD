@@ -146,7 +146,7 @@ func TestParseBatch(t *testing.T) {
 func TestSourceChecksPassOnThisTree(t *testing.T) {
 	t.Parallel()
 	var o, e bytes.Buffer
-	code := realMain([]string{"check", "-C", "../..", "-base", "HEAD", "-v", "reuse", "reuse_asm", "lever"}, &o, &e)
+	code := realMain([]string{"check", "-C", "../..", "-base", "HEAD", "-v", "stack", "owners", "meter"}, &o, &e)
 	fatalIf(t, code != ExitPass || !strings.Contains(o.String(), "3 ran"), "exit %d\n%s\n%s", code, &o, &e)
 }
 

@@ -20,7 +20,7 @@ import (
 // The budget stage of the gate (#874, spec #866 sections 6-10): measures the rows of tools/h7/data/targets.tsv on the merge
 // base and on head, judges them with tools/ratchet and adds one row `budget` to the report; the report goes into the stamp
 // (ratchet) and one line per row into H7_STATE/ratchet.tsv. Everything is an adapter: sizes come from git, the images and the
-// code map's symbol sizes from the build stage, the pages from pagecost. Things outside the repository take their base
+// code map's symbol sizes from the build stage. Things outside the repository take their base
 // from H7_STATE/values.tsv (`key<TAB>value`); a key it lacks is unmeasured. Grants: H7_STATE/granted.tsv, approvals: H7_STATE/owner.tsv
 // (kept for unit tests and offline use), plus owner grants and valves (`Grant #N: ...`, `valve KEY TOKEN`) read from the
 // ticket's GitHub issue comments when authored by the repo owner (owner_texts.go). The ticket is H7_TICKET when set, else the one
@@ -166,7 +166,7 @@ func readSteps() map[string]float64 {
 	return st
 }
 
-// budgetVals measures head and base: what git, the build stage and pagecost know. A measurer that did not run leaves its
+// budgetVals measures head and base: what git and the build stage know. A measurer that did not run leaves its
 // keys out (unmeasured).
 func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (head, base, added map[string]int64, err error) {
 	tb, err := e.Read(ctx, termsFile)
@@ -204,7 +204,7 @@ type vals struct{ head, base, added map[string]int64 }
 
 // measurers fill the rows that come from outside the git tree of tools/. A later slice appends its own from an init in its
 // own file; a measurer whose input did not run leaves its keys out (unmeasured).
-var measurers = []func(context.Context, *Env, *vals) error{measureImages, measurePages}
+var measurers = []func(context.Context, *Env, *vals) error{measureImages}
 
 // errNoBase: the merge base's image is missing, so nothing can be judged against it (a TOOL error, never a pass).
 var errNoBase = errors.New("main's release image is not available")
@@ -251,21 +251,6 @@ func measureImages(ctx context.Context, e *Env, m *vals) error {
 	return nil
 }
 
-// measurePages reads the release pages from the pagecost check.
-func measurePages(_ context.Context, e *Env, m *vals) error {
-	if p := e.pages.Load(); p != nil {
-		for i, to := range []map[string]int64{m.head, m.base} {
-			if p[i] != nil {
-				to["xbe/release/pages"] = int64(pcTotal(p[i]))
-			}
-			for _, it := range p[i] {
-				to["xbe/release/pages/"+it.Name] = int64(it.Pages)
-			}
-		}
-	}
-	return nil
-}
-
 // addBudget adds the `budget` row to a gate report. A head without targets.tsv has no budget yet: nothing is added.
 func addBudget(ctx context.Context, e *Env, rep *Report) {
 	start := e.Clock.Now()
@@ -291,8 +276,6 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Steps: readSteps(), Ticket: ticket}
 	if e.stage.Load() == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
 		in.Unchanged = []string{"xbe/"}
-	} else if e.pages.Load() == nil {
-		in.Unchanged = []string{"xbe/release/pages"}
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
 	if err == nil {

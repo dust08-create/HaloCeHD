@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -13,8 +12,8 @@ import (
 )
 
 // The source index of the code map: files, C functions, asm labels, named storage, call edges and lexical
-// reads / writes. Ported from git:archive/gate-pre-h7:gate/crates/codemap/src/index.rs (#753, slice S8 of #734) for `h7 map` and the lever
-// and reuse checks. Text positions are byte offsets; a blanked character keeps its bytes (one space per byte), so a
+// reads / writes. Ported from git:archive/gate-pre-h7:gate/crates/codemap/src/index.rs (#753, slice S8 of #734) for `h7 map`.
+// Text positions are byte offsets; a blanked character keeps its bytes (one space per byte), so a
 // text and its masked copies stay aligned. Names carry the sx prefix so no other slice's helpers collide.
 //
 // Not ported (nobody in h7 reads them): the flavour conditions, resources, design sections, frame phases, hooks and
@@ -1197,35 +1196,4 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 		return cmp.Or(cmp.Compare(a.Module, b.Module), cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Name, b.Name))
 	})
 	return rows
-}
-
-// ---- the index of a run, shared by the checks ----
-
-var sxCache memoMap[*Env, *sxIndex]
-
-// sxOf indexes src/ of the tree once per run; lever, reuse and reuse_asm share it.
-func sxOf(ctx context.Context, e *Env) (*sxIndex, error) {
-	return sxCache.get(e, func() (*sxIndex, error) {
-		t, err := treeOf(ctx, e)
-		if err != nil {
-			return nil, err
-		}
-		return sxFromTree(ctx, t)
-	})
-}
-
-func sxFromTree(ctx context.Context, t *fileTree) (*sxIndex, error) {
-	paths := t.Under("src", "")
-	if err := t.Prefetch(ctx, paths); err != nil {
-		return nil, err
-	}
-	files := make(map[string]string, len(paths))
-	for _, p := range paths {
-		s, err := t.Text(ctx, p)
-		if err != nil {
-			return nil, err
-		}
-		files[p] = s
-	}
-	return sxBuild(files), nil
 }
