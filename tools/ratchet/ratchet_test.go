@@ -403,6 +403,30 @@ func TestAdaptiveStep(t *testing.T) {
 	r, err = Judge(Input{Head: head, Base: base, HeadVal: m{"tools/code": 100}, BaseVal: m{"tools/code": 100}})
 	chk(t, err == nil && len(r.Loosenings) == 0 && r.Verdict == "PASS", err, r)
 }
+
+func TestPaidPareto(t *testing.T) {
+	stepRow := mk(row(bytes, "step", "1", "-", "budget", "on"))
+	paid := map[string]string{bytes: "hw-frame(-1.20ms)"}
+
+	// Paid relaxes step -> lock at <= 0 growth and prints paid=... on the report line.
+	r, err := Judge(Input{
+		Head: stepRow, Base: stepRow,
+		HeadVal: map[string]int64{bytes: 1000}, BaseVal: map[string]int64{bytes: 1000},
+		Added: map[string]int64{bytes: 1000}, Paid: paid,
+	})
+	chk(t, err == nil && r.Verdict == "PASS" && strings.Contains(r.Line(), "paid=hw-frame(-1.20ms)"), err, r.Line())
+	want(t, r, bytes, "PASS", 1000)
+
+	// Static growth > 0 with Paid still fails and emits the (trade: Trade #N: ...) hint.
+	r, err = Judge(Input{
+		Head: stepRow, Base: stepRow,
+		HeadVal: map[string]int64{bytes: 1050}, BaseVal: map[string]int64{bytes: 1000},
+		Added: map[string]int64{bytes: 1000}, Paid: paid,
+	})
+	chk(t, err == nil && r.Verdict == "FAIL" && strings.Contains(r.Line(), "(trade: Trade #N: "+bytes+" +50)"), err, r.Line())
+	want(t, r, bytes, "FAIL", 1000)
+}
+
 func TestImports(t *testing.T) {
 	foreign := func(name string, src any) (bad []string) {
 		f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ImportsOnly)

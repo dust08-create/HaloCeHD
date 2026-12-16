@@ -406,6 +406,12 @@ static void DiskReadLayout() {
     }
 }
 
+#if H720_PROBE1
+static bool HostCheckFatx(ULONGLONG Start, ULONGLONG Length, void *Ctx) {
+    return DiskCheckFATXVolume(Start, Length, (PUCHAR)Ctx);
+}
+#endif
+
 // Reads the layout once, before the first partition is used. A blank disk is formatted first; a foreign one (a PC partition table without a usable exFAT
 // volume, or a PC file system on the whole disk, and no FATX at C: or E:) is formatted after a countdown that names what it holds (spec/oxos_internal/30 §4).
 void DetectDiskLayout() {
@@ -417,10 +423,23 @@ void DetectDiskLayout() {
         // cold boot left.
 #if H720_PROBE1
         // The probe kernel only reads the layout: a blank or foreign disk is not formatted, and no countdown is shown or counted.
-        DiskReadLayout();
-        XK_SERIAL("disk: format %s\n", DiskHasEXFATLayout ? "exFAT" : DiskHasForeignLayout ? "foreign (no partitions)" : "FATX");
+        if (hardware::ide::HostProofHasTable()) {
+            // #922 (D-arch-337): adopt the host kernel's reported partitions directly; do not consult DetectDiskLayout guesses.
+            memset(DiskPartitions, 0, sizeof(DiskPartitions));
+            DiskHasEXFATLayout = FALSE;
+            DiskHasForeignLayout = FALSE;
+            auto sector = memory::BootPagesPresent() ? (PUCHAR)ExAllocatePoolWithTag(512, 'tyLI') : nullptr;
+            hardware::ide::HostAdoptLayout(hardware::ide::DiskLengthInSectors, sector ? HostCheckFatx : nullptr, sector);
+            if (sector)
+                ExFreePool(sector);
+            XK_SERIAL("disk: format host-adopted (FATX)\n");
+        } else {
+            // Cold boot without host hand-over record: keep DetectDiskLayout fallback, writes limited to level 1.
+            DiskReadLayout();
+            XK_SERIAL("disk: format %s\n", DiskHasEXFATLayout ? "exFAT" : DiskHasForeignLayout ? "foreign (no partitions)" : "FATX");
+        }
         DiskLayoutKnown = 1;
-        hardware::ide::HostProofAfterLayout(); // #780: the host's partitions against this layout, before any write can start
+        hardware::ide::HostProofAfterLayout();
     }
     KeSetEvent(&DiskLayoutLock, 0, FALSE);
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -80,5 +81,47 @@ func delegateBuild(ctx context.Context, e *Env, fb *flavBuild, cache *buildCache
 	if a := cache.get(key); a != nil {
 		return a, nil
 	}
-	return nil, errors.New("the h7 of the branch left no cache entry")
+	return importDelegated(cache, key, dir)
+}
+
+// importDelegated imports the branch build's outputs when cache.get(key) missed (for example after a cacheVersion bump, #973):
+// first matching a freshly written cache entry by xbe bytes (so Elf/Simd/Deps stay intact), else loading the --out files directly.
+func importDelegated(cache *buildCache, key, dir string) (*artifacts, error) {
+	xbe, err := os.ReadFile(filepath.Join(dir, "x.xbe"))
+	if err != nil {
+		return nil, errors.New("the h7 of the branch left no cache entry")
+	}
+	var man struct {
+		CaveUsed int64 `json:"cave_used"`
+		AsmUsed  int64 `json:"asm_used"`
+		CaveRS   int64 `json:"cave_size"`
+		OccSize  int64 `json:"occ_size"`
+		ImageEnd int64 `json:"image_end"`
+	}
+	b, jerr := os.ReadFile(filepath.Join(dir, "x.json"))
+	a := cache.findXbe(xbe, jerr == nil && json.Unmarshal(b, &man) == nil, man.OccSize, man.CaveUsed)
+	if a == nil {
+		readOr := func(name string, def []byte) []byte {
+			if d, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
+				return d
+			}
+			return def
+		}
+		a = &artifacts{
+			Xbe: xbe, Map: readOr("x.map", []byte{}), Syms: readOr("x.syms", []byte{}), Nm: readOr("x.nm", nil),
+			CaveUsed: man.CaveUsed, AsmUsed: man.AsmUsed, CaveRS: man.CaveRS, OccSize: man.OccSize, ImageEnd: man.ImageEnd,
+		}
+		if _, _, secs, err := xbeSections(xbe); err == nil {
+			for _, s := range secs {
+				if string(s.name) == ".cave" {
+					a.VA, a.Raw = int64(s.words[1]), int64(s.words[3])
+				}
+			}
+		}
+	}
+	cache.put(key, a)
+	if got := cache.get(key); got != nil {
+		return got, nil
+	}
+	return a, nil
 }

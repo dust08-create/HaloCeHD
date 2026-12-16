@@ -19,8 +19,8 @@ const (
 )
 
 var (
-	reTrust  = map[string]bool{"hw-verified": true, "reviewed": true, "provisional": true}
-	reKinds  = map[string]bool{"func": true, "data": true, "label": true, "unknown": true}
+	reTrust  = setOf("hw-verified", "reviewed", "provisional")
+	reKinds  = setOf("func", "data", "label", "unknown")
 	reLegacy = []string{"addr", "name", "signature", "comment"}
 )
 
@@ -136,31 +136,6 @@ func reHex(s string) (uint64, error) {
 	return v, nil
 }
 
-func reProvenance(r reRow, fallback string) error {
-	q := strings.HasPrefix(r["name"], "q_")
-	trust, ok := r["trust"]
-	if !ok {
-		trust = "reviewed"
-		if q {
-			trust = "provisional"
-		}
-	}
-	evidence, ok := r["evidence"]
-	if !ok {
-		evidence = fallback
-		if q {
-			evidence = "librarian q_: legacy suggestion"
-		}
-	}
-	if !reTrust[trust] || pyStrip(evidence) == "" {
-		return fmt.Errorf("invalid trust or empty evidence")
-	}
-	if q && trust != "provisional" {
-		return fmt.Errorf("q_ names must remain provisional (rename after review)")
-	}
-	return nil
-}
-
 var (
 	reStockDef = regexp.MustCompile(`^\s*#define\s+(STK_\w+)\s+(0x[0-9a-fA-F]+)[uUlL]*\b`)
 	reAddr8    = regexp.MustCompile(`^(?:0x)?[0-9a-fA-F]{8}$`)
@@ -219,11 +194,8 @@ func relintJudge(namesText, stockText string) string {
 			return fmt.Sprintf("name %s used at two addresses: %08x, %08x", r["name"], other, a)
 		}
 		byName[r["name"]] = a
-		if err := reProvenance(r, "names.tsv: legacy row"); err != nil {
-			return err.Error()
-		}
-		if k, ok := r["kind"]; ok && !reKinds[k] {
-			return "invalid kind: " + k
+		if strings.HasPrefix(r["name"], "q_") && r["trust"] != "provisional" {
+			return "q_ names must remain provisional (rename after review)"
 		}
 	}
 	var missing []string

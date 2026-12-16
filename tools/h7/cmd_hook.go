@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -41,9 +42,8 @@ type pmGuardDecision struct {
 }
 
 type pmGuardInput struct {
-	ModelName string `json:"modelName"`
-	Cwd       string `json:"cwd"`
-	ToolCall  struct {
+	Cwd      string `json:"cwd"`
+	ToolCall struct {
 		Name string         `json:"name"`
 		Args map[string]any `json:"args"`
 	} `json:"toolCall"`
@@ -131,13 +131,7 @@ func isProtectedProductPath(p string) bool {
 // ghIssue58Body extracts the body string passed to `gh issue edit 58` via --body/-b or --body-file/-F.
 func ghIssue58Body(cmd, cwd string) (string, bool) {
 	if m := reGHBodyFile.FindStringSubmatch(cmd); m != nil {
-		p := m[1]
-		if p == "" {
-			p = m[2]
-		}
-		if p == "" {
-			p = m[3]
-		}
+		p := cmp.Or(m[1], m[2], m[3])
 		if cwd != "" && !filepath.IsAbs(p) {
 			p = filepath.Join(cwd, p)
 		}
@@ -147,13 +141,10 @@ func ghIssue58Body(cmd, cwd string) (string, bool) {
 		return "", false
 	}
 	loc := reGHBodyFlag.FindStringIndex(cmd)
-	if loc == nil {
+	if loc == nil || loc[1] == len(cmd) {
 		return "", false
 	}
 	rest := cmd[loc[1]:]
-	if rest == "" {
-		return "", false
-	}
 	switch rest[0] {
 	case '"':
 		return parseQuoted(rest[1:], '"'), true

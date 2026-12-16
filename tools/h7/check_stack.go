@@ -239,15 +239,9 @@ func stackReservation(kind, operand string) (int64, bool) {
 		return 0, false
 	}
 	if kind == "add" {
-		if v < 0 {
-			return -v, true
-		}
-		return 0, true
+		v = -v
 	}
-	if v < 0 {
-		return 0, true
-	}
-	return v, true
+	return max(v, 0), true
 }
 
 // stackSites lists every stack instruction of the given asm files, in file, kind, position order.

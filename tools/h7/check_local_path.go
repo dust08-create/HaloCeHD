@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"regexp"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 )
@@ -129,5 +128,5 @@ func gatePaths(ctx context.Context, e *Env) (paths []string, err error) {
 		return
 	}
 	ls, err := e.Git(ctx, "ls-tree", "-r", "-z", "--name-only", "HEAD")
-	return slices.DeleteFunc(strings.Split(string(ls), "\x00"), func(p string) bool { return p == "" }), err
+	return splitNul(ls), err
 }
