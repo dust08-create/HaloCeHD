@@ -77,9 +77,6 @@ void stk_d3d_set_vp(const struct stock_d3d_vp *vp)
 void stk_dev_vp_unused(void);
 void stk_shadow(stock_ptr_t p, struct stock_shadow *o) { (void)p; (void)o; }
 void stk_cam(struct stock_cam *o) { (void)o; }
-stock_ptr_t stk_bsp_ib(void) { return stk_ptr(0u); }
-uint32_t stk_slot_base(uint32_t list) { (void)list; return 0u; }
-int32_t stk_vtype_stride(uint32_t t) { (void)t; return 0; }
 void gown_begin(uint32_t region) { __CPROVER_assert(gown_open == 0, "R2: no nested region"); __CPROVER_assert(region == GOR_SCIS, "region id"); gown_open = 1; }
 void gown_end(uint32_t region, uint32_t cls) { __CPROVER_assert(gown_open == 1 && region == GOR_SCIS && cls == GO_SCIS, "region end"); gown_open = 0; }
 

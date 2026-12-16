@@ -47,7 +47,6 @@
 #define SC_SLOT       0xFF4u                 /* (40_gpu_timing.asm registry) */
 #define SC_TMAX       30u                    /* frames a report may stay out: then abandoned (SC_TO) */
 #ifdef DETCTR                                /* (#796: the freshness study - snapshots, counterfactual steps, stamps - is a --det-ctr build's) */
-#define SC_FRESH 1
 /* Zero restores shipping policy; explicit rows disable the slack-based full read. */
 u32 seam_ctrevery, seam_ctrrpf, seam_ctrreproj, seam_ctrmotion, seam_ctrref;
 #define SC_EVERY      (seam_ctrevery ? seam_ctrevery : 2u)
@@ -192,7 +191,7 @@ static float sc_rn[2];                       /* |row 0 xyz|, |row 1 xyz| of the 
  * known without depth). A camera turn above SC_FASTC per frame freezes the updates (readings least reliable, lines matter least). */
 static float sc_irow[3][4], sc_grow[3][4], sc_irn[2], sc_grn[2], sc_fwd[3];
 static u32 sc_fast;
-#ifdef SC_FRESH
+#ifdef DETCTR
 static float sc_ipos[3], sc_gpos[3];
 #endif
 #define SC_FASTC      0.99756f               /* cos 4 deg: a turn faster than 4 deg / frame (120 deg / s at 30 fps) freezes */
@@ -201,11 +200,11 @@ SE_NI void sc_irows(void)                    /* at an issue: this frame's rows (
     u32 i;
     for (i = 0; i < 4u; i++) { sc_irow[0][i] = se_rows[0][i]; sc_irow[1][i] = se_rows[1][i]; sc_irow[2][i] = se_rows[3][i]; }
     sc_irn[0] = sc_rn[0]; sc_irn[1] = sc_rn[1];
-#ifdef SC_FRESH
+#ifdef DETCTR
     se_cp3(sc_ipos, se_cam);
 #endif
 }
-#ifdef SC_FRESH
+#ifdef DETCTR
 /* ABI: cumulative u32, maxima and last-frame gauges.
  * Rotation is the full basis rotation's chord in milliradians: angle = 2 asin(chord / 2000).
  * CF_REPROJ / CF_USEUS store 1/16 us; other CPU totals store us.
@@ -416,7 +415,7 @@ SE_HOT SE_NI void sc_build(void)
     if (occ_frame_no - sc_isf > seam_cst[SC_LATF]) seam_cst[SC_LATF] = occ_frame_no - sc_isf;
 #endif
     sc_ok = 1; sc_rdf = occ_frame_no;
-#ifdef SC_FRESH
+#ifdef DETCTR
     sc_srcf = sc_isf; se_cp3(sc_gpos, sc_ipos);
 #endif
     se_cpy32((u32 *)sc_grow, (const u32 *)sc_irow, 12u); sc_grn[0] = sc_irn[0]; sc_grn[1] = sc_irn[1];   /* (the grid's frame) */
@@ -437,7 +436,7 @@ SE_NI void sc_poll(void)
     if (sc_out == 1u) {
         if (((volatile const u32 *)sc_fe)[3] == 0xFFFFFFFFu) {
             if (++sc_wt > SC_TMAX) { sc_out = 0;
-#ifdef SC_FRESH
+#ifdef DETCTR
                 sc_refpending = sc_refn = 0; seam_cfresh[CF_REFDROP]++;
 #endif
                 SC_T(seam_cst[SC_TO]++); }
@@ -450,7 +449,7 @@ SE_NI void sc_poll(void)
     }
     sc_cpf = occ_frame_no; sc_cpy = 0; t1 = rdtsc32();
     if (!sc_row &&
-#ifdef SC_FRESH
+#ifdef DETCTR
         (seam_ctrrpf ? seam_ctrrpf >= sc_gh : sc_full())
 #else
         sc_full()
@@ -460,14 +459,14 @@ SE_NI void sc_poll(void)
         sc_build(); sc_row = 0; sc_out = 0; SC_T(seam_cst[SC_FULL]++);
     }
     else if (sc_row < sc_gh) sc_copy(
-#ifdef SC_FRESH
+#ifdef DETCTR
         seam_ctrrpf ? sc_min(seam_ctrrpf, sc_gh) :
 #endif
         sc_rpf);                         /* else spread: one chunk per frame (CPU-bound: degrade, never stall) */
     else { sc_build(); sc_row = 0; sc_out = 0; }
     sc_rdacc += rdtsc32() - t1;
 
-#ifdef SC_FRESH
+#ifdef DETCTR
     { u32 us = sc_fus(rdtsc32() - t1); seam_cfresh[CF_CPU] += us; seam_cfresh[CF_CPULAST] += us;
       if (seam_cfresh[CF_CPULAST] > seam_cfresh[CF_CPUMAX]) seam_cfresh[CF_CPUMAX] = seam_cfresh[CF_CPULAST]; }
 #endif
@@ -480,14 +479,14 @@ SE_NI void sc_poll(void)
         if (!sc_out) seam_cst[SC_RUS] += sc_rus;
     }
 #endif
-#ifdef SC_FRESH
+#ifdef DETCTR
     if (!sc_out && sc_refpending) sc_fref_eval();
 #endif
 }
 /* seam_frame_begin: the world rows' norms for the projection, then the poll */
 SE_NI void sc_begin(void)
 {
-#ifdef SC_FRESH
+#ifdef DETCTR
     seam_cfresh[CF_FRAMES]++; seam_cfresh[CF_CPULAST] = 0;
     if (!sc_refpending) sc_refn = sc_refseen = 0;
 #endif
@@ -703,7 +702,7 @@ SE_NI void sc_post(u32 W, u32 H, u32 rt)
     (void)rt; (void)k0; (void)k1;
     if (!(sc_fe = se_repk(SC_SLOT))) { SC_T(seam_cst[SC_ARMF]++); return; }   /* (no report: nothing to wait for; the next frame issues again) */
     sc_out = 1; sc_wt = 0; sc_isf = occ_frame_no ? occ_frame_no : 1u; sc_irows();
-#ifdef SC_FRESH
+#ifdef DETCTR
     sc_refpending = seam_ctrref && sc_refn;  /* snapshots are from this issue's scene, evaluated after its fenced read */
 #endif
     SC_T(seam_cst[SC_ISS]++);
@@ -714,7 +713,7 @@ SE_HOT SE_NI u32 sc_q(float u0, float v0, float u1, float v1)
     s32 x0, x1, y0, y1;
     u32 k = 0, x, y, w, sum = 0, mx = 0, n;
     const u8 *m, *q;
-#ifdef SC_FRESH
+#ifdef DETCTR
     if (!sc_refquery && sc_ok) {
         sc_fuse();
         if (seam_ctrreproj) {
@@ -771,7 +770,7 @@ SE_NI void sc_hcand(struct sc_in *e, const float *s, u32 pri)
 SE_NI void sc_hread(void)
 {
     u32 i, y, k;
-#ifdef SC_FRESH
+#ifdef DETCTR
     u32 ft = rdtsc32();
 #endif
 #ifdef TELEM
@@ -791,7 +790,7 @@ SE_NI void sc_hread(void)
         if (sc_hpl[i].e->key == sc_hpl[i].key) { sc_hpl[i].e->refw = (u8)((sum / 16u + mx + 1u) >> 1); sc_hpl[i].e->rfr = (u16)occ_frame_no; }
     }
     __builtin_ia32_emms();
-#ifdef SC_FRESH
+#ifdef DETCTR
     seam_cfresh[CF_HCPU] += sc_fus(rdtsc32() - ft);
 #endif
     SC_T(seam_cst[SC_HOBJ] += sc_hpn);
@@ -897,7 +896,7 @@ SE_NI u32 sc_step(struct sc_in *e, u32 w, u32 pmax, u32 fresh)
     e->ema = (u8)ema; e->pen = (u8)pen; e->peak = (u8)pk;
     return pen;
 }
-#ifdef SC_FRESH
+#ifdef DETCTR
 SE_AI u32 sc_weight(u32 c) { return c <= SC_LO ? 0u : c >= SC_HI ? 255u : (c - SC_LO) * 255u / (SC_HI - SC_LO); }
 /* Counterfactual ONE STEP from the saved pre-update instance; never mutates a live instance.
  * The new grid and the saved current-camera rect refer to the SAME rendered scene frame.
@@ -962,11 +961,11 @@ SE_NI u32 sc_pen(const float *s, const u8 *part, u32 objn, u32 pri)
     if (SC_CTR & 3u) { if (se_tim) sc_li = sc_inst(key, &fresh); return 0; }   /* (weighting / service off - the budget still needs the instance) */
     e = sc_li = sc_inst(key, &fresh); old = e->pen;
     if (fresh > 1u) return old;                                       /* (one reading per instance and frame) */
-#ifdef SC_FRESH
+#ifdef DETCTR
     seam_cfresh[CF_RECN]++;
 #endif
     if (fresh) SC_T(seam_cst[SC_NEW]++);
-#ifdef SC_FRESH
+#ifdef DETCTR
     if (seam_ctrreproj) {
         for (i = 0; i < 3u; i++) { const float *r = se_rows[i == 2u ? 3u : i]; c[i] = se_dot3(r, s) + r[3]; }
     } else
@@ -974,15 +973,15 @@ SE_NI u32 sc_pen(const float *s, const u8 *part, u32 objn, u32 pri)
     for (i = 0; i < 3u; i++) c[i] = sc_grow[i][0] * s[0] + sc_grow[i][1] * s[1] + sc_grow[i][2] * s[2] + sc_grow[i][3];   /* (the grid's frame) */
     iw = c[2] > 1e-4f ? 0.5f / c[2] : 0.0f;
     cu = 0.5f + c[0] * iw; cv = 0.5f - c[1] * iw; hu = s[3] * sc_grn[0] * iw; hv = s[3] * sc_grn[1] * iw;
-#ifdef SC_FRESH
+#ifdef DETCTR
     if (seam_ctrreproj) { hu = s[3] * sc_rn[0] * iw; hv = s[3] * sc_rn[1] * iw; }
 #endif
     if ((sc_fast
-#ifdef SC_FRESH
+#ifdef DETCTR
         && !seam_ctrmotion
 #endif
         ) || !(iw > 0.0f) || !(cu + hu > 0.0f && cv + hv > 0.0f && cu - hu < 1.0f && cv - hv < 1.0f)) {   /* no reading: keep */
-#ifdef SC_FRESH
+#ifdef DETCTR
         if (sc_fast && !seam_ctrmotion) seam_cfresh[CF_FROZEN]++;
         /* These records KEEP their actual penalty; the fresh alternative still takes one step. */
         sc_fsave(e, s, 255u, e->pen, pmax, fresh, 0u, 1u);
@@ -998,12 +997,12 @@ SE_NI u32 sc_pen(const float *s, const u8 *part, u32 objn, u32 pri)
     SC_T(if (!fresh && (cr > e->lastc + 3u || cr + 3u < e->lastc)) seam_cst[SC_RCH]++);   /* (round 10: the READING moved >= 4 units: noise vs rule) */
     e->lastc = (u8)(cr < 255u ? cr : 255u);
     w = w <= SC_LO ? 0u : w >= SC_HI ? 255u : (w - SC_LO) * 255u / (SC_HI - SC_LO);
-#ifdef SC_FRESH
+#ifdef DETCTR
     sc_fsave(e, s, w, e->pen, pmax, fresh,
              sc_gmode() == 5u && (u16)(occ_frame_no - e->rfr) <= 10u, 0u);
 #endif
     pen = sc_step(e, w, pmax, fresh);
-#ifdef SC_FRESH
+#ifdef DETCTR
     if (pen != old && !fresh) seam_cfresh[CF_FLIPS]++;
 #endif
     if (pen != old && !fresh) { SC_T(seam_cst[SC_FLIP]++); SC_T(sc_flip = 1); }
