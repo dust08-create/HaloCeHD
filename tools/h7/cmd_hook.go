@@ -18,13 +18,12 @@ import (
 func init() {
 	register(&Cmd{
 		Name:  "pm-guard",
-		Short: "Antigravity PreToolUse hook: enforce PM model, worktree, console and board rules",
+		Short: "Antigravity PreToolUse hook: enforce PM worktree, console and board rules",
 		Usage: "h7 pm-guard   (PreToolUse JSON on stdin)",
 		Help: `
 Run by Antigravity PreToolUse hooks (.agents/hooks.json). Reads JSON (modelName, toolCall.name, toolCall.args) on stdin
 and prints {"decision":"allow"} or {"decision":"deny","reason":"..."} on stdout.
 Denies:
-  - Claude/Anthropic models on Antigravity quota (modelName or swarm/invoke_subagent model arg)
   - edit_file/write_file targeting HaloCeHD/src/, HaloCeHD/oxos/, HaloCeHD/loader/, or HaloCeHD/tools/
   - run_command invoking xbx writes, writing to EEPROM or Xbox drive C, or running gh issue edit 58 with >30 lines or >3000 chars.
 Always exits 0.`,
@@ -75,15 +74,8 @@ func evalPMGuard(r io.Reader) pmGuardDecision {
 }
 
 func checkPMGuard(in pmGuardInput) string {
-	if isClaudeModel(in.ModelName) {
-		return "owner rule: never spend Antigravity quota on Claude/Anthropic models"
-	}
 	tool := strings.ToLower(in.ToolCall.Name)
 	switch tool {
-	case "swarm", "invoke_subagent":
-		if isClaudeModel(argString(in.ToolCall.Args, "model")) {
-			return "owner rule: never spend Antigravity quota on Claude/Anthropic models"
-		}
 	case "edit_file", "write_file":
 		if isProtectedProductPath(argString(in.ToolCall.Args, "path", "targetfile", "file_path")) {
 			return "PM must not edit product code in HaloCeHD directly; delegate authoring to a worktree wt/<ticket>"
@@ -110,11 +102,6 @@ func checkPMGuard(in pmGuardInput) string {
 		}
 	}
 	return ""
-}
-
-func isClaudeModel(s string) bool {
-	low := strings.ToLower(s)
-	return strings.Contains(low, "claude") || strings.Contains(low, "anthropic")
 }
 
 func argString(args map[string]any, keys ...string) string {
