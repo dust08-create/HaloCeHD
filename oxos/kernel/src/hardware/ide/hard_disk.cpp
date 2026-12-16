@@ -877,7 +877,8 @@ void SetGamePartition(const char *Path) {
 #endif
 
 void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length) {
-    if (Number < 1 || Number >= WRITE_PARTITIONS || !Length || Start > 0xFFFFFFFF || Length > 0xFFFFFFFF - Start)
+    if (Number < 1 || Number >= WRITE_PARTITIONS || Number == 2 || !Length || Start < WRITE_CACHE_FIRST || WriteTouchesC(Start, Length) ||
+        Start > 0xFFFFFFFF || Length > 0xFFFFFFFF - Start)
         return;
     WriteProven[Number] = {(ULONG)Start, (ULONG)Length};
     H720Stats.ProvenMask |= 1u << Number;
@@ -888,14 +889,7 @@ void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length) {
 // boot-only code is there. When it is not (a quick restart, which keeps the proof of the cold start, or a late first layout read) nothing is compared. Either
 // way writes may start now: what is not proven stays read-only.
 void HostProofAfterLayout() {
-    if (memory::BootPagesPresent())
-        HostProofRun();
-    else if (H720HostProof.Table == 1 && !H720HostProof.Run) {
-        H720HostProof.Run = 2;
-        for (ULONG n = 1; n < WRITE_PARTITIONS; n++)
-            H720HostProof.Reason[n] = titles::HOST_PROOF_SKIPPED;
-    }
-    // A cold start (the boot pages are there) decides its level from the proof; a quick restart keeps the level it had (#908, D-arch-336).
+    // A cold start (the boot pages are there) decides its level from host adoption; a quick restart keeps the level it had (#908, #922).
     if (memory::BootPagesPresent()) {
         UCHAR why;
         ULONG level = WriteStartLevel(H720_START_LEVEL2, H720HostProof.Run, H720Stats.ProvenMask, &why);

@@ -189,8 +189,8 @@ BOOT_ENTRIES := $(BOOT_ENTRIES),titles::LaunchAtColdBoot,titles::ServeFileManage
 BOOT_ENTRIES := $(BOOT_ENTRIES),titles::PrepareKernelFromDisk,titles::WriteBootRecord,titles::BootPreparedKernel,titles::DiscardPreparedKernel,titles::TakeBootRecords,titles::TakeHandOverGame
 BOOT_ENTRIES := $(BOOT_ENTRIES),extensions::SetKernelVersionText,boot_splash::HandOverSplash,boot_splash::TakeHandedScreen
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::video::GetDisplayState,hardware::video::SetDisplayState
-# The host's partitions against the layout, right after it is read at a cold start (hardware/ide/host_proof.cpp, H720_PROBE1 only).
-BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::ide::HostProofRun,hardware::ide::HostProofTake,hardware::ide::HostProofClear
+# The host's partitions adopted at cold start / quick restart (hardware/ide/host_proof.cpp, H720_PROBE1 only).
+BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::ide::HostAdoptLayout,hardware::ide::HostProofTake,hardware::ide::HostProofClear
 # The quick-reboot copy of the initialised .data (src/arch/entry.S).
 KI_DATA_COPY_SIZE := $(shell sed -n 's/^\#define KI_DATA_COPY_SIZE \(0x[0-9A-Fa-f]*\).*/\1/p' src/arch/entry.S)
 
