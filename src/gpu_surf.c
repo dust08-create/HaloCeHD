@@ -29,6 +29,8 @@
  *  LIN_D16 depth surface header (pitch = 2W rounded up to 64). All return 1 when built, 0 (header zeroed) when the
  *  arguments are invalid: unknown format, W / H outside 1..4096, pitch not a multiple of 64, below W x bpp or above
  *  0x4000 (the 8-bit Size field). */
+#pragma GCC push_options
+#pragma GCC optimize("Os")
 struct gsurf { u32 common, data, lock, format, size, parent; };   /* D3DSurface / D3DTexture header (pass its address) */
 
 #define GS_SURFACE        0x00050000u
@@ -70,25 +72,6 @@ u32 gsurf_perm_alloc(u32 bytes, u32 protect)
     return va;
 }
 
-u32 gsurf_mode_alloc(u32 bytes)
-{
-    u32 i, va;
-    if (!bytes) return 0;
-    for (i = 0; i < GS_NMODE && gsurf_mode_va[i]; i++) ;
-    if (i == GS_NMODE) return 0;
-    va = fb_pool_alloc((bytes + 0x3FFFu) & ~0x3FFFu, 0, GS_HIGHEST, 0x4000, 0x404);
-    gsurf_mode_va[i] = va;
-    return va;
-}
-
-void gsurf_mode_free(u32 va)
-{
-    u32 i;
-    for (i = 0; i < GS_NMODE; i++)
-        if (va && gsurf_mode_va[i] == va) { fb_pool_free(va); gsurf_mode_va[i] = 0;
- return; }
-}
-
 /* res_switch (reset path, GPU idle, before FreeFB): every per-mode allocation back to the pool */
 void gsurf_mode_free_all(void)
 {
@@ -118,7 +101,10 @@ int gsurf_view(struct gsurf *v, const struct gsurf *src, u32 type, u32 code, u32
     return gsurf_hdr(v, type, code, src->data, w, h, pitch);
 }
 
+#ifdef TELEM
 int gsurf_depth16(struct gsurf *s, u32 va, u32 w, u32 h)
 {
     return gsurf_hdr(s, GS_SURFACE, GS_LIN_D16, va, w, h, (w * 2u + 63u) & ~63u);
 }
+#endif
+#pragma GCC pop_options

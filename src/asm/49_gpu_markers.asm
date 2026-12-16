@@ -225,14 +225,6 @@ gm_sets:    dd (1 << GM_N) - 1                ; 0 ALL
             dd GM_OLD | GM_FXG                ; 5 OLD+FX
             dd GMB(GM_PRESENT)                ; 6 NONE (only the end-of-frame marker)
             dd GMB(GM_WB) | GMB(GM_PRESENT)   ; 7 LITE: window begin + end (GPU load)
-gm_set_names: dd s_gms0, s_gms1, s_gms2, s_gms3, s_gms4, s_gms5, s_gms6, s_gms0
-s_gms0:     db 'ALL', 0
-s_gms1:     db 'OLD', 0
-s_gms2:     db 'OLD+CLR', 0
-s_gms3:     db 'OLD+LIT', 0
-s_gms4:     db 'OLD+BSPN', 0
-s_gms5:     db 'OLD+FX', 0
-s_gms6:     db 'NONE', 0
 ALIGN 4
 g_gm_sel:   dd 0
 

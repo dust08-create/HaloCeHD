@@ -967,7 +967,6 @@ obj_res:     dd 0
 g_occ_mm_l:  dd 0
 g_oc_sum:    dd 0, 0, 0, 0                    ; culler TSC per stats second: total, BSP, SCN, ENV (occ_pub, FULL)
 g_oc_n:      dd 0                             ; frames in that sum
-o2_mode:     db 0
 g_occ_on     equ OCC_g_occ_on                 ; 0 off, 1 cull, 2 cull + partial scissor (occ_cull.c occ_on_tick)
              align 4
 occ_xmm:     times 32 dd 0
@@ -2075,7 +2074,6 @@ lsc_c2:      dd 0, 0, 0, 0
 lsc_cvt:     times 17 * 4 dd 0                ; hull vertices (view space)
 g_lsc_cone:  dd 0                             ; spot lights bounded by the cone this frame
 g_lsc_last_k: dd 0
-k_rad2deg:   dd 57.29578
              align 4
 k_lsc_eps:   dd 0.0001
 k_lsc_znear: dd 0.05

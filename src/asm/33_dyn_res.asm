@@ -383,10 +383,8 @@ dyn_min_tab:   dw 360, 432, 468, 540, 576, 720, 324, 288, 252   ; governor lower
 g_dyn_H:       dd 0
 g_dyn_maxH:    dd 720
 g_dyn_minH:    dd 360
-g_dyn_last:    dd 0
 g_dyn_sum:     dd 0
 g_dyn_n:       dd 0
-g_dyn_bad:     dd 0
 g_dyn_good:    dd 0
 g_dyn_probe:   dd 0
 g_dyn_up_wait: dd DYN_UP_BASE
@@ -395,14 +393,10 @@ g_dyn_valid:   db 0
 ALIGN 4
 g_dyn_tsc:     dd 0
 g_dyn_ema:     dd 0
-g_dyn_since:   dd 0
-g_dyn_hitch:   dd 0
 g_dyn_skip:    dd 0
 g_dyn_gdiv:    dd 1                       ; GPU us the step-down size is computed from
 g_dyn_win:     times 8 dd 0
-k_dyn_drop:    dd 0.97
 g_dyn_fps:     dd 30
-g_fps_acc:     dd 0
 ALIGN 4
 
 ; clear_front_buffers : new frame buffers come from the pool and hold
