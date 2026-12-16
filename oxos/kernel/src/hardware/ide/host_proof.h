@@ -38,8 +38,9 @@ static_assert(sizeof(H720_HOST_PROOF) == 0xA4);
 extern H720_HOST_PROOF H720HostProof;
 void HostProofClear();                                // cold start, boot-only: nothing known
 void HostProofTake(const volatile ULONG *Record);     // cold start, boot-only: the table of a version 3 record
-void HostProofRun();                                  // boot-only, right after the layout is read: compare, prove
-void HostProofAfterLayout();                          // the layout was just read (under its lock): the comparison, then writes may start
+bool HostProofHasTable();                             // true when a valid host hand-over partition table was taken (#922)
+void HostAdoptLayout(ULONGLONG DiskSectors, bool (*CheckFatx)(ULONGLONG, ULONGLONG, void *), void *Ctx); // adopt or restore host partitions (#922)
+void HostProofAfterLayout();                          // the layout was just read (under its lock): decide write level, then writes may start
 #else
 static inline void HostProofClear() {}
 static inline void HostProofTake(const volatile ULONG *) {}
