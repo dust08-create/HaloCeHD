@@ -109,11 +109,7 @@ func short(sha string) string {
 // Text renders the report: one verdict line, then one line per failure with its fix. verbose adds one line per check.
 func (r *Report) Text(verbose bool) string {
 	var b strings.Builder
-	if r.Verdict == VRefused || (r.Verdict == VTool && len(r.Checks) == 0) {
-		fmt.Fprintf(&b, "h7 %s: %s  %s\n", r.Command, r.Verdict, r.Message)
-		return b.String()
-	}
-	if r.Message != "" { // a TOOL verdict reached after the checks ran (the stamp could not be written)
+	if r.Verdict == VRefused || (r.Verdict == VTool && len(r.Checks) == 0) || r.Message != "" {
 		fmt.Fprintf(&b, "h7 %s: %s  %s\n", r.Command, r.Verdict, r.Message)
 		return b.String()
 	}

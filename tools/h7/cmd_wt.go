@@ -40,14 +40,12 @@ Example: h7 wt task/123-foo wt/123          h7 wt --remove wt/123`,
 				ctx := context.Background()
 				if remove {
 					if len(pos) != 1 {
-						fmt.Fprintln(c.Out, "h7 wt: REFUSED  --remove needs exactly one DIR")
-						return ExitRefused
+						return wtRefuse(c.Out, "--remove needs exactly one DIR")
 					}
 					return wtRemove(ctx, c.Out, pos[0], force)
 				}
 				if len(pos) != 2 {
-					fmt.Fprintln(c.Out, "h7 wt: REFUSED  usage: h7 wt BRANCH DIR [--from REF] (an empty argument is dropped by some shells: name both)")
-					return ExitRefused
+					return wtRefuse(c.Out, "usage: h7 wt BRANCH DIR [--from REF] (an empty argument is dropped by some shells: name both)")
 				}
 				return wtSetup(ctx, c.Out, repoDir, pos[0], pos[1], from)
 			}
@@ -57,17 +55,19 @@ Example: h7 wt task/123-foo wt/123          h7 wt --remove wt/123`,
 
 var hex40 = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 
+func wtRefuse(out io.Writer, format string, a ...any) int {
+	fmt.Fprintf(out, "h7 wt: REFUSED  "+format+"\n", a...)
+	return ExitRefused
+}
+
+func wtTool(out io.Writer, err error) int {
+	fmt.Fprintf(out, "h7 wt: TOOL  %v\n", err)
+	return ExitTool
+}
+
 func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from string) int {
-	refuse := func(format string, a ...any) int {
-		fmt.Fprintf(out, "h7 wt: REFUSED  "+format+"\n", a...)
-		return ExitRefused
-	}
-	tool := func(err error) int {
-		fmt.Fprintf(out, "h7 wt: TOOL  %v\n", err)
-		return ExitTool
-	}
 	if branch == "" || dir == "" {
-		return refuse("an empty BRANCH or DIR; name them")
+		return wtRefuse(out, "an empty BRANCH or DIR; name them")
 	}
 	if repoDir == "" {
 		repoDir = "."
@@ -75,19 +75,19 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 	top, err := gitIn(ctx, repoDir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return tool(err)
+			return wtTool(out, err)
 		}
-		return refuse("not inside a git repository (%v)", err)
+		return wtRefuse(out, "not inside a git repository (%v)", err)
 	}
 	repo := strings.TrimSpace(string(top))
 	// a commit sha used to make a stray branch at main and silently check out main (#328)
 	if _, cerr := gitIn(ctx, repo, "check-ref-format", "--branch", branch); hex40.MatchString(branch) || cerr != nil {
-		return refuse("%q is not a valid branch name (a commit sha or a malformed name): give a branch like task/123-foo; to inspect a sha use: git worktree add --detach DIR SHA", branch)
+		return wtRefuse(out, "%q is not a valid branch name (a commit sha or a malformed name): give a branch like task/123-foo; to inspect a sha use: git worktree add --detach DIR SHA", branch)
 	}
 	absDir, _ := filepath.Abs(dir)
 	if ents, derr := os.ReadDir(absDir); derr == nil && len(ents) > 0 {
 		if _, gerr := gitIn(ctx, absDir, "rev-parse", "--git-dir"); gerr != nil {
-			return refuse("%s exists and is not a worktree", dir)
+			return wtRefuse(out, "%s exists and is not a worktree", dir)
 		}
 		fmt.Fprintf(out, "h7 wt: %s is already a worktree; refreshing assets only\n", dir)
 	} else if _, err := gitIn(ctx, repo, "show-ref", "--verify", "-q", "refs/heads/"+branch); err == nil {
@@ -95,20 +95,20 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 			fmt.Fprintf(out, "h7 wt: attached existing branch %s at %s\n", branch, dir)
 		} else { // checked out in another worktree: git refuses a second checkout of it
 			if _, err := gitIn(ctx, repo, "worktree", "add", "-q", "--detach", absDir, branch); err != nil {
-				return tool(err)
+				return wtTool(out, err)
 			}
 			fmt.Fprintf(out, "h7 wt: %s is checked out in another worktree; %s is DETACHED at its tip; commit there, then: git push origin HEAD:%s\n", branch, dir, branch)
 		}
 	} else {
 		if _, err := gitIn(ctx, repo, "worktree", "add", "-q", "-b", branch, absDir, from); err != nil {
-			return tool(err)
+			return wtTool(out, err)
 		}
 		fmt.Fprintf(out, "h7 wt: new branch %s from %s at %s\n", branch, from, dir)
 	}
 	// the assets
 	r, err := LoadRecipe(filepath.Join(absDir, "src", "recipe"))
 	if err != nil {
-		return tool(fmt.Errorf("the recipe does not load in %s: %v", dir, err))
+		return wtTool(out, fmt.Errorf("the recipe does not load in %s: %v", dir, err))
 	}
 	stock := ""
 	for _, c := range wtAssetSources(ctx, repo, absDir) {
@@ -116,10 +116,10 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 			if b, err := os.ReadFile(p); err == nil && sha256hex(b) == r.Image.StockSHA {
 				stock = p
 				if err := os.MkdirAll(filepath.Join(absDir, "base"), 0o755); err != nil {
-					return tool(err)
+					return wtTool(out, err)
 				}
 				if err := os.WriteFile(filepath.Join(absDir, "base", stockXBEName(absDir)), b, 0o644); err != nil {
-					return tool(err)
+					return wtTool(out, err)
 				}
 				if c.maps != "" {
 					copyDir(c.maps, filepath.Join(absDir, "re", "maps"))
@@ -191,44 +191,38 @@ func copyDir(from, to string) {
 }
 
 func wtRemove(ctx context.Context, out io.Writer, dir string, force bool) int {
-	refuse := func(format string, a ...any) int {
-		fmt.Fprintf(out, "h7 wt: REFUSED  "+format+"\n", a...)
-		return ExitRefused
-	}
 	absDir, _ := filepath.Abs(dir)
 	gd, err := gitIn(ctx, absDir, "rev-parse", "--path-format=absolute", "--git-dir")
 	if err != nil {
-		return refuse("%s is not a worktree", dir)
+		return wtRefuse(out, "%s is not a worktree", dir)
 	}
 	cd, err := gitIn(ctx, absDir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return refuse("%s is not a worktree", dir)
+		return wtRefuse(out, "%s is not a worktree", dir)
 	}
 	if strings.TrimSpace(string(gd)) == strings.TrimSpace(string(cd)) {
-		return refuse("%s is the main checkout, not a linked worktree: not removed", dir)
+		return wtRefuse(out, "%s is the main checkout, not a linked worktree: not removed", dir)
 	}
 	if !force {
 		st, err := gitIn(ctx, absDir, "status", "--porcelain")
 		if err != nil {
-			fmt.Fprintf(out, "h7 wt: TOOL  %v\n", err)
-			return ExitTool
+			return wtTool(out, err)
 		}
 		if strings.TrimSpace(string(st)) != "" {
-			return refuse("%s has uncommitted or untracked work; commit it or pass --force to discard it", dir)
+			return wtRefuse(out, "%s has uncommitted or untracked work; commit it or pass --force to discard it", dir)
 		}
 	}
 	// a junction to the Ghidra export: unlink it, never follow it
 	exp := filepath.Join(absDir, "re", "export")
 	if fi, err := os.Lstat(exp); err == nil && fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
 		if err := os.Remove(exp); err != nil {
-			return refuse("cannot unlink the junction %s (%v); remove the link by hand, never the target", exp, err)
+			return wtRefuse(out, "cannot unlink the junction %s (%v); remove the link by hand, never the target", exp, err)
 		}
 	}
 	// run git from the common dir: a worktree cannot remove the directory it runs in
 	common := filepath.Dir(strings.TrimSpace(string(cd)))
 	if _, err := gitIn(ctx, common, "worktree", "remove", "--force", absDir); err != nil {
-		fmt.Fprintf(out, "h7 wt: TOOL  %v\n", err)
-		return ExitTool
+		return wtTool(out, err)
 	}
 	fmt.Fprintf(out, "h7 wt: removed %s\n", dir)
 	return ExitPass

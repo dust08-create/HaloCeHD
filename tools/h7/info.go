@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"os"
 	"regexp"
@@ -352,17 +353,11 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 		}
 		caveArg = v
 	}
-	cc, copt := a.cc, a.copt
-	if cc == "" {
-		cc = toolCC(lookup)
-	}
+	cc, copt := cmp.Or(a.cc, toolCC(lookup)), cmp.Or(a.copt, getenv("H720_COPT"))
 	if copt == "" {
-		copt = getenv("H720_COPT")
-		if copt == "" {
-			for _, c := range r.CFlags {
-				if c.OptSlot {
-					copt = c.Flag
-				}
+		for _, c := range r.CFlags {
+			if c.OptSlot {
+				copt = c.Flag
 			}
 		}
 	}

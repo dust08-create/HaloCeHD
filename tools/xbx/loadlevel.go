@@ -31,17 +31,8 @@ func mapPathOf(level string) string { return `levels\` + level + `\` + level }
 
 // diffOf reads a difficulty: easy, normal, hard, legendary or 0 to 3 ("" = leave it as it is).
 func diffOf(s string) (uint32, error) {
-	switch strings.ToLower(s) {
-	case "":
-		return 0xFF, nil
-	case "easy", "0":
-		return 0, nil
-	case "normal", "1":
-		return 1, nil
-	case "hard", "2":
-		return 2, nil
-	case "legendary", "3":
-		return 3, nil
+	if d, ok := map[string]uint32{"": 0xFF, "easy": 0, "0": 0, "normal": 1, "1": 1, "hard": 2, "2": 2, "legendary": 3, "3": 3}[strings.ToLower(s)]; ok {
+		return d, nil
 	}
 	return 0, fmt.Errorf("difficulty %q: want easy, normal, hard or legendary", s)
 }

@@ -40,16 +40,18 @@ Example: h7 map t746dev4`,
 			wt := fs.Bool("worktree", false, "read the source from the working tree")
 			drafts := fs.Int("drafts", 5, "draft rows to print")
 			return func(c *Ctx, pos []string) int {
-				if len(pos) > 1 {
-					fmt.Fprintf(c.Err, "h7 map: one tag, please (got %v)\n", pos)
+				fail := func(f string, a ...any) int {
+					fmt.Fprintf(c.Err, "h7 map: "+f+"\n", a...)
 					return ExitRefused
+				}
+				if len(pos) > 1 {
+					return fail("one tag, please (got %v)", pos)
 				}
 				r := *root
 				if r == "" {
 					wd, err := os.Getwd()
 					if err != nil {
-						fmt.Fprintf(c.Err, "h7 map: %v\n", err)
-						return ExitRefused
+						return fail("%v", err)
 					}
 					r = wd
 				}
@@ -58,17 +60,14 @@ Example: h7 map t746dev4`,
 				if len(pos) == 1 {
 					tag = pos[0]
 				} else if tag = mapFTPTag(r); tag == "" {
-					fmt.Fprintln(c.Err, "h7 map: a tag is required (h7 map TAG): there is no agent/ftp/default.json to take it from")
-					return ExitRefused
+					return fail("a tag is required (h7 map TAG): there is no agent/ftp/default.json to take it from")
 				}
 				if !mapTagRe.MatchString(tag) {
-					fmt.Fprintf(c.Err, "h7 map: tag %q: only letters, digits, '.', '_' and '-' are allowed\n", tag)
-					return ExitRefused
+					return fail("tag %q: only letters, digits, '.', '_' and '-' are allowed", tag)
 				}
 				rq, err := mapFindArtifacts(r, tag)
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 map: %v\n", err)
-					return ExitRefused
+					return fail("%v", err)
 				}
 				rq.WorkTree = *wt
 				if *out != "" {

@@ -65,25 +65,26 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 			fs.BoolVar(&noNice, "no-nice", false, "keep normal priority")
 			fs.DurationVar(&budget, "budget", 55*time.Second, "stop after this long")
 			return func(c *Ctx, pos []string) int {
-				if len(pos) > 0 {
-					fmt.Fprintln(c.Out, "h7 tidy: REFUSED  no positional arguments (see: h7 help tidy)")
+				refuse := func(f string, a ...any) int {
+					fmt.Fprintf(c.Out, "h7 tidy: REFUSED  "+f+"\n", a...)
 					return ExitRefused
+				}
+				if len(pos) > 0 {
+					return refuse("no positional arguments (see: h7 help tidy)")
 				}
 				if project == "" {
 					cwd, _ := os.Getwd()
 					project = findProject(cwd)
 				}
 				if project == "" {
-					fmt.Fprintln(c.Out, "h7 tidy: REFUSED  no project folder (a folder with HaloCeHD and toolchain) above here; pass --project DIR")
-					return ExitRefused
+					return refuse("no project folder (a folder with HaloCeHD and toolchain) above here; pass --project DIR")
 				}
 				project, _ = filepath.Abs(project)
 				switch {
 				case restore != "":
 					orig, err := restoreTrash(project, restore)
 					if err != nil {
-						fmt.Fprintf(c.Out, "h7 tidy: REFUSED  %v\n", err)
-						return ExitRefused
+						return refuse("%v", err)
 					}
 					fmt.Fprintf(c.Out, "h7 tidy: restored %s\n", orig)
 					return ExitPass
@@ -134,10 +135,7 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 func findProject(dir string) string {
 	for d := dir; d != ""; {
 		repo := filepath.Join(d, "HaloCeHD")
-		_, eTC := os.Stat(filepath.Join(d, "toolchain"))
-		_, eGit := os.Stat(filepath.Join(repo, ".git"))
-		_, eAgents := os.Stat(filepath.Join(repo, "AGENTS.md"))
-		if eTC == nil && (eGit == nil || eAgents == nil) {
+		if dirExists(filepath.Join(d, "toolchain")) && (dirExists(filepath.Join(repo, ".git")) || fileExists(filepath.Join(repo, "AGENTS.md"))) {
 			return d
 		}
 		p := filepath.Dir(d)

@@ -33,13 +33,7 @@ func sceneRows(rows []map[string]string, where string) ([]SceneRow, error) {
 	return out, nil
 }
 
-func localScenesPath() (string, error) {
-	a, err := agentDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(a, "scenes.local.tsv"), nil
-}
+func localScenesPath() (string, error) { return agentPath("scenes.local.tsv") }
 
 // loadLocalScenes reads agent/scenes.local.tsv (none yet is not an error).
 func loadLocalScenes() ([]SceneRow, error) {
@@ -79,6 +73,15 @@ func loadScenes() ([]SceneRow, error) {
 
 var tabNL = regexp.MustCompile(`[\t\r\n]+`)
 
+func sortScenes(rows []SceneRow) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].Level != rows[j].Level {
+			return rows[i].Level < rows[j].Level
+		}
+		return rows[i].Name < rows[j].Name
+	})
+}
+
 // saveLocalScenes rewrites agent/scenes.local.tsv (sorted by level, then name), LF endings.
 func saveLocalScenes(rows []SceneRow) error {
 	p, err := localScenesPath()
@@ -88,12 +91,7 @@ func saveLocalScenes(rows []SceneRow) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		if rows[i].Level != rows[j].Level {
-			return rows[i].Level < rows[j].Level
-		}
-		return rows[i].Name < rows[j].Name
-	})
+	sortScenes(rows)
 	var b strings.Builder
 	b.WriteString("name\tlevel\tmap\tdiff\tnote\n")
 	b.WriteString("# Local, untracked: the scenes this machine's agents saved (xbx scene save). The shared library is tools/xbx/data/scenes.tsv.\n")

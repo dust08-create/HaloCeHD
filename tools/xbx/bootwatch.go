@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 )
 
@@ -35,13 +34,7 @@ func (s *Session) checkBoot(now uint32, during string) error {
 	return nil
 }
 
-func bootLastPath() string {
-	a, err := agentDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(a, "boot_last.json")
-}
+func bootLastPath() string { p, _ := agentPath("boot_last.json"); return p }
 
 func readBootLast() uint32 {
 	b, err := os.ReadFile(bootLastPath())

@@ -7,6 +7,17 @@ import (
 	"strings"
 )
 
+func resolveMaxGap(gap int) (int, error) {
+	if gap > 0 {
+		return gap, nil
+	}
+	tm, err := loadTimings()
+	if err != nil {
+		return 0, err
+	}
+	return tm.Int("sym_max_gap_bytes")
+}
+
 func init() {
 	register(&Cmd{
 		Name:  "sym",
@@ -51,15 +62,9 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 				if len(pos) == 0 {
 					return c.Refuse("no-query", "give a symbol name or a 0x address (see: xbx sym --help)", nil)
 				}
-				tm, err := loadTimings()
+				maxGap, err := resolveMaxGap(*gap)
 				if err != nil {
 					return c.Fail(err.Error())
-				}
-				maxGap := *gap
-				if maxGap <= 0 {
-					if maxGap, err = tm.Int("sym_max_gap_bytes"); err != nil {
-						return c.Fail(err.Error())
-					}
 				}
 				var idwV uint32
 				hasIdw := false

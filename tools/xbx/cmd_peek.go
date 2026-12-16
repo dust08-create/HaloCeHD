@@ -69,9 +69,9 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 					}
 				}
 				return c.withSession(func(s *Session) int {
-					sym, err := s.symsFor(specsOf(pos)...)
-					if err != nil {
-						return c.Refuse("no-symbols", err.Error(), nil)
+					sym, rc := c.needSyms(s, specsOf(pos)...)
+					if rc != 0 {
+						return rc
 					}
 					var notes []string
 					if sym != nil {
@@ -88,8 +88,8 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 										continue
 									}
 									if va, e := sym("se_vis"); e == nil {
-										if r, e := s.X.Peek([]PeekReq{{Addr: va, Len: 4}}, s.Deadline); e == nil && len(r) == 1 && r[0].Status == 0 {
-											if v, ok := leValue(r[0].Data); ok && v == 0 {
+										if d, ok, e := s.X.peek1(va, 4, s.Deadline); e == nil && ok {
+											if v, ok := leValue(d); ok && v == 0 {
 												return c.Refuse("counters-off", fmt.Sprintf("%s is counted only while the stats overlay is up (se_vis = 0 now: the counters are off, not zero); raise the stats level (BACK + DOWN) and read again, or use a --det-ctr dev build (#779)", name), nil)
 											}
 										}

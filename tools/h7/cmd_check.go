@@ -18,14 +18,18 @@ type opts struct {
 	merge              bool
 }
 
-func addCommon(fs *flag.FlagSet, o *opts) {
-	fs.StringVar(&o.dir, "C", "", "run in this repository (default: the current directory)")
-	fs.StringVar(&o.base, "base", "origin/main", "the ref the change is judged against")
-	fs.BoolVar(&o.json, "json", false, "print the report as JSON")
-	fs.BoolVar(&o.verbose, "v", false, "one line per check: verdict, wall time, why it ran or was skipped")
-	fs.BoolVar(&o.all, "all", false, "run every check whatever the diff is")
-	fs.BoolVar(&o.allowBase, "allow-base", false, "gate only: accept a --base other than origin/main (the stamp records it; a merge needs origin/main)")
-	fs.BoolVar(&o.merge, "merge", false, "gate only: judge the MERGE of HEAD into the base (made in a temporary worktree), the result a merge needs; the stamp records merge=true")
+func verdictSetup(mode Mode) func(*flag.FlagSet) func(*Ctx, []string) int {
+	return func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		var o opts
+		fs.StringVar(&o.dir, "C", "", "run in this repository (default: the current directory)")
+		fs.StringVar(&o.base, "base", "origin/main", "the ref the change is judged against")
+		fs.BoolVar(&o.json, "json", false, "print the report as JSON")
+		fs.BoolVar(&o.verbose, "v", false, "one line per check: verdict, wall time, why it ran or was skipped")
+		fs.BoolVar(&o.all, "all", false, "run every check whatever the diff is")
+		fs.BoolVar(&o.allowBase, "allow-base", false, "gate only: accept a --base other than origin/main (the stamp records it; a merge needs origin/main)")
+		fs.BoolVar(&o.merge, "merge", false, "gate only: judge the MERGE of HEAD into the base (made in a temporary worktree), the result a merge needs; the stamp records merge=true")
+		return func(c *Ctx, pos []string) int { return runVerdict(c, mode, o, pos) }
+	}
 }
 
 func init() {
@@ -37,11 +41,7 @@ func init() {
 Judges the working tree (staged, unstaged and untracked files) against --base. Only the checks the diff selects
 run; each is listed with why it ran or was skipped in -v and --json. Naming IDs runs exactly those.
 Example: h7 check            h7 check no-python exec-bit -v`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			var o opts
-			addCommon(fs, &o)
-			return func(c *Ctx, pos []string) int { return runVerdict(c, ModeCheck, o, pos) }
-		},
+		Setup: verdictSetup(ModeCheck),
 	})
 }
 

@@ -16,13 +16,11 @@ import (
 
 // Entry kinds.
 const (
-	qkPad = 1 + iota
-	qkShot
-	qkScene
-	qkMap
-	qkPoke
-	qkAttract
-	qkFlush
+	qkPad   = 1
+	qkShot  = 2
+	qkScene = 3
+	qkMap   = 4
+	qkFlush = 7
 )
 
 // Entry flags.
@@ -30,7 +28,6 @@ const (
 	qfRel     = 1 // frame is relative to the console's Present counter now
 	qfMask    = 2 // PAD: also set the port's fake-pad mask bit (the console has no real pad)
 	qfRelease = 4 // PAD: release the port now
-	qfClear   = 8 // PAD with qfRelease: also clear the mask bit
 )
 
 // Shot sizes (the entry's a field).
@@ -44,8 +41,6 @@ const (
 const (
 	qeFull   = 0x50
 	qeNoGrab = 0x51
-	qeTxShrt = 0x52
-	qeBad    = xlEBad
 )
 
 type qEntry struct {
@@ -142,11 +137,7 @@ func parseQstat(p []byte) (*QInfo, error) {
 
 // Qstat reads the queue state and the results after cursor (0 = the recent ones).
 func (x *XL) Qstat(cursor uint32, deadline time.Time) (*QInfo, error) {
-	res, err := x.callNamed("qstat", binary.LittleEndian.AppendUint32(nil, cursor), deadline)
-	if err != nil {
-		return nil, err
-	}
-	p, err := check(res.Op, res)
+	_, p, err := x.callCheck("qstat", binary.LittleEndian.AppendUint32(nil, cursor), deadline)
 	if err != nil {
 		return nil, err
 	}
@@ -187,36 +178,27 @@ func (x *XL) WaitResult(id uint32, w qWait, deadline time.Time) (QRes, *QInfo, e
 
 // qResultText explains a non-zero entry result.
 func qResultText(kind uint8, st uint32) string {
-	switch st {
-	case 0:
-		return "ok"
-	case 0x60:
-		return "no front buffer or an unusable size"
-	case 0x61:
-		return "the console is out of memory"
-	case 0x62:
-		return "bad scene name (use A-Z a-z 0-9 _ -, 1 to 32 characters)"
-	case 0x63:
-		return "the map did not load within the console's limit"
-	case 0x64:
-		return "Halo did not take the core save/load request in time"
-	case 0x65:
-		return "not in a game level (the menu map is up)"
-	case 0x67:
-		return "bad port or pad"
-	case 0x68:
-		return "the attract patch bytes are not what the RE says (nothing written)"
-	case 0x69:
-		return "the front buffer is larger than 1280x720"
-	case 0x70:
-		return "flushed before it ran"
+	if s, ok := map[uint32]string{
+		0:    "ok",
+		0x60: "no front buffer or an unusable size",
+		0x61: "the console is out of memory",
+		0x62: "bad scene name (use A-Z a-z 0-9 _ -, 1 to 32 characters)",
+		0x63: "the map did not load within the console's limit",
+		0x64: "Halo did not take the core save/load request in time",
+		0x65: "not in a game level (the menu map is up)",
+		0x67: "bad port or pad",
+		0x68: "the attract patch bytes are not what the RE says (nothing written)",
+		0x69: "the front buffer is larger than 1280x720",
+		0x70: "flushed before it ran",
+	}[st]; ok {
+		return s
 	}
 	if kind == qkScene {
-		switch st {
-		case 1:
-			return "scene file or core slot could not be opened (no such scene, or the disk refused)"
-		case 2:
-			return "a core save or load is already in progress"
+		if s, ok := map[uint32]string{
+			1: "scene file or core slot could not be opened (no such scene, or the disk refused)",
+			2: "a core save or load is already in progress",
+		}[st]; ok {
+			return s
 		}
 	}
 	return fmt.Sprintf("status %#x", st)

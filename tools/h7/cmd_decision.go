@@ -97,9 +97,12 @@ match: #N title (body|comment url): the line. Exit 0 with matches, 1 with none, 
 			repo := fs.String("repo", "", "the GitHub repository (default: the origin remote)")
 			file := fs.String("json", "", "read the issues from this gh JSON file instead of gh")
 			return func(c *Ctx, pos []string) int {
-				if len(pos) != 1 || !decisionIDRe.MatchString(pos[0]) {
-					fmt.Fprintln(c.Err, "h7 decision: give exactly one decision ID such as D-arch-160")
+				refuse := func(f string, a ...any) int {
+					fmt.Fprintf(c.Err, "h7 decision: "+f+"\n", a...)
 					return ExitRefused
+				}
+				if len(pos) != 1 || !decisionIDRe.MatchString(pos[0]) {
+					return refuse("give exactly one decision ID such as D-arch-160")
 				}
 				var raw []byte
 				var err error
@@ -110,13 +113,11 @@ match: #N title (body|comment url): the line. Exit 0 with matches, 1 with none, 
 						"--json", "number,title,url,body,comments").Output()
 				}
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 decision: cannot read the issues (%v); install the GitHub CLI or pass --json FILE\n", err)
-					return ExitRefused
+					return refuse("cannot read the issues (%v); install the GitHub CLI or pass --json FILE", err)
 				}
 				var issues []ghIssue
 				if err := json.Unmarshal(raw, &issues); err != nil {
-					fmt.Fprintf(c.Err, "h7 decision: bad JSON: %v\n", err)
-					return ExitRefused
+					return refuse("bad JSON: %v", err)
 				}
 				if *file == "" && len(issues) >= decisionLimit {
 					fmt.Fprintf(c.Err, "h7 decision: gh returned %d issues, the limit: older ones may be missing\n", len(issues))

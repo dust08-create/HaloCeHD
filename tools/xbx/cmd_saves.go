@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"flag"
 	"fmt"
 )
@@ -47,24 +46,20 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 						return c.Refuse("no-symbols", err.Error(), nil)
 					}
 					sym := tableLookup(t)
-					var reqs []PeekReq
+					var addrs []uint32
 					for _, n := range []string{"svs_ptr", "svs_state", "svs_free"} {
 						va, e := sym(n)
 						if e != nil {
 							return c.Refuse("no-scanner", "this build has no save scanner ("+n+" is not a symbol of build "+s.Hello.Tag+"; it is in dev builds from #857)", nil)
 						}
-						reqs = append(reqs, PeekReq{Addr: va, Len: 4})
+						addrs = append(addrs, va)
 					}
-					res, err := s.X.Peek(reqs, s.Deadline)
+					v, bad, err := s.X.peekU32s(addrs, s.Deadline)
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					var v [3]uint32
-					for i, r := range res {
-						if r.Status != 0 || len(r.Data) != 4 {
-							return c.Fail("the scanner variables are unreadable on the console")
-						}
-						v[i] = binary.LittleEndian.Uint32(r.Data)
+					if bad >= 0 {
+						return c.Fail("the scanner variables are unreadable on the console")
 					}
 					ptr, state, free := v[0], v[1], v[2]
 					c.Detail = fmt.Sprintf("tag=%s state=%d", s.Hello.Tag, state)

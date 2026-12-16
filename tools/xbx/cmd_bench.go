@@ -263,11 +263,10 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	if _, err := s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff); err != nil {
 		return nil, 0, err
 	}
-	in, err := s.Timings.Ints("telem_poll_ms", "telem_maxb")
+	poll, maxb, err := s.telemCfg()
 	if err != nil {
 		return nil, 0, err
 	}
-	poll, maxb := time.Duration(in[0])*time.Millisecond, in[1]
 	ctr0, _, err := s.counters(infos)
 	if err != nil {
 		return nil, 0, err
@@ -318,23 +317,12 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	for i := range us {
 		us[i] /= 1000.0
 	}
-	reqs := make([]PeekReq, 5)
-	for i, a := range ramAddrs {
-		reqs[i] = PeekReq{a, 4}
-	}
-	reps, err := s.X.Peek(reqs, s.Soon())
+	v, bad, err := s.X.peekU32s(ramAddrs[:], s.Soon())
 	if err != nil {
 		return nil, 0, err
 	}
-	if len(reps) != len(reqs) {
-		return nil, 0, fmt.Errorf("peak RAM peek: got %d replies, want %d", len(reps), len(reqs))
-	}
-	var v [5]uint32
-	for i, r := range reps {
-		if r.Status != 0 || len(r.Data) < 4 {
-			return nil, 0, fmt.Errorf("peak RAM peek failed at %#x (status %d)", ramAddrs[i], r.Status)
-		}
-		v[i] = le32(r.Data, 0)
+	if bad >= 0 {
+		return nil, 0, fmt.Errorf("peak RAM peek failed at %#x", ramAddrs[bad])
 	}
 	mb, err := calcReleasePeakRAMMB(v[0], v[1], v[2], v[3], v[4])
 	return us, mb, err

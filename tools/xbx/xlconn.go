@@ -52,31 +52,23 @@ type Session struct {
 	// AllowSaves lets Rm delete in the saves folder (#778). Only `rm --delete-saves` sets it.
 	AllowSaves bool
 	stopSeat   func()
-	layout   int8 // 0 not asked, 1 the build has the h720dev folders (#700), 2 it predates them
+	layout     int8 // 0 not asked, 1 the build has the h720dev folders (#700), 2 it predates them
 }
 
-// open2 binds UDP 7721 and says hello (the seat was checked by Open). A non-zero code
-// means the command must return it (2 refused, 1 failed, 3 console down). Close the session.
-func (c *Ctx) open2(bind string) (*Session, int) {
+// dialXL loads timings, resolves the console link, binds the UDP socket (retrying port-busy when
+// waitBusy is true), and returns an open XL link. If refusal != "", refusal is the refusal code.
+func dialXL(bind string, waitBusy bool) (Timings, linkPlan, int, *XL, string, error) {
 	t, err := loadTimings()
 	if err != nil {
-		return nil, c.Fail(err.Error())
-	}
-	timeout, err := c.DefaultTimeout()
-	if err != nil {
-		return nil, c.Fail(err.Error())
+		return nil, linkPlan{}, 0, nil, "", err
 	}
 	rc, err := loadRTOCfg(t)
 	if err != nil {
-		return nil, c.Fail(err.Error())
-	}
-	bc, err := loadBulkCfg(t)
-	if err != nil {
-		return nil, c.Fail(err.Error())
+		return nil, linkPlan{}, 0, nil, "", err
 	}
 	port, err := t.Int("xl_port")
 	if err != nil {
-		return nil, c.Fail(err.Error())
+		return nil, linkPlan{}, 0, nil, "", err
 	}
 	var (
 		conn     net.PacketConn
@@ -84,43 +76,56 @@ func (c *Ctx) open2(bind string) (*Session, int) {
 		uni, bcA *net.UDPAddr
 	)
 	if linkOverride != nil { // tests: the real client over loopback to the fake console
-		var lerr error
-		conn, plan, uni, bcA, lerr = linkOverride(port)
-		if lerr != nil {
-			return nil, c.Fail(lerr.Error())
+		if conn, plan, uni, bcA, err = linkOverride(port); err != nil {
+			return nil, linkPlan{}, 0, nil, "", err
 		}
 	} else {
 		var refusal string
-		plan, refusal, err = planLink(bind)
-		if refusal != "" {
-			return nil, c.Refuse(refusal, err.Error(), nil)
-		}
-		if err != nil {
-			return nil, c.Fail(err.Error())
-		}
-		retries, err := t.Int("port_busy_retries")
-		if err != nil {
-			return nil, c.Fail(err.Error())
-		}
-		pause, err := t.Millis("port_busy_ms")
-		if err != nil {
-			return nil, c.Fail(err.Error())
+		if plan, refusal, err = planLink(bind); refusal != "" || err != nil {
+			return nil, linkPlan{}, 0, nil, refusal, err
 		}
 		conn, err = bindUDP(plan.Link.Local, port)
-		// The previous xbx command may still be closing its socket (seen on hardware, back to back): ask again.
-		for i := 0; i < retries && errors.Is(err, errPortBusy); i++ {
-			time.Sleep(pause)
-			conn, err = bindUDP(plan.Link.Local, port)
-		}
-		if errors.Is(err, errPortBusy) {
-			return nil, c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another xbx command is running (one at a time)", port), nil)
+		if waitBusy && errors.Is(err, errPortBusy) {
+			in, ierr := t.Ints("port_busy_retries", "port_busy_ms")
+			if ierr != nil {
+				return nil, linkPlan{}, 0, nil, "", ierr
+			}
+			// The previous xbx command may still be closing its socket (seen on hardware, back to back): ask again.
+			for i := 0; i < in[0] && errors.Is(err, errPortBusy); i++ {
+				time.Sleep(time.Duration(in[1]) * time.Millisecond)
+				conn, err = bindUDP(plan.Link.Local, port)
+			}
+			if errors.Is(err, errPortBusy) {
+				return nil, linkPlan{}, 0, nil, "port-busy", fmt.Errorf("UDP %d is in use: another xbx command is running (one at a time)", port)
+			}
 		}
 		if err != nil {
-			return nil, c.Fail(err.Error())
+			return nil, linkPlan{}, 0, nil, "", err
 		}
 		uni, bcA = &net.UDPAddr{IP: plan.CIP, Port: port}, &net.UDPAddr{IP: net.IPv4bcast, Port: port}
 	}
-	x := newXL(conn, plan.CIP, uni, bcA, rc)
+	return t, plan, port, newXL(conn, plan.CIP, uni, bcA, rc), "", nil
+}
+
+// open2 binds UDP 7721 and says hello (the seat was checked by Open). A non-zero code
+// means the command must return it (2 refused, 1 failed, 3 console down). Close the session.
+func (c *Ctx) open2(bind string) (*Session, int) {
+	timeout, err := c.DefaultTimeout()
+	if err != nil {
+		return nil, c.Fail(err.Error())
+	}
+	t, plan, port, x, refusal, err := dialXL(bind, true)
+	if refusal != "" {
+		return nil, c.Refuse(refusal, err.Error(), nil)
+	}
+	if err != nil {
+		return nil, c.Fail(err.Error())
+	}
+	bc, err := loadBulkCfg(t)
+	if err != nil {
+		x.Close()
+		return nil, c.Fail(err.Error())
+	}
 	s := &Session{X: x, Timeout: timeout, Deadline: time.Now().Add(timeout), Plan: plan, Timings: t, Bulk: bc, Port: port}
 	s.Hello, s.HelloRTT, err = x.Hello(s.Deadline)
 	if errors.Is(err, errTimeout) {

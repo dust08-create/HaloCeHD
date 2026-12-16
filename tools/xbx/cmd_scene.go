@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -65,12 +64,7 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 						}
 					}
 				}
-				sort.SliceStable(rows, func(i, j int) bool {
-					if rows[i].Level != rows[j].Level {
-						return rows[i].Level < rows[j].Level
-					}
-					return rows[i].Name < rows[j].Name
-				})
+				sortScenes(rows)
 				var b strings.Builder
 				var out []map[string]any
 				for _, r := range rows {
@@ -182,8 +176,8 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 					}
 					diff := "1"
 					if da, err := s.Timings.Addr("difficulty_addr"); err == nil {
-						if r, err := s.X.Peek([]PeekReq{{da, 2}}, s.Soon()); err == nil && r[0].Status == 0 && le16(r[0].Data, 0) < 4 {
-							diff = fmt.Sprint(le16(r[0].Data, 0))
+						if d, ok, err := s.X.peek1(da, 2, s.Soon()); err == nil && ok && le16(d, 0) < 4 {
+							diff = fmt.Sprint(le16(d, 0))
 						}
 					}
 					// the owning folder's cap (D-proc-216): the oldest scene no table lists goes before the new one is written

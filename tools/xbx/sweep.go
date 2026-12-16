@@ -100,6 +100,17 @@ func sceneProtected(prot map[string]bool, f DevFolder, e LsEntry) bool {
 	return prot[strings.TrimSuffix(n, ".bin")]
 }
 
+func (s *Session) rmNote(e LsEntry, dry bool, res *SweepResult) bool {
+	if dry {
+		return true
+	}
+	if err := s.RmTree(e); err != nil {
+		res.Notes = append(res.Notes, fmt.Sprintf("%s: could not delete (%v)", e.Path, err))
+		return false
+	}
+	return true
+}
+
 // rotateDev deletes the oldest entries of folder f (already listed in es) until at most maxEntries
 // entries and maxBytes bytes (0: no byte cap) are left. It returns what it deleted and the entries
 // that remain.
@@ -134,11 +145,8 @@ func (s *Session) rotateDev(f DevFolder, es []LsEntry, maxEntries int, maxBytes 
 			break
 		}
 		e := es[i]
-		if !o.Dry {
-			if err := s.RmTree(e); err != nil {
-				res.Notes = append(res.Notes, fmt.Sprintf("%s: could not delete (%v)", e.Path, err))
-				break
-			}
+		if !s.rmNote(e, o.Dry, res) {
+			break
 		}
 		res.Removed = append(res.Removed, e.Path)
 		total -= sz[e.Path]
@@ -231,13 +239,9 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 		}
 		if f.Name == "xbx" && o.Wipe {
 			for _, e := range keep {
-				if !o.Dry {
-					if err := s.RmTree(e); err != nil {
-						res.Notes = append(res.Notes, fmt.Sprintf("%s: could not delete (%v)", e.Path, err))
-						continue
-					}
+				if s.rmNote(e, o.Dry, res) {
+					res.Wiped++
 				}
-				res.Wiped++
 			}
 			continue
 		}
@@ -253,13 +257,9 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 }
 
 func (s *Session) removeOrphan(e LsEntry, o SweepOpts, res *SweepResult) {
-	if !o.Dry {
-		if err := s.Rm(e.Path, false, s.Soon()); err != nil {
-			res.Notes = append(res.Notes, fmt.Sprintf("%s: could not delete (%v)", e.Path, err))
-			return
-		}
+	if s.rmNote(e, o.Dry, res) {
+		res.Removed = append(res.Removed, e.Path)
 	}
-	res.Removed = append(res.Removed, e.Path)
 }
 
 // moveLegacy renames a legacy root entry into h720dev. A burst folder moves folder by folder (the new
