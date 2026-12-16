@@ -434,12 +434,12 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			m = sxBareRe.FindStringSubmatch(code)
 		}
 		var rest string
+		var t []string
 		switch {
 		case m != nil:
 			name, rest, pendingLine, current = m[1], m[2], i+1, -1
 			labels = append(labels, lab{name, i + 1, false})
-		case sxThunkRe.MatchString(code):
-			t := sxThunkRe.FindStringSubmatch(code)
+		case func() bool { t = sxThunkRe.FindStringSubmatch(code); return t != nil }():
 			labels = append(labels, lab{t[1], i + 1, true})
 			pendingLine, current = 0, -1
 			continue
@@ -532,11 +532,7 @@ func sxBuild(files map[string]string) *sxIndex {
 	slices.Sort(ix.FileNames)
 	for _, rel := range ix.FileNames {
 		text := ix.Files[rel]
-		fname := rel[strings.LastIndexByte(rel, '/')+1:]
-		ext := ""
-		if i := strings.LastIndexByte(strings.TrimLeft(fname, "."), '.'); i >= 0 {
-			ext = strings.TrimLeft(fname, ".")[i+1:]
-		}
+		ext := strings.TrimPrefix(path.Ext(strings.TrimLeft(path.Base(rel), ".")), ".")
 		var f []*sxSym
 		var g []*sxGlob
 		switch ext {

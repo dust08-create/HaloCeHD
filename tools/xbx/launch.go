@@ -45,6 +45,13 @@ func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 	return s.waitBoot(old, wantTag, t0, nil)
 }
 
+func stepDeadline(end time.Time) time.Time {
+	if try := time.Now().Add(2 * time.Second); try.Before(end) {
+		return try
+	}
+	return end
+}
+
 // waitBoot polls the hello until a boot id other than old answers (up to deploy_boot_s). stuck, when
 // given, runs about every 2 s while the old boot is still answering after the request: a non-nil error ends the
 // wait (the console refused the request and will not go down).
@@ -60,11 +67,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 	end := time.Now().Add(limit)
 	nextCheck := t0.Add(stuckEvery)
 	for time.Now().Before(end) {
-		try := time.Now().Add(2 * time.Second)
-		if try.After(end) {
-			try = end
-		}
-		h, _, err := s.X.Hello(try)
+		h, _, err := s.X.Hello(stepDeadline(end))
 		if err == nil && h.Boot != old {
 			if wantTag != "" && h.Tag != wantTag {
 				return nil, fmt.Errorf("the console came back (boot id %08x) as build %q, not %q: it did not boot the image that was asked for", h.Boot, h.Tag, wantTag)
@@ -169,11 +172,7 @@ func (s *Session) waitFrames(res *BootResult, t0 time.Time) error {
 	var p0 uint32
 	have := false
 	for time.Now().Before(end) {
-		try := time.Now().Add(2 * time.Second)
-		if try.After(end) {
-			try = end
-		}
-		st, _, err := s.X.Status(try)
+		st, _, err := s.X.Status(stepDeadline(end))
 		if err == nil {
 			if st.Boot != res.Hello.Boot {
 				return fmt.Errorf("the console rebooted again (boot id %08x -> %08x) before its frames were confirmed", res.Hello.Boot, st.Boot)
@@ -200,30 +199,23 @@ var framesLimit time.Duration
 // framesPoll is the pause between the status reads that prove the Present counter advances; tests shorten it.
 var framesPoll = 250 * time.Millisecond
 
+var relaunchErrs = []string{
+	1:  "bad request value",
+	2:  "HalReturnToFirmware's stock bytes were not saved",
+	3:  "the profiler's IDT hook is in: poke prof_req=u32:2 first",
+	4:  "the slow-disk hook is in: turn ds_req off first",
+	5:  "no image name",
+	6:  "no LaunchDataPage memory (dev region cap?)",
+	7:  "no STICKY carrier",
+	8:  "the D: link cannot be read (no game root)",
+	9:  "no name and the running image is not under the game root",
+	10: "empty or bad name",
+	11: "path too long for the launch page",
+}
+
 func relaunchErrText(e uint32) string {
-	switch e {
-	case 1:
-		return "bad request value"
-	case 2:
-		return "HalReturnToFirmware's stock bytes were not saved"
-	case 3:
-		return "the profiler's IDT hook is in: poke prof_req=u32:2 first"
-	case 4:
-		return "the slow-disk hook is in: turn ds_req off first"
-	case 5:
-		return "no image name"
-	case 6:
-		return "no LaunchDataPage memory (dev region cap?)"
-	case 7:
-		return "no STICKY carrier"
-	case 8:
-		return "the D: link cannot be read (no game root)"
-	case 9:
-		return "no name and the running image is not under the game root"
-	case 10:
-		return "empty or bad name"
-	case 11:
-		return "path too long for the launch page"
+	if int(e) < len(relaunchErrs) && relaunchErrs[e] != "" {
+		return relaunchErrs[e]
 	}
 	return "unknown"
 }

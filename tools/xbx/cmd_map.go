@@ -3,10 +3,19 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
 )
+
+func walkMenuLogs(c *Ctx, s *Session, pm PadMap, steps []MenuStep, look bool, to io.Writer) ([]MenuLog, error) {
+	return s.WalkMenu(pm, c.Ticket, steps, look, func(l MenuLog) {
+		if !c.JSON {
+			fmt.Fprintf(to, "%s\n", logLine(l))
+		}
+	})
+}
 
 // map NAME: the game's own menus, driven live (D-proc-153). menu: where am I, or walk a route.
 
@@ -141,11 +150,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					if len(steps) < 4 {
 						return c.Fail("data/menus.tsv needs the routes campaign-open and campaign-go")
 					}
-					logs, err := s.WalkMenu(pm, c.Ticket, steps, *look, func(l MenuLog) {
-						if !c.JSON {
-							c.Errorf("%s\n", logLine(l))
-						}
-					})
+					logs, err := walkMenuLogs(c, s, pm, steps, *look, c.Err)
 					if err != nil {
 						if mf, ok := err.(*MenuFail); ok {
 							c.Detail = "menu stop " + mf.Why
@@ -249,11 +254,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 						c.Emit(map[string]any{"ok": true, "screen": sc}, "screen: "+sc.String()+"\n")
 						return ExitOK
 					}
-					logs, err := s.WalkMenu(pm, c.Ticket, steps, *look, func(l MenuLog) {
-						if !c.JSON {
-							c.Printf("%s\n", logLine(l))
-						}
-					})
+					logs, err := walkMenuLogs(c, s, pm, steps, *look, c.Out)
 					if err != nil {
 						if mf, ok := err.(*MenuFail); ok {
 							return c.Fail(mf.Error())

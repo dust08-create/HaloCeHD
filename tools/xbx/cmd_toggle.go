@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"strings"
@@ -65,27 +66,24 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					return c.Refuse("bad-action", fmt.Sprintf("action %q: want on, off or show", act), nil)
 				}
 				return c.withSession(func(s *Session) int {
-					sym, err := s.symsFor(t.Symbol, t.State)
-					if err != nil {
-						return c.Refuse("no-symbols", err.Error(), nil)
+					sym, rc := c.needSyms(s, t.Symbol, t.State)
+					if rc != 0 {
+						return rc
 					}
-					setAddr, err := parseAddr(t.Symbol, sym)
-					if err != nil {
-						return c.Refuse("no-symbols", err.Error(), nil)
-					}
-					stAddr, err := parseAddr(t.State, sym)
-					if err != nil {
+					setAddr, e1 := parseAddr(t.Symbol, sym)
+					stAddr, e2 := parseAddr(t.State, sym)
+					if err := cmp.Or(e1, e2); err != nil {
 						return c.Refuse("no-symbols", err.Error(), nil)
 					}
 					read := func() (string, []byte, error) {
-						r, err := s.X.Peek([]PeekReq{{stAddr, t.stateWidth()}}, s.Deadline)
+						d, ok, err := s.X.peek1(stAddr, t.stateWidth(), s.Deadline)
 						if err != nil {
 							return "", nil, err
 						}
-						if r[0].Status != 0 {
+						if !ok {
 							return "", nil, fmt.Errorf("the state %s (%#x) is not readable on the console: is this a dev build?", t.State, stAddr)
 						}
-						return t.stateOf(r[0].Data), r[0].Data, nil
+						return t.stateOf(d), d, nil
 					}
 					before, raw, err := read()
 					if err != nil {
@@ -119,14 +117,11 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					if sts[0] != 0 {
 						return c.Fail(fmt.Sprintf("toggle %s: writing %s (%#x): %s", t.Name, t.Symbol, setAddr, pokeStatusText(sts[0])))
 					}
-					verify, err := s.Timings.Millis("toggle_verify_ms")
+					in, err := s.Timings.Ints("toggle_verify_ms", "toggle_poll_ms")
 					if err != nil {
 						return c.Fail(err.Error())
 					}
-					poll, err := s.Timings.Millis("toggle_poll_ms")
-					if err != nil {
-						return c.Fail(err.Error())
-					}
+					verify, poll := time.Duration(in[0])*time.Millisecond, time.Duration(in[1])*time.Millisecond
 					want := act
 					if pulse {
 						want = "off"

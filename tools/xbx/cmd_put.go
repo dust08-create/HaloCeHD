@@ -107,16 +107,14 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 						files = append(files, f)
 					}
 				}
-				for _, f := range files {
-					if bootFile(f.Remote) && !*bootOK {
-						return c.Refuse("boot-file", fmt.Sprintf("%s is a boot file: a raw put could replace what the console boots. --boot-file allows it", f.Remote), nil)
-					}
-				}
 				if len(files) == 0 {
 					return c.Refuse("nothing", "there is no file to send (empty folder?)", nil)
 				}
 				var total int64
 				for _, f := range files {
+					if bootFile(f.Remote) && !*bootOK {
+						return c.Refuse("boot-file", fmt.Sprintf("%s is a boot file: a raw put could replace what the console boots. --boot-file allows it", f.Remote), nil)
+					}
 					total += f.Size
 				}
 				if *dry {

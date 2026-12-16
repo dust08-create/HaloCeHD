@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 )
 
@@ -43,13 +42,7 @@ func carouselPresses(levels []string, from, to string) ([]string, error) {
 	return out, nil
 }
 
-func menuLastPath() (string, error) {
-	a, err := agentDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(a, "menu_last.json"), nil
-}
+func menuLastPath() (string, error) { return agentPath("menu_last.json") }
 
 func readMenuLast() string {
 	p, err := menuLastPath()

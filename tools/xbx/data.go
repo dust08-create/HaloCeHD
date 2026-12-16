@@ -83,12 +83,20 @@ func loadTimings() (Timings, error) {
 	return t, nil
 }
 
-func (t Timings) Int(key string) (int, error) {
+func (t Timings) raw(key string) (string, error) {
 	v, ok := t[key]
 	if !ok {
-		return 0, fmt.Errorf("data/timings.tsv has no key %q", key)
+		return "", fmt.Errorf("data/timings.tsv has no key %q", key)
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(v))
+	return strings.TrimSpace(v), nil
+}
+
+func (t Timings) Int(key string) (int, error) {
+	v, err := t.raw(key)
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(v)
 	if err != nil {
 		return 0, fmt.Errorf("data/timings.tsv key %q: %v", key, err)
 	}

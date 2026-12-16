@@ -45,9 +45,12 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 			fs.Func("defines", "", func(s string) error { a.defines, a.defSet = s, true; return nil })
 			fs.Func("cave-size", "", func(s string) error { a.caveSize, a.caveSet = s, true; return nil })
 			return func(c *Ctx, pos []string) int {
-				if len(pos) > 0 {
-					fmt.Fprintf(c.Err, "h7 info: unexpected %s\n", pos[0])
+				fail := func(f string, a ...any) int {
+					fmt.Fprintf(c.Err, "h7 info: "+f+"\n", a...)
 					return ExitRefused
+				}
+				if len(pos) > 0 {
+					return fail("unexpected %s", pos[0])
 				}
 				if a.root == "" {
 					wd, err := os.Getwd()
@@ -61,13 +64,11 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 				}
 				r, err := LoadRecipe(a.recipeDir)
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 info: %v\n", err)
-					return ExitRefused
+					return fail("%v", err)
 				}
 				out, err := r.Info(a, os.LookupEnv)
 				if err != nil {
-					fmt.Fprintf(c.Err, "h7 info: %v\n", err)
-					return ExitRefused
+					return fail("%v", err)
 				}
 				if asJSON {
 					fmt.Fprint(c.Out, out)

@@ -48,13 +48,8 @@ type StreamField struct {
 
 // Width is the bytes of one element (a text field counts as one element of Size bytes).
 func (f StreamField) Width() int {
-	switch f.Type {
-	case xtU8:
-		return 1
-	case xtU16:
-		return 2
-	case xtU32, xtS32, xtF32:
-		return 4
+	if w := map[int]int{xtU8: 1, xtU16: 2, xtU32: 4, xtS32: 4, xtF32: 4}[f.Type]; w > 0 {
+		return w
 	}
 	return f.Size
 }
@@ -131,27 +126,17 @@ func (s StreamInfo) Num(name string, rec []byte) (float64, bool) {
 }
 
 func decodeElem(typ int, b []byte) any {
-	switch typ {
-	case xtU8:
-		if len(b) >= 1 {
-			return uint64(b[0])
-		}
-	case xtU16:
-		if len(b) >= 2 {
-			return uint64(binary.LittleEndian.Uint16(b))
-		}
-	case xtU32:
-		if len(b) >= 4 {
-			return uint64(binary.LittleEndian.Uint32(b))
-		}
-	case xtS32:
-		if len(b) >= 4 {
-			return int64(int32(binary.LittleEndian.Uint32(b)))
-		}
-	case xtF32:
-		if len(b) >= 4 {
-			return float64(math.Float32frombits(binary.LittleEndian.Uint32(b)))
-		}
+	switch {
+	case typ == xtU8 && len(b) >= 1:
+		return uint64(b[0])
+	case typ == xtU16 && len(b) >= 2:
+		return uint64(binary.LittleEndian.Uint16(b))
+	case typ == xtU32 && len(b) >= 4:
+		return uint64(binary.LittleEndian.Uint32(b))
+	case typ == xtS32 && len(b) >= 4:
+		return int64(int32(binary.LittleEndian.Uint32(b)))
+	case typ == xtF32 && len(b) >= 4:
+		return float64(math.Float32frombits(binary.LittleEndian.Uint32(b)))
 	}
 	return nil
 }

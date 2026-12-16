@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net"
 	"sync"
 	"time"
 )
@@ -38,39 +37,10 @@ func consoleSilent(_ *Lock) bool {
 		probeState.last = n
 	}
 	probeState.mu.Unlock()
-	t, err := loadTimings()
+	_, _, _, x, _, err := dialXL("", false)
 	if err != nil {
 		return false
 	}
-	rc, err := loadRTOCfg(t)
-	if err != nil {
-		return false
-	}
-	port, err := t.Int("xl_port")
-	if err != nil {
-		return false
-	}
-	var (
-		conn     net.PacketConn
-		plan     linkPlan
-		uni, bcA *net.UDPAddr
-	)
-	if linkOverride != nil {
-		var lerr error
-		if conn, plan, uni, bcA, lerr = linkOverride(port); lerr != nil {
-			return false
-		}
-	} else {
-		var refusal string
-		if plan, refusal, err = planLink(""); refusal != "" || err != nil {
-			return false
-		}
-		if conn, err = bindUDP(plan.Link.Local, port); err != nil {
-			return false
-		}
-		uni, bcA = &net.UDPAddr{IP: plan.CIP, Port: port}, &net.UDPAddr{IP: net.IPv4bcast, Port: port}
-	}
-	x := newXL(conn, plan.CIP, uni, bcA, rc)
 	defer x.Close()
 	_, _, err = x.Hello(time.Now().Add(probeWait))
 	return errorsIsDown(err)

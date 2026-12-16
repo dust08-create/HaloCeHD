@@ -411,6 +411,7 @@ func (m *merger) do(ctx context.Context) int {
 		return m.run(ctx, m.root, "gh", append(args, "-R", repoSlug)...)
 	}
 	ghs := func(args ...string) string { s, _ := gh(args...); return s }
+	issueField := func(id, f string) string { return ghs("issue", "view", id, "--json", f, "-q", "."+f) }
 	git := func(dir string, args ...string) (string, error) { return m.run(ctx, dir, "git", args...) }
 	fail := func(err error) int { say("TOOL  %v", err); return ExitTool }
 	if !dirExists(W) {
@@ -456,7 +457,7 @@ func (m *merger) do(ctx context.Context) int {
 		return refuse("%s", why)
 	}
 	if st, _ := gh("pr", "view", B, "--json", "state", "-q", ".state"); st != "OPEN" {
-		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", ghs("issue", "view", T, "--json", "title", "-q", ".title"), "--body", fmt.Sprintf("Closes #%s", T))
+		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", issueField(T, "title"), "--body", fmt.Sprintf("Closes #%s", T))
 		if err != nil {
 			return fail(err)
 		}
@@ -484,7 +485,7 @@ func (m *merger) do(ctx context.Context) int {
 	git(repo, "branch", "-D", B)
 	git(repo, "push", "-q", "origin", "--delete", B)
 	head, _ := git(repo, "rev-parse", "--short", "HEAD")
-	if st, _ := gh("issue", "view", T, "--json", "state", "-q", ".state"); st == "OPEN" {
+	if issueField(T, "state") == "OPEN" {
 		line := ""
 		if rep.Ratchet != nil {
 			line = " " + rep.Ratchet.Line()
@@ -492,9 +493,9 @@ func (m *merger) do(ctx context.Context) int {
 		gh("issue", "close", T, "-c", fmt.Sprintf("Merged by h7 merge (main %s).%s", head, line))
 	}
 	say("#%s merged; main %s", T, head)
-	if p := regexp.MustCompile(`Parent: #(\d+)`).FindStringSubmatch(ghs("issue", "view", T, "--json", "body", "-q", ".body")); p != nil && ghs("issue", "view", p[1], "--json", "state", "-q", ".state") == "OPEN" {
+	if p := regexp.MustCompile(`Parent: #(\d+)`).FindStringSubmatch(issueField(T, "body")); p != nil && issueField(p[1], "state") == "OPEN" {
 		left, _ := gh("issue", "list", "--state", "open", "--search", fmt.Sprintf("\"Parent: #%s\" in:body", p[1]), "--limit", "100", "--json", "number", "-q", `[.[].number|tostring]|join(" ")`)
-		todo := strings.Count(ghs("issue", "view", p[1], "--json", "body", "-q", ".body"), "- [ ]")
+		todo := strings.Count(issueField(p[1], "body"), "- [ ]")
 		if left == "" && todo == 0 {
 			gh("issue", "close", p[1], "-c", fmt.Sprintf("Closed by h7 merge: its last child #%s merged (D-proc-247).", T))
 			say("parent #%s CLOSED (no open child left)", p[1])

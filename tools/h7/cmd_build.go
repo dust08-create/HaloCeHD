@@ -104,10 +104,13 @@ type planned struct {
 }
 
 func runBuild(c *Ctx, a *buildArgs) int {
+	fail := func(f string, args ...any) int {
+		fmt.Fprintf(c.Err, "h7 build: "+f+"\n", args...)
+		return ExitRefused
+	}
 	root, r, err := resolveRoot(a)
 	if err != nil {
-		fmt.Fprintf(c.Err, "h7 build: %v\n", err)
-		return ExitRefused
+		return fail("%v", err)
 	}
 	var plan []planned
 	if a.all {
@@ -121,16 +124,14 @@ func runBuild(c *Ctx, a *buildArgs) int {
 			}
 			sp, err := resolve(a, r, root, f.Name, tag)
 			if err != nil {
-				fmt.Fprintf(c.Err, "h7 build: %s: %v\n", f.Name, err)
-				return ExitRefused
+				return fail("%s: %v", f.Name, err)
 			}
 			plan = append(plan, planned{sp: sp, name: f.Name})
 		}
 	} else {
 		sp, err := resolve(a, r, root, a.flavour, a.tag)
 		if err != nil {
-			fmt.Fprintf(c.Err, "h7 build: %v\n", err)
-			return ExitRefused
+			return fail("%v", err)
 		}
 		plan = append(plan, planned{sp: sp, name: sp.fl.Name})
 	}
@@ -159,8 +160,7 @@ func runBuild(c *Ctx, a *buildArgs) int {
 	wg.Wait()
 	code := ExitPass
 	if built == 0 {
-		fmt.Fprintln(c.Err, "h7 build: nothing was built: every flavour was skipped")
-		return ExitRefused
+		return fail("nothing was built: every flavour was skipped")
 	}
 	for i, p := range plan {
 		if p.sp == nil {
@@ -170,15 +170,10 @@ func runBuild(c *Ctx, a *buildArgs) int {
 			fmt.Fprintf(c.Out, "== %s\n", p.name)
 		}
 		io.Copy(c.Out, &outs[i])
-		if errs[i] != nil {
-			if pctx.Err() != nil {
-				errs[i] = ctxCause(pctx)
-			} else if errors.Is(errs[i], context.Canceled) {
-				continue // cancelled by a sibling's failure
-			}
-			fmt.Fprintf(c.Err, "h7 build: %s: %v\n", p.name, errs[i])
+		if e, show := buildItemErr(pctx, errs[i]); show {
+			fmt.Fprintf(c.Err, "h7 build: %s: %v\n", p.name, e)
 			var rf refused
-			if errors.As(errs[i], &rf) {
+			if errors.As(e, &rf) {
 				code = max(code, ExitRefused)
 			} else if code == ExitPass {
 				code = ExitFail
@@ -186,6 +181,16 @@ func runBuild(c *Ctx, a *buildArgs) int {
 		}
 	}
 	return code
+}
+
+func buildItemErr(pctx context.Context, err error) (error, bool) {
+	if err == nil {
+		return nil, false
+	}
+	if pctx.Err() != nil {
+		return ctxCause(pctx), true
+	}
+	return err, !errors.Is(err, context.Canceled) // cancelled by a sibling's failure
 }
 
 // excluded says why a flavour has no build under the variants of an --all run ("" = it has one).

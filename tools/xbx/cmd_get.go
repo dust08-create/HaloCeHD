@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -91,7 +92,7 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 						if single {
 							dest[n] = local
 						} else {
-							dest[n] = filepath.Join(local, path_base(n))
+							dest[n] = filepath.Join(local, path.Base(n))
 						}
 						names = append(names, n)
 					}
@@ -120,11 +121,4 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 			}
 		},
 	})
-}
-
-func path_base(n string) string {
-	if i := strings.LastIndexByte(n, '/'); i >= 0 {
-		return n[i+1:]
-	}
-	return n
 }

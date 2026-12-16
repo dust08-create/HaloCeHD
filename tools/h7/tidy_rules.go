@@ -23,8 +23,9 @@ type tidyRule struct {
 	Kind, Folder, Mode, Pattern, Skip string
 	MaxMB                             int64
 	AgeDays, Keep                     int
-	Note                              string
 }
+
+func (r tidyRule) maxAge() time.Duration { return time.Duration(r.AgeDays) * 24 * time.Hour }
 
 func parseTidyRules(b []byte) ([]tidyRule, error) {
 	var out []tidyRule
@@ -53,7 +54,7 @@ func parseTidyRules(b []byte) ([]tidyRule, error) {
 		if e1 != nil || e2 != nil || e3 != nil {
 			return nil, fmt.Errorf("tidy.tsv line %d: a number column is not a number", n+1)
 		}
-		out = append(out, tidyRule{p[0], p[1], p[2], p[3], p[4], mb, int(age), int(keep), p[8]})
+		out = append(out, tidyRule{p[0], p[1], p[2], p[3], p[4], mb, int(age), int(keep)})
 	}
 	return out, nil
 }
@@ -130,21 +131,18 @@ func (t *tidy) holdsCwd(p string) bool {
 }
 
 func (t *tidy) folder(f string) string {
-	switch {
-	case f == "root:":
-		return t.Project
-	case strings.HasPrefix(f, "repo:"):
-		return filepath.Join(t.Repo, strings.TrimPrefix(f, "repo:"))
-	case f == "wt:":
-		return filepath.Join(t.Project, "wt")
-	case f == "gate:":
-		return t.GateDir
-	case f == "trash:":
-		return trashDir(t.Project)
-	case strings.HasPrefix(f, "agent:"):
-		return filepath.Join(t.Project, "agent", strings.TrimPrefix(f, "agent:"))
+	if s, ok := strings.CutPrefix(f, "repo:"); ok {
+		return filepath.Join(t.Repo, s)
 	}
-	return ""
+	if s, ok := strings.CutPrefix(f, "agent:"); ok {
+		return filepath.Join(t.Project, "agent", s)
+	}
+	return map[string]string{
+		"root:":  t.Project,
+		"wt:":    filepath.Join(t.Project, "wt"),
+		"gate:":  t.GateDir,
+		"trash:": trashDir(t.Project),
+	}[f]
 }
 
 func (t *tidy) rel(p string) string {
@@ -252,9 +250,9 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 		return
 	}
 	type unit struct {
-		name, p string
-		size    int64
-		mt      time.Time
+		p    string
+		size int64
+		mt   time.Time
 	}
 	var us []unit
 	for _, e := range ents {
@@ -308,9 +306,9 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 			if ti.Newest.IsZero() {
 				ti.Newest = fi.ModTime()
 			}
-			us = append(us, unit{name, p, ti.Size, ti.Newest})
+			us = append(us, unit{p, ti.Size, ti.Newest})
 		} else {
-			us = append(us, unit{name, p, fi.Size(), fi.ModTime()})
+			us = append(us, unit{p, fi.Size(), fi.ModTime()})
 		}
 	}
 	slices.SortFunc(us, func(a, b unit) int { return b.mt.Compare(a.mt) })
@@ -322,7 +320,7 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 			rest += u.size
 			continue
 		}
-		if r.AgeDays > 0 && t.Now.Sub(u.mt) >= time.Duration(r.AgeDays)*24*time.Hour {
+		if r.AgeDays > 0 && t.Now.Sub(u.mt) >= r.maxAge() {
 			take[i], why[i] = true, fmt.Sprintf("untouched %d days", int(t.Now.Sub(u.mt).Hours()/24))
 			continue
 		}
@@ -581,7 +579,7 @@ func (t *tidy) gatewt(ctx context.Context, r tidyRule) {
 		if ti.Newest.IsZero() {
 			ti.Newest = fi.ModTime()
 		}
-		if t.Now.Sub(ti.Newest) < time.Duration(r.AgeDays)*24*time.Hour {
+		if t.Now.Sub(ti.Newest) < r.maxAge() {
 			continue
 		}
 		if _, ok := known[norm(p)]; !ok {
@@ -677,7 +675,7 @@ func (t *tidy) expire(ctx context.Context, r tidyRule) {
 				}
 			}
 		}
-		if t.Now.Sub(ref) < time.Duration(r.AgeDays)*24*time.Hour {
+		if t.Now.Sub(ref) < r.maxAge() {
 			continue
 		}
 		ti := walkInfo(ctx, p, "")
