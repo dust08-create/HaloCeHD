@@ -164,8 +164,18 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					if !ok {
 						return fmt.Errorf("no frame stream on console (has: %s)", streamNames(infos))
 					}
+					t, err := s.Symbols()
+					if err != nil {
+						return err
+					}
+					var ramAddrs [5]uint32
+					for i, name := range []string{"dv_avail_tot", "dv_avail_min", "dv_avail_now", "dv_mem", "dv_img"} {
+						if ramAddrs[i], err = tableLookup(t)(name); err != nil {
+							return err
+						}
+					}
 					for i, tg := range targets {
-						fms, peakMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames)
+						fms, peakMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
 						if err != nil {
 							return err
 						}
@@ -198,11 +208,13 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				baseAcc := make([]sceneAcc, len(targets))
 				var baseTag, headTag string
 				for i := 0; i < *samples; i++ {
-					for _, st := range []struct {
+					sts := [2]struct {
 						rem, ftag string
 						acc       []sceneAcc
 						tag       *string
-					}{{remBase, baseFTag, baseAcc, &baseTag}, {remHead, headFTag, headAcc, &headTag}} {
+					}{{remBase, baseFTag, baseAcc, &baseTag}, {remHead, headFTag, headAcc, &headTag}}
+					for j := range sts {
+						st := sts[j^i&1] // ABBA: odd passes run head first to cancel linear drift
 						r, err := s.Relaunch(st.rem, "", 0, 0)
 						if err != nil {
 							return c.Fatal(s, err)
@@ -233,18 +245,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 	})
 }
 
-func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int) ([]float64, float64, error) {
-	t, err := s.Symbols()
-	if err != nil {
-		return nil, 0, err
-	}
-	sym := tableLookup(t)
-	var ramAddrs [5]uint32
-	for i, name := range []string{"dv_avail_tot", "dv_avail_min", "dv_avail_now", "dv_mem", "dv_img"} {
-		if ramAddrs[i], err = sym(name); err != nil {
-			return nil, 0, err
-		}
-	}
+func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int, ramAddrs [5]uint32) ([]float64, float64, error) {
 	// Reset dv_avail_min before loading so peak RAM captures both load and steady-state.
 	sts, err := s.X.Poke([]PokeReq{{ramAddrs[1], []byte{0xFF, 0xFF, 0xFF, 0xFF}}}, s.Soon())
 	if err != nil {
@@ -315,7 +316,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		return nil, 0, fmt.Errorf("scene %s: collected 0 frame_us records", tg.name)
 	}
 	if len(us) > wantFrames {
-		us = us[:wantFrames]
+		us = us[len(us)-wantFrames:] // keep the latest frames: skip streaming warm-up
 	}
 	for i := range us {
 		us[i] /= 1000.0
@@ -328,6 +329,9 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	if err != nil {
 		return nil, 0, err
 	}
+	if len(reps) != len(reqs) {
+		return nil, 0, fmt.Errorf("peak RAM peek: got %d replies, want %d", len(reps), len(reqs))
+	}
 	var v [5]uint32
 	for i, r := range reps {
 		if r.Status != 0 || len(r.Data) < 4 {
@@ -335,11 +339,12 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		}
 		v[i] = le32(r.Data, 0)
 	}
-	return us, calcReleasePeakRAMMB(v[0], v[1], v[2], v[3], v[4]), nil
+	mb, err := calcReleasePeakRAMMB(v[0], v[1], v[2], v[3], v[4])
+	return us, mb, err
 }
 
 // calcReleasePeakRAMMB computes Release peak RAM in MiB: total - avail_min*4K - (dv_mem + dv_img).
-func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) float64 {
+func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) (float64, error) {
 	if tot == 0 {
 		tot = 32768 // 128 MiB in 4 KiB pages
 	}
@@ -347,14 +352,11 @@ func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) float64 
 	if avail == 0xFFFFFFFF {
 		avail = availNow
 	}
-	var used int64
-	if tot > avail {
-		used = int64(tot-avail) * 4096
+	used, dev := int64(tot-avail)*4096, int64(dvMem)+int64(dvImg)
+	if avail > tot || used <= dev {
+		return 0, fmt.Errorf("impossible RAM reading: tot=%d avail=%d dv_mem+dv_img=%d", tot, avail, dev)
 	}
-	if dev := int64(dvMem) + int64(dvImg); used > dev {
-		return float64(used-dev) / (1024 * 1024)
-	}
-	return 0
+	return float64(used-dev) / (1024 * 1024), nil
 }
 
 func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap float64) BenchBuild {
