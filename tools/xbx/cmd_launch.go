@@ -48,7 +48,7 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 				return c.withSession(func(s *Session) int {
 					if *nowait {
 						if err := s.requireSlotFree(); err != nil {
-							return c.Fail(err.Error())
+							return c.FailErr(err)
 						}
 						if err := s.X.Reboot(s.Soon()); err != nil {
 							return c.Fatal(s, err)

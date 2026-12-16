@@ -79,14 +79,14 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 					if *hz <= 0 {
 						n, err := s.Timings.Int("soak_hz")
 						if err != nil {
-							return c.Fail(err.Error())
+							return c.FailErr(err)
 						}
 						*hz = n
 					}
 					if *slow <= 0 {
 						d, err := s.Timings.Millis("soak_slow_ms")
 						if err != nil {
-							return c.Fail(err.Error())
+							return c.FailErr(err)
 						}
 						*slow = d
 					}
@@ -209,19 +209,12 @@ func runSoak(x *XL, hz int, dur, cmdDeadline, slow time.Duration, progress func(
 	rep.Datagrams = x.Sent.Load() - sent0
 	rep.RTOms = ms(x.RTO())
 	rep.Last = lastSt
-	if len(lat) > 0 {
-		sorted := append([]float64(nil), lat...)
-		sort.Float64s(sorted)
-		sum := 0.0
-		for _, v := range sorted {
-			sum += v
-			if v > ms(slow) {
-				rep.Slow++
-			}
+	for _, v := range lat {
+		if v > rep.SlowMS {
+			rep.Slow++
 		}
-		rep.Min, rep.Max, rep.Avg = sorted[0], sorted[len(sorted)-1], sum/float64(len(sorted))
-		rep.P50, rep.P90, rep.P99 = pct(sorted, 50), pct(sorted, 90), pct(sorted, 99)
 	}
+	rep.Min, rep.Avg, rep.P50, rep.P90, rep.P99, rep.Max = sampleStats(lat)
 	if len(first) > 0 {
 		sort.Float64s(first)
 		rep.FirstP99 = pct(first, 99)

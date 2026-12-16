@@ -106,21 +106,17 @@ func readLog() ([]logEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(p)
+	var out []logEntry
+	err = scanFile(p, func(sc *bufio.Scanner) error {
+		for sc.Scan() {
+			if e, ok := parseLogLine(sc.Text()); ok {
+				out = append(out, e)
+			}
+		}
+		return sc.Err()
+	})
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	var out []logEntry
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 16<<20)
-	for sc.Scan() {
-		if e, ok := parseLogLine(sc.Text()); ok {
-			out = append(out, e)
-		}
-	}
-	return out, sc.Err()
+	return out, err
 }

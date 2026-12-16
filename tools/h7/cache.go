@@ -171,6 +171,7 @@ func (c *buildCache) put(key string, a *artifacts) {
 	if err != nil {
 		return
 	}
+	fail := func() { os.RemoveAll(tmp) }
 	var facts strings.Builder
 	fmt.Fprintf(&facts, "caveused %d\nasmused %d\noccsize %d\nimageend %d\ncaversize %d\nva %d\nraw %d\nboot %d\n", a.CaveUsed, a.AsmUsed, a.OccSize, a.ImageEnd, a.CaveRS, a.VA, a.Raw, a.Boot)
 	for _, name := range cacheFiles {
@@ -179,19 +180,19 @@ func (c *buildCache) put(key string, a *artifacts) {
 			continue
 		}
 		if os.WriteFile(filepath.Join(tmp, name), b, 0o644) != nil {
-			os.RemoveAll(tmp)
+			fail()
 			return
 		}
 		fmt.Fprintf(&facts, "file %s %d %s\n", name, len(b), sha256hex(b))
 	}
 	if os.WriteFile(filepath.Join(tmp, "facts"), []byte(facts.String()), 0o644) != nil {
-		os.RemoveAll(tmp)
+		fail()
 		return
 	}
 	d := filepath.Join(c.dir, key)
 	os.RemoveAll(d)
 	if os.Rename(tmp, d) != nil {
-		os.RemoveAll(tmp)
+		fail()
 		return
 	}
 	c.prune()

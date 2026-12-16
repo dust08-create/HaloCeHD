@@ -278,13 +278,17 @@ func (s *Session) symsFor(specs ...string) (symLookup, error) {
 	return nil, nil
 }
 
+func specOf(a string) string {
+	sp, _, _ := strings.Cut(a, ":")
+	sp, _, _ = strings.Cut(sp, "=")
+	return sp
+}
+
 // specsOf strips the :LEN / =VALUE suffix of each argument.
 func specsOf(args []string) []string {
-	var out []string
-	for _, a := range args {
-		sp, _, _ := strings.Cut(a, ":")
-		sp, _, _ = strings.Cut(sp, "=")
-		out = append(out, sp)
+	out := make([]string, len(args))
+	for i, a := range args {
+		out[i] = specOf(a)
 	}
 	return out
 }

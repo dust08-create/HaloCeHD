@@ -84,7 +84,7 @@ func (c *Ctx) makeRoomFor(s *Session, files []PutFile, removed *[]string) int {
 			if errorsIsDown(err) {
 				return c.Fatal(s, err)
 			}
-			return c.Refuse("over-cap", err.Error(), nil)
+			return c.RefuseErr("over-cap", err)
 		}
 	}
 	return ExitOK

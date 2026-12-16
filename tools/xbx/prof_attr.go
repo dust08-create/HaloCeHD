@@ -94,16 +94,17 @@ func codeOnly(t *SymTab) *SymTab {
 	return c
 }
 
-// XSection is a section of the stock xbe.
+// XSection is a section of an xbe image.
 type XSection struct {
-	Name     string
-	VA, Size uint32
+	Name         string
+	VA, Size     uint32
+	Raw, RawSize uint32
+	hdrOff       int
 }
 
-// readXBESections lists the sections of an xbe file ("" or unreadable: none).
-func readXBESections(path string) []XSection {
-	d, err := os.ReadFile(path)
-	if err != nil || len(d) < 0x124 {
+// parseXBESections lists the sections of an xbe image (nil when too short or not XBEH).
+func parseXBESections(d []byte) []XSection {
+	if len(d) < 0x124 || string(d[:4]) != "XBEH" {
 		return nil
 	}
 	le := binary.LittleEndian
@@ -124,9 +125,18 @@ func readXBESections(path string) []XSection {
 		for end < int64(len(d)) && d[end] != 0 {
 			end++
 		}
-		out = append(out, XSection{string(d[no:end]), le.Uint32(d[o+4:]), le.Uint32(d[o+8:])})
+		out = append(out, XSection{string(d[no:end]), le.Uint32(d[o+4:]), le.Uint32(d[o+8:]), le.Uint32(d[o+12:]), le.Uint32(d[o+16:]), int(o)})
 	}
 	return out
+}
+
+// readXBESections lists the sections of an xbe file ("" or unreadable: none).
+func readXBESections(path string) []XSection {
+	d, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	return parseXBESections(d)
 }
 
 // sectionOf names where an address lies: "kernel", an xbe section, "cave" (no xbe section: code the build added),

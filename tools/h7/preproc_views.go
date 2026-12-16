@@ -261,11 +261,7 @@ func allocCompile(ctx context.Context, root, cc string, flags []string, def allo
 }
 
 func allocCompileRun(ctx context.Context, root, cc string, flags []string, def allocViewDef, src string) (*allocView, error) {
-	args := []string{"-E"}
-	args = append(args, flags...)
-	for _, d := range def.Defines {
-		args = append(args, "-D"+d)
-	}
+	args := append(append([]string{"-E"}, flags...), dashD(def.Defines)...)
 	args = append(args, "-I", "src", src)
 	so, se, err := runCmd(ctx, root, nil, cc, args...)
 	if err != nil {

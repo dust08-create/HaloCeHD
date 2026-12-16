@@ -65,14 +65,9 @@ func checkOwners(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	var texts [2]string
-	for i, p := range []string{mapModulesJSON, mapEntriesTOML} {
-		if !t.set[p] {
-			return []Finding{{File: p, Rule: "owners", Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
-		}
-		if texts[i], err = t.Text(ctx, p); err != nil {
-			return nil, err
-		}
+	texts, miss, err := t.requireTexts(ctx, "owners", mapModulesJSON, mapEntriesTOML)
+	if err != nil || miss != nil {
+		return miss, err
 	}
 	return judgeOwners(t.Under("src", ""), texts[0], texts[1]), nil
 }

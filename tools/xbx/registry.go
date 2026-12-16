@@ -85,7 +85,7 @@ func (c *Ctx) Errorf(format string, a ...any) { fmt.Fprintf(c.Err, format, a...)
 func (c *Ctx) needSyms(s *Session, specs ...string) (symLookup, int) {
 	sym, err := s.symsFor(specs...)
 	if err != nil {
-		return nil, c.Refuse("no-symbols", err.Error(), nil)
+		return nil, c.RefuseErr("no-symbols", err)
 	}
 	return sym, 0
 }
@@ -146,6 +146,9 @@ func (c *Ctx) Refuse(code, msg string, extra map[string]any) int {
 	return ExitRefused
 }
 
+// RefuseErr reports a refusal with err's message.
+func (c *Ctx) RefuseErr(code string, err error) int { return c.Refuse(code, err.Error(), nil) }
+
 // Fail reports a failure (exit 1), or a crash (exit 4, JSON crashed true) when the message is the
 // CRASHED + relaunched text: a crash is its own signal, never a plain failure.
 func (c *Ctx) Fail(msg string) int {
@@ -159,6 +162,9 @@ func (c *Ctx) Fail(msg string) int {
 	}
 	return ExitFailed
 }
+
+// FailErr reports a failure with err's message.
+func (c *Ctx) FailErr(err error) int { return c.Fail(err.Error()) }
 
 // Crashed reports that the game crashed and the console relaunched it (exit 4).
 func (c *Ctx) Crashed(msg string) int {

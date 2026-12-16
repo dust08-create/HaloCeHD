@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,22 +25,19 @@ type toolchain struct {
 func newToolchain(r *Recipe, lookup func(string) (string, bool)) *toolchain {
 	p := realProbe()
 	p.env = lookup
-	get := func(k string) string { v, _ := lookup(k); return v }
-	t := &toolchain{probe: p, cc: toolProg("cc", p), copt: get("H720_COPT")}
-	if t.copt == "" {
-		for _, c := range r.CFlags {
-			if c.OptSlot {
-				t.copt = c.Flag
-			}
-		}
-	}
-	return t
+	v, _ := lookup("H720_COPT")
+	return &toolchain{probe: p, cc: toolProg("cc", p), copt: cmp.Or(v, r.defaultCopt())}
 }
 
 func (t *toolchain) prog(kind string) string { return toolProg(kind, t.probe) }
 
-// text is a tool's stdout as text: the CR LF of a Windows tool is LF.
-func text(b []byte) string { return normNL(string(b)) }
+func dashD(defines []string) []string {
+	out := make([]string, len(defines))
+	for i, d := range defines {
+		out[i] = "-D" + d
+	}
+	return out
+}
 
 // runTool runs argv and returns its stdout; a failure carries the command and what it printed.
 func runTool(ctx context.Context, dir string, argv ...string) (string, error) {
@@ -50,7 +48,7 @@ func runTool(ctx context.Context, dir string, argv ...string) (string, error) {
 		}
 		return "", fmt.Errorf("%s failed: %v\n%s%s", filepath.Base(argv[0]), err, strings.TrimSpace(string(se)), strings.TrimSpace(string(so)))
 	}
-	return text(so), nil
+	return normNL(string(so)), nil
 }
 
 // firstLine is the first line of a tool's version output (the manifest records it).
@@ -59,7 +57,7 @@ func (t *toolchain) firstLine(ctx context.Context, kind string, args ...string) 
 	if err != nil && len(so) == 0 {
 		return "", fmt.Errorf("%s: %v", t.prog(kind), err)
 	}
-	l, _, _ := strings.Cut(text(so), "\n")
+	l, _, _ := strings.Cut(normNL(string(so)), "\n")
 	return strings.TrimSpace(l), nil
 }
 
@@ -74,6 +72,8 @@ type cmodSpec struct {
 	bootVA  int64  // #900: where the boot-only section H7BOOT sits (0: none): src/dev/boot_sec.c is compiled as a second object and linked there; .boot is cut out of occ.bin into boot.bin
 }
 
+func genPath(dir, name string) string { return filepath.ToSlash(filepath.Join(dir, name)) }
+
 // build compiles and links the C module into gdir; the returned size is occ.bin's. maxSize is the room.
 func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64, error) {
 	r := c.r
@@ -82,8 +82,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	if err := os.MkdirAll(gdir, 0o755); err != nil {
 		return 0, err
 	}
-	j := func(n string) string { return filepath.ToSlash(filepath.Join(gdir, n)) }
-	o, elf, binf, ld := j("occ.o"), j("occ.elf"), j("occ.bin"), j("occ.ld")
+	o, elf, binf, ld := genPath(gdir, "occ.o"), genPath(gdir, "occ.elf"), genPath(gdir, "occ.bin"), genPath(gdir, "occ.ld")
 	boot := ""
 	if c.bootVA != 0 { // the boot object's sections go to .boot at its own address; its entry (.text.boot_entry) is the first byte: the cave calls BOOT_VA
 		boot = fmt.Sprintf(".boot 0x%x : { *boot_sec.o(.text.boot_entry) *boot_sec.o(.text* .rodata* .data* .bss* COMMON) } ", c.bootVA)
@@ -93,64 +92,26 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 		return 0, err
 	}
 	cflags := r.cflags(c.tc.cc, c.tc.copt, nil, c.opt)
-	defs := make([]string, len(c.defines))
-	for i, d := range c.defines {
-		defs[i] = "-D" + d
-	}
 	cc := append([]string{c.tc.cc}, cflags...)
-	cc = append(cc, defs...)
+	cc = append(cc, dashD(c.defines)...)
 	var bootCC, link []string
 	if c.bootVA != 0 {
-		bootCC = append(append([]string(nil), cc...), "-I", gdir, "-c", c.root+"/src/dev/boot_sec.c", "-o", j("boot_sec.o"))
-		link = append(link, j("boot_sec.o"))
+		bootCC = append(append([]string(nil), cc...), "-I", gdir, "-c", c.root+"/src/dev/boot_sec.c", "-o", genPath(gdir, "boot_sec.o"))
+		link = append(link, genPath(gdir, "boot_sec.o"))
 		cc = append(cc, fmt.Sprintf("-DBOOT_VA=0x%x", c.bootVA))
 	}
 	cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
 
 	// occ.c and every layer source compile at the same time; the archive and the link keep the recipe's order.
-	layers := r.layerSources()
-	objs := make([]string, len(layers))
-	var wg sync.WaitGroup
-	errs := make([]error, len(layers)+2)
-	// the first failure cancels the sibling compiles (their process trees are killed)
-	cctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	step := func(k int, argv []string) {
-		defer wg.Done()
-		if _, errs[k] = runTool(cctx, "", argv...); errs[k] != nil {
-			cancel()
-		}
-	}
-	wg.Add(1)
-	go step(0, cc)
+	extra := [][]string{cc}
 	if bootCC != nil {
-		wg.Add(1)
-		go step(len(layers)+1, bootCC)
+		extra = append(extra, bootCC)
 	}
-	for i, s := range layers {
-		stem := strings.ReplaceAll(s.Path, "/", "_")
-		objs[i] = j(stem[:len(stem)-2] + ".o")
-		cmd := append(r.layerFlags(c.tc.cc, cflags, s, c.defines, c.root), "-MD", "-MF", objs[i]+".d", "-c", c.root+"/"+s.Path, "-o", objs[i])
-		wg.Add(1)
-		go step(i+1, cmd)
-	}
-	wg.Wait()
-	if err := firstError(ctx, errs); err != nil {
+	lib, feats, _, err := compileLayers(ctx, r, c.tc, c.root, gdir, cflags, c.defines, true, nil, extra...)
+	if err != nil {
 		return 0, err
 	}
-	lib := j("libhal.a")
-	os.Remove(lib)
-	ar := []string{c.tc.prog("ar"), "rcs", lib}
-	for i, s := range layers {
-		if s.Role == "hal" {
-			ar = append(ar, objs[i])
-		} else {
-			link = append(link, objs[i])
-		}
-	}
-	if _, err := runTool(ctx, "", ar...); err != nil {
-		return 0, err
-	}
+	link = append(link, feats...)
 	ldCmd := []string{c.tc.prog("ld"), "-m", "elf_i386"}
 	ldCmd = append(ldCmd, "-T", ld, "-o", elf, o)
 	ldCmd = append(ldCmd, link...)
@@ -162,7 +123,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 		return 0, err
 	}
 	if bootCC != nil {
-		if _, err := runTool(ctx, "", c.tc.prog("objcopy"), "-O", "binary", "-j", ".boot", elf, j("boot.bin")); err != nil {
+		if _, err := runTool(ctx, "", c.tc.prog("objcopy"), "-O", "binary", "-j", ".boot", elf, genPath(gdir, "boot.bin")); err != nil {
 			return 0, err
 		}
 	}
@@ -178,7 +139,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	if err != nil {
 		return 0, err
 	}
-	return blob, os.WriteFile(j("occ_syms.inc"), []byte(symsInc(off, va, blob, nm)), 0o644)
+	return blob, os.WriteFile(genPath(gdir, "occ_syms.inc"), []byte(symsInc(off, va, blob, nm)), 0o644)
 }
 
 // occSource is the path of the one translation unit (role occ in sources.tsv).
@@ -189,6 +150,59 @@ func (r *Recipe) occSource() string {
 		}
 	}
 	return "src/occ.c"
+}
+
+// compileLayers compiles extra commands plus every layer source concurrently, archives hal
+// objects into libhal.a, and returns (libhal, featureObjs, layerObjs, error).
+func compileLayers(ctx context.Context, r *Recipe, tc *toolchain, root, gdir string, cflags, defines []string, dep bool, sem chan struct{}, extra ...[]string) (string, []string, []string, error) {
+	layers := r.layerSources()
+	objs := make([]string, len(layers))
+	cmds := append([][]string(nil), extra...)
+	for i, s := range layers {
+		stem := strings.ReplaceAll(s.Path, "/", "_")
+		objs[i] = genPath(gdir, stem[:len(stem)-2]+".o")
+		cmd := r.layerFlags(tc.cc, cflags, s, defines, root)
+		if dep {
+			cmd = append(cmd, "-MD", "-MF", objs[i]+".d")
+		}
+		cmds = append(cmds, append(cmd, "-c", root+"/"+s.Path, "-o", objs[i]))
+	}
+	errs := make([]error, len(cmds))
+	var wg sync.WaitGroup
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	for i, cmd := range cmds {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if sem != nil {
+				sem <- struct{}{}
+				defer func() { <-sem }()
+			}
+			if _, errs[i] = runTool(cctx, "", cmd...); errs[i] != nil {
+				cancel()
+			}
+		}()
+	}
+	wg.Wait()
+	if err := firstError(ctx, errs); err != nil {
+		return "", nil, nil, err
+	}
+	lib := genPath(gdir, "libhal.a")
+	os.Remove(lib)
+	ar := []string{tc.prog("ar"), "rcs", lib}
+	var feats []string
+	for i, s := range layers {
+		if s.Role == "hal" {
+			ar = append(ar, objs[i])
+		} else {
+			feats = append(feats, objs[i])
+		}
+	}
+	if _, err := runTool(ctx, "", ar...); err != nil {
+		return "", nil, nil, err
+	}
+	return lib, feats, objs, nil
 }
 
 // symsInc is the occ_syms.inc equates from `nm` output. The first line names the old builder: the .syms file the build

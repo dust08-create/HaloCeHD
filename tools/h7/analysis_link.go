@@ -41,12 +41,6 @@ var analysisNoFold = []string{
 // analysisCall is a call edge of one translation unit: Caller calls Callee, both names of that unit's objects.
 type analysisCall struct{ TU, Caller, Callee string }
 
-// analysisFn is a function an object defines.
-type analysisFn struct {
-	TU, Name string
-	Global   bool
-}
-
 // analysisRes is the result of one flavour's analysis link.
 type analysisRes struct {
 	Flavour string
@@ -54,7 +48,6 @@ type analysisRes struct {
 	Defs    []string // sorted symbols the flavour compiles (by name and by section name)
 	Hash    []string // sorted `hash bytes name` lines of the function sections
 	Calls   []analysisCall
-	Funcs   []analysisFn
 }
 
 // ---- nm and ld text ----
@@ -184,57 +177,20 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	defer os.RemoveAll(gdir)
 	gdir = filepath.ToSlash(gdir)
 	cflags := r.cflags(tc.cc, tc.copt, analysisNoFold, "")
-	defs := make([]string, len(sp.defines))
-	for i, d := range sp.defines {
-		defs[i] = "-D" + d
-	}
 	jn := func(n string) string { return gdir + "/" + n }
 	occO := jn("occ.o")
 	occ := append([]string{tc.cc}, cflags...)
-	occ = append(occ, defs...)
+	occ = append(occ, dashD(sp.defines)...)
 	occ = append(occ, "-I", gdir, "-c", sp.root+"/"+r.occSource(), "-o", occO)
 
 	layers := r.layerSources()
-	objs := make([]string, len(layers))
-	tus := map[string]string{occO: r.occSource()}
-	cmds := [][]string{occ}
-	for i, s := range layers {
-		stem := strings.ReplaceAll(s.Path, "/", "_")
-		objs[i] = jn(stem[:len(stem)-2] + ".o")
-		tus[objs[i]] = s.Path
-		cmds = append(cmds, append(r.layerFlags(tc.cc, cflags, s, sp.defines, sp.root), "-c", sp.root+"/"+s.Path, "-o", objs[i]))
-	}
-	errs := make([]error, len(cmds))
-	var wg sync.WaitGroup
-	cctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	for i, c := range cmds {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			analysisSem <- struct{}{}
-			defer func() { <-analysisSem }()
-			if _, errs[i] = runTool(cctx, "", c...); errs[i] != nil {
-				cancel()
-			}
-		}()
-	}
-	wg.Wait()
-	if err := firstError(ctx, errs); err != nil {
+	lib, feats, objs, err := compileLayers(ctx, r, tc, sp.root, gdir, cflags, sp.defines, false, analysisSem, occ)
+	if err != nil {
 		return nil, toolHint(err)
 	}
-	lib := jn("libhal.a")
-	ar := []string{tc.prog("ar"), "rcs", lib}
-	var feats []string
+	tus := map[string]string{occO: r.occSource()}
 	for i, s := range layers {
-		if s.Role == "hal" {
-			ar = append(ar, objs[i])
-		} else {
-			feats = append(feats, objs[i])
-		}
-	}
-	if _, err := runTool(ctx, "", ar...); err != nil {
-		return nil, err
+		tus[objs[i]] = s.Path
 	}
 	nmArgs := append([]string{tc.prog("nm"), "-f", "sysv", "--defined-only", occO, lib}, feats...)
 	nm, err := runTool(ctx, "", nmArgs...)
@@ -281,9 +237,9 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 		if ctx.Err() != nil {
 			return nil, ctxCause(ctx)
 		}
-		return nil, fmt.Errorf("analysis link of %s failed: %v: %s", sp.fl.Name, err, strings.TrimSpace(text(se)+text(so)))
+		return nil, fmt.Errorf("analysis link of %s failed: %v: %s", sp.fl.Name, err, strings.TrimSpace(normNL(string(se))+normNL(string(so))))
 	}
-	ldText := text(se) + "\n" + text(so)
+	ldText := normNL(string(se)) + "\n" + normNL(string(so))
 
 	compiledSet := map[string]bool{}
 	copies := map[string]int{}
@@ -315,30 +271,28 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	var hashes []string
 	objFiles := append([]string{occO}, objs...)
 	for _, of := range objFiles {
+		failObj := func(err error) (*analysisRes, error) { return nil, fmt.Errorf("%s: %v", tus[of], err) }
 		b, err := os.ReadFile(of)
 		if err != nil {
 			return nil, err
 		}
 		o, err := openElf(b)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %v", tus[of], err)
+			return failObj(err)
 		}
 		hs, err := o.fnHashes()
 		if err != nil {
-			return nil, fmt.Errorf("%s: %v", tus[of], err)
+			return failObj(err)
 		}
 		for _, h := range hs {
 			hashes = append(hashes, h[0]+" "+h[1]+" "+h[2])
 		}
-		calls, funcs, err := o.callsAndFuncs()
+		calls, _, err := o.callsAndFuncs()
 		if err != nil {
-			return nil, fmt.Errorf("%s: %v", tus[of], err)
+			return failObj(err)
 		}
 		for _, c := range calls {
 			res.Calls = append(res.Calls, analysisCall{tus[of], c.Caller, c.Callee})
-		}
-		for _, f := range funcs {
-			res.Funcs = append(res.Funcs, analysisFn{tus[of], f.Name, f.Global})
 		}
 	}
 	res.Hash = uniq(hashes)
@@ -416,14 +370,12 @@ func analysisLink(ctx context.Context, root string, dirty bool) ([]*analysisRes,
 	if err != nil {
 		return nil, err
 	}
-	jobs := make([]analysisJob, len(r.Flavours))
-	for i := range r.Flavours {
-		f := &r.Flavours[i]
-		ba := &buildArgs{root: root, flavour: f.Name, dirty: dirty}
-		sp, err := resolve(ba, r, root, f.Name, r.flavourTag("an", f, false, false, false))
-		if err != nil {
-			return nil, err
-		}
+	specs, err := resolveFlavours(r, &buildArgs{root: root, dirty: dirty}, root, "an", nil)
+	if err != nil {
+		return nil, err
+	}
+	jobs := make([]analysisJob, len(specs))
+	for i, sp := range specs {
 		jobs[i] = analysisJob{sp}
 	}
 	g := jobs[0].sp.snapshot(ctx)

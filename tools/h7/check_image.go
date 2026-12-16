@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -138,7 +139,7 @@ func checkDevCap(ctx context.Context, e *Env) ([]Finding, error) {
 		}
 		a, sp := fb.A, fb.sp
 		want := fmt.Sprintf("DV_CAP=%d", capB)
-		if !contains(sp.defines, want) {
+		if !slices.Contains(sp.defines, want) {
 			bad(fmt.Sprintf("%s is built without -D%s", fb.Name, want), "the -D list of a dev flavour carries DV_CAP from memory.tsv dev_region_bytes (tools/h7/info.go cDefines)")
 		}
 		for _, s := range []string{"dv_img", "dv_mem", "dv_refused"} {

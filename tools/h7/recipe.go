@@ -389,19 +389,16 @@ func (r *Recipe) loadImage(t *tsv) error {
 	im.Org, im.HookVA = re.num(m["org"], "org"), re.num(m["hook_va"], "hook_va")
 	im.InitFlagsOff, im.InitFlagsClear = re.num(m["init_flags_off"], "init_flags_off"), re.num(m["init_flags_clear"], "init_flags_clear")
 	im.TextVA, im.TextRaw, im.OccMax = re.num(m["text_va"], "text_va"), re.num(m["text_raw"], "text_raw"), re.num(m["occ_max"], "occ_max")
-	for _, h := range strings.Split(m["hook_orig"], ",") {
-		im.HookOrig = append(im.HookOrig, byte(re.num("0x"+h, "hook_orig")))
+	parseHex := func(key string, dst *[]byte) {
+		for _, h := range strings.Split(m[key], ",") {
+			*dst = append(*dst, byte(re.num("0x"+h, key)))
+		}
 	}
+	parseHex("hook_orig", &im.HookOrig)
 	if m["saves_va"] != "" { // #778; a recipe without the rows (an older merge base) has no saves patch
 		im.SavesVA, im.SavesDefine = re.num(m["saves_va"], "saves_va"), m["saves_define"]
-		for _, p := range []struct {
-			key string
-			dst *[]byte
-		}{{"saves_orig", &im.SavesOrig}, {"saves_new", &im.SavesNew}} {
-			for _, h := range strings.Split(m[p.key], ",") {
-				*p.dst = append(*p.dst, byte(re.num("0x"+h, p.key)))
-			}
-		}
+		parseHex("saves_orig", &im.SavesOrig)
+		parseHex("saves_new", &im.SavesNew)
 	}
 	if re.err != nil {
 		return re.err

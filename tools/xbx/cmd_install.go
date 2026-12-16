@@ -146,7 +146,7 @@ func (c *Ctx) instFail(s *Session, err error) int {
 	if e, ok := err.(*instError); ok {
 		ie = e
 	} else {
-		return c.Refuse("bad-image", err.Error(), nil)
+		return c.RefuseErr("bad-image", err)
 	}
 	switch {
 	case ie.Code != "":

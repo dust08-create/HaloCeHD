@@ -36,7 +36,7 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 			return func(c *Ctx, _ []string) int {
 				rows, err := loadScenes()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				on := map[string]bool{}
 				if *con {
@@ -110,7 +110,7 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 				name := pos[0]
 				rows, err := loadScenes()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				level, d, code, msg := resolveScene(rows, name, *mp, *diff)
 				if code != "" {
@@ -118,7 +118,7 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 				}
 				pm, err := loadPads()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				return c.withSession(func(s *Session) int {
 					note, err := s.EnsureMenu(pm, c.Ticket)
@@ -210,11 +210,11 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 					}
 					all, err := loadScenes()
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					rows, err := loadLocalScenes()
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					row := SceneRow{Name: name, Level: st.Map, Map: mapPathOf(st.Map), Diff: diff, Note: *note}
 					if old, ok := findScene(all, name); ok && *note == "" {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -185,6 +184,12 @@ func scanFile(path string, f func(*bufio.Scanner) error) error {
 	return f(sc)
 }
 
+func readNM(path string) ([]Sym, error) {
+	var syms []Sym
+	err := scanFile(path, func(sc *bufio.Scanner) error { syms = parseNM(sc); return sc.Err() })
+	return syms, err
+}
+
 // loadSymTab loads builds/<tag>.nm and .map plus re/names.tsv. A missing .map or names.tsv is
 // skipped (and reported in Sources); a missing .nm and .map both is an error.
 func loadSymTab(tag string) (*SymTab, error) {
@@ -210,13 +215,14 @@ func loadSymTab(tag string) (*SymTab, error) {
 	t := &SymTab{Tag: tag}
 	t.DetCtr, t.NoMan = detCtrManifest(symFile(bd, tag, ".json"))
 	got := 0
-	if err := scanFile(symFile(bd, tag, ".nm"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseNM(sc)...); return sc.Err() }); err == nil {
-		t.Sources = append(t.Sources, symLabel(symFile(bd, tag, ".nm"), tag, ".nm"))
-		got++
-	}
-	if err := scanFile(symFile(bd, tag, ".map"), func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseMap(sc)...); return sc.Err() }); err == nil {
-		t.Sources = append(t.Sources, symLabel(symFile(bd, tag, ".map"), tag, ".map"))
-		got++
+	for _, s := range []struct {
+		ext   string
+		parse func(*bufio.Scanner) []Sym
+	}{{".nm", parseNM}, {".map", parseMap}} {
+		if p := symFile(bd, tag, s.ext); scanFile(p, func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, s.parse(sc)...); return sc.Err() }) == nil {
+			t.Sources = append(t.Sources, symLabel(p, tag, s.ext))
+			got++
+		}
 	}
 	if got == 0 {
 		return nil, fmt.Errorf("no builds/%s.nm or .map in %s, and agent/ftp/default.json is not that tag", tag, bd)
@@ -264,16 +270,12 @@ func symFile(buildsDir, tag, ext string) string {
 
 // detCtrManifest reads flags.det_ctr of a build manifest (h7 build writes it). missing = the file could not be read or parsed.
 func detCtrManifest(path string) (detCtr, missing bool) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return false, true
-	}
 	var m struct {
 		Flags struct {
 			DetCtr bool `json:"det_ctr"`
 		} `json:"flags"`
 	}
-	if json.Unmarshal(raw, &m) != nil {
+	if !readJSON(path, &m) {
 		return false, true
 	}
 	return m.Flags.DetCtr, false
@@ -285,17 +287,11 @@ func ftpMeta() (tag, commit string) {
 	if d == "" {
 		return "", ""
 	}
-	raw, err := os.ReadFile(filepath.Join(d, "default.json"))
-	if err != nil {
-		return "", ""
-	}
 	var m struct {
 		Tag    string `json:"tag"`
 		Commit string `json:"commit"`
 	}
-	if json.Unmarshal(raw, &m) != nil {
-		return "", ""
-	}
+	readJSON(filepath.Join(d, "default.json"), &m)
 	return m.Tag, m.Commit
 }
 

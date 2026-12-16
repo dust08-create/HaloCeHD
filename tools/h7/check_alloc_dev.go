@@ -245,14 +245,11 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 	bad := func(file, msg, fix string) []Finding {
 		return []Finding{{File: file, Rule: "alloc-dev", Msg: msg, Fix: fix}}
 	}
-	if !t.set[allocatorsFile] {
-		return bad(allocatorsFile, "the allocator list is missing", "restore tools/h7/data/allocators.tsv"), nil
+	texts, miss, err := t.requireTexts(ctx, "alloc-dev", allocatorsFile)
+	if err != nil || miss != nil {
+		return miss, err
 	}
-	text, err := t.Text(ctx, allocatorsFile)
-	if err != nil {
-		return nil, err
-	}
-	l, err := parseAllocators(text)
+	l, err := parseAllocators(texts[0])
 	if err != nil {
 		return bad(allocatorsFile, err.Error(), "fix the row"), nil
 	}

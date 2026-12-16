@@ -244,16 +244,17 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 			return nil, fmt.Errorf("picture fetch: %d of %d blocks after %v", ngot, nb, cfg.Total)
 		}
 		now := time.Now()
+		resendable := func(i int) bool { return !got[i] && (asked[i].IsZero() || now.Sub(asked[i]) >= cfg.Resend) }
 		infl := 0
 		for i := 0; i < nb; i++ {
-			if !got[i] && !asked[i].IsZero() && now.Sub(asked[i]) < cfg.Resend {
+			if !got[i] && !resendable(i) {
 				infl++
 			}
 		}
 		for infl < cfg.Inflight {
 			first := -1
 			for i := 0; i < nb; i++ {
-				if !got[i] && (asked[i].IsZero() || now.Sub(asked[i]) >= cfg.Resend) {
+				if resendable(i) {
 					first = i
 					break
 				}
@@ -262,7 +263,7 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 				break
 			}
 			cnt := 0
-			for first+cnt < nb && cnt < cfg.Run && infl+cnt < cfg.Inflight && !got[first+cnt] && (asked[first+cnt].IsZero() || now.Sub(asked[first+cnt]) >= cfg.Resend) {
+			for first+cnt < nb && cnt < cfg.Run && infl+cnt < cfg.Inflight && resendable(first+cnt) {
 				asked[first+cnt] = now
 				cnt++
 			}

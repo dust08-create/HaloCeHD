@@ -48,12 +48,17 @@ func jsonStr(b *bytes.Buffer, s string) {
 	b.WriteByte('"')
 }
 
-func jsonVal(b *bytes.Buffer, v any) {
+func jsonFmt(b *bytes.Buffer, v any, depth int) {
+	pad := func(d int) { b.WriteString("\n" + strings.Repeat("  ", d)) }
 	switch x := v.(type) {
-	case string:
-		jsonStr(b, x)
+	case nil:
+		b.WriteString("null")
+	case bool:
+		b.WriteString(strconv.FormatBool(x))
 	case int64:
 		b.WriteString(strconv.FormatInt(x, 10))
+	case string:
+		jsonStr(b, x)
 	case []string:
 		b.WriteByte('[')
 		for i, s := range x {
@@ -64,24 +69,42 @@ func jsonVal(b *bytes.Buffer, v any) {
 		}
 		b.WriteByte(']')
 	case obj:
+		if len(x) == 0 {
+			b.WriteString("{}")
+			return
+		}
 		b.WriteByte('{')
 		for i, e := range x {
 			if i > 0 {
-				b.WriteString(", ")
+				if depth >= 0 {
+					b.WriteByte(',')
+				} else {
+					b.WriteString(", ")
+				}
+			}
+			if depth >= 0 {
+				pad(depth + 1)
 			}
 			jsonStr(b, e.k)
 			b.WriteString(": ")
-			jsonVal(b, e.v)
+			next := -1
+			if depth >= 0 {
+				next = depth + 1
+			}
+			jsonFmt(b, e.v, next)
+		}
+		if depth >= 0 {
+			pad(depth)
 		}
 		b.WriteByte('}')
 	default:
-		panic(fmt.Sprintf("jsonVal %T", v))
+		panic(fmt.Sprintf("jsonFmt %T", v))
 	}
 }
 
 func (o obj) json() string {
 	var b bytes.Buffer
-	jsonVal(&b, o)
+	jsonFmt(&b, o, -1)
 	return b.String()
 }
 
@@ -197,6 +220,14 @@ func rateLever(v Variant, env string) int64 {
 	return 0
 }
 
+// leverOn is the 1-based rating lever value when active and its requirements are met, else 0.
+func (v Variant) leverOn(on map[string]bool, getenv func(string) string) int64 {
+	if v.Env == "-" || !requiresMet(v, on) {
+		return 0
+	}
+	return rateLever(v, getenv(v.Env))
+}
+
 // cDefines is the -D list of a flavour: its own, DV_CAP=<memory.tsv dev_region_bytes> for playtest and dev, then each variant that is on (the rating build only without --defines, as h720-build).
 func (r *Recipe) cDefines(f *Flavour, on map[string]bool, getenv func(string) string) []string {
 	d := append([]string(nil), f.CDefines...)
@@ -210,13 +241,9 @@ func (r *Recipe) cDefines(f *Flavour, on map[string]bool, getenv func(string) st
 		if v.CDefine == "-" {
 			continue
 		}
-		if v.Env != "-" {
-			n := rateLever(v, getenv(v.Env))
-			if n == 0 || !requiresMet(v, on) {
-				continue
-			}
+		if n := v.leverOn(on, getenv); n != 0 {
 			d = append(d, strings.ReplaceAll(v.CDefine, "@N@", strconv.FormatInt(n, 10)))
-		} else if on[v.Name] {
+		} else if v.Env == "-" && on[v.Name] {
 			d = append(d, v.CDefine)
 		}
 	}
@@ -237,7 +264,7 @@ func (r *Recipe) asmDefines(f *Flavour, on map[string]bool, getenv func(string) 
 	}
 	replaced := map[string]bool{}
 	for _, v := range r.Variants {
-		if v.Env != "-" && rateLever(v, getenv(v.Env)) != 0 && requiresMet(v, on) && v.Replaces != "-" {
+		if v.leverOn(on, getenv) != 0 && v.Replaces != "-" {
 			replaced[v.Replaces] = true
 		}
 	}
@@ -245,11 +272,7 @@ func (r *Recipe) asmDefines(f *Flavour, on map[string]bool, getenv func(string) 
 		if v.ASMDefine == "-" || replaced[v.Name] {
 			continue
 		}
-		active := v.Switch != "-" && on[v.Name] || v.Switch == "-" && v.Env == "-" // ip-default: always, unless replaced
-		if v.Env != "-" {
-			active = rateLever(v, getenv(v.Env)) != 0 && requiresMet(v, on)
-		}
-		if active {
+		if v.leverOn(on, getenv) != 0 || v.Env == "-" && (v.Switch == "-" || on[v.Name]) { // ip-default: always, unless replaced
 			s.WriteString(asmLine(v.ASMDefine))
 		}
 	}
@@ -265,6 +288,15 @@ func (r *Recipe) occOff(defines []string) int64 {
 		}
 	}
 	return off
+}
+
+func (r *Recipe) defaultCopt() string {
+	for _, c := range r.CFlags {
+		if c.OptSlot {
+			return c.Flag
+		}
+	}
+	return ""
 }
 
 func (r *Recipe) caveSize(f *Flavour, opt string) int64 {
@@ -310,10 +342,7 @@ func (r *Recipe) layerFlags(cc string, cflags []string, s Source, defines []stri
 	if s.IntOnly {
 		out = append(out, r.IntOnlyFlag)
 	}
-	for _, d := range defines {
-		out = append(out, "-D"+d)
-	}
-	return append(out, "-I", joinPath(root, "src"))
+	return append(out, append(dashD(defines), "-I", joinPath(root, "src"))...)
 }
 
 // optTag is flavour.rs opt_tag: an explicit level owns a -o2/-os/-o3 suffix, a contradictory one is refused.
@@ -353,14 +382,7 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 		}
 		caveArg = v
 	}
-	cc, copt := cmp.Or(a.cc, toolCC(lookup)), cmp.Or(a.copt, getenv("H720_COPT"))
-	if copt == "" {
-		for _, c := range r.CFlags {
-			if c.OptSlot {
-				copt = c.Flag
-			}
-		}
-	}
+	cc, copt := cmp.Or(a.cc, toolCC(lookup)), cmp.Or(a.copt, getenv("H720_COPT"), r.defaultCopt())
 	fail := func(m string) (string, error) { return obj{{"error", m}}.json() + "\n", nil }
 	opt := a.opt
 	if !a.optSet {

@@ -64,7 +64,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 				}
 				maxGap, err := resolveMaxGap(*gap)
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				var idwV uint32
 				hasIdw := false
@@ -92,12 +92,12 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					if isKernel(q) {
 						if kt == nil {
 							if kt, kinfo, err = loadKernelSyms(idwV, hasIdw); err != nil {
-								return c.Fail(err.Error())
+								return c.FailErr(err)
 							}
 						}
 					} else if t == nil {
 						if t, err = loadSymTab(*tag); err != nil {
-							return c.Fail(err.Error())
+							return c.FailErr(err)
 						}
 					}
 				}

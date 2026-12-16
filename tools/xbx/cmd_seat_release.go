@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"os"
@@ -54,15 +55,10 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 						}
 					}
 				}
-				if h == "" {
-					h = os.Getenv("XBX_HOLDER")
-				}
-				if h == "" {
-					h = "ticket-" + c.Ticket
-				}
+				h = cmp.Or(h, os.Getenv("XBX_HOLDER"), "ticket-"+c.Ticket)
 				env, err := realSeatEnv()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				sweepCode := ExitOK
 				if !*force && !*noCon {
@@ -78,7 +74,7 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 				}
 				freed, held, err := env.Release(h, c.Ticket, *force, book)
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				if held != nil {
 					return c.Refuse("seat-held", fmt.Sprintf("the seat belongs to %q for ticket %s; only that holder (or --force --why) can release it", held.Holder, held.Ticket),

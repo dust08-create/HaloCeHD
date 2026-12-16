@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -77,9 +78,9 @@ func checkKernelPair(ctx context.Context, e *Env) ([]Finding, error) {
 		if got := sha256hex(raw); got != pin.SHA {
 			bad(fmt.Sprintf("%s: the %s bytes are sha256 %s, the pin is %s", fb.Name, kernelSecName, short(got), short(pin.SHA)), "the section must hold the pinned kernel byte for byte (h7 kernel FILE, then h7 build --no-cache)")
 		}
-		if fb.sp != nil && contains(fb.sp.fl.CDefines, "TELEM") {
+		if fb.sp != nil && slices.Contains(fb.sp.fl.CDefines, "TELEM") {
 			for _, d := range pin.defines() {
-				if !contains(fb.sp.defines, d) {
+				if !slices.Contains(fb.sp.defines, d) {
 					bad(fb.Name+": the cave is built without -D"+d, "the dev reader checks against the pin (src/dev/kread.c): tools/h7/build.go resolve adds pin.defines()")
 					break
 				}

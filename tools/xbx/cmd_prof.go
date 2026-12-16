@@ -119,19 +119,19 @@ Exit codes: 0 done; 1 no symbol files or no samples; 2 refused (no file, bad ran
 				}
 				ex, err := parseRanges(*excl)
 				if err != nil {
-					return c.Refuse("bad-range", err.Error(), nil)
+					return c.RefuseErr("bad-range", err)
 				}
 				raw, err := os.ReadFile(pos[0])
 				if err != nil {
-					return c.Refuse("no-file", err.Error(), nil)
+					return c.RefuseErr("no-file", err)
 				}
 				maxGap, err := resolveMaxGap(*gap)
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				t, err := loadSymTab(*tag)
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				samples := readSamples(raw, *n, ex)
 				if len(samples) == 0 {
@@ -141,7 +141,7 @@ Exit codes: 0 done; 1 no symbol files or no samples; 2 refused (no file, bad ran
 				warn := ""
 				if dir := findExport(*exp); dir != "" {
 					if funcs, err = loadFuncs(dir); err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 				}
 				if len(funcs) == 0 {

@@ -90,18 +90,15 @@ func meterSites(files map[string]string) map[string]int {
 func parseMeterList(text string) (map[string]int, []Finding) {
 	list := map[string]int{}
 	var bad []Finding
-	for i, line := range strings.Split(text, "\n") {
-		l := strings.TrimSpace(line)
-		if l == "" || strings.HasPrefix(l, "#") {
-			continue
-		}
+	for _, ln := range dataLines(text, strings.TrimSpace, false) {
+		l := ln.text
 		f := strings.Split(l, "\t")
 		n, err := 0, error(nil)
 		if len(f) == 3 {
 			n, err = strconv.Atoi(strings.TrimSpace(f[2]))
 		}
 		if len(f) != 3 || err != nil || n < 0 || !meterClasses[f[1]] {
-			bad = append(bad, Finding{File: meterExceptions, Line: i + 1, Rule: "meter",
+			bad = append(bad, Finding{File: meterExceptions, Line: ln.no, Rule: "meter",
 				Msg: "not `path<TAB>asm-only|c|clock<TAB>sites`: " + l, Fix: "write the line as path, TAB, class (asm-only, c or clock), TAB, the site count"})
 			continue
 		}
