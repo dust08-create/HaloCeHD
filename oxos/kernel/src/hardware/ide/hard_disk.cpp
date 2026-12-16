@@ -878,9 +878,9 @@ void SetGamePartition(const char *Path) {
 
 void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length) {
     if (Number < 1 || Number >= WRITE_PARTITIONS || Number == 2 || !Length || Start < WRITE_CACHE_FIRST || WriteTouchesC(Start, Length) ||
-        Start > 0xFFFFFFFF || Length > 0xFFFFFFFF - Start)
+        Start >= titles::HOST_LBA48_LIMIT || Length >= titles::HOST_LBA48_LIMIT || Length > titles::HOST_LBA48_LIMIT - Start)
         return;
-    WriteProven[Number] = {(ULONG)Start, (ULONG)Length};
+    WriteProven[Number] = {Start, Length};
     H720Stats.ProvenMask |= 1u << Number;
 }
 

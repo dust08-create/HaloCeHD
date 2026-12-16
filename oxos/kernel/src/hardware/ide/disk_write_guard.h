@@ -15,7 +15,7 @@ constexpr unsigned long long WRITE_CACHE_FIRST = 0x400, WRITE_CACHE_SECTORS = 0x
 constexpr unsigned long WRITE_LEVEL_OFF = 0, WRITE_LEVEL_CACHE = 1, WRITE_LEVEL_PROVEN = 2, WRITE_PARTITIONS = 8; // partition numbers 1-7 are indexes
 
 struct WRITE_PROVEN {
-    unsigned long Start, Length; // sectors; Length 0 = not proven
+    unsigned long long Start, Length; // sectors; Length 0 = not proven
 };
 
 // [lba, lba + count) lies completely in [start, start + length): no overflow for any 64-bit input.
@@ -144,7 +144,7 @@ static inline bool HostAdoptReasonReadable(unsigned char reason) {
 }
 
 // Validates and adopts one host-reported partition (number 1..7) against kept-entry flags, hard safety invariants, disk bounds,
-// 32-bit LBA bounds, prior adopted entries, and the caller's FATX sanity check result (fatxOk).
+// 48-bit LBA bounds, prior adopted entries, and the caller's FATX sanity check result (fatxOk).
 static inline HOST_PART_OUT HostAdoptPartition(unsigned long number, const HOST_PART_IN &in, unsigned long long diskSectors,
                                                const HOST_PART_OUT *adopted, bool fatxOk) {
     HOST_PART_OUT out = {0, 0, false, HOST_ADOPT_NONE};
@@ -158,7 +158,8 @@ static inline HOST_PART_OUT HostAdoptPartition(unsigned long number, const HOST_
         return out;
     }
     if ((in.KeptFlags & titles::HOST_KEPT_BIG) || !in.Length || in.Start < WRITE_CACHE_FIRST || in.Start >= diskSectors ||
-        in.Length > diskSectors - in.Start || in.Start > 0xFFFFFFFFULL || in.Length > 0xFFFFFFFFULL - in.Start) {
+        in.Length > diskSectors - in.Start || in.Start >= titles::HOST_LBA48_LIMIT || in.Length >= titles::HOST_LBA48_LIMIT ||
+        in.Length > titles::HOST_LBA48_LIMIT - in.Start) {
         out.Reason = HOST_ADOPT_BAD_RANGE;
         return out;
     }

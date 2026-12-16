@@ -24,15 +24,15 @@ struct H720_HOST_PROOF {
     UCHAR Level2;        // 0x07 why this cold start is at level 2 or stays at level 1: LEVEL2_* (disk_write_guard.h); 0 not decided
     UCHAR Reason[8];     // 0x08 per partition number: HOST_ADOPT_* (disk_write_guard.h) or HOST_PROOF_* before adoption (hand_over_record.h)
     UCHAR Flags[8];      // 0x10 per partition number: HOST_KEPT_*
-    ULONG Start[8];      // 0x18 the host's start, sectors
-    ULONG Length[8];     // 0x38 the host's length, sectors
-    ULONG Sum[8];        // 0x58 the checksum of the partition's first sector the loader sent
-    ULONG Status[8];     // 0x78 per partition number: the NTSTATUS the loader kept (open or information request; 0 = none failed) (#908)
-    UCHAR RawFlags[8];   // 0x98 per partition number: the loader's own flags word (HOST_PART_*: 1 length, 2 start, 4 sum, 8 opened and answered)
-    UCHAR Ran;           // 0xA0 1 when the record's table shows the loader's query ran (any status or flag set), 0 when every entry is empty
-    UCHAR Pad2[3];
+    ULONGLONG Start[8];  // 0x18 the host's start, sectors
+    ULONGLONG Length[8]; // 0x58 the host's length, sectors
+    ULONG Sum[8];        // 0x98 the checksum of the partition's first sector the loader sent
+    ULONG Status[8];     // 0xB8 per partition number: the NTSTATUS the loader kept (open or information request; 0 = none failed) (#908)
+    UCHAR RawFlags[8];   // 0xD8 per partition number: the loader's own flags word (HOST_PART_*: 1 length, 2 start, 4 sum, 8 opened and answered)
+    UCHAR Ran;           // 0xE0 1 when the record's table shows the loader's query ran (any status or flag set), 0 when every entry is empty
+    UCHAR Pad2[7];
 };
-static_assert(sizeof(H720_HOST_PROOF) == 0xA4);
+static_assert(sizeof(H720_HOST_PROOF) == 0xE8);
 
 #if H720_PROBE1
 extern H720_HOST_PROOF H720HostProof;
