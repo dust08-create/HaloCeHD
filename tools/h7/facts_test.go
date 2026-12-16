@@ -61,8 +61,8 @@ func TestFactsReaders(t *testing.T) {
 		got, want any
 	}{
 		{"isa: the functions of .all", cf.funcs(".all"), []fSym{{"fn_a", 0x3b5000, 0x20, 2, 1, ".all", 0}, {"fn_b", 0x3b5030, 0x10, 2, 1, ".all", 0}}},
-		{"devcost: a label runs to the next symbol, one at a function's address is its name", code[2], fSym{"lbl", 0x3b5040, 0x401000 - 0x3b5040, 0, 0, ".all", 0}},
-		{"devcost: functions and labels", len(code), 3},
+		{"codeAndData: a label runs to the next symbol, one at a function's address is its name", code[2], fSym{"lbl", 0x3b5040, 0x401000 - 0x3b5040, 0, 0, ".all", 0}},
+		{"codeAndData: functions and labels", len(code), 3},
 		{"a local static loses its .N; two names of one address are one, the larger size", data[1:], []fSym{{"counter", 0x401000, 4, 1, 0, ".bss", 0}, {"plain", 0x401004, 8, 1, 1, ".bss", 0}}},
 		{"a protected __stop_x is none of them", len(tFacts([]fSym{{"__stop_x", 1, 0, 0, 1, "x", 3}, {"f", 1, 1, 2, 1, ".all", 3}}, "", "", "").funcs(".all")), 0},
 		{"alias", [3]string{alias["counter"], alias["plain"], alias["plain2"]}, [3]string{"counter", "plain", "plain"}},

@@ -98,10 +98,7 @@ func (t *fileTree) Under(dir string, suffixes ...string) []string {
 func hasComponent(p, c string) bool { return slices.Contains(strings.Split(p, "/"), c) }
 
 func normNL(s string) string {
-	if !strings.Contains(s, "\r") {
-		return s
-	}
-	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	return strings.ReplaceAll(strings.ReplaceAll(strings.TrimPrefix(s, "\uFEFF"), "\r\n", "\n"), "\r", "\n")
 }
 
 // memoMap caches a single-flight computation per key.
