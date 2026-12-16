@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// The reader of C text (#915): one tokenizer, the file-scope definitions of a preprocessed text (reldev #750, own) and the
+// The reader of C text (#915): one tokenizer, the file-scope definitions of a preprocessed text and the
 // function that holds an offset (alloc-dev). The definitions read `gcc -E` output, so every #if is decided and every macro
 // expanded. What is left is the grammar of declarations: functions with a body, variables, statics included, and assembly
 // labels that open a string literal (a top-level __asm__ block, the PF_THUNK expansion).

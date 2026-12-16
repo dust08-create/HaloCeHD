@@ -84,41 +84,6 @@ func TestMeter(t *testing.T) {
 	fatalIf(t, len(fs) != 1 || !strings.Contains(fs[0].Msg, "NEW") || fs[0].Fix == "", "%+v", fs)
 }
 
-func TestAsm(t *testing.T) {
-	t.Parallel()
-	src := "; comment\n\nfoo:\n    mov eax, 1\n.local:\n    ret\nbar: nop\n  baz:\n"
-	n, labels := asmScan(src)
-	fatalIf(t, n != 6 || strings.Join(labels, ",") != "foo,bar,baz", "%d %v", n, labels)
-	cur := asmCounts(map[string]string{"src/asm/a.asm": src})
-	base := "# h\nlines src/asm/a.asm\t6\nlabel foo\t1\nlabel bar\t1\nlabel baz\t1\n"
-	if fs := judgeAsm(cur, base, &base); len(fs) != 0 {
-		t.Fatalf("clean: %+v", fs)
-	}
-	grown := asmCounts(map[string]string{"src/asm/a.asm": src + "qux:\n nop\n"})
-	fs := judgeAsm(grown, base, &base)
-	fatalIf(t, len(fs) != 2, "grown: %+v", fs)
-	errIf(t, !strings.Contains(fs[0].Msg+fs[1].Msg, "new key label qux"), "grown: no new-label finding: %+v", fs)
-	shrunk := asmCounts(map[string]string{"src/asm/a.asm": "foo:\n    ret\n"})
-	fs = judgeAsm(shrunk, base, &base)
-	if len(fs) != 3 { // lines down, bar and baz stale
-		t.Fatalf("shrunk: %+v", fs)
-	}
-	// a baseline raised above the merge base fails; a lowered one passes against it
-	raised := strings.Replace(base, "\t6\n", "\t7\n", 1)
-	seven := asmCounts(map[string]string{"src/asm/a.asm": src + " nop\n"})
-	if fs := judgeAsm(seven, raised, &base); len(fs) != 1 || !strings.Contains(fs[0].Msg, "the merge base has 6") {
-		t.Fatalf("raised: %+v", fs)
-	}
-	if fs := judgeAsm(seven, raised, nil); len(fs) != 0 {
-		t.Fatalf("a baseline new in this change has no merge-base copy: %+v", fs)
-	}
-	for _, bad := range []string{"no tab\n", "a\t0\n", "a\t1\na\t2\n", "a\tx\n"} {
-		if fs := judgeAsm(cur, bad, nil); len(fs) != 1 {
-			t.Errorf("%q must be one finding: %+v", bad, fs)
-		}
-	}
-}
-
 func TestRelint(t *testing.T) {
 	t.Parallel()
 	const hdr = "addr\tname\tsignature\tcomment\ttrust\tevidence\tkind\n"
@@ -151,43 +116,6 @@ func TestRelint(t *testing.T) {
 	errIf(t, reUnescape("a\\nb\\\\c\\q") != "a\nb\\c\\q" || reEscape("a\nb\t") != "a\\nb\\t", "escapes")
 }
 
-func TestRefReferences(t *testing.T) {
-	t.Parallel()
-	text := "See docs/a.md:12 and [x](b/c.md#frag) and https://x.org/q/r.md and /abs/dir/f.c, `foo.c` and bar.md.\n" +
-		"#include \"inc/h.h\"\nglob src/*.c, tmpl <x>/y.md\n"
-	var got []string
-	for _, c := range refReferences(text, ".md") {
-		got = append(got, c.Target)
-	}
-	fatalIf(t, strings.Join(got, " ") != "docs/a.md b/c.md bar.md foo.c inc/h.h" && strings.Join(got, " ") != "docs/a.md b/c.md foo.c bar.md inc/h.h", "%v", got)
-	errIf(t, refUnquote("ga%74e%2Fx%+1%") != "gate/x%+1%", "unquote")
-}
-
-func TestRefDangling(t *testing.T) {
-	t.Parallel()
-	tr := newMemTree(map[string]string{
-		"README.md":         "docs/there.md ok, docs/missing.md bad, [l](docs/there.md), [m](nope/x.md)\n",
-		"docs/there.md":     "../src/a.c ok, a.c ok by name, ../src/gone.c bad, builds/x.map generated, SRCDIR/x.c template\n",
-		"src/a.c":           "#include \"a.h\"\n#include \"fr_imports.h\"\n",
-		"src/a.h":           "",
-		"tools/real.md":     "",
-		"docs/codemap/m.md": "docs/nowhere.md\n",
-	})
-	got, err := refDangling(context.Background(), tr, []string{"README.md", "docs/there.md", "src/a.c"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var s []string
-	for _, d := range got {
-		s = append(s, d.File+":"+d.Target)
-	}
-	want := "README.md:docs/missing.md README.md:nope/x.md docs/there.md:../src/gone.c"
-	fatalIf(t, strings.Join(s, " ") != want, "%v", s)
-	for p, want := range map[string]bool{"README.md": true, "docs/x.md": true, "docs/codemap/m.md": false, "src/gen/x.c": false, "src/a.c": true, "tools/a.py": true, "tools/a.bin": false, "base/x.md": false, "x.c": false} {
-		errIf(t, isAuthored(p) != want, "isAuthored(%s) != %v", p, want)
-	}
-}
-
 func TestOwners(t *testing.T) {
 	t.Parallel()
 	mods := `{"gpu": ["src/gpu_*.c", "src/asm/3*.asm"], "gov": ["src/gov.c", "src/asm/*.asm"], "dev": ["src/dev/*"]}`
@@ -214,12 +142,10 @@ func TestOwners(t *testing.T) {
 func TestStaticSelection(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
-		"stack":    {"src/asm/a.asm", "src/dev/x.inc", "tests/stack_baseline.txt"},
-		"meter":    {"src/a.c", "src/stock/b.h", "tools/h7/data/meter_exceptions.tsv", "src/asm/x.asm"},
-		"asm":      {"src/asm/a.asm", "tests/integ_asm_baseline.txt"},
-		"relint":   {"re/names.tsv", "src/stock/stock.h"},
-		"refcheck": {"README.md", "docs/a/b.md", "src/a.c", "tools/x.go", "tests/a.txt"},
-		"owners":   {"src/a.c", "docs/modules/modules.json", "docs/modules/entries.toml"},
+		"stack":  {"src/asm/a.asm", "src/dev/x.inc", "tests/stack_baseline.txt"},
+		"meter":  {"src/a.c", "src/stock/b.h", "tools/h7/data/meter_exceptions.tsv", "src/asm/x.asm"},
+		"relint": {"re/names.tsv", "src/stock/stock.h"},
+		"owners": {"src/a.c", "docs/modules/modules.json", "docs/modules/entries.toml"},
 	}
 	for id, paths := range want {
 		for _, p := range paths {
@@ -235,7 +161,7 @@ func TestStaticSelection(t *testing.T) {
 	}
 	for _, p := range []string{"docs/a.md", "tools/h7/main.go"} {
 		for _, d := range Select(checks, []Change{{Status: 'M', Path: p}}, nil, false) {
-			errIf(t, d.Run && (d.Check.ID == "stack" || d.Check.ID == "asm" || d.Check.ID == "relint" || d.Check.ID == "meter" || d.Check.ID == "owners"), "%s must not run for %s", d.Check.ID, p)
+			errIf(t, d.Run && (d.Check.ID == "stack" || d.Check.ID == "relint" || d.Check.ID == "meter" || d.Check.ID == "owners"), "%s must not run for %s", d.Check.ID, p)
 		}
 	}
 }
@@ -257,18 +183,15 @@ func TestStaticChecksThroughGit(t *testing.T) {
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
 	write(t, dir, "src/asm/a.asm", "f:\n    ret\n")
-	write(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t2\nlabel f\t1\n")
 	write(t, dir, "docs/modules/modules.json", `{"m": ["src/asm/*"]}`)
 	write(t, dir, "docs/modules/entries.toml", "m = []\n")
-	write(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\n")
+	write(t, dir, "README.md", "fixture\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
 	write(t, dir, "src/asm/a.asm", "f:\n    sub esp, 0x4000\n    ret\n")
 	write(t, dir, "src/asm/new.asm", "g:\n    ret\n")
-	write(t, dir, "tests/integ_asm_baseline.txt", "# h\nlines src/asm/a.asm\t9\nlabel f\t1\n")
 	write(t, dir, "src/owned_not.c", "int x;\n")
-	write(t, dir, "README.md", "old docs/gone.md stays dangling\nline two\nnew docs/fresh_gone.md added\n")
 	ctx := context.Background()
 	run := func(mode Mode) map[string][]Finding {
 		e, rep, err := prepare(ctx, dir, "main", mode, realClock{})
@@ -276,7 +199,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 		// through the runner: the checks share one tree listing while each has its own context (a cancelled
 		// context of a finished check must not break the others)
 		out := map[string][]Finding{}
-		for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "asm", "owners", "meter", "refcheck"}, false)) {
+		for _, r := range runChecks(ctx, e, Select(checks, nil, []string{"stack", "owners", "meter"}, false)) {
 			fatalIf(t, r.Verdict == VTool, "%s: %s %s", r.ID, r.Verdict, r.ToolError)
 			out[r.ID] = r.Findings
 		}
@@ -286,19 +209,8 @@ func TestStaticChecksThroughGit(t *testing.T) {
 	if len(got["stack"]) != 1 || got["stack"][0].Line != 2 {
 		t.Errorf("stack: %+v", got["stack"])
 	}
-	var asm []string
-	for _, f := range got["asm"] {
-		asm = append(asm, f.Msg)
-	}
-	j := strings.Join(asm, "|")
-	errIf(t, !strings.Contains(j, "src/asm/a.asm is down to 3, baseline 9"), "asm: no down-to finding: %v", asm)
-	errIf(t, !strings.Contains(j, "the merge base has 2"), "asm: no merge-base finding: %v", asm)
-	errIf(t, !strings.Contains(j, "new key label g"), "asm: no new-label finding: %v", asm)
 	if fileNames(got["owners"]) != "src/owned_not.c" {
 		t.Errorf("owners: %+v", got["owners"])
-	}
-	if len(got["refcheck"]) != 1 || got["refcheck"][0].Line != 3 || !strings.Contains(got["refcheck"][0].Msg, "fresh_gone") {
-		t.Errorf("refcheck judges only the added line, not the old dangling one: %+v", got["refcheck"])
 	}
 	if len(got["meter"]) != 0 {
 		t.Errorf("meter: %+v", got["meter"])
@@ -307,18 +219,7 @@ func TestStaticChecksThroughGit(t *testing.T) {
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "work")
 	g := run(ModeGate)
-	errIf(t, len(g["stack"]) != 1 || len(g["asm"]) != len(got["asm"]) || len(g["owners"]) != len(got["owners"]) || len(g["refcheck"]) != 1, "gate mode differs from check mode: %+v", g)
-}
-
-func TestRefcheckOnlyAddedLines(t *testing.T) {
-	t.Parallel()
-	diff := "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,0 +2,2 @@\n+x\n+y\n@@ -9 +11 @@\n-o\n+n\n--- a/gone.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-z\n"
-	got := parseAddedLines(diff)
-	fatalIf(t, len(got) != 1 || len(got["a.md"]) != 3 || !got["a.md"][2] || !got["a.md"][3] || !got["a.md"][11] || got["a.md"][1], "%v", got)
-	tr := newMemTree(map[string]string{"a.md": "docs/old1.md\ndocs/new2.md\ndocs/old3.md\n"})
-	all, _ := refDangling(context.Background(), tr, []string{"a.md"}, nil)
-	one, _ := refDangling(context.Background(), tr, []string{"a.md"}, map[string]map[int]bool{"a.md": {2: true}})
-	fatalIf(t, len(all) != 3 || len(one) != 1 || one[0].Target != "docs/new2.md", "%v %v", all, one)
+	errIf(t, len(g["stack"]) != 1 || len(g["owners"]) != len(got["owners"]), "gate mode differs from check mode: %+v", g)
 }
 
 func TestStackIsCaseInsensitive(t *testing.T) {
@@ -329,16 +230,4 @@ func TestStackIsCaseInsensitive(t *testing.T) {
 	if fs := judgeStack(sites, ""); len(fs) != 3 {
 		t.Fatalf("upper-case instructions are judged too: %+v", fs)
 	}
-}
-
-func TestParseAddedLinesIgnoresContentThatLooksLikeHeaders(t *testing.T) {
-	t.Parallel()
-	// the added line `++ x` shows in the diff as `+++ x`; the second hunk must still belong to a.md
-	diff := "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,0 +2,2 @@\n+++ x\n+--- y\n@@ -9,2 +12,0 @@\n-@@ -1 +1 @@\n--- z\n@@ -20 +21 @@\n-o\n+docs/n.md\n\\ No newline at end of file\n" +
-		"diff --git a/b.md b/b.md\n--- a/b.md\n+++ b/b.md\n@@ -3 +3 @@\n-q\n+r\n"
-	got := parseAddedLines(diff)
-	for _, l := range []int{2, 3, 21} {
-		errIf(t, !got["a.md"][l], "a.md line %d missing: %v", l, got)
-	}
-	fatalIf(t, len(got["a.md"]) != 3 || len(got["b.md"]) != 1 || !got["b.md"][3] || len(got) != 2, "%v", got)
 }

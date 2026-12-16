@@ -25,6 +25,17 @@ var (
 	meterClasses = map[string]bool{"asm-only": true, "c": true, "clock": true}
 )
 
+// reuseMaskComments blanks the comments and keeps the string and character literals: C inline asm spells an
+// instruction in a string, and the check must see it.
+func reuseMaskComments(text string) string {
+	return sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
+		if s[0] == '/' {
+			return sxBlank(s)
+		}
+		return s
+	})
+}
+
 func init() {
 	registerCheck(&Check{
 		ID:     "meter",

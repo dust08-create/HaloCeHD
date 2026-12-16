@@ -12,7 +12,7 @@ import (
 	"unicode"
 )
 
-// Shared helpers of the static checks (stack, meter, asm, relint, refcheck, owners; #742 S5). No check lives
+// Shared helpers of the static checks (stack, meter, relint, owners; #742 S5). No check lives
 // here. A check sees the repository as a fileTree: the tracked files of committed HEAD in gate mode, the tracked
 // plus untracked-not-ignored files of the working tree in check mode, so it judges what git would carry.
 

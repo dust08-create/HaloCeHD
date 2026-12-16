@@ -18,7 +18,7 @@ func init() {
 Compiles each flavour's C module with one section per function and nothing inlined, links it with --gc-sections and
 writes, per flavour, <flavour>.gc.txt (symbols no root reaches), <flavour>.defs.txt (symbols the flavour compiles),
 <flavour>.fnhash.txt (hash, bytes, name of every function) and <flavour>.calls.txt (caller, callee per translation
-unit) into --out (default builds/analysis). The checks dead, dupbin and own read the same result in memory; this
+unit) into --out (default builds/analysis). This
 command is for looking at it. Results are cached by the tree id of src/ (not for a dirty tree).
 Exit: 0 written, 1 a tool failed, 2 bad arguments.
 Example: h7 analysis --out builds/analysis`,

@@ -115,7 +115,7 @@ func firstKeys(text string) map[string]bool {
 	return out
 }
 
-// shrinkGuard makes a debt list shrink-only (#757 review): the stack baseline and the allow lists of dead and reldev.
+// shrinkGuard makes a debt list shrink-only (#757 review): the stack baseline.
 // A file the merge base does not have must be in the baselines.txt list within its max rows; one it has may not gain a
 // row (by first word). head is the text at HEAD (headHas false: no file).
 func shrinkGuard(ctx context.Context, e *Env, rule, file, head string, headHas bool) ([]Finding, error) {

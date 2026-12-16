@@ -24,7 +24,7 @@ import (
 // buildArgs is the command line of `h7 build` and `h7 cave`.
 type buildArgs struct {
 	root, recipeDir string
-	noMap           bool // a throwaway build (reldev): no code map
+	noMap           bool // a throwaway build: no code map
 	flavour         string
 	all             bool
 	playtest, dev   bool // the h720-build switches, accepted as aliases of --flavour

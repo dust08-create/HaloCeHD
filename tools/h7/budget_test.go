@@ -180,8 +180,6 @@ func TestReleaseRows(t *testing.T) {
 			continue
 		}
 		switch {
-		case strings.HasPrefix(l, "xbe/release/pages\t"):
-			l = strings.Replace(l, "\treport\t", "\tfloor\t", 1)
 		case strings.HasPrefix(l, "xbe/release/bytes\t"), strings.HasPrefix(l, "xbe/release/bytes/unassigned\t"),
 			strings.HasPrefix(l, "xbe/playtest/extra\t"), strings.HasPrefix(l, "xbe/dev/region\t"):
 			l = strings.Replace(l, "\treport\t", "\ton\t", 1)
@@ -230,7 +228,6 @@ func TestReleaseRows(t *testing.T) {
 		{"pinned kernel differs", "FAIL xbe/release/bytes", "A", "k2", 1000, 200, 0, 2, false},
 		{"playtest over the 10 MB cap", "FAIL xbe/playtest/extra", "B", "k1", 980, 11 << 20, 0, 2, false},
 		{"dev over the 10 MB memEnd cap", "FAIL xbe/dev/region", "B", "k1", 980, 200, 11 << 20, 2, false},
-		{"pages up", "FAIL xbe/release/pages", "A", "k1", 1000, 200, 0, 3, false},
 		{"missing base image", "TOOL", "A", "k1", 1000, 200, 0, 2, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -242,7 +239,6 @@ func TestReleaseRows(t *testing.T) {
 				st.Base.A = nil
 			}
 			ec.stage.Store(st)
-			ec.pages.Store(&[2][]pcItem{{{Name: "cave:asm", Pages: c.pg}}, {{Name: "cave:asm", Pages: 2}}})
 			r := &Report{}
 			addBudget(context.Background(), ec, r)
 			got := r.Checks[0].Verdict
@@ -267,7 +263,7 @@ func TestBuildCodeSelectsAndKeys(t *testing.T) {
 		for _, d := range Select(checks, []Change{{Status: 'M', Path: p}}, nil, false) {
 			ran[d.Check.ID] = d.Run
 		}
-		errIf(t, !ran["build"] || !ran["release"] || !ran["pagecost"], "%s does not select the build stage: %v", p, ran)
+		errIf(t, !ran["build"] || !ran["release"], "%s does not select the build stage: %v", p, ran)
 	}
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")

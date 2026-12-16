@@ -16,7 +16,7 @@ import (
 	"sync"
 )
 
-// cFacts is what one build is made of, read once per flavour and shared by isa, devcost, pagecost and dev-cap (#913, #866
+// cFacts is what one build is made of, read once per flavour and shared by isa and dev-cap (#913, #866
 // section 6): the symbol table of the linked C module (debug/elf), its instructions (`objdump -d`, the one tool run), the
 // instruction lines of the cave and the nasm map. A check takes a filter of these and never reads the text again.
 type cFacts struct {
@@ -114,6 +114,40 @@ func newFacts(syms []fSym, dis, simd, mapText string) *cFacts {
 	return f
 }
 
+// dcSplitOps splits operands at the commas outside the brackets open and shut (AT&T: parentheses, Intel: square brackets).
+func dcSplitOps(ops string, open, shut byte) []string {
+	var out []string
+	depth, from := 0, 0
+	for i := 0; i < len(ops); i++ {
+		switch ops[i] {
+		case open:
+			depth++
+		case shut:
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(ops[from:i]))
+				from = i + 1
+			}
+		}
+	}
+	if s := strings.TrimSpace(ops[from:]); s != "" {
+		out = append(out, s)
+	}
+	return out
+}
+
+var dcMemDisp = regexp.MustCompile(`^(?:%[a-z]s:)?0x([0-9a-f]+)(?:\(.*\))?$`)
+
+// dcMemAddr is the displacement of a memory operand (an absolute address, or an array base with an index), ok false
+// for a register, an immediate or a stack/pointer access with a small or negative displacement.
+func dcMemAddr(op string) (int64, bool) {
+	if m := dcMemDisp.FindStringSubmatch(op); m != nil {
+		return hexOf(m[1])
+	}
+	return 0, false
+}
+
 // fBr is a call or jump of one operand (jcc and loop jump too). Direct: At the target, Name what objdump printed of it
 // (`se_kalloc`, `f+0x10`). Ind (`*x`, through memory or a register): At the address it reads when it has one (Mem), Slot
 // when that address is the whole operand (`*0x1d6728`, a kernel import slot).
@@ -123,7 +157,7 @@ type fBr struct {
 	Name                 string
 }
 
-// branch decodes in as a call or jump, the walkers' one reading of them (devcost, pagecost); ok false for any other
+// branch decodes in as a call or jump, the walkers' one reading of them; ok false for any other
 // instruction; At is -1 for a direct one whose target does not read as an address.
 func (in fIns) branch() (b fBr, ok bool) {
 	args := dcSplitOps(in.Ops, '(', ')')
@@ -213,7 +247,7 @@ func (f *cFacts) names() []string {
 // dcStaticN is the number gcc appends to a function-local static (counter.12).
 var dcStaticN = regexp.MustCompile(`\.\d+$`)
 
-// code and data are devcost's view of the symbols, any section. code: the functions, and the labels of a global asm block
+// code and data are the walkers' view of the symbols, any section. code: the functions, and the labels of a global asm block
 // of the C module (no type, no size: one runs to the next symbol of any kind; one at a function's address is a name of it).
 // data: the objects, a function-local static without its .N (N differs per flavour), two names of one address folded into
 // the first by name (alias maps every name to it: gov_tsc_us = pf_tsc_us must win in every flavour alike).

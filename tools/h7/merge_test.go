@@ -7,17 +7,17 @@ import (
 	"testing"
 )
 
-// The gate judges the merge result: a branch that is clean alone but dangles once main removed the file it names.
+// The gate judges the merge result: a branch that is clean alone but loses the exec bit once main drops it.
 func TestGateMergeJudgesTheMergeResult(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
-	write(t, dir, "docs/a.md", "see `tools/ok.sh` for the script\n")
-	git(t, dir, okEmail, "add", "docs/a.md")
-	commit(t, dir, okEmail, "docs")
+	write(t, dir, "tools/ok.sh", "#!/bin/sh\necho ok\n")
+	git(t, dir, okEmail, "add", "tools/ok.sh")
+	commit(t, dir, okEmail, "script")
 	head := strings.TrimSpace(git(t, dir, okEmail, "rev-parse", "HEAD"))
 	git(t, dir, okEmail, "checkout", "-q", "main")
-	git(t, dir, okEmail, "rm", "-q", "tools/ok.sh")
-	commit(t, dir, okEmail, "main removes the script")
+	git(t, dir, okEmail, "update-index", "--chmod=-x", "tools/ok.sh")
+	commit(t, dir, okEmail, "main drops the exec bit")
 	mainSHA := strings.TrimSpace(git(t, dir, okEmail, "rev-parse", "HEAD"))
 	git(t, dir, okEmail, "checkout", "-q", "work")
 
@@ -27,7 +27,7 @@ func TestGateMergeJudgesTheMergeResult(t *testing.T) {
 		}
 	}
 	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base", "--merge")
-	fatalIf(t, code != ExitFail || finding(rep, "refcheck") == nil || finding(rep, "refcheck").Verdict != VFail, "the merge result must fail refcheck: %d %s", code, txt)
+	fatalIf(t, code != ExitFail || finding(rep, "exec-bit") == nil || finding(rep, "exec-bit").Verdict != VFail, "the merge result must fail exec-bit: %d %s", code, txt)
 	st, err := readStamp(t, dir, head)
 	fatalIf(t, err != nil || !st.Merge || st.Merged == "" || st.Head != head || st.BaseSHA != mainSHA || st.Verdict != VFail, "a merge stamp names the PR head, the base sha and the merge commit: %+v %v", st, err)
 	if ents, _ := os.ReadDir(filepath.Join(dir, "builds", "merge")); len(ents) != 0 {

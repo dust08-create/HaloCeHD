@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-// The preprocessor views shared by the checks that judge what a flavour compiles (alloc-dev #746, reldev #750):
+// The preprocessor views shared by the checks that judge what a flavour compiles (alloc-dev #746):
 // `gcc -E` per flavour with the recipe defines, flattened with a file and line per text line, and the nasm source
 // resolved the same way for the conditionals that matter. Moved from check_alloc_dev.go unchanged (#750, S7 of #734).
 
@@ -236,7 +236,7 @@ func allocViewDefs(r *Recipe) ([]allocViewDef, error) {
 	return out, nil
 }
 
-// ppMemo holds the compiled views of this process: the gate runs alloc-dev and reldev in one process over one tree, and
+// ppMemo holds the compiled views of this process: the gate runs the view readers in one process over one tree, and
 // the second asker takes the first one's views (read only) instead of starting the compiler again. A failed or
 // cancelled run is not kept.
 var ppMemo sync.Map // key -> *ppEntry
@@ -276,8 +276,33 @@ func allocCompileRun(ctx context.Context, root, cc string, flags []string, def a
 	return allocFlatten(def.Name+" "+src, string(so)), nil
 }
 
+// ownCFiles is, per translation unit, the file that defines each name (the first definition of the views of every
+// flavour and variant set): all names, and only the functions.
+func ownCFiles(ctx context.Context, t *fileTree, root, cc string) (all, fns map[string]map[string]string, err error) {
+	_, jobs, views, err := cViewDefs(ctx, t, root, cc)
+	all, fns = map[string]map[string]string{}, map[string]map[string]string{}
+	for i, defs := range views {
+		tu := jobs[i].src
+		merge := func(dst map[string]map[string]string, n, file string) {
+			if dst[tu] == nil {
+				dst[tu] = map[string]string{}
+			}
+			if old, ok := dst[tu][n]; !ok || file < old {
+				dst[tu][n] = file
+			}
+		}
+		for n, d := range defs {
+			merge(all, n, d.File)
+			if d.fn {
+				merge(fns, n, d.File)
+			}
+		}
+	}
+	return
+}
+
 // cViewDefs is the file-scope definitions of every view of every C source (the jobs): name to the line of src/ that
-// defines it. own and reldev both ask; they share the compiled views (ppMemo).
+// defines it. The checks that read the views share the compiled views (ppMemo).
 func cViewDefs(ctx context.Context, t *fileTree, root, cc string) (views []allocViewDef, jobs []allocJob, out []map[string]cDef, err error) {
 	r, err := LoadRecipe(filepath.Join(root, "src", "recipe"))
 	if err != nil {
