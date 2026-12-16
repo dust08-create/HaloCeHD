@@ -186,18 +186,20 @@ constexpr unsigned long HOST_PART_SUM = 4;    // the loader read the partition's
 constexpr unsigned long HOST_PART_OPENED = 8; // the partition opened and the host answered the information request
 constexpr unsigned long HOST_PART_KNOWN = 0xF;
 
-// One entry, kept in the compact form the kernel holds until its own layout is known (the 64-bit values were checked to fit 32 bits).
+// One entry, kept in the compact form the kernel holds until its own layout is known (the 64-bit values were checked to fit 48-bit LBA).
 struct HOST_ENTRY {
-    unsigned long Start, Length, Sum; // sectors; the checksum
+    unsigned long long Start, Length; // sectors
+    unsigned long Sum;                // the checksum
     unsigned char Flags;              // HOST_KEPT_*
     unsigned long Status;             // the loader's status word for this partition, as sent (#908: peekable, not used for the proof)
     unsigned char RawFlags;           // the loader's flags word, as sent (HOST_PART_*)
 };
+constexpr unsigned long long HOST_LBA48_LIMIT = 1ULL << 48; // 48-bit LBA exclusive upper bound (sectors 0 .. 0xFFFFFFFFFFFF)
 constexpr unsigned char HOST_KEPT_OK = 1;     // opened, status 0, the number it carries is this slot's (or none)
 constexpr unsigned char HOST_KEPT_LENGTH = 2; // a length was reported (not 0)
 constexpr unsigned char HOST_KEPT_START = 4;  // a start was reported
 constexpr unsigned char HOST_KEPT_SUM = 8;    // a checksum was sent
-constexpr unsigned char HOST_KEPT_BIG = 16;   // a start or length does not fit 32 bits, or start plus length does not
+constexpr unsigned char HOST_KEPT_BIG = 16;   // a start or length does not fit 48-bit LBA (>= 1ULL << 48), or start plus length exceeds it
 constexpr unsigned char HOST_KEPT_NUMBER = 32; // the host's answer carried another partition number
 
 // Why a partition is or is not proven (HOST_PROOF_*): the PC reads one byte per partition.
@@ -211,7 +213,7 @@ constexpr unsigned char HOST_PROOF_LENGTH = 6;    // the lengths differ
 constexpr unsigned char HOST_PROOF_START = 7;     // the starts differ
 constexpr unsigned char HOST_PROOF_NOT_OURS = 8;  // our layout has no such partition, or it is not the FATX layout the guard knows
 constexpr unsigned char HOST_PROOF_NO_SUM = 9;    // the host gave a length and no start: not proven
-constexpr unsigned char HOST_PROOF_BIG = 10;      // a value does not fit 32 bits
+constexpr unsigned char HOST_PROOF_BIG = 10;      // a value exceeds 48-bit LBA (>= 1ULL << 48), or start plus length exceeds it
 constexpr unsigned char HOST_PROOF_NUMBER = 11;   // the host's answer carried another partition number
 constexpr unsigned char HOST_PROOF_BAD_TABLE = 12; // the table in the record is malformed: nothing is taken from it
 constexpr unsigned char HOST_PROOF_UNREAD = 13;   // unused now
@@ -246,14 +248,14 @@ static inline bool HandOverParts(const volatile unsigned long *Words, HOST_ENTRY
         unsigned long long start = (unsigned long long)startHigh << 32 | startLow, length = (unsigned long long)lengthHigh << 32 | lengthLow;
         if ((flags & HOST_PART_LENGTH) && length) {
             kept |= HOST_KEPT_LENGTH;
-            e[n].Length = (unsigned long)length;
+            e[n].Length = length;
         }
         if (flags & HOST_PART_START) {
             kept |= HOST_KEPT_START;
-            e[n].Start = (unsigned long)start;
+            e[n].Start = start;
         }
-        if (((flags & HOST_PART_LENGTH) && length > 0xFFFFFFFFull) || ((flags & HOST_PART_START) && start > 0xFFFFFFFFull) ||
-            ((flags & HOST_PART_LENGTH) && (flags & HOST_PART_START) && length && length > 0xFFFFFFFFull - start))
+        if (((flags & HOST_PART_LENGTH) && length >= HOST_LBA48_LIMIT) || ((flags & HOST_PART_START) && start >= HOST_LBA48_LIMIT) ||
+            ((flags & HOST_PART_LENGTH) && (flags & HOST_PART_START) && length && length > HOST_LBA48_LIMIT - start))
             kept |= HOST_KEPT_BIG;
         if (flags & HOST_PART_SUM) {
             kept |= HOST_KEPT_SUM;
@@ -284,7 +286,8 @@ static inline unsigned char HostProofReason(const HOST_ENTRY &Host, const HOST_O
         return HOST_PROOF_NUMBER;
     if (!(Host.Flags & HOST_KEPT_LENGTH))
         return HOST_PROOF_NO_LENGTH;
-    if ((Host.Flags & HOST_KEPT_BIG) || Ours.Start > 0xFFFFFFFFull || Ours.Length > 0xFFFFFFFFull - Ours.Start)
+    if ((Host.Flags & HOST_KEPT_BIG) || Ours.Start >= HOST_LBA48_LIMIT || Ours.Length >= HOST_LBA48_LIMIT ||
+        (Ours.Length && Ours.Length > HOST_LBA48_LIMIT - Ours.Start))
         return HOST_PROOF_BIG;
     if (!Ours.Layout || !Ours.Length)
         return HOST_PROOF_NOT_OURS;

@@ -23,6 +23,7 @@ type Input struct {
 	HeadVal, BaseVal map[string]int64
 	Added            map[string]int64
 	Steps            map[string]float64 // per-row adaptive step override (step/<key> from values.tsv)
+	Paid             map[string]string  // keys whose step fee is paid by a verified Pareto win (#965)
 	Grants           []byte
 	Ticket           string
 	Approvals        []byte
@@ -44,6 +45,7 @@ type Result struct {
 	DefaultStep float64 `json:"default_step,omitempty"` // targets.tsv step % (for h7 merge reset on grant)
 	Backoff     bool    `json:"backoff,omitempty"`      // owner backoff active on this row
 	HasBand     bool    `json:"has_band,omitempty"`     // row has a non-zero noise band (best/<key> tracked)
+	Paid        string  `json:"paid,omitempty"`         // non-empty when step fee was waived by a Pareto win (#965)
 	Kids        string  `json:"kids"`                   // FAIL rows: the five leaf keys under this one that grew most, then the biggest
 }
 
@@ -301,7 +303,8 @@ func Judge(in Input) (Report, error) {
 			}
 			x.Step = eff
 			x.Backoff = hasBackoff(appr, k) || (r.Key != k && hasBackoff(appr, r.Key))
-			if !x.Backoff && eff > 0 && (st == "on" || st == "report") && a > 0 {
+			x.Paid = in.Paid[k]
+			if !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && a > 0 {
 				due = min(int64(math.Ceil(float64(anchor)*eff/100-1e-9)), a)
 			}
 		}
@@ -380,7 +383,7 @@ func (r Report) Line() string {
 	s := []string{fmt.Sprintf("ratchet %s rows=%d on=%d report=%d floor=%d valve=%d",
 		r.Verdict, n["on"]+n["report"]+n["floor"]+n["valve"], n["on"], n["report"], n["floor"], n["valve"])}
 	for _, x := range r.Rows {
-		if x.Head == x.Base && !x.Over && (x.Verdict == "PASS" || x.Verdict == "REPORT") {
+		if x.Head == x.Base && !x.Over && x.Paid == "" && (x.Verdict == "PASS" || x.Verdict == "REPORT") {
 			continue
 		}
 		t := fmt.Sprintf("%s %d>%d %s", x.Key, x.Base, x.Head, x.Verdict)
@@ -388,7 +391,13 @@ func (r Report) Line() string {
 			t += fmt.Sprintf(" allowed=%d", x.Allowed)
 			if x.Verdict == "FAIL" {
 				t += fmt.Sprintf(" pay=%d%s", x.Head-x.Allowed, x.Kids)
+				if x.Paid != "" {
+					t += fmt.Sprintf(" (trade: Trade #N: %s +%d)", x.Key, x.Head-x.Allowed)
+				}
 			}
+		}
+		if x.Paid != "" {
+			t += " paid=" + x.Paid
 		}
 		if x.Over {
 			t += " over"

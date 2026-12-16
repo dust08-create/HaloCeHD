@@ -60,6 +60,14 @@ func (s *Session) counters(infos []StreamInfo) (map[string]uint64, StreamInfo, e
 	return m, ci, nil
 }
 
+func (s *Session) telemCfg() (time.Duration, int, error) {
+	in, err := s.Timings.Ints("telem_poll_ms", "telem_maxb")
+	if err != nil {
+		return 0, 0, err
+	}
+	return time.Duration(in[0]) * time.Millisecond, in[1], nil
+}
+
 // setCapture writes telem_on and waits until the game thread has applied it (telem.on_last).
 func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 	t, err := s.Symbols()
@@ -81,14 +89,11 @@ func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 	if sts[0] != 0 {
 		return fmt.Errorf("telem_on: %s", pokeStatusText(sts[0]))
 	}
-	wait, err := s.Timings.Millis("telem_on_wait_ms")
+	in, err := s.Timings.Ints("telem_on_wait_ms", "telem_poll_ms")
 	if err != nil {
 		return err
 	}
-	poll, err := s.Timings.Millis("telem_poll_ms")
-	if err != nil {
-		return err
-	}
+	wait, poll := time.Duration(in[0])*time.Millisecond, time.Duration(in[1])*time.Millisecond
 	end := time.Now().Add(wait)
 	for {
 		m, _, err := s.counters(infos)
@@ -126,11 +131,7 @@ func telemOutDir(flagDir, tag string) (string, error) {
 	if flagDir != "" {
 		return flagDir, nil
 	}
-	a, err := agentDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(a, "telem", tag+"_"+time.Now().Format("20060102_150405")), nil
+	return agentPath("telem", tag+"_"+time.Now().Format("20060102_150405"))
 }
 
 func (c *Ctx) withStreams(fn func(*Session, []StreamInfo) int) int {
@@ -336,11 +337,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 						}
 						defer func() { s.setCapture(infos, false) }()
 					}
-					poll, err := s.Timings.Millis("telem_poll_ms")
-					if err != nil {
-						return c.Fail(err.Error())
-					}
-					maxb, err := s.Timings.Int("telem_maxb")
+					poll, maxb, err := s.telemCfg()
 					if err != nil {
 						return c.Fail(err.Error())
 					}
@@ -450,11 +447,7 @@ type pullOut struct {
 
 // telemPull is the pull command's body: optional capture, the pulls, the files, the summary.
 func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, capture time.Duration, dir string) (*pullOut, int) {
-	poll, err := s.Timings.Millis("telem_poll_ms")
-	if err != nil {
-		return nil, c.Fail(err.Error())
-	}
-	maxb, err := s.Timings.Int("telem_maxb")
+	poll, maxb, err := s.telemCfg()
 	if err != nil {
 		return nil, c.Fail(err.Error())
 	}
@@ -469,18 +462,16 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 		return nil, c.Fatal(s, err)
 	}
 	turnedOn := false
-	if capture > 0 && len(rings) > 0 {
-		if ctr0["telem.on"] == 0 {
-			if err := s.setCapture(infos, true); err != nil {
-				return nil, c.Fail(err.Error())
-			}
-			turnedOn = true
-			defer func() {
-				if turnedOn {
-					s.setCapture(infos, false)
-				}
-			}()
+	if capture > 0 && len(rings) > 0 && ctr0["telem.on"] == 0 {
+		if err := s.setCapture(infos, true); err != nil {
+			return nil, c.Fail(err.Error())
 		}
+		turnedOn = true
+		defer func() {
+			if turnedOn {
+				s.setCapture(infos, false)
+			}
+		}()
 	}
 	// the start cursor of every ring stream: the console's head now (a capture just started) or the oldest batch it holds
 	cur := map[string]uint32{}

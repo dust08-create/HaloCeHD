@@ -60,9 +60,9 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 					}
 				}
 				return c.withSession(func(s *Session) int {
-					sym, err := s.symsFor(specsOf(pos)...)
-					if err != nil {
-						return c.Refuse("no-symbols", err.Error(), nil)
+					sym, rc := c.needSyms(s, specsOf(pos)...)
+					if rc != 0 {
+						return rc
 					}
 					var reqs []PokeReq
 					for _, p := range pos {
@@ -102,15 +102,17 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							fmt.Fprintf(&b, "%s (%#08x): %s, read-back %s\n", pos[i], r.Addr, cpokeStatusText(st), hex.EncodeToString(rb))
 						}
 					} else {
+						line := func(i int, st uint16) {
+							fmt.Fprintf(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
+						}
 						sts, err := s.X.Poke(reqs, s.Deadline)
 						if err != nil {
 							// A timeout in the middle: say which datagrams were applied before it. Poke is
 							// not atomic over several datagrams, so the owner must know what is already in.
 							for i, st := range sts {
-								if st == pokeUnknown {
-									continue
+								if st != pokeUnknown {
+									line(i, st)
 								}
-								fmt.Fprintf(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
 							}
 							if b.Len() > 0 {
 								c.Errorf("xbx: poke stopped part way; these were answered before it (the others may or may not have been applied):\n%s", b.String())
@@ -122,7 +124,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							if st != 0 {
 								exit = ExitFailed
 							}
-							fmt.Fprintf(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
+							line(i, st)
 						}
 					}
 					c.Detail = fmt.Sprintf("%d targets code=%v tag=%s", len(pos), *code, s.Hello.Tag)

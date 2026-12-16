@@ -62,13 +62,13 @@ func fakeMerge(t *testing.T, prReviewJSON string) (*merger, *[]string, *bytes.Bu
 		"git rev-parse --abbrev-ref HEAD": "task/875-x", "git rev-parse origin/task/875-x": "G1", "git rev-parse HEAD": "G1",
 		"git rev-parse origin/main": "M1", "git merge-base origin/main G1": "B1", "git ls-remote origin refs/heads/main": "M1\trefs/heads/main",
 		"gh pr view task/875-x --json reviews,comments -R dust08-create/HaloCeHD": prReviewJSON,
-		"gh pr view task/875-x --json state -q .state -R dust08-create/HaloCeHD":   "OPEN",
-		"gh issue view 875 --json state -q .state -R dust08-create/HaloCeHD":     "OPEN",
-		"gh issue view 875 --json body -q .body -R dust08-create/HaloCeHD":       "Parent: #866",
-		"gh issue view 866 --json state -q .state -R dust08-create/HaloCeHD":     "OPEN",
-		"gh issue view 866 --json body -q .body -R dust08-create/HaloCeHD":       "- [x] S3",
-		"git log -1 --format=%cI G1":                                             "2026-12-14T12:00:00Z",
-		"git rev-parse --short HEAD":                                             "abc1234",
+		"gh pr view task/875-x --json state -q .state -R dust08-create/HaloCeHD":  "OPEN",
+		"gh issue view 875 --json state -q .state -R dust08-create/HaloCeHD":      "OPEN",
+		"gh issue view 875 --json body -q .body -R dust08-create/HaloCeHD":        "Parent: #866",
+		"gh issue view 866 --json state -q .state -R dust08-create/HaloCeHD":      "OPEN",
+		"gh issue view 866 --json body -q .body -R dust08-create/HaloCeHD":        "- [x] S3",
+		"git log -1 --format=%cI G1":                                              "2026-12-14T12:00:00Z",
+		"git rev-parse --short HEAD":                                              "abc1234",
 	}
 	m := &merger{c: &Ctx{Out: &bytes.Buffer{}}, root: root, ticket: "875",
 		run: func(_ context.Context, dir, name string, args ...string) (string, error) {
@@ -275,4 +275,95 @@ func TestMergeHWReceiptGate(t *testing.T) {
 			t.Fatalf("code %d: %s", code, out)
 		}
 	})
+}
+
+func TestParetoRatchetAndHWLowWater(t *testing.T) {
+	const targets = "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n" +
+		"xbe/release/bytes\tbytes\tstep\t1\t-\tbudget\ton\trelease\n" +
+		"xbe/playtest/extra\tbytes\tcap\t10485760\t-\tnone\ton\tcap\n"
+
+	judge := func(headBytes int64, paid string, grants []byte) ratchet.Report {
+		t.Helper()
+		in := ratchet.Input{
+			Head: []byte(targets), Base: []byte(targets),
+			HeadVal: map[string]int64{"xbe/release/bytes": headBytes, "xbe/playtest/extra": 1000},
+			BaseVal: map[string]int64{"xbe/release/bytes": 100000, "xbe/playtest/extra": 1000},
+			Added:   map[string]int64{"xbe/release/bytes": 100000},
+			Ticket:  "965", Grants: grants,
+		}
+		if paid != "" {
+			in.Paid = map[string]string{"xbe/release/bytes": paid}
+		}
+		rep, err := ratchet.Judge(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+
+	// Without Pareto win, 1% step requires <= 99000 bytes so flat 100000 fails.
+	errIf(t, judge(100000, "", nil).Verdict != "FAIL", "unpaid flat release must fail 1%% step")
+
+	// 1. Frame-time win relaxes xbe/release/bytes from step to lock (<= 0 B growth).
+	frameWin := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
+		Head: &hwBuild{PeakRAMMB: 110.1, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.8, NoiseMS: 0.2, PeakRAMMB: 110.1}}},
+	}
+	why := hwParetoWin(&frameWin, "G1", nil)
+	errIf(t, !strings.HasPrefix(why, "hw-frame("), "expected frame win, got %q", why)
+	rep := judge(100000, why, nil)
+	errIf(t, rep.Verdict != "PASS" || !strings.Contains(rep.Line(), "paid=hw-frame("), "frame win should pass flat release: %s", rep.Line())
+
+	// 2. Peak RAM win (<= -0.5 MB) with no frame-time regression relaxes step to lock.
+	ramWin := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
+		Head: &hwBuild{PeakRAMMB: 109.2, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.1, NoiseMS: 0.2, PeakRAMMB: 109.2}}},
+	}
+	why = hwParetoWin(&ramWin, "G1", nil)
+	errIf(t, !strings.HasPrefix(why, "hw-ram("), "expected ram win, got %q", why)
+	errIf(t, judge(100000, why, nil).Verdict != "PASS", "ram win should pass flat release")
+
+	// 3. Static byte growth with a Pareto win still fails unless owner Trade #N: approves it.
+	growRep := judge(100200, why, nil)
+	errIf(t, growRep.Verdict != "FAIL" || !strings.Contains(growRep.Line(), "Trade #N: xbe/release/bytes +200"), "static growth without Trade must fail with hint: %s", growRep.Line())
+	grants, _ := parseOwnerComments([]ghComment{{Login: repoOwner, Body: "Trade #965: xbe/release/bytes +200", CreatedAt: time.Now()}}, "965")
+	errIf(t, judge(100200, why, grants).Verdict != "PASS", "owner Trade #965 should approve bounded static growth")
+
+	// 4. Unwaived regression on another scene cancels Pareto win.
+	mixed := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{
+			{Scene: "a30_sun", MedianMS: 16.0, NoiseMS: 0.2, PeakRAMMB: 110.0},
+			{Scene: "b30_beach", MedianMS: 14.0, NoiseMS: 0.2, PeakRAMMB: 110.0},
+		}},
+		Head: &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{
+			{Scene: "a30_sun", MedianMS: 14.5, NoiseMS: 0.2, PeakRAMMB: 110.0},
+			{Scene: "b30_beach", MedianMS: 14.9, NoiseMS: 0.2, PeakRAMMB: 110.0},
+		}},
+	}
+	errIf(t, hwParetoWin(&mixed, "G1", nil) != "", "regression on another scene must cancel Pareto win")
+
+	// 5. Hard 118 MB cap is never relaxed even with a large frame-time win or hw-waive.
+	overCap := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, NoiseMS: 0.2, PeakRAMMB: 117.0}}},
+		Head: &hwBuild{PeakRAMMB: 118.2, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 12.0, NoiseMS: 0.2, PeakRAMMB: 118.2}}},
+	}
+	errIf(t, hwParetoWin(&overCap, "G1", nil) != "", "118 MB cap violation must never earn Pareto win")
+
+	// 6. writeValues persists best/hw/... low-water marks and only lowers them.
+	root := t.TempDir()
+	t.Setenv("H7_STATE", filepath.Join(root, "state"))
+	writeHWReceipt(t, `{"ok":true,"mode":"ab","head_sha":"G1","head":{"peak_ram_mb":110.0,"scenes":[{"scene":"a30_sun","median_ms":15.25,"noise_ms":0.2,"peak_ram_mb":110.0}]}}`)
+	writeValues(root, &Report{Head: "G1"})
+	v := readValues()
+	errIf(t, v[ratchet.Best+"hw/frame_us/a30_sun"] != 15250 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 112640, "initial best/hw wrong: %v", v)
+
+	// Higher values must not raise low-water marks; lower values must lower them.
+	writeHWReceipt(t, `{"ok":true,"mode":"ab","head_sha":"G1","head":{"peak_ram_mb":110.5,"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":110.5}]}}`)
+	writeValues(root, &Report{Head: "G1"})
+	v = readValues()
+	errIf(t, v[ratchet.Best+"hw/frame_us/a30_sun"] != 14500 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 112640, "updated best/hw wrong: %v", v)
 }

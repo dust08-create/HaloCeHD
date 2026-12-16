@@ -67,6 +67,14 @@ func agentDir() (string, error) {
 	return filepath.Join(r, "agent"), nil
 }
 
+func agentPath(parts ...string) (string, error) {
+	a, err := agentDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(append([]string{a}, parts...)...), nil
+}
+
 // repoFile finds a repo-relative path: first in the working directory's tree (a worktree
 // being edited wins), then in the project's HaloCeHD checkout.
 func repoFile(rel string) (string, error) {

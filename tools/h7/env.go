@@ -203,10 +203,8 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, p := range strings.Split(strings.TrimRight(string(u), "\x00"), "\x00") {
-		if p != "" {
-			e.Changes = append(e.Changes, Change{Status: 'A', Path: p})
-		}
+	for _, p := range splitNul(u) {
+		e.Changes = append(e.Changes, Change{Status: 'A', Path: p})
 	}
 	return e, nil, nil
 }

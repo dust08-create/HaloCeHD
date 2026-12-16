@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,21 +152,15 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 			return nil, refuseInst("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", filepath.Base(xbe), filepath.Base(jp))
 		}
 	}
-	img.Size, img.CRC, err = crcFile(xbe)
-	if err != nil {
-		return nil, refuseInst("bad-image", "%v", err)
-	}
+	img.Size, img.CRC = int64(len(raw)), crc32.ChecksumIEEE(raw)
 	return img, nil
 }
 
 // ourKernel says whether the console runs our own kernel (it refuses disk writes for now): the first bytes of the image at kernelProbe.
 func (s *Session) ourKernel() bool {
-	r, err := s.X.Peek([]PeekReq{{Addr: kernelProbe, Len: 4}}, s.Soon())
-	if err != nil || len(r) != 1 || r[0].Status != 0 || len(r[0].Data) < 4 {
-		return false // unreadable: the other kernels answer too, so go on; the console refuses the write itself if it must
-	}
-	d := r[0].Data
-	return d[0] == 0x4d && d[1] == 0x5a && d[2] == 0x78 && d[3] == 0x00
+	d, ok, err := s.X.peek1(kernelProbe, 4, s.Soon())
+	// unreadable: the other kernels answer too, so go on; the console refuses the write itself if it must
+	return err == nil && ok && d[0] == 0x4d && d[1] == 0x5a && d[2] == 0x78 && d[3] == 0x00
 }
 
 type fileInfo struct {
@@ -222,7 +217,6 @@ func instMapErr(err error, where string) *instError {
 		case 0xC0000035, 0xC0000043, 0xC0000022:
 			return &instError{Err: err, Msg: fmt.Sprintf("default.xbe could not be replaced (%s): the file may be held open by the running game. Everything is as it was. Start the new build from h720dev/xbx (xbx put, xbx relaunch) and run install from that one", stText(je.Status))}
 		}
-		return &instError{Err: err, Msg: fmt.Sprintf("%s failed: %v", where, err)}
 	}
 	return &instError{Err: err, Msg: fmt.Sprintf("%s failed: %v", where, err)}
 }
@@ -256,6 +250,21 @@ func (s *Session) swapIn(staged string, want fileInfo, res *InstallResult) *inst
 	return nil
 }
 
+// prepInstall checks the running kernel, finishes any held put, and hashes default.xbe.
+func (s *Session) prepInstall(res *InstallResult) (fileInfo, *instError) {
+	// a put an interrupted run left on the console is finished first (one job at a time)
+	if r, err := s.ResumeHeld(); err != nil {
+		return fileInfo{}, instMapErr(err, "the held put")
+	} else if r != nil {
+		res.say("resume", "finished the interrupted put the console still held (%d bytes)", r.Total)
+	}
+	cur, err := s.info(instTarget)
+	if err != nil {
+		return fileInfo{}, instMapErr(err, "the hash of default.xbe")
+	}
+	return cur, nil
+}
+
 // Install runs the install. Every step is safe to run again after any stop: it starts by looking at what the disk holds.
 func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*InstallResult, *instError) {
 	res := &InstallResult{CRC: crcKey(img.CRC), Size: img.Size}
@@ -275,15 +284,9 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 	} else {
 		res.say("proof", "--unproven: the console runs %q, not %q: the build has never been started here", s.Hello.Tag, img.Tag)
 	}
-	// a put an interrupted run left on the console is finished first (one job at a time)
-	if r, err := s.ResumeHeld(); err != nil {
-		return nil, instMapErr(err, "the held put")
-	} else if r != nil {
-		res.say("resume", "finished the interrupted put the console still held (%d bytes)", r.Total)
-	}
-	cur, err := s.info(instTarget)
-	if err != nil {
-		return nil, instMapErr(err, "the hash of default.xbe")
+	cur, ie := s.prepInstall(res)
+	if ie != nil {
+		return nil, ie
 	}
 	if cur.is(img.CRC, img.Size) {
 		res.State = "already"
@@ -340,10 +343,9 @@ func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult
 	if !stock {
 		return nil, refuseInst("no-backup", "console backups (default.bak/default.bak2) are no longer kept; backups live on the laptop in builds/ (use xbx install TAG, or xbx install --restore --stock to restore default.xbe_orig)")
 	}
-	if r, err := s.ResumeHeld(); err != nil {
-		return nil, instMapErr(err, "the held put")
-	} else if r != nil {
-		res.say("resume", "finished the interrupted put the console still held (%d bytes)", r.Total)
+	cur, ie := s.prepInstall(res)
+	if ie != nil {
+		return nil, ie
 	}
 	want, err := s.info(instStock)
 	if err != nil {
@@ -351,10 +353,6 @@ func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult
 	}
 	if !want.OK {
 		return nil, refuseInst("no-stock", "the console has no %s to restore from", instStock)
-	}
-	cur, err := s.info(instTarget)
-	if err != nil {
-		return nil, instMapErr(err, "the hash of default.xbe")
 	}
 	res.CRC, res.Size = fmt.Sprintf("%08x", want.CRC), int64(want.Size)
 	if cur.same(want) {

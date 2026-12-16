@@ -103,15 +103,19 @@ func newFacts(syms []fSym, dis, simd, mapText string) *cFacts {
 	return f
 }
 
-// asmEnd is the end of the asm part: the map's label asm_end.
-func (m nasmMap) asmEnd() (int64, bool) {
+// sym returns the address of a map label or equate.
+func (m nasmMap) sym(name string) (int64, bool) {
 	for _, l := range m.Labels {
-		if l.Name == "asm_end" {
+		if l.Name == name {
 			return l.VA, true
 		}
 	}
-	return 0, false
+	v, ok := m.Equ[name]
+	return v, ok
 }
+
+// asmEnd is the end of the asm part: the map's label asm_end.
+func (m nasmMap) asmEnd() (int64, bool) { return m.sym("asm_end") }
 
 func asmEnd(mapText string) (int64, bool) { return newFacts(nil, "", "", mapText).Map.asmEnd() }
 

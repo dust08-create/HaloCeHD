@@ -37,18 +37,15 @@ func parseCond(s string) (cond, error) {
 			}
 			return c, nil
 		}
-		if _, err := strconv.ParseUint(c.RHS, 0, 32); err != nil {
-			return cond{}, fmt.Errorf("condition %q: %q is not a number", s, c.RHS)
+	} else {
+		c.Mem, c.Spec, c.Width = true, c.Name, 4
+		if i := strings.LastIndex(c.Name, ":"); i >= 0 {
+			w, ok := map[string]int{"u8": 1, "u16": 2, "u32": 4}[c.Name[i+1:]]
+			if !ok {
+				return cond{}, fmt.Errorf("condition %q: width %q: want u8, u16 or u32", s, c.Name[i+1:])
+			}
+			c.Spec, c.Width = c.Name[:i], w
 		}
-		return c, nil
-	}
-	c.Mem, c.Spec, c.Width = true, c.Name, 4
-	if i := strings.LastIndex(c.Name, ":"); i >= 0 {
-		w, ok := map[string]int{"u8": 1, "u16": 2, "u32": 4}[c.Name[i+1:]]
-		if !ok {
-			return cond{}, fmt.Errorf("condition %q: width %q: want u8, u16 or u32", s, c.Name[i+1:])
-		}
-		c.Spec, c.Width = c.Name[:i], w
 	}
 	if _, err := strconv.ParseUint(c.RHS, 0, 32); err != nil {
 		return cond{}, fmt.Errorf("condition %q: %q is not a number", s, c.RHS)
@@ -134,9 +131,9 @@ silent at the end of the timeout (or never answered).`,
 						specs = append(specs, cd.Spec)
 					}
 				}
-				sym, err := s.symsFor(specs...)
-				if err != nil {
-					return c.Refuse("no-symbols", err.Error(), nil)
+				sym, rc := c.needSyms(s, specs...)
+				if rc != 0 {
+					return rc
 				}
 				var reqs []PeekReq
 				var memIdx []int

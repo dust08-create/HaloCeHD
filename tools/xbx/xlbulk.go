@@ -213,11 +213,7 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 
 // Poll reads the state of job id.
 func (x *XL) Poll(id uint32, deadline time.Time) (*JobRes, error) {
-	res, err := x.callNamed("poll", binary.LittleEndian.AppendUint32(nil, id), deadline)
-	if err != nil {
-		return nil, err
-	}
-	p, err := check(res.Op, res)
+	_, p, err := x.callCheck("poll", binary.LittleEndian.AppendUint32(nil, id), deadline)
 	if err != nil {
 		return nil, err
 	}
@@ -314,21 +310,22 @@ func (s *xferStats) ResentPct() float64 {
 	return 100 * float64(s.Resent) / float64(s.Sent)
 }
 
-func (s *xferStats) String() string {
-	avg := time.Duration(0)
+func (s *xferStats) rttAvg() time.Duration {
 	if s.RTTN > 0 {
-		avg = s.RTTSum / time.Duration(s.RTTN)
+		return s.RTTSum / time.Duration(s.RTTN)
 	}
+	return 0
+}
+
+func (s *xferStats) String() string {
+	avg := s.rttAvg()
 	return fmt.Sprintf("%d B in %.2f s = %.2f MB/s; %.1f%% of blocks re-sent; rtt min/avg/max %v/%v/%v; window %d..%d; rounds %d (lossy %d, console tx short %d, not ready %d)",
 		s.Bytes, s.Dur.Seconds(), s.MBps(), s.ResentPct(), s.RTTMin.Round(time.Microsecond), avg.Round(time.Microsecond), s.RTTMax.Round(time.Microsecond),
 		s.WMin, s.WMax, s.Rounds, s.Lossy, s.Short, s.NotReady)
 }
 
 func (s *xferStats) json() map[string]any {
-	avg := time.Duration(0)
-	if s.RTTN > 0 {
-		avg = s.RTTSum / time.Duration(s.RTTN)
-	}
+	avg := s.rttAvg()
 	return map[string]any{"bytes": s.Bytes, "seconds": s.Dur.Seconds(), "mb_per_s": s.MBps(), "resent_pct": s.ResentPct(), "blocks": s.Sent, "resent_blocks": s.Resent,
 		"rtt_min_ms": ms(s.RTTMin), "rtt_avg_ms": ms(avg), "rtt_max_ms": ms(s.RTTMax), "rounds": s.Rounds, "lossy_rounds": s.Lossy, "tx_short_rounds": s.Short,
 		"not_ready": s.NotReady, "window_min": s.WMin, "window_max": s.WMax}
@@ -555,32 +552,24 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 	if err != nil {
 		return err
 	}
-	syncOp, err := x.op("putsync")
-	if err != nil {
-		return err
-	}
 	nblk := (total + bs - 1) / bs
 	have := make([]bool, nblk)
 	rxc, comm, W := 0, 0, cfg.WinInit
 	lastProg := time.Now()
 	buf := make([]byte, 8+bs)
-	sync := func() (*xlResult, []byte, error) {
+	sync := func() ([]byte, error) {
 		d := time.Now().Add(cfg.SyncWait)
 		if !deadline.IsZero() && deadline.Before(d) {
 			d = deadline
 		}
-		res, err := x.Call(syncOp, binary.LittleEndian.AppendUint32(nil, id), d)
+		_, p, err := x.callCheck("putsync", binary.LittleEndian.AppendUint32(nil, id), d)
 		if err != nil {
-			return nil, nil, err
-		}
-		p, err := check(res.Op, res)
-		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if len(p) < 68 {
-			return nil, nil, fmt.Errorf("put sync reply of %d bytes is too short", len(p))
+			return nil, fmt.Errorf("put sync reply of %d bytes is too short", len(p))
 		}
-		return &res, p, nil
+		return p, nil
 	}
 	absorb := func(p []byte) error {
 		if le32(p, 8) == jobFailed {
@@ -601,7 +590,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		rxc, comm = nrx, ncomm
 		return nil
 	}
-	if _, p, err := sync(); err == nil { // a resumed job: where the console is
+	if p, err := sync(); err == nil { // a resumed job: where the console is
 		if err := absorb(p); err != nil {
 			return err
 		}
@@ -632,7 +621,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			return errFault
 		}
 		t0 := time.Now()
-		_, p, err := sync()
+		p, err := sync()
 		if err != nil {
 			if !errors.Is(err, errTimeout) {
 				return err

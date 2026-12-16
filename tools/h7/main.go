@@ -45,8 +45,7 @@ func realMain(args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "h7: unknown command %q\n%s\n", args[0], "(see: h7 help)")
 		return ExitRefused
 	}
-	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newCmdFlags(cmd)
 	run := cmd.Run
 	if cmd.Setup != nil {
 		run = cmd.Setup(fs)

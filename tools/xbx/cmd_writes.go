@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"syscall"
 )
@@ -25,39 +24,7 @@ var (
 
 // splitQuoted splits a command line on spaces, keeping "double" or 'single' quoted parts together (no escapes: a
 // backslash is a path separator here).
-func splitQuoted(s string) ([]string, error) {
-	var out []string
-	var cur strings.Builder
-	var q rune
-	has := false
-	for _, r := range s {
-		switch {
-		case q != 0:
-			if r == q {
-				q = 0
-			} else {
-				cur.WriteRune(r)
-			}
-		case r == '"' || r == '\'':
-			q, has = r, true
-		case r == ' ' || r == '\t':
-			if has || cur.Len() > 0 {
-				out = append(out, cur.String())
-				cur.Reset()
-				has = false
-			}
-		default:
-			cur.WriteRune(r)
-		}
-	}
-	if q != 0 {
-		return nil, fmt.Errorf("unclosed %c quote in %q", q, s)
-	}
-	if has || cur.Len() > 0 {
-		out = append(out, cur.String())
-	}
-	return out, nil
-}
+func splitQuoted(s string) ([]string, error) { return tokenize(s) }
 
 // The kernel's disk stats block (OXOS H720_DISK_STATS, #825): ks_stats holds its address; the block starts
 // with the magic "H7B1" and its own size; WritesOn is the byte at +0x158 (frozen offset).
@@ -80,25 +47,25 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 	if err != nil {
 		return 0, 0, err.Error(), nil
 	}
-	r, err := s.X.Peek([]PeekReq{{ka, 4}}, s.Deadline)
+	r, ok, err := s.X.peek1(ka, 4, s.Deadline)
 	if err != nil {
 		return 0, 0, "", err
 	}
-	if r[0].Status != 0 || len(r[0].Data) != 4 {
+	if !ok {
 		return 0, 0, fmt.Sprintf("ks_stats (%#x) is not readable: not a --det-ctr dev build?", ka), nil
 	}
-	blk := binary.LittleEndian.Uint32(r[0].Data)
+	blk := binary.LittleEndian.Uint32(r)
 	if blk == 0 {
 		return 0, 0, "ks_stats is 0: this kernel has no stats block (stock, Cerbios or an older OXOS), so there is no write level to set", nil
 	}
-	h, err := s.X.Peek([]PeekReq{{blk, 8}}, s.Deadline)
+	h, ok, err := s.X.peek1(blk, 8, s.Deadline)
 	if err != nil {
 		return 0, 0, "", err
 	}
-	if h[0].Status != 0 || len(h[0].Data) != 8 {
+	if !ok {
 		return 0, 0, fmt.Sprintf("the stats block at %#x is not readable", blk), nil
 	}
-	magic, size := binary.LittleEndian.Uint32(h[0].Data), binary.LittleEndian.Uint32(h[0].Data[4:])
+	magic, size := binary.LittleEndian.Uint32(h), binary.LittleEndian.Uint32(h[4:])
 	if magic != statsMagic {
 		return 0, 0, fmt.Sprintf("ks_stats points at %#x but the header there reads %#08x, not the stats magic %#08x: refusing to write", blk, magic, uint32(statsMagic)), nil
 	}
@@ -106,14 +73,14 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 		return 0, 0, fmt.Sprintf("the stats block at %#x says it is %#x bytes, too short to hold WritesOn (needs %#x): refusing to write", blk, size, statsMinSize), nil
 	}
 	addr = blk + writesOnOff
-	l, err := s.X.Peek([]PeekReq{{addr, 1}}, s.Deadline)
+	l, ok, err := s.X.peek1(addr, 1, s.Deadline)
 	if err != nil {
 		return 0, 0, "", err
 	}
-	if l[0].Status != 0 || len(l[0].Data) != 1 {
+	if !ok {
 		return 0, 0, fmt.Sprintf("WritesOn (%#x) is not readable", addr), nil
 	}
-	return addr, l[0].Data[0], "", nil
+	return addr, l[0], "", nil
 }
 
 // setWriteLevel resolves, checks, writes and reads back. old/new are the levels before and after.
@@ -138,15 +105,15 @@ func setWriteLevel(s *Session, want byte) (addr uint32, old, now byte, refusal s
 		err = fmt.Errorf("writing WritesOn (%#x): %s", addr, pokeStatusText(sts[0]))
 		return
 	}
-	b, err := s.X.Peek([]PeekReq{{addr, 1}}, s.Deadline)
+	b, ok, err := s.X.peek1(addr, 1, s.Deadline)
 	if err != nil {
 		return
 	}
-	if b[0].Status != 0 || len(b[0].Data) != 1 {
+	if !ok {
 		err = fmt.Errorf("WritesOn (%#x) is not readable after the write", addr)
 		return
 	}
-	now = b[0].Data[0]
+	now = b[0]
 	return
 }
 

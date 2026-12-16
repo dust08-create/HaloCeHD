@@ -35,6 +35,12 @@ type allocView struct {
 	Unknown []allocOrigin // asm: active %if lines this resolver cannot decide (outside src/dev and src/playtest they are findings)
 }
 
+func (v *allocView) addLine(sb *strings.Builder, file string, line int, s string) {
+	sb.WriteString(s)
+	sb.WriteByte('\n')
+	v.Origins = append(v.Origins, allocOrigin{file, line})
+}
+
 // allocFlatten turns the output of `gcc -E` (line markers `# N "file" flags`) into one text of the lines that come
 // from src/, each with its file and line. Markers are dropped.
 func allocFlatten(name, cpp string) *allocView {
@@ -55,9 +61,7 @@ func allocFlatten(name, cpp string) *allocView {
 			continue
 		}
 		if keep {
-			sb.WriteString(l)
-			sb.WriteByte('\n')
-			v.Origins = append(v.Origins, allocOrigin{file, line})
+			v.addLine(&sb, file, line, l)
 		}
 		line++
 	}
@@ -179,9 +183,7 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 				}
 			}
 			if active() {
-				sb.WriteString(raw)
-				sb.WriteByte('\n')
-				v.Origins = append(v.Origins, allocOrigin{file, line})
+				v.addLine(&sb, file, line, raw)
 			}
 		}
 		return nil

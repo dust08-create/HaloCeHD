@@ -20,21 +20,10 @@ import (
 const meterExceptions = "tools/h7/data/meter_exceptions.tsv"
 
 var (
-	meterModule  = map[string]bool{"src/pf.h": true, "src/pf.c": true, "src/pf_q.h": true}
+	meterModule  = setOf("src/pf.h", "src/pf.c", "src/pf_q.h")
 	meterWords   = []string{"rdtsc", "rdpmc", "wrmsr", "__builtin_ia32_rdtsc", "__builtin_ia32_rdpmc", "__rdtsc"}
-	meterClasses = map[string]bool{"asm-only": true, "c": true, "clock": true}
+	meterClasses = setOf("asm-only", "c", "clock")
 )
-
-// reuseMaskComments blanks the comments and keeps the string and character literals: C inline asm spells an
-// instruction in a string, and the check must see it.
-func reuseMaskComments(text string) string {
-	return sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
-		if s[0] == '/' {
-			return sxBlank(s)
-		}
-		return s
-	})
-}
 
 func init() {
 	registerCheck(&Check{
@@ -75,7 +64,12 @@ func meterSites(files map[string]string) map[string]int {
 		asm := strings.HasSuffix(rel, ".asm") || strings.HasSuffix(rel, ".inc")
 		n := 0
 		if !asm { // the comments are blanked, the strings kept: C inline asm spells the instruction in one
-			text = reuseMaskComments(text)
+			text = sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
+				if s[0] == '/' {
+					return sxBlank(s)
+				}
+				return s
+			})
 		}
 		for _, line := range strings.Split(text, "\n") {
 			if asm { // ; to the end of the line
@@ -92,14 +86,9 @@ func meterSites(files map[string]string) map[string]int {
 	return out
 }
 
-type meterRow struct {
-	Class string
-	Sites int
-}
-
 // parseMeterList reads the exception list; a line that does not parse is returned as a finding.
-func parseMeterList(text string) (map[string]meterRow, []Finding) {
-	list := map[string]meterRow{}
+func parseMeterList(text string) (map[string]int, []Finding) {
+	list := map[string]int{}
 	var bad []Finding
 	for i, line := range strings.Split(text, "\n") {
 		l := strings.TrimSpace(line)
@@ -116,30 +105,28 @@ func parseMeterList(text string) (map[string]meterRow, []Finding) {
 				Msg: "not `path<TAB>asm-only|c|clock<TAB>sites`: " + l, Fix: "write the line as path, TAB, class (asm-only, c or clock), TAB, the site count"})
 			continue
 		}
-		list[f[0]] = meterRow{f[1], n}
+		list[f[0]] = n
 	}
 	return list, bad
 }
 
-func judgeMeter(sites map[string]int, list map[string]meterRow, bad []Finding) []Finding {
+func judgeMeter(sites, list map[string]int, bad []Finding) []Finding {
 	out := append([]Finding(nil), bad...)
-	paths := slices.Sorted(maps.Keys(sites))
-	for _, p := range paths {
+	for _, p := range slices.Sorted(maps.Keys(sites)) {
 		n := sites[p]
-		row, ok := list[p]
+		maxSites, ok := list[p]
 		switch {
 		case !ok:
 			out = append(out, Finding{File: p, Rule: "meter", Msg: fmt.Sprintf("NEW: %d rdtsc/rdpmc/wrmsr site(s), not on the exception list", n),
 				Fix: "read the clock through the profiling module (src/pf.h: pf_now, pf_clk); the list in " + meterExceptions + " only shrinks, it does not take new files"})
-		case n > row.Sites:
-			out = append(out, Finding{File: p, Rule: "meter", Msg: fmt.Sprintf("GREW: %d site(s), the list says %d", n, row.Sites),
+		case n > maxSites:
+			out = append(out, Finding{File: p, Rule: "meter", Msg: fmt.Sprintf("GREW: %d site(s), the list says %d", n, maxSites),
 				Fix: "remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)"})
 		}
 	}
-	listed := slices.Sorted(maps.Keys(list))
-	for _, p := range listed {
+	for _, p := range slices.Sorted(maps.Keys(list)) {
 		if _, ok := sites[p]; !ok {
-			out = append(out, Finding{File: meterExceptions, Rule: "meter", Msg: fmt.Sprintf("STALE %s: listed with %d site(s), none left", p, list[p].Sites),
+			out = append(out, Finding{File: meterExceptions, Rule: "meter", Msg: fmt.Sprintf("STALE %s: listed with %d site(s), none left", p, list[p]),
 				Fix: "delete that line from " + meterExceptions})
 		}
 	}

@@ -127,19 +127,23 @@ static void table() {
     build("\\Device\\Harddisk0\\Partition2\\default.xbe"); ent(0)[1] = 8;                         CHECK(!parts(), "entry 0 with a flag");
     build("\\Device\\Harddisk0\\Partition2\\default.xbe"); ent(0)[4] = 1;                         CHECK(!parts(), "entry 0 with a length");
     build("\\Device\\Harddisk0\\Partition2\\default.xbe"); part(2, 1, 1, 0, 8); ent(2)[8] = 0x100; CHECK(!parts(), "a number over 255");
-    // overflow: a 64-bit start or length, and a sum of the two that wraps 32 bits
+    // 64-bit / 48-bit LBA: >32-bit (4 TB / 16 TB) fits; >= 48-bit LBA or start + length > 2^48 sets HOST_KEPT_BIG
     build("\\Device\\Harddisk0\\Partition2\\default.xbe");
-    part(2, 0x100000000ull, 5, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START);   CHECK(parts() && (tab[2].Flags & HOST_KEPT_BIG), "start over 32 bits");
-    part(2, 5, 0x100000000ull, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START);   CHECK(parts() && (tab[2].Flags & HOST_KEPT_BIG), "length over 32 bits");
-    part(2, 0xFFFFFFF0ull, 0x20, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START); CHECK(parts() && (tab[2].Flags & HOST_KEPT_BIG), "start plus length wraps");
-    part(2, 0xFFFFFFF0ull, 0xF, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START);  CHECK(parts() && !(tab[2].Flags & HOST_KEPT_BIG), "start plus length is the last sector");
-    part(2, 0xFFFFFFF0ull, 0x10, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START); CHECK(parts() && (tab[2].Flags & HOST_KEPT_BIG), "start plus length is 2^32");
+    part(2, 0x100000000ull, 5, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START);         CHECK(parts() && !(tab[2].Flags & HOST_KEPT_BIG) && tab[2].Start == 0x100000000ull, "start over 32 bits fits");
+    part(2, 5, 0x100000000ull, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START);         CHECK(parts() && !(tab[2].Flags & HOST_KEPT_BIG) && tab[2].Length == 0x100000000ull, "length over 32 bits fits");
+    part(2, 0xEE8AB0ull, 0x1D0D23350ull, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START); CHECK(parts() && !(tab[2].Flags & HOST_KEPT_BIG) && tab[2].Length == 0x1D0D23350ull, "4 TB partition fits");
+    part(2, 0x400000000ull, 0x400000000ull, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START); CHECK(parts() && !(tab[2].Flags & HOST_KEPT_BIG) && tab[2].Start == 0x400000000ull && tab[2].Length == 0x400000000ull, "16 TB partition fits");
+    part(2, HOST_LBA48_LIMIT, 5, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START);       CHECK(parts() && (tab[2].Flags & HOST_KEPT_BIG), "start >= 48-bit LBA");
+    part(2, 5, HOST_LBA48_LIMIT, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START);       CHECK(parts() && (tab[2].Flags & HOST_KEPT_BIG), "length >= 48-bit LBA");
+    part(2, 0xFFFFFFFFFFFFFFF0ull, 0x20, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START); CHECK(parts() && (tab[2].Flags & HOST_KEPT_BIG), "start plus length wraps u64");
+    part(2, HOST_LBA48_LIMIT - 0x10, 0x10, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START); CHECK(parts() && !(tab[2].Flags & HOST_KEPT_BIG), "start plus length is 2^48 (last 48-bit sector)");
+    part(2, HOST_LBA48_LIMIT - 0x10, 0x11, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START); CHECK(parts() && (tab[2].Flags & HOST_KEPT_BIG), "start plus length exceeds 2^48");
     part(2, 5, 0, 0, HOST_PART_OPENED | HOST_PART_LENGTH | HOST_PART_START);               CHECK(parts() && !(tab[2].Flags & HOST_KEPT_LENGTH), "a length of 0 is no length");
     part(2, 0, 5, 0, HOST_PART_OPENED | HOST_PART_LENGTH);                                  ent(2)[8] = 4; CHECK(parts() && (tab[2].Flags & HOST_KEPT_NUMBER), "another partition number");
     ent(2)[8] = 0;                                                                          CHECK(parts() && !(tab[2].Flags & HOST_KEPT_NUMBER), "no number is fine");
 }
 
-static HOST_ENTRY host(unsigned long start, unsigned long length, unsigned long sum, unsigned char flags) { return {start, length, sum, flags, 0, 0}; }
+static HOST_ENTRY host(unsigned long long start, unsigned long long length, unsigned long sum, unsigned char flags) { return {start, length, sum, flags, 0, 0}; }
 static HOST_OURS ours(unsigned long long start, unsigned long long length) { return {true, start, length}; }
 
 static void compare() {
@@ -158,9 +162,11 @@ static void compare() {
     // ours
     CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(0x400, 0)) == HOST_PROOF_NOT_OURS, "we have no such partition");
     { HOST_OURS o = ours(0x400, 0x177000); o.Layout = false; CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), o) == HOST_PROOF_NOT_OURS, "not the FATX layout"); }
-    CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(0x100000000ull, 5)) == HOST_PROOF_BIG, "our start over 32 bits");
-    CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(0xFFFFFFF0ull, 0x10)) == HOST_PROOF_BIG, "our start plus length is 2^32");
-    CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(5, 0x100000000ull)) == HOST_PROOF_BIG, "our length over 32 bits");
+    CHECK(HostProofReason(host(0x100000000ull, 5, 0, ok | len | st), ours(0x100000000ull, 5)) == HOST_PROOF_PLACE, "start over 32 bits proven");
+    CHECK(HostProofReason(host(0xEE8AB0ull, 0x1D0D23350ull, 0, ok | len | st), ours(0xEE8AB0ull, 0x1D0D23350ull)) == HOST_PROOF_PLACE, "4 TB partition proven");
+    CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(HOST_LBA48_LIMIT, 5)) == HOST_PROOF_BIG, "our start >= 48-bit LBA");
+    CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(HOST_LBA48_LIMIT - 0x10, 0x11)) == HOST_PROOF_BIG, "our start plus length exceeds 2^48");
+    CHECK(HostProofReason(host(0x400, 0x177000, 0, ok | len | st), ours(5, HOST_LBA48_LIMIT)) == HOST_PROOF_BIG, "our length >= 48-bit LBA");
     // length only: not proven, whatever else the host sent (a checksum included)
     { HOST_ENTRY h = host(0, 0x177000, 0x595B5C73, ok | len | sm); HOST_OURS o = ours(0x400, 0x177000);
       CHECK(HostProofReason(h, o) == HOST_PROOF_NO_SUM, "equal length, no start, a checksum: not proven");

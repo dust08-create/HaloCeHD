@@ -26,11 +26,7 @@ func dpathOK(path string) bool {
 	if slices.Contains(dpathAllowed, path) {
 		return true
 	}
-	rest, ok := strings.CutPrefix(path, dpathAllowed[0])
-	if !ok {
-		return false
-	}
-	inside, ok := strings.CutPrefix(rest, `\`)
+	inside, ok := strings.CutPrefix(path, dpathAllowed[0]+`\`)
 	if !ok {
 		return false
 	}

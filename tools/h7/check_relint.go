@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -19,8 +20,8 @@ const (
 )
 
 var (
-	reTrust  = map[string]bool{"hw-verified": true, "reviewed": true, "provisional": true}
-	reKinds  = map[string]bool{"func": true, "data": true, "label": true, "unknown": true}
+	reTrust  = setOf("hw-verified", "reviewed", "provisional")
+	reKinds  = setOf("func", "data", "label", "unknown")
 	reLegacy = []string{"addr", "name", "signature", "comment"}
 )
 
@@ -36,28 +37,7 @@ func init() {
 
 // reUnescape reads `\\`, `\t`, `\n`, `\r`.
 func reUnescape(v string) string {
-	var sb strings.Builder
-	for i := 0; i < len(v); i++ {
-		if v[i] == '\\' && i+1 < len(v) {
-			switch v[i+1] {
-			case '\\':
-				sb.WriteByte('\\')
-			case 't':
-				sb.WriteByte('\t')
-			case 'n':
-				sb.WriteByte('\n')
-			case 'r':
-				sb.WriteByte('\r')
-			default:
-				sb.WriteByte(v[i])
-				continue
-			}
-			i++
-			continue
-		}
-		sb.WriteByte(v[i])
-	}
-	return sb.String()
+	return strings.NewReplacer(`\\`, `\`, `\t`, "\t", `\n`, "\n", `\r`, "\r").Replace(v)
 }
 
 func reEscape(v string) string {
@@ -108,13 +88,7 @@ func reReadTSV(path, text string) ([]reRow, error) {
 		if len(cells) > len(header) {
 			return nil, fmt.Errorf("%s:%d: too many fields", path, number)
 		}
-		hasTrust := false
-		for _, h := range header {
-			if h == "trust" {
-				hasTrust = true
-			}
-		}
-		if hasTrust && len(cells) != len(header) {
+		if slices.Contains(header, "trust") && len(cells) != len(header) {
 			return nil, fmt.Errorf("%s:%d: missing provenance fields", path, number)
 		}
 		r := reRow{}
@@ -134,31 +108,6 @@ func reHex(s string) (uint64, error) {
 		return 0, fmt.Errorf("invalid literal for int() with base 16: '%s'", s)
 	}
 	return v, nil
-}
-
-func reProvenance(r reRow, fallback string) error {
-	q := strings.HasPrefix(r["name"], "q_")
-	trust, ok := r["trust"]
-	if !ok {
-		trust = "reviewed"
-		if q {
-			trust = "provisional"
-		}
-	}
-	evidence, ok := r["evidence"]
-	if !ok {
-		evidence = fallback
-		if q {
-			evidence = "librarian q_: legacy suggestion"
-		}
-	}
-	if !reTrust[trust] || pyStrip(evidence) == "" {
-		return fmt.Errorf("invalid trust or empty evidence")
-	}
-	if q && trust != "provisional" {
-		return fmt.Errorf("q_ names must remain provisional (rename after review)")
-	}
-	return nil
 }
 
 var (
@@ -219,11 +168,8 @@ func relintJudge(namesText, stockText string) string {
 			return fmt.Sprintf("name %s used at two addresses: %08x, %08x", r["name"], other, a)
 		}
 		byName[r["name"]] = a
-		if err := reProvenance(r, "names.tsv: legacy row"); err != nil {
-			return err.Error()
-		}
-		if k, ok := r["kind"]; ok && !reKinds[k] {
-			return "invalid kind: " + k
+		if strings.HasPrefix(r["name"], "q_") && r["trust"] != "provisional" {
+			return "q_ names must remain provisional (rename after review)"
 		}
 	}
 	var missing []string

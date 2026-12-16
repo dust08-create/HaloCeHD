@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -74,14 +76,7 @@ func loadMenus() (map[string][]MenuStep, error) {
 	return parseMenus(rows)
 }
 
-func routeNames(m map[string][]MenuStep) []string {
-	var n []string
-	for k := range m {
-		n = append(n, k)
-	}
-	sort.Strings(n)
-	return n
-}
+func routeNames(m map[string][]MenuStep) []string { return slices.Sorted(maps.Keys(m)) }
 
 // MenuLog is what one step did.
 type MenuLog struct {
@@ -155,11 +150,17 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 		for _, p := range st.Press {
 			seq = append(seq, PadState{Buttons: splitButtons(p)})
 		}
-		if len(seq) > 0 {
+		press := func() error {
 			if _, err := s.PressSeq(pm, ticket, 0, seq, cfg.PressHold, gap, "", 0); err != nil {
-				return logs, err
+				return err
 			}
 			time.Sleep(settle)
+			return nil
+		}
+		if len(seq) > 0 {
+			if err := press(); err != nil {
+				return logs, err
+			}
 		}
 		l := MenuLog{Route: st.Route, Step: st.N, Press: strings.Join(st.Press, " "), Before: before}
 		if st.After != "" {
@@ -169,10 +170,9 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 			}
 			l.After = sc.ID
 			if !ok && st.Expect != "" && sc.ID == st.Expect && len(seq) > 0 { // the press was not taken (the first input after a boot is): once more
-				if _, err := s.PressSeq(pm, ticket, 0, seq, cfg.PressHold, gap, "", 0); err != nil {
+				if err := press(); err != nil {
 					return logs, err
 				}
-				time.Sleep(settle)
 				l.Retried = true
 				if sc, ok, err = s.WaitScreen(st.After, wait, poll); err != nil {
 					return logs, err
