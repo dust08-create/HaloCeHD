@@ -256,7 +256,7 @@ func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, targ
 		for int32(q.Presents-target) < 0 {
 			time.Sleep(cfg.Poll * 2)
 			if q, err = s.X.Qstat(0, dl); err != nil {
-				return nil, q.Presents, err
+				return nil, 0, err
 			}
 		}
 	}
