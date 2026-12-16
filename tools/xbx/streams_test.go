@@ -326,6 +326,7 @@ func streamsXL(t *testing.T, f *fakeStreams) *XL {
 }
 
 func TestStreamSchemasComeFromTheConsole(t *testing.T) {
+	t.Parallel()
 	f := newFakeStreams(t)
 	x := streamsXL(t, f)
 	infos, err := x.Streams(dl(3 * time.Second))
@@ -357,6 +358,7 @@ func TestStreamSchemasComeFromTheConsole(t *testing.T) {
 }
 
 func TestPullRingDecodes(t *testing.T) {
+	t.Parallel()
 	f := newFakeStreams(t)
 	for i := 0; i < 10; i++ {
 		f.addBatch()
@@ -417,6 +419,7 @@ func TestPullRingDecodes(t *testing.T) {
 }
 
 func TestPullRingReportsWrap(t *testing.T) {
+	t.Parallel()
 	f := newFakeStreams(t)
 	f.ringCap = 8
 	for i := 0; i < 30; i++ {
@@ -435,6 +438,7 @@ func TestPullRingReportsWrap(t *testing.T) {
 }
 
 func TestSnapshotAndCounters(t *testing.T) {
+	t.Parallel()
 	f := newFakeStreams(t)
 	x := streamsXL(t, f)
 	infos, _ := x.Streams(dl(3 * time.Second))

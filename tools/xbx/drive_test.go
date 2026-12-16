@@ -12,6 +12,7 @@ import (
 )
 
 func TestPadsEncode(t *testing.T) {
+	t.Parallel()
 	pm, err := loadPads()
 	if err != nil {
 		t.Fatal(err)
@@ -352,6 +353,7 @@ func TestDirectLoadNeedsMenuWidget(t *testing.T) {
 }
 
 func TestCarouselPresses(t *testing.T) {
+	t.Parallel()
 	lv := []string{"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}
 	for _, c := range []struct {
 		from, to string
@@ -382,6 +384,7 @@ func TestMapDirect(t *testing.T) {
 }
 
 func TestMenusParse(t *testing.T) {
+	t.Parallel()
 	m, err := parseMenus([]map[string]string{
 		{"route": "r", "step": "2", "press": "A"}, {"route": "r", "step": "1", "press": "DOWN*3 A+B", "expect": "x", "after": "y"}})
 	if err != nil {
@@ -403,6 +406,7 @@ func TestMenusParse(t *testing.T) {
 }
 
 func TestShippedData(t *testing.T) {
+	t.Parallel()
 	ts, err := loadToggles()
 	if err != nil {
 		t.Fatal(err)

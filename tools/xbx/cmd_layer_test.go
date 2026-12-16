@@ -356,6 +356,7 @@ func TestSeatRenewedByCommands(t *testing.T) {
 
 // ram_piece fits in one peek piece, so a capture datagram is a single entry.
 func TestRamPieceFitsPeekPiece(t *testing.T) {
+	t.Parallel()
 	tm, err := loadTimings()
 	if err != nil {
 		t.Fatal(err)
