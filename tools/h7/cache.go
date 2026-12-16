@@ -28,13 +28,11 @@ var cacheMu sync.Mutex // one prune at a time (an --all build stores 3 entries a
 
 func openCache() *buildCache {
 	d := os.Getenv("H7_CACHE")
-	switch {
-	case d == "off":
+	if d == "" {
+		d = h7Local("cache")
+	}
+	if d == "" || d == "off" {
 		return nil
-	case d == "":
-		if d = h7Local("cache"); d == "" {
-			return nil
-		}
 	}
 	return &buildCache{dir: d}
 }
@@ -136,6 +134,31 @@ func (c *buildCache) get(key string) *artifacts {
 	now := time.Now()
 	os.Chtimes(d, now, now)
 	return a
+}
+
+// findXbe finds the newest valid cache entry matching xbe (and manifest sizes when known), for #973.
+func (c *buildCache) findXbe(xbe []byte, hasMan bool, occ, cave int64) *artifacts {
+	ents, err := os.ReadDir(c.dir)
+	if err != nil {
+		return nil
+	}
+	needle := fmt.Sprintf("file xbe %d %s\n", len(xbe), sha256hex(xbe))
+	var best *artifacts
+	var bestT time.Time
+	for _, e := range ents {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), "put-") {
+			continue
+		}
+		if fb, err := os.ReadFile(filepath.Join(c.dir, e.Name(), "facts")); err != nil || !strings.Contains(string(fb), needle) {
+			continue
+		}
+		if st, err := e.Info(); err == nil && (best == nil || st.ModTime().After(bestT)) {
+			if a := c.get(e.Name()); a != nil && (!hasMan || a.OccSize == occ && a.CaveUsed == cave) {
+				best, bestT = a, st.ModTime()
+			}
+		}
+	}
+	return best
 }
 
 func (c *buildCache) put(key string, a *artifacts) {
