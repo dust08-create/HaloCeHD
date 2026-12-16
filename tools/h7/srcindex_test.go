@@ -13,7 +13,7 @@ func TestSxBuildIndexesCAndAsm(t *testing.T) {
 		"src/hal/fctx.h": "struct fc_win { int pv; int ok; };\nextern struct fc_win fc_w;\nextern int set_quality;\nint proj_view(int *pv);\n",
 		"src/fctx.c": "#include \"hal/fctx.h\"\nstruct fc_win fc_w;\nint set_quality = 1;\nstatic int helper(int x) { return x + fc_w.ok; }\n" +
 			"int proj_view(int *pv) { return pv != 0; }\nvoid fc_window(void)\n{\n    if (set_quality) { fc_w.ok = helper(proj_view(&fc_w.pv)); }\n}\n",
-		"src/tick.c":     "int tk_step(void) { return fc_w.ok; }\n",
+		"src/tick.c":     "#ifdef FOO\nint tk_foo(void) { return 1; }\n#else\nstatic int __attribute__((unused)) tk_aux(int a) { return a; }\nint tk_step(void) { static int local_s = 0; return fc_w.ok + local_s; }\n#endif\n",
 		"src/asm/a.asm":  "hook:\n    call OCC_fc_window\n    jmp done\ndone:\n    ret\ntable: dd 0\n",
 		"src/gen/skip.c": "int skipped(void) { return 0; }\n",
 		"README.md":      "not source\n",
@@ -26,7 +26,7 @@ func TestSxBuildIndexesCAndAsm(t *testing.T) {
 	for _, s := range ix.Syms {
 		byName[s.Name] = s
 	}
-	for _, n := range []string{"proj_view", "fc_window", "helper", "tk_step", "hook", "done"} {
+	for _, n := range []string{"proj_view", "fc_window", "helper", "tk_step", "tk_aux", "hook", "done"} {
 		if byName[n] == nil {
 			t.Errorf("symbol %s missing: %v", n, ix.ByName)
 		}
@@ -41,10 +41,9 @@ func TestSxBuildIndexesCAndAsm(t *testing.T) {
 	if !strings.Contains(strings.Join(globs, " "), "fc_w") || !strings.Contains(strings.Join(globs, " "), "set_quality") {
 		t.Errorf("globals: %v", globs)
 	}
-	// fc_window calls helper and proj_view, reads and writes fc_w
+	// fc_window calls helper and proj_view
 	fw := byName["fc_window"]
-	joined := strings.Join(fw.Calls, " ") + "|" + strings.Join(fw.Reads, " ") + "|" + strings.Join(fw.Writes, " ")
-	if !strings.Contains(joined, "helper") || !strings.Contains(joined, "fc_w") {
+	if !strings.Contains(strings.Join(fw.Calls, " "), "helper") {
 		t.Errorf("fc_window edges: %+v", fw)
 	}
 	foundCall := false

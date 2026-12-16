@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -20,11 +19,6 @@ type cTok struct {
 }
 
 func (t cTok) isP(c byte) bool { return t.id == "" && t.p == c }
-func (t cTok) isID() bool      { return t.id != "" }
-func (t cTok) isTag() bool     { return t.id == "struct" || t.id == "union" || t.id == "enum" }
-
-// opens reports an opening bracket.
-func (t cTok) opens() bool { return t.isP('(') || t.isP('[') || t.isP('{') }
 
 // cLongRe is a token a word or one byte does not cover: a comment, a string or character literal (one left open ends at the
 // newline).
@@ -74,176 +68,6 @@ func cTokens(s string) (out []cTok) {
 		out = append(out, t)
 	}
 	return
-}
-
-// cClose is the index of the token that closes the bracket opened at i (len(ts): none does).
-func cClose(ts []cTok, i int) int {
-	for depth := 0; i < len(ts); i++ {
-		if ts[i].opens() {
-			depth++
-		} else if ts[i].isP(')') || ts[i].isP(']') || ts[i].isP('}') {
-			if depth--; depth == 0 {
-				break
-			}
-		}
-	}
-	return i
-}
-
-// cAsmLabelRe is an assembly label of a top-level asm string: a segment between `\n` escapes that is `name:` alone
-// ("b42_tick:\n call ..", ".globl f\nf:\n ..", PF_THUNK).
-var cAsmLabelRe = regexp.MustCompile(`^[ \t]*([A-Za-z_]\w*):[ \t]*$`)
-
-// cDefMacros define a function or a variable named by their first argument. After gcc -E they are expanded; the row
-// stays for a macro that expands to nothing the scanner can read.
-var cDefMacros = setOf("PF_THUNK")
-
-var cNotDecl = setOf("__attribute__", "__declspec", "__asm__", "asm", "sizeof", "_Alignas")
-
-func cPos(st []cTok, c byte) int { return slices.IndexFunc(st, func(t cTok) bool { return t.isP(c) }) }
-
-// cDropAttrs drops `__attribute__((..))` and friends with their parentheses.
-func cDropAttrs(raw []cTok) (kept []cTok) {
-	for i := 0; i < len(raw); i++ {
-		if cNotDecl[raw[i].id] && raw[i].id != "sizeof" && i+1 < len(raw) && raw[i+1].isP('(') {
-			i = cClose(raw, i+1)
-		} else {
-			kept = append(kept, raw[i])
-		}
-	}
-	return
-}
-
-// cStatementNames gives add the names a file-scope statement defines (not extern, not typedef): function definitions
-// (body true) and variables.
-func cStatementNames(st []cTok, body bool, add func(string)) {
-	st = cDropAttrs(st)
-	if slices.ContainsFunc(st, func(t cTok) bool { return t.id == "extern" || t.id == "typedef" }) {
-		return
-	}
-	if len(st) >= 3 && cDefMacros[st[0].id] && st[1].isP('(') && st[2].isID() {
-		add(st[2].id)
-		return
-	}
-	p := cPos(st, '(')
-	// `u32 tab[1u + 2u * (N - 1u)];`: a bracket before the first parenthesis makes it an array, not a prototype
-	if b := cPos(st, '['); !body && b >= 0 && b < p {
-		p = -1
-	}
-	// a definition names itself in its last top-level parameter list
-	for k := 0; body && k < len(st); k++ {
-		if st[k].isP('(') {
-			p, k = k, cClose(st, k)
-		}
-	}
-	if p >= 0 && (body || cPos(st, '=') < 0) {
-		name := ""
-		fnPtr := p+1 < len(st) && st[p+1].isP('*')
-		if fnPtr {
-			for _, t := range st[p+1:] {
-				name = cmp.Or(name, t.id)
-			}
-		} else {
-			for _, t := range st[:p] {
-				name = cmp.Or(t.id, name)
-			}
-		}
-		if name != "" && body != fnPtr && !(body && cNotDecl[name]) {
-			add(name)
-		}
-		return
-	}
-	// variables: declarators split at top-level commas; a name is the last identifier before `=` or `[`. A declarator is
-	// types, names and `*` only: `k < n` or `x++` is a statement of a function body
-	tagged := slices.ContainsFunc(st, cTok.isTag)
-	var ids []string
-	first, bad, value := true, false, false
-	end := func() {
-		if n := len(ids); !bad && (n >= 2 || n == 1 && (tagged || !first)) {
-			add(ids[n-1])
-		}
-		ids, first, bad, value = nil, false, false, false
-	}
-	for k := 0; k < len(st); k++ {
-		switch t := st[k]; {
-		case t.opens():
-			k = cClose(st, k)
-		case t.isP(','):
-			end()
-		case t.isP('='):
-			value = true
-		case value || t.isP('*'):
-		case t.isTag():
-			if k+1 < len(st) && st[k+1].isID() {
-				k++
-			}
-		case t.isID():
-			ids = append(ids, t.id)
-		default:
-			bad = true
-		}
-	}
-	end()
-}
-
-// cDef is where a name is defined, and whether it is a function (or a label, which is code) and not a variable.
-type cDef struct {
-	allocOrigin
-	fn bool
-}
-
-// cDefs is the file-scope definitions of one C text: name to the 0-based line its statement starts on (the first one).
-func cDefs(src string) map[string]cDef {
-	toks := cTokens(src)
-	out := map[string]cDef{}
-	for _, t := range toks {
-		if t.lit == "" {
-			continue
-		}
-		for _, seg := range strings.Split(t.lit, `\n`) {
-			if m := cAsmLabelRe.FindStringSubmatch(seg); m != nil {
-				out[m[1]] = cDef{allocOrigin{"", t.line}, true}
-			}
-		}
-	}
-	var st []cTok
-	names := func(body bool) {
-		cStatementNames(st, body, func(n string) {
-			d, ok := out[n]
-			if !ok {
-				d.Line = st[0].line
-			}
-			d.fn = d.fn || body
-			out[n] = d
-		})
-		st = nil
-	}
-	parens := 0
-	for i := 0; i < len(toks); i++ {
-		t := toks[i]
-		switch {
-		case t.id == "#":
-		case t.isP(';') && parens == 0:
-			names(false)
-		case t.isP('{'):
-			i = cClose(toks, i)
-			// a header is `... (params)` once the attributes are gone: an attribute before a struct body is not one
-			kept := cDropAttrs(st)
-			if cPos(st, '=') < 0 && cPos(kept, '(') >= 0 && kept[len(kept)-1].isP(')') {
-				names(true)
-			} else {
-				st = append(st, t, cTok{p: '}'})
-			}
-		default:
-			if t.isP('(') {
-				parens++
-			} else if t.isP(')') {
-				parens--
-			}
-			st = append(st, t)
-		}
-	}
-	return out
 }
 
 // cFuncLabels are the functions of a C text as labelAt reads them. From its header to its closing brace a position belongs

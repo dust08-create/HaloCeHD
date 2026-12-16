@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -274,58 +273,6 @@ func allocCompileRun(ctx context.Context, root, cc string, flags []string, def a
 		return nil, fmt.Errorf("%s -E %s (%s): %v: %s", cc, src, def.Name, err, strings.TrimSpace(firstLines(string(se), 6)))
 	}
 	return allocFlatten(def.Name+" "+src, string(so)), nil
-}
-
-// ownCFiles is, per translation unit, the file that defines each name (the first definition of the views of every
-// flavour and variant set): all names, and only the functions.
-func ownCFiles(ctx context.Context, t *fileTree, root, cc string) (all, fns map[string]map[string]string, err error) {
-	_, jobs, views, err := cViewDefs(ctx, t, root, cc)
-	all, fns = map[string]map[string]string{}, map[string]map[string]string{}
-	for i, defs := range views {
-		tu := jobs[i].src
-		merge := func(dst map[string]map[string]string, n, file string) {
-			if dst[tu] == nil {
-				dst[tu] = map[string]string{}
-			}
-			if old, ok := dst[tu][n]; !ok || file < old {
-				dst[tu][n] = file
-			}
-		}
-		for n, d := range defs {
-			merge(all, n, d.File)
-			if d.fn {
-				merge(fns, n, d.File)
-			}
-		}
-	}
-	return
-}
-
-// cViewDefs is the file-scope definitions of every view of every C source (the jobs): name to the line of src/ that
-// defines it. The checks that read the views share the compiled views (ppMemo).
-func cViewDefs(ctx context.Context, t *fileTree, root, cc string) (views []allocViewDef, jobs []allocJob, out []map[string]cDef, err error) {
-	r, err := LoadRecipe(filepath.Join(root, "src", "recipe"))
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("src/recipe does not load: %w", err)
-	}
-	if views, err = allocViewDefs(r); err != nil {
-		return
-	}
-	flags := r.cflags(cc, "-O2", nil, "")
-	jobs = allocJobs(t, r, views, false)
-	out, err = allocPar(jobs, func(j allocJob) (map[string]cDef, error) {
-		v, err := allocCompile(ctx, root, cc, flags, j.def, j.src)
-		if err != nil {
-			return nil, err
-		}
-		defs := cDefs(string(v.Text))
-		for n, d := range defs {
-			d.allocOrigin = v.Origins[d.Line]
-			defs[n] = d
-		}
-		return defs, nil
-	})
-	return
 }
 
 func firstLines(s string, n int) string {
