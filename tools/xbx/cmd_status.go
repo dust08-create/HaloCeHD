@@ -49,65 +49,62 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 			slow := fs.Duration("slow", 0, "slow poll threshold")
 			withScreen := fs.Bool("screen", false, "also read the screen id (the top UI widget: which menu page is up)")
 			return func(c *Ctx, _ []string) int {
-				s, code := c.Open()
-				if s == nil {
-					return code
-				}
-				defer s.Close()
-				if *soak <= 0 {
-					st, res, err := s.X.Status(s.Deadline)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
-					rememberLevel(st.Map)
-					c.Detail = fmt.Sprintf("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
-					txt := statusText(s.Hello.Tag, st, res.RTT)
-					out := map[string]any{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
-					if d := findCodemapDir(s.Hello.Tag); d != "" { // #753: where the map of the running build is
-						out["codemap"] = filepath.ToSlash(filepath.Join(d, "index.md"))
-						txt += "code map: " + filepath.ToSlash(filepath.Join(d, "index.md")) + " (" + mapNote(d) + ")\n"
-					} else if s.Hello.Tag != "" {
-						txt += "code map: none yet (xbx codemap makes it)\n"
-					}
-					if *withScreen {
-						sc, err := s.Screen()
+				return c.withSession(func(s *Session) int {
+					if *soak <= 0 {
+						st, res, err := s.X.Status(s.Deadline)
 						if err != nil {
 							return c.Fatal(s, err)
 						}
-						out["screen"] = sc
-						txt += "screen: " + sc.String() + "\n"
+						rememberLevel(st.Map)
+						c.Detail = fmt.Sprintf("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
+						txt := statusText(s.Hello.Tag, st, res.RTT)
+						out := map[string]any{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
+						if d := findCodemapDir(s.Hello.Tag); d != "" { // #753: where the map of the running build is
+							out["codemap"] = filepath.ToSlash(filepath.Join(d, "index.md"))
+							txt += "code map: " + filepath.ToSlash(filepath.Join(d, "index.md")) + " (" + mapNote(d) + ")\n"
+						} else if s.Hello.Tag != "" {
+							txt += "code map: none yet (xbx codemap makes it)\n"
+						}
+						if *withScreen {
+							sc, err := s.Screen()
+							if err != nil {
+								return c.Fatal(s, err)
+							}
+							out["screen"] = sc
+							txt += "screen: " + sc.String() + "\n"
+						}
+						c.Emit(out, txt)
+						return ExitOK
 					}
-					c.Emit(out, txt)
+					if *hz <= 0 {
+						n, err := s.Timings.Int("soak_hz")
+						if err != nil {
+							return c.Fail(err.Error())
+						}
+						*hz = n
+					}
+					if *slow <= 0 {
+						d, err := s.Timings.Millis("soak_slow_ms")
+						if err != nil {
+							return c.Fail(err.Error())
+						}
+						*slow = d
+					}
+					var progress func(string)
+					if !c.JSON {
+						progress = func(m string) { c.Errorf("%s\n", m) }
+					}
+					rep := runSoak(s.X, *hz, *soak, s.Timeout, *slow, progress)
+					c.Detail = fmt.Sprintf("soak sent=%d lost=%d p99=%.1fms", rep.Sent, rep.Lost, rep.P99)
+					c.Emit(map[string]any{"ok": rep.Lost == 0, "report": rep, "build_tag": s.Hello.Tag}, rep.text())
+					if rep.Answered == 0 {
+						return ExitDown
+					}
+					if rep.Lost > 0 {
+						return ExitFailed
+					}
 					return ExitOK
-				}
-				if *hz <= 0 {
-					n, err := s.Timings.Int("soak_hz")
-					if err != nil {
-						return c.Fail(err.Error())
-					}
-					*hz = n
-				}
-				if *slow <= 0 {
-					d, err := s.Timings.Millis("soak_slow_ms")
-					if err != nil {
-						return c.Fail(err.Error())
-					}
-					*slow = d
-				}
-				var progress func(string)
-				if !c.JSON {
-					progress = func(m string) { c.Errorf("%s\n", m) }
-				}
-				rep := runSoak(s.X, *hz, *soak, s.Timeout, *slow, progress)
-				c.Detail = fmt.Sprintf("soak sent=%d lost=%d p99=%.1fms", rep.Sent, rep.Lost, rep.P99)
-				c.Emit(map[string]any{"ok": rep.Lost == 0, "report": rep, "build_tag": s.Hello.Tag}, rep.text())
-				if rep.Answered == 0 {
-					return ExitDown
-				}
-				if rep.Lost > 0 {
-					return ExitFailed
-				}
-				return ExitOK
+				})
 			}
 		},
 	})

@@ -64,24 +64,25 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				def := func(v *time.Duration, load func() (time.Duration, error)) error {
-					if *v > 0 {
-						return nil
-					}
-					d, err := load()
-					*v = d
-					return err
-				}
 				p := probeParams{Duration: *dur, Interval: *iv, Wait: *wait, Silence: *sil, Unicast: *unicast}
-				if err := errors.Join(
-					def(&p.Duration, func() (time.Duration, error) { return t.Seconds("probe_duration_s") }),
-					def(&p.Interval, func() (time.Duration, error) { return t.Millis("probe_interval_ms") }),
-					def(&p.Wait, func() (time.Duration, error) { return t.Millis("probe_reply_wait_ms") }),
-					def(&p.Silence, func() (time.Duration, error) { return t.Millis("probe_silence_ms") }),
-					def(&p.HelloEvery, func() (time.Duration, error) { return t.Millis("probe_hello_ms") }),
-					def(&p.Drain, func() (time.Duration, error) { return t.Millis("probe_drain_ms") }),
-				); err != nil {
-					return c.Fail(err.Error())
+				for _, f := range []struct {
+					v   *time.Duration
+					key string
+					sec bool
+				}{
+					{&p.Duration, "probe_duration_s", true}, {&p.Interval, "probe_interval_ms", false},
+					{&p.Wait, "probe_reply_wait_ms", false}, {&p.Silence, "probe_silence_ms", false},
+					{&p.HelloEvery, "probe_hello_ms", false}, {&p.Drain, "probe_drain_ms", false},
+				} {
+					if *f.v <= 0 {
+						fn := t.Millis
+						if f.sec {
+							fn = t.Seconds
+						}
+						if *f.v, err = fn(f.key); err != nil {
+							return c.Fail(err.Error())
+						}
+					}
 				}
 				port, err := t.Int("console_port")
 				if err != nil {

@@ -45,30 +45,27 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 				if *file != "" {
 					return c.Refuse("unavailable", "--file: "+removedMsg, nil)
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				if *nowait {
-					if err := s.requireSlotFree(); err != nil {
-						return c.Fail(err.Error())
+				return c.withSession(func(s *Session) int {
+					if *nowait {
+						if err := s.requireSlotFree(); err != nil {
+							return c.Fail(err.Error())
+						}
+						if err := s.X.Reboot(s.Soon()); err != nil {
+							return c.Fatal(s, err)
+						}
+						c.Emit(map[string]any{"ok": true, "waited": false}, "reboot requested; not waiting\n")
+						return ExitOK
 					}
-					if err := s.X.Reboot(s.Soon()); err != nil {
+					was := s.Hello.Tag
+					r, err := s.Launch(*tag, *file)
+					if err != nil {
 						return c.Fatal(s, err)
 					}
-					c.Emit(map[string]any{"ok": true, "waited": false}, "reboot requested; not waiting\n")
+					c.Detail = fmt.Sprintf("boot=%08x tag=%s %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds())
+					c.Emit(map[string]any{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds()},
+						fmt.Sprintf("launched: the console said hello as build %q (boot id %08x) %.1f s after the request\n", r.Hello.Tag, r.Hello.Boot, r.Took.Seconds()))
 					return ExitOK
-				}
-				was := s.Hello.Tag
-				r, err := s.Launch(*tag, *file)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				c.Detail = fmt.Sprintf("boot=%08x tag=%s %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds())
-				c.Emit(map[string]any{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds()},
-					fmt.Sprintf("launched: the console said hello as build %q (boot id %08x) %.1f s after the request\n", r.Hello.Tag, r.Hello.Boot, r.Took.Seconds()))
-				return ExitOK
+				})
 			}
 		},
 	})

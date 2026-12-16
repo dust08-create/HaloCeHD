@@ -117,40 +117,22 @@ type bulkCfg struct {
 }
 
 func loadBulkCfg(t Timings) (bulkCfg, error) {
-	var c bulkCfg
-	var err error
-	ms := func(k string, d *time.Duration) {
-		if err == nil {
-			*d, err = t.Millis(k)
-		}
+	v, err := t.Ints(
+		"job_poll_ms", "job_busy_ms", "bulk_inflight", "bulk_refill", "bulk_req_blocks",
+		"bulk_win_init", "bulk_win_step", "bulk_win_min", "bulk_win_max", "bulk_shrink_pct",
+		"bulk_round_ms", "bulk_quiet_ms", "bulk_notready_ms", "bulk_sync_ms", "bulk_idle_ms",
+		"bulk_stall_s", "ram_piece", "ram_inflight", "job_req_max",
+	)
+	if err != nil {
+		return bulkCfg{}, err
 	}
-	in := func(k string, d *int) {
-		if err == nil {
-			*d, err = t.Int(k)
-		}
-	}
-	ms("job_poll_ms", &c.PollEvery)
-	ms("job_busy_ms", &c.BusyEvery)
-	in("bulk_inflight", &c.Inflight)
-	in("bulk_refill", &c.Refill)
-	in("bulk_req_blocks", &c.ReqBlocks)
-	in("bulk_win_init", &c.WinInit)
-	in("bulk_win_step", &c.WinStep)
-	in("bulk_win_min", &c.WinMin)
-	in("bulk_win_max", &c.WinMax)
-	in("bulk_shrink_pct", &c.ShrinkPct)
-	ms("bulk_round_ms", &c.Round)
-	ms("bulk_quiet_ms", &c.Quiet)
-	ms("bulk_notready_ms", &c.NotReady)
-	ms("bulk_sync_ms", &c.SyncWait)
-	ms("bulk_idle_ms", &c.IdleSleep)
-	if err == nil {
-		c.Stall, err = t.Seconds("bulk_stall_s")
-	}
-	in("ram_piece", &c.RamPiece)
-	in("ram_inflight", &c.RamInfl)
-	in("job_req_max", &c.MaxReqName)
-	return c, err
+	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+	return bulkCfg{
+		PollEvery: ms(v[0]), BusyEvery: ms(v[1]), Inflight: v[2], Refill: v[3], ReqBlocks: v[4],
+		WinInit: v[5], WinStep: v[6], WinMin: v[7], WinMax: v[8], ShrinkPct: v[9],
+		Round: ms(v[10]), Quiet: ms(v[11]), NotReady: ms(v[12]), SyncWait: ms(v[13]), IdleSleep: ms(v[14]),
+		Stall: time.Duration(v[15]) * time.Second, RamPiece: v[16], RamInfl: v[17], MaxReqName: v[18],
+	}, nil
 }
 
 // ---- the get data sink

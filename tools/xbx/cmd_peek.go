@@ -68,80 +68,77 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 						}
 					}
 				}
-				s, code := c.Open()
-				if s == nil {
-					return code
-				}
-				defer s.Close()
-				sym, err := s.symsFor(specsOf(pos)...)
-				if err != nil {
-					return c.Refuse("no-symbols", err.Error(), nil)
-				}
-				var notes []string
-				if sym != nil {
-					if t, terr := s.Symbols(); terr == nil {
-						seen := map[string]bool{}
-						for _, p := range pos {
-							name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
-							if ovlCounterSyms[name] && !seen["vis"] {
-								seen["vis"] = true
-								if m := t.noManifest(); m != "" {
-									return c.Refuse("no-manifest", name+": "+m, nil)
-								}
-								if t.isDetCtr() {
-									continue
-								}
-								if va, e := sym("se_vis"); e == nil {
-									if r, e := s.X.Peek([]PeekReq{{Addr: va, Len: 4}}, s.Deadline); e == nil && len(r) == 1 && r[0].Status == 0 {
-										if v, ok := leValue(r[0].Data); ok && v == 0 {
-											return c.Refuse("counters-off", fmt.Sprintf("%s is counted only while the stats overlay is up (se_vis = 0 now: the counters are off, not zero); raise the stats level (BACK + DOWN) and read again, or use a --det-ctr dev build (#779)", name), nil)
+				return c.withSession(func(s *Session) int {
+					sym, err := s.symsFor(specsOf(pos)...)
+					if err != nil {
+						return c.Refuse("no-symbols", err.Error(), nil)
+					}
+					var notes []string
+					if sym != nil {
+						if t, terr := s.Symbols(); terr == nil {
+							seen := map[string]bool{}
+							for _, p := range pos {
+								name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
+								if ovlCounterSyms[name] && !seen["vis"] {
+									seen["vis"] = true
+									if m := t.noManifest(); m != "" {
+										return c.Refuse("no-manifest", name+": "+m, nil)
+									}
+									if t.isDetCtr() {
+										continue
+									}
+									if va, e := sym("se_vis"); e == nil {
+										if r, e := s.X.Peek([]PeekReq{{Addr: va, Len: 4}}, s.Deadline); e == nil && len(r) == 1 && r[0].Status == 0 {
+											if v, ok := leValue(r[0].Data); ok && v == 0 {
+												return c.Refuse("counters-off", fmt.Sprintf("%s is counted only while the stats overlay is up (se_vis = 0 now: the counters are off, not zero); raise the stats level (BACK + DOWN) and read again, or use a --det-ctr dev build (#779)", name), nil)
+											}
 										}
 									}
 								}
-							}
-							if n := detNote(name, t); n != "" && !seen[name] {
-								seen[name] = true
-								notes = append(notes, n)
+								if n := detNote(name, t); n != "" && !seen[name] {
+									seen[name] = true
+									notes = append(notes, n)
+								}
 							}
 						}
 					}
-				}
-				var reqs []PeekReq
-				for _, p := range pos {
-					r, err := parsePeekSpec(p, sym, *maxLen)
+					var reqs []PeekReq
+					for _, p := range pos {
+						r, err := parsePeekSpec(p, sym, *maxLen)
+						if err != nil {
+							return c.Refuse("bad-target", err.Error(), nil)
+						}
+						reqs = append(reqs, r)
+					}
+					res, err := s.X.Peek(reqs, s.Deadline)
 					if err != nil {
-						return c.Refuse("bad-target", err.Error(), nil)
+						return c.Fatal(s, err)
 					}
-					reqs = append(reqs, r)
-				}
-				res, err := s.X.Peek(reqs, s.Deadline)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				code = ExitOK
-				var b strings.Builder
-				var out []map[string]any
-				for i, r := range res {
-					m := map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "len": reqs[i].Len}
-					if r.Status != 0 {
-						code = ExitFailed
-						m["error"] = "unreadable on the console"
-						fmt.Fprintf(&b, "%s (%#08x): unreadable on the console\n", pos[i], r.Addr)
-					} else {
-						m["hex"] = hex.EncodeToString(r.Data)
-						if v, ok := leValue(r.Data); ok {
-							m["value"] = v
+					code := ExitOK
+					var b strings.Builder
+					var out []map[string]any
+					for i, r := range res {
+						m := map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "len": reqs[i].Len}
+						if r.Status != 0 {
+							code = ExitFailed
+							m["error"] = "unreadable on the console"
+							fmt.Fprintf(&b, "%s (%#08x): unreadable on the console\n", pos[i], r.Addr)
+						} else {
+							m["hex"] = hex.EncodeToString(r.Data)
+							if v, ok := leValue(r.Data); ok {
+								m["value"] = v
+							}
+							fmt.Fprintf(&b, "%s (%#08x): %s\n", pos[i], r.Addr, describeBytesN(r.Data, *full))
 						}
-						fmt.Fprintf(&b, "%s (%#08x): %s\n", pos[i], r.Addr, describeBytesN(r.Data, *full))
+						out = append(out, m)
 					}
-					out = append(out, m)
-				}
-				for _, n := range notes {
-					fmt.Fprintln(&b, n)
-				}
-				c.Detail = fmt.Sprintf("%d targets tag=%s", len(pos), s.Hello.Tag)
-				c.Emit(map[string]any{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "peeks": out}, b.String())
-				return code
+					for _, n := range notes {
+						fmt.Fprintln(&b, n)
+					}
+					c.Detail = fmt.Sprintf("%d targets tag=%s", len(pos), s.Hello.Tag)
+					c.Emit(map[string]any{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "peeks": out}, b.String())
+					return code
+				})
 			}
 		},
 	})

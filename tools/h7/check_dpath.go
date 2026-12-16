@@ -146,13 +146,9 @@ func init() {
 }
 
 func checkDpath(ctx context.Context, e *Env) ([]Finding, error) {
-	st, err := needStage(e)
-	if err != nil {
-		return nil, err
-	}
-	fb := st.head("release")
-	if fb == nil || fb.A == nil {
-		return nil, nil // the release did not build: the build check says so
+	st, fb, err := needRelease(e)
+	if err != nil || fb == nil {
+		return nil, err // the release did not build: the build check says so
 	}
 	all := dpathScan(fb.A.Xbe)
 	bad := dpathViolations(fb.A.Xbe, st.Stock)

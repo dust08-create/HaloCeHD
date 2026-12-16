@@ -76,6 +76,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			ramCap := fs.Float64("ram-cap-mb", 118, "hard Release peak RAM cap in MiB")
 			baseXBE := fs.String("base", "", "baseline dev .xbe for A/B mode")
 			headXBE := fs.String("head", "", "candidate dev .xbe for A/B mode")
+			headSHA := fs.String("head-sha", "", "git commit SHA recorded as head_sha in JSON")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 0 {
 					return c.Refuse("usage", "bench takes flags only (see: xbx bench --help)", nil)
@@ -132,116 +133,116 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						putFiles = append(putFiles, fl...)
 					}
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				if ab {
-					var rot []string
-					if rc := c.makeRoomFor(s, putFiles, &rot); rc != ExitOK {
-						return rc
-					}
-					if _, err := s.PutFiles(putFiles, true); err != nil {
-						return c.TransferFail(s, err, "put")
-					}
-					for _, f := range putFiles {
-						if t := xbeTag(f.Local); t != "" {
-							keepDeploySyms(filepath.Dir(f.Local), t)
+				return c.withSession(func(s *Session) int {
+					if ab {
+						var rot []string
+						if rc := c.makeRoomFor(s, putFiles, &rot); rc != ExitOK {
+							return rc
+						}
+						if _, err := s.PutFiles(putFiles, true); err != nil {
+							return c.TransferFail(s, err, "put")
+						}
+						for _, f := range putFiles {
+							if t := xbeTag(f.Local); t != "" {
+								keepDeploySyms(filepath.Dir(f.Local), t)
+							}
 						}
 					}
-				}
-				runPass := func(acc []sceneAcc) error {
-					infos, err := s.X.Streams(s.Soon())
-					if err != nil {
-						return err
-					}
-					fr, ok := findStream(infos, "frame")
-					if !ok {
-						return fmt.Errorf("no frame stream on console (has: %s)", streamNames(infos))
-					}
-					t, err := s.Symbols()
-					if err != nil {
-						return err
-					}
-					var ramAddrs [5]uint32
-					sym := tableLookup(t)
-					for i, name := range []string{"dv_avail_tot", "dv_avail_min", "dv_avail_now", "dv_mem", "dv_img"} {
-						if ramAddrs[i], err = sym(name); err != nil {
-							return err
-						}
-					}
-					for i, tg := range targets {
-						fms, peakMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
+					runPass := func(acc []sceneAcc) error {
+						infos, err := s.X.Streams(s.Soon())
 						if err != nil {
 							return err
 						}
-						acc[i].frames = append(acc[i].frames, fms...)
-						sort.Float64s(fms)
-						acc[i].meds = append(acc[i].meds, pct(fms, 50))
-						acc[i].peakMB = max(acc[i].peakMB, peakMB)
+						fr, ok := findStream(infos, "frame")
+						if !ok {
+							return fmt.Errorf("no frame stream on console (has: %s)", streamNames(infos))
+						}
+						t, err := s.Symbols()
+						if err != nil {
+							return err
+						}
+						var ramAddrs [5]uint32
+						sym := tableLookup(t)
+						for i, name := range []string{"dv_avail_tot", "dv_avail_min", "dv_avail_now", "dv_mem", "dv_img"} {
+							if ramAddrs[i], err = sym(name); err != nil {
+								return err
+							}
+						}
+						for i, tg := range targets {
+							fms, peakMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
+							if err != nil {
+								return err
+							}
+							acc[i].frames = append(acc[i].frames, fms...)
+							sort.Float64s(fms)
+							acc[i].meds = append(acc[i].meds, pct(fms, 50))
+							acc[i].peakMB = max(acc[i].peakMB, peakMB)
+						}
+						return nil
 					}
-					return nil
-				}
-				headAcc := make([]sceneAcc, len(targets))
-				if !ab {
+					emit := func(detail string, base *BenchBuild, head BenchBuild, extra map[string]any) int {
+						c.Detail = detail
+						m := map[string]any{"ok": head.RAMOK, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
+						if *headSHA != "" {
+							m["head_sha"] = *headSHA
+						}
+						for k, v := range extra {
+							m[k] = v
+						}
+						c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap))
+						if !head.RAMOK {
+							return ExitFailed
+						}
+						return ExitOK
+					}
+					headAcc := make([]sceneAcc, len(targets))
+					if !ab {
+						for i := 0; i < *samples; i++ {
+							if err := runPass(headAcc); err != nil {
+								return c.Fatal(s, err)
+							}
+						}
+						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
+						return emit(fmt.Sprintf("med=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.P95MS, r.PeakRAMMB), nil, r, map[string]any{
+							"mode": "single", "build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS,
+							"noise_ms": r.NoiseMS, "peak_ram_mb": r.PeakRAMMB, "scenes": r.Scenes,
+						})
+					}
+					baseAcc := make([]sceneAcc, len(targets))
+					var baseTag, headTag string
 					for i := 0; i < *samples; i++ {
-						if err := runPass(headAcc); err != nil {
-							return c.Fatal(s, err)
+						sts := [2]struct {
+							rem, ftag string
+							acc       []sceneAcc
+							tag       *string
+						}{{remBase, ftags[0], baseAcc, &baseTag}, {remHead, ftags[1], headAcc, &headTag}}
+						for j := range sts {
+							st := sts[j^i&1] // ABBA: odd passes run head first to cancel linear drift
+							r, err := s.Relaunch(st.rem, "", 0, 0)
+							if err != nil {
+								return c.Fatal(s, err)
+							}
+							// Relaunch returns at the first hello, before the main menu widget
+							// spawns (#963): wait for it before the first scene load.
+							if err := s.waitMenuUp(); err != nil {
+								return c.Fatal(s, err)
+							}
+							if st.ftag != "" && r.Hello.Tag != "" {
+								keepDeploySyms("", st.ftag, r.Hello.Tag)
+							}
+							*st.tag = r.Hello.Tag
+							if err := runPass(st.acc); err != nil {
+								return c.Fatal(s, err)
+							}
 						}
 					}
-					r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
-					c.Detail = fmt.Sprintf("med=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.P95MS, r.PeakRAMMB)
-					c.Emit(map[string]any{
-						"ok": r.RAMOK, "mode": "single", "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames,
-						"build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS, "noise_ms": r.NoiseMS,
-						"peak_ram_mb": r.PeakRAMMB, "ram_ok": r.RAMOK, "scenes": r.Scenes,
-					}, formatBench(nil, r, *samples, *frames, *ramCap))
-					if !r.RAMOK {
-						return ExitFailed
-					}
-					return ExitOK
-				}
-				baseAcc := make([]sceneAcc, len(targets))
-				var baseTag, headTag string
-				for i := 0; i < *samples; i++ {
-					sts := [2]struct {
-						rem, ftag string
-						acc       []sceneAcc
-						tag       *string
-					}{{remBase, ftags[0], baseAcc, &baseTag}, {remHead, ftags[1], headAcc, &headTag}}
-					for j := range sts {
-						st := sts[j^i&1] // ABBA: odd passes run head first to cancel linear drift
-						r, err := s.Relaunch(st.rem, "", 0, 0)
-						if err != nil {
-							return c.Fatal(s, err)
-						}
-						// Relaunch returns at the first hello, before the main menu widget
-						// spawns (#963): wait for it before the first scene load.
-						if err := s.waitMenuUp(); err != nil {
-							return c.Fatal(s, err)
-						}
-						if st.ftag != "" && r.Hello.Tag != "" {
-							keepDeploySyms("", st.ftag, r.Hello.Tag)
-						}
-						*st.tag = r.Hello.Tag
-						if err := runPass(st.acc); err != nil {
-							return c.Fatal(s, err)
-						}
-					}
-				}
-				baseRes := summarizeBench(baseTag, targets, baseAcc, *ramCap)
-				headRes := summarizeBench(headTag, targets, headAcc, *ramCap)
-				dMS, dRAM := headRes.MedianMS-baseRes.MedianMS, headRes.PeakRAMMB-baseRes.PeakRAMMB
-				c.Detail = fmt.Sprintf("delta=%+.2fms ram=%.1fMB", dMS, headRes.PeakRAMMB)
-				c.Emit(map[string]any{
-					"ok": headRes.RAMOK, "mode": "ab", "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames,
-					"base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": dRAM, "ram_ok": headRes.RAMOK,
-				}, formatBench(&baseRes, headRes, *samples, *frames, *ramCap))
-				if !headRes.RAMOK {
-					return ExitFailed
-				}
-				return ExitOK
+					baseRes := summarizeBench(baseTag, targets, baseAcc, *ramCap)
+					headRes := summarizeBench(headTag, targets, headAcc, *ramCap)
+					dMS, dRAM := headRes.MedianMS-baseRes.MedianMS, headRes.PeakRAMMB-baseRes.PeakRAMMB
+					return emit(fmt.Sprintf("delta=%+.2fms ram=%.1fMB", dMS, headRes.PeakRAMMB), &baseRes, headRes, map[string]any{
+						"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": dRAM,
+					})
+				})
 			}
 		},
 	})

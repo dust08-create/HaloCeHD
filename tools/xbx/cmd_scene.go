@@ -41,23 +41,23 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 				}
 				on := map[string]bool{}
 				if *con {
-					s, rc := c.Open()
-					if s == nil {
-						return rc
-					}
-					defer s.Close()
-					dir, pre := "", "scene_" // a build that predates #700 keeps its scenes in the root
-					if s.NewLayout() {
-						dir, pre = devRoot+"/scenes", devRoot+"/scenes/"
-					}
-					es, err := s.Ls(dir, s.Soon())
-					if err != nil && !missingFolder(err) {
-						return c.Fatal(s, err)
-					}
-					for _, e := range es {
-						if n, ok := strings.CutPrefix(e.Path, pre); ok && strings.HasSuffix(strings.ToLower(n), ".bin") {
-							on[strings.TrimSuffix(n, n[len(n)-4:])] = true
+					if rc := c.withSession(func(s *Session) int {
+						dir, pre := "", "scene_" // a build that predates #700 keeps its scenes in the root
+						if s.NewLayout() {
+							dir, pre = devRoot+"/scenes", devRoot+"/scenes/"
 						}
+						es, err := s.Ls(dir, s.Soon())
+						if err != nil && !missingFolder(err) {
+							return c.Fatal(s, err)
+						}
+						for _, e := range es {
+							if n, ok := strings.CutPrefix(e.Path, pre); ok && strings.HasSuffix(strings.ToLower(n), ".bin") {
+								on[strings.TrimSuffix(n, n[len(n)-4:])] = true
+							}
+						}
+						return ExitOK
+					}); rc != ExitOK {
+						return rc
 					}
 					for n := range on {
 						if _, ok := findScene(rows, n); !ok {
@@ -126,23 +126,20 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				note, err := s.EnsureMenu(pm, c.Ticket)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				r, err := s.SceneLoad(name, mapPathOf(level), d)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				c.Detail = fmt.Sprintf("%s level %s %.1fs", name, level, r.Wall)
-				c.Emit(map[string]any{"ok": true, "scene": name, "level": level, "wall_s": r.Wall, "console_ms": r.Millis, "ensure": note},
-					fmt.Sprintf("scene %s loaded (level %s) in %.1f s (console %d ms); %s\n", name, level, r.Wall, r.Millis, note))
-				return ExitOK
+				return c.withSession(func(s *Session) int {
+					note, err := s.EnsureMenu(pm, c.Ticket)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					r, err := s.SceneLoad(name, mapPathOf(level), d)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					c.Detail = fmt.Sprintf("%s level %s %.1fs", name, level, r.Wall)
+					c.Emit(map[string]any{"ok": true, "scene": name, "level": level, "wall_s": r.Wall, "console_ms": r.Millis, "ensure": note},
+						fmt.Sprintf("scene %s loaded (level %s) in %.1f s (console %d ms); %s\n", name, level, r.Wall, r.Millis, note))
+					return ExitOK
+				})
 			}
 		},
 	})
@@ -171,75 +168,72 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 				if !sceneNameRe.MatchString(name) {
 					return c.Refuse("bad-name", fmt.Sprintf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name), nil)
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				st, _, err := s.X.Status(s.Soon())
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				if st.Map == "ui" || st.Map == "" {
-					return c.Refuse("not-in-level", "the console is in the menu map, not in a level: load a level first (xbx map NAME or scene load)", nil)
-				}
-				warn := ""
-				if !strings.HasPrefix(name, st.Map+"_") {
-					warn = fmt.Sprintf("warning: the name does not start with the running level (%s_...): the convention is <level>_<zone>\n", st.Map)
-				}
-				diff := "1"
-				if da, err := s.Timings.Addr("difficulty_addr"); err == nil {
-					if r, err := s.X.Peek([]PeekReq{{da, 2}}, s.Soon()); err == nil && r[0].Status == 0 && le16(r[0].Data, 0) < 4 {
-						diff = fmt.Sprint(le16(r[0].Data, 0))
+				return c.withSession(func(s *Session) int {
+					st, _, err := s.X.Status(s.Soon())
+					if err != nil {
+						return c.Fatal(s, err)
 					}
-				}
-				// the owning folder's cap (D-proc-216): the oldest scene no table lists goes before the new one is written
-				// (overwriting a name that is already there needs no room)
-				if !s.NewLayout() {
-					// the build predates the h720dev folders: its scenes sit in the root, no cap of ours applies
-				} else if es, lerr := s.Ls(devRoot+"/scenes", s.Soon()); lerr == nil {
-					have := false
-					for _, e := range es {
-						have = have || strings.EqualFold(e.Path, devRoot+"/scenes/"+name+".bin")
+					if st.Map == "ui" || st.Map == "" {
+						return c.Refuse("not-in-level", "the console is in the menu map, not in a level: load a level first (xbx map NAME or scene load)", nil)
 					}
-					if !have {
-						if rr, merr := s.MakeRoom("scenes", 1, 0, protectedScenes(name)); merr != nil {
-							return c.Fatal(s, merr)
-						} else {
-							if len(rr.Removed) > 0 {
-								warn += fmt.Sprintf("removed %s (the oldest scene no table lists: the folder keeps %d)\n", strings.Join(rr.Removed, ", "), devFolders[0].Entries)
-							}
-							for _, n := range rr.Notes {
-								warn += "note: " + n + "\n"
-							}
+					warn := ""
+					if !strings.HasPrefix(name, st.Map+"_") {
+						warn = fmt.Sprintf("warning: the name does not start with the running level (%s_...): the convention is <level>_<zone>\n", st.Map)
+					}
+					diff := "1"
+					if da, err := s.Timings.Addr("difficulty_addr"); err == nil {
+						if r, err := s.X.Peek([]PeekReq{{da, 2}}, s.Soon()); err == nil && r[0].Status == 0 && le16(r[0].Data, 0) < 4 {
+							diff = fmt.Sprint(le16(r[0].Data, 0))
 						}
 					}
-				} else if !missingFolder(lerr) {
-					return c.Fatal(s, lerr)
-				}
-				r, err := s.SceneSave(name)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				all, err := loadScenes()
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				rows, err := loadLocalScenes()
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				row := SceneRow{Name: name, Level: st.Map, Map: mapPathOf(st.Map), Diff: diff, Note: *note}
-				if old, ok := findScene(all, name); ok && *note == "" {
-					row.Note = old.Note
-				}
-				if err := saveLocalScenes(upsertScene(rows, row)); err != nil {
-					return c.Fail("the scene is saved on the console but agent/scenes.local.tsv could not be written: " + err.Error())
-				}
-				c.Detail = fmt.Sprintf("%s level %s %.1fs", name, st.Map, r.Wall)
-				c.Emit(map[string]any{"ok": true, "scene": name, "level": st.Map, "wall_s": r.Wall, "console_ms": r.Millis, "warning": strings.TrimSpace(warn)},
-					fmt.Sprintf("%sscene %s saved (level %s) in %.1f s; row written to agent/scenes.local.tsv (local, untracked: the checkout stays clean)\n", warn, name, st.Map, r.Wall))
-				return ExitOK
+					// the owning folder's cap (D-proc-216): the oldest scene no table lists goes before the new one is written
+					// (overwriting a name that is already there needs no room)
+					if !s.NewLayout() {
+						// the build predates the h720dev folders: its scenes sit in the root, no cap of ours applies
+					} else if es, lerr := s.Ls(devRoot+"/scenes", s.Soon()); lerr == nil {
+						have := false
+						for _, e := range es {
+							have = have || strings.EqualFold(e.Path, devRoot+"/scenes/"+name+".bin")
+						}
+						if !have {
+							if rr, merr := s.MakeRoom("scenes", 1, 0, protectedScenes(name)); merr != nil {
+								return c.Fatal(s, merr)
+							} else {
+								if len(rr.Removed) > 0 {
+									warn += fmt.Sprintf("removed %s (the oldest scene no table lists: the folder keeps %d)\n", strings.Join(rr.Removed, ", "), devFolders[0].Entries)
+								}
+								for _, n := range rr.Notes {
+									warn += "note: " + n + "\n"
+								}
+							}
+						}
+					} else if !missingFolder(lerr) {
+						return c.Fatal(s, lerr)
+					}
+					r, err := s.SceneSave(name)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					all, err := loadScenes()
+					if err != nil {
+						return c.Fail(err.Error())
+					}
+					rows, err := loadLocalScenes()
+					if err != nil {
+						return c.Fail(err.Error())
+					}
+					row := SceneRow{Name: name, Level: st.Map, Map: mapPathOf(st.Map), Diff: diff, Note: *note}
+					if old, ok := findScene(all, name); ok && *note == "" {
+						row.Note = old.Note
+					}
+					if err := saveLocalScenes(upsertScene(rows, row)); err != nil {
+						return c.Fail("the scene is saved on the console but agent/scenes.local.tsv could not be written: " + err.Error())
+					}
+					c.Detail = fmt.Sprintf("%s level %s %.1fs", name, st.Map, r.Wall)
+					c.Emit(map[string]any{"ok": true, "scene": name, "level": st.Map, "wall_s": r.Wall, "console_ms": r.Millis, "warning": strings.TrimSpace(warn)},
+						fmt.Sprintf("%sscene %s saved (level %s) in %.1f s; row written to agent/scenes.local.tsv (local, untracked: the checkout stays clean)\n", warn, name, st.Map, r.Wall))
+					return ExitOK
+				})
 			}
 		},
 	})

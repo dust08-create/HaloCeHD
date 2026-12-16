@@ -274,8 +274,12 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
 	}
 	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Steps: readSteps(), Ticket: ticket}
-	if e.stage.Load() == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
+	if st := e.stage.Load(); st == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
 		in.Unchanged = []string{"xbe/"}
+	} else if !st.SameTree {
+		if rel, b := st.head("release"), st.Base; rel != nil && rel.A != nil && b != nil && b.A != nil && sha256hex(rel.A.Xbe) != sha256hex(b.A.Xbe) {
+			rep.ReleaseChanged = true
+		}
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
 	if err == nil {

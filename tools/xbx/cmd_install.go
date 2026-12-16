@@ -95,49 +95,46 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 						return c.instFail(nil, err)
 					}
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				progress := func(m string) {
-					if !c.JSON {
-						c.Errorf("%s\n", m)
+				return c.withSession(func(s *Session) int {
+					progress := func(m string) {
+						if !c.JSON {
+							c.Errorf("%s\n", m)
+						}
 					}
-				}
-				if *show {
-					return c.runInstallShow(s)
-				}
-				var res *InstallResult
-				var e *instError
-				if *restore {
-					res, e = s.Restore(*stock, *prev, progress)
-				} else {
-					if !img.Dev {
-						progress(fmt.Sprintf("WARNING: %s is a %s build (no xl link): after the restart xbx cannot reach the console; the way back is FTP", img.Tag, img.Flavour))
+					if *show {
+						return c.runInstallShow(s)
 					}
-					res, e = s.Install(img, *unproven, progress)
-				}
-				if e != nil {
-					return c.instFail(s, e)
-				}
-				var b strings.Builder
-				for _, st := range res.Steps {
-					fmt.Fprintf(&b, "%s: %s\n", st.Step, st.Note)
-				}
-				switch res.State {
-				case "installed":
-					fmt.Fprintf(&b, "installed %s as default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag %s (xbx reboot is a cold start that ends at the dashboard and needs a person); backups live in builds/ (or xbx install --restore --stock for the stock game).\n", img.Tag, res.CRC, res.Size, img.Tag)
-				case "restored":
-					fmt.Fprintf(&b, "restored default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag TAG (TAG: the build that default.xbe now is; xbx reboot is a cold start that ends at the dashboard and needs a person).\n", res.CRC, res.Size)
-				}
-				c.Detail = res.State
-				m := map[string]any{"ok": true, "state": res.State, "crc32": res.CRC, "size": res.Size, "steps": res.Steps}
-				if img != nil {
-					m["tag"] = img.Tag
-				}
-				c.Emit(m, b.String())
-				return ExitOK
+					var res *InstallResult
+					var e *instError
+					if *restore {
+						res, e = s.Restore(*stock, *prev, progress)
+					} else {
+						if !img.Dev {
+							progress(fmt.Sprintf("WARNING: %s is a %s build (no xl link): after the restart xbx cannot reach the console; the way back is FTP", img.Tag, img.Flavour))
+						}
+						res, e = s.Install(img, *unproven, progress)
+					}
+					if e != nil {
+						return c.instFail(s, e)
+					}
+					var b strings.Builder
+					for _, st := range res.Steps {
+						fmt.Fprintf(&b, "%s: %s\n", st.Step, st.Note)
+					}
+					switch res.State {
+					case "installed":
+						fmt.Fprintf(&b, "installed %s as default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag %s (xbx reboot is a cold start that ends at the dashboard and needs a person); backups live in builds/ (or xbx install --restore --stock for the stock game).\n", img.Tag, res.CRC, res.Size, img.Tag)
+					case "restored":
+						fmt.Fprintf(&b, "restored default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag TAG (TAG: the build that default.xbe now is; xbx reboot is a cold start that ends at the dashboard and needs a person).\n", res.CRC, res.Size)
+					}
+					c.Detail = res.State
+					m := map[string]any{"ok": true, "state": res.State, "crc32": res.CRC, "size": res.Size, "steps": res.Steps}
+					if img != nil {
+						m["tag"] = img.Tag
+					}
+					c.Emit(m, b.String())
+					return ExitOK
+				})
 			}
 		},
 	})

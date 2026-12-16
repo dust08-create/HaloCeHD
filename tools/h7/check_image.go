@@ -74,14 +74,22 @@ func checkCave(ctx context.Context, e *Env) ([]Finding, error) {
 	return out, nil
 }
 
-func checkRelease(ctx context.Context, e *Env) ([]Finding, error) {
+func needRelease(e *Env) (*buildStage, *flavBuild, error) {
 	st, err := needStage(e)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rel := st.head("release")
 	if rel == nil || rel.A == nil {
-		return nil, nil // the release did not build: the build and cave checks say so
+		return nil, nil, nil
+	}
+	return st, rel, nil
+}
+
+func checkRelease(ctx context.Context, e *Env) ([]Finding, error) {
+	st, rel, err := needRelease(e)
+	if err != nil || rel == nil {
+		return nil, err // the release did not build: the build and cave checks say so
 	}
 	hsha := sha256hex(rel.A.Xbe)
 	if st.SameTree {
@@ -202,13 +210,9 @@ func capInImage(ctx context.Context, fb *flavBuild, capB int64) (bool, error) {
 var depOpenedDirs = []string{"src/dev/", "src/playtest/"}
 
 func checkFolders(ctx context.Context, e *Env) ([]Finding, error) {
-	st, err := needStage(e)
-	if err != nil {
+	st, fb, err := needRelease(e)
+	if err != nil || fb == nil {
 		return nil, err
-	}
-	fb := st.head("release")
-	if fb == nil || fb.A == nil {
-		return nil, nil
 	}
 	if len(fb.A.Deps) == 0 {
 		return nil, errors.New("the release build recorded no dependency files; refusing an empty scan")

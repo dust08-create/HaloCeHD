@@ -59,79 +59,76 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 						return c.Refuse("bad-target", err.Error(), nil)
 					}
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				sym, err := s.symsFor(specsOf(pos)...)
-				if err != nil {
-					return c.Refuse("no-symbols", err.Error(), nil)
-				}
-				var reqs []PokeReq
-				for _, p := range pos {
-					r, err := parsePokeSpec(p, sym)
+				return c.withSession(func(s *Session) int {
+					sym, err := s.symsFor(specsOf(pos)...)
 					if err != nil {
-						return c.Refuse("bad-target", err.Error(), nil)
+						return c.Refuse("no-symbols", err.Error(), nil)
 					}
-					if *code && len(r.Data) > 64 {
-						return c.Refuse("too-long", fmt.Sprintf("%q: a code poke writes at most 64 bytes", p), nil)
+					var reqs []PokeReq
+					for _, p := range pos {
+						r, err := parsePokeSpec(p, sym)
+						if err != nil {
+							return c.Refuse("bad-target", err.Error(), nil)
+						}
+						if *code && len(r.Data) > 64 {
+							return c.Refuse("too-long", fmt.Sprintf("%q: a code poke writes at most 64 bytes", p), nil)
+						}
+						reqs = append(reqs, r)
 					}
-					reqs = append(reqs, r)
-				}
-				if sym != nil {
-					if t, terr := s.Symbols(); terr == nil {
-						for i, p := range pos {
-							name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
-							if why := detBitRefusal(name, reqs[i].Data, t); why != "" {
-								return c.Refuse("det-ctr-needed", why, nil)
+					if sym != nil {
+						if t, terr := s.Symbols(); terr == nil {
+							for i, p := range pos {
+								name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
+								if why := detBitRefusal(name, reqs[i].Data, t); why != "" {
+									return c.Refuse("det-ctr-needed", why, nil)
+								}
 							}
 						}
 					}
-				}
-				exit := ExitOK
-				var b strings.Builder
-				var out []map[string]any
-				if *code {
-					for i, r := range reqs {
-						st, rb, err := s.X.Cpoke(r.Addr, r.Data, s.Deadline)
+					exit := ExitOK
+					var b strings.Builder
+					var out []map[string]any
+					if *code {
+						for i, r := range reqs {
+							st, rb, err := s.X.Cpoke(r.Addr, r.Data, s.Deadline)
+							if err != nil {
+								return c.Fatal(s, err)
+							}
+							m := map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": hex.EncodeToString(rb)}
+							out = append(out, m)
+							if st != 0 {
+								exit = ExitFailed
+							}
+							fmt.Fprintf(&b, "%s (%#08x): %s, read-back %s\n", pos[i], r.Addr, cpokeStatusText(st), hex.EncodeToString(rb))
+						}
+					} else {
+						sts, err := s.X.Poke(reqs, s.Deadline)
 						if err != nil {
+							// A timeout in the middle: say which datagrams were applied before it. Poke is
+							// not atomic over several datagrams, so the owner must know what is already in.
+							for i, st := range sts {
+								if st == pokeUnknown {
+									continue
+								}
+								fmt.Fprintf(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
+							}
+							if b.Len() > 0 {
+								c.Errorf("xbx: poke stopped part way; these were answered before it (the others may or may not have been applied):\n%s", b.String())
+							}
 							return c.Fatal(s, err)
 						}
-						m := map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": hex.EncodeToString(rb)}
-						out = append(out, m)
-						if st != 0 {
-							exit = ExitFailed
-						}
-						fmt.Fprintf(&b, "%s (%#08x): %s, read-back %s\n", pos[i], r.Addr, cpokeStatusText(st), hex.EncodeToString(rb))
-					}
-				} else {
-					sts, err := s.X.Poke(reqs, s.Deadline)
-					if err != nil {
-						// A timeout in the middle: say which datagrams were applied before it. Poke is
-						// not atomic over several datagrams, so the owner must know what is already in.
 						for i, st := range sts {
-							if st == pokeUnknown {
-								continue
+							out = append(out, map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", reqs[i].Addr), "len": len(reqs[i].Data), "status": st, "text": pokeStatusText(st)})
+							if st != 0 {
+								exit = ExitFailed
 							}
 							fmt.Fprintf(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
 						}
-						if b.Len() > 0 {
-							c.Errorf("xbx: poke stopped part way; these were answered before it (the others may or may not have been applied):\n%s", b.String())
-						}
-						return c.Fatal(s, err)
 					}
-					for i, st := range sts {
-						out = append(out, map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", reqs[i].Addr), "len": len(reqs[i].Data), "status": st, "text": pokeStatusText(st)})
-						if st != 0 {
-							exit = ExitFailed
-						}
-						fmt.Fprintf(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
-					}
-				}
-				c.Detail = fmt.Sprintf("%d targets code=%v tag=%s", len(pos), *code, s.Hello.Tag)
-				c.Emit(map[string]any{"ok": exit == ExitOK, "build_tag": s.Hello.Tag, "pokes": out}, b.String())
-				return exit
+					c.Detail = fmt.Sprintf("%d targets code=%v tag=%s", len(pos), *code, s.Hello.Tag)
+					c.Emit(map[string]any{"ok": exit == ExitOK, "build_tag": s.Hello.Tag, "pokes": out}, b.String())
+					return exit
+				})
 			}
 		},
 	})

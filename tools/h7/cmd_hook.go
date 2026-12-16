@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -27,13 +26,11 @@ Denies:
   - edit_file/write_file targeting HaloCeHD/src/, HaloCeHD/oxos/, HaloCeHD/loader/, or HaloCeHD/tools/
   - run_command invoking xbx writes, writing to EEPROM or Xbox drive C, or running gh issue edit 58 with >30 lines or >3000 chars.
 Always exits 0.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			return func(c *Ctx, pos []string) int {
-				dec := evalPMGuard(os.Stdin)
-				b, _ := json.Marshal(dec)
-				fmt.Fprintln(c.Out, string(b))
-				return ExitPass
-			}
+		Run: func(c *Ctx, pos []string) int {
+			dec := evalPMGuard(os.Stdin)
+			b, _ := json.Marshal(dec)
+			fmt.Fprintln(c.Out, string(b))
+			return ExitPass
 		},
 	})
 }

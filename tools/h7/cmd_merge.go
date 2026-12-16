@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"maps"
 	"os"
@@ -28,18 +27,16 @@ The PM's merge (#875), run from anywhere under the project folder; it stops at t
 Needs an independent review on the ticket's PR (an APPROVED PR review, or a PR review or comment containing
 REVIEW: OK, at or after the branch head's commit time; read via gh) and wt/TICKET at origin/BRANCH; gates the merge result (H7_TICKET set), opens the PR, merges, installs h7.exe and xbx.exe, removes worktree and branch, closes the ticket and its parent.
 Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7 merge 875 task/875-merge`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			return func(c *Ctx, pos []string) int {
-				if len(pos) < 1 || len(pos) > 2 {
-					fmt.Fprintln(c.Out, "h7 merge: REFUSED  usage: h7 merge TICKET [BRANCH]")
-					return ExitRefused
-				}
-				root, _ := os.Getwd()
-				for ; !dirExists(filepath.Join(root, "HaloCeHD")) && filepath.Dir(root) != root; root = filepath.Dir(root) {
-				}
-				m := &merger{c: c, root: root, ticket: strings.TrimPrefix(pos[0], "#"), branch: strings.Join(pos[1:], ""), run: mergeRun, gate: realGate}
-				return m.do(context.Background())
+		Run: func(c *Ctx, pos []string) int {
+			if len(pos) < 1 || len(pos) > 2 {
+				fmt.Fprintln(c.Out, "h7 merge: REFUSED  usage: h7 merge TICKET [BRANCH]")
+				return ExitRefused
 			}
+			root, _ := os.Getwd()
+			for ; !dirExists(filepath.Join(root, "HaloCeHD")) && filepath.Dir(root) != root; root = filepath.Dir(root) {
+			}
+			m := &merger{c: c, root: root, ticket: strings.TrimPrefix(pos[0], "#"), branch: strings.Join(pos[1:], ""), run: mergeRun, gate: realGate}
+			return m.do(context.Background())
 		},
 	})
 }
@@ -127,6 +124,126 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 		return false, fmt.Sprintf("invalid gh pr view JSON: %v", err)
 	}
 	return prReviewOK(v.Reviews, v.Comments, sinceT), ""
+}
+
+const hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS = 118.0, 0.5, 0.5
+
+type hwScene struct {
+	Scene     string  `json:"scene"`
+	MedianMS  float64 `json:"median_ms"`
+	NoiseMS   float64 `json:"noise_ms"`
+	PeakRAMMB float64 `json:"peak_ram_mb"`
+}
+
+type hwBuild struct {
+	NoiseMS   float64   `json:"noise_ms"`
+	PeakRAMMB float64   `json:"peak_ram_mb"`
+	Scenes    []hwScene `json:"scenes"`
+}
+
+type hwReceipt struct {
+	OK         bool      `json:"ok"`
+	HeadSHA    string    `json:"head_sha"`
+	PeakRAMMB  float64   `json:"peak_ram_mb"`
+	NoiseMS    float64   `json:"noise_ms"`
+	DeltaMS    float64   `json:"delta_ms"`
+	DeltaRAMMB float64   `json:"delta_ram_mb"`
+	Base       *hwBuild  `json:"base"`
+	Head       *hwBuild  `json:"head"`
+	Scenes     []hwScene `json:"scenes"`
+}
+
+func releaseChanged(rep *Report) bool {
+	for _, c := range rep.Checks {
+		for _, l := range c.Info {
+			if c.ID == "release" && c.Verdict == VPass && strings.HasPrefix(l, "release: ") && !strings.HasPrefix(l, "release: identical to main") {
+				return true
+			}
+		}
+	}
+	return rep.ReleaseChanged
+}
+
+func hwWaived(ctx context.Context, repo, ticket string) bool {
+	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
+	for _, l := range strings.Split(normNL(string(approvals)), "\n") {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(l)), "hw-waive") {
+			return true
+		}
+	}
+	for _, l := range strings.Split(normNL(string(grants)), "\n") {
+		if f := strings.Split(strings.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (strings.HasPrefix(f[2], "hw/") || strings.HasPrefix(f[2], "xbe/bench")) {
+			return true
+		}
+	}
+	return false
+}
+
+func hwReg(label string, dMS, noise, dRAM float64) string {
+	if band := max(2*noise, hwMinNoiseMS); dMS > band {
+		return fmt.Sprintf("%sframe time regressed %+.2f ms (band %.2f ms)", label, dMS, band)
+	}
+	if dRAM > hwRAMBandMB {
+		return fmt.Sprintf("%speak RAM regressed %+.2f MB (band %.1f MB)", label, dRAM, hwRAMBandMB)
+	}
+	return ""
+}
+
+func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) string {
+	if !releaseChanged(rep) {
+		return ""
+	}
+	dir := filepath.Join(stateDir(), "receipts")
+	path := filepath.Join(dir, short(g)+".json")
+	b, err := os.ReadFile(path)
+	if err != nil && short(g) != g {
+		b, err = os.ReadFile(filepath.Join(dir, g+".json"))
+	}
+	var r hwReceipt
+	if err = errors.Join(err, json.Unmarshal(b, &r)); err != nil {
+		return fmt.Sprintf("release XBE changed: missing/unreadable hardware receipt (%v); run xbx --ticket %s bench --json and save receipt (head_sha=%s) to %s", err, ticket, g, path)
+	}
+	if !r.OK {
+		return fmt.Sprintf("hardware receipt %s has ok=false; fix the console bench failure and rerun xbx --ticket %s bench --json", path, ticket)
+	}
+	if r.HeadSHA == "" || (r.HeadSHA != g && r.HeadSHA != short(g)) {
+		return fmt.Sprintf("stale hardware receipt %s (head_sha=%q, want %s); rerun xbx --ticket %s bench --json on this commit", path, r.HeadSHA, g, ticket)
+	}
+	scenes, peak := r.Scenes, r.PeakRAMMB
+	if r.Head != nil {
+		scenes, peak = r.Head.Scenes, max(peak, r.Head.PeakRAMMB)
+	}
+	if peak > hwRAMCapMB {
+		return fmt.Sprintf("hardware receipt peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", peak, hwRAMCapMB)
+	}
+	for _, sc := range scenes {
+		if sc.PeakRAMMB > hwRAMCapMB {
+			return fmt.Sprintf("hardware receipt scene %s peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", sc.Scene, sc.PeakRAMMB, hwRAMCapMB)
+		}
+	}
+	var reg string
+	noise := r.NoiseMS
+	if r.Base != nil && r.Head != nil {
+		noise = max(noise, r.Base.NoiseMS, r.Head.NoiseMS)
+		byName := make(map[string]hwScene, len(r.Base.Scenes))
+		for _, bs := range r.Base.Scenes {
+			byName[bs.Scene] = bs
+		}
+		for _, hs := range r.Head.Scenes {
+			if bs, ok := byName[hs.Scene]; ok {
+				if reg = hwReg("scene "+hs.Scene+" ", hs.MedianMS-bs.MedianMS, max(bs.NoiseMS, hs.NoiseMS), hs.PeakRAMMB-bs.PeakRAMMB); reg != "" {
+					break
+				}
+			}
+		}
+	}
+	if reg == "" {
+		reg = hwReg("", r.DeltaMS, noise, r.DeltaRAMMB)
+	}
+	if reg != "" && !hwWaived(ctx, repo, ticket) {
+		return fmt.Sprintf("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
+	}
+	return ""
 }
 
 // stampWhy is "" when the stamp allows a merge of head g onto main (whose merge base with g is mb), else the reason.
@@ -235,9 +352,9 @@ func (m *merger) do(ctx context.Context) int {
 	since, _ := git(repo, "log", "-1", "--format=%cI", G)
 	if ok, detail := m.prReviewed(ctx, since); !ok {
 		if detail != "" {
-			return refuse("no independent review on the PR for #%s at or after the head's commit time (%s) (%s): an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
+			detail = " (" + detail + ")"
 		}
-		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s): an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since)
+		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s)%s: an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
 	}
 	if code, err := m.gate(ctx, m.c, W, T); err != nil || code != ExitPass {
 		say("the gate did not PASS (exit %d %v); not merged, branch kept (conflicts: h7 merge-check --apply in %s)", code, err, W)
@@ -252,6 +369,9 @@ func (m *merger) do(ctx context.Context) int {
 	mb, _ := git(repo, "merge-base", "origin/main", G)
 	if why := stampWhy(&rep, G, main, mb); why != "" {
 		return refuse("stamp rejected (%s); gate again", why)
+	}
+	if why := checkHWReceipt(ctx, repo, T, G, &rep); why != "" {
+		return refuse("%s", why)
 	}
 	if st, _ := gh("pr", "view", B, "--json", "state", "-q", ".state"); st != "OPEN" {
 		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", ghs("issue", "view", T, "--json", "title", "-q", ".title"), "--body", fmt.Sprintf("Closes #%s", T))

@@ -103,24 +103,25 @@ func runStep(c *Ctx, f *padFlags, pos []string, needPad, needShot bool, defaultS
 		}
 	}
 	o.Done = !f.nowait()
-	s, rc := c.Open()
-	if s == nil {
-		return rc
-	}
-	defer s.Close()
-	r, err := s.Step(pm, c.Ticket, o)
-	if err != nil {
-		return c.Fatal(s, err)
-	}
-	var b strings.Builder
-	if o.Pad != nil {
-		fmt.Fprintf(&b, "pad port %d: %s held %d frames from frame %d\n", o.Port, padText(st), o.Hold, r.PadFrame)
-	}
+	return c.withSession(func(s *Session) int {
+		r, err := s.Step(pm, c.Ticket, o)
+		if err != nil {
+			return c.Fatal(s, err)
+		}
+		var b strings.Builder
+		if o.Pad != nil {
+			fmt.Fprintf(&b, "pad port %d: %s held %d frames from frame %d\n", o.Port, padText(st), o.Hold, r.PadFrame)
+		}
+		return c.emitStep(r, b.String())
+	})
+}
+
+func (c *Ctx) emitStep(r *StepRes, prefix string) int {
 	if r.Shot != nil {
-		fmt.Fprintf(&b, "shot %s\n", shotText(r.Shot))
+		prefix += "shot " + shotText(r.Shot) + "\n"
 		c.Detail = r.Shot.Path
 	}
-	c.Emit(map[string]any{"ok": true, "result": r, "path": pathOf(r), "presents": r.Presents}, b.String())
+	c.Emit(map[string]any{"ok": true, "result": r, "path": pathOf(r), "presents": r.Presents}, prefix)
 	return ExitOK
 }
 
@@ -220,22 +221,13 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 				if *wait >= 0 {
 					w = *wait
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				r, err := s.PressSeq(pm, c.Ticket, *f.port, seq, hold, g, size, w)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				text := fmt.Sprintf("pressed %s on port %d (%d frames each, %d apart)\n", strings.Join(pos, " "), *f.port, hold, g)
-				if r.Shot != nil {
-					text += "shot " + shotText(r.Shot) + "\n"
-					c.Detail = r.Shot.Path
-				}
-				c.Emit(map[string]any{"ok": true, "result": r, "path": pathOf(r), "presents": r.Presents}, text)
-				return ExitOK
+				return c.withSession(func(s *Session) int {
+					r, err := s.PressSeq(pm, c.Ticket, *f.port, seq, hold, g, size, w)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					return c.emitStep(r, fmt.Sprintf("pressed %s on port %d (%d frames each, %d apart)\n", strings.Join(pos, " "), *f.port, hold, g))
+				})
 			}
 		},
 	})

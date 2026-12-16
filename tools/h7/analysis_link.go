@@ -466,15 +466,6 @@ func analysisLink(ctx context.Context, root string, dirty bool) ([]*analysisRes,
 	return out, nil
 }
 
-var analysisMemo memoMap[*Env, []*analysisRes]
-
-// analysisOf is the analysis of the tree e judges, computed once per Env however many checks ask.
-func analysisOf(ctx context.Context, e *Env) ([]*analysisRes, error) {
-	return analysisMemo.get(e, func() ([]*analysisRes, error) {
-		return analysisLink(ctx, e.Root, e.Mode == ModeCheck)
-	})
-}
-
 // toolHint adds the fix to an error that says a tool was not found (a checkout outside the project folder has no
 // toolchain/bin above it).
 func toolHint(err error) error {

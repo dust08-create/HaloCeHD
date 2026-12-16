@@ -133,47 +133,44 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					c.Emit(map[string]any{"ok": true, "dry_run": true, "files": rows, "bytes": total}, b.String())
 					return ExitOK
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				var rotated []string
-				if rc := c.makeRoomFor(s, files, &rotated); rc != ExitOK {
-					return rc
-				}
-				res, err := s.PutFiles(files, *resume)
-				if err != nil {
-					return c.TransferFail(s, err, "put")
-				}
-				var b strings.Builder
-				for _, k := range rotated {
-					fmt.Fprintf(&b, "removed %s (the oldest, over the folder's cap)\n", k)
-				}
-				for _, k := range res.Skipped {
-					fmt.Fprintf(&b, "skipped %s (already the same on the console)\n", k)
-				}
-				if res.Files == 0 {
-					fmt.Fprintf(&b, "nothing to send: all %d files are already on the console\n", len(files))
-				} else {
-					if res.Resumed {
-						fmt.Fprintf(&b, "continued the put job the console still held\n")
+				return c.withSession(func(s *Session) int {
+					var rotated []string
+					if rc := c.makeRoomFor(s, files, &rotated); rc != ExitOK {
+						return rc
 					}
-					fmt.Fprintf(&b, "put %d files, %d bytes: %s\n", res.Files, res.Stats.Bytes, res.Stats.String())
-				}
-				for _, f := range files { // #823: the symbols of a build on the console stay under agent/syms/<tag>/
-					if t := xbeTag(f.Remote); t != "" && keepDeploySyms(filepath.Dir(f.Local), t) {
-						noteConsoleTag("put:"+strings.ToLower(f.Remote), t, t)
-						fmt.Fprintf(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
+					res, err := s.PutFiles(files, *resume)
+					if err != nil {
+						return c.TransferFail(s, err, "put")
 					}
-				}
-				c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", res.Files, res.Stats.MBps(), len(res.Skipped))
-				m := map[string]any{"ok": true, "files": res.Files, "skipped": res.Skipped, "resumed": res.Resumed, "bytes": res.Stats.Bytes, "stream_bytes": res.Total}
-				if res.Files > 0 {
-					m["transfer"] = res.Stats.json()
-				}
-				c.Emit(m, b.String())
-				return ExitOK
+					var b strings.Builder
+					for _, k := range rotated {
+						fmt.Fprintf(&b, "removed %s (the oldest, over the folder's cap)\n", k)
+					}
+					for _, k := range res.Skipped {
+						fmt.Fprintf(&b, "skipped %s (already the same on the console)\n", k)
+					}
+					if res.Files == 0 {
+						fmt.Fprintf(&b, "nothing to send: all %d files are already on the console\n", len(files))
+					} else {
+						if res.Resumed {
+							fmt.Fprintf(&b, "continued the put job the console still held\n")
+						}
+						fmt.Fprintf(&b, "put %d files, %d bytes: %s\n", res.Files, res.Stats.Bytes, res.Stats.String())
+					}
+					for _, f := range files { // #823: the symbols of a build on the console stay under agent/syms/<tag>/
+						if t := xbeTag(f.Remote); t != "" && keepDeploySyms(filepath.Dir(f.Local), t) {
+							noteConsoleTag("put:"+strings.ToLower(f.Remote), t, t)
+							fmt.Fprintf(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
+						}
+					}
+					c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", res.Files, res.Stats.MBps(), len(res.Skipped))
+					m := map[string]any{"ok": true, "files": res.Files, "skipped": res.Skipped, "resumed": res.Resumed, "bytes": res.Stats.Bytes, "stream_bytes": res.Total}
+					if res.Files > 0 {
+						m["transfer"] = res.Stats.json()
+					}
+					c.Emit(m, b.String())
+					return ExitOK
+				})
 			}
 		},
 	})

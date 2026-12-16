@@ -177,6 +177,7 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 		return refuse("no merge base between %s and HEAD: %v", base, err)
 	}
 	e.MergeBase = strings.TrimSpace(string(mb))
+	args := []string{"diff", "--name-status", "-z", "-M", e.MergeBase}
 	if mode == ModeGate {
 		st, err := e.Git(ctx, "status", "--porcelain", "--untracked-files=no")
 		if err != nil {
@@ -186,21 +187,17 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 			first := strings.SplitN(s, "\n", 2)[0]
 			return refuse("tracked files are modified (%s ...); the gate judges committed HEAD: commit or stash, then rerun", strings.TrimSpace(first))
 		}
-		d, err := e.Git(ctx, "diff", "--name-status", "-z", "-M", e.MergeBase, "HEAD")
-		if err != nil {
-			return nil, nil, err
-		}
-		if e.Changes, err = parseNameStatus(d); err != nil {
-			return nil, nil, err
-		}
-		return e, nil, nil
+		args = append(args, "HEAD")
 	}
-	d, err := e.Git(ctx, "diff", "--name-status", "-z", "-M", e.MergeBase)
+	d, err := e.Git(ctx, args...)
 	if err != nil {
 		return nil, nil, err
 	}
 	if e.Changes, err = parseNameStatus(d); err != nil {
 		return nil, nil, err
+	}
+	if mode == ModeGate {
+		return e, nil, nil
 	}
 	u, err := e.Git(ctx, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {

@@ -35,7 +35,9 @@ func printHelpFor(out, errw io.Writer, name string) int {
 	}
 	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	cmd.Setup(fs)
+	if cmd.Setup != nil {
+		cmd.Setup(fs)
+	}
 	printCmdHelp(out, cmd, fs)
 	return ExitPass
 }

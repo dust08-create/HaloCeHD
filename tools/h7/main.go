@@ -47,7 +47,10 @@ func realMain(args []string, out, errw io.Writer) int {
 	}
 	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	run := cmd.Setup(fs)
+	run := cmd.Run
+	if cmd.Setup != nil {
+		run = cmd.Setup(fs)
+	}
 	pos, err := parseIntermixed(fs, args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		printCmdHelp(out, cmd, fs)

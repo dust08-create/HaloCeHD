@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -20,9 +19,7 @@ func init() {
 Runs the Go toolchain's "go test" with the arguments given, in the current directory, with the project folder's GOTMPDIR, after
 taking the same machine-wide lock as h7 check and h7 gate (waits, says who holds it). Output and exit code pass through.
 Example: h7 test ./tools/h7 -run 'Lock|Budget'`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			return func(c *Ctx, pos []string) int { return runGoTest(c, pos) }
-		},
+		Run: runGoTest,
 	})
 }
 

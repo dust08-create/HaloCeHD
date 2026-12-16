@@ -186,3 +186,93 @@ func TestInstallBuildThenRename(t *testing.T) {
 		t.Error("a failed build must be an error and leave h7.exe alone")
 	}
 }
+
+func writeReleaseStamp(t *testing.T, m *merger, changed bool) {
+	t.Helper()
+	W := filepath.Join(m.root, "wt", m.ticket)
+	st := Report{Verdict: VPass, Base: defaultBase, Merge: true, Head: "G1", BaseSHA: "M1", MergeBase: "B1",
+		ReleaseChanged: changed, Ratchet: &ratchet.Report{Verdict: "PASS", States: map[string]int{"on": 2}}}
+	os.WriteFile(stampPath(W, "G1"), st.JSON(), 0o644)
+}
+
+func writeHWReceipt(t *testing.T, body string) {
+	t.Helper()
+	dir := filepath.Join(stateDir(), "receipts")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "G1.json"), []byte(body), 0o644)
+}
+
+func TestMergeHWReceiptGate(t *testing.T) {
+	origGH := ghOwnerComments
+	ghOwnerComments = func(context.Context, string, string) ([]ghComment, error) { return nil, nil }
+	t.Cleanup(func() { ghOwnerComments = origGH })
+
+	// 1. Byte-identical / pure-Go PR skips hardware receipt check and merges cleanly.
+	t.Run("byte-identical exempt", func(t *testing.T) {
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, false)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
+	// 2. Release-changed PR with missing receipt -> REFUSED.
+	t.Run("missing receipt", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "missing/unreadable hardware receipt") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	// 3. Release-changed PR with stale/wrong-SHA receipt -> REFUSED.
+	t.Run("stale sha", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"OLD1","peak_ram_mb":110.0}`)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "stale hardware receipt") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	// 4. Release-changed PR with peak_ram_mb > 118.0 -> REFUSED.
+	t.Run("ram cap exceeded", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","head":{"peak_ram_mb":118.5,"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":118.5}]}}`)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "118.0 MB") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	// 5. Release-changed PR with frame-time regression beyond noise band -> REFUSED.
+	t.Run("frame time regression", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.8,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "frame time regressed") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	// 6. Release-changed PR with valid passing receipt -> proceeds to merge.
+	t.Run("passing receipt", func(t *testing.T) {
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.2,"scenes":[{"scene":"a30_sun","median_ms":16.3,"noise_ms":0.2,"peak_ram_mb":110.2}]}}`)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
+	// 7. Release-changed PR with owner waiver -> proceeds to merge despite regression.
+	t.Run("owner waiver", func(t *testing.T) {
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.8,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		os.WriteFile(filepath.Join(stateDir(), "owner.tsv"), []byte("hw-waive #875\n"), 0o644)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+}

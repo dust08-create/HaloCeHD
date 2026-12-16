@@ -207,12 +207,13 @@ func newBenchFake(t *testing.T) *benchFake {
 
 func TestBenchSingleAndRAMCap(t *testing.T) {
 	bf := newBenchFake(t)
-	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun,b30_battle", "--samples", "2", "--frames", "8", "--ram-cap-mb", "118", "--json")
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun,b30_battle", "--samples", "2", "--frames", "8", "--ram-cap-mb", "118", "--head-sha", "abc12345", "--json")
 	if code != ExitOK {
 		t.Fatalf("single bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
 	}
 	var got struct {
 		OK        bool         `json:"ok"`
+		HeadSHA   string       `json:"head_sha"`
 		Mode      string       `json:"mode"`
 		BuildTag  string       `json:"build_tag"`
 		MedianMS  float64      `json:"median_ms"`
@@ -224,7 +225,7 @@ func TestBenchSingleAndRAMCap(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("bad json: %v\n%s", err, out)
 	}
-	if !got.OK || !got.RAMOK || got.Mode != "single" || got.BuildTag != "tfake" || len(got.Scenes) != 2 {
+	if !got.OK || !got.RAMOK || got.HeadSHA != "abc12345" || got.Mode != "single" || got.BuildTag != "tfake" || len(got.Scenes) != 2 {
 		t.Fatalf("unexpected result: %+v", got)
 	}
 	if len(bf.fq.Scenes) != 4 {

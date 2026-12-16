@@ -41,91 +41,85 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 				if len(pos) != 0 {
 					return c.Refuse("usage", "no arguments (see: xbx saves --help)", nil)
 				}
-				if code, ok := c.RequireSeat(); !ok {
+				return c.withSession(func(s *Session) int {
+					t, err := s.Symbols()
+					if err != nil {
+						return c.Refuse("no-symbols", err.Error(), nil)
+					}
+					sym := tableLookup(t)
+					var reqs []PeekReq
+					for _, n := range []string{"svs_ptr", "svs_state", "svs_free"} {
+						va, e := sym(n)
+						if e != nil {
+							return c.Refuse("no-scanner", "this build has no save scanner ("+n+" is not a symbol of build "+s.Hello.Tag+"; it is in dev builds from #857)", nil)
+						}
+						reqs = append(reqs, PeekReq{Addr: va, Len: 4})
+					}
+					res, err := s.X.Peek(reqs, s.Deadline)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					var v [3]uint32
+					for i, r := range res {
+						if r.Status != 0 || len(r.Data) != 4 {
+							return c.Fail("the scanner variables are unreadable on the console")
+						}
+						v[i] = binary.LittleEndian.Uint32(r.Data)
+					}
+					ptr, state, free := v[0], v[1], v[2]
+					c.Detail = fmt.Sprintf("tag=%s state=%d", s.Hello.Tag, state)
+					if ptr == 0 {
+						msg := fmt.Sprintf("scan state %d: %s; no result block yet", state, svsStates[state])
+						if state == 3 {
+							msg += fmt.Sprintf(" (the tail was %d bytes)", free)
+						}
+						c.Emit(map[string]any{"ok": false, "state": svsStates[state], "free_tail": free}, msg+"\n")
+						return ExitFailed
+					}
+					// the header first (it says how many records), then the drive table and the records in pieces a datagram carries
+					hres, err := s.X.Peek([]PeekReq{{Addr: ptr, Len: svsHdrSize}}, s.Deadline)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					if hres[0].Status != 0 {
+						return c.Fail("the result block is unreadable at " + fmt.Sprintf("%#x", ptr))
+					}
+					h, err := decodeSvsHeader(hres[0].Data)
+					if err != nil {
+						return c.Fail(err.Error())
+					}
+					n := min(int(h.NRec), svsNRec)
+					body := svsHdrSize + svsNPart*svsDrvSize + n*svsRecSize
+					var parts []PeekReq
+					for off := svsHdrSize; off < body; off += 1024 {
+						l := min(1024, body-off)
+						parts = append(parts, PeekReq{Addr: ptr + uint32(off), Len: l})
+					}
+					pres, err := s.X.Peek(parts, s.Deadline)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					buf := append([]byte(nil), hres[0].Data...)
+					for _, r := range pres {
+						if r.Status != 0 {
+							return c.Fail("part of the result block is unreadable")
+						}
+						buf = append(buf, r.Data...)
+					}
+					r, err := decodeSvsBlock(buf[:svsHdrSize], buf[svsHdrSize:svsHdrSize+svsNPart*svsDrvSize], buf[svsHdrSize+svsNPart*svsDrvSize:])
+					if err != nil {
+						return c.Fail(err.Error())
+					}
+					code := ExitOK
+					if int(r.Hdr.State) < *minState {
+						code = ExitFailed
+					}
+					js := r.json()
+					js["ok"] = code == ExitOK
+					js["build_tag"] = s.Hello.Tag
+					c.Emit(js, r.text())
 					return code
-				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				t, err := s.Symbols()
-				if err != nil {
-					return c.Refuse("no-symbols", err.Error(), nil)
-				}
-				sym := tableLookup(t)
-				var reqs []PeekReq
-				for _, n := range []string{"svs_ptr", "svs_state", "svs_free"} {
-					va, e := sym(n)
-					if e != nil {
-						return c.Refuse("no-scanner", "this build has no save scanner ("+n+" is not a symbol of build "+s.Hello.Tag+"; it is in dev builds from #857)", nil)
-					}
-					reqs = append(reqs, PeekReq{Addr: va, Len: 4})
-				}
-				res, err := s.X.Peek(reqs, s.Deadline)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				var v [3]uint32
-				for i, r := range res {
-					if r.Status != 0 || len(r.Data) != 4 {
-						return c.Fail("the scanner variables are unreadable on the console")
-					}
-					v[i] = binary.LittleEndian.Uint32(r.Data)
-				}
-				ptr, state, free := v[0], v[1], v[2]
-				c.Detail = fmt.Sprintf("tag=%s state=%d", s.Hello.Tag, state)
-				if ptr == 0 {
-					msg := fmt.Sprintf("scan state %d: %s; no result block yet", state, svsStates[state])
-					if state == 3 {
-						msg += fmt.Sprintf(" (the tail was %d bytes)", free)
-					}
-					c.Emit(map[string]any{"ok": false, "state": svsStates[state], "free_tail": free}, msg+"\n")
-					return ExitFailed
-				}
-				// the header first (it says how many records), then the drive table and the records in pieces a datagram carries
-				hres, err := s.X.Peek([]PeekReq{{Addr: ptr, Len: svsHdrSize}}, s.Deadline)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				if hres[0].Status != 0 {
-					return c.Fail("the result block is unreadable at " + fmt.Sprintf("%#x", ptr))
-				}
-				h, err := decodeSvsHeader(hres[0].Data)
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				n := min(int(h.NRec), svsNRec)
-				body := svsHdrSize + svsNPart*svsDrvSize + n*svsRecSize
-				var parts []PeekReq
-				for off := svsHdrSize; off < body; off += 1024 {
-					l := min(1024, body-off)
-					parts = append(parts, PeekReq{Addr: ptr + uint32(off), Len: l})
-				}
-				pres, err := s.X.Peek(parts, s.Deadline)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				buf := append([]byte(nil), hres[0].Data...)
-				for _, r := range pres {
-					if r.Status != 0 {
-						return c.Fail("part of the result block is unreadable")
-					}
-					buf = append(buf, r.Data...)
-				}
-				r, err := decodeSvsBlock(buf[:svsHdrSize], buf[svsHdrSize:svsHdrSize+svsNPart*svsDrvSize], buf[svsHdrSize+svsNPart*svsDrvSize:])
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				code := ExitOK
-				if int(r.Hdr.State) < *minState {
-					code = ExitFailed
-				}
-				js := r.json()
-				js["ok"] = code == ExitOK
-				js["build_tag"] = s.Hello.Tag
-				c.Emit(js, r.text())
-				return code
+				})
 			}
 		},
 	})

@@ -98,26 +98,23 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 						keepDeploySyms("", stag) // before anything is sent: the symbols of the target stay under agent/syms/
 					}
 				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				was := s.Hello.Tag
-				r, err := s.Relaunch(xbe, *tag, 0, 0)
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				if stag != "" {
-					keepDeploySyms("", stag, r.Hello.Tag) // the tag the new boot reports may differ from the file name
-				}
-				if r.Hello.Tag != "" {
-					noteConsoleTag("run", r.Hello.Tag, ftagOr(ftag, r.Hello.Tag))
-				}
-				c.Detail = fmt.Sprintf("boot=%08x tag=%s hello %.1fs frames %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds(), r.Frames.Seconds())
-				c.Emit(map[string]any{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds(), "hello_seconds": r.Took.Seconds(), "frames_seconds": r.Frames.Seconds()},
-					fmt.Sprintf("relaunched: build %q, boot id %08x: hello %.1f s and frames advancing %.1f s after the request\n", r.Hello.Tag, r.Hello.Boot, r.Took.Seconds(), r.Frames.Seconds()))
-				return ExitOK
+				return c.withSession(func(s *Session) int {
+					was := s.Hello.Tag
+					r, err := s.Relaunch(xbe, *tag, 0, 0)
+					if err != nil {
+						return c.Fatal(s, err)
+					}
+					if stag != "" {
+						keepDeploySyms("", stag, r.Hello.Tag) // the tag the new boot reports may differ from the file name
+					}
+					if r.Hello.Tag != "" {
+						noteConsoleTag("run", r.Hello.Tag, ftagOr(ftag, r.Hello.Tag))
+					}
+					c.Detail = fmt.Sprintf("boot=%08x tag=%s hello %.1fs frames %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds(), r.Frames.Seconds())
+					c.Emit(map[string]any{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds(), "hello_seconds": r.Took.Seconds(), "frames_seconds": r.Frames.Seconds()},
+						fmt.Sprintf("relaunched: build %q, boot id %08x: hello %.1f s and frames advancing %.1f s after the request\n", r.Hello.Tag, r.Hello.Boot, r.Took.Seconds(), r.Frames.Seconds()))
+					return ExitOK
+				})
 			}
 		},
 	})

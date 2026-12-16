@@ -57,6 +57,7 @@ type Cmd struct {
 	Usage string
 	Help  string // what it does, flags, exit codes, an example
 	Setup func(fs *flag.FlagSet) func(c *Ctx, pos []string) int
+	Run   func(c *Ctx, pos []string) int
 }
 
 var registry = map[string]*Cmd{}

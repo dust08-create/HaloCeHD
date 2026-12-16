@@ -2,10 +2,12 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -160,12 +162,7 @@ func sectionSummary(samples []uint32, secs []XSection) []SecRow {
 	for n, c := range cnt {
 		rows = append(rows, SecRow{n, c, 100 * float64(c) / float64(len(samples))})
 	}
-	sort.Slice(rows, func(i, j int) bool {
-		if rows[i].Samples != rows[j].Samples {
-			return rows[i].Samples > rows[j].Samples
-		}
-		return rows[i].Name < rows[j].Name
-	})
+	slices.SortFunc(rows, func(a, b SecRow) int { return cmp.Or(cmp.Compare(b.Samples, a.Samples), strings.Compare(a.Name, b.Name)) })
 	return rows
 }
 
@@ -211,12 +208,7 @@ func attribute(samples []uint32, funcs []FuncRange, code *SymTab, maxGap uint32)
 	for k, n := range cnt {
 		rows = append(rows, ProfRow{Name: k.name, Addr: k.addr, Samples: n})
 	}
-	sort.Slice(rows, func(i, j int) bool {
-		if rows[i].Samples != rows[j].Samples {
-			return rows[i].Samples > rows[j].Samples
-		}
-		return rows[i].Name < rows[j].Name
-	})
+	slices.SortFunc(rows, func(a, b ProfRow) int { return cmp.Or(cmp.Compare(b.Samples, a.Samples), strings.Compare(a.Name, b.Name)) })
 	acc := 0
 	for i := range rows {
 		acc += rows[i].Samples

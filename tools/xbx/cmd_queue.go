@@ -21,27 +21,24 @@ Exit codes: 0 shown; 1 the console refused; 2 refused (no seat); 3 console down.
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			flush := fs.Bool("flush", false, "drop every waiting entry")
 			return func(c *Ctx, _ []string) int {
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				defer s.Close()
-				if *flush {
-					id := nextQID()
-					if _, err := s.X.Queue([]qEntry{{Frame: 0, ID: id, Kind: qkFlush, Fl: qfRel}}, s.Soon()); err != nil {
+				return c.withSession(func(s *Session) int {
+					if *flush {
+						id := nextQID()
+						if _, err := s.X.Queue([]qEntry{{Frame: 0, ID: id, Kind: qkFlush, Fl: qfRel}}, s.Soon()); err != nil {
+							return c.Fatal(s, err)
+						}
+					}
+					q, err := s.X.Qstat(0, s.Soon())
+					if err != nil {
 						return c.Fatal(s, err)
 					}
-				}
-				q, err := s.X.Qstat(0, s.Soon())
-				if err != nil {
-					return c.Fatal(s, err)
-				}
-				text := fmt.Sprintf("presents %d, depth %d, job kind %d phase %d, attract patch %d, grab id %d (%dx%d)\n", q.Presents, q.Depth, q.Act&0xFF, q.Act>>8, q.Attr, q.GID, q.GW, q.GH)
-				for _, r := range q.Res {
-					text += fmt.Sprintf("  result #%d id %d status %#x value %d frame %d\n", r.Serial, r.ID, r.St, r.Val, r.Frame)
-				}
-				c.Emit(map[string]any{"ok": true, "queue": q}, text)
-				return ExitOK
+					text := fmt.Sprintf("presents %d, depth %d, job kind %d phase %d, attract patch %d, grab id %d (%dx%d)\n", q.Presents, q.Depth, q.Act&0xFF, q.Act>>8, q.Attr, q.GID, q.GW, q.GH)
+					for _, r := range q.Res {
+						text += fmt.Sprintf("  result #%d id %d status %#x value %d frame %d\n", r.Serial, r.ID, r.St, r.Val, r.Frame)
+					}
+					c.Emit(map[string]any{"ok": true, "queue": q}, text)
+					return ExitOK
+				})
 			}
 		},
 	})

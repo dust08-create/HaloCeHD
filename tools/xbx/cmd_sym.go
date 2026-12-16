@@ -119,7 +119,8 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					if isKernel(q) {
 						t = kt
 					}
-					if strings.HasPrefix(strings.ToLower(q), "0x") {
+					isHex := strings.HasPrefix(strings.ToLower(q), "0x")
+					if isHex {
 						a, err := strconv.ParseUint(q[2:], 16, 32)
 						if err != nil {
 							return c.Refuse("bad-address", fmt.Sprintf("%q is not a hex address", q), nil)
@@ -137,14 +138,14 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					}
 					if len(r.Hits) == 0 {
 						code = ExitFailed
-						if strings.HasPrefix(strings.ToLower(q), "0x") {
+						if isHex {
 							fmt.Fprintf(&b, "%s: no symbol within %d bytes below it\n", q, maxGap)
 						} else {
 							fmt.Fprintf(&b, "%s: no match\n", q)
 						}
 					}
 					for _, h := range r.Hits {
-						if strings.HasPrefix(strings.ToLower(q), "0x") {
+						if isHex {
 							fmt.Fprintf(&b, "%s = %s+0x%x  [%s %s]\n", q, h.Name, h.Offset, h.Src, h.Kind)
 						} else {
 							fmt.Fprintf(&b, "0x%08x  %s  [%s %s]\n", h.Addr, h.Name, h.Src, h.Kind)
