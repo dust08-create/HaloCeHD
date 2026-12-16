@@ -228,37 +228,6 @@ func relaunchErrText(e uint32) string {
 	return "unknown"
 }
 
-// Hold watches the new build for d: status must keep answering, the boot id stay the same and
-// the Present counter advance; a build that reboots or stalls here is not promoted.
-func (s *Session) Hold(d time.Duration) error {
-	poll, err := s.Timings.Millis("deploy_hold_poll_ms")
-	if err != nil {
-		return err
-	}
-	boot := s.Hello.Boot
-	first := true
-	var p0, p1 uint32
-	end := time.Now().Add(d)
-	for time.Now().Before(end) {
-		st, _, err := s.X.Status(time.Now().Add(3 * time.Second))
-		if err != nil {
-			return fmt.Errorf("health hold: the console stopped answering: %w", err)
-		}
-		if st.Boot != boot {
-			return fmt.Errorf("health hold: the console rebooted (boot id %08x -> %08x): a boot loop", boot, st.Boot)
-		}
-		if first {
-			p0, first = st.Presents, false
-		}
-		p1 = st.Presents
-		time.Sleep(poll)
-	}
-	if p1 == p0 {
-		return fmt.Errorf("health hold: the Present counter stayed at %d for %v: the game thread is not running frames", p0, d)
-	}
-	return nil
-}
-
 // requireSlotFree refuses a reboot or launch while an xw job holds the console's job slot (a put or
 // get in flight would be cut off, a half-written .tmp left). It asks with a harmless df job: busy
 // after a short wait is a refusal; a console without the job op is not checked.

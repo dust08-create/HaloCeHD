@@ -251,10 +251,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	if err != nil {
 		return nil, 0, err
 	}
-	if len(sts) == 0 || sts[0] != 0 {
-		if len(sts) == 0 {
-			return nil, 0, fmt.Errorf("dv_avail_min reset: no status")
-		}
+	if sts[0] != 0 {
 		return nil, 0, fmt.Errorf("dv_avail_min reset: %s", pokeStatusText(sts[0]))
 	}
 	if _, err := s.EnsureMenu(pm, ticket); err != nil {

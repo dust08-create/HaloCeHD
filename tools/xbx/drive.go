@@ -265,19 +265,3 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 	res.Millis = ms(time.Since(t0))
 	return res, nil
 }
-
-// Release lets go of a port: the pad is released and its fake-pad mask bit cleared.
-func (s *Session) Release(port int) error {
-	id := nextQID()
-	_, err := s.X.Queue([]qEntry{{Frame: 0, ID: id, Kind: qkPad, Fl: qfRel | qfRelease | qfClear, A: uint16(port)}}, s.Soon())
-	return err
-}
-
-// Presents is the console's Present counter now.
-func (s *Session) Presents() (uint32, error) {
-	q, err := s.X.Qstat(0, s.Soon())
-	if err != nil {
-		return 0, err
-	}
-	return q.Presents, nil
-}

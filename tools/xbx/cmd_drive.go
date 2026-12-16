@@ -10,14 +10,14 @@ import (
 // press, pad, shot, step: live driving. Each is one queue datagram on the console (drive.go).
 
 type padFlags struct {
-	port         *int
-	hold         *int
-	wait         *int
-	ls, rs       *string
-	size         *string
-	name         *string
-	label        *string
-	look, noWait *bool
+	port   *int
+	hold   *int
+	wait   *int
+	ls, rs *string
+	size   *string
+	name   *string
+	label  *string
+	noWait *bool
 }
 
 func addPadFlags(fs *flag.FlagSet, withShot bool) *padFlags {
