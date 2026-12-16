@@ -86,18 +86,15 @@ func (s *Session) runJob(e qEntry) (*LoadRes, error) {
 	}
 	r, _, err := s.X.WaitResult(e.ID, qWait{Poll: cfg.Poll}, time.Now().Add(w))
 	if err != nil {
-		if st, _, serr := s.X.Status(s.Soon()); serr == nil {
-			if cerr := s.checkBoot(st.Boot, "the "+map[uint8]string{qkScene: "scene", qkMap: "map"}[e.Kind]+" load"); cerr != nil {
-				return nil, cerr
-			}
-		}
-		return nil, err
+		return nil, s.crashOr(err, "the "+map[uint8]string{qkScene: "scene", qkMap: "map"}[e.Kind]+" load")
 	}
 	if r.St != 0 {
 		return nil, fmt.Errorf("the console's %s failed: %s", map[uint8]string{qkScene: "scene", qkMap: "map load"}[e.Kind], qResultText(e.Kind, r.St))
 	}
 	return &LoadRes{Millis: r.Val, Wall: time.Since(t0).Seconds()}, nil
 }
+
+const noMenuRecover = "Recover with: xbx launch (relaunches dev.xbe and brings the main menu up), then try again"
 
 // requireMenuUp refuses a load from the menu map while no menu widget is on screen: a direct load
 // from that state is lost or leaves the bare background (#225, #579). Recovery is xbx launch, never
@@ -108,9 +105,36 @@ func (s *Session) requireMenuUp() error {
 		return err
 	}
 	if sc.Map == "ui" && sc.ID == "" {
-		return errors.New("the console is in the " + stateNoMenu + ": a direct load from here is lost. Recover with: xbx launch (relaunches dev.xbe and brings the main menu up), then try again")
+		return errors.New("the console is in the " + stateNoMenu + ": a direct load from here is lost. " + noMenuRecover)
 	}
 	return nil
+}
+
+// waitMenuUp waits for the main menu after a relaunch: the new boot says hello (and draws) while
+// still in the early ui map with no menu widget, so a load asked for at once is refused by
+// requireMenuUp (#963). Poll the same screen check until a widget is up or the map leaves ui,
+// bounded by deploy_boot_s; a console stuck without a widget is a clean error, not a lost load.
+func (s *Session) waitMenuUp() error {
+	in, err := s.Timings.Ints("deploy_boot_s", "screen_poll_ms")
+	if err != nil {
+		return err
+	}
+	return waitMenuReady(s.Screen, time.Duration(in[0])*time.Second, time.Duration(in[1])*time.Millisecond)
+}
+
+func waitMenuReady(screen func() (Screen, error), wait, poll time.Duration) error {
+	for end := time.Now().Add(wait); ; time.Sleep(poll) {
+		sc, err := screen()
+		if err == nil && (sc.Map != "ui" || sc.ID != "") {
+			return nil
+		}
+		if err != nil && !errors.Is(err, errTimeout) || !time.Now().Before(end) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("the console is still in the %s %v after the relaunch: the main menu never came up. %s", stateNoMenu, wait, noMenuRecover)
+		}
+	}
 }
 
 // DirectMap loads a level by the console's own map request (the dev fallback; the default way to a

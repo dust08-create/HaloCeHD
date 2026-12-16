@@ -373,29 +373,10 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 			}
 		}
 	}
-	res := &StepRes{Presents: q.Presents, PadFrame: ack.Presents}
-	if shotID != 0 {
-		buf, err := s.X.FetchGrab(q.GID, int(q.GBytes), s.Hello.BulkBS, cfg.Grab)
-		if err != nil {
-			return nil, err
-		}
-		path, err := shotPath(ticket, "", "")
-		if err != nil {
-			return nil, err
-		}
-		if err := writePNG(path, int(q.GW), int(q.GH), buf); err != nil {
-			return nil, err
-		}
-		res.Shot = &Shot{Path: path, W: int(q.GW), H: int(q.GH), Size: size, Frame: r.Frame, GPUus: q.GpuUS, CPUus: q.CpuUS, TotalMS: ms(time.Since(t0))}
-	} else {
-		target := ack.Presents + lastEnd
-		for int32(q.Presents-target) < 0 {
-			time.Sleep(cfg.Poll * 2)
-			if q, err = s.X.Qstat(0, dl); err != nil {
-				return nil, err
-			}
-			res.Presents = q.Presents
-		}
+	res := &StepRes{PadFrame: ack.Presents}
+	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, ack.Presents+lastEnd, true, size, "", "", ticket, t0, dl)
+	if err != nil {
+		return nil, err
 	}
 	res.Millis = ms(time.Since(t0))
 	return res, nil

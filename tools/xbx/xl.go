@@ -51,27 +51,18 @@ type rtoCfg struct {
 }
 
 func loadRTOCfg(t Timings) (rtoCfg, error) {
-	var c rtoCfg
-	var err error
-	if c.Init, err = t.Millis("xl_rto_init_ms"); err != nil {
-		return c, err
+	v, err := t.Ints("xl_rto_init_ms", "xl_rto_min_ms", "xl_rto_max_ms", "xl_rto_var_k", "xl_max_piece", "xl_rehello_max")
+	if err != nil {
+		return rtoCfg{}, err
 	}
-	if c.Min, err = t.Millis("xl_rto_min_ms"); err != nil {
-		return c, err
-	}
-	if c.Max, err = t.Millis("xl_rto_max_ms"); err != nil {
-		return c, err
-	}
-	if c.K, err = t.Int("xl_rto_var_k"); err != nil {
-		return c, err
-	}
-	if c.MaxPiece, err = t.Int("xl_max_piece"); err != nil {
-		return c, err
-	}
-	if c.Rehello, err = t.Int("xl_rehello_max"); err != nil {
-		return c, err
-	}
-	return c, nil
+	return rtoCfg{
+		Init:     time.Duration(v[0]) * time.Millisecond,
+		Min:      time.Duration(v[1]) * time.Millisecond,
+		Max:      time.Duration(v[2]) * time.Millisecond,
+		K:        v[3],
+		MaxPiece: v[4],
+		Rehello:  v[5],
+	}, nil
 }
 
 // rttEst is the smoothed RTT estimator (RFC 6298 constants), safe for concurrent use.
