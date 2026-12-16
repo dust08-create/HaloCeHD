@@ -17,6 +17,7 @@ import (
 // commands run the real client against the fake console's in-memory disk.
 
 func TestClassifyRoot(t *testing.T) {
+	t.Parallel()
 	m := map[string]bool{"maps": true, "default.xbe": true}
 	for _, c := range []struct {
 		name  string
@@ -53,6 +54,7 @@ func TestClassifyRoot(t *testing.T) {
 }
 
 func TestCheckPutName(t *testing.T) {
+	t.Parallel()
 	ok := []string{"dev.xbe", "GOOD.xbe", "halo_hd.ini", "replay.dwb", "h720dev/xbx/a.bin", "h720dev/xbx/sub/a.bin", "D:\\h720dev\\scenes\\a30_x.bin", "h720dev/rec/rec0001.inp"}
 	bad := []string{"big.bin", "scene_a.bin", "xlt/up.bin", "maps/x.map", "h720dev", "h720dev/xbx", "h720dev/telem/telem0001.bin", "h720dev/burst/0001/h00.raw", "h720dev/nosuch/a", "other/h720dev/xbx/a"}
 	for _, n := range ok {
@@ -69,6 +71,7 @@ func TestCheckPutName(t *testing.T) {
 
 // the console's caps (src/dev/devdir.c) and xbx's (devroot.go) are one set of numbers
 func TestDevCapsMatchConsole(t *testing.T) {
+	t.Parallel()
 	p, err := repoFile(filepath.Join("src", "dev", "devdir.c"))
 	if err != nil {
 		t.Skip("src/dev/devdir.c is not above the working directory: " + err.Error())

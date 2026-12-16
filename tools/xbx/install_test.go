@@ -354,6 +354,7 @@ func TestPutToDefaultXbeStaysRefused(t *testing.T) {
 }
 
 func TestInstallKeptFilesAreNeverRotated(t *testing.T) {
+	t.Parallel()
 	for _, n := range []string{instNew, instBak, instBak2, instRst, "H720DEV/boot/Default.BAK"} {
 		if !instKept(n) {
 			t.Errorf("%s must be kept", n)

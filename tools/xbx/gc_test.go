@@ -58,6 +58,7 @@ func names(root string) string {
 const day = 24 * time.Hour
 
 func TestGCByAgeKeepsNewestN(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	d := filepath.Join(root, "shots")
 	gcWrite(t, filepath.Join(d, "old1.png"), 10, 10*day)
@@ -81,6 +82,7 @@ func TestGCByAgeKeepsNewestN(t *testing.T) {
 }
 
 func TestGCBySizeDeletesOldestFirst(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	d := filepath.Join(root, "shots")
 	for i, age := range []time.Duration{5 * time.Hour, 4 * time.Hour, 3 * time.Hour, 2 * time.Hour, time.Hour} {
@@ -99,6 +101,7 @@ func TestGCBySizeDeletesOldestFirst(t *testing.T) {
 }
 
 func TestGCDryRunDeletesNothing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	d := filepath.Join(root, "shots")
 	gcWrite(t, filepath.Join(d, "a.png"), 10, 30*day)
@@ -111,6 +114,7 @@ func TestGCDryRunDeletesNothing(t *testing.T) {
 }
 
 func TestGCDirsAndCrossDirSize(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	d := filepath.Join(root, "telem")
 	gcWrite(t, filepath.Join(d, "a_1", "x.bin"), 100, 20*day)
@@ -124,6 +128,7 @@ func TestGCDirsAndCrossDirSize(t *testing.T) {
 }
 
 func TestGCNeverTouchesKeepOrProtectedNames(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, p := range []string{
 		filepath.Join(root, "agent", "keep", "ev.png"),
@@ -190,6 +195,7 @@ func TestKeepCommandPinsAgainstGC(t *testing.T) {
 }
 
 func TestGCRotatesTheLog(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	d := filepath.Join(root, "agent")
 	gcWrite(t, filepath.Join(d, "xbx.log.tsv"), 300, 0)
@@ -219,6 +225,7 @@ func fsize(p string) int64 {
 }
 
 func TestGCBuildsKeepProvenAndNewestPerFlavour(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	d := filepath.Join(root, "builds")
 	mk := func(tag string, age time.Duration) {
@@ -249,6 +256,7 @@ func TestGCBuildsKeepProvenAndNewestPerFlavour(t *testing.T) {
 }
 
 func TestGCSymsDirsAndStale(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	syms := filepath.Join(root, "agent", "syms")
 	builds := filepath.Join(root, "builds")
@@ -286,6 +294,7 @@ func TestGCSymsDirsAndStale(t *testing.T) {
 }
 
 func TestGCTableParses(t *testing.T) {
+	t.Parallel()
 	p := filepath.Join("data", "gc.tsv")
 	rows, err := readTSVFile(p)
 	if err != nil || len(rows) < 7 {
@@ -308,6 +317,7 @@ func TestGCTableParses(t *testing.T) {
 
 // A 100-shot run stays under the cap: with the hook on, the folder is cleaned as the shots are written.
 func TestHundredShotsStayUnderCap(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	d := filepath.Join(root, "shots")
 	r := gcRule{Kind: "shots", Mode: "files", Pattern: "*.png", Dir: d, Max: 3000, Keep: 2}
@@ -327,6 +337,7 @@ func TestHundredShotsStayUnderCap(t *testing.T) {
 }
 
 func TestGlobAnyMatchesAlternatives(t *testing.T) {
+	t.Parallel()
 	if !globAny("*.png|*.bmp", "a.bmp") || !globAny("*.png|*.bmp", "a.png") || globAny("*.png|*.bmp", "a.txt") {
 		t.Fatal("globAny")
 	}
@@ -465,6 +476,7 @@ func TestGCConsoleTagsAndSymsGuardTheBuilds(t *testing.T) {
 }
 
 func TestGCSkipsFoldersHoldingKeepAndMatchesCaseless(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if gcSafe([]string{root}, root, filepath.Join(root, "Keep", "a.png")) || gcSafe([]string{root}, root, filepath.Join(root, ".GIT", "a")) {
 		t.Fatal("case-folded parts")
@@ -570,6 +582,7 @@ func TestKeepOnlyTheEvidenceFolders(t *testing.T) {
 // The builds rule copies a deployed build's symbols (they keep the build's old age), then the syms
 // rule runs in the same pass and must not delete that copy.
 func TestSymsRuleKeepsWhatTheBuildsRuleJustCopied(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	builds := filepath.Join(root, "builds")
 	syms := filepath.Join(root, "agent", "syms")
