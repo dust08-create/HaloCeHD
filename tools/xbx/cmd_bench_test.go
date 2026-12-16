@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBenchCalcReleasePeakRAMMB(t *testing.T) {
@@ -206,12 +207,13 @@ func newBenchFake(t *testing.T) *benchFake {
 
 func TestBenchSingleAndRAMCap(t *testing.T) {
 	bf := newBenchFake(t)
-	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun,b30_battle", "--samples", "2", "--frames", "8", "--ram-cap-mb", "118", "--json")
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun,b30_battle", "--samples", "2", "--frames", "8", "--ram-cap-mb", "118", "--head-sha", "abc12345", "--json")
 	if code != ExitOK {
 		t.Fatalf("single bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
 	}
 	var got struct {
 		OK        bool         `json:"ok"`
+		HeadSHA   string       `json:"head_sha"`
 		Mode      string       `json:"mode"`
 		BuildTag  string       `json:"build_tag"`
 		MedianMS  float64      `json:"median_ms"`
@@ -223,7 +225,7 @@ func TestBenchSingleAndRAMCap(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("bad json: %v\n%s", err, out)
 	}
-	if !got.OK || !got.RAMOK || got.Mode != "single" || got.BuildTag != "tfake" || len(got.Scenes) != 2 {
+	if !got.OK || !got.RAMOK || got.HeadSHA != "abc12345" || got.Mode != "single" || got.BuildTag != "tfake" || len(got.Scenes) != 2 {
 		t.Fatalf("unexpected result: %+v", got)
 	}
 	if len(bf.fq.Scenes) != 4 {
@@ -304,4 +306,33 @@ func TestBenchRefusals(t *testing.T) {
 	}
 	e.seat(false)
 	e.warns(2, "seat", "bench", "--scenes", "a30_sun")
+}
+
+// #963: right after a relaunch the console is in the ui map with no menu widget; the A/B pass
+// must wait for the widget (or for the map to leave ui) instead of failing the first scene load.
+func TestBenchWaitMenuReady(t *testing.T) {
+	seq := func(screens ...Screen) (func() (Screen, error), *int) {
+		n := 0
+		return func() (Screen, error) {
+			sc := screens[min(n, len(screens)-1)]
+			n++
+			return sc, nil
+		}, &n
+	}
+	// Widget appears after two polls in the bare ui map.
+	screen, n := seq(Screen{Map: "ui"}, Screen{Map: "ui"}, Screen{Map: "ui", ID: "the_main_menu"})
+	if err := waitMenuReady(screen, time.Second, time.Millisecond); err != nil || *n != 3 {
+		t.Fatalf("widget appears: err=%v polls=%d, want nil after 3 polls", err, *n)
+	}
+	// Leaving the ui map is ready too, widget or not.
+	screen, n = seq(Screen{Map: "ui"}, Screen{Map: "a10"})
+	if err := waitMenuReady(screen, time.Second, time.Millisecond); err != nil || *n != 2 {
+		t.Fatalf("leaves ui: err=%v polls=%d, want nil after 2 polls", err, *n)
+	}
+	// Stuck without a widget: a clean, bounded error naming the state and the recovery.
+	screen, _ = seq(Screen{Map: "ui"})
+	err := waitMenuReady(screen, 20*time.Millisecond, 5*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), stateNoMenu) || !strings.Contains(err.Error(), "xbx launch") {
+		t.Fatalf("stuck in ui: err=%v, want the %q error with the xbx launch recovery", err, stateNoMenu)
+	}
 }

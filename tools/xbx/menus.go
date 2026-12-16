@@ -123,22 +123,14 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 	if err != nil {
 		return nil, err
 	}
-	wait, err := s.Timings.Millis("screen_wait_ms")
+	in, err := s.Timings.Ints("screen_wait_ms", "screen_poll_ms", "menu_after_press_ms", "menu_gap_frames")
 	if err != nil {
 		return nil, err
 	}
-	poll, err := s.Timings.Millis("screen_poll_ms")
-	if err != nil {
-		return nil, err
-	}
-	settle, err := s.Timings.Millis("menu_after_press_ms")
-	if err != nil {
-		return nil, err
-	}
-	gap, err := s.Timings.Int("menu_gap_frames")
-	if err != nil {
-		return nil, err
-	}
+	wait := time.Duration(in[0]) * time.Millisecond
+	poll := time.Duration(in[1]) * time.Millisecond
+	settle := time.Duration(in[2]) * time.Millisecond
+	gap := in[3]
 	var logs []MenuLog
 	snap := func(label string) string {
 		r, err := s.Step(pm, ticket, StepOpts{Size: "tiny", Label: label, Wait: 0})

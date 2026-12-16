@@ -365,14 +365,9 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 			}
 		}
 	}
-	res := &StepRes{Presents: q.Presents, PadFrame: ack.Presents}
-	if shotID != 0 {
-		sh, err := s.saveShot(cfg, q, ticket, "", "", size, r.Frame, t0)
-		if err != nil {
-			return nil, err
-		}
-		res.Shot = sh
-	} else if res.Presents, err = s.waitPresents(cfg, q, ack.Presents+lastEnd, dl); err != nil {
+	res := &StepRes{PadFrame: ack.Presents}
+	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, ack.Presents+lastEnd, true, size, "", "", ticket, t0, dl)
+	if err != nil {
 		return nil, err
 	}
 	res.Millis = ms(time.Since(t0))

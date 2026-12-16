@@ -34,10 +34,13 @@ func loadDriveCfg(t Timings) (driveCfg, error) {
 	if err != nil {
 		return driveCfg{}, err
 	}
-	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
 	return driveCfg{
-		PressHold: in[0], StepWait: in[1], Poll: ms(in[2]), HoldSlack: ms(in[3]), PresentHz: in[4],
-		Grab: grabCfg{Inflight: in[5], Resend: ms(in[6]), Total: time.Duration(in[7]) * time.Second, Run: in[8]},
+		PressHold: in[0],
+		StepWait:  in[1],
+		Poll:      time.Duration(in[2]) * time.Millisecond,
+		HoldSlack: time.Duration(in[3]) * time.Millisecond,
+		PresentHz: in[4],
+		Grab:      grabCfg{Inflight: in[5], Resend: time.Duration(in[6]) * time.Millisecond, Total: time.Duration(in[7]) * time.Second, Run: in[8]},
 	}, nil
 }
 
@@ -213,56 +216,49 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 			}
 		}
 	}
-	res.Presents = q.Presents
 	if r.St != 0 {
 		return nil, fmt.Errorf("the console's %s failed: %s", map[bool]string{true: "picture", false: "pad"}[shotID != 0], qResultText(qkShot, r.St))
 	}
-	if shotID != 0 {
-		if q.GID != r.Val || q.GBytes == 0 {
-			return nil, fmt.Errorf("the grab the console describes (id %d) is not this shot's (id %d)", q.GID, r.Val)
-		}
-		sh, err := s.saveShot(cfg, q, ticket, o.Label, o.Name, o.Size, r.Frame, t0)
-		if err != nil {
-			return nil, err
-		}
-		res.Shot = sh
-	} else if o.Done && res.PadFrame != 0 {
-		// no picture: return when the hold is over (the console releases the pad itself)
-		if res.Presents, err = s.waitPresents(cfg, q, res.PadFrame+uint32(o.Hold), dl); err != nil {
-			return nil, err
-		}
+	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, res.PadFrame+uint32(o.Hold), o.Done && res.PadFrame != 0, o.Size, o.Label, o.Name, ticket, t0, dl)
+	if err != nil {
+		return nil, err
 	}
 	res.Millis = ms(time.Since(t0))
 	return res, nil
 }
 
-func (s *Session) saveShot(cfg driveCfg, q *QInfo, ticket, label, name, size string, frame uint32, t0 time.Time) (*Shot, error) {
-	tf := time.Now()
-	buf, err := s.X.FetchGrab(q.GID, int(q.GBytes), s.Hello.BulkBS, cfg.Grab)
-	if err != nil {
-		return nil, err
+// finishDrive fetches the shot (when hasShot) or waits until the console's Present counter reaches target.
+func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, target uint32, waitRelease bool, size, label, name, ticket string, t0, dl time.Time) (*Shot, uint32, error) {
+	if hasShot {
+		if q.GID != r.Val || q.GBytes == 0 {
+			return nil, q.Presents, fmt.Errorf("the grab the console describes (id %d) is not this shot's (id %d)", q.GID, r.Val)
+		}
+		tf := time.Now()
+		buf, err := s.X.FetchGrab(q.GID, int(q.GBytes), s.Hello.BulkBS, cfg.Grab)
+		if err != nil {
+			return nil, q.Presents, err
+		}
+		fetch := time.Since(tf)
+		path, err := shotPath(ticket, label, name)
+		if err != nil {
+			return nil, q.Presents, err
+		}
+		if err := writePNG(path, int(q.GW), int(q.GH), buf); err != nil {
+			return nil, q.Presents, err
+		}
+		if size == "" {
+			size = "tiny"
+		}
+		return &Shot{Path: path, W: int(q.GW), H: int(q.GH), Size: size, Frame: r.Frame, GPUus: q.GpuUS, CPUus: q.CpuUS, TotalMS: ms(time.Since(t0)), FetchMS: ms(fetch)}, q.Presents, nil
 	}
-	fetch := time.Since(tf)
-	path, err := shotPath(ticket, label, name)
-	if err != nil {
-		return nil, err
-	}
-	if err := writePNG(path, int(q.GW), int(q.GH), buf); err != nil {
-		return nil, err
-	}
-	if size == "" {
-		size = "tiny"
-	}
-	return &Shot{Path: path, W: int(q.GW), H: int(q.GH), Size: size, Frame: frame, GPUus: q.GpuUS, CPUus: q.CpuUS, TotalMS: ms(time.Since(t0)), FetchMS: ms(fetch)}, nil
-}
-
-func (s *Session) waitPresents(cfg driveCfg, q *QInfo, target uint32, dl time.Time) (uint32, error) {
-	for int32(q.Presents-target) < 0 {
-		time.Sleep(cfg.Poll * 2)
+	if waitRelease {
 		var err error
-		if q, err = s.X.Qstat(0, dl); err != nil {
-			return 0, err
+		for int32(q.Presents-target) < 0 {
+			time.Sleep(cfg.Poll * 2)
+			if q, err = s.X.Qstat(0, dl); err != nil {
+				return nil, 0, err
+			}
 		}
 	}
-	return q.Presents, nil
+	return nil, q.Presents, nil
 }

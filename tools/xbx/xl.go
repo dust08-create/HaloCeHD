@@ -55,8 +55,14 @@ func loadRTOCfg(t Timings) (rtoCfg, error) {
 	if err != nil {
 		return rtoCfg{}, err
 	}
-	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
-	return rtoCfg{Init: ms(v[0]), Min: ms(v[1]), Max: ms(v[2]), K: v[3], MaxPiece: v[4], Rehello: v[5]}, nil
+	return rtoCfg{
+		Init:     time.Duration(v[0]) * time.Millisecond,
+		Min:      time.Duration(v[1]) * time.Millisecond,
+		Max:      time.Duration(v[2]) * time.Millisecond,
+		K:        v[3],
+		MaxPiece: v[4],
+		Rehello:  v[5],
+	}, nil
 }
 
 // rttEst is the smoothed RTT estimator (RFC 6298 constants), safe for concurrent use.

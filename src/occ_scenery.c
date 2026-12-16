@@ -70,7 +70,7 @@ static int has_sub(const char *s, const char *sub)
     }
     return 0;
 }
-u32 so_dbgfmt, so_dbgdata, so_dbgblk;
+u32 so_dbgfmt;
 static int shader_opaque(const u8 *sh)
 {
     u32 k = ((u32)sh >> 4) & 127, m, id, te, bt, el, fmt, r = 0;

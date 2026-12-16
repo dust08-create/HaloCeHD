@@ -22,7 +22,8 @@
  *     before the deadline; GEAA does not know the 64 / 128 MB distinction. Dev / playtest builds also do the one-time cleanup of the
  *     old D:\aa (O7): a release build writes nothing to D: but D:\screenshots and D:\halo_hd.ini (D-arch-64).
  *  3. The ini (D:\halo_hd.ini): fx_ini_load / fx_ini_save. In place (FILE_OPEN_IF, never truncated) at a fixed size with a crc32
- *     trailer; a missing, partial, corrupt or unwritable file leaves the safe defaults / the settings in RAM. */
+ *     trailer; a missing, partial, corrupt or unwritable file leaves the safe defaults / the settings in RAM. #692: what reaches the asm
+ *     parser is only well-formed `key=<digits>` lines, each registry key in its list's range and once (fx_ini_text, fx_ini_clean). */
 #include "helpers.h"
 
 #pragma GCC push_options
@@ -75,7 +76,7 @@ static u32 fx_ini_key(const u8 *b, const char *key, u32 def)
 u32 fx_corrupt;                            /* the file system reported a corruption status (sticky for the boot): Z: stays off */
 u32 fx_info;                               /* IoStatus.Information of the last open (1 opened, 2 created) */
 u32 fx_last;                               /* status of the last file call (tests; the Z: writer classifies a failure by it) */
-u32 fx_ini_state;                          /* ini at load: 0 missing, 1 trailer ok, 2 legacy / hand-edited / partial (parsed key by key) */
+u32 fx_ini_state;                          /* ini at load: 0 missing, 1 trailer ok, 2 legacy / hand-edited / partial (parsed key by key), 3 trailer with a wrong crc32 (nothing read: defaults, #692) */
 u32 fx_ini_saves, fx_ini_fail;             /* ini writes done / failed */
 u32 g_ini_dirty;                           /* 1 = the settings changed: the next present hook (60_debug_tools.asm) writes the ini and clears it (#786: C sets it too; was an asm dword) */
 u32 fx_ini_status;                         /* NTSTATUS of the ini open at load (0 = opened; 0xC0000034 = no file; anything else = D: itself is unusable) */
@@ -516,35 +517,71 @@ static const char fx_ini_path[] = "\\??\\D:\\halo_hd.ini";
  * vsyn3_menu / vsyn3_sp / vsyn3_mp. An older ini's `vsync_*=v` (0 OFF 1 ON 2 SOFT 3 ADAPTIVE) is rewritten in place, same length, as
  * `vsyn3_*=v'` with v' = v ? v - 1 : 0, so OFF loads as ON and SOFT / ADAPTIVE keep their choice. b = the line start, j = the first
  * digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON). */
-static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d)
+static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d, u32 *vp)
 {
-    u32 i, v = 0;
+    u32 i, v = *vp;
     for (i = 0; i < 6u; i++) if (b[s + i] != (u8)"vsync_"[i]) return;
     b[s + 4u] = '3';
-    for (i = j; i < d; i++) v = v * 10u + (u32)(b[i] - '0');
     if (v) v--;
+    *vp = v;
     for (i = d; i > j; i--) { b[i - 1u] = (u8)('0' + v % 10u); v /= 10u; }
 }
-/* make the text safe for the asm parser: cut at the first NUL; a line stays only as `key=<1..9 digits>` (then end of line, space or ';')
- * or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap) */
+static u32 ui_ini_cap(const u8 *k, u32 n);  /* src/ui_opts.c (included after this file): the value count of a registry key, 0 = not one (#692) */
+static u32 fx_ini_kc(u8 c) { u8 l = c | 0x20u; return (l >= 'a' && l <= 'z') || (c >= '0' && c <= '9') || c == '_'; }   /* a key byte: letter, digit, '_' */
+/* make the text safe for the asm parser (b[n] is the NUL): a lone CR ends a line like LF; a line stays only as `key=<1..9 digits>` (key: letters,
+ * digits, '_'; then end of line, space or ';') or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a
+ * number cannot wrap, a space or a binary byte cannot start a key). #692 (D-arch-205): a registry key whose value is past its list becomes a
+ * comment too (the setting keeps its default: no table is indexed out of range), and a key seen again turns its earlier line into a comment
+ * (the LAST line wins, whatever order the asm reads in). Lines are bounded by n: no line length can overrun, every loop ends. */
 static void fx_ini_clean(u8 *b, u32 n)
 {
-    u32 i = 0, s, e, j, d, ok;
-    while (i < n) {
-        s = i; while (i < n && b[i] != 0x0A) i++;
-        e = i;
-        if (s < e && b[s] != ';' && b[s] != ' ' && b[s] != 0x0D) {
-            for (j = s; j < e && b[j] != '='; j++) ;
-            ok = 0;
-            if (j < e) {
-                d = ++j; while (d < e && b[d] >= '0' && b[d] <= '9') d++;
-                ok = d > j && d - j <= 9u && (d == e || b[d] == 0x0D || b[d] == ' ' || b[d] == ';');
-            }
-            if (!ok) b[s] = ';';
-            else fx_ini_vs3(b, s, j, d);
+    u32 i, s, e, j, d, t, k, v, kl, ok;
+    for (i = 0; i < n; i++) {
+        s = i;
+        while (i < n && b[i] != 0x0A) {
+            if (b[i] == 0x0D && b[i + 1u] != 0x0A) { b[i] = 0x0A; break; }
+            i++;
         }
-        i++;
+        e = i;
+        if (s == e || b[s] == ';' || b[s] == 0x0D) continue;
+        for (j = s; j < e && fx_ini_kc(b[j]); j++) ;
+        ok = 0;
+        if (j > s && j < e && b[j] == '=') {
+            d = ++j; while (d < e && b[d] >= '0' && b[d] <= '9') d++;
+            ok = d > j && d - j <= 9u && (d == e || b[d] == 0x0D || b[d] == ' ' || b[d] == ';');
+        }
+        if (!ok) { b[s] = ';'; continue; }
+        for (v = 0, t = j; t < d; t++) v = v * 10u + (u32)(b[t] - '0');
+        fx_ini_vs3(b, s, j, d, &v);
+        kl = j - s;
+        if ((k = ui_ini_cap(b + s, kl - 1u)) != 0 && v >= k) { b[s] = ';'; continue; }
+        for (t = 0; t < s; ) {                                   /* earlier lines (each ends in LF: line s starts past one) */
+            for (k = 0; k < kl && b[t + k] == b[s + k]; k++) ;
+            if (k == kl) b[t] = ';';
+            while (b[t++] != 0x0A) ;
+        }
     }
+}
+/* #692: the bytes read (n, buf[n] free) -> the text the asm parser reads (its length), cut at the first NUL. A whole mod-written file
+ * (FX_INI_SIZE bytes or more, "sum=" trailer) counts only up to its trailer and only with a matching crc32 (state 1); a trailer with a wrong
+ * crc32 is a damaged file: none of it is read (state 3, the defaults stay). A file without the trailer (an older mod, a hand edit without the
+ * trailer, a cut write) is read key by key (state 2). Every line then goes through fx_ini_clean. */
+static u32 fx_ini_text(u8 *buf, u32 n)
+{
+    u32 i, k, sum = 0;
+    for (i = 0; i < n && buf[i]; i++) ;
+    n = i; buf[n] = 0;
+    fx_ini_state = 2;
+    if (n >= FX_INI_SIZE) {
+        for (k = 0; k < 4u && buf[FX_INI_BODY + k] == (u8)"sum="[k]; k++) ;
+        if (k == 4u) {
+            for (k = 0; k < 8u; k++) { u8 c = buf[FX_INI_BODY + 4u + k] | 0x20u; sum = sum << 4 | (u32)(c <= '9' ? c - '0' : c - 'a' + 10); }
+            if (sum != fx_crc(buf, FX_INI_BODY)) { fx_ini_state = 3; buf[0] = 0; return 0; }
+            fx_ini_state = 1; n = FX_INI_SIZE; buf[n] = 0;       /* the saved text ends here: stale bytes of an older, longer file never count */
+        }
+    }
+    fx_ini_clean(buf, n);
+    return n;
 }
 #ifdef SAVES_FOLDER
 static void sv_boot(void);                  /* src/sv.c (included after this file): the saves folder, #778 */
@@ -561,22 +598,14 @@ void ks_first(void);                                 /* src/dev/kread.c (include
 /* read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was. */
 u32 fx_ini_load(u8 *buf, u32 cap)
 {
-    void *h; u32 n, i, k, sum = 0;
+    void *h; u32 n;
     fx_ini_state = 0; buf[0] = 0;
     KS_FIRST();                                                              /* #891: the switch to our kernel is the first thing kernel_init's ini step does: no ini read, saves import or disk-speed write happens on the host kernel; does not return when it swaps */
     fx_dmap();                                                            /* D: usable before anything reads it */
-    fx_ini_status = (u32)fx_open(fx_ini_path, fx_len(fx_ini_path), &h, 0x80100000u, 1, 0x60, 0x80);
+    fx_ini_status = (u32)fx_open(fx_ini_path, sizeof fx_ini_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80);
     if ((s32)fx_ini_status < 0) { SV_BOOT(); return 0; }
-    n = fx_rd(h, buf, cap - 1u);
+    n = fx_ini_text(buf, fx_rd(h, buf, cap - 1u));            /* fx_rd: at most cap - 1 bytes, 0 on an error: buf[n] stays in the buffer */
     fx_close(h);
-    for (i = 0; i < n && buf[i]; i++) ;
-    n = i; buf[n] = 0;
-    fx_ini_state = 2;
-    if (n >= FX_INI_SIZE && buf[FX_INI_BODY] == 's' && buf[FX_INI_BODY + 1u] == 'u' && buf[FX_INI_BODY + 2u] == 'm' && buf[FX_INI_BODY + 3u] == '=') {
-        for (k = 0; k < 8u; k++) { u8 c = buf[FX_INI_BODY + 4u + k] | 0x20u; sum = sum << 4 | (u32)(c <= '9' ? c - '0' : c - 'a' + 10); }
-        if (sum == fx_crc(buf, FX_INI_BODY)) { fx_ini_state = 1; n = FX_INI_SIZE; buf[n] = 0; }   /* the saved text ends here: stale bytes of an older, longer file never count */
-    }
-    fx_ini_clean(buf, n);
 #ifdef TELEM
     fx_disk_slow = fx_ini_key(buf, "disk_slow=", 3u);                         /* #258: read once here (dev builds only: the key's feature is) */
 #endif
@@ -593,7 +622,7 @@ u32 fx_ini_save(u8 *buf, u32 len)
         buf[FX_INI_BODY] = 's'; buf[FX_INI_BODY + 1u] = 'u'; buf[FX_INI_BODY + 2u] = 'm'; buf[FX_INI_BODY + 3u] = '=';
         fx_hex(buf + FX_INI_BODY + 4u, fx_crc(buf, FX_INI_BODY));
         buf[FX_INI_SIZE - 2u] = 0x0D; buf[FX_INI_SIZE - 1u] = 0x0A;
-        if (fx_open(fx_ini_path, fx_len(fx_ini_path), &h, 0x40110000u, 3 /* FILE_OPEN_IF: no truncate */, 0x60, 0x80) >= 0) {
+        if (fx_open(fx_ini_path, sizeof fx_ini_path - 1u, &h, 0x40110000u, 3 /* FILE_OPEN_IF: no truncate */, 0x60, 0x80) >= 0) {
             u32 created = fx_info == 2u;
             ok = fx_io(h, 1, buf, FX_INI_SIZE, 0);
             if (ok) fx_flush(h);

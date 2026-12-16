@@ -1524,6 +1524,8 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
 #endif
 
 /* governor back to the boot state: at every main menu <-> map boundary (gov_frame, D-arch-156) and in tests */
+#pragma GCC push_options
+#pragma GCC optimize("Os")
 void gov_reset(void)
 {
     u32 i, k;
@@ -1555,3 +1557,4 @@ void gov_reset(void)
     gov_cs_lv = 0; gcs_apply(); gcs_hold = 2000000u; gcs_rest = 0; gcs_room = 0; gov_cs_changes = 0;
     gcs_judge = 0; gcs_shold = 0; gcs_since = 0; gov_cs_kept = gov_cs_undone = 0;
 }
+#pragma GCC pop_options

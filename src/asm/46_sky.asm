@@ -383,7 +383,6 @@ sky_draw_hook:
     ret     0x2C
 
 ALIGN 4
-sky_zero:   dd 0
 occ_sky_rc: times 8 * 4 dd 0                ; CPU sky rects (D3DRECT x 8)
 occ_sky_res: dd 0
 sky_w:      dd 0

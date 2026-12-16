@@ -76,6 +76,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			ramCap := fs.Float64("ram-cap-mb", 118, "hard Release peak RAM cap in MiB")
 			baseXBE := fs.String("base", "", "baseline dev .xbe for A/B mode")
 			headXBE := fs.String("head", "", "candidate dev .xbe for A/B mode")
+			headSHA := fs.String("head-sha", "", "git commit SHA recorded as head_sha in JSON")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 0 {
 					return c.Refuse("usage", "bench takes flags only (see: xbx bench --help)", nil)
@@ -110,7 +111,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				const remBase, remHead = devRoot + "/xbx/bench_base.xbe", devRoot + "/xbx/bench_head.xbe"
 				ab := *baseXBE != ""
 				var putFiles []PutFile
-				var baseFTag, headFTag string
+				var ftags [2]string
 				if ab {
 					for i, pair := range [][2]string{{*baseXBE, remBase}, {*headXBE, remHead}} {
 						ftag := xbeTag(pair[0])
@@ -124,11 +125,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							}
 							return c.Refuse("no-link", why, nil)
 						}
-						if i == 0 {
-							baseFTag = ftag
-						} else {
-							headFTag = ftag
-						}
+						ftags[i] = ftag
 						fl, err := localFiles(pair[0], pair[1], false)
 						if err != nil {
 							return c.Refuse("bad-file", err.Error(), nil)
@@ -165,8 +162,9 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							return err
 						}
 						var ramAddrs [5]uint32
+						sym := tableLookup(t)
 						for i, name := range []string{"dv_avail_tot", "dv_avail_min", "dv_avail_now", "dv_mem", "dv_img"} {
-							if ramAddrs[i], err = tableLookup(t)(name); err != nil {
+							if ramAddrs[i], err = sym(name); err != nil {
 								return err
 							}
 						}
@@ -185,6 +183,9 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					emit := func(detail string, base *BenchBuild, head BenchBuild, extra map[string]any) int {
 						c.Detail = detail
 						m := map[string]any{"ok": head.RAMOK, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
+						if *headSHA != "" {
+							m["head_sha"] = *headSHA
+						}
 						for k, v := range extra {
 							m[k] = v
 						}
@@ -214,11 +215,16 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							rem, ftag string
 							acc       []sceneAcc
 							tag       *string
-						}{{remBase, baseFTag, baseAcc, &baseTag}, {remHead, headFTag, headAcc, &headTag}}
+						}{{remBase, ftags[0], baseAcc, &baseTag}, {remHead, ftags[1], headAcc, &headTag}}
 						for j := range sts {
 							st := sts[j^i&1] // ABBA: odd passes run head first to cancel linear drift
 							r, err := s.Relaunch(st.rem, "", 0, 0)
 							if err != nil {
+								return c.Fatal(s, err)
+							}
+							// Relaunch returns at the first hello, before the main menu widget
+							// spawns (#963): wait for it before the first scene load.
+							if err := s.waitMenuUp(); err != nil {
 								return c.Fatal(s, err)
 							}
 							if st.ftag != "" && r.Hello.Tag != "" {
@@ -257,14 +263,11 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	if _, err := s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff); err != nil {
 		return nil, 0, err
 	}
-	poll, err := s.Timings.Millis("telem_poll_ms")
+	in, err := s.Timings.Ints("telem_poll_ms", "telem_maxb")
 	if err != nil {
 		return nil, 0, err
 	}
-	maxb, err := s.Timings.Int("telem_maxb")
-	if err != nil {
-		return nil, 0, err
-	}
+	poll, maxb := time.Duration(in[0])*time.Millisecond, in[1]
 	ctr0, _, err := s.counters(infos)
 	if err != nil {
 		return nil, 0, err

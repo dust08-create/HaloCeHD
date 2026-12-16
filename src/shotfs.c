@@ -33,8 +33,10 @@ u32 ss_next0;                              /* screenshot store: the next number 
 u32 ss_cur;                                /* the number the request in progress works on */
 u32 ss_nent0, ss_nent1;                    /* entries in D:\screenshots / D:\bugs as tracked (tests, xbx peek) */
 u32 ss_scans;                              /* directory scans since boot (tests: once per folder) */
+#ifdef TELEM
 u32 ss_prune_keep = 0xFFFFFFFFu;           /* telem mailbox (set by xbx): keep this many shots, 0xFFFFFFFF = idle */
 u32 ss_prune_done;                         /* ... completed prunes */
+#endif
 
 struct ss_store {
     u8 *a, *b, *c;                         /* a: shot / snapshot-folder numbers, b: occ numbers (bug store: foreign names), c: .tmp numbers (shots) */

@@ -202,5 +202,10 @@ s_st_bld:     db '  ', BUILD_TAG, 0
 st_tears:     dd 0
 st_ip:        dd 0
 ALIGN 4
-st_wbuf:      times 4096 dw 0                ; the wrap output (pf_ov.c ov_wrap)
-st_text:      times 4096 dw 0
+%ifdef PLAYTEST
+OV_TEXT_N     equ 4096
+%else
+OV_TEXT_N     equ 2048
+%endif
+st_wbuf:      times OV_TEXT_N dw 0           ; the wrap output (pf_ov.c ov_wrap)
+st_text:      times OV_TEXT_N dw 0

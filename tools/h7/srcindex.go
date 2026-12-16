@@ -870,18 +870,11 @@ func sxOwner(path string, mods []sxModule) string {
 	return append(sxOwners(path, mods), "")[0]
 }
 
-type sxUse struct {
-	File string
-	Line int
-	Text string
-}
-
 type sxKnob struct {
 	Name, Value, File string
 	Line              int
 	Module            string
 	Gates             string
-	Uses              []sxUse
 }
 
 var sxExplicit = map[string]bool{"nmx_on": true, "obi_on": true, "ip_on": true, "ip_lazy_n": true, "seam_src": true, "g_occ_on": true,
@@ -906,19 +899,17 @@ var (
 // sxControls lists the knobs of the code map: a named global that the source says is a switch or a setting and that
 // some gate (`if`, `cmp`, `test`, `ifdef`) names. Ported from codemap::shape::controls.
 func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
-	uses := map[string][]sxUse{}
+	uses := map[string]string{}
 	for _, file := range ix.FileNames {
-		for i, text := range pySplitLines(ix.Files[file]) {
+		for _, text := range pySplitLines(ix.Files[file]) {
 			if !sxGateRe.MatchString(text) {
 				continue
 			}
-			names := map[string]bool{}
-			for _, w := range sxWordRe.FindAllString(text, -1) {
-				names[w] = true
-			}
 			t := sxHead(pyStrip(text), 180)
-			for n := range names {
-				uses[n] = append(uses[n], sxUse{file, i + 1, t})
+			for _, n := range sxWordRe.FindAllString(text, -1) {
+				if uses[n] == "" {
+					uses[n] = t
+				}
 			}
 		}
 	}
@@ -926,10 +917,7 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 	byFile := map[string][]string{}
 	seen := map[string]bool{}
 	for _, g := range ix.Globals {
-		if g.Local || (len(g.Dims) > 0 && g.Scalar != 1) {
-			continue
-		}
-		if sxExcluded[g.Name] || seen[g.Name] {
+		if g.Local || (len(g.Dims) > 0 && g.Scalar != 1) || sxExcluded[g.Name] || seen[g.Name] {
 			continue
 		}
 		fl, ok := byFile[g.File]
@@ -943,72 +931,44 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 		}
 		var note, code string
 		if strings.HasSuffix(g.File, ".asm") {
-			if p := strings.IndexByte(text, ';'); p >= 0 {
-				note, code = pyStrip(text[p+1:]), text[:p]
-			} else {
-				code = text
-			}
+			code, note, _ = strings.Cut(text, ";")
+			note = pyStrip(note)
 		} else if m := sxNoteRe.FindStringSubmatchIndex(text); m != nil {
-			n := ""
 			for k := 1; k <= 3; k++ {
 				if m[2*k] >= 0 {
-					n = text[m[2*k]:m[2*k+1]]
+					note = pyStrip(text[m[2*k]:m[2*k+1]])
 					break
 				}
 			}
-			note, code = pyStrip(n), text[:m[0]]
+			code = text[:m[0]]
 		} else {
 			code = text
 		}
 		setting := strings.HasPrefix(g.Name, "set_")
-		explicit := sxExplicitRe.MatchString(note) || sxExplicit[g.Name]
-		if !setting && !explicit {
+		if !setting && !sxExplicitRe.MatchString(note) && !sxExplicit[g.Name] {
 			continue
 		}
-		if sxSuffixRe.MatchString(g.Name) {
-			continue
-		}
-		isConst := slices.Contains(strings.FieldsFunc(g.Typ, pySpace), "const")
-		if isConst {
+		if sxSuffixRe.MatchString(g.Name) || slices.Contains(strings.FieldsFunc(g.Typ, pySpace), "const") {
 			continue
 		}
 		value := "0 (C zero initialization)"
 		pat := regexp.MustCompile(`\b` + regexp.QuoteMeta(g.Name) + `\s*(?::\s*d[bwdq]\s+([^;]+)|=\s*([^;,]+))`)
 		if m := pat.FindStringSubmatch(code); m != nil {
-			value = m[1]
-			if value == "" {
-				value = m[2]
-			}
-			if value == "" {
-				value = "0"
-			}
+			value = cmp.Or(m[1], m[2], "0")
 		}
-		gates := append(append([]sxUse{}, uses[g.Name]...), uses["OCC_"+g.Name]...)
-		if len(gates) == 0 && !setting && !sxExplicit[g.Name] && !sxNoteHintRe.MatchString(note) {
+		firstGate := cmp.Or(uses[g.Name], uses["OCC_"+g.Name])
+		if firstGate == "" && !setting && !sxExplicit[g.Name] && !sxNoteHintRe.MatchString(note) {
 			continue
 		}
 		seen[g.Name] = true
-		gate := note
-		if note == "" {
-			gate = "gate not derived"
-			if len(gates) > 0 {
-				gate = gates[0].Text
-			}
-		}
-		rows = append(rows, sxKnob{Name: g.Name, Value: pyStrip(value), File: g.File, Line: g.Line, Module: sxOwner(g.File, mods), Gates: gate, Uses: gates})
+		gate := cmp.Or(note, firstGate, "gate not derived")
+		rows = append(rows, sxKnob{Name: g.Name, Value: pyStrip(value), File: g.File, Line: g.Line, Module: sxOwner(g.File, mods), Gates: gate})
 	}
 	if text, ok := ix.Files["src/features/shadows.c"]; ok {
 		for i, l := range pySplitLines(text) {
-			m := sxShdRe.FindStringSubmatch(l)
-			if m == nil {
-				continue
+			if m := sxShdRe.FindStringSubmatch(l); m != nil {
+				rows = append(rows, sxKnob{Name: m[1], Value: m[2], File: "src/features/shadows.c", Line: i + 1, Module: "shadows", Gates: cmp.Or(uses[m[1]], "padded window-pixel larger side threshold")})
 			}
-			used := uses[m[1]]
-			gate := "padded window-pixel larger side threshold"
-			if len(used) > 0 {
-				gate = used[0].Text
-			}
-			rows = append(rows, sxKnob{Name: m[1], Value: m[2], File: "src/features/shadows.c", Line: i + 1, Module: "shadows", Gates: gate, Uses: used})
 		}
 	}
 	slices.SortStableFunc(rows, func(a, b sxKnob) int {

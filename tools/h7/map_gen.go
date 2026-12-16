@@ -347,7 +347,8 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		files, err = mapSourceFromGit(ctx, rq.Root, man.Commit)
 		res.Source = "commit " + man.Commit[:min(12, len(man.Commit))]
 		if err != nil {
-			res.Notes = append(res.Notes, fmt.Sprintf("commit %s is not in this repository (%v): the source is the working tree, which may differ from the xbe", man.Commit[:min(12, len(man.Commit))], firstLine(err.Error())))
+			first, _, _ := strings.Cut(err.Error(), "\n")
+			res.Notes = append(res.Notes, fmt.Sprintf("commit %s is not in this repository (%v): the source is the working tree, which may differ from the xbe", man.Commit[:min(12, len(man.Commit))], first))
 			files, err = mapSourceFromDisk(rq.Root)
 			res.Source = "the working tree of " + rq.Root + " (not the build's commit)"
 		}
@@ -562,8 +563,11 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	if err := os.MkdirAll(filepath.Join(tmp, "modules"), 0o755); err != nil {
 		return nil, err
 	}
-	write := func(rel, body string) error {
-		return os.WriteFile(filepath.Join(tmp, filepath.FromSlash(rel)), []byte(body), 0o644)
+	var werr error
+	write := func(rel, body string) {
+		if werr == nil {
+			werr = os.WriteFile(filepath.Join(tmp, filepath.FromSlash(rel)), []byte(body), 0o644)
+		}
 	}
 
 	// SYMBOLS.tsv
@@ -583,23 +587,17 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	for gi, g := range ix.Globals {
 		fmt.Fprintf(&sb, "%s\tdata\t%s\t%s\t%d\t%s\t\t%v\t%s\n", g.Name, mapModOf(g.File, mods), g.File, g.Line, gaddr[gi], !g.IsStatic && !g.Local, mapCell(g.Summary))
 	}
-	if err := write("SYMBOLS.tsv", sb.String()); err != nil {
-		return nil, err
-	}
+	write("SYMBOLS.tsv", sb.String())
 	// CALLS.tsv
 	sb.Reset()
 	sb.WriteString("caller\tcallee\tcaller_module\tcallee_module\tcaller_file\tcallee_file\tcallee_addr\n")
 	for _, e := range edges {
 		fmt.Fprintf(&sb, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", e.from.Name, e.to.Name, e.from.Module, e.to.Module, e.from.File, e.to.File, e.to.AddrText)
 	}
-	if err := write("CALLS.tsv", sb.String()); err != nil {
-		return nil, err
-	}
+	write("CALLS.tsv", sb.String())
 	// DRAFT_DESCRIPTIONS.tsv
 	slices.Sort(drafts)
-	if err := write("DRAFT_DESCRIPTIONS.tsv", "id\tkind\towner_text\tagent_text\n"+strings.Join(drafts, "\n")+map[bool]string{true: "\n", false: ""}[len(drafts) > 0]); err != nil {
-		return nil, err
-	}
+	write("DRAFT_DESCRIPTIONS.tsv", "id\tkind\towner_text\tagent_text\n"+strings.Join(drafts, "\n")+map[bool]string{true: "\n", false: ""}[len(drafts) > 0])
 
 	// module pages
 	byModule := map[string][]*mapSym{}
@@ -685,9 +683,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			}
 			fmt.Fprintf(&b, "| `%s` | %s | %s | %s:%d | %s |\n", s.Name, addr, by, s.File, s.Line, mapMD(mapDescText(s)))
 		}
-		if err := write("modules/"+name+".md", b.String()); err != nil {
-			return nil, err
-		}
+		write("modules/"+name+".md", b.String())
 	}
 
 	// index.md
@@ -721,16 +717,15 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	b.WriteString("\n## Tables\n\n- `SYMBOLS.tsv`: every function, asm label and data cell with its module, file:line, address and bytes\n- `CALLS.tsv`: every call edge with both modules\n")
 	fmt.Fprintf(&b, "- `DRAFT_DESCRIPTIONS.tsv`: %d symbols, files or modules have no description yet; the rows are drafts to copy into docs/codemap/descriptions.tsv (they never block a build)\n", res.Missing)
 	b.WriteString("- `map.json`: this header for tools\n")
-	if err := write(mapEntryName, b.String()); err != nil {
-		return nil, err
-	}
+	write(mapEntryName, b.String())
 	hdr, _ := json.MarshalIndent(map[string]any{
 		"tag": rq.Tag, "commit": man.Commit, "dirty": man.Dirty, "flavour": flav, "source": res.Source, "symbols_from": rq.From,
 		"entry": res.Entry, "symbols": res.Syms, "bound": res.Bound, "calls": res.Calls, "modules": res.Modules, "missing_descriptions": res.Missing,
 		"notes": res.Notes, "generated_utc": time.Now().UTC().Format("2006-01-02T15:04:05Z"),
 	}, "", "  ")
-	if err := write("map.json", string(hdr)+"\n"); err != nil {
-		return nil, err
+	write("map.json", string(hdr)+"\n")
+	if werr != nil {
+		return nil, werr
 	}
 	if err := os.RemoveAll(out); err != nil {
 		return nil, err
@@ -743,11 +738,6 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 }
 
 func utf8Len(s string) int { return len([]rune(s)) }
-
-func firstLine(s string) string {
-	l, _, _ := strings.Cut(s, "\n")
-	return l
-}
 
 func sumInts(m map[string]int) int {
 	n := 0

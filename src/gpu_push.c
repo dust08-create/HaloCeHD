@@ -11,21 +11,18 @@
  * API (cdecl):
  *   u32 *push_begin(n)    reserve n dwords (1..PUSH_MAX) and open a group; returns the write pointer, 0 when refused
  *                         (n out of range, or a group already open: misuse, both groups are dropped)
- *   push_emit(v)          append one dword to the open group (PUSH_EMIT inline in C). Nothing is written past n,
+ *   PUSH_EMIT(v)          append one dword to the open group (inline in C). Nothing is written past n,
  *                         nor once Put has moved since push_begin (a D3D call inside the group pushed and committed
  *                         its own commands at our reservation: writing on would overwrite them); the group is then
  *                         marked bad and dropped at push_end
- *   push_hdr(m, c)        append a packet header: method m, c data dwords (PUSH_HDR / PUSH_HDR_NI inline)
+ *   PUSH_HDR(m, c)        append a packet header: method m, c data dwords (PUSH_HDR / PUSH_HDR_NI inline)
  *   int push_end        commit the group (Put = write pointer); returns 1. The group is DROPPED (Put unchanged, so the
  *                         stream stays valid, push_err + 1, returns 0) unless exactly n dwords were emitted (an
  *                         under-filled group would leave a packet whose data the GPU reads past Put), or if no group
  *                         is open, or if Put moved since push_begin (a D3D call inside the group).
  *                         RULE: no D3D call (setters, gquad_*, gspan_*, 0x181080 ...) between push_begin and push_end.
  *   int push_packet(m, data, c)       one packet, c = 1..0x1FF data dwords, in its own reservation
- *   int push_data(m, data, c, ni)     long method data in chunks of <= 0x1FF dwords, one header + reservation each
- *                                     (ni: non-increasing method, e.g. inline indices 0x1800; else the method address
- *                                     advances with the data); returns the number of chunks committed
- *   void push_kick      KickOff 0x188180 once at the end of a pass (MakeSpace kicks every ~48 KB by itself)
+ *   void push_kick      KickOff 0x188180 once at the end of a pass (dev builds only; MakeSpace kicks every ~48 KB by itself)
  * Packet header = c << 18 | method (subchannel 0, as D3D), | 0x40000000 for a non-increasing method. */
 #define PUSH_MAX          0x200u
 #define PUSH_MAXDATA      0x1FFu
@@ -53,9 +50,6 @@ u32 *push_begin(u32 n)
     return pe_p;
 }
 
-void push_emit(u32 v) { PUSH_EMIT(v); }
-void push_hdr(u32 m, u32 c) { PUSH_HDR(m, c); }
-
 int push_end(void)
 {
     int ok = pe_open && !pe_bad && pe_p == pe_lim && PUSH_PUT == pe_start;
@@ -75,24 +69,10 @@ int push_packet(u32 m, const u32 *data, u32 c)
     return push_end();
 }
 
-int push_data(u32 m, const u32 *data, u32 c, u32 ni)
-{
-    u32 k, i;
-    int n = 0;
-    while (c) {
-        k = c < PUSH_MAXDATA ? c : PUSH_MAXDATA;
-        if (!push_begin(k + 1u)) { push_end(); break; }
-        PUSH_EMIT((ni ? 0x40000000u : 0) | (k << 18) | m);
-        for (i = 0; i < k; i++) PUSH_EMIT(data[i]);
-        if (!push_end()) break;
-        n++; data += k; c -= k;
-        if (!ni) m += 4u * k;
-    }
-    return n;
-}
-
+#ifdef TELEM
 void push_kick(void)
 {
     u32 c = GC_DEV;
     __asm__ volatile ("call *%1" : "+c"(c) : "r"(0x188180u) : "eax", "edx", "memory");
 }
+#endif
