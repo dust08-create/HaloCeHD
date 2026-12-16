@@ -25,7 +25,7 @@ var sxKW = map[string]bool{"if": true, "for": true, "while": true, "switch": tru
 // sxSym is a C function (kind "func") or an asm label (kind "label").
 type sxSym struct {
 	Name, Kind, File string
-	Line, End        int
+	Line             int
 	Signature, Body  string
 	Exported         bool
 	Summary          string
@@ -42,37 +42,31 @@ type sxGlob struct {
 	Typ        string
 	Dims       []string
 	IsStatic   bool
-	Size       string
 	Local      bool // a function-local static
-	Kind       string
-	Scalar     int // 0 unknown (C), 1 true, 2 false (asm data)
+	Scalar     int  // 0 unknown (C), 1 true, 2 false (asm data)
 	Summary    string
-	Visible    int
 }
 
-func (g *sxGlob) key() string { return fmt.Sprintf("%s:%d:%s", g.File, g.Line, g.Name) }
-
 type sxIndex struct {
-	Files       map[string]string
-	FileNames   []string // sorted
-	Syms        []*sxSym
-	Globals     []*sxGlob
-	ByName      map[string][]int
-	ByKey       map[string]int
-	GlobalNames map[string][]int
-	Visible     []map[string]bool
-	Calls       [][2]string // (caller key, callee key), sorted
+	Files     map[string]string
+	FileNames []string // sorted
+	Syms      []*sxSym
+	Globals   []*sxGlob
+	ByName    map[string][]int
+	ByKey     map[string]int
+	Visible   []map[string]bool
+	Calls     [][2]string // (caller key, callee key), sorted
+}
+
+func sxHasWord(s, w string) bool {
+	return slices.Contains(strings.FieldsFunc(s, pySpace), w)
 }
 
 // ---- text helpers (Python semantics where the Rust index used them) ----
 
 func sxBlank(s string) string {
 	b := []byte(s)
-	for i, c := range b {
-		if c != '\n' {
-			b[i] = ' '
-		}
-	}
+	sxBlankRange(b, 0, len(b))
 	return string(b)
 }
 
@@ -263,7 +257,6 @@ func (c *sxCScan) declaration(decl string, off, end int, local bool) {
 			continue
 		}
 		name := lm[sxLhsRe.SubexpIndex("name")]
-		ptr := lm[sxLhsRe.SubexpIndex("ptr")]
 		dimsText := lm[sxLhsRe.SubexpIndex("dims")]
 		pos := off
 		if e := max(end, off); e <= len(c.clean) && off <= len(c.clean) {
@@ -276,27 +269,8 @@ func (c *sxCScan) declaration(decl string, off, end int, local bool) {
 		for _, d := range sxDimRe.FindAllStringSubmatch(dimsText, -1) {
 			dims = append(dims, d[1])
 		}
-		var sz []string
-		for _, d := range dims {
-			sz = append(sz, "("+d+")")
-		}
-		size := strings.Join(sz, " * ")
-		if len(dims) > 0 {
-			size += " * sizeof(" + strings.ReplaceAll(typ, "static ", "") + pyStrip(ptr) + ")"
-		}
-		for _, d := range dims {
-			if d == "" {
-				size = "sizeof(" + name + ") (inferred array bounds)"
-				break
-			}
-		}
-		kind := "global"
-		if len(dims) > 0 {
-			kind = "array"
-		}
-		static := slices.Contains(strings.FieldsFunc(typ, pySpace), "static")
-		c.globals = append(c.globals, &sxGlob{Name: name, File: c.rel, Line: line, Typ: typ, Dims: dims, Kind: kind, IsStatic: static,
-			Size: size, Local: local, Summary: sxSummary(c.lines, line)})
+		c.globals = append(c.globals, &sxGlob{Name: name, File: c.rel, Line: line, Typ: typ, Dims: dims, IsStatic: sxHasWord(typ, "static"),
+			Local: local, Summary: sxSummary(c.lines, line)})
 	}
 }
 
@@ -402,13 +376,8 @@ func sxCScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 		}
 		line := sxLineAt(starts, a)
 		e1 := sxAfterChar(syntax, end)
-		exported := true
-		for _, w := range strings.FieldsFunc(syntax[m[2*ti]:m[2*ti+1]], pySpace) {
-			if w == "static" {
-				exported = false
-			}
-		}
-		funcs = append(funcs, &sxSym{Name: name, Kind: "func", File: rel, Line: line, End: sxLineAt(starts, end),
+		exported := !sxHasWord(syntax[m[2*ti]:m[2*ti+1]], "static")
+		funcs = append(funcs, &sxSym{Name: name, Kind: "func", File: rel, Line: line,
 			Signature: sxSquash(text[a:b]), Body: clean[b:e1], Exported: exported, Summary: sxSummary(lines, line)})
 		spans = append(spans, span{a, e1})
 	}
@@ -502,15 +471,6 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			count, hasCount := d[1], d[1] != ""
 			directive, value := d[2], d[3]
 			lower := strings.ToLower(directive)
-			unit := 8
-			switch lower[len(lower)-1] {
-			case 'b':
-				unit = 1
-			case 'w':
-				unit = 2
-			case 'd':
-				unit = 4
-			}
 			var n string
 			if strings.HasPrefix(lower, "res") {
 				n = value
@@ -520,15 +480,8 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			if lower == "db" && strings.ContainsAny(value, `"'`) {
 				n = "bytes(" + value + ")"
 			}
-			c := "1"
-			if hasCount {
-				c = count
-			}
-			size := fmt.Sprintf("(%s) * (%s) * %d bytes", c, n, unit)
 			if current >= 0 {
-				g := globals[current]
-				g.Size += " + " + size
-				g.Scalar = 2
+				globals[current].Scalar = 2
 			} else {
 				ln := i + 1
 				if pending != nil {
@@ -542,8 +495,8 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 				if !hasCount && n == "1" {
 					sc = 1
 				}
-				globals = append(globals, &sxGlob{Name: name, File: rel, Line: ln, Typ: directive, Dims: []string{dim}, Size: size,
-					Kind: "asm data", Scalar: sc, Summary: sxSummary(lines, ln)})
+				globals = append(globals, &sxGlob{Name: name, File: rel, Line: ln, Typ: directive, Dims: []string{dim},
+					Scalar: sc, Summary: sxSummary(lines, ln)})
 				current = len(globals) - 1
 			}
 			pending = nil
@@ -579,7 +532,7 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 				body = append(body, s)
 			}
 		}
-		funcs = append(funcs, &sxSym{Name: l.name, Kind: "label", File: rel, Line: l.line, End: end, Signature: l.name + ":",
+		funcs = append(funcs, &sxSym{Name: l.name, Kind: "label", File: rel, Line: l.line, Signature: l.name + ":",
 			Body: strings.Join(body, "\n"), Exported: true, Summary: sxSummary(lines, l.line)})
 	}
 	return funcs, globals
@@ -631,7 +584,7 @@ func sxJoin(parent, name string) string {
 
 // sxBuild indexes the files (path to text, newline-normalised); only src/ paths outside a gen directory count.
 func sxBuild(files map[string]string) *sxIndex {
-	ix := &sxIndex{Files: map[string]string{}, ByName: map[string][]int{}, ByKey: map[string]int{}, GlobalNames: map[string][]int{}}
+	ix := &sxIndex{Files: map[string]string{}, ByName: map[string][]int{}, ByKey: map[string]int{}}
 	for p, t := range files {
 		if strings.HasPrefix(p, "src/") && !hasComponent(p, "gen") {
 			ix.Files[p] = t
@@ -726,23 +679,17 @@ func (ix *sxIndex) link() {
 			}
 		}
 	}
-	for _, g := range ix.Globals {
-		g.Visible = closure(g.File)
-	}
 	for i, s := range ix.Syms {
 		ix.ByName[s.Name] = append(ix.ByName[s.Name], i)
 		ix.ByKey[s.key()] = i
-	}
-	for i, g := range ix.Globals {
-		ix.GlobalNames[g.Name] = append(ix.GlobalNames[g.Name], i)
 	}
 	calls := map[[2]string]bool{}
 	for si, s := range ix.Syms {
 		asm := s.Kind == "label"
 		names := map[string]bool{}
 		if asm {
-			for _, c := range sxAsmCalls(s.Body) {
-				names[c.name] = true
+			for _, name := range sxAsmCalls(s.Body) {
+				names[name] = true
 			}
 		} else {
 			for _, c := range sxCallRe.FindAllStringSubmatch(s.Body, -1) {
@@ -766,15 +713,15 @@ func (ix *sxIndex) link() {
 	slices.SortFunc(ix.Calls, func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
 }
 
-func (ix *sxIndex) resolveIn(name, file string, cands map[string][]int, info func(i int) (string, int, bool)) []int {
-	c := cands[name]
+func (ix *sxIndex) resolveSym(name, file string) []int {
+	c := ix.ByName[name]
 	occ := strings.HasPrefix(name, "OCC_")
 	if len(c) == 0 && occ {
-		c = cands[name[4:]]
+		c = ix.ByName[name[4:]]
 	}
 	var local []int
 	for _, i := range c {
-		if f, _, _ := info(i); f == file {
+		if ix.Syms[i].File == file {
 			local = append(local, i)
 		}
 	}
@@ -783,29 +730,17 @@ func (ix *sxIndex) resolveIn(name, file string, cands map[string][]int, info fun
 	}
 	var out []int
 	for _, i := range c {
-		_, vis, static := info(i)
-		if occ || file == "" || (vis < len(ix.Visible) && ix.Visible[vis][file]) || !static {
+		s := ix.Syms[i]
+		if occ || file == "" || (s.Visible < len(ix.Visible) && ix.Visible[s.Visible][file]) || s.Exported {
 			out = append(out, i)
 		}
 	}
 	return out
 }
 
-func (ix *sxIndex) resolveSym(name, file string) []int {
-	return ix.resolveIn(name, file, ix.ByName, func(i int) (string, int, bool) {
-		s := ix.Syms[i]
-		return s.File, s.Visible, !s.Exported
-	})
-}
-
-type sxAsmCall struct {
-	name       string
-	start, end int
-}
-
 // sxAsmCalls lists the callee names of an asm body.
-func sxAsmCalls(body string) []sxAsmCall {
-	var out []sxAsmCall
+func sxAsmCalls(body string) []string {
+	var out []string
 	for _, m := range sxAsmCallRe.FindAllStringSubmatchIndex(body, -1) {
 		var name string
 		if m[2] >= 0 {
@@ -818,7 +753,7 @@ func sxAsmCalls(body string) []sxAsmCall {
 				name = body[m[6]:m[7]]
 			}
 		}
-		out = append(out, sxAsmCall{name, m[0], m[1]})
+		out = append(out, name)
 	}
 	return out
 }
@@ -948,7 +883,7 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 		if !setting && !sxExplicitRe.MatchString(note) && !sxExplicit[g.Name] {
 			continue
 		}
-		if sxSuffixRe.MatchString(g.Name) || slices.Contains(strings.FieldsFunc(g.Typ, pySpace), "const") {
+		if sxSuffixRe.MatchString(g.Name) || sxHasWord(g.Typ, "const") {
 			continue
 		}
 		value := "0 (C zero initialization)"

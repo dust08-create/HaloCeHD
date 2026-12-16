@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // The code map of one build (#753, slice S8 of #734, owner D-proc-232 Q3): what `h7 map` writes into the git-ignored
@@ -67,10 +68,9 @@ type mapManifest struct {
 		Flavour string `json:"flavour"`
 		Opt     string `json:"opt"`
 	} `json:"flags"`
-	Built     string `json:"built_utc"`
-	CaveUsed  int    `json:"cave_used"`
-	CaveSize  int    `json:"cave_size"`
-	XbeSHA256 string `json:"xbe_sha256"`
+	Built    string `json:"built_utc"`
+	CaveUsed int    `json:"cave_used"`
+	CaveSize int    `json:"cave_size"`
 }
 
 // mapFindArtifacts locates the artifacts of a tag: builds/<tag>.* of the checkout, else the owner's FTP build
@@ -91,12 +91,9 @@ func mapFindArtifacts(root, tag string) (req mapReq, err error) {
 	if scan(filepath.Join(root, "builds", tag), "builds/"+tag+".*") {
 		return req, nil
 	}
-	if dir := mapFTPDir(root); dir != "" {
-		var m mapManifest
-		if raw, e := os.ReadFile(filepath.Join(dir, "default.json")); e == nil && json.Unmarshal(raw, &m) == nil && m.Tag == tag {
-			if scan(filepath.Join(dir, "default"), "agent/ftp/default.* (the owner's FTP build)") {
-				return req, nil
-			}
+	if dir := mapFTPDir(root); dir != "" && mapFTPTag(root) == tag {
+		if scan(filepath.Join(dir, "default"), "agent/ftp/default.* (the owner's FTP build)") {
+			return req, nil
 		}
 	}
 	return req, fmt.Errorf("no builds/%s.nm or .map in %s, and agent/ftp/default.* is not that tag: build it with h7 build %s", tag, root, tag)
@@ -137,6 +134,8 @@ type mapAddr struct {
 	addr uint32
 	typ  byte // nm letter; 'L' for an asm label of the NASM map
 }
+
+func (a mapAddr) isText() bool { return a.typ == 'T' || a.typ == 't' || a.typ == 'L' }
 
 // mapParseNm reads `nm` lines: "003d2000 t slw_nop".
 func mapParseNm(text string) []mapAddr {
@@ -291,6 +290,18 @@ type mapSym struct {
 	Described bool
 }
 
+func (s *mapSym) bytesText() string {
+	if s.Bytes > 0 {
+		return strconv.Itoa(s.Bytes)
+	}
+	return ""
+}
+
+func mapDescribed(descs map[string]mapDesc, id string) (mapDesc, bool) {
+	d, ok := descs[id]
+	return d, ok && strings.TrimSpace(d.Owner) != ""
+}
+
 func mapModOf(file string, mods []sxModule) string {
 	if m := sxOwner(file, mods); m != "" {
 		return m
@@ -304,7 +315,7 @@ func mapSizes(addrs []mapAddr) (map[string][]mapAddr, func(uint32) int) {
 	var text []uint32
 	for _, a := range addrs {
 		byName[a.name] = append(byName[a.name], a)
-		if a.typ == 'T' || a.typ == 't' || a.typ == 'L' {
+		if a.isText() {
 			text = append(text, a.addr)
 		}
 	}
@@ -344,11 +355,12 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			res.Notes = append(res.Notes, "the build manifest names no commit: the source is the working tree, which may differ from the xbe")
 		}
 	default:
+		short := man.Commit[:min(12, len(man.Commit))]
 		files, err = mapSourceFromGit(ctx, rq.Root, man.Commit)
-		res.Source = "commit " + man.Commit[:min(12, len(man.Commit))]
+		res.Source = "commit " + short
 		if err != nil {
 			first, _, _ := strings.Cut(err.Error(), "\n")
-			res.Notes = append(res.Notes, fmt.Sprintf("commit %s is not in this repository (%v): the source is the working tree, which may differ from the xbe", man.Commit[:min(12, len(man.Commit))], first))
+			res.Notes = append(res.Notes, fmt.Sprintf("commit %s is not in this repository (%v): the source is the working tree, which may differ from the xbe", short, first))
 			files, err = mapSourceFromDisk(rq.Root)
 			res.Source = "the working tree of " + rq.Root + " (not the build's commit)"
 		}
@@ -373,30 +385,27 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 
 	// symbols of the build
 	var addrs []mapAddr
-	if rq.Nm != "" {
-		raw, err := os.ReadFile(rq.Nm)
-		if err != nil {
-			return nil, err
+	for _, f := range []struct {
+		p  string
+		fn func(string) []mapAddr
+	}{{rq.Nm, mapParseNm}, {rq.Map, mapParseNasm}} {
+		if f.p != "" {
+			raw, err := os.ReadFile(f.p)
+			if err != nil {
+				return nil, err
+			}
+			addrs = append(addrs, f.fn(string(raw))...)
 		}
-		addrs = append(addrs, mapParseNm(string(raw))...)
-	}
-	if rq.Map != "" {
-		raw, err := os.ReadFile(rq.Map)
-		if err != nil {
-			return nil, err
-		}
-		addrs = append(addrs, mapParseNasm(string(raw))...)
 	}
 	byName, sizeOf := mapSizes(addrs)
 	syms := make([]*mapSym, len(ix.Syms))
 	used := map[string]bool{}
 	for i, s := range ix.Syms {
 		ms := &mapSym{sxSym: s, Module: mapModOf(s.File, mods)}
-		d, ok := descs["function:"+s.File+":"+s.Name]
-		ms.Desc, ms.Described = d, ok && strings.TrimSpace(d.Owner) != ""
+		ms.Desc, ms.Described = mapDescribed(descs, "function:"+s.File+":"+s.Name)
 		var cands []mapAddr
 		for _, a := range byName[s.Name] {
-			if a.typ == 'T' || a.typ == 't' || a.typ == 'L' {
+			if a.isText() {
 				cands = append(cands, a)
 			}
 		}
@@ -520,16 +529,16 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		drafts = append(drafts, strings.Join([]string{id, kind, mapCell(owner), mapCell(agent)}, "\t"))
 	}
 	for _, m := range mods {
-		if d, ok := descs["module:"+m.Name]; !ok || strings.TrimSpace(d.Owner) == "" {
+		if _, ok := mapDescribed(descs, "module:"+m.Name); !ok {
 			draft("module:"+m.Name, "module", "", "")
 		}
 	}
 	for _, f := range ix.FileNames {
-		if d, ok := descs["file:"+f]; !ok || strings.TrimSpace(d.Owner) == "" {
+		if _, ok := mapDescribed(descs, "file:"+f); !ok {
 			purpose := ""
 			if ls := pySplitLines(ix.Files[f]); len(ls) > 0 {
 				for _, l := range ls[:min(8, len(ls))] {
-					if s := strings.Trim(pyStrip(l), " ;/*#\""); utf8Len(s) > 8 {
+					if s := strings.Trim(pyStrip(l), " ;/*#\""); utf8.RuneCountInString(s) > 8 {
 						purpose = sxHead(s, 180)
 						break
 					}
@@ -578,11 +587,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		if s.Kind == "label" {
 			kind = "asm"
 		}
-		b := ""
-		if s.Bytes > 0 {
-			b = strconv.Itoa(s.Bytes)
-		}
-		fmt.Fprintf(&sb, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%v\t%s\n", s.Name, kind, s.Module, s.File, s.Line, s.AddrText, b, s.Exported, mapCell(mapDescText(s)))
+		fmt.Fprintf(&sb, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%v\t%s\n", s.Name, kind, s.Module, s.File, s.Line, s.AddrText, s.bytesText(), s.Exported, mapCell(mapDescText(s)))
 	}
 	for gi, g := range ix.Globals {
 		fmt.Fprintf(&sb, "%s\tdata\t%s\t%s\t%d\t%s\t\t%v\t%s\n", g.Name, mapModOf(g.File, mods), g.File, g.Line, gaddr[gi], !g.IsStatic && !g.Local, mapCell(g.Summary))
@@ -608,7 +613,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		m := mi[name]
 		var b strings.Builder
 		fmt.Fprintf(&b, "# Module %s\n\n", name)
-		if d, ok := descs["module:"+name]; ok && strings.TrimSpace(d.Owner) != "" {
+		if d, ok := mapDescribed(descs, "module:"+name); ok {
 			fmt.Fprintf(&b, "%s\n\n", d.Owner)
 			if strings.TrimSpace(d.Agent) != "" {
 				fmt.Fprintf(&b, "Technical: %s\n\n", d.Agent)
@@ -673,15 +678,11 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		list := byModule[name]
 		slices.SortStableFunc(list, func(a, b *mapSym) int { return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line)) })
 		for _, s := range list {
-			by := ""
-			if s.Bytes > 0 {
-				by = strconv.Itoa(s.Bytes)
-			}
 			addr := s.AddrText
 			if addr == "" {
 				addr = "-"
 			}
-			fmt.Fprintf(&b, "| `%s` | %s | %s | %s:%d | %s |\n", s.Name, addr, by, s.File, s.Line, mapMD(mapDescText(s)))
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s:%d | %s |\n", s.Name, addr, s.bytesText(), s.File, s.Line, mapMD(mapDescText(s)))
 		}
 		write("modules/"+name+".md", b.String())
 	}
@@ -736,8 +737,6 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	res.Elapsed = time.Since(t0)
 	return res, nil
 }
-
-func utf8Len(s string) int { return len([]rune(s)) }
 
 func sumInts(m map[string]int) int {
 	n := 0

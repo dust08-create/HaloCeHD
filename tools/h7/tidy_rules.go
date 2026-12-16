@@ -29,8 +29,7 @@ type tidyRule struct {
 func parseTidyRules(b []byte) ([]tidyRule, error) {
 	var out []tidyRule
 	header := false
-	for n, l := range strings.Split(string(b), "\n") {
-		l = strings.TrimRight(l, "\r")
+	for n, l := range strings.Split(normNL(string(b)), "\n") {
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue
 		}
@@ -219,8 +218,7 @@ func (t *tidy) untrackedTop(ctx context.Context) map[string]bool {
 	if err != nil {
 		return m
 	}
-	for _, l := range strings.Split(string(o), "\n") {
-		l = strings.TrimRight(l, "\r")
+	for _, l := range strings.Split(normNL(string(o)), "\n") {
 		if !strings.HasPrefix(l, "?? ") {
 			continue
 		}
@@ -232,13 +230,25 @@ func (t *tidy) untrackedTop(ctx context.Context) map[string]bool {
 	return m
 }
 
+func (t *tidy) act(kind, verb, p, why string, size int64) {
+	t.add(tidyAct{kind, verb, t.rel(p), why, size})
+}
+
+func (t *tidy) entries(r tidyRule) (string, []os.DirEntry) {
+	dir := t.folder(r.Folder)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return dir, nil
+	}
+	return dir, ents
+}
+
 // sweep handles the any/files/dirs/untracked modes: age, then size, never the newest keep_newest. A folder that holds a
 // checkout (.git) or a key/token/BIOS file anywhere inside is listed (keep), never moved. In untracked mode only
 // names on the table's pattern list act; any other untracked name is only listed.
 func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
-	dir := t.folder(r.Folder)
-	ents, err := os.ReadDir(dir)
-	if err != nil {
+	dir, ents := t.entries(r)
+	if ents == nil {
 		return
 	}
 	type unit struct {
@@ -259,14 +269,14 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 			continue
 		}
 		if strings.Contains(name, ".h7tidy") {
-			t.add(tidyAct{r.Kind, "keep", t.rel(p), "LEFTOVER of an interrupted tidy: rename it back by hand (drop the .h7tidy-... suffix) or delete it", 0})
+			t.act(r.Kind, "keep", p, "LEFTOVER of an interrupted tidy: rename it back by hand (drop the .h7tidy-... suffix) or delete it", 0)
 			continue
 		}
 		if tidyProtected(name) {
 			continue
 		}
 		if only != nil && !matchAny(r.Pattern, name) {
-			t.add(tidyAct{r.Kind, "keep", t.rel(p), "untracked, not on the stray list in tidy.tsv: listed only", 0})
+			t.act(r.Kind, "keep", p, "untracked, not on the stray list in tidy.tsv: listed only", 0)
 			continue
 		}
 		if !matchAny(r.Pattern, name) || matchAny(r.Skip, name) {
@@ -292,7 +302,7 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 				if ti.Git == "" {
 					what = "holds a key/token/BIOS file (" + ti.Prot + ")"
 				}
-				t.add(tidyAct{r.Kind, "keep", t.rel(p), what + ": listed, never moved", ti.Size})
+				t.act(r.Kind, "keep", p, what+": listed, never moved", ti.Size)
 				continue
 			}
 			if ti.Newest.IsZero() {
@@ -335,14 +345,14 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 
 func (t *tidy) discard(kind, p, why string, size int64) {
 	if t.Dry {
-		t.add(tidyAct{kind, "trash", t.rel(p), why, size})
+		t.act(kind, "trash", p, why, size)
 		return
 	}
 	if _, err := trashMove(t.Project, t.Now, p, kind, size); err != nil {
-		t.add(tidyAct{kind, "busy", t.rel(p), "not moved (in use?): " + shortErr(err), size})
+		t.act(kind, "busy", p, "not moved (in use?): "+shortErr(err), size)
 		return
 	}
-	t.add(tidyAct{kind, "trash", t.rel(p), why, size})
+	t.act(kind, "trash", p, why, size)
 }
 
 func shortErr(err error) string {
@@ -371,8 +381,7 @@ func (t *tidy) worktreeList(ctx context.Context) map[string]gitWT {
 		}
 		cur = gitWT{}
 	}
-	for _, l := range strings.Split(string(o), "\n") {
-		l = strings.TrimRight(l, "\r")
+	for _, l := range strings.Split(normNL(string(o)), "\n") {
 		switch {
 		case l == "":
 			flush()
@@ -408,9 +417,8 @@ func probeRename(dir string) error {
 
 // worktrees: finished work folders. Order of tests: cheap ones first; the first failing one keeps the folder.
 func (t *tidy) worktrees(ctx context.Context, r tidyRule) {
-	dir := t.folder(r.Folder)
-	ents, err := os.ReadDir(dir)
-	if err != nil {
+	dir, ents := t.entries(r)
+	if ents == nil {
 		return
 	}
 	known := t.worktreeList(ctx)
@@ -423,11 +431,11 @@ func (t *tidy) worktrees(ctx context.Context, r tidyRule) {
 			continue
 		}
 		if strings.Contains(e.Name(), ".h7tidy") {
-			t.add(tidyAct{r.Kind, "keep", t.rel(p), "LEFTOVER of an interrupted tidy: rename it back by hand (drop the .h7tidy-... suffix); its git link may be broken until then", 0})
+			t.act(r.Kind, "keep", p, "LEFTOVER of an interrupted tidy: rename it back by hand (drop the .h7tidy-... suffix); its git link may be broken until then", 0)
 			continue
 		}
 		if !isCheckout(p) {
-			t.add(tidyAct{r.Kind, "keep", t.rel(p), "folder without its own .git: listed for the PM, never moved", 0})
+			t.act(r.Kind, "keep", p, "folder without its own .git: listed for the PM, never moved", 0)
 			continue
 		}
 		wg.Add(1)
@@ -441,7 +449,7 @@ func (t *tidy) worktrees(ctx context.Context, r tidyRule) {
 }
 
 func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[string]gitWT) {
-	keep := func(why string, size int64) { t.add(tidyAct{r.Kind, "keep", t.rel(p), why, size}) }
+	keep := func(why string, size int64) { t.act(r.Kind, "keep", p, why, size) }
 	if ctx.Err() != nil {
 		return
 	}
@@ -497,8 +505,7 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		return
 	}
 	changed, odd := 0, []string{}
-	for _, l := range strings.Split(string(so), "\n") {
-		l = strings.TrimRight(l, "\r")
+	for _, l := range strings.Split(normNL(string(so)), "\n") {
 		switch {
 		case l == "":
 		case !strings.HasPrefix(l, "!! "):
@@ -535,19 +542,19 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 	}
 	why := fmt.Sprintf("ticket #%d closed, %s merged, clean", n, branchName(w))
 	if t.Dry {
-		t.add(tidyAct{r.Kind, "remove", t.rel(p), why, ti.Size})
+		t.act(r.Kind, "remove", p, why, ti.Size)
 		return
 	}
 	if err := probeRename(p); err != nil {
-		t.add(tidyAct{r.Kind, "busy", t.rel(p), "a process has it open: " + shortErr(err), ti.Size})
+		t.act(r.Kind, "busy", p, "a process has it open: "+shortErr(err), ti.Size)
 		return
 	}
 	var buf bytes.Buffer
 	if code := wtRemove(ctx, &buf, p, false); code != ExitPass {
-		t.add(tidyAct{r.Kind, "busy", t.rel(p), "git refused: " + shortErr(fmt.Errorf("%s", strings.TrimSpace(buf.String()))), ti.Size})
+		t.act(r.Kind, "busy", p, "git refused: "+shortErr(fmt.Errorf("%s", strings.TrimSpace(buf.String()))), ti.Size)
 		return
 	}
-	t.add(tidyAct{r.Kind, "remove", t.rel(p), why, ti.Size})
+	t.act(r.Kind, "remove", p, why, ti.Size)
 }
 
 func branchName(w gitWT) string {
@@ -559,9 +566,8 @@ func branchName(w gitWT) string {
 
 // gatewt: gate work folders older than the age, removed through git.
 func (t *tidy) gatewt(ctx context.Context, r tidyRule) {
-	dir := t.folder(r.Folder)
-	ents, err := os.ReadDir(dir)
-	if err != nil {
+	dir, ents := t.entries(r)
+	if ents == nil {
 		return
 	}
 	known := t.worktreeList(ctx)
@@ -573,7 +579,7 @@ func (t *tidy) gatewt(ctx context.Context, r tidyRule) {
 			continue
 		}
 		if strings.Contains(e.Name(), ".h7tidy") {
-			t.add(tidyAct{r.Kind, "keep", t.rel(p), "LEFTOVER of an interrupted tidy: rename it back by hand", 0})
+			t.act(r.Kind, "keep", p, "LEFTOVER of an interrupted tidy: rename it back by hand", 0)
 			continue
 		}
 		ti := walkInfo(ctx, p, "")
@@ -584,23 +590,23 @@ func (t *tidy) gatewt(ctx context.Context, r tidyRule) {
 			continue
 		}
 		if _, ok := known[norm(p)]; !ok {
-			t.add(tidyAct{r.Kind, "keep", t.rel(p), "not registered with git: left for the PM", ti.Size})
+			t.act(r.Kind, "keep", p, "not registered with git: left for the PM", ti.Size)
 			continue
 		}
 		if t.Dry {
-			t.add(tidyAct{r.Kind, "remove", t.rel(p), "gate work folder older than a day", ti.Size})
+			t.act(r.Kind, "remove", p, "gate work folder older than a day", ti.Size)
 			continue
 		}
 		if err := probeRename(p); err != nil {
-			t.add(tidyAct{r.Kind, "busy", t.rel(p), "a gate may be running in it", ti.Size})
+			t.act(r.Kind, "busy", p, "a gate may be running in it", ti.Size)
 			continue
 		}
 		if _, err := gitIn(ctx, t.Repo, "worktree", "remove", "--force", p); err != nil {
-			t.add(tidyAct{r.Kind, "busy", t.rel(p), "git refused: " + shortErr(err), ti.Size})
+			t.act(r.Kind, "busy", p, "git refused: "+shortErr(err), ti.Size)
 			continue
 		}
 		removed = true
-		t.add(tidyAct{r.Kind, "remove", t.rel(p), "gate work folder older than a day", ti.Size})
+		t.act(r.Kind, "remove", p, "gate work folder older than a day", ti.Size)
 	}
 	if removed {
 		gitIn(ctx, t.Repo, "worktree", "prune")
@@ -611,7 +617,7 @@ func (t *tidy) gatewt(ctx context.Context, r tidyRule) {
 func (t *tidy) rotate(r tidyRule) {
 	base := filepath.Join(t.folder(r.Folder), r.Pattern)
 	if _, err := os.Lstat(base + ".h7tidy-new"); err == nil {
-		t.add(tidyAct{r.Kind, "keep", t.rel(base) + ".h7tidy-new", "LEFTOVER of an interrupted rotation: it holds the log; rename it to " + r.Pattern + ".1 by hand", 0})
+		t.act(r.Kind, "keep", base+".h7tidy-new", "LEFTOVER of an interrupted rotation: it holds the log; rename it to "+r.Pattern+".1 by hand", 0)
 		return
 	}
 	fi, err := os.Lstat(base)
@@ -620,19 +626,20 @@ func (t *tidy) rotate(r tidyRule) {
 	}
 	why := fmt.Sprintf("over %d MB", r.MaxMB)
 	if t.Dry {
-		t.add(tidyAct{r.Kind, "rotate", t.rel(base), why, fi.Size()})
+		t.act(r.Kind, "rotate", base, why, fi.Size())
 		return
 	}
 	tmp := base + ".h7tidy-new"
+	busy := func(why string) { t.act(r.Kind, "busy", base, why, fi.Size()) }
 	if err := os.Rename(base, tmp); err != nil {
-		t.add(tidyAct{r.Kind, "busy", t.rel(base), "a writer has it open: " + shortErr(err), fi.Size()})
+		busy("a writer has it open: " + shortErr(err))
 		return
 	}
 	old := func(i int) string { return fmt.Sprintf("%s.%d", base, i) }
 	if _, err := os.Lstat(old(r.Keep)); err == nil {
 		if _, err := trashMove(t.Project, t.Now, old(r.Keep), r.Kind, 0); err != nil {
 			os.Rename(tmp, base)
-			t.add(tidyAct{r.Kind, "busy", t.rel(base), "old copy not moved: " + shortErr(err), fi.Size()})
+			busy("old copy not moved: " + shortErr(err))
 			return
 		}
 	}
@@ -643,17 +650,16 @@ func (t *tidy) rotate(r tidyRule) {
 	}
 	if err := os.Rename(tmp, old(1)); err != nil {
 		os.Rename(tmp, base)
-		t.add(tidyAct{r.Kind, "busy", t.rel(base), shortErr(err), fi.Size()})
+		busy(shortErr(err))
 		return
 	}
-	t.add(tidyAct{r.Kind, "rotate", t.rel(base), why, fi.Size()})
+	t.act(r.Kind, "rotate", base, why, fi.Size())
 }
 
 // expire: the only permanent delete (D-proc-240): DATE folders of the trash past the age.
 func (t *tidy) expire(ctx context.Context, r tidyRule) {
-	dir := t.folder(r.Folder)
-	ents, err := os.ReadDir(dir)
-	if err != nil {
+	dir, ents := t.entries(r)
+	if ents == nil {
 		return
 	}
 	for _, e := range ents {
@@ -683,11 +689,11 @@ func (t *tidy) expire(ctx context.Context, r tidyRule) {
 		why := fmt.Sprintf("in the trash %d days", int(t.Now.Sub(ref).Hours()/24))
 		if !t.Dry {
 			if err := rmTree(p); err != nil {
-				t.add(tidyAct{r.Kind, "busy", t.rel(p), "not deleted: " + shortErr(err), ti.Size})
+				t.act(r.Kind, "busy", p, "not deleted: "+shortErr(err), ti.Size)
 				continue
 			}
 		}
-		t.add(tidyAct{r.Kind, "expire", t.rel(p), why, ti.Size})
+		t.act(r.Kind, "expire", p, why, ti.Size)
 	}
 }
 

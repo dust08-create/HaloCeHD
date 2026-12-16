@@ -109,7 +109,7 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	for _, s := range sxBuild(files).Syms {
 		at, found := uint32(0), false
 		for _, c := range byName[s.Name] {
-			if (c.typ == 'T' || c.typ == 't' || c.typ == 'L') && (!found || c.addr < at) {
+			if c.isText() && (!found || c.addr < at) {
 				at, found = c.addr, true
 			}
 		}
@@ -279,6 +279,13 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	} else if !st.SameTree {
 		if rel, b := st.head("release"), st.Base; rel != nil && rel.A != nil && b != nil && b.A != nil && sha256hex(rel.A.Xbe) != sha256hex(b.A.Xbe) {
 			rep.ReleaseChanged = true
+		}
+	}
+	if added["xbe/release/bytes"] > 0 {
+		if r, _, rerr := readHWReceipt(e.Head); rerr == nil {
+			if why := hwParetoWin(&r, e.Head, bv); why != "" {
+				in.Paid = map[string]string{"xbe/release/bytes": why}
+			}
 		}
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
