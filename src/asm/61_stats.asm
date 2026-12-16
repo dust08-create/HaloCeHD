@@ -207,5 +207,13 @@ OV_TEXT_N     equ 4096
 %else
 OV_TEXT_N     equ 2048
 %endif
-st_wbuf:      times OV_TEXT_N dw 0           ; the wrap output (pf_ov.c ov_wrap)
-st_text:      times OV_TEXT_N dw 0
+; #843 S2: st_wbuf/st_text are virtual-only BSS at the top of .cave: no emitted bytes, so asm_end (and
+; xbe/release/bytes) drops by 4*OV_TEXT_N, and the XBE loader zero-fills [RawSize, VirtualSize) at boot.
+; $$ is the cave org. The C module must end at or below asm_bss_start (the #843 spec 3.4 build check).
+ASM_BSS_SIZE  equ 4*OV_TEXT_N
+asm_bss_start equ $$ + CAVE_SIZE - ASM_BSS_SIZE
+st_wbuf       equ asm_bss_start                 ; the wrap output (pf_ov.c ov_wrap)
+st_text       equ st_wbuf + 2*OV_TEXT_N
+%if st_text + 2*OV_TEXT_N != $$ + CAVE_SIZE
+%error "st_text does not end at the cave top"
+%endif

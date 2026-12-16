@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"os"
@@ -53,15 +54,10 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 					return fail("unexpected %s", pos[0])
 				}
 				if a.root == "" {
-					wd, err := os.Getwd()
-					if err != nil {
-						wd = "."
-					}
-					a.root = wd
+					a.root, _ = os.Getwd()
+					a.root = cmp.Or(a.root, ".")
 				}
-				if a.recipeDir == "" {
-					a.recipeDir = filepath.Join(a.root, "src", "recipe")
-				}
+				a.recipeDir = cmp.Or(a.recipeDir, filepath.Join(a.root, "src", "recipe"))
 				r, err := LoadRecipe(a.recipeDir)
 				if err != nil {
 					return fail("%v", err)
@@ -70,11 +66,10 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 				if err != nil {
 					return fail("%v", err)
 				}
-				if asJSON {
-					fmt.Fprint(c.Out, out)
-				} else {
-					fmt.Fprint(c.Out, summary(out))
+				if !asJSON {
+					out = summary(out)
 				}
+				fmt.Fprint(c.Out, out)
 				return ExitPass
 			}
 		},
@@ -94,16 +89,15 @@ func summary(line string) string {
 
 // jsonField returns the raw value text of a top-level key of one of our info lines (keys are plain ASCII words).
 func jsonField(line, key string) (string, bool) {
-	i := strings.Index(line, `"`+key+`": `)
-	if i < 0 {
+	_, rest, ok := strings.Cut(line, `"`+key+`": `)
+	if !ok {
 		return "", false
-	}
-	rest := line[i+len(key)+4:]
-	if end := strings.Index(rest, `, "`); end >= 0 && !strings.HasPrefix(rest, "[") {
-		return rest[:end], true
 	}
 	if strings.HasPrefix(rest, "[") {
 		return rest[:strings.Index(rest, "]")+1], true
+	}
+	if end := strings.Index(rest, `, "`); end >= 0 {
+		return rest[:end], true
 	}
 	return strings.TrimRight(rest, "}\n"), true
 }

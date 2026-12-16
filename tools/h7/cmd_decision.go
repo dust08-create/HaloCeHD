@@ -40,14 +40,9 @@ type ghIssue struct {
 	} `json:"comments"`
 }
 
-func decisionPattern(id string) *regexp.Regexp {
-	// Go has no lookaround: match the ID with its neighbours and test them by hand in findDecision.
-	return regexp.MustCompile(regexp.QuoteMeta(id))
-}
-
 // findDecision returns "#N title (body|comment url): line" for every line that names id exactly.
 func findDecision(issues []ghIssue, id string) []string {
-	pat := decisionPattern(id)
+	pat := regexp.MustCompile(regexp.QuoteMeta(id))
 	isWord := func(b byte) bool {
 		return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 	}

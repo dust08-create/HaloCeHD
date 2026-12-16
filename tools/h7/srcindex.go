@@ -41,10 +41,9 @@ type sxGlob struct {
 	Name, File string
 	Line       int
 	Typ        string
-	Dims       []string
+	Array      bool
 	IsStatic   bool
 	Local      bool // a function-local static
-	Scalar     int  // 0 unknown (C), 1 true, 2 false (asm data)
 	Summary    string
 }
 
@@ -81,8 +80,7 @@ var (
 	sxBraceRe   = regexp.MustCompile(`(?s)\{.*\}`)
 	sxTagOnlyRe = regexp.MustCompile(`^(?:struct|enum|union)\s+\w+$`)
 	sxDeclRe    = regexp.MustCompile(`(?s)^(?P<type>(?:(?:static|const|volatile|unsigned|signed|long|short)\s+)*(?:struct\s+\w+|enum\s+\w+|\w+))\s+(?P<rest>.+)`)
-	sxLhsRe     = regexp.MustCompile(`^(?P<ptr>(?:[\s*]|const\s+)*)(?P<name>[A-Za-z_]\w*)\s*(?P<dims>(?:\[[^\]]*\]\s*)*)$`)
-	sxDimRe     = regexp.MustCompile(`\[([^\]]*)\]`)
+	sxLhsRe     = regexp.MustCompile(`^(?:[\s*]|const\s+)*([A-Za-z_]\w*)\s*((?:\[[^\]]*\]\s*)*)$`)
 	sxLabelRe   = regexp.MustCompile(`^\s*([A-Za-z_][\w.]*)\s*:\s*(.*)`)
 	sxBareRe    = regexp.MustCompile(`(?i)^(\w+)\s+((?:times\s+.+?\s+)?(?:d[bwdq]|res[bwdq])\s+.+)`)
 	sxThunkRe   = regexp.MustCompile(`^GM_THUNK\s+(\w+),\s*(GM_\w+)`)
@@ -257,8 +255,7 @@ func (c *sxCScan) declaration(decl string, off, end int, local bool) {
 		if lm == nil {
 			continue
 		}
-		name := lm[sxLhsRe.SubexpIndex("name")]
-		dimsText := lm[sxLhsRe.SubexpIndex("dims")]
+		name, dimsText := lm[1], lm[2]
 		pos := off
 		if e := max(end, off); e <= len(c.clean) && off <= len(c.clean) {
 			if p := strings.Index(c.clean[off:e], name); p >= 0 {
@@ -266,11 +263,7 @@ func (c *sxCScan) declaration(decl string, off, end int, local bool) {
 			}
 		}
 		line := sxLineAt(c.starts, pos)
-		var dims []string
-		for _, d := range sxDimRe.FindAllStringSubmatch(dimsText, -1) {
-			dims = append(dims, d[1])
-		}
-		c.globals = append(c.globals, &sxGlob{Name: name, File: c.rel, Line: line, Typ: typ, Dims: dims, IsStatic: sxHasWord(typ, "static"),
+		c.globals = append(c.globals, &sxGlob{Name: name, File: c.rel, Line: line, Typ: typ, Array: dimsText != "", IsStatic: sxHasWord(typ, "static"),
 			Local: local, Summary: sxSummary(c.lines, line)})
 	}
 }
@@ -451,33 +444,19 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			continue
 		}
 		if d := sxDataRe.FindStringSubmatch(rest); d != nil {
-			count, hasCount := d[1], d[1] != ""
 			directive, value := d[2], d[3]
 			lower := strings.ToLower(directive)
-			n := fmt.Sprint(len(sxSplitArgs(value)))
+			arr := d[1] != "" || (lower == "db" && strings.ContainsAny(value, `"'`))
 			if strings.HasPrefix(lower, "res") {
-				n = value
-			}
-			if lower == "db" && strings.ContainsAny(value, `"'`) {
-				n = "bytes(" + value + ")"
+				arr = arr || value != "1"
+			} else {
+				arr = arr || len(sxSplitArgs(value)) != 1
 			}
 			if current >= 0 {
-				globals[current].Scalar = 2
+				globals[current].Array = true
 			} else {
-				ln := i + 1
-				if pendingLine > 0 {
-					ln = pendingLine
-				}
-				dim := n
-				if hasCount {
-					dim = count
-				}
-				sc := 2
-				if !hasCount && n == "1" {
-					sc = 1
-				}
-				globals = append(globals, &sxGlob{Name: name, File: rel, Line: ln, Typ: directive, Dims: []string{dim},
-					Scalar: sc, Summary: sxSummary(lines, ln)})
+				ln := cmp.Or(pendingLine, i+1)
+				globals = append(globals, &sxGlob{Name: name, File: rel, Line: ln, Typ: directive, Array: arr, Summary: sxSummary(lines, ln)})
 				current = len(globals) - 1
 			}
 			pendingLine = 0
@@ -784,7 +763,7 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 	byFile := map[string][]string{}
 	seen := map[string]bool{}
 	for _, g := range ix.Globals {
-		if g.Local || (len(g.Dims) > 0 && g.Scalar != 1) || sxExcluded[g.Name] || seen[g.Name] {
+		if g.Local || g.Array || sxExcluded[g.Name] || seen[g.Name] {
 			continue
 		}
 		fl, ok := byFile[g.File]

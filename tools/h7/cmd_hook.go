@@ -42,9 +42,8 @@ type pmGuardDecision struct {
 }
 
 type pmGuardInput struct {
-	ModelName string `json:"modelName"`
-	Cwd       string `json:"cwd"`
-	ToolCall  struct {
+	Cwd      string `json:"cwd"`
+	ToolCall struct {
 		Name string         `json:"name"`
 		Args map[string]any `json:"args"`
 	} `json:"toolCall"`

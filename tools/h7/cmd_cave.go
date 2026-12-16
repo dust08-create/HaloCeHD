@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -36,16 +37,11 @@ Example: h7 cave dev --opt O3`,
 				}
 				var fls []*Flavour
 				for _, n := range pos {
-					var f *Flavour
-					for i := range r.Flavours {
-						if r.Flavours[i].Name == n {
-							f = &r.Flavours[i]
-						}
-					}
-					if f == nil {
+					i := slices.IndexFunc(r.Flavours, func(f Flavour) bool { return f.Name == n })
+					if i < 0 {
 						return fail("unknown flavour %q", n)
 					}
-					fls = append(fls, f)
+					fls = append(fls, &r.Flavours[i])
 				}
 				if len(fls) == 0 {
 					for i := range r.Flavours {
@@ -102,10 +98,7 @@ Example: h7 cave dev --opt O3`,
 						code = ExitFail
 					}
 				}
-				verdict := "PASS"
-				if code != ExitPass {
-					verdict = "FAIL"
-				}
+				verdict := map[bool]string{true: "PASS", false: "FAIL"}[code == ExitPass]
 				names := make([]string, len(specs))
 				for i, sp := range specs {
 					names[i] = sp.fl.Name

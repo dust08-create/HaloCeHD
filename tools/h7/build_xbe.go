@@ -81,7 +81,14 @@ func xbeSections(d []byte) (base, sh int64, secs []xbeSection, err error) {
 	return
 }
 
+// addSection adds a section whose file bytes fill its whole virtual size (H7BOOT, H7KRNL).
 func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInfo, error) {
+	return addSectionRS(d, name, size, size, flags)
+}
+
+// addSectionRS adds a section of virtual size vs with only rs bytes in the file (#843): the loader zero-fills
+// [rs, vs), so a trailing zero tail costs no file bytes. vs and rs are page-rounded, rs clamped to [0x1000, vs].
+func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) ([]byte, secInfo, error) {
 	var none secInfo
 	base, sh, secs, err := xbeSections(d)
 	if err != nil {
@@ -122,8 +129,7 @@ func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInf
 	nameB := append([]byte(name), 0)
 	var namesBlob []byte
 	for _, s := range secs {
-		namesBlob = append(namesBlob, s.name...)
-		namesBlob = append(namesBlob, 0)
+		namesBlob = append(append(namesBlob, s.name...), 0)
 	}
 	newBlobStart := alignUp(refsEnd+int64(len(namesBlob))+int64(len(nameB)), 4)
 	shift := newBlobStart - blobStart
@@ -145,9 +151,8 @@ func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInf
 	}
 	va := alignUp(maxVA, 0x1000)
 	raw := alignUp(maxRaw, 0x1000)
-	if size%0x1000 != 0 {
-		size = alignUp(size, 0x1000)
-	}
+	vs = alignUp(vs, 0x1000)
+	rs = min(vs, max(0x1000, alignUp(rs, 0x1000)))
 	out := append([]byte(nil), slice(0, sh)...)
 	pack := func(v int64) error {
 		if v < 0 || v > 0xFFFFFFFF {
@@ -168,7 +173,7 @@ func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInf
 		out = append(out, s.digest[:]...)
 		cur += int64(len(s.name)) + 1
 	}
-	for _, v := range []int64{int64(flags), va, size, raw, size, cur, 0, base + refsStart + 2*head[n], base + refsStart + 2*(head[n]+1)} {
+	for _, v := range []int64{int64(flags), va, vs, raw, rs, cur, 0, base + refsStart + 2*head[n], base + refsStart + 2*(head[n]+1)} {
 		if err := pack(v); err != nil {
 			return nil, none, err
 		}
@@ -176,18 +181,12 @@ func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInf
 	zeros := func(k int64) { out = append(out, make([]byte, max(k, 0))...) }
 	zeros(20)
 	zeros(refsEnd - refsStart)
-	out = append(out, namesBlob...)
-	out = append(out, nameB...)
+	out = append(out, append(namesBlob, nameB...)...)
 	zeros(newBlobStart - int64(len(out)))
 	out = append(out, blob...)
 	zeros(firstRaw - int64(len(out)))
 	put32(out, 0x11C, n+1)
-	end := alignUp(newHdrEnd, 0x1000)
-	if end >= firstRaw {
-		put32(out, 0x108, firstRaw)
-	} else {
-		put32(out, 0x108, end)
-	}
+	put32(out, 0x108, min(alignUp(newHdrEnd, 0x1000), firstRaw))
 	for _, off := range xbeHdrPtrs {
 		v, err := u32At(out, int64(off))
 		if err != nil {
@@ -201,11 +200,11 @@ func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInf
 	if err != nil {
 		return nil, none, err
 	}
-	put32(out, 0x10C, max(int64(old), va+size-base))
+	put32(out, 0x10C, max(int64(old), va+vs-base))
 	body := slice(firstRaw, int64(len(d)))
 	rel := min(max(raw-firstRaw, 0), int64(len(body)))
 	out = append(out, body[:rel]...)
-	zeros(size)
+	zeros(rs)
 	out = append(out, body[rel:]...)
-	return out, secInfo{va: va, vs: size, raw: raw, rs: size}, nil
+	return out, secInfo{va: va, vs: vs, raw: raw, rs: rs}, nil
 }
