@@ -377,6 +377,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/ea_skin.c"                    /* hardware edge AA for far skinned characters behind the ea_skin poke (#796: a --det-ctr build's) */
 #endif
 #include "dev/burst.c"                      /* frame burst capture behind the burst_cmd poke (dev) */
+#include "dev/hit.c"                        /* #964: one-shot entry probes for changed functions (dev only; xbx arms them in the .xbe) */
 #endif
 #ifdef PLAYTEST
 #include "playtest/playtest.c"                   /* playtest flavour (frame-time ring, state.txt formatter) */
