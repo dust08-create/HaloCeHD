@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // addSection adds the .cave section to the stock XBE: a port of git:archive/gate-pre-h7:gate/crates/build/src/xbe.rs `add_section`, which is a
@@ -208,4 +209,120 @@ func addSection(d []byte, name string, size int64, flags uint32) ([]byte, secInf
 	zeros(size)
 	out = append(out, body[rel:]...)
 	return out, secInfo{va: va, vs: size, raw: raw, rs: size}, nil
+}
+
+// #976 (StellarOS BIOS compatibility): relocate the XBE's KernelImageThunkAddress (0x158) to
+// OCC_h7_kthunk inside .cave, containing Halo CE's 134 original ordinals followed by the 7 extra
+// ordinals needed by H7BOOT (not imported by stock Halo CE) and a 0 terminator, and redirect XBE
+// EntryPoint (0x128) to h7_xbe_entry, which copies the 134 resolved Halo CE thunks back to
+// 0x001D6620 before jumping to Halo CE's original EntryPoint (0x00015CC9).
+const (
+	xbeEntryKey      uint32 = 0xA8FC57AB
+	xbeThunkKey      uint32 = 0x5B6D40B6
+	xbeOrigEntryVA   uint32 = 0x00015CC9
+	xbeOrigThunkVA   uint32 = 0x001D6620
+	xbeOrigThunkCnt         = 134
+)
+
+var extraKernelOrdinals = [...]uint32{
+	45,  // HalReadSMBusValue
+	154, // KeSystemTime
+	174, // MmIsAddressValid
+	177, // MmMapIoSpace
+	183, // MmUnmapIoSpace
+	324, // XboxKrnlVersion
+	326, // XeImageFileName
+}
+
+// caveMapSym looks up a label (3 fields: real virt name) or equate (2 fields: val name) in a nasm map.
+func caveMapSym(mapText, name string) (int64, bool) {
+	for _, l := range strings.Split(normNL(mapText), "\n") {
+		w := strings.Fields(l)
+		if len(w) == 3 && w[2] == name {
+			return hexOf(w[1])
+		}
+		if len(w) == 2 && w[1] == name {
+			return hexOf(w[0])
+		}
+	}
+	return 0, false
+}
+
+func extendKernelThunks(x []byte, cave secInfo, mapText string) error {
+	entryVA, ok := caveMapSym(mapText, "h7_xbe_entry")
+	if !ok {
+		return fmt.Errorf("xbe: h7_xbe_entry label not found in cave map")
+	}
+	kthunkVA, ok := caveMapSym(mapText, "OCC_h7_kthunk")
+	if !ok {
+		return fmt.Errorf("xbe: OCC_h7_kthunk symbol not found in cave map")
+	}
+	epEnc, err := u32At(x, 0x128)
+	if err != nil {
+		return err
+	}
+	if ep := epEnc ^ xbeEntryKey; ep != xbeOrigEntryVA {
+		return fmt.Errorf("xbe: unexpected stock EntryPoint 0x%08x (want 0x%08x)", ep, xbeOrigEntryVA)
+	}
+	ktEnc, err := u32At(x, 0x158)
+	if err != nil {
+		return err
+	}
+	origThunkVA := ktEnc ^ xbeThunkKey
+	if origThunkVA != xbeOrigThunkVA {
+		return fmt.Errorf("xbe: unexpected stock KernelImageThunkAddress 0x%08x (want 0x%08x)", origThunkVA, xbeOrigThunkVA)
+	}
+	_, _, secs, err := xbeSections(x)
+	if err != nil {
+		return err
+	}
+	var origRaw int64 = -1
+	for _, s := range secs {
+		va, vs, raw := int64(s.words[1]), int64(s.words[2]), int64(s.words[3])
+		if int64(origThunkVA) >= va && int64(origThunkVA) < va+vs {
+			origRaw = raw + (int64(origThunkVA) - va)
+			break
+		}
+	}
+	if origRaw < 0 {
+		return fmt.Errorf("xbe: stock KernelImageThunkAddress 0x%08x is not in any section", origThunkVA)
+	}
+	var origOrds []uint32
+	for i := int64(0); ; i++ {
+		v, err := u32At(x, origRaw+i*4)
+		if err != nil {
+			return err
+		}
+		if v == 0 {
+			break
+		}
+		origOrds = append(origOrds, v)
+		if len(origOrds) > 512 {
+			return fmt.Errorf("xbe: stock kernel thunk table is not terminated")
+		}
+	}
+	if len(origOrds) != xbeOrigThunkCnt {
+		return fmt.Errorf("xbe: stock kernel thunk table has %d entries (want %d)", len(origOrds), xbeOrigThunkCnt)
+	}
+	total := len(origOrds) + len(extraKernelOrdinals) + 1
+	kthunkOff := cave.raw + (kthunkVA - cave.va)
+	if kthunkVA < cave.va || kthunkVA+int64(total*4) > cave.va+cave.rs || kthunkOff < 0 || kthunkOff+int64(total*4) > int64(len(x)) {
+		return fmt.Errorf("xbe: OCC_h7_kthunk (0x%x, %d dwords) does not fit inside .cave (0x%x+0x%x)", kthunkVA, total, cave.va, cave.rs)
+	}
+	if entryVA < cave.va || entryVA >= cave.va+cave.rs {
+		return fmt.Errorf("xbe: h7_xbe_entry (0x%x) is outside .cave (0x%x+0x%x)", entryVA, cave.va, cave.rs)
+	}
+	pos := int(kthunkOff)
+	for _, v := range origOrds {
+		put32(x, pos, int64(v))
+		pos += 4
+	}
+	for _, ord := range extraKernelOrdinals {
+		put32(x, pos, int64(0x80000000|ord))
+		pos += 4
+	}
+	put32(x, pos, 0) // terminator
+	put32(x, 0x158, int64(uint32(kthunkVA)^xbeThunkKey))
+	put32(x, 0x128, int64(uint32(entryVA)^xbeEntryKey))
+	return nil
 }

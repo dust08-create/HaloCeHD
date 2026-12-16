@@ -21,21 +21,31 @@
 
 static const char ks_skip_path[] = "\\??\\D:\\kswap.skip";
 /* Any open error (not found, no media, anything) counts as no marker: the switch runs. Only a successful read-only open skips it. */
-static u32 ks_marker(void)                                       /* 1 = the skip marker file exists beside the xbe (D-arch-303, D-arch-318); D: is made usable by fx_open itself */
+static u32 ks_marker(void)                                       /* 1 = the skip marker file exists beside the xbe or at D:\kswap.skip (D-arch-303, D-arch-318) */
 {
     void *h;
+#ifdef BOOT_SEC
+    if (bs_skip()) return 1;
+    if (sw_open(ks_skip_path, sizeof ks_skip_path - 1u, 1u, 0x60u, &h) < 0 || !h) return 0;
+    sw_close(h);
+    return 1;
+#else
     if (fx_open(ks_skip_path, sizeof ks_skip_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80) < 0) return 0;
     fx_close(h);
     return 1;
+#endif
 }
 static void ks_boot(void)
 {
-    struct fx_astr *img; void *h = 0; u8 *buf; u32 at[2], i, raw = 0, rsz = 0, sz = 0, mode, act;
+    struct fx_astr *img; u8 *buf; u32 i, raw = 0, rsz = 0, sz = 0, mode, act;
+#ifdef BOOT_SEC
+    swap_bind();                                                   /* #976: bind kthunk from h7_kthunk[] FIRST (ks_idcheck, ks_marker, ksw_run all use it) */
+#endif
     ks_idcheck();
     mode = ks_id != 1u && !ks_marker();                            /* our kernel: no file is opened at all */
     act = ks_front(mode);
     if (act == KA_NOOP) return;
-    if (act == KA_GO) { swap_bind(); ksw_run(); }                  /* the kernel calls from its export table first; ksw_run does not return: the swap, or a refusal that ends at the dashboard */
+    if (act == KA_GO) { swap_bind(); ksw_run(); }                  /* ksw_run does not return: the swap, or a refusal that ends at the dashboard */
     if (ks_state) return;
 #ifdef KS_SIZE
     struct kexpect ex;
@@ -44,25 +54,45 @@ static void ks_boot(void)
     sz = ex.size;
     if (!ks_find(&raw, &rsz)) { ks_state = 2; return; }
     if (rsz < sz) { ks_state = 6; return; }
+#ifdef BOOT_SEC
+    img = (struct fx_astr *)kthunk[K_IMAGENAME];                   /* XeImageFileName (326) via XBE thunk table */
+#else
     img = (struct fx_astr *)kx_export(326);                        /* XeImageFileName: \Device\Harddisk0\Partition1\...\<this>.xbe */
+#endif
     if (!img || !img->buf || !img->len) { ks_state = 3; return; }
     buf = (u8 *)dv_contig_alloc(sz, 0, GS_HIGHEST, 0x1000, 0x04);
     if (!buf) { ks_state = 5; return; }
-    if (fx_open(img->buf, img->len, &h, 0x80100000u, 1, 0x60, 0x80) < 0) ks_state = 3;
-    else {
-        at[0] = raw; at[1] = 0;
-        i = fx_io(h, 0, buf, sz, at);
-        fx_close(h);
-        if (!i) ks_state = 4;
+#ifdef BOOT_SEC
+    {
+        u32 nread = 0, rc = read_file_at(img->buf, img->len, raw, buf, sz, &nread);
+        if (rc) ks_state = 3;
+        else if (nread != sz) ks_state = 4;
         else {
             sha256(buf, sz, got);
             for (i = 0; i < 32u && got[i] == ex.sha[i]; i++) ;
             ks_state = i == 32u ? 1u : 7u;
         }
     }
+#else
+    {
+        void *h = 0; u32 at[2];
+        if (fx_open(img->buf, img->len, &h, 0x80100000u, 1, 0x60, 0x80) < 0) ks_state = 3;
+        else {
+            at[0] = raw; at[1] = 0;
+            i = fx_io(h, 0, buf, sz, at);
+            fx_close(h);
+            if (!i) ks_state = 4;
+            else {
+                sha256(buf, sz, got);
+                for (i = 0; i < 32u && got[i] == ex.sha[i]; i++) ;
+                ks_state = i == 32u ? 1u : 7u;
+            }
+        }
+    }
+#endif
     dv_contig_free((u32)buf, sz);
 #else
-    (void)img; (void)h; (void)buf; (void)at; (void)i; (void)raw; (void)rsz; (void)sz;
+    (void)img; (void)buf; (void)i; (void)raw; (void)rsz; (void)sz;
     ks_state = 8;
 #endif
 }

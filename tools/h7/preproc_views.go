@@ -259,7 +259,7 @@ func allocCompile(ctx context.Context, root, cc string, flags []string, def allo
 }
 
 func allocCompileRun(ctx context.Context, root, cc string, flags []string, def allocViewDef, src string) (*allocView, error) {
-	args := []string{"-E"}
+	args := []string{"-E", "-DBOOT_VA=0"}
 	args = append(args, flags...)
 	for _, d := range def.Defines {
 		args = append(args, "-D"+d)

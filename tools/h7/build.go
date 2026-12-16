@@ -145,8 +145,8 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		if sp.kern, err = loadKernelPin(root); err != nil {
 			return nil, err
 		}
-		if sp.kern != nil && contains(fl.CDefines, "TELEM") {
-			sp.defines = append(sp.defines, sp.kern.defines()...) // the dev reader checks what it read against the pin (src/dev/kread.c)
+		if sp.kern != nil {
+			sp.defines = append(sp.defines, sp.kern.defines()...) // every flavour carries the pin (src/dev/boot_sec.c, src/dev/kread.c)
 		}
 	}
 	sp.cave = r.caveSize(fl, opt)
@@ -296,14 +296,9 @@ func (r *Recipe) flavourTag(base string, fl *Flavour, owner, dbg, det bool) stri
 // ---------------------------------------------------------------------------------------------------------------
 // the cave
 
-// bootVA (#900, S5d of #889) is where the boot-only section H7BOOT sits: right after the cave, page aligned. 0: no such section. Only a --det-ctr build has one (the kernel
-// switch, src/dev/boot_sec.c): the game's loader skips it (flags 5: writable, executable, not preloaded); src/dev/bootsec.c loads it with XeLoadSection, runs it, frees it.
-func (sp *spec) bootVA() int64 {
-	if contains(sp.defines, "DETCTR") {
-		return sp.r.Image.Org + alignUp(sp.cave, 0x1000)
-	}
-	return 0
-}
+// bootVA (#900, #889 S5e) is where the boot-only section H7BOOT sits: right after the cave, page aligned (every flavour;
+// the kernel switch, src/dev/boot_sec.c): the game's loader skips it (flags 5: writable, executable, not preloaded); src/dev/bootsec.c loads it with XeLoadSection, runs it, frees it.
+func (sp *spec) bootVA() int64 { return sp.r.Image.Org + alignUp(sp.cave, 0x1000) }
 
 // assembleCave lays out the cave of one flavour, the single copy of the layout (the C module, then nasm over the
 // wrapper): the cave bytes and the map text. tp is a per-run directory; nasm runs in it with relative file names, so
@@ -454,6 +449,9 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: info.rs, over: over}
 	}
 	copy(x[info.raw:], cave)
+	if err := extendKernelThunks(x, info, mapText); err != nil {
+		return nil, err
+	}
 	var boot secInfo
 	if sp.bootVA() != 0 { // the section after the cave, before H7KRNL
 		bb, err := os.ReadFile(filepath.Join(tp, "gen", "boot.bin"))

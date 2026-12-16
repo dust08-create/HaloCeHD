@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
- * swap.c - #827 (#806 S4c, D-arch-296), #841 (S4d), #895 (S5c): the game's own switch to our kernel, in the game's cave. TELEM + DETCTR builds only (#included by occ.c after kread.c; 0 bytes in
- * release, playtest and a normal dev build).
+ * swap.c - #827 (#806 S4c, D-arch-296), #841 (S4d), #895 (S5c), #889 (S5e): the game's own switch to our kernel. Every flavour, inside the boot-only section H7BOOT (#included by
+ * src/dev/boot_sec.c; 0 bytes in the resident cave, the section is freed after the boot).
  *
  * MIT, clean room (#895): nothing under loader/ (GPL-2.0-only, the standalone probe1) is compiled into the .xbe any more. This file and swap_core.c, swap_hw.c were written from the behaviour in
  * docs/modules/loader.md, the hand-over record's format, FIPS 180-4 and the PC tests, not from the loader's sources (what was read of loader/ is listed in the headers of swap_core.c and swap_hw.c; the font table of swap_hw.c is open, see there).
@@ -22,7 +22,14 @@ enum { K_RAISEIRQL, K_SMB_READ, K_TOFIRMWARE, K_MMALLOC, K_MMPHYS, K_MMVALID, K_
 static const u16 sw_ord[K_COUNT] = { 160, 45, 49, 166, 173, 174, 181, 177, 183, 324, 326, 2, 3, 190, 219, 187, 196, 154 };
 u32 kthunk[K_COUNT + 1];                 /* the kernel's entry points, filled by swap_bind */
 #define SW_SC __attribute__((stdcall))
-u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot) { return dv_contig_alloc(bytes, lowest, highest, align, prot); } /* (#841) the cave's dev memory (dv_mem, the cap), not a kernel allocator of its own: the staging block and the screen buffer */
+/* (#841) the staging block and the screen buffer. #889 S5e: from the boot section (BOOT_SEC: every flavour) the kernel's MmAllocateContiguousMemoryEx itself (kthunk, swap_bind), so release and
+ * playtest link no dev memory (dv_mem.c); nothing is given back, and nothing needs to be: after k_alloc the run either swaps or refuses to the dashboard (ksw_run never returns to the game).
+ * Elsewhere (the PC tests' builds) the cave's dev memory as before (dv_mem, the cap). */
+#ifdef BOOT_SEC
+u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot) { return ((u32(SW_SC *)(u32, u32, u32, u32, u32))kthunk[K_MMALLOC])(bytes, lowest, highest, align, prot); }
+#else
+u32 k_alloc(u32 bytes, u32 lowest, u32 highest, u32 align, u32 prot) { return dv_contig_alloc(bytes, lowest, highest, align, prot); }
+#endif
 u32 k_phys(u32 va) { return ((u32(SW_SC *)(u32))kthunk[K_MMPHYS])(va); }
 u32 k_valid(u32 va) { return ((u32(SW_SC *)(u32))kthunk[K_MMVALID])(va) & 0xFF; }
 #undef SW_SC
@@ -30,11 +37,39 @@ u32 k_valid(u32 va) { return ((u32(SW_SC *)(u32))kthunk[K_MMVALID])(va) & 0xFF; 
 #include "swap_hw.c"
 
 
-/* The kernel's entry points from its export table (the data imports, XeImageFileName and the like, become their addresses, as the xbe loader does for probe1). */
+/* The kernel's entry points: in H7BOOT (BOOT_SEC), read directly from the XBE's extended kernel import thunk table
+ * h7_kthunk[] (resolved by Stock, Cerbios, StellarOS, and OXOS — including Stellar 0xC10Dxxxx hooks, with zero
+ * 0x80010000 export-table walks). In PC tests (!BOOT_SEC), read from the fake kernel's export table. */
+#ifdef BOOT_SEC
+static const u8 sw_idx[K_COUNT] = {
+    91,  /* 160 KfRaiseIrql */
+    134, /*  45 HalReadSMBusValue (extra) */
+    48,  /*  49 HalReturnToFirmware */
+    66,  /* 166 MmAllocateContiguousMemoryEx */
+    99,  /* 173 MmGetPhysicalAddress */
+    136, /* 174 MmIsAddressValid (extra) */
+    29,  /* 181 MmQueryStatistics */
+    137, /* 177 MmMapIoSpace (extra) */
+    138, /* 183 MmUnmapIoSpace (extra) */
+    139, /* 324 XboxKrnlVersion (extra) */
+    140, /* 326 XeImageFileName (extra) */
+    104, /*   2 AvSendTVEncoderOption */
+    105, /*   3 AvSetDisplayMode */
+    53,  /* 190 NtCreateFile */
+    52,  /* 219 NtReadFile */
+    11,  /* 187 NtClose */
+    65,  /* 196 NtDeviceIoControlFile */
+    135  /* 154 KeSystemTime (extra) */
+};
+#endif
 void swap_bind(void)
 {
     u32 i;
+#ifdef BOOT_SEC
+    for (i = 0; i < K_COUNT; i++) kthunk[i] = h7_kthunk[sw_idx[i]];
+#else
     for (i = 0; i < K_COUNT; i++) kthunk[i] = (u32)kx_export(sw_ord[i]);
+#endif
 }
 
 /* The pinned kernel (src/recipe/kernel.tsv, -D by the build): size and SHA-256 as bytes. 0 when the build carries no pin. */
@@ -84,8 +119,8 @@ u32 swap_prepare(const struct swap_in *in, u32 *which)
 }
 
 /* ======================= #841 S4d (D-arch-311..313): the game switches to our kernel from the cave =======================
- * Where: ks_boot (kread.c), called by ks_first, the first statement of fx_ini_load (after the kernel exports resolve; before the ini read, SV_BOOT and ud_boot, so nothing is written on
- * the host kernel before the quiesce, #891; dev_boot only stores pointers). The swap is on unless the marker file D:\kswap.skip exists beside the xbe (D-arch-303, D-arch-318; the ini key kswap= and the dry mode are gone, D-arch-324). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
+ * Where: boot_main (boot_sec.c: release and playtest directly; dev through kread.c's ks_boot), called by ks_first, the first statement of fx_ini_load (after the kernel exports resolve; before the ini read, SV_BOOT and ud_boot, so nothing is written on
+ * the host kernel before the quiesce, #891; dev_boot only stores pointers). The swap is on unless the marker file D:\kswap.skip exists beside the xbe (playtest and dev only: a release build never looks, #889 S5e, D-arch-316; D-arch-303, D-arch-318; the ini key kswap= and the dry mode are gone, D-arch-324). The order is probe1's, with this file's sources: the host's partitions (read only), a staging block (stage_alloc), the section H7KRNL of the
  * RUNNING xbe read once straight into it (read_file_at: FILE_OPEN, read access, one open), SHA-256 against the pin, the live-range list (adjacent pages merged), stage_build (hand-over
  * record version 5, the key argument 0), the device quiesce and the trampoline. A refusal draws 'KSWAP REFUSED: <reason>' and 'NOTHING STARTED, NOTHING WRITTEN', waits 20 s and goes to the
  * host's dashboard; nothing was written (D-arch-311); no tray guard (D-arch-312: an agent puts the marker file); the swap costs +3-5 s once per cold start (D-arch-313).
@@ -128,8 +163,33 @@ void ks_idcheck(void)
     struct kexpect ex;
     const u8 *b; u32 i;
     swap_pin(&ex);
+#ifdef BOOT_SEC
+    {
+        const u8 *kb = (const u8 *)0x80010000u;
+        u32 nt, ed, base_ord, nf, fn_rva, idx, rva;
+        /* #976: StellarOS strips (or unmaps) the kernel PE header at 0x80010000. Always probe via MmIsAddressValid
+         * (k_valid, imported from h7_kthunk[]) before every read; an unmapped or stripped header (empty export
+         * directory / count 0) immediately classifies as host kernel (ks_id = 3 -> KA_GO swap to OXOS). */
+        if (!kthunk[K_MMVALID] || !k_valid(0x80010000u)) { ks_id = 3; return; }
+        nt = *(const u32 *)(kb + 0x3Cu);
+        if (nt < 0x40u || nt > 0x1000u || !k_valid(0x80010000u + nt + 0x7Cu)) { ks_id = 3; return; }
+        if (*(const u32 *)(kb + nt) != 0x4550u) { ks_id = 3; return; }
+        ed = *(const u32 *)(kb + nt + 0x78u);
+        if (!ed || ed >= 0x200000u || !k_valid(0x80010000u + ed + 0x20u)) { ks_id = 3; return; }
+        base_ord = *(const u32 *)(kb + ed + 0x10u);
+        nf = *(const u32 *)(kb + ed + 0x14u);
+        fn_rva = *(const u32 *)(kb + ed + 0x1Cu);
+        if (!nf || !fn_rva || fn_rva >= 0x200000u || 447u < base_ord) { ks_id = 3; return; }
+        idx = 447u - base_ord;
+        if (idx >= nf || !k_valid(0x80010000u + fn_rva + 4u * idx)) { ks_id = 3; return; }
+        rva = *(const u32 *)(kb + fn_rva + 4u * idx);
+        if (!rva || rva >= 0x200000u || !k_valid(0x80010000u + rva) || !k_valid(0x80010000u + rva + 47u)) { ks_id = 3; return; }
+        b = kb + rva;
+    }
+#else
     if (!kx_has(447u)) { ks_id = 3; return; }
     b = (const u8 *)kx_export(447u);
+#endif
     if (*(const u32 *)b != 0x494B584Fu || *(const u32 *)(b + 4) != 48u || *(const u32 *)(b + 8) != 1u) { ks_id = 5; return; }
     if (!(*(const u32 *)(b + 12) & 1u)) { ks_id = 4; return; }
     ks_idw = (u32)b[16] << 24 | (u32)b[17] << 16 | (u32)b[18] << 8 | b[19];
@@ -359,10 +419,18 @@ static u32 ks_dlink(char *b, u32 cap)
     static char nm[] = "\\??\\D:";
     void *h = 0; s32 r; u32 n;
     ln.len = 6; ln.max = 7; ln.buf = nm; oa.root = 0; oa.name = &ln; oa.attr = 0x40u;
+#ifdef BOOT_SEC
+    if (!h7_kthunk[50u] || !h7_kthunk[49u]) return 0;
+    if (((s32 (SW_SC *)(void **, void *))h7_kthunk[50u])(&h, &oa) < 0 || !h) return 0;     /* NtOpenSymbolicLinkObject (203) */
+    tg.len = 0; tg.max = (u16)(cap - 1u); tg.buf = b;
+    r = ((s32 (SW_SC *)(void *, void *, u32 *))h7_kthunk[49u])(h, &tg, 0);                 /* NtQuerySymbolicLinkObject (215) */
+    ((s32 (SW_SC *)(void *))kthunk[K_NTCLOSE])(h);                                        /* NtClose (187) */
+#else
     if (((s32 (SW_SC *)(void **, void *))kx_export(203))(&h, &oa) < 0 || !h) return 0;     /* NtOpenSymbolicLinkObject */
     tg.len = 0; tg.max = (u16)(cap - 1u); tg.buf = b;
     r = ((s32 (SW_SC *)(void *, void *, u32 *))kx_export(215))(h, &tg, 0);                 /* NtQuerySymbolicLinkObject */
     ((s32 (SW_SC *)(void *))kx_export(187))(h);                                           /* NtClose */
+#endif
     if (r < 0 || tg.len >= cap) return 0;
     for (n = tg.len; n && b[n - 1u] == '\\'; n--) ;
     b[n] = 0;
@@ -374,7 +442,7 @@ void __attribute__((noreturn)) ksw_run(void)
 {
     static struct ksw K;                      /* (static: it is bss, and the frame stays small) */
     u32 raw = 0, rsz = 0, code, screen;
-    struct fx_astr *img = (struct fx_astr *)kx_export(326); /* XeImageFileName: this xbe's own path */
+    struct fx_astr *img = (struct fx_astr *)kthunk[K_IMAGENAME]; /* XeImageFileName (326): this xbe's own path */
     u32 d[2];
     volatile u32 *kt = (volatile u32 *)kthunk[K_SYSTIME];
     led_raw(LED_ALIVE);

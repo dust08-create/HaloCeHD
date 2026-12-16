@@ -214,6 +214,13 @@ func TestTagRules(t *testing.T) {
 	}
 	sp, err = resolve(&buildArgs{}, r, "/x", "dev", "t1dev")
 	errIf(t, err != nil || contains(sp.defines, "DETCTR"), "a normal dev build has no DETCTR: %v %v", err, sp.defines)
+	// #889 S5e: every flavour carries H7BOOT (bootVA != 0) and the kernel pin (KS_SIZE, KS_H0..7)
+	repoRoot := filepath.Join("..", "..")
+	for _, c := range []struct{ fl, tag string }{{"release", "t1"}, {"playtest", "t1p"}, {"dev", "t1dev"}} {
+		sp, err = resolve(&buildArgs{}, r, repoRoot, c.fl, c.tag)
+		errIf(t, err != nil || sp.bootVA() == 0 || !strings.Contains(strings.Join(sp.defines, ","), "KS_SIZE="),
+			"%s: bootVA 0x%x, defines %v, err %v", c.fl, sp.bootVA(), sp.defines, err)
+	}
 }
 
 func TestSymsInc(t *testing.T) {
