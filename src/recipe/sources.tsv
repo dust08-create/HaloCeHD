@@ -7,5 +7,4 @@ src/features/shadows.c	feature	0
 src/hal/rt.c	hal	1
 src/hal/scis.c	hal	1
 src/hal/proj.c	hal	0
-src/hal/proj_tri.c	hal	0
 src/occ.c	occ	0

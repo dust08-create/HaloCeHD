@@ -41,9 +41,6 @@ static inline stock_ptr_t stk_ptr(uint32_t va) { stock_ptr_t p = { va }; return 
 #define STK_SCREEN_BOUNDS   0x2FC6F4u   /* window viewport, s16 y0 @+0, x0 @+2, y1 @+4, x1 @+6 (0x7E8A0 builds the target-0 viewport from it) */
 #define STK_RENDER_CAMERA   0x2FEB90u   /* render_camera_global: the window desc copy of the current window; +0x2C window rect, +0x34 title-safe rect (s16 y0, x0, y1, x1 each; 0x2FEBBC / 0x2FEBC4) (re/names.tsv) */
 #define STK_FR_VERTS        0x2FC7FCu   /* rasterizer_frustum world_vertices[5] (3 f32 each) */
-#define STK_BSP_IB_PTR      0x27FBB0u   /* BSP index buffer (D3D IB, Data +4) used by the env draws 0x7A3D0 */
-#define STK_SLOT_TABLE      0x27CBA8u   /* env draw slot table, 12 B per list id, base index first dword */
-#define STK_STRIDE_TABLE    0x1E0AB4u   /* s16 vertex stride per vertex type 0..11 */
 
 /* ---- D3D device layout (offsets from [STK_D3D_DEV_PTR]; 197e capstone reads) ---- */
 #define STK_DEV_PUT         0x0000u     /* push-buffer Put */
@@ -75,9 +72,6 @@ _Static_assert(offsetof(struct stock_shadow, v) == 0x1Cu, "shadow v");
 _Static_assert(offsetof(struct stock_shadow, w) == 0x28u, "shadow w");
 _Static_assert(offsetof(struct stock_shadow, c) == 0x34u, "shadow centre");
 _Static_assert(offsetof(struct stock_shadow, r) == 0x40u, "shadow r");
-/* Receiver VB descriptor (arg 3 of 0x7A3D0): s16 vertex type @+0, D3D vertex buffer @+0x10 */
-#define STK_VBD_TYPE        0x00u
-#define STK_VBD_VB          0x10u
 /* the camera the window is drawn with */
 struct stock_cam { float pos[3], fwd[3], up[3]; uint8_t mirrored; float frv[5][3]; int16_t sb[4]; };
 
@@ -109,10 +103,6 @@ static inline void stk_cam(struct stock_cam *o)
     for (i = 0; i < 15u; i++) o->frv[i / 3u][i % 3u] = v[i];
     for (i = 0; i < 4u; i++) o->sb[i] = b[i];
 }
-/* receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor)) */
-static inline stock_ptr_t stk_bsp_ib(void) { return stk_ptr(stk_rd32(stk_ptr(STK_BSP_IB_PTR))); }
-static inline uint32_t stk_slot_base(uint32_t list) { return stk_rd32(stk_ptr(STK_SLOT_TABLE + list * 12u)); }
-static inline int32_t stk_vtype_stride(uint32_t t) { return (int16_t)stk_rd16(stk_ptr(STK_STRIDE_TABLE + t * 2u)); }
 #else
 uint32_t stk_rd32(stock_ptr_t p);
 uint16_t stk_rd16(stock_ptr_t p);
@@ -126,8 +116,5 @@ void stk_d3d_set_rt(stock_ptr_t colour, stock_ptr_t depth);
 void stk_d3d_set_vp(const struct stock_d3d_vp *vp);
 void stk_shadow(stock_ptr_t p, struct stock_shadow *o);
 void stk_cam(struct stock_cam *o);
-stock_ptr_t stk_bsp_ib(void);
-uint32_t stk_slot_base(uint32_t list);
-int32_t stk_vtype_stride(uint32_t t);
 #endif
 #endif

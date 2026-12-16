@@ -4,7 +4,7 @@
 
 Reduce shadow blur work when the shadow occupies little of the window (`shd_walk_begin`).
 Select the matching caster or blurred texture for receivers (`shd_tex_index`).
-Keep receiver scissoring isolated behind typed projection and target helpers (`shd_scis_life`).
+Receivers are drawn as stock: no receiver clip, skip or scissor (#845 removed the disabled paths; git history has them).
 Draw every shadow of a window into one bound atlas grant, in rounds, instead of one target switch per shadow (`shb_frame_walk`, knob `shb_on`, default 0).
 
 ## Owns
@@ -48,9 +48,9 @@ Per-frame GPU savings and a release timing target are not documented; the intend
 
 ## Design
 
-Current release behavior is blur skipping only: `SHD_RCV_SCIS=0`, `SHD_RCV_SKIP=0`, `SHD_BLUR_MAX_PX=150` (`src/features/shadows.c`). The older manifest’s 100-pixel description is stale; the compiled define is authoritative. The larger padded volume-rectangle side is tested in window pixels, not the 128×128 shadow target. Receivers sample unblurred RT 2 if blur is skipped, otherwise RT 3 (`shd_walk_begin`, `shd_tex_index`).
-The module state machine is idle → walk → receiver; each scissor lifetime event is explicit (`enum shd_phase`, `enum shd_life_ev`, `shd_scis_life`). A volume rectangle lives in NDC, converts to framebuffer space and finally to the bound target’s space. The target-tagged rectangle must match the live surface (`rect_rt_t`, `rt_current`, `scis_set`). No receiver scissor is active while caster/blur targets are bound. Stock GPU state is read through accessors rather than copied into shadow-owned flags (`stk_dev_scis`, `rt_current`).
-The disabled receiver path intersects volume and clipped receiver geometry; invalid or oversized lists keep the stock draw (`SHD_TMAX`, `proj_tris`, `shd_rdraw`). `SHD_CLIP_CAP=0x7FFFFFFF` is not a measured safe CPU bound. Neither receiver skip nor scissoring should be described as shipping merely because the design contains them.
+Current release behavior is blur skipping only, with `SHD_BLUR_MAX_PX=150` (`src/features/shadows.c`). The larger padded volume-rectangle side is tested in window pixels, not the 128×128 shadow target. Receivers sample unblurred RT 2 if blur is skipped, otherwise RT 3 (`shd_walk_begin`, `shd_tex_index`).
+The module state machine is idle → walk → receiver (`enum shd_phase`). A volume rectangle lives in NDC and converts to framebuffer space. No receiver scissor is ever set by this module; stock GPU state is read through accessors rather than copied into shadow-owned flags (`stk_dev_scis`, `rt_current`).
+The disabled receiver clip, skip and scissor paths (`SHD_RCV_SKIP`, `SHD_RCV_SCIS`, `shd_scis_life`, `proj_tris` in `src/hal/proj_tri.c`) were removed in #845; `shd_rdraw` only marks the receiver phase and lets the stock draw go on. Bringing one back means restoring it from git history with a measured CPU bound and hardware evidence.
 Shadow batch (built, default off, 16-bit R5G6B5 only): the stock walk 0x5B710 runs 1 + 2R times per window. PROBE: the culler's gate runs as always and `shb_setup` records (object, rank from `shd_rank`, blur flag) and returns 0, so nothing is drawn; culled shadows take no slot. `mm_batch_get` places a slot per kept shadow (128, 64 or dropped). Per round: CAST walk (only planned objects reach 0x5B4A0; the first caster bind binds the atlas, no zeta, and clears the planned blocks; each caster sets its slot viewport; caster draw; a blurred 128 map is copied to scratch and Halo's blur 0x6A630 runs relocated with its RT 3 bind skipped), one window bind back through Halo's 0x7E8A0, then RECV walk (RT 2 / RT 3 globals point at the slot header, caster draw skipped, stock receivers). A round that cast nothing runs no bind back and no receiver walk. Halo's RT 2 / RT 3 globals are restored after the walk.
 Receivers keep stock order on the frame buffer (rounds are consecutive shadows in walk order). 64x64 maps are drawn without the blur. Swizzled B8 (8-bit) was refused by the chip at CLEAR_SURFACE and is removed; a linear LIN_L8 atlas (pitched B8 without Z / stencil / visibility, texel coordinates) is design only.
 Hardware so far: the 16-bit atlas ran for ten minutes without fault (E1b PASS), frame time no slower than stock, battle1 shadow footprint equal to stock.
@@ -59,5 +59,5 @@ Acceptance combines hook decisions, stock memory writes, D3D state at phase boun
 
 ## Open questions
 
-A bounded and measured receiver clipping policy, the crash-197 scissor mechanism and hardware evidence for enabling receiver paths remain open (`SHD_CLIP_CAP`, `shd_scis_life`).
+A bounded and measured receiver clipping policy, the crash-197 scissor mechanism and hardware evidence for any receiver path remain open (the removed code is in git history before #845).
 Making the batch the default, a camo-scene and a multi-round hardware run, the copy / blur timing on hardware (`shb_f1` mitigations), item 11 (hidden marines' shadows at the beach, counted by `shb_st` NORCV) and the LIN_L8 option are open. Formal-verifier trial completion and calibrated console CPU costs are not documented.

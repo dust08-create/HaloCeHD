@@ -1,6 +1,5 @@
-/* hal/proj internals shared by proj.c (view, oriented box, ndc -> fb) and proj_tri.c (the receiver-triangle clip, split out so a
- * flavour with no clip caller links none of it: libhal.a pulls an object only when one of its symbols is called). Not an interface:
- * included by hal/proj*.c only. Same float operations in the same order as 45_occ_glue's sphere_scissor. */
+/* hal/proj internals used by proj.c (view, oriented box, ndc -> fb); the receiver-triangle clip that shared them (proj_tri.c) went in #845.
+ * Not an interface: included by hal/proj*.c only. Same float operations in the same order as 45_occ_glue's sphere_scissor. */
 #ifndef H720_HAL_PROJ_INT_H
 #define H720_HAL_PROJ_INT_H
 #include "proj.h"
@@ -10,7 +9,6 @@
 #define PJ_ZC    0.002f                 /* k_cone_zc: clip plane, below any near plane in use */
 #define PJ_BIG   1e30f                  /* 0x7149F2CA */
 #define PJ_FMAX  3.40282347e38f         /* 0x7F7FFFFF */
-#define PJ_VMAX  12u                    /* clip polygon capacity (a triangle cut by 6 planes has <= 9 vertices) */
 
 #define pj_min minf                     /* minss a, b (hal/fmath.h) */
 #define pj_max maxf
