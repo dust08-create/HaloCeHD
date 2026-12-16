@@ -66,29 +66,23 @@ type spec struct {
 
 // absSlash is os.path.abspath with forward slashes.
 func absSlash(p string) string {
-	a, err := filepath.Abs(p)
-	if err != nil {
-		a = p
+	if a, err := filepath.Abs(p); err == nil {
+		p = a
 	}
-	return filepath.ToSlash(a)
+	return filepath.ToSlash(p)
 }
 
 // resolveRoot returns the absolute checkout and the loaded recipe.
 func resolveRoot(a *buildArgs) (string, *Recipe, error) {
 	root := a.root
 	if root == "" {
-		wd, err := os.Getwd()
-		if err != nil {
+		var err error
+		if root, err = os.Getwd(); err != nil {
 			return "", nil, err
 		}
-		root = wd
 	}
 	root = absSlash(root)
-	rd := a.recipeDir
-	if rd == "" {
-		rd = filepath.Join(root, "src", "recipe")
-	}
-	r, err := LoadRecipe(rd)
+	r, err := LoadRecipe(cmp.Or(a.recipeDir, filepath.Join(root, "src", "recipe")))
 	return root, r, err
 }
 
@@ -310,7 +304,9 @@ func (sp *spec) bootVA() int64 {
 // the map header is the same in every run (h720-build wrote the temp directory's random name there).
 func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err error) {
 	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: sp.fl.Name, bootVA: sp.bootVA()}
-	if _, err = cm.build(ctx, filepath.Join(tp, "gen"), sp.cave-sp.r.occOff(sp.defines)); err != nil {
+	off := sp.r.occOff(sp.defines)
+	occSize, err := cm.build(ctx, filepath.Join(tp, "gen"), sp.cave-off)
+	if err != nil {
 		return nil, err
 	}
 	wrap := fmt.Sprintf("%%define BUILD_TAG '%s'\n%%define CAVE_SIZE 0x%x\n%%define CAVE_SIZE_REL 0x%x\n%s[map symbols out.map]\n%%include \"%s\"\n",
@@ -337,21 +333,38 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 	if err != nil {
 		return nil, err
 	}
-	end, ok := asmEnd(co.Map)
+	m := newFacts(nil, "", "", co.Map).Map
+	end, ok := m.sym("asm_end")
 	if !ok {
 		return nil, fmt.Errorf("the map has no asm_end: the isa scan cannot bound the asm part")
 	}
-	co.Simd = asmCodeChunks(string(lst), co.Cave, sp.r.Image.Org, end-sp.r.Image.Org)
+	co.AsmUsed = end - sp.r.Image.Org
+	co.Raw = caveRawSize(co.Cave, sp.caveRS())
+	if err := caveBssCheck(sp.fl.Name, sp.r.Image.Org, off+occSize, co.Raw, m); err != nil {
+		return nil, err
+	}
+	co.Simd = asmCodeChunks(string(lst), co.Cave, sp.r.Image.Org, co.AsmUsed)
 	co.Deps = parseDepFile(sp.root, filepath.Join(tp, "cave.d"))
 	return co, nil
+}
+
+// caveBssCheck enforces #843 spec 3.4: neither the C module end nor RawSize may reach asm_bss_start.
+func caveBssCheck(fl string, org, occEnd, raw int64, m nasmMap) error {
+	if bss, ok := m.sym("asm_bss_start"); ok {
+		if room, used := bss-org, max(occEnd, raw); used > room {
+			return &caveOverflow{flavour: fl, used: used, room: room, over: used - room, what: "cave overlaps asm_bss_start"}
+		}
+	}
+	return nil
 }
 
 // caveOut is what laying out one cave leaves: the bytes, the map, every asm instruction line with its bytes
 // (asmCodeChunks; the isa check decodes their bytes) and the files nasm opened (-MD; the folders check reads them).
 type caveOut struct {
-	Cave       []byte
-	Map        string
-	Simd, Deps []byte
+	Cave         []byte
+	Map          string
+	Simd, Deps   []byte
+	AsmUsed, Raw int64
 }
 
 // caveOver is the one overflow rule of the cave: the bytes used over the virtual section size, or 0 when it fits.
@@ -431,16 +444,12 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if err != nil {
 		return nil, err
 	}
-	cave, mapText := co.Cave, co.Map
-	asmUsed := int64(0)
-	if e, ok := asmEnd(mapText); ok {
-		asmUsed = e - r.Image.Org
-	}
+	cave, mapText, asmUsed := co.Cave, co.Map, co.AsmUsed
 	used, vs := int64(len(cave)), alignUp(sp.cave, 0x1000)
 	if over := caveOver(vs, used); over > 0 {
 		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: vs, over: over}
 	}
-	x, info, err := addSectionRS(stock, ".cave", vs, caveRawSize(cave, vs), 7)
+	x, info, err := addSectionRS(stock, ".cave", vs, co.Raw, 7)
 	if err != nil {
 		return nil, err
 	}
@@ -579,31 +588,23 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		fmt.Fprintln(w, g.warn)
 	}
 	dirty := g.why != ""
-	if dirty && a.dirty {
+	if dirty {
+		if !a.dirty {
+			return refused{fmt.Errorf("refusing to build: %s\ncommit first, or pass --dirty for a local experiment (never deploy it)", g.why)}
+		}
 		fmt.Fprintln(w, "WARN: --dirty: building from a dirty tree or outside git (local experiment, never deploy it)")
-	}
-	if dirty && !a.dirty {
-		return refused{fmt.Errorf("refusing to build: %s\ncommit first, or pass --dirty for a local experiment (never deploy it)", g.why)}
 	}
 	bdir := sp.root + "/builds"
 	if err := os.MkdirAll(bdir, 0o755); err != nil {
 		return err
 	}
-	out := absSlash(bdir + "/" + sp.tag + ".xbe")
-	if a.out != "" {
-		out = absSlash(a.out)
-	}
+	out := absSlash(cmp.Or(a.out, bdir+"/"+sp.tag+".xbe"))
 	stem := strings.TrimSuffix(out, filepath.Ext(out))
-	exts := []string{"map", "syms", "nm", "json", "xbe"}
-	finals := make([]string, len(exts))
+	finals := []string{stem + ".map", stem + ".syms", stem + ".nm", stem + ".json", out}
 	var hit []string
-	for i, e := range exts {
-		finals[i] = stem + "." + e
-		if e == "xbe" {
-			finals[i] = out
-		}
-		if _, err := os.Stat(finals[i]); err == nil {
-			hit = append(hit, finals[i])
+	for _, f := range finals {
+		if fileExists(f) {
+			hit = append(hit, f)
 		}
 	}
 	if len(hit) > 0 && !a.force {
@@ -647,10 +648,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	if err := install(files, finals); err != nil {
 		return err
 	}
-	via := ""
-	if cached {
-		via = " (cached)"
-	}
+	via := map[bool]string{true: " (cached)"}[cached]
 	fmt.Fprintf(w, "commit %s%s\n", cmp.Or(g.commit, "None"), map[bool]string{true: " (DIRTY)", false: ""}[dirty])
 	fmt.Fprintf(w, "%s  sha256 %s%s\n", out, outSHA, via)
 	fmt.Fprintf(w, "cave 0x%x/0x%x bytes used (%.1f%%), VA 0x%x file 0x%x\n", arts.CaveUsed, arts.CaveRS, 100*float64(arts.CaveUsed)/float64(arts.CaveRS), arts.VA, arts.Raw)
@@ -799,15 +797,7 @@ func (sp *spec) caveRS() int64 { return alignUp(sp.cave, 0x1000) }
 // savesOn says whether this build keeps the saves in the game folder (#778): its C defines hold the image.tsv saves_define (SAVES_FOLDER).
 // The switch is the define in src/recipe/flavours.tsv: on for dev; release and playtest stay off until the import of the old saves exists (S3, S4 of #772).
 func (sp *spec) savesOn() bool {
-	if sp.r.Image.SavesDefine == "" {
-		return false
-	}
-	for _, d := range sp.defines {
-		if d == sp.r.Image.SavesDefine {
-			return true
-		}
-	}
-	return false
+	return sp.r.Image.SavesDefine != "" && contains(sp.defines, sp.r.Image.SavesDefine)
 }
 
 // patchSaves skips the stock title-data mapping in the image x when the build keeps the saves in the game folder: the call at saves_va (XapiInitProcess,

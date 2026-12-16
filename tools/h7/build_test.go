@@ -357,6 +357,41 @@ func TestCaveRawSizeTrim(t *testing.T) {
 		"section table round trip: %+v", secs)
 }
 
+func TestCaveBssOverlap(t *testing.T) {
+	t.Parallel()
+	const org, vs = int64(0x3B5000), int64(0x5000)
+	cave := make([]byte, 0x3000)
+	cave[0], cave[0x1fff] = 1, 2 // RawSize = 0x2000
+	raw := caveRawSize(cave, vs)
+	m := newFacts(nil, "", "", "  3B8000  3B8000  asm_bss_start\n").Map
+	errIf(t, caveBssCheck("release", org, 0x3000, raw, m) != nil, "exact fit at asm_bss_start - org must pass")
+	err := caveBssCheck("release", org, 0x3001, raw, m)
+	errIf(t, err == nil || !strings.Contains(err.Error(), "asm_bss_start"), "occ end past asm_bss_start must fail even if trailing bss bytes are zero: %v", err)
+	errIf(t, !strings.Contains((&caveOverflow{flavour: "dev", used: 2, room: 1, over: 1}).Error(), "cave overflow"), "plain caveOverflow Error")
+	errIf(t, caveBssCheck("release", org, 0x3001, raw, nasmMap{}) != nil, "missing asm_bss_start must pass")
+	// non-page-aligned asm_bss_start: occ fits, but RawSize rounds up past asm_bss_start
+	m2 := newFacts(nil, "", "", "  3B6800  3B6800  asm_bss_start\n").Map
+	errIf(t, caveBssCheck("release", org, 0x1500, raw, m2) == nil, "RawSize exceeding asm_bss_start - org must fail")
+}
+
+func TestManifestAndInstall(t *testing.T) {
+	t.Parallel()
+	r := loadReal(t)
+	sp, err := resolve(&buildArgs{detCtr: true}, r, "/x", "dev", "t1cdev")
+	fatalIf(t, err != nil, "%v", err)
+	errIf(t, sp.bootVA() == 0 || (&spec{r: r}).bootVA() != 0, "bootVA")
+	got := prettyJSON(sp.manifest(&buildArgs{}, &gitState{}, false, &toolVersions{nasm: "n", gcc: "g", ld: "l"}, "b", "o", "out.xbe", &artifacts{}))
+	errIf(t, !strings.Contains(got, "\"commit\": null") || !strings.Contains(got, "\"flavour\": \"dev\""), "manifest: %s", got)
+
+	d := t.TempDir()
+	f1, f2 := filepath.Join(d, "a"), filepath.Join(d, "b")
+	os.WriteFile(f2, []byte("old"), 0o644)
+	errIf(t, install([][]byte{[]byte("new"), nil}, []string{f1, f2}) != nil, "install")
+	b, _ := os.ReadFile(f1)
+	_, err = os.Stat(f2)
+	errIf(t, string(b) != "new" || !os.IsNotExist(err), "install result: %q %v", b, err)
+}
+
 func TestCachePutGetPrune(t *testing.T) {
 	t.Setenv("H7_CACHE", t.TempDir())
 	c := openCache()

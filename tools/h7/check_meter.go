@@ -25,17 +25,6 @@ var (
 	meterClasses = setOf("asm-only", "c", "clock")
 )
 
-// reuseMaskComments blanks the comments and keeps the string and character literals: C inline asm spells an
-// instruction in a string, and the check must see it.
-func reuseMaskComments(text string) string {
-	return sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
-		if s[0] == '/' {
-			return sxBlank(s)
-		}
-		return s
-	})
-}
-
 func init() {
 	registerCheck(&Check{
 		ID:     "meter",
@@ -75,7 +64,12 @@ func meterSites(files map[string]string) map[string]int {
 		asm := strings.HasSuffix(rel, ".asm") || strings.HasSuffix(rel, ".inc")
 		n := 0
 		if !asm { // the comments are blanked, the strings kept: C inline asm spells the instruction in one
-			text = reuseMaskComments(text)
+			text = sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
+				if s[0] == '/' {
+					return sxBlank(s)
+				}
+				return s
+			})
 		}
 		for _, line := range strings.Split(text, "\n") {
 			if asm { // ; to the end of the line
@@ -118,8 +112,7 @@ func parseMeterList(text string) (map[string]int, []Finding) {
 
 func judgeMeter(sites, list map[string]int, bad []Finding) []Finding {
 	out := append([]Finding(nil), bad...)
-	paths := slices.Sorted(maps.Keys(sites))
-	for _, p := range paths {
+	for _, p := range slices.Sorted(maps.Keys(sites)) {
 		n := sites[p]
 		want, ok := list[p]
 		switch {
@@ -131,8 +124,7 @@ func judgeMeter(sites, list map[string]int, bad []Finding) []Finding {
 				Fix: "remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)"})
 		}
 	}
-	listed := slices.Sorted(maps.Keys(list))
-	for _, p := range listed {
+	for _, p := range slices.Sorted(maps.Keys(list)) {
 		if _, ok := sites[p]; !ok {
 			out = append(out, Finding{File: meterExceptions, Rule: "meter", Msg: fmt.Sprintf("STALE %s: listed with %d site(s), none left", p, list[p]),
 				Fix: "delete that line from " + meterExceptions})

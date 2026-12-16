@@ -36,28 +36,7 @@ func init() {
 
 // reUnescape reads `\\`, `\t`, `\n`, `\r`.
 func reUnescape(v string) string {
-	var sb strings.Builder
-	for i := 0; i < len(v); i++ {
-		if v[i] == '\\' && i+1 < len(v) {
-			switch v[i+1] {
-			case '\\':
-				sb.WriteByte('\\')
-			case 't':
-				sb.WriteByte('\t')
-			case 'n':
-				sb.WriteByte('\n')
-			case 'r':
-				sb.WriteByte('\r')
-			default:
-				sb.WriteByte(v[i])
-				continue
-			}
-			i++
-			continue
-		}
-		sb.WriteByte(v[i])
-	}
-	return sb.String()
+	return strings.NewReplacer("\\\\", "\\", "\\t", "\t", "\\n", "\n", "\\r", "\r").Replace(v)
 }
 
 func reEscape(v string) string {

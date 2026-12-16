@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"os"
@@ -50,15 +51,10 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 					return ExitRefused
 				}
 				if a.root == "" {
-					wd, err := os.Getwd()
-					if err != nil {
-						wd = "."
-					}
-					a.root = wd
+					a.root, _ = os.Getwd()
+					a.root = cmp.Or(a.root, ".")
 				}
-				if a.recipeDir == "" {
-					a.recipeDir = filepath.Join(a.root, "src", "recipe")
-				}
+				a.recipeDir = cmp.Or(a.recipeDir, filepath.Join(a.root, "src", "recipe"))
 				r, err := LoadRecipe(a.recipeDir)
 				if err != nil {
 					fmt.Fprintf(c.Err, "h7 info: %v\n", err)
