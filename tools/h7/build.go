@@ -354,12 +354,18 @@ type caveOut struct {
 	Simd, Deps []byte
 }
 
-// caveOver is the one overflow rule of the cave: the bytes used over the section size, or 0 when it fits.
-func caveOver(rs, used int64) int64 {
-	if used > rs {
-		return used - rs
+// caveOver is the one overflow rule of the cave: the bytes used over the virtual section size, or 0 when it fits.
+func caveOver(vs, used int64) int64 {
+	if used > vs {
+		return used - vs
 	}
 	return 0
+}
+
+// caveRawSize is the .cave RawSize (#843): the last non-zero byte, page-rounded, clamped to [0x1000, vs], so
+// trailing zero pages are virtual only and not written to the file.
+func caveRawSize(cave []byte, vs int64) int64 {
+	return min(vs, max(0x1000, alignUp(int64(len(bytes.TrimRight(cave, "\x00"))), 0x1000)))
 }
 
 // fitLine is the line of `h7 cave`.
@@ -390,7 +396,7 @@ type artifacts struct {
 	NmFailed           bool   // that build is not cached
 	CaveUsed, AsmUsed  int64
 	OccSize, ImageEnd  int64
-	CaveRS             int64 // the section size (the cave size, page rounded)
+	CaveRS             int64 // the virtual section size (the cave size, page rounded; RawSize may be smaller, #843)
 	VA, Raw            int64
 	Boot               int64 // #900: the size of the boot-only section H7BOOT (page rounded; 0: none). Not resident: never part of CaveUsed
 	// for the image checks of the gate (#749): the linked C module (isa), the asm SIMD lines (isa), the opened files (folders)
@@ -415,7 +421,26 @@ func (c *caveOverflow) Error() string {
 // compile builds the artifacts of sp from the stock image.
 func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	r := sp.r
-	x, info, err := addSection(stock, ".cave", sp.cave, 7)
+	// assemble first (#843): the .cave RawSize is the trimmed non-zero prefix, so the bytes decide it
+	tp, err := os.MkdirTemp("", "h7-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tp)
+	co, err := sp.assembleCave(ctx, tp)
+	if err != nil {
+		return nil, err
+	}
+	cave, mapText := co.Cave, co.Map
+	asmUsed := int64(0)
+	if e, ok := asmEnd(mapText); ok {
+		asmUsed = e - r.Image.Org
+	}
+	used, vs := int64(len(cave)), alignUp(sp.cave, 0x1000)
+	if over := caveOver(vs, used); over > 0 {
+		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: vs, over: over}
+	}
+	x, info, err := addSectionRS(stock, ".cave", vs, caveRawSize(cave, vs), 7)
 	if err != nil {
 		return nil, err
 	}
@@ -435,25 +460,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if err := applyBytePatches(x, &r.Image); err != nil {
 		return nil, err
 	}
-	tp, err := os.MkdirTemp("", "h7-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(tp)
-	co, err := sp.assembleCave(ctx, tp)
-	if err != nil {
-		return nil, err
-	}
-	cave, mapText := co.Cave, co.Map
-	asmUsed := int64(0)
-	if e, ok := asmEnd(mapText); ok {
-		asmUsed = e - r.Image.Org
-	}
-	used := int64(len(cave))
-	if over := caveOver(info.rs, used); over > 0 {
-		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: info.rs, over: over}
-	}
-	copy(x[info.raw:], cave)
+	copy(x[info.raw:info.raw+info.rs], cave)
 	var boot secInfo
 	if sp.bootVA() != 0 { // the section after the cave, before H7KRNL
 		bb, err := os.ReadFile(filepath.Join(tp, "gen", "boot.bin"))
@@ -475,7 +482,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		}
 	}
 	gdir := filepath.Join(tp, "gen")
-	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.rs, VA: info.va, Raw: info.raw, Boot: boot.vs}
+	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.vs, VA: info.va, Raw: info.raw, Boot: boot.vs}
 	if a.Syms, err = os.ReadFile(filepath.Join(gdir, "occ_syms.inc")); err != nil {
 		return nil, err
 	}

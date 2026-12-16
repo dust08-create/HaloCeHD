@@ -304,6 +304,59 @@ func TestAddSectionLayout(t *testing.T) {
 	errIf(t, ref(k, 7) == ref(k-1, 8) || ref(k, 8) == ref(k-1, 7), "H7BOOT shares a ref word with .cave")
 }
 
+// #843 slice 1: trailing zero pages leave the file (RawSize) but not RAM (VirtualSize, SizeOfImage, next VA).
+func TestCaveRawSizeTrim(t *testing.T) {
+	t.Parallel()
+	cave := make([]byte, 0x5000)
+	cave[0], cave[0x1fff] = 1, 2 // non-zero in the first two pages only
+	errIf(t, caveRawSize(cave, 0x5000) != 0x2000, "trailing zero pages trimmed: 0x%x", caveRawSize(cave, 0x5000))
+	errIf(t, caveRawSize(make([]byte, 0x5000), 0x5000) != 0x1000, "all-zero cave keeps one raw page")
+	cave[0x4fff] = 3
+	errIf(t, caveRawSize(cave, 0x5000) != 0x5000, "non-zero last byte keeps the whole cave")
+	errIf(t, caveRawSize(cave, 0x3000) != 0x3000, "RawSize never exceeds VirtualSize")
+	cave[0x4fff] = 0
+
+	d := miniXBE()
+	full, _, err := addSection(d, ".cave", 0x5000, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, info, err := addSectionRS(d, ".cave", 0x5000, caveRawSize(cave, 0x5000), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errIf(t, info.va != 0x13000 || info.vs != 0x5000 || info.raw != 0x3000 || info.rs != 0x2000, "%+v", info)
+	errIf(t, len(full)-len(x) != 0x3000, "file shrinks by the trimmed pages: 0x%x", len(full)-len(x))
+	u := func(b []byte, o int) uint32 { return binary.LittleEndian.Uint32(b[o:]) }
+	errIf(t, u(x, 0x10C) != u(full, 0x10C), "SizeOfImage changed: 0x%x != 0x%x", u(x, 0x10C), u(full, 0x10C))
+	copy(x[info.raw:info.raw+info.rs], cave)
+	errIf(t, x[info.raw] != 1 || x[info.raw+0x1fff] != 2, "cave prefix not copied intact")
+
+	// the next sections keep their VA (after VirtualSize) and land page-aligned right after the trimmed raw bytes
+	bb := bytes.Repeat([]byte{0xbb}, 0x1000)
+	x, boot, err := addSection(x, "H7BOOT", int64(len(bb)), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(x[boot.raw:], bb)
+	errIf(t, boot.va != 0x18000 || boot.raw != 0x5000 || boot.rs != 0x1000, "H7BOOT %+v", boot)
+	kb := bytes.Repeat([]byte{0xcc}, 0x1000)
+	x, kern, err := addSection(x, "H7KRNL", int64(len(kb)), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(x[kern.raw:], kb)
+	errIf(t, kern.va != 0x19000 || kern.raw != 0x6000, "H7KRNL %+v", kern)
+	errIf(t, x[info.raw] != 1 || x[info.raw+0x1fff] != 2 || !bytes.Equal(x[boot.raw:boot.raw+0x1000], bb) || !bytes.Equal(x[kern.raw:kern.raw+0x1000], kb),
+		"a later section corrupted an earlier one's bytes")
+	_, _, secs, err := xbeSections(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errIf(t, len(secs) != 4 || secs[1].words[2] != 0x5000 || secs[1].words[4] != 0x2000 || secs[2].words[3] != 0x5000 || secs[3].words[3] != 0x6000,
+		"section table round trip: %+v", secs)
+}
+
 func TestCachePutGetPrune(t *testing.T) {
 	t.Setenv("H7_CACHE", t.TempDir())
 	c := openCache()
