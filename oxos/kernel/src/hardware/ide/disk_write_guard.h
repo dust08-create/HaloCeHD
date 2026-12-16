@@ -7,6 +7,7 @@
 //            proven (the host kernel reported the same start and length). C: (partition 2) and its place are never written, proven or not (D-arch-285)
 // Sectors below 0x400 (the config area, the boot sectors), the whole-disk device and the partition tables are never allowed.
 #pragma once
+#include "../../titles/hand_over_record.h"
 
 namespace xk::hardware::ide {
 
@@ -30,7 +31,9 @@ static inline bool WriteIsCachePartition(unsigned long number, unsigned long lon
 // C: (partition 2) lies at its fixed retail place; no write may touch it, whatever a table or a proof says.
 constexpr unsigned long long WRITE_C_FIRST = 0x465400, WRITE_C_SECTORS = 0xFA000;
 static inline bool WriteTouchesC(unsigned long long start, unsigned long long length) {
-    return start < WRITE_C_FIRST + WRITE_C_SECTORS && start + length > WRITE_C_FIRST && length;
+    if (!length || start >= WRITE_C_FIRST + WRITE_C_SECTORS)
+        return false;
+    return start >= WRITE_C_FIRST || length > WRITE_C_FIRST - start;
 }
 
 // Why a cold start is at level 2 or stays at level 1 (H720HostProof.Level2, #908, D-arch-336): the PC reads one byte.
@@ -113,11 +116,13 @@ constexpr unsigned char HOST_ADOPT_BAD_RANGE = 3;  // refused: start < 0x400, le
 constexpr unsigned char HOST_ADOPT_TOUCHES_C = 4;  // refused: non-C: host entry overlaps retail C:
 constexpr unsigned char HOST_ADOPT_OVERLAP = 5;    // refused: overlaps another adopted host partition
 constexpr unsigned char HOST_ADOPT_BAD_FATX = 6;   // adopted read-only: DiskCheckFATXVolume failed
+constexpr unsigned char HOST_ADOPT_BAD_NUMBER = 7; // refused: host answer carried a different partition number
 
 struct HOST_PART_IN {
     unsigned long long Start, Length;
     unsigned long Status;
     unsigned char RawFlags;
+    unsigned char KeptFlags; // titles::HOST_KEPT_*
 };
 
 struct HOST_PART_OUT {
@@ -127,24 +132,33 @@ struct HOST_PART_OUT {
 };
 
 static inline bool WriteRangesOverlap(unsigned long long aStart, unsigned long long aLen, unsigned long long bStart, unsigned long long bLen) {
-    return aLen && bLen && aStart < bStart + bLen && bStart < aStart + aLen;
+    if (!aLen || !bLen)
+        return false;
+    if (aStart < bStart)
+        return aLen > bStart - aStart;
+    return bLen > aStart - bStart;
 }
 
 static inline bool HostAdoptReasonReadable(unsigned char reason) {
     return reason == HOST_ADOPT_PROVEN || reason == HOST_ADOPT_READONLY_C || reason == HOST_ADOPT_BAD_FATX;
 }
 
-// Validates and adopts one host-reported partition (number 1..7) against hard safety invariants, disk bounds, prior adopted
-// entries, and the caller's FATX sanity check result (fatxOk).
+// Validates and adopts one host-reported partition (number 1..7) against kept-entry flags, hard safety invariants, disk bounds,
+// 32-bit LBA bounds, prior adopted entries, and the caller's FATX sanity check result (fatxOk).
 static inline HOST_PART_OUT HostAdoptPartition(unsigned long number, const HOST_PART_IN &in, unsigned long long diskSectors,
                                                const HOST_PART_OUT *adopted, bool fatxOk) {
     HOST_PART_OUT out = {0, 0, false, HOST_ADOPT_NONE};
     if (number < 1 || number >= WRITE_PARTITIONS)
         return out;
     bool present = in.Length != 0 || (in.RawFlags & 8u) != 0;
-    if (!present || in.Status != 0)
+    if (!present || in.Status != 0 || !(in.KeptFlags & titles::HOST_KEPT_OK))
         return out;
-    if (!in.Length || in.Start < WRITE_CACHE_FIRST || in.Start >= diskSectors || in.Length > diskSectors - in.Start) {
+    if (in.KeptFlags & titles::HOST_KEPT_NUMBER) {
+        out.Reason = HOST_ADOPT_BAD_NUMBER;
+        return out;
+    }
+    if ((in.KeptFlags & titles::HOST_KEPT_BIG) || !in.Length || in.Start < WRITE_CACHE_FIRST || in.Start >= diskSectors ||
+        in.Length > diskSectors - in.Start || in.Start > 0xFFFFFFFFULL || in.Length > 0xFFFFFFFFULL - in.Start) {
         out.Reason = HOST_ADOPT_BAD_RANGE;
         return out;
     }

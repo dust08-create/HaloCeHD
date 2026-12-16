@@ -42,10 +42,12 @@ void HostAdoptLayout(ULONGLONG DiskSectors, bool (*CheckFatx)(ULONGLONG, ULONGLO
     p.Run = 1;
     HOST_PART_OUT adopted[WRITE_PARTITIONS] = {};
     for (ULONG n = 1; n < WRITE_PARTITIONS; n++) {
-        HOST_PART_IN in = {p.Start[n], p.Length[n], p.Status[n], p.RawFlags[n]};
+        HOST_PART_IN in = {p.Start[n], p.Length[n], p.Status[n], p.RawFlags[n], p.Flags[n]};
         bool fatxOk = false;
-        if (n != 2 && in.Status == 0 && in.Length && in.Start >= WRITE_CACHE_FIRST && in.Start < DiskSectors &&
-            in.Length <= DiskSectors - in.Start && !WriteTouchesC(in.Start, in.Length))
+        if (n != 2 && (p.Flags[n] & titles::HOST_KEPT_OK) && !(p.Flags[n] & (titles::HOST_KEPT_BIG | titles::HOST_KEPT_NUMBER)) &&
+            in.Status == 0 && in.Length && in.Start >= WRITE_CACHE_FIRST && in.Start < DiskSectors &&
+            in.Length <= DiskSectors - in.Start && in.Start <= 0xFFFFFFFFULL && in.Length <= 0xFFFFFFFFULL - in.Start &&
+            !WriteTouchesC(in.Start, in.Length))
             fatxOk = CheckFatx(in.Start, in.Length, Ctx);
         adopted[n] = HostAdoptPartition(n, in, DiskSectors, adopted, fatxOk);
         p.Reason[n] = adopted[n].Reason;
