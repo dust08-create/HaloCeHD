@@ -217,19 +217,16 @@ XLF static u32 xl_op_peek(const u8 *q, u32 n, u8 *r)
 __attribute__((used, noinline)) u32 xl_rx(const struct tl_pkt *pk);
 __attribute__((naked)) void xl_ipin(void);
 /* a plain poke may not touch what keeps the link alive. Every xl / xw function is in the section `xlcode` and every writable static in `xldata` (XLF / XLD below), so the
- * linker's __start_ / __stop_ symbols (C-identifier section names) bound them whatever order the compiler chooses; plus the allocations (xl_m, xw) and xl_tick's page. */
+ * linker's __start_ / __stop_ symbols (C-identifier section names) bound them whatever order the compiler chooses; plus the allocations (xl_m, xw). xl_tick is XLF too, so the xlcode range already holds it. */
 extern u8 __start_xlcode[], __stop_xlcode[], __start_xldata[], __stop_xldata[];
-static void xl_tick(void);
 XLF static u32 xl_guard(u32 a, u32 l)
 {
-    u32 e = a + l - 1u, t;
+    u32 e = a + l - 1u;
     if (e < a) return 1;
     if (xl_m && a < (u32)xl_m + sizeof *xl_m && e >= (u32)xl_m) return 1;
     if (xw && a < (u32)xw + sizeof *xw && e >= (u32)xw) return 1;
     if (a < (u32)__stop_xlcode && e >= (u32)__start_xlcode) return 1;
     if (a < (u32)__stop_xldata && e >= (u32)__start_xldata) return 1;
-    t = (u32)xl_tick & ~0xFFFu;                                                          /* xl_tick is in the section too; its page(s) as well */
-    if (a < t + 0x2000u && e >= t) return 1;
     return 0;
 }
 XLF static u32 xl_op_poke(const u8 *q, u32 n, u8 *r)
