@@ -105,7 +105,8 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	rel := rf.A
 	mods, _ := sxParseModules(files[mapModulesJSON])
 	byName, sizeOf := mapSizes(append(mapParseNm(string(rel.Nm)), mapParseNasm(string(rel.Map))...))
-	v, seen, sum := map[string]int64{"xbe/release/bytes": codeBytes(rel)}, map[uint32]bool{}, int64(0)
+	// total_bytes is memEnd, the loaded image's RAM footprint (what counts on a 64 MB Xbox), not len(Xbe), the file on disk.
+	v, seen, sum := map[string]int64{"xbe/release/bytes": codeBytes(rel), "xbe/release/total_bytes": memEnd(rel.Xbe)}, map[uint32]bool{}, int64(0)
 	for _, s := range sxBuild(files).Syms {
 		at, found := uint32(0), false
 		for _, c := range byName[s.Name] {
@@ -249,7 +250,7 @@ func measureImages(ctx context.Context, e *Env, m *vals) error {
 		}
 	}
 	if !kernelOnly && (!slices.Equal(rel.A.Xbe, b.A.Xbe) || pinDiff) {
-		for _, k := range []string{"xbe/release/bytes", "xbe/release/bytes/unassigned"} {
+		for _, k := range []string{"xbe/release/bytes", "xbe/release/bytes/unassigned", "xbe/release/total_bytes"} {
 			m.added[k] = bv[k] // a touched row owes 1 % of its base (D-proc-298)
 		}
 	}
@@ -309,10 +310,13 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 			}
 		}
 	}
-	if added["xbe/release/bytes"] > 0 {
-		if r, _, rerr := readHWReceipt(e.Head); rerr == nil {
-			if why := hwParetoWin(&r, e.Head, bv); why != "" {
-				in.Paid = map[string]string{"xbe/release/bytes": why}
+	if r, _, rerr := readHWReceipt(e.Head); rerr == nil {
+		if why := hwParetoWin(&r, e.Head, bv); why != "" { // a proven hardware win pays for touched release and kernel rows
+			in.Paid = map[string]string{}
+			for _, k := range []string{"xbe/release/bytes", "oxos/kernel/bytes"} {
+				if added[k] > 0 {
+					in.Paid[k] = why
+				}
 			}
 		}
 	}

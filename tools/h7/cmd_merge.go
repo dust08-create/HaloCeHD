@@ -88,10 +88,8 @@ func hasReviewOKLine(body string) bool {
 // DISMISSED reviews are ignored.
 func prReviewOK(reviews []prReview, comments []prComment, since time.Time) bool {
 	for _, r := range reviews {
-		if strings.EqualFold(r.State, "CHANGES_REQUESTED") || strings.EqualFold(r.State, "DISMISSED") {
-			continue
-		}
-		if !r.SubmittedAt.Before(since) && (strings.EqualFold(r.State, "APPROVED") || hasReviewOKLine(r.Body)) {
+		st := strings.ToUpper(r.State)
+		if !r.SubmittedAt.Before(since) && (st == "APPROVED" || st != "CHANGES_REQUESTED" && st != "DISMISSED" && hasReviewOKLine(r.Body)) {
 			return true
 		}
 	}
@@ -224,13 +222,14 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 			return fmt.Sprintf("hardware receipt scene %s peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", sc.Scene, sc.PeakRAMMB, hwRAMCapMB), "", ""
 		}
 	}
-	noise, winMS, winRAM := r.NoiseMS, 0.0, 0.0
+	// wins holds the best frame, peak RAM and CPU deltas past their bars; any regression returns before a win counts.
+	noise, wins := r.NoiseMS, [3]float64{}
 	winCheck := func(dMS, dRAM, n float64) {
 		if dMS <= -max(2*n, hwMinNoiseMS) {
-			winMS = min(winMS, dMS)
+			wins[0] = min(wins[0], dMS)
 		}
 		if dRAM <= -hwRAMBandMB {
-			winRAM = min(winRAM, dRAM)
+			wins[1] = min(wins[1], dRAM)
 		}
 	}
 	if r.Base != nil && r.Head != nil {
@@ -248,8 +247,11 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 				// #993: CPU active time gates too, so a CPU regression cannot hide
 				// behind a GPU-bound scene; only when both sides report cpu_ms.
 				if bs.CPUMS > 0 && hs.CPUMS > 0 {
-					cn := max(n, bs.CPUNoiseMS, hs.CPUNoiseMS)
-					regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "cpu time", hs.CPUMS-bs.CPUMS, cn, 0))
+					cn, d := max(n, bs.CPUNoiseMS, hs.CPUNoiseMS), hs.CPUMS-bs.CPUMS
+					regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "cpu time", d, cn, 0))
+					if d <= -max(2*cn, hwMinNoiseMS) { // a CPU win on a GPU-bound scene pays too
+						wins[2] = min(wins[2], d)
+					}
 				}
 				winCheck(dMS, dRAM, n)
 			}
@@ -268,16 +270,16 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 		return "", regErr, ""
 	}
 	winCheck(r.DeltaMS, r.DeltaRAMMB, noise)
-	if winMS < 0 {
-		win = fmt.Sprintf("hw-frame(%.2fms)", winMS)
-	} else if winRAM < 0 {
-		win = fmt.Sprintf("hw-ram(%.2fMB)", winRAM)
+	for i, f := range []string{"hw-frame(%.2fms)", "hw-ram(%.2fMB)", "hw-cpu(%.2fms)"} {
+		if wins[i] < 0 {
+			return "", "", fmt.Sprintf(f, wins[i])
+		}
 	}
-	return "", "", win
+	return "", "", ""
 }
 
 // hwParetoWin returns a non-empty reason when r proves an A/B Xbox runtime win
-// (frame time or peak RAM) without any regression or hard-cap violation (#965).
+// (frame time, peak RAM or CPU time) without any regression or hard-cap violation (#965).
 func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
 	if r == nil || !r.OK || !hwMatchesHead(r, g) || (r.Mode != "" && !strings.EqualFold(r.Mode, "ab")) {
 		return ""
@@ -364,17 +366,13 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
 		return fmt.Sprintf("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
 	}
-	var changed, miss []string
+	var changed []string
 	if rep.ChangedFuncs != nil {
 		changed = *rep.ChangedFuncs
 	} else {
 		changed = changedCFuncs(ctx, repo, rep.MergeBase, g)
 	}
-	for _, f := range slices.Concat(r.MissedFuncs, changed) {
-		if !slices.Contains(r.HitFuncs, f) {
-			miss = append(miss, f)
-		}
-	}
+	miss := slices.DeleteFunc(slices.Concat(r.MissedFuncs, changed), func(f string) bool { return slices.Contains(r.HitFuncs, f) })
 	slices.Sort(miss)
 	if miss = slices.Compact(miss); len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
 		return fmt.Sprintf("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
@@ -404,11 +402,11 @@ func (m *merger) install(ctx context.Context, name string) error {
 	if err := os.Rename(exe, old); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if err := os.Rename(p(".new.exe"), exe); err != nil {
+	err := os.Rename(p(".new.exe"), exe)
+	if err != nil {
 		os.Rename(old, exe) // never leave the tool missing
-		return err
 	}
-	return nil
+	return err
 }
 
 // writeValues records what lives outside the repository (main's coverage, adaptive step overrides, and noise-band low-water marks)
@@ -444,17 +442,12 @@ func writeValues(_ string, rep *Report) {
 				}
 			}
 		}
-		if rep.Head != "" {
-			if r, _, err := readHWReceipt(rep.Head); err == nil && r.OK && hwMatchesHead(&r, rep.Head) {
-				scenes, _ := hwHeadScenes(&r)
-				for _, sc := range scenes {
-					if sc.Scene != "" {
-						if sc.MedianMS > 0 {
-							setMin(ratchet.Best+"hw/frame_us/"+sc.Scene, int64(sc.MedianMS*1000+0.5))
-						}
-						if sc.PeakRAMMB > 0 {
-							setMin(ratchet.Best+"hw/ram_kb/"+sc.Scene, int64(sc.PeakRAMMB*1024+0.5))
-						}
+		if r, _, err := readHWReceipt(rep.Head); err == nil && r.OK && hwMatchesHead(&r, rep.Head) { // "" never matches
+			scenes, _ := hwHeadScenes(&r)
+			for _, sc := range scenes {
+				for k, x := range map[string]float64{"hw/frame_us/": sc.MedianMS * 1000, "hw/ram_kb/": sc.PeakRAMMB * 1024} {
+					if sc.Scene != "" && x > 0 {
+						setMin(ratchet.Best+k+sc.Scene, int64(x+0.5))
 					}
 				}
 			}

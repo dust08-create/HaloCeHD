@@ -385,6 +385,28 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	}
 	errIf(t, hwParetoWin(&cpuReg, "G1", nil) != "", "cpu regression must cancel Pareto win")
 
+	// 4c. A CPU win on a GPU-bound scene (flat frame time, no RAM regression) is a Pareto win.
+	cpuScene := func(frame, cpu, ram float64) hwScene {
+		return hwScene{Scene: "a30_sun", MedianMS: frame, CPUMS: cpu, CPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: ram}
+	}
+	cpuWin := func(frame, ram float64) hwReceipt {
+		return hwReceipt{OK: true, Mode: "ab", HeadSHA: "G1",
+			Base: &hwBuild{Scenes: []hwScene{cpuScene(16.0, 9.0, 110.0)}},
+			Head: &hwBuild{PeakRAMMB: ram, Scenes: []hwScene{cpuScene(frame, 7.5, ram)}}}
+	}
+	gpuBound := cpuWin(16.0, 110.0)
+	why = hwParetoWin(&gpuBound, "G1", nil)
+	errIf(t, why != "hw-cpu(-1.50ms)", "expected hw-cpu(-1.50ms), got %q", why)
+	errIf(t, judge(100000, why, nil).Verdict != "PASS", "cpu win should pass flat release")
+	small := cpuWin(16.0, 110.0)
+	small.Head.Scenes[0].CPUMS = 8.7 // -0.3 ms is inside max(2*noise, 0.5 ms)
+	errIf(t, hwParetoWin(&small, "G1", nil) != "", "cpu delta inside noise must not win")
+
+	// 4d. A CPU win with a frame-time or RAM regression is no win.
+	for _, bad := range []hwReceipt{cpuWin(16.8, 110.0), cpuWin(16.0, 111.0)} {
+		errIf(t, hwParetoWin(&bad, "G1", nil) != "", "cpu win with a regression must not win: %+v", bad.Head.Scenes[0])
+	}
+
 	// 5. Hard 118 MB cap is never relaxed even with a large frame-time win or hw-waive.
 	overCap := hwReceipt{
 		OK: true, Mode: "ab", HeadSHA: "G1",
