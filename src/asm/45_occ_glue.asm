@@ -10,15 +10,12 @@ OCC_PCACHE_BYTES equ 2048 * 40                  ; part cache (occ.c PC_BITS, str
 OCC_SCTRI_BYTES equ 16384 * 6 + 12288 * 12 + 6144 * 24   ; Indexed scenery cache (occ.c SC_POOL)
 OCC_REC_BYTES equ 16384 * 24                    ; debug test records (occ.c OREC_N)
 occ_active:                                   ; -> ZF=0 when culling may run this window
-    push    eax
-    xor     eax, eax
-    cmp     byte [0x2D2B80], 0                ; BSP1 enabled this window
-    je      .x
-    jmp     .p
+    cmp     byte [0x2D2B80], 0                ; BSP1 enabled this window (ZF=1, EAX kept, when not)
+    jne     .pre
+    ret
 .pre:
     push    eax
     xor     eax, eax
-.p:
     cmp     byte [g_occ_on], 0                ; OCCLUSION CULLING (the player's; governor M0: the governor never turns it off -
     je      .x                                ; the old level-4 'governor shed the culler' test is gone)
     cmp     byte [CAM_MIRROR], 0
@@ -232,59 +229,35 @@ occ_nop:
     ret
 occ_cb:                                       ; stdcall (list id, first, count, desc), ECX shader
     pushad                                    ; [esp+36] id, +40 first, +44 count, +48 desc
-    mov     ebx, [ecx + 0x28]                 ; shader flags: bit 0 = alpha tested
-    and     ebx, 1
-    mov     ebp, [esp + 44]
-    test    ebp, ebp
-    jle     .x
-    mov     ecx, [esp + 36]
+    call    occ_xsave
+    push    ecx                               ; shader
+    push    dword [esp + 52]                  ; desc, count, first, id (each push moves esp by 4)
+    push    dword [esp + 52]
+    push    dword [esp + 52]
+    push    dword [esp + 52]
+    call    OCC_occ_cb_c                      ; (src/occ_cull.c, #606 O3)
+    add     esp, 20
+    call    occ_xrest
+    popad
+    ret     0x10
+; slot_idx: ECX = list id, EAX = first -> EBX = slot entry, ECX = index pointer, ZF=1 on failure
+; (id -1 or no dynamic IB); EAX / EDX clobbered. The o2_bsp1 / o2_sub / o3_sub copy of the
+; computation occ_cb_c now does in C.
+slot_idx:
     cmp     ecx, -1
-    je      .x
+    je      .f
     imul    ecx, ecx, 12
-    mov     ecx, [0x27CBA8 + ecx]
-    add     ecx, [esp + 40]
+    lea     ebx, [ecx + 0x27CBA8]             ; slot entry
+    mov     ecx, [ebx]
+    add     ecx, eax
     imul    ecx, ecx, 6
     mov     edx, [0x27FBB0]
     test    edx, edx
-    jz      .x
+    jz      .f
     add     ecx, [edx + 4]
-    mov     edx, [esp + 48]
-    call    occ_vbdesc                        ; EDX desc -> EDX vb, ESI stride, [OCC_occ_vcount]
-    jz      .x
-    call    occ_xsave
-    push    ebx
-    push    esi
-    push    edx
-    push    ebp
-    push    ecx
-    call    OCC_occ_bsp_range
-    add     esp, 20
-    call    occ_xrest
-.x: popad
-    ret     0x10
-occ_vbdesc:                                   ; EDX = vertex buffer desc -> ZF=1 on failure
-    test    edx, edx
-    jz      .f
-    movsx   eax, word [edx]
-    cmp     eax, 11
-    ja      .f
-    movsx   esi, word [0x1E0AB4 + eax*2]
-    cmp     esi, 12
-    jb      .f
-    mov     eax, [edx + 4]                    ; vertex count
-    cmp     eax, 0x10000
-    jbe     .c
-    xor     eax, eax
-.c: mov     [OCC_occ_vcount], eax
-    mov     edx, [edx + 0x10]
-    test    edx, edx
-    jz      .f
-    mov     edx, [edx + 4]
-    test    edx, edx
-    jz      .f
-    or      edx, 0x80000000
-    ret                                       ; (ZF = 0 from the OR)
-.f: xor     eax, eax                          ; ZF = 1
+    test    edx, edx                          ; ZF=0 (the IB is there, whatever ECX came to)
+    ret
+.f: xor     edx, edx                          ; ZF=1
     ret
 occ_cull:                                     ; after BSP1 (gm_bsp1e)
     pushad
@@ -377,16 +350,9 @@ o2_bsp1:
     pushad
     mov     ebp, eax
     mov     ecx, [esp + 36]
-    cmp     ecx, -1
-    je      .x
-    imul    ecx, ecx, 12
-    mov     ecx, [0x27CBA8 + ecx]
-    add     ecx, [esp + 40]
-    imul    ecx, ecx, 6
-    mov     edx, [0x27FBB0]
-    test    edx, edx
+    mov     eax, [esp + 40]
+    call    slot_idx
     jz      .x
-    add     ecx, [edx + 4]
     call    occ_xsave
     push    ebp
     push    ecx
@@ -407,18 +373,10 @@ o2_sub:
     je 0x07A2F0
     pushad
     mov     ebp, eax
-    mov     ebx, [esp + 36]                   ; id
-    cmp     ebx, -1
-    je      .o
-    imul    ebx, ebx, 12
-    add     ebx, 0x27CBA8                     ; slot entry
-    mov     ecx, [ebx]
-    add     ecx, [esp + 40]
-    imul    ecx, ecx, 6
-    mov     edx, [0x27FBB0]
-    test    edx, edx
+    mov     ecx, [esp + 36]                   ; id
+    mov     eax, [esp + 40]                   ; first
+    call    slot_idx                          ; EBX = slot entry, ECX = index pointer
     jz      .o
-    add     ecx, [edx + 4]
     call    occ_xsave
     push    ebp
     push    ecx
@@ -470,18 +428,10 @@ o3_sub:
     je      0x07A3D0
     pushad
     mov     ebp, eax
-    mov     ebx, [esp + 36]                   ; id
-    cmp     ebx, -1
-    je      .o
-    imul    ebx, ebx, 12
-    add     ebx, 0x27CBA8                     ; slot entry
-    mov     ecx, [ebx]
-    add     ecx, [esp + 40]
-    imul    ecx, ecx, 6
-    mov     edx, [0x27FBB0]
-    test    edx, edx
+    mov     ecx, [esp + 36]                   ; id
+    mov     eax, [esp + 40]                   ; first
+    call    slot_idx                          ; EBX = slot entry, ECX = index pointer
     jz      .o
-    add     ecx, [edx + 4]
     call    occ_xsave
     push    ebp
     push    ecx
@@ -677,26 +627,17 @@ ptl_pre_r:   dd 0
 
 ; flags 1 = occlusion test (BACK+R3 on), 2 = stacking limit (PERF OPTS on, no buffer needed)
 dec_wrap:
-    push    eax
-    xor     eax, eax
-    cmp     byte [g_occ_on], 0
-    je      .n1
-    or      al, 1
-.n1:cmp     byte [g_popts_on], 0              ; governor stacking limit = ADAPTIVE QUALITY
-    je      .n2
-    or      al, 2
-.n2:test    eax, eax
-    pop     eax
-    je 0x184230
     pushad
     xor     ebx, ebx
     cmp     byte [g_occ_on], 0
     je      .m1
     or      bl, 1
-.m1:cmp     byte [g_popts_on], 0
+.m1:cmp     byte [g_popts_on], 0              ; governor stacking limit = ADAPTIVE QUALITY
     je      .m2
     or      bl, 2
-.m2:call    occ_xsave
+.m2:test    ebx, ebx
+    jz      .stock                            ; neither: the stock draw, registers and ZF as at entry
+    call    occ_xsave
     push    ebx                               ; flags
     push    dword [esp + 48]                  ; count
     push    dword [esp + 48]                  ; first (esp moved by 8)
@@ -709,6 +650,9 @@ dec_wrap:
     cmp     dword [dec_res], 0
     je 0x184230
     ret     12
+.stock:
+    popad
+    jmp     0x184230
 ALIGN 4
 dec_res:     dd 0
 fxs_part:    dd 0
@@ -751,12 +695,8 @@ obj_wrap:
     mov     edx, obj_rc
     call    scis_n
     popad
-    call    scen_begin                        ;
-    push    dword [esp + 4]
-    mov     byte [g_in_obj], 1                ; per-part culling on
-    call    0x05B190                          ; stdcall 1
-    mov     byte [g_in_obj], 0
-    call    scen_end
+    push    dword [esp + 4]                   ; the stock draw with per-part culling (obj_draw)
+    call    obj_draw
     pushad
     xor     eax, eax                          ; back to the viewport
     call    scis_n
