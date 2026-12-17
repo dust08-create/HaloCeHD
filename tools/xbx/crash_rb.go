@@ -1,16 +1,8 @@
 package main
 
-import (
-	"fmt"
-	"strings"
-)
-
-// crash_rb: decode of the #763 recovery block (H7RB) and recovery-shell cells, for #987 S1
-// (`xbx crash status`, cmd_crash.go). Pure: the caller peeks the cells by symbol and passes the
-// words in. Layout as on main (kern.c, dev/rl.c): the RB is 16 bytes in the kernel's STICKY
-// slack, words 'H7RB', fails, cause | stage<<16, healthy (1). rl_stk_in[4] is the copy rl_boot
-// read at kernel_init (the previous boot's history); a wrong magic leaves it zero. The constants
-// mirror kern.c: change both together.
+// crash_rb: pure decode of the #763 recovery block (H7RB) and shell cells (#987 S1). RB is
+// 16 B in the kernel's STICKY slack: 'H7RB', fails, cause|stage<<16, healthy (1). rl_stk_in[4]
+// is rl_boot's kernel_init copy (previous boot); wrong magic = zero. Constants mirror kern.c.
 
 const (
 	rbMagic   = 0x42523748 // 'H7RB' (RL_RBMAGIC)
@@ -18,7 +10,6 @@ const (
 	rbWords   = 4
 )
 
-// RBInfo is one decoded recovery block.
 type RBInfo struct {
 	Valid   bool   `json:"valid"` // magic present (else: no history, all zero)
 	Fails   uint32 `json:"fails"`
@@ -28,7 +19,6 @@ type RBInfo struct {
 	L5      string `json:"next_boot"` // what a dev boot does with it: normal or shell
 }
 
-// CrashReport is the decoded summary.
 type CrashReport struct {
 	Carrier    string  `json:"carrier"`
 	CellAddr   string  `json:"cell_addr,omitempty"`
@@ -52,19 +42,16 @@ func decodeRB(w [rbWords]uint32) RBInfo {
 	return r
 }
 
-// crashName looks v up in a |-separated name table; an empty entry is a value the console
-// never writes, and reads as unknown like an out-of-range one.
+// crashName: |-table lookup; empty/out-of-range reads as unknown.
 func crashName(table string, v uint32) string {
-	if n := strings.Split(table, "|"); int(v) < len(n) && n[v] != "" {
+	if n := xsplit(table, "|"); int(v) < len(n) && n[v] != "" {
 		return n[v]
 	}
-	return fmt.Sprintf("unknown (%d)", v)
+	return xsp("unknown (%d)", v)
 }
 
-// decodeCrash decodes the peeked words: rl_stk_in[4], then rl_stk_st, rl_stk_adr, rl_stk_room,
-// rl_shell_mode, rl_shell_ticks, kern_rb_settled, rl_st, rl_err (crashSyms order). live is the
-// RB cell now (peeked at rl_stk_adr), nil if not read.
-func decodeCrash(w []uint32, live *[rbWords]uint32) CrashReport {
+// decodeCrash: words in crashSyms order (rl_stk_in[4] first); live = RB cell now, nil if unread.
+func decodeCrash(w xus, live *[rbWords]uint32) CrashReport {
 	// Positional: Carrier, CellAddr, CellRoom, Boot, Live, Shell, ShellTicks, Settled, Request.
 	r := CrashReport{
 		crashName("not read yet|no STICKY section|bad section or no room|cell refused by MmIsAddressValid|ok", w[4]),
@@ -74,7 +61,7 @@ func decodeCrash(w []uint32, live *[rbWords]uint32) CrashReport {
 		crashName("idle|asked|refused||relaunching|snapshot done||RB written|L4 recovering", w[10]),
 	}
 	if w[5] != 0 {
-		r.CellAddr, r.CellRoom = fmt.Sprintf("0x%08x", w[5]), w[6]
+		r.CellAddr, r.CellRoom = xsp("0x%08x", w[5]), w[6]
 	}
 	if live != nil {
 		l := decodeRB(*live)
@@ -90,17 +77,17 @@ func (i RBInfo) text() string {
 	if !i.Valid {
 		return "no history (no H7RB magic)"
 	}
-	return fmt.Sprintf("fails %d, cause %d, stage %d, healthy %t, next dev boot: %s", i.Fails, i.Cause, i.Stage, i.Healthy, i.L5)
+	return xsp("fails %d, cause %d, stage %d, healthy %t, next dev boot: %s", i.Fails, i.Cause, i.Stage, i.Healthy, i.L5)
 }
 
 func (r CrashReport) text() string {
-	cell, now := "", ""
+	var cell, now string
 	if r.CellAddr != "" {
-		cell = fmt.Sprintf(" (cell %s, %d bytes of slack)", r.CellAddr, r.CellRoom)
+		cell = xsp(" (cell %s, %d bytes of slack)", r.CellAddr, r.CellRoom)
 	}
 	if r.Live != nil {
 		now = "now:     " + r.Live.text() + "\n"
 	}
-	return fmt.Sprintf("recovery block carrier: %s%s\nat boot: %s\n%sshell: %s (%d ticks); settled %t; last rl request: %s\n",
+	return xsp("recovery block carrier: %s%s\nat boot: %s\n%sshell: %s (%d ticks); settled %t; last rl request: %s\n",
 		r.Carrier, cell, r.Boot.text(), now, r.Shell, r.ShellTicks, r.Settled, r.Request)
 }

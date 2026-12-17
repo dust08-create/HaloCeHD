@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -33,50 +32,49 @@ const verifyHelp = `how to verify things
   bookmark  xbx scene save a30_cliff --note "where and why": reload it any time with scene load
   then open the PNG path the command printed (Read tool or an image viewer)`
 
-// printSurface is `xbx help` with no command.
 func printSurface(w io.Writer) {
-	fmt.Fprint(w, "xbx - drive the Halo720 console from the PC. One command per call, no daemon. xbx help COMMAND, or COMMAND --help, gives the details.\nState: agent/ (seat.lock, xbx.log.tsv, one line per command); tunables and tables: tools/xbx/data/*.tsv.\nGlobal flags: --ticket N (or env XBX_TICKET), --json, --timeout D, --bind IP (the PC adapter address). Exit: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down, 4 the game CRASHED (JSON: crashed true; the owner relaunches; xbx status shows the build; no crash record).\n")
-	used := map[string]bool{}
-	for _, line := range strings.Split(surfaceGroups, "\n") {
-		title, cmds, _ := strings.Cut(line, "|")
-		fmt.Fprintf(w, "\n%s\n", title)
-		for _, n := range strings.Split(cmds, ",") {
+	xfp(w, "xbx - drive the Halo720 console from the PC. One command per call, no daemon. xbx help COMMAND, or COMMAND --help, gives the details.\nState: agent/ (seat.lock, xbx.log.tsv, one line per command); tunables and tables: tools/xbx/data/*.tsv.\nGlobal flags: --ticket N (or env XBX_TICKET), --json, --timeout D, --bind IP (the PC adapter address). Exit: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down, 4 the game CRASHED (JSON: crashed true; the owner relaunches; xbx status shows the build; no crash record).\n")
+	used := xmb{}
+	for _, line := range xsplit(surfaceGroups, "\n") {
+		title, cmds, _ := xcut(line, "|")
+		xfp(w, "\n%s\n", title)
+		for _, n := range xsplit(cmds, ",") {
 			if c, ok := registry[n]; ok {
 				used[n] = true
-				fmt.Fprintf(w, "  %-13s %s\n", n, c.Short)
+				xfp(w, "  %-13s %s\n", n, c.Short)
 			}
 		}
 	}
 	rest := ""
 	for _, n := range sortedNames() {
 		if !used[n] {
-			rest += fmt.Sprintf("  %-13s %s\n", n, registry[n].Short)
+			rest += xsp("  %-13s %s\n", n, registry[n].Short)
 		}
 	}
 	if rest != "" {
-		fmt.Fprint(w, "\nother\n"+rest)
+		xfp(w, "%s", "\nother\n"+rest)
 	}
-	fmt.Fprintf(w, "\n%s\n\n%s\n\nxbx help play: the play card (controls, walking, cheats, bookmarks, the way to a level).\n", verifyHelp, outputsHelp)
+	xfp(w, "\n%s\n\n%s\n\nxbx help play: the play card (controls, walking, cheats, bookmarks, the way to a level).\n", verifyHelp, outputsHelp)
 }
 
 // playCard reads the card from docs/modules/tooling.md (one copy: the repo's).
-func playCard() (string, error) {
+func playCard() (card string, err error) {
 	p, err := repoFile("docs/modules/tooling.md")
 	if err != nil {
-		return "", err
+		return
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
-		return "", err
+		return
 	}
 	return extractPlayCard(string(b))
 }
 
 func extractPlayCard(doc string) (string, error) {
-	_, rest, ok := strings.Cut(doc, "<!-- play-card:begin -->")
-	card, _, ok2 := strings.Cut(rest, "<!-- play-card:end -->")
+	_, rest, ok := xcut(doc, "<!-- play-card:begin -->")
+	card, _, ok2 := xcut(rest, "<!-- play-card:end -->")
 	if !ok || !ok2 {
-		return "", fmt.Errorf("docs/modules/tooling.md has no play card between the play-card markers")
+		return "", xef("docs/modules/tooling.md has no play card between the play-card markers")
 	}
 	return strings.ReplaceAll(strings.TrimSpace(card), "**", ""), nil
 }
@@ -84,9 +82,9 @@ func extractPlayCard(doc string) (string, error) {
 func printPlay(out, errw io.Writer) int {
 	card, err := playCard()
 	if err != nil {
-		fmt.Fprintf(errw, "xbx: %v\n", err)
+		xfp(errw, "xbx: %v\n", err)
 		return ExitFailed
 	}
-	fmt.Fprintln(out, card)
+	xfp(out, "%s\n", card)
 	return ExitOK
 }

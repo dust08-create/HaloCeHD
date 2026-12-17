@@ -1,18 +1,12 @@
 package main
 
-import (
-	"fmt"
-	"strings"
-)
+import "strings"
 
-// `xbx crash status` (#987 S1): the live read side of crash_rb.go. It peeks the recovery-shell
-// cells by symbol (one batched peek), then the RB cell itself at rl_stk_adr when the carrier is
-// ok, and decodes both with decodeCrash. Read-only: nothing is poked or relaunched. There is no
-// removed.go stub to replace: "crash status" was never in removedCmds (the #733 stubs are
-// crash ls/pull/decode/mem/bt/rings), so registering here is the whole wiring.
+// `xbx crash status` (#987 S1): peeks the recovery-shell cells by symbol (one batch), then the
+// RB cell at rl_stk_adr if the carrier is ok, and decodes both. Read-only. No removed.go stub
+// exists for it (the #733 stubs are crash ls/pull/decode/mem/bt/rings), so this is the wiring.
 
-// crashSyms are the peeked symbols in decodeCrash word order; rl_stk_in is rbWords words, the
-// rest one each.
+// crashSyms in decodeCrash word order; rl_stk_in is rbWords words, the rest one each.
 var crashSyms = strings.Fields("rl_stk_in rl_stk_st rl_stk_adr rl_stk_room rl_shell_mode rl_shell_ticks kern_rb_settled rl_st rl_err")
 
 func init() {
@@ -30,7 +24,7 @@ build whose symbols carry rl_* / kern_rb_settled, resolved against the console's
 Example: xbx --ticket 628 crash status [--json]
 Exit codes: 0 read; 1 a cell or the live block unreadable; 2 refused (arguments, no seat, no
 symbols); 3 console down.`,
-		Run: func(c *Ctx, pos []string) int {
+		Run: func(c *Ctx, pos xss) int {
 			if len(pos) > 0 {
 				return c.Refuse("bad-args", "crash status takes no arguments (see: xbx crash status --help)")
 			}
@@ -42,7 +36,7 @@ symbols); 3 console down.`,
 				if rc != 0 {
 					return rc
 				}
-				var addrs []uint32
+				var addrs xus
 				for i, name := range crashSyms {
 					va, err := sym(name)
 					if err != nil {
@@ -52,7 +46,7 @@ symbols); 3 console down.`,
 					if i == 0 {
 						n = rbWords
 					}
-					for j := 0; j < n; j++ {
+					for j := range n {
 						addrs = append(addrs, va+uint32(4*j))
 					}
 				}
@@ -61,11 +55,7 @@ symbols); 3 console down.`,
 					return c.Fatal(s, err)
 				}
 				if w == nil {
-					name := crashSyms[0]
-					if bad >= rbWords {
-						name = crashSyms[bad-rbWords+1]
-					}
-					return c.Fail(fmt.Sprintf("crash status: %s unreadable on the console", name))
+					return c.Fail(xsp("crash status: %s unreadable on the console", crashSyms[max(0, bad-rbWords+1)]))
 				}
 				var live *[rbWords]uint32
 				code, liveErr := ExitOK, ""
@@ -75,7 +65,7 @@ symbols); 3 console down.`,
 						return c.Fatal(s, err)
 					}
 					if !ok {
-						code, liveErr = ExitFailed, fmt.Sprintf("live recovery block at 0x%08x unreadable on the console", w[5])
+						code, liveErr = ExitFailed, xsp("live recovery block at 0x%08x unreadable on the console", w[5])
 					} else {
 						var l [rbWords]uint32
 						for i := range l {
@@ -85,7 +75,7 @@ symbols); 3 console down.`,
 					}
 				}
 				rep := decodeCrash(w, live)
-				c.Detail = fmt.Sprintf("shell_mode=%d boot_fails=%d settled=%t", w[7], rep.Boot.Fails, rep.Settled)
+				c.Detail = xsp("shell_mode=%d boot_fails=%d settled=%t", w[7], rep.Boot.Fails, rep.Settled)
 				out := M{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "crash": rep}
 				txt := rep.text()
 				if liveErr != "" {
