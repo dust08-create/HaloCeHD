@@ -212,10 +212,10 @@ static u32 ui_page(u32 pg)
         if (W16(e, 6) == 69) W16(e, 6) = 3;
         if (W16(e, 6) == 71) {
             W16(e, 6) = 4;
-            /* root page has no accept: the engine dispatches buttons parent first (0xD0E00), so the menu's A / START save events ate A
-             * before the focused link row could open its page. Disable them (type -> unused); with no handler the menu (flags 9) passes
-             * A to the focused row. */
-            if (pg == 0) W16(e, 4) = 0x7FFF;
+            /* root and save-import pages have link rows: the engine dispatches buttons parent first (0xD0E00), so the menu's A / START save
+             * events would eat A before the focused link row could open its page. Disable them (type -> unused); with no handler the menu
+             * (flags 9) passes A to the focused row, and O_SVIMP_DRV updates g_sv_ui->drv live in ui_help. */
+            if (pg == 0 || pg == 6) W16(e, 4) = 0x7FFF;
         }
     }
     j = W32(d, 0x48);                                              /* gdi refl (36 B entries, fn16 at 0) */
