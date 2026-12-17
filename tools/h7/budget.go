@@ -106,15 +106,16 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	mods, _ := sxParseModules(files[mapModulesJSON])
 	byName, sizeOf := mapSizes(append(mapParseNm(string(rel.Nm)), mapParseNasm(string(rel.Map))...))
 	// total_bytes is memEnd, the loaded image's RAM footprint (what counts on a 64 MB Xbox), not len(Xbe), the file on disk.
-	v, seen, sum := map[string]int64{"xbe/release/bytes": codeBytes(rel), "xbe/release/total_bytes": memEnd(rel.Xbe)}, map[uint32]bool{}, int64(0)
+	relEnd := memEnd(rel.Xbe)
+	v, seen, sum := map[string]int64{"xbe/release/bytes": codeBytes(rel), "xbe/release/total_bytes": relEnd}, map[uint32]bool{}, int64(0)
 	for _, s := range sxBuild(files).Syms {
-		at, found := uint32(0), false
+		at := ^uint32(0)
 		for _, c := range byName[s.Name] {
-			if c.isText() && (!found || c.addr < at) {
-				at, found = c.addr, true
+			if c.isText() {
+				at = min(at, c.addr)
 			}
 		}
-		if found && !seen[at] {
+		if at != ^uint32(0) && !seen[at] {
 			sz := int64(sizeOf(at))
 			seen[at], sum = true, sum+sz
 			mod := "xbe/release/bytes/module/" + strings.Trim(mapModOf(s.File, mods), "()")
@@ -125,7 +126,7 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 	v["xbe/release/bytes/unassigned"] = max(0, codeBytes(rel)-sum)
 	for k, f := range map[string]*flavBuild{"xbe/playtest/extra": play, "xbe/dev/region": dev} {
 		if f != nil && f.A != nil {
-			v[k] = memEnd(f.A.Xbe) - memEnd(rel.Xbe)
+			v[k] = memEnd(f.A.Xbe) - relEnd
 		}
 	}
 	return v, nil
@@ -259,17 +260,16 @@ func measureImages(ctx context.Context, e *Env, m *vals) error {
 
 // measureKernel fills oxos/kernel/bytes (#990) from src/recipe/kernel.tsv on head and base.
 func measureKernel(ctx context.Context, e *Env, m *vals) error {
-	const k = "oxos/kernel/bytes"
 	if ht, err := e.Read(ctx, kernelPinFile); err == nil {
 		if p, err := parseKernelPin(string(ht)); err == nil {
-			m.head[k] = p.Size
+			m.head["oxos/kernel/bytes"] = p.Size
 		}
 	}
 	if bt, _, err := mergeBaseText(ctx, e, kernelPinFile); err == nil {
 		if p, err := parseKernelPin(bt); err == nil {
-			m.base[k] = p.Size
-			if h, ok := m.head[k]; ok && h != p.Size {
-				m.added[k] = p.Size
+			m.base["oxos/kernel/bytes"] = p.Size
+			if h, ok := m.head["oxos/kernel/bytes"]; ok && h != p.Size {
+				m.added["oxos/kernel/bytes"] = p.Size
 			}
 		}
 	}
@@ -325,9 +325,10 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		var r ratchet.Report
 		if r, err = ratchet.Judge(in); err == nil {
 			rep.Ratchet = &r
-			row.Info = append(e.takeNotes("budget"), r.Line())
+			line := r.Line()
+			row.Info = append(e.takeNotes("budget"), line)
 			if r.Verdict != "PASS" {
-				row.Info, msg = nil, r.Line()
+				row.Info, msg = nil, line
 			}
 			appendState("ratchet.tsv", strings.Join(append(r.LogLines(time.Now().UTC().Format(time.RFC3339), short(e.Head), ticket), ""), "\n"))
 		}

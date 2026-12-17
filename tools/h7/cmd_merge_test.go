@@ -112,7 +112,7 @@ func TestWriteValuesAdaptiveRatchet(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("H7_STATE", filepath.Join(root, "state"))
 	// Backoff halves step (1 -> 0.5), band initializes best to min(base, head); unmeasured report band row never writes best=0.
-	writeValues(root, &Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
+	writeValues(&Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
 		{Key: "tools/code", Step: 1, DefaultStep: 1, Backoff: true, Verdict: "PASS", Measured: true},
 		{Key: "xbe/bench/ms", Base: 100, Head: 102, HasBand: true, Verdict: "PASS", Measured: true},
 		{Key: "tools/h7/bench", Base: 0, Head: 0, HasBand: true, Verdict: "REPORT", Measured: false},
@@ -121,14 +121,14 @@ func TestWriteValuesAdaptiveRatchet(t *testing.T) {
 	errIf(t, readSteps()["tools/code"] != 0.5 || readValues()[ratchet.Best+"xbe/bench/ms"] != 100 || hasBenchBest, "steps=%v vals=%v", readSteps(), readValues())
 
 	// Second backoff halves 0.5 -> 0.25; band head=95 lowers best; head=98 does not raise best.
-	writeValues(root, &Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
+	writeValues(&Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
 		{Key: "tools/code", Step: 0.5, DefaultStep: 1, Backoff: true, Verdict: "PASS", Measured: true},
 		{Key: "xbe/bench/ms", Base: 100, Head: 95, HasBand: true, Verdict: "PASS", Measured: true},
 	}}})
 	errIf(t, readSteps()["tools/code"] != 0.25 || readValues()[ratchet.Best+"xbe/bench/ms"] != 95, "steps=%v vals=%v", readSteps(), readValues())
 
 	// Grant resets step back to DefaultStep (1); band head=98 leaves best at 95.
-	writeValues(root, &Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
+	writeValues(&Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
 		{Key: "tools/code", Step: 0.25, DefaultStep: 1, Grant: 500, Verdict: "PASS", Measured: true},
 		{Key: "xbe/bench/ms", Base: 95, Head: 98, HasBand: true, Verdict: "PASS", Measured: true},
 	}}})
@@ -419,13 +419,13 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("H7_STATE", filepath.Join(root, "state"))
 	writeHWReceipt(t, `{"ok":true,"mode":"ab","head_sha":"G1","head":{"peak_ram_mb":110.0,"scenes":[{"scene":"a30_sun","median_ms":15.25,"noise_ms":0.2,"peak_ram_mb":110.0}]}}`)
-	writeValues(root, &Report{Head: "G1"})
+	writeValues(&Report{Head: "G1"})
 	v := readValues()
 	errIf(t, v[ratchet.Best+"hw/frame_us/a30_sun"] != 15250 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 112640, "initial best/hw wrong: %v", v)
 
 	// Higher values must not raise low-water marks; lower values must lower them.
 	writeHWReceipt(t, `{"ok":true,"mode":"ab","head_sha":"G1","head":{"peak_ram_mb":110.5,"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":110.5}]}}`)
-	writeValues(root, &Report{Head: "G1"})
+	writeValues(&Report{Head: "G1"})
 	v = readValues()
 	errIf(t, v[ratchet.Best+"hw/frame_us/a30_sun"] != 14500 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 112640, "updated best/hw wrong: %v", v)
 }
@@ -569,4 +569,22 @@ func TestFilterCaveFuncs(t *testing.T) {
 	if empty == nil || len(empty) != 0 {
 		t.Fatalf("empty filterCaveFuncs = %#v, want non-nil empty slice", empty)
 	}
+}
+
+func TestWriteValuesBank(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("H7_STATE", filepath.Join(root, "state"))
+	os.MkdirAll(stateDir(), 0o755)
+	os.WriteFile(filepath.Join(stateDir(), "values.tsv"),
+		[]byte("xbe/release/bytes/bank\t1500\noxos/kernel/bytes/bank\t200\n"), 0o644)
+	// Earn adds to the balance; spend deducts it, landing on a kept 0 row when spent exactly.
+	writeValues(&Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
+		{Key: "xbe/release/bytes", Bank: 500, Verdict: "PASS", Measured: true},
+		{Key: "oxos/kernel/bytes", Bank: -200, Verdict: "PASS", Measured: true},
+		{Key: "tools/code", Bank: 0, Verdict: "PASS", Measured: true},
+	}}})
+	v := readValues()
+	_, hasCodeBank := v["tools/code/bank"]
+	errIf(t, v["xbe/release/bytes/bank"] != 2000 || v["oxos/kernel/bytes/bank"] != 0 || hasCodeBank,
+		"bank balances wrong: %v", v)
 }

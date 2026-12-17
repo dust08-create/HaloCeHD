@@ -63,7 +63,7 @@ func TestCoverValues(t *testing.T) {
 func TestWriteValuesRecordsCoverage(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("H7_STATE", filepath.Join(root, "state"))
-	writeValues(root, &Report{Checks: []CheckResult{{ID: "gotest", Info: []string{"tools/h7 81.2% (main unrecorded)"}}}})
+	writeValues(&Report{Checks: []CheckResult{{ID: "gotest", Info: []string{"tools/h7 81.2% (main unrecorded)"}}}})
 	v := readValues()
 	_, hasPM := v["pm/code"]
 	errIf(t, v["cover/tools/h7"] != 812 || hasPM, "values %v", v)

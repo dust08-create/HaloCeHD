@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -445,4 +446,65 @@ func TestImports(t *testing.T) {
 	for _, f := range files {
 		chk(t, strings.HasSuffix(f, "_test.go") || len(foreign(f, nil)) == 0, f, "imports outside the standard library:", foreign(f, nil))
 	}
+}
+
+func TestBankedShrinkage(t *testing.T) {
+	// Base 100000, step 1% budget on: fee 1000, allowed 99000, bank cap two steps = 2000.
+	f := mk(row(bytes, "step", "1", "-", "budget", "on"))
+	run := func(head, bank int64) Report {
+		r, err := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: head},
+			BaseVal: m{bytes: 100000, bytes + "/bank": bank}, Added: m{bytes: 100000}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	// (a) Surplus past the fee banks, capped at two steps in total.
+	for _, c := range []struct{ head, bank, earn int64 }{
+		{97500, 0, 1500}, {95000, 0, 2000}, {95000, 1500, 500}, {95000, 2500, 0}, {99000, 0, 0},
+	} {
+		x := get(t, run(c.head, c.bank), bytes)
+		chk(t, x.Verdict == "PASS" && x.Bank == c.earn, c, x)
+	}
+	// (b) A non-growing PR short of its fee spends the bank and passes, reporting bank-used.
+	r := run(100000, 2000)
+	x := get(t, r, bytes)
+	chk(t, r.Verdict == "PASS" && x.Bank == -1000 && strings.Contains(r.Line(), "bank-used=1000"), r.Line(), x)
+	chk(t, len(r.Rows) == 1, "the bank balance itself was judged as a row", r.Rows)
+	chk(t, get(t, run(99500, 2000), bytes).Bank == -500, "partial spend")
+	// (c) Growth never spends, even with a full bank; (d) a shortfall past the bank still fails.
+	for _, c := range []struct{ head, bank int64 }{{100001, 2000}, {100000, 500}, {100000, 0}} {
+		r := run(c.head, c.bank)
+		x := get(t, r, bytes)
+		chk(t, r.Verdict == "FAIL" && x.Verdict == "FAIL" && x.Bank == 0, c, r.Line(), x)
+	}
+	// A grant is not bankable surplus, and bank spend stacks on a grant for a non-growing PR.
+	grant := func(head, bank, amt int64) Report {
+		r, err := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: head}, BaseVal: m{bytes: 100000, bytes + "/bank": bank},
+			Added: m{bytes: 100000}, Grants: []byte("t\t9\t" + bytes + "\t" + strconv.FormatInt(amt, 10) + "\n"), Ticket: "9"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	chk(t, get(t, grant(99500, 0, 1000), bytes).Bank == 0, "grant-funded surplus banked")
+	chk(t, get(t, grant(100000, 2000, 500), bytes).Bank == -500, "bank did not stack on grant")
+	chk(t, get(t, grant(100500, 2000, 2000), bytes).Bank == 0, "growth spent bank under a grant")
+	// No fee charged (paid, backoff, untouched, report) means no bank either way.
+	paid, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 95000}, BaseVal: m{bytes: 100000},
+		Added: m{bytes: 100000}, Paid: map[string]string{bytes: "hw-frame(-1.00ms)"}})
+	chk(t, get(t, paid, bytes).Bank == 0, "paid shrink banked")
+	backoff, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 95000}, BaseVal: m{bytes: 100000},
+		Added: m{bytes: 100000}, Approvals: []byte("backoff " + bytes + "\n")})
+	chk(t, get(t, backoff, bytes).Bank == 0, "backoff shrink banked")
+	untouched, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100000}, BaseVal: m{bytes: 100000, bytes + "/bank": 2000}})
+	chk(t, get(t, untouched, bytes).Bank == 0, "untouched row banked or spent")
+	// A bank balance under a /* row is still state, never a judged row.
+	star := mk(row(bytes, "step", "1", "-", "budget", "on"), row(bytes+"/*", "step", "1", "-", "budget", "report"))
+	guarded, _ := Judge(Input{Head: star, Base: star, HeadVal: m{bytes: 100000},
+		BaseVal: m{bytes: 100000, bytes + "/bank": 2000}, Added: m{bytes: 100000}})
+	chk(t, len(guarded.Rows) == 1 && get(t, guarded, bytes).Bank == -1000, guarded.Rows)
+	rep := mk(row(bytes, "step", "1", "-", "budget", "report"))
+	report, _ := Judge(Input{Head: rep, Base: rep, HeadVal: m{bytes: 95000}, BaseVal: m{bytes: 100000}, Added: m{bytes: 100000}})
+	chk(t, get(t, report, bytes).Bank == 0, "report row banked")
 }
