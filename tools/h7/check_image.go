@@ -66,7 +66,7 @@ func checkCave(ctx context.Context, e *Env) ([]Finding, error) {
 				what = "the C module (occ.bin) needs"
 			}
 			out = append(out, Finding{File: "src/recipe/flavours.tsv", Rule: "cave",
-				Msg: fmt.Sprintf("%s: cave overflow by %d bytes (0x%x): %s 0x%x, its room is 0x%x", fb.Name, co.over, co.over, what, co.used, co.room),
+				Msg: fmt.Sprintf("%s: cave overflow by %d bytes (0x%[2]x): %s 0x%x, its room is 0x%x", fb.Name, co.used-co.room, what, co.used, co.room),
 				Fix: fmt.Sprintf("(D-arch-13) grow cave_o2 (cave_o3 for O3) of %s in src/recipe/flavours.tsv by at least that, page aligned", fb.Name)})
 		case fb.Err == nil:
 			e.Note("cave", "%s", fitLine(fb.Name, fb.A.CaveRS, fb.A.CaveUsed))

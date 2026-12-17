@@ -375,11 +375,54 @@ func TestCaveBssOverlap(t *testing.T) {
 	errIf(t, caveBssCheck("release", org, 0x3000, raw, m) != nil, "exact fit at asm_bss_start - org must pass")
 	err := caveBssCheck("release", org, 0x3001, raw, m)
 	errIf(t, err == nil || !strings.Contains(err.Error(), "asm_bss_start"), "occ end past asm_bss_start must fail even if trailing bss bytes are zero: %v", err)
-	errIf(t, !strings.Contains((&caveOverflow{flavour: "dev", used: 2, room: 1, over: 1}).Error(), "cave overflow"), "plain caveOverflow Error")
+	errIf(t, !strings.Contains((&caveOverflow{flavour: "dev", used: 2, room: 1}).Error(), "cave overflow"), "plain caveOverflow Error")
 	errIf(t, caveBssCheck("release", org, 0x3001, raw, nasmMap{}) != nil, "missing asm_bss_start must pass")
 	// non-page-aligned asm_bss_start: occ fits, but RawSize rounds up past asm_bss_start
 	m2 := newFacts(nil, "", "", "  3B6800  3B6800  asm_bss_start\n").Map
 	errIf(t, caveBssCheck("release", org, 0x1500, raw, m2) == nil, "RawSize exceeding asm_bss_start - org must fail")
+}
+
+// The C .bss is a separate NOLOAD section: occ.bin carries only the initialized prefix, but every bound
+// (OCC_SIZE, caveBssCheck, cave usage) still uses the virtual size including .bss.
+func TestOccNoloadBss(t *testing.T) {
+	t.Parallel()
+	script := occLinkScript(0x3d0000, 0x3c5300)
+	for _, want := range []string{
+		"*boot_sec.o(.text.boot_entry) *boot_sec.o(.text* .rodata* .data* .bss* COMMON)", // the boot object's .bss stays in .boot, claimed first
+		". = 0x3c5300; .all : { *(.text*) *(.rodata*) *(.data*) }",
+		".bss (NOLOAD) : { *(.bss*) *(COMMON) } _occ_bss_end = ADDR(.bss) + SIZEOF(.bss);",
+	} {
+		errIf(t, !strings.Contains(script, want), "link script missing %q:\n%s", want, script)
+	}
+	errIf(t, strings.Index(script, ".boot") > strings.Index(script, ".bss (NOLOAD)"), "boot claim must precede the cave .bss:\n%s", script)
+	errIf(t, strings.Contains(occLinkScript(0, 0x3c5300), ".boot"), "no boot VA, no .boot section")
+
+	// va 0x3c5300, occ.bin (initialized) 0x1000, .bss end 0x3e7000: the virtual size is 0x21d00, not 0x1000
+	mem, err := occMemSize("003c5300 T pf_pre\n003e7000 B _occ_bss_end\n", 0x3c5300, 0x1000)
+	errIf(t, err != nil || mem != 0x21d00, "occMemSize 0x%x %v", mem, err)
+	// an empty .bss (end at the initialized end) and an initialized orphan past it both keep the blob size
+	mem, err = occMemSize("003c6300 T _occ_bss_end\n", 0x3c5300, 0x1000)
+	errIf(t, err != nil || mem != 0x1000, "empty .bss: 0x%x %v", mem, err)
+	mem, err = occMemSize("003c6300 B _occ_bss_end\n", 0x3c5300, 0x1800)
+	errIf(t, err != nil || mem != 0x1800, "orphan past .bss: 0x%x %v", mem, err)
+	// no symbol (or a nonsense one) must fail, never fall back to the smaller file size
+	_, err = occMemSize("003c5300 T pf_pre\n", 0x3c5300, 0x1000)
+	errIf(t, err == nil, "missing _occ_bss_end accepted")
+	_, err = occMemSize("003c0000 B _occ_bss_end\n", 0x3c5300, 0x1000)
+	errIf(t, err == nil, "_occ_bss_end below the module VA accepted")
+
+	// OCC_SIZE is the virtual size and the linker's bound symbol is not exported as a C equate
+	inc := symsInc(0x10300, 0x3c5300, 0x21d00, "003c5300 T pf_pre\n003e7000 B _occ_bss_end\n")
+	errIf(t, !strings.Contains(inc, "OCC_SIZE equ 0x21d00\n") || strings.Contains(inc, "_occ_bss_end"), "syms.inc:\n%s", inc)
+
+	// caveBssCheck catches the C .bss growing into asm_bss_start even though occ.bin and RawSize are small:
+	// org 0x3b5000, asm_bss_start at org+0x3000, OCC_OFF 0x1000, occ.bin 0x800 (fits), virtual end 0x3001 (does not)
+	const org = int64(0x3b5000)
+	m := newFacts(nil, "", "", "  3B8000  3B8000  asm_bss_start\n").Map
+	errIf(t, caveBssCheck("release", org, 0x1000+0x800, 0x2000, m) != nil, "initialized prefix alone fits")
+	err = caveBssCheck("release", org, 0x1000+0x2001, 0x2000, m)
+	errIf(t, err == nil || !strings.Contains(err.Error(), "asm_bss_start"), "virtual .bss end past asm_bss_start must fail: %v", err)
+	errIf(t, caveBssCheck("release", org, 0x1000+0x2000, 0x2000, m) != nil, "virtual end exactly at asm_bss_start must pass")
 }
 
 func TestManifestAndInstall(t *testing.T) {
