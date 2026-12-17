@@ -64,8 +64,14 @@ static volatile u32 *kern_rb_cell(void);
 static inline u32 rl_l5_decide(u32 magic, u32 fails, u32 is_telem, u32 is_playtest);
 void __attribute__((noreturn)) smc_reset_polled(void);
 #endif
+#ifdef TELEM
+void stk_paint(void);                                   /* dev/telem.c (#800): paint the main thread's unused stack for the high-water mark */
+#endif
 void kern_boot(void)
 {
+#ifdef TELEM
+    stk_paint();                                        /* #800: first, so every later boot frame counts */
+#endif
     pf_cal_boot();                                      /* #789: the CPU's cycle counter rate, 2 ms against the PM timer (profiling module); no code that ran before it converts cycles to time (they run per frame or later) */
     g_oxos = kx_has(KERN_ORD_OXOS);
     if (!g_oxos) kern_widen();
