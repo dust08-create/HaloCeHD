@@ -380,7 +380,7 @@ static void check_between(const char *when, u64 livetree_before_nonsel)
         u32 i = C.sel[j]; u64 l = live_sig(i), o = old_sig(i), n = in_sig(i);
         int ok = l == srcsig[i] || l == origsig[i] || (l == 0 && origsig[i] != 0 && o == origsig[i]);
         CHECK(ok, "%s: save %u is neither the old nor the new one (live %llx old %llx new %llx)", when, i, l, origsig[i], srcsig[i]);
-        if (origsig[i]) CHECK(l == origsig[i] || o == origsig[i], "%s: the old save %u is gone (live %llx old-folder %llx want %llx)", when, i, l, o, origsig[i]);
+        if (origsig[i] && committed()) CHECK(l == origsig[i] || o == origsig[i], "%s: the old save %u is gone before commit finished (live %llx old-folder %llx want %llx)", when, i, l, o, origsig[i]);
         if (l == 0 && origsig[i] == 0) CHECK(n == srcsig[i] || !committed(), "%s: new save %u neither live nor staged", when, i);
         if (l == 0 && origsig[i]) CHECK(n == srcsig[i], "%s: save %u was moved out but the new one is not staged (%llx)", when, i, n);
         if (n) CHECK(n == srcsig[i] || !committed(), "%s: a committed staged save %u is damaged", when, i);
@@ -388,7 +388,7 @@ static void check_between(const char *when, u64 livetree_before_nonsel)
 }
 static void check_sources(const char *when) { CHECK(!srcmut, "%s: the source was written", when); }
 
-/* after the swap: every selected save is the new one, the replaced ones are in old, nothing is staged, no marker */
+/* after the swap: every selected save is the new one, old is purged, nothing is staged, no marker */
 static void check_final(const char *when)
 {
     u32 j;
@@ -396,9 +396,10 @@ static void check_final(const char *when)
     for (j = 0; j < C.nsel; j++) {
         u32 i = C.sel[j];
         CHECK(live_sig(i) == srcsig[i], "%s: save %u is not the new one (%llx want %llx)", when, i, live_sig(i), srcsig[i]);
-        CHECK(old_sig(i) == origsig[i], "%s: old folder of save %u holds %llx, want %llx", when, i, old_sig(i), origsig[i]);
+        CHECK(old_sig(i) == 0, "%s: old folder of save %u still holds %llx", when, i, old_sig(i));
     }
     CHECK(resolve(SVI_L_IN, 0, 0) < 0, "%s: the staging folder is still there", when);
+    CHECK(resolve(SVI_L_OLD, 0, 0) < 0, "%s: the old folder is still there", when);
 }
 
 /* other saves of LIVE never change: their tree signature before and after */
@@ -593,21 +594,26 @@ static void failures(void)
       build(5, none, 0); ctx_init(0, 5); C.nsel = 100; all = treesig(0); run_import(); CHECK(C.state == SVI_S_FAIL && C.err == SVI_E_MANY && treesig(0) == all, "100 selected"); }
 }
 
-/* two imports in a row: old holds only what the second replaced */
+/* two imports in a row (including re-importing the same profile): old is purged after each swap */
 static void twice(void)
 {
     int have[NSAVE] = { 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     u64 s0a; u32 i;
     build(6, have, 1);
     ctx_init(0, 3); run_import(); CHECK(C.state == SVI_S_DONE, "first import"); CHECK(run_boot() == SVI_B_DONE, "first swap");
-    CHECK(old_sig(0) != 0 && old_sig(1) != 0 && old_sig(2) != 0, "first swap: old is empty");
-    /* the source of 3..5 and a second selection that overlaps the first (0 again, with other content) */
+    CHECK(old_sig(0) == 0 && old_sig(1) == 0 && old_sig(2) == 0, "first swap: old was not purged");
+    CHECK(resolve(SVI_L_OLD, 0, 0) < 0, "first swap: old folder still there");
+    /* the source of 3..5 and a second selection that overlaps the first (2 again) */
     s0a = live_sig(0);
     ctx_init(2, 4); run_import(); CHECK(C.state == SVI_S_DONE, "second import: %u %u", C.state, C.err); CHECK(run_boot() == SVI_B_DONE, "second swap");
-    CHECK(old_sig(0) == 0 && old_sig(1) == 0, "the first swap's old saves are still there");
-    CHECK(old_sig(2) == srcsig[2], "second swap: the save that was replaced again is not in old");
+    CHECK(old_sig(0) == 0 && old_sig(1) == 0 && old_sig(2) == 0, "second swap: old was not purged");
+    CHECK(resolve(SVI_L_OLD, 0, 0) < 0, "second swap: old folder still there");
     for (i = 2; i < 6; i++) CHECK(live_sig(i) == srcsig[i], "second import: save %u", i);
     CHECK(live_sig(0) == s0a, "a save of the first import changed in the second");
+    /* re-importing the exact same profile a second time succeeds cleanly */
+    ctx_init(0, 1); run_import(); CHECK(C.state == SVI_S_DONE, "re-import same profile: %u %u", C.state, C.err);
+    CHECK(run_boot() == SVI_B_DONE, "re-import same profile swap");
+    CHECK(live_sig(0) == srcsig[0] && old_sig(0) == 0 && resolve(SVI_L_OLD, 0, 0) < 0, "re-import same profile final state");
 }
 
 /* an import that never committed, leftovers in IN and OLD */
@@ -628,6 +634,10 @@ static void stale(void)
     ctx_init(0, 4); run_import(); CHECK(C.state == SVI_S_DONE, "import with an old: %u", C.state);
     CHECK(sig_of(SVI_L_OLD, "0000cafecafe") == 0, "an older backup was not emptied");
     for (i = 0; i < 4; i++) CHECK(live_sig(i) == origsig[i], "live changed before the swap");
+    /* a stale old left behind with no marker is purged on boot */
+    build(4, have, 1); { int old = addnode(2, "old", 1); int d = addnode(old, "0000cafecafe", 1); putfile(d, "blam.sav", 512, 3); }
+    CHECK(run_boot() == SVI_B_NONE, "stale old boot: not NONE");
+    CHECK(resolve(SVI_L_OLD, 0, 0) < 0, "stale old boot: not purged");
 }
 
 /* a swap that cannot move: marker kept, live untouched, then it works once the way is clear */
@@ -955,25 +965,39 @@ int main(void) {
     if (bres != SVI_B_DONE) { fprintf(stderr, "boot1 bres=%u cross=%d\n", bres, cross_parent_renames); return 2; }
     if (cross_parent_renames != 0) { fprintf(stderr, "cross_parent_renames=%d\n", cross_parent_renames); return 3; }
 
-    /* Verify LIVE has new_blam, _old_ has old_blam, NICKNAME.XBN moved, and svi_nlive == 1 */
+    /* Verify LIVE has new_blam, _old_ is purged after SVI_B_DONE, NICKNAME.XBN moved, and svi_nlive == 1 */
     int live_i = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\17801B271AC3\\blam.sav");
     int old_i  = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\_old_17801B271AC3\\blam.sav");
+    int old_d  = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\_old_17801B271AC3");
     int nick_i = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\NICKNAME.XBN");
     if (live_i < 0 || N[live_i].data[0] != 0xAA) { fprintf(stderr, "live missing/wrong\n"); return 4; }
-    if (old_i  < 0 || N[old_i].data[0]  != 0x55) { fprintf(stderr, "old missing/wrong\n"); return 5; }
+    if (old_i >= 0 || old_d >= 0) { fprintf(stderr, "old not purged after boot1 (old_i=%d old_d=%d)\n", old_i, old_d); return 5; }
     if (nick_i < 0) { fprintf(stderr, "nickname missing\n"); return 6; }
     if (svi_nlive() != 1u) { fprintf(stderr, "nlive=%u\n", svi_nlive()); return 7; }
 
     /* Second boot with nothing pending must return SVI_B_NONE */
     if (svi_boot(markbuf) != SVI_B_NONE) { fprintf(stderr, "boot2 not NONE\n"); return 8; }
 
-    /* Second import must clean _old_ without touching LIVE, then swap cleanly again */
+    /* Stale _old_ left from a previous interrupted run must be purged on boot with no marker */
+    add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\_old_17801B271AC3", 1, 0, 0);
+    add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\_old_17801B271AC3\\blam.sav", 0, old_blam, 512);
+    if (svi_boot(markbuf) != SVI_B_NONE) { fprintf(stderr, "boot stale old not NONE\n"); return 16; }
+    if (find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\_old_17801B271AC3") >= 0) {
+        fprintf(stderr, "stale _old_ not purged on boot\n");
+        return 17;
+    }
+
+    /* Re-importing the same profile a second time must succeed cleanly and purge _old_ again */
     memset(&ctx, 0, sizeof ctx);
     ctx.rec = recs; ctx.sel[0] = 0; ctx.nsel = 1; ctx.a = chunk_a; ctx.b = chunk_b; ctx.chunk = 4096;
     svi_begin(&ctx);
     for (int g = 0; g < 200 && ctx.state != SVI_S_DONE && ctx.state != SVI_S_FAIL; g++) svi_step(&ctx);
     if (ctx.state != SVI_S_DONE) { fprintf(stderr, "import2 state=%u err=%u\n", ctx.state, ctx.err); return 9; }
     if (svi_boot(markbuf) != SVI_B_DONE || cross_parent_renames != 0) { fprintf(stderr, "boot3 failed\n"); return 10; }
+    if (find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\_old_17801B271AC3") >= 0) {
+        fprintf(stderr, "old not purged after boot3\n");
+        return 18;
+    }
     puts("OK");
     return 0;
 }

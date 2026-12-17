@@ -25,7 +25,7 @@
  *   no marker, IN there                   an import that never committed: IN is emptied and removed.
  *   marker that is not complete (torn)    the marker is deleted FIRST, then IN as above.
  *   marker complete                       for each name in it: IN\<name> there? then LIVE\<name> (if any) is moved to OLD\<name>, IN\<name> is moved to LIVE\<name>;
- *                                         IN\<name> not there = moved at an earlier start, skipped. After all: marker deleted, IN removed.
+ *                                         IN\<name> not there = moved at an earlier start, skipped. After all: marker deleted, IN removed, OLD purged.
  * Every move renames a whole folder, so a save is the old one or the new one, never a mix. A power cut between two moves leaves a marker, and the next start
  * continues where it stopped (a folder moves once: the steps look at where it is now). A move that fails leaves the marker and Halo starts with what is in LIVE.
  *
@@ -347,12 +347,12 @@ static void svi_step(struct svi_ctx *c)
 }
 
 /* ---- the swap at the start of the game */
-static u32 svi_discard(void)                                               /* 0 = IN is gone, 1 = it is not (an entry that cannot be removed: the start goes on without) */
+static u32 svi_discard(u32 loc)                                            /* 0 = loc is gone, 1 = it is not (an entry that cannot be removed: the start goes on without) */
 {
     u32 r, k = 0;
-    do r = svi_empty_step(SVI_L_IN); while (r == 1u && ++k < SVI_DISCARD_MAX);
+    do r = svi_empty_step(loc); while (r == 1u && ++k < SVI_DISCARD_MAX);
     if (r) return 1u;
-    return svi_del(SVI_L_IN, 0, 0) ? 1u : 0u;
+    return svi_del(loc, 0, 0) ? 1u : 0u;
 }
 /* one save: 0 = done (or moved earlier), 1 = a move failed */
 static u32 svi_swap(const char *nm)
@@ -374,8 +374,9 @@ static u32 svi_boot(u8 *buf)
     u32 t, n, i, got; void *h = 0; char nm[13];
     t = svi_stat(SVI_L_IN, 0, SVI_MARK_LEAF);
     if (t == SVI_T_NONE) {
+        svi_discard(SVI_L_OLD);                                                /* purge any stale _old_* left by an interrupted run */
         if (svi_stat(SVI_L_IN, 0, 0) != SVI_T_DIR) return SVI_B_NONE;
-        return svi_discard() ? SVI_B_STUCK : SVI_B_DISCARD;                   /* no marker: that import never committed */
+        return svi_discard(SVI_L_IN) ? SVI_B_STUCK : SVI_B_DISCARD;           /* no marker: that import never committed */
     }
     if (t != SVI_T_FILE) return SVI_B_STUCK;
     if (svi_open(SVI_L_IN, 0, SVI_MARK_LEAF, SVI_M_RD, &h)) return SVI_B_STUCK;
@@ -384,7 +385,7 @@ static u32 svi_boot(u8 *buf)
     n = svi_mark_ok(buf, got);
     if (!n) {                                                                  /* a marker cut in the middle of its write (even empty: created, its bytes not on disk) or unreadable: the import never committed, and only the staged copy is lost */
         if (svi_del(SVI_L_IN, 0, SVI_MARK_LEAF)) return SVI_B_STUCK;
-        return svi_discard() ? SVI_B_STUCK : SVI_B_DISCARD;
+        return svi_discard(SVI_L_IN) ? SVI_B_STUCK : SVI_B_DISCARD;
     }
     for (i = 0; i < n; i++) {
         u32 k;
@@ -399,6 +400,7 @@ static u32 svi_boot(u8 *buf)
     }
     if (svi_del(SVI_L_IN, 0, SVI_MARK_LEAF)) return SVI_B_STUCK;
     svi_del(SVI_L_IN, 0, 0);                                                   /* empty now; a failure leaves an empty folder the next import removes */
+    svi_discard(SVI_L_OLD);                                                    /* purge _old_* now that every save is in LIVE (prevents duplicate profile cards) */
     return SVI_B_DONE;
 }
 #endif
