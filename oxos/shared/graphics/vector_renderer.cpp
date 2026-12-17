@@ -13,6 +13,8 @@ namespace oxos::graphics {
 #pragma const_seg(".xka$y")
 #endif
 
+#if !(defined(OXOS_KERNEL) && defined(H720_PROBE1) && H720_PROBE1)
+
 namespace vector_renderer {
 namespace {
 
@@ -533,5 +535,7 @@ void Render(const unsigned char *Scene, unsigned Size, Phase Phase, unsigned *Ou
 }
 
 } // namespace vector_renderer
+
+#endif // !(OXOS_KERNEL && H720_PROBE1)
 
 } // namespace oxos::graphics

@@ -567,7 +567,7 @@ extern "C" volatile ULONG KiQuickRebootCount;
 namespace xk::core {
 // Diagnostics: the last fatal exception (core/startup.cpp), interrupt counts (core/interrupts.cpp), a title's debug output (core/debug.cpp). The debug log
 // itself, the start-up marks and the last-words records are in diagnostics/diagnostics.h.
-extern volatile ULONG LastExceptionVector, LastExceptionCode, LastExceptionEip;
+extern volatile ULONG LastExceptionVector, LastExceptionCode, LastExceptionEip, LastExceptionEsp;
 extern volatile ULONG IrqCounts[16];
 void PrintDebugString(const char *Text, ULONG Length);
 } // namespace xk::core

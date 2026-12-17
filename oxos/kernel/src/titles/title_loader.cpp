@@ -644,6 +644,10 @@ static NTSTATUS LoadFromFolder(PCSZ Path, ULONG FolderLength, bool Redirectable 
     }
     if (!NT_SUCCESS(status) && linked)
         io::DeleteLink("\\??\\D:");
+#if H720_PROBE1
+    if (NT_SUCCESS(status))
+        diagnostics::WdNoteTitleLoaded(FolderLength);
+#endif
     return status;
 }
 
@@ -700,6 +704,27 @@ static void LaunchTitle(ULONG Reason) {
         FreeLaunchDataPage();
         ldp = nullptr;
     }
+#if H720_PROBE1
+    if (!Reason && !ldp && diagnostics::H720WdRelaunchPath[0]) {
+        CHAR path[sizeof(diagnostics::H720WdRelaunchPath)];
+        memcpy(path, diagnostics::H720WdRelaunchPath, sizeof(path));
+        path[sizeof(path) - 1] = 0;
+        diagnostics::H720WdRelaunchPath[0] = 0; // consume once so a failing relaunch never loops
+        ULONG folder = 0;
+        for (ULONG i = 0; path[i]; i++) {
+            if (path[i] == ';') {
+                path[i] = '\\';
+                folder = i;
+                break;
+            }
+        }
+        status = LoadFromFolder(path, folder, true);
+        if (NT_SUCCESS(status)) {
+            TitleLaunched = 3;
+            return;
+        }
+    }
+#endif
     if (!Reason && ldp) {
         // A. A title asked for another title.
         ldp->Flags |= 1;

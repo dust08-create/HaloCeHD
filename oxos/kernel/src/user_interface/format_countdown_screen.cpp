@@ -8,6 +8,11 @@
 
 namespace xk::user_interface {
 
+#if H720_PROBE1
+// The blank-disk and foreign-disk format countdowns are compiled out of H720_PROBE1 (storage/disk_layout.cpp).
+void ShowFormatCountdown(const char *, const char *, ULONG) {}
+#else
+
 static ULONG *CountdownScreen; // the countdown's frame buffer while it is shown
 
 // The line with the seconds (line 5 of the text) and the seconds in large digits.
@@ -46,5 +51,6 @@ void ShowFormatCountdown(const char *Title, const char *What, ULONG Seconds) {
     graphics::ShowScreen(MmGetPhysicalAddress(screen));
     CountdownScreen = screen;
 }
+#endif
 
 } // namespace xk::user_interface
