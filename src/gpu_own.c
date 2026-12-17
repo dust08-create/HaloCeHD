@@ -36,6 +36,9 @@
  *   entry of D3D's PGRAPH error path 0x18A630), plus latest fatal candidate gown_fatal[24] and its ring.
  *   tl_freport prints both samples independently; the printed history belongs to the fatal candidate when present. */
 #define GOR_RES      1u                   /* regions */
+#pragma GCC push_options
+#pragma GCC optimize("Os")
+
 #define GOR_CLRFIX   2u
 #define GOR_BURST    3u
 #define GOR_SEAM     4u
@@ -610,3 +613,4 @@ GO_GR void gown_dpc_hook(const u32 *pnv)
 GO_GR static void gown_ckf(u32 kind, u32 region, u32 m, u32 v, u32 x, u32 a) { (void)kind; (void)region; (void)m; (void)v; (void)x; (void)a; }
 GO_GR u32 gown_pbj_race(u32 va, u32 end) { (void)va; (void)end; return 0; }
 #endif
+#pragma GCC pop_options

@@ -27,6 +27,9 @@
  * / burst.c call it after Present while they run (seam_post then skips: SM_SKBUSY). Any other release span meter must first
  * centralise this into one per-frame call site (e.g. after Present) that every meter shares. */
 #define GSPAN_N           16u
+#pragma GCC push_options
+#pragma GCC optimize("Os")
+
 #define GSPAN_SETS        3u
 #define GSPAN_G12(k)      (k)                 /* k = 0..7 */
 #define GSPAN_AA1(k)      (8u + (k))
@@ -87,3 +90,4 @@ void gspan_frame(u32 gcal)
     gs_set = s;
     gspan_frames++;
 }
+#pragma GCC pop_options
