@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 )
@@ -68,6 +68,7 @@ Measures frame time (median, p95, noise band in ms), CPU active time (cpu_ms med
 (xbx scene ls), enforcing the hard Release RAM cap (default 118 MB). Without --base/--head it
 benchmarks the running build for --samples passes; with both, it uploads them to h720dev/xbx/ and
 alternates base -> head via relaunch on each pass to cancel thermal/load drift.
+God mode is enabled after each scene load, before sampling.
 
 Arguments:
   --scenes a,b     saved scene names (default: a30_sun,b30_battle)
@@ -77,7 +78,7 @@ Arguments:
   --base/--head    optional baseline/candidate dev .xbe files for A/B mode
   --cover-funcs    A/B only: arm one-shot entry probes (#964) for these functions in a copy of
                    --head (never --base), and report hit_funcs / missed_funcs / unarmed_funcs
-  --cover-file F   the same, from a JSON list, {"changed_funcs": [...]}, or one name per line
+  --cover-file F   the same, from a file (JSON list, changed_funcs, or lines)
 
 Example:
   xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
@@ -189,9 +190,8 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							return err
 						}
 						var ramAddrs [5]uint32
-						sym := tableLookup(t)
 						for i, name := range []string{"dv_avail_tot", "dv_avail_min", "dv_avail_now", "dv_mem", "dv_img"} {
-							if ramAddrs[i], err = sym(name); err != nil {
+							if ramAddrs[i], err = tableLookup(t)(name); err != nil {
 								return err
 							}
 						}
@@ -202,10 +202,10 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							}
 							a := &acc[i]
 							a.frames, a.cpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), max(a.peakMB, peakMB)
-							sort.Float64s(fms)
+							slices.Sort(fms)
 							a.meds = append(a.meds, pct(fms, 50))
 							if len(cms) > 0 {
-								sort.Float64s(cms)
+								slices.Sort(cms)
 								a.cpuMeds = append(a.cpuMeds, pct(cms, 50))
 							}
 						}
@@ -219,9 +219,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						if *headSHA != "" {
 							m["head_sha"] = *headSHA
 						}
-						for k, v := range extra {
-							m[k] = v
-						}
+						maps.Copy(m, extra)
 						c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap)+cover)
 						if !head.RAMOK {
 							return ExitFailed
@@ -317,6 +315,12 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	if _, err = s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff); err != nil {
 		return
 	}
+	// God mode before sampling: combat scenes must not die and revert to a checkpoint
+	// mid-sample, and a map load may have reset the cheat bytes. A failed write fails
+	// the scene rather than sampling without it.
+	if err = s.godOn(); err != nil {
+		return
+	}
 	poll, maxb, err := s.telemCfg()
 	if err != nil {
 		return
@@ -410,8 +414,8 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 		if len(v) == 0 {
 			return
 		}
-		sort.Float64s(v)
-		sort.Float64s(m)
+		slices.Sort(v)
+		slices.Sort(m)
 		if len(m) > 1 {
 			n = m[len(m)-1] - m[0]
 		}
@@ -440,10 +444,7 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 
 func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB float64) string {
 	var b strings.Builder
-	verdict := fmt.Sprintf("RAM EXCEEDED (> %.1f MB)", capMB)
-	if head.RAMOK {
-		verdict = fmt.Sprintf("RAM OK (<= %.1f MB)", capMB)
-	}
+	verdict := fmt.Sprintf("RAM %s %.1f MB)", map[bool]string{true: "OK (<=", false: "EXCEEDED (>"}[head.RAMOK], capMB)
 	if base == nil {
 		fmt.Fprintf(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\n%-22s %6s %9s %7s %8s %10s %8s %11s\n",
 			head.Tag, samples, frames, capMB, "scene", "frames", "median_ms", "p95_ms", "cpu_ms", "cpu_p95_ms", "noise_ms", "peak_ram_mb")
@@ -513,10 +514,9 @@ func hitCoverList(funcs, file string) ([]string, error) {
 		}
 		out = append(out, l...)
 	}
-	seen, res := map[string]bool{}, []string(nil)
+	var res []string
 	for _, n := range out {
-		if n = strings.TrimSpace(n); n != "" && !seen[n] {
-			seen[n] = true
+		if n = strings.TrimSpace(n); n != "" && !slices.Contains(res, n) {
 			res = append(res, n)
 		}
 	}
@@ -536,9 +536,7 @@ func hitDigest(raw []byte) [20]byte {
 	h := sha1.New()
 	binary.Write(h, binary.LittleEndian, uint32(len(raw)))
 	h.Write(raw)
-	var d [20]byte
-	copy(d[:], h.Sum(nil))
-	return d
+	return [20]byte(h.Sum(nil))
 }
 
 // armHits writes an armed copy of xbe: each function in funcs starts with `call dv_hit_stub`
@@ -595,23 +593,22 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	to, ok := off(tva, hitTblLen)
 	_, stubOK := off(stub, 1)
 	if tva == 0 || stub == 0 || !ok || !stubOK {
-		return nil, fmt.Errorf("%s: dv_hit/dv_hit_stub missing, or dv_hit/dv_hit_stub not in the file's .cave bytes (dev build?)", xbe)
+		return nil, fmt.Errorf("%s: dv_hit/dv_hit_stub missing or outside the file's .cave bytes (dev build?)", xbe)
 	}
 	d0 := hitDigest(sec)
 	digOK := h+0x38 <= len(img) && bytes.Equal(img[h+0x24:h+0x38], d0[:])
 	slices.Sort(addrs)
 	room := func(va uint32) bool {
-		i := sort.Search(len(addrs), func(i int) bool { return addrs[i] > va })
+		i, _ := slices.BinarySearch(addrs, va+1) // first symbol past va
 		return i == len(addrs) || addrs[i]-va >= 5
 	}
 
 	a := &hitArm{TableVA: tva}
-	done, seen := map[uint32]bool{}, map[string]bool{}
-	for _, f := range funcs {
-		if seen[f] {
+	done := map[uint32]bool{}
+	for i, f := range funcs {
+		if slices.Contains(funcs[:i], f) {
 			continue
 		}
-		seen[f] = true
 		vas := byName[f]
 		slices.Sort(vas)
 		armed := false

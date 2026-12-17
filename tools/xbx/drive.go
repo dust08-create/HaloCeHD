@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -34,14 +33,9 @@ func loadDriveCfg(t Timings) (driveCfg, error) {
 	if err != nil {
 		return driveCfg{}, err
 	}
-	return driveCfg{
-		PressHold: in[0],
-		StepWait:  in[1],
-		Poll:      time.Duration(in[2]) * time.Millisecond,
-		HoldSlack: time.Duration(in[3]) * time.Millisecond,
-		PresentHz: in[4],
-		Grab:      grabCfg{Inflight: in[5], Resend: time.Duration(in[6]) * time.Millisecond, Total: time.Duration(in[7]) * time.Second, Run: in[8]},
-	}, nil
+	return driveCfg{in[0], in[1], time.Duration(in[2]) * time.Millisecond,
+		grabCfg{Inflight: in[5], Resend: time.Duration(in[6]) * time.Millisecond, Total: time.Duration(in[7]) * time.Second, Run: in[8]},
+		time.Duration(in[3]) * time.Millisecond, in[4]}, nil
 }
 
 // shotsDir is where the PNGs go: XBX_SHOTS, else <project>/HaloCeHD/screenshots (local only).
@@ -70,10 +64,8 @@ func shotPath(ticket, label, name, out string) (string, error) {
 		if fi, err := os.Stat(out); err == nil && fi.IsDir() {
 			return "", fmt.Errorf("%s is a directory: want a file path", out)
 		}
-		if dir := filepath.Dir(out); dir != "" && dir != "." {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return "", err
-			}
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return "", err
 		}
 		return out, nil
 	}
@@ -105,7 +97,7 @@ func writePNG(path string, w, h int, rgb []byte) error {
 		return fmt.Errorf("picture of %d bytes is short for %dx%d", len(rgb), w, h)
 	}
 	im := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for i := 0; i < w*h; i++ {
+	for i := range w * h {
 		im.Pix[4*i], im.Pix[4*i+1], im.Pix[4*i+2], im.Pix[4*i+3] = rgb[3*i], rgb[3*i+1], rgb[3*i+2], 255
 	}
 	var b bytes.Buffer
@@ -131,13 +123,8 @@ type Shot struct {
 }
 
 func sizeCode(name string) (uint16, error) {
-	switch name {
-	case "", "tiny":
-		return shotTiny, nil
-	case "half":
-		return shotHalf, nil
-	case "full":
-		return shotFull, nil
+	if c, ok := map[string]uint16{"": shotTiny, "tiny": shotTiny, "half": shotHalf, "full": shotFull}[name]; ok {
+		return c, nil
 	}
 	return 0, fmt.Errorf("size %q: want tiny (320x180), half (640x360) or full (1280x720)", name)
 }
@@ -199,14 +186,13 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 		es = append(es, qEntry{Frame: uint32(1 + o.Hold + o.Wait), ID: shotID, Kind: qkShot, Fl: qfRel, A: code, B: shotID})
 	}
 	if len(es) == 0 {
-		return nil, errors.New("nothing to do: no input and no shot")
+		return nil, fmt.Errorf("nothing to do: no input and no shot")
 	}
 	dl := s.Soon()
 	if _, err := s.X.Queue(es, dl); err != nil {
 		return nil, err
 	}
-	wp := qWait{Poll: cfg.Poll}
-	res := &StepRes{}
+	var padFrame uint32
 	last := padID
 	if shotID != 0 {
 		last = shotID
@@ -216,13 +202,13 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 	if shotID != 0 || o.Done {
 		dl = dl.Add(span + cfg.HoldSlack)
 	}
-	r, q, err := s.X.WaitResult(last, wp, dl)
+	r, q, err := s.X.WaitResult(last, qWait{Poll: cfg.Poll}, dl)
 	if err != nil {
 		return nil, s.crashOr(err, "the step")
 	}
 	for _, x := range q.Res {
 		if padID != 0 && x.ID == padID {
-			res.PadFrame = x.Frame
+			padFrame = x.Frame
 			if x.St != 0 {
 				return nil, fmt.Errorf("the console refused the pad: %s", qResultText(qkPad, x.St))
 			}
@@ -231,12 +217,11 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 	if r.St != 0 {
 		return nil, fmt.Errorf("the console's %s failed: %s", map[bool]string{true: "picture", false: "pad"}[shotID != 0], qResultText(qkShot, r.St))
 	}
-	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, res.PadFrame+uint32(o.Hold), o.Done && res.PadFrame != 0, o.Size, o.Label, o.Name, o.Out, ticket, t0, dl)
+	shot, presents, err := s.finishDrive(cfg, q, r, shotID != 0, padFrame+uint32(o.Hold), o.Done && padFrame != 0, o.Size, o.Label, o.Name, o.Out, ticket, t0, dl)
 	if err != nil {
 		return nil, err
 	}
-	res.Millis = ms(time.Since(t0))
-	return res, nil
+	return &StepRes{padFrame, presents, shot, ms(time.Since(t0))}, nil
 }
 
 // finishDrive fetches the shot (when hasShot) or waits until the console's Present counter reaches target.
@@ -261,7 +246,7 @@ func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, targ
 		if size == "" {
 			size = "tiny"
 		}
-		return &Shot{Path: path, W: int(q.GW), H: int(q.GH), Size: size, Frame: r.Frame, GPUus: q.GpuUS, CPUus: q.CpuUS, TotalMS: ms(time.Since(t0)), FetchMS: ms(fetch)}, q.Presents, nil
+		return &Shot{path, int(q.GW), int(q.GH), size, r.Frame, q.GpuUS, q.CpuUS, ms(time.Since(t0)), ms(fetch)}, q.Presents, nil
 	}
 	if waitRelease {
 		var err error

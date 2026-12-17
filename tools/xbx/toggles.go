@@ -30,7 +30,7 @@ func parseToggles(rows []map[string]string) ([]Toggle, error) {
 	var out []Toggle
 	seen := map[string]bool{}
 	for i, r := range rows {
-		t := Toggle{Name: r["name"], Symbol: r["symbol"], Type: r["type"], State: r["state"], StateType: r["state_type"], Mode: r["mode"], Boot: r["boot"], Note: r["note"]}
+		t := Toggle{r["name"], r["symbol"], r["type"], r["state"], r["state_type"], r["mode"], r["boot"], r["note"], nil, nil}
 		where := fmt.Sprintf("data/toggles.tsv row %d (%q)", i+1, t.Name)
 		if t.Name == "" || t.Symbol == "" {
 			return nil, fmt.Errorf("%s: name and symbol are required", where)
@@ -52,10 +52,10 @@ func parseToggles(rows []map[string]string) ([]Toggle, error) {
 		if t.StateType == "" {
 			t.StateType = t.Type
 		}
-		if _, ok := map[string]bool{"u8": true, "u16": true, "u32": true}[t.StateType]; !ok {
+		if !setOf("u8", "u16", "u32")[t.StateType] {
 			return nil, fmt.Errorf("%s: state_type %q: want u8, u16 or u32", where, t.StateType)
 		}
-		if t.Mode != "level" && t.Mode != "edge" && t.Mode != "pulse" {
+		if !setOf("level", "edge", "pulse")[t.Mode] {
 			return nil, fmt.Errorf("%s: mode %q: want level, edge or pulse", where, t.Mode)
 		}
 		if t.Boot == "" {
@@ -95,7 +95,7 @@ func (t Toggle) stateOf(b []byte) string {
 	if !ok {
 		return "other"
 	}
-	if t.Mode == "edge" || t.Mode == "pulse" {
+	if t.Mode != "level" {
 		if v != 0 {
 			return "on"
 		}
@@ -116,4 +116,31 @@ func padTo(b []byte, n int) []byte {
 	out := make([]byte, n)
 	copy(out, b)
 	return out
+}
+
+// godOn writes the god toggle on (the god row of data/toggles.tsv, never a hardcoded
+// address) and returns the poke's error. Bench calls it after every scene load, because
+// Halo may reset the cheat bytes on a map load, and a failed write must fail the scene
+// rather than sample a combat scene that can die and revert to a checkpoint mid-sample.
+func (s *Session) godOn() error {
+	ts, err := loadToggles()
+	if err != nil {
+		return err
+	}
+	t, err := findToggle(ts, "god")
+	if err != nil {
+		return err
+	}
+	if t.Mode != "level" {
+		return fmt.Errorf("toggle god: mode %q in data/toggles.tsv, want level", t.Mode)
+	}
+	sym, err := s.symsFor(t.Symbol)
+	if err != nil {
+		return err
+	}
+	set, err := parseAddr(t.Symbol, sym)
+	if err != nil {
+		return err
+	}
+	return s.X.poke1(set, t.On, "toggle god on", s.Soon())
 }

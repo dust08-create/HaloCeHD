@@ -62,7 +62,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					return c.RefuseErr("no-toggle", err)
 				}
 				act := pos[1]
-				if act != "on" && act != "off" && act != "show" {
+				if !setOf("on", "off", "show")[act] {
 					return c.Refuse("bad-action", fmt.Sprintf("action %q: want on, off or show", act))
 				}
 				return c.withSession(func(s *Session) int {
