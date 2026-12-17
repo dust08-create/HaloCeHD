@@ -61,6 +61,8 @@ struct tfps { u32 ain[8], fabcd, fefg, c0[8], c1[8], aout[8], rin[8], cmp, fc0, 
               c0m, c1m, fcc; };       /* D3DPIXELSHADERDEF, 0xF0 bytes; TEXMODE_ADJUST (fcc 0x100) deliberately 0 */
 _Static_assert(sizeof(struct tfps) == 0xF0, "D3DPIXELSHADERDEF is 0xF0 bytes");
 
+#pragma GCC push_options
+#pragma GCC optimize("Os")
 static void tf_stage(u32 s, u32 tex, u32 filt)
 {
     GC_SETTEXTURE(s, tex);
@@ -69,4 +71,5 @@ static void tf_stage(u32 s, u32 tex, u32 filt)
     GC_SETTSS(s, 13, filt); GC_SETTSS(s, 14, filt); GC_SETTSS(s, 15, 0);     /* mag / min, no mips */
     GC_SETTSS(s, 19, 0); GC_SETTSS(s, 20, 0); GC_SETTSS(s, 21, 0);           /* COLORKEYOP, COLORSIGN, ALPHAKILL */
 }
+#pragma GCC pop_options
 

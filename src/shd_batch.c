@@ -61,6 +61,8 @@
  *  scratch blocks in a round with >= 2 blurred 128 maps (MEM MM_O_SCR2: 0 arena bytes; plain frame -1 slot of capacity in such a
  *  round; mirror frame 0, its 8 units hold one blurred 128 map per round), 2 = NO_OPERATION + WAIT_FOR_IDLE pushed (gown_rawok rule,
  *  own GOR_SHB region) before each blur. */
+#pragma GCC push_options
+#pragma GCC optimize("Os")
 #define SHB_NMAX 256u                     /* render list cap (0x5A7D9: 0x100) */
 #define SHB_PROBE 1u
 #define SHB_CAST  2u
@@ -432,3 +434,4 @@ DEV_GR u32 shb_tick(u32 *abs)
     return req;
 }
 #endif
+#pragma GCC pop_options

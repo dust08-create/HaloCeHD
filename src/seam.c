@@ -1147,9 +1147,9 @@ SE_AI u32 sb_line(const float *ca, const float *cb, u32 sil)
 }
 #define SE_MSET(m_, da_) do { if (mp) { float x_ = (m_) - epsb - 1e-6f * (da_);                                          \
                                          *mp = x_ > 0.0f ? (x_ < 1023.0f ? (u16)(s32)(x_ * 64.0f) : 0xFFFFu) : 0u; } } while (0)
-/* the select's candidate loop (specialised for the plane-side cache on / off: mc is a constant in each copy) */
-SE_AI void se_sloop(struct se_set *s, const struct se_fr *f, u32 probe, u32 noopen, const u32 *cnd, u32 nc, const float *cam, s32 H, u32 nv,
-                    u32 fs8, float epsb, const u32 mc, u32 *pn, u32 *psil, u32 *pnn, u32 *pbad, u32 *pcapd)
+/* the select's candidate loop (called once per frame by se_select) */
+SE_HOT SE_NI void se_sloop(struct se_set *s, const struct se_fr *f, u32 probe, u32 noopen, const u32 *cnd, u32 nc, const float *cam, s32 H, u32 nv,
+                           u32 fs8, float epsb, u32 mc, u32 *pn, u32 *psil, u32 *pnn, u32 *pbad, u32 *pcapd)
 {
     u32 i, j, k, n = 0, sil = 0, nn = 0, bad = 0, capd = 0;
     for (i = 0; i < nc; i++) {
@@ -1217,7 +1217,7 @@ SE_AI void se_sloop(struct se_set *s, const struct se_fr *f, u32 probe, u32 noop
     }
     *pn = n; *psil = sil; *pnn = nn; *pbad = bad; *pcapd = capd;
 }
-SE_HOT SE_NI void se_select(struct se_set *s, const struct se_fr *f, u32 probe, u32 noopen)
+SE_NI void se_select(struct se_set *s, const struct se_fr *f, u32 probe, u32 noopen)
 {
     u32 i, j, k, n = 0, sil = 0, nn = 0, bad = 0, capd = 0, nv = s->nv, nc = se_ncand, fs8 = (se_fs & 0xFFFFFFu) << 8, d16, nsk = 0, mc;
     u32 *cnd = se_cand;
@@ -1254,8 +1254,7 @@ SE_HOT SE_NI void se_select(struct se_set *s, const struct se_fr *f, u32 probe, 
 #ifdef DETCTR
     if (probe) { se_prn = 0; seam_st[SM_PRCAND] = 0; }
 #endif
-    if (mc) se_sloop(s, f, probe, noopen, cnd, nc, cam, H, nv, fs8, epsb, 1u, &n, &sil, &nn, &bad, &capd);
-    else se_sloop(s, f, probe, noopen, cnd, nc, cam, H, nv, fs8, epsb, 0u, &n, &sil, &nn, &bad, &capd);
+    se_sloop(s, f, probe, noopen, cnd, nc, cam, H, nv, fs8, epsb, mc, &n, &sil, &nn, &bad, &capd);
     if (SE_COUNT) { DET_SCOPE();
         seam_st[SM_LINES] = n; seam_st[SM_LSUM] += n; seam_st[SM_SIL] = sil; seam_st[SM_NEAR] = nn; seam_st[SM_BADIDX] += bad; seam_st[SM_CAPPED] += capd;
         seam_st[SM_CLIP] = se_cbn;
@@ -1340,21 +1339,27 @@ SE_NI void se_cax(const struct se_fr *f, u32 ax)
 }
 SE_NI void se_state(const struct se_set *s, const struct se_fr *f, u32 *ps, u32 lut, u32 scene, u32 cw, u32 blend, u32 zfunc)
 {
+    static const u8 rs[][2] = {
+        { TF_RS_FOG, 0 }, { TF_RS_CULL, 0 }, { TF_RS_SEN, 0 }, { TF_RS_SCULL, 0 },
+        { 0x83u, 0 }, { TF_RS_ZEN, 1 }, { TF_RS_ZWRITE, 0 }, { TF_RS_ATEST, 0 }
+    };
     u32 k;
     TF_SETRT(f->rt, f->z);
     GC_SETVIEWPORT(f->vp);
     gpu_ps_program(ps);
     tf_stage(0, (u32)&se_lut[lut], 1); GC_SETTSS(0, 10, 1); GC_SETTSS(0, 11, 1);
     for (k = 1; k < 4u; k++) tf_stage(k, k < 3u ? scene : 0, 1);
-    GC_SETRS(TF_RS_FOG, 0); GC_SETRS(TF_RS_CULL, 0); GC_SETRS(TF_RS_SEN, 0); GC_SETRS(TF_RS_SCULL, 0);
-    GC_SETRS(0x83u, 0); GC_SETRS(0x88u, 0x3F800000u);                 /* EDGEANTIALIAS off, LINEWIDTH 1.0 */
-    GC_SETRS(TF_RS_ZEN, 1); GC_SETRS(TF_RS_ZWRITE, 0); GC_SETRS(TF_RS_ZFUNC, zfunc);
+    for (k = 0; k < 8u; k++) GC_SETRS(rs[k][0], rs[k][1]);
+    GC_SETRS(0x88u, 0x3F800000u);                                     /* LINEWIDTH 1.0 (0x83 EDGEANTIALIAS off in rs[]) */
+    GC_SETRS(TF_RS_ZFUNC, zfunc);
     GC_SETRS(TF_RS_OCULL, zfunc != TF_CMP_ALWAYS ? 1u : 0u);
-    GC_SETRS(TF_RS_ATEST, 0); GC_SETRS(TF_RS_AFUNC, TF_CMP_ALWAYS);
+    GC_SETRS(TF_RS_AFUNC, TF_CMP_ALWAYS);
     GC_SETRS(TF_RS_ABLEND, blend);
     if (blend) { GC_SETRS(TF_RS_SRCBLEND, TF_BL_SRCALPHA); GC_SETRS(TF_RS_DSTBLEND, TF_BL_INVSRCALPHA); GC_SETRS(TF_RS_BLENDOP, TF_BOP_ADD); }
     GC_SETRS(TF_RS_CWRITE, cw);
-    GC_SETVS(se_hr); GC_SETSTREAM(0, (u32)&s->vbh, 12); GC_SETINDICES(0, 0);
+    GC_SETVS(se_hr);
+    if (s->vbh.common) GC_SETSTREAM(0, (u32)&s->vbh, 12);             /* #622: never bind an empty/retired set's zeroed VB header */
+    GC_SETINDICES(0, 0);
 }
 SE_NI void se_draw(const u16 *ix, u32 lines) { if (lines) { SE_DRAWIDX(SE_LINELIST, 2u * lines, ix); if (SE_COUNT) { DET_SCOPE(); seam_st[SM_DRAWS]++; } } }
 #ifdef TELEM

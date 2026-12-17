@@ -2,6 +2,9 @@
  * (one translation unit with occ.c); the host test (the retired test_fctx (#379)) builds it alone with FC_RD16 / FC_RD32 / FC_F redirected.
  * proj_view and the old half_tan did the same camera work about 2N + 2 times per window; now once, here. */
 #include "fctx.h"
+#pragma GCC push_options
+#pragma GCC optimize("Os")
+
 
 #ifndef FC_RD16
 #define FC_RD16(a) (*(volatile const uint16_t *)(uintptr_t)(a))
@@ -64,3 +67,4 @@ void fc_window(void)
     fc_w.seq++;                                /* nothing reads it in release; wraps to 0 after 2^32 windows */
 #endif
 }
+#pragma GCC pop_options

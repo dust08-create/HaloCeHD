@@ -25,6 +25,9 @@
  *   void push_kick      KickOff 0x188180 once at the end of a pass (dev builds only; MakeSpace kicks every ~48 KB by itself)
  * Packet header = c << 18 | method (subchannel 0, as D3D), | 0x40000000 for a non-increasing method. */
 #define PUSH_MAX          0x200u
+#pragma GCC push_options
+#pragma GCC optimize("Os")
+
 #define PUSH_MAXDATA      0x1FFu
 #define PUSH_PUT          (*(u32 *volatile *)GC_DEV)
 #define PUSH_MAKESPACE    ((u32 *(GC_STD *)(u32, u32))0x188680)
@@ -76,3 +79,4 @@ void push_kick(void)
     __asm__ volatile ("call *%1" : "+c"(c) : "r"(0x188180u) : "eax", "edx", "memory");
 }
 #endif
+#pragma GCC pop_options

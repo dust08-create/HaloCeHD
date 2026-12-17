@@ -22,6 +22,9 @@
  * The SET_VERTEX_DATA methods leave the NV2A's inline attribute values changed (not D3D state, no shadow; D3D's own
  * Present / copy quads do the same): Halo's draws feed every attribute their shaders read from vertex arrays. */
 #define GQ_BEGIN          ((void (GC_STD *)(u32))0x1846C0)
+#pragma GCC push_options
+#pragma GCC optimize("Os")
+
 #define GQ_V2F            ((void (GC_STD *)(s32, float, float))0x184540)
 #define GQ_V4F            ((void (GC_STD *)(s32, float, float, float, float))0x184580)
 #define GQ_END            ((void (GC_STD *)(void))0x184700)
@@ -46,3 +49,4 @@ int gquad_draw(const float *xy, float z, u32 ntc, const float *tc)
     GQ_END();
     return 1;
 }
+#pragma GCC pop_options

@@ -1946,31 +1946,34 @@ SE_NI u32 sem_tclook(const struct sem_part *p, const struct se_fr *f, u32 node, 
 }
 /* the tail of a rigid edge that passed the face test (both loops of sem_select): the ends' projections (memo), the frustum / the line
  * guard (clipped into the ring), the axis, the bias class, into the staging in edge order */
-#define SEM_KEEP() do {                                                                                                              \
-        SEM_ST(SR_KEPT);                                                                                                               \
-        u32 a, b, oa, ob, ax, cls, clp = 0; float dx, dy, v[3], vv, best, pc[6]; se_v4 ca, cb;                                         \
-        a = e->ab & 65535u; b = e->ab >> 16;                                                                                           \
-        if (a >= nv || b >= nv) { SEM_ST(SR_BAD); break; }                                                                             \
-        oa = sem_oc(f, vd, a, stamp, &ca); ob = sem_oc(f, vd, b, stamp, &cb);                                                          \
-        if (oa & ob & 15u) { SEM_ST(SR_OFFS); break; }                                                                                 \
-        if ((oa | ob) & 16u) {                                /* the line guard: clipped into the ring (se_clipl), else dropped */ \
-            if (!se_cok || !se_clipl(f, (const float *)(vd + SEM_VSR * a), (const float *)(vd + SEM_VSR * b), &ca, &cb, pc)) { SEM_ST(SR_NEAR); break; } \
-            clp = 1;                                                                                                                   \
-        }                                                                                                                              \
-        dx = f->sx * (cb[0] * ca[3] - ca[0] * cb[3]); dy = f->sy * (cb[1] * ca[3] - ca[1] * cb[3]);                                    \
-        ax = fabsf_(dx) < fabsf_(dy);                                                                                                  \
-        for (k = 0; k < 3u; k++) v[k] = cam[k] - ((const float *)(vd + SEM_VSR * a))[k];                                               \
-        vv = se_dot3(v, v); best = vv;                                                                                                 \
-        if (f1) best = s1 * s1;                                                                                                        \
-        if (f2 && s2 * s2 < best) best = s2 * s2;                                                                                      \
-        cls = SEM_CLS(best, vv, k3th);                                                                                                 \
-        k = SE_LIST(ax, cls);                                                                                                          \
-        if (clp) { if (se_cput(pc, k)) { se_cmn++; SEM_ST(SR_CLIP); } break; }                                                         \
-        if (se_cnt[k] + se_cnt2[k] >= SE_CAP) { SEM_ST(SR_CAP); break; }                                                               \
-        if (sil) se_cnt[k]++; else se_cnt2[k]++;                                                                                       \
-        lab[ns] = e->ab; ltg[ns++] = (u8)(k | sil << 3);        /* (staged in edge order, sem_lpack makes the lists) */       \
-    } while (0)
-/* edge i of the node (both loops of sem_select): the length LOD, the face test, SEM_KEEP; rl (the full pass that records a test list):
+SE_HOT SE_NI u32 sem_keep(const struct sem_e *e, const struct se_fr *f, const u8 *vd, const float *cam, u32 nv, u32 stamp,
+                          u32 f1, u32 f2, float s1, float s2, u32 sil, float k3th, u32 ns)
+{
+    u32 k, a, b, oa, ob, ax, cls, clp = 0; float dx, dy, v[3], vv, best, pc[6]; se_v4 ca, cb;
+    SEM_ST(SR_KEPT);
+    a = e->ab & 65535u; b = e->ab >> 16;
+    if (a >= nv || b >= nv) { SEM_ST(SR_BAD); return ns; }
+    oa = sem_oc(f, vd, a, stamp, &ca); ob = sem_oc(f, vd, b, stamp, &cb);
+    if (oa & ob & 15u) { SEM_ST(SR_OFFS); return ns; }
+    if ((oa | ob) & 16u) {                                /* the line guard: clipped into the ring (se_clipl), else dropped */
+        if (!se_cok || !se_clipl(f, (const float *)(vd + SEM_VSR * a), (const float *)(vd + SEM_VSR * b), &ca, &cb, pc)) { SEM_ST(SR_NEAR); return ns; }
+        clp = 1;
+    }
+    dx = f->sx * (cb[0] * ca[3] - ca[0] * cb[3]); dy = f->sy * (cb[1] * ca[3] - ca[1] * cb[3]);
+    ax = fabsf_(dx) < fabsf_(dy);
+    for (k = 0; k < 3u; k++) v[k] = cam[k] - ((const float *)(vd + SEM_VSR * a))[k];
+    vv = se_dot3(v, v); best = vv;
+    if (f1) best = s1 * s1;
+    if (f2 && s2 * s2 < best) best = s2 * s2;
+    cls = SEM_CLS(best, vv, k3th);
+    k = SE_LIST(ax, cls);
+    if (clp) { if (se_cput(pc, k)) { se_cmn++; SEM_ST(SR_CLIP); } return ns; }
+    if (se_cnt[k] + se_cnt2[k] >= SE_CAP) { SEM_ST(SR_CAP); return ns; }
+    if (sil) se_cnt[k]++; else se_cnt2[k]++;
+    sem_lab[ns] = e->ab; sem_ltg[ns++] = (u8)(k | sil << 3);        /* (staged in edge order, sem_lpack makes the lists) */
+    return ns;
+}
+/* edge i of the node (both loops of sem_select): the length LOD, the face test, sem_keep; rl (the full pass that records a test list):
  * the edge is listed unless it is surely rejected for a while (see the cache above) */
 #define SEM_EDGE(FS) do {                                                                                                              \
         const struct sem_e *e; u32 f1, f2 = 0, sil, w; float s1, s2 = 0.0f;                                                            \
@@ -1991,7 +1994,7 @@ SE_NI u32 sem_tclook(const struct sem_part *p, const struct se_fr *f, u32 node, 
         if (rl) rl[rn++] = (u16)i;                                                                                                     \
         if (s1 > 1e29f) s1 = sem_fdx(F + SEM_E_F1(w), cam);     /* (a face of an all-front cluster: its distance now) */      \
         if (s2 > 1e29f) s2 = sem_fdx(F + SEM_E_F2(w), cam);                                                                            \
-        SEM_KEEP();                                                                                                                    \
+        ns = sem_keep(e, f, vd, cam, nv, stamp, f1, f2, s1, s2, sil, k3th, ns);                                                        \
     } while (0)
 /* a cluster against the eye (node space): 0 = mixed / unknown, 1 = every covered face is front, 2 = every one is back
  * (struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's) */
@@ -2037,7 +2040,7 @@ SE_HOT SE_NI void sem_select(const struct sem_part *p, const struct se_fr *f, co
     const u16 *er = sem_er(p), *fr = sem_fr(p);
     const struct sem_e *E = sem_ea(p) + er[node]; u32 cnt = er[node + 1u] - er[node], nt = cnt;
     const u8 *el = lq ? sem_el(p) + er[node] : 0;
-    const float *cam = f->cam, *fs = sem_fs; float k3th = SE_K3TH; u32 ns = 0, *lab = sem_lab; u8 *ltg = sem_ltg;
+    const float *cam = f->cam, *fs = sem_fs; float k3th = SE_K3TH; u32 ns = 0;
     const struct sem_f *F = sem_fa(p); const struct sem_c *hc = 0, *he = 0, *c; const float *sp = sem_sp(p) + 4u * node;
     u32 hier = !seam_hoff && SEM_NCL(p) && !(mode == 2u && SE_TCFD), hsk = 0, vin = sem_vin;
     for (k = 0; k < SE_NL; k++) { se_cnt[k] = se_cnt2[k] = 0; if (!sem_bat) se_ccn[k] = 0; }   /* (a batch keeps the clip lists across nodes) */
