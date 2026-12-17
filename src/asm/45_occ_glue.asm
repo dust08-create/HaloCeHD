@@ -1165,71 +1165,24 @@ sphere_scissor:
     inc     dword [g_lgt_multi]
     jmp     .x
 ; .conv: tangent box lsc_b* -> padded, clamped pixel rect at EDI; EAX = per mille
-; of the viewport (-1: no viewport)
+; of the viewport (-1: no viewport) -> OCC_lsc_conv_rect (src/occ_cull.c, #606)
 .conv:
-    movss   xmm0, [lsc_bx0]
-    subss   xmm0, [lsc_tx0]
-    divss   xmm0, [lsc_tw]
-    movss   [lsc_u0], xmm0
-    movss   xmm0, [lsc_bx1]
-    subss   xmm0, [lsc_tx0]
-    divss   xmm0, [lsc_tw]
-    movss   [lsc_u1], xmm0
-    movss   xmm0, [lsc_ty1]                   ; screen y grows downward
-    subss   xmm0, [lsc_by1]
-    divss   xmm0, [lsc_th]
-    movss   [lsc_v0], xmm0
-    movss   xmm0, [lsc_ty1]
-    subss   xmm0, [lsc_by0]
-    divss   xmm0, [lsc_th]
-    movss   [lsc_v1], xmm0
-    ; fractions -> viewport pixels (clamped, padded)
-    mov     ebx, [D3D_DEV_PTR]
-    mov     eax, [lsc_u0]
-    mov     ecx, [ebx + 0xB00]                ; X
-    mov     edx, [ebx + 0xB08]                ; W
-    call    .pix
-    mov     [edi], eax                        ; x1
-    mov     eax, [lsc_u1]
-    call    .pix
-    mov     [edi + 8], eax                    ; x2
-    mov     eax, [lsc_v0]
-    mov     ecx, [ebx + 0xB04]                ; Y
-    mov     edx, [ebx + 0xB0C]                ; H
-    call    .pix
-    mov     [edi + 4], eax                    ; y1
-    mov     eax, [lsc_v1]
-    call    .pix
-    mov     [edi + 12], eax                   ; y2
-    sub     dword [edi], 2                    ; pad 2 px, clamp to the viewport
-    sub     dword [edi + 4], 2
-    add     dword [edi + 8], 3
-    add     dword [edi + 12], 3
-    mov     ecx, [ebx + 0xB00]                ; x range [X, X+W]
-    mov     edx, ecx
-    add     edx, [ebx + 0xB08]
-    push    edi
-    call    .clamp2
-    add     edi, 4
-    mov     ecx, [ebx + 0xB04]                ; y range [Y, Y+H]
-    mov     edx, ecx
-    add     edx, [ebx + 0xB0C]
-    call    .clamp2
-    pop     edi
-    mov     eax, [edi + 8]                    ; area fraction for the stats
-    sub     eax, [edi]
-    mov     ecx, [edi + 12]
-    sub     ecx, [edi + 4]
-    imul    eax, ecx
-    imul    eax, eax, 1000                    ; per mille (tri rects are < 1%)
-    mov     ecx, [ebx + 0xB08]
-    imul    ecx, [ebx + 0xB0C]
-    test    ecx, ecx
-    jz      .cvz
-    xor     edx, edx
-    div     ecx
-    ret
-.cvz:mov    eax, -1
+    push    ebx
+    push    ecx
+    push    edx
+    call    occ_xsave
+    push    edi                               ; rect
+    mov     eax, [D3D_DEV_PTR]
+    add     eax, 0xB00
+    push    eax                               ; vp {X, Y, W, H}
+    push    lsc_tx0                           ; frust {tx0, tx1, ty0, ty1, tw, th}
+    push    lsc_bx0                           ; bbox  {bx0, bx1, by0, by1}
+    call    OCC_lsc_conv_rect
+    add     esp, 16
+    call    occ_xrest
+    pop     edx
+    pop     ecx
+    pop     ebx
     ret
 .full:
     mov     eax, 1000
@@ -1241,7 +1194,6 @@ sphere_scissor:
     movups  xmm4, [lsc_xmm + 64]
     movups  xmm5, [lsc_xmm + 80]
     ret
-; .clamp2: [EDI] lo, [EDI+8] hi clamped to [ECX, EDX]; empty -> 1 px inside
 .stat:                                        ; EAX = % of the viewport -> light or shadow stats
     cmp     byte [lsc_box], 4                 ; light per-draw triangle rects
     jne     .st3
@@ -1352,31 +1304,17 @@ sphere_scissor:
     inc     ecx
     cmp     ecx, 3
     jb      .tv
-    mov     dword [lsc_pn], 3
-    xor     ebx, ebx                          ; 6 planes: (axis, sign, offset*r)
-.tp:imul    edx, ebx, 12
-    add     edx, lsc_ltab                     ; the light's table (k_tclip went with the shadow module, )
-    mov     eax, [edx + 4]
-    mov     [lsc_cs], eax
-    movss   xmm0, [edx + 8]
-    mulss   xmm0, [lsc_rr]
-    movss   [lsc_co], xmm0
-    push    ebx
-    mov     ebx, [edx]                        ; axis byte offset
-    mov     esi, lsc_pa
-    mov     edi, lsc_pb
-    call    .clipp
-    pop     ebx
-    mov     esi, lsc_pb                       ; copy back
-    mov     edi, lsc_pa
-    mov     ecx, [lsc_pn]
-    imul    ecx, ecx, 3
-    rep     movsd
-    cmp     dword [lsc_pn], 0
-    je      .tn
-    inc     ebx
-    cmp     ebx, 6
-    jb      .tp
+    call    occ_xsave                         ; 6-plane Sutherland-Hodgman clip -> OCC_lsc_clip_poly (src/occ_cull.c, #606)
+    push    dword [lsc_rr]
+    push    lsc_ltab
+    push    lsc_pb
+    push    lsc_pa
+    call    OCC_lsc_clip_poly
+    add     esp, 16
+    call    occ_xrest
+    mov     [lsc_pn], eax
+    test    eax, eax
+    jz      .tn
     ; polygon (local) -> world -> view -> lsc_cvt
     xor     ecx, ecx
 .tw:mov     esi, [lsc_ss]
@@ -1455,177 +1393,19 @@ sphere_scissor:
     mov     byte [lsc_bnd], 1
     jmp     .ncn
 ; .madd : add box lsc_c* to lsc_mb; past LSC_MK boxes merge the
-; pair whose union grows the least (tangent-space area)
+; pair whose union grows the least (tangent-space area) -> OCC_lsc_box_add (src/occ_cull.c, #606)
 .madd:
     pushad
-    mov     ecx, [lsc_mn]
-    shl     ecx, 4
-    mov     eax, [lsc_cx0]
-    mov     [lsc_mb + ecx], eax
-    mov     eax, [lsc_cy0]
-    mov     [lsc_mb + ecx + 4], eax
-    mov     eax, [lsc_cx1]
-    mov     [lsc_mb + ecx + 8], eax
-    mov     eax, [lsc_cy1]
-    mov     [lsc_mb + ecx + 12], eax
-    inc     dword [lsc_mn]
-    cmp     dword [lsc_mn], LSC_MK
-    jbe     .mx
-    mov     dword [lsc_mbest], 0x7F7FFFFF
-    xor     esi, esi                          ; i
-.mi:lea     edi, [esi + 1]                    ; j
-.mj:mov     eax, esi
-    shl     eax, 4
-    mov     edx, edi
-    shl     edx, 4
-    movss   xmm0, [lsc_mb + eax]              ; union
-    minss   xmm0, [lsc_mb + edx]
-    movss   xmm1, [lsc_mb + eax + 4]
-    minss   xmm1, [lsc_mb + edx + 4]
-    movss   xmm2, [lsc_mb + eax + 8]
-    maxss   xmm2, [lsc_mb + edx + 8]
-    movss   xmm3, [lsc_mb + eax + 12]
-    maxss   xmm3, [lsc_mb + edx + 12]
-    subss   xmm2, xmm0
-    subss   xmm3, xmm1
-    mulss   xmm2, xmm3                        ; area(union)
-    movss   xmm0, [lsc_mb + eax + 8]
-    subss   xmm0, [lsc_mb + eax]
-    movss   xmm1, [lsc_mb + eax + 12]
-    subss   xmm1, [lsc_mb + eax + 4]
-    mulss   xmm0, xmm1
-    subss   xmm2, xmm0
-    movss   xmm0, [lsc_mb + edx + 8]
-    subss   xmm0, [lsc_mb + edx]
-    movss   xmm1, [lsc_mb + edx + 12]
-    subss   xmm1, [lsc_mb + edx + 4]
-    mulss   xmm0, xmm1
-    subss   xmm2, xmm0                        ; growth
-    comiss  xmm2, [lsc_mbest]
-    jae     .mn
-    movss   [lsc_mbest], xmm2
-    mov     [lsc_mbi], esi
-    mov     [lsc_mbj], edi
-.mn:inc     edi
-    cmp     edi, LSC_MK
-    jbe     .mj
-    inc     esi
-    cmp     esi, LSC_MK
-    jb      .mi
-    mov     eax, [lsc_mbi]                    ; box i = union(i, j); box j = last
-    shl     eax, 4
-    mov     edx, [lsc_mbj]
-    shl     edx, 4
-    movss   xmm0, [lsc_mb + eax]
-    minss   xmm0, [lsc_mb + edx]
-    movss   [lsc_mb + eax], xmm0
-    movss   xmm0, [lsc_mb + eax + 4]
-    minss   xmm0, [lsc_mb + edx + 4]
-    movss   [lsc_mb + eax + 4], xmm0
-    movss   xmm0, [lsc_mb + eax + 8]
-    maxss   xmm0, [lsc_mb + edx + 8]
-    movss   [lsc_mb + eax + 8], xmm0
-    movss   xmm0, [lsc_mb + eax + 12]
-    maxss   xmm0, [lsc_mb + edx + 12]
-    movss   [lsc_mb + eax + 12], xmm0
-    movups  xmm0, [lsc_mb + LSC_MK * 16]
-    movups  [lsc_mb + edx], xmm0
-    mov     dword [lsc_mn], LSC_MK
-.mx:popad
+    call    occ_xsave
+    push    dword LSC_MK
+    push    lsc_cx0
+    push    lsc_mn
+    push    lsc_mb
+    call    OCC_lsc_box_add
+    add     esp, 16
+    call    occ_xrest
+    popad
     ret
-; .clipp: Sutherland-Hodgman, keep f = sign * P[axis] + off >= 0.
-; ESI in (lsc_pn verts x 12 B) -> EDI out, EBX = axis byte offset; lsc_pn updated
-.clipp:
-    mov     ecx, [lsc_pn]
-    mov     dword [lsc_po], 0
-    test    ecx, ecx
-    jz      .cx
-    lea     eax, [ecx - 1]
-    imul    eax, eax, 12
-    add     eax, esi                          ; prev = last
-    movss   xmm0, [eax + ebx]
-    mulss   xmm0, [lsc_cs]
-    addss   xmm0, [lsc_co]
-    movss   [lsc_fp], xmm0
-    xor     edx, edx
-.ci:imul    ebp, edx, 12
-    add     ebp, esi                          ; cur
-    movss   xmm1, [ebp + ebx]
-    mulss   xmm1, [lsc_cs]
-    addss   xmm1, [lsc_co]
-    movss   [lsc_fc], xmm1
-    xorps   xmm2, xmm2
-    movss   xmm0, [lsc_fp]
-    comiss  xmm1, xmm2
-    jb      .cco                              ; cur outside
-    comiss  xmm0, xmm2
-    jae     .cin
-    call    .cint                             ; entering: intersection
-.cin:mov    ecx, [ebp]                        ; emit cur
-    mov     [edi], ecx
-    mov     ecx, [ebp + 4]
-    mov     [edi + 4], ecx
-    mov     ecx, [ebp + 8]
-    mov     [edi + 8], ecx
-    add     edi, 12
-    inc     dword [lsc_po]
-    jmp     .cnx
-.cco:comiss xmm0, xmm2
-    jb      .cnx
-    call    .cint                             ; leaving: intersection
-.cnx:mov    eax, ebp
-    mov     ecx, [lsc_fc]
-    mov     [lsc_fp], ecx
-    inc     edx
-    cmp     edx, [lsc_pn]
-    jb      .ci
-.cx:mov     eax, [lsc_po]
-    mov     [lsc_pn], eax
-    ret
-.cint:                                        ; EAX prev, EBP cur -> emit prev + t (cur - prev)
-    movss   xmm3, [lsc_fp]
-    movss   xmm4, xmm3
-    subss   xmm4, [lsc_fc]
-    divss   xmm3, xmm4                        ; t = fp / (fp - fc)
-%assign q 0
-%rep 3
-    movss   xmm4, [ebp + q*4]
-    subss   xmm4, [eax + q*4]
-    mulss   xmm4, xmm3
-    addss   xmm4, [eax + q*4]
-    movss   [edi + q*4], xmm4
-%assign q q + 1
-%endrep
-    add     edi, 12
-    inc     dword [lsc_po]
-    ret
-.clamp2:
-    mov     eax, [edi]
-    cmp     eax, ecx
-    jge     .k1
-    mov     eax, ecx
-.k1:cmp     eax, edx
-    jle     .k2
-    mov     eax, edx
-.k2:mov     [edi], eax
-    mov     eax, [edi + 8]
-    cmp     eax, ecx
-    jge     .k3
-    mov     eax, ecx
-.k3:cmp     eax, edx
-    jle     .k4
-    mov     eax, edx
-.k4:mov     [edi + 8], eax
-    cmp     eax, [edi]
-    jg      .k6
-    mov     eax, [edi]                        ; empty: 1 px at the nearest edge
-    cmp     eax, edx
-    jl      .k5
-    lea     eax, [edx - 1]
-    mov     [edi], eax
-.k5:inc     eax
-    mov     [edi + 8], eax
-.k6:ret
 ; .view: EDI = world point -> xmm0 = v.right, xmm1 = v.up, xmm2 = v.forward
 .view:
     movss   xmm3, [edi]
@@ -1942,17 +1722,6 @@ sphere_scissor:
 .e1:divss   xmm1, xmm2
     movss   [lsc_e1], xmm1
     ret
-; .pix: EAX = fraction bits, ECX = origin, EDX = size -> EAX = clamp(origin + f*size)
-.pix:
-    mov     [lsc_tmp], eax                    ; (no movd xmm,r32: that is SSE2, the
-    movss   xmm0, [lsc_tmp]                   ;  Xbox Pentium III only has SSE1)
-    maxss   xmm0, [k_lsc_m1]                  ; keep in -1..2 before the int convert
-    minss   xmm0, [k_lsc_2]
-    cvtsi2ss xmm1, edx
-    mulss   xmm0, xmm1
-    cvttss2si eax, xmm0
-    add     eax, ecx
-    ret
 
 ALIGN 4
 k_half_pi:   dd 1.5707964                     ; = [0x1F0B74]
@@ -1985,12 +1754,7 @@ lsc_tvb:     dd 0
 lsc_tstr:    dd 0
 lsc_ti:      dd 0
 lsc_rr:      dd 0
-lsc_cs:      dd 0
-lsc_co:      dd 0
-lsc_fp:      dd 0
-lsc_fc:      dd 0
 lsc_pn:      dd 0
-lsc_po:      dd 0
 lsc_un:      dd 0
 lsc_ux0:     dd 0
 lsc_ux1:     dd 0
@@ -2012,9 +1776,6 @@ g_lgt_live:  db 1                             ; (A/B, no hotkey since always 1)
 LSC_MK      equ 8                             ; boxes kept per light draw
 lsc_mn:      dd 0
 lsc_mi:      dd 0
-lsc_mbi:     dd 0
-lsc_mbj:     dd 0
-lsc_mbest:   dd 0
 lsc_uarea:   dd 0
 lsc_marea:   dd 0
 g_lgt_multi: dd 0                             ; light draws scissored by >1 rect (frame)
@@ -2071,8 +1832,6 @@ g_lsc_last_k: dd 0
              align 4
 k_lsc_eps:   dd 0.0001
 k_lsc_znear: dd 0.05
-k_lsc_m1:    dd -1.0
-k_lsc_2:     dd 2.0
 lsc_r:       dd 0, 0, 0
 lsc_rad:     dd 0
 lsc_tx0:     dd 0
@@ -2086,11 +1845,6 @@ lsc_zf:      dd 0
 lsc_vy:      dd 0
 lsc_e0:      dd 0
 lsc_e1:      dd 0
-lsc_u0:      dd 0
-lsc_u1:      dd 0
-lsc_v0:      dd 0
-lsc_v1:      dd 0
-lsc_tmp:     dd 0
 lsc_rect:    dd 0, 0, 0, 0                    ; D3DRECT x1 y1 x2 y2
 g_lsc_calls: dd 0                             ; light draws this frame
 g_lsc_sc:    dd 0                             ; ... evaluated (scissored or full)
