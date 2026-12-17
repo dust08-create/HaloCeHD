@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -45,8 +44,8 @@ Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7
 type merger struct {
 	c                    *Ctx
 	root, ticket, branch string                                                                      // root: the project folder, HaloCeHD, wt/, toolchain/
-	run                  func(ctx context.Context, dir, name string, args ...string) (string, error) // trimmed stdout
-	gate                 func(ctx context.Context, c *Ctx, wt, ticket string) (int, error)
+	run                  func(context.Context, string, string, ...string) (string, error) // trimmed stdout
+	gate                 func(context.Context, *Ctx, string, string) (int, error)
 }
 
 func mergeRun(ctx context.Context, dir, name string, args ...string) (string, error) {
@@ -152,17 +151,6 @@ type hwReceipt struct {
 	MissedFuncs []string `json:"missed_funcs"`
 }
 
-func releaseChanged(rep *Report) bool {
-	for _, c := range rep.Checks {
-		for _, l := range c.Info {
-			if c.ID == "release" && c.Verdict == VPass && strings.HasPrefix(l, "release: ") && !strings.HasPrefix(l, "release: identical to main") {
-				return true
-			}
-		}
-	}
-	return rep.ReleaseChanged
-}
-
 func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
 	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
 	for l := range strings.SplitSeq(normNL(string(approvals)), "\n") {
@@ -192,11 +180,10 @@ func hwReg(label, what string, dMS, noise, dRAM float64) string {
 }
 
 func readHWReceipt(g string) (r hwReceipt, path string, err error) {
-	dir := filepath.Join(stateDir(), "receipts")
-	path = filepath.Join(dir, short(g)+".json")
+	path = filepath.Join(stateDir(), "receipts", short(g)+".json")
 	b, err := os.ReadFile(path)
 	if err != nil && short(g) != g {
-		b, err = os.ReadFile(filepath.Join(dir, g+".json"))
+		b, err = os.ReadFile(filepath.Join(stateDir(), "receipts", g+".json"))
 	}
 	return r, path, errors.Join(err, json.Unmarshal(b, &r))
 }
@@ -282,11 +269,11 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 // hwParetoWin returns a non-empty reason when r proves an A/B Xbox runtime win
 // (frame time, peak RAM or CPU time) without any regression or hard-cap violation (#965).
 func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
-	if r == nil || !r.OK || !hwMatchesHead(r, g) || (r.Mode != "" && !strings.EqualFold(r.Mode, "ab")) {
-		return ""
+	if r != nil && r.OK && hwMatchesHead(r, g) && (r.Mode == "" || strings.EqualFold(r.Mode, "ab")) {
+		_, _, win := hwInspect(r, vals)
+		return win
 	}
-	_, _, win := hwInspect(r, vals)
-	return win
+	return ""
 }
 
 var (
@@ -334,21 +321,24 @@ func filterCaveFuncs(funcs []string, a *artifacts) []string {
 	cave := map[string]bool{}
 	for _, s := range mapParseNm(string(a.Nm)) {
 		if s.isText() && int64(s.addr) >= a.VA && int64(s.addr) < a.VA+a.CaveRS {
-			n, _, _ := strings.Cut(s.name, ".")
-			cave[n] = true
+			cave[strings.Split(s.name, ".")[0]] = true
 		}
 	}
-	out := []string{}
-	for _, f := range funcs {
-		if cave[f] && !strings.HasPrefix(f, "dv_hit") {
-			out = append(out, f)
-		}
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(funcs), func(f string) bool {
+		return !cave[f] || strings.HasPrefix(f, "dv_hit")
+	})
 }
 
 func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) string {
-	if !releaseChanged(rep) {
+	relChanged := rep.ReleaseChanged
+	for _, c := range rep.Checks {
+		for _, l := range c.Info {
+			if c.ID == "release" && c.Verdict == VPass && strings.HasPrefix(l, "release: ") && !strings.HasPrefix(l, "release: identical to main") {
+				relChanged = true
+			}
+		}
+	}
+	if !relChanged {
 		return ""
 	}
 	r, path, err := readHWReceipt(g)
@@ -367,15 +357,16 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
 		return fmt.Sprintf("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
 	}
-	var changed []string
+	changed := []string(nil)
 	if rep.ChangedFuncs != nil {
 		changed = *rep.ChangedFuncs
 	} else {
 		changed = changedCFuncs(ctx, repo, rep.MergeBase, g)
 	}
-	miss := slices.DeleteFunc(slices.Concat(r.MissedFuncs, changed), func(f string) bool { return slices.Contains(r.HitFuncs, f) })
+	miss := slices.Concat(r.MissedFuncs, changed)
 	slices.Sort(miss)
-	if miss = slices.Compact(miss); len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
+	miss = slices.DeleteFunc(slices.Compact(miss), func(f string) bool { return slices.Contains(r.HitFuncs, f) })
+	if len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
 		return fmt.Sprintf("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
 			strings.Join(miss, ", "), ticket, strings.Join(miss, ","), ticket)
 	}
@@ -412,7 +403,7 @@ func (m *merger) install(ctx context.Context, name string) error {
 
 // writeValues records what lives outside the repository (main's coverage, adaptive step overrides, and noise-band low-water marks)
 // in H7_STATE/values.tsv, the base the budget and cover stages use.
-func writeValues(_ string, rep *Report) {
+func writeValues(rep *Report) {
 	dir := stateDir()
 	if dir == "" {
 		return
@@ -433,6 +424,9 @@ func writeValues(_ string, rep *Report) {
 				}
 				if x.Grant > 0 && x.DefaultStep > 0 {
 					steps[x.Key] = x.DefaultStep
+				}
+				if x.Bank != 0 { // banked shrinkage: earn/spend lands only on merge; a spent-to-zero balance stays as 0
+					v[x.Key+"/bank"] += x.Bank
 				}
 				if x.HasBand && x.Measured && x.Head > 0 {
 					bk := ratchet.Best + x.Key
@@ -459,7 +453,7 @@ func writeValues(_ string, rep *Report) {
 		lines = append(lines, fmt.Sprintf("%s\t%d\n", k, n))
 	}
 	for k, f := range steps {
-		lines = append(lines, ratchet.StepPrefix+k+"\t"+strconv.FormatFloat(f, 'f', -1, 64)+"\n")
+		lines = append(lines, fmt.Sprintf("%s\t%v\n", ratchet.StepPrefix+k, f))
 	}
 	slices.Sort(lines)
 	os.MkdirAll(dir, 0o755)
@@ -540,7 +534,7 @@ func (m *merger) do(ctx context.Context) int {
 			say("INSTALL FAILED (%v); rebuild %s by hand", err, n)
 		}
 	}
-	writeValues(m.root, &rep)
+	writeValues(&rep)
 	if wtRemove(ctx, m.c.Out, W, true) != ExitPass {
 		git(repo, "worktree", "remove", "--force", W)
 	}

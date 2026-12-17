@@ -46,6 +46,7 @@ type Result struct {
 	Backoff     bool    `json:"backoff,omitempty"`      // owner backoff active on this row
 	HasBand     bool    `json:"has_band,omitempty"`     // row has a non-zero noise band (best/<key> tracked)
 	Paid        string  `json:"paid,omitempty"`         // non-empty when step fee was waived by a Pareto win (#965)
+	Bank        int64   `json:"bank,omitempty"`         // banked-shrinkage delta on merge: +earn / -spend, balance at <key>/bank in values.tsv
 	Kids        string  `json:"kids"`                   // FAIL rows: the five leaf keys under this one that grew most, then the biggest
 }
 
@@ -79,8 +80,6 @@ func HalveStep(s float64) float64 {
 	return s
 }
 
-const header = "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote"
-
 var segRe = regexp.MustCompile(`^[A-Za-z0-9_.:-]+$`)
 
 // parseBand returns the kind ('%' percent, '#' absolute, 0 none) and the number of a band field.
@@ -96,7 +95,7 @@ func parseBand(s string) (byte, int64, bool) {
 	return kind, n, err == nil && n >= 0 && s[0] != '+'
 }
 
-func (r Row) check(strict bool) error {
+func (r Row) check() error {
 	segs := strings.Split(r.Key, "/")
 	for i, s := range segs {
 		if !segRe.MatchString(s) && !(s == "*" && i == len(segs)-1) {
@@ -128,8 +127,8 @@ func (r Row) check(strict bool) error {
 	return fmt.Errorf("unknown state %q", r.State)
 }
 
-// ParseTargets reads the rows; the band rules apply unless lenient is given (the merge base may predate them).
-func ParseTargets(b []byte, lenient ...bool) ([]Row, error) {
+// ParseTargets reads the rows of a targets.tsv.
+func ParseTargets(b []byte) ([]Row, error) {
 	var rows []Row
 	seen := map[string]bool{}
 	head := false
@@ -138,7 +137,7 @@ func ParseTargets(b []byte, lenient ...bool) ([]Row, error) {
 			continue
 		}
 		if !head {
-			if l != header {
+			if l != "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote" {
 				return nil, fmt.Errorf("line %d: bad header", i+1)
 			}
 			head = true
@@ -149,7 +148,7 @@ func ParseTargets(b []byte, lenient ...bool) ([]Row, error) {
 			return nil, fmt.Errorf("line %d: want 8 fields", i+1)
 		}
 		r := Row{f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]}
-		if err := r.check(len(lenient) == 0); err != nil {
+		if err := r.check(); err != nil {
 			return nil, fmt.Errorf("line %d: %v", i+1, err)
 		}
 		if seen[r.Key] {
@@ -175,9 +174,8 @@ func atof(s string) float64 { f, _ := strconv.ParseFloat(s, 64); return f }
 
 // hasBackoff reports whether approvals (lowercased) contains a standalone "backoff <key>" line.
 func hasBackoff(appr, key string) bool {
-	want := "backoff " + strings.ToLower(key)
 	for _, l := range strings.Split(appr, "\n") {
-		if strings.Join(strings.Fields(l), " ") == want {
+		if strings.Join(strings.Fields(l), " ") == "backoff "+strings.ToLower(key) {
 			return true
 		}
 	}
@@ -199,33 +197,26 @@ func loosens(o, n Row) bool {
 
 func Judge(in Input) (Report, error) {
 	head, err := ParseTargets(in.Head)
+	var base []Row
+	if in.Base != nil && err == nil {
+		base, err = ParseTargets(in.Base)
+	}
 	if err != nil {
 		return Report{}, err
 	}
-	var base []Row
-	if in.Base != nil {
-		if base, err = ParseTargets(in.Base, true); err != nil {
-			return Report{}, err
-		}
-	}
-	exact, stars, headBy := map[string]Row{}, map[string]Row{}, map[string]Row{}
+	headBy, jobs := map[string]Row{}, map[string]Row{}
 	for _, r := range head {
 		headBy[r.Key] = r
-		if p, ok := strings.CutSuffix(r.Key, "/*"); ok {
-			stars[p] = r
-		} else {
-			exact[r.Key] = r
+		if !strings.HasSuffix(r.Key, "/*") {
+			jobs[r.Key] = r
 		}
 	}
-	resolve := func(k string) (Row, bool) {
-		if r, ok := exact[k]; ok {
+	resolve := func(k string) (Row, bool) { // exact row, else the /* row of its parent
+		if r, ok := headBy[k]; ok {
 			return r, true
 		}
-		if i := strings.LastIndex(k, "/"); i >= 0 {
-			r, ok := stars[k[:i]]
-			return r, ok
-		}
-		return Row{}, false
+		r, ok := headBy[k[:max(0, strings.LastIndex(k, "/"))]+"/*"]
+		return r, ok
 	}
 	rep := Report{Verdict: "PASS", States: map[string]int{}}
 	for _, r := range head {
@@ -242,8 +233,8 @@ func Judge(in Input) (Report, error) {
 		seenG[key] = true
 		amt, e := strconv.ParseInt(f[3], 10, 64)
 		r, ok := resolve(key)
-		bad := e != nil || amt <= 0 || strings.Contains(key, "*") || !ok || r.Grow != "budget"
-		bad = bad || slices.ContainsFunc(head, func(h Row) bool { return strings.HasPrefix(h.Key, key+"/") })
+		bad := e != nil || amt <= 0 || strings.Contains(key, "*") || !ok || r.Grow != "budget" ||
+			slices.ContainsFunc(head, func(h Row) bool { return strings.HasPrefix(h.Key, key+"/") })
 		if bad {
 			rep.BadGrants = append(rep.BadGrants, key)
 		} else {
@@ -252,10 +243,9 @@ func Judge(in Input) (Report, error) {
 	}
 
 	appr := strings.ToLower(string(in.Approvals))
-	jobs := maps.Clone(exact)
 	for _, m := range []map[string]int64{in.HeadVal, in.BaseVal, in.Added} {
 		for k := range m {
-			if r, ok := resolve(k); ok {
+			if r, ok := resolve(k); ok && !strings.HasSuffix(k, "/bank") { // bank balances are state, not rows
 				jobs[k] = r
 			}
 		}
@@ -284,10 +274,8 @@ func Judge(in Input) (Report, error) {
 		kind, band, _ := parseBand(r.Band)
 		x.HasBand = kind != 0 && band > 0
 		anchor := b
-		if x.HasBand {
-			if best, ok := in.BaseVal[Best+k]; ok && best > 0 && best < anchor {
-				anchor = best
-			}
+		if best := in.BaseVal[Best+k]; x.HasBand && best > 0 && best < anchor {
+			anchor = best
 		}
 		if kind == '%' {
 			band = (anchor*band + 99) / 100
@@ -307,6 +295,15 @@ func Judge(in Input) (Report, error) {
 			if !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && a > 0 {
 				due = min(int64(math.Ceil(float64(anchor)*eff/100-1e-9)), a)
 			}
+			// Banked shrinkage: an enforced (on, budget) step row banks surplus past its fee, capped at
+			// two steps; a later non-growing PR short of its fee spends the bank. Growth never spends.
+			if r.Grow == "budget" && st == "on" && hok && due > 0 {
+				bal := in.BaseVal[k+"/bank"]
+				x.Bank = max(0, min(anchor-due-h, 2*due-bal))
+				if need := h - anchor + due - x.Grant - band; need > 0 && h <= b && need <= bal {
+					x.Bank = -need
+				}
+			}
 		}
 		x.Allowed = anchor - due + x.Grant + band
 		if r.Rule == "cap" {
@@ -324,14 +321,15 @@ func Judge(in Input) (Report, error) {
 			}
 		default:
 			x.Verdict = "PASS"
-			if h > x.Allowed {
+			if h > x.Allowed && x.Bank >= 0 {
 				x.Verdict = "FAIL"
-				all, grow := slices.Collect(maps.Keys(in.HeadVal)), func(c string) int64 { return in.HeadVal[c] - in.BaseVal[c] }
+				all := slices.Collect(maps.Keys(in.HeadVal))
 				kids := slices.DeleteFunc(slices.Clone(all), func(c string) bool {
 					return !strings.HasPrefix(c, k+"/") || slices.ContainsFunc(all, func(o string) bool { return strings.HasPrefix(o, c+"/") })
 				})
 				slices.SortFunc(kids, func(p, q string) int {
-					return cmp.Or(cmp.Compare(grow(q), grow(p)), cmp.Compare(in.HeadVal[q], in.HeadVal[p]), cmp.Compare(p, q))
+					return cmp.Or(cmp.Compare(in.HeadVal[q]-in.BaseVal[q], in.HeadVal[p]-in.BaseVal[p]),
+						cmp.Compare(in.HeadVal[q], in.HeadVal[p]), cmp.Compare(p, q))
 				})
 				x.Kids = strings.Join(append([]string{""}, kids[:min(5, len(kids))]...), " ")
 			}
@@ -383,7 +381,7 @@ func (r Report) Line() string {
 	s := []string{fmt.Sprintf("ratchet %s rows=%d on=%d report=%d floor=%d valve=%d",
 		r.Verdict, n["on"]+n["report"]+n["floor"]+n["valve"], n["on"], n["report"], n["floor"], n["valve"])}
 	for _, x := range r.Rows {
-		if x.Head == x.Base && !x.Over && x.Paid == "" && (x.Verdict == "PASS" || x.Verdict == "REPORT") {
+		if x.Head == x.Base && !x.Over && x.Paid == "" && x.Bank == 0 && (x.Verdict == "PASS" || x.Verdict == "REPORT") {
 			continue
 		}
 		t := fmt.Sprintf("%s %d>%d %s", x.Key, x.Base, x.Head, x.Verdict)
@@ -399,6 +397,9 @@ func (r Report) Line() string {
 		if x.Paid != "" {
 			t += " paid=" + x.Paid
 		}
+		if x.Bank < 0 {
+			t += fmt.Sprintf(" bank-used=%d", -x.Bank)
+		}
 		if x.Over {
 			t += " over"
 		}
@@ -409,7 +410,7 @@ func (r Report) Line() string {
 	}
 	for _, l := range r.Loosenings {
 		if !l.Approved {
-			s = append(s, fmt.Sprintf("loosen %s needs: valve %s %s", l.Key, l.Key, l.Token))
+			s = append(s, "loosen "+l.Key+" needs: valve "+l.Key+" "+l.Token)
 		}
 	}
 	s = append(s, r.Expired...)
