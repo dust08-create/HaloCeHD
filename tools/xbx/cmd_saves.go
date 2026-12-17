@@ -38,7 +38,7 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 			minState := fs.Int("min-state", 2, "exit 1 unless the scan state is at least this")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 0 {
-					return c.Refuse("usage", "no arguments (see: xbx saves --help)", nil)
+					return c.Refuse("usage", "no arguments (see: xbx saves --help)")
 				}
 				return c.withSession(func(s *Session) int {
 					t, err := s.Symbols()
@@ -50,7 +50,7 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 					for _, n := range []string{"svs_ptr", "svs_state", "svs_free"} {
 						va, e := sym(n)
 						if e != nil {
-							return c.Refuse("no-scanner", "this build has no save scanner ("+n+" is not a symbol of build "+s.Hello.Tag+"; it is in dev builds from #857)", nil)
+							return c.Refuse("no-scanner", "this build has no save scanner ("+n+" is not a symbol of build "+s.Hello.Tag+"; it is in dev builds from #857)")
 						}
 						addrs = append(addrs, va)
 					}
@@ -68,7 +68,7 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 						if state == 3 {
 							msg += fmt.Sprintf(" (the tail was %d bytes)", free)
 						}
-						c.Emit(map[string]any{"ok": false, "state": svsStates[state], "free_tail": free}, msg+"\n")
+						c.Emit(M{"ok": false, "state": svsStates[state], "free_tail": free}, msg+"\n")
 						return ExitFailed
 					}
 					// the header first (it says how many records), then the drive table and the records

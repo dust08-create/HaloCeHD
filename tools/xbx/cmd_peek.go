@@ -45,7 +45,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 			full := fs.Bool("full", false, "print every byte of a long range (the text shows the first 32 bytes; --json always has all)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
-					return c.Refuse("no-target", "give at least one address or symbol (see: xbx peek --help)", nil)
+					return c.Refuse("no-target", "give at least one address or symbol (see: xbx peek --help)")
 				}
 				if code, ok := c.RequireSeat(); !ok {
 					return code
@@ -82,7 +82,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 								if ovlCounterSyms[name] && !seen["vis"] {
 									seen["vis"] = true
 									if m := t.noManifest(); m != "" {
-										return c.Refuse("no-manifest", name+": "+m, nil)
+										return c.Refuse("no-manifest", name+": "+m)
 									}
 									if t.isDetCtr() {
 										continue
@@ -90,7 +90,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 									if va, e := sym("se_vis"); e == nil {
 										if d, ok, e := s.X.peek1(va, 4, s.Deadline); e == nil && ok {
 											if v, ok := leValue(d); ok && v == 0 {
-												return c.Refuse("counters-off", fmt.Sprintf("%s is counted only while the stats overlay is up (se_vis = 0 now: the counters are off, not zero); raise the stats level (BACK + DOWN) and read again, or use a --det-ctr dev build (#779)", name), nil)
+												return c.Refuse("counters-off", fmt.Sprintf("%s is counted only while the stats overlay is up (se_vis = 0 now: the counters are off, not zero); raise the stats level (BACK + DOWN) and read again, or use a --det-ctr dev build (#779)", name))
 											}
 										}
 									}
@@ -116,9 +116,9 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 					}
 					code := ExitOK
 					var b strings.Builder
-					var out []map[string]any
+					var out []M
 					for i, r := range res {
-						m := map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "len": reqs[i].Len}
+						m := M{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "len": reqs[i].Len}
 						if r.Status != 0 {
 							code = ExitFailed
 							m["error"] = "unreadable on the console"
@@ -136,7 +136,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 						fmt.Fprintln(&b, n)
 					}
 					c.Detail = fmt.Sprintf("%d targets tag=%s", len(pos), s.Hello.Tag)
-					c.Emit(map[string]any{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "peeks": out}, b.String())
+					c.Emit(M{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "peeks": out}, b.String())
 					return code
 				})
 			}

@@ -11,6 +11,9 @@ kernel_init:
     pushad
     pushfd
 
+    mov     dword [OCC_vc_s], vc_s_buf
+    mov     dword [OCC_htab], htab_buf
+
     ; #976: Run the boot-only kernel switch FIRST (before resolve_kernel_exports or mod_menu_boot_init),
     ; so StellarOS (which strips 0x80010000's PE export table) swaps to OXOS cleanly without ever
     ; touching 0x80010000 or allocating scratch memory on the host kernel.

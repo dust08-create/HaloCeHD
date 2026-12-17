@@ -81,9 +81,7 @@ type rttEst struct {
 // backoff records that a command had to wait rto and resend.
 func (e *rttEst) backoff(rto time.Duration) {
 	e.mu.Lock()
-	if rto > e.boff {
-		e.boff = rto
-	}
+	e.boff = max(e.boff, rto)
 	e.mu.Unlock()
 }
 
@@ -112,10 +110,7 @@ func (e *rttEst) RTO() time.Duration {
 	if e.have {
 		base = e.srtt + time.Duration(e.cfg.K)*e.rvar
 	}
-	if e.boff > base {
-		base = e.boff
-	}
-	return max(e.cfg.Min, min(base, e.cfg.Max))
+	return max(e.cfg.Min, min(max(base, e.boff), e.cfg.Max))
 }
 
 type xlReply struct {
@@ -229,21 +224,21 @@ func (x *XL) RTO() time.Duration { return x.est.RTO() }
 
 func (x *XL) handle(p rxPkt) {
 	d := p.data
-	if len(d) < xlHdr || string(d[:4]) != "XLNK" || binary.LittleEndian.Uint16(d[6:])&1 == 0 || !acceptSource(p.from, x.cip) {
+	if len(d) < xlHdr || string(d[:4]) != "XLNK" || le16(d, 6)&1 == 0 || !acceptSource(p.from, x.cip) {
 		return
 	}
 	if d[4] != xlVer {
 		x.foreignVer.Store(uint32(d[4]))
 		return
 	}
-	if binary.LittleEndian.Uint32(d[8:]) != x.session {
+	if le32(d, 8) != x.session {
 		return
 	}
 	if s := x.sink.Load(); s != nil && (d[5] == s.dataOp || d[5] == s.reqOp) {
 		s.put(bulkPkt{op: d[5], p: d[xlHdr:], at: p.at})
 		return
 	}
-	seq := binary.LittleEndian.Uint32(d[12:])
+	seq := le32(d, 12)
 	x.mu.Lock()
 	w := x.pending[seq]
 	x.mu.Unlock()
@@ -259,8 +254,7 @@ func (x *XL) handle(p rxPkt) {
 func buildPkt(op byte, session, seq uint32, payload []byte) []byte {
 	b := make([]byte, 0, xlHdr+len(payload))
 	b = append(b, 'X', 'L', 'N', 'K', xlVer, op, 0, 0)
-	b = binary.LittleEndian.AppendUint32(b, session)
-	b = binary.LittleEndian.AppendUint32(b, seq)
+	b = appendU32(b, session, seq)
 	return append(b, payload...)
 }
 
@@ -321,9 +315,7 @@ func (x *XL) Do(op byte, payload []byte, deadline time.Time, bcast bool) (xlResu
 			t.Stop()
 			return xlResult{Resends: attempt}, net.ErrClosed
 		}
-		if rto *= 2; rto > x.est.cfg.Max {
-			rto = x.est.cfg.Max
-		}
+		rto = min(rto*2, x.est.cfg.Max)
 		x.est.backoff(rto) // Karn: the next command starts from this timer until a clean exchange samples again
 		if !time.Now().Before(deadline) {
 			return xlResult{Resends: attempt + 1}, errTimeout
@@ -339,7 +331,7 @@ func (x *XL) Call(op byte, payload []byte, deadline time.Time) (xlResult, error)
 		if err != nil {
 			return res, err
 		}
-		if len(res.Payload) >= 4 && binary.LittleEndian.Uint32(res.Payload) == xlENoSess && tries < x.est.cfg.Rehello {
+		if len(res.Payload) >= 4 && le32(res.Payload, 0) == xlENoSess && tries < x.est.cfg.Rehello {
 			if _, _, err := x.Hello(deadline); err != nil {
 				return res, err
 			}
@@ -368,14 +360,22 @@ func check(op byte, res xlResult) ([]byte, error) {
 	if len(res.Payload) < 4 {
 		return nil, fmt.Errorf("op %d: reply of %d bytes has no status", op, len(res.Payload))
 	}
-	if st := binary.LittleEndian.Uint32(res.Payload); st != 0 {
+	if st := le32(res.Payload, 0); st != 0 {
 		return nil, &xlError{op, st}
 	}
 	return res.Payload, nil
 }
 
-func le32(b []byte, o int) uint32 { return binary.LittleEndian.Uint32(b[o:]) }
-func le16(b []byte, o int) uint16 { return binary.LittleEndian.Uint16(b[o:]) }
+var le = binary.LittleEndian
+
+func le32(b []byte, o int) uint32 { return le.Uint32(b[o:]) }
+func le16(b []byte, o int) uint16 { return le.Uint16(b[o:]) }
+func appendU32(b []byte, vs ...uint32) []byte {
+	for _, v := range vs {
+		b = le.AppendUint32(b, v)
+	}
+	return b
+}
 
 func (x *XL) peek1(addr uint32, n int, deadline time.Time) ([]byte, bool, error) {
 	r, err := x.Peek([]PeekReq{{Addr: addr, Len: n}}, deadline)
@@ -601,10 +601,9 @@ func planPeek(reqs []PeekReq, maxPiece int) [][]piece {
 }
 
 func encodePeek(ps []piece) []byte {
-	b := binary.LittleEndian.AppendUint32(nil, uint32(len(ps)))
+	b := appendU32(nil, uint32(len(ps)))
 	for _, p := range ps {
-		b = binary.LittleEndian.AppendUint32(b, p.addr)
-		b = binary.LittleEndian.AppendUint32(b, uint32(p.n))
+		b = appendU32(b, p.addr, uint32(p.n))
 	}
 	return b
 }
@@ -728,11 +727,9 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 		out[i] = pokeUnknown
 	}
 	for _, batch := range plan {
-		b := binary.LittleEndian.AppendUint32(nil, uint32(len(batch)))
+		b := appendU32(nil, uint32(len(batch)))
 		for _, i := range batch {
-			b = binary.LittleEndian.AppendUint32(b, reqs[i].Addr)
-			b = binary.LittleEndian.AppendUint32(b, uint32(len(reqs[i].Data)))
-			b = append(b, reqs[i].Data...)
+			b = append(appendU32(b, reqs[i].Addr, uint32(len(reqs[i].Data))), reqs[i].Data...)
 		}
 		_, p, err := x.callCheck("poke", b, deadline)
 		if err != nil {
@@ -773,8 +770,7 @@ func cpokeStatusText(st uint32) string {
 
 // Cpoke writes up to 64 bytes of code. Returns the console's status and the read-back.
 func (x *XL) Cpoke(addr uint32, data []byte, deadline time.Time) (uint32, []byte, error) {
-	b := binary.LittleEndian.AppendUint32(nil, addr)
-	b = binary.LittleEndian.AppendUint32(b, uint32(len(data)))
+	b := appendU32(nil, addr, uint32(len(data)))
 	res, err := x.callNamed("cpoke", append(b, data...), deadline)
 	if err != nil {
 		return 0, nil, err

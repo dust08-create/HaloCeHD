@@ -63,9 +63,20 @@ func shotsDir() (string, error) {
 var shotSeq atomic.Uint32
 var nameBad = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
 
-// shotPath is a fresh file name: xbx_<ticket>_<date>_<time>_<ms>_<n>[_<label>].png, or the label
-// alone (with .png) when name is given.
-func shotPath(ticket, label, name string) (string, error) {
+// shotPath is a fresh file name: xbx_<ticket>_<date>_<time>_<ms>_<n>[_<label>].png, the label
+// alone (with .png) when name is given, or out verbatim (creating parent directories as needed).
+func shotPath(ticket, label, name, out string) (string, error) {
+	if out != "" {
+		if fi, err := os.Stat(out); err == nil && fi.IsDir() {
+			return "", fmt.Errorf("%s is a directory: want a file path", out)
+		}
+		if dir := filepath.Dir(out); dir != "" && dir != "." {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return "", err
+			}
+		}
+		return out, nil
+	}
 	d, err := shotsDir()
 	if err != nil {
 		return "", err
@@ -140,6 +151,7 @@ type StepOpts struct {
 	Size  string    // "": no shot
 	Label string    // part of the PNG name
 	Name  string    // the whole PNG name
+	Out   string    // exact PNG output path (overrides Name/Label and shotsDir)
 	Done  bool      // no shot: wait until the hold is over
 }
 
@@ -219,7 +231,7 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 	if r.St != 0 {
 		return nil, fmt.Errorf("the console's %s failed: %s", map[bool]string{true: "picture", false: "pad"}[shotID != 0], qResultText(qkShot, r.St))
 	}
-	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, res.PadFrame+uint32(o.Hold), o.Done && res.PadFrame != 0, o.Size, o.Label, o.Name, ticket, t0, dl)
+	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, res.PadFrame+uint32(o.Hold), o.Done && res.PadFrame != 0, o.Size, o.Label, o.Name, o.Out, ticket, t0, dl)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +240,7 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 }
 
 // finishDrive fetches the shot (when hasShot) or waits until the console's Present counter reaches target.
-func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, target uint32, waitRelease bool, size, label, name, ticket string, t0, dl time.Time) (*Shot, uint32, error) {
+func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, target uint32, waitRelease bool, size, label, name, out, ticket string, t0, dl time.Time) (*Shot, uint32, error) {
 	if hasShot {
 		if q.GID != r.Val || q.GBytes == 0 {
 			return nil, q.Presents, fmt.Errorf("the grab the console describes (id %d) is not this shot's (id %d)", q.GID, r.Val)
@@ -239,7 +251,7 @@ func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, targ
 			return nil, q.Presents, err
 		}
 		fetch := time.Since(tf)
-		path, err := shotPath(ticket, label, name)
+		path, err := shotPath(ticket, label, name, out)
 		if err != nil {
 			return nil, q.Presents, err
 		}

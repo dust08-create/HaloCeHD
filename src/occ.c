@@ -229,6 +229,8 @@ void hyb_snap(void);
 void hyb_late_poll(void);
 void hyb_frame(void);
 #endif
+#pragma GCC push_options
+#pragma GCC optimize("Os")
 u32 occ_frame(void)
 {
     CV_SCOPE(CV_FRAME);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -316,9 +318,12 @@ void occ_publish(void)
     occ_last = occ_st;
     memset(&occ_st, 0, sizeof occ_st);
 }
+#pragma GCC pop_options
 
 /* Textual includes retain one translation unit and share the types/statics above.
  * Include order is part of the compiler input and cave layout. */
+#pragma GCC push_options
+#pragma GCC optimize("Os")              /* per-object / per-range / per-frame / setup modules: size over speed */
 #include "occ_raster.c"
 #include "occ_draw.c"
 #include "occ_cull.c"
@@ -346,6 +351,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_span.c"                   /* GPU span meter on registry report slots */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
+#pragma GCC pop_options
 #include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */
 #include "diskmode.c"                   /* DISK SPEED: the drive's transfer mode, tested and kept in the ini (every flavour; #786; called from kern_boot and the ui module) */
 #include "sv.c"                         /* the saves folder in the game folder (#778; only a flavour with SAVES_FOLDER; it is called from fx_ini_load) */

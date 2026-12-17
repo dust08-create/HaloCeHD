@@ -16,31 +16,36 @@ import (
 )
 
 // xbx bench: noise-proof console benchmark runner for #936. Measures per-scene frame time (median,
-// p95, cross-sample noise band) via the frame telemetry ring and Release peak RAM via dv_avail_*
+// p95, cross-sample noise band) and CPU active time (cpu_ms median/p95, #993, so CPU regressions
+// cannot hide behind GPU-bound scenes) via the frame telemetry ring, and Release peak RAM via dv_avail_*
 // and dv_mem / dv_img (dv_mem.c), enforcing the hard Release RAM ceiling (default 118 MB).
 
 const defaultBenchScenes = "a30_sun,b30_battle"
 
+type benchMetrics struct {
+	MedianMS    float64 `json:"median_ms"`
+	P95MS       float64 `json:"p95_ms"`
+	CPUMedianMS float64 `json:"cpu_ms,omitempty"`
+	CPUP95MS    float64 `json:"cpu_p95_ms,omitempty"`
+	CPUNoiseMS  float64 `json:"cpu_noise_ms,omitempty"`
+	NoiseMS     float64 `json:"noise_ms"`
+	PeakRAMMB   float64 `json:"peak_ram_mb"`
+}
+
 // BenchScene is the aggregated result for one scene.
 type BenchScene struct {
-	Scene     string  `json:"scene"`
-	Level     string  `json:"level"`
-	Frames    int     `json:"frames"`
-	MedianMS  float64 `json:"median_ms"`
-	P95MS     float64 `json:"p95_ms"`
-	NoiseMS   float64 `json:"noise_ms"`
-	PeakRAMMB float64 `json:"peak_ram_mb"`
+	Scene  string `json:"scene"`
+	Level  string `json:"level"`
+	Frames int    `json:"frames"`
+	benchMetrics
 }
 
 // BenchBuild is the aggregated result for one build across all benchmarked scenes.
 type BenchBuild struct {
-	Tag       string       `json:"build_tag"`
-	MedianMS  float64      `json:"median_ms"`
-	P95MS     float64      `json:"p95_ms"`
-	NoiseMS   float64      `json:"noise_ms"`
-	PeakRAMMB float64      `json:"peak_ram_mb"`
-	RAMOK     bool         `json:"ram_ok"`
-	Scenes    []BenchScene `json:"scenes"`
+	Tag string `json:"build_tag"`
+	benchMetrics
+	RAMOK  bool         `json:"ram_ok"`
+	Scenes []BenchScene `json:"scenes"`
 }
 
 type benchTarget struct {
@@ -49,17 +54,17 @@ type benchTarget struct {
 }
 
 type sceneAcc struct {
-	frames, meds []float64
-	peakMB       float64
+	frames, meds, cpu, cpuMeds []float64
+	peakMB                     float64
 }
 
 func init() {
 	register(&Cmd{
 		Name:  "bench",
-		Short: "benchmark frame time and peak RAM on saved scenes",
+		Short: "benchmark frame/CPU time and peak RAM on saved scenes",
 		Usage: "xbx --ticket N bench [--scenes a,b] [--samples N] [--frames N] [--ram-cap-mb 118] [--base FILE --head FILE [--cover-funcs a,b | --cover-file F]]",
 		Help: `
-Measures frame time (median, p95, noise band in ms) and Release peak RAM (MB) on saved scenes
+Measures frame time (median, p95, noise band in ms), CPU active time (cpu_ms median/p95) and Release peak RAM (MB) on saved scenes
 (xbx scene ls), enforcing the hard Release RAM cap (default 118 MB). Without --base/--head it
 benchmarks the running build for --samples passes; with both, it uploads them to h720dev/xbx/ and
 alternates base -> head via relaunch on each pass to cancel thermal/load drift.
@@ -90,20 +95,20 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 0 {
-					return c.Refuse("usage", "bench takes flags only (see: xbx bench --help)", nil)
+					return c.Refuse("usage", "bench takes flags only (see: xbx bench --help)")
 				}
 				if *samples < 1 || *frames < 1 || *ramCap <= 0 {
-					return c.Refuse("usage", "--samples and --frames must be >= 1, --ram-cap-mb > 0", nil)
+					return c.Refuse("usage", "--samples and --frames must be >= 1, --ram-cap-mb > 0")
 				}
 				if (*baseXBE == "") != (*headXBE == "") {
-					return c.Refuse("usage", "give both --base and --head for A/B mode, or neither", nil)
+					return c.Refuse("usage", "give both --base and --head for A/B mode, or neither")
 				}
 				funcs, err := hitCoverList(*coverFuncs, *coverFile)
 				if err != nil {
 					return c.RefuseErr("bad-file", err)
 				}
 				if len(funcs) > 0 && *headXBE == "" {
-					return c.Refuse("usage", "--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed", nil)
+					return c.Refuse("usage", "--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
 				}
 				rows, err := loadScenes()
 				if err != nil {
@@ -114,13 +119,13 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					if name := strings.TrimSpace(raw); name != "" {
 						lvl, d, code, msg := resolveScene(rows, name, "", "")
 						if code != "" {
-							return c.Refuse(code, msg, nil)
+							return c.Refuse(code, msg)
 						}
 						targets = append(targets, benchTarget{name, lvl, d})
 					}
 				}
 				if len(targets) == 0 {
-					return c.Refuse("usage", "give at least one scene in --scenes", nil)
+					return c.Refuse("usage", "give at least one scene in --scenes")
 				}
 				pm, err := loadPads()
 				if err != nil {
@@ -135,10 +140,10 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					for i, pair := range [][2]string{{*baseXBE, remBase}, {*headXBE, remHead}} {
 						ftag := xbeTag(pair[0])
 						if ftag == "" {
-							return c.Refuse("bad-file", fmt.Sprintf("%s: want a .xbe file", pair[0]), nil)
+							return c.Refuse("bad-file", fmt.Sprintf("%s: want a .xbe file", pair[0]))
 						}
 						if has, known := buildHasLink(ftag); !has {
-							return c.Refuse("no-link", noLinkMsg(ftag, known), nil)
+							return c.Refuse("no-link", noLinkMsg(ftag, known))
 						}
 						ftags[i] = ftag
 						local := pair[0]
@@ -191,22 +196,26 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							}
 						}
 						for i, tg := range targets {
-							fms, peakMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
+							fms, cms, peakMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
 							if err != nil {
 								return err
 							}
-							acc[i].frames = append(acc[i].frames, fms...)
+							a := &acc[i]
+							a.frames, a.cpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), max(a.peakMB, peakMB)
 							sort.Float64s(fms)
-							acc[i].meds = append(acc[i].meds, pct(fms, 50))
-							acc[i].peakMB = max(acc[i].peakMB, peakMB)
+							a.meds = append(a.meds, pct(fms, 50))
+							if len(cms) > 0 {
+								sort.Float64s(cms)
+								a.cpuMeds = append(a.cpuMeds, pct(cms, 50))
+							}
 						}
 						return nil
 					}
 					var cover string
 					ran := map[string]bool{}
-					emit := func(detail string, base *BenchBuild, head BenchBuild, extra map[string]any) int {
+					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M) int {
 						c.Detail = detail
-						m := map[string]any{"ok": head.RAMOK, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
+						m := M{"ok": head.RAMOK, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
 						if *headSHA != "" {
 							m["head_sha"] = *headSHA
 						}
@@ -227,10 +236,14 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							}
 						}
 						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
-						return emit(fmt.Sprintf("med=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.P95MS, r.PeakRAMMB), nil, r, map[string]any{
+						extra := M{
 							"mode": "single", "build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS,
 							"noise_ms": r.NoiseMS, "peak_ram_mb": r.PeakRAMMB, "scenes": r.Scenes,
-						})
+						}
+						if r.CPUMedianMS > 0 {
+							extra["cpu_ms"], extra["cpu_p95_ms"], extra["cpu_noise_ms"] = r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS
+						}
+						return emit(fmt.Sprintf("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra)
 					}
 					baseAcc := make([]sceneAcc, len(targets))
 					var baseTag, headTag string
@@ -268,7 +281,10 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					baseRes := summarizeBench(baseTag, targets, baseAcc, *ramCap)
 					headRes := summarizeBench(headTag, targets, headAcc, *ramCap)
 					dMS, dRAM := headRes.MedianMS-baseRes.MedianMS, headRes.PeakRAMMB-baseRes.PeakRAMMB
-					extra := map[string]any{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": dRAM}
+					extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": dRAM}
+					if baseRes.CPUMedianMS > 0 && headRes.CPUMedianMS > 0 {
+						extra["delta_cpu_ms"] = headRes.CPUMedianMS - baseRes.CPUMedianMS
+					}
 					if arm != nil {
 						hit, missed := arm.split(ran)
 						extra["hit_funcs"] = hit
@@ -283,14 +299,14 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							}
 						}
 					}
-					return emit(fmt.Sprintf("delta=%+.2fms ram=%.1fMB", dMS, headRes.PeakRAMMB), &baseRes, headRes, extra)
+					return emit(fmt.Sprintf("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra)
 				})
 			}
 		},
 	})
 }
 
-func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int, ramAddrs [5]uint32) (us []float64, mb float64, err error) {
+func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int, ramAddrs [5]uint32) (us, cpu []float64, mb float64, err error) {
 	// Reset dv_avail_min before loading so peak RAM captures both load and steady-state.
 	if err = s.X.poke1(ramAddrs[1], []byte{0xFF, 0xFF, 0xFF, 0xFF}, "dv_avail_min reset", s.Soon()); err != nil {
 		return
@@ -319,7 +335,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	for len(recs) < wantFrames && time.Now().Before(end) {
 		rp, err := s.X.PullRing(fr, cur, maxb, s.Soon())
 		if err != nil {
-			return nil, 0, err
+			return nil, nil, 0, err
 		}
 		cur = rp.Next
 		recs = append(recs, rp.Recs...)
@@ -332,23 +348,30 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	}
 	us = column(fr, recs, "frame_us")
 	if len(us) == 0 {
-		return nil, 0, fmt.Errorf("scene %s: collected 0 frame_us records", tg.name)
+		return nil, nil, 0, fmt.Errorf("scene %s: collected 0 frame_us records", tg.name)
 	}
-	if len(us) > wantFrames {
-		us = us[len(us)-wantFrames:] // keep the latest frames: skip streaming warm-up
+	// cpu_us rides the same frame records (src/dev/telem.c tl_frame); absent/misaligned
+	// on an older build means no cpu_ms is reported, never a fabricated zero median.
+	if cpu = column(fr, recs, "cpu_us"); len(cpu) != len(us) {
+		cpu = nil
 	}
-	for i := range us {
-		us[i] /= 1000.0
+	for _, s := range []*[]float64{&us, &cpu} {
+		if len(*s) > wantFrames {
+			*s = (*s)[len(*s)-wantFrames:] // keep the latest frames: skip streaming warm-up
+		}
+		for i := range *s {
+			(*s)[i] /= 1000
+		}
 	}
 	v, bad, err := s.X.peekU32s(ramAddrs[:], s.Soon())
 	if err != nil {
 		return
 	}
 	if bad >= 0 {
-		return nil, 0, fmt.Errorf("peak RAM peek failed at %#x", ramAddrs[bad])
+		return nil, nil, 0, fmt.Errorf("peak RAM peek failed at %#x", ramAddrs[bad])
 	}
 	mb, err = calcReleasePeakRAMMB(v[0], v[1], v[2], v[3], v[4])
-	return us, mb, err
+	return us, cpu, mb, err
 }
 
 // readHits peeks dv_hit after a head pass and adds the armed names that ran to ran
@@ -382,26 +405,35 @@ func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) (float64
 
 func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap float64) BenchBuild {
 	out := BenchBuild{Tag: tag, Scenes: make([]BenchScene, len(targets))}
-	var allMeds []float64
+	var allMeds, cpuMeds []float64
+	stat := func(v, m []float64) (p50, p95, n float64) {
+		if len(v) == 0 {
+			return
+		}
+		sort.Float64s(v)
+		sort.Float64s(m)
+		if len(m) > 1 {
+			n = m[len(m)-1] - m[0]
+		}
+		return pct(v, 50), pct(v, 95), n
+	}
 	for i, tg := range targets {
-		sort.Float64s(acc[i].frames)
-		sort.Float64s(acc[i].meds)
-		noise := 0.0
-		if m := acc[i].meds; len(m) > 1 {
-			noise = m[len(m)-1] - m[0]
-		}
-		sc := BenchScene{
-			tg.name, tg.level, len(acc[i].frames),
-			pct(acc[i].frames, 50), pct(acc[i].frames, 95), noise, acc[i].peakMB,
-		}
+		a := acc[i]
+		sc := BenchScene{Scene: tg.name, Level: tg.level, Frames: len(a.frames)}
+		sc.MedianMS, sc.P95MS, sc.NoiseMS = stat(a.frames, a.meds)
+		sc.CPUMedianMS, sc.CPUP95MS, sc.CPUNoiseMS = stat(a.cpu, a.cpuMeds)
+		sc.PeakRAMMB = a.peakMB
 		out.Scenes[i] = sc
 		allMeds = append(allMeds, sc.MedianMS)
-		out.P95MS = max(out.P95MS, sc.P95MS)
-		out.NoiseMS = max(out.NoiseMS, sc.NoiseMS)
+		if sc.CPUMedianMS > 0 {
+			cpuMeds = append(cpuMeds, sc.CPUMedianMS)
+		}
+		out.P95MS, out.CPUP95MS = max(out.P95MS, sc.P95MS), max(out.CPUP95MS, sc.CPUP95MS)
+		out.NoiseMS, out.CPUNoiseMS = max(out.NoiseMS, sc.NoiseMS), max(out.CPUNoiseMS, sc.CPUNoiseMS)
 		out.PeakRAMMB = max(out.PeakRAMMB, sc.PeakRAMMB)
 	}
-	sort.Float64s(allMeds)
-	out.MedianMS = pct(allMeds, 50)
+	out.MedianMS, _, _ = stat(allMeds, nil)
+	out.CPUMedianMS, _, _ = stat(cpuMeds, nil)
 	out.RAMOK = out.PeakRAMMB <= ramCap
 	return out
 }
@@ -413,23 +445,29 @@ func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB f
 		verdict = fmt.Sprintf("RAM OK (<= %.1f MB)", capMB)
 	}
 	if base == nil {
-		fmt.Fprintf(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\n", head.Tag, samples, frames, capMB)
-		fmt.Fprintf(&b, "%-22s %6s %9s %7s %8s %11s\n", "scene", "frames", "median_ms", "p95_ms", "noise_ms", "peak_ram_mb")
+		fmt.Fprintf(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\n%-22s %6s %9s %7s %8s %10s %8s %11s\n",
+			head.Tag, samples, frames, capMB, "scene", "frames", "median_ms", "p95_ms", "cpu_ms", "cpu_p95_ms", "noise_ms", "peak_ram_mb")
+		row := func(name string, n int, m benchMetrics, tail string) {
+			fmt.Fprintf(&b, "%-22s %6d %9.2f %7.2f %8.2f %10.2f %8.2f %11.2f%s\n", name, n, m.MedianMS, m.P95MS, m.CPUMedianMS, m.CPUP95MS, m.NoiseMS, m.PeakRAMMB, tail)
+		}
 		tot := 0
 		for _, s := range head.Scenes {
 			tot += s.Frames
-			fmt.Fprintf(&b, "%-22s %6d %9.2f %7.2f %8.2f %11.2f\n", s.Scene, s.Frames, s.MedianMS, s.P95MS, s.NoiseMS, s.PeakRAMMB)
+			row(s.Scene, s.Frames, s.benchMetrics, "")
 		}
-		fmt.Fprintf(&b, "%-22s %6d %9.2f %7.2f %8.2f %11.2f  %s\n", "TOTAL", tot, head.MedianMS, head.P95MS, head.NoiseMS, head.PeakRAMMB, verdict)
+		row("TOTAL", tot, head.benchMetrics, "  "+verdict)
 		return b.String()
 	}
-	fmt.Fprintf(&b, "bench A/B (base=%s head=%s, %d samples x %d frames, RAM cap %.1f MB):\n", base.Tag, head.Tag, samples, frames, capMB)
-	fmt.Fprintf(&b, "%-22s %8s %8s %8s %8s %11s\n", "scene", "base_ms", "head_ms", "delta_ms", "noise_ms", "head_ram_mb")
-	for i, hs := range head.Scenes {
-		bs := base.Scenes[i]
-		fmt.Fprintf(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %11.2f\n", hs.Scene, bs.MedianMS, hs.MedianMS, hs.MedianMS-bs.MedianMS, max(bs.NoiseMS, hs.NoiseMS), hs.PeakRAMMB)
+	fmt.Fprintf(&b, "bench A/B (base=%s head=%s, %d samples x %d frames, RAM cap %.1f MB):\n%-22s %8s %8s %8s %8s %10s %8s %11s\n",
+		base.Tag, head.Tag, samples, frames, capMB, "scene", "base_ms", "head_ms", "delta_ms", "cpu_ms", "delta_cpu_ms", "noise_ms", "head_ram_mb")
+	row := func(name string, bm, hm benchMetrics, tail string) {
+		fmt.Fprintf(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %+10.2f %8.2f %11.2f%s\n",
+			name, bm.MedianMS, hm.MedianMS, hm.MedianMS-bm.MedianMS, hm.CPUMedianMS, hm.CPUMedianMS-bm.CPUMedianMS, max(bm.NoiseMS, hm.NoiseMS), hm.PeakRAMMB, tail)
 	}
-	fmt.Fprintf(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %11.2f  %s\n", "TOTAL", base.MedianMS, head.MedianMS, head.MedianMS-base.MedianMS, max(base.NoiseMS, head.NoiseMS), head.PeakRAMMB, verdict)
+	for i, hs := range head.Scenes {
+		row(hs.Scene, base.Scenes[i].benchMetrics, hs.benchMetrics, "")
+	}
+	row("TOTAL", base.benchMetrics, head.benchMetrics, "  "+verdict)
 	return b.String()
 }
 

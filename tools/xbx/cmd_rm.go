@@ -40,13 +40,13 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 			saves := fs.Bool("delete-saves", false, "allow a delete in the saves folder (the player's saves)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
-					return c.Refuse("usage", "give at least one PATH (see: xbx rm --help)", nil)
+					return c.Refuse("usage", "give at least one PATH (see: xbx rm --help)")
 				}
 				var names []string
 				for _, p := range pos {
 					n := normRemote(p)
 					if n == "" {
-						return c.Refuse("bad-name", "refusing to delete the root of the disk", nil)
+						return c.Refuse("bad-name", "refusing to delete the root of the disk")
 					}
 					if err := checkRemoteName(n); err != nil {
 						return c.RefuseErr("bad-name", err)
@@ -60,10 +60,10 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 					s.AllowSaves = *saves
 					code := ExitOK
 					var b strings.Builder
-					var rows []map[string]any
+					var rows []M
 					del := func(path string, isDir bool) error {
 						err := s.Rm(path, isDir, s.Soon())
-						row := map[string]any{"path": path, "dir": isDir, "ok": err == nil}
+						row := M{"path": path, "dir": isDir, "ok": err == nil}
 						if err != nil {
 							if errorsIsDown(err) {
 								return err
@@ -115,7 +115,7 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 						}
 					}
 					c.Detail = fmt.Sprintf("%d paths", len(names))
-					c.Emit(map[string]any{"ok": code == ExitOK, "results": rows}, b.String())
+					c.Emit(M{"ok": code == ExitOK, "results": rows}, b.String())
 					return code
 				})
 			}

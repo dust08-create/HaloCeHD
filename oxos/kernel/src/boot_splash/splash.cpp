@@ -23,7 +23,16 @@ namespace xk::boot_splash {
 // which every title start calls.
 #pragma code_seg(".xkb")
 
+#ifndef H720_NO_SPLASH
+#if defined(H720_PROBE1) && H720_PROBE1
+#define H720_NO_SPLASH 1
+#else
+#define H720_NO_SPLASH 0
+#endif
+#endif
+
 constexpr ULONG SPLASH_W = 640, SPLASH_H = 480, SPLASH_PITCH = SPLASH_W * 4;
+#if !H720_NO_SPLASH
 // The timeline, from the screen coming on (spec/oxos_internal/00 §2): a fast fade from black to the picture (a frame about every 40 ms), then the picture held
 // until SPLASH_SHOW_MS, before the first title starts.
 constexpr ULONG SPLASH_FRAME_MS = 40;
@@ -33,6 +42,7 @@ constexpr ULONG SPLASH_SHOW_MS = 4000; // the picture on screen (the fade includ
 // "XKSPLASH", version 2 (1 was a PNG, no longer supported), length, CRC-32 (the scene's own checks are used instead), then the scene: tools/mkbios.py puts it
 // in flash bank 1 of a 1 MiB image, else in the boot bank; the 2BL copies it into RAM for the kernel.
 constexpr ULONG SPLASH_HEADER = 20;
+#endif
 
 static KEVENT SplashDone;                      // the splash has finished (at once without an AV pack)
 static PKTHREAD SplashThreadObject;            // waited for before the title starts, so its stack is freed by then
@@ -49,6 +59,7 @@ ULONG HandedScreenPhysical, HandedScreenBytes;
 
 // The hint, small and grey, centred at the bottom inside the part of the picture a TV shows: (X) = File Manager    (B) = Safe Mode (the buttons held at
 // power-on; safe mode starts the OXOS Boot Manager, spec/oxos_internal/54 §12.2). No version: XODK Dash and the Boot Manager show it (user, 2026-12-05).
+#if !H720_NO_SPLASH // #990: the picture, its timeline and the controller read at power-on (H720_NO_SPLASH=1 builds without them)
 constexpr ULONG LABEL_SCALE = 2, LABEL_MARGIN = 40, LABEL_COLOR = 0x707070;
 constexpr ULONG HINT_Y = SPLASH_H - LABEL_MARGIN - 7 * LABEL_SCALE;
 static void DrawSplashLabel(ULONG *img) {
@@ -227,6 +238,22 @@ void StartSplash() {
     SplashThreadObject = core::CreateSystemThread(SplashThread, nullptr, 0, 8);
 }
 
+#else
+// H720_NO_SPLASH (#990): no splash. Nothing is drawn or held and the controllers are not read at power-on (X: File Manager and B: safe mode are not offered),
+// as on a cold boot without an AV pack; the picture code above stays out of the kernel. A kernel from disk turns off and frees the flashed kernel's frame it
+// was handed (TakeHandedScreen), so no page that is still scanned out stays kept, and none goes back to the memory manager while on screen.
+void StartSplash() {
+    KeInitializeEvent(&SplashDone, NotificationEvent, TRUE);
+    if (!HandedScreenBytes)
+        return;
+    if (HalBootSMCVideoMode != 7)
+        AvSendTVEncoderOption((PVOID)0xFD000000, 9, 1, nullptr);
+    for (ULONG pfn = HandedScreenPhysical >> PAGE_SHIFT, end = (HandedScreenPhysical + HandedScreenBytes) >> PAGE_SHIFT; pfn < end; pfn++)
+        memory::FreeContiguousPage(pfn);
+    HandedScreenBytes = 0;
+}
+#endif
+
 void WaitForSplash() {
     KeWaitForSingleObject(&SplashDone, Executive, KernelMode, FALSE, nullptr);
 }
@@ -306,6 +333,7 @@ void EndSplash(bool KeepPicture) {
 // --- The 2BL's splash record (boot/bl.cpp: 'OXSP', physical address, size at physical 0x2380), taken on a cold boot
 // before the memory manager starts, which keeps those pages until the splash has been decoded. Normal code: the memory manager asks on quick reboots too.
 
+#if !H720_NO_SPLASH
 void TakeSplashRecord(bool QuickReboot) {
     SplashRamPhysical = SplashRamSize = 0;
     auto record = (volatile ULONG *)0x80002380;
@@ -318,6 +346,15 @@ void TakeSplashRecord(bool QuickReboot) {
         SplashRamSize = size;
     }
 }
+#else
+// H720_NO_SPLASH: the 2BL's scene is never drawn, so its pages are not kept for it (IsSplashPage); the record is cleared as above.
+void TakeSplashRecord(bool QuickReboot) {
+    SplashRamPhysical = SplashRamSize = 0;
+    auto record = (volatile ULONG *)0x80002380;
+    if (!QuickReboot && record[0] == 0x5053584F)
+        record[0] = 0;
+}
+#endif
 
 bool IsSplashPage(ULONG pfn) {
     if (HandedScreenBytes && pfn >= (HandedScreenPhysical >> PAGE_SHIFT) && pfn < ((HandedScreenPhysical + HandedScreenBytes) >> PAGE_SHIFT))

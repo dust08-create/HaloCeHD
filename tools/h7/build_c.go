@@ -46,7 +46,7 @@ func runTool(ctx context.Context, dir string, argv ...string) (string, error) {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		return "", fmt.Errorf("%s failed: %v\n%s%s", filepath.Base(argv[0]), err, strings.TrimSpace(string(se)), strings.TrimSpace(string(so)))
+		return "", fmt.Errorf("%s failed: %v\n%s%s", filepath.Base(argv[0]), err, trimS(se), trimS(so))
 	}
 	return normNL(string(so)), nil
 }

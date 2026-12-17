@@ -60,7 +60,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 			gap := fs.Int("max-gap", 0, "an address farther than this above its symbol has no symbol (default: data/timings.tsv sym_max_gap_bytes)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
-					return c.Refuse("no-query", "give a symbol name or a 0x address (see: xbx sym --help)", nil)
+					return c.Refuse("no-query", "give a symbol name or a 0x address (see: xbx sym --help)")
 				}
 				maxGap, err := resolveMaxGap(*gap)
 				if err != nil {
@@ -71,7 +71,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 				if *idw != "" {
 					v, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(*idw), "0x"), 16, 32)
 					if err != nil {
-						return c.Refuse("bad-idw", fmt.Sprintf("--idw %q is not a hex word (read it with: xbx peek ks_idw)", *idw), nil)
+						return c.Refuse("bad-idw", fmt.Sprintf("--idw %q is not a hex word (read it with: xbx peek ks_idw)", *idw))
 					}
 					idwV, hasIdw = uint32(v), true
 				}
@@ -128,7 +128,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					if isHex {
 						a, err := strconv.ParseUint(q[2:], 16, 32)
 						if err != nil {
-							return c.Refuse("bad-address", fmt.Sprintf("%q is not a hex address", q), nil)
+							return c.Refuse("bad-address", fmt.Sprintf("%q is not a hex address", q))
 						}
 						if s, off, ok := t.Nearest(uint32(a)); ok && off <= uint32(maxGap) {
 							r.Hits = append(r.Hits, hit{s, off})
@@ -158,7 +158,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					}
 					results = append(results, r)
 				}
-				out := map[string]any{"ok": code == ExitOK, "results": results}
+				out := M{"ok": code == ExitOK, "results": results}
 				if t0 := firstTab(t, kt); t0 != nil {
 					out["tag"], out["sources"] = t0.Tag, t0.Sources
 				}

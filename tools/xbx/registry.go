@@ -12,6 +12,9 @@ import (
 	"time"
 )
 
+// M is a JSON object map.
+type M = map[string]any
+
 // Exit codes (the contract every command keeps).
 const (
 	ExitOK      = 0 // done
@@ -140,7 +143,7 @@ func (c *Ctx) Emit(v any, text string) {
 	}
 }
 
-func (c *Ctx) errOut(code int, m map[string]any, msg string) int {
+func (c *Ctx) errOut(code int, m M, msg string) int {
 	if c.JSON {
 		c.Emit(m, "")
 	} else {
@@ -149,7 +152,7 @@ func (c *Ctx) errOut(code int, m map[string]any, msg string) int {
 	return code
 }
 
-func (c *Ctx) emitXfer(n int, skipped []string, st xferStats, m map[string]any, b *strings.Builder) int {
+func (c *Ctx) emitXfer(n int, skipped []string, st xferStats, m M, b *strings.Builder) int {
 	c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", n, st.MBps(), len(skipped))
 	m["ok"], m["skipped"], m["bytes"] = true, skipped, st.Bytes
 	if n > 0 {
@@ -160,11 +163,11 @@ func (c *Ctx) emitXfer(n int, skipped []string, st xferStats, m map[string]any, 
 }
 
 // Refuse reports a refusal (exit 2: nothing was sent).
-func (c *Ctx) Refuse(code, msg string, extra map[string]any) int {
+func (c *Ctx) Refuse(code, msg string, extra ...M) int {
 	if c.JSON {
-		m := map[string]any{"ok": false, "refused": code, "message": msg}
-		for k, v := range extra {
-			m[k] = v
+		m := M{"ok": false, "refused": code, "message": msg}
+		for _, e := range extra {
+			maps.Copy(m, e)
 		}
 		c.Emit(m, "")
 	} else {
@@ -174,7 +177,7 @@ func (c *Ctx) Refuse(code, msg string, extra map[string]any) int {
 }
 
 // RefuseErr reports a refusal with err's message.
-func (c *Ctx) RefuseErr(code string, err error) int { return c.Refuse(code, err.Error(), nil) }
+func (c *Ctx) RefuseErr(code string, err error) int { return c.Refuse(code, err.Error()) }
 
 // Fail reports a failure (exit 1), or a crash (exit 4, JSON crashed true) when the message is the
 // CRASHED + relaunched text: a crash is its own signal, never a plain failure.
@@ -182,7 +185,7 @@ func (c *Ctx) Fail(msg string) int {
 	if strings.Contains(msg, crashedMarker) {
 		return c.Crashed(msg)
 	}
-	return c.errOut(ExitFailed, map[string]any{"ok": false, "error": msg}, msg)
+	return c.errOut(ExitFailed, M{"ok": false, "error": msg}, msg)
 }
 
 // FailErr reports a failure with err's message.
@@ -191,7 +194,7 @@ func (c *Ctx) FailErr(err error) int { return c.Fail(err.Error()) }
 // Crashed reports that the game crashed and the console relaunched it (exit 4).
 func (c *Ctx) Crashed(msg string) int {
 	c.Detail = "CRASHED"
-	return c.errOut(ExitCrashed, map[string]any{"ok": false, "crashed": true, "error": msg}, msg)
+	return c.errOut(ExitCrashed, M{"ok": false, "crashed": true, "error": msg}, msg)
 }
 
 // parseIntermixed parses flags that may come before, between or after positional arguments.

@@ -14,3 +14,4 @@ xbe/release/bytes/module/*	symbol-bytes	lock	-	-	budget	report	#874 report-only 
 xbe/release/bytes/unassigned	symbol-bytes	step	1	-	none	report	#904 report-only (#936)
 xbe/playtest/extra	cave-bytes	cap	10485760	-	none	on	#904 D-proc-298: playtest stays within 10 MB memEnd over release (#936)
 xbe/dev/region	cave-bytes	cap	10485760	-	none	on	#904 D-proc-298: dev stays within 10 MB memEnd over release (#936)
+oxos/kernel/bytes	kernel-bytes	lock	-	-	none	on	#990 zero-growth ratchet on the embedded OXOS kernel (size row of src/recipe/kernel.tsv)

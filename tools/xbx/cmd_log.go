@@ -78,7 +78,7 @@ Exit codes: 0 shown (an empty log is fine); 1 failed (cannot read the log).`,
 					for _, t := range list {
 						fmt.Fprintf(&b, "%-8s %9d %9d %12.1f\n", t.Ticket, t.Commands, t.WallS, float64(t.ConsoleS)/60)
 					}
-					c.Emit(map[string]any{"ok": true, "tickets": list}, b.String())
+					c.Emit(M{"ok": true, "tickets": list}, b.String())
 					return ExitOK
 				}
 				if *tail > 0 && len(entries) > *tail {
@@ -91,7 +91,7 @@ Exit codes: 0 shown (an empty log is fine); 1 failed (cannot read the log).`,
 				if len(entries) == 0 {
 					b.WriteString("(log is empty)\n")
 				}
-				c.Emit(map[string]any{"ok": true, "entries": entries}, b.String())
+				c.Emit(M{"ok": true, "entries": entries}, b.String())
 				return ExitOK
 			}
 		},

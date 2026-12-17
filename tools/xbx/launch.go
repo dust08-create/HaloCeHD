@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
@@ -121,9 +120,9 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 	copy(name, xbe)
 	reqs := []PokeReq{
 		{Addr: addr[0], Data: name},
-		{Addr: addr[1], Data: binary.LittleEndian.AppendUint32(nil, mask)},
-		{Addr: addr[2], Data: binary.LittleEndian.AppendUint32(nil, drill)},
-		{Addr: addr[3], Data: binary.LittleEndian.AppendUint32(nil, 1)},
+		{Addr: addr[1], Data: appendU32(nil, mask)},
+		{Addr: addr[2], Data: appendU32(nil, drill)},
+		{Addr: addr[3], Data: appendU32(nil, 1)},
 	}
 	old := s.Hello.Boot
 	t0 := time.Now()
@@ -141,7 +140,7 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 		if err != nil || len(res) != 2 || len(res[0].Data) < 4 || len(res[1].Data) < 4 {
 			return nil
 		}
-		st, e := binary.LittleEndian.Uint32(res[0].Data), binary.LittleEndian.Uint32(res[1].Data)
+		st, e := le32(res[0].Data, 0), le32(res[1].Data, 0)
 		if st == 2 {
 			return fmt.Errorf("the console refused the relaunch (rl_st=2, rl_err=%d: %s)", e, relaunchErrText(e))
 		}

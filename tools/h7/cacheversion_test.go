@@ -11,8 +11,8 @@ import (
 // cacheDigest is the digest of the files that make the bytes a build or analysis caches, as of cacheVersion. The cache key
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
-	cacheDigestFor = 7
-	cacheDigest    = "adcc80008a82e81a" // NOLOAD C .bss (build_c.go, build.go): occ.bin drops the .bss zeros, smaller xbe bytes; symsInc reads mapParseNm, same equates; #976: StellarOS extended XBE kernel import thunk table + entry trampoline (build_xbe.go, build.go); #889 S5e: every flavour carries H7BOOT and the kernel pin (build.go); #964 deduplicated build/analysis/CLI helpers, same bytes; #843 S2 spec 3.4 asm_bss_start overlap check (build.go), same bytes; #843 trimmed trailing zero pages from .cave RawSize (build.go, build_xbe.go), smaller xbe bytes; #960 pruned dead analysisOf/analysisMemo, same bytes; #944 pruned checks (analysis_baseline.go gone, comments), same bytes; #936 deduplicated normNL/pruneOldest/memoMap/slices helpers, same bytes; #913 asmEnd moved to facts.go, same bytes; #904 the tree id of a build carries the build code's blob ids (same bytes); #910 stdlib helpers, same bytes; #900: the det-ctr dev build links src/dev/boot_sec.c at its own address and adds the section H7BOOT (build_c.go, build.go); the cache facts hold its sizes
+	cacheDigestFor = 8
+	cacheDigest    = "f893987bfd1058c1" // #691 Title ID 0x48373230 + NOLOAD C .bss (merged main c17e8ca3 into task/772-s4-save-import-menu)
 )
 
 func byteProducers(t *testing.T) string {

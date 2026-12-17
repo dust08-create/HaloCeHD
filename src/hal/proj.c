@@ -2,9 +2,7 @@
  * no FMA on this CPU) for matching skip/rectangle decisions. Clip polygons and
  * hull vertices are local, so the module has no mutable global state. */
 #include "proj_int.h"
-#pragma GCC push_options
-#pragma GCC optimize("Os")
-
+#pragma GCC optimize("Os")               /* per-shadow-caster projection: size over speed */
 
 uint32_t proj_view(proj_view_t *pv)
 {
@@ -77,4 +75,3 @@ int32_t rect_fb_from_ndc(const rect_ndc_t *r, const view_fb_t *vp, rect_fb_t *o)
     area = (uint32_t)(o->x1 - o->x0) * (uint32_t)(o->y1 - o->y0) * 1000u;
     return (int32_t)(area / full);
 }
-#pragma GCC pop_options

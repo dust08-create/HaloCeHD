@@ -20,7 +20,7 @@ const decisionLimit = 2000
 // name, for gh -R), "" when the folder has no such remote.
 func originRepo(dir string) string {
 	out, _ := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
-	u := strings.TrimSuffix(strings.TrimSpace(string(out)), ".git")
+	u := strings.TrimSuffix(trimS(out), ".git")
 	if i := strings.LastIndexAny(u, ":/"); i > 0 {
 		return u[strings.LastIndexAny(u[:i], ":/")+1:]
 	}

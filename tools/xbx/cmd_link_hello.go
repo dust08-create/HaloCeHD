@@ -69,7 +69,7 @@ Exit codes: 0 console answered; 1 failed; 2 refused (no seat, seat held by anoth
 					fmt.Fprintf(&b, "unicast status: %v (the console's ARP announce may not have reached this PC yet)\n", lastErr)
 				}
 				fmt.Fprintf(&b, "symbols for build %q: %s\n", h.Tag, symbols)
-				c.Emit(map[string]any{"ok": true, "hello": h, "hello_rtt_ms": ms(s.HelloRTT), "unicast_rtt_ms": rtts, "rto_ms": ms(s.X.RTO()),
+				c.Emit(M{"ok": true, "hello": h, "hello_rtt_ms": ms(s.HelloRTT), "unicast_rtt_ms": rtts, "rto_ms": ms(s.X.RTO()),
 					"local": s.Plan.Link.Local.String(), "adapter": s.Plan.Link.Adapter, "symbols": symbols}, b.String())
 				if lastErr != nil && len(rtts) == 0 {
 					return ExitFailed

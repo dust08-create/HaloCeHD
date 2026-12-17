@@ -45,8 +45,7 @@ Example: h7 jmp --stock base/defaultHaloCE.xbe --mod builds/t1.xbe --out builds/
 			fs.BoolVar(&verify, "verify", true, "round-trip the .JMP in memory before writing it")
 			return func(c *Ctx, pos []string) int {
 				fail := func(code int, f string, a ...any) int {
-					fmt.Fprintf(c.Err, "h7 jmp: "+f+"\n", a...)
-					return code
+					return exitf(c.Err, code, "h7 jmp: "+f, a...)
 				}
 				if len(pos) > 0 || stock == "" || mod == "" || out == "" {
 					return fail(ExitRefused, "--stock, --mod and --out are required, with no positional arguments")

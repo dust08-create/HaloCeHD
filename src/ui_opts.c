@@ -17,168 +17,193 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#define UI_LIST_COUNT   12u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
-#define UI_PAGE_COUNT   6u             /* PAGE_COUNT */
+#define UI_LIST_COUNT   13u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
+#define UI_PAGE_COUNT   8u              /* PAGE_COUNT */
 #define UI_PAGE_MAXR    6u              /* PAGE_MAXR */
-#define UI_OPT_COUNT    27u            /* MOD_OPT_COUNT */
+#define UI_OPT_COUNT    28u             /* total rows in mod_options (first 27 = MOD_OPT_COUNT in 20_menu.asm are ini-persisted) */
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated: the strings and tables ask for what the asm had */
 #define UI_A2           __attribute__((aligned(2)))
 #define UI_A4           __attribute__((aligned(4)))
 #define UI_LINK(p)      (0x8000u | (p))
+#define UI_ACT(a)       (0x4000u | (a))
 #define UI_AA_LIST      2u              /* AA_LIST_ID: the index of list_msaa in mod_lists */
 
 /* ---------------------------------------------------------------------------
  * Strings (UTF-16, NUL terminated). Option labels, list values, page titles, help lines (two lines joined by \r\n).
  * ------------------------------------------------------------------------- */
-static const u16 s_480p[] UI_A2 = u"480P";
-static const u16 s_480ana[] UI_A2 = u"480P ANA";
-static const u16 s_480wide[] UI_A2 = u"480P WIDE";
-static const u16 s_720p[] UI_A2 = u"720P";
-static const u16 s_1080i[] UI_A2 = u"1080I";
-static const u16 s_off[] UI_A2 = u"OFF";
-static const u16 s_on[] UI_A2 = u"ON";
-static const u16 s_stf[] UI_A2 = u"FPS";
-static const u16 s_stl[] UI_A2 = u"DETAILED";
+static const char s_480p[] = "480P";
+static const char s_480ana[] = "480P ANA";
+static const char s_480wide[] = "480P WIDE";
+static const char s_720p[] = "720P";
+static const char s_1080i[] = "1080I";
+static const char s_off[] = "OFF";
+static const char s_on[] = "ON";
+static const char s_stf[] = "FPS";
+static const char s_stl[] = "DETAILED";
 #if defined(TELEM) || defined(PLAYTEST)
-static const u16 s_stfull[] UI_A2 = u"DEV";
+static const char s_stfull[] = "DEV";
 #endif
-static const u16 s_2x[] UI_A2 = u"2X";
-static const u16 s_4x[] UI_A2 = u"4X";
-static const u16 s_2xq[] UI_A2 = u"2X QUINCUNX";
-static const u16 s_4xg[] UI_A2 = u"4X GAUSSIAN";
-static const u16 s_2xss[] UI_A2 = u"2X SS VERTICAL";  /* Index 5, type 0x2012 */
-static const u16 s_seam[] UI_A2 = u"GEAA";  /* Index 9: post-AA Geometric Edge AA (src/seam.c) */
-static const u16 s_2xssh[] UI_A2 = u"2X SS HORIZONTAL";
-static const u16 s_4xss[] UI_A2 = u"4X SUPERSAMPLE";
-static const u16 s_4xssg[] UI_A2 = u"4X SS GAUSSIAN";
-static const u16 s_tfdef[] UI_A2 = u"DEFAULT";
-static const u16 s_tfa2[] UI_A2 = u"ANISO 2X";
-static const u16 s_tfa4[] UI_A2 = u"ANISO 4X";
-static const u16 s_linear[] UI_A2 = u"LINEAR";
-static const u16 s_gauss[] UI_A2 = u"GAUSSIAN";
-static const u16 s_shk_bb[] UI_A2 = u"BACK+BLACK";
-static const u16 s_shk_back[] UI_A2 = u"BACK";
-static const u16 s_shk_l3r3[] UI_A2 = u"L3+R3";
-static const u16 s_shk_custom[] UI_A2 = u"CUSTOM";
-static const u16 s_fps30[] UI_A2 = u"30 FPS";
-static const u16 s_fps60[] UI_A2 = u"60 FPS";
-static const u16 s_vsoft[] UI_A2 = u"SOFT";
-static const u16 s_vsad[] UI_A2 = u"ADAPTIVE";
-static const u16 s_r720[] UI_A2 = u"1280X720";
-static const u16 s_r648[] UI_A2 = u"1152X648";
-static const u16 s_r576[] UI_A2 = u"1024X576";
-static const u16 s_r540[] UI_A2 = u"960X540";
-static const u16 s_r468[] UI_A2 = u"832X468";  /* exact 16:9, H multiple of 36 */
-static const u16 s_r432[] UI_A2 = u"768X432";
-static const u16 s_r360[] UI_A2 = u"640X360";
-static const u16 s_r324[] UI_A2 = u"576X324";  /* governor */
-static const u16 s_r288[] UI_A2 = u"512X288";
-static const u16 s_r252[] UI_A2 = u"448X252";
-static const u16 s_udma2[] UI_A2 = u"UDMA 2";
-static const u16 s_udma3[] UI_A2 = u"UDMA 3";
-static const u16 s_udma4[] UI_A2 = u"UDMA 4";
-static const u16 s_udma5[] UI_A2 = u"UDMA 5";
-static const u16 s_udma6[] UI_A2 = u"UDMA 6";
-static const u16 s_udma1[] UI_A2 = u"UDMA 1";
-static const u16 s_udma0[] UI_A2 = u"UDMA 0";
-static const u16 s_pg_res[] UI_A2 = u"RESOLUTION";
-static const u16 s_pg_aa[] UI_A2 = u"ANTI-ALIASING";
-static const u16 s_pg_fps[] UI_A2 = u"FRAME RATE & VSYNC";
-static const u16 s_pg_adv[] UI_A2 = u"ADVANCED";
-static const u16 s_pg_dyn[] UI_A2 = u"DYNAMIC RESOLUTION";
-static const u16 h_lk0[] UI_A2 = u"Halo HD mod settings.";
-static const u16 h_lk1[] UI_A2 = u"Resolution for the main menu, campaign and\r\nmultiplayer, and the upscale filter.";
-static const u16 h_lk2[] UI_A2 = u"Anti-aliasing for the main menu, campaign and\r\nmultiplayer, and texture filtering.";
-static const u16 h_lk3[] UI_A2 = u"Target frame rate and v-sync for the main menu,\r\ncampaign and multiplayer.";
-static const u16 h_lk4[] UI_A2 = u"Adaptive quality, culling, stats overlay,\r\nscreenshot buttons, disk speed.";
-static const u16 h_lk5[] UI_A2 = u"Dynamic resolution for the main menu, campaign and\r\nmultiplayer, and its highest and lowest resolution.";
-static const u16 h_dy0[] UI_A2 = u"Fixed resolution (the RESOLUTION setting for\r\nthis mode).";
-static const u16 h_dy1[] UI_A2 = u"3D resolution drops toward DYN RES MIN to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync.";
-static const u16 h_dx0[] UI_A2 = u"Highest 3D resolution (720p output; HUD/UI\r\nalways at 720p).";
-static const u16 h_dn0[] UI_A2 = u"Lowest 3D resolution it may drop to.";
-static const u16 h_fp0[] UI_A2 = u"30 FPS target (original cap). Slow frames are\r\npaced evenly; objects drawn between game ticks.";
-static const u16 h_fp1[] UI_A2 = u"60 FPS target: motion drawn between the 30 Hz\r\ngame ticks (no extra lag). Lower res helps.";
-static const u16 h_vs1[] UI_A2 = u"V-sync on: frames flip on the TV refresh.\r\nNo tearing.";
-static const u16 h_vs2[] UI_A2 = u"Adaptive: v-sync, but a late frame is shown\r\nright away (one tear) instead of a refresh later.";
-static const u16 h_vs3[] UI_A2 = u"Soft: v-sync; a frame that is just late flips at\r\nonce (tear in the top 10%, mostly offscreen).";
-static const u16 h_rn0[] UI_A2 = u"Main menu at the original 640x480 (4:3).";
-static const u16 h_rn1[] UI_A2 = u"640x480 anamorphic 16:9 (TV stretches it).";
-static const u16 h_rn2[] UI_A2 = u"Main menu at 854x480 widescreen,\r\nscaled up to a 720p signal.";
-static const u16 h_rn3[] UI_A2 = u"Main menu at 1280x720 widescreen.";
-static const u16 h_rn4[] UI_A2 = u"Main menu at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).";
-static const u16 h_rs0[] UI_A2 = u"Campaign at the original 640x480 (4:3).";
-static const u16 h_rs1[] UI_A2 = u"640x480 anamorphic 16:9 (TV stretches it).\r\nHUD is drawn 4:3 in the centre.";
-static const u16 h_rs2[] UI_A2 = u"Campaign 3D at 854x480 scaled to 720p, HUD and\r\ntext sharp at 720p. Faster than 720P.";
-static const u16 h_rs3[] UI_A2 = u"Campaign at 1280x720 widescreen,\r\nwith a pillarboxed HUD.";
-static const u16 h_rs4[] UI_A2 = u"Campaign at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).";
-static const u16 h_rm0[] UI_A2 = u"Multiplayer at the original 640x480 (4:3).\r\nBest performance for 4-player split screen.";
-static const u16 h_rm1[] UI_A2 = u"Multiplayer 640x480 anamorphic 16:9\r\n(TV stretches it).";
-static const u16 h_rm2[] UI_A2 = u"Multiplayer at 854x480 widescreen, scaled up\r\nto 720p. Good for split screen performance.";
-static const u16 h_rm3[] UI_A2 = u"Multiplayer at 1280x720 widescreen,\r\nwith a pillarboxed HUD.";
-static const u16 h_rm4[] UI_A2 = u"Multiplayer at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).";
-static const u16 h_aa0[] UI_A2 = u"No hardware anti-aliasing.";
-static const u16 h_aa1[] UI_A2 = u"2x multisample anti-aliasing. EXPERIMENTAL:\r\nsome screen effects may break. Off at 1080I.";
-static const u16 h_aa2[] UI_A2 = u"4x multisample anti-aliasing. EXPERIMENTAL.\r\nOff at 1080I.";
-static const u16 h_aa3[] UI_A2 = u"2x multisample, quincunx filter (blurs across\r\nneighbours: smoother, softer). Off at 1080I.";
-static const u16 h_aa4[] UI_A2 = u"4x multisample, gaussian filter (softer than 4X).\r\nOff at 1080I.";
-static const u16 h_aa5[] UI_A2 = u"2x vertical supersample: smooths near-horizontal\r\nedges. EXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.";
-static const u16 h_aa6[] UI_A2 = u"2x horizontal supersample: smooths near-vertical\r\nedges. EXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.";
-static const u16 h_aa7[] UI_A2 = u"4x supersample, linear (very heavy GPU load).\r\nEXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.";
-static const u16 h_aa8[] UI_A2 = u"4x supersample, gaussian (softer, very heavy).\r\nEXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.";
-static const u16 h_aa9[] UI_A2 = u"GEAA (Geometric Edge AA): geometry edge lines.\r\nCuller on. Skips at 1080I.";
-static const u16 h_po0[] UI_A2 = u"Fixed quality. (No-visual-change optimizations\r\nalways stay on.)";
-static const u16 h_oc0[] UI_A2 = u"No CPU occlusion culling (lowest CPU use).";
-static const u16 h_oc1[] UI_A2 = u"CPU skips hidden level/objects/effects (no visual\r\nchange). Costs CPU time: an overclock helps a lot.";
-static const u16 h_po1[] UI_A2 = u"Light radius, flares and decals give a little\r\nquality first to hold the FRAME RATE.";
-static const u16 h_tf0[] UI_A2 = u"Texture filtering as the game sets it\r\n(trilinear).";
-static const u16 h_tf2[] UI_A2 = u"Anisotropic 2x: sharper textures at glancing\r\nangles. Costs fill rate.";
-static const u16 h_tf3[] UI_A2 = u"Anisotropic 4x (Xbox hardware maximum; 8x/16x\r\nare not supported). Heavy on fill rate.";
-static const u16 h_st0[] UI_A2 = u"No stats overlay. This is the highest level\r\nBACK+DOWN can reach, so it shows nothing.";
-static const u16 h_st1[] UI_A2 = u"Highest level FPS: in game, BACK+DOWN turns\r\nthe frame rate readout on and off.";
-static const u16 h_st2[] UI_A2 = u"Highest level DETAILED: BACK+DOWN cycles OFF,\r\nFPS, then the full top line with CPU and GPU.";
+static const char s_2x[] = "2X";
+static const char s_4x[] = "4X";
+static const char s_2xq[] = "2X QUINCUNX";
+static const char s_4xg[] = "4X GAUSSIAN";
+static const char s_2xss[] = "2X SS VERTICAL";  /* Index 5, type 0x2012 */
+static const char s_seam[] = "GEAA";  /* Index 9: post-AA Geometric Edge AA (src/seam.c) */
+static const char s_2xssh[] = "2X SS HORIZONTAL";
+static const char s_4xss[] = "4X SUPERSAMPLE";
+static const char s_4xssg[] = "4X SS GAUSSIAN";
+static const char s_tfdef[] = "DEFAULT";
+static const char s_tfa2[] = "ANISO 2X";
+static const char s_tfa4[] = "ANISO 4X";
+static const char s_linear[] = "LINEAR";
+static const char s_gauss[] = "GAUSSIAN";
+static const char s_shk_bb[] = "BACK+BLACK";
+static const char s_shk_back[] = "BACK";
+static const char s_shk_l3r3[] = "L3+R3";
+static const char s_shk_custom[] = "CUSTOM";
+static const char s_fps30[] = "30 FPS";
+static const char s_fps60[] = "60 FPS";
+static const char s_vsoft[] = "SOFT";
+static const char s_vsad[] = "ADAPTIVE";
+static const char s_r720[] = "1280X720";
+static const char s_r648[] = "1152X648";
+static const char s_r576[] = "1024X576";
+static const char s_r540[] = "960X540";
+static const char s_r468[] = "832X468";  /* exact 16:9, H multiple of 36 */
+static const char s_r432[] = "768X432";
+static const char s_r360[] = "640X360";
+static const char s_r324[] = "576X324";  /* governor */
+static const char s_r288[] = "512X288";
+static const char s_r252[] = "448X252";
+static const char s_udma2[] = "UDMA 2";
+static const char s_udma3[] = "UDMA 3";
+static const char s_udma4[] = "UDMA 4";
+static const char s_udma5[] = "UDMA 5";
+static const char s_udma6[] = "UDMA 6";
+static const char s_udma1[] = "UDMA 1";
+static const char s_udma0[] = "UDMA 0";
+static const char s_pg_res[] = "RESOLUTION";
+static const char s_pg_aa[] = "ANTI-ALIASING";
+static const char s_pg_fps[] = "FRAME RATE & VSYNC";
+static const char s_pg_adv[] = "ADVANCED";
+static const char s_pg_dyn[] = "DYNAMIC RESOLUTION";
+static const char s_pg_svimp[] = "SAVE IMPORT";
+static const char s_pg_svcnf[] = "IMPORT SAVES";
+static const char h_lk0[] = "Halo HD mod settings.";
+static const char h_lk1[] = "Resolution for the main menu, campaign and\r\nmultiplayer, and the upscale filter.";
+static const char h_lk2[] = "Anti-aliasing for the main menu, campaign and\r\nmultiplayer, and texture filtering.";
+static const char h_lk3[] = "Target frame rate and v-sync for the main menu,\r\ncampaign and multiplayer.";
+static const char h_lk4[] = "Adaptive quality, culling, stats overlay,\r\nscreenshot buttons, disk speed.";
+static const char h_lk5[] = "Dynamic resolution for the main menu, campaign and\r\nmultiplayer, and its highest and lowest resolution.";
+static const char h_lk6[] = "Copy stock Halo saves into this game folder.";
+static const char h_lk7[] = "OVERWRITES HALO CE HD SAVES.\r\nPress A to confirm and import from selected drive.";
+static const char h_dy0[] = "Fixed resolution (the RESOLUTION setting for\r\nthis mode).";
+static const char h_dy1[] = "3D resolution drops toward DYN RES MIN to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync.";
+static const char h_dx0[] = "Highest 3D resolution (720p output; HUD/UI\r\nalways at 720p).";
+static const char h_dn0[] = "Lowest 3D resolution it may drop to.";
+static const char h_fp0[] = "30 FPS target (original cap). Slow frames are\r\npaced evenly; objects drawn between game ticks.";
+static const char h_fp1[] = "60 FPS target: motion drawn between the 30 Hz\r\ngame ticks (no extra lag). Lower res helps.";
+static const char h_vs1[] = "V-sync on: frames flip on the TV refresh.\r\nNo tearing.";
+static const char h_vs2[] = "Adaptive: v-sync, but a late frame is shown\r\nright away (one tear) instead of a refresh later.";
+static const char h_vs3[] = "Soft: v-sync; a frame that is just late flips at\r\nonce (tear in the top 10%, mostly offscreen).";
+static const char h_rn0[] = "Main menu at the original 640x480 (4:3).";
+static const char h_rn1[] = "640x480 anamorphic 16:9 (TV stretches it).";
+static const char h_rn2[] = "Main menu at 854x480 widescreen,\r\nscaled up to a 720p signal.";
+static const char h_rn3[] = "Main menu at 1280x720 widescreen.";
+static const char h_rn4[] = "Main menu at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).";
+static const char h_rs0[] = "Campaign at the original 640x480 (4:3).";
+static const char h_rs1[] = "640x480 anamorphic 16:9 (TV stretches it).\r\nHUD is drawn 4:3 in the centre.";
+static const char h_rs2[] = "Campaign 3D at 854x480 scaled to 720p, HUD and\r\ntext sharp at 720p. Faster than 720P.";
+static const char h_rs3[] = "Campaign at 1280x720 widescreen,\r\nwith a pillarboxed HUD.";
+static const char h_rs4[] = "Campaign at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).";
+static const char h_rm0[] = "Multiplayer at the original 640x480 (4:3).\r\nBest performance for 4-player split screen.";
+static const char h_rm1[] = "Multiplayer 640x480 anamorphic 16:9\r\n(TV stretches it).";
+static const char h_rm2[] = "Multiplayer at 854x480 widescreen, scaled up\r\nto 720p. Good for split screen performance.";
+static const char h_rm3[] = "Multiplayer at 1280x720 widescreen,\r\nwith a pillarboxed HUD.";
+static const char h_rm4[] = "Multiplayer at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).";
+static const char h_aa0[] = "No hardware anti-aliasing.";
+static const char h_aa1[] = "2x multisample anti-aliasing. EXPERIMENTAL:\r\nsome screen effects may break. Off at 1080I.";
+static const char h_aa2[] = "4x multisample anti-aliasing. EXPERIMENTAL.\r\nOff at 1080I.";
+static const char h_aa3[] = "2x multisample, quincunx filter (blurs across\r\nneighbours: smoother, softer). Off at 1080I.";
+static const char h_aa4[] = "4x multisample, gaussian filter (softer than 4X).\r\nOff at 1080I.";
+static const char h_aa5[] = "2x vertical supersample: smooths near-horizontal\r\nedges. EXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.";
+static const char h_aa6[] = "2x horizontal supersample: smooths near-vertical\r\nedges. EXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.";
+static const char h_aa7[] = "4x supersample, linear (very heavy GPU load).\r\nEXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.";
+static const char h_aa8[] = "4x supersample, gaussian (softer, very heavy).\r\nEXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.";
+static const char h_aa9[] = "GEAA (Geometric Edge AA): geometry edge lines.\r\nCuller on. Skips at 1080I.";
+static const char h_po0[] = "Fixed quality. (No-visual-change optimizations\r\nalways stay on.)";
+static const char h_oc0[] = "No CPU occlusion culling (lowest CPU use).";
+static const char h_oc1[] = "CPU skips hidden level/objects/effects (no visual\r\nchange). Costs CPU time: an overclock helps a lot.";
+static const char h_po1[] = "Light radius, flares and decals give a little\r\nquality first to hold the FRAME RATE.";
+static const char h_tf0[] = "Texture filtering as the game sets it\r\n(trilinear).";
+static const char h_tf2[] = "Anisotropic 2x: sharper textures at glancing\r\nangles. Costs fill rate.";
+static const char h_tf3[] = "Anisotropic 4x (Xbox hardware maximum; 8x/16x\r\nare not supported). Heavy on fill rate.";
+static const char h_st0[] = "No stats overlay. This is the highest level\r\nBACK+DOWN can reach, so it shows nothing.";
+static const char h_st1[] = "Highest level FPS: in game, BACK+DOWN turns\r\nthe frame rate readout on and off.";
+static const char h_st2[] = "Highest level DETAILED: BACK+DOWN cycles OFF,\r\nFPS, then the full top line with CPU and GPU.";
 #if defined(TELEM) || defined(PLAYTEST)
-static const u16 h_st3[] UI_A2 = u"Highest level DEV: BACK+DOWN cycles OFF, FPS,\r\nDETAILED, then DEV (build, network, debug).";
+static const char h_st3[] = "Highest level DEV: BACK+DOWN cycles OFF, FPS,\r\nDETAILED, then DEV (build, network, debug).";
 #endif
-static const u16 h_sk0[] UI_A2 = u"Screenshot (D:\\screenshots): hold BACK,\r\npress BLACK.";
-static const u16 h_sk1[] UI_A2 = u"Screenshot (D:\\screenshots): BACK alone.\r\n(BACK is also used by some menus.)";
-static const u16 h_sk2[] UI_A2 = u"Screenshot (D:\\screenshots): click both\r\nthumbsticks (L3+R3).";
-static const u16 h_sk3[] UI_A2 = u"Custom combo. After ACCEPT, hold the buttons\r\nyou want, then release them.";
-static const u16 h_fl0[] UI_A2 = u"480P WIDE upscale uses bilinear filtering\r\n(sharper, can look uneven at 1.5x).";
-static const u16 h_fl1[] UI_A2 = u"480P WIDE upscale uses gaussian filtering\r\n(softer, smoother). EXPERIMENTAL.";
+static const char h_sk0[] = "Screenshot (D:\\screenshots): hold BACK,\r\npress BLACK.";
+static const char h_sk1[] = "Screenshot (D:\\screenshots): BACK alone.\r\n(BACK is also used by some menus.)";
+static const char h_sk2[] = "Screenshot (D:\\screenshots): click both\r\nthumbsticks (L3+R3).";
+static const char h_sk3[] = "Custom combo. After ACCEPT, hold the buttons\r\nyou want, then release them.";
+static const char h_fl0[] = "480P WIDE upscale uses bilinear filtering\r\n(sharper, can look uneven at 1.5x).";
+static const char h_fl1[] = "480P WIDE upscale uses gaussian filtering\r\n(softer, smoother). EXPERIMENTAL.";
 /* DISK SPEED help (#786): one string per value, then one per state (diskmode.h UD_ST_*; the row shows a state's string instead of the value's) */
-static const u16 h_dk0[] UI_A2 = u"UDMA 2 is the default.";
-static const u16 h_dk1[] UI_A2 = u"Faster level loads. Tested when applied.";
-static const u16 h_dku[] UI_A2 = u"No faster mode here.";
-static const u16 h_dkl[] UI_A2 = u"Set by the console's system software.\r\nShown only.";
-static const u16 h_dkt[] UI_A2 = u"Not kept. UDMA 2 saved.";
-static const u16 s_lbl_disk[] UI_A2 = u"DISK SPEED:";
-static const u16 s_lbl_res_menu[] UI_A2 = u"RESOLUTION (MENU):";
-static const u16 s_lbl_res_sp[] UI_A2 = u"RESOLUTION (SP):";
-static const u16 s_lbl_res_mp[] UI_A2 = u"RESOLUTION (MP):";
-static const u16 s_lbl_msaa_menu[] UI_A2 = u"ANTI-ALIASING (MENU):";
-static const u16 s_lbl_msaa_sp[] UI_A2 = u"ANTI-ALIASING (SP):";
-static const u16 s_lbl_msaa_mp[] UI_A2 = u"ANTI-ALIASING (MP):";
-static const u16 s_lbl_filter[] UI_A2 = u"480P WIDE SCALING:";
-static const u16 s_lbl_stats[] UI_A2 = u"STATS OVERLAY:";
-static const u16 s_lbl_shot[] UI_A2 = u"SCREENSHOT KEYS:";
-static const u16 s_lbl_vsync_menu[] UI_A2 = u"VSYNC (MENU):";
-static const u16 s_lbl_fps_menu[] UI_A2 = u"FRAME RATE (MENU):";
-static const u16 s_lbl_dyn_menu[] UI_A2 = u"DYNAMIC RES (MENU):";
-static const u16 s_lbl_dyn_sp[] UI_A2 = u"DYNAMIC RES (SP):";
-static const u16 s_lbl_dyn_mp[] UI_A2 = u"DYNAMIC RES (MP):";
-static const u16 s_lbl_dyn_max[] UI_A2 = u"DYN RES MAX:";
-static const u16 s_lbl_dyn_min[] UI_A2 = u"DYN RES MIN:";
-static const u16 s_lbl_texf_menu[] UI_A2 = u"TEXTURE FILTER (MENU):";
-static const u16 s_lbl_texf_sp[] UI_A2 = u"TEXTURE FILTER (SP):";
-static const u16 s_lbl_texf_mp[] UI_A2 = u"TEXTURE FILTER (MP):";
-static const u16 s_lbl_popts[] UI_A2 = u"ADAPTIVE QUALITY:";
-static const u16 s_lbl_occ[] UI_A2 = u"OCCLUSION CULLING:";
-static const u16 s_lbl_fps_sp[] UI_A2 = u"FRAME RATE (SP):";
-static const u16 s_lbl_fps_mp[] UI_A2 = u"FRAME RATE (MP):";
-static const u16 s_lbl_vsync_sp[] UI_A2 = u"VSYNC (SP):";
-static const u16 s_lbl_vsync_mp[] UI_A2 = u"VSYNC (MP):";
-const u16 s_item[] UI_A2 = u"MOD OPTIONS";
-const u16 s_item_desc[] UI_A2 = u"Halo HD mod settings\r\n\r\nCurrent Profile:";
+static const char h_dk0[] = "UDMA 2 is the default.";
+static const char h_dk1[] = "Faster level loads. Tested when applied.";
+static const char h_dku[] = "No faster mode here.";
+static const char h_dkl[] = "Set by the console's system software.\r\nShown only.";
+static const char h_dkt[] = "Not kept. UDMA 2 saved.";
+static const char s_drv_e[] = "E:";
+static const char s_drv_c[] = "C:";
+static const char s_drv_f[] = "F:";
+static const char s_drv_g[] = "G:";
+static const char s_drv_h[] = "H:";
+static const char s_drv_i[] = "I:";
+static const char s_drv_j[] = "J:";
+static const char s_drv_k[] = "K:";
+static const char s_drv_l[] = "L:";
+static const char s_drv_m[] = "M:";
+static const char s_drv_n[] = "N:";
+static const char s_none_found[] = "NONE FOUND";
+static const char h_sv_init[] = "SCANNING...\r\nChecking hard disk drives for stock Halo saves.";
+static const char s_lbl_svdrv[] = "SOURCE DRIVE:";
+static const char s_act_svrst[] = "RESTART TO APPLY";
+static const char s_act_svcnf[] = "CONFIRM IMPORT";
+static const char s_act_svcan[] = "CANCEL";
+static const char h_act_svrst[] = "Relaunch Halo CE HD now to swap in\r\nimported saves.";
+static const char h_act_svcnf[] = "OVERWRITES HALO CE HD SAVES.\r\nPress A to start import. Stay in menu until done.";
+static const char h_act_svcan[] = "Cancel and return to SAVE IMPORT.\r\nNo saves will be changed.";
+static const char s_lbl_disk[] = "DISK SPEED:";
+static const char s_lbl_res_menu[] = "RESOLUTION (MENU):";
+static const char s_lbl_res_sp[] = "RESOLUTION (SP):";
+static const char s_lbl_res_mp[] = "RESOLUTION (MP):";
+static const char s_lbl_msaa_menu[] = "ANTI-ALIASING (MENU):";
+static const char s_lbl_msaa_sp[] = "ANTI-ALIASING (SP):";
+static const char s_lbl_msaa_mp[] = "ANTI-ALIASING (MP):";
+static const char s_lbl_filter[] = "480P WIDE SCALING:";
+static const char s_lbl_stats[] = "STATS OVERLAY:";
+static const char s_lbl_shot[] = "SCREENSHOT KEYS:";
+static const char s_lbl_vsync_menu[] = "VSYNC (MENU):";
+static const char s_lbl_fps_menu[] = "FRAME RATE (MENU):";
+static const char s_lbl_dyn_menu[] = "DYNAMIC RES (MENU):";
+static const char s_lbl_dyn_sp[] = "DYNAMIC RES (SP):";
+static const char s_lbl_dyn_mp[] = "DYNAMIC RES (MP):";
+static const char s_lbl_dyn_max[] = "DYN RES MAX:";
+static const char s_lbl_dyn_min[] = "DYN RES MIN:";
+static const char s_lbl_texf_menu[] = "TEXTURE FILTER (MENU):";
+static const char s_lbl_texf_sp[] = "TEXTURE FILTER (SP):";
+static const char s_lbl_texf_mp[] = "TEXTURE FILTER (MP):";
+static const char s_lbl_popts[] = "ADAPTIVE QUALITY:";
+static const char s_lbl_occ[] = "OCCLUSION CULLING:";
+static const char s_lbl_fps_sp[] = "FRAME RATE (SP):";
+static const char s_lbl_fps_mp[] = "FRAME RATE (MP):";
+static const char s_lbl_vsync_sp[] = "VSYNC (SP):";
+static const char s_lbl_vsync_mp[] = "VSYNC (MP):";
+const char s_item[] = "MOD OPTIONS";
+const char s_item_desc[] = "Halo HD mod settings\r\n\r\nCurrent Profile:";
 
 /* ---------------------------------------------------------------------------
  * Value lists: u32 count, then count string pointers. list_msaa / help_msaa are in DISPLAY order (cheapest to most expensive GPU cost);
@@ -186,8 +211,8 @@ const u16 s_item_desc[] UI_A2 = u"Halo HD mod settings\r\n\r\nCurrent Profile:";
  * position to the ini value, aa_i2p back (mod_opts_init / mod_opts_save / aa_menu_skip). Ini value 10, position 2 loads as SEAM (ini_load).
  * ------------------------------------------------------------------------- */
 #define UI_LIST(name, n, ...) \
-    static const struct { u32 count; const u16 *s[n]; } name UI_A4 = { n, { __VA_ARGS__ } }; \
-    _Static_assert(sizeof((const u16 *[]){ __VA_ARGS__ }) == (n) * sizeof(u32), #name " count")
+    static const struct { u32 count; const char *s[n]; } name UI_A4 = { n, { __VA_ARGS__ } }; \
+    _Static_assert(sizeof((const char *[]){ __VA_ARGS__ }) == (n) * sizeof(u32), #name " count")
 
 UI_LIST(list_res,   5, s_480p, s_480ana, s_480wide, s_720p, s_1080i);
 UI_LIST(list_onoff, 2, s_off, s_on);
@@ -205,14 +230,15 @@ UI_LIST(list_vsync, 3, s_on, s_vsoft, s_vsad);   /* value = position: 0 ON / 1 S
 UI_LIST(list_dmax,  5, s_r720, s_r648, s_r576, s_r540, s_r468);
 UI_LIST(list_dmin,  9, s_r360, s_r432, s_r468, s_r540, s_r576, s_r720, s_r324, s_r288, s_r252);
 UI_LIST(list_disk,  7, s_udma2, s_udma3, s_udma4, s_udma5, s_udma6, s_udma1, s_udma0);   /* DISK SPEED: the value is the index, UDMA 2 + value; the last two only show a drive below UDMA 2 (diskmode.h) */
+UI_LIST(list_svdrv, 12, s_drv_e, s_drv_c, s_drv_f, s_drv_g, s_drv_h, s_drv_i, s_drv_j, s_drv_k, s_drv_l, s_drv_m, s_drv_n, s_none_found);   /* SAVE IMPORT: scan order + NONE FOUND */
 
 /* the list table: index = list id (the order mod_options' list ids and AA_LIST_ID name) */
 const u32 *const mod_lists[UI_LIST_COUNT] UI_A4 = {
     (const u32 *)&list_res, (const u32 *)&list_onoff, (const u32 *)&list_msaa, (const u32 *)&list_filter, (const u32 *)&list_shot,
     (const u32 *)&list_fps, (const u32 *)&list_dmax, (const u32 *)&list_dmin, (const u32 *)&list_texf, (const u32 *)&list_stats,
-    (const u32 *)&list_vsync, (const u32 *)&list_disk,
+    (const u32 *)&list_vsync, (const u32 *)&list_disk, (const u32 *)&list_svdrv,
 };
-_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 12, "MOD_LIST_COUNT");
+_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 13, "MOD_LIST_COUNT");
 
 const u8 aa_p2i[10] UI_A2 = { 0, 9, 1, 3, 5, 6, 2, 4, 7, 8 };   /* spinner position -> ini value */
 const u8 aa_i2p[10] UI_A2 = { 0, 2, 6, 3, 7, 4, 5, 8, 9, 1 };   /* ini value -> spinner position */
@@ -253,36 +279,38 @@ u8 g_ip_en = 1;                         /* governor interpolation always on (int
 u8 set_dyn;                             /* EFFECTIVE DYNAMIC RES for the map type (ui_map_pick; appended after the last setting: PC readers use the offsets) */
 u8 set_disk;                            /* DISK SPEED, the saved choice: the list index, UDMA 2 + value (ini disk_speed; diskmode.c applies it at the start, #786) */
 u8 set_disk_try;                        /* not a row: ini disk_try, 1 from the save of a raised mode until the first level loaded at it (diskmode.h) */
+static u8 sv_ui_dummy;                  /* SAVE IMPORT rows never persist to halo_hd.ini (live state lives in g_ui_scratch) */
 
 /* ---------------------------------------------------------------------------
  * Help tables: one string per VALUE of the option's list (same order). The bottom help line shows help[value] for the focused row
  * (engine gdi 17: index = sum(item counts of rows above) + current value).
  * ------------------------------------------------------------------------- */
-static const u16 *const help_res_menu[] UI_A4 = { h_rn0, h_rn1, h_rn2, h_rn3, h_rn4 };
-static const u16 *const help_res_sp[] UI_A4   = { h_rs0, h_rs1, h_rs2, h_rs3, h_rs4 };
-static const u16 *const help_res_mp[] UI_A4   = { h_rm0, h_rm1, h_rm2, h_rm3, h_rm4 };
-static const u16 *const help_msaa[] UI_A4     = { h_aa0, h_aa9, h_aa1, h_aa3, h_aa5, h_aa6, h_aa2, h_aa4, h_aa7, h_aa8 };   /* display order (= list_msaa) */
-static const u16 *const help_popts[] UI_A4    = { h_po0, h_po1 };
-static const u16 *const help_occ[] UI_A4      = { h_oc0, h_oc1 };
-static const u16 *const help_texf[] UI_A4     = { h_tf0, h_tf2, h_tf3 };
-static const u16 *const help_filter[] UI_A4   = { h_fl0, h_fl1 };
+static const char *const help_res_menu[] UI_A4 = { h_rn0, h_rn1, h_rn2, h_rn3, h_rn4 };
+static const char *const help_res_sp[] UI_A4   = { h_rs0, h_rs1, h_rs2, h_rs3, h_rs4 };
+static const char *const help_res_mp[] UI_A4   = { h_rm0, h_rm1, h_rm2, h_rm3, h_rm4 };
+static const char *const help_msaa[] UI_A4     = { h_aa0, h_aa9, h_aa1, h_aa3, h_aa5, h_aa6, h_aa2, h_aa4, h_aa7, h_aa8 };   /* display order (= list_msaa) */
+static const char *const help_popts[] UI_A4    = { h_po0, h_po1 };
+static const char *const help_occ[] UI_A4      = { h_oc0, h_oc1 };
+static const char *const help_texf[] UI_A4     = { h_tf0, h_tf2, h_tf3 };
+static const char *const help_filter[] UI_A4   = { h_fl0, h_fl1 };
 #if defined(TELEM) || defined(PLAYTEST)
-static const u16 *const help_stats[] UI_A4    = { h_st0, h_st1, h_st2, h_st3 };
+static const char *const help_stats[] UI_A4    = { h_st0, h_st1, h_st2, h_st3 };
 #else
-static const u16 *const help_stats[] UI_A4    = { h_st0, h_st1, h_st2 };
+static const char *const help_stats[] UI_A4    = { h_st0, h_st1, h_st2 };
 #endif
-static const u16 *const help_shot[] UI_A4     = { h_sk0, h_sk1, h_sk2, h_sk3 };
-static const u16 *const help_vsync[] UI_A4    = { h_vs1, h_vs3, h_vs2 };
-static const u16 *const help_fps[] UI_A4      = { h_fp0, h_fp1 };
-static const u16 *const help_dyn[] UI_A4      = { h_dy0, h_dy1 };
-static const u16 *const help_dmax[] UI_A4     = { h_dx0, h_dx0, h_dx0, h_dx0, h_dx0 };
-static const u16 *const help_dmin[] UI_A4     = { h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0 };
-static const u16 *const help_disk[] UI_A4     = { h_dk0, h_dk1, h_dk1, h_dk1, h_dk1, h_dk0, h_dk0, h_dku, h_dkl, h_dkt };   /* 7 values, then the states UNAVAIL, LOCK, FELL (UD_HELP_N) */
+static const char *const help_shot[] UI_A4     = { h_sk0, h_sk1, h_sk2, h_sk3 };
+static const char *const help_vsync[] UI_A4    = { h_vs1, h_vs3, h_vs2 };
+static const char *const help_fps[] UI_A4      = { h_fp0, h_fp1 };
+static const char *const help_dyn[] UI_A4      = { h_dy0, h_dy1 };
+static const char *const help_dmax[] UI_A4     = { h_dx0, h_dx0, h_dx0, h_dx0, h_dx0 };
+static const char *const help_dmin[] UI_A4     = { h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0 };
+static const char *const help_disk[] UI_A4     = { h_dk0, h_dk1, h_dk1, h_dk1, h_dk1, h_dk0, h_dk0, h_dku, h_dkl, h_dkt };   /* 7 values, then the states UNAVAIL, LOCK, FELL (UD_HELP_N) */
+static const char *const help_svdrv[] UI_A4    = { h_sv_init, h_sv_init };
 
 /* ---------------------------------------------------------------------------
  * The option registry: label, list id, setting byte, help table, ini key. 20 B per row (the asm indexes it by OPT_SZ).
  * ------------------------------------------------------------------------- */
-struct ui_opt { const u16 *label; u32 list; u8 *set; const u16 *const *help; const char *key; };
+struct ui_opt { const char *label; u32 list; u8 *set; const char *const *help; const char *key; };
 _Static_assert(sizeof(struct ui_opt) == 20, "mod_options row: OPT_SZ (20_menu.asm), +4 list +8 setting +12 help +16 key");
 _Static_assert(__builtin_offsetof(struct ui_opt, list) == 4 && __builtin_offsetof(struct ui_opt, set) == 8 &&
                __builtin_offsetof(struct ui_opt, help) == 12 && __builtin_offsetof(struct ui_opt, key) == 16, "mod_options row offsets");
@@ -316,10 +344,20 @@ const struct ui_opt mod_options[UI_OPT_COUNT] UI_A4 = {
     UI_OPT(s_lbl_dyn_menu,   1, set_dyn_menu,   help_dyn,      "dynres_menu"),   /* appended (#514): ini key order = row order */
     UI_OPT(s_lbl_disk,      11, set_disk,       help_disk,     "disk_speed"),    /* appended (#786): DISK SPEED, on the ADVANCED page */
     UI_OPT(s_lbl_disk,       1, set_disk_try,   help_disk,     "disk_try"),      /* #786: on no page (no row, no spinner): it only gives the "trying" mark its ini line; 0 / 1 = OFF / ON of list 1 */
+    UI_OPT(s_lbl_svdrv,     12, sv_ui_dummy,    help_svdrv,    0),               /* #772 S4: SAVE IMPORT drive spinner (key 0: never persisted in halo_hd.ini) */
     /* Triple buffering and interpolation are always on. Dynamic resolution uses FRAME RATE; AA follows the mode, FULL STATS supplies
      * performance counters, and VSYNC SOFT controls top-band tearing. */
 };
-_Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 27, "MOD_OPT_COUNT (20_menu.asm)");
+_Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 28, "UI_OPT_COUNT");
+
+/* direct action rows (label-only, no spinner): UI_ACT(A_*) */
+enum { A_SV_RESTART = 0, A_SV_CONFIRM = 1, A_SV_CANCEL = 2 };
+struct ui_act { const char *label; const char *help; };
+static const struct ui_act mod_acts[3] UI_A4 = {
+    { s_act_svrst, h_act_svrst },
+    { s_act_svcnf, h_act_svcnf },
+    { s_act_svcan, h_act_svcan },
+};
 
 /* ---------------------------------------------------------------------------
  * Pages: root + sub menus. A row is an option index (into mod_options) or UI_LINK(p) = a row that opens page p. Page 0 = root (opened by
@@ -328,26 +366,29 @@ _Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 27, "MOD_OPT_COUN
 enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_FILTER, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
     O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP, O_POPTS, O_OCC, O_DYN_MENU,
-    O_DISK, O_DISK_TRY
+    O_DISK, O_DISK_TRY, O_SVIMP_DRV
 };
-/* the root page: four rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
-#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5)
-#define UI_ROOT_N       5u
-#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & UI_LINK(5) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
-struct ui_page { const u16 *title; const u16 *link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };
+_Static_assert(O_DISK_TRY + 1u == 27u && O_SVIMP_DRV == 27u, "first 27 rows = MOD_OPT_COUNT (20_menu.asm ini-persisted)");
+/* the root page: six rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
+#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5), UI_LINK(6)
+#define UI_ROOT_N       6u
+#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & UI_LINK(5) & UI_LINK(6) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
+struct ui_page { const char *title; const char *link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };
 _Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: 12 + 4 * PAGE_MAXR (read by ui_menu.c / ui_inject.c)");
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
-    { s_item,   h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0 } },   /* 5 links + 1 = UI_PAGE_MAXR (was ", 0, 0": one initializer too many, #692) */
-    { s_pg_res, h_lk1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, 0, 0 } },
-    { s_pg_aa,  h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
-    { s_pg_fps, h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
-    { s_pg_adv, h_lk4, 5, { O_POPTS, O_OCC, O_STATS, O_SHOT, O_DISK, 0 } },
-    { s_pg_dyn, h_lk5, 5, { O_DYN_MENU, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, 0 } },
+    { s_item,     h_lk0, UI_ROOT_N, { UI_ROOT_ROWS } },
+    { s_pg_res,   h_lk1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, 0, 0 } },
+    { s_pg_aa,    h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
+    { s_pg_fps,   h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
+    { s_pg_adv,   h_lk4, 5, { O_POPTS, O_OCC, O_STATS, O_SHOT, O_DISK, 0 } },
+    { s_pg_dyn,   h_lk5, 5, { O_DYN_MENU, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, 0 } },
+    { s_pg_svimp, h_lk6, 3, { O_SVIMP_DRV, UI_LINK(7), UI_ACT(A_SV_RESTART), 0, 0, 0 } },
+    { s_pg_svcnf, h_lk7, 2, { UI_ACT(A_SV_CONFIRM), UI_ACT(A_SV_CANCEL), 0, 0, 0, 0 } },
 };
-_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 6, "PAGE_COUNT");
+_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 8, "PAGE_COUNT");
 _Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
-_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) + 4 == 137, "K_TOTAL (ui_inject.c): the pages and lists, plus the 4 EXIT GAME tags (#802)");
+_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) + 4 == 175, "K_TOTAL (ui_inject.c): the pages and lists, plus the 4 EXIT GAME tags (#802)");
 _Static_assert(sizeof(help_disk) / sizeof(help_disk[0]) == UD_HELP_N && sizeof(list_disk.s) / sizeof(list_disk.s[0]) == UD_LIST, "DISK SPEED: the values and the states (diskmode.h)");
 
 /* description pic remap for the 6-item profile edit list (the bitmap has 5 pics) */
@@ -424,6 +465,7 @@ static u32 ui_ini_cap(const u8 *k, u32 n)
     const struct ui_opt *o;
     u32 j;
     for (o = mod_options; o < mod_options + UI_OPT_COUNT; o++) {
+        if (!o->key) continue;
         for (j = 0; j < n && (u8)o->key[j] == k[j]; j++) ;
         if (j == n && !o->key[j]) return mod_lists[o->list][0] + (o->list == UI_AA_LIST);
     }

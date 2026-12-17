@@ -147,7 +147,7 @@ func ghTicketState(repo string) func(context.Context, int) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return strings.TrimSpace(string(so)), nil
+		return trimS(so), nil
 	}
 }
 

@@ -59,7 +59,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 			wait := fs.Int("wait", 0, "wait up to SECS seconds (max 240) for the seat (FIFO) instead of refusing at once")
 			return func(c *Ctx, _ []string) int {
 				if c.Ticket == "" {
-					return c.Refuse("no-ticket", "seat take needs --ticket N (or env XBX_TICKET)", nil)
+					return c.Refuse("no-ticket", "seat take needs --ticket N (or env XBX_TICKET)")
 				}
 				ttlSet := false
 				fs.Visit(func(f *flag.Flag) {
@@ -68,7 +68,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 					}
 				})
 				if ttlSet && *ttl <= 0 {
-					return c.Refuse("bad-ttl", "--ttl-min must be more than 0", nil)
+					return c.Refuse("bad-ttl", "--ttl-min must be more than 0")
 				}
 				h := cmp.Or(*holder, os.Getenv("XBX_HOLDER"), "ticket-"+c.Ticket)
 				c.Detail = "holder=" + h
@@ -103,11 +103,11 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 				}
 				if res.Queue != nil {
 					return c.Refuse("seat-queued", fmt.Sprintf("ticket %s is waiting for the console seat and asked first; use --wait SECS to queue behind it", res.Queue.Ticket),
-						map[string]any{"queued_ticket": res.Queue.Ticket})
+						M{"queued_ticket": res.Queue.Ticket})
 				}
 				if res.Held != nil {
 					l := res.Held
-					extra := map[string]any{"holder": l.Holder, "ticket": l.Ticket, "pid": l.PID, "expires": l.Expires, "idle_s": env.Now().Unix() - l.LastActive()}
+					extra := M{"holder": l.Holder, "ticket": l.Ticket, "pid": l.PID, "expires": l.Expires, "idle_s": env.Now().Unix() - l.LastActive()}
 					msg := fmt.Sprintf("the console seat is held by %q for ticket %s (pid %d), expires in %s; %s", l.Holder, l.Ticket, l.PID, time.Until(time.Unix(l.Expires, 0)).Round(time.Second), env.ETA(l))
 					if res.Pos > 0 {
 						msg += fmt.Sprintf("; you are number %d in the queue (repeat seat take --wait to keep your place)", res.Pos)
@@ -119,7 +119,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 				if res.Renewed {
 					verb = "renewed"
 				}
-				c.Emit(map[string]any{"ok": true, "seat": verb, "holder": h, "ticket": c.Ticket, "pid": *pid, "expires": res.Lock.Expires},
+				c.Emit(M{"ok": true, "seat": verb, "holder": h, "ticket": c.Ticket, "pid": *pid, "expires": res.Lock.Expires},
 					fmt.Sprintf("seat %s: holder %s, ticket %s, expires %s\n", verb, h, c.Ticket, time.Unix(res.Lock.Expires, 0).Format("15:04:05")))
 				return ExitOK
 			}

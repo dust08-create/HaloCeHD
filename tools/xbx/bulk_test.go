@@ -155,7 +155,7 @@ func TestPutResumeContinuesJob(t *testing.T) {
 		t.Fatalf("expected about 100 blocks stored, got %d", stored)
 	}
 	f.stallPut = nil
-	s2 := testSession2(t, f, s) // a new process: new socket, new session
+	s2 := testSession2(t, f, s)     // a new process: new socket, new session
 	s2.Bulk.Stall = 5 * time.Second // only the first leg needs the short stall; this one must not trip on a loaded PC (#860)
 	res, err := s2.PutFiles(files, true)
 	if err != nil {

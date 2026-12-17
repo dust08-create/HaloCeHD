@@ -53,9 +53,9 @@ type merger struct {
 func mergeRun(ctx context.Context, dir, name string, args ...string) (string, error) {
 	o, e, err := runCmd(ctx, dir, nil, name, args...)
 	if err != nil {
-		err = fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(e)))
+		err = fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, trimS(e))
 	}
-	return strings.TrimSpace(string(o)), err
+	return trimS(o), err
 }
 
 // realGate is `h7 gate --merge` in wt for the ticket: the same flow, in this process (the seat is held by main).
@@ -127,10 +127,12 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 const hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS = 118.0, 0.5, 0.5
 
 type hwScene struct {
-	Scene     string
-	MedianMS  float64 `json:"median_ms"`
-	NoiseMS   float64 `json:"noise_ms"`
-	PeakRAMMB float64 `json:"peak_ram_mb"`
+	Scene      string
+	MedianMS   float64 `json:"median_ms"`
+	CPUMS      float64 `json:"cpu_ms"` // #993: median CPU active ms; 0 = not reported (older receipt)
+	CPUNoiseMS float64 `json:"cpu_noise_ms"`
+	NoiseMS    float64 `json:"noise_ms"`
+	PeakRAMMB  float64 `json:"peak_ram_mb"`
 }
 
 type hwBuild struct {
@@ -180,9 +182,9 @@ func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool
 	return false
 }
 
-func hwReg(label string, dMS, noise, dRAM float64) string {
+func hwReg(label, what string, dMS, noise, dRAM float64) string {
 	if band := max(2*noise, hwMinNoiseMS); dMS > band {
-		return fmt.Sprintf("%sframe time regressed %+.2f ms (band %.2f ms)", label, dMS, band)
+		return fmt.Sprintf("%s%s regressed %+.2f ms (band %.2f ms)", label, what, dMS, band)
 	}
 	if dRAM > hwRAMBandMB {
 		return fmt.Sprintf("%speak RAM regressed %+.2f MB (band %.1f MB)", label, dRAM, hwRAMBandMB)
@@ -242,7 +244,13 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 			n := max(bs.NoiseMS, hs.NoiseMS)
 			if ok {
 				dMS, dRAM := hs.MedianMS-bs.MedianMS, hs.PeakRAMMB-bs.PeakRAMMB
-				regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", dMS, n, dRAM))
+				regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "frame time", dMS, n, dRAM))
+				// #993: CPU active time gates too, so a CPU regression cannot hide
+				// behind a GPU-bound scene; only when both sides report cpu_ms.
+				if bs.CPUMS > 0 && hs.CPUMS > 0 {
+					cn := max(n, bs.CPUNoiseMS, hs.CPUNoiseMS)
+					regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "cpu time", hs.CPUMS-bs.CPUMS, cn, 0))
+				}
 				winCheck(dMS, dRAM, n)
 			}
 			bestD := func(k string, v, div float64) float64 {
@@ -251,12 +259,12 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 				}
 				return 0
 			}
-			if hwReg("", bestD("hw/frame_us/", hs.MedianMS, 1000), n, bestD("hw/ram_kb/", hs.PeakRAMMB, 1024)) != "" {
+			if hwReg("", "frame time", bestD("hw/frame_us/", hs.MedianMS, 1000), n, bestD("hw/ram_kb/", hs.PeakRAMMB, 1024)) != "" {
 				return "", "low-water regression", ""
 			}
 		}
 	}
-	if regErr = cmp.Or(regErr, hwReg("", r.DeltaMS, noise, r.DeltaRAMMB)); regErr != "" {
+	if regErr = cmp.Or(regErr, hwReg("", "frame time", r.DeltaMS, noise, r.DeltaRAMMB)); regErr != "" {
 		return "", regErr, ""
 	}
 	winCheck(r.DeltaMS, r.DeltaRAMMB, noise)

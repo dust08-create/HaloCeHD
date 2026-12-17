@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"flag"
 	"fmt"
+	"maps"
 )
 
 func init() {
@@ -59,10 +60,10 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 			noLink := fs.Bool("no-link", false, "relaunch a build without the xbx link anyway (the console goes silent)")
 			return func(c *Ctx, pos []string) int {
 				if *drill != 0 || *snap || *gpu {
-					return c.Refuse("not-supported", "--drill, --snap and --snap-gpu: the LaunchData carry does not reach the next boot yet (rl_boot reads 0 at kernel_init, #764 23:47; moves to #763 P7)", nil)
+					return c.Refuse("not-supported", "--drill, --snap and --snap-gpu: the LaunchData carry does not reach the next boot yet (rl_boot reads 0 at kernel_init, #764 23:47; moves to #763 P7)")
 				}
 				if len(pos) > 1 {
-					return c.Refuse("bad-target", "relaunch takes at most one xbe name", nil)
+					return c.Refuse("bad-target", "relaunch takes at most one xbe name")
 				}
 				xbe := ""
 				if len(pos) == 1 {
@@ -70,29 +71,10 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 				}
 				ftag := xbeTag(xbe)
 				stag := "" // the tag whose symbols describe the target: --tag first (xbx install puts default.xbe, whose build is named by its tag), then the file name
-				if xbe != "" && (ftag != "" || *tag != "") {
-					// #823: a build without the xbx link (release, playtest) leaves the console silent after the relaunch
-					has, known := false, false
-					for _, cand := range []string{*tag, ftag} {
-						if cand == "" {
-							continue
-						}
-						h, k := buildHasLink(cand)
-						if k { // the first tag with symbols decides
-							has, known, stag = h, true, cand
-							break
-						}
-					}
-					name := cmp.Or(*tag, ftag)
-					if !has && !*noLink {
-						return c.Refuse("no-link", noLinkMsg(name, known)+". --no-link relaunches it anyway", nil)
-					} else if !has && known {
-						c.Errorf("xbx: --no-link: %s has no xbx link: the console goes silent after this relaunch until a person restarts it (this command will report no hello)\n", name)
-					} else if !has {
-						c.Errorf("xbx: --no-link: %s has no symbols here to tell whether it has the xbx link: if it has none the console goes silent after this relaunch until a person restarts it\n", name)
-					}
-					if stag != "" {
-						keepDeploySyms("", stag) // before anything is sent: the symbols of the target stay under agent/syms/
+				if xbe != "" {
+					var rc int
+					if stag, rc = c.checkTargetLink(ftag, *tag, "", "relaunches", *noLink); rc != ExitOK {
+						return rc
 					}
 				}
 				return c.withSession(func(s *Session) int {
@@ -101,20 +83,60 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					if stag != "" {
-						keepDeploySyms("", stag, r.Hello.Tag) // the tag the new boot reports may differ from the file name
-					}
-					if r.Hello.Tag != "" {
-						noteConsoleTag("run", r.Hello.Tag, cmp.Or(ftag, r.Hello.Tag))
-					}
-					c.Detail = fmt.Sprintf("boot=%08x tag=%s hello %.1fs frames %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds(), r.Frames.Seconds())
-					c.Emit(map[string]any{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds(), "hello_seconds": r.Took.Seconds(), "frames_seconds": r.Frames.Seconds()},
-						fmt.Sprintf("relaunched: build %q, boot id %08x: hello %.1f s and frames advancing %.1f s after the request\n", r.Hello.Tag, r.Hello.Boot, r.Took.Seconds(), r.Frames.Seconds()))
-					return ExitOK
+					return c.emitRelaunch(r, was, ftag, stag, "", "", nil)
 				})
 			}
 		},
 	})
+}
+
+// checkTargetLink is the guard relaunch and run share before anything is sent (#823):
+// a build without the xbx link leaves the console silent after the relaunch.
+func (c *Ctx) checkTargetLink(ftag, tag, symDir, verb string, noLink bool) (string, int) {
+	if ftag == "" && tag == "" {
+		return "", ExitOK
+	}
+	has, known, stag := false, false, ""
+	for _, cand := range []string{tag, ftag} {
+		if cand == "" {
+			continue
+		}
+		if symDir != "" {
+			keepDeploySyms(symDir, cand)
+		}
+		if h, k := buildHasLink(cand); k {
+			has, known, stag = h, true, cand
+			break
+		}
+	}
+	name := cmp.Or(tag, ftag)
+	if !has && !noLink {
+		return "", c.Refuse("no-link", noLinkMsg(name, known)+". --no-link "+verb+" it anyway")
+	} else if !has && known {
+		c.Errorf("xbx: --no-link: %s has no xbx link: the console goes silent after this relaunch until a person restarts it (this command will report no hello)\n", name)
+	} else if !has {
+		c.Errorf("xbx: --no-link: %s has no symbols here to tell whether it has the xbx link: if it has none the console goes silent after this relaunch until a person restarts it\n", name)
+	}
+	if stag != "" {
+		keepDeploySyms("", stag)
+	}
+	return stag, ExitOK
+}
+
+func (c *Ctx) emitRelaunch(r *BootResult, was, ftag, stag, detailPrefix, textPrefix string, extra M) int {
+	if stag != "" {
+		keepDeploySyms("", stag, r.Hello.Tag)
+	}
+	if r.Hello.Tag != "" {
+		noteConsoleTag("run", r.Hello.Tag, cmp.Or(ftag, r.Hello.Tag))
+	}
+	hs, fs := r.Took.Seconds(), r.Frames.Seconds()
+	boot := fmt.Sprintf("%08x", r.Hello.Boot)
+	c.Detail = fmt.Sprintf("%sboot=%s tag=%s hello %.1fs frames %.1fs", detailPrefix, boot, r.Hello.Tag, hs, fs)
+	out := M{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": boot, "seconds": hs, "hello_seconds": hs, "frames_seconds": fs}
+	maps.Copy(out, extra)
+	c.Emit(out, fmt.Sprintf("%srelaunched: build %q, boot id %s: hello %.1f s and frames advancing %.1f s after the request\n", textPrefix, r.Hello.Tag, boot, hs, fs))
+	return ExitOK
 }
 
 func noLinkMsg(name string, known bool) string {

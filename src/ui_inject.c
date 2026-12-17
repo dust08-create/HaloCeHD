@@ -16,7 +16,7 @@
 #pragma GCC optimize("Os")
 
 #define UI_TAGS         983u            /* tags of ui.map (UI_TAG_COUNT) */
-#define UI_SCRATCH      0x30000u        /* the scratch block (UI_SCRATCH_SIZE) */
+#define UI_SCRATCH      0x40000u        /* the scratch block (256 KB: injected tags + >=16 KB tail for sv_scan/sv_imp) */
 #define UI_SALT         0xF000u         /* TAG_SALT */
 #define UI_DEF          0x3ECu          /* DEF_SIZE */
 #define UI_CHILD        80u             /* CHILD_SIZE */
@@ -42,8 +42,8 @@ enum { PK_SCREEN, PK_MENU, PK_HEADER, PK_HELP_DEF, PK_USTR_MAIN, PK_USTR_HELP, P
 #define K_XBOX          (K_XUSTR + 2u)
 #define K_XMODAL        (K_XUSTR + 3u)
 #define K_TOTAL         (K_XUSTR + 4u)
-_Static_assert(K_TOTAL == 137, "K_TOTAL (20_menu.asm): the new-tag count");
-_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 12 && UI_PAGE_COUNT == 6, "the page / list counts the numbering above is built from");
+_Static_assert(K_TOTAL == 175, "K_TOTAL: the new-tag count");
+_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 13 && UI_PAGE_COUNT == 8, "the page / list counts the numbering above is built from");
 
 /* the state: the scratch block and its bump pointer, the template data pointers, the data pointer and kind of every new tag, the menu tag
  * per page (the asm dispatch), the first help string per page row (6 per page) and the edit list's tag id */
@@ -60,7 +60,7 @@ static u32 g_tmpl_data[17];                  /* data ptrs of the templates (mod_
 #define TX_ITEM  16u
 #define UI_EVT_TABLE 0x209030u               /* ui_event_function_table (re/names.tsv), 102 ptrs */
 #define UI_EVT_DEMOS 87u                     /* its slot 87 = 0xCA020: sets the "launch the demos" flag (the main loop calls q_launch_demos 0xD6050) */
-static const u16 s_exit_q[] UI_A2 = u"Are you sure you wish\r\nto leave the game? The\r\nconsole will restart.";
+static const char s_exit_q[] = "Are you sure you wish\r\nto leave the game? The\r\nconsole will restart.";
 u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg);   /* ui_menu.c */
 static u32 g_new_data[K_TOTAL] UI_A4;        /* data ptr per new tag k */
 static u8 g_new_isustr[K_TOTAL];             /* 1 = a ustr tag (the entry template differs) */
@@ -68,8 +68,11 @@ u32 g_page_menu_tag[UI_PAGE_COUNT];          /* menu tag id per page (init / sav
 u16 g_help_base[UI_PAGE_COUNT * UI_PAGE_MAXR] UI_A2;   /* first help string per page row */
 u32 g_edit_list_tag;
 static u32 mod_newtags;                      /* the copy of the tag array (983 + K_TOTAL entries) */
-_Static_assert(sizeof(g_new_data) == 548, "g_new_data: 4 B per new tag");
-_Static_assert(sizeof(g_help_base) == 72 && sizeof(g_page_menu_tag) == 24, "help_base 36 words, page_menu_tag 6");
+static u16 *g_sv_status_buf;                 /* mutable UTF-16 status buffer (128 wchars in g_ui_scratch) */
+static u32 g_sv_help_refs;                   /* writable address of O_SVIMP_DRV's 2 ping-pong ustr refs in g_ui_scratch */
+static struct sv_ui_state { u32 gen, last_key; u8 drv, prev, touched, ping; } *g_sv_ui;
+_Static_assert(sizeof(g_new_data) == 700, "g_new_data: 4 B per new tag");
+_Static_assert(sizeof(g_help_base) == 96 && sizeof(g_page_menu_tag) == 32, "help_base 48 words, page_menu_tag 8");
 
 typedef u32 __attribute__((may_alias)) ui_w32;
 typedef u16 __attribute__((may_alias)) ui_w16;
@@ -94,18 +97,37 @@ static u32 ui_clone(u32 s, u32 n) { u32 p = ui_salloc(n); if (p) ui_cp(p, s, n);
 
 static u32 ui_wbytes(const u16 *s) { u32 n = 2; while (*s++) n += 2; return n; }   /* bytes incl. the terminator */
 
-/* a ustr tag from n UTF-16 pointers, every ref copied from the template ref */
+/* widen an ASCII string into g_ui_scratch as UTF-16LE (NUL terminated); writes byte length into *nb, returns 0 on overflow */
+static u32 ui_widen(const char *a, u32 *nb)
+{
+    u32 n = 0, p; u16 *w;
+    while (a[n]) n++;
+    *nb = (n + 1u) * 2u;
+    if (!(p = ui_salloc(*nb))) return 0;
+    w = (u16 *)p;
+    while (*a) *w++ = (u16)(u8)*a++;
+    *w = 0;
+    return p;
+}
+
+/* a ustr tag from n string pointers (ASCII, widened into g_ui_scratch; g_sv_status_buf is already UTF-16LE) */
 static u32 ui_ustr(const u32 *s, u32 n, u32 ref)
 {
-    u32 p = ui_salloc(n * 20u + 12u), e, i;
+    u32 p = ui_salloc(n * 20u + 12u), e, i, wp, nb;
     if (!p) return 0;
     W32(p, 0) = n;
     W32(p, 4) = p + 12u;
     for (i = 0; i < n; i++) {
         e = p + 12u + i * 20u;
         ui_cp(e, ref, 20u);
-        W32(e, 12) = s[i];
-        W32(e, 0) = ui_wbytes((const u16 *)s[i]);
+        if (s[i] == (u32)g_sv_status_buf) {
+            wp = s[i];
+            nb = ui_wbytes((const u16 *)s[i]);
+        } else {
+            if (!(wp = ui_widen((const char *)s[i], &nb))) return 0;
+        }
+        W32(e, 12) = wp;
+        W32(e, 0) = nb;
         W32(e, 8) = 0;
     }
     return p;
@@ -119,7 +141,7 @@ static void ui_child(u32 src, u32 dst, u32 id, s32 dy)
     if (dy != -1) W16(dst, 0x36) = (u16)dy;
 }
 
-static u32 ui_row_label(u32 v) { return (v & 0x8000u) ? (u32)mod_pages[v & 0xFFu].title : (u32)mod_options[v].label; }
+static u32 ui_row_label(u32 v) { return (v & 0x8000u) ? (u32)mod_pages[v & 0xFFu].title : (v & 0x4000u) ? (u32)mod_acts[v & 0xFFu].label : (u32)mod_options[v].label; }
 
 /* one page: main ustr, help ustr + help box, labels + rows, header, menu, screen (inside ui_inject, WP off). 0 = out of scratch */
 static u32 ui_page(u32 pg)
@@ -135,21 +157,24 @@ static u32 ui_page(u32 pg)
     if (!(d = ui_ustr(s, n + 1u, tref))) return 0;
     g_new_data[pk + PK_USTR_MAIN] = d;
     g_new_isustr[pk + PK_USTR_MAIN] = 1;
-    /* ---- help strings: option rows -> per-value help, link rows -> 1 string */
+    /* ---- help strings: option rows -> per-value help, link / action rows -> 1 string */
     if (!(hp = s = (u32 *)ui_salloc(64u * 4u))) return 0;
     for (i = t = 0; i < n; i++) {
         u32 v = page->row[i];
         g_help_base[pg * UI_PAGE_MAXR + i] = (u16)t;
         if (v & 0x8000u) { *s++ = (u32)mod_pages[v & 0xFFu].link_help; t++; }
+        else if (v & 0x4000u) { *s++ = (u32)mod_acts[v & 0xFFu].help; t++; }
         else {
             const struct ui_opt *o = &mod_options[v];
             u32 cnt = mod_lists[o->list][0];
             if (v == O_DISK) cnt = UD_HELP_N;                      /* DISK SPEED: one string per value, then one per state (diskmode.h) */
-            for (j = 0; j < cnt; j++) *s++ = (u32)o->help[j];
+            else if (v == O_SVIMP_DRV) cnt = 2u;                   /* SAVE IMPORT: two ping-pong refs pointing at mutable g_sv_status_buf */
+            for (j = 0; j < cnt; j++) *s++ = v == O_SVIMP_DRV ? (u32)g_sv_status_buf : (u32)o->help[j];
             t += cnt;
         }
     }
     if (!(d = ui_ustr(hp, t, tref))) return 0;
+    if (pg == 6u) g_sv_help_refs = d + 12u + g_help_base[pg * UI_PAGE_MAXR] * 20u;
     g_new_data[pk + PK_USTR_HELP] = d;
     g_new_isustr[pk + PK_USTR_HELP] = 1;
     /* help text box: clone advanced_controls_help -> this page's help ustr */
@@ -167,24 +192,34 @@ static u32 ui_page(u32 pg)
         if (!(row = ui_clone(g_tmpl_data[3], UI_DEF))) return 0;   /* row (clone row tmpl) */
         g_new_data[pk + PK_ROWS + i] = row;
         t = W32(g_tmpl_data[3], 0x3E0 + 4);                        /* template row children */
-        if (!(v & 0x8000u)) {                                      /* option row: children [label, spinner(list)] */
+        if (!(v & 0xC000u)) {                                      /* option row: children [label, spinner(list)] */
             if (!(kids = ui_salloc(2u * UI_CHILD))) return 0;
             W32(row, 0x3E0) = 2;
             W32(row, 0x3E0 + 4) = kids;
             ui_child(t, kids, ui_tagid(pk + PK_LABELS + i), -1);
             ui_child(t + UI_CHILD, kids + UI_CHILD, ui_tagid(mod_options[v].list + K_SPINS), -1);
-        } else {                                                   /* link row: children [label]; events = color item's (A -> open screen) */
+        } else {                                                   /* link or action row: children [label] only (no spinner) */
             if (!(kids = ui_salloc(UI_CHILD))) return 0;
             W32(row, 0x3E0) = 1;
             W32(row, 0x3E0 + 4) = kids;
             ui_child(t, kids, ui_tagid(pk + PK_LABELS + i), -1);
-            e = g_tmpl_data[0];                                    /* color item def: its events */
-            j = W32(e, 0x54);
-            W32(row, 0x54) = j;
-            if (!(e = ui_clone(W32(e, 0x54 + 4), j * UI_EVENT))) return 0;
-            W32(row, 0x54 + 4) = e;
-            t = ui_tagid(K_PAGES + (v & 0xFFu) * PAGE_K + PK_SCREEN);
-            for (; j; j--, e += UI_EVENT) W32(e, 8 + 0x0C) = t;    /* widget tag dep -> target screen */
+            if ((v & 0x8000u) || v == UI_ACT(A_SV_RESTART)) {
+                e = g_tmpl_data[0];                                /* color item def: its A / START events */
+                j = W32(e, 0x54);
+                W32(row, 0x54) = j;
+                if (!(e = ui_clone(W32(e, 0x54 + 4), j * UI_EVENT))) return 0;
+                W32(row, 0x54 + 4) = e;
+                if (v & 0x8000u) {
+                    t = ui_tagid(K_PAGES + (v & 0xFFu) * PAGE_K + PK_SCREEN);
+                    for (; j; j--, e += UI_EVENT) W32(e, 8 + 0x0C) = t;    /* widget tag dep -> target screen */
+                } else {
+                    for (; j; j--, e += UI_EVENT) {                /* direct restart button: run ui_exit_yes (slot 87), no tag open */
+                        W32(e, 0) = 0x80u;
+                        W16(e, 6) = UI_EVT_DEMOS;
+                        W32(e, 8 + 0x0C) = 0xFFFFFFFFu;
+                    }
+                }
+            }
         }
     }
     /* ---- header (label clone, string 0) */
@@ -205,10 +240,10 @@ static u32 ui_page(u32 pg)
         if (W16(e, 6) == 69) W16(e, 6) = 3;
         if (W16(e, 6) == 71) {
             W16(e, 6) = 4;
-            /* root page has no accept: the engine dispatches buttons parent first (0xD0E00), so the menu's A / START save events ate A
-             * before the focused link row could open its page. Disable them (type -> unused); with no handler the menu (flags 9) passes
-             * A to the focused row. */
-            if (pg == 0) W16(e, 4) = 0x7FFF;
+            /* root and save-import pages have link rows: the engine dispatches buttons parent first (0xD0E00), so the menu's A / START save
+             * events would eat A before the focused link row could open its page. Disable them (type -> unused); with no handler the menu
+             * (flags 9) passes A to the focused row, and O_SVIMP_DRV updates g_sv_ui->drv live in ui_help. */
+            if (pg == 0 || pg == 6) W16(e, 4) = 0x7FFF;
         }
     }
     j = W32(d, 0x48);                                              /* gdi refl (36 B entries, fn16 at 0) */
@@ -252,6 +287,12 @@ static u32 ui_build(u32 orig)
     svs_ptr = 0;                             /* the scanner's block (sv_scan.c) is overwritten from here: xbx must not read it as a result */
 #endif
     g_ui_inject_status = 5;
+    if (!(g_sv_status_buf = (u16 *)ui_salloc(128u * 2u))) return 0;
+    for (i = 0; h_sv_init[i] && i < 127u; i++) g_sv_status_buf[i] = (u16)(u8)h_sv_init[i];
+    g_sv_status_buf[i] = 0;
+    if (!(g_sv_ui = (struct sv_ui_state *)ui_salloc(sizeof *g_sv_ui))) return 0;
+    g_sv_ui->prev = 0xFFu;
+    g_sv_ui->last_key = 0xFFFFFFFFu;
     /* ---- new tag array */
     if (!(nt = ui_salloc((UI_TAGS + K_TOTAL) * 32u))) return 0;
     mod_newtags = nt;
@@ -326,8 +367,7 @@ static u32 ui_build(u32 orig)
     if (!(d = ui_salloc(6u * 20u))) return 0;
     ui_cp(d, W32(b, 4), 5u * 20u);                                 /* refs 0..4 */
     ui_cp(d + 100u, d + 80u, 20u);                                 /* ref 5 = copy of 4 */
-    W32(d, 100 + 12) = (u32)s_item;
-    W32(d, 100) = 24;                                              /* 'MOD OPTIONS' + 0 = 12 chars */
+    { u32 wp, nb; if (!(wp = ui_widen(s_item, &nb))) return 0; W32(d, 100 + 12) = wp; W32(d, 100) = nb; }
     W32(d, 100 + 8) = 0;
     W32(b, 0) = 6;
     W32(b, 4) = d;
@@ -338,8 +378,7 @@ static u32 ui_build(u32 orig)
     ui_cp(d, src, 4u * 20u);                                       /* 0..3 */
     ui_cp(d + 80u, src + 80u, 20u);                                /* 4 = copy of old 4 (patched below) */
     ui_cp(d + 100u, src + 80u, 20u);                               /* 5 = old 4 (save) */
-    W32(d, 80 + 12) = (u32)s_item_desc;
-    W32(d, 80) = ui_wbytes(s_item_desc);
+    { u32 wp, nb; if (!(wp = ui_widen(s_item_desc, &nb))) return 0; W32(d, 80 + 12) = wp; W32(d, 80) = nb; }
     W32(d, 80 + 8) = 0;
     W32(b, 0) = 6;
     W32(b, 4) = d;

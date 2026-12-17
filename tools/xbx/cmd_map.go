@@ -59,14 +59,14 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 			look := fs.Bool("look", false, "a tiny picture after each menu step")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
-					return c.Refuse("usage", "want: map LEVEL", nil)
+					return c.Refuse("usage", "want: map LEVEL")
 				}
 				level, err := levelOf(pos[0])
 				if err != nil {
 					return c.RefuseErr("bad-map", err)
 				}
 				if level == "ui" {
-					return c.Refuse("no-ui-load", "a direct load of the menu map leaves the bare background with no menu (#225, #579). To get back to the main menu use: xbx relaunch (map ui is refused before the console is touched)", nil)
+					return c.Refuse("no-ui-load", "a direct load of the menu map leaves the bare background with no menu (#225, #579). To get back to the main menu use: xbx relaunch (map ui is refused before the console is touched)")
 				}
 				d, err := diffOf(*diff)
 				if err != nil {
@@ -85,10 +85,10 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					return c.FailErr(err)
 				}
 				if !*direct && level != "ui" && !slices.Contains(levels, level) {
-					return c.Refuse("no-route", fmt.Sprintf("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")), nil)
+					return c.Refuse("no-route", fmt.Sprintf("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")))
 				}
 				if *from != "" && !slices.Contains(levels, *from) {
-					return c.Refuse("bad-from", fmt.Sprintf("--from %q: want one of %s", *from, strings.Join(levels, " ")), nil)
+					return c.Refuse("bad-from", fmt.Sprintf("--from %q: want one of %s", *from, strings.Join(levels, " ")))
 				}
 				return c.withSession(func(s *Session) int {
 					if *direct {
@@ -97,7 +97,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 							return c.Fatal(s, err)
 						}
 						c.Detail = fmt.Sprintf("%s direct %.1fs", level, r.Wall)
-						c.Emit(map[string]any{"ok": true, "level": level, "direct": true, "wall_s": r.Wall}, fmt.Sprintf("map %s loaded directly in %.1f s\n", level, r.Wall))
+						c.Emit(M{"ok": true, "level": level, "direct": true, "wall_s": r.Wall}, fmt.Sprintf("map %s loaded directly in %.1f s\n", level, r.Wall))
 						return ExitOK
 					}
 					t0 := time.Now()
@@ -115,7 +115,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						start = readMenuLast()
 					}
 					if !slices.Contains(levels, start) {
-						return c.Refuse("no-start", "the carousel wraps and opens on the level last played (any map xbx saw a level in is remembered), which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)", nil)
+						return c.Refuse("no-start", "the carousel wraps and opens on the level last played (any map xbx saw a level in is remembered), which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)")
 					}
 					if st.Map != "ui" {
 						rememberLevel(st.Map)
@@ -189,7 +189,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					wall := time.Since(t0).Seconds()
 					c.Detail = fmt.Sprintf("%s via menus %.1fs", level, wall)
 					fmt.Fprintf(&text, "map %s up through the menus in %.1f s (%d steps)\n", level, wall, len(logs))
-					c.Emit(map[string]any{"ok": true, "level": level, "direct": false, "wall_s": wall, "steps": logs}, text.String())
+					c.Emit(M{"ok": true, "level": level, "direct": false, "wall_s": wall, "steps": logs}, text.String())
 					return ExitOK
 				})
 			}
@@ -226,16 +226,16 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 						st := m[n]
 						fmt.Fprintf(&b, "%-14s %d steps: %s\n", n, len(st), st[0].Note)
 					}
-					c.Emit(map[string]any{"ok": true, "routes": routes}, b.String())
+					c.Emit(M{"ok": true, "routes": routes}, b.String())
 					return ExitOK
 				}
 				var steps []MenuStep
 				if len(pos) > 1 {
-					return c.Refuse("usage", "want: menu [ROUTE]", nil)
+					return c.Refuse("usage", "want: menu [ROUTE]")
 				}
 				if len(pos) == 1 {
 					if steps = m[pos[0]]; len(steps) == 0 {
-						return c.Refuse("no-route", fmt.Sprintf("no route %q in data/menus.tsv (routes: %s)", pos[0], strings.Join(routes, ", ")), nil)
+						return c.Refuse("no-route", fmt.Sprintf("no route %q in data/menus.tsv (routes: %s)", pos[0], strings.Join(routes, ", ")))
 					}
 				}
 				pm, err := loadPads()
@@ -249,7 +249,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 							return c.Fatal(s, err)
 						}
 						c.Detail = sc.String()
-						c.Emit(map[string]any{"ok": true, "screen": sc}, "screen: "+sc.String()+"\n")
+						c.Emit(M{"ok": true, "screen": sc}, "screen: "+sc.String()+"\n")
 						return ExitOK
 					}
 					logs, err := walkMenuLogs(c, s, pm, steps, *look, c.Out)
@@ -260,7 +260,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 						return c.Fatal(s, err)
 					}
 					sc, _ := s.Screen()
-					c.Emit(map[string]any{"ok": true, "steps": logs, "screen": sc}, fmt.Sprintf("route %s done: %s\n", pos[0], sc.String()))
+					c.Emit(M{"ok": true, "steps": logs, "screen": sc}, fmt.Sprintf("route %s done: %s\n", pos[0], sc.String()))
 					return ExitOK
 				})
 			}

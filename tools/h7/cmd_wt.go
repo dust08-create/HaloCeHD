@@ -75,7 +75,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 		}
 		return wtRefuse(out, "not inside a git repository (%v)", err)
 	}
-	repo := strings.TrimSpace(string(top))
+	repo := trimS(top)
 	// a commit sha used to make a stray branch at main and silently check out main (#328)
 	if _, cerr := gitIn(ctx, repo, "check-ref-format", "--branch", branch); hex40.MatchString(branch) || cerr != nil {
 		return wtRefuse(out, "%q is not a valid branch name (a commit sha or a malformed name): give a branch like task/123-foo; to inspect a sha use: git worktree add --detach DIR SHA", branch)
@@ -193,7 +193,7 @@ func wtRemove(ctx context.Context, out io.Writer, dir string, force bool) int {
 		if err != nil {
 			return wtRefuse(out, "%s is not a worktree", dir)
 		}
-		dirs[i] = strings.TrimSpace(string(d))
+		dirs[i] = trimS(d)
 	}
 	if dirs[0] == dirs[1] {
 		return wtRefuse(out, "%s is the main checkout, not a linked worktree: not removed", dir)
@@ -203,7 +203,7 @@ func wtRemove(ctx context.Context, out io.Writer, dir string, force bool) int {
 		if err != nil {
 			return wtTool(out, err)
 		}
-		if strings.TrimSpace(string(st)) != "" {
+		if trimS(st) != "" {
 			return wtRefuse(out, "%s has uncommitted or untracked work; commit it or pass --force to discard it", dir)
 		}
 	}

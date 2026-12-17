@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"flag"
 	"fmt"
 	"os"
@@ -73,87 +74,13 @@ Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder 
 				}
 				s, rc := c.Open()
 				if s == nil {
-					if code == ExitOK {
-						code = rc
-					}
-					return code
+					return cmp.Or(code, rc)
 				}
 				defer s.Close()
-				if rc := c.consoleSweep(s, SweepOpts{Dry: *dry, Wipe: *wipe}); rc != ExitOK && code == ExitOK {
-					code = rc
-				}
-				return code
+				return cmp.Or(code, c.consoleSweep(s, SweepOpts{Dry: *dry, Wipe: *wipe}))
 			}
 		},
 	})
-}
-
-// gcPC is the PC half of xbx gc.
-func (c *Ctx) gcPC(dry bool, kind string) int {
-	rules, err := loadGCRules()
-	if err != nil {
-		return c.FailErr(err)
-	}
-	if kind != "" {
-		found := false
-		var names []string
-		for _, r := range rules {
-			names = append(names, r.Kind)
-			found = found || r.Kind == kind
-		}
-		if !found {
-			return c.Refuse("bad-kind", fmt.Sprintf("no output kind %q (have: %s)", kind, strings.Join(names, ", ")), nil)
-		}
-	}
-	now := time.Now()
-	rs := gcAll(rules, kind, dry, now)
-	var kinds []string
-	for _, r := range rs {
-		kinds = append(kinds, r.Kind)
-	}
-	if !dry {
-		gcMark(kinds, now)
-	}
-	verb := "freed"
-	if dry {
-		verb = "would free"
-	}
-	var b strings.Builder
-	failed := 0
-	var before, freed int64
-	for _, r := range rs {
-		failed += r.Failed
-		before += r.BytesBefore
-		freed += r.BytesFreed
-		fmt.Fprintf(&b, "%-7s before %9s (%d items)   %s %9s (%d items)   after %9s   %s\n", r.Kind, humanSize(r.BytesBefore), r.UnitsBefore, verb, humanSize(r.BytesFreed), r.UnitsFreed, humanSize(r.BytesAfter), r.Dir)
-		for _, n := range r.Notes {
-			fmt.Fprintf(&b, "        %s\n", n)
-		}
-		if dry {
-			for i, n := range r.Names {
-				if i == 8 {
-					fmt.Fprintf(&b, "        ... and %d more\n", len(r.Names)-8)
-					break
-				}
-				fmt.Fprintf(&b, "        %s\n", n)
-			}
-		}
-	}
-	if len(rs) == 0 {
-		b.WriteString("no output folder to clean\n")
-	}
-	fmt.Fprintf(&b, "total: before %s, %s %s\n", humanSize(before), verb, humanSize(freed))
-	c.Detail = fmt.Sprintf("%s %d bytes dry=%v", verb, freed, dry)
-	code := ExitOK
-	if failed > 0 {
-		code = ExitFailed
-		fmt.Fprintf(&b, "%d item(s) could not be deleted (in use?)\n", failed)
-	}
-	c.Emit(map[string]any{"ok": code == ExitOK, "dry_run": dry, "kinds": rs, "bytes_before": before, "bytes_freed": freed}, b.String())
-	return code
-}
-
-func init() {
 	register(&Cmd{
 		Name:  "keep",
 		Short: "pin a file or folder as evidence: gc never touches it",
@@ -178,15 +105,77 @@ output folder, tracked by git, already under keep/, no such path).`,
 			note := fs.String("note", "", "why it is kept")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
-					return c.Refuse("usage", "want PATH (see: xbx keep --help)", nil)
+					return c.Refuse("usage", "want PATH (see: xbx keep --help)")
 				}
 				if strings.TrimSpace(*note) == "" {
-					return c.Refuse("no-note", `a kept file needs a reason: --note "why"`, nil)
+					return c.Refuse("no-note", `a kept file needs a reason: --note "why"`)
 				}
 				return c.keepPath(pos[0], *note)
 			}
 		},
 	})
+}
+
+// gcPC is the PC half of xbx gc.
+func (c *Ctx) gcPC(dry bool, kind string) int {
+	rules, err := loadGCRules()
+	if err != nil {
+		return c.FailErr(err)
+	}
+	if kind != "" {
+		var names []string
+		found := false
+		for _, r := range rules {
+			names, found = append(names, r.Kind), found || r.Kind == kind
+		}
+		if !found {
+			return c.Refuse("bad-kind", fmt.Sprintf("no output kind %q (have: %s)", kind, strings.Join(names, ", ")))
+		}
+	}
+	now := time.Now()
+	rs := gcAll(rules, kind, dry, now)
+	if !dry {
+		kinds := make([]string, len(rs))
+		for i, r := range rs {
+			kinds[i] = r.Kind
+		}
+		gcMark(kinds, now)
+	}
+	verb := "freed"
+	if dry {
+		verb = "would free"
+	}
+	var b strings.Builder
+	var failed int
+	var before, freed int64
+	for _, r := range rs {
+		failed, before, freed = failed+r.Failed, before+r.BytesBefore, freed+r.BytesFreed
+		fmt.Fprintf(&b, "%-7s before %9s (%d items)   %s %9s (%d items)   after %9s   %s\n", r.Kind, humanSize(r.BytesBefore), r.UnitsBefore, verb, humanSize(r.BytesFreed), r.UnitsFreed, humanSize(r.BytesAfter), r.Dir)
+		for _, n := range r.Notes {
+			fmt.Fprintf(&b, "        %s\n", n)
+		}
+		if dry {
+			for i, n := range r.Names {
+				if i == 8 {
+					fmt.Fprintf(&b, "        ... and %d more\n", len(r.Names)-8)
+					break
+				}
+				fmt.Fprintf(&b, "        %s\n", n)
+			}
+		}
+	}
+	if len(rs) == 0 {
+		b.WriteString("no output folder to clean\n")
+	}
+	fmt.Fprintf(&b, "total: before %s, %s %s\n", humanSize(before), verb, humanSize(freed))
+	c.Detail = fmt.Sprintf("%s %d bytes dry=%v", verb, freed, dry)
+	code := ExitOK
+	if failed > 0 {
+		code = ExitFailed
+		fmt.Fprintf(&b, "%d item(s) could not be deleted (in use?)\n", failed)
+	}
+	c.Emit(M{"ok": code == ExitOK, "dry_run": dry, "kinds": rs, "bytes_before": before, "bytes_freed": freed}, b.String())
+	return code
 }
 
 // keepPath pins path: it must lie inside a cleaned folder (a gc rule's folder, below it, never the
@@ -200,7 +189,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	}
 	fi, err := os.Lstat(src)
 	if err != nil {
-		return c.Refuse("no-such-path", src+" does not exist", nil)
+		return c.Refuse("no-such-path", src+" does not exist")
 	}
 	a, err := agentDir()
 	if err != nil {
@@ -208,7 +197,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	}
 	kd := filepath.Join(a, "keep")
 	if isUnder(kd, src) {
-		return c.Refuse("already-kept", src+" is already under agent/keep", nil)
+		return c.Refuse("already-kept", src+" is already under agent/keep")
 	}
 	rules, err := loadGCRules()
 	if err != nil {
@@ -223,12 +212,12 @@ func (c *Ctx) keepPath(arg, note string) int {
 		}
 	}
 	if !allowed {
-		return c.Refuse("not-an-output", "PATH must be a file or folder inside one of the cleaned output folders (see xbx gc --dry-run for the list); sources, roots, .git and anything else are never moved", nil)
+		return c.Refuse("not-an-output", "PATH must be a file or folder inside one of the cleaned output folders (see xbx gc --dry-run for the list); sources, roots, .git and anything else are never moved")
 	}
 	if tracked, err := gitTracked(src, fi.IsDir()); err != nil {
-		return c.Refuse("git-unknown", "cannot tell whether git tracks "+src+": "+err.Error(), nil)
+		return c.Refuse("git-unknown", "cannot tell whether git tracks "+src+": "+err.Error())
 	} else if tracked {
-		return c.Refuse("tracked", src+" is tracked by git: not an output", nil)
+		return c.Refuse("tracked", src+" is tracked by git: not an output")
 	}
 	if err := os.MkdirAll(kd, 0o755); err != nil {
 		return c.FailErr(err)
@@ -255,7 +244,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 		return c.Fail("keep.tsv cannot be written, the file was moved back: " + err.Error())
 	}
 	c.Detail = "kept " + filepath.Base(src)
-	c.Emit(map[string]any{"ok": true, "from": src, "kept": dst, "note": note}, fmt.Sprintf("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
+	c.Emit(M{"ok": true, "from": src, "kept": dst, "note": note}, fmt.Sprintf("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
 	return ExitOK
 }
 
@@ -264,9 +253,9 @@ func (c *Ctx) keepPath(arg, note string) int {
 // A path outside any repository (git says "not a git repository") cannot be tracked; any other git
 // error (no git, a broken repo) is returned and keep refuses.
 func gitTracked(path string, isDir bool) (bool, error) {
-	dir := filepath.Dir(path)
-	if isDir {
-		dir = path
+	dir := path
+	if !isDir {
+		dir = filepath.Dir(path)
 	}
 	var errb bytes.Buffer
 	cmd := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree")
@@ -278,10 +267,7 @@ func gitTracked(path string, isDir bool) (bool, error) {
 		return false, fmt.Errorf("git: %v %s", err, strings.TrimSpace(errb.String()))
 	}
 	out, err := exec.Command("git", "-C", dir, "ls-files", "--", path).Output()
-	if err != nil {
-		return false, err
-	}
-	return len(strings.TrimSpace(string(out))) > 0, nil
+	return len(strings.TrimSpace(string(out))) > 0, err
 }
 
 var keepKinds = setOf("shots", "telem", "crash", "ram", "builds")

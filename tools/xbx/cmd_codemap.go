@@ -52,12 +52,12 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 			root := fs.String("root", "", "the checkout h7 map runs in")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 {
-					return c.Refuse("usage", "want: codemap [MODULE]", nil)
+					return c.Refuse("usage", "want: codemap [MODULE]")
 				}
 				page := "index.md"
 				if len(pos) == 1 {
 					if !moduleNameRe.MatchString(pos[0]) {
-						return c.Refuse("bad-module", fmt.Sprintf("%q is not a module name", pos[0]), nil)
+						return c.Refuse("bad-module", fmt.Sprintf("%q is not a module name", pos[0]))
 					}
 					page = "modules/" + pos[0] + ".md"
 				}
@@ -70,22 +70,22 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 					tag, fromConsole = s.Hello.Tag, true
 					s.Close()
 					if tag == "" {
-						return c.Refuse("no-tag", "the console reports no build tag: name one with --tag", nil)
+						return c.Refuse("no-tag", "the console reports no build tag: name one with --tag")
 					}
 				}
 				if !validTag.MatchString(tag) {
-					return c.Refuse("bad-tag", fmt.Sprintf("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag), nil)
+					return c.Refuse("bad-tag", fmt.Sprintf("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag))
 				}
 				dir := findCodemapDir(tag)
 				made := false
 				if dir == "" {
 					if *noMake {
-						return c.Refuse("no-map", fmt.Sprintf("no map of %s under builds/codemap/ (run: h7 map %s)", tag, tag), map[string]any{"tag": tag})
+						return c.Refuse("no-map", fmt.Sprintf("no map of %s under builds/codemap/ (run: h7 map %s)", tag, tag), M{"tag": tag})
 					}
 					d, out, code := makeCodemap(tag, *root)
 					if code != ExitOK {
 						if code == ExitRefused {
-							return c.Refuse("no-h7", out, map[string]any{"tag": tag})
+							return c.Refuse("no-h7", out, M{"tag": tag})
 						}
 						return c.Fail(fmt.Sprintf("h7 map %s failed: %s", tag, out))
 					}
@@ -93,7 +93,7 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 				}
 				p := filepath.Join(dir, filepath.FromSlash(page))
 				if !exists(p) {
-					return c.Refuse("no-module", fmt.Sprintf("no page %s in %s; the modules are: %s", page, dir, strings.Join(modulePages(dir), " ")), map[string]any{"tag": tag, "dir": filepath.ToSlash(dir)})
+					return c.Refuse("no-module", fmt.Sprintf("no page %s in %s; the modules are: %s", page, dir, strings.Join(modulePages(dir), " ")), M{"tag": tag, "dir": filepath.ToSlash(dir)})
 				}
 				entry := filepath.ToSlash(filepath.Join(dir, "index.md"))
 				who := "the build named by --tag"
@@ -112,7 +112,7 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 					text += "\n" + string(b)
 				}
 				c.Detail = "tag=" + tag
-				c.Emit(map[string]any{"ok": true, "tag": tag, "console": fromConsole, "made": made, "entry": entry, "page": filepath.ToSlash(p), "made_from": mapNote(dir)}, text)
+				c.Emit(M{"ok": true, "tag": tag, "console": fromConsole, "made": made, "entry": entry, "page": filepath.ToSlash(p), "made_from": mapNote(dir)}, text)
 				return ExitOK
 			}
 		},

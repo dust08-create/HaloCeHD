@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"flag"
 	"fmt"
 	"os"
@@ -45,7 +44,7 @@ func parseRanges(s string) ([]addrRange, error) {
 func readSamples(raw []byte, n int, ex []addrRange) []uint32 {
 	var out []uint32
 	for i := 0; i+4 <= len(raw); i += 4 {
-		v := binary.LittleEndian.Uint32(raw[i:])
+		v := le32(raw, i)
 		if v == 0 {
 			continue
 		}
@@ -115,7 +114,7 @@ Exit codes: 0 done; 1 no symbol files or no samples; 2 refused (no file, bad ran
 			xbe := fs.String("xbe", "", "stock xbe for the section summary")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
-					return c.Refuse("no-file", "give one dump file (see: xbx prof --help)", nil)
+					return c.Refuse("no-file", "give one dump file (see: xbx prof --help)")
 				}
 				ex, err := parseRanges(*excl)
 				if err != nil {
@@ -168,7 +167,7 @@ Exit codes: 0 done; 1 no symbol files or no samples; 2 refused (no file, bad ran
 					fmt.Fprintf(&b, "%6d %5.2f%% %6.1f%%  %s\n", r.Samples, r.Percent, r.Cum, r.Name)
 				}
 				c.Detail = "tag=" + t.Tag
-				c.Emit(map[string]any{"ok": true, "tag": t.Tag, "sources": t.Sources, "samples": len(samples), "sections": secs, "warn": warn, "rows": rows}, b.String())
+				c.Emit(M{"ok": true, "tag": t.Tag, "sources": t.Sources, "samples": len(samples), "sections": secs, "warn": warn, "rows": rows}, b.String())
 				return ExitOK
 			}
 		},
