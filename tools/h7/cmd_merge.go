@@ -43,11 +43,10 @@ Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7
 
 // merger is one merge. run and gate are the seams the test replaces; everything else is the real flow.
 type merger struct {
-	c              *Ctx
-	root           string // the project folder: HaloCeHD, wt/, toolchain/
-	ticket, branch string
-	run            func(ctx context.Context, dir, name string, args ...string) (string, error) // trimmed stdout
-	gate           func(ctx context.Context, c *Ctx, wt, ticket string) (int, error)
+	c                    *Ctx
+	root, ticket, branch string                                                                      // root: the project folder, HaloCeHD, wt/, toolchain/
+	run                  func(ctx context.Context, dir, name string, args ...string) (string, error) // trimmed stdout
+	gate                 func(ctx context.Context, c *Ctx, wt, ticket string) (int, error)
 }
 
 func mergeRun(ctx context.Context, dir, name string, args ...string) (string, error) {
@@ -168,8 +167,10 @@ func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool
 	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
 	for l := range strings.SplitSeq(normNL(string(approvals)), "\n") {
 		s := strings.ToLower(strings.TrimSpace(l))
-		if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(s, p) }) {
-			return true
+		for _, p := range prefixes {
+			if strings.HasPrefix(s, p) {
+				return true
+			}
 		}
 	}
 	for l := range strings.SplitSeq(normNL(string(grants)), "\n") {
@@ -303,7 +304,7 @@ func parseDiffCFuncs(diff string) (out []string) {
 			cand := ""
 			if after, ok := strings.CutPrefix(l, "@@ "); ok {
 				_, cand, _ = strings.Cut(after, "@@")
-			} else if len(l) > 1 && l[0] == '+' && !strings.ContainsRune("+ \t#/", rune(l[1])) && !strings.HasSuffix(strings.TrimSpace(l), ";") {
+			} else if len(l) > 1 && l[0] == '+' && strings.IndexByte("+ \t#/", l[1]) < 0 && !strings.HasSuffix(strings.TrimSpace(l), ";") {
 				cand = l[1:]
 			}
 			for _, m := range cFuncRe.FindAllStringSubmatch(cAttrRe.ReplaceAllString(cand, ""), -1) {

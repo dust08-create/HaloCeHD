@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 8
-	cacheDigest    = "f893987bfd1058c1" // #691 Title ID 0x48373230 + NOLOAD C .bss (merged main c17e8ca3 into task/772-s4-save-import-menu)
+	cacheDigest    = "c0afb51cda3d0ccb" // behavior-preserving build.go token trim (hw-cpu Pareto + total_bytes)
 )
 
 func byteProducers(t *testing.T) string {
