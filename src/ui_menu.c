@@ -28,6 +28,7 @@ void sv_ui_scan_req(void);
 void sv_ui_import_req(u32 di);
 void sv_ui_clear_fail(void);
 u32 sv_ui_busy(void);
+void sv_relaunch_self(void);
 
 #define UI_RES_MODES    5u              /* RES_MODE_COUNT (30_res_modes.asm, checked by a nasm %error there) */
 #define UI_DYN_MODE     6u              /* DYN_MODE (00_header.asm): the DYNAMIC RESOLUTION row of res_modes */
@@ -279,8 +280,11 @@ void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
  * write (fx_*) is synchronous with a flush; a press that lands in that frame (g_ini_dirty) is ignored, the confirm closes and the player asks again. */
 u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg)
 {
-    (void)w; (void)dummy_edx; (void)arg;
-    if (!g_ini_dirty && !sv_ui_busy()) smc_reset_polled();
+    (void)dummy_edx; (void)arg;
+    if (!g_ini_dirty && !sv_ui_busy()) {
+        if (W32(w, 0) == ui_tagid(K_PAGES + 6u * PAGE_K + PK_ROWS + 2u)) sv_relaunch_self();
+        smc_reset_polled();
+    }
     return 1;
 }
 

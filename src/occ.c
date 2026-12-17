@@ -322,9 +322,9 @@ void occ_publish(void)
 
 /* Textual includes retain one translation unit and share the types/statics above.
  * Include order is part of the compiler input and cave layout. */
-#include "occ_raster.c"
 #pragma GCC push_options
 #pragma GCC optimize("Os")              /* per-object / per-range / per-frame / setup modules: size over speed */
+#include "occ_raster.c"
 #include "occ_draw.c"
 #include "occ_cull.c"
 #include "occ_tests.c"

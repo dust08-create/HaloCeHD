@@ -898,11 +898,40 @@ int main(void) {
     const char *meta = "Name=dust0B\r\n";
     const char *nick = "PLAYER";
 
-    /* Set up saves root + existing live save (so swap tests BOTH LIVE->_old_ and _in_->LIVE) */
+    /* Set up saves root + test starter HaloCEHD profile seeding on empty LIVE */
     svi_rn = (u32)(strstr(fx_dm_dir, "\\TDATA") - fx_dm_dir);
+    add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA", 1, 0, 0);
+    svi_seed_profile(markbuf);
+    if (svi_nlive() != 1u) { fprintf(stderr, "seed nlive=%u\n", svi_nlive()); return 11; }
+    {
+        int sm = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\192CECEA36AE\\SaveMeta.xbx");
+        int bs = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\192CECEA36AE\\blam.sav");
+        struct svs_rec sr;
+        if (sm < 0 || bs < 0 || N[bs].len != 512u) { fprintf(stderr, "seed files sm=%d bs=%d len=%u\n", sm, bs, bs >= 0 ? N[bs].len : 0u); return 12; }
+        memset(&sr, 0, sizeof sr);
+        svs_entry(&sr, "SaveMeta.xbx", 12, N[sm].len, 0, 0);
+        svs_entry(&sr, "blam.sav", 8, N[bs].len, 0, 0);
+        svs_sized(&sr);
+        svs_label(N[sm].data, N[sm].len, sr.label, SVS_LABEL);
+        if (!svs_valid(&sr) || sr.kind != SVS_K_PROFILE || strcmp(sr.label, "HaloCEHD") != 0) {
+            fprintf(stderr, "seed invalid kind=%u flags=%u label='%s'\n", sr.kind, sr.flags, sr.label);
+            return 13;
+        }
+        if (N[bs].data[0x18] != 0xFFu || N[bs].data[0x19] != 0xFFu || N[bs].data[0x2A] != 3u) {
+            fprintf(stderr, "seed blam defaults wrong\n");
+            return 14;
+        }
+    }
+    /* Reset LIVE to have 1 existing save (17801B271AC3) and verify svi_seed_profile is a no-op */
+    memset(N, 0, sizeof N);
     add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA", 1, 0, 0);
     add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\17801B271AC3", 1, 0, 0);
     add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\17801B271AC3\\blam.sav", 0, old_blam, 512);
+    svi_seed_profile(markbuf);
+    if (find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\192CECEA36AE") >= 0) {
+        fprintf(stderr, "seed created HaloCEHD when LIVE already had a save!\n");
+        return 15;
+    }
 
     /* Source save on Partition 1 (E:) */
     svi_srcpart = 1u;

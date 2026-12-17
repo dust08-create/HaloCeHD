@@ -199,12 +199,76 @@ static u32 svi_free(void)
     return av > 0xFFFFFFFEull ? 0xFFFFFFFEu : (u32)av;
 }
 
+static void svi_seed_wr(const char *dir, const char *leaf, const u8 *buf, u32 n)
+{
+    void *h = 0;
+    if (!svi_open(SVI_L_LIVE, dir, leaf, SVI_M_NEW, &h)) {
+        svi_wr(h, buf, n);
+        svi_flush(h);
+        svi_close(h);
+    }
+}
+
+/* Auto-create starter "HaloCEHD" profile when saves\UDATA has 0 live save folders (brand-new install).
+ * Folder hash: Xbox XAPI 0x13D41 of UTF-16LE "HaloCEHD" = "192CECEA36AE".
+ * blam.sav (512 B): exact retail 0x30EE0 defaults (UTF-16LE name at +0, 0xFFFF at +0x18, sens 3 at +0x2A).
+ * Fails softly on any I/O error (never halts boot). Uses buf (512+ B scratch, e.g. fx_dbuf). */
+static void svi_seed_profile(u8 *buf)
+{
+    static const char dir[] = "192CECEA36AE", meta[] = "Name=HaloCEHD\r\n";
+    u32 i;
+    if (svi_nlive() != 0u || svi_mkdir(SVI_L_LIVE, dir)) return;
+    buf[0] = 0xFFu; buf[1] = 0xFEu;
+    for (i = 0; meta[i]; i++) { buf[2u + i * 2u] = (u8)meta[i]; buf[3u + i * 2u] = 0u; }
+    svi_seed_wr(dir, "SaveMeta.xbx", buf, 2u + i * 2u);
+    for (i = 0; i < SVS_MAIN_SIZE; i++) buf[i] = 0u;
+    for (i = 0; i < 8u; i++) buf[i * 2u] = (u8)meta[5u + i];
+    buf[0x18] = 0xFFu; buf[0x19] = 0xFFu;
+    buf[0x2A] = 3u;
+    svi_seed_wr(dir, "blam.sav", buf, SVS_MAIN_SIZE);
+}
+
 #ifndef SVI_HOST_TEST
 /* ---- the start of the game: from sv_boot, <game folder>\saves is the first n chars of fx_dm_dir */
 static void svi_boot_run(u32 n)
 {
     svi_rn = n;
     svi_bres = svi_boot(fx_dbuf);                  /* fx_dbuf (2 KB, fsx.c) holds the marker: no primitive the swap calls lists a folder while it is read */
+    svi_seed_profile(fx_dbuf);                     /* brand-new install: seed starter HaloCEHD profile if 0 live saves exist */
+}
+
+/* Warm self-relaunch on OXOS (LaunchDataPage + HalReturnToFirmware(2)): reloads our own XBE so svi_boot()
+ * swaps in imported saves without returning to the dashboard. Returns on non-OXOS or error so caller falls back to smc_reset_polled(). */
+void sv_relaunch_self(void)
+{
+    const struct fx_astr *img;
+    const char *rest;
+    u32 rn, in, rl, i;
+    u8 *pg;
+    if (!g_oxos) return;
+    img = (const struct fx_astr *)kx_export(326);               /* XeImageFileName */
+    if (!img || !img->buf || !img->len) return;
+    pg = (u8 *)MEM_KALLOC(0x1000u, 0, 0x03FFFFFFu, 0x1000u, 4u);
+    if (!pg) return;
+    { u32 z = (u32)pg, zn = 0x1000u; __asm__ volatile("rep stosb" : "+D"(z), "+c"(zn) : "a"(0) : "memory"); }
+    in = img->len;
+    rn = sv_dlink((char *)pg + 8u, 256u);
+    if (rn && in > rn + 1u && img->buf[rn] == '\\') {
+        for (i = 0; i < rn; i++) if (svs_lc((u8)img->buf[i]) != svs_lc(pg[8u + i])) break;
+        if (i == rn) { rest = img->buf + rn + 1u; rl = in - rn - 1u; goto build; }
+    }
+    for (i = 0, rn = 0; i < in; i++) if (img->buf[i] == '\\') rn = i;
+    if (!rn || rn + 1u >= in || rn >= 256u) return;
+    for (i = 0; i < rn; i++) pg[8u + i] = (u8)img->buf[i];
+    rest = img->buf + rn + 1u; rl = in - rn - 1u;
+build:
+    if (rn + 1u + rl + 1u > 0x207u) return;
+    *(u32 *)pg = 0xFFFFFFFFu;
+    pg[8u + rn] = ';';
+    for (i = 0; i < rl; i++) pg[9u + rn + i] = (u8)rest[i];
+    ((void (FX_KS *)(void *, u32, u32))kx_export(178))(pg, 0x1000u, 1u);   /* MmPersistContiguousMemory */
+    *(u8 **)kx_export(164) = pg;                                /* LaunchDataPage */
+    ((void (FX_KS *)(u32))kx_export(49))(2u);                   /* HalReturnToFirmware(ReturnFirmwareQuickReboot) */
 }
 
 /* ---- the import, from the main menu */
@@ -332,4 +396,5 @@ void sv_ui_scan_req(void) {}
 void sv_ui_import_req(u32 di) { (void)di; }
 void sv_ui_clear_fail(void) {}
 u32 sv_ui_busy(void) { return 0u; }
+void sv_relaunch_self(void) {}
 #endif

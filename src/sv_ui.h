@@ -65,23 +65,18 @@ static u32 sv_ui_pct(u32 num, u32 den)
 /* Short player-readable reason for every SVI_E_* error code. */
 static const char *sv_ui_err_msg(u32 err)
 {
-    switch (err) {
-    case SVU_E_BUSY:   return "RESTART TO APPLY";
-    case SVU_E_PLAN:   return "NO SAVES SELECTED";
-    case SVU_E_MANY:   return "TOO MANY SAVES (99 MAX)";
-    case SVU_E_SPACE:  return "NOT ENOUGH DISK SPACE";
-    case SVU_E_MEM:    return "NO MEMORY FOR IMPORT";
-    case SVU_E_READ:   return "COULD NOT READ SOURCE";
-    case SVU_E_WRITE:  return "COULD NOT WRITE COPY";
-    case SVU_E_VERIFY: return "COPY DID NOT MATCH SOURCE";
-    case SVU_E_DISK:   return "DISK ERROR";
-    case SVU_E_ABORT:  return "IMPORT STOPPED - TRY AGAIN";
-    case SVU_E_SCAN:   return "SCAN FIRST, THEN IMPORT";
-    default:           return "IMPORT FAILED";
-    }
+    static const char *const msg[12] = {
+        "IMPORT FAILED", "RESTART TO APPLY", "NO SAVES SELECTED", "TOO MANY SAVES (99 MAX)",
+        "NOT ENOUGH DISK SPACE", "NO MEMORY FOR IMPORT", "COULD NOT READ SOURCE", "COULD NOT WRITE COPY",
+        "COPY DID NOT MATCH SOURCE", "DISK ERROR", "IMPORT STOPPED - TRY AGAIN", "SCAN FIRST, THEN IMPORT"
+    };
+    return err < 12u ? msg[err] : msg[0];
 }
 
 /* UTF-16LE buffer writer helpers (ASCII -> UTF-16, always NUL-terminated within cap). */
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
 static u32 sv_u16_str(u16 *out, u32 cap, u32 pos, const char *s)
 {
     while (*s && pos + 1u < cap) out[pos++] = (u16)(u8)*s++;
@@ -126,34 +121,28 @@ static u32 sv_ui_fmt_status(u16 *out, u32 cap, const struct sv_ui_info *in, u32 
     drv[0] = in->letter[di] ? (char)in->letter[di] : 'E';
     drv[1] = ':'; drv[2] = 0;
 
-    if (in->imp_state == SVU_S_DONE) {
-        p = sv_u16_str(out, cap, p, "DONE - RESTART TO APPLY\r\nSelect RESTART TO APPLY below, then relaunch.");
-        return p;
+    if (in->imp_state == SVU_S_DONE || (in->imp_state == SVU_S_FAIL && in->imp_err == SVU_E_BUSY)) {
+        return sv_u16_str(out, cap, p, "DONE - RESTART TO APPLY\r\nSelect RESTART TO APPLY below to relaunch.");
     }
     if (in->imp_state == SVU_S_FAIL) {
-        if (in->imp_err == SVU_E_BUSY) {
-            return sv_u16_str(out, cap, p, "DONE - RESTART TO APPLY\r\nSelect RESTART TO APPLY below, then relaunch.");
-        }
         p = sv_u16_str(out, cap, p, "ERROR #");
         p = sv_u16_dec(out, cap, p, in->imp_err);
         p = sv_u16_str(out, cap, p, ": ");
         p = sv_u16_str(out, cap, p, sv_ui_err_msg(in->imp_err));
         return sv_u16_str(out, cap, p, "\r\nYour current saves were not changed.");
     }
-    if (in->imp_state == SVU_S_CLEAN || in->imp_state == SVU_S_COPY) {
-        pct = sv_ui_pct(in->imp_bytes, in->imp_total);
-        p = sv_u16_str(out, cap, p, "COPYING ");
-        p = sv_u16_dec(out, cap, p, pct);
-        return sv_u16_str(out, cap, p, "%\r\nStay in the main menu until it finishes.");
-    }
-    if (in->imp_state == SVU_S_VERIFY || in->imp_state == SVU_S_NCOPY || in->imp_state == SVU_S_NVERIFY) {
-        pct = sv_ui_pct(in->imp_bytes, in->imp_total);
-        p = sv_u16_str(out, cap, p, "CHECKING ");
-        p = sv_u16_dec(out, cap, p, pct);
-        return sv_u16_str(out, cap, p, "%\r\nStay in the main menu until it finishes.");
-    }
-    if (in->imp_state == SVU_S_MARK || in->imp_state == SVU_S_UNDO || in->imp_busy) {
-        return sv_u16_str(out, cap, p, "FINISHING...\r\nStay in the main menu until it finishes.");
+    if (in->imp_state == SVU_S_CLEAN || in->imp_state == SVU_S_COPY ||
+        in->imp_state == SVU_S_VERIFY || in->imp_state == SVU_S_NCOPY || in->imp_state == SVU_S_NVERIFY ||
+        in->imp_state == SVU_S_MARK || in->imp_state == SVU_S_UNDO || in->imp_busy) {
+        if (in->imp_state == SVU_S_MARK || in->imp_state == SVU_S_UNDO || (in->imp_state == SVU_S_IDLE && in->imp_busy)) {
+            p = sv_u16_str(out, cap, p, "FINISHING...");
+        } else {
+            pct = sv_ui_pct(in->imp_bytes, in->imp_total);
+            p = sv_u16_str(out, cap, p, (in->imp_state == SVU_S_CLEAN || in->imp_state == SVU_S_COPY) ? "COPYING " : "CHECKING ");
+            p = sv_u16_dec(out, cap, p, pct);
+            p = sv_u16_str(out, cap, p, "%");
+        }
+        return sv_u16_str(out, cap, p, "\r\nStay in the main menu until it finishes.");
     }
     if (in->scan_state == SVS_S_REFUSED) {
         return sv_u16_str(out, cap, p, "NO MEMORY FOR SCAN\r\nNot enough menu scratch memory.");
