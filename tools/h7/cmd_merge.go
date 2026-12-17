@@ -228,6 +228,14 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 		}
 	}
 	noise, winMS, winRAM := r.NoiseMS, 0.0, 0.0
+	winCheck := func(dMS, dRAM, n float64) {
+		if dMS <= -max(2*n, hwMinNoiseMS) && dMS < winMS {
+			winMS = dMS
+		}
+		if dRAM <= -hwRAMBandMB && dRAM < winRAM {
+			winRAM = dRAM
+		}
+	}
 	if r.Base != nil && r.Head != nil {
 		noise = max(noise, r.Base.NoiseMS, r.Head.NoiseMS)
 		byName := make(map[string]hwScene, len(r.Base.Scenes))
@@ -242,12 +250,7 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 				if regErr == "" {
 					regErr = hwReg("scene "+hs.Scene+" ", dMS, n, dRAM)
 				}
-				if dMS <= -max(2*n, hwMinNoiseMS) && dMS < winMS {
-					winMS = dMS
-				}
-				if dRAM <= -hwRAMBandMB && dRAM < winRAM {
-					winRAM = dRAM
-				}
+				winCheck(dMS, dRAM, n)
 			}
 			var dMS, dRAM float64
 			if cur := vals[ratchet.Best+"hw/frame_us/"+hs.Scene]; cur > 0 && hs.MedianMS > 0 {
@@ -267,12 +270,7 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 	if regErr != "" {
 		return "", regErr, ""
 	}
-	if r.DeltaMS <= -max(2*noise, hwMinNoiseMS) && r.DeltaMS < winMS {
-		winMS = r.DeltaMS
-	}
-	if r.DeltaRAMMB <= -hwRAMBandMB && r.DeltaRAMMB < winRAM {
-		winRAM = r.DeltaRAMMB
-	}
+	winCheck(r.DeltaMS, r.DeltaRAMMB, noise)
 	if winMS < 0 {
 		win = fmt.Sprintf("hw-frame(%.2fms)", winMS)
 	} else if winRAM < 0 {
@@ -479,8 +477,7 @@ func (m *merger) do(ctx context.Context) int {
 	gh := func(args ...string) (string, error) {
 		return m.run(ctx, m.root, "gh", append(args, "-R", repoSlug)...)
 	}
-	ghs := func(args ...string) string { s, _ := gh(args...); return s }
-	issueField := func(id, f string) string { return ghs("issue", "view", id, "--json", f, "-q", "."+f) }
+	issueField := func(id, f string) string { s, _ := gh("issue", "view", id, "--json", f, "-q", "."+f); return s }
 	git := func(dir string, args ...string) (string, error) { return m.run(ctx, dir, "git", args...) }
 	fail := func(err error) int { say("TOOL  %v", err); return ExitTool }
 	if !dirExists(W) {

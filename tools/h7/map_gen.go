@@ -153,29 +153,13 @@ func mapParseNm(text string) []mapAddr {
 	return out
 }
 
-var mapSectRe = regexp.MustCompile(`^\s+([0-9A-Fa-f]+)\s+([0-9A-Fa-f]+)\s+(\S+)\s*$`)
-
 // mapParseNasm reads the section rows of the NASM map ("Real Virtual Name"): the asm labels with their virtual
 // address. A local label (name.sub) is not a symbol of its own; the equates of "No Section" are not addresses.
 func mapParseNasm(text string) []mapAddr {
 	var out []mapAddr
-	in := false
-	for _, line := range strings.Split(text, "\n") {
-		if strings.HasPrefix(line, "---- Section") {
-			in = true
-			continue
-		}
-		if strings.HasPrefix(line, "---- No Section") || strings.HasPrefix(line, "-- ") {
-			in = false
-			continue
-		}
-		if !in {
-			continue
-		}
-		if m := mapSectRe.FindStringSubmatch(line); m != nil && !strings.Contains(m[3], ".") {
-			if a, err := strconv.ParseUint(m[2], 16, 32); err == nil {
-				out = append(out, mapAddr{m[3], uint32(a), 'L'})
-			}
+	for _, l := range newFacts(nil, "", "", text).Map.Labels {
+		if !strings.Contains(l.Name, ".") {
+			out = append(out, mapAddr{l.Name, uint32(l.VA), 'L'})
 		}
 	}
 	return out
@@ -697,8 +681,11 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	b.WriteString("| module | what it is | files | functions | asm labels | bytes | calls out | called by |\n|---|---|---|---|---|---|---|---|\n")
 	for _, name := range order {
 		m := mi[name]
-		what := sxHead(descs["module:"+name].Owner, 140)
-		fmt.Fprintf(&b, "| [%s](modules/%s.md) | %s | %d | %d | %d | %d | %d | %d |\n", name, name, mapMD(what), len(m.files), m.funcs, m.labels, m.bytes, len(m.outSyms), sumInts(m.in))
+		what, inCalls := sxHead(descs["module:"+name].Owner, 140), 0
+		for _, v := range m.in {
+			inCalls += v
+		}
+		fmt.Fprintf(&b, "| [%s](modules/%s.md) | %s | %d | %d | %d | %d | %d | %d |\n", name, name, mapMD(what), len(m.files), m.funcs, m.labels, m.bytes, len(m.outSyms), inCalls)
 	}
 	b.WriteString("\n## Tables\n\n- `SYMBOLS.tsv`: every function, asm label and data cell with its module, file:line, address and bytes\n- `CALLS.tsv`: every call edge with both modules\n")
 	fmt.Fprintf(&b, "- `DRAFT_DESCRIPTIONS.tsv`: %d symbols, files or modules have no description yet; the rows are drafts to copy into docs/codemap/descriptions.tsv (they never block a build)\n", res.Missing)
@@ -721,14 +708,6 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	}
 	res.Elapsed = time.Since(t0)
 	return res, nil
-}
-
-func sumInts(m map[string]int) int {
-	n := 0
-	for _, v := range m {
-		n += v
-	}
-	return n
 }
 
 // mapCell makes text safe for a TSV cell.

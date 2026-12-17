@@ -106,7 +106,7 @@ type Image struct {
 	Org, HookVA                                           int64
 	HookOrig                                              []byte
 	InitFlagsOff, InitFlagsClear, TextVA, TextRaw, OccMax int64
-	SavesVA                                               int64  // #778: the stock call skipped when the flavour defines SavesDefine
+	SavesVA                                               int64 // #778: the stock call skipped when the flavour defines SavesDefine
 	SavesOrig, SavesNew                                   []byte
 	SavesDefine                                           string
 	Patches                                               []BytePatch // #833: image.tsv `patch` rows, applied to the stock image at build time in every flavour
@@ -389,16 +389,16 @@ func (r *Recipe) loadImage(t *tsv) error {
 	im.Org, im.HookVA = re.num(m["org"], "org"), re.num(m["hook_va"], "hook_va")
 	im.InitFlagsOff, im.InitFlagsClear = re.num(m["init_flags_off"], "init_flags_off"), re.num(m["init_flags_clear"], "init_flags_clear")
 	im.TextVA, im.TextRaw, im.OccMax = re.num(m["text_va"], "text_va"), re.num(m["text_raw"], "text_raw"), re.num(m["occ_max"], "occ_max")
-	parseHex := func(key string, dst *[]byte) {
+	hexBytes := func(key string) (out []byte) {
 		for _, h := range strings.Split(m[key], ",") {
-			*dst = append(*dst, byte(re.num("0x"+h, key)))
+			out = append(out, byte(re.num("0x"+h, key)))
 		}
+		return
 	}
-	parseHex("hook_orig", &im.HookOrig)
+	im.HookOrig = hexBytes("hook_orig")
 	if m["saves_va"] != "" { // #778; a recipe without the rows (an older merge base) has no saves patch
 		im.SavesVA, im.SavesDefine = re.num(m["saves_va"], "saves_va"), m["saves_define"]
-		parseHex("saves_orig", &im.SavesOrig)
-		parseHex("saves_new", &im.SavesNew)
+		im.SavesOrig, im.SavesNew = hexBytes("saves_orig"), hexBytes("saves_new")
 	}
 	if re.err != nil {
 		return re.err

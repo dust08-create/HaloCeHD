@@ -96,8 +96,9 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	cc = append(cc, dashD(c.defines)...)
 	var bootCC, link []string
 	if c.bootVA != 0 {
-		bootCC = append(append([]string(nil), cc...), "-I", gdir, "-c", c.root+"/src/dev/boot_sec.c", "-o", genPath(gdir, "boot_sec.o"))
-		link = append(link, genPath(gdir, "boot_sec.o"))
+		bo := genPath(gdir, "boot_sec.o")
+		bootCC = append(append([]string(nil), cc...), "-I", gdir, "-c", c.root+"/src/dev/boot_sec.c", "-o", bo)
+		link = append(link, bo)
 		cc = append(cc, fmt.Sprintf("-DBOOT_VA=0x%x", c.bootVA))
 	}
 	cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
@@ -112,10 +113,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 		return 0, err
 	}
 	link = append(link, feats...)
-	ldCmd := []string{c.tc.prog("ld"), "-m", "elf_i386"}
-	ldCmd = append(ldCmd, "-T", ld, "-o", elf, o)
-	ldCmd = append(ldCmd, link...)
-	ldCmd = append(ldCmd, lib)
+	ldCmd := append([]string{c.tc.prog("ld"), "-m", "elf_i386", "-T", ld, "-o", elf, o}, append(link, lib)...)
 	if _, err := runTool(ctx, "", ldCmd...); err != nil {
 		return 0, err
 	}

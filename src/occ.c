@@ -355,10 +355,8 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "sv_scan.c"                    /* the save scanner (#857; only a flavour with SAVES_FOLDER; called once per Present from telem_net_tick, in the main menu only) */
 #include "sv_imp.c"                     /* the staged save import (#867; only a flavour with SAVES_FOLDER; svi_tick from telem_net_tick in the main menu, svi_boot_run from sv_boot) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
+#include "bootsec.c"                    /* #900, #889 S5e: the stub that loads the boot-only section H7BOOT (XeLoadSection), runs it and frees it (every flavour; release and playtest fail closed to the dashboard); the code itself (the switch: swap.c, in dev also kread.c; #827, #806, #895) is the object src/dev/boot_sec.c at BOOT_VA */
 #if defined(TELEM)
-#ifdef DETCTR
-#include "dev/bootsec.c"                    /* #900: the stub that loads the boot-only section H7BOOT (XeLoadSection), runs it and frees it, and the results the PC reads; the code itself (the switch: swap.c, kread.c, #827, #806, #895) is the object src/dev/boot_sec.c at BOOT_VA (--det-ctr dev builds only) */
-#endif
 #include "dev/devdir.c"                     /* #700: the dev root D:\h720dev, its owning folders, caps and rotation (before telem.c, burst.c and the asm telem file) */
 #include "dev/telem.c"                      /* debug builds only (-DTELEM) */
 #include "dev/camo.c"                       /* BACK+L3 active-camo test switch (#51; debug builds) */

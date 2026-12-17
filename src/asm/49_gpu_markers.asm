@@ -588,15 +588,11 @@ gpu_frame:
 ALIGN 4
 g_gm_set:    dd 0                             ; frame set being written (0..2)
 g_gm_mask:   dd 0, 0, 0                       ; markers issued per set
-g_gm_tsc:    times 3 * GM_N dd 0              ; CPU TSC per set/marker
 gt_issued:   dd 0
 gt_ts:       dd 0, 0
 gt_cnt:      dd 0
 gt_tpu:      dd 1
-gt_tsa:      times GM_N dd 0                  ; GPU ns (low dword) per marker
-gt_tsc:      times GM_N dd 0                  ; CPU TSC per marker (back-filled)
-gt_wts:      times GM_N dd 0                  ; g_wait_run per marker
-g_gm_wts:    times 3 * GM_N dd 0
+; g_gm_tsc, gt_tsa, gt_tsc, gt_wts, g_gm_wts are virtual-only BSS in 61_stats.asm (asm_bss_start)
 g_wait_run:  dd 0
 ; (the period sums of the stats page, GPU_PHASE / GPU_BUSY / GPU_SPAN / GPU_PERIOD, live in src/pf.c: pf_gph_us / pf_gph_cpu / pf_ps / pf_pn, 28 phase slots: [25] UPSC (GPU: upscale,
 ; CPU: upscale), [26] IDLE (GPU only), [27] CULL (CPU only))

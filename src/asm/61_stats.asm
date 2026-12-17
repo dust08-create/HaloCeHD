@@ -207,12 +207,26 @@ OV_TEXT_N     equ 4096
 %else
 OV_TEXT_N     equ 2048
 %endif
-; #843 S2: st_wbuf/st_text are virtual-only BSS at the top of .cave: no emitted bytes, so asm_end (and
-; xbe/release/bytes) drops by 4*OV_TEXT_N, and the XBE loader zero-fills [RawSize, VirtualSize) at boot.
+; #843 S2 + #889: virtual-only BSS at the top of .cave: no emitted bytes, so asm_end (and
+; xbe/release/bytes) drops by ASM_BSS_SIZE, and the XBE loader zero-fills [RawSize, VirtualSize) at boot.
 ; $$ is the cave org. The C module must end at or below asm_bss_start (the #843 spec 3.4 build check).
-ASM_BSS_SIZE  equ 4*OV_TEXT_N
+ASM_BSS_SIZE  equ 4*OV_TEXT_N + 4096 + 9*GM_N*4 + (32 + 24 + 72 + (LSC_MK+1)*4 + 64 + 68)*4 + 8
 asm_bss_start equ $$ + CAVE_SIZE - ASM_BSS_SIZE
-st_wbuf       equ asm_bss_start                 ; the wrap output (pf_ov.c ov_wrap)
+occ_xmm       equ asm_bss_start                 ; 45_occ_glue: 32 dwords (16-byte aligned)
+lsc_xmm       equ occ_xmm + 32*4                ; 45_occ_glue: 24 dwords
+lsc_cvt       equ lsc_xmm + 24*4                ; 45_occ_glue: 17*4 dwords
+lsc_mb        equ lsc_cvt + 17*4*4              ; 45_occ_glue: (LSC_MK+1)*4 dwords
+lsc_mrect     equ lsc_mb + (LSC_MK+1)*4*4       ; 45_occ_glue: 8*4 dwords
+lsc_sbuf      equ lsc_mrect + 8*4*4             ; 45_occ_glue: 8*4 dwords
+lsc_pa        equ lsc_sbuf + 8*4*4              ; 45_occ_glue: 12*3 dwords
+lsc_pb        equ lsc_pa + 12*3*4               ; 45_occ_glue: 12*3 dwords
+g_gm_tsc      equ lsc_pb + 12*3*4               ; 49_gpu_markers: 3*GM_N dwords
+gt_tsa        equ g_gm_tsc + 3*GM_N*4           ; 49_gpu_markers: GM_N dwords
+gt_tsc        equ gt_tsa + GM_N*4               ; 49_gpu_markers: GM_N dwords
+gt_wts        equ gt_tsc + GM_N*4               ; 49_gpu_markers: GM_N dwords
+g_gm_wts      equ gt_wts + GM_N*4               ; 49_gpu_markers: 3*GM_N dwords
+g_ini_buf     equ g_gm_wts + 3*GM_N*4 + 8       ; 60_debug_tools: 4096 bytes (+8 keeps 16-byte align)
+st_wbuf       equ g_ini_buf + 4096              ; the wrap output (pf_ov.c ov_wrap)
 st_text       equ st_wbuf + 2*OV_TEXT_N
 %if st_text + 2*OV_TEXT_N != $$ + CAVE_SIZE
 %error "st_text does not end at the cave top"

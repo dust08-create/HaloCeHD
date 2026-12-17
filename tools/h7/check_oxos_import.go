@@ -207,22 +207,19 @@ func checkOxosImport(ctx context.Context, e *Env) ([]Finding, error) {
 		return nil, err
 	}
 	var rd []string // content is read only for files under oxos/ that the name rules let through
-	for _, p := range paths {
+	var idx []int
+	for i, p := range paths {
 		if strings.HasPrefix(p, oxosRoot) && oxosNameProblem(p) == "" {
-			rd = append(rd, p)
+			rd, idx = append(rd, p), append(idx, i)
 		}
 	}
 	bodies, err := e.ReadMany(ctx, rd)
 	if err != nil {
 		return nil, err
 	}
-	byPath := make(map[string][]byte, len(rd))
-	for i, p := range rd {
-		byPath[p] = bodies[i]
-	}
 	all := make([][]byte, len(paths))
-	for i, p := range paths {
-		all[i] = byPath[p]
+	for j, i := range idx {
+		all[i] = bodies[j]
 	}
 	out := judgeOxosImport(paths, all, oxosImportAllow)
 	log, err := e.Git(ctx, "log", "--format=%x01%H%x02%B", e.MergeBase+"..HEAD", "--")

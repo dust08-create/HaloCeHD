@@ -215,6 +215,13 @@ func TestTagRules(t *testing.T) {
 	}
 	sp, err = resolve(&buildArgs{}, r, "/x", "dev", "t1dev")
 	errIf(t, err != nil || slices.Contains(sp.defines, "DETCTR"), "a normal dev build has no DETCTR: %v %v", err, sp.defines)
+	// #889 S5e: every flavour carries H7BOOT (bootVA != 0) and the kernel pin (KS_SIZE, KS_H0..7)
+	repoRoot := filepath.Join("..", "..")
+	for _, c := range []struct{ fl, tag string }{{"release", "t1"}, {"playtest", "t1p"}, {"dev", "t1dev"}} {
+		sp, err = resolve(&buildArgs{}, r, repoRoot, c.fl, c.tag)
+		errIf(t, err != nil || sp.bootVA() == 0 || !strings.Contains(strings.Join(sp.defines, ","), "KS_SIZE="),
+			"%s: bootVA 0x%x, defines %v, err %v", c.fl, sp.bootVA(), sp.defines, err)
+	}
 }
 
 func TestSymsInc(t *testing.T) {
@@ -380,7 +387,7 @@ func TestManifestAndInstall(t *testing.T) {
 	r := loadReal(t)
 	sp, err := resolve(&buildArgs{detCtr: true}, r, "/x", "dev", "t1cdev")
 	fatalIf(t, err != nil, "%v", err)
-	errIf(t, sp.bootVA() == 0 || (&spec{r: r}).bootVA() != 0, "bootVA")
+	errIf(t, sp.bootVA() == 0 || (&spec{r: r}).bootVA() != r.Image.Org, "bootVA")
 	got := prettyJSON(sp.manifest(&buildArgs{}, &gitState{}, false, &toolVersions{nasm: "n", gcc: "g", ld: "l"}, "b", "o", "out.xbe", &artifacts{}))
 	errIf(t, !strings.Contains(got, "\"commit\": null") || !strings.Contains(got, "\"flavour\": \"dev\""), "manifest: %s", got)
 
@@ -572,4 +579,52 @@ func TestBytePatches(t *testing.T) {
 	if err := applyBytePatches(make([]byte, 0x100), im); err == nil {
 		t.Error("an address past the image was accepted")
 	}
+}
+
+func TestExtendKernelThunks(t *testing.T) {
+	t.Parallel()
+	// Build a minimal XBE whose .text spans xbeOrigThunkVA (0x1D6620) with 134 ordinals, then add .cave.
+	d := make([]byte, 0x2000)
+	put := func(b []byte, o int, v uint32) { binary.LittleEndian.PutUint32(b[o:], v) }
+	const base = uint32(0x10000)
+	put(d, 0x104, base)
+	put(d, 0x108, 0x400)
+	put(d, 0x10C, 0x1E0000)
+	put(d, 0x11C, 1)
+	put(d, 0x120, base+0x200)
+	put(d, 0x128, xbeOrigEntryVA^xbeEntryKey)
+	put(d, 0x14C, base+0x2c0)
+	put(d, 0x158, xbeOrigThunkVA^xbeThunkKey)
+	for i, v := range []uint32{6, xbeOrigThunkVA - 0x20, 0x1000, 0x1000, 0x1000, base + 0x260, 1, base + 0x238, base + 0x23a} {
+		put(d, 0x200+4*i, v)
+	}
+	copy(d[0x260:], ".text\x00")
+	copy(d[0x2c0:], "debug\x00")
+	for i := 0; i < xbeOrigThunkCnt; i++ {
+		put(d, 0x1020+i*4, 0x80000001+uint32(i))
+	}
+	x, cave, err := addSection(d, ".cave", 0x1000, 7)
+	fatalIf(t, err != nil, "%v", err)
+	m := nasmMap{
+		Labels: []fSym{{Name: "h7_xbe_entry", VA: cave.va + 0x10}},
+		Equ:    map[string]int64{"OCC_h7_kthunk": cave.va + 0x100},
+	}
+	fatalIf(t, extendKernelThunks(x, cave, m) != nil, "extendKernelThunks failed")
+	u := func(o int64) uint32 { v, _ := u32At(x, o); return v }
+	errIf(t, u(0x128)^xbeEntryKey != uint32(cave.va+0x10), "EntryPoint 0x%x", u(0x128)^xbeEntryKey)
+	errIf(t, u(0x158)^xbeThunkKey != uint32(cave.va+0x100), "KernelImageThunkAddress 0x%x", u(0x158)^xbeThunkKey)
+	off := cave.raw + 0x100
+	errIf(t, u(off) != 0x80000001 || u(off+int64(xbeOrigThunkCnt*4)) != (0x80000000|extraKernelOrdinals[0]) ||
+		u(off+int64((xbeOrigThunkCnt+len(extraKernelOrdinals))*4)) != 0, "thunk slots mismatch")
+
+	// Error cases: missing symbols, mismatched header fields, out-of-cave addresses.
+	errIf(t, extendKernelThunks(x, cave, nasmMap{}) == nil, "missing h7_xbe_entry")
+	errIf(t, extendKernelThunks(x, cave, nasmMap{Labels: m.Labels}) == nil, "missing OCC_h7_kthunk")
+	bad := bytes.Clone(x)
+	put(bad, 0x128, 0)
+	errIf(t, extendKernelThunks(bad, cave, m) == nil, "bad EntryPoint")
+	bad = bytes.Clone(x)
+	put(bad, 0x158, 0)
+	errIf(t, extendKernelThunks(bad, cave, m) == nil, "bad KernelImageThunkAddress")
+	errIf(t, extendKernelThunks(d, cave, nasmMap{Labels: m.Labels, Equ: map[string]int64{"OCC_h7_kthunk": cave.va + 0xF00}}) == nil, "kthunk overflow")
 }

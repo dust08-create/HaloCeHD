@@ -400,11 +400,9 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 		}
 		res = append(res, kv{"tag", t})
 	}
-	var defines []string
+	defines := r.cDefines(flavour, on, getenv)
 	if a.defSet {
 		defines = splitDefines(a.defines)
-	} else {
-		defines = r.cDefines(flavour, on, getenv)
 	}
 	optArg := ""
 	if a.optSet {
@@ -428,9 +426,12 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 		}
 		layer = append(layer, kv{s.Path, r.layerFlags(cc, cflags, s, defines, a.root)})
 	}
+	if defines == nil {
+		defines = []string{}
+	}
 	return append(res,
 		kv{"flavour", flavour.Name},
-		kv{"c_defines", nonNil(defines)},
+		kv{"c_defines", defines},
 		kv{"asm_defines", r.asmDefines(flavour, on, getenv)},
 		kv{"occ_off", r.occOff(defines)},
 		kv{"cave_size", cave},
@@ -445,13 +446,6 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 		kv{"int_only", intOnly},
 		kv{"layer_flags", layer},
 	).json() + "\n", nil
-}
-
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
 }
 
 func optList(l []string) string {

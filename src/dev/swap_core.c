@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
- * swap_core.c - #895 (S5c of #806): the pure and kernel-call parts of the switch to our kernel, as the game's own MIT code (#included by swap.c; --det-ctr dev builds only, 0 bytes in
- * release, playtest and a normal dev build).
+ * swap_core.c - #895 (S5c of #806): the pure and kernel-call parts of the switch to our kernel, as the game's own MIT code (#included by swap.c; every flavour, inside the boot-only section H7BOOT,
+ * #889 S5e: 0 bytes in the resident cave).
  *
  * Clean room. Written from the behaviour in docs/modules/loader.md, the hand-over record's format (the kernel's titles/hand_over_record.h: fields, magics, lengths), FIPS 180-4 (SHA-256),
  * the PE format, and what the PC tests (tools/xbepack/kswap_test.go, cave_test.go, parts_test.go, probe1_test.go's hand-over checks) demand of it. What was read of loader/ and the kernel
