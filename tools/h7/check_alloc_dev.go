@@ -117,20 +117,18 @@ func parseAllocators(text string) (*allocList, error) {
 
 // allocNumval is the value of a C / nasm numeric spelling: 0x1D6728, 1D6728h, 1926952. C suffixes u and l are dropped by the caller.
 func allocNumval(s string) (uint64, bool) {
+	c := strings.ReplaceAll(s, "_", "")
 	var v uint64
 	var err error
 	switch {
-	case len(s) > 2 && (s[:2] == "0x" || s[:2] == "0X"):
-		v, err = strconv.ParseUint(strings.ReplaceAll(s[2:], "_", ""), 16, 64)
-	case len(s) > 1 && (s[len(s)-1] == 'h' || s[len(s)-1] == 'H') && s[0] >= '0' && s[0] <= '9':
-		v, err = strconv.ParseUint(strings.ReplaceAll(s[:len(s)-1], "_", ""), 16, 64)
+	case len(c) > 2 && (c[:2] == "0x" || c[:2] == "0X"):
+		v, err = strconv.ParseUint(c[2:], 16, 64)
+	case len(c) > 1 && (c[len(c)-1] == 'h' || c[len(c)-1] == 'H') && c[0] >= '0' && c[0] <= '9':
+		v, err = strconv.ParseUint(c[:len(c)-1], 16, 64)
 	default:
-		if s == "" || strings.Trim(s, "0123456789_") != "" {
-			return 0, false
-		}
-		v, err = strconv.ParseUint(strings.ReplaceAll(s, "_", ""), 10, 64)
+		v, err = strconv.ParseUint(c, 10, 64)
 	}
-	return v, err == nil
+	return v, c != "" && err == nil
 }
 
 // ---- finding the sites in a text ----
@@ -304,11 +302,8 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 			}
 		}
 	}
-	all := map[allocSiteKey]allocSite{}
-	for k, s := range dev {
-		if !release[k] {
-			all[k] = s
-		}
+	for k := range release {
+		delete(dev, k)
 	}
 
 	// 2. the files of src/dev and src/playtest, as written
@@ -329,8 +324,8 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 		}
 		for _, s := range l.sites(v) {
 			s.Raw = true
-			if _, ok := all[s.allocSiteKey]; !ok || !all[s.allocSiteKey].Raw {
-				all[s.allocSiteKey] = s
+			if !dev[s.allocSiteKey].Raw {
+				dev[s.allocSiteKey] = s
 			}
 		}
 	}
@@ -343,10 +338,10 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 			Fix: "use %ifdef / %ifndef / %else on a flavour define here, or move the condition into a %define"})
 	}
 	regionHeld := 0
-	for _, k := range slices.SortedFunc(maps.Keys(all), func(a, b allocSiteKey) int {
+	for _, k := range slices.SortedFunc(maps.Keys(dev), func(a, b allocSiteKey) int {
 		return cmp.Or(a.compare(b.allocOrigin), cmp.Compare(a.Tok, b.Tok))
 	}) {
-		s := all[k]
+		s := dev[k]
 		if s.Row.Class == "kernel" && k.File == l.regionFile && s.Func == l.regionFunc {
 			regionHeld++
 			continue

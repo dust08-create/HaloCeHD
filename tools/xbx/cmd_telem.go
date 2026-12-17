@@ -333,7 +333,8 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 					if err != nil {
 						return c.FailErr(err)
 					}
-					fmt.Fprintln(c.Out, strings.Join(colNames(cols), "\t"))
+					put := func(s []string) { fmt.Fprintln(c.Out, strings.Join(s, "\t")) }
+					put(colNames(cols))
 					end := time.Now().Add(time.Duration(*secs) * time.Second)
 					n := 0
 					if si.Kind == xkRing {
@@ -348,7 +349,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 							}
 							cur = rp.Next
 							for _, rec := range rp.Recs {
-								fmt.Fprintln(c.Out, strings.Join(rowOf(si, cols, rec), "\t"))
+								put(rowOf(si, cols, rec))
 								n++
 							}
 							if rp.Lost > 0 {
@@ -377,7 +378,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 										n++
 									}
 								} else {
-									fmt.Fprintln(c.Out, strings.Join(row, "\t"))
+									put(row)
 									n++
 								}
 								last = row
@@ -572,8 +573,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	out.json["files"] = files
 	out.json["lost_batches"] = lost
 	if fr, ok := findStream(want, "frame"); ok {
-		sum := summarizeFrames(fr, recs["frame"], &b)
-		out.json["frames"] = sum
+		out.json["frames"] = summarizeFrames(fr, recs["frame"], &b)
 	}
 	if delta := counterDelta(ctr0, ctr1); len(delta) > 0 {
 		m := map[string]uint64{}
