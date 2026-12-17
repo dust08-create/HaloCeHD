@@ -377,6 +377,49 @@ static u32 tl_readable(u32 addr, u32 len)
     }
     return 1;
 }
+/* ---- #800: the high-water mark of Halo's main thread stack (512 KB; dev only, 0 B in release and playtest). kern_boot (kernel_init, on the main
+ * thread) calls stk_paint first: it reads the thread's own bounds from its NT_TIB (fs:[4] StackBase, fs:[8] StackLimit) and fills
+ * [StackLimit, ESP - 4096) with STK_CANARY. Nothing is read per frame: `xbx poke stk_req 1` asks telem_net_tick (game thread) for one scan, which
+ * walks up from StackLimit to the first dword that is not the canary; `xbx peek` then reads the result:
+ *   g_stk_total_bytes  StackBase - StackLimit (the stack's size; 0x80000 expected)
+ *   g_stk_peak_bytes   StackBase - the lowest touched dword: the deepest the stack has been since boot (interrupts and DPCs that ran on it included)
+ *   g_stk_free_bytes   never touched since boot (the reclaim candidate, before any safety margin)
+ *   g_stk_st           0 not painted, 1 painted, 2 refused (bounds out of range or ESP not inside them), 3 refused (a page not valid)
+ *   g_stk_scans        scans done (each poke of stk_req adds one once the scan ran)
+ * The mark is a lower bound of real use: a local that is reserved but never written leaves the canary, and so does a written dword that happens to
+ * equal it. A peak equal to StackBase - g_stk_paint_top means nothing ran below the boot frame's margin yet. Boot-time cost: one rep stosd over at
+ * most ~0.5 MB. Integer only (no SSE / MMX). SIMD: rejected (a once-per-boot fill and an on-demand scan). */
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+#pragma GCC optimize("Os")
+#define STK_CANARY 0xA55A5AA5u
+#define STK_MARGIN 4096u                  /* left alone below the painter's own ESP */
+#define STK_MAXSZ  0x200000u              /* bounds that span more than 2 MB are not a thread stack: refused */
+u32 g_stk_total_bytes, g_stk_peak_bytes, g_stk_free_bytes, g_stk_st, g_stk_scans, g_stk_base, g_stk_limit, g_stk_paint_top;
+u32 stk_req;                              /* PC poke: 1 = scan once (telem_net_tick clears it) */
+void stk_paint(void)
+{
+    u32 base, limit, esp, top, n;
+    __asm__ volatile("movl %%fs:4, %0\n\tmovl %%fs:8, %1\n\tmovl %%esp, %2" : "=r"(base), "=r"(limit), "=r"(esp));
+    g_stk_base = base; g_stk_limit = limit;
+    if (limit >= base || base - limit > STK_MAXSZ || esp <= limit || esp > base || esp - limit <= STK_MARGIN) { g_stk_st = 2u; return; }
+    g_stk_total_bytes = base - limit;
+    top = (esp - STK_MARGIN) & ~3u;
+    if (!tl_readable(limit, top - limit)) { g_stk_st = 3u; return; }
+    n = (top - limit) >> 2;
+    __asm__ volatile("rep stosl" : "+D"(limit), "+c"(n) : "a"(STK_CANARY) : "memory");
+    g_stk_paint_top = top;
+    g_stk_st = 1u;
+}
+static void stk_scan(void)
+{
+    const u32 *p = (const u32 *)g_stk_limit, *e = (const u32 *)g_stk_paint_top;
+    while (p < e && *p == STK_CANARY) p++;
+    g_stk_free_bytes = (u32)p - g_stk_limit;
+    g_stk_peak_bytes = g_stk_base - (u32)p;
+    g_stk_scans++;
+}
+#pragma GCC pop_options
 struct tl_astr { u16 len, max; char *buf; };
 struct tl_oattr { void *root; struct tl_astr *name; u32 attr; };
 struct tl_iosb { u32 status, info; };
@@ -733,6 +776,7 @@ void telem_net_tick(void)
     tl_at(TW_TICK);
     prof_service();
     if (cbsp_req) { u32 n = cbsp_req; cbsp_req = 0; cbsp_selftest(n > 4096u ? 4096u : n); }
+    if (stk_req) { stk_req = 0; if (g_stk_st == 1u) stk_scan(); }   /* #800: one stack high-water scan, only when asked */
     gown_frame();                                 /* CHECK mode frame scan / counters */
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
