@@ -131,6 +131,7 @@ static int test_pool(void)
     big = uibake_pool_alloc(&pool, 120u * 1024u);
     expect_true("pool coalesce big", big != NULL);
     uibake_pool_free(&pool, big);
+    expect_true("pool overflow guard", uibake_pool_alloc(&pool, 0xFFFFFFF8u) == NULL);
     puts(fails ? "FAILURES" : "ok");
     return fails != 0;
 }
@@ -333,6 +334,12 @@ static int test_walker_and_compose(void)
     uibake_w16(map + bdata_off + 0x04, 254u);
     expect("non-multiple-of-4 rejected", (unsigned long)(uibake_map_find_bitms(mem_read, &mctx, map, reqs, 2u, scratch, sizeof scratch) != 0), 1);
     uibake_w16(map + bdata_off + 0x04, 256u);
+    uibake_w16(map + bdata_off + 0x14, 17u);
+    expect("mips>16 rejected", (unsigned long)(uibake_map_find_bitms(mem_read, &mctx, map, reqs, 2u, scratch, sizeof scratch) != 0), 1);
+    uibake_w16(map + bdata_off + 0x14, 0u);
+    uibake_w32(map + bdata_off + 0x18, 0xFFFFF000u);
+    expect("px_off wrap rejected", (unsigned long)(uibake_map_find_bitms(mem_read, &mctx, map, reqs, 2u, scratch, sizeof scratch) != 0), 1);
+    uibake_w32(map + bdata_off + 0x18, px_d0);
 
     expect("compose ok", (unsigned long)(uibake_compose_leave_game(
         map + px_d0, map + px_d1, map + px_m0, 256u, 64u, 0u, 0u,

@@ -202,18 +202,36 @@ static s32 uibake_inflate_to_z(void *hs, void *hd, const u8 *hdr, u32 src_size, 
     return dst_pos == decomp_sz ? 0 : -6;
 }
 
+/* Build "<XeImageFileName folder>\\maps\\ui.map" in buf (cap bytes), returning its length (0 on failure).
+ * Avoids any hardcoded D:\maps\ui.map literal (h7 check dpath) and works on direct autoboot + every BIOS including StellarOS. */
+static u32 uibake_src_path(char *buf, u32 cap)
+{
+    static const char rel[] = "maps\\ui.map";
+    const struct fx_astr *img = (const struct fx_astr *)kthunk[K_IMAGENAME];
+    u32 n, i;
+    if (!img || !img->buf || !img->len) return 0;
+    for (n = img->len; n && img->buf[n - 1u] != '\\'; n--) ;
+    if (!n || n + sizeof rel > cap) return 0;
+    for (i = 0; i < n; i++) buf[i] = img->buf[i];
+    for (i = 0; i < sizeof rel; i++) buf[n + i] = rel[i];
+    return n + sizeof rel - 1u;
+}
+
 void uibake_run(void)
 {
-    static const char src[] = "\\??\\D:\\maps\\ui.map";
     static const char dst[] = "\\??\\Z:\\cache002.map";         /* slot 2 = ui.map; Z: is mounted at kernel_init on Cerbios and OXOS (#898) */
+#if defined(TELEM) || defined(PLAYTEST)
+    static const char src_fallback[] = "\\??\\D:\\maps\\ui.map"; /* dev/playtest launched from a subfolder (e.g. h720dev\xbx\) */
+#endif
     static const char tag_demos[] = "ui\\shell\\main_menu\\menu_game_demos";
     static const char tag_multi[] = "ui\\shell\\main_menu\\menu_multiplayer";
+    static char src[288];
     static u8 hdr[UIBAKE_HDR_BYTES];                            /* static: 2 KB stays off the boot stack, in H7BOOT bss freed after boot */
     struct uibake_bitm_req reqs[2];
     void *hs = 0, *hd = 0;
     u8 *arena = 0;
     s32 st;
-    u32 got, size, mtime_lo, mtime_hi, arena_va = 0, crc, sz0, sz1, m0_sz;
+    u32 got, size, mtime_lo, mtime_hi, arena_va = 0, crc, sz0, sz1, m0_sz, src_len;
 
     uibake_state = UIBAKE_ERR_META; uibake_err = 0;
     if (!kthunk[K_NTCREATE] || !kthunk[K_NTREAD] || !kthunk[K_NTCLOSE] || !kthunk[K_MMALLOC] ||
@@ -222,7 +240,11 @@ void uibake_run(void)
         return;
     }
 
-    st = sw_open(src, sizeof src - 1u, 1u, 0x60u, &hs);
+    src_len = uibake_src_path(src, sizeof src);
+    st = src_len ? sw_open(src, src_len, 1u, 0x60u, &hs) : (s32)0xC000003Au;
+#if defined(TELEM) || defined(PLAYTEST)
+    if (st < 0 || !hs) st = sw_open(src_fallback, sizeof src_fallback - 1u, 1u, 0x60u, &hs);
+#endif
     if (st < 0 || !hs) { uibake_state = UIBAKE_ERR_SRC; uibake_err = st < 0 ? (u32)st : 0xC0000001u; return; }
     st = uibake_src_meta(hs, &size, &mtime_lo, &mtime_hi);
     if (st < 0) { sw_close(hs); uibake_err = (u32)st; return; }
@@ -288,7 +310,7 @@ void uibake_run(void)
     m0_sz = uibake_dxt3_mip_bytes(reqs[0].sub[0].width, reqs[0].sub[0].height, 1u);
     sz0 = uibake_dxt3_mip_bytes(reqs[0].sub[0].width, reqs[0].sub[0].height, reqs[0].sub[0].mipmap_count);
     sz1 = uibake_dxt3_mip_bytes(reqs[0].sub[1].width, reqs[0].sub[1].height, reqs[0].sub[1].mipmap_count);
-    if (m0_sz > 24576u || sz0 > 24576u || sz1 > 24576u) {
+    if (m0_sz > 16384u || sz0 > 24576u || sz1 > 24576u) {
         uibake_state = UIBAKE_ERR_BAKE;
         uibake_err = (u32)-22;
         goto out;

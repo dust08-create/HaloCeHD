@@ -99,8 +99,10 @@ static __attribute__((unused)) void uibake_pool_init(struct uibake_pool *p, void
 
 static __attribute__((unused)) void *uibake_pool_alloc(struct uibake_pool *p, u32 bytes)
 {
-    u32 need = (bytes + 7u) & ~7u;
+    u32 need;
     u8 *cur_p;
+    if (bytes > 0xFFFFFFF0u) return 0;
+    need = (bytes + 7u) & ~7u;
     if (need < 8u) need = 8u;
     for (cur_p = p->base; cur_p + 8u <= p->end; ) {
         struct uibake_pblk *cur = (struct uibake_pblk *)cur_p;
@@ -161,6 +163,7 @@ struct uibake_bitm_req {
 static u32 uibake_dxt3_mip_bytes(u32 w, u32 h, u32 mipmap_count)
 {
     u32 levels = mipmap_count ? mipmap_count : 1u, total = 0, m;
+    if (levels > 16u) levels = 16u;
     for (m = 0; m < levels; m++) {
         u32 mw = w >> m, mh = h >> m;
         if (mw < 4u) mw = 4u;
@@ -196,13 +199,13 @@ static __attribute__((unused)) s32 uibake_map_find_bitms(
     if (!rd || !hdr || !reqs || !nreq) return -1;
     decomp_sz = uibake_r32(hdr + 0x08);
     index_off = uibake_r32(hdr + 0x10);
-    if (index_off < UIBAKE_HDR_BYTES || index_off + sizeof ih > decomp_sz) return -2;
+    if (decomp_sz < UIBAKE_HDR_BYTES + sizeof ih || index_off < UIBAKE_HDR_BYTES || index_off > decomp_sz - sizeof ih) return -2;
     if (rd(ctx, index_off, ih, sizeof ih) != 0) return -3;
     if (uibake_r32(ih + 0x20) != 0x74616773u) return -4;       /* 'tags' */
     tag_arr_va = uibake_r32(ih + 0x00);
     tag_count = uibake_r32(ih + 0x0C);
     tag_arr_off = index_off + 0x24u;
-    if (!tag_count || tag_count > 4096u || tag_arr_off + tag_count * 32u > decomp_sz) return -5;
+    if (!tag_count || tag_count > 4096u || tag_count * 32u > decomp_sz - tag_arr_off) return -5;
     if (tag_arr_va < tag_arr_off) return -6;
     meta_magic = tag_arr_va - tag_arr_off;
     for (i = 0; i < nreq; i++) { reqs[i].found = 0; reqs[i].count = 0; }
@@ -220,7 +223,7 @@ static __attribute__((unused)) s32 uibake_map_find_bitms(
         if (name_va < meta_magic || data_va < meta_magic) continue;
         name_off = name_va - meta_magic;
         data_off = data_va - meta_magic;
-        if (name_off >= decomp_sz || data_off + sizeof btag > decomp_sz) continue;
+        if (name_off >= decomp_sz || data_off > decomp_sz - sizeof btag) continue;
         {
             u32 nlen = decomp_sz - name_off;
             if (nlen > sizeof nm) nlen = sizeof nm;
@@ -234,7 +237,7 @@ static __attribute__((unused)) s32 uibake_map_find_bitms(
             ptr_va = uibake_r32(btag + 0x64);
             if (!cnt || cnt > 64u || ptr_va < meta_magic) return -9;
             ptr_off = ptr_va - meta_magic;
-            if (ptr_off + cnt * 48u > decomp_sz) return -10;
+            if (cnt * 48u > decomp_sz || ptr_off > decomp_sz - cnt * 48u) return -10;
             sub_n = cnt > 2u ? 2u : cnt;
             for (j = 0; j < sub_n; j++) {
                 u16 w, h, btype, fmt, mips;
@@ -247,9 +250,9 @@ static __attribute__((unused)) s32 uibake_map_find_bitms(
                 mips = uibake_r16(bdata + 0x14);
                 px_off = uibake_r32(bdata + 0x18);
                 px_sz = uibake_r32(bdata + 0x1C);
-                if (btype != 0 || fmt != 15u || (w & 3u) || (h & 3u) || !w || !h || w > UIBAKE_MAX_W || h > UIBAKE_MAX_H) return -12;
+                if (btype != 0 || fmt != 15u || (w & 3u) || (h & 3u) || !w || !h || w > UIBAKE_MAX_W || h > UIBAKE_MAX_H || mips > 16u) return -12;
                 min_sz = uibake_dxt3_mip_bytes(w, h, mips);
-                if (px_off < UIBAKE_HDR_BYTES || px_sz < min_sz || px_off + px_sz > decomp_sz || px_off + px_sz < px_off) return -13;
+                if (px_off < UIBAKE_HDR_BYTES || px_off >= decomp_sz || px_sz < min_sz || px_sz > decomp_sz - px_off) return -13;
                 reqs[k].sub[j].width = w;
                 reqs[k].sub[j].height = h;
                 reqs[k].sub[j].format = fmt;
@@ -402,6 +405,7 @@ static __attribute__((unused)) u32 uibake_dxt3_encode_mips(const u8 *rgba, u32 w
 {
     u32 levels = mipmap_count ? mipmap_count : 1u, m, off = 0, cw = w, ch = h;
     const u8 *cur = rgba;
+    if (levels > 16u) levels = 16u;
     for (m = 0; m < levels; m++) {
         u32 nw = (w >> m) ? (w >> m) : 1u;
         u32 nh = (h >> m) ? (h >> m) : 1u;
@@ -579,7 +583,7 @@ static __attribute__((unused)) s32 uibake_compose_leave_game(
     u32 gap[6];
     const struct uibake_glyph *seq[6];
     if (!dxt3_demos0 || !dxt3_multi0 || !rgba_a || !rgba_b || !scratch || !out_dxt3_0 || !out_dxt3_1) return -1;
-    if (w < 128u || h < 32u || w > UIBAKE_MAX_W || h > UIBAKE_MAX_H || scratch_sz < mask_sz + 16384u) return -2;
+    if (w < 128u || h < 32u || w > UIBAKE_MAX_W || h > UIBAKE_MAX_H || mask_sz > 16384u || scratch_sz < mask_sz + 16384u) return -2;
 
     mask = scratch;
     gpool = scratch + mask_sz;
