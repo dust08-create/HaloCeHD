@@ -84,6 +84,19 @@ present_hook:
     mov     [g_res_pending], eax
 .nsw:
 %endif
+%ifdef TELEM
+    cld                                   ; #147: BACK+RIGHT 16-bit vs 32-bit quarter A/B switch (dev builds)
+    push    ab_slots
+    call    OCC_ar_q16_ab_tick
+    add     esp, 4
+    test    eax, eax
+    jz      .qnsw
+    cmp     dword [g_res_pending], -1
+    jne     .qnsw
+    mov     eax, [g_res_cur]
+    mov     [g_res_pending], eax
+.qnsw:
+%endif
 %ifdef DETCTR                                 ; (#796: the empty pass is a --det-ctr build's)
     cmp     dword [OCC_gpass_on], 0       ; (6): empty pass span meter (frame-2 readback)
     je      .ngp

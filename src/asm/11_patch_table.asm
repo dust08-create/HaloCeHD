@@ -82,6 +82,10 @@ static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and
 
     ; --- RESOLUTION SWITCHING  - see PART 3
     ; Present call sites -> present_hook: build-time rel32 rows in src/recipe/image.tsv (task-186)
+    ; active-camo quarter snapshot dithering + 16-bit quarter DESTALPHA -> CONSTALPHA (#147)
+    PATCH_D32 0x06676B, 0x07D220 - (0x06676A + 5), camo_snap_hook - (0x06676A + 5)
+    PATCH     0x1820A0, {0xA1, 0x00, 0xF8, 0x18, 0x00}, {0xE9, 0, 0, 0, 0}
+    PATCH_D32 0x1820A1, 0, rs_simple_hook - (0x1820A0 + 5)
     ; Present AA path: backbuffer-scale texcoord hook on the 3 quad-builder calls
     ; (tried rotating 2-surface AA fronts: 0x1853B5 2->1 / 0x1854B9 3->2 ->
     ;  black screen at launch on hw. Reverted; the 2-surface AA Present copies into

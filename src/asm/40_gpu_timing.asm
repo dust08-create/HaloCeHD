@@ -279,10 +279,48 @@ gm_wb:
     cmp     byte [OCC_arena_act], 0           ; RT 2..5 share RT 6's memory in the arena -> every window
     je      .noar                             ; regenerates the water ripple map at its first water draw (stock: once per frame)
     mov     byte [0x2E350D], 1
+    mov     eax, [esp + 4]                    ; #147: sync 16-bit quarter dither / const-alpha-0 for mirror window
+    movzx   eax, word [eax]
+    call    ar_q16_sync_eax
 .noar:
     push    dword 0x0800E0
     push    dword GM_WB
     jmp     gm_common
+; #147 (D-geaa-12): remap DESTALPHA/INVDESTALPHA (0x304/0x305) -> CONSTANTALPHA/INVCONSTANTALPHA (0x8003/0x8004)
+; on SRCBLEND/DSTBLEND (0x40344/0x40348) while rendering to the 16-bit R5G6B5 quarter (BLENDCOLOR = 0).
+rs_simple_hook:
+    cmp     byte [OCC_ar_q16_rs_on], 0
+    je      .orig
+    lea     eax, [edx - 0x304]
+    cmp     eax, 1
+    ja      .orig
+    lea     eax, [ecx - 0x40344]
+    test    eax, ~4
+    jnz     .orig
+    add     edx, 0x8003 - 0x304
+.orig:
+    mov     eax, [0x18F800]
+    jmp     0x1820A5
+; #147 (D-geaa-12): enable NV2A dithering around camo_screen_snapshot (0x7D220) when the 16-bit R5G6B5 quarter is active.
+ar_q16_sync_eax:
+    pushad
+    cld
+    push    eax
+    call    OCC_ar_q16_rs_sync
+    add     esp, 4
+    popad
+    ret
+camo_snap_hook:
+    cmp     byte [OCC_arena_act], 0
+    je      .go
+    xor     eax, eax
+    inc     eax
+    call    ar_q16_sync_eax
+    call    0x07D220
+    xor     eax, eax
+    jmp     ar_q16_sync_eax
+.go:
+    jmp     0x07D220
 gm_sky:
     mov     byte [g_wb_flag], 0
 %ifdef TELEM

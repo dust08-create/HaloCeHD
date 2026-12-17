@@ -76,7 +76,7 @@ Current implementation is the S2 arena, default off (`arena_on=0`), plus MEM v0 
 
 | S2 slot | Bytes / representation | Live phases |
 |---|---|---|
-| Q | align64(W/2 × 4) × H/2; linear A8R8G8B8 quarter | mirror, shadow on mirror frames, transparents |
+| Q | align64(W/2 × 2) × H/2; linear R5G6B5 quarter (`ar_qbpp = {2, 2, 2}`, `0x0001112A`, #147) | mirror, shadow on mirror frames, transparents |
 | R6 | 87,040; 128..16 mip-chain A8R8G8B8 | transparents/water |
 | R2 / R3 | 32,768 each; R5G6B5 128×128 | shadows |
 | R4 / R5 | 16,384 each; A8R8G8B8 64×64 | post; R4 also HUD |

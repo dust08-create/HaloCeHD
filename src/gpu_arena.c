@@ -39,7 +39,7 @@
 #define AR_P_TR    4u                     /* transparents: camo snapshot, water */
 #define AR_P_POST  8u                     /* gm_post: sun glow */
 #define AR_P_HUD   16u                    /* HUD: motion sensor */
-enum { AR_Q, AR_R6, AR_R2, AR_R3, AR_R4, AR_R5, AR_NSLOT = 8 };
+enum { AR_Q, AR_R6, AR_R2, AR_R3, AR_R4, AR_R5, AR_NSLOT };
 enum { AR_H_QT, AR_H_QS, AR_H_RT, AR_NH = AR_H_RT + 13 };          /* headers: quarter texture / surface, then RT 2..6 (tex, surfaces) */
 enum { AR_ST_BYTES, AR_ST_STOCK, AR_ST_ACT, AR_ST_SW, AR_ST_REFUSE, AR_ST_WHY, AR_ST_FAIL, AR_ST_LEAK, AR_ST_GIVEF,
 #ifdef TELEM
@@ -51,26 +51,27 @@ enum { AR_ST_BYTES, AR_ST_STOCK, AR_ST_ACT, AR_ST_SW, AR_ST_REFUSE, AR_ST_WHY, A
 #define AR_ALIGN    0x1000u
 #define AR_R6_BYTES 87040u                /* 128x128 x 4 B + 64x64 + 32x32 + 16x16 (D3D's mip chain, no padding) */
 #define AR_STOCK_RT 188416u               /* RT 2..6 as D3D allocates them: whole pages (32 + 32 + 16 + 16 + 88 KB) */
-#define AR_QFMT     0x0001122Au           /* the Format D3D's CreateTexture gives the quarter (LIN_A8R8G8B8, 1 level, DMA B; Halo's own
-                                           * aliases use 0x11229): emu_arena compares it with D3D's header in every mode */
+#define AR_QFMT(c)  (0x0001002Au | ((c) << 8)) /* D3D CreateTexture linear quarter format (1 level, DMA B): 0x1112A R5G6B5 / 0x1122A A8R8G8B8 */
 #define AR_G(a)     (*(volatile u32 *)(a))
 #define AR_CREATETEX ((u32 (GC_STD *)(u32, u32, u32, u32, u32, u32, u32))0x180E60)
 #define AR_GETSURF   ((u32 (GC_STD *)(u32, u32, u32))0x184B60)
 
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
  * their element alignment only; none of them is touched by an aligned SSE load or store. */
-struct ar_slot { u32 off, bytes, live; };
-struct ar_rt { u32 g; u8 slot, w, lv, fmt; };                       /* a stock RT: texture global g, its level surfaces at g + 4 + 4 l */
-static const struct ar_rt ar_rt[5] __attribute__((aligned(4))) = {                              /* rasterizer_initialize's CreateTexture arguments (W = H) */
-    { 0x2E35BCu, AR_R2, 128u, 1u, 5u }, { 0x2E35C4u, AR_R3, 128u, 1u, 5u }, { 0x2E35CCu, AR_R4, 64u, 1u, 6u },
-    { 0x2E35D4u, AR_R5, 64u, 1u, 6u }, { 0x2E35DCu, AR_R6, 128u, 4u, 6u } };
-static const u32 ar_lay[5][3] __attribute__((aligned(4))) = {                                   /* slots R6, R2, R3, R4, R5: offset from page(Q), bytes, live */
-    { 0, AR_R6_BYTES, AR_P_TR }, { 0, 0x8000u, AR_P_SHD }, { 0x8000u, 0x8000u, AR_P_SHD }, { 0, 0x4000u, AR_P_POST | AR_P_HUD },
-    { 0x4000u, 0x4000u, AR_P_POST } };
+struct ar_slot { u32 off, bytes; u8 live; };
+struct ar_rt { u8 slot, w, lv, fmt; };                              /* a stock RT: texture global 0x2E35BC + 8 k, its level surfaces at + 4 + 4 l */
+#define AR_RTG(k)   (0x2E35BCu + 8u * (k))
+static const struct ar_rt ar_rt[5] __attribute__((aligned(4))) = {  /* rasterizer_initialize's CreateTexture arguments (W = H) */
+    { AR_R2, 128u, 1u, 5u }, { AR_R3, 128u, 1u, 5u }, { AR_R4, 64u, 1u, 6u },
+    { AR_R5, 64u, 1u, 6u }, { AR_R6, 128u, 4u, 6u } };
+static const u8 ar_lay[5][3] = {                                    /* slots R6, R2, R3, R4, R5: offset KB from page(Q), bytes KB, live */
+    { 0, 85u, AR_P_TR }, { 0, 32u, AR_P_SHD }, { 32u, 32u, AR_P_SHD }, { 0, 16u, AR_P_POST | AR_P_HUD },
+    { 16u, 16u, AR_P_POST } };
 u8 arena_on;                              /* KNOB (default 0) */
 u8 arena_act;                             /* 1 = the quarter + RT 2..6 globals point into the arena */
 u8 arena_app;                             /* the knob value the last arena_switch acted on (res_switch .same compares the knob with THIS,
                                            * not with arena_act: a refused / failed arena must not re-run the Halo side at every request) */
+u8 ar_qbpp_act;                           /* active quarter bpp (2 or 4) while arena_act is set */
 u32 arena_st[AR_ST_N] __attribute__((aligned(4)));
 static u32 ar_va, ar_bytes;
 static struct ar_slot ar_s[AR_NSLOT] __attribute__((aligned(4)));
@@ -80,13 +81,13 @@ static u32 ar_lrel[AR_NH] __attribute__((aligned(4)));                /* a surfa
 static u32 ar_page(u32 n) { return (n + 0xFFFu) & ~0xFFFu; }
 static u32 ar_hb(u32 k) { return AR_H_RT + 2u * k; }                 /* first header of stock RT k (RT 6: 5 headers) */
 
-u32 ar_place(u32 id, u32 off, u32 bytes, u32 live)
+static u32 ar_place(u32 id, u32 off, u32 bytes, u32 live)
 {
     u32 k;
     if (id >= AR_NSLOT || !bytes || !live || (off & (AR_ALIGN - 1u)) || off > ar_bytes || bytes > ar_bytes - off) return 0;
     for (k = 0; k < AR_NSLOT; k++)
         if (k != id && ar_s[k].bytes && (ar_s[k].live & live) && off < ar_s[k].off + ar_s[k].bytes && ar_s[k].off < off + bytes) return 0;
-    ar_s[id].off = off; ar_s[id].bytes = bytes; ar_s[id].live = live;
+    ar_s[id].off = off; ar_s[id].bytes = bytes; ar_s[id].live = (u8)live;
     return 1;
 }
 
@@ -98,7 +99,7 @@ static u32 ar_pitch(const struct gsurf *p)
     return (1u << (p->format >> 20 & 15u)) * (c == 5u ? 2u : 4u);
 }
 
-u32 ar_hdr(struct gsurf *h, const struct gsurf *proto, u32 type, u32 id, u32 rel)
+static u32 ar_hdr(struct gsurf *h, const struct gsurf *proto, u32 type, u32 id, u32 rel)
 {
     *h = *proto;
     h->common = type | GS_REF; h->lock = 0; h->parent = 0;
@@ -113,12 +114,13 @@ static u32 ar_stock_ok(void)
 {
     u32 k, l, t, s, c;
     for (k = 0; k < 5u; k++) {
-        t = AR_G(ar_rt[k].g); c = t ? AR_G(t) : 0;
-        if (!t || (c & 0x17FFFFFu) != (0x1040000u | (1u + ar_rt[k].lv))) { arena_st[AR_ST_WHY] = ar_rt[k].g; return 0; }
+        u32 g = AR_RTG(k);
+        t = AR_G(g); c = t ? AR_G(t) : 0;
+        if (!t || (c & 0x17FFFFFu) != (0x1040000u | (1u + ar_rt[k].lv))) { arena_st[AR_ST_WHY] = g; return 0; }
         for (l = 0; l < ar_rt[k].lv; l++) {
-            s = AR_G(ar_rt[k].g + 4u + 4u * l); c = s ? AR_G(s) : 0;
+            s = AR_G(g + 4u + 4u * l); c = s ? AR_G(s) : 0;
             if (!s || (c & 0x7FFFFFu) != 0x50001u || AR_G(s + 0x14u) != t || s == GC_D(0x40C) || s == GC_D(0x410)) {
-                arena_st[AR_ST_WHY] = ar_rt[k].g + 4u + 4u * l; return 0;
+                arena_st[AR_ST_WHY] = g + 4u + 4u * l; return 0;
             }
         }
     }
@@ -130,7 +132,7 @@ static void ar_globals(void)              /* Halo's globals -> our headers */
     u32 k, l;
     AR_G(0x2E35ACu) = (u32)&ar_h[AR_H_QT]; AR_G(0x2E35B4u) = (u32)&ar_h[AR_H_QS];
     for (k = 0; k < 5u; k++)
-        for (l = 0; l <= ar_rt[k].lv; l++) AR_G(ar_rt[k].g + 4u * l) = (u32)&ar_h[ar_hb(k) + l];
+        for (l = 0; l <= ar_rt[k].lv; l++) AR_G(AR_RTG(k) + 4u * l) = (u32)&ar_h[ar_hb(k) + l];
 }
 
 /* arena on: Halo's D3D quarter goes (as the stock path would release it), RT 2..6 headers cloned, then the stock textures Released */
@@ -140,10 +142,11 @@ static void ar_take(void)
     if ((s = AR_G(0x2E35B4u))) GC_RELEASE(s);
     if ((t = AR_G(0x2E35ACu))) GC_RELEASE(t);
     for (k = 0; k < 5u; k++) {
-        t = AR_G(ar_rt[k].g);
+        u32 g = AR_RTG(k);
+        t = AR_G(g);
         memcpy(&ar_h[ar_hb(k)], (const void *)t, 20u);              /* (a D3D texture header is 0x14 bytes) */
         for (l = 0; l < ar_rt[k].lv; l++) {
-            s = AR_G(ar_rt[k].g + 4u + 4u * l);
+            s = AR_G(g + 4u + 4u * l);
             memcpy(&ar_h[ar_hb(k) + 1u + l], (const void *)s, sizeof ar_h[0]);
             ar_lrel[ar_hb(k) + 1u + l] = AR_G(s + 4u) - AR_G(t + 4u);
             GC_RELEASE(s);
@@ -164,6 +167,7 @@ static void ar_take(void)
  * Freeing first would remove it but leave no way back when a creation fails (the block may
  * not come back, the globals would point at freed memory); the knob-off switch is a dev / diagnostic action, so the safe order wins.
  * -> 1 = given back */
+void ar_q16_rs_sync(u32 on);
 static u32 ar_give(void)
 {
     u32 k, l, t[5][5], ok = 1;
@@ -175,19 +179,18 @@ static u32 ar_give(void)
         for (l = 0; ok && l < r->lv; l++) { AR_GETSURF(t[k][0], l, (u32)&t[k][1 + l]); ok = t[k][1 + l] != 0; }
     }
     if (!ok) {
-        for (k = 0; k < 5u; k++) {
-            for (l = 1; l <= ar_rt[k].lv; l++) if (t[k][l]) GC_RELEASE(t[k][l]);
-            if (t[k][0]) GC_RELEASE(t[k][0]);
-        }
+        for (k = 0; k < 5u; k++)
+            for (l = ar_rt[k].lv + 1u; l--;) if (t[k][l]) GC_RELEASE(t[k][l]);
         arena_st[AR_ST_GIVEF]++;
         return 0;
     }
+    ar_q16_rs_sync(0u);
     for (k = 0; k < 5u; k++)
-        for (l = 0; l <= ar_rt[k].lv; l++) AR_G(ar_rt[k].g + 4u * l) = t[k][l];
+        for (l = 0; l <= ar_rt[k].lv; l++) AR_G(AR_RTG(k) + 4u * l) = t[k][l];
     if (ar_va) GS_KFREE(ar_va);
     ar_va = ar_bytes = 0;
     AR_G(0x2E35ACu) = 0; AR_G(0x2E35B4u) = 0;
-    arena_act = 0; arena_st[AR_ST_ACT] = 0; arena_st[AR_ST_BYTES] = 0;
+    arena_act = 0; ar_qbpp_act = 0; arena_st[AR_ST_ACT] = 0; arena_st[AR_ST_BYTES] = 0;
     return 1;
 }
 
@@ -197,22 +200,63 @@ static u32 ar_give(void)
  * by the mode's height), so a later stage (S6 / M5: the accepted 16-bit mirror + cloak, 640x360 R5G6B5 = 460,800 B at 720P) halves it
  * by changing one row. 4 = LIN_A8R8G8B8 today; any other value is refused at the switch (the quarter header is still the 32-bit one
  * D3D makes: AR_QFMT) and counted in AR_ST_FAIL until that stage changes the header format with it. */
-u8 ar_qbpp[3] = { 4u, 4u, 4u };                                     /* h <= 576, h <= 720, larger (not const: review t215 F9, emu_shb
-                                                                     * pokes a row to 2 and checks the refusal below) */
+u8 ar_qbpp[3] = { 2u, 2u, 2u };                                     /* #147 (D-geaa-12): 16-bit R5G6B5 quarter per mode (h<=576, h<=720, >720); 4 = 32-bit A/B */
+u8 ar_q16_rs_on;
+static u32 ar_q16_sv[2];
+
+/* #147 (D-geaa-12): 16-bit mirror/camo pass render-state guard (NV2A dithering + constant alpha 0).
+ * Called at gm_wb (mirror_win) and camo_snap_hook (0x7D220) so D3D's shadow stays truthful. */
+void ar_q16_rs_sync(u32 on)
+{
+    u32 i, want = on && arena_act && ar_qbpp_act == 2u;
+    if (want == ar_q16_rs_on) return;
+    ar_q16_rs_on = (u8)want;
+    for (i = 0; i < 2u; i++) {
+        u32 r = 65u + 10u * i;
+        if (want) ar_q16_sv[i] = GC_RS[r];
+        GC_SETRS(r, want ? (i ^ 1u) : ar_q16_sv[i]);
+    }
+}
+
+/* Map DESTALPHA / INVDESTALPHA to CONSTANTALPHA (0) / INVCONSTANTALPHA (1) on 16-bit R5G6B5 quarter. */
+static inline u32 ar_q16_blend_map(u32 blend)
+{
+    if (ar_q16_rs_on && (blend - 0x304u) < 2u) return blend + (0x8003u - 0x304u);
+    return blend;
+}
+
+#if defined(TELEM)
+/* #147 (D-proc-26): live BACK+RIGHT A/B toggle between 16-bit R5G6B5 (ON) and 32-bit A8R8G8B8 (OFF) quarter. */
+u8 ar_q16_rb = 1u;
+static u8 ar_q16_rb_last = 1u;
+const char ar_q16_lbl[4] = "Q16";
+u32 ar_q16_ab_tick(u32 *abs)
+{
+    if (!abs) return 0;
+    if (!abs[0]) { abs[0] = (u32)&ar_q16_rb; abs[1] = (u32)ar_q16_lbl; }
+    if (ar_q16_rb != ar_q16_rb_last) {
+        u8 nb = ar_q16_rb ? 2u : 4u;
+        ar_q16_rb_last = ar_q16_rb;
+        ar_qbpp[0] = ar_qbpp[1] = ar_qbpp[2] = nb;
+        arena_on = 1u; arena_app = 0xFFu;                           /* force GPU-idle same-mode res_switch */
+        return 1u;
+    }
+    return 0;
+}
+#endif
+
 static void mm_mode(void);
 static u32 ar_switch(u32 w, u32 h)
 {
     u32 qb = ar_qbpp[h <= 576u ? 0 : h <= 720u ? 1 : 2];
-    u32 qw, qh, qp, q, need, k, l, ok;
-    if (qb != 4u) {
-        arena_st[AR_ST_FAIL]++; if (!arena_act || ar_give()) return 0;
-        qb = 4u;          /* task 220g: give-back failed, the arena stays: rebuild with the 32-bit quarter its AR_QFMT header describes (qb 2 overran RT 2..6) */
-    }
-    qw = w >> 1; qh = h >> 1; qp = (qw * qb + 63u) & ~63u; q = ar_page(qp * qh); need = q + ar_page(AR_R6_BYTES);
-    if (!arena_on) {
+    u32 qw, qh, qp, q, need, k, l, ok, qc, bad = qb != 2u && qb != 4u;
+    if (bad) arena_st[AR_ST_FAIL]++;
+    if (!arena_on || bad) {
         if (!arena_act || ar_give()) return 0;
-        /* give-back failed (ar_give): stay in arena mode, rebuild below for this mode */
+        if (bad) qb = 4u;          /* give-back failed, the arena stays: fall back to safe 32-bit quarter */
     }
+    qc = qb == 2u ? GS_LIN_R5G6B5 : GS_LIN_A8R8G8B8;
+    qw = w >> 1; qh = h >> 1; qp = (qw * qb + 63u) & ~63u; q = ar_page(qp * qh); need = q + ar_page(AR_R6_BYTES);
     if (!arena_act) {
         if (!ar_stock_ok()) { arena_st[AR_ST_REFUSE]++; return 0; }
         ar_take();
@@ -221,9 +265,9 @@ static u32 ar_switch(u32 w, u32 h)
     if (!ar_va) { ar_va = GS_KALLOC(need, 0, GS_HIGHEST, 0x4000, 0x404); ar_bytes = need; }
     memset(ar_s, 0, sizeof ar_s);
     ok = ar_va && ar_place(AR_Q, 0, qp * qh, AR_P_MIR | AR_P_SHD | AR_P_TR) &&
-         gsurf_hdr(&ar_h[AR_H_QT], GS_TEXTURE, GS_LIN_A8R8G8B8, ar_va, qw, qh, qp);
-    for (k = 0; ok && k < 5u; k++) ok = ar_place(AR_R6 + k, q + ar_lay[k][0], ar_lay[k][1], ar_lay[k][2]);
-    ar_h[AR_H_QT].format = AR_QFMT; ar_h[AR_H_QS] = ar_h[AR_H_QT];
+         gsurf_hdr(&ar_h[AR_H_QT], GS_TEXTURE, qc, ar_va, qw, qh, qp);
+    for (k = 0; ok && k < 5u; k++) ok = ar_place(AR_R6 + k, q + ((u32)ar_lay[k][0] << 10), (u32)ar_lay[k][1] << 10, ar_lay[k][2]);
+    ar_h[AR_H_QT].format = AR_QFMT(qc); ar_h[AR_H_QS] = ar_h[AR_H_QT];
     ar_h[AR_H_QS].common = GS_SURFACE | GS_REF; ar_h[AR_H_QS].parent = (u32)&ar_h[AR_H_QT];
     for (k = 0; ok && k < 5u; k++) {
         struct gsurf *t = &ar_h[ar_hb(k)];
@@ -235,7 +279,10 @@ static u32 ar_switch(u32 w, u32 h)
     }
     if (!ok) { arena_st[AR_ST_FAIL]++; if (ar_give()) return 0; }       /* (give-back failed too: arena kept, see ar_give) */
     ar_globals();
-    arena_st[AR_ST_BYTES] = ar_bytes; arena_st[AR_ST_STOCK] = q + AR_STOCK_RT; arena_st[AR_ST_ACT] = 1; arena_st[AR_ST_SW]++;
+    ar_qbpp_act = (u8)qb;
+    arena_st[AR_ST_BYTES] = ar_bytes;
+    arena_st[AR_ST_STOCK] = ar_page(((qw * 4u + 63u) & ~63u) * qh) + AR_STOCK_RT;
+    arena_st[AR_ST_ACT] = 1; arena_st[AR_ST_SW]++;
     mm_mode();
     return 1;
 }
@@ -301,15 +348,16 @@ struct mm_batch { u16 n, kept, demoted, dropped; u16 h; u8 set, rmax, rounds, op
 #define MM_NBM     2u
 _Static_assert(((AR_R6_BYTES + 0xFFFu) & ~0xFFFu) >= MM_NBM * 0x8000u && ((AR_R6_BYTES + 0xFFFu) & ~0xFFFu) < 2u * MM_NBM * 0x8000u,
                "the mirror-frame span holds exactly MM_NBM 32 KB blocks (as a power of two)");
-struct mm_set { u32 off, h, nb, ck; struct gsurf draw; struct gsurf *t; }; /* ck = draw Data ^ Format (TELEM I3) */
+struct mm_set { u32 off, ck; u16 h; struct gsurf draw; }; /* ck = draw Data ^ Format (TELEM I3) */
 u16 mm_hmax = 2048u;                      /* TABLE VALUE (E1b, design 7.1 (6)): the largest atlas height; a failed 2048 on the console
                                            * steps it to 1024 / 512 (poke OCC_mm_hmax). The batch knob shb_on stays 0 until E1b passes */
 static struct gsurf mm_t0[5u * MM_NB] __attribute__((aligned(4))), mm_t1[5u * MM_NBM] __attribute__((aligned(4)));
-static struct mm_set mm_s[2] __attribute__((aligned(4))) = { { 0xFFFFFFFFu, 0, MM_NB, 0, { 0 }, mm_t0 }, { 0xFFFFFFFFu, 0, MM_NBM, 0, { 0 }, mm_t1 } };
-                                          /* [0] non-mirror base, [1] mirror-frame base (both built lazily per base) */
-static struct gsurf *mm_th(const struct mm_set *s, u8 out) { return &s->t[out < 16u ? out : s->nb + (out - 16u)]; }
-static u16 mm_gen = 1u, mm_live_gen;      /* the one batch grant: gen of the live grant (0 = none) */
+static struct mm_set mm_s[2] __attribute__((aligned(4)));  /* [0] non-mirror base, [1] mirror-frame base (both built lazily per base) */
+static u32 mm_nb(const struct mm_set *s) { return s == &mm_s[0] ? MM_NB : MM_NBM; }
+static u16 mm_gen, mm_live_gen;           /* the one batch grant: gen of the live grant (0 = none) */
+#ifdef TELEM
 static u32 mm_loff, mm_lbytes;            /* its range in the block */
+#endif
 
 u32 mm_q_live(void)
 {
@@ -317,44 +365,50 @@ u32 mm_q_live(void)
 }
 static void mm_mode(void)                 /* res_halo_apply on a real switch (arena built): every grant invalid, headers rebuilt */
 {
-    mm_s[0].off = mm_s[1].off = 0xFFFFFFFFu; mm_s[0].h = mm_s[1].h = 0;
+    mm_s[0].h = mm_s[1].h = 0;
     mm_gen++; mm_live_gen = 0;
 }
-static u32 mm_isz(u8 out) { return out < 16u ? 128u : 64u; }
 /* R5G6B5 swizzled header over block offset off; Format cloned from Halo's own RT 2. */
 static u32 mm_hdr(struct gsurf *d, u32 type, u32 off, u32 ww, u32 hh)
 {
     const struct gsurf *p = &ar_h[ar_hb(0)];                       /* RT 2 texture header (R5G6B5 swz 128, 1 level) */
-    u32 lw = 0, lh = 0;
-    while ((1u << lw) < ww) lw++;
-    while ((1u << lh) < hh) lh++;
+    u32 lw = (u32)__builtin_ctz(ww), lh = (u32)__builtin_ctz(hh);
     d->common = type | GS_REF; d->lock = 0; d->parent = 0; d->size = 0;
     d->format = (p->format & ~0x0FF00000u) | lw << 20 | lh << 24;
     d->data = (ar_va + off) & 0x0FFFFFFFu;
-    return ar_pitch(d) >= 64u && off + ww * hh * 2u <= ar_bytes;
+    return off + ww * hh * 2u <= ar_bytes;
 }
 static u32 mm_build(struct mm_set *s, u32 off, u32 h)
 {
-    u32 b, q, bb = 0x8000u;                                   /* bytes of a 128 x 128 block */
-    if (s->off == off && s->h == h) return 1;
-    if (h > 128u * s->nb || !mm_hdr(&s->draw, GS_SURFACE, off, 128u, h)) return 0;
-    for (b = 0; b < s->nb; b++) {
-        if (off + (b + 1u) * bb > ar_bytes) { memset(mm_th(s, (u8)b), 0, sizeof s->t[0]); memset(mm_th(s, (u8)MM_H64(b, 0)), 0, 4u * sizeof s->t[0]); continue; }
-        mm_hdr(mm_th(s, (u8)b), GS_TEXTURE, off + b * bb, 128u, 128u);
-        for (q = 0; q < 4u; q++) mm_hdr(mm_th(s, (u8)MM_H64(b, q)), GS_TEXTURE, off + b * bb + q * (bb / 4u), 64u, 64u);
+    u32 b, q, bb = 0x8000u, nb = mm_nb(s);                    /* bytes of a 128 x 128 block */
+    struct gsurf *t = s == &mm_s[0] ? mm_t0 : mm_t1;
+    if (s->h == h && s->off == off) return 1;
+    if (h > 128u * nb || !mm_hdr(&s->draw, GS_SURFACE, off, 128u, h)) return 0;
+    for (b = 0; b < nb; b++) {
+        if (off + (b + 1u) * bb > ar_bytes) { memset(&t[b], 0, sizeof t[0]); memset(&t[nb + 4u * b], 0, 4u * sizeof t[0]); continue; }
+        mm_hdr(&t[b], GS_TEXTURE, off + b * bb, 128u, 128u);
+        for (q = 0; q < 4u; q++) mm_hdr(&t[nb + 4u * b + q], GS_TEXTURE, off + b * bb + q * (bb / 4u), 64u, 64u);
     }
-    s->off = off; s->h = h; s->ck = s->draw.data ^ s->draw.format;
+    s->off = off; s->h = (u16)h; s->ck = s->draw.data ^ s->draw.format;
     return 1;
 }
 /* the slot's viewport in the draw header (x, y, w, h); q = qx + 2 qy: the Morton quadrant at byte (qx + 2 qy) x 8,192 of its block
  * (x in the even swizzle bits, as D3D / NV2A swizzle: [I], console check) */
 void mm_vp(u8 out, u32 *vp)
 {
-    u32 b = out < 16u ? out : (out - 16u) >> 2, q = out < 16u ? 0 : (out - 16u) & 3u;
-    vp[0] = out < 16u ? 0 : 64u * (q & 1u); vp[1] = 128u * b + (out < 16u ? 0 : 64u * (q >> 1));
-    vp[2] = vp[3] = mm_isz(out);
+    u32 s = 128u, b = out, x = 0, y = 0;
+    if (out >= 16u) {
+        u32 q = out - 16u;
+        b = q >> 2; s = 64u;
+        x = (q & 1u) * 64u; y = (q & 2u) * 32u;
+    }
+    vp[0] = x; vp[1] = b * 128u + y; vp[2] = vp[3] = s;
 }
-struct gsurf *mm_tex(const struct mm_batch *bt, u8 out) { return mm_th(&mm_s[bt->set], out); }
+struct gsurf *mm_tex(const struct mm_batch *bt, u8 out)
+{
+    struct gsurf *t = bt->set ? mm_t1 : mm_t0;
+    return &t[out < 16u ? out : (bt->set ? MM_NBM : MM_NB) + (out - 16u)];
+}
 struct gsurf *mm_draw(const struct mm_batch *bt) { return &mm_s[bt->set].draw; }
 
 #ifdef TELEM
@@ -424,19 +478,24 @@ static u8 mm_ix[256] __attribute__((aligned(1)));   /* item indices (< 256: mm_b
 static void mm_mark(struct mm_item *it, u32 n, u32 d, u32 x)
 {
     u32 k;
-    for (k = 0; k < n; k++) it[k].flags &= MM_I_BLUR;
-    for (k = 0; k < n; k++) it[mm_ix[k]].flags |= (u8)(k < x ? 0x80u : k < d ? 0x40u : 0);
+    for (k = 0; k < n; k++) {
+        u8 *f = &it[mm_ix[k]].flags;
+        *f = (u8)((*f & MM_I_BLUR) | (k < x ? 0x80u : k < d ? 0x40u : 0));
+    }
 }
 /* next-fit rounds in item order -> rounds used (MM_RMAXC + 1 = more than the cap); with place: rounds / scratch / slots written */
 static u32 mm_pack(struct mm_batch *bt, u32 n, u32 units, u32 place)
 {
-    u32 k, r = 0, u = 0, scr = 0, cost, b128 = 0, c64 = 0, j, first = 0, smax = (bt->opt & MM_O_SCR2) ? 2u : 1u;
+    u32 k, r = 0, u = 0, scr = 0, cost = 0, b128, c64, j, first = 0, smax = (bt->opt & MM_O_SCR2) ? 2u : 1u;
     for (k = 0; k <= n; k++) {
-        struct mm_item *p = &bt->it[k < n ? k : 0];
-        u32 is64 = k < n && (p->flags & 0x40u), drop = k < n && (p->flags & 0x80u), sb = k < n && !is64 && (p->flags & MM_I_BLUR);
-        if (k < n && drop) { if (place) { p->out = MM_OUT_DROP; p->round = 0xFFu; } continue; }
-        cost = k < n ? (is64 ? 1u : 4u) + (sb && scr < smax ? 4u : 0) : 0;   /* scratch blocks: the round's first (and second) blur */
-        if (k == n || u + cost > units) {                           /* close round r: place items first..k-1 */
+        struct mm_item *p = &bt->it[k];
+        u32 is64 = 0, sb = 0, end = k == n;
+        if (!end) {
+            if (p->flags & 0x80u) { if (place) { p->out = MM_OUT_DROP; p->round = 0xFFu; } continue; }
+            is64 = p->flags & 0x40u; sb = !is64 && (p->flags & MM_I_BLUR);
+            cost = (is64 ? 1u : 4u) + (sb && scr < smax ? 4u : 0);       /* scratch blocks: the round's first (and second) blur */
+        }
+        if (end || u + cost > units) {                                  /* close round r: place items first..k-1 */
             if (place && r < MM_RMAXC) {
                 u32 b = scr;                                        /* the scratch blocks come first (header ids 0 / 1) */
                 if (scr) bt->scrmask |= (u16)(1u << r);
@@ -446,8 +505,8 @@ static u32 mm_pack(struct mm_batch *bt, u32 n, u32 units, u32 place)
                 for (j = first; j < k; j++)
                     if ((bt->it[j].flags & 0xC0u) == 0x40u) { bt->it[j].out = (u8)MM_H64(b + b128 + c64 / 4u, c64 % 4u); bt->it[j].round = (u8)r; c64++; }
             }
-            if (k == n) { if (u) r++; break; }
             if (u) r++;
+            if (end) break;
             if (r >= MM_RMAXC) return MM_RMAXC + 1u;
             u = 0; scr = 0; first = k;
             cost = (is64 ? 1u : 4u) + (sb ? 4u : 0);
@@ -463,10 +522,9 @@ static u32 mm_pack(struct mm_batch *bt, u32 n, u32 units, u32 place)
  * (headers built) -> H, 0 = not one 128 x 128 block (E_FULL) */
 static u32 mm_span(u32 qlive, u32 *lo)
 {
-    u32 hi = ar_bytes, h;
+    u32 hi = ar_bytes, h, nb = mm_nb(&mm_s[qlive]);
     *lo = qlive ? ar_page(ar_s[AR_Q].off + ar_s[AR_Q].bytes) : 0;
-    for (h = mm_hmax > 2048u ? 2048u : mm_hmax; h > 128u * mm_s[qlive].nb; h >>= 1) {}
-    for (; h >= 128u && (hi < *lo + 256u * h || (h & (h - 1u))); h >>= 1) {}
+    for (h = mm_hmax > 2048u ? 2048u : mm_hmax; h >= 128u && (h > 128u * nb || hi < *lo + 256u * h || (h & (h - 1u))); h >>= 1) {}
     return h >= 128u && hi > *lo && mm_build(&mm_s[qlive], *lo, h) ? h : 0;
 }
 /* would a batch request be granted now (arena on, one 128 block free)? The client asks BEFORE its probe walk, so a refusal costs no
@@ -513,6 +571,7 @@ enum mm_err mm_batch_get(struct mm_batch *bt, mm_grant *g)
     d = 0;
     mm_mark(bt->it, n, 0, 0);
     if (mm_pack(bt, n, units, 0) > rmax) {
+        u32 all64;
         mm_mark(bt->it, n, n, 0);
         if (mm_pack(bt, n, units, 0) > rmax) { d = n; x = mm_fit(bt, n, units, rmax, 1); }   /* all at 64 still over: drops */
         else d = mm_fit(bt, n, units, rmax, 0);
@@ -522,10 +581,10 @@ enum mm_err mm_batch_get(struct mm_batch *bt, mm_grant *g)
     bt->rounds = (u8)mm_pack(bt, n, units, 1);
     bt->demoted = (u16)(d - x); bt->dropped = (u16)x; bt->kept = (u16)(n - x);
     for (k = 0; k < n; k++) bt->it[k].flags &= MM_I_BLUR;
-    mm_lbytes = 256u * h; mm_loff = lo;
     if (++mm_gen == 0) mm_gen = 1u;
     mm_live_gen = mm_gen; g->gen = mm_gen; g->idx = (u16)(1u + qlive);
 #ifdef TELEM
+    mm_lbytes = 256u * h; mm_loff = lo;
     MM_ST(f, MM_KEPT) += bt->kept; MM_ST(f, MM_DEM) += bt->demoted; MM_ST(f, MM_DROP) += bt->dropped; MM_ST(f, MM_BYTES) += mm_lbytes;
     MM_ST(f, MM_H) = h; MM_ST(f, MM_RND) += bt->rounds; if (bt->rounds > MM_ST(f, MM_RNDMAX)) MM_ST(f, MM_RNDMAX) = bt->rounds;
     mm_lva = ar_va;
@@ -578,7 +637,7 @@ static void ar_verify(void)
     if (AR_G(0x2E35ACu) != (u32)&ar_h[AR_H_QT]) arena_st[AR_ST_VIOL]++;
     if (AR_G(0x2E35B4u) != (u32)&ar_h[AR_H_QS]) arena_st[AR_ST_VIOL]++;
     for (k = 0; k < 5u; k++)
-        for (l = 0; l <= ar_rt[k].lv; l++) if (AR_G(ar_rt[k].g + 4u * l) != (u32)&ar_h[ar_hb(k) + l]) arena_st[AR_ST_VIOL]++;
+        for (l = 0; l <= ar_rt[k].lv; l++) if (AR_G(AR_RTG(k) + 4u * l) != (u32)&ar_h[ar_hb(k) + l]) arena_st[AR_ST_VIOL]++;
 }
 /* rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument */
 void arena_bind(u32 s)
