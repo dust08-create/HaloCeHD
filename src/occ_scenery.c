@@ -345,7 +345,7 @@ void occ_dump_prep(void)
 #define DEC_VB (*(const u32 *)0x2E3588)
 #define DEC_MAXD 512
 #define DEC_STACK 2                       /* 2 layers (/64: 4) */
-float (*dec_c)[4];   /* virtual-only BSS in 61_stats.asm (dec_c_buf, 8192 B), set in kernel_init */
+static float dec_c[DEC_MAXD][4];
 #define DEC_GB 10u                                 /* governor stacking grid: 1024 buckets, 2-unit cells */
 #define DEC_GS 2.0f                                /* decals up to this size are grid members */
 #define DEC_GQ 1.3333f                             /* ... and up to this size are queried through the grid */
