@@ -8,6 +8,7 @@
 #ifndef UI_BAKE_H
 #define UI_BAKE_H
 #define UIBAKE_HDR_BYTES  2048u
+#define UIBAKE_SLOT_BYTES 0x02300000u
 #define UIBAKE_STAMP_OFF  0x80u
 #define UIBAKE_RECIPE_VER 1u
 #define UIBAKE_MAX_W      512u

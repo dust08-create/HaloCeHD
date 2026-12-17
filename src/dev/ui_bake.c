@@ -17,7 +17,9 @@ extern u32 uibake_state, uibake_err;                            /* src/bootsec.c
 #pragma GCC optimize("Os")                                      /* cold boot code, integer only */
 
 /* Indices in Halo CE's original 134 kernel thunks (h7_kthunk[], base/defaultHaloCE.xbe 0x1D6620):
- * 45 = MmFreeContiguousMemory (ord 165), 51 = NtWriteFile (ord 236), 54 = NtQueryInformationFile (ord 211), 62 = NtFlushBuffersFile (ord 198). */
+ * 43 = NtSetInformationFile (ord 226), 45 = MmFreeContiguousMemory (ord 165), 51 = NtWriteFile (ord 236),
+ * 54 = NtQueryInformationFile (ord 211), 62 = NtFlushBuffersFile (ord 198). */
+#define UIBAKE_TK_SETINFO   43u
 #define UIBAKE_TK_MMFREE    45u
 #define UIBAKE_TK_NTWRITE   51u
 #define UIBAKE_TK_QUERYINFO 54u
@@ -145,6 +147,14 @@ static void uibake_flush(void *h)
     ((s32 (SW_SC *)(void *, void *))fn)(h, &io);
 }
 
+static s32 uibake_set_eof(void *h, u32 size)
+{
+    struct sw_iosb io; u32 eof[2]; u32 fn = h7_kthunk[UIBAKE_TK_SETINFO];
+    if (!fn) return (s32)0xC0000002u;
+    eof[0] = size; eof[1] = 0; io.status = 0; io.info = 0;
+    return ((s32 (SW_SC *)(void *, void *, void *, u32, u32))fn)(h, &io, eof, sizeof eof, 20u); /* FileEndOfFileInformation */
+}
+
 static s32 uibake_file_read_cb(void *ctx, u32 off, void *buf, u32 len)
 {
     u32 got = 0;
@@ -160,7 +170,7 @@ static s32 uibake_inflate_to_z(void *hs, void *hd, const u8 *hdr, u32 src_size, 
     struct uibake_zstream strm;
     u8 *in_buf = arena;
     u8 *out_buf = arena + 0x10000u;
-    u32 src_pos = UIBAKE_HDR_BYTES, dst_pos = UIBAKE_HDR_BYTES;
+    u32 src_pos = UIBAKE_HDR_BYTES, dst_pos = UIBAKE_HDR_BYTES, out_pos = 0;
     u32 decomp_sz = uibake_r32(hdr + 0x08);
     s32 zrc;
     if (decomp_sz <= UIBAKE_HDR_BYTES || src_size <= UIBAKE_HDR_BYTES) return -1;
@@ -174,7 +184,7 @@ static s32 uibake_inflate_to_z(void *hs, void *hd, const u8 *hdr, u32 src_size, 
     strm.next_in = in_buf;
     strm.avail_in = 0;
     for (;;) {
-        u32 have;
+        u32 before, produced;
         if (strm.avail_in == 0 && src_pos < src_size) {
             u32 want = src_size - src_pos, got = 0;
             s32 st;
@@ -185,18 +195,22 @@ static s32 uibake_inflate_to_z(void *hs, void *hd, const u8 *hdr, u32 src_size, 
             strm.next_in = in_buf;
             strm.avail_in = got;
         }
-        strm.next_out = out_buf;
-        strm.avail_out = 0x10000u;
+        strm.next_out = out_buf + out_pos;
+        strm.avail_out = 0x10000u - out_pos;
+        before = strm.avail_out;
         zrc = uibake_inflate(&strm, 0);
-        have = 0x10000u - strm.avail_out;
-        if (have > 0) {
-            s32 st = uibake_write_at(hd, out_buf, have, dst_pos);
+        produced = before - strm.avail_out;
+        out_pos += produced;
+        /* Flush only full 64 KB blocks (and the final tail on Z_STREAM_END) so dst_pos stays 512-byte sector-aligned for direct DMA writes. */
+        if (out_pos == 0x10000u || (zrc == 1 && out_pos > 0)) {
+            s32 st = uibake_write_at(hd, out_buf, out_pos, dst_pos);
             if (st < 0) { uibake_inflate_end(&strm); return st; }
-            dst_pos += have;
+            dst_pos += out_pos;
+            out_pos = 0;
         }
         if (zrc == 1) break;                                    /* Z_STREAM_END */
         if (zrc != 0) { uibake_inflate_end(&strm); return -4; }
-        if (strm.avail_in == 0 && src_pos >= src_size && have == 0) { uibake_inflate_end(&strm); return -5; }
+        if (strm.avail_in == 0 && src_pos >= src_size && produced == 0) { uibake_inflate_end(&strm); return -5; }
     }
     uibake_inflate_end(&strm);
     return dst_pos == decomp_sz ? 0 : -6;
@@ -235,7 +249,7 @@ void uibake_run(void)
 
     uibake_state = UIBAKE_ERR_META; uibake_err = 0;
     if (!kthunk[K_NTCREATE] || !kthunk[K_NTREAD] || !kthunk[K_NTCLOSE] || !kthunk[K_MMALLOC] ||
-        !h7_kthunk[UIBAKE_TK_MMFREE] || !h7_kthunk[UIBAKE_TK_NTWRITE]) {
+        !h7_kthunk[UIBAKE_TK_SETINFO] || !h7_kthunk[UIBAKE_TK_MMFREE] || !h7_kthunk[UIBAKE_TK_NTWRITE]) {
         uibake_err = 0xC0000002u;
         return;
     }
@@ -275,15 +289,15 @@ void uibake_run(void)
     if (!arena_va) { sw_close(hs); uibake_state = UIBAKE_ERR_BAKE; uibake_err = 0xC000009Au; return; }
     arena = (u8 *)arena_va;
 
-    /* Open/overwrite Z:\cache002.map and write UNSTAMPED header first (crash-safe) */
+    /* Open/overwrite Z:\cache002.map and write an ALL-ZERO 2048 B header first (crash-safe: invalid 'daeh'/'toof' until commit) */
     st = uibake_open_rw(dst, sizeof dst - 1u, &hd);
     if (st < 0 || !hd) {
         uibake_state = UIBAKE_ERR_Z;
         uibake_err = st < 0 ? (u32)st : 0xC0000001u;
         goto out;
     }
-    uibake_zero(hdr + UIBAKE_STAMP_OFF, 32u);
-    st = uibake_write_at(hd, hdr, UIBAKE_HDR_BYTES, 0u);
+    uibake_zero(arena, UIBAKE_HDR_BYTES);
+    st = uibake_write_at(hd, arena, UIBAKE_HDR_BYTES, 0u);
     if (st < 0) { uibake_state = UIBAKE_ERR_BAKE; uibake_err = (u32)st; goto out; }
 
     /* Stream-inflate D:\maps\ui.map -> Z:\cache002.map */
@@ -362,7 +376,11 @@ void uibake_run(void)
         crc = uibake_crc32_cont(crc, out_d1, sz1) ^ 0xFFFFFFFFu;
     }
 
-    /* Commit stamp LAST after flushing baked pixel data */
+    /* Extend Z:\cache002.map to Halo's fixed 0x02300000 cache002 slot size, flush pixel data, then commit 'daeh'/'toof' + 'H7UB' header LAST */
+    if (uibake_r32(hdr + 0x08) < UIBAKE_SLOT_BYTES) {
+        st = uibake_set_eof(hd, UIBAKE_SLOT_BYTES);
+        if (st < 0) { uibake_state = UIBAKE_ERR_BAKE; uibake_err = (u32)st; goto out; }
+    }
     uibake_flush(hd);
     uibake_stamp_fill(hdr, UIBAKE_RECIPE_VER, size, mtime_lo, mtime_hi, crc, 0u);
     st = uibake_write_at(hd, hdr, UIBAKE_HDR_BYTES, 0u);

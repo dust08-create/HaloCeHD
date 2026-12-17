@@ -103,6 +103,7 @@ static int test_stamp(void)
     hdr[0x7FC] = 'x';
     expect("bad foot", uibake_header_valid(hdr), 0);
     expect("null header", uibake_header_valid(NULL), 0);
+    expect_true("slot bytes", UIBAKE_SLOT_BYTES == 0x02300000u);
     puts(fails ? "FAILURES" : "ok");
     return fails != 0;
 }
