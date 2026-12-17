@@ -225,7 +225,7 @@ func TestReleaseRows(t *testing.T) {
 		{"unassigned owes its 1 % too", "FAIL xbe/release/bytes/unassigned", "B", "k1", 1000, 200, 0, 2, false},
 		{"changed with equal bytes", "FAIL xbe/release/bytes", "B", "k1", 1000, 200, 0, 2, false},
 		{"bytes up", "FAIL xbe/release/bytes", "B", "k1", 1010, 200, 0, 2, false},
-		{"pinned kernel differs", "FAIL xbe/release/bytes", "A", "k2", 1000, 200, 0, 2, false},
+		{"pinned kernel differs (judged by oxos/kernel/bytes)", "PASS", "A", "k2", 1000, 200, 0, 2, false},
 		{"playtest over the 10 MB cap", "FAIL xbe/playtest/extra", "B", "k1", 980, 11 << 20, 0, 2, false},
 		{"dev over the 10 MB memEnd cap", "FAIL xbe/dev/region", "B", "k1", 980, 200, 11 << 20, 2, false},
 		{"missing base image", "TOOL", "A", "k1", 1000, 200, 0, 2, true},
