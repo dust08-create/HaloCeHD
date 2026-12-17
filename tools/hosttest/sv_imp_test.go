@@ -732,3 +732,256 @@ func TestSaveImportEveryCutPoint(t *testing.T) {
 	}
 	t.Logf("%d checks, %d power cuts", checks, cuts)
 }
+
+// Regression test for OXOS dispatch.cpp:817 (STATUS_NOT_SAME_DEVICE on cross-parent directory renames):
+// compiles and runs the real src/sv_imp.c primitives + sv_imp.h over an in-memory FATX-like store that
+// rejects ANY cross-parent directory rename with 0xC00000D4, proving full import + replace + swap + cleanup
+// perform only same-parent atomic renames inside saves\UDATA.
+const sviSameParentDriver = `
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int32_t s32;
+
+struct fake_fxe { u32 attr; uint64_t mtime; u32 size; u32 nlen; char name[48]; };
+#define FXE_ATTR(e)  (((const struct fake_fxe *)(e))->attr)
+#define FXE_TIME(e)  (((const struct fake_fxe *)(e))->mtime)
+#define FXE_SIZE(e)  (((const struct fake_fxe *)(e))->size)
+#define FXE_NLEN(e)  (((const struct fake_fxe *)(e))->nlen)
+#define FXE_NAME(e)  (((const struct fake_fxe *)(e))->name)
+
+static char fx_dm_dir[128] = "\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\TDATA";
+static u32 fx_last;
+static u32 str_cat(char *dst, u32 k, const char *s) { while (*s) dst[k++] = *s++; dst[k] = 0; return k; }
+static u32 sv_add(char *dst, u32 cap, u32 k, const char *s) {
+    while (*s) { if (k + 1u >= cap) return 0u; dst[k++] = *s++; }
+    dst[k] = 0; return k;
+}
+static u32 fx_crc(const u8 *p, u32 n) {
+    u32 c = 0xFFFFFFFFu, i, k;
+    for (i = 0; i < n; i++) { c ^= p[i]; for (k = 0; k < 8u; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
+    return ~c;
+}
+
+#define MAX_NODES 64
+struct node { int used, isdir; char path[192]; u8 data[2048]; u32 len; };
+static struct node N[MAX_NODES];
+static int cross_parent_renames;
+
+static int find_node(const char *p) {
+    for (int i = 0; i < MAX_NODES; i++) if (N[i].used && !strcmp(N[i].path, p)) return i;
+    return -1;
+}
+static int add_node(const char *p, int isdir, const void *data, u32 len) {
+    int idx = find_node(p);
+    if (idx < 0) { for (int i = 0; i < MAX_NODES; i++) if (!N[i].used) { idx = i; break; } }
+    if (idx < 0) return -1;
+    N[idx].used = 1; N[idx].isdir = isdir;
+    strncpy(N[idx].path, p, sizeof(N[idx].path) - 1); N[idx].path[sizeof(N[idx].path) - 1] = 0;
+    N[idx].len = len;
+    if (data && len) memcpy(N[idx].data, data, len);
+    return idx;
+}
+
+struct fhandle { int idx; u32 pos; };
+static s32 fx_open(const char *p, u32 pn, void **h, u32 acc, u32 disp, u32 opt, u32 attr) {
+    char path[192]; (void)acc; (void)opt; (void)attr;
+    if (pn >= sizeof path) return (s32)0xC0000033u;
+    memcpy(path, p, pn); path[pn] = 0;
+    int idx = find_node(path);
+    if (disp == 3 /* FILE_OPEN_IF, dir */) {
+        if (idx < 0) idx = add_node(path, 1, 0, 0);
+        if (idx < 0 || !N[idx].isdir) { fx_last = 0xC0000034u; return (s32)0xC0000034u; }
+    } else if (disp == 5 /* FILE_OVERWRITE_IF, file */) {
+        idx = add_node(path, 0, 0, 0);
+        if (idx < 0) { fx_last = 0xC0000034u; return (s32)0xC0000034u; }
+    } else {
+        if (idx < 0) { fx_last = 0xC0000034u; return (s32)0xC0000034u; }
+        if (acc == 0x00100080u && N[idx].isdir) { fx_last = 0xC00000BAu; return (s32)0xC00000BAu; }
+    }
+    struct fhandle *fh = (struct fhandle *)calloc(1, sizeof *fh);
+    fh->idx = idx; fh->pos = 0;
+    *h = fh; fx_last = 0;
+    return 0;
+}
+static u32 fx_rd(void *h, void *buf, u32 n) {
+    struct fhandle *fh = (struct fhandle *)h;
+    struct node *nd = &N[fh->idx];
+    if (fh->pos >= nd->len) return 0u;
+    u32 got = nd->len - fh->pos; if (got > n) got = n;
+    memcpy(buf, nd->data + fh->pos, got);
+    fh->pos += got;
+    return got;
+}
+static u32 fx_io(void *h, u32 wr, void *buf, u32 n, u32 off) {
+    struct fhandle *fh = (struct fhandle *)h; (void)wr; (void)off;
+    struct node *nd = &N[fh->idx];
+    if (fh->pos + n > sizeof(nd->data)) return 0u;
+    memcpy(nd->data + fh->pos, buf, n);
+    fh->pos += n;
+    if (fh->pos > nd->len) nd->len = fh->pos;
+    return 1u;
+}
+static u32 fx_flush(void *h) { (void)h; return 1u; }
+static void fx_close(void *h) { free(h); }
+static s32 fx_rename(void *h, const char *p, u32 n, u32 replace) {
+    struct fhandle *fh = (struct fhandle *)h; (void)replace;
+    struct node *nd = &N[fh->idx];
+    char dst[192];
+    if (n >= sizeof dst) return -1;
+    memcpy(dst, p, n); dst[n] = 0;
+    /* OXOS dispatch.cpp:817: reject cross-parent directory rename with STATUS_NOT_SAME_DEVICE */
+    const char *s1 = strrchr(nd->path, '\\'), *s2 = strrchr(dst, '\\');
+    size_t p1 = s1 ? (size_t)(s1 - nd->path) : 0, p2 = s2 ? (size_t)(s2 - dst) : 0;
+    if (nd->isdir && (p1 != p2 || memcmp(nd->path, dst, p1) != 0)) {
+        cross_parent_renames++;
+        return (s32)0xC00000D4u;
+    }
+    if (find_node(dst) >= 0) return (s32)0xC0000035u;
+    char oldp[192]; strcpy(oldp, nd->path);
+    size_t oldlen = strlen(oldp);
+    strcpy(nd->path, dst);
+    if (nd->isdir) {
+        for (int i = 0; i < MAX_NODES; i++) {
+            if (N[i].used && i != fh->idx && !strncmp(N[i].path, oldp, oldlen) && N[i].path[oldlen] == '\\') {
+                char tmp[192];
+                snprintf(tmp, sizeof tmp, "%s%s", dst, N[i].path + oldlen);
+                strcpy(N[i].path, tmp);
+            }
+        }
+    }
+    return 0;
+}
+static u32 fx_rm(const char *p, u32 n, u32 isdir) {
+    char path[192]; (void)isdir;
+    if (n >= sizeof path) return 1u;
+    memcpy(path, p, n); path[n] = 0;
+    int idx = find_node(path);
+    if (idx < 0) return 0u;
+    N[idx].used = 0;
+    return 0u;
+}
+static u32 fx_avail(void *h, unsigned long long *av) { (void)h; *av = 0x20000000ull; return 1u; }
+static u32 fx_each(const char *p, u32 pn, u32 (*cb)(const u8 *, void *), void *ctx, u32 max) {
+    char dir[192]; u32 cnt = 0;
+    if (pn >= sizeof dir) return 0xFFFFFFFFu;
+    memcpy(dir, p, pn); dir[pn] = 0;
+    int didx = find_node(dir);
+    if (didx < 0 || !N[didx].isdir) { fx_last = 0xC0000034u; return 0xFFFFFFFFu; }
+    size_t dlen = strlen(dir);
+    for (int i = 0; i < MAX_NODES && cnt < max; i++) {
+        if (!N[i].used || strncmp(N[i].path, dir, dlen) != 0 || N[i].path[dlen] != '\\') continue;
+        const char *child = N[i].path + dlen + 1;
+        if (strchr(child, '\\')) continue;
+        struct fake_fxe e; memset(&e, 0, sizeof e);
+        e.attr = N[i].isdir ? 0x10u : 0x20u; e.size = N[i].len; e.nlen = (u32)strlen(child);
+        memcpy(e.name, child, e.nlen);
+        cnt++;
+        if (cb((const u8 *)&e, ctx)) break;
+    }
+    fx_last = 0;
+    return cnt;
+}
+
+#define SAVES_FOLDER
+#define SVI_HOST_TEST
+#include "sv_imp.c"
+
+int main(void) {
+    static u8 chunk_a[4096], chunk_b[4096], markbuf[SVI_MARK_MAX];
+    static struct svs_rec recs[1];
+    static struct svi_ctx ctx;
+    u8 new_blam[512], old_blam[512];
+    memset(new_blam, 0xAA, sizeof new_blam);
+    memset(old_blam, 0x55, sizeof old_blam);
+    const char *meta = "Name=dust0B\r\n";
+    const char *nick = "PLAYER";
+
+    /* Set up saves root + existing live save (so swap tests BOTH LIVE->_old_ and _in_->LIVE) */
+    svi_rn = (u32)(strstr(fx_dm_dir, "\\TDATA") - fx_dm_dir);
+    add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA", 1, 0, 0);
+    add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\17801B271AC3", 1, 0, 0);
+    add_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\17801B271AC3\\blam.sav", 0, old_blam, 512);
+
+    /* Source save on Partition 1 (E:) */
+    svi_srcpart = 1u;
+    add_node("\\Device\\Harddisk0\\Partition1\\UDATA\\4D530004\\17801B271AC3\\SaveMeta.xbx", 0, meta, (u32)strlen(meta));
+    add_node("\\Device\\Harddisk0\\Partition1\\UDATA\\4D530004\\17801B271AC3\\blam.sav", 0, new_blam, 512);
+    add_node("\\Device\\Harddisk0\\Partition1\\UDATA\\4D530004\\NICKNAME.XBN", 0, nick, (u32)strlen(nick));
+
+    memset(recs, 0, sizeof recs);
+    memcpy(recs[0].name, "17801B271AC3", 12);
+    recs[0].kind = SVS_K_PROFILE; recs[0].flags = SVF_META | SVF_MAIN | SVF_DONE;
+    recs[0].szmeta = (u32)strlen(meta); recs[0].szmain = 512;
+
+    memset(&ctx, 0, sizeof ctx);
+    ctx.rec = recs; ctx.sel[0] = 0; ctx.nsel = 1; ctx.a = chunk_a; ctx.b = chunk_b; ctx.chunk = 4096;
+    svi_begin(&ctx);
+    for (int g = 0; g < 200 && ctx.state != SVI_S_DONE && ctx.state != SVI_S_FAIL; g++) svi_step(&ctx);
+    if (ctx.state != SVI_S_DONE) { fprintf(stderr, "import1 state=%u err=%u\n", ctx.state, ctx.err); return 1; }
+
+    /* Relaunch swap: must succeed with SVI_B_DONE and 0 cross-parent directory renames */
+    u32 bres = svi_boot(markbuf);
+    if (bres != SVI_B_DONE) { fprintf(stderr, "boot1 bres=%u cross=%d\n", bres, cross_parent_renames); return 2; }
+    if (cross_parent_renames != 0) { fprintf(stderr, "cross_parent_renames=%d\n", cross_parent_renames); return 3; }
+
+    /* Verify LIVE has new_blam, _old_ has old_blam, NICKNAME.XBN moved, and svi_nlive == 1 */
+    int live_i = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\17801B271AC3\\blam.sav");
+    int old_i  = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\_old_17801B271AC3\\blam.sav");
+    int nick_i = find_node("\\Device\\Harddisk0\\Partition6\\Games\\Halo\\saves\\UDATA\\NICKNAME.XBN");
+    if (live_i < 0 || N[live_i].data[0] != 0xAA) { fprintf(stderr, "live missing/wrong\n"); return 4; }
+    if (old_i  < 0 || N[old_i].data[0]  != 0x55) { fprintf(stderr, "old missing/wrong\n"); return 5; }
+    if (nick_i < 0) { fprintf(stderr, "nickname missing\n"); return 6; }
+    if (svi_nlive() != 1u) { fprintf(stderr, "nlive=%u\n", svi_nlive()); return 7; }
+
+    /* Second boot with nothing pending must return SVI_B_NONE */
+    if (svi_boot(markbuf) != SVI_B_NONE) { fprintf(stderr, "boot2 not NONE\n"); return 8; }
+
+    /* Second import must clean _old_ without touching LIVE, then swap cleanly again */
+    memset(&ctx, 0, sizeof ctx);
+    ctx.rec = recs; ctx.sel[0] = 0; ctx.nsel = 1; ctx.a = chunk_a; ctx.b = chunk_b; ctx.chunk = 4096;
+    svi_begin(&ctx);
+    for (int g = 0; g < 200 && ctx.state != SVI_S_DONE && ctx.state != SVI_S_FAIL; g++) svi_step(&ctx);
+    if (ctx.state != SVI_S_DONE) { fprintf(stderr, "import2 state=%u err=%u\n", ctx.state, ctx.err); return 9; }
+    if (svi_boot(markbuf) != SVI_B_DONE || cross_parent_renames != 0) { fprintf(stderr, "boot3 failed\n"); return 10; }
+    puts("OK");
+    return 0;
+}
+`
+
+func TestSaveImportSameParentRename(t *testing.T) {
+	t.Parallel()
+	src, err := filepath.Abs(filepath.Join("..", "..", "src"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	c := filepath.Join(dir, "drv.c")
+	if err := os.WriteFile(c, []byte(sviSameParentDriver), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "drv")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	var tried strings.Builder
+	var built bool
+	for _, cc := range hostCCs() {
+		cmd := exec.Command(cc, "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable", "-Wno-enum-compare", "-O1", "-I", src, "-o", exe, c)
+		cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(cc)+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err == nil {
+			built = true
+			break
+		} else {
+			fmt.Fprintf(&tried, "%s: %v\n%s\n", cc, err, out)
+		}
+	}
+	if !built {
+		t.Fatalf("no host C compiler built src/sv_imp.c same-parent test:\n%s", tried.String())
+	}
+	out, err := exec.Command(exe).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "OK" {
+		t.Fatalf("sv_imp.c same-parent rename test failed: %v\n%s", err, out)
+	}
+}

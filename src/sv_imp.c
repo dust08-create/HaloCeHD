@@ -17,9 +17,11 @@
  * was loaded: svs_ptr is 0) stops the import with SVI_E_ABORT; what was staged without a marker is removed at the next import or start. Static: one path buffer (320 bytes).
  * Time per frame outside the menu: two compares. SIMD: rejected: cold code, file calls. */
 #ifdef SAVES_FOLDER
+#ifndef SVI_HOST_TEST
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
+#endif
 
 static u32 svi_mkdir(u32 loc, const char *nm);
 static u32 svi_open(u32 loc, const char *nm, const char *leaf, u32 mode, void **h);
@@ -59,9 +61,10 @@ static void *svi_oh[2];                      /* the files open right now (so an 
 static struct svi_ctx *svi_c;
 static u32 svi_gen;                          /* g_ui_gen of the running import */
 
-/* ---- paths */
+/* ---- paths: SVI_L_IN and SVI_L_OLD stage inside saves\UDATA with non-hex12 prefixes (_in_ / _old_) so every
+ * directory rename (IN -> LIVE, LIVE -> OLD) is a 1-sector atomic same-parent rename (OXOS dispatch.cpp:817 refuses
+ * cross-parent directory renames with STATUS_NOT_SAME_DEVICE). */
 static u32 svi_cat(u32 n, const char *s) { return n ? sv_add(svi_pb, sizeof svi_pb, n, s) : 0u; }
-/* <loc>[\<nm>][\<leaf>] into svi_pb; its length, 0 if it does not fit or the root is not set */
 static u32 svi_path(u32 loc, const char *nm, const char *leaf)
 {
     u32 n, i;
@@ -71,14 +74,21 @@ static u32 svi_path(u32 loc, const char *nm, const char *leaf)
         svi_pb[n++] = (char)('0' + svi_srcpart % 10u);
         svi_pb[n] = 0;
         n = svi_cat(n, "\\UDATA\\4D530004");
-    } else {
-        if (!svi_rn) return 0u;
-        for (i = 0; i < svi_rn; i++) svi_pb[i] = fx_dm_dir[i];
-        svi_pb[svi_rn] = 0;
-        n = svi_cat(svi_rn,loc == SVI_L_LIVE ? "\\UDATA" : loc == SVI_L_IN ? "\\in" : "\\old");
+        if (nm) { n = svi_cat(n, "\\"); n = svi_cat(n, nm); }
+        if (leaf) { n = svi_cat(n, "\\"); n = svi_cat(n, leaf); }
+        return n;
     }
-    if (nm) { n = svi_cat(n, "\\"); n = svi_cat(n, nm); }
-    if (leaf) { n = svi_cat(n, "\\"); n = svi_cat(n, leaf); }
+    if (!svi_rn) return 0u;
+    for (i = 0; i < svi_rn; i++) svi_pb[i] = fx_dm_dir[i];
+    svi_pb[svi_rn] = 0;
+    n = svi_cat(svi_rn, "\\UDATA");
+    if (nm || leaf) {
+        n = svi_cat(n, "\\");
+        if (loc == SVI_L_IN) n = svi_cat(n, "_in_");
+        else if (loc == SVI_L_OLD) n = svi_cat(n, "_old_");
+        if (nm) { n = svi_cat(n, nm); if (leaf) { n = svi_cat(n, "\\"); n = svi_cat(n, leaf); } }
+        else n = svi_cat(n, leaf);
+    }
     return n;
 }
 static u32 svi_nf(s32 r) { return r == (s32)0xC0000034 || r == (s32)0xC000003A || r == (s32)0xC0000033; }   /* name / path not found, bad name */
@@ -86,7 +96,9 @@ static u32 svi_nf(s32 r) { return r == (s32)0xC0000034 || r == (s32)0xC000003A |
 /* ---- the primitives sv_imp.h calls */
 static u32 svi_mkdir(u32 loc, const char *nm)
 {
-    void *h; u32 n = svi_path(loc, nm, 0);
+    void *h; u32 n;
+    if (!nm && (loc == SVI_L_IN || loc == SVI_L_OLD)) return 0u;                       /* saves\UDATA already exists */
+    n = svi_path(loc, nm, 0);
     if (!n || fx_open(svi_pb, n, &h, 0x00100001u, 3 /* FILE_OPEN_IF */, 0x21, 0x10) < 0) return 1u;
     fx_close(h);
     return 0u;
@@ -110,7 +122,12 @@ static void svi_close(void *h)
 static void svi_close_all(void) { u32 i; for (i = 0; i < 2u; i++) if (svi_oh[i]) { fx_close(svi_oh[i]); svi_oh[i] = 0; } }
 static u32 svi_stat(u32 loc, const char *nm, const char *leaf)
 {
-    void *h; s32 r; u32 n = svi_path(loc, nm, leaf);
+    void *h; s32 r; u32 n;
+    if (!nm && !leaf && (loc == SVI_L_IN || loc == SVI_L_OLD)) {
+        char tmp[48]; u32 t = svi_first(loc, 0, tmp);
+        return t == SVI_T_ERR ? SVI_T_ERR : t == SVI_T_NONE ? SVI_T_NONE : SVI_T_DIR;
+    }
+    n = svi_path(loc, nm, leaf);
     if (!n) return SVI_T_ERR;
     r = fx_open(svi_pb, n, &h, 0x00100080u, 1, 0x60, 0x80);                    /* as a file, read attributes only: a folder answers STATUS_FILE_IS_A_DIRECTORY ([U] on FATX: the console run tells) */
     if (r >= 0) { fx_close(h); return SVI_T_FILE; }
@@ -121,23 +138,33 @@ static u32 svi_move(u32 l1, const char *n1, u32 l2, const char *n2)
     void *h; s32 r; u32 n = svi_path(l1, n1, 0);
     if (!n || fx_open(svi_pb, n, &h, 0x00110001u, 1, 0x20, 0x80) < 0) return 1u;       /* a folder or a file (NICKNAME.XBN), with DELETE (rename needs it) */
     n = svi_path(l2, n2, 0);
-    r = n ? fx_rename(h, svi_pb, n, 0u) : -1;                                           /* never over an existing name */
+    r = n ? fx_rename(h, svi_pb, n, 0u) : -1;                                           /* same-parent rename inside saves\UDATA, never over an existing name */
     fx_close(h);
     return r < 0 ? 1u : 0u;
 }
 static u32 svi_del(u32 loc, const char *nm, const char *leaf)
 {
-    u32 n = svi_path(loc, nm, leaf);
+    u32 n;
+    if (!nm && !leaf && (loc == SVI_L_IN || loc == SVI_L_OLD)) return 0u;               /* never delete saves\UDATA */
+    n = svi_path(loc, nm, leaf);
     return n ? fx_rm(svi_pb, n, leaf ? 0u : 1u) : 1u;
 }
-struct svi_fctx { u32 attr, nl, seen, live; char nm[48]; };
-static u32 svi_cb(const u8 *e, void *ctx)                                              /* the first entry's name and kind, and the count of save folders (svi_first, svi_nlive) */
+struct svi_fctx { u32 attr, nl, seen, live, plen, stop; const char *pfx; char nm[48]; };
+static u32 svi_cb(const u8 *e, void *ctx)                                              /* the first matching entry's name and kind, and the count of save folders */
 {
     struct svi_fctx *f = (struct svi_fctx *)ctx; u32 nl = FXE_NLEN(e), i; const char *nm = FXE_NAME(e);
     if (!f->seen) {
-        f->seen = 1; f->attr = FXE_ATTR(e); f->nl = nl;
-        if (nl < sizeof f->nm) { for (i = 0; i < nl; i++) f->nm[i] = nm[i]; f->nm[nl] = 0; }
+        u32 off = 0u;
+        if (f->pfx) {
+            if (nl <= f->plen) goto count;
+            for (i = 0; i < f->plen; i++) if (svs_lc((u8)nm[i]) != (u8)f->pfx[i]) goto count;
+            off = f->plen;
+        }
+        f->seen = 1; f->attr = FXE_ATTR(e); f->nl = nl - off;
+        if (f->nl < sizeof f->nm) { for (i = 0; i < f->nl; i++) f->nm[i] = nm[off + i]; f->nm[f->nl] = 0; }
+        if (f->stop) return 1u;
     }
+count:
     if ((FXE_ATTR(e) & 0x10u) && svs_hex12(nm, nl)) f->live++;
     return 0u;
 }
@@ -145,10 +172,12 @@ static u32 svi_first(u32 loc, const char *nm, char *out)
 {
     struct svi_fctx f; u32 c, i, n = svi_path(loc, nm, 0);
     if (!n) return SVI_T_ERR;
-    f.attr = f.nl = f.seen = f.live = 0;
-    c = fx_each(svi_pb, n, svi_cb, &f, 1u);
+    f.attr = f.nl = f.seen = f.live = 0; f.pfx = 0; f.plen = 0; f.stop = 1u;
+    if (!nm && loc == SVI_L_IN) { f.pfx = "_in_"; f.plen = 4u; }
+    else if (!nm && loc == SVI_L_OLD) { f.pfx = "_old_"; f.plen = 5u; }
+    c = fx_each(svi_pb, n, svi_cb, &f, f.pfx ? 0xFFFFu : 1u);
     if (c == 0xFFFFFFFFu) return svi_nf((s32)fx_last) ? SVI_T_NONE : SVI_T_ERR;
-    if (!c) return SVI_T_NONE;
+    if (!f.seen) return SVI_T_NONE;
     if (f.nl >= sizeof f.nm) return SVI_T_ERR;                                         /* a name longer than FATX allows: not ours to delete */
     for (i = 0; i <= f.nl; i++) out[i] = f.nm[i];
     return (f.attr & 0x10u) ? SVI_T_DIR : SVI_T_FILE;
@@ -156,7 +185,7 @@ static u32 svi_first(u32 loc, const char *nm, char *out)
 static u32 svi_nlive(void)
 {
     struct svi_fctx f; u32 n = svi_path(SVI_L_LIVE, 0, 0);
-    f.seen = f.live = 0;
+    f.seen = f.live = f.plen = f.stop = 0; f.pfx = 0;
     if (!n || fx_each(svi_pb, n, svi_cb, &f, 0xFFFFu) == 0xFFFFFFFFu) return 0xFFFFFFFFu;
     return f.live;
 }
@@ -170,6 +199,7 @@ static u32 svi_free(void)
     return av > 0xFFFFFFFEull ? 0xFFFFFFFEu : (u32)av;
 }
 
+#ifndef SVI_HOST_TEST
 /* ---- the start of the game: from sv_boot, <game folder>\saves is the first n chars of fx_dm_dir */
 static void svi_boot_run(u32 n)
 {
@@ -293,6 +323,7 @@ void sv_ui_clear_fail(void)
 u32 sv_ui_busy(void) { return (svi_active || svs_imp_req) ? 1u : 0u; }
 
 #pragma GCC pop_options
+#endif
 #else
 #include "sv_ui.h"
 void sv_tick(void) {}
