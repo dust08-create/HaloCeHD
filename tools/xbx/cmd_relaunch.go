@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 )
@@ -82,7 +83,7 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 							break
 						}
 					}
-					name := ftagOr(*tag, ftag)
+					name := cmp.Or(*tag, ftag)
 					if !has && !*noLink {
 						return c.Refuse("no-link", noLinkMsg(name, known)+". --no-link relaunches it anyway", nil)
 					} else if !has && known {
@@ -104,7 +105,7 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 						keepDeploySyms("", stag, r.Hello.Tag) // the tag the new boot reports may differ from the file name
 					}
 					if r.Hello.Tag != "" {
-						noteConsoleTag("run", r.Hello.Tag, ftagOr(ftag, r.Hello.Tag))
+						noteConsoleTag("run", r.Hello.Tag, cmp.Or(ftag, r.Hello.Tag))
 					}
 					c.Detail = fmt.Sprintf("boot=%08x tag=%s hello %.1fs frames %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds(), r.Frames.Seconds())
 					c.Emit(map[string]any{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds(), "hello_seconds": r.Took.Seconds(), "frames_seconds": r.Frames.Seconds()},

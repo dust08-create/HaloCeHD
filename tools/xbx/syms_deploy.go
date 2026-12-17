@@ -86,11 +86,3 @@ func buildHasLink(fileTag string) (has, known bool) {
 	}
 	return false, known
 }
-
-// ftagOr is the build file name when there is one, else the reported tag.
-func ftagOr(fileTag, tag string) string {
-	if fileTag != "" {
-		return fileTag
-	}
-	return tag
-}

@@ -284,4 +284,4 @@ func gitTracked(path string, isDir bool) (bool, error) {
 	return len(strings.TrimSpace(string(out))) > 0, nil
 }
 
-var keepKinds = map[string]bool{"shots": true, "telem": true, "crash": true, "ram": true, "builds": true}
+var keepKinds = setOf("shots", "telem", "crash", "ram", "builds")

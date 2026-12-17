@@ -114,8 +114,8 @@ var lstMacro = regexp.MustCompile(`^<\d+>\s*`)
 var lstLabel = regexp.MustCompile(`^[%A-Za-z_.$?@][%\w.$#@~?]*:\s*`)
 
 // asmDataWord: the directives whose bytes are data, not instructions.
-var asmDataWord = map[string]bool{"db": true, "dw": true, "dd": true, "dq": true, "dt": true, "do": true, "dy": true, "dz": true,
-	"times": true, "resb": true, "resw": true, "resd": true, "resq": true, "incbin": true, "align": true, "alignb": true}
+var asmDataWord = setOf("db", "dw", "dd", "dq", "dt", "do", "dy", "dz",
+	"times", "resb", "resw", "resd", "resq", "incbin", "align", "alignb")
 
 // lstContinuation: a listing line with bytes and no source text carries the rest of the line above it (nasm cuts the
 // bytes of a long instruction at 18 hex digits and ends them with "-").

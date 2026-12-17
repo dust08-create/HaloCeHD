@@ -142,16 +142,18 @@ type hwBuild struct {
 }
 
 type hwReceipt struct {
-	OK         bool      `json:"ok"`
-	Mode       string    `json:"mode"`
-	HeadSHA    string    `json:"head_sha"`
-	PeakRAMMB  float64   `json:"peak_ram_mb"`
-	NoiseMS    float64   `json:"noise_ms"`
-	DeltaMS    float64   `json:"delta_ms"`
-	DeltaRAMMB float64   `json:"delta_ram_mb"`
-	Base       *hwBuild  `json:"base"`
-	Head       *hwBuild  `json:"head"`
-	Scenes     []hwScene `json:"scenes"`
+	OK          bool      `json:"ok"`
+	Mode        string    `json:"mode"`
+	HeadSHA     string    `json:"head_sha"`
+	PeakRAMMB   float64   `json:"peak_ram_mb"`
+	NoiseMS     float64   `json:"noise_ms"`
+	DeltaMS     float64   `json:"delta_ms"`
+	DeltaRAMMB  float64   `json:"delta_ram_mb"`
+	Base        *hwBuild  `json:"base"`
+	Head        *hwBuild  `json:"head"`
+	Scenes      []hwScene `json:"scenes"`
+	HitFuncs    []string  `json:"hit_funcs"`
+	MissedFuncs []string  `json:"missed_funcs"`
 }
 
 func releaseChanged(rep *Report) bool {
@@ -165,10 +167,11 @@ func releaseChanged(rep *Report) bool {
 	return rep.ReleaseChanged
 }
 
-func hwWaived(ctx context.Context, repo, ticket string) bool {
+func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
 	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
 	for _, l := range strings.Split(normNL(string(approvals)), "\n") {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(l)), "hw-waive") {
+		s := strings.ToLower(strings.TrimSpace(l))
+		if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(s, p) }) {
 			return true
 		}
 	}
@@ -288,6 +291,67 @@ func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
 	return win
 }
 
+var (
+	cFuncRe = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+	cAttrRe = regexp.MustCompile(`__attribute__\s*\(\([^)]*\)\)`)
+)
+
+func extractCFunc(line string) string {
+	for _, m := range cFuncRe.FindAllStringSubmatch(cAttrRe.ReplaceAllString(line, ""), -1) {
+		if !slices.Contains([]string{"if", "for", "while", "switch", "return", "sizeof", "typeof", "defined", "else"}, m[1]) {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// parseDiffCFuncs extracts sorted, deduplicated C function names touched in a `git diff -U0` under src/*.c (#964).
+func parseDiffCFuncs(diff string) []string {
+	var out []string
+	inC := false
+	for _, l := range strings.Split(normNL(diff), "\n") {
+		if strings.HasPrefix(l, "+++ ") {
+			inC = strings.HasSuffix(l, ".c")
+			continue
+		}
+		if !inC {
+			continue
+		}
+		var cand string
+		if after, ok := strings.CutPrefix(l, "@@ "); ok {
+			_, cand, _ = strings.Cut(after, "@@")
+		} else if len(l) > 1 && l[0] == '+' && !strings.ContainsRune("+ \t#/", rune(l[1])) && !strings.HasSuffix(strings.TrimSpace(l), ";") {
+			cand = l[1:]
+		}
+		if fn := extractCFunc(cand); fn != "" {
+			out = append(out, fn)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// changedCFuncs is the seam tests replace; production inspects `git diff -U0 base..head -- src/`.
+var changedCFuncs = func(ctx context.Context, repo, base, head string) []string {
+	if base != "" && head != "" {
+		if out, err := mergeRun(ctx, repo, "git", "diff", "-U0", base+".."+head, "--", "src/"); err == nil {
+			return parseDiffCFuncs(out)
+		}
+	}
+	return nil
+}
+
+func hwCoverMissing(r *hwReceipt, changed []string) []string {
+	var miss []string
+	for _, f := range slices.Concat(r.MissedFuncs, changed) {
+		if !slices.Contains(r.HitFuncs, f) {
+			miss = append(miss, f)
+		}
+	}
+	slices.Sort(miss)
+	return slices.Compact(miss)
+}
+
 func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) string {
 	if !releaseChanged(rep) {
 		return ""
@@ -306,8 +370,12 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	if capErr != "" {
 		return capErr
 	}
-	if reg != "" && !hwWaived(ctx, repo, ticket) {
+	if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
 		return fmt.Sprintf("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
+	}
+	if miss := hwCoverMissing(&r, changedCFuncs(ctx, repo, rep.MergeBase, g)); len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
+		return fmt.Sprintf("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
+			strings.Join(miss, ", "), ticket, strings.Join(miss, ","), ticket)
 	}
 	return ""
 }
@@ -322,20 +390,21 @@ func stampWhy(r *Report, g, main, mb string) string {
 
 // install builds ./name from tools/ of the checkout into toolchain/bin, by build then rename (the running file may be locked).
 func (m *merger) install(ctx context.Context, name string) error {
-	bin, exe := filepath.Join(m.root, "toolchain", "bin"), name+".exe"
+	bin := filepath.Join(m.root, "toolchain", "bin")
 	tools := filepath.Join(m.root, "HaloCeHD", "tools")
+	p := func(sfx string) string { return filepath.Join(bin, name+sfx) }
 	prog, env := goTool(tools)
-	if out, err := runGo(ctx, tools, prog, env, "build", "-o", filepath.Join(bin, name+".new.exe"), "./"+name); err != nil {
+	if out, err := runGo(ctx, tools, prog, env, "build", "-o", p(".new.exe"), "./"+name); err != nil {
 		return fmt.Errorf("go build %s: %v\n%s", name, err, out)
 	}
-	old := filepath.Join(bin, name+".old.exe")
+	old, exe := p(".old.exe"), p(".exe")
 	os.Remove(old)
-	if err := os.Rename(filepath.Join(bin, exe), old); err != nil && !os.IsNotExist(err) {
+	if err := os.Rename(exe, old); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	err := os.Rename(filepath.Join(bin, name+".new.exe"), filepath.Join(bin, exe))
+	err := os.Rename(p(".new.exe"), exe)
 	if err != nil {
-		os.Rename(old, filepath.Join(bin, exe)) // never leave the tool missing
+		os.Rename(old, exe) // never leave the tool missing
 	}
 	return err
 }

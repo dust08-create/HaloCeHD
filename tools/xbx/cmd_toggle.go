@@ -157,15 +157,9 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					res["after"], res["state"], res["wrote"], res["verify_ms"] = last, last, true, ms(took)
 					if last != act {
 						c.Detail = fmt.Sprintf("%s %s->%s not verified", t.Name, before, last)
-						res["ok"] = false
 						msg := fmt.Sprintf("toggle %s %s: wrote %s but %s still reads %s after %.1f s. %s", t.Name, act, t.Symbol, t.State, describeBytes(raw), took.Seconds(), t.Note)
-						if c.JSON {
-							res["error"] = msg
-							c.Emit(res, "")
-						} else {
-							c.Errorf("xbx: %s\n", msg)
-						}
-						return ExitFailed
+						res["ok"], res["error"] = false, msg
+						return c.errOut(ExitFailed, res, msg)
 					}
 					c.Detail = fmt.Sprintf("%s %s->%s %.0fms", t.Name, before, last, ms(took))
 					c.Emit(res, fmt.Sprintf("%s: %s -> %s, verified by %s = %s after %.0f ms\n", t.Name, before, last, t.State, describeBytes(raw), ms(took)))

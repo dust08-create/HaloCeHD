@@ -48,9 +48,9 @@ func parseIsaTable(text string) (*isaTable, error) {
 	return t, nil
 }
 
-var isaPrefixes = map[string]bool{"rep": true, "repz": true, "repnz": true, "repe": true, "repne": true, "lock": true,
-	"data16": true, "data32": true, "addr16": true, "addr32": true, "cs": true, "ds": true, "es": true, "fs": true, "gs": true,
-	"ss": true, "notrack": true, "bnd": true, "xacquire": true, "xrelease": true}
+var isaPrefixes = setOf("rep", "repz", "repnz", "repe", "repne", "lock",
+	"data16", "data32", "addr16", "addr32", "cs", "ds", "es", "fs", "gs",
+	"ss", "notrack", "bnd", "xacquire", "xrelease")
 
 // cmpPred is an objdump pseudo-op of cmpps, cmpss, cmppd or cmpsd (the predicate in the name): it has the row of its instruction.
 var cmpPred = regexp.MustCompile(`^cmp(?:eq|lt|le|unord|neq|nlt|nle|ord)([ps][sd])$`)

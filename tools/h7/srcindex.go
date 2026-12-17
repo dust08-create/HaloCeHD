@@ -20,8 +20,7 @@ import (
 // Not ported (nobody in h7 reads them): the flavour conditions, resources, design sections, frame phases, hooks and
 // Python definitions. The reads, writes and calls are lexical candidates, exactly as the Rust index computed them.
 
-var sxKW = map[string]bool{"if": true, "for": true, "while": true, "switch": true, "return": true, "sizeof": true, "do": true,
-	"else": true, "case": true, "_Static_assert": true, "__attribute__": true}
+var sxKW = setOf("if", "for", "while", "switch", "return", "sizeof", "do", "else", "case", "_Static_assert", "__attribute__")
 
 // sxSym is a C function (kind "func") or an asm label (kind "label").
 type sxSym struct {
@@ -723,21 +722,21 @@ type sxKnob struct {
 	Gates             string
 }
 
-var sxExplicit = map[string]bool{"nmx_on": true, "obi_on": true, "ip_on": true, "ip_lazy_n": true, "seam_src": true, "g_occ_on": true,
-	"g_gov_en": true, "seam_mbat": true, "seam_mbud": true, "seam_arkb": true, "seam_pkb": true}
+var sxExplicit = setOf("nmx_on", "obi_on", "ip_on", "ip_lazy_n", "seam_src", "g_occ_on",
+	"g_gov_en", "seam_mbat", "seam_mbud", "seam_arkb", "seam_pkb")
 
-var sxExcluded = map[string]bool{"lsc_cone_e": true, "g_force_plain": true, "m64_on": true, "gov_res_steps": true, "gov_res_maxH": true, "gcs_rest": true,
-	"gcs_room": true, "g_cap_state": true, "st_sm_adv": true, "g_pt_loading": true, "fx_ini_status": true, "set_texfilt": true, "set_fps": true,
-	"set_vsync": true, "cv0_held": true, "gocc_cva": true, "hyb_bva": true, "occ_vcount": true, "dch_hit": true, "dch_miss": true, "se_abud": true,
-	"se_dc1": true, "se_dc2": true, "sls_bad": true, "sls_ph": true, "sls_v": true, "sem_c": true, "gov_gpu_lim": true, "gcs_lever": true,
-	"gov_unr_n": true, "arena_act": true, "arena_app": true, "gov_shd_lv": true, "gov_hy_us": true, "g_ini_loaded": true, "g_tl_bin": true,
-	"g_seam_on": true, "g_seam_menu": true}
+var sxExcluded = setOf("lsc_cone_e", "g_force_plain", "m64_on", "gov_res_steps", "gov_res_maxH", "gcs_rest",
+	"gcs_room", "g_cap_state", "st_sm_adv", "g_pt_loading", "fx_ini_status", "set_texfilt", "set_fps",
+	"set_vsync", "cv0_held", "gocc_cva", "hyb_bva", "occ_vcount", "dch_hit", "dch_miss", "se_abud",
+	"se_dc1", "se_dc2", "sls_bad", "sls_ph", "sls_v", "sem_c", "gov_gpu_lim", "gcs_lever",
+	"gov_unr_n", "arena_act", "arena_app", "gov_shd_lv", "gov_hy_us", "g_ini_loaded", "g_tl_bin",
+	"g_seam_on", "g_seam_menu")
 
 var (
 	sxGateRe     = regexp.MustCompile(`\b(?:if|cmp|test|ifdef|ifndef)\b`)
 	sxExplicitRe = regexp.MustCompile(`(?i)knob|poke|A/B|default|toggle|option|override|tuning|enabled|[01]\s*[=:]?\s*(?:off|on)|0\s*=|1\s*=`)
 	sxSuffixRe   = regexp.MustCompile(`_(?:st|stat|bytes|count|fail|peak|cur|last|gen|cyc|sum|ptr|base|end|va|lv|us)$`)
-	sxNoteRe     = regexp.MustCompile(`/\*(.*?)\*/|/\*(.*)|//(.*)`)
+	sxNoteRe     = regexp.MustCompile(`/\*(.*?)(?:\*/|$)|//(.*)`)
 	sxNoteHintRe = regexp.MustCompile(`(?i)KNOB|poke|A/B|toggle`)
 	sxShdRe      = regexp.MustCompile(`^#define (SHD_RCV_SCIS|SHD_RCV_SKIP|SHD_BLUR_MAX_PX)\s+(\w+)`)
 )
@@ -780,10 +779,9 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 			code, note, _ = strings.Cut(text, ";")
 			note = pyStrip(note)
 		} else if m := sxNoteRe.FindStringSubmatchIndex(text); m != nil {
-			for k := 1; k <= 3; k++ {
-				if m[2*k] >= 0 {
-					note = pyStrip(text[m[2*k]:m[2*k+1]])
-					break
+			for k := 2; k <= 4; k += 2 {
+				if m[k] >= 0 {
+					note = pyStrip(text[m[k]:m[k+1]])
 				}
 			}
 			code = text[:m[0]]

@@ -18,33 +18,33 @@ type symLookup func(name string) (uint32, error)
 
 // detCounterSyms: the symbols that carry detail counters or study switches of GEAA, the culler and the hot-loop studies. A normal dev build (and
 // playtest, release) leaves them off (#779, D-arch-259 / 260): a read would show zeros that look like results, so xbx names the build to use instead.
-var detCounterSyms = map[string]bool{
-	"ocs": true, "ocs_ph": true, "t0d_ra": true, "t0d_sco": true, "t0d_scn": true,
-	"seam_slog": true, "seam_slog_n": true, "seam_sbs": true, "seam_hst": true, "seam_skip": true,
-	"seam_rbk": true, "seam_hmax": true, "seam_skt": true,
-	"seam_src": true, "seam_flags": true, "seam_tcfd": true, "seam_nopf": true, "seam_mbat": true, "seam_mbud": true, "seam_vbp": true, "seam_pfc": true,
-	"seam_pmv": true, "seam_pmc": true, "seam_pmc1": true, "seam_hysp": true, "seam_pgoff": true,
-	"s291_n": true, "s291_c": true, "s291_x": true, "s291_mod": true, "s291_run": true, "s291_cmd": true,
-	"i3_n": true, "i3_c": true, "i3_m0": true, "i3_m1": true, "i3_x": true, "i3_en": true,
-	"ea_skin": true, "ea_st": true,
+var detCounterSyms = setOf(
+	"ocs", "ocs_ph", "t0d_ra", "t0d_sco", "t0d_scn",
+	"seam_slog", "seam_slog_n", "seam_sbs", "seam_hst", "seam_skip",
+	"seam_rbk", "seam_hmax", "seam_skt",
+	"seam_src", "seam_flags", "seam_tcfd", "seam_nopf", "seam_mbat", "seam_mbud", "seam_vbp", "seam_pfc",
+	"seam_pmv", "seam_pmc", "seam_pmc1", "seam_hysp", "seam_pgoff",
+	"s291_n", "s291_c", "s291_x", "s291_mod", "s291_run", "s291_cmd",
+	"i3_n", "i3_c", "i3_m0", "i3_m1", "i3_x", "i3_en",
+	"ea_skin", "ea_st",
 	// #796: the test code moved out of dev and playtest (probes, the A/B contrast modes, the empty pass, the line smoothing, the frozen-tick stop)
-	"seam_ctr": true, "seam_cdump": true, "seam_ccmp": true, "seam_ccmpq": true, "seam_ctr_rb": true, "seam_ctr_lb": true, "seam_ctr_lbl": true,
-	"seam_p2": true, "seam_p2d": true, "seam_p2r": true, "seam_np": true, "seam_lmin": true, "seam_kb": true, "seam_ko": true,
-	"geaa_ls": true, "geaa_lsa": true, "geaa_lsw": true, "geaa_lsst": true,
-	"gpass_on": true, "gpass_color": true, "gpass_n": true, "gpass_va": true, "gpass_nomem": true,
-	"b42_magenta": true, "b42_stop_tick": true,
-	"seam_ctrevery": true, "seam_ctrrpf": true, "seam_ctrreproj": true, "seam_ctrmotion": true, "seam_ctrref": true, "seam_cfresh": true,
-}
+	"seam_ctr", "seam_cdump", "seam_ccmp", "seam_ccmpq", "seam_ctr_rb", "seam_ctr_lb", "seam_ctr_lbl",
+	"seam_p2", "seam_p2d", "seam_p2r", "seam_np", "seam_lmin", "seam_kb", "seam_ko",
+	"geaa_ls", "geaa_lsa", "geaa_lsw", "geaa_lsst",
+	"gpass_on", "gpass_color", "gpass_n", "gpass_va", "gpass_nomem",
+	"b42_magenta", "b42_stop_tick",
+	"seam_ctrevery", "seam_ctrrpf", "seam_ctrreproj", "seam_ctrmotion", "seam_ctrref", "seam_cfresh",
+)
 
 // detBitSyms: the symbols that stay on a normal build but whose detail bits the console clears each frame (they read back 0 there). A poke that sets one is refused.
 var detBitSyms = map[string]uint32{"t0d_on": 0x19, "cv0_on": 0x1}
 
 // ovlCounterSyms: release counters that are written only while an overlay is up (se_vis). With the overlay off they read 0 = not measured, so a peek checks se_vis first.
-var ovlCounterSyms = map[string]bool{"seam_st": true, "seam_bst": true, "seam_rst": true, "seam_kst": true, "seam_fv": true}
+var ovlCounterSyms = setOf("seam_st", "seam_bst", "seam_rst", "seam_kst", "seam_fv")
 
 // detRowSyms: arrays whose live rows stay on but whose detail-only rows (SEM_T / SC_T statements: seam_rst SR_BWAIT.., SR_CHIT.., SR_AISS.., seam_kst SK_LOD3 / SK_LODI,
 // seam_cst, seam_hyc SH_CWAIT) are 0 on a normal build: a peek says so.
-var detRowSyms = map[string]bool{"seam_rst": true, "seam_kst": true, "seam_cst": true, "seam_hyc": true, "seam_wait": true}
+var detRowSyms = setOf("seam_rst", "seam_kst", "seam_cst", "seam_hyc", "seam_wait")
 
 // isDetCtr: flags.det_ctr of the build manifest (false when there is none: callers that must not guess check noManifest first).
 func (t *SymTab) isDetCtr() bool { return !t.NoMan && t.DetCtr }
