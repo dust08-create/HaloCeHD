@@ -36,9 +36,15 @@ func TestBenchCalcReleasePeakRAMMB(t *testing.T) {
 	}
 }
 
+// benchGodAddr is the fake-memory cell the god toggle points at in bench tests
+// (clear of the RAM/telem cells, the relaunch cells and the dv_hit table at +0x400).
+const benchGodAddr = fakeBase + 0x380
+
 type benchFake struct {
 	env      *cmdEnv
 	fq       *fakeQ
+	dataDir  string // the XBX_DATA copy newBenchFake made
+	godPokes int    // god-on writes (byte 1 to benchGodAddr)
 	telemOn  bool
 	head     uint32
 	frameUS  func(tag string, seq uint32) uint32
@@ -51,12 +57,47 @@ type benchFake struct {
 
 func newBenchFake(t *testing.T) *benchFake {
 	t.Helper()
+	// Point the god toggle at benchGodAddr: copy data/ and rewrite only the god
+	// row's symbol, leaving timings/scenes as shipped (testData's screen cells
+	// would collide with the bench RAM/telem cells). Without this, bench's god-on
+	// poke would hit the real cheat_globals address, outside the fake's memory.
+	src, err := dataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := t.TempDir()
+	ents, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range ents {
+		b, err := os.ReadFile(filepath.Join(src, en.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		if en.Name() == "toggles.tsv" {
+			lines := strings.Split(s, "\n")
+			for i, ln := range lines {
+				if cols := strings.Split(ln, "\t"); len(cols) > 1 && cols[0] == "god" {
+					cols[1] = hex32(benchGodAddr)
+					lines[i] = strings.Join(cols, "\t")
+				}
+			}
+			s = strings.Join(lines, "\n")
+		}
+		if err := os.WriteFile(filepath.Join(dst, en.Name()), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("XBX_DATA", dst)
 	e := newCmdEnv(t)
 	fq := newFakeQ(e.f)
 	e.f.extraOps = []string{"queue", "qstat", "gblk", "gdata", "sinfo", "spull"}
 	bf := &benchFake{
 		env:      e,
 		fq:       fq,
+		dataDir:  dst,
 		availMin: 4096, // 16 MiB free -> 112 MiB used - 6 MiB dev = 106 MiB Release
 		dvMem:    4 << 20,
 		dvImg:    2 << 20,
@@ -93,6 +134,10 @@ func newBenchFake(t *testing.T) *benchFake {
 
 	e.f.onPoke = func(addr uint32, d []byte) {
 		switch addr {
+		case benchGodAddr:
+			if len(d) > 0 && d[0] == 1 {
+				bf.godPokes++
+			}
 		case aTelemOn:
 			bf.telemOn = len(d) > 0 && d[0] != 0
 		case aAvailMin:
@@ -625,4 +670,50 @@ func TestBenchCoverAB(t *testing.T) {
 		t.Fatal("bench --cover-funcs changed the --head file")
 	}
 	bf.env.warns(2, "A/B mode", "bench", "--scenes", "a30_sun", "--cover-funcs", "fa")
+}
+
+// Bench enables god mode after every scene load (Halo may reset the cheat bytes on a
+// map load), before sampling: one god-on poke per scene per sample, even when the
+// load clears the byte.
+func TestBenchGodOnAfterSceneLoad(t *testing.T) {
+	bf := newBenchFake(t)
+	bf.fq.onScene = func(fq *fakeQ, e qEntry) {
+		bf.env.f.mem[benchGodAddr-fakeBase] = 0 // the map load reset the cheat byte
+	}
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun,b30_battle", "--samples", "2", "--frames", "8", "--json")
+	if code != ExitOK {
+		t.Fatalf("bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	if len(bf.fq.Scenes) != 4 || bf.godPokes != 4 {
+		t.Fatalf("scene loads %d, god-on pokes %d; want 4 and 4 (2 scenes x 2 samples)", len(bf.fq.Scenes), bf.godPokes)
+	}
+	if bf.env.f.mem[benchGodAddr-fakeBase] != 1 {
+		t.Fatal("god byte not set after the last scene load")
+	}
+}
+
+// A failed god-on poke fails the scene cleanly instead of sampling without god mode:
+// no telemetry capture, no further scenes.
+func TestBenchGodOnFailure(t *testing.T) {
+	bf := newBenchFake(t)
+	// Point god at the fake's read-only region: the poke is refused (status 1).
+	p := filepath.Join(bf.dataDir, "toggles.tsv")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(string(b), hex32(benchGodAddr), hex32(fakeBase+0x800), 1)
+	if s == string(b) {
+		t.Fatal("god row not rewritten")
+	}
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun,b30_battle", "--samples", "1", "--frames", "8", "--json")
+	if code == ExitOK {
+		t.Fatalf("want a god failure, got exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	if bf.godPokes != 0 || bf.telemOn || len(bf.fq.Scenes) != 1 {
+		t.Fatalf("sampled without god mode: godPokes %d, telemOn %v, scene loads %d", bf.godPokes, bf.telemOn, len(bf.fq.Scenes))
+	}
 }
