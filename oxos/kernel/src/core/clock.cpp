@@ -5,9 +5,7 @@
 #include <hardware/chipset/chipset.h>
 #include <hardware/ide/disk_stats.h>
 #include <core/system_time.h>
-#if H720_WATCHDOG
 #include <diagnostics/diagnostics.h>
-#endif
 
 // Exported variables: outside the namespace, with the names titles import.
 volatile ULONG KeTickCount;
