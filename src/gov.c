@@ -55,6 +55,8 @@
  * Extending: a lever = an entry in gl[] (kind, linked phases, visual cost, max) + the asm that applies gov_lv[i];
  * GK_RES-style continuous levers with their own model get a case in gov_cont_*. */
 #include "stock/stock.h"                 /* STK_MAP_TYPE */
+#pragma GCC push_options
+#pragma GCC optimize("Os")               /* once-per-frame / 0.5 s window controller: size over speed */
 void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
 #define GL_OCC   0                        /* Reserved culler-lever slot. Keep the index for the CPU meter and telemetry;
  * the culler remains enabled independently of governor pressure. */
@@ -1524,8 +1526,6 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
 #endif
 
 /* governor back to the boot state: at every main menu <-> map boundary (gov_frame, D-arch-156) and in tests */
-#pragma GCC push_options
-#pragma GCC optimize("Os")
 void gov_reset(void)
 {
     u32 i, k;
