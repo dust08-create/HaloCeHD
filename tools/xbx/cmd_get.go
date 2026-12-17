@@ -53,12 +53,8 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 				}
 				var names []string
 				for _, r := range remotes {
-					n := normRemote(r)
-					if n == "" {
-						continue // the root: expanded below
-					}
-					if err := checkRemoteName(n); err != nil {
-						return c.Refuse("bad-name", err.Error(), nil)
+					if _, err := checkRemote(r, true); err != nil {
+						return c.RefuseErr("bad-name", err)
 					}
 				}
 				return c.withSession(func(s *Session) int {

@@ -63,31 +63,31 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 				}
 				level, err := levelOf(pos[0])
 				if err != nil {
-					return c.Refuse("bad-map", err.Error(), nil)
+					return c.RefuseErr("bad-map", err)
 				}
 				if level == "ui" {
 					return c.Refuse("no-ui-load", "a direct load of the menu map leaves the bare background with no menu (#225, #579). To get back to the main menu use: xbx relaunch (map ui is refused before the console is touched)", nil)
 				}
 				d, err := diffOf(*diff)
 				if err != nil {
-					return c.Refuse("bad-diff", err.Error(), nil)
+					return c.RefuseErr("bad-diff", err)
 				}
 				pm, err := loadPads()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				levels, err := loadLevels()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				m, err := loadMenus()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
-				if !*direct && level != "ui" && slices.Index(levels, level) < 0 {
+				if !*direct && level != "ui" && !slices.Contains(levels, level) {
 					return c.Refuse("no-route", fmt.Sprintf("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")), nil)
 				}
-				if *from != "" && slices.Index(levels, *from) < 0 {
+				if *from != "" && !slices.Contains(levels, *from) {
 					return c.Refuse("bad-from", fmt.Sprintf("--from %q: want one of %s", *from, strings.Join(levels, " ")), nil)
 				}
 				return c.withSession(func(s *Session) int {
@@ -108,13 +108,13 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					var text strings.Builder
 					// the carousel opens on the level last played from it (and wraps): where it stands is needed
 					start := *from
-					if start == "" && slices.Index(levels, st.Map) >= 0 {
+					if start == "" && slices.Contains(levels, st.Map) {
 						start = st.Map
 					}
 					if start == "" {
 						start = readMenuLast()
 					}
-					if slices.Index(levels, start) < 0 {
+					if !slices.Contains(levels, start) {
 						return c.Refuse("no-start", "the carousel wraps and opens on the level last played (any map xbx saw a level in is remembered), which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)", nil)
 					}
 					if st.Map != "ui" {
@@ -136,7 +136,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					}
 					cp, err := carouselPresses(levels, start, level)
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					steps := append([]MenuStep{}, m["campaign-open"]...)
 					if len(cp) > 0 {
@@ -168,13 +168,13 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 							if cerr := s.checkBoot(last.Boot, "the level load"); cerr != nil {
 								return c.Fatal(s, cerr)
 							}
-						}
-						if err == nil && last.Map != "ui" && last.Map != "" && last.Ticks > 5 { // any level: a wrong one is reported below, not waited out
-							break
+							if last.Map != "ui" && last.Map != "" && last.Ticks > 5 { // any level: a wrong one is reported below, not waited out
+								break
+							}
 						}
 						time.Sleep(200 * time.Millisecond)
 					}
-					if slices.Index(levels, last.Map) >= 0 {
+					if slices.Contains(levels, last.Map) {
 						writeMenuLast(last.Map) // what the carousel will open on next time
 					}
 					if last.Map != level {
@@ -217,7 +217,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 			return func(c *Ctx, pos []string) int {
 				m, err := loadMenus()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				routes := routeNames(m)
 				if *list {
@@ -240,7 +240,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 				}
 				pm, err := loadPads()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				return c.withSession(func(s *Session) int {
 					if len(pos) == 0 {
@@ -255,7 +255,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 					logs, err := walkMenuLogs(c, s, pm, steps, *look, c.Out)
 					if err != nil {
 						if mf, ok := err.(*MenuFail); ok {
-							return c.Fail(mf.Error())
+							return c.FailErr(mf)
 						}
 						return c.Fatal(s, err)
 					}

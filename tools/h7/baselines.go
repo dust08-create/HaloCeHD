@@ -27,20 +27,17 @@ type baselineRow struct {
 // parseBaselines reads the list: `path<TAB>max rows<TAB>line`, `#` comment lines and blank lines ignored.
 func parseBaselines(text string) (map[string]baselineRow, error) {
 	out := map[string]baselineRow{}
-	for i, line := range strings.Split(normNL(text), "\n") {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		f := strings.SplitN(line, "\t", 3)
+	for _, ln := range dataLines(text, strings.TrimSpace, false) {
+		f := strings.SplitN(ln.text, "\t", 3)
 		if len(f) != 3 || strings.TrimSpace(f[0]) == "" || strings.TrimSpace(f[2]) == "" {
-			return nil, fmt.Errorf("%s:%d: want `path<TAB>max rows<TAB>PM or owner line`", baselinesFile, i+1)
+			return nil, fmt.Errorf("%s:%d: want `path<TAB>max rows<TAB>PM or owner line`", baselinesFile, ln.no)
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(f[1]))
 		if err != nil || n < 0 {
-			return nil, fmt.Errorf("%s:%d: max rows %q is not a number", baselinesFile, i+1, f[1])
+			return nil, fmt.Errorf("%s:%d: max rows %q is not a number", baselinesFile, ln.no, f[1])
 		}
 		if _, dup := out[f[0]]; dup {
-			return nil, fmt.Errorf("%s:%d: %s is listed twice", baselinesFile, i+1, f[0])
+			return nil, fmt.Errorf("%s:%d: %s is listed twice", baselinesFile, ln.no, f[0])
 		}
 		out[f[0]] = baselineRow{Max: n, Line: strings.TrimSpace(f[2])}
 	}
@@ -48,15 +45,7 @@ func parseBaselines(text string) (map[string]baselineRow, error) {
 }
 
 // baselineRows is the number of rows of a baseline file: the lines that are neither blank nor `#` comments.
-func baselineRows(text string) int {
-	n := 0
-	for _, l := range strings.Split(normNL(text), "\n") {
-		if strings.TrimSpace(l) != "" && !strings.HasPrefix(l, "#") {
-			n++
-		}
-	}
-	return n
-}
+func baselineRows(text string) int { return len(dataLines(text, strings.TrimSpace, false)) }
 
 // judgeNewBaseline is the verdict on a baseline file this change creates (no merge-base copy): it must be listed and
 // within its max. list is the allow-list text (listOK false: there is none).
@@ -107,10 +96,8 @@ func baselineAtMergeBase(ctx context.Context, e *Env, rule, file, head string, h
 // allow-list row, whatever its other columns say.
 func firstKeys(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, l := range strings.Split(normNL(text), "\n") {
-		if f := strings.Fields(l); len(f) > 0 && !strings.HasPrefix(f[0], "#") {
-			out[f[0]] = true
-		}
+	for _, ln := range dataLines(text, strings.TrimSpace, false) {
+		out[strings.Fields(ln.text)[0]] = true
 	}
 	return out
 }

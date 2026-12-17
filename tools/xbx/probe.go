@@ -121,6 +121,19 @@ func pct(sorted []float64, p float64) float64 {
 	return sorted[i]
 }
 
+func sampleStats(vals []float64) (mn, avg, p50, p90, p99, mx float64) {
+	if len(vals) == 0 {
+		return
+	}
+	s := append([]float64(nil), vals...)
+	sort.Float64s(s)
+	sum := 0.0
+	for _, v := range s {
+		sum += v
+	}
+	return s[0], sum / float64(len(s)), pct(s, 50), pct(s, 90), pct(s, 99), s[len(s)-1]
+}
+
 func ms(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
 
 // analyze turns the recorded pings and replies into the report. first is the anchor reply (time 0).
@@ -143,15 +156,7 @@ func analyze(sent []sentPing, pongs []gotPong, total, silenceMin time.Duration, 
 	if r.Sent > 0 {
 		r.LossPct = 100 * float64(r.Lost) / float64(r.Sent)
 	}
-	if len(rtts) > 0 {
-		sort.Float64s(rtts)
-		sum := 0.0
-		for _, v := range rtts {
-			sum += v
-		}
-		r.RTTMin, r.RTTMax, r.RTTAvg = rtts[0], rtts[len(rtts)-1], sum/float64(len(rtts))
-		r.RTTP50, r.RTTP90, r.RTTP99 = pct(rtts, 50), pct(rtts, 90), pct(rtts, 99)
-	}
+	r.RTTMin, r.RTTAvg, r.RTTP50, r.RTTP90, r.RTTP99, r.RTTMax = sampleStats(rtts)
 	// Silences: gaps between consecutive replies (the anchor reply is time 0) and the tail.
 	type pt struct {
 		T time.Duration

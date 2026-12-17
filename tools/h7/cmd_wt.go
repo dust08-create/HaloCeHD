@@ -56,14 +56,10 @@ Example: h7 wt task/123-foo wt/123          h7 wt --remove wt/123`,
 var hex40 = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 
 func wtRefuse(out io.Writer, format string, a ...any) int {
-	fmt.Fprintf(out, "h7 wt: REFUSED  "+format+"\n", a...)
-	return ExitRefused
+	return exitf(out, ExitRefused, "h7 wt: REFUSED  "+format, a...)
 }
 
-func wtTool(out io.Writer, err error) int {
-	fmt.Fprintf(out, "h7 wt: TOOL  %v\n", err)
-	return ExitTool
-}
+func wtTool(out io.Writer, err error) int { return exitf(out, ExitTool, "h7 wt: TOOL  %v", err) }
 
 func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from string) int {
 	if branch == "" || dir == "" {
@@ -129,8 +125,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 		}
 	}
 	if stock == "" {
-		fmt.Fprintf(out, "h7 wt: TOOL  no stock xbe found under base/ (set H7_BASE_XBE or H720_ASSETS); the worktree is made but cannot build\n")
-		return ExitTool
+		return wtTool(out, errors.New("no stock xbe found under base/ (set H7_BASE_XBE or H720_ASSETS); the worktree is made but cannot build"))
 	}
 	n := 0
 	if ents, err := os.ReadDir(filepath.Join(absDir, "re", "maps")); err == nil {

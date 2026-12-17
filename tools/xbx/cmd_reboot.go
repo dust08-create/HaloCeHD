@@ -35,12 +35,12 @@ Exit codes: 0 the console accepted the request; 1 it refused or the reply was ma
 			return c.withSession(func(s *Session) int {
 				old := s.Hello.Boot
 				if err := s.requireSlotFree(); err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				if err := s.X.Reboot(s.Deadline); err != nil {
 					var xe *xlError
 					if errors.As(err, &xe) {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					return c.Fatal(s, err)
 				}

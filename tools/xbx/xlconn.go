@@ -19,11 +19,11 @@ func (c *Ctx) RequireSeat() (code int, ok bool) {
 	}
 	env, err := realSeatEnv()
 	if err != nil {
-		return c.Fail(err.Error()), false
+		return c.FailErr(err), false
 	}
 	cur, err := env.Read()
 	if err != nil {
-		return c.Fail(err.Error()), false
+		return c.FailErr(err), false
 	}
 	if cur == nil {
 		return c.Refuse("no-seat", fmt.Sprintf("you do not hold the console seat; take it first: xbx --ticket %s seat take", c.Ticket), nil), false
@@ -57,38 +57,35 @@ type Session struct {
 
 // dialXL loads timings, resolves the console link, binds the UDP socket (retrying port-busy when
 // waitBusy is true), and returns an open XL link. If refusal != "", refusal is the refusal code.
-func dialXL(bind string, waitBusy bool) (Timings, linkPlan, int, *XL, string, error) {
-	t, err := loadTimings()
-	if err != nil {
-		return nil, linkPlan{}, 0, nil, "", err
+func dialXL(bind string, waitBusy bool) (t Timings, plan linkPlan, port int, x *XL, refusal string, err error) {
+	if t, err = loadTimings(); err != nil {
+		return
 	}
 	rc, err := loadRTOCfg(t)
 	if err != nil {
-		return nil, linkPlan{}, 0, nil, "", err
+		return
 	}
-	port, err := t.Int("xl_port")
-	if err != nil {
-		return nil, linkPlan{}, 0, nil, "", err
+	if port, err = t.Int("xl_port"); err != nil {
+		return
 	}
 	var (
 		conn     net.PacketConn
-		plan     linkPlan
 		uni, bcA *net.UDPAddr
 	)
 	if linkOverride != nil { // tests: the real client over loopback to the fake console
 		if conn, plan, uni, bcA, err = linkOverride(port); err != nil {
-			return nil, linkPlan{}, 0, nil, "", err
+			return
 		}
 	} else {
-		var refusal string
 		if plan, refusal, err = planLink(bind); refusal != "" || err != nil {
-			return nil, linkPlan{}, 0, nil, refusal, err
+			return
 		}
 		conn, err = bindUDP(plan.Link.Local, port)
 		if waitBusy && errors.Is(err, errPortBusy) {
 			in, ierr := t.Ints("port_busy_retries", "port_busy_ms")
 			if ierr != nil {
-				return nil, linkPlan{}, 0, nil, "", ierr
+				err = ierr
+				return
 			}
 			// The previous xbx command may still be closing its socket (seen on hardware, back to back): ask again.
 			for i := 0; i < in[0] && errors.Is(err, errPortBusy); i++ {
@@ -96,11 +93,12 @@ func dialXL(bind string, waitBusy bool) (Timings, linkPlan, int, *XL, string, er
 				conn, err = bindUDP(plan.Link.Local, port)
 			}
 			if errors.Is(err, errPortBusy) {
-				return nil, linkPlan{}, 0, nil, "port-busy", fmt.Errorf("UDP %d is in use: another xbx command is running (one at a time)", port)
+				refusal, err = "port-busy", fmt.Errorf("UDP %d is in use: another xbx command is running (one at a time)", port)
+				return
 			}
 		}
 		if err != nil {
-			return nil, linkPlan{}, 0, nil, "", err
+			return
 		}
 		uni, bcA = &net.UDPAddr{IP: plan.CIP, Port: port}, &net.UDPAddr{IP: net.IPv4bcast, Port: port}
 	}
@@ -112,19 +110,19 @@ func dialXL(bind string, waitBusy bool) (Timings, linkPlan, int, *XL, string, er
 func (c *Ctx) open2(bind string) (*Session, int) {
 	timeout, err := c.DefaultTimeout()
 	if err != nil {
-		return nil, c.Fail(err.Error())
+		return nil, c.FailErr(err)
 	}
 	t, plan, port, x, refusal, err := dialXL(bind, true)
 	if refusal != "" {
-		return nil, c.Refuse(refusal, err.Error(), nil)
+		return nil, c.RefuseErr(refusal, err)
 	}
 	if err != nil {
-		return nil, c.Fail(err.Error())
+		return nil, c.FailErr(err)
 	}
 	bc, err := loadBulkCfg(t)
 	if err != nil {
 		x.Close()
-		return nil, c.Fail(err.Error())
+		return nil, c.FailErr(err)
 	}
 	s := &Session{X: x, Timeout: timeout, Deadline: time.Now().Add(timeout), Plan: plan, Timings: t, Bulk: bc, Port: port}
 	s.Hello, s.HelloRTT, err = x.Hello(s.Deadline)
@@ -160,7 +158,7 @@ func (c *Ctx) Fatal(s *Session, err error) int {
 	if errors.Is(err, errTimeout) {
 		return c.Down(s, "unicast "+s.Plan.Conf.ConsoleIP)
 	}
-	return c.Fail(err.Error())
+	return c.FailErr(err)
 }
 
 // Symbols loads the symbol table of the build the console runs (the tag from its hello): a

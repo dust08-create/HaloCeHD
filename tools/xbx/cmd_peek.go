@@ -53,10 +53,10 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 				if *maxLen == 0 {
 					t, err := loadTimings()
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					if *maxLen, err = t.Int("peek_max_len"); err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 				}
 				// Syntax errors are refused before anything is sent: parse with a resolver that cannot resolve.
@@ -64,7 +64,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 					spec, _, _ := strings.Cut(p, ":")
 					if !needsSymbols(spec) {
 						if _, err := parsePeekSpec(p, nil, *maxLen); err != nil {
-							return c.Refuse("bad-target", err.Error(), nil)
+							return c.RefuseErr("bad-target", err)
 						}
 					}
 				}
@@ -78,7 +78,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 						if t, terr := s.Symbols(); terr == nil {
 							seen := map[string]bool{}
 							for _, p := range pos {
-								name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
+								name, _, _ := strings.Cut(specOf(p), "+")
 								if ovlCounterSyms[name] && !seen["vis"] {
 									seen["vis"] = true
 									if m := t.noManifest(); m != "" {
@@ -106,7 +106,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 					for _, p := range pos {
 						r, err := parsePeekSpec(p, sym, *maxLen)
 						if err != nil {
-							return c.Refuse("bad-target", err.Error(), nil)
+							return c.RefuseErr("bad-target", err)
 						}
 						reqs = append(reqs, r)
 					}

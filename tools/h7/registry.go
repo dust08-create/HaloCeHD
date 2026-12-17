@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"flag"
+	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -48,6 +49,11 @@ func registerCheck(c *Check) {
 type Ctx struct {
 	Out io.Writer
 	Err io.Writer
+}
+
+func exitf(w io.Writer, code int, format string, a ...any) int {
+	fmt.Fprintf(w, format+"\n", a...)
+	return code
 }
 
 // Cmd is one command: one cmd_*.go file registers one from init().

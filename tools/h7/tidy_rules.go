@@ -29,18 +29,13 @@ func (r tidyRule) maxAge() time.Duration { return time.Duration(r.AgeDays) * 24 
 
 func parseTidyRules(b []byte) ([]tidyRule, error) {
 	var out []tidyRule
-	header := false
-	for n, l := range strings.Split(normNL(string(b)), "\n") {
-		if l == "" || strings.HasPrefix(l, "#") {
+	for i, ln := range dataLines(string(b), nil, false) {
+		if i == 0 {
 			continue
 		}
-		if !header {
-			header = true
-			continue
-		}
-		p := strings.Split(l, "\t")
+		p := strings.Split(ln.text, "\t")
 		if len(p) < 9 {
-			return nil, fmt.Errorf("tidy.tsv line %d: want 9 tab-separated columns, got %d", n+1, len(p))
+			return nil, fmt.Errorf("tidy.tsv line %d: want 9 tab-separated columns, got %d", ln.no, len(p))
 		}
 		num := func(s string) (int64, error) {
 			if s == "-" || s == "" {
@@ -52,7 +47,7 @@ func parseTidyRules(b []byte) ([]tidyRule, error) {
 		age, e2 := num(p[6])
 		keep, e3 := num(p[7])
 		if e1 != nil || e2 != nil || e3 != nil {
-			return nil, fmt.Errorf("tidy.tsv line %d: a number column is not a number", n+1)
+			return nil, fmt.Errorf("tidy.tsv line %d: a number column is not a number", ln.no)
 		}
 		out = append(out, tidyRule{p[0], p[1], p[2], p[3], p[4], mb, int(age), int(keep)})
 	}
@@ -316,11 +311,7 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 	why := make([]string, len(us))
 	var rest int64
 	for i, u := range us {
-		if i < r.Keep {
-			rest += u.size
-			continue
-		}
-		if r.AgeDays > 0 && t.Now.Sub(u.mt) >= r.maxAge() {
+		if i >= r.Keep && r.AgeDays > 0 && t.Now.Sub(u.mt) >= r.maxAge() {
 			take[i], why[i] = true, fmt.Sprintf("untouched %d days", int(t.Now.Sub(u.mt).Hours()/24))
 			continue
 		}
@@ -411,28 +402,34 @@ func probeRename(dir string) error {
 	return fmt.Errorf("PROBE LEFT %s: rename it back to %s by hand (%v)", tmp, dir, err)
 }
 
-// worktrees: finished work folders. Order of tests: cheap ones first; the first failing one keeps the folder.
-func (t *tidy) worktrees(ctx context.Context, r tidyRule) {
+func (t *tidy) iterWorkDirs(ctx context.Context, r tidyRule, leftoverMsg string, fn func(p string, fi fs.FileInfo, known map[string]gitWT)) {
 	dir, ents := t.entries(r)
 	if ents == nil {
 		return
 	}
 	known := t.worktreeList(ctx)
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 4)
 	for _, e := range ents {
 		p := filepath.Join(dir, e.Name())
 		fi, err := os.Lstat(p)
-		if err != nil || !fi.IsDir() || isLink(fi.Mode()) {
+		if err != nil || !fi.IsDir() || isLink(fi.Mode()) || ctx.Err() != nil {
 			continue
 		}
 		if strings.Contains(e.Name(), ".h7tidy") {
-			t.act(r.Kind, "keep", p, "LEFTOVER of an interrupted tidy: rename it back by hand (drop the .h7tidy-... suffix); its git link may be broken until then", 0)
+			t.act(r.Kind, "keep", p, leftoverMsg, 0)
 			continue
 		}
+		fn(p, fi, known)
+	}
+}
+
+// worktrees: finished work folders. Order of tests: cheap ones first; the first failing one keeps the folder.
+func (t *tidy) worktrees(ctx context.Context, r tidyRule) {
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
+	t.iterWorkDirs(ctx, r, "LEFTOVER of an interrupted tidy: rename it back by hand (drop the .h7tidy-... suffix); its git link may be broken until then", func(p string, _ fs.FileInfo, known map[string]gitWT) {
 		if !isCheckout(p) {
 			t.act(r.Kind, "keep", p, "folder without its own .git: listed for the PM, never moved", 0)
-			continue
+			return
 		}
 		wg.Add(1)
 		sem <- struct{}{}
@@ -440,7 +437,7 @@ func (t *tidy) worktrees(ctx context.Context, r tidyRule) {
 			defer func() { <-sem; wg.Done() }()
 			t.oneWorktree(ctx, r, p, known)
 		}()
-	}
+	})
 	wg.Wait()
 }
 
@@ -556,48 +553,34 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 
 // gatewt: gate work folders older than the age, removed through git.
 func (t *tidy) gatewt(ctx context.Context, r tidyRule) {
-	dir, ents := t.entries(r)
-	if ents == nil {
-		return
-	}
-	known := t.worktreeList(ctx)
 	removed := false
-	for _, e := range ents {
-		p := filepath.Join(dir, e.Name())
-		fi, err := os.Lstat(p)
-		if err != nil || !fi.IsDir() || isLink(fi.Mode()) || ctx.Err() != nil {
-			continue
-		}
-		if strings.Contains(e.Name(), ".h7tidy") {
-			t.act(r.Kind, "keep", p, "LEFTOVER of an interrupted tidy: rename it back by hand", 0)
-			continue
-		}
+	t.iterWorkDirs(ctx, r, "LEFTOVER of an interrupted tidy: rename it back by hand", func(p string, fi fs.FileInfo, known map[string]gitWT) {
 		ti := walkInfo(ctx, p, "")
 		if ti.Newest.IsZero() {
 			ti.Newest = fi.ModTime()
 		}
 		if t.Now.Sub(ti.Newest) < r.maxAge() {
-			continue
+			return
 		}
 		if _, ok := known[norm(p)]; !ok {
 			t.act(r.Kind, "keep", p, "not registered with git: left for the PM", ti.Size)
-			continue
+			return
 		}
 		if t.Dry {
 			t.act(r.Kind, "remove", p, "gate work folder older than a day", ti.Size)
-			continue
+			return
 		}
 		if err := probeRename(p); err != nil {
 			t.act(r.Kind, "busy", p, "a gate may be running in it", ti.Size)
-			continue
+			return
 		}
 		if _, err := gitIn(ctx, t.Repo, "worktree", "remove", "--force", p); err != nil {
 			t.act(r.Kind, "busy", p, "git refused: "+shortErr(err), ti.Size)
-			continue
+			return
 		}
 		removed = true
 		t.act(r.Kind, "remove", p, "gate work folder older than a day", ti.Size)
-	}
+	})
 	if removed {
 		gitIn(ctx, t.Repo, "worktree", "prune")
 	}

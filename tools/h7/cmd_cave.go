@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 )
 
 func init() {
@@ -27,64 +26,36 @@ Example: h7 cave dev --opt O3`,
 			buildFlags(fs, &a)
 			fs.StringVar(&a.tag, "tag", "h7cave", "the base tag")
 			return func(c *Ctx, pos []string) int {
-				fail := func(f string, args ...any) int {
-					fmt.Fprintf(c.Err, "h7 cave: "+f+"\n", args...)
-					return ExitRefused
-				}
 				root, r, err := resolveRoot(&a)
 				if err != nil {
-					return fail("%v", err)
+					return exitf(c.Err, ExitRefused, "h7 cave: %v", err)
 				}
 				var fls []*Flavour
 				for _, n := range pos {
 					i := slices.IndexFunc(r.Flavours, func(f Flavour) bool { return f.Name == n })
 					if i < 0 {
-						return fail("unknown flavour %q", n)
+						return exitf(c.Err, ExitRefused, "h7 cave: unknown flavour %q", n)
 					}
 					fls = append(fls, &r.Flavours[i])
 				}
-				if len(fls) == 0 {
-					for i := range r.Flavours {
-						fls = append(fls, &r.Flavours[i])
-					}
-				}
 				start := clk.Now()
-				var specs []*spec
-				for _, f := range fls {
-					if why := r.excluded(f, a.ownerTest, a.dbgStats, a.detCtr); why != "" {
-						fmt.Fprintf(c.Err, "WARN: %s: skipped, %s\n", f.Name, why)
-						continue
-					}
-					sp, err := resolve(&a, r, root, f.Name, r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats, a.detCtr))
-					if err != nil {
-						return fail("%s: %v", f.Name, err)
-					}
-					specs = append(specs, sp)
+				specs, ok := resolveFlavourSpecs(c, &a, r, root, "h7 cave", fls)
+				if !ok {
+					return ExitRefused
 				}
 				if len(specs) == 0 {
-					return fail("nothing to check: every flavour was skipped")
+					return exitf(c.Err, ExitRefused, "h7 cave: nothing to check: every flavour was skipped")
 				}
-				pctx, stop := runContext(&a)
-				defer stop()
-				ctx, cancel := context.WithCancel(pctx) // the first failure cancels the others
-				defer cancel()
 				used := make([]int64, len(specs))
-				errs := make([]error, len(specs))
-				var wg sync.WaitGroup
-				for i, sp := range specs {
-					wg.Add(1)
-					go func() {
-						defer wg.Done()
-						if used[i], errs[i] = sp.caveFit(ctx); errs[i] != nil {
-							cancel()
-						}
-					}()
-				}
-				wg.Wait()
+				errs, shows := runSpecsConcurrently(&a, len(specs), func(ctx context.Context, i int) error {
+					var err error
+					used[i], err = specs[i].caveFit(ctx)
+					return err
+				})
 				code := ExitPass
 				for i, sp := range specs {
-					if e, show := buildItemErr(pctx, errs[i]); show {
-						fmt.Fprintf(c.Err, "h7 cave: %s: %v\n", sp.fl.Name, e)
+					if shows[i] {
+						fmt.Fprintf(c.Err, "h7 cave: %s: %v\n", sp.fl.Name, errs[i])
 						code = ExitFail
 						continue
 					}

@@ -62,7 +62,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				defer c.keepSeat()()
 				t, err := loadTimings()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				p := probeParams{Duration: *dur, Interval: *iv, Wait: *wait, Silence: *sil, Unicast: *unicast}
 				for _, f := range []struct {
@@ -80,23 +80,23 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 							fn = t.Seconds
 						}
 						if *f.v, err = fn(f.key); err != nil {
-							return c.Fail(err.Error())
+							return c.FailErr(err)
 						}
 					}
 				}
 				port, err := t.Int("console_port")
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				if p.Timeout, err = c.DefaultTimeout(); err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				plan, refusal, err := planLink(c.Bind)
 				if refusal != "" {
-					return c.Refuse(refusal, err.Error(), nil)
+					return c.RefuseErr(refusal, err)
 				}
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				cfg, cip, link := plan.Conf, plan.CIP, plan.Link
 				d := *dest
@@ -122,7 +122,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 					return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another program is probably holding it; stop that before a probe", port), nil)
 				}
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				defer conn.Close()
 				to := &net.UDPAddr{IP: dip, Port: *destPort}
@@ -135,7 +135,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 					return c.downResult(p.Timeout, cfg.ConsoleIP, fmt.Sprintf("%s:%d from %s (%s)", dip, *destPort, link.Local, link.Adapter), port)
 				}
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				c.Detail = fmt.Sprintf("sent=%d lost=%d longest_silence=%.1fs", rep.Sent, rep.Lost, rep.LongestS)
 				c.Emit(map[string]any{"ok": true, "report": rep}, rep.text())

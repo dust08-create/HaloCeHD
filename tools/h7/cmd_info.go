@@ -1,11 +1,9 @@
 package main
 
 import (
-	"cmp"
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -41,30 +39,24 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 			fs.StringVar(&a.recipeDir, "recipe", "", "")
 			fs.StringVar(&a.cc, "cc", "", "")
 			fs.StringVar(&a.copt, "copt", "", "")
-			fs.Func("opt", "", func(s string) error { a.opt, a.optSet = s, true; return nil })
-			fs.Func("tag", "", func(s string) error { a.tag, a.tagSet = s, true; return nil })
-			fs.Func("defines", "", func(s string) error { a.defines, a.defSet = s, true; return nil })
-			fs.Func("cave-size", "", func(s string) error { a.caveSize, a.caveSet = s, true; return nil })
+			fs.Func("opt", "", setFlag(&a.opt, &a.optSet))
+			fs.Func("tag", "", setFlag(&a.tag, &a.tagSet))
+			fs.Func("defines", "", setFlag(&a.defines, &a.defSet))
+			fs.Func("cave-size", "", setFlag(&a.caveSize, &a.caveSet))
 			return func(c *Ctx, pos []string) int {
-				fail := func(f string, a ...any) int {
-					fmt.Fprintf(c.Err, "h7 info: "+f+"\n", a...)
-					return ExitRefused
-				}
 				if len(pos) > 0 {
-					return fail("unexpected %s", pos[0])
+					return exitf(c.Err, ExitRefused, "h7 info: unexpected %s", pos[0])
+				}
+				root, r, err := resolveRoot(&buildArgs{root: a.root, recipeDir: a.recipeDir})
+				if err != nil {
+					return exitf(c.Err, ExitRefused, "h7 info: %v", err)
 				}
 				if a.root == "" {
-					a.root, _ = os.Getwd()
-					a.root = cmp.Or(a.root, ".")
-				}
-				a.recipeDir = cmp.Or(a.recipeDir, filepath.Join(a.root, "src", "recipe"))
-				r, err := LoadRecipe(a.recipeDir)
-				if err != nil {
-					return fail("%v", err)
+					a.root = root
 				}
 				out, err := r.Info(a, os.LookupEnv)
 				if err != nil {
-					return fail("%v", err)
+					return exitf(c.Err, ExitRefused, "h7 info: %v", err)
 				}
 				if !asJSON {
 					out = summary(out)

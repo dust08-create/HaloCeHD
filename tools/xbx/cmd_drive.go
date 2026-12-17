@@ -54,30 +54,33 @@ func shotText(s *Shot) string {
 	return fmt.Sprintf("%s %dx%d at frame %d (%.0f ms)", s.Path, s.W, s.H, s.Frame, s.TotalMS)
 }
 
+func loadPadDrive() (pm PadMap, t Timings, cfg driveCfg, err error) {
+	if pm, err = loadPads(); err != nil {
+		return
+	}
+	if t, err = loadTimings(); err != nil {
+		return
+	}
+	cfg, err = loadDriveCfg(t)
+	return
+}
+
 func runStep(c *Ctx, f *padFlags, pos []string, needPad, needShot bool, defaultShot bool) int {
-	pm, err := loadPads()
+	pm, _, cfg, err := loadPadDrive()
 	if err != nil {
-		return c.Fail(err.Error())
+		return c.FailErr(err)
 	}
 	var o StepOpts
 	st, err := f.state(pos)
 	if err != nil {
-		return c.Refuse("bad-input", err.Error(), nil)
+		return c.RefuseErr("bad-input", err)
 	}
 	hasInput := len(st.Buttons) > 0 || *f.ls != "" || *f.rs != ""
 	if needPad && !hasInput {
 		return c.Refuse("usage", "nothing to press: give buttons and/or --ls / --rs (names: see data/pads.tsv)", nil)
 	}
 	if _, err := pm.encode(st); err != nil {
-		return c.Refuse("bad-button", err.Error(), nil)
-	}
-	t, err := loadTimings()
-	if err != nil {
-		return c.Fail(err.Error())
-	}
-	cfg, err := loadDriveCfg(t)
-	if err != nil {
-		return c.Fail(err.Error())
+		return c.RefuseErr("bad-button", err)
 	}
 	o.Port, o.Hold = *f.port, *f.hold
 	if o.Hold == 0 {
@@ -96,7 +99,7 @@ func runStep(c *Ctx, f *padFlags, pos []string, needPad, needShot bool, defaultS
 			o.Size = *f.size
 		}
 		if _, err := sizeCode(o.Size); err != nil {
-			return c.Refuse("bad-size", err.Error(), nil)
+			return c.RefuseErr("bad-size", err)
 		}
 		if f.name != nil {
 			o.Name, o.Label = *f.name, *f.label
@@ -179,17 +182,9 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 				if len(pos) == 0 {
 					return c.Refuse("usage", "press needs buttons: xbx press A or xbx press DOWN DOWN A", nil)
 				}
-				pm, err := loadPads()
+				pm, t, cfg, err := loadPadDrive()
 				if err != nil {
-					return c.Fail(err.Error())
-				}
-				t, err := loadTimings()
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				cfg, err := loadDriveCfg(t)
-				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				hold, g := *f.hold, *gap
 				if hold == 0 {
@@ -197,14 +192,14 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 				}
 				if g < 0 {
 					if g, err = t.Int("press_gap_frames"); err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 				}
 				var seq []PadState
 				for _, p := range pos {
 					st := PadState{Buttons: splitButtons(p)}
 					if _, err := pm.encode(st); err != nil {
-						return c.Refuse("bad-button", err.Error(), nil)
+						return c.RefuseErr("bad-button", err)
 					}
 					seq = append(seq, st)
 				}
@@ -214,7 +209,7 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 				size := *shot
 				if size != "" {
 					if _, err := sizeCode(size); err != nil {
-						return c.Refuse("bad-size", err.Error(), nil)
+						return c.RefuseErr("bad-size", err)
 					}
 				}
 				w := cfg.StepWait

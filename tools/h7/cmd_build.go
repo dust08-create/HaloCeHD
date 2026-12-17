@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"time"
 )
@@ -27,6 +28,10 @@ func runContext(a *buildArgs) (context.Context, context.CancelFunc) {
 	return tctx, func() { cancel(); stop() }
 }
 
+func setFlag(dst *string, set *bool) func(string) error {
+	return func(s string) error { *dst, *set = s, true; return nil }
+}
+
 func buildFlags(fs *flag.FlagSet, a *buildArgs) {
 	fs.IntVar(&a.timeout, "timeout", 300, "seconds the whole run may take before the tools are killed (0 = no limit)")
 	fs.StringVar(&a.flavour, "flavour", "", "release, playtest or dev (default: release)")
@@ -37,10 +42,10 @@ func buildFlags(fs *flag.FlagSet, a *buildArgs) {
 	fs.BoolVar(&a.detCtr, "det-ctr", false, "dev only: the detail counters inside GEAA and the culler (DETCTR, #779; a one-off measurement build); the tag gets a c")
 	fs.BoolVar(&a.noKernel, "no-kernel", false, "no H7KRNL section and no kernel pin in the cave (a build on a machine without the pinned kernel's bytes; src/recipe/kernel.tsv, h7 kernel)")
 	fs.StringVar(&a.rate, "rate", "", "a rating build: pin one lever (rad, dec, res, shd, geaa, ip, ptl, tl, ai); owner-test playtest or dev")
-	fs.Func("opt", "the C optimization: O2, Os or O3 (default: H720_COPT, else O2); appends -o2, -os or -o3 to the tag", func(s string) error { a.opt, a.optSet = s, true; return nil })
+	fs.Func("opt", "the C optimization: O2, Os or O3 (default: H720_COPT, else O2); appends -o2, -os or -o3 to the tag", setFlag(&a.opt, &a.optSet))
 	fs.StringVar(&a.root, "root", "", "the checkout (default: the current directory)")
 	fs.StringVar(&a.recipeDir, "recipe", "", "the recipe directory (default: ROOT/src/recipe)")
-	fs.Func("cave-size", "override the cave size (int(x, 0): 0x..., 1_000)", func(s string) error { a.caveSize, a.caveSet = s, true; return nil })
+	fs.Func("cave-size", "override the cave size (int(x, 0): 0x..., 1_000)", setFlag(&a.caveSize, &a.caveSet))
 }
 
 func init() {
@@ -76,19 +81,16 @@ Example: h7 build t744d --opt O3 --flavour playtest --dbg-stats`,
 			fs.StringVar(&a.tag, "tag", "", "the tag (or give it as the first argument)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 || len(pos) == 1 && a.tag != "" {
-					fmt.Fprintf(c.Err, "h7 build: one tag, please (got %v and --tag %q)\n", pos, a.tag)
-					return ExitRefused
+					return exitf(c.Err, ExitRefused, "h7 build: one tag, please (got %v and --tag %q)", pos, a.tag)
 				}
 				if len(pos) == 1 {
 					a.tag = pos[0]
 				}
 				if a.tag == "" {
-					fmt.Fprintln(c.Err, "h7 build: a tag is required (h7 build TAG)")
-					return ExitRefused
+					return exitf(c.Err, ExitRefused, "h7 build: a tag is required (h7 build TAG)")
 				}
 				if a.all && (a.flavour != "" || a.playtest || a.dev || a.out != "" || a.src != "" || a.caveSet) {
-					fmt.Fprintln(c.Err, "h7 build: --all builds the three flavours: no --flavour, --playtest, --dev, --out, --src or --cave-size")
-					return ExitRefused
+					return exitf(c.Err, ExitRefused, "h7 build: --all builds the three flavours: no --flavour, --playtest, --dev, --out, --src or --cave-size")
 				}
 				return runBuild(c, &a)
 			}
@@ -96,84 +98,94 @@ Example: h7 build t744d --opt O3 --flavour playtest --dbg-stats`,
 	})
 }
 
-// planned is one build of a run: the spec and what to say if it was skipped.
-type planned struct {
-	sp   *spec
-	skip string
-	name string
+func resolveFlavourSpecs(c *Ctx, a *buildArgs, r *Recipe, root, cmdName string, fls []*Flavour) ([]*spec, bool) {
+	if len(fls) == 0 {
+		for i := range r.Flavours {
+			fls = append(fls, &r.Flavours[i])
+		}
+	}
+	var specs []*spec
+	for _, f := range fls {
+		if why := r.excluded(f, a.ownerTest, a.dbgStats, a.detCtr); why != "" {
+			fmt.Fprintf(c.Err, "WARN: %s: skipped, %s\n", f.Name, why)
+			continue
+		}
+		sp, err := resolve(a, r, root, f.Name, r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats, a.detCtr))
+		if err != nil {
+			fmt.Fprintf(c.Err, "%s: %s: %v\n", cmdName, f.Name, err)
+			return nil, false
+		}
+		specs = append(specs, sp)
+	}
+	return specs, true
 }
 
-func runBuild(c *Ctx, a *buildArgs) int {
-	fail := func(f string, args ...any) int {
-		fmt.Fprintf(c.Err, "h7 build: "+f+"\n", args...)
-		return ExitRefused
-	}
-	root, r, err := resolveRoot(a)
-	if err != nil {
-		return fail("%v", err)
-	}
-	var plan []planned
-	if a.all {
-		for i := range r.Flavours {
-			f := &r.Flavours[i]
-			tag := r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats, a.detCtr)
-			why := r.excluded(f, a.ownerTest, a.dbgStats, a.detCtr)
-			if why != "" {
-				plan = append(plan, planned{name: f.Name, skip: why})
-				continue
-			}
-			sp, err := resolve(a, r, root, f.Name, tag)
-			if err != nil {
-				return fail("%s: %v", f.Name, err)
-			}
-			plan = append(plan, planned{sp: sp, name: f.Name})
-		}
-	} else {
-		sp, err := resolve(a, r, root, a.flavour, a.tag)
-		if err != nil {
-			return fail("%v", err)
-		}
-		plan = append(plan, planned{sp: sp, name: sp.fl.Name})
-	}
-	outs := make([]bytes.Buffer, len(plan))
-	errs := make([]error, len(plan))
+func runSpecsConcurrently(a *buildArgs, n int, fn func(context.Context, int) error) ([]error, []bool) {
 	pctx, stop := runContext(a)
 	defer stop()
 	ctx, cancel := context.WithCancel(pctx) // the first failed flavour cancels the others
 	defer cancel()
+	errs := make([]error, n)
 	var wg sync.WaitGroup
-	built := 0
-	for i, p := range plan {
-		if p.sp == nil {
-			fmt.Fprintf(c.Err, "WARN: %s: skipped, %s\n", p.name, p.skip)
-			continue
-		}
-		built++
+	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if errs[i] = p.sp.buildOne(ctx, a, &outs[i]); errs[i] != nil {
+			if errs[i] = fn(ctx, i); errs[i] != nil {
 				cancel()
 			}
 		}()
 	}
 	wg.Wait()
-	code := ExitPass
-	if built == 0 {
-		return fail("nothing was built: every flavour was skipped")
-	}
-	for i, p := range plan {
-		if p.sp == nil {
+	shows := make([]bool, n)
+	for i, err := range errs {
+		if err == nil {
 			continue
 		}
-		if len(plan) > 1 {
-			fmt.Fprintf(c.Out, "== %s\n", p.name)
+		if pctx.Err() != nil {
+			errs[i], shows[i] = ctxCause(pctx), true
+		} else {
+			shows[i] = !errors.Is(err, context.Canceled) // cancelled by a sibling's failure
+		}
+	}
+	return errs, shows
+}
+
+func runBuild(c *Ctx, a *buildArgs) int {
+	root, r, err := resolveRoot(a)
+	if err != nil {
+		return exitf(c.Err, ExitRefused, "h7 build: %v", err)
+	}
+	var specs []*spec
+	if a.all {
+		var ok bool
+		if specs, ok = resolveFlavourSpecs(c, a, r, root, "h7 build", nil); !ok {
+			return ExitRefused
+		}
+	} else {
+		sp, err := resolve(a, r, root, a.flavour, a.tag)
+		if err != nil {
+			return exitf(c.Err, ExitRefused, "h7 build: %v", err)
+		}
+		specs = []*spec{sp}
+	}
+	if len(specs) == 0 {
+		return exitf(c.Err, ExitRefused, "h7 build: nothing was built: every flavour was skipped")
+	}
+	outs := make([]bytes.Buffer, len(specs))
+	errs, shows := runSpecsConcurrently(a, len(specs), func(ctx context.Context, i int) error {
+		return specs[i].buildOne(ctx, a, &outs[i])
+	})
+	code := ExitPass
+	for i, sp := range specs {
+		if len(specs) > 1 {
+			fmt.Fprintf(c.Out, "== %s\n", sp.fl.Name)
 		}
 		io.Copy(c.Out, &outs[i])
-		if e, show := buildItemErr(pctx, errs[i]); show {
-			fmt.Fprintf(c.Err, "h7 build: %s: %v\n", p.name, e)
+		if shows[i] {
+			fmt.Fprintf(c.Err, "h7 build: %s: %v\n", sp.fl.Name, errs[i])
 			var rf refused
-			if errors.As(e, &rf) {
+			if errors.As(errs[i], &rf) {
 				code = max(code, ExitRefused)
 			} else if code == ExitPass {
 				code = ExitFail
@@ -181,16 +193,6 @@ func runBuild(c *Ctx, a *buildArgs) int {
 		}
 	}
 	return code
-}
-
-func buildItemErr(pctx context.Context, err error) (error, bool) {
-	if err == nil {
-		return nil, false
-	}
-	if pctx.Err() != nil {
-		return ctxCause(pctx), true
-	}
-	return err, !errors.Is(err, context.Canceled) // cancelled by a sibling's failure
 }
 
 // excluded says why a flavour has no build under the variants of an --all run ("" = it has one).
@@ -203,7 +205,7 @@ func (r *Recipe) excluded(f *Flavour, owner, dbg, det bool) string {
 	if v := r.variant("det-ctr"); det && !requiresMet(*v, on) {
 		return "--det-ctr needs " + fmt.Sprint(v.Requires)
 	}
-	if v := r.variant("dbg-stats"); dbg && contains(v.Refuses, f.Name) {
+	if v := r.variant("dbg-stats"); dbg && slices.Contains(v.Refuses, f.Name) {
 		return "--dbg-stats is refused on this flavour"
 	}
 	return ""

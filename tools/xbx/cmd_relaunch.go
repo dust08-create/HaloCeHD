@@ -84,11 +84,7 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 					}
 					name := ftagOr(*tag, ftag)
 					if !has && !*noLink {
-						why := fmt.Sprintf("%s has no xbx link (no %s in its symbols; release and playtest builds have none): the console would go silent until a person restarts it", name, linkSymbol)
-						if !known {
-							why = fmt.Sprintf("cannot tell whether %s has the xbx link: no .nm or .map of it in builds/ or agent/syms (a release or playtest build has no link and would leave the console silent until a person restarts it)", name)
-						}
-						return c.Refuse("no-link", why+". --no-link relaunches it anyway", nil)
+						return c.Refuse("no-link", noLinkMsg(name, known)+". --no-link relaunches it anyway", nil)
 					} else if !has && known {
 						c.Errorf("xbx: --no-link: %s has no xbx link: the console goes silent after this relaunch until a person restarts it (this command will report no hello)\n", name)
 					} else if !has {
@@ -118,4 +114,11 @@ Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console
 			}
 		},
 	})
+}
+
+func noLinkMsg(name string, known bool) string {
+	if !known {
+		return fmt.Sprintf("cannot tell whether %s has the xbx link: no .nm or .map in builds/ or agent/syms (a release or playtest build has no link and would leave the console silent until a person restarts it)", name)
+	}
+	return fmt.Sprintf("%s has no xbx link (no %s in its symbols; release and playtest builds have none): the console would go silent until a person restarts it", name, linkSymbol)
 }

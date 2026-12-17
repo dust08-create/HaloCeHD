@@ -92,7 +92,7 @@ Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder 
 func (c *Ctx) gcPC(dry bool, kind string) int {
 	rules, err := loadGCRules()
 	if err != nil {
-		return c.Fail(err.Error())
+		return c.FailErr(err)
 	}
 	if kind != "" {
 		found := false
@@ -196,7 +196,7 @@ output folder, tracked by git, already under keep/, no such path).`,
 func (c *Ctx) keepPath(arg, note string) int {
 	src, err := filepath.Abs(arg)
 	if err != nil {
-		return c.Refuse("bad-path", err.Error(), nil)
+		return c.RefuseErr("bad-path", err)
 	}
 	fi, err := os.Lstat(src)
 	if err != nil {
@@ -204,7 +204,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	}
 	a, err := agentDir()
 	if err != nil {
-		return c.Fail(err.Error())
+		return c.FailErr(err)
 	}
 	kd := filepath.Join(a, "keep")
 	if isUnder(kd, src) {
@@ -212,7 +212,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	}
 	rules, err := loadGCRules()
 	if err != nil {
-		return c.Fail(err.Error())
+		return c.FailErr(err)
 	}
 	roots := gcRoots()
 	allowed := false
@@ -231,7 +231,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 		return c.Refuse("tracked", src+" is tracked by git: not an output", nil)
 	}
 	if err := os.MkdirAll(kd, 0o755); err != nil {
-		return c.Fail(err.Error())
+		return c.FailErr(err)
 	}
 	f, err := os.OpenFile(filepath.Join(kd, "keep.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {

@@ -348,22 +348,22 @@ func consoleSeconds(entries []logEntry) map[string]int64 {
 	return sum
 }
 
-func realSeatEnv() (seatEnv, error) {
+func realSeatEnv() (env seatEnv, err error) {
 	d, err := agentDir()
 	if err != nil {
-		return seatEnv{}, err
+		return
 	}
 	t, err := loadTimings()
 	if err != nil {
-		return seatEnv{}, err
+		return
 	}
 	j, err := t.Seconds("seat_junk_s")
 	if err != nil {
-		return seatEnv{}, err
+		return
 	}
 	idle, err := t.Int("seat_idle_min")
 	if err != nil {
-		return seatEnv{}, err
+		return
 	}
 	return seatEnv{Dir: d, Now: time.Now, Alive: pidAlive, JunkAge: j, IdleAfter: time.Duration(idle) * time.Minute, Silent: consoleSilent}, nil
 }

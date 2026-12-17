@@ -34,11 +34,8 @@ func emailDigest(email string) string {
 // parseAllow reads the allowlist: the first word of each line, `#` starts a comment, blank lines ignored.
 func parseAllow(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, l := range strings.Split(text, "\n") {
-		l, _, _ = strings.Cut(l, "#")
-		if f := strings.Fields(l); len(f) > 0 {
-			out[strings.ToLower(f[0])] = true
-		}
+	for _, ln := range dataLines(text, strings.TrimSpace, true) {
+		out[strings.ToLower(strings.Fields(ln.text)[0])] = true
 	}
 	return out
 }

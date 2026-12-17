@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func TestToolLookupRules(t *testing.T) {
 		p := toolProbe{
 			env:     func(k string) (string, bool) { v, ok := env[k]; return v, ok },
 			isFile:  func(f string) bool { return fset[f] },
-			onPath:  func(n string) bool { return contains(path, n) },
+			onPath:  func(n string) bool { return slices.Contains(path, n) },
 			starts:  starts,
 			windows: true,
 		}
@@ -189,7 +190,7 @@ func TestTagRules(t *testing.T) {
 	}
 	// a rating build's defines and asm text (variants.tsv, #330)
 	sp, err = resolve(&buildArgs{rate: "ip", ownerTest: true}, r, "/x", "playtest", "t1op")
-	errIf(t, err != nil || !contains(sp.defines, "RATE_LEV=6") || !strings.Contains(sp.asm, "%define IP_EN_SRC OCC_rate_ip_en\n") || strings.Contains(sp.asm, "g_ip_en"), "rate: %v %v %q", err, sp.defines, sp.asm)
+	errIf(t, err != nil || !slices.Contains(sp.defines, "RATE_LEV=6") || !strings.Contains(sp.asm, "%define IP_EN_SRC OCC_rate_ip_en\n") || strings.Contains(sp.asm, "g_ip_en"), "rate: %v %v %q", err, sp.defines, sp.asm)
 	// the --all tags
 	pt := &r.Flavours[1]
 	if got := r.flavourTag("t1", pt, true, false, false); got != "t1op" {
@@ -205,7 +206,7 @@ func TestTagRules(t *testing.T) {
 	}
 	errIf(t, r.excluded(&r.Flavours[0], false, false, true) == "" || r.excluded(pt, false, false, true) == "" || r.excluded(&r.Flavours[2], false, false, true) != "", "--all exclusions: det-ctr is dev only")
 	sp, err = resolve(&buildArgs{detCtr: true}, r, "/x", "dev", "t1cdev")
-	errIf(t, err != nil || !contains(sp.defines, "DETCTR") || !sp.detCtr, "det-ctr dev: %v %v", err, sp.defines)
+	errIf(t, err != nil || !slices.Contains(sp.defines, "DETCTR") || !sp.detCtr, "det-ctr dev: %v %v", err, sp.defines)
 	if _, err = resolve(&buildArgs{detCtr: true}, r, "/x", "dev", "t1dev"); err == nil {
 		t.Errorf("det-ctr without the c marker must be refused")
 	}
@@ -213,7 +214,7 @@ func TestTagRules(t *testing.T) {
 		t.Errorf("det-ctr on playtest must be refused")
 	}
 	sp, err = resolve(&buildArgs{}, r, "/x", "dev", "t1dev")
-	errIf(t, err != nil || contains(sp.defines, "DETCTR"), "a normal dev build has no DETCTR: %v %v", err, sp.defines)
+	errIf(t, err != nil || slices.Contains(sp.defines, "DETCTR"), "a normal dev build has no DETCTR: %v %v", err, sp.defines)
 	// #889 S5e: every flavour carries H7BOOT (bootVA != 0) and the kernel pin (KS_SIZE, KS_H0..7)
 	repoRoot := filepath.Join("..", "..")
 	for _, c := range []struct{ fl, tag string }{{"release", "t1"}, {"playtest", "t1p"}, {"dev", "t1dev"}} {

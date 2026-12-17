@@ -33,7 +33,7 @@ Exit codes: 0 shown (an empty log is fine); 1 failed (cannot read the log).`,
 			return func(c *Ctx, _ []string) int {
 				entries, err := readLog()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				if c.Ticket != "" {
 					kept := entries[:0:0]

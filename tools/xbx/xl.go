@@ -671,19 +671,23 @@ type PokeReq struct {
 	Data []byte
 }
 
+func statusTextLabel(m map[uint32]string, st uint32) string {
+	if s, ok := m[st]; ok {
+		return s
+	}
+	return fmt.Sprintf("status %d", st)
+}
+
 // pokeStatusText explains an entry status of the poke op.
 func pokeStatusText(st uint16) string {
-	if s, ok := map[uint16]string{
+	return statusTextLabel(map[uint32]string{
 		0:           "ok",
 		1:           "read-only image (use --code)",
 		2:           "address not readable on the console",
 		3:           "zero length",
 		4:           "the console's own link memory (refused)",
 		pokeUnknown: "no reply (the write may or may not have been applied)",
-	}[st]; ok {
-		return s
-	}
-	return fmt.Sprintf("status %d", st)
+	}, uint32(st))
 }
 
 // planPoke packs the pokes into datagrams of at most xlMaxEntries entries and xlMaxP request bytes.
@@ -744,19 +748,27 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 	return out, nil
 }
 
+func (x *XL) poke1(addr uint32, data []byte, what string, deadline time.Time) error {
+	sts, err := x.Poke([]PokeReq{{addr, data}}, deadline)
+	if err != nil {
+		return err
+	}
+	if sts[0] != 0 {
+		return fmt.Errorf("%s: %s", what, pokeStatusText(sts[0]))
+	}
+	return nil
+}
+
 // cpokeStatusText explains the status of the code poke.
 func cpokeStatusText(st uint32) string {
-	if s, ok := map[uint32]string{
+	return statusTextLabel(map[uint32]string{
 		0: "ok",
 		1: "address is outside the code range",
 		2: "address not readable on the console",
 		3: "bad length (1 to 64 bytes)",
 		4: "written, but the read-back differs",
 		5: "the hook site of the xl link (refused)",
-	}[st]; ok {
-		return s
-	}
-	return fmt.Sprintf("status %d", st)
+	}, st)
 }
 
 // Cpoke writes up to 64 bytes of code. Returns the console's status and the read-back.

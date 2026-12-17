@@ -12,10 +12,11 @@ import (
 // A wait condition: NAME OP VALUE. NAME is a status field (frame, map, presents, ...), or a
 // memory target with a width: cm_on:u8, 0x2e3594:u16, cm_n_on (u32).
 type cond struct {
-	Text string
-	Name string
-	Op   string
-	RHS  string
+	Text   string
+	Name   string
+	Op     string
+	RHS    string
+	RHSVal uint64
 	// memory targets
 	Mem   bool
 	Spec  string
@@ -47,9 +48,11 @@ func parseCond(s string) (cond, error) {
 			c.Spec, c.Width = c.Name[:i], w
 		}
 	}
-	if _, err := strconv.ParseUint(c.RHS, 0, 32); err != nil {
+	v, err := strconv.ParseUint(c.RHS, 0, 32)
+	if err != nil {
 		return cond{}, fmt.Errorf("condition %q: %q is not a number", s, c.RHS)
 	}
+	c.RHSVal = v
 	return c, nil
 }
 
@@ -74,16 +77,14 @@ func compare(op string, a, b uint64) bool {
 // eval gives whether the condition holds and the value it looked at.
 func (c cond) eval(st StatusInfo, mem uint32) (bool, string) {
 	if c.Mem {
-		want, _ := strconv.ParseUint(c.RHS, 0, 32)
-		return compare(c.Op, uint64(mem), want), strconv.FormatUint(uint64(mem), 10)
+		return compare(c.Op, uint64(mem), c.RHSVal), strconv.FormatUint(uint64(mem), 10)
 	}
 	n, str, isStr, _ := st.field(c.Name)
 	if isStr {
 		eq := str == c.RHS
 		return (c.Op == "==") == eq, str
 	}
-	want, _ := strconv.ParseUint(c.RHS, 0, 32)
-	return compare(c.Op, uint64(n), want), strconv.FormatUint(uint64(n), 10)
+	return compare(c.Op, uint64(n), c.RHSVal), strconv.FormatUint(uint64(n), 10)
 }
 
 func init() {
@@ -116,14 +117,14 @@ silent at the end of the timeout (or never answered).`,
 			for _, p := range pos {
 				cd, err := parseCond(p)
 				if err != nil {
-					return c.Refuse("bad-condition", err.Error(), nil)
+					return c.RefuseErr("bad-condition", err)
 				}
 				conds = append(conds, cd)
 			}
 			return c.withSession(func(s *Session) int {
 				poll, err := s.Timings.Millis("wait_poll_ms")
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				var specs []string
 				for _, cd := range conds {
@@ -143,7 +144,7 @@ silent at the end of the timeout (or never answered).`,
 					}
 					a, err := parseAddr(cd.Spec, sym)
 					if err != nil {
-						return c.Refuse("bad-condition", err.Error(), nil)
+						return c.RefuseErr("bad-condition", err)
 					}
 					reqs = append(reqs, PeekReq{Addr: a, Len: cd.Width})
 					memIdx = append(memIdx, i)
@@ -161,7 +162,7 @@ silent at the end of the timeout (or never answered).`,
 					}
 					if err != nil {
 						if !errors.Is(err, errTimeout) {
-							return c.Fail(err.Error())
+							return c.FailErr(err)
 						}
 						silent = true
 						break

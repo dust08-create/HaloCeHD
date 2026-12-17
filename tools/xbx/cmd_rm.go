@@ -49,10 +49,10 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 						return c.Refuse("bad-name", "refusing to delete the root of the disk", nil)
 					}
 					if err := checkRemoteName(n); err != nil {
-						return c.Refuse("bad-name", err.Error(), nil)
+						return c.RefuseErr("bad-name", err)
 					}
 					if isSavesPath(n) && !*saves {
-						return c.Refuse("saves-protected", errSavesProtected(n).Error(), nil)
+						return c.RefuseErr("saves-protected", errSavesProtected(n))
 					}
 					names = append(names, n)
 				}

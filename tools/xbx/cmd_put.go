@@ -61,7 +61,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 			fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
 			return func(c *Ctx, pos []string) int {
 				if err := parseFault(*fault); err != nil {
-					return c.Refuse("bad-fault", err.Error(), nil)
+					return c.RefuseErr("bad-fault", err)
 				}
 				defer parseFault("")
 				if len(pos) < 2 {
@@ -75,7 +75,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 				for _, l := range locals {
 					fi, err := os.Stat(l)
 					if err != nil {
-						return c.Refuse("bad-file", err.Error(), nil)
+						return c.RefuseErr("bad-file", err)
 					}
 					var fl []PutFile
 					switch {
@@ -91,14 +91,14 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 						fl, err = localFiles(l, remote, false)
 					}
 					if err != nil {
-						return c.Refuse("bad-file", err.Error(), nil)
+						return c.RefuseErr("bad-file", err)
 					}
 					for _, f := range fl {
 						if err := checkRemoteName(f.Remote); err != nil {
-							return c.Refuse("bad-name", err.Error(), nil)
+							return c.RefuseErr("bad-name", err)
 						}
 						if err := checkPutName(f.Remote); err != nil {
-							return c.Refuse("outside-owning-folder", err.Error(), nil)
+							return c.RefuseErr("outside-owning-folder", err)
 						}
 						if o, dup := seen[f.Remote]; dup {
 							return c.Refuse("duplicate", fmt.Sprintf("%s and %s would both be %s on the console", o, f.Local, f.Remote), nil)
@@ -187,7 +187,7 @@ func (c *Ctx) TransferFail(s *Session, err error, what string) int {
 	if what == "put" && errors.As(err, &je) && putWriteRefused(je.Status) {
 		return c.Fail(err.Error() + "\nhint: " + writesHintMsg)
 	}
-	return c.Fail(err.Error())
+	return c.FailErr(err)
 }
 
 // putWriteRefused: the job statuses a write-protected game partition produces (write error, access denied,

@@ -54,7 +54,6 @@ type mapResult struct {
 	Missing, Bound, NmOnly int
 	Notes                  []string
 	Source                 string
-	Commit                 string
 	Elapsed                time.Duration
 }
 
@@ -268,7 +267,6 @@ type mapSym struct {
 	*sxSym
 	Module    string
 	AddrText  string // "0x003c9e80", several joined by "|" when the name is not unique in the build, "" when unbound
-	Addr      uint32
 	Bytes     int
 	Desc      mapDesc
 	Described bool
@@ -355,7 +353,6 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	if man.Dirty && !rq.WorkTree {
 		res.Notes = append(res.Notes, "the build was made from a dirty tree: the source above is its commit, without the uncommitted changes")
 	}
-	res.Commit = man.Commit
 	mods, err := sxParseModules(files[mapModulesJSON])
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", mapModulesJSON, err)
@@ -381,28 +378,32 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			addrs = append(addrs, f.fn(string(raw))...)
 		}
 	}
+	bindAddrs := func(list []mapAddr, textOnly bool) (uint32, string) {
+		var cands []mapAddr
+		for _, a := range list {
+			if !textOnly || a.isText() {
+				cands = append(cands, a)
+			}
+		}
+		if len(cands) == 0 {
+			return 0, ""
+		}
+		slices.SortFunc(cands, func(a, b mapAddr) int { return cmp.Compare(a.addr, b.addr) })
+		parts := make([]string, len(cands))
+		for i, c := range cands {
+			parts[i] = fmt.Sprintf("0x%08x", c.addr)
+		}
+		return cands[0].addr, strings.Join(parts, "|")
+	}
 	byName, sizeOf := mapSizes(addrs)
 	syms := make([]*mapSym, len(ix.Syms))
 	used := map[string]bool{}
 	for i, s := range ix.Syms {
 		ms := &mapSym{sxSym: s, Module: mapModOf(s.File, mods)}
 		ms.Desc, ms.Described = mapDescribed(descs, "function:"+s.File+":"+s.Name)
-		var cands []mapAddr
-		for _, a := range byName[s.Name] {
-			if a.isText() {
-				cands = append(cands, a)
-			}
-		}
-		if len(cands) > 0 {
+		if first, text := bindAddrs(byName[s.Name], true); text != "" {
 			used[s.Name] = true
-			slices.SortFunc(cands, func(a, b mapAddr) int { return cmp.Compare(a.addr, b.addr) })
-			ms.Addr = cands[0].addr
-			ms.Bytes = sizeOf(cands[0].addr)
-			var parts []string
-			for _, c := range cands {
-				parts = append(parts, fmt.Sprintf("0x%08x", c.addr))
-			}
-			ms.AddrText = strings.Join(parts, "|")
+			ms.Bytes, ms.AddrText = sizeOf(first), text
 			res.Bound++
 		}
 		syms[i] = ms
@@ -411,14 +412,9 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	// a data cell is bound by name too (the linked C module is one text blob: nm marks most data `t`)
 	gaddr := make([]string, len(ix.Globals))
 	for i, g := range ix.Globals {
-		var parts []string
-		for _, a := range byName[g.Name] {
-			parts = append(parts, fmt.Sprintf("0x%08x", a.addr))
-		}
-		if len(parts) > 0 {
+		if _, text := bindAddrs(byName[g.Name], false); text != "" {
 			used[g.Name] = true
-			slices.Sort(parts)
-			gaddr[i] = strings.Join(parts, "|")
+			gaddr[i] = text
 		}
 	}
 	seenNm := map[string]bool{}

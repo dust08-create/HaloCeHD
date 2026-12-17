@@ -35,11 +35,9 @@ Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder
 				}
 				path := ""
 				if len(pos) == 1 {
-					path = normRemote(pos[0])
-					if path != "" {
-						if err := checkRemoteName(path); err != nil {
-							return c.Refuse("bad-name", err.Error(), nil)
-						}
+					var err error
+					if path, err = checkRemote(pos[0], true); err != nil {
+						return c.RefuseErr("bad-name", err)
 					}
 				}
 				return c.withSession(func(s *Session) int {

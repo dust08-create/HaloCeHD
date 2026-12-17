@@ -1,9 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 )
 
@@ -42,28 +40,13 @@ func carouselPresses(levels []string, from, to string) ([]string, error) {
 	return out, nil
 }
 
-func menuLastPath() (string, error) { return agentPath("menu_last.json") }
-
 func readMenuLast() string {
-	p, err := menuLastPath()
-	if err != nil {
-		return ""
-	}
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return ""
-	}
 	var v struct{ Level string }
-	json.Unmarshal(b, &v)
+	readAgentJSON("menu_last.json", &v)
 	return v.Level
 }
 
-func writeMenuLast(level string) {
-	if p, err := menuLastPath(); err == nil {
-		b, _ := json.Marshal(map[string]string{"level": level})
-		os.WriteFile(p, b, 0o644)
-	}
-}
+func writeMenuLast(level string) { writeAgentJSON("menu_last.json", map[string]string{"level": level}) }
 
 // staleStart works out where the carousel really opened, from the level the walk ended up in: it
 // opened on the level that is `presses` away from got (RIGHT = +1, LEFT = -1). That level is what

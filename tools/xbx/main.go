@@ -26,12 +26,12 @@ func realMain(args []string, out, errw io.Writer) int {
 		return ExitRefused
 	}
 	if len(rest) == 0 || rest[0] == "--help" || rest[0] == "-h" {
-		printRootHelp(out)
+		printSurface(out)
 		return ExitOK
 	}
 	if rest[0] == "help" {
 		if len(rest) == 1 {
-			printRootHelp(out)
+			printSurface(out)
 			return ExitOK
 		}
 		if rest[1] == "play" {
@@ -160,8 +160,6 @@ func unknown(out, errw io.Writer, rest []string) int {
 	}
 	return ExitRefused
 }
-
-func printRootHelp(w io.Writer) { printSurface(w) }
 
 func printHelpFor(out, errw io.Writer, rest []string) int {
 	cmd, _ := resolve(rest)

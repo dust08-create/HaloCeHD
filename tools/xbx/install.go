@@ -267,14 +267,18 @@ func (s *Session) beginInstall(res *InstallResult, action string) (fileInfo, *in
 	return cur, nil
 }
 
-// Install runs the install. Every step is safe to run again after any stop: it starts by looking at what the disk holds.
-func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*InstallResult, *instError) {
-	res := &InstallResult{CRC: crcKey(img.CRC), Size: img.Size}
-	note := func(f string, a ...any) {
+func stepNotifier(onStep func(string)) func(string, ...any) {
+	return func(f string, a ...any) {
 		if onStep != nil {
 			onStep(fmt.Sprintf(f, a...))
 		}
 	}
+}
+
+// Install runs the install. Every step is safe to run again after any stop: it starts by looking at what the disk holds.
+func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*InstallResult, *instError) {
+	res := &InstallResult{CRC: crcKey(img.CRC), Size: img.Size}
+	note := stepNotifier(onStep)
 	cur, ie := s.beginInstall(res, "installed")
 	if ie != nil {
 		return nil, ie
@@ -328,11 +332,7 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 // Restore puts the console's default.xbe_orig back as default.xbe through the staging name default.rst.
 func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult, *instError) {
 	res := &InstallResult{}
-	note := func(f string, a ...any) {
-		if onStep != nil {
-			onStep(fmt.Sprintf(f, a...))
-		}
-	}
+	note := stepNotifier(onStep)
 	if prev || !stock {
 		return nil, refuseInst("no-backup", "console backups (default.bak/default.bak2) are no longer kept; backups live on the laptop in builds/ (use xbx install TAG, or xbx install --restore --stock to restore default.xbe_orig)")
 	}

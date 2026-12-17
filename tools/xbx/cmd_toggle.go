@@ -42,7 +42,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 			return func(c *Ctx, pos []string) int {
 				ts, err := loadToggles()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				if *list {
 					var b strings.Builder
@@ -59,7 +59,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 				}
 				t, err := findToggle(ts, pos[0])
 				if err != nil {
-					return c.Refuse("no-toggle", err.Error(), nil)
+					return c.RefuseErr("no-toggle", err)
 				}
 				act := pos[1]
 				if act != "on" && act != "off" && act != "show" {
@@ -73,7 +73,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					setAddr, e1 := parseAddr(t.Symbol, sym)
 					stAddr, e2 := parseAddr(t.State, sym)
 					if err := cmp.Or(e1, e2); err != nil {
-						return c.Refuse("no-symbols", err.Error(), nil)
+						return c.RefuseErr("no-symbols", err)
 					}
 					read := func() (string, []byte, error) {
 						d, ok, err := s.X.peek1(stAddr, t.stateWidth(), s.Deadline)
@@ -119,7 +119,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					}
 					in, err := s.Timings.Ints("toggle_verify_ms", "toggle_poll_ms")
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					verify, poll := time.Duration(in[0])*time.Millisecond, time.Duration(in[1])*time.Millisecond
 					want := act
