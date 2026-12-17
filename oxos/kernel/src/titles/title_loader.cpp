@@ -40,7 +40,9 @@ constexpr ULONG XBE_ENTRY_KEY_RETAIL = 0xA8FC57AB, XBE_THUNK_KEY_RETAIL = 0x5B6D
 constexpr ULONG XBE_ENTRY_KEY_DEBUG = 0x94859D4B, XBE_THUNK_KEY_DEBUG = 0xEFB1F152;
 constexpr ULONG XBE_SECTION_WRITABLE = 1, XBE_SECTION_PRELOAD = 2, XBE_SECTION_HEAD_RO = 0x10, XBE_SECTION_TAIL_RO = 0x20;
 constexpr ULONG XBE_INIT_LIMIT_64_MB = 4; // header +0x124 (init flags): the title keeps to 64 MB on a 128 MB console
-constexpr ULONG UPPER_CONTIGUOUS_TITLE_ID = 0x4D530004; // the only title whose contiguous memory may reach the upper 64 MB of a 128 MB console (test image)
+// The titles whose contiguous memory may reach the upper 64 MB of a 128 MB console (test image): stock Halo CE (older mod builds) and Halo CE HD,
+// the mod's own title ID "H720" (#691, D-arch-201).
+constexpr ULONG UPPER_CONTIGUOUS_TITLE_ID_STOCK = 0x4D530004, UPPER_CONTIGUOUS_TITLE_ID_H720 = 0x48373230;
 constexpr NTSTATUS STATUS_INVALID_IMAGE_FORMAT = (NTSTATUS)0xC000007B, STATUS_ORDINAL_NOT_FOUND = (NTSTATUS)0xC0000138,
                    STATUS_REGION_MISMATCH = (NTSTATUS)0xC0050001, STATUS_MEDIA_MISMATCH = (NTSTATUS)0xC0050002;
 constexpr NTSTATUS STATUS_REPARSE = 0x00000104; // LoadImage: an extension starts another XBE in its place
@@ -466,9 +468,11 @@ static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
         bool noLimit = !(XbeField(0x124) & XBE_INIT_LIMIT_64_MB);
         if (noLimit)
             memory::AllowUpperMemory();
-        // Contiguous memory above 64 MB only for the one title that asks for it (decided here for every load, so the next title starts without it): a
-        // title that is not held to 64 MB and has this title ID (the certificate's +8). Other titles without the limit flag (homebrew) get what v0.6.9 gave.
-        memory::AllowUpperContiguousMemory(noLimit && *(ULONG *)(cert + 8) == UPPER_CONTIGUOUS_TITLE_ID);
+        // Contiguous memory above 64 MB only for the titles that ask for it (decided here for every load, so the next title starts without it): a
+        // title that is not held to 64 MB and has one of these title IDs (the certificate's +8). Other titles without the limit flag (homebrew) get what
+        // v0.6.9 gave.
+        ULONG titleId = *(ULONG *)(cert + 8);
+        memory::AllowUpperContiguousMemory(noLimit && (titleId == UPPER_CONTIGUOUS_TITLE_ID_STOCK || titleId == UPPER_CONTIGUOUS_TITLE_ID_H720));
     }
     NtClose(h);
     if (NT_SUCCESS(status))
