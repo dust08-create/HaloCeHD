@@ -199,7 +199,11 @@ static inline void wd_rb_record_fault(wd_rb_t *rb, wd_u8 cause, wd_u32 code,
  * A latched record stays frozen (WD_HB_F_LATCHED: no ring writes, no second latch) until the game has copied it out and cleared it.
  * ------------------------------------------------------------------------------------------------------------------------------------------ */
 #ifndef H720_WATCHDOG
-#define H720_WATCHDOG 0 /* the kernel half is compiled only with H720_WATCHDOG=1: the pinned kernel (src/recipe/kernel.tsv) stays byte-identical */
+#ifdef H720_PROBE1
+#define H720_WATCHDOG H720_PROBE1 /* default on for -probe1 1 kernel builds; override explicitly with -DH720_WATCHDOG=0 */
+#else
+#define H720_WATCHDOG 0 /* non-probe1 / release builds stay byte-identical */
+#endif
 #endif
 
 #define WD_HB_MAGIC 0x42483748u /* "H7HB" little-endian; written last at an initialisation */
@@ -255,7 +259,7 @@ static inline void WdHbBootInit(volatile wd_hb_t *h)
         h->magic = WD_HB_MAGIC;
         return;
     }
-    h->flags = (wd_u8)(h->flags & WD_HB_F_LATCHED);
+    h->flags = (wd_u8)(h->flags & (WD_HB_F_LATCHED | WD_HB_F_DPC | WD_HB_F_ISR));
     h->stage = (wd_u8)WD_HB_STAGE_NONE;
     h->beat = 0u;
     h->thread = 0u;
@@ -311,13 +315,22 @@ static inline void WdHbRingOrdered(const volatile wd_hb_t *h, wd_u32 *Out)
         Out[i] = h->eip_ring[(c + i) & 7];
 }
 
-/* Game: one Present. Thread = fs:[0x28], Stage = WD_HB_STAGE_GAME or WD_HB_STAGE_LOAD. The beat is the last store, so the kernel never sees a beat
- * with the old stage. */
+/* Game: one Present. Thread = fs:[0x28], Stage = WD_HB_STAGE_GAME or WD_HB_STAGE_LOAD.
+ * Ordering avoids a false hang latch across stage changes on IRQ0:
+ *   - LOAD -> GAME (tightening 30 s -> 10 s): bump beat BEFORE stage so an IRQ0 between the stores resets beat_tick under the old LOAD limit.
+ *   - GAME -> LOAD or same stage: write stage BEFORE beat so an IRQ0 between the stores never sees a tighter limit with a stale beat_tick. */
 static inline void WdHbBeat(volatile wd_hb_t *h, wd_u32 Thread, wd_u32 Stage)
 {
     h->thread = Thread;
-    h->stage = (wd_u8)Stage;
-    h->beat = h->beat + 1u;
+    if (h->stage == WD_HB_STAGE_LOAD && Stage == WD_HB_STAGE_GAME) {
+        h->beat = h->beat + 1u;
+        __asm__ volatile("" ::: "memory");
+        h->stage = (wd_u8)Stage;
+    } else {
+        h->stage = (wd_u8)Stage;
+        __asm__ volatile("" ::: "memory");
+        h->beat = h->beat + 1u;
+    }
 }
 
 /* Game, before its beat: a latched record is copied to Out (64 bytes) and the block unfrozen (cause and flags zero; fails, mode, hang_ms and the

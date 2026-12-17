@@ -62,7 +62,8 @@ void ClockInterrupt(KIRQL interruptedIrql) {
 // Never through the title's shutdown callbacks (D3D drain, DSOUND FIFO poll). Slice 3 replaces the bug check with the clean quiesce and the quick relaunch.
 
 // The beating thread is suspended (PauseTitle, a debugger): only a thread found in the system process's list is read, so a stale pointer is never followed.
-// Asked once when the limit runs out, at CLOCK_LEVEL, where the list does not change.
+// Asked once when the limit runs out, with interrupts off (IRQ0); InitializeThread and TerminateThread mutate ThreadListHead under save_flags_cli() so the
+// list links cannot be torn on single-CPU OXOS.
 static int WatchdogThreadSuspended(wd_u32 Thread) {
     ULONG count = 0;
     for (PLIST_ENTRY e = SystemProcess.ThreadListHead.Flink; e != &SystemProcess.ThreadListHead && count < 64; e = e->Flink, count++) {
@@ -75,6 +76,7 @@ static int WatchdogThreadSuspended(wd_u32 Thread) {
 
 static KDPC WatchdogDpc;
 static volatile bool WatchdogDpcQueued, WatchdogDpcRan;
+static volatile bool WatchdogQueuePending, WatchdogIsrRecoverPending;
 static ULONG WatchdogLatchTick;
 
 static void WatchdogRecover(UCHAR How) {
@@ -104,15 +106,28 @@ void WatchdogTick(ULONG Eip) {
             return; // record only (the default): the block stays latched for xbx peek and the game's next take
         WatchdogLatchTick = now;
         WatchdogDpcRan = false;
-        KeInitializeDpc(&WatchdogDpc, WatchdogRecoverDpc, nullptr);
-        WatchdogDpcQueued = KeInsertQueueDpc(&WatchdogDpc, nullptr, nullptr);
-        if (!WatchdogDpcQueued)
-            WatchdogRecover(WD_HB_F_ISR);
+        WatchdogQueuePending = true; // deferred until IRQ0 epilogue (after SendEoi + KiPcr.Irql restored): no synchronous DPC dispatch inside IRQ prologue
         return;
     }
     if (WatchdogDpcQueued && !WatchdogDpcRan && now - WatchdogLatchTick >= WD_HB_DPC_GRACE_MS) {
         WatchdogDpcQueued = false;
-        WatchdogRecover(WD_HB_F_ISR); // the DPC could not run (the hang holds DISPATCH_LEVEL or above): the hard path, from the clock interrupt
+        WatchdogIsrRecoverPending = true; // deferred until after SendEoi in IRQ0 epilogue
+    }
+}
+
+// Called from KiDispatchHardwareInterrupt after SendEoi, ClockInterrupt, and restoring KiPcr.Irql (interrupts disabled).
+// Safe to call KeInsertQueueDpc here because EOI is sent and KiPcr.Irql reflects the interrupted level (normal DPC epilogue).
+void WatchdogServicePending() {
+    if (WatchdogIsrRecoverPending) {
+        WatchdogIsrRecoverPending = false;
+        WatchdogRecover(WD_HB_F_ISR); // the DPC could not run (the hang holds DISPATCH_LEVEL or above): the hard path
+    }
+    if (WatchdogQueuePending) {
+        WatchdogQueuePending = false;
+        KeInitializeDpc(&WatchdogDpc, WatchdogRecoverDpc, nullptr);
+        WatchdogDpcQueued = KeInsertQueueDpc(&WatchdogDpc, nullptr, nullptr);
+        if (!WatchdogDpcQueued)
+            WatchdogRecover(WD_HB_F_ISR);
     }
 }
 #endif

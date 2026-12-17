@@ -17,7 +17,8 @@ namespace xk::core {
 constexpr ULONG SWI_APC = 1u << APC_LEVEL, SWI_DISPATCH = 1u << DISPATCH_LEVEL;
 
 #if H720_WATCHDOG
-void WatchdogTick(ULONG Eip); // #763 slice 2 (core/clock.cpp)
+void WatchdogTick(ULONG Eip);    // #763 slice 2 (core/clock.cpp)
+void WatchdogServicePending();   // #763 slice 2: deferred DPC queue / ISR fallback after SendEoi + IRQL restore
 #endif
 
 static volatile ULONG PendingSoftwareInterrupts;
@@ -298,6 +299,10 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
 
     KiPcr.Irql = old;
     hardware::chipset::SetIrqlMask(old);
+#if H720_WATCHDOG
+    if (irq == 0)
+        WatchdogServicePending();
+#endif
     if (PendingSoftwareInterrupts)
         DeliverSoftwareInterrupts();
 }

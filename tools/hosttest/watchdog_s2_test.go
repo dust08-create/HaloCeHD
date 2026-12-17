@@ -126,10 +126,11 @@ int main(void)
 	expect("frozen cursor", hb.cursor == cur, 1);
 	expect("frozen fails", hb.fails, 1);
 
-	/* A quick reboot keeps the latched record, mode and fails, and forgets the old start's heartbeat. */
+	/* A quick reboot keeps the latched record, DPC/ISR flags, mode and fails, and forgets the old start's heartbeat. */
 	hb.mode = WD_HB_MODE_RECOVER;
+	hb.flags = (wd_u8)(hb.flags | WD_HB_F_DPC | WD_HB_F_ISR);
 	WdHbBootInit(&hb);
-	expect("reboot latched", hb.flags, WD_HB_F_LATCHED);
+	expect("reboot latched", hb.flags, WD_HB_F_LATCHED | WD_HB_F_DPC | WD_HB_F_ISR);
 	expect("reboot cause", hb.cause, WD_CAUSE_HANG);
 	expect("reboot mode", hb.mode, WD_HB_MODE_RECOVER);
 	expect("reboot fails", hb.fails, 1);
@@ -137,10 +138,11 @@ int main(void)
 	expect("reboot heartbeat", hb.beat + hb.seen_beat + hb.thread + hb.beat_tick + hb.stage, 0);
 	expect("reboot cursor", hb.cursor == cur, 1);
 
-	/* The game takes it once: a whole copy, then unfrozen (ring, fails, mode stay); a second take finds nothing. */
+	/* The game takes it once: a whole 64-byte copy, then unfrozen (ring, fails, mode stay); a second take finds nothing. */
+	wd_hb_t before = hb;
 	wd_hb_t prev;
 	expect("take", WdHbTakePrevious(&hb, &prev), 1);
-	expect("take copy", memcmp(&prev, &hb, 4) == 0 && prev.cause == WD_CAUSE_HANG && prev.hang_ms == WD_HB_GAME_MS && prev.cursor == cur, 1);
+	expect("take copy", memcmp(&prev, &before, sizeof(prev)) == 0 && prev.cause == WD_CAUSE_HANG && prev.hang_ms == WD_HB_GAME_MS && prev.cursor == cur, 1);
 	expect("take cleared", hb.cause + hb.flags, 0);
 	expect("take keeps fails mode", hb.fails * 10 + hb.mode, 11);
 	expect("take again", WdHbTakePrevious(&hb, &prev), 0);
@@ -193,6 +195,17 @@ int main(void)
 	expect("no magic take", WdHbTakePrevious(&hb, &prev), 0);
 	WdHbBootInit(&hb);
 	expect("no magic reinit", hb.magic == WD_HB_MAGIC && hb.fails == 0 && hb.flags == 0, 1);
+
+	/* LOAD -> GAME transition with stale > WD_HB_GAME_MS (15 s) must not falsely latch WD_CAUSE_HANG:
+	 * WdHbBeat bumps beat before lowering stage, so an IRQ0 between the two stores resets beat_tick under LOAD. */
+	WdHbBeat(&hb, 0x80126000u, WD_HB_STAGE_LOAD);
+	expect("trans load arm", run(15000, 0xA0000), 0);
+	hb.beat = hb.beat + 1u;
+	expect("trans mid-beat irq0", run(1, 0xA1000), 0);
+	hb.stage = (wd_u8)WD_HB_STAGE_GAME;
+	expect("trans post-stage irq0", run(1, 0xA2000), 0);
+	WdHbBeat(&hb, 0x80126000u, WD_HB_STAGE_GAME);
+	expect("trans full beat", run(WD_HB_GAME_MS - 1, 0xA3000), 0);
 
 	/* Slice 1's block came through all of it sealed and unchanged. */
 	expect("rb untouched end", wd_rb_valid(&m.rb) && m.rb.cause == WD_CAUSE_NONE && m.rb.fails == 0 && m.rb.stage == WD_STAGE_GAME_INIT, 1);
