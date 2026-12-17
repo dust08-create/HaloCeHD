@@ -132,3 +132,35 @@ u32 pt_state_fmt(char *buf, u32 max, pt_valid_fn valid)
     }
     return (u32)(pt_p - buf);
 }
+
+/* ---- #763 slice 2: the game's heartbeat for the kernel watchdog (dev and playtest; release compiles none of this) ----
+ * wd_beat, once per Present from present_hook (31_present_pacing.asm; general registers only, so no occ_xsave): beat +1, the beating thread (fs:[0x28], the
+ * KPCR's current thread) and the stage (loading screen or Bink movie = the long limit). The block is the kernel's H7HB (wd_hb_t in
+ * oxos/kernel/src/diagnostics/wd_rb.h, beside Slice 1's H7RB, which this code never writes), data export WD_HB_ORDINAL (oxos_wd_hb). A kernel without it
+ * (stock, Cerbios, an OXOS built without H720_WATCHDOG) leaves wd_blk 0 after one look and the call is a test.
+ * A latched record is copied to wd_prev and the block unfrozen on the next beat: on a new start that is the last start's hang; within the same start it was a
+ * stall the game came back from (record-only mode). wd_taken counts both. PC: `xbx peek wd_prev`, `xbx peek wd_blk` (the block's address). */
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+#pragma GCC optimize("Os")
+#include "../../oxos/kernel/src/diagnostics/wd_rb.h"
+volatile wd_hb_t *wd_blk; /* the kernel's block, 0 = none (or not looked yet: wd_st) */
+wd_hb_t wd_prev;          /* the last record taken */
+u32 wd_st, wd_taken;      /* 0 not looked, 1 no block, 2 block found; records taken */
+void wd_beat(u32 loading)
+{
+    volatile wd_hb_t *h = wd_blk;
+    u32 t;
+    if (!h) {
+        if (wd_st) return;
+        wd_st = 1;
+        if (!g_oxos || !kx_has(WD_HB_ORDINAL)) return;
+        h = (volatile wd_hb_t *)kx_export(WD_HB_ORDINAL);
+        if (!h || h->magic != WD_HB_MAGIC || h->version != WD_HB_VERSION) return;
+        wd_blk = h; wd_st = 2;
+    }
+    if (h->flags & WD_HB_F_LATCHED) wd_taken += WdHbTakePrevious(h, &wd_prev);
+    __asm__ volatile("movl %%fs:0x28, %0" : "=r"(t));
+    WdHbBeat(h, t, loading ? WD_HB_STAGE_LOAD : WD_HB_STAGE_GAME);
+}
+#pragma GCC pop_options

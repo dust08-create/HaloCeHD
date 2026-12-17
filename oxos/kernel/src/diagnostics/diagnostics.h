@@ -153,6 +153,13 @@ bool WdIsArmed();
 [[noreturn]] void WdHandoff(ULONG Cause, ULONG Code, ULONG Eip, ULONG Esp, ULONG Cr2, ULONG Extra);
 #endif
 
+// --- Watchdog #763 Slice 2: the H7HB heartbeat block (wd_rb.h, wd_hb_t) beside H7RB, and the 1 kHz heartbeat watchdog (core/clock.cpp WatchdogTick).
+// Kernel builds with H720_WATCHDOG=1 only. The game reaches the block by the data export oxos_wd_hb (WD_HB_ORDINAL), added to exports.txt together with
+// the pin of such a kernel; C linkage so that line can name it.
+#if H720_WATCHDOG
+extern "C" wd_hb_t H720WdHb; // XK_PERSIST (boot_marks.cpp); WdHbBootInit at kernel entry (TakePreviousBootMarks)
+#endif
+
 // --- Boot reports (boot_reports.cpp)
 
 // At kernel entry: DRAM refresh (NV2A PFB 0x100210 bit 31) switched on if it is off (spec/oxos_internal/20).

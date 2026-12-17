@@ -166,6 +166,11 @@ extern "C" const char H720StepMarks[48] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  1
                                            41, 42, 43, 44, 45, 46, 47, 48};
 
 XK_PERSIST H720_HANG_BLOCK H720Hang; // kept across quick reboots (in the persisted section: no page of its own)
+#if H720_WATCHDOG
+extern "C" {
+XK_PERSIST wd_hb_t H720WdHb; // #763 slice 2 (wd_rb.h): the heartbeat block beside H7RB, kept across quick reboots like H720Hang
+}
+#endif
 
 void BootStep(ULONG Step) {
     if (BootMarksOn)
@@ -259,6 +264,9 @@ void TakePreviousBootMarks() {
         b.Size = sizeof(b);
     }
     b.BootSeq++;
+#if H720_WATCHDOG
+    WdHbBootInit(&H720WdHb); // #763 slice 2: a cold start's block is made; a quick reboot keeps a latched record for the game to take
+#endif
     UCHAR last = hardware::chipset::ReadCmos(0x70);
     b.LastMarkSeen = (last == 'P' || last == 'T' || last == 'X' || last == 'Y' || last == 'B') ? last : 0;
     b.HungSeq = b.HungRun = 0;

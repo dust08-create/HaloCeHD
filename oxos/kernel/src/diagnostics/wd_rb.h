@@ -3,6 +3,7 @@
  *
  * Pure freestanding C99 / C++17 header shared between HaloCeHD (dev/playtest only, 0 release bytes)
  * and OXOS (XK_PERSIST section, exported as ordinal 448 oxos_wd_rb).
+ * Slice 2 (end of file) adds a separate 64-byte heartbeat block, wd_hb_t; the H7RB layout below is unchanged.
  *
  * Persistence:
  *   - Lives in OXOS .persist (XK_PERSIST): survives HalReturnToFirmware(2) / KiQuickReboot intact.
@@ -180,6 +181,159 @@ static inline void wd_rb_record_fault(wd_rb_t *rb, wd_u8 cause, wd_u32 code,
     if (rb->fails < 255u) rb->fails++;
     if (rb->fails >= WD_RB_MAX_FAILS) rb->mode = (wd_u8)WD_MODE_RECOVERY_SHELL;
     wd_rb_seal(rb);
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------
+ * #763 Slice 2: the 1 kHz heartbeat watchdog. Its state is a second 64-byte block, wd_hb_t ('H7HB'), beside the H7RB above, never inside it:
+ * the clock interrupt writes the 8-EIP ring every tick and the game bumps Beat every Present, and a 1 kHz reseal of H7RB's CRC (or a game write
+ * racing the interrupt's reseal) is what the sealed block must never see. H7RB stays as Slice 1 made it (64 B, CRC, ordinal 448); it is written
+ * only when a hang is handed to Slice 1's L1 recovery (WD_CAUSE_HANG, wd_rb_record_fault via WdHandoff).
+ *
+ * Pure functions on plain integers, so the kernel (core/clock.cpp, diagnostics/boot_marks.cpp), the game's dev / playtest heartbeat
+ * (src/playtest/playtest.c) and the host test (tools/hosttest/watchdog_s2_test.go) compile the same code. No kernel types, no 64-bit arithmetic.
+ *
+ * Who writes what (one CPU, so a field written by one side only needs no lock):
+ *   game    Beat (+1 per Present), Thread (its KTHREAD, fs:[0x28]), Stage; once per start, the clear of a latched record (WdHbTakePrevious)
+ *   PC      Mode (xbx poke; persists across quick reboots)
+ *   kernel  everything else, from the clock interrupt (WdHbTick) and at kernel entry (WdHbBootInit)
+ * A latched record stays frozen (WD_HB_F_LATCHED: no ring writes, no second latch) until the game has copied it out and cleared it.
+ * ------------------------------------------------------------------------------------------------------------------------------------------ */
+#ifndef H720_WATCHDOG
+#define H720_WATCHDOG 0 /* the kernel half is compiled only with H720_WATCHDOG=1: the pinned kernel (src/recipe/kernel.tsv) stays byte-identical */
+#endif
+
+#define WD_HB_MAGIC 0x42483748u /* "H7HB" little-endian; written last at an initialisation */
+#define WD_HB_VERSION 1u
+#define WD_HB_ORDINAL 449u /* oxos_wd_hb (data export): PROPOSED, not yet in exports.txt; added with the pin of an H720_WATCHDOG=1 kernel */
+
+#define WD_HB_STAGE_NONE 0u /* no heartbeat yet in this start */
+#define WD_HB_STAGE_GAME 1u /* the last beat was a game / menu frame: the short limit */
+#define WD_HB_STAGE_LOAD 2u /* the last beat was a loading-screen or Bink movie frame: the long limit */
+
+#define WD_HB_F_ARMED 0x01u   /* a beat has been seen in this start: the ring records and the limit counts */
+#define WD_HB_F_LATCHED 0x02u /* a hang was recorded: the block is frozen until the game takes it (WdHbTakePrevious) */
+#define WD_HB_F_PAUSED 0x04u  /* the limit ran out while the beating thread was suspended (PauseTitle): the count restarted; a beat clears it */
+#define WD_HB_F_DPC 0x08u     /* recovery ran from the DPC */
+#define WD_HB_F_ISR 0x10u     /* recovery ran from the clock interrupt itself (the DPC did not run within WD_HB_DPC_GRACE_MS) */
+
+#define WD_HB_MODE_RECOVER 0x01u /* Mode bit (PC poke): after the record, hand the hang to recovery (Slice 1's L1 handoff, else bug check WD_HB_BUGCHECK); 0 = record only (default) */
+
+#define WD_HB_GAME_MS 10000u /* limits in clock ticks (1 ms); both still to be measured on hardware */
+#define WD_HB_LOAD_MS 30000u
+#define WD_HB_DPC_GRACE_MS 1000u /* a queued recovery DPC that has not run after this long: the clock interrupt runs the recovery */
+#define WD_HB_BUGCHECK 0x44573748u /* "H7WD": the bug check code, and H7RB's code for a hang handed to L1 */
+
+typedef struct wd_hb {
+    wd_u32 magic;       /* 0x00 WD_HB_MAGIC */
+    wd_u8 version;      /* 0x04 WD_HB_VERSION */
+    wd_u8 cause;        /* 0x05 WD_CAUSE_NONE or WD_CAUSE_HANG (Slice 1's codes) */
+    wd_u8 stage;        /* 0x06 WD_HB_STAGE_* (game) */
+    wd_u8 flags;        /* 0x07 WD_HB_F_* (kernel) */
+    wd_u8 mode;         /* 0x08 WD_HB_MODE_* (PC) */
+    wd_u8 cursor;       /* 0x09 EIP samples written; the next goes to eip_ring[cursor & 7], the newest is eip_ring[(cursor - 1) & 7] */
+    wd_u16 fails;       /* 0x0A hangs latched (saturates at 0xFFFF); Slice 3 clears it at a healthy settle */
+    wd_u32 beat;        /* 0x0C game: +1 per Present */
+    wd_u32 thread;      /* 0x10 game: the beating thread's KTHREAD (for the pause check) */
+    wd_u32 seen_beat;   /* 0x14 kernel: beat at the last change it saw */
+    wd_u32 beat_tick;   /* 0x18 kernel: the tick of that change (or of a pause restart) */
+    wd_u32 hang_ms;     /* 0x1C kernel: how stale the beat was when the hang latched */
+    wd_u32 eip_ring[8]; /* 0x20 kernel: the interrupted EIP of the last 8 ticks while armed */
+} wd_hb_t;
+
+typedef char wd_hb_size_check_[(sizeof(wd_hb_t) == 64u) ? 1 : -1];
+
+/* Kernel entry (interrupts off). A cold start, or a block without the magic and version: zeros, then the magic last. A quick reboot keeps mode,
+ * fails and a latched record (cause, hang_ms, cursor, the ring) for the next start's game to take; the old start's heartbeat goes. */
+static inline void WdHbBootInit(volatile wd_hb_t *h)
+{
+    if (h->magic != WD_HB_MAGIC || h->version != WD_HB_VERSION) {
+        volatile wd_u32 *w = (volatile wd_u32 *)h;
+        int i;
+        for (i = 0; i < 16; i++)
+            w[i] = 0u;
+        h->version = (wd_u8)WD_HB_VERSION;
+        h->magic = WD_HB_MAGIC;
+        return;
+    }
+    h->flags = (wd_u8)(h->flags & WD_HB_F_LATCHED);
+    h->stage = (wd_u8)WD_HB_STAGE_NONE;
+    h->beat = 0u;
+    h->thread = 0u;
+    h->seen_beat = 0u;
+    h->beat_tick = 0u;
+}
+
+/* Each clock tick (1 kHz, CLOCK_LEVEL, interrupts off). Now = the tick count, Eip = the interrupted EIP. Paused(Thread) says whether the beating
+ * thread is suspended; it is asked only when the limit has run out, never per tick (null = never paused). Returns 1 on the tick that latches. */
+static inline unsigned WdHbTick(volatile wd_hb_t *h, wd_u32 Now, wd_u32 Eip, int (*Paused)(wd_u32))
+{
+    wd_u8 f, c;
+    wd_u32 beat, stale;
+    if (h->magic != WD_HB_MAGIC)
+        return 0u;
+    f = h->flags;
+    if (f & WD_HB_F_LATCHED)
+        return 0u;
+    beat = h->beat;
+    if (beat != h->seen_beat) {
+        h->seen_beat = beat;
+        h->beat_tick = Now;
+        f = (wd_u8)((f | WD_HB_F_ARMED) & ~WD_HB_F_PAUSED);
+        h->flags = f;
+    }
+    if (!(f & WD_HB_F_ARMED))
+        return 0u;
+    c = h->cursor;
+    h->eip_ring[c & 7u] = Eip;
+    h->cursor = (wd_u8)(c + 1u);
+    stale = Now - h->beat_tick;
+    if (stale < (h->stage == WD_HB_STAGE_LOAD ? WD_HB_LOAD_MS : WD_HB_GAME_MS))
+        return 0u;
+    if (Paused && Paused(h->thread)) {
+        h->beat_tick = Now;
+        h->flags = (wd_u8)(f | WD_HB_F_PAUSED);
+        return 0u;
+    }
+    h->hang_ms = stale;
+    h->cause = (wd_u8)WD_CAUSE_HANG;
+    if (h->fails != 0xFFFFu)
+        h->fails = (wd_u16)(h->fails + 1u);
+    h->flags = (wd_u8)(f | WD_HB_F_LATCHED);
+    return 1u;
+}
+
+/* The ring oldest first (Out[0] the oldest, Out[7] the newest); a slot never written reads 0. */
+static inline void WdHbRingOrdered(const volatile wd_hb_t *h, wd_u32 *Out)
+{
+    wd_u8 c = h->cursor;
+    int i;
+    for (i = 0; i < 8; i++)
+        Out[i] = h->eip_ring[(c + i) & 7];
+}
+
+/* Game: one Present. Thread = fs:[0x28], Stage = WD_HB_STAGE_GAME or WD_HB_STAGE_LOAD. The beat is the last store, so the kernel never sees a beat
+ * with the old stage. */
+static inline void WdHbBeat(volatile wd_hb_t *h, wd_u32 Thread, wd_u32 Stage)
+{
+    h->thread = Thread;
+    h->stage = (wd_u8)Stage;
+    h->beat = h->beat + 1u;
+}
+
+/* Game, before its beat: a latched record is copied to Out (64 bytes) and the block unfrozen (cause and flags zero; fails, mode, hang_ms and the
+ * ring stay). Returns 1 when there was one. While the block is latched the clock interrupt writes nothing, so the copy is whole. */
+static inline unsigned WdHbTakePrevious(volatile wd_hb_t *h, wd_hb_t *Out)
+{
+    const volatile wd_u32 *s = (const volatile wd_u32 *)h;
+    wd_u32 *d = (wd_u32 *)Out;
+    int i;
+    if (h->magic != WD_HB_MAGIC || !(h->flags & WD_HB_F_LATCHED))
+        return 0u;
+    for (i = 0; i < 16; i++)
+        d[i] = s[i];
+    h->cause = (wd_u8)WD_CAUSE_NONE;
+    h->flags = 0u;
+    return 1u;
 }
 
 #endif /* H7_WD_RB_H */

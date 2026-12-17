@@ -112,6 +112,17 @@ present_hook:
     call    dbg_present_tick              ; screenshot / ini save / stats (PART 4)
     cld
     call    OCC_sv_tick                   ; save scan / staged import (main menu only, <= 8 ms)
+%ifdef PLAYTEST
+	movzx eax, byte [g_loading_seen]	; #763 S2 heartbeat (playtest.c wd_beat; dev + playtest only, 0 B in release): a loading screen
+	cmp byte [BINK_PLAYING], 0		; or a Bink movie (the test vsync_apply makes) = the kernel watchdog's long limit
+	je .wdb
+	cmp dword [BINK_HANDLE], 0
+	je .wdb
+	or al, 1
+.wdb:	push eax				; (DF is clear: cld above, and sv_tick returns with it clear)
+	call OCC_wd_beat			; (general registers only)
+	add esp, 4
+%endif
     popfd
     popad
     jmp     [present_ret]
