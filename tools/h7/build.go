@@ -26,49 +26,36 @@ type buildArgs struct {
 	root, recipeDir string
 	noMap           bool // a throwaway build: no code map
 	flavour         string
-	all             bool
-	playtest, dev   bool // the h720-build switches, accepted as aliases of --flavour
-	ownerTest       bool
-	dbgStats        bool
-	detCtr          bool
-	rate            string
-	opt             string
-	optSet          bool
-	tag, out, src   string
-	caveSize        string
-	caveSet         bool
-	dirty, force    bool
-	noCache         bool
-	timeout         int  // seconds, 0 = none
-	noKernel        bool // any flavour: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
+	// playtest/dev are the h720-build switches, accepted as aliases of --flavour
+	all, playtest, dev, ownerTest, dbgStats, detCtr bool
+	rate, opt                                       string
+	optSet                                          bool
+	tag, out, src, caveSize                         string
+	caveSet, dirty, force, noCache                  bool
+	timeout                                         int  // seconds, 0 = none
+	noKernel                                        bool // any flavour: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
 }
 
 // spec is one resolved build: a flavour at an optimization level with its variants, tag, cave and tools.
 type spec struct {
-	r         *Recipe
-	tc        *toolchain
-	root      string // absolute, forward slashes
-	fl        *Flavour
-	on        map[string]bool
-	tag, opt  string
-	defines   []string
-	asm       string
-	cave      int64
-	caveRel   int64  // the release cave at this level: CAVE_SIZE_REL in the asm
-	src       string // the asm entry, absolute, forward slashes
-	srcGiven  bool
-	ownerTest bool
-	dbgStats  bool
-	detCtr    bool
-	kern      *kernelPin // the kernel pin of the checkout (nil: none pinned, or --no-kernel): its image goes in as the section H7KRNL
+	r                                     *Recipe
+	tc                                    *toolchain
+	root                                  string // absolute, forward slashes
+	fl                                    *Flavour
+	on                                    map[string]bool
+	tag, opt                              string
+	defines                               []string
+	asm                                   string
+	cave, caveRel                         int64  // caveRel: the release cave at this level, CAVE_SIZE_REL in the asm
+	src                                   string // the asm entry, absolute, forward slashes
+	srcGiven, ownerTest, dbgStats, detCtr bool
+	kern                                  *kernelPin // the kernel pin of the checkout (nil: none pinned, or --no-kernel): its image goes in as the section H7KRNL
 }
 
 // absSlash is os.path.abspath with forward slashes.
 func absSlash(p string) string {
-	if a, err := filepath.Abs(p); err == nil {
-		p = a
-	}
-	return filepath.ToSlash(p)
+	a, _ := filepath.Abs(p) // "" on error: keep p
+	return filepath.ToSlash(cmp.Or(a, p))
 }
 
 // resolveFlavours resolves all recipe flavours with baseTag and optional shared toolchain.
@@ -106,10 +93,8 @@ func resolveRoot(a *buildArgs) (string, *Recipe, error) {
 
 // resolve turns the arguments into the spec of one flavour. tag is the full tag of this build.
 func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) {
-	lookup := os.LookupEnv
-	tc := newToolchain(r, lookup)
-	ia := infoArgs{flavour: flavour, playtest: a.playtest && !a.all, dev: a.dev && !a.all, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr}
-	fl, on, err := r.switches(ia)
+	tc := newToolchain(r, os.LookupEnv)
+	fl, on, err := r.switches(infoArgs{flavour: flavour, playtest: a.playtest && !a.all, dev: a.dev && !a.all, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr})
 	if err != nil {
 		return nil, err
 	}
@@ -181,8 +166,8 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 
 // variant returns the recipe row of a variant.
 func (r *Recipe) variant(name string) *Variant {
-	for i := range r.Variants {
-		if r.Variants[i].Name == name {
+	for i, v := range r.Variants {
+		if v.Name == name {
 			return &r.Variants[i]
 		}
 	}
@@ -243,10 +228,10 @@ func (r *Recipe) detTag(tag, marker, ownerMarker string, owner bool) bool {
 func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 	dev := fl.Name == "dev"
 	owner, dbg := r.variant("owner-test"), r.variant("dbg-stats")
-	switch {
-	case strings.Contains(tag, "dev") && !dev:
+	if strings.Contains(tag, "dev") && !dev {
 		return fmt.Errorf("the tag contains \"dev\", reserved for --dev builds (agent-only, never shipped)")
-	case dev && !strings.Contains(tag, "dev"):
+	}
+	if dev && !strings.Contains(tag, "dev") {
 		return fmt.Errorf("--dev builds are agent-only: the tag must contain \"dev\" (e.g. v2.15-dev1)")
 	}
 	if on["owner-test"] {
@@ -366,12 +351,11 @@ func caveBssCheck(fl string, org, occEnd, raw int64, m nasmMap) error {
 // caveOut is what laying out one cave leaves: the bytes, the map, every asm instruction line with its bytes
 // (asmCodeChunks; the isa check decodes their bytes) and the files nasm opened (-MD; the folders check reads them).
 type caveOut struct {
-	Cave         []byte
-	Map          string
-	Nasm         nasmMap
-	Simd, Deps   []byte
-	AsmUsed, Raw int64
-	Used         int64 // the virtual cave bytes: the max of cave.bin and OCC_OFF + the C module's size incl. its NOLOAD .bss
+	Cave               []byte
+	Map                string
+	Nasm               nasmMap
+	Simd, Deps         []byte
+	AsmUsed, Raw, Used int64 // Used: the virtual cave bytes, the max of cave.bin and OCC_OFF + the C module's size incl. its NOLOAD .bss
 }
 
 // caveOver is the one overflow rule of the cave: the bytes used over the virtual section size, or 0 when it fits.
@@ -409,11 +393,10 @@ func (sp *spec) caveFit(ctx context.Context) (used int64, err error) {
 type artifacts struct {
 	Xbe, Map, Syms, Nm []byte // Nm is nil when `nm -n` failed
 	NmFailed           bool   // that build is not cached
-	CaveUsed, AsmUsed  int64
-	OccSize, ImageEnd  int64 // OccSize is len(occ.bin), the initialized prefix only (the C .bss is NOLOAD; CaveUsed counts it)
-	CaveRS             int64 // the virtual section size (the cave size, page rounded; RawSize may be smaller, #843)
-	VA, Raw            int64
-	Boot               int64 // #900: the size of the boot-only section H7BOOT (page rounded; 0: none). Not resident: never part of CaveUsed
+	// OccSize is len(occ.bin), the initialized prefix only (the C .bss is NOLOAD; CaveUsed counts it). CaveRS is the
+	// virtual section size (the cave size, page rounded; RawSize may be smaller, #843). Boot is the size of the
+	// boot-only section H7BOOT (#900, page rounded; 0: none), not resident: never part of CaveUsed.
+	CaveUsed, AsmUsed, OccSize, ImageEnd, CaveRS, VA, Raw, Boot int64
 	// for the image checks of the gate (#749): the linked C module (isa), the asm SIMD lines (isa), the opened files (folders)
 	Elf, Simd, Deps []byte
 }
@@ -445,7 +428,6 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if err != nil {
 		return nil, err
 	}
-	cave, mapText, asmUsed := co.Cave, co.Map, co.AsmUsed
 	used, vs := co.Used, alignUp(sp.cave, 0x1000)
 	if over := caveOver(vs, used); over > 0 {
 		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: vs}
@@ -463,7 +445,9 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, fmt.Errorf("the stock bytes at the hook (0x%x) are not the expected CALL", r.Image.HookVA)
 	}
 	rel := uint32(int32(r.Image.Org - (r.Image.HookVA + 5)))
-	x[hook+1], x[hook+2], x[hook+3], x[hook+4] = byte(rel), byte(rel>>8), byte(rel>>16), byte(rel>>24)
+	for i := range 4 { // the rel32 of the hook CALL, little-endian
+		x[hook+1+i] = byte(rel >> (8 * i))
+	}
 	if err := sp.patchSaves(x); err != nil {
 		return nil, err
 	}
@@ -475,7 +459,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if err := applyBytePatches(x, &r.Image); err != nil {
 		return nil, err
 	}
-	copy(x[info.raw:info.raw+info.rs], cave)
+	copy(x[info.raw:info.raw+info.rs], co.Cave)
 	if err := extendKernelThunks(x, info, co.Nasm); err != nil {
 		return nil, err
 	}
@@ -501,7 +485,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		}
 	}
 	elf := filepath.Join(gdir, "occ.elf")
-	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.vs, VA: info.va, Raw: info.raw, Boot: boot.vs}
+	a := &artifacts{Xbe: x, Map: []byte(co.Map), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: co.AsmUsed, ImageEnd: info.va + info.vs, CaveRS: info.vs, VA: info.va, Raw: info.raw, Boot: boot.vs}
 	if a.Syms, err = os.ReadFile(filepath.Join(gdir, "occ_syms.inc")); err != nil {
 		return nil, err
 	}
@@ -526,10 +510,8 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 
 // gitState is the one git snapshot of a build.
 type gitState struct {
-	commit, describe, treeID string
-	why                      string // why the tree is dirty ("" = clean)
-	warn                     string
-	untrackedSrc             bool
+	commit, describe, treeID, why, warn string // why: why the tree is dirty ("" = clean)
+	untrackedSrc                        bool
 }
 
 var trackedDirs = []string{"src", "gate", "tools", "tests", "docs"}
@@ -579,14 +561,11 @@ func (sp *spec) snapshot(ctx context.Context) *gitState {
 		g.untrackedSrc = true
 		g.warn = "WARN: untracked file(s) under src/ (invisible to the gate's diff until `git add`):\n" + strings.Join(untracked, "\n")
 	}
-	switch {
-	case len(tracked) > 0:
+	if len(tracked) > 0 {
 		g.why = fmt.Sprintf("working tree is dirty: %d tracked file(s) changed and uncommitted under %s/ in %s: the builds and the gate judge HEAD, so this is not what is checked. Fix: `git add -A && git commit`, then re-run (untracked scratch files are fine).\n%s",
 			len(tracked), strings.Join(trackedDirs, "/, "), sp.root, strings.Join(tracked, "\n"))
-	default:
-		if _, err := gitIn(ctx, sp.root, "ls-files", "--error-unmatch", "--", sp.src); err != nil {
-			g.why = fmt.Sprintf("--src %s is not a tracked file of this repo", sp.src)
-		}
+	} else if _, err := gitIn(ctx, sp.root, "ls-files", "--error-unmatch", "--", sp.src); err != nil {
+		g.why = fmt.Sprintf("--src %s is not a tracked file of this repo", sp.src)
 	}
 	return g
 }
@@ -652,8 +631,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		}
 	}
 	outSHA := sha256hex(arts.Xbe)
-	man := sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)
-	files := [][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(man) + "\n"), arts.Xbe}
+	files := [][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)) + "\n"), arts.Xbe}
 	if err := install(files, finals); err != nil {
 		return err
 	}
@@ -703,7 +681,6 @@ func (sp *spec) toolVersions(ctx context.Context) (*toolVersions, error) {
 
 // manifest is the .json next to the xbe: the keys and their order are h720-build's.
 func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions, baseSHA, outSHA, out string, ar *artifacts) obj {
-	f := sp.fl
 	opt := func(s string) any {
 		if s == "" {
 			return nil
@@ -713,8 +690,8 @@ func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions
 	return obj{
 		{"tag", sp.tag}, {"commit", opt(g.commit)}, {"describe", opt(g.describe)}, {"dirty", dirty},
 		{"flags", obj{
-			{"playtest", sp.on["playtest"]}, {"dev", f.Name == "dev"}, {"owner_test", sp.ownerTest}, {"dbg_stats", sp.dbgStats}, {"det_ctr", sp.detCtr},
-			{"flavour", f.Name}, {"cave_size", fmt.Sprintf("0x%x", sp.cave)}, {"image_size", "exact"}, {"opt", sp.opt},
+			{"playtest", sp.on["playtest"]}, {"dev", sp.fl.Name == "dev"}, {"owner_test", sp.ownerTest}, {"dbg_stats", sp.dbgStats}, {"det_ctr", sp.detCtr},
+			{"flavour", sp.fl.Name}, {"cave_size", fmt.Sprintf("0x%x", sp.cave)}, {"image_size", "exact"}, {"opt", sp.opt},
 			{"src", sp.src}, {"out", out}, {"force", a.force}, {"allow_dirty", a.dirty},
 		}},
 		{"toolchain", obj{{"nasm", tv.nasm}, {"gcc", tv.gcc}, {"ld", tv.ld}}},
@@ -736,10 +713,8 @@ func prettyJSON(v any) string {
 func install(files [][]byte, finals []string) error {
 	parts := make([]string, len(finals))
 	defer func() {
-		for _, p := range parts {
-			if p != "" {
-				os.Remove(p)
-			}
+		for _, p := range parts { // Remove("") is a no-op error, ignored
+			os.Remove(p)
 		}
 	}()
 	for i, f := range finals {
@@ -758,8 +733,8 @@ func install(files [][]byte, finals []string) error {
 				return err
 			}
 			parts[i] = ""
-		} else if _, err := os.Stat(f); err == nil {
-			os.Remove(f)
+		} else {
+			os.Remove(f) // a stale companion of an older build; absent is a no-op error, ignored
 		}
 	}
 	return nil
