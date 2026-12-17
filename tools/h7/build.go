@@ -53,6 +53,8 @@ type spec struct {
 }
 
 // absSlash is os.path.abspath with forward slashes.
+var fp = filepath.Join
+
 func absSlash(p string) string {
 	a, _ := filepath.Abs(p) // "" on error: keep p
 	return filepath.ToSlash(cmp.Or(a, p))
@@ -67,7 +69,7 @@ func resolveFlavours(r *Recipe, a *buildArgs, root, baseTag string, tc *toolchai
 		b.flavour = f.Name
 		sp, err := resolve(&b, r, root, f.Name, r.flavourTag(baseTag, f, false, false, false))
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", f.Name, err)
+			return nil, ef("%s: %w", f.Name, err)
 		}
 		if tc != nil {
 			sp.tc = tc
@@ -87,7 +89,7 @@ func resolveRoot(a *buildArgs) (string, *Recipe, error) {
 		}
 	}
 	root = absSlash(root)
-	r, err := LoadRecipe(cmp.Or(a.recipeDir, filepath.Join(root, "src", "recipe")))
+	r, err := LoadRecipe(cmp.Or(a.recipeDir, fp(root, "src", "recipe")))
 	return root, r, err
 }
 
@@ -103,7 +105,7 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		opt = strings.TrimPrefix(tc.copt, "-")
 	}
 	if !slices.Contains(r.OptLevels, opt) {
-		return nil, fmt.Errorf("unsupported optimization %s (use --opt %s)", opt, optList(r.OptLevels))
+		return nil, ef("unsupported optimization %s (use --opt %s)", opt, optList(r.OptLevels))
 	}
 	tag, err = r.optTag(tag, opt, a.optSet || opt != "O2")
 	if err != nil {
@@ -115,20 +117,15 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	if a.rate != "" {
 		i := slices.IndexFunc(r.Variants, func(v Variant) bool { return v.Env == "H720_RATE" })
 		if i < 0 {
-			return nil, fmt.Errorf("--rate: src/recipe/variants.tsv has no rating variant")
+			return nil, ef("--rate: src/recipe/variants.tsv has no rating variant")
 		}
 		if rv := r.Variants[i]; !slices.Contains(rv.Values, a.rate) {
-			return nil, fmt.Errorf("--rate %s: not a lever (%s)", a.rate, strings.Join(rv.Values, ", "))
+			return nil, ef("--rate %s: not a lever (%s)", a.rate, strings.Join(rv.Values, ", "))
 		} else if !on["owner-test"] || !on["playtest"] {
-			return nil, fmt.Errorf("--rate is for owner-test playtest or dev builds: a rating build (#330)")
+			return nil, ef("--rate is for owner-test playtest or dev builds: a rating build (#330)")
 		}
 	}
-	env := func(k string) string {
-		if k == "H720_RATE" {
-			return a.rate
-		}
-		return ""
-	}
+	env := func(k string) string { return map[string]string{"H720_RATE": a.rate}[k] }
 	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr}
 	sp.defines = r.cDefines(fl, on, env)
 	sp.asm = r.asmDefines(fl, on, env)
@@ -144,12 +141,12 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	if a.caveSet {
 		v, ok := pyInt0(a.caveSize)
 		if !ok {
-			return nil, fmt.Errorf("--cave-size: invalid %s", a.caveSize)
+			return nil, ef("--cave-size: invalid %s", a.caveSize)
 		}
 		sp.cave = v
 	}
 	sp.caveRel = r.caveSize(&r.Flavours[0], opt)
-	sp.src = absSlash(filepath.Join(root, "src", "halo720.asm"))
+	sp.src = absSlash(fp(root, "src", "halo720.asm"))
 	if a.src != "" {
 		sp.srcGiven, sp.src = true, absSlash(a.src)
 		if st, err := os.Stat(sp.src); err == nil && st.IsDir() {
@@ -229,34 +226,34 @@ func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 	dev := fl.Name == "dev"
 	owner, dbg := r.variant("owner-test"), r.variant("dbg-stats")
 	if strings.Contains(tag, "dev") && !dev {
-		return fmt.Errorf("the tag contains \"dev\", reserved for --dev builds (agent-only, never shipped)")
+		return ef("the tag contains \"dev\", reserved for --dev builds (agent-only, never shipped)")
 	}
 	if dev && !strings.Contains(tag, "dev") {
-		return fmt.Errorf("--dev builds are agent-only: the tag must contain \"dev\" (e.g. v2.15-dev1)")
+		return ef("--dev builds are agent-only: the tag must contain \"dev\" (e.g. v2.15-dev1)")
 	}
 	if on["owner-test"] {
 		if !requiresMet(*owner, on) {
-			return fmt.Errorf("--owner-test is a dev-flavour option (--playtest or --dev): never release")
+			return ef("--owner-test is a dev-flavour option (--playtest or --dev): never release")
 		}
 		if !r.ownerTag(tag, owner.TagMarker) {
-			return fmt.Errorf("--owner-test builds need a tag ending in \"%s\" before the flavour suffix (e.g. t215co, t215cop)", owner.TagMarker)
+			return ef("--owner-test builds need a tag ending in \"%s\" before the flavour suffix (e.g. t215co, t215cop)", owner.TagMarker)
 		}
 	}
 	if on["det-ctr"] {
 		det := r.variant("det-ctr")
 		if !requiresMet(*det, on) {
-			return fmt.Errorf("--det-ctr is a dev-flavour option (--dev): the detail counters of GEAA and the culler (#779)")
+			return ef("--det-ctr is a dev-flavour option (--dev): the detail counters of GEAA and the culler (#779)")
 		}
 		if on["dbg-stats"] || !r.detTag(tag, det.TagMarker, owner.TagMarker, on["owner-test"]) {
-			return fmt.Errorf("--det-ctr builds need a tag ending in \"%s\" before the flavour suffix (e.g. t779cdev, t779codev), and cannot be combined with --dbg-stats", det.TagMarker)
+			return ef("--det-ctr builds need a tag ending in \"%s\" before the flavour suffix (e.g. t779cdev, t779codev), and cannot be combined with --dbg-stats", det.TagMarker)
 		}
 	}
 	if on["dbg-stats"] {
 		if slices.Contains(dbg.Refuses, fl.Name) {
-			return fmt.Errorf("--dbg-stats is not supported on the %s flavour (it has no room in its cave for the debug lines)", fl.Name)
+			return ef("--dbg-stats is not supported on the %s flavour (it has no room in its cave for the debug lines)", fl.Name)
 		}
 		if !r.detTag(tag, dbg.TagMarker, owner.TagMarker, true) {
-			return fmt.Errorf("--dbg-stats builds need a tag ending in \"%s\" before the flavour suffix (e.g. t381d, t381dp)", dbg.TagMarker)
+			return ef("--dbg-stats builds need a tag ending in \"%s\" before the flavour suffix (e.g. t381d, t381dp)", dbg.TagMarker)
 		}
 	}
 	return nil
@@ -293,13 +290,13 @@ func (sp *spec) bootVA() int64 { return sp.r.Image.Org + alignUp(sp.cave, 0x1000
 func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err error) {
 	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: sp.fl.Name, bootVA: sp.bootVA()}
 	off := sp.r.occOff(sp.defines)
-	occMem, err := cm.build(ctx, filepath.Join(tp, "gen"), sp.cave-off) // virtual size incl. the NOLOAD C .bss; occ.bin is only its initialized prefix
+	occMem, err := cm.build(ctx, fp(tp, "gen"), sp.cave-off) // virtual size incl. the NOLOAD C .bss; occ.bin is only its initialized prefix
 	if err != nil {
 		return nil, err
 	}
 	wrap := fmt.Sprintf("%%define BUILD_TAG '%s'\n%%define CAVE_SIZE 0x%x\n%%define CAVE_SIZE_REL 0x%x\n%s[map symbols out.map]\n%%include \"%s\"\n",
 		sp.tag, sp.cave, sp.caveRel, sp.asm, sp.src)
-	if err = os.WriteFile(filepath.Join(tp, "wrap.asm"), []byte(wrap), 0o644); err != nil {
+	if err = os.WriteFile(fp(tp, "wrap.asm"), []byte(wrap), 0o644); err != nil {
 		return nil, err
 	}
 	tps := filepath.ToSlash(tp) + "/"
@@ -309,15 +306,15 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 		return nil, err
 	}
 	co = &caveOut{}
-	if co.Cave, err = os.ReadFile(filepath.Join(tp, "cave.bin")); err != nil {
+	if co.Cave, err = os.ReadFile(fp(tp, "cave.bin")); err != nil {
 		return nil, err
 	}
-	mb, err := os.ReadFile(filepath.Join(tp, "out.map"))
+	mb, err := os.ReadFile(fp(tp, "out.map"))
 	if err != nil {
 		return nil, err
 	}
 	co.Map = string(mb)
-	lst, err := os.ReadFile(filepath.Join(tp, "cave.lst"))
+	lst, err := os.ReadFile(fp(tp, "cave.lst"))
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +322,7 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 	co.Nasm = m
 	end, ok := m.sym("asm_end")
 	if !ok {
-		return nil, fmt.Errorf("the map has no asm_end: the isa scan cannot bound the asm part")
+		return nil, ef("the map has no asm_end: the isa scan cannot bound the asm part")
 	}
 	co.AsmUsed = end - sp.r.Image.Org
 	co.Raw = caveRawSize(co.Cave, sp.caveRS())
@@ -334,7 +331,7 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 		return nil, err
 	}
 	co.Simd = asmCodeChunks(string(lst), co.Cave, sp.r.Image.Org, co.AsmUsed)
-	co.Deps = parseDepFile(sp.root, filepath.Join(tp, "cave.d"))
+	co.Deps = parseDepFile(sp.root, fp(tp, "cave.d"))
 	return co, nil
 }
 
@@ -437,17 +434,14 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, err
 	}
 	if info.va != r.Image.Org {
-		return nil, fmt.Errorf("cave VA 0x%x != ORG 0x%x", info.va, r.Image.Org)
+		return nil, ef("cave VA 0x%x != ORG 0x%x", info.va, r.Image.Org)
 	}
 	x[r.Image.InitFlagsOff] &^= byte(r.Image.InitFlagsClear)
 	hook := int(r.Image.TextRaw + r.Image.HookVA - r.Image.TextVA)
 	if hook < 0 || hook+5 > len(x) || !bytes.Equal(x[hook:hook+5], r.Image.HookOrig) {
-		return nil, fmt.Errorf("the stock bytes at the hook (0x%x) are not the expected CALL", r.Image.HookVA)
+		return nil, ef("the stock bytes at the hook (0x%x) are not the expected CALL", r.Image.HookVA)
 	}
-	rel := uint32(int32(r.Image.Org - (r.Image.HookVA + 5)))
-	for i := range 4 { // the rel32 of the hook CALL, little-endian
-		x[hook+1+i] = byte(rel >> (8 * i))
-	}
+	copy(x[hook+1:], le32(uint32(int32(r.Image.Org-(r.Image.HookVA+5)))))
 	if err := sp.patchSaves(x); err != nil {
 		return nil, err
 	}
@@ -456,17 +450,17 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 			return nil, err
 		}
 	}
-	if err := applyBytePatches(x, &r.Image); err != nil {
+	if err := applyBytePatches(x, &r.Image, co.Nasm); err != nil {
 		return nil, err
 	}
 	copy(x[info.raw:info.raw+info.rs], co.Cave)
 	if err := extendKernelThunks(x, info, co.Nasm); err != nil {
 		return nil, err
 	}
-	gdir := filepath.Join(tp, "gen")
+	gdir := fp(tp, "gen")
 	var boot secInfo
 	if sp.bootVA() != 0 { // the section after the cave, before H7KRNL
-		bb, err := os.ReadFile(filepath.Join(gdir, "boot.bin"))
+		bb, err := os.ReadFile(fp(gdir, "boot.bin"))
 		if err == nil {
 			x, boot, err = addSection(x, "H7BOOT", int64(len(bb)), 5)
 			copy(x[boot.raw:], bb)
@@ -484,9 +478,9 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 			return nil, err
 		}
 	}
-	elf := filepath.Join(gdir, "occ.elf")
+	elf := fp(gdir, "occ.elf")
 	a := &artifacts{Xbe: x, Map: []byte(co.Map), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: co.AsmUsed, ImageEnd: info.va + info.vs, CaveRS: info.vs, VA: info.va, Raw: info.raw, Boot: boot.vs}
-	if a.Syms, err = os.ReadFile(filepath.Join(gdir, "occ_syms.inc")); err != nil {
+	if a.Syms, err = os.ReadFile(fp(gdir, "occ_syms.inc")); err != nil {
 		return nil, err
 	}
 	if a.Elf, err = os.ReadFile(elf); err != nil {
@@ -500,7 +494,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	} else {
 		a.NmFailed = true
 	}
-	st, err := os.Stat(filepath.Join(gdir, "occ.bin"))
+	st, err := os.Stat(fp(gdir, "occ.bin"))
 	if err != nil {
 		return nil, err
 	}
@@ -579,7 +573,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	dirty := g.why != ""
 	if dirty {
 		if !a.dirty {
-			return refused{fmt.Errorf("refusing to build: %s\ncommit first, or pass --dirty for a local experiment (never deploy it)", g.why)}
+			return refused{ef("refusing to build: %s\ncommit first, or pass --dirty for a local experiment (never deploy it)", g.why)}
 		}
 		fmt.Fprintln(w, "WARN: --dirty: building from a dirty tree or outside git (local experiment, never deploy it)")
 	}
@@ -597,7 +591,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		}
 	}
 	if len(hit) > 0 && !a.force {
-		return refused{fmt.Errorf("refusing to overwrite %s: tags are never reused (--force to overwrite)", strings.Join(hit, ", "))}
+		return refused{ef("refusing to overwrite %s: tags are never reused (--force to overwrite)", strings.Join(hit, ", "))}
 	}
 	stock, err := os.ReadFile(stockXBEPath(sp.root))
 	if err != nil {
@@ -605,7 +599,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	}
 	baseSHA := sha256hex(stock)
 	if baseSHA != sp.r.Image.StockSHA {
-		return fmt.Errorf("base xbe is not stock NTSC 1.0 (sha256 %s)", baseSHA)
+		return ef("base xbe is not stock NTSC 1.0 (sha256 %s)", baseSHA)
 	}
 	tools, err := sp.toolVersions(ctx)
 	if err != nil {
@@ -758,7 +752,7 @@ func (sp *spec) patchSaves(x []byte) error {
 	im := sp.r.Image
 	at := int(im.TextRaw + im.SavesVA - im.TextVA)
 	if at < 0 || at+len(im.SavesOrig) > len(x) || !bytes.Equal(x[at:at+len(im.SavesOrig)], im.SavesOrig) {
-		return fmt.Errorf("the stock bytes at 0x%x (the title-data mapping call) are not the expected CALL", im.SavesVA)
+		return ef("the stock bytes at 0x%x (the title-data mapping call) are not the expected CALL", im.SavesVA)
 	}
 	copy(x[at:], im.SavesNew)
 	return nil

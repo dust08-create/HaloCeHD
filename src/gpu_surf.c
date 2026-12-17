@@ -77,8 +77,7 @@ void gsurf_mode_free_all(void)
 {
     u32 i, n = 0;
     for (i = 0; i < GS_NMODE; i++)
-        if (gsurf_mode_va[i]) { fb_pool_free(gsurf_mode_va[i]); gsurf_mode_va[i] = 0;
- n++; }
+        if (gsurf_mode_va[i]) { fb_pool_free(gsurf_mode_va[i]); gsurf_mode_va[i] = 0; n++; }
     if (n) gsurf_mode_gen++;
 }
 

@@ -596,10 +596,10 @@ func TestAllAndCaveSkipLikeEachOther(t *testing.T) {
 // #833: the build-time byte patches of image.tsv: parsed, applied to a synthetic image, and refused when the stock bytes differ.
 func TestBytePatches(t *testing.T) {
 	t.Parallel()
-	p, err := parseBytePatch("0x2DB8A:75,08:90,90")
+	p, err := parsePatch("0x2DB8A:75,08:90,90", false)
 	fatalIf(t, err != nil || p.VA != 0x2DB8A || !bytes.Equal(p.Stock, []byte{0x75, 0x08}) || !bytes.Equal(p.New, []byte{0x90, 0x90}), "parse: %+v %v", p, err)
 	for _, bad := range []string{"0x1:75", "0x1:75:90,90", "zz:75:90", "0x1:7g:90"} {
-		if _, err := parseBytePatch(bad); err == nil {
+		if _, err := parsePatch(bad, false); err == nil {
 			t.Errorf("%q parsed", bad)
 		}
 	}

@@ -49,8 +49,6 @@
 #define GC_TSS            ((volatile u32 *)0x18F180)              /* [stage * 32 + idx] */
 #define GC_RS             ((volatile u32 *)0x18F380)              /* [idx], 0x00..0x8F */
 #define GC_STRM           ((volatile u32 *)0x18F5C0)              /* [s * 3]: +0 stride, +2 vertex buffer */
-#define GC_VSC            ((const u32 *)0x1904C0)                 /* VS constant shadow, 16 bytes per hw slot (zero under
-                                                                     * PUREDEVICE in every flavour since ; no reader) */
 #define GC_PURE           (GC_D(0xC) & 0x10u)                     /* PUREDEVICE: D3D skips its VS-constant / PS-def shadows */
 #define GC_HALO_VS        (*(volatile s16 *)0x1F9128)             /* Halo's current shader (0x658D0) */
 #define GC_HALO_CACHE     0x1F912Cu                               /* 3 x 8: s16 shader, u8 loaded, u32 slot (+4) */
@@ -112,15 +110,24 @@ struct gpu_vsk { s32 halo_vs; u32 vsc[8]; };  /* at D3D save / restore sites: Ha
  * the mirror pass (window begin 0x801C2); g_vsm_inf = {z0, z1 (float bits) of the last call, window words 0x2FC6C0, calls}. */
 u32 g_vsm[8][4], g_vsm_win[8][4], g_vsm_inf[4];
 
+static __attribute__((noinline)) void gc_ref_all(const struct gpu_ctx *c, u32 (GC_STD *fn)(u32))
+{
+    u32 s;
+    if (c->rt) fn(c->rt);
+    if (c->z) fn(c->z);
+    for (s = 0; s < GC_NSTAGE; s++) if (c->tex[s]) fn(c->tex[s]);
+    for (s = 0; s < GC_NSTREAM; s++) if (c->strm[s][1]) fn(c->strm[s][1]);
+    if (c->ib) fn(c->ib);
+}
+
 void gpu_ctx_save(struct gpu_ctx *c)
 {
     u32 i, s;
     c->halo_vs = GC_HALO_VS;                  /* before anything of ours touches D3D */
-    for (i = 0; i < 3; i++) c->halo_loaded[i] = *(volatile u8 *)(GC_HALO_CACHE + 2u + 8u * i);
     memcpy(c->vsc, g_vsm, sizeof c->vsc);
     c->rt = GC_D(0x40C); c->z = GC_D(0x410);
     for (i = 0; i < 6; i++) c->vp[i] = GC_D(0xB00 + 4 * i);
-    c->vs_obj = GC_D(0x470); c->vs_h = GC_D(0x474);
+    c->vs_h = GC_D(0x474);
     c->ps_h = GC_D(0x414); c->ps_texmodes = GC_D(0x420);
     for (i = 0; i < 3; i++) c->ps_emb[i] = GC_D(0x464 + 4 * i);
     for (s = 0; s < GC_NSTAGE; s++) {
@@ -132,11 +139,7 @@ void gpu_ctx_save(struct gpu_ctx *c)
     c->ib = GC_D(0x47C); c->ibase = GC_D(0x478);
     /* hold references (as D3D's own save 0x184E50 does for RT / Z / texture 0): our pass may unbind them, and an
      * unbound resource without external references would be destroyed by D3D (0x184870) */
-    if (c->rt) GC_ADDREF(c->rt);
-    if (c->z) GC_ADDREF(c->z);
-    for (s = 0; s < GC_NSTAGE; s++) if (c->tex[s]) GC_ADDREF(c->tex[s]);
-    for (s = 0; s < GC_NSTREAM; s++) if (c->strm[s][1]) GC_ADDREF(c->strm[s][1]);
-    if (c->ib) GC_ADDREF(c->ib);
+    gc_ref_all(c, GC_ADDREF);
 }
 
 /* reselect, shared by gpu_ctx_restore and the D3D save / restore sites (gpu_vs_fix). Runs after D3D's
@@ -176,13 +179,6 @@ static __attribute__((noinline)) void gc_vs_reselect(s32 cur, u32 vs_h, u32 clob
     }
 }
 
-static void gpu_ctx_vs_restore(const struct gpu_ctx *c)
-{
-    GC_SETVSCONST(-96, c->vsc, GC_NVSC);                       /* hw 0..3, always (before the shader: a passthrough redoes c0/c1) */
-    GC_SETVS(c->vs_h);                                         /* D3D's own shader, also 0 / an FVF (Halo: 0xD4F54 sets 0) */
-    gc_vs_reselect(c->halo_vs, c->vs_h, 136u);                 /* our pass may have loaded anything anywhere */
-}
-
 /* at the sites that bracket a D3D copy with D3D's own save / restore 0x184E50 / 0x184FE0 (msaa_resolve,
  * hy_upscale, shot_gpu_copy): the minimal part of the recipe; everything else stays D3D's restore (cdecl, from asm
  * through the VSK_KEEP / VSK_FIX macros). gpu_vs_keep before the save; gpu_vs_fix after the restore. Between them only
@@ -194,9 +190,8 @@ static void gpu_ctx_vs_restore(const struct gpu_ctx *c)
  * re-sent by the restore; fixed function does not use them). */
 void gpu_vs_keep(struct gpu_vsk *k)
 {
-    u32 i;
     k->halo_vs = GC_HALO_VS;
-    for (i = 0; i < 8; i++) k->vsc[i] = g_vsm[0][i];
+    memcpy(k->vsc, g_vsm, sizeof k->vsc);
 }
 void gpu_vs_fix(const struct gpu_vsk *k)
 {
@@ -221,7 +216,7 @@ void gpu_ps_program(u32 *def)
 
 void gpu_ctx_restore(const struct gpu_ctx *c)
 {
-    u32 i, s, vp[6], fog, pure = GC_PURE;
+    u32 i, s, fog, pure = GC_PURE;
     if (GC_D(0x40C) != c->rt || GC_D(0x410) != c->z) GC_SETRT(c->rt, c->z);
     /* 1. pixel shader: re-issued with Halo's own def (SetPixelShader(dev+0x464) would apply OUR def) */
     if (c->ps_h == GC_EMB_PS) GC_SETPSPROGRAM(c->ps_emb[2]);
@@ -254,18 +249,15 @@ void gpu_ctx_restore(const struct gpu_ctx *c)
             else GC_SETRS(i, c->rs[i]);
         }
     if (fog) GC_SETRS(0x52, c->rs[0x52]);
-    for (i = 0; i < 6; i++) vp[i] = c->vp[i];
-    GC_SETVIEWPORT(vp);                                        /* (SetRenderTarget resets it to the full surface) */
+    GC_SETVIEWPORT(c->vp);                                     /* (SetRenderTarget resets it to the full surface) */
     /* 6. vertex-shader recipe */
-    gpu_ctx_vs_restore(c);
+    GC_SETVSCONST(-96, c->vsc, GC_NVSC);                       /* hw 0..3, always (before the shader: a passthrough redoes c0/c1) */
+    GC_SETVS(c->vs_h);                                         /* D3D's own shader, also 0 / an FVF (Halo: 0xD4F54 sets 0) */
+    gc_vs_reselect(c->halo_vs, c->vs_h, 136u);                 /* our pass may have loaded anything anywhere */
     for (s = 0; s < GC_NSTREAM; s++)
         if (GC_STRM[s * 3] != c->strm[s][0] || GC_STRM[s * 3 + 2] != c->strm[s][1]) GC_SETSTREAM(s, c->strm[s][1], c->strm[s][0]);
     if (GC_D(0x47C) != c->ib || GC_D(0x478) != c->ibase) GC_SETINDICES(c->ib, c->ibase);
     /* drop the save's references (everything is bound again, so none reaches zero) */
-    if (c->rt) GC_RELEASE(c->rt);
-    if (c->z) GC_RELEASE(c->z);
-    for (s = 0; s < GC_NSTAGE; s++) if (c->tex[s]) GC_RELEASE(c->tex[s]);
-    for (s = 0; s < GC_NSTREAM; s++) if (c->strm[s][1]) GC_RELEASE(c->strm[s][1]);
-    if (c->ib) GC_RELEASE(c->ib);
+    gc_ref_all(c, GC_RELEASE);
 }
 #pragma GCC pop_options

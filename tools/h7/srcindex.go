@@ -57,6 +57,8 @@ type sxIndex struct {
 	Calls     [][2]string // (caller key, callee key), sorted
 }
 
+var hp = strings.HasPrefix
+
 func sxHasWord(s, w string) bool {
 	return slices.Contains(strings.FieldsFunc(s, pySpace), w)
 }
@@ -189,7 +191,7 @@ func sxSummary(lines []string, line int) string {
 			break
 		}
 		s := pyStrip(lines[i])
-		if strings.HasPrefix(s, "/*") || strings.HasPrefix(s, "//") || strings.HasPrefix(s, ";") || strings.HasPrefix(s, "*") {
+		if hp(s, "/*") || hp(s, "//") || hp(s, ";") || hp(s, "*") {
 			s = strings.Trim(s, " ;/*-")
 			if utf8.RuneCountInString(s) > 3 {
 				return sxHead(s, 160)
@@ -230,7 +232,7 @@ type sxCScan struct {
 }
 
 func (c *sxCScan) declaration(decl string, off, end int, local bool) {
-	if decl == "" || strings.HasPrefix(decl, "typedef") || strings.HasPrefix(decl, "extern") || strings.HasPrefix(decl, "_Static_assert") {
+	if decl == "" || hp(decl, "typedef") || hp(decl, "extern") || hp(decl, "_Static_assert") {
 		return
 	}
 	decl = pyStrip(sxBraceRe.ReplaceAllString(decl, ""))
@@ -435,7 +437,7 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			labels = append(labels, lab{t[1], i + 1, true})
 			pendingLine, current = 0, -1
 			continue
-		case pendingLine > 0 && code != "" && !strings.HasPrefix(code, "ALIGN") && !strings.HasPrefix(code, "%"):
+		case pendingLine > 0 && code != "" && !hp(code, "ALIGN") && !hp(code, "%"):
 			rest = code
 		case current >= 0 && sxDataRe.MatchString(code):
 			rest = code
@@ -446,7 +448,7 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 			directive, value := d[2], d[3]
 			lower := strings.ToLower(directive)
 			arr := d[1] != "" || (lower == "db" && strings.ContainsAny(value, `"'`))
-			if strings.HasPrefix(lower, "res") {
+			if hp(lower, "res") {
 				arr = arr || value != "1"
 			} else {
 				arr = arr || len(sxSplitArgs(value)) != 1
@@ -502,7 +504,7 @@ func sxAsmScanFile(rel, text string) ([]*sxSym, []*sxGlob) {
 func sxBuild(files map[string]string) *sxIndex {
 	ix := &sxIndex{Files: map[string]string{}, ByName: map[string][]int{}, ByKey: map[string]int{}}
 	for p, t := range files {
-		if strings.HasPrefix(p, "src/") && !hasComponent(p, "gen") {
+		if hp(p, "src/") && !hasComponent(p, "gen") {
 			ix.Files[p] = t
 			ix.FileNames = append(ix.FileNames, p)
 		}
@@ -541,7 +543,7 @@ func (ix *sxIndex) link() {
 				continue
 			}
 			target := path.Join(path.Dir(rel), m[1])
-			if strings.HasPrefix(m[1], "/") {
+			if hp(m[1], "/") {
 				target = path.Clean(m[1])
 			}
 			if _, ok := ix.Files[target]; ok {
@@ -625,7 +627,7 @@ func (ix *sxIndex) link() {
 
 func (ix *sxIndex) resolveSym(name, file string) []int {
 	c := ix.ByName[name]
-	occ := strings.HasPrefix(name, "OCC_")
+	occ := hp(name, "OCC_")
 	if len(c) == 0 && occ {
 		c = ix.ByName[name[4:]]
 	}
@@ -683,7 +685,7 @@ func sxParseModules(text string) ([]sxModule, error) {
 		return nil, err
 	}
 	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return nil, fmt.Errorf("modules.json is not an object")
+		return nil, ef("modules.json is not an object")
 	}
 	var out []sxModule
 	for dec.More() {
@@ -693,7 +695,7 @@ func sxParseModules(text string) ([]sxModule, error) {
 		}
 		var globs []string
 		if err := dec.Decode(&globs); err != nil {
-			return nil, fmt.Errorf("modules.json: %v: %v", k, err)
+			return nil, ef("modules.json: %v: %v", k, err)
 		}
 		out = append(out, sxModule{k.(string), globs})
 	}
@@ -788,7 +790,7 @@ func sxControls(ix *sxIndex, mods []sxModule) []sxKnob {
 		} else {
 			code = text
 		}
-		setting := strings.HasPrefix(g.Name, "set_")
+		setting := hp(g.Name, "set_")
 		if !setting && !sxExplicitRe.MatchString(note) && !sxExplicit[g.Name] {
 			continue
 		}
