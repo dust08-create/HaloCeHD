@@ -44,7 +44,7 @@ func realMain(args []string, out, errw io.Writer) int {
 		return unknown(out, errw, rest)
 	}
 	if cmd.Removed && !(len(args2) > 0 && (args2[0] == "--help" || args2[0] == "-h")) {
-		code := c.Refuse("unavailable", removedMsg, nil)
+		code := c.Refuse("unavailable", removedMsg)
 		if e := appendLog(nowEntry(c.Ticket, cmd.Name, code, 0, "unavailable")); e != nil {
 			fmt.Fprintf(errw, "xbx: warning: %v\n", e)
 		}

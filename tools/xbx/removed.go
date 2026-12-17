@@ -26,7 +26,7 @@ func init() {
 			Short: s.what,
 			Usage: "xbx --ticket N " + s.name,
 			Help:  "Its console side and its code were removed in #733.",
-			Run:   func(c *Ctx, _ []string) int { return c.Refuse("unavailable", removedMsg, nil) },
+			Run:   func(c *Ctx, _ []string) int { return c.Refuse("unavailable", removedMsg) },
 		})
 	}
 }

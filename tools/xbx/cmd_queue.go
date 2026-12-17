@@ -36,7 +36,7 @@ Exit codes: 0 shown; 1 the console refused; 2 refused (no seat); 3 console down.
 					for _, r := range q.Res {
 						text += fmt.Sprintf("  result #%d id %d status %#x value %d frame %d\n", r.Serial, r.ID, r.St, r.Val, r.Frame)
 					}
-					c.Emit(map[string]any{"ok": true, "queue": q}, text)
+					c.Emit(M{"ok": true, "queue": q}, text)
 					return ExitOK
 				})
 			}

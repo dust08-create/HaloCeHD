@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -169,10 +168,7 @@ type JobRes struct {
 // Submit sends a job and returns when the console has queued it. A busy job slot is retried
 // (every BusyEvery) until the deadline: one job runs at a time.
 func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bulkCfg, deadline time.Time) error {
-	body := binary.LittleEndian.AppendUint32(nil, uint32(cmd))
-	body = binary.LittleEndian.AppendUint32(body, id)
-	body = binary.LittleEndian.AppendUint32(body, a0)
-	body = binary.LittleEndian.AppendUint32(body, a1)
+	body := appendU32(nil, uint32(cmd), id, a0, a1)
 	for i, n := range names {
 		if i > 0 {
 			body = append(body, 0)
@@ -212,7 +208,7 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 
 // Poll reads the state of job id.
 func (x *XL) Poll(id uint32, deadline time.Time) (*JobRes, error) {
-	_, p, err := x.callCheck("poll", binary.LittleEndian.AppendUint32(nil, id), deadline)
+	_, p, err := x.callCheck("poll", appendU32(nil, id), deadline)
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +255,7 @@ func (x *XL) RunJob(cmd uint16, a0, a1 uint32, names []string, cfg bulkCfg, dead
 
 // JobEnd aborts a running job (a .tmp file is deleted) or frees a finished one. Best effort.
 func (x *XL) JobEnd(id uint32, deadline time.Time) {
-	x.callNamed("jobend", binary.LittleEndian.AppendUint32(nil, id), deadline)
+	x.callNamed("jobend", appendU32(nil, id), deadline)
 }
 
 // ---- transfer statistics
@@ -323,9 +319,9 @@ func (s *xferStats) String() string {
 		s.WMin, s.WMax, s.Rounds, s.Lossy, s.Short, s.NotReady)
 }
 
-func (s *xferStats) json() map[string]any {
+func (s *xferStats) json() M {
 	avg := s.rttAvg()
-	return map[string]any{"bytes": s.Bytes, "seconds": s.Dur.Seconds(), "mb_per_s": s.MBps(), "resent_pct": s.ResentPct(), "blocks": s.Sent, "resent_blocks": s.Resent,
+	return M{"bytes": s.Bytes, "seconds": s.Dur.Seconds(), "mb_per_s": s.MBps(), "resent_pct": s.ResentPct(), "blocks": s.Sent, "resent_blocks": s.Resent,
 		"rtt_min_ms": ms(s.RTTMin), "rtt_avg_ms": ms(avg), "rtt_max_ms": ms(s.RTTMax), "rounds": s.Rounds, "lossy_rounds": s.Lossy, "tx_short_rounds": s.Short,
 		"not_ready": s.NotReady, "window_min": s.WMin, "window_max": s.WMax}
 }
@@ -377,11 +373,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	askAck := func(first, cnt int) {
-		pl := binary.LittleEndian.AppendUint32(nil, id)
-		pl = binary.LittleEndian.AppendUint32(pl, uint32(first))
-		pl = binary.LittleEndian.AppendUint32(pl, uint32(uint16(cnt)))
-		pl = binary.LittleEndian.AppendUint32(pl, uint32(ack))
-		x.sendRaw(reqOp, pl)
+		x.sendRaw(reqOp, appendU32(nil, id, uint32(first), uint32(uint16(cnt)), uint32(ack)))
 	}
 	for ack < nblk {
 		end := min(ack+W, nblk)
@@ -560,7 +552,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		if !deadline.IsZero() && deadline.Before(d) {
 			d = deadline
 		}
-		_, p, err := x.callCheck("putsync", binary.LittleEndian.AppendUint32(nil, id), d)
+		_, p, err := x.callCheck("putsync", appendU32(nil, id), d)
 		if err != nil {
 			return nil, err
 		}
@@ -613,8 +605,8 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		st.Rounds++
 		for _, b := range toSend {
 			lo, hi := b*bs, min((b+1)*bs, total)
-			binary.LittleEndian.PutUint32(buf, id)
-			binary.LittleEndian.PutUint32(buf[4:], uint32(b))
+			le.PutUint32(buf, id)
+			le.PutUint32(buf[4:], uint32(b))
 			if _, err := src.ReadAt(buf[8:8+hi-lo], int64(lo)); err != nil && !(errors.Is(err, io.EOF) && hi-lo > 0) {
 				return fmt.Errorf("reading block %d of the stream: %w", b, err)
 			}

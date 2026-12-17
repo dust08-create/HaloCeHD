@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -352,7 +351,7 @@ func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResu
 
 // putAlive: the console still holds put job id (queued or running).
 func (s *Session) putAlive(id uint32) bool {
-	r, err := s.X.callNamed("putsync", binary.LittleEndian.AppendUint32(nil, id), time.Now().Add(s.Bulk.SyncWait))
+	r, err := s.X.callNamed("putsync", appendU32(nil, id), time.Now().Add(s.Bulk.SyncWait))
 	if err != nil {
 		return false
 	}

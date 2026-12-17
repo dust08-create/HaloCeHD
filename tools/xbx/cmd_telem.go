@@ -1,11 +1,11 @@
 package main
 
 import (
-	"bufio"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,18 +18,16 @@ import (
 // without them gets a plain table instead of a summary.
 
 func findStream(infos []StreamInfo, name string) (StreamInfo, bool) {
-	for _, s := range infos {
-		if s.Name == name {
-			return s, true
-		}
+	if i := slices.IndexFunc(infos, func(s StreamInfo) bool { return s.Name == name }); i >= 0 {
+		return infos[i], true
 	}
 	return StreamInfo{}, false
 }
 
 func streamNames(infos []StreamInfo) string {
-	var n []string
-	for _, s := range infos {
-		n = append(n, s.Name)
+	n := make([]string, len(infos))
+	for i, s := range infos {
+		n[i] = s.Name
 	}
 	return strings.Join(n, ", ")
 }
@@ -107,20 +105,12 @@ func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 }
 
 func writeTSV(path string, header []string, rows [][]string) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	w := bufio.NewWriter(f)
-	fmt.Fprintln(w, strings.Join(header, "\t"))
+	var b strings.Builder
+	b.WriteString(strings.Join(header, "\t") + "\n")
 	for _, r := range rows {
-		fmt.Fprintln(w, strings.Join(r, "\t"))
+		b.WriteString(strings.Join(r, "\t") + "\n")
 	}
-	if err := w.Flush(); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
 func (c *Ctx) withStreams(fn func(*Session, []StreamInfo) int) int {
@@ -136,7 +126,7 @@ func (c *Ctx) withStreams(fn func(*Session, []StreamInfo) int) int {
 func (c *Ctx) mustStream(infos []StreamInfo, name string) (StreamInfo, int) {
 	si, ok := findStream(infos, name)
 	if !ok {
-		return si, c.Refuse("no-stream", fmt.Sprintf("no stream %q (the console has: %s)", name, streamNames(infos)), nil)
+		return si, c.Refuse("no-stream", fmt.Sprintf("no stream %q (the console has: %s)", name, streamNames(infos)))
 	}
 	return si, 0
 }
@@ -163,7 +153,7 @@ Example:
 Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console down.`,
 		Run: func(c *Ctx, pos []string) int {
 			if len(pos) > 1 {
-				return c.Refuse("usage", "telem ls takes at most one STREAM (see: xbx telem ls --help)", nil)
+				return c.Refuse("usage", "telem ls takes at most one STREAM (see: xbx telem ls --help)")
 			}
 			return c.withStreams(func(s *Session, infos []StreamInfo) int {
 				if len(pos) == 1 {
@@ -177,14 +167,14 @@ Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console d
 						fmt.Fprintf(&b, "  +%-4d %-9s %s\n", f.Off, f.TypeName(), f.Name)
 					}
 					c.Detail = "schema " + si.Name
-					c.Emit(map[string]any{"ok": true, "build_tag": s.Hello.Tag, "stream": si}, b.String())
+					c.Emit(M{"ok": true, "build_tag": s.Hello.Tag, "stream": si}, b.String())
 					return ExitOK
 				}
 				var b strings.Builder
-				var rows []map[string]any
+				var rows []M
 				for _, si := range infos {
 					extra := ""
-					m := map[string]any{"name": si.Name, "kind": si.KindName(), "recsz": si.RecSize, "fields": len(si.Fields)}
+					m := M{"name": si.Name, "kind": si.KindName(), "recsz": si.RecSize, "fields": len(si.Fields)}
 					if si.Kind == xkRing {
 						r, err := s.X.Pull(si, 1, 0, s.Soon())
 						if err != nil {
@@ -201,7 +191,7 @@ Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console d
 					fmt.Fprintf(&b, "%-8s %-9s %4d B  %3d fields%s\n", si.Name, si.KindName(), si.RecSize, len(si.Fields), extra)
 				}
 				c.Detail = fmt.Sprintf("%d streams tag=%s", len(infos), s.Hello.Tag)
-				c.Emit(map[string]any{"ok": true, "build_tag": s.Hello.Tag, "streams": rows}, b.String())
+				c.Emit(M{"ok": true, "build_tag": s.Hello.Tag, "streams": rows}, b.String())
 				return ExitOK
 			})
 		},
@@ -242,7 +232,7 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 			out := fs.String("out", "", "output folder")
 			return func(c *Ctx, pos []string) int {
 				if *capture < 0 || *capture > 10*time.Minute {
-					return c.Refuse("bad-capture", "--capture: want a length between 1s and 10m", nil)
+					return c.Refuse("bad-capture", "--capture: want a length between 1s and 10m")
 				}
 				return c.withStreams(func(s *Session, infos []StreamInfo) int {
 					var want []StreamInfo
@@ -308,7 +298,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 			diff := fs.Bool("diff", false, "only changed values")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 || *secs < 1 || *secs > 3600 {
-					return c.Refuse("usage", "want at most one STREAM and --seconds 1..3600 (see: xbx telem tail --help)", nil)
+					return c.Refuse("usage", "want at most one STREAM and --seconds 1..3600 (see: xbx telem tail --help)")
 				}
 				name := "frame"
 				if len(pos) == 1 {
@@ -433,23 +423,20 @@ func tailColumns(si StreamInfo, list string) ([]StreamField, error) {
 
 type pullOut struct {
 	text  string
-	json  map[string]any
+	json  M
 	total int
 }
 
 func (s *Session) ringCursor(si StreamInfo, fromHead bool) (uint32, error) {
-	var arg uint32
+	arg := uint32(0)
 	if fromHead {
 		arg = 0x7FFFFFFF
 	}
 	r, err := s.X.Pull(si, 1, arg, s.Soon())
-	if err != nil {
-		return 0, err
+	if err != nil || !fromHead {
+		return r.First, err
 	}
-	if fromHead {
-		return r.Head, nil
-	}
-	return r.First, nil
+	return r.Head, nil
 }
 
 func (s *Session) beginCapture(infos []StreamInfo, want bool) (ctr0 map[string]uint64, stop func() error, clean func(), err error) {
@@ -539,7 +526,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fail(err)
 	}
-	out := &pullOut{json: map[string]any{"ok": true, "build_tag": s.Hello.Tag, "dir": dir, "seconds": took.Seconds()}}
+	out := &pullOut{json: M{"ok": true, "build_tag": s.Hello.Tag, "dir": dir, "seconds": took.Seconds()}}
 	var b strings.Builder
 	files := map[string]string{}
 	for _, w := range want {
@@ -612,8 +599,8 @@ func counterDelta(a, b map[string]uint64) []kv {
 
 // summarizeFrames prints the frame-time picture of a capture (fields the console named
 // frame_us, cpu_us, gpu_us, gpu_wait_us, wait_us; a missing one is skipped) and returns it.
-func summarizeFrames(fr StreamInfo, recs [][]byte, b *strings.Builder) map[string]any {
-	res := map[string]any{"n": len(recs)}
+func summarizeFrames(fr StreamInfo, recs [][]byte, b *strings.Builder) M {
+	res := M{"n": len(recs)}
 	if len(recs) == 0 {
 		fmt.Fprintf(b, "frame: no records (is a capture running? use --capture)\n")
 		return res

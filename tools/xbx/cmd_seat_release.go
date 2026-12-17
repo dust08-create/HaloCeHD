@@ -42,10 +42,10 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 			why := fs.String("why", "", "reason, required with --force")
 			return func(c *Ctx, _ []string) int {
 				if *force && *why == "" {
-					return c.Refuse("no-why", "--force needs --why TEXT: the reason is logged", nil)
+					return c.Refuse("no-why", "--force needs --why TEXT: the reason is logged")
 				}
 				if c.Ticket == "" && !*force {
-					return c.Refuse("no-ticket", "seat release needs --ticket N (or env XBX_TICKET)", nil)
+					return c.Refuse("no-ticket", "seat release needs --ticket N (or env XBX_TICKET)")
 				}
 				h := *holder
 				if h == "" && os.Getenv("XBX_HOLDER") == "" && c.Ticket != "" { // default: the seat this ticket holds, whatever name took it
@@ -78,17 +78,17 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 				}
 				if held != nil {
 					return c.Refuse("seat-held", fmt.Sprintf("the seat belongs to %q for ticket %s; only that holder (or --force --why) can release it", held.Holder, held.Ticket),
-						map[string]any{"holder": held.Holder, "ticket": held.Ticket})
+						M{"holder": held.Holder, "ticket": held.Ticket})
 				}
 				if freed == nil {
-					c.Emit(map[string]any{"ok": true, "seat": "free"}, "seat was already free\n")
+					c.Emit(M{"ok": true, "seat": "free"}, "seat was already free\n")
 					return ExitOK
 				}
 				c.Detail = fmt.Sprintf("holder=%s", freed.Holder)
 				if *force {
 					c.Detail += " forced why=" + *why
 				}
-				c.Emit(map[string]any{"ok": true, "seat": "released", "holder": freed.Holder, "ticket": freed.Ticket, "held_s": secs},
+				c.Emit(M{"ok": true, "seat": "released", "holder": freed.Holder, "ticket": freed.Ticket, "held_s": secs},
 					fmt.Sprintf("seat released: %s, ticket %s, held %d min %d s\n", freed.Holder, freed.Ticket, secs/60, secs%60))
 				return sweepCode
 			}

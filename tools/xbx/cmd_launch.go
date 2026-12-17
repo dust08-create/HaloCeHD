@@ -43,7 +43,7 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 			nowait := fs.Bool("no-wait", false, "do not wait for the new boot")
 			return func(c *Ctx, _ []string) int {
 				if *file != "" {
-					return c.Refuse("unavailable", "--file: "+removedMsg, nil)
+					return c.Refuse("unavailable", "--file: "+removedMsg)
 				}
 				return c.withSession(func(s *Session) int {
 					if *nowait {
@@ -53,7 +53,7 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 						if err := s.X.Reboot(s.Soon()); err != nil {
 							return c.Fatal(s, err)
 						}
-						c.Emit(map[string]any{"ok": true, "waited": false}, "reboot requested; not waiting\n")
+						c.Emit(M{"ok": true, "waited": false}, "reboot requested; not waiting\n")
 						return ExitOK
 					}
 					was := s.Hello.Tag
@@ -62,7 +62,7 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 						return c.Fatal(s, err)
 					}
 					c.Detail = fmt.Sprintf("boot=%08x tag=%s %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds())
-					c.Emit(map[string]any{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds()},
+					c.Emit(M{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds()},
 						fmt.Sprintf("launched: the console said hello as build %q (boot id %08x) %.1f s after the request\n", r.Hello.Tag, r.Hello.Boot, r.Took.Seconds()))
 					return ExitOK
 				})

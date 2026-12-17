@@ -46,16 +46,16 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 				}
 				if *list {
 					var b strings.Builder
-					var rows []map[string]any
+					var rows []M
 					for _, t := range ts {
 						fmt.Fprintf(&b, "%-10s writes %s (%s), state %s, mode %s, boot %s\n           %s\n", t.Name, t.Symbol, t.Type, t.State, t.Mode, t.Boot, t.Note)
-						rows = append(rows, map[string]any{"name": t.Name, "symbol": t.Symbol, "state": t.State, "mode": t.Mode, "boot": t.Boot, "note": t.Note})
+						rows = append(rows, M{"name": t.Name, "symbol": t.Symbol, "state": t.State, "mode": t.Mode, "boot": t.Boot, "note": t.Note})
 					}
-					c.Emit(map[string]any{"ok": true, "toggles": rows}, b.String())
+					c.Emit(M{"ok": true, "toggles": rows}, b.String())
 					return ExitOK
 				}
 				if len(pos) != 2 {
-					return c.Refuse("usage", "want: toggle NAME on|off|show (see: xbx toggle --help)", nil)
+					return c.Refuse("usage", "want: toggle NAME on|off|show (see: xbx toggle --help)")
 				}
 				t, err := findToggle(ts, pos[0])
 				if err != nil {
@@ -63,7 +63,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 				}
 				act := pos[1]
 				if act != "on" && act != "off" && act != "show" {
-					return c.Refuse("bad-action", fmt.Sprintf("action %q: want on, off or show", act), nil)
+					return c.Refuse("bad-action", fmt.Sprintf("action %q: want on, off or show", act))
 				}
 				return c.withSession(func(s *Session) int {
 					sym, rc := c.needSyms(s, t.Symbol, t.State)
@@ -89,7 +89,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					res := map[string]any{"ok": true, "toggle": t.Name, "before": before, "build_tag": s.Hello.Tag}
+					res := M{"ok": true, "toggle": t.Name, "before": before, "build_tag": s.Hello.Tag}
 					if act == "show" {
 						c.Detail = fmt.Sprintf("%s %s", t.Name, before)
 						res["state"], res["raw"] = before, fmt.Sprintf("%x", raw)
@@ -98,7 +98,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					}
 					pulse := t.Mode == "pulse"
 					if pulse && act != "on" {
-						return c.Refuse("bad-action", fmt.Sprintf("%s is a one-shot request: only 'toggle %s on' fires it", t.Name, t.Name), nil)
+						return c.Refuse("bad-action", fmt.Sprintf("%s is a one-shot request: only 'toggle %s on' fires it", t.Name, t.Name))
 					}
 					if !pulse && before == act {
 						c.Detail = fmt.Sprintf("%s already %s", t.Name, act)
@@ -150,7 +150,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 							return c.Fail(fmt.Sprintf("toggle %s: wrote %s but the game has not taken it after %.1f s (%s = %s). %s", t.Name, t.Symbol, took.Seconds(), t.State, describeBytes(raw), t.Note))
 						}
 						c.Detail = fmt.Sprintf("%s fired, taken after %.0fms", t.Name, ms(took))
-						c.Emit(map[string]any{"ok": true, "toggle": t.Name, "wrote": true, "taken_ms": ms(took), "build_tag": s.Hello.Tag},
+						c.Emit(M{"ok": true, "toggle": t.Name, "wrote": true, "taken_ms": ms(took), "build_tag": s.Hello.Tag},
 							fmt.Sprintf("%s: request written, the game took it after %.0f ms\n", t.Name, ms(took)))
 						return ExitOK
 					}

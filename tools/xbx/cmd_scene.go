@@ -66,7 +66,7 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 				}
 				sortScenes(rows)
 				var b strings.Builder
-				var out []map[string]any
+				var out []M
 				for _, r := range rows {
 					if *level != "" && r.Level != *level {
 						continue
@@ -76,11 +76,11 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 						mark = " [missing on the console]"
 					}
 					fmt.Fprintf(&b, "%-22s %-4s diff %s  %s%s\n", r.Name, r.Level, r.Diff, r.Note, mark)
-					out = append(out, map[string]any{"name": r.Name, "level": r.Level, "map": r.Map, "diff": r.Diff, "note": r.Note, "on_console": on[r.Name]})
+					out = append(out, M{"name": r.Name, "level": r.Level, "map": r.Map, "diff": r.Diff, "note": r.Note, "on_console": on[r.Name]})
 				}
 				fmt.Fprintf(&b, "%d scenes\n", len(out))
 				c.Detail = fmt.Sprintf("%d scenes", len(out))
-				c.Emit(map[string]any{"ok": true, "scenes": out}, b.String())
+				c.Emit(M{"ok": true, "scenes": out}, b.String())
 				return ExitOK
 			}
 		},
@@ -105,7 +105,7 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 			diff := fs.String("diff", "", "difficulty: easy, normal, hard, legendary (default: the row's, else unchanged)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
-					return c.Refuse("usage", "want: scene load NAME", nil)
+					return c.Refuse("usage", "want: scene load NAME")
 				}
 				name := pos[0]
 				rows, err := loadScenes()
@@ -114,7 +114,7 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 				}
 				level, d, code, msg := resolveScene(rows, name, *mp, *diff)
 				if code != "" {
-					return c.Refuse(code, msg, nil)
+					return c.Refuse(code, msg)
 				}
 				pm, err := loadPads()
 				if err != nil {
@@ -130,7 +130,7 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 						return c.Fatal(s, err)
 					}
 					c.Detail = fmt.Sprintf("%s level %s %.1fs", name, level, r.Wall)
-					c.Emit(map[string]any{"ok": true, "scene": name, "level": level, "wall_s": r.Wall, "console_ms": r.Millis, "ensure": note},
+					c.Emit(M{"ok": true, "scene": name, "level": level, "wall_s": r.Wall, "console_ms": r.Millis, "ensure": note},
 						fmt.Sprintf("scene %s loaded (level %s) in %.1f s (console %d ms); %s\n", name, level, r.Wall, r.Millis, note))
 					return ExitOK
 				})
@@ -156,11 +156,11 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 			note := fs.String("note", "", "one-line note: where this is and why it is worth coming back to")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 1 {
-					return c.Refuse("usage", "want: scene save NAME [--note TEXT]", nil)
+					return c.Refuse("usage", "want: scene save NAME [--note TEXT]")
 				}
 				name := pos[0]
 				if !sceneNameRe.MatchString(name) {
-					return c.Refuse("bad-name", fmt.Sprintf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name), nil)
+					return c.Refuse("bad-name", fmt.Sprintf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name))
 				}
 				return c.withSession(func(s *Session) int {
 					st, _, err := s.X.Status(s.Soon())
@@ -168,7 +168,7 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 						return c.Fatal(s, err)
 					}
 					if st.Map == "ui" || st.Map == "" {
-						return c.Refuse("not-in-level", "the console is in the menu map, not in a level: load a level first (xbx map NAME or scene load)", nil)
+						return c.Refuse("not-in-level", "the console is in the menu map, not in a level: load a level first (xbx map NAME or scene load)")
 					}
 					warn := ""
 					if !strings.HasPrefix(name, st.Map+"_") {
@@ -224,7 +224,7 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 						return c.Fail("the scene is saved on the console but agent/scenes.local.tsv could not be written: " + err.Error())
 					}
 					c.Detail = fmt.Sprintf("%s level %s %.1fs", name, st.Map, r.Wall)
-					c.Emit(map[string]any{"ok": true, "scene": name, "level": st.Map, "wall_s": r.Wall, "console_ms": r.Millis, "warning": strings.TrimSpace(warn)},
+					c.Emit(M{"ok": true, "scene": name, "level": st.Map, "wall_s": r.Wall, "console_ms": r.Millis, "warning": strings.TrimSpace(warn)},
 						fmt.Sprintf("%sscene %s saved (level %s) in %.1f s; row written to agent/scenes.local.tsv (local, untracked: the checkout stays clean)\n", warn, name, st.Map, r.Wall))
 					return ExitOK
 				})

@@ -31,7 +31,7 @@ Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder
 			rec := fs.Bool("R", false, "recurse")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 {
-					return c.Refuse("usage", "ls takes one PATH (see: xbx ls --help)", nil)
+					return c.Refuse("usage", "ls takes one PATH (see: xbx ls --help)")
 				}
 				path := ""
 				if len(pos) == 1 {
@@ -61,7 +61,7 @@ Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder
 					}
 					fmt.Fprintf(&b, "%d entries\n", len(es))
 					c.Detail = fmt.Sprintf("%d entries", len(es))
-					c.Emit(map[string]any{"ok": true, "path": path, "entries": es}, b.String())
+					c.Emit(M{"ok": true, "path": path, "entries": es}, b.String())
 					return ExitOK
 				})
 			}

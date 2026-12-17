@@ -778,4 +778,3 @@ func (f *fakeXL) protoHello(v uint16) *fakeXL {
 	f.helloProto = v
 	return f
 }
-

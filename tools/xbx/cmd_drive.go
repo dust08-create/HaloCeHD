@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 )
@@ -16,6 +17,7 @@ type padFlags struct {
 	ls, rs *string
 	size   *string
 	name   *string
+	out    *string
 	label  *string
 	noWait *bool
 }
@@ -49,19 +51,12 @@ func (f *padFlags) state(pos []string) (PadState, error) {
 	return st, err
 }
 
-// shotText is the one line a shot prints.
-func shotText(s *Shot) string {
-	return fmt.Sprintf("%s %dx%d at frame %d (%.0f ms)", s.Path, s.W, s.H, s.Frame, s.TotalMS)
-}
-
 func loadPadDrive() (pm PadMap, t Timings, cfg driveCfg, err error) {
-	if pm, err = loadPads(); err != nil {
-		return
+	if pm, err = loadPads(); err == nil {
+		if t, err = loadTimings(); err == nil {
+			cfg, err = loadDriveCfg(t)
+		}
 	}
-	if t, err = loadTimings(); err != nil {
-		return
-	}
-	cfg, err = loadDriveCfg(t)
 	return
 }
 
@@ -70,23 +65,21 @@ func runStep(c *Ctx, f *padFlags, pos []string, needPad, needShot bool, defaultS
 	if err != nil {
 		return c.FailErr(err)
 	}
-	var o StepOpts
 	st, err := f.state(pos)
 	if err != nil {
 		return c.RefuseErr("bad-input", err)
 	}
 	hasInput := len(st.Buttons) > 0 || *f.ls != "" || *f.rs != ""
 	if needPad && !hasInput {
-		return c.Refuse("usage", "nothing to press: give buttons and/or --ls / --rs (names: see data/pads.tsv)", nil)
+		return c.Refuse("usage", "nothing to press: give buttons and/or --ls / --rs (names: see data/pads.tsv)")
 	}
 	if _, err := pm.encode(st); err != nil {
 		return c.RefuseErr("bad-button", err)
 	}
-	o.Port, o.Hold = *f.port, *f.hold
+	o := StepOpts{Port: *f.port, Hold: *f.hold, Wait: cfg.StepWait, Done: f.noWait == nil || !*f.noWait}
 	if o.Hold == 0 {
 		o.Hold = cfg.PressHold
 	}
-	o.Wait = cfg.StepWait
 	if f.wait != nil && *f.wait >= 0 {
 		o.Wait = *f.wait
 	}
@@ -104,42 +97,43 @@ func runStep(c *Ctx, f *padFlags, pos []string, needPad, needShot bool, defaultS
 		if f.name != nil {
 			o.Name, o.Label = *f.name, *f.label
 		}
+		if f.out != nil && *f.out != "" {
+			if o.Name != "" {
+				return c.Refuse("usage", "--out and --name cannot be used together")
+			}
+			if fi, err := os.Stat(*f.out); err == nil && fi.IsDir() {
+				return c.Refuse("bad-out", *f.out+" is a directory: want a file path")
+			}
+			o.Out = *f.out
+		}
 	}
-	o.Done = !f.nowait()
 	return c.withSession(func(s *Session) int {
 		r, err := s.Step(pm, c.Ticket, o)
 		if err != nil {
 			return c.Fatal(s, err)
 		}
-		var b strings.Builder
+		prefix := ""
 		if o.Pad != nil {
-			fmt.Fprintf(&b, "pad port %d: %s held %d frames from frame %d\n", o.Port, padText(st), o.Hold, r.PadFrame)
+			prefix = fmt.Sprintf("pad port %d: %s held %d frames from frame %d\n", o.Port, padText(st), o.Hold, r.PadFrame)
 		}
-		return c.emitStep(r, b.String())
+		return c.emitStep(r, prefix)
 	})
 }
 
 func (c *Ctx) emitStep(r *StepRes, prefix string) int {
+	path := ""
 	if r.Shot != nil {
-		prefix += "shot " + shotText(r.Shot) + "\n"
-		c.Detail = r.Shot.Path
+		s := r.Shot
+		path = s.Path
+		prefix += fmt.Sprintf("shot %s %dx%d at frame %d (%.0f ms)\n", s.Path, s.W, s.H, s.Frame, s.TotalMS)
+		c.Detail = path
 	}
-	c.Emit(map[string]any{"ok": true, "result": r, "path": pathOf(r), "presents": r.Presents}, prefix)
+	c.Emit(M{"ok": true, "result": r, "path": path, "presents": r.Presents}, prefix)
 	return ExitOK
 }
 
-func (f *padFlags) nowait() bool { return f.noWait != nil && *f.noWait }
-
-func pathOf(r *StepRes) string {
-	if r.Shot != nil {
-		return r.Shot.Path
-	}
-	return ""
-}
-
 func padText(st PadState) string {
-	var p []string
-	p = append(p, st.Buttons...)
+	p := append([]string(nil), st.Buttons...)
 	if st.LS != (Stick{}) {
 		p = append(p, fmt.Sprintf("ls=%.2f,%.2f", st.LS.X, st.LS.Y))
 	}
@@ -180,7 +174,7 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 			wait := fs.Int("wait", -1, "Presents between the last release and the picture")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
-					return c.Refuse("usage", "press needs buttons: xbx press A or xbx press DOWN DOWN A", nil)
+					return c.Refuse("usage", "press needs buttons: xbx press A or xbx press DOWN DOWN A")
 				}
 				pm, t, cfg, err := loadPadDrive()
 				if err != nil {
@@ -204,7 +198,7 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 					seq = append(seq, st)
 				}
 				if len(seq) > 14 {
-					return c.Refuse("usage", "at most 14 presses per call (one queue datagram); use a script for more", nil)
+					return c.Refuse("usage", "at most 14 presses per call (one queue datagram); use a script for more")
 				}
 				size := *shot
 				if size != "" {
@@ -260,11 +254,12 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or st
 	register(&Cmd{
 		Name:  "shot",
 		Short: "take a screenshot as a PNG on the PC",
-		Usage: "xbx --ticket N shot [--size tiny|half|full] [--name FILE]",
+		Usage: "xbx --ticket N shot [--size tiny|half|full] [--out PATH] [--name FILE]",
 		Help: `
 Grabs the front buffer on the console (the GPU scales it down), fetches it over the link and saves it as
-a PNG in HaloCeHD/screenshots (local only, never in the repo; XBX_SHOTS overrides the folder). The
-path is printed (and is "path" in --json): open it with your image viewer or the Read tool.
+a PNG in HaloCeHD/screenshots (local only, never in the repo; XBX_SHOTS overrides the folder; --out PATH
+writes directly to PATH, creating parent directories). The path is printed (and is "path" in --json):
+open it with your image viewer or the Read tool.
 Sizes and what they cost an agent that looks at them: tiny 320x180 (about 80 image tokens, the
 default), half 640x360 (about 300), full 1280x720 (about 1200; use it only when detail matters).
 Needs a build with the frame queue (S6, #631).
@@ -272,16 +267,18 @@ Needs a build with the frame queue (S6, #631).
 Example:
   xbx --ticket 632 shot
   xbx --ticket 632 shot --size half --name a30_cliff_check
+  xbx --ticket 632 shot --size full --out tmp/a30_check.png
 
 Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			f := addPadFlags(flag.NewFlagSet("shot", flag.ContinueOnError), true) // the input flags are not offered; the pointers stay valid
 			fs.StringVar(f.size, "size", "tiny", "picture size: tiny 320x180, half 640x360, full 1280x720")
 			fs.StringVar(f.name, "name", "", "PNG file name (default: a fresh name in the screenshots folder)")
+			f.out = fs.String("out", "", "write the PNG to this exact path instead of the screenshots folder")
 			fs.StringVar(f.label, "label", "", "text added to the PNG file name")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 0 {
-					return c.Refuse("usage", "shot takes no arguments (see: xbx shot --help)", nil)
+					return c.Refuse("usage", "shot takes no arguments (see: xbx shot --help)")
 				}
 				*f.wait = 0
 				return runStep(c, f, nil, false, true, true)
@@ -361,7 +358,7 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 		}
 	}
 	res := &StepRes{PadFrame: ack.Presents}
-	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, ack.Presents+lastEnd, true, size, "", "", ticket, t0, dl)
+	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, ack.Presents+lastEnd, true, size, "", "", "", ticket, t0, dl)
 	if err != nil {
 		return nil, err
 	}

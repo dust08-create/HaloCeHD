@@ -31,7 +31,7 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 			against := fs.String("against", "", "local file to compare with")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 || (*against != "" && len(pos) != 1) {
-					return c.Refuse("usage", "give PATH... (exactly one with --against); see: xbx hash --help", nil)
+					return c.Refuse("usage", "give PATH... (exactly one with --against); see: xbx hash --help")
 				}
 				var names []string
 				for _, p := range pos {
@@ -52,13 +52,13 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 				return c.withSession(func(s *Session) int {
 					code := ExitOK
 					var b strings.Builder
-					var rows []map[string]any
+					var rows []M
 					for _, n := range names {
 						crc, size, ok, err := s.HashIf(n, s.Soon())
 						if err != nil {
 							return c.Fatal(s, err)
 						}
-						row := map[string]any{"path": n, "present": ok}
+						row := M{"path": n, "present": ok}
 						if !ok {
 							code = ExitFailed
 							fmt.Fprintf(&b, "%s: missing\n", n)
@@ -80,7 +80,7 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 						rows = append(rows, row)
 					}
 					c.Detail = fmt.Sprintf("%d files", len(names))
-					c.Emit(map[string]any{"ok": code == ExitOK, "files": rows}, b.String())
+					c.Emit(M{"ok": code == ExitOK, "files": rows}, b.String())
 					return code
 				})
 			}

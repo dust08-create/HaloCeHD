@@ -111,7 +111,7 @@ Exit codes: 0 every condition held (the values are printed); 1 timeout with the 
 silent at the end of the timeout (or never answered).`,
 		Run: func(c *Ctx, pos []string) int {
 			if len(pos) == 0 {
-				return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)", nil)
+				return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)")
 			}
 			var conds []cond
 			for _, p := range pos {
@@ -212,24 +212,24 @@ silent at the end of the timeout (or never answered).`,
 
 func (c *Ctx) waitDone(conds []cond, vals []string, holds []bool, took time.Duration, ok bool, s *Session) int {
 	var b strings.Builder
-	var rows []map[string]any
+	var rows []M
 	for i, cd := range conds {
 		v, h := "", false
 		if i < len(vals) {
 			v, h = vals[i], holds[i]
 		}
 		fmt.Fprintf(&b, "%-24s now %-12s %v\n", cd.Text, v, map[bool]string{true: "holds", false: "does not hold"}[h])
-		rows = append(rows, map[string]any{"cond": cd.Text, "value": v, "holds": h})
+		rows = append(rows, M{"cond": cd.Text, "value": v, "holds": h})
 	}
 	c.Detail = fmt.Sprintf("took=%.2fs ok=%v", took.Seconds(), ok)
 	if ok {
 		fmt.Fprintf(&b, "all conditions held after %.2f s\n", took.Seconds())
-		c.Emit(map[string]any{"ok": true, "waited_s": took.Seconds(), "conditions": rows}, b.String())
+		c.Emit(M{"ok": true, "waited_s": took.Seconds(), "conditions": rows}, b.String())
 		return ExitOK
 	}
 	fmt.Fprintf(&b, "timed out after %.1f s\n", took.Seconds())
 	if c.JSON {
-		c.Emit(map[string]any{"ok": false, "timed_out": true, "waited_s": took.Seconds(), "conditions": rows}, "")
+		c.Emit(M{"ok": false, "timed_out": true, "waited_s": took.Seconds(), "conditions": rows}, "")
 	} else {
 		c.Errorf("%s", b.String())
 	}

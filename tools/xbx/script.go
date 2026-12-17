@@ -148,7 +148,7 @@ type runOpts struct {
 }
 
 // sub runs one xbx command line in this process and parses its --json answer.
-func (c *Ctx) sub(args []string) (code int, res map[string]any, errText string) {
+func (c *Ctx) sub(args []string) (code int, res M, errText string) {
 	pre := []string{"--json"}
 	if c.Ticket != "" {
 		pre = append(pre, "--ticket", c.Ticket)
@@ -158,7 +158,7 @@ func (c *Ctx) sub(args []string) (code int, res map[string]any, errText string) 
 	}
 	var o, e bytes.Buffer
 	code = realMain(append(pre, args...), &o, &e)
-	res = map[string]any{}
+	res = M{}
 	if o.Len() > 0 {
 		json.Unmarshal(o.Bytes(), &res)
 	}
@@ -183,8 +183,8 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 		return "", 0, code, et
 	}
 	p, _ := res["path"].(string)
-	if r, ok := res["result"].(map[string]any); ok {
-		if sh, ok := r["shot"].(map[string]any); ok {
+	if r, ok := res["result"].(M); ok {
+		if sh, ok := r["shot"].(M); ok {
 			if f, ok := sh["frame"].(float64); ok {
 				frame = uint32(f)
 			}
@@ -258,8 +258,8 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 		default:
 			code, res, et := c.sub(a)
 			sl.Code, sl.Detail = code, et
-			if r, ok := res["result"].(map[string]any); ok {
-				if sh, ok := r["shot"].(map[string]any); ok {
+			if r, ok := res["result"].(M); ok {
+				if sh, ok := r["shot"].(M); ok {
 					if p, _ := sh["path"].(string); p != "" {
 						sl.Look = p
 						sum.Looks = append(sum.Looks, p)
@@ -312,10 +312,10 @@ func (c *Ctx) expect(a []string) (int, string) {
 	}
 	got := ""
 	if a[0] == "map" {
-		if st, ok := res["status"].(map[string]any); ok {
+		if st, ok := res["status"].(M); ok {
 			got, _ = st["map"].(string)
 		}
-	} else if sc, ok := res["screen"].(map[string]any); ok {
+	} else if sc, ok := res["screen"].(M); ok {
 		got, _ = sc["id"].(string)
 	}
 	if got != a[1] {
@@ -335,7 +335,7 @@ func (c *Ctx) waitFrames(n int) (code int, et string) {
 	if code != 0 {
 		return code, et
 	}
-	st, _ := res["status"].(map[string]any)
+	st, _ := res["status"].(M)
 	p, ok := st["presents"].(float64)
 	if !ok {
 		return ExitFailed, "wait N: the status reply has no presents counter"
