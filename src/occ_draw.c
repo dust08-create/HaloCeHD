@@ -4,7 +4,7 @@
 #include "helpers.h"
 /* view-space vertex cache (direct mapped by index) for a range's shared vertices */
 #define VC_N 512                          /* (L2: 512 x 16 B) */
-static float vc_s[VC_N][8] __attribute__((aligned(16)));   /* projected x, y, q (q < 0 = before the near plane), view z, x, y
+float (*vc_s)[8];                         /* virtual-only BSS in 61_stats.asm (vc_s_buf, 16-byte aligned); projected x, y, q (q < 0 = before the near plane), view z, x, y
                                            * (8 floats, written as two 4-wide stores) */
 /* SSE projection: per window the view matrix as columns + translation, the projection as scale / offset */
 static v4f pv_c0, pv_c1, pv_c2, pv_t, pv_k, pv_kq, pv_o;

@@ -210,9 +210,11 @@ OV_TEXT_N     equ 2048
 ; #843 S2 + #889: virtual-only BSS at the top of .cave: no emitted bytes, so asm_end (and
 ; xbe/release/bytes) drops by ASM_BSS_SIZE, and the XBE loader zero-fills [RawSize, VirtualSize) at boot.
 ; $$ is the cave org. The C module must end at or below asm_bss_start (the #843 spec 3.4 build check).
-ASM_BSS_SIZE  equ 4*OV_TEXT_N + 4096 + 9*GM_N*4 + (32 + 24 + 72 + (LSC_MK+1)*4 + 64 + 68)*4 + 8
+ASM_BSS_SIZE  equ 4*OV_TEXT_N + 4096 + 9*GM_N*4 + (32 + 24 + 72 + (LSC_MK+1)*4 + 64 + 68)*4 + 8 + 16384 + 8192
 asm_bss_start equ $$ + CAVE_SIZE - ASM_BSS_SIZE
-occ_xmm       equ asm_bss_start                 ; 45_occ_glue: 32 dwords (16-byte aligned)
+vc_s_buf      equ asm_bss_start                 ; occ_draw.c: 512*8 floats (16384 B, 16-byte aligned)
+htab_buf      equ vc_s_buf + 16384              ; occ_level.c: 4096 u16 (8192 B)
+occ_xmm       equ htab_buf + 8192               ; 45_occ_glue: 32 dwords (16-byte aligned)
 lsc_xmm       equ occ_xmm + 32*4                ; 45_occ_glue: 24 dwords
 lsc_cvt       equ lsc_xmm + 24*4                ; 45_occ_glue: 17*4 dwords
 lsc_mb        equ lsc_cvt + 17*4*4              ; 45_occ_glue: (LSC_MK+1)*4 dwords
