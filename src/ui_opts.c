@@ -416,11 +416,10 @@ const struct ui_tmpl mod_tmpl_check[] UI_A4 = {
     { 0x18C, UI_PPE "player_profile_edit_screen" },                  /* TI_EDIT_SCREEN */
     { 0x1B3, UI_PPE "advanced_controls\\advanced_controls_help" },   /* TI_ADV_HELP */
     { 982, "levels\\ui\\ui" },                                       /* UI_TAG_COUNT - 1: the scenario */
-    /* EXIT GAME (#802, D-arch-284): the confirm modal's three tags (cloned) and the main menu's row and its strings (edited in place) */
+    /* LEAVE GAME (#802/#897, D-arch-284): the confirm modal's three tags (cloned) and the main menu's row (edited in place; bitmap baked by H7BOOT) */
     { 905, UI_ERR "confirm_delete_profile_modal_fullscreen" },       /* TI_X_MODAL */
     { 906, 0 },                                                      /* TI_X_BOX: the modal's child (confirm_delete_profile), unnamed here */
     { 907, 0 },                                                      /* TI_X_TEXT: the box's first child (confirm_delete_profile_text_box) */
-    { 380, UI_MM "main_menu_options" },                              /* TI_X_OPTS: the main menu's row strings */
     { 911, UI_MM "main_menu_item_game_demos" },                      /* TI_X_ITEM: the GAME DEMOS row */
     { 0xFFFFFFFFu, 0 },
 };

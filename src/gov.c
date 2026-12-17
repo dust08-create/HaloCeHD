@@ -56,7 +56,7 @@
  * GK_RES-style continuous levers with their own model get a case in gov_cont_*. */
 #include "stock/stock.h"                 /* STK_MAP_TYPE */
 #pragma GCC push_options
-#pragma GCC optimize("Os")               /* once-per-frame / 0.5 s window controller: size over speed */
+#pragma GCC optimize("Os")               /* cold: runs once per frame / 0.5 s window, size over speed (as pf.c PF_CO) */
 void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
 #define GL_OCC   0                        /* Reserved culler-lever slot. Keep the index for the CPU meter and telemetry;
  * the culler remains enabled independently of governor pressure. */

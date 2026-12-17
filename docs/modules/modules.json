@@ -110,7 +110,9 @@
     "src/dev/kread.c",
     "src/dev/swap.c",
     "src/dev/swap_core.c",
-    "src/dev/swap_hw.c"
+    "src/dev/swap_hw.c",
+    "src/dev/ui_bake.c",
+    "src/dev/ui_bake.h"
   ],
   "fx": [
     "src/asm/43_lights.asm",
