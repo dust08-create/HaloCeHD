@@ -30,7 +30,8 @@ u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
 u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
-u32 rl_st, rl_err, rl_tries;                    /* state (0 idle, 1 asked, 4 relaunching, 5 snapshot done, 2/3 refused: see rl_go), last error, requests seen */
+u32 rl_st, rl_err, rl_tries;
+u32 rl_shell_mode, rl_shell_ticks;              /* #763 L5: 0 normal, 1 armed at boot (fails >= 3), 2 parked in xbx shell */                    /* state (0 idle, 1 asked, 4 relaunching, 5 snapshot done, 2/3 refused: see rl_go), last error, requests seen */
 u32 rl_drill_in, rl_count_in, rl_mask_in, rl_boot_ldp;   /* what kernel_init read from the LaunchData area; the page pointer it found (0 = none) */
 u32 rl_snap[2u * RL_MAXE + 8u];                 /* [0] 'SNAP', [1] version, [2] mask, [3] entries, [4] TSC cycles taken, [5] 0 = kernel_init / 1 = poke, [8..] addr, value pairs */
 
@@ -70,7 +71,9 @@ static u8 *rl_ldp_now(void)                     /* the kernel's LaunchDataPage p
  * rl_rb_cell() fails safe = 0 and callers write nothing: no STICKY section, a section without the PE write flag, VirtualSize 0 or above the raw size, a slack under 16 bytes, arithmetic that wraps, or a page
  * MmIsAddressValid (kernel export 174) refuses. rl_stk_st says why (1 none, 2 bad section or no room, 3 not valid, 4 ok).
  * rl_boot only READS it into rl_stk_in[]; rl_req=4 (poke) writes magic, count+1, rl_drill, 1. Untested: writing at boot, and the drill and healthy fields beyond the value 1. */
-#define RL_RBMAGIC 0x42523748u                  /* 'H7RB' */
+#ifndef RL_RBMAGIC
+#define RL_RBMAGIC 0x42523748u
+#endif                  /* 'H7RB' */
 u32 rl_stk_adr, rl_stk_room, rl_stk_st, rl_stk_in[4], rl_stk_sec[4];   /* sec: VA, VirtualSize, raw size, characteristics */
 static u32 rl_valid(const void *p) { return ((u32 (WS_STDCALL *)(const void *))kx_export(174))(p) & 0xFFu; }
 /* pure: the RB address for a section (va = its address in memory), or 0 if the section cannot carry 16 bytes safely. No memory access. */
@@ -123,12 +126,14 @@ void rl_boot(void)
     }
     rl_mask_in = mask;
     rl_snap_take(mask, 0);
+    if (rl_l5_decide(rl_stk_in[0], rl_stk_in[1], 1u, 0u) == RL_L5_SHELL) rl_shell_mode = 1u;
     switch (rl_drill_in) {                      /* numbered drills: none yet (#763 slices add theirs here) */
     default: break;
     }
 }
 static u32 rl_prepare(void);
 static void __attribute__((noreturn)) rl_kexec(void);
+void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage);
 /* telem_net_tick, game thread, only when rl_req is set: a snapshot, or the relaunch (never returns) */
 void rl_service(void)
 {
@@ -139,10 +144,19 @@ static void __attribute__((noreturn)) rl_kexec(void)
     u8 *h = (u8 *)kx_export(49); u32 cr0, i;
     __asm__ volatile("cli; movl %%cr0, %0" : "=r"(cr0) :: "memory");
     __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & 0xFFFEFFFFu) : "memory");           /* WP off: the kernel's code pages are read-only */
-    for (i = 0; i < 6u; i++) h[i] = rl_hrtf[i];                                        /* the stock bytes back (else the trap turns routine 2 into a cold boot) */
+    if (rl_hrtf[0] && !(rl_hrtf[0] == 0x68 && rl_hrtf[5] == 0xC3)) for (i = 0; i < 6u; i++) h[i] = rl_hrtf[i];                                        /* the stock bytes back (else the trap turns routine 2 into a cold boot) */
     __asm__ volatile("movl %0, %%cr0; wbinvd; sti" :: "r"(cr0) : "memory");
     ((void (WS_STDCALL *)(u32))h)(2u);                                                 /* HalReturnToFirmware(ReturnFirmwareQuickReboot) */
     for (;;) __asm__ volatile("" ::: "memory");                                         /* not reached */
+}
+/* #763 Slice 3 L4 clean hardware quiesce + H7RB fails++ + quick relaunch (bypasses D3D 0x18B498 / DSOUND 0x19AE4B) */
+void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage)
+{
+    volatile u32 *r = rl_rb_cell();
+    u32 fails = (r && r[0] == RL_RBMAGIC) ? r[1] + 1u : 1u;
+    if (r) rl_rb_write(r, fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), 0u);
+    rl_quiesce_hw();
+    rl_kexec();
 }
 /* The launch path is "root;rest" (XLaunchNewImageA, q_launch_data_page_init): root = the target of the \??\D: link (the game folder), rest = the D:\ path under it, subfolders included. The kernel makes the
  * root the next boot's D:. The old split at the LAST backslash made h720dev\xbx the next boot's D: (#768 hardware: levels failed with the dirty disc screen), so a relative name is always relative to the
@@ -212,6 +226,7 @@ static u32 rl_prepare(void)
         rl_st = 7; return 0;
     }
     rl_st = 1;
+    if (req == 5u) rl_l4_recover(rl_drill & 0xFFFFu, (rl_drill >> 16) & 0xFFFFu);
     if (req != 1u) { rl_st = 2; rl_err = 1; return 0; }
     if (!rl_hrtf[0] || (rl_hrtf[0] == 0x68 && rl_hrtf[5] == 0xC3)) { rl_st = 2; rl_err = 2; return 0; }   /* the trap bytes were not saved (or are the trap itself) */
     if (prof_installed) { rl_st = 2; rl_err = 3; return 0; }                                               /* the profiler's clock-ISR hook would survive in the IDT: prof_req=2 first */
@@ -231,6 +246,10 @@ static u32 rl_prepare(void)
     *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
     rl_drill = 0;
     *(u8 **)kx_export(164) = pg;
+    if (rl_shell_mode) {
+        volatile u32 *r = rl_rb_cell();
+        if (r) rl_rb_write(r, 0u, 0u, 1u);
+    }
     rl_st = 4;
     return 1;
 }

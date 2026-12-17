@@ -702,12 +702,34 @@ void burst_frame(void);                   /* burst.c : frame burst, after every 
 void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
 void dv_avail_sample(void);
-extern u32 rl_req;                                /* src/dev/rl.c (#764) */
+extern u32 rl_req, rl_shell_mode, rl_shell_ticks; /* src/dev/rl.c (#764, #763 L5) */
 void rl_service(void);
 void telem_net_tick(void)
 { DEV_SCOPE();
     telem_presents++;
     dv_avail_sample();
+    if (rl_shell_mode) {
+        /* #763 Slice 3 L5 minimal dev recovery shell: skip risky game/mod hooks; once XNet is up, park here keeping xl + telem + rl_service alive. */
+        static const long long sh_dly = -100000LL; /* 10 ms relative */
+        if (rl_req) rl_service();
+        xl_tick();
+        if (!tl_rx && HALO_NET_UP) tl_rx = EXALLOC(TL_RXN);
+        tl_socket_open();
+        tl_poll();
+        if (HALO_NET_UP && rl_shell_mode == 1u) rl_shell_mode = 2u;
+        while (rl_shell_mode >= 2u) {
+            rl_shell_ticks++;
+            if (rl_req) rl_service();
+            xl_tick();
+            if (!tl_rx && HALO_NET_UP) tl_rx = EXALLOC(TL_RXN);
+            tl_socket_open();
+            tl_poll();
+            ((s32 (WS_STDCALL *)(u32, u32, const long long *))kx_export(99u))(0u, 0u, &sh_dly);
+        }
+        telem_where = 0;
+        return;
+    }
+    if (telem_presents >= RL_HEALTHY_FRAMES && !kern_rb_settled) kern_rb_mark_healthy();
     tl_at(TW_TICK);
     prof_service();
     if (cbsp_req) { u32 n = cbsp_req; cbsp_req = 0; cbsp_selftest(n > 4096u ? 4096u : n); }
