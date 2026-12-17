@@ -36,20 +36,20 @@ int main(void) {
         u16 avE[11] = {2, 0};
         u16 avEF[11] = {3, 0, 1};
         u16 avF[11] = {0, 0, 4};
-        if (sv_ui_def_drv(av0, let, 11) != 0) return 1;
+        if (sv_ui_def_drv(av0, let, 11) != SVU_DRV_NONE) return 1;
         if (sv_ui_def_drv(avE, let, 11) != 0) return 2;
         if (sv_ui_def_drv(avEF, let, 11) != 2) return 3;
         if (sv_ui_def_drv(avF, let, 11) != 2) return 4;
     }
-    /* 2. Spinner skip + wrap */
+    /* 2. Spinner skip + wrap (11 drives + index 11 = NONE FOUND) */
     {
         u16 av[11] = {1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1}; /* E:(0), F:(2), N:(10) */
         if (sv_ui_skip(1, 0, av, 11) != 2) return 5;    /* right from 0 -> 1 -> skips to 2 */
         if (sv_ui_skip(1, 2, av, 11) != 0) return 6;    /* left from 2 -> 1 -> skips to 0 */
-        if (sv_ui_skip(10, 0, av, 11) != 10) return 7;  /* wrap left from 0 -> 10 */
-        if (sv_ui_skip(0, 10, av, 11) != 0) return 8;   /* wrap right from 10 -> 0 */
+        if (sv_ui_skip(11, 0, av, 11) != 10) return 7;  /* wrap left from 0 -> 11 (NONE FOUND) -> skips to 10 */
+        if (sv_ui_skip(11, 10, av, 11) != 0) return 8;  /* right from 10 -> 11 (NONE FOUND) -> wraps to 0 */
         u16 none[11] = {0};
-        if (sv_ui_skip(5, 4, none, 11) != 0) return 9;  /* none anywhere -> 0 */
+        if (sv_ui_skip(5, 4, none, 11) != SVU_DRV_NONE) return 9;  /* none anywhere -> NONE FOUND */
     }
     /* 3. Percent monotonic & clamped */
     {

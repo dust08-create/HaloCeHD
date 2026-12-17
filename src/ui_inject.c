@@ -42,8 +42,8 @@ enum { PK_SCREEN, PK_MENU, PK_HEADER, PK_HELP_DEF, PK_USTR_MAIN, PK_USTR_HELP, P
 #define K_XBOX          (K_XUSTR + 2u)
 #define K_XMODAL        (K_XUSTR + 3u)
 #define K_TOTAL         (K_XUSTR + 4u)
-_Static_assert(K_TOTAL == 195, "K_TOTAL: the new-tag count");
-_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 14 && UI_PAGE_COUNT == 9, "the page / list counts the numbering above is built from");
+_Static_assert(K_TOTAL == 175, "K_TOTAL: the new-tag count");
+_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 13 && UI_PAGE_COUNT == 8, "the page / list counts the numbering above is built from");
 
 /* the state: the scratch block and its bump pointer, the template data pointers, the data pointer and kind of every new tag, the menu tag
  * per page (the asm dispatch), the first help string per page row (6 per page) and the edit list's tag id */
@@ -73,8 +73,8 @@ static u32 mod_newtags;                      /* the copy of the tag array (983 +
 static u16 *g_sv_status_buf;                 /* mutable UTF-16 status buffer (128 wchars in g_ui_scratch) */
 static u32 g_sv_help_refs;                   /* writable address of O_SVIMP_DRV's 2 ping-pong ustr refs in g_ui_scratch */
 static struct sv_ui_state { u32 gen, last_key; u8 drv, prev, touched, ping; } *g_sv_ui;
-_Static_assert(sizeof(g_new_data) == 780, "g_new_data: 4 B per new tag");
-_Static_assert(sizeof(g_help_base) == 108 && sizeof(g_page_menu_tag) == 36, "help_base 54 words, page_menu_tag 9");
+_Static_assert(sizeof(g_new_data) == 700, "g_new_data: 4 B per new tag");
+_Static_assert(sizeof(g_help_base) == 96 && sizeof(g_page_menu_tag) == 32, "help_base 48 words, page_menu_tag 8");
 
 typedef u32 __attribute__((may_alias)) ui_w32;
 typedef u16 __attribute__((may_alias)) ui_w16;
@@ -124,7 +124,7 @@ static void ui_child(u32 src, u32 dst, u32 id, s32 dy)
     if (dy != -1) W16(dst, 0x36) = (u16)dy;
 }
 
-static u32 ui_row_label(u32 v) { return (v & 0x8000u) ? (u32)mod_pages[v & 0xFFu].title : (u32)mod_options[v].label; }
+static u32 ui_row_label(u32 v) { return (v & 0x8000u) ? (u32)mod_pages[v & 0xFFu].title : (v & 0x4000u) ? (u32)mod_acts[v & 0xFFu].label : (u32)mod_options[v].label; }
 
 /* one page: main ustr, help ustr + help box, labels + rows, header, menu, screen (inside ui_inject, WP off). 0 = out of scratch */
 static u32 ui_page(u32 pg)
@@ -140,12 +140,13 @@ static u32 ui_page(u32 pg)
     if (!(d = ui_ustr(s, n + 1u, tref))) return 0;
     g_new_data[pk + PK_USTR_MAIN] = d;
     g_new_isustr[pk + PK_USTR_MAIN] = 1;
-    /* ---- help strings: option rows -> per-value help, link rows -> 1 string */
+    /* ---- help strings: option rows -> per-value help, link / action rows -> 1 string */
     if (!(hp = s = (u32 *)ui_salloc(64u * 4u))) return 0;
     for (i = t = 0; i < n; i++) {
         u32 v = page->row[i];
         g_help_base[pg * UI_PAGE_MAXR + i] = (u16)t;
         if (v & 0x8000u) { *s++ = (u32)mod_pages[v & 0xFFu].link_help; t++; }
+        else if (v & 0x4000u) { *s++ = (u32)mod_acts[v & 0xFFu].help; t++; }
         else {
             const struct ui_opt *o = &mod_options[v];
             u32 cnt = mod_lists[o->list][0];
@@ -174,24 +175,34 @@ static u32 ui_page(u32 pg)
         if (!(row = ui_clone(g_tmpl_data[3], UI_DEF))) return 0;   /* row (clone row tmpl) */
         g_new_data[pk + PK_ROWS + i] = row;
         t = W32(g_tmpl_data[3], 0x3E0 + 4);                        /* template row children */
-        if (!(v & 0x8000u)) {                                      /* option row: children [label, spinner(list)] */
+        if (!(v & 0xC000u)) {                                      /* option row: children [label, spinner(list)] */
             if (!(kids = ui_salloc(2u * UI_CHILD))) return 0;
             W32(row, 0x3E0) = 2;
             W32(row, 0x3E0 + 4) = kids;
             ui_child(t, kids, ui_tagid(pk + PK_LABELS + i), -1);
             ui_child(t + UI_CHILD, kids + UI_CHILD, ui_tagid(mod_options[v].list + K_SPINS), -1);
-        } else {                                                   /* link row: children [label]; events = color item's (A -> open screen) */
+        } else {                                                   /* link or action row: children [label] only (no spinner) */
             if (!(kids = ui_salloc(UI_CHILD))) return 0;
             W32(row, 0x3E0) = 1;
             W32(row, 0x3E0 + 4) = kids;
             ui_child(t, kids, ui_tagid(pk + PK_LABELS + i), -1);
-            e = g_tmpl_data[0];                                    /* color item def: its events */
-            j = W32(e, 0x54);
-            W32(row, 0x54) = j;
-            if (!(e = ui_clone(W32(e, 0x54 + 4), j * UI_EVENT))) return 0;
-            W32(row, 0x54 + 4) = e;
-            t = ui_tagid(K_PAGES + (v & 0xFFu) * PAGE_K + PK_SCREEN);
-            for (; j; j--, e += UI_EVENT) W32(e, 8 + 0x0C) = t;    /* widget tag dep -> target screen */
+            if ((v & 0x8000u) || v == UI_ACT(A_SV_RESTART)) {
+                e = g_tmpl_data[0];                                /* color item def: its A / START events */
+                j = W32(e, 0x54);
+                W32(row, 0x54) = j;
+                if (!(e = ui_clone(W32(e, 0x54 + 4), j * UI_EVENT))) return 0;
+                W32(row, 0x54 + 4) = e;
+                if (v & 0x8000u) {
+                    t = ui_tagid(K_PAGES + (v & 0xFFu) * PAGE_K + PK_SCREEN);
+                    for (; j; j--, e += UI_EVENT) W32(e, 8 + 0x0C) = t;    /* widget tag dep -> target screen */
+                } else {
+                    for (; j; j--, e += UI_EVENT) {                /* direct restart button: run ui_exit_yes (slot 87), no tag open */
+                        W32(e, 0) = 0x80u;
+                        W16(e, 6) = UI_EVT_DEMOS;
+                        W32(e, 8 + 0x0C) = 0xFFFFFFFFu;
+                    }
+                }
+            }
         }
     }
     /* ---- header (label clone, string 0) */

@@ -24,26 +24,31 @@ struct sv_ui_info {
     u8  letter[SVS_NPART];
 };
 
+#define SVU_DRV_NONE SVS_NPART /* list_svdrv index 11: NONE FOUND */
+
 /* Default drive index: first drive in scan order with valid saves that is NOT E: (Cerbios redirects UDATA/TDATA to F:);
- * if none, E: (index 0) if it has saves; if no drive has saves, 0. */
+ * if none, E: (index 0) if it has saves; if no drive has saves, SVU_DRV_NONE (n = NONE FOUND). */
 static u32 sv_ui_def_drv(const u16 *avail, const u8 *letter, u32 n)
 {
     u32 i;
     for (i = 0; i < n; i++) if (avail[i] && letter[i] != 'E') return i;
     for (i = 0; i < n; i++) if (avail[i]) return i;
-    return 0u;
+    return n;
 }
 
-/* Spinner skip (ud_pick / ui_aa_skip pattern): skip drives with avail[i] == 0 in the direction the player turned.
- * prev == 0xFF = first focus (keeps cur if valid, else searches forward). Returns 0 when no drive has saves. */
+/* Spinner skip over list_svdrv (n drives 0..n-1, plus index n = NONE FOUND): skip empty drives and NONE FOUND
+ * in the direction the player turned. prev == 0xFF = first focus. Returns n (NONE FOUND) when no drive has saves. */
 static u32 sv_ui_skip(u32 cur, u32 prev, const u16 *avail, u32 n)
 {
-    u32 k, d;
+    u32 m = n + 1u, k, d;
     if (!n) return 0u;
-    if (cur >= n) cur = 0u;
-    d = (prev != 0xFFu && (cur + 1u) % n == prev) ? (n - 1u) : 1u;
-    for (k = n; k && !avail[cur]; k--) cur = (cur + d) % n;
-    return k ? cur : 0u;
+    if (cur >= m) cur = 0u;
+    d = (prev != 0xFFu && (cur + 1u) % m == prev) ? (m - 1u) : 1u;
+    for (k = m; k; k--) {
+        if (cur < n && avail[cur]) return cur;
+        cur = (cur + d) % m;
+    }
+    return n;
 }
 
 /* Integer percentage clamped to [0, 100], 32-bit safe (no 64-bit division helper needed). */
@@ -122,12 +127,12 @@ static u32 sv_ui_fmt_status(u16 *out, u32 cap, const struct sv_ui_info *in, u32 
     drv[1] = ':'; drv[2] = 0;
 
     if (in->imp_state == SVU_S_DONE) {
-        p = sv_u16_str(out, cap, p, "DONE - RESTART TO APPLY\r\nSelect RESTART below, then launch the game again.");
+        p = sv_u16_str(out, cap, p, "DONE - RESTART TO APPLY\r\nSelect RESTART TO APPLY below, then relaunch.");
         return p;
     }
     if (in->imp_state == SVU_S_FAIL) {
         if (in->imp_err == SVU_E_BUSY) {
-            return sv_u16_str(out, cap, p, "DONE - RESTART TO APPLY\r\nSelect RESTART below, then launch the game again.");
+            return sv_u16_str(out, cap, p, "DONE - RESTART TO APPLY\r\nSelect RESTART TO APPLY below, then relaunch.");
         }
         p = sv_u16_str(out, cap, p, "ERROR #");
         p = sv_u16_dec(out, cap, p, in->imp_err);
@@ -176,7 +181,7 @@ static u32 sv_ui_fmt_status(u16 *out, u32 cap, const struct sv_ui_info *in, u32 
     if (drv[0] == 'E') {
         return sv_u16_str(out, cap, p, "\r\nE: is the stock drive. If BIOS redirects, pick F:.");
     }
-    return sv_u16_str(out, cap, p, "\r\nSelect CONFIRM IMPORT below to copy these saves.");
+    return sv_u16_str(out, cap, p, "\r\nSelect IMPORT SAVES below to copy these saves.");
 }
 
 #endif

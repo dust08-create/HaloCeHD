@@ -77,16 +77,14 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
     if (pg >= 0) {
         const struct ui_page *p = &mod_pages[pg];
         u32 row = W32(w, 0x34), b;
-        if (pg == 6 || pg == 7) {
+        if (pg == 6) {
             struct sv_ui_info info;
-            if (pg == 6) sv_ui_scan_req();
+            sv_ui_scan_req();
             sv_ui_snap(&info);
             if (g_sv_ui) {
-                if (pg == 6) {
-                    g_sv_ui->prev = 0xFFu;
-                    g_sv_ui->last_key = 0xFFFFFFFFu;
-                }
-                if (info.scan_state == SVS_S_DONE && (!g_sv_ui->touched || !info.avail[g_sv_ui->drv]))
+                g_sv_ui->prev = 0xFFu;
+                g_sv_ui->last_key = 0xFFFFFFFFu;
+                if (info.scan_state == SVS_S_DONE && (!g_sv_ui->touched || g_sv_ui->drv >= SVS_NPART || !info.avail[g_sv_ui->drv]))
                     g_sv_ui->drv = (u8)sv_ui_def_drv(info.avail, info.letter, SVS_NPART);
             }
         }
@@ -94,12 +92,11 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
             u32 r = p->row[b], sp;
             const struct ui_opt *o;
             u32 v;
-            if (r & 0x8000u) continue;
+            if (r & 0xC000u) continue;
             sp = ui_row_spinner(row);
             if (!sp) continue;
             o = &mod_options[r];
             if (r == O_SVIMP_DRV) v = g_sv_ui ? g_sv_ui->drv : 0u;
-            else if (r == O_SVIMP_GO || r == O_SVIMP_RST) v = 0u;
             else v = r == O_DISK ? ud_row_init() : *o->set;      /* DISK SPEED shows the mode IN USE (a fresh IDENTIFY), not the saved choice (#786) */
             if (o->list == UI_AA_LIST && v < UI_AA_N) v = aa_i2p[v];
             W16(sp, 0x3C) = (u16)v;
@@ -112,13 +109,18 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
 u32 GC_FAST ui_opts_save(u32 w)
 {
     s32 pg = ui_page_of(w);
+    if (pg == 7) {                                   /* CONFIRM IMPORT page: Row 0 = CONFIRM IMPORT, Row 1 = CANCEL */
+        u32 foc = W32(w, 0x38);
+        if (foc && foc == W32(w, 0x34) && g_sv_ui && g_sv_ui->drv < SVS_NPART) sv_ui_import_req(g_sv_ui->drv);
+        return 0;
+    }
     if (pg >= 0) {
         const struct ui_page *p = &mod_pages[pg];
         u32 row = W32(w, 0x34), b;
         for (b = 0; row && b < p->rows_n; b++, row = W32(row, 0x2C)) {
             u32 r = p->row[b], sp, v;
             const struct ui_opt *o;
-            if (r & 0x8000u) continue;
+            if (r & 0xC000u) continue;
             sp = ui_row_spinner(row);
             if (!sp) continue;
             o = &mod_options[r];
@@ -126,14 +128,6 @@ u32 GC_FAST ui_opts_save(u32 w)
             if (v >= mod_lists[o->list][0]) v = 0;  /* clamp to the list count */
             if (r == O_SVIMP_DRV) {
                 if (g_sv_ui) { g_sv_ui->drv = (u8)v; g_sv_ui->touched = 1u; }
-                return 0;
-            }
-            if (r == O_SVIMP_GO) {
-                if (v == 1u && g_sv_ui) sv_ui_import_req(g_sv_ui->drv);
-                return 0;
-            }
-            if (r == O_SVIMP_RST) {
-                if (v == 1u && !sv_ui_busy() && !g_ini_dirty) smc_reset_polled();
                 return 0;
             }
             if (r == O_DISK) { ud_commit(v); continue; }   /* DISK SPEED: applied and tested by diskmode.c, which sets set_disk itself (#786) */
@@ -233,16 +227,12 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
     }
     help = g_help_base[pg * UI_PAGE_MAXR + idx];
     sp = ui_row_spinner(row);
-    if (sp) {
-        u32 r = mod_pages[pg].row[idx];
-        if (r == O_DISK) {                           /* DISK SPEED: only what the drive offers; the state's help line when there is one to tell (#786) */
-            u32 v = ud_row(W16(sp, 0x3C));
-            W16(sp, 0x3C) = (u16)v;
-            help += ud_help_off(v);
-        } else if (r == O_SVIMP_DRV && g_sv_ui && g_sv_status_buf && g_sv_help_refs) {
-            struct sv_ui_info info;
-            u32 cur = W16(sp, 0x3C), key;
-            sv_ui_snap(&info);
+    if (pg == 6 && g_sv_ui && g_sv_status_buf && g_sv_help_refs) {
+        struct sv_ui_info info;
+        u32 cur = g_sv_ui->drv, key;
+        sv_ui_snap(&info);
+        if (idx == 0 && sp) {
+            cur = W16(sp, 0x3C);
             if (info.scan_state == SVS_S_DONE) {
                 if (g_sv_ui->prev != 0xFFu && cur != g_sv_ui->prev) { g_sv_ui->touched = 1u; sv_ui_clear_fail(); }
                 else if (!g_sv_ui->touched) cur = sv_ui_def_drv(info.avail, info.letter, SVS_NPART);
@@ -251,16 +241,24 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
             }
             g_sv_ui->prev = (u8)cur;
             g_sv_ui->drv = (u8)cur;
-            key = sv_ui_status_key(&info, cur);
-            if (key != g_sv_ui->last_key) {
-                g_sv_ui->last_key = key;
-                g_sv_ui->ping ^= 1u;
-                sv_ui_fmt_status(g_sv_status_buf, 128u, &info, cur);
-                W32(g_sv_help_refs + (u32)g_sv_ui->ping * 20u, 0) = ui_wbytes(g_sv_status_buf);
-            }
-            help += g_sv_ui->ping;
+        }
+        key = sv_ui_status_key(&info, cur);
+        if (key != g_sv_ui->last_key) {
+            g_sv_ui->last_key = key;
+            g_sv_ui->ping ^= 1u;
+            sv_ui_fmt_status(g_sv_status_buf, 128u, &info, cur);
+            W32(g_sv_help_refs + (u32)g_sv_ui->ping * 20u, 0) = ui_wbytes(g_sv_status_buf);
+        }
+        if (idx == 0 || info.imp_busy || (idx == 1 && (info.imp_state == SVU_S_DONE || info.imp_state == SVU_S_FAIL)))
+            help = g_help_base[pg * UI_PAGE_MAXR] + g_sv_ui->ping;
+    } else if (sp) {
+        u32 r = mod_pages[pg].row[idx];
+        if (r == O_DISK) {                           /* DISK SPEED: only what the drive offers; the state's help line when there is one to tell (#786) */
+            u32 v = ud_row(W16(sp, 0x3C));
+            W16(sp, 0x3C) = (u16)v;
+            help += ud_help_off(v);
         } else {
-            if (!(r & 0x8000u)) ui_aa_skip(r, sp, rm, ss);   /* AA rows skip entries the mode can't use */
+            if (!(r & 0xC000u)) ui_aa_skip(r, sp, rm, ss);   /* AA rows skip entries the mode can't use */
             help += W16(sp, 0x3C);
         }
     }
@@ -282,7 +280,7 @@ void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
 u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg)
 {
     (void)w; (void)dummy_edx; (void)arg;
-    if (!g_ini_dirty) smc_reset_polled();
+    if (!g_ini_dirty && !sv_ui_busy()) smc_reset_polled();
     return 1;
 }
 
