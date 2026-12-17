@@ -307,9 +307,9 @@ func TestStageChecks(t *testing.T) {
 		t.Error("an empty dependency list must not pass")
 	}
 	// cave
-	st.Head = append(st.Head, &flavBuild{Name: "dev", Err: &caveOverflow{flavour: "dev", used: 0xbb000, room: 0xba000, over: 0x1000}})
+	st.Head = append(st.Head, &flavBuild{Name: "dev", Err: &caveOverflow{flavour: "dev", used: 0xbb000, room: 0xba000}})
 	fs, _ := checkCave(ctx, e)
-	errIf(t, len(fs) != 1 || !strings.Contains(fs[0].Msg, "dev: cave overflow by 4096 bytes") || !strings.Contains(fs[0].Fix, "D-arch-13"), "cave: %+v", fs)
+	errIf(t, len(fs) != 1 || !strings.Contains(fs[0].Msg, "dev: cave overflow by 4096 bytes (0x1000): the cave needs 0xbb000, its room is 0xba000") || !strings.Contains(fs[0].Fix, "D-arch-13"), "cave: %+v", fs)
 	if n := e.takeNotes("cave"); len(n) != 1 || !strings.Contains(n[0], "cave release: size 0x6f000, used 0x6c580, free 10880 B") {
 		t.Errorf("cave room: %v", n)
 	}
