@@ -60,7 +60,7 @@ static u32 g_tmpl_data[17];                  /* data ptrs of the templates (mod_
 #define TX_ITEM  16u
 #define UI_EVT_TABLE 0x209030u               /* ui_event_function_table (re/names.tsv), 102 ptrs */
 #define UI_EVT_DEMOS 87u                     /* its slot 87 = 0xCA020: sets the "launch the demos" flag (the main loop calls q_launch_demos 0xD6050) */
-static const u16 s_exit_q[] UI_A2 = u"Are you sure you wish\r\nto leave the game? The\r\nconsole will restart.";
+static const char s_exit_q[] = "Are you sure you wish\r\nto leave the game? The\r\nconsole will restart.";
 u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg);   /* ui_menu.c */
 static u32 g_new_data[K_TOTAL] UI_A4;        /* data ptr per new tag k */
 static u8 g_new_isustr[K_TOTAL];             /* 1 = a ustr tag (the entry template differs) */
@@ -97,18 +97,37 @@ static u32 ui_clone(u32 s, u32 n) { u32 p = ui_salloc(n); if (p) ui_cp(p, s, n);
 
 static u32 ui_wbytes(const u16 *s) { u32 n = 2; while (*s++) n += 2; return n; }   /* bytes incl. the terminator */
 
-/* a ustr tag from n UTF-16 pointers, every ref copied from the template ref */
+/* widen an ASCII string into g_ui_scratch as UTF-16LE (NUL terminated); writes byte length into *nb, returns 0 on overflow */
+static u32 ui_widen(const char *a, u32 *nb)
+{
+    u32 n = 0, p; u16 *w;
+    while (a[n]) n++;
+    *nb = (n + 1u) * 2u;
+    if (!(p = ui_salloc(*nb))) return 0;
+    w = (u16 *)p;
+    while (*a) *w++ = (u16)(u8)*a++;
+    *w = 0;
+    return p;
+}
+
+/* a ustr tag from n string pointers (ASCII, widened into g_ui_scratch; g_sv_status_buf is already UTF-16LE) */
 static u32 ui_ustr(const u32 *s, u32 n, u32 ref)
 {
-    u32 p = ui_salloc(n * 20u + 12u), e, i;
+    u32 p = ui_salloc(n * 20u + 12u), e, i, wp, nb;
     if (!p) return 0;
     W32(p, 0) = n;
     W32(p, 4) = p + 12u;
     for (i = 0; i < n; i++) {
         e = p + 12u + i * 20u;
         ui_cp(e, ref, 20u);
-        W32(e, 12) = s[i];
-        W32(e, 0) = ui_wbytes((const u16 *)s[i]);
+        if (s[i] == (u32)g_sv_status_buf) {
+            wp = s[i];
+            nb = ui_wbytes((const u16 *)s[i]);
+        } else {
+            if (!(wp = ui_widen((const char *)s[i], &nb))) return 0;
+        }
+        W32(e, 12) = wp;
+        W32(e, 0) = nb;
         W32(e, 8) = 0;
     }
     return p;
@@ -269,7 +288,8 @@ static u32 ui_build(u32 orig)
 #endif
     g_ui_inject_status = 5;
     if (!(g_sv_status_buf = (u16 *)ui_salloc(128u * 2u))) return 0;
-    ui_cp((u32)g_sv_status_buf, (u32)h_sv_init, sizeof(h_sv_init));
+    for (i = 0; h_sv_init[i] && i < 127u; i++) g_sv_status_buf[i] = (u16)(u8)h_sv_init[i];
+    g_sv_status_buf[i] = 0;
     if (!(g_sv_ui = (struct sv_ui_state *)ui_salloc(sizeof *g_sv_ui))) return 0;
     g_sv_ui->prev = 0xFFu;
     g_sv_ui->last_key = 0xFFFFFFFFu;
@@ -347,8 +367,7 @@ static u32 ui_build(u32 orig)
     if (!(d = ui_salloc(6u * 20u))) return 0;
     ui_cp(d, W32(b, 4), 5u * 20u);                                 /* refs 0..4 */
     ui_cp(d + 100u, d + 80u, 20u);                                 /* ref 5 = copy of 4 */
-    W32(d, 100 + 12) = (u32)s_item;
-    W32(d, 100) = 24;                                              /* 'MOD OPTIONS' + 0 = 12 chars */
+    { u32 wp, nb; if (!(wp = ui_widen(s_item, &nb))) return 0; W32(d, 100 + 12) = wp; W32(d, 100) = nb; }
     W32(d, 100 + 8) = 0;
     W32(b, 0) = 6;
     W32(b, 4) = d;
@@ -359,8 +378,7 @@ static u32 ui_build(u32 orig)
     ui_cp(d, src, 4u * 20u);                                       /* 0..3 */
     ui_cp(d + 80u, src + 80u, 20u);                                /* 4 = copy of old 4 (patched below) */
     ui_cp(d + 100u, src + 80u, 20u);                               /* 5 = old 4 (save) */
-    W32(d, 80 + 12) = (u32)s_item_desc;
-    W32(d, 80) = ui_wbytes(s_item_desc);
+    { u32 wp, nb; if (!(wp = ui_widen(s_item_desc, &nb))) return 0; W32(d, 80 + 12) = wp; W32(d, 80) = nb; }
     W32(d, 80 + 8) = 0;
     W32(b, 0) = 6;
     W32(b, 4) = d;
