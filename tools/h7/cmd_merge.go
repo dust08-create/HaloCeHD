@@ -320,9 +320,9 @@ var changedCFuncs = func(ctx context.Context, repo, base, head string) []string 
 
 // filterCaveFuncs keeps only names that are defined text symbols (T/t) in dev .cave (#964).
 func filterCaveFuncs(funcs []string, a *artifacts) []string {
-	cave, lo, hi := map[string]bool{}, a.VA, a.VA+a.CaveRS
+	cave := map[string]bool{}
 	for _, s := range mapParseNm(string(a.Nm)) {
-		if s.isText() && int64(s.addr) >= lo && int64(s.addr) < hi {
+		if s.isText() && int64(s.addr) >= a.VA && int64(s.addr) < a.VA+a.CaveRS {
 			n, _, _ := strings.Cut(s.name, ".")
 			cave[n] = true
 		}
@@ -349,10 +349,11 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	case !hwMatchesHead(&r, g):
 		return fmt.Sprintf("stale hardware receipt %s (head_sha=%q, want %s); rerun xbx --ticket %s bench --json on this commit", path, r.HeadSHA, g, ticket)
 	}
-	switch capErr, reg, _ := hwInspect(&r, nil); {
-	case capErr != "":
+	capErr, reg, _ := hwInspect(&r, nil)
+	if capErr != "" {
 		return capErr
-	case reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive"):
+	}
+	if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
 		return fmt.Sprintf("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
 	}
 	var changed, miss []string
@@ -405,7 +406,8 @@ func (m *merger) install(ctx context.Context, name string) error {
 // writeValues records what lives outside the repository (main's coverage, adaptive step overrides, and noise-band low-water marks)
 // in H7_STATE/values.tsv, the base the budget and cover stages use.
 func writeValues(_ string, rep *Report) {
-	if stateDir() == "" {
+	dir := stateDir()
+	if dir == "" {
 		return
 	}
 	v, steps := readValues(), readSteps()
@@ -458,8 +460,8 @@ func writeValues(_ string, rep *Report) {
 		lines = append(lines, ratchet.StepPrefix+k+"\t"+strconv.FormatFloat(f, 'f', -1, 64)+"\n")
 	}
 	slices.Sort(lines)
-	os.MkdirAll(stateDir(), 0o755)
-	os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte(strings.Join(lines, "")), 0o644)
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "values.tsv"), []byte(strings.Join(lines, "")), 0o644)
 }
 
 func (m *merger) do(ctx context.Context) int {

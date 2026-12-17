@@ -53,7 +53,7 @@ func toolVals(files map[string]string, terms []string) map[string]int64 {
 				continue // directly under tools/: no tool, so no tool row
 			}
 			v["tools/code/"+d[1]] += n
-			v["tools/code/"+p[len("tools/"):]] += n // the file: a FAIL on the tool names its three largest
+			v["tools/code/"+p[6:]] += n // the file: a FAIL on the tool names its three largest
 			v["tools/terms/"+d[1]] += m
 			if d[1] == "h7" {
 				v["tools/h7/checks"] += int64(strings.Count(s, "\n\tregisterCheck(&Check{"))
@@ -278,7 +278,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	} else if !st.SameTree {
 		if rel, b := st.head("release"), st.Base; rel != nil && rel.A != nil && b != nil && b.A != nil && !slices.Equal(rel.A.Xbe, b.A.Xbe) {
 			rep.ReleaseChanged = true
-			if dev := st.head("dev"); dev != nil && dev.A != nil && dev.A.CaveRS > 0 {
+			if dev := st.head("dev"); dev != nil && dev.A != nil && dev.A.CaveRS > 0 && len(dev.A.Nm) > 0 {
 				cf := filterCaveFuncs(changedCFuncs(ctx, e.Root, e.MergeBase, e.Head), dev.A)
 				rep.ChangedFuncs = &cf
 			}
