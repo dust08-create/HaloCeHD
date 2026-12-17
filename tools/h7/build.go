@@ -473,6 +473,11 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if err := sp.patchSaves(x); err != nil {
 		return nil, err
 	}
+	if sp.savesOn() {
+		if err := patchCertTitle(x); err != nil {
+			return nil, err
+		}
+	}
 	if err := applyBytePatches(x, &r.Image); err != nil {
 		return nil, err
 	}

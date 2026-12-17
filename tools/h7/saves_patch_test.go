@@ -25,7 +25,7 @@ func TestPatchSavesOnlyWhereTheSwitchIsOn(t *testing.T) {
 		if err := sp.patchSaves(x); err != nil {
 			t.Fatalf("%s: %v", f.Name, err)
 		}
-		want := f.Name == "dev" // D-arch-252 / #778: on for dev only until the import (#772 S3, S4) exists
+		want := true // #772 S4: SAVES_FOLDER enabled on all flavours (release, playtest, dev)
 		if got := bytes.Equal(x[at:at+5], im.SavesNew); got != want || (!got && !bytes.Equal(x[at:at+5], im.SavesOrig)) {
 			t.Errorf("%s: patched %v, want %v (% x)", f.Name, got, want, x[at:at+5])
 		}

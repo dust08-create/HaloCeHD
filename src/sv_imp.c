@@ -36,6 +36,13 @@ static u32 svi_free(void);
 #define SVI_EXT_CRC
 #define svi_crc fx_crc
 #include "sv_imp.h"
+#include "sv_ui.h"
+
+_Static_assert(SVU_S_IDLE == SVI_S_IDLE && SVU_S_CLEAN == SVI_S_CLEAN && SVU_S_COPY == SVI_S_COPY && SVU_S_VERIFY == SVI_S_VERIFY && SVU_S_MARK == SVI_S_MARK &&
+               SVU_S_DONE == SVI_S_DONE && SVU_S_FAIL == SVI_S_FAIL && SVU_S_UNDO == SVI_S_UNDO && SVU_S_NCOPY == SVI_S_NCOPY && SVU_S_NVERIFY == SVI_S_NVERIFY, "sv_ui.h SVU_S_*");
+_Static_assert(SVU_E_NONE == SVI_E_NONE && SVU_E_BUSY == SVI_E_BUSY && SVU_E_PLAN == SVI_E_PLAN && SVU_E_MANY == SVI_E_MANY && SVU_E_SPACE == SVI_E_SPACE &&
+               SVU_E_MEM == SVI_E_MEM && SVU_E_READ == SVI_E_READ && SVU_E_WRITE == SVI_E_WRITE && SVU_E_VERIFY == SVI_E_VERIFY && SVU_E_DISK == SVI_E_DISK &&
+               SVU_E_ABORT == SVI_E_ABORT && SVU_E_SCAN == SVI_E_SCAN, "sv_ui.h SVU_E_*");
 
 u32 svs_imp_req;                             /* dev poke: 1 = import the drive svs_imp_drv (once the scan of it is done; cleared when taken) */
 u32 svs_imp_drv;                             /* dev poke: the drive index (0 = E:, 1 = C:, 2 = F: .. 10 = N:) */
@@ -217,5 +224,81 @@ void svi_tick(void)
     if (c->state == SVI_S_DONE || c->state == SVI_S_FAIL) svi_active = 0;
 }
 
+/* once per Present (31_present_pacing.asm), main menu only: import takes priority over scan */
+void sv_tick(void)
+{
+    if (svi_active || svs_imp_req) svi_tick();
+    else svs_tick();
+}
+
+static u32 svi_verify_done(const struct svi_ctx *c)
+{
+    u32 done = c->done, i, f;
+    for (i = 0; i < c->ent && i < c->nsel; i++)
+        for (f = 0; f < 3u; f++) done += svi_fsz(&c->rec[c->sel[i]], f);
+    if (c->ent < c->nsel)
+        for (f = 0; f < c->file && f < 3u; f++) done += svi_fsz(&c->rec[c->sel[c->ent]], f);
+    return done;
+}
+
+void sv_ui_snap(struct sv_ui_info *out)
+{
+    u32 i, z = (u32)out, zn = sizeof *out;
+    __asm__ volatile("rep stosb" : "+D"(z), "+c"(zn) : "a"(0) : "memory");
+    out->scan_state = svs_state;
+    out->imp_state = svi_state;
+    out->imp_err = svi_err;
+    out->imp_total = svi_total;
+    out->imp_busy = (svi_active || svs_imp_req) ? 1u : 0u;
+    out->imp_bytes = ((svi_state == SVI_S_VERIFY || svi_state == SVI_S_NVERIFY) && svi_c && svs_ptr && svi_gen == g_ui_gen)
+        ? svi_verify_done(svi_c) : svi_bytes;
+    for (i = 0; i < SVS_NPART; i++) out->letter[i] = (u8)svs_letter(svs_part(i));
+    if (svs_state == SVS_S_DONE && svs_ptr && svs_b && svs_b->h.gen == g_ui_gen) {
+        for (i = 0; i < SVS_NPART; i++) {
+            if (svs_b->d[i].state != SVS_D_DONE) continue;
+            u32 cnt = (u32)svs_b->d[i].nprof + (u32)svs_b->d[i].ngt;
+            out->nprof[i] = svs_b->d[i].nprof;
+            out->ngt[i] = svs_b->d[i].ngt;
+            out->ndmg[i] = svs_b->d[i].ndmg;
+            out->ndup[i] = svs_b->d[i].ndup;
+            out->avail[i] = (u16)(cnt > 0xFFFFu ? 0xFFFFu : cnt);
+            if (cnt) out->any_saves = 1u;
+        }
+    }
+}
+
+void sv_ui_scan_req(void)
+{
+    if (svi_active || svs_imp_req || svi_state == SVI_S_DONE) return;
+    if (svs_state == SVS_S_DONE || svs_state == SVS_S_REFUSED) svs_req = 1u;
+}
+
+void sv_ui_import_req(u32 di)
+{
+    if (svi_active || svs_imp_req || svi_state == SVI_S_DONE) return;
+    if (di >= SVS_NPART || svs_state != SVS_S_DONE || !svs_ptr || !svs_b || svs_b->h.gen != g_ui_gen) return;
+    if (svs_b->d[di].state != SVS_D_DONE || ((u32)svs_b->d[di].nprof + (u32)svs_b->d[di].ngt) == 0u) return;
+    svs_imp_drv = di;
+    svs_imp_req = 1u;
+}
+
+void sv_ui_clear_fail(void)
+{
+    if (!svi_active && !svs_imp_req && svi_state == SVI_S_FAIL && svi_err != SVI_E_BUSY) {
+        svi_state = SVI_S_IDLE;
+        svi_err = SVI_E_NONE;
+    }
+}
+
+u32 sv_ui_busy(void) { return (svi_active || svs_imp_req) ? 1u : 0u; }
+
 #pragma GCC pop_options
+#else
+#include "sv_ui.h"
+void sv_tick(void) {}
+void sv_ui_snap(struct sv_ui_info *out) { u32 i; for (i = 0; i < sizeof *out; i++) ((u8 *)out)[i] = 0; }
+void sv_ui_scan_req(void) {}
+void sv_ui_import_req(u32 di) { (void)di; }
+void sv_ui_clear_fail(void) {}
+u32 sv_ui_busy(void) { return 0u; }
 #endif

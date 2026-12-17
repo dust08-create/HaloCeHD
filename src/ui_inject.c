@@ -16,7 +16,7 @@
 #pragma GCC optimize("Os")
 
 #define UI_TAGS         983u            /* tags of ui.map (UI_TAG_COUNT) */
-#define UI_SCRATCH      0x30000u        /* the scratch block (UI_SCRATCH_SIZE) */
+#define UI_SCRATCH      0x40000u        /* the scratch block (256 KB: injected tags + >=16 KB tail for sv_scan/sv_imp) */
 #define UI_SALT         0xF000u         /* TAG_SALT */
 #define UI_DEF          0x3ECu          /* DEF_SIZE */
 #define UI_CHILD        80u             /* CHILD_SIZE */
@@ -42,8 +42,8 @@ enum { PK_SCREEN, PK_MENU, PK_HEADER, PK_HELP_DEF, PK_USTR_MAIN, PK_USTR_HELP, P
 #define K_XBOX          (K_XUSTR + 2u)
 #define K_XMODAL        (K_XUSTR + 3u)
 #define K_TOTAL         (K_XUSTR + 4u)
-_Static_assert(K_TOTAL == 137, "K_TOTAL (20_menu.asm): the new-tag count");
-_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 12 && UI_PAGE_COUNT == 6, "the page / list counts the numbering above is built from");
+_Static_assert(K_TOTAL == 195, "K_TOTAL: the new-tag count");
+_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 14 && UI_PAGE_COUNT == 9, "the page / list counts the numbering above is built from");
 
 /* the state: the scratch block and its bump pointer, the template data pointers, the data pointer and kind of every new tag, the menu tag
  * per page (the asm dispatch), the first help string per page row (6 per page) and the edit list's tag id */
@@ -70,8 +70,11 @@ u32 g_page_menu_tag[UI_PAGE_COUNT];          /* menu tag id per page (init / sav
 u16 g_help_base[UI_PAGE_COUNT * UI_PAGE_MAXR] UI_A2;   /* first help string per page row */
 u32 g_edit_list_tag;
 static u32 mod_newtags;                      /* the copy of the tag array (983 + K_TOTAL entries) */
-_Static_assert(sizeof(g_new_data) == 548, "g_new_data: 4 B per new tag");
-_Static_assert(sizeof(g_help_base) == 72 && sizeof(g_page_menu_tag) == 24, "help_base 36 words, page_menu_tag 6");
+static u16 *g_sv_status_buf;                 /* mutable UTF-16 status buffer (128 wchars in g_ui_scratch) */
+static u32 g_sv_help_refs;                   /* writable address of O_SVIMP_DRV's 2 ping-pong ustr refs in g_ui_scratch */
+static struct sv_ui_state { u32 gen, last_key; u8 drv, prev, touched, ping; } *g_sv_ui;
+_Static_assert(sizeof(g_new_data) == 780, "g_new_data: 4 B per new tag");
+_Static_assert(sizeof(g_help_base) == 108 && sizeof(g_page_menu_tag) == 36, "help_base 54 words, page_menu_tag 9");
 
 typedef u32 __attribute__((may_alias)) ui_w32;
 typedef u16 __attribute__((may_alias)) ui_w16;
@@ -147,11 +150,13 @@ static u32 ui_page(u32 pg)
             const struct ui_opt *o = &mod_options[v];
             u32 cnt = mod_lists[o->list][0];
             if (v == O_DISK) cnt = UD_HELP_N;                      /* DISK SPEED: one string per value, then one per state (diskmode.h) */
-            for (j = 0; j < cnt; j++) *s++ = (u32)o->help[j];
+            else if (v == O_SVIMP_DRV) cnt = 2u;                   /* SAVE IMPORT: two ping-pong refs pointing at mutable g_sv_status_buf */
+            for (j = 0; j < cnt; j++) *s++ = v == O_SVIMP_DRV ? (u32)g_sv_status_buf : (u32)o->help[j];
             t += cnt;
         }
     }
     if (!(d = ui_ustr(hp, t, tref))) return 0;
+    if (pg == 6u) g_sv_help_refs = d + 12u + g_help_base[pg * UI_PAGE_MAXR] * 20u;
     g_new_data[pk + PK_USTR_HELP] = d;
     g_new_isustr[pk + PK_USTR_HELP] = 1;
     /* help text box: clone advanced_controls_help -> this page's help ustr */
@@ -254,6 +259,11 @@ static u32 ui_build(u32 orig)
     svs_ptr = 0;                             /* the scanner's block (sv_scan.c) is overwritten from here: xbx must not read it as a result */
 #endif
     g_ui_inject_status = 5;
+    if (!(g_sv_status_buf = (u16 *)ui_salloc(128u * 2u))) return 0;
+    ui_cp((u32)g_sv_status_buf, (u32)h_sv_init, sizeof(h_sv_init));
+    if (!(g_sv_ui = (struct sv_ui_state *)ui_salloc(sizeof *g_sv_ui))) return 0;
+    g_sv_ui->prev = 0xFFu;
+    g_sv_ui->last_key = 0xFFFFFFFFu;
     /* ---- new tag array */
     if (!(nt = ui_salloc((UI_TAGS + K_TOTAL) * 32u))) return 0;
     mod_newtags = nt;

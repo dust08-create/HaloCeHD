@@ -17,10 +17,10 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#define UI_LIST_COUNT   12u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
-#define UI_PAGE_COUNT   6u             /* PAGE_COUNT */
+#define UI_LIST_COUNT   14u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
+#define UI_PAGE_COUNT   9u             /* PAGE_COUNT */
 #define UI_PAGE_MAXR    6u              /* PAGE_MAXR */
-#define UI_OPT_COUNT    27u            /* MOD_OPT_COUNT */
+#define UI_OPT_COUNT    30u            /* total rows in mod_options (first 27 = MOD_OPT_COUNT in 20_menu.asm are ini-persisted) */
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated: the strings and tables ask for what the asm had */
 #define UI_A2           __attribute__((aligned(2)))
 #define UI_A4           __attribute__((aligned(4)))
@@ -86,12 +86,18 @@ static const u16 s_pg_aa[] UI_A2 = u"ANTI-ALIASING";
 static const u16 s_pg_fps[] UI_A2 = u"FRAME RATE & VSYNC";
 static const u16 s_pg_adv[] UI_A2 = u"ADVANCED";
 static const u16 s_pg_dyn[] UI_A2 = u"DYNAMIC RESOLUTION";
+static const u16 s_pg_svimp[] UI_A2 = u"SAVE IMPORT";
+static const u16 s_pg_svcnf[] UI_A2 = u"CONFIRM IMPORT";
+static const u16 s_pg_svrst[] UI_A2 = u"RESTART";
 static const u16 h_lk0[] UI_A2 = u"Halo HD mod settings.";
 static const u16 h_lk1[] UI_A2 = u"Resolution for the main menu, campaign and\r\nmultiplayer, and the upscale filter.";
 static const u16 h_lk2[] UI_A2 = u"Anti-aliasing for the main menu, campaign and\r\nmultiplayer, and texture filtering.";
 static const u16 h_lk3[] UI_A2 = u"Target frame rate and v-sync for the main menu,\r\ncampaign and multiplayer.";
 static const u16 h_lk4[] UI_A2 = u"Adaptive quality, culling, stats overlay,\r\nscreenshot buttons, disk speed.";
 static const u16 h_lk5[] UI_A2 = u"Dynamic resolution for the main menu, campaign and\r\nmultiplayer, and its highest and lowest resolution.";
+static const u16 h_lk6[] UI_A2 = u"Copy stock Halo saves into this game folder.";
+static const u16 h_lk7[] UI_A2 = u"Import saves from the selected drive.\r\nSame-name mod saves are replaced.";
+static const u16 h_lk8[] UI_A2 = u"Restart after an import so the new\r\nsaves are swapped in at game start.";
 static const u16 h_dy0[] UI_A2 = u"Fixed resolution (the RESOLUTION setting for\r\nthis mode).";
 static const u16 h_dy1[] UI_A2 = u"3D resolution drops toward DYN RES MIN to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync.";
 static const u16 h_dx0[] UI_A2 = u"Highest 3D resolution (720p output; HUD/UI\r\nalways at 720p).";
@@ -151,6 +157,27 @@ static const u16 h_dk1[] UI_A2 = u"Faster level loads. Tested when applied.";
 static const u16 h_dku[] UI_A2 = u"No faster mode here.";
 static const u16 h_dkl[] UI_A2 = u"Set by the console's system software.\r\nShown only.";
 static const u16 h_dkt[] UI_A2 = u"Not kept. UDMA 2 saved.";
+static const u16 s_no[] UI_A2 = u"NO";
+static const u16 s_yes[] UI_A2 = u"YES";
+static const u16 s_drv_e[] UI_A2 = u"E:";
+static const u16 s_drv_c[] UI_A2 = u"C:";
+static const u16 s_drv_f[] UI_A2 = u"F:";
+static const u16 s_drv_g[] UI_A2 = u"G:";
+static const u16 s_drv_h[] UI_A2 = u"H:";
+static const u16 s_drv_i[] UI_A2 = u"I:";
+static const u16 s_drv_j[] UI_A2 = u"J:";
+static const u16 s_drv_k[] UI_A2 = u"K:";
+static const u16 s_drv_l[] UI_A2 = u"L:";
+static const u16 s_drv_m[] UI_A2 = u"M:";
+static const u16 s_drv_n[] UI_A2 = u"N:";
+static const u16 h_sv_init[] UI_A2 = u"SCANNING...\r\nChecking hard disk drives for stock Halo saves.";
+static const u16 h_svg0[] UI_A2 = u"OVERWRITES MOD SAVES - RESTART TO APPLY.\r\nChange to YES and press A to start import.";
+static const u16 h_svg1[] UI_A2 = u"Stay in the main menu until it finishes.\r\nNothing changes until you restart.";
+static const u16 h_svr0[] UI_A2 = u"Restart to swap in imported saves.\r\nLaunch the game again after restart.";
+static const u16 h_svr1[] UI_A2 = u"Restarts the console to the dashboard.\r\nLaunch the game again to apply saves.";
+static const u16 s_lbl_svdrv[] UI_A2 = u"IMPORT FROM:";
+static const u16 s_lbl_svgo[] UI_A2 = u"IMPORT SAVES:";
+static const u16 s_lbl_svrst[] UI_A2 = u"RESTART NOW:";
 static const u16 s_lbl_disk[] UI_A2 = u"DISK SPEED:";
 static const u16 s_lbl_res_menu[] UI_A2 = u"RESOLUTION (MENU):";
 static const u16 s_lbl_res_sp[] UI_A2 = u"RESOLUTION (SP):";
@@ -205,14 +232,16 @@ UI_LIST(list_vsync, 3, s_on, s_vsoft, s_vsad);   /* value = position: 0 ON / 1 S
 UI_LIST(list_dmax,  5, s_r720, s_r648, s_r576, s_r540, s_r468);
 UI_LIST(list_dmin,  9, s_r360, s_r432, s_r468, s_r540, s_r576, s_r720, s_r324, s_r288, s_r252);
 UI_LIST(list_disk,  7, s_udma2, s_udma3, s_udma4, s_udma5, s_udma6, s_udma1, s_udma0);   /* DISK SPEED: the value is the index, UDMA 2 + value; the last two only show a drive below UDMA 2 (diskmode.h) */
+UI_LIST(list_svdrv, 11, s_drv_e, s_drv_c, s_drv_f, s_drv_g, s_drv_h, s_drv_i, s_drv_j, s_drv_k, s_drv_l, s_drv_m, s_drv_n);   /* SAVE IMPORT: scan order (partitions 1, 2, 6..14) */
+UI_LIST(list_yesno, 2, s_no, s_yes);
 
 /* the list table: index = list id (the order mod_options' list ids and AA_LIST_ID name) */
 const u32 *const mod_lists[UI_LIST_COUNT] UI_A4 = {
     (const u32 *)&list_res, (const u32 *)&list_onoff, (const u32 *)&list_msaa, (const u32 *)&list_filter, (const u32 *)&list_shot,
     (const u32 *)&list_fps, (const u32 *)&list_dmax, (const u32 *)&list_dmin, (const u32 *)&list_texf, (const u32 *)&list_stats,
-    (const u32 *)&list_vsync, (const u32 *)&list_disk,
+    (const u32 *)&list_vsync, (const u32 *)&list_disk, (const u32 *)&list_svdrv, (const u32 *)&list_yesno,
 };
-_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 12, "MOD_LIST_COUNT");
+_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 14, "MOD_LIST_COUNT");
 
 const u8 aa_p2i[10] UI_A2 = { 0, 9, 1, 3, 5, 6, 2, 4, 7, 8 };   /* spinner position -> ini value */
 const u8 aa_i2p[10] UI_A2 = { 0, 2, 6, 3, 7, 4, 5, 8, 9, 1 };   /* ini value -> spinner position */
@@ -253,6 +282,7 @@ u8 g_ip_en = 1;                         /* governor interpolation always on (int
 u8 set_dyn;                             /* EFFECTIVE DYNAMIC RES for the map type (ui_map_pick; appended after the last setting: PC readers use the offsets) */
 u8 set_disk;                            /* DISK SPEED, the saved choice: the list index, UDMA 2 + value (ini disk_speed; diskmode.c applies it at the start, #786) */
 u8 set_disk_try;                        /* not a row: ini disk_try, 1 from the save of a raised mode until the first level loaded at it (diskmode.h) */
+static u8 sv_ui_dummy;                  /* SAVE IMPORT rows never persist to halo_hd.ini (live state lives in g_ui_scratch) */
 
 /* ---------------------------------------------------------------------------
  * Help tables: one string per VALUE of the option's list (same order). The bottom help line shows help[value] for the focused row
@@ -278,6 +308,9 @@ static const u16 *const help_dyn[] UI_A4      = { h_dy0, h_dy1 };
 static const u16 *const help_dmax[] UI_A4     = { h_dx0, h_dx0, h_dx0, h_dx0, h_dx0 };
 static const u16 *const help_dmin[] UI_A4     = { h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0 };
 static const u16 *const help_disk[] UI_A4     = { h_dk0, h_dk1, h_dk1, h_dk1, h_dk1, h_dk0, h_dk0, h_dku, h_dkl, h_dkt };   /* 7 values, then the states UNAVAIL, LOCK, FELL (UD_HELP_N) */
+static const u16 *const help_svdrv[] UI_A4    = { h_sv_init, h_sv_init };
+static const u16 *const help_svgo[] UI_A4     = { h_svg0, h_svg1 };
+static const u16 *const help_svrst[] UI_A4    = { h_svr0, h_svr1 };
 
 /* ---------------------------------------------------------------------------
  * The option registry: label, list id, setting byte, help table, ini key. 20 B per row (the asm indexes it by OPT_SZ).
@@ -316,10 +349,13 @@ const struct ui_opt mod_options[UI_OPT_COUNT] UI_A4 = {
     UI_OPT(s_lbl_dyn_menu,   1, set_dyn_menu,   help_dyn,      "dynres_menu"),   /* appended (#514): ini key order = row order */
     UI_OPT(s_lbl_disk,      11, set_disk,       help_disk,     "disk_speed"),    /* appended (#786): DISK SPEED, on the ADVANCED page */
     UI_OPT(s_lbl_disk,       1, set_disk_try,   help_disk,     "disk_try"),      /* #786: on no page (no row, no spinner): it only gives the "trying" mark its ini line; 0 / 1 = OFF / ON of list 1 */
+    UI_OPT(s_lbl_svdrv,     12, sv_ui_dummy,    help_svdrv,    0),               /* #772 S4: SAVE IMPORT rows (key 0: never persisted in halo_hd.ini) */
+    UI_OPT(s_lbl_svgo,      13, sv_ui_dummy,    help_svgo,     0),
+    UI_OPT(s_lbl_svrst,     13, sv_ui_dummy,    help_svrst,    0),
     /* Triple buffering and interpolation are always on. Dynamic resolution uses FRAME RATE; AA follows the mode, FULL STATS supplies
      * performance counters, and VSYNC SOFT controls top-band tearing. */
 };
-_Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 27, "MOD_OPT_COUNT (20_menu.asm)");
+_Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 30, "UI_OPT_COUNT");
 
 /* ---------------------------------------------------------------------------
  * Pages: root + sub menus. A row is an option index (into mod_options) or UI_LINK(p) = a row that opens page p. Page 0 = root (opened by
@@ -328,26 +364,30 @@ _Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 27, "MOD_OPT_COUN
 enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_FILTER, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
     O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP, O_POPTS, O_OCC, O_DYN_MENU,
-    O_DISK, O_DISK_TRY
+    O_DISK, O_DISK_TRY, O_SVIMP_DRV, O_SVIMP_GO, O_SVIMP_RST
 };
-/* the root page: four rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
-#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5)
-#define UI_ROOT_N       5u
-#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & UI_LINK(5) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
+_Static_assert(O_DISK_TRY + 1u == 27u && O_SVIMP_DRV == 27u, "first 27 rows = MOD_OPT_COUNT (20_menu.asm ini-persisted)");
+/* the root page: six rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
+#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5), UI_LINK(6)
+#define UI_ROOT_N       6u
+#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & UI_LINK(5) & UI_LINK(6) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
 struct ui_page { const u16 *title; const u16 *link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };
 _Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: 12 + 4 * PAGE_MAXR (read by ui_menu.c / ui_inject.c)");
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
-    { s_item,   h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0 } },   /* 5 links + 1 = UI_PAGE_MAXR (was ", 0, 0": one initializer too many, #692) */
-    { s_pg_res, h_lk1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, 0, 0 } },
-    { s_pg_aa,  h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
-    { s_pg_fps, h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
-    { s_pg_adv, h_lk4, 5, { O_POPTS, O_OCC, O_STATS, O_SHOT, O_DISK, 0 } },
-    { s_pg_dyn, h_lk5, 5, { O_DYN_MENU, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, 0 } },
+    { s_item,     h_lk0, UI_ROOT_N, { UI_ROOT_ROWS } },
+    { s_pg_res,   h_lk1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, 0, 0 } },
+    { s_pg_aa,    h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
+    { s_pg_fps,   h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
+    { s_pg_adv,   h_lk4, 5, { O_POPTS, O_OCC, O_STATS, O_SHOT, O_DISK, 0 } },
+    { s_pg_dyn,   h_lk5, 5, { O_DYN_MENU, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, 0 } },
+    { s_pg_svimp, h_lk6, 3, { O_SVIMP_DRV, UI_LINK(7), UI_LINK(8), 0, 0, 0 } },
+    { s_pg_svcnf, h_lk7, 1, { O_SVIMP_GO, 0, 0, 0, 0, 0 } },
+    { s_pg_svrst, h_lk8, 1, { O_SVIMP_RST, 0, 0, 0, 0, 0 } },
 };
-_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 6, "PAGE_COUNT");
+_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 9, "PAGE_COUNT");
 _Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
-_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) + 4 == 137, "K_TOTAL (ui_inject.c): the pages and lists, plus the 4 EXIT GAME tags (#802)");
+_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) + 4 == 195, "K_TOTAL (ui_inject.c): the pages and lists, plus the 4 EXIT GAME tags (#802)");
 _Static_assert(sizeof(help_disk) / sizeof(help_disk[0]) == UD_HELP_N && sizeof(list_disk.s) / sizeof(list_disk.s[0]) == UD_LIST, "DISK SPEED: the values and the states (diskmode.h)");
 
 /* description pic remap for the 6-item profile edit list (the bitmap has 5 pics) */
@@ -425,6 +465,7 @@ static u32 ui_ini_cap(const u8 *k, u32 n)
     const struct ui_opt *o;
     u32 j;
     for (o = mod_options; o < mod_options + UI_OPT_COUNT; o++) {
+        if (!o->key) continue;
         for (j = 0; j < n && (u8)o->key[j] == k[j]; j++) ;
         if (j == n && !o->key[j]) return mod_lists[o->list][0] + (o->list == UI_AA_LIST);
     }

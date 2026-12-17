@@ -175,7 +175,7 @@ func TestTagRules(t *testing.T) {
 	}
 	// the level suffix: an explicit level owns -o2/-os/-o3, a contradiction is refused, bad names are refused
 	sp, err := resolve(&buildArgs{opt: "O3", optSet: true}, r, "/x", "", "t1")
-	errIf(t, err != nil || sp.tag != "t1-o3" || sp.cave != 0x78000, "O3: %+v %v", sp, err)
+	errIf(t, err != nil || sp.tag != "t1-o3" || sp.cave != r.Flavours[0].CaveO3, "O3: %+v %v", sp, err)
 	if _, err := resolve(&buildArgs{opt: "Os", optSet: true}, r, "/x", "", "t1-o3"); err == nil || !strings.Contains(err.Error(), "conflicts with --opt Os") {
 		t.Errorf("conflict: %v", err)
 	}
