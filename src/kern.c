@@ -51,6 +51,19 @@ static void kern_widen(void)
     }
 }
 
+#if defined(TELEM) || defined(PLAYTEST)
+#define RL_RBMAGIC        0x42523748u   /* 'H7RB' */
+#define RL_L5_MAX_FAILS   3u            /* fails >= 3 triggers L5 escalation */
+#define RL_HEALTHY_FRAMES 180u          /* settled Presents/frames before clearing fails */
+#define RL_L5_NORMAL      0u
+#define RL_L5_SHELL       1u            /* dev (TELEM): park in minimal xbx recovery shell */
+#define RL_L5_COLD_RST    2u            /* playtest (!TELEM): cold-reboot via smc_reset_polled() */
+#endif
+#if defined(PLAYTEST) && !defined(TELEM)
+static volatile u32 *kern_rb_cell(void);
+static inline u32 rl_l5_decide(u32 magic, u32 fails, u32 is_telem, u32 is_playtest);
+void __attribute__((noreturn)) smc_reset_polled(void);
+#endif
 void kern_boot(void)
 {
     pf_cal_boot();                                      /* #789: the CPU's cycle counter rate, 2 ms against the PM timer (profiling module); no code that ran before it converts cycles to time (they run per frame or later) */
@@ -58,6 +71,15 @@ void kern_boot(void)
     if (!g_oxos) kern_widen();
 #ifdef DETCTR
     ks_stats = kx_has(446u) ? (u32)kx_export(446u) : 0u;        /* (kx_has bounds-checks the table: a stock or Cerbios table ends before 446) */
+#endif
+#if defined(PLAYTEST) && !defined(TELEM)
+    {
+        volatile u32 *r = kern_rb_cell();
+        if (r && rl_l5_decide(r[0], r[1], 0u, 1u) == RL_L5_COLD_RST) {
+            r[0] = 0u;
+            smc_reset_polled();
+        }
+    }
 #endif
     ud_boot();                                          /* #786: after the ini is loaded and the kernel is known; before Halo's init and its level cache work */
 }
@@ -104,5 +126,124 @@ void __attribute__((noreturn)) smc_reset_polled(void)
     kio_out8(0xCF9, 0x0E);
     for (;;) __asm__ volatile("hlt");
 }
+
+#if defined(TELEM) || defined(PLAYTEST)
+/* #763 Slice 3: H7RB STICKY-slack recovery block, L4 clean hardware quiesce, and L5 boot-loop escalation.
+ * Strictly dev/playtest-only (0 bytes in release). Integer-only (no SSE / MMX). */
+
+u32 kern_rb_settled;
+
+static inline u32 rl_l5_decide(u32 magic, u32 fails, u32 is_telem, u32 is_playtest)
+{
+    if (magic != RL_RBMAGIC || fails < RL_L5_MAX_FAILS) return RL_L5_NORMAL;
+    if (is_telem) return RL_L5_SHELL;
+    if (is_playtest) return RL_L5_COLD_RST;
+    return RL_L5_NORMAL;
+}
+
+static u32 kern_rb_addr_check(u32 va, u32 vs, u32 raw, u32 flags)
+{
+    u32 a, end;
+    if (!(flags & 0x80000000u) || !vs || vs > raw) return 0u;
+    end = va + raw;
+    if (end < va) return 0u;
+    if (vs > 0xFFFFFFFFu - va - 3u) return 0u;
+    a = (va + vs + 3u) & ~3u;
+    if (a < va || a > end || end - a < 16u) return 0u;
+    return a;
+}
+
+/* The H7RB cell in the kernel's STICKY slack, validated; 0 if none. The one walker for kern.c and the dev rl.c (#763 S3 review B2: was two copies).
+ * sec (4 words, may be 0) gets the section's VA, VirtualSize, raw size and characteristics; st (may be 0) why: 1 none, 2 bad section or no room,
+ * 3 MmIsAddressValid (export 174) refuses the cell, 4 ok. Reads memory only; writes nothing but sec / st. */
+static volatile u32 *kern_rb_find(u32 *sec, u32 *st)
+{
+    const u8 *b = (const u8 *)0x80010000u;
+    u32 nt = *(const u32 *)(b + 0x3Cu), ns = *(const u16 *)(b + nt + 6u), oh = *(const u16 *)(b + nt + 0x14u), i, a, va, vs, raw, fl;
+    const u8 *s = b + nt + 0x18u + oh;
+    typedef u32 (__attribute__((stdcall)) *mm_valid_fn)(const void *);
+    mm_valid_fn valid = (mm_valid_fn)kx_export(174u);
+    if (st) *st = 1u;
+    if (!valid || ns > 32u) return 0;
+    for (i = 0; i < ns; i++, s += 40u) {
+        if (!(s[0] == 'S' && s[1] == 'T' && s[2] == 'I' && s[3] == 'C' && s[4] == 'K' && s[5] == 'Y' && !s[6])) continue;
+        va = 0x80010000u + *(const u32 *)(s + 12u); vs = *(const u32 *)(s + 8u); raw = *(const u32 *)(s + 16u); fl = *(const u32 *)(s + 36u);
+        if (sec) { sec[0] = va; sec[1] = vs; sec[2] = raw; sec[3] = fl; }
+        a = kern_rb_addr_check(va, vs, raw, fl);
+        if (!a) { if (st) *st = 2u; return 0; }
+        if (!(valid((const void *)a) & 0xFFu) || !(valid((const void *)(a + 15u)) & 0xFFu)) { if (st) *st = 3u; return 0; }
+        if (st) *st = 4u;
+        return (volatile u32 *)a;
+    }
+    return 0;
+}
+
+static volatile u32 *kern_rb_cell(void) { return kern_rb_find(0, 0); }
+
+static void kern_rb_write(volatile u32 *r, u32 fails, u32 cause_stage, u32 healthy)
+{
+    if (!r) return;
+    r[0] = 0u;
+    __asm__ volatile("" ::: "memory");
+    r[1] = fails;
+    r[2] = cause_stage;
+    r[3] = healthy;
+    __asm__ volatile("" ::: "memory");
+    r[0] = RL_RBMAGIC;
+}
+
+static void __attribute__((unused)) kern_rb_mark_healthy(void)
+{
+    volatile u32 *r;
+    if (kern_rb_settled) return;
+    kern_rb_settled = 1u;
+    r = kern_rb_cell();
+    if (r && r[0] == RL_RBMAGIC && (r[1] != 0u || r[3] != 1u)) kern_rb_write(r, 0u, 0u, 1u);
+}
+
+/* L4 clean hardware quiesce (#763 Slice 3): bounded, store-only NV2A/APU/AC97/OHCI/NIC/IDE quiesce.
+ * Bypasses Halo D3D drain (0x18B498) and DSOUND FIFO poll (0x19AE4B). Zero GPU MMIO reads. */
+static void __attribute__((unused)) rl_quiesce_hw(void)
+{
+    u32 t0, lim, i;
+    __asm__ volatile("cli" ::: "memory");
+    /* NV2A (0xFD000000): store-only PFIFO/PGRAPH/PVIDEO/PMC quiesce matching OXOS ShowBugCheck() */
+    *(volatile u32 *)0xFD000140u = 0u;     /* PMC_INTR_EN_0: GPU IRQs off */
+    *(volatile u32 *)0xFD002500u = 0u;     /* PFIFO: channel switches off */
+    *(volatile u32 *)0xFD003220u = 0u;     /* PFIFO: push buffer DMA fetch off */
+    *(volatile u32 *)0xFD003250u = 0u;     /* PFIFO: puller off */
+    *(volatile u32 *)0xFD400720u = 0u;     /* PGRAPH: FIFO off */
+    *(volatile u32 *)0xFD008704u = 0x11u;  /* PVIDEO: overlay stopped */
+    /* APU (0xFE800000): store-only halt */
+    *(volatile u32 *)0xFE801004u = 0u;     /* APU IRQ enable off */
+    *(volatile u32 *)0xFE801100u = 0u;     /* APU DSP/global control off */
+    *(volatile u32 *)0xFE802000u = 0u;     /* APU FE control off */
+    /* AC97 (0xFEC00100, ICH-style bus master): boxes PCM-in +0x00, PCM-out +0x10, mic +0x20, S/PDIF out +0x70 (MCPX ACI); control byte at box +0x0B,
+     * 0 = run bit off. Global control +0x2C: 0x2 keeps the AC-link out of cold reset (bit 1) and turns off GIE / GPI interrupts; 0 would assert cold reset. */
+    *(volatile u8 *)0xFEC0010Bu = 0u;      /* PCM-in bus-master control off */
+    *(volatile u8 *)0xFEC0011Bu = 0u;      /* PCM-out bus-master control off */
+    *(volatile u8 *)0xFEC0012Bu = 0u;      /* mic bus-master control off */
+    *(volatile u8 *)0xFEC0017Bu = 0u;      /* S/PDIF out bus-master control off */
+    *(volatile u32 *)0xFEC0012Cu = 0x2u;   /* AC97 global control: interrupts off, AC-link NOT reset */
+    /* OHCI0 / OHCI1 (0xFED00000 / 0xFED08000): store-only UsbReset + IRQ disable */
+    *(volatile u32 *)0xFED00004u = 0u;
+    *(volatile u32 *)0xFED00014u = 0x80000000u;
+    *(volatile u32 *)0xFED08004u = 0u;
+    *(volatile u32 *)0xFED08014u = 0x80000000u;
+    /* NIC (0xFEF00000, nForce MAC, forcedeth / nvnet register names): store-only. 0x088 is TransmitterStatus (read-only state), not RX control. */
+    *(volatile u32 *)0xFEF00004u = 0u;     /* IrqMask: all off */
+    *(volatile u32 *)0xFEF00084u = 0u;     /* TransmitterControl: TX start off */
+    *(volatile u32 *)0xFEF0008Cu = 0u;     /* ReceiverControl: RX start off (RX DMA stops writing the old rings) */
+    /* IDE: mask IRQ, stop primary bus-master DMA, TSC-bounded wait (<= 50 ms) for BSY clear */
+    kio_out8(0x3F6u, 0x02u);               /* nIEN = 1 */
+    kio_out8(0xFF60u, 0x00u);              /* BMIDE stop */
+    t0 = rdtsc32();
+    lim = 36666667u;                       /* ~50 ms at 733 MHz */
+    for (i = 0; i < 0x20000u; i++) {
+        if (!(kio_in8(0x1F7u) & 0x80u)) break;
+        if ((u32)(rdtsc32() - t0) >= lim) break;
+    }
+}
+#endif
 
 #pragma GCC pop_options

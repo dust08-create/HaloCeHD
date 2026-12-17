@@ -30,7 +30,8 @@ u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
 u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
-u32 rl_st, rl_err, rl_tries;                    /* state (0 idle, 1 asked, 4 relaunching, 5 snapshot done, 2/3 refused: see rl_go), last error, requests seen */
+u32 rl_st, rl_err, rl_tries;                     /* state (0 idle, 1 asked, 4 relaunching, 5 snapshot done, 7 RB written, 8 L4 recovering, 2 refused: see rl_prepare), last error, requests seen */
+u32 rl_shell_mode, rl_shell_ticks;              /* #763 L5: 0 normal, 1 armed at boot (fails >= 3), 2 parked in xbx shell */
 u32 rl_drill_in, rl_count_in, rl_mask_in, rl_boot_ldp;   /* what kernel_init read from the LaunchData area; the page pointer it found (0 = none) */
 u32 rl_snap[2u * RL_MAXE + 8u];                 /* [0] 'SNAP', [1] version, [2] mask, [3] entries, [4] TSC cycles taken, [5] 0 = kernel_init / 1 = poke, [8..] addr, value pairs */
 
@@ -66,46 +67,21 @@ static u8 *rl_ldp_now(void)                     /* the kernel's LaunchDataPage p
  * on Cerbios 3.1.0 Beta, resolved from the PE section header at run time (D-arch-189). Measured: the kernel's LaunchDataPage pointer in that section reads 0 on the relaunched boot while this slack
  * is kept; the cause of the pointer reading 0 is not determined.
  * Layout, 16 bytes: 'H7RB', boot counter, drill id, healthy flag. A cold boot (dashboard, then title launch) leaves it zero: magic absent = no history.
- * WRITE RULE: clear the magic first, write the fields, write the magic LAST (rl_rb_write), so a cut-off write reads as no history, never as a valid magic over mixed fields. A wrong magic reads as all zero.
+ * WRITE RULE: clear the magic first, write the fields, write the magic LAST (kern_rb_write in kern.c), so a cut-off write reads as no history, never as a valid magic over mixed fields. A wrong magic reads as all zero.
  * rl_rb_cell() fails safe = 0 and callers write nothing: no STICKY section, a section without the PE write flag, VirtualSize 0 or above the raw size, a slack under 16 bytes, arithmetic that wraps, or a page
  * MmIsAddressValid (kernel export 174) refuses. rl_stk_st says why (1 none, 2 bad section or no room, 3 not valid, 4 ok).
  * rl_boot only READS it into rl_stk_in[]; rl_req=4 (poke) writes magic, count+1, rl_drill, 1. Untested: writing at boot, and the drill and healthy fields beyond the value 1. */
-#define RL_RBMAGIC 0x42523748u                  /* 'H7RB' */
 u32 rl_stk_adr, rl_stk_room, rl_stk_st, rl_stk_in[4], rl_stk_sec[4];   /* sec: VA, VirtualSize, raw size, characteristics */
-static u32 rl_valid(const void *p) { return ((u32 (WS_STDCALL *)(const void *))kx_export(174))(p) & 0xFFu; }
-/* pure: the RB address for a section (va = its address in memory), or 0 if the section cannot carry 16 bytes safely. No memory access. */
-static u32 rl_rb_addr(u32 va, u32 vs, u32 raw, u32 flags)
+/* The RB cell through kern.c's one walker (kern_rb_find; kern.c is #included before this file), keeping the peekable rl_stk_* diagnostics. RL_RBMAGIC and the
+ * write rule (kern_rb_write: magic cleared, compiler barrier, fields, barrier, magic last) come from kern.c too. */
+static volatile u32 *rl_rb_cell(void)
 {
-    u32 a, end;
-    if (!(flags & 0x80000000u) || !vs || vs > raw) return 0;
-    end = va + raw; if (end < va) return 0;                      /* wraps */
-    if (vs > 0xFFFFFFFFu - va - 3u) return 0;
-    a = (va + vs + 3u) & ~3u;
-    if (a < va || a > end || end - a < 16u) return 0;
-    return a;
-}
-static volatile u32 *rl_rb_cell(void)           /* the RB cell in the STICKY slack, validated; 0 if none (rl_stk_st says why) */
-{
-    const u8 *b = (const u8 *)0x80010000u;
-    u32 nt = *(const u32 *)(b + 0x3C), ns = *(const u16 *)(b + nt + 6), oh = *(const u16 *)(b + nt + 0x14), i, j, a;
-    const u8 *s = b + nt + 0x18 + oh;
-    rl_stk_st = 1;
-    if (ns > 32u) return 0;                     /* not a plausible PE header */
-    for (i = 0; i < ns; i++, s += 40) {
-        if (!(s[0] == 'S' && s[1] == 'T' && s[2] == 'I' && s[3] == 'C' && s[4] == 'K' && s[5] == 'Y' && !s[6])) continue;
-        for (j = 0; j < 4u; j++) rl_stk_sec[j] = 0;
-        rl_stk_sec[0] = 0x80010000u + *(const u32 *)(s + 12); rl_stk_sec[1] = *(const u32 *)(s + 8); rl_stk_sec[2] = *(const u32 *)(s + 16); rl_stk_sec[3] = *(const u32 *)(s + 36);
-        a = rl_rb_addr(rl_stk_sec[0], rl_stk_sec[1], rl_stk_sec[2], rl_stk_sec[3]);
-        rl_stk_adr = a; rl_stk_room = a ? rl_stk_sec[0] + rl_stk_sec[2] - a : 0;
-        if (!a) { rl_stk_st = 2; return 0; }
-        if (!rl_valid((const void *)a) || !rl_valid((const void *)(a + 15u))) { rl_stk_st = 3; return 0; }
-        rl_stk_st = 4; return (volatile u32 *)a;
+    volatile u32 *r = kern_rb_find(rl_stk_sec, &rl_stk_st);
+    if (rl_stk_st >= 2u) {
+        rl_stk_adr = kern_rb_addr_check(rl_stk_sec[0], rl_stk_sec[1], rl_stk_sec[2], rl_stk_sec[3]);
+        rl_stk_room = rl_stk_adr ? rl_stk_sec[0] + rl_stk_sec[2] - rl_stk_adr : 0;
     }
-    return 0;
-}
-static void rl_rb_write(volatile u32 *r, u32 count, u32 drill, u32 healthy)   /* the write rule: magic cleared, fields, magic last */
-{
-    r[0] = 0; r[1] = count; r[2] = drill; r[3] = healthy; r[0] = RL_RBMAGIC;
+    return r;
 }
 /* kernel_init, from pf_pmc_boot (the dev-only call of telem_boot, before install_cold_boot_handler): save HalReturnToFirmware's stock bytes, read the LaunchData area, run the drill selector, take the boot snapshot */
 void rl_boot(void)
@@ -123,12 +99,14 @@ void rl_boot(void)
     }
     rl_mask_in = mask;
     rl_snap_take(mask, 0);
+    if (rl_l5_decide(rl_stk_in[0], rl_stk_in[1], 1u, 0u) == RL_L5_SHELL) rl_shell_mode = 1u;
     switch (rl_drill_in) {                      /* numbered drills: none yet (#763 slices add theirs here) */
     default: break;
     }
 }
 static u32 rl_prepare(void);
 static void __attribute__((noreturn)) rl_kexec(void);
+static void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage);
 /* telem_net_tick, game thread, only when rl_req is set: a snapshot, or the relaunch (never returns) */
 void rl_service(void)
 {
@@ -139,10 +117,20 @@ static void __attribute__((noreturn)) rl_kexec(void)
     u8 *h = (u8 *)kx_export(49); u32 cr0, i;
     __asm__ volatile("cli; movl %%cr0, %0" : "=r"(cr0) :: "memory");
     __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & 0xFFFEFFFFu) : "memory");           /* WP off: the kernel's code pages are read-only */
-    for (i = 0; i < 6u; i++) h[i] = rl_hrtf[i];                                        /* the stock bytes back (else the trap turns routine 2 into a cold boot) */
+    if (rl_hrtf[0] && !(rl_hrtf[0] == 0x68 && rl_hrtf[5] == 0xC3)) for (i = 0; i < 6u; i++) h[i] = rl_hrtf[i];                                        /* the stock bytes back (else the trap turns routine 2 into a cold boot) */
     __asm__ volatile("movl %0, %%cr0; wbinvd; sti" :: "r"(cr0) : "memory");
     ((void (WS_STDCALL *)(u32))h)(2u);                                                 /* HalReturnToFirmware(ReturnFirmwareQuickReboot) */
     for (;;) __asm__ volatile("" ::: "memory");                                         /* not reached */
+}
+/* #763 Slice 3 L4: H7RB fails++, clean hardware quiesce, quick relaunch (bypasses D3D 0x18B498 / DSOUND 0x19AE4B). Only rl_prepare calls it (rl_req=5), AFTER the
+ * relaunch refusals of rl_req=1 passed and the LaunchDataPage for our own image is in export 164: never call it from anywhere else. */
+static void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage)
+{
+    volatile u32 *r = rl_rb_cell();
+    u32 fails = (r && r[0] == RL_RBMAGIC) ? r[1] + 1u : 1u;
+    kern_rb_write(r, fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), 0u);    /* (writes nothing when r is 0) */
+    rl_quiesce_hw();
+    rl_kexec();
 }
 /* The launch path is "root;rest" (XLaunchNewImageA, q_launch_data_page_init): root = the target of the \??\D: link (the game folder), rest = the D:\ path under it, subfolders included. The kernel makes the
  * root the next boot's D:. The old split at the LAST backslash made h720dev\xbx the next boot's D: (#768 hardware: levels failed with the dirty disc screen), so a relative name is always relative to the
@@ -199,7 +187,7 @@ static u32 rl_mkpath(char *out, u32 cap, const char *root, u32 rn, const char *i
 }
 static u32 rl_prepare(void)
 {
-    u32 req = rl_req, i, k = 8, nl = 0, n = 0;
+    u32 req = rl_req, i, k = 8, nl = 0, n = 0, l4, cause;
     u8 *pg;
     const struct { u16 len, max; const char *buf; } *img = kx_export(326);   /* XeImageFileName */
     if (!req) return 0;
@@ -208,17 +196,18 @@ static u32 rl_prepare(void)
     if (req == 4u) {                                                                                         /* write the RB into the STICKY slack (nothing if no carrier) */
         volatile u32 *r = rl_rb_cell();
         if (!r) { rl_st = 2; rl_err = 7; return 0; }
-        rl_rb_write(r, (r[0] == RL_RBMAGIC ? r[1] : 0u) + 1u, rl_drill, 1u);
+        kern_rb_write(r, (r[0] == RL_RBMAGIC ? r[1] : 0u) + 1u, rl_drill, 1u);
         rl_st = 7; return 0;
     }
+    if (req != 1u && req != 5u) { rl_st = 2; rl_err = 1; return 0; }
+    l4 = (req == 5u);                                                                                        /* 5 = L4: same refusals and page as 1, our own image, then fails++ / quiesce */
     rl_st = 1;
-    if (req != 1u) { rl_st = 2; rl_err = 1; return 0; }
     if (!rl_hrtf[0] || (rl_hrtf[0] == 0x68 && rl_hrtf[5] == 0xC3)) { rl_st = 2; rl_err = 2; return 0; }   /* the trap bytes were not saved (or are the trap itself) */
     if (prof_installed) { rl_st = 2; rl_err = 3; return 0; }                                               /* the profiler's clock-ISR hook would survive in the IDT: prof_req=2 first */
     if (dk_mode) { rl_st = 2; rl_err = 4; return 0; }                                                       /* the slow-disk hook would survive in the driver object: ds_req off first */
     if (!img || !img->buf || !img->len) { rl_st = 2; rl_err = 5; return 0; }
     rl_name[sizeof rl_name - 1u] = 0;
-    while (rl_name[nl]) nl++;
+    if (!l4) while (rl_name[nl]) nl++;                                                                       /* L4 relaunches our own image: name length 0, rl_name untouched */
     { u32 rn = rl_read_root(), e = 8u;                                                                       /* every check before anything is allocated or the launch page pointer is touched */
       n = rl_mkpath(rl_full, 0x207u, rl_root, rn, img->buf, img->len, rl_name, nl, &e);
       if (!n) { rl_st = 2; rl_err = e; return 0; } }
@@ -228,9 +217,12 @@ static u32 rl_prepare(void)
     for (i = 0; i < 0x1000u; i++) pg[i] = 0;
     *(u32 *)pg = 0xFFFFFFFFu;
     for (i = 0; i <= n; i++) pg[k + i] = (u8)rl_full[i];                                                    /* "root;rest" at +8, NUL included */
-    *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
+    cause = rl_drill;                                                                                        /* L4: cause | stage << 16, not a drill */
+    *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = l4 ? 0u : rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
     rl_drill = 0;
     *(u8 **)kx_export(164) = pg;
+    if (l4) { rl_st = 8; rl_l4_recover(cause & 0xFFFFu, (cause >> 16) & 0xFFFFu); }                          /* never returns */
+    if (rl_shell_mode) kern_rb_write(rl_rb_cell(), 0u, 0u, 1u);
     rl_st = 4;
     return 1;
 }

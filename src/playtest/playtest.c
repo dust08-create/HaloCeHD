@@ -23,6 +23,9 @@ void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
     u16 *e = pt_ft[pt_ft_n & (PT_FT_N - 1u)];
     e[0] = pt_u16(frame_us); e[1] = pt_u16(cpu_us); e[2] = pt_u16(gpu_us);
     pt_ft_n++;
+#if defined(PLAYTEST) && !defined(TELEM)
+    if (pt_ft_n >= RL_HEALTHY_FRAMES && !kern_rb_settled) kern_rb_mark_healthy();
+#endif
 }
 
 /* ---- tiny text writer (bounded) ---- */
