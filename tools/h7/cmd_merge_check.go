@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -28,46 +29,35 @@ which also builds and judges the merge result.
 Exit: 0 clean (or merged), 1 conflict, 2 refused (dirty tree with --apply, ref does not resolve), 4 tool (git failed).
 Example: h7 merge-check          h7 merge-check --apply`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			var dir, ref string
-			var apply, offline bool
-			fs.StringVar(&dir, "C", "", "run in this repository (default: the current directory)")
-			fs.StringVar(&ref, "ref", defaultBase, "the ref HEAD is merged with")
-			fs.BoolVar(&apply, "apply", false, "merge --ref into the checked-out branch")
-			fs.BoolVar(&offline, "offline", false, "do not fetch first")
+			dir, ref := fs.String("C", "", "run in this repository (default: the current directory)"), fs.String("ref", defaultBase, "the ref HEAD is merged with")
+			apply, offline := fs.Bool("apply", false, "merge --ref into the checked-out branch"), fs.Bool("offline", false, "do not fetch first")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 0 {
 					fmt.Fprintf(c.Out, "h7 merge-check: REFUSED  unexpected argument %q\n", pos[0])
 					return ExitRefused
 				}
-				return runMergeCheck(context.Background(), c, dir, ref, apply, offline)
+				return runMergeCheck(context.Background(), c, *dir, *ref, *apply, *offline)
 			}
 		},
 	})
 }
 
 func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline bool) int {
-	refuse := func(format string, a ...any) int {
-		fmt.Fprintf(c.Out, "h7 merge-check: REFUSED  "+format+"\n", a...)
-		return ExitRefused
-	}
-	tool := func(err error) int {
-		fmt.Fprintf(c.Out, "h7 merge-check: TOOL  %v\n", err)
-		return ExitTool
-	}
+	say := func(f string, a ...any) { fmt.Fprintf(c.Out, "h7 merge-check: "+f+"\n", a...) }
+	refuse := func(f string, a ...any) int { say("REFUSED  "+f, a...); return ExitRefused }
+	tool := func(err error) int { say("TOOL  %v", err); return ExitTool }
 	if ref == "" || strings.HasPrefix(ref, "-") {
 		return refuse("--ref must be a ref name, not %q", ref)
 	}
-	if dir == "" {
-		dir = "."
-	}
+	dir = cmp.Or(dir, ".")
 	if _, err := gitIn(ctx, dir, "rev-parse", "--show-toplevel"); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			return tool(err)
 		}
 		return refuse("not inside a git repository (%v)", err)
 	}
-	if !offline && strings.HasPrefix(ref, "origin/") {
-		if _, err := gitIn(ctx, dir, "fetch", "-q", "origin", strings.TrimPrefix(ref, "origin/")); err != nil {
+	if br, ok := strings.CutPrefix(ref, "origin/"); !offline && ok {
+		if _, err := gitIn(ctx, dir, "fetch", "-q", "origin", br); err != nil {
 			return tool(fmt.Errorf("fetch failed (use --offline to judge the refs as they are): %v", err))
 		}
 	}
@@ -89,23 +79,22 @@ func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline 
 	}
 	behind, _ := strconv.Atoi(trimS(o))
 	if behind == 0 {
-		fmt.Fprintf(c.Out, "h7 merge-check: CLEAN  HEAD already contains %s\n", ref)
+		say("CLEAN  HEAD already contains %s", ref)
 		return ExitPass
 	}
 	so, se, err := runCmd(ctx, dir, nil, "git", "merge-tree", "--write-tree", "--name-only", "--no-messages", ref, "HEAD")
 	var xe *exec.ExitError
 	switch {
 	case err == nil:
-		fmt.Fprintf(c.Out, "h7 merge-check: CLEAN  HEAD is %d commits behind %s; the merge is tree %s\n", behind, ref, short(strings.TrimSpace(strings.SplitN(string(so), "\n", 2)[0])))
+		say("CLEAN  HEAD is %d commits behind %s; the merge is tree %s", behind, ref, short(strings.TrimSpace(strings.SplitN(string(so), "\n", 2)[0])))
 	case errors.As(err, &xe) && xe.ExitCode() == 1:
 		var files []string
-		for i, l := range strings.Split(strings.TrimRight(string(so), "\r\n"), "\n") {
-			if i == 0 || l == "" {
-				continue
+		for _, l := range strings.Split(strings.TrimRight(string(so), "\r\n"), "\n")[1:] {
+			if l != "" {
+				files = append(files, l)
 			}
-			files = append(files, l)
 		}
-		fmt.Fprintf(c.Out, "h7 merge-check: CONFLICT  HEAD is %d commits behind %s; %d files conflict\n", behind, ref, len(files))
+		say("CONFLICT  HEAD is %d commits behind %s; %d files conflict", behind, ref, len(files))
 		for _, f := range files {
 			fmt.Fprintf(c.Out, "FAIL merge %s  fix: h7 merge-check --apply, resolve the conflict, commit\n", f)
 		}
@@ -119,10 +108,10 @@ func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline 
 		return ExitPass
 	}
 	if _, err := gitIn(ctx, dir, "merge", "--no-edit", ref); err != nil {
-		fmt.Fprintf(c.Out, "h7 merge-check: CONFLICT  the merge stopped; resolve the files above (git status), commit, then rerun the gate\n")
+		say("CONFLICT  the merge stopped; resolve the files above (git status), commit, then rerun the gate")
 		return ExitFail
 	}
 	head, _ := gitIn(ctx, dir, "rev-parse", "--short", "HEAD")
-	fmt.Fprintf(c.Out, "h7 merge-check: merged %s into the branch; HEAD is %s\n", ref, trimS(head))
+	say("merged %s into the branch; HEAD is %s", ref, trimS(head))
 	return ExitPass
 }

@@ -53,7 +53,7 @@ func toolVals(files map[string]string, terms []string) map[string]int64 {
 				continue // directly under tools/: no tool, so no tool row
 			}
 			v["tools/code/"+d[1]] += n
-			v["tools/code/"+p[len("tools/"):]] += n // the file: a FAIL on the tool names its three largest
+			v["tools/code/"+p[6:]] += n // the file: a FAIL on the tool names its three largest
 			v["tools/terms/"+d[1]] += m
 			if d[1] == "h7" {
 				v["tools/h7/checks"] += int64(strings.Count(s, "\n\tregisterCheck(&Check{"))
@@ -114,10 +114,11 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 			}
 		}
 		if found && !seen[at] {
-			seen[at], sum = true, sum+int64(sizeOf(at))
+			sz := int64(sizeOf(at))
+			seen[at], sum = true, sum+sz
 			mod := "xbe/release/bytes/module/" + strings.Trim(mapModOf(s.File, mods), "()")
-			v[mod] += int64(sizeOf(at))
-			v[mod+"/"+s.Name] += int64(sizeOf(at))
+			v[mod] += sz
+			v[mod+"/"+s.Name] += sz
 		}
 	}
 	v["xbe/release/bytes/unassigned"] = max(0, codeBytes(rel)-sum)
@@ -133,7 +134,7 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 // eachValue calls fn for each tab-separated line in H7_STATE/values.tsv.
 func eachValue(fn func(k, s string)) {
 	b, _ := os.ReadFile(filepath.Join(stateDir(), "values.tsv"))
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if k, s, ok := strings.Cut(strings.TrimSpace(l), "\t"); ok {
 			fn(k, s)
 		}
@@ -144,10 +145,8 @@ func eachValue(fn func(k, s string)) {
 func readValues() map[string]int64 {
 	v := map[string]int64{}
 	eachValue(func(k, s string) {
-		if !strings.HasPrefix(k, ratchet.StepPrefix) {
-			if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-				v[k] = n
-			}
+		if n, err := strconv.ParseInt(s, 10, 64); !strings.HasPrefix(k, ratchet.StepPrefix) && err == nil {
+			v[k] = n
 		}
 	})
 	return v
@@ -243,7 +242,7 @@ func measureImages(ctx context.Context, e *Env, m *vals) error {
 		}
 		return
 	}
-	if sha256hex(rel.A.Xbe) != sha256hex(b.A.Xbe) || pin(rel) != pin(b) {
+	if !slices.Equal(rel.A.Xbe, b.A.Xbe) || pin(rel) != pin(b) {
 		for _, k := range []string{"xbe/release/bytes", "xbe/release/bytes/unassigned"} {
 			m.added[k] = bv[k] // a touched row owes 1 % of its base (D-proc-298)
 		}
@@ -261,9 +260,9 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if err = errors.Join(err, berr); err == nil && !hasHead && !inBase {
 		return // neither has a budget yet
 	}
-	headT, baseT := []byte("key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n"), []byte(nil)
-	if inBase {
-		baseT = []byte(txt)
+	headT, baseT := []byte("key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n"), []byte(txt)
+	if !inBase {
+		baseT = nil
 	}
 	if hasHead && err == nil {
 		headT, err = e.Read(ctx, targetsFile) // a deleted file is judged as an empty one: every row is a removal
@@ -277,8 +276,12 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if st := e.stage.Load(); st == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
 		in.Unchanged = []string{"xbe/"}
 	} else if !st.SameTree {
-		if rel, b := st.head("release"), st.Base; rel != nil && rel.A != nil && b != nil && b.A != nil && sha256hex(rel.A.Xbe) != sha256hex(b.A.Xbe) {
+		if rel, b := st.head("release"), st.Base; rel != nil && rel.A != nil && b != nil && b.A != nil && !slices.Equal(rel.A.Xbe, b.A.Xbe) {
 			rep.ReleaseChanged = true
+			if dev := st.head("dev"); dev != nil && dev.A != nil && dev.A.CaveRS > 0 && len(dev.A.Nm) > 0 {
+				cf := filterCaveFuncs(changedCFuncs(ctx, e.Root, e.MergeBase, e.Head), dev.A)
+				rep.ChangedFuncs = &cf
+			}
 		}
 	}
 	if added["xbe/release/bytes"] > 0 {
