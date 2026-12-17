@@ -23,7 +23,7 @@ func mkfile(t *testing.T, p, body string) {
 func ftpProject(t *testing.T) string {
 	proj := t.TempDir()
 	mkfile(t, filepath.Join(proj, "agent", "config.json"), "{}")
-	mkfile(t, filepath.Join(proj, "CLAUDE.md"), "x")
+	mkfile(t, filepath.Join(proj, "HaloCeHD", "go.mod"), "module halo720\n")
 	mkfile(t, filepath.Join(proj, "agent", "ftp", "default.json"), `{"tag": "t746dev4"}`)
 	mkfile(t, filepath.Join(proj, "agent", "ftp", "default.nm"), "003c9e80 t slw_nop\n003c9e81 T pf_tsc\n")
 	mkfile(t, filepath.Join(proj, "agent", "ftp", "default.map"), "-- Symbols ---\n\n---- No Section ----\n\nValue     Name\n00014E80  OCC_OFF\n\n---- Section .text ----\n\nReal              Virtual           Name\n          3B5000            3B5000  kernel_init\n          3B5006            3B5006  kernel_init.local\n")
