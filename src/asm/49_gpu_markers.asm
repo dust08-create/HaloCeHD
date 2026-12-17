@@ -660,5 +660,3 @@ gns_us:
     pop     ecx
     ret
 tf_aniso:  dd 2, 4
-g_tf_save: times 16 dd 0
-g_tf_elig: db 0, 0, 0, 0
