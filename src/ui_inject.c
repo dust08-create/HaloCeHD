@@ -53,16 +53,14 @@ extern u32 svs_ptr;                          /* sv_scan.c */
 u32 g_ui_gen;                              /* counts ui_build runs: the unused tail of the block is only free until the next one (sv_scan.c keeps its work block there; #857) */
 #endif
 u32 g_ui_inject_status;                      /* 0 never, 1 ok, 2+ = fail reason (debug) */
-static u32 g_tmpl_data[18];                  /* data ptrs of the templates (mod_tmpl_check order: 13 incl. the scenario, then the 5 EXIT GAME ones, #802) */
-#define TX_MODAL 13u                         /* the EXIT GAME templates' indexes in g_tmpl_data */
+static u32 g_tmpl_data[17];                  /* data ptrs of the templates (mod_tmpl_check order: 13 incl. the scenario, then the 4 LEAVE GAME ones, #802/#897) */
+#define TX_MODAL 13u                         /* the LEAVE GAME templates' indexes in g_tmpl_data */
 #define TX_BOX   14u
 #define TX_TEXT  15u
-#define TX_OPTS  16u
-#define TX_ITEM  17u
+#define TX_ITEM  16u
 #define UI_EVT_TABLE 0x209030u               /* ui_event_function_table (re/names.tsv), 102 ptrs */
 #define UI_EVT_DEMOS 87u                     /* its slot 87 = 0xCA020: sets the "launch the demos" flag (the main loop calls q_launch_demos 0xD6050) */
-static const u16 s_exit[] UI_A2 = u"EXIT GAME";
-static const u16 s_exit_q[] UI_A2 = u"Are you sure you wish\r\nto exit the game? The\r\nconsole will restart.";
+static const u16 s_exit_q[] UI_A2 = u"Are you sure you wish\r\nto leave the game? The\r\nconsole will restart.";
 u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg);   /* ui_menu.c */
 static u32 g_new_data[K_TOTAL] UI_A4;        /* data ptr per new tag k */
 static u8 g_new_isustr[K_TOTAL];             /* 1 = a ustr tag (the entry template differs) */
@@ -368,19 +366,10 @@ static u32 ui_build(u32 orig)
         t = W32(b, 0x3E0 + 4) + 7u * UI_CHILD;
         if (W32(t, 0x0C) == UI_BLUELINE) W16(t, 0x36) += 33;
     }
-    /* ---- GAME DEMOS -> EXIT GAME (#802, D-arch-284): the row's text (ref 4 of main_menu_options, 22 B in place), the row always shown (its init
-     * event, fn 86, hid it without the XDemos folder: no longer run) and A / START open our confirm modal instead of the demos wait screen
-     * (flags 0x88 -> 0x08: open the dependency, no fn). Slot 87 of the event table, only the demos row ran it, becomes the YES action. */
-    b = W32(g_tmpl_data[TX_OPTS], 4) + 4u * 20u;
-    ui_cp(W32(b, 12), (u32)s_exit, sizeof(s_exit));
-    W32(b, 0) = sizeof(s_exit);
-    b = g_tmpl_data[TX_ITEM];                                      /* the rows are bitmaps (the words as pictures): EXIT GAME has none, so the */
-    W32(b, 0x3C) = 0;                                              /* row draws its string: no bitmap, the label template's font (large_ui), */
-    W32(b, 0x44) = 0xFFFFFFFFu;                                    /* opaque (alpha 1; its colour is the menu blue, the engine whitens it on focus), centred */
-    W32(b, 0x100) = W32(g_tmpl_data[4], 0x100);
-    W32(b, 0x108) = W32(g_tmpl_data[4], 0x108);
-    W32(b, 0x10C) = 0x3F800000u;
-    W16(b, 0x11C) = 2;
+    /* ---- GAME DEMOS -> LEAVE GAME (#802/#897, D-arch-284): H7BOOT bakes "LEAVE GAME" into Z:\cache002.map's menu_game_demos bitmap,
+     * so the row keeps its stock bitmap natively; keep the row always shown (clear init event flag 0x80) and point A / START at our confirm modal.
+     * Slot 87 of the event table, only the demos row ran it, becomes the YES action. */
+    b = g_tmpl_data[TX_ITEM];
     e = W32(b, 0x54 + 4);
     W32(e, 0) &= ~0x80u;
     for (i = 1; i < 3u; i++) {

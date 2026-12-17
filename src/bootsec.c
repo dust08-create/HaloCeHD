@@ -13,6 +13,7 @@
  * (the section's pages are bs_pg[0] - bs_pg[1] = loaded, bs_pg[2] - bs_pg[1] = given back); bs_va, bs_vs: the section's VA and VirtualSize (from its header row). The pages count the whole system, so the numbers are exact
  * only while nothing else allocates in between: nothing does (single thread, before the game's init). */
 u32 ks_state, ks_why;
+u32 uibake_state, uibake_err;   /* #897 S1: the ui.map bake decision (src/dev/ui_bake.h: UIBAKE_* state, NTSTATUS error); the bake itself is boot-only (H7BOOT) */
 u32 ks_id, ks_idw;
 /* #976: Extended XBE Kernel Import Thunk Table (134 original Halo CE ordinals + 7 extra ordinals + 0 terminator).
  * Populated at build time by tools/h7/build_xbe.go (extendKernelThunks) and pointed to by XBE header
