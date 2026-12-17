@@ -30,6 +30,7 @@ void __attribute__((stdcall)) dv_contig_free(u32 va, u32 n);
 extern volatile u32 h7_kthunk[];                                /* #976: XBE kernel import thunk table (src/bootsec.c) — ZERO kx_export() in H7BOOT */
 
 #include "swap.c"
+#include "ui_bake.c"                                          /* #897 S1: after swap.c (sw_open/sw_read/sw_close, kthunk); called from boot_main only when no swap is about to happen */
 
 #if defined(TELEM) || defined(PLAYTEST)
 #pragma GCC push_options
@@ -58,7 +59,8 @@ static u32 bs_skip(void)
 #ifdef TELEM
 #include "kread.c"
 
-void __attribute__((section(".text.boot_entry"))) boot_main(void) { ks_boot(); }
+/* ks_boot returns only when no swap or refusal took the machine (KA_NOOP/KA_NONE); then the ui.map bake decision may run. */
+void __attribute__((section(".text.boot_entry"))) boot_main(void) { ks_boot(); uibake_run(); }
 #else
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
@@ -71,6 +73,7 @@ void __attribute__((section(".text.boot_entry"))) boot_main(void)
     if (bs_skip()) mode = 0;                            /* D-arch-303, D-arch-318: playtest only; release never looks */
 #endif
     if (ks_front(mode) == KA_GO) ksw_run();             /* does not return: the swap, or a refusal that ends at the dashboard */
+    uibake_run();                                       /* KA_NOOP (our kernel runs) or KA_NONE (playtest marker): no swap follows, so Z: may be touched (#897) */
 }
 #pragma GCC pop_options
 #endif

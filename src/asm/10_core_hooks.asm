@@ -17,6 +17,7 @@ kernel_init:
 %ifdef DEVFLAV
     mov     dword [OCC_dv_img], CAVE_SIZE - CAVE_SIZE_REL   ; the dev image's extra bytes over the release (dv_mem.c)
 %endif
+    mov     dword [OCC_dec_c], dec_c_buf
     call    OCC_ks_first
 
     ; Resolve kernel exports
