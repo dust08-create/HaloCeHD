@@ -148,14 +148,12 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 		return nil, fmt.Errorf("base xbe is not stock NTSC 1.0 (sha256 %s)", st.StockSHA)
 	}
 	tc := newToolchain(r, os.LookupEnv)
-	for i := range r.Flavours {
-		f := &r.Flavours[i]
-		sp, err := resolve(&buildArgs{}, r, root, f.Name, r.flavourTag(gateTag, f, false, false, false))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %v", f.Name, err)
-		}
-		sp.tc = tc
-		st.Head = append(st.Head, &flavBuild{Name: f.Name, sp: sp})
+	specs, err := resolveFlavours(r, &buildArgs{}, root, gateTag, tc)
+	if err != nil {
+		return nil, err
+	}
+	for _, sp := range specs {
+		st.Head = append(st.Head, &flavBuild{Name: sp.fl.Name, sp: sp})
 	}
 	tv, err := st.Head[0].sp.toolVersions(ctx)
 	if err != nil {
@@ -251,9 +249,7 @@ func errorLines(s string, n int) string {
 	if len(keep) == 0 {
 		return firstLines(s, n)
 	}
-	if len(keep) > n {
-		keep = keep[:n]
-	}
+	keep = keep[:min(len(keep), n)]
 	return strings.Join(keep, " | ")
 }
 

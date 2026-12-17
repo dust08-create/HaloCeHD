@@ -65,26 +65,22 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 			fs.BoolVar(&noNice, "no-nice", false, "keep normal priority")
 			fs.DurationVar(&budget, "budget", 55*time.Second, "stop after this long")
 			return func(c *Ctx, pos []string) int {
-				refuse := func(f string, a ...any) int {
-					fmt.Fprintf(c.Out, "h7 tidy: REFUSED  "+f+"\n", a...)
-					return ExitRefused
-				}
 				if len(pos) > 0 {
-					return refuse("no positional arguments (see: h7 help tidy)")
+					return exitf(c.Out, ExitRefused, "h7 tidy: REFUSED  no positional arguments (see: h7 help tidy)")
 				}
+				cwd, _ := os.Getwd()
 				if project == "" {
-					cwd, _ := os.Getwd()
 					project = findProject(cwd)
 				}
 				if project == "" {
-					return refuse("no project folder (a folder with HaloCeHD and toolchain) above here; pass --project DIR")
+					return exitf(c.Out, ExitRefused, "h7 tidy: REFUSED  no project folder (a folder with HaloCeHD and toolchain) above here; pass --project DIR")
 				}
 				project, _ = filepath.Abs(project)
 				switch {
 				case restore != "":
 					orig, err := restoreTrash(project, restore)
 					if err != nil {
-						return refuse("%v", err)
+						return exitf(c.Out, ExitRefused, "h7 tidy: REFUSED  %v", err)
 					}
 					fmt.Fprintf(c.Out, "h7 tidy: restored %s\n", orig)
 					return ExitPass
@@ -96,8 +92,7 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 				}
 				rules, err := parseTidyRules(tidyTable)
 				if err != nil {
-					fmt.Fprintf(c.Out, "h7 tidy: TOOL  %v\n", err)
-					return ExitTool
+					return exitf(c.Out, ExitTool, "h7 tidy: TOOL  %v", err)
 				}
 				if gateDir == "" {
 					if h, err := os.UserHomeDir(); err == nil {
@@ -107,7 +102,6 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 				if !noNice && !dry {
 					lowerPriority()
 				}
-				cwd, _ := os.Getwd()
 				t := &tidy{Project: project, Repo: filepath.Join(project, "HaloCeHD"), GateDir: gateDir, Now: clk.Now(), Dry: dry,
 					Rules: rules, Cwd: cwd, Ticket: ghTicketState(cmp.Or(repoName, originRepo(filepath.Join(project, "HaloCeHD"))))}
 				if !dry {

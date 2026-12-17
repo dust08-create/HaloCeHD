@@ -68,6 +68,10 @@ func TestInfoFlavourFlag(t *testing.T) {
 	for _, args := range [][]string{{"--flavour", "ptagent"}, {"--flavour", "release", "--dev"}} {
 		errIf(t, realMain(append([]string{"info", "--json", "--root", ".", "--recipe", rd}, args...), &a, &e) != ExitRefused, "%v accepted", args)
 	}
+	var def bytes.Buffer
+	if rc := realMain([]string{"info", "--json", "--recipe", rd}, &def, &e); rc != 0 || strings.Contains(def.String(), `"-I", "src"`) {
+		t.Fatalf("info without --root emitted relative -I src: rc=%d out=%s err=%s", rc, def.String(), e.String())
+	}
 }
 
 func TestPyInt0(t *testing.T) {

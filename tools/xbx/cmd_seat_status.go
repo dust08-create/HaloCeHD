@@ -31,15 +31,15 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 			return func(c *Ctx, _ []string) int {
 				env, err := realSeatEnv()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				entries, err := readLog()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				cur, err := env.Read()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				used := consoleSeconds(entries)
 				state := "free"

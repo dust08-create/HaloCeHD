@@ -1,9 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 )
 
@@ -34,24 +32,13 @@ func (s *Session) checkBoot(now uint32, during string) error {
 	return nil
 }
 
-func bootLastPath() string { p, _ := agentPath("boot_last.json"); return p }
-
 func readBootLast() uint32 {
-	b, err := os.ReadFile(bootLastPath())
-	if err != nil {
-		return 0
-	}
 	var v struct{ Boot uint32 }
-	json.Unmarshal(b, &v)
+	readAgentJSON("boot_last.json", &v)
 	return v.Boot
 }
 
-func writeBootLast(boot uint32) {
-	if p := bootLastPath(); p != "" {
-		b, _ := json.Marshal(map[string]uint32{"boot": boot})
-		os.WriteFile(p, b, 0o644)
-	}
-}
+func writeBootLast(boot uint32) { writeAgentJSON("boot_last.json", map[string]uint32{"boot": boot}) }
 
 // noteBoot is called when a command opens its session: a boot id that is not the one xbx last saw
 // means the console restarted since then.

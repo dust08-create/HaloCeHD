@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -56,7 +58,7 @@ Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (ba
 				return c.withSession(func(s *Session) int {
 					f, err := os.Create(file)
 					if err != nil {
-						return c.Refuse("bad-file", err.Error(), nil)
+						return c.RefuseErr("bad-file", err)
 					}
 					defer f.Close()
 					rep, err := s.X.capture(uint32(addr), int(n), s.Bulk, f, s.Timeout)
@@ -116,12 +118,13 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Durat
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var wg sync.WaitGroup
-	one := func(a uint32, l int) ([]byte, bool, error) {
-		r, err := x.Peek([]PeekReq{{Addr: a, Len: l}}, time.Now().Add(per))
-		if err != nil {
-			return nil, false, err
+	fail := func(err error) {
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
 		}
-		return r[0].Data, r[0].Status == 0, nil
+		mu.Unlock()
+		cancel()
 	}
 	for i := 0; i < cfg.RamInfl; i++ {
 		wg.Add(1)
@@ -133,15 +136,7 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Durat
 					return
 				}
 				l := min(cfg.RamPiece, n-off)
-				fail := func(err error) {
-					mu.Lock()
-					if firstErr == nil {
-						firstErr = err
-					}
-					mu.Unlock()
-					cancel()
-				}
-				data, ok, err := one(addr+uint32(off), l)
+				data, ok, err := x.peek1(addr+uint32(off), l, time.Now().Add(per))
 				if err != nil {
 					fail(err)
 					return
@@ -157,7 +152,7 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Durat
 				for p := off; p < off+l; {
 					a := addr + uint32(p)
 					e := min(off+l, p+(0x1000-int(a&0xFFF)))
-					d, ok, err := one(a, e-p)
+					d, ok, err := x.peek1(a, e-p, time.Now().Add(per))
 					if err != nil {
 						fail(err)
 						return
@@ -192,11 +187,7 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Durat
 
 // mergeHoles sorts the holes and joins touching ones.
 func mergeHoles(h []Range) []Range {
-	for i := 1; i < len(h); i++ { // insertion sort: few holes
-		for j := i; j > 0 && h[j].Lo < h[j-1].Lo; j-- {
-			h[j], h[j-1] = h[j-1], h[j]
-		}
-	}
+	slices.SortFunc(h, func(a, b Range) int { return cmp.Compare(a.Lo, b.Lo) })
 	var out []Range
 	for _, r := range h {
 		if k := len(out) - 1; k >= 0 && out[k].Hi == r.Lo {

@@ -43,7 +43,7 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 				return c.withSession(func(s *Session) int {
 					t, err := s.Symbols()
 					if err != nil {
-						return c.Refuse("no-symbols", err.Error(), nil)
+						return c.RefuseErr("no-symbols", err)
 					}
 					sym := tableLookup(t)
 					var addrs []uint32
@@ -71,39 +71,30 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 						c.Emit(map[string]any{"ok": false, "state": svsStates[state], "free_tail": free}, msg+"\n")
 						return ExitFailed
 					}
-					// the header first (it says how many records), then the drive table and the records in pieces a datagram carries
-					hres, err := s.X.Peek([]PeekReq{{Addr: ptr, Len: svsHdrSize}}, s.Deadline)
+					// the header first (it says how many records), then the drive table and the records
+					hdrBytes, ok, err := s.X.peek1(ptr, svsHdrSize, s.Deadline)
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					if hres[0].Status != 0 {
+					if !ok {
 						return c.Fail("the result block is unreadable at " + fmt.Sprintf("%#x", ptr))
 					}
-					h, err := decodeSvsHeader(hres[0].Data)
+					h, err := decodeSvsHeader(hdrBytes)
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					n := min(int(h.NRec), svsNRec)
-					body := svsHdrSize + svsNPart*svsDrvSize + n*svsRecSize
-					var parts []PeekReq
-					for off := svsHdrSize; off < body; off += 1024 {
-						l := min(1024, body-off)
-						parts = append(parts, PeekReq{Addr: ptr + uint32(off), Len: l})
-					}
-					pres, err := s.X.Peek(parts, s.Deadline)
+					restLen := svsNPart*svsDrvSize + n*svsRecSize
+					rest, ok, err := s.X.peek1(ptr+svsHdrSize, restLen, s.Deadline)
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					buf := append([]byte(nil), hres[0].Data...)
-					for _, r := range pres {
-						if r.Status != 0 {
-							return c.Fail("part of the result block is unreadable")
-						}
-						buf = append(buf, r.Data...)
+					if !ok {
+						return c.Fail("part of the result block is unreadable")
 					}
-					r, err := decodeSvsBlock(buf[:svsHdrSize], buf[svsHdrSize:svsHdrSize+svsNPart*svsDrvSize], buf[svsHdrSize+svsNPart*svsDrvSize:])
+					r, err := decodeSvsBlock(hdrBytes, rest[:svsNPart*svsDrvSize], rest[svsNPart*svsDrvSize:])
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					code := ExitOK
 					if int(r.Hdr.State) < *minState {

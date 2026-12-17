@@ -60,7 +60,6 @@ type spec struct {
 	ownerTest bool
 	dbgStats  bool
 	detCtr    bool
-	rate      string
 	kern      *kernelPin // the kernel pin of the checkout (nil: none pinned, or --no-kernel): its image goes in as the section H7KRNL
 }
 
@@ -70,6 +69,25 @@ func absSlash(p string) string {
 		p = a
 	}
 	return filepath.ToSlash(p)
+}
+
+// resolveFlavours resolves all recipe flavours with baseTag and optional shared toolchain.
+func resolveFlavours(r *Recipe, a *buildArgs, root, baseTag string, tc *toolchain) ([]*spec, error) {
+	specs := make([]*spec, len(r.Flavours))
+	for i := range r.Flavours {
+		f := &r.Flavours[i]
+		b := *a
+		b.flavour = f.Name
+		sp, err := resolve(&b, r, root, f.Name, r.flavourTag(baseTag, f, false, false, false))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		if tc != nil {
+			sp.tc = tc
+		}
+		specs[i] = sp
+	}
+	return specs, nil
 }
 
 // resolveRoot returns the absolute checkout and the loaded recipe.
@@ -99,7 +117,7 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	if !a.optSet {
 		opt = strings.TrimPrefix(tc.copt, "-")
 	}
-	if !contains(r.OptLevels, opt) {
+	if !slices.Contains(r.OptLevels, opt) {
 		return nil, fmt.Errorf("unsupported optimization %s (use --opt %s)", opt, optList(r.OptLevels))
 	}
 	tag, err = r.optTag(tag, opt, a.optSet || opt != "O2")
@@ -114,7 +132,7 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		if i < 0 {
 			return nil, fmt.Errorf("--rate: src/recipe/variants.tsv has no rating variant")
 		}
-		if rv := r.Variants[i]; !contains(rv.Values, a.rate) {
+		if rv := r.Variants[i]; !slices.Contains(rv.Values, a.rate) {
 			return nil, fmt.Errorf("--rate %s: not a lever (%s)", a.rate, strings.Join(rv.Values, ", "))
 		} else if !on["owner-test"] || !on["playtest"] {
 			return nil, fmt.Errorf("--rate is for owner-test playtest or dev builds: a rating build (#330)")
@@ -126,14 +144,14 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		}
 		return ""
 	}
-	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, rate: a.rate}
+	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr}
 	sp.defines = r.cDefines(fl, on, env)
 	sp.asm = r.asmDefines(fl, on, env)
 	if !a.noKernel {
 		if sp.kern, err = loadKernelPin(root); err != nil {
 			return nil, err
 		}
-		if sp.kern != nil && contains(fl.CDefines, "TELEM") {
+		if sp.kern != nil && slices.Contains(fl.CDefines, "TELEM") {
 			sp.defines = append(sp.defines, sp.kern.defines()...) // the dev reader checks what it read against the pin (src/dev/kread.c)
 		}
 	}
@@ -162,8 +180,6 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	}
 	return sp, nil
 }
-
-func contains(l []string, s string) bool { return slices.Contains(l, s) }
 
 // variant returns the recipe row of a variant.
 func (r *Recipe) variant(name string) *Variant {
@@ -253,7 +269,7 @@ func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 		}
 	}
 	if on["dbg-stats"] {
-		if contains(dbg.Refuses, fl.Name) {
+		if slices.Contains(dbg.Refuses, fl.Name) {
 			return fmt.Errorf("--dbg-stats is not supported on the %s flavour (it has no room in its cave for the debug lines)", fl.Name)
 		}
 		if !r.detTag(tag, dbg.TagMarker, owner.TagMarker, true) {
@@ -287,7 +303,7 @@ func (r *Recipe) flavourTag(base string, fl *Flavour, owner, dbg, det bool) stri
 // bootVA (#900, S5d of #889) is where the boot-only section H7BOOT sits: right after the cave, page aligned. 0: no such section. Only a --det-ctr build has one (the kernel
 // switch, src/dev/boot_sec.c): the game's loader skips it (flags 5: writable, executable, not preloaded); src/dev/bootsec.c loads it with XeLoadSection, runs it, frees it.
 func (sp *spec) bootVA() int64 {
-	if contains(sp.defines, "DETCTR") {
+	if slices.Contains(sp.defines, "DETCTR") {
 		return sp.r.Image.Org + alignUp(sp.cave, 0x1000)
 	}
 	return 0
@@ -711,41 +727,8 @@ func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions
 // prettyJSON is Python's json.dumps(v, indent=2).
 func prettyJSON(v any) string {
 	var b bytes.Buffer
-	pretty(&b, v, 0)
+	jsonFmt(&b, v, 0)
 	return b.String()
-}
-
-func pretty(b *bytes.Buffer, v any, depth int) {
-	pad := func(d int) { b.WriteString("\n" + strings.Repeat("  ", d)) }
-	switch x := v.(type) {
-	case nil:
-		b.WriteString("null")
-	case bool:
-		b.WriteString(strconv.FormatBool(x))
-	case int64:
-		b.WriteString(strconv.FormatInt(x, 10))
-	case string:
-		jsonStr(b, x)
-	case obj:
-		if len(x) == 0 {
-			b.WriteString("{}")
-			return
-		}
-		b.WriteByte('{')
-		for i, e := range x {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			pad(depth + 1)
-			jsonStr(b, e.k)
-			b.WriteString(": ")
-			pretty(b, e.v, depth+1)
-		}
-		pad(depth)
-		b.WriteByte('}')
-	default:
-		panic(fmt.Sprintf("prettyJSON %T", v))
-	}
 }
 
 // install writes each output next to its target as <final>.<pid>.part, then renames them into place in order (the
@@ -788,7 +771,7 @@ func (sp *spec) caveRS() int64 { return alignUp(sp.cave, 0x1000) }
 // savesOn says whether this build keeps the saves in the game folder (#778): its C defines hold the image.tsv saves_define (SAVES_FOLDER).
 // The switch is the define in src/recipe/flavours.tsv: on for dev; release and playtest stay off until the import of the old saves exists (S3, S4 of #772).
 func (sp *spec) savesOn() bool {
-	return sp.r.Image.SavesDefine != "" && contains(sp.defines, sp.r.Image.SavesDefine)
+	return sp.r.Image.SavesDefine != "" && slices.Contains(sp.defines, sp.r.Image.SavesDefine)
 }
 
 // patchSaves skips the stock title-data mapping in the image x when the build keeps the saves in the game folder: the call at saves_va (XapiInitProcess,

@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -107,7 +106,7 @@ func (s *Session) IsDir(path string, deadline time.Time) (bool, error) {
 func (s *Session) Hash(path string, deadline time.Time) (crc, size uint32, err error) {
 	r, err := s.X.RunJob(jobHash, 0, 0, []string{path}, s.Bulk, deadline)
 	if err != nil {
-		return 0, 0, err
+		return
 	}
 	return r.V0, r.V1, nil
 }
@@ -126,7 +125,7 @@ func (s *Session) HashIf(path string, deadline time.Time) (crc, size uint32, ok 
 func (s *Session) Df(deadline time.Time) (free, total uint64, err error) {
 	r, err := s.X.RunJob(jobDf, 0, 0, nil, s.Bulk, deadline)
 	if err != nil {
-		return 0, 0, err
+		return
 	}
 	if len(r.Data) < 8 {
 		return 0, 0, errors.New("df result is too short")
@@ -151,7 +150,7 @@ func (s *Session) Rm(path string, dir bool, deadline time.Time) error {
 func (s *Session) Copy(from, to string, deadline time.Time) (crc, size uint32, err error) {
 	r, err := s.X.RunJob(jobCopy, 0, 0, []string{from, to}, s.Bulk, deadline)
 	if err != nil {
-		return 0, 0, err
+		return
 	}
 	return r.V0, r.V1, nil
 }
@@ -169,8 +168,6 @@ type putState struct {
 	Files []PutFile `json:"files"` // the files of the stream (those the console did not already hold)
 }
 
-func putStatePath() (string, error) { return agentPath("xbx_put.json") }
-
 func streamKey(files []PutFile) string {
 	h := crc32.NewIEEE()
 	for _, f := range files {
@@ -180,23 +177,15 @@ func streamKey(files []PutFile) string {
 }
 
 func loadPutState() *putState {
-	p, err := putStatePath()
-	if err != nil {
-		return nil
-	}
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return nil
-	}
 	var st putState
-	if json.Unmarshal(b, &st) != nil {
-		return nil
+	if p, err := agentPath("xbx_put.json"); err == nil && readJSON(p, &st) {
+		return &st
 	}
-	return &st
+	return nil
 }
 
 func savePutState(st *putState) {
-	p, err := putStatePath()
+	p, err := agentPath("xbx_put.json")
 	if err != nil {
 		return
 	}
@@ -204,8 +193,7 @@ func savePutState(st *putState) {
 		os.Remove(p)
 		return
 	}
-	b, _ := json.Marshal(st)
-	os.WriteFile(p, b, 0o644)
+	writeJSON(p, st, false)
 }
 
 // PutResult is what a put did.
@@ -534,12 +522,16 @@ func localFiles(local, remote string, isDir bool) ([]PutFile, error) {
 	return out, err
 }
 
-// Rename moves a console file over another name (the console renames over an existing target,
-// keeping the old one aside until the new one has the name).
-func (s *Session) Rename(from, to string, deadline time.Time) error {
+func (s *Session) rename(from, to string, isDir uint32, deadline time.Time) error {
 	if err := s.savesGuard(from, to); err != nil {
 		return err
 	}
-	_, err := s.X.RunJob(jobRename, 0, 0, []string{from, to}, s.Bulk, deadline)
+	_, err := s.X.RunJob(jobRename, isDir, 0, []string{from, to}, s.Bulk, deadline)
 	return err
+}
+
+// Rename moves a console file over another name (the console renames over an existing target,
+// keeping the old one aside until the new one has the name).
+func (s *Session) Rename(from, to string, deadline time.Time) error {
+	return s.rename(from, to, 0, deadline)
 }

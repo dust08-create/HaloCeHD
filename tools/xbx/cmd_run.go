@@ -12,7 +12,7 @@ func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay 
 	}
 	b, err := os.ReadFile(pos[0])
 	if err != nil {
-		return c.Refuse("no-script", err.Error(), nil)
+		return c.RefuseErr("no-script", err)
 	}
 	lines, err := parseScript(string(b))
 	if err != nil {
@@ -22,7 +22,7 @@ func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay 
 		return c.Refuse("bad-script", pos[0]+" has no commands", nil)
 	}
 	if _, err := sizeCode(size); err != nil {
-		return c.Refuse("bad-size", err.Error(), nil)
+		return c.RefuseErr("bad-size", err)
 	}
 	if replay && lookEvery == 0 {
 		lookEvery = 1
@@ -65,6 +65,15 @@ The first line that fails (exit code not 0) stops the run unless --keep-going. T
 every step and the look paths: open two or three of them to confirm the script flowed as intended
 (right menu, right level, the effect on screen) without running it again.`
 
+func runSetup(replay bool) func(*flag.FlagSet) func(*Ctx, []string) int {
+	return func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		every := fs.Int("look-every", 0, "a picture after every Nth step")
+		keep := fs.Bool("keep-going", false, "do not stop at a failed step")
+		size := fs.String("size", "tiny", "size of the pictures")
+		return func(c *Ctx, pos []string) int { return runCmd(c, pos, *every, *keep, *size, replay) }
+	}
+}
+
 func init() {
 	register(&Cmd{
 		Name:  "run",
@@ -80,12 +89,7 @@ Example:
   xbx --ticket 632 run tools/xbx/scripts/menu_a30.xbx --look-every 3
 
 Exit codes: 0 every step ok; 1 a step failed (the run stopped); 2 refused (no script, bad script); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			every := fs.Int("look-every", 0, "a picture after every Nth step")
-			keep := fs.Bool("keep-going", false, "do not stop at a failed step")
-			size := fs.String("size", "tiny", "size of the look-every pictures")
-			return func(c *Ctx, pos []string) int { return runCmd(c, pos, *every, *keep, *size, false) }
-		},
+		Setup: runSetup(false),
 	})
 	register(&Cmd{
 		Name:  "replay",
@@ -99,11 +103,6 @@ Example:
   xbx --ticket 632 replay tools/xbx/scripts/camo.xbx
 
 Exit codes: as run.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
-			every := fs.Int("look-every", 0, "a picture after every Nth step (default 1)")
-			keep := fs.Bool("keep-going", false, "do not stop at a failed step")
-			size := fs.String("size", "tiny", "size of the pictures")
-			return func(c *Ctx, pos []string) int { return runCmd(c, pos, *every, *keep, *size, true) }
-		},
+		Setup: runSetup(true),
 	})
 }

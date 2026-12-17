@@ -49,14 +49,14 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 					return rc
 				}
 				for _, p := range pos {
-					if !needsSymbols(specsOf([]string{p})[0]) {
+					if !needsSymbols(specOf(p)) {
 						if _, err := parsePokeSpec(p, nil); err != nil {
-							return c.Refuse("bad-target", err.Error(), nil)
+							return c.RefuseErr("bad-target", err)
 						}
 					} else if _, v, ok := strings.Cut(p, "="); !ok {
 						return c.Refuse("bad-target", fmt.Sprintf("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", p), nil)
 					} else if _, err := parseValue(v); err != nil {
-						return c.Refuse("bad-target", err.Error(), nil)
+						return c.RefuseErr("bad-target", err)
 					}
 				}
 				return c.withSession(func(s *Session) int {
@@ -68,7 +68,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 					for _, p := range pos {
 						r, err := parsePokeSpec(p, sym)
 						if err != nil {
-							return c.Refuse("bad-target", err.Error(), nil)
+							return c.RefuseErr("bad-target", err)
 						}
 						if *code && len(r.Data) > 64 {
 							return c.Refuse("too-long", fmt.Sprintf("%q: a code poke writes at most 64 bytes", p), nil)
@@ -78,7 +78,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 					if sym != nil {
 						if t, terr := s.Symbols(); terr == nil {
 							for i, p := range pos {
-								name, _, _ := strings.Cut(specsOf([]string{p})[0], "+")
+								name, _, _ := strings.Cut(specOf(p), "+")
 								if why := detBitRefusal(name, reqs[i].Data, t); why != "" {
 									return c.Refuse("det-ctr-needed", why, nil)
 								}

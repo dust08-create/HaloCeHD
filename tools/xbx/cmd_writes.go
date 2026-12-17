@@ -49,36 +49,42 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 	}
 	r, ok, err := s.X.peek1(ka, 4, s.Deadline)
 	if err != nil {
-		return 0, 0, "", err
+		return
 	}
 	if !ok {
-		return 0, 0, fmt.Sprintf("ks_stats (%#x) is not readable: not a --det-ctr dev build?", ka), nil
+		refusal = fmt.Sprintf("ks_stats (%#x) is not readable: not a --det-ctr dev build?", ka)
+		return
 	}
 	blk := binary.LittleEndian.Uint32(r)
 	if blk == 0 {
-		return 0, 0, "ks_stats is 0: this kernel has no stats block (stock, Cerbios or an older OXOS), so there is no write level to set", nil
+		refusal = "ks_stats is 0: this kernel has no stats block (stock, Cerbios or an older OXOS), so there is no write level to set"
+		return
 	}
 	h, ok, err := s.X.peek1(blk, 8, s.Deadline)
 	if err != nil {
-		return 0, 0, "", err
+		return
 	}
 	if !ok {
-		return 0, 0, fmt.Sprintf("the stats block at %#x is not readable", blk), nil
+		refusal = fmt.Sprintf("the stats block at %#x is not readable", blk)
+		return
 	}
 	magic, size := binary.LittleEndian.Uint32(h), binary.LittleEndian.Uint32(h[4:])
 	if magic != statsMagic {
-		return 0, 0, fmt.Sprintf("ks_stats points at %#x but the header there reads %#08x, not the stats magic %#08x: refusing to write", blk, magic, uint32(statsMagic)), nil
+		refusal = fmt.Sprintf("ks_stats points at %#x but the header there reads %#08x, not the stats magic %#08x: refusing to write", blk, magic, uint32(statsMagic))
+		return
 	}
 	if size < statsMinSize {
-		return 0, 0, fmt.Sprintf("the stats block at %#x says it is %#x bytes, too short to hold WritesOn (needs %#x): refusing to write", blk, size, statsMinSize), nil
+		refusal = fmt.Sprintf("the stats block at %#x says it is %#x bytes, too short to hold WritesOn (needs %#x): refusing to write", blk, size, statsMinSize)
+		return
 	}
 	addr = blk + writesOnOff
 	l, ok, err := s.X.peek1(addr, 1, s.Deadline)
 	if err != nil {
-		return 0, 0, "", err
+		return
 	}
 	if !ok {
-		return 0, 0, fmt.Sprintf("WritesOn (%#x) is not readable", addr), nil
+		refusal = fmt.Sprintf("WritesOn (%#x) is not readable", addr)
+		return
 	}
 	return addr, l[0], "", nil
 }
@@ -97,12 +103,7 @@ func setWriteLevel(s *Session, want byte) (addr uint32, old, now byte, refusal s
 		now = old
 		return
 	}
-	sts, err := s.X.Poke([]PokeReq{{addr, []byte{want}}}, s.Deadline)
-	if err != nil {
-		return
-	}
-	if sts[0] != 0 {
-		err = fmt.Errorf("writing WritesOn (%#x): %s", addr, pokeStatusText(sts[0]))
+	if err = s.X.poke1(addr, []byte{want}, fmt.Sprintf("writing WritesOn (%#x)", addr), s.Deadline); err != nil {
 		return
 	}
 	b, ok, err := s.X.peek1(addr, 1, s.Deadline)

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -108,7 +107,7 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 				if *show {
 					b, err := os.ReadFile(p)
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					text += "\n" + string(b)
 				}
@@ -122,17 +121,11 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 
 // mapMeta is what map.json of a map folder says (commit, source), "" when unreadable.
 func mapMeta(dir string) (commit, source string) {
-	raw, err := os.ReadFile(filepath.Join(dir, "map.json"))
-	if err != nil {
-		return "", ""
-	}
 	var m struct {
 		Commit string `json:"commit"`
 		Source string `json:"source"`
 	}
-	if json.Unmarshal(raw, &m) != nil {
-		return "", ""
-	}
+	readJSON(filepath.Join(dir, "map.json"), &m)
 	return m.Commit, m.Source
 }
 

@@ -57,12 +57,8 @@ func init() {
 // oxosAllowRules parses the allow file: "<path or prefix/> rule rule ..." per line, `#` starts a comment.
 func oxosAllowRules(text string) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
-	for _, l := range strings.Split(text, "\n") {
-		l, _, _ = strings.Cut(l, "#")
-		f := strings.Fields(l)
-		if len(f) == 0 {
-			continue
-		}
+	for _, ln := range dataLines(text, strings.TrimSpace, true) {
+		f := strings.Fields(ln.text)
 		m := out[f[0]]
 		if m == nil {
 			m = map[string]bool{}

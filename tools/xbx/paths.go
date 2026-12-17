@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -73,6 +74,39 @@ func agentPath(parts ...string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(append([]string{a}, parts...)...), nil
+}
+
+func readJSON(path string, dst any) bool {
+	b, err := os.ReadFile(path)
+	return err == nil && json.Unmarshal(b, dst) == nil
+}
+
+func readAgentJSON(name string, dst any) string {
+	p, err := agentPath(name)
+	if err != nil {
+		return ""
+	}
+	readJSON(p, dst)
+	return p
+}
+
+func writeJSON(path string, v any, indent bool) {
+	var b []byte
+	if indent {
+		b, _ = json.MarshalIndent(v, "", "  ")
+	} else {
+		b, _ = json.Marshal(v)
+	}
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, b, 0o644) == nil {
+		os.Rename(tmp, path)
+	}
+}
+
+func writeAgentJSON(name string, v any) {
+	if p, err := agentPath(name); err == nil {
+		writeJSON(p, v, false)
+	}
 }
 
 // repoFile finds a repo-relative path: first in the working directory's tree (a worktree

@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -100,9 +99,7 @@ func addConsoleTags(p map[string]bool) {
 
 func readImageMap(dir, name string) map[string]imageEntry {
 	m := map[string]imageEntry{}
-	if b, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
-		json.Unmarshal(b, &m)
-	}
+	readJSON(filepath.Join(dir, name), &m)
 	return m
 }
 
@@ -458,27 +455,15 @@ type consoleTag struct {
 	At      string `json:"at,omitempty"`
 }
 
-func consoleTagsPath() string { p, _ := agentPath("xbx_console_tags.json"); return p }
-
 func loadConsoleTags() map[string]consoleTag {
 	m := map[string]consoleTag{}
-	if p := consoleTagsPath(); p != "" {
-		if b, err := os.ReadFile(p); err == nil {
-			json.Unmarshal(b, &m)
-		}
-	}
+	readAgentJSON("xbx_console_tags.json", &m)
 	return m
 }
 
 func saveConsoleTags(m map[string]consoleTag) {
-	p := consoleTagsPath()
-	if p == "" {
-		return
-	}
-	b, _ := json.MarshalIndent(m, "", "  ")
-	tmp := p + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		os.Rename(tmp, p)
+	if p, err := agentPath("xbx_console_tags.json"); err == nil {
+		writeJSON(p, m, true)
 	}
 }
 
@@ -612,8 +597,7 @@ func gcRotate(rule gcRule, roots []string, dry bool, res GCResult) GCResult {
 
 // gcAll runs every rule (or only the kind). It also reports stale symbol copies.
 func gcAll(rules []gcRule, only string, dry bool, now time.Time) []GCResult {
-	roots := gcRoots()
-	prot := gcProtectedTags()
+	roots, prot, deployed := gcRoots(), gcProtectedTags(), gcDeployedTags()
 	var out []GCResult
 	fresh := map[string]bool{}
 	for _, r := range rules {
@@ -624,11 +608,11 @@ func gcAll(rules []gcRule, only string, dry bool, now time.Time) []GCResult {
 		if r.Mode == "tags" {
 			if a, err := agentDir(); err == nil {
 				r.SymsDir = filepath.Join(a, "syms")
-				r.Deployed = gcDeployedTags()
+				r.Deployed = deployed
 			}
 		}
 		if r.Mode == "tagdirs" {
-			r.Deployed = gcDeployedTags()
+			r.Deployed = deployed
 			r.BuildsDir = r.Dir // placeholder replaced below
 			if bd, err := gcResolve("builds:"); err == nil {
 				r.BuildsDir = bd
@@ -691,17 +675,9 @@ func fileSum(p string) [32]byte {
 
 // ---- automatic hooks ----
 
-func gcStatePath() string { p, _ := agentPath("gc_state.json"); return p }
-
 func readGCState() (string, map[string]int64) {
-	p := gcStatePath()
 	m := map[string]int64{}
-	if p != "" {
-		if b, err := os.ReadFile(p); err == nil {
-			json.Unmarshal(b, &m)
-		}
-	}
-	return p, m
+	return readAgentJSON("gc_state.json", &m), m
 }
 
 func gcDue(kind string, now time.Time) bool {
@@ -723,11 +699,7 @@ func gcMark(kinds []string, now time.Time) {
 	for _, k := range kinds {
 		m[k] = now.Unix()
 	}
-	b, _ := json.Marshal(m)
-	tmp := p + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		os.Rename(tmp, p)
-	}
+	writeJSON(p, m, false)
 }
 
 // gcAfterWrite is the one line a writer calls after it wrote a file of this kind. It never fails

@@ -597,6 +597,12 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 	} else if !errors.Is(err, errTimeout) {
 		return err
 	}
+	stalled := func() error {
+		if time.Since(lastProg) > cfg.Stall {
+			return fmt.Errorf("put stalled at block %d of %d: no progress for %v: %w", rxc, nblk, cfg.Stall, errTimeout)
+		}
+		return nil
+	}
 	for rxc < nblk {
 		limit := min(nblk, rxc+W, comm+ring)
 		var toSend []int
@@ -628,8 +634,8 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			}
 			st.Lossy++
 			W = cfg.nextWin(W, true)
-			if time.Since(lastProg) > cfg.Stall {
-				return fmt.Errorf("put stalled at block %d of %d: no progress for %v: %w", rxc, nblk, cfg.Stall, errTimeout)
+			if err := stalled(); err != nil {
+				return err
 			}
 			if !deadline.IsZero() && time.Now().After(deadline) {
 				return errTimeout
@@ -656,8 +662,8 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		} else {
 			W = cfg.nextWin(W, false)
 		}
-		if time.Since(lastProg) > cfg.Stall {
-			return fmt.Errorf("put stalled at block %d of %d: no progress for %v: %w", rxc, nblk, cfg.Stall, errTimeout)
+		if err := stalled(); err != nil {
+			return err
 		}
 	}
 	return nil

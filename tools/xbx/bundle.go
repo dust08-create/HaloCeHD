@@ -76,6 +76,14 @@ func normRemote(p string) string {
 	return p
 }
 
+func checkRemote(p string, allowEmpty bool) (string, error) {
+	n := normRemote(p)
+	if n == "" && allowEmpty {
+		return "", nil
+	}
+	return n, checkRemoteName(n)
+}
+
 // PutFile is one file of an upload.
 type PutFile struct {
 	Local  string

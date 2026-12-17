@@ -281,15 +281,11 @@ type badLine struct {
 
 func parsePathFuncAllow(text string) pathFuncAllow {
 	out := pathFuncAllow{Allow: map[string]string{}}
-	for i, line := range strings.Split(text, "\n") {
-		s := pyStrip(line)
-		if s == "" || strings.HasPrefix(s, "#") {
-			continue
-		}
-		key, reason, _ := strings.Cut(s, " ")
+	for _, ln := range dataLines(text, pyStrip, false) {
+		key, reason, _ := strings.Cut(ln.text, " ")
 		reason = pyStrip(reason)
 		if !strings.Contains(key, ":") || reason == "" {
-			out.Bad = append(out.Bad, badLine{i + 1, s})
+			out.Bad = append(out.Bad, badLine{ln.no, ln.text})
 		} else {
 			out.Allow[key] = reason
 		}

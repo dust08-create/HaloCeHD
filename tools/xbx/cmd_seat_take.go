@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"os"
@@ -69,27 +70,21 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 				if ttlSet && *ttl <= 0 {
 					return c.Refuse("bad-ttl", "--ttl-min must be more than 0", nil)
 				}
-				h := *holder
-				if h == "" {
-					h = os.Getenv("XBX_HOLDER")
-				}
-				if h == "" {
-					h = "ticket-" + c.Ticket
-				}
+				h := cmp.Or(*holder, os.Getenv("XBX_HOLDER"), "ticket-"+c.Ticket)
 				c.Detail = "holder=" + h
 				t, err := loadTimings()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				ttlMin := *ttl
 				if !ttlSet {
 					if ttlMin, err = t.Int("seat_ttl_min"); err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 				}
 				env, err := realSeatEnv()
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				life := time.Duration(ttlMin) * time.Minute
 				now := env.Now()
@@ -104,7 +99,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 					res, err = env.Take(want, env.bookSeat)
 				}
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				if res.Queue != nil {
 					return c.Refuse("seat-queued", fmt.Sprintf("ticket %s is waiting for the console seat and asked first; use --wait SECS to queue behind it", res.Queue.Ticket),

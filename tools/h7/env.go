@@ -34,9 +34,12 @@ type Env struct {
 	Clock     Clock
 	Merged    bool // the checks run in the temporary merge worktree of gate --merge (the merge result, not the branch)
 
-	notesMu sync.Mutex
-	notes   map[string][]string
-	stage   atomic.Pointer[buildStage] // the build stage's result, set by the `build` check (gate_stage.go)
+	notesMu  sync.Mutex
+	notes    map[string][]string
+	stage    atomic.Pointer[buildStage] // the build stage's result, set by the `build` check (gate_stage.go)
+	treeOnce sync.Once
+	tree     *fileTree
+	treeErr  error
 }
 
 // Note records a fact a check reports whatever its verdict (shown under the verdict line and in the JSON).

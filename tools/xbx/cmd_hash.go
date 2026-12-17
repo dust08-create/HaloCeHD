@@ -35,9 +35,9 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 				}
 				var names []string
 				for _, p := range pos {
-					n := normRemote(p)
-					if err := checkRemoteName(n); err != nil {
-						return c.Refuse("bad-name", err.Error(), nil)
+					n, err := checkRemote(p, false)
+					if err != nil {
+						return c.RefuseErr("bad-name", err)
 					}
 					names = append(names, n)
 				}
@@ -46,7 +46,7 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 				if *against != "" {
 					var err error
 					if lsize, lcrc, err = crcFile(*against); err != nil {
-						return c.Refuse("bad-file", err.Error(), nil)
+						return c.RefuseErr("bad-file", err)
 					}
 				}
 				return c.withSession(func(s *Session) int {

@@ -74,6 +74,23 @@ func (t *fileTree) Text(ctx context.Context, rel string) (string, error) {
 	return t.cache[rel], nil
 }
 
+func (t *fileTree) requireTexts(ctx context.Context, rule string, paths ...string) ([]string, []Finding, error) {
+	for _, p := range paths {
+		if !t.set[p] {
+			return nil, []Finding{{File: p, Rule: rule, Msg: "file is missing", Fix: "restore " + p + " from main"}}, nil
+		}
+	}
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		s, err := t.Text(ctx, p)
+		if err != nil {
+			return nil, nil, err
+		}
+		out[i] = s
+	}
+	return out, nil, nil
+}
+
 // Under lists the files below dir (a path without a trailing slash) whose name has one of the suffixes, skipping
 // any directory named gen (the generated tree), in sorted order.
 func (t *fileTree) Under(dir string, suffixes ...string) []string {
@@ -98,37 +115,44 @@ func normNL(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(strings.TrimPrefix(s, "\uFEFF"), "\r\n", "\n"), "\r", "\n")
 }
 
-// memoMap caches a single-flight computation per key.
-type onceVal[V any] struct {
-	once sync.Once
-	val  V
-	err  error
-}
-type memoMap[K comparable, V any] struct{ m sync.Map }
-
-func (c *memoMap[K, V]) get(k K, fn func() (V, error)) (V, error) {
-	v, _ := c.m.LoadOrStore(k, &onceVal[V]{})
-	o := v.(*onceVal[V])
-	o.once.Do(func() { o.val, o.err = fn() })
-	return o.val, o.err
+type textLine struct {
+	no   int
+	text string
 }
 
-var treeCache memoMap[*Env, *fileTree]
+// dataLines returns 1-based non-empty, non-'#'-comment lines; trim (when non-nil) trims each line after optionally stripping inline '#' comments.
+func dataLines(text string, trim func(string) string, cutHash bool) []textLine {
+	var out []textLine
+	for i, l := range strings.Split(normNL(text), "\n") {
+		if cutHash {
+			l, _, _ = strings.Cut(l, "#")
+		}
+		if trim != nil {
+			l = trim(l)
+		}
+		if l != "" && !strings.HasPrefix(l, "#") {
+			out = append(out, textLine{i + 1, l})
+		}
+	}
+	return out
+}
 
 // treeOf lists the repository once per run; the static checks run in parallel and share it.
 func treeOf(ctx context.Context, e *Env) (*fileTree, error) {
-	return treeCache.get(e, func() (*fileTree, error) {
+	e.treeOnce.Do(func() {
 		var paths []string
 		if e.Mode == ModeGate {
 			b, err := e.Git(ctx, "ls-tree", "-r", "-z", "--name-only", "HEAD")
 			if err != nil {
-				return nil, err
+				e.treeErr = err
+				return
 			}
 			paths = splitNul(b)
 		} else {
 			b, err := e.Git(ctx, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 			if err != nil {
-				return nil, err
+				e.treeErr = err
+				return
 			}
 			for _, p := range splitNul(b) {
 				if _, err := os.Lstat(filepath.Join(e.Root, filepath.FromSlash(p))); err == nil {
@@ -137,8 +161,9 @@ func treeOf(ctx context.Context, e *Env) (*fileTree, error) {
 			}
 			paths = uniq(paths)
 		}
-		return newTree(paths, e.ReadMany), nil
+		e.tree = newTree(paths, e.ReadMany)
 	})
+	return e.tree, e.treeErr
 }
 
 func splitNul(b []byte) []string {

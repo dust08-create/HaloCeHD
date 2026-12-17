@@ -265,14 +265,18 @@ func (s *Session) prepInstall(res *InstallResult) (fileInfo, *instError) {
 	return cur, nil
 }
 
-// Install runs the install. Every step is safe to run again after any stop: it starts by looking at what the disk holds.
-func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*InstallResult, *instError) {
-	res := &InstallResult{CRC: crcKey(img.CRC), Size: img.Size}
-	note := func(f string, a ...any) {
+func stepNotifier(onStep func(string)) func(string, ...any) {
+	return func(f string, a ...any) {
 		if onStep != nil {
 			onStep(fmt.Sprintf(f, a...))
 		}
 	}
+}
+
+// Install runs the install. Every step is safe to run again after any stop: it starts by looking at what the disk holds.
+func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*InstallResult, *instError) {
+	res := &InstallResult{CRC: crcKey(img.CRC), Size: img.Size}
+	note := stepNotifier(onStep)
 	if s.ourKernel() {
 		return nil, refuseInst("own-kernel", "the console runs our own kernel, which refuses disk writes for now: nothing can be installed (use the Cerbios boot)")
 	}
@@ -329,11 +333,7 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 // Restore puts the console's default.xbe_orig back as default.xbe through the staging name default.rst.
 func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult, *instError) {
 	res := &InstallResult{}
-	note := func(f string, a ...any) {
-		if onStep != nil {
-			onStep(fmt.Sprintf(f, a...))
-		}
-	}
+	note := stepNotifier(onStep)
 	if s.ourKernel() {
 		return nil, refuseInst("own-kernel", "the console runs our own kernel, which refuses disk writes for now: nothing can be restored (use the Cerbios boot)")
 	}

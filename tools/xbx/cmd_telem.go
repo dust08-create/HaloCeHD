@@ -82,12 +82,8 @@ func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 	if on {
 		v = 1
 	}
-	sts, err := s.X.Poke([]PokeReq{{addr, []byte{v}}}, s.Soon())
-	if err != nil {
+	if err := s.X.poke1(addr, []byte{v}, "telem_on", s.Soon()); err != nil {
 		return err
-	}
-	if sts[0] != 0 {
-		return fmt.Errorf("telem_on: %s", pokeStatusText(sts[0]))
 	}
 	in, err := s.Timings.Ints("telem_on_wait_ms", "telem_poll_ms")
 	if err != nil {
@@ -273,7 +269,7 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 					}
 					dir, err := telemOutDir(*out, s.Hello.Tag)
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					res, code := c.telemPull(s, infos, want, *capture, dir)
 					if res == nil {
@@ -329,27 +325,26 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 					}
 					cols, err := tailColumns(si, *fields)
 					if err != nil {
-						return c.Refuse("no-field", err.Error(), nil)
+						return c.RefuseErr("no-field", err)
 					}
 					if *capture && si.Kind == xkRing {
 						if err := s.setCapture(infos, true); err != nil {
-							return c.Fail(err.Error())
+							return c.FailErr(err)
 						}
 						defer func() { s.setCapture(infos, false) }()
 					}
 					poll, maxb, err := s.telemCfg()
 					if err != nil {
-						return c.Fail(err.Error())
+						return c.FailErr(err)
 					}
 					fmt.Fprintln(c.Out, strings.Join(colNames(cols), "\t"))
 					end := time.Now().Add(time.Duration(*secs) * time.Second)
 					n := 0
 					if si.Kind == xkRing {
-						r0, err := s.X.Pull(si, 1, 0x7FFFFFFF, s.Soon())
+						cur, err := s.ringCursor(si, true)
 						if err != nil {
 							return c.Fatal(s, err)
 						}
-						cur := r0.Head
 						for time.Now().Before(end) {
 							rp, err := s.X.PullRing(si, cur, maxb, s.Soon())
 							if err != nil {
@@ -445,11 +440,50 @@ type pullOut struct {
 	total int
 }
 
+func (s *Session) ringCursor(si StreamInfo, fromHead bool) (uint32, error) {
+	var arg uint32
+	if fromHead {
+		arg = 0x7FFFFFFF
+	}
+	r, err := s.X.Pull(si, 1, arg, s.Soon())
+	if err != nil {
+		return 0, err
+	}
+	if fromHead {
+		return r.Head, nil
+	}
+	return r.First, nil
+}
+
+func (s *Session) beginCapture(infos []StreamInfo, want bool) (ctr0 map[string]uint64, stop func() error, clean func(), err error) {
+	ctr0, _, err = s.counters(infos)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	turnedOn := false
+	if want && ctr0["telem.on"] == 0 {
+		if err = s.setCapture(infos, true); err != nil {
+			return nil, nil, nil, err
+		}
+		turnedOn = true
+	}
+	stop = func() error {
+		if !turnedOn {
+			return nil
+		}
+		turnedOn = false
+		return s.setCapture(infos, false)
+	}
+	return ctr0, stop, func() { _ = stop() }, nil
+}
+
 // telemPull is the pull command's body: optional capture, the pulls, the files, the summary.
 func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, capture time.Duration, dir string) (*pullOut, int) {
+	fail := func(err error) (*pullOut, int) { return nil, c.FailErr(err) }
+	fatal := func(err error) (*pullOut, int) { return nil, c.Fatal(s, err) }
 	poll, maxb, err := s.telemCfg()
 	if err != nil {
-		return nil, c.Fail(err.Error())
+		return fail(err)
 	}
 	var rings []StreamInfo
 	for _, w := range want {
@@ -457,40 +491,21 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 			rings = append(rings, w)
 		}
 	}
-	ctr0, _, err := s.counters(infos)
+	ctr0, stopCap, cleanCap, err := s.beginCapture(infos, capture > 0 && len(rings) > 0)
 	if err != nil {
-		return nil, c.Fatal(s, err)
+		return fatal(err)
 	}
-	turnedOn := false
-	if capture > 0 && len(rings) > 0 && ctr0["telem.on"] == 0 {
-		if err := s.setCapture(infos, true); err != nil {
-			return nil, c.Fail(err.Error())
-		}
-		turnedOn = true
-		defer func() {
-			if turnedOn {
-				s.setCapture(infos, false)
-			}
-		}()
-	}
+	defer cleanCap()
 	// the start cursor of every ring stream: the console's head now (a capture just started) or the oldest batch it holds
 	cur := map[string]uint32{}
 	lost := map[string]uint32{}
 	recs := map[string][][]byte{}
 	for _, rs := range rings {
-		if capture > 0 {
-			r, err := s.X.Pull(rs, 1, 0x7FFFFFFF, s.Soon())
-			if err != nil {
-				return nil, c.Fatal(s, err)
-			}
-			cur[rs.Name] = r.Head
-		} else {
-			r, err := s.X.Pull(rs, 1, 0, s.Soon())
-			if err != nil {
-				return nil, c.Fatal(s, err)
-			}
-			cur[rs.Name] = r.First
+		c0, err := s.ringCursor(rs, capture > 0)
+		if err != nil {
+			return fatal(err)
 		}
+		cur[rs.Name] = c0
 	}
 	pullAll := func() error {
 		for _, rs := range rings {
@@ -508,27 +523,24 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	if capture > 0 {
 		for time.Since(t0) < capture {
 			if err := pullAll(); err != nil {
-				return nil, c.Fatal(s, err)
+				return fatal(err)
 			}
 			time.Sleep(poll)
 		}
-		if turnedOn {
-			if err := s.setCapture(infos, false); err != nil {
-				return nil, c.Fail(err.Error())
-			}
-			turnedOn = false
+		if err := stopCap(); err != nil {
+			return fail(err)
 		}
 	}
 	if err := pullAll(); err != nil {
-		return nil, c.Fatal(s, err)
+		return fatal(err)
 	}
 	took := time.Since(t0)
 	ctr1, _, err := s.counters(infos)
 	if err != nil {
-		return nil, c.Fatal(s, err)
+		return fatal(err)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, c.Fail(err.Error())
+		return fail(err)
 	}
 	out := &pullOut{json: map[string]any{"ok": true, "build_tag": s.Hello.Tag, "dir": dir, "seconds": took.Seconds()}}
 	var b strings.Builder
@@ -543,7 +555,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 		default:
 			r, err := s.X.Pull(w, 0, 0, s.Soon())
 			if err != nil {
-				return nil, c.Fatal(s, err)
+				return fatal(err)
 			}
 			if r.Count == 1 {
 				rows = append(rows, w.Row(r.Recs))
@@ -551,7 +563,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 		}
 		p := filepath.Join(dir, w.Name+".tsv")
 		if err := writeTSV(p, w.Header(), rows); err != nil {
-			return nil, c.Fail(err.Error())
+			return fail(err)
 		}
 		files[w.Name] = p
 		out.total += len(rows)

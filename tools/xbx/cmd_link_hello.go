@@ -33,7 +33,7 @@ Exit codes: 0 console answered; 1 failed; 2 refused (no seat, seat held by anoth
 			return c.withSession(func(s *Session) int {
 				n, err := s.Timings.Int("xl_hello_tries")
 				if err != nil {
-					return c.Fail(err.Error())
+					return c.FailErr(err)
 				}
 				var rtts []float64
 				var lastErr error
