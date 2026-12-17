@@ -81,9 +81,7 @@ type rttEst struct {
 // backoff records that a command had to wait rto and resend.
 func (e *rttEst) backoff(rto time.Duration) {
 	e.mu.Lock()
-	if rto > e.boff {
-		e.boff = rto
-	}
+	e.boff = max(e.boff, rto)
 	e.mu.Unlock()
 }
 
@@ -112,10 +110,7 @@ func (e *rttEst) RTO() time.Duration {
 	if e.have {
 		base = e.srtt + time.Duration(e.cfg.K)*e.rvar
 	}
-	if e.boff > base {
-		base = e.boff
-	}
-	return max(e.cfg.Min, min(base, e.cfg.Max))
+	return max(e.cfg.Min, min(max(base, e.boff), e.cfg.Max))
 }
 
 type xlReply struct {
@@ -229,21 +224,21 @@ func (x *XL) RTO() time.Duration { return x.est.RTO() }
 
 func (x *XL) handle(p rxPkt) {
 	d := p.data
-	if len(d) < xlHdr || string(d[:4]) != "XLNK" || binary.LittleEndian.Uint16(d[6:])&1 == 0 || !acceptSource(p.from, x.cip) {
+	if len(d) < xlHdr || string(d[:4]) != "XLNK" || le16(d, 6)&1 == 0 || !acceptSource(p.from, x.cip) {
 		return
 	}
 	if d[4] != xlVer {
 		x.foreignVer.Store(uint32(d[4]))
 		return
 	}
-	if binary.LittleEndian.Uint32(d[8:]) != x.session {
+	if le32(d, 8) != x.session {
 		return
 	}
 	if s := x.sink.Load(); s != nil && (d[5] == s.dataOp || d[5] == s.reqOp) {
 		s.put(bulkPkt{op: d[5], p: d[xlHdr:], at: p.at})
 		return
 	}
-	seq := binary.LittleEndian.Uint32(d[12:])
+	seq := le32(d, 12)
 	x.mu.Lock()
 	w := x.pending[seq]
 	x.mu.Unlock()
@@ -321,9 +316,7 @@ func (x *XL) Do(op byte, payload []byte, deadline time.Time, bcast bool) (xlResu
 			t.Stop()
 			return xlResult{Resends: attempt}, net.ErrClosed
 		}
-		if rto *= 2; rto > x.est.cfg.Max {
-			rto = x.est.cfg.Max
-		}
+		rto = min(rto*2, x.est.cfg.Max)
 		x.est.backoff(rto) // Karn: the next command starts from this timer until a clean exchange samples again
 		if !time.Now().Before(deadline) {
 			return xlResult{Resends: attempt + 1}, errTimeout
@@ -339,7 +332,7 @@ func (x *XL) Call(op byte, payload []byte, deadline time.Time) (xlResult, error)
 		if err != nil {
 			return res, err
 		}
-		if len(res.Payload) >= 4 && binary.LittleEndian.Uint32(res.Payload) == xlENoSess && tries < x.est.cfg.Rehello {
+		if len(res.Payload) >= 4 && le32(res.Payload, 0) == xlENoSess && tries < x.est.cfg.Rehello {
 			if _, _, err := x.Hello(deadline); err != nil {
 				return res, err
 			}
@@ -368,7 +361,7 @@ func check(op byte, res xlResult) ([]byte, error) {
 	if len(res.Payload) < 4 {
 		return nil, fmt.Errorf("op %d: reply of %d bytes has no status", op, len(res.Payload))
 	}
-	if st := binary.LittleEndian.Uint32(res.Payload); st != 0 {
+	if st := le32(res.Payload, 0); st != 0 {
 		return nil, &xlError{op, st}
 	}
 	return res.Payload, nil

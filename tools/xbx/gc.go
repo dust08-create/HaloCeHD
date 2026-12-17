@@ -64,13 +64,13 @@ func hasKeepDir(p string) bool {
 func keepBuildSyms(dir string, u gcUnit) error {
 	d := filepath.Join(dir, u.Name)
 	for _, ext := range []string{".nm", ".map"} {
-		src := ""
+		src, dst := "", filepath.Join(d, u.Name+ext)
 		for _, p := range u.Paths {
 			if filepath.Base(p) == u.Name+ext {
 				src = p
 			}
 		}
-		if src == "" || exists(filepath.Join(d, u.Name+ext)) {
+		if src == "" || exists(dst) {
 			continue
 		}
 		b, err := os.ReadFile(src)
@@ -80,11 +80,11 @@ func keepBuildSyms(dir string, u gcUnit) error {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(d, u.Name+ext), b, 0o644); err != nil {
+		if err := os.WriteFile(dst, b, 0o644); err != nil {
 			return err
 		}
 		if fi, err := os.Stat(src); err == nil { // keep the build's age: the syms rule orders by it
-			os.Chtimes(filepath.Join(d, u.Name+ext), fi.ModTime(), fi.ModTime())
+			os.Chtimes(dst, fi.ModTime(), fi.ModTime())
 		}
 	}
 	return nil
@@ -167,38 +167,23 @@ func loadGCRules() ([]gcRule, error) {
 
 func parseGCRow(r map[string]string) (gcRule, error) {
 	g := gcRule{Kind: r["kind"], Folder: r["folder"], Mode: r["mode"], Pattern: r["pattern"]}
-	num := func(col string) (int64, error) {
-		v := strings.TrimSpace(r[col])
-		if v == "" || v == "-" {
-			return 0, nil
+	var nums [3]int64
+	for i, col := range [3]string{"max_mb", "max_age_days", "keep_newest"} {
+		if v := strings.TrimSpace(r[col]); v != "" && v != "-" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 0 {
+				return g, fmt.Errorf("data/gc.tsv %s: %s %q: want a whole number", g.Kind, col, v)
+			}
+			nums[i] = n
 		}
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n < 0 {
-			return 0, fmt.Errorf("data/gc.tsv %s: %s %q: want a whole number", g.Kind, col, v)
-		}
-		return n, nil
 	}
-	mb, err := num("max_mb")
-	if err != nil {
-		return g, err
-	}
-	days, err := num("max_age_days")
-	if err != nil {
-		return g, err
-	}
-	keep, err := num("keep_newest")
-	if err != nil {
-		return g, err
-	}
-	g.Max, g.Age, g.Keep = mb<<20, time.Duration(days)*24*time.Hour, int(keep)
+	g.Max, g.Age, g.Keep = nums[0]<<20, time.Duration(nums[1])*24*time.Hour, int(nums[2])
 	for _, a := range strings.Split(r["after"], ",") {
 		if a = strings.TrimSpace(a); a != "" && a != "-" {
 			g.After = append(g.After, a)
 		}
 	}
-	switch g.Mode {
-	case "files", "dirs", "rotate", "tags", "tagdirs":
-	default:
+	if !slices.Contains([]string{"files", "dirs", "rotate", "tags", "tagdirs"}, g.Mode) {
 		return g, fmt.Errorf("data/gc.tsv %s: mode %q: want files, dirs, rotate, tags or tagdirs", g.Kind, g.Mode)
 	}
 	if g.Kind == "" || g.Folder == "" || g.Pattern == "" {
@@ -247,20 +232,12 @@ func isUnder(root, p string) bool {
 
 // gcSafe says whether path may be deleted for a rule over dir, inside one of roots.
 func gcSafe(roots []string, dir, path string) bool {
-	if !isUnder(dir, path) {
-		return false
-	}
-	ok := false
-	for _, r := range roots {
-		if isUnder(r, path) {
-			ok = true
-		}
-	}
-	if !ok {
+	if !isUnder(dir, path) || !slices.ContainsFunc(roots, func(r string) bool { return isUnder(r, path) }) {
 		return false
 	}
 	for _, part := range strings.Split(filepath.ToSlash(filepath.Clean(path)), "/") {
-		if strings.EqualFold(part, "keep") || strings.EqualFold(part, ".git") || strings.EqualFold(part, ".claude") {
+		switch strings.ToLower(part) {
+		case "keep", ".git", ".claude":
 			return false
 		}
 	}
@@ -301,23 +278,19 @@ func gcList(rule gcRule) ([]gcUnit, error) {
 	}
 	var us []gcUnit
 	switch rule.Mode {
-	case "files":
+	case "files", "dirs", "tagdirs":
+		wantDir := rule.Mode != "files"
 		for _, e := range ents {
-			if m := globAny(rule.Pattern, e.Name()); !m || e.IsDir() {
-				continue
-			}
-			if fi, err := e.Info(); err == nil {
-				us = append(us, gcUnit{Name: e.Name(), Paths: []string{filepath.Join(rule.Dir, e.Name())}, Size: fi.Size(), Mod: fi.ModTime()})
-			}
-		}
-	case "dirs", "tagdirs":
-		for _, e := range ents {
-			if m := globAny(rule.Pattern, e.Name()); !m || !e.IsDir() {
+			if e.IsDir() != wantDir || !globAny(rule.Pattern, e.Name()) {
 				continue
 			}
 			p := filepath.Join(rule.Dir, e.Name())
-			sz, mod := dirSize(p)
-			us = append(us, gcUnit{Name: e.Name(), Paths: []string{p}, Size: sz, Mod: mod, Flav: flavour(e.Name())})
+			if wantDir {
+				sz, mod := dirSize(p)
+				us = append(us, gcUnit{Name: e.Name(), Paths: []string{p}, Size: sz, Mod: mod, Flav: flavour(e.Name())})
+			} else if fi, err := e.Info(); err == nil {
+				us = append(us, gcUnit{Name: e.Name(), Paths: []string{p}, Size: fi.Size(), Mod: fi.ModTime()})
+			}
 		}
 	case "tags":
 		by := map[string]*gcUnit{}
@@ -437,10 +410,8 @@ func gcProtectedTags() map[string]bool {
 		imgs = append(imgs, e)
 	}
 	sort.Slice(imgs, func(i, j int) bool { return imgs[i].At > imgs[j].At })
-	for i, e := range imgs {
-		if i < 3 {
-			p[e.Tag] = true
-		}
+	for _, e := range imgs[:min(3, len(imgs))] {
+		p[e.Tag] = true
 	}
 	addConsoleTags(p)
 	return p
@@ -483,11 +454,10 @@ func gcRunRule(rule gcRule, roots []string, now time.Time, protected map[string]
 		return gcRotate(rule, roots, dry, res)
 	}
 	units, err := gcList(rule)
-	if os.IsNotExist(err) {
-		return res // the folder is not made yet: nothing to clean, but the kind still shows
-	}
 	if err != nil {
-		res.Notes = append(res.Notes, err.Error())
+		if !os.IsNotExist(err) {
+			res.Notes = append(res.Notes, err.Error())
+		}
 		return res
 	}
 	for _, u := range units {
@@ -548,10 +518,11 @@ func gcRotate(rule gcRule, roots []string, dry bool, res GCResult) GCResult {
 		}
 		return -1
 	}
+	rot := func(i int) string { return base + "." + strconv.Itoa(i) }
 	for i := 0; i <= rule.Keep+1; i++ {
 		p := base
 		if i > 0 {
-			p = base + "." + strconv.Itoa(i)
+			p = rot(i)
 		}
 		if s := size(p); s >= 0 {
 			res.UnitsBefore++
@@ -574,14 +545,14 @@ func gcRotate(rule gcRule, roots []string, dry bool, res GCResult) GCResult {
 		res.Failed++
 		return res
 	}
-	last := base + "." + strconv.Itoa(rule.Keep)
 	if rule.Keep >= 1 {
+		last := rot(rule.Keep)
 		if s := size(last); s >= 0 && os.Remove(last) == nil {
 			res.UnitsFreed++
 			res.BytesFreed += s
 		}
 		for i := rule.Keep - 1; i >= 1; i-- {
-			gcRename(base+"."+strconv.Itoa(i), base+"."+strconv.Itoa(i+1))
+			gcRename(rot(i), rot(i+1))
 		}
 		if err := gcRename(tmp, base+".1"); err != nil {
 			res.Failed++
@@ -645,12 +616,13 @@ func staleSyms(buildsDir, symsRoot string) []string {
 		}
 		tag := e.Name()
 		for _, ext := range []string{".nm", ".map"} {
-			b, err1 := os.Stat(filepath.Join(buildsDir, tag+ext))
-			k, err2 := os.Stat(filepath.Join(symsRoot, tag, tag+ext))
+			bp, kp := filepath.Join(buildsDir, tag+ext), filepath.Join(symsRoot, tag, tag+ext)
+			b, err1 := os.Stat(bp)
+			k, err2 := os.Stat(kp)
 			if err1 != nil || err2 != nil || !b.ModTime().After(k.ModTime()) {
 				continue
 			}
-			if b.Size() != k.Size() || fileSum(filepath.Join(buildsDir, tag+ext)) != fileSum(filepath.Join(symsRoot, tag, tag+ext)) {
+			if b.Size() != k.Size() || fileSum(bp) != fileSum(kp) {
 				stale = append(stale, tag)
 				break
 			}
@@ -661,16 +633,11 @@ func staleSyms(buildsDir, symsRoot string) []string {
 }
 
 func fileSum(p string) [32]byte {
-	f, err := os.Open(p)
+	b, err := os.ReadFile(p)
 	if err != nil {
 		return [32]byte{}
 	}
-	defer f.Close()
-	h := sha256.New()
-	io.Copy(h, f)
-	var s [32]byte
-	copy(s[:], h.Sum(nil))
-	return s
+	return sha256.Sum256(b)
 }
 
 // ---- automatic hooks ----
@@ -682,13 +649,8 @@ func readGCState() (string, map[string]int64) {
 
 func gcDue(kind string, now time.Time) bool {
 	p, m := readGCState()
-	if p == "" {
-		return false
-	}
-	if t, ok := m[kind]; ok && now.Sub(time.Unix(t, 0)) < gcThrottle && now.After(time.Unix(t, 0)) {
-		return false
-	}
-	return true
+	t, ok := m[kind]
+	return p != "" && !(ok && now.Sub(time.Unix(t, 0)) < gcThrottle && now.After(time.Unix(t, 0)))
 }
 
 func gcMark(kinds []string, now time.Time) {
@@ -722,17 +684,14 @@ func gcAuto(w io.Writer, pick func(gcRule) bool) {
 		return
 	}
 	var sel []gcRule
+	var kinds []string
 	for _, r := range rules {
 		if pick(r) && gcDue(r.Kind, now) {
-			sel = append(sel, r)
+			sel, kinds = append(sel, r), append(kinds, r.Kind)
 		}
 	}
 	if len(sel) == 0 {
 		return
-	}
-	var kinds []string
-	for _, r := range sel {
-		kinds = append(kinds, r.Kind)
 	}
 	gcMark(kinds, now)
 	for _, res := range gcAll(sel, "", false, now) {
