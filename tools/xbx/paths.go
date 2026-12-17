@@ -9,7 +9,7 @@ import (
 
 // Where things live. The project folder is found by walking up from the working
 // directory (then from the xbx.exe folder) to the first folder that holds
-// agent/config.json and CLAUDE.md. Override with XBX_ROOT.
+// agent/config.json and the HaloCeHD checkout. Override with XBX_ROOT.
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
@@ -40,10 +40,10 @@ func projectRoot() (string, error) {
 	if exe, err := os.Executable(); err == nil {
 		starts = append(starts, filepath.Dir(exe))
 	}
-	// The project folder holds both agent/config.json and CLAUDE.md (a stray wt/agent/ exists).
+	// The project folder holds both agent/config.json and HaloCeHD (a stray wt/agent/ exists).
 	for _, s := range starts {
 		for dir := s; ; {
-			if exists(filepath.Join(dir, "agent", "config.json")) && exists(filepath.Join(dir, "CLAUDE.md")) {
+			if exists(filepath.Join(dir, "agent", "config.json")) && exists(filepath.Join(dir, "HaloCeHD")) {
 				return dir, nil
 			}
 			parent := filepath.Dir(dir)
