@@ -125,6 +125,14 @@ h7_xbe_entry:
     mov     ecx, 134
     cld
     rep     movsd
+    ; Zero NOLOAD C .bss and virtual-only asm BSS (Cerbios/retail xboxkrnl map VS pages unzeroed on cold boot).
+    xor     eax, eax
+    mov     edi, OCC__occ_bss_start
+    mov     ecx, OCC__occ_bss_end - OCC__occ_bss_start
+    rep     stosb
+    mov     edi, asm_bss_start
+    mov     ecx, asm_bss_end - asm_bss_start
+    rep     stosb
     pop     eax
     mov     cr0, eax
     popfd
@@ -134,68 +142,44 @@ h7_xbe_entry:
 ; Walk xboxkrnl's PE export table (base 0x80010000) by ordinal and store
 ; the function pointers we call directly (ptr_* variables).
 resolve_kernel_exports:
-    push    esi
-    push    ebx
-    push    ecx
-    push    edx
+    pushad
     mov     esi, KERNEL_BASE
     mov     eax, [esi + 0x3C]
     mov     ebx, [esi + eax + 0x78]
     add     ebx, esi
     mov     edx, [ebx + 0x1C]
     add     edx, esi
-    ; HalWriteSMBusValue (ordinal 0x32 = 50)
-    mov     ecx, ORDINAL_HalWriteSMBusValue
+    mov     edi, .tbl
+.lp:movzx   ecx, byte [edi]
+    jecxz   .done
     sub     ecx, [ebx + 0x10]
     mov     eax, [edx + ecx*4]
     add     eax, esi
-    mov     [ptr_HalWriteSMBusValue], eax
-    ; MmAllocateContiguousMemoryEx (ordinal 0xA6 = 166)
-    mov     ecx, ORDINAL_MmAllocateContiguous
-    sub     ecx, [ebx + 0x10]
-    mov     eax, [edx + ecx*4]
-    add     eax, esi
-    mov     [ptr_MmAllocateContiguous], eax
-    ; HalReturnToFirmware (ordinal 0x31 = 49) - hooked by the cold-boot trap so
-    ; leaving the game (reboot/dashboard) does a full power-cycle reset
-    mov     ecx, ORDINAL_HalReturnToFirmware
-    sub     ecx, [ebx + 0x10]
-    mov     eax, [edx + ecx*4]
-    add     eax, esi
-    mov     [ptr_HalReturnToFirmware], eax
-    ; MmQueryStatistics (ordinal 0xB5 = 181) - debug stats
-    mov     ecx, ORDINAL_MmQueryStatistics
-    sub     ecx, [ebx + 0x10]
-    mov     eax, [edx + ecx*4]
-    add     eax, esi
-    mov     [ptr_MmQueryStatistics], eax
-    ; file I/O for screenshots / ini (NtClose 187, NtCreateFile 190,
-    ;       NtReadFile 219, NtWriteFile 236)
-    mov     ecx, 187
-    sub     ecx, [ebx + 0x10]
-    mov     eax, [edx + ecx*4]
-    add     eax, esi
-    mov     [ptr_NtClose], eax
-    mov     ecx, 190
-    sub     ecx, [ebx + 0x10]
-    mov     eax, [edx + ecx*4]
-    add     eax, esi
-    mov     [ptr_NtCreateFile], eax
-    mov     ecx, 219
-    sub     ecx, [ebx + 0x10]
-    mov     eax, [edx + ecx*4]
-    add     eax, esi
-    mov     [ptr_NtReadFile], eax
-    mov     ecx, 236
-    sub     ecx, [ebx + 0x10]
-    mov     eax, [edx + ecx*4]
-    add     eax, esi
-    mov     [ptr_NtWriteFile], eax
-    pop     edx
-    pop     ecx
-    pop     ebx
-    pop     esi
+    mov     ebp, [edi + 1]
+    mov     [ebp], eax
+    add     edi, 5
+    jmp     .lp
+.done:
+    popad
     ret
+.tbl:
+    db ORDINAL_HalWriteSMBusValue
+    dd ptr_HalWriteSMBusValue
+    db ORDINAL_MmAllocateContiguous
+    dd ptr_MmAllocateContiguous
+    db ORDINAL_HalReturnToFirmware
+    dd ptr_HalReturnToFirmware
+    db ORDINAL_MmQueryStatistics
+    dd ptr_MmQueryStatistics
+    db 187                                    ; NtClose
+    dd ptr_NtClose
+    db 190                                    ; NtCreateFile
+    dd ptr_NtCreateFile
+    db 219                                    ; NtReadFile
+    dd ptr_NtReadFile
+    db 236                                    ; NtWriteFile
+    dd ptr_NtWriteFile
+    db 0
 
 ; ============================================================================
 ; MEMORY PATCHES (Same as v47)

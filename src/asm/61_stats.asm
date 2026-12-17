@@ -202,6 +202,7 @@ OV_TEXT_N     equ 2048
 ; $$ is the cave org. The C module must end at or below asm_bss_start (the #843 spec 3.4 build check).
 ASM_BSS_SIZE  equ 80 + 4*OV_TEXT_N + 4096 + 9*GM_N*4 + (32 + 24 + 72 + (LSC_MK+1)*4 + 64 + 68)*4 + 8 + 16384 + 8192
 asm_bss_start equ $$ + CAVE_SIZE - ASM_BSS_SIZE
+asm_bss_end   equ $$ + CAVE_SIZE
 st_frames     equ asm_bss_start                 ; stats state, zero-filled at boot (80 B: 9 dwords, st_mmstats, st_lbounds)
 st_t0         equ st_frames + 4
 st_fps10      equ st_t0 + 4

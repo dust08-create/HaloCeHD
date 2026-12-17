@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 9
-	cacheDigest    = "98a53f896a703250" // task-195: fmt alias sweep in build/analysis/kernel (zero byte output change)
+	cacheDigest    = "f18a221ff21f9256" // #1007: export _occ_bss_start for Cerbios cold-boot BSS zeroing
 )
 
 func byteProducers(t *testing.T) string {

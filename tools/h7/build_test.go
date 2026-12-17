@@ -411,7 +411,7 @@ func TestOccNoloadBss(t *testing.T) {
 	for _, want := range []string{
 		"*boot_sec.o(.text.boot_entry) *boot_sec.o(.text* .rodata* .data* .bss* COMMON)", // the boot object's .bss stays in .boot, claimed first
 		". = 0x3c5300; .all : { *(.text*) *(.rodata*) *(.data*) }",
-		".bss (NOLOAD) : { *(.bss*) *(COMMON) } _occ_bss_end = ADDR(.bss) + SIZEOF(.bss);",
+		".bss (NOLOAD) : { *(.bss*) *(COMMON) } _occ_bss_start = ADDR(.bss); _occ_bss_end = ADDR(.bss) + SIZEOF(.bss);",
 	} {
 		errIf(t, !strings.Contains(script, want), "link script missing %q:\n%s", want, script)
 	}
@@ -432,9 +432,9 @@ func TestOccNoloadBss(t *testing.T) {
 	_, err = occMemSize("003c0000 B _occ_bss_end\n", 0x3c5300, 0x1000)
 	errIf(t, err == nil, "_occ_bss_end below the module VA accepted")
 
-	// OCC_SIZE is the virtual size and the linker's bound symbol is not exported as a C equate
-	inc := symsInc(0x10300, 0x3c5300, 0x21d00, "003c5300 T pf_pre\n003e7000 B _occ_bss_end\n")
-	errIf(t, !strings.Contains(inc, "OCC_SIZE equ 0x21d00\n") || strings.Contains(inc, "_occ_bss_end"), "syms.inc:\n%s", inc)
+	// OCC_SIZE is the virtual size and the linker's .bss bounds are exported to NASM for entry zeroing
+	inc := symsInc(0x10300, 0x3c5300, 0x21d00, "003c5300 T pf_pre\n003e6000 B _occ_bss_start\n003e7000 B _occ_bss_end\n")
+	errIf(t, !strings.Contains(inc, "OCC_SIZE equ 0x21d00\n") || !strings.Contains(inc, "OCC__occ_bss_start equ 0x003e6000\n") || !strings.Contains(inc, "OCC__occ_bss_end equ 0x003e7000\n"), "syms.inc:\n%s", inc)
 
 	// caveBssCheck catches the C .bss growing into asm_bss_start even though occ.bin and RawSize are small:
 	// org 0x3b5000, asm_bss_start at org+0x3000, OCC_OFF 0x1000, occ.bin 0x800 (fits), virtual end 0x3001 (does not)
