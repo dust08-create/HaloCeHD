@@ -367,3 +367,104 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	v = readValues()
 	errIf(t, v[ratchet.Best+"hw/frame_us/a30_sun"] != 14500 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 112640, "updated best/hw wrong: %v", v)
 }
+
+func TestParseDiffCFuncs(t *testing.T) {
+	t.Parallel()
+	diff := strings.Join([]string{
+		"diff --git a/src/asm/61_stats.asm b/src/asm/61_stats.asm",
+		"+++ b/src/asm/61_stats.asm",
+		"@@ -10,0 +11,2 @@ asm_label:",
+		"+nop",
+		"diff --git a/src/occ.c b/src/occ.c",
+		"+++ b/src/occ.c",
+		"@@ -40,2 +40,4 @@ static void render_pass(u32 flags)",
+		"+    if (flags) draw_it();",
+		"@@ -90,0 +92,4 @@ static void render_pass(u32 flags)",
+		"+static u32 __attribute__((noinline)) new_helper(u32 x) {",
+		"+    return x + 1;",
+		"+}",
+		"+extern void ignored_decl(void);",
+	}, "\n")
+	got := parseDiffCFuncs(diff)
+	if strings.Join(got, ",") != "new_helper,render_pass" {
+		t.Fatalf("parseDiffCFuncs = %v, want [new_helper render_pass]", got)
+	}
+}
+
+func TestMergeHWCoverageGate(t *testing.T) {
+	origGH, origCF := ghOwnerComments, changedCFuncs
+	ghOwnerComments = func(context.Context, string, string) ([]ghComment, error) { return nil, nil }
+	t.Cleanup(func() { ghOwnerComments, changedCFuncs = origGH, origCF })
+
+	const basePass = `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.1}]}`
+
+	// 1. All changed C funcs present in hit_funcs -> PASS.
+	t.Run("all hit", func(t *testing.T) {
+		changedCFuncs = func(context.Context, string, string, string) []string { return []string{"fn_a", "fn_b"} }
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, basePass+`,"hit_funcs":["fn_a","fn_b"]}`)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
+	// 2. Changed C func missing from hit_funcs -> REFUSED with actionable xbx bench --cover-funcs message.
+	t.Run("missing changed func", func(t *testing.T) {
+		changedCFuncs = func(context.Context, string, string, string) []string { return []string{"fn_a", "fn_b"} }
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, basePass+`,"hit_funcs":["fn_a"]}`)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") ||
+			!strings.Contains(out.String(), "fn_b") || !strings.Contains(out.String(), "--cover-funcs fn_b") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	// 3. Receipt reports missed_funcs -> REFUSED with missed func name.
+	t.Run("missed_funcs reported", func(t *testing.T) {
+		changedCFuncs = func(context.Context, string, string, string) []string { return []string{"fn_a"} }
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, basePass+`,"hit_funcs":["fn_a"],"missed_funcs":["fn_cold"]}`)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") ||
+			!strings.Contains(out.String(), "fn_cold") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	// 4. No changed C funcs (pure asm/recipe change) -> PASS even without hit_funcs.
+	t.Run("no changed C funcs", func(t *testing.T) {
+		changedCFuncs = func(context.Context, string, string, string) []string { return nil }
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, basePass+`}`)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
+	// 5. Owner hw-waive overrides missing coverage -> PASS.
+	t.Run("hw-waive override", func(t *testing.T) {
+		changedCFuncs = func(context.Context, string, string, string) []string { return []string{"fn_a"} }
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, basePass+`,"missed_funcs":["fn_a"]}`)
+		os.WriteFile(filepath.Join(stateDir(), "owner.tsv"), []byte("hw-waive #875\n"), 0o644)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
+	// 6. Owner cover-waive overrides missing coverage -> PASS (but never waives 118 MB hard RAM cap).
+	t.Run("cover-waive override", func(t *testing.T) {
+		changedCFuncs = func(context.Context, string, string, string) []string { return []string{"fn_a"} }
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, basePass+`,"missed_funcs":["fn_a"]}`)
+		os.WriteFile(filepath.Join(stateDir(), "owner.tsv"), []byte("cover-waive #875\n"), 0o644)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+}

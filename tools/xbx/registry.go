@@ -53,12 +53,20 @@ var registry = map[string]*Cmd{}
 // watchdog, the boot guard, the crash records and logs, the kernel-stop hooks, the quick-reboot launch):
 // they refuse with removedMsg and send nothing. The owner puts the .xbe files on the console by FTP
 // until a redesign. Only stubs of them remain (removed.go; the code went in #803).
-var removedCmds = map[string]bool{
-	"deploy": true, "good show": true, "good set": true,
-	"crash ls": true, "crash pull": true, "crash decode": true, "crash mem": true, "crash bt": true, "crash rings": true,
-	"bundle ls": true, "bundle pull": true, "bundle replay": true,
-	"recover status": true, "recover resume": true, "recover dump": true,
+func setOf(words ...string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range words {
+		m[w] = true
+	}
+	return m
 }
+
+var removedCmds = setOf(
+	"deploy", "good show", "good set",
+	"crash ls", "crash pull", "crash decode", "crash mem", "crash bt", "crash rings",
+	"bundle ls", "bundle pull", "bundle replay",
+	"recover status", "recover resume", "recover dump",
+)
 
 const removedMsg = "unavailable: removed by #733 (the console's watchdog, boot guard, crash and launch code is gone); deploy by FTP"
 
@@ -132,6 +140,25 @@ func (c *Ctx) Emit(v any, text string) {
 	}
 }
 
+func (c *Ctx) errOut(code int, m map[string]any, msg string) int {
+	if c.JSON {
+		c.Emit(m, "")
+	} else {
+		fmt.Fprintf(c.Err, "xbx: %s\n", msg)
+	}
+	return code
+}
+
+func (c *Ctx) emitXfer(n int, skipped []string, st xferStats, m map[string]any, b *strings.Builder) int {
+	c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", n, st.MBps(), len(skipped))
+	m["ok"], m["skipped"], m["bytes"] = true, skipped, st.Bytes
+	if n > 0 {
+		m["transfer"] = st.json()
+	}
+	c.Emit(m, b.String())
+	return ExitOK
+}
+
 // Refuse reports a refusal (exit 2: nothing was sent).
 func (c *Ctx) Refuse(code, msg string, extra map[string]any) int {
 	if c.JSON {
@@ -155,12 +182,7 @@ func (c *Ctx) Fail(msg string) int {
 	if strings.Contains(msg, crashedMarker) {
 		return c.Crashed(msg)
 	}
-	if c.JSON {
-		c.Emit(map[string]any{"ok": false, "error": msg}, "")
-	} else {
-		fmt.Fprintf(c.Err, "xbx: %s\n", msg)
-	}
-	return ExitFailed
+	return c.errOut(ExitFailed, map[string]any{"ok": false, "error": msg}, msg)
 }
 
 // FailErr reports a failure with err's message.
@@ -169,12 +191,7 @@ func (c *Ctx) FailErr(err error) int { return c.Fail(err.Error()) }
 // Crashed reports that the game crashed and the console relaunched it (exit 4).
 func (c *Ctx) Crashed(msg string) int {
 	c.Detail = "CRASHED"
-	if c.JSON {
-		c.Emit(map[string]any{"ok": false, "crashed": true, "error": msg}, "")
-	} else {
-		fmt.Fprintf(c.Err, "xbx: %s\n", msg)
-	}
-	return ExitCrashed
+	return c.errOut(ExitCrashed, map[string]any{"ok": false, "crashed": true, "error": msg}, msg)
 }
 
 // parseIntermixed parses flags that may come before, between or after positional arguments.

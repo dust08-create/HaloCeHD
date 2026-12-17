@@ -147,12 +147,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 
 func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string, port int) int {
 	msg := fmt.Sprintf("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP %d", timeout, consoleIP, dest, port)
-	if c.JSON {
-		c.Emit(map[string]any{"ok": false, "console_down": true, "message": msg}, "")
-	} else {
-		c.Errorf("xbx: %s\n", msg)
-	}
-	return ExitDown
+	return c.errOut(ExitDown, map[string]any{"ok": false, "console_down": true, "message": msg}, msg)
 }
 
 func (r Report) text() string {

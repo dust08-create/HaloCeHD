@@ -21,8 +21,8 @@ var userNameDeny string
 
 var localPathRe = regexp.MustCompile(`(?i)(?:\b[a-z]:[\\/]+(?:users)|/[a-z]/users|/mnt/[a-z]/users|(?:^|[\s"'=(])/(?:users|home))[\\/]+([^\\/\s"'<>|:*?$%{}()\[\],;]+)`)
 
-var placeholderUsers = map[string]bool{"user": true, "users": true, "me": true, "you": true, "name": true, "username": true,
-	"public": true, "default": true, "all": true, "x": true, "foo": true, "agent": true, "runner": true, "claude": true, "owner": true, "$user": true}
+var placeholderUsers = setOf("user", "users", "me", "you", "name", "username",
+	"public", "default", "all", "x", "foo", "agent", "runner", "claude", "owner", "$user")
 
 var wordRe = regexp.MustCompile(`[A-Za-z0-9_]+`)
 

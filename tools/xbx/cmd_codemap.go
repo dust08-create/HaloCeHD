@@ -215,15 +215,8 @@ func makeCodemap(tag, root string) (dir, out string, code int) {
 
 // checkoutRoot is the checkout h7 map should run in: the one holding the working directory, else HaloCeHD.
 func checkoutRoot() string {
-	if wd, err := os.Getwd(); err == nil {
-		if p := walkUp(wd, filepath.Join("docs", "modules", "modules.json")); p != "" {
-			return filepath.Dir(filepath.Dir(filepath.Dir(p)))
-		}
-	}
-	if r, err := projectRoot(); err == nil {
-		if h := filepath.Join(r, "HaloCeHD"); exists(filepath.Join(h, "docs", "modules", "modules.json")) {
-			return h
-		}
+	if p, err := repoFile(filepath.Join("docs", "modules", "modules.json")); err == nil {
+		return filepath.Dir(filepath.Dir(filepath.Dir(p)))
 	}
 	return ""
 }
