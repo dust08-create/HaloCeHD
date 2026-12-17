@@ -44,7 +44,7 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 				used := consoleSeconds(entries)
 				state := "free"
 				var b strings.Builder
-				res := map[string]any{"ok": true}
+				res := M{"ok": true}
 				if cur != nil {
 					why := env.StaleReason(cur)
 					state = "held"
@@ -77,10 +77,10 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 				} else if cur != nil {
 					tickets = []string{cur.Ticket}
 				}
-				per := []map[string]any{}
+				per := []M{}
 				for _, tk := range tickets {
 					u := used[tk]
-					per = append(per, map[string]any{"ticket": tk, "used_s": u})
+					per = append(per, M{"ticket": tk, "used_s": u})
 					fmt.Fprintf(&b, "ticket %s: console time %d min %d s\n", tk, u/60, u%60)
 				}
 				res["tickets"] = per

@@ -92,14 +92,12 @@ func playCard() (string, error) {
 }
 
 func extractPlayCard(doc string) (string, error) {
-	i := strings.Index(doc, playBegin)
-	j := strings.Index(doc, playEnd)
-	if i < 0 || j < i {
+	_, rest, ok := strings.Cut(doc, playBegin)
+	card, _, ok2 := strings.Cut(rest, playEnd)
+	if !ok || !ok2 {
 		return "", fmt.Errorf("docs/modules/tooling.md has no play card between %s and %s", playBegin, playEnd)
 	}
-	card := strings.TrimSpace(doc[i+len(playBegin) : j])
-	card = strings.ReplaceAll(card, "**", "")
-	return card, nil
+	return strings.ReplaceAll(strings.TrimSpace(card), "**", ""), nil
 }
 
 func printPlay(out, errw io.Writer) int {

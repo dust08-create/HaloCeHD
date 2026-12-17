@@ -44,7 +44,7 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 			resume := fs.Bool("resume", false, "skip identical local files")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) < 2 {
-					return c.Refuse("usage", "want REMOTE... LOCAL (see: xbx get --help)", nil)
+					return c.Refuse("usage", "want REMOTE... LOCAL (see: xbx get --help)")
 				}
 				remotes, local := pos[:len(pos)-1], pos[len(pos)-1]
 				localDir := strings.HasSuffix(local, "/") || strings.HasSuffix(local, "\\")
@@ -83,7 +83,7 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 							continue
 						}
 						if n == "" {
-							return c.Refuse("bad-name", "the root is a folder: name a file", nil)
+							return c.Refuse("bad-name", "the root is a folder: name a file")
 						}
 						if single {
 							dest[n] = local
@@ -106,7 +106,7 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 					if len(res.Files) > 0 {
 						fmt.Fprintf(&b, "got %d files, %d bytes: %s\n", len(res.Files), res.Stats.Bytes, res.Stats.String())
 					}
-					return c.emitXfer(len(res.Files), res.Skipped, res.Stats, map[string]any{"files": res.Files}, &b)
+					return c.emitXfer(len(res.Files), res.Skipped, res.Stats, M{"files": res.Files}, &b)
 				})
 			}
 		},

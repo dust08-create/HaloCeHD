@@ -81,11 +81,11 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 				switch {
 				case *show || *restore:
 					if len(pos) != 0 || (*show && *restore) || ((*stock || *prev) && !*restore) || (*stock && *prev) {
-						return c.Refuse("usage", "want install --show, or install --restore --stock (see: xbx install --help)", nil)
+						return c.Refuse("usage", "want install --show, or install --restore --stock (see: xbx install --help)")
 					}
 				default:
 					if len(pos) != 1 || *stock || *prev {
-						return c.Refuse("usage", "want TAG (builds/TAG.xbe) or a path ending in .xbe (see: xbx install --help)", nil)
+						return c.Refuse("usage", "want TAG (builds/TAG.xbe) or a path ending in .xbe (see: xbx install --help)")
 					}
 				}
 				var img *instImage
@@ -128,7 +128,7 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 						fmt.Fprintf(&b, "restored default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag TAG (TAG: the build that default.xbe now is; xbx reboot is a cold start that ends at the dashboard and needs a person).\n", res.CRC, res.Size)
 					}
 					c.Detail = res.State
-					m := map[string]any{"ok": true, "state": res.State, "crc32": res.CRC, "size": res.Size, "steps": res.Steps}
+					m := M{"ok": true, "state": res.State, "crc32": res.CRC, "size": res.Size, "steps": res.Steps}
 					if img != nil {
 						m["tag"] = img.Tag
 					}
@@ -142,16 +142,14 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 
 // instFail maps an install error to its exit code: a refusal 2, no reply 3, anything else 1.
 func (c *Ctx) instFail(s *Session, err error) int {
-	var ie *instError
-	if e, ok := err.(*instError); ok {
-		ie = e
-	} else {
+	ie, ok := err.(*instError)
+	if !ok {
 		return c.RefuseErr("bad-image", err)
 	}
-	switch {
-	case ie.Code != "":
-		return c.Refuse(ie.Code, ie.Msg, nil)
-	case ie.Down && s != nil:
+	if ie.Code != "" {
+		return c.Refuse(ie.Code, ie.Msg)
+	}
+	if ie.Down && s != nil {
 		c.Errorf("xbx: %s\n", ie.Msg)
 		return c.Down(s, "unicast "+s.Plan.Conf.ConsoleIP)
 	}
@@ -161,7 +159,7 @@ func (c *Ctx) instFail(s *Session, err error) int {
 func (c *Ctx) runInstallShow(s *Session) int {
 	rows := []struct{ name, path string }{{"default.xbe", instTarget}, {"staged", instNew}, {"restore staging", instRst}}
 	var b strings.Builder
-	m := map[string]any{"ok": true}
+	m := M{"ok": true}
 	for _, r := range rows {
 		fi, err := s.info(r.path)
 		if err != nil {
@@ -173,7 +171,7 @@ func (c *Ctx) runInstallShow(s *Session) int {
 		} else if r.path == instTarget {
 			fmt.Fprintf(&b, "%-16s %s: missing\n", r.name, r.path)
 		}
-		m[strings.ReplaceAll(r.name, " ", "_")] = map[string]any{"path": r.path, "present": fi.OK, "crc32": crcKey(fi.CRC), "size": fi.Size, "is": what}
+		m[strings.ReplaceAll(r.name, " ", "_")] = M{"path": r.path, "present": fi.OK, "crc32": crcKey(fi.CRC), "size": fi.Size, "is": what}
 	}
 	c.Emit(m, b.String())
 	return ExitOK

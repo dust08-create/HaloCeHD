@@ -48,7 +48,7 @@ func (c *Ctx) consoleSweep(s *Session, o SweepOpts) int {
 	if len(r.Strays) > 0 {
 		code = ExitFailed
 	}
-	c.Emit(map[string]any{"ok": code == ExitOK, "dry_run": o.Dry, "console": r}, r.Text())
+	c.Emit(M{"ok": code == ExitOK, "dry_run": o.Dry, "console": r}, r.Text())
 	return code
 }
 

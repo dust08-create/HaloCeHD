@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -144,8 +143,8 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 		}
 		h := make([]byte, 16, 16+len(f.Remote)+3)
 		copy(h, bundleMagicF)
-		binary.LittleEndian.PutUint32(h[4:], uint32(f.Size))
-		binary.LittleEndian.PutUint16(h[8:], uint16(len(f.Remote)))
+		le.PutUint32(h[4:], uint32(f.Size))
+		le.PutUint16(h[8:], uint16(len(f.Remote)))
 		h = append(h, f.Remote...)
 		h = append(h, make([]byte, pad4(len(f.Remote)))...)
 		add(h)
@@ -158,11 +157,11 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 		if faultCRC && i == 0 {
 			crc ^= 0x1 // --fault crc: the console must refuse this stream
 		}
-		add(binary.LittleEndian.AppendUint32(tail, crc))
+		add(appendU32(tail, crc))
 	}
 	e := make([]byte, 16)
 	copy(e, bundleMagicE)
-	binary.LittleEndian.PutUint32(e[4:], uint32(len(files)))
+	le.PutUint32(e[4:], uint32(len(files)))
 	add(e)
 	if b.total >= int64(maxStreamBytes) {
 		return nil, fmt.Errorf("the stream is %d bytes: the console takes less than 2 GiB per put", b.total)
@@ -363,4 +362,3 @@ func (s *bundleSink) step() error {
 	}
 	return nil
 }
-

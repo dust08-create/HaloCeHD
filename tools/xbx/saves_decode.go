@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
 	"strings"
 	"time"
@@ -60,7 +59,7 @@ func decodeSvsHeader(b []byte) (svsHeader, error) {
 	if len(b) < svsHdrSize {
 		return h, fmt.Errorf("header: %d bytes, want %d", len(b), svsHdrSize)
 	}
-	u := func(i int) uint32 { return binary.LittleEndian.Uint32(b[i*4:]) }
+	u := func(i int) uint32 { return le32(b, i*4) }
 	h = svsHeader{u(0), u(1), u(2), u(3), u(4), u(5), u(6), u(7), u(8), u(9), u(10), u(11), u(12), u(13)}
 	if h.Magic != svsMagic {
 		return h, fmt.Errorf("header: magic %#x, not a scanner block (the block moved: read the address again)", h.Magic)
@@ -69,7 +68,6 @@ func decodeSvsHeader(b []byte) (svsHeader, error) {
 }
 
 func decodeSvsDrive(b []byte) svsDrive {
-	le := binary.LittleEndian
 	return svsDrive{
 		Letter: b[0], Part: b[1], State: b[2], Status: le.Uint32(b[4:]),
 		NFold: le.Uint16(b[8:]), NProf: le.Uint16(b[10:]), NGT: le.Uint16(b[12:]), NDmg: le.Uint16(b[14:]),
@@ -78,7 +76,6 @@ func decodeSvsDrive(b []byte) svsDrive {
 }
 
 func decodeSvsSave(b []byte) svsSave {
-	le := binary.LittleEndian
 	label := b[44:64]
 	if i := strings.IndexByte(string(label), 0); i >= 0 {
 		label = label[:i]
@@ -213,13 +210,13 @@ func (r *svsResult) text() string {
 }
 
 // json is the same as plain data.
-func (r *svsResult) json() map[string]any {
-	var ds, ss []map[string]any
+func (r *svsResult) json() M {
+	var ds, ss []M
 	for _, d := range r.Drives {
 		if d.Letter == 0 {
 			continue
 		}
-		m := map[string]any{"drive": string(rune(d.Letter)), "partition": d.Part, "udata": d.State != 1, "status": d.Status}
+		m := M{"drive": string(rune(d.Letter)), "partition": d.Part, "udata": d.State != 1, "status": d.Status}
 		if d.State != 1 {
 			t, ok := svsTime(svsTicks(d.NewLo, d.NewHi))
 			m["profiles"], m["game_types"], m["damaged"], m["campaign"], m["duplicates"], m["other"] = d.NProf, d.NGT, d.NDmg, d.NCamp, d.NDup, d.Other
@@ -233,7 +230,7 @@ func (r *svsResult) json() map[string]any {
 		ds = append(ds, m)
 	}
 	for _, s := range r.Saves {
-		m := map[string]any{"drive": string(rune(s.Drive)), "folder": s.Name, "kind": s.kindName(), "name": s.Label, "status": s.status(),
+		m := M{"drive": string(rune(s.Drive)), "folder": s.Name, "kind": s.kindName(), "name": s.Label, "status": s.status(),
 			"campaign": s.campaign(), "size_meta": s.SzMeta, "size_main": s.SzMain, "size_campaign": s.SzBin}
 		if s.Main != 0 {
 			t, ok := svsTime(s.Main)
@@ -241,5 +238,5 @@ func (r *svsResult) json() map[string]any {
 		}
 		ss = append(ss, m)
 	}
-	return map[string]any{"state": svsStates[r.Hdr.State], "scans": r.Hdr.Scans, "kept": r.Hdr.NRec, "over_limit": r.Hdr.NOver, "slice_us_max": r.Hdr.USMax, "free_tail": r.Hdr.FreeTail, "drives": ds, "saves": ss}
+	return M{"state": svsStates[r.Hdr.State], "scans": r.Hdr.Scans, "kept": r.Hdr.NRec, "over_limit": r.Hdr.NOver, "slice_us_max": r.Hdr.USMax, "free_tail": r.Hdr.FreeTail, "drives": ds, "saves": ss}
 }

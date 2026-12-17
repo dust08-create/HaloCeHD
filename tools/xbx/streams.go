@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
 	"math"
 	"sort"
@@ -130,13 +129,13 @@ func decodeElem(typ int, b []byte) any {
 	case typ == xtU8 && len(b) >= 1:
 		return uint64(b[0])
 	case typ == xtU16 && len(b) >= 2:
-		return uint64(binary.LittleEndian.Uint16(b))
+		return uint64(le16(b, 0))
 	case typ == xtU32 && len(b) >= 4:
-		return uint64(binary.LittleEndian.Uint32(b))
+		return uint64(le32(b, 0))
 	case typ == xtS32 && len(b) >= 4:
-		return int64(int32(binary.LittleEndian.Uint32(b)))
+		return int64(int32(le32(b, 0)))
 	case typ == xtF32 && len(b) >= 4:
-		return float64(math.Float32frombits(binary.LittleEndian.Uint32(b)))
+		return float64(math.Float32frombits(le32(b, 0)))
 	}
 	return nil
 }
@@ -204,9 +203,7 @@ func (x *XL) StreamInfoAt(idx int, deadline time.Time) (StreamInfo, int, error) 
 	nstreams := 0
 	first, nf := 0, 1
 	for first < nf {
-		pl := binary.LittleEndian.AppendUint16(nil, uint16(idx))
-		pl = binary.LittleEndian.AppendUint16(pl, uint16(first))
-		res, err := x.callNamed("sinfo", pl, deadline)
+		res, err := x.callNamed("sinfo", le.AppendUint16(le.AppendUint16(nil, uint16(idx)), uint16(first)), deadline)
 		if err != nil {
 			return si, 0, err
 		}
@@ -276,10 +273,7 @@ type PullRes struct {
 // Pull reads up to maxb batches of stream si from cursor (a snapshot ignores both).
 func (x *XL) Pull(si StreamInfo, maxb int, cursor uint32, deadline time.Time) (PullRes, error) {
 	var r PullRes
-	pl := binary.LittleEndian.AppendUint16(nil, uint16(si.Idx))
-	pl = binary.LittleEndian.AppendUint16(pl, uint16(maxb))
-	pl = binary.LittleEndian.AppendUint32(pl, cursor)
-	res, err := x.callNamed("spull", pl, deadline)
+	res, err := x.callNamed("spull", le.AppendUint32(le.AppendUint16(le.AppendUint16(nil, uint16(si.Idx)), uint16(maxb)), cursor), deadline)
 	if err != nil {
 		return r, err
 	}

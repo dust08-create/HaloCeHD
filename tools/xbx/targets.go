@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"math"
@@ -209,7 +208,7 @@ func parseValue(s string) ([]byte, error) {
 
 func putUint(n uint64, size int) []byte {
 	b := make([]byte, 8)
-	binary.LittleEndian.PutUint64(b, n)
+	le.PutUint64(b, n)
 	return b[:size]
 }
 
@@ -236,9 +235,9 @@ func leValue(b []byte) (uint32, bool) {
 	case 1:
 		return uint32(b[0]), true
 	case 2:
-		return uint32(binary.LittleEndian.Uint16(b)), true
+		return uint32(le16(b, 0)), true
 	case 4:
-		return binary.LittleEndian.Uint32(b), true
+		return le32(b, 0), true
 	}
 	return 0, false
 }

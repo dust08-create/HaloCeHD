@@ -95,20 +95,20 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 0 {
-					return c.Refuse("usage", "bench takes flags only (see: xbx bench --help)", nil)
+					return c.Refuse("usage", "bench takes flags only (see: xbx bench --help)")
 				}
 				if *samples < 1 || *frames < 1 || *ramCap <= 0 {
-					return c.Refuse("usage", "--samples and --frames must be >= 1, --ram-cap-mb > 0", nil)
+					return c.Refuse("usage", "--samples and --frames must be >= 1, --ram-cap-mb > 0")
 				}
 				if (*baseXBE == "") != (*headXBE == "") {
-					return c.Refuse("usage", "give both --base and --head for A/B mode, or neither", nil)
+					return c.Refuse("usage", "give both --base and --head for A/B mode, or neither")
 				}
 				funcs, err := hitCoverList(*coverFuncs, *coverFile)
 				if err != nil {
 					return c.RefuseErr("bad-file", err)
 				}
 				if len(funcs) > 0 && *headXBE == "" {
-					return c.Refuse("usage", "--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed", nil)
+					return c.Refuse("usage", "--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
 				}
 				rows, err := loadScenes()
 				if err != nil {
@@ -119,13 +119,13 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					if name := strings.TrimSpace(raw); name != "" {
 						lvl, d, code, msg := resolveScene(rows, name, "", "")
 						if code != "" {
-							return c.Refuse(code, msg, nil)
+							return c.Refuse(code, msg)
 						}
 						targets = append(targets, benchTarget{name, lvl, d})
 					}
 				}
 				if len(targets) == 0 {
-					return c.Refuse("usage", "give at least one scene in --scenes", nil)
+					return c.Refuse("usage", "give at least one scene in --scenes")
 				}
 				pm, err := loadPads()
 				if err != nil {
@@ -140,10 +140,10 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					for i, pair := range [][2]string{{*baseXBE, remBase}, {*headXBE, remHead}} {
 						ftag := xbeTag(pair[0])
 						if ftag == "" {
-							return c.Refuse("bad-file", fmt.Sprintf("%s: want a .xbe file", pair[0]), nil)
+							return c.Refuse("bad-file", fmt.Sprintf("%s: want a .xbe file", pair[0]))
 						}
 						if has, known := buildHasLink(ftag); !has {
-							return c.Refuse("no-link", noLinkMsg(ftag, known), nil)
+							return c.Refuse("no-link", noLinkMsg(ftag, known))
 						}
 						ftags[i] = ftag
 						local := pair[0]
@@ -213,9 +213,9 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					}
 					var cover string
 					ran := map[string]bool{}
-					emit := func(detail string, base *BenchBuild, head BenchBuild, extra map[string]any) int {
+					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M) int {
 						c.Detail = detail
-						m := map[string]any{"ok": head.RAMOK, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
+						m := M{"ok": head.RAMOK, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
 						if *headSHA != "" {
 							m["head_sha"] = *headSHA
 						}
@@ -236,7 +236,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							}
 						}
 						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
-						extra := map[string]any{
+						extra := M{
 							"mode": "single", "build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS,
 							"noise_ms": r.NoiseMS, "peak_ram_mb": r.PeakRAMMB, "scenes": r.Scenes,
 						}
@@ -281,7 +281,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					baseRes := summarizeBench(baseTag, targets, baseAcc, *ramCap)
 					headRes := summarizeBench(headTag, targets, headAcc, *ramCap)
 					dMS, dRAM := headRes.MedianMS-baseRes.MedianMS, headRes.PeakRAMMB-baseRes.PeakRAMMB
-					extra := map[string]any{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": dRAM}
+					extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": dRAM}
 					if baseRes.CPUMedianMS > 0 && headRes.CPUMedianMS > 0 {
 						extra["delta_cpu_ms"] = headRes.CPUMedianMS - baseRes.CPUMedianMS
 					}

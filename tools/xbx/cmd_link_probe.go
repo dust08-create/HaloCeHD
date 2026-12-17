@@ -111,7 +111,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 					dip = link.Broadcast
 				default:
 					if dip = net.ParseIP(d).To4(); dip == nil {
-						return c.Refuse("bad-ip", fmt.Sprintf("destination %q is not an IPv4 address (data probe_dest or --dest)", d), nil)
+						return c.Refuse("bad-ip", fmt.Sprintf("destination %q is not an IPv4 address (data probe_dest or --dest)", d))
 					}
 				}
 				if *destPort == 0 {
@@ -119,7 +119,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				}
 				conn, err := bindUDP(link.Local, port)
 				if errors.Is(err, errPortBusy) {
-					return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another program is probably holding it; stop that before a probe", port), nil)
+					return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another program is probably holding it; stop that before a probe", port))
 				}
 				if err != nil {
 					return c.FailErr(err)
@@ -138,7 +138,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 					return c.FailErr(err)
 				}
 				c.Detail = fmt.Sprintf("sent=%d lost=%d longest_silence=%.1fs", rep.Sent, rep.Lost, rep.LongestS)
-				c.Emit(map[string]any{"ok": true, "report": rep}, rep.text())
+				c.Emit(M{"ok": true, "report": rep}, rep.text())
 				return ExitOK
 			}
 		},
@@ -147,14 +147,14 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 
 func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string, port int) int {
 	msg := fmt.Sprintf("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP %d", timeout, consoleIP, dest, port)
-	return c.errOut(ExitDown, map[string]any{"ok": false, "console_down": true, "message": msg}, msg)
+	return c.errOut(ExitDown, M{"ok": false, "console_down": true, "message": msg}, msg)
 }
 
 func (r Report) text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "link probe: %.0f s, console build %q, console's client %s\n", r.DurationS, r.Build, r.Client)
-	fmt.Fprintf(&b, "pings sent %d, replies %d, late replies %d, unanswered %d (%.1f%% loss)\n", r.Sent, r.Replies, r.Late, r.Lost, r.LossPct)
-	fmt.Fprintf(&b, "RTT ms: min %.1f  avg %.1f  p50 %.1f  p90 %.1f  p99 %.1f  max %.1f\n", r.RTTMin, r.RTTAvg, r.RTTP50, r.RTTP90, r.RTTP99, r.RTTMax)
+	fmt.Fprintf(&b, "link probe: %.0f s, console build %q, console's client %s\npings sent %d, replies %d, late replies %d, unanswered %d (%.1f%% loss)\nRTT ms: min %.1f  avg %.1f  p50 %.1f  p90 %.1f  p99 %.1f  max %.1f\n",
+		r.DurationS, r.Build, r.Client, r.Sent, r.Replies, r.Late, r.Lost, r.LossPct,
+		r.RTTMin, r.RTTAvg, r.RTTP50, r.RTTP90, r.RTTP99, r.RTTMax)
 	if r.ConsoleRxDelta != nil {
 		fmt.Fprintf(&b, "console rx counter moved by %d\n", *r.ConsoleRxDelta)
 	}

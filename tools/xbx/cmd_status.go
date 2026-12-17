@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -58,7 +57,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 						rememberLevel(st.Map)
 						c.Detail = fmt.Sprintf("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
 						txt := statusText(s.Hello.Tag, st, res.RTT)
-						out := map[string]any{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
+						out := M{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
 						if d := findCodemapDir(s.Hello.Tag); d != "" { // #753: where the map of the running build is
 							cm := filepath.ToSlash(filepath.Join(d, "index.md"))
 							out["codemap"] = cm
@@ -97,7 +96,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 					}
 					rep := runSoak(s.X, *hz, *soak, s.Timeout, *slow, progress)
 					c.Detail = fmt.Sprintf("soak sent=%d lost=%d p99=%.1fms", rep.Sent, rep.Lost, rep.P99)
-					c.Emit(map[string]any{"ok": rep.Lost == 0, "report": rep, "build_tag": s.Hello.Tag}, rep.text())
+					c.Emit(M{"ok": rep.Lost == 0, "report": rep, "build_tag": s.Hello.Tag}, rep.text())
 					if rep.Answered == 0 {
 						return ExitDown
 					}
@@ -112,12 +111,9 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 }
 
 func statusText(tag string, st StatusInfo, rtt time.Duration) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "console build %q, boot id %08x, map %q (RTT %.1f ms)\n", tag, st.Boot, st.Map, ms(rtt))
-	fmt.Fprintf(&b, "presents %d, ticks %d, frame %d, net up %d\n", st.Presents, st.Ticks, st.Frame, st.NetUp)
-	fmt.Fprintf(&b, "link: rx %d tx %d replayed %d badsum %d badreq %d txdrop %d arps %d hellos %d broadcasts %d nosession %d\n",
+	return fmt.Sprintf("console build %q, boot id %08x, map %q (RTT %.1f ms)\npresents %d, ticks %d, frame %d, net up %d\nlink: rx %d tx %d replayed %d badsum %d badreq %d txdrop %d arps %d hellos %d broadcasts %d nosession %d\n",
+		tag, st.Boot, st.Map, ms(rtt), st.Presents, st.Ticks, st.Frame, st.NetUp,
 		st.Rx, st.Tx, st.Replay, st.BadSum, st.BadReq, st.TxDrop, st.Arps, st.Hellos, st.BC, st.NoSess)
-	return b.String()
 }
 
 // SoakReport is the result of a status soak.
@@ -145,13 +141,9 @@ type SoakReport struct {
 }
 
 func (r SoakReport) text() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "status soak: %.0f s at %d Hz\n", r.DurationS, r.Hz)
-	fmt.Fprintf(&b, "polls sent %d, answered %d, lost %d (no reply by the command deadline)\n", r.Sent, r.Answered, r.Lost)
-	fmt.Fprintf(&b, "polls that needed a resend %d (%d resends in all, %d datagrams, final resend timer %.0f ms)\n", r.Resent, r.Resends, r.Datagrams, r.RTOms)
-	fmt.Fprintf(&b, "latency ms (first send to reply): min %.1f  avg %.1f  p50 %.1f  p90 %.1f  p99 %.1f  max %.1f\n", r.Min, r.Avg, r.P50, r.P90, r.P99, r.Max)
-	fmt.Fprintf(&b, "first-try RTT p99 %.1f ms; polls slower than %.0f ms: %d; longest time without a reply %.2f s\n", r.FirstP99, r.SlowMS, r.Slow, r.LongestGap)
-	return b.String()
+	return fmt.Sprintf("status soak: %.0f s at %d Hz\npolls sent %d, answered %d, lost %d (no reply by the command deadline)\npolls that needed a resend %d (%d resends in all, %d datagrams, final resend timer %.0f ms)\nlatency ms (first send to reply): min %.1f  avg %.1f  p50 %.1f  p90 %.1f  p99 %.1f  max %.1f\nfirst-try RTT p99 %.1f ms; polls slower than %.0f ms: %d; longest time without a reply %.2f s\n",
+		r.DurationS, r.Hz, r.Sent, r.Answered, r.Lost, r.Resent, r.Resends, r.Datagrams, r.RTOms,
+		r.Min, r.Avg, r.P50, r.P90, r.P99, r.Max, r.FirstP99, r.SlowMS, r.Slow, r.LongestGap)
 }
 
 // runSoak polls status at hz for dur. Every poll runs in its own goroutine with its own deadline.

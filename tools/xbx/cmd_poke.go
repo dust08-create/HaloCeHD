@@ -43,7 +43,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 			code := fs.Bool("code", false, "code poke")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) == 0 {
-					return c.Refuse("no-target", "give at least one SPEC=TYPE:VALUE (see: xbx poke --help)", nil)
+					return c.Refuse("no-target", "give at least one SPEC=TYPE:VALUE (see: xbx poke --help)")
 				}
 				if rc, ok := c.RequireSeat(); !ok {
 					return rc
@@ -54,7 +54,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							return c.RefuseErr("bad-target", err)
 						}
 					} else if _, v, ok := strings.Cut(p, "="); !ok {
-						return c.Refuse("bad-target", fmt.Sprintf("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", p), nil)
+						return c.Refuse("bad-target", fmt.Sprintf("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", p))
 					} else if _, err := parseValue(v); err != nil {
 						return c.RefuseErr("bad-target", err)
 					}
@@ -71,7 +71,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							return c.RefuseErr("bad-target", err)
 						}
 						if *code && len(r.Data) > 64 {
-							return c.Refuse("too-long", fmt.Sprintf("%q: a code poke writes at most 64 bytes", p), nil)
+							return c.Refuse("too-long", fmt.Sprintf("%q: a code poke writes at most 64 bytes", p))
 						}
 						reqs = append(reqs, r)
 					}
@@ -80,21 +80,21 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							for i, p := range pos {
 								name, _, _ := strings.Cut(specOf(p), "+")
 								if why := detBitRefusal(name, reqs[i].Data, t); why != "" {
-									return c.Refuse("det-ctr-needed", why, nil)
+									return c.Refuse("det-ctr-needed", why)
 								}
 							}
 						}
 					}
 					exit := ExitOK
 					var b strings.Builder
-					var out []map[string]any
+					var out []M
 					if *code {
 						for i, r := range reqs {
 							st, rb, err := s.X.Cpoke(r.Addr, r.Data, s.Deadline)
 							if err != nil {
 								return c.Fatal(s, err)
 							}
-							m := map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": hex.EncodeToString(rb)}
+							m := M{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": hex.EncodeToString(rb)}
 							out = append(out, m)
 							if st != 0 {
 								exit = ExitFailed
@@ -120,7 +120,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							return c.Fatal(s, err)
 						}
 						for i, st := range sts {
-							out = append(out, map[string]any{"target": pos[i], "addr": fmt.Sprintf("%#08x", reqs[i].Addr), "len": len(reqs[i].Data), "status": st, "text": pokeStatusText(st)})
+							out = append(out, M{"target": pos[i], "addr": fmt.Sprintf("%#08x", reqs[i].Addr), "len": len(reqs[i].Data), "status": st, "text": pokeStatusText(st)})
 							if st != 0 {
 								exit = ExitFailed
 							}
@@ -128,7 +128,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 						}
 					}
 					c.Detail = fmt.Sprintf("%d targets code=%v tag=%s", len(pos), *code, s.Hello.Tag)
-					c.Emit(map[string]any{"ok": exit == ExitOK, "build_tag": s.Hello.Tag, "pokes": out}, b.String())
+					c.Emit(M{"ok": exit == ExitOK, "build_tag": s.Hello.Tag, "pokes": out}, b.String())
 					return exit
 				})
 			}

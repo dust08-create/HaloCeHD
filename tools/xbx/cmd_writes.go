@@ -157,20 +157,20 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 				case len(pos) == 1 && (pos[0] == "1" || pos[0] == "2"):
 					want = pos[0][0] - '0'
 				default:
-					return c.Refuse("usage", "want: writes [1|2] [--for \"COMMAND\"] (see: xbx writes --help)", nil)
+					return c.Refuse("usage", "want: writes [1|2] [--for \"COMMAND\"] (see: xbx writes --help)")
 				}
 				if *forCmd != "" && want == 0 {
-					return c.Refuse("usage", "--for needs the level to run at: writes 2 --for \"put ...\"", nil)
+					return c.Refuse("usage", "--for needs the level to run at: writes 2 --for \"put ...\"")
 				}
 				var inner []string
 				if *forCmd != "" {
 					var qerr error
 					inner, qerr = splitQuoted(*forCmd)
 					if qerr != nil {
-						return c.Refuse("usage", "--for: "+qerr.Error(), nil)
+						return c.Refuse("usage", "--for: "+qerr.Error())
 					}
 					if len(inner) == 0 || inner[0] == "writes" {
-						return c.Refuse("usage", "--for wants another xbx command, for example \"put a b\"", nil)
+						return c.Refuse("usage", "--for wants another xbx command, for example \"put a b\"")
 					}
 				}
 				s, rc := c.Open()
@@ -184,10 +184,10 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 						return c.Fatal(s, err)
 					}
 					if why != "" {
-						return c.Refuse("no-write-level", why, nil)
+						return c.Refuse("no-write-level", why)
 					}
 					c.Detail = fmt.Sprintf("level %d", lvl)
-					c.Emit(map[string]any{"ok": true, "level": lvl, "addr": fmt.Sprintf("%#08x", addr), "build_tag": s.Hello.Tag}, fmt.Sprintf("write level %d (WritesOn at %#08x)\n", lvl, addr))
+					c.Emit(M{"ok": true, "level": lvl, "addr": fmt.Sprintf("%#08x", addr), "build_tag": s.Hello.Tag}, fmt.Sprintf("write level %d (WritesOn at %#08x)\n", lvl, addr))
 					return ExitOK
 				}
 				addr, old, now, why, err := setWriteLevel(s, want)
@@ -198,14 +198,14 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 				}
 				s.Close()
 				if why != "" {
-					return c.Refuse("no-write-level", why, nil)
+					return c.Refuse("no-write-level", why)
 				}
 				if now != want {
 					c.Detail = fmt.Sprintf("wanted %d read %d", want, now)
 					return c.Fail(fmt.Sprintf("writes: wrote %d to WritesOn (%#x) but it reads back %d (was %d)", want, addr, now, old))
 				}
 				c.Detail = fmt.Sprintf("%d -> %d", old, now)
-				c.Emit(map[string]any{"ok": true, "old": old, "new": now, "addr": fmt.Sprintf("%#08x", addr), "build_tag": tag},
+				c.Emit(M{"ok": true, "old": old, "new": now, "addr": fmt.Sprintf("%#08x", addr), "build_tag": tag},
 					fmt.Sprintf("write level %d -> %d (WritesOn at %#08x, read back)\n", old, now, addr))
 				if inner == nil {
 					return ExitOK

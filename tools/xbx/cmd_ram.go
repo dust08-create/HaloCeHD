@@ -41,15 +41,15 @@ Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (ba
 			out := fs.String("out", "", "output file")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) != 2 {
-					return c.Refuse("usage", "want ADDR LEN (see: xbx ram --help)", nil)
+					return c.Refuse("usage", "want ADDR LEN (see: xbx ram --help)")
 				}
 				addr, err := strconv.ParseUint(pos[0], 0, 32)
 				if err != nil {
-					return c.Refuse("bad-addr", fmt.Sprintf("ADDR %q: want a 32-bit number", pos[0]), nil)
+					return c.Refuse("bad-addr", fmt.Sprintf("ADDR %q: want a 32-bit number", pos[0]))
 				}
 				n, err := parseSize(pos[1])
 				if err != nil || n == 0 || addr+n > 1<<32 {
-					return c.Refuse("bad-len", fmt.Sprintf("LEN %q: want 1 byte up to the end of the 32-bit address space (K and M suffixes allowed)", pos[1]), nil)
+					return c.Refuse("bad-len", fmt.Sprintf("LEN %q: want 1 byte up to the end of the 32-bit address space (K and M suffixes allowed)", pos[1]))
 				}
 				file := *out
 				if file == "" {
@@ -69,14 +69,16 @@ Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (ba
 					if len(rep.Holes) > 0 {
 						code = ExitFailed
 					}
-					text := fmt.Sprintf("captured %d bytes from %#x to %s in %.2f s = %.2f MB/s (%d datagrams re-sent)\n", n, addr, file, rep.Dur.Seconds(), float64(n)/rep.Dur.Seconds()/1e6, rep.Resent)
-					var hs []map[string]any
+					sec := rep.Dur.Seconds()
+					mbps := float64(n) / sec / 1e6
+					text := fmt.Sprintf("captured %d bytes from %#x to %s in %.2f s = %.2f MB/s (%d datagrams re-sent)\n", n, addr, file, sec, mbps, rep.Resent)
+					var hs []M
 					for _, h := range rep.Holes {
 						text += fmt.Sprintf("hole: %#x..%#x is not readable on the console (zero bytes in the file)\n", h.Lo, h.Hi)
-						hs = append(hs, map[string]any{"lo": h.Lo, "hi": h.Hi})
+						hs = append(hs, M{"lo": h.Lo, "hi": h.Hi})
 					}
-					c.Detail = fmt.Sprintf("%d bytes %.2fMB/s holes=%d", n, float64(n)/rep.Dur.Seconds()/1e6, len(rep.Holes))
-					c.Emit(map[string]any{"ok": code == ExitOK, "file": file, "bytes": n, "seconds": rep.Dur.Seconds(), "mb_per_s": float64(n) / rep.Dur.Seconds() / 1e6, "resent": rep.Resent, "holes": hs}, text)
+					c.Detail = fmt.Sprintf("%d bytes %.2fMB/s holes=%d", n, mbps, len(rep.Holes))
+					c.Emit(M{"ok": code == ExitOK, "file": file, "bytes": n, "seconds": sec, "mb_per_s": mbps, "resent": rep.Resent, "holes": hs}, text)
 					return code
 				})
 			}
@@ -126,6 +128,20 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Durat
 		mu.Unlock()
 		cancel()
 	}
+	readWrite := func(a uint32, off, l int) (ok, stop bool) {
+		d, ok, err := x.peek1(a, l, time.Now().Add(per))
+		if err != nil {
+			fail(err)
+			return false, true
+		}
+		if ok {
+			if _, err := w.WriteAt(d, int64(off)); err != nil {
+				fail(err)
+				return false, true
+			}
+		}
+		return ok, false
+	}
 	for i := 0; i < cfg.RamInfl; i++ {
 		wg.Add(1)
 		go func() {
@@ -136,33 +152,17 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Durat
 					return
 				}
 				l := min(cfg.RamPiece, n-off)
-				data, ok, err := x.peek1(addr+uint32(off), l, time.Now().Add(per))
-				if err != nil {
-					fail(err)
+				if ok, stop := readWrite(addr+uint32(off), off, l); stop {
 					return
-				}
-				if ok {
-					if _, err := w.WriteAt(data, int64(off)); err != nil {
-						fail(err)
-						return
-					}
+				} else if ok {
 					continue
 				}
-				// some page of the piece is unreadable: ask page by page
 				for p := off; p < off+l; {
 					a := addr + uint32(p)
 					e := min(off+l, p+(0x1000-int(a&0xFFF)))
-					d, ok, err := x.peek1(a, e-p, time.Now().Add(per))
-					if err != nil {
-						fail(err)
+					if ok, stop := readWrite(a, p, e-p); stop {
 						return
-					}
-					if ok {
-						if _, err := w.WriteAt(d, int64(p)); err != nil {
-							fail(err)
-							return
-						}
-					} else {
+					} else if !ok {
 						mu.Lock()
 						holes = append(holes, Range{a, a + uint32(e-p)})
 						mu.Unlock()

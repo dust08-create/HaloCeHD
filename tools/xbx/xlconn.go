@@ -15,7 +15,7 @@ import (
 // ok is false when the command must return code.
 func (c *Ctx) RequireSeat() (code int, ok bool) {
 	if c.Ticket == "" {
-		return c.Refuse("no-ticket", "console commands need --ticket N (or env XBX_TICKET) and the seat: xbx --ticket N seat take", nil), false
+		return c.Refuse("no-ticket", "console commands need --ticket N (or env XBX_TICKET) and the seat: xbx --ticket N seat take"), false
 	}
 	env, err := realSeatEnv()
 	if err != nil {
@@ -26,14 +26,14 @@ func (c *Ctx) RequireSeat() (code int, ok bool) {
 		return c.FailErr(err), false
 	}
 	if cur == nil {
-		return c.Refuse("no-seat", fmt.Sprintf("you do not hold the console seat; take it first: xbx --ticket %s seat take", c.Ticket), nil), false
+		return c.Refuse("no-seat", fmt.Sprintf("you do not hold the console seat; take it first: xbx --ticket %s seat take", c.Ticket)), false
 	}
 	if why := env.StaleReason(cur); why != "" {
-		return c.Refuse("seat-stale", fmt.Sprintf("the seat is stale (%s); take it again: xbx --ticket %s seat take", why, c.Ticket), nil), false
+		return c.Refuse("seat-stale", fmt.Sprintf("the seat is stale (%s); take it again: xbx --ticket %s seat take", why, c.Ticket)), false
 	}
 	if cur.Ticket != c.Ticket {
 		return c.Refuse("seat-held", fmt.Sprintf("the console seat is held by %q for ticket %s, not %s", cur.Holder, cur.Ticket, c.Ticket),
-			map[string]any{"holder": cur.Holder, "ticket": cur.Ticket}), false
+			M{"holder": cur.Holder, "ticket": cur.Ticket}), false
 	}
 	return 0, true
 }

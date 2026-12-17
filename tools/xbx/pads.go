@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
 	"math"
 	"sort"
@@ -123,11 +122,11 @@ func (m PadMap) encode(p PadState) ([]byte, error) {
 			b[2+d.Val] = 255
 		}
 	}
-	binary.LittleEndian.PutUint16(b, dig)
+	le.PutUint16(b, dig)
 	lx, ly := p.LS.raw()
 	rx, ry := p.RS.raw()
 	for i, v := range []int16{lx, ly, rx, ry} {
-		binary.LittleEndian.PutUint16(b[10+2*i:], uint16(v))
+		le.PutUint16(b[10+2*i:], uint16(v))
 	}
 	return b, nil
 }

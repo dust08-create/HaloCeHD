@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -61,15 +60,15 @@ func nextQID() uint32 { return qIDSeq.Add(1) }
 
 func encodeQueue(es []qEntry) []byte {
 	p := make([]byte, 4, 4+len(es)*(18+8))
-	binary.LittleEndian.PutUint16(p, uint16(len(es)))
+	le.PutUint16(p, uint16(len(es)))
 	for _, e := range es {
 		h := make([]byte, 18)
-		binary.LittleEndian.PutUint32(h, e.Frame)
-		binary.LittleEndian.PutUint32(h[4:], e.ID)
+		le.PutUint32(h, e.Frame)
+		le.PutUint32(h[4:], e.ID)
 		h[8], h[9] = e.Kind, e.Fl
-		binary.LittleEndian.PutUint16(h[10:], e.A)
-		binary.LittleEndian.PutUint32(h[12:], e.B)
-		binary.LittleEndian.PutUint16(h[16:], uint16(len(e.D)))
+		le.PutUint16(h[10:], e.A)
+		le.PutUint32(h[12:], e.B)
+		le.PutUint16(h[16:], uint16(len(e.D)))
 		p = append(p, h...)
 		p = append(p, e.D...)
 	}
@@ -137,7 +136,7 @@ func parseQstat(p []byte) (*QInfo, error) {
 
 // Qstat reads the queue state and the results after cursor (0 = the recent ones).
 func (x *XL) Qstat(cursor uint32, deadline time.Time) (*QInfo, error) {
-	_, p, err := x.callCheck("qstat", binary.LittleEndian.AppendUint32(nil, cursor), deadline)
+	_, p, err := x.callCheck("qstat", appendU32(nil, cursor), deadline)
 	if err != nil {
 		return nil, err
 	}
@@ -268,9 +267,9 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 				cnt++
 			}
 			pl := make([]byte, 12)
-			binary.LittleEndian.PutUint32(pl, gid)
-			binary.LittleEndian.PutUint32(pl[4:], uint32(first))
-			binary.LittleEndian.PutUint16(pl[8:], uint16(cnt))
+			le.PutUint32(pl, gid)
+			le.PutUint32(pl[4:], uint32(first))
+			le.PutUint16(pl[8:], uint16(cnt))
 			x.sendRaw(reqOp, pl)
 			infl += cnt
 		}
