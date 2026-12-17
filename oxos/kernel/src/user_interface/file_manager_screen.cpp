@@ -10,6 +10,10 @@ namespace xk::user_interface {
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
+#if H720_PROBE1
+void ShowFileManagerScreen(const char *, const char *) {}
+void CloseFileManagerScreen() {}
+#else
 static ULONG *FileManagerScreen; // its frame buffer while it is shown
 
 constexpr ULONG COLOR_GREEN = 0x88FF66, COLOR_DARK_GREEN = 0x55BB33;
@@ -57,5 +61,6 @@ void ShowFileManagerScreen(const char *Address, const char *Status) {
 void CloseFileManagerScreen() {
     graphics::CloseScreen(&FileManagerScreen);
 }
+#endif
 
 } // namespace xk::user_interface
