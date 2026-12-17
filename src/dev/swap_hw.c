@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * swap_hw.c - #895 (S5c of #806): the machine side of the switch to our kernel, as the game's own MIT code (#included by swap.c after swap_core.c; --det-ctr dev builds only).
+ * swap_hw.c - #895 (S5c of #806): the machine side of the switch to our kernel, as the game's own MIT code (#included by swap.c after swap_core.c; every flavour, inside the boot-only section H7BOOT, #889 S5e).
  *
  * Clean room. Written from the behaviour in docs/modules/loader.md (what each quiesce stage does and in which order, the picture, the LED signs, the refusal path), the Xbox hardware
  * facts in the SDK documents and the device classes' own register definitions (OHCI, the nForce MAC and AC'97 blocks, the NV2A's PMC), and the PC tests' demands of the trampoline
@@ -72,12 +72,12 @@ static u16 ide_bm_base(void)
     u32 v = pci_r32(9u, 0x20u), b = v & 0xFFF0u;
     return (v & 1u) && b >= 0xFF00u && b <= 0xFFF0u ? (u16)b : 0;
 }
-/* both channels' bus masters idle (command start bit 0, status active bit 0) for ms in a row */
+/* primary IDE channel idle (ATA alt-status BSY|DRQ clear and bus-master status active bit 0 clear) */
 static u32 ide_idle(u32 bm, u32 ms)
 {
     u32 t = pm_now(), lim = ms * 3375u;
     do {
-        if (!((kio_in8(bm) | kio_in8(bm + 8u)) & 1u) && !((kio_in8(bm + 2u) | kio_in8(bm + 10u)) & 1u)) return 1;
+        if (!(kio_in8(0x3F6u) & 0x88u) && !(kio_in8(bm + 2u) & 1u)) return 1;
     } while (((pm_now() - t) & 0xFFFFFFu) < lim);
     return 0;
 }
@@ -209,7 +209,7 @@ static void hw_audio_stop(u32 va)         /* AC'97's bus master: the PCM in, PCM
     for (i = 0; i < 4u; i++) r[cr[i]] = 0;
     for (i = 0; i < 4u; i++) r[cr[i]] = 2;
 }
-static void hw_ide_stop(u32 bm) { kio_out8(bm, 0); kio_out8(bm + 8u, 0); }
+static void hw_ide_stop(u32 bm) { kio_out8(bm, 0); }
 static void hw_gpu_cycle(void)            /* the command fetch and the drawing engine off and on again: idle, nothing queued (the display engines are left on) */
 {
     volatile u32 *en = (volatile u32 *)(NV_REGS + 0x200u);

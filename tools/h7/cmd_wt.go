@@ -106,7 +106,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 	if err != nil {
 		return wtTool(out, fmt.Errorf("the recipe does not load in %s: %v", dir, err))
 	}
-	stock := ""
+	stock, baseName := "", stockXBEName(absDir)
 	for _, c := range wtAssetSources(ctx, repo, absDir) {
 		if p := c.xbe; p != "" {
 			if b, err := os.ReadFile(p); err == nil && sha256hex(b) == r.Image.StockSHA {
@@ -114,7 +114,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 				if err := os.MkdirAll(filepath.Join(absDir, "base"), 0o755); err != nil {
 					return wtTool(out, err)
 				}
-				if err := os.WriteFile(filepath.Join(absDir, "base", stockXBEName(absDir)), b, 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(absDir, "base", baseName), b, 0o644); err != nil {
 					return wtTool(out, err)
 				}
 				if c.maps != "" {
@@ -133,7 +133,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 	} else {
 		fmt.Fprintf(out, "h7 wt: WARNING no re/maps found beside the stock xbe\n")
 	}
-	fmt.Fprintf(out, "h7 wt: assets from %s: base/%s (stock sha ok), re/maps/ (%d files)\nh7 wt: next: cd %s && h7 build TAG\n", filepath.Dir(filepath.Dir(stock)), stockXBEName(absDir), n, dir)
+	fmt.Fprintf(out, "h7 wt: assets from %s: base/%s (stock sha ok), re/maps/ (%d files)\nh7 wt: next: cd %s && h7 build TAG\n", filepath.Dir(filepath.Dir(stock)), baseName, n, dir)
 	return ExitPass
 }
 
@@ -187,15 +187,15 @@ func copyDir(from, to string) {
 
 func wtRemove(ctx context.Context, out io.Writer, dir string, force bool) int {
 	absDir, _ := filepath.Abs(dir)
-	gd, err := gitIn(ctx, absDir, "rev-parse", "--path-format=absolute", "--git-dir")
-	if err != nil {
-		return wtRefuse(out, "%s is not a worktree", dir)
+	var dirs [2]string
+	for i, flag := range []string{"--git-dir", "--git-common-dir"} {
+		d, err := gitIn(ctx, absDir, "rev-parse", "--path-format=absolute", flag)
+		if err != nil {
+			return wtRefuse(out, "%s is not a worktree", dir)
+		}
+		dirs[i] = strings.TrimSpace(string(d))
 	}
-	cd, err := gitIn(ctx, absDir, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil {
-		return wtRefuse(out, "%s is not a worktree", dir)
-	}
-	if strings.TrimSpace(string(gd)) == strings.TrimSpace(string(cd)) {
+	if dirs[0] == dirs[1] {
 		return wtRefuse(out, "%s is the main checkout, not a linked worktree: not removed", dir)
 	}
 	if !force {
@@ -215,7 +215,7 @@ func wtRemove(ctx context.Context, out io.Writer, dir string, force bool) int {
 		}
 	}
 	// run git from the common dir: a worktree cannot remove the directory it runs in
-	common := filepath.Dir(strings.TrimSpace(string(cd)))
+	common := filepath.Dir(dirs[1])
 	if _, err := gitIn(ctx, common, "worktree", "remove", "--force", absDir); err != nil {
 		return wtTool(out, err)
 	}

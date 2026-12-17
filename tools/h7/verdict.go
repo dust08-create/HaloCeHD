@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -81,22 +80,16 @@ type Report struct {
 
 // aggregate is the run's verdict: a FAIL is definitive and wins, then a broken tool. Skipped checks do not count.
 func aggregate(rs []CheckResult) string {
-	var fail, tool bool
+	v := VPass
 	for _, r := range rs {
-		switch r.Verdict {
-		case VFail:
-			fail = true
-		case VTool:
-			tool = true
+		if r.Verdict == VFail {
+			return VFail
+		}
+		if r.Verdict == VTool {
+			v = VTool
 		}
 	}
-	switch {
-	case fail:
-		return VFail
-	case tool:
-		return VTool
-	}
-	return VPass
+	return v
 }
 
 func short(sha string) string {
@@ -153,13 +146,8 @@ func (r *Report) Text(verbose bool) string {
 
 // JSON renders the report as indented JSON.
 func (r *Report) JSON() []byte {
-	b, _ := json.Marshal(r)
-	var ind bytes.Buffer
-	if json.Indent(&ind, b, "", "  ") != nil {
-		return append(b, '\n')
-	}
-	ind.WriteByte('\n')
-	return ind.Bytes()
+	b, _ := json.MarshalIndent(r, "", "  ")
+	return append(b, '\n')
 }
 
 // mergedNote is " merged <sha>" on a gate --merge report.

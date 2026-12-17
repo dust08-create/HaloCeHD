@@ -29,8 +29,8 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os")                 /* cold code: size over speed */
 #define FX_KS         __attribute__((stdcall))
-#if defined(TELEM) && defined(DETCTR)
-#define BS_API                             /* #900: the boot section (src/dev/boot_sec.c, its own object) calls these three: external in a --det-ctr dev build, static in every other build */
+#if defined(TELEM)
+#define BS_API                             /* #900, #889 S5e: the boot section's kread.c (src/dev/boot_sec.c, its own object; dev only) calls these three: external in a dev build, static in release and playtest */
 #else
 #define BS_API        static
 #endif
@@ -589,12 +589,8 @@ static void sv_boot(void);                  /* src/sv.c (included after this fil
 #else
 #define SV_BOOT()     ((void)0)
 #endif
-#if defined(TELEM) && defined(DETCTR)   /* a --det-ctr build only (D-arch-304) */
-void ks_first(void);                                 /* src/dev/kread.c (included after this file): #806 S1, S4d, #891: the kernel switch */
+void ks_first(void);                                 /* src/dev/bootsec.c (included after this file): #806 S1, S4d, #891, #889 S5e: the kernel switch, every flavour */
 #define KS_FIRST()    ks_first()
-#else
-#define KS_FIRST()    ((void)0)
-#endif
 /* read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was. */
 u32 fx_ini_load(u8 *buf, u32 cap)
 {

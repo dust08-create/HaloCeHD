@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"slices"
@@ -45,16 +46,10 @@ func u32At(d []byte, o int64) (uint32, error) {
 func put32(d []byte, o int, v int64) { binary.LittleEndian.PutUint32(d[o:], uint32(v&0xFFFFFFFF)) }
 
 func xbeSections(d []byte) (base, sh int64, secs []xbeSection, err error) {
-	b, err := u32At(d, 0x104)
-	if err != nil {
-		return
-	}
-	n, err := u32At(d, 0x11C)
-	if err != nil {
-		return
-	}
-	s, err := u32At(d, 0x120)
-	if err != nil {
+	b, e1 := u32At(d, 0x104)
+	n, e2 := u32At(d, 0x11C)
+	s, e3 := u32At(d, 0x120)
+	if err = cmp.Or(e1, e2, e3); err != nil {
 		return
 	}
 	base, sh = int64(b), int64(s)-int64(b)
@@ -102,13 +97,11 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	}
 	hdrSize := int64(hdrSize64)
 	firstRaw := int64(secs[0].words[3])
-	for _, s := range secs {
-		firstRaw = min(firstRaw, int64(s.words[3]))
-	}
 	n := int64(len(secs))
 	tblEnd := sh + n*xbeSecSize
 	var namesEnd, maxVA, maxRaw int64
 	for _, s := range secs {
+		firstRaw = min(firstRaw, int64(s.words[3]))
 		namesEnd = max(namesEnd, int64(s.namePtr)-base+int64(len(s.name))+1)
 		maxVA = max(maxVA, int64(s.words[1])+int64(s.words[2]))
 		maxRaw = max(maxRaw, int64(s.words[3])+int64(s.words[4]))
@@ -153,33 +146,29 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	vs = alignUp(vs, 0x1000)
 	rs = min(vs, max(0x1000, alignUp(rs, 0x1000)))
 	out = append([]byte(nil), slice(0, sh)...)
-	pack := func(v int64) error {
-		if v < 0 || v > 0xFFFFFFFF {
-			return fmt.Errorf("xbe: value %d does not fit 32 bits", v)
+	pack := func(vals ...int64) error {
+		for _, v := range vals {
+			if v < 0 || v > 0xFFFFFFFF {
+				return fmt.Errorf("xbe: value %d does not fit 32 bits", v)
+			}
+			out = binary.LittleEndian.AppendUint32(out, uint32(v))
 		}
-		out = binary.LittleEndian.AppendUint32(out, uint32(v))
 		return nil
 	}
 	cur := base + refsEnd
 	for i, s := range secs {
-		vals := []int64{int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
-			cur, int64(s.refcnt), base + refsStart + 2*head[i], base + refsStart + 2*(head[i]+1)}
-		for _, v := range vals {
-			if err = pack(v); err != nil {
-				return
-			}
+		if err = pack(int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
+			cur, int64(s.refcnt), base+refsStart+2*head[i], base+refsStart+2*(head[i]+1)); err != nil {
+			return
 		}
 		out = append(out, s.digest[:]...)
 		cur += int64(len(s.name)) + 1
 	}
-	for _, v := range []int64{int64(flags), va, vs, raw, rs, cur, 0, base + refsStart + 2*head[n], base + refsStart + 2*(head[n]+1)} {
-		if err = pack(v); err != nil {
-			return
-		}
+	if err = pack(int64(flags), va, vs, raw, rs, cur, 0, base+refsStart+2*head[n], base+refsStart+2*(head[n]+1)); err != nil {
+		return
 	}
 	zeros := func(k int64) { out = append(out, make([]byte, max(k, 0))...) }
-	zeros(20)
-	zeros(refsEnd - refsStart)
+	zeros(20 + refsEnd - refsStart)
 	out = append(out, append(namesBlob, nameB...)...)
 	zeros(newBlobStart - int64(len(out)))
 	out = append(out, blob...)
@@ -206,4 +195,97 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	zeros(rs)
 	out = append(out, body[rel:]...)
 	return out, secInfo{va: va, vs: vs, raw: raw, rs: rs}, nil
+}
+
+// #976 (StellarOS BIOS compatibility): relocate the XBE's KernelImageThunkAddress (0x158) to
+// OCC_h7_kthunk inside .cave, containing Halo CE's 134 original ordinals followed by the 7 extra
+// ordinals needed by H7BOOT (not imported by stock Halo CE) and a 0 terminator, and redirect XBE
+// EntryPoint (0x128) to h7_xbe_entry, which copies the 134 resolved Halo CE thunks back to
+// 0x001D6620 before jumping to Halo CE's original EntryPoint (0x00015CC9).
+const (
+	xbeEntryKey     uint32 = 0xA8FC57AB
+	xbeThunkKey     uint32 = 0x5B6D40B6
+	xbeOrigEntryVA  uint32 = 0x00015CC9
+	xbeOrigThunkVA  uint32 = 0x001D6620
+	xbeOrigThunkCnt        = 134
+)
+
+var extraKernelOrdinals = [...]uint32{
+	45,  // HalReadSMBusValue
+	154, // KeSystemTime
+	174, // MmIsAddressValid
+	177, // MmMapIoSpace
+	183, // MmUnmapIoSpace
+	324, // XboxKrnlVersion
+	326, // XeImageFileName
+}
+
+func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
+	entryVA, ok := m.sym("h7_xbe_entry")
+	if !ok {
+		return fmt.Errorf("xbe: h7_xbe_entry label not found in cave map")
+	}
+	kthunkVA, ok := m.sym("OCC_h7_kthunk")
+	if !ok {
+		return fmt.Errorf("xbe: OCC_h7_kthunk symbol not found in cave map")
+	}
+	ep, e1 := u32At(x, 0x128)
+	kt, e2 := u32At(x, 0x158)
+	if err := cmp.Or(e1, e2); err != nil {
+		return err
+	}
+	if ep^xbeEntryKey != xbeOrigEntryVA {
+		return fmt.Errorf("xbe: unexpected stock EntryPoint 0x%08x (want 0x%08x)", ep^xbeEntryKey, xbeOrigEntryVA)
+	}
+	if kt^xbeThunkKey != xbeOrigThunkVA {
+		return fmt.Errorf("xbe: unexpected stock KernelImageThunkAddress 0x%08x (want 0x%08x)", kt^xbeThunkKey, xbeOrigThunkVA)
+	}
+	_, _, secs, err := xbeSections(x)
+	if err != nil {
+		return err
+	}
+	origRaw, tv := int64(-1), int64(xbeOrigThunkVA)
+	for _, s := range secs {
+		if va, vs, raw := int64(s.words[1]), int64(s.words[2]), int64(s.words[3]); tv >= va && tv < va+vs {
+			origRaw = raw + (tv - va)
+			break
+		}
+	}
+	if origRaw < 0 {
+		return fmt.Errorf("xbe: stock KernelImageThunkAddress 0x%08x is not in any section", xbeOrigThunkVA)
+	}
+	var origOrds []uint32
+	for len(origOrds) <= 512 {
+		v, err := u32At(x, origRaw+int64(len(origOrds))*4)
+		if err != nil {
+			return err
+		}
+		if v == 0 {
+			break
+		}
+		origOrds = append(origOrds, v)
+	}
+	if len(origOrds) > 512 {
+		return fmt.Errorf("xbe: stock kernel thunk table is not terminated")
+	}
+	if len(origOrds) != xbeOrigThunkCnt {
+		return fmt.Errorf("xbe: stock kernel thunk table has %d entries (want %d)", len(origOrds), xbeOrigThunkCnt)
+	}
+	total := len(origOrds) + len(extraKernelOrdinals) + 1
+	kthunkOff, need := cave.raw+(kthunkVA-cave.va), int64(total*4)
+	if kthunkVA < cave.va || kthunkVA+need > cave.va+cave.rs || kthunkOff < 0 || kthunkOff+need > int64(len(x)) {
+		return fmt.Errorf("xbe: OCC_h7_kthunk (0x%x, %d dwords) does not fit inside .cave (0x%x+0x%x)", kthunkVA, total, cave.va, cave.rs)
+	}
+	if entryVA < cave.va || entryVA >= cave.va+cave.rs {
+		return fmt.Errorf("xbe: h7_xbe_entry (0x%x) is outside .cave (0x%x+0x%x)", entryVA, cave.va, cave.rs)
+	}
+	for _, ord := range extraKernelOrdinals {
+		origOrds = append(origOrds, 0x80000000|ord)
+	}
+	for i, v := range append(origOrds, 0) {
+		put32(x, int(kthunkOff)+i*4, int64(v))
+	}
+	put32(x, 0x158, int64(uint32(kthunkVA)^xbeThunkKey))
+	put32(x, 0x128, int64(uint32(entryVA)^xbeEntryKey))
+	return nil
 }

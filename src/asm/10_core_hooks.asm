@@ -11,6 +11,14 @@ kernel_init:
     pushad
     pushfd
 
+    ; #976: Run the boot-only kernel switch FIRST (before resolve_kernel_exports or mod_menu_boot_init),
+    ; so StellarOS (which strips 0x80010000's PE export table) swaps to OXOS cleanly without ever
+    ; touching 0x80010000 or allocating scratch memory on the host kernel.
+%ifdef DEVFLAV
+    mov     dword [OCC_dv_img], CAVE_SIZE - CAVE_SIZE_REL   ; the dev image's extra bytes over the release (dv_mem.c)
+%endif
+    call    OCC_ks_first
+
     ; Resolve kernel exports
     call    resolve_kernel_exports
 
@@ -20,7 +28,6 @@ kernel_init:
     ; settings from D:\halo_hd.ini (if present)
 %ifdef DEVFLAV
     call    dev_boot
-    mov     dword [OCC_dv_img], CAVE_SIZE - CAVE_SIZE_REL   ; the dev image's extra bytes over the release (dv_mem.c)
 %endif
     call    ini_load
 %ifdef TELEM
@@ -96,6 +103,30 @@ kernel_init:
     ; Call original init function and return
     call    PATCH_ORIG_INIT
     ret
+
+; #976: XBE EntryPoint trampoline (XBE header 0x128 -> here).
+; The Xbox kernel (Stock, Cerbios, StellarOS, OXOS) resolves the extended thunk table at OCC_h7_kthunk
+; (134 original Halo CE ordinals + 7 extra ordinals for H7BOOT) and jumps here.
+; Copy the 134 resolved Halo CE thunks back to Halo CE's fixed thunk table at 0x001D6620, then jump
+; to Halo CE's original EntryPoint (0x00015CC9).
+h7_xbe_entry:
+    pushad
+    pushfd
+    cli
+    mov     eax, cr0
+    push    eax
+    and     eax, 0xFFFEFFFF
+    mov     cr0, eax
+    mov     esi, OCC_h7_kthunk
+    mov     edi, 0x001D6620
+    mov     ecx, 134
+    cld
+    rep     movsd
+    pop     eax
+    mov     cr0, eax
+    popfd
+    popad
+    jmp     0x00015CC9
 
 ; Walk xboxkrnl's PE export table (base 0x80010000) by ordinal and store
 ; the function pointers we call directly (ptr_* variables).

@@ -151,8 +151,8 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		if sp.kern, err = loadKernelPin(root); err != nil {
 			return nil, err
 		}
-		if sp.kern != nil && slices.Contains(fl.CDefines, "TELEM") {
-			sp.defines = append(sp.defines, sp.kern.defines()...) // the dev reader checks what it read against the pin (src/dev/kread.c)
+		if sp.kern != nil {
+			sp.defines = append(sp.defines, sp.kern.defines()...) // every flavour carries the pin (src/dev/boot_sec.c, src/dev/kread.c)
 		}
 	}
 	sp.cave = r.caveSize(fl, opt)
@@ -300,14 +300,9 @@ func (r *Recipe) flavourTag(base string, fl *Flavour, owner, dbg, det bool) stri
 // ---------------------------------------------------------------------------------------------------------------
 // the cave
 
-// bootVA (#900, S5d of #889) is where the boot-only section H7BOOT sits: right after the cave, page aligned. 0: no such section. Only a --det-ctr build has one (the kernel
-// switch, src/dev/boot_sec.c): the game's loader skips it (flags 5: writable, executable, not preloaded); src/dev/bootsec.c loads it with XeLoadSection, runs it, frees it.
-func (sp *spec) bootVA() int64 {
-	if slices.Contains(sp.defines, "DETCTR") {
-		return sp.r.Image.Org + alignUp(sp.cave, 0x1000)
-	}
-	return 0
-}
+// bootVA (#900, #889 S5e) is where the boot-only section H7BOOT sits: right after the cave, page aligned (every flavour;
+// the kernel switch, src/dev/boot_sec.c): the game's loader skips it (flags 5: writable, executable, not preloaded); src/dev/bootsec.c loads it with XeLoadSection, runs it, frees it.
+func (sp *spec) bootVA() int64 { return sp.r.Image.Org + alignUp(sp.cave, 0x1000) }
 
 // assembleCave lays out the cave of one flavour, the single copy of the layout (the C module, then nasm over the
 // wrapper): the cave bytes and the map text. tp is a per-run directory; nasm runs in it with relative file names, so
@@ -344,6 +339,7 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 		return nil, err
 	}
 	m := newFacts(nil, "", "", co.Map).Map
+	co.Nasm = m
 	end, ok := m.sym("asm_end")
 	if !ok {
 		return nil, fmt.Errorf("the map has no asm_end: the isa scan cannot bound the asm part")
@@ -373,6 +369,7 @@ func caveBssCheck(fl string, org, occEnd, raw int64, m nasmMap) error {
 type caveOut struct {
 	Cave         []byte
 	Map          string
+	Nasm         nasmMap
 	Simd, Deps   []byte
 	AsmUsed, Raw int64
 }
@@ -480,9 +477,13 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, err
 	}
 	copy(x[info.raw:info.raw+info.rs], cave)
+	if err := extendKernelThunks(x, info, co.Nasm); err != nil {
+		return nil, err
+	}
+	gdir := filepath.Join(tp, "gen")
 	var boot secInfo
 	if sp.bootVA() != 0 { // the section after the cave, before H7KRNL
-		bb, err := os.ReadFile(filepath.Join(tp, "gen", "boot.bin"))
+		bb, err := os.ReadFile(filepath.Join(gdir, "boot.bin"))
 		if err == nil {
 			x, boot, err = addSection(x, "H7BOOT", int64(len(bb)), 5)
 			copy(x[boot.raw:], bb)
@@ -500,16 +501,16 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 			return nil, err
 		}
 	}
-	gdir := filepath.Join(tp, "gen")
+	elf := filepath.Join(gdir, "occ.elf")
 	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.vs, VA: info.va, Raw: info.raw, Boot: boot.vs}
 	if a.Syms, err = os.ReadFile(filepath.Join(gdir, "occ_syms.inc")); err != nil {
 		return nil, err
 	}
-	if a.Elf, err = os.ReadFile(filepath.Join(gdir, "occ.elf")); err != nil {
+	if a.Elf, err = os.ReadFile(elf); err != nil {
 		return nil, err
 	}
 	a.Deps = joinDeps(a.Deps, cDeps(sp.root, gdir))
-	if nm, err := runTool(ctx, "", sp.tc.prog("nm"), "-n", filepath.ToSlash(filepath.Join(gdir, "occ.elf"))); err == nil {
+	if nm, err := runTool(ctx, "", sp.tc.prog("nm"), "-n", filepath.ToSlash(elf)); err == nil {
 		a.Nm = []byte(nm)
 	} else if ctx.Err() != nil {
 		return nil, ctx.Err()

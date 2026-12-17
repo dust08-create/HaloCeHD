@@ -530,7 +530,11 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		keep(fmt.Sprintf("UNSAVED WORK: %d git-ignored paths not on the regenerable list (%s)", len(odd), strings.Join(show, ", ")), sz)
 		return
 	}
-	why := fmt.Sprintf("ticket #%d closed, %s merged, clean", n, branchName(w))
+	br := "(detached HEAD)"
+	if w.Branch != "" {
+		br = "branch " + w.Branch
+	}
+	why := fmt.Sprintf("ticket #%d closed, %s merged, clean", n, br)
 	if t.Dry {
 		t.act(r.Kind, "remove", p, why, ti.Size)
 		return
@@ -545,13 +549,6 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		return
 	}
 	t.act(r.Kind, "remove", p, why, ti.Size)
-}
-
-func branchName(w gitWT) string {
-	if w.Branch == "" {
-		return "(detached HEAD)"
-	}
-	return "branch " + w.Branch
 }
 
 // gatewt: gate work folders older than the age, removed through git.
