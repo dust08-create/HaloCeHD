@@ -42,6 +42,7 @@ type benchFake struct {
 	telemOn  bool
 	head     uint32
 	frameUS  func(tag string, seq uint32) uint32
+	cpuUS    func(tag string, seq uint32) uint32
 	availMin uint32 // pages
 	dvMem    uint32
 	dvImg    uint32
@@ -61,6 +62,9 @@ func newBenchFake(t *testing.T) *benchFake {
 		dvImg:    2 << 20,
 		frameUS: func(_ string, seq uint32) uint32 {
 			return 16000 + (seq%5)*500 // 16.0 .. 18.0 ms
+		},
+		cpuUS: func(_ string, seq uint32) uint32 {
+			return 8000 + (seq%5)*500 // 8.0 .. 10.0 ms CPU active
 		},
 	}
 	const (
@@ -111,7 +115,7 @@ func newBenchFake(t *testing.T) *benchFake {
 
 	// Minimal ctr + frame streams for sinfo (op 19) and spull (op 20).
 	ctrFields := []fsField{{"telem.on", 0, xtU32, 4}, {"telem.on_last", 4, xtU32, 4}}
-	frameFields := []fsField{{"type", 0, xtU8, 1}, {"seq", 4, xtU32, 4}, {"frame_us", 8, xtU32, 4}}
+	frameFields := []fsField{{"type", 0, xtU8, 1}, {"seq", 4, xtU32, 4}, {"frame_us", 8, xtU32, 4}, {"cpu_us", 12, xtU32, 4}}
 	streams := []struct {
 		name   string
 		kind   byte
@@ -193,6 +197,7 @@ func newBenchFake(t *testing.T) *benchFake {
 					rec[0] = 1
 					binary.LittleEndian.PutUint32(rec[4:], snum)
 					binary.LittleEndian.PutUint32(rec[8:], bf.frameUS(f.tag, snum))
+					binary.LittleEndian.PutUint32(rec[12:], bf.cpuUS(f.tag, snum))
 					recs = append(recs, rec...)
 					cnt++
 				}
@@ -222,6 +227,8 @@ func TestBenchSingleAndRAMCap(t *testing.T) {
 		BuildTag  string       `json:"build_tag"`
 		MedianMS  float64      `json:"median_ms"`
 		P95MS     float64      `json:"p95_ms"`
+		CPUMS     float64      `json:"cpu_ms"`
+		CPUP95MS  float64      `json:"cpu_p95_ms"`
 		PeakRAMMB float64      `json:"peak_ram_mb"`
 		RAMOK     bool         `json:"ram_ok"`
 		Scenes    []BenchScene `json:"scenes"`
@@ -238,9 +245,18 @@ func TestBenchSingleAndRAMCap(t *testing.T) {
 	if math.Abs(got.PeakRAMMB-106.0) > 1e-3 || got.MedianMS < 16.0 || got.P95MS < got.MedianMS {
 		t.Fatalf("unexpected metrics: med=%.2f p95=%.2f ram=%.2f", got.MedianMS, got.P95MS, got.PeakRAMMB)
 	}
+	// #993: cpu_ms/cpu_p95_ms ride the same frame records, per scene and in total.
+	if got.CPUMS < 8.0 || got.CPUMS > 10.0 || got.CPUP95MS < got.CPUMS {
+		t.Fatalf("unexpected cpu metrics: cpu=%.2f cpu_p95=%.2f", got.CPUMS, got.CPUP95MS)
+	}
+	for _, sc := range got.Scenes {
+		if sc.CPUMedianMS < 8.0 || sc.CPUP95MS < sc.CPUMedianMS {
+			t.Fatalf("scene %s cpu metrics: cpu=%.2f cpu_p95=%.2f", sc.Scene, sc.CPUMedianMS, sc.CPUP95MS)
+		}
+	}
 
 	// Human table output.
-	bf.env.prints(0, "bench single|a30_sun|b30_battle|RAM OK", "bench", "--scenes", "a30_sun,b30_battle", "--samples", "1", "--frames", "8")
+	bf.env.prints(0, "bench single|a30_sun|b30_battle|cpu_ms|RAM OK", "bench", "--scenes", "a30_sun,b30_battle", "--samples", "1", "--frames", "8")
 
 	// 118 MB RAM cap exceeded: 1024 pages free (4 MiB) -> 124 MiB used - 4 MiB dev = 120 MiB > 118 MiB.
 	bf.availMin = 1024
@@ -261,6 +277,12 @@ func TestBenchABMode(t *testing.T) {
 		}
 		return 16000 // 16.0 ms
 	}
+	bf.cpuUS = func(tag string, _ uint32) uint32 {
+		if tag == "thead" {
+			return 8000 // 8.0 ms CPU (1 ms less than base)
+		}
+		return 9000 // 9.0 ms CPU
+	}
 	baseFile := locFile(t, "tbase.xbe", []byte("base-xbe-bytes"))
 	headFile := locFile(t, "thead.xbe", []byte("head-xbe-bytes"))
 
@@ -269,12 +291,13 @@ func TestBenchABMode(t *testing.T) {
 		t.Fatalf("AB bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
 	}
 	var got struct {
-		OK      bool       `json:"ok"`
-		Mode    string     `json:"mode"`
-		Base    BenchBuild `json:"base"`
-		Head    BenchBuild `json:"head"`
-		DeltaMS float64    `json:"delta_ms"`
-		RAMOK   bool       `json:"ram_ok"`
+		OK         bool       `json:"ok"`
+		Mode       string     `json:"mode"`
+		Base       BenchBuild `json:"base"`
+		Head       BenchBuild `json:"head"`
+		DeltaMS    float64    `json:"delta_ms"`
+		DeltaCPUMS float64    `json:"delta_cpu_ms"`
+		RAMOK      bool       `json:"ram_ok"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("bad json: %v\n%s", err, out)
@@ -285,10 +308,34 @@ func TestBenchABMode(t *testing.T) {
 	if math.Abs(got.DeltaMS-(-1.0)) > 1e-3 {
 		t.Fatalf("expected delta_ms = -1.0, got %.3f", got.DeltaMS)
 	}
+	if math.Abs(got.DeltaCPUMS-(-1.0)) > 1e-3 || math.Abs(got.Base.CPUMedianMS-9.0) > 1e-3 ||
+		math.Abs(got.Head.CPUMedianMS-8.0) > 1e-3 || math.Abs(got.Head.Scenes[0].CPUP95MS-8.0) > 1e-3 {
+		t.Fatalf("expected cpu 9.0 -> 8.0 (delta -1.0), got base=%.3f head=%.3f delta=%.3f",
+			got.Base.CPUMedianMS, got.Head.CPUMedianMS, got.DeltaCPUMS)
+	}
 	if strings.Join(bf.boots, ",") != "tbase,thead,thead,tbase" {
 		t.Fatalf("expected ABBA relaunch order, got %v", bf.boots)
 	}
-	bf.env.prints(0, "bench A/B|base=tbase head=thead|-1.00|RAM OK", "bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--base", baseFile, "--head", headFile)
+	bf.env.prints(0, "bench A/B|base=tbase head=thead|-1.00|delta_cpu_ms|RAM OK", "bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--base", baseFile, "--head", headFile)
+}
+
+// #993: cpu aggregation is exact on constant input, and a bundle with no cpu_us
+// samples reports no cpu_ms at all (omitempty), never a fabricated 0 median.
+func TestBenchSummarizeCPU(t *testing.T) {
+	t.Parallel()
+	targets := []benchTarget{{name: "a30_sun", level: "a30"}}
+	acc := []sceneAcc{{frames: []float64{16, 16, 16}, meds: []float64{16},
+		cpu: []float64{9, 9, 9, 9}, cpuMeds: []float64{8.8, 9.2}, peakMB: 100}}
+	r := summarizeBench("t", targets, acc, 118)
+	if r.CPUMedianMS != 9 || r.CPUP95MS != 9 || r.Scenes[0].CPUMedianMS != 9 ||
+		math.Abs(r.Scenes[0].CPUNoiseMS-0.4) > 1e-9 {
+		t.Fatalf("cpu summary: %+v scene %+v", r, r.Scenes[0])
+	}
+	acc[0].cpu, acc[0].cpuMeds = nil, nil
+	b, err := json.Marshal(summarizeBench("t", targets, acc, 118))
+	if err != nil || strings.Contains(string(b), "cpu_ms") {
+		t.Fatalf("no cpu samples must omit cpu_ms: %s %v", b, err)
+	}
 }
 
 func TestBenchRefusals(t *testing.T) {

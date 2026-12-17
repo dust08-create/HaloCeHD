@@ -266,6 +266,37 @@ func TestMergeHWReceiptGate(t *testing.T) {
 		}
 	})
 
+	// 6b. #993: CPU regression beyond the band refuses even when frame time is flat
+	// (GPU-bound scene hiding CPU cost), naming cpu time.
+	t.Run("cpu time regression", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"cpu_ms":8.0,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.0,"cpu_p95_ms":8.4,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"cpu_ms":9.2,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":9.2,"cpu_p95_ms":9.6,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.1}]},"delta_cpu_ms":1.2}`)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "cpu time regressed") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	// 6c. CPU delta inside the noise band (max(2*noise, 0.5)) passes.
+	t.Run("cpu within band", func(t *testing.T) {
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.0,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.4,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
+	// 6d. Older base receipt without cpu_ms: no CPU gate (both sides must report it).
+	t.Run("cpu not reported by base", func(t *testing.T) {
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, true)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":12.0,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
 	// 7. Release-changed PR with owner waiver -> proceeds to merge despite regression.
 	t.Run("owner waiver", func(t *testing.T) {
 		m, _, out := fakeMerge(t, okReviewJSON)
@@ -345,6 +376,14 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 		}},
 	}
 	errIf(t, hwParetoWin(&mixed, "G1", nil) != "", "regression on another scene must cancel Pareto win")
+
+	// 4b. #993: a CPU regression cancels a frame-time Pareto win.
+	cpuReg := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, CPUMS: 8.0, CPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
+		Head: &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, CPUMS: 9.2, CPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
+	}
+	errIf(t, hwParetoWin(&cpuReg, "G1", nil) != "", "cpu regression must cancel Pareto win")
 
 	// 5. Hard 118 MB cap is never relaxed even with a large frame-time win or hw-waive.
 	overCap := hwReceipt{

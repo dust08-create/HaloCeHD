@@ -23,7 +23,7 @@ void UpdateRunTime(KIRQL interruptedIrql); // run-time accounting (scheduler.cpp
 
 // --- Scheduling (scheduler.cpp, thread.cpp)
 
-void ReadyThread(PKTHREAD Thread);
+void ReadyThread(PKTHREAD Thread, bool PreemptEqual = false);
 void SetPriorityThread(PKTHREAD Thread, SCHAR Priority);
 bool SelectYieldThread(PKTHREAD Current);
 LONG SwapThread(); // caller at DISPATCH_LEVEL with its wait state set up

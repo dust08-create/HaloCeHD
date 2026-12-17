@@ -45,12 +45,7 @@ type Lock struct {
 }
 
 // LastActive is when the holder last did something with the seat.
-func (l *Lock) LastActive() int64 {
-	if l.Active > l.Taken {
-		return l.Active
-	}
-	return l.Taken
-}
+func (l *Lock) LastActive() int64 { return max(l.Active, l.Taken) }
 
 // ID names one hold. Its seat.time line carries it, so a booking that is written twice counts once.
 func (l *Lock) ID() string { return fmt.Sprintf("%d-%s", l.Taken, l.Holder) }
@@ -84,13 +79,12 @@ func (e seatEnv) idleStale(l *Lock) string {
 
 // StaleReason is "" while the lock is live, else why it is stale.
 func (e seatEnv) StaleReason(l *Lock) string {
-	if l.Holder == junkHolder {
+	switch {
+	case l.Holder == junkHolder:
 		return "unreadable lock file"
-	}
-	if e.Now().Unix() >= l.Expires {
+	case e.Now().Unix() >= l.Expires:
 		return "expired"
-	}
-	if l.PID > 0 && !e.Alive(l.PID) {
+	case l.PID > 0 && !e.Alive(l.PID):
 		return fmt.Sprintf("holder process %d is gone", l.PID)
 	}
 	return ""
@@ -98,14 +92,7 @@ func (e seatEnv) StaleReason(l *Lock) string {
 
 // HeldSeconds is the console time of a lock so far: until now, but never past its expiry.
 func (e seatEnv) HeldSeconds(l *Lock) int64 {
-	end := e.Now().Unix()
-	if l.Expires < end {
-		end = l.Expires
-	}
-	if end < l.Taken {
-		return 0
-	}
-	return end - l.Taken
+	return max(0, min(e.Now().Unix(), l.Expires)-l.Taken)
 }
 
 var errNoLock = errors.New("no seat lock")
@@ -234,9 +221,7 @@ func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, erro
 		if why == "" && cur.Holder == want.Holder && cur.Ticket == want.Ticket {
 			want.Taken = cur.Taken // renewing keeps the original start: console time is not reset
 			want.Active = e.Now().Unix()
-			if want.Expires < cur.Expires {
-				want.Expires = cur.Expires // a take never shortens the lease
-			}
+			want.Expires = max(want.Expires, cur.Expires) // a take never shortens the lease
 			if err := e.rewrite(want); err != nil {
 				return res, err
 			}
@@ -357,15 +342,11 @@ func realSeatEnv() (env seatEnv, err error) {
 	if err != nil {
 		return
 	}
-	j, err := t.Seconds("seat_junk_s")
+	in, err := t.Ints("seat_junk_s", "seat_idle_min")
 	if err != nil {
 		return
 	}
-	idle, err := t.Int("seat_idle_min")
-	if err != nil {
-		return
-	}
-	return seatEnv{Dir: d, Now: time.Now, Alive: pidAlive, JunkAge: j, IdleAfter: time.Duration(idle) * time.Minute, Silent: consoleSilent}, nil
+	return seatEnv{Dir: d, Now: time.Now, Alive: pidAlive, JunkAge: time.Duration(in[0]) * time.Second, IdleAfter: time.Duration(in[1]) * time.Minute, Silent: consoleSilent}, nil
 }
 
 // bookSeat writes the hold time of l to the log (error if the log cannot be written).
@@ -405,9 +386,7 @@ func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
 	}
 	n := *cur
 	n.Active = e.Now().Unix() // the holder is working: the lease runs from now, whoever waits
-	if x := e.Now().Add(ttl).Unix(); x > n.Expires {
-		n.Expires = x
-	}
+	n.Expires = max(n.Expires, e.Now().Add(ttl).Unix())
 	if again, err := os.ReadFile(e.path()); err != nil || !bytes.Equal(again, raw) {
 		return nil // the lock changed under us: leave the newer one alone
 	}

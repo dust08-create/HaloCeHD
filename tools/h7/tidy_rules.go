@@ -37,19 +37,17 @@ func parseTidyRules(b []byte) ([]tidyRule, error) {
 		if len(p) < 9 {
 			return nil, fmt.Errorf("tidy.tsv line %d: want 9 tab-separated columns, got %d", ln.no, len(p))
 		}
-		num := func(s string) (int64, error) {
-			if s == "-" || s == "" {
-				return 0, nil
+		var nums [3]int64
+		for j, s := range p[5:8] {
+			if s != "-" && s != "" {
+				n, err := strconv.ParseInt(s, 10, 64)
+				if err != nil {
+					return nil, fmt.Errorf("tidy.tsv line %d: a number column is not a number", ln.no)
+				}
+				nums[j] = n
 			}
-			return strconv.ParseInt(s, 10, 64)
 		}
-		mb, e1 := num(p[5])
-		age, e2 := num(p[6])
-		keep, e3 := num(p[7])
-		if e1 != nil || e2 != nil || e3 != nil {
-			return nil, fmt.Errorf("tidy.tsv line %d: a number column is not a number", ln.no)
-		}
-		out = append(out, tidyRule{p[0], p[1], p[2], p[3], p[4], mb, int(age), int(keep)})
+		out = append(out, tidyRule{p[0], p[1], p[2], p[3], p[4], nums[0], int(nums[1]), int(nums[2])})
 	}
 	return out, nil
 }
@@ -61,15 +59,9 @@ var tidyNever = map[string]bool{"agents.md": true, "pm.md": true, "claude.md": t
 
 func tidyProtected(name string) bool {
 	n := strings.ToLower(name)
-	if tidyNever[n] {
-		return true
-	}
-	for _, w := range []string{"key", "token", "secret", "password", "credential", ".pem", ".pfx", ".env", "xboxbios"} {
-		if strings.Contains(n, w) {
-			return true
-		}
-	}
-	return false
+	return tidyNever[n] || slices.ContainsFunc([]string{"key", "token", "secret", "password", "credential", ".pem", ".pfx", ".env", "xboxbios"}, func(w string) bool {
+		return strings.Contains(n, w)
+	})
 }
 
 func matchAny(globs, name string) bool {
@@ -77,12 +69,10 @@ func matchAny(globs, name string) bool {
 		return false
 	}
 	ln := strings.ToLower(name)
-	for _, g := range strings.Split(globs, "|") {
-		if ok, _ := path.Match(strings.ToLower(g), ln); ok {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(strings.Split(globs, "|"), func(g string) bool {
+		ok, _ := path.Match(strings.ToLower(g), ln)
+		return ok
+	})
 }
 
 type tidyAct struct {
@@ -307,26 +297,25 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 		}
 	}
 	slices.SortFunc(us, func(a, b unit) int { return b.mt.Compare(a.mt) })
-	take := make([]bool, len(us))
 	why := make([]string, len(us))
 	var rest int64
 	for i, u := range us {
 		if i >= r.Keep && r.AgeDays > 0 && t.Now.Sub(u.mt) >= r.maxAge() {
-			take[i], why[i] = true, fmt.Sprintf("untouched %d days", int(t.Now.Sub(u.mt).Hours()/24))
-			continue
+			why[i] = fmt.Sprintf("untouched %d days", int(t.Now.Sub(u.mt).Hours()/24))
+		} else {
+			rest += u.size
 		}
-		rest += u.size
 	}
 	if r.MaxMB > 0 {
 		for i := len(us) - 1; i >= r.Keep && rest > r.MaxMB<<20; i-- {
-			if !take[i] {
-				take[i], why[i] = true, fmt.Sprintf("folder over %d MB", r.MaxMB)
+			if why[i] == "" {
+				why[i] = fmt.Sprintf("folder over %d MB", r.MaxMB)
 				rest -= us[i].size
 			}
 		}
 	}
 	for i, u := range us {
-		if take[i] {
+		if why[i] != "" {
 			t.discard(r.Kind, u.p, why[i], u.size)
 		}
 	}
@@ -369,14 +358,13 @@ func (t *tidy) worktreeList(ctx context.Context) map[string]gitWT {
 		cur = gitWT{}
 	}
 	for _, l := range strings.Split(normNL(string(o)), "\n") {
-		switch {
-		case l == "":
+		if l == "" {
 			flush()
-		case strings.HasPrefix(l, "worktree "):
-			cur.Path = strings.TrimPrefix(l, "worktree ")
-		case strings.HasPrefix(l, "branch "):
-			cur.Branch = strings.TrimPrefix(strings.TrimPrefix(l, "branch "), "refs/heads/")
-		case strings.HasPrefix(l, "locked"):
+		} else if s, ok := strings.CutPrefix(l, "worktree "); ok {
+			cur.Path = s
+		} else if s, ok := strings.CutPrefix(l, "branch "); ok {
+			cur.Branch = strings.TrimPrefix(s, "refs/heads/")
+		} else if strings.HasPrefix(l, "locked") {
 			cur.Locked = true
 		}
 	}
@@ -447,15 +435,14 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		return
 	}
 	w, ok := known[norm(p)]
-	if !ok {
+	switch {
+	case !ok:
 		keep("not a work folder of HaloCeHD", 0)
 		return
-	}
-	if w.Locked {
+	case w.Locked:
 		keep("locked", 0)
 		return
-	}
-	if t.holdsCwd(p) {
+	case t.holdsCwd(p):
 		keep("the running tidy is inside it", 0)
 		return
 	}
@@ -521,13 +508,10 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 	if len(odd) > 0 {
 		// git-ignored files are the ones git cannot give back (a build, a capture): kept unless regenerable (the rule's skip list)
 		var sz int64
-		for i, o := range odd {
-			if i < 5 {
-				sz += walkInfo(ctx, filepath.Join(p, filepath.FromSlash(o)), "").Size
-			}
+		for _, o := range odd[:min(len(odd), 5)] {
+			sz += walkInfo(ctx, filepath.Join(p, filepath.FromSlash(o)), "").Size
 		}
-		show := odd[:min(len(odd), 3)]
-		keep(fmt.Sprintf("UNSAVED WORK: %d git-ignored paths not on the regenerable list (%s)", len(odd), strings.Join(show, ", ")), sz)
+		keep(fmt.Sprintf("UNSAVED WORK: %d git-ignored paths not on the regenerable list (%s)", len(odd), strings.Join(odd[:min(len(odd), 3)], ", ")), sz)
 		return
 	}
 	br := "(detached HEAD)"
@@ -535,18 +519,16 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		br = "branch " + w.Branch
 	}
 	why := fmt.Sprintf("ticket #%d closed, %s merged, clean", n, br)
-	if t.Dry {
-		t.act(r.Kind, "remove", p, why, ti.Size)
-		return
-	}
-	if err := probeRename(p); err != nil {
-		t.act(r.Kind, "busy", p, "a process has it open: "+shortErr(err), ti.Size)
-		return
-	}
-	var buf bytes.Buffer
-	if code := wtRemove(ctx, &buf, p, false); code != ExitPass {
-		t.act(r.Kind, "busy", p, "git refused: "+shortErr(fmt.Errorf("%s", strings.TrimSpace(buf.String()))), ti.Size)
-		return
+	if !t.Dry {
+		if err := probeRename(p); err != nil {
+			t.act(r.Kind, "busy", p, "a process has it open: "+shortErr(err), ti.Size)
+			return
+		}
+		var buf bytes.Buffer
+		if wtRemove(ctx, &buf, p, false) != ExitPass {
+			t.act(r.Kind, "busy", p, "git refused: "+shortErr(fmt.Errorf("%s", strings.TrimSpace(buf.String()))), ti.Size)
+			return
+		}
 	}
 	t.act(r.Kind, "remove", p, why, ti.Size)
 }
@@ -566,19 +548,17 @@ func (t *tidy) gatewt(ctx context.Context, r tidyRule) {
 			t.act(r.Kind, "keep", p, "not registered with git: left for the PM", ti.Size)
 			return
 		}
-		if t.Dry {
-			t.act(r.Kind, "remove", p, "gate work folder older than a day", ti.Size)
-			return
+		if !t.Dry {
+			if err := probeRename(p); err != nil {
+				t.act(r.Kind, "busy", p, "a gate may be running in it", ti.Size)
+				return
+			}
+			if _, err := gitIn(ctx, t.Repo, "worktree", "remove", "--force", p); err != nil {
+				t.act(r.Kind, "busy", p, "git refused: "+shortErr(err), ti.Size)
+				return
+			}
+			removed = true
 		}
-		if err := probeRename(p); err != nil {
-			t.act(r.Kind, "busy", p, "a gate may be running in it", ti.Size)
-			return
-		}
-		if _, err := gitIn(ctx, t.Repo, "worktree", "remove", "--force", p); err != nil {
-			t.act(r.Kind, "busy", p, "git refused: "+shortErr(err), ti.Size)
-			return
-		}
-		removed = true
 		t.act(r.Kind, "remove", p, "gate work folder older than a day", ti.Size)
 	})
 	if removed {
@@ -598,33 +578,31 @@ func (t *tidy) rotate(r tidyRule) {
 		return
 	}
 	why := fmt.Sprintf("over %d MB", r.MaxMB)
-	if t.Dry {
-		t.act(r.Kind, "rotate", base, why, fi.Size())
-		return
-	}
-	tmp := base + ".h7tidy-new"
-	busy := func(why string) { t.act(r.Kind, "busy", base, why, fi.Size()) }
-	if err := os.Rename(base, tmp); err != nil {
-		busy("a writer has it open: " + shortErr(err))
-		return
-	}
-	old := func(i int) string { return fmt.Sprintf("%s.%d", base, i) }
-	if _, err := os.Lstat(old(r.Keep)); err == nil {
-		if _, err := trashMove(t.Project, t.Now, old(r.Keep), r.Kind, 0); err != nil {
-			os.Rename(tmp, base)
-			busy("old copy not moved: " + shortErr(err))
+	if !t.Dry {
+		tmp := base + ".h7tidy-new"
+		busy := func(why string) { t.act(r.Kind, "busy", base, why, fi.Size()) }
+		if err := os.Rename(base, tmp); err != nil {
+			busy("a writer has it open: " + shortErr(err))
 			return
 		}
-	}
-	for i := r.Keep - 1; i >= 1; i-- {
-		if _, err := os.Lstat(old(i)); err == nil {
-			os.Rename(old(i), old(i+1))
+		old := func(i int) string { return fmt.Sprintf("%s.%d", base, i) }
+		if _, err := os.Lstat(old(r.Keep)); err == nil {
+			if _, err := trashMove(t.Project, t.Now, old(r.Keep), r.Kind, 0); err != nil {
+				os.Rename(tmp, base)
+				busy("old copy not moved: " + shortErr(err))
+				return
+			}
 		}
-	}
-	if err := os.Rename(tmp, old(1)); err != nil {
-		os.Rename(tmp, base)
-		busy(shortErr(err))
-		return
+		for i := r.Keep - 1; i >= 1; i-- {
+			if _, err := os.Lstat(old(i)); err == nil {
+				os.Rename(old(i), old(i+1))
+			}
+		}
+		if err := os.Rename(tmp, old(1)); err != nil {
+			os.Rename(tmp, base)
+			busy(shortErr(err))
+			return
+		}
 	}
 	t.act(r.Kind, "rotate", base, why, fi.Size())
 }

@@ -9,6 +9,68 @@
 
 namespace xk::toasts {
 
+#if H720_PROBE1
+
+// The probe kernel shows no toast (D-arch-326, #797): the display is already compiled out (toast_overlay.cpp) and the extensions' run loop that drove it is
+// not in the probe build, so the queue, its events and the video-mode naming go too. These stubs keep the callers and the oxos_toast_enqueue exports
+// linking; queueing answers as it does with toasts switched off in the settings (STATUS_NOT_SUPPORTED, no toast id), and nothing ever waits. The two
+// settings flags stay: the settings are still read at the cold boot.
+XK_PERSIST bool ToastsOff;         // toasts.h
+XK_PERSIST bool VideoModeToastOff; // toasts.h
+
+namespace {
+constexpr NTSTATUS STATUS_NOT_SUPPORTED_ = (NTSTATUS)0xC00000BB;
+} // namespace
+
+NTSTATUS EnqueueToast(OXOS_TOAST &Toast) {
+    Toast.ToastId = 0;
+    return STATUS_NOT_SUPPORTED_;
+}
+
+NTSTATUS EnqueueToastWait(OXOS_TOAST &Toast, ULONG) {
+    Toast.ToastId = 0;
+    return STATUS_NOT_SUPPORTED_;
+}
+
+NTSTATUS QueueKernelToast(const char *, ULONG) {
+    return STATUS_NOT_SUPPORTED_;
+}
+
+void OpenToasts() {
+}
+
+void NoteTitleStarted() {
+}
+
+void NoteDisplayModeSet(ULONG) {
+}
+
+void QueueVideoModeToast() {
+}
+
+bool TitleSettled() {
+    return false; // no toast may show
+}
+
+void CloseToasts() {
+}
+
+bool TakeNextToast(QUEUED_TOAST &) {
+    return false;
+}
+
+void ForgetToastOwner(ULONG) {
+}
+
+void NoteToastEvent(const QUEUED_TOAST &, OXOS_TOAST_EVENT) {
+}
+
+bool TakeToastEvent(ULONG &, OXOS_TOAST_NOTICE &) {
+    return false;
+}
+
+#else
+
 // --- The queue and its state
 
 constexpr NTSTATUS STATUS_DEVICE_BUSY_ = (NTSTATUS)0x80000011, STATUS_CANCELLED_ = (NTSTATUS)0xC0000120, STATUS_NOT_SUPPORTED_ = (NTSTATUS)0xC00000BB,
@@ -255,5 +317,7 @@ bool TakeToastEvent(ULONG &Owner, OXOS_TOAST_NOTICE &Notice) {
     restore_flags(flags);
     return taken;
 }
+
+#endif
 
 } // namespace xk::toasts

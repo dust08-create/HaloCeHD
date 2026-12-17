@@ -62,11 +62,6 @@ void UnwaitThread(PKTHREAD Thread, LONG WaitStatus, LONG Increment) {
 
     PKPROCESS process = Thread->ApcState.Process;
     if (Thread->Priority < 16) {
-        if (!Thread->PriorityDecrement && !Thread->DisableBoost) {
-            LONG boosted = Thread->BasePriority + Increment;
-            if (boosted > Thread->Priority)
-                Thread->Priority = (SCHAR)(boosted < 16 ? boosted : 15);
-        }
         if (Thread->BasePriority < 14) {
             Thread->Quantum -= 10;
             if (Thread->Quantum <= 0) {
@@ -79,10 +74,15 @@ void UnwaitThread(PKTHREAD Thread, LONG WaitStatus, LONG Increment) {
         } else {
             Thread->Quantum = process->ThreadQuantum;
         }
+        if (!Thread->PriorityDecrement && !Thread->DisableBoost) {
+            LONG boosted = Thread->BasePriority + Increment;
+            if (boosted > Thread->Priority)
+                Thread->Priority = (SCHAR)(boosted < 16 ? boosted : 15);
+        }
     } else {
         Thread->Quantum = process->ThreadQuantum;
     }
-    ReadyThread(Thread);
+    ReadyThread(Thread, Increment > 0);
 }
 
 static bool WaitAllSatisfiable(PKWAIT_BLOCK first) {

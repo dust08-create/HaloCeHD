@@ -44,15 +44,17 @@ static PKTHREAD FindReadyThread(LONG MinPriority) {
     return t;
 }
 
-void ReadyThread(PKTHREAD Thread) {
+void ReadyThread(PKTHREAD Thread, bool PreemptEqual) {
     bool preempted = Thread->Preempted;
     Thread->Preempted = FALSE;
     Thread->WaitTime = KeTickCount;
     for (;;) {
         PKTHREAD next = Prcb.NextThread;
         if (!next) {
-            if (Thread->Priority > Prcb.CurrentThread->Priority) {
-                Prcb.CurrentThread->Preempted = TRUE;
+            PKTHREAD current = Prcb.CurrentThread;
+            if (Thread->Priority > current->Priority ||
+                (PreemptEqual && Thread->Priority == current->Priority && current != Prcb.IdleThread && Thread != current)) {
+                current->Preempted = TRUE;
                 Prcb.NextThread = Thread;
                 Thread->State = Standby;
                 return;
@@ -64,6 +66,7 @@ void ReadyThread(PKTHREAD Thread) {
             Thread->State = Standby;
             Thread = next;
             preempted = true;
+            PreemptEqual = false;
             Thread->Preempted = FALSE;
             continue;
         }
