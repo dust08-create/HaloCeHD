@@ -106,7 +106,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 	if err != nil {
 		return wtTool(out, fmt.Errorf("the recipe does not load in %s: %v", dir, err))
 	}
-	stock := ""
+	stock, baseName := "", stockXBEName(absDir)
 	for _, c := range wtAssetSources(ctx, repo, absDir) {
 		if p := c.xbe; p != "" {
 			if b, err := os.ReadFile(p); err == nil && sha256hex(b) == r.Image.StockSHA {
@@ -114,7 +114,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 				if err := os.MkdirAll(filepath.Join(absDir, "base"), 0o755); err != nil {
 					return wtTool(out, err)
 				}
-				if err := os.WriteFile(filepath.Join(absDir, "base", stockXBEName(absDir)), b, 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(absDir, "base", baseName), b, 0o644); err != nil {
 					return wtTool(out, err)
 				}
 				if c.maps != "" {
@@ -133,7 +133,7 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 	} else {
 		fmt.Fprintf(out, "h7 wt: WARNING no re/maps found beside the stock xbe\n")
 	}
-	fmt.Fprintf(out, "h7 wt: assets from %s: base/%s (stock sha ok), re/maps/ (%d files)\nh7 wt: next: cd %s && h7 build TAG\n", filepath.Dir(filepath.Dir(stock)), stockXBEName(absDir), n, dir)
+	fmt.Fprintf(out, "h7 wt: assets from %s: base/%s (stock sha ok), re/maps/ (%d files)\nh7 wt: next: cd %s && h7 build TAG\n", filepath.Dir(filepath.Dir(stock)), baseName, n, dir)
 	return ExitPass
 }
 

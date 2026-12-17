@@ -80,22 +80,16 @@ type Report struct {
 
 // aggregate is the run's verdict: a FAIL is definitive and wins, then a broken tool. Skipped checks do not count.
 func aggregate(rs []CheckResult) string {
-	var fail, tool bool
+	v := VPass
 	for _, r := range rs {
-		switch r.Verdict {
-		case VFail:
-			fail = true
-		case VTool:
-			tool = true
+		if r.Verdict == VFail {
+			return VFail
+		}
+		if r.Verdict == VTool {
+			v = VTool
 		}
 	}
-	switch {
-	case fail:
-		return VFail
-	case tool:
-		return VTool
-	}
-	return VPass
+	return v
 }
 
 func short(sha string) string {

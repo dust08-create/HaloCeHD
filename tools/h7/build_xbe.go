@@ -46,16 +46,10 @@ func u32At(d []byte, o int64) (uint32, error) {
 func put32(d []byte, o int, v int64) { binary.LittleEndian.PutUint32(d[o:], uint32(v&0xFFFFFFFF)) }
 
 func xbeSections(d []byte) (base, sh int64, secs []xbeSection, err error) {
-	b, err := u32At(d, 0x104)
-	if err != nil {
-		return
-	}
-	n, err := u32At(d, 0x11C)
-	if err != nil {
-		return
-	}
-	s, err := u32At(d, 0x120)
-	if err != nil {
+	b, e1 := u32At(d, 0x104)
+	n, e2 := u32At(d, 0x11C)
+	s, e3 := u32At(d, 0x120)
+	if err = cmp.Or(e1, e2, e3); err != nil {
 		return
 	}
 	base, sh = int64(b), int64(s)-int64(b)
@@ -103,13 +97,11 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	}
 	hdrSize := int64(hdrSize64)
 	firstRaw := int64(secs[0].words[3])
-	for _, s := range secs {
-		firstRaw = min(firstRaw, int64(s.words[3]))
-	}
 	n := int64(len(secs))
 	tblEnd := sh + n*xbeSecSize
 	var namesEnd, maxVA, maxRaw int64
 	for _, s := range secs {
+		firstRaw = min(firstRaw, int64(s.words[3]))
 		namesEnd = max(namesEnd, int64(s.namePtr)-base+int64(len(s.name))+1)
 		maxVA = max(maxVA, int64(s.words[1])+int64(s.words[2]))
 		maxRaw = max(maxRaw, int64(s.words[3])+int64(s.words[4]))
@@ -154,33 +146,29 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	vs = alignUp(vs, 0x1000)
 	rs = min(vs, max(0x1000, alignUp(rs, 0x1000)))
 	out = append([]byte(nil), slice(0, sh)...)
-	pack := func(v int64) error {
-		if v < 0 || v > 0xFFFFFFFF {
-			return fmt.Errorf("xbe: value %d does not fit 32 bits", v)
+	pack := func(vals ...int64) error {
+		for _, v := range vals {
+			if v < 0 || v > 0xFFFFFFFF {
+				return fmt.Errorf("xbe: value %d does not fit 32 bits", v)
+			}
+			out = binary.LittleEndian.AppendUint32(out, uint32(v))
 		}
-		out = binary.LittleEndian.AppendUint32(out, uint32(v))
 		return nil
 	}
 	cur := base + refsEnd
 	for i, s := range secs {
-		vals := []int64{int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
-			cur, int64(s.refcnt), base + refsStart + 2*head[i], base + refsStart + 2*(head[i]+1)}
-		for _, v := range vals {
-			if err = pack(v); err != nil {
-				return
-			}
+		if err = pack(int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
+			cur, int64(s.refcnt), base+refsStart+2*head[i], base+refsStart+2*(head[i]+1)); err != nil {
+			return
 		}
 		out = append(out, s.digest[:]...)
 		cur += int64(len(s.name)) + 1
 	}
-	for _, v := range []int64{int64(flags), va, vs, raw, rs, cur, 0, base + refsStart + 2*head[n], base + refsStart + 2*(head[n]+1)} {
-		if err = pack(v); err != nil {
-			return
-		}
+	if err = pack(int64(flags), va, vs, raw, rs, cur, 0, base+refsStart+2*head[n], base+refsStart+2*(head[n]+1)); err != nil {
+		return
 	}
 	zeros := func(k int64) { out = append(out, make([]byte, max(k, 0))...) }
-	zeros(20)
-	zeros(refsEnd - refsStart)
+	zeros(20 + refsEnd - refsStart)
 	out = append(out, append(namesBlob, nameB...)...)
 	zeros(newBlobStart - int64(len(out)))
 	out = append(out, blob...)
@@ -256,10 +244,10 @@ func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
 	if err != nil {
 		return err
 	}
-	origRaw := int64(-1)
+	origRaw, tv := int64(-1), int64(xbeOrigThunkVA)
 	for _, s := range secs {
-		if va, vs, raw := int64(s.words[1]), int64(s.words[2]), int64(s.words[3]); int64(xbeOrigThunkVA) >= va && int64(xbeOrigThunkVA) < va+vs {
-			origRaw = raw + (int64(xbeOrigThunkVA) - va)
+		if va, vs, raw := int64(s.words[1]), int64(s.words[2]), int64(s.words[3]); tv >= va && tv < va+vs {
+			origRaw = raw + (tv - va)
 			break
 		}
 	}
@@ -267,8 +255,8 @@ func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
 		return fmt.Errorf("xbe: stock KernelImageThunkAddress 0x%08x is not in any section", xbeOrigThunkVA)
 	}
 	var origOrds []uint32
-	for i := int64(0); len(origOrds) <= 512; i++ {
-		v, err := u32At(x, origRaw+i*4)
+	for len(origOrds) <= 512 {
+		v, err := u32At(x, origRaw+int64(len(origOrds))*4)
 		if err != nil {
 			return err
 		}
@@ -284,8 +272,8 @@ func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
 		return fmt.Errorf("xbe: stock kernel thunk table has %d entries (want %d)", len(origOrds), xbeOrigThunkCnt)
 	}
 	total := len(origOrds) + len(extraKernelOrdinals) + 1
-	kthunkOff := cave.raw + (kthunkVA - cave.va)
-	if kthunkVA < cave.va || kthunkVA+int64(total*4) > cave.va+cave.rs || kthunkOff < 0 || kthunkOff+int64(total*4) > int64(len(x)) {
+	kthunkOff, need := cave.raw+(kthunkVA-cave.va), int64(total*4)
+	if kthunkVA < cave.va || kthunkVA+need > cave.va+cave.rs || kthunkOff < 0 || kthunkOff+need > int64(len(x)) {
 		return fmt.Errorf("xbe: OCC_h7_kthunk (0x%x, %d dwords) does not fit inside .cave (0x%x+0x%x)", kthunkVA, total, cave.va, cave.rs)
 	}
 	if entryVA < cave.va || entryVA >= cave.va+cave.rs {

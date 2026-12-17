@@ -400,11 +400,9 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 		}
 		res = append(res, kv{"tag", t})
 	}
-	var defines []string
+	defines := r.cDefines(flavour, on, getenv)
 	if a.defSet {
 		defines = splitDefines(a.defines)
-	} else {
-		defines = r.cDefines(flavour, on, getenv)
 	}
 	optArg := ""
 	if a.optSet {

@@ -480,9 +480,10 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if err := extendKernelThunks(x, info, co.Nasm); err != nil {
 		return nil, err
 	}
+	gdir := filepath.Join(tp, "gen")
 	var boot secInfo
 	if sp.bootVA() != 0 { // the section after the cave, before H7KRNL
-		bb, err := os.ReadFile(filepath.Join(tp, "gen", "boot.bin"))
+		bb, err := os.ReadFile(filepath.Join(gdir, "boot.bin"))
 		if err == nil {
 			x, boot, err = addSection(x, "H7BOOT", int64(len(bb)), 5)
 			copy(x[boot.raw:], bb)
@@ -500,16 +501,16 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 			return nil, err
 		}
 	}
-	gdir := filepath.Join(tp, "gen")
+	elf := filepath.Join(gdir, "occ.elf")
 	a := &artifacts{Xbe: x, Map: []byte(mapText), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: asmUsed, ImageEnd: info.va + info.vs, CaveRS: info.vs, VA: info.va, Raw: info.raw, Boot: boot.vs}
 	if a.Syms, err = os.ReadFile(filepath.Join(gdir, "occ_syms.inc")); err != nil {
 		return nil, err
 	}
-	if a.Elf, err = os.ReadFile(filepath.Join(gdir, "occ.elf")); err != nil {
+	if a.Elf, err = os.ReadFile(elf); err != nil {
 		return nil, err
 	}
 	a.Deps = joinDeps(a.Deps, cDeps(sp.root, gdir))
-	if nm, err := runTool(ctx, "", sp.tc.prog("nm"), "-n", filepath.ToSlash(filepath.Join(gdir, "occ.elf"))); err == nil {
+	if nm, err := runTool(ctx, "", sp.tc.prog("nm"), "-n", filepath.ToSlash(elf)); err == nil {
 		a.Nm = []byte(nm)
 	} else if ctx.Err() != nil {
 		return nil, ctx.Err()

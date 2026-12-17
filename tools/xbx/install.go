@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,11 +34,8 @@ const (
 
 // instKept says whether a file under h720dev/boot is one install keeps across the sweep's rotation and its floor drops.
 func instKept(path string) bool {
-	switch strings.ToLower(normRemote(path)) {
-	case instNew, instRst:
-		return true
-	}
-	return false
+	p := strings.ToLower(normRemote(path))
+	return p == instNew || p == instRst
 }
 
 // instImage is a build to install: builds/TAG.xbe with its builds/TAG.json.
@@ -96,14 +92,15 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 		if !validTag.MatchString(arg) {
 			return nil, refuseInst("bad-image", "tag %q: letters, digits, ., - and _ only", arg)
 		}
-		for _, d := range instBuildDirs() {
+		dirs := instBuildDirs()
+		for _, d := range dirs {
 			if p := filepath.Join(d, arg+".xbe"); exists(p) {
 				xbe = p
 				break
 			}
 		}
 		if xbe == "" {
-			return nil, refuseInst("bad-image", "no builds/%s.xbe (looked in: %s); build it first, or give the path of the .xbe", arg, strings.Join(instBuildDirs(), ", "))
+			return nil, refuseInst("bad-image", "no builds/%s.xbe (looked in: %s); build it first, or give the path of the .xbe", arg, strings.Join(dirs, ", "))
 		}
 	}
 	jp := strings.TrimSuffix(xbe, filepath.Ext(xbe)) + ".json"
@@ -146,11 +143,8 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 	if len(raw) < 1<<20 || string(raw[:4]) != "XBEH" {
 		return nil, refuseInst("bad-image", "%s is not an xbe image (%d bytes)", xbe, len(raw))
 	}
-	if meta.SHA256 != "" {
-		h := sha256.Sum256(raw)
-		if !strings.EqualFold(hex.EncodeToString(h[:]), meta.SHA256) {
-			return nil, refuseInst("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", filepath.Base(xbe), filepath.Base(jp))
-		}
+	if meta.SHA256 != "" && !strings.EqualFold(fmt.Sprintf("%x", sha256.Sum256(raw)), meta.SHA256) {
+		return nil, refuseInst("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", filepath.Base(xbe), filepath.Base(jp))
 	}
 	img.Size, img.CRC = int64(len(raw)), crc32.ChecksumIEEE(raw)
 	return img, nil
