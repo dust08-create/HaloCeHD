@@ -76,11 +76,15 @@ func (s *Session) runJob(e qEntry) (*LoadRes, error) {
 		return nil, err
 	}
 	r, _, err := s.X.WaitResult(e.ID, qWait{Poll: cfg.Poll}, time.Now().Add(w))
+	kind := map[uint8]string{qkScene: "scene", qkMap: "map"}[e.Kind]
 	if err != nil {
-		return nil, s.crashOr(err, "the "+map[uint8]string{qkScene: "scene", qkMap: "map"}[e.Kind]+" load")
+		return nil, s.crashOr(err, "the "+kind+" load")
 	}
 	if r.St != 0 {
-		return nil, fmt.Errorf("the console's %s failed: %s", map[uint8]string{qkScene: "scene", qkMap: "map load"}[e.Kind], qResultText(e.Kind, r.St))
+		if e.Kind == qkMap {
+			kind = "map load"
+		}
+		return nil, fmt.Errorf("the console's %s failed: %s", kind, qResultText(e.Kind, r.St))
 	}
 	return &LoadRes{Millis: r.Val, Wall: time.Since(t0).Seconds()}, nil
 }

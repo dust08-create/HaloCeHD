@@ -561,7 +561,7 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	}
 	d0 := hitDigest(sec)
 	digOK := h+0x38 <= len(img) && bytes.Equal(img[h+0x24:h+0x38], d0[:])
-	sort.Slice(addrs, func(i, j int) bool { return addrs[i] < addrs[j] })
+	slices.Sort(addrs)
 	room := func(va uint32) bool {
 		i := sort.Search(len(addrs), func(i int) bool { return addrs[i] > va })
 		return i == len(addrs) || addrs[i]-va >= 5
@@ -575,7 +575,7 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 		}
 		seen[f] = true
 		vas := byName[f]
-		sort.Slice(vas, func(i, j int) bool { return vas[i] < vas[j] })
+		slices.Sort(vas)
 		armed := false
 		for _, va := range vas {
 			o, in := off(va, 5)

@@ -106,13 +106,7 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 					if len(res.Files) > 0 {
 						fmt.Fprintf(&b, "got %d files, %d bytes: %s\n", len(res.Files), res.Stats.Bytes, res.Stats.String())
 					}
-					c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", len(res.Files), res.Stats.MBps(), len(res.Skipped))
-					m := map[string]any{"ok": true, "files": res.Files, "skipped": res.Skipped, "bytes": res.Stats.Bytes}
-					if len(res.Files) > 0 {
-						m["transfer"] = res.Stats.json()
-					}
-					c.Emit(m, b.String())
-					return ExitOK
+					return c.emitXfer(len(res.Files), res.Skipped, res.Stats, map[string]any{"files": res.Files}, &b)
 				})
 			}
 		},
