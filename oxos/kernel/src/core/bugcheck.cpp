@@ -52,6 +52,16 @@ XBAPI void NTAPI KeBugCheckEx(ULONG BugCheckCode, ULONG_PTR P1, ULONG_PTR P2, UL
     for (int i = 0; i < 4; i++)
         KiBugCheckData[i + 1] = BugCheckParameters[i];
     post(0xBC);
+#if H720_PROBE1 && !defined(XK_HOST_TEST)
+    if (diagnostics::WdIsArmed()) {
+        ULONG esp;
+        __asm__ volatile("mov %%esp, %0" : "=r"(esp));
+        if (BugCheckCode == 0x1E)
+            diagnostics::WdHandoff(WD_CAUSE_EXC, P1, P2, LastExceptionEsp ? LastExceptionEsp : esp, P4, P3);
+        else
+            diagnostics::WdHandoff(WD_CAUSE_BUGCHECK, BugCheckCode, (ULONG)__builtin_return_address(0), esp, P1, P2);
+    }
+#endif
 #ifndef XK_HOST_TEST
     {
         const ULONG_PTR parameters[4] = {P1, P2, P3, P4};

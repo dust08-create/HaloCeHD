@@ -263,6 +263,7 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
         [[maybe_unused]] auto stack = (const ULONG *)context.Esp;
         XK_SERIAL("    stack %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx\n", stack[0], stack[1], stack[2], stack[3], stack[4], stack[5], stack[6],
                   stack[7]);
+        LastExceptionEsp = context.Esp;
         KiUnhandled(&record, vector, Frame->ErrorCode);
     }
     cli();
@@ -282,8 +283,10 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
 // Called by RtlRaiseException with the caller's context.
 extern "C" [[noreturn]] void KiRaiseException(PEXCEPTION_RECORD Record, PCONTEXT Context) {
     Record->ExceptionAddress = (PVOID)Context->Eip;
-    if (!DispatchException(Record, Context))
+    if (!DispatchException(Record, Context)) {
+        LastExceptionEsp = Context->Esp;
         KiUnhandled(Record, 0xFF, 0);
+    }
     KiContinueContext(Context);
 }
 

@@ -3,6 +3,7 @@
 // (spec/oxos_internal/03_debug_serial.md) prints them, and the reports, at the next boot.
 #pragma once
 #include <runtime/types.h>
+#include <diagnostics/wd_rb.h>
 
 namespace xk::diagnostics {
 
@@ -141,6 +142,16 @@ void SaveExceptionLastWords(ULONG Vector, ULONG Eip);
 // A bug check: 'B', the code, a parameter and the caller (and, in CMOS 0x7D, the last named step + 1).
 void SaveBugCheckLastWords(ULONG Code, ULONG P1, ULONG Caller);
 void ReportLastWords(); // serial builds: the previous boot's record, then the marks go on again
+
+// --- Watchdog #763 Slice 1: L0 Recovery Block (XK_PERSIST, export 448 oxos_wd_rb) and L1 exception / bugcheck handoff.
+extern wd_rb_t H720WdRb;
+#if H720_PROBE1
+extern char H720WdRelaunchPath[160];
+void WdNoteTitleLoaded(ULONG FolderLength);
+void WdSetStage(ULONG Stage);
+bool WdIsArmed();
+[[noreturn]] void WdHandoff(ULONG Cause, ULONG Code, ULONG Eip, ULONG Esp, ULONG Cr2, ULONG Extra);
+#endif
 
 // --- Boot reports (boot_reports.cpp)
 

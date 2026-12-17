@@ -3,6 +3,11 @@
 #include <diagnostics/diagnostics.h>
 #include <arch/arch.h>
 #include <hardware/chipset/chipset.h>
+#if H720_PROBE1
+#include <hardware/ide/ide.h>
+#include <runtime/runtime.h>
+#include <titles/titles.h>
+#endif
 
 namespace xk::diagnostics {
 
@@ -71,5 +76,46 @@ void ReportLastWords() {
     hardware::chipset::WriteCmos(0x70, 0);
     BootMarksOn = TRUE;
 }
+
+// --- Watchdog #763 Slice 1: L0 Recovery Block (XK_PERSIST) + L1 OXOS-native handoff.
+XK_PERSIST wd_rb_t H720WdRb;
+
+#if H720_PROBE1
+XK_PERSIST char H720WdRelaunchPath[160];
+static ULONG WdFolderLen;
+static volatile ULONG WdInHandoff;
+
+void WdNoteTitleLoaded(ULONG FolderLength) {
+    WdFolderLen = FolderLength;
+}
+
+void WdSetStage(ULONG Stage) {
+    wd_rb_set_stage(&H720WdRb, (wd_u8)Stage);
+}
+
+bool WdIsArmed() {
+    return wd_rb_valid(&H720WdRb) && (H720WdRb.flags & WD_FLAG_ARMED) != 0;
+}
+
+[[noreturn]] void WdHandoff(ULONG Cause, ULONG Code, ULONG Eip, ULONG Esp, ULONG Cr2, ULONG Extra) {
+    if (WdInHandoff)
+        HalReturnToFirmware(4); // re-entrant fault during handoff: immediate fatal reset (no FS wait under cli())
+    WdInHandoff = 1;
+    wd_rb_record_fault(&H720WdRb, (wd_u8)Cause, Code, Eip, Esp, Cr2, Extra);
+    const char *src = XeImageFileName.Buffer;
+    ULONG n = XeImageFileName.Length;
+    if (src && n && n < sizeof(H720WdRelaunchPath)) {
+        memcpy(H720WdRelaunchPath, src, n);
+        H720WdRelaunchPath[n] = 0;
+        if (WdFolderLen && WdFolderLen < n && H720WdRelaunchPath[WdFolderLen] == '\\')
+            H720WdRelaunchPath[WdFolderLen] = ';';
+    }
+    if ((H720WdRb.flags & WD_FLAG_PLAYTEST) && H720WdRb.fails >= WD_RB_MAX_FAILS) {
+        HalReturnToFirmware(4); // fatal cold reset: safe with interrupts off (skips HDDFSPublishAll)
+    }
+    hardware::ide::SettleDisk(false);
+    KiQuickReboot();
+}
+#endif
 
 } // namespace xk::diagnostics
