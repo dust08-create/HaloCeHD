@@ -76,10 +76,11 @@ void occ_restore_win(void)
 /* exact triangle test, for level triangles whose BOX was not hidden (long thin ones
  * have boxes far bigger than themselves): every texel the triangle can touch, grown by one texel
  * (as the box rule: occluder texels are written from their centre), must be nearer than need.
+ * qm is the triangle's nearest q with the box rule's margin already applied (tri_hidden0: qn * 1.02 + 2).
  * Texel centre p belongs to the grown triangle when every edge E_i(p) >= -1.5 (|A_i| + |B_i|)
  * (half a texel to touch the texel's square + one texel of growth). Rows are solved as spans;
  * tiles whose hi-Z min is nearer are skipped. */
-static int tri_exact(const float *a, const float *b, const float *c, float qn, int bx0, int bx1, int by0, int by1)
+static int tri_exact(const float *a, const float *b, const float *c, float qm, int bx0, int bx1, int by0, int by1)
 {
     float A[3], B[3], C[3], IA[3], area;
     int y0, y1, y, k;
@@ -99,14 +100,12 @@ static int tri_exact(const float *a, const float *b, const float *c, float qn, i
         } else
             for (k = 0; k < 3; k++) IA[k] = (A[k] > 1e-9f || A[k] < -1e-9f) ? 1.0f / A[k] : 0.0f;
     }
-    qn = qn * 1.02f + 2.0f;
-    if (qn >= 65535.0f) return 0;
-    need = (u32)(int)qn;
+    if (qm >= 65535.0f) return 0;
+    need = (u32)(int)qm;
     y0 = clampi(floori(minf(a[1], minf(b[1], c[1]))) - 2, 0, OH - 1);
     y1 = clampi(floori(maxf(a[1], maxf(b[1], c[1]))) + 2, 0, OH - 1);
     if (y0 < by0) y0 = by0;                       /* only inside the box rule's texels (bbox +-1): */
     if (y1 > by1) y1 = by1;                       /* every texel the triangle can touch is in there */
-    {
     for (y = y0; y <= y1; y++) {
         float py = (float)y + 0.5f, lo = 0.0f, hi = (float)OW - 1.0f;
         int xl, xr, x;
@@ -139,7 +138,6 @@ static int tri_exact(const float *a, const float *b, const float *c, float qn, i
                 for (; x <= e; x++) if (row[x] <= need) return 0;
             }
         }
-    }
     }
     return 1;
 }
@@ -192,7 +190,7 @@ static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)
 #ifdef DETCTR
                 u32 e0 = rdtsc32();
 #endif
-                h = tri_exact(s0, s1, s2, qn, bx0, bx1, by0, by1);
+                h = tri_exact(s0, s1, s2, qm, bx0, bx1, by0, by1);
                 OCS(9, rdtsc32() - e0);
                 OCS(h ? 7 : 8, 1);
             }

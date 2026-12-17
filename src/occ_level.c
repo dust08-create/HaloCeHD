@@ -66,12 +66,13 @@ u32 occ_osk_on = 1;                       /* (tests: 0 = rasterize hidden-last-f
 static void tv_reset(void) { u32 i; for (i = 0; i < (1u << RB_BITS); i++) rbc[i].tv = 0; tv_used = 0; }
 #define RK_MODE 3u                        /* (#779: the dev A/B pokes occ_rk_mode / occ_rk_chk / occ_cls_off, the counters rk_look / rk_hit / rk_false / rk_fallback and the 16-bit whole-list debug digest are deleted: nothing read them, and with occ_rk_chk = 1 every range hit hashed all of the range's indices) */
 #define RK_SID 0x80000000u
-/* Exact modes keep a snapshot only for ranges without a consecutive BSP identity.
+/* A snapshot of the indices is kept only for ranges without a consecutive BSP identity (every entry is RK_MODE:
+ * range_box writes ok = RK_MODE << 1, range_slot only matches that mode).
  * AUX layout: [optional indices, padded to 4][stride, vcount][temporal bytes][chunk boxes].
  * tv still points at the temporal bytes, so the draw/occluder paths need no changes. */
 static u32 range_copy(const struct rbox *e)
 {
-    return ((e->ok >> 1) == 2u || ((e->ok >> 1) == 3u && !(e->fp & RK_SID))) ? ((6u * e->ntri + 3u) & ~3u) : 0u;
+    return !(e->fp & RK_SID) ? ((6u * e->ntri + 3u) & ~3u) : 0u;
 }
 static u8 *range_aux(struct rbox *e, const struct range *g, u32 n, float **chb)
 {
@@ -92,22 +93,18 @@ static u8 *range_aux(struct rbox *e, const struct range *g, u32 n, float **chb)
         for (i = 0; i < n; i++) t[i] = (u8)now;              /* expired: tested */
         bb = (float *)(t + ((n + 3u) & ~3u));
         for (c = 0; c * CH_T < n; c++, bb += CH_F) {          /* chunk boxes (static level geometry) */
-            u32 k;
-            for (k = 0; k < 1; k++) {
-                u32 a_ = c * CH_T, b_ = a_ + CH_T, ok = 1;
-                float *q = bb + 6 * k;
-                if (b_ > n) b_ = n;
-                q[0] = q[2] = q[4] = 1e30f; q[1] = q[3] = q[5] = -1e30f;
-                for (i = 3 * a_; i < 3 * b_; i++) {
-                    const float *p;
-                    if (g->vcount && ix[i] >= g->vcount) { ok = 0; break; }
-                    p = (const float *)(g->vb + (u32)ix[i] * g->stride);
-                    q[0] = minf(q[0], p[0]); q[1] = maxf(q[1], p[0]);
-                    q[2] = minf(q[2], p[1]); q[3] = maxf(q[3], p[1]);
-                    q[4] = minf(q[4], p[2]); q[5] = maxf(q[5], p[2]);
-                }
-                if (!ok || !(q[0] <= q[1])) { q[0] = 1.0f; q[1] = 0.0f; }   /* unusable / empty: always test */
+            u32 a_ = c * CH_T, b_ = a_ + CH_T, ok = 1;
+            if (b_ > n) b_ = n;
+            bb[0] = bb[2] = bb[4] = 1e30f; bb[1] = bb[3] = bb[5] = -1e30f;
+            for (i = 3 * a_; i < 3 * b_; i++) {
+                const float *p;
+                if (g->vcount && ix[i] >= g->vcount) { ok = 0; break; }
+                p = (const float *)(g->vb + (u32)ix[i] * g->stride);
+                bb[0] = minf(bb[0], p[0]); bb[1] = maxf(bb[1], p[0]);
+                bb[2] = minf(bb[2], p[1]); bb[3] = maxf(bb[3], p[1]);
+                bb[4] = minf(bb[4], p[2]); bb[5] = maxf(bb[5], p[2]);
             }
+            if (!ok || !(bb[0] <= bb[1])) { bb[0] = 1.0f; bb[1] = 0.0f; }   /* unusable / empty: always test */
         }
     }
     t = occ_tvis + e->tv - 1;
@@ -137,10 +134,10 @@ static u32 range_sid(const struct range *g)
     if (first >= 0x100000u || ids[g->ntri - 1u] - first != g->ntri - 1u) return 0;
     return first | RK_SID;
 }
-/* Telem-only sampled A/B key; also a cheap bucket selector for exact fallback. */
+/* sampled content key: the key of a range without a BSP surface run (range_sid 0); a hit is confirmed by range_slot's checks */
 #define RK_NS 16u
 #define RK_MIX(h, v) ((h) = ((h) ^ (u32)(v)) * 0x9E3779B1u)
-typedef u32 __attribute__((aligned(2), may_alias)) u32a;   /* (2 u16 indices as one word: rk_fullhash, the snapshot compare) */
+typedef u32 __attribute__((aligned(2), may_alias)) u32a;   /* (2 u16 indices as one word: the snapshot compare) */
 static inline u32 range_fp(const struct range *g, u32 nt)
 {
     const u16 *ix = g->idx;
@@ -156,18 +153,14 @@ static inline u32 range_fp(const struct range *g, u32 nt)
 static struct rbox *range_slot(const struct range *g, u32 *hit, u32 *fpo)
 {
     const u16 *ix = g->idx;
-    u32 nt = g->ntri, la = 3 * nt - 3, k, fp = 0;
+    u32 nt = g->ntri, k, fp;
     struct rbox *e;
     *hit = 0;
     if (!nt || nt > 20000u || !rbc) return 0;
     if (ix[0] == ix[1] && ix[1] == ix[2]) return 0;    /* (first triangle already degenerate: can't key it) */
-    if (RK_MODE == 3u) {
-        fp = range_sid(g);
-    }
-    {
-        if (!fp) fp = range_fp(g, nt) & ~RK_SID;
-        k = ((fp ^ (u32)g->vb ^ g->ntri * 0x85EBCA77u) * 2654435761u) >> (32 - RB_BITS);
-    }
+    fp = range_sid(g);                                 /* BSP surface run, else the sampled content key */
+    if (!fp) fp = range_fp(g, nt) & ~RK_SID;
+    k = ((fp ^ (u32)g->vb ^ g->ntri * 0x85EBCA77u) * 2654435761u) >> (32 - RB_BITS);
     *fpo = fp;
     e = &rbc[k];
     if ((e->ok >> 1) == RK_MODE && e->tv && e->vb == g->vb && e->ntri == g->ntri && e->i0 == ix[0] && e->i1 == ix[1] && e->i2 == ix[2] && e->fp == fp) {
@@ -180,9 +173,7 @@ static struct rbox *range_slot(const struct range *g, u32 *hit, u32 *fpo)
             for (i = 0; i + 1 < 3u * nt; i += 2) if (*(const u32a *)(saved + i) != *(const u32a *)(ix + i)) return e;
             if (i < 3u * nt && saved[i] != ix[i]) return e;
         }
-        if (p[0] == e->p0[0] && p[1] == e->p0[1] && p[2] == e->p0[2]) {
-            *hit = 1;
-        }
+        if (p[0] == e->p0[0] && p[1] == e->p0[1] && p[2] == e->p0[2]) *hit = 1;
     }
     return e;
 }
@@ -198,7 +189,7 @@ static const u8 *range_hidbytes(const struct range *g)
 static struct rbox *range_box(const struct range *g)
 {
     const u16 *ix = g->idx;
-    u32 i, n, nt = g->ntri > 20000 ? 20000 : g->ntri, hit, fp;
+    u32 i, nt = g->ntri > 20000 ? 20000 : g->ntri, hit, fp;
     struct rbox *e = range_slot(g, &hit, &fp);
     if (!e) return 0;
     if (hit) return (e->ok & 1u) ? e : 0;
@@ -207,9 +198,8 @@ static struct rbox *range_box(const struct range *g)
     e->i0 = ix[0]; e->i1 = ix[1]; e->i2 = ix[2]; e->fp = fp;
     if (g->vcount && e->i0 >= g->vcount) { e->vb = 0; return 0; }
     {   const float *p = (const float *)(g->vb + (u32)e->i0 * g->stride); e->p0[0] = p[0]; e->p0[1] = p[1]; e->p0[2] = p[2]; }
-    n = nt;
     e->b[0] = e->b[2] = e->b[4] = 1e30f; e->b[1] = e->b[3] = e->b[5] = -1e30f;
-    for (i = 0; i < 3 * n; i++) {
+    for (i = 0; i < 3 * nt; i++) {
         const float *p;
         if (g->vcount && ix[i] >= g->vcount) return 0;
         p = (const float *)(g->vb + (u32)ix[i] * g->stride);
@@ -255,11 +245,9 @@ static void cull_early_impl(void)
     if (occ_cht != cht_cur && (occ_cht == 8u || occ_cht == 16u || occ_cht == 32u)) { tv_reset(); cht_cur = occ_cht; }   /* governor */
     if (occ_log_n == 0) log_ib = ib;
     else if (ib != log_ib) return;
-    {
-        memset(htab, 0, sizeof(*htab) << HBITS);
-        d = ((u32)occ_cbuf - ib) % 6u;                     /* even - even: 0, 2 or 4 */
-        cpos = ((6u - d) % 6u) / 2u;
-    }
+    memset(htab, 0, sizeof(*htab) << HBITS);
+    d = ((u32)occ_cbuf - ib) % 6u;                         /* even - even: 0, 2 or 4 */
+    cpos = ((6u - d) % 6u) / 2u;
     for (r = 0; r < nrng; r++) {
         u16 *ix = rng[r].idx, *ix0 = ix;
         const u8 *vb = rng[r].vb;
@@ -272,8 +260,7 @@ static void cull_early_impl(void)
         u32 ccls = 0;
         if (bx) cls = range_class(bx->b);
         if (cls != 2) tv = range_aux(bx, &rng[r], n, &chb);   /* (also hidden ranges - their stamps) */
-        if (cls == 1) chb = 0;
-        if (cls == 1) occ_st.rhid++;
+        if (cls == 1) { chb = 0; occ_st.rhid++; }
         else if (cls == 2) occ_st.rvis++;
         room = (cpos + 3u * n + 3u <= CMAX && n == rng[r].ntri) ? 1 : 0;
         cp = occ_cbuf + cpos;

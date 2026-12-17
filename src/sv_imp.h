@@ -128,8 +128,8 @@ static u32 svi_empty_step(u32 loc)
     char nm[48], sub[48]; u32 t;
     t = svi_first(loc, 0, nm);
     if (t == SVI_T_NONE) return 0u;
-    if (t != SVI_T_FILE && t != SVI_T_DIR) return 2u;
     if (t == SVI_T_FILE) return svi_del(loc, 0, nm) ? 2u : 1u;
+    if (t != SVI_T_DIR) return 2u;
     t = svi_first(loc, nm, sub);
     if (t == SVI_T_NONE) return svi_del(loc, nm, 0) ? 2u : 1u;                /* an empty save folder */
     if (t != SVI_T_FILE) return 2u;                                            /* a folder in a save folder, or an error: not ours to delete */
@@ -226,17 +226,24 @@ static u32 svi_clean_step(struct svi_ctx *c)
     }
 }
 
+/* open the current file's pair (svi_seek found it): SRC to read, IN with mode (SVI_M_NEW: COPY, which makes the save's IN folder first; SVI_M_RD: VERIFY) */
+static u32 svi_open_pair(struct svi_ctx *c, u32 mode)
+{
+    const struct svs_rec *r = &c->rec[c->sel[c->ent]]; char nm[13];
+    svi_nm(r, nm);
+    if (mode == SVI_M_NEW && c->made != c->ent + 1u) { if (svi_mkdir(SVI_L_IN, nm)) return SVI_E_DISK; c->made = c->ent + 1u; }
+    if (svi_open(SVI_L_SRC, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hs)) { c->hs = 0; return SVI_E_READ; }
+    if (svi_open(SVI_L_IN, nm, svi_leaf(r, c->file), mode, &c->hd)) { c->hd = 0; return mode == SVI_M_NEW ? SVI_E_WRITE : SVI_E_VERIFY; }
+    c->size = svi_fsz(r, c->file); c->done = 0;
+    return 0u;
+}
+
 static u32 svi_copy_step(struct svi_ctx *c)
 {
-    const struct svs_rec *r; char nm[13]; u32 n;
+    u32 n;
     if (!c->hs) {
         if (!svi_seek(c)) { c->ent = c->file = 0; c->state = c->nick ? SVI_S_NCOPY : SVI_S_VERIFY; return 0u; }
-        r = &c->rec[c->sel[c->ent]]; svi_nm(r, nm);
-        if (c->made != c->ent + 1u) { if (svi_mkdir(SVI_L_IN, nm)) return SVI_E_DISK; c->made = c->ent + 1u; }
-        if (svi_open(SVI_L_SRC, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hs)) { c->hs = 0; return SVI_E_READ; }
-        if (svi_open(SVI_L_IN, nm, svi_leaf(r, c->file), SVI_M_NEW, &c->hd)) { c->hd = 0; return SVI_E_WRITE; }
-        c->size = svi_fsz(r, c->file); c->done = 0;
-        return 0u;
+        return svi_open_pair(c, SVI_M_NEW);
     }
     n = c->size - c->done;
     if (n > c->chunk) n = c->chunk;
@@ -254,14 +261,10 @@ static u32 svi_copy_step(struct svi_ctx *c)
 
 static u32 svi_verify_step(struct svi_ctx *c)
 {
-    const struct svs_rec *r; char nm[13]; u32 n;
+    u32 n;
     if (!c->hs) {
         if (!svi_seek(c)) { c->state = c->nick ? SVI_S_NVERIFY : SVI_S_MARK; return 0u; }
-        r = &c->rec[c->sel[c->ent]]; svi_nm(r, nm);
-        if (svi_open(SVI_L_SRC, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hs)) { c->hs = 0; return SVI_E_READ; }
-        if (svi_open(SVI_L_IN, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hd)) { c->hd = 0; return SVI_E_VERIFY; }
-        c->size = svi_fsz(r, c->file); c->done = 0;
-        return 0u;
+        return svi_open_pair(c, SVI_M_RD);
     }
     n = c->size - c->done;
     if (n > c->chunk) n = c->chunk;
@@ -374,7 +377,7 @@ static u32 svi_boot(u8 *buf)
     u32 t, n, i, got; void *h = 0; char nm[13];
     t = svi_stat(SVI_L_IN, 0, SVI_MARK_LEAF);
     if (t == SVI_T_NONE) {
-        svi_discard(SVI_L_OLD);                                                /* purge any stale _old_* left by an interrupted run */
+        svi_discard(SVI_L_OLD);                                                /* purge any OLD left by an interrupted run */
         if (svi_stat(SVI_L_IN, 0, 0) != SVI_T_DIR) return SVI_B_NONE;
         return svi_discard(SVI_L_IN) ? SVI_B_STUCK : SVI_B_DISCARD;           /* no marker: that import never committed */
     }
@@ -400,7 +403,7 @@ static u32 svi_boot(u8 *buf)
     }
     if (svi_del(SVI_L_IN, 0, SVI_MARK_LEAF)) return SVI_B_STUCK;
     svi_del(SVI_L_IN, 0, 0);                                                   /* empty now; a failure leaves an empty folder the next import removes */
-    svi_discard(SVI_L_OLD);                                                    /* purge _old_* now that every save is in LIVE (prevents duplicate profile cards) */
+    svi_discard(SVI_L_OLD);                                                    /* purge OLD now that every save is in LIVE (prevents duplicate profile cards) */
     return SVI_B_DONE;
 }
 #endif

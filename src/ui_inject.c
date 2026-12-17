@@ -97,40 +97,51 @@ static u32 ui_clone(u32 s, u32 n) { u32 p = ui_salloc(n); if (p) ui_cp(p, s, n);
 
 static u32 ui_wbytes(const u16 *s) { u32 n = 2; while (*s++) n += 2; return n; }   /* bytes incl. the terminator */
 
-/* widen an ASCII string into g_ui_scratch as UTF-16LE (NUL terminated); writes byte length into *nb, returns 0 on overflow */
-static u32 ui_widen(const char *a, u32 *nb)
+/* point the 20 B string ref e at a: {bytes incl. the terminator, 0, ptr} at +0 / +8 / +12 (the rest stays the template's) */
+static void ui_ref(u32 e, u32 a, u32 nb) { W32(e, 0) = nb; W32(e, 8) = 0; W32(e, 12) = a; }
+
+/* widen an ASCII string into g_ui_scratch as UTF-16LE (NUL terminated) and point the string ref e at it; 0 on overflow (e untouched) */
+static u32 ui_widen(const char *a, u32 e)
 {
     u32 n = 0, p; u16 *w;
     while (a[n]) n++;
-    *nb = (n + 1u) * 2u;
-    if (!(p = ui_salloc(*nb))) return 0;
+    n = (n + 1u) * 2u;
+    if (!(p = ui_salloc(n))) return 0;
     w = (u16 *)p;
     while (*a) *w++ = (u16)(u8)*a++;
     *w = 0;
+    ui_ref(e, p, n);
     return p;
 }
 
-/* a ustr tag from n string pointers (ASCII, widened into g_ui_scratch; g_sv_status_buf is already UTF-16LE) */
-static u32 ui_ustr(const u32 *s, u32 n, u32 ref)
+/* new tag k: a ustr from n string pointers (ASCII, widened into g_ui_scratch; g_sv_status_buf is already UTF-16LE), refs copied from the profile
+ * edit options' first string ref (the ustr template). Its data pointer, 0 on overflow (then nothing is recorded for k). */
+static u32 ui_ustr(const u32 *s, u32 n, u32 k)
 {
-    u32 p = ui_salloc(n * 20u + 12u), e, i, wp, nb;
+    u32 p = ui_salloc(n * 20u + 12u), e, i, ref = W32(g_tmpl_data[8], 4);
     if (!p) return 0;
     W32(p, 0) = n;
     W32(p, 4) = p + 12u;
     for (i = 0; i < n; i++) {
         e = p + 12u + i * 20u;
         ui_cp(e, ref, 20u);
-        if (s[i] == (u32)g_sv_status_buf) {
-            wp = s[i];
-            nb = ui_wbytes((const u16 *)s[i]);
-        } else {
-            if (!(wp = ui_widen((const char *)s[i], &nb))) return 0;
-        }
-        W32(e, 12) = wp;
-        W32(e, 0) = nb;
-        W32(e, 8) = 0;
+        if (s[i] == (u32)g_sv_status_buf) ui_ref(e, s[i], ui_wbytes((const u16 *)s[i]));
+        else if (!ui_widen((const char *)s[i], e)) return 0;
     }
+    g_new_data[k] = p;
+    g_new_isustr[k] = 1;
     return p;
+}
+
+/* new tag k: a clone of the text template tmpl showing string idx of new ustr tag u. 0 on overflow */
+static u32 ui_text(u32 k, u32 tmpl, u32 u, u32 idx)
+{
+    u32 d = ui_clone(tmpl, UI_DEF);
+    if (!d) return 0;
+    W32(d, 0xEC + 0x0C) = ui_tagid(u);
+    W16(d, 0x12E) = (u16)idx;
+    g_new_data[k] = d;
+    return d;
 }
 
 /* a child ref copied from the template, its dependency id set, and its v offset when dy != -1 */
@@ -148,15 +159,12 @@ static u32 ui_page(u32 pg)
 {
     const struct ui_page *page = &mod_pages[pg];
     u32 pk = K_PAGES + pg * PAGE_K, n = page->rows_n, i, j, t, d, e, row, kids, *s, *hp;
-    u32 tref = W32(g_tmpl_data[8], 4);                       /* the profile edit options' first string ref (the ustr template) */
     g_page_menu_tag[pg] = ui_tagid(pk + PK_MENU);
     /* ---- main ustr [title, row labels...] */
     if (!(s = (u32 *)ui_salloc((1u + UI_PAGE_MAXR) * 4u))) return 0;
     s[0] = (u32)page->title;
     for (i = 0; i < n; i++) s[1 + i] = ui_row_label(page->row[i]);
-    if (!(d = ui_ustr(s, n + 1u, tref))) return 0;
-    g_new_data[pk + PK_USTR_MAIN] = d;
-    g_new_isustr[pk + PK_USTR_MAIN] = 1;
+    if (!ui_ustr(s, n + 1u, pk + PK_USTR_MAIN)) return 0;
     /* ---- help strings: option rows -> per-value help, link / action rows -> 1 string */
     if (!(hp = s = (u32 *)ui_salloc(64u * 4u))) return 0;
     for (i = t = 0; i < n; i++) {
@@ -173,22 +181,14 @@ static u32 ui_page(u32 pg)
             t += cnt;
         }
     }
-    if (!(d = ui_ustr(hp, t, tref))) return 0;
+    if (!(d = ui_ustr(hp, t, pk + PK_USTR_HELP))) return 0;
     if (pg == 6u) g_sv_help_refs = d + 12u + g_help_base[pg * UI_PAGE_MAXR] * 20u;
-    g_new_data[pk + PK_USTR_HELP] = d;
-    g_new_isustr[pk + PK_USTR_HELP] = 1;
     /* help text box: clone advanced_controls_help -> this page's help ustr */
-    if (!(d = ui_clone(g_tmpl_data[11], UI_DEF))) return 0;
-    W32(d, 0xEC + 0x0C) = ui_tagid(pk + PK_USTR_HELP);
-    W16(d, 0x12E) = 0;
-    g_new_data[pk + PK_HELP_DEF] = d;
+    if (!ui_text(pk + PK_HELP_DEF, g_tmpl_data[11], pk + PK_USTR_HELP, 0)) return 0;
     /* ---- per row: label + row */
     for (i = 0; i < n; i++) {
         u32 v = page->row[i];
-        if (!(d = ui_clone(g_tmpl_data[4], UI_DEF))) return 0;     /* label (clone label tmpl) -> main ustr, string idx row + 1 */
-        W32(d, 0xEC + 0x0C) = ui_tagid(pk + PK_USTR_MAIN);
-        W16(d, 0x12E) = (u16)(i + 1u);
-        g_new_data[pk + PK_LABELS + i] = d;
+        if (!ui_text(pk + PK_LABELS + i, g_tmpl_data[4], pk + PK_USTR_MAIN, i + 1u)) return 0;   /* label (clone label tmpl) -> main ustr, string idx row + 1 */
         if (!(row = ui_clone(g_tmpl_data[3], UI_DEF))) return 0;   /* row (clone row tmpl) */
         g_new_data[pk + PK_ROWS + i] = row;
         t = W32(g_tmpl_data[3], 0x3E0 + 4);                        /* template row children */
@@ -223,12 +223,9 @@ static u32 ui_page(u32 pg)
         }
     }
     /* ---- header (label clone, string 0) */
-    if (!(d = ui_clone(g_tmpl_data[4], UI_DEF))) return 0;
-    W32(d, 0xEC + 0x0C) = ui_tagid(pk + PK_USTR_MAIN);
-    W16(d, 0x12E) = 0;
+    if (!(d = ui_text(pk + PK_HEADER, g_tmpl_data[4], pk + PK_USTR_MAIN, 0))) return 0;
     W32(d, 0x24) = (40u << 16) | 22u;                              /* top = 22 left = 40 */
     W32(d, 0x28) = (500u << 16) | 46u;                             /* bottom = 46 right = 500 */
-    g_new_data[pk + PK_HEADER] = d;
     /* ---- menu (clone adv menu): events fn69 -> 3, fn71 -> 4, gdi 17 -> 2, rows */
     if (!(d = ui_clone(g_tmpl_data[2], UI_DEF))) return 0;
     g_new_data[pk + PK_MENU] = d;
@@ -280,7 +277,6 @@ static inline void ui_wp_on(u32 c) { __asm__ volatile("movl %0, %%cr0" :: "r"(c)
 static u32 ui_build(u32 orig)
 {
     u32 i, d, b, e, n, src, nt, t;
-    u32 tref = W32(g_tmpl_data[8], 4);
     g_ui_bump = g_ui_scratch;
 #ifdef SAVES_FOLDER
     g_ui_gen++;
@@ -300,23 +296,18 @@ static u32 ui_build(u32 orig)
     /* ---- ustr per value list */
     for (i = 0; i < UI_LIST_COUNT; i++) {
         const u32 *l = mod_lists[i];
-        if (!(d = ui_ustr(l + 1, l[0], tref))) return 0;
-        g_new_data[K_LISTS + i] = d;
-        g_new_isustr[K_LISTS + i] = 1;
+        if (!ui_ustr(l + 1, l[0], K_LISTS + i)) return 0;
     }
     /* ---- spinner def per list (clone template spinner -> list ustr); widen symmetrically around the template's centre (25): text stays
      * centred between the arrows (hdr bitmap = left arrow, ftr = right arrow) */
     for (i = 0; i < UI_LIST_COUNT; i++) {
-        if (!(d = ui_clone(g_tmpl_data[5], UI_DEF))) return 0;
-        W32(d, 0xEC + 0x0C) = ui_tagid(K_LISTS + i);               /* ustr dep -> this list */
-        W16(d, 0x12E) = 0;
+        if (!(d = ui_text(K_SPINS + i, g_tmpl_data[5], K_LISTS + i, 0))) return 0;   /* ustr dep -> this list */
         W16(d, 0x24 + 2) = (u16)UI_SPIN_L;
         W16(d, 0x24 + 6) = UI_SPIN_R;
         W16(d, 0x174 + 2) = (u16)(UI_SPIN_L - 8);
         W16(d, 0x174 + 6) = (u16)(UI_SPIN_L - 2);
         W16(d, 0x17C + 2) = UI_SPIN_R;
         W16(d, 0x17C + 6) = UI_SPIN_R + 6;
-        g_new_data[K_SPINS + i] = d;
     }
     /* ---- pages */
     for (i = 0; i < UI_PAGE_COUNT; i++) if (!ui_page(i)) return 0;
@@ -333,13 +324,8 @@ static u32 ui_build(u32 orig)
     for (; n; n--, e += UI_EVENT) W32(e, 8 + 0x0C) = ui_tagid(K_PAGES + PK_SCREEN);   /* -> root page screen */
     /* ---- EXIT GAME confirm (#802): clones of the delete-profile confirm (modal -> box -> text box -> our ustr); YES (A, START: event fn 76) runs fn 87 */
     d = (u32)s_exit_q;
-    if (!(d = ui_ustr(&d, 1u, tref))) return 0;
-    g_new_data[K_XUSTR] = d;
-    g_new_isustr[K_XUSTR] = 1;
-    if (!(d = ui_clone(g_tmpl_data[TX_TEXT], UI_DEF))) return 0;
-    W32(d, 0xEC + 0x0C) = ui_tagid(K_XUSTR);
-    W16(d, 0x12E) = 0;
-    g_new_data[K_XTEXT] = d;
+    if (!ui_ustr(&d, 1u, K_XUSTR)) return 0;
+    if (!ui_text(K_XTEXT, g_tmpl_data[TX_TEXT], K_XUSTR, 0)) return 0;
     if (!(d = ui_clone(g_tmpl_data[TX_BOX], UI_DEF))) return 0;       /* children [text box, buttons, header]: the first is ours */
     if (!(e = ui_clone(W32(d, 0x3E0 + 4), 3u * UI_CHILD))) return 0;
     W32(d, 0x3E0 + 4) = e;
@@ -367,8 +353,7 @@ static u32 ui_build(u32 orig)
     if (!(d = ui_salloc(6u * 20u))) return 0;
     ui_cp(d, W32(b, 4), 5u * 20u);                                 /* refs 0..4 */
     ui_cp(d + 100u, d + 80u, 20u);                                 /* ref 5 = copy of 4 */
-    { u32 wp, nb; if (!(wp = ui_widen(s_item, &nb))) return 0; W32(d, 100 + 12) = wp; W32(d, 100) = nb; }
-    W32(d, 100 + 8) = 0;
+    if (!ui_widen(s_item, d + 100u)) return 0;
     W32(b, 0) = 6;
     W32(b, 4) = d;
     /* profile_edit_descriptions: [0, 1, 2, 3, MOD, 4] */
@@ -378,8 +363,7 @@ static u32 ui_build(u32 orig)
     ui_cp(d, src, 4u * 20u);                                       /* 0..3 */
     ui_cp(d + 80u, src + 80u, 20u);                                /* 4 = copy of old 4 (patched below) */
     ui_cp(d + 100u, src + 80u, 20u);                               /* 5 = old 4 (save) */
-    { u32 wp, nb; if (!(wp = ui_widen(s_item_desc, &nb))) return 0; W32(d, 80 + 12) = wp; W32(d, 80) = nb; }
-    W32(d, 80 + 8) = 0;
+    if (!ui_widen(s_item_desc, d + 80u)) return 0;
     W32(b, 0) = 6;
     W32(b, 4) = d;
     /* profile_edit_select_list: children [0, 1, 2, 3, MOD, save], gdi 15 -> 2 */
