@@ -221,3 +221,16 @@ from the disk image too.
 | the same size, a table in the last sector whose F: and G: are formatted | as in the table |
 | xemu's 8 GiB dashboard disk (0x1000000 sectors), F: formatted in the 0x117550 sectors after E: | F: 0x117550 sectors |
 | the same disk, nothing at F: | no F: (§5 rule 4) |
+
+## 10. The title cache database on a FATX disk under the probe kernel (H720 #691, #772, 2026-12-16)
+XAPI keeps which title owns which cache partition in disk sector 4 (Partition0 bytes 0x800-0x9FF, exFAT: spec 05 §4). The probe kernel (H720_PROBE1)
+refuses every write below sector 0x400, so that table never changed under it, and a title it did not list was given the same partition, formatted, at
+every start. On a FATX disk the probe kernel now keeps the table itself (`kernel/src/hardware/ide/cache_db.h`, `hard_disk.cpp` CacheDbTransfer):
+- a read of exactly that sector returns the newest valid copy made from the disk's sector 4 as it is now, else the sector itself;
+- a write of exactly that sector is kept as a copy (the table, a magic `H7CD`, a generation, the checksum of the real sector 4 it was made from, its own
+  checksum: two sectors) at bytes 0x800-0xBFF of each of X:, Y: and Z: at their retail places: the unused end of the 4 KB FATX header (a format fills it
+  with 0xFF; FATX mounts read only its first 20 bytes). These writes go through the partition devices and pass the same write guard as a title's cache
+  writes. Sector 4 itself is never written;
+- a format wipes the copy in its own partition; the table is written before the format, so the two others keep it;
+- when sector 4 itself changed (a kernel that writes it, such as the stock one, ran in between), every copy is stale and the sector is the table again.
+Checked by `tests/unit/cache_db_sim.cpp` (`go run ./tools/hosttest -only cache_db_sim`), with XAPI's own table code ported; not checked on a console yet.

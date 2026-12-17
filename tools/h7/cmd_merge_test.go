@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -467,4 +468,44 @@ func TestMergeHWCoverageGate(t *testing.T) {
 			t.Fatalf("code %d: %s", code, out)
 		}
 	})
+
+	// 7. Stamp with empty ChangedFuncs (e.g. only H7BOOT or comments changed) -> PASS without hitting changedCFuncs.
+	t.Run("empty stamp changed_funcs", func(t *testing.T) {
+		changedCFuncs = func(context.Context, string, string, string) []string { return []string{"boot_main", "decision"} }
+		m, _, out := fakeMerge(t, okReviewJSON)
+		empty := []string{}
+		b, _ := json.Marshal(&Report{Verdict: VPass, Base: defaultBase, Merge: true, Head: "G1", BaseSHA: "M1", MergeBase: "B1",
+			ReleaseChanged: true, ChangedFuncs: &empty, Ratchet: &ratchet.Report{Verdict: "PASS", States: map[string]int{"on": 2}}})
+		os.MkdirAll(filepath.Dir(stampPath(m.root+"/wt/875", "G1")), 0o755)
+		os.WriteFile(stampPath(m.root+"/wt/875", "G1"), b, 0o644)
+		writeHWReceipt(t, basePass+`}`)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+}
+
+func TestFilterCaveFuncs(t *testing.T) {
+	nm := strings.Join([]string{
+		"003d0010 T render_pass",
+		"003d0100 t new_helper.isra.0",
+		"003d0200 t clone_fn.constprop.1",
+		"003d0300 t part_fn.part.2",
+		"003d0400 T dv_hit_fire",
+		"003d0500 D g_data",
+		"003d0600 B g_bss",
+		"00400000 T boot_main",
+		"00400100 t uibake_font",
+	}, "\n")
+	in := []string{"boot_main", "clone_fn", "decision", "dv_hit_fire", "float", "g_bss", "g_data", "new_helper", "part_fn", "render_pass", "templates", "uibake_font"}
+	a := &artifacts{Nm: []byte(nm), VA: 0x3d0000, CaveRS: 0x30000}
+	got := filterCaveFuncs(in, a)
+	if strings.Join(got, ",") != "clone_fn,new_helper,part_fn,render_pass" {
+		t.Fatalf("filterCaveFuncs = %v, want [clone_fn new_helper part_fn render_pass]", got)
+	}
+	// Empty result is a non-nil slice so JSON marshals as [] rather than null.
+	empty := filterCaveFuncs([]string{"boot_main", "decision", "float", "templates"}, a)
+	if empty == nil || len(empty) != 0 {
+		t.Fatalf("empty filterCaveFuncs = %#v, want non-nil empty slice", empty)
+	}
 }

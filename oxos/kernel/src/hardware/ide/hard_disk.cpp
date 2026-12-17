@@ -12,6 +12,7 @@
 #include <hardware/ide/disk_stats.h>
 #include <core/core.h>
 #include <hardware/ide/disk_write_guard.h>
+#include <hardware/ide/cache_db.h>
 #include <hardware/ide/disk_udma.h>
 #include <hardware/ide/host_proof.h>
 #include <titles/hand_over_record.h>
@@ -316,6 +317,58 @@ static UCHAR WriteDenied(PDEVICE_OBJECT Device, UCHAR Kind) {
     const IDE_PARTITION &entry = storage::DiskPartitions[n];
     return entry.Start == start && entry.Length == length && WritePartitionAllowed(H720Stats.WritesOn, n, start, length, WriteProven, H720Game.GamePart) ? 0 : 2;
 }
+
+static NTSTATUS DiskCreatePartitionDevice(ULONG Number);
+
+// One copy of the cache database (cache_db.h) in cache partition Number (3 to 5), through that partition's device: a write meets the checks a title's own
+// write to X:, Y: or Z: meets (WriteDenied, WriteSectorsAllowed). Only a partition at its fixed retail place holds a copy.
+static NTSTATUS CacheDbCopyIo(ULONG Number, bool Write, CACHE_DB_COPY *Copy) {
+    if (!WriteIsCachePartition(Number, storage::DiskPartitions[Number].Start, storage::DiskPartitions[Number].Length))
+        return STATUS_OBJECT_NAME_NOT_FOUND;
+    while (!DiskPartitionTable[Number]) {
+        NTSTATUS status = DiskCreatePartitionDevice(Number);
+        if (!NT_SUCCESS(status))
+            return status;
+    }
+    LARGE_INTEGER at;
+    at.QuadPart = CACHE_DB_COPY_AT;
+    return IoSynchronousFsdRequest(Write ? IRP_MJ_WRITE : IRP_MJ_READ, DiskPartitionTable[Number], Copy, sizeof(*Copy), &at);
+}
+
+// Partition0's sector 4 on a FATX disk (cache_db.h): a read gets the newest copy made from the sector as it is now, else the sector; a write becomes a new
+// copy in each cache partition and never reaches the sector. One title start reads it once and writes it once; two at a time would each leave whole copies.
+static NTSTATUS CacheDbTransfer(bool Write, PUCHAR Buffer) {
+    struct CACHE_DB_IO {
+        CACHE_DB_COPY Copy;
+        UCHAR Table[CACHE_DB_BYTES];
+    };
+    auto io = (CACHE_DB_IO *)ExAllocatePoolWithTag(sizeof(CACHE_DB_IO), 'bdcI');
+    if (!io)
+        return STATUS_INSUFFICIENT_RESOURCES;
+    NTSTATUS status = storage::ReadDiskSectors(CACHE_DB_AT >> 9, io->Table, CACHE_DB_BYTES); // the disk's own table
+    if (NT_SUCCESS(status)) {
+        ULONG realSum = CacheDbSum(io->Table, CACHE_DB_BYTES), generation = 0;
+        bool have = false;
+        for (ULONG n = 3; n <= 5; n++) {
+            if (NT_SUCCESS(CacheDbCopyIo(n, false, &io->Copy)) && CacheDbNewer(io->Copy, realSum, have, generation)) {
+                have = true;
+                generation = io->Copy.Generation;
+                memcpy(io->Table, io->Copy.Table, CACHE_DB_BYTES);
+            }
+        }
+        if (!Write) {
+            memcpy(Buffer, io->Table, CACHE_DB_BYTES);
+        } else {
+            CacheDbMake(io->Copy, Buffer, generation + 1, realSum);
+            ULONG kept = 0;
+            for (ULONG n = 3; n <= 5; n++)
+                kept += NT_SUCCESS(CacheDbCopyIo(n, true, &io->Copy));
+            status = kept ? STATUS_SUCCESS : (NTSTATUS)0xC00000A2; // no copy kept: the answer the sector itself gives (STATUS_MEDIA_WRITE_PROTECTED)
+        }
+    }
+    ExFreePool(io);
+    return status;
+}
 #endif
 
 // READ/WRITE: sector-aligned, inside the partition. The stack location is rewritten for the transfer: Read.ByteOffset.QuadPart = absolute LBA, Read.CacheBuffer
@@ -330,6 +383,17 @@ static NTSTATUS NTAPI DiskReadWrite(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     LONGLONG offset = s->Parameters.Read.ByteOffset.QuadPart;
     PUCHAR buffer = (PUCHAR)Irp->UserBuffer + s->Parameters.Read.BufferOffset;
     UCHAR kind = DiskKind(DeviceObject);
+#if H720_PROBE1
+    // Partition0's cache database sector on a FATX disk: served from the kernel's copies (cache_db.h); the sector itself is never written.
+    if (kind == IDE_KIND_PARTITION && !part->PartitionNumber && !storage::DiskHasEXFATLayout && !storage::DiskHasForeignLayout && !storage::DiskReformatted &&
+        CacheDbIsAccess(offset, len) && !((ULONG)buffer & 1) && !Irp->SegmentArray) {
+        NTSTATUS status = CacheDbTransfer(s->MajorFunction == IRP_MJ_WRITE, buffer);
+        Irp->IoStatus.Status = status;
+        Irp->IoStatus.Information = NT_SUCCESS(status) ? len : 0;
+        IofCompleteRequest(Irp, 0);
+        return status;
+    }
+#endif
     // Partition0 on an exFAT disk: the reserved area only.
     bool remap = storage::DiskHasEXFATLayout && kind == IDE_KIND_PARTITION;
     // Writes refused on a foreign disk, and after a format or a partition delete until the next boot (the old partitions' file systems would write into the new
