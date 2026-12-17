@@ -9,11 +9,10 @@ import (
 
 // kernelMapPath is where the map of the kernel with this SHA-256 lives in the store ("" when there is no store folder).
 func kernelMapPath(sha string) string {
-	d := h7Local("kernel")
-	if d == "" {
-		return ""
+	if d := h7Local("kernel"); d != "" {
+		return filepath.Join(d, sha+".map")
 	}
-	return filepath.Join(d, sha+".map")
+	return ""
 }
 
 // errWeakTie is returned with the text when the map's timestamp is 0 (a reproducible link): the map was accepted on the load address and the symbol range.
@@ -43,9 +42,9 @@ func readKernelMap(image []byte, path string) (string, error) {
 		return "", fmt.Errorf("%s: %v", path, err)
 	}
 	if weak {
-		return text, errWeakTie
+		err = errWeakTie
 	}
-	return text, nil
+	return text, err
 }
 
 // storeKernelMap stores the map beside the pinned kernel's image: refuses a map that is not this image's.

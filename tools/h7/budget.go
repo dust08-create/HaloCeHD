@@ -122,11 +122,10 @@ func imageVals(ctx context.Context, e *Env, rev string, rf, play, dev *flavBuild
 		}
 	}
 	v["xbe/release/bytes/unassigned"] = max(0, codeBytes(rel)-sum)
-	if play != nil && play.A != nil {
-		v["xbe/playtest/extra"] = memEnd(play.A.Xbe) - memEnd(rel.Xbe)
-	}
-	if dev != nil && dev.A != nil {
-		v["xbe/dev/region"] = memEnd(dev.A.Xbe) - memEnd(rel.Xbe)
+	for k, f := range map[string]*flavBuild{"xbe/playtest/extra": play, "xbe/dev/region": dev} {
+		if f != nil && f.A != nil {
+			v[k] = memEnd(f.A.Xbe) - memEnd(rel.Xbe)
+		}
 	}
 	return v, nil
 }
@@ -203,7 +202,7 @@ type vals struct{ head, base, added map[string]int64 }
 
 // measurers fill the rows that come from outside the git tree of tools/. A later slice appends its own from an init in its
 // own file; a measurer whose input did not run leaves its keys out (unmeasured).
-var measurers = []func(context.Context, *Env, *vals) error{measureImages}
+var measurers = []func(context.Context, *Env, *vals) error{measureImages, measureKernel}
 
 // errNoBase: the merge base's image is missing, so nothing can be judged against it (a TOOL error, never a pass).
 var errNoBase = errors.New("main's release image is not available")
@@ -242,9 +241,35 @@ func measureImages(ctx context.Context, e *Env, m *vals) error {
 		}
 		return
 	}
-	if !slices.Equal(rel.A.Xbe, b.A.Xbe) || pin(rel) != pin(b) {
+	pinDiff := pin(rel) != pin(b)
+	kernelOnly := pinDiff && codeBytes(rel.A) == codeBytes(b.A) && rel.A.CaveUsed == b.A.CaveUsed
+	for _, ch := range e.Changes {
+		if kernelOnly && strings.HasPrefix(ch.Path, "src/") && ch.Path != kernelPinFile {
+			kernelOnly = false
+		}
+	}
+	if !kernelOnly && (!slices.Equal(rel.A.Xbe, b.A.Xbe) || pinDiff) {
 		for _, k := range []string{"xbe/release/bytes", "xbe/release/bytes/unassigned"} {
 			m.added[k] = bv[k] // a touched row owes 1 % of its base (D-proc-298)
+		}
+	}
+	return nil
+}
+
+// measureKernel fills oxos/kernel/bytes (#990) from src/recipe/kernel.tsv on head and base.
+func measureKernel(ctx context.Context, e *Env, m *vals) error {
+	const k = "oxos/kernel/bytes"
+	if ht, err := e.Read(ctx, kernelPinFile); err == nil {
+		if p, err := parseKernelPin(string(ht)); err == nil {
+			m.head[k] = p.Size
+		}
+	}
+	if bt, _, err := mergeBaseText(ctx, e, kernelPinFile); err == nil {
+		if p, err := parseKernelPin(bt); err == nil {
+			m.base[k] = p.Size
+			if h, ok := m.head[k]; ok && h != p.Size {
+				m.added[k] = p.Size
+			}
 		}
 	}
 	return nil
