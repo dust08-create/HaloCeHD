@@ -112,6 +112,7 @@ u32 gov_lv[GL_N];                         /* current step per lever (asm reads) 
 u32 gov_shd_en;                           /* governor shadow LOD rides on lever 6 (HW b30: level 4 = no object shadow saved ~0 GPU -> off by default; PC-pokeable) */
 u32 gov_shd_lv;                           /* governor = gov_lv[GL_SHD] when gov_shd_en, else 0 (asm shd_pre / occ.c shd_lod_skip) */
 float gov_lod_k = 1.0f;                   /* governor model LOD size factor of lever 6 (asm rm_lod_wrap) */
+u8 g_popts_eff;                           /* effective PERF OPT mask (42_gov_glue_ab.asm popts_update writes; gpu_res.c at_apply_c reads) */
 u32 gov_odt_en;                           /* governor object detail lever allowed (HW b30 720p, GPU-bound: levels 2-4
                                            * kept by the governor, GPU 30.8-30.9 ms either way = no measurable gain -> off by
                                            * default, like the shadow LOD; PC-pokeable) */
