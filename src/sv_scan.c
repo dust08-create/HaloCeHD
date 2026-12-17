@@ -19,9 +19,11 @@
  * Time per frame outside the menu: 0 (one compare). SIMD: rejected: cold code, a few file calls per slice. */
 #ifdef SAVES_FOLDER
 #include "sv_scan.h"
+#ifndef SVS_HOST_TEST
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
+#endif
 
 #define SVS_SLICE_US   8000u                /* a slice of menu time stops starting steps after this (the design's 10 ms less one step's margin) */
 #define SVS_NEED       0x4000u              /* the menu block tail must be at least this much (16 KB) */
@@ -100,6 +102,7 @@ static u32 svs_read(u32 pn, void *p, u32 n)
 }
 
 /* the menu block tail: claim the work block, or refuse. 1 = claimed */
+#ifndef SVS_HOST_TEST
 static u32 svs_claim(void)
 {
     u32 end = g_ui_scratch + UI_SCRATCH, p, z, zn;
@@ -115,6 +118,7 @@ static u32 svs_claim(void)
     svs_state = SVS_S_RUN;
     return 1;
 }
+#endif
 
 /* step: the folder listing of partition index i (UDATA records, then the TDATA count) */
 static void svs_list(u32 i)
@@ -133,9 +137,10 @@ static void svs_list(u32 i)
 }
 
 /* step: one save folder: its listing, SaveMeta.xbx, the blam file (512 bytes read), the first bytes of savegame.bin */
-static void svs_do_rec(u32 k)
+static void svs_do_rec(u32 part, u32 k)
 {
     struct svs_rec *r = &svs_b->r[k]; u32 n, pn;
+    svs_base(part, "UDATA");                                             /* svs_list ends on TDATA: always restore UDATA before svs_sub */
     pn = svs_sub(r, 0);
     n = fx_each(svs_pb, pn, svs_cb_file, r, 64u);
     if (n != 0xFFFFFFFFu) {
@@ -172,10 +177,11 @@ static void svs_step(void)
     }
     i = h->drive;
     if (svs_b->d[i].state == SVS_D_NEW) { svs_list(i); if (svs_b->d[i].state == SVS_D_NONE) h->drive++; return; }
-    if (h->cur < (u32)svs_b->d[i].first + svs_b->d[i].nrec) { svs_do_rec(h->cur++); return; }
+    if (h->cur < (u32)svs_b->d[i].first + svs_b->d[i].nrec) { svs_do_rec(svs_b->d[i].part, h->cur++); return; }
     h->drive++;
 }
 
+#ifndef SVS_HOST_TEST
 /* menu only: ui.map injected (status 1) or its array restored (6), map type 2 (main menu), and Halo's Z: copy not running */
 static u32 svs_menu(void)
 {
@@ -202,4 +208,5 @@ void svs_tick(void)
 }
 
 #pragma GCC pop_options
+#endif
 #endif

@@ -71,7 +71,7 @@ func gitIn(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		if ctx.Err() != nil {
 			return so, ctx.Err()
 		}
-		return so, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(se)))
+		return so, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, trimS(se))
 	}
 	return so, nil
 }
@@ -110,7 +110,7 @@ func (e *Env) ReadMany(ctx context.Context, rels []string) ([][]byte, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("git cat-file --batch: %v: %s", err, strings.TrimSpace(string(se)))
+		return nil, fmt.Errorf("git cat-file --batch: %v: %s", err, trimS(se))
 	}
 	return parseBatch(so, rels)
 }
@@ -157,10 +157,10 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 		}
 		return refuse("not inside a git repository (%v)", err)
 	}
-	e := &Env{Root: strings.TrimSpace(string(top)), Base: base, Mode: mode, Clock: clk}
+	e := &Env{Root: trimS(top), Base: base, Mode: mode, Clock: clk}
 	rev := func(r string) (string, bool) {
 		o, err := e.Git(ctx, "rev-parse", "--verify", "--quiet", r+"^{commit}")
-		return strings.TrimSpace(string(o)), err == nil
+		return trimS(o), err == nil
 	}
 	var ok bool
 	if e.Head, ok = rev("HEAD"); !ok {
@@ -179,14 +179,14 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 	if err != nil {
 		return refuse("no merge base between %s and HEAD: %v", base, err)
 	}
-	e.MergeBase = strings.TrimSpace(string(mb))
+	e.MergeBase = trimS(mb)
 	args := []string{"diff", "--name-status", "-z", "-M", e.MergeBase}
 	if mode == ModeGate {
 		st, err := e.Git(ctx, "status", "--porcelain", "--untracked-files=no")
 		if err != nil {
 			return nil, nil, err
 		}
-		if s := strings.TrimSpace(string(st)); s != "" {
+		if s := trimS(st); s != "" {
 			first := strings.SplitN(s, "\n", 2)[0]
 			return refuse("tracked files are modified (%s ...); the gate judges committed HEAD: commit or stash, then rerun", strings.TrimSpace(first))
 		}

@@ -21,7 +21,7 @@
 u16 *occ_cbuf;
 u16 *occ_sub_ptr;                        /* out of occ_sub */
 static u32 cpos;
-static u16 htab[1u << HBITS];            /* range index + 1 */
+u16 *htab;                                /* virtual-only BSS in 61_stats.asm (htab_buf, range index + 1) */
 static inline u32 hslot(const u16 *p) { return ((u32)p >> 1) * 2654435761u >> (32 - HBITS); }
 
 /* RANGE BOUNDS: world AABB per BSP range (static geometry), cached by index pointer
@@ -256,7 +256,7 @@ static void cull_early_impl(void)
     if (occ_log_n == 0) log_ib = ib;
     else if (ib != log_ib) return;
     {
-        memset(htab, 0, sizeof htab);
+        memset(htab, 0, sizeof(*htab) << HBITS);
         d = ((u32)occ_cbuf - ib) % 6u;                     /* even - even: 0, 2 or 4 */
         cpos = ((6u - d) % 6u) / 2u;
     }

@@ -110,6 +110,8 @@ present_hook:
     call    sync_screen_alias
     call    loading_override_present
     call    dbg_present_tick              ; screenshot / ini save / stats (PART 4)
+    cld
+    call    OCC_sv_tick                   ; save scan / staged import (main menu only, <= 8 ms)
     popfd
     popad
     jmp     [present_ret]

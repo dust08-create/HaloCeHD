@@ -182,7 +182,7 @@ func mergeBaseText(ctx context.Context, e *Env, rel string) (text string, ok boo
 	if err != nil {
 		return "", false, err
 	}
-	if len(strings.TrimSpace(string(ls))) == 0 {
+	if len(trimS(ls)) == 0 {
 		return "", false, nil
 	}
 	b, err := e.Git(ctx, "show", e.MergeBase+":"+rel)

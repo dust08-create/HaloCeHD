@@ -29,7 +29,7 @@ func init() {
 }
 
 // hostSrc is the console C that tools/hosttest compiles or reads: a change to one runs that package, though no .go file changed.
-var hostSrc = []string{"src/diskmode.h", "src/pf_cal.h", "src/sv_path.h", "src/sv_scan.h", "src/sv_scan.c", "src/sv_imp.h", "src/fsx.c"}
+var hostSrc = []string{"src/diskmode.h", "src/pf_cal.h", "src/sv_path.h", "src/sv_scan.h", "src/sv_scan.c", "src/sv_imp.h", "src/sv_ui.h", "src/fsx.c"}
 
 // goTestTargets turns the changes into `go test` package arguments: "./dir" per changed directory, or "./tools/..."
 // for everything. A deleted file still names its directory (the package may fail without it); testdata is no package.
@@ -108,7 +108,7 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 		}
 	}
 	if len(fs) == 0 { // a build or vet error prints no FAIL line of its own
-		msg := strings.TrimSpace(string(out))
+		msg := trimS(out)
 		if len(msg) > 600 {
 			msg = msg[:600] + " ..."
 		}

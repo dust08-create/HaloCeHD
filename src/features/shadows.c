@@ -6,6 +6,7 @@
 #include "../hal/proj.h"
 #include "../hal/scis.h"
 #include "../stock/stock.h"
+#pragma GCC optimize("Os")               /* per-shadow-caster hook: size over speed */
 
 /* Receivers are drawn as stock: no receiver clip, skip or scissor in any flavour (#845 removed the disabled
  * SHD_RCV_SKIP / SHD_RCV_SCIS paths and hal/proj_tri.c; git history has them). */

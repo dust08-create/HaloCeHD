@@ -40,7 +40,7 @@ func openCache() *buildCache {
 // cacheVersion replaces the hash of h7.exe in the keys (#873): a merge that rebuilds h7.exe no longer makes the next gate
 // cold. Bump it by hand in the same change as anything that alters the bytes a build or analysis produces (the compile
 // and link steps, the xbe packing, the analysis); a change that does not need no bump.
-const cacheVersion = 7
+const cacheVersion = 8
 
 func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
 	lines := []string{
@@ -101,7 +101,7 @@ func (c *buildCache) get(key string) *artifacts {
 	nums := map[string]*int64{"caveused": &a.CaveUsed, "asmused": &a.AsmUsed, "occsize": &a.OccSize, "imageend": &a.ImageEnd, "caversize": &a.CaveRS, "va": &a.VA, "raw": &a.Raw, "boot": &a.Boot}
 	seen := map[string]bool{}
 	sums := map[string][2]string{} // name -> size, sha
-	for _, l := range strings.Split(strings.TrimSpace(string(facts)), "\n") {
+	for _, l := range strings.Split(trimS(facts), "\n") {
 		f := strings.Fields(l)
 		switch {
 		case len(f) == 2 && nums[f[0]] != nil:

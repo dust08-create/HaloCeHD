@@ -150,7 +150,7 @@ func checkDevCap(ctx context.Context, e *Env) ([]Finding, error) {
 		// the static dev image: the cave bytes the dev image adds over the release one (dv_img, stored by 10_core_hooks.asm)
 		img := sp.cave
 		if rel != nil && rel.sp != nil {
-			img = sp.cave - rel.sp.cave
+			img -= rel.sp.cave
 		}
 		if img > capB {
 			bad(fmt.Sprintf("%s: the static dev image is %d B, over the cap of %d B", fb.Name, img, capB), "shrink the dev cave, or raise dev_region_bytes with an owner line (D-arch-237)")
@@ -220,7 +220,7 @@ func checkFolders(ctx context.Context, e *Env) ([]Finding, error) {
 	}
 	var out []Finding
 	n, inSrc := 0, 0
-	for _, l := range strings.Split(strings.TrimSpace(string(fb.A.Deps)), "\n") {
+	for _, l := range strings.Split(trimS(fb.A.Deps), "\n") {
 		n++
 		p := path.Clean(l)
 		if strings.HasPrefix(p, "src/") {

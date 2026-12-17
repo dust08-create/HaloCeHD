@@ -166,17 +166,15 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	sp.caveRel = r.caveSize(&r.Flavours[0], opt)
 	sp.src = absSlash(filepath.Join(root, "src", "halo720.asm"))
 	if a.src != "" {
-		sp.srcGiven = true
-		p := absSlash(a.src)
-		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			for _, c := range []string{p + "/halo720.asm", p + "/src/halo720.asm"} {
-				if fileExists(c) {
-					p = c
+		sp.srcGiven, sp.src = true, absSlash(a.src)
+		if st, err := os.Stat(sp.src); err == nil && st.IsDir() {
+			for _, c := range []string{"/halo720.asm", "/src/halo720.asm"} {
+				if fileExists(sp.src + c) {
+					sp.src += c
 					break
 				}
 			}
 		}
-		sp.src = p
 	}
 	return sp, nil
 }
@@ -469,6 +467,11 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	if err := sp.patchSaves(x); err != nil {
 		return nil, err
 	}
+	if sp.savesOn() {
+		if err := patchCertTitle(x); err != nil {
+			return nil, err
+		}
+	}
 	if err := applyBytePatches(x, &r.Image); err != nil {
 		return nil, err
 	}
@@ -569,7 +572,7 @@ func (sp *spec) snapshot(ctx context.Context) *gitState {
 		}
 	}
 	// anything ignored or untracked under src/ may change the build without changing the tree id: no cache
-	if ig, err := gitIn(ctx, sp.root, "status", "--ignored", "--porcelain", "--", "src"); err != nil || strings.TrimSpace(string(ig)) != "" {
+	if ig, err := gitIn(ctx, sp.root, "status", "--ignored", "--porcelain", "--", "src"); err != nil || trimS(ig) != "" {
 		g.untrackedSrc = true
 	}
 	if len(untracked) > 0 {

@@ -43,13 +43,18 @@ func u32At(d []byte, o int64) (uint32, error) {
 	return binary.LittleEndian.Uint32(d[o:]), nil
 }
 
+func u32Pair(d []byte, a, b int64) (uint32, uint32, error) {
+	x, e1 := u32At(d, a)
+	y, e2 := u32At(d, b)
+	return x, y, cmp.Or(e1, e2)
+}
+
 func put32(d []byte, o int, v int64) { binary.LittleEndian.PutUint32(d[o:], uint32(v&0xFFFFFFFF)) }
 
 func xbeSections(d []byte) (base, sh int64, secs []xbeSection, err error) {
-	b, e1 := u32At(d, 0x104)
-	n, e2 := u32At(d, 0x11C)
-	s, e3 := u32At(d, 0x120)
-	if err = cmp.Or(e1, e2, e3); err != nil {
+	b, s, err := u32Pair(d, 0x104, 0x120)
+	n, err2 := u32At(d, 0x11C)
+	if err = cmp.Or(err, err2); err != nil {
 		return
 	}
 	base, sh = int64(b), int64(s)-int64(b)
@@ -125,10 +130,10 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	}
 	newBlobStart := alignUp(refsEnd+int64(len(namesBlob))+int64(len(nameB)), 4)
 	shift := newBlobStart - blobStart
+	dl := int64(len(d))
 	slice := func(a, b int64) []byte {
-		a = min(max(a, 0), int64(len(d)))
-		b = min(max(b, 0), int64(len(d)))
-		return d[a:max(a, b)]
+		a = min(max(a, 0), dl)
+		return d[a:min(max(b, a), dl)]
 	}
 	blob := slice(blobStart, hdrSize)
 	newHdrEnd := newBlobStart + int64(len(blob))
@@ -157,8 +162,10 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	}
 	cur := base + refsEnd
 	for i, s := range secs {
-		if err = pack(int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
-			cur, int64(s.refcnt), base+refsStart+2*head[i], base+refsStart+2*(head[i]+1)); err != nil {
+		for _, v := range s.words {
+			out = binary.LittleEndian.AppendUint32(out, v)
+		}
+		if err = pack(cur, int64(s.refcnt), base+refsStart+2*head[i], base+refsStart+2*(head[i]+1)); err != nil {
 			return
 		}
 		out = append(out, s.digest[:]...)
@@ -229,9 +236,8 @@ func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
 	if !ok {
 		return fmt.Errorf("xbe: OCC_h7_kthunk symbol not found in cave map")
 	}
-	ep, e1 := u32At(x, 0x128)
-	kt, e2 := u32At(x, 0x158)
-	if err := cmp.Or(e1, e2); err != nil {
+	ep, kt, err := u32Pair(x, 0x128, 0x158)
+	if err != nil {
 		return err
 	}
 	if ep^xbeEntryKey != xbeOrigEntryVA {
@@ -287,5 +293,23 @@ func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
 	}
 	put32(x, 0x158, int64(uint32(kthunkVA)^xbeThunkKey))
 	put32(x, 0x128, int64(uint32(entryVA)^xbeEntryKey))
+	return nil
+}
+
+// #691: mod Title ID "H720" and Title Name "Halo CE HD" in the XBE certificate (+0x08 / +0x0C..+0x5B).
+// LAN (+0xB0), signature (+0xC0), and alternate (+0xD0) keys stay untouched so imported saves and system link work.
+func patchCertTitle(x []byte) error {
+	base, certVA, err := u32Pair(x, 0x104, 0x118)
+	if err != nil {
+		return err
+	}
+	cert := int64(certVA) - int64(base)
+	if cert < 0 || cert+0x1D0 > int64(len(x)) {
+		return fmt.Errorf("xbe: certificate 0x%x outside image", cert)
+	}
+	p := x[cert+0x08 : cert+0x5C]
+	clear(p)
+	binary.LittleEndian.PutUint32(p, 0x48373230)
+	copy(p[4:], "H\x00a\x00l\x00o\x00 \x00C\x00E\x00 \x00H\x00D")
 	return nil
 }

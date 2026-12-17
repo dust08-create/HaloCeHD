@@ -384,3 +384,183 @@ func TestSaveScanSummary(t *testing.T) {
 		}
 	})
 }
+
+// Regression test for real-hardware bug: svs_list() ends on svs_base(part, "TDATA"), so svs_do_rec() MUST
+// reset svs_pb back to svs_base(part, "UDATA") before calling svs_sub(); otherwise every save is opened under
+// TDATA (0xC000003A) and marked damaged. Compiles and runs the real src/sv_scan.c state machine (svs_step).
+const svsScanCDriver = `
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int32_t s32;
+
+/* minimal FXE_* layout matching src/fsx.c */
+struct fake_fxe { u32 attr; uint64_t mtime; u32 size; u32 nlen; char name[48]; };
+#define FXE_ATTR(e)  (((const struct fake_fxe *)(e))->attr)
+#define FXE_TIME(e)  (((const struct fake_fxe *)(e))->mtime)
+#define FXE_SIZE(e)  (((const struct fake_fxe *)(e))->size)
+#define FXE_NLEN(e)  (((const struct fake_fxe *)(e))->nlen)
+#define FXE_NAME(e)  (((const struct fake_fxe *)(e))->name)
+
+static u32 str_cat(char *dst, u32 k, const char *s) { while (*s) dst[k++] = *s++; dst[k] = 0; return k; }
+static u32 fx_last;
+u32 svi_active;
+static int bad_tdata_sub;
+
+struct fake_file { const char *path; const u8 *data; u32 len; };
+static const u8 meta_e[] = "Name=CHIEF\r\n";
+static const u8 meta_f[] = "Name=SPARTAN\r\n";
+static u8 blam512[512];
+static u8 bin16[16] = { 1, 2, 3, 4 };
+
+static const struct fake_file FILES[] = {
+    { "\\Device\\Harddisk0\\Partition1\\UDATA\\4D530004\\17801B271AC3\\SaveMeta.xbx", meta_e, sizeof(meta_e) - 1 },
+    { "\\Device\\Harddisk0\\Partition1\\UDATA\\4D530004\\17801B271AC3\\blam.sav",     blam512, 512 },
+    { "\\Device\\Harddisk0\\Partition1\\UDATA\\4D530004\\17801B271AC3\\savegame.bin", bin16, 16 },
+    { "\\Device\\Harddisk0\\Partition6\\UDATA\\4D530004\\AABBCCDDEEFF\\SaveMeta.xbx", meta_f, sizeof(meta_f) - 1 },
+    { "\\Device\\Harddisk0\\Partition6\\UDATA\\4D530004\\AABBCCDDEEFF\\blam.sav",     blam512, 512 },
+    { "\\Device\\Harddisk0\\Partition6\\UDATA\\4D530004\\AABBCCDDEEFF\\savegame.bin", bin16, 16 },
+};
+
+static s32 fx_open(const char *p, u32 pn, void **h, u32 acc, u32 disp, u32 opt, u32 attr)
+{
+    (void)acc; (void)disp; (void)opt; (void)attr;
+    for (size_t i = 0; i < sizeof(FILES) / sizeof(FILES[0]); i++) {
+        if (strlen(FILES[i].path) == pn && memcmp(FILES[i].path, p, pn) == 0) {
+            *h = (void *)&FILES[i];
+            fx_last = 0;
+            return 0;
+        }
+    }
+    if (strstr(p, "\\TDATA\\4D530004\\")) bad_tdata_sub++;
+    fx_last = 0xC000003Au;
+    return (s32)0xC000003Au;
+}
+static u32 fx_rd(void *h, void *buf, u32 n)
+{
+    const struct fake_file *f = (const struct fake_file *)h;
+    u32 got = n < f->len ? n : f->len;
+    memcpy(buf, f->data, got);
+    return got;
+}
+static void fx_close(void *h) { (void)h; }
+
+static u32 emit_ent(u32 (*cb)(const u8 *, void *), void *ctx, u32 attr, uint64_t mtime, u32 size, const char *nm)
+{
+    struct fake_fxe e;
+    memset(&e, 0, sizeof e);
+    e.attr = attr; e.mtime = mtime; e.size = size; e.nlen = (u32)strlen(nm);
+    memcpy(e.name, nm, e.nlen);
+    cb((const u8 *)&e, ctx);
+    return 1u;
+}
+
+static u32 fx_each(const char *p, u32 pn, u32 (*cb)(const u8 *, void *), void *ctx, u32 max)
+{
+    char path[160]; (void)max;
+    if (pn >= sizeof path) return 0xFFFFFFFFu;
+    memcpy(path, p, pn); path[pn] = 0;
+    if (!strcmp(path, "\\Device\\Harddisk0\\Partition1\\UDATA\\4D530004")) {
+        fx_last = 0;
+        return emit_ent(cb, ctx, 0x10, 1000, 0, "17801B271AC3");
+    }
+    if (!strcmp(path, "\\Device\\Harddisk0\\Partition1\\TDATA\\4D530004")) {
+        fx_last = 0;
+        return emit_ent(cb, ctx, 0x20, 1000, 16, "cache.dat");
+    }
+    if (!strcmp(path, "\\Device\\Harddisk0\\Partition1\\UDATA\\4D530004\\17801B271AC3")) {
+        fx_last = 0;
+        emit_ent(cb, ctx, 0x20, 2000, sizeof(meta_e) - 1, "SaveMeta.xbx");
+        emit_ent(cb, ctx, 0x20, 2000, 512, "blam.sav");
+        emit_ent(cb, ctx, 0x20, 2000, 0x380000u, "savegame.bin");
+        return 3u;
+    }
+    if (!strcmp(path, "\\Device\\Harddisk0\\Partition6\\UDATA\\4D530004")) {
+        fx_last = 0;
+        return emit_ent(cb, ctx, 0x10, 3000, 0, "AABBCCDDEEFF");
+    }
+    if (!strcmp(path, "\\Device\\Harddisk0\\Partition6\\TDATA\\4D530004")) {
+        fx_last = 0;
+        return emit_ent(cb, ctx, 0x20, 3000, 16, "cache.dat");
+    }
+    if (!strcmp(path, "\\Device\\Harddisk0\\Partition6\\UDATA\\4D530004\\AABBCCDDEEFF")) {
+        fx_last = 0;
+        emit_ent(cb, ctx, 0x20, 4000, sizeof(meta_f) - 1, "SaveMeta.xbx");
+        emit_ent(cb, ctx, 0x20, 4000, 512, "blam.sav");
+        emit_ent(cb, ctx, 0x20, 4000, 0x380000u, "savegame.bin");
+        return 3u;
+    }
+    if (strstr(path, "\\TDATA\\4D530004\\")) bad_tdata_sub++;
+    fx_last = 0xC000003Au;
+    return 0xFFFFFFFFu;
+}
+
+#define SAVES_FOLDER
+#define SVS_HOST_TEST
+#include "sv_scan.c"
+
+int main(void)
+{
+    static struct svs_blk blk;
+    memset(&blk, 0, sizeof blk);
+    svs_b = &blk;
+    blk.h.magic = SVS_MAGIC; blk.h.ver = SVS_VER; blk.h.state = SVS_S_RUN;
+    for (int guard = 0; guard < 100 && blk.h.state == SVS_S_RUN; guard++) svs_step();
+    if (blk.h.state != SVS_S_DONE) { fprintf(stderr, "state=%u\n", blk.h.state); return 1; }
+    if (bad_tdata_sub != 0) { fprintf(stderr, "svs_do_rec accessed TDATA %d times!\n", bad_tdata_sub); return 2; }
+    if (blk.d[0].nprof != 1 || blk.d[0].ndmg != 0 || blk.d[0].tdata != 1) {
+        fprintf(stderr, "E: nprof=%u ndmg=%u tdata=%u\n", blk.d[0].nprof, blk.d[0].ndmg, blk.d[0].tdata);
+        return 3;
+    }
+    if (blk.d[2].nprof != 1 || blk.d[2].ndmg != 0 || blk.d[2].tdata != 1) {
+        fprintf(stderr, "F: nprof=%u ndmg=%u tdata=%u\n", blk.d[2].nprof, blk.d[2].ndmg, blk.d[2].tdata);
+        return 4;
+    }
+    if (strcmp(blk.r[0].label, "CHIEF") != 0 || strcmp(blk.r[1].label, "SPARTAN") != 0) {
+        fprintf(stderr, "labels: '%s' '%s'\n", blk.r[0].label, blk.r[1].label);
+        return 5;
+    }
+    if (!(blk.r[0].flags & SVF_BINDATA) || !(blk.r[1].flags & SVF_BINDATA)) {
+        fprintf(stderr, "flags: %#x %#x\n", blk.r[0].flags, blk.r[1].flags);
+        return 6;
+    }
+    puts("OK");
+    return 0;
+}
+`
+
+func TestSaveScanUdataNotTdata(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("..", "..", "src"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	c := filepath.Join(dir, "drv.c")
+	if err := os.WriteFile(c, []byte(svsScanCDriver), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "drv")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	var tried strings.Builder
+	var built bool
+	for _, cc := range hostCCs() {
+		cmd := exec.Command(cc, "-Wall", "-Werror", "-Wno-unused-variable", "-O1", "-I", src, "-o", exe, c)
+		cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(cc)+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err == nil {
+			built = true
+			break
+		} else {
+			fmt.Fprintf(&tried, "%s: %v\n%s\n", cc, err, out)
+		}
+	}
+	if !built {
+		t.Fatalf("no host C compiler built src/sv_scan.c host test:\n%s", tried.String())
+	}
+	out, err := exec.Command(exe).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "OK" {
+		t.Fatalf("sv_scan.c UDATA/TDATA test failed: %v\n%s", err, out)
+	}
+}

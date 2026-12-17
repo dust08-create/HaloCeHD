@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // Check is one rule the gate enforces. One check_*.go file defines one and registers it from init().
@@ -75,9 +76,10 @@ func register(c *Cmd) {
 	registry[c.Name] = c
 }
 
+func trimS(b []byte) string { return strings.TrimSpace(string(b)) }
+
 func sortedNames() []string {
-	names := slices.Sorted(maps.Keys(registry))
-	return names
+	return slices.Sorted(maps.Keys(registry))
 }
 
 // parseIntermixed parses flags that may come before, between or after positional arguments.
