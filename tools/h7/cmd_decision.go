@@ -115,8 +115,7 @@ match: #N title (body|comment url): the line. Exit 0 with matches, 1 with none, 
 				}
 				lines := findDecision(issues, pos[0])
 				if len(lines) == 0 {
-					fmt.Fprintf(c.Out, "h7 decision: no issue or comment states %s\n", pos[0])
-					return ExitFail
+					return exitf(c.Out, ExitFail, "h7 decision: no issue or comment states %s", pos[0])
 				}
 				fmt.Fprintln(c.Out, strings.Join(lines, "\n"))
 				return ExitPass

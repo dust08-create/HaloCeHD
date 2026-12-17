@@ -47,9 +47,12 @@ Example: h7 info --dev --opt O3 --tag t1 --json`,
 				if len(pos) > 0 {
 					return exitf(c.Err, ExitRefused, "h7 info: unexpected %s", pos[0])
 				}
-				_, r, err := resolveRoot(&buildArgs{root: a.root, recipeDir: a.recipeDir})
+				root, r, err := resolveRoot(&buildArgs{root: a.root, recipeDir: a.recipeDir})
 				if err != nil {
 					return exitf(c.Err, ExitRefused, "h7 info: %v", err)
+				}
+				if a.root == "" {
+					a.root = root
 				}
 				out, err := r.Info(a, os.LookupEnv)
 				if err != nil {

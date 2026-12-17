@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -487,9 +488,7 @@ func hitCoverList(funcs, file string) ([]string, error) {
 // hitStrip drops GCC clone suffixes: foo.constprop.0, foo.isra.1, foo.part.2 all match foo.
 func hitStrip(sym string) string {
 	for _, s := range []string{".constprop.", ".isra.", ".part."} {
-		if i := strings.Index(sym, s); i >= 0 {
-			sym = sym[:i]
-		}
+		sym, _, _ = strings.Cut(sym, s)
 	}
 	return sym
 }
@@ -519,17 +518,12 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	if len(img) < 0x124 || string(img[:4]) != "XBEH" {
 		return nil, fmt.Errorf("%s: not an XBE image", xbe)
 	}
-	var cave *XSection
-	for _, s := range parseXBESections(img) {
-		if s.Name == ".cave" {
-			sc := s
-			cave = &sc
-			break
-		}
-	}
-	if cave == nil {
+	secs := parseXBESections(img)
+	ci := slices.IndexFunc(secs, func(s XSection) bool { return s.Name == ".cave" })
+	if ci < 0 {
 		return nil, fmt.Errorf("%s: no .cave section", xbe)
 	}
+	cave := secs[ci]
 	le := binary.LittleEndian
 	h, cva, raw, rs := cave.hdrOff, cave.VA, cave.Raw, cave.RawSize
 	if uint64(raw)+uint64(rs) > uint64(len(img)) {
@@ -556,16 +550,17 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 			stub = s.Addr
 		}
 		addrs = append(addrs, s.Addr)
-		if b := hitStrip(s.Name); want[b] {
+		if b := hitStrip(s.Name); want[b] && isCodeSym(s) {
 			byName[b] = append(byName[b], s.Addr)
 		}
 	}
 	to, ok := off(tva, hitTblLen)
-	if tva == 0 || stub == 0 || !ok {
-		return nil, fmt.Errorf("%s: dv_hit/dv_hit_stub missing, or dv_hit not in the file's .cave bytes (dev build?)", xbe)
+	_, stubOK := off(stub, 1)
+	if tva == 0 || stub == 0 || !ok || !stubOK {
+		return nil, fmt.Errorf("%s: dv_hit/dv_hit_stub missing, or dv_hit/dv_hit_stub not in the file's .cave bytes (dev build?)", xbe)
 	}
 	d0 := hitDigest(sec)
-	digOK := bytes.Equal(img[h+0x24:h+0x38], d0[:])
+	digOK := h+0x38 <= len(img) && bytes.Equal(img[h+0x24:h+0x38], d0[:])
 	sort.Slice(addrs, func(i, j int) bool { return addrs[i] < addrs[j] })
 	room := func(va uint32) bool {
 		i := sort.Search(len(addrs), func(i int) bool { return addrs[i] > va })

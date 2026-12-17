@@ -81,19 +81,16 @@ Example: h7 build t744d --opt O3 --flavour playtest --dbg-stats`,
 			fs.StringVar(&a.tag, "tag", "", "the tag (or give it as the first argument)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 || len(pos) == 1 && a.tag != "" {
-					fmt.Fprintf(c.Err, "h7 build: one tag, please (got %v and --tag %q)\n", pos, a.tag)
-					return ExitRefused
+					return exitf(c.Err, ExitRefused, "h7 build: one tag, please (got %v and --tag %q)", pos, a.tag)
 				}
 				if len(pos) == 1 {
 					a.tag = pos[0]
 				}
 				if a.tag == "" {
-					fmt.Fprintln(c.Err, "h7 build: a tag is required (h7 build TAG)")
-					return ExitRefused
+					return exitf(c.Err, ExitRefused, "h7 build: a tag is required (h7 build TAG)")
 				}
 				if a.all && (a.flavour != "" || a.playtest || a.dev || a.out != "" || a.src != "" || a.caveSet) {
-					fmt.Fprintln(c.Err, "h7 build: --all builds the three flavours: no --flavour, --playtest, --dev, --out, --src or --cave-size")
-					return ExitRefused
+					return exitf(c.Err, ExitRefused, "h7 build: --all builds the three flavours: no --flavour, --playtest, --dev, --out, --src or --cave-size")
 				}
 				return runBuild(c, &a)
 			}
@@ -102,6 +99,11 @@ Example: h7 build t744d --opt O3 --flavour playtest --dbg-stats`,
 }
 
 func resolveFlavourSpecs(c *Ctx, a *buildArgs, r *Recipe, root, cmdName string, fls []*Flavour) ([]*spec, bool) {
+	if len(fls) == 0 {
+		for i := range r.Flavours {
+			fls = append(fls, &r.Flavours[i])
+		}
+	}
 	var specs []*spec
 	for _, f := range fls {
 		if why := r.excluded(f, a.ownerTest, a.dbgStats, a.detCtr); why != "" {
@@ -156,12 +158,8 @@ func runBuild(c *Ctx, a *buildArgs) int {
 	}
 	var specs []*spec
 	if a.all {
-		fls := make([]*Flavour, len(r.Flavours))
-		for i := range r.Flavours {
-			fls[i] = &r.Flavours[i]
-		}
 		var ok bool
-		if specs, ok = resolveFlavourSpecs(c, a, r, root, "h7 build", fls); !ok {
+		if specs, ok = resolveFlavourSpecs(c, a, r, root, "h7 build", nil); !ok {
 			return ExitRefused
 		}
 	} else {

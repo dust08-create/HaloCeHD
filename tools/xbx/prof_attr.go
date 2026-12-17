@@ -114,7 +114,7 @@ func parseXBESections(d []byte) []XSection {
 	var out []XSection
 	for i := int64(0); i < n; i++ {
 		o := tab + 56*i
-		if o < 0 || o+24 > int64(len(d)) {
+		if o < 0 || o+0x38 > int64(len(d)) {
 			return out
 		}
 		no := int64(le.Uint32(d[o+20:])) - base

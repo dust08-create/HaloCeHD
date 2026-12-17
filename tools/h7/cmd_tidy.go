@@ -68,8 +68,8 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 				if len(pos) > 0 {
 					return exitf(c.Out, ExitRefused, "h7 tidy: REFUSED  no positional arguments (see: h7 help tidy)")
 				}
+				cwd, _ := os.Getwd()
 				if project == "" {
-					cwd, _ := os.Getwd()
 					project = findProject(cwd)
 				}
 				if project == "" {
@@ -92,8 +92,7 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 				}
 				rules, err := parseTidyRules(tidyTable)
 				if err != nil {
-					fmt.Fprintf(c.Out, "h7 tidy: TOOL  %v\n", err)
-					return ExitTool
+					return exitf(c.Out, ExitTool, "h7 tidy: TOOL  %v", err)
 				}
 				if gateDir == "" {
 					if h, err := os.UserHomeDir(); err == nil {
@@ -103,7 +102,6 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 				if !noNice && !dry {
 					lowerPriority()
 				}
-				cwd, _ := os.Getwd()
 				t := &tidy{Project: project, Repo: filepath.Join(project, "HaloCeHD"), GateDir: gateDir, Now: clk.Now(), Dry: dry,
 					Rules: rules, Cwd: cwd, Ticket: ghTicketState(cmp.Or(repoName, originRepo(filepath.Join(project, "HaloCeHD"))))}
 				if !dry {

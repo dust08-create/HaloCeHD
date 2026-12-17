@@ -466,6 +466,22 @@ func TestBenchHitArmCap(t *testing.T) {
 	if _, err := armHits(xbe, nm, funcs); err == nil || !strings.Contains(err.Error(), "dv_hit") {
 		t.Fatalf("want a dv_hit refusal, got %v", err)
 	}
+	// dv_hit_stub outside .cave is also refused.
+	syms["dv_hit"], syms["dv_hit_stub"] = hxCave+0x1000, hxCave+hxSize
+	xbe, nm = hitXBE(t, t.TempDir(), "tdev", hxCave, 0x1000, syms)
+	if _, err := armHits(xbe, nm, funcs); err == nil || !strings.Contains(err.Error(), "dv_hit_stub") {
+		t.Fatalf("want a dv_hit_stub refusal, got %v", err)
+	}
+	// Non-code (D/B) symbols are never armed; truncated section headers do not panic.
+	xbe, nm = hitXBE(t, t.TempDir(), "tdev", hxCave, 0x1000, map[string]uint32{"dv_hit": hxCave + 0x1000, "dv_hit_stub": hxCave + 0x10})
+	os.WriteFile(nm, []byte(fmt.Sprintf("%08x B dv_hit\n%08x T dv_hit_stub\n%08x D g_data\n", hxCave+0x1000, hxCave+0x10, hxCave+0x200)), 0o644)
+	if a, err := armHits(xbe, nm, []string{"g_data"}); err != nil || len(a.VAs) != 0 || !reflect.DeepEqual(a.Unarmed, []string{"g_data"}) {
+		t.Fatalf("data symbol armed: a=%+v err=%v", a, err)
+	}
+	b, _ := os.ReadFile(xbe)
+	if secs := parseXBESections(b[:0x220]); len(secs) != 0 {
+		t.Fatalf("truncated section header returned %+v", secs)
+	}
 	if _, err := armHits(nm, nm, funcs); err == nil || !strings.Contains(err.Error(), "XBE") {
 		t.Fatalf("want a not-an-XBE refusal, got %v", err)
 	}

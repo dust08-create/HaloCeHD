@@ -38,11 +38,6 @@ Example: h7 cave dev --opt O3`,
 					}
 					fls = append(fls, &r.Flavours[i])
 				}
-				if len(fls) == 0 {
-					for i := range r.Flavours {
-						fls = append(fls, &r.Flavours[i])
-					}
-				}
 				start := clk.Now()
 				specs, ok := resolveFlavourSpecs(c, &a, r, root, "h7 cave", fls)
 				if !ok {
