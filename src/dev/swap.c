@@ -175,13 +175,13 @@ void ks_idcheck(void)
         if (nt < 0x40u || nt > 0x1000u || !k_valid(0x80010000u + nt + 0x7Cu)) { ks_id = 3; return; }
         if (*(const u32 *)(kb + nt) != 0x4550u) { ks_id = 3; return; }
         ed = *(const u32 *)(kb + nt + 0x78u);
-        if (!ed || ed >= 0x200000u || !k_valid(0x80010000u + ed + 0x20u)) { ks_id = 3; return; }
+        if (!ed || ed >= 0x200000u || !k_valid(0x80010000u + ed + 0x10u) || !k_valid(0x80010000u + ed + 0x20u)) { ks_id = 3; return; }
         base_ord = *(const u32 *)(kb + ed + 0x10u);
         nf = *(const u32 *)(kb + ed + 0x14u);
         fn_rva = *(const u32 *)(kb + ed + 0x1Cu);
         if (!nf || !fn_rva || fn_rva >= 0x200000u || 447u < base_ord) { ks_id = 3; return; }
         idx = 447u - base_ord;
-        if (idx >= nf || !k_valid(0x80010000u + fn_rva + 4u * idx)) { ks_id = 3; return; }
+        if (idx >= nf || !k_valid(0x80010000u + fn_rva + 4u * idx) || !k_valid(0x80010000u + fn_rva + 4u * idx + 3u)) { ks_id = 3; return; }
         rva = *(const u32 *)(kb + fn_rva + 4u * idx);
         if (!rva || rva >= 0x200000u || !k_valid(0x80010000u + rva) || !k_valid(0x80010000u + rva + 47u)) { ks_id = 3; return; }
         b = kb + rva;
