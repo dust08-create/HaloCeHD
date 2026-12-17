@@ -104,6 +104,10 @@ extern "C" void KiFaultTaskReport(ULONG Kind) {
         post((UCHAR)(KiTss.Eip >> (8 * i)));
     for (int i = 1; i < 4; i++)
         post((UCHAR)(KiTss.Esp >> (8 * i)));
+#if H720_PROBE1 && !defined(XK_HOST_TEST)
+    if (Kind == 8 && diagnostics::WdIsArmed())
+        diagnostics::WdHandoff(WD_CAUSE_DF, 8, KiTss.Eip, KiTss.Esp, read_cr2(), 0);
+#endif
 }
 
 // --- Descriptor tables and the PCR

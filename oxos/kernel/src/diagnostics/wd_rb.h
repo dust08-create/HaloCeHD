@@ -75,14 +75,20 @@ typedef struct wd_rb {
 typedef char wd_rb_size_check_[(sizeof(wd_rb_t) == WD_RB_SIZE) ? 1 : -1];
 typedef char wd_rb_u32_check_[(sizeof(wd_u32) == 4u) ? 1 : -1];
 
-/* Compact bitwise IEEE 802.3 CRC-32 over 64-byte RB (crc32 field at bytes 8..11 read as 0). */
+/* Compact bitwise IEEE 802.3 CRC-32 over 64-byte RB (magic bytes read as WD_RB_MAGIC, crc32 field as 0). */
 static inline wd_u32 wd_rb_crc32(const wd_rb_t *rb)
 {
     const wd_u8 *p = (const wd_u8 *)rb;
     wd_u32 crc = 0xFFFFFFFFu;
     wd_u32 i, b;
     for (i = 0; i < WD_RB_SIZE; i++) {
-        wd_u8 v = (i >= 8u && i < 12u) ? 0u : p[i];
+        wd_u8 v;
+        if (i < 4u)
+            v = (wd_u8)((WD_RB_MAGIC >> (8u * i)) & 0xFFu);
+        else if (i >= 8u && i < 12u)
+            v = 0u;
+        else
+            v = p[i];
         crc ^= (wd_u32)v;
         for (b = 0; b < 8u; b++)
             crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
@@ -93,16 +99,14 @@ static inline wd_u32 wd_rb_crc32(const wd_rb_t *rb)
 static inline void wd_rb_seal(wd_rb_t *rb)
 {
     volatile wd_u32 *vmagic = &rb->magic;
+    volatile wd_u32 *vcrc = &rb->crc32;
     wd_u32 crc;
     *vmagic = 0u;
     rb->version = (wd_u16)WD_RB_VERSION;
     rb->size = (wd_u16)WD_RB_SIZE;
-    rb->crc32 = 0u;
-    /* Compute CRC with magic = WD_RB_MAGIC in place, then commit magic last. */
-    rb->magic = WD_RB_MAGIC;
+    *vcrc = 0u;
     crc = wd_rb_crc32(rb);
-    *vmagic = 0u;
-    rb->crc32 = crc;
+    *vcrc = crc;
     *vmagic = WD_RB_MAGIC;
 }
 

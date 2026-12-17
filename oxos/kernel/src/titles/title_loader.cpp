@@ -705,20 +705,23 @@ static void LaunchTitle(ULONG Reason) {
         ldp = nullptr;
     }
 #if H720_PROBE1
-    if (!Reason && !ldp && diagnostics::H720WdRelaunchPath[0]) {
-        CHAR path[sizeof(diagnostics::H720WdRelaunchPath)];
-        memcpy(path, diagnostics::H720WdRelaunchPath, sizeof(path));
-        path[sizeof(path) - 1] = 0;
-        diagnostics::H720WdRelaunchPath[0] = 0; // consume once so a failing relaunch never loops
+    CHAR wdPath[sizeof(diagnostics::H720WdRelaunchPath)];
+    wdPath[0] = 0;
+    if (diagnostics::H720WdRelaunchPath[0]) {
+        memcpy(wdPath, diagnostics::H720WdRelaunchPath, sizeof(wdPath));
+        wdPath[sizeof(wdPath) - 1] = 0;
+        diagnostics::H720WdRelaunchPath[0] = 0; // always consume so a stale path never persists across LaunchDataPage / Reason boots
+    }
+    if (!Reason && !ldp && wdPath[0]) {
         ULONG folder = 0;
-        for (ULONG i = 0; path[i]; i++) {
-            if (path[i] == ';') {
-                path[i] = '\\';
+        for (ULONG i = 0; wdPath[i]; i++) {
+            if (wdPath[i] == ';') {
+                wdPath[i] = '\\';
                 folder = i;
                 break;
             }
         }
-        status = LoadFromFolder(path, folder, true);
+        status = LoadFromFolder(wdPath, folder, true);
         if (NT_SUCCESS(status)) {
             TitleLaunched = 3;
             return;
