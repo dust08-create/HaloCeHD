@@ -9,12 +9,12 @@
  *
  * boot_main calls uibake_run only when no kernel swap is about to happen (ks_front == KA_NOOP or KA_NONE): never write to Z: before swapping kernels.
  * Kernel calls go through kthunk[]/h7_kthunk[] and swap_core.c's sw_open/sw_read/sw_close only: ZERO kx_export()/kx_has() in H7BOOT (#976). */
-#include "ui_bake.h"
-
-extern u32 uibake_state, uibake_err;                            /* src/bootsec.c: the results stay resident for xbx peek */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")                                      /* cold boot code, integer only */
+#include "ui_bake.h"
+
+extern u32 uibake_state, uibake_err;                            /* src/bootsec.c: the results stay resident for xbx peek */
 
 /* Indices in Halo CE's original 134 kernel thunks (h7_kthunk[], base/defaultHaloCE.xbe 0x1D6620):
  * 43 = NtSetInformationFile (ord 226), 45 = MmFreeContiguousMemory (ord 165), 51 = NtWriteFile (ord 236),
@@ -270,16 +270,22 @@ void uibake_run(void)
         return;
     }
 
-    /* Fast path: warm hit check on Z:\cache002.map */
+    /* Fast path: warm hit check on Z:\cache002.map (reuses hdr to avoid a second 2 KB static buffer in H7BOOT) */
     if (sw_open(dst, sizeof dst - 1u, 1u, 0x60u, &hd) >= 0 && hd) {
-        static u8 zhdr[UIBAKE_HDR_BYTES];
-        st = sw_read(hd, zhdr, UIBAKE_HDR_BYTES, 0, &got);
+        st = sw_read(hd, hdr, UIBAKE_HDR_BYTES, 0, &got);
         sw_close(hd);
         hd = 0;
-        if (st >= 0 && got == UIBAKE_HDR_BYTES && uibake_header_valid(zhdr) &&
-            uibake_stamp_match(zhdr, UIBAKE_RECIPE_VER, size, mtime_lo, mtime_hi)) {
+        if (st >= 0 && got == UIBAKE_HDR_BYTES && uibake_header_valid(hdr) &&
+            uibake_stamp_match(hdr, UIBAKE_RECIPE_VER, size, mtime_lo, mtime_hi)) {
             sw_close(hs);
             uibake_state = UIBAKE_HIT;
+            return;
+        }
+        st = sw_read(hs, hdr, UIBAKE_HDR_BYTES, 0, &got);
+        if (st < 0 || got != UIBAKE_HDR_BYTES) {
+            sw_close(hs);
+            uibake_state = UIBAKE_ERR_SRC;
+            uibake_err = st < 0 ? (u32)st : 0xC000000Du;
             return;
         }
     }
