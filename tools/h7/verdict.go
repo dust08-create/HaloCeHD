@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -153,13 +152,8 @@ func (r *Report) Text(verbose bool) string {
 
 // JSON renders the report as indented JSON.
 func (r *Report) JSON() []byte {
-	b, _ := json.Marshal(r)
-	var ind bytes.Buffer
-	if json.Indent(&ind, b, "", "  ") != nil {
-		return append(b, '\n')
-	}
-	ind.WriteByte('\n')
-	return ind.Bytes()
+	b, _ := json.MarshalIndent(r, "", "  ")
+	return append(b, '\n')
 }
 
 // mergedNote is " merged <sha>" on a gate --merge report.

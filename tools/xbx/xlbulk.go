@@ -169,11 +169,10 @@ type JobRes struct {
 // Submit sends a job and returns when the console has queued it. A busy job slot is retried
 // (every BusyEvery) until the deadline: one job runs at a time.
 func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bulkCfg, deadline time.Time) error {
-	body := make([]byte, 16)
-	binary.LittleEndian.PutUint16(body, cmd)
-	binary.LittleEndian.PutUint32(body[4:], id)
-	binary.LittleEndian.PutUint32(body[8:], a0)
-	binary.LittleEndian.PutUint32(body[12:], a1)
+	body := binary.LittleEndian.AppendUint32(nil, uint32(cmd))
+	body = binary.LittleEndian.AppendUint32(body, id)
+	body = binary.LittleEndian.AppendUint32(body, a0)
+	body = binary.LittleEndian.AppendUint32(body, a1)
 	for i, n := range names {
 		if i > 0 {
 			body = append(body, 0)
@@ -378,11 +377,10 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	askAck := func(first, cnt int) {
-		pl := make([]byte, 16)
-		binary.LittleEndian.PutUint32(pl, id)
-		binary.LittleEndian.PutUint32(pl[4:], uint32(first))
-		binary.LittleEndian.PutUint16(pl[8:], uint16(cnt))
-		binary.LittleEndian.PutUint32(pl[12:], uint32(ack))
+		pl := binary.LittleEndian.AppendUint32(nil, id)
+		pl = binary.LittleEndian.AppendUint32(pl, uint32(first))
+		pl = binary.LittleEndian.AppendUint32(pl, uint32(uint16(cnt)))
+		pl = binary.LittleEndian.AppendUint32(pl, uint32(ack))
 		x.sendRaw(reqOp, pl)
 	}
 	for ack < nblk {

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -133,13 +134,7 @@ func (s *Session) rotateDev(f DevFolder, es []LsEntry, maxEntries int, maxBytes 
 		total += sz[e.Path]
 	}
 	for len(es) > 0 && (len(es) > maxEntries || (maxBytes > 0 && total > maxBytes)) {
-		i := -1
-		for k, e := range es {
-			if !sceneProtected(o.Protect, f, e) {
-				i = k
-				break
-			}
-		}
+		i := slices.IndexFunc(es, func(e LsEntry) bool { return !sceneProtected(o.Protect, f, e) })
 		if i < 0 {
 			res.Notes = append(res.Notes, fmt.Sprintf("%s/%s is over its cap (%d entries) and every entry is a listed scene: nothing rotated; remove a scene you no longer need", devRoot, f.Name, f.Entries))
 			break
@@ -315,13 +310,7 @@ func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 				break
 			}
 			if name == "boot" { // #793: default.bak / default.new / default.rst are not dropped for space
-				k := es[:0:0]
-				for _, e := range es {
-					if !instKept(e.Path) {
-						k = append(k, e)
-					}
-				}
-				if es = k; len(es) == 0 {
+				if es = slices.DeleteFunc(es, func(e LsEntry) bool { return instKept(e.Path) }); len(es) == 0 {
 					break
 				}
 			}

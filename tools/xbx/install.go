@@ -93,8 +93,8 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 			return nil, refuseInst("bad-image", "no file %s", arg)
 		}
 	} else {
-		if !allDigitsOrWord(arg) {
-			return nil, refuseInst("bad-image", "tag %q: letters, digits, - and _ only", arg)
+		if !validTag.MatchString(arg) {
+			return nil, refuseInst("bad-image", "tag %q: letters, digits, ., - and _ only", arg)
 		}
 		for _, d := range instBuildDirs() {
 			if p := filepath.Join(d, arg+".xbe"); exists(p) {
@@ -250,9 +250,11 @@ func (s *Session) swapIn(staged string, want fileInfo, res *InstallResult) *inst
 	return nil
 }
 
-// prepInstall checks the running kernel, finishes any held put, and hashes default.xbe.
-func (s *Session) prepInstall(res *InstallResult) (fileInfo, *instError) {
-	// a put an interrupted run left on the console is finished first (one job at a time)
+// beginInstall checks the running kernel, finishes any held put, and hashes default.xbe.
+func (s *Session) beginInstall(res *InstallResult, action string) (fileInfo, *instError) {
+	if s.ourKernel() {
+		return fileInfo{}, refuseInst("own-kernel", "the console runs our own kernel, which refuses disk writes for now: nothing can be %s (use the Cerbios boot)", action)
+	}
 	if r, err := s.ResumeHeld(); err != nil {
 		return fileInfo{}, instMapErr(err, "the held put")
 	} else if r != nil {
@@ -273,8 +275,9 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 			onStep(fmt.Sprintf(f, a...))
 		}
 	}
-	if s.ourKernel() {
-		return nil, refuseInst("own-kernel", "the console runs our own kernel, which refuses disk writes for now: nothing can be installed (use the Cerbios boot)")
+	cur, ie := s.beginInstall(res, "installed")
+	if ie != nil {
+		return nil, ie
 	}
 	if !unproven {
 		if e := s.provenRunning(img); e != nil {
@@ -283,10 +286,6 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 		res.say("proof", "the console runs build %q and draws frames", s.Hello.Tag)
 	} else {
 		res.say("proof", "--unproven: the console runs %q, not %q: the build has never been started here", s.Hello.Tag, img.Tag)
-	}
-	cur, ie := s.prepInstall(res)
-	if ie != nil {
-		return nil, ie
 	}
 	if cur.is(img.CRC, img.Size) {
 		res.State = "already"
@@ -334,16 +333,10 @@ func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult
 			onStep(fmt.Sprintf(f, a...))
 		}
 	}
-	if s.ourKernel() {
-		return nil, refuseInst("own-kernel", "the console runs our own kernel, which refuses disk writes for now: nothing can be restored (use the Cerbios boot)")
-	}
-	if prev {
-		return nil, refuseInst("no-backup", "--prev is retired: console backups (default.bak/default.bak2) are no longer kept; backups live on the laptop in builds/ (use xbx install TAG, or xbx install --restore --stock)")
-	}
-	if !stock {
+	if prev || !stock {
 		return nil, refuseInst("no-backup", "console backups (default.bak/default.bak2) are no longer kept; backups live on the laptop in builds/ (use xbx install TAG, or xbx install --restore --stock to restore default.xbe_orig)")
 	}
-	cur, ie := s.prepInstall(res)
+	cur, ie := s.beginInstall(res, "restored")
 	if ie != nil {
 		return nil, ie
 	}
@@ -437,18 +430,6 @@ func (s *Session) provenRunning(img *instImage) *instError {
 		return refuseInst("not-running", "the console reports build %q but its Present counter is not advancing (%d): it is not drawing frames; %s", img.Tag, a.Presents, fix)
 	}
 	return nil
-}
-
-func allDigitsOrWord(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.') {
-			return false
-		}
-	}
-	return true
 }
 
 // installProofGap is the time between the two status reads that prove the running build draws frames.

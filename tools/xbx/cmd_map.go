@@ -12,23 +12,19 @@ import (
 func walkMenuLogs(c *Ctx, s *Session, pm PadMap, steps []MenuStep, look bool, to io.Writer) ([]MenuLog, error) {
 	return s.WalkMenu(pm, c.Ticket, steps, look, func(l MenuLog) {
 		if !c.JSON {
-			fmt.Fprintf(to, "%s\n", logLine(l))
+			fmt.Fprintf(to, "  %s step %d: press %s", l.Route, l.Step, l.Press)
+			if l.After != "" {
+				fmt.Fprintf(to, " -> %s", l.After)
+			}
+			if l.Look != "" {
+				fmt.Fprintf(to, "  [%s]", l.Look)
+			}
+			fmt.Fprintln(to)
 		}
 	})
 }
 
 // map NAME: the game's own menus, driven live (D-proc-153). menu: where am I, or walk a route.
-
-func logLine(l MenuLog) string {
-	s := fmt.Sprintf("  %s step %d: press %s", l.Route, l.Step, l.Press)
-	if l.After != "" {
-		s += " -> " + l.After
-	}
-	if l.Look != "" {
-		s += "  [" + l.Look + "]"
-	}
-	return s
-}
 
 func init() {
 	register(&Cmd{
@@ -190,9 +186,10 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						}
 						return c.Fail(msg)
 					}
-					c.Detail = fmt.Sprintf("%s via menus %.1fs", level, time.Since(t0).Seconds())
-					fmt.Fprintf(&text, "map %s up through the menus in %.1f s (%d steps)\n", level, time.Since(t0).Seconds(), len(logs))
-					c.Emit(map[string]any{"ok": true, "level": level, "direct": false, "wall_s": time.Since(t0).Seconds(), "steps": logs}, text.String())
+					wall := time.Since(t0).Seconds()
+					c.Detail = fmt.Sprintf("%s via menus %.1fs", level, wall)
+					fmt.Fprintf(&text, "map %s up through the menus in %.1f s (%d steps)\n", level, wall, len(logs))
+					c.Emit(map[string]any{"ok": true, "level": level, "direct": false, "wall_s": wall, "steps": logs}, text.String())
 					return ExitOK
 				})
 			}
@@ -222,13 +219,14 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 				if err != nil {
 					return c.Fail(err.Error())
 				}
+				routes := routeNames(m)
 				if *list {
 					var b strings.Builder
-					for _, n := range routeNames(m) {
+					for _, n := range routes {
 						st := m[n]
 						fmt.Fprintf(&b, "%-14s %d steps: %s\n", n, len(st), st[0].Note)
 					}
-					c.Emit(map[string]any{"ok": true, "routes": routeNames(m)}, b.String())
+					c.Emit(map[string]any{"ok": true, "routes": routes}, b.String())
 					return ExitOK
 				}
 				var steps []MenuStep
@@ -237,7 +235,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 				}
 				if len(pos) == 1 {
 					if steps = m[pos[0]]; len(steps) == 0 {
-						return c.Refuse("no-route", fmt.Sprintf("no route %q in data/menus.tsv (routes: %s)", pos[0], strings.Join(routeNames(m), ", ")), nil)
+						return c.Refuse("no-route", fmt.Sprintf("no route %q in data/menus.tsv (routes: %s)", pos[0], strings.Join(routes, ", ")), nil)
 					}
 				}
 				pm, err := loadPads()

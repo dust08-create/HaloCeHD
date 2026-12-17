@@ -2,10 +2,10 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"slices"
-	"strings"
 )
 
 // addSection adds the .cave section to the stock XBE: a port of git:archive/gate-pre-h7:gate/crates/build/src/xbe.rs `add_section`, which is a
@@ -155,29 +155,26 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) ([]byte, se
 	vs = alignUp(vs, 0x1000)
 	rs = min(vs, max(0x1000, alignUp(rs, 0x1000)))
 	out := append([]byte(nil), slice(0, sh)...)
-	pack := func(v int64) error {
-		if v < 0 || v > 0xFFFFFFFF {
-			return fmt.Errorf("xbe: value %d does not fit 32 bits", v)
+	pack := func(vals ...int64) error {
+		for _, v := range vals {
+			if v < 0 || v > 0xFFFFFFFF {
+				return fmt.Errorf("xbe: value %d does not fit 32 bits", v)
+			}
+			out = binary.LittleEndian.AppendUint32(out, uint32(v))
 		}
-		out = binary.LittleEndian.AppendUint32(out, uint32(v))
 		return nil
 	}
 	cur := base + refsEnd
 	for i, s := range secs {
-		vals := []int64{int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
-			cur, int64(s.refcnt), base + refsStart + 2*head[i], base + refsStart + 2*(head[i]+1)}
-		for _, v := range vals {
-			if err := pack(v); err != nil {
-				return nil, none, err
-			}
+		if err := pack(int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
+			cur, int64(s.refcnt), base+refsStart+2*head[i], base+refsStart+2*(head[i]+1)); err != nil {
+			return nil, none, err
 		}
 		out = append(out, s.digest[:]...)
 		cur += int64(len(s.name)) + 1
 	}
-	for _, v := range []int64{int64(flags), va, vs, raw, rs, cur, 0, base + refsStart + 2*head[n], base + refsStart + 2*(head[n]+1)} {
-		if err := pack(v); err != nil {
-			return nil, none, err
-		}
+	if err := pack(int64(flags), va, vs, raw, rs, cur, 0, base+refsStart+2*head[n], base+refsStart+2*(head[n]+1)); err != nil {
+		return nil, none, err
 	}
 	zeros := func(k int64) { out = append(out, make([]byte, max(k, 0))...) }
 	zeros(20)
@@ -216,11 +213,11 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) ([]byte, se
 // EntryPoint (0x128) to h7_xbe_entry, which copies the 134 resolved Halo CE thunks back to
 // 0x001D6620 before jumping to Halo CE's original EntryPoint (0x00015CC9).
 const (
-	xbeEntryKey      uint32 = 0xA8FC57AB
-	xbeThunkKey      uint32 = 0x5B6D40B6
-	xbeOrigEntryVA   uint32 = 0x00015CC9
-	xbeOrigThunkVA   uint32 = 0x001D6620
-	xbeOrigThunkCnt         = 134
+	xbeEntryKey     uint32 = 0xA8FC57AB
+	xbeThunkKey     uint32 = 0x5B6D40B6
+	xbeOrigEntryVA  uint32 = 0x00015CC9
+	xbeOrigThunkVA  uint32 = 0x001D6620
+	xbeOrigThunkCnt        = 134
 )
 
 var extraKernelOrdinals = [...]uint32{
@@ -233,61 +230,42 @@ var extraKernelOrdinals = [...]uint32{
 	326, // XeImageFileName
 }
 
-// caveMapSym looks up a label (3 fields: real virt name) or equate (2 fields: val name) in a nasm map.
-func caveMapSym(mapText, name string) (int64, bool) {
-	for _, l := range strings.Split(normNL(mapText), "\n") {
-		w := strings.Fields(l)
-		if len(w) == 3 && w[2] == name {
-			return hexOf(w[1])
-		}
-		if len(w) == 2 && w[1] == name {
-			return hexOf(w[0])
-		}
-	}
-	return 0, false
-}
-
-func extendKernelThunks(x []byte, cave secInfo, mapText string) error {
-	entryVA, ok := caveMapSym(mapText, "h7_xbe_entry")
+func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
+	entryVA, ok := m.sym("h7_xbe_entry")
 	if !ok {
 		return fmt.Errorf("xbe: h7_xbe_entry label not found in cave map")
 	}
-	kthunkVA, ok := caveMapSym(mapText, "OCC_h7_kthunk")
+	kthunkVA, ok := m.sym("OCC_h7_kthunk")
 	if !ok {
 		return fmt.Errorf("xbe: OCC_h7_kthunk symbol not found in cave map")
 	}
-	epEnc, err := u32At(x, 0x128)
-	if err != nil {
+	ep, e1 := u32At(x, 0x128)
+	kt, e2 := u32At(x, 0x158)
+	if err := cmp.Or(e1, e2); err != nil {
 		return err
 	}
-	if ep := epEnc ^ xbeEntryKey; ep != xbeOrigEntryVA {
-		return fmt.Errorf("xbe: unexpected stock EntryPoint 0x%08x (want 0x%08x)", ep, xbeOrigEntryVA)
+	if ep^xbeEntryKey != xbeOrigEntryVA {
+		return fmt.Errorf("xbe: unexpected stock EntryPoint 0x%08x (want 0x%08x)", ep^xbeEntryKey, xbeOrigEntryVA)
 	}
-	ktEnc, err := u32At(x, 0x158)
-	if err != nil {
-		return err
-	}
-	origThunkVA := ktEnc ^ xbeThunkKey
-	if origThunkVA != xbeOrigThunkVA {
-		return fmt.Errorf("xbe: unexpected stock KernelImageThunkAddress 0x%08x (want 0x%08x)", origThunkVA, xbeOrigThunkVA)
+	if kt^xbeThunkKey != xbeOrigThunkVA {
+		return fmt.Errorf("xbe: unexpected stock KernelImageThunkAddress 0x%08x (want 0x%08x)", kt^xbeThunkKey, xbeOrigThunkVA)
 	}
 	_, _, secs, err := xbeSections(x)
 	if err != nil {
 		return err
 	}
-	var origRaw int64 = -1
+	origRaw := int64(-1)
 	for _, s := range secs {
-		va, vs, raw := int64(s.words[1]), int64(s.words[2]), int64(s.words[3])
-		if int64(origThunkVA) >= va && int64(origThunkVA) < va+vs {
-			origRaw = raw + (int64(origThunkVA) - va)
+		if va, vs, raw := int64(s.words[1]), int64(s.words[2]), int64(s.words[3]); int64(xbeOrigThunkVA) >= va && int64(xbeOrigThunkVA) < va+vs {
+			origRaw = raw + (int64(xbeOrigThunkVA) - va)
 			break
 		}
 	}
 	if origRaw < 0 {
-		return fmt.Errorf("xbe: stock KernelImageThunkAddress 0x%08x is not in any section", origThunkVA)
+		return fmt.Errorf("xbe: stock KernelImageThunkAddress 0x%08x is not in any section", xbeOrigThunkVA)
 	}
 	var origOrds []uint32
-	for i := int64(0); ; i++ {
+	for i := int64(0); len(origOrds) <= 512; i++ {
 		v, err := u32At(x, origRaw+i*4)
 		if err != nil {
 			return err
@@ -296,9 +274,9 @@ func extendKernelThunks(x []byte, cave secInfo, mapText string) error {
 			break
 		}
 		origOrds = append(origOrds, v)
-		if len(origOrds) > 512 {
-			return fmt.Errorf("xbe: stock kernel thunk table is not terminated")
-		}
+	}
+	if len(origOrds) > 512 {
+		return fmt.Errorf("xbe: stock kernel thunk table is not terminated")
 	}
 	if len(origOrds) != xbeOrigThunkCnt {
 		return fmt.Errorf("xbe: stock kernel thunk table has %d entries (want %d)", len(origOrds), xbeOrigThunkCnt)
@@ -311,16 +289,12 @@ func extendKernelThunks(x []byte, cave secInfo, mapText string) error {
 	if entryVA < cave.va || entryVA >= cave.va+cave.rs {
 		return fmt.Errorf("xbe: h7_xbe_entry (0x%x) is outside .cave (0x%x+0x%x)", entryVA, cave.va, cave.rs)
 	}
-	pos := int(kthunkOff)
-	for _, v := range origOrds {
-		put32(x, pos, int64(v))
-		pos += 4
-	}
 	for _, ord := range extraKernelOrdinals {
-		put32(x, pos, int64(0x80000000|ord))
-		pos += 4
+		origOrds = append(origOrds, 0x80000000|ord)
 	}
-	put32(x, pos, 0) // terminator
+	for i, v := range append(origOrds, 0) {
+		put32(x, int(kthunkOff)+i*4, int64(v))
+	}
 	put32(x, 0x158, int64(uint32(kthunkVA)^xbeThunkKey))
 	put32(x, 0x128, int64(uint32(entryVA)^xbeEntryKey))
 	return nil

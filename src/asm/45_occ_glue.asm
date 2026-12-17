@@ -969,7 +969,7 @@ g_oc_sum:    dd 0, 0, 0, 0                    ; culler TSC per stats second: tot
 g_oc_n:      dd 0                             ; frames in that sum
 g_occ_on     equ OCC_g_occ_on                 ; 0 off, 1 cull, 2 cull + partial scissor (occ_cull.c occ_on_tick)
              align 4
-occ_xmm:     times 32 dd 0
+; occ_xmm is virtual-only BSS in 61_stats.asm (asm_bss_start)
 rd_any:
     cmp     byte [g_lgt_cur], 0
     je o3_sub
@@ -1996,8 +1996,6 @@ lsc_ux0:     dd 0
 lsc_ux1:     dd 0
 lsc_uy0:     dd 0
 lsc_uy1:     dd 0
-lsc_pa:      times 12 * 3 dd 0                ; clip polygons (local a, b, c)
-lsc_pb:      times 12 * 3 dd 0
 lsc_tedge:   times 24 db 0
 lsc_tskip:   db 0
 lsc_tcur:    db 0
@@ -2012,7 +2010,6 @@ g_lgt_cur:   db 0                             ; a light's receivers are drawing
 g_lgt_live:  db 1                             ; (A/B, no hotkey since always 1)
              align 4
 LSC_MK      equ 8                             ; boxes kept per light draw
-lsc_mb:      times (LSC_MK + 1) * 4 dd 0      ; tangent boxes x0 y0 x1 y1
 lsc_mn:      dd 0
 lsc_mi:      dd 0
 lsc_mbi:     dd 0
@@ -2020,8 +2017,6 @@ lsc_mbj:     dd 0
 lsc_mbest:   dd 0
 lsc_uarea:   dd 0
 lsc_marea:   dd 0
-lsc_mrect:   times 8 * 4 dd 0
-lsc_sbuf:    times 8 * 4 dd 0
 g_lgt_multi: dd 0                             ; light draws scissored by >1 rect (frame)
 g_lgt_last_m: dd 0
 g_lgt_near:  dd 0                             ; governor spot-light draws left stock (camera at the light)
@@ -2071,7 +2066,6 @@ lsc_vu:      dd 0, 0, 0, 0
 lsc_vv:      dd 0, 0, 0, 0
 lsc_c1:      dd 0, 0, 0, 0
 lsc_c2:      dd 0, 0, 0, 0
-lsc_cvt:     times 17 * 4 dd 0                ; hull vertices (view space)
 g_lsc_cone:  dd 0                             ; spot lights bounded by the cone this frame
 g_lsc_last_k: dd 0
              align 4
@@ -2079,7 +2073,6 @@ k_lsc_eps:   dd 0.0001
 k_lsc_znear: dd 0.05
 k_lsc_m1:    dd -1.0
 k_lsc_2:     dd 2.0
-lsc_xmm:     times 24 dd 0
 lsc_r:       dd 0, 0, 0
 lsc_rad:     dd 0
 lsc_tx0:     dd 0

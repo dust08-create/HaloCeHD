@@ -1387,7 +1387,7 @@ g_ini_loaded:  dd 0
 s_ini_head:    db '; Halo HD mod settings (values are list indices, see mod menu)', 13, 10
                db '; GEAA contrast default: HIER (all builds)', 13, 10
                db '; AA: 9=GEAA (Geometric Edge AA)', 13, 10, 0
-g_ini_buf:     times 4096 db 0
+; g_ini_buf (4096 B) is virtual-only BSS in 61_stats.asm (asm_bss_start)
 
 ; ---------------------------------------------------------------------------
 %ifdef DEVFLAV

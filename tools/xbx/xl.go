@@ -257,12 +257,10 @@ func (x *XL) handle(p rxPkt) {
 }
 
 func buildPkt(op byte, session, seq uint32, payload []byte) []byte {
-	b := make([]byte, xlHdr, xlHdr+len(payload))
-	copy(b, "XLNK")
-	b[4] = xlVer
-	b[5] = op
-	binary.LittleEndian.PutUint32(b[8:], session)
-	binary.LittleEndian.PutUint32(b[12:], seq)
+	b := make([]byte, 0, xlHdr+len(payload))
+	b = append(b, 'X', 'L', 'N', 'K', xlVer, op, 0, 0)
+	b = binary.LittleEndian.AppendUint32(b, session)
+	b = binary.LittleEndian.AppendUint32(b, seq)
 	return append(b, payload...)
 }
 
@@ -603,11 +601,10 @@ func planPeek(reqs []PeekReq, maxPiece int) [][]piece {
 }
 
 func encodePeek(ps []piece) []byte {
-	b := make([]byte, 4+8*len(ps))
-	binary.LittleEndian.PutUint16(b, uint16(len(ps)))
-	for i, p := range ps {
-		binary.LittleEndian.PutUint32(b[4+8*i:], p.addr)
-		binary.LittleEndian.PutUint16(b[8+8*i:], uint16(p.n))
+	b := binary.LittleEndian.AppendUint32(nil, uint32(len(ps)))
+	for _, p := range ps {
+		b = binary.LittleEndian.AppendUint32(b, p.addr)
+		b = binary.LittleEndian.AppendUint32(b, uint32(p.n))
 	}
 	return b
 }
@@ -727,13 +724,11 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 		out[i] = pokeUnknown
 	}
 	for _, batch := range plan {
-		b := make([]byte, 4)
-		binary.LittleEndian.PutUint16(b, uint16(len(batch)))
+		b := binary.LittleEndian.AppendUint32(nil, uint32(len(batch)))
 		for _, i := range batch {
-			h := make([]byte, 8)
-			binary.LittleEndian.PutUint32(h, reqs[i].Addr)
-			binary.LittleEndian.PutUint16(h[4:], uint16(len(reqs[i].Data)))
-			b = append(append(b, h...), reqs[i].Data...)
+			b = binary.LittleEndian.AppendUint32(b, reqs[i].Addr)
+			b = binary.LittleEndian.AppendUint32(b, uint32(len(reqs[i].Data)))
+			b = append(b, reqs[i].Data...)
 		}
 		_, p, err := x.callCheck("poke", b, deadline)
 		if err != nil {
@@ -766,9 +761,8 @@ func cpokeStatusText(st uint32) string {
 
 // Cpoke writes up to 64 bytes of code. Returns the console's status and the read-back.
 func (x *XL) Cpoke(addr uint32, data []byte, deadline time.Time) (uint32, []byte, error) {
-	b := make([]byte, 8, 8+len(data))
-	binary.LittleEndian.PutUint32(b, addr)
-	binary.LittleEndian.PutUint16(b[4:], uint16(len(data)))
+	b := binary.LittleEndian.AppendUint32(nil, addr)
+	b = binary.LittleEndian.AppendUint32(b, uint32(len(data)))
 	res, err := x.callNamed("cpoke", append(b, data...), deadline)
 	if err != nil {
 		return 0, nil, err

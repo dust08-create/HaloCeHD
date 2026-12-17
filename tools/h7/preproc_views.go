@@ -107,20 +107,16 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 					arg = f[1]
 				}
 				switch dir {
-				case "%ifdef", "%ifndef":
-					p := active()
+				case "%ifdef", "%ifndef", "%elifdef", "%elifndef":
 					in := d[arg]
-					if dir == "%ifndef" {
+					if strings.HasSuffix(dir, "ndef") {
 						in = !in
 					}
-					st = append(st, cond{parent: p, taken: in, active: p && in})
-				case "%elifdef", "%elifndef":
-					if len(st) > 0 {
+					if strings.HasPrefix(dir, "%if") {
+						p := active()
+						st = append(st, cond{parent: p, taken: in, active: p && in})
+					} else if len(st) > 0 {
 						c := &st[len(st)-1]
-						in := d[arg]
-						if dir == "%elifndef" {
-							in = !in
-						}
 						c.active = c.parent && !c.taken && in || c.unknown && c.parent
 						c.taken = c.taken || in
 					}

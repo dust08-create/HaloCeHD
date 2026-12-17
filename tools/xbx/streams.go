@@ -185,22 +185,10 @@ func FormatValue(v any) string {
 }
 
 // Row decodes every field of a record into cells, in schema order.
-func (s StreamInfo) Row(rec []byte) []string {
-	out := make([]string, len(s.Fields))
-	for i, f := range s.Fields {
-		out[i] = FormatValue(s.Decode(f, rec))
-	}
-	return out
-}
+func (s StreamInfo) Row(rec []byte) []string { return rowOf(s, s.Fields, rec) }
 
 // Header is the field names, in schema order.
-func (s StreamInfo) Header() []string {
-	out := make([]string, len(s.Fields))
-	for i, f := range s.Fields {
-		out[i] = f.Name
-	}
-	return out
-}
+func (s StreamInfo) Header() []string { return colNames(s.Fields) }
 
 // ---- the two ops
 

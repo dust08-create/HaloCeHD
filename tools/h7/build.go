@@ -323,6 +323,7 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 		return nil, err
 	}
 	m := newFacts(nil, "", "", co.Map).Map
+	co.Nasm = m
 	end, ok := m.sym("asm_end")
 	if !ok {
 		return nil, fmt.Errorf("the map has no asm_end: the isa scan cannot bound the asm part")
@@ -352,6 +353,7 @@ func caveBssCheck(fl string, org, occEnd, raw int64, m nasmMap) error {
 type caveOut struct {
 	Cave         []byte
 	Map          string
+	Nasm         nasmMap
 	Simd, Deps   []byte
 	AsmUsed, Raw int64
 }
@@ -459,7 +461,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, err
 	}
 	copy(x[info.raw:info.raw+info.rs], cave)
-	if err := extendKernelThunks(x, info, mapText); err != nil {
+	if err := extendKernelThunks(x, info, co.Nasm); err != nil {
 		return nil, err
 	}
 	var boot secInfo

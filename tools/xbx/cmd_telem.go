@@ -127,13 +127,6 @@ func writeTSV(path string, header []string, rows [][]string) error {
 	return f.Close()
 }
 
-func telemOutDir(flagDir, tag string) (string, error) {
-	if flagDir != "" {
-		return flagDir, nil
-	}
-	return agentPath("telem", tag+"_"+time.Now().Format("20060102_150405"))
-}
-
 func (c *Ctx) withStreams(fn func(*Session, []StreamInfo) int) int {
 	return c.withSession(func(s *Session) int {
 		infos, err := s.X.Streams(s.Soon())
@@ -271,7 +264,10 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 						}
 						want = append(want, si)
 					}
-					dir, err := telemOutDir(*out, s.Hello.Tag)
+					dir, err := *out, error(nil)
+					if dir == "" {
+						dir, err = agentPath("telem", s.Hello.Tag+"_"+time.Now().Format("20060102_150405"))
+					}
 					if err != nil {
 						return c.Fail(err.Error())
 					}
@@ -478,18 +474,17 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	lost := map[string]uint32{}
 	recs := map[string][][]byte{}
 	for _, rs := range rings {
+		off := uint32(0)
 		if capture > 0 {
-			r, err := s.X.Pull(rs, 1, 0x7FFFFFFF, s.Soon())
-			if err != nil {
-				return nil, c.Fatal(s, err)
-			}
+			off = 0x7FFFFFFF
+		}
+		r, err := s.X.Pull(rs, 1, off, s.Soon())
+		if err != nil {
+			return nil, c.Fatal(s, err)
+		}
+		cur[rs.Name] = r.First
+		if capture > 0 {
 			cur[rs.Name] = r.Head
-		} else {
-			r, err := s.X.Pull(rs, 1, 0, s.Soon())
-			if err != nil {
-				return nil, c.Fatal(s, err)
-			}
-			cur[rs.Name] = r.First
 		}
 	}
 	pullAll := func() error {
@@ -567,17 +562,14 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 		sum := summarizeFrames(fr, recs["frame"], &b)
 		out.json["frames"] = sum
 	}
-	delta := counterDelta(ctr0, ctr1)
-	if len(delta) > 0 {
+	if delta := counterDelta(ctr0, ctr1); len(delta) > 0 {
+		m := map[string]uint64{}
 		fmt.Fprintf(&b, "counters that moved (%.1f s):", took.Seconds())
 		for _, kv := range delta {
 			fmt.Fprintf(&b, " %s=+%d", kv.k, kv.v)
-		}
-		b.WriteByte('\n')
-		m := map[string]uint64{}
-		for _, kv := range delta {
 			m[kv.k] = kv.v
 		}
+		b.WriteByte('\n')
 		out.json["counter_delta"] = m
 	}
 	out.text = b.String()
