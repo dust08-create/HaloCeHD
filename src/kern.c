@@ -153,23 +153,32 @@ static u32 kern_rb_addr_check(u32 va, u32 vs, u32 raw, u32 flags)
     return a;
 }
 
-static volatile u32 *kern_rb_cell(void)
+/* The H7RB cell in the kernel's STICKY slack, validated; 0 if none. The one walker for kern.c and the dev rl.c (#763 S3 review B2: was two copies).
+ * sec (4 words, may be 0) gets the section's VA, VirtualSize, raw size and characteristics; st (may be 0) why: 1 none, 2 bad section or no room,
+ * 3 MmIsAddressValid (export 174) refuses the cell, 4 ok. Reads memory only; writes nothing but sec / st. */
+static volatile u32 *kern_rb_find(u32 *sec, u32 *st)
 {
     const u8 *b = (const u8 *)0x80010000u;
-    u32 nt = *(const u32 *)(b + 0x3Cu), ns = *(const u16 *)(b + nt + 6u), oh = *(const u16 *)(b + nt + 0x14u), i, a;
+    u32 nt = *(const u32 *)(b + 0x3Cu), ns = *(const u16 *)(b + nt + 6u), oh = *(const u16 *)(b + nt + 0x14u), i, a, va, vs, raw, fl;
     const u8 *s = b + nt + 0x18u + oh;
     typedef u32 (__attribute__((stdcall)) *mm_valid_fn)(const void *);
     mm_valid_fn valid = (mm_valid_fn)kx_export(174u);
+    if (st) *st = 1u;
     if (!valid || ns > 32u) return 0;
     for (i = 0; i < ns; i++, s += 40u) {
         if (!(s[0] == 'S' && s[1] == 'T' && s[2] == 'I' && s[3] == 'C' && s[4] == 'K' && s[5] == 'Y' && !s[6])) continue;
-        a = kern_rb_addr_check(0x80010000u + *(const u32 *)(s + 12u), *(const u32 *)(s + 8u), *(const u32 *)(s + 16u), *(const u32 *)(s + 36u));
-        if (!a) return 0;
-        if (!(valid((const void *)a) & 0xFFu) || !(valid((const void *)(a + 15u)) & 0xFFu)) return 0;
+        va = 0x80010000u + *(const u32 *)(s + 12u); vs = *(const u32 *)(s + 8u); raw = *(const u32 *)(s + 16u); fl = *(const u32 *)(s + 36u);
+        if (sec) { sec[0] = va; sec[1] = vs; sec[2] = raw; sec[3] = fl; }
+        a = kern_rb_addr_check(va, vs, raw, fl);
+        if (!a) { if (st) *st = 2u; return 0; }
+        if (!(valid((const void *)a) & 0xFFu) || !(valid((const void *)(a + 15u)) & 0xFFu)) { if (st) *st = 3u; return 0; }
+        if (st) *st = 4u;
         return (volatile u32 *)a;
     }
     return 0;
 }
+
+static volatile u32 *kern_rb_cell(void) { return kern_rb_find(0, 0); }
 
 static void kern_rb_write(volatile u32 *r, u32 fails, u32 cause_stage, u32 healthy)
 {
@@ -209,19 +218,22 @@ static void __attribute__((unused)) rl_quiesce_hw(void)
     *(volatile u32 *)0xFE801004u = 0u;     /* APU IRQ enable off */
     *(volatile u32 *)0xFE801100u = 0u;     /* APU DSP/global control off */
     *(volatile u32 *)0xFE802000u = 0u;     /* APU FE control off */
-    /* AC97 (0xFEC00100): store-only DMA stop */
-    *(volatile u8 *)0xFEC0010Bu = 0u;      /* PCM-out bus-master control off */
-    *(volatile u8 *)0xFEC0011Bu = 0u;      /* S/PDIF bus-master control off */
-    *(volatile u32 *)0xFEC0012Cu = 0u;     /* AC97 global control off */
+    /* AC97 (0xFEC00100, ICH-style bus master): boxes PCM-in +0x00, PCM-out +0x10, mic +0x20, S/PDIF out +0x70 (MCPX ACI); control byte at box +0x0B,
+     * 0 = run bit off. Global control +0x2C: 0x2 keeps the AC-link out of cold reset (bit 1) and turns off GIE / GPI interrupts; 0 would assert cold reset. */
+    *(volatile u8 *)0xFEC0010Bu = 0u;      /* PCM-in bus-master control off */
+    *(volatile u8 *)0xFEC0011Bu = 0u;      /* PCM-out bus-master control off */
+    *(volatile u8 *)0xFEC0012Bu = 0u;      /* mic bus-master control off */
+    *(volatile u8 *)0xFEC0017Bu = 0u;      /* S/PDIF out bus-master control off */
+    *(volatile u32 *)0xFEC0012Cu = 0x2u;   /* AC97 global control: interrupts off, AC-link NOT reset */
     /* OHCI0 / OHCI1 (0xFED00000 / 0xFED08000): store-only UsbReset + IRQ disable */
     *(volatile u32 *)0xFED00004u = 0u;
     *(volatile u32 *)0xFED00014u = 0x80000000u;
     *(volatile u32 *)0xFED08004u = 0u;
     *(volatile u32 *)0xFED08014u = 0x80000000u;
-    /* NIC (0xFEF00000): store-only IRQ/TX/RX off */
-    *(volatile u32 *)0xFEF00004u = 0u;
-    *(volatile u32 *)0xFEF00084u = 0u;
-    *(volatile u32 *)0xFEF00088u = 0u;
+    /* NIC (0xFEF00000, nForce MAC, forcedeth / nvnet register names): store-only. 0x088 is TransmitterStatus (read-only state), not RX control. */
+    *(volatile u32 *)0xFEF00004u = 0u;     /* IrqMask: all off */
+    *(volatile u32 *)0xFEF00084u = 0u;     /* TransmitterControl: TX start off */
+    *(volatile u32 *)0xFEF0008Cu = 0u;     /* ReceiverControl: RX start off (RX DMA stops writing the old rings) */
     /* IDE: mask IRQ, stop primary bus-master DMA, TSC-bounded wait (<= 50 ms) for BSY clear */
     kio_out8(0x3F6u, 0x02u);               /* nIEN = 1 */
     kio_out8(0xFF60u, 0x00u);              /* BMIDE stop */
