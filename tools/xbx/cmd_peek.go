@@ -52,17 +52,16 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 				}
 				if *maxLen == 0 {
 					t, err := loadTimings()
-					if err != nil {
-						return c.FailErr(err)
+					if err == nil {
+						*maxLen, err = t.Int("peek_max_len")
 					}
-					if *maxLen, err = t.Int("peek_max_len"); err != nil {
+					if err != nil {
 						return c.FailErr(err)
 					}
 				}
 				// Syntax errors are refused before anything is sent: parse with a resolver that cannot resolve.
 				for _, p := range pos {
-					spec, _, _ := strings.Cut(p, ":")
-					if !needsSymbols(spec) {
+					if spec, _, _ := strings.Cut(p, ":"); !needsSymbols(spec) {
 						if _, err := parsePeekSpec(p, nil, *maxLen); err != nil {
 							return c.RefuseErr("bad-target", err)
 						}
@@ -119,17 +118,17 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 					var out []M
 					for i, r := range res {
 						m := M{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "len": reqs[i].Len}
+						line := "unreadable on the console"
 						if r.Status != 0 {
-							code = ExitFailed
-							m["error"] = "unreadable on the console"
-							fmt.Fprintf(&b, "%s (%#08x): unreadable on the console\n", pos[i], r.Addr)
+							code, m["error"] = ExitFailed, line
 						} else {
 							m["hex"] = hex.EncodeToString(r.Data)
 							if v, ok := leValue(r.Data); ok {
 								m["value"] = v
 							}
-							fmt.Fprintf(&b, "%s (%#08x): %s\n", pos[i], r.Addr, describeBytesN(r.Data, *full))
+							line = describeBytesN(r.Data, *full)
 						}
+						fmt.Fprintf(&b, "%s (%#08x): %s\n", pos[i], r.Addr, line)
 						out = append(out, m)
 					}
 					for _, n := range notes {

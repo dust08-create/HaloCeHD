@@ -5,8 +5,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"net"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,24 +48,18 @@ var errTimeout = errors.New("no reply before the deadline")
 // times its variance, clamped to [Min, Max]), the longest peek piece and the re-hello limit.
 type rtoCfg struct {
 	Init, Min, Max time.Duration
-	K              int
-	MaxPiece       int // one peek piece; a longer range is split over datagrams
-	Rehello        int // "no session" replies answered with a new hello before the call fails
+	// K variance multiplier; MaxPiece one peek piece (a longer range is split over
+	// datagrams); Rehello "no session" replies answered with a new hello before failing.
+	K, MaxPiece, Rehello int
 }
 
 func loadRTOCfg(t Timings) (rtoCfg, error) {
-	v, err := t.Ints("xl_rto_init_ms", "xl_rto_min_ms", "xl_rto_max_ms", "xl_rto_var_k", "xl_max_piece", "xl_rehello_max")
+	v, err := t.Ints(strings.Fields("xl_rto_init_ms xl_rto_min_ms xl_rto_max_ms xl_rto_var_k xl_max_piece xl_rehello_max")...)
 	if err != nil {
 		return rtoCfg{}, err
 	}
-	return rtoCfg{
-		Init:     time.Duration(v[0]) * time.Millisecond,
-		Min:      time.Duration(v[1]) * time.Millisecond,
-		Max:      time.Duration(v[2]) * time.Millisecond,
-		K:        v[3],
-		MaxPiece: v[4],
-		Rehello:  v[5],
-	}, nil
+	ms := func(i int) time.Duration { return time.Duration(v[i]) * time.Millisecond }
+	return rtoCfg{ms(0), ms(1), ms(2), v[3], v[4], v[5]}, nil
 }
 
 // rttEst is the smoothed RTT estimator (RFC 6298 constants), safe for concurrent use.
@@ -70,12 +67,11 @@ func loadRTOCfg(t Timings) (rtoCfg, error) {
 // had to resend stays in force (boff) until a reply to a first send gives a sample again; a slow
 // link is not probed at the old, too short timer by every following command.
 type rttEst struct {
-	mu         sync.Mutex
-	cfg        rtoCfg
-	srtt, rvar time.Duration
-	boff       time.Duration // the backed-off timer, 0 = none
-	have       bool
-	samples    int
+	mu               sync.Mutex
+	cfg              rtoCfg
+	srtt, rvar, boff time.Duration // boff: the backed-off timer, 0 = none
+	have             bool
+	samples          int
 }
 
 // backoff records that a command had to wait rto and resend.
@@ -91,11 +87,7 @@ func (e *rttEst) sample(r time.Duration) {
 	if !e.have {
 		e.srtt, e.rvar, e.have = r, r/2, true
 	} else {
-		d := e.srtt - r
-		if d < 0 {
-			d = -d
-		}
-		e.rvar = (3*e.rvar + d) / 4
+		e.rvar = (3*e.rvar + max(e.srtt-r, r-e.srtt)) / 4
 		e.srtt = (7*e.srtt + r) / 8
 	}
 	e.samples++
@@ -142,18 +134,15 @@ type XL struct {
 	unicast atomic.Bool
 	done    chan struct{}
 
-	mu      sync.Mutex
-	pending map[uint32]*xlWait
-
-	helloMu sync.Mutex
-	Info    HelloInfo
-	ops     atomic.Pointer[map[string]byte] // op name -> number, from the last hello
+	mu, helloMu sync.Mutex
+	pending     map[uint32]*xlWait
+	Info        HelloInfo
+	ops         atomic.Pointer[map[string]byte] // op name -> number, from the last hello
 
 	sink       atomic.Pointer[bulkSink] // the one bulk transfer that takes the get data datagrams
 	foreignVer atomic.Uint32            // a reply seen with another protocol version (0 = none)
 
-	Sent   atomic.Int64 // datagrams sent
-	Resent atomic.Int64 // of which resends
+	Sent, Resent atomic.Int64 // datagrams sent, of which resends
 }
 
 // op is the number of the op called name in the console's hello. The table comes from the hello,
@@ -166,11 +155,7 @@ func (x *XL) op(name string) (byte, error) {
 	if n, ok := (*m)[name]; ok {
 		return n, nil
 	}
-	have := make([]string, 0, len(*m))
-	for _, o := range x.Info.Ops {
-		have = append(have, o.Name)
-	}
-	return 0, fmt.Errorf("this console build (%q) has no %q op (it has: %s): deploy a newer dev image", x.Info.Tag, name, strings.Join(have, ", "))
+	return 0, fmt.Errorf("this console build (%q) has no %q op (it has: %s): deploy a newer dev image", x.Info.Tag, name, strings.Join(slices.Sorted(maps.Keys(*m)), ", "))
 }
 
 // callCheck resolves name, sends payload, and checks the console status word.
@@ -195,8 +180,8 @@ func (x *XL) callNamed(name string, payload []byte, deadline time.Time) (xlResul
 // newXL starts the receive dispatcher on conn. uni is where unicast goes (console_ip:7721),
 // bc where the limited broadcast goes (255.255.255.255:7721).
 func newXL(conn net.PacketConn, cip net.IP, uni, bc *net.UDPAddr, cfg rtoCfg) *XL {
-	x := &XL{conn: conn, cip: cip, uni: uni, bc: bc, session: rand.Uint32() | 1, done: make(chan struct{}), pending: map[uint32]*xlWait{}}
-	x.est.cfg = cfg
+	x := &XL{conn: conn, cip: cip, uni: uni, bc: bc, session: rand.Uint32() | 1,
+		est: rttEst{cfg: cfg}, done: make(chan struct{}), pending: map[uint32]*xlWait{}}
 	rxc := startRx(conn)
 	go func() {
 		for {
@@ -238,22 +223,21 @@ func (x *XL) handle(p rxPkt) {
 		s.put(bulkPkt{op: d[5], p: d[xlHdr:], at: p.at})
 		return
 	}
-	seq := le32(d, 12)
 	x.mu.Lock()
-	w := x.pending[seq]
+	w := x.pending[le32(d, 12)]
 	x.mu.Unlock()
 	if w == nil || w.op != d[5] {
 		return // a reply to a command that is done (a duplicate) or not ours
 	}
 	select {
-	case w.ch <- xlReply{payload: d[xlHdr:], at: p.at}:
+	case w.ch <- xlReply{d[xlHdr:], p.at}:
 	default:
 	}
 }
 
 func buildPkt(op byte, session, seq uint32, payload []byte) []byte {
 	b := make([]byte, 0, xlHdr+len(payload))
-	b = append(b, 'X', 'L', 'N', 'K', xlVer, op, 0, 0)
+	b = append(append(b, "XLNK"...), xlVer, op, 0, 0)
 	b = appendU32(b, session, seq)
 	return append(b, payload...)
 }
@@ -262,18 +246,14 @@ func buildPkt(op byte, session, seq uint32, payload []byte) []byte {
 // ARP for the console yet) and, as a fallback, alongside every resend (a stale ARP entry).
 func (x *XL) send(pkt []byte, attempt int, bcast bool) {
 	useBC := bcast || !x.unicast.Load()
-	if useBC {
-		x.conn.WriteTo(pkt, x.bc)
-	} else {
+	if !useBC {
 		x.conn.WriteTo(pkt, x.uni)
-		if attempt >= 1 {
-			x.conn.WriteTo(pkt, x.bc)
-		}
+	}
+	if useBC || attempt >= 1 { // broadcast before unicast works, and alongside resends
+		x.conn.WriteTo(pkt, x.bc)
 	}
 	x.Sent.Add(1)
-	if attempt > 0 {
-		x.Resent.Add(1)
-	}
+	x.Resent.Add(int64(min(attempt, 1)))
 }
 
 // Do sends one command and resends the same datagram on the resend timer until a reply or the
@@ -283,15 +263,11 @@ func (x *XL) Do(op byte, payload []byte, deadline time.Time, bcast bool) (xlResu
 		return xlResult{}, fmt.Errorf("payload %d bytes is over the %d limit", len(payload), xlMaxP)
 	}
 	seq := x.seq.Add(1)
-	w := &xlWait{op: op, ch: make(chan xlReply, 1)}
+	w := &xlWait{op, make(chan xlReply, 1)}
 	x.mu.Lock()
 	x.pending[seq] = w
 	x.mu.Unlock()
-	defer func() {
-		x.mu.Lock()
-		delete(x.pending, seq)
-		x.mu.Unlock()
-	}()
+	defer func() { x.mu.Lock(); delete(x.pending, seq); x.mu.Unlock() }()
 	pkt := buildPkt(op, x.session, seq, payload)
 	first := time.Now()
 	rto := x.est.RTO()
@@ -309,7 +285,7 @@ func (x *XL) Do(op byte, payload []byte, deadline time.Time, bcast bool) (xlResu
 			if attempt == 0 { // a reply after a resend is ambiguous (Karn): no sample
 				x.est.sample(rtt)
 			}
-			return xlResult{Payload: r.payload, RTT: rtt, Resends: attempt, Op: op}, nil
+			return xlResult{r.payload, rtt, attempt, op}, nil
 		case <-t.C:
 		case <-x.done:
 			t.Stop()
@@ -328,16 +304,12 @@ func (x *XL) Do(op byte, payload []byte, deadline time.Time, bcast bool) (xlResu
 func (x *XL) Call(op byte, payload []byte, deadline time.Time) (xlResult, error) {
 	for tries := 0; ; tries++ {
 		res, err := x.Do(op, payload, deadline, false)
-		if err != nil {
+		if err != nil || len(res.Payload) < 4 || le32(res.Payload, 0) != xlENoSess || tries >= x.est.cfg.Rehello {
 			return res, err
 		}
-		if len(res.Payload) >= 4 && le32(res.Payload, 0) == xlENoSess && tries < x.est.cfg.Rehello {
-			if _, _, err := x.Hello(deadline); err != nil {
-				return res, err
-			}
-			continue
+		if _, _, err := x.Hello(deadline); err != nil {
+			return res, err
 		}
-		return res, nil
 	}
 }
 
@@ -348,7 +320,12 @@ type xlError struct {
 }
 
 func (e *xlError) Error() string {
-	n := map[uint32]string{xlENoSess: "no session (hello first)", xlEBad: "malformed request", xlEOp: "unknown op", xlEBig: "reply would not fit one datagram"}[e.Code]
+	n := ""
+	if e.Code == xlEBig {
+		n = "reply would not fit one datagram"
+	} else if i := int(e.Code - xlENoSess); i >= 0 && i < 3 {
+		n = strings.Split("no session (hello first)|malformed request|unknown op", "|")[i]
+	}
 	if n == "" {
 		n = fmt.Sprintf("status %#x", e.Code)
 	}
@@ -357,13 +334,14 @@ func (e *xlError) Error() string {
 
 // check returns the status error of a reply, or the reply body after the status word.
 func check(op byte, res xlResult) ([]byte, error) {
-	if len(res.Payload) < 4 {
-		return nil, fmt.Errorf("op %d: reply of %d bytes has no status", op, len(res.Payload))
+	p := res.Payload
+	if len(p) < 4 {
+		return nil, fmt.Errorf("op %d: reply of %d bytes has no status", op, len(p))
 	}
-	if st := le32(res.Payload, 0); st != 0 {
+	if st := le32(p, 0); st != 0 {
 		return nil, &xlError{op, st}
 	}
-	return res.Payload, nil
+	return p, nil
 }
 
 var le = binary.LittleEndian
@@ -378,12 +356,9 @@ func appendU32(b []byte, vs ...uint32) []byte {
 }
 
 func (x *XL) peek1(addr uint32, n int, deadline time.Time) ([]byte, bool, error) {
-	r, err := x.Peek([]PeekReq{{Addr: addr, Len: n}}, deadline)
-	if err != nil {
+	r, err := x.Peek([]PeekReq{{addr, n}}, deadline)
+	if err != nil || len(r) != 1 || r[0].Status != 0 || len(r[0].Data) < n {
 		return nil, false, err
-	}
-	if len(r) != 1 || r[0].Status != 0 || len(r[0].Data) < n {
-		return nil, false, nil
 	}
 	return r[0].Data, true, nil
 }
@@ -391,7 +366,7 @@ func (x *XL) peek1(addr uint32, n int, deadline time.Time) ([]byte, bool, error)
 func (x *XL) peekU32s(addrs []uint32, deadline time.Time) ([]uint32, int, error) {
 	reqs := make([]PeekReq, len(addrs))
 	for i, a := range addrs {
-		reqs[i] = PeekReq{Addr: a, Len: 4}
+		reqs[i] = PeekReq{a, 4}
 	}
 	reps, err := x.Peek(reqs, deadline)
 	if err != nil {
@@ -437,24 +412,19 @@ type HelloInfo struct {
 }
 
 func parseHello(p []byte) (HelloInfo, error) {
-	var h HelloInfo
 	if len(p) < 50 {
-		return h, fmt.Errorf("hello reply of %d bytes is too short", len(p))
+		return HelloInfo{}, fmt.Errorf("hello reply of %d bytes is too short", len(p))
 	}
-	h.Boot, h.Proto, h.MaxP, h.TscUS = le32(p, 4), le16(p, 8), le16(p, 10), le32(p, 12)
-	h.MyIP = net.IP(p[16:20]).String()
-	h.Caps = le32(p, 20)
-	h.Tag = cstr(p[24:48])
+	h := HelloInfo{Boot: le32(p, 4), Proto: le16(p, 8), MaxP: le16(p, 10), TscUS: le32(p, 12),
+		MyIP: net.IP(p[16:20]).String(), Caps: le32(p, 20), Tag: cstr(p[24:48])}
 	n, o := int(le16(p, 48)), 50
 	for i := 0; i < n && o < len(p); i++ {
-		op := int(p[o])
 		e := bytes.IndexByte(p[o+1:], 0)
-		end := len(p)
-		if e >= 0 {
-			end = o + 1 + e
+		if e < 0 {
+			e = len(p) - o - 1
 		}
-		h.Ops = append(h.Ops, OpName{op, string(p[o+1 : end])})
-		o = end + 1
+		h.Ops = append(h.Ops, OpName{int(p[o]), string(p[o+1 : o+1+e])})
+		o += e + 2
 	}
 	if o+2 <= len(p) {
 		nr := int(le16(p, o))
@@ -477,19 +447,19 @@ func (x *XL) Hello(deadline time.Time) (HelloInfo, time.Duration, error) {
 	x.helloMu.Lock()
 	defer x.helloMu.Unlock()
 	res, err := x.Do(opHello, x.cip.To4(), deadline, true)
-	if err != nil {
-		return HelloInfo{}, res.RTT, err
+	var p []byte
+	if err == nil {
+		p, err = check(opHello, res)
 	}
-	p, err := check(opHello, res)
 	if err != nil {
 		return HelloInfo{}, res.RTT, err
 	}
 	h, err := parseHello(p)
+	if err == nil && int(h.Proto) != xlVer {
+		err = fmt.Errorf("the console speaks xl protocol %d, this xbx speaks %d: deploy a matching dev image (or use the xbx that matches it)", h.Proto, xlVer)
+	}
 	if err != nil {
 		return h, res.RTT, err
-	}
-	if int(h.Proto) != xlVer {
-		return h, res.RTT, fmt.Errorf("the console speaks xl protocol %d, this xbx speaks %d: deploy a matching dev image (or use the xbx that matches it)", h.Proto, xlVer)
 	}
 	tbl := make(map[string]byte, len(h.Ops))
 	for _, o := range h.Ops {
@@ -527,24 +497,37 @@ func parseStatus(p []byte) (StatusInfo, error) {
 	if len(p) < 96 {
 		return s, fmt.Errorf("status reply of %d bytes is too short (want 96)", len(p))
 	}
-	s = StatusInfo{Presents: le32(p, 4), Ticks: le32(p, 8), Frame: le32(p, 12), NetUp: le32(p, 16), Boot: le32(p, 20), Map: cstr(p[24:56]),
-		Rx: le32(p, 56), Tx: le32(p, 60), Replay: le32(p, 64), BadSum: le32(p, 68), BadReq: le32(p, 72), TxDrop: le32(p, 76),
-		Arps: le32(p, 80), Hellos: le32(p, 84), BC: le32(p, 88), NoSess: le32(p, 92)}
+	v := reflect.ValueOf(&s).Elem()
+	for i := range v.NumField() {
+		if v.Field(i).Kind() == reflect.String {
+			v.Field(i).SetString(cstr(p[24:56]))
+		} else {
+			off := 4 + 4*i
+			if i > 5 {
+				off += 28
+			}
+			v.Field(i).SetUint(uint64(le32(p, off)))
+		}
+	}
 	return s, nil
 }
 
-// field gives a status field by name as a number (ok) or, for map, a string.
-func (s StatusInfo) field(name string) (num uint32, str string, isStr, ok bool) {
-	if name == "map" {
-		return 0, s.Map, true, true
+// field gives a status field by name as a number (ok) or, for map, a string. Names are the
+// JSON tags, except boot for boot_id.
+func (s StatusInfo) field(name string) (uint32, string, bool, bool) {
+	if name == "boot" {
+		name = "boot_id"
 	}
-	v, ok := map[string]uint32{
-		"presents": s.Presents, "ticks": s.Ticks, "frame": s.Frame, "netup": s.NetUp,
-		"boot": s.Boot, "rx": s.Rx, "tx": s.Tx, "replay": s.Replay, "badsum": s.BadSum,
-		"badreq": s.BadReq, "txdrop": s.TxDrop, "arps": s.Arps, "hellos": s.Hellos,
-		"bc": s.BC, "nosess": s.NoSess,
-	}[name]
-	return v, "", false, ok
+	v := reflect.ValueOf(s)
+	for i := range v.NumField() {
+		if reflect.TypeOf(s).Field(i).Tag.Get("json") == name {
+			if v.Field(i).Kind() == reflect.String {
+				return 0, v.Field(i).String(), true, true
+			}
+			return uint32(v.Field(i).Uint()), "", false, true
+		}
+	}
+	return 0, "", false, false
 }
 
 func (x *XL) Status(deadline time.Time) (StatusInfo, xlResult, error) {
@@ -570,9 +553,8 @@ type PeekRes struct {
 }
 
 type piece struct {
-	idx  int    // which request
-	addr uint32 // start
-	n    int
+	idx, n int    // which request, byte count
+	addr   uint32 // start
 }
 
 // planPeek splits the requests into pieces of at most maxPiece bytes and packs them into
@@ -589,7 +571,7 @@ func planPeek(reqs []PeekReq, maxPiece int) [][]piece {
 				out = append(out, cur)
 				cur, need = nil, 8
 			}
-			cur = append(cur, piece{i, r.Addr + uint32(off), n})
+			cur = append(cur, piece{i, n, r.Addr + uint32(off)})
 			need += 4 + n
 			off += n
 		}
@@ -620,12 +602,11 @@ func decodePeek(p []byte, want int) ([]PeekRes, error) {
 			return nil, fmt.Errorf("peek reply is cut off at entry %d", i)
 		}
 		st, n := le16(p, o), int(le16(p, o+2))
-		o += 4
-		if o+n > len(p) {
+		if o+4+n > len(p) {
 			return nil, fmt.Errorf("peek reply is cut off in entry %d", i)
 		}
-		out = append(out, PeekRes{Status: st, Data: append([]byte(nil), p[o:o+n]...)})
-		o += n
+		out = append(out, PeekRes{0, st, slices.Clone(p[o+4 : o+4+n])})
+		o += 4 + n
 	}
 	return out, nil
 }
@@ -635,14 +616,14 @@ func decodePeek(p []byte, want int) ([]PeekRes, error) {
 func (x *XL) Peek(reqs []PeekReq, deadline time.Time) ([]PeekRes, error) {
 	out := make([]PeekRes, len(reqs))
 	for i, r := range reqs {
-		out[i] = PeekRes{Addr: r.Addr, Data: make([]byte, 0, r.Len)}
+		out[i] = PeekRes{r.Addr, 0, make([]byte, 0, r.Len)}
 	}
 	for _, batch := range planPeek(reqs, x.est.cfg.MaxPiece) {
 		_, p, err := x.callCheck("peek", encodePeek(batch), deadline)
-		if err != nil {
-			return nil, err
+		var ents []PeekRes
+		if err == nil {
+			ents, err = decodePeek(p, len(batch))
 		}
-		ents, err := decodePeek(p, len(batch))
 		if err != nil {
 			return nil, err
 		}
@@ -670,23 +651,20 @@ type PokeReq struct {
 	Data []byte
 }
 
-func statusTextLabel(m map[uint32]string, st uint32) string {
-	if s, ok := m[st]; ok {
-		return s
+// statusTextLabel looks st up in a |-separated table indexed by status.
+func statusTextLabel(table string, st int) string {
+	if n := strings.Split(table, "|"); st >= 0 && st < len(n) {
+		return n[st]
 	}
 	return fmt.Sprintf("status %d", st)
 }
 
 // pokeStatusText explains an entry status of the poke op.
 func pokeStatusText(st uint16) string {
-	return statusTextLabel(map[uint32]string{
-		0:           "ok",
-		1:           "read-only image (use --code)",
-		2:           "address not readable on the console",
-		3:           "zero length",
-		4:           "the console's own link memory (refused)",
-		pokeUnknown: "no reply (the write may or may not have been applied)",
-	}, uint32(st))
+	if st == pokeUnknown {
+		return "no reply (the write may or may not have been applied)"
+	}
+	return statusTextLabel("ok|read-only image (use --code)|address not readable on the console|zero length|the console's own link memory (refused)", int(st))
 }
 
 // planPoke packs the pokes into datagrams of at most xlMaxEntries entries and xlMaxP request bytes.
@@ -695,15 +673,16 @@ func planPoke(reqs []PokeReq) ([][]int, error) {
 	var cur []int
 	used := 4
 	for i, r := range reqs {
-		if 8+len(r.Data) > xlMaxP-4 {
+		n := 8 + len(r.Data)
+		if n > xlMaxP-4 {
 			return nil, fmt.Errorf("poke of %d bytes at %#x does not fit one datagram (max %d)", len(r.Data), r.Addr, xlMaxP-12)
 		}
-		if len(cur) >= xlMaxEntries || used+8+len(r.Data) > xlMaxP {
+		if len(cur) >= xlMaxEntries || used+n > xlMaxP {
 			out = append(out, cur)
 			cur, used = nil, 4
 		}
 		cur = append(cur, i)
-		used += 8 + len(r.Data)
+		used += n
 	}
 	if len(cur) > 0 {
 		out = append(out, cur)
@@ -722,10 +701,7 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]uint16, len(reqs))
-	for i := range out {
-		out[i] = pokeUnknown
-	}
+	out := slices.Repeat([]uint16{pokeUnknown}, len(reqs))
 	for _, batch := range plan {
 		b := appendU32(nil, uint32(len(batch)))
 		for _, i := range batch {
@@ -747,25 +723,15 @@ func (x *XL) Poke(reqs []PokeReq, deadline time.Time) ([]uint16, error) {
 
 func (x *XL) poke1(addr uint32, data []byte, what string, deadline time.Time) error {
 	sts, err := x.Poke([]PokeReq{{addr, data}}, deadline)
-	if err != nil {
-		return err
+	if err == nil && sts[0] != 0 {
+		err = fmt.Errorf("%s: %s", what, pokeStatusText(sts[0]))
 	}
-	if sts[0] != 0 {
-		return fmt.Errorf("%s: %s", what, pokeStatusText(sts[0]))
-	}
-	return nil
+	return err
 }
 
 // cpokeStatusText explains the status of the code poke.
 func cpokeStatusText(st uint32) string {
-	return statusTextLabel(map[uint32]string{
-		0: "ok",
-		1: "address is outside the code range",
-		2: "address not readable on the console",
-		3: "bad length (1 to 64 bytes)",
-		4: "written, but the read-back differs",
-		5: "the hook site of the xl link (refused)",
-	}, st)
+	return statusTextLabel("ok|address is outside the code range|address not readable on the console|bad length (1 to 64 bytes)|written, but the read-back differs|the hook site of the xl link (refused)", int(st))
 }
 
 // Cpoke writes up to 64 bytes of code. Returns the console's status and the read-back.
@@ -775,22 +741,23 @@ func (x *XL) Cpoke(addr uint32, data []byte, deadline time.Time) (uint32, []byte
 	if err != nil {
 		return 0, nil, err
 	}
-	if len(res.Payload) < 8 {
+	p := res.Payload
+	if len(p) < 8 {
 		if _, err := check(res.Op, res); err != nil {
 			return 0, nil, err
 		}
-		return 0, nil, fmt.Errorf("cpoke reply of %d bytes is too short", len(res.Payload))
+		return 0, nil, fmt.Errorf("cpoke reply of %d bytes is too short", len(p))
 	}
-	st, n := le32(res.Payload, 0), int(le16(res.Payload, 4))
-	if 8+n > len(res.Payload) {
+	st, n := le32(p, 0), int(le16(p, 4))
+	if 8+n > len(p) {
 		return st, nil, fmt.Errorf("cpoke reply is cut off")
 	}
-	return st, append([]byte(nil), res.Payload[8:8+n]...), nil
+	return st, slices.Clone(p[8 : 8+n]), nil
 }
 
 // Reboot asks for the game thread's cold boot (mode 0, the only mode the console takes).
 func (x *XL) Reboot(deadline time.Time) error {
-	_, _, err := x.callCheck("reboot", []byte{'B', 'O', 'O', 'T', 0, 0, 0, 0}, deadline)
+	_, _, err := x.callCheck("reboot", []byte("BOOT\x00\x00\x00\x00"), deadline)
 	return err
 }
 

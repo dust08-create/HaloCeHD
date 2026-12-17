@@ -17,31 +17,32 @@ type M = map[string]any
 
 // Exit codes (the contract every command keeps).
 const (
-	ExitOK      = 0 // done
-	ExitFailed  = 1 // tried and failed
-	ExitRefused = 2 // refused, nothing was sent to the console
-	ExitDown    = 3 // the console did not answer
-	ExitCrashed = 4 // the game crashed and the console relaunched it while xbx was waiting (JSON: crashed true)
+	ExitOK      = iota // done
+	ExitFailed         // tried and failed
+	ExitRefused        // refused, nothing was sent to the console
+	ExitDown           // the console did not answer
+	ExitCrashed        // the game crashed and the console relaunched it while xbx was waiting (JSON: crashed true)
 )
 
 // Ctx is what a command gets from the dispatcher.
 type Ctx struct {
-	Ticket   string
-	JSON     bool
-	Timeout  time.Duration // 0 = not given: use DefaultTimeout()
-	Bind     string        // --bind IP: the PC adapter address (global flag); "" = config.json bind, else the adapter on the console subnet
-	Out      io.Writer
-	Err      io.Writer
+	Ticket string
+	JSON   bool
+	// Timeout 0 = not given: use DefaultTimeout(). Bind is --bind IP, the PC adapter address
+	// (global flag); "" = config.json bind, else the adapter on the console subnet.
+	Timeout  time.Duration
+	Bind     string
+	Out, Err io.Writer
 	Detail   string // set by the command: one short phrase for the log line
 	BootNote string // set when the console restarted since xbx last looked
 }
 
 // Cmd is one command: one file registers one of these from init().
 type Cmd struct {
-	Name  string // "seat take"
-	Short string // one complete short phrase for the `xbx help` screen (no truncation anywhere)
-	Usage string // "xbx seat take [flags]"
-	Help  string // what it does, arguments, an example, exit codes
+	// Name "seat take"; Short one complete short phrase for the `xbx help` screen (no
+	// truncation anywhere); Usage "xbx seat take [flags]"; Help what it does, arguments, an
+	// example, exit codes.
+	Name, Short, Usage, Help string
 	// Setup registers the command's own flags on fs and returns the run function.
 	// pos are the non-flag arguments. The return value is the exit code.
 	Setup func(fs *flag.FlagSet) func(c *Ctx, pos []string) int
@@ -52,10 +53,11 @@ type Cmd struct {
 
 var registry = map[string]*Cmd{}
 
-// removedCmds are the commands whose console side was removed in #733 (D-proc-224 / 225 / 226: the
-// watchdog, the boot guard, the crash records and logs, the kernel-stop hooks, the quick-reboot launch):
-// they refuse with removedMsg and send nothing. The owner puts the .xbe files on the console by FTP
-// until a redesign. Only stubs of them remain (removed.go; the code went in #803).
+// The commands whose console side was removed in #733 (D-proc-224 / 225 / 226: the watchdog,
+// the boot guard, the crash records and logs, the kernel-stop hooks, the quick-reboot launch)
+// refuse with removedMsg and send nothing; only stubs remain (removed.go, which also fills
+// removedCmds; the code went in #803). The owner puts the .xbe files on the console by FTP
+// until a redesign.
 func setOf(words ...string) map[string]bool {
 	m := map[string]bool{}
 	for _, w := range words {
@@ -63,13 +65,6 @@ func setOf(words ...string) map[string]bool {
 	}
 	return m
 }
-
-var removedCmds = setOf(
-	"deploy", "good show", "good set",
-	"crash ls", "crash pull", "crash decode", "crash mem", "crash bt", "crash rings",
-	"bundle ls", "bundle pull", "bundle replay",
-	"recover status", "recover resume", "recover dump",
-)
 
 const removedMsg = "unavailable: removed by #733 (the console's watchdog, boot guard, crash and launch code is gone); deploy by FTP"
 
@@ -108,15 +103,11 @@ func withBootNote(b []byte, note string) []byte {
 		return b
 	}
 	nb, _ := json.Marshal(note)
-	var out bytes.Buffer
-	out.Write(bytes.TrimRight(b[:len(b)-1], " \t\r\n"))
-	if !bytes.HasSuffix(out.Bytes(), []byte("{")) {
-		out.WriteByte(',')
+	out := strings.TrimRight(string(b[:len(b)-1]), " \t\r\n")
+	if !strings.HasSuffix(out, "{") {
+		out += ","
 	}
-	out.WriteString(`"boot_note":`)
-	out.Write(nb)
-	out.WriteByte('}')
-	return out.Bytes()
+	return []byte(out + `"boot_note":` + string(nb) + "}")
 }
 
 // Emit prints v as one JSON object with --json, else the text. The JSON carries boot_note when the
@@ -128,19 +119,17 @@ func (c *Ctx) Emit(v any, text string) {
 			fmt.Fprintf(c.Err, "xbx: json: %v\n", err)
 			return
 		}
-		b = withBootNote(b, c.BootNote)
 		var ind bytes.Buffer
-		if json.Indent(&ind, b, "", "  ") != nil {
-			ind.Reset()
-			ind.Write(b)
+		if json.Indent(&ind, withBootNote(b, c.BootNote), "", "  ") == nil {
+			b = ind.Bytes()
 		}
-		fmt.Fprintf(c.Out, "%s\n", ind.Bytes())
+		fmt.Fprintf(c.Out, "%s\n", b)
 		return
 	}
-	fmt.Fprint(c.Out, text)
 	if !strings.HasSuffix(text, "\n") {
-		fmt.Fprintln(c.Out)
+		text += "\n"
 	}
+	fmt.Fprint(c.Out, text)
 }
 
 func (c *Ctx) errOut(code int, m M, msg string) int {
@@ -164,16 +153,11 @@ func (c *Ctx) emitXfer(n int, skipped []string, st xferStats, m M, b *strings.Bu
 
 // Refuse reports a refusal (exit 2: nothing was sent).
 func (c *Ctx) Refuse(code, msg string, extra ...M) int {
-	if c.JSON {
-		m := M{"ok": false, "refused": code, "message": msg}
-		for _, e := range extra {
-			maps.Copy(m, e)
-		}
-		c.Emit(m, "")
-	} else {
-		fmt.Fprintf(c.Err, "xbx: refused (%s): %s\n", code, msg)
+	m := M{"ok": false, "refused": code, "message": msg}
+	for _, e := range extra {
+		maps.Copy(m, e)
 	}
-	return ExitRefused
+	return c.errOut(ExitRefused, m, fmt.Sprintf("refused (%s): %s", code, msg))
 }
 
 // RefuseErr reports a refusal with err's message.
@@ -200,15 +184,13 @@ func (c *Ctx) Crashed(msg string) int {
 // parseIntermixed parses flags that may come before, between or after positional arguments.
 func parseIntermixed(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
-	for {
+	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
 			return nil, err
 		}
-		args = fs.Args()
-		if len(args) == 0 {
-			return pos, nil
+		if args = fs.Args(); len(args) > 0 {
+			pos, args = append(pos, args[0]), args[1:]
 		}
-		pos = append(pos, args[0])
-		args = args[1:]
 	}
+	return pos, nil
 }
