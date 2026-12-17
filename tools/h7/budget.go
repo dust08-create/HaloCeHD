@@ -257,7 +257,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	row, msg := CheckResult{ID: "budget", Verdict: VPass}, ""
 	ls, err := e.Git(ctx, "ls-tree", "--name-only", "HEAD", "--", targetsFile)
 	txt, inBase, berr := mergeBaseText(ctx, e, targetsFile)
-	hasHead := strings.TrimSpace(string(ls)) != ""
+	hasHead := trimS(ls) != ""
 	if err = errors.Join(err, berr); err == nil && !hasHead && !inBase {
 		return // neither has a budget yet
 	}

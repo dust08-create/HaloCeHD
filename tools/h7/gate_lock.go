@@ -64,7 +64,7 @@ func acquireGateLock(errw io.Writer, cmdName string) func() {
 		}
 		if time.Since(lastTold) >= gateLockTell {
 			who, _ := os.ReadFile(filepath.Join(dir, "owner"))
-			fmt.Fprintf(errw, "h7 %s: the PC seat is held by [%s]; waiting %s so runs do not slow each other\n", cmdName, strings.TrimSpace(string(who)), time.Since(waitStart).Round(time.Second))
+			fmt.Fprintf(errw, "h7 %s: the PC seat is held by [%s]; waiting %s so runs do not slow each other\n", cmdName, trimS(who), time.Since(waitStart).Round(time.Second))
 			lastTold = time.Now()
 		}
 		t := time.NewTimer(2 * time.Second)

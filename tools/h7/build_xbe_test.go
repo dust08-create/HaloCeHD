@@ -66,3 +66,32 @@ func TestPatchCertTitle(t *testing.T) {
 		t.Error("truncated cert: want error")
 	}
 }
+
+func TestExtendKernelThunksErrors(t *testing.T) {
+	t.Parallel()
+	m := nasmMap{Equ: map[string]int64{"h7_xbe_entry": 0x3B5000, "OCC_h7_kthunk": 0x3B5100}}
+	if err := extendKernelThunks(make([]byte, 0x100), secInfo{}, nasmMap{}); err == nil {
+		t.Error("missing h7_xbe_entry: want error")
+	}
+	if err := extendKernelThunks(make([]byte, 0x100), secInfo{}, nasmMap{Equ: map[string]int64{"h7_xbe_entry": 0x3B5000}}); err == nil {
+		t.Error("missing OCC_h7_kthunk: want error")
+	}
+	if err := extendKernelThunks(make([]byte, 0x100), secInfo{}, m); err == nil {
+		t.Error("truncated xbe: want error")
+	}
+	x := make([]byte, 0x200)
+	if err := extendKernelThunks(x, secInfo{}, m); err == nil {
+		t.Error("bad entry: want error")
+	}
+	binary.LittleEndian.PutUint32(x[0x128:], xbeOrigEntryVA^xbeEntryKey)
+	if err := extendKernelThunks(x, secInfo{}, m); err == nil {
+		t.Error("bad thunk: want error")
+	}
+	binary.LittleEndian.PutUint32(x[0x158:], xbeOrigThunkVA^xbeThunkKey)
+	binary.LittleEndian.PutUint32(x[0x104:], 0x10000)
+	binary.LittleEndian.PutUint32(x[0x11C:], 1)
+	binary.LittleEndian.PutUint32(x[0x120:], 0x10180)
+	if err := extendKernelThunks(x, secInfo{}, m); err == nil {
+		t.Error("malformed section name: want error")
+	}
+}

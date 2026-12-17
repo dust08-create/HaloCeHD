@@ -56,7 +56,7 @@ func newMerge(ctx context.Context, e *Env) (*mergeOf, error) {
 			return nil, ctx.Err()
 		}
 		u, uerr := gitIn(ctx, m.Dir, "diff", "--name-only", "--diff-filter=U")
-		for _, p := range strings.Split(strings.TrimSpace(string(u)), "\n") {
+		for _, p := range strings.Split(trimS(u), "\n") {
 			if p = strings.TrimSpace(p); p != "" {
 				m.Conflicts = append(m.Conflicts, p)
 			}
@@ -72,7 +72,7 @@ func newMerge(ctx context.Context, e *Env) (*mergeOf, error) {
 		m.Close(context.Background())
 		return nil, err
 	}
-	m.Merged = strings.TrimSpace(string(o))
+	m.Merged = trimS(o)
 	return m, nil
 }
 

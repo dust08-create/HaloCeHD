@@ -53,9 +53,9 @@ type merger struct {
 func mergeRun(ctx context.Context, dir, name string, args ...string) (string, error) {
 	o, e, err := runCmd(ctx, dir, nil, name, args...)
 	if err != nil {
-		err = fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(e)))
+		err = fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, trimS(e))
 	}
-	return strings.TrimSpace(string(o)), err
+	return trimS(o), err
 }
 
 // realGate is `h7 gate --merge` in wt for the ticket: the same flow, in this process (the seat is held by main).

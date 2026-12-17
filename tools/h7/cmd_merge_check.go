@@ -79,16 +79,15 @@ func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline 
 		if err != nil {
 			return tool(err)
 		}
-		if strings.TrimSpace(string(st)) != "" {
+		if trimS(st) != "" {
 			return refuse("tracked files are modified; commit or stash first")
 		}
 	}
-	behind := 0
-	if o, err := gitIn(ctx, dir, "rev-list", "--count", "HEAD.."+ref); err != nil {
+	o, err := gitIn(ctx, dir, "rev-list", "--count", "HEAD.."+ref)
+	if err != nil {
 		return tool(err)
-	} else {
-		behind, _ = strconv.Atoi(strings.TrimSpace(string(o)))
 	}
+	behind, _ := strconv.Atoi(trimS(o))
 	if behind == 0 {
 		fmt.Fprintf(c.Out, "h7 merge-check: CLEAN  HEAD already contains %s\n", ref)
 		return ExitPass
@@ -114,7 +113,7 @@ func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline 
 			return ExitFail
 		}
 	default:
-		return tool(fmt.Errorf("git merge-tree: %v: %s", err, strings.TrimSpace(string(se))))
+		return tool(fmt.Errorf("git merge-tree: %v: %s", err, trimS(se)))
 	}
 	if !apply {
 		return ExitPass
@@ -124,6 +123,6 @@ func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline 
 		return ExitFail
 	}
 	head, _ := gitIn(ctx, dir, "rev-parse", "--short", "HEAD")
-	fmt.Fprintf(c.Out, "h7 merge-check: merged %s into the branch; HEAD is %s\n", ref, strings.TrimSpace(string(head)))
+	fmt.Fprintf(c.Out, "h7 merge-check: merged %s into the branch; HEAD is %s\n", ref, trimS(head))
 	return ExitPass
 }

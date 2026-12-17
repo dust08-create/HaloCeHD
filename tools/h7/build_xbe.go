@@ -52,10 +52,9 @@ func u32Pair(d []byte, a, b int64) (uint32, uint32, error) {
 func put32(d []byte, o int, v int64) { binary.LittleEndian.PutUint32(d[o:], uint32(v&0xFFFFFFFF)) }
 
 func xbeSections(d []byte) (base, sh int64, secs []xbeSection, err error) {
-	b, e1 := u32At(d, 0x104)
-	n, e2 := u32At(d, 0x11C)
-	s, e3 := u32At(d, 0x120)
-	if err = cmp.Or(e1, e2, e3); err != nil {
+	b, s, err := u32Pair(d, 0x104, 0x120)
+	n, err2 := u32At(d, 0x11C)
+	if err = cmp.Or(err, err2); err != nil {
 		return
 	}
 	base, sh = int64(b), int64(s)-int64(b)
@@ -131,10 +130,10 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	}
 	newBlobStart := alignUp(refsEnd+int64(len(namesBlob))+int64(len(nameB)), 4)
 	shift := newBlobStart - blobStart
+	dl := int64(len(d))
 	slice := func(a, b int64) []byte {
-		a = min(max(a, 0), int64(len(d)))
-		b = min(max(b, 0), int64(len(d)))
-		return d[a:max(a, b)]
+		a = min(max(a, 0), dl)
+		return d[a:min(max(b, a), dl)]
 	}
 	blob := slice(blobStart, hdrSize)
 	newHdrEnd := newBlobStart + int64(len(blob))
@@ -163,8 +162,10 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	}
 	cur := base + refsEnd
 	for i, s := range secs {
-		if err = pack(int64(s.words[0]), int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4]),
-			cur, int64(s.refcnt), base+refsStart+2*head[i], base+refsStart+2*(head[i]+1)); err != nil {
+		for _, v := range s.words {
+			out = binary.LittleEndian.AppendUint32(out, v)
+		}
+		if err = pack(cur, int64(s.refcnt), base+refsStart+2*head[i], base+refsStart+2*(head[i]+1)); err != nil {
 			return
 		}
 		out = append(out, s.digest[:]...)

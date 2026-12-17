@@ -101,7 +101,7 @@ func (c *buildCache) get(key string) *artifacts {
 	nums := map[string]*int64{"caveused": &a.CaveUsed, "asmused": &a.AsmUsed, "occsize": &a.OccSize, "imageend": &a.ImageEnd, "caversize": &a.CaveRS, "va": &a.VA, "raw": &a.Raw, "boot": &a.Boot}
 	seen := map[string]bool{}
 	sums := map[string][2]string{} // name -> size, sha
-	for _, l := range strings.Split(strings.TrimSpace(string(facts)), "\n") {
+	for _, l := range strings.Split(trimS(facts), "\n") {
 		f := strings.Fields(l)
 		switch {
 		case len(f) == 2 && nums[f[0]] != nil:

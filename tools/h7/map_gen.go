@@ -216,7 +216,7 @@ func gitFiles(ctx context.Context, root, rev string, keep func(string) bool, pat
 	}
 	so, se, err := runCmd(ctx, root, in.Bytes(), "git", "cat-file", "--batch")
 	if err != nil {
-		return nil, fmt.Errorf("git cat-file --batch: %v: %s", err, strings.TrimSpace(string(se)))
+		return nil, fmt.Errorf("git cat-file --batch: %v: %s", err, trimS(se))
 	}
 	bodies, err := parseBatch(so, want)
 	if err != nil {
