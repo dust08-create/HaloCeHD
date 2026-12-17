@@ -310,7 +310,7 @@ func (sp *spec) bootVA() int64 { return sp.r.Image.Org + alignUp(sp.cave, 0x1000
 func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err error) {
 	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: sp.fl.Name, bootVA: sp.bootVA()}
 	off := sp.r.occOff(sp.defines)
-	occSize, err := cm.build(ctx, filepath.Join(tp, "gen"), sp.cave-off)
+	occMem, err := cm.build(ctx, filepath.Join(tp, "gen"), sp.cave-off) // virtual size incl. the NOLOAD C .bss; occ.bin is only its initialized prefix
 	if err != nil {
 		return nil, err
 	}
@@ -346,7 +346,8 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 	}
 	co.AsmUsed = end - sp.r.Image.Org
 	co.Raw = caveRawSize(co.Cave, sp.caveRS())
-	if err := caveBssCheck(sp.fl.Name, sp.r.Image.Org, off+occSize, co.Raw, m); err != nil {
+	co.Used = max(int64(len(co.Cave)), off+occMem) // virtual RAM used: cave.bin may not carry the C .bss tail
+	if err := caveBssCheck(sp.fl.Name, sp.r.Image.Org, off+occMem, co.Raw, m); err != nil {
 		return nil, err
 	}
 	co.Simd = asmCodeChunks(string(lst), co.Cave, sp.r.Image.Org, co.AsmUsed)
@@ -358,7 +359,7 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err e
 func caveBssCheck(fl string, org, occEnd, raw int64, m nasmMap) error {
 	if bss, ok := m.sym("asm_bss_start"); ok {
 		if room, used := bss-org, max(occEnd, raw); used > room {
-			return &caveOverflow{flavour: fl, used: used, room: room, over: used - room, what: "cave overlaps asm_bss_start"}
+			return &caveOverflow{flavour: fl, used: used, room: room, what: "cave overlaps asm_bss_start"}
 		}
 	}
 	return nil
@@ -372,15 +373,11 @@ type caveOut struct {
 	Nasm         nasmMap
 	Simd, Deps   []byte
 	AsmUsed, Raw int64
+	Used         int64 // the virtual cave bytes: the max of cave.bin and OCC_OFF + the C module's size incl. its NOLOAD .bss
 }
 
 // caveOver is the one overflow rule of the cave: the bytes used over the virtual section size, or 0 when it fits.
-func caveOver(vs, used int64) int64 {
-	if used > vs {
-		return used - vs
-	}
-	return 0
-}
+func caveOver(vs, used int64) int64 { return max(0, used-vs) }
 
 // caveRawSize is the .cave RawSize (#843): the last non-zero byte, page-rounded, clamped to [0x1000, vs], so
 // trailing zero pages are virtual only and not written to the file.
@@ -393,7 +390,7 @@ func fitLine(name string, cave, used int64) string {
 	return fmt.Sprintf("cave %s: size 0x%x, used 0x%x, free %d B", name, cave, used, cave-used)
 }
 
-// caveFit is the cave of one flavour without the image: its size and the bytes used (C module + asm).
+// caveFit is the cave of one flavour without the image: the virtual bytes used (C module incl. its .bss + asm).
 func (sp *spec) caveFit(ctx context.Context) (used int64, err error) {
 	tp, err := os.MkdirTemp("", "h7-fit-")
 	if err != nil {
@@ -404,7 +401,7 @@ func (sp *spec) caveFit(ctx context.Context) (used int64, err error) {
 	if err != nil {
 		return 0, err
 	}
-	return int64(len(co.Cave)), nil
+	return co.Used, nil
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -415,7 +412,7 @@ type artifacts struct {
 	Xbe, Map, Syms, Nm []byte // Nm is nil when `nm -n` failed
 	NmFailed           bool   // that build is not cached
 	CaveUsed, AsmUsed  int64
-	OccSize, ImageEnd  int64
+	OccSize, ImageEnd  int64 // OccSize is len(occ.bin), the initialized prefix only (the C .bss is NOLOAD; CaveUsed counts it)
 	CaveRS             int64 // the virtual section size (the cave size, page rounded; RawSize may be smaller, #843)
 	VA, Raw            int64
 	Boot               int64 // #900: the size of the boot-only section H7BOOT (page rounded; 0: none). Not resident: never part of CaveUsed
@@ -426,16 +423,15 @@ type artifacts struct {
 // caveOverflow is a cave that does not hold its flavour: the gate's cave check names it, the fix is D-arch-13.
 type caveOverflow struct {
 	flavour    string
-	used, room int64
-	over       int64
-	what       string // "occ.bin too big" when the C module alone does not fit its room; else the whole cave
+	used, room int64  // over by used - room
+	what       string // "occ module too big" when the C module (incl. its .bss) alone does not fit its room; else the whole cave
 }
 
 func (c *caveOverflow) Error() string {
 	if c.what != "" {
 		return fmt.Sprintf("%s: 0x%x > 0x%x (grow the cave: src/recipe/flavours.tsv)", c.what, c.used, c.room)
 	}
-	return fmt.Sprintf("cave overflow: 0x%x > 0x%x (over by %d bytes; D-arch-13: grow cave_o2/cave_o3 of %s in src/recipe/flavours.tsv, page aligned)", c.used, c.room, c.over, c.flavour)
+	return fmt.Sprintf("cave overflow: 0x%x > 0x%x (over by %d bytes; D-arch-13: grow cave_o2/cave_o3 of %s in src/recipe/flavours.tsv, page aligned)", c.used, c.room, c.used-c.room, c.flavour)
 }
 
 // compile builds the artifacts of sp from the stock image.
@@ -452,9 +448,9 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, err
 	}
 	cave, mapText, asmUsed := co.Cave, co.Map, co.AsmUsed
-	used, vs := int64(len(cave)), alignUp(sp.cave, 0x1000)
+	used, vs := co.Used, alignUp(sp.cave, 0x1000)
 	if over := caveOver(vs, used); over > 0 {
-		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: vs, over: over}
+		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: vs}
 	}
 	x, info, err := addSectionRS(stock, ".cave", vs, co.Raw, 7)
 	if err != nil {
@@ -662,7 +658,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	fmt.Fprintf(w, "optimization -%s; image end 0x%x\ncommit %s%s\n%s  sha256 %s%s\ncave 0x%x/0x%x bytes used (%.1f%%), VA 0x%x file 0x%x\nasm part 0x%x of OCC_OFF 0x%x (0x%x free); C module 0x%x (0x%x free to the cave end)\n",
 		sp.opt, arts.ImageEnd, cmp.Or(g.commit, "None"), map[bool]string{true: " (DIRTY)"}[dirty], out, outSHA, map[bool]string{true: " (cached)"}[cached],
 		arts.CaveUsed, arts.CaveRS, 100*float64(arts.CaveUsed)/float64(arts.CaveRS), arts.VA, arts.Raw,
-		arts.AsmUsed, off, off-arts.AsmUsed, arts.OccSize, arts.CaveRS-off-arts.OccSize)
+		arts.AsmUsed, off, off-arts.AsmUsed, arts.OccSize, arts.CaveRS-arts.CaveUsed)
 	if arts.Boot != 0 {
 		fmt.Fprintf(w, "boot-only section H7BOOT: 0x%x bytes at VA 0x%x (loaded for the boot, freed after); resident: the cave, 0x%x bytes used\n", arts.Boot, sp.bootVA(), arts.CaveUsed)
 	}

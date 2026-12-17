@@ -74,7 +74,9 @@ type cmodSpec struct {
 
 func genPath(dir, name string) string { return filepath.ToSlash(filepath.Join(dir, name)) }
 
-// build compiles and links the C module into gdir; the returned size is occ.bin's. maxSize is the room.
+// build compiles and links the C module into gdir; the returned size is its virtual (RAM) size including the
+// NOLOAD .bss, which occ.bin does not carry (the .cave loader zero-fills [RawSize, VirtualSize), #843). maxSize
+// is the room that virtual size must fit.
 func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64, error) {
 	r := c.r
 	off := r.occOff(c.defines)
@@ -83,12 +85,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 		return 0, err
 	}
 	o, elf, binf, ld := genPath(gdir, "occ.o"), genPath(gdir, "occ.elf"), genPath(gdir, "occ.bin"), genPath(gdir, "occ.ld")
-	boot := ""
-	if c.bootVA != 0 { // the boot object's sections go to .boot at its own address; its entry (.text.boot_entry) is the first byte: the cave calls BOOT_VA
-		boot = fmt.Sprintf(".boot 0x%x : { *boot_sec.o(.text.boot_entry) *boot_sec.o(.text* .rodata* .data* .bss* COMMON) } ", c.bootVA)
-	}
-	script := fmt.Sprintf("SECTIONS { %s. = 0x%x; .all : { *(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) } /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }\n", boot, va)
-	if err := os.WriteFile(ld, []byte(script), 0o644); err != nil {
+	if err := os.WriteFile(ld, []byte(occLinkScript(c.bootVA, va)), 0o644); err != nil {
 		return 0, err
 	}
 	cflags := r.cflags(c.tc.cc, c.tc.copt, nil, c.opt)
@@ -117,7 +114,7 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	if _, err := runTool(ctx, "", ldCmd...); err != nil {
 		return 0, err
 	}
-	if _, err := runTool(ctx, "", c.tc.prog("objcopy"), "-O", "binary", "-R", ".boot", "--set-section-flags", ".all=alloc,load,contents", elf, binf); err != nil {
+	if _, err := runTool(ctx, "", c.tc.prog("objcopy"), "-O", "binary", "-R", ".boot", "-R", ".bss", "--set-section-flags", ".all=alloc,load,contents", elf, binf); err != nil {
 		return 0, err
 	}
 	if bootCC != nil {
@@ -129,15 +126,45 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	if err != nil {
 		return 0, err
 	}
-	blob := st.Size()
-	if blob > maxSize {
-		return 0, &caveOverflow{flavour: c.flavour, used: blob, room: maxSize, over: blob - maxSize, what: "occ.bin too big"}
-	}
 	nm, err := runTool(ctx, "", c.tc.prog("nm"), elf)
 	if err != nil {
 		return 0, err
 	}
-	return blob, os.WriteFile(genPath(gdir, "occ_syms.inc"), []byte(symsInc(off, va, blob, nm)), 0o644)
+	mem, err := occMemSize(nm, va, st.Size())
+	if err != nil {
+		return 0, err
+	}
+	if mem > maxSize {
+		return 0, &caveOverflow{flavour: c.flavour, used: mem, room: maxSize, what: "occ module too big"}
+	}
+	// OCC_SIZE is the virtual size, not len(occ.bin): the asm layout after the C module (asm_bss_start) must
+	// stay past the C .bss even though those bytes are no longer in the file.
+	return mem, os.WriteFile(genPath(gdir, "occ_syms.inc"), []byte(symsInc(off, va, mem, nm)), 0o644)
+}
+
+// occLinkScript is the occ.elf linker script: the boot object's sections go to .boot at its own address (its
+// entry, .text.boot_entry, is the first byte: the cave calls BOOT_VA, and its .bss/COMMON are claimed there
+// first); the cave C module is .all (initialized: text, rodata, data) followed by a NOLOAD .bss (the remaining
+// .bss*/COMMON), so occ.bin carries no zero pages and no 66 90 alignment padding from inside .bss. The
+// _occ_bss_end symbol bounds the virtual end for occMemSize and caveBssCheck.
+func occLinkScript(bootVA, va int64) string {
+	boot := ""
+	if bootVA != 0 {
+		boot = fmt.Sprintf(".boot 0x%x : { *boot_sec.o(.text.boot_entry) *boot_sec.o(.text* .rodata* .data* .bss* COMMON) } ", bootVA)
+	}
+	return fmt.Sprintf("SECTIONS { %s. = 0x%x; .all : { *(.text*) *(.rodata*) *(.data*) } .bss (NOLOAD) : { *(.bss*) *(COMMON) } _occ_bss_end = ADDR(.bss) + SIZEOF(.bss); /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }\n", boot, va)
+}
+
+// occMemSize is the C module's virtual size from `nm` output: _occ_bss_end - va, at least the initialized
+// occ.bin size blob (an orphan initialized section can land past an empty .bss). A missing symbol is an error,
+// never a silent fall back to blob: that would let the C .bss grow into asm_bss_start unchecked.
+func occMemSize(nm string, va, blob int64) (int64, error) {
+	for _, a := range mapParseNm(nm) {
+		if a.name == "_occ_bss_end" && int64(a.addr) >= va {
+			return max(blob, int64(a.addr)-va), nil
+		}
+	}
+	return 0, errors.New("nm has no _occ_bss_end at or above the module VA: the C .bss is unbounded")
 }
 
 // occSource is the path of the one translation unit (role occ in sources.tsv).
@@ -208,26 +235,15 @@ func compileLayers(ctx context.Context, r *Recipe, tc *toolchain, root, gdir str
 func symsInc(off, va, size int64, nm string) string {
 	var s strings.Builder
 	fmt.Fprintf(&s, "; generated by tools/build_c.py\nOCC_OFF equ 0x%x\nOCC_VA equ 0x%x\nOCC_SIZE equ 0x%x\n", off, va, size)
-	hex := func(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' }
 	seen := map[string]bool{} // the boot object's local names may repeat a name of the cave (nm -n lists the cave first): the cave's equate stays
-	for _, l := range strings.Split(nm, "\n") {
-		if len(l) <= 11 || l[8] != ' ' || l[10] != ' ' || !strings.ContainsRune("TtDdBbRr", rune(l[9])) {
-			continue
+	for _, a := range mapParseNm(nm) {
+		ok := strings.IndexByte("TtDdBbRr", a.typ) >= 0 && a.name != "_occ_bss_end" // _occ_bss_end is the linker's own bound, not a C symbol
+		for i := range len(a.name) {
+			ok = ok && isASCIIWord(a.name[i]) // UTF-8 bytes of other characters are >= 0x80: never a word byte; '.' drops .LC0
 		}
-		ok := true
-		for i := 0; i < 8; i++ {
-			ok = ok && hex(l[i])
-		}
-		name := l[11:]
-		if !ok || name == "" || strings.HasPrefix(name, ".") {
-			continue
-		}
-		for _, ch := range name {
-			ok = ok && ch <= 0x7f && isASCIIWord(byte(ch))
-		}
-		if ok && !seen[name] {
-			seen[name] = true
-			fmt.Fprintf(&s, "OCC_%s equ 0x%s\n", name, l[:8])
+		if ok && !seen[a.name] {
+			seen[a.name] = true
+			fmt.Fprintf(&s, "OCC_%s equ 0x%08x\n", a.name, a.addr)
 		}
 	}
 	return s.String()
@@ -245,12 +261,7 @@ func firstError(ctx context.Context, errs []error) error {
 	if ctx.Err() != nil {
 		return ctxCause(ctx)
 	}
-	for _, e := range errs {
-		if e != nil {
-			return e
-		}
-	}
-	return nil
+	return cmp.Or(errs...)
 }
 
 // ctxEnded is why a run's context ended; it wraps the context error, so a caller's errors.Is sees a cancellation.
