@@ -75,6 +75,7 @@ type Report struct {
 	Merged         string          `json:"merged,omitempty"` // sha of the merge commit the checks judged
 	Head           string          `json:"head,omitempty"`
 	ReleaseChanged bool            `json:"release_changed,omitempty"` // release XBE bytes differ from main
+	ChangedFuncs   *[]string       `json:"changed_funcs,omitempty"`   // changed C funcs in dev .cave text (#964)
 	Checks         []CheckResult   `json:"checks,omitempty"`
 }
 
@@ -103,19 +104,23 @@ func short(sha string) string {
 func (r *Report) Text(verbose bool) string {
 	var b strings.Builder
 	if r.Verdict == VRefused || (r.Verdict == VTool && len(r.Checks) == 0) || r.Message != "" {
-		fmt.Fprintf(&b, "h7 %s: %s  %s\n", r.Command, r.Verdict, r.Message)
-		return b.String()
+		return fmt.Sprintf("h7 %s: %s  %s\n", r.Command, r.Verdict, r.Message)
 	}
-	ran, skipped := 0, 0
+	skipped := 0
 	for _, c := range r.Checks {
 		if c.Verdict == VSkipped {
 			skipped++
-		} else {
-			ran++
+		}
+	}
+	note := ""
+	if r.Merge {
+		note = " (merge)"
+		if r.Merged != "" {
+			note = " (merge result " + short(r.Merged) + ")"
 		}
 	}
 	fmt.Fprintf(&b, "h7 %s: %s  base %s head %s%s  %d ran, %d skipped  %.1fs\n",
-		r.Command, r.Verdict, short(r.MergeBase), short(r.Head), mergedNote(r), ran, skipped, r.WallS)
+		r.Command, r.Verdict, short(r.MergeBase), short(r.Head), note, len(r.Checks)-skipped, skipped, r.WallS)
 	for _, c := range r.Checks {
 		if verbose {
 			why := c.RanBecause
@@ -150,17 +155,6 @@ func (r *Report) JSON() []byte {
 	return append(b, '\n')
 }
 
-// mergedNote is " merged <sha>" on a gate --merge report.
-func mergedNote(r *Report) string {
-	if !r.Merge {
-		return ""
-	}
-	if r.Merged == "" {
-		return " (merge)"
-	}
-	return " (merge result " + short(r.Merged) + ")"
-}
-
 const toolMsgLines, toolMsgBytes = 12, 2000
 
 // capTool keeps a TOOL message readable: a failed build puts the whole compiler or linker log in the error. It keeps the
@@ -185,8 +179,6 @@ func capTool(s string) string {
 		keep = lines[:min(toolMsgLines, len(lines))]
 	}
 	out := strings.Join(keep, "\n")
-	if len(out) > toolMsgBytes {
-		out = out[:toolMsgBytes]
-	}
+	out = out[:min(len(out), toolMsgBytes)]
 	return fmt.Sprintf("%s\n... (%d of %d lines shown; the full log is in the build's own output: rerun the build with h7 build)", out, len(keep), len(lines))
 }

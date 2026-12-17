@@ -472,6 +472,18 @@ func TestBenchHitArmCap(t *testing.T) {
 	if _, err := armHits(xbe, nm, funcs); err == nil || !strings.Contains(err.Error(), "dv_hit_stub") {
 		t.Fatalf("want a dv_hit_stub refusal, got %v", err)
 	}
+	// Non-zero pad sentinel in dv_hit (.data, #988/#843) does not interfere with arming.
+	xbe, nm = hitXBE(t, t.TempDir(), "tdev", hxCave, 0x1000, map[string]uint32{"dv_hit": hxCave + 0x1000, "dv_hit_stub": hxCave + 0x10, "fa": hxCave + 0x100})
+	rawXbe, _ := os.ReadFile(xbe)
+	rawXbe[hxRaw+0x1000+hitTblLen-2] = 1
+	d := hitDigest(rawXbe[hxRaw:])
+	copy(rawXbe[0x200+0x24:], d[:])
+	os.WriteFile(xbe, rawXbe, 0o644)
+	if a, err := armHits(xbe, nm, []string{"fa"}); err != nil || len(a.VAs) != 1 {
+		t.Fatalf("armHits with .data pad sentinel: a=%+v err=%v", a, err)
+	} else {
+		os.RemoveAll(filepath.Dir(a.Path))
+	}
 	// Non-code (D/B) symbols are never armed; truncated section headers do not panic.
 	xbe, nm = hitXBE(t, t.TempDir(), "tdev", hxCave, 0x1000, map[string]uint32{"dv_hit": hxCave + 0x1000, "dv_hit_stub": hxCave + 0x10})
 	os.WriteFile(nm, []byte(fmt.Sprintf("%08x B dv_hit\n%08x T dv_hit_stub\n%08x D g_data\n", hxCave+0x1000, hxCave+0x10, hxCave+0x200)), 0o644)

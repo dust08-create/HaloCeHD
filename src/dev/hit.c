@@ -22,9 +22,13 @@
 #define DV_HIT_N 160
 
 /* 12 bytes; va/o4/o1 are written by xbx, hit is set on the console. The layout is
- * the contract with xbx (slice 2), so pin it here rather than by convention. */
+ * the contract with xbx (slice 2), so pin it here rather than by convention.
+ * Non-zero pad on the last slot keeps dv_hit in .data (not NOLOAD .bss, #988) and
+ * stops .cave RawSize zero-tail trimming (#843) from cutting it out of the file. */
 struct dv_hit_ent { u32 va, o4; u8 o1, hit; u16 pad; };
-struct { u32 n; struct dv_hit_ent e[DV_HIT_N]; } dv_hit __attribute__((used));
+struct { u32 n; struct dv_hit_ent e[DV_HIT_N]; } dv_hit __attribute__((used)) = {
+	.e = { [DV_HIT_N - 1] = { .pad = 1 } },
+};
 _Static_assert(sizeof(struct dv_hit_ent) == 12, "dv_hit_ent layout");
 _Static_assert(__builtin_offsetof(struct dv_hit_ent, hit) == 9, "dv_hit_ent hit offset");
 _Static_assert(sizeof(dv_hit) == 4 + DV_HIT_N * 12, "dv_hit size");

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,8 +36,7 @@ Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7
 			root, _ := os.Getwd()
 			for ; !dirExists(filepath.Join(root, "HaloCeHD")) && filepath.Dir(root) != root; root = filepath.Dir(root) {
 			}
-			m := &merger{c: c, root: root, ticket: strings.TrimPrefix(pos[0], "#"), branch: strings.Join(pos[1:], ""), run: mergeRun, gate: realGate}
-			return m.do(context.Background())
+			return (&merger{c: c, root: root, ticket: strings.TrimPrefix(pos[0], "#"), branch: strings.Join(pos[1:], ""), run: mergeRun, gate: realGate}).do(context.Background())
 		},
 	})
 }
@@ -65,19 +65,17 @@ func realGate(ctx context.Context, c *Ctx, wt, ticket string) (int, error) {
 }
 
 type prReview struct {
-	State       string    `json:"state"`
-	Body        string    `json:"body"`
-	SubmittedAt time.Time `json:"submittedAt"`
+	State, Body string
+	SubmittedAt time.Time
 }
 type prComment struct {
-	Body      string    `json:"body"`
-	CreatedAt time.Time `json:"createdAt"`
+	Body      string
+	CreatedAt time.Time
 }
 
 // hasReviewOKLine is true when any line in body (trimmed, case-insensitive) is exactly "REVIEW: OK".
 func hasReviewOKLine(body string) bool {
-	body = normNL(body)
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(normNL(body), "\n") {
 		if strings.EqualFold(strings.TrimSpace(line), "REVIEW: OK") {
 			return true
 		}
@@ -114,14 +112,14 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 	}
 	out, err := m.run(ctx, m.root, "gh", "pr", "view", m.branch, "--json", "reviews,comments", "-R", repoSlug)
 	if err != nil {
-		return false, fmt.Sprintf("gh pr view failed: %v", err)
+		return false, "gh pr view failed: " + err.Error()
 	}
 	var v struct {
-		Reviews  []prReview  `json:"reviews"`
-		Comments []prComment `json:"comments"`
+		Reviews  []prReview
+		Comments []prComment
 	}
 	if err := json.Unmarshal([]byte(out), &v); err != nil {
-		return false, fmt.Sprintf("invalid gh pr view JSON: %v", err)
+		return false, "invalid gh pr view JSON: " + err.Error()
 	}
 	return prReviewOK(v.Reviews, v.Comments, sinceT), ""
 }
@@ -129,31 +127,30 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 const hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS = 118.0, 0.5, 0.5
 
 type hwScene struct {
-	Scene     string  `json:"scene"`
+	Scene     string
 	MedianMS  float64 `json:"median_ms"`
 	NoiseMS   float64 `json:"noise_ms"`
 	PeakRAMMB float64 `json:"peak_ram_mb"`
 }
 
 type hwBuild struct {
-	NoiseMS   float64   `json:"noise_ms"`
-	PeakRAMMB float64   `json:"peak_ram_mb"`
-	Scenes    []hwScene `json:"scenes"`
+	NoiseMS   float64 `json:"noise_ms"`
+	PeakRAMMB float64 `json:"peak_ram_mb"`
+	Scenes    []hwScene
 }
 
 type hwReceipt struct {
-	OK          bool      `json:"ok"`
-	Mode        string    `json:"mode"`
-	HeadSHA     string    `json:"head_sha"`
-	PeakRAMMB   float64   `json:"peak_ram_mb"`
-	NoiseMS     float64   `json:"noise_ms"`
-	DeltaMS     float64   `json:"delta_ms"`
-	DeltaRAMMB  float64   `json:"delta_ram_mb"`
-	Base        *hwBuild  `json:"base"`
-	Head        *hwBuild  `json:"head"`
-	Scenes      []hwScene `json:"scenes"`
-	HitFuncs    []string  `json:"hit_funcs"`
-	MissedFuncs []string  `json:"missed_funcs"`
+	OK          bool
+	Mode        string
+	HeadSHA     string  `json:"head_sha"`
+	PeakRAMMB   float64 `json:"peak_ram_mb"`
+	NoiseMS     float64 `json:"noise_ms"`
+	DeltaMS     float64 `json:"delta_ms"`
+	DeltaRAMMB  float64 `json:"delta_ram_mb"`
+	Base, Head  *hwBuild
+	Scenes      []hwScene
+	HitFuncs    []string `json:"hit_funcs"`
+	MissedFuncs []string `json:"missed_funcs"`
 }
 
 func releaseChanged(rep *Report) bool {
@@ -169,13 +166,13 @@ func releaseChanged(rep *Report) bool {
 
 func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
 	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
-	for _, l := range strings.Split(normNL(string(approvals)), "\n") {
+	for l := range strings.SplitSeq(normNL(string(approvals)), "\n") {
 		s := strings.ToLower(strings.TrimSpace(l))
 		if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(s, p) }) {
 			return true
 		}
 	}
-	for _, l := range strings.Split(normNL(string(grants)), "\n") {
+	for l := range strings.SplitSeq(normNL(string(grants)), "\n") {
 		if f := strings.Split(strings.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (strings.HasPrefix(f[2], "hw/") || strings.HasPrefix(f[2], "xbe/bench")) {
 			return true
 		}
@@ -193,16 +190,14 @@ func hwReg(label string, dMS, noise, dRAM float64) string {
 	return ""
 }
 
-func readHWReceipt(g string) (hwReceipt, string, error) {
+func readHWReceipt(g string) (r hwReceipt, path string, err error) {
 	dir := filepath.Join(stateDir(), "receipts")
-	path := filepath.Join(dir, short(g)+".json")
+	path = filepath.Join(dir, short(g)+".json")
 	b, err := os.ReadFile(path)
 	if err != nil && short(g) != g {
 		b, err = os.ReadFile(filepath.Join(dir, g+".json"))
 	}
-	var r hwReceipt
-	err = errors.Join(err, json.Unmarshal(b, &r))
-	return r, path, err
+	return r, path, errors.Join(err, json.Unmarshal(b, &r))
 }
 
 func hwMatchesHead(r *hwReceipt, g string) bool {
@@ -229,16 +224,16 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 	}
 	noise, winMS, winRAM := r.NoiseMS, 0.0, 0.0
 	winCheck := func(dMS, dRAM, n float64) {
-		if dMS <= -max(2*n, hwMinNoiseMS) && dMS < winMS {
-			winMS = dMS
+		if dMS <= -max(2*n, hwMinNoiseMS) {
+			winMS = min(winMS, dMS)
 		}
-		if dRAM <= -hwRAMBandMB && dRAM < winRAM {
-			winRAM = dRAM
+		if dRAM <= -hwRAMBandMB {
+			winRAM = min(winRAM, dRAM)
 		}
 	}
 	if r.Base != nil && r.Head != nil {
 		noise = max(noise, r.Base.NoiseMS, r.Head.NoiseMS)
-		byName := make(map[string]hwScene, len(r.Base.Scenes))
+		byName := map[string]hwScene{}
 		for _, bs := range r.Base.Scenes {
 			byName[bs.Scene] = bs
 		}
@@ -247,27 +242,21 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 			n := max(bs.NoiseMS, hs.NoiseMS)
 			if ok {
 				dMS, dRAM := hs.MedianMS-bs.MedianMS, hs.PeakRAMMB-bs.PeakRAMMB
-				if regErr == "" {
-					regErr = hwReg("scene "+hs.Scene+" ", dMS, n, dRAM)
-				}
+				regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", dMS, n, dRAM))
 				winCheck(dMS, dRAM, n)
 			}
-			var dMS, dRAM float64
-			if cur := vals[ratchet.Best+"hw/frame_us/"+hs.Scene]; cur > 0 && hs.MedianMS > 0 {
-				dMS = hs.MedianMS - float64(cur)/1000
+			bestD := func(k string, v, div float64) float64 {
+				if cur := vals[ratchet.Best+k+hs.Scene]; cur > 0 && v > 0 {
+					return v - float64(cur)/div
+				}
+				return 0
 			}
-			if cur := vals[ratchet.Best+"hw/ram_kb/"+hs.Scene]; cur > 0 && hs.PeakRAMMB > 0 {
-				dRAM = hs.PeakRAMMB - float64(cur)/1024
-			}
-			if hwReg("", dMS, n, dRAM) != "" {
+			if hwReg("", bestD("hw/frame_us/", hs.MedianMS, 1000), n, bestD("hw/ram_kb/", hs.PeakRAMMB, 1024)) != "" {
 				return "", "low-water regression", ""
 			}
 		}
 	}
-	if regErr == "" {
-		regErr = hwReg("", r.DeltaMS, noise, r.DeltaRAMMB)
-	}
-	if regErr != "" {
+	if regErr = cmp.Or(regErr, hwReg("", r.DeltaMS, noise, r.DeltaRAMMB)); regErr != "" {
 		return "", regErr, ""
 	}
 	winCheck(r.DeltaMS, r.DeltaRAMMB, noise)
@@ -290,39 +279,29 @@ func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
 }
 
 var (
-	cFuncRe = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+	cFuncRe = regexp.MustCompile(`([A-Za-z_]\w*)\s*\(`)
 	cAttrRe = regexp.MustCompile(`__attribute__\s*\(\([^)]*\)\)`)
 )
 
-func extractCFunc(line string) string {
-	for _, m := range cFuncRe.FindAllStringSubmatch(cAttrRe.ReplaceAllString(line, ""), -1) {
-		if !slices.Contains([]string{"if", "for", "while", "switch", "return", "sizeof", "typeof", "defined", "else"}, m[1]) {
-			return m[1]
-		}
-	}
-	return ""
-}
-
 // parseDiffCFuncs extracts sorted, deduplicated C function names touched in a `git diff -U0` under src/*.c (#964).
-func parseDiffCFuncs(diff string) []string {
-	var out []string
+func parseDiffCFuncs(diff string) (out []string) {
 	inC := false
-	for _, l := range strings.Split(normNL(diff), "\n") {
+	for l := range strings.SplitSeq(normNL(diff), "\n") {
 		if strings.HasPrefix(l, "+++ ") {
 			inC = strings.HasSuffix(l, ".c")
-			continue
-		}
-		if !inC {
-			continue
-		}
-		var cand string
-		if after, ok := strings.CutPrefix(l, "@@ "); ok {
-			_, cand, _ = strings.Cut(after, "@@")
-		} else if len(l) > 1 && l[0] == '+' && !strings.ContainsRune("+ \t#/", rune(l[1])) && !strings.HasSuffix(strings.TrimSpace(l), ";") {
-			cand = l[1:]
-		}
-		if fn := extractCFunc(cand); fn != "" {
-			out = append(out, fn)
+		} else if inC {
+			cand := ""
+			if after, ok := strings.CutPrefix(l, "@@ "); ok {
+				_, cand, _ = strings.Cut(after, "@@")
+			} else if len(l) > 1 && l[0] == '+' && !strings.ContainsRune("+ \t#/", rune(l[1])) && !strings.HasSuffix(strings.TrimSpace(l), ";") {
+				cand = l[1:]
+			}
+			for _, m := range cFuncRe.FindAllStringSubmatch(cAttrRe.ReplaceAllString(cand, ""), -1) {
+				if !strings.Contains(" if for while switch return sizeof typeof defined else ", " "+m[1]+" ") {
+					out = append(out, m[1])
+					break
+				}
+			}
 		}
 	}
 	slices.Sort(out)
@@ -339,15 +318,22 @@ var changedCFuncs = func(ctx context.Context, repo, base, head string) []string 
 	return nil
 }
 
-func hwCoverMissing(r *hwReceipt, changed []string) []string {
-	var miss []string
-	for _, f := range slices.Concat(r.MissedFuncs, changed) {
-		if !slices.Contains(r.HitFuncs, f) {
-			miss = append(miss, f)
+// filterCaveFuncs keeps only names that are defined text symbols (T/t) in dev .cave (#964).
+func filterCaveFuncs(funcs []string, a *artifacts) []string {
+	cave, lo, hi := map[string]bool{}, a.VA, a.VA+a.CaveRS
+	for _, s := range mapParseNm(string(a.Nm)) {
+		if s.isText() && int64(s.addr) >= lo && int64(s.addr) < hi {
+			n, _, _ := strings.Cut(s.name, ".")
+			cave[n] = true
 		}
 	}
-	slices.Sort(miss)
-	return slices.Compact(miss)
+	out := []string{}
+	for _, f := range funcs {
+		if cave[f] && !strings.HasPrefix(f, "dv_hit") {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) string {
@@ -355,23 +341,33 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 		return ""
 	}
 	r, path, err := readHWReceipt(g)
-	if err != nil {
+	switch {
+	case err != nil:
 		return fmt.Sprintf("release XBE changed: missing/unreadable hardware receipt (%v); run xbx --ticket %s bench --json and save receipt (head_sha=%s) to %s", err, ticket, g, path)
-	}
-	if !r.OK {
+	case !r.OK:
 		return fmt.Sprintf("hardware receipt %s has ok=false; fix the console bench failure and rerun xbx --ticket %s bench --json", path, ticket)
-	}
-	if !hwMatchesHead(&r, g) {
+	case !hwMatchesHead(&r, g):
 		return fmt.Sprintf("stale hardware receipt %s (head_sha=%q, want %s); rerun xbx --ticket %s bench --json on this commit", path, r.HeadSHA, g, ticket)
 	}
-	capErr, reg, _ := hwInspect(&r, nil)
-	if capErr != "" {
+	switch capErr, reg, _ := hwInspect(&r, nil); {
+	case capErr != "":
 		return capErr
-	}
-	if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
+	case reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive"):
 		return fmt.Sprintf("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
 	}
-	if miss := hwCoverMissing(&r, changedCFuncs(ctx, repo, rep.MergeBase, g)); len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
+	var changed, miss []string
+	if rep.ChangedFuncs != nil {
+		changed = *rep.ChangedFuncs
+	} else {
+		changed = changedCFuncs(ctx, repo, rep.MergeBase, g)
+	}
+	for _, f := range slices.Concat(r.MissedFuncs, changed) {
+		if !slices.Contains(r.HitFuncs, f) {
+			miss = append(miss, f)
+		}
+	}
+	slices.Sort(miss)
+	if miss = slices.Compact(miss); len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
 		return fmt.Sprintf("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
 			strings.Join(miss, ", "), ticket, strings.Join(miss, ","), ticket)
 	}
@@ -388,9 +384,8 @@ func stampWhy(r *Report, g, main, mb string) string {
 
 // install builds ./name from tools/ of the checkout into toolchain/bin, by build then rename (the running file may be locked).
 func (m *merger) install(ctx context.Context, name string) error {
-	bin := filepath.Join(m.root, "toolchain", "bin")
+	p := func(sfx string) string { return filepath.Join(m.root, "toolchain", "bin", name+sfx) }
 	tools := filepath.Join(m.root, "HaloCeHD", "tools")
-	p := func(sfx string) string { return filepath.Join(bin, name+sfx) }
 	prog, env := goTool(tools)
 	if out, err := runGo(ctx, tools, prog, env, "build", "-o", p(".new.exe"), "./"+name); err != nil {
 		return fmt.Errorf("go build %s: %v\n%s", name, err, out)
@@ -400,11 +395,11 @@ func (m *merger) install(ctx context.Context, name string) error {
 	if err := os.Rename(exe, old); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	err := os.Rename(p(".new.exe"), exe)
-	if err != nil {
+	if err := os.Rename(p(".new.exe"), exe); err != nil {
 		os.Rename(old, exe) // never leave the tool missing
+		return err
 	}
-	return err
+	return nil
 }
 
 // writeValues records what lives outside the repository (main's coverage, adaptive step overrides, and noise-band low-water marks)
@@ -421,52 +416,50 @@ func writeValues(_ string, rep *Report) {
 			v[k] = n
 		}
 	}
-	if rep != nil && rep.Ratchet != nil {
-		for _, x := range rep.Ratchet.Rows {
-			if x.Backoff {
-				steps[x.Key] = ratchet.HalveStep(x.Step)
-			}
-			if x.Grant > 0 && x.DefaultStep > 0 {
-				steps[x.Key] = x.DefaultStep
-			}
-			if x.HasBand && x.Measured && x.Head > 0 {
-				bk := ratchet.Best + x.Key
-				if _, ok := v[bk]; !ok && x.Base > 0 {
-					setMin(bk, x.Base)
+	if rep != nil {
+		if rep.Ratchet != nil {
+			for _, x := range rep.Ratchet.Rows {
+				if x.Backoff {
+					steps[x.Key] = ratchet.HalveStep(x.Step)
 				}
-				setMin(bk, x.Head)
-			}
-		}
-	}
-	if rep != nil && rep.Head != "" {
-		if r, _, err := readHWReceipt(rep.Head); err == nil && r.OK && hwMatchesHead(&r, rep.Head) {
-			scenes, _ := hwHeadScenes(&r)
-			for _, sc := range scenes {
-				if sc.Scene == "" {
-					continue
+				if x.Grant > 0 && x.DefaultStep > 0 {
+					steps[x.Key] = x.DefaultStep
 				}
-				if sc.MedianMS > 0 {
-					setMin(ratchet.Best+"hw/frame_us/"+sc.Scene, int64(sc.MedianMS*1000+0.5))
-				}
-				if sc.PeakRAMMB > 0 {
-					setMin(ratchet.Best+"hw/ram_kb/"+sc.Scene, int64(sc.PeakRAMMB*1024+0.5))
+				if x.HasBand && x.Measured && x.Head > 0 {
+					bk := ratchet.Best + x.Key
+					if _, ok := v[bk]; !ok && x.Base > 0 {
+						setMin(bk, x.Base)
+					}
+					setMin(bk, x.Head)
 				}
 			}
 		}
+		if rep.Head != "" {
+			if r, _, err := readHWReceipt(rep.Head); err == nil && r.OK && hwMatchesHead(&r, rep.Head) {
+				scenes, _ := hwHeadScenes(&r)
+				for _, sc := range scenes {
+					if sc.Scene != "" {
+						if sc.MedianMS > 0 {
+							setMin(ratchet.Best+"hw/frame_us/"+sc.Scene, int64(sc.MedianMS*1000+0.5))
+						}
+						if sc.PeakRAMMB > 0 {
+							setMin(ratchet.Best+"hw/ram_kb/"+sc.Scene, int64(sc.PeakRAMMB*1024+0.5))
+						}
+					}
+				}
+			}
+		}
 	}
-	lines := make(map[string]string, len(v)+len(steps))
+	var lines []string
 	for k, n := range v {
-		lines[k] = strconv.FormatInt(n, 10)
+		lines = append(lines, fmt.Sprintf("%s\t%d\n", k, n))
 	}
 	for k, f := range steps {
-		lines[ratchet.StepPrefix+k] = strconv.FormatFloat(f, 'f', -1, 64)
+		lines = append(lines, ratchet.StepPrefix+k+"\t"+strconv.FormatFloat(f, 'f', -1, 64)+"\n")
 	}
-	var b strings.Builder
-	for _, k := range slices.Sorted(maps.Keys(lines)) {
-		fmt.Fprintf(&b, "%s\t%s\n", k, lines[k])
-	}
+	slices.Sort(lines)
 	os.MkdirAll(stateDir(), 0o755)
-	os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte(b.String()), 0o644)
+	os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte(strings.Join(lines, "")), 0o644)
 }
 
 func (m *merger) do(ctx context.Context) int {
@@ -523,7 +516,7 @@ func (m *merger) do(ctx context.Context) int {
 		return refuse("%s", why)
 	}
 	if st, _ := gh("pr", "view", B, "--json", "state", "-q", ".state"); st != "OPEN" {
-		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", issueField(T, "title"), "--body", fmt.Sprintf("Closes #%s", T))
+		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", issueField(T, "title"), "--body", "Closes #"+T)
 		if err != nil {
 			return fail(err)
 		}
@@ -556,14 +549,14 @@ func (m *merger) do(ctx context.Context) int {
 		if rep.Ratchet != nil {
 			line = " " + rep.Ratchet.Line()
 		}
-		gh("issue", "close", T, "-c", fmt.Sprintf("Merged by h7 merge (main %s).%s", head, line))
+		gh("issue", "close", T, "-c", "Merged by h7 merge (main "+head+")."+line)
 	}
 	say("#%s merged; main %s", T, head)
 	if p := regexp.MustCompile(`Parent: #(\d+)`).FindStringSubmatch(issueField(T, "body")); p != nil && issueField(p[1], "state") == "OPEN" {
-		left, _ := gh("issue", "list", "--state", "open", "--search", fmt.Sprintf("\"Parent: #%s\" in:body", p[1]), "--limit", "100", "--json", "number", "-q", `[.[].number|tostring]|join(" ")`)
+		left, _ := gh("issue", "list", "--state", "open", "--search", `"Parent: #`+p[1]+`" in:body`, "--limit", "100", "--json", "number", "-q", `[.[].number|tostring]|join(" ")`)
 		todo := strings.Count(issueField(p[1], "body"), "- [ ]")
 		if left == "" && todo == 0 {
-			gh("issue", "close", p[1], "-c", fmt.Sprintf("Closed by h7 merge: its last child #%s merged (D-proc-247).", T))
+			gh("issue", "close", p[1], "-c", "Closed by h7 merge: its last child #"+T+" merged (D-proc-247).")
 			say("parent #%s CLOSED (no open child left)", p[1])
 		} else {
 			say("parent #%s stays open; open children: %s; unchecked slices in its body: %d", p[1], left, todo)
