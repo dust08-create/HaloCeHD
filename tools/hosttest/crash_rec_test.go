@@ -105,7 +105,7 @@ func TestCrashRecord(t *testing.T) {
 	args := []string{"-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror", cpath, "-o", exe}
 	if out, err := exec.Command(cc, append([]string{"-m32"}, args...)...).CombinedOutput(); err != nil {
 		if out2, err2 := exec.Command(cc, args...).CombinedOutput(); err2 != nil {
-			t.Skipf("host compile unavailable: -m32: %v\n%s\nnative: %v\n%s", err, out, err2, out2)
+			t.Fatalf("host compile failed: -m32: %v\n%s\nnative: %v\n%s", err, out, err2, out2)
 		}
 	}
 	var out, errb bytes.Buffer
