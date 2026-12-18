@@ -112,14 +112,28 @@ void occ_restore_win(void)
  * tiles whose hi-Z min is nearer are skipped. */
 static int tri_exact(const float *a, const float *b, const float *c, float qm, int bx0, int bx1, int by0, int by1)
 {
-    float A[3], B[3], C[3], IA[3], area;
+    /* #1067 Wave 1 B1: the 3 grown edges are solved as one SSE1 vector per row (lane k = edge k,
+     * lane 3 = padding: A = B = C = IA = 0, so it never binds lo/hi and its r = 0 is never < 0).
+     * v4f + __builtin_ia32_* is this TU's SSE idiom (occ_raster.c span solve, tri_hidden0 minps/
+     * maxps); the emitted instructions are the SSE1 mulps/addps/maxps/minps/cmpgtps/andps/orps/
+     * andnps/shufps/movmskps set, no SSE2. The row span is a superset of the scalar solve's:
+     * the slack is widened 2e-4 -> 1e-3 to cover SSE single-precision rounding of r and t against
+     * the scalar x87 intermediates, so a row can only gain texels, never lose one (a visible
+     * triangle is never marked occluded by the vector path). Non-finite edge data (inf/NaN from
+     * degenerate projections) returns visible instead of solving: conservative, and it keeps NaN
+     * out of the maxps/minps reductions, whose NaN propagation differs from the scalar compares. */
+    float A[4] __attribute__((aligned(16))), B[4] __attribute__((aligned(16)));
+    float C[4] __attribute__((aligned(16))), IA[4] __attribute__((aligned(16)));
     int y0, y1, y, k;
     u32 need;
-    area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    v4f vB, vC, vNIA, vSH, mPos, mNeg, mHor, kHi, pyv;
+    const v4f zero = { 0.0f, 0.0f, 0.0f, 0.0f };
+    float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (area > -1e-6f && area < 1e-6f) return 0;
     A[0] = b[1] - c[1]; B[0] = c[0] - b[0]; C[0] = b[0] * c[1] - b[1] * c[0];
     A[1] = c[1] - a[1]; B[1] = a[0] - c[0]; C[1] = c[0] * a[1] - c[1] * a[0];
     A[2] = a[1] - b[1]; B[2] = b[0] - a[0]; C[2] = a[0] * b[1] - a[1] * b[0];
+    A[3] = B[3] = C[3] = IA[3] = 0.0f;
     if (A[0] * a[0] + B[0] * a[1] + C[0] < 0.0f) for (k = 0; k < 3; k++) { A[k] = -A[k]; B[k] = -B[k]; C[k] = -C[k]; }
     for (k = 0; k < 3; k++) C[k] += 1.5f * (fabsf_(A[k]) + fabsf_(B[k]));     /* grow */
     {   /* no divides per row; one divide for all three (1 / (A0 A1 A2)) when none is ~0 */
@@ -136,17 +150,46 @@ static int tri_exact(const float *a, const float *b, const float *c, float qm, i
     y1 = clampi(floori(maxf(a[1], maxf(b[1], c[1]))) + 2, 0, OH - 1);
     if (y0 < by0) y0 = by0;                       /* only inside the box rule's texels (bbox +-1): */
     if (y1 > by1) y1 = by1;                       /* every texel the triangle can touch is in there */
+    {   v4f vA = *(const v4f *)A, vIA = *(const v4f *)IA, eps = { 1e-9f, 1e-9f, 1e-9f, 1e-9f }, bad;
+        vB = *(const v4f *)B; vC = *(const v4f *)C;
+        /* finite guard: v * 0 is 0 for finite v, NaN for inf/NaN v (no fast-math in this TU) */
+        bad = __builtin_ia32_cmpunordps(vA * zero, vA * zero);
+        bad = __builtin_ia32_orps(bad, __builtin_ia32_cmpunordps(vB * zero, vB * zero));
+        bad = __builtin_ia32_orps(bad, __builtin_ia32_cmpunordps(vC * zero, vC * zero));
+        bad = __builtin_ia32_orps(bad, __builtin_ia32_cmpunordps(vIA * zero, vIA * zero));
+        if (__builtin_ia32_movmskps(bad) & 7) return 0;
+        mPos = __builtin_ia32_cmpgtps(vA, eps);            /* A > 1e-9: lane bounds lo */
+        mNeg = __builtin_ia32_cmpgtps(-eps, vA);           /* A < -1e-9: lane bounds hi */
+        mHor = __builtin_ia32_andnps(__builtin_ia32_orps(mPos, mNeg),
+                                     __builtin_ia32_cmpeqps(vA, vA));   /* horizontal (A finite here) */
+        kHi = __builtin_ia32_andnps(mNeg, (v4f){ (float)OW - 1.0f, (float)OW - 1.0f, (float)OW - 1.0f, (float)OW - 1.0f });
+        vNIA = -vIA;
+        /* per lane -0.5 - slack (A > 0), -0.5 + slack (A < 0), -0.5 (horizontal / padding) */
+        vSH = (v4f){ -0.5f, -0.5f, -0.5f, -0.5f }
+            + __builtin_ia32_andps(mNeg, (v4f){ 1e-3f, 1e-3f, 1e-3f, 1e-3f })
+            - __builtin_ia32_andps(mPos, (v4f){ 1e-3f, 1e-3f, 1e-3f, 1e-3f });
+        pyv = (v4f){ (float)y0 + 0.5f, (float)y0 + 0.5f, (float)y0 + 0.5f, (float)y0 + 0.5f };
+    }
     for (y = y0; y <= y1; y++) {
-        float py = (float)y + 0.5f, lo = 0.0f, hi = (float)OW - 1.0f;
+        /* A (x + 0.5) + B py + C >= 0  =>  x >= -r IA - 0.5 - slack (A > 0), x <= -r IA - 0.5 + slack (A < 0),
+         * r = B py + C; a horizontal lane with r < 0 empties the row. py steps by exactly 1.0f per row
+         * (y + 0.5 is exact in single precision for y < OH), so pyv never drifts from the scalar py. */
+        v4f r = vB * pyv + vC;
+        v4f t = r * vNIA + vSH;
+        v4f loC = __builtin_ia32_andps(t, mPos);                       /* non-lo lanes: 0, the scalar lo seed */
+        v4f hiC = __builtin_ia32_orps(__builtin_ia32_andps(t, mNeg), kHi);   /* non-hi lanes: OW - 1, the scalar hi seed */
+        float lo, hi;
         int xl, xr, x;
         const u16 *row;
-        for (k = 0; k < 3; k++) {                 /* A (x + 0.5) + B py + C >= 0 */
-            float r = B[k] * py + C[k];
-            if (A[k] > 1e-9f) { float t = -r * IA[k] - 0.5f - 2e-4f; if (t > lo) lo = t; }     /* (2e-4 slack, */
-            else if (A[k] < -1e-9f) { float t = -r * IA[k] - 0.5f + 2e-4f; if (t < hi) hi = t; }   /* product reciprocal) */
-            else if (r < 0.0f) { lo = 1.0f; hi = 0.0f; }
-        }
+        pyv += (v4f){ 1.0f, 1.0f, 1.0f, 1.0f };
         OCS(19, 1);
+        if (__builtin_ia32_movmskps(__builtin_ia32_andps(__builtin_ia32_cmpgtps(zero, r), mHor)) & 7) continue;
+        loC = __builtin_ia32_maxps(loC, __builtin_ia32_shufps(loC, loC, 0x4E));
+        loC = __builtin_ia32_maxps(loC, __builtin_ia32_shufps(loC, loC, 0xB1));
+        lo = loC[0];
+        hiC = __builtin_ia32_minps(hiC, __builtin_ia32_shufps(hiC, hiC, 0x4E));
+        hiC = __builtin_ia32_minps(hiC, __builtin_ia32_shufps(hiC, hiC, 0xB1));
+        hi = hiC[0];
         if (lo > hi) continue;
         xl = floori(lo); if ((float)xl < lo) xl++;
         xr = floori(hi);
