@@ -29,26 +29,35 @@ u32 sv_len;                                /* length of the game folder path (de
 
 static void svi_boot_run(u32 n);                                             /* src/sv_imp.c (included after this file): the swap of a staged import, #867 */
 
-/* the stop texts: line 1 is drawn large (<= 24 chars), line 2 <= 45 (OXOS bug-check status lines, kern.c). Plain: what is wrong, what to do. */
-struct sv_msg { const char *l1, *l2; };
-static const char sv_a1[] = "GAME FOLDER NOT FOUND",   sv_a2[] = "Start the game again from the hard disk.";
-static const char sv_b1[] = "SAVES NEED THE HARD DISK", sv_b2[] = "Copy the game folder to the hard disk first.";
-static const char sv_c1[] = "FOLDER PATH TOO LONG",    sv_c2[] = "Shorten the folder names or move it up.";
-static const char sv_d1[] = "CANNOT MAKE SAVES FOLDER", sv_d2[] = "The disk is full or read-only. Free up space.";
-static const char sv_e1[] = "SAVES FOLDER NOT READY",  sv_e2[] = "Restart the console, then start the game.";
-static const char sv_f1[] = "SAVES PATCH MISSING",      sv_f2[] = "Build with this checkout's h7, deploy again.";
-static const char sv_g1[] = "NAME FILE PATH NOT SET",   sv_g2[] = "Game image is not stock. Reinstall the game.";
-_Static_assert(sizeof sv_a1 <= 25u && sizeof sv_b1 <= 25u && sizeof sv_c1 <= 25u && sizeof sv_d1 <= 25u && sizeof sv_e1 <= 25u && sizeof sv_f1 <= 25u && sizeof sv_g1 <= 25u, "stop line 1 over 24 characters");
-_Static_assert(sizeof sv_a2 <= 46u && sizeof sv_b2 <= 46u && sizeof sv_c2 <= 46u && sizeof sv_d2 <= 46u && sizeof sv_e2 <= 46u && sizeof sv_f2 <= 46u && sizeof sv_g2 <= 46u, "stop line 2 over 45 characters");
-static const struct sv_msg sv_msgs[7] = { { sv_a1, sv_a2 }, { sv_b1, sv_b2 }, { sv_c1, sv_c2 }, { sv_d1, sv_d2 }, { sv_e1, sv_e2 }, { sv_f1, sv_f2 }, { sv_g1, sv_g2 } };
+/* the stop texts: line 1 is drawn large (<= 24 chars), line 2 <= 45 (OXOS bug-check status lines, kern.c). Plain: what is wrong, what to do.
+ * One packed blob in SV_E_* order (aligned(1): no per-string padding); sv_fail walks to the pair it needs. */
+#define SV_MSGS(X) \
+    X("GAME FOLDER NOT FOUND", "Start the game again from the hard disk.") /* SV_E_ROOT */ \
+    X("SAVES NEED THE HARD DISK", "Copy the game folder to the hard disk first.") /* SV_E_HDD */ \
+    X("FOLDER PATH TOO LONG", "Shorten the folder names or move it up.") /* SV_E_LONG */ \
+    X("CANNOT MAKE SAVES FOLDER", "The disk is full or read-only. Free up space.") /* SV_E_MKDIR */ \
+    X("SAVES FOLDER NOT READY", "Restart the console, then start the game.") /* SV_E_LINK */ \
+    X("SAVES PATCH MISSING", "Build with this checkout's h7, deploy again.") /* SV_E_PATCH */ \
+    X("NAME FILE PATH NOT SET", "Game image is not stock. Reinstall the game.") /* SV_E_NICK */
+#define SV_MSG_LEN(a, b) _Static_assert(sizeof(a) <= 25u && sizeof(b) <= 46u, "stop line over 24 / 45 characters");
+SV_MSGS(SV_MSG_LEN)
+#undef SV_MSG_LEN
+#define SV_MSG_TXT(a, b) a "\0" b "\0"
+static const char sv_txt[] __attribute__((aligned(1))) = SV_MSGS(SV_MSG_TXT);
+#undef SV_MSG_TXT
 
 /* stop the boot: the kernel is detected here because kern_boot runs later in kernel_init (g_oxos picks the readable screen); bug check 0x72000010 + the cause
  * (P1 = the failing status or 0, P2 = the cause, P3 = the length of the game folder path) */
 static void __attribute__((noreturn)) sv_fail(u32 err, u32 status)
 {
+    const char *l1 = sv_txt, *l2;
+    u32 i = (err - 1u) * 2u;
     sv_err = err; sv_status = status;
     g_oxos = kx_has(KERN_ORD_OXOS);
-    kern_stop(sv_msgs[err - 1u].l1, sv_msgs[err - 1u].l2, 0x72000010u + err, status, err, sv_len, sv_head);
+    while (i--) { while (*l1) l1++; l1++; }   /* to this cause's line 1; line 2 follows it */
+    l2 = l1;
+    while (*l2) l2++;
+    kern_stop(l1, l2 + 1, 0x72000010u + err, status, err, sv_len, sv_head);
 }
 
 /* the target of the link named nm (6 chars, "\??\D:"), written to b (cap bytes); its length, 0 if it cannot be read (the same query as rl.c rl_read_root) */
@@ -147,12 +156,29 @@ static void sv_nick(void)
     sv_state = 3;
 }
 
+/* append name to b (n chars, cap bytes) and make that folder; the new length. Any failure stops the boot. */
+static u32 sv_add_mkdir(char *b, u32 cap, u32 n, const char *name)
+{
+    u32 st;
+    n = sv_add(b, cap, n, name);
+    if (!n) sv_fail(SV_E_LONG, 0);
+    st = sv_mkdir(b, n);
+    if (st) sv_fail(SV_E_MKDIR, st);
+    return n;
+}
+/* link letter to the folder b (n chars); a failure stops the boot */
+static void sv_link_or_fail(char letter, char *b, u32 n)
+{
+    u32 st = sv_link(letter, b, n);
+    if (st) sv_fail(SV_E_LINK, st);
+}
+
 /* the boot step: from fx_ini_load. Any failure stops the boot (sv_fail). */
 static void sv_boot(void)
 {
     char *b = fx_dm_dir; u32 cap = sizeof fx_dm_dir, n, root, e;
     static const u8 want[5] = { 0x83, 0xC4, 0x08, 0x31, 0xC0 };                               /* image.tsv saves_new */
-    u32 i, st;
+    u32 i;
     if (sv_state) return;                                                                     /* once per boot: a second run would drop the links under an open save */
     for (i = 0; i < 5u; i++)                                                                  /* the build must have skipped the stock mapping: else E: gets its folders again */
         if (*(volatile u8 *)(0x18BFDu + i) != want[i]) sv_fail(SV_E_PATCH, *(volatile u32 *)0x18BFDu);
@@ -163,23 +189,12 @@ static void sv_boot(void)
     e = sv_root_check(b, n);
     if (e) sv_fail(e, 0);
     root = n;
-    n = sv_add(b, cap, root, "\\saves");
-    if (!n) sv_fail(SV_E_LONG, 0);
-    st = sv_mkdir(b, n);
-    if (st) sv_fail(SV_E_MKDIR, st);
-    n = sv_add(b, cap, n, "\\UDATA");
-    if (!n) sv_fail(SV_E_LONG, 0);
-    st = sv_mkdir(b, n);
-    if (st) sv_fail(SV_E_MKDIR, st);
-    st = sv_link('U', b, n);
-    if (st) sv_fail(SV_E_LINK, st);
+    n = sv_add_mkdir(b, cap, root, "\\saves");
+    n = sv_add_mkdir(b, cap, n, "\\UDATA");
+    sv_link_or_fail('U', b, n);
     b[root + 6u] = 0;                                                                         /* back to <game folder>\saves */
-    n = sv_add(b, cap, root + 6u, "\\TDATA");
-    if (!n) sv_fail(SV_E_LONG, 0);
-    st = sv_mkdir(b, n);
-    if (st) sv_fail(SV_E_MKDIR, st);
-    st = sv_link('T', b, n);
-    if (st) sv_fail(SV_E_LINK, st);
+    n = sv_add_mkdir(b, cap, root + 6u, "\\TDATA");
+    sv_link_or_fail('T', b, n);
     sv_state = 2;
     sv_nick();
     svi_boot_run(root + 6u);                                                                  /* #867: a committed import is swapped in now, before Halo opens a save (sv_imp.c reads <game folder>\saves from the start of fx_dm_dir, which stays as it is now) */

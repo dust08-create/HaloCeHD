@@ -47,12 +47,19 @@ static u32 svs_gen;                         /* g_ui_gen the block was claimed in
 static char svs_pb[112];                    /* the path under construction */
 static u32 svs_pn;                          /* its length */
 
+/* \Device\Harddisk0\Partition<part> into b (NUL-terminated); its length. Shared with sv_imp.c. */
+static u32 sv_part_prefix(char *b, u32 part)
+{
+    u32 k = str_cat(b, 0, "\\Device\\Harddisk0\\Partition");
+    if (part >= 10u) b[k++] = (char)('0' + part / 10u);
+    b[k++] = (char)('0' + part % 10u);
+    b[k] = 0;
+    return k;
+}
 /* \Device\Harddisk0\Partition<part>\<what>\4D530004 into svs_pb */
 static void svs_base(u32 part, const char *what)
 {
-    u32 k = str_cat(svs_pb, 0, "\\Device\\Harddisk0\\Partition");
-    if (part >= 10u) svs_pb[k++] = (char)('0' + part / 10u);
-    svs_pb[k++] = (char)('0' + part % 10u);
+    u32 k = sv_part_prefix(svs_pb, part);
     svs_pb[k++] = '\\';
     k = str_cat(svs_pb, k, what);
     svs_pn = str_cat(svs_pb, k, "\\4D530004");

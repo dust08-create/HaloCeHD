@@ -64,15 +64,22 @@ static u32 svi_gen;                          /* g_ui_gen of the running import *
 /* ---- paths: SVI_L_IN and SVI_L_OLD stage inside saves\UDATA with non-hex12 prefixes (_in_ / _old_) so every
  * directory rename (IN -> LIVE, LIVE -> OLD) is a 1-sector atomic same-parent rename (OXOS dispatch.cpp:817 refuses
  * cross-parent directory renames with STATUS_NOT_SAME_DEVICE). */
+#ifdef SVI_HOST_TEST
+static u32 sv_part_prefix(char *b, u32 part)   /* the real one is sv_scan.c's; the host test includes this file alone */
+{
+    u32 k = str_cat(b, 0, "\\Device\\Harddisk0\\Partition");
+    if (part >= 10u) b[k++] = (char)('0' + part / 10u);
+    b[k++] = (char)('0' + part % 10u);
+    b[k] = 0;
+    return k;
+}
+#endif
 static u32 svi_cat(u32 n, const char *s) { return n ? sv_add(svi_pb, sizeof svi_pb, n, s) : 0u; }
 static u32 svi_path(u32 loc, const char *nm, const char *leaf)
 {
     u32 n, i;
     if (loc == SVI_L_SRC) {
-        n = str_cat(svi_pb, 0, "\\Device\\Harddisk0\\Partition");
-        if (svi_srcpart >= 10u) svi_pb[n++] = (char)('0' + svi_srcpart / 10u);
-        svi_pb[n++] = (char)('0' + svi_srcpart % 10u);
-        svi_pb[n] = 0;
+        n = sv_part_prefix(svi_pb, svi_srcpart);   /* sv_scan.c, included before this file */
         n = svi_cat(n, "\\UDATA\\4D530004");
         if (nm) { n = svi_cat(n, "\\"); n = svi_cat(n, nm); }
         if (leaf) { n = svi_cat(n, "\\"); n = svi_cat(n, leaf); }
