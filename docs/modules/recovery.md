@@ -2,15 +2,15 @@
 
 ## Purpose
 
-The console-side half of the crash-proof recovery work (#763, design attempt 3). See [backbone.md](backbone.md) (Ã‚Â§3.4) for the closed L1 module contract and strict dev/playtest-only release-strip invariant (**0 B text, data, BSS, and zero call sites in release builds**).
+The console-side half of the crash-proof recovery work (#763, design attempt 3). See [backbone.md](backbone.md) (Â§3.4) for the closed L1 module contract and strict dev/playtest-only release-strip invariant (**0 B text, data, BSS, and zero call sites in release builds**).
 
 ## Owns
 
 Matches `docs/modules/modules.json` (all dev/playtest only, **0 B release**, no asm per D-arch-129):
-- `src/dev/rl.c` Ã¢â‚¬â€ H0 relaunch and opt-in register-snapshot probe harness (#764; dev flavour only per D-arch-245). Currently reached from `src/pf.c` (`pf_pmc_boot` Ã¢â€ â€™ `rl_boot`, transitional until Phase B1 moves the call to L0 `boot`/`kernel_init`) and `src/dev/telem.c` (`telem_net_tick` Ã¢â€ â€™ `rl_service` when `rl_req` is set).
-- `src/dev/crash_rec.h` Ã¢â‚¬â€ crash record layout/contract header (#987; dev/playtest only, 0 B release).
-- `src/dev/crumb.c` Ã¢â‚¬â€ post-mortem breadcrumb recording (#763/#987; dev/playtest only, 0 B release).
-- `src/dev/dbg_arena.h`, `src/dev/dbg_arena.c` Ã¢â‚¬â€ Tier 2 fail-closed diagnostic arena (#1020; dev/playtest only, 0 B release).
+- `src/dev/rl.c` â€” H0 relaunch and opt-in register-snapshot probe harness (#764; dev flavour only per D-arch-245). Currently reached from `src/pf.c` (`pf_pmc_boot` â†’ `rl_boot`, transitional until Phase B1 moves the call to L0 `boot`/`kernel_init`) and `src/dev/telem.c` (`telem_net_tick` â†’ `rl_service` when `rl_req` is set).
+- `src/dev/crash_rec.h` â€” crash record layout/contract header (#987; dev/playtest only, 0 B release).
+- `src/dev/crumb.c` â€” post-mortem breadcrumb recording (#763/#987; dev/playtest only, 0 B release).
+- `src/dev/dbg_arena.h`, `src/dev/dbg_arena.c` â€” Tier 2 fail-closed diagnostic arena (#1020; dev/playtest only, 0 B release).
 
 ## Rules
 
@@ -22,4 +22,4 @@ Matches `docs/modules/modules.json` (all dev/playtest only, **0 B release**, no 
 - "Back" (#764 review): xbx counts a relaunch as back only when the new boot id has said hello AND the Present counter advances (two status reads), and prints both times. Hardware 23:47 (t764dev3, 20 of 20, hello times): 16 runs 1.2 to 1.8 s and four runs of 11.5, 11.5, 11.5 and 21.5 s; the cause of the 10 s steps is unknown (the PC polls every 0.25 to 2 s, so the quantum is console or network side). Those hello times were taken before this frames check.
 - Cost: dev image +0xAC0 B (2752 B) measured on t764dev2/3 (cave used 0xB0CE4 vs 0xB0224 on main dev); release 0, playtest 0. At the default mask a boot makes 0 register loads. SIMD n/a (boot-time reads, a relaunch).
 
-- **Tier 2 opt-in probes (dev-only, 0 B baseline):** `src/dev/dbg_flight.{h,c}` (#1021), `src/dev/dbg_nv2a.{h,c}` (#1022), `src/dev/dbg_stack.{h,c}` (#1023), `src/dev/dbg_d3d.{h,c}` (#1024).
+- **Tier 2 opt-in probes (dev-only, 0 B baseline):** `src/dev/dbg_flight.{h,c}` (#1021), `src/dev/dbg_nv2a.{h,c}` (#1022), `src/dev/dbg_stack.{h,c}` (#1023), `src/dev/dbg_d3d.{h,c}` (#1024), `src/dev/dbg_memguard.{h,c}` (#1025).
