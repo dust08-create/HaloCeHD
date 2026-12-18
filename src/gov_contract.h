@@ -1,5 +1,5 @@
 /* gov_contract.h -- canonical `governor` lever & plan contract types
- * (#477 Backbone Phase B4a).
+ * (#477 Backbone Phase B4a2).
  *
  * Standalone C11 header: no Halo/occ.c internal dependencies, so strict
  * layer objects and the occ.c unity build can both include it cleanly.
@@ -8,8 +8,16 @@
  * Contract source: docs/modules/backbone.md S3.5 (cost judgment,
  * owner-weighted visual/gameplay shed order, single `const gov_plan_t *`
  * read by Phase B4b ASM glue 42_gov_glue_ab.asm, 47_waits_limiter.asm,
- * 53_cpu_levers.asm), S4.2 (memory wins OOM precedence; owner settings
- * bound governor range), and S5 (invalid plans fail closed).
+ * 53_cpu_levers.asm), S4.2 (memory wins OOM precedence), and S5
+ * (invalid plans fail closed), as simplified by the owner-ratified
+ * 2026-12-18 8-lever emergent spec (docs/modules/governor.md): the
+ * governor manages only the 8 sheddable levers below, shed depth/order
+ * is emergent from each lever's rolling 3-frame median measured cost
+ * (est_saving_us) against CPU (targeting N+1) / GPU headroom weighted
+ * by the owner's visual/gameplay impact scores, and there are no
+ * artificial never/light/allow cap tiers. Interpolation (`ip`) is not
+ * governed at all: it stays purely `frame`-owned (src/interp.c) plus
+ * MOD OPTIONS, with zero governor coupling, so it is never auto-shed.
  *
  * No bitfields (Rule T5); explicit fixed-width types and explicit
  * reserved padding pin every layout below with _Static_assert so ASM
@@ -23,9 +31,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Fixed number of canonical governor levers (matches H720_RATE in
- * docs/modules/governor.md: rad|dec|res|shd|geaa|ip|ptl|tl|ai). */
-#define GOV_LEVER_COUNT 9u
+/* Fixed number of canonical governor levers: the 8 active sheddable
+ * levers dec, ptl, shd, rad, tl, geaa, res, ai (docs/modules/
+ * governor.md). `ip` is deliberately absent (frame-owned, above). */
+#define GOV_LEVER_COUNT 8u
 
 /* Canonical governor lever identifiers, dense from 0. Kept free of a
  * sentinel *_COUNT enumerator so -Wswitch-enum enforces exhaustive
@@ -36,10 +45,9 @@ typedef enum gov_lever_id_e {
 	GOV_LEV_RES = 2,  /* dynamic render resolution */
 	GOV_LEV_SHD = 3,  /* shadow quality / batching */
 	GOV_LEV_GEAA = 4, /* GEAA anti-aliasing */
-	GOV_LEV_IP = 5,   /* interpolation toggle */
-	GOV_LEV_PTL = 6,  /* particles */
-	GOV_LEV_TL = 7,   /* transparency / lights */
-	GOV_LEV_AI = 8    /* AI / CPU-side tick work */
+	GOV_LEV_PTL = 5,  /* particles */
+	GOV_LEV_TL = 6,   /* transparency / lights */
+	GOV_LEV_AI = 7    /* AI / CPU-side tick work */
 } gov_lever_id_t;
 
 /* Reason a governor lever or plan is reducing quality below stock.
@@ -48,23 +56,26 @@ typedef enum gov_shed_reason_e {
 	GOV_SHED_NONE = 0,         /* full quality; no active reduction */
 	GOV_SHED_GPU_BOUND = 1,    /* completed GPU span over target */
 	GOV_SHED_CPU_BOUND = 2,    /* CPU busy time over target */
-	GOV_SHED_MEM_PRESSURE = 3, /* OOM precedence: memory wins (S4.2) */
-	GOV_SHED_OWNER_CAP = 4     /* bounded by explicit owner menu setting */
+	GOV_SHED_MEM_PRESSURE = 3  /* OOM precedence: memory wins (S4.2) */
 } gov_shed_reason_t;
 
 /* Per-lever configuration and current decision inside gov_plan_t.
- * visual_weight and gameplay_weight carry tunable owner impact weights
- * used to order sheds (lower weight sheds first); they are never
- * hardcoded inside this header. `flags` is opaque to this header and
+ * visual_weight and gameplay_weight carry the owner's ratified impact
+ * scores (visual 0-5, gameplay 0-5; exact per-lever table in
+ * docs/modules/governor.md) and are validated to that range below;
+ * shed order is emergent from est_saving_us weighted by these scores,
+ * never from a cap tier. max_step is only the lever's natural
+ * hardware/menu step count. `flags` is opaque to this header and
  * reserved for Phase B4b glue negotiation. */
 typedef struct gov_lever_cfg_s {
 	uint8_t lever_id;         /* gov_lever_id_t */
-	uint8_t owner_max_step;   /* owner ceiling; governor cannot exceed */
-	uint8_t current_step;     /* active step: 0 = full, <= owner_max_step */
+	uint8_t max_step;         /* natural hardware/menu step count */
+	uint8_t current_step;     /* active step: 0 = full, <= max_step */
 	uint8_t shed_reason;      /* gov_shed_reason_t */
-	uint16_t visual_weight;   /* tunable owner visual-impact weight */
-	uint16_t gameplay_weight; /* tunable owner gameplay-impact weight */
-	uint32_t est_saving_us;   /* predicted saving per step (pf_tsc_us) */
+	uint16_t visual_weight;   /* owner visual-impact score, 0-5 */
+	uint16_t gameplay_weight; /* owner gameplay-impact score, 0-5 */
+	uint32_t est_saving_us;   /* rolling 3-frame median measured cost /
+	                           * predicted saving per step (pf_tsc_us) */
 	uint32_t flags;           /* opaque glue bits, not validated */
 } gov_lever_cfg_t;
 
@@ -90,8 +101,8 @@ typedef struct gov_plan_s {
 _Static_assert(sizeof(gov_lever_cfg_t) == 16, "gov_lever_cfg_t layout");
 _Static_assert(offsetof(gov_lever_cfg_t, lever_id) == 0,
 	       "gov_lever_cfg_t.lever_id offset");
-_Static_assert(offsetof(gov_lever_cfg_t, owner_max_step) == 1,
-	       "gov_lever_cfg_t.owner_max_step offset");
+_Static_assert(offsetof(gov_lever_cfg_t, max_step) == 1,
+	       "gov_lever_cfg_t.max_step offset");
 _Static_assert(offsetof(gov_lever_cfg_t, current_step) == 2,
 	       "gov_lever_cfg_t.current_step offset");
 _Static_assert(offsetof(gov_lever_cfg_t, shed_reason) == 3,
@@ -105,7 +116,7 @@ _Static_assert(offsetof(gov_lever_cfg_t, est_saving_us) == 8,
 _Static_assert(offsetof(gov_lever_cfg_t, flags) == 12,
 	       "gov_lever_cfg_t.flags offset");
 
-_Static_assert(sizeof(gov_plan_t) == 168, "gov_plan_t layout");
+_Static_assert(sizeof(gov_plan_t) == 152, "gov_plan_t layout");
 _Static_assert(offsetof(gov_plan_t, seq) == 0, "gov_plan_t.seq offset");
 _Static_assert(offsetof(gov_plan_t, frame_id) == 4,
 	       "gov_plan_t.frame_id offset");
@@ -127,7 +138,8 @@ _Static_assert(offsetof(gov_plan_t, levers) == 24,
 	       "gov_plan_t.levers offset");
 
 /* Fail-closed per-lever validation (backbone.md S5): non-null, enum
- * fields in bounds, and current_step <= owner_max_step.
+ * fields in bounds, impact scores within the ratified 0-5 range, and
+ * current_step <= max_step.
  * Returns 1 when valid, 0 otherwise. Pure: mutates no state. */
 static inline int gov_lever_cfg_valid(const gov_lever_cfg_t *c)
 {
@@ -135,9 +147,11 @@ static inline int gov_lever_cfg_valid(const gov_lever_cfg_t *c)
 		return 0;
 	if (c->lever_id > (uint8_t)GOV_LEV_AI)
 		return 0;
-	if (c->shed_reason > (uint8_t)GOV_SHED_OWNER_CAP)
+	if (c->shed_reason > (uint8_t)GOV_SHED_MEM_PRESSURE)
 		return 0;
-	if (c->current_step > c->owner_max_step)
+	if (c->visual_weight > 5u || c->gameplay_weight > 5u)
+		return 0;
+	if (c->current_step > c->max_step)
 		return 0;
 	return 1;
 }
@@ -155,7 +169,7 @@ static inline int gov_plan_valid(const gov_plan_t *p)
 		return 0;
 	if (p->reserved != 0u)
 		return 0;
-	if (p->active_shed_reason > (uint8_t)GOV_SHED_OWNER_CAP)
+	if (p->active_shed_reason > (uint8_t)GOV_SHED_MEM_PRESSURE)
 		return 0;
 	if (p->lever_count > (uint8_t)GOV_LEVER_COUNT)
 		return 0;
