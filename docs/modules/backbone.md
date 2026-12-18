@@ -96,6 +96,7 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
   - Ingestion (write-only from callers): `PF_*` site macros, `pf_wait_add(id, cycles)`, `pf_gpu_sample(const pf_gpu_sample_t *)`, `pf_frame_close()`, `pf_window_close()`. Replaces direct ASM writes into `pf_c_pace`, `pf_c_ovl`, `OCC_pf_s_vbl`, `pf_ps`, `pf_pn`, `pf_gph_us`, `pf_gph_cpu`.
   - Control: `pf_cal_boot()`, `pf_cal_tick()`, `pf_pmc_boot()`, `pf_pmc_acquire()` / `pf_pmc_release()`.
   - Overlay formatter: `pf_ov_sync()`, `pf_ov_cycle()`, `pf_ov_build(const pf_ov_state_t *snap)` (snapshot eliminates direct reads of `governor` and `culler` globals).
+  - **Shared consumer expansion (intra-frame telemetry):** `profiling` expands as the single measurement producer for all backbone consumers — including **intra-frame measurements** of transient buffer lifetimes and high-water marks (for `memory` elastic sizing & aliasing), per-pass stall/wait durations and dependency timing (for `scheduler` reordering/pipelining), and CPU/GPU headroom (for `governor`).
 - **Read-only view:** `pf_get_us(id)`, `pf_get_mean(id)`, `pf_get_jit(id)`, `pf_get_phase_us(ph)`, `pf_get_mem_stats()`.
 
 ### §3.4 L1 — `recovery` (Dev & Playtest Only — `0 B` Release)
@@ -119,7 +120,8 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
 - **Phase-1 scope (CPU DAG first):**
   1. Model current frame passes and explicit producer→consumer dependencies.
   2. Order ready CPU work to reduce GPU starve immediately.
-  3. Expose typed **slot hooks** (`SCHED_SLOT_N_PLUS_1_*`) so future offloaded occlusion/readback passes plug in without changing `frame` or `memory`.
+  3. **Stall & wait ownership rule:** Any function or pass that introduces a CPU/GPU stall, fence wait, or readback wait surfaced in benchmarks/profiling **must** be moved into or coordinated through `scheduler` so it can be reordered or pipelined across other work rather than stalling inline.
+  4. Expose typed **slot hooks** (`SCHED_SLOT_N_PLUS_1_*`) so future offloaded occlusion/readback passes plug in without changing `frame` or `memory`.
 - **API contract:**
   - `sched_frame_begin(u32 frame_seq, const fc_win_t *win)` — binds lifetime tags/slots for the window.
   - `sched_safe_point()` — executes the serial `D-arch-162` chain (`§4.1`).
@@ -215,4 +217,5 @@ Per PM convention (preventing missing-spec gaps like `#987` §1.1):
 
 | Rev | Date (UTC) | PR / Issue | Summary |
 |---|---|---|---|
-| v0.1 | 2026-12-18 | `#477` / `task-145` | Initial living spec capturing ratified owner decisions (L0 `boot`/`hal`, top-level `scheduler` with CPU DAG + N+1 hooks, `src/occ.c` unity build retained, universal `memory` contracts with OOM precedence, dev/playtest-only `recovery`). Pending owner + PM sign-off. |
+| v0.1 | 2026-12-18 | `#477` / `task-145` | Initial living spec capturing ratified owner decisions (L0 `boot`/`hal`, top-level `scheduler` with CPU DAG + N+1 hooks, `src/occ.c` unity build retained, universal `memory` contracts with OOM precedence, dev/playtest-only `recovery`). Merged in PR `#1027`. |
+| v0.2 | 2026-12-18 | `#477` | Added `scheduler` stall/wait ownership rule (benchmark-surfaced stalls/waits move into `scheduler` for reordering/pipelining) and `profiling` intra-frame consumer expansion (buffer lifetimes/HWMs for `memory`, pass stall/dependency timings for `scheduler`). |
