@@ -32,6 +32,7 @@
  * (written before read in every phase it is live, as stock does with each of these targets); nothing is allocated per frame.
  * Telemetry (TELEM, rt74_srt = every SetRenderTarget): binds per header, bytes of the arena under the targets bound in a frame (union
  * of their slots), its maximum. */
+#include "mem_contract.h"                 /* #477 Phase B3b: universal memory contract types (mem_stats_t snapshot below) */
 #pragma GCC push_options
 #pragma GCC optimize("Os")                /* cold: mode switches only (telem: + one lookup per SetRenderTarget) */
 #define AR_P_MIR   1u                     /* the mirror window (before the main window begin) */
@@ -73,6 +74,15 @@ u8 arena_app;                             /* the knob value the last arena_switc
                                            * not with arena_act: a refused / failed arena must not re-run the Halo side at every request) */
 u32 arena_st[AR_ST_N] __attribute__((aligned(4)));
 static u32 ar_va, ar_bytes;
+/* #477 Phase B3b contract view of this pool (backbone.md S3.2/S5): capacity = the arena block while active, used = the live
+ * mm_batch_get grant inside it (the Q/RT slots are layout, not grants), high_water = peak used since boot, degraded/refused
+ * counted at the grant site. This pool only -- not total RAM. Refreshed on activation, grant and release; read-only outside. */
+static mem_stats_t mem_stat_snap __attribute__((aligned(4)));
+static void mem_stat_refresh(void);
+/* Backing-store boundary: Z: through the memory manager is the only disk backing ever allowed, never E:. mem_contract.h has
+ * no backing field yet, so the values live here; MEM_BACKING_Z is the sole disk value and anything else fails closed. */
+enum mem_backing_e { MEM_BACKING_NONE = 0, MEM_BACKING_Z = 1 };
+u32 mem_backing_ok(u32 backing) { return backing == MEM_BACKING_NONE || backing == MEM_BACKING_Z; }
 static struct ar_slot ar_s[AR_NSLOT] __attribute__((aligned(4)));
 static struct gsurf ar_h[AR_NH] __attribute__((aligned(4)));
 static u32 ar_lrel[AR_NH] __attribute__((aligned(4)));                /* a surface header's Data - its texture's (RT 6 levels) */
@@ -151,6 +161,7 @@ static void ar_take(void)
         if (GC_RELEASE(t)) arena_st[AR_ST_LEAK]++;                  /* (0 = destroyed: its memory is back with the kernel) */
     }
     arena_act = 1;
+    mem_stat_refresh();
 }
 
 /* arena off (knob 0, or the block could not be made): the stock RT 2..6 again, exactly as rasterizer_initialize makes them; the quarter
@@ -188,6 +199,7 @@ static u32 ar_give(void)
     ar_va = ar_bytes = 0;
     AR_G(0x2E35ACu) = 0; AR_G(0x2E35B4u) = 0;
     arena_act = 0; arena_st[AR_ST_ACT] = 0; arena_st[AR_ST_BYTES] = 0;
+    mem_stat_refresh();
     return 1;
 }
 
@@ -310,6 +322,20 @@ static struct mm_set mm_s[2] __attribute__((aligned(4))) = { { 0xFFFFFFFFu, 0, M
 static struct gsurf *mm_th(const struct mm_set *s, u8 out) { return &s->t[out < 16u ? out : s->nb + (out - 16u)]; }
 static u16 mm_gen = 1u, mm_live_gen;      /* the one batch grant: gen of the live grant (0 = none) */
 static u32 mm_loff, mm_lbytes;            /* its range in the block */
+static void mem_stat_refresh(void)
+{
+    mem_stat_snap.capacity_bytes = arena_act ? ar_bytes : 0u;
+    mem_stat_snap.used_bytes = arena_act && mm_live_gen ? mm_lbytes : 0u;
+    if (mem_stat_snap.used_bytes > mem_stat_snap.high_water_bytes)
+        mem_stat_snap.high_water_bytes = mem_stat_snap.used_bytes;
+}
+const mem_stats_t *mem_stat_current(void) { return &mem_stat_snap; }
+/* Transient aliasing (backbone.md S3.2): two phase masks may share bytes only when both are non-empty and disjoint;
+ * an empty mask fails closed, so scheduler/shadow clients never alias on an undeclared lifetime. */
+u32 mem_alias_compatible(uint16_t mask_a, uint16_t mask_b)
+{
+    return mask_a != 0 && mask_b != 0 && (mask_a & mask_b) == 0;
+}
 
 u32 mm_q_live(void)
 {
@@ -319,6 +345,7 @@ static void mm_mode(void)                 /* res_halo_apply on a real switch (ar
 {
     mm_s[0].off = mm_s[1].off = 0xFFFFFFFFu; mm_s[0].h = mm_s[1].h = 0;
     mm_gen++; mm_live_gen = 0;
+    mem_stat_refresh();                   /* activation: capacity is the (re)built block, no grant survives a mode switch */
 }
 static u32 mm_isz(u8 out) { return out < 16u ? 128u : 64u; }
 /* R5G6B5 swizzled header over block offset off; Format cloned from Halo's own RT 2. */
@@ -394,7 +421,7 @@ static void mm_check_bind(const struct mm_set *s)                   /* I3 (arena
 #define MM_GR __attribute__((target("general-regs-only")))
 MM_GR void mm_frame(void)
 {
-    if (mm_live_gen) { mm_st[MM_I4]++; mm_live_gen = 0; }          /* I4: a per-frame grant alive at the frame boundary */
+    if (mm_live_gen) { mm_st[MM_I4]++; mm_live_gen = 0; mem_stat_snap.used_bytes = 0; }   /* I4: a per-frame grant alive at the frame boundary (one store: general-regs-only) */
     mm_st[MM_CK_FRAME]++; mm_st[MM_CK_WSEQ] = 0; mm_st[MM_CK_FMIRW] = 0;
 }
 MM_GR void mm_window(u32 params)
@@ -497,12 +524,14 @@ enum mm_err mm_batch_get(struct mm_batch *bt, mm_grant *g)
 #ifdef TELEM
         MM_ST(f, MM_REF)++;
 #endif
+        mem_stat_snap.refused_count++; mem_stat_refresh();
         return MM_E_OFF;
     }
     if (!(h = mm_span(qlive, &lo))) {
 #ifdef TELEM
         MM_ST(f, MM_REF)++;
 #endif
+        mem_stat_snap.refused_count++; mem_stat_refresh();
         return MM_E_FULL;
     }
     bt->h = (u16)h; bt->set = (u8)qlive;
@@ -525,6 +554,8 @@ enum mm_err mm_batch_get(struct mm_batch *bt, mm_grant *g)
     mm_lbytes = 256u * h; mm_loff = lo;
     if (++mm_gen == 0) mm_gen = 1u;
     mm_live_gen = mm_gen; g->gen = mm_gen; g->idx = (u16)(1u + qlive);
+    if (bt->demoted || bt->dropped) mem_stat_snap.degraded_count++;   /* granted below the all-128 target */
+    mem_stat_refresh();
 #ifdef TELEM
     MM_ST(f, MM_KEPT) += bt->kept; MM_ST(f, MM_DEM) += bt->demoted; MM_ST(f, MM_DROP) += bt->dropped; MM_ST(f, MM_BYTES) += mm_lbytes;
     MM_ST(f, MM_H) = h; MM_ST(f, MM_RND) += bt->rounds; if (bt->rounds > MM_ST(f, MM_RNDMAX)) MM_ST(f, MM_RNDMAX) = bt->rounds;
@@ -548,6 +579,7 @@ void mm_put(mm_grant g)
     }
 #endif
     mm_live_gen = 0;
+    mem_stat_refresh();
 }
 
 #ifdef TELEM
