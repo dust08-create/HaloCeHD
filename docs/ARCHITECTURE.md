@@ -5,13 +5,17 @@ This is a map of the current curated source and the contracts for changing it.
 sections state the local requirements and identify enforcement gaps. A binding design is not evidence that its
 implementation or hardware acceptance is complete. Each living module document
 uses the same eight headings and names source files or symbols for code facts.
+For the eight core backbone modules (`boot`, `hal`, `memory`, `profiling`,
+`recovery`, `governor`, `scheduler`, `frame`), [backbone](modules/backbone.md)
+is the canonical living architectural and interface spec (ratified design in
+`#477`; implementation phased in `#477` Phases B–C).
 
 ## Module map
 
 [modules.json](modules/modules.json) gives file globs to tools and the living-doc
 check. Each file under `src` has exactly one owner. The previous
 broad GPU/tooling groups are split along responsibilities already present in code;
-no scheduler implementation is invented. Most legacy C is still included into
+backbone module contracts live in [backbone](modules/backbone.md) (dedicated top-level `scheduler` design ratified in `#477`, implementation phased in Phases B–C). Most legacy C is still included into
 `src/occ.c`; only the new feature/HAL objects are separately compiled
 (`src/recipe/sources.tsv`, roles feature and hal).
 
@@ -22,7 +26,7 @@ no scheduler implementation is invented. Most legacy C is still included into
 | [shadows](modules/shadows.md) | shadow blur/receiver optimization | `shd_walk_begin`, `shd_blur_wanted`, `shd_rdraw` |
 | [gpu](modules/gpu.md) | D3D ownership, command helpers, display modes | `gown_begin/end`, `gsurf_*`, `res_switch` |
 | [memory](modules/memory.md) | offscreen arena, frame-buffer pool, dev memory accounting | `arena_switch`, `ar_place`, `fb_pool_init` |
-| [governor](modules/governor.md) | cost judgment and amount-of-work levers | `gov_frame`, `gov_frame`, `lr_ord` |
+| [governor](modules/governor.md) | cost judgment and amount-of-work levers | `gov_frame`, `lr_ord` |
 | [frame](modules/frame.md) | simulation/render interpolation, tick work and pacing | `ip_*`, `nmx_*`, `fa_*`, `present_hook` |
 | [dev](modules/dev.md) | telemetry, profiler, recorder, diagnostics and shared overlays | `tl_*`, `prof_isr`, `fr_frame`, `burst_post` |
 | [playtest](modules/playtest.md) | tester snapshots and build identity | `pt_frame`, `pt_state_fmt` |
@@ -57,7 +61,7 @@ The code map is generated per build by `h7 map` into the git-ignored `builds/cod
 | execution-path result and pending switch | GEAA | `gov_seam_path`, `gov_seam_hyw`, `seam_hyb_pend` tell governor what can change |
 | GPU state and recorded-command generations | GPU | every feature uses `gown_begin/end`; `gown_bump` invalidates `pbj_*` replay |
 | offscreen placement / fit | memory | `ar_place` and `ar_hdr`; future elastic requests report granted/degraded/blocked/refused |
-| pass ordering / deadline placement | separate scheduler direction | no separate implementation exists; legacy policy remains in `gov.c` and GEAA |
+| pass ordering / deadline placement | `scheduler` ([backbone](modules/backbone.md) v0.2) | ratified top-level module owning CPU DAG + GPU N+1 slot hooks and benchmark-surfaced stalls/waits, with universal `memory` routing and `profiling` intra-frame lifetime/stall consumers (phased in `#477` Phases B–C; legacy policy remains in `gov.c` and GEAA until migrated) |
 | performance-affecting quality reduction | governor | memory may report constraints but cannot silently choose a visual lever |
 | shadow receiver decisions / caster cull | shadows / culler respectively | 0x6B04B chains `shd_t_rdraw` → `o3_sub` → stock 0x7A3D0; 0x5A98E belongs to culler |
 | exact stock layouts / unsafe casts | stock | HAL/features use `stk_*`; legacy raw accesses remain outside the migrated subset |

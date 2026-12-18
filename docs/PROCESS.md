@@ -6,7 +6,7 @@ How work reaches this repository: the owner's decisions about the working loop t
 
 - D-proc-76 / D-proc-77 / D-proc-49: this GitHub repository is the only code home; work happens on branches and lands by pull request; no second copy or layout is kept that could be mistaken for the source.
 - D-proc-29: tickets are GitHub issues here, in public, so write them accordingly; README stays minimal until the V2 release; the owner's verbatim log stays local.
-- D-proc-31: docs are minimal: AGENTS, INVARIANTS, this page, ARCHITECTURE, one living document per module and the generated code map (not committed; `h7 map [TAG]`, with `docs/codemap/descriptions.tsv` as its hand-written input).
+- D-proc-31: docs are minimal: AGENTS, INVARIANTS, this page, ARCHITECTURE, one living document per module, `docs/modules/backbone.md` as the single living architectural spec for the backbone modules (enforced mechanically by `h7 gate` `backbone-sync`), and the generated code map (not committed; `h7 map [TAG]`, with `docs/codemap/descriptions.tsv` as its hand-written input).
 - D-proc-44 / D-proc-87: one ticket, one pull request; large work is a parent issue with one child per slice; close superseded issues with a reason, mark duplicates.
 - D-proc-50: anything that stacks (builds, captures, worktrees) is cleaned periodically (`h7 tidy`, `xbx gc`); local evidence is kept.
 - D-proc-75: an existing test method (for example the active-camo toggle) is recorded in the RE ledger and its module's document, so it is not rediscovered.
