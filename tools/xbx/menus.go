@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"sort"
@@ -30,16 +29,16 @@ type MenuStep struct {
 func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
 	out := map[string][]MenuStep{}
 	for i, r := range rows {
-		where := fmt.Sprintf("data/menus.tsv row %d", i+1)
+		where := xsp("data/menus.tsv row %d", i+1)
 		n, err := strconv.Atoi(r["step"])
 		if r["route"] == "" || err != nil || n < 1 {
-			return nil, fmt.Errorf("%s: route and a step number from 1 are required", where)
+			return nil, xef("%s: route and a step number from 1 are required", where)
 		}
 		st := MenuStep{Route: r["route"], N: n, Expect: r["expect"], After: r["after"], Note: r["note"]}
 		if r["settle"] != "" {
 			ms, err := strconv.Atoi(r["settle"])
 			if err != nil || ms < 0 || ms > 20000 {
-				return nil, fmt.Errorf("%s: settle %q: want milliseconds, 0 to 20000", where, r["settle"])
+				return nil, xef("%s: settle %q: want milliseconds, 0 to 20000", where, r["settle"])
 			}
 			st.Settle = time.Duration(ms) * time.Millisecond
 		}
@@ -48,7 +47,7 @@ func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
 			k := 1
 			if hasRep {
 				if k, err = strconv.Atoi(rep); err != nil || k < 1 || k > 14 {
-					return nil, fmt.Errorf("%s: press %q: want NAME*N with N 1 to 14", where, tok)
+					return nil, xef("%s: press %q: want NAME*N with N 1 to 14", where, tok)
 				}
 			}
 			for j := 0; j < k; j++ {
@@ -61,7 +60,7 @@ func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
 		sort.Slice(v, func(a, b int) bool { return v[a].N < v[b].N })
 		for i, s := range v {
 			if s.N != i+1 {
-				return nil, fmt.Errorf("data/menus.tsv route %q: steps must be numbered 1, 2, 3 ... (found %d at position %d)", k, s.N, i+1)
+				return nil, xef("data/menus.tsv route %q: steps must be numbered 1, 2, 3 ... (found %d at position %d)", k, s.N, i+1)
 			}
 		}
 	}
@@ -100,7 +99,7 @@ type MenuFail struct {
 }
 
 func (e *MenuFail) Error() string {
-	m := fmt.Sprintf("menu route %q step %d: %s (wanted screen %q, found %q)", e.Route, e.Step, e.Why, e.Want, e.Found)
+	m := xsp("menu route %q step %d: %s (wanted screen %q, found %q)", e.Route, e.Step, e.Why, e.Want, e.Found)
 	if e.Look != "" {
 		m += "; picture of it: " + e.Look
 	}
@@ -143,7 +142,7 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 			}
 			before = sc.ID
 			if !ok {
-				return logs, &MenuFail{st.Route, st.N, st.Expect, sc.ID, snap(fmt.Sprintf("menufail_%s_%d", st.Route, st.N)), "not on the screen the step starts from"}
+				return logs, &MenuFail{st.Route, st.N, st.Expect, sc.ID, snap(xsp("menufail_%s_%d", st.Route, st.N)), "not on the screen the step starts from"}
 			}
 		}
 		var seq []PadState
@@ -180,14 +179,14 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 				l.After = sc.ID
 			}
 			if !ok {
-				return logs, &MenuFail{st.Route, st.N, st.After, sc.ID, snap(fmt.Sprintf("menufail_%s_%d", st.Route, st.N)), "the screen did not change as expected after the press"}
+				return logs, &MenuFail{st.Route, st.N, st.After, sc.ID, snap(xsp("menufail_%s_%d", st.Route, st.N)), "the screen did not change as expected after the press"}
 			}
 		}
 		if st.Settle > 0 {
 			time.Sleep(st.Settle)
 		}
 		if look {
-			l.Look = snap(fmt.Sprintf("menu_%s_%d", st.Route, st.N))
+			l.Look = snap(xsp("menu_%s_%d", st.Route, st.N))
 		}
 		logs = append(logs, l)
 		if logf != nil {

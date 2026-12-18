@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -71,7 +70,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 				if *idw != "" {
 					v, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(*idw), "0x"), 16, 32)
 					if err != nil {
-						return c.Refuse("bad-idw", fmt.Sprintf("--idw %q is not a hex word (read it with: xbx peek ks_idw)", *idw))
+						return c.Refuse("bad-idw", xsp("--idw %q is not a hex word (read it with: xbx peek ks_idw)", *idw))
 					}
 					idwV, hasIdw = uint32(v), true
 				}
@@ -113,10 +112,10 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 				var b strings.Builder
 				code := ExitOK
 				if t != nil {
-					fmt.Fprintf(&b, "# tag %s (%s)\n", t.Tag, strings.Join(t.Sources, ", "))
+					xfp(&b, "# tag %s (%s)\n", t.Tag, strings.Join(t.Sources, ", "))
 				}
 				if kt != nil {
-					fmt.Fprintf(&b, "# %s (%s)\n", kinfo, strings.Join(kt.Sources, ", "))
+					xfp(&b, "# %s (%s)\n", kinfo, strings.Join(kt.Sources, ", "))
 				}
 				for _, q := range pos {
 					r := result{Query: q, Hits: []hit{}}
@@ -128,7 +127,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					if isHex {
 						a, err := strconv.ParseUint(q[2:], 16, 32)
 						if err != nil {
-							return c.Refuse("bad-address", fmt.Sprintf("%q is not a hex address", q))
+							return c.Refuse("bad-address", xsp("%q is not a hex address", q))
 						}
 						if s, off, ok := t.Nearest(uint32(a)); ok && off <= uint32(maxGap) {
 							r.Hits = append(r.Hits, hit{s, off})
@@ -144,16 +143,16 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					if len(r.Hits) == 0 {
 						code = ExitFailed
 						if isHex {
-							fmt.Fprintf(&b, "%s: no symbol within %d bytes below it\n", q, maxGap)
+							xfp(&b, "%s: no symbol within %d bytes below it\n", q, maxGap)
 						} else {
-							fmt.Fprintf(&b, "%s: no match\n", q)
+							xfp(&b, "%s: no match\n", q)
 						}
 					}
 					for _, h := range r.Hits {
 						if isHex {
-							fmt.Fprintf(&b, "%s = %s+0x%x  [%s %s]\n", q, h.Name, h.Offset, h.Src, h.Kind)
+							xfp(&b, "%s = %s+0x%x  [%s %s]\n", q, h.Name, h.Offset, h.Src, h.Kind)
 						} else {
-							fmt.Fprintf(&b, "0x%08x  %s  [%s %s]\n", h.Addr, h.Name, h.Src, h.Kind)
+							xfp(&b, "0x%08x  %s  [%s %s]\n", h.Addr, h.Name, h.Src, h.Kind)
 						}
 					}
 					results = append(results, r)

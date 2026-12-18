@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -101,10 +100,10 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 					}
 					var b strings.Builder
 					for _, k := range res.Skipped {
-						fmt.Fprintf(&b, "skipped %s (the local copy is identical)\n", k)
+						xfp(&b, "skipped %s (the local copy is identical)\n", k)
 					}
 					if len(res.Files) > 0 {
-						fmt.Fprintf(&b, "got %d files, %d bytes: %s\n", len(res.Files), res.Stats.Bytes, res.Stats.String())
+						xfp(&b, "got %d files, %d bytes: %s\n", len(res.Files), res.Stats.Bytes, res.Stats.String())
 					}
 					return c.emitXfer(len(res.Files), res.Skipped, res.Stats, M{"files": res.Files}, &b)
 				})

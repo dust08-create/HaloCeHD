@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,7 +100,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 							return c.RefuseErr("outside-owning-folder", err)
 						}
 						if o, dup := seen[f.Remote]; dup {
-							return c.Refuse("duplicate", fmt.Sprintf("%s and %s would both be %s on the console", o, f.Local, f.Remote))
+							return c.Refuse("duplicate", xsp("%s and %s would both be %s on the console", o, f.Local, f.Remote))
 						}
 						seen[f.Remote] = f.Local
 						files = append(files, f)
@@ -113,7 +112,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 				var total int64
 				for _, f := range files {
 					if bootFile(f.Remote) && !*bootOK {
-						return c.Refuse("boot-file", fmt.Sprintf("%s is a boot file: a raw put could replace what the console boots. --boot-file allows it", f.Remote))
+						return c.Refuse("boot-file", xsp("%s is a boot file: a raw put could replace what the console boots. --boot-file allows it", f.Remote))
 					}
 					total += f.Size
 				}
@@ -124,10 +123,10 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					var b strings.Builder
 					var rows []M
 					for _, f := range files {
-						fmt.Fprintf(&b, "%s -> %s (%d bytes, crc32 %08x)\n", f.Local, f.Remote, f.Size, f.CRC)
-						rows = append(rows, M{"local": f.Local, "remote": f.Remote, "size": f.Size, "crc32": fmt.Sprintf("%08x", f.CRC)})
+						xfp(&b, "%s -> %s (%d bytes, crc32 %08x)\n", f.Local, f.Remote, f.Size, f.CRC)
+						rows = append(rows, M{"local": f.Local, "remote": f.Remote, "size": f.Size, "crc32": xsp("%08x", f.CRC)})
 					}
-					fmt.Fprintf(&b, "%d files, %d bytes; nothing sent (--dry-run)\n", len(files), total)
+					xfp(&b, "%d files, %d bytes; nothing sent (--dry-run)\n", len(files), total)
 					c.Emit(M{"ok": true, "dry_run": true, "files": rows, "bytes": total}, b.String())
 					return ExitOK
 				}
@@ -143,20 +142,20 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					var b strings.Builder
 					writeRotated(&b, rotated)
 					for _, k := range res.Skipped {
-						fmt.Fprintf(&b, "skipped %s (already the same on the console)\n", k)
+						xfp(&b, "skipped %s (already the same on the console)\n", k)
 					}
 					if res.Files == 0 {
-						fmt.Fprintf(&b, "nothing to send: all %d files are already on the console\n", len(files))
+						xfp(&b, "nothing to send: all %d files are already on the console\n", len(files))
 					} else {
 						if res.Resumed {
-							fmt.Fprintf(&b, "continued the put job the console still held\n")
+							xfp(&b, "continued the put job the console still held\n")
 						}
-						fmt.Fprintf(&b, "put %d files, %d bytes: %s\n", res.Files, res.Stats.Bytes, res.Stats.String())
+						xfp(&b, "put %d files, %d bytes: %s\n", res.Files, res.Stats.Bytes, res.Stats.String())
 					}
 					for _, f := range files { // #823: the symbols of a build on the console stay under agent/syms/<tag>/
 						if t := xbeTag(f.Remote); t != "" && keepDeploySyms(filepath.Dir(f.Local), t) {
 							noteConsoleTag("put:"+strings.ToLower(f.Remote), t, t)
-							fmt.Fprintf(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
+							xfp(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
 						}
 					}
 					return c.emitXfer(res.Files, res.Skipped, res.Stats, M{"files": res.Files, "resumed": res.Resumed, "stream_bytes": res.Total}, &b)
@@ -184,7 +183,7 @@ func (c *Ctx) TransferFail(s *Session, err error, what string) int {
 
 func writeRotated(b *strings.Builder, rotated []string) {
 	for _, k := range rotated {
-		fmt.Fprintf(b, "removed %s (the oldest, over the folder's cap)\n", k)
+		xfp(b, "removed %s (the oldest, over the folder's cap)\n", k)
 	}
 }
 

@@ -91,7 +91,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 				want := Lock{Holder: h, Ticket: c.Ticket, PID: *pid, Taken: now.Unix(), Expires: now.Add(life).Unix()}
 				var res takeResult
 				if *wait > seatWaitMax {
-					fmt.Fprintf(os.Stderr, "xbx: note: --wait is in seconds and capped at %d; repeat the command to keep your place in the queue\n", seatWaitMax)
+					xfp(os.Stderr, "xbx: note: --wait is in seconds and capped at %d; repeat the command to keep your place in the queue\n", seatWaitMax)
 				}
 				if *wait > 0 {
 					res, err = env.TakeWait(want, env.bookSeat, waitCap(*wait), func(m string) { fmt.Fprintln(os.Stderr, "xbx: "+m) })
@@ -102,15 +102,15 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 					return c.FailErr(err)
 				}
 				if res.Queue != nil {
-					return c.Refuse("seat-queued", fmt.Sprintf("ticket %s is waiting for the console seat and asked first; use --wait SECS to queue behind it", res.Queue.Ticket),
+					return c.Refuse("seat-queued", xsp("ticket %s is waiting for the console seat and asked first; use --wait SECS to queue behind it", res.Queue.Ticket),
 						M{"queued_ticket": res.Queue.Ticket})
 				}
 				if res.Held != nil {
 					l := res.Held
 					extra := M{"holder": l.Holder, "ticket": l.Ticket, "pid": l.PID, "expires": l.Expires, "idle_s": env.Now().Unix() - l.LastActive()}
-					msg := fmt.Sprintf("the console seat is held by %q for ticket %s (pid %d), expires in %s; %s", l.Holder, l.Ticket, l.PID, time.Until(time.Unix(l.Expires, 0)).Round(time.Second), env.ETA(l))
+					msg := xsp("the console seat is held by %q for ticket %s (pid %d), expires in %s; %s", l.Holder, l.Ticket, l.PID, time.Until(time.Unix(l.Expires, 0)).Round(time.Second), env.ETA(l))
 					if res.Pos > 0 {
-						msg += fmt.Sprintf("; you are number %d in the queue (repeat seat take --wait to keep your place)", res.Pos)
+						msg += xsp("; you are number %d in the queue (repeat seat take --wait to keep your place)", res.Pos)
 						extra["queue_pos"] = res.Pos
 					}
 					return c.Refuse("seat-held", msg, extra)
@@ -120,7 +120,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 					verb = "renewed"
 				}
 				c.Emit(M{"ok": true, "seat": verb, "holder": h, "ticket": c.Ticket, "pid": *pid, "expires": res.Lock.Expires},
-					fmt.Sprintf("seat %s: holder %s, ticket %s, expires %s\n", verb, h, c.Ticket, time.Unix(res.Lock.Expires, 0).Format("15:04:05")))
+					xsp("seat %s: holder %s, ticket %s, expires %s\n", verb, h, c.Ticket, time.Unix(res.Lock.Expires, 0).Format("15:04:05")))
 				return ExitOK
 			}
 		},

@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"strings"
 )
 
@@ -110,7 +109,7 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 						res, e = s.Restore(*stock, *prev, progress)
 					} else {
 						if !img.Dev {
-							progress(fmt.Sprintf("WARNING: %s is a %s build (no xl link): after the restart xbx cannot reach the console; the way back is FTP", img.Tag, img.Flavour))
+							progress(xsp("WARNING: %s is a %s build (no xl link): after the restart xbx cannot reach the console; the way back is FTP", img.Tag, img.Flavour))
 						}
 						res, e = s.Install(img, *unproven, progress)
 					}
@@ -119,13 +118,13 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 					}
 					var b strings.Builder
 					for _, st := range res.Steps {
-						fmt.Fprintf(&b, "%s: %s\n", st.Step, st.Note)
+						xfp(&b, "%s: %s\n", st.Step, st.Note)
 					}
 					switch res.State {
 					case "installed":
-						fmt.Fprintf(&b, "installed %s as default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag %s (xbx reboot is a cold start that ends at the dashboard and needs a person); backups live in builds/ (or xbx install --restore --stock for the stock game).\n", img.Tag, res.CRC, res.Size, img.Tag)
+						xfp(&b, "installed %s as default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag %s (xbx reboot is a cold start that ends at the dashboard and needs a person); backups live in builds/ (or xbx install --restore --stock for the stock game).\n", img.Tag, res.CRC, res.Size, img.Tag)
 					case "restored":
-						fmt.Fprintf(&b, "restored default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag TAG (TAG: the build that default.xbe now is; xbx reboot is a cold start that ends at the dashboard and needs a person).\n", res.CRC, res.Size)
+						xfp(&b, "restored default.xbe (crc32 %s, %d bytes). Start it with: xbx relaunch default.xbe --tag TAG (TAG: the build that default.xbe now is; xbx reboot is a cold start that ends at the dashboard and needs a person).\n", res.CRC, res.Size)
 					}
 					c.Detail = res.State
 					m := M{"ok": true, "state": res.State, "crc32": res.CRC, "size": res.Size, "steps": res.Steps}
@@ -167,9 +166,9 @@ func (c *Ctx) runInstallShow(s *Session) int {
 		}
 		what := s.knownBuilds(fi)
 		if fi.OK {
-			fmt.Fprintf(&b, "%-16s %s: crc32 %08x, %d bytes: %s\n", r.name, r.path, fi.CRC, fi.Size, what)
+			xfp(&b, "%-16s %s: crc32 %08x, %d bytes: %s\n", r.name, r.path, fi.CRC, fi.Size, what)
 		} else if r.path == instTarget {
-			fmt.Fprintf(&b, "%-16s %s: missing\n", r.name, r.path)
+			xfp(&b, "%-16s %s: missing\n", r.name, r.path)
 		}
 		m[strings.ReplaceAll(r.name, " ", "_")] = M{"path": r.path, "present": fi.OK, "crc32": crcKey(fi.CRC), "size": fi.Size, "is": what}
 	}

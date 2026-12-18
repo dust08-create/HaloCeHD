@@ -1,5 +1,10 @@
 package main
 
+import (
+	"hash/crc32"
+	"strings"
+)
+
 // crash_rb: pure decode of the #763 recovery block (H7RB) and shell cells (#987 S1). RB is
 // 16 B in the kernel's STICKY slack: 'H7RB', fails, cause|stage<<16, healthy (1). rl_stk_in[4]
 // is rl_boot's kernel_init copy (previous boot); wrong magic = zero. Constants mirror kern.c.
@@ -61,7 +66,8 @@ func decodeCrash(w xus, live *[rbWords]uint32) CrashReport {
 		crashName("idle|asked|refused||relaunching|snapshot done||RB written|L4 recovering", w[10]),
 	}
 	if w[5] != 0 {
-		r.CellAddr, r.CellRoom = xsp("0x%08x", w[5]), w[6]
+		r.CellAddr = xsp("0x%08x", w[5])
+		r.CellRoom = w[6]
 	}
 	if live != nil {
 		l := decodeRB(*live)
@@ -90,4 +96,122 @@ func (r CrashReport) text() string {
 	}
 	return xsp("recovery block carrier: %s%s\nat boot: %s\n%sshell: %s (%d ticks); settled %t; last rl request: %s\n",
 		r.Carrier, cell, r.Boot.text(), now, r.Shell, r.ShellTicks, r.Settled, r.Request)
+}
+
+// #987 S4: offline H7CR crash-record reader (layout mirrors src/dev/crash_rec.h;
+// telem[6] is the crumb head, so valid crumbs = min(head, 16), oldest first).
+const (
+	crashMagic   = 0x52433748 // 'H7CR'
+	crashVersion = 1
+	crashSize    = 1024
+)
+
+type Crumb struct {
+	MS    uint32 `json:"ms"`
+	Stage uint16 `json:"stage"`
+	Flags uint16 `json:"flags"`
+	Arg0  uint32 `json:"arg0"`
+	Arg1  uint32 `json:"arg1"`
+}
+
+type CrashDump struct {
+	Flags    uint32     `json:"flags"`
+	Trigger  uint32     `json:"trigger"`
+	Vector   uint32     `json:"vector"`
+	ErrCode  uint32     `json:"err_code"`
+	BootID   uint32     `json:"boot_id"`
+	UptimeMS uint32     `json:"uptime_ms"`
+	BuildTag string     `json:"build_tag"`
+	Regs     [10]uint32 `json:"regs_eax_ebx_ecx_edx_esi_edi_ebp_esp_eip_eflags"`
+	CR       [3]uint32  `json:"cr0_cr2_cr3"`
+	Segs     [6]uint16  `json:"cs_ss_ds_es_fs_gs"`
+	Telem    [8]uint32  `json:"telem_frame_where_seq_dv_mem_gpu_wait_tsc_lo_crumb_head_refused"`
+	NV2A     [12]uint32 `json:"nv2a"`
+	Crumbs   []Crumb    `json:"crumbs"`
+	Stack    xus        `json:"stack_valid_words"`
+	Watchdog [3]uint32  `json:"wd_last_kick_deadline_period_ms"`
+}
+
+func decodeCrashDump(b xbs) (d CrashDump, err error) {
+	if len(b) < crashSize {
+		err = xef("crash dump: %d bytes, want at least %d", len(b), crashSize)
+		return
+	}
+	b = b[:crashSize]
+	w16 := func(o int) uint16 { return uint16(b[o]) | uint16(b[o+1])<<8 }
+	if m := le32(b, 0); m != crashMagic {
+		err = xef("crash dump: bad magic 0x%08x, want H7CR (0x%08x)", m, crashMagic)
+		return
+	}
+	if v, sz := w16(4), w16(6); v != crashVersion || sz != crashSize {
+		err = xef("crash dump: version %d size %d, want version %d size %d", v, sz, crashVersion, crashSize)
+		return
+	}
+	if got, want := crc32.ChecksumIEEE(b[0x10:]), le32(b, 8); got != want {
+		err = xef("crash dump: crc32 0x%08x, record says 0x%08x (torn or corrupt record)", got, want)
+		return
+	}
+	d.Flags = le32(b, 0xC)
+	d.Trigger = le32(b, 0x10)
+	d.Vector = le32(b, 0x14)
+	d.ErrCode = le32(b, 0x18)
+	d.BootID = le32(b, 0x1C)
+	d.UptimeMS = le32(b, 0x20)
+	d.BuildTag = strings.TrimRight(string(b[0x24:0x34]), "\x00")
+	fill := func(dst xus, o int) {
+		for i := range dst {
+			dst[i] = le32(b, o+4*i)
+		}
+	}
+	fill(d.Regs[:], 0x34)
+	fill(d.CR[:], 0x5C)
+	for i := range d.Segs {
+		d.Segs[i] = w16(0x68 + 2*i)
+	}
+	fill(d.Telem[:], 0x74)
+	fill(d.NV2A[:], 0x94)
+	for i := range min(int(d.Telem[6]), 16) {
+		o := 0xD0 + 16*i
+		d.Crumbs = append(d.Crumbs, Crumb{le32(b, o), w16(o + 4), w16(o + 6), le32(b, o+8), le32(b, o+12)})
+	}
+	mask := uint64(le32(b, 0xC8)) | uint64(le32(b, 0xCC))<<32
+	for i := range 64 {
+		if mask>>i&1 != 0 {
+			d.Stack = append(d.Stack, le32(b, 0x1D0+4*i))
+		}
+	}
+	fill(d.Watchdog[:], 0x2D0)
+	return
+}
+
+func (d CrashDump) text() string {
+	s := xsp("H7CR crash record: trigger %d vector %d err 0x%x boot %d uptime %d ms tag %q flags 0x%x\n",
+		d.Trigger, d.Vector, d.ErrCode, d.BootID, d.UptimeMS, d.BuildTag, d.Flags)
+	names := xsplit("eax|ebx|ecx|edx|esi|edi|ebp|esp|eip|eflags", "|")
+	for i, v := range d.Regs {
+		if i > 0 {
+			s += " "
+		}
+		s += xsp("%s %08x", names[i], v)
+	}
+	c := d.CR
+	g := d.Segs
+	s += xsp("\ncr0 %08x cr2 %08x cr3 %08x cs %04x ss %04x ds %04x es %04x fs %04x gs %04x\n",
+		c[0], c[1], c[2], g[0], g[1], g[2], g[3], g[4], g[5])
+	t := d.Telem
+	s += xsp("telem frame=%d where=%d seq=%d dv_mem=%d gpu_wait=%d tsc_lo=%08x crumb_head=%d refused=%d\n",
+		t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7])
+	s += "nv2a"
+	for _, v := range d.NV2A {
+		s += xsp(" %08x", v)
+	}
+	w := d.Watchdog
+	s += xsp("\nwatchdog last_kick=%d deadline=%d period=%d ms\n", w[0], w[1], w[2])
+	for i, cr := range d.Crumbs {
+		s += xsp("crumb %d: %d ms stage %d flags 0x%x arg0 0x%x arg1 0x%x\n", i, cr.MS, cr.Stage, cr.Flags, cr.Arg0, cr.Arg1)
+	}
+	for i, v := range d.Stack {
+		s += xsp("stack[%d] %08x\n", i, v)
+	}
+	return s
 }

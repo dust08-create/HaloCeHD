@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"os"
 	"slices"
 	"strconv"
@@ -45,15 +44,15 @@ Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (ba
 				}
 				addr, err := strconv.ParseUint(pos[0], 0, 32)
 				if err != nil {
-					return c.Refuse("bad-addr", fmt.Sprintf("ADDR %q: want a 32-bit number", pos[0]))
+					return c.Refuse("bad-addr", xsp("ADDR %q: want a 32-bit number", pos[0]))
 				}
 				n, err := parseSize(pos[1])
 				if err != nil || n == 0 || addr+n > 1<<32 {
-					return c.Refuse("bad-len", fmt.Sprintf("LEN %q: want 1 byte up to the end of the 32-bit address space (K and M suffixes allowed)", pos[1]))
+					return c.Refuse("bad-len", xsp("LEN %q: want 1 byte up to the end of the 32-bit address space (K and M suffixes allowed)", pos[1]))
 				}
 				file := *out
 				if file == "" {
-					file = ramDefaultFile(fmt.Sprintf("ram_%08x_%x.bin", addr, n))
+					file = ramDefaultFile(xsp("ram_%08x_%x.bin", addr, n))
 				}
 				return c.withSession(func(s *Session) int {
 					f, err := os.Create(file)
@@ -71,13 +70,13 @@ Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (ba
 					}
 					sec := rep.Dur.Seconds()
 					mbps := float64(n) / sec / 1e6
-					text := fmt.Sprintf("captured %d bytes from %#x to %s in %.2f s = %.2f MB/s (%d datagrams re-sent)\n", n, addr, file, sec, mbps, rep.Resent)
+					text := xsp("captured %d bytes from %#x to %s in %.2f s = %.2f MB/s (%d datagrams re-sent)\n", n, addr, file, sec, mbps, rep.Resent)
 					var hs []M
 					for _, h := range rep.Holes {
-						text += fmt.Sprintf("hole: %#x..%#x is not readable on the console (zero bytes in the file)\n", h.Lo, h.Hi)
+						text += xsp("hole: %#x..%#x is not readable on the console (zero bytes in the file)\n", h.Lo, h.Hi)
 						hs = append(hs, M{"lo": h.Lo, "hi": h.Hi})
 					}
-					c.Detail = fmt.Sprintf("%d bytes %.2fMB/s holes=%d", n, mbps, len(rep.Holes))
+					c.Detail = xsp("%d bytes %.2fMB/s holes=%d", n, mbps, len(rep.Holes))
 					c.Emit(M{"ok": code == ExitOK, "file": file, "bytes": n, "seconds": sec, "mb_per_s": mbps, "resent": rep.Resent, "holes": hs}, text)
 					return code
 				})

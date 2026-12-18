@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/binary"
 	"flag"
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -41,7 +40,7 @@ const (
 func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err error) {
 	sym, err := s.symsFor("ks_stats")
 	if err != nil {
-		return 0, 0, "", fmt.Errorf("no symbols for the console's build, so ks_stats cannot be resolved: %w", err)
+		return 0, 0, "", xef("no symbols for the console's build, so ks_stats cannot be resolved: %w", err)
 	}
 	ka, err := parseAddr("ks_stats", sym)
 	if err != nil {
@@ -52,7 +51,7 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 		return
 	}
 	if !ok {
-		refusal = fmt.Sprintf("ks_stats (%#x) is not readable: not a --det-ctr dev build?", ka)
+		refusal = xsp("ks_stats (%#x) is not readable: not a --det-ctr dev build?", ka)
 		return
 	}
 	blk := binary.LittleEndian.Uint32(r)
@@ -65,16 +64,16 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 		return
 	}
 	if !ok {
-		refusal = fmt.Sprintf("the stats block at %#x is not readable", blk)
+		refusal = xsp("the stats block at %#x is not readable", blk)
 		return
 	}
 	magic, size := binary.LittleEndian.Uint32(h), binary.LittleEndian.Uint32(h[4:])
 	if magic != statsMagic {
-		refusal = fmt.Sprintf("ks_stats points at %#x but the header there reads %#08x, not the stats magic %#08x: refusing to write", blk, magic, uint32(statsMagic))
+		refusal = xsp("ks_stats points at %#x but the header there reads %#08x, not the stats magic %#08x: refusing to write", blk, magic, uint32(statsMagic))
 		return
 	}
 	if size < statsMinSize {
-		refusal = fmt.Sprintf("the stats block at %#x says it is %#x bytes, too short to hold WritesOn (needs %#x): refusing to write", blk, size, statsMinSize)
+		refusal = xsp("the stats block at %#x says it is %#x bytes, too short to hold WritesOn (needs %#x): refusing to write", blk, size, statsMinSize)
 		return
 	}
 	addr = blk + writesOnOff
@@ -83,7 +82,7 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 		return
 	}
 	if !ok {
-		refusal = fmt.Sprintf("WritesOn (%#x) is not readable", addr)
+		refusal = xsp("WritesOn (%#x) is not readable", addr)
 		return
 	}
 	return addr, l[0], "", nil
@@ -96,14 +95,14 @@ func setWriteLevel(s *Session, want byte) (addr uint32, old, now byte, refusal s
 		return
 	}
 	if old < 1 || old > 2 {
-		refusal = fmt.Sprintf("the write level reads %d: only 1 and 2 are switched by this command", old)
+		refusal = xsp("the write level reads %d: only 1 and 2 are switched by this command", old)
 		return
 	}
 	if old == want {
 		now = old
 		return
 	}
-	if err = s.X.poke1(addr, []byte{want}, fmt.Sprintf("writing WritesOn (%#x)", addr), s.Deadline); err != nil {
+	if err = s.X.poke1(addr, []byte{want}, xsp("writing WritesOn (%#x)", addr), s.Deadline); err != nil {
 		return
 	}
 	b, ok, err := s.X.peek1(addr, 1, s.Deadline)
@@ -111,7 +110,7 @@ func setWriteLevel(s *Session, want byte) (addr uint32, old, now byte, refusal s
 		return
 	}
 	if !ok {
-		err = fmt.Errorf("WritesOn (%#x) is not readable after the write", addr)
+		err = xef("WritesOn (%#x) is not readable after the write", addr)
 		return
 	}
 	now = b[0]
@@ -186,8 +185,8 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 					if why != "" {
 						return c.Refuse("no-write-level", why)
 					}
-					c.Detail = fmt.Sprintf("level %d", lvl)
-					c.Emit(M{"ok": true, "level": lvl, "addr": fmt.Sprintf("%#08x", addr), "build_tag": s.Hello.Tag}, fmt.Sprintf("write level %d (WritesOn at %#08x)\n", lvl, addr))
+					c.Detail = xsp("level %d", lvl)
+					c.Emit(M{"ok": true, "level": lvl, "addr": xsp("%#08x", addr), "build_tag": s.Hello.Tag}, xsp("write level %d (WritesOn at %#08x)\n", lvl, addr))
 					return ExitOK
 				}
 				addr, old, now, why, err := setWriteLevel(s, want)
@@ -201,12 +200,12 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 					return c.Refuse("no-write-level", why)
 				}
 				if now != want {
-					c.Detail = fmt.Sprintf("wanted %d read %d", want, now)
-					return c.Fail(fmt.Sprintf("writes: wrote %d to WritesOn (%#x) but it reads back %d (was %d)", want, addr, now, old))
+					c.Detail = xsp("wanted %d read %d", want, now)
+					return c.Fail(xsp("writes: wrote %d to WritesOn (%#x) but it reads back %d (was %d)", want, addr, now, old))
 				}
-				c.Detail = fmt.Sprintf("%d -> %d", old, now)
-				c.Emit(M{"ok": true, "old": old, "new": now, "addr": fmt.Sprintf("%#08x", addr), "build_tag": tag},
-					fmt.Sprintf("write level %d -> %d (WritesOn at %#08x, read back)\n", old, now, addr))
+				c.Detail = xsp("%d -> %d", old, now)
+				c.Emit(M{"ok": true, "old": old, "new": now, "addr": xsp("%#08x", addr), "build_tag": tag},
+					xsp("write level %d -> %d (WritesOn at %#08x, read back)\n", old, now, addr))
 				if inner == nil {
 					return ExitOK
 				}
@@ -257,7 +256,7 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 					}
 				}()
 				code := forRun(append(args, inner...), c.Out, c.Err)
-				restore(fmt.Sprintf("the command ended (exit %d)", code))
+				restore(xsp("the command ended (exit %d)", code))
 				if restoreFailed {
 					return ExitFailed
 				}

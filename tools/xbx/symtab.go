@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -168,7 +167,7 @@ func newestTag(dir string) (string, error) {
 		}
 	}
 	if best == "" {
-		return "", fmt.Errorf("no *.nm file in %s", dir)
+		return "", xef("no *.nm file in %s", dir)
 	}
 	return best, nil
 }
@@ -210,7 +209,7 @@ func loadSymTab(tag string) (*SymTab, error) {
 		}
 	}
 	if !validTag.MatchString(tag) { // the tag is joined into builds/<tag>.nm: never a path (#634 F5)
-		return nil, fmt.Errorf("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag)
+		return nil, xef("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag)
 	}
 	t := &SymTab{Tag: tag}
 	t.DetCtr, t.NoMan = detCtrManifest(symFile(bd, tag, ".json"))
@@ -225,7 +224,7 @@ func loadSymTab(tag string) (*SymTab, error) {
 		}
 	}
 	if got == 0 {
-		return nil, fmt.Errorf("no builds/%s.nm or .map in %s, and agent/ftp/default.json is not that tag", tag, bd)
+		return nil, xef("no builds/%s.nm or .map in %s, and agent/ftp/default.json is not that tag", tag, bd)
 	}
 	if p, err := repoFile(filepath.Join("re", "names.tsv")); err == nil {
 		err := scanFile(p, func(sc *bufio.Scanner) error {
@@ -323,7 +322,7 @@ func keepSymbols(bd, fileTag string, tags ...string) error {
 		}
 	}
 	if len(have) == 0 {
-		return fmt.Errorf("no builds/%s.nm or builds/%s.map in %s: a deployed build without symbols cannot be decoded after a crash (build it with the build tool, which writes them)", fileTag, fileTag, bd)
+		return xef("no builds/%s.nm or builds/%s.map in %s: a deployed build without symbols cannot be decoded after a crash (build it with the build tool, which writes them)", fileTag, fileTag, bd)
 	}
 	for _, tag := range append([]string{fileTag}, tags...) {
 		d, err := symsDir(tag)

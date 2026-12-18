@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"flag"
-	"fmt"
 	"maps"
 )
 
@@ -131,17 +130,17 @@ func (c *Ctx) emitRelaunch(r *BootResult, was, ftag, stag, detailPrefix, textPre
 		noteConsoleTag("run", r.Hello.Tag, cmp.Or(ftag, r.Hello.Tag))
 	}
 	hs, fs := r.Took.Seconds(), r.Frames.Seconds()
-	boot := fmt.Sprintf("%08x", r.Hello.Boot)
-	c.Detail = fmt.Sprintf("%sboot=%s tag=%s hello %.1fs frames %.1fs", detailPrefix, boot, r.Hello.Tag, hs, fs)
+	boot := xsp("%08x", r.Hello.Boot)
+	c.Detail = xsp("%sboot=%s tag=%s hello %.1fs frames %.1fs", detailPrefix, boot, r.Hello.Tag, hs, fs)
 	out := M{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": boot, "seconds": hs, "hello_seconds": hs, "frames_seconds": fs}
 	maps.Copy(out, extra)
-	c.Emit(out, fmt.Sprintf("%srelaunched: build %q, boot id %s: hello %.1f s and frames advancing %.1f s after the request\n", textPrefix, r.Hello.Tag, boot, hs, fs))
+	c.Emit(out, xsp("%srelaunched: build %q, boot id %s: hello %.1f s and frames advancing %.1f s after the request\n", textPrefix, r.Hello.Tag, boot, hs, fs))
 	return ExitOK
 }
 
 func noLinkMsg(name string, known bool) string {
 	if !known {
-		return fmt.Sprintf("cannot tell whether %s has the xbx link: no .nm or .map in builds/ or agent/syms (a release or playtest build has no link and would leave the console silent until a person restarts it)", name)
+		return xsp("cannot tell whether %s has the xbx link: no .nm or .map in builds/ or agent/syms (a release or playtest build has no link and would leave the console silent until a person restarts it)", name)
 	}
-	return fmt.Sprintf("%s has no xbx link (no %s in its symbols; release and playtest builds have none): the console would go silent until a person restarts it", name, linkSymbol)
+	return xsp("%s has no xbx link (no %s in its symbols; release and playtest builds have none): the console would go silent until a person restarts it", name, linkSymbol)
 }

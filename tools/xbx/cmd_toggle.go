@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"flag"
-	"fmt"
 	"strings"
 	"time"
 )
@@ -48,7 +47,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					var b strings.Builder
 					var rows []M
 					for _, t := range ts {
-						fmt.Fprintf(&b, "%-10s writes %s (%s), state %s, mode %s, boot %s\n           %s\n", t.Name, t.Symbol, t.Type, t.State, t.Mode, t.Boot, t.Note)
+						xfp(&b, "%-10s writes %s (%s), state %s, mode %s, boot %s\n           %s\n", t.Name, t.Symbol, t.Type, t.State, t.Mode, t.Boot, t.Note)
 						rows = append(rows, M{"name": t.Name, "symbol": t.Symbol, "state": t.State, "mode": t.Mode, "boot": t.Boot, "note": t.Note})
 					}
 					c.Emit(M{"ok": true, "toggles": rows}, b.String())
@@ -63,7 +62,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 				}
 				act := pos[1]
 				if !setOf("on", "off", "show")[act] {
-					return c.Refuse("bad-action", fmt.Sprintf("action %q: want on, off or show", act))
+					return c.Refuse("bad-action", xsp("action %q: want on, off or show", act))
 				}
 				return c.withSession(func(s *Session) int {
 					sym, rc := c.needSyms(s, t.Symbol, t.State)
@@ -81,7 +80,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 							return "", nil, err
 						}
 						if !ok {
-							return "", nil, fmt.Errorf("the state %s (%#x) is not readable on the console: is this a dev build?", t.State, stAddr)
+							return "", nil, xef("the state %s (%#x) is not readable on the console: is this a dev build?", t.State, stAddr)
 						}
 						return t.stateOf(d), d, nil
 					}
@@ -91,19 +90,19 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					}
 					res := M{"ok": true, "toggle": t.Name, "before": before, "build_tag": s.Hello.Tag}
 					if act == "show" {
-						c.Detail = fmt.Sprintf("%s %s", t.Name, before)
-						res["state"], res["raw"] = before, fmt.Sprintf("%x", raw)
-						c.Emit(res, fmt.Sprintf("%s: %s (%s = %s)\n", t.Name, before, t.State, describeBytes(raw)))
+						c.Detail = xsp("%s %s", t.Name, before)
+						res["state"], res["raw"] = before, xsp("%x", raw)
+						c.Emit(res, xsp("%s: %s (%s = %s)\n", t.Name, before, t.State, describeBytes(raw)))
 						return ExitOK
 					}
 					pulse := t.Mode == "pulse"
 					if pulse && act != "on" {
-						return c.Refuse("bad-action", fmt.Sprintf("%s is a one-shot request: only 'toggle %s on' fires it", t.Name, t.Name))
+						return c.Refuse("bad-action", xsp("%s is a one-shot request: only 'toggle %s on' fires it", t.Name, t.Name))
 					}
 					if !pulse && before == act {
-						c.Detail = fmt.Sprintf("%s already %s", t.Name, act)
+						c.Detail = xsp("%s already %s", t.Name, act)
 						res["state"], res["wrote"] = act, false
-						c.Emit(res, fmt.Sprintf("%s: already %s, nothing written\n", t.Name, act))
+						c.Emit(res, xsp("%s: already %s, nothing written\n", t.Name, act))
 						return ExitOK
 					}
 					val := t.On
@@ -115,7 +114,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 						return c.Fatal(s, err)
 					}
 					if sts[0] != 0 {
-						return c.Fail(fmt.Sprintf("toggle %s: writing %s (%#x): %s", t.Name, t.Symbol, setAddr, pokeStatusText(sts[0])))
+						return c.Fail(xsp("toggle %s: writing %s (%#x): %s", t.Name, t.Symbol, setAddr, pokeStatusText(sts[0])))
 					}
 					in, err := s.Timings.Ints("toggle_verify_ms", "toggle_poll_ms")
 					if err != nil {
@@ -147,22 +146,22 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					if pulse {
 						if last != want {
 							c.Detail = t.Name + " not taken"
-							return c.Fail(fmt.Sprintf("toggle %s: wrote %s but the game has not taken it after %.1f s (%s = %s). %s", t.Name, t.Symbol, took.Seconds(), t.State, describeBytes(raw), t.Note))
+							return c.Fail(xsp("toggle %s: wrote %s but the game has not taken it after %.1f s (%s = %s). %s", t.Name, t.Symbol, took.Seconds(), t.State, describeBytes(raw), t.Note))
 						}
-						c.Detail = fmt.Sprintf("%s fired, taken after %.0fms", t.Name, ms(took))
+						c.Detail = xsp("%s fired, taken after %.0fms", t.Name, ms(took))
 						c.Emit(M{"ok": true, "toggle": t.Name, "wrote": true, "taken_ms": ms(took), "build_tag": s.Hello.Tag},
-							fmt.Sprintf("%s: request written, the game took it after %.0f ms\n", t.Name, ms(took)))
+							xsp("%s: request written, the game took it after %.0f ms\n", t.Name, ms(took)))
 						return ExitOK
 					}
 					res["after"], res["state"], res["wrote"], res["verify_ms"] = last, last, true, ms(took)
 					if last != act {
-						c.Detail = fmt.Sprintf("%s %s->%s not verified", t.Name, before, last)
-						msg := fmt.Sprintf("toggle %s %s: wrote %s but %s still reads %s after %.1f s. %s", t.Name, act, t.Symbol, t.State, describeBytes(raw), took.Seconds(), t.Note)
+						c.Detail = xsp("%s %s->%s not verified", t.Name, before, last)
+						msg := xsp("toggle %s %s: wrote %s but %s still reads %s after %.1f s. %s", t.Name, act, t.Symbol, t.State, describeBytes(raw), took.Seconds(), t.Note)
 						res["ok"], res["error"] = false, msg
 						return c.errOut(ExitFailed, res, msg)
 					}
-					c.Detail = fmt.Sprintf("%s %s->%s %.0fms", t.Name, before, last, ms(took))
-					c.Emit(res, fmt.Sprintf("%s: %s -> %s, verified by %s = %s after %.0f ms\n", t.Name, before, last, t.State, describeBytes(raw), ms(took)))
+					c.Detail = xsp("%s %s->%s %.0fms", t.Name, before, last, ms(took))
+					c.Emit(res, xsp("%s: %s -> %s, verified by %s = %s after %.0f ms\n", t.Name, before, last, t.State, describeBytes(raw), ms(took)))
 					return ExitOK
 				})
 			}

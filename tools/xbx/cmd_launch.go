@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 )
 
 func init() {
@@ -61,9 +60,9 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					c.Detail = fmt.Sprintf("boot=%08x tag=%s %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds())
-					c.Emit(M{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": fmt.Sprintf("%08x", r.Hello.Boot), "seconds": r.Took.Seconds()},
-						fmt.Sprintf("launched: the console said hello as build %q (boot id %08x) %.1f s after the request\n", r.Hello.Tag, r.Hello.Boot, r.Took.Seconds()))
+					c.Detail = xsp("boot=%08x tag=%s %.1fs", r.Hello.Boot, r.Hello.Tag, r.Took.Seconds())
+					c.Emit(M{"ok": true, "was": was, "build_tag": r.Hello.Tag, "boot_id": xsp("%08x", r.Hello.Boot), "seconds": r.Took.Seconds()},
+						xsp("launched: the console said hello as build %q (boot id %08x) %.1f s after the request\n", r.Hello.Tag, r.Hello.Boot, r.Took.Seconds()))
 					return ExitOK
 				})
 			}

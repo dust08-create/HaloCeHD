@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -54,7 +53,7 @@ func tokenize(s string) ([]string, error) {
 		}
 	}
 	if q != 0 {
-		return nil, fmt.Errorf("unterminated quote in %q", s)
+		return nil, xef("unterminated quote in %q", s)
 	}
 	if in || cur.Len() > 0 {
 		out = append(out, cur.String())
@@ -75,14 +74,14 @@ func parseScript(src string) ([]ScriptLine, error) {
 		}
 		w, err := tokenize(ln)
 		if err != nil {
-			return nil, fmt.Errorf("line %d: %v", i+1, err)
+			return nil, xef("line %d: %v", i+1, err)
 		}
 		if len(w) == 0 {
 			continue
 		}
 		switch w[0] {
 		case "run", "replay", "help":
-			return nil, fmt.Errorf("line %d: %q cannot be used inside a script", i+1, w[0])
+			return nil, xef("line %d: %q cannot be used inside a script", i+1, w[0])
 		}
 		out = append(out, ScriptLine{N: i + 1, Text: strings.TrimSpace(ln), Args: w})
 	}
@@ -117,23 +116,23 @@ func (r RunSummary) text() string {
 	for _, s := range r.Steps {
 		mark := "ok  "
 		if s.Code != 0 {
-			mark = fmt.Sprintf("FAIL %d", s.Code)
+			mark = xsp("FAIL %d", s.Code)
 		}
-		fmt.Fprintf(&b, "step %2d (line %d) %-6s %6.0f ms  %s", s.Step, s.Line, mark, s.MS, s.Text)
+		xfp(&b, "step %2d (line %d) %-6s %6.0f ms  %s", s.Step, s.Line, mark, s.MS, s.Text)
 		if s.Detail != "" && s.Code != 0 {
-			fmt.Fprintf(&b, "\n         %s", s.Detail)
+			xfp(&b, "\n         %s", s.Detail)
 		}
 		b.WriteString("\n")
 	}
 	state := "done"
 	if !r.OK {
-		state = fmt.Sprintf("STOPPED at step %d", r.Failed)
+		state = xsp("STOPPED at step %d", r.Failed)
 	}
-	fmt.Fprintf(&b, "%s: %d steps in %.1f s\n", state, len(r.Steps), r.WallS)
+	xfp(&b, "%s: %d steps in %.1f s\n", state, len(r.Steps), r.WallS)
 	if len(r.Looks) > 0 {
 		b.WriteString("looks (open two or three to check the script flowed as intended):\n")
 		for _, l := range r.Looks {
-			fmt.Fprintf(&b, "  %s\n", l)
+			xfp(&b, "  %s\n", l)
 		}
 	}
 	return b.String()
@@ -177,7 +176,7 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 	if size == "" {
 		size = "tiny"
 	}
-	name := fmt.Sprintf("%s_s%02d", run, step)
+	name := xsp("%s_s%02d", run, step)
 	code, res, et := c.sub([]string{"shot", "--size", size, "--name", name})
 	if code != 0 {
 		return "", 0, code, et
@@ -191,7 +190,7 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 		}
 	}
 	if p != "" && frame != 0 {
-		np := strings.TrimSuffix(p, ".png") + fmt.Sprintf("_f%d.png", frame)
+		np := strings.TrimSuffix(p, ".png") + xsp("_f%d.png", frame)
 		if os.Rename(p, np) == nil {
 			p = np
 		}
@@ -203,7 +202,7 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 	t0 := time.Now()
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	run := fmt.Sprintf("run_%s_%s", nameBad.ReplaceAllString(base, "_"), time.Now().Format("150405"))
+	run := xsp("run_%s_%s", nameBad.ReplaceAllString(base, "_"), time.Now().Format("150405"))
 	sum := RunSummary{OK: true, Script: path}
 	step := 0
 	fail := func(sl StepLog) {
@@ -319,7 +318,7 @@ func (c *Ctx) expect(a []string) (int, string) {
 		got, _ = sc["id"].(string)
 	}
 	if got != a[1] {
-		return ExitFailed, fmt.Sprintf("expected %s %q, the console shows %q", a[0], a[1], got)
+		return ExitFailed, xsp("expected %s %q, the console shows %q", a[0], a[1], got)
 	}
 	return 0, ""
 }
@@ -344,6 +343,6 @@ func (c *Ctx) waitFrames(n int) (code int, et string) {
 	if need := time.Duration(n)*time.Second/60*2 + waitFramesSlack; cc.Timeout < need {
 		cc.Timeout = need
 	}
-	code, _, et = cc.sub([]string{"wait", fmt.Sprintf("presents>=%d", uint32(p)+uint32(n))})
+	code, _, et = cc.sub([]string{"wait", xsp("presents>=%d", uint32(p)+uint32(n))})
 	return code, et
 }

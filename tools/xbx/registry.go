@@ -76,10 +76,10 @@ func register(c *Cmd) {
 func sortedNames() []string { return slices.Sorted(maps.Keys(registry)) }
 
 // Printf writes to the command's stdout.
-func (c *Ctx) Printf(format string, a ...any) { fmt.Fprintf(c.Out, format, a...) }
+func (c *Ctx) Printf(format string, a ...any) { xfp(c.Out, format, a...) }
 
 // Errorf writes to stderr.
-func (c *Ctx) Errorf(format string, a ...any) { fmt.Fprintf(c.Err, format, a...) }
+func (c *Ctx) Errorf(format string, a ...any) { xfp(c.Err, format, a...) }
 
 func (c *Ctx) needSyms(s *Session, specs ...string) (symLookup, int) {
 	sym, err := s.symsFor(specs...)
@@ -116,7 +116,7 @@ func (c *Ctx) Emit(v any, text string) {
 		if json.Indent(&ind, withBootNote(b, c.BootNote), "", "  ") == nil {
 			b = ind.Bytes()
 		}
-		fmt.Fprintf(c.Out, "%s\n", b)
+		xfp(c.Out, "%s\n", b)
 		return
 	}
 	fmt.Fprintln(c.Out, strings.TrimSuffix(text, "\n"))
@@ -132,7 +132,7 @@ func (c *Ctx) errOut(code int, m M, msg string) int {
 }
 
 func (c *Ctx) emitXfer(n int, skipped []string, st xferStats, m M, b *strings.Builder) int {
-	c.Detail = fmt.Sprintf("%d files %.2fMB/s skipped=%d", n, st.MBps(), len(skipped))
+	c.Detail = xsp("%d files %.2fMB/s skipped=%d", n, st.MBps(), len(skipped))
 	m["ok"], m["skipped"], m["bytes"] = true, skipped, st.Bytes
 	if n > 0 {
 		m["transfer"] = st.json()

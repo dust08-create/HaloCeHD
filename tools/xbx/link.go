@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -29,9 +28,9 @@ func bindUDP(local net.IP, port int) (net.PacketConn, error) {
 	conn, err := net.ListenPacket("udp4", net.JoinHostPort(local.String(), strconv.Itoa(port)))
 	if err != nil {
 		if isAddrInUse(err) {
-			return nil, fmt.Errorf("UDP %d: %w", port, errPortBusy)
+			return nil, xef("UDP %d: %w", port, errPortBusy)
 		}
-		return nil, fmt.Errorf("cannot bind UDP port %d: %v", port, err)
+		return nil, xef("cannot bind UDP port %d: %v", port, err)
 	}
 	return conn, nil
 }
@@ -97,7 +96,7 @@ func planLink(bind string) (p linkPlan, refuseCode string, err error) {
 	}
 	cip := net.ParseIP(cfg.ConsoleIP).To4()
 	if cip == nil {
-		return p, "bad-ip", fmt.Errorf("console_ip %q is not an IPv4 address", cfg.ConsoleIP)
+		return p, "bad-ip", xef("console_ip %q is not an IPv4 address", cfg.ConsoleIP)
 	}
 	if bind == "" {
 		bind = cfg.Bind

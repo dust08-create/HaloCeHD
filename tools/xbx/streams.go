@@ -64,13 +64,13 @@ func (f StreamField) Count() int {
 func (f StreamField) TypeName() string {
 	n := map[int]string{xtU8: "u8", xtU16: "u16", xtU32: "u32", xtS32: "s32", xtF32: "f32", xtStr: "text"}[f.Type]
 	if n == "" {
-		n = fmt.Sprintf("type%d", f.Type)
+		n = xsp("type%d", f.Type)
 	}
 	if f.Type == xtStr {
-		return fmt.Sprintf("text[%d]", f.Size)
+		return xsp("text[%d]", f.Size)
 	}
 	if c := f.Count(); c > 1 {
-		return fmt.Sprintf("%s[%d]", n, c)
+		return xsp("%s[%d]", n, c)
 	}
 	return n
 }
@@ -215,22 +215,22 @@ func (x *XL) StreamInfoAt(idx int, deadline time.Time) (StreamInfo, int, error) 
 			return si, 0, err
 		}
 		if len(p) < sinfoHead {
-			return si, 0, fmt.Errorf("sinfo reply of %d bytes is too short", len(p))
+			return si, 0, xef("sinfo reply of %d bytes is too short", len(p))
 		}
 		nstreams = int(le16(p, 6))
 		si.Idx, si.RecSize, si.Kind, si.Filt, si.Name = int(le16(p, 4)), int(le16(p, 8)), int(p[10]), int(p[11]), cstr(p[12:28])
 		nf = int(le16(p, 28))
 		if int(le16(p, 30)) != first {
-			return si, 0, fmt.Errorf("sinfo answered field %d, asked for %d", le16(p, 30), first)
+			return si, 0, xef("sinfo answered field %d, asked for %d", le16(p, 30), first)
 		}
 		cnt := int(le16(p, 32))
 		if cnt == 0 && first < nf {
-			return si, 0, fmt.Errorf("sinfo of stream %q sent no fields from %d of %d", si.Name, first, nf)
+			return si, 0, xef("sinfo of stream %q sent no fields from %d of %d", si.Name, first, nf)
 		}
 		o := sinfoHead
 		for i := 0; i < cnt; i++ {
 			if o+5 > len(p) || o+5+int(p[o+4]) > len(p) {
-				return si, 0, fmt.Errorf("sinfo of stream %q is cut off in field %d", si.Name, first+i)
+				return si, 0, xef("sinfo of stream %q is cut off in field %d", si.Name, first+i)
 			}
 			si.Fields = append(si.Fields, StreamField{Off: int(le16(p, o)), Type: int(p[o+2]), Size: int(p[o+3]), Name: string(p[o+5 : o+5+int(p[o+4])])})
 			o += 5 + int(p[o+4])
@@ -250,7 +250,7 @@ func (x *XL) Streams(deadline time.Time) ([]StreamInfo, error) {
 		}
 		n = cnt
 		if si.Name == "" {
-			return nil, fmt.Errorf("the console listed %d streams but sent none for index %d", n, i)
+			return nil, xef("the console listed %d streams but sent none for index %d", n, i)
 		}
 		out = append(out, si)
 	}
@@ -278,21 +278,21 @@ func (x *XL) Pull(si StreamInfo, maxb int, cursor uint32, deadline time.Time) (P
 		return r, err
 	}
 	if len(res.Payload) >= 8 && le32(res.Payload, 0) == xsEIdx {
-		return r, fmt.Errorf("the console has no stream %d (it has %d)", si.Idx, le32(res.Payload, 4))
+		return r, xef("the console has no stream %d (it has %d)", si.Idx, le32(res.Payload, 4))
 	}
 	p, err := check(res.Op, res)
 	if err != nil {
 		return r, err
 	}
 	if len(p) < spullHead {
-		return r, fmt.Errorf("spull reply of %d bytes is too short", len(p))
+		return r, xef("spull reply of %d bytes is too short", len(p))
 	}
 	r = PullRes{Count: int(le16(p, 6)), First: le32(p, 8), Next: le32(p, 12), Head: le32(p, 16), Lost: le32(p, 20), RecSize: int(le16(p, 24)), Kind: int(p[26]), Presents: le32(p, 28)}
 	if r.RecSize != si.RecSize {
-		return r, fmt.Errorf("stream %q: the console now sends %d-byte records, the schema said %d (a new build? ask again)", si.Name, r.RecSize, si.RecSize)
+		return r, xef("stream %q: the console now sends %d-byte records, the schema said %d (a new build? ask again)", si.Name, r.RecSize, si.RecSize)
 	}
 	if r.Count*r.RecSize != len(p)-spullHead {
-		return r, fmt.Errorf("spull reply: %d records of %d bytes do not fill %d bytes", r.Count, r.RecSize, len(p)-spullHead)
+		return r, xef("spull reply: %d records of %d bytes do not fill %d bytes", r.Count, r.RecSize, len(p)-spullHead)
 	}
 	r.Recs = append([]byte(nil), p[spullHead:]...)
 	return r, nil

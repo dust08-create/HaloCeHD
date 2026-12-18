@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -31,20 +30,20 @@ func parseToggles(rows []map[string]string) ([]Toggle, error) {
 	seen := map[string]bool{}
 	for i, r := range rows {
 		t := Toggle{r["name"], r["symbol"], r["type"], r["state"], r["state_type"], r["mode"], r["boot"], r["note"], nil, nil}
-		where := fmt.Sprintf("data/toggles.tsv row %d (%q)", i+1, t.Name)
+		where := xsp("data/toggles.tsv row %d (%q)", i+1, t.Name)
 		if t.Name == "" || t.Symbol == "" {
-			return nil, fmt.Errorf("%s: name and symbol are required", where)
+			return nil, xef("%s: name and symbol are required", where)
 		}
 		if seen[t.Name] {
-			return nil, fmt.Errorf("%s: duplicate name", where)
+			return nil, xef("%s: duplicate name", where)
 		}
 		seen[t.Name] = true
 		var err error
 		if t.On, err = parseValue(t.Type + ":" + r["on"]); err != nil {
-			return nil, fmt.Errorf("%s: on: %v", where, err)
+			return nil, xef("%s: on: %v", where, err)
 		}
 		if t.Off, err = parseValue(t.Type + ":" + r["off"]); err != nil {
-			return nil, fmt.Errorf("%s: off: %v", where, err)
+			return nil, xef("%s: off: %v", where, err)
 		}
 		if t.State == "" {
 			t.State = t.Symbol
@@ -53,10 +52,10 @@ func parseToggles(rows []map[string]string) ([]Toggle, error) {
 			t.StateType = t.Type
 		}
 		if !setOf("u8", "u16", "u32")[t.StateType] {
-			return nil, fmt.Errorf("%s: state_type %q: want u8, u16 or u32", where, t.StateType)
+			return nil, xef("%s: state_type %q: want u8, u16 or u32", where, t.StateType)
 		}
 		if !setOf("level", "edge", "pulse")[t.Mode] {
-			return nil, fmt.Errorf("%s: mode %q: want level, edge or pulse", where, t.Mode)
+			return nil, xef("%s: mode %q: want level, edge or pulse", where, t.Mode)
 		}
 		if t.Boot == "" {
 			t.Boot = "off"
@@ -84,7 +83,7 @@ func findToggle(ts []Toggle, name string) (Toggle, error) {
 	for _, t := range ts {
 		names = append(names, t.Name)
 	}
-	return Toggle{}, fmt.Errorf("no toggle %q in data/toggles.tsv; known: %s", name, strings.Join(names, ", "))
+	return Toggle{}, xef("no toggle %q in data/toggles.tsv; known: %s", name, strings.Join(names, ", "))
 }
 
 func (t Toggle) stateWidth() int { return map[string]int{"u8": 1, "u16": 2, "u32": 4}[t.StateType] }
@@ -132,7 +131,7 @@ func (s *Session) godOn() error {
 		return err
 	}
 	if t.Mode != "level" {
-		return fmt.Errorf("toggle god: mode %q in data/toggles.tsv, want level", t.Mode)
+		return xef("toggle god: mode %q in data/toggles.tsv, want level", t.Mode)
 	}
 	sym, err := s.symsFor(t.Symbol)
 	if err != nil {

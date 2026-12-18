@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net"
 	"strings"
 )
@@ -20,7 +19,7 @@ type Adapter struct {
 
 func (a Adapter) String() string {
 	ones, _ := a.Mask.Size()
-	return fmt.Sprintf("%s %s/%d", a.Name, a.IP, ones)
+	return xsp("%s %s/%d", a.Name, a.IP, ones)
 }
 
 // Link is the chosen way out to the console.
@@ -73,14 +72,14 @@ func selectLink(ads []Adapter, console net.IP, bind string) (Link, error) {
 				return Link{a.Name, a.IP, directedBroadcast(a.IP, a.Mask)}, nil
 			}
 		}
-		return Link{}, fmt.Errorf("bind address %q is not an address of any adapter; adapters: %s", bind, describe(ads))
+		return Link{}, xef("bind address %q is not an address of any adapter; adapters: %s", bind, describe(ads))
 	}
 	for _, a := range ads {
 		if console != nil && (&net.IPNet{IP: a.IP.Mask(a.Mask), Mask: a.Mask}).Contains(console) {
 			return Link{a.Name, a.IP, directedBroadcast(a.IP, a.Mask)}, nil
 		}
 	}
-	return Link{}, fmt.Errorf("no adapter is on the console's subnet (console_ip %s); adapters: %s", console, describe(ads))
+	return Link{}, xef("no adapter is on the console's subnet (console_ip %s); adapters: %s", console, describe(ads))
 }
 
 func describe(ads []Adapter) string {

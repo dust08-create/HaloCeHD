@@ -57,12 +57,12 @@ type svsSave struct {
 func decodeSvsHeader(b []byte) (svsHeader, error) {
 	var h svsHeader
 	if len(b) < svsHdrSize {
-		return h, fmt.Errorf("header: %d bytes, want %d", len(b), svsHdrSize)
+		return h, xef("header: %d bytes, want %d", len(b), svsHdrSize)
 	}
 	u := func(i int) uint32 { return le32(b, i*4) }
 	h = svsHeader{u(0), u(1), u(2), u(3), u(4), u(5), u(6), u(7), u(8), u(9), u(10), u(11), u(12), u(13)}
 	if h.Magic != svsMagic {
-		return h, fmt.Errorf("header: magic %#x, not a scanner block (the block moved: read the address again)", h.Magic)
+		return h, xef("header: magic %#x, not a scanner block (the block moved: read the address again)", h.Magic)
 	}
 	return h, nil
 }
@@ -143,11 +143,11 @@ func decodeSvsBlock(hdr, drv, rec []byte) (*svsResult, error) {
 		return nil, err
 	}
 	if len(drv) < svsNPart*svsDrvSize {
-		return nil, fmt.Errorf("drive table: %d bytes, want %d", len(drv), svsNPart*svsDrvSize)
+		return nil, xef("drive table: %d bytes, want %d", len(drv), svsNPart*svsDrvSize)
 	}
 	n := int(h.NRec)
 	if n > svsNRec || len(rec) < n*svsRecSize {
-		return nil, fmt.Errorf("records: %d kept, %d bytes read", h.NRec, len(rec))
+		return nil, xef("records: %d kept, %d bytes read", h.NRec, len(rec))
 	}
 	r := &svsResult{Hdr: h}
 	for i := 0; i < svsNPart; i++ {
@@ -173,21 +173,21 @@ func svsDate(lo, hi uint32) string {
 // text is the human report: one line per drive, then the saves as a table.
 func (r *svsResult) text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "scan %s: %d drives tried, %d save folders kept (%d over the limit), %d frames of work, %d steps, longest slice %d us, menu block tail %d bytes free, scans done %d\n",
+	xfp(&b, "scan %s: %d drives tried, %d save folders kept (%d over the limit), %d frames of work, %d steps, longest slice %d us, menu block tail %d bytes free, scans done %d\n",
 		svsStates[r.Hdr.State], svsNPart, r.Hdr.NRec, r.Hdr.NOver, r.Hdr.Ticks, r.Hdr.Steps, r.Hdr.USMax, r.Hdr.FreeTail, r.Hdr.Scans)
 	for _, d := range r.Drives {
 		if d.Letter == 0 {
 			continue // not tried yet
 		}
 		if d.State == 1 {
-			fmt.Fprintf(&b, "%c: partition %d: no UDATA\\4D530004 (status %#08x)\n", d.Letter, d.Part, d.Status)
+			xfp(&b, "%c: partition %d: no UDATA\\4D530004 (status %#08x)\n", d.Letter, d.Part, d.Status)
 			continue
 		}
 		td := "no TDATA"
 		if d.TData != svsNoTData {
-			td = fmt.Sprintf("TDATA %d entries", d.TData)
+			td = xsp("TDATA %d entries", d.TData)
 		}
-		fmt.Fprintf(&b, "%c: partition %d: %d profiles, %d game types, %d damaged, %d with a campaign save, %d seen under an earlier drive, %d other entries, %s, newest %s\n",
+		xfp(&b, "%c: partition %d: %d profiles, %d game types, %d damaged, %d with a campaign save, %d seen under an earlier drive, %d other entries, %s, newest %s\n",
 			d.Letter, d.Part, d.NProf, d.NGT, d.NDmg, d.NCamp, d.NDup, d.Other, td, svsDate(d.NewLo, d.NewHi))
 	}
 	if len(r.Saves) > 0 {
@@ -203,7 +203,7 @@ func (r *svsResult) text() string {
 			if s.Main != 0 {
 				m = svsDate(uint32(s.Main), uint32(s.Main>>32))
 			}
-			fmt.Fprintf(&b, "%c:\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Drive, s.Name, s.kindName(), s.Label, s.status(), c, m)
+			xfp(&b, "%c:\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Drive, s.Name, s.kindName(), s.Label, s.status(), c, m)
 		}
 	}
 	return b.String()

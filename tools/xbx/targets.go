@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/hex"
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -53,7 +52,7 @@ func (t *SymTab) noManifest() string {
 	if !t.NoMan {
 		return ""
 	}
-	return fmt.Sprintf("the build manifest builds/%s.json is missing, so xbx cannot tell whether this console runs a --det-ctr build (detail counters): copy it next to the .nm or rebuild the tag", t.Tag)
+	return xsp("the build manifest builds/%s.json is missing, so xbx cannot tell whether this console runs a --det-ctr build (detail counters): copy it next to the .nm or rebuild the tag", t.Tag)
 }
 
 // detNote is what xbx adds under a peek of an array with detail-only rows ("" = nothing to say).
@@ -64,7 +63,7 @@ func detNote(name string, t *SymTab) string {
 	if name == "seam_wait" {
 		return "note: seam_wait[0..8] is the hook's wait split and is measured here; seam_wait[9..] (gather / select / the RK split) is detail-only: 0 there means not measured (#779)"
 	}
-	return fmt.Sprintf("note: some rows of %s are detail counters (statements of a --det-ctr build): 0 there means not measured, not zero events (docs/modules/profiling.md, Detail counters)", name)
+	return xsp("note: some rows of %s are detail counters (statements of a --det-ctr build): 0 there means not measured, not zero events (docs/modules/profiling.md, Detail counters)", name)
 }
 
 // detBitRefusal: "" or the refusal text of a poke of NAME that sets a detail bit on a normal build.
@@ -80,24 +79,24 @@ func detBitRefusal(name string, data []byte, t *SymTab) string {
 	if m := t.noManifest(); m != "" {
 		return name + " detail bits: " + m
 	}
-	return fmt.Sprintf("%s bits %#x need the hooks of a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr); this console runs %s, which clears them every frame (#779)", name, mask, t.Tag)
+	return xsp("%s bits %#x need the hooks of a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr); this console runs %s, which clears them every frame (#779)", name, mask, t.Tag)
 }
 
 func tableLookup(t *SymTab) symLookup {
 	return func(name string) (uint32, error) {
 		if detCounterSyms[name] && t.noManifest() != "" {
-			return 0, fmt.Errorf("%q is a detail counter: %s", name, t.noManifest())
+			return 0, xef("%q is a detail counter: %s", name, t.noManifest())
 		}
 		if detCounterSyms[name] && !t.isDetCtr() {
-			return 0, fmt.Errorf("%q is a detail counter of GEAA or the culler: it is only filled in a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr; tag ends in cdev), and this console runs %s (#779)", name, t.Tag)
+			return 0, xef("%q is a detail counter of GEAA or the culler: it is only filled in a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr; tag ends in cdev), and this console runs %s (#779)", name, t.Tag)
 		}
 		hits := t.Lookup(name, true)
 		if len(hits) == 0 {
-			return 0, fmt.Errorf("no symbol %q in build %s (try: xbx sym %s)", name, t.Tag, name)
+			return 0, xef("no symbol %q in build %s (try: xbx sym %s)", name, t.Tag, name)
 		}
 		for _, h := range hits[1:] {
 			if h.Addr != hits[0].Addr {
-				return 0, fmt.Errorf("symbol %q is ambiguous in build %s: %#x (%s) and %#x (%s); use the address", name, t.Tag, hits[0].Addr, hits[0].Src, h.Addr, h.Src)
+				return 0, xef("symbol %q is ambiguous in build %s: %#x (%s) and %#x (%s); use the address", name, t.Tag, hits[0].Addr, hits[0].Src, h.Addr, h.Src)
 			}
 		}
 		return hits[0].Addr, nil
@@ -115,15 +114,15 @@ func parseAddr(spec string, sym symLookup) (uint32, error) {
 	if isNumeric(base) {
 		v, err := strconv.ParseUint(base[2:], 16, 32)
 		if err != nil {
-			return 0, fmt.Errorf("%q is not a 32-bit hex address", base)
+			return 0, xef("%q is not a 32-bit hex address", base)
 		}
 		a = v
 	} else {
 		if base == "" {
-			return 0, fmt.Errorf("empty address in %q", spec)
+			return 0, xef("empty address in %q", spec)
 		}
 		if sym == nil {
-			return 0, fmt.Errorf("%q is a symbol name (symbols need the console's build map)", base)
+			return 0, xef("%q is a symbol name (symbols need the console's build map)", base)
 		}
 		v, err := sym(base)
 		if err != nil {
@@ -134,11 +133,11 @@ func parseAddr(spec string, sym symLookup) (uint32, error) {
 	if hasOff {
 		o, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(offs), "0x"), 16, 32)
 		if err != nil {
-			return 0, fmt.Errorf("offset %q in %q is not hex", offs, spec)
+			return 0, xef("offset %q in %q is not hex", offs, spec)
 		}
 		a += o
 		if a > math.MaxUint32 {
-			return 0, fmt.Errorf("%q overflows 32 bits", spec)
+			return 0, xef("%q overflows 32 bits", spec)
 		}
 	}
 	return uint32(a), nil
@@ -156,10 +155,10 @@ func parsePeekSpec(s string, sym symLookup, maxLen int) (PeekReq, error) {
 	if hasLen {
 		v, err := strconv.ParseUint(ls, 0, 32)
 		if err != nil || v == 0 {
-			return PeekReq{}, fmt.Errorf("length %q in %q: want a number of bytes, 1 or more", ls, s)
+			return PeekReq{}, xef("length %q in %q: want a number of bytes, 1 or more", ls, s)
 		}
 		if int(v) > maxLen {
-			return PeekReq{}, fmt.Errorf("length %d in %q is over --max-len %d", v, s, maxLen)
+			return PeekReq{}, xef("length %d in %q is over --max-len %d", v, s, maxLen)
 		}
 		n = int(v)
 	}
@@ -174,36 +173,36 @@ func parsePeekSpec(s string, sym symLookup, maxLen int) (PeekReq, error) {
 func parseValue(s string) ([]byte, error) {
 	kind, v, ok := strings.Cut(s, ":")
 	if !ok {
-		return nil, fmt.Errorf("value %q: want TYPE:VALUE with TYPE u8, u16, u32, i32, f32 or hex (for example u32:1 or hex:90909090)", s)
+		return nil, xef("value %q: want TYPE:VALUE with TYPE u8, u16, u32, i32, f32 or hex (for example u32:1 or hex:90909090)", s)
 	}
 	switch kind {
 	case "hex":
 		b, err := hex.DecodeString(strings.ReplaceAll(strings.TrimPrefix(v, "0x"), "_", ""))
 		if err != nil || len(b) == 0 {
-			return nil, fmt.Errorf("hex value %q: want an even number of hex digits", v)
+			return nil, xef("hex value %q: want an even number of hex digits", v)
 		}
 		return b, nil
 	case "u8", "u16", "u32":
 		bits := map[string]int{"u8": 8, "u16": 16, "u32": 32}[kind]
 		n, err := strconv.ParseUint(v, 0, bits)
 		if err != nil {
-			return nil, fmt.Errorf("%s value %q: %v", kind, v, err)
+			return nil, xef("%s value %q: %v", kind, v, err)
 		}
 		return putUint(n, bits/8), nil
 	case "i32":
 		n, err := strconv.ParseInt(v, 0, 32)
 		if err != nil {
-			return nil, fmt.Errorf("i32 value %q: %v", v, err)
+			return nil, xef("i32 value %q: %v", v, err)
 		}
 		return putUint(uint64(uint32(int32(n))), 4), nil
 	case "f32":
 		f, err := strconv.ParseFloat(v, 32)
 		if err != nil {
-			return nil, fmt.Errorf("f32 value %q: %v", v, err)
+			return nil, xef("f32 value %q: %v", v, err)
 		}
 		return putUint(uint64(math.Float32bits(float32(f))), 4), nil
 	}
-	return nil, fmt.Errorf("value type %q: want u8, u16, u32, i32, f32 or hex", kind)
+	return nil, xef("value type %q: want u8, u16, u32, i32, f32 or hex", kind)
 }
 
 func putUint(n uint64, size int) []byte {
@@ -216,7 +215,7 @@ func putUint(n uint64, size int) []byte {
 func parsePokeSpec(s string, sym symLookup) (PokeReq, error) {
 	spec, val, ok := strings.Cut(s, "=")
 	if !ok {
-		return PokeReq{}, fmt.Errorf("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", s)
+		return PokeReq{}, xef("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", s)
 	}
 	data, err := parseValue(val)
 	if err != nil {
@@ -249,13 +248,13 @@ func describeBytes(b []byte) string { return describeBytesN(b, false) }
 func describeBytesN(b []byte, all bool) string {
 	s := hex.EncodeToString(b)
 	if len(b) > 32 && !all {
-		s = hex.EncodeToString(b[:32]) + fmt.Sprintf("... (%d bytes, first 32 shown: --full prints all, --json has all)", len(b))
+		s = hex.EncodeToString(b[:32]) + xsp("... (%d bytes, first 32 shown: --full prints all, --json has all)", len(b))
 	}
 	if v, ok := leValue(b); ok {
-		s += fmt.Sprintf("  = %d", v)
+		s += xsp("  = %d", v)
 		if len(b) == 4 {
 			if f := math.Float32frombits(v); !math.IsNaN(float64(f)) && !math.IsInf(float64(f), 0) && v > 0x00800000 && v < 0x7f000000 {
-				s += fmt.Sprintf(" (f32 %g)", f)
+				s += xsp(" (f32 %g)", f)
 			}
 		}
 	}

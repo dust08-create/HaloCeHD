@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"hash/crc32"
 	"io/fs"
 	"os"
@@ -170,9 +169,9 @@ type putState struct {
 func streamKey(files []PutFile) string {
 	h := crc32.NewIEEE()
 	for _, f := range files {
-		fmt.Fprintf(h, "%s\x00%d\x00%08x\n", f.Remote, f.Size, f.CRC)
+		xfp(h, "%s\x00%d\x00%08x\n", f.Remote, f.Size, f.CRC)
 	}
-	return fmt.Sprintf("%d:%08x", len(files), h.Sum32())
+	return xsp("%d:%08x", len(files), h.Sum32())
 }
 
 func loadPutState() *putState {
@@ -249,7 +248,7 @@ func (s *Session) PutFiles(files []PutFile, resume bool) (*PutResult, error) {
 		return res, nil
 	}
 	if s.Hello.BulkBS == 0 || s.Hello.BulkRB == 0 {
-		return res, fmt.Errorf("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
+		return res, xef("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
 	}
 	src, err := newBundle(files)
 	if err != nil {
@@ -278,7 +277,7 @@ func (s *Session) attach(st *putState, res *PutResult) (bool, error) {
 		if size, crc, err := crcFile(f.Local); err != nil || size != f.Size || crc != f.CRC {
 			s.X.JobEnd(st.ID, s.Soon())
 			savePutState(nil)
-			return true, fmt.Errorf("the console held an interrupted put, but %s is not what it was (changed or gone): the job was ended; run the command again", f.Local)
+			return true, xef("the console held an interrupted put, but %s is not what it was (changed or gone): the job was ended; run the command again", f.Local)
 		}
 	}
 	src, err := newBundle(st.Files)
@@ -288,7 +287,7 @@ func (s *Session) attach(st *putState, res *PutResult) (bool, error) {
 		}
 		s.X.JobEnd(st.ID, s.Soon())
 		savePutState(nil)
-		return true, fmt.Errorf("the held put cannot be rebuilt from the local files: the job was ended; run the command again")
+		return true, xef("the held put cannot be rebuilt from the local files: the job was ended; run the command again")
 	}
 	defer src.Close()
 	res.Resumed = true
@@ -340,7 +339,7 @@ func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResu
 	}
 	savePutState(nil)
 	if int(r.V0) != len(sent) || int64(r.V1) != src.total {
-		return fmt.Errorf("the console reports %d files / %d bytes written, expected %d / %d", r.V0, r.V1, len(sent), src.total)
+		return xef("the console reports %d files / %d bytes written, expected %d / %d", r.V0, r.V1, len(sent), src.total)
 	}
 	res.Files = len(sent)
 	for _, f := range sent {
@@ -372,7 +371,7 @@ func (s *Session) GetFiles(remotes []string, dest map[string]string, resume bool
 		for _, r := range remotes {
 			crc, size, err := s.Hash(r, s.Soon())
 			if err != nil {
-				return res, fmt.Errorf("%s: %w", r, err)
+				return res, xef("%s: %w", r, err)
 			}
 			if sz, c, err := crcFile(dest[r]); err == nil && sz == int64(size) && c == crc {
 				res.Skipped = append(res.Skipped, r)
@@ -382,7 +381,7 @@ func (s *Session) GetFiles(remotes []string, dest map[string]string, resume bool
 		}
 	}
 	if s.Hello.BulkBS == 0 {
-		return res, fmt.Errorf("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
+		return res, xef("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
 	}
 	for len(todo) > 0 {
 		n, used := 0, 0
@@ -391,7 +390,7 @@ func (s *Session) GetFiles(remotes []string, dest map[string]string, resume bool
 			n++
 		}
 		if n == 0 {
-			return res, fmt.Errorf("the name %q is too long for one request", todo[0])
+			return res, xef("the name %q is too long for one request", todo[0])
 		}
 		if err := s.getBatch(todo[:n], dest, res); err != nil {
 			return res, err
@@ -418,13 +417,13 @@ func (s *Session) getBatch(names []string, dest map[string]string, res *GetResul
 	if err != nil {
 		var je *JobError
 		if errors.As(err, &je) && int(je.V0) < len(names) {
-			return fmt.Errorf("%s: %w", names[je.V0], err)
+			return xef("%s: %w", names[je.V0], err)
 		}
 		return err
 	}
 	total, nf := int(r.V0), int(r.V1)
 	if nf != len(names) {
-		return fmt.Errorf("the console prepared %d files for %d names", nf, len(names))
+		return xef("the console prepared %d files for %d names", nf, len(names))
 	}
 	want := map[string]string{}
 	for _, n := range names {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"math/rand"
 	"sync/atomic"
 	"time"
@@ -86,7 +85,7 @@ type QueueAck struct {
 func (x *XL) Queue(es []qEntry, deadline time.Time) (QueueAck, error) {
 	var a QueueAck
 	if len(es) == 0 || len(es) > 16 {
-		return a, fmt.Errorf("queue: %d entries (1 to 16 per datagram)", len(es))
+		return a, xef("queue: %d entries (1 to 16 per datagram)", len(es))
 	}
 	res, err := x.callNamed("queue", encodeQueue(es), deadline)
 	if err != nil {
@@ -100,7 +99,7 @@ func (x *XL) Queue(es []qEntry, deadline time.Time) (QueueAck, error) {
 		return a, err
 	}
 	if len(p) < 16 {
-		return a, fmt.Errorf("queue reply of %d bytes is too short", len(p))
+		return a, xef("queue reply of %d bytes is too short", len(p))
 	}
 	return QueueAck{le32(p, 4), le32(p, 8), le32(p, 12)}, nil
 }
@@ -121,7 +120,7 @@ type QInfo struct {
 
 func parseQstat(p []byte) (*QInfo, error) {
 	if len(p) < 72 {
-		return nil, fmt.Errorf("qstat reply of %d bytes is too short (want 72)", len(p))
+		return nil, xef("qstat reply of %d bytes is too short (want 72)", len(p))
 	}
 	q := &QInfo{Presents: le32(p, 4), Depth: le32(p, 8), Act: le32(p, 12), Attr: le32(p, 16), Rn: le32(p, 20),
 		GID: le32(p, 24), GState: le32(p, 28), GW: le32(p, 32), GH: le32(p, 36), GMode: le32(p, 40),
@@ -169,7 +168,7 @@ func (x *XL) WaitResult(id uint32, w qWait, deadline time.Time) (QRes, *QInfo, e
 			cursor = q.Rn - 16
 		}
 		if !time.Now().Before(deadline) {
-			return QRes{}, q, fmt.Errorf("the console gave no result for entry %d before the deadline", id)
+			return QRes{}, q, xef("the console gave no result for entry %d before the deadline", id)
 		}
 		time.Sleep(w.Poll)
 	}
@@ -200,7 +199,7 @@ func qResultText(kind uint8, st uint32) string {
 			return s
 		}
 	}
-	return fmt.Sprintf("status %#x", st)
+	return xsp("status %#x", st)
 }
 
 // ---- the grab
@@ -240,7 +239,7 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 	defer timer.Stop()
 	for ngot < nb {
 		if time.Now().After(end) {
-			return nil, fmt.Errorf("picture fetch: %d of %d blocks after %v", ngot, nb, cfg.Total)
+			return nil, xef("picture fetch: %d of %d blocks after %v", ngot, nb, cfg.Total)
 		}
 		now := time.Now()
 		resendable := func(i int) bool { return !got[i] && (asked[i].IsZero() || now.Sub(asked[i]) >= cfg.Resend) }
@@ -308,7 +307,7 @@ func (x *XL) takeBlock(p bulkPkt, dataOp byte, gid uint32, bs, total int, buf []
 			if st := le32(p.p, 0); st == qeNoGrab {
 				return errors.New("the console's picture was replaced by a newer one before it was fetched")
 			}
-			return fmt.Errorf("the console refused the picture fetch: status %#x", le32(p.p, 0))
+			return xef("the console refused the picture fetch: status %#x", le32(p.p, 0))
 		}
 		return nil
 	}

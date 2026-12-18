@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strconv"
 	"time"
 )
@@ -20,7 +19,7 @@ func (t Timings) Addr(key string) (uint32, error) {
 	}
 	n, err := strconv.ParseUint(v, 0, 32)
 	if err != nil {
-		return 0, fmt.Errorf("data/timings.tsv key %q: %v", key, err)
+		return 0, xef("data/timings.tsv key %q: %v", key, err)
 	}
 	return uint32(n), nil
 }
@@ -39,12 +38,12 @@ const stateNoMenu = "ui map, no menu widget"
 
 func (sc Screen) String() string {
 	if sc.ID == "" && sc.Map == "ui" {
-		return fmt.Sprintf("%s (map %q): relaunch with xbx launch, do not poke", stateNoMenu, sc.Map)
+		return xsp("%s (map %q): relaunch with xbx launch, do not poke", stateNoMenu, sc.Map)
 	}
 	if sc.ID == "" {
-		return fmt.Sprintf("no menu widget (map %q)", sc.Map)
+		return xsp("no menu widget (map %q)", sc.Map)
 	}
-	return fmt.Sprintf("%s (map %q)", sc.ID, sc.Map)
+	return xsp("%s (map %q)", sc.ID, sc.Map)
 }
 
 // Screen reads the id of the top widget with up to three peeks (the map name comes from status).

@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -54,9 +53,9 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 					}
 					left := time.Until(time.Unix(cur.Expires, 0)).Round(time.Second)
 					res["holder"], res["ticket"], res["pid"], res["expires"] = cur.Holder, cur.Ticket, cur.PID, cur.Expires
-					fmt.Fprintf(&b, "seat: %s by %q for ticket %s (pid %d), expires in %s", state, cur.Holder, cur.Ticket, cur.PID, left)
+					xfp(&b, "seat: %s by %q for ticket %s (pid %d), expires in %s", state, cur.Holder, cur.Ticket, cur.PID, left)
 					if why != "" {
-						fmt.Fprintf(&b, " [%s: the next take replaces it]", why)
+						xfp(&b, " [%s: the next take replaces it]", why)
 					}
 					b.WriteString("\n")
 					if state == "held" {
@@ -81,7 +80,7 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 				for _, tk := range tickets {
 					u := used[tk]
 					per = append(per, M{"ticket": tk, "used_s": u})
-					fmt.Fprintf(&b, "ticket %s: console time %d min %d s\n", tk, u/60, u%60)
+					xfp(&b, "ticket %s: console time %d min %d s\n", tk, u/60, u%60)
 				}
 				res["tickets"] = per
 				c.Emit(res, b.String())

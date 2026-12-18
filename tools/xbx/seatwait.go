@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -39,7 +38,7 @@ type waiter struct {
 func (e seatEnv) waitGlob() string { return filepath.Join(e.Dir, seatWaitPrefix+"*") }
 
 func (e seatEnv) waitPath(req int64, ticket string, pid int) string {
-	return filepath.Join(e.Dir, fmt.Sprintf("%s%019d.%s.%d", seatWaitPrefix, req, ticket, pid))
+	return filepath.Join(e.Dir, xsp("%s%019d.%s.%d", seatWaitPrefix, req, ticket, pid))
 }
 
 // waiters lists the live waiters oldest first, deleting dead ones (untouched, or process gone).
@@ -166,17 +165,17 @@ func (e seatEnv) TakeWait(want Lock, book BookFunc, wait time.Duration, progress
 func (e seatEnv) ETA(l *Lock) string {
 	idle := time.Duration(e.Now().Unix()-l.LastActive()) * time.Second
 	left := time.Duration(l.Expires-e.Now().Unix()) * time.Second
-	return fmt.Sprintf("holder idle %s, lease ends in %s if it stays idle (any command of the holder extends it)", idle.Round(time.Second), left.Round(time.Second))
+	return xsp("holder idle %s, lease ends in %s if it stays idle (any command of the holder extends it)", idle.Round(time.Second), left.Round(time.Second))
 }
 
 func (e seatEnv) waitMsg(res takeResult, w waiter) string {
 	pos := e.position(w)
 	if res.Held != nil {
 		l := res.Held
-		return fmt.Sprintf("waiting for the console seat: held by %q for ticket %s; %s; you are number %d in the queue",
+		return xsp("waiting for the console seat: held by %q for ticket %s; %s; you are number %d in the queue",
 			l.Holder, l.Ticket, e.ETA(l), pos)
 	}
-	return fmt.Sprintf("waiting for the console seat: ticket %s asked first; you are number %d in the queue", res.Queue.Ticket, pos)
+	return xsp("waiting for the console seat: ticket %s asked first; you are number %d in the queue", res.Queue.Ticket, pos)
 }
 
 // waitCap is the wait of `seat take --wait SECS`: SECS seconds, at most seatWaitMax.

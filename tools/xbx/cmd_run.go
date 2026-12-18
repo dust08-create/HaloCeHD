@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,13 +36,13 @@ func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay 
 		o.Progress = func(s StepLog) {
 			mark := "ok"
 			if s.Code != 0 {
-				mark = fmt.Sprintf("FAIL %d", s.Code)
+				mark = xsp("FAIL %d", s.Code)
 			}
 			c.Errorf("step %d %s %.0f ms: %s\n", s.Step, mark, s.MS, s.Text)
 		}
 	}
 	sum := c.runScript(pos[0], lines, o)
-	c.Detail = fmt.Sprintf("%d steps %.1fs looks=%d", len(sum.Steps), sum.WallS, len(sum.Looks))
+	c.Detail = xsp("%d steps %.1fs looks=%d", len(sum.Steps), sum.WallS, len(sum.Looks))
 	c.Emit(sum, sum.text())
 	if sum.OK {
 		return ExitOK
@@ -59,11 +58,11 @@ func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay 
 func runTarget(local string) (string, error) {
 	base := filepath.Base(local)
 	if len(base) <= len(".xbe") || !strings.HasSuffix(strings.ToLower(base), ".xbe") {
-		return "", fmt.Errorf("%s: run takes a local .xbe file", local)
+		return "", xef("%s: run takes a local .xbe file", local)
 	}
 	remote := "h720dev/xbx/" + base
 	if len(remote) > 47 {
-		return "", fmt.Errorf("%s: staged as %s (%d chars, relaunch max 47): rename shorter", local, remote, len(remote))
+		return "", xef("%s: staged as %s (%d chars, relaunch max 47): rename shorter", local, remote, len(remote))
 	}
 	return remote, nil
 }
@@ -109,9 +108,9 @@ func runXbe(c *Ctx, local, tag string, noLink, resume bool) int {
 		var b strings.Builder
 		writeRotated(&b, rotated)
 		if res.Files == 0 {
-			fmt.Fprintf(&b, "%s already on the console, nothing sent\n", remote)
+			xfp(&b, "%s already on the console, nothing sent\n", remote)
 		} else {
-			fmt.Fprintf(&b, "put %s (%d bytes: %s)\n", remote, res.Stats.Bytes, res.Stats.String())
+			xfp(&b, "put %s (%d bytes: %s)\n", remote, res.Stats.Bytes, res.Stats.String())
 		}
 		return c.emitRelaunch(r, was, ftag, stag, "remote="+remote+" ", b.String(), M{
 			"local": local, "remote": remote, "put_files": res.Files, "put_bytes": res.Stats.Bytes, "resumed": res.Resumed,

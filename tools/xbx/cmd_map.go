@@ -12,12 +12,12 @@ import (
 func walkMenuLogs(c *Ctx, s *Session, pm PadMap, steps []MenuStep, look bool, to io.Writer) ([]MenuLog, error) {
 	return s.WalkMenu(pm, c.Ticket, steps, look, func(l MenuLog) {
 		if !c.JSON {
-			fmt.Fprintf(to, "  %s step %d: press %s", l.Route, l.Step, l.Press)
+			xfp(to, "  %s step %d: press %s", l.Route, l.Step, l.Press)
 			if l.After != "" {
-				fmt.Fprintf(to, " -> %s", l.After)
+				xfp(to, " -> %s", l.After)
 			}
 			if l.Look != "" {
-				fmt.Fprintf(to, "  [%s]", l.Look)
+				xfp(to, "  [%s]", l.Look)
 			}
 			fmt.Fprintln(to)
 		}
@@ -85,10 +85,10 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					return c.FailErr(err)
 				}
 				if !*direct && level != "ui" && !slices.Contains(levels, level) {
-					return c.Refuse("no-route", fmt.Sprintf("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")))
+					return c.Refuse("no-route", xsp("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")))
 				}
 				if *from != "" && !slices.Contains(levels, *from) {
-					return c.Refuse("bad-from", fmt.Sprintf("--from %q: want one of %s", *from, strings.Join(levels, " ")))
+					return c.Refuse("bad-from", xsp("--from %q: want one of %s", *from, strings.Join(levels, " ")))
 				}
 				return c.withSession(func(s *Session) int {
 					if *direct {
@@ -96,8 +96,8 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						if err != nil {
 							return c.Fatal(s, err)
 						}
-						c.Detail = fmt.Sprintf("%s direct %.1fs", level, r.Wall)
-						c.Emit(M{"ok": true, "level": level, "direct": true, "wall_s": r.Wall}, fmt.Sprintf("map %s loaded directly in %.1f s\n", level, r.Wall))
+						c.Detail = xsp("%s direct %.1fs", level, r.Wall)
+						c.Emit(M{"ok": true, "level": level, "direct": true, "wall_s": r.Wall}, xsp("map %s loaded directly in %.1f s\n", level, r.Wall))
 						return ExitOK
 					}
 					t0 := time.Now()
@@ -125,14 +125,14 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						if _, ok, err := s.WaitScreen("the_main_menu", 30*time.Second, 300*time.Millisecond); err != nil || !ok {
 							return c.Fail("relaunched from level " + st.Map + " but the main menu did not come up")
 						}
-						fmt.Fprintf(&text, "was in level %s: relaunched to the main menu first\n", st.Map)
+						xfp(&text, "was in level %s: relaunched to the main menu first\n", st.Map)
 					}
 					if _, err := s.EnsureMenu(pm, c.Ticket); err != nil {
 						return c.Fatal(s, err)
 					}
 					if d != 0xFF {
 						// the difficulty is a cell the walk's own menu choice sets; a direct request is not made from here
-						fmt.Fprintf(&text, "note: --diff is chosen by the menu route (data/menus.tsv), not forced\n")
+						xfp(&text, "note: --diff is chosen by the menu route (data/menus.tsv), not forced\n")
 					}
 					cp, err := carouselPresses(levels, start, level)
 					if err != nil {
@@ -152,7 +152,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 							c.Detail = "menu stop " + mf.Why
 							msg := mf.Error()
 							if mf.Route == "carousel" {
-								msg += fmt.Sprintf("; a stale carousel start is the likely cause (xbx assumed it opened on %s; it opens on the level last played). Next: open the picture, read the highlighted level, run xbx map %s --from THAT_LEVEL", start, level)
+								msg += xsp("; a stale carousel start is the likely cause (xbx assumed it opened on %s; it opens on the level last played). Next: open the picture, read the highlighted level, run xbx map %s --from THAT_LEVEL", start, level)
 							}
 							return c.Fail(msg)
 						}
@@ -178,17 +178,17 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						writeMenuLast(last.Map) // what the carousel will open on next time
 					}
 					if last.Map != level {
-						msg := fmt.Sprintf("the menu route ended but the console's map is %q, not %q (waited %v).", last.Map, level, wait)
+						msg := xsp("the menu route ended but the console's map is %q, not %q (waited %v).", last.Map, level, wait)
 						if real := staleStart(levels, last.Map, cp); real != "" && real != start {
-							msg += fmt.Sprintf(" The carousel was not on %s: it opened on %s. Next: xbx map %s --from %s", start, real, level, real)
+							msg += xsp(" The carousel was not on %s: it opened on %s. Next: xbx map %s --from %s", start, real, level, real)
 						} else {
-							msg += fmt.Sprintf(" Next: xbx status --screen to see where the console is, then xbx map %s --from LEVEL_HIGHLIGHTED_ON_THE_SELECT_SCREEN (xbx shot shows it); if the console restarted, the owner relaunched it: xbx status shows the build", level)
+							msg += xsp(" Next: xbx status --screen to see where the console is, then xbx map %s --from LEVEL_HIGHLIGHTED_ON_THE_SELECT_SCREEN (xbx shot shows it); if the console restarted, the owner relaunched it: xbx status shows the build", level)
 						}
 						return c.Fail(msg)
 					}
 					wall := time.Since(t0).Seconds()
-					c.Detail = fmt.Sprintf("%s via menus %.1fs", level, wall)
-					fmt.Fprintf(&text, "map %s up through the menus in %.1f s (%d steps)\n", level, wall, len(logs))
+					c.Detail = xsp("%s via menus %.1fs", level, wall)
+					xfp(&text, "map %s up through the menus in %.1f s (%d steps)\n", level, wall, len(logs))
 					c.Emit(M{"ok": true, "level": level, "direct": false, "wall_s": wall, "steps": logs}, text.String())
 					return ExitOK
 				})
@@ -224,7 +224,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 					var b strings.Builder
 					for _, n := range routes {
 						st := m[n]
-						fmt.Fprintf(&b, "%-14s %d steps: %s\n", n, len(st), st[0].Note)
+						xfp(&b, "%-14s %d steps: %s\n", n, len(st), st[0].Note)
 					}
 					c.Emit(M{"ok": true, "routes": routes}, b.String())
 					return ExitOK
@@ -235,7 +235,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 				}
 				if len(pos) == 1 {
 					if steps = m[pos[0]]; len(steps) == 0 {
-						return c.Refuse("no-route", fmt.Sprintf("no route %q in data/menus.tsv (routes: %s)", pos[0], strings.Join(routes, ", ")))
+						return c.Refuse("no-route", xsp("no route %q in data/menus.tsv (routes: %s)", pos[0], strings.Join(routes, ", ")))
 					}
 				}
 				pm, err := loadPads()
@@ -260,7 +260,7 @@ Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 con
 						return c.Fatal(s, err)
 					}
 					sc, _ := s.Screen()
-					c.Emit(M{"ok": true, "steps": logs, "screen": sc}, fmt.Sprintf("route %s done: %s\n", pos[0], sc.String()))
+					c.Emit(M{"ok": true, "steps": logs, "screen": sc}, xsp("route %s done: %s\n", pos[0], sc.String()))
 					return ExitOK
 				})
 			}

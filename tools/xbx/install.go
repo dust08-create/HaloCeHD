@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"hash/crc32"
 	"os"
 	"path/filepath"
@@ -60,9 +59,9 @@ func (e *instError) Error() string { return e.Msg }
 func (e *instError) Unwrap() error { return e.Err }
 
 func refuseInst(code, f string, a ...any) *instError {
-	return &instError{Code: code, Msg: fmt.Sprintf(f, a...)}
+	return &instError{Code: code, Msg: xsp(f, a...)}
 }
-func failInst(f string, a ...any) *instError { return &instError{Msg: fmt.Sprintf(f, a...)} }
+func failInst(f string, a ...any) *instError { return &instError{Msg: xsp(f, a...)} }
 
 // instBuildDirs are the folders a TAG is looked for in, in order: XBX_BUILDS, else the builds folder above the working directory
 // (a worktree's own, when the command runs inside it), then the project checkout's builds folder.
@@ -143,7 +142,7 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 	if len(raw) < 1<<20 || string(raw[:4]) != "XBEH" {
 		return nil, refuseInst("bad-image", "%s is not an xbe image (%d bytes)", xbe, len(raw))
 	}
-	if meta.SHA256 != "" && !strings.EqualFold(fmt.Sprintf("%x", sha256.Sum256(raw)), meta.SHA256) {
+	if meta.SHA256 != "" && !strings.EqualFold(xsp("%x", sha256.Sum256(raw)), meta.SHA256) {
 		return nil, refuseInst("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", filepath.Base(xbe), filepath.Base(jp))
 	}
 	img.Size, img.CRC = int64(len(raw)), crc32.ChecksumIEEE(raw)
@@ -188,7 +187,7 @@ type InstallResult struct {
 }
 
 func (r *InstallResult) say(step, f string, a ...any) {
-	r.Steps = append(r.Steps, InstallStep{step, fmt.Sprintf(f, a...)})
+	r.Steps = append(r.Steps, InstallStep{step, xsp(f, a...)})
 }
 
 // instMapErr turns a console failure into the one line that says where things stand.
@@ -197,7 +196,7 @@ func instMapErr(err error, where string) *instError {
 		return nil
 	}
 	if errorsIsDown(err) {
-		return &instError{Down: true, Err: err, Msg: fmt.Sprintf("the console stopped answering at %s; run the same command again: it looks at what is on the disk and finishes or repairs", where)}
+		return &instError{Down: true, Err: err, Msg: xsp("the console stopped answering at %s; run the same command again: it looks at what is on the disk and finishes or repairs", where)}
 	}
 	var je *JobError
 	if errors.As(err, &je) {
@@ -209,10 +208,10 @@ func instMapErr(err error, where string) *instError {
 		case 0xC0F0004C:
 			return &instError{Err: err, Msg: "the rename was cut in the middle: default.xbe is MISSING for now (the old file is default.xbe.old, the new one is staged intact). Run the same command again: it finishes the rename"}
 		case 0xC0000035, 0xC0000043, 0xC0000022:
-			return &instError{Err: err, Msg: fmt.Sprintf("default.xbe could not be replaced (%s): the file may be held open by the running game. Everything is as it was. Start the new build from h720dev/xbx (xbx put, xbx relaunch) and run install from that one", stText(je.Status))}
+			return &instError{Err: err, Msg: xsp("default.xbe could not be replaced (%s): the file may be held open by the running game. Everything is as it was. Start the new build from h720dev/xbx (xbx put, xbx relaunch) and run install from that one", stText(je.Status))}
 		}
 	}
-	return &instError{Err: err, Msg: fmt.Sprintf("%s failed: %v", where, err)}
+	return &instError{Err: err, Msg: xsp("%s failed: %v", where, err)}
 }
 
 // stockInfo gives the checksum of the stock default.xbe: the console's own default.xbe_orig, else the PC mirror's copy.
@@ -264,7 +263,7 @@ func (s *Session) beginInstall(res *InstallResult, action string) (fileInfo, *in
 func stepNotifier(onStep func(string)) func(string, ...any) {
 	return func(f string, a ...any) {
 		if onStep != nil {
-			onStep(fmt.Sprintf(f, a...))
+			onStep(xsp(f, a...))
 		}
 	}
 }
@@ -341,7 +340,7 @@ func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult
 	if !want.OK {
 		return nil, refuseInst("no-stock", "the console has no %s to restore from", instStock)
 	}
-	res.CRC, res.Size = fmt.Sprintf("%08x", want.CRC), int64(want.Size)
+	res.CRC, res.Size = xsp("%08x", want.CRC), int64(want.Size)
 	if cur.same(want) {
 		res.State = "already"
 		res.say("check", "default.xbe already is %s (crc %08x): nothing to do", instStock, want.CRC)
@@ -407,7 +406,7 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 // the tag names one build) AND the Present counter advances over 0.3 s (it draws frames, not a hung boot). It does NOT compare the
 // image bytes: the hello carries no image crc. The two commands that fix a refusal are in the message.
 func (s *Session) provenRunning(img *instImage) *instError {
-	fix := fmt.Sprintf("start it first: xbx put %s h720dev/xbx/%s.xbe, then xbx relaunch h720dev/xbx/%s.xbe --tag %s, then run xbx install %s again (--unproven overrides: a build that never started can leave the console unbootable)", filepath.ToSlash(img.Path), img.Tag, img.Tag, img.Tag, img.Tag)
+	fix := xsp("start it first: xbx put %s h720dev/xbx/%s.xbe, then xbx relaunch h720dev/xbx/%s.xbe --tag %s, then run xbx install %s again (--unproven overrides: a build that never started can leave the console unbootable)", filepath.ToSlash(img.Path), img.Tag, img.Tag, img.Tag, img.Tag)
 	if s.Hello.Tag != img.Tag {
 		return refuseInst("not-running", "the console runs build %q, not %q: install only puts in the build that is running now; %s", s.Hello.Tag, img.Tag, fix)
 	}

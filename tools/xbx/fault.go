@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -32,10 +31,10 @@ func parseFault(s string) error {
 	case strings.HasPrefix(s, "abort="):
 		n, err := strconv.Atoi(s[len("abort="):])
 		if err != nil || n < 1 {
-			return fmt.Errorf("--fault %q: want abort=N with N blocks, 1 or more", s)
+			return xef("--fault %q: want abort=N with N blocks, 1 or more", s)
 		}
 		faultAbort = n
 		return nil
 	}
-	return fmt.Errorf("--fault %q: want crc or abort=N", s)
+	return xef("--fault %q: want crc or abort=N", s)
 }

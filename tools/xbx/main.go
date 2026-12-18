@@ -18,11 +18,11 @@ func realMain(args []string, out, errw io.Writer) int {
 	c := &Ctx{Out: out, Err: errw, Ticket: os.Getenv("XBX_TICKET")}
 	rest, err := stripGlobals(c, args)
 	if err != nil {
-		fmt.Fprintf(errw, "xbx: %v\n(see: xbx --help)\n", err)
+		xfp(errw, "xbx: %v\n(see: xbx --help)\n", err)
 		return ExitRefused
 	}
 	if c.Ticket != "" && !allDigits(c.Ticket) {
-		fmt.Fprintf(errw, "xbx: ticket %q must be digits, e.g. --ticket 625\n", c.Ticket)
+		xfp(errw, "xbx: ticket %q must be digits, e.g. --ticket 625\n", c.Ticket)
 		return ExitRefused
 	}
 	if len(rest) == 0 || rest[0] == "--help" || rest[0] == "-h" {
@@ -46,7 +46,7 @@ func realMain(args []string, out, errw io.Writer) int {
 	if cmd.Removed && !(len(args2) > 0 && (args2[0] == "--help" || args2[0] == "-h")) {
 		code := c.Refuse("unavailable", removedMsg)
 		if e := appendLog(nowEntry(c.Ticket, cmd.Name, code, 0, "unavailable")); e != nil {
-			fmt.Fprintf(errw, "xbx: warning: %v\n", e)
+			xfp(errw, "xbx: warning: %v\n", e)
 		}
 		return code
 	}
@@ -62,7 +62,7 @@ func realMain(args []string, out, errw io.Writer) int {
 		return ExitOK
 	}
 	if err != nil {
-		fmt.Fprintf(errw, "xbx %s: %v\n(see: xbx %s --help)\n", cmd.Name, err, cmd.Name)
+		xfp(errw, "xbx %s: %v\n(see: xbx %s --help)\n", cmd.Name, err, cmd.Name)
 		return ExitRefused
 	}
 	start := time.Now()
@@ -70,7 +70,7 @@ func realMain(args []string, out, errw io.Writer) int {
 	if cmd.Name != "log" { // reading the log does not write to it
 		e := nowEntry(c.Ticket, cmd.Name, code, time.Since(start), c.Detail)
 		if err := appendLog(e); err != nil {
-			fmt.Fprintf(errw, "xbx: warning: %v\n", err)
+			xfp(errw, "xbx: warning: %v\n", err)
 		}
 	}
 	gcAfterCommand(errw, cmd.Name)
@@ -96,7 +96,7 @@ func stripGlobals(c *Ctx, args []string) ([]string, error) {
 		case "ticket", "timeout", "bind":
 			if !hasVal {
 				if i+1 >= len(args) {
-					return nil, fmt.Errorf("--%s needs a value", name)
+					return nil, xef("--%s needs a value", name)
 				}
 				i++
 				val = args[i]
@@ -108,7 +108,7 @@ func stripGlobals(c *Ctx, args []string) ([]string, error) {
 			} else {
 				d, err := time.ParseDuration(val)
 				if err != nil || d <= 0 {
-					return nil, fmt.Errorf("--timeout %q: want a duration like 20s", val)
+					return nil, xef("--timeout %q: want a duration like 20s", val)
 				}
 				c.Timeout = d
 			}
@@ -145,18 +145,18 @@ func unknown(out, errw io.Writer, rest []string) int {
 	}
 	for _, a := range rest[1:] {
 		if len(sub) > 0 && (a == "--help" || a == "-h") {
-			fmt.Fprintf(out, "xbx %s: subcommands\n", rest[0])
+			xfp(out, "xbx %s: subcommands\n", rest[0])
 			for _, n := range sub {
-				fmt.Fprintf(out, "  %-14s %s\n", n, registry[n].Short)
+				xfp(out, "  %-14s %s\n", n, registry[n].Short)
 			}
-			fmt.Fprintf(out, "xbx %s SUB --help gives the details.\n", rest[0])
+			xfp(out, "xbx %s SUB --help gives the details.\n", rest[0])
 			return ExitOK
 		}
 	}
 	if len(sub) > 0 {
-		fmt.Fprintf(errw, "xbx %s: pick one of: %s\n", rest[0], strings.Join(sub, ", "))
+		xfp(errw, "xbx %s: pick one of: %s\n", rest[0], strings.Join(sub, ", "))
 	} else {
-		fmt.Fprintf(errw, "xbx: unknown command %q (see: xbx --help)\n", strings.Join(rest, " "))
+		xfp(errw, "xbx: unknown command %q (see: xbx --help)\n", strings.Join(rest, " "))
 	}
 	return ExitRefused
 }
@@ -176,7 +176,7 @@ func printHelpFor(out, errw io.Writer, rest []string) int {
 }
 
 func printCmdHelp(w io.Writer, cmd *Cmd, fs *flag.FlagSet) {
-	fmt.Fprintf(w, "%s\n\nUsage:\n  %s\n\n%s\n", cmd.Short, cmd.Usage, strings.TrimSpace(cmd.Help))
+	xfp(w, "%s\n\nUsage:\n  %s\n\n%s\n", cmd.Short, cmd.Usage, strings.TrimSpace(cmd.Help))
 	n := 0
 	fs.VisitAll(func(*flag.Flag) { n++ })
 	if n > 0 {

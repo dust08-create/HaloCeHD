@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"sort"
 	"strings"
 )
@@ -74,9 +73,9 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 								msg += " (" + h + ")"
 							}
 							row["error"] = msg
-							fmt.Fprintf(&b, "%s: %s\n", path, msg)
+							xfp(&b, "%s: %s\n", path, msg)
 						} else {
-							fmt.Fprintf(&b, "deleted %s\n", path)
+							xfp(&b, "deleted %s\n", path)
 						}
 						rows = append(rows, row)
 						return nil
@@ -89,7 +88,7 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 									return c.Fatal(s, err)
 								}
 								code = ExitFailed
-								fmt.Fprintf(&b, "%s: %v\n", n, err)
+								xfp(&b, "%s: %v\n", n, err)
 								continue
 							}
 							var guard error
@@ -100,7 +99,7 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 							}
 							if guard != nil { // nothing of the tree is deleted: a half-deleted tree is worse than none
 								code = ExitFailed
-								fmt.Fprintf(&b, "%s: left alone, not deleted: %v\n", n, guard)
+								xfp(&b, "%s: left alone, not deleted: %v\n", n, guard)
 								continue
 							}
 							sort.Slice(es, func(i, j int) bool { return len(es[i].Path) > len(es[j].Path) }) // deepest first
@@ -114,7 +113,7 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 							return c.Fatal(s, err)
 						}
 					}
-					c.Detail = fmt.Sprintf("%d paths", len(names))
+					c.Detail = xsp("%d paths", len(names))
 					c.Emit(M{"ok": code == ExitOK, "results": rows}, b.String())
 					return code
 				})

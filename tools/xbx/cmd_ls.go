@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"strings"
 )
 
@@ -57,10 +56,10 @@ Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder
 						if e.Dir {
 							d = "d"
 						}
-						fmt.Fprintf(&b, "%10d  %-19s %s %s\n", e.Size, e.MTime, d, e.Path)
+						xfp(&b, "%10d  %-19s %s %s\n", e.Size, e.MTime, d, e.Path)
 					}
-					fmt.Fprintf(&b, "%d entries\n", len(es))
-					c.Detail = fmt.Sprintf("%d entries", len(es))
+					xfp(&b, "%d entries\n", len(es))
+					c.Detail = xsp("%d entries", len(es))
 					c.Emit(M{"ok": true, "path": path, "entries": es}, b.String())
 					return ExitOK
 				})

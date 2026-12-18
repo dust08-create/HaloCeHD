@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"strings"
 )
 
@@ -61,25 +60,25 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 						row := M{"path": n, "present": ok}
 						if !ok {
 							code = ExitFailed
-							fmt.Fprintf(&b, "%s: missing\n", n)
+							xfp(&b, "%s: missing\n", n)
 						} else {
-							row["crc32"], row["size"] = fmt.Sprintf("%08x", crc), size
-							fmt.Fprintf(&b, "%s: crc32 %08x size %d", n, crc, size)
+							row["crc32"], row["size"] = xsp("%08x", crc), size
+							xfp(&b, "%s: crc32 %08x size %d", n, crc, size)
 							if *against != "" {
 								same := int64(size) == lsize && crc == lcrc
 								row["same"] = same
 								if same {
-									fmt.Fprintf(&b, " (same as %s)", *against)
+									xfp(&b, " (same as %s)", *against)
 								} else {
 									code = ExitFailed
-									fmt.Fprintf(&b, " (DIFFERS from %s: crc32 %08x size %d)", *against, lcrc, lsize)
+									xfp(&b, " (DIFFERS from %s: crc32 %08x size %d)", *against, lcrc, lsize)
 								}
 							}
 							b.WriteString("\n")
 						}
 						rows = append(rows, row)
 					}
-					c.Detail = fmt.Sprintf("%d files", len(names))
+					c.Detail = xsp("%d files", len(names))
 					c.Emit(M{"ok": code == ExitOK, "files": rows}, b.String())
 					return code
 				})

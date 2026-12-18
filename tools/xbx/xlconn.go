@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"net"
 	"time"
 )
@@ -26,13 +25,13 @@ func (c *Ctx) RequireSeat() (code int, ok bool) {
 		return c.FailErr(err), false
 	}
 	if cur == nil {
-		return c.Refuse("no-seat", fmt.Sprintf("you do not hold the console seat; take it first: xbx --ticket %s seat take", c.Ticket)), false
+		return c.Refuse("no-seat", xsp("you do not hold the console seat; take it first: xbx --ticket %s seat take", c.Ticket)), false
 	}
 	if why := env.StaleReason(cur); why != "" {
-		return c.Refuse("seat-stale", fmt.Sprintf("the seat is stale (%s); take it again: xbx --ticket %s seat take", why, c.Ticket)), false
+		return c.Refuse("seat-stale", xsp("the seat is stale (%s); take it again: xbx --ticket %s seat take", why, c.Ticket)), false
 	}
 	if cur.Ticket != c.Ticket {
-		return c.Refuse("seat-held", fmt.Sprintf("the console seat is held by %q for ticket %s, not %s", cur.Holder, cur.Ticket, c.Ticket),
+		return c.Refuse("seat-held", xsp("the console seat is held by %q for ticket %s, not %s", cur.Holder, cur.Ticket, c.Ticket),
 			M{"holder": cur.Holder, "ticket": cur.Ticket}), false
 	}
 	return 0, true
@@ -93,7 +92,7 @@ func dialXL(bind string, waitBusy bool) (t Timings, plan linkPlan, port int, x *
 				conn, err = bindUDP(plan.Link.Local, port)
 			}
 			if errors.Is(err, errPortBusy) {
-				refusal, err = "port-busy", fmt.Errorf("UDP %d is in use: another xbx command is running (one at a time)", port)
+				refusal, err = "port-busy", xef("UDP %d is in use: another xbx command is running (one at a time)", port)
 				return
 			}
 		}
@@ -129,9 +128,9 @@ func (c *Ctx) open2(bind string) (*Session, int) {
 	if errors.Is(err, errTimeout) {
 		x.Close()
 		if v := x.foreignVer.Load(); v != 0 {
-			return nil, c.Fail(fmt.Sprintf("the console answers with xl protocol version %d, this xbx speaks %d: deploy a matching dev image", v, xlVer))
+			return nil, c.Fail(xsp("the console answers with xl protocol version %d, this xbx speaks %d: deploy a matching dev image", v, xlVer))
 		}
-		return nil, c.downResult(timeout, plan.Conf.ConsoleIP, fmt.Sprintf("255.255.255.255:%d from %s (%s)", port, plan.Link.Local, plan.Link.Adapter), port)
+		return nil, c.downResult(timeout, plan.Conf.ConsoleIP, xsp("255.255.255.255:%d from %s (%s)", port, plan.Link.Local, plan.Link.Adapter), port)
 	}
 	if err != nil {
 		x.Close()
@@ -170,7 +169,7 @@ func (s *Session) Symbols() (*SymTab, error) {
 	}
 	t, err := loadSymTab(s.Hello.Tag)
 	if err != nil {
-		return nil, fmt.Errorf("no symbols for the console's build %q (%v): use raw addresses, or deploy a build whose builds/%s.nm is here (or agent/ftp/default.json names it)", s.Hello.Tag, err, s.Hello.Tag)
+		return nil, xef("no symbols for the console's build %q (%v): use raw addresses, or deploy a build whose builds/%s.nm is here (or agent/ftp/default.json names it)", s.Hello.Tag, err, s.Hello.Tag)
 	}
 	return t, nil
 }

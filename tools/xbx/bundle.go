@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"hash/crc32"
 	"io"
 	"os"
@@ -37,23 +36,23 @@ func checkRemoteName(n string) error {
 		return errors.New("empty name")
 	}
 	if len(n) > maxRemoteName {
-		return fmt.Errorf("%q is %d bytes, the console takes at most %d", n, len(n), maxRemoteName)
+		return xef("%q is %d bytes, the console takes at most %d", n, len(n), maxRemoteName)
 	}
 	if strings.HasPrefix(n, "/") || strings.HasSuffix(n, "/") || strings.Contains(n, "//") {
-		return fmt.Errorf("%q: no empty path part (use a/b/c, relative to the console's D:\\)", n)
+		return xef("%q: no empty path part (use a/b/c, relative to the console's D:\\)", n)
 	}
 	for _, part := range strings.Split(n, "/") {
 		if len(part) > maxNamePart {
-			return fmt.Errorf("%q: the part %q is over %d bytes", n, part, maxNamePart)
+			return xef("%q: the part %q is over %d bytes", n, part, maxNamePart)
 		}
 		if part[0] == '.' {
-			return fmt.Errorf("%q: a part may not start with a dot", n)
+			return xef("%q: a part may not start with a dot", n)
 		}
 	}
 	for i := 0; i < len(n); i++ {
 		c := n[i]
 		if c < 0x20 || c > 0x7E || strings.IndexByte(`:*?"<>|\`, c) >= 0 {
-			return fmt.Errorf("%q: character %q is not allowed on the console", n, c)
+			return xef("%q: character %q is not allowed on the console", n, c)
 		}
 	}
 	return nil
@@ -139,7 +138,7 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 			return nil, err
 		}
 		if f.Size >= int64(maxStreamBytes) {
-			return nil, fmt.Errorf("%s is %d bytes: the console takes a stream of less than 2 GiB", f.Local, f.Size)
+			return nil, xef("%s is %d bytes: the console takes a stream of less than 2 GiB", f.Local, f.Size)
 		}
 		h := make([]byte, 16, 16+len(f.Remote)+3)
 		copy(h, bundleMagicF)
@@ -164,7 +163,7 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 	le.PutUint32(e[4:], uint32(len(files)))
 	add(e)
 	if b.total >= int64(maxStreamBytes) {
-		return nil, fmt.Errorf("the stream is %d bytes: the console takes less than 2 GiB per put", b.total)
+		return nil, xef("the stream is %d bytes: the console takes less than 2 GiB per put", b.total)
 	}
 	return b, nil
 }
@@ -215,7 +214,7 @@ func (b *bundleSrc) readFile(idx int, off int64, dst []byte) error {
 			}
 			b.cbuf = b.cbuf[:want]
 			if _, err := b.cf.ReadAt(b.cbuf, off); err != nil && !(errors.Is(err, io.EOF) && int64(len(b.cbuf)) == want) {
-				return fmt.Errorf("%s: %w (changed while sending?)", b.files[idx].Local, err)
+				return xef("%s: %w (changed while sending?)", b.files[idx].Local, err)
 			}
 			b.coff = off
 		}
@@ -310,24 +309,24 @@ func (s *bundleSink) step() error {
 		switch string(s.buf[:4]) {
 		case bundleMagicE:
 			if int(le32(s.buf, 4)) != s.files {
-				return fmt.Errorf("the stream ends after %d files but says %d", s.files, le32(s.buf, 4))
+				return xef("the stream ends after %d files but says %d", s.files, le32(s.buf, 4))
 			}
 			s.phase = 4
 			return nil
 		case bundleMagicF:
 		default:
-			return fmt.Errorf("bad record magic %q in the stream", s.buf[:4])
+			return xef("bad record magic %q in the stream", s.buf[:4])
 		}
 		s.size, s.nlen = int64(le32(s.buf, 4)), int(le16(s.buf, 8))
 		if s.nlen == 0 || s.nlen > 120 {
-			return fmt.Errorf("bad name length %d in the stream", s.nlen)
+			return xef("bad name length %d in the stream", s.nlen)
 		}
 		s.setPhase(1, (s.nlen+3)&^3)
 	case 1:
 		s.name = string(s.buf[:s.nlen])
 		local, ok := s.Map(s.name)
 		if !ok {
-			return fmt.Errorf("the console sent %q, which was not asked for", s.name)
+			return xef("the console sent %q, which was not asked for", s.name)
 		}
 		if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
 			return err
@@ -345,7 +344,7 @@ func (s *bundleSink) step() error {
 	case 3:
 		if want := le32(s.buf, len(s.buf)-4); want != s.crc {
 			s.Abort()
-			return fmt.Errorf("crc of %s differs (console %08x, received %08x): file dropped", s.name, want, s.crc)
+			return xef("crc of %s differs (console %08x, received %08x): file dropped", s.name, want, s.crc)
 		}
 		part := s.f.Name()
 		if err := s.f.Close(); err != nil {

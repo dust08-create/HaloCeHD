@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -47,7 +46,7 @@ func parseTSV(sc *bufio.Scanner, name string) ([]map[string]string, error) {
 		rows = append(rows, row)
 	}
 	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return nil, xef("%s: %w", name, err)
 	}
 	return rows, nil
 }
@@ -86,7 +85,7 @@ func loadTimings() (Timings, error) {
 func (t Timings) raw(key string) (string, error) {
 	v, ok := t[key]
 	if !ok {
-		return "", fmt.Errorf("data/timings.tsv has no key %q", key)
+		return "", xef("data/timings.tsv has no key %q", key)
 	}
 	return strings.TrimSpace(v), nil
 }
@@ -98,7 +97,7 @@ func (t Timings) Int(key string) (int, error) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil {
-		return 0, fmt.Errorf("data/timings.tsv key %q: %v", key, err)
+		return 0, xef("data/timings.tsv key %q: %v", key, err)
 	}
 	return n, nil
 }
@@ -156,10 +155,10 @@ func loadConfig() (Config, error) {
 		return c, err
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
-		return c, fmt.Errorf("agent/config.json: %v", err)
+		return c, xef("agent/config.json: %v", err)
 	}
 	if c.ConsoleIP == "" {
-		return c, fmt.Errorf("agent/config.json has no console_ip")
+		return c, xef("agent/config.json has no console_ip")
 	}
 	return c, nil
 }

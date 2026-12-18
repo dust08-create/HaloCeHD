@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -55,7 +54,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 							return c.Fatal(s, err)
 						}
 						rememberLevel(st.Map)
-						c.Detail = fmt.Sprintf("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
+						c.Detail = xsp("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
 						txt := statusText(s.Hello.Tag, st, res.RTT)
 						out := M{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
 						if d := findCodemapDir(s.Hello.Tag); d != "" { // #753: where the map of the running build is
@@ -95,7 +94,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 						progress = func(m string) { c.Errorf("%s\n", m) }
 					}
 					rep := runSoak(s.X, *hz, *soak, s.Timeout, *slow, progress)
-					c.Detail = fmt.Sprintf("soak sent=%d lost=%d p99=%.1fms", rep.Sent, rep.Lost, rep.P99)
+					c.Detail = xsp("soak sent=%d lost=%d p99=%.1fms", rep.Sent, rep.Lost, rep.P99)
 					c.Emit(M{"ok": rep.Lost == 0, "report": rep, "build_tag": s.Hello.Tag}, rep.text())
 					if rep.Answered == 0 {
 						return ExitDown
@@ -111,7 +110,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 }
 
 func statusText(tag string, st StatusInfo, rtt time.Duration) string {
-	return fmt.Sprintf("console build %q, boot id %08x, map %q (RTT %.1f ms)\npresents %d, ticks %d, frame %d, net up %d\nlink: rx %d tx %d replayed %d badsum %d badreq %d txdrop %d arps %d hellos %d broadcasts %d nosession %d\n",
+	return xsp("console build %q, boot id %08x, map %q (RTT %.1f ms)\npresents %d, ticks %d, frame %d, net up %d\nlink: rx %d tx %d replayed %d badsum %d badreq %d txdrop %d arps %d hellos %d broadcasts %d nosession %d\n",
 		tag, st.Boot, st.Map, ms(rtt), st.Presents, st.Ticks, st.Frame, st.NetUp,
 		st.Rx, st.Tx, st.Replay, st.BadSum, st.BadReq, st.TxDrop, st.Arps, st.Hellos, st.BC, st.NoSess)
 }
@@ -141,7 +140,7 @@ type SoakReport struct {
 }
 
 func (r SoakReport) text() string {
-	return fmt.Sprintf("status soak: %.0f s at %d Hz\npolls sent %d, answered %d, lost %d (no reply by the command deadline)\npolls that needed a resend %d (%d resends in all, %d datagrams, final resend timer %.0f ms)\nlatency ms (first send to reply): min %.1f  avg %.1f  p50 %.1f  p90 %.1f  p99 %.1f  max %.1f\nfirst-try RTT p99 %.1f ms; polls slower than %.0f ms: %d; longest time without a reply %.2f s\n",
+	return xsp("status soak: %.0f s at %d Hz\npolls sent %d, answered %d, lost %d (no reply by the command deadline)\npolls that needed a resend %d (%d resends in all, %d datagrams, final resend timer %.0f ms)\nlatency ms (first send to reply): min %.1f  avg %.1f  p50 %.1f  p90 %.1f  p99 %.1f  max %.1f\nfirst-try RTT p99 %.1f ms; polls slower than %.0f ms: %d; longest time without a reply %.2f s\n",
 		r.DurationS, r.Hz, r.Sent, r.Answered, r.Lost, r.Resent, r.Resends, r.Datagrams, r.RTOms,
 		r.Min, r.Avg, r.P50, r.P90, r.P99, r.Max, r.FirstP99, r.SlowMS, r.Slow, r.LongestGap)
 }
@@ -193,7 +192,7 @@ func runSoak(x *XL, hz int, dur, cmdDeadline, slow time.Duration, progress func(
 		if progress != nil && time.Since(lastNote) >= time.Minute {
 			lastNote = time.Now()
 			mu.Lock()
-			progress(fmt.Sprintf("soak %s: %d polls, %d answered, %d lost", time.Since(t0).Round(time.Second), rep.Sent, rep.Answered, rep.Lost))
+			progress(xsp("soak %s: %d polls, %d answered, %d lost", time.Since(t0).Round(time.Second), rep.Sent, rep.Answered, rep.Lost))
 			mu.Unlock()
 		}
 	}

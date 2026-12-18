@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,7 +25,7 @@ func sceneRows(rows []map[string]string, where string) ([]SceneRow, error) {
 	var out []SceneRow
 	for i, r := range rows {
 		if !sceneNameRe.MatchString(r["name"]) {
-			return nil, fmt.Errorf("%s row %d: bad scene name %q", where, i+1, r["name"])
+			return nil, xef("%s row %d: bad scene name %q", where, i+1, r["name"])
 		}
 		out = append(out, SceneRow{r["name"], r["level"], r["map"], r["diff"], r["note"]})
 	}
@@ -96,7 +95,7 @@ func saveLocalScenes(rows []SceneRow) error {
 	b.WriteString("name\tlevel\tmap\tdiff\tnote\n")
 	b.WriteString("# Local, untracked: the scenes this machine's agents saved (xbx scene save). The shared library is tools/xbx/data/scenes.tsv.\n")
 	for _, r := range rows {
-		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Level, r.Map, r.Diff, tabNL.ReplaceAllString(r.Note, " "))
+		xfp(&b, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Level, r.Map, r.Diff, tabNL.ReplaceAllString(r.Note, " "))
 	}
 	tmp := p + ".tmp"
 	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
@@ -149,7 +148,7 @@ func resolveScene(rows []SceneRow, name, mp, diff string) (level string, d uint3
 		level = levelFromSceneName(name)
 	}
 	if level == "" {
-		return "", 0, "no-level", fmt.Sprintf("scene %q has no row and its name does not start with a level: give --map LEVEL", name)
+		return "", 0, "no-level", xsp("scene %q has no row and its name does not start with a level: give --map LEVEL", name)
 	}
 	ds := diff
 	if ds == "" && known {
@@ -160,7 +159,7 @@ func resolveScene(rows []SceneRow, name, mp, diff string) (level string, d uint3
 		return "", 0, "bad-diff", err.Error()
 	}
 	if !sceneNameRe.MatchString(name) {
-		return "", 0, "bad-name", fmt.Sprintf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name)
+		return "", 0, "bad-name", xsp("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name)
 	}
 	return level, d, "", ""
 }

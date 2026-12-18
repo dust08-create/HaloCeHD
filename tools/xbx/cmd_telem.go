@@ -41,7 +41,7 @@ func (s *Session) counters(infos []StreamInfo) (map[string]uint64, StreamInfo, e
 		}
 	}
 	if ci.Name == "" {
-		return nil, ci, fmt.Errorf("this console build has no counter stream")
+		return nil, ci, xef("this console build has no counter stream")
 	}
 	r, err := s.X.Pull(ci, 0, 0, s.Soon())
 	if err != nil {
@@ -98,7 +98,7 @@ func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 			return nil
 		}
 		if time.Now().After(end) {
-			return fmt.Errorf("the console did not apply telem_on=%d within %v (no Present? a menu or a load holds the game thread)", v, wait)
+			return xef("the console did not apply telem_on=%d within %v (no Present? a menu or a load holds the game thread)", v, wait)
 		}
 		time.Sleep(poll / 5)
 	}
@@ -126,7 +126,7 @@ func (c *Ctx) withStreams(fn func(*Session, []StreamInfo) int) int {
 func (c *Ctx) mustStream(infos []StreamInfo, name string) (StreamInfo, int) {
 	si, ok := findStream(infos, name)
 	if !ok {
-		return si, c.Refuse("no-stream", fmt.Sprintf("no stream %q (the console has: %s)", name, streamNames(infos)))
+		return si, c.Refuse("no-stream", xsp("no stream %q (the console has: %s)", name, streamNames(infos)))
 	}
 	return si, 0
 }
@@ -162,9 +162,9 @@ Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console d
 						return rc
 					}
 					var b strings.Builder
-					fmt.Fprintf(&b, "%s: %s, %d-byte records, %d fields\n", si.Name, si.KindName(), si.RecSize, len(si.Fields))
+					xfp(&b, "%s: %s, %d-byte records, %d fields\n", si.Name, si.KindName(), si.RecSize, len(si.Fields))
 					for _, f := range si.Fields {
-						fmt.Fprintf(&b, "  +%-4d %-9s %s\n", f.Off, f.TypeName(), f.Name)
+						xfp(&b, "  +%-4d %-9s %s\n", f.Off, f.TypeName(), f.Name)
 					}
 					c.Detail = "schema " + si.Name
 					c.Emit(M{"ok": true, "build_tag": s.Hello.Tag, "stream": si}, b.String())
@@ -181,16 +181,16 @@ Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console d
 							return c.Fatal(s, err)
 						}
 						if r.Head > r.First || r.Count > 0 {
-							extra = fmt.Sprintf("  batches %d..%d", r.First, r.Head-1)
+							extra = xsp("  batches %d..%d", r.First, r.Head-1)
 						} else {
 							extra = "  empty (no capture has run)"
 						}
 						m["first_batch"], m["head_batch"] = r.First, r.Head
 					}
 					rows = append(rows, m)
-					fmt.Fprintf(&b, "%-8s %-9s %4d B  %3d fields%s\n", si.Name, si.KindName(), si.RecSize, len(si.Fields), extra)
+					xfp(&b, "%-8s %-9s %4d B  %3d fields%s\n", si.Name, si.KindName(), si.RecSize, len(si.Fields), extra)
 				}
-				c.Detail = fmt.Sprintf("%d streams tag=%s", len(infos), s.Hello.Tag)
+				c.Detail = xsp("%d streams tag=%s", len(infos), s.Hello.Tag)
 				c.Emit(M{"ok": true, "build_tag": s.Hello.Tag, "streams": rows}, b.String())
 				return ExitOK
 			})
@@ -261,7 +261,7 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 					if res == nil {
 						return code
 					}
-					c.Detail = fmt.Sprintf("%d streams %d records tag=%s", len(want), res.total, s.Hello.Tag)
+					c.Detail = xsp("%d streams %d records tag=%s", len(want), res.total, s.Hello.Tag)
 					c.Emit(res.json, res.text)
 					return ExitOK
 				})
@@ -343,7 +343,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 								n++
 							}
 							if rp.Lost > 0 {
-								fmt.Fprintf(c.Out, "# %d batches lost to ring wrap\n", rp.Lost)
+								xfp(c.Out, "# %d batches lost to ring wrap\n", rp.Lost)
 							}
 							time.Sleep(poll)
 						}
@@ -364,7 +364,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 										}
 									}
 									if len(ch) > 0 {
-										fmt.Fprintf(c.Out, "presents=%d\t%s\n", r.Presents, strings.Join(ch, " "))
+										xfp(c.Out, "presents=%d\t%s\n", r.Presents, strings.Join(ch, " "))
 										n++
 									}
 								} else {
@@ -376,7 +376,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 							time.Sleep(poll)
 						}
 					}
-					c.Detail = fmt.Sprintf("%s %d lines", name, n)
+					c.Detail = xsp("%s %d lines", name, n)
 					return ExitOK
 				})
 			}
@@ -414,7 +414,7 @@ func tailColumns(si StreamInfo, list string) ([]StreamField, error) {
 	for _, n := range strings.Split(list, ",") {
 		f, ok := si.Field(strings.TrimSpace(n))
 		if !ok {
-			return nil, fmt.Errorf("stream %q has no field %q (telem ls %s lists them)", si.Name, n, si.Name)
+			return nil, xef("stream %q has no field %q (telem ls %s lists them)", si.Name, n, si.Name)
 		}
 		cols = append(cols, f)
 	}
@@ -551,9 +551,9 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 		}
 		files[w.Name] = p
 		out.total += len(rows)
-		fmt.Fprintf(&b, "%-7s %6d records -> %s", w.Name, len(rows), p)
+		xfp(&b, "%-7s %6d records -> %s", w.Name, len(rows), p)
 		if lost[w.Name] > 0 {
-			fmt.Fprintf(&b, "  (%d batches lost to ring wrap)", lost[w.Name])
+			xfp(&b, "  (%d batches lost to ring wrap)", lost[w.Name])
 		}
 		b.WriteByte('\n')
 	}
@@ -564,9 +564,9 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	}
 	if delta := counterDelta(ctr0, ctr1); len(delta) > 0 {
 		m := map[string]uint64{}
-		fmt.Fprintf(&b, "counters that moved (%.1f s):", took.Seconds())
+		xfp(&b, "counters that moved (%.1f s):", took.Seconds())
 		for _, kv := range delta {
-			fmt.Fprintf(&b, " %s=+%d", kv.k, kv.v)
+			xfp(&b, " %s=+%d", kv.k, kv.v)
 			m[kv.k] = kv.v
 		}
 		b.WriteByte('\n')
@@ -602,7 +602,7 @@ func counterDelta(a, b map[string]uint64) []kv {
 func summarizeFrames(fr StreamInfo, recs [][]byte, b *strings.Builder) M {
 	res := M{"n": len(recs)}
 	if len(recs) == 0 {
-		fmt.Fprintf(b, "frame: no records (is a capture running? use --capture)\n")
+		xfp(b, "frame: no records (is a capture running? use --capture)\n")
 		return res
 	}
 	for _, name := range []string{"frame_us", "cpu_us", "gpu_us", "gpu_wait_us", "wait_us"} {
@@ -610,10 +610,10 @@ func summarizeFrames(fr StreamInfo, recs [][]byte, b *strings.Builder) M {
 		if n == 0 {
 			continue
 		}
-		fmt.Fprintf(b, "%-12s n=%d min=%.0f mean=%.0f p50=%.0f p99=%.0f max=%.0f us\n", name, n, mn, mean, p50, p99, mx)
+		xfp(b, "%-12s n=%d min=%.0f mean=%.0f p50=%.0f p99=%.0f max=%.0f us\n", name, n, mn, mean, p50, p99, mx)
 		res[name] = map[string]float64{"min": mn, "mean": mean, "p50": p50, "p99": p99, "max": mx}
 		if name == "frame_us" && mean > 0 {
-			fmt.Fprintf(b, "frame rate   %.1f fps (mean frame time)\n", 1e6/mean)
+			xfp(b, "frame rate   %.1f fps (mean frame time)\n", 1e6/mean)
 			res["fps"] = 1e6 / mean
 		}
 	}
@@ -624,7 +624,7 @@ func summarizeFrames(fr StreamInfo, recs [][]byte, b *strings.Builder) M {
 				gaps++
 			}
 		}
-		fmt.Fprintf(b, "frames       seq %.0f..%.0f, %d gaps\n", seq[0], seq[len(seq)-1], gaps)
+		xfp(b, "frames       seq %.0f..%.0f, %d gaps\n", seq[0], seq[len(seq)-1], gaps)
 		res["seq_gaps"] = gaps
 	}
 	return res
