@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 9
-	cacheDigest    = "83824c356c89486f" // #1020: opt-in --dbg PROBES defines (baseline build bytes unchanged)
+	cacheDigest    = "3a2681030cbf2716" // #1020: opt-in --dbg PROBES defines (baseline build bytes unchanged)
 )
 
 func byteProducers(t *testing.T) string {
