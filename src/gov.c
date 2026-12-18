@@ -55,6 +55,7 @@
  * Extending: a lever = an entry in gl[] (kind, linked phases, visual cost, max) + the asm that applies gov_lv[i];
  * GK_RES-style continuous levers with their own model get a case in gov_cont_*. */
 #include "stock/stock.h"                 /* STK_MAP_TYPE */
+#include "gov_contract.h"                /* #477 Phase B4b: canonical 8-lever plan contract */
 #pragma GCC push_options
 #pragma GCC optimize("Os")               /* cold: runs once per frame / 0.5 s window, size over speed (as pf.c PF_CO) */
 void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
@@ -1177,6 +1178,60 @@ static void telem_frame(u32, u32, u32, u32, u32, u32);
 #ifdef PLAYTEST
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);   /* frame-time ring for state.txt (playtest.c) */
 #endif
+#define GOV_WT(v, g) ((u8)((v) | ((g) << 4)))
+struct gov_plan_map_s { u8 lr, idx, fam, wt; };
+/* Owner-ratified 2026-12-18 8-lever emergent weights (docs/modules/governor.md),
+ * indexed by gov_lever_id_t (GOV_LEV_RAD..GOV_LEV_AI). `ip` is not governed. */
+static const struct gov_plan_map_s gov_plan_map[GOV_LEVER_COUNT] = {
+    { LR_RAD,  GL_RAD,  LR_FGL, GOV_WT(3u, 2u) }, /* GOV_LEV_RAD:  v=3, g=2 */
+    { LR_DEC,  GL_DEC,  LR_FGL, GOV_WT(1u, 0u) }, /* GOV_LEV_DEC:  v=1, g=0 */
+    { LR_RES,  GL_RES,  LR_FGL, GOV_WT(5u, 2u) }, /* GOV_LEV_RES:  v=5, g=2 */
+    { LR_ODT,  GL_SHD,  LR_FGL, GOV_WT(2u, 1u) }, /* GOV_LEV_SHD:  v=2, g=1 */
+    { LR_GEAA, GL_SEAM, LR_FGL, GOV_WT(4u, 1u) }, /* GOV_LEV_GEAA: v=4, g=1 */
+    { LR_PTL,  CL_PTL,  LR_FCL, GOV_WT(2u, 1u) }, /* GOV_LEV_PTL:  v=2, g=1 */
+    { LR_TL,   CL_TL,   LR_FCL, GOV_WT(4u, 2u) }, /* GOV_LEV_TL:   v=4, g=2 */
+    { LR_AI,   CL_AI,   LR_FCL, GOV_WT(0u, 5u) }, /* GOV_LEV_AI:   v=0, g=5 */
+};
+static gov_plan_t gov_plan;
+static void gov_plan_sync(u32 target_us, u32 bn, u32 mem_pressure)
+{
+    u32 i, any = 0u;
+    u8 reason = mem_pressure ? (u8)GOV_SHED_MEM_PRESSURE
+              : bn == GR_CPU ? (u8)GOV_SHED_CPU_BOUND
+                             : (u8)GOV_SHED_GPU_BOUND;
+    gov_plan.seq++;
+    gov_plan.frame_id = gov_pf_n;
+    gov_plan.target_frame_us = target_us;
+    gov_plan.res_target_w = 0u;
+    gov_plan.res_target_h = 0u;
+    gov_plan.mem_pressure = (u8)(mem_pressure ? 1u : 0u);
+    gov_plan.lever_count = (u8)GOV_LEVER_COUNT;
+    gov_plan.reserved = 0u;
+    for (i = 0u; i < GOV_LEVER_COUNT; i++) {
+        const struct gov_plan_map_s *m = &gov_plan_map[i];
+        gov_lever_cfg_t *c = &gov_plan.levers[i];
+        u8 mx = m->fam == LR_FCL ? cl_max[m->idx] : gl[m->idx].max;
+        u32 lv = m->fam == LR_FCL ? gov_cl_lv[m->idx] : gov_lv[m->idx];
+        s16 g = lr_gain[m->lr].e[2];
+        if (lv > mx) lv = mx;
+        if (lv) any = 1u;
+        c->lever_id = (u8)i;
+        c->max_step = mx;
+        c->current_step = (u8)lv;
+        c->shed_reason = lv ? reason : (u8)GOV_SHED_NONE;
+        c->visual_weight = (u16)(m->wt & 0x0Fu);
+        c->gameplay_weight = (u16)(m->wt >> 4);
+        c->est_saving_us = g > 0 ? (u32)g : (m->fam == LR_FCL ? gov_cl_est[m->idx] : 0u);
+        c->flags = 0u;
+    }
+    gov_plan.active_shed_reason = (mem_pressure || any) ? reason : (u8)GOV_SHED_NONE;
+}
+/* Canonical immutable plan pointer for scheduler, frame, and Phase B4b ASM glue.
+ * Fail-closed (backbone.md S5): returns NULL if validation ever fails. */
+const gov_plan_t *gov_plan_current(void)
+{
+    return gov_plan_valid(&gov_plan) ? &gov_plan : NULL;
+}
 static u32 gov_ui_map;                   /* the last frame's map was the UI map (main menu) */
 void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 {
@@ -1314,6 +1369,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     gv_reach(cpu, gov_gpu_lim ? (gov_gpu_med ? gov_gpu_med : gpu) : 0u, target_us, over);   /* the best reachable limit (GPU side: only with
                                                          * GPU-limit evidence, on the median of 3), out-of-reach hysteresis */
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
+    gov_plan_sync(target_us, bn, sbmem);
     /* hybrid hook: ADAPTIVE QUALITY off, CPU-bound and over while SEAM draws = a window for the S-HYB path (no visual change) */
     gov_seam_hyw = gov_pf_n - gov_sb_fn <= 2u && !(gov_allow & GOV_AQ) && bn == GR_CPU && over;
     gov_seam_path = seam_hyb_path(!!(gov_allow & GOV_AQ), over, under, cpu, gpu, target_us, gw_nlast) ? SEAM_PATH_HYB : SEAM_PATH_CPU;
@@ -1577,5 +1633,6 @@ void gov_reset(void)
     gf_pend = gf_n = gf_ne = gf_cool = gf_ok = gf_cont = 0; gf_phz(); gov_gf_plans = gov_gf_steps = gov_gf_kept = gov_gf_rev = gov_gf_n = 0;
     gov_cs_lv = 0; gcs_apply(); gcs_hold = 2000000u; gcs_rest = 0; gcs_room = 0; gov_cs_changes = 0;
     gcs_judge = 0; gcs_shold = 0; gcs_since = 0; gov_cs_kept = gov_cs_undone = 0;
+    gov_zero((u32 *)&gov_plan, (u32)(sizeof(gov_plan) / 4u));
 }
 #pragma GCC pop_options
