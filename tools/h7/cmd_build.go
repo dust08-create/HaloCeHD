@@ -33,18 +33,20 @@ func setFlag(dst *string, set *bool) func(string) error {
 }
 
 func buildFlags(fs *flag.FlagSet, a *buildArgs) {
+	boolVar, stringVar := fs.BoolVar, fs.StringVar
 	fs.IntVar(&a.timeout, "timeout", 300, "seconds the whole run may take before the tools are killed (0 = no limit)")
-	fs.StringVar(&a.flavour, "flavour", "", "release, playtest or dev (default: release)")
-	fs.BoolVar(&a.playtest, "playtest", false, "alias of --flavour playtest (h720-build)")
-	fs.BoolVar(&a.dev, "dev", false, "alias of --flavour dev (h720-build)")
-	fs.BoolVar(&a.ownerTest, "owner-test", false, "playtest or dev: the owner's pad switches (OWNERTEST); the tag gets an o")
-	fs.BoolVar(&a.dbgStats, "dbg-stats", false, "release or playtest: the debug lines of the stats page (PFDBG); the tag gets a d")
-	fs.BoolVar(&a.detCtr, "det-ctr", false, "dev only: the detail counters inside GEAA and the culler (DETCTR, #779; a one-off measurement build); the tag gets a c")
-	fs.BoolVar(&a.noKernel, "no-kernel", false, "no H7KRNL section and no kernel pin in the cave (a build on a machine without the pinned kernel's bytes; src/recipe/kernel.tsv, h7 kernel)")
-	fs.StringVar(&a.rate, "rate", "", "a rating build: pin one lever (rad, dec, res, shd, geaa, ip, ptl, tl, ai); owner-test playtest or dev")
+	stringVar(&a.flavour, "flavour", "", "release, playtest or dev (default: release)")
+	boolVar(&a.playtest, "playtest", false, "alias of --flavour playtest (h720-build)")
+	boolVar(&a.dev, "dev", false, "alias of --flavour dev (h720-build)")
+	boolVar(&a.ownerTest, "owner-test", false, "playtest or dev: the owner's pad switches (OWNERTEST); the tag gets an o")
+	boolVar(&a.dbgStats, "dbg-stats", false, "release or playtest: the debug lines of the stats page (PFDBG); the tag gets a d")
+	boolVar(&a.detCtr, "det-ctr", false, "dev only: the detail counters inside GEAA and the culler (DETCTR, #779; a one-off measurement build); the tag gets a c")
+	stringVar(&a.dbg, "dbg", "", "dev only: Tier 2 probes (arena,flight,nv2a,stack,d3d,memguard or all)")
+	boolVar(&a.noKernel, "no-kernel", false, "no H7KRNL section and no kernel pin in the cave (a build on a machine without the pinned kernel's bytes; src/recipe/kernel.tsv, h7 kernel)")
+	stringVar(&a.rate, "rate", "", "a rating build: pin one lever (rad, dec, res, shd, geaa, ip, ptl, tl, ai); owner-test playtest or dev")
 	fs.Func("opt", "the C optimization: O2, Os or O3 (default: H720_COPT, else O2); appends -o2, -os or -o3 to the tag", setFlag(&a.opt, &a.optSet))
-	fs.StringVar(&a.root, "root", "", "the checkout (default: the current directory)")
-	fs.StringVar(&a.recipeDir, "recipe", "", "the recipe directory (default: ROOT/src/recipe)")
+	stringVar(&a.root, "root", "", "the checkout (default: the current directory)")
+	stringVar(&a.recipeDir, "recipe", "", "the recipe directory (default: ROOT/src/recipe)")
 	fs.Func("cave-size", "override the cave size (int(x, 0): 0x..., 1_000)", setFlag(&a.caveSize, &a.caveSet))
 }
 
@@ -52,7 +54,7 @@ func init() {
 	register(&Cmd{
 		Name:  "build",
 		Short: "build the xbe of a flavour from src/recipe (xbe, map, syms, nm, json); cached",
-		Usage: "h7 build [TAG] [--tag T] [--flavour F | --all] [--opt L] [--out FILE] [--owner-test] [--dbg-stats] [--det-ctr] [--rate LEVER] [--dirty] [--force] [--no-cache]",
+		Usage: "h7 build [TAG] [--tag T] [--flavour F | --all] [--opt L] [--out FILE] [--owner-test] [--dbg-stats] [--det-ctr] [--dbg PROBES] [--rate LEVER] [--dirty] [--force] [--no-cache]",
 		Help: `
 Builds what h720-build builds, byte for byte (the S3 matrix of #734 proves it), reading only src/recipe/*.tsv:
 the stock xbe + the .cave section, the C module (gcc), the asm (nasm), the hook patch. Outputs next to --out
@@ -72,13 +74,14 @@ Example: h7 build t744d --opt O3 --flavour playtest --dbg-stats`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			var a buildArgs
 			buildFlags(fs, &a)
-			fs.BoolVar(&a.all, "all", false, "the three flavours, in parallel")
-			fs.StringVar(&a.out, "out", "", "the xbe path (default ROOT/builds/TAG.xbe); .map .syms .nm .json beside it")
-			fs.StringVar(&a.src, "src", "", "the asm entry (default src/halo720.asm; local experiments)")
-			fs.BoolVar(&a.dirty, "dirty", false, "build from a dirty tree or outside git")
-			fs.BoolVar(&a.force, "force", false, "overwrite existing outputs")
-			fs.BoolVar(&a.noCache, "no-cache", false, "do not read or write the build cache")
-			fs.StringVar(&a.tag, "tag", "", "the tag (or give it as the first argument)")
+			boolVar, stringVar := fs.BoolVar, fs.StringVar
+			boolVar(&a.all, "all", false, "the three flavours, in parallel")
+			stringVar(&a.out, "out", "", "the xbe path (default ROOT/builds/TAG.xbe); .map .syms .nm .json beside it")
+			stringVar(&a.src, "src", "", "the asm entry (default src/halo720.asm; local experiments)")
+			boolVar(&a.dirty, "dirty", false, "build from a dirty tree or outside git")
+			boolVar(&a.force, "force", false, "overwrite existing outputs")
+			boolVar(&a.noCache, "no-cache", false, "do not read or write the build cache")
+			stringVar(&a.tag, "tag", "", "the tag (or give it as the first argument)")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 1 || len(pos) == 1 && a.tag != "" {
 					return exitf(c.Err, ExitRefused, "h7 build: one tag, please (got %v and --tag %q)", pos, a.tag)
@@ -127,7 +130,7 @@ func runSpecsConcurrently(a *buildArgs, n int, fn func(context.Context, int) err
 	defer cancel()
 	errs := make([]error, n)
 	var wg sync.WaitGroup
-	for i := 0; i < n; i++ {
+	for i := range n {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -162,11 +165,9 @@ func runBuild(c *Ctx, a *buildArgs) int {
 		if specs, ok = resolveFlavourSpecs(c, a, r, root, "h7 build", nil); !ok {
 			return ExitRefused
 		}
+	} else if sp, err := resolve(a, r, root, a.flavour, a.tag); err != nil {
+		return exitf(c.Err, ExitRefused, "h7 build: %v", err)
 	} else {
-		sp, err := resolve(a, r, root, a.flavour, a.tag)
-		if err != nil {
-			return exitf(c.Err, ExitRefused, "h7 build: %v", err)
-		}
 		specs = []*spec{sp}
 	}
 	if len(specs) == 0 {

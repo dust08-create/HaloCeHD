@@ -5,13 +5,11 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +26,7 @@ type buildArgs struct {
 	flavour         string
 	// playtest/dev are the h720-build switches, accepted as aliases of --flavour
 	all, playtest, dev, ownerTest, dbgStats, detCtr bool
-	rate, opt                                       string
+	rate, opt, dbg                                  string
 	optSet                                          bool
 	tag, out, src, caveSize                         string
 	caveSet, dirty, force, noCache                  bool
@@ -44,7 +42,7 @@ type spec struct {
 	fl                                    *Flavour
 	on                                    map[string]bool
 	tag, opt                              string
-	defines                               []string
+	defines, dbg                          []string
 	asm                                   string
 	cave, caveRel                         int64  // caveRel: the release cave at this level, CAVE_SIZE_REL in the asm
 	src                                   string // the asm entry, absolute, forward slashes
@@ -63,11 +61,10 @@ func absSlash(p string) string {
 // resolveFlavours resolves all recipe flavours with baseTag and optional shared toolchain.
 func resolveFlavours(r *Recipe, a *buildArgs, root, baseTag string, tc *toolchain) ([]*spec, error) {
 	specs := make([]*spec, len(r.Flavours))
-	for i := range r.Flavours {
-		f := &r.Flavours[i]
+	for i, f := range r.Flavours {
 		b := *a
 		b.flavour = f.Name
-		sp, err := resolve(&b, r, root, f.Name, r.flavourTag(baseTag, f, false, false, false))
+		sp, err := resolve(&b, r, root, f.Name, r.flavourTag(baseTag, &f, false, false, false))
 		if err != nil {
 			return nil, ef("%s: %w", f.Name, err)
 		}
@@ -107,11 +104,10 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	if !slices.Contains(r.OptLevels, opt) {
 		return nil, ef("unsupported optimization %s (use --opt %s)", opt, optList(r.OptLevels))
 	}
-	tag, err = r.optTag(tag, opt, a.optSet || opt != "O2")
-	if err != nil {
-		return nil, err
+	if tag, err = r.optTag(tag, opt, a.optSet || opt != "O2"); err == nil {
+		err = r.checkTag(tag, fl, on)
 	}
-	if err := r.checkTag(tag, fl, on); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	if a.rate != "" {
@@ -125,10 +121,20 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 			return nil, ef("--rate is for owner-test playtest or dev builds: a rating build (#330)")
 		}
 	}
-	env := func(k string) string { return map[string]string{"H720_RATE": a.rate}[k] }
-	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr}
-	sp.defines = r.cDefines(fl, on, env)
-	sp.asm = r.asmDefines(fl, on, env)
+	env := func(k string) string {
+		if k == "H720_RATE" {
+			return a.rate
+		}
+		return ""
+	}
+	if a.dbg != "" && fl.Name != "dev" {
+		return nil, ef("--dbg is a dev-flavour option (--dev)")
+	}
+	dbg, err := parseDbgProbes(a.dbg)
+	if err != nil {
+		return nil, err
+	}
+	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, dbg: dbg, defines: append(r.cDefines(fl, on, env), dbg...), asm: r.asmDefines(fl, on, env)}
 	if !a.noKernel {
 		if sp.kern, err = loadKernelPin(root); err != nil {
 			return nil, err
@@ -161,60 +167,54 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	return sp, nil
 }
 
+func parseDbgProbes(s string) (out []string, _ error) {
+	const all = "arena,d3d,flight,memguard,nv2a,stack"
+	if s == "" {
+		return
+	}
+	if s == "all" {
+		s = all
+	}
+	for _, p := range strings.Split(s, ",") {
+		if !strings.Contains(","+all+",", ","+p+",") {
+			return nil, ef("--dbg: unknown probe %q", p)
+		}
+		out = append(out, "H7_DBG_"+strings.ToUpper(p))
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // variant returns the recipe row of a variant.
 func (r *Recipe) variant(name string) *Variant {
-	for i, v := range r.Variants {
-		if v.Name == name {
+	for i := range r.Variants {
+		if r.Variants[i].Name == name {
 			return &r.Variants[i]
 		}
 	}
 	return nil
 }
 
-// tagSuffixes are the tag letters of the flavours, plus the empty one.
-func (r *Recipe) tagSuffixes() []string {
-	out := []string{""}
+// hasTagMarker checks marker before an optional owner marker, flavour suffix and level suffix.
+func (r *Recipe) hasTagMarker(tag, marker string, owner, needHead bool) bool {
+	fs, ls := []string{""}, []string{""}
 	for _, f := range r.Flavours {
 		if f.TagSuffix != "-" {
-			out = append(out, f.TagSuffix)
+			fs = append(fs, f.TagSuffix)
 		}
 	}
-	return out
-}
-
-func (r *Recipe) levelSuffixes() []string {
-	out := []string{""}
 	for _, l := range r.OptLevels {
-		out = append(out, "-"+strings.ToLower(l))
+		ls = append(ls, "-"+strings.ToLower(l))
 	}
-	return out
-}
-
-// ownerTag: the owner marker (not after "-") before an optional flavour suffix and level suffix (t215co, t215cop, t215codev, t215co-o3).
-func (r *Recipe) ownerTag(tag, marker string) bool {
-	for _, f := range r.tagSuffixes() {
-		for _, l := range r.levelSuffixes() {
-			if head, ok := strings.CutSuffix(tag, marker+f+l); ok && !strings.HasSuffix(head, "-") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// detTag: a dbg marker (owner true) or the det-ctr marker before an optional owner marker, the flavour suffix and the level suffix (t381d, t381dp, t779cdev, t779codev).
-func (r *Recipe) detTag(tag, marker, ownerMarker string, owner bool) bool {
-	for _, f := range r.tagSuffixes() {
-		for _, l := range r.levelSuffixes() {
-			head, ok := strings.CutSuffix(tag, f+l)
-			if !ok {
-				continue
-			}
-			if owner {
-				head = strings.TrimSuffix(head, ownerMarker)
-			}
-			if h, ok := strings.CutSuffix(head, marker); ok && h != "" && !strings.HasSuffix(h, "-") {
-				return true
+	for _, f := range fs {
+		for _, l := range ls {
+			if head, ok := strings.CutSuffix(tag, f+l); ok {
+				if owner {
+					head = strings.TrimSuffix(head, r.variant("owner-test").TagMarker)
+				}
+				if h, ok := strings.CutSuffix(head, marker); ok && (!needHead || h != "") && !strings.HasSuffix(h, "-") {
+					return true
+				}
 			}
 		}
 	}
@@ -225,17 +225,17 @@ func (r *Recipe) detTag(tag, marker, ownerMarker string, owner bool) bool {
 func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 	dev := fl.Name == "dev"
 	owner, dbg := r.variant("owner-test"), r.variant("dbg-stats")
-	if strings.Contains(tag, "dev") && !dev {
+	if strings.Contains(tag, "dev") != dev {
+		if dev {
+			return ef("--dev builds are agent-only: the tag must contain \"dev\" (e.g. v2.15-dev1)")
+		}
 		return ef("the tag contains \"dev\", reserved for --dev builds (agent-only, never shipped)")
-	}
-	if dev && !strings.Contains(tag, "dev") {
-		return ef("--dev builds are agent-only: the tag must contain \"dev\" (e.g. v2.15-dev1)")
 	}
 	if on["owner-test"] {
 		if !requiresMet(*owner, on) {
 			return ef("--owner-test is a dev-flavour option (--playtest or --dev): never release")
 		}
-		if !r.ownerTag(tag, owner.TagMarker) {
+		if !r.hasTagMarker(tag, owner.TagMarker, false, false) {
 			return ef("--owner-test builds need a tag ending in \"%s\" before the flavour suffix (e.g. t215co, t215cop)", owner.TagMarker)
 		}
 	}
@@ -244,7 +244,7 @@ func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 		if !requiresMet(*det, on) {
 			return ef("--det-ctr is a dev-flavour option (--dev): the detail counters of GEAA and the culler (#779)")
 		}
-		if on["dbg-stats"] || !r.detTag(tag, det.TagMarker, owner.TagMarker, on["owner-test"]) {
+		if on["dbg-stats"] || !r.hasTagMarker(tag, det.TagMarker, on["owner-test"], true) {
 			return ef("--det-ctr builds need a tag ending in \"%s\" before the flavour suffix (e.g. t779cdev, t779codev), and cannot be combined with --dbg-stats", det.TagMarker)
 		}
 	}
@@ -252,7 +252,7 @@ func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 		if slices.Contains(dbg.Refuses, fl.Name) {
 			return ef("--dbg-stats is not supported on the %s flavour (it has no room in its cave for the debug lines)", fl.Name)
 		}
-		if !r.detTag(tag, dbg.TagMarker, owner.TagMarker, true) {
+		if !r.hasTagMarker(tag, dbg.TagMarker, true, true) {
 			return ef("--dbg-stats builds need a tag ending in \"%s\" before the flavour suffix (e.g. t381d, t381dp)", dbg.TagMarker)
 		}
 	}
@@ -260,8 +260,7 @@ func (r *Recipe) checkTag(tag string, fl *Flavour, on map[string]bool) error {
 }
 
 // flavourTag is the tag of one flavour of an --all build: base, the dbg and owner markers, the flavour suffix.
-func (r *Recipe) flavourTag(base string, fl *Flavour, owner, dbg, det bool) string {
-	t := base
+func (r *Recipe) flavourTag(t string, fl *Flavour, owner, dbg, det bool) string {
 	if dbg {
 		t += r.variant("dbg-stats").TagMarker
 	}
@@ -287,60 +286,50 @@ func (sp *spec) bootVA() int64 { return sp.r.Image.Org + alignUp(sp.cave, 0x1000
 // assembleCave lays out the cave of one flavour, the single copy of the layout (the C module, then nasm over the
 // wrapper): the cave bytes and the map text. tp is a per-run directory; nasm runs in it with relative file names, so
 // the map header is the same in every run (h720-build wrote the temp directory's random name there).
-func (sp *spec) assembleCave(ctx context.Context, tp string) (co *caveOut, err error) {
-	cm := &cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: sp.fl.Name, bootVA: sp.bootVA()}
+func (sp *spec) assembleCave(ctx context.Context, tp string) (*caveOut, error) {
 	off := sp.r.occOff(sp.defines)
-	occMem, err := cm.build(ctx, fp(tp, "gen"), sp.cave-off) // virtual size incl. the NOLOAD C .bss; occ.bin is only its initialized prefix
+	org := sp.r.Image.Org
+	flavour := sp.fl.Name
+	occMem, err := (&cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: flavour, bootVA: sp.bootVA()}).build(ctx, fp(tp, "gen"), sp.cave-off) // virtual size incl. the NOLOAD C .bss; occ.bin is only its initialized prefix
 	if err != nil {
 		return nil, err
 	}
-	wrap := fmt.Sprintf("%%define BUILD_TAG '%s'\n%%define CAVE_SIZE 0x%x\n%%define CAVE_SIZE_REL 0x%x\n%s[map symbols out.map]\n%%include \"%s\"\n",
-		sp.tag, sp.cave, sp.caveRel, sp.asm, sp.src)
-	if err = os.WriteFile(fp(tp, "wrap.asm"), []byte(wrap), 0o644); err != nil {
+	if err = os.WriteFile(fp(tp, "wrap.asm"), fmt.Appendf(nil, "%%define BUILD_TAG '%s'\n%%define CAVE_SIZE 0x%x\n%%define CAVE_SIZE_REL 0x%x\n%s[map symbols out.map]\n%%include \"%s\"\n", sp.tag, sp.cave, sp.caveRel, sp.asm, sp.src), 0o644); err != nil {
 		return nil, err
 	}
-	tps := filepath.ToSlash(tp) + "/"
-	srcDir := filepath.ToSlash(filepath.Dir(sp.src)) + "/"
 	// -l and -MD only write files next to the output: the bytes are the same with or without them
-	if _, err = runTool(ctx, tp, sp.tc.prog("nasm"), "-f", "bin", "-I", tps, "-I", srcDir, "-l", "cave.lst", "-MD", "cave.d", "-o", "cave.bin", "wrap.asm"); err != nil {
+	if _, err = runTool(ctx, tp, sp.tc.prog("nasm"), "-f", "bin", "-I", filepath.ToSlash(tp)+"/", "-I", filepath.ToSlash(filepath.Dir(sp.src))+"/", "-l", "cave.lst", "-MD", "cave.d", "-o", "cave.bin", "wrap.asm"); err != nil {
 		return nil, err
 	}
-	co = &caveOut{}
-	if co.Cave, err = os.ReadFile(fp(tp, "cave.bin")); err != nil {
-		return nil, err
+	var bs [3][]byte
+	for i, name := range []string{"cave.bin", "out.map", "cave.lst"} {
+		if bs[i], err = os.ReadFile(fp(tp, name)); err != nil {
+			return nil, err
+		}
 	}
-	mb, err := os.ReadFile(fp(tp, "out.map"))
-	if err != nil {
-		return nil, err
-	}
-	co.Map = string(mb)
-	lst, err := os.ReadFile(fp(tp, "cave.lst"))
-	if err != nil {
-		return nil, err
-	}
-	m := newFacts(nil, "", "", co.Map).Map
-	co.Nasm = m
-	end, ok := m.sym("asm_end")
+	m := string(bs[1])
+	nasm := newFacts(nil, "", "", m).Map
+	end, ok := nasm.sym("asm_end")
 	if !ok {
 		return nil, ef("the map has no asm_end: the isa scan cannot bound the asm part")
 	}
-	co.AsmUsed = end - sp.r.Image.Org
-	co.Raw = caveRawSize(co.Cave, sp.caveRS())
-	co.Used = max(int64(len(co.Cave)), off+occMem) // virtual RAM used: cave.bin may not carry the C .bss tail
-	if err := caveBssCheck(sp.fl.Name, sp.r.Image.Org, off+occMem, co.Raw, m); err != nil {
+	raw := caveRawSize(bs[0], sp.caveRS())
+	used := max(int64(len(bs[0])), off+occMem) // virtual RAM used: cave.bin may not carry the C .bss tail
+	if err := caveBssCheck(flavour, org, off+occMem, raw, nasm); err != nil {
 		return nil, err
 	}
-	co.Simd = asmCodeChunks(string(lst), co.Cave, sp.r.Image.Org, co.AsmUsed)
-	co.Deps = parseDepFile(sp.root, fp(tp, "cave.d"))
-	return co, nil
+	return &caveOut{
+		Cave: bs[0], Map: m, Nasm: nasm,
+		Simd:    asmCodeChunks(string(bs[2]), bs[0], org, end-org),
+		Deps:    parseDepFile(sp.root, fp(tp, "cave.d")),
+		AsmUsed: end - org, Raw: raw, Used: used,
+	}, nil
 }
 
 // caveBssCheck enforces #843 spec 3.4: neither the C module end nor RawSize may reach asm_bss_start.
 func caveBssCheck(fl string, org, occEnd, raw int64, m nasmMap) error {
-	if bss, ok := m.sym("asm_bss_start"); ok {
-		if room, used := bss-org, max(occEnd, raw); used > room {
-			return &caveOverflow{flavour: fl, used: used, room: room, what: "cave overlaps asm_bss_start"}
-		}
+	if bss, ok := m.sym("asm_bss_start"); ok && max(occEnd, raw) > bss-org {
+		return &caveOverflow{flavour: fl, used: max(occEnd, raw), room: bss - org, what: "cave overlaps asm_bss_start"}
 	}
 	return nil
 }
@@ -370,7 +359,7 @@ func fitLine(name string, cave, used int64) string {
 }
 
 // caveFit is the cave of one flavour without the image: the virtual bytes used (C module incl. its .bss + asm).
-func (sp *spec) caveFit(ctx context.Context) (used int64, err error) {
+func (sp *spec) caveFit(ctx context.Context) (int64, error) {
 	tp, err := os.MkdirTemp("", "h7-fit-")
 	if err != nil {
 		return 0, err
@@ -426,35 +415,34 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		return nil, err
 	}
 	used, vs := co.Used, alignUp(sp.cave, 0x1000)
-	if over := caveOver(vs, used); over > 0 {
+	if caveOver(vs, used) > 0 {
 		return nil, &caveOverflow{flavour: sp.fl.Name, used: used, room: vs}
 	}
 	x, info, err := addSectionRS(stock, ".cave", vs, co.Raw, 7)
 	if err != nil {
 		return nil, err
 	}
-	if info.va != r.Image.Org {
-		return nil, ef("cave VA 0x%x != ORG 0x%x", info.va, r.Image.Org)
+	im := &r.Image
+	if info.va != im.Org {
+		return nil, ef("cave VA 0x%x != ORG 0x%x", info.va, im.Org)
 	}
-	x[r.Image.InitFlagsOff] &^= byte(r.Image.InitFlagsClear)
-	hook := int(r.Image.TextRaw + r.Image.HookVA - r.Image.TextVA)
-	if hook < 0 || hook+5 > len(x) || !bytes.Equal(x[hook:hook+5], r.Image.HookOrig) {
-		return nil, ef("the stock bytes at the hook (0x%x) are not the expected CALL", r.Image.HookVA)
+	x[im.InitFlagsOff] &^= byte(im.InitFlagsClear)
+	hook := int(im.TextRaw + im.HookVA - im.TextVA)
+	if hook < 0 || hook+5 > len(x) || !bytes.Equal(x[hook:hook+5], im.HookOrig) {
+		return nil, ef("the stock bytes at the hook (0x%x) are not the expected CALL", im.HookVA)
 	}
-	copy(x[hook+1:], le32(uint32(int32(r.Image.Org-(r.Image.HookVA+5)))))
-	if err := sp.patchSaves(x); err != nil {
-		return nil, err
+	copy(x[hook+1:], le32(uint32(int32(im.Org-(im.HookVA+5)))))
+	if err = sp.patchSaves(x); err == nil && sp.savesOn() {
+		err = patchCertTitle(x)
 	}
-	if sp.savesOn() {
-		if err := patchCertTitle(x); err != nil {
-			return nil, err
-		}
+	if err == nil {
+		err = applyBytePatches(x, im, co.Nasm)
 	}
-	if err := applyBytePatches(x, &r.Image, co.Nasm); err != nil {
-		return nil, err
+	if err == nil {
+		copy(x[info.raw:info.raw+info.rs], co.Cave)
+		err = extendKernelThunks(x, info, co.Nasm)
 	}
-	copy(x[info.raw:info.raw+info.rs], co.Cave)
-	if err := extendKernelThunks(x, info, co.Nasm); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	gdir := fp(tp, "gen")
@@ -480,10 +468,10 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 	}
 	elf := fp(gdir, "occ.elf")
 	a := &artifacts{Xbe: x, Map: []byte(co.Map), Simd: co.Simd, Deps: co.Deps, CaveUsed: used, AsmUsed: co.AsmUsed, ImageEnd: info.va + info.vs, CaveRS: info.vs, VA: info.va, Raw: info.raw, Boot: boot.vs}
-	if a.Syms, err = os.ReadFile(fp(gdir, "occ_syms.inc")); err != nil {
-		return nil, err
+	if a.Syms, err = os.ReadFile(fp(gdir, "occ_syms.inc")); err == nil {
+		a.Elf, err = os.ReadFile(elf)
 	}
-	if a.Elf, err = os.ReadFile(elf); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	a.Deps = joinDeps(a.Deps, cDeps(sp.root, gdir))
@@ -521,15 +509,16 @@ func gitLine(ctx context.Context, root string, args ...string) (string, bool) {
 // snapshot reads the git state: the commit, the description, the tree id of src/, and the dirty-tree rule (#452):
 // tracked changes under the five directories make the tree dirty; untracked files do not, but one under src/ warns.
 func (sp *spec) snapshot(ctx context.Context) *gitState {
+	root := sp.root
 	g := &gitState{}
 	var ok bool
-	if g.commit, ok = gitLine(ctx, sp.root, "rev-parse", "HEAD"); !ok {
+	if g.commit, ok = gitLine(ctx, root, "rev-parse", "HEAD"); !ok {
 		g.why = "not a git repo"
 		return g
 	}
-	g.describe, _ = gitLine(ctx, sp.root, "describe", "--always", "--dirty")
-	g.treeID, _ = srcKey(ctx, sp.root, "HEAD")
-	st, err := gitIn(ctx, sp.root, append([]string{"status", "--porcelain", "--"}, trackedDirs...)...)
+	g.describe, _ = gitLine(ctx, root, "describe", "--always", "--dirty")
+	g.treeID, _ = srcKey(ctx, root, "HEAD")
+	st, err := gitIn(ctx, root, append([]string{"status", "--porcelain", "--"}, trackedDirs...)...)
 	if err != nil {
 		g.why = err.Error()
 		return g
@@ -548,7 +537,7 @@ func (sp *spec) snapshot(ctx context.Context) *gitState {
 		}
 	}
 	// anything ignored or untracked under src/ may change the build without changing the tree id: no cache
-	if ig, err := gitIn(ctx, sp.root, "status", "--ignored", "--porcelain", "--", "src"); err != nil || trimS(ig) != "" {
+	if ig, err := gitIn(ctx, root, "status", "--ignored", "--porcelain", "--", "src"); err != nil || trimS(ig) != "" {
 		g.untrackedSrc = true
 	}
 	if len(untracked) > 0 {
@@ -557,8 +546,8 @@ func (sp *spec) snapshot(ctx context.Context) *gitState {
 	}
 	if len(tracked) > 0 {
 		g.why = fmt.Sprintf("working tree is dirty: %d tracked file(s) changed and uncommitted under %s/ in %s: the builds and the gate judge HEAD, so this is not what is checked. Fix: `git add -A && git commit`, then re-run (untracked scratch files are fine).\n%s",
-			len(tracked), strings.Join(trackedDirs, "/, "), sp.root, strings.Join(tracked, "\n"))
-	} else if _, err := gitIn(ctx, sp.root, "ls-files", "--error-unmatch", "--", sp.src); err != nil {
+			len(tracked), strings.Join(trackedDirs, "/, "), root, strings.Join(tracked, "\n"))
+	} else if _, err := gitIn(ctx, root, "ls-files", "--error-unmatch", "--", sp.src); err != nil {
 		g.why = fmt.Sprintf("--src %s is not a tracked file of this repo", sp.src)
 	}
 	return g
@@ -577,21 +566,22 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		}
 		fmt.Fprintln(w, "WARN: --dirty: building from a dirty tree or outside git (local experiment, never deploy it)")
 	}
-	bdir := sp.root + "/builds"
-	if err := os.MkdirAll(bdir, 0o755); err != nil {
+	if err := os.MkdirAll(sp.root+"/builds", 0o755); err != nil {
 		return err
 	}
-	out := absSlash(cmp.Or(a.out, bdir+"/"+sp.tag+".xbe"))
+	out := absSlash(cmp.Or(a.out, sp.root+"/builds/"+sp.tag+".xbe"))
 	stem := strings.TrimSuffix(out, filepath.Ext(out))
 	finals := []string{stem + ".map", stem + ".syms", stem + ".nm", stem + ".json", out}
-	var hit []string
-	for _, f := range finals {
-		if fileExists(f) {
-			hit = append(hit, f)
+	if !a.force {
+		var hit []string
+		for _, f := range finals {
+			if fileExists(f) {
+				hit = append(hit, f)
+			}
 		}
-	}
-	if len(hit) > 0 && !a.force {
-		return refused{ef("refusing to overwrite %s: tags are never reused (--force to overwrite)", strings.Join(hit, ", "))}
+		if len(hit) > 0 {
+			return refused{ef("refusing to overwrite %s: tags are never reused (--force to overwrite)", strings.Join(hit, ", "))}
+		}
 	}
 	stock, err := os.ReadFile(stockXBEPath(sp.root))
 	if err != nil {
@@ -614,7 +604,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		arts = cache.get(key)
 	}
 	cached := arts != nil
-	if arts == nil {
+	if !cached {
 		if arts, err = sp.compile(ctx, stock); err != nil {
 			return err
 		}
@@ -625,8 +615,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		}
 	}
 	outSHA := sha256hex(arts.Xbe)
-	files := [][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)) + "\n"), arts.Xbe}
-	if err := install(files, finals); err != nil {
+	if err := install([][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)) + "\n"), arts.Xbe}, finals); err != nil {
 		return err
 	}
 	off := sp.r.occOff(sp.defines)
@@ -643,10 +632,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	return nil
 }
 
-func sha256hex(b []byte) string {
-	h := sha256.Sum256(b)
-	return hex.EncodeToString(h[:])
-}
+func sha256hex(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
 // toolVersions are the first lines of nasm -v, gcc --version and ld --version (the manifest and the cache key).
 type toolVersions struct{ nasm, gcc, ld, bins string }
@@ -654,22 +640,23 @@ type toolVersions struct{ nasm, gcc, ld, bins string }
 var versionMemo sync.Map // *toolchain -> *toolVersions
 
 func (sp *spec) toolVersions(ctx context.Context) (*toolVersions, error) {
-	if v, ok := versionMemo.Load(sp.tc); ok {
+	tc := sp.tc
+	if v, ok := versionMemo.Load(tc); ok {
 		return v.(*toolVersions), nil
 	}
 	var v toolVersions
 	var err error
-	if v.nasm, err = sp.tc.firstLine(ctx, "nasm", "-v"); err != nil {
+	if v.nasm, err = tc.firstLine(ctx, "nasm", "-v"); err == nil {
+		v.gcc, err = tc.firstLine(ctx, "cc", "--version")
+	}
+	if err == nil {
+		v.ld, err = tc.firstLine(ctx, "ld", "--version")
+	}
+	if err != nil {
 		return nil, err
 	}
-	if v.gcc, err = sp.tc.firstLine(ctx, "cc", "--version"); err != nil {
-		return nil, err
-	}
-	if v.ld, err = sp.tc.firstLine(ctx, "ld", "--version"); err != nil {
-		return nil, err
-	}
-	v.bins = binSHA(sp.tc.prog("nasm")) + " " + binSHA(sp.tc.prog("cc")) + " " + binSHA(sp.tc.prog("ld"))
-	versionMemo.Store(sp.tc, &v)
+	v.bins = binSHA(tc.prog("nasm")) + " " + binSHA(tc.prog("cc")) + " " + binSHA(tc.prog("ld"))
+	versionMemo.Store(tc, &v)
 	return &v, nil
 }
 
@@ -681,13 +668,17 @@ func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions
 		}
 		return s
 	}
+	flags := obj{
+		{"playtest", sp.on["playtest"]}, {"dev", sp.fl.Name == "dev"}, {"owner_test", sp.ownerTest}, {"dbg_stats", sp.dbgStats}, {"det_ctr", sp.detCtr},
+		{"flavour", sp.fl.Name}, {"cave_size", fmt.Sprintf("0x%x", sp.cave)}, {"image_size", "exact"}, {"opt", sp.opt},
+		{"src", sp.src}, {"out", out}, {"force", a.force}, {"allow_dirty", a.dirty},
+	}
+	if len(sp.dbg) > 0 {
+		flags = append(flags, obj{{"dbg", strings.Join(sp.dbg, ",")}}...)
+	}
 	return obj{
 		{"tag", sp.tag}, {"commit", opt(g.commit)}, {"describe", opt(g.describe)}, {"dirty", dirty},
-		{"flags", obj{
-			{"playtest", sp.on["playtest"]}, {"dev", sp.fl.Name == "dev"}, {"owner_test", sp.ownerTest}, {"dbg_stats", sp.dbgStats}, {"det_ctr", sp.detCtr},
-			{"flavour", sp.fl.Name}, {"cave_size", fmt.Sprintf("0x%x", sp.cave)}, {"image_size", "exact"}, {"opt", sp.opt},
-			{"src", sp.src}, {"out", out}, {"force", a.force}, {"allow_dirty", a.dirty},
-		}},
+		{"flags", flags},
 		{"toolchain", obj{{"nasm", tv.nasm}, {"gcc", tv.gcc}, {"ld", tv.ld}}},
 		{"base_sha256", baseSHA}, {"xbe_sha256", outSHA},
 		{"cave_used", ar.CaveUsed}, {"asm_used", ar.AsmUsed}, {"cave_size", ar.CaveRS}, {"occ_size", ar.OccSize},
@@ -715,21 +706,20 @@ func install(files [][]byte, finals []string) error {
 		if files[i] == nil {
 			continue
 		}
-		parts[i] = f + "." + strconv.Itoa(os.Getpid()) + ".part"
+		parts[i] = fmt.Sprintf("%s.%d.part", f, os.Getpid())
 		if err := os.WriteFile(parts[i], files[i], 0o644); err != nil {
 			return err
 		}
 	}
 	for i, f := range finals {
-		if files[i] != nil {
-			os.Remove(f) // Windows cannot rename over an existing file
-			if err := os.Rename(parts[i], f); err != nil {
-				return err
-			}
-			parts[i] = ""
-		} else {
-			os.Remove(f) // a stale companion of an older build; absent is a no-op error, ignored
+		os.Remove(f) // Windows cannot rename over an existing file; a stale companion of an older build goes too
+		if files[i] == nil {
+			continue
 		}
+		if err := os.Rename(parts[i], f); err != nil {
+			return err
+		}
+		parts[i] = ""
 	}
 	return nil
 }
@@ -751,7 +741,7 @@ func (sp *spec) patchSaves(x []byte) error {
 	}
 	im := sp.r.Image
 	at := int(im.TextRaw + im.SavesVA - im.TextVA)
-	if at < 0 || at+len(im.SavesOrig) > len(x) || !bytes.Equal(x[at:at+len(im.SavesOrig)], im.SavesOrig) {
+	if at < 0 || at > len(x) || !bytes.HasPrefix(x[at:], im.SavesOrig) {
 		return ef("the stock bytes at 0x%x (the title-data mapping call) are not the expected CALL", im.SavesVA)
 	}
 	copy(x[at:], im.SavesNew)

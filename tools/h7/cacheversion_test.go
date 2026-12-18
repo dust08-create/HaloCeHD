@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 9
-	cacheDigest    = "d4ab9d634f8100ab" // #847: recipe.go produces the image.tsv rel32 operand bytes (cave symbol - (va + 4))
+	cacheDigest    = "3a2681030cbf2716" // #1020: opt-in --dbg PROBES defines (baseline build bytes unchanged)
 )
 
 func byteProducers(t *testing.T) string {
