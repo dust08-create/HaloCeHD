@@ -47,17 +47,15 @@ type Cmd struct {
 	// pos are the non-flag arguments. The return value is the exit code.
 	Setup func(fs *flag.FlagSet) func(c *Ctx, pos []string) int
 	Run   func(c *Ctx, pos []string) int
-	// Removed: set by register for the names in removedCmds; main refuses the command before it runs.
+	// Removed: main refuses such a command before it runs. No command sets it since the
+	// #733 stubs were culled; those names get the generic unknown-command refusal.
 	Removed bool
 }
 
 var registry = map[string]*Cmd{}
 
-// The commands whose console side was removed in #733 (D-proc-224 / 225 / 226: the watchdog,
-// the boot guard, the crash records and logs, the kernel-stop hooks, the quick-reboot launch)
-// refuse with removedMsg and send nothing; only stubs remain (removed.go, which also fills
-// removedCmds; the code went in #803). The owner puts the .xbe files on the console by FTP
-// until a redesign.
+// removedMsg is main's refusal for a Removed command (#733 removed the console watchdog,
+// boot guard, crash and launch code; the owner deploys by FTP until a redesign).
 func setOf(words ...string) map[string]bool {
 	m := map[string]bool{}
 	for _, w := range words {
@@ -71,11 +69,6 @@ const removedMsg = "unavailable: removed by #733 (the console's watchdog, boot g
 func register(c *Cmd) {
 	if _, dup := registry[c.Name]; dup {
 		panic("xbx: command registered twice: " + c.Name)
-	}
-	if removedCmds[c.Name] {
-		c.Removed = true
-		c.Help = "UNAVAILABLE: " + removedMsg + ".\nWhat it did:" + c.Short + "\n" + c.Help
-		c.Short = "unavailable, removed by #733: deploy by FTP"
 	}
 	registry[c.Name] = c
 }

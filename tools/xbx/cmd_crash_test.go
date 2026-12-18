@@ -13,7 +13,4 @@ func TestCrashStatusRegistered(t *testing.T) {
 	if !ok || cmd.Removed || cmd.Run == nil {
 		t.Fatalf("crash status not registered live: %+v", cmd)
 	}
-	if removedCmds["crash status"] {
-		t.Fatal("crash status must not be a #733 removed stub")
-	}
 }
