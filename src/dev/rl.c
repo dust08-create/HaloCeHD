@@ -26,6 +26,12 @@
 #define RL_DEF    0u                            /* t764dev2 froze at the menu load with the groups on by default: opt-in only, a normal boot reads no register (#764) */
 #define RL_ALL4   0x0Fu                         /* every group except the GPU */
 #define RL_MAXE   60u
+#define RL_CRUMB_BOOT   1u
+#define RL_CRUMB_SNAP   2u
+#define RL_CRUMB_REQ    3u
+#define RL_CRUMB_L4     4u
+#define RL_CRUMB_L5     5u
+#define RL_CRUMB_KEXEC  6u
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
@@ -47,6 +53,7 @@ static const struct rl_reg rl_regs[] = {
     { RL_G_NV2A, 0xFD000000u }, { RL_G_NV2A, 0xFD000100u }, { RL_G_NV2A, 0xFD000140u }, { RL_G_NV2A, 0xFD000200u }, { RL_G_NV2A, 0xFD002100u },
     { RL_G_NV2A, 0xFD400100u }, { RL_G_NV2A, 0xFD600100u }, { RL_G_NV2A, 0xFD009400u },
 };
+static u32 rl_now_ms(void) { return *(const volatile u32 *)kx_export(156u); }   /* KeTickCount (ms) */
 static void rl_snap_take(u32 mask, u32 how)
 {
     u32 i, n = 0, t0 = rdtsc32();
@@ -57,6 +64,21 @@ static void rl_snap_take(u32 mask, u32 how)
         n++;
     }
     rl_snap[1] = 1; rl_snap[2] = mask; rl_snap[3] = n; rl_snap[4] = rdtsc32() - t0; rl_snap[5] = how; rl_snap[0] = 0x50414E53u;   /* 'SNAP', the seal last */
+    h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_SNAP, (u16)how, mask, n);
+}
+static void rl_seal_record(u32 trigger, u32 where, u32 boot_id, u32 flags)
+{
+    u32 tsc = rdtsc32(), ms = rl_now_ms(), i;
+    u8 *p = (u8 *)&g_h7_crash_record;
+    for (i = 0; i < (u32)sizeof g_h7_crash_record; i++) p[i] = 0;   /* clear caller-owned fields before sealing */
+    g_h7_crash_record.flags = flags;
+    g_h7_crash_record.trigger = trigger;
+    g_h7_crash_record.boot_id = boot_id;
+    g_h7_crash_record.uptime_ms = ms;
+    g_h7_crash_record.telem[H7_TELEM_WHERE] = where;
+    g_h7_crash_record.telem[H7_TELEM_SEQ] = rl_tries;
+    g_h7_crash_record.telem[H7_TELEM_TSC_LO] = tsc;
+    h7_crash_seal(&g_h7_crash_record);
 }
 static u8 *rl_ldp_now(void)                     /* the kernel's LaunchDataPage pointer if it looks like a contiguous kernel page, else 0 */
 {
@@ -98,8 +120,13 @@ void rl_boot(void)
         rl_drill_in = *(u32 *)(pg + 0x404); mask = *(u32 *)(pg + 0x408) & 0x1Fu; rl_count_in = *(u32 *)(pg + 0x40C);
     }
     rl_mask_in = mask;
+    h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_BOOT, (u16)rl_stk_st, rl_stk_in[1], rl_boot_ldp);
     rl_snap_take(mask, 0);
-    if (rl_l5_decide(rl_stk_in[0], rl_stk_in[1], 1u, 0u) == RL_L5_SHELL) rl_shell_mode = 1u;
+    if (rl_l5_decide(rl_stk_in[0], rl_stk_in[1], 1u, 0u) == RL_L5_SHELL) {
+        rl_shell_mode = 1u;
+        h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L5, 1u, rl_stk_in[1], rl_stk_in[2]);
+        rl_seal_record(RL_CRUMB_L5, RL_CRUMB_L5, rl_stk_in[1], rl_shell_mode);
+    }
     switch (rl_drill_in) {                      /* numbered drills: none yet (#763 slices add theirs here) */
     default: break;
     }
@@ -129,6 +156,8 @@ static void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage)
     volatile u32 *r = rl_rb_cell();
     u32 fails = (r && r[0] == RL_RBMAGIC) ? r[1] + 1u : 1u;
     kern_rb_write(r, fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), 0u);    /* (writes nothing when r is 0) */
+    h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L4, (u16)rl_stk_st, cause, stage);
+    rl_seal_record((cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), RL_CRUMB_L4, rl_stk_in[1], rl_shell_mode);
     rl_quiesce_hw();
     rl_kexec();
 }
@@ -192,7 +221,8 @@ static u32 rl_prepare(void)
     const struct { u16 len, max; const char *buf; } *img = kx_export(326);   /* XeImageFileName */
     if (!req) return 0;
     rl_req = 0; rl_tries++;
-    if (req == 2u) { rl_snap_take(rl_mask & 0x1Fu, 1); rl_st = 5; return 0; }
+    h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_REQ, (u16)rl_shell_mode, req, rl_tries);
+    if (req == 2u) { rl_snap_take(rl_mask & 0x1Fu, 1); rl_seal_record(RL_CRUMB_SNAP, RL_CRUMB_SNAP, rl_stk_in[1], rl_shell_mode); rl_st = 5; return 0; }
     if (req == 4u) {                                                                                         /* write the RB into the STICKY slack (nothing if no carrier) */
         volatile u32 *r = rl_rb_cell();
         if (!r) { rl_st = 2; rl_err = 7; return 0; }
@@ -223,6 +253,7 @@ static u32 rl_prepare(void)
     *(u8 **)kx_export(164) = pg;
     if (l4) { rl_st = 8; rl_l4_recover(cause & 0xFFFFu, (cause >> 16) & 0xFFFFu); }                          /* never returns */
     if (rl_shell_mode) kern_rb_write(rl_rb_cell(), 0u, 0u, 1u);
+    h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_KEXEC, (u16)rl_shell_mode, rl_count_in + 1u, rl_mask & 0x1Fu);
     rl_st = 4;
     return 1;
 }
