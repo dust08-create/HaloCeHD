@@ -113,8 +113,9 @@ func (c *Ctx) Emit(v any, text string) {
 			return
 		}
 		var ind bytes.Buffer
-		json.Indent(&ind, withBootNote(b, c.BootNote), "", "  ")
-		b = ind.Bytes()
+		if json.Indent(&ind, withBootNote(b, c.BootNote), "", "  ") == nil {
+			b = ind.Bytes()
+		}
 		fmt.Fprintf(c.Out, "%s\n", b)
 		return
 	}
