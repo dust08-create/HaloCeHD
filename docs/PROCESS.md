@@ -40,3 +40,11 @@ How work reaches this repository: the owner's decisions about the working loop t
 - D-arch-158: after #55, a refactor pass over all C (#475) so every piece has its correct owner; where a module is incomplete, the code carries a clear transitional marker.
 - D-arch-159: between the two, every module gets a skeleton and a closed design for its ownership (#477).
 - D-proc-120: the asm port includes a split-screen hardware check before #55 is called done.
+
+## Hardware Verification Matrix & Situational Banking (Owner-Ratified 2026-12-18)
+- **Tier 1 (Primary Target — every release / like-for-like bench):** 720p + Occlusion Culler ON + GEAA ON + Adaptive Quality (Governor) ON + **Soft VSync**, tested in two user profiles:
+  1. **Crisp 30 (owner preference):** 30 FPS target, Dynamic Resolution OFF.
+  2. **Fluid 60:** 60 FPS target, Dynamic Resolution ON (plus periodic dynres OFF check).
+- **Tier 2 (Infrequent Full Matrix — pre-release or when touching those paths):** Purist all-off (Culler/GEAA/Governor OFF), 2-player & 4-player split-screen layouts, 2x MSAA, non-soft VSync modes, and 1080i (currently incomplete / lower priority).
+- **APU / EP Audio Gate:** Any change touching the MCPX APU/EP (e.g., `#763` dev EP watchdog or `#664` DSP offload) requires an explicit audio verification check (clean stereo playback, zero crackles/dropouts, safe fail-closed behavior with 5.1 AC3 on vs. off — via listening check or `xbx` PCM/AC3 ring-buffer CRC).
+- **Situational / Matrix-Dependent Ratchet Savings:** Unconditional default-suite savings credit `xbe/release/bytes/bank` automatically via `h7 merge`. Situational wins (e.g., `c40_reflect` planar reflections, heavy-caster or 60fps-only perf wins) go to owner judgement for banking (`c40_reflect` planar reflection savings are pre-approved as bankable once hardware-measured; freeing unused 1080i `fb_pool` or MSAA resolve padding is excluded from bank credit).
