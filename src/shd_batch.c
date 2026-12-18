@@ -29,9 +29,11 @@
  *  2. mm_batch_get (MEM v0): slot per kept shadow (128 / 64 / dropped). MM_E_FULL / E_OFF -> the stock walk instead.
  *  3. CAST walk (shb_walk = 2): ONLY the round's planned objects reach 0x5B4A0 (shb_t_obj @0x5B72C, review t215 F2: the others cost one
  *     compare); shd_pre skips its gate (the probe's verdict is the one consumed); a kept shadow runs the real 0x6A910 with its RT 2
- *     bind replaced (shb_cbind: the FIRST one binds the atlas draw header, no zeta, and clears the planned map
- *     blocks; each sets its map viewport), the stock caster draw 0x5B190, then at 0x5B151 shb_cast_walk blurs a 128 map that
- *     blurs (full map copy -> scratch; RT 2 global -> the scratch block's header, the blur's RT 3 bind skipped: same viewport), marks the item
+ *     bind replaced (shb_cbind: the FIRST one binds the atlas draw header, no zeta, and clears the planned blocks
+ *     that still need it, below; a blurred 128 caster gets the scratch block's viewport and a scratch clear, any
+ *     other caster its slot viewport), the stock caster draw 0x5B190, then at 0x5B151 shb_cast_walk blurs a 128 map that
+ *     blurs (slot viewport selected, RT 2 global -> the scratch block's header, the blur's RT 3 bind skipped, so the
+ *     blur writes scratch -> slot with no CopyRects: #6), marks the item
  *     CAST (its slot is complete: review t215 F3) and sets 0x1F96F8 = 1 so 0x5AE60 does not rebind the window.
  *  4. ONE bind back: 0x7E8A0 (DI 0, AL 1, no clear) = stock's own window rebind 0x6B01E, then 0x1F96F8 = 1. A round that bound nothing
  *     (no CAST shadow) runs no bind back and NO receiver walk (F3).
@@ -54,9 +56,12 @@
  * see the same list (the probe and both walks run back to back in one window, nothing between them edits the render list).
  * Costs: CPU = the probe's gates + setup for every shadow object once, then 2 setups per KEPT shadow (one CAST, one RECV) instead of
  * (1 + 2 R) x N (TELEM: TSC per walk; emu_shb prints the emulator's numbers); GPU = the same caster / receiver draws, plus the blur of
- * a kept 128 shadow that has no receiver (stock blurs only at the first receiver).
+ * a kept 128 shadow that has no receiver (stock blurs only at the first receiver). A blurred map is cast into scratch and blurred
+ * into its slot (#6): no per-map CopyRects (stock never copies); its clear moves from the slot (round clear skips blurred blocks,
+ * the blur fully overwrites them) to scratch (one clear per blurred caster, the caster is sparse), so clear traffic is unchanged
+ * and copy traffic drops 65,536 B per blurred map, for one extra SetViewport call per blurred map.
  * Memory: 0 new arena bytes (the atlas is the quarter's bytes when the quarter is dead at SHD, else what is left: MEM v0); BSS below.
- * KNOB shb_f1 (review t215 F1, console decides; default 0): the blur reads the scratch CopyRects just wrote with no target switch in
+ * KNOB shb_f1 (review t215 F1, console decides; default 0): the blur reads the scratch the caster just wrote with no target switch in
  *  between (stock always switches: caster -> RT 2, bind RT 3, blur); 0 = as built (one scratch block per round), 1 = alternate two
  *  scratch blocks in a round with >= 2 blurred 128 maps (MEM MM_O_SCR2: 0 arena bytes; plain frame -1 slot of capacity in such a
  *  round; mirror frame 0, its 8 units hold one blurred 128 map per round), 2 = NO_OPERATION + WAIT_FOR_IDLE pushed (gown_rawok rule,
@@ -188,6 +193,49 @@ GO_GR u32 shb_setup(u32 obj, u32 colour, u32 radius, u32 rptr)
 static u32 shb_blurs(void) { return shb_cur_out < 16u && (shb_it[shb_cur].flags & MM_I_BLUR) && (shb_b.scrmask >> shb_round & 1u); }
 /* its scratch block (header id): block 0; with shb_f1 1 the round's blurs alternate blocks 0 / 1 when MEM gave the round two */
 static u8 shb_scratch(void) { return (u8)((shb_b.scr2mask >> shb_round & 1u) ? shb_nblur & 1u : 0); }
+/* select header id out's viewport in the atlas (128 block or 64 quadrant: mm_vp) */
+GO_GR static void shb_vp(u8 out)
+{
+    u32 r[4], v[6];
+    mm_vp(out, r);
+    v[0] = r[0]; v[1] = r[1]; v[2] = r[2]; v[3] = r[3]; v[4] = 0; v[5] = 0x3F800000u;
+    GO_SETVP(v);
+}
+/* clear 128-row blocks [b0, b1) of the atlas. mm_pack puts scratch first, then contiguous 128 maps, then Morton 64
+ * cells (last block padded). For 128 x H (H >= 128), Morton address = (y >> 7) * 16384 + interleave7(x, y & 127), so
+ * rows [128*b0, 128*b1) in Clear's PITCH view (0x1830E5) are EXACTLY bytes [b0*32768, b1*32768), those R5G6B5 blocks.
+ * Clear intersects the current viewport (dev+B00), so the caller selects a viewport covering the rect first: the
+ * full-atlas viewport SetRenderTarget leaves for the round clear, the scratch viewport for a scratch clear. */
+static void shb_clear(u32 b0, u32 b1)
+{
+    s32 rc[4];
+    rc[0] = 0; rc[1] = (s32)(128u * b0); rc[2] = 128; rc[3] = (s32)(128u * b1);
+    if (rc[3] <= (s32)shb_b.h) GO_CLEAR(1u, rc, 0xF0u, 0, 0x3F800000u, 0); /* R3 */
+}
+/* the round clear (#6, D-geaa-15 fewest clears): contiguous runs of planned NON-blurred 128 blocks, plus the 64-cell
+ * region after them. A blurred 128 block is skipped: its caster image lives in scratch (cleared per caster in
+ * shb_cbind) and the blur fully overwrites the slot. 128 blocks are consecutive in item order (mm_pack), so one pass
+ * over this round's items finds the runs; 64 / dropped / other-round items do not break a run. Runs under the
+ * full-atlas viewport (see shb_clear), before the first caster's own viewport. */
+static void shb_round_clear(void)
+{
+    u32 k, run = 0, run_end = 0, end128, s = (shb_b.scrmask >> shb_round & 1u) + (shb_b.scr2mask >> shb_round & 1u);
+    end128 = s;
+    for (k = 0; k <= shb_n; k++) {
+        if (k < shb_n) {
+            if (shb_it[k].round != shb_round || shb_it[k].out >= 16u) continue;   /* drop is 0xFF: out >= 16 covers it */
+            end128 = shb_it[k].out + 1u;
+            if (!(shb_it[k].flags & MM_I_BLUR)) {
+                if (run_end && shb_it[k].out != run_end) { shb_clear(run, run_end); run_end = 0; }
+                if (!run_end) run = shb_it[k].out;
+                run_end = shb_it[k].out + 1u;
+                continue;
+            }
+        }
+        if (run_end) { shb_clear(run, run_end); run_end = 0; }                     /* a blurred block, or the end */
+    }
+    if (end128 < s + (shb_units + 3u) / 4u) shb_clear(end128, s + (shb_units + 3u) / 4u);   /* the 64-cell region */
+}
 
 /* review t215 F4: in stock, caster k (k >= 1) follows the receiver state block of shadow k - 1 (0x6AB50 @0x6AB82..0x6AC94: SetTexture-
  * StageState 0x182150 for stages 0-2); in the CAST walk it follows the blur of k - 1 (0x6A64D..0x6A68E: stages 0-3, address 4 / mip
@@ -201,43 +249,37 @@ GO_GR static void shb_tss(u32 stage, u32 state, u32 v)
 {
     __asm__ volatile("push %2\n\tcall *%3" : "+c"(stage), "+d"(state) : "r"(v), "r"(0x182150u) : "eax", "memory", "cc");
 }
-/* @0x6AAD2: first CAST bind = atlas + ONE planned-row clear (D-geaa-15); every caster selects its own slot viewport. */
+/* @0x6AAD2: first CAST bind = atlas + the round clear (D-geaa-15, shb_round_clear); a blurred 128 caster then
+ * selects the scratch viewport and clears scratch, any other caster selects its slot viewport (#6). */
 GO_GR void shb_cbind(void)
 {
-    u32 r[4], v[6], k;
-    s32 rc[4];
+    u32 k, blur;
     if (shb_walk != SHB_CAST) return;                               /* RECV: no bind, no clear (the slot already holds the map) */
     shb_scr = shb_scratch();
+    blur = shb_blurs();
     gown_begin(GOR_SHB);
     if (shb_bound)                                                  /* F4: not the round's first caster */
         for (k = 0; k < 8u; k++) shb_tss(shb_tss_rcv[k][0], shb_tss_rcv[k][1], shb_tss_rcv[k][2]);
     if (!shb_bound) {
         GO_SETRT((u32)mm_draw(&shb_b), 0);                          /* the ONE atlas bind: swizzled colour, zeta NONE (design 3.2) */
-        /* mm_pack puts scratch first, then contiguous 128 maps, then Morton 64 cells (last block padded).
-         * For 128 x H (H >= 128), Morton address = (y >> 7) * 16384 + interleave7(x, y & 127).
-         * Thus rows [128*S, 128*(S+B)) in Clear's PITCH view (0x1830E5) are EXACTLY bytes
-         * [S*32768, (S+B)*32768), the B R5G6B5 map blocks. Scratch is fully
-         * copied before blur reads it (below), so is NEVER cleared. Retail SetRenderTarget calls SetViewport(0,0,128,H)
-         * (0x1814D2..0x18150C): Clear intersects dev+B00, so it MUST precede the slot VP below.
-         * emu_shb F runs both real setters + Clear; no extra viewport write is necessary. */
-        rc[0] = 0; rc[1] = 128 * ((shb_b.scrmask >> shb_round & 1u) + (shb_b.scr2mask >> shb_round & 1u));
-        rc[2] = 128; rc[3] = rc[1] + 128 * ((shb_units + 3u) / 4u);
-        if (rc[3] <= (s32)shb_b.h) GO_CLEAR(1u, rc, 0xF0u, 0, 0x3F800000u, 0); /* R3 */
+        /* Retail SetRenderTarget calls SetViewport(0,0,128,H) (0x1814D2..0x18150C): Clear intersects dev+B00, so the
+         * round clear MUST run under that full-atlas viewport, before the caster VP below. emu_shb F runs both real
+         * setters + Clear; no extra viewport write is necessary for the round clear. */
+        shb_round_clear();
         shb_bound = 1;
 #ifdef TELEM
         shb_st[SHB_BINDS]++;
 #endif
     }
-    mm_vp(shb_cur_out, r);
-    v[0] = r[0]; v[1] = r[1]; v[2] = r[2]; v[3] = r[3]; v[4] = 0; v[5] = 0x3F800000u;
-    GO_SETVP(v);
+    shb_vp(blur ? shb_scr : shb_cur_out);
+    if (blur) shb_clear(shb_scr, shb_scr + 1u);                     /* sparse caster: zero background, under the scratch VP */
     gown_end(GOR_SHB, 0);                                           /* (D3D's own setters keep its shadow right) */
     shb_cbi = shb_cur;
 }
-/* @0x6A886: shb_t_bbind skips the stock RT 3 bind. The caster already selected the SAME map viewport;
- * CopyRects and 0x6A630's setters never change it, so no second SetViewport is needed (220c). */
+/* @0x6A886: shb_t_bbind skips the stock RT 3 bind. shb_cast_walk selected the slot viewport before the blur and
+ * 0x6A630's setters never change it, so no second SetViewport is needed (220c, #6). */
 /* shb_f1 2: NO_OPERATION + WAIT_FOR_IDLE (the nxdk_pgraph_tests pattern after redirecting colour) before the blur samples what the
- * caster just wrote: gpu_own.c's gown_idle, its own GOR_SHB region (gown_rawok's rule; no report entry: nothing is read back). */
+ * caster just wrote into scratch: gpu_own.c's gown_idle, its own GOR_SHB region (gown_rawok's rule; no report entry: nothing is read back). */
 GO_GR static void shb_idle(void)
 {
 #ifdef TELEM
@@ -252,13 +294,11 @@ GO_GR void shb_cast_walk(void)
 {
     if (shb_bound && shb_cbi == shb_cur) {
         if (shb_blurs()) {
-            /* The caster is sparse: a reused caster scratch would need a clear PER SHADOW. Draw into the
-             * round-cleared map instead; CopyRects(NULL rects) copies its ENTIRE swizzled image to scratch,
-             * including the zero background, before the stock blur reads it and fully overwrites the map.
-             * D3D 0x181560 treats swizzled images as contiguous bytes (0x1815C2..0x181624), no RT bind. */
+            /* #6: the caster drew into scratch (cleared per shadow in shb_cbind, the caster is sparse); select the
+             * slot viewport so the stock blur writes scratch -> slot and fully overwrites the map. No CopyRects:
+             * the intermediate image never lives in the slot (stock's RT 2 -> RT 3 shape in one atlas bind). */
             gown_begin(GOR_SHB);
-            ((void (GC_STD *)(u32, u32, u32, u32, u32))0x181560u)((u32)mm_tex(&shb_b, shb_cur_out), 0, 0,
-                                                               (u32)mm_tex(&shb_b, shb_scr), 0);
+            shb_vp(shb_cur_out);
             gown_end(GOR_SHB, 0);
             if (shb_f1 == 2u) shb_idle();
             SHB_G(0x2E35BCu) = (u32)mm_tex(&shb_b, shb_scr); /* blur reads RT 2 only; RT 3 bind is hooked */
