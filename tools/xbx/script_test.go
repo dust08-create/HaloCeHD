@@ -138,8 +138,9 @@ func TestHelpSurface(t *testing.T) {
 		}
 	}
 	inGroup := map[string]bool{}
-	for _, g := range surfaceGroups {
-		for _, c := range g.Cmds {
+	for _, line := range strings.Split(surfaceGroups, "\n") {
+		_, cmds, _ := strings.Cut(line, "|")
+		for _, c := range strings.Split(cmds, ",") {
 			inGroup[c] = true
 			if registry[c] == nil && c != "link hello" && c != "link probe" {
 				t.Errorf("group names %q, which is not a command", c)

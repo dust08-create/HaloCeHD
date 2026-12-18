@@ -1,11 +1,6 @@
 package main
 
-import (
-	"encoding/hex"
-	"flag"
-	"fmt"
-	"strings"
-)
+import "flag"
 
 func init() {
 	register(&Cmd{
@@ -40,10 +35,10 @@ Example:
   xbx --ticket 628 peek --json telem_presents
 
 Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, no symbols for the console's build, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			maxLen := fs.Int("max-len", 0, "longest range (0 = data/timings.tsv peek_max_len)")
 			full := fs.Bool("full", false, "print every byte of a long range (the text shows the first 32 bytes; --json always has all)")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 {
 					return c.Refuse("no-target", "give at least one address or symbol (see: xbx peek --help)")
 				}
@@ -52,17 +47,16 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 				}
 				if *maxLen == 0 {
 					t, err := loadTimings()
-					if err != nil {
-						return c.FailErr(err)
+					if err == nil {
+						*maxLen, err = t.Int("peek_max_len")
 					}
-					if *maxLen, err = t.Int("peek_max_len"); err != nil {
+					if err != nil {
 						return c.FailErr(err)
 					}
 				}
 				// Syntax errors are refused before anything is sent: parse with a resolver that cannot resolve.
 				for _, p := range pos {
-					spec, _, _ := strings.Cut(p, ":")
-					if !needsSymbols(spec) {
+					if spec, _, _ := xcut(p, ":"); !needsSymbols(spec) {
 						if _, err := parsePeekSpec(p, nil, *maxLen); err != nil {
 							return c.RefuseErr("bad-target", err)
 						}
@@ -73,14 +67,15 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 					if rc != 0 {
 						return rc
 					}
-					var notes []string
+					var notes xss
 					if sym != nil {
 						if t, terr := s.Symbols(); terr == nil {
-							seen := map[string]bool{}
+							seen := xmb{}
+							vis := false
 							for _, p := range pos {
-								name, _, _ := strings.Cut(specOf(p), "+")
-								if ovlCounterSyms[name] && !seen["vis"] {
-									seen["vis"] = true
+								name, _, _ := xcut(specOf(p), "+")
+								if ovlCounterSyms[name] && !vis {
+									vis = true
 									if m := t.noManifest(); m != "" {
 										return c.Refuse("no-manifest", name+": "+m)
 									}
@@ -90,7 +85,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 									if va, e := sym("se_vis"); e == nil {
 										if d, ok, e := s.X.peek1(va, 4, s.Deadline); e == nil && ok {
 											if v, ok := leValue(d); ok && v == 0 {
-												return c.Refuse("counters-off", fmt.Sprintf("%s is counted only while the stats overlay is up (se_vis = 0 now: the counters are off, not zero); raise the stats level (BACK + DOWN) and read again, or use a --det-ctr dev build (#779)", name))
+												return c.Refuse("counters-off", xsp("%s is counted only while the stats overlay is up (se_vis = 0 now: the counters are off, not zero); raise the stats level (BACK + DOWN) and read again, or use a --det-ctr dev build (#779)", name))
 											}
 										}
 									}
@@ -102,7 +97,7 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 							}
 						}
 					}
-					var reqs []PeekReq
+					var reqs xpr
 					for _, p := range pos {
 						r, err := parsePeekSpec(p, sym, *maxLen)
 						if err != nil {
@@ -115,28 +110,28 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 						return c.Fatal(s, err)
 					}
 					code := ExitOK
-					var b strings.Builder
+					b := ""
 					var out []M
 					for i, r := range res {
-						m := M{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "len": reqs[i].Len}
+						m := M{"target": pos[i], "addr": xsp("%#08x", r.Addr), "len": reqs[i].Len}
+						line := "unreadable on the console"
 						if r.Status != 0 {
-							code = ExitFailed
-							m["error"] = "unreadable on the console"
-							fmt.Fprintf(&b, "%s (%#08x): unreadable on the console\n", pos[i], r.Addr)
+							code, m["error"] = ExitFailed, line
 						} else {
-							m["hex"] = hex.EncodeToString(r.Data)
+							m["hex"] = xsp("%x", r.Data)
 							if v, ok := leValue(r.Data); ok {
 								m["value"] = v
 							}
-							fmt.Fprintf(&b, "%s (%#08x): %s\n", pos[i], r.Addr, describeBytesN(r.Data, *full))
+							line = describeBytesN(r.Data, *full)
 						}
+						b += xsp("%s (%#08x): %s\n", pos[i], r.Addr, line)
 						out = append(out, m)
 					}
 					for _, n := range notes {
-						fmt.Fprintln(&b, n)
+						b += n + "\n"
 					}
-					c.Detail = fmt.Sprintf("%d targets tag=%s", len(pos), s.Hello.Tag)
-					c.Emit(M{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "peeks": out}, b.String())
+					c.Detail = xsp("%d targets tag=%s", len(pos), s.Hello.Tag)
+					c.Emit(M{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "peeks": out}, b)
 					return code
 				})
 			}
