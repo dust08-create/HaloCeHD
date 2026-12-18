@@ -156,7 +156,11 @@
     "src/dev/dbg_flight.h",
     "src/dev/dbg_flight.c",
     "src/dev/dbg_nv2a.h",
-    "src/dev/dbg_nv2a.c"
+    "src/dev/dbg_nv2a.c",
+    "src/dev/dbg_stack.h",
+    "src/dev/dbg_stack.c",
+    "src/dev/dbg_d3d.h",
+    "src/dev/dbg_d3d.c"
   ],
   "profiling": [
     "src/pf.c",
