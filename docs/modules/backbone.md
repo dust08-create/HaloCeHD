@@ -1,0 +1,218 @@
+# Backbone Architecture & Interface Spec (`#477`)
+
+**Status:** Draft v0.1 — pending owner + PM sign-off before Phase A/B slicing  
+**Base Commit:** `5bfce37f` (reconcile against current `main` at PR merge)  
+**Parent Issues:** `#477` (closed backbone design), `#475` (C ownership pass), `#606` (ASM→C migrations), `#54` (elastic memory contracts)  
+**Companion Docs:** [memory.md](memory.md), [governor.md](governor.md), [profiling.md](profiling.md), [frame.md](frame.md), [recovery.md](recovery.md), `modules.json`, `entries.toml`, `knobs.tsv`
+
+This is the **living single source of truth** for the HaloCeHD core backbone modules. Whenever a PR discovers a contract hole, adds an entry point, or alters a hardware assumption, update the relevant section and append a row to `§8 Revision Log` in the same PR.
+
+---
+
+## §1 Goals & Non-Goals
+
+### §1.1 Goals
+1. **Closed module boundaries with zero dependency cycles:** Every cross-module call goes through an `entries.toml` entry point or an immutable `const` view struct.
+2. **Deterministic, serial frame control:** Keep `governor` (policy), `memory` (bytes & OOM safety), `scheduler` (DAG ordering & safe-point dispatch), and `frame` (pacing, interpolation, present) strictly decoupled and race-free.
+3. **Zero unnecessary cave growth:** Enforce boundaries inside the existing `src/occ.c` unity build via headers and `h7 own` ratchets so `-Os` cross-module inlining stays intact.
+4. **Universal memory tracking:** Route every mod allocation through `memory` (static/on-off for peak tracking; elastic `{min, target, max}` for quality/perf-tradeable buffers).
+5. **Dev-only recovery:** Keep `recovery` strictly dev and playtest only (`0 B` in release builds).
+
+### §1.2 Non-Goals
+- Splitting `src/occ.c` into separate `.o` translation units during `#477` (revisit only if cave budget or compile-time ergonomics justify it).
+- Taking over stock game allocations inside `memory` before the 64 MB / V3 milestone (`D-arch-133`).
+- Implementing full GPU command-stream reordering on day one (`scheduler` starts with a CPU-side dependency + deadline DAG plus slot hooks for future N+1 pass insertion).
+- Moving `dev`/`playtest` diagnostic allocations into the release memory arena (`dv_*` remains separate and compiled out of release per `D-arch-225`/`D-arch-237`).
+
+---
+
+## §2 Layering, Dependency DAG & Unity Build Policy
+
+### §2.1 Strict Layer DAG (Zero Cycles)
+
+```text
+L0  stock / hal / boot
+      stock.h, proj_view, kx_has, kx_export, kern_boot, kern_stop, smc_reset_polled, g_oxos
+        ▲
+L1  memory            profiling             recovery (dev/playtest only; 0 B release)
+      (no upward calls; L1 modules do not call each other except explicit read-only gauges)
+        ▲                 ▲                     ▲
+L2  governor ─────────────┘                     │
+      (reads profiling view; requests memory changes; emits gov_plan_t)
+        ▲                                       │
+L3  scheduler ◄──┐                              │
+      (CPU dependency + deadline DAG, GPU slot hooks, D-arch-162 safe-point trigger)
+    frame ───────┘──────────────────────────────┘
+      (present pacing, vsync_apply, interpolation, tick skips, fctx window context)
+        ▲
+L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
+```
+
+**Hard invariants:**
+- No lower layer may `#include` internal headers, read mutable globals, or call functions owned by a higher layer.
+- `memory` **never** calls upward into `scheduler`, `governor`, `filesystem`, or `ui`.
+- `profiling` **never** calls upward into `governor`, `culler`, or `recovery` (breaks the legacy `pf_pmc_boot → rl_boot` edge).
+- `recovery` adds **0 B** (zero symbols, zero data, zero hooks) in release builds.
+
+### §2.2 Unity Build Policy (`src/occ.c`)
+- Keep `src/occ.c` unity compilation for now to preserve `-Os` cross-module inlining, tight cave size, and broad symbol visibility.
+- Enforce module ownership with:
+  1. One public header per backbone module (declaring only `entries.toml` functions and immutable view structs).
+  2. Strict `h7 own` checks against `docs/modules/entries.toml` (ratcheting `tests/integ_own_baseline.txt` downward only).
+  3. No new macro-exposed cross-module `static` / `static inline` leaks (existing grandfathered sites: `cv_leave_i`, `t0d_ev`, `pf_lw_t0`, `pf_lw_t1`, `fx_each`).
+
+---
+
+## §3 Module Ownership & Closed Interface Contracts
+
+### §3.1 L0 — `boot` / `hal`
+- **Owns:** `src/kern.c`, `src/kio.h`, `src/hal/*`, `src/stock/stock.h`. Moves `kern_boot`, `kern_stop`, `smc_reset_polled`, and `g_oxos` out of `memory`.
+- **Entry points:** `kern_boot`, `kern_stop`, `smc_reset_polled`, `kx_has`, `kx_export`, `proj_view`.
+- **Dependencies:** None (may call `filesystem::ud_boot` and `recovery::rl_boot` during `kernel_init` **from boot**, removing the `memory ↔ filesystem` and `profiling → recovery` cycles).
+- **Read-only view:** `boot_is_oxos()` (replaces external reads of `g_oxos`).
+
+### §3.2 L1 — `memory`
+- **Owns:** `src/fb_pool.c`, `src/gpu_arena.c`, `src/asm/51_fb_pool.asm` (transitional aliases only), `src/dev/dv_mem.c` (dev/playtest only), MEM v0 shadow atlas (`mm_*`), and the future GPU visibility-report-slot pool (migrated from the comment table in `40_gpu_timing.asm`).
+- **Does NOT own:** `kern.c`, `kio.h`, `smc_reset_polled`, pass ordering, or frame-cost/quality decisions.
+- **Allocation classes (universal routing):**
+  1. **Static / on-off allocations:** Fixed single-size registration (`min == target == max`) so `memory` tracks peak bytes and prevents hidden allocations.
+  2. **Elastic allocations:** Quality/perf-tradeable buffers registered with `{min, target, max}`, lifetime-scoped arena tag, kind, shrink priority, and owner module ID.
+- **API contract:**
+  - `mem_init()` — boot pool setup (`fb_pool_init` + arena init).
+  - `mem_arena_switch(mode)` — GPU-idle video-mode reallocation only (never on dynamic-res step).
+  - `mem_req(const mem_req_t *r)` → `mem_result_t` (`MEM_GRANTED` / `MEM_DENIED`, `mem_handle_t {id, gen, base, granted}`).
+  - `mem_req_resize(mem_handle_t h, u32 new_target)` → `mem_result_t` (`MEM_GRANTED_PENDING` / `MEM_DENIED` with retry backoff hint).
+  - `mem_release(mem_handle_t h)` — marks pending release; never frees until report slot retires.
+  - `mem_safe_tick(u32 completed_gen)` — polls visibility report slots and commits queued frees/moves/swaps.
+  - `mm_window()`, `mm_q_live()`, `mm_batch_get()`, `mm_put()`, `mm_frame()` — MEM v0 retained until migrated onto `mem_req`.
+  - Dev-only (`TELEM` / `PLAYTEST`, 0 B release): `dv_pool_alloc`, `dv_contig_alloc`, `dv_contig_free`, `dv_avail_sample`.
+- **Lifetime aliasing rule:** `memory` exposes **lifetime-scoped arena tags** and enforces non-overlapping phase masks (`ar_place`). It **never** queries `scheduler` directly; `scheduler` assigns pass lifetimes/slots at the frame safe point.
+- **Read-only view:** `mem_stats_t` (total/used/peak/avail/refused, active OOM pressure flag) and `mem_handle_t`.
+
+### §3.3 L1 — `profiling`
+- **Owns:** `src/pf.h`, `src/pf_q.h`, `src/pf_cal.h`, `src/pf.c`, `src/pf_ov.c`, and (planned move) `src/dev/prof.c` (rename `pf_samp.c`). Only C home of `rdtsc`, `rdpmc`, `wrmsr`, and `pf_tsc_us`.
+- **Does NOT own:** `governor` decisions, overlay draw path (`61_stats.asm`), telemetry packet format (`dev`), or `rl_boot` (`boot`).
+- **API contract:**
+  - Ingestion (write-only from callers): `PF_*` site macros, `pf_wait_add(id, cycles)`, `pf_gpu_sample(const pf_gpu_sample_t *)`, `pf_frame_close()`, `pf_window_close()`. Replaces direct ASM writes into `pf_c_pace`, `pf_c_ovl`, `OCC_pf_s_vbl`, `pf_ps`, `pf_pn`, `pf_gph_us`, `pf_gph_cpu`.
+  - Control: `pf_cal_boot()`, `pf_cal_tick()`, `pf_pmc_boot()`, `pf_pmc_acquire()` / `pf_pmc_release()`.
+  - Overlay formatter: `pf_ov_sync()`, `pf_ov_cycle()`, `pf_ov_build(const pf_ov_state_t *snap)` (snapshot eliminates direct reads of `governor` and `culler` globals).
+- **Read-only view:** `pf_get_us(id)`, `pf_get_mean(id)`, `pf_get_jit(id)`, `pf_get_phase_us(ph)`, `pf_get_mem_stats()`.
+
+### §3.4 L1 — `recovery` (Dev & Playtest Only — `0 B` Release)
+- **Owns:** `src/dev/rl.c`, `src/dev/crash_rec.h`, `src/dev/crumb.c`, and (future `#1020`) `src/dev/dbg_arena.h` / `dbg_arena.c`. Zero ASM (`D-arch-129`).
+- **Release strip invariant:** Strictly **dev and playtest only** (`0 B` text, data, BSS, and zero call sites in release builds). Enforced by compile guards and gate size check.
+- **Entry points (dev/playtest only):** `rl_boot()` (called from L0 `boot` / `kernel_init`, **not** `pf_pmc_boot`), `rl_service()` (polled from `dev::telem_net_tick` or L3 safe point), and future `h7_crash_seal()` / `dbg_arena_*`.
+- **Read-only view:** `rl_status_t` (`rl_st`, `rl_err`, snapshot header).
+
+### §3.5 L2 — `governor`
+- **Owns:** `src/gov.c`, `lr_ord` lever registry, cost/benefit EMA, `gov_frame`, `gov_reset`, and policy tuning state. (`src/playtest/pt_rate.c` moves to `playtest`.) Transitional ASM glue: `42_gov_glue_ab.asm`, `47_waits_limiter.asm`, `53_cpu_levers.asm`.
+- **Does NOT own:** Pass ordering (`scheduler`), buffer allocation/freeing (`memory`), or counters (`profiling`).
+- **API contract:**
+  - `gov_reset()` — called at main menu ↔ map boundary (`D-arch-156`).
+  - `gov_frame(const pf_view_t *pf, const mem_stats_t *mem)` — evaluates bottleneck, handles memory pressure signals, proposes lever changes and elastic memory resize requests.
+  - `gov_plan_get()` → `const gov_plan_t *` (lever levels `lv[]`, resolution target, pending `mem_req_t[]`).
+- **Read-only view:** `gov_plan_t` (consumed by `scheduler`, `frame`, and L4 feature owners; ASM reads offsets from one struct instead of scattered globals).
+
+### §3.6 L3 — `scheduler` (Dedicated Top-Level Module from Day One)
+- **Owns:** Pass dependency + deadline DAG (`src/sched.c` / `src/sched.h`), per-frame lifetime/slot assignment, GPU command-stream slot hooks for future N+1 pass insertion (e.g., offloaded occlusion/readback), and the `D-arch-162` serial safe-point dispatcher.
+- **Does NOT own:** Interpolation (`frame`), present pacing/vsync (`frame`), quality reduction policy (`governor`), or raw backing bytes (`memory`).
+- **Phase-1 scope (CPU DAG first):**
+  1. Model current frame passes and explicit producer→consumer dependencies.
+  2. Order ready CPU work to reduce GPU starve immediately.
+  3. Expose typed **slot hooks** (`SCHED_SLOT_N_PLUS_1_*`) so future offloaded occlusion/readback passes plug in without changing `frame` or `memory`.
+- **API contract:**
+  - `sched_frame_begin(u32 frame_seq, const fc_win_t *win)` — binds lifetime tags/slots for the window.
+  - `sched_safe_point()` — executes the serial `D-arch-162` chain (`§4.1`).
+  - `sched_submit(pass_id, cost_hint)` / `sched_hook_register(slot_id, fn, ctx)` — CPU DAG + future GPU command-stream slot registration.
+- **Read-only view:** `sched_state_t` (active frame slot, pending handle swaps, last safe-point sequence).
+
+### §3.7 L3 — `frame`
+- **Owns:** `src/tick.c`, `src/interp.c`, `src/fctx.c`, `src/fctx.h`, `src/asm/31_present_pacing.asm`.
+- **Does NOT own:** Pass reordering / lifetime scheduling (`scheduler`), lever policy (`governor`), or performance counters (`profiling`).
+- **API contract:**
+  - `fc_window()`, `fc_players()` — populates immutable `fc_w` once per window.
+  - `ip_tick_wrap`, `ip_render_wrap`, `nmx_pre`/`post`, `obi_pre`/`post` — simulation-safe interpolation and skip wrappers.
+  - `present_hook` / `vsync_apply` — ON / SOFT / ADAPTIVE pacing (no uncapped mode, `D-arch-77`); invokes `scheduler::sched_safe_point()`.
+- **Read-only view:** `const fc_win_t *` (`fc_w` with `seq` staleness guard).
+
+---
+
+## §4 Data/Control Flow, Precedence & Conflict Resolution
+
+### §4.1 Per-Frame Serial Chain (`D-arch-162`)
+Executed strictly in order at `scheduler::sched_safe_point()` — **no step runs concurrently or out of order**:
+
+1. `profiling::pf_frame_close()` (and `pf_window_close()` at window boundary).
+2. `governor::gov_frame(pf_view, mem_stats)` → computes desired lever changes + any elastic `mem_req_resize` intents.
+3. `memory::mem_req_resize(...)` → returns `MEM_GRANTED_PENDING` (new handle/gen queued) or `MEM_DENIED` (with backoff count).
+4. `memory::mem_safe_tick(completed_gen)` → polls completed GPU visibility report slots; retires old backing blocks safely.
+5. `scheduler` commits approved handle swaps, assigns pass lifetime tags/slots for the next frame/window, and publishes the updated `const gov_plan_t *` + `mem_handle_t` set.
+6. L4 feature owners read their `gov_plan_t` levels and `mem_handle_t` grants at pass begin, emit `PF_*` site macros, and never touch each other's internal state.
+
+### §4.2 Precedence & Conflict Resolution
+
+| Situation | Winner | Rule |
+|---|---|---|
+| **OOM / low-headroom risk** (`mem_stats.pressure != 0` or `MEM_DENIED` on required allocation) | **`memory`** | `memory` **always wins**. `governor` must shed elastic buffers/levers before retrying any growth; `scheduler` may skip optional passes to preserve stability. |
+| **Normal headroom, missing 30/60 FPS target** | **`governor` + `scheduler`** | `scheduler` reorders/defers work within the CPU DAG first (`D-arch-1`) to eliminate GPU starve; `governor` reduces eligible quality levers only for work placement cannot fit. |
+| **Stale `mem_handle_t` or `fc_w.seq`** | **Fail closed** | Request refused, mismatch counted in dev telemetry, owner skips optional draw or falls back to safe minimum. |
+| **Conflicting owner setting vs. governor lever** | **Owner setting** | Owner menu choices (`set_occ`, `set_vsync*`, `set_res*`) bound the governor's range; never overwritten by `gov_frame`. |
+
+### §4.3 Buffer Lifetime Aliasing & Safe GPU Frees
+- A buffer backing region may be aliased across two passes **only** when their `scheduler`-assigned lifetime tags do not overlap.
+- Frees, shrinks, and moves of GPU-visible buffers wait on a **GPU visibility report slot** inserted after the last GPU use and polled in a later frame (`mem_safe_tick`). Never stall the CPU waiting for the GPU.
+- Whole-block free/resize of render-target arenas runs only at a GPU-idle mode switch (`mem_arena_switch`), never on a dynamic-resolution step.
+
+---
+
+## §5 Refusal, Backoff & Failure Paths
+
+| Condition | Response | Caller Obligation |
+|---|---|---|
+| `mem_req` / `mem_req_resize` returns `MEM_DENIED` | No allocation occurs; `backoff_frames` returned; denial counter incremented. | `governor` records the denial and **must not retry** the same grow request until `backoff_frames` elapses or memory headroom rises. |
+| `mem_req` on unaligned / invalid bounds (`min > max` or zero size) | Fail closed (`MEM_ERR_ARG`), no state mutated. | Caller treats buffer as unavailable. |
+| `mem_handle_t.gen` mismatch | `MEM_ERR_STALE`, counter incremented. | Re-query current handle at next safe point. |
+| Dev/playtest `dv_*` cap reached (`DV_CAP - dv_img`) | Returns `0` / `NULL` without kernel call; `dv_refused++`. | Caller skips optional dev/telemetry capture cleanly. |
+| `recovery` invoked or referenced in release build | Compile-time `#error` or stripped to `0 B`. | Enforced by build flavour guards and `h7` size gate. |
+| `pf_cal_boot` PM timer stopped or out of `300..4000` range | Stops after `<= 2^14` port reads, keeps `733` default, leaves `pf_cal_ok = 0`. | `pf_cal_tick` (1–2.5 s fallback) continues calibrating at runtime. |
+
+---
+
+## §6 Metadata Alignment & Agent Spec-Surfacing Rule
+
+### §6.1 Required Alignment (`modules.json`, `entries.toml`, `knobs.tsv`)
+- **`modules.json`:** Add `boot` (or `hal` expansion for `src/kern.c`, `src/kio.h`) and `scheduler` (`src/sched.c`, `src/sched.h`); move `src/playtest/pt_rate.c` → `playtest`; move `src/dev/prof.c` → `profiling` when renamed `pf_samp.c`.
+- **`entries.toml`:** Populate actual public entry points for `boot`/`hal`, `memory`, `profiling`, `recovery`, `governor`, `scheduler`, and `frame`. Remove raw writable global leaks as ASM transitions to C helpers.
+- **`knobs.tsv`:** Enable `opt` class (`#434 S1`) for `nmx_on`/`obi_on`, reconcile `seam_mbud`/`seam_mbat` against `--det-ctr` (`#779`), and classify remaining `unclassified: owner` rows.
+- **`recovery.md`:** Document `crash_rec.h`, `crumb.c`, and `#1020` `dbg_arena` alongside `rl.c` (explicitly marked dev/playtest only, `0 B` release).
+
+### §6.2 Automatic Spec Surfacing for Coding Agents
+Per PM convention (preventing missing-spec gaps like `#987` §1.1):
+1. Every `staging/` draft touching any backbone module (`boot`/`hal`, `memory`, `profiling`, `recovery`, `governor`, `scheduler`, `frame`) **MUST** list `docs/modules/backbone.md` plus the owning `docs/modules/<mod>.md` in `FILES.txt`.
+2. Every such `BRIEF.md` **MUST** include a `## Spec Anchors` line citing exact section numbers (e.g., `backbone.md §3.2, §4.1, §5`).
+3. The bundle packer automatically includes those files in `CONTEXT.txt` and `files.tar.gz`.
+
+---
+
+## §7 Sequenced Ratchet-Safe Milestones
+
+| Phase | Slice | Scope & Goal | Budget / Gate |
+|---|---|---|---|
+| **A** | **A1** | Reconcile `modules.json`, `entries.toml`, `memory.md` (drop stale `dv_page_alloc` note), and `recovery.md` (`crash_rec.h`, `crumb.c`, `#1020`). Add `boot` + `scheduler` skeleton entries. | `0 B` release (docs/metadata) |
+| **A** | **A2** | Clean `knobs.tsv` (`#434 S1` `opt` class, `--det-ctr` reconciliation, owner classification batch). | `0 B` release (gate check) |
+| **B** | **B1** | Move `kern.c`, `kio.h`, `smc_reset_polled` to L0 `boot`/`hal`; move `rl_boot()` call from `pf_pmc_boot` → `boot`/`kernel_init`. Breaks `memory ↔ filesystem` and `profiling → recovery`. | `0 B` release delta |
+| **B** | **B2** | Narrow `profiling` ingestion (`pf_wait_add`, `pf_gpu_sample`) + snapshot `pf_ov_build(const pf_ov_state_t*)`. Breaks `profiling ↔ governor` and `profiling ↔ gpu`. | Byte-identical `emu_ovfmt`; `integ_asm_baseline.txt` flat/shrinking |
+| **B** | **B3** | Add `mem_req_t` / `mem_handle_t` contract header + extract GPU visibility-report-slot pool registry from `40_gpu_timing.asm`. Align `#800` (512 KB stack reclaim) & `#846` (fb-pool right-sizing) under `memory`. | `0 B` runtime overhead for contract header |
+| **B** | **B4** | Collapse `governor` ASM glue (`42_gov_glue_ab.asm`, `47_waits_limiter.asm`, `53_cpu_levers.asm`) to read single `const gov_plan_t *` struct (`#606` slice). | `integ_asm_baseline.txt` shrinking |
+| **B** | **B5** | Stand up top-level `scheduler` module (`src/sched.c`, `src/sched.h`) with CPU dependency + deadline DAG, `SCHED_SLOT_N_PLUS_1_*` hooks, and `sched_safe_point()` invoked from `frame`. | Cave-neutral / measured GPU-starve win |
+| **C** | **C1** | Move `recovery`, `boot`, `memory`, `profiling`, `governor`, `scheduler`, `frame` off `tests/integ_own_baseline.txt` one module at a time. | `h7 own` ratchet strictly shrinking |
+| **C** | **C2** | Migrate first elastic `memory` clients (`shd_batch`, `se_budget`) onto `mem_req_resize` + report-slot polling (`#54`). | `0` leaks, hardware-verified |
+| **C** | **C3** | Plug first N+1 offloaded pass (occlusion/readback) into `scheduler` GPU command-stream slot hook. | Hardware-verified frame-time win |
+
+---
+
+## §8 Revision Log
+
+| Rev | Date (UTC) | PR / Issue | Summary |
+|---|---|---|---|
+| v0.1 | 2026-12-18 | `#477` / `task-145` | Initial living spec capturing ratified owner decisions (L0 `boot`/`hal`, top-level `scheduler` with CPU DAG + N+1 hooks, `src/occ.c` unity build retained, universal `memory` contracts with OOM precedence, dev/playtest-only `recovery`). Pending owner + PM sign-off. |
