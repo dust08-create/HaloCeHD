@@ -1,13 +1,13 @@
 package main
 
-import "strings"
+import "os"
 
 // `xbx crash status` (#987 S1): peeks the recovery-shell cells by symbol (one batch), then the
 // RB cell at rl_stk_adr if the carrier is ok, and decodes both. Read-only. No removed.go stub
 // exists for it (the #733 stubs are crash ls/pull/decode/mem/bt/rings), so this is the wiring.
 
 // crashSyms in decodeCrash word order; rl_stk_in is rbWords words, the rest one each.
-var crashSyms = strings.Fields("rl_stk_in rl_stk_st rl_stk_adr rl_stk_room rl_shell_mode rl_shell_ticks kern_rb_settled rl_st rl_err")
+var crashSyms = xsplit("rl_stk_in|rl_stk_st|rl_stk_adr|rl_stk_room|rl_shell_mode|rl_shell_ticks|kern_rb_settled|rl_st|rl_err", "|")
 
 func init() {
 	register(&Cmd{
@@ -46,8 +46,9 @@ symbols); 3 console down.`,
 					if i == 0 {
 						n = rbWords
 					}
-					for j := range n {
-						addrs = append(addrs, va+uint32(4*j))
+					for range n {
+						addrs = append(addrs, va)
+						va += 4
 					}
 				}
 				w, bad, err := s.X.peekU32s(addrs, s.Deadline)
@@ -65,7 +66,8 @@ symbols); 3 console down.`,
 						return c.Fatal(s, err)
 					}
 					if !ok {
-						code, liveErr = ExitFailed, xsp("live recovery block at 0x%08x unreadable on the console", w[5])
+						code = ExitFailed
+						liveErr = xsp("live recovery block at 0x%08x unreadable on the console", w[5])
 					} else {
 						var l [rbWords]uint32
 						for i := range l {
@@ -79,11 +81,41 @@ symbols); 3 console down.`,
 				out := M{"ok": code == ExitOK, "build_tag": s.Hello.Tag, "crash": rep}
 				txt := rep.text()
 				if liveErr != "" {
-					out["live_rb_error"], txt = liveErr, txt+"now:     "+liveErr+"\n"
+					out["live_rb_error"] = liveErr
+					txt += "now:     " + liveErr + "\n"
 				}
 				c.Emit(out, txt)
 				return code
 			})
+		},
+	})
+	register(&Cmd{
+		Name:  "crash dump",
+		Short: "decode a saved H7CR crash record file (offline)",
+		Usage: "xbx crash dump FILE",
+		Help: `
+Reads a 1024-byte H7CR crash record (#987) from a local file, validates magic, version, size and
+CRC32, and prints it: trigger/vector, registers, telem slots, NV2A values, watchdog, crumbs and
+valid stack words. Offline: no seat, no console. Symbolizing eip/stack needs the build's symbols
+and is not done here. --json gives the same fields structured.
+
+Example: xbx crash dump crash.bin [--json]
+Exit codes: 0 decoded; 1 unreadable or invalid record; 2 refused (arguments).`,
+		Run: func(c *Ctx, pos xss) int {
+			if len(pos) != 1 {
+				return c.Refuse("bad-args", "crash dump takes one FILE argument (see: xbx crash dump --help)")
+			}
+			b, err := os.ReadFile(pos[0])
+			if err != nil {
+				return c.Fail(xsp("crash dump: %v", err))
+			}
+			d, err := decodeCrashDump(b)
+			if err != nil {
+				return c.Fail(err.Error())
+			}
+			c.Detail = xsp("trigger=%d eip=0x%08x crumbs=%d", d.Trigger, d.Regs[8], len(d.Crumbs))
+			c.Emit(M{"ok": true, "dump": d}, d.text())
+			return ExitOK
 		},
 	})
 }

@@ -16,7 +16,7 @@ files|ls,get,put,install,rm,df,hash,launch,relaunch,reboot
 input and pictures|press,pad,shot,step,queue
 scenes and maps|scene ls,scene load,scene save,map,menu
 scripts|run,replay
-crash and telemetry|crash status,telem ls,telem pull,telem tail,bench
+crash and telemetry|crash status,crash dump,telem ls,telem pull,telem tail,bench
 outputs and cleanup|gc,keep`
 
 const outputsHelp = `outputs and cleanup
