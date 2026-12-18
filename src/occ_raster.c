@@ -6,6 +6,10 @@
  *   - back faces skipped (Halo culls CCW = front faces are clockwise on screen, area > 0 here);
  *     dropping occluders is always safe, and a closed surface's front faces cover its back faces
  *   - triangles smaller than ~1/4 texel skipped (cover at most one texel centre; safe)
+ *   - triangles whose bbox holds no texel centre inside the guard rect skipped before edge/q
+ *     setup (#1067 B2: sub-texel / thin slivers between centres; exact - they would write no
+ *     texel, the 1e-3 margin covering the row loop's 1e-4 edge slack, so no covered texel is
+ *     ever dropped)
  *   - per row the covered span of texel centres is solved from the 3 edge equations (no per-
  *     texel inside tests; centres on a shared edge belong to both, as the old >= 0 test),
  *     q stepped in 24.8 fixed point
@@ -110,6 +114,13 @@ static inline void span4t(u16 *p, int q, int n, u16 *p2, int q2, const s32 *dq4)
         : [q] "r"(q - 0x800000), [q2] "m"(q2b), [p2] "r"(p2), [d] "r"(dq4), [k] "m"(*(const unsigned long long *)k8000)
         : "memory", "cc");
 }
+/* 1 if a texel centre lies in [lo - 1e-3, hi + 1e-3] inside the guard span [g0, g1].
+ * Thin bboxes only (width < 0.998): the first centre >= lo - 1e-3 is the only candidate. */
+static inline int centre1(float lo, float hi, int g0, int g1)
+{
+    int k = floori(lo - 0.501f) + 1;
+    return k >= g0 && k <= g1 && (float)k <= hi - 0.499f;
+}
 static void raster(const float *a, const float *b, const float *c)
 {
     float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -124,12 +135,20 @@ static void raster(const float *a, const float *b, const float *c)
     }
     OCS(11, 1);
     if (area < occ_tiny_min) { occ_tiny_skip++; return; }             /* (area here = 2x real; per occluder kind) */
+    {   /* pre-clip rejection (#1067 B2): one bbox pass (reused for y0/y1), then guard + no-centre
+         * rejects before the edge/q setup. A bbox >= ~1 texel wide/tall always holds a centre in
+         * that axis, so centre1 runs only for thin bboxes (bounded coords: the guard test above
+         * it has already rejected bboxes clear of the guard rect). */
+        float xlo = minf(a[0], minf(b[0], c[0])), xhi = maxf(a[0], maxf(b[0], c[0]));
+        float ylo = minf(a[1], minf(b[1], c[1])), yhi = maxf(a[1], maxf(b[1], c[1]));
+        if (xhi < (float)rt_x0 + 0.499f || xlo > (float)rt_x1 + 0.501f ||
+            yhi < (float)rt_y0 + 0.499f || ylo > (float)rt_y1 + 0.501f) return;   /* no guard centre in bbox */
+        if ((xhi - xlo < 0.998f && !centre1(xlo, xhi, rt_x0, rt_x1)) ||
+            (yhi - ylo < 0.998f && !centre1(ylo, yhi, rt_y0, rt_y1))) { occ_tiny_skip++; return; }   /* between centres */
+        y0 = clampi(floori(ylo - 0.5f), rt_y0, rt_y1);
+        y1 = clampi(floori(yhi), rt_y0, rt_y1);
+    }
     OCS(12, 1);
-    hiz_ok = 0;                                                        /* tiles stale until rebuilt */
-    if (maxf(a[0], maxf(b[0], c[0])) < (float)rt_x0 || minf(a[0], minf(b[0], c[0])) > (float)(rt_x1 + 1)) return;
-    if (maxf(a[1], maxf(b[1], c[1])) < (float)rt_y0 || minf(a[1], minf(b[1], c[1])) > (float)(rt_y1 + 1)) return;
-    y0 = clampi(floori(minf(a[1], minf(b[1], c[1])) - 0.5f) , rt_y0, rt_y1);
-    y1 = clampi(floori(maxf(a[1], maxf(b[1], c[1]))), rt_y0, rt_y1);
     /* E_i >= 0 inside for area > 0 */
     A[0] = b[1] - c[1]; B[0] = c[0] - b[0]; C[0] = b[0] * c[1] - b[1] * c[0];
     A[1] = c[1] - a[1]; B[1] = a[0] - c[0]; C[1] = c[0] * a[1] - c[1] * a[0];
@@ -157,6 +176,8 @@ static void raster(const float *a, const float *b, const float *c)
             }
         }
         if (y0 > y1 || nl > 2 || nh > 2) return;       /* (3 edges on one side: degenerate) */
+        hiz_ok = 0;                                     /* tiles stale once the spans below write;
+                                                         * every reject above wrote nothing */
         py0 = (float)y0 + 0.5f;
         lv[0] += lm[0] * py0; lv[1] += lm[1] * py0;     /* (padding: -1e30 / +1e30, slope 0) */
         hv[0] += hm[0] * py0; hv[1] += hm[1] * py0;
