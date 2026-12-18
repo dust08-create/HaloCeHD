@@ -109,7 +109,7 @@ func (c *Ctx) Emit(v any, text string) {
 	if c.JSON {
 		b, err := json.Marshal(v)
 		if err != nil {
-			fmt.Fprintf(c.Err, "xbx: json: %v\n", err)
+			c.Errorf("xbx: json: %v\n", err)
 			return
 		}
 		var ind bytes.Buffer
@@ -126,7 +126,7 @@ func (c *Ctx) errOut(code int, m M, msg string) int {
 	if c.JSON {
 		c.Emit(m, "")
 	} else {
-		fmt.Fprintf(c.Err, "xbx: %s\n", msg)
+		c.Errorf("xbx: %s\n", msg)
 	}
 	return code
 }
