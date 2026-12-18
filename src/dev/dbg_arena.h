@@ -4,8 +4,8 @@
  * When no H7_DBG_* probe is defined (release, playtest, and baseline dev),
  * every macro collapses to a no-op: 0 bytes, 0 cycles.
  *
- * When enabled, the includer provides u8/u16/u32 first (occ.c typedefs in
- * the dev TU; stdint typedefs in tools/hosttest). Definitions live in
+ * When enabled, this header is standalone: it takes its fixed-width types
+ * from <stdint.h> and needs no includer typedefs. Definitions live in
  * src/dev/dbg_arena.c. */
 #if defined(H7_DBG_ARENA) || defined(H7_DBG_FLIGHT) || defined(H7_DBG_NV2A) || \
     defined(H7_DBG_STACK) || defined(H7_DBG_D3D) || defined(H7_DBG_MEMGUARD)
@@ -20,6 +20,7 @@
 
 #ifdef H7_DBG_ANY
 #include <stddef.h>
+#include <stdint.h>
 
 #define H7_DBG_ARENA_MAGIC   0x41443748u /* 'H7DA' little-endian */
 #define H7_DBG_ARENA_VERSION 1u
@@ -35,22 +36,23 @@
 #define H7_DBG_PROBE_MEMGUARD (1u << 4)
 
 struct h7_dbg_region {
-    u32 id;     /* 0x00 H7_DBG_PROBE_* or caller region id */
-    u32 offset; /* 0x04 byte offset from arena base */
-    u32 size;   /* 0x08 byte length of region */
-    u32 flags;  /* 0x0C reserved / region flags */
+    uint32_t id;     /* 0x00 H7_DBG_PROBE_* or caller region id */
+    uint32_t offset; /* 0x04 byte offset from arena base */
+    uint32_t size;   /* 0x08 byte length of region */
+    uint32_t flags;  /* 0x0C reserved / region flags */
 };
 
 /* Layout is exact, little-endian, naturally aligned on 32-bit and 64-bit.
- * crc32 covers bytes 0x00C..sizeof(struct h7_dbg_arena_hdr). */
+ * crc32 covers bytes 0x004..0x008 and 0x00C..sizeof(struct h7_dbg_arena_hdr)
+ * (version and region_count included; magic and the crc32 field excluded). */
 struct h7_dbg_arena_hdr {
-    u32 magic;                                       /* 0x000 H7_DBG_ARENA_MAGIC */
-    u16 version, region_count;                       /* 0x004 1, 0..H7_DBG_REGION_MAX */
-    u32 crc32;                                       /* 0x008 IEEE 802.3 CRC-32 over 0x00C..end */
-    u32 probe_mask;                                  /* 0x00C active H7_DBG_PROBE_* bits */
-    u32 total_bytes;                                 /* 0x010 total reserve capacity in bytes */
+    uint32_t magic;                                  /* 0x000 H7_DBG_ARENA_MAGIC */
+    uint16_t version, region_count;                  /* 0x004 1, 0..H7_DBG_REGION_MAX */
+    uint32_t crc32;                                  /* 0x008 IEEE 802.3 CRC-32, see above */
+    uint32_t probe_mask;                             /* 0x00C active H7_DBG_PROBE_* bits */
+    uint32_t total_bytes;                            /* 0x010 total reserve capacity in bytes */
     char build_tag[16];                              /* 0x014 NUL-padded build tag */
-    u32 used_bytes;                                  /* 0x024 bump cursor bytes used */
+    uint32_t used_bytes;                             /* 0x024 bump cursor bytes used */
     struct h7_dbg_region regions[H7_DBG_REGION_MAX]; /* 0x028 region table (128 B) */
 };
 
@@ -65,12 +67,14 @@ _Static_assert(H7_DBG_RESERVE_MAX == 10u * 1024u * 1024u, "reserve cap must be 1
 
 extern struct h7_dbg_arena_hdr *g_h7_dbg_arena;
 
-/* IEEE 802.3 CRC-32 over header bytes 0x00C..sizeof(struct h7_dbg_arena_hdr); 0 if h is null. */
-u32 h7_dbg_arena_crc32(const struct h7_dbg_arena_hdr *h);
-/* Initialize the reserve at base (capacity <= H7_DBG_RESERVE_MAX). Returns 0 on success, -1 on refusal. */
-int h7_dbg_arena_init(void *base, u32 capacity, u32 probe_mask, const char *build_tag);
-/* 16-byte-default aligned bump allocator inside the reserve; refuses overflow, 0 size, non-pow2 align, or >8 regions. */
-void *h7_dbg_arena_alloc(u32 region_id, u32 size, u32 align);
+/* IEEE 802.3 CRC-32 over header bytes 0x004..0x008 and 0x00C..end; 0 if h is null. */
+uint32_t h7_dbg_arena_crc32(const struct h7_dbg_arena_hdr *h);
+/* Initialize the reserve at base (H7_DBG_ALIGN_DEFAULT-aligned,
+ * capacity <= H7_DBG_RESERVE_MAX). Returns 0 on success, -1 on refusal. */
+int h7_dbg_arena_init(void *base, uint32_t capacity, uint32_t probe_mask, const char *build_tag);
+/* 16-byte-default aligned bump allocator inside the reserve; refuses
+ * overflow, 0 size, non-pow2 align, >8 regions, or allocation after seal. */
+void *h7_dbg_arena_alloc(uint32_t region_id, uint32_t size, uint32_t align);
 /* Update header used_bytes, compute IEEE CRC-32, and publish magic last behind a compiler barrier. */
 void h7_dbg_arena_seal(void);
 
@@ -81,7 +85,7 @@ void h7_dbg_arena_seal(void);
 
 #else /* !H7_DBG_ANY: zero-cost in release, playtest, and baseline dev */
 
-#define H7_DBG_ARENA_INIT(base, cap, mask, tag) ((void)0)
+#define H7_DBG_ARENA_INIT(base, cap, mask, tag) (0)
 #define H7_DBG_ARENA_ALLOC(id, sz, align)       ((void *)0)
 #define H7_DBG_ARENA_SEAL()                     ((void)0)
 #define H7_DBG_MARK(stage, arg0, arg1)          ((void)0)
