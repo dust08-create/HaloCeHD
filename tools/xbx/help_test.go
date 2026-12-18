@@ -41,9 +41,14 @@ func TestHelpSurfaceGroupsEveryCommand(t *testing.T) {
 	if strings.Contains(out, "\nother\n") {
 		t.Errorf("a command is in the 'other' group:\n%s", out)
 	}
-	for _, want := range []string{"crash and telemetry", "crash ls", "telem tail", "4 the game CRASHED"} {
+	for _, want := range []string{"crash and telemetry", "crash status", "telem tail", "4 the game CRASHED"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help lacks %q", want)
+		}
+	}
+	for _, gone := range []string{"deploy", "good show", "crash ls", "bundle ls", "recover status"} {
+		if registry[gone] != nil || strings.Contains(out, "\n  "+gone+" ") {
+			t.Errorf("culled #733 stub %q is still registered or on the help screen", gone)
 		}
 	}
 	for _, n := range sortedNames() {

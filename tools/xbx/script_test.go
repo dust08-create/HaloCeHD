@@ -132,7 +132,7 @@ func TestHelpSurface(t *testing.T) {
 		t.Fatalf("%d %q", code, er.String())
 	}
 	out := o.String()
-	for _, g := range []string{"seat", "link and status", "memory and toggles", "files and deploy", "input and pictures", "scenes and maps", "scripts", "how to verify things"} {
+	for _, g := range []string{"seat", "link and status", "memory and toggles", "files", "input and pictures", "scenes and maps", "scripts", "how to verify things"} {
 		if !strings.Contains(out, g) {
 			t.Errorf("group %q missing", g)
 		}
@@ -155,7 +155,7 @@ func TestHelpSurface(t *testing.T) {
 			t.Errorf("%s is not in the help output", mine)
 		}
 	}
-	if n := strings.Count(out, "\n"); n > 98 { // #858 added writes (limit 98); #857 added saves; #793 added install; #764 added relaunch; #761 added prof; #651 added the outputs and cleanup group and paragraph; #673 the three dump readers; #682 the bundle commands; #678 the three recover commands
+	if n := strings.Count(out, "\n"); n > 83 { // 98 before the 15 #733 stubs were culled
 		t.Errorf("the help is %d lines: it must stay one screen-ish", n)
 	}
 	if !strings.Contains(out, "scene save") || !strings.Contains(out, "xbx status --screen") {

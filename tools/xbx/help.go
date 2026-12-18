@@ -12,11 +12,11 @@ import (
 const surfaceGroups = `seat (one agent drives the console at a time)|seat take,seat status,seat release
 link and status|link hello,link probe,status,wait,log
 memory and toggles|peek,poke,sym,prof,codemap,ram,toggle,writes,saves
-files and deploy|ls,get,put,install,rm,df,hash,deploy,launch,relaunch,reboot,good show,good set
+files|ls,get,put,install,rm,df,hash,launch,relaunch,reboot
 input and pictures|press,pad,shot,step,queue
 scenes and maps|scene ls,scene load,scene save,map,menu
-scripts and bundles|run,replay,bundle ls,bundle pull,bundle replay
-crash and telemetry|crash status,crash ls,crash pull,crash decode,crash mem,crash bt,crash rings,recover status,recover dump,recover resume,telem ls,telem pull,telem tail,bench
+scripts|run,replay
+crash and telemetry|crash status,telem ls,telem pull,telem tail,bench
 outputs and cleanup|gc,keep`
 
 const outputsHelp = `outputs and cleanup

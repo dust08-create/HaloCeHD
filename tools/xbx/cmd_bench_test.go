@@ -314,6 +314,75 @@ func TestBenchSingleAndRAMCap(t *testing.T) {
 	bf.env.prints(1, "RAM EXCEEDED", "bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--ram-cap-mb", "118")
 }
 
+// Auto head_sha (git rev-parse --short HEAD when --head-sha is empty, silent "" outside
+// git) and --save-receipt writing the JSON receipt under $H7_STATE/receipts/<sha>.json.
+func TestBenchAutoHeadSHAAndSaveReceipt(t *testing.T) {
+	if sha := benchGitSHA(); strings.ContainsAny(sha, " \t\r\n") {
+		t.Fatalf("benchGitSHA %q is not one trimmed token", sha)
+	}
+	old := benchGitSHA
+	benchGitSHA = func() string { return "deadbee" }
+	t.Cleanup(func() { benchGitSHA = old })
+	if benchSHA("abc12345") != "abc12345" || benchSHA("") != "deadbee" {
+		t.Fatalf("explicit --head-sha must win, empty must auto-detect")
+	}
+	benchGitSHA = func() string { return "" }
+	if benchSHA("") != "" {
+		t.Fatalf("outside git the auto head_sha stays empty")
+	}
+	benchGitSHA = func() string { return "deadbee" }
+
+	state := t.TempDir()
+	t.Setenv("H7_STATE", state)
+	bf := newBenchFake(t)
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--save-receipt", "--json")
+	want := filepath.Join(state, "receipts", "deadbee.json")
+	var got struct {
+		HeadSHA     string `json:"head_sha"`
+		ReceiptPath string `json:"receipt_path"`
+	}
+	if code != ExitOK || json.Unmarshal([]byte(out), &got) != nil || got.HeadSHA != "deadbee" || got.ReceiptPath != want {
+		t.Fatalf("auto head_sha + receipt: exit %d %+v\n%s\n%s", code, got, out, errs)
+	}
+	b, err := os.ReadFile(want)
+	var saved struct {
+		HeadSHA string `json:"head_sha"`
+		Mode    string `json:"mode"`
+	}
+	if err != nil || json.Unmarshal(b, &saved) != nil || saved.HeadSHA != "deadbee" || saved.Mode != "single" {
+		t.Fatalf("saved receipt %s: %v %+v", want, err, saved)
+	}
+	// Human output prints the receipt line; an explicit --head-sha names the file.
+	code, out, _ = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--head-sha", "abc12345", "--save-receipt")
+	if code != ExitOK || !strings.Contains(out, "receipt saved: "+filepath.Join(state, "receipts", "abc12345.json")) {
+		t.Fatalf("human receipt line: exit %d\n%s", code, out)
+	}
+}
+
+func TestSaveBenchReceiptDirs(t *testing.T) {
+	la := t.TempDir()
+	t.Setenv("H7_STATE", "")
+	t.Setenv("LOCALAPPDATA", la)
+	p, err := saveBenchReceipt("abc12345", M{"ok": true})
+	want := filepath.Join(la, "h7", "state", "receipts", "abc12345.json")
+	if err != nil || p != want {
+		t.Fatalf("LOCALAPPDATA fallback: %q %v, want %q", p, err, want)
+	}
+	if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), `"ok": true`) {
+		t.Fatalf("receipt body: %s %v", b, err)
+	}
+	t.Setenv("LOCALAPPDATA", "")
+	if _, err := saveBenchReceipt("abc12345", M{}); err == nil {
+		t.Fatalf("no H7_STATE or LOCALAPPDATA must error")
+	}
+	t.Setenv("H7_STATE", t.TempDir())
+	for _, sha := range []string{"../escape", `a\b`, ".."} {
+		if _, err := saveBenchReceipt(sha, M{}); err == nil {
+			t.Errorf("head_sha %q must not become a path", sha)
+		}
+	}
+}
+
 func TestBenchABMode(t *testing.T) {
 	bf := newBenchFake(t)
 	bf.frameUS = func(tag string, _ uint32) uint32 {

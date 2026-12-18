@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -79,6 +80,9 @@ Arguments:
   --cover-funcs    A/B only: arm one-shot entry probes (#964) for these functions in a copy of
                    --head (never --base), and report hit_funcs / missed_funcs / unarmed_funcs
   --cover-file F   the same, from a file (JSON list, changed_funcs, or lines)
+  --head-sha SHA   recorded as head_sha (default: git rev-parse --short HEAD, else omitted)
+  --save-receipt   also write the JSON receipt to $H7_STATE/receipts/<head_sha>.json
+                   (else %LOCALAPPDATA%/h7/state/receipts/); needs a head_sha
 
 Example:
   xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
@@ -91,7 +95,8 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			ramCap := fs.Float64("ram-cap-mb", 118, "hard Release peak RAM cap in MiB")
 			baseXBE := fs.String("base", "", "baseline dev .xbe for A/B mode")
 			headXBE := fs.String("head", "", "candidate dev .xbe for A/B mode")
-			headSHA := fs.String("head-sha", "", "git commit SHA recorded as head_sha in JSON")
+			headSHA := fs.String("head-sha", "", "git commit SHA recorded as head_sha in JSON (default: git rev-parse --short HEAD)")
+			saveReceipt := fs.Bool("save-receipt", false, "also write the JSON receipt under $H7_STATE/receipts/ (else %LOCALAPPDATA%/h7/state/receipts/)")
 			coverFuncs := fs.String("cover-funcs", "", "A/B: functions to arm in --head and report as hit or missed")
 			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
 			return func(c *Ctx, pos []string) int {
@@ -163,6 +168,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						putFiles = append(putFiles, fl...)
 					}
 				}
+				*headSHA = benchSHA(*headSHA)
 				return c.withSession(func(s *Session) int {
 					if ab {
 						var rot []string
@@ -220,8 +226,18 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							m["head_sha"] = *headSHA
 						}
 						maps.Copy(m, extra)
-						c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap)+cover)
-						if !head.RAMOK {
+						note, rerr := "", error(nil)
+						if *saveReceipt && *headSHA != "" {
+							var p string
+							if p, rerr = saveBenchReceipt(*headSHA, m); rerr == nil {
+								m["receipt_path"], note = p, "receipt saved: "+p+"\n"
+							}
+						}
+						c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap)+cover+note)
+						if rerr != nil {
+							c.Errorf("receipt: %v", rerr)
+						}
+						if !head.RAMOK || rerr != nil {
 							return ExitFailed
 						}
 						return ExitOK
@@ -440,6 +456,48 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 	out.CPUMedianMS, _, _ = stat(cpuMeds, nil)
 	out.RAMOK = out.PeakRAMMB <= ramCap
 	return out
+}
+
+// benchGitSHA is git's short HEAD, or "" outside a checkout (tests stub it).
+var benchGitSHA = func() string {
+	b, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// benchSHA is the explicit --head-sha, else the auto-detected one.
+func benchSHA(flag string) string {
+	if flag != "" {
+		return flag
+	}
+	return benchGitSHA()
+}
+
+// saveBenchReceipt writes m as indented JSON to receipts/<sha>.json under $H7_STATE,
+// else %LOCALAPPDATA%/h7/state, and returns the path.
+func saveBenchReceipt(sha string, m M) (string, error) {
+	if strings.ContainsAny(sha, `/\`) || sha == "." || sha == ".." {
+		return "", fmt.Errorf("head_sha %q is not a file name", sha)
+	}
+	dir := os.Getenv("H7_STATE")
+	if dir != "" {
+		dir = filepath.Join(dir, "receipts")
+	} else if la := os.Getenv("LOCALAPPDATA"); la != "" {
+		dir = filepath.Join(la, "h7", "state", "receipts")
+	} else {
+		return "", fmt.Errorf("no $H7_STATE or %%LOCALAPPDATA%% to save the receipt under")
+	}
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	p := filepath.Join(dir, sha+".json")
+	return p, os.WriteFile(p, append(b, '\n'), 0o644)
 }
 
 func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB float64) string {
