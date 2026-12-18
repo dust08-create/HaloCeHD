@@ -33,6 +33,7 @@ backbone module contracts live in [backbone](modules/backbone.md) (dedicated top
 | [filesystem](modules/filesystem.md) | shared safe file and screenshot/report storage | `fx_*`, `sf_*` |
 | [fx](modules/fx.md) | light scissors and sky visibility | `lgt_rdraw`, `sky_probe` |
 | [hal](modules/hal.md) | typed projection, target and scissor access | `proj_*`, `rt_current`, `scis_set` |
+| [boot](modules/boot.md) | L0 early boot, kernel detect, port I/O, `H7BOOT` loader | `kern_boot`, `kern_stop`, `ks_first`, `kio_*` |
 | [stock](modules/stock.md) | retail addresses, layouts and calling conventions | `stk_*`, `stock_ptr_t` |
 | [build](modules/build.md) | cave entry, runtime patches and configuration | `kernel_init`, patch table, `c_defines` |
 | [ui](modules/ui.md) | MOD OPTIONS registry, settings bytes, menu injection | `ui_inject`, `set_*` |

@@ -1,0 +1,48 @@
+# boot
+
+## Purpose
+
+L0 early-boot, kernel detection, readable fatal-stop, low-level x86 port I/O, and boot-only `H7BOOT` section orchestration. See [backbone.md](backbone.md) (§2.1, §3.1) for the closed L0 layer contract (`#477` Phase B1 ownership split; moving the `rl_boot` call site out of `pf_pmc_boot` is Phase B1b).
+
+## Owns
+
+Matches `docs/modules/modules.json`:
+- `src/kern.c` — running-kernel detection (`g_oxos` via export 445), stock/Cerbios contiguous-memory limit widening (`kern_boot`), readable bug-check stop (`kern_stop`), and kernel STICKY recovery-block helpers (`kern_rb_find`, `kern_rb_write`).
+- `src/kio.h` — header-only x86 port I/O inline helpers (`kio_in8`/`16`/`32`, `kio_out8`/`16`/`32`) used by polled hardware code.
+- `src/bootsec.c` — resident `H7BOOT` boot-only section loader/unloader (`ks_first`, `h7_kthunk[142]`, `XeLoadSection` / `XeUnloadSection`).
+- `src/dev/boot_sec.c` — boot-only `H7BOOT` section entry (`boot_main`), unloaded before game init.
+
+## Does NOT own
+
+- Release memory arena, `fb_pool`, or dev memory accounting (`dv_*`) — owned by [memory](memory.md).
+- Synchronous file, cache, INI, screenshot, or save-import I/O — owned by [filesystem](filesystem.md).
+- Post-mortem recovery harness (`src/dev/rl.c`), crash records, or Tier 2 probes — owned by [recovery](recovery.md) (dev/playtest only, `0 B` release).
+- Typed projection, render-target, and scissor helpers — owned by [hal](hal.md).
+
+## Entry points and who calls them
+
+- `kernel_init` (`src/asm/10_core_hooks.asm`) calls `kern_boot` before Halo init and `fb_pool_init`.
+- `fx_ini_load` (`src/fsx.c`) calls `ks_first` (`src/bootsec.c`) as its first statement to load, run, and unload `H7BOOT`.
+- `src/dev/rl.c` (dev only) calls `kern_rb_find` / `kern_rb_write` for the kernel STICKY recovery block carrier.
+- `src/dev/swap_hw.c` and `src/kern.c` include `src/kio.h` for polled x86 port access.
+- Fatal boot refusals call `kern_stop` (`KeBugCheckEx` ordinal 96; OXOS status lines via export 414).
+
+## Budgets
+
+Release map-linked C symbol bytes: not yet measured separately after the Phase B1 ownership split (`0 B` delta from this docs/ownership move; `src/bootsec.c` keeps only `bs_find`/`ks_first` resident in release and `src/dev/boot_sec.c` unloads before game allocation). Per-frame GPU work: none.
+
+## Rules
+
+- L0 layer invariant ([backbone.md](backbone.md) §2.1): `boot` must never `#include` internal headers, read mutable globals, or call functions owned by higher layers (L1–L4).
+- Integer-only cold code: `src/kern.c` and `src/bootsec.c` compile under `#pragma GCC target("no-sse,no-mmx")` and `Os` because they run at boot before `occ_xsave`.
+- `H7BOOT` pages must unload via `XeUnloadSection` before Halo allocates memory; in release/playtest, a missing or failing `H7BOOT` section refuses back to the dashboard (`HalReturnToFirmware(2)`).
+- No new kernel export assumptions without bounds-checking via `kx_has` (see `src/kern.c` for export 445).
+
+## Design
+
+Phase B1 of `#477` splits boot-owned files out of [memory](memory.md) (`src/kern.c`, `src/kio.h`) and [filesystem](filesystem.md) (`src/bootsec.c`, `src/dev/boot_sec.c`) into L0 `boot` so `memory` ↔ `filesystem` and `ui` → `memory` ownership edges are cleanly broken. Moving the `rl_boot()` call site from `pf_pmc_boot` (`src/pf.c`) into `boot`/`kernel_init` is deferred to Phase B1b so Phase B1 remains a zero-byte docs/ownership slice.
+
+## Open questions
+
+- Phase B1b: move `rl_boot()` call site from `src/pf.c` (`pf_pmc_boot`) to L0 `boot`/`kernel_init` (breaking `profiling` → `recovery`).
+- Separate release symbol-byte attribution for `boot` in `docs/modules/boot.md` once the next `h7 map` snapshot is generated.

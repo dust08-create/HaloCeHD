@@ -202,7 +202,7 @@ Per PM convention (preventing missing-spec gaps like `#987` §1.1):
 |---|---|---|---|
 | **A** | **A1** | Reconcile `modules.json`, `entries.toml`, `memory.md` (drop stale `dv_page_alloc` note), and `recovery.md` (`crash_rec.h`, `crumb.c`, `#1020`). Add `boot` + `scheduler` skeleton entries. | `0 B` release (docs/metadata) |
 | **A** | **A2** | Clean `knobs.tsv` (`#434 S1` `opt` class, `--det-ctr` reconciliation, owner classification batch). | `0 B` release (gate check) |
-| **B** | **B1** | Move `kern.c`, `kio.h`, `smc_reset_polled` to L0 `boot`/`hal`; move `rl_boot()` call from `pf_pmc_boot` → `boot`/`kernel_init`. Breaks `memory ↔ filesystem` and `profiling → recovery`. | `0 B` release delta |
+| **B** | **B1** | **Ownership split landed (B1a):** `src/kern.c`, `src/kio.h`, `src/bootsec.c`, `src/dev/boot_sec.c` moved to L0 [boot](boot.md) (`modules.json`). **Remaining (B1b):** move `rl_boot()` call from `pf_pmc_boot` → `boot`/`kernel_init`. Breaks `memory ↔ filesystem` and `profiling → recovery`. | `0 B` release delta |
 | **B** | **B2** | Narrow `profiling` ingestion (`pf_wait_add`, `pf_gpu_sample`) + snapshot `pf_ov_build(const pf_ov_state_t*)`. Breaks `profiling ↔ governor` and `profiling ↔ gpu`. | Byte-identical `emu_ovfmt`; `integ_asm_baseline.txt` flat/shrinking |
 | **B** | **B3** | Add `mem_req_t` / `mem_handle_t` contract header + extract GPU visibility-report-slot pool registry from `40_gpu_timing.asm`. Align `#800` (512 KB stack reclaim) & `#846` (fb-pool right-sizing) under `memory`. | `0 B` runtime overhead for contract header |
 | **B** | **B4** | Collapse `governor` ASM glue (`42_gov_glue_ab.asm`, `47_waits_limiter.asm`, `53_cpu_levers.asm`) to read single `const gov_plan_t *` struct (`#606` slice). | `integ_asm_baseline.txt` shrinking |
@@ -219,3 +219,4 @@ Per PM convention (preventing missing-spec gaps like `#987` §1.1):
 |---|---|---|---|
 | v0.1 | 2026-12-18 | `#477` / `task-145` | Initial living spec capturing ratified owner decisions (L0 `boot`/`hal`, top-level `scheduler` with CPU DAG + N+1 hooks, `src/occ.c` unity build retained, universal `memory` contracts with OOM precedence, dev/playtest-only `recovery`). Merged in PR `#1027`. |
 | v0.2 | 2026-12-18 | `#477` | Added `scheduler` stall/wait ownership rule (benchmark-surfaced stalls/waits move into `scheduler` for reordering/pipelining) and `profiling` intra-frame consumer expansion (buffer lifetimes/HWMs for `memory`, pass stall/dependency timings for `scheduler`). |
+| v0.2.1 | 2026-12-18 | `#477` / `task-161` | Phase B1a ownership split: added L0 `boot` module (`docs/modules/boot.md`, `modules.json`) owning `src/kern.c`, `src/kio.h`, `src/bootsec.c`, `src/dev/boot_sec.c`. `rl_boot()` call-site move deferred to Phase B1b. |
