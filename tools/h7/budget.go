@@ -33,7 +33,13 @@ const (
 	termsFile   = "tools/h7/data/terms.txt"
 )
 
-var closesRe = regexp.MustCompile(`(?i)\bcloses\s+#(\d+)`)
+var (
+	rx       = regexp.MustCompile
+	closesRe = rx(`(?i)\bcloses\s+#(\d+)`)
+	parentRe = rx(`(?i)\b(?:parent|part of):?\s*#(\d+)`)
+	bugRe    = rx(`(?im)^kind:\s*bug\b`)
+	winMSRe  = rx(`hw-(?:frame|cpu)\(-(\d+\.\d+)ms\)`)
+)
 
 // toolVals measures the files of tools/ and the tests/ data (path -> text): code tokens by tool, test tokens, term matches
 // by tool, registered checks, data lines (budget_data.go).
@@ -297,7 +303,19 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if err == nil {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
 	}
-	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Steps: readSteps(), Ticket: ticket}
+	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Steps: readSteps(), Ticket: ticket, BugIssue: os.Getenv("H7_BUG") == "1"}
+	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); gerr == nil {
+		m := string(out)
+		in.BugIssue = in.BugIssue || bugRe.MatchString(m)
+		if pm := parentRe.FindStringSubmatch(m); pm != nil {
+			in.ParentIssue, in.IssueSlice = pm[1], true
+			for _, cm := range closesRe.FindAllStringSubmatch(m, -1) {
+				if cm[1] == pm[1] {
+					in.IssueSettle, in.IssueSlice = true, false
+				}
+			}
+		}
+	}
 	if st := e.stage.Load(); st == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
 		in.Unchanged = []string{"xbe/"}
 	} else if !st.SameTree {
@@ -315,6 +333,11 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 			for _, k := range []string{"xbe/release/bytes", "oxos/kernel/bytes"} {
 				if added[k] > 0 {
 					in.Paid[k] = why
+				}
+			}
+			if wm := winMSRe.FindStringSubmatch(why); wm != nil {
+				if ms, _ := strconv.ParseFloat(wm[1], 64); ms >= 0.50 {
+					in.PerfCredit = map[string]int64{"xbe/release/bytes": 1}
 				}
 			}
 		}

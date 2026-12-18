@@ -538,4 +538,15 @@ func TestIssueLedgerAndPerfBank(t *testing.T) {
 		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, bytes + "/bank": 1500},
 		Added:   m{bytes: 100000}, Paid: map[string]string{bytes: "hw-cpu(-0.75ms)"}, PerfCredit: map[string]int64{bytes: 1}})
 	chk(t, pc.Verdict == "PASS" && get(t, pc, bytes).Bank == 500, pc.Line(), get(t, pc, bytes))
+
+	// 5. Bug issue skips 1% fee, enforces <= 0 growth (savings credit bank, growth draws bank).
+	bgS, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 99500, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760}, Added: m{bytes: 100000}, BugIssue: true})
+	chk(t, bgS.Verdict == "PASS" && get(t, bgS, bytes).Bank == 500, bgS.Line(), get(t, bgS, bytes))
+	bgG, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100400, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, bytes + "/bank": 500}, Added: m{bytes: 100000}, BugIssue: true})
+	chk(t, bgG.Verdict == "PASS" && get(t, bgG, bytes).Bank == -400, bgG.Line(), get(t, bgG, bytes))
+	bgF, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100600, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, bytes + "/bank": 500}, Added: m{bytes: 100000}, BugIssue: true})
+	chk(t, bgF.Verdict == "FAIL" && get(t, bgF, bytes).Bank == 0, bgF.Line(), get(t, bgF, bytes))
 }

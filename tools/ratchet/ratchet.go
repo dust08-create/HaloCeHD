@@ -28,6 +28,7 @@ type Input struct {
 	IssueSlice       bool               // accumulate step/budget delta onto ParentIssue instead of charging fee
 	IssueSettle      bool               // settle ParentIssue cumulative delta against step + bank on close
 	PerfCredit       map[string]int64   // verified hardware perf wins (>=0.50ms): step count credited to <key>/bank
+	BugIssue         bool               // bug fix: skip 1% fee, enforce <= 0 growth (growth draws bank, savings credit bank)
 	Grants           []byte
 	Ticket           string
 	Approvals        []byte
@@ -62,12 +63,14 @@ type Loosening struct {
 }
 
 type Report struct {
-	Verdict    string         `json:"verdict"`
-	Rows       []Result       `json:"rows"`
-	Loosenings []Loosening    `json:"loosenings"`
-	BadGrants  []string       `json:"bad_grants"`
-	States     map[string]int `json:"states"`  // file rows by state
-	Expired    []string       `json:"expired"` // floor rows judged as on this touch, each with the approval line that keeps it
+	Verdict     string         `json:"verdict"`
+	Rows        []Result       `json:"rows"`
+	Loosenings  []Loosening    `json:"loosenings"`
+	BadGrants   []string       `json:"bad_grants"`
+	States      map[string]int `json:"states"`  // file rows by state
+	Expired     []string       `json:"expired"` // floor rows judged as on this touch, each with the approval line that keeps it
+	ParentIssue string         `json:"parent_issue,omitempty"`
+	IssueSettle bool           `json:"issue_settle,omitempty"`
 }
 
 // Touches, Best, and StepPrefix are key prefixes in values.tsv.
@@ -230,7 +233,7 @@ func Judge(in Input) (Report, error) {
 		r, ok := headBy[k[:max(0, strings.LastIndex(k, "/"))]+"/*"]
 		return r, ok
 	}
-	rep := Report{Verdict: "PASS", States: map[string]int{}}
+	rep := Report{Verdict: "PASS", States: map[string]int{}, ParentIssue: in.ParentIssue, IssueSettle: in.IssueSettle}
 	for _, r := range head {
 		rep.States[r.State]++
 	}
@@ -304,8 +307,9 @@ func Judge(in Input) (Report, error) {
 			x.Step = eff
 			x.Backoff = hasBackoff(appr, k) || (r.Key != k && hasBackoff(appr, r.Key))
 			x.Paid = in.Paid[k]
-			sliceMode := in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle && r.Grow == "budget" && st == "on"
-			settleMode := in.IssueSettle && in.ParentIssue != "" && r.Grow == "budget" && st == "on"
+			bugMode := in.BugIssue && r.Grow == "budget" && st == "on"
+			sliceMode := !bugMode && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle && r.Grow == "budget" && st == "on"
+			settleMode := !bugMode && in.IssueSettle && in.ParentIssue != "" && r.Grow == "budget" && st == "on"
 			effH, effA, bal := h, a, in.BaseVal[k+"/bank"]
 			if sliceMode {
 				x.IssueDelta = h - b
@@ -314,15 +318,21 @@ func Judge(in Input) (Report, error) {
 				effH = anchor + cum
 				effA = max(a, abs64(cum))
 			}
-			if !sliceMode && !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && (effA > 0 || settleMode) {
+			if !bugMode && !sliceMode && !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && (effA > 0 || settleMode) {
 				due = int64(math.Ceil(float64(anchor)*eff/100 - 1e-9))
 				if !settleMode {
 					due = min(due, effA)
 				}
 			}
 			// Banked shrinkage: an enforced (on, budget) step row banks surplus past its fee, capped at
-			// two steps; a later non-growing PR short of its fee spends the bank. Growth never spends.
-			if r.Grow == "budget" && st == "on" && hok && due > 0 {
+			// two steps; a later non-growing PR short of its fee spends the bank. Bug fixes enforce <= 0.
+			if bugMode && hok && eff > 0 {
+				stepAmt := int64(math.Ceil(float64(anchor)*eff/100 - 1e-9))
+				x.Bank = max(0, min(anchor-effH, 2*stepAmt-bal))
+				if need := effH - anchor - x.Grant - band; need > 0 && need <= bal {
+					x.Bank = -need
+				}
+			} else if r.Grow == "budget" && st == "on" && hok && due > 0 {
 				x.Bank = max(0, min(anchor-due-effH, 2*due-bal))
 				if need := effH - anchor + due - x.Grant - band; need > 0 && effH <= anchor && need <= bal {
 					x.Bank = -need
@@ -353,7 +363,7 @@ func Judge(in Input) (Report, error) {
 			}
 		default:
 			x.Verdict = "PASS"
-			deferSlice := in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle && r.Rule == "step" && r.Grow == "budget" && st == "on"
+			deferSlice := !in.BugIssue && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle && r.Rule == "step" && r.Grow == "budget" && st == "on"
 			if !deferSlice && h > x.Allowed && x.Bank >= 0 {
 				x.Verdict = "FAIL"
 				all := slices.Collect(maps.Keys(in.HeadVal))

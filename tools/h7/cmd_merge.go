@@ -428,6 +428,14 @@ func writeValues(rep *Report) {
 				if x.Bank != 0 { // banked shrinkage: earn/spend lands only on merge; a spent-to-zero balance stays as 0
 					v[x.Key+"/bank"] += x.Bank
 				}
+				if p := rep.Ratchet.ParentIssue; p != "" {
+					ik := ratchet.IssuePrefix + p + "/" + x.Key
+					if rep.Ratchet.IssueSettle {
+						delete(v, ik)
+					} else if x.IssueDelta != 0 {
+						v[ik] += x.IssueDelta
+					}
+				}
 				if x.HasBand && x.Measured && x.Head > 0 {
 					bk := ratchet.Best + x.Key
 					if _, ok := v[bk]; !ok && x.Base > 0 {

@@ -20,7 +20,7 @@ func printRootHelp(w io.Writer) {
 	for _, c := range checks {
 		xfp(w, "  %-13s %s\n", c.ID, c.Short)
 	}
-	fmt.Fprintln(w, "\nflags (check and gate): -C DIR repo, --base REF (default origin/main), --json, -v one line per check, --all run every check.\nInstall: go build -o toolchain/bin/h7.exe ./tools/h7   Test: go test ./tools/h7/...")
+	fmt.Fprintln(w, "\nflags (check and gate): -C DIR repo, --base REF (default origin/main), --json, -v one line per check, --all run every check.\nBudget env: H7_BUG=1 (bug issue: <= 0 B, no 1% fee). Parent:/Part of: #N accumulates slices until Closes #N settles at 1%.\nInstall: go build -o toolchain/bin/h7.exe ./tools/h7   Test: go test ./tools/h7/...")
 }
 
 func newCmdFlags(cmd *Cmd) *flag.FlagSet {

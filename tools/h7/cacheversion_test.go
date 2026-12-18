@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 9
-	cacheDigest    = "f1c8d42e10111c38" // #847: .d3d section mapping + d32/abs32 image.tsv rows (baseline bytes unchanged)
+	cacheDigest    = "98a53f896a703250" // task-195: fmt alias sweep in build/analysis/kernel (zero byte output change)
 )
 
 func byteProducers(t *testing.T) string {
