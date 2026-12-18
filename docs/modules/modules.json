@@ -148,7 +148,9 @@
     "tools/h7/*"
   ],
   "recovery": [
-    "src/dev/rl.c"
+    "src/dev/rl.c",
+    "src/dev/crash_rec.h",
+    "src/dev/crumb.c"
   ],
   "profiling": [
     "src/pf.c",
