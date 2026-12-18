@@ -16,6 +16,7 @@
     "src/occ_tests.c",
     "src/dev/cv0.c",
     "src/asm/45_occ_glue.asm",
+    "src/cbsp.c",
     "src/asm/52_cbsp.asm"
   ],
   "geaa": [
@@ -113,6 +114,7 @@
     "src/dev/ui_bake.h"
   ],
   "fx": [
+    "src/lights.c",
     "src/asm/43_lights.asm",
     "src/asm/46_sky.asm"
   ],

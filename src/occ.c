@@ -339,6 +339,8 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "pf.c"                         /* the profiling module's frame core (#327: quantities, thunks, frame close, windows, GPU idle split; was fa.c) */
 #include "gov.c"
 #include "sched.c"                       /* top-level L3 scheduler DAG, N+1 slots, stall selector (#477 Phase B5b) */
+#include "cbsp.c"                       /* collision-BSP node tests (was 52_cbsp.asm, #55) */
+#include "lights.c"                     /* dynamic-light scissor decisions (was 43_lights.asm, #55) */
 #include "gpu_ctx.c"                    /* D3D state save / restore for mod GPU passes */
 #include "kern.c"                       /* which kernel runs (OXOS by export 445) and a readable stop (memory module, #770) */
 #include "fb_pool.c"                   /* the frame-buffer pool (memory module; was 51_fb_pool.asm, #397) */
