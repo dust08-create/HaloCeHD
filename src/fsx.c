@@ -310,15 +310,19 @@ static u32 fz_scan_cb(const u8 *e, void *ctx)
     if (nl >= FZ_LEAF || (FXE_ATTR(e) & 0x10u)) return 0;
     for (i = 0; i < nl; i++) leaf[i] = nm[i];
     leaf[nl] = 0;
-    if (c->mode == 0u && (fz_sfx(leaf, nl, ".sm") || fz_sfx(leaf, nl, ".smm")) && fz_n < FZ_NTAB) {
-        struct fz_ent *t = &fz_tab[fz_n++];
-        for (i = 0; i <= nl; i++) t->name[i] = leaf[i];
-        t->size = FXE_SIZE(e); t->stamp = FXE_TIME(e); fz_total += t->size;
-        if (t->stamp > fz_clock) fz_clock = t->stamp;
-        return 0;
+    {
+        u32 sm = fz_sfx(leaf, nl, ".sm") || fz_sfx(leaf, nl, ".smm");
+        if (c->mode == 0u) {
+            if (sm && fz_n < FZ_NTAB) {
+                struct fz_ent *t = &fz_tab[fz_n++];
+                for (i = 0; i <= nl; i++) t->name[i] = leaf[i];
+                t->size = FXE_SIZE(e); t->stamp = FXE_TIME(e); fz_total += t->size;
+                if (t->stamp > fz_clock) fz_clock = t->stamp;
+                return 0;
+            }
+            if (!sm && !fz_sfx(leaf, nl, ".s~")) return 0;      /* a foreign name: left alone */
+        } else if (c->mode == 2u && !sm) return 0;
     }
-    if (c->mode == 0u && !fz_sfx(leaf, nl, ".sm") && !fz_sfx(leaf, nl, ".smm") && !fz_sfx(leaf, nl, ".s~")) return 0;      /* a foreign name: left alone */
-    if (c->mode == 2u && !fz_sfx(leaf, nl, ".sm") && !fz_sfx(leaf, nl, ".smm")) return 0;
     if (c->ndel < FZ_NTAB) { for (i = 0; i <= nl; i++) c->del[c->ndel][i] = leaf[i]; c->ndel++; }
     return 0;
 }

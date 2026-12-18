@@ -60,7 +60,7 @@ static u32 g_tmpl_data[17];                  /* data ptrs of the templates (mod_
 #define TX_ITEM  16u
 #define UI_EVT_TABLE 0x209030u               /* ui_event_function_table (re/names.tsv), 102 ptrs */
 #define UI_EVT_DEMOS 87u                     /* its slot 87 = 0xCA020: sets the "launch the demos" flag (the main loop calls q_launch_demos 0xD6050) */
-static const char s_exit_q[] = "Are you sure you wish\r\nto leave the game? The\r\nconsole will restart.";
+static const char s_exit_q[] __attribute__((aligned(2))) = "Are you sure you wish\r\nto leave the game? The\r\nconsole will restart.";
 u32 GC_FAST ui_exit_yes(u32 w, u32 dummy_edx, u32 arg);   /* ui_menu.c */
 static u32 g_new_data[K_TOTAL] UI_A4;        /* data ptr per new tag k */
 static u8 g_new_isustr[K_TOTAL];             /* 1 = a ustr tag (the entry template differs) */
@@ -152,7 +152,7 @@ static void ui_child(u32 src, u32 dst, u32 id, s32 dy)
     if (dy != -1) W16(dst, 0x36) = (u16)dy;
 }
 
-static u32 ui_row_label(u32 v) { return (v & 0x8000u) ? (u32)mod_pages[v & 0xFFu].title : (v & 0x4000u) ? (u32)mod_acts[v & 0xFFu].label : (u32)mod_options[v].label; }
+static __attribute__((noinline)) u32 ui_row_label(u32 v) { return (v & 0x8000u) ? (u32)mod_pages[v & 0xFFu].title : (v & 0x4000u) ? (u32)mod_acts[v & 0xFFu].label : (u32)mod_options[v].label; }
 
 /* one page: main ustr, help ustr + help box, labels + rows, header, menu, screen (inside ui_inject, WP off). 0 = out of scratch */
 static u32 ui_page(u32 pg)

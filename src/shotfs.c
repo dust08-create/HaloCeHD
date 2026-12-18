@@ -62,6 +62,10 @@ static u32 ss_dec4(u32 k, u32 n)
     ss_p[k + 2] = (char)('0' + n / 10u % 10u); ss_p[k + 3] = (char)('0' + n % 10u); ss_p[k + 4] = 0;
     return k + 4u;
 }
+static __attribute__((noinline)) u32 ss_fmt(const char *dir, const char *pfx, u32 n, const char *ext)
+{
+    return ss_cat(ss_dec4(ss_cat(ss_cat(0, dir), pfx), n), ext);
+}
 /* ss_p (length n) opened with the given access / disposition / options */
 static s32 ss_open(u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr) { return fx_open(ss_p, n, h, access, disp, opts, attr); }
 static void ss_close(void *h) { fx_close(h); }
@@ -158,7 +162,7 @@ static u32 ss_scan(u32 k, u8 *buf, u32 blen)
         for (n = 0; n < 10000u; n++) {
             if (ss_bit(s->c, n)) {                         /* (At most SS_DEL_MAX deletions in a scan; the remaining entries are harmless) */
                 if (ndel < SS_DEL_MAX) {
-                    i = ss_cat(ss_cat(0, s->dir), "\\shot"); i = ss_dec4(i, n); i = ss_cat(i, ".tmp");
+                    i = ss_fmt(s->dir, "\\shot", n, ".tmp");
                     if (!ss_rm(i, 0) && s->nent) s->nent--;
                     ndel++;
                 }
@@ -166,7 +170,7 @@ static u32 ss_scan(u32 k, u8 *buf, u32 blen)
             }
             if (ss_bit(s->b, n) && !ss_bit(s->a, n)) {
                 if (ndel < SS_DEL_MAX) {
-                    i = ss_cat(ss_cat(0, s->dir), "\\occ"); i = ss_dec4(i, n); i = ss_cat(i, ".bin");
+                    i = ss_fmt(s->dir, "\\occ", n, ".bin");
                     if (!ss_rm(i, 0) && s->nent) s->nent--;
                     ndel++;
                 }
@@ -198,18 +202,18 @@ static u32 ss_del_item(u32 k, u32 n)
 {
     struct ss_store *s = &ss_st[k]; u32 i, b;
     if (k == 0) {
-        i = ss_cat(ss_cat(0, s->dir), "\\shot"); i = ss_dec4(i, n); i = ss_cat(i, ".bmp");
+        i = ss_fmt(s->dir, "\\shot", n, ".bmp");
         if (ss_rm(i, 0)) return 0;
         ss_set(s->a, n, 0); if (s->nent) s->nent--;
         if (s->nitems) s->nitems--;
-        i = ss_cat(ss_cat(0, s->dir), "\\occ"); i = ss_dec4(i, n); i = ss_cat(i, ".bin");
+        i = ss_fmt(s->dir, "\\occ", n, ".bin");
         b = ss_bit(s->b, n);
         if (!ss_rm(i, 0) && b && s->nent) s->nent--;
         ss_set(s->b, n, 0);
     } else {
         static const char *const fl[3] = { "\\screen.bmp", "\\core.bin", "\\state.txt" };
         u32 d, j;
-        d = ss_dec4(ss_cat(ss_cat(0, s->dir), "\\"), n);     /* \??\D:\bugs\NNNN: its three files, then the folder */
+        d = ss_fmt(s->dir, "\\", n, "");     /* \??\D:\bugs\NNNN: its three files, then the folder */
         for (j = 0; j < 3u; j++) ss_rm(ss_cat(d, fl[j]), 0);
         if (ss_rm(d, 1)) return 0;
         ss_set(s->a, n, 0); if (s->nent) s->nent--;
@@ -269,7 +273,7 @@ void *ss_shot_begin(u8 *buf, u32 need)
     for (t = 0; t < 16u; t++) {
         n = ss_pick(0);
         if (n >= 10000u) { ss_fail(0, 2); return 0; }
-        i = ss_cat(ss_cat(0, s->dir), "\\shot"); i = ss_dec4(i, n); i = ss_cat(i, ".tmp");
+        i = ss_fmt(s->dir, "\\shot", n, ".tmp");
         st = ss_open(i, &h, 0x40110000u, 2 /* FILE_CREATE */, 0x60, 0x80);
         if (st >= 0) { ss_cur = n; s->nent++; ss_account(0); return h; }
         if (st == (s32)0xC0000035) { ss_set(s->a, n, 1); s->nitems++; s->nent++; continue; }       /* a foreign file of that name: used */
@@ -283,7 +287,7 @@ u32 ss_shot_end(void *h, u32 fail)
 {
     struct ss_store *s = &ss_st[0]; u32 n = ss_cur, i; s32 r = -1;
     if (!fail) {
-        i = ss_cat(ss_cat(0, s->dir), "\\shot"); i = ss_dec4(i, n); i = ss_cat(i, ".bmp");
+        i = ss_fmt(s->dir, "\\shot", n, ".bmp");
         r = fx_rename(h, ss_p, i, 0);                       /* FileRenameInformation (as telem.c tl_rename) */
         if (r < 0) { ss_err = 3; if (r == (s32)0xC0000035) { ss_set(s->a, n, 1); s->nitems++; s->nent++; } }   /* a foreign shotNNNN.bmp appeared: that number is used */
     } else ss_err = 4;
@@ -311,7 +315,7 @@ u32 ss_bug_new(u8 *buf, u32 blen, u32 need)
     for (t = 0; t < 16u; t++) {
         n = ss_pick(1);
         if (n >= 10000u) { ss_fail(1, 2); return 0xFFFFFFFFu; }
-        i = ss_cat(ss_cat(0, s->dir), "\\"); i = ss_dec4(i, n);
+        i = ss_fmt(s->dir, "\\", n, "");
         st = ss_open(i, &h, 0x00100001u, 2 /* FILE_CREATE */, 0x21, 0x10);
         if (st >= 0) {
             ss_close(h); ss_cur = n;

@@ -1043,7 +1043,7 @@ SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)
         if (st) sem_cbuild(p, vd);
     }
     sem_hash(r, &p->hash); if (hv) semh_drop(p); p->state = 1; p->amap = am;
-    sem_serial++; sem_dirty = 1; SEM_ST(SR_BUILD);
+    sem_serial++; sem_dirty = 1; se_inc(&seam_rst[SR_BUILD]);
     if (SE_COUNT) { DET_SCOPE(); seam_rst[SR_EDGES] += keep; }
     if (p->had == 1u) seam_rst[SR_RBLD]++;
     reason = 1;
@@ -1120,7 +1120,7 @@ SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)
     sem_lastp = 0;
     if (!sem_heads && !(sem_heads = (struct sem_part **)sem_alloc(256u * 4u))) return 0;
     for (p = sem_heads[h]; p; p = p->next) if (p->part == (u32)r->part) {
-        if (p->vb != r->vb || p->data != r->data) { SEM_ST(SR_MOVED); return 0; }
+        if (p->vb != r->vb || p->data != r->data) { se_inc(&seam_rst[SR_MOVED]); return 0; }
         break;
     }
     if (!p) {
@@ -1135,7 +1135,7 @@ SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)
         }
     }
     if (!p) {
-        if (sem_count >= SEM_MAXPART || !(p = (struct sem_part *)sem_alloc(sizeof *p))) { SEM_ST(SR_CAP); return 0; }
+        if (sem_count >= SEM_MAXPART || !(p = (struct sem_part *)sem_alloc(sizeof *p))) { se_inc(&seam_rst[SR_CAP]); return 0; }
         p->part = (u32)r->part; p->vb = r->vb; p->data = r->data;
         p->id = (u32)r->part - SE_TAGS;
         p->next = sem_heads[h]; sem_heads[h] = p; p->all = sem_all; sem_all = p; sem_count++; sem_serial++; SEM_T(seam_rst[SR_PNEW]++);
@@ -1143,7 +1143,7 @@ SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)
     work = (p->state == 4u || !p->state) &&                 /* saved in the .smm: read it; none: built (first draw / after an eviction) */
            !(semh_want && semh_hv(p) && !(p->h.hbytes & SEMH_DEAD));   /* not while S-HYB draws it from its edge VB (either kind) */
     if (work && (s32)(occ_frame_no - p->rfr) < 0) {         /* A memory failure waits SEM_RETRY frames; seeing the part does not extend the wait. */
-        if (!p->state) { SEM_ST(SR_RETRY); if (!sem_pfm) sem_wmark(p); }   /* a retry wait keeps the age stamp alive (it must not restart the wait) */
+        if (!p->state) { se_inc(&seam_rst[SR_RETRY]); if (!sem_pfm) sem_wmark(p); }   /* a retry wait keeps the age stamp alive (it must not restart the wait) */
         work = 0;
     }
     if (sem_pfm && work && !sem_pfok(p, r)) { work = 0; sem_pfres = 2u; }   /* a prefetch never evicts (1/4 of the pool stays free) */
@@ -1184,7 +1184,7 @@ nobuild:
     SEM_T(if (!sem_pfm && p->state >= 4u && !(semh_want && semh_hv(p))) sem_wmark(p));   /* (telem): a stream wait counts too (BWMAX: the longest no-lines run) */
     if (p->state == 1u && sem_bamap != ~0u && p->amap != sem_bamap) {   /* filtered with another base map (or none): rebuild once */
         if (!(p->arb & 1u)) { p->arb |= 1u; sem_pfree(p); p->state = 0; p->had = 3; p->rfr = occ_frame_no; sem_serial++; sem_dirty = 1; return 0; }
-        SEM_ST(SR_AMIS);
+        se_inc(&seam_rst[SR_AMIS]);
     }
     if (p->state == 1u && p->kind) SEM_ST(SR_SKIN);  /* Skinned draws with a table */
     else if (p->state == 2u) SEM_ST(SR_SKIN);
@@ -1453,6 +1453,7 @@ SE_NI void sb_bjoin(u32 gpub, u32 oav, u32 lv)
     if (gpub) { sb_b.on = 1u; sb_b.boff = 0; }
     else if (!oav) { sb_b.on = 1u; sb_b.boff = lv; SB_T(seam_sbs[SBS_BCPU]++); }
 }
+SE_NI u32 sb_ema4(u32 a, u32 x) { return x > a ? a + (((x - a) + 3u) >> 2) : a - (((a - x) + 3u) >> 2); }   /* rounded away from the average: it reaches x */
 SE_NI void sb_frame(void)
 {
     u32 T, fr, wk, gpu, cpu, lv = seam_sbl, late, mem = 0, oav = sb_acur, avail, aff = sb_fcur + sb_b.nsh, why = 0, rb = sb_rbus, rba;
@@ -1491,11 +1492,10 @@ SE_NI void sb_frame(void)
     fr = gov_pf_fr < 1000000u ? gov_pf_fr : 1000000u; cpu = gov_pf_cpu < 1000000u ? gov_pf_cpu : 1000000u;
     gpu = gov_pf_gage <= 32u && gov_pf_gpu < 1000000u ? gov_pf_gpu : 0u;
     wk = cpu > gpu ? cpu : gpu;
-#define SB_EMA4(a, x) ((x) > (a) ? (a) + (((x) - (a) + 3u) >> 2) : (a) - (((a) - (x) + 3u) >> 2))   /* (rounded away from the average: it reaches x) */
-    sb_ef = SB_EMA4(sb_ef, fr); sb_ec = SB_EMA4(sb_ec, cpu); sb_eg = SB_EMA4(sb_eg, gpu);
+    sb_ef = sb_ema4(sb_ef, fr); sb_ec = sb_ema4(sb_ec, cpu); sb_eg = sb_ema4(sb_eg, gpu);
     sb_es = wk > sb_es ? sb_es + ((wk - sb_es + 3u) >> 2) : sb_es - ((sb_es - wk + 15u) >> 4);
     rba = cpu > gpu ? cpu - gpu : 0u; if (rba > rb) rba = rb;               /* (078c: the rebuild time the frame waited for) */
-    sb_rbe = SB_EMA4(sb_rbe, rba);
+    sb_rbe = sb_ema4(sb_rbe, rba);
     if (sb_hold) sb_hold--;
     if (sb_since < 999u) sb_since++;
     if (++sb_quiet > 300u) sb_back = 1u;
@@ -1629,21 +1629,21 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
 {
     struct sem_rec *r; const struct sem_rec *q; u32 nn, vb, data, cap, want = fl & SEM_FL_FP ? 8u : 6u, am;
     if (!g_seam_on || !(SE_SRC & want) || !sem_frame || sem_frame_no != occ_frame_no || TF_WINP[0] || TF_WINP[1]) return;
-    if (!ctx || !part || !shader) { SEM_ST(SR_BAD); return; }
+    if (!ctx || !part || !shader) { se_inc(&seam_rst[SR_BAD]); return; }
     if ((nn = sem_shk(shader, fl, &am)) != 0u) {
-        if (nn == 3u) { SEM_ST(SR_ANR); SEM_SLOG(8u); } else { SEM_ST(SR_ALPHA); if (nn == 1u) SEM_SLOG(1u); }
+        if (nn == 3u) { se_inc(&seam_rst[SR_ANR]); SEM_SLOG(8u); } else { se_inc(&seam_rst[SR_ALPHA]); if (nn == 1u) SEM_SLOG(1u); }
         return;
     }
     nn = *(const u16 *)(ctx + 1);
-    if (nn > 64u && nn < 0x8000u) { SEM_SK(SK_BIG); SEM_SLOG(2u); return; }
+    if (nn > 64u && nn < 0x8000u) { se_inc(&seam_kst[SK_BIG]); SEM_SLOG(2u); return; }
     if (!nn || nn > 64u || !ctx[0] || *(const u32 *)(part + 0x54) != 5u ||
-        !(vb = *(const u32 *)(part + 0x64)) || !se_readable(vb, 12u)) { SEM_ST(SR_BAD); SEM_SLOG(3u); return; }
+        !(vb = *(const u32 *)(part + 0x64)) || !se_readable(vb, 12u)) { se_inc(&seam_rst[SR_BAD]); SEM_SLOG(3u); return; }
     data = *(const u32 *)(vb + 4u) & 0x7FFFFFFFu;
-    if (!data || data >= 0x8000000u) { SEM_ST(SR_BAD); return; }
-    if (sem_frame->n == SEM_PARTS) { SEM_ST(SR_CAP); SEM_SLOG(4u); return; }
-    if ((fl & SEM_FL_FP) && sem_frame->nfp == SEM_FPMAX) { SEM_ST(SR_CAP); return; }
+    if (!data || data >= 0x8000000u) { se_inc(&seam_rst[SR_BAD]); return; }
+    if (sem_frame->n == SEM_PARTS) { se_inc(&seam_rst[SR_CAP]); SEM_SLOG(4u); return; }
+    if ((fl & SEM_FL_FP) && sem_frame->nfp == SEM_FPMAX) { se_inc(&seam_rst[SR_CAP]); return; }
     cap = sem_ncap(ctx, nn);                              /* Halo's converted rows are this draw's (sem_ncap) */
-    if (!(cap && sem_cseq == g_nup[0]) && !se_readable(ctx[0], nn * 52u)) { SEM_ST(SR_BAD); return; }   /* (a record of the upload
+    if (!(cap && sem_cseq == g_nup[0]) && !se_readable(ctx[0], nn * 52u)) { se_inc(&seam_rst[SR_BAD]); return; }   /* (a record of the upload
                                                           * the previous record took - same ctx, node array, n - was checked by it) */
     if ((fl & SEM_FL_TR) || sem_frame->ntr) {             /* a second pass over the same mesh (a shield over the body): one set of lines */
         u32 i, m = fl & SEM_FL_TR ? sem_frame->n : sem_frame->ntr;
@@ -1651,7 +1651,7 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
             struct sem_rec *q = &sem_frame->rec[fl & SEM_FL_TR ? i : sem_frame->trl[i]];
             if (q->part != part || q->vb != vb || q->nn != nn || ((q->fl ^ fl) & SEM_FL_FP) || sem_nne((const float *)(sem_frame->nodes + q->nodes), ctx, nn, cap)) continue;
             if (!(fl & SEM_FL_TR)) q->fl &= ~SEM_FL_TR;   /* (opaque after transparent: the record draws everything) */
-            SEM_ST(SR_TDUP); return;
+            se_inc(&seam_rst[SR_TDUP]); return;
         }
     }
     r = &sem_frame->rec[sem_frame->n];
@@ -1711,7 +1711,7 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
         !sem_nne((const float *)(sem_frame->nodes + q->nodes), ctx, nn, cap))
         r->nodes = q->nodes;                              /* the same object's next part: the same matrices */
     else {
-        if (sem_frame->used + nn * 52u > SEM_NODES) { SEM_ST(SR_NCAP); SEM_SLOG(5u); return; }
+        if (sem_frame->used + nn * 52u > SEM_NODES) { se_inc(&seam_rst[SR_NCAP]); SEM_SLOG(5u); return; }
         r->nodes = sem_frame->used;
         sem_nfill((float *)(sem_frame->nodes + r->nodes), ctx, nn, cap);
         sem_frame->used += nn * 52u;
@@ -1728,14 +1728,19 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
     SEM_ST(SR_REC);
 }
 
+/* the three record entry points' common bracket: the record path's CPU (#341, one sampled leaf in every flavour, net of waits) */
+SE_NI void sem_rec_wrap(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
+{
+    CV_SCOPE(CV_OUT);
+    GPU_WAIT(u32 cc0 = cull_time[0]; u32 cw0 = cull_time[1]; u32 w0 = gpu_wait_clock());
+    PF_LEAFW(GEAA_REC, PF_REC_MASK);
+    RK(RK_REC, sem_record(ctx, part, shader, fl));
+    GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0; sem_rec_culler[0] += cull_time[0] - cc0; sem_rec_culler[1] += cull_time[1] - cw0);
+}
 void seam_rec_part(const u32 *ctx, const u8 *part, const u8 *shader)
 {
     if (!g_seam_on || !(SE_SRC & 6u)) return;
-    CV_SCOPE(CV_OUT);
-    GPU_WAIT(u32 cc0 = cull_time[0]; u32 cw0 = cull_time[1]; u32 w0 = gpu_wait_clock());
-    PF_LEAFW(GEAA_REC, PF_REC_MASK);                                  /* the record path's CPU (#341): one sampled leaf in every flavour, net of waits */
-    RK(RK_REC, sem_record(ctx, part, shader, 0));
-    GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0; sem_rec_culler[0] += cull_time[0] - cc0; sem_rec_culler[1] += cull_time[1] - cw0);
+    sem_rec_wrap(ctx, part, shader, 0);
 }
 /* fx_sub (45_occ_glue, Halo's transparent-part submit 0xA2509 inside render_model): w = g_in_obj | g_fp_src << 8; world objects and
  * first-person models only (render_model's other users: never) */
@@ -1743,22 +1748,14 @@ void seam_rec_tr(const u32 *ctx, const u8 *part44, const u8 *shader, u32 w)
 {
     u32 src = w >> 8 & 255u;
     if (!g_seam_on || (SE_FLAGS & SE_FL_NOTR) || !part44 || (!(w & 255u) && !src) || !(SE_SRC & (src ? 8u : 6u))) return;
-    CV_SCOPE(CV_OUT);
-    GPU_WAIT(u32 cc0 = cull_time[0]; u32 cw0 = cull_time[1]; u32 w0 = gpu_wait_clock());
-    PF_LEAFW(GEAA_REC, PF_REC_MASK);
-    RK(RK_REC, sem_record(ctx, part44 - 0x44, shader, SEM_FL_TR | (src ? SEM_FL_FP | (src == 2u ? SEM_FL_ARMS : 0u) : 0u)));
-    GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0; sem_rec_culler[0] += cull_time[0] - cc0; sem_rec_culler[1] += cull_time[1] - cw0);
+    sem_rec_wrap(ctx, part44 - 0x44, shader, SEM_FL_TR | (src ? SEM_FL_FP | (src == 2u ? SEM_FL_ARMS : 0u) : 0u));
 }
 /* part_wrap's first-person branch (45_occ_glue, outside g_in_obj, while fp_wpn / fp_arm mark Halo's FP model call): src 1 the
  * weapon, 2 the arms */
 void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)
 {
     if (!g_seam_on || !(SE_SRC & 8u) || !src) return;
-    CV_SCOPE(CV_OUT);
-    GPU_WAIT(u32 cc0 = cull_time[0]; u32 cw0 = cull_time[1]; u32 w0 = gpu_wait_clock());
-    PF_LEAFW(GEAA_REC, PF_REC_MASK);
-    RK(RK_REC, sem_record(ctx, part, shader, SEM_FL_FP | (src == 2u ? SEM_FL_ARMS : 0u)));
-    GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0; sem_rec_culler[0] += cull_time[0] - cc0; sem_rec_culler[1] += cull_time[1] - cw0);
+    sem_rec_wrap(ctx, part, shader, SEM_FL_FP | (src == 2u ? SEM_FL_ARMS : 0u));
 }
 /* a record's sort key under a model budget: the priority, then rigid before skinned (first person: one key) */
 #define SEM_OKEY(r) (((r)->stride >> 8 & 255u) == 255u ? 511u : ((r)->stride >> 8 & 255u) << 1 | ((r)->model && (r)->model->kind ? 0u : 1u))
@@ -1915,28 +1912,28 @@ SE_NI u32 sem_tclook(const struct sem_part *p, const struct se_fr *f, u32 node, 
     u32 k, key = node | fl << 6, fr = occ_frame_no, h = (((u32)p >> 3) * 2654435761u ^ node * 40503u ^ objh * 0x9E3779B1u) >> 24;
     *out = 0;
     if (!sem_tc || seam_tcoff) return 0;
-    if (cnt < SEM_TCMIN || cnt > SEM_TCMAX) { SEM_ST(SR_TCSMALL); return 0; }
+    if (cnt < SEM_TCMIN || cnt > SEM_TCMAX) { se_inc(&seam_rst[SR_TCSMALL]); return 0; }
     for (k = 0, e = sem_tc + 2u * h; k < 2u; k++, e++) if (e->p == (u32)p && (e->key & 255u) == key && (e->key >> 16 & 255u) == objh) { v = e; break; }
     sem_tcoo = 0xFFFFFFFFu;
     if (v && v->gen == sem_tcgen) {
-        if (v->n == 0xFFFFu) { if ((s16)((u16)fr - v->off) < 0) { SEM_ST(SR_TCCOOL); return 0; } }
+        if (v->n == 0xFFFFu) { if ((s16)((u16)fr - v->off) < 0) { se_inc(&seam_rst[SR_TCCOOL]); return 0; } }
         else {
             for (k = 0; k < 3u; k++) d[k] = f->cam[k] - v->c0[k];
             if (lq >= (v->key >> 8 & 255u) && se_dot3(d, d) < v->rho2) { *out = v; return 2; }
-            if (((fr - (v->key >> 24)) & 255u) < 3u) { v->n = 0xFFFFu; v->off = (u16)(fr + 16u); SEM_ST(SR_TCCOOL); return 0; }   /* it did not last: not now */
+            if (((fr - (v->key >> 24)) & 255u) < 3u) { v->n = 0xFFFFu; v->off = (u16)(fr + 16u); se_inc(&seam_rst[SR_TCCOOL]); return 0; }   /* it did not last: not now */
             sem_tcoo = v->off | (u32)v->n << 16;          /* (the old span: reused when the new list fits) */
         }
     }
     for (k = 0; k < 3u; k++) d[k] = f->cam[k] - sp[k];
     D = sse_sqrt(se_dot3(d, d));
-    if (!(D > r)) { SEM_ST(SR_TCIN); return 0; }
+    if (!(D > r)) { se_inc(&seam_rst[SR_TCIN]); return 0; }
     mu = (D - r) * SE_TCA;
-    if (!(mu > 1e-3f * (2.0f * sse_sqrt(se_dot3(f->cam, f->cam)) + D + r))) { SEM_ST(SR_TCIN); return 0; }
+    if (!(mu > 1e-3f * (2.0f * sse_sqrt(se_dot3(f->cam, f->cam)) + D + r))) { se_inc(&seam_rst[SR_TCIN]); return 0; }
     if (!v) { e = sem_tc + 2u * h; v = e->gen != sem_tcgen ? e : e[1].gen != sem_tcgen ? e + 1 : e + (fr & 1u); }
     if (sem_tcbg != sem_tcgen) { sem_tcb = 0; sem_tcbg = sem_tcgen; }   /* (every list went with a table-pool change: the pool is empty) */
     if (sem_tcb + cnt > SEM_TCL) {                       /* the pool is full: start over (every list goes), at most once per 64 frames - a view
                                                           * whose lists do not fit keeps the ones it has and takes the full pass for the rest */
-        if (fr - sem_tcwf < 64u) { SEM_ST(SR_TCFULL); return 0; }
+        if (fr - sem_tcwf < 64u) { se_inc(&seam_rst[SR_TCFULL]); return 0; }
         sem_tcgen++; sem_tcbg = sem_tcgen; sem_tcb = 0; sem_tcoo = 0xFFFFFFFFu; sem_tcwf = fr;
     }
     v->p = (u32)p; se_cp3(v->c0, f->cam); v->rho2 = 0.81f * mu * mu; v->gen = 0;
@@ -2469,13 +2466,13 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             seam_cst[SC_KREC0 + kk]++; if (pn) { seam_cst[SC_KPEN0 + kk]++; if ((SC_CTR & 32u) || seam_ctr_lb) seam_cst[SC_KMAG0 + kk]++; }
         }
 #endif
-        if (*(const u32 *)(r->part + 0x64) != r->vb || (*(const u32 *)(r->vb + 4u) & 0x7FFFFFFFu) != r->data || *(const u32 *)(r->part + 0x58) != p->nv) { SEM_ST(SR_MOVED); continue; }
+        if (*(const u32 *)(r->part + 0x64) != r->vb || (*(const u32 *)(r->vb + 4u) & 0x7FFFFFFFu) != r->data || *(const u32 *)(r->part + 0x58) != p->nv) { se_inc(&seam_rst[SR_MOVED]); continue; }
         if (fp) {                                     /* first person: its own rows (one frame per FP rows slot) */
             if (!(SE_SRC & 8u)) continue;
             if (fpi != r->fl >> 8) {
                 fpi = r->fl >> 8; ck_nodes = ~0u;      /* (ff is about to change: no composed-frame reuse across it) */
                 fsrc = 0;                              /* (ff is rewritten: f's copy of it is stale) */
-                if (fpi >= sem_frame->nfp || !sem_fpframe(world, &sem_frame->fprow[fpi][0][0], &ff)) { fpi = ~0u; SEM_SK(SK_FPBAD); continue; }
+                if (fpi >= sem_frame->nfp || !sem_fpframe(world, &sem_frame->fprow[fpi][0][0], &ff)) { fpi = ~0u; se_inc(&seam_kst[SK_FPBAD]); continue; }
             }
             w = &ff;
         } else if (!(SE_SRC & (p->kind ? 4u : 2u))) continue;
@@ -2483,7 +2480,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             u32 t1 = SE_COUNT ? rdtsc32() : 0;
             if (!se_hs) continue;
             sem_ppu = 0.0f;
-            if (!fp && r->sph[3] > 0.0f && !sem_vis(w, r->sph)) { SEM_SK(SK_CULL); continue; }
+            if (!fp && r->sph[3] > 0.0f && !sem_vis(w, r->sph)) { se_inc(&seam_kst[SK_CULL]); continue; }
             {   /* / the PART's screen size (its bind sphere, at most the object's) decides the level */
                 const float *bp = p->kx ? (const float *)p->h.hyb : p->bs; float rp = r->sph[3];   /* (kx: the header's sphere, semh_n.sp) */
                 if (bp[3] > 0.0f && bp[3] < rp) rp = bp[3];
@@ -2518,11 +2515,11 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             nsp = hy ? hna[node].sp : spa + 4u * node;
             if (ck_nodes != r->nodes || ck_node != node || ck_w != w) {
                 ck_nodes = ~0u;
-                if (node >= r->nn || !sem_compose(&f, w, (const float *)(sem_frame->nodes + r->nodes) + SEM_NB * node, fsrc != w)) { SEM_ST(SR_BAD); continue; }
+                if (node >= r->nn || !sem_compose(&f, w, (const float *)(sem_frame->nodes + r->nodes) + SEM_NB * node, fsrc != w)) { se_inc(&seam_rst[SR_BAD]); continue; }
                 ck_nodes = r->nodes; ck_node = node; ck_w = w; fsrc = w;
             }
             sem_ppu = 0.0f;
-            if (!sem_vis(&f, nsp)) { SEM_ST(SR_CULL); continue; }
+            if (!sem_vis(&f, nsp)) { se_inc(&seam_rst[SR_CULL]); continue; }
             sem_lod(p, fp ? 0.0f : nsp[3], (r->stride >> 16) + node);   /* this node's screen size (its level) */
             if (sem_lnone) { SEM_T(seam_kst[SK_LOD3R]++); continue; }
             if (hy) {                                 /* S-HYB: one constant upload + <= 4 draws */
