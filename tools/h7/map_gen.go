@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,7 +33,7 @@ const (
 	mapMaxSize     = 0x10000 // a symbol's size is the distance to the next one; a longer gap is not a size
 )
 
-var mapTagRe = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+var mapTagRe = sxRe(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 
 // mapReq says what to map.
 type mapReq struct {
@@ -51,7 +50,7 @@ type mapResult struct {
 	Dir, Entry             string
 	Syms, Calls, Modules   int
 	Missing, Bound, NmOnly int
-	Notes                  []string
+	Notes                  sxStrs
 	Source                 string
 	Elapsed                time.Duration
 }
@@ -129,7 +128,7 @@ type mapAddr struct {
 func (a mapAddr) isText() bool { return a.typ == 'T' || a.typ == 't' || a.typ == 'L' }
 
 // mapParseNm reads `nm` lines: "003d2000 t slw_nop".
-func mapParseNm(text string) (out []mapAddr) {
+func mapParseNm(text string) (out mapAddrs) {
 	for line := range strings.SplitSeq(text, "\n") {
 		if f := strings.Fields(line); len(f) == 3 && len(f[1]) == 1 {
 			if a, err := strconv.ParseUint(f[0], 16, 32); err == nil {
@@ -142,9 +141,9 @@ func mapParseNm(text string) (out []mapAddr) {
 
 // mapParseNasm reads the section rows of the NASM map ("Real Virtual Name"): the asm labels with their virtual
 // address. A local label (name.sub) is not a symbol of its own; the equates of "No Section" are not addresses.
-func mapParseNasm(text string) (out []mapAddr) {
+func mapParseNasm(text string) (out mapAddrs) {
 	for _, l := range newFacts(nil, "", "", text).Map.Labels {
-		if !strings.Contains(l.Name, ".") {
+		if !sxContains(l.Name, ".") {
 			out = append(out, mapAddr{l.Name, uint32(l.VA), 'L'})
 		}
 	}
@@ -156,8 +155,8 @@ func mapParseNasm(text string) (out []mapAddr) {
 type mapDesc struct{ Owner, Agent string }
 
 // mapParseDesc reads descriptions.tsv (id, kind, owner_text, agent_text).
-func mapParseDesc(text string) map[string]mapDesc {
-	out := map[string]mapDesc{}
+func mapParseDesc(text string) mapDescs {
+	out := mapDescs{}
 	for i, line := range strings.Split(text, "\n") {
 		if f := strings.SplitN(strings.TrimRight(line, "\r"), "\t", 4); i > 0 && len(f) >= 3 {
 			if _, dup := out[f[0]]; !dup {
@@ -171,19 +170,19 @@ func mapParseDesc(text string) map[string]mapDesc {
 // ---- reading the source ----
 
 // mapSourceFromGit reads src/ and the hand-written inputs of a commit.
-func mapSourceFromGit(ctx context.Context, root, commit string) (map[string]string, error) {
+func mapSourceFromGit(ctx context.Context, root, commit string) (sxStrMap, error) {
 	return gitFiles(ctx, root, commit, func(p string) bool {
-		return strings.HasPrefix(p, "src/") && !hasComponent(p, "gen") || p == mapModulesJSON || p == mapEntriesTOML || p == mapDescTSV || p == mapKnobsTSV
+		return hp(p, "src/") && !hasComponent(p, "gen") || p == mapModulesJSON || p == mapEntriesTOML || p == mapDescTSV || p == mapKnobsTSV
 	}, "src", "docs/modules", mapDescTSV)
 }
 
 // gitFiles reads the files of rev under paths that keep accepts (newlines normalised) with one ls-tree and one cat-file --batch.
-func gitFiles(ctx context.Context, root, rev string, keep func(string) bool, paths ...string) (map[string]string, error) {
-	ls, err := gitIn(ctx, root, append([]string{"ls-tree", "-r", "-z", "--name-only", rev, "--"}, paths...)...)
+func gitFiles(ctx context.Context, root, rev string, keep func(string) bool, paths ...string) (sxStrMap, error) {
+	ls, err := gitIn(ctx, root, append(sxStrs{"ls-tree", "-r", "-z", "--name-only", rev, "--"}, paths...)...)
 	if err != nil {
 		return nil, err
 	}
-	var want []string
+	var want sxStrs
 	var in bytes.Buffer
 	for _, p := range splitNul(ls) {
 		if keep(p) {
@@ -199,7 +198,7 @@ func gitFiles(ctx context.Context, root, rev string, keep func(string) bool, pat
 	if err != nil {
 		return nil, err
 	}
-	files := make(map[string]string, len(want))
+	files := make(sxStrMap, len(want))
 	for i, p := range want {
 		files[p] = normNL(string(bodies[i]))
 	}
@@ -207,8 +206,8 @@ func gitFiles(ctx context.Context, root, rev string, keep func(string) bool, pat
 }
 
 // mapSourceFromDisk reads the same set from the working tree.
-func mapSourceFromDisk(root string) (map[string]string, error) {
-	files := map[string]string{}
+func mapSourceFromDisk(root string) (sxStrMap, error) {
+	files := sxStrMap{}
 	add := func(rel string) {
 		if b, err := os.ReadFile(fp(root, filepath.FromSlash(rel))); err == nil {
 			files[rel] = normNL(string(b))
@@ -229,7 +228,7 @@ func mapSourceFromDisk(root string) (map[string]string, error) {
 		add(rel)
 		return nil
 	})
-	for _, p := range []string{mapModulesJSON, mapEntriesTOML, mapDescTSV, mapKnobsTSV} {
+	for _, p := range [4]string{mapModulesJSON, mapEntriesTOML, mapDescTSV, mapKnobsTSV} {
 		if err == nil {
 			add(p)
 		}
@@ -255,16 +254,16 @@ func (s *mapSym) bytesText() string {
 	return ""
 }
 
-func mapDescribed(descs map[string]mapDesc, id string) (mapDesc, bool) {
+func mapDescribed(descs mapDescs, id string) (mapDesc, bool) {
 	d, ok := descs[id]
 	return d, ok && strings.TrimSpace(d.Owner) != ""
 }
 
-func mapModOf(file string, mods []sxModule) string { return cmp.Or(sxOwner(file, mods), "(unowned)") }
+func mapModOf(file string, mods sxMods) string { return sxOr(sxOwner(file, mods), "(unowned)") }
 
 // mapSizes indexes the build's symbols by name and gives a text symbol's size: the distance to the next one.
-func mapSizes(addrs []mapAddr) (map[string][]mapAddr, func(uint32) int) {
-	byName := map[string][]mapAddr{}
+func mapSizes(addrs mapAddrs) (sxAddrMap, func(uint32) int) {
+	byName := sxAddrMap{}
 	var text []uint32
 	for _, a := range addrs {
 		byName[a.name] = append(byName[a.name], a)
@@ -298,7 +297,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	if man.Tag != "" && man.Tag != rq.Tag {
 		return nil, ef("the manifest %s is of build %q, not %q: refusing to mix the symbols of two builds", rq.JSON, man.Tag, rq.Tag)
 	}
-	var files map[string]string
+	var files sxStrMap
 	var err error
 	if rq.WorkTree || man.Commit == "" {
 		files, err = mapSourceFromDisk(rq.Root)
@@ -310,8 +309,8 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		short := man.Commit[:min(12, len(man.Commit))]
 		res.Source = "commit " + short
 		if files, err = mapSourceFromGit(ctx, rq.Root, man.Commit); err != nil {
-			first, _, _ := strings.Cut(err.Error(), "\n")
-			res.Notes = append(res.Notes, fmt.Sprintf("commit %s is not in this repository (%v): the source is the working tree, which may differ from the xbe", short, first))
+			first, _, _ := sxCut(err.Error(), "\n")
+			res.Notes = append(res.Notes, sxSf("commit %s is not in this repository (%v): the source is the working tree, which may differ from the xbe", short, first))
 			files, err = mapSourceFromDisk(rq.Root)
 			res.Source = "the working tree of " + rq.Root + " (not the build's commit)"
 		}
@@ -334,10 +333,10 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	ix := sxBuild(files)
 
 	// symbols of the build
-	var addrs []mapAddr
+	var addrs mapAddrs
 	for _, f := range []struct {
 		p  string
-		fn func(string) []mapAddr
+		fn func(string) mapAddrs
 	}{{rq.Nm, mapParseNm}, {rq.Map, mapParseNasm}} {
 		if f.p != "" {
 			raw, err := os.ReadFile(f.p)
@@ -347,7 +346,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			addrs = append(addrs, f.fn(string(raw))...)
 		}
 	}
-	bindAddrs := func(list []mapAddr, textOnly bool) (uint32, string) {
+	bindAddrs := func(list mapAddrs, textOnly bool) (uint32, string) {
 		var cands []uint32
 		for _, a := range list {
 			if !textOnly || a.isText() {
@@ -358,15 +357,15 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			return 0, ""
 		}
 		slices.Sort(cands)
-		parts := make([]string, len(cands))
+		parts := make(sxStrs, len(cands))
 		for i, c := range cands {
-			parts[i] = fmt.Sprintf("0x%08x", c)
+			parts[i] = sxSf("0x%08x", c)
 		}
-		return cands[0], strings.Join(parts, "|")
+		return cands[0], sxJoin(parts, "|")
 	}
 	byName, sizeOf := mapSizes(addrs)
 	syms := make([]*mapSym, len(ix.Syms))
-	used := map[string]bool{}
+	used := sxSet{}
 	for i, s := range ix.Syms {
 		ms := &mapSym{sxSym: s, Module: mapModOf(s.File, mods)}
 		ms.Desc, ms.Described = mapDescribed(descs, "function:"+s.File+":"+s.Name)
@@ -379,16 +378,16 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	}
 	res.Syms = len(syms)
 	// a data cell is bound by name too (the linked C module is one text blob: nm marks most data `t`)
-	gaddr := make([]string, len(ix.Globals))
+	gaddr := make(sxStrs, len(ix.Globals))
 	for i, g := range ix.Globals {
 		if _, text := bindAddrs(byName[g.Name], false); text != "" {
 			used[g.Name] = true
 			gaddr[i] = text
 		}
 	}
-	seenNm := map[string]bool{}
+	seenNm := sxSet{}
 	for _, a := range addrs {
-		if !used[a.name] && !strings.Contains(a.name, ".") && !seenNm[a.name] {
+		if !used[a.name] && !sxContains(a.name, ".") && !seenNm[a.name] {
 			seenNm[a.name] = true
 			res.NmOnly++
 		}
@@ -409,21 +408,21 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	// modules
 	type modInfo struct {
 		name                   string
-		files                  []string
+		files                  sxStrs
 		funcs, labels, globals int
 		bytes                  int
-		out, in                map[string]int // module -> calls
+		out, in                sxIntMap // module -> calls
 		outSyms                []edge
 		offEntry               int
-		knobs                  []sxKnob
+		knobs                  sxKnobs
 	}
-	order := []string{}
+	var order sxStrs
 	mi := map[string]*modInfo{}
 	get := func(n string) *modInfo {
 		if m, ok := mi[n]; ok {
 			return m
 		}
-		m := &modInfo{name: n, out: map[string]int{}, in: map[string]int{}}
+		m := &modInfo{name: n, out: sxIntMap{}, in: sxIntMap{}}
 		mi[n] = m
 		order = append(order, n)
 		return m
@@ -460,14 +459,15 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		}
 	}
 	for _, k := range sxControls(ix, mods) {
-		get(k.Module).knobs = append(get(k.Module).knobs, k)
+		m := get(k.Module)
+		m.knobs = append(m.knobs, k)
 	}
 	res.Modules = len(order)
 
 	// drafts: every symbol, file and module without an owner text
-	var drafts []string
+	var drafts sxStrs
 	draft := func(id, kind, owner, agent string) {
-		drafts = append(drafts, strings.Join([]string{id, kind, mapCell(owner), mapCell(agent)}, "\t"))
+		drafts = append(drafts, sxJoin(sxStrs{id, kind, mapCell(owner), mapCell(agent)}, "\t"))
 	}
 	for _, m := range mods {
 		if _, ok := mapDescribed(descs, "module:"+m.Name); !ok {
@@ -487,7 +487,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			draft("file:"+f, "file", purpose, "")
 		}
 	}
-	seenID := map[string]bool{}
+	seenID := sxSet{}
 	for _, s := range syms {
 		if id := "function:" + s.File + ":" + s.Name; !seenID[id] {
 			seenID[id] = true
@@ -499,7 +499,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	res.Missing = len(drafts)
 
 	// ---- write ----
-	out := cmp.Or(rq.Out, fp(rq.Root, "builds", "codemap", rq.Tag))
+	out := sxOr(rq.Out, fp(rq.Root, "builds", "codemap", rq.Tag))
 	res.Dir = filepath.ToSlash(out)
 	res.Entry = res.Dir + "/" + mapEntryName
 	tmp := out + ".tmp"
@@ -538,7 +538,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	write("CALLS.tsv", sb.String())
 	// DRAFT_DESCRIPTIONS.tsv
 	slices.Sort(drafts)
-	write("DRAFT_DESCRIPTIONS.tsv", "id\tkind\towner_text\tagent_text\n"+strings.Join(drafts, "\n")+map[bool]string{true: "\n", false: ""}[len(drafts) > 0])
+	write("DRAFT_DESCRIPTIONS.tsv", "id\tkind\towner_text\tagent_text\n"+sxJoin(drafts, "\n")+map[bool]string{true: "\n", false: ""}[len(drafts) > 0])
 
 	// module pages
 	byModule := map[string][]*mapSym{}
@@ -570,7 +570,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 			pf(&b, "%d call edges, %d of them into a symbol that is not an entry point of the callee.\n\n", len(m.outSyms), m.offEntry)
 			ws("| module | calls | called by this module |\n|---|---|---|\n")
 			for _, o := range sortedStrKeys(m.out) {
-				var names []string
+				var names sxStrs
 				for _, e := range m.outSyms {
 					if e.to.Module == o && !slices.Contains(names, e.to.Name) {
 						names = append(names, e.to.Name)
@@ -579,7 +579,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 				slices.Sort(names)
 				more := ""
 				if len(names) > 12 {
-					more = fmt.Sprintf(" and %d more", len(names)-12)
+					more = sxSf(" and %d more", len(names)-12)
 					names = names[:12]
 				}
 				pf(&b, "| [%s](%s.md) | %d | %s%s |\n", o, o, m.out[o], mapCodeList(names), more)
@@ -611,9 +611,9 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		ws("\n## Functions\n\nAddress and bytes are from the build's symbols; bytes is the distance to the next symbol. A symbol with no address is not in this build (compiled out, or inlined).\n\n")
 		ws("| symbol | address | bytes | where | what it does |\n|---|---|---|---|---|\n")
 		list := byModule[name]
-		slices.SortStableFunc(list, func(a, b *mapSym) int { return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line)) })
+		slices.SortStableFunc(list, func(a, b *mapSym) int { return sxOr(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line)) })
 		for _, s := range list {
-			pf(&b, "| `%s` | %s | %s | %s:%d | %s |\n", s.Name, cmp.Or(s.AddrText, "-"), s.bytesText(), s.File, s.Line, mapMD(mapDescText(s)))
+			pf(&b, "| `%s` | %s | %s | %s:%d | %s |\n", s.Name, sxOr(s.AddrText, "-"), s.bytesText(), s.File, s.Line, mapMD(mapDescText(s)))
 		}
 		write("modules/"+name+".md", b.String())
 	}
@@ -622,8 +622,8 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 	var b strings.Builder
 	ws := b.WriteString
 	pf(&b, "# Code map of build %s\n\n", rq.Tag)
-	flav := cmp.Or(man.Flags.Flavour, "?")
-	pf(&b, "- Build: `%s`, %s flavour, optimization %s, commit `%s`%s, built %s\n", rq.Tag, flav, cmp.Or(man.Flags.Opt, "-"), cmp.Or(man.Describe, "-"), map[bool]string{true: " (dirty)", false: ""}[man.Dirty], cmp.Or(man.Built, "-"))
+	flav := sxOr(man.Flags.Flavour, "?")
+	pf(&b, "- Build: `%s`, %s flavour, optimization %s, commit `%s`%s, built %s\n", rq.Tag, flav, sxOr(man.Flags.Opt, "-"), sxOr(man.Describe, "-"), map[bool]string{true: " (dirty)", false: ""}[man.Dirty], sxOr(man.Built, "-"))
 	if man.CaveSize > 0 {
 		pf(&b, "- Cave: %d of %d bytes used\n", man.CaveUsed, man.CaveSize)
 	}
@@ -673,7 +673,7 @@ func mapMD(s string) string {
 	return mapRep(s, "|", "\\|")
 }
 
-func mapCodeList(names []string) string { return "`" + strings.Join(names, "`, `") + "`" }
+func mapCodeList(names sxStrs) string { return "`" + sxJoin(names, "`, `") + "`" }
 
 // mapDescText is the owner text of a symbol, else its source comment (marked as a draft).
 func mapDescText(s *mapSym) string {
