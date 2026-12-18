@@ -1,0 +1,189 @@
+/* gov_contract.h -- canonical `governor` lever & plan contract types
+ * (#477 Backbone Phase B4a).
+ *
+ * Standalone C11 header: no Halo/occ.c internal dependencies, so strict
+ * layer objects and the occ.c unity build can both include it cleanly.
+ * Header-only and not yet wired into release code: 0 B release/playtest/dev.
+ *
+ * Contract source: docs/modules/backbone.md S3.5 (cost judgment,
+ * owner-weighted visual/gameplay shed order, single `const gov_plan_t *`
+ * read by Phase B4b ASM glue 42_gov_glue_ab.asm, 47_waits_limiter.asm,
+ * 53_cpu_levers.asm), S4.2 (memory wins OOM precedence; owner settings
+ * bound governor range), and S5 (invalid plans fail closed).
+ *
+ * No bitfields (Rule T5); explicit fixed-width types and explicit
+ * reserved padding pin every layout below with _Static_assert so ASM
+ * glue can rely on exact byte offsets. Enum fields are stored as
+ * uint8_t, matching src/mem_contract.h, so struct layouts never depend
+ * on the compiler's enum size.
+ */
+#ifndef H7_GOV_CONTRACT_H
+#define H7_GOV_CONTRACT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* Fixed number of canonical governor levers (matches H720_RATE in
+ * docs/modules/governor.md: rad|dec|res|shd|geaa|ip|ptl|tl|ai). */
+#define GOV_LEVER_COUNT 9u
+
+/* Canonical governor lever identifiers, dense from 0. Kept free of a
+ * sentinel *_COUNT enumerator so -Wswitch-enum enforces exhaustive
+ * handling over the real levers only. */
+typedef enum gov_lever_id_e {
+	GOV_LEV_RAD = 0,  /* radial / draw-distance lever */
+	GOV_LEV_DEC = 1,  /* decal LOD / overlap limit (D-arch-126/146) */
+	GOV_LEV_RES = 2,  /* dynamic render resolution */
+	GOV_LEV_SHD = 3,  /* shadow quality / batching */
+	GOV_LEV_GEAA = 4, /* GEAA anti-aliasing */
+	GOV_LEV_IP = 5,   /* interpolation toggle */
+	GOV_LEV_PTL = 6,  /* particles */
+	GOV_LEV_TL = 7,   /* transparency / lights */
+	GOV_LEV_AI = 8    /* AI / CPU-side tick work */
+} gov_lever_id_t;
+
+/* Reason a governor lever or plan is reducing quality below stock.
+ * NONE is the zero value so a cleared struct never claims a shed. */
+typedef enum gov_shed_reason_e {
+	GOV_SHED_NONE = 0,         /* full quality; no active reduction */
+	GOV_SHED_GPU_BOUND = 1,    /* completed GPU span over target */
+	GOV_SHED_CPU_BOUND = 2,    /* CPU busy time over target */
+	GOV_SHED_MEM_PRESSURE = 3, /* OOM precedence: memory wins (S4.2) */
+	GOV_SHED_OWNER_CAP = 4     /* bounded by explicit owner menu setting */
+} gov_shed_reason_t;
+
+/* Per-lever configuration and current decision inside gov_plan_t.
+ * visual_weight and gameplay_weight carry tunable owner impact weights
+ * used to order sheds (lower weight sheds first); they are never
+ * hardcoded inside this header. `flags` is opaque to this header and
+ * reserved for Phase B4b glue negotiation. */
+typedef struct gov_lever_cfg_s {
+	uint8_t lever_id;         /* gov_lever_id_t */
+	uint8_t owner_max_step;   /* owner ceiling; governor cannot exceed */
+	uint8_t current_step;     /* active step: 0 = full, <= owner_max_step */
+	uint8_t shed_reason;      /* gov_shed_reason_t */
+	uint16_t visual_weight;   /* tunable owner visual-impact weight */
+	uint16_t gameplay_weight; /* tunable owner gameplay-impact weight */
+	uint32_t est_saving_us;   /* predicted saving per step (pf_tsc_us) */
+	uint32_t flags;           /* opaque glue bits, not validated */
+} gov_lever_cfg_t;
+
+/* Immutable per-window / per-frame plan published by `governor` and
+ * read by `scheduler`, `frame`, and Phase B4b ASM glue through a
+ * single `const gov_plan_t *` pointer instead of scattered globals.
+ * res_target_w and res_target_h are either both 0 (stock/unchanged)
+ * or both > 0. `reserved` must be 0. */
+typedef struct gov_plan_s {
+	uint32_t seq;                          /* monotonic plan seq; 0 = none */
+	uint32_t frame_id;                     /* frame snapshot responded to */
+	uint32_t target_frame_us;              /* target frame budget (us) */
+	uint32_t res_target_w;                 /* 0 = unchanged, else > 0 */
+	uint32_t res_target_h;                 /* 0 = unchanged, else > 0 */
+	uint8_t active_shed_reason;            /* gov_shed_reason_t */
+	uint8_t mem_pressure;                  /* non-zero = memory pressure */
+	uint8_t lever_count;                   /* populated levers[] count */
+	uint8_t reserved;                      /* must be 0 */
+	gov_lever_cfg_t levers[GOV_LEVER_COUNT]; /* per-lever cfg & step */
+} gov_plan_t;
+
+/* Pinned ABI layout assertions (identical on 32-bit i686 & 64-bit host). */
+_Static_assert(sizeof(gov_lever_cfg_t) == 16, "gov_lever_cfg_t layout");
+_Static_assert(offsetof(gov_lever_cfg_t, lever_id) == 0,
+	       "gov_lever_cfg_t.lever_id offset");
+_Static_assert(offsetof(gov_lever_cfg_t, owner_max_step) == 1,
+	       "gov_lever_cfg_t.owner_max_step offset");
+_Static_assert(offsetof(gov_lever_cfg_t, current_step) == 2,
+	       "gov_lever_cfg_t.current_step offset");
+_Static_assert(offsetof(gov_lever_cfg_t, shed_reason) == 3,
+	       "gov_lever_cfg_t.shed_reason offset");
+_Static_assert(offsetof(gov_lever_cfg_t, visual_weight) == 4,
+	       "gov_lever_cfg_t.visual_weight offset");
+_Static_assert(offsetof(gov_lever_cfg_t, gameplay_weight) == 6,
+	       "gov_lever_cfg_t.gameplay_weight offset");
+_Static_assert(offsetof(gov_lever_cfg_t, est_saving_us) == 8,
+	       "gov_lever_cfg_t.est_saving_us offset");
+_Static_assert(offsetof(gov_lever_cfg_t, flags) == 12,
+	       "gov_lever_cfg_t.flags offset");
+
+_Static_assert(sizeof(gov_plan_t) == 168, "gov_plan_t layout");
+_Static_assert(offsetof(gov_plan_t, seq) == 0, "gov_plan_t.seq offset");
+_Static_assert(offsetof(gov_plan_t, frame_id) == 4,
+	       "gov_plan_t.frame_id offset");
+_Static_assert(offsetof(gov_plan_t, target_frame_us) == 8,
+	       "gov_plan_t.target_frame_us offset");
+_Static_assert(offsetof(gov_plan_t, res_target_w) == 12,
+	       "gov_plan_t.res_target_w offset");
+_Static_assert(offsetof(gov_plan_t, res_target_h) == 16,
+	       "gov_plan_t.res_target_h offset");
+_Static_assert(offsetof(gov_plan_t, active_shed_reason) == 20,
+	       "gov_plan_t.active_shed_reason offset");
+_Static_assert(offsetof(gov_plan_t, mem_pressure) == 21,
+	       "gov_plan_t.mem_pressure offset");
+_Static_assert(offsetof(gov_plan_t, lever_count) == 22,
+	       "gov_plan_t.lever_count offset");
+_Static_assert(offsetof(gov_plan_t, reserved) == 23,
+	       "gov_plan_t.reserved offset");
+_Static_assert(offsetof(gov_plan_t, levers) == 24,
+	       "gov_plan_t.levers offset");
+
+/* Fail-closed per-lever validation (backbone.md S5): non-null, enum
+ * fields in bounds, and current_step <= owner_max_step.
+ * Returns 1 when valid, 0 otherwise. Pure: mutates no state. */
+static inline int gov_lever_cfg_valid(const gov_lever_cfg_t *c)
+{
+	if (c == NULL)
+		return 0;
+	if (c->lever_id > (uint8_t)GOV_LEV_AI)
+		return 0;
+	if (c->shed_reason > (uint8_t)GOV_SHED_OWNER_CAP)
+		return 0;
+	if (c->current_step > c->owner_max_step)
+		return 0;
+	return 1;
+}
+
+/* Fail-closed plan validation (backbone.md S5): non-null, reserved == 0,
+ * active_shed_reason in bounds, lever_count <= GOV_LEVER_COUNT,
+ * res_target_w/h either both 0 or both > 0, and every populated
+ * levers[0..lever_count-1] entry passes gov_lever_cfg_valid().
+ * Returns 1 when valid, 0 otherwise. Pure: mutates no state. */
+static inline int gov_plan_valid(const gov_plan_t *p)
+{
+	uint8_t i;
+
+	if (p == NULL)
+		return 0;
+	if (p->reserved != 0u)
+		return 0;
+	if (p->active_shed_reason > (uint8_t)GOV_SHED_OWNER_CAP)
+		return 0;
+	if (p->lever_count > (uint8_t)GOV_LEVER_COUNT)
+		return 0;
+	if ((p->res_target_w == 0u) != (p->res_target_h == 0u))
+		return 0;
+	for (i = 0u; i < p->lever_count; i++) {
+		if (!gov_lever_cfg_valid(&p->levers[i]))
+			return 0;
+	}
+	return 1;
+}
+
+/* 1 when a valid plan is actively shedding (either active_shed_reason is
+ * non-NONE or at least one populated lever has current_step > 0), 0 when
+ * at full quality or invalid. Pure: mutates no state. */
+static inline int gov_plan_is_shedding(const gov_plan_t *p)
+{
+	uint8_t i;
+
+	if (!gov_plan_valid(p))
+		return 0;
+	if (p->active_shed_reason != (uint8_t)GOV_SHED_NONE)
+		return 1;
+	for (i = 0u; i < p->lever_count; i++) {
+		if (p->levers[i].current_step > 0u)
+			return 1;
+	}
+	return 0;
+}
+
+#endif /* H7_GOV_CONTRACT_H */
