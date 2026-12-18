@@ -3,7 +3,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -12,13 +11,14 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 && heavyCmds[os.Args[1]] {
-		release := acquireGateLock(os.Stderr, os.Args[1])
-		code := realMain(os.Args[1:], os.Stdout, os.Stderr)
+	args := os.Args[1:]
+	if len(args) > 0 && heavyCmds[args[0]] && registry[args[0]] != nil && (len(args) == 1 || args[1] != "--help" && args[1] != "-h") {
+		release := acquireGateLock(os.Stderr, args[0])
+		code := realMain(args, os.Stdout, os.Stderr)
 		release()
 		os.Exit(code)
 	}
-	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(realMain(args, os.Stdout, os.Stderr))
 }
 
 // clk is the process clock; tests replace it.
@@ -26,23 +26,18 @@ var clk Clock = realClock{}
 
 func realMain(args []string, out, errw io.Writer) int {
 	c := &Ctx{Out: out, Err: errw}
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+	switch {
+	case len(args) == 0 || args[0] == "--help" || args[0] == "-h" || len(args) == 1 && args[0] == "help":
 		printRootHelp(out)
 		return ExitPass
-	}
-	if args[0] == "help" {
-		if len(args) == 1 {
-			printRootHelp(out)
-			return ExitPass
-		}
+	case args[0] == "help":
 		return printHelpFor(out, errw, args[1])
-	}
-	if args[0] == "test" && !(len(args) == 2 && (args[1] == "--help" || args[1] == "-h")) {
+	case args[0] == "test" && (len(args) != 2 || args[1] != "--help" && args[1] != "-h"):
 		return runGoTest(c, args[1:]) // go test's own flags are not h7's
 	}
 	cmd := registry[args[0]]
 	if cmd == nil {
-		fmt.Fprintf(errw, "h7: unknown command %q\n%s\n", args[0], "(see: h7 help)")
+		fmt.Fprintf(errw, "h7: unknown command %q\n(see: h7 help)\n", args[0])
 		return ExitRefused
 	}
 	fs := newCmdFlags(cmd)
@@ -51,11 +46,11 @@ func realMain(args []string, out, errw io.Writer) int {
 		run = cmd.Setup(fs)
 	}
 	pos, err := parseIntermixed(fs, args[1:])
-	if errors.Is(err, flag.ErrHelp) {
+	switch {
+	case err == flag.ErrHelp:
 		printCmdHelp(out, cmd, fs)
 		return ExitPass
-	}
-	if err != nil {
+	case err != nil:
 		fmt.Fprintf(errw, "h7 %s: %v\n(see: h7 help %s)\n", cmd.Name, err, cmd.Name)
 		return ExitRefused
 	}
@@ -63,9 +58,9 @@ func realMain(args []string, out, errw io.Writer) int {
 }
 
 func allIDs() string {
-	ids := make([]string, len(checks))
-	for i, c := range checks {
-		ids[i] = c.ID
+	var ids []string
+	for _, c := range checks {
+		ids = append(ids, c.ID)
 	}
 	return strings.Join(ids, " ")
 }

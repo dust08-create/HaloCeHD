@@ -28,8 +28,12 @@ func TestBenchCalcReleasePeakRAMMB(t *testing.T) {
 	ok(120, 32768, 0xFFFFFFFF, 1024, 4<<20, 0)
 	// dv_avail_min == 0 is a real OOM peak (128 MiB used), NOT unset: 128 - 4 = 124.
 	ok(124, 32768, 0, 4096, 4<<20, 0)
+	// dv_avail_tot == 0 is a bad symbol read, never an assumed 128 MiB total.
+	if got, err := calcReleasePeakRAMMB(0, 2560, 3000, 0, 0); err == nil {
+		t.Fatalf("dv_avail_tot == 0: want error, got %.2f", got)
+	}
 	// Impossible readings are errors, not a silent 0 MB: used <= dev, avail > tot.
-	for _, c := range [][3]uint32{{0, 32768, 1 << 20}, {32768, 40000, 0}} { // tot==0 defaults to 32768
+	for _, c := range [][3]uint32{{32768, 32768, 1 << 20}, {32768, 40000, 0}} {
 		if got, err := calcReleasePeakRAMMB(c[0], c[1], c[1], c[2], 0); err == nil {
 			t.Fatalf("%v: want error, got %.2f", c, got)
 		}
@@ -357,6 +361,12 @@ func TestBenchAutoHeadSHAAndSaveReceipt(t *testing.T) {
 	if code != ExitOK || !strings.Contains(out, "receipt saved: "+filepath.Join(state, "receipts", "abc12345.json")) {
 		t.Fatalf("human receipt line: exit %d\n%s", code, out)
 	}
+	// --save-receipt with no head_sha (explicit or auto-detected) refuses up front.
+	benchGitSHA = func() string { return "" }
+	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--save-receipt", "--json")
+	if code != ExitRefused || !strings.Contains(out+errs, "--save-receipt requires a head_sha") {
+		t.Fatalf("empty head_sha + --save-receipt: exit %d\n%s\n%s", code, out, errs)
+	}
 }
 
 func TestSaveBenchReceiptDirs(t *testing.T) {
@@ -371,15 +381,37 @@ func TestSaveBenchReceiptDirs(t *testing.T) {
 	if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), `"ok": true`) {
 		t.Fatalf("receipt body: %s %v", b, err)
 	}
+	// Atomic replace: overwriting leaves only the final receipt, no temp file.
+	if p, err = saveBenchReceipt("abc12345", M{"ok": false}); err != nil {
+		t.Fatalf("overwrite receipt: %v", err)
+	}
+	if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), `"ok": false`) {
+		t.Fatalf("overwritten receipt body: %s %v", b, err)
+	}
+	if ents, err := os.ReadDir(filepath.Dir(p)); err != nil || len(ents) != 1 {
+		t.Fatalf("receipt dir must hold only the final file: %v %v", ents, err)
+	}
 	t.Setenv("LOCALAPPDATA", "")
 	if _, err := saveBenchReceipt("abc12345", M{}); err == nil {
 		t.Fatalf("no H7_STATE or LOCALAPPDATA must error")
 	}
-	t.Setenv("H7_STATE", t.TempDir())
-	for _, sha := range []string{"../escape", `a\b`, ".."} {
+	state := t.TempDir()
+	t.Setenv("H7_STATE", state)
+	for _, sha := range []string{"", " ", "a b", "a\tb", "a:b", "a\x00b", ".", "..", "../escape", `a\b`, "a/b"} {
 		if _, err := saveBenchReceipt(sha, M{}); err == nil {
 			t.Errorf("head_sha %q must not become a path", sha)
 		}
+	}
+	// A failed rename (destination is a directory) cleans up its temp file.
+	dir := filepath.Join(state, "receipts")
+	if err := os.MkdirAll(filepath.Join(dir, "blocked.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saveBenchReceipt("blocked", M{}); err == nil {
+		t.Fatal("rename onto a directory must fail")
+	}
+	if ents, err := os.ReadDir(dir); err != nil || len(ents) != 1 || ents[0].Name() != "blocked.json" {
+		t.Fatalf("failed receipt left temp files: %v %v", ents, err)
 	}
 }
 

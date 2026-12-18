@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"maps"
@@ -101,13 +102,12 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
 			return func(c *Ctx, pos []string) int {
 				usage := func(msg string) int { return c.Refuse("usage", msg) }
-				if len(pos) > 0 {
+				switch {
+				case len(pos) > 0:
 					return usage("bench takes flags only (see: xbx bench --help)")
-				}
-				if *samples < 1 || *frames < 1 || *ramCap <= 0 {
+				case *samples < 1 || *frames < 1 || *ramCap <= 0:
 					return usage("--samples and --frames must be >= 1, --ram-cap-mb > 0")
-				}
-				if (*baseXBE == "") != (*headXBE == "") {
+				case (*baseXBE == "") != (*headXBE == ""):
 					return usage("give both --base and --head for A/B mode, or neither")
 				}
 				funcs, err := hitCoverList(*coverFuncs, *coverFile)
@@ -116,6 +116,10 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				}
 				if len(funcs) > 0 && *headXBE == "" {
 					return usage("--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
+				}
+				*headSHA = benchSHA(*headSHA)
+				if *saveReceipt && *headSHA == "" {
+					return usage("--save-receipt requires a head_sha (give --head-sha)")
 				}
 				rows, err := loadScenes()
 				if err != nil {
@@ -143,14 +147,16 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				rems := [2]string{devRoot + "/xbx/bench_base.xbe", devRoot + "/xbx/bench_head.xbe"}
 				srcs := [2]string{*baseXBE, *headXBE}
 				ab := *baseXBE != ""
-				var putFiles []PutFile
-				var ftags [2]string
-				var arm *hitArm
+				var (
+					putFiles []PutFile
+					ftags    [2]string
+					arm      *hitArm
+				)
 				if ab {
 					for i, src := range srcs {
 						ftag := xbeTag(src)
 						if ftag == "" {
-							return c.Refuse("bad-file", fmt.Sprintf("%s: want a .xbe file", src))
+							return c.Refuse("bad-file", src+": want a .xbe file")
 						}
 						if has, known := buildHasLink(ftag); !has {
 							return c.Refuse("no-link", noLinkMsg(ftag, known))
@@ -172,7 +178,6 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						putFiles = append(putFiles, fl...)
 					}
 				}
-				*headSHA = benchSHA(*headSHA)
 				return c.withSession(func(s *Session) int {
 					if ab {
 						var rot []string
@@ -221,7 +226,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						}
 						return nil
 					}
-					var cover string
+					var cover, baseTag, headTag string
 					ran := map[string]bool{}
 					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M) int {
 						c.Detail = detail
@@ -231,7 +236,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						}
 						maps.Copy(m, extra)
 						note, rerr := "", error(nil)
-						if *saveReceipt && *headSHA != "" {
+						if *saveReceipt {
 							var p string
 							if p, rerr = saveBenchReceipt(*headSHA, m); rerr == nil {
 								m["receipt_path"], note = p, "receipt saved: "+p+"\n"
@@ -264,7 +269,6 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						return emit(fmt.Sprintf("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra)
 					}
 					baseAcc := make([]sceneAcc, len(targets))
-					var baseTag, headTag string
 					accs := [2][]sceneAcc{baseAcc, headAcc}
 					tags := [2]*string{&baseTag, &headTag}
 					for i := range *samples {
@@ -315,7 +319,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						addList := func(k string, l []string) {
 							if len(l) > 0 {
 								extra[k] = l
-								cover += fmt.Sprintf("%s: %s\n", k, strings.Join(l, ","))
+								cover += k + ": " + strings.Join(l, ",") + "\n"
 							}
 						}
 						addList("missed_funcs", missed)
@@ -405,18 +409,15 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 
 // calcReleasePeakRAMMB computes Release peak RAM in MiB: total - avail_min*4K - (dv_mem + dv_img).
 func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) (float64, error) {
-	if tot == 0 {
-		tot = 32768 // 128 MiB in 4 KiB pages
-	}
 	avail := availMin
 	if avail == 0xFFFFFFFF {
 		avail = availNow
 	}
 	used, dev := int64(tot-avail)*4096, int64(dvMem)+int64(dvImg)
-	if avail > tot || used <= dev {
-		return 0, fmt.Errorf("impossible RAM reading: tot=%d avail=%d dv_mem+dv_img=%d", tot, avail, dev)
+	if tot == 0 || avail > tot || used <= dev {
+		return 0, fmt.Errorf("impossible RAM reading: dv_avail_tot=%d avail=%d dv_mem+dv_img=%d", tot, avail, dev)
 	}
-	return float64(used-dev) / (1024 * 1024), nil
+	return float64(used-dev) / (1 << 20), nil
 }
 
 func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap float64) BenchBuild {
@@ -427,9 +428,8 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 			return
 		}
 		slices.Sort(v)
-		slices.Sort(m)
 		if len(m) > 1 {
-			n = m[len(m)-1] - m[0]
+			n = slices.Max(m) - slices.Min(m)
 		}
 		return pct(v, 50), pct(v, 95), n
 	}
@@ -454,11 +454,10 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 
 // benchGitSHA is git's short HEAD, or "" outside a checkout (tests stub it).
 var benchGitSHA = func() string {
-	b, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output()
-	if err != nil {
-		return ""
+	if b, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output(); err == nil {
+		return strings.TrimSpace(string(b))
 	}
-	return strings.TrimSpace(string(b))
+	return ""
 }
 
 // benchSHA is the explicit --head-sha, else the auto-detected one.
@@ -469,10 +468,10 @@ func benchSHA(flag string) string {
 	return benchGitSHA()
 }
 
-// saveBenchReceipt writes m as indented JSON to receipts/<sha>.json under $H7_STATE,
-// else %LOCALAPPDATA%/h7/state, and returns the path.
+// saveBenchReceipt atomically writes m as indented JSON to receipts/<sha>.json under
+// $H7_STATE, else %LOCALAPPDATA%/h7/state, and returns the path.
 func saveBenchReceipt(sha string, m M) (string, error) {
-	if strings.ContainsAny(sha, `/\`) || sha == "." || sha == ".." {
+	if sha == "" || sha == "." || sha == ".." || strings.ContainsAny(sha, "/\\:\x00 \t\r\n\v\f") {
 		return "", fmt.Errorf("head_sha %q is not a file name", sha)
 	}
 	dir, la := os.Getenv("H7_STATE"), os.Getenv("LOCALAPPDATA")
@@ -485,14 +484,24 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 		return "", fmt.Errorf("no $H7_STATE or %%LOCALAPPDATA%% to save the receipt under")
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
+	if err == nil {
+		err = os.MkdirAll(dir, 0o755)
+	}
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	f, err := os.CreateTemp(dir, ".receipt-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(f.Name())
+	f.Chmod(0o644)
+	_, err = f.Write(append(b, '\n'))
+	if err = errors.Join(err, f.Close()); err != nil {
 		return "", err
 	}
 	p := filepath.Join(dir, sha+".json")
-	return p, os.WriteFile(p, append(b, '\n'), 0o644)
+	return p, os.Rename(f.Name(), p)
 }
 
 func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB float64) string {
@@ -550,7 +559,7 @@ type hitArm struct {
 // hitCoverList reads --cover-funcs (a,b,c) and --cover-file: a JSON list, a JSON object with
 // "changed_funcs", or plain text with one name per line ('#' starts a comment).
 func hitCoverList(funcs, file string) ([]string, error) {
-	var l []string
+	var l, res []string
 	if file != "" {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -569,7 +578,6 @@ func hitCoverList(funcs, file string) ([]string, error) {
 			}
 		}
 	}
-	var res []string
 	for _, n := range append(strings.Split(funcs, ","), l...) {
 		if n = strings.TrimSpace(n); n != "" && !slices.Contains(res, n) {
 			res = append(res, n)
@@ -580,7 +588,7 @@ func hitCoverList(funcs, file string) ([]string, error) {
 
 // hitStrip drops GCC clone suffixes: foo.constprop.0, foo.isra.1, foo.part.2 all match foo.
 func hitStrip(sym string) string {
-	for _, s := range []string{".constprop.", ".isra.", ".part."} {
+	for _, s := range strings.Split(".constprop.,.isra.,.part.", ",") {
 		sym, _, _ = strings.Cut(sym, s)
 	}
 	return sym
@@ -588,10 +596,7 @@ func hitStrip(sym string) string {
 
 // hitDigest is the XBE section digest: SHA-1 over the raw size (u32 LE), then the raw bytes.
 func hitDigest(raw []byte) [20]byte {
-	h := sha1.New()
-	binary.Write(h, binary.LittleEndian, uint32(len(raw)))
-	h.Write(raw)
-	return [20]byte(h.Sum(nil))
+	return sha1.Sum(append(binary.LittleEndian.AppendUint32(nil, uint32(len(raw))), raw...))
 }
 
 // armHits writes an armed copy of xbe: each function in funcs starts with `call dv_hit_stub`
@@ -709,7 +714,9 @@ func (a *hitArm) mark(tbl []byte, ran map[string]bool) error {
 		if le.Uint32(e) != va {
 			return fmt.Errorf("dv_hit.e[%d].va = %#x, armed %#x", i, le.Uint32(e), va)
 		}
-		ran[a.Names[i]] = ran[a.Names[i]] || e[9] != 0
+		if e[9] != 0 {
+			ran[a.Names[i]] = true
+		}
 	}
 	return nil
 }
