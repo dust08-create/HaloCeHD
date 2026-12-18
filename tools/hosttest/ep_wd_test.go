@@ -99,6 +99,31 @@ int main(void) {
 	eq("boot_reset", mb.ep_state, EPWD_ST_ARMED);
 	eq("boot_clean", ep_wd_boot_check(&mb, 0, 300, &fseq, &fframe, &fstage, &fms), 0);
 
+	/* 8. Stale ARMED/PAUSED mailbox fails closed to IDLE when ep_wd_en == 0 */
+	ep_wd_en = 1;
+	ep_wd_init(&mb, 0, 100);
+	eq("stale_arm_pre", mb.ep_state, EPWD_ST_ARMED);
+	ep_wd_en = 0;
+	eq("stale_arm_boot", ep_wd_boot_check(&mb, 0, 200, &fseq, &fframe, &fstage, &fms), 0);
+	eq("stale_arm_st", mb.ep_state, EPWD_ST_IDLE);
+	eq("stale_arm_cmd", mb.cmd, EPWD_CMD_DISARM);
+	eq("stale_arm_to", mb.timeout_ms, 0);
+	eq("stale_arm_valid", ep_wd_valid(&mb), 1);
+
+	/* 9. Stale PAUSED mailbox fails closed to IDLE when ep_wd_en == 0 */
+	ep_wd_en = 1;
+	ep_wd_init(&mb, 0, 100);
+	ep_wd_set_cmd(&mb, EPWD_CMD_PAUSE_LOAD, 150);
+	eq("stale_pause_pre", mb.ep_state, EPWD_ST_PAUSED);
+	ep_wd_en = 0;
+	eq("stale_pause_boot", ep_wd_boot_check(&mb, 0, 300, &fseq, &fframe, &fstage, &fms), 0);
+	eq("stale_pause_st", mb.ep_state, EPWD_ST_IDLE);
+	eq("stale_pause_cmd", mb.cmd, EPWD_CMD_DISARM);
+
+	/* 10. IEEE 802.3 CRC-32 KAT over zeroed 52-byte payload (0x04..0x37) */
+	memset(&mb, 0, sizeof mb);
+	eq("crc_zero52", ep_wd_crc32(&mb), 0xCC2B0FB0u);
+
 	if (!fails) printf("TEST_EP_WD OK\n");
 	return fails ? 1 : 0;
 }

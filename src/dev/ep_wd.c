@@ -54,8 +54,10 @@ void ep_wd_init(struct h7_epwd_mailbox *m, u32 ac3_active, u32 now_ms)
     u32 i;
     u8 *b;
     if (!m) return;
+    m->magic = 0u;
+    ep_wd_barrier();
     b = (u8 *)m;
-    for (i = 0u; i < (u32)sizeof(*m); i++) b[i] = 0u;
+    for (i = 4u; i < (u32)sizeof(*m); i++) b[i] = 0u;
     if (ac3_active) {
         m->cmd = EPWD_CMD_DISARM;
         m->ep_state = EPWD_ST_AC3_SKIP;
@@ -82,14 +84,15 @@ void ep_wd_set_cmd(struct h7_epwd_mailbox *m, u32 cmd, u32 now_ms)
 {
     if (!m) return;
     if (m->ep_state == EPWD_ST_AC3_SKIP) return; /* fail-closed when 5.1 AC3 is active */
+    if ((cmd == EPWD_CMD_ARM || cmd == EPWD_CMD_PAUSE_LOAD) && !ep_wd_en) return;
+    m->magic = 0u;
+    ep_wd_barrier();
     if (cmd == EPWD_CMD_ARM) {
-        if (!ep_wd_en) return;
         m->cmd = EPWD_CMD_ARM;
         m->ep_state = EPWD_ST_ARMED;
         m->timeout_ms = H7_EPWD_TIMEOUT_MS;
         m->last_kick_ms = now_ms;
     } else if (cmd == EPWD_CMD_PAUSE_LOAD) {
-        if (!ep_wd_en) return;
         m->cmd = EPWD_CMD_PAUSE_LOAD;
         m->ep_state = EPWD_ST_PAUSED;
         m->timeout_ms = H7_EPWD_LOAD_TIMEOUT_MS;
@@ -107,6 +110,8 @@ void ep_wd_pet_mb(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 now_ms)
 {
     if (!ep_wd_en || !m) return;
     if (m->ep_state == EPWD_ST_AC3_SKIP || m->cmd == EPWD_CMD_DISARM) return;
+    m->magic = 0u;
+    ep_wd_barrier();
     m->seq++;
     m->frame = frame;
     m->stage = stage;
@@ -117,28 +122,28 @@ void ep_wd_pet_mb(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 now_ms)
 void ep_wd_disarm_mb(struct h7_epwd_mailbox *m)
 {
     if (!m) return;
+    m->magic = 0u;
+    ep_wd_barrier();
     m->cmd = EPWD_CMD_DISARM;
     if (m->ep_state != EPWD_ST_AC3_SKIP) m->ep_state = EPWD_ST_IDLE;
     m->timeout_ms = 0u;
-    m->magic = 0u;
-    ep_wd_barrier();
     ep_wd_st = m->ep_state;
 }
 
 u32 ep_wd_boot_check(struct h7_epwd_mailbox *m, u32 ac3_active, u32 now_ms,
                      u32 *out_seq, u32 *out_frame, u32 *out_stage, u32 *out_ms)
 {
+    u32 fired = 0u;
     if (!m) return 0u;
     if (ep_wd_valid(m) && m->ep_state == EPWD_ST_FIRED) {
         if (out_seq) *out_seq = m->fired_seq;
         if (out_frame) *out_frame = m->fired_frame;
         if (out_stage) *out_stage = m->fired_stage;
         if (out_ms) *out_ms = m->fired_ms;
-        ep_wd_init(m, ac3_active, now_ms);
-        return 1u;
+        fired = 1u;
     }
-    if (ep_wd_en || ac3_active) ep_wd_init(m, ac3_active, now_ms);
-    return 0u;
+    ep_wd_init(m, ac3_active, now_ms); /* always fail closed to IDLE when disabled */
+    return fired;
 }
 
 void ep_wd_pet(u32 frame, u32 stage, u32 now_ms)
