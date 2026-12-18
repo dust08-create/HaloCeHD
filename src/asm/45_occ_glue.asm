@@ -1685,13 +1685,9 @@ k_cone_edges:                                 ; hull edges (vertex pairs), 32
 k_box_edges:                                  ; AABB corner i = (x bit0, y bit1, z bit2)
              db 0,1, 2,3, 4,5, 6,7, 0,2, 1,3, 4,6, 5,7, 0,4, 1,5, 2,6, 3,7
 ALIGN 4
-lsc_cone_e:  dd 0                             ; rendered light entry (0 = no cone bound)
+; the lsc_* / g_lgt_* light state sphere_scissor shares is C now (src/lights.c, aliases in 43_lights.asm, #55)
 lsc_wp:      dd 0, 0, 0                       ; world point scratch
 lsc_ss:      dd 0
-lsc_tidx:    dd 0
-lsc_tn:      dd 0
-lsc_tvb:     dd 0
-lsc_tstr:    dd 0
 lsc_ti:      dd 0
 lsc_rr:      dd 0
 lsc_pn:      dd 0
@@ -1701,17 +1697,8 @@ lsc_ux1:     dd 0
 lsc_uy0:     dd 0
 lsc_uy1:     dd 0
 lsc_tedge:   times 24 db 0
-lsc_tskip:   db 0
-lsc_tcur:    db 0
-lsc_omni:    db 0
              align 4
-lsc_rent:    dd 0
-lsc_rsave:   dd 0
 g_lgt_mr:    db 1                             ; governor multi-rect light scissor, always on (internal switch)
-g_lgt_nst:   db 1                             ; governor spot lights at the camera drawn stock, always on
-lsc_mused:   db 0                             ; 8 windows in use (multi-rect / sky bands)
-g_lgt_cur:   db 0                             ; a light's receivers are drawing
-g_lgt_live:  db 1                             ; (A/B, no hotkey since always 1)
              align 4
 LSC_MK      equ 8                             ; boxes kept per light draw
 lsc_mn:      dd 0
@@ -1720,32 +1707,14 @@ lsc_uarea:   dd 0
 lsc_marea:   dd 0
 g_lgt_multi: dd 0                             ; light draws scissored by >1 rect (frame)
 g_lgt_last_m: dd 0
-g_lgt_near:  dd 0                             ; governor spot-light draws left stock (camera at the light)
 g_lgt_last_n: dd 0
 k_lgt_near2: dd 36.0                          ; (6 world units)^2 from the light origin
-lsc_lst:     times 0x44 db 0                  ; light clip volume (shadow-struct layout)
-lsc_ltab:    dd 0, -1.0, 0,  0, 1.0, 0,  4, -1.0, 0,  4, 1.0, 0,  8, 1.0, 0,  8, -1.0, 0
-lsc_lc:      dd 0
-lsc_lr:      dd 0
-lsc_ck0:     dd 0
-lsc_csin:    dd 0
 g_lsc_hemi:  dd 0
 k_hemi_max:  dd 1.5900                       ; 91.1 deg
-k_lgt_m:     dd 1.02
-k_lgt_back:  dd 0.02
-k_lgt_axes:  dd 1.0, 0, 0,  0, 1.0, 0,  0, 0, 1.0
-g_lgt_tn:    dd 0
 g_lgt_tc:    dd 0
-g_lgt_skipd: dd 0
-g_lgt_tcyc:  dd 0
 g_lgt_last_t: dd -1
 g_lgt_last_k: dd 0
 g_lgt_last_us: dd 0                             ; a triangle rect (not the volume's) is set
-lsc_vact:    db 0
-lsc_oact:    db 0
-lsc_vrect:   dd 0, 0, 0, 0
-lsc_t0:      dd 0
-lsc_box:     db 0                             ; sphere_scissor mode: 0 sphere, 1 AABB (ESI = AABB), 4 light triangle clip
 ALIGN 4
 lsc_bnd:     dd 0
 lsc_bx0:     dd 0
@@ -1755,8 +1724,6 @@ lsc_by1:     dd 0
 lsc_h1:      dd 0
 lsc_h2:      dd 0
 lsc_rho:     dd 0
-lsc_cu:      dd 0, 0, 0
-lsc_cv:      dd 0, 0, 0
 lsc_cx0:     dd 0
 lsc_cx1:     dd 0
 lsc_cy0:     dd 0
@@ -1767,7 +1734,6 @@ lsc_vu:      dd 0, 0, 0, 0
 lsc_vv:      dd 0, 0, 0, 0
 lsc_c1:      dd 0, 0, 0, 0
 lsc_c2:      dd 0, 0, 0, 0
-g_lsc_cone:  dd 0                             ; spot lights bounded by the cone this frame
 g_lsc_last_k: dd 0
              align 4
 k_lsc_eps:   dd 0.0001
@@ -1785,13 +1751,11 @@ lsc_zf:      dd 0
 lsc_vy:      dd 0
 lsc_e0:      dd 0
 lsc_e1:      dd 0
-lsc_rect:    dd 0, 0, 0, 0                    ; D3DRECT x1 y1 x2 y2
 g_lsc_calls: dd 0                             ; light draws this frame
 g_lsc_sc:    dd 0                             ; ... evaluated (scissored or full)
 g_lsc_cov:   dd 0                             ; sum of screen % covered
 g_lsc_last_n: dd 0
 g_lsc_last_c: dd 0
-g_lsc_active: db 0
 ALIGN 4
 
 ; ---------------------------------------------------------------------------

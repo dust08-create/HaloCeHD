@@ -232,12 +232,8 @@ gov_busy:       dd 0
 
 gov_cap:        dd 33333
 gov_tmp:        dd 0
-gov_clip_budget: dd 0x7FFFFFFF
-g_clip_frame:   dd 0                      ; clip TSC used this frame
+; gov_clip_budget / g_clip_frame / g_gov_lv / g_gov_rs / g_cpu_bound / g_popts_eff are C now (src/lights.c, aliases in 43_lights.asm, #55)
 g_wait_all:     dd 0
-g_gov_lv:       dd 0
-g_gov_rs:       dd 1.0
-g_cpu_bound:    db 0
 k_gov_100:      dd 0.001
 ; stats_tier : pf_ov_sync (pf_ov.c: the menu's top level -> the live level st_lv, -> set_pstats on the DEV level), then g_gmark (GPU markers:
 ; not DEV = window begin + end only, DEV = all)
