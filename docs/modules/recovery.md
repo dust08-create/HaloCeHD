@@ -2,15 +2,15 @@
 
 ## Purpose
 
-The console-side half of the crash-proof recovery work (#763, design attempt 3). See [backbone.md](backbone.md) (Â§3.4) for the closed L1 module contract and strict dev/playtest-only release-strip invariant (**0 B text, data, BSS, and zero call sites in release builds**).
+The console-side half of the crash-proof recovery work (#763, design attempt 3). See [backbone.md](backbone.md) (Ã‚Â§3.4) for the closed L1 module contract and strict dev/playtest-only release-strip invariant (**0 B text, data, BSS, and zero call sites in release builds**).
 
 ## Owns
 
 Matches `docs/modules/modules.json` (all dev/playtest only, **0 B release**, no asm per D-arch-129):
-- `src/dev/rl.c` â€” H0 relaunch and opt-in register-snapshot probe harness (#764; dev flavour only per D-arch-245). Currently reached from `src/pf.c` (`pf_pmc_boot` â†’ `rl_boot`, transitional until Phase B1 moves the call to L0 `boot`/`kernel_init`) and `src/dev/telem.c` (`telem_net_tick` â†’ `rl_service` when `rl_req` is set).
-- `src/dev/crash_rec.h` â€” crash record layout/contract header (#987; dev/playtest only, 0 B release).
-- `src/dev/crumb.c` â€” post-mortem breadcrumb recording (#763/#987; dev/playtest only, 0 B release).
-- `src/dev/dbg_arena.h`, `src/dev/dbg_arena.c` â€” Tier 2 fail-closed diagnostic arena (#1020; dev/playtest only, 0 B release).
+- `src/dev/rl.c` Ã¢â‚¬â€ H0 relaunch and opt-in register-snapshot probe harness (#764; dev flavour only per D-arch-245). Currently reached from `src/pf.c` (`pf_pmc_boot` Ã¢â€ â€™ `rl_boot`, transitional until Phase B1 moves the call to L0 `boot`/`kernel_init`) and `src/dev/telem.c` (`telem_net_tick` Ã¢â€ â€™ `rl_service` when `rl_req` is set).
+- `src/dev/crash_rec.h` Ã¢â‚¬â€ crash record layout/contract header (#987; dev/playtest only, 0 B release).
+- `src/dev/crumb.c` Ã¢â‚¬â€ post-mortem breadcrumb recording (#763/#987; dev/playtest only, 0 B release).
+- `src/dev/dbg_arena.h`, `src/dev/dbg_arena.c` Ã¢â‚¬â€ Tier 2 fail-closed diagnostic arena (#1020; dev/playtest only, 0 B release).
 
 ## Rules
 
