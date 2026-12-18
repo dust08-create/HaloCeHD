@@ -68,6 +68,33 @@ int main(void) {
 	((u8 *)&r)[1023] ^= 1;
 	if (h7_crash_crc32(&r) == crc) { puts("FAIL crc_last_byte"); fails++; }
 	eq("crc_null", h7_crash_crc32(0), 0);
+
+	/* #987 S3 seal: garbage reserved/pad0/telem[6] must not survive. */
+	{ u32 sp[70]; for (i = 0; i < 70; i++) sp[i] = 0xA5000000u + i;
+	  memset(&r, 0xFF, sizeof r);
+	  r.trigger = 3; r.eip = 0x12345678u; r.telem[H7_TELEM_FRAME] = 42;
+	  h7_crash_set_stack(&r, sp, 70); /* clamps to 64 */
+	  eq("stack_mask_full", (u32)r.stack_valid_mask, 0xFFFFFFFFu);
+	  eq("stack63", r.stack[63], 0xA500003Fu);
+	  h7_crash_set_stack(&r, sp, 3);
+	  eq("stack_mask3", (u32)r.stack_valid_mask, 7);
+	  eq("stack_tail_zero", r.stack[3], 0);
+	  h7_crash_set_stack(&r, 0, 5);
+	  eq("stack_null_mask", (u32)r.stack_valid_mask, 0);
+	  h7_crash_set_stack(&r, sp, 3);
+	  h7_crash_seal(&r);
+	  eq("seal_magic", r.magic, H7_CRASH_MAGIC);
+	  eq("seal_version", r.version, 1); eq("seal_size", r.size, 1024);
+	  eq("seal_crc", r.crc32, h7_crash_crc32(&r));
+	  eq("seal_telem_frame", r.telem[H7_TELEM_FRAME], 42);
+	  eq("seal_telem_head", r.telem[H7_TELEM_CRUMB_HEAD], g_h7_crumb_head);
+	  eq("seal_pad0", r.pad0, 0); eq("seal_res0", r.reserved[0], 0);
+	  eq("seal_res72", r.reserved[72], 0);
+	  eq("seal_crumb0_ms", r.crumbs[0].ms, 104); /* snapshot of pushes 4..19 */
+	  eq("seal_crumb15_ms", r.crumbs[15].ms, 119);
+	  h7_crash_seal(0); h7_crash_set_stack(0, sp, 3); /* null no-ops */
+	  eq("global_zero_magic", g_h7_crash_record.magic, 0);
+	}
 	if (fails) return 1;
 	puts("ok");
 	return 0;
