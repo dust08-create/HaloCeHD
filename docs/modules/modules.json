@@ -150,7 +150,9 @@
   "recovery": [
     "src/dev/rl.c",
     "src/dev/crash_rec.h",
-    "src/dev/crumb.c"
+    "src/dev/crumb.c",
+    "src/dev/dbg_arena.h",
+    "src/dev/dbg_arena.c"
   ],
   "profiling": [
     "src/pf.c",
