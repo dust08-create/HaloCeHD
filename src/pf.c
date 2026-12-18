@@ -58,6 +58,7 @@
  *
  * Cost: release = 5 stubs + 2 shared thunks (~40 instructions per hooked call, TICK / AI / OBJ / FXF once per tick or frame, SEAM once per frame), the frame close
  * below; no allocation. Dev adds the call counts and the stamp count (Q_PFOVH). */
+#include "pf_contract.h"                             /* #477 Phase B2b: narrowed ingestion & intra-frame consumer types */
 extern u32 gov_meter[], gov_cyc_ip, gov_busy_pp, gov_gpu_busy_last;   /* gov.c */
 extern u32 gov_gi_starve, gov_gi_pace, gov_gi_span, gov_gi_wg, gov_gi_wk, gov_gi_seq;    /* gov.c gov_gpu_busy: this sample's idle split */
 extern u32 seam_cpu_us, seam_cpu_n;                  /* seam.c: the stats readout's sums (61_stats averages and clears them) */
@@ -513,4 +514,50 @@ static u16 *pf_ms(u16 *d, u32 us)
     while (n) *d++ = (u16)b[--n];
     *d++ = '.'; *d++ = (u16)('0' + t % 10u);
     return d;
+}
+
+/* #477 Phase B2b: narrowed wait ingestion and zero-alloc intra-frame consumer
+ * ring buffers (backbone.md S3.3). pf_wait_cyc[] wraps modulo 2^32 (delta-readable
+ * like pf_ps[]) and pf_wait_drain_us() drains + converts on the single pf_tsc_us
+ * time base (D-arch-94); invalid kinds or samples fail closed (S5). */
+#define PF_LIFE_RING_N  16u
+#define PF_STALL_RING_N 16u
+_Static_assert((PF_LIFE_RING_N & (PF_LIFE_RING_N - 1u)) == 0u, "pf.c: PF_LIFE_RING_N power of 2");
+_Static_assert((PF_STALL_RING_N & (PF_STALL_RING_N - 1u)) == 0u, "pf.c: PF_STALL_RING_N power of 2");
+
+u32 pf_wait_cyc[PF_WAIT_LOCK + 1u] __attribute__((aligned(4)));
+pf_lifetime_sample_t pf_life_ring[PF_LIFE_RING_N] __attribute__((aligned(4)));
+pf_pass_stall_t pf_stall_ring[PF_STALL_RING_N] __attribute__((aligned(4)));
+u8 pf_life_head, pf_stall_head;
+
+PF_CO void pf_wait_add(u8 kind, u32 cycles)
+{
+    if (kind == (u8)PF_WAIT_NONE || kind > (u8)PF_WAIT_LOCK) return;
+    pf_wait_cyc[kind] += cycles;
+}
+
+PF_CO u32 pf_wait_drain_us(u8 kind)
+{
+    u32 cyc, d;
+    if (kind == (u8)PF_WAIT_NONE || kind > (u8)PF_WAIT_LOCK) return 0u;
+    cyc = pf_wait_cyc[kind];
+    pf_wait_cyc[kind] = 0u;
+    d = pf_tsc_us;
+    return d ? cyc / d : 0u;
+}
+
+PF_CO u32 pf_life_record(const pf_lifetime_sample_t *s)
+{
+    if (!pf_lifetime_sample_valid(s) || s->reserved != 0u) return 0u;
+    pf_life_ring[pf_life_head & (PF_LIFE_RING_N - 1u)] = *s;
+    pf_life_head = (u8)((pf_life_head + 1u) & (PF_LIFE_RING_N - 1u));
+    return 1u;
+}
+
+PF_CO u32 pf_stall_record(const pf_pass_stall_t *s)
+{
+    if (!pf_pass_stall_valid(s) || s->reserved != 0u) return 0u;
+    pf_stall_ring[pf_stall_head & (PF_STALL_RING_N - 1u)] = *s;
+    pf_stall_head = (u8)((pf_stall_head + 1u) & (PF_STALL_RING_N - 1u));
+    return 1u;
 }

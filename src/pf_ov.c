@@ -9,6 +9,7 @@
  * GPU_PHASE), the idle split in the ATTR line); the state fields (resolution, AA, DYN, memory, lever levels, culler counts) stay read from their owners (D-arch-112), and so do the
  * waits and clocks of the load line that S5c replaces (g_ld_*, g_vw_cyc, g_xs_*). Each line says which pf row it shows in docs/modules/profiling.md.
  * The text is rebuilt once a second, so nothing here is hot (SIMD: rejected). Include after seam.c / telem.c (the sources it reads are C globals). */
+#include "pf_contract.h"                                  /* #477 Phase B2b: pf_ov_state_t snapshot contract */
 #pragma GCC push_options
 #pragma GCC optimize("Os")                                /* cold: once a second, size over speed (as the file layer in helpers.h) */
 #if defined(PFDBG) && (defined(TELEM) || defined(PLAYTEST))
@@ -236,7 +237,7 @@ static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }     
 static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* the GPU phase columns PRE .. GLOW (the release line 3 and the --dbg-stats phase lines) */
 {
     static const struct { const char *nm; u8 first, cnt; } col[] __attribute__((aligned(4))) = {
-        { 0, 0, 3 }, { " OBJ ", 3, 1 }, { " BSP1 ", 4, 1 }, { " LIT ", 5, 6 }, { " BSPN ", 11, 6 }, { " FX ", 17, 5 }, { " GLOW ", 22, 2 } };
+        { 0, 0, 3 }, { " OBJ ", 3, 1 }, { " WLD1 ", 4, 1 }, { " LIT ", 5, 6 }, { " WLDN ", 11, 6 }, { " FX ", 17, 5 }, { " GLOW ", 22, 2 } };
     u32 i;
     for (i = 0; i < sizeof col / sizeof col[0]; i++) d = ov_ph(d, a, col[i].nm ? col[i].nm : nm, col[i].first, col[i].cnt);
     return d;
@@ -260,7 +261,7 @@ static u16 *ov_buckets(u16 *d, const char *tick)          /* the CPU work bucket
 {
     static const struct { const char *nm; u8 q; } row[] __attribute__((aligned(4))) = {
         { 0, PQ_TICK }, { " (AI ", PQ_AI }, { " OBJ ", PQ_OBJ }, { " FX ", PQ_FXF }, { " GEAA ", PQ_SEAM },
-        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REST ", PQ_REST } };
+        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REND ", PQ_REST } };
     u32 i;
     for (i = 0; i < sizeof row / sizeof row[0]; i++) {
         d = ov_lab(d, row[i].nm ? row[i].nm : tick, pf_mean[row[i].q]);
@@ -393,7 +394,7 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
 {
     u32 n;
     d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
-    d = pf_put(d, "BSPN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
+    d = pf_put(d, "WLDN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
     d = ov_phs(d, pf_wph_cpu, "CPU PH PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
     d = ov_seam_line(d);
@@ -561,5 +562,60 @@ void pf_ov_cycle(void)                                    /* BACK+DOWN: OFF -> F
     u32 top = set_stats > OV_TOP ? OV_TOP : set_stats;
     ov_set_lv(pf_ov_lv >= top ? 0u : pf_ov_lv + 1u);
     if (ov_s && pf_ov_lv) ov_text();                        /* the new page at once (after a first 1 s build has given the data tables); the hint is not timed by this build */
+}
+
+/* #477 Phase B2b: populate pf_ov_state_t window-mean snapshot at a safe point
+ * (backbone.md S3.3). Flags: bit 0 = GPU timing estimated (OV_EST),
+ * bit 1 = window-mean timing snapshot (frame_id = closed window count pf_win),
+ * bit 2 = visible_count/culled_count populated (PFDBG only; 0 means unavailable).
+ * gov_level reports the max active lever level across gov_lv[1..7] (excluding
+ * reserved slot 3), never gov_last_bn. Returns 1 when valid, 0 on NULL. */
+#define PF_OV_F_EST        0x01u
+#define PF_OV_F_WIN_MEAN   0x02u
+#define PF_OV_F_CULL_VALID 0x04u
+
+static u32 pf_sat_add(u32 a, u32 b) { return a > 0xFFFFFFFFu - b ? 0xFFFFFFFFu : a + b; }
+
+u32 pf_ov_snapshot(pf_ov_state_t *out)
+{
+    u32 fr, cpu, wait, i, lv = 0u;
+    u8 fl = (u8)((OV_EST ? PF_OV_F_EST : 0u) | PF_OV_F_WIN_MEAN);
+    if (!out) return 0u;
+    fr = pf_mean[PQ_FRAME_WALL];
+    cpu = pf_mean[PQ_FRAME_CPU];
+    wait = pf_sat_add(pf_sat_add(pf_mean[PQ_GPU_WAITED], pf_mean[PQ_PACE_WAIT]),
+                      pf_sat_add(pf_mean[PQ_VBL_WAIT], pf_mean[PQ_FLARE_WAIT]));
+    if (cpu > fr) cpu = fr;
+    if (wait > fr) wait = fr;
+    out->frame_id = pf_win;
+    out->frame_us = fr;
+    out->cpu_us = cpu;
+    out->gpu_us = pf_mean[PQ_GPU_BUSY];
+    out->wait_us = wait;
+    if (!gov_last_target) {
+        out->headroom_us = 0;
+    } else if (gov_last_target >= fr) {
+        u32 d = gov_last_target - fr;
+        out->headroom_us = d > 0x7FFFFFFFu ? 0x7FFFFFFF : (int32_t)d;
+    } else {
+        u32 d = fr - gov_last_target;
+        out->headroom_us = d > 0x7FFFFFFFu ? -0x7FFFFFFF : -(int32_t)d;
+    }
+#ifdef PFDBG
+    out->visible_count = occ_last.otests > occ_last.occl ? occ_last.otests - occ_last.occl : 0u;
+    out->culled_count = occ_last.occl;
+    fl |= (u8)PF_OV_F_CULL_VALID;
+#else
+    out->visible_count = 0u;
+    out->culled_count = 0u;
+#endif
+    for (i = 1u; i < 8u; i++) {
+        if (i == 3u) continue;
+        if (gov_lv[i] > lv) lv = gov_lv[i];
+    }
+    out->gov_level = (uint16_t)lv;
+    out->flags = fl;
+    out->reserved = 0u;
+    return (u32)pf_ov_state_valid(out);
 }
 #pragma GCC pop_options
