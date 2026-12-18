@@ -564,16 +564,27 @@ void pf_ov_cycle(void)                                    /* BACK+DOWN: OFF -> F
     if (ov_s && pf_ov_lv) ov_text();                        /* the new page at once (after a first 1 s build has given the data tables); the hint is not timed by this build */
 }
 
-/* #477 Phase B2b: populate pf_ov_state_t snapshot at a safe point (backbone.md S3.3).
- * Clamps cpu_us/wait_us to frame_us so pf_ov_state_valid() holds across mismatched
- * sample populations; returns 1 when valid, 0 on NULL. */
+/* #477 Phase B2b: populate pf_ov_state_t window-mean snapshot at a safe point
+ * (backbone.md S3.3). Flags: bit 0 = GPU timing estimated (OV_EST),
+ * bit 1 = window-mean timing snapshot (frame_id = closed window count pf_win),
+ * bit 2 = visible_count/culled_count populated (PFDBG only; 0 means unavailable).
+ * gov_level reports the max active lever level across gov_lv[1..7] (excluding
+ * reserved slot 3), never gov_last_bn. Returns 1 when valid, 0 on NULL. */
+#define PF_OV_F_EST        0x01u
+#define PF_OV_F_WIN_MEAN   0x02u
+#define PF_OV_F_CULL_VALID 0x04u
+
+static u32 pf_sat_add(u32 a, u32 b) { return a > 0xFFFFFFFFu - b ? 0xFFFFFFFFu : a + b; }
+
 u32 pf_ov_snapshot(pf_ov_state_t *out)
 {
-    u32 fr, cpu, wait;
+    u32 fr, cpu, wait, i, lv = 0u;
+    u8 fl = (u8)((OV_EST ? PF_OV_F_EST : 0u) | PF_OV_F_WIN_MEAN);
     if (!out) return 0u;
     fr = pf_mean[PQ_FRAME_WALL];
     cpu = pf_mean[PQ_FRAME_CPU];
-    wait = pf_mean[PQ_GPU_WAITED] + pf_mean[PQ_PACE_WAIT] + pf_mean[PQ_VBL_WAIT] + pf_mean[PQ_FLARE_WAIT];
+    wait = pf_sat_add(pf_sat_add(pf_mean[PQ_GPU_WAITED], pf_mean[PQ_PACE_WAIT]),
+                      pf_sat_add(pf_mean[PQ_VBL_WAIT], pf_mean[PQ_FLARE_WAIT]));
     if (cpu > fr) cpu = fr;
     if (wait > fr) wait = fr;
     out->frame_id = pf_win;
@@ -581,16 +592,29 @@ u32 pf_ov_snapshot(pf_ov_state_t *out)
     out->cpu_us = cpu;
     out->gpu_us = pf_mean[PQ_GPU_BUSY];
     out->wait_us = wait;
-    out->headroom_us = gov_last_target ? (int32_t)gov_last_target - (int32_t)fr : 0;
+    if (!gov_last_target) {
+        out->headroom_us = 0;
+    } else if (gov_last_target >= fr) {
+        u32 d = gov_last_target - fr;
+        out->headroom_us = d > 0x7FFFFFFFu ? 0x7FFFFFFF : (int32_t)d;
+    } else {
+        u32 d = fr - gov_last_target;
+        out->headroom_us = d > 0x7FFFFFFFu ? -0x7FFFFFFF : -(int32_t)d;
+    }
 #ifdef PFDBG
     out->visible_count = occ_last.otests > occ_last.occl ? occ_last.otests - occ_last.occl : 0u;
     out->culled_count = occ_last.occl;
+    fl |= (u8)PF_OV_F_CULL_VALID;
 #else
     out->visible_count = 0u;
     out->culled_count = 0u;
 #endif
-    out->gov_level = (uint16_t)gov_last_bn;
-    out->flags = (uint8_t)(OV_EST ? 1u : 0u);
+    for (i = 1u; i < 8u; i++) {
+        if (i == 3u) continue;
+        if (gov_lv[i] > lv) lv = gov_lv[i];
+    }
+    out->gov_level = (uint16_t)lv;
+    out->flags = fl;
     out->reserved = 0u;
     return (u32)pf_ov_state_valid(out);
 }
