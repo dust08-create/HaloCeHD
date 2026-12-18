@@ -13,7 +13,7 @@ extern struct rbox *occ_rbc;
 u32 occ_vt_on = 1;                        /* Object-level visibility skip is always on. Poke occ_vt_on = 0 to test every
  * frame in emulator scenes. Assembly does not write this test override. Visible objects becoming hidden can remain drawn
  * for up to eight frames. */
-#define VT_TAB ((struct vte *)((u8 *)occ_rbc + (60u << 11) + 262144u))   /* (RB_POOL layout, static check below) */
+#define VT_TAB ((struct vte *)((u8 *)occ_rbc + (60u << 11) + 262144u))   /* (RB_POOL layout: sizeof(struct rbox) << RB_BITS, AUX_N; checked by occ_level.c's vt_layout_check) */
 static inline u32 vt_key(u32 kind, u32 a, u32 b) { u32 k = (a * 2654435761u) ^ (b * 0x85EBCA77u) ^ (kind << 28); return k ? k : 1; }
 static inline u32 vt_recent(u32 key)
 {
@@ -172,14 +172,13 @@ u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)
     return h;
 }
 static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
-{
+{   /* (its one caller, occ_obj_rect, has checked datum and occ_valid) */
     float v[3], r, zn, iz, ix, iy, t, fx0, fy0, fx1, fy1, qn;
     int x0, x1, y0, y1, x, y, vx0, vx1, vy0, vy1, bw, bh;
     u32 need, keep;
-    if (!datum) return 0;
     occ_st.otests++;
     r = datum[0x5C / 4];
-    if (!occ_valid || !(r > 0.0f && r < 1000.0f)) return 0;
+    if (!(r > 0.0f && r < 1000.0f)) return 0;
     view(datum + 0x50 / 4, v);
     if (v[2] + r < 0.0f) { occ_st.frust++; occ_st.occl++; return 1; }   /* behind the camera */
     zn = v[2] - r;

@@ -1,7 +1,7 @@
 /* ui_menu.c - the ui module's MOD OPTIONS menu events (#413, slice U3 of #55; #included by occ.c after ui_inject.c).
  * Ported from 20_menu.asm: mod_opts_init (event slot 3), mod_opts_save (slot 4), gdi2_dispatch (game-data-input slot 2: the profile edit list's
  * description remap or the mod pages' help line), the AA skip (aa_menu_skip + aa_ok of 30_res_modes.asm), page_of_menu and row_spinner.
- * Every function does what the asm did, step by step (the emulator identity run drives all three on synthetic widgets and compares).
+ * Every function does what the asm did (the emulator identity run drives all three on synthetic widgets and compares).
  *
  * Calling conventions (D-arch-121):
  *   ui_opts_init   the engine's EVT table entry itself (patch table 11): fn(ECX = menu widget instance, 1 stack arg) -> AL, ret 4. A GC_FAST
@@ -144,8 +144,7 @@ u32 GC_FAST ui_opts_save(u32 w)
  * supersample types only in the direct (non-IR) modes (was aa_ok, 30_res_modes.asm) */
 static u32 ui_aa_ok(u32 ini, u32 eff, const u32 *rm, const u8 *ss)
 {
-    if (ini == 0) return 1;
-    if (ini >= UI_AA_N) return 0;
+    if (ini == 0) return 1;                         /* (callers pass aa_p2i[position < UI_AA_N]: ini is always < UI_AA_N) */
     if (ini == UI_AA_SEAM) return 1;                /* every mode, 1080I included */
     if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080) return 0;
     if (ss[ini] == 0) return 1;
@@ -164,7 +163,7 @@ static void ui_aa_skip(u32 r, u32 sp, const u32 *rm, const u8 *ss)
     res = *aa_row_res[a];                           /* that map type's RESOLUTION setting -> effective mode */
     if (res >= UI_RES_MODES) res = RES_BOOT_MODE;
     eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
-    if (aa_row_dyn[a] && *aa_row_dyn[a]) eff = UI_DYN_MODE;   /* DYNAMIC RESOLUTION on for this map type -> mode 6 */
+    if (*aa_row_dyn[a]) eff = UI_DYN_MODE;         /* (every row has one, #514) */   /* DYNAMIC RESOLUTION on for this map type -> mode 6 */
     cur = W16(sp, 0x3C);                            /* value now */
     if (cur >= UI_AA_N) return;
     prev = aa_prev[a];                              /* value last frame (0xFF = first focus since the page opened) */
@@ -259,7 +258,7 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
             W16(sp, 0x3C) = (u16)v;
             help += ud_help_off(v);
         } else {
-            if (!(r & 0xC000u)) ui_aa_skip(r, sp, rm, ss);   /* AA rows skip entries the mode can't use */
+            ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
             help += W16(sp, 0x3C);
         }
     }

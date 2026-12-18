@@ -42,7 +42,6 @@ static __attribute__((noinline)) const float *vproj_miss(const u8 *vb, u32 strid
 #ifdef DETCTR
     DEV_WORK(ocs[ocs_ph * 2]++);
 #endif
-
     return vc_s[k];
 }
 static inline __attribute__((always_inline)) const float *vproj(const u8 *vb, u32 stride, u16 ix)

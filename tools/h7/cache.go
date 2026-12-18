@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,7 +39,7 @@ func openCache() *buildCache {
 // cacheVersion replaces the hash of h7.exe in the keys (#873): a merge that rebuilds h7.exe no longer makes the next gate
 // cold. Bump it by hand in the same change as anything that alters the bytes a build or analysis produces (the compile
 // and link steps, the xbe packing, the analysis); a change that does not need no bump.
-const cacheVersion = 8
+const cacheVersion = 9
 
 func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
 	lines := []string{
@@ -92,8 +91,8 @@ func (a *artifacts) file(name string) *[]byte {
 // get returns the entry of key, or nil: a missing, unparsable or corrupt entry (any output whose size or sha256 is not
 // the one recorded when it was stored) is a miss.
 func (c *buildCache) get(key string) *artifacts {
-	d := filepath.Join(c.dir, key)
-	facts, err := os.ReadFile(filepath.Join(d, "facts"))
+	d := fp(c.dir, key)
+	facts, err := os.ReadFile(fp(d, "facts"))
 	if err != nil {
 		return nil
 	}
@@ -125,7 +124,7 @@ func (c *buildCache) get(key string) *artifacts {
 		if !stored {
 			continue // nm, elf, simd and deps are optional
 		}
-		b, err := os.ReadFile(filepath.Join(d, name))
+		b, err := os.ReadFile(fp(d, name))
 		if err != nil || strconv.Itoa(len(b)) != want[0] || sha256hex(b) != want[1] {
 			return nil
 		}
@@ -149,7 +148,7 @@ func (c *buildCache) findXbe(xbe []byte, hasMan bool, occ, cave int64) *artifact
 		if !e.IsDir() || strings.HasPrefix(e.Name(), "put-") {
 			continue
 		}
-		if fb, err := os.ReadFile(filepath.Join(c.dir, e.Name(), "facts")); err != nil || !strings.Contains(string(fb), needle) {
+		if fb, err := os.ReadFile(fp(c.dir, e.Name(), "facts")); err != nil || !strings.Contains(string(fb), needle) {
 			continue
 		}
 		if st, err := e.Info(); err == nil && (best == nil || st.ModTime().After(bestT)) {
@@ -171,31 +170,25 @@ func (c *buildCache) put(key string, a *artifacts) {
 	if err != nil {
 		return
 	}
-	fail := func() { os.RemoveAll(tmp) }
+	defer os.RemoveAll(tmp)
 	var facts strings.Builder
 	fmt.Fprintf(&facts, "caveused %d\nasmused %d\noccsize %d\nimageend %d\ncaversize %d\nva %d\nraw %d\nboot %d\n", a.CaveUsed, a.AsmUsed, a.OccSize, a.ImageEnd, a.CaveRS, a.VA, a.Raw, a.Boot)
 	for _, name := range cacheFiles {
-		b := *a.file(name)
-		if b == nil {
-			continue
+		if b := *a.file(name); b != nil {
+			if os.WriteFile(fp(tmp, name), b, 0o644) != nil {
+				return
+			}
+			fmt.Fprintf(&facts, "file %s %d %s\n", name, len(b), sha256hex(b))
 		}
-		if os.WriteFile(filepath.Join(tmp, name), b, 0o644) != nil {
-			fail()
-			return
-		}
-		fmt.Fprintf(&facts, "file %s %d %s\n", name, len(b), sha256hex(b))
 	}
-	if os.WriteFile(filepath.Join(tmp, "facts"), []byte(facts.String()), 0o644) != nil {
-		fail()
+	if os.WriteFile(fp(tmp, "facts"), []byte(facts.String()), 0o644) != nil {
 		return
 	}
-	d := filepath.Join(c.dir, key)
+	d := fp(c.dir, key)
 	os.RemoveAll(d)
-	if os.Rename(tmp, d) != nil {
-		fail()
-		return
+	if os.Rename(tmp, d) == nil {
+		c.prune()
 	}
-	c.prune()
 }
 
 // putStale is how old a put-* temp directory is when prune removes it: a killed run leaves one behind (S3 review nit).
@@ -219,7 +212,7 @@ func pruneOldest(dir string, keep int, match func(os.DirEntry, fs.FileInfo) bool
 	}
 	slices.SortFunc(all, func(a, b ent) int { return b.t.Compare(a.t) })
 	for i := keep; i < len(all); i++ {
-		rm(filepath.Join(dir, all[i].name))
+		rm(fp(dir, all[i].name))
 	}
 }
 
@@ -231,7 +224,7 @@ func (c *buildCache) prune() {
 		}
 		if strings.HasPrefix(e.Name(), "put-") {
 			if time.Since(st.ModTime()) > putStale {
-				os.RemoveAll(filepath.Join(c.dir, e.Name()))
+				os.RemoveAll(fp(c.dir, e.Name()))
 			}
 			return false
 		}

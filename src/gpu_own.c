@@ -103,8 +103,11 @@
                                            * use of the same copy (x 2, value = the return target, expected = the resume address) */
 #define GOK_REPLAYS  17u                  /* replays followed by the scans (coverage of the check, not a violation) */
 #define GOK_N        24u
-#define GO_SETRT     ((void (GC_STD *)(u32, u32))0x1812C0)
-#define GO_SETVP     ((void (GC_STD *)(const u32 *))0x1817F0)
+#define GO_SETRT     GC_SETRT             /* aliases for the unity files occ.c includes after this one: they call
+                                           * SetRenderTarget / SetViewport by these names (task-113 removed the
+                                           * duplicate address defines and broke their link); gpu_ctx.c, included
+                                           * before this file, holds the one definition of each address */
+#define GO_SETVP     GC_SETVIEWPORT
 #define GO_CLEAR     ((void (GC_STD *)(u32, const s32 *, u32, u32, u32, u32))0x1830A0)
 #define GO_VISENT    ((u32 (GC_STD *)(u32))0x181080)
 #define GO_GR        __attribute__((target("general-regs-only")))
@@ -117,7 +120,11 @@ u32 gown_clrfix_n;
 u32 gown_chk;                             /* (CHECK mode, below) */
 #endif
 
+#ifdef TELEM
 GO_GR static void gown_ckf(u32 kind, u32 region, u32 m, u32 v, u32 x, u32 a);
+#else
+#define gown_ckf(kind, region, m, v, x, a) ((void)0)
+#endif
 #ifdef TELEM
 GO_GR static void gown_begin_chk(u32 region);
 #endif
@@ -146,14 +153,12 @@ GO_GR static void gown_region_done(u32 region, u32 cls, u32 put0, u32 put1);
 #endif
 GO_GR void gown_end(u32 region, u32 cls)
 {
-    u32 vp[6], i;
 #ifdef TELEM
     u32 p0 = gown_put0;
 #endif
     if (cls & GO_SURF && GC_D(0x40C)) {
-        for (i = 0; i < 6u; i++) vp[i] = gown_vp[i];
-        GO_SETRT(GC_D(0x40C), GC_D(0x410));
-        if (vp[2] && vp[3]) GO_SETVP(vp);
+        GC_SETRT(GC_D(0x40C), GC_D(0x410));
+        if (gown_vp[2] && gown_vp[3]) GC_SETVIEWPORT(gown_vp);
     }
     if (cls & GO_DEFER) GC_D(8) |= GO_DIRTY_ALL;
     gown_cur = 0;
@@ -610,7 +615,6 @@ GO_GR void gown_dpc_hook(const u32 *pnv)
     d[0] = 0x4F574E47u;                                               /* valid last */
 }
 #else
-GO_GR static void gown_ckf(u32 kind, u32 region, u32 m, u32 v, u32 x, u32 a) { (void)kind; (void)region; (void)m; (void)v; (void)x; (void)a; }
 GO_GR u32 gown_pbj_race(u32 va, u32 end) { (void)va; (void)end; return 0; }
 #endif
 #pragma GCC pop_options

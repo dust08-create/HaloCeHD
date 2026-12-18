@@ -284,17 +284,12 @@ gpu_frame:
     jz      .mk
     div     ecx
 .mk:mov     [OCC_pf_u_mk], eax                ; MK (the profiling module)
-    xor     eax, eax                          ; sky stats
-    xchg    eax, [g_sky_probes]
-    mov     [g_sky_last_p], eax
-    xor     eax, eax
+    xor     eax, eax                          ; sky stats (#473: culler skip / scissor only)
     xchg    eax, [g_sky_skipped]
     mov     [g_sky_last_s], eax
     xor     eax, eax
     xchg    eax, [g_sky_scissored]
     mov     [g_sky_last_c], eax
-    mov     eax, [g_sky_nrect_p0]
-    mov     [g_sky_last_r], eax
     cmp     byte [g_gmark], 0                 ;
     je      .x
     inc     dword [g_gt_frames]

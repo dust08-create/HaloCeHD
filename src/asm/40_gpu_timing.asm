@@ -62,7 +62,7 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x400..0x44D  GPU phase markers  GM_SLOT0 + set*GM_N + marker (3 sets x 26)   this file
 ;   0x44E..0x450  LM limiter point     LM_SLOT0 + set       49_gpu_markers.asm
 ;   0x451..0x4FF  free
-;   0x500..0x5FF  sky probe          SKY_SLOT0 + player*64 + tile (4 x 64; tile 0 only at 1x1)  46_sky.asm
+;   0x500..0x5FF  free               (formerly A4 sky probe SKY_SLOT0, retired by #473)
 ;   0x600..0x62F  GSPAN governor spans   GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;   0x630..0x63F  free
 ;   0x640..0x66F  GSPAN AA1 spans     GSPAN_AA1_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
@@ -93,7 +93,6 @@ GM_PH      equ 25                             ; fine phases per frame
 ; emu_gpu "span meter" checks the GSPAN blocks (inside their blocks, never 0x000..0x3FF, clear of the others).
 ; ---------------------------------------------------------------------------
 GM_SLOT0   equ 0x400                          ; slots 0x400..0x44D (registry above)
-SKY_SLOT0  equ 0x500                          ; slots 0x500..0x5FF (registry above)
 GSPAN_G12_SLOT0 equ 0x600                     ; span meter (gpu_span.c GSPAN_G12_SLOT0; emu_gpu compares)
 GSPAN_AA1_SLOT0 equ 0x640                     ; span meter (gpu_span.c GSPAN_AA1_SLOT0)
 ; XS_BEGIN / XS_END : CPU time of one stretch of OUR work inside a phase (the culler's occ_fhook in CLR, occ_cull in
@@ -277,7 +276,6 @@ gm_wb:
 %endif
     call    hy_rtt_begin                      ; governor 3D into the hybrid temp (before window begin sets the target)
     mov     byte [g_wb_flag], 1
-    call    sky_decide                        ; A4 (before the clear)
     cmp     byte [OCC_arena_act], 0           ; RT 2..5 share RT 6's memory in the arena -> every window
     je      .noar                             ; regenerates the water ripple map at its first water draw (stock: once per frame)
     mov     byte [0x2E350D], 1
@@ -326,7 +324,6 @@ gm_bsp1e:
     XS_BEGIN
     call    occ_cull                          ; hidden env triangles -> degenerate
     XS_END  g_xs_cull                         ; (CULL column, not BSP1)
-    call    sky_probe
     push    dword 0x060560
     push    dword GM_FLR
     jmp     gm_common

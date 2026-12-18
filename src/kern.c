@@ -28,7 +28,7 @@ u32 g_oxos;                             /* 1 = the running kernel is OXOS (set b
 u32 ks_stats;
 #endif
 
-typedef u32 __attribute__((packed, aligned(1))) kern_u32u;   /* a dword at any byte (the constant sits at an odd offset in the machine code) */
+typedef u32 __attribute__((aligned(1))) kern_u32u;   /* a dword at any byte (the constant sits at an odd offset in the machine code) */
 
 /* kernel_init (replaces the asm patch_mem_limit_signature, same place in the order): detect the kernel, then on stock / Cerbios widen the 64 MB limit.
  * The stock MmAllocateContiguousMemoryEx holds the limit constant 0x3FDF once in its first 0x80 bytes; it becomes 0x7FCF so that contiguous allocations
@@ -155,7 +155,7 @@ static u32 kern_rb_addr_check(u32 va, u32 vs, u32 raw, u32 flags)
     if (end < va) return 0u;
     if (vs > 0xFFFFFFFFu - va - 3u) return 0u;
     a = (va + vs + 3u) & ~3u;
-    if (a < va || a > end || end - a < 16u) return 0u;
+    if (a > end || end - a < 16u) return 0u;   /* (a >= va: vs >= 1 and the overflow check above) */
     return a;
 }
 
@@ -211,7 +211,7 @@ static void __attribute__((unused)) kern_rb_mark_healthy(void)
  * Bypasses Halo D3D drain (0x18B498) and DSOUND FIFO poll (0x19AE4B). Zero GPU MMIO reads. */
 static void __attribute__((unused)) rl_quiesce_hw(void)
 {
-    u32 t0, lim, i;
+    u32 t0, i;
     __asm__ volatile("cli" ::: "memory");
     /* NV2A (0xFD000000): store-only PFIFO/PGRAPH/PVIDEO/PMC quiesce matching OXOS ShowBugCheck() */
     *(volatile u32 *)0xFD000140u = 0u;     /* PMC_INTR_EN_0: GPU IRQs off */
@@ -244,10 +244,9 @@ static void __attribute__((unused)) rl_quiesce_hw(void)
     kio_out8(0x3F6u, 0x02u);               /* nIEN = 1 */
     kio_out8(0xFF60u, 0x00u);              /* BMIDE stop */
     t0 = rdtsc32();
-    lim = 36666667u;                       /* ~50 ms at 733 MHz */
     for (i = 0; i < 0x20000u; i++) {
         if (!(kio_in8(0x1F7u) & 0x80u)) break;
-        if ((u32)(rdtsc32() - t0) >= lim) break;
+        if ((u32)(rdtsc32() - t0) >= 36666667u) break;   /* ~50 ms at 733 MHz */
     }
 }
 #endif

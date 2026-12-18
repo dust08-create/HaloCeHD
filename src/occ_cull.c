@@ -76,10 +76,11 @@ void occ_restore_win(void)
 /* exact triangle test, for level triangles whose BOX was not hidden (long thin ones
  * have boxes far bigger than themselves): every texel the triangle can touch, grown by one texel
  * (as the box rule: occluder texels are written from their centre), must be nearer than need.
+ * qm is the triangle's nearest q with the box rule's margin already applied (tri_hidden0: qn * 1.02 + 2).
  * Texel centre p belongs to the grown triangle when every edge E_i(p) >= -1.5 (|A_i| + |B_i|)
  * (half a texel to touch the texel's square + one texel of growth). Rows are solved as spans;
  * tiles whose hi-Z min is nearer are skipped. */
-static int tri_exact(const float *a, const float *b, const float *c, float qn, int bx0, int bx1, int by0, int by1)
+static int tri_exact(const float *a, const float *b, const float *c, float qm, int bx0, int bx1, int by0, int by1)
 {
     float A[3], B[3], C[3], IA[3], area;
     int y0, y1, y, k;
@@ -99,14 +100,12 @@ static int tri_exact(const float *a, const float *b, const float *c, float qn, i
         } else
             for (k = 0; k < 3; k++) IA[k] = (A[k] > 1e-9f || A[k] < -1e-9f) ? 1.0f / A[k] : 0.0f;
     }
-    qn = qn * 1.02f + 2.0f;
-    if (qn >= 65535.0f) return 0;
-    need = (u32)(int)qn;
+    if (qm >= 65535.0f) return 0;
+    need = (u32)(int)qm;
     y0 = clampi(floori(minf(a[1], minf(b[1], c[1]))) - 2, 0, OH - 1);
     y1 = clampi(floori(maxf(a[1], maxf(b[1], c[1]))) + 2, 0, OH - 1);
     if (y0 < by0) y0 = by0;                       /* only inside the box rule's texels (bbox +-1): */
     if (y1 > by1) y1 = by1;                       /* every texel the triangle can touch is in there */
-    {
     for (y = y0; y <= y1; y++) {
         float py = (float)y + 0.5f, lo = 0.0f, hi = (float)OW - 1.0f;
         int xl, xr, x;
@@ -139,7 +138,6 @@ static int tri_exact(const float *a, const float *b, const float *c, float qn, i
                 for (; x <= e; x++) if (row[x] <= need) return 0;
             }
         }
-    }
     }
     return 1;
 }
@@ -192,7 +190,7 @@ static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)
 #ifdef DETCTR
                 u32 e0 = rdtsc32();
 #endif
-                h = tri_exact(s0, s1, s2, qn, bx0, bx1, by0, by1);
+                h = tri_exact(s0, s1, s2, qm, bx0, bx1, by0, by1);
                 OCS(9, rdtsc32() - e0);
                 OCS(h ? 7 : 8, 1);
             }
@@ -251,3 +249,104 @@ void occ_on_tick(void)
     if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; }
 }
 #pragma GCC pop_options
+
+/* ---- Light-scissor helper slice (#606, O2): migrated from src/asm/45_occ_glue.asm
+ * (.conv/.clamp2/.pix, .madd, and .tp/.clipp/.cint). Called under occ_xsave/occ_xrest. ---- */
+struct lsc_plane { u32 axis_off; float sign; float off_scale; };
+
+static s32 lsc_pix(float f, s32 org, s32 sz)
+{
+    f = minf(maxf(f, -1.0f), 2.0f);
+    return org + (s32)(f * (float)sz);
+}
+
+static void lsc_clamp2(s32 *lo, s32 *hi, s32 a, s32 b)
+{
+    s32 x0 = clampi(*lo, a, b), x1 = clampi(*hi, a, b);
+    if (x1 <= x0) {
+        if (x0 >= b) x0 = b - 1;
+        x1 = x0 + 1;
+    }
+    *lo = x0;
+    *hi = x1;
+}
+
+/* bbox = {bx0, bx1, by0, by1}; frust = {tx0, tx1, ty0, ty1, tw, th}; vp = {X, Y, W, H}; rect = {x1, y1, x2, y2} */
+s32 lsc_conv_rect(const float *bbox, const float *frust, const s32 *vp, s32 *rect)
+{
+    u32 area;
+    rect[0] = lsc_pix((bbox[0] - frust[0]) / frust[4], vp[0], vp[2]) - 2;
+    rect[2] = lsc_pix((bbox[1] - frust[0]) / frust[4], vp[0], vp[2]) + 3;
+    rect[1] = lsc_pix((frust[3] - bbox[3]) / frust[5], vp[1], vp[3]) - 2;
+    rect[3] = lsc_pix((frust[3] - bbox[2]) / frust[5], vp[1], vp[3]) + 3;
+    lsc_clamp2(&rect[0], &rect[2], vp[0], vp[0] + vp[2]);
+    lsc_clamp2(&rect[1], &rect[3], vp[1], vp[1] + vp[3]);
+    area = (u32)(vp[2] * vp[3]);
+    if (!area) return -1;
+    return (s32)(((u32)(rect[2] - rect[0]) * (u32)(rect[3] - rect[1]) * 1000u) / area);
+}
+
+/* cbox = {cx0, cx1, cy0, cy1}; mb[i] = {x0, y0, x1, y1}; max_k = LSC_MK (8) */
+void lsc_box_add(float *mb, u32 *mn, const float *cbox, u32 max_k)
+{
+    u32 n = *mn, i, j, bi = 0, bj = 1;
+    float best = 3.40282347e+38f;
+    float *dst = mb + n * 4u;
+    dst[0] = cbox[0]; dst[1] = cbox[2]; dst[2] = cbox[1]; dst[3] = cbox[3];
+    n++;
+    if (n <= max_k) { *mn = n; return; }
+    for (i = 0; i < max_k; i++) {
+        const float *a = mb + i * 4u;
+        float aa = (a[2] - a[0]) * (a[3] - a[1]);
+        for (j = i + 1u; j <= max_k; j++) {
+            const float *b = mb + j * 4u;
+            float ux0 = minf(a[0], b[0]), uy0 = minf(a[1], b[1]);
+            float ux1 = maxf(a[2], b[2]), uy1 = maxf(a[3], b[3]);
+            float g = (ux1 - ux0) * (uy1 - uy0) - aa - (b[2] - b[0]) * (b[3] - b[1]);
+            if (g < best) { best = g; bi = i; bj = j; }
+        }
+    }
+    {
+        float *a = mb + bi * 4u, *b = mb + bj * 4u, *last = mb + max_k * 4u;
+        a[0] = minf(a[0], b[0]); a[1] = minf(a[1], b[1]);
+        a[2] = maxf(a[2], b[2]); a[3] = maxf(a[3], b[3]);
+        for (i = 0; i < 4u; i++) b[i] = last[i];
+    }
+    *mn = max_k;
+}
+
+/* 6-plane Sutherland-Hodgman clip of triangle in pa (3 verts x 3 floats) using scratch pb.
+ * Even plane count leaves the clipped polygon in pa and returns its vertex count (0 = clipped out). */
+u32 lsc_clip_poly(float *pa, float *pb, const struct lsc_plane *ltab, float rr)
+{
+    u32 n = 3u, p;
+    float *in = pa, *out = pb;
+    for (p = 0; p < 6u; p++) {
+        u32 ax = ltab[p].axis_off >> 2, i, no = 0;
+        float cs = ltab[p].sign, co = ltab[p].off_scale * rr;
+        const float *prev = in + (n - 1u) * 3u;
+        float fp = prev[ax] * cs + co;
+        for (i = 0; i < n; i++) {
+            const float *cur = in + i * 3u;
+            float fc = cur[ax] * cs + co;
+            if ((fc >= 0.0f) != (fp >= 0.0f)) {
+                float t = fp / (fp - fc);
+                float *dst = out + no * 3u;
+                u32 q;
+                for (q = 0; q < 3u; q++) dst[q] = prev[q] + t * (cur[q] - prev[q]);
+                no++;
+            }
+            if (fc >= 0.0f) {
+                float *dst = out + no * 3u;
+                dst[0] = cur[0]; dst[1] = cur[1]; dst[2] = cur[2];
+                no++;
+            }
+            prev = cur;
+            fp = fc;
+        }
+        n = no;
+        if (!n) return 0u;
+        { float *tmp = in; in = out; out = tmp; }
+    }
+    return n;
+}

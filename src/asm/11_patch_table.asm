@@ -157,47 +157,14 @@ static_patch_table:
     ;  the front it just flipped to -> stair-step tear when the copy is slow.)
     PATCH     0x1853C3, {0x74, 0x30}, {0x90, 0x90}  ; AA Present: rotate fronts even if IMMEDIATE
     PATCH     0x185461, {0x75}, {0xEB}            ; never the IMMEDIATE branch (flip arg via vsync_apply)
-    PATCH_D32 0x05D3D0, 0x11A3A0 - (0x05D3CF + 5), cine_overlay_hook - (0x05D3CF + 5)   ; cinematic overlay -> hybrid UI
-    PATCH_D32 0x06C6C7, 0x080250 - (0x06C6C6 + 5), zoom_mask_bind1 - (0x06C6C6 + 5)   ; zoom: mask bound to stage 0
-    PATCH_D32 0x06C6F3, 0x181950 - (0x06C6F2 + 5), zoom_mask_bind2 - (0x06C6F2 + 5)
-    PATCH_D32 0x06C5A7, 0x181950 - (0x06C5A6 + 5), zoom_mask_bind3 - (0x06C5A6 + 5)
-    PATCH_D32 0x06C61B, 0x181950 - (0x06C61A + 5), zoom_mask_bind4 - (0x06C61A + 5)
     PATCH     0x063E80, {0xD9}, {0xE9}            ; ANA flare aspect
     ; texture filter override: deferred TSS flush call + SetTexture entry
-    PATCH_D32 0x187367, 0x1862B0 - (0x187366 + 5), tex_filter_hook - (0x187366 + 5)
     ; GPU timing markers in render_window (PERF STATS)
-    PATCH_D32 0x05D4DE, 0x17FCC0 - (0x05D4DD + 5), gm_sky - (0x05D4DD + 5)
-    PATCH_D32 0x05D4E3, 0x0D80C0 - (0x05D4E2 + 5), gm_prep - (0x05D4E2 + 5)
-    PATCH_D32 0x05D4ED, 0x05B760 - (0x05D4EC + 5), gm_obj - (0x05D4EC + 5)
-    PATCH_D32 0x05D4F2, 0x0542F0 - (0x05D4F1 + 5), bsp_collect - (0x05D4F1 + 5)  ;
-    PATCH_D32 0x05D4F7, 0x054740 - (0x05D4F6 + 5), gm_bsp1 - (0x05D4F6 + 5)
-    PATCH_D32 0x05D4FC, 0x060560 - (0x05D4FB + 5), gm_bsp1e - (0x05D4FB + 5)
-    PATCH_D32 0x05D6C8, 0x0769D0 - (0x05D6C7 + 5), gm_lmap - (0x05D6C7 + 5)
-    PATCH_D32 0x05D7EE, 0x10C300 - (0x05D7ED + 5), gm_bspe - (0x05D7ED + 5)
-    PATCH_D32 0x05D8C2, 0x0606B0 - (0x05D8C1 + 5), gm_post - (0x05D8C1 + 5)
     ; fine GPU phases (PERF STATS detail lines)
-    PATCH_D32 0x05D4C7, 0x0800E0 - (0x05D4C6 + 5), gm_wb - (0x05D4C6 + 5)
-    PATCH_D32 0x05D518, 0x093C00 - (0x05D517 + 5), gm_lgt - (0x05D517 + 5)
-    PATCH_D32 0x05D522, 0x07C200 - (0x05D521 + 5), gm_dc1 - (0x05D521 + 5)
-    PATCH_D32 0x05D5CD, 0x0758E0 - (0x05D5CC + 5), gm_shd - (0x05D5CC + 5)
-    PATCH_D32 0x05D5FF, 0x07C200 - (0x05D5FE + 5), gm_dc2 - (0x05D5FE + 5)
-    PATCH_D32 0x05D694, 0x093DD0 - (0x05D693 + 5), gm_spl - (0x05D693 + 5)
-    PATCH_D32 0x05D706, 0x075780 - (0x05D705 + 5), gm_p2 - (0x05D705 + 5)
-    PATCH_D32 0x05D755, 0x054010 - (0x05D754 + 5), gm_p3 - (0x05D754 + 5)
-    PATCH_D32 0x05D77B, 0x054010 - (0x05D77A + 5), gm_p4 - (0x05D77A + 5)
-    PATCH_D32 0x05D7AC, 0x054010 - (0x05D7AB + 5), gm_trs - (0x05D7AB + 5)
-    PATCH_D32 0x05D7B9, 0x074D10 - (0x05D7B8 + 5), gm_p6 - (0x05D7B8 + 5)
-    PATCH_D32 0x05D806, 0x05E270 - (0x05D805 + 5), gm_tr1 - (0x05D805 + 5)
-    PATCH_D32 0x05D854, 0x054C10 - (0x05D853 + 5), gm_wat - (0x05D853 + 5)
-    PATCH_D32 0x05D85B, 0x05E270 - (0x05D85A + 5), gm_tr2 - (0x05D85A + 5)
-    PATCH_D32 0x05D871, 0x073FD0 - (0x05D870 + 5), gm_fog - (0x05D870 + 5)
     ; every Clear, including retail callers reached from caves, shares the colour/zeta clamp.
     PATCH     0x1830A0, {0x83, 0xEC, 0x38, 0x53, 0x55}, {0xE9, 0, 0, 0, 0}
     PATCH_D32 0x1830A1, 0, OCC_gown_clear - (0x1830A0 + 5)
     ; A3: main-target colour clear (rasterizer_set_render_target 'mov eax,0xF3')
-    PATCH_D32 0x093DA5, 0x0544D0 - (0x093DA4 + 5), lsc_544d0 - (0x093DA4 + 5)   ; A1 light scissor
-    PATCH_D32 0x093EE3, 0x0547A0 - (0x093EE2 + 5), lsc_547a0 - (0x093EE2 + 5)
-    PATCH_D32 0x18014D, 0x0A26B0 - (0x18014C + 5), sky_draw_hook - (0x18014C + 5)   ; A4 sky skip
     ; LOAD stats: entry JMPs (displaced instructions re-run in the wrappers)
     PATCH     0x1882D0, {0x55, 0x56, 0x8B, 0x74, 0x24, 0x0C}, {0xE9, 0, 0, 0, 0, 0x90}
     PATCH_D32 0x1882D1, 0, ld_bot - (0x1882D0 + 5)
@@ -243,44 +210,14 @@ static_patch_table:
     PATCH_D32 0x181171, 0x00192390, ld_vbl - (0x181170 + 5)
     PATCH     0x012EBB, {0x6A, 0x00, 0xFF, 0x74, 0x24, 0x08}, {0xE9, 0, 0, 0, 0, 0x90}
     PATCH_D32 0x012EBC, 0, ld_slp - (0x012EBB + 5)
-    PATCH_D32 0x1873A9, 0x187330 - (0x1873A8 + 5), at_flush - (0x1873A8 + 5)     ; A2 alpha test
-    PATCH_D32 0x1846D3, 0x187330 - (0x1846D2 + 5), at_flush - (0x1846D2 + 5)
-    PATCH_D32 0x184E3C, 0x187330 - (0x184E3B + 5), at_restore - (0x184E3B + 5)
     ; OWNER shadows (src/features/shadows.c through the L0 thunks src/stock/thunks_shadows.asm; dropped the asm
     ; shadow module): receiver walk, blur skip, texture select, receiver draw (CHAIN: shadows -> culler o3_sub -> 0x7A3D0)
-    PATCH_D32 0x05B152, 0x054430 - (0x05B151 + 5), shd_t_walk - (0x05B151 + 5)     ; owner shadows
-    PATCH_D32 0x06AB71, 0x06A630 - (0x06AB70 + 5), shd_t_blur - (0x06AB70 + 5)     ; owner shadows
     PATCH 0x06AB78, {0xB9}, {0xE8}                                                  ; owner shadows: MOV ECX,3 ->
     PATCH_D32 0x06AB79, 3, shd_t_texsel - (0x06AB78 + 5)                            ; owner shadows: CALL shd_t_texsel
-    PATCH_D32 0x06B04C, 0x07A3D0 - (0x06B04B + 5), shd_t_rdraw - (0x06B04B + 5)     ; owner shadows, next culler (o3_sub)
     ; OWNER shadows, round batch (src/shd_batch.c; knob shb_on 0 = one compare each, then the stock call): the walk call,
     ; the caster's RT 2 bind, the blur's RT 3 bind, the caster draw (shd_pre's tail -> shb_t_setup is the chain culler -> shadows)
-    PATCH_D32 0x05D513, 0x05B710 - (0x05D512 + 5), shb_t_walk - (0x05D512 + 5)     ; owner shadows
-    PATCH_D32 0x06AAD3, 0x07E8A0 - (0x06AAD2 + 5), shb_t_cbind - (0x06AAD2 + 5)    ; owner shadows
-    PATCH_D32 0x06A887, 0x07E8A0 - (0x06A886 + 5), shb_t_bbind - (0x06A886 + 5)    ; owner shadows
-    PATCH_D32 0x05B60D, 0x05B190 - (0x05B60C + 5), shb_t_cdraw - (0x05B60C + 5)    ; owner shadows
-    PATCH_D32 0x05B72D, 0x05B4A0 - (0x05B72C + 5), shb_t_obj - (0x05B72C + 5)      ; owner shadows (round members only)
-    PATCH_D32 0x0663E6, 0x07A2F0 - (0x0663E5 + 5), o2_sub - (0x0663E5 + 5)    ; env passes:
-    PATCH_D32 0x0769BB, 0x07A2F0 - (0x0769BA + 5), o2_sub - (0x0769BA + 5)    ; compact index lists
-    PATCH_D32 0x075770, 0x07A2F0 - (0x07576F + 5), o2_sub - (0x07576F + 5)
-    PATCH_D32 0x0761EE, 0x07A2F0 - (0x0761ED + 5), o2_sub - (0x0761ED + 5)
-    PATCH_D32 0x05A98F, 0x06A910 - (0x05A98E + 5), shd_pre - (0x05A98E + 5)   ; shadow caster cull
-    PATCH_D32 0x05A825, 0x052D50 - (0x05A824 + 5), obj_grp - (0x05A824 + 5)   ; objects
-    PATCH_D32 0x05E32F, 0x066510 - (0x05E32E + 5), fx_wrap - (0x05E32E + 5)   ; transparents (measure)
-    PATCH_D32 0x0A2964, 0x0A2380 - (0x0A2963 + 5), mdl_ctx - (0x0A2963 + 5)   ; per-part
-    PATCH_D32 0x0A250A, 0x06EFC0 - (0x0A2509 + 5), fx_sub - (0x0A2509 + 5)    ; transparent parts
-    PATCH_D32 0x07C1BF, 0x184230 - (0x07C1BE + 5), dec_wrap - (0x07C1BE + 5)  ; decals
     ; DROPPED: PATCH_D32 0x05B786 -> fp_wrap (first-person occluder: ~1.5 ms for 0-7 tris hidden; code kept)
-    PATCH_D32 0x05A35C, 0x059550 - (0x05A35B + 5), ptl_s0 - (0x05A35B + 5)   ; particle sprite cull (per site)
     ; the 7 other 0x59550 sites (ptl_s1..7, /66 measure-only sprite test) call it stock again
-    PATCH_D32 0x0A25F0, 0x070110 - (0x0A25EF + 5), part_wrap - (0x0A25EF + 5) ; culling
-    PATCH_D32 0x0D8DFB, 0x0A26B0 - (0x0D8DFA + 5), fp_wpn - (0x0D8DFA + 5)    ; SEAM first-person weapon model call
-    PATCH_D32 0x0D8E6D, 0x0A26B0 - (0x0D8E6C + 5), fp_arm - (0x0D8E6C + 5)    ; SEAM first-person arms model call
-    PATCH_D32 0x05B776, 0x05A7B0 - (0x05B775 + 5), obj_sortw - (0x05B775 + 5) ; front to back
-    PATCH_D32 0x078655, 0x07A2F0 - (0x078654 + 5), o2_bsp1 - (0x078654 + 5)  ; BSP1 (range check)
-    PATCH_D32 0x05B6F7, 0x05B190 - (0x05B6F6 + 5), obj_wrap - (0x05B6F6 + 5)  ; object draw: occlusion cull
-    PATCH_D32 0x0BD984, 0x0BB060 - (0x0BD983 + 5), lim_wrap - (0x0BD983 + 5)  ; frame limiter
-    PATCH_D32 0x0FAB12, 0x109760 - (0x0FAB11 + 5), ip_tick_wrap - (0x0FAB11 + 5)  ; INTERPOLATION: snapshot before each tick
     ; FRAME-TIME ATTRIBUTION (src/pf.c): coarse buckets in every flavour (TICK = ip_tick_wrap's tail, SEAM = gm_post's call)
     PATCH_D32 0x109794, 0x14A162 - (0x109793 + 5), OCC_fa_s_ai - (0x109793 + 5)     ; AI: ai_update
     PATCH_D32 0x1097EA, 0x900E0 - (0x1097E9 + 5), OCC_fa_s_obj - (0x1097E9 + 5)     ; OBJ: objects_update
@@ -310,22 +247,8 @@ static_patch_table:
     PATCH_D32 0x0BD910, 0x120160 - (0x0BD90F + 5), OCC_fa_s_dir - (0x0BD90F + 5)   ; director
     PATCH_D32 0x0BD92E, 0x11DD30 - (0x0BD92D + 5), OCC_fa_s_obsv - (0x0BD92D + 5)  ; observer cameras
 %endif
-    PATCH_D32 0x0BD978, 0x0BCB30 - (0x0BD977 + 5), ip_render_wrap - (0x0BD977 + 5) ; INTERPOLATION: blend around render
     PATCH     0x0BB4E0, {0xA1}, {0xE9}                                        ; vblank callback -> vbl_hook
     PATCH_D32 0x0BB4E1, 0x1F8C80, vbl_hook - (0x0BB4E0 + 5)
-    PATCH_D32 0x0BCA57, 0x0BB060 - (0x0BCA56 + 5), lim_wrap - (0x0BCA56 + 5)  ; frame limiter
-    PATCH_D32 0x109294, 0x0BB060 - (0x109293 + 5), lim_wrap - (0x109293 + 5)  ; frame limiter
-    PATCH_D32 0x1093C8, 0x0BB060 - (0x1093C7 + 5), lim_wrap - (0x1093C7 + 5)  ; frame limiter
-    PATCH_D32 0x0663FB, 0x07A3D0 - (0x0663FA + 5), rd_any - (0x0663FA + 5)  ; light receivers
-    PATCH_D32 0x07A995, 0x07A3D0 - (0x07A994 + 5), rd_any - (0x07A994 + 5)  ; light receivers
-    PATCH_D32 0x0624EE, 0x07A3D0 - (0x0624ED + 5), rd_any - (0x0624ED + 5)  ; light receivers
-    PATCH_D32 0x062298, 0x07A3D0 - (0x062297 + 5), rd_any - (0x062297 + 5)  ; light receivers
-    PATCH_D32 0x076773, 0x07A3D0 - (0x076772 + 5), rd_any - (0x076772 + 5)  ; light receivers
-    PATCH_D32 0x076F44, 0x07A3D0 - (0x076F43 + 5), rd_any - (0x076F43 + 5)  ; light receivers
-    PATCH_D32 0x077915, 0x07A3D0 - (0x077914 + 5), rd_any - (0x077914 + 5)  ; light receivers
-    PATCH_D32 0x077A5D, 0x07A3D0 - (0x077A5C + 5), rd_any - (0x077A5C + 5)  ; light receivers
-    PATCH_D32 0x0737F3, 0x07A3D0 - (0x0737F2 + 5), rd_any - (0x0737F2 + 5)  ; light receivers
-    PATCH_D32 0x073A79, 0x07A3D0 - (0x073A78 + 5), rd_any - (0x073A78 + 5)  ; light receivers
     PATCH     0x07E9AB, {0xB8}, {0xE8}
     PATCH_D32 0x07E9AC, 0x000000F3, clr_hook - (0x07E9AB + 5)
     PATCH     0x06C460, {0x8B}, {0xE9}            ; screen effect entry -> scope_wrap (markers 8/9)
@@ -338,15 +261,10 @@ static_patch_table:
     PATCH_D32 0x071F62, 0x001F0CB8, g_sun_hx      ; sun box half-width (x)
     PATCH_D32 0x071F95, 0x001F0CB8, g_sun_hx
     PATCH     0x072448, {0xD9, 0x5C, 0x24, 0x18}, {0x90, 0x90, 0x90, 0x90}
-    PATCH_D32 0x07244D, 0x1846C0 - (0x07244C + 5), sun_ray_stub - (0x07244C + 5)
     PATCH     0x07248F, {0xD8, 0x64, 0x24, 0x18}, {0xD8, 0x64, 0x24, 0x20}
     PATCH     0x0724AE, {0xD9, 0x44, 0x24, 0x14}, {0xD9, 0x44, 0x24, 0x1C}
-    PATCH_D32 0x06BC92, 0x183F90 - (0x06BC91 + 5), zoom_vsc_hook - (0x06BC91 + 5)
-    PATCH_D32 0x07E40C, 0x183F90 - (0x07E40B + 5), vsm_hook - (0x07E40B + 5)   ; hw 0..7 mirror
-    PATCH_D32 0x07E5CA, 0x183F90 - (0x07E5C9 + 5), nup_hook - (0x07E5C9 + 5)   ; node-row upload stamp (sem_record capture)
     PATCH_D32 0x07B743, 0x183F90 - (0x07B742 + 5), OCC_c36_hook - (0x07B742 + 5)   ; 0x7B4E0's c-36 upload copied (hw 60.. mirror, semk_rest)
     PATCH_D32 0x07E98D + 1, D3D_SetViewport - (0x07E98D + 5), vp_halo_hook - (0x07E98D + 5)   ; ANA UI viewport map
-    PATCH_D32 0x18544C + 1, 0x184D80 - (0x18544C + 5), aa1x_setup_hook - (0x18544C + 5)   ; governor Present_aa source -> 1x composite
     PATCH_D32 0x18546E + 1, D3D_AA_QUAD - (0x18546E + 5), aa_copy_hook - (0x18546E + 5)
     PATCH_D32 0x18550A + 1, D3D_AA_QUAD - (0x18550A + 5), aa_copy_hook - (0x18550A + 5)
     PATCH_D32 0x185525 + 1, D3D_AA_QUAD - (0x185525 + 5), aa_copy_hook - (0x185525 + 5)
@@ -366,8 +284,6 @@ static_patch_table:
     PATCH     0x188975, {0x00}, {0x90}
     PATCH     0x07E790, {0x51}, {0xE9}            ; rasterizer_set_texture_target -> screen_tex_hook (MSAA resolve)
     PATCH_D32 0x07E791, 0xC9BF0F56, screen_tex_hook - (0x07E790 + 5)
-    PATCH_D32 0x0604DB, 0x063460 - (0x0604DA + 5), vis_result_hook - (0x0604DA + 5)   ; flare visibility / AA samples
-    PATCH_D32 0x0BD747, 0x0E3750 - (0x0BD746 + 5), input_update_hook - (0x0BD746 + 5)   ; captive key capture
     PATCH_D32 HUD_DRAW_CALL + 1, HUD_DRAW - (HUD_DRAW_CALL + 5), hud_draw_hook - (HUD_DRAW_CALL + 5)   ; anamorphic HUD
     PATCH_D32 CREATEDEVICE_CALL + 1, D3D_CREATEDEVICE - (CREATEDEVICE_CALL + 5), createdevice_hook - (CREATEDEVICE_CALL + 5)
     ; --- SP ON MP MAPS (from JMP patch, for testing MP resolution) ---------
@@ -415,6 +331,13 @@ static_patch_table:
     ; main-loop event for the bug snapshot (64_playtest.asm)
     PATCH_D32 0x0BD6A0, 0x031160 - (0x0BD69F + 5), pt_coresave_hook - (0x0BD69F + 5)  ; core_save
 %endif
+    ; .d3d section hooks (VA >= 0x170000; outside .text file mapping of image.tsv)
+    PATCH_D32 0x187367, 0x1862B0 - (0x187366 + 5), tex_filter_hook - (0x187366 + 5)
+    PATCH_D32 0x18014D, 0x0A26B0 - (0x18014C + 5), sky_draw_hook - (0x18014C + 5)
+    PATCH_D32 0x1873A9, 0x187330 - (0x1873A8 + 5), at_flush - (0x1873A8 + 5)
+    PATCH_D32 0x1846D3, 0x187330 - (0x1846D2 + 5), at_flush - (0x1846D2 + 5)
+    PATCH_D32 0x184E3C, 0x187330 - (0x184E3B + 5), at_restore - (0x184E3B + 5)
+    PATCH_D32 0x18544D, 0x184D80 - (0x18544C + 5), aa1x_setup_hook - (0x18544C + 5)
     dd  0                               ; end of table
 
 
