@@ -622,6 +622,38 @@ func TestBytePatches(t *testing.T) {
 	if err := applyBytePatches(make([]byte, 0x100), im); err == nil {
 		t.Error("an address past the image was accepted")
 	}
+	// #847: a rel32 row parses to the stock operand (orig_target - (va + 4)) and applies as sym - (va + 4);
+	// duplicate, out-of-.text, missing-symbol, no-map and wrong-stock rows are refused with nothing written.
+	r, err := parsePatch("0x12001:0x13000:hook", true)
+	fatalIf(t, err != nil || !bytes.Equal(r.Stock, []byte{0xFB, 0x0F, 0, 0}), "rel32 parse: %+v %v", r, err)
+	for _, bad := range []string{"0x1:zz:hook", "0x1:0x2:"} {
+		if _, err := parsePatch(bad, true); err == nil {
+			t.Errorf("rel32 %q parsed", bad)
+		}
+	}
+	m := nasmMap{Labels: []fSym{{Name: "hook", VA: 0x3B5000}}}
+	z := make([]byte, 0x40000)
+	copy(z[0x2001:], r.Stock)
+	rim := &Image{TextVA: 0x11000, TextRaw: 0x1000, Patches: []BytePatch{r}}
+	if err := applyBytePatches(z, rim, m); err != nil || !bytes.Equal(z[0x2001:0x2005], []byte{0xFB, 0x2F, 0x3A, 0}) {
+		t.Errorf("rel32 apply: %v % x", err, z[0x2001:0x2005])
+	}
+	for name, ps := range map[string][]BytePatch{
+		"duplicate":      {r, r},
+		"below .text":    {{VA: 0x10FFF, Stock: le32(0), Sym: "hook"}},
+		"in .d3d":        {{VA: 0x187367, Stock: le32(0), Sym: "hook"}},
+		"missing symbol": {{VA: 0x12001, Stock: r.Stock, Sym: "nope"}},
+		"wrong stock":    {{VA: 0x12001, Stock: le32(1), Sym: "hook"}},
+	} {
+		w := make([]byte, 0x180000)
+		copy(w[0x2001:], r.Stock)
+		if err := applyBytePatches(w, &Image{TextVA: 0x11000, TextRaw: 0x1000, Patches: ps}, m); err == nil || !bytes.Equal(w[0x2001:0x2005], r.Stock) {
+			t.Errorf("rel32 %s: %v % x", name, err, w[0x2001:0x2005])
+		}
+	}
+	if err := applyBytePatches(z, rim); err == nil {
+		t.Error("rel32 without a map was accepted")
+	}
 }
 
 func TestExtendKernelThunks(t *testing.T) {
