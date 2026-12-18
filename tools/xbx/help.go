@@ -16,7 +16,7 @@ files and deploy|ls,get,put,install,rm,df,hash,deploy,launch,relaunch,reboot,goo
 input and pictures|press,pad,shot,step,queue
 scenes and maps|scene ls,scene load,scene save,map,menu
 scripts and bundles|run,replay,bundle ls,bundle pull,bundle replay
-crash and telemetry|crash status,crash dump,crash ls,crash pull,crash decode,crash mem,crash bt,crash rings,recover status,recover dump,recover resume,telem ls,telem pull,telem tail,bench
+crash and telemetry|crash status,crash ls,crash pull,crash decode,crash mem,crash bt,crash rings,recover status,recover dump,recover resume,telem ls,telem pull,telem tail,bench
 outputs and cleanup|gc,keep`
 
 const outputsHelp = `outputs and cleanup

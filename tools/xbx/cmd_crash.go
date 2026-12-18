@@ -1,9 +1,6 @@
 package main
 
-import (
-	"os"
-	"strings"
-)
+import "strings"
 
 // `xbx crash status` (#987 S1): peeks the recovery-shell cells by symbol (one batch), then the
 // RB cell at rl_stk_adr if the carrier is ok, and decodes both. Read-only. No removed.go stub
@@ -87,35 +84,6 @@ symbols); 3 console down.`,
 				c.Emit(out, txt)
 				return code
 			})
-		},
-	})
-	register(&Cmd{
-		Name:  "crash dump",
-		Short: "decode a saved H7CR crash record file (offline)",
-		Usage: "xbx crash dump FILE",
-		Help: `
-Reads a 1024-byte H7CR crash record (#987) from a local file, validates magic, version, size and
-CRC32, and prints it: trigger/vector, registers, telem slots, NV2A values, watchdog, crumbs and
-valid stack words. Offline: no seat, no console. Symbolizing eip/stack needs the build's symbols
-and is not done here. --json gives the same fields structured.
-
-Example: xbx crash dump crash.bin [--json]
-Exit codes: 0 decoded; 1 unreadable or invalid record; 2 refused (arguments).`,
-		Run: func(c *Ctx, pos xss) int {
-			if len(pos) != 1 {
-				return c.Refuse("bad-args", "crash dump takes one FILE argument (see: xbx crash dump --help)")
-			}
-			b, err := os.ReadFile(pos[0])
-			if err != nil {
-				return c.Fail(xsp("crash dump: %v", err))
-			}
-			d, err := decodeCrashDump(b)
-			if err != nil {
-				return c.Fail(err.Error())
-			}
-			c.Detail = xsp("trigger=%d eip=0x%08x crumbs=%d", d.Trigger, d.Regs[8], len(d.Crumbs))
-			c.Emit(M{"ok": true, "dump": d}, d.text())
-			return ExitOK
 		},
 	})
 }
