@@ -45,6 +45,8 @@ static inline u32 ep_wd_dsp_validate(const struct h7_epwd_dsp_hdr *h)
     if (!h || !h->words) return 0u;
     if (h->magic != H7_EPWD_DSP_MAGIC || h->version != H7_EPWD_DSP_VERSION) return 0u;
     if (h->reserved != 0u) return 0u;
+    if ((h->flags & ~H7_EPWD_DSP_FLAG_LIVE_OK) != 0u) return 0u; /* reject unknown flag bits */
+    if ((h->flags & H7_EPWD_DSP_FLAG_LIVE_OK) != 0u) return 0u;  /* Slice 1b: live DSP SRAM load gated off */
     if (h->word_count == 0u || h->word_count > H7_EPWD_DSP_MAX_WORDS) return 0u;
     for (i = 0u; i < h->word_count; i++) {
         if (h->words[i] & 0xFF000000u) return 0u; /* DSP56300 words are 24-bit */

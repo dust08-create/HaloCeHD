@@ -140,8 +140,12 @@ int main(void) {
                 eq("dsp_bad_cntmax", ep_wd_dsp_validate(&bad), 0);
                 bad = g_h7_epwd_dsp_stub; bad.words = badw; bad.crc32 = ep_wd_dsp_words_crc32(badw, 2);
                 eq("dsp_bad_24bit", ep_wd_dsp_validate(&bad), 0);
+                bad = g_h7_epwd_dsp_stub; bad.flags = 0x00000002u;
+                eq("dsp_bad_flag_unk", ep_wd_dsp_validate(&bad), 0);
+                bad = g_h7_epwd_dsp_stub; bad.flags = H7_EPWD_DSP_FLAG_LIVE_OK;
+                eq("dsp_bad_flag_live", ep_wd_dsp_validate(&bad), 0);
 
-                /* 12. Slice 1b: ep_wd_arm_with_dsp off / AC3_SKIP / busy APU / armed */
+                /* 12. Slice 1b: ep_wd_arm_with_dsp off / AC3_SKIP / busy APU / bad flags / armed */
                 memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
                 ep_wd_en = 0;
                 eq("arm_dsp_off", ep_wd_arm_with_dsp(&mb, &g_h7_epwd_dsp_stub, 0, 0, 1000), 0);
@@ -156,6 +160,14 @@ int main(void) {
                 eq("arm_dsp_busy", ep_wd_arm_with_dsp(&mb, &g_h7_epwd_dsp_stub, 0, 1, 1000), 0);
                 eq("arm_dsp_busy_st", mb.ep_state, EPWD_ST_AC3_SKIP);
                 eq("arm_dsp_busy_cnt", g_h7_epwd_stat.ac3_skips, 2);
+
+                bad = g_h7_epwd_dsp_stub; bad.flags = H7_EPWD_DSP_FLAG_LIVE_OK;
+                eq("arm_dsp_live_rej", ep_wd_arm_with_dsp(&mb, &bad, 0, 0, 1000), 0);
+                eq("arm_dsp_live_ld", g_h7_epwd_stat.dsp_loaded, 0);
+                eq("arm_dsp_live_ok", g_h7_epwd_stat.dsp_live_ok, 0);
+                bad = g_h7_epwd_dsp_stub; bad.flags = 0x00000002u;
+                eq("arm_dsp_unk_rej", ep_wd_arm_with_dsp(&mb, &bad, 0, 0, 1000), 0);
+                eq("arm_dsp_unk_ld", g_h7_epwd_stat.dsp_loaded, 0);
 
                 eq("arm_dsp_ok", ep_wd_arm_with_dsp(&mb, &g_h7_epwd_dsp_stub, 0, 0, 1000), 1);
                 eq("arm_dsp_ok_st", mb.ep_state, EPWD_ST_ARMED);
