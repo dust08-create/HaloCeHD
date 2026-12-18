@@ -23,12 +23,12 @@ stats_tick:
     div     ebx
     mov     [st_fps10], eax
     mov     dword [st_frames], 0
-    mov     eax, [OCC_pf_s_tear]              ; late frames flipped at once / s (the profiling module's TEAR sum)
+    xor     eax, eax                          ; latch and clear: late frames flipped at once / s (the profiling module's TEAR sum)
+    xchg    eax, [OCC_pf_s_tear]
     mov     [st_tears], eax
-    mov     dword [OCC_pf_s_tear], 0
-    mov     eax, [OCC_ip_peak]                ; most objects interpolated in a frame
+    xor     eax, eax                          ; most objects interpolated in a frame
+    xchg    eax, [OCC_ip_peak]
     mov     [st_ip], eax
-    mov     dword [OCC_ip_peak], 0
     call    mem_query
     call    stats_build
 .x: popad
@@ -54,7 +54,7 @@ stats_build:
     push    .src
     call    OCC_pf_ov_build
     add     esp, 4
-    mov     dword [st_ready], 1
+    inc     dword [st_ready]                  ; nonzero from the first build on (only tested against 0)
     popad
     ret
 .src:
@@ -176,13 +176,8 @@ dbg_draw_overlay:
 .x: ret
 
 ALIGN 4
-st_frames:    dd 0
-st_t0:        dd 0
-st_fps10:     dd 0
-st_ready:     dd 0
+; the zero-initialized stats state (st_frames .. st_lbounds, 80 B) is in the virtual BSS below (#843)
 st_font:      dd -1
-st_font_map:  dd 0
-st_mmstats:   times 9 dd 0
 st_color:     dd 1.0, 1.0, 1.0, 0.2       ; a, r, g, b (yellow)
 st_bounds:    dw 6, 8, 40, 632            ; y0, x0, y1, x1 (UI space)
 st_cap_bounds: dw 220, 120, 260, 632      ; capture prompt
@@ -191,16 +186,11 @@ st_cap_bounds_w: dw 293, 303, 347, 985    ; same, 1138x640 layout
 st_shb_bounds:   dw 428, 150, 450, 632    ; task 215: the shadow-batch switch label (bottom, right of the motion sensor; 210d's slot)
 st_shb_bounds_w: dw 580, 240, 606, 985    ; same, 1138x640 layout
 %endif
-st_lbounds:   dw 0, 0, 0, 0               ; current overlay line
 ST_LINE_H     equ 15
 g_st_x1:      dd 632                      ; overlay right edge (dbg_overlay_late)
 ALIGN 4
-st_draw_text:   dd 0
-st_draw_bounds: dd 0
 s_font_name:  db 'ui\small_ui', 0
 s_st_bld:     db '  ', BUILD_TAG, 0
-st_tears:     dd 0
-st_ip:        dd 0
 ALIGN 4
 %ifdef PLAYTEST
 OV_TEXT_N     equ 4096
@@ -210,9 +200,20 @@ OV_TEXT_N     equ 2048
 ; #843 S2 + #889: virtual-only BSS at the top of .cave: no emitted bytes, so asm_end (and
 ; xbe/release/bytes) drops by ASM_BSS_SIZE, and the XBE loader zero-fills [RawSize, VirtualSize) at boot.
 ; $$ is the cave org. The C module must end at or below asm_bss_start (the #843 spec 3.4 build check).
-ASM_BSS_SIZE  equ 4*OV_TEXT_N + 4096 + 9*GM_N*4 + (32 + 24 + 72 + (LSC_MK+1)*4 + 64 + 68)*4 + 8 + 16384 + 8192
+ASM_BSS_SIZE  equ 80 + 4*OV_TEXT_N + 4096 + 9*GM_N*4 + (32 + 24 + 72 + (LSC_MK+1)*4 + 64 + 68)*4 + 8 + 16384 + 8192
 asm_bss_start equ $$ + CAVE_SIZE - ASM_BSS_SIZE
-vc_s_buf      equ asm_bss_start                 ; occ_draw.c: 512*8 floats (16384 B, 16-byte aligned)
+st_frames     equ asm_bss_start                 ; stats state, zero-filled at boot (80 B: 9 dwords, st_mmstats, st_lbounds)
+st_t0         equ st_frames + 4
+st_fps10      equ st_t0 + 4
+st_ready      equ st_fps10 + 4
+st_font_map   equ st_ready + 4
+st_draw_text  equ st_font_map + 4
+st_draw_bounds equ st_draw_text + 4
+st_tears      equ st_draw_bounds + 4
+st_ip         equ st_tears + 4
+st_mmstats    equ st_ip + 4                     ; 9 dwords (mem_query)
+st_lbounds    equ st_mmstats + 36               ; current overlay line (4 words)
+vc_s_buf      equ asm_bss_start + 80            ; occ_draw.c: 512*8 floats (16384 B, 16-byte aligned)
 htab_buf      equ vc_s_buf + 16384              ; occ_level.c: 4096 u16 (8192 B)
 occ_xmm       equ htab_buf + 8192               ; 45_occ_glue: 32 dwords (16-byte aligned)
 lsc_xmm       equ occ_xmm + 32*4                ; 45_occ_glue: 24 dwords
@@ -230,6 +231,6 @@ g_gm_wts      equ gt_wts + GM_N*4               ; 49_gpu_markers: 3*GM_N dwords
 g_ini_buf     equ g_gm_wts + 3*GM_N*4 + 8       ; 60_debug_tools: 4096 bytes (+8 keeps 16-byte align)
 st_wbuf       equ g_ini_buf + 4096              ; the wrap output (pf_ov.c ov_wrap)
 st_text       equ st_wbuf + 2*OV_TEXT_N
-%if st_text + 2*OV_TEXT_N != $$ + CAVE_SIZE
-%error "st_text does not end at the cave top"
-%endif
+; Compile-time assert st_text + 2*OV_TEXT_N == $$ + CAVE_SIZE (zero bytes emitted; negative TIMES fails assembly)
+times (st_text + 2*OV_TEXT_N) - ($$ + CAVE_SIZE) db 0
+times ($$ + CAVE_SIZE) - (st_text + 2*OV_TEXT_N) db 0

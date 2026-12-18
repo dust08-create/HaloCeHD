@@ -60,8 +60,9 @@ apply_static_patches:
     popad
     ret
 
-static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and abs32 rows: src/recipe/image.tsv (task-179 / #847 S5);
-                      ; what stays is conditional (%ifdef/%ifndef), symbolic VA/operand, or in [0x170000, 0x180E40)
+static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and abs32 rows: src/recipe/image.tsv (task-179 / #847 S5, task-186);
+                      ; what stays is conditional (%ifdef/%ifndef), in [0x170000, 0x180E40), or a data-table slot
+                      ; (EVT_TABLE / GDI_TABLE at 0x209030 / 0x208930: outside the builder's .text and .d3d mappings)
     ; P2a: switch_bsp success, mov [0x2E36BF], al -> CALL seam_bsp_stub (all flavours)
 
 ; --- RESOLUTION 640x480 -> 1280x720 constants (front buffer, descriptors, quarter-size effect buffer):
@@ -71,8 +72,7 @@ static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and
 ; --- Z: cache slots 6 -> 5 (D-arch-64, #244): cache005.map (47 MiB) is no longer created, the boot deletes it; the MP range becomes slots 3-4: build-time patch rows in src/recipe/image.tsv (#847 S5)
 
     ; --- MOD OPTIONS MENU  - see PART 2
-    ; map_load call site: CALL 0x353B0 -> CALL ui_map_load_hook (rel32 at +1)
-    PATCH_D32 0x058DD5, MAP_LOAD_FUNC - (MAP_LOAD_CALL + 5), ui_map_load_hook - (MAP_LOAD_CALL + 5)
+    ; map_load call site: CALL 0x353B0 -> CALL ui_map_load_hook: build-time rel32 row in src/recipe/image.tsv (task-186)
     ; event handler fn table slot 3 'unused' -> ui_opts_init (src/ui_menu.c: a GC_FAST function, ECX = widget, ret 4; D-arch-121)
     PATCH_D32 EVT_TABLE + 3*4, 0x000CA160, OCC_ui_opts_init
     ; event handler fn table slot 4 'unused1' -> mod_opts_save
@@ -81,8 +81,7 @@ static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and
     PATCH_D32 GDI_TABLE + 2*4, 0x000C7400, gdi2_dispatch
 
     ; --- RESOLUTION SWITCHING  - see PART 3
-    PATCH_D32 PRESENT_CALL + 1, D3D_PRESENT - (PRESENT_CALL + 5), present_hook - (PRESENT_CALL + 5)
-    PATCH_D32 PRESENT_CALL2 + 1, D3D_PRESENT - (PRESENT_CALL2 + 5), present_hook - (PRESENT_CALL2 + 5)
+    ; Present call sites -> present_hook: build-time rel32 rows in src/recipe/image.tsv (task-186)
     ; Present AA path: backbuffer-scale texcoord hook on the 3 quad-builder calls
     ; (tried rotating 2-surface AA fronts: 0x1853B5 2->1 / 0x1854B9 3->2 ->
     ;  black screen at launch on hw. Reverted; the 2-surface AA Present copies into
@@ -136,14 +135,12 @@ static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and
     PATCH_D32 0x0BD910, 0x120160 - (0x0BD90F + 5), OCC_fa_s_dir - (0x0BD90F + 5)   ; director
     PATCH_D32 0x0BD92E, 0x11DD30 - (0x0BD92D + 5), OCC_fa_s_obsv - (0x0BD92D + 5)  ; observer cameras
 %endif
-    PATCH_D32 0x07E98D + 1, D3D_SetViewport - (0x07E98D + 5), vp_halo_hook - (0x07E98D + 5)   ; ANA UI viewport map
-    PATCH_D32 0x18546E + 1, D3D_AA_QUAD - (0x18546E + 5), aa_copy_hook - (0x18546E + 5)
-    PATCH_D32 0x18550A + 1, D3D_AA_QUAD - (0x18550A + 5), aa_copy_hook - (0x18550A + 5)
-    PATCH_D32 0x185525 + 1, D3D_AA_QUAD - (0x185525 + 5), aa_copy_hook - (0x185525 + 5)
+    ; ANA UI viewport map (0x07E98D) and the Present AA quad calls (0x18546E / 0x18550A / 0x185525):
+    ; build-time rel32 rows in src/recipe/image.tsv (task-186)
     ; frame buffer pool: InitFB 'call [MmAllocateContiguousMemoryEx]' x3 -> call fb_pool_alloc; nop
     ; FreeFB 'mov ebx,[MmFreeContiguousMemory]' -> mov ebx, fb_pool_free; nop
-    PATCH_D32 HUD_DRAW_CALL + 1, HUD_DRAW - (HUD_DRAW_CALL + 5), hud_draw_hook - (HUD_DRAW_CALL + 5)   ; anamorphic HUD
-    PATCH_D32 CREATEDEVICE_CALL + 1, D3D_CREATEDEVICE - (CREATEDEVICE_CALL + 5), createdevice_hook - (CREATEDEVICE_CALL + 5)
+    ; anamorphic HUD (HUD_DRAW_CALL) and CreateDevice (CREATEDEVICE_CALL):
+    ; build-time rel32 rows in src/recipe/image.tsv (task-186)
     ; --- SP ON MP MAPS (from JMP patch, for testing MP resolution): 2 defaults 'min players' byte 2 -> 1,
     ; 3 compares 'cmp ...,2' -> 1: build-time patch rows in src/recipe/image.tsv (#847 S5)
 

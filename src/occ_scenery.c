@@ -29,8 +29,10 @@ typedef char sc_pool_check[(SC_POOL == 16384 * 6 + 12288 * 12 + 6144 * 24) ? 1 :
 #define SC_SCR  ((float *)((u8 *)occ_sctri + SC_TRIMAX * 6u + SC_VMAX * 12u))
 #define SC_BUDGET 6000u
 #define SC_MINPX 4.0f                     /* scenery whose sphere is < 4 texels radius on screen: not an occluder */
-struct scen { const float *datum; float sph[4]; u32 sig, sig_pend, need, drawn, tri0, ntri, v0, nv; };
-static struct scen sc[SC_N];
+struct scen { const float *datum; float sph[4]; u32 sig, sig_pend, drawn; u16 tri0, ntri, v0, nv; u8 need; };   /* tri0 / ntri <= SC_TRIMAX, v0 / nv <= SC_VMAX / SC_OVMAX: u16 */
+/* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
+ * their element alignment only; none of them is touched by an aligned SSE load or store. */
+static struct scen sc[SC_N] __attribute__((aligned(4)));
 #define DBG(i) ((void)0)                   /* Diagnostics compile to no-ops. */
 float *occ_sctri;                          /* pool (asm) */
 static u32 sc_used, sv_used;               /* triangles / vertices allocated in the pool */
@@ -58,8 +60,8 @@ static int sc_same(const struct scen *e, const float *d)
  * else (DXT3 / DXT5 = foliage, A8R8G8B8 ...) = not an occluder. (-55 read the pixels from
  * the texture cache: never resident by that path on hardware.) Cached per shader. */
 #define G_TAGS (*(const u32 *)0x39CE24)
-static const u8 *so_sh[128];
-static u8 so_res[128];
+static const u8 *so_sh[128] __attribute__((aligned(4)));
+static u8 so_res[128] __attribute__((aligned(1)));
 static int has_sub(const char *s, const char *sub)
 {
     u32 i, j;
@@ -322,7 +324,7 @@ void occ_scen_raster(void)
 
 /* debug dump image: header + depth buffer + hi-Z + test records (asm writes it) */
 struct odump { u32 magic, ow, oh, nrec, frame, front; float tx0, ty1, sxk, syk; u32 stats[40]; };
-struct odump occ_dumphdr;
+struct odump occ_dumphdr __attribute__((aligned(4)));
 void occ_dump_prep(void)
 {
     u32 i;
@@ -345,7 +347,7 @@ void occ_dump_prep(void)
 #define DEC_VB (*(const u32 *)0x2E3588)
 #define DEC_MAXD 512
 #define DEC_STACK 2                       /* 2 layers (/64: 4) */
-static float dec_c[DEC_MAXD][4];
+static float dec_c[DEC_MAXD][4] __attribute__((aligned(4)));
 #define DEC_GB 10u                                 /* governor stacking grid: 1024 buckets, 2-unit cells */
 #define DEC_GS 2.0f                                /* decals up to this size are grid members */
 #define DEC_GQ 1.3333f                             /* ... and up to this size are queried through the grid */
@@ -355,7 +357,7 @@ u32 dec_goff;                                      /* PC poke 1 = linear pass (A
 static inline int flr(float v) { int i = (int)v; return i - (v < (float)i); }
 static inline u32 dec_ghash(u32 tag, int x, int y, int z)
 { return ((u32)x * 73856093u ^ (u32)y * 19349663u ^ (u32)z * 83492791u ^ tag * 2654435761u) >> (32u - DEC_GB); }
-static u32 dec_tag[DEC_MAXD], dec_n, dec_win;
+static u32 dec_tag[DEC_MAXD] __attribute__((aligned(4))), dec_n, dec_win;
 static inline u32 dec_match(u32 i, u32 tag, const float *c, float sz)
 {
     float dx, dy, dz, t;
@@ -370,7 +372,7 @@ static inline u32 dec_match(u32 i, u32 tag, const float *c, float sz)
 #define DEC_WIN (*(const u32 *)0x2FEB84)
 extern u32 gov_lv[];                      /* governor (gov.c): [4] = GL_DEC decal LOD level */
 u32 occ_declod;                           /* governor decals skipped by the governor's decal LOD (frame sum) */
-static const float dec_lod_k[5] = { 0.0f, 0.004f, 0.008f, 0.016f, 0.03f };   /* min size / distance (~2.5 .. 20 px at 720p) */
+static const float dec_lod_k[5] __attribute__((aligned(4))) = { 0.0f, 0.004f, 0.008f, 0.016f, 0.03f };   /* min size / distance (~2.5 .. 20 px at 720p) */
 /* governor (profile, b30 battle at stock speed: occ_decal = 15% of all CPU work, 2/3 of it stalled on the
  * vertex reads - the decal VB is uncached memory, ~60 cycles per read). A decal's vertices never change while it
  * lives, so its world box is cached per decal datum index (decals data array [0x2FAB34]: 2048 x 0x38 B) and

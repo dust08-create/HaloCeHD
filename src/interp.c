@@ -76,7 +76,7 @@ struct { u32 n, nodes, full, jump; } ip_st;   /* last render: objects blended, n
 enum { I3_TE, I3_TB, I3_TS, I3_TN, I3_TR, I3_BP, I3_BC, I3_BS, I3_BK, I3_BN, I3_BX, I3_BH, I3_BM, I3_BJ, I3_BB, I3_EC, I3_EH, I3_ER, I3_N };
 enum { I3X_HASHN, I3X_BLENDN, I3X_NODEN, I3X_SEENN, I3X_TCHK, I3X_TBAD, I3X_HDR, I3X_N };   /* nodes hashed / blended / copied by ip_tick, objects ip_was_seen looked at, header type checked / != datum +0x64 */
 u32 i3_en = 1, i3_chk, i3_ab;                                               /* PC pokes: laps on (0 = scopes only, no lap cost) / verify the header type byte against the datum / A/B: ip_hdr_on flips every render, the row carries its state */
-u32 i3_n[I3_N], i3_c[I3_N], i3_m0[I3_N], i3_m1[I3_N], i3_x[I3X_N];      /* this frame: laps, cycles, L2 lines in, L1 lines in, counts */
+u32 i3_n[I3_N] __attribute__((aligned(4))), i3_c[I3_N] __attribute__((aligned(4))), i3_m0[I3_N] __attribute__((aligned(4))), i3_m1[I3_N] __attribute__((aligned(4))), i3_x[I3X_N] __attribute__((aligned(4)));      /* this frame: laps, cycles, L2 lines in, L1 lines in, counts */
 static u32 i3_t, i3_p0, i3_p1;
 static inline __attribute__((always_inline)) u32 i3_pmc(u32 n) { u32 lo, hi; __asm__ volatile("rdpmc" : "=a"(lo), "=d"(hi) : "c"(n)); return lo; }
 static inline __attribute__((always_inline)) u32 i3_tsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return lo; }
@@ -111,7 +111,9 @@ static __attribute__((noinline)) void i3_lap(u32 c)
 #define I3_HDRMARK() do { } while (0)
 #endif
 
-static float ip_cam_last[IP_NOBS][13], ip_cam_prev[IP_NOBS][13], ip_cam_save[IP_NOBS][13];
+/* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
+ * their element alignment only; none of them is touched by an aligned SSE load or store. */
+static float ip_cam_last[IP_NOBS][10] __attribute__((aligned(4))), ip_cam_prev[IP_NOBS][10] __attribute__((aligned(4))), ip_cam_save[IP_NOBS][10] __attribute__((aligned(4)));   /* 10 floats used (pos / fwd / up / fov) */
 static u32 ip_cam_have, ip_cam_cut;
 /* (tried drawing cameras that move between ticks raw (CAMPF): HW: heavy judder even
  * driving straight - the vehicle camera moves between ticks but still steps with them. Removed in

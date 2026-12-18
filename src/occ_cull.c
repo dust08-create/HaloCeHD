@@ -40,6 +40,36 @@ void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)
     d_osk = 0;
 }
 
+/* occ_cb_c (#606 O3, was 45_occ_glue.asm occ_cb + occ_vbdesc): the 0x54010 callback for one BSP1
+ * surface range. The asm stub keeps the callback contract (stdcall id/first/count/desc, ECX shader,
+ * pushad + occ_xsave/occ_xrest, ret 0x10) and forwards here. Order and side effects match the asm:
+ * the shader flags word is read first, count <= 0 / id -1 / no dynamic IB return before the vertex
+ * descriptor is touched, occ_vcount is set (0 when > 0x10000) before the VB pointer checks, and a
+ * negative format / stride sign-extends exactly as the movsx + unsigned compares did. */
+void occ_cb_c(u32 id, u32 first, s32 count, u32 desc, u32 shader)
+{
+    u32 alpha = *(const u32 *)(shader + 0x28) & 1;    /* shader flags: bit 0 = alpha tested */
+    u32 ib, vb;
+    s16 fmt, stride;
+    if (count <= 0 || id == 0xFFFFFFFFu) return;
+    ib = *(const u32 *)0x27FBB0;
+    if (!ib) return;
+    if (!desc) return;
+    fmt = *(const s16 *)desc;
+    if ((u32)(s32)fmt > 11) return;
+    stride = ((const s16 *)0x1E0AB4)[fmt];
+    if ((u32)(s32)stride < 12) return;
+    {   u32 vc = *(const u32 *)(desc + 4);
+        occ_vcount = vc > 0x10000 ? 0 : vc;
+    }
+    vb = *(const u32 *)(desc + 0x10);
+    if (!vb) return;
+    vb = *(const u32 *)(vb + 4);
+    if (!vb) return;
+    occ_bsp_range((u16 *)((((const u32 *)0x27CBA8)[id * 3] + first) * 6 + *(const u32 *)(ib + 4)),
+                  (u32)count, (const u8 *)(vb | 0x80000000u), (u32)(s32)stride, alpha);
+}
+
 /* safety: Halo's dynamic index buffer the log points into */
 #define DYN_IB ((*(const u32 *)0x27FBB0) ? *(const u32 *)(*(const u32 *)0x27FBB0 + 4) : 0)
 static u32 log_ib;

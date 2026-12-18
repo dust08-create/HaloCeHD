@@ -8,14 +8,8 @@
  *    Z compression by construction: nothing here assigns a tile region, and compression is a tile-region
  *    property. protect 0x404 (WC) for render targets, 4 (cached) for CPU readback (governor r1 §4.2). A result that is not
  *    wholly below 0x07FFB000 is freed again and 0 returned.
- *  - gsurf_mode_alloc(bytes): PER-MODE memory for AA1 (E / scratch: depend on the resolution mode) from the frame-buffer
- *    pool (fb_pool_alloc, which falls back to the kernel when the pool is full; fb_pool_free takes both), WC, 16 KB
- *    aligned as the hybrid temp. Valid until the next mode switch with a D3D reset: res_switch frees every one of them
- *    (gsurf_mode_free_all via gsurf_mode_switch_free, the stub in 51_fb_pool.asm) after the GPU-idle wait and before FreeFB, so
- *    the pool's bump allocator resets with D3D's own frame buffers. A switch without a reset (same frame buffers, e.g.
- *    720P <-> 480P WIDE) keeps them, as it keeps the hybrid temp. gsurf_mode_gen counts the frees: callers re-allocate
- *    when it changed. At most GS_NMODE (8) live at once (gsurf_mode_alloc returns 0 beyond); gsurf_mode_free(va) gives
- *    one back early (only safe once GPU reads have finished).
+ *  - Per-mode (AA1) allocations are gone (#844): nothing allocates them, so gsurf_mode_free_all, which res_switch
+ *    still calls through the gsurf_mode_switch_free stub (51_fb_pool.asm), is a no-op kept for that call.
  *
  * Headers (Xbox D3D resource header, 0x18 bytes; Halo's own screen alias 0x7E7D4 builds them the same way):
  *    +0 Common = type (0x00050000 surface / 0x00040000 texture) | external refcount 0x100 (the hybrid convention:
@@ -45,11 +39,8 @@ struct gsurf { u32 common, data, lock, format, size, parent; };   /* D3DSurface 
 #define GS_HIGHEST        0x07FFAFFFu                                   /* as fb_pool_init / hybrid_alloc */
 #define GS_KALLOC         MEM_KALLOC                                    /* MmAllocateContiguousMemoryEx (fb_pool.c) */
 #define GS_KFREE          MEM_KFREE                                     /* MmFreeContiguousMemory */
-#define GS_NMODE          8u
 
 u32 gsurf_perm_bytes, gsurf_perm_fail;    /* permanent bytes allocated / allocations refused */
-u32 gsurf_mode_va[GS_NMODE];              /* live per-mode allocations (0 = free entry) */
-u32 gsurf_mode_gen;                       /* + 1 per gsurf_mode_free_all that freed something */
 
 static u32 gs_bpp(u32 code)
 {
@@ -72,14 +63,8 @@ u32 gsurf_perm_alloc(u32 bytes, u32 protect)
     return va;
 }
 
-/* res_switch (reset path, GPU idle, before FreeFB): every per-mode allocation back to the pool */
-void gsurf_mode_free_all(void)
-{
-    u32 i, n = 0;
-    for (i = 0; i < GS_NMODE; i++)
-        if (gsurf_mode_va[i]) { fb_pool_free(gsurf_mode_va[i]); gsurf_mode_va[i] = 0; n++; }
-    if (n) gsurf_mode_gen++;
-}
+/* res_switch (reset path, GPU idle, before FreeFB): no per-mode allocations exist (#844) */
+void gsurf_mode_free_all(void) {}
 
 int gsurf_hdr(struct gsurf *s, u32 type, u32 code, u32 va, u32 w, u32 h, u32 pitch)
 {

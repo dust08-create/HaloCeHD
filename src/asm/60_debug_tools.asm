@@ -58,11 +58,16 @@ ptr_NtWriteFile:    dd 0
 f_open:
     pushad
     inc     dword [OCC_fx_busy]           ; a mod file call is in flight
-    mov     [f_tmp_access], eax
-    mov     [f_tmp_disp], ecx
-    mov     [f_tmp_opts], edx
-    mov     [f_tmp_attr], ebx
-    ; OBJECT_STRING
+    push    edx                           ; NtCreateFile args, stdcall order:
+    push    ecx                           ; options, disposition,
+    push    3                             ; share read|write,
+    push    ebx                           ; file attributes,
+    push    0                             ; allocation size,
+    push    f_iosb
+    push    f_oattr
+    push    eax                           ; access,
+    push    f_handle
+    ; OBJECT_STRING (f_ostr, then f_oattr right after it)
     xor     ecx, ecx
 .len:
     cmp     byte [esi + ecx], 0
@@ -70,23 +75,18 @@ f_open:
     inc     ecx
     jmp     .len
 .lend:
-    mov     [f_ostr + 0], cx
+    mov     edi, f_ostr
+    mov     [edi], cx
     inc     ecx
-    mov     [f_ostr + 2], cx
-    mov     [f_ostr + 4], esi
-    mov     dword [f_oattr + 0], 0
-    mov     dword [f_oattr + 4], f_ostr
-    mov     dword [f_oattr + 8], 0x40     ; OBJ_CASE_INSENSITIVE
+    mov     [edi + 2], cx
+    mov     [edi + 4], esi
+    xor     eax, eax
+    mov     [edi + 8], eax                ; f_oattr + 0: Root
+    mov     [edi + 12], edi               ; f_oattr + 4: &f_ostr
+    push    0x40                          ; OBJ_CASE_INSENSITIVE
+    pop     eax
+    mov     [edi + 16], eax               ; f_oattr + 8: Attributes
     mov     dword [f_handle], 0
-    push    dword [f_tmp_opts]
-    push    dword [f_tmp_disp]
-    push    3                             ; share read|write
-    push    dword [f_tmp_attr]
-    push    0                             ; allocation size
-    push    f_iosb
-    push    f_oattr
-    push    dword [f_tmp_access]
-    push    f_handle
     call    [ptr_NtCreateFile]
     mov     [f_status], eax
     test    eax, eax
@@ -163,10 +163,6 @@ f_oattr:       dd 0, 0, 0
 f_iosb:        dd 0, 0
 f_handle:      dd 0
 f_status:      dd 0
-f_tmp_access:  dd 0
-f_tmp_disp:    dd 0
-f_tmp_opts:    dd 0
-f_tmp_attr:    dd 0
 
 %define GENERIC_READ_SYNC   0x80100000
 %define GENERIC_WRITE_SYNC  0x40100000
@@ -221,9 +217,8 @@ dbg_present_tick:
     cmp     ecx, 4
     jae     .nopad
     call    pad_held_mask                 ; ECX pad -> EAX held, EDX fresh (ticks==1)
-    mov     edi, eax
-    and     edi, ebx
-    cmp     edi, ebx
+    and     eax, ebx
+    cmp     eax, ebx
     jne     .nextpad                      ; not all combo buttons held
     test    edx, ebx
     jnz     .shot                         ; ... and one of them pressed this frame
@@ -322,10 +317,12 @@ shot_opt_saved:
     je      .x
     cmp     eax, 3
     jne     .x
-    mov     dword [g_cap_state], 1        ; wait for all buttons released
-    mov     dword [g_cap_mask], 0
-    mov     dword [g_cap_frames], 0
-    mov     dword [g_cap_timeout], 600    ; ~20 s
+    mov     ecx, g_cap_state              ; state, mask, frames, timeout are consecutive
+    mov     dword [ecx], 1                ; wait for all buttons released
+    xor     eax, eax
+    mov     [ecx + 4], eax
+    mov     [ecx + 8], eax
+    mov     dword [ecx + 12], 600         ; ~20 s
 .x: pop     eax
     ret
 
@@ -356,11 +353,11 @@ input_update_hook:
     jne     .rec
     test    ebx, ebx                      ; state 1: wait until nothing is held
     jnz     .clear
-    mov     dword [g_cap_state], 2
+    inc     dword [g_cap_state]           ; 1 -> 2: recording
     jmp     .clear
 .rec:
     cmp     dword [g_cap_state], 2
-    jne     .shown
+    jne     .clear                        ; state 3 ends via timeout
     test    ebx, ebx
     jz      .released
     or      [g_cap_mask], ebx             ; state 2: union of everything held
@@ -372,12 +369,10 @@ input_update_hook:
     mov     eax, [g_cap_mask]
     mov     [g_shot_custom], ax
     mov     dword [g_ini_dirty], 1
-    mov     dword [g_cap_state], 3        ; show the result for a moment
+    inc     dword [g_cap_state]           ; 2 -> 3: show the result for a moment
     mov     dword [g_cap_timeout], 90
     call    cap_build_text
     jmp     .clear
-.shown:
-    jmp     .clear                        ; state 3 ends via timeout
 .cancel:
     mov     dword [g_cap_state], 0
 .clear:
@@ -405,8 +400,19 @@ cap_build_text:
     mov     ax, '+'
     stosw
 .first:
-    mov     esi, [btn_names + ecx*4]
+    push    ecx
+    mov     esi, btn_names                ; packed NUL-separated names, in mask-bit order
+    test    ecx, ecx
+    jz      .got
+.sk:
+    lodsb
+    test    al, al
+    jnz     .sk
+    dec     ecx
+    jnz     .sk
+.got:
     call    put_str_w
+    pop     ecx
     inc     edx
 .n: inc     ecx
     cmp     ecx, 16
@@ -424,29 +430,13 @@ g_cap_state:    dd 0                      ; 0 off, 1 wait release, 2 recording, 
 g_cap_mask:     dd 0
 g_cap_frames:   dd 0
 g_cap_timeout:  dd 0
-btn_names:      dd bn_a, bn_b, bn_x, bn_y, bn_black, bn_white, bn_lt, bn_rt
-                dd bn_up, bn_down, bn_left, bn_right, bn_start, bn_back, bn_l3, bn_r3
-bn_a: db 'A', 0
-bn_b: db 'B', 0
-bn_x: db 'X', 0
-bn_y: db 'Y', 0
-bn_black: db 'BLACK', 0
-bn_white: db 'WHITE', 0
-bn_lt: db 'LT', 0
-bn_rt: db 'RT', 0
-bn_up: db 'UP', 0
-bn_down: db 'DOWN', 0
-bn_left: db 'LEFT', 0
-bn_right: db 'RIGHT', 0
-bn_start: db 'START', 0
-bn_back: db 'BACK', 0
-bn_l3: db 'L3', 0
-bn_r3: db 'R3', 0
+btn_names:      db 'A', 0, 'B', 0, 'X', 0, 'Y', 0, 'BLACK', 0, 'WHITE', 0, 'LT', 0, 'RT', 0
+                db 'UP', 0, 'DOWN', 0, 'LEFT', 0, 'RIGHT', 0, 'START', 0, 'BACK', 0, 'L3', 0, 'R3', 0
 s_cap_done:     db 'SCREENSHOT KEYS: ', 0
 g_cap_text_wait: dw __utf16__('RELEASE ALL BUTTONS...'), 0
 g_cap_text_rec: dw __utf16__('HOLD YOUR SCREENSHOT BUTTONS, THEN RELEASE'), 0
 ALIGN 4
-g_cap_text_done: times 96 dw 0
+g_cap_text_done: times 80 dw 0          ; worst case: 'SCREENSHOT KEYS: ' + all 16 names + 15 '+' + NUL = 79
 
 ; ---------------------------------------------------------------------------
 ; screenshot
@@ -455,8 +445,7 @@ take_screenshot:
     ; no D3D LockRect (dbg1 froze: Lock2DSurface/BlockOnResource on the
     ; front buffer). Read the surface struct directly, CPU address = Data |
     ; 0x80000000 (contiguous memory identity map), validate, stage rows through
-    ; a 64KB pool buffer, and write shotNNNN.txt (surface fields) first so a
-    ; failure can be diagnosed.
+    ; a 64KB pool buffer.
     pushad
     mov     dword [g_shot_surf], 0
     mov     dword [g_shot_tva], 0
@@ -470,7 +459,6 @@ take_screenshot:
     jz      .x
 .havebuf:
     ; front buffer surface (GetBackBuffer(-1) = dev+0x2168, AddRef'd)
-    mov     dword [g_shot_surf], 0
     push    g_shot_surf
     push    0
     push    -1
@@ -478,22 +466,16 @@ take_screenshot:
     mov     esi, [g_shot_surf]
     test    esi, esi
     jz      .x
-    mov     eax, [esi + 0x00]
-    mov     [g_shot_f + 0], eax           ; Common
-    mov     eax, [esi + 0x04]
-    mov     [g_shot_f + 4], eax           ; Data
-    mov     eax, [esi + 0x0C]
-    mov     [g_shot_f + 8], eax           ; Format
-    mov     eax, [esi + 0x10]
-    mov     [g_shot_f + 12], eax          ; Size
     ; dims: Size field (w-1 | h-1 <<12 | pitch/64-1 <<24) or the mode's phys size
-    mov     eax, [g_shot_f + 12]
+    ; EDI = &g_shot_w (w, h, pitch, src, ok are consecutive dwords)
+    mov     edi, g_shot_w
+    mov     eax, [esi + 0x10]             ; Size
     test    eax, eax
     jz      .physdims
     mov     ecx, eax
     and     ecx, 0xFFF
     inc     ecx
-    mov     [g_shot_w], ecx
+    mov     [edi], ecx
     mov     ecx, eax
     shr     ecx, 12
     and     ecx, 0xFFF
@@ -502,41 +484,41 @@ take_screenshot:
     jbe     .hok
     mov     ecx, [g_cur_physH]
 .hok:
-    mov     [g_shot_h], ecx
+    mov     [edi + 4], ecx
     shr     eax, 24
     inc     eax
     shl     eax, 6
-    mov     [g_shot_pitch], eax
+    mov     [edi + 8], eax
     jmp     .dims
 .physdims:
     mov     eax, [g_res_physW]
-    mov     [g_shot_w], eax
+    mov     [edi], eax
     shl     eax, 2
-    mov     [g_shot_pitch], eax
+    mov     [edi + 8], eax
     mov     eax, [g_res_physH]
-    mov     [g_shot_h], eax
+    mov     [edi + 4], eax
 .dims:
     ; sanity: 32bpp rows fit the pitch, buffer inside 128MB, row fits the stage
-    mov     dword [g_shot_ok], 0
-    mov     eax, [g_shot_w]
+    mov     dword [edi + 16], 0           ; g_shot_ok
+    mov     eax, [edi]
     shl     eax, 2
-    cmp     eax, [g_shot_pitch]
+    cmp     eax, [edi + 8]
     ja      .names
     cmp     eax, SHOT_BUF_SIZE
     ja      .names
-    mov     eax, [g_shot_pitch]
-    mul     dword [g_shot_h]
+    mov     eax, [edi + 8]
+    mul     dword [edi + 4]
     test    edx, edx
     jnz     .names
-    mov     ecx, [g_shot_f + 4]
+    mov     ecx, [esi + 0x04]             ; Data
     and     ecx, 0x7FFFFFFF
     add     eax, ecx
     jc      .names
     cmp     eax, 0x08000000
     ja      .names
     or      ecx, 0x80000000               ; direct view (fine for untiled buffers)
-    mov     [g_shot_src], ecx
-    mov     dword [g_shot_ok], 1
+    mov     [edi + 12], ecx
+    inc     dword [edi + 16]              ; g_shot_ok 0 -> 1 (direct view)
     ; 720P frame buffers are TILED; a CPU read sees tile order (dbg3
     ; garbage) and 0xF0000000 isn't a linear view (dbg4 noise). Let the GPU
     ; untile: D3D's own copy (as Present's AA copy) into a linear temp surface.
@@ -544,10 +526,10 @@ take_screenshot:
     cmp     dword [g_shot_tva], 0
     je      .names
     mov     eax, [g_shot_tva]
-    mov     [g_shot_src], eax
+    mov     [edi + 12], eax
     mov     eax, [g_shot_tpitch]
-    mov     [g_shot_pitch], eax
-    mov     dword [g_shot_ok], 2          ; 2 = via GPU copy
+    mov     [edi + 8], eax
+    inc     dword [edi + 16]              ; g_shot_ok 1 -> 2 = via GPU copy
 .names:
 %ifdef PLAYTEST
     mov     esi, [g_pt_shot_path]         ; bug snapshot -> <bug folder>\screen.bmp
@@ -591,18 +573,19 @@ take_screenshot:
     mov     [g_shot_handle], eax
     mov     dword [g_fw_err], 0
     ; header (top-down 32bpp)
+    mov     edi, bmp_hdr
     mov     eax, [g_shot_w]
-    mov     [bmp_hdr + 18], eax
+    mov     [edi + 18], eax
     mov     ecx, [g_shot_h]
     neg     ecx
-    mov     [bmp_hdr + 22], ecx
+    mov     [edi + 22], ecx
     imul    eax, [g_shot_h]
     shl     eax, 2
-    mov     [bmp_hdr + 34], eax
+    mov     [edi + 34], eax
     add     eax, 54
-    mov     [bmp_hdr + 2], eax
+    mov     [edi + 2], eax
     mov     eax, [g_shot_handle]
-    mov     esi, bmp_hdr
+    mov     esi, edi
     mov     ecx, 54
     call    .wr
     ; rows -> stage buffer -> file
@@ -660,20 +643,17 @@ take_screenshot:
     mov     [g_shot_next], eax
     call    occ_dump_write                ; occNNNN.bin next to the shot (FULL stats)
 .counted:
-    inc     dword [g_shot_count]
 .x: mov     eax, [g_shot_tva]
     test    eax, eax
     jz      .notemp
     push    eax
     call    fb_pool_free                  ; pool or kernel
-    mov     dword [g_shot_tva], 0
 .notemp:
     mov     eax, [g_shot_surf]
     test    eax, eax
     jz      .nosurf
     push    eax
     call    D3D_RELEASE                   ; balance GetBackBuffer's AddRef
-    mov     dword [g_shot_surf], 0
 .nosurf:
     popad
     ret
@@ -705,8 +685,19 @@ shot_fail:
     cmp     ecx, 4
     jbe     .r
     mov     ecx, 3
-.r: mov     ebx, ecx
-    mov     esi, [shot_fail_txt + ebx*4 - 4]
+.r: cmp     dword [g_cap_state], 0
+    jne     .x
+    mov     edi, g_cap_text_done
+    mov     esi, sft_pre
+    call    put_str_w
+    mov     esi, [shot_fail_txt + ecx*4 - 4]
+    call    put_str_w
+    xor     eax, eax
+    stosw
+    mov     dword [g_cap_state], 4
+    mov     dword [g_cap_timeout], 60     ; ~2 s of game ticks (input hook, 30 per second)
+.x: popad
+    ret
 cap_line:                                 ; (pushad done) ESI = ascii text: the 2 s line, unless a key capture in progress keeps its own
     cmp     dword [g_cap_state], 0
     jne     .x
@@ -733,10 +724,11 @@ g_ini_warned:   dd 0
 sft_ini:        db 'SETTINGS NOT SAVED', 0
 ALIGN 4
 shot_fail_txt:  dd sft_full, sft_limit, sft_create, sft_write
-sft_full:       db 'SCREENSHOT FAILED: DISK FULL', 0
-sft_limit:      db 'SCREENSHOT FAILED: FOLDER LIMIT', 0
-sft_create:     db 'SCREENSHOT FAILED: CANNOT CREATE FILE', 0
-sft_write:      db 'SCREENSHOT FAILED: WRITE ERROR', 0
+sft_pre:        db 'SCREENSHOT FAILED: ', 0
+sft_full:       db 'DISK FULL', 0
+sft_limit:      db 'FOLDER LIMIT', 0
+sft_create:     db 'CANNOT CREATE FILE', 0
+sft_write:      db 'WRITE ERROR', 0
 ALIGN 4
 g_shot_last:    dd 0                      ; the number of the shot just written (xbx names the file from it)
 
@@ -755,7 +747,6 @@ occ_dump_write:
     mov     eax, [g_shot_last]
     mov     edi, s_occname_num
     call    put_dec4_a
-    mov     dword [s_occname_ext], '.bin'
     mov     esi, s_occpath
     mov     eax, 0x40110000               ; write + DELETE (a failed dump deletes itself)
     mov     ecx, FILE_CREATE
@@ -769,7 +760,6 @@ occ_dump_write:
     mov     esi, OCC_occ_dumphdr
     mov     ecx, 200
     call    f_write
-    mov     eax, ebx
     mov     esi, [OCC_occ_zb]
     mov     ecx, OCC_ZB_BYTES
     call    f_write
@@ -779,7 +769,6 @@ occ_dump_write:
     mov     esi, [OCC_occ_rec]
     test    esi, esi
     jz      .c
-    mov     eax, ebx
     call    f_write
 .c: cmp     dword [g_fw_err], 0           ; a failed write: no partial dump stays
     je      .good
@@ -790,8 +779,7 @@ occ_dump_write:
     call    f_close
     jmp     .x
 .good:
-    mov     eax, ebx
-    call    f_close
+    call    f_close                       ; EAX is still the handle
     push    1
     call    OCC_ss_occ_note               ; counted in the folder's entries
     add     esp, 4
@@ -826,10 +814,12 @@ shot_gpu_copy:
     mov     [g_shot_tva], eax
     mov     esi, [g_shot_surf]
     mov     edi, g_shot_tsurf
+    push    edi
     mov     ecx, 6
     rep     movsd
+    pop     edi
     and     eax, 0x0FFFFFFF
-    mov     [g_shot_tsurf + 4], eax       ; Data
+    mov     [edi + 4], eax                ; Data
     mov     eax, [g_shot_tpitch]          ; Size = pitch/64-1 <<24 | h-1 <<12 | w-1
     shr     eax, 6
     dec     eax
@@ -841,13 +831,13 @@ shot_gpu_copy:
     mov     ecx, [g_shot_w]
     dec     ecx
     or      eax, ecx
-    mov     [g_shot_tsurf + 0x10], eax
-    mov     dword [g_shot_tsurf + 8], 0
-    mov     dword [g_shot_tsurf + 0x14], 0
-    mov     eax, [g_shot_tsurf]
+    mov     [edi + 0x10], eax
+    mov     dword [edi + 8], 0
+    mov     dword [edi + 0x14], 0
+    mov     eax, [edi]
     and     eax, 0xFFFF0000
     or      eax, 0x100                    ; high refcount (never destroyed by D3D)
-    mov     [g_shot_tsurf], eax
+    mov     [edi], eax
     GOWN_B  GOR_SHOT                      ; one gpu_own.c region (D3D's AA-copy protocol)
     VSK_KEEP                              ;
     push    g_resolve_state
@@ -880,8 +870,10 @@ put_dec4_a:
     push    ecx
     push    edx
     add     edi, 4
-    mov     ecx, 4
-    mov     ebx, 10
+    push    4
+    pop     ecx
+    push    10
+    pop     ebx
 .d: xor     edx, edx
     div     ebx
     add     dl, '0'
@@ -895,7 +887,8 @@ put_dec4_a:
     pop     eax
     ret
 
-; put_hex8_a: EAX -> 8 ascii hex digits at EDI
+%ifdef PLAYTEST
+; put_hex8_a: EAX -> 8 ascii hex digits at EDI (playtest bug snapshots only)
 put_hex8_a:
     push    ecx
     push    edx
@@ -913,14 +906,13 @@ put_hex8_a:
     pop     edx
     pop     ecx
     ret
+%endif
 
 ALIGN 4
 g_shot_next:    dd 0
-g_shot_count:   dd 0
 g_shot_handle:  dd 0
 g_shot_surf:    dd 0
 g_shot_buf:     dd 0
-g_shot_f:       dd 0, 0, 0, 0             ; Common, Data, Format, Size
 g_shot_w:       dd 0
 g_shot_h:       dd 0
 g_shot_pitch:   dd 0
@@ -934,14 +926,22 @@ bmp_hdr:        db 'BM'
                 dd 40, 0, 0               ; BITMAPINFOHEADER: size, w, h
                 dw 1, 32                  ; planes, bpp
                 dd 0, 0, 2835, 2835, 0, 0 ; BI_RGB, image size, dpi, colours
-s_shotdir:      db '\??\D:\screenshots', 0
-s_shotpath:     db '\??\D:\screenshots\shot'
-s_shotname_num: db '0000'
-s_shotname_ext: db '.bmp', 0
 
 ; ---------------------------------------------------------------------------
 ; settings .ini  (key=value, value = index into the option's list)
 ; ---------------------------------------------------------------------------
+; ini_kv: ESI = key, EAX = value, EDI = out -> 'key=value\r\n' at EDI, EDI advanced (EBX/EDX kept)
+ini_kv:
+    push    eax
+    call    str_copy
+    mov     al, '='
+    stosb
+    pop     eax
+    call    put_dec_a
+    mov     ax, 0x0A0D
+    stosw
+    ret
+
 ini_save:
     pushad
     mov     edi, g_ini_buf
@@ -953,69 +953,34 @@ ini_save:
     jae     .write
     imul    edx, ebx, OPT_SZ
     mov     esi, [mod_options + edx + 16]     ; key
-    call    str_copy
-    mov     al, '='
-    stosb
     mov     eax, [mod_options + edx + 8]
     movzx   eax, byte [eax]
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
+    call    ini_kv
     inc     ebx
     jmp     .opt
 .write:
     mov     esi, k_shot_custom            ; recorded custom screenshot combo
-    call    str_copy
-    mov     al, '='
-    stosb
     movzx   eax, word [g_shot_custom]
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
+    call    ini_kv
     ; cpu_slow is boot-only; drop even an explicit line on save.
     mov     esi, k_dyn_test               ; ini-only dynamic-res A/B test
-    call    str_copy
-    mov     al, '='
-    stosb
     mov     eax, [g_dyn_test]
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
+    call    ini_kv
     mov     esi, k_perf_opts              ; ini-only PERF OPTS disable mask
-    call    str_copy
-    mov     al, '='
-    stosb
     movzx   eax, byte [g_popts_dis]
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
+    call    ini_kv
     mov     esi, k_shot_max               ; ini-only screenshot count limit (kept across saves)
-    call    str_copy
-    mov     al, '='
-    stosb
     mov     eax, [OCC_ss_shot_max]
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
+    call    ini_kv
 %ifdef PLAYTEST
     mov     esi, k_geaa_debug             ; save the public name, never the legacy seam_debug alias
-    call    str_copy
-    mov     al, '='
-    stosb
     mov     eax, [OCC_seam_dbg]
     shr     eax, 2
     and     eax, 3
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
+    call    ini_kv
     mov     esi, k_bug_max                ; ini-only bug snapshot limit (playtest)
-    call    str_copy
-    mov     al, '='
-    stosb
     mov     eax, [OCC_ss_bug_max]
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
+    call    ini_kv
 %endif
     mov     ecx, edi
     sub     ecx, g_ini_buf
@@ -1055,19 +1020,8 @@ ini_load:
     imul    edx, ebx, OPT_SZ
     mov     edi, [mod_options + edx + 16]
     push    esi
-.cmp:
-    mov     al, [edi]
-    test    al, al
-    jz      .keyend
-    cmp     al, [esi]
-    jne     .nomatch
-    inc     esi
-    inc     edi
-    jmp     .cmp
-.keyend:
-    cmp     byte [esi], '='
-    jne     .nomatch
-    inc     esi
+    call    ini_key
+    jnc     .nomatch
     xor     eax, eax
 .num:
     movzx   ecx, byte [esi]
@@ -1092,7 +1046,6 @@ ini_load:
     jae     .nomatch
     mov     ecx, [mod_options + edx + 8]
     mov     [ecx], al
-    inc     dword [g_ini_loaded]
 .nomatch:
     pop     esi
     inc     ebx
@@ -1125,17 +1078,8 @@ ini_extra_load:
     je      .done
     mov     edi, k_shot_custom
     push    esi
-.c: mov     al, [edi]
-    test    al, al
-    jz      .k
-    cmp     al, [esi]
-    jne     .no
-    inc     esi
-    inc     edi
-    jmp     .c
-.k: cmp     byte [esi], '='
-    jne     .no
-    inc     esi
+    call    ini_key
+    jnc     .no
     xor     eax, eax
 .n: movzx   ecx, byte [esi]
     sub     ecx, '0'
@@ -1151,17 +1095,8 @@ ini_extra_load:
     ; cpu_slow=<percent> (dev-only boot override, dropped on save): 100 = off .. 400
     push    esi
     mov     edi, k_cpu_slow
-.ct:mov     al, [edi]
-    test    al, al
-    jz      .kt
-    cmp     al, [esi]
-    jne     .not
-    inc     esi
-    inc     edi
-    jmp     .ct
-.kt:cmp     byte [esi], '='
-    jne     .not
-    inc     esi
+    call    ini_key
+    jnc     .not
     xor     eax, eax
 .nt:movzx   ecx, byte [esi]
     sub     ecx, '0'
@@ -1182,17 +1117,9 @@ ini_extra_load:
     ; dyn_test=<0/1> (ini only)
     push    esi
     mov     edi, k_dyn_test
-.c3:mov     al, [edi]
-    test    al, al
-    jz      .k3
-    cmp     al, [esi]
-    jne     .no3
-    inc     esi
-    inc     edi
-    jmp     .c3
-.k3:cmp     byte [esi], '='
-    jne     .no3
-    movzx   eax, byte [esi + 1]
+    call    ini_key
+    jnc     .no3
+    movzx   eax, byte [esi]
     sub     eax, '0'
     cmp     eax, 9
     ja      .no3
@@ -1203,21 +1130,13 @@ ini_extra_load:
     ; perf_opts=<enable mask> which is now ignored)
     push    esi
     mov     edi, k_perf_opts
-.c4:mov     al, [edi]
-    test    al, al
-    jz      .k4
-    cmp     al, [esi]
-    jne     .no4
-    inc     esi
-    inc     edi
-    jmp     .c4
-.k4:cmp     byte [esi], '='
-    jne     .no4
-    movzx   eax, byte [esi + 1]
+    call    ini_key
+    jnc     .no4
+    movzx   eax, byte [esi]
     sub     eax, '0'
     cmp     eax, 9
     ja      .no4
-    movzx   edx, byte [esi + 2]               ; optional 2nd digit (0..31)
+    movzx   edx, byte [esi + 1]               ; optional 2nd digit (0..31)
     sub     edx, '0'
     cmp     edx, 9
     ja      .d1
@@ -1263,10 +1182,10 @@ ini_extra_load:
     mov     [g_shot_prev], al
     popad
     ret
-; ini_num_key: ESI = line start, EDI = key -> CF = 1 and EAX = the number if the line is 'key=<digits>' (at most 6 digits)
-ini_num_key:
+; ini_key: ESI = line start, EDI = key -> CF = 1 and ESI = value start if the line is 'key=...';
+; CF = 0 and ESI restored otherwise (EDI and AL clobbered, EBX/EDX kept)
+ini_key:
     push    esi
-    push    edi
 .c: mov     al, [edi]
     test    al, al
     jz      .k
@@ -1278,6 +1197,18 @@ ini_num_key:
 .k: cmp     byte [esi], '='
     jne     .no
     inc     esi
+    add     esp, 4
+    stc
+    ret
+.no:pop     esi
+    clc
+    ret
+; ini_num_key: ESI = line start, EDI = key -> CF = 1 and EAX = the number if the line is 'key=<digits>' (at most 6 digits)
+ini_num_key:
+    push    esi
+    push    edi
+    call    ini_key
+    jnc     .no
     xor     eax, eax
     xor     edx, edx
 .n: movzx   ecx, byte [esi]
@@ -1327,7 +1258,8 @@ put_dec_a:
     push    ecx
     push    edx
     push    ebx
-    mov     ebx, 10
+    push    10
+    pop     ebx
     xor     ecx, ecx
 .d: xor     edx, edx
     div     ebx
@@ -1338,30 +1270,6 @@ put_dec_a:
 .o: pop     eax
     add     al, '0'
     stosb
-    loop    .o
-    pop     ebx
-    pop     edx
-    pop     ecx
-    pop     eax
-    ret
-
-; put_dec_w: EAX unsigned -> utf16 at EDI
-put_dec_w:
-    push    eax
-    push    ecx
-    push    edx
-    push    ebx
-    mov     ebx, 10
-    xor     ecx, ecx
-.d: xor     edx, edx
-    div     ebx
-    push    edx
-    inc     ecx
-    test    eax, eax
-    jnz     .d
-.o: pop     eax
-    add     ax, '0'
-    stosw
     loop    .o
     pop     ebx
     pop     edx
@@ -1383,7 +1291,6 @@ put_str_w:
 
 ALIGN 4
 g_ini_dirty    equ OCC_g_ini_dirty            ; fsx.c (#786: the disk speed code sets it from C)
-g_ini_loaded:  dd 0
 s_ini_head:    db '; Halo HD mod settings (values are list indices, see mod menu)', 13, 10
                db '; GEAA contrast default: HIER (all builds)', 13, 10
                db '; AA: 9=GEAA (Geometric Edge AA)', 13, 10, 0
