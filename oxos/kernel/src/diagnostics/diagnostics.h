@@ -157,7 +157,7 @@ bool WdIsArmed();
 // Kernel builds with H720_WATCHDOG=1 only. The game reaches the block by the data export oxos_wd_hb (WD_HB_ORDINAL), added to exports.txt together with
 // the pin of such a kernel; C linkage so that line can name it.
 #if H720_WATCHDOG
-extern "C" wd_hb_t H720WdHb; // XK_PERSIST (boot_marks.cpp); WdHbBootInit at kernel entry (TakePreviousBootMarks)
+extern wd_hb_t H720WdHb; // XK_PERSIST (boot_marks.cpp); WdHbBootInit at kernel entry (TakePreviousBootMarks), export 449 oxos_wd_hb
 #endif
 
 // --- Boot reports (boot_reports.cpp)

@@ -167,9 +167,7 @@ extern "C" const char H720StepMarks[48] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  1
 
 XK_PERSIST H720_HANG_BLOCK H720Hang; // kept across quick reboots (in the persisted section: no page of its own)
 #if H720_WATCHDOG
-extern "C" {
 XK_PERSIST wd_hb_t H720WdHb; // #763 slice 2 (wd_rb.h): the heartbeat block beside H7RB, kept across quick reboots like H720Hang
-}
 #endif
 
 void BootStep(ULONG Step) {
