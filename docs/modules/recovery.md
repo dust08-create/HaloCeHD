@@ -7,7 +7,7 @@ The console-side half of the crash-proof recovery work (#763, design attempt 3).
 ## Owns
 
 Matches `docs/modules/modules.json` (all dev/playtest only, **0 B release**, no asm per D-arch-129):
-- `src/dev/rl.c` â€” H0 relaunch and opt-in register-snapshot probe harness (#764; dev flavour only per D-arch-245). Currently reached from `src/pf.c` (`pf_pmc_boot` â†’ `rl_boot`, transitional until Phase B1 moves the call to L0 `boot`/`kernel_init`) and `src/dev/telem.c` (`telem_net_tick` â†’ `rl_service` when `rl_req` is set).
+- `src/dev/rl.c` — H0 relaunch and opt-in register-snapshot probe harness (#764; dev flavour only per D-arch-245). `rl_boot` is called directly by `telem_boot` in `src/dev/62_telem.asm` (#477 Phase B1b, before `pf_pmc_boot` and `install_cold_boot_handler`); `rl_service` is reached from `src/dev/telem.c` (`telem_net_tick` when `rl_req` is set).
 - `src/dev/crash_rec.h` â€” crash record layout/contract header (#987; dev/playtest only, 0 B release).
 - `src/dev/crumb.c` â€” post-mortem breadcrumb recording (#763/#987; dev/playtest only, 0 B release).
 - `src/dev/dbg_arena.h`, `src/dev/dbg_arena.c` â€” Tier 2 fail-closed diagnostic arena (#1020; dev/playtest only, 0 B release).
