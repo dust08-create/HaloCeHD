@@ -2,7 +2,7 @@
 
 ## Purpose
 
-L0 early-boot, kernel detection, readable fatal-stop, low-level x86 port I/O, and boot-only `H7BOOT` section orchestration. See [backbone.md](backbone.md) (§2.1, §3.1) for the closed L0 layer contract (`#477` Phase B1 ownership split; moving the `rl_boot` call site out of `pf_pmc_boot` is Phase B1b).
+L0 early-boot, kernel detection, readable fatal-stop, low-level x86 port I/O, and boot-only `H7BOOT` section orchestration. See [backbone.md](backbone.md) (§2.1, §3.1) for the closed L0 layer contract (`#477` Phase B1 ownership split; Phase B1b moved the `rl_boot` call site out of `pf_pmc_boot` into dev-only `telem_boot` in `src/dev/62_telem.asm`).
 
 ## Owns
 
@@ -40,9 +40,8 @@ Release map-linked C symbol bytes: not yet measured separately after the Phase B
 
 ## Design
 
-Phase B1 of `#477` splits boot-owned files out of [memory](memory.md) (`src/kern.c`, `src/kio.h`) and [filesystem](filesystem.md) (`src/bootsec.c`, `src/dev/boot_sec.c`) into L0 `boot` so `memory` ↔ `filesystem` and `ui` → `memory` ownership edges are cleanly broken. Moving the `rl_boot()` call site from `pf_pmc_boot` (`src/pf.c`) into `boot`/`kernel_init` is deferred to Phase B1b so Phase B1 remains a zero-byte docs/ownership slice.
+Phase B1 of `#477` splits boot-owned files out of [memory](memory.md) (`src/kern.c`, `src/kio.h`) and [filesystem](filesystem.md) (`src/bootsec.c`, `src/dev/boot_sec.c`) into L0 `boot` so `memory` ↔ `filesystem` and `ui` → `memory` ownership edges are cleanly broken. Phase B1b moved the `rl_boot()` call site from `pf_pmc_boot` (`src/pf.c`) to dev-only `telem_boot` (`src/dev/62_telem.asm`, called from `kernel_init` before `pf_pmc_boot` and `install_cold_boot_handler`), breaking the `profiling` → `recovery` edge at 0 B release / 0 B playtest; L0 `boot` itself makes no upward call.
 
 ## Open questions
 
-- Phase B1b: move `rl_boot()` call site from `src/pf.c` (`pf_pmc_boot`) to L0 `boot`/`kernel_init` (breaking `profiling` → `recovery`).
 - Separate release symbol-byte attribution for `boot` in `docs/modules/boot.md` once the next `h7 map` snapshot is generated.
