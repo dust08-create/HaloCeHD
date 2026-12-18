@@ -40,6 +40,7 @@ func buildFlags(fs *flag.FlagSet, a *buildArgs) {
 	fs.BoolVar(&a.ownerTest, "owner-test", false, "playtest or dev: the owner's pad switches (OWNERTEST); the tag gets an o")
 	fs.BoolVar(&a.dbgStats, "dbg-stats", false, "release or playtest: the debug lines of the stats page (PFDBG); the tag gets a d")
 	fs.BoolVar(&a.detCtr, "det-ctr", false, "dev only: the detail counters inside GEAA and the culler (DETCTR, #779; a one-off measurement build); the tag gets a c")
+	fs.StringVar(&a.dbg, "dbg", "", "dev only: Tier 2 probes (arena,flight,nv2a,stack,d3d,memguard or all)")
 	fs.BoolVar(&a.noKernel, "no-kernel", false, "no H7KRNL section and no kernel pin in the cave (a build on a machine without the pinned kernel's bytes; src/recipe/kernel.tsv, h7 kernel)")
 	fs.StringVar(&a.rate, "rate", "", "a rating build: pin one lever (rad, dec, res, shd, geaa, ip, ptl, tl, ai); owner-test playtest or dev")
 	fs.Func("opt", "the C optimization: O2, Os or O3 (default: H720_COPT, else O2); appends -o2, -os or -o3 to the tag", setFlag(&a.opt, &a.optSet))
@@ -52,7 +53,7 @@ func init() {
 	register(&Cmd{
 		Name:  "build",
 		Short: "build the xbe of a flavour from src/recipe (xbe, map, syms, nm, json); cached",
-		Usage: "h7 build [TAG] [--tag T] [--flavour F | --all] [--opt L] [--out FILE] [--owner-test] [--dbg-stats] [--det-ctr] [--rate LEVER] [--dirty] [--force] [--no-cache]",
+		Usage: "h7 build [TAG] [--tag T] [--flavour F | --all] [--opt L] [--out FILE] [--owner-test] [--dbg-stats] [--det-ctr] [--dbg PROBES] [--rate LEVER] [--dirty] [--force] [--no-cache]",
 		Help: `
 Builds what h720-build builds, byte for byte (the S3 matrix of #734 proves it), reading only src/recipe/*.tsv:
 the stock xbe + the .cave section, the C module (gcc), the asm (nasm), the hook patch. Outputs next to --out
@@ -162,11 +163,9 @@ func runBuild(c *Ctx, a *buildArgs) int {
 		if specs, ok = resolveFlavourSpecs(c, a, r, root, "h7 build", nil); !ok {
 			return ExitRefused
 		}
+	} else if sp, err := resolve(a, r, root, a.flavour, a.tag); err != nil {
+		return exitf(c.Err, ExitRefused, "h7 build: %v", err)
 	} else {
-		sp, err := resolve(a, r, root, a.flavour, a.tag)
-		if err != nil {
-			return exitf(c.Err, ExitRefused, "h7 build: %v", err)
-		}
 		specs = []*spec{sp}
 	}
 	if len(specs) == 0 {

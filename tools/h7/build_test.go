@@ -215,6 +215,27 @@ func TestTagRules(t *testing.T) {
 	}
 	sp, err = resolve(&buildArgs{}, r, "/x", "dev", "t1dev")
 	errIf(t, err != nil || slices.Contains(sp.defines, "DETCTR"), "a normal dev build has no DETCTR: %v %v", err, sp.defines)
+	// --dbg (#1020): dev only, emits sorted deduplicated H7_DBG_* defines; empty leaves baseline untouched
+	sp, err = resolve(&buildArgs{dbg: ""}, r, "/x", "dev", "t1dev")
+	errIf(t, err != nil || len(sp.dbg) != 0, "empty --dbg: %v %v", err, sp.dbg)
+	sp, err = resolve(&buildArgs{dbg: "nv2a,flight,nv2a"}, r, "/x", "dev", "t1dev")
+	errIf(t, err != nil || !slices.Equal(sp.dbg, []string{"H7_DBG_FLIGHT", "H7_DBG_NV2A"}) || !slices.Contains(sp.defines, "H7_DBG_FLIGHT") || !slices.Contains(sp.defines, "H7_DBG_NV2A"), "dbg subset: %v %v %v", err, sp.dbg, sp.defines)
+	spAll, err := resolve(&buildArgs{dbg: "all"}, r, "/x", "dev", "t1dev")
+	wantAll := []string{"H7_DBG_ARENA", "H7_DBG_D3D", "H7_DBG_FLIGHT", "H7_DBG_MEMGUARD", "H7_DBG_NV2A", "H7_DBG_STACK"}
+	errIf(t, err != nil || !slices.Equal(spAll.dbg, wantAll), "dbg all: %v %v", err, spAll.dbg)
+	for _, w := range wantAll {
+		errIf(t, !slices.Contains(spAll.defines, w), "dbg all missing %s in %v", w, spAll.defines)
+	}
+	for _, c := range []struct{ fl, tag, dbg, want string }{
+		{"release", "t1", "flight", "dev-flavour"},
+		{"playtest", "t1p", "flight", "dev-flavour"},
+		{"dev", "t1dev", "bogus", "unknown probe"},
+		{"dev", "t1dev", "flight,", "unknown probe"},
+	} {
+		if _, err = resolve(&buildArgs{dbg: c.dbg}, r, "/x", c.fl, c.tag); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("dbg %+v: got %v, want %q", c, err, c.want)
+		}
+	}
 	// #889 S5e: every flavour carries H7BOOT (bootVA != 0) and the kernel pin (KS_SIZE, KS_H0..7)
 	repoRoot := filepath.Join("..", "..")
 	for _, c := range []struct{ fl, tag string }{{"release", "t1"}, {"playtest", "t1p"}, {"dev", "t1dev"}} {
@@ -433,6 +454,11 @@ func TestManifestAndInstall(t *testing.T) {
 	errIf(t, sp.bootVA() == 0 || (&spec{r: r}).bootVA() != r.Image.Org, "bootVA")
 	got := prettyJSON(sp.manifest(&buildArgs{}, &gitState{}, false, &toolVersions{nasm: "n", gcc: "g", ld: "l"}, "b", "o", "out.xbe", &artifacts{}))
 	errIf(t, !strings.Contains(got, "\"commit\": null") || !strings.Contains(got, "\"flavour\": \"dev\""), "manifest: %s", got)
+	errIf(t, strings.Contains(got, "\"dbg\":"), "baseline manifest must omit dbg: %s", got)
+	spDbg, err := resolve(&buildArgs{dbg: "flight,nv2a"}, r, "/x", "dev", "t1dev")
+	fatalIf(t, err != nil, "%v", err)
+	gotDbg := prettyJSON(spDbg.manifest(&buildArgs{}, &gitState{}, false, &toolVersions{nasm: "n", gcc: "g", ld: "l"}, "b", "o", "out.xbe", &artifacts{}))
+	errIf(t, !strings.Contains(gotDbg, "\"dbg\": \"H7_DBG_FLIGHT,H7_DBG_NV2A\""), "dbg manifest: %s", gotDbg)
 
 	d := t.TempDir()
 	f1, f2 := filepath.Join(d, "a"), filepath.Join(d, "b")
