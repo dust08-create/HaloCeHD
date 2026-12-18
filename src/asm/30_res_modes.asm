@@ -103,10 +103,10 @@ g_res_last_hr:  dd 0
 g_res_site_mismatch: dd 0
 g_hd:           db 1
 ALIGN 4
-g_res_W:        dd 1280               ; logical (what Halo renders)
-g_res_H:        dd 720
-g_res_physW:    dd 1280               ; physical (signal / frame buffers)
-g_res_physH:    dd 720
+g_res_W         equ OCC_g_res_W
+g_res_H         equ OCC_g_res_H
+g_res_physW     equ OCC_g_res_physW
+g_res_physH     equ OCC_g_res_physH
 g_res_flags:    dd 0x51
 g_cur_physW:    dd 1280               ; currently allocated frame buffers
 g_cur_physH:    dd 720

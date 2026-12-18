@@ -321,7 +321,7 @@ POPT_ALWAYS equ 0x5E                          ; governor LSC SKY AT CONE LTRI (n
 POPT_ADAPT  equ 0x80                          ; governor GOV (light lever; ADAPTIVE QUALITY only)
 g_popts_mask: db POPT_ALL                      ; = POPT_ALL & ~perf_disable
 g_popts_dis:  db 0                             ; ini perf_disable
-g_popts_eff:  db 0
+g_popts_eff equ OCC_g_popts_eff
 g_wb_flag:    db 0
 ALIGN 4
 g_clr_n:      dd 0                            ; main-target clears this frame

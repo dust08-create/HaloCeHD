@@ -1,73 +1,13 @@
+; Scope-mask zoom: the row scaling is C now (zoom_scale_c in src/gpu_res.c,
+; no-sse/no-mmx so the float math stays on the x87 like the asm it replaces
+; and no xmm is touched). C owns g_zoom_mask and g_ana_ik (equ aliases below).
+g_zoom_mask equ OCC_g_zoom_mask
+g_ana_ik    equ OCC_g_ana_ik
+
 zoom_vsc_hook:
-    ; mask rows scaled by kx = ana_ik * (DYN ? physW/W : 1) and
-    ; ky = (DYN ? physH/H : 1) about the bounds centre -> the scope mask keeps
-    ; its 720p output size whatever the dynamic internal resolution.
     pushad
-    sub     esp, 16                       ; [esp] xc  +4 kx  +8 ky  +12 yc
-    mov     esi, [esp + 16 + 32 + 8]
-    fld     dword [g_ana_ik]
-    fld1
-    cmp     dword [g_res_cur], DYN_MODE
-    jne     .nd
-    fstp    st0
-    fild    dword [g_res_physW]
-    fidiv   dword [g_res_W]
-    fmulp   st1, st0                      ; kx
-    fild    dword [g_res_physH]
-    fidiv   dword [g_res_H]               ; ky
-.nd:fstp    dword [esp + 8]
-    fstp    dword [esp + 4]
-    cmp     dword [esp + 4], 0x3F800000
-    jne     .go
-    cmp     dword [esp + 8], 0x3F800000
-    je      .q
-.go:movsx   eax, word [0x2FC6F6]          ; bounds x0
-    movsx   ecx, word [0x2FC6FA]          ; bounds x1
-    add     eax, ecx
-    mov     [esp], eax
-    fild    dword [esp]
-    fmul    dword [k_0_5]
-    fstp    dword [esp]                   ; xc
-    movsx   eax, word [0x2FC6F4]          ; bounds y0
-    movsx   ecx, word [0x2FC6F8]          ; bounds y1
-    add     eax, ecx
-    mov     [esp + 12], eax
-    fild    dword [esp + 12]
-    fmul    dword [k_0_5]
-    fstp    dword [esp + 12]              ; yc
-    xor     ecx, ecx                      ; rows 0,2,4; screen copies (c0 = 1) are skipped
-.r: mov     eax, ecx                      ; row 2s only if stage s holds a MASK
-    shr     eax, 5                        ; bitmap bound this pass (0x6C6C6/0x6C6F2
-    cmp     byte [g_zoom_mask + eax], 0   ; stage 0, 0x6C5A6 stage 1, 0x6C61A stage 2);
-    je      .n                            ; RTs sampled through the row are left alone
-    cmp     dword [esi + ecx], 0x3F800000 ; c0 = 1.0: the screen copy -> leave it
-    je      .v
-    ; u: c3 += c0*xc*(1-kx); c0 *= kx
-    fld1
-    fsub    dword [esp + 4]
-    fmul    dword [esi + ecx]
-    fmul    dword [esp]
-    fadd    dword [esi + ecx + 12]
-    fstp    dword [esi + ecx + 12]
-    fld     dword [esi + ecx]
-    fmul    dword [esp + 4]
-    fstp    dword [esi + ecx]
-.v: cmp     dword [esi + ecx + 20], 0x3F800000
-    je      .n
-    ; v: c3 += c1*yc*(1-ky); c1 *= ky
-    fld1
-    fsub    dword [esp + 8]
-    fmul    dword [esi + ecx + 20]
-    fmul    dword [esp + 12]
-    fadd    dword [esi + ecx + 28]
-    fstp    dword [esi + ecx + 28]
-    fld     dword [esi + ecx + 20]
-    fmul    dword [esp + 8]
-    fstp    dword [esi + ecx + 20]
-.n: add     ecx, 32
-    cmp     ecx, 96
-    jb      .r
-.q: add     esp, 16
+    mov     ecx, [esp + 32 + 8]           ; rows pointer (2nd arg to SetVertexShaderConstant)
+    call    OCC_zoom_scale_c
     popad
     mov     dword [g_zoom_mask], 0        ; next pass re-binds
     jmp     0x183F90
@@ -84,12 +24,9 @@ zoom_mask_bind3:
 zoom_mask_bind4:
     mov     byte [g_zoom_mask + 2], 1
     jmp     0x181950
-ALIGN 4
-g_zoom_mask: db 0, 0, 0, 0
 
 ALIGN 4
 g_ana_k:     dd 1.0
-g_ana_ik:    dd 1.0
 g_ana_1mik:  dd 0.0
 g_sun_hx:    dd 32.0
 g_flare_s:   dd 1.0, 1.0

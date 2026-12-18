@@ -11,6 +11,10 @@
 #define RES_BOOT_MODE  3u                /* 720P */
 
 u32 g_res_cur = RES_BOOT_MODE;           /* the resolution mode in force */
+s32 g_res_W = 1280;                      /* logical (what Halo renders) */
+s32 g_res_H = 720;
+s32 g_res_physW = 1280;                  /* physical (signal / frame buffers) */
+s32 g_res_physH = 720;
 u32 g_res_pending = 0xFFFFFFFFu;         /* a mode request applied after the next Present (-1 = none) */
 u32 g_cur_ms, g_cur_bbcount;             /* the allocated frame buffers' MSAA type and back-buffer count */
 u32 g_force_plain;                       /* loading override: 720P, no MSAA, no triple buffering */
@@ -71,6 +75,76 @@ u32 loading_present(void)
     if (end) { g_loading_override = 0; g_force_plain = 0; }
     g_loading_seen = 0;
     return end;
+}
+
+/* ---------------------------------------------------------------------------
+ * A2 ALPHA TEST for blended draws (was src/asm/48_alpha_test.asm):
+ * Force ALPHA_TEST GREATER 0 when blending SRC_ALPHA * src + (1-SRC_ALPHA | ONE) * dst
+ * with ADD and neither depth nor stencil writes, so alpha=0 fragments discard early.
+ * Restored from D3D's render-state cache on the next non-qualifying draw or AA-copy setup.
+ * ------------------------------------------------------------------------- */
+#define AT_RS_BASE   ((volatile const u32 *)0x18F468)           /* [0]=AFUNC [1]=ABLEND [2]=ATEST [3]=AREF [4]=SRC [5]=DST [6]=ZWR [16]=BOP [66]=STENCIL */
+#define AT_RS_SET    ((void (GC_FAST *)(u32, u32))0x1820A0)     /* D3D simple setter: ECX=0x40000|method, EDX=value (fastcall; preserves ebx/esi/edi/ebp) */
+
+u8 g_at_forced;
+
+void GC_FAST at_hook_c(u32 restore_only)
+{
+    volatile const u32 *rs = AT_RS_BASE;
+    u32 v0, v1, v2, dst;
+    u8 forced = 1;
+    if (!restore_only && (g_popts_eff & 0x08u) /* POPT_AT */
+        && rs[1] != 0u                         /* blending on */
+        && rs[4] == 0x302u                     /* SRCBLEND == SRC_ALPHA */
+        && ((dst = rs[5]) == 0x303u || dst == 1u)   /* DSTBLEND == ONE_MINUS_SRC_ALPHA / ONE */
+        && rs[16] == 0x8006u                   /* BLENDOP == FUNC_ADD */
+        && (rs[6] | rs[66] | rs[2]) == 0u) {   /* ZWRITE == 0, STENCIL == 0, ATEST == 0 */
+        v0 = 1u; v1 = 0x204u; v2 = 0u;         /* ALPHA_TEST_ENABLE 1, GREATER, REF 0 */
+    } else {
+        if (!g_at_forced) return;
+        forced = 0;
+        v0 = rs[2]; v1 = rs[0]; v2 = rs[3];    /* restore cached ATEST, ALPHAFUNC, AREF */
+    }
+    g_at_forced = forced;
+    AT_RS_SET(0x40300u, v0);
+    AT_RS_SET(0x4033Cu, v1);
+    AT_RS_SET(0x40340u, v2);
+}
+
+/* ---------------------------------------------------------------------------
+ * SCOPE-MASK ZOOM (was zoom_vsc_hook body of src/asm/50_zoom.asm):
+ * Scale mask texture-transform rows by kx = ana_ik * (DYN ? physW/W : 1) and
+ * ky = (DYN ? physH/H : 1) about the screen bounds centre, skipping screen
+ * copies (c0/c1 == 1.0f bitwise) and stages without a bound mask bitmap.
+ * ------------------------------------------------------------------------- */
+u8    g_zoom_mask[4];
+float g_ana_ik = 1.0f;
+
+static inline u32 fbits_m(const float *p) { u32 u; __builtin_memcpy(&u, p, 4); return u; }
+
+void GC_FAST zoom_scale_c(float *rows)
+{
+    float kx = g_ana_ik, ky = 1.0f, xc, yc;
+    volatile const s16 *b = (volatile const s16 *)0x2FC6F4;   /* y0, x0, y1, x1 */
+    u32 s;
+    if (g_res_cur == 6u) {                                    /* DYN_MODE */
+        kx = g_ana_ik * ((float)g_res_physW / (float)g_res_W);
+        ky = (float)g_res_physH / (float)g_res_H;
+    }
+    if (fbits_m(&kx) == 0x3F800000u && fbits_m(&ky) == 0x3F800000u) return;
+    xc = (float)((s32)b[1] + (s32)b[3]) * 0.5f;
+    yc = (float)((s32)b[0] + (s32)b[2]) * 0.5f;
+    for (s = 0; s < 3u; s++, rows += 8) {
+        if (!g_zoom_mask[s]) continue;
+        if (fbits_m(&rows[0]) != 0x3F800000u) {               /* u: c3 += c0*xc*(1-kx); c0 *= kx */
+            rows[3] += (1.0f - kx) * rows[0] * xc;
+            rows[0] *= kx;
+        }
+        if (fbits_m(&rows[5]) != 0x3F800000u) {               /* v: c3 += c1*yc*(1-ky); c1 *= ky */
+            rows[7] += (1.0f - ky) * rows[5] * yc;
+            rows[5] *= ky;
+        }
+    }
 }
 
 #pragma GCC pop_options
