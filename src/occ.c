@@ -352,7 +352,6 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_span.c"                   /* GPU span meter on registry report slots */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
-#pragma GCC pop_options
 #include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */
 #include "diskmode.c"                   /* DISK SPEED: the drive's transfer mode, tested and kept in the ini (every flavour; #786; called from kern_boot and the ui module) */
 #include "sv.c"                         /* the saves folder in the game folder (#778; only a flavour with SAVES_FOLDER; it is called from fx_ini_load) */
@@ -363,6 +362,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "sv_imp.c"                     /* the staged save import (#867; only a flavour with SAVES_FOLDER; svi_tick from telem_net_tick in the main menu, svi_boot_run from sv_boot) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
 #include "bootsec.c"                    /* #900, #889 S5e: the stub that loads the boot-only section H7BOOT (XeLoadSection), runs it and frees it (every flavour; release and playtest fail closed to the dashboard); the code itself (the switch: swap.c, in dev also kread.c; #827, #806, #895) is the object src/dev/boot_sec.c at BOOT_VA */
+#pragma GCC pop_options
 #if defined(TELEM)
 #include "dev/devdir.c"                     /* #700: the dev root D:\h720dev, its owning folders, caps and rotation (before telem.c, burst.c and the asm telem file) */
 #include "dev/telem.c"                      /* debug builds only (-DTELEM) */
@@ -387,7 +387,10 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #ifdef PLAYTEST
 #include "playtest/playtest.c"                   /* playtest flavour (frame-time ring, state.txt formatter) */
 #endif
+#pragma GCC push_options
+#pragma GCC optimize("Os")
 #include "pf_ov.c"                       /* the stats overlay text formatter (#349; was 61_stats.asm stats_build; reads the C sources, last of the subsystems) */
+#pragma GCC pop_options
 
 #if defined(TELEM) || defined(PLAYTEST)
 #include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module) */

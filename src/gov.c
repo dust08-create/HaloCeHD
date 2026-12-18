@@ -58,6 +58,8 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os")               /* cold: runs once per frame / 0.5 s window, size over speed (as pf.c PF_CO) */
 void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
+static __attribute__((noinline)) void gov_zero(u32 *p, u32 n) { while (n) p[--n] = 0; }
+static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - b : 0u; }   /* saturating a - b (cold paths) */
 #define GL_OCC   0                        /* Reserved culler-lever slot. Keep the index for the CPU meter and telemetry;
  * the culler remains enabled independently of governor pressure. */
 #define GL_LTRI  1                        /* light per-draw clip: 1 multi-rect off, 2 triangle clip off */
@@ -95,7 +97,7 @@ struct glever {
     u32 gpu_pm;                           /* GK_CPU: learned GPU us added per 1000 CPU us saved */
     u32 cpu_sv;                           /* governor GK_CPU: CPU us the kept sheds saved (what a restore costs back) */
 };
-static struct glever gl[GL_N] = {
+static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_OCC: reserved (governor M0) */
     { GK_CPU, GR_CPU,          0, 2, 0,                       2000000u, 2000000u, 0, 0, 300, 0 },
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_LGT_) | PHB(GM_SPL_), 2000000u, 2000000u, 0, 0, 0, 0 },   /* the radius scales the
@@ -178,7 +180,7 @@ u32 gov_gpu_busy(void)
         gb_step(gov_gm_g[k], gov_gm_c[k], k);
     }
     gov_gi_span = gb_prev; gov_gi_seq++;                 /* one idle-split sample (pf_frame takes it) */
-    pp = gov_pp_us > gov_ovl_us ? gov_pp_us - gov_ovl_us : 0u;
+    pp = gov_sub(gov_pp_us, gov_ovl_us);
     if (pp > GB_PPMAX) pp = GB_PPMAX;
     if (gb_busy) { gb_busy += pp; gov_busy_pp = pp; }
     gov_gpu_busy_last = gb_busy ? gb_busy : 1u;
@@ -232,7 +234,7 @@ u32 gov_res_H;                            /* asm (gov_step): the height in use (
                                            * dyn_tick, not gov_lv[GL_RES] */
 u32 gov_gpu_evidence(u32 frame, u32 cpu, u32 gw, u32 gpu, u32 target)
 {
-    u32 slack = frame > cpu + gw ? frame - cpu - gw : 0u, why = 0;
+    u32 slack = gov_sub(frame, cpu + gw), why = 0;
     if (!target || !frame) return 0;
     if (frame * 100u <= target * 105u && slack * 100u >= target * 10u) return GE_CAPPED;
     if (gw * 10u >= frame && gpu * 100u >= cpu * 95u) why |= GE_GPUWAIT;
@@ -315,6 +317,7 @@ static void gcs_apply(void)
     gov_cs_lv = gov_cl_lv[CL_PTL] + gov_cl_lv[CL_TL] + gov_cl_lv[CL_AI];   /* (0-12: telemetry nibble) */
 }
 static const u32 cl_keep[5] = { 1000, 750, 500, 333, 250 };   /* particles kept per mille at each thinning level */
+static __attribute__((noinline)) u32 cl_share(u32 o, u32 from, u32 to) { return o * (cl_keep[from] - cl_keep[to]) / cl_keep[from]; }   /* the share of o a thinning jump from->to removes */
 /* CPU us / frame removed going from level 'from' to 'to' (the meters are measured at the current level) */
 static u32 cl_est_ft(u32 i, u32 from, u32 to)
 {
@@ -353,7 +356,7 @@ enum { LR_LTRI, LR_RAD, LR_DEC, LR_RES, LR_ODT, LR_GEAA, LR_IP, LR_PTL, LR_TL, L
 #define GM_FXP_  17
 #define GM_POST_ 22
 struct lreg { u8 fam, idx, cost, adds, vis, q, rsv[2]; u32 ph; };   /* q: the quantity (src/pf_q.h PQ_*) that is the lever's CPU meter: PQ_NONE = none (the lever's CPU part is in REST). The gate checks it is not REST and no other lever's quantity lies inside it */
-const struct lreg lr_tab[LR_N] = {
+const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FGL,   GL_LTRI, LR_CPU,          LR_GPU, LV_NONE, PQ_LCLIP, {0}, 0 },                                   /* light per-draw clip off */
     { LR_FGL,   GL_RAD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  {0}, PHB(GM_LGT_) | PHB(GM_SPL_) },
     { LR_FGL,   GL_DEC,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  {0}, PHB(GM_DC1_) | PHB(GM_DC2_) },
@@ -391,8 +394,8 @@ static const u8 lr_cl[CL_N] = { LR_IP, LR_PTL, LR_TL, LR_AI };
 #define LJ_GAIN  1u
 #define LJ_DEAD  2u
 static float gov_sqrt(float x);
-static float gov_noise(float a, float b) { return 2.0f * gov_sqrt(a * a + b * b); }   /* 2 standard errors of a difference */
-static u32 lr_band(u32 o, u32 j)   /* the judge's noise band for an own measure o with window jitter j */
+static __attribute__((noinline)) float gov_noise(float a, float b) { return 2.0f * gov_sqrt(a * a + b * b); }   /* 2 standard errors of a difference */
+static __attribute__((noinline)) u32 lr_band(u32 o, u32 j)   /* the judge's noise band for an own measure o with window jitter j */
 {
     u32 b = o * GJ_REL / 100u;
     if (b < GJ_ABS) b = GJ_ABS;
@@ -417,7 +420,7 @@ PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on
         if (m & 1u) { s += gph_avg[i]; j += gph_jit[i]; }
     *jit = j; return s;
 }
-PF_CO static void lr_start(u32 id, u32 cpu, u32 gpu, u32 k)   /* a shed step (k steps) was applied at this window close: the baseline */
+PF_CO static __attribute__((noinline)) void lr_start(u32 id, u32 cpu, u32 gpu, u32 k)   /* a shed step (k steps) was applied at this window close: the baseline */
 {
     u32 j, o, b;
     if (id >= LR_N) return;
@@ -470,7 +473,7 @@ static u32 gov_room(u32 side, u32 other, u32 target_us)
     u32 aim = target_us * 92u / 100u, floor_ = other > aim ? other : aim;
     if (side <= aim) return 0;
     if (other > aim && other * 100u >= side * 95u) return (side - aim) / 2u;   /* both over: the other side is next */
-    return side > floor_ ? side - floor_ : 0u;
+    return gov_sub(side, floor_);
 }
 /* the EFFECTIVE saving of a step predicted to save e us on the bound side bn - what the frame can lose before the other side / the
  * aim limits it (the critical path) - if significant, else 0 (the lever is skipped in the walk) */
@@ -483,7 +486,7 @@ PF_CO static u32 lr_eff(u32 e, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt)
 static void gov_wins(u32 *hold) { *hold *= 2u; if (*hold > 16000000u) *hold = 16000000u; }
 /* governor GPU visual levers - estimated GPU us the next step removes: linked phase x the step's share x a learned
  * correction (glr: observed / estimated GPU gain of judged probes; drifts back to 1 so a changed scene is retried) */
-static float glr[GL_N] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+static float glr[GL_N] __attribute__((aligned(4))) = { 1, 1, 1, 1, 1, 1, 1, 1 };
 static u32 gp_est0;
 #define GL_SVN   4u                       /* remembered steps per lever (max 4; GL_SEAM's 7 are gone) */
 static u32 gl_svd[GL_N][GL_SVN];          /* remembered gain of each kept GPU-lever step (its cost to restore) */
@@ -867,7 +870,7 @@ u32 gov_unr_n, gov_reach, gov_reach_c, gov_reach_g;   /* (gov_unr: out of reach,
 static u32 gv_cnt, gv_any;
 static u8 gv_kl[CL_N];                    /* lr_can: the lossy jump (steps) found for each lossy lever */
 static u32 gf_mask;                       /* levers the fast plan in progress has finished with (lr_can: 0) */
-PF_CO static u32 lr_left(u32 id, u32 r, u32 gpu)   /* us the lever's remaining steps can still give on resource r (LR_UNK: no estimate) */
+PF_CO static __attribute__((noinline)) u32 lr_left(u32 id, u32 r, u32 gpu)   /* us the lever's remaining steps can still give on resource r (LR_UNK: no estimate) */
 {
     const struct lreg *R = &lr_tab[id];
     const struct lgain *G = &lr_gain[id];
@@ -877,7 +880,7 @@ PF_CO static u32 lr_left(u32 id, u32 r, u32 gpu)   /* us the lever's remaining s
     if (R->fam == LR_FCL) {
         if (!gov_cs_en || !(gov_allow & GOV_AQ) || !(n = cl_max[i] - gov_cl_lv[i])) return 0;
         return G->n && (G->rsv & 3u) == r ? n * (u32)m : r == GR_CPU ? cl_est_ft(i, gov_cl_lv[i], cl_max[i])
-             : lr_own(id, r, &j) * (cl_keep[gov_cl_lv[i]] - cl_keep[cl_max[i]]) / cl_keep[gov_cl_lv[i]];   /* (particles on the GPU) */
+             : cl_share(lr_own(id, r, &j), gov_cl_lv[i], cl_max[i]);   /* (particles on the GPU) */
     }
     if (R->fam != LR_FGL || !(gov_allow & GBIT(i)) || gl[i].max <= gov_lv[i]) return 0;
     n = gl[i].max - gov_lv[i];
@@ -887,13 +890,13 @@ PF_CO static u32 lr_left(u32 id, u32 r, u32 gpu)   /* us the lever's remaining s
     if (gl[i].kind == GK_GPU) return r != GR_GPU ? 0u : gph_have ? gov_gpu_est(i) * n : LR_UNK;
     return gl[i].kind == GK_SB ? lr_own(id, r, &j) / (gl[i].max + 1u) * n : 0u;
 }
-PF_CO static void gv_reach(u32 cpu, u32 gpu, u32 tgt, u32 over)
+PF_CO static __attribute__((noinline)) void gv_reach(u32 cpu, u32 gpu, u32 tgt, u32 over)
 {
     u32 id, r, x, s[2] = { 0, 0 }, unk[2] = { 0, 0 }, u, b;
     for (id = 0; id < LR_N; id++)
         for (r = 0; r < 2u; r++) { x = lr_left(id, r + 1u, gpu); if (x == LR_UNK) unk[r] = 1; else s[r] += x; }
-    gov_reach_c = unk[0] ? 0u : cpu > s[0] ? cpu - s[0] : 0u;
-    gov_reach_g = unk[1] ? 0u : gpu > s[1] ? gpu - s[1] : 0u;
+    gov_reach_c = unk[0] ? 0u : gov_sub(cpu, s[0]);
+    gov_reach_g = unk[1] ? 0u : gov_sub(gpu, s[1]);
     gov_reach = gov_reach_c > gov_reach_g ? gov_reach_c : gov_reach_g;
     u = over && gov_reach * 100u > tgt * GV_UNR; b = !over || gov_reach * 100u < tgt * GV_BACK;
     if (gov_unr ? b : u) { if (++gv_cnt >= (gov_unr ? GV_CONF : GV_CONFU)) { gov_unr ^= 1u; gv_cnt = 0; gov_unr_n++; } } else gv_cnt = 0;
@@ -913,7 +916,7 @@ PF_CO static u32 lr_can(u32 id, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt)
         if (!gov_cs_en || !(gov_allow & GOV_AQ) || (bn == GR_CPU ? cpu : gpu) * 100u <= tgt * 92u || gcs_since < gcs_shold || lv >= cl_max[i]) return 0;
         gv_any = 1; o = lr_own(id, bn, &j);
         for (k = 1u; lv + k <= cl_max[i]; k++) {
-            e = bn == GR_CPU ? cl_est_ft(i, lv, lv + k) : o * (cl_keep[lv] - cl_keep[lv + k]) / cl_keep[lv];
+            e = bn == GR_CPU ? cl_est_ft(i, lv, lv + k) : cl_share(o, lv, lv + k);
             if ((e = lr_eff(e, bn, lim, cpu, gpu, tgt))) break;
         }
         if (lv + k > cl_max[i]) return 0;
@@ -924,7 +927,7 @@ PF_CO static u32 lr_can(u32 id, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt)
                                                * light clip saves OUR CPU and adds GPU light fill -> only CPU-bound (cost bit) with GPU HEADROOM: a known
                                                * GPU time that stays under the CPU with the fill added (the frame stays CPU-bound); never paired with a
                                                * resolution cut to make room (the governor load balance is gone) */
-            u32 st = gov_last_met[i], c1 = cpu > st ? cpu - st : 0, g1 = gpu + st * L->gpu_pm / 1000u;
+            u32 st = gov_last_met[i], c1 = gov_sub(cpu, st), g1 = gpu + st * L->gpu_pm / 1000u;
             if (!gov_can_shed(i)) return 0;
             if (!gpu || g1 >= c1 || lim - c1 < gov_sig(lim, tgt)) { gov_declined++; return 0; }
             e = st * 1000u / (1000u + L->gpu_pm) + 1u;
@@ -957,7 +960,7 @@ PF_CO static s32 gv_pick(u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt)
         }
     return b;
 }
-PF_CO static u32 gv_go(u32 id, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt)   /* the step of lever id (lr_can said yes); 0 = declined after all */
+PF_CO static __attribute__((noinline)) u32 gv_go(u32 id, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt)   /* the step of lever id (lr_can said yes); 0 = declined after all */
 {
     u32 i = lr_tab[id].idx;
     if (lr_tab[id].fam == LR_FCL) {
@@ -1001,19 +1004,19 @@ struct gfe { u8 id, k; u16 rsv; u32 o0; };
 static struct gfe gf_e[GF_NP];
 static u32 gf_n, gf_ne, gf_pend, gf_age, gf_phn, gf_ph[GPH_N], gf_l[GF_K], gf_c[GF_K], gf_g[GF_K], gf_i, gf_gs, gf_gn, gf_g0, gf_c0, gf_cool, gf_ok, gf_cont;
 static u32 gf_min(const u32 *v) { u32 m = v[0], i; for (i = 1; i < GF_K; i++) if (v[i] < m) m = v[i]; return m; }
-static void gf_phz(void) { u32 i; gf_phn = 0; for (i = 0; i < GPH_N; i++) gf_ph[i] = 0; }
+static void gf_phz(void) { gf_phn = 0; gov_zero(gf_ph, GPH_N); }
 static void gf_phset(void) { u32 i; if (!gf_phn) return; for (i = 0; i < GPH_N; i++) gph_avg[i] = gf_ph[i] / gf_phn; gph_have = gph_fresh = 1; }
 PF_CO static void gf_wclr(void)           /* the window governor restarts with a clean window (no frames from before / during a plan) */
 {
     u32 i;
     gw_t = gw_n = gw_cpu = gw_gpu = gw_gw = gw_gpun = gw_phn = gw_hy = gw_hyn = gw_cptl = gov_sb_memn = 0; gw_ls = gw_lq = 0.0f;
-    for (i = 0; i < GL_N; i++) gw_met[i] = 0;
-    for (i = 0; i < GPH_N; i++) gw_ph[i] = 0;
+    gov_zero(gw_met, GL_N);
+    gov_zero(gw_ph, GPH_N);
     for (i = 0; i < 6u; i++) { tl_prev[i] = tkd_full[i] + att_full[i]; ai_prev[i] = aip_full[i]; }
 }
 PF_CO static void gcs_undo(u32 i, u32 k)  /* a lossy step that did not help: k steps back, no further lossy shed for gcs_shold (4 s, doubling to 32 s) */
 {
-    gov_cl_lv[i] = gov_cl_lv[i] > k ? gov_cl_lv[i] - k : 0u; gcs_apply(); gov_cs_changes++; gov_cs_undone++;
+    gov_cl_lv[i] = gov_sub(gov_cl_lv[i], k); gcs_apply(); gov_cs_changes++; gov_cs_undone++;
     gcs_shold = gcs_shold ? (gcs_shold * 2u > 32000000u ? 32000000u : gcs_shold * 2u) : 4000000u; gcs_since = 0;
 }
 PF_CO static void gf_back(u32 id, u32 k)  /* revert k steps of a fast step that did not relieve its phases, and hold the lever */
@@ -1022,20 +1025,20 @@ PF_CO static void gf_back(u32 id, u32 k)  /* revert k steps of a fast step that 
     if (lr_tab[id].fam == LR_FCL) gcs_undo(i, k);
     else {
         struct glever *L = &gl[i];
-        gov_lv[i] = gov_lv[i] > k ? gov_lv[i] - k : 0u; L->since_up = 0; gl_nog[i] = 1;
+        gov_lv[i] = gov_sub(gov_lv[i], k); L->since_up = 0; gl_nog[i] = 1;
         if (L->hold_up < 2000000u) L->hold_up = 4000000u; else gov_wins(&L->hold_up);
     }
 }
 /* one planned step of lever id (gv_pick chose it): applied now; returns the GPU us it is predicted to save (0 = none: the lever is done) */
 PF_CO static u32 gf_step(u32 id, u32 gpu, u32 cpu, u32 tgt, u32 *k)
 {
-    u32 i = lr_tab[id].idx, e, j, p = lr_pv(id, GR_GPU), aim = tgt * GF_AIM / 100u, need = gpu > aim ? gpu - aim : 0u;
+    u32 i = lr_tab[id].idx, e, j, p = lr_pv(id, GR_GPU), aim = tgt * GF_AIM / 100u, need = gov_sub(gpu, aim);
     gf_mask |= 1u << id; *k = 1;
     if (lr_tab[id].fam == LR_FCL) {          /* a lossy jump: from lr_can's smallest significant one up to the gap (or the max), once per plan */
         u32 lv = gov_cl_lv[i], n = gv_kl[i], o = lr_own(id, GR_GPU, &j);
         if (!n) n = 1;
-        while (lv + n < cl_max[i] && o * (cl_keep[lv] - cl_keep[lv + n]) / cl_keep[lv] < need) n++;
-        e = o * (cl_keep[lv] - cl_keep[lv + n]) / cl_keep[lv];
+        while (lv + n < cl_max[i] && cl_share(o, lv, lv + n) < need) n++;
+        e = cl_share(o, lv, lv + n);
         cl_save(i, lv, n);
         gov_cl_lv[i] = lv + n; gcs_apply(); gov_cs_changes++; *k = n;
         return e ? e : 1u;
@@ -1059,7 +1062,7 @@ PF_CO static u32 gf_step(u32 id, u32 gpu, u32 cpu, u32 tgt, u32 *k)
         do {
             st = p ? p : gl[i].kind == GK_SB ? ph / (gl[i].max + 1u) : ph ? (u32)((float)gov_gpu_est(i) * (float)r / (float)ph) : 0u;
             if (gov_lv[i] != lv0 && st < sig && !aq) break;
-            gov_lv[i]++; e += st; r = r > st ? r - st : 0u;
+            gov_lv[i]++; e += st; r = gov_sub(r, st);
         } while (gov_lv[i] < gl[i].max && e < need && (p || aq));
         if (gl[i].kind == GK_SB) gov_sb_steps += gov_lv[i] - lv0;
         *k = gov_lv[i] - lv0;
@@ -1078,7 +1081,7 @@ PF_CO static void gf_adopt(void)          /* a window probe in flight when a pla
     if (lr_cur >= 0 && lr_cur != LR_RES && lr_bn == GR_GPU && lr_b0[2] && gf_ne < GF_NP) { gf_e[gf_ne].id = (u8)lr_cur; gf_e[gf_ne].k = (u8)lr_k; gf_e[gf_ne].o0 = lr_b0[2]; gf_ne++; }
     lr_cur = -1;
 }
-PF_CO static void gf_plan(u32 tgt)
+PF_CO static __attribute__((noinline)) void gf_plan(u32 tgt)
 {
     u32 cpu = gf_min(gf_c), gpu = gf_min(gf_g), aim = tgt * GF_AIM / 100u, n, id, k, e, j, lim;
     s32 b;
@@ -1099,7 +1102,7 @@ PF_CO static void gf_plan(u32 tgt)
         for (j = 0; j < gf_ne && gf_e[j].id != id; j++) ;
         if (j == gf_ne && gf_ne < GF_NP) { gf_e[j].id = (u8)id; gf_e[j].k = 0; gf_e[j].o0 = lr_own(id, GR_GPU, &lim); gf_ne++; }
         if (j < gf_ne) gf_e[j].k = (u8)(gf_e[j].k + k);
-        gpu = gpu > e ? gpu - e : 0u;
+        gpu = gov_sub(gpu, e);
     }
     gf_mask = 0; gv_r0 = 0;
     for (j = 0; j < gf_ne; j++) if (lr_tab[gf_e[j].id].fam == LR_FGL) gl[lr_tab[gf_e[j].id].idx].since_up = 0;
@@ -1128,7 +1131,7 @@ PF_CO static void gf_judge(u32 cpu)
             struct glever *L = &gl[i];
             u32 s;
             L->hold_up = GF_HOLD; gl_nog[i] = 0;
-            if (vd == LJ_GAIN) for (s = gov_lv[i] >= k ? gov_lv[i] - k : 0u; s < gov_lv[i] && s < GL_SVN; s++) gl_svd[i][s] = (u32)v[2];
+            if (vd == LJ_GAIN) for (s = gov_sub(gov_lv[i], k); s < gov_lv[i] && s < GL_SVN; s++) gl_svd[i][s] = (u32)v[2];
         } else gcs_shold = 0;
     }
     gf_pend = 0; gf_n = 0; gf_ne = 0; gf_cont = GF_CONT; gf_phz(); gf_wclr();
@@ -1153,6 +1156,11 @@ PF_CO static u32 gf_frame(u32 fr, u32 cpu, u32 gpu, u32 tgt)
     gf_plan(tgt);
     gf_n = 0;
     return gf_pend;
+}
+static __attribute__((noinline)) void gov_chain(u32 cpu, u32 gpu)   /* one more step of the probe lever, same base (AQ-first / shed chain) */
+{
+    gov_lv[gp_lever]++; gl[gp_lever].since_up = 0; gov_probes++; gov_last_state = 6; lr_start(lr_gl[gp_lever], cpu, gpu, 1);
+    gw_under = 0;
 }
 #if defined(RATE_LEV) && !defined(TELEM)
 #define gov_frame gov_frame_core               /* #330: rate_apply runs after the core (wrapper below) */
@@ -1273,7 +1281,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
                                                           * every window (steps included: a side-effect guard errs lenient) */
     {   /* GPU-limit evidence + the smoothed estimate for this window (every policy: legacy dyn_tick reads
          * gov_gpu_lim too; it runs with the governor off / policy 3, when gov_allow is 0) */
-        gov_fr_us = gw_fr; gov_gw_us = gw; gov_slack_us = gw_fr > cpu + gw ? gw_fr - cpu - gw : 0u;
+        gov_fr_us = gw_fr; gov_gw_us = gw; gov_slack_us = gov_sub(gw_fr, cpu + gw);
         gov_gpu_why = gov_gpu_evidence(gw_fr, cpu, gw, gpu, target_us);
         gov_gpu_lim = (gov_gpu_why & (GE_GPUWAIT | GE_LATE)) ? 1u : 0u;
         u32 mixed = 0;
@@ -1349,8 +1357,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
          * ~2 s, then the size may move */
         if (ok && gp_aqf && over && bn == GR_GPU && gov_lv[gp_lever] < L->max) {
             if (vd == LJ_GAIN) gp_start = gov_lv[gp_lever];  /* a measured step is proven: a later failed one undoes only itself */
-            gov_lv[gp_lever]++; L->since_up = 0; gov_probes++; gov_last_state = 6; lr_start(lr_gl[gp_lever], cpu, gpu, 1);
-            gw_under = 0;
+            gov_chain(cpu, gpu);
             return;
         }
         /* governor SHED CHAIN (zero-visual-cost levers only): not 3% better yet but not worse -> one step
@@ -1364,21 +1371,20 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
             (L->kind != GK_GPU || !gph_have || gov_gpu_est((u32)gp_lever) >= gov_sig(lim, target_us))) {   /* governor */
             gw_last_lim = lim;
             if (gp_lever == GL_SEAM) gov_sb_steps++;
-            gov_lv[gp_lever]++; L->since_up = 0; gov_probes++; gov_last_state = 6; lr_start(lr_gl[gp_lever], cpu, gpu, 1);
-            gw_under = 0;
+            gov_chain(cpu, gpu);
             return;                                       /* keep gp_lever / gp_base / gp_start */
         }
         /* A light-clip shed must leave GPU headroom; revert one that makes GPU the
  * limit. Learn added GPU time per saved CPU time even from a reverted probe. */
         if (gp_shed && L->kind == GK_CPU && gp_cpu0 > cpu + 200u) {   /* learn: GPU added per CPU saved (kept or not: an undone step taught it) */
-            u32 dg = gpu > gp_gpu0 ? gpu - gp_gpu0 : 0, pm = dg * 1000u / (gp_cpu0 - cpu);
+            u32 dg = gov_sub(gpu, gp_gpu0), pm = dg * 1000u / (gp_cpu0 - cpu);
             if (pm > 3000u) pm = 3000u;
             L->gpu_pm = (L->gpu_pm * 3u + pm) / 4u;
         }
         if (gp_shed && L->kind == GK_GPU && gp_aqf) {   /* a (chained) AQ radius probe - no learned correction (the
              * gain spans several steps against a one-step estimate), the measured total split over the steps by their area share */
             u32 n = gov_lv[gp_lever], k;
-            float w = 0.0f, tot = gp_gpu0 > gpu ? (float)(gp_gpu0 - gpu) : 0.0f;
+            float w = 0.0f, tot = (float)gov_sub(gp_gpu0, gpu);
             if (ok && n > gp_start) {
                 for (k = gp_start; k < n; k++) w += gl_radf(k);
                 if (tot <= 0.0f) tot = (float)gov_phase_us(L) * w;
@@ -1386,7 +1392,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
             }
             gp_est0 = 0;
         } else if (gp_shed && L->kind == GK_GPU && gp_est0) {   /* governor learn observed / estimated GPU gain */
-            float r = (gp_gpu0 > gpu ? (float)(gp_gpu0 - gpu) : 0.0f) / (float)gp_est0;
+            float r = (float)gov_sub(gp_gpu0, gpu) / (float)gp_est0;
             if (r < 0.1f) r = 0.1f;
             if (r > 2.0f) r = 2.0f;
             glr[gp_lever] = 0.5f * glr[gp_lever] + 0.5f * r;
@@ -1395,7 +1401,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         }
         if (ok) {
             gov_kept++;
-            if (gp_shed && L->kind == GK_SB && gp_start < GL_SVN) gl_svd[GL_SEAM][gp_start] = gp_base > lim ? gp_base - lim : 0u;   /* its cost to restore */
+            if (gp_shed && L->kind == GK_SB && gp_start < GL_SVN) gl_svd[GL_SEAM][gp_start] = gov_sub(gp_base, lim);   /* its cost to restore */
             if (gp_shed) {
                 gl_nog[gp_lever] = 0;
                 L->hold_up = (L->kind == GK_CPU || gp_aqf) ? 500000u : 2000000u;   /* governor CPU levers may step again next window */
@@ -1462,7 +1468,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
                     u32 back, c1, g1, l1;
                     if (gl[i].kind != GK_CPU || !gov_can_rest(i)) continue;
                     back = gov_lv[i] ? gl[i].cpu_sv / gov_lv[i] : 0;
-                    c1 = cpu + back; g1 = back * gl[i].gpu_pm / 1000u; g1 = gpu > g1 ? gpu - g1 : 0; l1 = c1 > g1 ? c1 : g1;
+                    c1 = cpu + back; g1 = back * gl[i].gpu_pm / 1000u; g1 = gov_sub(gpu, g1); l1 = c1 > g1 ? c1 : g1;
                     if (!(cpu * 100u < lim * 85u) && !(l1 * 100u < lim * 98u)) continue;
                     if (best < 0 || gl[i].gpu_pm > bp) { best = (s32)i; bp = gl[i].gpu_pm; }
                 }
@@ -1547,10 +1553,10 @@ void gov_reset(void)
     for (i = 0; i < GL_N; i++) {
         gov_lv[i] = 0; gl[i].cpu_sv = 0; gl[i].hold_up = gl[i].hold_dn = 2000000u; gl[i].since_up = gl[i].since_dn = 2000000u; gl[i].gpu_pm = i == GL_LTRI ? 300u : 0u;   /* (slot 0 reserved; was a function-local table pm0[], whose numbered symbol moved with every unrelated change in the one C unit: dead-code baseline keys pm0.N) */
         gw_met[i] = 0; glr[i] = 1.0f; gl_nog[i] = 0;
-        for (k = 0; k < GL_SVN; k++) gl_svd[i][k] = 0;
+        gov_zero(gl_svd[i], GL_SVN);
     }
     gw_t = gw_n = gw_cpu = gw_gpu = gw_gw = gw_gpun = gw_phn = gw_under = 0;
-    for (i = 0; i < GPH_N; i++) { gw_ph[i] = 0; gph_avg[i] = 0; }
+    gov_zero(gw_ph, GPH_N); gov_zero(gph_avg, GPH_N);
     gph_have = 0; gp_lever = -1; gov_ph_new = 0; gov_omni = gw_omni = gov_oarea = gw_oarea = gov_sarea = gw_sarea = 0; gw_gema = gw_rhold = 0; gw_rlv = 0; gw_ls = gw_lq = gw_se = gp_se = 0.0f;
     gu_n = gu_i = gu_over = gu_since = 0;
     gr_hyf = 5000.0f; gr_hynow = 0.0f; gw_hy = gw_hyn = 0;
@@ -1564,7 +1570,7 @@ void gov_reset(void)
     {   /* measured gains, noise, reachability start over (a new scene / test) */
         u8 *z = (u8 *)lr_gain; for (k = 0; k < sizeof lr_gain; k++) z[k] = 0;
         for (i = 0; i < GPH_N; i++) gph_jit[i] = 0;
-        for (i = 0; i < PQ_LIVE; i++) pf_jit[i] = 0;
+        gov_zero(pf_jit, PQ_LIVE);
         gph_fresh = gv_ljit = gv_llast = gv_sig = 0; lr_vd = LJ_DEAD; lr_vid = 0xFFu; gov_unr = gv_cnt = gov_reach = gov_reach_c = gov_reach_g = 0;
     }
     gf_pend = gf_n = gf_ne = gf_cool = gf_ok = gf_cont = 0; gf_phz(); gov_gf_plans = gov_gf_steps = gov_gf_kept = gov_gf_rev = gov_gf_n = 0;

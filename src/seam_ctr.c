@@ -517,6 +517,14 @@ SE_NI void sc_begin(void)
         GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w; sem_rec_culler[0] += cull_time[0] - cc; sem_rec_culler[1] += cull_time[1] - cw);
     }
 }
+/* the contrast draws' common render state: no fog / cull / depth / stencil / alpha, colour writes on (sc_draw, sc_hpost, sc_dbg) */
+SE_NI void sc_rs0(void)
+{
+    GC_SETRS(TF_RS_FOG, 0); GC_SETRS(TF_RS_CULL, 0);
+    GC_SETRS(TF_RS_ZEN, 0); GC_SETRS(TF_RS_ZWRITE, 0); GC_SETRS(TF_RS_ZFUNC, TF_CMP_ALWAYS);
+    GC_SETRS(TF_RS_SEN, 0); GC_SETRS(TF_RS_OCULL, 0); GC_SETRS(TF_RS_SCULL, 0);
+    GC_SETRS(TF_RS_ATEST, 0); GC_SETRS(TF_RS_ABLEND, 0); GC_SETRS(TF_RS_CWRITE, 0x01010101u);
+}
 #ifdef DETCTR
 /* debug (ctr bit 2): the target 8 x (CHEAP) / 4 x (QUALITY), bottom left, every frame. Stage 0 only (se_ps_tex: NONE on stages 1..3) */
 SE_NI void sc_dbg(u32 H, u32 rt)
@@ -527,9 +535,7 @@ SE_NI void sc_dbg(u32 H, u32 rt)
     gpu_ps_program(se_ps_tex);
     tf_stage(0, (u32)&sc_tex, 1u);
     for (s = 1; s < 4u; s++) tf_stage(s, 0, 1u);
-    GC_SETRS(TF_RS_FOG, 0); GC_SETRS(TF_RS_CULL, 0); GC_SETRS(TF_RS_ZEN, 0); GC_SETRS(TF_RS_ZWRITE, 0); GC_SETRS(TF_RS_ZFUNC, TF_CMP_ALWAYS);
-    GC_SETRS(TF_RS_SEN, 0); GC_SETRS(TF_RS_OCULL, 0); GC_SETRS(TF_RS_SCULL, 0);
-    GC_SETRS(TF_RS_ATEST, 0); GC_SETRS(TF_RS_ABLEND, 0); GC_SETRS(TF_RS_CWRITE, 0x01010101u);
+    sc_rs0();
     gquad_fvf(1);
     xy[0] = 8; xy[1] = (float)H - 8 - k * sc_gh; xy[2] = 8 + k * sc_gw; xy[3] = (float)H - 8;
     tc[0] = 0.5f; tc[1] = 0.5f; tc[2] = sc_gw + 0.5f; tc[3] = sc_gh + 0.5f;
@@ -564,10 +570,7 @@ SE_NI void sc_draw(u32 W, u32 H, u32 var, u32 g, u32 k0, u32 k1)
     u32 s, k;
     cw = (float)W / (float)sc_gw; ch = (float)H / (float)sc_gh;
     TF_SETRT((u32)&sc_dst, 0);
-    GC_SETRS(TF_RS_FOG, 0); GC_SETRS(TF_RS_CULL, 0);
-    GC_SETRS(TF_RS_ZEN, 0); GC_SETRS(TF_RS_ZWRITE, 0); GC_SETRS(TF_RS_ZFUNC, TF_CMP_ALWAYS);
-    GC_SETRS(TF_RS_SEN, 0); GC_SETRS(TF_RS_OCULL, 0); GC_SETRS(TF_RS_SCULL, 0);
-    GC_SETRS(TF_RS_ATEST, 0); GC_SETRS(TF_RS_ABLEND, 0); GC_SETRS(TF_RS_CWRITE, 0x01010101u);
+    sc_rs0();
     xy[0] = 0; xy[1] = 0; xy[2] = (float)sc_gw; xy[3] = (float)sc_gh;
 #ifdef DETCTR
     if (g) {
@@ -817,10 +820,7 @@ SE_NI void sc_hpost(u32 W, u32 H)
     if (!se_bown) { gspan_begin(GSPAN_AA1(6)); se_rec[gs_set] |= 1u << 6; }   /* (AA1(6) is burst.c's final-copy span under a burst) */
 #endif
     TF_SETRT((u32)&sc_hdst, 0);
-    GC_SETRS(TF_RS_FOG, 0); GC_SETRS(TF_RS_CULL, 0);
-    GC_SETRS(TF_RS_ZEN, 0); GC_SETRS(TF_RS_ZWRITE, 0); GC_SETRS(TF_RS_ZFUNC, TF_CMP_ALWAYS);
-    GC_SETRS(TF_RS_SEN, 0); GC_SETRS(TF_RS_OCULL, 0); GC_SETRS(TF_RS_SCULL, 0);
-    GC_SETRS(TF_RS_ATEST, 0); GC_SETRS(TF_RS_ABLEND, 0); GC_SETRS(TF_RS_CWRITE, 0x01010101u);
+    sc_rs0();
     gpu_ps_program(se_ps_ctrg);
     for (s = 0; s < 4u; s++) tf_stage(s, (u32)&se_sc, 2u);           /* (all 4 stages bound) */
     gquad_fvf(4);

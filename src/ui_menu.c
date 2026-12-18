@@ -68,6 +68,39 @@ static u32 ui_row_spinner(u32 row)
     return c;
 }
 
+/* the page walk both event fns share: init (save = 0) writes each spinner from its setting, save (save = 1) reads them back.
+ * Returns the save result (1 = page found and read, 0 = the SAVE IMPORT row, which never saves); init ignores it. */
+static __attribute__((noinline)) u32 ui_opts_walk(u32 w, s32 pg, u32 save)
+{
+    const struct ui_page *p = &mod_pages[pg];
+    u32 row = W32(w, 0x34), b;
+    for (b = 0; row && b < p->rows_n; b++, row = W32(row, 0x2C)) {
+        u32 r = p->row[b], sp, v;
+        const struct ui_opt *o;
+        if (r & 0xC000u) continue;
+        sp = ui_row_spinner(row);
+        if (!sp) continue;
+        o = &mod_options[r];
+        if (!save) {
+            if (r == O_SVIMP_DRV) v = g_sv_ui ? g_sv_ui->drv : 0u;
+            else v = r == O_DISK ? ud_row_init() : *o->set;      /* DISK SPEED shows the mode IN USE (a fresh IDENTIFY), not the saved choice (#786) */
+            if (o->list == UI_AA_LIST && v < UI_AA_N) v = aa_i2p[v];
+            W16(sp, 0x3C) = (u16)v;
+            continue;
+        }
+        v = W16(sp, 0x3C);
+        if (v >= mod_lists[o->list][0]) v = 0;  /* clamp to the list count */
+        if (r == O_SVIMP_DRV) {
+            if (g_sv_ui) { g_sv_ui->drv = (u8)v; g_sv_ui->touched = 1u; }
+            return 0;
+        }
+        if (r == O_DISK) { ud_commit(v); continue; }   /* DISK SPEED: applied and tested by diskmode.c, which sets set_disk itself (#786) */
+        if (o->list == UI_AA_LIST) v = aa_p2i[v];   /* AA rows: display position -> ini value */
+        *o->set = (u8)v;
+    }
+    return 1;
+}
+
 /* event fn 3: the spinners show the settings (AA rows: the display position of the ini value; out of range stays as is, the skip and the save clamp it) */
 u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
 {
@@ -76,8 +109,6 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
     W32(aa_prev, 0) = 0xFFFFFFFFu;                  /* AA rows: first focus applies res_compute's clamp, not a direction */
     pg = ui_page_of(w);
     if (pg >= 0) {
-        const struct ui_page *p = &mod_pages[pg];
-        u32 row = W32(w, 0x34), b;
         if (pg == 6) {
             struct sv_ui_info info;
             sv_ui_scan_req();
@@ -89,19 +120,7 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
                     g_sv_ui->drv = (u8)sv_ui_def_drv(info.avail, info.letter, SVS_NPART);
             }
         }
-        for (b = 0; row && b < p->rows_n; b++, row = W32(row, 0x2C)) {
-            u32 r = p->row[b], sp;
-            const struct ui_opt *o;
-            u32 v;
-            if (r & 0xC000u) continue;
-            sp = ui_row_spinner(row);
-            if (!sp) continue;
-            o = &mod_options[r];
-            if (r == O_SVIMP_DRV) v = g_sv_ui ? g_sv_ui->drv : 0u;
-            else v = r == O_DISK ? ud_row_init() : *o->set;      /* DISK SPEED shows the mode IN USE (a fresh IDENTIFY), not the saved choice (#786) */
-            if (o->list == UI_AA_LIST && v < UI_AA_N) v = aa_i2p[v];
-            W16(sp, 0x3C) = (u16)v;
-        }
+        ui_opts_walk(w, pg, 0);
     }
     return 1;
 }
@@ -115,28 +134,7 @@ u32 GC_FAST ui_opts_save(u32 w)
         if (foc && foc == W32(w, 0x34) && g_sv_ui && g_sv_ui->drv < SVS_NPART) sv_ui_import_req(g_sv_ui->drv);
         return 0;
     }
-    if (pg >= 0) {
-        const struct ui_page *p = &mod_pages[pg];
-        u32 row = W32(w, 0x34), b;
-        for (b = 0; row && b < p->rows_n; b++, row = W32(row, 0x2C)) {
-            u32 r = p->row[b], sp, v;
-            const struct ui_opt *o;
-            if (r & 0xC000u) continue;
-            sp = ui_row_spinner(row);
-            if (!sp) continue;
-            o = &mod_options[r];
-            v = W16(sp, 0x3C);
-            if (v >= mod_lists[o->list][0]) v = 0;  /* clamp to the list count */
-            if (r == O_SVIMP_DRV) {
-                if (g_sv_ui) { g_sv_ui->drv = (u8)v; g_sv_ui->touched = 1u; }
-                return 0;
-            }
-            if (r == O_DISK) { ud_commit(v); continue; }   /* DISK SPEED: applied and tested by diskmode.c, which sets set_disk itself (#786) */
-            if (o->list == UI_AA_LIST) v = aa_p2i[v];   /* AA rows: display position -> ini value */
-            *o->set = (u8)v;
-        }
-        return 1;
-    }
+    if (pg >= 0) return ui_opts_walk(w, pg, 1);
     return 0;
 }
 
@@ -155,7 +153,7 @@ static u32 ui_aa_ok(u32 ini, u32 eff, const u32 *rm, const u8 *ss)
  * spinner shows an AA type that res_compute would clamp in that row's resolution mode, move on to the next valid entry in the direction the
  * player was turning (wraps; entry 0 OFF is always valid). Runs every frame the row is focused, so the native spinner never rests on an
  * unusable entry. Called with the row's option index r (not a link). */
-static void ui_aa_skip(u32 r, u32 sp, const u32 *rm, const u8 *ss)
+static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, const u8 *ss)
 {
     u32 a = r - O_MSAA_MENU, res, eff, cur, prev, n;
     s32 dir;

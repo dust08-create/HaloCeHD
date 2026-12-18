@@ -457,6 +457,9 @@ static const u32 se_decl_r[3] = { 0x20000000u, 0x40320000u, 0xFFFFFFFFu };
 #define SE_COUNT      se_vis                    /* every other flavour: as release, a plain increment while the overlay is up */
 #endif
 #define SE_ST(i)      do { if (SE_COUNT) { DET_SCOPE(); seam_st[i]++; } } while (0)
+/* the cold-site form of SE_ST / SEM_ST / SEM_SK and the SE_COUNT seam_bst increments: one noinline body instead of the test + inc
+ * at every early-exit site (the hot loops and the per-record counters keep the inline macros above / in seam_model.c) */
+SE_NI void se_inc(u32 *p) { if (SE_COUNT) { DET_SCOPE(); (*p)++; } }
 #define SE_P(s, i)    ((float *)(s)->vpg[(i) >> SE_VSH] + 3u * ((i) & ((1u << SE_VSH) - 1u)))      /* position of vertex i */
 #define SE_E(s, i)    ((struct se_e *)(s)->epg[(i) >> SE_ESH] + ((i) & ((1u << SE_ESH) - 1u)))   /* planes of edge i */
 #define SE_L(s, i)    ((u32 *)(s)->apg[(i) >> SE_ESH] + ((i) & ((1u << SE_ESH) - 1u)))        /* its index pair a | b << 16 */
@@ -473,7 +476,7 @@ SE_NI u32 se_ne32(const void *a, const void *b, u32 n) { const u32 *p = a, *q = 
 #define SE_AI         static inline __attribute__((always_inline))  /* (the -Os file default would keep these out of line in the -O2 loops) */
 SE_AI void se_cp3(void *d, const void *q) { se_u32a *a = d; const se_u32a *b = q; a[0] = b[0]; a[1] = b[1]; a[2] = b[2]; }   /* (the module memcpy is a byte loop) */
 SE_AI float se_dot3(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-SE_AI void se_xf(const float R[4][4], const float *p, float *c)
+SE_NI void se_xf(const float R[4][4], const float *p, float *c)   /* cold sites only (se_vote, seam_post, the DETCTR probe): out of line, not copied into each */
 {
     u32 i;
     for (i = 0; i < 4; i++) c[i] = R[i][0] * p[0] + R[i][1] * p[1] + R[i][2] * p[2] + R[i][3];
@@ -565,7 +568,7 @@ SE_NI u32 se_palloc(struct se_pool *p, u32 n)
     }
     va = p->bump; p->bump += n; p->want = p->want > n ? p->want - n : 0u;
     se_zero32((u32 *)va, n >> 2);
-    if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_PAGES]++; }
+    se_inc(&seam_bst[SB_PAGES]);
     return va;
 }
 SE_NI void se_pfree(struct se_pool *p)
@@ -580,7 +583,7 @@ SE_NI void se_free(struct se_set *s)
     if (s->vb) GS_KFREE(s->vb);
     if (s->vh) GS_KFREE(s->vh);
     memset(s, 0, sizeof *s);
-    if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_FREED]++; }
+    se_inc(&seam_bst[SB_FREED]);
     se_apeak();
 }
 /* the set's WC line VB of n vertices (arena: refused over the budget), its header */
@@ -605,7 +608,7 @@ SE_NI u32 se_create(struct se_set *s, const u32 *key)
     se_zero32((u32 *)s->vh, ((2u << SE_VHB) + (2u << SE_EHB) + 4u * SE_EBW) >> 2);
     s->eh = s->vh + (2u << SE_VHB); s->flat = s->eh + (2u << SE_EHB);
     se_nser++;                                                    /* (a new set: no reuse of another set's lists) */
-    if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_SETS]++; }
+    se_inc(&seam_bst[SB_SETS]);
     return 1;
 }
 
@@ -691,7 +694,7 @@ SE_NI void se_lutfill(u32 sig)
             L[o] = (u32)(be * 255.0f + 0.5f) << 24 | (w > 0.0f ? (u32)(w * 255.0f + 0.5f) : 0u);
             L[0x1000u + o] = d < 0.0f ? 0xFF000000u : 0u;
         }
-    se_lutsig = sig; if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_LUTS]++; }
+    se_lutsig = sig; se_inc(&seam_bst[SB_LUTS]);
     SLS_LUTDONE();
 }
 /* 1 = the LUT is current; a sigma change (telem) waits for the fence, so the GPU never reads a half-rewritten LUT */
@@ -867,14 +870,14 @@ SE_NI u32 se_tri(struct se_set *s, const struct se_fr *f, const struct range *g,
     tri[0] = ix[0]; tri[1] = ix[1]; tri[2] = ix[2];
     rec[0] = rec[1] = rec[2] = 0xFFFFu; s->nbuilt++; s->gen++;
     if (tri[0] == tri[1] && tri[1] == tri[2]) {
-        if (!se_logfind(ix, tri)) { if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_NATIVE]++; } return 1; }
-        if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_DEGEN]++; }
+        if (!se_logfind(ix, tri)) { se_inc(&seam_bst[SB_NATIVE]); return 1; }
+        se_inc(&seam_bst[SB_DEGEN]);
     }
-    if (g->vcount && (tri[0] >= g->vcount || tri[1] >= g->vcount || tri[2] >= g->vcount)) { if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_BADV]++; } return 1; }
+    if (g->vcount && (tri[0] >= g->vcount || tri[1] >= g->vcount || tri[2] >= g->vcount)) { se_inc(&seam_bst[SB_BADV]); return 1; }
     for (k = 0; k < 3u; k++) {
         v[k] = se_weld(s, (const float *)(g->vb + (u32)tri[k] * g->stride));
         if (v[k] == SE_NONE) { rec[0] = rec[1] = rec[2] = 0; s->nbuilt--; return 0; }
-        if (v[k] == SE_BADI) { if (SE_COUNT) { DET_SCOPE(); seam_bst[SB_BADV]++; } return 1; }
+        if (v[k] == SE_BADI) { se_inc(&seam_bst[SB_BADV]); return 1; }
     }
     if (v[0] == v[1] || v[1] == v[2] || v[0] == v[2]) return 1;
     A = SE_P(s, v[0]); B = SE_P(s, v[1]); C = SE_P(s, v[2]);
@@ -1101,7 +1104,7 @@ SE_NI u32 se_cbdraw(const struct se_fr *f, u32 cap)
 {
     u32 i;
     if (!se_cbn) return 0;
-    if (!se_cok) { if (SE_COUNT) { DET_SCOPE(); seam_st[SM_CLWAIT]++; } return 0; }
+    if (!se_cok) { se_inc(&seam_st[SM_CLWAIT]); return 0; }
     for (i = 0; i < SE_NL; i++) se_ccn[i] = 0;
     for (i = 0; i < se_cbn; i++) se_cput(se_cbp + 6u * i, se_cbk[i]);
     return se_cdraw(f, cap);
@@ -2204,45 +2207,45 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
 #endif
     u32 ovl = vis, sp = 0, bsp_lines = 0;   /* (the stats' CPU ms is pf's: the frame close books pf_us[PQ_SEAM] when pf_seam_ovl is set at the tail; no second clock here, #341) */
     se_vis = vis; se_ovl = ovl;
-    if (TF_WINP[0] != 0 || TF_WINP[1] != 0) { SE_ST(SM_SKWIN); return; }
+    if (TF_WINP[0] != 0 || TF_WINP[1] != 0) { se_inc(&seam_st[SM_SKWIN]); return; }
     if (se_stop) {                                                    /* (a set leaked; for this map, or the boot at the cap) */
-        if (se_leaks >= SE_LEAKMAX || se_stopgen == pbc_mapgen) { SE_ST(SM_SKLEAK); return; }
+        if (se_leaks >= SE_LEAKMAX || se_stopgen == pbc_mapgen) { se_inc(&seam_st[SM_SKLEAK]); return; }
         se_stop = 0;
     }
 #ifdef TELEM
 #ifdef DETCTR
-    if (gpass_on) { SE_ST(SM_SKBUSY); return; }
+    if (gpass_on) { se_inc(&seam_st[SM_SKBUSY]); return; }
 #endif
     se_bown = burst_span | burst_hook;                                /* SEAM draws under a burst; the burst owns the spans */
 #endif
-    if (TF_PLAYERS && *(volatile const s16 *)(TF_PLAYERS + 0x24u) >= 2) { SE_ST(SM_SKSPLIT); return; }
-    if (TF_MSTYPE & 0x3000u) { SE_ST(SM_SKMSAA); return; }
+    if (TF_PLAYERS && *(volatile const s16 *)(TF_PLAYERS + 0x24u) >= 2) { se_inc(&seam_st[SM_SKSPLIT]); return; }
+    if (TF_MSTYPE & 0x3000u) { se_inc(&seam_st[SM_SKMSAA]); return; }
     rt = GC_D(0x40C);
     row = !rt ? 0u : rt == TF_BB ? 1u : rt == TF_TEMP ? 2u : 0u;
     h = (const u32 *)rt;
-    if (!row || !h[4]) { SE_ST(SM_SKBIND); return; }
+    if (!row || !h[4]) { se_inc(&seam_st[SM_SKBIND]); return; }
     code = (h[3] >> 8) & 0xFFu;
-    if (code != GS_LIN_A8R8G8B8 && code != GS_LIN_X8R8G8B8) { SE_ST(SM_SKBIND); return; }
+    if (code != GS_LIN_A8R8G8B8 && code != GS_LIN_X8R8G8B8) { se_inc(&seam_st[SM_SKBIND]); return; }
     rw = (h[4] & 0xFFFu) + 1u; rh = ((h[4] >> 12) & 0xFFFu) + 1u; pitch = ((h[4] >> 24) + 1u) * 64u;
     if (!W || W > rw) W = rw;
     if (!H || H > rh) H = rh;
-    if (W > 1280u || H > 720u || W < 64u || H < 64u) { SE_ST(SM_SKBIND); return; }   /* (1080I: owner O5, only once its cost is measured) */
+    if (W > 1280u || H > 720u || W < 64u || H < 64u) { se_inc(&seam_st[SM_SKBIND]); return; }   /* (1080I: owner O5, only once its cost is measured) */
     {   /* Halo's own depth, whatever the output mode (480P 640x480 / pitch 0xA00, 720P / 480P WIDE / DYN 1280x720 / 0x1400):
          * dev+0x219C, D24S8, the colour target's pitch (same pixel addressing), covering the colour surface's Size (the NV2A clip
          * of our draws) */
         u32 z = GC_D(0x410), zw, zhh;
         const u32 *zh = (const u32 *)z;
-        if (z != SE_ZDEV || !zh[4] || (((zh[3] >> 8) & 0xFFu) != GS_LIN_D24S8 && ((zh[3] >> 8) & 0xFFu) != 0x2Fu)) { SE_ST(SM_SKDEPTH); return; }
+        if (z != SE_ZDEV || !zh[4] || (((zh[3] >> 8) & 0xFFu) != GS_LIN_D24S8 && ((zh[3] >> 8) & 0xFFu) != 0x2Fu)) { se_inc(&seam_st[SM_SKDEPTH]); return; }
         zw = (zh[4] & 0xFFFu) + 1u; zhh = ((zh[4] >> 12) & 0xFFFu) + 1u;
-        if (((zh[4] >> 24) + 1u) * 64u != pitch || zw < rw || zhh < rh) { SE_ST(SM_SKDEPTH); return; }
+        if (((zh[4] >> 24) + 1u) * 64u != pitch || zw < rw || zhh < rh) { se_inc(&seam_st[SM_SKDEPTH]); return; }
         f.z = z;
     }
-    if (se_snapf != occ_frame_no + 1u) { SE_ST(SM_SKNOSNAP); return; }   /* this frame's window snapshot (occ_restore_win) */
+    if (se_snapf != occ_frame_no + 1u) { se_inc(&seam_st[SM_SKNOSNAP]); return; }   /* this frame's window snapshot (occ_restore_win) */
     if ((SE_SRC & 1u) && !occ_valid) {                                /* the BSP source needs the culler's walk of this window (occ_valid); a BSP-less shot has none: */
         se_srcmask &= ~1u;                                            /* this frame without it (the model sources need no walk; seam_frame_begin sets the mask again next window, #305) */
-        if (!SE_SRC) { SE_ST(SM_SKNOSNAP); return; }
+        if (!SE_SRC) { se_inc(&seam_st[SM_SKNOSNAP]); return; }
     }
-    if (!gsurf_view(&se_sc, (const struct gsurf *)rt, GS_TEXTURE, GS_LIN_A8R8G8B8, W, H, pitch)) { SE_ST(SM_SKBIND); return; }
+    if (!gsurf_view(&se_sc, (const struct gsurf *)rt, GS_TEXTURE, GS_LIN_A8R8G8B8, W, H, pitch)) { se_inc(&seam_st[SM_SKBIND]); return; }
     /* Halo's rows: the far frustum corners must land on the NDC corners at depth 1 (catches zero / stale / depth-hack rows) */
     memcpy(f.R, se_rows, sizeof f.R); memcpy(f.cam, se_cam, 12);
     d33 = se_dot3(f.R[3], f.R[3]);
@@ -2253,7 +2256,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         else ex = ez = 99.0f;
     }
     if (SE_COUNT) { DET_SCOPE(); seam_fv[0] = se_u(ex); seam_fv[1] = se_u(ez); seam_fv[2] = se_u(f.a); seam_fv[3] = se_u(f.b); memcpy(&seam_fv[4], se_rows, sizeof f.R); }
-    if (!(ex < 0.01f && ez < 0.01f)) { SE_ST(SM_SKMAT); return; }
+    if (!(ex < 0.01f && ez < 0.01f)) { se_inc(&seam_st[SM_SKMAT]); return; }
     {   /* the GPU gets row2.w pulled by k <= kmax, z' = z + b k / (1 - k) (b < 0): an end needs z >= zlo for z' >= 0 */
         float km = SE_KOV ? se_f(SE_KOV) : SE_K3 > se_k[2] ? SE_K3 : se_k[2];   /* (the largest class pull) */
         f.zlo = km > 0.0f && km < 0.5f ? -f.b * km / (1.0f - km) : 0.0f;
@@ -2264,19 +2267,19 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     f.sx = 0.5f * (float)f.vp[2]; f.sy = 0.5f * (float)f.vp[3];
     f.ox = (float)f.vp[0] + f.sx + SE_PC + se_f(SE_PX); f.oy = (float)f.vp[1] + f.sy + SE_PC + se_f(SE_PY);
     se_frnorms(&f);                                                   /* the sphere cull's plane norms, once per frame */
-    if (!se_vsinit()) { SE_ST(SM_SKVS); return; }
-    if (!se_ginit() || !se_lutok()) { SE_ST(se_mlut ? SM_SKWAIT : SM_SKNOMEM); return; }
+    if (!se_vsinit()) { se_inc(&seam_st[SM_SKVS]); return; }
+    if (!se_ginit() || !se_lutok()) { se_inc(&seam_st[se_mlut ? SM_SKWAIT : SM_SKNOMEM]); return; }
     se_fs++; if (!(se_fs & 0xFFFFFFu)) se_fs++;                       /* (stamp 0 = never seen) */
-    if (SE_COUNT) { DET_SCOPE(); seam_st[SM_FRAMES]++; }
+    se_inc(&seam_st[SM_FRAMES]);
     /* the set: a dying one is freed behind the fence first (nothing drawn meanwhile); then the key decides */
     if (se_old.st) {
-        if (!(fr = se_fence())) { SE_ST(SM_SKWAIT); return; }
+        if (!(fr = se_fence())) { se_inc(&seam_st[SM_SKWAIT]); return; }
         if (fr == 2) {                                                /* never confirmed: LEAKED, never freed ; SEAM stops (F5) */
             se_aleak += se_old.p.bytes + se_old.vbb;
             memset(&se_old, 0, sizeof se_old); seam_bst[SB_FTO]++;
             se_apeak();
             se_leaks++; se_stop = 1; se_stopgen = pbc_mapgen;
-            SE_ST(SM_SKLEAK); return;
+            se_inc(&seam_st[SM_SKLEAK]); return;
         }
         se_free(&se_old);
     }
@@ -2294,15 +2297,15 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         key[0] = SE_BSPHDR;
 #endif
         se_retire(s);
-        if (se_old.st) { SE_ST(SM_SKWAIT); return; }                  /* (the fence is pushed next frame, nothing drawn) */
+        if (se_old.st) { se_inc(&seam_st[SM_SKWAIT]); return; }                  /* (the fence is pushed next frame, nothing drawn) */
     }
-    if (!key[0] || !key[1]) { SE_ST(SM_SKEMPTY); return; }
+    if (!key[0] || !key[1]) { se_inc(&seam_st[SM_SKEMPTY]); return; }
     if (!s->st && se_reload) { seam_bsp_loaded(); se_reload = 0; }
     if (!s->st) {                                                     /* P1: the whole BSP now (no cap, D2); else incremental */
         u32 ok = SE_PRE && !se_noread && se_cload(s, key);
         if (!ok && SE_PRE && se_bulk(s, key)) { ok = 1; se_dirty = 1; }
         se_noread = 0;
-        if (!ok && !se_create(s, key)) { seam_part = 1; SE_ST(SM_SKNOMEM); return; }
+        if (!ok && !se_create(s, key)) { seam_part = 1; se_inc(&seam_st[SM_SKNOMEM]); return; }
         seam_part = (u8)!s->cpl;
         se_lneed = 1;
     }
@@ -2338,7 +2341,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         t4 = rt_tsc(); w4 = gpu_wait_clock();
 #endif
     }
-    if (reuse) { if (SE_COUNT) { DET_SCOPE(); seam_st[SM_REUSE]++; } }
+    if (reuse) { se_inc(&seam_st[SM_REUSE]); }
     if (SE_COUNT) { DET_SCOPE();
         seam_bst[SB_VERTS] = s->nv; seam_bst[SB_EDGES] = s->ne; seam_bst[SB_FACES] = s->nf; seam_bst[SB_TRIS] = s->nt; seam_bst[SB_FULL] = s->full;
         seam_bst[SB_VOTE] = (u32)s->vote; seam_bst[SB_NVOTE] = (u32)s->nvote; seam_bst[SB_BYTES] = s->p.bytes + s->vbb; seam_bst[SB_H] = (u32)s->H;
@@ -2347,7 +2350,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     if (!s->cpl) se_swstep(s, &f);
 rigid_only:
     if ((SE_SRC & 14u) || sem_w.on) RK(RK_WRITE, sem_wstep());
-    if (!(SE_SRC & 15u) || (!((SE_SRC & 1u) ? s->ne : 0u) && (!(SE_SRC & 14u) || !sem_frame || !sem_frame->n))) { SE_ST(SM_SKEMPTY); return; }
+    if (!(SE_SRC & 15u) || (!((SE_SRC & 1u) ? s->ne : 0u) && (!(SE_SRC & 14u) || !sem_frame || !sem_frame->n))) { se_inc(&seam_st[SM_SKEMPTY]); return; }
     /* ---- GPU ------------------------------------------------------------------------------------------------------------------ */
     if (SE_COUNT) { DET_SCOPE(); seam_st[SM_LW] = GC_RS[0x88]; seam_st[SM_EAA] = GC_RS[0x83]; }
     se_cring();                                                       /* the clip ring's slice for this frame */
