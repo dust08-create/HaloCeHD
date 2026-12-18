@@ -21,6 +21,99 @@ namespace xk::webserver {
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
+// The server's strings, named so they land in boot-only .xka$y with the code: clang puts anonymous
+// mergeable literals in resident .rdata despite the const_seg above (the webpage.cpp PageHtml pattern).
+static const char kFmtSS[] = "%s %s";
+static const char kFmtEllipsis[] = "%s ...%s";
+static const char kConnectANetworkCable[] = "Connect a network cable.";
+static const char kAskingTheNetworkForAnAddress[] = "Asking the network for an address...";
+static const char kFmtBar[] = "%s|%s";
+static const char kWaitingForABrowser[] = "Waiting for a browser.";
+static const char kNtPartitionFmt[] = "\\Device\\Harddisk0\\Partition%u";
+static const char kOK[] = "OK";
+static const char kCreated[] = "Created";
+static const char kBadRequest[] = "Bad Request";
+static const char kForbidden[] = "Forbidden";
+static const char kNotFound[] = "Not Found";
+static const char kMethodNotAllowed[] = "Method Not Allowed";
+static const char kConflict[] = "Conflict";
+static const char kLengthRequired[] = "Length Required";
+static const char kRequestHeaderFieldsTooLarge[] = "Request Header Fields Too Large";
+static const char kInternalServerError[] = "Internal Server Error";
+static const char kHttpReplyHeaderFmt[] = "HTTP/1.1 %lu %s\r\nContent-Type: %s\r\nContent-Length: %lu\r\n" "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
+static const char kTextPlainCharsetUtf8[] = "text/plain; charset=utf-8";
+static const char kJsonNameOpen[] = "%s{\"name\":\"";
+static const char kComma[] = ",";
+static const char kEmpty[] = "";
+static const char kJsonDirSize[] = "\",\"dir\":%s,\"size\":%llu}";
+static const char kTrue[] = "true";
+static const char kFalse[] = "false";
+static const char kNotAFolderXFmt[] = "%s: not a folder (%08lx)";
+static const char kListingFailedXFmt[] = "%s: listing failed (%08lx)";
+static const char kApplicationJson[] = "application/json";
+static const char kExFAT[] = "exFAT";
+static const char kNone[] = "none";
+static const char kFATX[] = "FATX";
+static const char kJsonFsBytes[] = "{\"fs\":\"%s\",\"bytes\":%llu}";
+static const char kATopLevelFolder[] = "a top-level folder";
+static const char kADrive[] = "a drive";
+static const char kNewFolderFailed[] = "New folder failed:";
+static const char kAlreadyExistsFmt[] = "%s: already exists";
+static const char kCannotCreateItXFmt[] = "%s: cannot create it (%08lx)";
+static const char kNewFolder[] = "New folder";
+static const char kCreatedFmt[] = "Created %s";
+static const char kCannotRenameFmt[] = "Cannot rename %s (%s)";
+static const char kNameQuery[] = "name=";
+static const char kBadName[] = "Bad name";
+static const char kRenameFailed[] = "Rename failed:";
+static const char kRenameFailedXFmt[] = "%s: rename failed (%08lx)";
+static const char kRenamed[] = "Renamed";
+static const char kRenamedToFmt[] = "Renamed %s to %s";
+static const char kCannotDeleteFmt[] = "Cannot delete %s (%s)";
+static const char kDeleteFailed[] = "Delete failed:";
+static const char kTheFolderIsNotEmptyFmt[] = "%s: the folder is not empty";
+static const char kDeleteFailedXFmt[] = "%s: delete failed (%08lx)";
+static const char kDeleted[] = "Deleted";
+static const char kDeletedFmt[] = "Deleted %s";
+static const char kUploadFailed[] = "Upload failed:";
+static const char kWriteFailedXFmt[] = "%s: write failed (%08lx)";
+static const char kSaved[] = "Saved";
+static const char kBytesFmt[] = "%s: %llu bytes";
+static const char kReceiving[] = "Receiving";
+static const char kGET[] = "GET ";
+static const char kPUT[] = "PUT ";
+static const char kPOST[] = "POST ";
+static const char kDELETE[] = "DELETE ";
+static const char kRootRequest[] = "/ ";
+static const char kIndexHtml[] = "/index.html";
+static const char kTextHtmlCharsetUtf8[] = "text/html; charset=utf-8";
+static const char kApiDisk[] = "/api/disk ";
+static const char kApiList[] = "/api/list?";
+static const char kApiFile[] = "/api/file?";
+static const char kApiFolder[] = "/api/folder?";
+static const char kApiRename[] = "/api/rename?";
+static const char kApiLaunch[] = "/api/launch?";
+static const char kNoSuchPage[] = "No such page";
+static const char kWrongMethod[] = "Wrong method";
+static const char kPathQuery[] = "path=";
+static const char kBadPath[] = "Bad path";
+static const char kLaunching[] = "Launching";
+static const char kLaunchingFmt[] = "Launching %s";
+static const char kContentLengthHeader[] = "Content-Length";
+static const char kContentLengthNeeded[] = "Content-Length needed";
+static const char kExpectHeader[] = "Expect";
+static const char kN100Continue[] = "100-continue";
+static const char kRequestHeadTooLarge[] = "Request head too large";
+static const char kLaunchFailedXFmt[] = "Launch failed (%08lx)";
+static const char kFmtS[] = "%s";
+#if H720_PROBE1
+static const char kApiPartitions[] = "/api/partitions ";
+static const char kJsonFsDiskPartitions[] = "{\"fs\":\"%s\",\"disk_sectors\":%llu,\"exfat_bias_bytes\":%lu,\"partitions\":[";
+static const char kJsonPartitionRow[] = "%s{\"n\":%lu,\"drive\":\"%c\",\"start\":%llu,\"sectors\":%llu}";
+static const char kJsonClose[] = "]}";
+static const char kRefusedProbeReadOnly[] = "Refused: this kernel's File Manager only reads";
+#endif
+
 constexpr ULONG HEAD_SIZE = 4096, CHUNK_SIZE = 0x20000, JSON_SIZE = 0x8000, PATH_SIZE = 512, STATUS_SIZE = 64; // a path: exFAT names reach 255 characters
 constexpr NTSTATUS STATUS_NO_MORE_FILES_ = (NTSTATUS)0x80000006, STATUS_NO_SUCH_FILE_ = (NTSTATUS)0xC000000F,
                    STATUS_DIRECTORY_NOT_EMPTY_ = (NTSTATUS)0xC0000101, STATUS_OBJECT_NAME_COLLISION_ = (NTSTATUS)0xC0000035;
@@ -84,23 +177,23 @@ static void StatusPath(const char *Prefix, const char *Path) {
     while (Path[length])
         length++;
     if (used + 1 + length <= room)
-        return ShowStatus("%s %s", Prefix, Path);
+        return ShowStatus(kFmtSS, Prefix, Path);
     ULONG keep = room > used + 4 ? room - used - 4 : 0;
-    ShowStatus("%s ...%s", Prefix, Path + length - (keep < length ? keep : length));
+    ShowStatus(kFmtEllipsis, Prefix, Path + length - (keep < length ? keep : length));
 }
 
 static void UpdateScreen() {
     char address[20];
     network::IpAddressText(address, sizeof(address));
-    const char *network = network::NetworkState() == network::NetNoLink   ? "Connect a network cable."
-                          : network::NetworkState() == network::NetAsking ? "Asking the network for an address..." : nullptr;
+    const char *network = network::NetworkState() == network::NetNoLink   ? kConnectANetworkCable
+                          : network::NetworkState() == network::NetAsking ? kAskingTheNetworkForAnAddress : nullptr;
     const char *status = Server->Status[0] ? Server->Status : network;
     char shown[sizeof(Server->Shown)];
-    snprintf(shown, sizeof(shown), "%s|%s", address, status ? status : "Waiting for a browser.");
+    snprintf(shown, sizeof(shown), kFmtBar, address, status ? status : kWaitingForABrowser);
     for (ULONG i = 0; i < sizeof(shown); i++) {
         if (shown[i] != Server->Shown[i]) {
             memcpy(Server->Shown, shown, sizeof(shown));
-            user_interface::ShowFileManagerScreen(address, status ? status : "Waiting for a browser.");
+            user_interface::ShowFileManagerScreen(address, status ? status : kWaitingForABrowser);
             return;
         }
         if (!shown[i])
@@ -171,7 +264,7 @@ static bool NtPathOf(const char *Path, char *Out, ULONG Size) {
         drive++;
     if (!drives[drive])
         return false;
-    ULONG n = (ULONG)snprintf(Out, Size, "\\Device\\Harddisk0\\Partition%u", partitions[drive]);
+    ULONG n = (ULONG)snprintf(Out, Size, kNtPartitionFmt, partitions[drive]);
     const ULONG prefix = n;
     const char *p = Path + 2;
     while (*p) { // each "/part"
@@ -226,14 +319,13 @@ static NTSTATUS MakeFolders(char *NtPath) {
 // --- Replies
 
 static void Reply(UPLOADP_REQUEST *r, ULONG Code, const char *Type, const char *Body, ULONG Length) {
-    const char *reason = Code == 200 ? "OK" : Code == 201 ? "Created" : Code == 400 ? "Bad Request"
-                         : Code == 403 ? "Forbidden" : Code == 404 ? "Not Found" : Code == 405 ? "Method Not Allowed"
-                         : Code == 409 ? "Conflict"
-                         : Code == 411 ? "Length Required" : Code == 431 ? "Request Header Fields Too Large"
-                                                                         : "Internal Server Error";
+    const char *reason = Code == 200 ? kOK : Code == 201 ? kCreated : Code == 400 ? kBadRequest
+                         : Code == 403 ? kForbidden : Code == 404 ? kNotFound : Code == 405 ? kMethodNotAllowed
+                         : Code == 409 ? kConflict
+                         : Code == 411 ? kLengthRequired : Code == 431 ? kRequestHeaderFieldsTooLarge
+                                                                         : kInternalServerError;
     r->HeaderLength = (ULONG)snprintf(r->Header, sizeof(r->Header),
-                                         "HTTP/1.1 %lu %s\r\nContent-Type: %s\r\nContent-Length: %lu\r\n"
-                                         "Cache-Control: no-store\r\nConnection: close\r\n\r\n",
+                                         kHttpReplyHeaderFmt,
                                          Code, reason, Type, Length);
     r->HeaderSent = r->BodySent = 0;
     r->Body = Body;
@@ -247,7 +339,7 @@ static void ReplyText(UPLOADP_REQUEST *r, ULONG Code, const char *Format, ...) {
     __builtin_va_start(args, Format);
     ULONG n = (ULONG)vsnprintf(r->Json, sizeof(r->Json), Format, args);
     __builtin_va_end(args);
-    Reply(r, Code, "text/plain; charset=utf-8", r->Json, n);
+    Reply(r, Code, kTextPlainCharsetUtf8, r->Json, n);
 }
 
 // --- Listing a folder
@@ -269,9 +361,9 @@ static void HandleList(UPLOADP_REQUEST *r) {
     auto entry = [&](const char *name, ULONG length, bool folder, ULONGLONG size) {
         if (n + length + 64 >= sizeof(r->Json)) // a folder too large for one reply: the rest is left out
             return;
-        n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, "%s{\"name\":\"", n > 1 ? "," : "");
+        n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, kJsonNameOpen, n > 1 ? kComma : kEmpty);
         JsonName(r, &n, name, length);
-        n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, "\",\"dir\":%s,\"size\":%llu}", folder ? "true" : "false", size);
+        n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, kJsonDirSize, folder ? kTrue : kFalse, size);
     };
     r->Json[n++] = '[';
     if (r->Path[0] == '/' && !r->Path[1]) { // the drives that exist
@@ -288,7 +380,7 @@ static void HandleList(UPLOADP_REQUEST *r) {
         HANDLE h;
         NTSTATUS status = OpenFile(r->NtPath, GENERIC_READ, FILE_OPEN, FILE_DIRECTORY_FILE, &h);
         if (!NT_SUCCESS(status))
-            return ReplyText(r, 404, "%s: not a folder (%08lx)", r->Shown, status);
+            return ReplyText(r, 404, kNotAFolderXFmt, r->Shown, status);
         UCHAR buffer[2048];
         for (bool first = true;; first = false) {
             IO_STATUS_BLOCK iosb;
@@ -307,10 +399,10 @@ static void HandleList(UPLOADP_REQUEST *r) {
         }
         NtClose(h);
         if (status != STATUS_NO_MORE_FILES_)
-            return ReplyText(r, 500, "%s: listing failed (%08lx)", r->Shown, status);
+            return ReplyText(r, 500, kListingFailedXFmt, r->Shown, status);
     }
     r->Json[n++] = ']';
-    Reply(r, 200, "application/json", r->Json, n);
+    Reply(r, 200, kApplicationJson, r->Json, n);
 }
 
 // --- The disk
@@ -337,14 +429,14 @@ static void ShowPath(const char *Path, char *Out, ULONG Size) {
 // The disk's file system and size, for the page's header and its folder buttons (spec/oxos_internal/31 §4): {"fs":"exFAT","bytes":2000398934016}. "fs" is
 // "FATX", "exFAT", or "none" (a PC disk without an exFAT volume).
 static void HandleDiskInfo(UPLOADP_REQUEST *r) {
-    const char *fs = storage::DiskHasEXFATLayout ? "exFAT" : storage::DiskHasForeignLayout ? "none" : "FATX";
-    ULONG n = (ULONG)snprintf(r->Json, sizeof(r->Json), "{\"fs\":\"%s\",\"bytes\":%llu}", fs, hardware::ide::DiskLengthInSectors * 512);
-    Reply(r, 200, "application/json", r->Json, n);
+    const char *fs = storage::DiskHasEXFATLayout ? kExFAT : storage::DiskHasForeignLayout ? kNone : kFATX;
+    ULONG n = (ULONG)snprintf(r->Json, sizeof(r->Json), kJsonFsBytes, fs, hardware::ide::DiskLengthInSectors * 512);
+    Reply(r, 200, kApplicationJson, r->Json, n);
 }
 
 // What a top-level folder is, for a refusal: a drive on a FATX disk, a folder of the volume on an exFAT one.
 static const char *TopName() {
-    return storage::DiskHasEXFATLayout ? "a top-level folder" : "a drive";
+    return storage::DiskHasEXFATLayout ? kATopLevelFolder : kADrive;
 }
 
 // --- Creating a folder
@@ -356,14 +448,14 @@ static void HandleCreateFolder(UPLOADP_REQUEST *r) {
     if (NT_SUCCESS(status))
         status = OpenFile(r->NtPath, GENERIC_READ, FILE_CREATE, FILE_DIRECTORY_FILE, &h);
     if (!NT_SUCCESS(status)) {
-        StatusPath("New folder failed:", r->Shown);
+        StatusPath(kNewFolderFailed, r->Shown);
         if (status == STATUS_OBJECT_NAME_COLLISION_)
-            return ReplyText(r, 409, "%s: already exists", r->Shown);
-        return ReplyText(r, 500, "%s: cannot create it (%08lx)", r->Shown, status);
+            return ReplyText(r, 409, kAlreadyExistsFmt, r->Shown);
+        return ReplyText(r, 500, kCannotCreateItXFmt, r->Shown, status);
     }
     NtClose(h);
-    StatusPath("New folder", r->Shown);
-    ReplyText(r, 201, "Created %s", r->Shown);
+    StatusPath(kNewFolder, r->Shown);
+    ReplyText(r, 201, kCreatedFmt, r->Shown);
 }
 
 // --- Renaming
@@ -371,13 +463,13 @@ static void HandleCreateFolder(UPLOADP_REQUEST *r) {
 // Renames the file or folder at the request's path to Name, in the same folder. A drive is refused (403), a name in use too (409).
 static void HandleRename(UPLOADP_REQUEST *r, const char *Target) {
     if (!r->Path[2] || !r->Path[3]) // "/E" or "/E/"
-        return ReplyText(r, 403, "Cannot rename %s (%s)", r->Shown, TopName());
+        return ReplyText(r, 403, kCannotRenameFmt, r->Shown, TopName());
     char name[PATH_SIZE];
-    bool valid = QueryValue(Target, "name=", name, sizeof(name));
+    bool valid = QueryValue(Target, kNameQuery, name, sizeof(name));
     for (ULONG i = 0; valid && name[i]; i++)
         valid = NameCharacter(name[i]);
     if (!valid || (name[0] == '.' && (!name[1] || (name[1] == '.' && !name[2]))))
-        return ReplyText(r, 400, "Bad name");
+        return ReplyText(r, 400, kBadName);
     HANDLE h;
     NTSTATUS status = OpenFile(r->NtPath, DELETE, FILE_OPEN, 0, &h);
     if (NT_SUCCESS(status)) {
@@ -385,13 +477,13 @@ static void HandleRename(UPLOADP_REQUEST *r, const char *Target) {
         NtClose(h);
     }
     if (!NT_SUCCESS(status)) {
-        StatusPath("Rename failed:", r->Shown);
+        StatusPath(kRenameFailed, r->Shown);
         if (status == STATUS_OBJECT_NAME_COLLISION_)
-            return ReplyText(r, 409, "%s: already exists", name);
-        return ReplyText(r, 500, "%s: rename failed (%08lx)", r->Shown, status);
+            return ReplyText(r, 409, kAlreadyExistsFmt, name);
+        return ReplyText(r, 500, kRenameFailedXFmt, r->Shown, status);
     }
-    StatusPath("Renamed", r->Shown);
-    ReplyText(r, 200, "Renamed %s to %s", r->Shown, name);
+    StatusPath(kRenamed, r->Shown);
+    ReplyText(r, 200, kRenamedToFmt, r->Shown, name);
 }
 
 // --- Deleting
@@ -400,16 +492,16 @@ static void HandleRename(UPLOADP_REQUEST *r, const char *Target) {
 // deletes nothing recursively.
 static void HandleDelete(UPLOADP_REQUEST *r) {
     if (!r->Path[2] || !r->Path[3]) // "/E" or "/E/"
-        return ReplyText(r, 403, "Cannot delete %s (%s)", r->Shown, TopName());
+        return ReplyText(r, 403, kCannotDeleteFmt, r->Shown, TopName());
     NTSTATUS status = io::DeleteFile(r->NtPath);
     if (!NT_SUCCESS(status)) {
-        StatusPath("Delete failed:", r->Shown);
+        StatusPath(kDeleteFailed, r->Shown);
         if (status == STATUS_DIRECTORY_NOT_EMPTY_)
-            return ReplyText(r, 409, "%s: the folder is not empty", r->Shown);
-        return ReplyText(r, 500, "%s: delete failed (%08lx)", r->Shown, status);
+            return ReplyText(r, 409, kTheFolderIsNotEmptyFmt, r->Shown);
+        return ReplyText(r, 500, kDeleteFailedXFmt, r->Shown, status);
     }
-    StatusPath("Deleted", r->Shown);
-    ReplyText(r, 200, "Deleted %s", r->Shown);
+    StatusPath(kDeleted, r->Shown);
+    ReplyText(r, 200, kDeletedFmt, r->Shown);
 }
 
 // --- Uploads
@@ -431,11 +523,11 @@ static void EndUpload(UPLOADP_REQUEST *r) {
         r->File = nullptr;
     }
     if (!NT_SUCCESS(r->Error)) {
-        StatusPath("Upload failed:", r->Shown);
-        return ReplyText(r, 500, "%s: write failed (%08lx)", r->Shown, r->Error);
+        StatusPath(kUploadFailed, r->Shown);
+        return ReplyText(r, 500, kWriteFailedXFmt, r->Shown, r->Error);
     }
-    StatusPath("Saved", r->Shown);
-    ReplyText(r, 201, "%s: %llu bytes", r->Shown, r->Received);
+    StatusPath(kSaved, r->Shown);
+    ReplyText(r, 201, kBytesFmt, r->Shown, r->Received);
 }
 
 static void StartUpload(UPLOADP_REQUEST *r, ULONGLONG Length, bool Continue) {
@@ -447,7 +539,7 @@ static void StartUpload(UPLOADP_REQUEST *r, ULONGLONG Length, bool Continue) {
     r->Remaining = Length;
     r->Received = r->ChunkUsed = 0;
     r->Phase = ReadBody;
-    StatusPath("Receiving", r->Shown);
+    StatusPath(kReceiving, r->Shown);
     if (Continue) { // curl and others wait for this before they send a large body
         static const char go[] = "HTTP/1.1 100 Continue\r\n\r\n";
         network::SendTcp(r->Connection, go, sizeof(go) - 1);
@@ -479,50 +571,50 @@ static void DispatchRequest(UPLOADP_REQUEST *r, const char *Body, ULONG BodyLeng
         target++;
     while (*target == ' ')
         target++;
-    bool get = IsWord(r->Head, "GET "), put = IsWord(r->Head, "PUT "), post = IsWord(r->Head, "POST "), remove = IsWord(r->Head, "DELETE ");
-    if (get && (IsWord(target, "/ ") || IsWord(target, "/index.html"))) {
+    bool get = IsWord(r->Head, kGET), put = IsWord(r->Head, kPUT), post = IsWord(r->Head, kPOST), remove = IsWord(r->Head, kDELETE);
+    if (get && (IsWord(target, kRootRequest) || IsWord(target, kIndexHtml))) {
         ULONG length;
         const char *page = FileManagerPage(&length);
-        return Reply(r, 200, "text/html; charset=utf-8", page, length);
+        return Reply(r, 200, kTextHtmlCharsetUtf8, page, length);
     }
-    if (get && IsWord(target, "/api/disk "))
+    if (get && IsWord(target, kApiDisk))
         return HandleDiskInfo(r);
 #if H720_PROBE1
-    if (get && IsWord(target, "/api/partitions ")) {
+    if (get && IsWord(target, kApiPartitions)) {
         // The probe kernel's read-only report of the layout it found, to compare with the host kernel's: http://<console>/api/partitions. Partition numbers 1-7
         // are E, C, X, Y, Z, F and G; start and sectors are 512-byte sectors of the whole disk. An exFAT disk has one volume (its bias in bytes follows).
         static const char letters[] = "?ECXYZFG";
-        const char *fs = storage::DiskHasEXFATLayout ? "exFAT" : storage::DiskHasForeignLayout ? "none" : "FATX";
-        ULONG n = (ULONG)snprintf(r->Json, sizeof(r->Json), "{\"fs\":\"%s\",\"disk_sectors\":%llu,\"exfat_bias_bytes\":%lu,\"partitions\":[", fs,
+        const char *fs = storage::DiskHasEXFATLayout ? kExFAT : storage::DiskHasForeignLayout ? kNone : kFATX;
+        ULONG n = (ULONG)snprintf(r->Json, sizeof(r->Json), kJsonFsDiskPartitions, fs,
                                   hardware::ide::DiskLengthInSectors, (ULONG)(storage::DiskHasEXFATLayout ? storage::EXFATVolumeBias : 0));
         bool first = true;
         for (ULONG i = 1; i < 15 && n + 128 < sizeof(r->Json); i++) {
             if (!storage::DiskPartitions[i].Length)
                 continue;
-            n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, "%s{\"n\":%lu,\"drive\":\"%c\",\"start\":%llu,\"sectors\":%llu}", first ? "" : ",", i,
+            n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, kJsonPartitionRow, first ? kEmpty : kComma, i,
                                  i < 8 ? letters[i] : '?', storage::DiskPartitions[i].Start, storage::DiskPartitions[i].Length);
             first = false;
         }
-        n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, "]}");
-        return Reply(r, 200, "application/json", r->Json, n);
+        n += (ULONG)snprintf(r->Json + n, sizeof(r->Json) - n, kJsonClose);
+        return Reply(r, 200, kApplicationJson, r->Json, n);
     }
 #endif
-    bool list = IsWord(target, "/api/list?"), file = IsWord(target, "/api/file?"), folder = IsWord(target, "/api/folder?"), rename = IsWord(target,
-         "/api/rename?"), launch = IsWord(target, "/api/launch?");
+    bool list = IsWord(target, kApiList), file = IsWord(target, kApiFile), folder = IsWord(target, kApiFolder), rename = IsWord(target,
+         kApiRename), launch = IsWord(target, kApiLaunch);
     if (!list && !file && !folder && !rename && !launch)
-        return ReplyText(r, 404, "No such page");
+        return ReplyText(r, 404, kNoSuchPage);
     if ((list && !get) || (file && !put && !remove) || (folder && !put) || ((rename || launch) && !post))
-        return ReplyText(r, 405, "Wrong method");
+        return ReplyText(r, 405, kWrongMethod);
 #if H720_PROBE1
     if (put || remove || rename) // the probe kernel's File Manager writes nothing: no upload, no new folder, no delete, no rename (#780)
-        return ReplyText(r, 403, "Refused: this kernel's File Manager only reads");
+        return ReplyText(r, 403, kRefusedProbeReadOnly);
 #endif
-    if (!QueryValue(target, "path=", r->Path, sizeof(r->Path)))
-        return ReplyText(r, 400, "Bad path");
+    if (!QueryValue(target, kPathQuery, r->Path, sizeof(r->Path)))
+        return ReplyText(r, 400, kBadPath);
     ShowPath(r->Path, r->Shown, sizeof(r->Shown));
     bool drives = list && r->Path[0] == '/' && !r->Path[1]; // the list of drives
     if (!drives && !NtPathOf(r->Path, r->NtPath, sizeof(r->NtPath)))
-        return ReplyText(r, 400, "Bad path");
+        return ReplyText(r, 400, kBadPath);
     if (list)
         return HandleList(r);
     if (folder)
@@ -532,18 +624,18 @@ static void DispatchRequest(UPLOADP_REQUEST *r, const char *Body, ULONG BodyLeng
     if (remove)
         return HandleDelete(r);
     if (launch) {
-        StatusPath("Launching", r->Shown);
+        StatusPath(kLaunching, r->Shown);
         r->Launch = true;
-        return ReplyText(r, 200, "Launching %s", r->Shown);
+        return ReplyText(r, 200, kLaunchingFmt, r->Shown);
     }
-    const char *length = RequestHeader(r, "Content-Length");
+    const char *length = RequestHeader(r, kContentLengthHeader);
     if (!length)
-        return ReplyText(r, 411, "Content-Length needed");
+        return ReplyText(r, 411, kContentLengthNeeded);
     ULONGLONG bytes = 0;
     for (; *length >= '0' && *length <= '9'; length++)
         bytes = bytes * 10 + (ULONGLONG)(*length - '0');
-    const char *expect = RequestHeader(r, "Expect");
-    StartUpload(r, bytes, expect && IsWord(expect, "100-continue"));
+    const char *expect = RequestHeader(r, kExpectHeader);
+    StartUpload(r, bytes, expect && IsWord(expect, kN100Continue));
     // Body bytes that came with the head.
     ULONG n = BodyLength < r->Remaining ? BodyLength : (ULONG)r->Remaining;
     memcpy(r->Chunk, Body, n);
@@ -580,7 +672,7 @@ static void StepRequest(UPLOADP_REQUEST *r) {
             }
         }
         if (r->HeadLength == HEAD_SIZE - 1)
-            return ReplyText(r, 431, "Request head too large");
+            return ReplyText(r, 431, kRequestHeadTooLarge);
         if (network::TcpPeerClosed(r->Connection))
             network::CloseTcp(r->Connection);
         return;
@@ -633,7 +725,7 @@ bool Start(NTSTATUS LastLaunch, char *LaunchPath, ULONG Size) {
         boot_splash::StopSplash(); // the screen is the server's; the boot-only pages it runs from stay
     }
     if (LastLaunch)
-        ShowStatus("Launch failed (%08lx)", LastLaunch);
+        ShowStatus(kLaunchFailedXFmt, LastLaunch);
     Server->LaunchReady = false;
     Serving = 1;
     XK_SERIAL("upload: serving the File Manager\n");
@@ -661,7 +753,7 @@ bool Start(NTSTATUS LastLaunch, char *LaunchPath, ULONG Size) {
         UpdateScreen();
         if (Server->LaunchReady) {
             Serving = 0;
-            snprintf(LaunchPath, Size, "%s", Server->Launch);
+            snprintf(LaunchPath, Size, kFmtS, Server->Launch);
             XK_SERIAL("upload: launching %s\n", LaunchPath);
             return true;
         }
