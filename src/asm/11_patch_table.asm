@@ -181,6 +181,8 @@ static_patch_table:
     PATCH_D32 0x088B92, 0, cbsp_node - (0x088B91 + 5)
     PATCH     0x087EAD, {0xD9, 0x46, 0x10, 0x8B, 0x06}, {0xE9, 0, 0, 0, 0}          ; governor sphere descent (cbsp_sph)
     PATCH_D32 0x087EAE, 0, cbsp_sph - (0x087EAD + 5)
+    PATCH_D32 0x08A153, 0x10E8B0 - (0x08A152 + 5), ptl_new_wrap - (0x08A152 + 5)   ; governor particle_new (effects)
+    PATCH_D32 0x112BE2, 0x10E8B0 - (0x112BE1 + 5), ptl_new_wrap - (0x112BE1 + 5)   ; governor particle_new (2nd site)
     PATCH     0x184420, {0x0F, 0x18, 0x46, 0x40, 0x0F}, {0xE9, 0, 0, 0, 0}          ; governor index copy loop -> pf_loop (deeper prefetch)
     PATCH_D32 0x184421, 0, pf_loop - (0x184420 + 5)
     ; governor D3D GET-outside-the-ring readers -> pbj_getfix (the GPU inside a recorded copy = its use's ring position)
@@ -192,14 +194,19 @@ static_patch_table:
     PATCH_D32 0x188480, 0, pbj_getfix - (0x18847F + 5)
     PATCH     0x188539, {0x8B, 0x86, 0x04, 0x04, 0x00, 0x00, 0x8B, 0x80, 0x4C, 0x32, 0x00, 0x00, 0x83, 0xE0, 0xFE, 0x0D, 0x00, 0x00, 0x00, 0x80}, {0xE8, 0x00, 0x00, 0x00, 0x00, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90}
     PATCH_D32 0x18853A, 0, pbj_getfix - (0x188539 + 5)
+    PATCH_D32 0x108FFD, 0x10E7A0 - (0x108FFC + 5), ptl_upd_wrap - (0x108FFC + 5)   ; governor particle update meter
+    PATCH_D32 0x14E1D8, 0x156770 - (0x14E1D7 + 5), aip_wrap - (0x14E1D7 + 5)   ; governor AI perception detail
 %ifndef TELEM                                 ; (dev builds: the draw counter's JMP at the same entry chains to div_hook)
     PATCH 0x1842D0, {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08}, {0xE9, 0, 0, 0, 0, 0x90}   ; governor push-buffer index cache
     PATCH_D32 0x08FC08, 0x8DDF0 - (0x8FC07 + 5), nmx_wrap - (0x8FC07 + 5)   ; governor node-matrix skip (telem: via nm_wrap)
     PATCH_D32 0x08FC47, 0x8D760 - (0x8FC46 + 5), att_wrap - (0x8FC46 + 5)   ; governor tick-detail attachments (telem: via nm_rwrap)
 %endif
+    PATCH_D32 0x090295, 0x8FB70 - (0x90294 + 5), obi_wrap - (0x90294 + 5)   ; governor inert objects (exact)
 %ifndef TELEM
     PATCH_D32 0x1842D1, 0, div_hook - (0x1842D0 + 5)
 %endif
+    PATCH_D32 0x05B3AD, 0x0A26B0 - (0x05B3AC + 5), rm_lod_wrap - (0x05B3AC + 5)   ; governor object detail (LOD bias)
+    PATCH_D32 0x05B421, 0x0A26B0 - (0x05B420 + 5), rm_lod_wrap - (0x05B420 + 5)
     PATCH_D32 0x181171, 0x00192390, ld_vbl - (0x181170 + 5)
     PATCH     0x012EBB, {0x6A, 0x00, 0xFF, 0x74, 0x24, 0x08}, {0xE9, 0, 0, 0, 0, 0x90}
     PATCH_D32 0x012EBC, 0, ld_slp - (0x012EBB + 5)
