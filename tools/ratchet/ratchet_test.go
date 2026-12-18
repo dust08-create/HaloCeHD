@@ -549,4 +549,13 @@ func TestIssueLedgerAndPerfBank(t *testing.T) {
 	bgF, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100600, "xbe/dev/region": 10485760},
 		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, bytes + "/bank": 500}, Added: m{bytes: 100000}, BugIssue: true})
 	chk(t, bgF.Verdict == "FAIL" && get(t, bgF, bytes).Bank == 0, bgF.Line(), get(t, bgF, bytes))
+
+	// 6. No-build closing PR and BugIssue+IssueSettle still settle an active parent ledger.
+	nb, _ := Judge(Input{Head: f, Base: f, BaseVal: m{bytes: 100000, IssuePrefix + "477/" + bytes: 200},
+		Unchanged: []string{"xbe/"}, ParentIssue: "477", IssueSettle: true})
+	chk(t, nb.Verdict == "FAIL", nb.Line())
+	bs, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100000, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, IssuePrefix + "477/" + bytes: 200},
+		Added:   m{bytes: 100000}, BugIssue: true, ParentIssue: "477", IssueSettle: true})
+	chk(t, bs.Verdict == "FAIL", bs.Line())
 }

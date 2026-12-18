@@ -36,7 +36,7 @@ const (
 var (
 	rx       = regexp.MustCompile
 	closesRe = rx(`(?i)\bcloses\s+#(\d+)`)
-	parentRe = rx(`(?i)\b(?:parent|part of):?\s*#(\d+)`)
+	parentRe = rx(`(?im)^(?:parent|part of):\s*#(\d+)`)
 	bugRe    = rx(`(?im)^kind:\s*bug\b`)
 	winMSRe  = rx(`hw-(?:frame|cpu)\(-(\d+\.\d+)ms\)`)
 )

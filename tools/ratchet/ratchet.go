@@ -266,11 +266,14 @@ func Judge(in Input) (Report, error) {
 		}
 	}
 	for k, r := range jobs {
-		if slices.ContainsFunc(in.Unchanged, func(p string) bool { return strings.HasPrefix(k, p) }) {
-			continue
-		}
 		b, a := in.BaseVal[k], in.Added[k]
 		h, hok := in.HeadVal[k]
+		if slices.ContainsFunc(in.Unchanged, func(p string) bool { return strings.HasPrefix(k, p) }) {
+			if !(in.IssueSettle && in.ParentIssue != "" && in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k] != 0) {
+				continue
+			}
+			h, hok = b, true
+		}
 		st := r.State
 		if n := in.BaseVal[Touches+r.Key]; st == "floor" && a > 0 && n > 0 && n%20 == 0 { // every 20th touch the floor lapses unless re-confirmed
 			tok := Token(fmt.Sprint(in.Ticket, "\ttouch", n), r.text())
@@ -307,9 +310,10 @@ func Judge(in Input) (Report, error) {
 			x.Step = eff
 			x.Backoff = hasBackoff(appr, k) || (r.Key != k && hasBackoff(appr, r.Key))
 			x.Paid = in.Paid[k]
-			bugMode := in.BugIssue && r.Grow == "budget" && st == "on"
-			sliceMode := !bugMode && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle && r.Grow == "budget" && st == "on"
-			settleMode := !bugMode && in.IssueSettle && in.ParentIssue != "" && r.Grow == "budget" && st == "on"
+			enf := r.Grow == "budget" && st == "on"
+			bugMode := enf && in.BugIssue && in.ParentIssue == ""
+			sliceMode := enf && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle
+			settleMode := enf && in.IssueSettle && in.ParentIssue != ""
 			effH, effA, bal := h, a, in.BaseVal[k+"/bank"]
 			if sliceMode {
 				x.IssueDelta = h - b
@@ -318,8 +322,9 @@ func Judge(in Input) (Report, error) {
 				effH = anchor + cum
 				effA = max(a, abs64(cum))
 			}
+			stepAmt := int64(math.Ceil(float64(anchor)*eff/100 - 1e-9))
 			if !bugMode && !sliceMode && !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && (effA > 0 || settleMode) {
-				due = int64(math.Ceil(float64(anchor)*eff/100 - 1e-9))
+				due = stepAmt
 				if !settleMode {
 					due = min(due, effA)
 				}
@@ -327,19 +332,17 @@ func Judge(in Input) (Report, error) {
 			// Banked shrinkage: an enforced (on, budget) step row banks surplus past its fee, capped at
 			// two steps; a later non-growing PR short of its fee spends the bank. Bug fixes enforce <= 0.
 			if bugMode && hok && eff > 0 {
-				stepAmt := int64(math.Ceil(float64(anchor)*eff/100 - 1e-9))
 				x.Bank = max(0, min(anchor-effH, 2*stepAmt-bal))
 				if need := effH - anchor - x.Grant - band; need > 0 && need <= bal {
 					x.Bank = -need
 				}
-			} else if r.Grow == "budget" && st == "on" && hok && due > 0 {
+			} else if enf && hok && due > 0 {
 				x.Bank = max(0, min(anchor-due-effH, 2*due-bal))
 				if need := effH - anchor + due - x.Grant - band; need > 0 && effH <= anchor && need <= bal {
 					x.Bank = -need
 				}
 			}
-			if pc := in.PerfCredit[k]; pc > 0 && r.Grow == "budget" && st == "on" && eff > 0 {
-				stepAmt := int64(math.Ceil(float64(anchor)*eff/100 - 1e-9))
+			if pc := in.PerfCredit[k]; pc > 0 && enf && eff > 0 {
 				x.Bank = max(x.Bank, min(pc*stepAmt, 2*stepAmt-bal))
 			}
 			if settleMode {
