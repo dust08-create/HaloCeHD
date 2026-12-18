@@ -138,6 +138,42 @@ func TestOwners(t *testing.T) {
 	}
 }
 
+// Backbone doc sync (#862/#477): a backbone header or contract metadata change needs backbone.md or the owning module doc in the same change.
+func TestBackboneSync(t *testing.T) {
+	t.Parallel()
+	mods := `{"memory": ["src/kio.h"], "frame": ["src/fctx.h"], "recovery": ["src/dev/crash_rec.h"], "hal": ["src/hal/*"], "gpu": ["src/seam.h"]}`
+	ch := func(paths ...string) []Change {
+		var cs []Change
+		for _, p := range paths {
+			cs = append(cs, Change{Status: 'M', Path: p})
+		}
+		return cs
+	}
+	fs := judgeBackbone(ch("src/kio.h"), mods)
+	fatalIf(t, len(fs) != 1 || fs[0].File != "src/kio.h" || !strings.Contains(fs[0].Fix, "docs/modules/backbone.md") || !strings.Contains(fs[0].Fix, "No-Contract-Change"), "%+v", fs)
+	for _, paths := range [][]string{
+		{"src/kio.h", "docs/modules/backbone.md"},               // backbone doc syncs any backbone header
+		{"src/fctx.h", "docs/modules/frame.md"},                 // owning module doc syncs its header
+		{"src/seam.h"},                                          // non-backbone header
+		{"src/gov.c"},                                           // not a header
+		{"docs/modules/entries.toml", "docs/modules/memory.md"}, // a backbone module doc syncs metadata
+		{"docs/modules/knobs.tsv", "docs/modules/backbone.md"},
+		{}, // full-tree mode: no changes, no findings
+	} {
+		errIf(t, len(judgeBackbone(ch(paths...), mods)) != 0, "%v must pass", paths)
+	}
+	for _, paths := range [][]string{
+		{"src/kio.h", "docs/modules/frame.md"}, // another module's doc does not sync memory
+		{"src/dev/crash_rec.h"},                // recovery header under src/dev/
+		{"src/hal/x.h"},                        // hal header under src/hal/
+		{"docs/modules/modules.json"},          // contract metadata without a doc
+		{"docs/modules/knobs.tsv"},
+	} {
+		errIf(t, len(judgeBackbone(ch(paths...), mods)) != 1, "%v must fail", paths)
+	}
+	errIf(t, judgeBackbone(ch("src/kio.h"), `{"a": 5}`) != nil, "unreadable modules.json is judgeOwners' finding, not a backbone one")
+}
+
 // Each static check is selected by the paths of its rule.
 func TestStaticSelection(t *testing.T) {
 	t.Parallel()
@@ -145,7 +181,7 @@ func TestStaticSelection(t *testing.T) {
 		"stack":  {"src/asm/a.asm", "src/dev/x.inc", "tests/stack_baseline.txt"},
 		"meter":  {"src/a.c", "src/stock/b.h", "tools/h7/data/meter_exceptions.tsv", "src/asm/x.asm"},
 		"relint": {"re/names.tsv", "src/stock/stock.h"},
-		"owners": {"src/a.c", "docs/modules/modules.json", "docs/modules/entries.toml"},
+		"owners": {"src/a.c", "docs/modules/modules.json", "docs/modules/entries.toml", "docs/modules/knobs.tsv"},
 	}
 	for id, paths := range want {
 		for _, p := range paths {
