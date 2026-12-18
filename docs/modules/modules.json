@@ -154,7 +154,9 @@
     "src/dev/dbg_arena.h",
     "src/dev/dbg_arena.c",
     "src/dev/dbg_flight.h",
-    "src/dev/dbg_flight.c"
+    "src/dev/dbg_flight.c",
+    "src/dev/dbg_nv2a.h",
+    "src/dev/dbg_nv2a.c"
   ],
   "profiling": [
     "src/pf.c",
