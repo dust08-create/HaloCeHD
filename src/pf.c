@@ -164,36 +164,38 @@ void pf_cal_tick(void)
     }
     t0 = now; c0 = c;
 }
-u32 pf_cyc[PQ_LIVE];                                 /* this frame, cycles: the thunks (net of waits) and the sites add, the frame close reads and clears */
-u32 pf_cnt[PQ_LIVE];                                   /* events this frame: calls of each thunk site (dev), the exact calls of a sampled LEAF (release: CULL_RECT) */
+/* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
+ * their element alignment only; none of them is touched by an aligned SSE load or store. */
+u32 pf_cyc[PQ_LIVE] __attribute__((aligned(4)));                                 /* this frame, cycles: the thunks (net of waits) and the sites add, the frame close reads and clears */
+u32 pf_cnt[PQ_LIVE] __attribute__((aligned(4)));                                   /* events this frame: calls of each thunk site (dev), the exact calls of a sampled LEAF (release: CULL_RECT) */
 #ifdef TELEM
 u32 pf_cull_last_cyc, pf_ras_last;                 /* dev: the culler's cycles (spans + the scaled leaf) and the raster's of the frame the last close finished: cv0 and t0d read them at occ_publish */
 u32 pf_stamps, pf_stamps_last, pf_stamps_rect_last, pf_stamp_cy;   /* dev: stamps taken by the meters this frame (rt_tsc + 2 per thunk call; _rect: obj_rect0's, inside), the last frame's, the measured cost of one (cycles) */
 static u32 pf_stamps_rec_last;                     /* dev: the timed record calls' stamps (2 each: 1 call in 8 + the exact contrast poll) */
 #endif
-u32 pf_t0[PF_NS], pf_w0[PF_NS], pf_ret[PF_NS], pf_tmp[3];
+u32 pf_t0[PF_NS] __attribute__((aligned(4))), pf_w0[PF_NS] __attribute__((aligned(4))), pf_ret[PF_NS] __attribute__((aligned(4))), pf_tmp[3];
 static u32 pf_zero;
 u32 *pf_wait = &pf_zero;                             /* asm gov_step: &g_wait_all (until then nothing is subtracted) */
 /* (the asm readers of the culler value, 61_stats MTR and 45_occ_glue per-second sum, name it pf_cull_us = &pf_us[PQ_CULL]: defined beside the ovf_* symbols in occ.c occ_ov_syms) */
-u32 pf_us[PQ_LIVE];                                    /* the last finished frame, us */
-static u32 pf_ws[PQ_LIVE], pf_wm[PQ_LIVE], pf_wn;
-u32 pf_mean[PQ_LIVE], pf_max[PQ_LIVE], pf_n, pf_win;     /* the last closed window (pf_win: windows closed; pf_n: its frames) */
-u16 pf_jit[PQ_LIVE];                                   /* EMA 1/8 of |window mean - the previous window's| per quantity (us): the measure's own noise for the governor's
+u32 pf_us[PQ_LIVE] __attribute__((aligned(4)));                                    /* the last finished frame, us */
+static u32 pf_ws[PQ_LIVE] __attribute__((aligned(4))), pf_wm[PQ_LIVE] __attribute__((aligned(4))), pf_wn;
+u32 pf_mean[PQ_LIVE] __attribute__((aligned(4))), pf_max[PQ_LIVE] __attribute__((aligned(4))), pf_n, pf_win;     /* the last closed window (pf_win: windows closed; pf_n: its frames) */
+u16 pf_jit[PQ_LIVE] __attribute__((aligned(2)));                                   /* EMA 1/8 of |window mean - the previous window's| per quantity (us): the measure's own noise for the governor's
                                                       * measured-gain judge (gov.c lr_start) */
 static u32 pf_jskip;                                 /* gov.c: the lever levels changed since the last window (no noise sample) */
 /* the stats PAGE's period sums (S5b): per row, cleared by the formatter (src/pf_ov.c) once a second. Cycles for PACE_WAIT / OVL_CPU, events for TEAR, us for the sample rows;
  * pf_pn counts the samples of a sample row (GPU_BUSY: the read-back samples of GPU_BUSY and GPU_SPAN, GPU_PERIOD, OVL_GPU: their own). The asm adds to them by the pf_s_* / pf_p_* symbols of occ.c */
-u32 pf_ps[PQ_LIVE], pf_pn[PQ_LIVE];
+u32 pf_ps[PQ_LIVE] __attribute__((aligned(4))), pf_pn[PQ_LIVE] __attribute__((aligned(4)));
 #define PF_GPH_N 28u                                 /* GPU_PHASE slots: the GM_PH = 25 phases, then UPSC (GPU: the upscale, CPU: its CPU), IDLE (GPU only: PRESENT - LM stamp), CULL (CPU only) */
 #define PF_GPH_UPSC 25u
 #define PF_GPH_IDLE 26u
 #define PF_GPH_CULL 27u
-u32 pf_gph_us[PF_GPH_N], pf_gph_cpu[PF_GPH_N];       /* GPU_PHASE: the period sums (us) of the GPU time / the CPU time of each phase (49_gpu_markers.asm gpu_frame) */
+u32 pf_gph_us[PF_GPH_N] __attribute__((aligned(4))), pf_gph_cpu[PF_GPH_N] __attribute__((aligned(4)));       /* GPU_PHASE: the period sums (us) of the GPU time / the CPU time of each phase (49_gpu_markers.asm gpu_frame) */
 /* the window means of the SAMPLE rows (S5c, #351; D-arch-110): per read-back sample over the last closed governor window = the delta of the sums above since the previous window / the delta of
  * the sample counts (pf_pn). Nobody clears the sums for it (the old page's formatter did, and then reset pf_gsnap; the old page is gone, #367). pf_gnw = samples of the window (0: '-'). */
 #define PF_WROWS PQ_GPU_BUSY                         /* the per-frame window loops (pf_frame, pf_window, pf_clear) run over the rows BELOW the sample rows: ids 1 .. PF_WROWS - 1 */
-u32 pf_wph_us[PF_GPH_N], pf_wph_cpu[PF_GPH_N], pf_gnw;
-struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, nb, np, no; } pf_gsnap;   /* the sums and counts at the previous window close */
+u32 pf_wph_us[PF_GPH_N] __attribute__((aligned(4))), pf_wph_cpu[PF_GPH_N] __attribute__((aligned(4))), pf_gnw;
+struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, nb, np, no; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
 /* GPU idle by cause (gov.c gov_gpu_busy writes gov_gi_* per sample frame; pf_frame sums them per window into the GPU_STARVE / PACE / FLIP rows) */
 #define PF_GI_STARVE 0
 #define PF_GI_PACE   1
@@ -386,6 +388,8 @@ static u32 pf_wdelta(const u32 *sum, u32 *prev)       /* the cycles added since 
     *prev = c;
     return d;
 }
+static void pf_close_row(u32 i, u32 k) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* one row: frame cycles -> us, cleared */
+static void pf_close_ps(u32 i, u32 k) { pf_us[i] = pf_cyc[i] / k; pf_ps[i] += pf_cyc[i]; pf_cyc[i] = 0; }   /* + the page's period sum (raw cycles) */
 /* the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them) */
 PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 {
@@ -398,7 +402,7 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         pf_us[PQ_GEAA_REC] = rec / k;
         pf_cyc[PQ_GEAA_REC] = pf_cyc[PQ_GEAA_CTR] = 0; pf_cnt[PQ_GEAA_REC] = pf_cnt[PQ_GEAA_CTR] = 0;
     }
-    for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the thunk sites: net cycles of the frame -> us) */
+    for (i = PQ_TICK; i <= PF_SITE_LAST; i++) pf_close_row(i, k);   /* (the thunk sites: net cycles of the frame -> us) */
     if (pf_seam_ovl) {                                 /* the stats readout (61_stats averages seam_cpu_us over seam_cpu_n and clears them): this frame's SEAM value, when the hook drew with an overlay up */
         pf_seam_ovl = 0;
         if (pf_us[PQ_SEAM] < 1000000u) { seam_cpu_us += pf_us[PQ_SEAM]; seam_cpu_n++; }
@@ -417,13 +421,13 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 #endif
         /* latched for the dev readers that run after this close (dbg_present_tick: gov_tick before occ_publish) */
 #endif
-        pf_us[PQ_CULL] = pf_cyc[PQ_CULL] / k; pf_cyc[PQ_CULL] = 0;
+        pf_close_row(PQ_CULL, k);
         pf_cnt[PQ_CULL_RECT] = 0;
-        for (i = PQ_CULL_RECT; i <= PQ_CULL_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the culler's parts, contiguous in pf_q.h: RECT, in dev TRI RAS HYB) */
+        for (i = PQ_CULL_RECT; i <= PQ_CULL_LAST; i++) pf_close_row(i, k);   /* (the culler's parts, contiguous in pf_q.h: RECT, in dev TRI RAS HYB) */
     }
     pf_us[PQ_LCLIP] = gov_meter[1];
     pf_us[PQ_IP] = gov_cyc_ip / k;                    /* (read before the core moves it into its window) */
-    pf_us[PQ_GOV] = pf_cyc[PQ_GOV] / k; pf_cyc[PQ_GOV] = 0;
+    pf_close_row(PQ_GOV, k);
     top = pf_us[PQ_TICK] + pf_us[PQ_FXF] + pf_us[PQ_SEAM] + pf_us[PQ_CULL] + pf_us[PQ_IP] + pf_us[PQ_GOV];   /* the disjoint top-level buckets: their sum + REST = cpu_us */
 #ifdef TELEM
     for (i = PQ_SND; i <= PQ_OBSV; i++) top += pf_us[i];
@@ -437,8 +441,8 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 #endif
     pf_us[PQ_REST] = cpu_us > top ? cpu_us - top : 0u;
     {   /* the stats page's per-frame rows (S5b): the asm hooks booked cycles / events, this frame's value is us and the page's period sum is the raw amount (the page divides by the rate) */
-        pf_us[PQ_PACE_WAIT] = pf_cyc[PQ_PACE_WAIT] / k; pf_ps[PQ_PACE_WAIT] += pf_cyc[PQ_PACE_WAIT]; pf_cyc[PQ_PACE_WAIT] = 0;
-        pf_us[PQ_OVL_CPU] = pf_cyc[PQ_OVL_CPU] / k; pf_ps[PQ_OVL_CPU] += pf_cyc[PQ_OVL_CPU]; pf_cyc[PQ_OVL_CPU] = 0;
+        pf_close_ps(PQ_PACE_WAIT, k);
+        pf_close_ps(PQ_OVL_CPU, k);
         pf_us[PQ_TEAR] = pf_cnt[PQ_TEAR]; pf_ps[PQ_TEAR] += pf_cnt[PQ_TEAR]; pf_cnt[PQ_TEAR] = 0;
         pf_us[PQ_VBL_WAIT] = pf_wdelta(&pf_ps[PQ_VBL_WAIT], &pf_vbl0) / k;           /* (S5c: these two waits are booked straight into their period sums by the asm; this frame's part is the change since the last close) */
         pf_us[PQ_FLARE_WAIT] = pf_wdelta(&pf_ps[PQ_FLARE_WAIT], &pf_fl0) / k;

@@ -112,9 +112,11 @@
 #define GO_VISENT    ((u32 (GC_STD *)(u32))0x181080)
 #define GO_GR        __attribute__((target("general-regs-only")))
 
-u32 gown_gen[GOG_N], gown_gen_all;        /* state generations (readers compare gown_gen_all) */
-u32 gown_cur, gown_put0, gown_vp[6];      /* the open region */
-u32 gown_ck[GOK_N];                       /* rule counters (GOK_REFUSED / GOK_NEST / GOK_INDRAW in every flavour) */
+/* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
+ * their element alignment only; none of them is touched by an aligned SSE load or store. */
+u32 gown_gen[GOG_N] __attribute__((aligned(4))), gown_gen_all;        /* state generations (readers compare gown_gen_all) */
+u32 gown_cur, gown_put0, gown_vp[6] __attribute__((aligned(4)));      /* the open region */
+u32 gown_ck[GOK_N] __attribute__((aligned(4)));                       /* rule counters (GOK_REFUSED / GOK_NEST / GOK_INDRAW in every flavour) */
 u32 gown_clrfix_n;
 #ifdef TELEM
 u32 gown_chk;                             /* (CHECK mode, below) */
@@ -293,7 +295,7 @@ u32 gown_clr_hook(u32 color)
     gown_clr_pend = 1;
     return 0x03u;
 }
-static s32 gown_rc[16 * 4];
+static s32 gown_rc[16 * 4] __attribute__((aligned(4)));
 u32 gown_clrfix(void)
 {
     s32 n = -1;
@@ -336,10 +338,10 @@ void b42_clear(void)
 static u32 gown_res_ms;
 u32 gown_unbound;                         /* texture stages the mode switch unbound (every flavour) */
 #ifdef TELEM
-u32 gown_tcen[4], gown_tlast[4];          /* census of what the switch found bound: none / Halo render-target texture / frame-buffer
+u32 gown_tcen[4] __attribute__((aligned(4))), gown_tlast[4] __attribute__((aligned(4)));          /* census of what the switch found bound: none / Halo render-target texture / frame-buffer
                                            * memory / other (bitmap); the last switch's 4 stage pointers */
-u32 gown_fbold[4];                        /* the frame buffers' Data before the last reset (CHECK: GOK_TEX) */
-static const u32 gown_halo_rt[9] = { 0x2E359Cu, 0x2E35A0u, 0x2E35ACu, 0x2E35BCu, 0x2E35C4u, 0x2E35CCu, 0x2E35D4u, 0x2E35DCu, 0x2E35F0u };
+u32 gown_fbold[4] __attribute__((aligned(4)));                        /* the frame buffers' Data before the last reset (CHECK: GOK_TEX) */
+static const u32 gown_halo_rt[9] __attribute__((aligned(4))) = { 0x2E359Cu, 0x2E35A0u, 0x2E35ACu, 0x2E35BCu, 0x2E35C4u, 0x2E35CCu, 0x2E35D4u, 0x2E35DCu, 0x2E35F0u };
 static const u16 gown_fbo[4] = { 0x2150u, 0x2168u, 0x2180u, 0x219Cu };
 GO_GR static u32 gown_tkind(u32 t)
 {
@@ -392,10 +394,10 @@ GO_GR void gown_res_end(u32 did_reset)
 #ifdef TELEM
 /* ---------------------------------------------------------------- CHECK mode (dev) ----------------------- */
 /* gown_chk (declared above) - poke: 0 off, 1 rules + region scan, 2 + frame scan */
-u32 gown_first[8];                        /* kind, region, method, value, expected, address, frame, total violations */
-u32 gown_ring[32][4], gown_ri;            /* region, put0, put1, frame */
-u32 gown_dpc[24];                         /* first ERROR / NOTIFY, plus total event count */
-u32 gown_fatal[24], gown_fatal_ring[32][4]; /* latest terminal candidate and its ownership history */
+u32 gown_first[8] __attribute__((aligned(4)));                        /* kind, region, method, value, expected, address, frame, total violations */
+u32 gown_ring[32][4] __attribute__((aligned(4))), gown_ri;            /* region, put0, put1, frame */
+u32 gown_dpc[24] __attribute__((aligned(4)));                         /* first ERROR / NOTIFY, plus total event count */
+u32 gown_fatal[24] __attribute__((aligned(4))), gown_fatal_ring[32][4] __attribute__((aligned(4))); /* latest terminal candidate and its ownership history */
 u32 gown_fput, gown_scan_max = 0x40000u;  /* frame scan start (Put at the last Present), word cap per scan */
 static u32 gs_open, gs_clip[2], gs_rect[2], gs_surf[3], gs_seen;
 static u32 gown_rt0[2];                   /* dev+0x40C / 0x410 at the open region's begin (GO_KEEPRT) */
@@ -559,7 +561,7 @@ GO_GR static void gown_region_done(u32 region, u32 cls, u32 put0, u32 put1)
 }
 
 /* every Present (telem.c): mode 2 scans the frame's words since the last Present, attributing each violation */
-u32 gown_cov[4], gown_cov0[4];            /* (c): the last frame's index-cache coverage (pbj_cov deltas): draws, replayed
+u32 gown_cov[4] __attribute__((aligned(4))), gown_cov0[4] __attribute__((aligned(4)));            /* (c): the last frame's index-cache coverage (pbj_cov deltas): draws, replayed
                                            * draws, indices, replayed indices */
 GO_GR void gown_frame(void)
 { DEV_SCOPE();
@@ -587,8 +589,8 @@ GO_GR u32 gown_pbj_race(u32 va, u32 end)
 GO_GR void gown_dpc_hook(const u32 *pnv)
 { DEV_SCOPE();
     volatile const u32 *nv = (volatile const u32 *)*pnv;
-    static const u16 gr[] = { 0x014C, 0x0710, 0x0720, 0x1A88, 0x0140 };
-    static const u16 ff[] = { 0x3240, 0x3244, 0x3210, 0x3270, 0x324C };
+    static const u16 gr[] __attribute__((aligned(2))) = { 0x014C, 0x0710, 0x0720, 0x1A88, 0x0140 };
+    static const u16 ff[] __attribute__((aligned(2))) = { 0x3240, 0x3244, 0x3210, 0x3270, 0x324C };
     u32 intr, source, addr, fatal, i, *d;
     if (!nv) return;
     intr = nv[0x400100u >> 2];

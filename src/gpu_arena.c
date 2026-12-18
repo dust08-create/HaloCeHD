@@ -57,23 +57,25 @@ enum { AR_ST_BYTES, AR_ST_STOCK, AR_ST_ACT, AR_ST_SW, AR_ST_REFUSE, AR_ST_WHY, A
 #define AR_CREATETEX ((u32 (GC_STD *)(u32, u32, u32, u32, u32, u32, u32))0x180E60)
 #define AR_GETSURF   ((u32 (GC_STD *)(u32, u32, u32))0x184B60)
 
+/* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
+ * their element alignment only; none of them is touched by an aligned SSE load or store. */
 struct ar_slot { u32 off, bytes, live; };
 struct ar_rt { u32 g; u8 slot, w, lv, fmt; };                       /* a stock RT: texture global g, its level surfaces at g + 4 + 4 l */
-static const struct ar_rt ar_rt[5] = {                              /* rasterizer_initialize's CreateTexture arguments (W = H) */
+static const struct ar_rt ar_rt[5] __attribute__((aligned(4))) = {                              /* rasterizer_initialize's CreateTexture arguments (W = H) */
     { 0x2E35BCu, AR_R2, 128u, 1u, 5u }, { 0x2E35C4u, AR_R3, 128u, 1u, 5u }, { 0x2E35CCu, AR_R4, 64u, 1u, 6u },
     { 0x2E35D4u, AR_R5, 64u, 1u, 6u }, { 0x2E35DCu, AR_R6, 128u, 4u, 6u } };
-static const u32 ar_lay[5][3] = {                                   /* slots R6, R2, R3, R4, R5: offset from page(Q), bytes, live */
+static const u32 ar_lay[5][3] __attribute__((aligned(4))) = {                                   /* slots R6, R2, R3, R4, R5: offset from page(Q), bytes, live */
     { 0, AR_R6_BYTES, AR_P_TR }, { 0, 0x8000u, AR_P_SHD }, { 0x8000u, 0x8000u, AR_P_SHD }, { 0, 0x4000u, AR_P_POST | AR_P_HUD },
     { 0x4000u, 0x4000u, AR_P_POST } };
 u8 arena_on;                              /* KNOB (default 0) */
 u8 arena_act;                             /* 1 = the quarter + RT 2..6 globals point into the arena */
 u8 arena_app;                             /* the knob value the last arena_switch acted on (res_switch .same compares the knob with THIS,
                                            * not with arena_act: a refused / failed arena must not re-run the Halo side at every request) */
-u32 arena_st[AR_ST_N];
+u32 arena_st[AR_ST_N] __attribute__((aligned(4)));
 static u32 ar_va, ar_bytes;
-static struct ar_slot ar_s[AR_NSLOT];
-static struct gsurf ar_h[AR_NH];
-static u32 ar_lrel[AR_NH];                /* a surface header's Data - its texture's (RT 6 levels) */
+static struct ar_slot ar_s[AR_NSLOT] __attribute__((aligned(4)));
+static struct gsurf ar_h[AR_NH] __attribute__((aligned(4)));
+static u32 ar_lrel[AR_NH] __attribute__((aligned(4)));                /* a surface header's Data - its texture's (RT 6 levels) */
 
 static u32 ar_page(u32 n) { return (n + 0xFFFu) & ~0xFFFu; }
 static u32 ar_hb(u32 k) { return AR_H_RT + 2u * k; }                 /* first header of stock RT k (RT 6: 5 headers) */
@@ -302,8 +304,8 @@ _Static_assert(((AR_R6_BYTES + 0xFFFu) & ~0xFFFu) >= MM_NBM * 0x8000u && ((AR_R6
 struct mm_set { u32 off, h, nb, ck; struct gsurf draw; struct gsurf *t; }; /* ck = draw Data ^ Format (TELEM I3) */
 u16 mm_hmax = 2048u;                      /* TABLE VALUE (E1b, design 7.1 (6)): the largest atlas height; a failed 2048 on the console
                                            * steps it to 1024 / 512 (poke OCC_mm_hmax). The batch knob shb_on stays 0 until E1b passes */
-static struct gsurf mm_t0[5u * MM_NB], mm_t1[5u * MM_NBM];
-static struct mm_set mm_s[2] = { { 0xFFFFFFFFu, 0, MM_NB, 0, { 0 }, mm_t0 }, { 0xFFFFFFFFu, 0, MM_NBM, 0, { 0 }, mm_t1 } };
+static struct gsurf mm_t0[5u * MM_NB] __attribute__((aligned(4))), mm_t1[5u * MM_NBM] __attribute__((aligned(4)));
+static struct mm_set mm_s[2] __attribute__((aligned(4))) = { { 0xFFFFFFFFu, 0, MM_NB, 0, { 0 }, mm_t0 }, { 0xFFFFFFFFu, 0, MM_NBM, 0, { 0 }, mm_t1 } };
                                           /* [0] non-mirror base, [1] mirror-frame base (both built lazily per base) */
 static struct gsurf *mm_th(const struct mm_set *s, u8 out) { return &s->t[out < 16u ? out : s->nb + (out - 16u)]; }
 static u16 mm_gen = 1u, mm_live_gen;      /* the one batch grant: gen of the live grant (0 = none) */
@@ -370,7 +372,7 @@ struct gsurf *mm_draw(const struct mm_batch *bt) { return &mm_s[bt->set].draw; }
  *     != 0, pitch < 64): a stray write or rebuild of a header D3D is taking. */
 enum { MM_REQ, MM_KEPT, MM_DEM, MM_DROP, MM_BYTES, MM_REF, MM_NMAX, MM_H, MM_RND, MM_RNDMAX, MM_SN,
        MM_I1 = 2 * MM_SN, MM_I2, MM_I3, MM_I4, MM_STALE, MM_CK_FRAME, MM_CK_WSEQ, MM_CK_KIND, MM_CK_MIRW, MM_BIND, MM_CK_FMIRW, MM_STN };
-u32 mm_st[MM_STN];
+u32 mm_st[MM_STN] __attribute__((aligned(4)));
 #define MM_ST(f, i) mm_st[(f) * MM_SN + (i)]
 static u32 mm_lva;                        /* the live grant's arena VA (I1) */
 static void mm_check(u32 off, u32 bytes, u32 qlive)
@@ -405,19 +407,19 @@ MM_GR void mm_window(u32 params)
 #endif
 
 /* shell sort of item indices by (rank, index) */
-static void mm_sort(const struct mm_item *it, u16 n, u16 *ix)
+static void mm_sort(const struct mm_item *it, u16 n, u8 *ix)
 {
     u32 g, i, j;
-    for (i = 0; i < n; i++) ix[i] = (u16)i;
+    for (i = 0; i < n; i++) ix[i] = (u8)i;
     for (g = n / 2u; g; g /= 2u)
         for (i = g; i < n; i++) {
-            u16 v = ix[i];
+            u8 v = ix[i];
             for (j = i; j >= g && (it[ix[j - g]].rank > it[v].rank || (it[ix[j - g]].rank == it[v].rank && ix[j - g] > v)); j -= g)
                 ix[j] = ix[j - g];
             ix[j] = v;
         }
 }
-static u16 mm_ix[256];
+static u8 mm_ix[256] __attribute__((aligned(1)));   /* item indices (< 256: mm_batch_get caps n at 256) */
 /* sizes from the sorted positions: the d smallest at 64, of them the x smallest dropped (work bits 0x80 drop, 0x40 at 64) */
 static void mm_mark(struct mm_item *it, u32 n, u32 d, u32 x)
 {
@@ -475,9 +477,17 @@ u32 mm_batch_ok(void)
     u32 lo;
     return arena_act && ar_va && mm_span(mm_q_live(), &lo);
 }
+/* fewest demotions (drop = 0) or drops (drop = 1, all demoted) that fit rmax rounds: binary search over the sorted order;
+ * the count found is re-packed by the caller, so a non-monotone case only costs extra demotions / drops, never an over-full round */
+static u32 mm_fit(struct mm_batch *bt, u32 n, u32 units, u32 rmax, u32 drop)
+{
+    u32 a = 0, z = n, m;                                    /* invariant: z fits (nothing left at 128 / nothing left) */
+    while (a < z) { m = (a + z) / 2u; mm_mark(bt->it, n, drop ? n : m, drop ? m : 0); if (mm_pack(bt, n, units, 0) <= rmax) z = m; else a = m + 1u; }
+    return z;
+}
 enum mm_err mm_batch_get(struct mm_batch *bt, mm_grant *g)
 {
-    u32 qlive = mm_q_live(), lo = 0, k, h, units, d, x = 0, n = bt->n > 256u ? 256u : bt->n, rmax, a, z, m;
+    u32 qlive = mm_q_live(), lo = 0, k, h, units, d, x = 0, n = bt->n > 256u ? 256u : bt->n, rmax;
 #ifdef TELEM
     u32 f = qlive ? 1u : 0u;
     MM_ST(f, MM_REQ)++; if (n > MM_ST(f, MM_NMAX)) MM_ST(f, MM_NMAX) = n;
@@ -499,21 +509,13 @@ enum mm_err mm_batch_get(struct mm_batch *bt, mm_grant *g)
     units = h / 32u;
     rmax = bt->rmax < 1u ? 1u : bt->rmax > MM_RMAXC ? MM_RMAXC : bt->rmax;
     mm_sort(bt->it, (u16)n, mm_ix);
-    /* (1) + (2): all at 128 in <= rmax rounds; (3) the fewest demotions d (binary search over the sorted order; the d found is
-     * re-packed, so a non-monotone case only costs extra demotions, never an over-full round), then the fewest drops x */
+    /* (1) + (2): all at 128 in <= rmax rounds; (3) the fewest demotions d, then the fewest drops x (mm_fit) */
     d = 0;
     mm_mark(bt->it, n, 0, 0);
     if (mm_pack(bt, n, units, 0) > rmax) {
         mm_mark(bt->it, n, n, 0);
-        if (mm_pack(bt, n, units, 0) > rmax) {                      /* all at 64 still over: drops */
-            d = n; a = 0; z = n;                                    /* invariant: x = z fits (nothing left) */
-            while (a < z) { m = (a + z) / 2u; mm_mark(bt->it, n, n, m); if (mm_pack(bt, n, units, 0) <= rmax) z = m; else a = m + 1u; }
-            x = z;
-        } else {
-            a = 0; z = n;
-            while (a < z) { m = (a + z) / 2u; mm_mark(bt->it, n, m, 0); if (mm_pack(bt, n, units, 0) <= rmax) z = m; else a = m + 1u; }
-            d = z;
-        }
+        if (mm_pack(bt, n, units, 0) > rmax) { d = n; x = mm_fit(bt, n, units, rmax, 1); }   /* all at 64 still over: drops */
+        else d = mm_fit(bt, n, units, rmax, 0);
     }
     mm_mark(bt->it, n, d, x);
     bt->scrmask = bt->scr2mask = 0;

@@ -94,7 +94,9 @@ static u32 ov_nv2a_mhz(void)                              /* the NV2A core clock
 #ifdef OV_DETAIL
 static u32 ov_avg(u32 sum, u32 k, u32 n) { return k ? sum / k / n : 0u; }   /* .avg: a TSC sum over n frames -> us per frame */
 static u32 ov_gg_us = 0xFFFFFFFFu;                       /* the GEAA GPU span of the last second, us (line 2 of the old page; a dev detail of the new one): set by ov_line2 before it clears the sums, none = 0xFFFFFFFF */
-static const char *const ov_fine[] = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
+/* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
+ * their element alignment only; none of them is touched by an aligned SSE load or store. */
+static const char *const ov_fine[] __attribute__((aligned(4))) = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
     "FLARE ", "  LIGHTS ", "  DEC1 ", "  ENVSHD ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  MIRR ", "  REFL ", "  TRS ", "  FOG ",
     "PRE ", "  TR1 ", "  WATER ", "  TR2 ", "  PFOG " };
 /* ---- the GEAA counters line (was stats_seam_line; FULL, GEAA on) ------------------------------------------------------------------------- */
@@ -233,9 +235,11 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
 static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* the GPU phase columns PRE .. GLOW (the release line 3 and the --dbg-stats phase lines) */
 {
-    d = ov_ph(d, a, nm, 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " BSP1 ", 4, 1); d = ov_ph(d, a, " LIT ", 5, 6);
-    d = ov_ph(d, a, " BSPN ", 11, 6); d = ov_ph(d, a, " FX ", 17, 5);
-    return ov_ph(d, a, " GLOW ", 22, 2);
+    static const struct { const char *nm; u8 first, cnt; } col[] __attribute__((aligned(4))) = {
+        { 0, 0, 3 }, { " OBJ ", 3, 1 }, { " BSP1 ", 4, 1 }, { " LIT ", 5, 6 }, { " BSPN ", 11, 6 }, { " FX ", 17, 5 }, { " GLOW ", 22, 2 } };
+    u32 i;
+    for (i = 0; i < sizeof col / sizeof col[0]; i++) d = ov_ph(d, a, col[i].nm ? col[i].nm : nm, col[i].first, col[i].cnt);
+    return d;
 }
 static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at the FPS level (D-arch-150), then at DETAILED the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */
 {
@@ -254,11 +258,15 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
 }
 static u16 *ov_buckets(u16 *d, const char *tick)          /* the CPU work buckets TICK .. REST (they sum to the CPU total) */
 {
-    d = ov_lab(d, tick, OV_W(TICK));
-    d = ov_lab(d, " (AI ", OV_W(AI)); d = ov_lab(d, " OBJ ", OV_W(OBJ)); *d++ = ')';
-    d = ov_lab(d, " FX ", OV_W(FXF)); d = ov_lab(d, " GEAA ", OV_W(SEAM)); d = ov_lab(d, " CULL ", OV_W(CULL));
-    d = ov_lab(d, " IP ", OV_W(IP)); d = ov_lab(d, " GOV ", OV_W(GOV));
-    return ov_lab(d, " REST ", OV_W(REST));
+    static const struct { const char *nm; u8 q; } row[] __attribute__((aligned(4))) = {
+        { 0, PQ_TICK }, { " (AI ", PQ_AI }, { " OBJ ", PQ_OBJ }, { " FX ", PQ_FXF }, { " GEAA ", PQ_SEAM },
+        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REST ", PQ_REST } };
+    u32 i;
+    for (i = 0; i < sizeof row / sizeof row[0]; i++) {
+        d = ov_lab(d, row[i].nm ? row[i].nm : tick, pf_mean[row[i].q]);
+        if (i == 2u) *d++ = ')';
+    }
+    return d;
 }
 static u16 *ov_n_l2(u16 *d)                               /* CPU: the total, the work buckets (they sum to it), then the CPU's waiting: on the GPU, and IDLE = the governor's slack (pace + vsync + flare) */
 {
@@ -414,7 +422,7 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     }
 #ifdef TELEM
     {   /* telem: the thunk sites, the culler parts, the GEAA record path, the cost of the meters and of this text */
-        static const struct { u8 q; const char *n; } st[] = {
+        static const struct { u8 q; const char *n; } st[] __attribute__((aligned(4))) = {
             { PQ_C87, "C87 " }, { PQ_OFL, " OFL " }, { PQ_TMR, " TMR " }, { PQ_PLYB, " PLYB " }, { PQ_FXT, " FXT " }, { PQ_PCTL, " PCTL " }, { PQ_FP, " FP " },
             { PQ_ENG, " ENG " }, { PQ_HS, " HS " }, { PQ_OLST, " OLST " }, { PQ_PLYA, " PLYA " }, { PQ_HUD, " HUD " }, { PQ_OTYP, " OTYP " },
             { PQ_SND, " SND " }, { PQ_NETG, " NETG " }, { PQ_NETF, " NETF " }, { PQ_DIR, " DIR " }, { PQ_OBSV, " OBSV " } };
