@@ -396,3 +396,35 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/crumb.c"                   /* #987 S3: breadcrumb ring + crash-record seal (before rl.c, its caller) */
 #include "dev/rl.c"                         /* #764 H0: quick relaunch, register snapshot, drill selector (recovery module, dev only) */
 #endif
+
+/* Tier 2 deep-debug probes (#1020-#1025, recovery module): strictly opt-in.
+ * With no H7_DBG_* macro defined the preprocessor removes this whole block, so
+ * release, playtest, and default dev builds are byte-identical (0 B delta).
+ * dbg_arena.c is included whenever ANY probe is on, not only under
+ * H7_DBG_ARENA: every probe carves its ring/table from the arena reserve.
+ * Include order is the arena first, then the probes in issue order. The
+ * #error keeps the headers' fail-closed rule reachable from this TU: a probe
+ * macro without TELEM is a compile error, never silently dropped. */
+#if (defined(H7_DBG_ARENA) || defined(H7_DBG_FLIGHT) || defined(H7_DBG_NV2A) || \
+     defined(H7_DBG_STACK) || defined(H7_DBG_D3D) || defined(H7_DBG_MEMGUARD)) && !defined(TELEM)
+#error "Tier-2 debug probes are dev-only (TELEM required)"
+#endif
+#if defined(TELEM) && (defined(H7_DBG_ARENA) || defined(H7_DBG_FLIGHT) || defined(H7_DBG_NV2A) || \
+     defined(H7_DBG_STACK) || defined(H7_DBG_D3D) || defined(H7_DBG_MEMGUARD))
+#include "dev/dbg_arena.c"               /* #1020: debug RAM reserve every Tier 2 probe allocates from (dev, opt-in) */
+#endif
+#if defined(TELEM) && defined(H7_DBG_FLIGHT)
+#include "dev/dbg_flight.c"              /* #1021: flight recorder ring in the dbg arena (dev, opt-in) */
+#endif
+#if defined(TELEM) && defined(H7_DBG_NV2A)
+#include "dev/dbg_nv2a.c"                /* #1022: NV2A kick history ring in the dbg arena (dev, opt-in) */
+#endif
+#if defined(TELEM) && defined(H7_DBG_STACK)
+#include "dev/dbg_stack.c"               /* #1023: stack canaries + hang sampler ring in the dbg arena (dev, opt-in) */
+#endif
+#if defined(TELEM) && defined(H7_DBG_D3D)
+#include "dev/dbg_d3d.c"                 /* #1024: D3D leak/double-free table in the dbg arena (dev, opt-in) */
+#endif
+#if defined(TELEM) && defined(H7_DBG_MEMGUARD)
+#include "dev/dbg_memguard.c"            /* #1025: memory guard quarantine ring in the dbg arena (dev, opt-in) */
+#endif
