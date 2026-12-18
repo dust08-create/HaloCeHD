@@ -1,0 +1,149 @@
+package hosttest
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// #763 Slice 1a: host test for src/dev/ep_wd.h + ep_wd.c, spliced verbatim
+// (dropping ep_wd.c's local #include of ep_wd.h) like crash_rec_test.go.
+
+const epWdDriver = `
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
+#define TELEM 1
+@HEADER@
+@IMPL@
+static int fails;
+static void eq(const char *n, u32 got, u32 want) {
+	if (got != want) { printf("FAIL %s got=0x%x want=0x%x\n", n, got, want); fails++; }
+}
+int main(void) {
+	struct h7_epwd_mailbox mb;
+	u32 fseq = 0, fframe = 0, fstage = 0, fms = 0;
+
+	/* 1. Layout & offsets */
+	eq("mb_sz", (u32)sizeof mb, 64);
+	eq("off_ver", (u32)offsetof(struct h7_epwd_mailbox, version), 0x04);
+	eq("off_crc", (u32)offsetof(struct h7_epwd_mailbox, crc32), 0x38);
+	eq("off_res", (u32)offsetof(struct h7_epwd_mailbox, reserved), 0x3C);
+
+	/* 2. Default ep_wd_en == 0 is a strict no-op */
+	eq("en_def", ep_wd_en, 0);
+	ep_wd_init(&mb, 0, 100);
+	eq("init_idle", mb.ep_state, EPWD_ST_IDLE);
+	eq("init_valid", ep_wd_valid(&mb), 1);
+	ep_wd_pet_mb(&mb, 10, 2, 200);
+	eq("pet_noop_seq", mb.seq, 0);
+	eq("pet_noop_ms", mb.last_kick_ms, 100);
+
+	/* 3. AC3_SKIP fail-closed behavior */
+	ep_wd_en = 1;
+	ep_wd_init(&mb, 1, 500);
+	eq("ac3_state", mb.ep_state, EPWD_ST_AC3_SKIP);
+	eq("ac3_cmd", mb.cmd, EPWD_CMD_DISARM);
+	ep_wd_set_cmd(&mb, EPWD_CMD_ARM, 600);
+	eq("ac3_refuse_arm", mb.ep_state, EPWD_ST_AC3_SKIP);
+	ep_wd_pet_mb(&mb, 1, 1, 700);
+	eq("ac3_pet_noop", mb.seq, 0);
+
+	/* 4. Armed pet + CRC integrity + corruption rejection */
+	ep_wd_init(&mb, 0, 1000);
+	eq("arm_state", mb.ep_state, EPWD_ST_ARMED);
+	eq("arm_to", mb.timeout_ms, H7_EPWD_TIMEOUT_MS);
+	ep_wd_pet_mb(&mb, 42, 7, 1500);
+	eq("pet_seq", mb.seq, 1);
+	eq("pet_frame", mb.frame, 42);
+	eq("pet_stage", mb.stage, 7);
+	eq("pet_valid", ep_wd_valid(&mb), 1);
+	mb.frame ^= 1u;
+	eq("crc_bad", ep_wd_valid(&mb), 0);
+	mb.frame ^= 1u;
+	eq("crc_ok", ep_wd_valid(&mb), 1);
+
+	/* 5. Pause/load extends timeout; disarm clears magic */
+	ep_wd_set_cmd(&mb, EPWD_CMD_PAUSE_LOAD, 2000);
+	eq("pause_st", mb.ep_state, EPWD_ST_PAUSED);
+	eq("pause_to", mb.timeout_ms, H7_EPWD_LOAD_TIMEOUT_MS);
+	ep_wd_disarm_mb(&mb);
+	eq("disarm_magic", mb.magic, 0);
+	eq("disarm_valid", ep_wd_valid(&mb), 0);
+
+	/* 6. Timeout threshold math incl. 32-bit wrap */
+	eq("to_before", ep_wd_timed_out(5999, 1000, 5000), 0);
+	eq("to_exact", ep_wd_timed_out(6000, 1000, 5000), 1);
+	eq("to_zero", ep_wd_timed_out(9999, 1000, 0), 0);
+	eq("to_wrap_no", ep_wd_timed_out(0x00001377u, 0xFFFFFFF0u, 5000), 0);
+	eq("to_wrap_yes", ep_wd_timed_out(0x00001378u, 0xFFFFFFF0u, 5000), 1);
+
+	/* 7. Boot check surfaces fired sentinel and resets mailbox */
+	ep_wd_init(&mb, 0, 100);
+	mb.ep_state = EPWD_ST_FIRED;
+	mb.fired_seq = 99;
+	mb.fired_frame = 321;
+	mb.fired_stage = 5;
+	mb.fired_ms = 5100;
+	ep_wd_seal(&mb);
+	eq("boot_fired", ep_wd_boot_check(&mb, 0, 200, &fseq, &fframe, &fstage, &fms), 1);
+	eq("fired_seq", fseq, 99);
+	eq("fired_frame", fframe, 321);
+	eq("fired_stage", fstage, 5);
+	eq("fired_ms", fms, 5100);
+	eq("boot_reset", mb.ep_state, EPWD_ST_ARMED);
+	eq("boot_clean", ep_wd_boot_check(&mb, 0, 300, &fseq, &fframe, &fstage, &fms), 0);
+
+	if (!fails) printf("TEST_EP_WD OK\n");
+	return fails ? 1 : 0;
+}
+`
+
+func TestEpWatchdog(t *testing.T) {
+	cc, err := exec.LookPath("gcc")
+	if err != nil {
+		cc, err = exec.LookPath("cc")
+		if err != nil {
+			t.Skip("no C compiler in PATH")
+		}
+	}
+	root := filepath.Join("..", "..")
+	hdr, err := os.ReadFile(filepath.Join(root, "src", "dev", "ep_wd.h"))
+	if err != nil {
+		t.Fatalf("read ep_wd.h: %v", err)
+	}
+	impl, err := os.ReadFile(filepath.Join(root, "src", "dev", "ep_wd.c"))
+	if err != nil {
+		t.Fatalf("read ep_wd.c: %v", err)
+	}
+	src := strings.Replace(epWdDriver, "@HEADER@", string(hdr), 1)
+	src = strings.Replace(src, "@IMPL@", strings.Replace(string(impl), `#include "ep_wd.h"`, "", 1), 1)
+	dir := t.TempDir()
+	cpath := filepath.Join(dir, "ep_wd_test.c")
+	if err := os.WriteFile(cpath, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "ep_wd_test")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	cmd := exec.Command(cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", cpath, "-o", bin)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("compile failed: %v\n%s", err, out)
+	}
+	run := exec.Command(bin)
+	var buf bytes.Buffer
+	run.Stdout = &buf
+	run.Stderr = &buf
+	if err := run.Run(); err != nil {
+		t.Fatalf("test failed: %v\n%s", err, buf.String())
+	}
+	if !strings.Contains(buf.String(), "TEST_EP_WD OK") {
+		t.Fatalf("unexpected output: %s", buf.String())
+	}
+}

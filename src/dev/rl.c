@@ -32,6 +32,8 @@
 #define RL_CRUMB_L4     4u
 #define RL_CRUMB_L5     5u
 #define RL_CRUMB_KEXEC  6u
+#define RL_CRUMB_EPWD   7u
+#include "ep_wd.c"
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
@@ -121,6 +123,17 @@ void rl_boot(void)
     }
     rl_mask_in = mask;
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_BOOT, (u16)rl_stk_st, rl_stk_in[1], rl_boot_ldp);
+    {   u32 ew_seq = 0u, ew_frame = 0u, ew_stage = 0u, ew_ms = 0u;
+        if (ep_wd_boot_check(&g_h7_epwd_mb, ep_wd_ac3_active, rl_now_ms(), &ew_seq, &ew_frame, &ew_stage, &ew_ms)) {
+            h7_crumb_push(ew_ms, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, ew_seq, ew_frame);
+            rl_seal_record(RL_CRUMB_EPWD, ew_stage, rl_stk_in[1], rl_shell_mode);
+            g_h7_crash_record.telem[H7_TELEM_FRAME] = ew_frame;
+            g_h7_crash_record.wd_last_kick_ms = ew_ms;
+            g_h7_crash_record.wd_deadline_ms = ew_ms + H7_EPWD_TIMEOUT_MS;
+            g_h7_crash_record.wd_period_ms = H7_EPWD_TIMEOUT_MS;
+            h7_crash_seal(&g_h7_crash_record);
+        }
+    }
     rl_snap_take(mask, 0);
     if (rl_l5_decide(rl_stk_in[0], rl_stk_in[1], 1u, 0u) == RL_L5_SHELL) {
         rl_shell_mode = 1u;
@@ -253,6 +266,7 @@ static u32 rl_prepare(void)
     *(u8 **)kx_export(164) = pg;
     if (l4) { rl_st = 8; rl_l4_recover(cause & 0xFFFFu, (cause >> 16) & 0xFFFFu); }                          /* never returns */
     if (rl_shell_mode) kern_rb_write(rl_rb_cell(), 0u, 0u, 1u);
+    ep_wd_disarm_mb(&g_h7_epwd_mb);
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_KEXEC, (u16)rl_shell_mode, rl_count_in + 1u, rl_mask & 0x1Fu);
     rl_st = 4;
     return 1;

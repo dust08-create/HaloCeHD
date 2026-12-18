@@ -1,0 +1,80 @@
+/* ep_wd.h - dev-only EP (MCPX DSP56300) watchdog heartbeat contract (#763 Slice 1a).
+ * Strictly TELEM-only: release and playtest compile this to nothing (0 bytes).
+ *
+ * The includer provides u8/u16/u32 first (occ.c typedefs in the dev TU;
+ * stdint typedefs in tools/hosttest).
+ *
+ * Exact 64-byte little-endian mailbox layout (no implicit padding):
+ *   0x00 magic ('H7EW')  0x04 version (1)   0x08 cmd            0x0C seq
+ *   0x10 frame           0x14 stage         0x18 last_kick_ms   0x1C timeout_ms
+ *   0x20 ep_ticks        0x24 ep_state      0x28 fired_seq      0x2C fired_frame
+ *   0x30 fired_stage     0x34 fired_ms      0x38 crc32          0x3C reserved
+ * crc32 covers bytes 0x04..0x37 so magic is written last on seal and cleared
+ * first on disarm. */
+#ifdef TELEM
+#ifndef H7_EP_WD_H
+#define H7_EP_WD_H
+#include <stddef.h>
+
+#define H7_EPWD_MAGIC           0x57453748u /* 'H7EW' little-endian */
+#define H7_EPWD_VERSION         1u
+#define H7_EPWD_TIMEOUT_MS      5000u
+#define H7_EPWD_LOAD_TIMEOUT_MS 30000u
+
+enum ep_wd_cmd {
+    EPWD_CMD_DISARM     = 0u,
+    EPWD_CMD_ARM        = 1u,
+    EPWD_CMD_PAUSE_LOAD = 2u
+};
+
+enum ep_wd_state {
+    EPWD_ST_IDLE     = 0u,
+    EPWD_ST_ARMED    = 1u,
+    EPWD_ST_PAUSED   = 2u,
+    EPWD_ST_FIRED    = 3u,
+    EPWD_ST_AC3_SKIP = 4u
+};
+
+struct h7_epwd_mailbox {
+    u32 magic;        /* 0x00 H7_EPWD_MAGIC (written last) */
+    u32 version;      /* 0x04 H7_EPWD_VERSION */
+    u32 cmd;          /* 0x08 enum ep_wd_cmd */
+    u32 seq;          /* 0x0C monotonic P3 pet counter */
+    u32 frame;        /* 0x10 occ_frame_no at last pet */
+    u32 stage;        /* 0x14 last H7_TELEM_WHERE / RL_CRUMB_* marker */
+    u32 last_kick_ms; /* 0x18 KeTickCount (ms) at last pet */
+    u32 timeout_ms;   /* 0x1C active timeout threshold (ms) */
+    u32 ep_ticks;     /* 0x20 monotonic EP heartbeat echo */
+    u32 ep_state;     /* 0x24 enum ep_wd_state */
+    u32 fired_seq;    /* 0x28 latched seq on timeout */
+    u32 fired_frame;  /* 0x2C latched frame on timeout */
+    u32 fired_stage;  /* 0x30 latched stage on timeout */
+    u32 fired_ms;     /* 0x34 latched ms on timeout */
+    u32 crc32;        /* 0x38 IEEE 802.3 CRC-32 over 0x04..0x37 */
+    u32 reserved;     /* 0x3C zero */
+};
+
+_Static_assert(sizeof(struct h7_epwd_mailbox) == 64, "h7_epwd_mailbox must be 64 B");
+_Static_assert(offsetof(struct h7_epwd_mailbox, version) == 0x04, "crc start offset");
+_Static_assert(offsetof(struct h7_epwd_mailbox, crc32) == 0x38, "crc32 offset");
+_Static_assert(offsetof(struct h7_epwd_mailbox, reserved) == 0x3C, "reserved offset");
+
+extern u32 ep_wd_en;         /* opt-in knob (default 0) */
+extern u32 ep_wd_st;         /* mirrored enum ep_wd_state */
+extern u32 ep_wd_ac3_active; /* 1 when 5.1 AC3 output is active (fail-closed) */
+extern struct h7_epwd_mailbox g_h7_epwd_mb;
+
+u32 ep_wd_crc32(const struct h7_epwd_mailbox *m);
+void ep_wd_seal(struct h7_epwd_mailbox *m);
+u32 ep_wd_valid(const struct h7_epwd_mailbox *m);
+u32 ep_wd_timed_out(u32 now_ms, u32 last_kick_ms, u32 timeout_ms);
+void ep_wd_init(struct h7_epwd_mailbox *m, u32 ac3_active, u32 now_ms);
+void ep_wd_pet_mb(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 now_ms);
+void ep_wd_set_cmd(struct h7_epwd_mailbox *m, u32 cmd, u32 now_ms);
+void ep_wd_disarm_mb(struct h7_epwd_mailbox *m);
+u32 ep_wd_boot_check(struct h7_epwd_mailbox *m, u32 ac3_active, u32 now_ms,
+                     u32 *out_seq, u32 *out_frame, u32 *out_stage, u32 *out_ms);
+void ep_wd_pet(u32 frame, u32 stage, u32 now_ms);
+
+#endif /* H7_EP_WD_H */
+#endif /* TELEM */
