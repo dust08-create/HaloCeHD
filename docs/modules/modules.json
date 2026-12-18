@@ -50,8 +50,6 @@
   ],
   "memory": [
     "src/fb_pool.c",
-    "src/kern.c",
-    "src/kio.h",
     "src/dev/dv_mem.c",
     "src/gpu_arena.c",
     "src/asm/51_fb_pool.asm"
@@ -105,8 +103,6 @@
     "src/sv_scan.c",
     "src/sv_scan.h",
     "src/sv_ui.h",
-    "src/dev/boot_sec.c",
-    "src/bootsec.c",
     "src/dev/kread.c",
     "src/dev/swap.c",
     "src/dev/swap_core.c",
@@ -170,5 +166,11 @@
     "src/pf_q.h",
     "src/pf_cal.h",
     "src/pf_ov.c"
+  ],
+  "boot": [
+    "src/kern.c",
+    "src/kio.h",
+    "src/bootsec.c",
+    "src/dev/boot_sec.c"
   ]
 }

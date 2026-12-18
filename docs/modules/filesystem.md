@@ -11,7 +11,7 @@ Handle full disks and FATX directory limits predictably (`shotfs.c`).
 `src/fsx.c` and `src/shotfs.c`, file-operation busy state, name/folder scans and temporary-file promotion.
 Kernel export/import calls are resolved by `kx_export` and file wrappers (`src/fsx.c`); no stock render hook is owned.
 
-Files: `src/fsx.c`, `src/shotfs.c`, `src/diskmode.c`, `src/diskmode.h` (the drive's transfer mode, below).
+Files: `src/fsx.c`, `src/shotfs.c`, `src/diskmode.c`, `src/diskmode.h` (the drive's transfer mode, below). (`src/bootsec.c` and `src/dev/boot_sec.c` moved to L0 [boot](boot.md) in `#477` Phase B1 per [backbone.md](backbone.md) §3.1.)
 
 ## Does NOT own
 
