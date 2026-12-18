@@ -355,7 +355,7 @@ func caveRawSize(cave []byte, vs int64) int64 {
 
 // fitLine is the line of `h7 cave`.
 func fitLine(name string, cave, used int64) string {
-	return fmt.Sprintf("cave %s: size 0x%x, used 0x%x, free %d B", name, cave, used, cave-used)
+	return xsp("cave %s: size 0x%x, used 0x%x, free %d B", name, cave, used, cave-used)
 }
 
 // caveFit is the cave of one flavour without the image: the virtual bytes used (C module incl. its .bss + asm).
@@ -396,9 +396,9 @@ type caveOverflow struct {
 
 func (c *caveOverflow) Error() string {
 	if c.what != "" {
-		return fmt.Sprintf("%s: 0x%x > 0x%x (grow the cave: src/recipe/flavours.tsv)", c.what, c.used, c.room)
+		return xsp("%s: 0x%x > 0x%x (grow the cave: src/recipe/flavours.tsv)", c.what, c.used, c.room)
 	}
-	return fmt.Sprintf("cave overflow: 0x%x > 0x%x (over by %d bytes; D-arch-13: grow cave_o2/cave_o3 of %s in src/recipe/flavours.tsv, page aligned)", c.used, c.room, c.used-c.room, c.flavour)
+	return xsp("cave overflow: 0x%x > 0x%x (over by %d bytes; D-arch-13: grow cave_o2/cave_o3 of %s in src/recipe/flavours.tsv, page aligned)", c.used, c.room, c.used-c.room, c.flavour)
 }
 
 // compile builds the artifacts of sp from the stock image.
@@ -545,10 +545,10 @@ func (sp *spec) snapshot(ctx context.Context) *gitState {
 		g.warn = "WARN: untracked file(s) under src/ (invisible to the gate's diff until `git add`):\n" + strings.Join(untracked, "\n")
 	}
 	if len(tracked) > 0 {
-		g.why = fmt.Sprintf("working tree is dirty: %d tracked file(s) changed and uncommitted under %s/ in %s: the builds and the gate judge HEAD, so this is not what is checked. Fix: `git add -A && git commit`, then re-run (untracked scratch files are fine).\n%s",
+		g.why = xsp("working tree is dirty: %d tracked file(s) changed and uncommitted under %s/ in %s: the builds and the gate judge HEAD, so this is not what is checked. Fix: `git add -A && git commit`, then re-run (untracked scratch files are fine).\n%s",
 			len(tracked), strings.Join(trackedDirs, "/, "), root, strings.Join(tracked, "\n"))
 	} else if _, err := gitIn(ctx, root, "ls-files", "--error-unmatch", "--", sp.src); err != nil {
-		g.why = fmt.Sprintf("--src %s is not a tracked file of this repo", sp.src)
+		g.why = xsp("--src %s is not a tracked file of this repo", sp.src)
 	}
 	return g
 }
@@ -619,12 +619,12 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		return err
 	}
 	off := sp.r.occOff(sp.defines)
-	fmt.Fprintf(w, "optimization -%s; image end 0x%x\ncommit %s%s\n%s  sha256 %s%s\ncave 0x%x/0x%x bytes used (%.1f%%), VA 0x%x file 0x%x\nasm part 0x%x of OCC_OFF 0x%x (0x%x free); C module 0x%x (0x%x free to the cave end)\n",
+	xfp(w, "optimization -%s; image end 0x%x\ncommit %s%s\n%s  sha256 %s%s\ncave 0x%x/0x%x bytes used (%.1f%%), VA 0x%x file 0x%x\nasm part 0x%x of OCC_OFF 0x%x (0x%x free); C module 0x%x (0x%x free to the cave end)\n",
 		sp.opt, arts.ImageEnd, cmp.Or(g.commit, "None"), map[bool]string{true: " (DIRTY)"}[dirty], out, outSHA, map[bool]string{true: " (cached)"}[cached],
 		arts.CaveUsed, arts.CaveRS, 100*float64(arts.CaveUsed)/float64(arts.CaveRS), arts.VA, arts.Raw,
 		arts.AsmUsed, off, off-arts.AsmUsed, arts.OccSize, arts.CaveRS-arts.CaveUsed)
 	if arts.Boot != 0 {
-		fmt.Fprintf(w, "boot-only section H7BOOT: 0x%x bytes at VA 0x%x (loaded for the boot, freed after); resident: the cave, 0x%x bytes used\n", arts.Boot, sp.bootVA(), arts.CaveUsed)
+		xfp(w, "boot-only section H7BOOT: 0x%x bytes at VA 0x%x (loaded for the boot, freed after); resident: the cave, 0x%x bytes used\n", arts.Boot, sp.bootVA(), arts.CaveUsed)
 	}
 	if !a.noMap {
 		sp.mapAfterBuild(ctx, w, stem, dirty, a.out != "")
@@ -632,7 +632,7 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	return nil
 }
 
-func sha256hex(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+func sha256hex(b []byte) string { return xsp("%x", sha256.Sum256(b)) }
 
 // toolVersions are the first lines of nasm -v, gcc --version and ld --version (the manifest and the cache key).
 type toolVersions struct{ nasm, gcc, ld, bins string }
@@ -670,7 +670,7 @@ func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions
 	}
 	flags := obj{
 		{"playtest", sp.on["playtest"]}, {"dev", sp.fl.Name == "dev"}, {"owner_test", sp.ownerTest}, {"dbg_stats", sp.dbgStats}, {"det_ctr", sp.detCtr},
-		{"flavour", sp.fl.Name}, {"cave_size", fmt.Sprintf("0x%x", sp.cave)}, {"image_size", "exact"}, {"opt", sp.opt},
+		{"flavour", sp.fl.Name}, {"cave_size", xsp("0x%x", sp.cave)}, {"image_size", "exact"}, {"opt", sp.opt},
 		{"src", sp.src}, {"out", out}, {"force", a.force}, {"allow_dirty", a.dirty},
 	}
 	if len(sp.dbg) > 0 {
@@ -706,7 +706,7 @@ func install(files [][]byte, finals []string) error {
 		if files[i] == nil {
 			continue
 		}
-		parts[i] = fmt.Sprintf("%s.%d.part", f, os.Getpid())
+		parts[i] = xsp("%s.%d.part", f, os.Getpid())
 		if err := os.WriteFile(parts[i], files[i], 0o644); err != nil {
 			return err
 		}

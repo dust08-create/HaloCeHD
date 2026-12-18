@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -23,7 +22,7 @@ func parseNameStatus(b []byte) ([]Change, error) {
 	for i := 0; i < len(toks); {
 		st := toks[i]
 		if st == "" {
-			return nil, fmt.Errorf("empty status in name-status output")
+			return nil, xef("empty status in name-status output")
 		}
 		c := Change{Status: st[0]}
 		n := 2
@@ -31,7 +30,7 @@ func parseNameStatus(b []byte) ([]Change, error) {
 			n = 3
 		}
 		if i+n > len(toks) {
-			return nil, fmt.Errorf("truncated name-status output at %q", st)
+			return nil, xef("truncated name-status output at %q", st)
 		}
 		if n == 3 {
 			c.Old, c.Path = toks[i+1], toks[i+2]

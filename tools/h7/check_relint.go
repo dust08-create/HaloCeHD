@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -86,10 +85,10 @@ func reReadTSV(path, text string) ([]reRow, error) {
 			header = reLegacy
 		}
 		if len(cells) > len(header) {
-			return nil, fmt.Errorf("%s:%d: too many fields", path, number)
+			return nil, xef("%s:%d: too many fields", path, number)
 		}
 		if slices.Contains(header, "trust") && len(cells) != len(header) {
-			return nil, fmt.Errorf("%s:%d: missing provenance fields", path, number)
+			return nil, xef("%s:%d: missing provenance fields", path, number)
 		}
 		r := reRow{}
 		for k, c := range cells {
@@ -105,7 +104,7 @@ func reHex(s string) (uint64, error) {
 	t = strings.TrimPrefix(strings.TrimPrefix(t, "0x"), "0X")
 	v, err := strconv.ParseUint(t, 16, 64)
 	if err != nil {
-		return 0, fmt.Errorf("invalid literal for int() with base 16: '%s'", s)
+		return 0, xef("invalid literal for int() with base 16: '%s'", s)
 	}
 	return v, nil
 }
@@ -165,7 +164,7 @@ func relintJudge(namesText, stockText string) string {
 		}
 		seen[a] = true
 		if other, ok := byName[r["name"]]; ok && other != a {
-			return fmt.Sprintf("name %s used at two addresses: %08x, %08x", r["name"], other, a)
+			return xsp("name %s used at two addresses: %08x, %08x", r["name"], other, a)
 		}
 		byName[r["name"]] = a
 		if strings.HasPrefix(r["name"], "q_") && r["trust"] != "provisional" {
@@ -176,7 +175,7 @@ func relintJudge(namesText, stockText string) string {
 	syms := reStockSymbols(stockText)
 	for _, s := range syms {
 		if !seen[s.Addr] {
-			missing = append(missing, fmt.Sprintf("%s=0x%08x (line %d)", s.Name, s.Addr, s.Line))
+			missing = append(missing, xsp("%s=0x%08x (line %d)", s.Name, s.Addr, s.Line))
 		}
 	}
 	if len(missing) > 0 {

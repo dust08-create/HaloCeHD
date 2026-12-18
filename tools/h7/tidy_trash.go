@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -31,7 +30,7 @@ func trashDir(project string) string { return filepath.Join(project, "archive", 
 func trashMove(project string, now time.Time, src, rule string, size int64) (string, error) {
 	rel, err := filepath.Rel(project, src)
 	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("%s is outside the project", src)
+		return "", xef("%s is outside the project", src)
 	}
 	day := filepath.Join(trashDir(project), now.Format(trashDateFmt))
 	if err := os.MkdirAll(day, 0o755); err != nil {
@@ -43,7 +42,7 @@ func trashMove(project string, now time.Time, src, rule string, size int64) (str
 		if _, err := os.Lstat(dst); os.IsNotExist(err) {
 			break
 		}
-		name = fmt.Sprintf("%s.%d", filepath.Base(src), i)
+		name = xsp("%s.%d", filepath.Base(src), i)
 		dst = filepath.Join(day, name)
 	}
 	// the manifest line first: a crash between the two steps leaves a line with no item, never an item with no line
@@ -82,7 +81,7 @@ func readManifest(path string) []trashItem {
 func writeManifest(path string, items []trashItem) error {
 	var b strings.Builder
 	for _, it := range items {
-		fmt.Fprintf(&b, "%s\t%s\t%d\t%d\t%s\n", it.Name, it.Orig, it.Size, it.At, it.Rule)
+		xfp(&b, "%s\t%s\t%d\t%d\t%s\n", it.Name, it.Orig, it.Size, it.At, it.Rule)
 	}
 	tmp := path + ".h7tidy-new"
 	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
@@ -116,7 +115,7 @@ func restoreTrash(project, item string) (string, error) {
 		}
 	}
 	if _, derr := time.Parse(trashDateFmt, day); derr != nil || name == "" || strings.ContainsAny(name, `\/`) {
-		return "", fmt.Errorf("no trash item %q (h7 tidy --list shows them)", item)
+		return "", xef("no trash item %q (h7 tidy --list shows them)", item)
 	}
 	mf := filepath.Join(trashDir(project), day, manifestName)
 	var found *trashItem
@@ -127,18 +126,18 @@ func restoreTrash(project, item string) (string, error) {
 		}
 	}
 	if found == nil {
-		return "", fmt.Errorf("no trash item %q (h7 tidy --list shows them)", item)
+		return "", xef("no trash item %q (h7 tidy --list shows them)", item)
 	}
 	dest := filepath.Join(project, filepath.FromSlash(found.Orig))
 	if rel, err := filepath.Rel(project, dest); err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("the manifest names %q outside the project: not restored", found.Orig)
+		return "", xef("the manifest names %q outside the project: not restored", found.Orig)
 	}
 	src := filepath.Join(trashDir(project), day, name)
 	if _, err := os.Lstat(src); err != nil {
-		return "", fmt.Errorf("%s is not in the trash any more", item)
+		return "", xef("%s is not in the trash any more", item)
 	}
 	if _, err := os.Lstat(dest); err == nil {
-		return "", fmt.Errorf("%s exists already: not overwritten (move it away, then restore again)", found.Orig)
+		return "", xef("%s exists already: not overwritten (move it away, then restore again)", found.Orig)
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return "", err
@@ -200,7 +199,7 @@ func lockTidy(project string, now time.Time, stale time.Duration) (release func(
 	for try := 0; try < 2; try++ {
 		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
-			fmt.Fprintf(f, "pid %d at %s\n", os.Getpid(), now.Format(time.RFC3339))
+			xfp(f, "pid %d at %s\n", os.Getpid(), now.Format(time.RFC3339))
 			f.Close()
 			return func() { os.Remove(p) }, true
 		}

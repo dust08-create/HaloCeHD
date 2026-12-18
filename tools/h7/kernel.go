@@ -40,21 +40,21 @@ func parseKernelPin(text string) (*kernelPin, error) {
 		case "size":
 			n, err := strconv.ParseInt(r[1], 0, 64)
 			if err != nil || n <= 0 || n > 8<<20 {
-				return nil, fmt.Errorf("%s: size %q is not a size in bytes", kernelPinFile, r[1])
+				return nil, xef("%s: size %q is not a size in bytes", kernelPinFile, r[1])
 			}
 			p.Size = n
 		case "sha256":
 			if len(r[1]) != 64 {
-				return nil, fmt.Errorf("%s: sha256 %q is not 64 hex digits", kernelPinFile, r[1])
+				return nil, xef("%s: sha256 %q is not 64 hex digits", kernelPinFile, r[1])
 			}
 			if _, err := hex.DecodeString(r[1]); err != nil {
-				return nil, fmt.Errorf("%s: sha256 %q is not hex", kernelPinFile, r[1])
+				return nil, xef("%s: sha256 %q is not hex", kernelPinFile, r[1])
 			}
 			p.SHA = strings.ToLower(r[1])
 		}
 	}
 	if p.Size == 0 || p.SHA == "" {
-		return nil, fmt.Errorf("%s: needs a size row and a sha256 row", kernelPinFile)
+		return nil, xef("%s: needs a size row and a sha256 row", kernelPinFile)
 	}
 	return p, nil
 }
@@ -84,24 +84,24 @@ func (p *kernelPin) findBytes() ([]byte, string, error) {
 	if f := os.Getenv("H7_KERNEL"); f != "" {
 		b, err := os.ReadFile(f)
 		if err != nil {
-			return nil, "", fmt.Errorf("H7_KERNEL=%s: %v", f, err)
+			return nil, "", xef("H7_KERNEL=%s: %v", f, err)
 		}
 		if !p.matches(b) {
-			return nil, "", fmt.Errorf("H7_KERNEL=%s is %d B, sha256 %s: not the pinned kernel (%d B, sha256 %s, %s)", f, len(b), short(sha256hex(b)), p.Size, short(p.SHA), kernelPinFile)
+			return nil, "", xef("H7_KERNEL=%s is %d B, sha256 %s: not the pinned kernel (%d B, sha256 %s, %s)", f, len(b), short(sha256hex(b)), p.Size, short(p.SHA), kernelPinFile)
 		}
 		return b, f, nil
 	}
 	d := h7Local("kernel")
 	if d == "" {
-		return nil, "", fmt.Errorf("the pinned kernel (%s) is not available and the store folder is unknown: %s", short(p.SHA), kernelFix)
+		return nil, "", xef("the pinned kernel (%s) is not available and the store folder is unknown: %s", short(p.SHA), kernelFix)
 	}
 	f := filepath.Join(d, p.SHA+".bin")
 	b, err := os.ReadFile(f)
 	if err != nil {
-		return nil, "", fmt.Errorf("the pinned kernel (%d B, sha256 %s) is not in the h7 kernel store: %s", p.Size, short(p.SHA), kernelFix)
+		return nil, "", xef("the pinned kernel (%d B, sha256 %s) is not in the h7 kernel store: %s", p.Size, short(p.SHA), kernelFix)
 	}
 	if !p.matches(b) {
-		return nil, "", fmt.Errorf("the stored kernel %s does not match the pin (%d B, sha256 %s)", f, len(b), short(sha256hex(b)))
+		return nil, "", xef("the stored kernel %s does not match the pin (%d B, sha256 %s)", f, len(b), short(sha256hex(b)))
 	}
 	return b, f, nil
 }
@@ -112,7 +112,7 @@ func (p *kernelPin) defines() []string {
 	d := []string{"KS_SIZE=" + strconv.FormatInt(p.Size, 10)}
 	raw, _ := hex.DecodeString(p.SHA)
 	for i := 0; i < 8; i++ {
-		d = append(d, fmt.Sprintf("KS_H%d=0x%08Xu", i, binary.BigEndian.Uint32(raw[4*i:])))
+		d = append(d, xsp("KS_H%d=0x%08Xu", i, binary.BigEndian.Uint32(raw[4*i:])))
 	}
 	return d
 }
@@ -141,7 +141,7 @@ func findKernelSection(x []byte) (*kernelSection, error) {
 // kernelBytes is the first n bytes of the section's raw data (the rest is zero padding to the page).
 func (s *kernelSection) bytes(x []byte, n int64) ([]byte, error) {
 	if n > s.RawSz || s.Raw < 0 || s.Raw+n > int64(len(x)) {
-		return nil, fmt.Errorf("section %s: %d B raw at 0x%x does not hold %d B in an image of %d B", kernelSecName, s.RawSz, s.Raw, n, len(x))
+		return nil, xef("section %s: %d B raw at 0x%x does not hold %d B in an image of %d B", kernelSecName, s.RawSz, s.Raw, n, len(x))
 	}
 	return x[s.Raw : s.Raw+n], nil
 }
@@ -176,7 +176,7 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 			mapFile := fs.String("map", "", "the kernel's linker map (lld-link): stored as <sha256>.map beside the image, tied to it by the PE TimeDateStamp")
 			return func(c *Ctx, pos []string) int {
 				refuse := func(f string, a ...any) int {
-					fmt.Fprintf(c.Err, "h7 kernel: "+f+"\n", a...)
+					xfp(c.Err, "h7 kernel: "+f+"\n", a...)
 					return ExitRefused
 				}
 				rt := absSlash(*root)
@@ -195,17 +195,17 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 				}
 				if len(pos) == 0 {
 					b, from, err := p.findBytes()
-					fmt.Fprintf(c.Out, "pin: %d B, sha256 %s\n", p.Size, p.SHA)
+					xfp(c.Out, "pin: %d B, sha256 %s\n", p.Size, p.SHA)
 					if err != nil {
-						fmt.Fprintf(c.Out, "kernel: not available: %v\n", err)
+						xfp(c.Out, "kernel: not available: %v\n", err)
 						return ExitTool
 					}
-					fmt.Fprintf(c.Out, "kernel: available at %s\n", from)
+					xfp(c.Out, "kernel: available at %s\n", from)
 					if *mapFile != "" {
 						return storeKernelMap(c, p, b, *mapFile)
 					}
 					if mp := kernelMapPath(p.SHA); mp != "" && fileExists(mp) {
-						fmt.Fprintf(c.Out, "map: %s\n", mp)
+						xfp(c.Out, "map: %s\n", mp)
 					} else {
 						fmt.Fprintln(c.Out, "map: none (h7 kernel FILE --map MAP stores one: xbx sym --kernel names the kernel's addresses with it)")
 					}
@@ -216,7 +216,7 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 					return refuse("%v", err)
 				}
 				if !p.matches(b) {
-					fmt.Fprintf(c.Out, "FAIL: %s is %d B, sha256 %s; the pin is %d B, sha256 %s\n", pos[0], len(b), sha256hex(b), p.Size, p.SHA)
+					xfp(c.Out, "FAIL: %s is %d B, sha256 %s; the pin is %d B, sha256 %s\n", pos[0], len(b), sha256hex(b), p.Size, p.SHA)
 					return ExitFail
 				}
 				if *mapFile != "" {
@@ -234,12 +234,12 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 				}
 				f := filepath.Join(d, p.SHA+".bin")
 				if old, err := os.ReadFile(f); err == nil && bytes.Equal(old, b) {
-					fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is already in %s\n", p.Size, short(p.SHA), f)
+					xfp(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is already in %s\n", p.Size, short(p.SHA), f)
 				} else {
 					if err := os.WriteFile(f, b, 0o644); err != nil {
 						return refuse("%v", err)
 					}
-					fmt.Fprintf(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is stored in %s\n", p.Size, short(p.SHA), f)
+					xfp(c.Out, "PASS: the pinned kernel (%d B, sha256 %s) is stored in %s\n", p.Size, short(p.SHA), f)
 				}
 				if *mapFile != "" {
 					return storeKernelMap(c, p, b, *mapFile)

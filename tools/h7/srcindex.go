@@ -43,7 +43,9 @@ var (
 	sxContains  = strings.Contains
 	sxCut       = strings.Cut
 	sxHasSuffix = strings.HasSuffix
-	sxSf        = fmt.Sprintf
+	xef         = fmt.Errorf
+	xsp         = fmt.Sprintf
+	xfp         = fmt.Fprintf
 )
 
 func sxOr[T comparable](v ...T) T { return cmp.Or(v...) }
@@ -61,7 +63,7 @@ type sxSym struct {
 	Calls            sxStrs // keys of the called symbols
 }
 
-func (s *sxSym) key() string { return sxSf("%s:%d:%s", s.File, s.Line, s.Name) }
+func (s *sxSym) key() string { return xsp("%s:%d:%s", s.File, s.Line, s.Name) }
 
 // sxGlob is a named storage cell: a C global or array, or an asm data label.
 type sxGlob struct {

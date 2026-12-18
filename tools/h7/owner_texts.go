@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -73,7 +72,7 @@ func parseOwnerComments(cs []ghComment, ticket string) (grants, approvals []byte
 		body := normNL(c.Body)
 		for _, m := range reGrantLine.FindAllStringSubmatch(body, -1) {
 			if m[1] == ticket {
-				fmt.Fprintf(&g, "%s\t%s\t%s\t%s\n", when, m[1], m[2], m[3])
+				xfp(&g, "%s\t%s\t%s\t%s\n", when, m[1], m[2], m[3])
 			}
 		}
 		for _, m := range reApproveLine.FindAllStringSubmatch(body, -1) {

@@ -33,7 +33,7 @@ func judgeOwners(srcFiles sxStrs, modulesText, entriesText string) sxFindings {
 		if own := sxOwners(p, mods); len(own) == 0 {
 			out = append(out, sxFinding(p, "has 0 module owners", "add the file to exactly one module's glob list in "+mapModulesJSON))
 		} else if len(own) > 1 {
-			out = append(out, sxFinding(p, sxSf("has %d module owners (%s)", len(own), sxJoin(own, ", ")),
+			out = append(out, sxFinding(p, xsp("has %d module owners (%s)", len(own), sxJoin(own, ", ")),
 				"narrow the globs in "+mapModulesJSON+" so exactly one module matches the file"))
 		}
 	}

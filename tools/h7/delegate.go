@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -26,7 +25,7 @@ type h7Exe struct {
 func h7At(ctx context.Context, e *Env, rev string) (string, error) {
 	id, ok := gitLine(ctx, e.Root, "rev-parse", rev+":tools")
 	if !ok {
-		return "", fmt.Errorf("the tools tree of %s is unknown", rev)
+		return "", xef("the tools tree of %s is unknown", rev)
 	}
 	v, _ := h7Exes.LoadOrStore(id, &h7Exe{path: filepath.Join(os.TempDir(), "h7-"+id[:12]+".exe")})
 	b := v.(*h7Exe)
@@ -50,7 +49,7 @@ func h7At(ctx context.Context, e *Env, rev string) (string, error) {
 		}
 		staged := filepath.Join(tmp, "h7.exe")
 		if out, err := runGo(ctx, tmp, prog, env, "build", "-trimpath", "-o", staged, "./tools/h7"); err != nil {
-			b.err = fmt.Errorf("go build ./tools/h7: %v: %s", err, firstLines(string(out), 6))
+			b.err = xef("go build ./tools/h7: %v: %s", err, firstLines(string(out), 6))
 			return
 		}
 		if err := os.Rename(staged, b.path); err != nil && !fileExists(b.path) {
@@ -76,7 +75,7 @@ func delegateBuild(ctx context.Context, e *Env, fb *flavBuild, cache *buildCache
 	}
 	defer os.RemoveAll(dir)
 	if _, se, err := runCmd(ctx, e.Root, nil, exe, "build", fb.sp.tag, "--flavour", fb.Name, "--root", e.Root, "--out", filepath.Join(dir, "x.xbe")); err != nil {
-		return nil, fmt.Errorf("the h7 of the branch: %v: %s", err, errorLines(string(se), 4))
+		return nil, xef("the h7 of the branch: %v: %s", err, errorLines(string(se), 4))
 	}
 	if a := cache.get(key); a != nil {
 		return a, nil

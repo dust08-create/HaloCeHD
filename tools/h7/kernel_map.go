@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"debug/pe"
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,11 +32,11 @@ type peHeader struct {
 func parsePEHeader(b []byte) (peHeader, error) {
 	f, err := pe.NewFile(bytes.NewReader(b))
 	if err != nil {
-		return peHeader{}, fmt.Errorf("the kernel file is not a PE image: %v", err)
+		return peHeader{}, xef("the kernel file is not a PE image: %v", err)
 	}
 	oh, ok := f.OptionalHeader.(*pe.OptionalHeader32)
 	if !ok {
-		return peHeader{}, fmt.Errorf("the kernel file is not a PE32 image")
+		return peHeader{}, xef("the kernel file is not a PE32 image")
 	}
 	h := peHeader{Stamp: f.TimeDateStamp, Base: oh.ImageBase, Size: oh.SizeOfImage}
 	for _, s := range f.Sections {
@@ -73,13 +72,13 @@ func checkSections(pe peHeader, text string) error {
 		}
 	}
 	if len(pe.VSizes) == 0 || len(end) == 0 {
-		return fmt.Errorf("no section table to compare (the map has %d segments, the image %d sections)", len(end), len(pe.VSizes))
+		return xef("no section table to compare (the map has %d segments, the image %d sections)", len(end), len(pe.VSizes))
 	}
 	for i, vs := range pe.VSizes {
 		e, ok := end[i+1]
 		d := uint64(vs) - e
 		if !ok || uint64(vs) < e || d > 0 && (i != 0 || d >= mapSegLimit) {
-			return fmt.Errorf("section %d: the image's VirtualSize is 0x%x, the map's segment %04d ends at 0x%x: it is the map of another build", i+1, vs, i+1, e)
+			return xef("section %d: the image's VirtualSize is 0x%x, the map's segment %04d ends at 0x%x: it is the map of another build", i+1, vs, i+1, e)
 		}
 	}
 	return nil
@@ -93,22 +92,22 @@ func checkKernelMap(image []byte, text string) (weak bool, err error) {
 	}
 	sm := mapStampRe.FindStringSubmatch(text)
 	if sm == nil {
-		return false, fmt.Errorf("the map has no \"Timestamp is\" line: not an lld-link map")
+		return false, xef("the map has no \"Timestamp is\" line: not an lld-link map")
 	}
 	stamp, _ := strconv.ParseUint(sm[1], 16, 32)
 	if stamp != 0 {
 		if uint32(stamp) != pe.Stamp {
-			return false, fmt.Errorf("the map's timestamp 0x%08x is not the image's TimeDateStamp 0x%08x: it is the map of another build", stamp, pe.Stamp)
+			return false, xef("the map's timestamp 0x%08x is not the image's TimeDateStamp 0x%08x: it is the map of another build", stamp, pe.Stamp)
 		}
 		return false, nil
 	}
 	bm := mapBaseRe.FindStringSubmatch(text)
 	if bm == nil {
-		return false, fmt.Errorf("the map has no \"Preferred load address\" line")
+		return false, xef("the map has no \"Preferred load address\" line")
 	}
 	base, err := strconv.ParseUint(bm[1], 16, 64)
 	if err != nil || base != uint64(pe.Base) {
-		return false, fmt.Errorf("the map's load address %s is not the image base 0x%08x", bm[1], pe.Base)
+		return false, xef("the map's load address %s is not the image base 0x%08x", bm[1], pe.Base)
 	}
 	n := 0
 	for _, line := range strings.Split(text, "\n") {
@@ -121,12 +120,12 @@ func checkKernelMap(image []byte, text string) (weak bool, err error) {
 			continue
 		}
 		if a < uint64(pe.Base) || a >= uint64(pe.Base)+uint64(pe.Size) {
-			return false, fmt.Errorf("the map's symbol %s at 0x%x is outside the image (0x%08x, %d B): it is the map of another build", m[1], a, pe.Base, pe.Size)
+			return false, xef("the map's symbol %s at 0x%x is outside the image (0x%08x, %d B): it is the map of another build", m[1], a, pe.Base, pe.Size)
 		}
 		n++
 	}
 	if n == 0 {
-		return false, fmt.Errorf("the map has no symbol rows (Publics by Value)")
+		return false, xef("the map has no symbol rows (Publics by Value)")
 	}
 	if err := checkSections(pe, text); err != nil {
 		return false, err

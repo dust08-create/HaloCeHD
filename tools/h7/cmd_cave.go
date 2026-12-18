@@ -55,7 +55,7 @@ Example: h7 cave dev --opt O3`,
 				code := ExitPass
 				for i, sp := range specs {
 					if shows[i] {
-						fmt.Fprintf(c.Err, "h7 cave: %s: %v\n", sp.fl.Name, errs[i])
+						xfp(c.Err, "h7 cave: %s: %v\n", sp.fl.Name, errs[i])
 						code = ExitFail
 						continue
 					}
@@ -65,7 +65,7 @@ Example: h7 cave dev --opt O3`,
 					// the room is the page-rounded section, the size compile checks the bytes against
 					fmt.Fprintln(c.Out, fitLine(sp.fl.Name, sp.caveRS(), used[i]))
 					if over := caveOver(sp.caveRS(), used[i]); over > 0 {
-						fmt.Fprintf(c.Err, "FAIL: cave overflow by %d bytes (0x%x). Fix (D-arch-13): grow cave_o2 (cave_o3 for O3) of %s in src/recipe/flavours.tsv by at least that, page aligned\n", over, over, sp.fl.Name)
+						xfp(c.Err, "FAIL: cave overflow by %d bytes (0x%x). Fix (D-arch-13): grow cave_o2 (cave_o3 for O3) of %s in src/recipe/flavours.tsv by at least that, page aligned\n", over, over, sp.fl.Name)
 						code = ExitFail
 					}
 				}
@@ -74,7 +74,7 @@ Example: h7 cave dev --opt O3`,
 				for i, sp := range specs {
 					names[i] = sp.fl.Name
 				}
-				fmt.Fprintf(c.Out, "cave %s: %s -%s in %.1f s\n", verdict, strings.Join(names, " "), specs[0].opt, clk.Now().Sub(start).Seconds())
+				xfp(c.Out, "cave %s: %s -%s in %.1f s\n", verdict, strings.Join(names, " "), specs[0].opt, clk.Now().Sub(start).Seconds())
 				return code
 			}
 		},

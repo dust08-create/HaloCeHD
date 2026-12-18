@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"flag"
-	"fmt"
 	"hash/crc32"
 	"os"
 	"path/filepath"
@@ -81,7 +80,7 @@ Example: h7 jmp --stock base/defaultHaloCE.xbe --mod builds/t1.xbe --out builds/
 				if !verify {
 					checked = "not verified"
 				}
-				fmt.Fprintf(c.Out, "jmp: wrote %s (%d B, stock crc32 %08X, %s)\n", out, len(text), crc32.ChecksumIEEE(stockB), checked)
+				xfp(c.Out, "jmp: wrote %s (%d B, stock crc32 %08X, %s)\n", out, len(text), crc32.ChecksumIEEE(stockB), checked)
 				return ExitPass
 			}
 		},
@@ -92,14 +91,14 @@ Example: h7 jmp --stock base/defaultHaloCE.xbe --mod builds/t1.xbe --out builds/
 // cannot truncate) and an author/notes that would break the fixed 7-line header.
 func generateJMP(stock, mod []byte, author, notes string) (string, error) {
 	if len(mod) < len(stock) {
-		return "", fmt.Errorf("mod is %d B, shorter than stock %d B: a .JMP cannot truncate", len(mod), len(stock))
+		return "", xef("mod is %d B, shorter than stock %d B: a .JMP cannot truncate", len(mod), len(stock))
 	}
 	if author == "" || strings.ContainsAny(author+notes, "\r\n") {
-		return "", fmt.Errorf("author must be non-empty and author/notes must be one line")
+		return "", xef("author must be non-empty and author/notes must be one line")
 	}
 	var b strings.Builder
 	b.Grow(256 + 2*(len(mod)-len(stock)))
-	fmt.Fprintf(&b, "#Jay's Magic Patcher (www.jayxbox.com)\nsystem=Xbox\ngame-title=Halo: Combat Evolved\nregion=NTSC-U\nversion=4D530004 (MS-004) {%08X}\nauthor=%s\nnotes=%s\n",
+	xfp(&b, "#Jay's Magic Patcher (www.jayxbox.com)\nsystem=Xbox\ngame-title=Halo: Combat Evolved\nregion=NTSC-U\nversion=4D530004 (MS-004) {%08X}\nauthor=%s\nnotes=%s\n",
 		crc32.ChecksumIEEE(stock), author, notes)
 	for i := 0; i < len(stock); {
 		if stock[i] == mod[i] {
@@ -110,11 +109,11 @@ func generateJMP(stock, mod []byte, author, notes string) (string, error) {
 		for i < len(stock) && stock[i] != mod[i] {
 			i++
 		}
-		fmt.Fprintf(&b, "#patch offset 0x%08X (%d B)\n0x%08X:%X\n", start, i-start, start, mod[start:i])
+		xfp(&b, "#patch offset 0x%08X (%d B)\n0x%08X:%X\n", start, i-start, start, mod[start:i])
 	}
 	for chunk, rest := 1, mod[len(stock):]; len(rest) > 0; chunk++ {
 		n := min(len(rest), 64<<10)
-		fmt.Fprintf(&b, "#append cave/H7BOOT/H7KRNL (chunk %d)\nAPPEND:%X\n", chunk, rest[:n])
+		xfp(&b, "#append cave/H7BOOT/H7KRNL (chunk %d)\nAPPEND:%X\n", chunk, rest[:n])
 		rest = rest[n:]
 	}
 	return b.String(), nil
@@ -126,7 +125,7 @@ func applyJMP(stock []byte, jmpText string) ([]byte, error) {
 	out := bytes.Clone(stock)
 	written := make([]bool, len(stock)) // overlapping offset records are refused, not last-one-wins
 	wantCRC, crcSeen := crc32.ChecksumIEEE(stock), false
-	bad := func(f string, a ...any) ([]byte, error) { return nil, fmt.Errorf("jmp: "+f, a...) }
+	bad := func(f string, a ...any) ([]byte, error) { return nil, xef("jmp: "+f, a...) }
 	for _, line := range strings.Split(jmpText, "\n") {
 		line = strings.TrimSpace(line)
 		switch {

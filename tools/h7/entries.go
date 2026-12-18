@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -16,7 +15,7 @@ func parseEntries(text string) (map[string][]string, error) {
 		i := strings.IndexByte(body, '[')
 		j := strings.LastIndexByte(body, ']')
 		if i < 0 || j < i {
-			return fmt.Errorf("%s:%d: expected `module = [\"symbol\", ...]`", mapEntriesTOML, line)
+			return xef("%s:%d: expected `module = [\"symbol\", ...]`", mapEntriesTOML, line)
 		}
 		var syms []string
 		rest := body[i+1 : j]
@@ -27,13 +26,13 @@ func parseEntries(text string) (map[string][]string, error) {
 			}
 			b := strings.IndexByte(rest[a+1:], '"')
 			if b < 0 {
-				return fmt.Errorf("%s:%d: unterminated string", mapEntriesTOML, line)
+				return xef("%s:%d: unterminated string", mapEntriesTOML, line)
 			}
 			syms = append(syms, rest[a+1:a+1+b])
 			rest = rest[a+b+2:]
 		}
 		if _, dup := out[key]; dup {
-			return fmt.Errorf("%s:%d: module %s is listed twice", mapEntriesTOML, line, key)
+			return xef("%s:%d: module %s is listed twice", mapEntriesTOML, line, key)
 		}
 		out[key] = syms
 		return nil
@@ -57,7 +56,7 @@ func parseEntries(text string) (map[string][]string, error) {
 			k, v, ok := strings.Cut(l, "=")
 			k, v = strings.TrimSpace(k), strings.TrimSpace(v)
 			if !ok || k == "" || !strings.HasPrefix(v, "[") {
-				return nil, fmt.Errorf("%s:%d: expected `module = [\"symbol\", ...]`", mapEntriesTOML, n+1)
+				return nil, xef("%s:%d: expected `module = [\"symbol\", ...]`", mapEntriesTOML, n+1)
 			}
 			key = k
 			buf.Reset()
@@ -83,7 +82,7 @@ func parseEntries(text string) (map[string][]string, error) {
 		}
 	}
 	if depth != 0 {
-		return nil, fmt.Errorf("%s: unbalanced [ ] (a list is not closed)", mapEntriesTOML)
+		return nil, xef("%s: unbalanced [ ] (a list is not closed)", mapEntriesTOML)
 	}
 	return out, nil
 }

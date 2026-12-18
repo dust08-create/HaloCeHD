@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"flag"
-	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -53,7 +52,7 @@ type Ctx struct {
 }
 
 func exitf(w io.Writer, code int, format string, a ...any) int {
-	fmt.Fprintf(w, format+"\n", a...)
+	xfp(w, format+"\n", a...)
 	return code
 }
 

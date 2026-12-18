@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,13 +111,13 @@ func runHookCases(ctx context.Context, sh, dir, hook string) []Finding {
 		case errors.As(err, &ee):
 			code = ee.ExitCode()
 		case err != nil:
-			bad(c, fmt.Sprintf("could not run the hook: %v", err))
+			bad(c, xsp("could not run the hook: %v", err))
 			continue
 		}
 		if code != c.wantExit {
-			bad(c, fmt.Sprintf("exit %d, want %d", code, c.wantExit))
+			bad(c, xsp("exit %d, want %d", code, c.wantExit))
 		} else if c.wantErr != "" && !strings.Contains(string(se), c.wantErr) {
-			bad(c, fmt.Sprintf("stderr lacks %q", c.wantErr))
+			bad(c, xsp("stderr lacks %q", c.wantErr))
 		}
 	}
 	return out

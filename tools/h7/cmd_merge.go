@@ -43,7 +43,7 @@ Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7
 // merger is one merge. run and gate are the seams the test replaces; everything else is the real flow.
 type merger struct {
 	c                    *Ctx
-	root, ticket, branch string                                                                      // root: the project folder, HaloCeHD, wt/, toolchain/
+	root, ticket, branch string                                                           // root: the project folder, HaloCeHD, wt/, toolchain/
 	run                  func(context.Context, string, string, ...string) (string, error) // trimmed stdout
 	gate                 func(context.Context, *Ctx, string, string) (int, error)
 }
@@ -51,7 +51,7 @@ type merger struct {
 func mergeRun(ctx context.Context, dir, name string, args ...string) (string, error) {
 	o, e, err := runCmd(ctx, dir, nil, name, args...)
 	if err != nil {
-		err = fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, trimS(e))
+		err = xef("%s %s: %v: %s", name, strings.Join(args, " "), err, trimS(e))
 	}
 	return trimS(o), err
 }
@@ -104,7 +104,7 @@ func prReviewOK(reviews []prReview, comments []prComment, since time.Time) bool 
 func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 	sinceT, err := time.Parse(time.RFC3339, since)
 	if err != nil {
-		return false, fmt.Sprintf("invalid head commit time %q: %v", since, err)
+		return false, xsp("invalid head commit time %q: %v", since, err)
 	}
 	out, err := m.run(ctx, m.root, "gh", "pr", "view", m.branch, "--json", "reviews,comments", "-R", repoSlug)
 	if err != nil {
@@ -171,10 +171,10 @@ func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool
 
 func hwReg(label, what string, dMS, noise, dRAM float64) string {
 	if band := max(2*noise, hwMinNoiseMS); dMS > band {
-		return fmt.Sprintf("%s%s regressed %+.2f ms (band %.2f ms)", label, what, dMS, band)
+		return xsp("%s%s regressed %+.2f ms (band %.2f ms)", label, what, dMS, band)
 	}
 	if dRAM > hwRAMBandMB {
-		return fmt.Sprintf("%speak RAM regressed %+.2f MB (band %.1f MB)", label, dRAM, hwRAMBandMB)
+		return xsp("%speak RAM regressed %+.2f MB (band %.1f MB)", label, dRAM, hwRAMBandMB)
 	}
 	return ""
 }
@@ -203,11 +203,11 @@ func hwHeadScenes(r *hwReceipt) ([]hwScene, float64) {
 func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string) {
 	scenes, peak := hwHeadScenes(r)
 	if peak > hwRAMCapMB {
-		return fmt.Sprintf("hardware receipt peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", peak, hwRAMCapMB), "", ""
+		return xsp("hardware receipt peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", peak, hwRAMCapMB), "", ""
 	}
 	for _, sc := range scenes {
 		if sc.PeakRAMMB > hwRAMCapMB {
-			return fmt.Sprintf("hardware receipt scene %s peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", sc.Scene, sc.PeakRAMMB, hwRAMCapMB), "", ""
+			return xsp("hardware receipt scene %s peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", sc.Scene, sc.PeakRAMMB, hwRAMCapMB), "", ""
 		}
 	}
 	// wins holds the best frame, peak RAM and CPU deltas past their bars; any regression returns before a win counts.
@@ -260,7 +260,7 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 	winCheck(r.DeltaMS, r.DeltaRAMMB, noise)
 	for i, f := range []string{"hw-frame(%.2fms)", "hw-ram(%.2fMB)", "hw-cpu(%.2fms)"} {
 		if wins[i] < 0 {
-			return "", "", fmt.Sprintf(f, wins[i])
+			return "", "", xsp(f, wins[i])
 		}
 	}
 	return "", "", ""
@@ -344,18 +344,18 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	r, path, err := readHWReceipt(g)
 	switch {
 	case err != nil:
-		return fmt.Sprintf("release XBE changed: missing/unreadable hardware receipt (%v); run xbx --ticket %s bench --json and save receipt (head_sha=%s) to %s", err, ticket, g, path)
+		return xsp("release XBE changed: missing/unreadable hardware receipt (%v); run xbx --ticket %s bench --json and save receipt (head_sha=%s) to %s", err, ticket, g, path)
 	case !r.OK:
-		return fmt.Sprintf("hardware receipt %s has ok=false; fix the console bench failure and rerun xbx --ticket %s bench --json", path, ticket)
+		return xsp("hardware receipt %s has ok=false; fix the console bench failure and rerun xbx --ticket %s bench --json", path, ticket)
 	case !hwMatchesHead(&r, g):
-		return fmt.Sprintf("stale hardware receipt %s (head_sha=%q, want %s); rerun xbx --ticket %s bench --json on this commit", path, r.HeadSHA, g, ticket)
+		return xsp("stale hardware receipt %s (head_sha=%q, want %s); rerun xbx --ticket %s bench --json on this commit", path, r.HeadSHA, g, ticket)
 	}
 	capErr, reg, _ := hwInspect(&r, nil)
 	if capErr != "" {
 		return capErr
 	}
 	if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
-		return fmt.Sprintf("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
+		return xsp("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
 	}
 	changed := []string(nil)
 	if rep.ChangedFuncs != nil {
@@ -367,7 +367,7 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	slices.Sort(miss)
 	miss = slices.DeleteFunc(slices.Compact(miss), func(f string) bool { return slices.Contains(r.HitFuncs, f) })
 	if len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
-		return fmt.Sprintf("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
+		return xsp("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
 			strings.Join(miss, ", "), ticket, strings.Join(miss, ","), ticket)
 	}
 	return ""
@@ -378,7 +378,7 @@ func stampWhy(r *Report, g, main, mb string) string {
 	if r.Verdict == VPass && r.Base == defaultBase && r.Merge && r.Head == g && r.BaseSHA == main && r.MergeBase == mb {
 		return ""
 	}
-	return fmt.Sprintf("verdict %s base %s merge %t head %s base_sha %s merge_base %s", r.Verdict, r.Base, r.Merge, r.Head, r.BaseSHA, r.MergeBase)
+	return xsp("verdict %s base %s merge %t head %s base_sha %s merge_base %s", r.Verdict, r.Base, r.Merge, r.Head, r.BaseSHA, r.MergeBase)
 }
 
 // install builds ./name from tools/ of the checkout into toolchain/bin, by build then rename (the running file may be locked).
@@ -387,7 +387,7 @@ func (m *merger) install(ctx context.Context, name string) error {
 	tools := filepath.Join(m.root, "HaloCeHD", "tools")
 	prog, env := goTool(tools)
 	if out, err := runGo(ctx, tools, prog, env, "build", "-o", p(".new.exe"), "./"+name); err != nil {
-		return fmt.Errorf("go build %s: %v\n%s", name, err, out)
+		return xef("go build %s: %v\n%s", name, err, out)
 	}
 	old, exe := p(".old.exe"), p(".exe")
 	os.Remove(old)
@@ -450,10 +450,10 @@ func writeValues(rep *Report) {
 	}
 	var lines []string
 	for k, n := range v {
-		lines = append(lines, fmt.Sprintf("%s\t%d\n", k, n))
+		lines = append(lines, xsp("%s\t%d\n", k, n))
 	}
 	for k, f := range steps {
-		lines = append(lines, fmt.Sprintf("%s\t%v\n", ratchet.StepPrefix+k, f))
+		lines = append(lines, xsp("%s\t%v\n", ratchet.StepPrefix+k, f))
 	}
 	slices.Sort(lines)
 	os.MkdirAll(dir, 0o755)
@@ -463,7 +463,7 @@ func writeValues(rep *Report) {
 func (m *merger) do(ctx context.Context) int {
 	T, repo := m.ticket, filepath.Join(m.root, "HaloCeHD")
 	W := filepath.Join(m.root, "wt", T)
-	say := func(f string, a ...any) { fmt.Fprintf(m.c.Out, "h7 merge: "+f+"\n", a...) }
+	say := func(f string, a ...any) { xfp(m.c.Out, "h7 merge: "+f+"\n", a...) }
 	refuse := func(f string, a ...any) int { say("REFUSED  "+f, a...); return ExitRefused }
 	gh := func(args ...string) (string, error) {
 		return m.run(ctx, m.root, "gh", append(args, "-R", repoSlug)...)

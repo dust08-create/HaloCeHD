@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -230,7 +229,7 @@ func measureImages(ctx context.Context, e *Env, m *vals) error {
 		return nil
 	}
 	if b == nil || b.A == nil {
-		return fmt.Errorf("%w: the build of the merge base is missing", errNoBase)
+		return xef("%w: the build of the merge base is missing", errNoBase)
 	}
 	bv, err := imageVals(ctx, e, e.MergeBase, b, nil, nil)
 	if err != nil {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -16,17 +15,17 @@ func kernelMapPath(sha string) string {
 }
 
 // errWeakTie is returned with the text when the map's timestamp is 0 (a reproducible link): the map was accepted on the load address and the symbol range.
-var errWeakTie = fmt.Errorf("weak tie")
+var errWeakTie = xef("weak tie")
 
 // mapUnreadable is a map file that could not be read (missing, no access): a refusal (exit 2), not a map of another build (exit 1).
 type mapUnreadable struct{ error }
 
 func reportMapError(c *Ctx, err error) int {
 	if _, ok := err.(mapUnreadable); ok {
-		fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
+		xfp(c.Err, "h7 kernel: %v\n", err)
 		return ExitRefused
 	}
-	fmt.Fprintf(c.Out, "FAIL: %v\n", err)
+	xfp(c.Out, "FAIL: %v\n", err)
 	return ExitFail
 }
 
@@ -39,7 +38,7 @@ func readKernelMap(image []byte, path string) (string, error) {
 	text := string(raw)
 	weak, err := checkKernelMap(image, text)
 	if err != nil {
-		return "", fmt.Errorf("%s: %v", path, err)
+		return "", xef("%s: %v", path, err)
 	}
 	if weak {
 		err = errWeakTie
@@ -61,13 +60,13 @@ func storeKernelMap(c *Ctx, p *kernelPin, image []byte, path string) int {
 		err = os.WriteFile(f, []byte(text), 0o644)
 	}
 	if err != nil {
-		fmt.Fprintf(c.Err, "h7 kernel: %v\n", err)
+		xfp(c.Err, "h7 kernel: %v\n", err)
 		return ExitRefused
 	}
 	tie := "tied to the image by its TimeDateStamp"
 	if weak {
 		tie = "its timestamp is 0 (reproducible link): tied by load address and symbol range only"
 	}
-	fmt.Fprintf(c.Out, "PASS: the kernel's map is stored in %s (%s)\n", f, tie)
+	xfp(c.Out, "PASS: the kernel's map is stored in %s (%s)\n", f, tie)
 	return ExitPass
 }

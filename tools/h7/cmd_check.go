@@ -70,7 +70,7 @@ func runVerdict(c *Ctx, mode Mode, o opts, named []string) int {
 	}
 	for _, id := range named {
 		if !knownID(id) {
-			return emit(&Report{Verdict: VRefused, Message: fmt.Sprintf("unknown check %q; the checks are: %s", id, allIDs())})
+			return emit(&Report{Verdict: VRefused, Message: xsp("unknown check %q; the checks are: %s", id, allIDs())})
 		}
 	}
 	if mode == ModeGate && len(named) > 0 {
@@ -80,7 +80,7 @@ func runVerdict(c *Ctx, mode Mode, o opts, named []string) int {
 		return emit(&Report{Verdict: VRefused, Message: "--merge is for the gate: h7 gate --merge"})
 	}
 	if mode == ModeGate && o.base != defaultBase && !o.allowBase {
-		return emit(&Report{Verdict: VRefused, Message: fmt.Sprintf("the gate judges against %s; --base %s would shrink the diff (pass --allow-base to try it; the stamp records the base)", defaultBase, o.base)})
+		return emit(&Report{Verdict: VRefused, Message: xsp("the gate judges against %s; --base %s would shrink the diff (pass --allow-base to try it; the stamp records the base)", defaultBase, o.base)})
 	}
 	e, refusal, err := prepare(ctx, o.dir, o.base, mode, clk)
 	if err != nil {

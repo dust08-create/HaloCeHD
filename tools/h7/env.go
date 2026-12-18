@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +48,7 @@ func (e *Env) Note(id, format string, a ...any) {
 	if e.notes == nil {
 		e.notes = map[string][]string{}
 	}
-	e.notes[id] = append(e.notes[id], fmt.Sprintf(format, a...))
+	e.notes[id] = append(e.notes[id], xsp(format, a...))
 }
 
 func (e *Env) takeNotes(id string) []string {
@@ -71,7 +70,7 @@ func gitIn(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		if ctx.Err() != nil {
 			return so, ctx.Err()
 		}
-		return so, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, trimS(se))
+		return so, xef("git %s: %w: %s", strings.Join(args, " "), err, trimS(se))
 	}
 	return so, nil
 }
@@ -92,7 +91,7 @@ func (e *Env) ReadMany(ctx context.Context, rels []string) ([][]byte, error) {
 		for i, r := range rels {
 			b, err := e.Read(ctx, r)
 			if err != nil {
-				return nil, fmt.Errorf("read %s: %v", r, err)
+				return nil, xef("read %s: %v", r, err)
 			}
 			out[i] = b
 		}
@@ -110,7 +109,7 @@ func (e *Env) ReadMany(ctx context.Context, rels []string) ([][]byte, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("git cat-file --batch: %v: %s", err, trimS(se))
+		return nil, xef("git cat-file --batch: %v: %s", err, trimS(se))
 	}
 	return parseBatch(so, rels)
 }
@@ -121,15 +120,15 @@ func parseBatch(b []byte, rels []string) ([][]byte, error) {
 	for i, r := range rels {
 		nl := bytes.IndexByte(b, '\n')
 		if nl < 0 {
-			return nil, fmt.Errorf("cat-file --batch: output ends before %s", r)
+			return nil, xef("cat-file --batch: output ends before %s", r)
 		}
 		f := strings.Fields(string(b[:nl]))
 		if len(f) != 3 || f[1] != "blob" {
-			return nil, fmt.Errorf("read %s: not a blob at HEAD (%s)", r, string(b[:nl]))
+			return nil, xef("read %s: not a blob at HEAD (%s)", r, string(b[:nl]))
 		}
 		n, err := strconv.Atoi(f[2])
 		if err != nil || len(b) < nl+1+n+1 {
-			return nil, fmt.Errorf("cat-file --batch: bad record for %s", r)
+			return nil, xef("cat-file --batch: bad record for %s", r)
 		}
 		out[i] = b[nl+1 : nl+1+n]
 		b = b[nl+1+n+1:]
@@ -145,7 +144,7 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 		name = "gate"
 	}
 	refuse := func(format string, a ...any) (*Env, *Report, error) {
-		return nil, &Report{Command: name, Verdict: VRefused, Message: fmt.Sprintf(format, a...)}, nil
+		return nil, &Report{Command: name, Verdict: VRefused, Message: xsp(format, a...)}, nil
 	}
 	if dir == "" {
 		dir = "."
@@ -153,7 +152,7 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 	top, err := gitIn(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return nil, nil, fmt.Errorf("git is not installed or not on PATH: %w", err)
+			return nil, nil, xef("git is not installed or not on PATH: %w", err)
 		}
 		return refuse("not inside a git repository (%v)", err)
 	}
@@ -169,7 +168,7 @@ func prepare(ctx context.Context, dir, base string, mode Mode, clk Clock) (*Env,
 	if mode == ModeGate {
 		// a verdict from an earlier run must never outlive this one, whatever happens next
 		if err := os.Remove(stampPath(e.Root, e.Head)); err != nil && !os.IsNotExist(err) {
-			return nil, nil, fmt.Errorf("cannot remove the old stamp: %v", err)
+			return nil, nil, xef("cannot remove the old stamp: %v", err)
 		}
 	}
 	if e.BaseSHA, ok = rev(base); !ok {

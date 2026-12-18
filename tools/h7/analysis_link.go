@@ -214,10 +214,10 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	}
 	var kept strings.Builder
 	for _, s := range sortedStrKeys(keep) {
-		fmt.Fprintf(&kept, "KEEP(*(%s)) ", s)
+		xfp(&kept, "KEEP(*(%s)) ", s)
 	}
 	va := r.Image.Org + r.occOff(sp.defines)
-	script := fmt.Sprintf("SECTIONS { . = 0x%x; .all : { %s*(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) } /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }\n", va, kept.String())
+	script := xsp("SECTIONS { . = 0x%x; .all : { %s*(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) } /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }\n", va, kept.String())
 	if err := os.WriteFile(jn("occ.ld"), []byte(script), 0o644); err != nil {
 		return nil, err
 	}
@@ -237,7 +237,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 		if ctx.Err() != nil {
 			return nil, ctxCause(ctx)
 		}
-		return nil, fmt.Errorf("analysis link of %s failed: %v: %s", sp.fl.Name, err, strings.TrimSpace(normNL(string(se))+normNL(string(so))))
+		return nil, xef("analysis link of %s failed: %v: %s", sp.fl.Name, err, strings.TrimSpace(normNL(string(se))+normNL(string(so))))
 	}
 	ldText := normNL(string(se)) + "\n" + normNL(string(so))
 
@@ -271,7 +271,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	var hashes []string
 	objFiles := append([]string{occO}, objs...)
 	for _, of := range objFiles {
-		failObj := func(err error) (*analysisRes, error) { return nil, fmt.Errorf("%s: %v", tus[of], err) }
+		failObj := func(err error) (*analysisRes, error) { return nil, xef("%s: %v", tus[of], err) }
 		b, err := os.ReadFile(of)
 		if err != nil {
 			return nil, err
@@ -403,7 +403,7 @@ func analysisLink(ctx context.Context, root string, dirty bool) ([]*analysisRes,
 			}
 			res, err := j.run(cctx)
 			if err != nil {
-				errs[i] = fmt.Errorf("analysis %s: %w", j.sp.fl.Name, err)
+				errs[i] = xef("analysis %s: %w", j.sp.fl.Name, err)
 				cancel()
 				return
 			}
@@ -426,7 +426,7 @@ func toolHint(err error) error {
 	}
 	m := strings.ToLower(err.Error())
 	if strings.Contains(m, "executable file not found") || strings.Contains(m, "cannot find the file") || strings.Contains(m, "file does not exist") {
-		return fmt.Errorf("%w\nthe cross tools were not found: set H720_TOOLCHAIN=<project>/toolchain/bin (the folder holding i686-elf-gcc.exe)", err)
+		return xef("%w\nthe cross tools were not found: set H720_TOOLCHAIN=<project>/toolchain/bin (the folder holding i686-elf-gcc.exe)", err)
 	}
 	return err
 }

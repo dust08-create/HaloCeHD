@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"maps"
 	"path"
 	"regexp"
@@ -86,7 +85,7 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 	var walk func(file string, depth int) error
 	walk = func(file string, depth int) error {
 		if depth > 16 {
-			return fmt.Errorf("%s: %%include nested more than 16 deep", file)
+			return xef("%s: %%include nested more than 16 deep", file)
 		}
 		body, err := t.Text(ctx, file)
 		if err != nil {
@@ -147,7 +146,7 @@ func allocAsmView(ctx context.Context, t *fileTree, entry string, defs map[strin
 								return err
 							}
 						case !strings.HasPrefix(inc, "gen/"): // gen/ is the build's generated include dir
-							return fmt.Errorf("%s:%d: %%include %q does not resolve to a file of src/: the dev asm view would silently miss it", file, line, inc)
+							return xef("%s:%d: %%include %q does not resolve to a file of src/: the dev asm view would silently miss it", file, line, inc)
 						}
 					}
 				case "%define", "%xdefine", "%assign":
@@ -264,7 +263,7 @@ func allocCompileRun(ctx context.Context, root, cc string, flags []string, def a
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("%s -E %s (%s): %v: %s", cc, src, def.Name, err, strings.TrimSpace(firstLines(string(se), 6)))
+		return nil, xef("%s -E %s (%s): %v: %s", cc, src, def.Name, err, strings.TrimSpace(firstLines(string(se), 6)))
 	}
 	return allocFlatten(def.Name+" "+src, string(so)), nil
 }

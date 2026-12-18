@@ -71,7 +71,7 @@ func findDecision(issues []ghIssue, id string) []string {
 		for _, p := range parts {
 			for _, line := range strings.Split(p.text, "\n") {
 				if exact(line) {
-					out = append(out, fmt.Sprintf("#%d %s (%s %s): %s", it.Number, it.Title, p.kind, p.url, strings.TrimSpace(line)))
+					out = append(out, xsp("#%d %s (%s %s): %s", it.Number, it.Title, p.kind, p.url, strings.TrimSpace(line)))
 				}
 			}
 		}
@@ -111,7 +111,7 @@ match: #N title (body|comment url): the line. Exit 0 with matches, 1 with none, 
 					return exitf(c.Err, ExitRefused, "h7 decision: bad JSON: %v", err)
 				}
 				if *file == "" && len(issues) >= decisionLimit {
-					fmt.Fprintf(c.Err, "h7 decision: gh returned %d issues, the limit: older ones may be missing\n", len(issues))
+					xfp(c.Err, "h7 decision: gh returned %d issues, the limit: older ones may be missing\n", len(issues))
 				}
 				lines := findDecision(issues, pos[0])
 				if len(lines) == 0 {

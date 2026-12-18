@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"halo720/tools/ratchet"
@@ -104,7 +103,7 @@ func short(sha string) string {
 func (r *Report) Text(verbose bool) string {
 	var b strings.Builder
 	if r.Verdict == VRefused || (r.Verdict == VTool && len(r.Checks) == 0) || r.Message != "" {
-		return fmt.Sprintf("h7 %s: %s  %s\n", r.Command, r.Verdict, r.Message)
+		return xsp("h7 %s: %s  %s\n", r.Command, r.Verdict, r.Message)
 	}
 	skipped := 0
 	for _, c := range r.Checks {
@@ -119,7 +118,7 @@ func (r *Report) Text(verbose bool) string {
 			note = " (merge result " + short(r.Merged) + ")"
 		}
 	}
-	fmt.Fprintf(&b, "h7 %s: %s  base %s head %s%s  %d ran, %d skipped  %.1fs\n",
+	xfp(&b, "h7 %s: %s  base %s head %s%s  %d ran, %d skipped  %.1fs\n",
 		r.Command, r.Verdict, short(r.MergeBase), short(r.Head), note, len(r.Checks)-skipped, skipped, r.WallS)
 	for _, c := range r.Checks {
 		if verbose {
@@ -127,23 +126,23 @@ func (r *Report) Text(verbose bool) string {
 			if c.Verdict == VSkipped {
 				why = c.SkippedBecause
 			}
-			fmt.Fprintf(&b, "  %-12s %-7s %6.2fs wall %6.2fs cpu  %s\n", c.ID, c.Verdict, c.WallS, c.CPUS, why)
+			xfp(&b, "  %-12s %-7s %6.2fs wall %6.2fs cpu  %s\n", c.ID, c.Verdict, c.WallS, c.CPUS, why)
 		}
 		for _, l := range c.Info {
-			fmt.Fprintf(&b, "  %s\n", l)
+			xfp(&b, "  %s\n", l)
 		}
 		for _, f := range c.Findings {
 			loc := f.File
 			if f.Line > 0 {
-				loc = fmt.Sprintf("%s:%d", f.File, f.Line)
+				loc = xsp("%s:%d", f.File, f.Line)
 			}
 			if loc != "" {
 				loc += ": "
 			}
-			fmt.Fprintf(&b, "FAIL %s %s%s  fix: %s\n", c.ID, loc, f.Msg, f.Fix)
+			xfp(&b, "FAIL %s %s%s  fix: %s\n", c.ID, loc, f.Msg, f.Fix)
 		}
 		if c.Verdict == VTool {
-			fmt.Fprintf(&b, "TOOL %s %s  fix: install or repair the tool named\n", c.ID, c.ToolError)
+			xfp(&b, "TOOL %s %s  fix: install or repair the tool named\n", c.ID, c.ToolError)
 		}
 	}
 	return b.String()
@@ -180,5 +179,5 @@ func capTool(s string) string {
 	}
 	out := strings.Join(keep, "\n")
 	out = out[:min(len(out), toolMsgBytes)]
-	return fmt.Sprintf("%s\n... (%d of %d lines shown; the full log is in the build's own output: rerun the build with h7 build)", out, len(keep), len(lines))
+	return xsp("%s\n... (%d of %d lines shown; the full log is in the build's own output: rerun the build with h7 build)", out, len(keep), len(lines))
 }

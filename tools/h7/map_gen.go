@@ -310,7 +310,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		res.Source = "commit " + short
 		if files, err = mapSourceFromGit(ctx, rq.Root, man.Commit); err != nil {
 			first, _, _ := sxCut(err.Error(), "\n")
-			res.Notes = append(res.Notes, sxSf("commit %s is not in this repository (%v): the source is the working tree, which may differ from the xbe", short, first))
+			res.Notes = append(res.Notes, xsp("commit %s is not in this repository (%v): the source is the working tree, which may differ from the xbe", short, first))
 			files, err = mapSourceFromDisk(rq.Root)
 			res.Source = "the working tree of " + rq.Root + " (not the build's commit)"
 		}
@@ -359,7 +359,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 		slices.Sort(cands)
 		parts := make(sxStrs, len(cands))
 		for i, c := range cands {
-			parts[i] = sxSf("0x%08x", c)
+			parts[i] = xsp("0x%08x", c)
 		}
 		return cands[0], sxJoin(parts, "|")
 	}
@@ -579,7 +579,7 @@ func generateMap(ctx context.Context, rq mapReq) (*mapResult, error) {
 				slices.Sort(names)
 				more := ""
 				if len(names) > 12 {
-					more = sxSf(" and %d more", len(names)-12)
+					more = xsp(" and %d more", len(names)-12)
 					names = names[:12]
 				}
 				pf(&b, "| [%s](%s.md) | %d | %s%s |\n", o, o, m.out[o], mapCodeList(names), more)

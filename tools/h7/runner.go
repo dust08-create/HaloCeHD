@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -34,7 +33,7 @@ func runChecks(ctx context.Context, e *Env, ds []Decision) []CheckResult {
 	expired := expiredChecks()
 	for i, d := range ds { // a check Select picked by its diff or by Always expires; one named or under --all still runs
 		if d.Run && expired[d.Check.ID] && !d.Check.Core && (strings.HasPrefix(d.Because, "changed: ") || strings.HasPrefix(d.Because, "always runs: ")) {
-			ds[i].Run, ds[i].Because = false, fmt.Sprintf("expired: no FAIL in the last %d merge runs (D-proc-290); `h7 check %s` still runs it", expiryRuns, d.Check.ID)
+			ds[i].Run, ds[i].Because = false, xsp("expired: no FAIL in the last %d merge runs (D-proc-290); `h7 check %s` still runs it", expiryRuns, d.Check.ID)
 		}
 	}
 	needed := map[string]bool{}
@@ -90,7 +89,7 @@ func runOne(parent context.Context, e *Env, d Decision) CheckResult {
 	go func() {
 		defer func() {
 			if r := recover(); r != nil { // a bug in a check is a TOOL verdict, never a crash of the gate
-				done <- checkOut{nil, fmt.Errorf("check panicked: %v", r)}
+				done <- checkOut{nil, xef("check panicked: %v", r)}
 			}
 		}()
 		fs, err := c.Run(ctx, e)
@@ -108,7 +107,7 @@ func runOne(parent context.Context, e *Env, d Decision) CheckResult {
 	}
 	switch {
 	case o.err != nil && parent.Err() != nil:
-		res.Verdict, res.ToolError = VTool, fmt.Sprintf("the whole gate passed its %.0f s limit, so this check was cancelled", gateTimeout.Seconds())
+		res.Verdict, res.ToolError = VTool, xsp("the whole gate passed its %.0f s limit, so this check was cancelled", gateTimeout.Seconds())
 	case o.err != nil:
 		res.Verdict, res.ToolError = VTool, capTool(o.err.Error())
 	case len(o.fs) > 0:

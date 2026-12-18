@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -105,7 +104,7 @@ func untar(r io.Reader, dest string) error {
 		}
 		name := filepath.Join(dest, filepath.FromSlash(h.Name))
 		if rel, err := filepath.Rel(dest, name); err != nil || strings.HasPrefix(rel, "..") {
-			return fmt.Errorf("tar entry outside the destination: %s", h.Name)
+			return xef("tar entry outside the destination: %s", h.Name)
 		}
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			return err
@@ -137,15 +136,15 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 	root := absSlash(e.Root)
 	r, err := LoadRecipe(filepath.Join(root, "src", "recipe"))
 	if err != nil {
-		return nil, fmt.Errorf("the recipe does not load: %v", err)
+		return nil, xef("the recipe does not load: %v", err)
 	}
 	stock, err := os.ReadFile(stockXBEPath(root))
 	if err != nil {
-		return nil, fmt.Errorf("the stock xbe is missing (the stock xbe under base/ is local only; H7_BASE_XBE names another copy): %v", err)
+		return nil, xef("the stock xbe is missing (the stock xbe under base/ is local only; H7_BASE_XBE names another copy): %v", err)
 	}
 	st := &buildStage{Recipe: r, Root: root, Stock: stock, StockSHA: sha256hex(stock)}
 	if st.StockSHA != r.Image.StockSHA {
-		return nil, fmt.Errorf("base xbe is not stock NTSC 1.0 (sha256 %s)", st.StockSHA)
+		return nil, xef("base xbe is not stock NTSC 1.0 (sha256 %s)", st.StockSHA)
 	}
 	tc := newToolchain(r, os.LookupEnv)
 	specs, err := resolveFlavours(r, &buildArgs{}, root, gateTag, tc)
@@ -162,7 +161,7 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 	g := st.Head[0].sp.snapshot(ctx)
 	dirty := g.why != ""
 	if dirty && e.Mode == ModeGate {
-		return nil, fmt.Errorf("the tree is not clean: %s", firstLines(g.why, 3))
+		return nil, xef("the tree is not clean: %s", firstLines(g.why, 3))
 	}
 	cache := openCache()
 
@@ -180,9 +179,9 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 			baseG = &gitState{commit: e.MergeBase, treeID: mbTree}
 			st.Base = &flavBuild{Name: "release@main"}
 			if err := e.extractPaths(ctx, e.MergeBase, baseTmp, "src/recipe"); err != nil {
-				st.Base.Err = fmt.Errorf("the recipe of the merge base: %v", err)
+				st.Base.Err = xef("the recipe of the merge base: %v", err)
 			} else if br, err := LoadRecipe(filepath.Join(baseTmp, "src", "recipe")); err != nil {
-				st.Base.Err = fmt.Errorf("the recipe of the merge base does not load: %v", err)
+				st.Base.Err = xef("the recipe of the merge base does not load: %v", err)
 			} else if sp, err := resolve(&buildArgs{}, br, absSlash(baseTmp), "release", gateTag); err != nil {
 				st.Base.Err = err
 			} else {
@@ -191,7 +190,7 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 			}
 		}
 	} else {
-		st.Base = &flavBuild{Name: "release@main", Err: fmt.Errorf("the merge base %s has no src/", short(e.MergeBase))}
+		st.Base = &flavBuild{Name: "release@main", Err: xef("the merge base %s has no src/", short(e.MergeBase))}
 	}
 
 	var wg sync.WaitGroup
@@ -257,7 +256,7 @@ func (fb *flavBuild) how() string {
 	if fb.Cached {
 		return "cached"
 	}
-	return fmt.Sprintf("built in %.1fs", fb.Wall.Seconds())
+	return xsp("built in %.1fs", fb.Wall.Seconds())
 }
 
 // buildCode are the files that make the image bytes besides src/ (the recipe and the kernel pin are under src/recipe): a

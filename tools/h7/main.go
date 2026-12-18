@@ -4,7 +4,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -37,7 +36,7 @@ func realMain(args []string, out, errw io.Writer) int {
 	}
 	cmd := registry[args[0]]
 	if cmd == nil {
-		fmt.Fprintf(errw, "h7: unknown command %q\n(see: h7 help)\n", args[0])
+		xfp(errw, "h7: unknown command %q\n(see: h7 help)\n", args[0])
 		return ExitRefused
 	}
 	fs := newCmdFlags(cmd)
@@ -51,7 +50,7 @@ func realMain(args []string, out, errw io.Writer) int {
 		printCmdHelp(out, cmd, fs)
 		return ExitPass
 	case err != nil:
-		fmt.Fprintf(errw, "h7 %s: %v\n(see: h7 help %s)\n", cmd.Name, err, cmd.Name)
+		xfp(errw, "h7 %s: %v\n(see: h7 help %s)\n", cmd.Name, err, cmd.Name)
 		return ExitRefused
 	}
 	return run(c, pos)
