@@ -7,6 +7,7 @@ u32 ep_wd_en;         /* opt-in default 0 until Slice 1b hardware probes pass */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
 struct h7_epwd_mailbox g_h7_epwd_mb;
+struct h7_epwd_status g_h7_epwd_stat;
 
 static void ep_wd_barrier(void) { __asm__ volatile("" ::: "memory"); }
 
@@ -149,6 +150,75 @@ u32 ep_wd_boot_check(struct h7_epwd_mailbox *m, u32 ac3_active, u32 now_ms,
 void ep_wd_pet(u32 frame, u32 stage, u32 now_ms)
 {
     ep_wd_pet_mb(&g_h7_epwd_mb, frame, stage, now_ms);
+}
+
+void ep_wd_stat_sync(const struct h7_epwd_mailbox *m)
+{
+    if (!m) return;
+    g_h7_epwd_stat.state = m->ep_state;
+    g_h7_epwd_stat.cmd = m->cmd;
+    g_h7_epwd_stat.seq = m->seq;
+    g_h7_epwd_stat.frame = m->frame;
+    g_h7_epwd_stat.stage = m->stage;
+    g_h7_epwd_stat.last_kick_ms = m->last_kick_ms;
+    g_h7_epwd_stat.timeout_ms = m->timeout_ms;
+    g_h7_epwd_stat.ep_ticks = m->ep_ticks;
+}
+
+u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
+                       u32 ac3_active, u32 apu_busy_mask, u32 now_ms)
+{
+    if (!m) return 0u;
+    if (!ep_wd_dsp_check_ac3_safe(ac3_active, apu_busy_mask)) {
+        ep_wd_init(m, 1u, now_ms);
+        g_h7_epwd_stat.ac3_skips++;
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+    if (!ep_wd_en) {
+        ep_wd_init(m, 0u, now_ms);
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+    if (!ep_wd_dsp_validate(dsp)) {
+        ep_wd_disarm_mb(m);
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+    ep_wd_init(m, 0u, now_ms);
+    g_h7_epwd_stat.dsp_loaded = 1u;
+    g_h7_epwd_stat.dsp_live_ok = (dsp->flags & H7_EPWD_DSP_FLAG_LIVE_OK) ? 1u : 0u;
+    ep_wd_stat_sync(m);
+    return 1u;
+}
+
+u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req)
+{
+    if (out_reset_req) *out_reset_req = 0u;
+    if (!m || !ep_wd_en || !ep_wd_valid(m)) return 0u;
+    if (m->ep_state != EPWD_ST_ARMED && m->ep_state != EPWD_ST_PAUSED) return 0u;
+    if (!ep_wd_timed_out(now_ms, m->last_kick_ms, m->timeout_ms)) return 0u;
+    m->magic = 0u;
+    ep_wd_barrier();
+    m->fired_seq = m->seq;
+    m->fired_frame = m->frame;
+    m->fired_stage = m->stage;
+    m->fired_ms = now_ms;
+    m->ep_state = EPWD_ST_FIRED;
+    m->cmd = EPWD_CMD_DISARM;
+    m->timeout_ms = 0u;
+    ep_wd_st = EPWD_ST_FIRED;
+    g_h7_epwd_stat.faults++;
+    ep_wd_seal(m);
+    ep_wd_stat_sync(m);
+    if (out_reset_req) *out_reset_req = 1u;
+    return 1u;
 }
 
 #endif /* TELEM */

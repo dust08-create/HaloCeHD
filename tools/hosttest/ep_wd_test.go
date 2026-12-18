@@ -19,6 +19,7 @@ const epWdDriver = `
 #include <string.h>
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 #define TELEM 1
+@DSP@
 @HEADER@
 @IMPL@
 static int fails;
@@ -124,6 +125,60 @@ int main(void) {
 	memset(&mb, 0, sizeof mb);
 	eq("crc_zero52", ep_wd_crc32(&mb), 0xCC2B0FB0u);
 
+        /* 11. Slice 1b: DSP header validation */
+        {
+                struct h7_epwd_dsp_hdr bad = g_h7_epwd_dsp_stub;
+                u32 badw[2] = { 0x01000000u, 0u };
+                u32 reset_req = 0;
+                eq("dsp_stub_ok", ep_wd_dsp_validate(&g_h7_epwd_dsp_stub), 1);
+                eq("dsp_stub_not_live", g_h7_epwd_dsp_stub.flags & H7_EPWD_DSP_FLAG_LIVE_OK, 0);
+                bad.crc32 ^= 1u;
+                eq("dsp_bad_crc", ep_wd_dsp_validate(&bad), 0);
+                bad = g_h7_epwd_dsp_stub; bad.word_count = 0;
+                eq("dsp_bad_cnt0", ep_wd_dsp_validate(&bad), 0);
+                bad = g_h7_epwd_dsp_stub; bad.word_count = H7_EPWD_DSP_MAX_WORDS + 1u;
+                eq("dsp_bad_cntmax", ep_wd_dsp_validate(&bad), 0);
+                bad = g_h7_epwd_dsp_stub; bad.words = badw; bad.crc32 = ep_wd_dsp_words_crc32(badw, 2);
+                eq("dsp_bad_24bit", ep_wd_dsp_validate(&bad), 0);
+
+                /* 12. Slice 1b: ep_wd_arm_with_dsp off / AC3_SKIP / busy APU / armed */
+                memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+                ep_wd_en = 0;
+                eq("arm_dsp_off", ep_wd_arm_with_dsp(&mb, &g_h7_epwd_dsp_stub, 0, 0, 1000), 0);
+                eq("arm_dsp_off_st", mb.ep_state, EPWD_ST_IDLE);
+                eq("arm_dsp_off_ld", g_h7_epwd_stat.dsp_loaded, 0);
+
+                ep_wd_en = 1;
+                eq("arm_dsp_ac3", ep_wd_arm_with_dsp(&mb, &g_h7_epwd_dsp_stub, 1, 0, 1000), 0);
+                eq("arm_dsp_ac3_st", mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("arm_dsp_ac3_cnt", g_h7_epwd_stat.ac3_skips, 1);
+
+                eq("arm_dsp_busy", ep_wd_arm_with_dsp(&mb, &g_h7_epwd_dsp_stub, 0, 1, 1000), 0);
+                eq("arm_dsp_busy_st", mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("arm_dsp_busy_cnt", g_h7_epwd_stat.ac3_skips, 2);
+
+                eq("arm_dsp_ok", ep_wd_arm_with_dsp(&mb, &g_h7_epwd_dsp_stub, 0, 0, 1000), 1);
+                eq("arm_dsp_ok_st", mb.ep_state, EPWD_ST_ARMED);
+                eq("arm_dsp_ok_ld", g_h7_epwd_stat.dsp_loaded, 1);
+                eq("arm_dsp_ok_live", g_h7_epwd_stat.dsp_live_ok, 0);
+
+                /* 13. Slice 1b: timeout transition latches fault + reset request */
+                ep_wd_pet_mb(&mb, 77, 9, 1500);
+                eq("poll_early", ep_wd_poll_timeout(&mb, 6499, &reset_req), 0);
+                eq("poll_early_req", reset_req, 0);
+                eq("poll_fire", ep_wd_poll_timeout(&mb, 6500, &reset_req), 1);
+                eq("poll_fire_req", reset_req, 1);
+                eq("poll_fire_st", mb.ep_state, EPWD_ST_FIRED);
+                eq("poll_fire_valid", ep_wd_valid(&mb), 1);
+                eq("poll_fire_seq", mb.fired_seq, 1);
+                eq("poll_fire_frame", mb.fired_frame, 77);
+                eq("poll_fire_stage", mb.fired_stage, 9);
+                eq("poll_fire_ms", mb.fired_ms, 6500);
+                eq("poll_fire_cnt", g_h7_epwd_stat.faults, 1);
+                eq("poll_repeat", ep_wd_poll_timeout(&mb, 9000, &reset_req), 0);
+                eq("poll_repeat_req", reset_req, 0);
+        }
+
 	if (!fails) printf("TEST_EP_WD OK\n");
 	return fails ? 1 : 0;
 }
@@ -138,6 +193,10 @@ func TestEpWatchdog(t *testing.T) {
 		}
 	}
 	root := filepath.Join("..", "..")
+	dsp, err := os.ReadFile(filepath.Join(root, "src", "dev", "ep_wd_dsp.h"))
+	if err != nil {
+		t.Fatalf("read ep_wd_dsp.h: %v", err)
+	}
 	hdr, err := os.ReadFile(filepath.Join(root, "src", "dev", "ep_wd.h"))
 	if err != nil {
 		t.Fatalf("read ep_wd.h: %v", err)
@@ -146,7 +205,8 @@ func TestEpWatchdog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read ep_wd.c: %v", err)
 	}
-	src := strings.Replace(epWdDriver, "@HEADER@", string(hdr), 1)
+	src := strings.Replace(epWdDriver, "@DSP@", string(dsp), 1)
+	src = strings.Replace(src, "@HEADER@", strings.Replace(string(hdr), `#include "ep_wd_dsp.h"`, "", 1), 1)
 	src = strings.Replace(src, "@IMPL@", strings.Replace(string(impl), `#include "ep_wd.h"`, "", 1), 1)
 	dir := t.TempDir()
 	cpath := filepath.Join(dir, "ep_wd_test.c")
