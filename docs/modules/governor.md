@@ -12,13 +12,14 @@ Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 `gov_meter`, `gov_ph`, `gov_slack_us`, lever registry `lr_ord` and per-window decisions are governor data.
 D3D wait 0x1882D0, vblank 0x181170 and Halo Sleep 0x12EBB are metered by the wait wrappers (`src/asm/47_waits_limiter.asm`).
 
-Files: `src/gov_contract.h` (#477 Backbone Phase B4a: standalone governor lever & plan contract types, header-only, not yet wired in), `src/asm/42_gov_glue_ab.asm`, `src/asm/47_waits_limiter.asm`, `src/asm/53_cpu_levers.asm`, `src/gov.c`, `src/playtest/pt_rate.c`.
+Files: `src/gov_contract.h` (#477 Backbone Phase B4a2: standalone governor lever & plan contract types, header-only, not yet wired in), `src/asm/42_gov_glue_ab.asm`, `src/asm/47_waits_limiter.asm`, `src/asm/53_cpu_levers.asm`, `src/gov.c`, `src/playtest/pt_rate.c`.
 
-Rating builds (#330, D-arch-95 slice A, `src/playtest/pt_rate.c`, owned here as the governor's owner-test harness; owner-test playtest / dev only): `H720_RATE=rad|dec|res|shd|geaa|ip|ptl|tl|ai` (the `--rate LEVER` flag of `h7 build`, never in the manifest; tag `r330<lever>o`, flavour suffix after it) compiles `RATE_LEV` and gives one build per lever. It reuses the shadows owner path: `shb_tick` takes the two A/B pad slots at boot, BACK + D-pad RIGHT = the lever one reduction step down, BACK + LEFT = one up, clamped 0..max; the boot-active label reads `RATE <lever> step n/max`. `rate_apply` runs after every `gov_frame_core` and writes every level the asm reads: the rated lever = the owner's step, all other levers 0 (full quality), so the governor still measures but cannot move anything. RES needs DYNAMIC RESOLUTION (max 0 otherwise, label says so); IP has no governor steps (CL_IP retired), its two steps are on / off. Release and every other flavour: +0 B (no define). Check: `emu_rate` (real `gov_step` + `shb_tick`). Not documented: the owner's ratings (recorded on #330).
+Rating builds (#330, D-arch-95 slice A, `src/playtest/pt_rate.c`, owned here as the governor's owner-test harness; owner-test playtest / dev only): `H720_RATE=rad|dec|res|shd|geaa|ip|ptl|tl|ai` (the `--rate LEVER` flag of `h7 build`, never in the manifest; tag `r330<lever>o`, flavour suffix after it) compiles `RATE_LEV` and gives one build per lever. It reuses the shadows owner path: `shb_tick` takes the two A/B pad slots at boot, BACK + D-pad RIGHT = the lever one reduction step down, BACK + LEFT = one up, clamped 0..max; the boot-active label reads `RATE <lever> step n/max`. `rate_apply` runs after every `gov_frame_core` and writes every level the asm reads: the rated lever = the owner's step, all other levers 0 (full quality), so the governor still measures but cannot move anything. RES needs DYNAMIC RESOLUTION (max 0 otherwise, label says so); IP has no governor steps (CL_IP retired; `frame`-owned, rated on/off only, not a governor lever), its two steps are on / off. Release and every other flavour: +0 B (no define). Check: `emu_rate` (real `gov_step` + `shb_tick`). Not documented: the owner's ratings (recorded on #330).
 
 
 ## Does NOT own
 
+Interpolation (`ip`, 60fps) is NOT governed: it stays purely `frame`-owned (`src/interp.c`) plus MOD OPTIONS, with zero governor coupling, and is never auto-shed (auto-shedding it causes jarring jitter).
 A separate deadline scheduler is the required architecture, not another name for this governor.
 Feature eligibility, memory placement and the user’s culler enable remain with their owners (`sb_obj`, `ar_place`, `GL_OCC`).
 
@@ -45,7 +46,22 @@ Per-frame GPU work: measurement and feature levers are scene dependent; a fixed 
 
 ## Design
 
-`src/gov_contract.h` (#477 Backbone Phase B4a, [backbone.md](backbone.md) §3.5) pins the standalone, header-only canonical `governor` contract types ahead of the Phase B4b ASM glue collapse: `gov_lever_id_t` (matching `H720_RATE`: `rad|dec|res|shd|geaa|ip|ptl|tl|ai`, `GOV_LEVER_COUNT == 9`), `gov_shed_reason_t` (`none`, `gpu_bound`, `cpu_bound`, `mem_pressure`, `owner_cap`), `gov_lever_cfg_t` (16 B, align 4), and `gov_plan_t` (168 B, align 4 — the single `const gov_plan_t *` struct Phase B4b's `42_gov_glue_ab.asm`, `47_waits_limiter.asm`, and `53_cpu_levers.asm` will read instead of scattered globals). Owner visual/gameplay lever weights remain tunable via `gov_lever_cfg_t.visual_weight` and `gov_lever_cfg_t.gameplay_weight` (never hardcoded in the header), and `owner_max_step` bounds the governor to owner menu settings (§4.2). Layouts are pinned with `_Static_assert` for exact ASM byte offsets; fail-closed helpers (`gov_lever_cfg_valid`, `gov_plan_valid`, `gov_plan_is_shedding`) enforce bounds and `reserved == 0` (§5). Header-only and not yet wired into release code (`0 B` release/playtest/dev); host-tested by `tools/hosttest/gov_contract_test.go`.
+`src/gov_contract.h` (#477 Backbone Phase B4a2, [backbone.md](backbone.md) §3.5) pins the standalone, header-only canonical `governor` contract types ahead of the Phase B4b ASM glue collapse, simplified to the owner-ratified 2026-12-18 8-lever emergent spec: `gov_lever_id_t` (the 8 active sheddable levers `dec|ptl|shd|rad|tl|geaa|res|ai`, `GOV_LEVER_COUNT == 8`; `ip` is not a governor lever, see Does NOT own), `gov_shed_reason_t` (`none`, `gpu_bound`, `cpu_bound`, `mem_pressure`), `gov_lever_cfg_t` (16 B, align 4), and `gov_plan_t` (152 B, align 4 — the single `const gov_plan_t *` struct Phase B4b's `42_gov_glue_ab.asm`, `47_waits_limiter.asm`, and `53_cpu_levers.asm` will read instead of scattered globals). There are no artificial `never`/`light`/`allow` cap tiers and no owner-cap shed reason: shed depth and order are purely emergent from each lever's measured rolling 3-frame median cost (`gov_lever_cfg_t.est_saving_us`) against target CPU (targeting N+1) / GPU headroom, weighted by the owner's visual (`v`, 0–5) and gameplay (`g`, 0–5) impact scores below (`gov_lever_cfg_t.visual_weight`/`gameplay_weight`, validated to 0–5); `max_step` is only the lever's natural hardware/menu step count. Layouts are pinned with `_Static_assert` for exact ASM byte offsets; fail-closed helpers (`gov_lever_cfg_valid`, `gov_plan_valid`, `gov_plan_is_shedding`) enforce bounds and `reserved == 0` (§5). Header-only and not yet wired into release code (`0 B` release/playtest/dev); host-tested by `tools/hosttest/gov_contract_test.go`.
+
+Owner-ratified lever impact weights (2026-12-18):
+
+| Lever | `v` (visual) | `g` (gameplay) | Meaning |
+| :--- | ---: | ---: | :--- |
+| `dec` | 1 | 0 | Decals |
+| `ptl` | 2 | 1 | Particles |
+| `shd` | 2 | 1 | Dynamic shadows |
+| `rad` | 3 | 2 | Radial / draw distance |
+| `tl` | 4 | 2 | Transparency / dynamic lights |
+| `geaa` | 4 | 1 | Edge AA (`D-arch-1` protects required AA) |
+| `res` | 5 | 2 | Dynamic render resolution |
+| `ai` | 0 | 5 | AI / CPU tick work |
+
+`ip` (60fps interpolation) is NOT governed (`frame`-owned only, above); shed order is emergent from rolling 3-frame median `est_saving_us` vs. CPU (N+1) / GPU headroom weighted by `(v, g)`, not a fixed tier order.
 
 Control uses CPU busy time after waits and a completed GPU span, not an assumed clock ratio (`gov_frame`). A window judges the bottleneck, changes a lever and verifies the change on its own measured effect (`gov_frame`, `lr_ord`). Resolution uses a learned pixel-bound share and measured GPU-limit evidence (`gr_F`, `gov_gpu_evidence`). Low-resolution FX should shed before main resolution; a reserved/unimplemented lever is not evidence that its saving exists (`lr_ord`, `GL_RES`).
 Architectural contract: scheduling places work and switches execution paths first; governor reduces only work that placement cannot fit. Share costs and the pass/lever registry. Existing `gov.c` still contains path-selection policy and is a legacy combined controller, so this documentation does not invent a scheduler source module.

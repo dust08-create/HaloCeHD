@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// #477 Backbone Phase B4a: host test for src/gov_contract.h, the
+// #477 Backbone Phase B4a2: host test for src/gov_contract.h, the
 // standalone `governor` lever & plan contract header (backbone.md §3.5).
 // Compiles a small C harness against the real header with the strict
 // layer flags and verifies pinned layout sizes/offsets (for Phase B4b
@@ -35,7 +35,6 @@ static uint32_t lev_tag(gov_lever_id_t v) {
 	case GOV_LEV_RES: return 12;
 	case GOV_LEV_SHD: return 13;
 	case GOV_LEV_GEAA: return 14;
-	case GOV_LEV_IP: return 15;
 	case GOV_LEV_PTL: return 16;
 	case GOV_LEV_TL: return 17;
 	case GOV_LEV_AI: return 18;
@@ -48,18 +47,17 @@ static uint32_t shed_tag(gov_shed_reason_t v) {
 	case GOV_SHED_GPU_BOUND: return 31;
 	case GOV_SHED_CPU_BOUND: return 32;
 	case GOV_SHED_MEM_PRESSURE: return 33;
-	case GOV_SHED_OWNER_CAP: return 34;
 	}
 	return 0;
 }
 static gov_lever_cfg_t good_cfg(uint8_t id) {
 	gov_lever_cfg_t c;
 	c.lever_id = id;
-	c.owner_max_step = 3;
+	c.max_step = 3;
 	c.current_step = 0;
 	c.shed_reason = (uint8_t)GOV_SHED_NONE;
-	c.visual_weight = 100;
-	c.gameplay_weight = 50;
+	c.visual_weight = 1;
+	c.gameplay_weight = 0;
 	c.est_saving_us = 400;
 	c.flags = 0;
 	return c;
@@ -87,11 +85,11 @@ int main(void) {
 
 	/* layout: sizes, alignments, pinned ASM-readable offsets */
 	eq("cfg_sz", (uint32_t)sizeof(gov_lever_cfg_t), 16);
-	eq("plan_sz", (uint32_t)sizeof(gov_plan_t), 168);
+	eq("plan_sz", (uint32_t)sizeof(gov_plan_t), 152);
 	eq("cfg_align", (uint32_t)_Alignof(gov_lever_cfg_t), 4);
 	eq("plan_align", (uint32_t)_Alignof(gov_plan_t), 4);
 	eq("cfg_id_off", (uint32_t)offsetof(gov_lever_cfg_t, lever_id), 0);
-	eq("cfg_max_off", (uint32_t)offsetof(gov_lever_cfg_t, owner_max_step), 1);
+	eq("cfg_max_off", (uint32_t)offsetof(gov_lever_cfg_t, max_step), 1);
 	eq("cfg_cur_off", (uint32_t)offsetof(gov_lever_cfg_t, current_step), 2);
 	eq("cfg_reason_off", (uint32_t)offsetof(gov_lever_cfg_t, shed_reason), 3);
 	eq("cfg_vis_off", (uint32_t)offsetof(gov_lever_cfg_t, visual_weight), 4);
@@ -110,35 +108,43 @@ int main(void) {
 	eq("plan_levers_off", (uint32_t)offsetof(gov_plan_t, levers), 24);
 
 	/* enum values are dense from 0 and switches cover every arm */
-	eq("lev_count", (uint32_t)GOV_LEVER_COUNT, 9);
+	eq("lev_count", (uint32_t)GOV_LEVER_COUNT, 8);
 	eq("lev_rad", (uint32_t)GOV_LEV_RAD, 0);
-	eq("lev_ai", (uint32_t)GOV_LEV_AI, 8);
+	eq("lev_ptl", (uint32_t)GOV_LEV_PTL, 5);
+	eq("lev_tl", (uint32_t)GOV_LEV_TL, 6);
+	eq("lev_ai", (uint32_t)GOV_LEV_AI, 7);
 	eq("shed_none", (uint32_t)GOV_SHED_NONE, 0);
-	eq("shed_owner", (uint32_t)GOV_SHED_OWNER_CAP, 4);
+	eq("shed_mem", (uint32_t)GOV_SHED_MEM_PRESSURE, 3);
 	eq("lev_tag", lev_tag(GOV_LEV_SHD), 13);
 	eq("shed_tag", shed_tag(GOV_SHED_MEM_PRESSURE), 33);
 
 	/* valid lever cfg shapes */
 	c = good_cfg((uint8_t)GOV_LEV_RES);
 	eq("cfg_valid_full", (uint32_t)gov_lever_cfg_valid(&c), 1);
-	c.current_step = c.owner_max_step;
+	c.current_step = c.max_step;
 	c.shed_reason = (uint8_t)GOV_SHED_GPU_BOUND;
 	eq("cfg_valid_at_max", (uint32_t)gov_lever_cfg_valid(&c), 1);
 	c = good_cfg((uint8_t)GOV_LEV_AI);
-	c.owner_max_step = 0; c.current_step = 0;
-	c.shed_reason = (uint8_t)GOV_SHED_OWNER_CAP;
-	eq("cfg_valid_owner_zero", (uint32_t)gov_lever_cfg_valid(&c), 1);
+	c.max_step = 0; c.current_step = 0;
+	c.visual_weight = 0; c.gameplay_weight = 5;
+	eq("cfg_valid_max_zero", (uint32_t)gov_lever_cfg_valid(&c), 1);
 
 	/* fail-closed lever cfg shapes */
 	eq("cfg_null", (uint32_t)gov_lever_cfg_valid(NULL), 0);
 	c = good_cfg((uint8_t)(GOV_LEV_AI + 1));
 	eq("cfg_id_oob", (uint32_t)gov_lever_cfg_valid(&c), 0);
 	c = good_cfg((uint8_t)GOV_LEV_DEC);
-	c.shed_reason = (uint8_t)(GOV_SHED_OWNER_CAP + 1);
+	c.shed_reason = (uint8_t)(GOV_SHED_MEM_PRESSURE + 1);
 	eq("cfg_reason_oob", (uint32_t)gov_lever_cfg_valid(&c), 0);
 	c = good_cfg((uint8_t)GOV_LEV_PTL);
-	c.current_step = c.owner_max_step + 1;
+	c.current_step = c.max_step + 1;
 	eq("cfg_step_gt_max", (uint32_t)gov_lever_cfg_valid(&c), 0);
+	c = good_cfg((uint8_t)GOV_LEV_RES);
+	c.visual_weight = 6;
+	eq("cfg_visual_oob", (uint32_t)gov_lever_cfg_valid(&c), 0);
+	c = good_cfg((uint8_t)GOV_LEV_AI);
+	c.gameplay_weight = 6;
+	eq("cfg_gameplay_oob", (uint32_t)gov_lever_cfg_valid(&c), 0);
 
 	/* valid plan shapes */
 	p = good_plan();
@@ -161,7 +167,7 @@ int main(void) {
 	eq("plan_null_shed", (uint32_t)gov_plan_is_shedding(NULL), 0);
 	p = good_plan(); p.reserved = 1;
 	eq("plan_reserved_nz", (uint32_t)gov_plan_valid(&p), 0);
-	p = good_plan(); p.active_shed_reason = (uint8_t)(GOV_SHED_OWNER_CAP + 1);
+	p = good_plan(); p.active_shed_reason = (uint8_t)(GOV_SHED_MEM_PRESSURE + 1);
 	eq("plan_reason_oob", (uint32_t)gov_plan_valid(&p), 0);
 	p = good_plan(); p.lever_count = (uint8_t)(GOV_LEVER_COUNT + 1);
 	eq("plan_lcnt_oob", (uint32_t)gov_plan_valid(&p), 0);
@@ -169,7 +175,7 @@ int main(void) {
 	eq("plan_half_res_h", (uint32_t)gov_plan_valid(&p), 0);
 	p = good_plan(); p.res_target_w = 0;
 	eq("plan_half_res_w", (uint32_t)gov_plan_valid(&p), 0);
-	p = good_plan(); p.levers[1].current_step = p.levers[1].owner_max_step + 1;
+	p = good_plan(); p.levers[1].current_step = p.levers[1].max_step + 1;
 	eq("plan_bad_lever", (uint32_t)gov_plan_valid(&p), 0);
 	eq("plan_bad_lever_not_shed", (uint32_t)gov_plan_is_shedding(&p), 0);
 
