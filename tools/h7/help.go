@@ -12,10 +12,7 @@ import (
 const exitHelp = "Exit: 0 PASS, 1 FAIL, 2 REFUSED (nothing judged), 4 TOOL (a needed tool is missing, or the whole gate passed 600 s)."
 
 func printRootHelp(w io.Writer) {
-	fmt.Fprintln(w, "h7 - the Halo720 gate. One verdict line, then one line per failure with its fix. h7 help COMMAND gives the details.")
-	fmt.Fprintln(w, "Author pass: h7 check (working tree, only the checks the diff selects). Merge verdict: h7 gate (committed HEAD, dirty tracked tree refused).")
-	fmt.Fprintln(w, exitHelp)
-	fmt.Fprintln(w, "\ncommands")
+	fmt.Fprintf(w, "h7 - the Halo720 gate. One verdict line, then one line per failure with its fix. h7 help COMMAND gives the details.\nAuthor pass: h7 check (working tree, only the checks the diff selects). Merge verdict: h7 gate; land PR: h7 merge (never gh pr merge).\n%s\n\ncommands\n", exitHelp)
 	for _, n := range sortedNames() {
 		fmt.Fprintf(w, "  %-8s %s\n", n, registry[n].Short)
 	}
@@ -23,8 +20,7 @@ func printRootHelp(w io.Writer) {
 	for _, c := range checks {
 		fmt.Fprintf(w, "  %-13s %s\n", c.ID, c.Short)
 	}
-	fmt.Fprintln(w, "\nflags (check and gate): -C DIR repo, --base REF (default origin/main), --json, -v one line per check, --all run every check.")
-	fmt.Fprintln(w, "Install: go build -o toolchain/bin/h7.exe ./tools/h7   Test: go test ./tools/h7/...")
+	fmt.Fprintln(w, "\nflags (check and gate): -C DIR repo, --base REF (default origin/main), --json, -v one line per check, --all run every check.\nInstall: go build -o toolchain/bin/h7.exe ./tools/h7   Test: go test ./tools/h7/...")
 }
 
 func newCmdFlags(cmd *Cmd) *flag.FlagSet {

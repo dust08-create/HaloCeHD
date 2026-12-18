@@ -33,8 +33,9 @@ type Ctx struct {
 	Timeout  time.Duration
 	Bind     string
 	Out, Err io.Writer
-	Detail   string // set by the command: one short phrase for the log line
-	BootNote string // set when the console restarted since xbx last looked
+	// Detail is set by the command (one short phrase for the log line); BootNote is set
+	// when the console restarted since xbx last looked.
+	Detail, BootNote string
 }
 
 // Cmd is one command: one file registers one of these from init().
@@ -54,8 +55,6 @@ type Cmd struct {
 
 var registry = map[string]*Cmd{}
 
-// removedMsg is main's refusal for a Removed command (#733 removed the console watchdog,
-// boot guard, crash and launch code; the owner deploys by FTP until a redesign).
 func setOf(words ...string) map[string]bool {
 	m := map[string]bool{}
 	for _, w := range words {
@@ -64,10 +63,11 @@ func setOf(words ...string) map[string]bool {
 	return m
 }
 
+// removedMsg is main's refusal for a Removed command (#733; deploy by FTP).
 const removedMsg = "unavailable: removed by #733 (the console's watchdog, boot guard, crash and launch code is gone); deploy by FTP"
 
 func register(c *Cmd) {
-	if _, dup := registry[c.Name]; dup {
+	if registry[c.Name] != nil {
 		panic("xbx: command registered twice: " + c.Name)
 	}
 	registry[c.Name] = c
@@ -113,16 +113,12 @@ func (c *Ctx) Emit(v any, text string) {
 			return
 		}
 		var ind bytes.Buffer
-		if json.Indent(&ind, withBootNote(b, c.BootNote), "", "  ") == nil {
-			b = ind.Bytes()
-		}
+		json.Indent(&ind, withBootNote(b, c.BootNote), "", "  ")
+		b = ind.Bytes()
 		fmt.Fprintf(c.Out, "%s\n", b)
 		return
 	}
-	if !strings.HasSuffix(text, "\n") {
-		text += "\n"
-	}
-	fmt.Fprint(c.Out, text)
+	fmt.Fprintln(c.Out, strings.TrimSuffix(text, "\n"))
 }
 
 func (c *Ctx) errOut(code int, m M, msg string) int {
@@ -150,7 +146,7 @@ func (c *Ctx) Refuse(code, msg string, extra ...M) int {
 	for _, e := range extra {
 		maps.Copy(m, e)
 	}
-	return c.errOut(ExitRefused, m, fmt.Sprintf("refused (%s): %s", code, msg))
+	return c.errOut(ExitRefused, m, "refused ("+code+"): "+msg)
 }
 
 // RefuseErr reports a refusal with err's message.
