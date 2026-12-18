@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -69,7 +68,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 		h, _, err := s.X.Hello(stepDeadline(end))
 		if err == nil && h.Boot != old {
 			if wantTag != "" && h.Tag != wantTag {
-				return nil, fmt.Errorf("the console came back (boot id %08x) as build %q, not %q: it did not boot the image that was asked for", h.Boot, h.Tag, wantTag)
+				return nil, xef("the console came back (boot id %08x) as build %q, not %q: it did not boot the image that was asked for", h.Boot, h.Tag, wantTag)
 			}
 			s.Hello = h
 			writeBootLast(h.Boot)
@@ -86,7 +85,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 		}
 		time.Sleep(pause)
 	}
-	return nil, fmt.Errorf("the console did not say hello within %v after the request: %s: %w", limit, noHelloHint, errTimeout)
+	return nil, xef("the console did not say hello within %v after the request: %s: %w", limit, noHelloHint, errTimeout)
 }
 
 // Relaunch asks the console for a quick relaunch (H0, #764): it pokes the request cells of src/dev/rl.c
@@ -97,7 +96,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult, error) {
 	xbe = strings.ReplaceAll(xbe, "/", "\\") // the console's folders use backslashes
 	if len(xbe) >= relaunchNameMax {
-		return nil, fmt.Errorf("xbe name %q is %d bytes: the console's rl_name holds %d", xbe, len(xbe), relaunchNameMax-1)
+		return nil, xef("xbe name %q is %d bytes: the console's rl_name holds %d", xbe, len(xbe), relaunchNameMax-1)
 	}
 	if err := s.requireSlotFree(); err != nil {
 		return nil, err
@@ -113,7 +112,7 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 	var addr [5]uint32
 	for i, n := range []string{"rl_name", "rl_mask", "rl_drill", "rl_req", "rl_st"} {
 		if addr[i], err = sym(n); err != nil {
-			return nil, fmt.Errorf("%w (relaunch needs the dev build with src/dev/rl.c)", err)
+			return nil, xef("%w (relaunch needs the dev build with src/dev/rl.c)", err)
 		}
 	}
 	name := make([]byte, relaunchNameMax)
@@ -132,7 +131,7 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 	}
 	for i, st := range sts {
 		if st != 0 {
-			return nil, fmt.Errorf("the console refused the poke of %s: %s", []string{"rl_name", "rl_mask", "rl_drill", "rl_req"}[i], pokeStatusText(st))
+			return nil, xef("the console refused the poke of %s: %s", []string{"rl_name", "rl_mask", "rl_drill", "rl_req"}[i], pokeStatusText(st))
 		}
 	}
 	stuck := func() error {
@@ -142,7 +141,7 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 		}
 		st, e := le32(res[0].Data, 0), le32(res[1].Data, 0)
 		if st == 2 {
-			return fmt.Errorf("the console refused the relaunch (rl_st=2, rl_err=%d: %s)", e, relaunchErrText(e))
+			return xef("the console refused the relaunch (rl_st=2, rl_err=%d: %s)", e, relaunchErrText(e))
 		}
 		return nil
 	}
@@ -174,7 +173,7 @@ func (s *Session) waitFrames(res *BootResult, t0 time.Time) error {
 		st, _, err := s.X.Status(stepDeadline(end))
 		if err == nil {
 			if st.Boot != res.Hello.Boot {
-				return fmt.Errorf("the console rebooted again (boot id %08x -> %08x) before its frames were confirmed", res.Hello.Boot, st.Boot)
+				return xef("the console rebooted again (boot id %08x -> %08x) before its frames were confirmed", res.Hello.Boot, st.Boot)
 			}
 			if !have {
 				p0, have = st.Presents, true
@@ -187,7 +186,7 @@ func (s *Session) waitFrames(res *BootResult, t0 time.Time) error {
 		}
 		time.Sleep(framesPoll)
 	}
-	return fmt.Errorf("boot id %08x said hello %.1f s after the request but its Present counter did not advance within %v: the game is not drawing (hung while loading?): %w", res.Hello.Boot, res.Took.Seconds(), limit, errTimeout)
+	return xef("boot id %08x said hello %.1f s after the request but its Present counter did not advance within %v: the game is not drawing (hung while loading?): %w", res.Hello.Boot, res.Took.Seconds(), limit, errTimeout)
 }
 
 const relaunchNameMax = 48
@@ -236,7 +235,7 @@ func (s *Session) requireSlotFree() error {
 	cfg := s.Bulk
 	if _, err := s.X.RunJob(jobDf, 0, 0, nil, cfg, time.Now().Add(slotProbeWait)); err != nil {
 		if errors.Is(err, errBusySlot) {
-			return fmt.Errorf("an xw job (put, get, ...) holds the console's job slot; a reboot or launch would cut it off: wait for it (it ends after 60 s without progress) or finish it with the same command and --resume")
+			return xef("an xw job (put, get, ...) holds the console's job slot; a reboot or launch would cut it off: wait for it (it ends after 60 s without progress) or finish it with the same command and --resume")
 		}
 	}
 	return nil
@@ -260,7 +259,7 @@ func (s *Session) checkRelaunchTarget(xbe string) error {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("%s is not on the console (relative to the game root, D:\\): xbx put it first; nothing was sent", remote)
+		return xef("%s is not on the console (relative to the game root, D:\\): xbx put it first; nothing was sent", remote)
 	}
 	for _, dir := range relaunchLocalDirs {
 		local := filepath.Join(dir, path.Base(remote))
@@ -272,7 +271,7 @@ func (s *Session) checkRelaunchTarget(xbe string) error {
 			return cerr
 		}
 		if int64(size) != lsize || crc != lcrc {
-			return fmt.Errorf("%s on the console (size %d, crc32 %08x) differs from the local build %s (size %d, crc32 %08x): xbx put it again; nothing was sent", remote, size, crc, local, lsize, lcrc)
+			return xef("%s on the console (size %d, crc32 %08x) differs from the local build %s (size %d, crc32 %08x): xbx put it again; nothing was sent", remote, size, crc, local, lsize, lcrc)
 		}
 		break
 	}

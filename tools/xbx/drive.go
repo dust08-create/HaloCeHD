@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -62,7 +61,7 @@ var nameBad = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
 func shotPath(ticket, label, name, out string) (string, error) {
 	if out != "" {
 		if fi, err := os.Stat(out); err == nil && fi.IsDir() {
-			return "", fmt.Errorf("%s is a directory: want a file path", out)
+			return "", xef("%s is a directory: want a file path", out)
 		}
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return "", err
@@ -84,7 +83,7 @@ func shotPath(ticket, label, name, out string) (string, error) {
 	if ticket == "" {
 		ticket = "0"
 	}
-	n := fmt.Sprintf("xbx_%s_%s_%03d_%02d", ticket, now.Format("20060102_150405"), now.Nanosecond()/1e6, shotSeq.Add(1)%100)
+	n := xsp("xbx_%s_%s_%03d_%02d", ticket, now.Format("20060102_150405"), now.Nanosecond()/1e6, shotSeq.Add(1)%100)
 	if label != "" {
 		n += "_" + nameBad.ReplaceAllString(label, "_")
 	}
@@ -94,7 +93,7 @@ func shotPath(ticket, label, name, out string) (string, error) {
 // writePNG saves RGB bytes (rows top down) as a PNG.
 func writePNG(path string, w, h int, rgb []byte) error {
 	if len(rgb) < w*h*3 {
-		return fmt.Errorf("picture of %d bytes is short for %dx%d", len(rgb), w, h)
+		return xef("picture of %d bytes is short for %dx%d", len(rgb), w, h)
 	}
 	im := image.NewNRGBA(image.Rect(0, 0, w, h))
 	for i := range w * h {
@@ -126,7 +125,7 @@ func sizeCode(name string) (uint16, error) {
 	if c, ok := map[string]uint16{"": shotTiny, "tiny": shotTiny, "half": shotHalf, "full": shotFull}[name]; ok {
 		return c, nil
 	}
-	return 0, fmt.Errorf("size %q: want tiny (320x180), half (640x360) or full (1280x720)", name)
+	return 0, xef("size %q: want tiny (320x180), half (640x360) or full (1280x720)", name)
 }
 
 // StepOpts is one press / hold / shot round.
@@ -163,10 +162,10 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 	var padID, shotID uint32
 	if o.Pad != nil {
 		if o.Port < 0 || o.Port > 3 {
-			return nil, fmt.Errorf("port %d: want 0 to 3", o.Port)
+			return nil, xef("port %d: want 0 to 3", o.Port)
 		}
 		if o.Hold < 1 || o.Hold > 0xFFFF {
-			return nil, fmt.Errorf("hold %d Presents: want 1 to 65535", o.Hold)
+			return nil, xef("hold %d Presents: want 1 to 65535", o.Hold)
 		}
 		d, err := pm.encode(*o.Pad)
 		if err != nil {
@@ -186,7 +185,7 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 		es = append(es, qEntry{Frame: uint32(1 + o.Hold + o.Wait), ID: shotID, Kind: qkShot, Fl: qfRel, A: code, B: shotID})
 	}
 	if len(es) == 0 {
-		return nil, fmt.Errorf("nothing to do: no input and no shot")
+		return nil, xef("nothing to do: no input and no shot")
 	}
 	dl := s.Soon()
 	if _, err := s.X.Queue(es, dl); err != nil {
@@ -210,12 +209,12 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 		if padID != 0 && x.ID == padID {
 			padFrame = x.Frame
 			if x.St != 0 {
-				return nil, fmt.Errorf("the console refused the pad: %s", qResultText(qkPad, x.St))
+				return nil, xef("the console refused the pad: %s", qResultText(qkPad, x.St))
 			}
 		}
 	}
 	if r.St != 0 {
-		return nil, fmt.Errorf("the console's %s failed: %s", map[bool]string{true: "picture", false: "pad"}[shotID != 0], qResultText(qkShot, r.St))
+		return nil, xef("the console's %s failed: %s", map[bool]string{true: "picture", false: "pad"}[shotID != 0], qResultText(qkShot, r.St))
 	}
 	shot, presents, err := s.finishDrive(cfg, q, r, shotID != 0, padFrame+uint32(o.Hold), o.Done && padFrame != 0, o.Size, o.Label, o.Name, o.Out, ticket, t0, dl)
 	if err != nil {
@@ -228,7 +227,7 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, target uint32, waitRelease bool, size, label, name, out, ticket string, t0, dl time.Time) (*Shot, uint32, error) {
 	if hasShot {
 		if q.GID != r.Val || q.GBytes == 0 {
-			return nil, q.Presents, fmt.Errorf("the grab the console describes (id %d) is not this shot's (id %d)", q.GID, r.Val)
+			return nil, q.Presents, xef("the grab the console describes (id %d) is not this shot's (id %d)", q.GID, r.Val)
 		}
 		tf := time.Now()
 		buf, err := s.X.FetchGrab(q.GID, int(q.GBytes), s.Hello.BulkBS, cfg.Grab)

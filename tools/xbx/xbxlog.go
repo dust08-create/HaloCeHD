@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -68,7 +67,7 @@ func appendOnce(path, line string, timeout time.Duration) error {
 	case err := <-done:
 		return err
 	case <-time.After(timeout):
-		return fmt.Errorf("append stalled for %v", timeout)
+		return xef("append stalled for %v", timeout)
 	}
 }
 
@@ -94,7 +93,7 @@ func appendLog(e logEntry) error {
 		}
 		time.Sleep(gap)
 	}
-	return fmt.Errorf("log not written after %d tries: %v", n, err)
+	return xef("log not written after %d tries: %v", n, err)
 }
 
 func nowEntry(ticket, cmd string, exit int, wall time.Duration, detail string) logEntry {

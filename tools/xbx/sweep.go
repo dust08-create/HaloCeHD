@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -74,7 +73,7 @@ func (s *Session) RmTree(e LsEntry) error {
 	}
 	for _, x := range es { // nothing of a tree that holds a saves folder is deleted, not even the files around it: the caller reports it as left
 		if err := s.savesGuard(x.Path); err != nil {
-			return fmt.Errorf("left alone, not deleted: %w", err)
+			return xef("left alone, not deleted: %w", err)
 		}
 	}
 	sort.Slice(es, func(i, j int) bool { return len(es[i].Path) > len(es[j].Path) }) // deepest first
@@ -102,7 +101,7 @@ func (s *Session) rmNote(e LsEntry, dry bool, res *SweepResult) bool {
 		return true
 	}
 	if err := s.RmTree(e); err != nil {
-		res.Notes = append(res.Notes, fmt.Sprintf("%s: could not delete (%v)", e.Path, err))
+		res.Notes = append(res.Notes, xsp("%s: could not delete (%v)", e.Path, err))
 		return false
 	}
 	return true
@@ -132,7 +131,7 @@ func (s *Session) rotateDev(f DevFolder, es []LsEntry, maxEntries int, maxBytes 
 	for len(es) > 0 && (len(es) > maxEntries || (maxBytes > 0 && total > maxBytes)) {
 		i := slices.IndexFunc(es, func(e LsEntry) bool { return !sceneProtected(o.Protect, f, e) })
 		if i < 0 {
-			res.Notes = append(res.Notes, fmt.Sprintf("%s/%s is over its cap (%d entries) and every entry is a listed scene: nothing rotated; remove a scene you no longer need", devRoot, f.Name, f.Entries))
+			res.Notes = append(res.Notes, xsp("%s/%s is over its cap (%d entries) and every entry is a listed scene: nothing rotated; remove a scene you no longer need", devRoot, f.Name, f.Entries))
 			break
 		}
 		e := es[i]
@@ -150,11 +149,11 @@ func (s *Session) rotateDev(f DevFolder, es []LsEntry, maxEntries int, maxBytes 
 func (s *Session) MakeRoom(name string, count int, bytes int64, prot map[string]bool) (*SweepResult, error) {
 	f, ok := devFolder(name)
 	if !ok {
-		return nil, fmt.Errorf("no dev folder %q", name)
+		return nil, xef("no dev folder %q", name)
 	}
 	res := &SweepResult{}
 	if f.Bytes > 0 && bytes > f.Bytes {
-		return res, fmt.Errorf("%d bytes do not fit %s/%s (cap %d bytes)", bytes, devRoot, name, f.Bytes)
+		return res, xef("%d bytes do not fit %s/%s (cap %d bytes)", bytes, devRoot, name, f.Bytes)
 	}
 	es, err := s.Ls(devRoot+"/"+name, s.Soon())
 	if err != nil {
@@ -200,7 +199,7 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 		}
 	}
 	if legacyKept > 0 {
-		res.Notes = append(res.Notes, fmt.Sprintf("%d old-layout file(s) stay in the root: the running build predates the h720dev folders (its symbols have no dd_room); the move runs once a build with #700 is deployed", legacyKept))
+		res.Notes = append(res.Notes, xsp("%d old-layout file(s) stay in the root: the running build predates the h720dev folders (its symbols have no dd_room); the move runs once a build with #700 is deployed", legacyKept))
 	}
 	// orphans a cut copy leaves in the owned folders, then the caps
 	if es, err := s.Ls("core", s.Soon()); err == nil {
@@ -259,7 +258,7 @@ func (s *Session) moveLegacy(e LsEntry, to string, o SweepOpts, res *SweepResult
 	if e.Dir {
 		kids, err := s.Ls(e.Path, s.Soon())
 		if err != nil {
-			res.Notes = append(res.Notes, fmt.Sprintf("%s: cannot list (%v)", e.Path, err))
+			res.Notes = append(res.Notes, xsp("%s: cannot list (%v)", e.Path, err))
 			return false
 		}
 		ok := true
@@ -267,7 +266,7 @@ func (s *Session) moveLegacy(e LsEntry, to string, o SweepOpts, res *SweepResult
 			name := k.Path[strings.LastIndexByte(k.Path, '/')+1:]
 			if !o.Dry {
 				if err := s.RenameDir(k.Path, to+"/"+name, s.Soon()); err != nil {
-					res.Notes = append(res.Notes, fmt.Sprintf("%s -> %s/%s failed (%v)", k.Path, to, name, err))
+					res.Notes = append(res.Notes, xsp("%s -> %s/%s failed (%v)", k.Path, to, name, err))
 					ok = false
 					continue
 				}
@@ -276,7 +275,7 @@ func (s *Session) moveLegacy(e LsEntry, to string, o SweepOpts, res *SweepResult
 		}
 		if ok && !o.Dry {
 			if err := s.Rm(e.Path, true, s.Soon()); err != nil {
-				res.Notes = append(res.Notes, fmt.Sprintf("%s: moved the contents, the empty folder stays (%v)", e.Path, err))
+				res.Notes = append(res.Notes, xsp("%s: moved the contents, the empty folder stays (%v)", e.Path, err))
 				return false
 			}
 		}
@@ -284,7 +283,7 @@ func (s *Session) moveLegacy(e LsEntry, to string, o SweepOpts, res *SweepResult
 	}
 	if !o.Dry {
 		if err := s.Rename(e.Path, to, s.Soon()); err != nil {
-			res.Notes = append(res.Notes, fmt.Sprintf("%s -> %s failed (%v)", e.Path, to, err))
+			res.Notes = append(res.Notes, xsp("%s -> %s failed (%v)", e.Path, to, err))
 			return false
 		}
 	}
@@ -296,7 +295,7 @@ func (s *Session) moveLegacy(e LsEntry, to string, o SweepOpts, res *SweepResult
 // again or nothing is left to drop. A scene is never dropped for space.
 func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 	if o.Dry {
-		res.Notes = append(res.Notes, fmt.Sprintf("the volume has %d MiB free, under the %d MiB floor: a real run drops the oldest dev files", res.Free>>20, devFloor>>20))
+		res.Notes = append(res.Notes, xsp("the volume has %d MiB free, under the %d MiB floor: a real run drops the oldest dev files", res.Free>>20, devFloor>>20))
 		return
 	}
 	for _, name := range []string{"xbx", "burst", "telem", "rec", "boot"} {
@@ -312,7 +311,7 @@ func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 			}
 			byAge(es)
 			if err := s.RmTree(es[0]); err != nil {
-				res.Notes = append(res.Notes, fmt.Sprintf("%s: could not delete (%v)", es[0].Path, err))
+				res.Notes = append(res.Notes, xsp("%s: could not delete (%v)", es[0].Path, err))
 				break
 			}
 			res.Removed = append(res.Removed, es[0].Path)
@@ -326,34 +325,34 @@ func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 			}
 		}
 	}
-	res.Notes = append(res.Notes, fmt.Sprintf("the volume has %d MiB free, under the %d MiB floor, and no dev file is left to drop", res.Free>>20, devFloor>>20))
+	res.Notes = append(res.Notes, xsp("the volume has %d MiB free, under the %d MiB floor, and no dev file is left to drop", res.Free>>20, devFloor>>20))
 }
 
 // Text is the report: every stray, what moved, what rotated.
 func (r *SweepResult) Text() string {
 	var b strings.Builder
 	for _, m := range r.Moved {
-		fmt.Fprintf(&b, "  moved   %s\n", m)
+		xfp(&b, "  moved   %s\n", m)
 	}
 	for _, m := range r.Removed {
-		fmt.Fprintf(&b, "  removed %s (over its cap, or an orphan temp file)\n", m)
+		xfp(&b, "  removed %s (over its cap, or an orphan temp file)\n", m)
 	}
 	if r.Wiped > 0 {
-		fmt.Fprintf(&b, "  wiped   %d entries of %s/xbx\n", r.Wiped, devRoot)
+		xfp(&b, "  wiped   %d entries of %s/xbx\n", r.Wiped, devRoot)
 	}
 	for _, n := range r.Notes {
-		fmt.Fprintf(&b, "  note    %s\n", n)
+		xfp(&b, "  note    %s\n", n)
 	}
 	if len(r.Strays) == 0 {
-		fmt.Fprintf(&b, "console game root: clean (%d entries, all stock, boot chain or owned folders)\n", len(r.Root))
+		xfp(&b, "console game root: clean (%d entries, all stock, boot chain or owned folders)\n", len(r.Root))
 	} else {
-		fmt.Fprintf(&b, "console game root: %d STRAY entries (neither in the mirror nor in the allowlist), owner or ticket decides; nothing was deleted:\n", len(r.Strays))
+		xfp(&b, "console game root: %d STRAY entries (neither in the mirror nor in the allowlist), owner or ticket decides; nothing was deleted:\n", len(r.Strays))
 		for _, s := range r.Strays {
 			d := ""
 			if s.Dir {
 				d = "/"
 			}
-			fmt.Fprintf(&b, "  stray   %s%s  %d bytes\n", s.Name, d, s.Size)
+			xfp(&b, "  stray   %s%s  %d bytes\n", s.Name, d, s.Size)
 		}
 	}
 	return b.String()

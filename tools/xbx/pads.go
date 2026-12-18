@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -24,12 +23,12 @@ func parsePads(rows []map[string]string) (PadMap, error) {
 	alias := map[string]string{}
 	for i, r := range rows {
 		n := strings.ToUpper(r["name"])
-		where := fmt.Sprintf("data/pads.tsv row %d (%q)", i+1, n)
+		where := xsp("data/pads.tsv row %d (%q)", i+1, n)
 		if n == "" {
-			return nil, fmt.Errorf("%s: no name", where)
+			return nil, xef("%s: no name", where)
 		}
 		if _, dup := m[n]; dup || alias[n] != "" {
-			return nil, fmt.Errorf("%s: duplicate name", where)
+			return nil, xef("%s: duplicate name", where)
 		}
 		switch r["kind"] {
 		case "alias":
@@ -37,17 +36,17 @@ func parsePads(rows []map[string]string) (PadMap, error) {
 		case "dig", "ana":
 			v, err := strconv.ParseUint(r["value"], 0, 16)
 			if err != nil || (r["kind"] == "ana" && v > 7) {
-				return nil, fmt.Errorf("%s: value %q", where, r["value"])
+				return nil, xef("%s: value %q", where, r["value"])
 			}
 			m[n] = padDef{r["kind"], uint32(v)}
 		default:
-			return nil, fmt.Errorf("%s: kind %q: want dig, ana or alias", where, r["kind"])
+			return nil, xef("%s: kind %q: want dig, ana or alias", where, r["kind"])
 		}
 	}
 	for n, t := range alias {
 		d, ok := m[t]
 		if !ok {
-			return nil, fmt.Errorf("data/pads.tsv: alias %s points at %q, which is not a button", n, t)
+			return nil, xef("data/pads.tsv: alias %s points at %q, which is not a button", n, t)
 		}
 		m[n] = d
 	}
@@ -82,12 +81,12 @@ func parseStick(s string) (Stick, error) {
 	}
 	a, b, ok := strings.Cut(s, ",")
 	if !ok {
-		return Stick{}, fmt.Errorf("stick %q: want X,Y with each in -1..1 (for example 0,1 = forward)", s)
+		return Stick{}, xef("stick %q: want X,Y with each in -1..1 (for example 0,1 = forward)", s)
 	}
 	x, err1 := strconv.ParseFloat(strings.TrimSpace(a), 64)
 	y, err2 := strconv.ParseFloat(strings.TrimSpace(b), 64)
 	if err1 != nil || err2 != nil || math.Abs(x) > 1 || math.Abs(y) > 1 || math.IsNaN(x) || math.IsNaN(y) {
-		return Stick{}, fmt.Errorf("stick %q: want X,Y with each in -1..1", s)
+		return Stick{}, xef("stick %q: want X,Y with each in -1..1", s)
 	}
 	return Stick{x, y}, nil
 }
@@ -114,7 +113,7 @@ func (m PadMap) encode(p PadState) ([]byte, error) {
 	for _, n := range p.Buttons {
 		d, ok := m[strings.ToUpper(n)]
 		if !ok {
-			return nil, fmt.Errorf("no button %q (known: %s)", n, m.names())
+			return nil, xef("no button %q (known: %s)", n, m.names())
 		}
 		if d.Kind == "dig" {
 			dig |= uint16(d.Val)

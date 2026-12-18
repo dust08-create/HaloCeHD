@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"flag"
-	"fmt"
 	"os"
 )
 
@@ -77,19 +76,19 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 					return c.FailErr(err)
 				}
 				if held != nil {
-					return c.Refuse("seat-held", fmt.Sprintf("the seat belongs to %q for ticket %s; only that holder (or --force --why) can release it", held.Holder, held.Ticket),
+					return c.Refuse("seat-held", xsp("the seat belongs to %q for ticket %s; only that holder (or --force --why) can release it", held.Holder, held.Ticket),
 						M{"holder": held.Holder, "ticket": held.Ticket})
 				}
 				if freed == nil {
 					c.Emit(M{"ok": true, "seat": "free"}, "seat was already free\n")
 					return ExitOK
 				}
-				c.Detail = fmt.Sprintf("holder=%s", freed.Holder)
+				c.Detail = xsp("holder=%s", freed.Holder)
 				if *force {
 					c.Detail += " forced why=" + *why
 				}
 				c.Emit(M{"ok": true, "seat": "released", "holder": freed.Holder, "ticket": freed.Ticket, "held_s": secs},
-					fmt.Sprintf("seat released: %s, ticket %s, held %d min %d s\n", freed.Holder, freed.Ticket, secs/60, secs%60))
+					xsp("seat released: %s, ticket %s, held %d min %d s\n", freed.Holder, freed.Ticket, secs/60, secs%60))
 				return sweepCode
 			}
 		},

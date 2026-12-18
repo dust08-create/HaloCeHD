@@ -1,9 +1,5 @@
 package main
 
-import (
-	"fmt"
-)
-
 func init() {
 	register(&Cmd{
 		Name:  "df",
@@ -25,8 +21,8 @@ Exit codes: 0 shown; 1 the console failed the job; 2 refused (no seat); 3 consol
 				if err != nil {
 					return c.Fatal(s, err)
 				}
-				c.Detail = fmt.Sprintf("free=%dMiB", free>>20)
-				c.Emit(M{"ok": true, "free": free, "total": total}, fmt.Sprintf("free %.1f MiB of %.1f MiB (%d of %d bytes)\n", float64(free)/1048576, float64(total)/1048576, free, total))
+				c.Detail = xsp("free=%dMiB", free>>20)
+				c.Emit(M{"ok": true, "free": free, "total": total}, xsp("free %.1f MiB of %.1f MiB (%d of %d bytes)\n", float64(free)/1048576, float64(total)/1048576, free, total))
 				return ExitOK
 			})
 		},

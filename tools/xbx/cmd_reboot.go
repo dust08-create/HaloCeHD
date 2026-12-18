@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 )
 
 func init() {
@@ -45,8 +44,8 @@ Exit codes: 0 the console accepted the request; 1 it refused or the reply was ma
 					return c.Fatal(s, err)
 				}
 				writeBootLast(0) // a deliberate reboot: the next command must not report the new boot id as a crash (launch does the same)
-				c.Detail = fmt.Sprintf("boot_id=%08x tag=%s", old, s.Hello.Tag)
-				c.Emit(M{"ok": true, "boot_id": old, "build_tag": s.Hello.Tag}, fmt.Sprintf("reboot requested; the console (build %q, boot id %08x) answered and will cold boot\n", s.Hello.Tag, old))
+				c.Detail = xsp("boot_id=%08x tag=%s", old, s.Hello.Tag)
+				c.Emit(M{"ok": true, "boot_id": old, "build_tag": s.Hello.Tag}, xsp("reboot requested; the console (build %q, boot id %08x) answered and will cold boot\n", s.Hello.Tag, old))
 				return ExitOK
 			})
 		},

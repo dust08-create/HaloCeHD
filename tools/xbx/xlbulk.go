@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"sync/atomic"
@@ -58,9 +57,9 @@ var stNames = map[uint32]string{
 
 func stText(s uint32) string {
 	if n, ok := stNames[s]; ok {
-		return fmt.Sprintf("%s (%#x)", n, s)
+		return xsp("%s (%#x)", n, s)
 	}
-	return fmt.Sprintf("status %#x", s)
+	return xsp("status %#x", s)
 }
 
 // JobError is a job the console ran and failed.
@@ -176,7 +175,7 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 		body = append(body, n...)
 	}
 	if len(body)-16 > cfg.MaxReqName {
-		return fmt.Errorf("the job request carries %d bytes of names, over the console's %d", len(body)-16, cfg.MaxReqName)
+		return xef("the job request carries %d bytes of names, over the console's %d", len(body)-16, cfg.MaxReqName)
 	}
 	sawBusy := false
 	for {
@@ -201,7 +200,7 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 			}
 			time.Sleep(cfg.BusyEvery)
 		default:
-			return fmt.Errorf("submit: %s", stText(st))
+			return xef("submit: %s", stText(st))
 		}
 	}
 }
@@ -213,7 +212,7 @@ func (x *XL) Poll(id uint32, deadline time.Time) (*JobRes, error) {
 		return nil, err
 	}
 	if len(p) < 48 {
-		return nil, fmt.Errorf("poll reply of %d bytes is too short", len(p))
+		return nil, xef("poll reply of %d bytes is too short", len(p))
 	}
 	r := &JobRes{ID: id, State: le32(p, 8), St: le32(p, 12), Rdy: le32(p, 16), V0: le32(p, 20), V1: le32(p, 24),
 		Rxc: le32(p, 32), Comm: le32(p, 36), Ack: le32(p, 40), Prod: le32(p, 44)}
@@ -314,7 +313,7 @@ func (s *xferStats) rttAvg() time.Duration {
 
 func (s *xferStats) String() string {
 	avg := s.rttAvg()
-	return fmt.Sprintf("%d B in %.2f s = %.2f MB/s; %.1f%% of blocks re-sent; rtt min/avg/max %v/%v/%v; window %d..%d; rounds %d (lossy %d, console tx short %d, not ready %d)",
+	return xsp("%d B in %.2f s = %.2f MB/s; %.1f%% of blocks re-sent; rtt min/avg/max %v/%v/%v; window %d..%d; rounds %d (lossy %d, console tx short %d, not ready %d)",
 		s.Bytes, s.Dur.Seconds(), s.MBps(), s.ResentPct(), s.RTTMin.Round(time.Microsecond), avg.Round(time.Microsecond), s.RTTMax.Round(time.Microsecond),
 		s.WMin, s.WMax, s.Rounds, s.Lossy, s.Short, s.NotReady)
 }
@@ -394,7 +393,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 				break
 			}
 			if time.Since(lastProg) > cfg.Stall {
-				return fmt.Errorf("get stalled at block %d of %d: no progress for %v: %w", ack, nblk, cfg.Stall, errTimeout)
+				return xef("get stalled at block %d of %d: no progress for %v: %w", ack, nblk, cfg.Stall, errTimeout)
 			}
 			if !deadline.IsZero() && time.Now().After(deadline) {
 				return errTimeout
@@ -470,7 +469,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 				case p.op == reqOp && len(p.p) >= 4:
 					switch s := le32(p.p, 0); {
 					case s == stNoJob:
-						return fmt.Errorf("get: the console has no such job any more (it ended or timed out)")
+						return xef("get: the console has no such job any more (it ended or timed out)")
 					case s == stNotReady && len(p.p) >= 24:
 						notrdy = true
 						prod = le32(p.p, 8)
@@ -557,7 +556,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			return nil, err
 		}
 		if len(p) < 68 {
-			return nil, fmt.Errorf("put sync reply of %d bytes is too short", len(p))
+			return nil, xef("put sync reply of %d bytes is too short", len(p))
 		}
 		return p, nil
 	}
@@ -589,7 +588,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 	}
 	stalled := func() error {
 		if time.Since(lastProg) > cfg.Stall {
-			return fmt.Errorf("put stalled at block %d of %d: no progress for %v: %w", rxc, nblk, cfg.Stall, errTimeout)
+			return xef("put stalled at block %d of %d: no progress for %v: %w", rxc, nblk, cfg.Stall, errTimeout)
 		}
 		return nil
 	}
@@ -608,7 +607,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			le.PutUint32(buf, id)
 			le.PutUint32(buf[4:], uint32(b))
 			if _, err := src.ReadAt(buf[8:8+hi-lo], int64(lo)); err != nil && !(errors.Is(err, io.EOF) && hi-lo > 0) {
-				return fmt.Errorf("reading block %d of the stream: %w", b, err)
+				return xef("reading block %d of the stream: %w", b, err)
 			}
 			x.sendRaw(dataOp, buf[:8+hi-lo])
 		}

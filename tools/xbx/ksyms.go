@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -93,11 +92,11 @@ func pinnedKernelSHA() string {
 // else the pin's. why says which and what happened.
 func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why string, err error) {
 	if dir == "" {
-		return "", "", "", fmt.Errorf("no h7 kernel store folder (LOCALAPPDATA is not set)")
+		return "", "", "", xef("no h7 kernel store folder (LOCALAPPDATA is not set)")
 	}
 	note := "no ks_idw given (xbx peek ks_idw, then --idw 0x...): "
 	if hasIdw {
-		pre := fmt.Sprintf("%08x", idw)
+		pre := xsp("%08x", idw)
 		ents, _ := os.ReadDir(dir)
 		var names []string
 		for _, e := range ents {
@@ -109,19 +108,19 @@ func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why stri
 		sort.Strings(names)
 		if len(names) == 1 {
 			n := names[0]
-			return filepath.Join(dir, n), strings.TrimSuffix(n, ".map"), fmt.Sprintf("the store entry matching ks_idw 0x%s", pre), nil
+			return filepath.Join(dir, n), strings.TrimSuffix(n, ".map"), xsp("the store entry matching ks_idw 0x%s", pre), nil
 		}
 		if len(names) > 1 {
-			return "", "", "", fmt.Errorf("ks_idw 0x%s matches %d maps in %s (%s): remove the wrong ones", pre, len(names), dir, strings.Join(names, ", "))
+			return "", "", "", xef("ks_idw 0x%s matches %d maps in %s (%s): remove the wrong ones", pre, len(names), dir, strings.Join(names, ", "))
 		}
-		return "", "", "", fmt.Errorf("the map for ks_idw 0x%s is not stored in %s: run `h7 kernel FILE --map MAP` with that kernel (the pin is not used when --idw names another kernel)", pre, dir)
+		return "", "", "", xef("the map for ks_idw 0x%s is not stored in %s: run `h7 kernel FILE --map MAP` with that kernel (the pin is not used when --idw names another kernel)", pre, dir)
 	}
 	if pin == "" {
-		return "", "", "", fmt.Errorf("%sand no kernel is pinned (src/recipe/kernel.tsv not found from here)", note)
+		return "", "", "", xef("%sand no kernel is pinned (src/recipe/kernel.tsv not found from here)", note)
 	}
 	p := filepath.Join(dir, pin+".map")
 	if !exists(p) {
-		return "", "", "", fmt.Errorf("%sand the pinned kernel (sha256 %s) has no map in %s: run `h7 kernel FILE --map MAP` once with the kernel file and its linker map (local only)", note, pin[:8], dir)
+		return "", "", "", xef("%sand the pinned kernel (sha256 %s) has no map in %s: run `h7 kernel FILE --map MAP` once with the kernel file and its linker map (local only)", note, pin[:8], dir)
 	}
 	return p, pin, note + "using the pinned kernel", nil
 }
@@ -138,9 +137,9 @@ func loadKernelSyms(idw uint32, hasIdw bool) (*SymTab, string, error) {
 		return nil, "", err
 	}
 	if len(t.Syms) == 0 {
-		return nil, "", fmt.Errorf("%s has no symbols (Publics by Value)", p)
+		return nil, "", xef("%s has no symbols (Publics by Value)", p)
 	}
 	t.Sources = []string{"kernel " + sha[:8] + ".map"}
 	t.finish()
-	return t, fmt.Sprintf("kernel sha256 %s, %s", sha[:8], why), nil
+	return t, xsp("kernel sha256 %s, %s", sha[:8], why), nil
 }

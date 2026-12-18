@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"crypto/sha256"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -172,7 +171,7 @@ func parseGCRow(r map[string]string) (gcRule, error) {
 		if v := strings.TrimSpace(r[col]); v != "" && v != "-" {
 			n, err := strconv.ParseInt(v, 10, 64)
 			if err != nil || n < 0 {
-				return g, fmt.Errorf("data/gc.tsv %s: %s %q: want a whole number", g.Kind, col, v)
+				return g, xef("data/gc.tsv %s: %s %q: want a whole number", g.Kind, col, v)
 			}
 			nums[i] = n
 		}
@@ -184,10 +183,10 @@ func parseGCRow(r map[string]string) (gcRule, error) {
 		}
 	}
 	if !slices.Contains([]string{"files", "dirs", "rotate", "tags", "tagdirs"}, g.Mode) {
-		return g, fmt.Errorf("data/gc.tsv %s: mode %q: want files, dirs, rotate, tags or tagdirs", g.Kind, g.Mode)
+		return g, xef("data/gc.tsv %s: mode %q: want files, dirs, rotate, tags or tagdirs", g.Kind, g.Mode)
 	}
 	if g.Kind == "" || g.Folder == "" || g.Pattern == "" {
-		return g, fmt.Errorf("data/gc.tsv: a row needs kind, folder and pattern")
+		return g, xef("data/gc.tsv: a row needs kind, folder and pattern")
 	}
 	return g, nil
 }
@@ -210,7 +209,7 @@ func gcResolve(folder string) (string, error) {
 		}
 		return filepath.Join(a, filepath.FromSlash(strings.TrimPrefix(folder, "agent:"))), nil
 	}
-	return "", fmt.Errorf("data/gc.tsv: folder %q: want shots:, builds: or agent:SUB", folder)
+	return "", xef("data/gc.tsv: folder %q: want shots:, builds: or agent:SUB", folder)
 }
 
 // gcRoots are the only trees gc may delete in.
@@ -534,7 +533,7 @@ func gcRotate(rule gcRule, roots []string, dry bool, res GCResult) GCResult {
 	if cur < 0 || rule.Max <= 0 || cur <= rule.Max || !gcSafe(roots, rule.Dir, base) {
 		return res
 	}
-	res.Notes = append(res.Notes, fmt.Sprintf("%s is %d bytes, over %d: rotated", rule.Pattern, cur, rule.Max))
+	res.Notes = append(res.Notes, xsp("%s is %d bytes, over %d: rotated", rule.Pattern, cur, rule.Max))
 	if dry {
 		return res
 	}
@@ -696,7 +695,7 @@ func gcAuto(w io.Writer, pick func(gcRule) bool) {
 	gcMark(kinds, now)
 	for _, res := range gcAll(sel, "", false, now) {
 		if res.BytesFreed > 0 || res.UnitsFreed > 0 {
-			fmt.Fprintf(w, "xbx: gc %s: freed %s (%d items), %s left\n", res.Kind, humanSize(res.BytesFreed), res.UnitsFreed, humanSize(res.BytesAfter))
+			xfp(w, "xbx: gc %s: freed %s (%d items), %s left\n", res.Kind, humanSize(res.BytesFreed), res.UnitsFreed, humanSize(res.BytesAfter))
 		}
 	}
 }
@@ -704,13 +703,13 @@ func gcAuto(w io.Writer, pick func(gcRule) bool) {
 func humanSize(n int64) string {
 	switch {
 	case n >= 1<<30:
-		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
+		return xsp("%.2f GB", float64(n)/(1<<30))
 	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+		return xsp("%.1f MB", float64(n)/(1<<20))
 	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+		return xsp("%.1f KB", float64(n)/(1<<10))
 	}
-	return fmt.Sprintf("%d B", n)
+	return xsp("%d B", n)
 }
 
 // ramDefaultFile is where `xbx ram` puts a capture when --out is not given (a gc folder, not the

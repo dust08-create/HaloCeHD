@@ -75,11 +75,11 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 					if *con && !on[r.Name] {
 						mark = " [missing on the console]"
 					}
-					fmt.Fprintf(&b, "%-22s %-4s diff %s  %s%s\n", r.Name, r.Level, r.Diff, r.Note, mark)
+					xfp(&b, "%-22s %-4s diff %s  %s%s\n", r.Name, r.Level, r.Diff, r.Note, mark)
 					out = append(out, M{"name": r.Name, "level": r.Level, "map": r.Map, "diff": r.Diff, "note": r.Note, "on_console": on[r.Name]})
 				}
-				fmt.Fprintf(&b, "%d scenes\n", len(out))
-				c.Detail = fmt.Sprintf("%d scenes", len(out))
+				xfp(&b, "%d scenes\n", len(out))
+				c.Detail = xsp("%d scenes", len(out))
 				c.Emit(M{"ok": true, "scenes": out}, b.String())
 				return ExitOK
 			}
@@ -129,9 +129,9 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					c.Detail = fmt.Sprintf("%s level %s %.1fs", name, level, r.Wall)
+					c.Detail = xsp("%s level %s %.1fs", name, level, r.Wall)
 					c.Emit(M{"ok": true, "scene": name, "level": level, "wall_s": r.Wall, "console_ms": r.Millis, "ensure": note},
-						fmt.Sprintf("scene %s loaded (level %s) in %.1f s (console %d ms); %s\n", name, level, r.Wall, r.Millis, note))
+						xsp("scene %s loaded (level %s) in %.1f s (console %d ms); %s\n", name, level, r.Wall, r.Millis, note))
 					return ExitOK
 				})
 			}
@@ -160,7 +160,7 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 				}
 				name := pos[0]
 				if !sceneNameRe.MatchString(name) {
-					return c.Refuse("bad-name", fmt.Sprintf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name))
+					return c.Refuse("bad-name", xsp("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name))
 				}
 				return c.withSession(func(s *Session) int {
 					st, _, err := s.X.Status(s.Soon())
@@ -172,7 +172,7 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 					}
 					warn := ""
 					if !strings.HasPrefix(name, st.Map+"_") {
-						warn = fmt.Sprintf("warning: the name does not start with the running level (%s_...): the convention is <level>_<zone>\n", st.Map)
+						warn = xsp("warning: the name does not start with the running level (%s_...): the convention is <level>_<zone>\n", st.Map)
 					}
 					diff := "1"
 					if da, err := s.Timings.Addr("difficulty_addr"); err == nil {
@@ -194,7 +194,7 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 								return c.Fatal(s, merr)
 							} else {
 								if len(rr.Removed) > 0 {
-									warn += fmt.Sprintf("removed %s (the oldest scene no table lists: the folder keeps %d)\n", strings.Join(rr.Removed, ", "), devFolders[0].Entries)
+									warn += xsp("removed %s (the oldest scene no table lists: the folder keeps %d)\n", strings.Join(rr.Removed, ", "), devFolders[0].Entries)
 								}
 								for _, n := range rr.Notes {
 									warn += "note: " + n + "\n"
@@ -223,9 +223,9 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 					if err := saveLocalScenes(upsertScene(rows, row)); err != nil {
 						return c.Fail("the scene is saved on the console but agent/scenes.local.tsv could not be written: " + err.Error())
 					}
-					c.Detail = fmt.Sprintf("%s level %s %.1fs", name, st.Map, r.Wall)
+					c.Detail = xsp("%s level %s %.1fs", name, st.Map, r.Wall)
 					c.Emit(M{"ok": true, "scene": name, "level": st.Map, "wall_s": r.Wall, "console_ms": r.Millis, "warning": strings.TrimSpace(warn)},
-						fmt.Sprintf("%sscene %s saved (level %s) in %.1f s; row written to agent/scenes.local.tsv (local, untracked: the checkout stays clean)\n", warn, name, st.Map, r.Wall))
+						xsp("%sscene %s saved (level %s) in %.1f s; row written to agent/scenes.local.tsv (local, untracked: the checkout stays clean)\n", warn, name, st.Map, r.Wall))
 					return ExitOK
 				})
 			}

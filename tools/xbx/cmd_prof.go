@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -27,12 +26,12 @@ func parseRanges(s string) ([]addrRange, error) {
 		}
 		lo, hi, ok := strings.Cut(p, "-")
 		if !ok {
-			return nil, fmt.Errorf("range %q: want LO-HI in hex", p)
+			return nil, xef("range %q: want LO-HI in hex", p)
 		}
 		l, e1 := strconv.ParseUint(strings.TrimPrefix(lo, "0x"), 16, 32)
 		h, e2 := strconv.ParseUint(strings.TrimPrefix(hi, "0x"), 16, 32)
 		if e1 != nil || e2 != nil || h <= l {
-			return nil, fmt.Errorf("range %q: want LO-HI in hex with HI above LO", p)
+			return nil, xef("range %q: want LO-HI in hex with HI above LO", p)
 		}
 		out = append(out, addrRange{uint32(l), uint32(h)})
 	}
@@ -156,15 +155,15 @@ Exit codes: 0 done; 1 no symbol files or no samples; 2 refused (no file, bad ran
 					rows = rows[:*top]
 				}
 				var b strings.Builder
-				fmt.Fprintf(&b, "# tag %s (%s)\nsamples %d\n", t.Tag, strings.Join(t.Sources, ", "), len(samples))
+				xfp(&b, "# tag %s (%s)\nsamples %d\n", t.Tag, strings.Join(t.Sources, ", "), len(samples))
 				if warn != "" {
-					fmt.Fprintf(&b, "WARN: %s\n", warn)
+					xfp(&b, "WARN: %s\n", warn)
 				}
 				for _, s := range secs {
-					fmt.Fprintf(&b, "  %-10s %6d %5.1f%%\n", s.Name, s.Samples, s.Percent)
+					xfp(&b, "  %-10s %6d %5.1f%%\n", s.Name, s.Samples, s.Percent)
 				}
 				for _, r := range rows {
-					fmt.Fprintf(&b, "%6d %5.2f%% %6.1f%%  %s\n", r.Samples, r.Percent, r.Cum, r.Name)
+					xfp(&b, "%6d %5.2f%% %6.1f%%  %s\n", r.Samples, r.Percent, r.Cum, r.Name)
 				}
 				c.Detail = "tag=" + t.Tag
 				c.Emit(M{"ok": true, "tag": t.Tag, "sources": t.Sources, "samples": len(samples), "sections": secs, "warn": warn, "rows": rows}, b.String())

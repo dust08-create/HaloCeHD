@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -80,7 +79,7 @@ func isSavesPath(n string) bool {
 
 // errSavesProtected is the refusal of a delete in the saves folder.
 func errSavesProtected(n string) error {
-	return fmt.Errorf("%q is in the saves folder (%s/). It holds the player's saves and xbx does not delete in it; rm --delete-saves PATH does, on purpose", n, savesRoot)
+	return xef("%q is in the saves folder (%s/). It holds the player's saves and xbx does not delete in it; rm --delete-saves PATH does, on purpose", n, savesRoot)
 }
 
 // mirrorNames is the top level of the PC mirror of the stock install (Halo 720p/), lower case.
@@ -148,18 +147,18 @@ func checkPutName(remote string) error {
 		if slices.Contains(rootBootNames, l) || l == "replay.dwb" {
 			return nil
 		}
-		return fmt.Errorf("%q would be a new file in the game root. The root keeps the stock install and the boot chain (%s); put your file under %s/xbx/ (agent scratch, wiped at seat release) or another owning folder", n, strings.Join(rootBootNames, ", "), devRoot)
+		return xef("%q would be a new file in the game root. The root keeps the stock install and the boot chain (%s); put your file under %s/xbx/ (agent scratch, wiped at seat release) or another owning folder", n, strings.Join(rootBootNames, ", "), devRoot)
 	}
 	parts := strings.Split(l, "/")
 	if parts[0] != devRoot {
-		return fmt.Errorf("%q is outside %s/: xbx writes only under %s/<folder>/ (%s)", n, devRoot, devRoot, putFolders())
+		return xef("%q is outside %s/: xbx writes only under %s/<folder>/ (%s)", n, devRoot, devRoot, putFolders())
 	}
 	if len(parts) < 3 {
-		return fmt.Errorf("%q: name a file inside one of %s/<folder>/ (%s)", n, devRoot, putFolders())
+		return xef("%q: name a file inside one of %s/<folder>/ (%s)", n, devRoot, putFolders())
 	}
 	f, ok := devFolder(parts[1])
 	if !ok || !f.PutOK {
-		return fmt.Errorf("%q: %s/%s takes no puts (%s)", n, devRoot, parts[1], putFolders())
+		return xef("%q: %s/%s takes no puts (%s)", n, devRoot, parts[1], putFolders())
 	}
 	return nil
 }

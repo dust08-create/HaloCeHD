@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"flag"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,7 +128,7 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 			names, found = append(names, r.Kind), found || r.Kind == kind
 		}
 		if !found {
-			return c.Refuse("bad-kind", fmt.Sprintf("no output kind %q (have: %s)", kind, strings.Join(names, ", ")))
+			return c.Refuse("bad-kind", xsp("no output kind %q (have: %s)", kind, strings.Join(names, ", ")))
 		}
 	}
 	now := time.Now()
@@ -150,29 +149,29 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 	var before, freed int64
 	for _, r := range rs {
 		failed, before, freed = failed+r.Failed, before+r.BytesBefore, freed+r.BytesFreed
-		fmt.Fprintf(&b, "%-7s before %9s (%d items)   %s %9s (%d items)   after %9s   %s\n", r.Kind, humanSize(r.BytesBefore), r.UnitsBefore, verb, humanSize(r.BytesFreed), r.UnitsFreed, humanSize(r.BytesAfter), r.Dir)
+		xfp(&b, "%-7s before %9s (%d items)   %s %9s (%d items)   after %9s   %s\n", r.Kind, humanSize(r.BytesBefore), r.UnitsBefore, verb, humanSize(r.BytesFreed), r.UnitsFreed, humanSize(r.BytesAfter), r.Dir)
 		for _, n := range r.Notes {
-			fmt.Fprintf(&b, "        %s\n", n)
+			xfp(&b, "        %s\n", n)
 		}
 		if dry {
 			for i, n := range r.Names {
 				if i == 8 {
-					fmt.Fprintf(&b, "        ... and %d more\n", len(r.Names)-8)
+					xfp(&b, "        ... and %d more\n", len(r.Names)-8)
 					break
 				}
-				fmt.Fprintf(&b, "        %s\n", n)
+				xfp(&b, "        %s\n", n)
 			}
 		}
 	}
 	if len(rs) == 0 {
 		b.WriteString("no output folder to clean\n")
 	}
-	fmt.Fprintf(&b, "total: before %s, %s %s\n", humanSize(before), verb, humanSize(freed))
-	c.Detail = fmt.Sprintf("%s %d bytes dry=%v", verb, freed, dry)
+	xfp(&b, "total: before %s, %s %s\n", humanSize(before), verb, humanSize(freed))
+	c.Detail = xsp("%s %d bytes dry=%v", verb, freed, dry)
 	code := ExitOK
 	if failed > 0 {
 		code = ExitFailed
-		fmt.Fprintf(&b, "%d item(s) could not be deleted (in use?)\n", failed)
+		xfp(&b, "%d item(s) could not be deleted (in use?)\n", failed)
 	}
 	c.Emit(M{"ok": code == ExitOK, "dry_run": dry, "kinds": rs, "bytes_before": before, "bytes_freed": freed}, b.String())
 	return code
@@ -231,7 +230,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	stem := now.Format("20060102_150405.000") + "_" + filepath.Base(src)
 	dst := filepath.Join(kd, stem)
 	for i := 2; exists(dst); i++ { // never overwrite a kept file
-		dst = filepath.Join(kd, fmt.Sprintf("%s_%d", stem, i))
+		dst = filepath.Join(kd, xsp("%s_%d", stem, i))
 	}
 	if err := os.Rename(src, dst); err != nil {
 		return c.Fail("move failed: " + err.Error())
@@ -239,12 +238,12 @@ func (c *Ctx) keepPath(arg, note string) int {
 	line := strings.Join([]string{now.Format(time.RFC3339), clean(c.Ticket), clean(src), clean(dst), clean(note)}, "\t") + "\n"
 	if _, err := f.WriteString(line); err != nil {
 		if rerr := os.Rename(dst, src); rerr != nil {
-			return c.Fail(fmt.Sprintf("keep.tsv write failed (%v) and the file could not be moved back: it is at %s", err, dst))
+			return c.Fail(xsp("keep.tsv write failed (%v) and the file could not be moved back: it is at %s", err, dst))
 		}
 		return c.Fail("keep.tsv cannot be written, the file was moved back: " + err.Error())
 	}
 	c.Detail = "kept " + filepath.Base(src)
-	c.Emit(M{"ok": true, "from": src, "kept": dst, "note": note}, fmt.Sprintf("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
+	c.Emit(M{"ok": true, "from": src, "kept": dst, "note": note}, xsp("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
 	return ExitOK
 }
 
@@ -264,7 +263,7 @@ func gitTracked(path string, isDir bool) (bool, error) {
 		if strings.Contains(errb.String(), "not a git repository") {
 			return false, nil
 		}
-		return false, fmt.Errorf("git: %v %s", err, strings.TrimSpace(errb.String()))
+		return false, xef("git: %v %s", err, strings.TrimSpace(errb.String()))
 	}
 	out, err := exec.Command("git", "-C", dir, "ls-files", "--", path).Output()
 	return len(strings.TrimSpace(string(out))) > 0, err

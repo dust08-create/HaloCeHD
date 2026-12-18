@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 )
 
 func init() {
@@ -32,9 +31,9 @@ Exit codes: 0 shown; 1 the console refused; 2 refused (no seat); 3 console down.
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					text := fmt.Sprintf("presents %d, depth %d, job kind %d phase %d, attract patch %d, grab id %d (%dx%d)\n", q.Presents, q.Depth, q.Act&0xFF, q.Act>>8, q.Attr, q.GID, q.GW, q.GH)
+					text := xsp("presents %d, depth %d, job kind %d phase %d, attract patch %d, grab id %d (%dx%d)\n", q.Presents, q.Depth, q.Act&0xFF, q.Act>>8, q.Attr, q.GID, q.GW, q.GH)
 					for _, r := range q.Res {
-						text += fmt.Sprintf("  result #%d id %d status %#x value %d frame %d\n", r.Serial, r.ID, r.St, r.Val, r.Frame)
+						text += xsp("  result #%d id %d status %#x value %d frame %d\n", r.Serial, r.ID, r.St, r.Val, r.Frame)
 					}
 					c.Emit(M{"ok": true, "queue": q}, text)
 					return ExitOK

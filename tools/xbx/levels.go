@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"slices"
 )
 
@@ -23,7 +22,7 @@ func loadLevels() ([]string, error) {
 func carouselPresses(levels []string, from, to string) ([]string, error) {
 	a, b := slices.Index(levels, from), slices.Index(levels, to)
 	if a < 0 || b < 0 {
-		return nil, fmt.Errorf("levels %q -> %q: both must be campaign levels (%v)", from, to, levels)
+		return nil, xef("levels %q -> %q: both must be campaign levels (%v)", from, to, levels)
 	}
 	n := len(levels)
 	d := (b - a + n) % n

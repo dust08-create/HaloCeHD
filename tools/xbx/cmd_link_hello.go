@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -50,25 +49,25 @@ Exit codes: 0 console answered; 1 failed; 2 refused (no seat, seat held by anoth
 					symbols = err.Error()
 				}
 				h := s.Hello
-				c.Detail = fmt.Sprintf("tag=%s boot=%08x rtt=%.1fms", h.Tag, h.Boot, ms(s.HelloRTT))
+				c.Detail = xsp("tag=%s boot=%08x rtt=%.1fms", h.Tag, h.Boot, ms(s.HelloRTT))
 				var b strings.Builder
-				fmt.Fprintf(&b, "hello: console %s build %q boot id %08x, protocol %d, max payload %d, caps %#x, tsc %d/us (broadcast RTT %.1f ms)\n",
+				xfp(&b, "hello: console %s build %q boot id %08x, protocol %d, max payload %d, caps %#x, tsc %d/us (broadcast RTT %.1f ms)\n",
 					h.MyIP, h.Tag, h.Boot, h.Proto, h.MaxP, h.Caps, h.TscUS, ms(s.HelloRTT))
 				var ops []string
 				for _, o := range h.Ops {
-					ops = append(ops, fmt.Sprintf("%d=%s", o.Op, o.Name))
+					ops = append(ops, xsp("%d=%s", o.Op, o.Name))
 				}
-				fmt.Fprintf(&b, "ops: %s\n", strings.Join(ops, " "))
+				xfp(&b, "ops: %s\n", strings.Join(ops, " "))
 				for _, r := range h.RO {
-					fmt.Fprintf(&b, "read-only (poke refused, use --code): %#08x..%#08x\n", r.Lo, r.Hi)
+					xfp(&b, "read-only (poke refused, use --code): %#08x..%#08x\n", r.Lo, r.Hi)
 				}
 				if len(rtts) > 0 {
-					fmt.Fprintf(&b, "unicast status RTT ms: %s (resend timer now %.0f ms)\n", fmtFloats(rtts), ms(s.X.RTO()))
+					xfp(&b, "unicast status RTT ms: %s (resend timer now %.0f ms)\n", fmtFloats(rtts), ms(s.X.RTO()))
 				}
 				if lastErr != nil {
-					fmt.Fprintf(&b, "unicast status: %v (the console's ARP announce may not have reached this PC yet)\n", lastErr)
+					xfp(&b, "unicast status: %v (the console's ARP announce may not have reached this PC yet)\n", lastErr)
 				}
-				fmt.Fprintf(&b, "symbols for build %q: %s\n", h.Tag, symbols)
+				xfp(&b, "symbols for build %q: %s\n", h.Tag, symbols)
 				c.Emit(M{"ok": true, "hello": h, "hello_rtt_ms": ms(s.HelloRTT), "unicast_rtt_ms": rtts, "rto_ms": ms(s.X.RTO()),
 					"local": s.Plan.Link.Local.String(), "adapter": s.Plan.Link.Adapter, "symbols": symbols}, b.String())
 				if lastErr != nil && len(rtts) == 0 {
@@ -83,7 +82,7 @@ Exit codes: 0 console answered; 1 failed; 2 refused (no seat, seat held by anoth
 func fmtFloats(v []float64) string {
 	var s []string
 	for _, f := range v {
-		s = append(s, fmt.Sprintf("%.1f", f))
+		s = append(s, xsp("%.1f", f))
 	}
 	return strings.Join(s, " ")
 }

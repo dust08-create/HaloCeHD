@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
-	"fmt"
 	"net"
 	"sort"
 	"strings"
@@ -194,7 +193,7 @@ func analyze(sent []sentPing, pongs []gotPong, total, silenceMin time.Duration, 
 			case rx <= 0:
 				v = append(v, "pings did not reach the console")
 			case int(rx) < s.PingsSent:
-				v = append(v, fmt.Sprintf("console saw %d of %d pings: some lost on the way in, the rest answered late or lost on the way back", rx, s.PingsSent))
+				v = append(v, xsp("console saw %d of %d pings: some lost on the way in, the rest answered late or lost on the way back", rx, s.PingsSent))
 			default:
 				v = append(v, "console saw every ping: replies were lost or held on the way back")
 			}

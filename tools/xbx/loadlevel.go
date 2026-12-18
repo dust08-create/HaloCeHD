@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -21,7 +20,7 @@ func levelOf(arg string) (string, error) {
 		a = a[i+1:]
 	}
 	if !levelRe.MatchString(a) {
-		return "", fmt.Errorf("level %q: want a name like a30, b30, c20 or ui", arg)
+		return "", xef("level %q: want a name like a30, b30, c20 or ui", arg)
 	}
 	return a, nil
 }
@@ -34,7 +33,7 @@ func diffOf(s string) (uint32, error) {
 	if d, ok := map[string]uint32{"": 0xFF, "easy": 0, "0": 0, "normal": 1, "1": 1, "hard": 2, "2": 2, "legendary": 3, "3": 3}[strings.ToLower(s)]; ok {
 		return d, nil
 	}
-	return 0, fmt.Errorf("difficulty %q: want easy, normal, hard or legendary", s)
+	return 0, xef("difficulty %q: want easy, normal, hard or legendary", s)
 }
 
 var sceneNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
@@ -42,7 +41,7 @@ var sceneNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 // sceneEntry builds the SCENE entry: name[33] and map[64], b = difficulty.
 func sceneEntry(mode byte, name, mapPath string, diff uint32) (qEntry, error) {
 	if !sceneNameRe.MatchString(name) {
-		return qEntry{}, fmt.Errorf("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name)
+		return qEntry{}, xef("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name)
 	}
 	d := make([]byte, 97)
 	copy(d, name)
@@ -84,7 +83,7 @@ func (s *Session) runJob(e qEntry) (*LoadRes, error) {
 		if e.Kind == qkMap {
 			kind = "map load"
 		}
-		return nil, fmt.Errorf("the console's %s failed: %s", kind, qResultText(e.Kind, r.St))
+		return nil, xef("the console's %s failed: %s", kind, qResultText(e.Kind, r.St))
 	}
 	return &LoadRes{Millis: r.Val, Wall: time.Since(t0).Seconds()}, nil
 }
@@ -127,7 +126,7 @@ func waitMenuReady(screen func() (Screen, error), wait, poll time.Duration) erro
 			if err != nil {
 				return err
 			}
-			return fmt.Errorf("the console is still in the %s %v after the relaunch: the main menu never came up. %s", stateNoMenu, wait, noMenuRecover)
+			return xef("the console is still in the %s %v after the relaunch: the main menu never came up. %s", stateNoMenu, wait, noMenuRecover)
 		}
 	}
 }
@@ -185,7 +184,7 @@ func (s *Session) EnsureMenu(pm PadMap, ticket string) (string, error) {
 	}
 	route := m["ensure"]
 	if len(route) == 0 {
-		return "", fmt.Errorf("data/menus.tsv has no route %q (the press that ends an attract video)", "ensure")
+		return "", xef("data/menus.tsv has no route %q (the press that ends an attract video)", "ensure")
 	}
 	if _, err := s.WalkMenu(pm, ticket, route, false, nil); err != nil {
 		return "", err

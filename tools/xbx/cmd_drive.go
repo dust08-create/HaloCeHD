@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -114,7 +113,7 @@ func runStep(c *Ctx, f *padFlags, pos []string, needPad, needShot bool, defaultS
 		}
 		prefix := ""
 		if o.Pad != nil {
-			prefix = fmt.Sprintf("pad port %d: %s held %d frames from frame %d\n", o.Port, padText(st), o.Hold, r.PadFrame)
+			prefix = xsp("pad port %d: %s held %d frames from frame %d\n", o.Port, padText(st), o.Hold, r.PadFrame)
 		}
 		return c.emitStep(r, prefix)
 	})
@@ -125,7 +124,7 @@ func (c *Ctx) emitStep(r *StepRes, prefix string) int {
 	if r.Shot != nil {
 		s := r.Shot
 		path = s.Path
-		prefix += fmt.Sprintf("shot %s %dx%d at frame %d (%.0f ms)\n", s.Path, s.W, s.H, s.Frame, s.TotalMS)
+		prefix += xsp("shot %s %dx%d at frame %d (%.0f ms)\n", s.Path, s.W, s.H, s.Frame, s.TotalMS)
 		c.Detail = path
 	}
 	c.Emit(M{"ok": true, "result": r, "path": path, "presents": r.Presents}, prefix)
@@ -135,10 +134,10 @@ func (c *Ctx) emitStep(r *StepRes, prefix string) int {
 func padText(st PadState) string {
 	p := append([]string(nil), st.Buttons...)
 	if st.LS != (Stick{}) {
-		p = append(p, fmt.Sprintf("ls=%.2f,%.2f", st.LS.X, st.LS.Y))
+		p = append(p, xsp("ls=%.2f,%.2f", st.LS.X, st.LS.Y))
 	}
 	if st.RS != (Stick{}) {
-		p = append(p, fmt.Sprintf("rs=%.2f,%.2f", st.RS.X, st.RS.Y))
+		p = append(p, xsp("rs=%.2f,%.2f", st.RS.X, st.RS.Y))
 	}
 	return strings.Join(p, "+")
 }
@@ -215,7 +214,7 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					return c.emitStep(r, fmt.Sprintf("pressed %s on port %d (%d frames each, %d apart)\n", strings.Join(pos, " "), *f.port, hold, g))
+					return c.emitStep(r, xsp("pressed %s on port %d (%d frames each, %d apart)\n", strings.Join(pos, " "), *f.port, hold, g))
 				})
 			}
 		},
@@ -314,7 +313,7 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 		return nil, err
 	}
 	if port < 0 || port > 3 || hold < 1 || hold > 0xFFFF {
-		return nil, fmt.Errorf("port %d / hold %d out of range", port, hold)
+		return nil, xef("port %d / hold %d out of range", port, hold)
 	}
 	t0 := time.Now()
 	var es []qEntry
@@ -353,7 +352,7 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 	for _, x := range q.Res {
 		for _, e := range es {
 			if x.ID == e.ID && x.St != 0 {
-				return nil, fmt.Errorf("the console refused an entry: %s", qResultText(e.Kind, x.St))
+				return nil, xef("the console refused an entry: %s", qResultText(e.Kind, x.St))
 			}
 		}
 	}

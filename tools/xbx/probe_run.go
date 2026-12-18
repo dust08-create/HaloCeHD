@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"net"
 	"time"
 )
@@ -35,7 +34,7 @@ func runProbe(conn net.PacketConn, to *net.UDPAddr, cip net.IP, p probeParams) (
 	tick := time.NewTicker(p.HelloEvery)
 	defer tick.Stop()
 	if err := errors.Join(send(helloPacket(cip)), send(pingPacket())); err != nil {
-		return Report{}, fmt.Errorf("send: %w", err)
+		return Report{}, xef("send: %w", err)
 	}
 phase1:
 	for {
@@ -105,7 +104,7 @@ phase1:
 			}
 			if p.Progress != nil && now.Sub(lastNote) >= time.Minute {
 				lastNote = now
-				p.Progress(fmt.Sprintf("probe %s: %d pings, %d replies", since(now).Round(time.Second), len(sent), len(got)))
+				p.Progress(xsp("probe %s: %d pings, %d replies", since(now).Round(time.Second), len(sent), len(got)))
 			}
 		}
 	}

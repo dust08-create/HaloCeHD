@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"net"
 	"strings"
 	"time"
@@ -111,7 +110,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 					dip = link.Broadcast
 				default:
 					if dip = net.ParseIP(d).To4(); dip == nil {
-						return c.Refuse("bad-ip", fmt.Sprintf("destination %q is not an IPv4 address (data probe_dest or --dest)", d))
+						return c.Refuse("bad-ip", xsp("destination %q is not an IPv4 address (data probe_dest or --dest)", d))
 					}
 				}
 				if *destPort == 0 {
@@ -119,7 +118,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				}
 				conn, err := bindUDP(link.Local, port)
 				if errors.Is(err, errPortBusy) {
-					return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another program is probably holding it; stop that before a probe", port))
+					return c.Refuse("port-busy", xsp("UDP %d is in use: another program is probably holding it; stop that before a probe", port))
 				}
 				if err != nil {
 					return c.FailErr(err)
@@ -132,12 +131,12 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				rep, err := runProbe(conn, to, cip, p)
 				if errors.Is(err, errConsoleDown) {
 					c.Detail = "no reply"
-					return c.downResult(p.Timeout, cfg.ConsoleIP, fmt.Sprintf("%s:%d from %s (%s)", dip, *destPort, link.Local, link.Adapter), port)
+					return c.downResult(p.Timeout, cfg.ConsoleIP, xsp("%s:%d from %s (%s)", dip, *destPort, link.Local, link.Adapter), port)
 				}
 				if err != nil {
 					return c.FailErr(err)
 				}
-				c.Detail = fmt.Sprintf("sent=%d lost=%d longest_silence=%.1fs", rep.Sent, rep.Lost, rep.LongestS)
+				c.Detail = xsp("sent=%d lost=%d longest_silence=%.1fs", rep.Sent, rep.Lost, rep.LongestS)
 				c.Emit(M{"ok": true, "report": rep}, rep.text())
 				return ExitOK
 			}
@@ -146,31 +145,31 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 }
 
 func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string, port int) int {
-	msg := fmt.Sprintf("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP %d", timeout, consoleIP, dest, port)
+	msg := xsp("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP %d", timeout, consoleIP, dest, port)
 	return c.errOut(ExitDown, M{"ok": false, "console_down": true, "message": msg}, msg)
 }
 
 func (r Report) text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "link probe: %.0f s, console build %q, console's client %s\npings sent %d, replies %d, late replies %d, unanswered %d (%.1f%% loss)\nRTT ms: min %.1f  avg %.1f  p50 %.1f  p90 %.1f  p99 %.1f  max %.1f\n",
+	xfp(&b, "link probe: %.0f s, console build %q, console's client %s\npings sent %d, replies %d, late replies %d, unanswered %d (%.1f%% loss)\nRTT ms: min %.1f  avg %.1f  p50 %.1f  p90 %.1f  p99 %.1f  max %.1f\n",
 		r.DurationS, r.Build, r.Client, r.Sent, r.Replies, r.Late, r.Lost, r.LossPct,
 		r.RTTMin, r.RTTAvg, r.RTTP50, r.RTTP90, r.RTTP99, r.RTTMax)
 	if r.ConsoleRxDelta != nil {
-		fmt.Fprintf(&b, "console rx counter moved by %d\n", *r.ConsoleRxDelta)
+		xfp(&b, "console rx counter moved by %d\n", *r.ConsoleRxDelta)
 	}
 	if r.UpLossEst != nil && r.DownLossEst != nil {
-		fmt.Fprintf(&b, "loss estimate: PC->console %.1f%%, console->PC %.1f%%\n", *r.UpLossEst, *r.DownLossEst)
+		xfp(&b, "loss estimate: PC->console %.1f%%, console->PC %.1f%%\n", *r.UpLossEst, *r.DownLossEst)
 	}
 	if len(r.Silences) == 0 {
 		b.WriteString("silences: none\n")
 	} else {
-		fmt.Fprintf(&b, "silences: %d, longest %.1f s\n", len(r.Silences), r.LongestS)
+		xfp(&b, "silences: %d, longest %.1f s\n", len(r.Silences), r.LongestS)
 		for _, s := range r.Silences {
-			fmt.Fprintf(&b, "  at %.1f s for %.1f s (%d pings sent): %s\n", s.StartS, s.LenS, s.PingsSent, s.Verdict)
+			xfp(&b, "  at %.1f s for %.1f s (%d pings sent): %s\n", s.StartS, s.LenS, s.PingsSent, s.Verdict)
 		}
 	}
 	if r.Note != "" {
-		fmt.Fprintf(&b, "note: %s\n", r.Note)
+		xfp(&b, "note: %s\n", r.Note)
 	}
 	return b.String()
 }

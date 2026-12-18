@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"time"
 )
 
@@ -13,6 +12,6 @@ type imageEntry struct {
 	At  string `json:"at"`
 }
 
-func crcKey(crc uint32) string { return fmt.Sprintf("%08x", crc) }
+func crcKey(crc uint32) string { return xsp("%08x", crc) }
 
 func nowStamp() string { return time.Now().UTC().Format(time.RFC3339) }

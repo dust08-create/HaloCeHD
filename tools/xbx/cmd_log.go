@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"sort"
 	"strings"
 )
@@ -74,9 +73,9 @@ Exit codes: 0 shown (an empty log is fine); 1 failed (cannot read the log).`,
 					}
 					sort.Slice(list, func(i, j int) bool { return list[i].Ticket < list[j].Ticket })
 					var b strings.Builder
-					fmt.Fprintf(&b, "%-8s %9s %9s %12s\n", "ticket", "commands", "wall_s", "console_min")
+					xfp(&b, "%-8s %9s %9s %12s\n", "ticket", "commands", "wall_s", "console_min")
 					for _, t := range list {
-						fmt.Fprintf(&b, "%-8s %9d %9d %12.1f\n", t.Ticket, t.Commands, t.WallS, float64(t.ConsoleS)/60)
+						xfp(&b, "%-8s %9d %9d %12.1f\n", t.Ticket, t.Commands, t.WallS, float64(t.ConsoleS)/60)
 					}
 					c.Emit(M{"ok": true, "tickets": list}, b.String())
 					return ExitOK

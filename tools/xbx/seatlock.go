@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -48,7 +47,7 @@ type Lock struct {
 func (l *Lock) LastActive() int64 { return max(l.Active, l.Taken) }
 
 // ID names one hold. Its seat.time line carries it, so a booking that is written twice counts once.
-func (l *Lock) ID() string { return fmt.Sprintf("%d-%s", l.Taken, l.Holder) }
+func (l *Lock) ID() string { return xsp("%d-%s", l.Taken, l.Holder) }
 
 // seatEnv carries the folder, a clock and a process check, so tests can fake them.
 type seatEnv struct {
@@ -74,7 +73,7 @@ func (e seatEnv) idleStale(l *Lock) string {
 	if idle < e.IdleAfter || !e.Silent(l) {
 		return ""
 	}
-	return fmt.Sprintf("holder idle %s and the console is silent", idle.Round(time.Second))
+	return xsp("holder idle %s and the console is silent", idle.Round(time.Second))
 }
 
 // StaleReason is "" while the lock is live, else why it is stale.
@@ -85,7 +84,7 @@ func (e seatEnv) StaleReason(l *Lock) string {
 	case e.Now().Unix() >= l.Expires:
 		return "expired"
 	case l.PID > 0 && !e.Alive(l.PID):
-		return fmt.Sprintf("holder process %d is gone", l.PID)
+		return xsp("holder process %d is gone", l.PID)
 	}
 	return ""
 }
@@ -130,7 +129,7 @@ func (e seatEnv) Read() (*Lock, error) {
 // claim moves the lock file (which must still hold raw) out of the way. ok=false: someone
 // else changed or removed it first; nothing of theirs is lost.
 func (e seatEnv) claim(raw []byte) (tmp string, ok bool, err error) {
-	tmp = fmt.Sprintf("%s.claim.%d.%d", e.path(), os.Getpid(), time.Now().UnixNano())
+	tmp = xsp("%s.claim.%d.%d", e.path(), os.Getpid(), time.Now().UnixNano())
 	if err := os.Rename(e.path(), tmp); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", false, nil
@@ -254,7 +253,7 @@ func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, erro
 
 // rewrite replaces the lock with l by writing a temp file and renaming it over.
 func (e seatEnv) rewrite(l Lock) error {
-	tmp := fmt.Sprintf("%s.new.%d.%d", e.path(), os.Getpid(), time.Now().UnixNano())
+	tmp := xsp("%s.new.%d.%d", e.path(), os.Getpid(), time.Now().UnixNano())
 	b, _ := json.Marshal(l)
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
@@ -356,7 +355,7 @@ func (e seatEnv) bookSeat(l *Lock, why string) error {
 	if secs <= 0 || l.Ticket == "" {
 		return nil
 	}
-	return appendLog(nowEntry(l.Ticket, seatTimeCmd, 0, 0, fmt.Sprintf("secs=%d id=%s %s", secs, l.ID(), clean(why))))
+	return appendLog(nowEntry(l.Ticket, seatTimeCmd, 0, 0, xsp("secs=%d id=%s %s", secs, l.ID(), clean(why))))
 }
 
 // seatTTL is the renew length: data/timings.tsv seat_ttl_min.

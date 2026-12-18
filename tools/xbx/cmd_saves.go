@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 )
 
 func init() {
@@ -62,11 +61,11 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 						return c.Fail("the scanner variables are unreadable on the console")
 					}
 					ptr, state, free := v[0], v[1], v[2]
-					c.Detail = fmt.Sprintf("tag=%s state=%d", s.Hello.Tag, state)
+					c.Detail = xsp("tag=%s state=%d", s.Hello.Tag, state)
 					if ptr == 0 {
-						msg := fmt.Sprintf("scan state %d: %s; no result block yet", state, svsStates[state])
+						msg := xsp("scan state %d: %s; no result block yet", state, svsStates[state])
 						if state == 3 {
-							msg += fmt.Sprintf(" (the tail was %d bytes)", free)
+							msg += xsp(" (the tail was %d bytes)", free)
 						}
 						c.Emit(M{"ok": false, "state": svsStates[state], "free_tail": free}, msg+"\n")
 						return ExitFailed
@@ -77,7 +76,7 @@ Exit codes: 0 scan done and read; 1 not done (idle, running, refused) or a range
 						return c.Fatal(s, err)
 					}
 					if !ok {
-						return c.Fail("the result block is unreadable at " + fmt.Sprintf("%#x", ptr))
+						return c.Fail("the result block is unreadable at " + xsp("%#x", ptr))
 					}
 					h, err := decodeSvsHeader(hdrBytes)
 					if err != nil {

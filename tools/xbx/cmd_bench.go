@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -198,7 +197,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						}
 						fr, ok := findStream(infos, "frame")
 						if !ok {
-							return fmt.Errorf("no frame stream on console (has: %s)", streamNames(infos))
+							return xef("no frame stream on console (has: %s)", streamNames(infos))
 						}
 						t, err := s.Symbols()
 						if err != nil {
@@ -266,7 +265,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						if r.CPUMedianMS > 0 {
 							extra["cpu_ms"], extra["cpu_p95_ms"], extra["cpu_noise_ms"] = r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS
 						}
-						return emit(fmt.Sprintf("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra)
+						return emit(xsp("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra)
 					}
 					baseAcc := make([]sceneAcc, len(targets))
 					accs := [2][]sceneAcc{baseAcc, headAcc}
@@ -295,7 +294,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 								case e != nil:
 									err = e
 								case !ok:
-									err = fmt.Errorf("dv_hit peek failed at %#x", arm.TableVA)
+									err = xef("dv_hit peek failed at %#x", arm.TableVA)
 								default:
 									err = arm.mark(tbl, ran)
 								}
@@ -315,7 +314,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					if arm != nil {
 						hit, missed := arm.split(ran)
 						extra["hit_funcs"] = hit
-						cover = fmt.Sprintf("coverage: %d hit, %d missed, %d unarmed\n", len(hit), len(missed), len(arm.Unarmed))
+						cover = xsp("coverage: %d hit, %d missed, %d unarmed\n", len(hit), len(missed), len(arm.Unarmed))
 						addList := func(k string, l []string) {
 							if len(l) > 0 {
 								extra[k] = l
@@ -325,7 +324,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						addList("missed_funcs", missed)
 						addList("unarmed_funcs", arm.Unarmed)
 					}
-					return emit(fmt.Sprintf("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra)
+					return emit(xsp("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra)
 				})
 			}
 		},
@@ -381,7 +380,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	}
 	us = column(fr, recs, "frame_us")
 	if len(us) == 0 {
-		return nil, nil, 0, fmt.Errorf("scene %s: collected 0 frame_us records", tg.name)
+		return nil, nil, 0, xef("scene %s: collected 0 frame_us records", tg.name)
 	}
 	// cpu_us rides the same frame records (src/dev/telem.c tl_frame); absent/misaligned
 	// on an older build means no cpu_ms is reported, never a fabricated zero median.
@@ -401,7 +400,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		return
 	}
 	if bad >= 0 {
-		return nil, nil, 0, fmt.Errorf("peak RAM peek failed at %#x", ramAddrs[bad])
+		return nil, nil, 0, xef("peak RAM peek failed at %#x", ramAddrs[bad])
 	}
 	mb, err = calcReleasePeakRAMMB(v[0], v[1], v[2], v[3], v[4])
 	return us, cpu, mb, err
@@ -415,7 +414,7 @@ func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) (float64
 	}
 	used, dev := int64(tot-avail)*4096, int64(dvMem)+int64(dvImg)
 	if tot == 0 || avail > tot || used <= dev {
-		return 0, fmt.Errorf("impossible RAM reading: dv_avail_tot=%d avail=%d dv_mem+dv_img=%d", tot, avail, dev)
+		return 0, xef("impossible RAM reading: dv_avail_tot=%d avail=%d dv_mem+dv_img=%d", tot, avail, dev)
 	}
 	return float64(used-dev) / (1 << 20), nil
 }
@@ -472,7 +471,7 @@ func benchSHA(flag string) string {
 // $H7_STATE, else %LOCALAPPDATA%/h7/state, and returns the path.
 func saveBenchReceipt(sha string, m M) (string, error) {
 	if sha == "" || sha == "." || sha == ".." || strings.ContainsAny(sha, "/\\:\x00 \t\r\n\v\f") {
-		return "", fmt.Errorf("head_sha %q is not a file name", sha)
+		return "", xef("head_sha %q is not a file name", sha)
 	}
 	dir, la := os.Getenv("H7_STATE"), os.Getenv("LOCALAPPDATA")
 	switch {
@@ -481,7 +480,7 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 	case la != "":
 		dir = filepath.Join(la, "h7", "state", "receipts")
 	default:
-		return "", fmt.Errorf("no $H7_STATE or %%LOCALAPPDATA%% to save the receipt under")
+		return "", xef("no $H7_STATE or %%LOCALAPPDATA%% to save the receipt under")
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err == nil {
@@ -506,19 +505,19 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 
 func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB float64) string {
 	var b strings.Builder
-	verdict := fmt.Sprintf("RAM %s %.1f MB)", map[bool]string{true: "OK (<=", false: "EXCEEDED (>"}[head.RAMOK], capMB)
+	verdict := xsp("RAM %s %.1f MB)", map[bool]string{true: "OK (<=", false: "EXCEEDED (>"}[head.RAMOK], capMB)
 	if base == nil {
-		fmt.Fprintf(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                  frames median_ms  p95_ms   cpu_ms cpu_p95_ms noise_ms peak_ram_mb\n",
+		xfp(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                  frames median_ms  p95_ms   cpu_ms cpu_p95_ms noise_ms peak_ram_mb\n",
 			head.Tag, samples, frames, capMB)
 	} else {
-		fmt.Fprintf(&b, "bench A/B (base=%s head=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                   base_ms  head_ms delta_ms   cpu_ms delta_cpu_ms noise_ms head_ram_mb\n",
+		xfp(&b, "bench A/B (base=%s head=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                   base_ms  head_ms delta_ms   cpu_ms delta_cpu_ms noise_ms head_ram_mb\n",
 			base.Tag, head.Tag, samples, frames, capMB)
 	}
 	row := func(name string, n int, bm, hm benchMetrics, tail string) {
 		if base == nil {
-			fmt.Fprintf(&b, "%-22s %6d %9.2f %7.2f %8.2f %10.2f %8.2f %11.2f%s\n", name, n, hm.MedianMS, hm.P95MS, hm.CPUMedianMS, hm.CPUP95MS, hm.NoiseMS, hm.PeakRAMMB, tail)
+			xfp(&b, "%-22s %6d %9.2f %7.2f %8.2f %10.2f %8.2f %11.2f%s\n", name, n, hm.MedianMS, hm.P95MS, hm.CPUMedianMS, hm.CPUP95MS, hm.NoiseMS, hm.PeakRAMMB, tail)
 		} else {
-			fmt.Fprintf(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %+10.2f %8.2f %11.2f%s\n",
+			xfp(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %+10.2f %8.2f %11.2f%s\n",
 				name, bm.MedianMS, hm.MedianMS, hm.MedianMS-bm.MedianMS, hm.CPUMedianMS, hm.CPUMedianMS-bm.CPUMedianMS, max(bm.NoiseMS, hm.NoiseMS), hm.PeakRAMMB, tail)
 		}
 	}
@@ -612,7 +611,7 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 		return nil, err
 	}
 	if len(img) < 0x124 || string(img[:4]) != "XBEH" {
-		return nil, fmt.Errorf("%s: not an XBE image", xbe)
+		return nil, xef("%s: not an XBE image", xbe)
 	}
 	var cave XSection
 	for _, sec := range parseXBESections(img) {
@@ -622,12 +621,12 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 		}
 	}
 	if cave.Name == "" {
-		return nil, fmt.Errorf("%s: no .cave section", xbe)
+		return nil, xef("%s: no .cave section", xbe)
 	}
 	le := binary.LittleEndian
 	h, cva, raw, rs := cave.hdrOff, cave.VA, cave.Raw, cave.RawSize
 	if uint64(raw)+uint64(rs) > uint64(len(img)) {
-		return nil, fmt.Errorf("%s: .cave runs past the end of the file", xbe)
+		return nil, xef("%s: .cave runs past the end of the file", xbe)
 	}
 	sec := img[raw : raw+rs]
 	off := func(va, n uint32) (uint32, bool) { // offset in sec of [va, va+n), if all of it is in the file
@@ -652,7 +651,7 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	to, ok := off(tva, hitTblLen)
 	_, stubOK := off(stub, 1)
 	if tva == 0 || stub == 0 || !ok || !stubOK {
-		return nil, fmt.Errorf("%s: dv_hit/dv_hit_stub missing or outside the file's .cave bytes (dev build?)", xbe)
+		return nil, xef("%s: dv_hit/dv_hit_stub missing or outside the file's .cave bytes (dev build?)", xbe)
 	}
 	d0 := hitDigest(sec)
 	digOK := h+0x38 <= len(img) && bytes.Equal(img[h+0x24:h+0x38], d0[:])
@@ -707,12 +706,12 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 func (a *hitArm) mark(tbl []byte, ran map[string]bool) error {
 	le := binary.LittleEndian
 	if n := len(a.VAs); len(tbl) < 4+n*hitEnt || le.Uint32(tbl) != uint32(n) {
-		return fmt.Errorf("dv_hit does not hold the armed table (running build not the armed copy?)")
+		return xef("dv_hit does not hold the armed table (running build not the armed copy?)")
 	}
 	for i, va := range a.VAs {
 		e := tbl[4+i*hitEnt:]
 		if le.Uint32(e) != va {
-			return fmt.Errorf("dv_hit.e[%d].va = %#x, armed %#x", i, le.Uint32(e), va)
+			return xef("dv_hit.e[%d].va = %#x, armed %#x", i, le.Uint32(e), va)
 		}
 		if e[9] != 0 {
 			ran[a.Names[i]] = true

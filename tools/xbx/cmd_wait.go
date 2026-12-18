@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,13 +27,13 @@ var condRe = regexp.MustCompile(`^\s*([^=!<>\s]+)\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*
 func parseCond(s string) (cond, error) {
 	m := condRe.FindStringSubmatch(s)
 	if m == nil {
-		return cond{}, fmt.Errorf("condition %q: want NAME OP VALUE with OP one of == != >= <= > < (for example frame>=600 or map==b30)", s)
+		return cond{}, xef("condition %q: want NAME OP VALUE with OP one of == != >= <= > < (for example frame>=600 or map==b30)", s)
 	}
 	c := cond{Text: s, Name: m[1], Op: m[2], RHS: m[3]}
 	if _, _, _, ok := (StatusInfo{}).field(c.Name); ok {
 		if c.Name == "map" {
 			if c.Op != "==" && c.Op != "!=" {
-				return cond{}, fmt.Errorf("condition %q: map compares with == or != only", s)
+				return cond{}, xef("condition %q: map compares with == or != only", s)
 			}
 			return c, nil
 		}
@@ -43,14 +42,14 @@ func parseCond(s string) (cond, error) {
 		if i := strings.LastIndex(c.Name, ":"); i >= 0 {
 			w, ok := map[string]int{"u8": 1, "u16": 2, "u32": 4}[c.Name[i+1:]]
 			if !ok {
-				return cond{}, fmt.Errorf("condition %q: width %q: want u8, u16 or u32", s, c.Name[i+1:])
+				return cond{}, xef("condition %q: width %q: want u8, u16 or u32", s, c.Name[i+1:])
 			}
 			c.Spec, c.Width = c.Name[:i], w
 		}
 	}
 	v, err := strconv.ParseUint(c.RHS, 0, 32)
 	if err != nil {
-		return cond{}, fmt.Errorf("condition %q: %q is not a number", s, c.RHS)
+		return cond{}, xef("condition %q: %q is not a number", s, c.RHS)
 	}
 	c.RHSVal = v
 	return c, nil
@@ -218,16 +217,16 @@ func (c *Ctx) waitDone(conds []cond, vals []string, holds []bool, took time.Dura
 		if i < len(vals) {
 			v, h = vals[i], holds[i]
 		}
-		fmt.Fprintf(&b, "%-24s now %-12s %v\n", cd.Text, v, map[bool]string{true: "holds", false: "does not hold"}[h])
+		xfp(&b, "%-24s now %-12s %v\n", cd.Text, v, map[bool]string{true: "holds", false: "does not hold"}[h])
 		rows = append(rows, M{"cond": cd.Text, "value": v, "holds": h})
 	}
-	c.Detail = fmt.Sprintf("took=%.2fs ok=%v", took.Seconds(), ok)
+	c.Detail = xsp("took=%.2fs ok=%v", took.Seconds(), ok)
 	if ok {
-		fmt.Fprintf(&b, "all conditions held after %.2f s\n", took.Seconds())
+		xfp(&b, "all conditions held after %.2f s\n", took.Seconds())
 		c.Emit(M{"ok": true, "waited_s": took.Seconds(), "conditions": rows}, b.String())
 		return ExitOK
 	}
-	fmt.Fprintf(&b, "timed out after %.1f s\n", took.Seconds())
+	xfp(&b, "timed out after %.1f s\n", took.Seconds())
 	if c.JSON {
 		c.Emit(M{"ok": false, "timed_out": true, "waited_s": took.Seconds(), "conditions": rows}, "")
 	} else {

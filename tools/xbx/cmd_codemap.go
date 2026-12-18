@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"flag"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,7 +56,7 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 				page := "index.md"
 				if len(pos) == 1 {
 					if !moduleNameRe.MatchString(pos[0]) {
-						return c.Refuse("bad-module", fmt.Sprintf("%q is not a module name", pos[0]))
+						return c.Refuse("bad-module", xsp("%q is not a module name", pos[0]))
 					}
 					page = "modules/" + pos[0] + ".md"
 				}
@@ -74,33 +73,33 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 					}
 				}
 				if !validTag.MatchString(tag) {
-					return c.Refuse("bad-tag", fmt.Sprintf("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag))
+					return c.Refuse("bad-tag", xsp("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag))
 				}
 				dir := findCodemapDir(tag)
 				made := false
 				if dir == "" {
 					if *noMake {
-						return c.Refuse("no-map", fmt.Sprintf("no map of %s under builds/codemap/ (run: h7 map %s)", tag, tag), M{"tag": tag})
+						return c.Refuse("no-map", xsp("no map of %s under builds/codemap/ (run: h7 map %s)", tag, tag), M{"tag": tag})
 					}
 					d, out, code := makeCodemap(tag, *root)
 					if code != ExitOK {
 						if code == ExitRefused {
 							return c.Refuse("no-h7", out, M{"tag": tag})
 						}
-						return c.Fail(fmt.Sprintf("h7 map %s failed: %s", tag, out))
+						return c.Fail(xsp("h7 map %s failed: %s", tag, out))
 					}
 					dir, made = d, true
 				}
 				p := filepath.Join(dir, filepath.FromSlash(page))
 				if !exists(p) {
-					return c.Refuse("no-module", fmt.Sprintf("no page %s in %s; the modules are: %s", page, dir, strings.Join(modulePages(dir), " ")), M{"tag": tag, "dir": filepath.ToSlash(dir)})
+					return c.Refuse("no-module", xsp("no page %s in %s; the modules are: %s", page, dir, strings.Join(modulePages(dir), " ")), M{"tag": tag, "dir": filepath.ToSlash(dir)})
 				}
 				entry := filepath.ToSlash(filepath.Join(dir, "index.md"))
 				who := "the build named by --tag"
 				if fromConsole {
 					who = "the build the console runs"
 				}
-				text := fmt.Sprintf("code map of %s (%s): %s\n(%s)\n", who, tag, filepath.ToSlash(p), mapNote(dir))
+				text := xsp("code map of %s (%s): %s\n(%s)\n", who, tag, filepath.ToSlash(p), mapNote(dir))
 				if page != "index.md" {
 					text += "entry page: " + entry + "\n"
 				}
@@ -233,5 +232,5 @@ func findH7() (string, error) {
 	if p, err := exec.LookPath("h7"); err == nil {
 		return p, nil
 	}
-	return "", fmt.Errorf("h7 not found (toolchain/bin/h7.exe): build it with: go build -o toolchain/bin/h7.exe ./tools/h7")
+	return "", xef("h7 not found (toolchain/bin/h7.exe): build it with: go build -o toolchain/bin/h7.exe ./tools/h7")
 }

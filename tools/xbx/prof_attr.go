@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"cmp"
 	"encoding/binary"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,7 +38,7 @@ func parseFuncs(sc *bufio.Scanner) ([]FuncRange, error) {
 		}
 		name := r["name"]
 		if name == "" {
-			name = fmt.Sprintf("FUN_%08x", a)
+			name = xsp("FUN_%08x", a)
 		}
 		out = append(out, FuncRange{uint32(a), uint32(sz), name})
 	}
@@ -172,7 +171,9 @@ func sectionSummary(samples []uint32, secs []XSection) []SecRow {
 	for n, c := range cnt {
 		rows = append(rows, SecRow{n, c, 100 * float64(c) / float64(len(samples))})
 	}
-	slices.SortFunc(rows, func(a, b SecRow) int { return cmp.Or(cmp.Compare(b.Samples, a.Samples), strings.Compare(a.Name, b.Name)) })
+	slices.SortFunc(rows, func(a, b SecRow) int {
+		return cmp.Or(cmp.Compare(b.Samples, a.Samples), strings.Compare(a.Name, b.Name))
+	})
 	return rows
 }
 
@@ -211,14 +212,16 @@ func attribute(samples []uint32, funcs []FuncRange, code *SymTab, maxGap uint32)
 		if s, off, ok := code.Nearest(a); ok && off <= maxGap {
 			cnt[key{s.Name, s.Addr}]++
 		} else {
-			cnt[key{fmt.Sprintf("other:%x", a&^0xFFF), 0}]++
+			cnt[key{xsp("other:%x", a&^0xFFF), 0}]++
 		}
 	}
 	rows := make([]ProfRow, 0, len(cnt))
 	for k, n := range cnt {
 		rows = append(rows, ProfRow{Name: k.name, Addr: k.addr, Samples: n})
 	}
-	slices.SortFunc(rows, func(a, b ProfRow) int { return cmp.Or(cmp.Compare(b.Samples, a.Samples), strings.Compare(a.Name, b.Name)) })
+	slices.SortFunc(rows, func(a, b ProfRow) int {
+		return cmp.Or(cmp.Compare(b.Samples, a.Samples), strings.Compare(a.Name, b.Name))
+	})
 	acc := 0
 	for i := range rows {
 		acc += rows[i].Samples

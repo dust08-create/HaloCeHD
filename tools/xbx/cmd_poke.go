@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/hex"
 	"flag"
-	"fmt"
 	"strings"
 )
 
@@ -54,7 +53,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							return c.RefuseErr("bad-target", err)
 						}
 					} else if _, v, ok := strings.Cut(p, "="); !ok {
-						return c.Refuse("bad-target", fmt.Sprintf("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", p))
+						return c.Refuse("bad-target", xsp("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", p))
 					} else if _, err := parseValue(v); err != nil {
 						return c.RefuseErr("bad-target", err)
 					}
@@ -71,7 +70,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							return c.RefuseErr("bad-target", err)
 						}
 						if *code && len(r.Data) > 64 {
-							return c.Refuse("too-long", fmt.Sprintf("%q: a code poke writes at most 64 bytes", p))
+							return c.Refuse("too-long", xsp("%q: a code poke writes at most 64 bytes", p))
 						}
 						reqs = append(reqs, r)
 					}
@@ -94,16 +93,16 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							if err != nil {
 								return c.Fatal(s, err)
 							}
-							m := M{"target": pos[i], "addr": fmt.Sprintf("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": hex.EncodeToString(rb)}
+							m := M{"target": pos[i], "addr": xsp("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": hex.EncodeToString(rb)}
 							out = append(out, m)
 							if st != 0 {
 								exit = ExitFailed
 							}
-							fmt.Fprintf(&b, "%s (%#08x): %s, read-back %s\n", pos[i], r.Addr, cpokeStatusText(st), hex.EncodeToString(rb))
+							xfp(&b, "%s (%#08x): %s, read-back %s\n", pos[i], r.Addr, cpokeStatusText(st), hex.EncodeToString(rb))
 						}
 					} else {
 						line := func(i int, st uint16) {
-							fmt.Fprintf(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
+							xfp(&b, "%s (%#08x, %d bytes): %s\n", pos[i], reqs[i].Addr, len(reqs[i].Data), pokeStatusText(st))
 						}
 						sts, err := s.X.Poke(reqs, s.Deadline)
 						if err != nil {
@@ -120,14 +119,14 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 							return c.Fatal(s, err)
 						}
 						for i, st := range sts {
-							out = append(out, M{"target": pos[i], "addr": fmt.Sprintf("%#08x", reqs[i].Addr), "len": len(reqs[i].Data), "status": st, "text": pokeStatusText(st)})
+							out = append(out, M{"target": pos[i], "addr": xsp("%#08x", reqs[i].Addr), "len": len(reqs[i].Data), "status": st, "text": pokeStatusText(st)})
 							if st != 0 {
 								exit = ExitFailed
 							}
 							line(i, st)
 						}
 					}
-					c.Detail = fmt.Sprintf("%d targets code=%v tag=%s", len(pos), *code, s.Hello.Tag)
+					c.Detail = xsp("%d targets code=%v tag=%s", len(pos), *code, s.Hello.Tag)
 					c.Emit(M{"ok": exit == ExitOK, "build_tag": s.Hello.Tag, "pokes": out}, b.String())
 					return exit
 				})
