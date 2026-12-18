@@ -191,6 +191,10 @@ BOOT_ENTRIES := $(BOOT_ENTRIES),extensions::SetKernelVersionText,boot_splash::Ha
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::video::GetDisplayState,hardware::video::SetDisplayState
 # The host's partitions adopted at cold start / quick restart (hardware/ide/host_proof.cpp, H720_PROBE1 only).
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::ide::HostAdoptLayout,hardware::ide::HostProofTake,hardware::ide::HostProofClear
+# The cold-boot init chain (HAL phase 0's cold branch and start-up's !quick calls, #790): kept code calls these before the boot pages are freed.
+BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::InitRtc,hardware::chipset::InitRtcLate,hardware::chipset::InitPit
+BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::InitPci,hardware::chipset::InitAcpiPm,hardware::video::InitGraphicsEngine
+BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::DetectHardware,hardware::chipset::InitSmcColdBoot,core::CalibrateStall
 # The quick-reboot copy of the initialised .data (src/arch/entry.S).
 KI_DATA_COPY_SIZE := $(shell sed -n 's/^\#define KI_DATA_COPY_SIZE \(0x[0-9A-Fa-f]*\).*/\1/p' src/arch/entry.S)
 

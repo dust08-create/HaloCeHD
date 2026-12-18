@@ -182,7 +182,9 @@ XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceFrequency() {
 // PhyInitialize's 3.5 s of waits with no link, spec/stock/16, pass in a fraction of a second in xemu).
 // H720 probe 1b: the loop count per microsecond is measured once at boot against the PM timer (CalibrateStall), so a stall is never shorter than asked on a
 // faster CPU (the 5 ms EEPROM write cycle, the drive's 100 ms ready wait). Before the measurement, and if it fails, a count for CPUs up to about 2.8 GHz.
-static ULONG StallLoopsPerUs = 2000;
+// Calibrated once at a cold boot and kept across quick reboots (the CPU does not change over one, as the microcode load already relies on): the
+// initializer is the fallback before/without a measurement, and a quick reboot neither re-copies nor zeroes .persist.
+XK_PERSIST static ULONG StallLoopsPerUs = 2000;
 
 // The one loop both the calibration and the stall run, so they take the same time per count.
 static __attribute__((noinline)) void StallLoop(ULONG loops) {
@@ -202,6 +204,9 @@ XBAPI void NTAPI KeStallExecutionProcessor(ULONG MicroSeconds) {
         MicroSeconds -= piece;
     }
 }
+
+// Cold boot only (start-up guards the call with !KiQuickRebootFlag): boot-only code, freed before the first title (spec/oxos_internal/18 §2).
+#pragma code_seg(".xkb")
 
 // Once, early in the boot (interrupts are still off; an interrupt inside a run only makes it slower, and the fastest of three runs counts).
 void CalibrateStall() {
@@ -232,6 +237,8 @@ void CalibrateStall() {
         StallLoopsPerUs = perUs;
     st.StallLoopsPerUs = StallLoopsPerUs;
 }
+
+#pragma code_seg()
 
 // --- System time: initialised from the RTC, changed by NtSetSystemTime (which also sets the RTC).
 static void SetSystemTime(LONGLONG t) {

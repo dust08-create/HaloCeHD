@@ -158,6 +158,9 @@ void WriteCmos(UCHAR reg, UCHAR v) {
 #endif
 }
 
+// Cold boot only (InitHalPhase0's cold branch): boot-only code, freed before the first title (spec/oxos_internal/18 §2).
+#pragma code_seg(".xkb")
+
 void InitRtc() {
 #if H720_PROBE1
     ReadCmos(0x0C); // the probe kernel writes no RTC register: the host kernel set them up (reading clears a pending flag)
@@ -191,6 +194,8 @@ void InitPit() {
     outb(0x40, PIT_COUNT & 0xFF);
     outb(0x40, PIT_COUNT >> 8);
 }
+
+#pragma code_seg()
 
 // --- Real-time clock (BCD; century in register 0x7F). Fields: year, month, day, hour, minute, second, ms, weekday.
 

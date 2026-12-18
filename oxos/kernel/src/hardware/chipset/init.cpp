@@ -59,6 +59,9 @@ void InitHalPhase0(bool coldBoot) {
     post(post_code::AcpiPm);
 }
 
+// Cold boot only (start-up's !quick call): boot-only code, freed before the first title (spec/oxos_internal/18 §2).
+#pragma code_seg(".xkb")
+
 // XboxHardwareInfo at cold boot (spec/stock/02 §5, confirmed from the assembly, 0x80055081): the flash and strap flags, the MCPX and NV2A revisions.
 void DetectHardware() {
     auto flash = (volatile UCHAR *)MmMapIoSpace(0xFFF00078, 4, PAGE_READWRITE | PAGE_NOCACHE);
@@ -78,5 +81,7 @@ void DetectHardware() {
     if (XboxHardwareInfo.McpRevision <= 0xB3)
         XboxHardwareInfo.Flags |= 0x01;
 }
+
+#pragma code_seg()
 
 } // namespace xk::hardware::chipset

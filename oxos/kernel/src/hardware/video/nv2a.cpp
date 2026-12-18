@@ -5,6 +5,10 @@
 #include <hardware/video/gpu_context.h>
 #include <diagnostics/diagnostics.h>
 
+// Cold boot only (InitPci's tail): boot-only sections, freed before the first title (spec/oxos_internal/18 §2).
+#pragma code_seg(".xkb")
+#pragma const_seg(".xka$y")
+
 namespace xk::hardware::video {
 
 namespace {
@@ -117,3 +121,6 @@ void InitGraphicsEngine() {
 }
 
 } // namespace xk::hardware::video
+
+#pragma const_seg()
+#pragma code_seg()

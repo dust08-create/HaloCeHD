@@ -52,7 +52,8 @@ extern "C" void KiSystemStartup(ULONG, const UCHAR *, ULONG handOverRecord) {
     diagnostics::BootStep(diagnostics::STEP_ENTRY);
     hardware::ide::H720InitDiskStats(); // probe 1b: the counter block, then the stall measured against the PM timer
     diagnostics::BootStep(diagnostics::STEP_STALL_CAL);
-    CalibrateStall();
+    if (!KiQuickRebootFlag) // cold boot only: the calibration persists across quick reboots (clock.cpp), and its code is boot-only
+        CalibrateStall();
     diagnostics::BootStep(diagnostics::STEP_DRAM);
     diagnostics::CheckDramRefresh();
     if (!KiQuickRebootFlag)

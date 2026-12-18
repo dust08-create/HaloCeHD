@@ -17,6 +17,8 @@ Code and data used only during a cold boot go in two sections of their own, whic
   (`shared/graphics/vector_renderer.cpp`), the network stack (`shared/network/`, started by `src/network/`) and the upload server (`src/webserver/`,
   spec/oxos_internal/31), and the disk checks of a cold boot (recognising a blank disk, naming what a foreign one holds: `src/storage/disk_format.cpp`,
   and the countdown and checks in `src/storage/disk_layout.cpp`, spec/oxos_internal/30 §4),
+  the cold-boot init chain (HAL phase 0's cold branch — `InitRtc`/`InitRtcLate`/`InitPit`, `InitPci` with `InitGraphicsEngine`, `InitAcpiPm` — and
+  start-up's `DetectHardware`, `InitSmcColdBoot` and `CalibrateStall`, whose result persists across quick reboots; #790),
   the cold boot's launch choice (`titles::LaunchAtColdBoot` in `src/titles/title_loader.cpp`: the pre-launch checks, the SMC boot flags, X for the File
   Manager and B for safe mode, 2026-11-13), the netboot title's installation (`src/titles/title_netboot.cpp`) and the kernel modules' cache file
   (`kernel_modules::WriteKernelModulesCache`, spec/oxos_internal/43). The kernel modules' image itself is appended to the image after these sections, so its
