@@ -8,7 +8,7 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os")              /* hot recursion, but #55 size target first; SSE math unchanged */
 
-typedef u32 (__attribute__((fastcall)) *cbsp_rec_fn)(void *ctx, s32 node, float t0, float t1);
+typedef u8 (__attribute__((fastcall)) *cbsp_rec_fn)(void *ctx, s32 node, float t0, float t1);
 #define CBSP_REC ((cbsp_rec_fn)0x088B80)   /* collision_bsp_test_vector recursion (fastcall ctx, node; t0/t1 on stack) */
 
 static float cbsp_neg(float f) { union { float f; u32 u; } x; x.f = f; x.u ^= 0x80000000u; return x.f; }   /* fchs, no sign-mask rodata */
