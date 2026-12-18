@@ -21,6 +21,7 @@
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
+typedef unsigned long long u64;   /* crash_rec.h stack_valid_mask (#987 S3); no u64 existed in this TU */
 typedef int s32;
 typedef short s16;
 #include "helpers.h"
@@ -392,5 +393,6 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module) */
 #endif
 #ifdef TELEM
+#include "dev/crumb.c"                   /* #987 S3: breadcrumb ring + crash-record seal (before rl.c, its caller) */
 #include "dev/rl.c"                         /* #764 H0: quick relaunch, register snapshot, drill selector (recovery module, dev only) */
 #endif
