@@ -100,21 +100,22 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			coverFuncs := fs.String("cover-funcs", "", "A/B: functions to arm in --head and report as hit or missed")
 			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
 			return func(c *Ctx, pos []string) int {
+				usage := func(msg string) int { return c.Refuse("usage", msg) }
 				if len(pos) > 0 {
-					return c.Refuse("usage", "bench takes flags only (see: xbx bench --help)")
+					return usage("bench takes flags only (see: xbx bench --help)")
 				}
 				if *samples < 1 || *frames < 1 || *ramCap <= 0 {
-					return c.Refuse("usage", "--samples and --frames must be >= 1, --ram-cap-mb > 0")
+					return usage("--samples and --frames must be >= 1, --ram-cap-mb > 0")
 				}
 				if (*baseXBE == "") != (*headXBE == "") {
-					return c.Refuse("usage", "give both --base and --head for A/B mode, or neither")
+					return usage("give both --base and --head for A/B mode, or neither")
 				}
 				funcs, err := hitCoverList(*coverFuncs, *coverFile)
 				if err != nil {
 					return c.RefuseErr("bad-file", err)
 				}
 				if len(funcs) > 0 && *headXBE == "" {
-					return c.Refuse("usage", "--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
+					return usage("--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
 				}
 				rows, err := loadScenes()
 				if err != nil {
@@ -122,37 +123,40 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				}
 				var targets []benchTarget
 				for _, raw := range strings.Split(*scenesFlag, ",") {
-					if name := strings.TrimSpace(raw); name != "" {
-						lvl, d, code, msg := resolveScene(rows, name, "", "")
-						if code != "" {
-							return c.Refuse(code, msg)
-						}
-						targets = append(targets, benchTarget{name, lvl, d})
+					name := strings.TrimSpace(raw)
+					if name == "" {
+						continue
 					}
+					lvl, d, code, msg := resolveScene(rows, name, "", "")
+					if code != "" {
+						return c.Refuse(code, msg)
+					}
+					targets = append(targets, benchTarget{name, lvl, d})
 				}
 				if len(targets) == 0 {
-					return c.Refuse("usage", "give at least one scene in --scenes")
+					return usage("give at least one scene in --scenes")
 				}
 				pm, err := loadPads()
 				if err != nil {
 					return c.FailErr(err)
 				}
-				const remBase, remHead = devRoot + "/xbx/bench_base.xbe", devRoot + "/xbx/bench_head.xbe"
+				rems := [2]string{devRoot + "/xbx/bench_base.xbe", devRoot + "/xbx/bench_head.xbe"}
+				srcs := [2]string{*baseXBE, *headXBE}
 				ab := *baseXBE != ""
 				var putFiles []PutFile
 				var ftags [2]string
 				var arm *hitArm
 				if ab {
-					for i, pair := range [][2]string{{*baseXBE, remBase}, {*headXBE, remHead}} {
-						ftag := xbeTag(pair[0])
+					for i, src := range srcs {
+						ftag := xbeTag(src)
 						if ftag == "" {
-							return c.Refuse("bad-file", fmt.Sprintf("%s: want a .xbe file", pair[0]))
+							return c.Refuse("bad-file", fmt.Sprintf("%s: want a .xbe file", src))
 						}
 						if has, known := buildHasLink(ftag); !has {
 							return c.Refuse("no-link", noLinkMsg(ftag, known))
 						}
 						ftags[i] = ftag
-						local := pair[0]
+						local := src
 						if i == 1 && len(funcs) > 0 {
 							// The .nm that h7 build writes beside the .xbe names the armed sites.
 							if arm, err = armHits(local, strings.TrimSuffix(local, ".xbe")+".nm", funcs); err != nil {
@@ -161,7 +165,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							defer os.RemoveAll(filepath.Dir(arm.Path))
 							local = arm.Path
 						}
-						fl, err := localFiles(local, pair[1], false)
+						fl, err := localFiles(local, rems[i], false)
 						if err != nil {
 							return c.RefuseErr("bad-file", err)
 						}
@@ -178,7 +182,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						if _, err := s.PutFiles(putFiles, true); err != nil {
 							return c.TransferFail(s, err, "put")
 						}
-						for i, f := range []string{*baseXBE, *headXBE} {
+						for i, f := range srcs {
 							keepDeploySyms(filepath.Dir(f), ftags[i]) // the originals' dir: the armed copy has no symbols beside it
 						}
 					}
@@ -196,7 +200,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							return err
 						}
 						var ramAddrs [5]uint32
-						for i, name := range []string{"dv_avail_tot", "dv_avail_min", "dv_avail_now", "dv_mem", "dv_img"} {
+						for i, name := range strings.Split("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img", ",") {
 							if ramAddrs[i], err = tableLookup(t)(name); err != nil {
 								return err
 							}
@@ -244,7 +248,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					}
 					headAcc := make([]sceneAcc, len(targets))
 					if !ab {
-						for i := 0; i < *samples; i++ {
+						for range *samples {
 							if err := runPass(headAcc); err != nil {
 								return c.Fatal(s, err)
 							}
@@ -261,41 +265,46 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					}
 					baseAcc := make([]sceneAcc, len(targets))
 					var baseTag, headTag string
-					for i := 0; i < *samples; i++ {
-						sts := [2]struct {
-							rem, ftag string
-							acc       []sceneAcc
-							tag       *string
-						}{{remBase, ftags[0], baseAcc, &baseTag}, {remHead, ftags[1], headAcc, &headTag}}
-						for j := range sts {
-							st := sts[j^i&1] // ABBA: odd passes run head first to cancel linear drift
-							r, err := s.Relaunch(st.rem, "", 0, 0)
-							if err != nil {
-								return c.Fatal(s, err)
-							}
+					accs := [2][]sceneAcc{baseAcc, headAcc}
+					tags := [2]*string{&baseTag, &headTag}
+					for i := range *samples {
+						for j := range rems {
+							k := j ^ i&1 // ABBA: odd passes run head first to cancel linear drift
+							r, err := s.Relaunch(rems[k], "", 0, 0)
 							// Relaunch returns at the first hello, before the main menu widget
 							// spawns (#963): wait for it before the first scene load.
-							if err := s.waitMenuUp(); err != nil {
-								return c.Fatal(s, err)
+							if err == nil {
+								err = s.waitMenuUp()
 							}
-							if st.ftag != "" && r.Hello.Tag != "" {
-								keepDeploySyms("", st.ftag, r.Hello.Tag)
-							}
-							*st.tag = r.Hello.Tag
-							if err := runPass(st.acc); err != nil {
-								return c.Fatal(s, err)
-							}
-							if arm != nil && st.rem == remHead {
-								if err := s.readHits(arm, ran); err != nil {
-									return c.Fatal(s, err)
+							if err == nil {
+								if ftags[k] != "" && r.Hello.Tag != "" {
+									keepDeploySyms("", ftags[k], r.Hello.Tag)
 								}
+								*tags[k] = r.Hello.Tag
+								err = runPass(accs[k])
+							}
+							if err == nil && arm != nil && k == 1 {
+								// Read dv_hit back after a head pass: armed names that ran join
+								// ran (the union over passes: every relaunch reloads the armed file).
+								tbl, ok, e := s.X.peek1(arm.TableVA, 4+len(arm.VAs)*hitEnt, s.Soon())
+								switch {
+								case e != nil:
+									err = e
+								case !ok:
+									err = fmt.Errorf("dv_hit peek failed at %#x", arm.TableVA)
+								default:
+									err = arm.mark(tbl, ran)
+								}
+							}
+							if err != nil {
+								return c.Fatal(s, err)
 							}
 						}
 					}
 					baseRes := summarizeBench(baseTag, targets, baseAcc, *ramCap)
 					headRes := summarizeBench(headTag, targets, headAcc, *ramCap)
-					dMS, dRAM := headRes.MedianMS-baseRes.MedianMS, headRes.PeakRAMMB-baseRes.PeakRAMMB
-					extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": dRAM}
+					dMS := headRes.MedianMS - baseRes.MedianMS
+					extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": headRes.PeakRAMMB - baseRes.PeakRAMMB}
 					if baseRes.CPUMedianMS > 0 && headRes.CPUMedianMS > 0 {
 						extra["delta_cpu_ms"] = headRes.CPUMedianMS - baseRes.CPUMedianMS
 					}
@@ -303,15 +312,14 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						hit, missed := arm.split(ran)
 						extra["hit_funcs"] = hit
 						cover = fmt.Sprintf("coverage: %d hit, %d missed, %d unarmed\n", len(hit), len(missed), len(arm.Unarmed))
-						for _, kl := range []struct {
-							k string
-							l []string
-						}{{"missed_funcs", missed}, {"unarmed_funcs", arm.Unarmed}} {
-							if len(kl.l) > 0 {
-								extra[kl.k] = kl.l
-								cover += fmt.Sprintf("%s: %s\n", kl.k, strings.Join(kl.l, ","))
+						addList := func(k string, l []string) {
+							if len(l) > 0 {
+								extra[k] = l
+								cover += fmt.Sprintf("%s: %s\n", k, strings.Join(l, ","))
 							}
 						}
+						addList("missed_funcs", missed)
+						addList("unarmed_funcs", arm.Unarmed)
 					}
 					return emit(fmt.Sprintf("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra)
 				})
@@ -322,19 +330,20 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 
 func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int, ramAddrs [5]uint32) (us, cpu []float64, mb float64, err error) {
 	// Reset dv_avail_min before loading so peak RAM captures both load and steady-state.
-	if err = s.X.poke1(ramAddrs[1], []byte{0xFF, 0xFF, 0xFF, 0xFF}, "dv_avail_min reset", s.Soon()); err != nil {
-		return
+	err = s.X.poke1(ramAddrs[1], []byte("\xff\xff\xff\xff"), "dv_avail_min reset", s.Soon())
+	if err == nil {
+		_, err = s.EnsureMenu(pm, ticket)
 	}
-	if _, err = s.EnsureMenu(pm, ticket); err != nil {
-		return
-	}
-	if _, err = s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff); err != nil {
-		return
+	if err == nil {
+		_, err = s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff)
 	}
 	// God mode before sampling: combat scenes must not die and revert to a checkpoint
 	// mid-sample, and a map load may have reset the cheat bytes. A failed write fails
 	// the scene rather than sampling without it.
-	if err = s.godOn(); err != nil {
+	if err == nil {
+		err = s.godOn()
+	}
+	if err != nil {
 		return
 	}
 	poll, maxb, err := s.telemCfg()
@@ -394,19 +403,6 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	return us, cpu, mb, err
 }
 
-// readHits peeks dv_hit after a head pass and adds the armed names that ran to ran
-// (the union over passes: every relaunch reloads the armed file).
-func (s *Session) readHits(a *hitArm, ran map[string]bool) error {
-	tbl, ok, err := s.X.peek1(a.TableVA, 4+len(a.VAs)*hitEnt, s.Soon())
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("dv_hit peek failed at %#x", a.TableVA)
-	}
-	return a.mark(tbl, ran)
-}
-
 // calcReleasePeakRAMMB computes Release peak RAM in MiB: total - avail_min*4K - (dv_mem + dv_img).
 func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) (float64, error) {
 	if tot == 0 {
@@ -448,9 +444,7 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 		if sc.CPUMedianMS > 0 {
 			cpuMeds = append(cpuMeds, sc.CPUMedianMS)
 		}
-		out.P95MS, out.CPUP95MS = max(out.P95MS, sc.P95MS), max(out.CPUP95MS, sc.CPUP95MS)
-		out.NoiseMS, out.CPUNoiseMS = max(out.NoiseMS, sc.NoiseMS), max(out.CPUNoiseMS, sc.CPUNoiseMS)
-		out.PeakRAMMB = max(out.PeakRAMMB, sc.PeakRAMMB)
+		out.P95MS, out.CPUP95MS, out.NoiseMS, out.CPUNoiseMS, out.PeakRAMMB = max(out.P95MS, sc.P95MS), max(out.CPUP95MS, sc.CPUP95MS), max(out.NoiseMS, sc.NoiseMS), max(out.CPUNoiseMS, sc.CPUNoiseMS), max(out.PeakRAMMB, sc.PeakRAMMB)
 	}
 	out.MedianMS, _, _ = stat(allMeds, nil)
 	out.CPUMedianMS, _, _ = stat(cpuMeds, nil)
@@ -481,12 +475,13 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 	if strings.ContainsAny(sha, `/\`) || sha == "." || sha == ".." {
 		return "", fmt.Errorf("head_sha %q is not a file name", sha)
 	}
-	dir := os.Getenv("H7_STATE")
-	if dir != "" {
+	dir, la := os.Getenv("H7_STATE"), os.Getenv("LOCALAPPDATA")
+	switch {
+	case dir != "":
 		dir = filepath.Join(dir, "receipts")
-	} else if la := os.Getenv("LOCALAPPDATA"); la != "" {
+	case la != "":
 		dir = filepath.Join(la, "h7", "state", "receipts")
-	} else {
+	default:
 		return "", fmt.Errorf("no $H7_STATE or %%LOCALAPPDATA%% to save the receipt under")
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
@@ -504,29 +499,34 @@ func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB f
 	var b strings.Builder
 	verdict := fmt.Sprintf("RAM %s %.1f MB)", map[bool]string{true: "OK (<=", false: "EXCEEDED (>"}[head.RAMOK], capMB)
 	if base == nil {
-		fmt.Fprintf(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\n%-22s %6s %9s %7s %8s %10s %8s %11s\n",
-			head.Tag, samples, frames, capMB, "scene", "frames", "median_ms", "p95_ms", "cpu_ms", "cpu_p95_ms", "noise_ms", "peak_ram_mb")
-		row := func(name string, n int, m benchMetrics, tail string) {
-			fmt.Fprintf(&b, "%-22s %6d %9.2f %7.2f %8.2f %10.2f %8.2f %11.2f%s\n", name, n, m.MedianMS, m.P95MS, m.CPUMedianMS, m.CPUP95MS, m.NoiseMS, m.PeakRAMMB, tail)
-		}
-		tot := 0
-		for _, s := range head.Scenes {
-			tot += s.Frames
-			row(s.Scene, s.Frames, s.benchMetrics, "")
-		}
-		row("TOTAL", tot, head.benchMetrics, "  "+verdict)
-		return b.String()
+		fmt.Fprintf(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                  frames median_ms  p95_ms   cpu_ms cpu_p95_ms noise_ms peak_ram_mb\n",
+			head.Tag, samples, frames, capMB)
+	} else {
+		fmt.Fprintf(&b, "bench A/B (base=%s head=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                   base_ms  head_ms delta_ms   cpu_ms delta_cpu_ms noise_ms head_ram_mb\n",
+			base.Tag, head.Tag, samples, frames, capMB)
 	}
-	fmt.Fprintf(&b, "bench A/B (base=%s head=%s, %d samples x %d frames, RAM cap %.1f MB):\n%-22s %8s %8s %8s %8s %10s %8s %11s\n",
-		base.Tag, head.Tag, samples, frames, capMB, "scene", "base_ms", "head_ms", "delta_ms", "cpu_ms", "delta_cpu_ms", "noise_ms", "head_ram_mb")
-	row := func(name string, bm, hm benchMetrics, tail string) {
-		fmt.Fprintf(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %+10.2f %8.2f %11.2f%s\n",
-			name, bm.MedianMS, hm.MedianMS, hm.MedianMS-bm.MedianMS, hm.CPUMedianMS, hm.CPUMedianMS-bm.CPUMedianMS, max(bm.NoiseMS, hm.NoiseMS), hm.PeakRAMMB, tail)
+	row := func(name string, n int, bm, hm benchMetrics, tail string) {
+		if base == nil {
+			fmt.Fprintf(&b, "%-22s %6d %9.2f %7.2f %8.2f %10.2f %8.2f %11.2f%s\n", name, n, hm.MedianMS, hm.P95MS, hm.CPUMedianMS, hm.CPUP95MS, hm.NoiseMS, hm.PeakRAMMB, tail)
+		} else {
+			fmt.Fprintf(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %+10.2f %8.2f %11.2f%s\n",
+				name, bm.MedianMS, hm.MedianMS, hm.MedianMS-bm.MedianMS, hm.CPUMedianMS, hm.CPUMedianMS-bm.CPUMedianMS, max(bm.NoiseMS, hm.NoiseMS), hm.PeakRAMMB, tail)
+		}
 	}
+	tot := 0
 	for i, hs := range head.Scenes {
-		row(hs.Scene, base.Scenes[i].benchMetrics, hs.benchMetrics, "")
+		tot += hs.Frames
+		bm := hs.benchMetrics
+		if base != nil {
+			bm = base.Scenes[i].benchMetrics
+		}
+		row(hs.Scene, hs.Frames, bm, hs.benchMetrics, "")
 	}
-	row("TOTAL", base.benchMetrics, head.benchMetrics, "  "+verdict)
+	bm := head.benchMetrics
+	if base != nil {
+		bm = base.benchMetrics
+	}
+	row("TOTAL", tot, bm, head.benchMetrics, "  "+verdict)
 	return b.String()
 }
 
@@ -541,23 +541,21 @@ const (
 
 // hitArm is what arming produced: the armed copy and the table it holds, in slot order.
 type hitArm struct {
-	Path    string   // armed copy (same base name as the input, in a temp dir)
-	TableVA uint32   // dv_hit
-	VAs     []uint32 // dv_hit.e[i].va
-	Names   []string // requested name behind each slot
-	Unarmed []string // requested but not armed: unknown, too short, outside .cave, or over DV_HIT_N
+	Path           string   // armed copy (same base name as the input, in a temp dir)
+	TableVA        uint32   // dv_hit
+	VAs            []uint32 // dv_hit.e[i].va
+	Names, Unarmed []string // requested name behind each slot; requested but not armed (unknown, too short, outside .cave, or over DV_HIT_N)
 }
 
 // hitCoverList reads --cover-funcs (a,b,c) and --cover-file: a JSON list, a JSON object with
 // "changed_funcs", or plain text with one name per line ('#' starts a comment).
 func hitCoverList(funcs, file string) ([]string, error) {
-	out := strings.Split(funcs, ",")
+	var l []string
 	if file != "" {
 		b, err := os.ReadFile(file)
 		if err != nil {
 			return nil, err
 		}
-		var l []string
 		var o struct {
 			ChangedFuncs []string `json:"changed_funcs"`
 		}
@@ -570,10 +568,9 @@ func hitCoverList(funcs, file string) ([]string, error) {
 				l = append(l, strings.SplitN(ln, "#", 2)[0])
 			}
 		}
-		out = append(out, l...)
 	}
 	var res []string
-	for _, n := range out {
+	for _, n := range append(strings.Split(funcs, ","), l...) {
 		if n = strings.TrimSpace(n); n != "" && !slices.Contains(res, n) {
 			res = append(res, n)
 		}
@@ -612,12 +609,16 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	if len(img) < 0x124 || string(img[:4]) != "XBEH" {
 		return nil, fmt.Errorf("%s: not an XBE image", xbe)
 	}
-	secs := parseXBESections(img)
-	ci := slices.IndexFunc(secs, func(s XSection) bool { return s.Name == ".cave" })
-	if ci < 0 {
+	var cave XSection
+	for _, sec := range parseXBESections(img) {
+		if sec.Name == ".cave" {
+			cave = sec
+			break
+		}
+	}
+	if cave.Name == "" {
 		return nil, fmt.Errorf("%s: no .cave section", xbe)
 	}
-	cave := secs[ci]
 	le := binary.LittleEndian
 	h, cva, raw, rs := cave.hdrOff, cave.VA, cave.Raw, cave.RawSize
 	if uint64(raw)+uint64(rs) > uint64(len(img)) {
@@ -629,12 +630,6 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	}
 	var tva, stub uint32
 	var addrs []uint32
-	want := map[string]bool{}
-	for _, f := range funcs {
-		if !strings.HasPrefix(f, "dv_hit") { // the probe itself cannot be probed
-			want[f] = true
-		}
-	}
 	byName := map[string][]uint32{}
 	for _, s := range symsList {
 		switch s.Name {
@@ -644,7 +639,8 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 			stub = s.Addr
 		}
 		addrs = append(addrs, s.Addr)
-		if b := hitStrip(s.Name); want[b] && isCodeSym(s) {
+		// The probe itself cannot be probed: dv_hit* names are never armed.
+		if b := hitStrip(s.Name); isCodeSym(s) && !strings.HasPrefix(b, "dv_hit") && slices.Contains(funcs, b) {
 			byName[b] = append(byName[b], s.Addr)
 		}
 	}
@@ -656,13 +652,8 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	d0 := hitDigest(sec)
 	digOK := h+0x38 <= len(img) && bytes.Equal(img[h+0x24:h+0x38], d0[:])
 	slices.Sort(addrs)
-	room := func(va uint32) bool {
-		i, _ := slices.BinarySearch(addrs, va+1) // first symbol past va
-		return i == len(addrs) || addrs[i]-va >= 5
-	}
 
 	a := &hitArm{TableVA: tva}
-	done := map[uint32]bool{}
 	for i, f := range funcs {
 		if slices.Contains(funcs[:i], f) {
 			continue
@@ -672,7 +663,8 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 		armed := false
 		for _, va := range vas {
 			o, in := off(va, 5)
-			if done[va] || !in || !room(va) || len(a.VAs) == hitN {
+			next, _ := slices.BinarySearch(addrs, va+1) // first symbol past va: arming needs 5 bytes of room
+			if slices.Contains(a.VAs, va) || !in || (next < len(addrs) && addrs[next]-va < 5) || len(a.VAs) == hitN {
 				continue
 			}
 			e := sec[to+4+uint32(len(a.VAs))*hitEnt:]
@@ -681,7 +673,7 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 			e[8], e[9] = sec[o+4], 0
 			sec[o] = 0xE8
 			le.PutUint32(sec[o+1:], stub-(va+5))
-			done[va], armed = true, true
+			armed = true
 			a.VAs, a.Names = append(a.VAs, va), append(a.Names, f)
 		}
 		if !armed {
@@ -725,10 +717,8 @@ func (a *hitArm) mark(tbl []byte, ran map[string]bool) error {
 // split lists the armed names that ran and those that did not, in arming order.
 func (a *hitArm) split(ran map[string]bool) (hit, missed []string) {
 	hit = []string{}
-	for i, n := range a.Names {
-		if i > 0 && a.Names[i-1] == n {
-			continue
-		} else if ran[n] {
+	for _, n := range slices.Compact(slices.Clone(a.Names)) {
+		if ran[n] {
 			hit = append(hit, n)
 		} else {
 			missed = append(missed, n)

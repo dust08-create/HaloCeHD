@@ -317,17 +317,18 @@ func TestCmdLaunch(t *testing.T) {
 	e.warns(2, "unavailable", "launch", "--file", "test.xbe")
 }
 
-// The commands whose console side went away in #733 refuse with "unavailable ... deploy by FTP",
-// send nothing and need no seat; the help names them as unavailable.
+// Commands marked Removed (console side went away in #733) refuse with
+// "unavailable ... deploy by FTP", send nothing and need no seat; the help
+// names them as unavailable.
 func TestRemovedCommandsAreUnavailable(t *testing.T) {
 	e := newCmdEnv(t)
 	e.seat(false)
-	for name := range removedCmds {
+	for name, cmd := range registry {
+		if !cmd.Removed {
+			continue
+		}
 		args := strings.Fields(name)
 		e.warns(2, "unavailable|deploy by FTP", args...)
-		if _, ok := registry[name]; !ok {
-			t.Errorf("%s: not registered", name)
-		}
 		e.prints(0, "UNAVAILABLE", append([]string{"help"}, args...)...)
 	}
 	if e.f.rx.Load() != 0 {
