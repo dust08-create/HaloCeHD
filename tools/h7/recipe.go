@@ -25,7 +25,7 @@ type tsv struct {
 func parseTSV(file, text string, want []string) (*tsv, error) {
 	t := &tsv{file: file}
 	lines := strings.Split(normNL(text), "\n")
-	if len(lines) == 0 || !strings.HasPrefix(lines[0], "#") {
+	if !strings.HasPrefix(lines[0], "#") {
 		return nil, ef("%s: line 1 must be the column header starting with #", file)
 	}
 	for _, c := range strings.Split(strings.TrimSpace(strings.TrimPrefix(lines[0], "#")), "\t") {
@@ -154,13 +154,17 @@ func parsePatch(s string, rel bool) (p BytePatch, err error) {
 }
 
 // applyBytePatches checks stock bytes and cave symbols for every patch in x before writing; any mismatch or missing symbol is refused.
+// A patch VA must be unique and inside .text ([TextVA, 0x170000), where the .d3d hooks of 11_patch_table.asm start: the
+// text_va/text_raw file mapping is only valid there), so a duplicated or .d3d row in image.tsv is refused, not misapplied.
 func applyBytePatches(x []byte, im *Image, m ...nasmMap) error {
 	news := make([][]byte, len(im.Patches))
+	seen := map[int64]bool{}
 	for i, p := range im.Patches {
-		at := int(im.TextRaw + p.VA - im.TextVA)
-		if at < 0 || at+len(p.Stock) > len(x) || !bytes.Equal(x[at:at+len(p.Stock)], p.Stock) {
-			return ef("the stock bytes at 0x%x are not the expected % x (image.tsv patch)", p.VA, p.Stock)
+		at, n := int(im.TextRaw+p.VA-im.TextVA), len(p.Stock)
+		if seen[p.VA] || p.VA < im.TextVA || p.VA > 0x170000-int64(n) || at+n > len(x) || !bytes.Equal(x[at:at+n], p.Stock) {
+			return ef("image.tsv: patch at 0x%x is duplicated, outside .text, or its stock bytes are not the expected % x", p.VA, p.Stock)
 		}
+		seen[p.VA] = true
 		news[i] = p.New
 		if p.Sym == "" {
 			continue
@@ -175,31 +179,28 @@ func applyBytePatches(x []byte, im *Image, m ...nasmMap) error {
 		news[i] = le32(uint32(int32(va - (p.VA + 4))))
 	}
 	for i, p := range im.Patches {
-		copy(x[int(im.TextRaw+p.VA-im.TextVA):], news[i])
+		copy(x[im.TextRaw+p.VA-im.TextVA:], news[i])
 	}
 	return nil
 }
 
 // CFlags is cflags.tsv, in file order.
 type CFlag struct {
-	Flag    string
-	OptSlot bool
-	GCCOnly bool
+	Flag             string
+	OptSlot, GCCOnly bool
 }
 
 // Recipe is the whole of src/recipe.
 type Recipe struct {
-	Flavours       []Flavour
-	Variants       []Variant
-	Sources        []Source
-	Image          Image
-	CFlags         []CFlag
-	ClangExtra     []string
-	LayerDrop      []string
-	Strict         []string
-	IntOnlyFlag    string
-	OptLevels      []string
-	DevRegionBytes int64
+	Flavours                      []Flavour
+	Variants                      []Variant
+	Sources                       []Source
+	Image                         Image
+	CFlags                        []CFlag
+	ClangExtra, LayerDrop, Strict []string
+	IntOnlyFlag                   string
+	OptLevels                     []string
+	DevRegionBytes                int64
 	// SHA is the sha256 of the files LoadRecipe read (name and bytes, in load order): the build cache key.
 	SHA  string
 	hash hash.Hash
@@ -345,12 +346,11 @@ func (r *Recipe) checkFlavours() error {
 
 func (r *Recipe) checkVariants() error {
 	names := map[string]bool{"playtest": true, "dev": true}
-	own := map[string]bool{}
 	for _, v := range r.Variants {
-		if own[v.Name] || v.Name == "playtest" || v.Name == "dev" {
+		if names[v.Name] {
 			return ef("variants.tsv: %s twice or named like a flavour", v.Name)
 		}
-		own[v.Name], names[v.Name] = true, true
+		names[v.Name] = true
 	}
 	for _, v := range r.Variants {
 		if !variantSwitches[v.Switch] {
