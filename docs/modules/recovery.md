@@ -2,11 +2,15 @@
 
 ## Purpose
 
-The console-side half of the crash-proof recovery work (#763, design attempt 3). Today it holds only the H0 probe harness (#764), dev flavour only (D-arch-245: nothing in release or playtest, release bytes 0). The recovery slices (S1 to S9 of #763) add their code here.
+The console-side half of the crash-proof recovery work (#763, design attempt 3). See [backbone.md](backbone.md) (§3.4) for the closed L1 module contract and strict dev/playtest-only release-strip invariant (**0 B text, data, BSS, and zero call sites in release builds**).
 
 ## Owns
 
-`src/dev/rl.c`. One call site in `src/pf.c` (`pf_pmc_boot` calls `rl_boot`: the only dev-only function that kernel_init reaches, before `install_cold_boot_handler` overwrites HalReturnToFirmware) and one in `src/dev/telem.c` (`telem_net_tick` calls `rl_service` when `rl_req` is set). No asm (D-arch-129).
+Matches `docs/modules/modules.json` (all dev/playtest only, **0 B release**, no asm per D-arch-129):
+- `src/dev/rl.c` — H0 relaunch and opt-in register-snapshot probe harness (#764; dev flavour only per D-arch-245). Currently reached from `src/pf.c` (`pf_pmc_boot` → `rl_boot`, transitional until Phase B1 moves the call to L0 `boot`/`kernel_init`) and `src/dev/telem.c` (`telem_net_tick` → `rl_service` when `rl_req` is set).
+- `src/dev/crash_rec.h` — crash record layout/contract header (#987; dev/playtest only, 0 B release).
+- `src/dev/crumb.c` — post-mortem breadcrumb recording (#763/#987; dev/playtest only, 0 B release).
+- `src/dev/dbg_arena.h`, `src/dev/dbg_arena.c` — Tier 2 fail-closed diagnostic arena (#1020; dev/playtest only, 0 B release).
 
 ## Rules
 
