@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -33,7 +32,7 @@ Example: h7 merge-check          h7 merge-check --apply`,
 			apply, offline := fs.Bool("apply", false, "merge --ref into the checked-out branch"), fs.Bool("offline", false, "do not fetch first")
 			return func(c *Ctx, pos []string) int {
 				if len(pos) > 0 {
-					fmt.Fprintf(c.Out, "h7 merge-check: REFUSED  unexpected argument %q\n", pos[0])
+					xfp(c.Out, "h7 merge-check: REFUSED  unexpected argument %q\n", pos[0])
 					return ExitRefused
 				}
 				return runMergeCheck(context.Background(), c, *dir, *ref, *apply, *offline)
@@ -43,7 +42,7 @@ Example: h7 merge-check          h7 merge-check --apply`,
 }
 
 func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline bool) int {
-	say := func(f string, a ...any) { fmt.Fprintf(c.Out, "h7 merge-check: "+f+"\n", a...) }
+	say := func(f string, a ...any) { xfp(c.Out, "h7 merge-check: "+f+"\n", a...) }
 	refuse := func(f string, a ...any) int { say("REFUSED  "+f, a...); return ExitRefused }
 	tool := func(err error) int { say("TOOL  %v", err); return ExitTool }
 	if ref == "" || strings.HasPrefix(ref, "-") {
@@ -58,7 +57,7 @@ func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline 
 	}
 	if br, ok := strings.CutPrefix(ref, "origin/"); !offline && ok {
 		if _, err := gitIn(ctx, dir, "fetch", "-q", "origin", br); err != nil {
-			return tool(fmt.Errorf("fetch failed (use --offline to judge the refs as they are): %v", err))
+			return tool(xef("fetch failed (use --offline to judge the refs as they are): %v", err))
 		}
 	}
 	if _, err := gitIn(ctx, dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil {
@@ -96,13 +95,13 @@ func runMergeCheck(ctx context.Context, c *Ctx, dir, ref string, apply, offline 
 		}
 		say("CONFLICT  HEAD is %d commits behind %s; %d files conflict", behind, ref, len(files))
 		for _, f := range files {
-			fmt.Fprintf(c.Out, "FAIL merge %s  fix: h7 merge-check --apply, resolve the conflict, commit\n", f)
+			xfp(c.Out, "FAIL merge %s  fix: h7 merge-check --apply, resolve the conflict, commit\n", f)
 		}
 		if !apply {
 			return ExitFail
 		}
 	default:
-		return tool(fmt.Errorf("git merge-tree: %v: %s", err, trimS(se)))
+		return tool(xef("git merge-tree: %v: %s", err, trimS(se)))
 	}
 	if !apply {
 		return ExitPass

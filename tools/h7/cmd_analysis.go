@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,9 +63,9 @@ Example: h7 analysis --out builds/analysis`,
 							return exitf(c.Err, ExitFail, "h7 analysis: %v", err)
 						}
 					}
-					fmt.Fprintf(c.Out, "%s: %d discarded, %d compiled, %d functions hashed, %d call edges\n", r.Flavour, len(r.GC), len(r.Defs), len(r.Hash), len(r.Calls))
+					xfp(c.Out, "%s: %d discarded, %d compiled, %d functions hashed, %d call edges\n", r.Flavour, len(r.GC), len(r.Defs), len(r.Hash), len(r.Calls))
 				}
-				fmt.Fprintf(c.Out, "analysis: %d flavours in %.1f s -> %s\n", len(rs), clk.Now().Sub(start).Seconds(), out)
+				xfp(c.Out, "analysis: %d flavours in %.1f s -> %s\n", len(rs), clk.Now().Sub(start).Seconds(), out)
 				return ExitPass
 			}
 		},

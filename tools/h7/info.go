@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"cmp"
-	"fmt"
 	"os"
 	"regexp"
 	"slices"
@@ -37,9 +36,9 @@ func jsonStr(b *bytes.Buffer, s string) {
 		case r < 0x20 || r > 0x7e:
 			if r > 0xffff { // surrogate pair, as Python's ensure_ascii
 				r -= 0x10000
-				fmt.Fprintf(b, `\u%04x\u%04x`, 0xd800+(r>>10), 0xdc00+(r&0x3ff))
+				xfp(b, `\u%04x\u%04x`, 0xd800+(r>>10), 0xdc00+(r&0x3ff))
 			} else {
-				fmt.Fprintf(b, `\u%04x`, r)
+				xfp(b, `\u%04x`, r)
 			}
 		default:
 			b.WriteRune(r)
@@ -98,7 +97,7 @@ func jsonFmt(b *bytes.Buffer, v any, depth int) {
 		}
 		b.WriteByte('}')
 	default:
-		panic(fmt.Sprintf("jsonFmt %T", v))
+		panic(xsp("jsonFmt %T", v))
 	}
 }
 
@@ -186,9 +185,9 @@ func (r *Recipe) switches(a infoArgs) (*Flavour, map[string]bool, error) {
 		}
 		switch {
 		case want == nil:
-			return nil, nil, fmt.Errorf("--flavour: unknown flavour %s", a.flavour)
+			return nil, nil, xef("--flavour: unknown flavour %s", a.flavour)
 		case flavour.Switch != "-" && want != flavour:
-			return nil, nil, fmt.Errorf("--flavour %s contradicts the switch for %s", a.flavour, flavour.Name)
+			return nil, nil, xef("--flavour %s contradicts the switch for %s", a.flavour, flavour.Name)
 		}
 		flavour = want
 	}
@@ -358,7 +357,7 @@ func (r *Recipe) optTag(tag, opt string, optGiven bool) (string, error) {
 			if optGiven {
 				shown = opt
 			}
-			return "", fmt.Errorf("tag optimization suffix conflicts with --opt %s", shown)
+			return "", xef("tag optimization suffix conflicts with --opt %s", shown)
 		}
 	}
 	if !optGiven || strings.HasSuffix(tag, suffix) {
@@ -378,7 +377,7 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 	if a.caveSet {
 		v, ok := pyInt0(a.caveSize)
 		if !ok {
-			return "", fmt.Errorf("--cave-size: invalid %s", a.caveSize)
+			return "", xef("--cave-size: invalid %s", a.caveSize)
 		}
 		caveArg = v
 	}
@@ -389,7 +388,7 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 		opt = strings.TrimPrefix(copt, "-")
 	}
 	if !slices.Contains(r.OptLevels, opt) {
-		return fail(fmt.Sprintf("unsupported optimization %s (use --opt %s)", opt, optList(r.OptLevels)))
+		return fail(xsp("unsupported optimization %s (use --opt %s)", opt, optList(r.OptLevels)))
 	}
 	res := obj{{"opt", opt}}
 	if a.tagSet {

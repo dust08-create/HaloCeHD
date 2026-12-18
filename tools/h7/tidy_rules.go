@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -35,14 +34,14 @@ func parseTidyRules(b []byte) ([]tidyRule, error) {
 		}
 		p := strings.Split(ln.text, "\t")
 		if len(p) < 9 {
-			return nil, fmt.Errorf("tidy.tsv line %d: want 9 tab-separated columns, got %d", ln.no, len(p))
+			return nil, xef("tidy.tsv line %d: want 9 tab-separated columns, got %d", ln.no, len(p))
 		}
 		var nums [3]int64
 		for j, s := range p[5:8] {
 			if s != "-" && s != "" {
 				n, err := strconv.ParseInt(s, 10, 64)
 				if err != nil {
-					return nil, fmt.Errorf("tidy.tsv line %d: a number column is not a number", ln.no)
+					return nil, xef("tidy.tsv line %d: a number column is not a number", ln.no)
 				}
 				nums[j] = n
 			}
@@ -301,7 +300,7 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 	var rest int64
 	for i, u := range us {
 		if i >= r.Keep && r.AgeDays > 0 && t.Now.Sub(u.mt) >= r.maxAge() {
-			why[i] = fmt.Sprintf("untouched %d days", int(t.Now.Sub(u.mt).Hours()/24))
+			why[i] = xsp("untouched %d days", int(t.Now.Sub(u.mt).Hours()/24))
 		} else {
 			rest += u.size
 		}
@@ -309,7 +308,7 @@ func (t *tidy) sweep(ctx context.Context, r tidyRule, only map[string]bool) {
 	if r.MaxMB > 0 {
 		for i := len(us) - 1; i >= r.Keep && rest > r.MaxMB<<20; i-- {
 			if why[i] == "" {
-				why[i] = fmt.Sprintf("folder over %d MB", r.MaxMB)
+				why[i] = xsp("folder over %d MB", r.MaxMB)
 				rest -= us[i].size
 			}
 		}
@@ -387,7 +386,7 @@ func probeRename(dir string) error {
 		}
 		<-clk.After(100 * time.Millisecond)
 	}
-	return fmt.Errorf("PROBE LEFT %s: rename it back to %s by hand (%v)", tmp, dir, err)
+	return xef("PROBE LEFT %s: rename it back to %s by hand (%v)", tmp, dir, err)
 }
 
 func (t *tidy) iterWorkDirs(ctx context.Context, r tidyRule, leftoverMsg string, fn func(p string, fi fs.FileInfo, known map[string]gitWT)) {
@@ -456,9 +455,9 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 	}
 	n, _ := strconv.Atoi(m[1])
 	st, terr := t.Ticket(ctx, n)
-	tk := fmt.Sprintf("ticket #%d is %s", n, strings.ToLower(st))
+	tk := xsp("ticket #%d is %s", n, strings.ToLower(st))
 	if terr != nil {
-		tk = fmt.Sprintf("ticket #%d state unknown", n)
+		tk = xsp("ticket #%d state unknown", n)
 	}
 	if _, err := gitIn(ctx, p, "merge-base", "--is-ancestor", "HEAD", "origin/main"); err != nil {
 		if ctx.Err() == nil {
@@ -502,7 +501,7 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		}
 	}
 	if changed > 0 {
-		keep(fmt.Sprintf("UNSAVED WORK: %d uncommitted or untracked paths", changed), 0)
+		keep(xsp("UNSAVED WORK: %d uncommitted or untracked paths", changed), 0)
 		return
 	}
 	if len(odd) > 0 {
@@ -511,14 +510,14 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		for _, o := range odd[:min(len(odd), 5)] {
 			sz += walkInfo(ctx, filepath.Join(p, filepath.FromSlash(o)), "").Size
 		}
-		keep(fmt.Sprintf("UNSAVED WORK: %d git-ignored paths not on the regenerable list (%s)", len(odd), strings.Join(odd[:min(len(odd), 3)], ", ")), sz)
+		keep(xsp("UNSAVED WORK: %d git-ignored paths not on the regenerable list (%s)", len(odd), strings.Join(odd[:min(len(odd), 3)], ", ")), sz)
 		return
 	}
 	br := "(detached HEAD)"
 	if w.Branch != "" {
 		br = "branch " + w.Branch
 	}
-	why := fmt.Sprintf("ticket #%d closed, %s merged, clean", n, br)
+	why := xsp("ticket #%d closed, %s merged, clean", n, br)
 	if !t.Dry {
 		if err := probeRename(p); err != nil {
 			t.act(r.Kind, "busy", p, "a process has it open: "+shortErr(err), ti.Size)
@@ -526,7 +525,7 @@ func (t *tidy) oneWorktree(ctx context.Context, r tidyRule, p string, known map[
 		}
 		var buf bytes.Buffer
 		if wtRemove(ctx, &buf, p, false) != ExitPass {
-			t.act(r.Kind, "busy", p, "git refused: "+shortErr(fmt.Errorf("%s", strings.TrimSpace(buf.String()))), ti.Size)
+			t.act(r.Kind, "busy", p, "git refused: "+shortErr(xef("%s", strings.TrimSpace(buf.String()))), ti.Size)
 			return
 		}
 	}
@@ -577,7 +576,7 @@ func (t *tidy) rotate(r tidyRule) {
 	if err != nil || isLink(fi.Mode()) || r.MaxMB <= 0 || fi.Size() <= r.MaxMB<<20 {
 		return
 	}
-	why := fmt.Sprintf("over %d MB", r.MaxMB)
+	why := xsp("over %d MB", r.MaxMB)
 	if !t.Dry {
 		tmp := base + ".h7tidy-new"
 		busy := func(why string) { t.act(r.Kind, "busy", base, why, fi.Size()) }
@@ -585,7 +584,7 @@ func (t *tidy) rotate(r tidyRule) {
 			busy("a writer has it open: " + shortErr(err))
 			return
 		}
-		old := func(i int) string { return fmt.Sprintf("%s.%d", base, i) }
+		old := func(i int) string { return xsp("%s.%d", base, i) }
 		if _, err := os.Lstat(old(r.Keep)); err == nil {
 			if _, err := trashMove(t.Project, t.Now, old(r.Keep), r.Kind, 0); err != nil {
 				os.Rename(tmp, base)
@@ -637,7 +636,7 @@ func (t *tidy) expire(ctx context.Context, r tidyRule) {
 			continue
 		}
 		ti := walkInfo(ctx, p, "")
-		why := fmt.Sprintf("in the trash %d days", int(t.Now.Sub(ref).Hours()/24))
+		why := xsp("in the trash %d days", int(t.Now.Sub(ref).Hours()/24))
 		if !t.Dry {
 			if err := rmTree(p); err != nil {
 				t.act(r.Kind, "busy", p, "not deleted: "+shortErr(err), ti.Size)

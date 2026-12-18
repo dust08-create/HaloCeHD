@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +29,7 @@ func headIdentity(ctx context.Context, e *Env) (name, email string, err error) {
 	}
 	f := strings.SplitN(strings.TrimRight(string(o), "\r\n"), "\x00", 2)
 	if len(f) != 2 || f[1] == "" {
-		return "", "", fmt.Errorf("cannot read the author of HEAD")
+		return "", "", xef("cannot read the author of HEAD")
 	}
 	return f[0], f[1], nil
 }
@@ -41,7 +40,7 @@ func newMerge(ctx context.Context, e *Env) (*mergeOf, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &mergeOf{root: e.Root, Dir: filepath.Join(e.Root, "builds", "merge", fmt.Sprintf("%s-%d-%d", short(e.Head), os.Getpid(), time.Now().UnixNano()%1000000))}
+	m := &mergeOf{root: e.Root, Dir: filepath.Join(e.Root, "builds", "merge", xsp("%s-%d-%d", short(e.Head), os.Getpid(), time.Now().UnixNano()%1000000))}
 	if err := os.MkdirAll(filepath.Dir(m.Dir), 0o755); err != nil {
 		return nil, err
 	}
@@ -63,7 +62,7 @@ func newMerge(ctx context.Context, e *Env) (*mergeOf, error) {
 		}
 		m.Close(context.Background())
 		if uerr != nil || len(m.Conflicts) == 0 {
-			return nil, fmt.Errorf("the merge of %s into %s failed: %v", short(e.Head), short(e.BaseSHA), err)
+			return nil, xef("the merge of %s into %s failed: %v", short(e.Head), short(e.BaseSHA), err)
 		}
 		return m, nil
 	}
@@ -92,7 +91,7 @@ func (m *mergeOf) Close(ctx context.Context) {
 func runMerged(ctx context.Context, e *Env, o opts) *Report {
 	rep := &Report{Base: o.base, BaseSHA: e.BaseSHA, MergeBase: e.MergeBase, Head: e.Head, Merge: true}
 	tool := func(format string, a ...any) *Report {
-		rep.Verdict, rep.Message = VTool, fmt.Sprintf(format, a...)
+		rep.Verdict, rep.Message = VTool, xsp(format, a...)
 		return rep
 	}
 	m, err := newMerge(ctx, e)

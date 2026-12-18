@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
-	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -177,7 +176,7 @@ func judgeOxosImport(paths []string, bodies [][]byte, allowText string) []Findin
 		rules, lines := oxosContentHits(body, skip)
 		if len(rules) > 0 {
 			out = append(out, Finding{File: p, Line: lines[0], Rule: "oxos-import",
-				Msg: fmt.Sprintf("%d line(s) hold a key-like pattern; first: %s", len(rules), oxosRuleText[rules[0]]),
+				Msg: xsp("%d line(s) hold a key-like pattern; first: %s", len(rules), oxosRuleText[rules[0]]),
 				Fix: "remove the value (a build reads it from outside the repo); if it is public table data, list the path with that rule in data/oxos_import.allow"})
 		}
 	}
@@ -194,7 +193,7 @@ func judgeOxosMessages(log string) []Finding {
 			continue
 		}
 		if rules, _ := oxosContentHits([]byte(msg), nil); len(rules) > 0 {
-			out = append(out, Finding{Rule: "oxos-import", Msg: fmt.Sprintf("commit %s message holds a key-like pattern (%s)", short(sha), rules[0]),
+			out = append(out, Finding{Rule: "oxos-import", Msg: xsp("commit %s message holds a key-like pattern (%s)", short(sha), rules[0]),
 				Fix: "reword the message without the value"})
 		}
 	}

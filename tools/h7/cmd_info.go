@@ -73,7 +73,7 @@ func summary(line string) string {
 	var sb strings.Builder
 	for _, k := range []string{"error", "opt", "tag", "flavour", "c_defines", "occ_off", "cave_size", "cc"} {
 		if v, ok := jsonField(line, k); ok {
-			fmt.Fprintf(&sb, "%-10s %s\n", k, v)
+			xfp(&sb, "%-10s %s\n", k, v)
 		}
 	}
 	return sb.String()

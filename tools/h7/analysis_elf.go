@@ -90,18 +90,18 @@ type elfObject struct {
 func openElf(b []byte) (*elfObject, error) {
 	f, err := elf.NewFile(bytes.NewReader(b))
 	if err != nil {
-		return nil, fmt.Errorf("not a well-formed ELF object: %v", err)
+		return nil, xef("not a well-formed ELF object: %v", err)
 	}
 	if f.Machine != elf.EM_386 || f.Class != elf.ELFCLASS32 {
-		return nil, fmt.Errorf("unsupported machine %v: only i386 ELF32 objects can be read", f.Machine)
+		return nil, xef("unsupported machine %v: only i386 ELF32 objects can be read", f.Machine)
 	}
 	syms, err := f.Symbols()
 	if err != nil && err != elf.ErrNoSymbols {
-		return nil, fmt.Errorf("symbol table: %v", err)
+		return nil, xef("symbol table: %v", err)
 	}
 	for _, s := range f.Sections {
 		if s.Type == elf.SHT_RELA {
-			return nil, fmt.Errorf("SHT_RELA relocation section found: only SHT_REL (i386) objects can be read")
+			return nil, xef("SHT_RELA relocation section found: only SHT_REL (i386) objects can be read")
 		}
 	}
 	return &elfObject{f: f, data: b, syms: syms}, nil
@@ -185,7 +185,7 @@ func (o *elfObject) fnHashes() ([][3]string, error) {
 		for _, r := range rs {
 			w := elfWidth(r.typ)
 			if int(r.at)+w > len(code) {
-				return nil, fmt.Errorf("%s: relocation past the section", s.Name)
+				return nil, xef("%s: relocation past the section", s.Name)
 			}
 			var a [4]byte
 			copy(a[:w], code[r.at:int(r.at)+w])
@@ -197,7 +197,7 @@ func (o *elfObject) fnHashes() ([][3]string, error) {
 			if pc {
 				addend += uint32(w)
 			}
-			fmt.Fprintf(&extra, "%d:%d;", r.at, r.typ)
+			xfp(&extra, "%d:%d;", r.at, r.typ)
 			sy, ok := o.sym(r.symi)
 			if !ok || elf.ST_TYPE(sy.Info) != elf.STT_SECTION || int(sy.Section) >= len(o.f.Sections) {
 				continue
@@ -216,7 +216,7 @@ func (o *elfObject) fnHashes() ([][3]string, error) {
 			} else if e := int(addend) + int(max(t.Entsize, 1)); int(addend) >= 0 && e <= len(td) {
 				v = td[addend:e]
 			}
-			fmt.Fprintf(&extra, "%x;", v)
+			xfp(&extra, "%x;", v)
 		}
 		h := sha256.New()
 		h.Write(code)

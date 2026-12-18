@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -164,7 +163,7 @@ func asmCodeChunks(lst string, cave []byte, org, end int64) []byte {
 		if off >= stop {
 			continue
 		}
-		fmt.Fprintf(&b, "%x\t%X\t%s\n", org+off, cave[off:stop], strings.TrimSpace(m[3]))
+		xfp(&b, "%x\t%X\t%s\n", org+off, cave[off:stop], strings.TrimSpace(m[3]))
 	}
 	if b.Len() == 0 {
 		return nil

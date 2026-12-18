@@ -36,7 +36,7 @@ func runGoTest(c *Ctx, args []string) int {
 		if ee, ok := err.(*exec.ExitError); ok {
 			return ee.ExitCode()
 		}
-		fmt.Fprintf(c.Err, "h7 test: %v\n", err)
+		xfp(c.Err, "h7 test: %v\n", err)
 		return ExitTool
 	}
 	return ExitPass

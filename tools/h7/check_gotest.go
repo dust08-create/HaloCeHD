@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -84,7 +83,7 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	}
 	prog, env := goTool(selfStarts(e.Root)...)
 	if prog == "" {
-		return nil, fmt.Errorf("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
+		return nil, xef("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
 	}
 	pre := []string{"test", "-short", "-trimpath", "-cover", "-count=1"} // skip testlog hashing of repo/game assets opened by h7 tests (#940)
 	out, err := goTestRun(ctx, e, func(a ...string) ([]byte, error) { return runGo(ctx, e.Root, prog, env, a...) }, append(pre, args...))

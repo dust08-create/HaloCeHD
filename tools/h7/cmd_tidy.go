@@ -82,11 +82,11 @@ Exit: 0 done (also when items were kept or busy), 2 refused (no project folder, 
 					if err != nil {
 						return exitf(c.Out, ExitRefused, "h7 tidy: REFUSED  %v", err)
 					}
-					fmt.Fprintf(c.Out, "h7 tidy: restored %s\n", orig)
+					xfp(c.Out, "h7 tidy: restored %s\n", orig)
 					return ExitPass
 				case list:
 					for _, it := range listTrash(project) {
-						fmt.Fprintf(c.Out, "%s/%s\t%s\t%s\t%s\n", it.Day, it.Name, humanBytes(it.Size), it.Orig, it.Rule)
+						xfp(c.Out, "%s/%s\t%s\t%s\t%s\n", it.Day, it.Name, humanBytes(it.Size), it.Orig, it.Rule)
 					}
 					return ExitPass
 				}
@@ -165,13 +165,13 @@ func runXbxGC(ctx context.Context, project string) string {
 func humanBytes(n int64) string {
 	switch {
 	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+		return xsp("%.1f GB", float64(n)/(1<<30))
 	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+		return xsp("%.1f MB", float64(n)/(1<<20))
 	case n >= 1<<10:
-		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
+		return xsp("%.0f KB", float64(n)/(1<<10))
 	}
-	return fmt.Sprintf("%d B", n)
+	return xsp("%d B", n)
 }
 
 // report prints the one result line and, when asked, the per-rule table and every item.
@@ -198,7 +198,7 @@ func (t *tidy) report(out io.Writer, detail, cut bool, gc string) int {
 	}
 	part := func(verb, label string) string {
 		if a := byVerb[verb]; a.n > 0 {
-			return fmt.Sprintf("%s %d (%s)", label, a.n, humanBytes(a.size))
+			return xsp("%s %d (%s)", label, a.n, humanBytes(a.size))
 		}
 		return ""
 	}
@@ -209,10 +209,10 @@ func (t *tidy) report(out io.Writer, detail, cut bool, gc string) int {
 		}
 	}
 	if a := byVerb["keep"]; a.n > 0 {
-		parts = append(parts, fmt.Sprintf("kept %d (%d with unsaved work)", a.n, unsaved))
+		parts = append(parts, xsp("kept %d (%d with unsaved work)", a.n, unsaved))
 	}
 	if a := byVerb["busy"]; a.n > 0 {
-		parts = append(parts, fmt.Sprintf("busy %d", a.n))
+		parts = append(parts, xsp("busy %d", a.n))
 	}
 	if len(parts) == 0 {
 		parts = append(parts, "nothing to do")
@@ -237,17 +237,17 @@ func (t *tidy) report(out io.Writer, detail, cut bool, gc string) int {
 		keys := slices.Sorted(maps.Keys(byKind))
 		fmt.Fprintln(out, "per rule:")
 		for _, k := range keys {
-			fmt.Fprintf(out, "  %-14s %4d  %s\n", k, byKind[k].n, humanBytes(byKind[k].size))
+			xfp(out, "  %-14s %4d  %s\n", k, byKind[k].n, humanBytes(byKind[k].size))
 		}
 		fmt.Fprintln(out, "items (rule, verdict, path, size, why):")
 		for _, a := range acts {
-			fmt.Fprintf(out, "  %s\t%s\t%s\t%s\t%s\n", a.Kind, a.Verb, a.Path, humanBytes(a.Size), a.Why)
+			xfp(out, "  %s\t%s\t%s\t%s\t%s\n", a.Kind, a.Verb, a.Path, humanBytes(a.Size), a.Why)
 		}
 	}
 	if !t.Dry {
 		var b strings.Builder
 		for _, a := range acts {
-			fmt.Fprintf(&b, "%s\t%s\t%s\t%d\t%s\t%s\n", t.Now.Format(time.RFC3339), a.Kind, a.Verb, a.Size, a.Path, a.Why)
+			xfp(&b, "%s\t%s\t%s\t%d\t%s\t%s\n", t.Now.Format(time.RFC3339), a.Kind, a.Verb, a.Size, a.Path, a.Why)
 		}
 		if len(acts) > 0 {
 			os.WriteFile(filepath.Join(t.Project, "agent", "tidy_last.tsv"), []byte(b.String()), 0o644)

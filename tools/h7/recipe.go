@@ -218,7 +218,7 @@ func (r *Recipe) readTSV(dir, name string, want []string) (*tsv, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(r.hash, "%s\n%s", name, b)
+	xfp(r.hash, "%s\n%s", name, b)
 	return parseTSV(name, string(b), want)
 }
 

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/binary"
-	"fmt"
 	"slices"
 )
 
@@ -38,7 +37,7 @@ func alignUp(v, a int64) int64 { return (v + a - 1) &^ (a - 1) }
 
 func u32At(d []byte, o int64) (uint32, error) {
 	if o < 0 || o+4 > int64(len(d)) {
-		return 0, fmt.Errorf("xbe: read of 4 bytes at 0x%x is outside the image (0x%x bytes)", o, len(d))
+		return 0, xef("xbe: read of 4 bytes at 0x%x is outside the image (0x%x bytes)", o, len(d))
 	}
 	return binary.LittleEndian.Uint32(d[o:]), nil
 }
@@ -68,11 +67,11 @@ func xbeSections(d []byte) (base, sh int64, secs []xbeSection, err error) {
 		}
 		no := int64(w[5]) - base
 		if no < 0 || no >= int64(len(d)) {
-			return 0, 0, nil, fmt.Errorf("xbe: section %d name is outside the image", i)
+			return 0, 0, nil, xef("xbe: section %d name is outside the image", i)
 		}
 		end := bytes.IndexByte(d[no:], 0)
 		if end < 0 || o+0x38 > int64(len(d)) {
-			return 0, 0, nil, fmt.Errorf("xbe: section %d is malformed", i)
+			return 0, 0, nil, xef("xbe: section %d is malformed", i)
 		}
 		sec := xbeSection{words: [5]uint32{w[0], w[1], w[2], w[3], w[4]}, namePtr: w[5], name: d[no : no+int64(end)], refcnt: w[6]}
 		copy(sec.digest[:], d[o+0x24:o+0x38])
@@ -94,7 +93,7 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 		return
 	}
 	if len(secs) == 0 {
-		return nil, info, fmt.Errorf("xbe: no sections")
+		return nil, info, xef("xbe: no sections")
 	}
 	hdrSize64, err := u32At(d, 0x108)
 	if err != nil {
@@ -144,7 +143,7 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 		newHdrEnd = newBlobStart + int64(len(blob))
 	}
 	if newHdrEnd > firstRaw {
-		return nil, info, fmt.Errorf("header would overrun first section raw data (0x%x > 0x%x)", newHdrEnd, firstRaw)
+		return nil, info, xef("header would overrun first section raw data (0x%x > 0x%x)", newHdrEnd, firstRaw)
 	}
 	va := alignUp(maxVA, 0x1000)
 	raw := alignUp(maxRaw, 0x1000)
@@ -154,7 +153,7 @@ func addSectionRS(d []byte, name string, vs, rs int64, flags uint32) (out []byte
 	pack := func(vals ...int64) error {
 		for _, v := range vals {
 			if v < 0 || v > 0xFFFFFFFF {
-				return fmt.Errorf("xbe: value %d does not fit 32 bits", v)
+				return xef("xbe: value %d does not fit 32 bits", v)
 			}
 			out = binary.LittleEndian.AppendUint32(out, uint32(v))
 		}
@@ -230,21 +229,21 @@ var extraKernelOrdinals = [...]uint32{
 func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
 	entryVA, ok := m.sym("h7_xbe_entry")
 	if !ok {
-		return fmt.Errorf("xbe: h7_xbe_entry label not found in cave map")
+		return xef("xbe: h7_xbe_entry label not found in cave map")
 	}
 	kthunkVA, ok := m.sym("OCC_h7_kthunk")
 	if !ok {
-		return fmt.Errorf("xbe: OCC_h7_kthunk symbol not found in cave map")
+		return xef("xbe: OCC_h7_kthunk symbol not found in cave map")
 	}
 	ep, kt, err := u32Pair(x, 0x128, 0x158)
 	if err != nil {
 		return err
 	}
 	if ep^xbeEntryKey != xbeOrigEntryVA {
-		return fmt.Errorf("xbe: unexpected stock EntryPoint 0x%08x (want 0x%08x)", ep^xbeEntryKey, xbeOrigEntryVA)
+		return xef("xbe: unexpected stock EntryPoint 0x%08x (want 0x%08x)", ep^xbeEntryKey, xbeOrigEntryVA)
 	}
 	if kt^xbeThunkKey != xbeOrigThunkVA {
-		return fmt.Errorf("xbe: unexpected stock KernelImageThunkAddress 0x%08x (want 0x%08x)", kt^xbeThunkKey, xbeOrigThunkVA)
+		return xef("xbe: unexpected stock KernelImageThunkAddress 0x%08x (want 0x%08x)", kt^xbeThunkKey, xbeOrigThunkVA)
 	}
 	_, _, secs, err := xbeSections(x)
 	if err != nil {
@@ -258,7 +257,7 @@ func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
 		}
 	}
 	if origRaw < 0 {
-		return fmt.Errorf("xbe: stock KernelImageThunkAddress 0x%08x is not in any section", xbeOrigThunkVA)
+		return xef("xbe: stock KernelImageThunkAddress 0x%08x is not in any section", xbeOrigThunkVA)
 	}
 	var origOrds []uint32
 	for len(origOrds) <= 512 {
@@ -272,18 +271,18 @@ func extendKernelThunks(x []byte, cave secInfo, m nasmMap) error {
 		origOrds = append(origOrds, v)
 	}
 	if len(origOrds) > 512 {
-		return fmt.Errorf("xbe: stock kernel thunk table is not terminated")
+		return xef("xbe: stock kernel thunk table is not terminated")
 	}
 	if len(origOrds) != xbeOrigThunkCnt {
-		return fmt.Errorf("xbe: stock kernel thunk table has %d entries (want %d)", len(origOrds), xbeOrigThunkCnt)
+		return xef("xbe: stock kernel thunk table has %d entries (want %d)", len(origOrds), xbeOrigThunkCnt)
 	}
 	total := len(origOrds) + len(extraKernelOrdinals) + 1
 	kthunkOff, need := cave.raw+(kthunkVA-cave.va), int64(total*4)
 	if kthunkVA < cave.va || kthunkVA+need > cave.va+cave.rs || kthunkOff < 0 || kthunkOff+need > int64(len(x)) {
-		return fmt.Errorf("xbe: OCC_h7_kthunk (0x%x, %d dwords) does not fit inside .cave (0x%x+0x%x)", kthunkVA, total, cave.va, cave.rs)
+		return xef("xbe: OCC_h7_kthunk (0x%x, %d dwords) does not fit inside .cave (0x%x+0x%x)", kthunkVA, total, cave.va, cave.rs)
 	}
 	if entryVA < cave.va || entryVA >= cave.va+cave.rs {
-		return fmt.Errorf("xbe: h7_xbe_entry (0x%x) is outside .cave (0x%x+0x%x)", entryVA, cave.va, cave.rs)
+		return xef("xbe: h7_xbe_entry (0x%x) is outside .cave (0x%x+0x%x)", entryVA, cave.va, cave.rs)
 	}
 	for _, ord := range extraKernelOrdinals {
 		origOrds = append(origOrds, 0x80000000|ord)
@@ -305,7 +304,7 @@ func patchCertTitle(x []byte) error {
 	}
 	cert := int64(certVA) - int64(base)
 	if cert < 0 || cert+0x1D0 > int64(len(x)) {
-		return fmt.Errorf("xbe: certificate 0x%x outside image", cert)
+		return xef("xbe: certificate 0x%x outside image", cert)
 	}
 	p := x[cert+0x08 : cert+0x5C]
 	clear(p)

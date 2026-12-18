@@ -93,7 +93,7 @@ func checkPMGuard(in pmGuardInput) string {
 					lines = strings.Count(trimmed, "\n") + 1
 				}
 				if lines > 30 || len(body) > 3000 {
-					return fmt.Sprintf("board #58 body exceeds limit (%d lines, %d chars; max 30 lines and 3000 chars)", lines, len(body))
+					return xsp("board #58 body exceeds limit (%d lines, %d chars; max 30 lines and 3000 chars)", lines, len(body))
 				}
 			}
 		}

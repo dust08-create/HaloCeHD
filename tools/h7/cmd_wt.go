@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -85,26 +84,26 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 		if _, gerr := gitIn(ctx, absDir, "rev-parse", "--git-dir"); gerr != nil {
 			return wtRefuse(out, "%s exists and is not a worktree", dir)
 		}
-		fmt.Fprintf(out, "h7 wt: %s is already a worktree; refreshing assets only\n", dir)
+		xfp(out, "h7 wt: %s is already a worktree; refreshing assets only\n", dir)
 	} else if _, err := gitIn(ctx, repo, "show-ref", "--verify", "-q", "refs/heads/"+branch); err == nil {
 		if _, err := gitIn(ctx, repo, "worktree", "add", "-q", absDir, branch); err == nil {
-			fmt.Fprintf(out, "h7 wt: attached existing branch %s at %s\n", branch, dir)
+			xfp(out, "h7 wt: attached existing branch %s at %s\n", branch, dir)
 		} else { // checked out in another worktree: git refuses a second checkout of it
 			if _, err := gitIn(ctx, repo, "worktree", "add", "-q", "--detach", absDir, branch); err != nil {
 				return wtTool(out, err)
 			}
-			fmt.Fprintf(out, "h7 wt: %s is checked out in another worktree; %s is DETACHED at its tip; commit there, then: git push origin HEAD:%s\n", branch, dir, branch)
+			xfp(out, "h7 wt: %s is checked out in another worktree; %s is DETACHED at its tip; commit there, then: git push origin HEAD:%s\n", branch, dir, branch)
 		}
 	} else {
 		if _, err := gitIn(ctx, repo, "worktree", "add", "-q", "-b", branch, absDir, from); err != nil {
 			return wtTool(out, err)
 		}
-		fmt.Fprintf(out, "h7 wt: new branch %s from %s at %s\n", branch, from, dir)
+		xfp(out, "h7 wt: new branch %s from %s at %s\n", branch, from, dir)
 	}
 	// the assets
 	r, err := LoadRecipe(filepath.Join(absDir, "src", "recipe"))
 	if err != nil {
-		return wtTool(out, fmt.Errorf("the recipe does not load in %s: %v", dir, err))
+		return wtTool(out, xef("the recipe does not load in %s: %v", dir, err))
 	}
 	stock, baseName := "", stockXBEName(absDir)
 	for _, c := range wtAssetSources(ctx, repo, absDir) {
@@ -131,9 +130,9 @@ func wtSetup(ctx context.Context, out io.Writer, repoDir, branch, dir, from stri
 	if ents, err := os.ReadDir(filepath.Join(absDir, "re", "maps")); err == nil {
 		n = len(ents)
 	} else {
-		fmt.Fprintf(out, "h7 wt: WARNING no re/maps found beside the stock xbe\n")
+		xfp(out, "h7 wt: WARNING no re/maps found beside the stock xbe\n")
 	}
-	fmt.Fprintf(out, "h7 wt: assets from %s: base/%s (stock sha ok), re/maps/ (%d files)\nh7 wt: next: cd %s && h7 build TAG\n", filepath.Dir(filepath.Dir(stock)), baseName, n, dir)
+	xfp(out, "h7 wt: assets from %s: base/%s (stock sha ok), re/maps/ (%d files)\nh7 wt: next: cd %s && h7 build TAG\n", filepath.Dir(filepath.Dir(stock)), baseName, n, dir)
 	return ExitPass
 }
 
@@ -219,6 +218,6 @@ func wtRemove(ctx context.Context, out io.Writer, dir string, force bool) int {
 	if _, err := gitIn(ctx, common, "worktree", "remove", "--force", absDir); err != nil {
 		return wtTool(out, err)
 	}
-	fmt.Fprintf(out, "h7 wt: removed %s\n", dir)
+	xfp(out, "h7 wt: removed %s\n", dir)
 	return ExitPass
 }

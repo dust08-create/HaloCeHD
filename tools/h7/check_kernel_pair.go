@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,7 +47,9 @@ func checkKernelPair(ctx context.Context, e *Env) ([]Finding, error) {
 		return nil, err
 	}
 	var out []Finding
-	bad := func(msg, fix string) { out = append(out, Finding{File: kernelPinFile, Rule: "kernel-pair", Msg: msg, Fix: fix}) }
+	bad := func(msg, fix string) {
+		out = append(out, Finding{File: kernelPinFile, Rule: "kernel-pair", Msg: msg, Fix: fix})
+	}
 	for _, fb := range st.Head {
 		if fb.Err != nil || fb.A == nil {
 			continue // the build check says why
@@ -66,9 +67,9 @@ func checkKernelPair(ctx context.Context, e *Env) ([]Finding, error) {
 			bad(fb.Name+": the image has no section "+kernelSecName, "h7 build adds it from the pin (tools/h7/kernel.go addKernel); is the build cache stale? H7_CACHE=off")
 			continue
 		case sec.Flags != kernelSecFlags:
-			bad(fmt.Sprintf("%s: section %s has flags 0x%x, not 0 (it must not be preloaded, writable or executable)", fb.Name, kernelSecName, sec.Flags), "the kernel is data: addKernel passes flags 0 (D-arch-299)")
+			bad(xsp("%s: section %s has flags 0x%x, not 0 (it must not be preloaded, writable or executable)", fb.Name, kernelSecName, sec.Flags), "the kernel is data: addKernel passes flags 0 (D-arch-299)")
 		case sec.VA < fb.A.VA+fb.A.CaveRS:
-			bad(fmt.Sprintf("%s: section %s starts at 0x%x, inside the cave (0x%x..0x%x)", fb.Name, kernelSecName, sec.VA, fb.A.VA, fb.A.VA+fb.A.CaveRS), "the section is appended after the cave (D-arch-299)")
+			bad(xsp("%s: section %s starts at 0x%x, inside the cave (0x%x..0x%x)", fb.Name, kernelSecName, sec.VA, fb.A.VA, fb.A.VA+fb.A.CaveRS), "the section is appended after the cave (D-arch-299)")
 		}
 		raw, err := sec.bytes(fb.A.Xbe, pin.Size)
 		if err != nil {
@@ -76,7 +77,7 @@ func checkKernelPair(ctx context.Context, e *Env) ([]Finding, error) {
 			continue
 		}
 		if got := sha256hex(raw); got != pin.SHA {
-			bad(fmt.Sprintf("%s: the %s bytes are sha256 %s, the pin is %s", fb.Name, kernelSecName, short(got), short(pin.SHA)), "the section must hold the pinned kernel byte for byte (h7 kernel FILE, then h7 build --no-cache)")
+			bad(xsp("%s: the %s bytes are sha256 %s, the pin is %s", fb.Name, kernelSecName, short(got), short(pin.SHA)), "the section must hold the pinned kernel byte for byte (h7 kernel FILE, then h7 build --no-cache)")
 		}
 		if fb.sp != nil && slices.Contains(fb.sp.fl.CDefines, "TELEM") {
 			for _, d := range pin.defines() {

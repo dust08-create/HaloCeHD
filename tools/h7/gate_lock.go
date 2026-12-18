@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -46,7 +45,7 @@ func acquireGateLock(errw io.Writer, cmdName string) func() {
 	for {
 		err := os.Mkdir(dir, 0o755)
 		if err == nil {
-			os.WriteFile(filepath.Join(dir, "owner"), []byte(fmt.Sprintf("h7 %s, pid %d, worktree %s, since %s\n", cmdName, os.Getpid(), worktreeName(cwd), time.Now().Format("15:04:05"))), 0o644)
+			os.WriteFile(filepath.Join(dir, "owner"), []byte(xsp("h7 %s, pid %d, worktree %s, since %s\n", cmdName, os.Getpid(), worktreeName(cwd), time.Now().Format("15:04:05"))), 0o644)
 			os.Setenv("H7_GATE_LOCKED", "1")
 			return func() { os.RemoveAll(dir) }
 		}
@@ -59,12 +58,12 @@ func acquireGateLock(errw io.Writer, cmdName string) func() {
 			continue
 		}
 		if time.Now().After(deadline) {
-			fmt.Fprintf(errw, "h7 %s: waited %v for the PC seat; going on without it, so the run may be slower than alone\n", cmdName, gateLockWait)
+			xfp(errw, "h7 %s: waited %v for the PC seat; going on without it, so the run may be slower than alone\n", cmdName, gateLockWait)
 			return nop
 		}
 		if time.Since(lastTold) >= gateLockTell {
 			who, _ := os.ReadFile(filepath.Join(dir, "owner"))
-			fmt.Fprintf(errw, "h7 %s: the PC seat is held by [%s]; waiting %s so runs do not slow each other\n", cmdName, trimS(who), time.Since(waitStart).Round(time.Second))
+			xfp(errw, "h7 %s: the PC seat is held by [%s]; waiting %s so runs do not slow each other\n", cmdName, trimS(who), time.Since(waitStart).Round(time.Second))
 			lastTold = time.Now()
 		}
 		t := time.NewTimer(2 * time.Second)

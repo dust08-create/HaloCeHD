@@ -47,10 +47,10 @@ func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
 		"nasm " + tv.nasm, "gcc " + tv.gcc, "ld " + tv.ld, "bins " + tv.bins,
 		"cc " + sp.tc.cc, "copt " + sp.tc.copt,
 		"tag " + sp.tag, "opt " + sp.opt, "flavour " + sp.fl.Name, "defines " + strings.Join(sp.defines, ","), "asm " + sp.asm,
-		fmt.Sprintf("cave %d %d", sp.cave, sp.caveRel), "image exact",
+		xsp("cave %d %d", sp.cave, sp.caveRel), "image exact",
 	}
 	if sp.kern != nil {
-		lines = append(lines, fmt.Sprintf("kernel %d %s", sp.kern.Size, sp.kern.SHA))
+		lines = append(lines, xsp("kernel %d %s", sp.kern.Size, sp.kern.SHA))
 	}
 	return sha256hex([]byte(strings.Join(lines, "\n")))[:32]
 }
@@ -141,7 +141,7 @@ func (c *buildCache) findXbe(xbe []byte, hasMan bool, occ, cave int64) *artifact
 	if err != nil {
 		return nil
 	}
-	needle := fmt.Sprintf("file xbe %d %s\n", len(xbe), sha256hex(xbe))
+	needle := xsp("file xbe %d %s\n", len(xbe), sha256hex(xbe))
 	var best *artifacts
 	var bestT time.Time
 	for _, e := range ents {
@@ -172,13 +172,13 @@ func (c *buildCache) put(key string, a *artifacts) {
 	}
 	defer os.RemoveAll(tmp)
 	var facts strings.Builder
-	fmt.Fprintf(&facts, "caveused %d\nasmused %d\noccsize %d\nimageend %d\ncaversize %d\nva %d\nraw %d\nboot %d\n", a.CaveUsed, a.AsmUsed, a.OccSize, a.ImageEnd, a.CaveRS, a.VA, a.Raw, a.Boot)
+	xfp(&facts, "caveused %d\nasmused %d\noccsize %d\nimageend %d\ncaversize %d\nva %d\nraw %d\nboot %d\n", a.CaveUsed, a.AsmUsed, a.OccSize, a.ImageEnd, a.CaveRS, a.VA, a.Raw, a.Boot)
 	for _, name := range cacheFiles {
 		if b := *a.file(name); b != nil {
 			if os.WriteFile(fp(tmp, name), b, 0o644) != nil {
 				return
 			}
-			fmt.Fprintf(&facts, "file %s %d %s\n", name, len(b), sha256hex(b))
+			xfp(&facts, "file %s %d %s\n", name, len(b), sha256hex(b))
 		}
 	}
 	if os.WriteFile(fp(tmp, "facts"), []byte(facts.String()), 0o644) != nil {

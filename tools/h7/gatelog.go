@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -80,7 +79,7 @@ func appendGateLog(rep *Report) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, c := range rep.Checks {
 		if c.Verdict != VSkipped {
-			fmt.Fprintf(&b, "%s\t%s\t%t\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), rep.Merge, c.ID, c.Verdict, c.WallS, c.CPUS)
+			xfp(&b, "%s\t%s\t%t\t%s\t%s\t%.2f\t%.2f\n", now, short(rep.Head), rep.Merge, c.ID, c.Verdict, c.WallS, c.CPUS)
 		}
 	}
 	appendState("gate.tsv", b.String())

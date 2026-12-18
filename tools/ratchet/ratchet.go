@@ -24,6 +24,11 @@ type Input struct {
 	Added            map[string]int64
 	Steps            map[string]float64 // per-row adaptive step override (step/<key> from values.tsv)
 	Paid             map[string]string  // keys whose step fee is paid by a verified Pareto win (#965)
+	ParentIssue      string             // tracked parent issue ID for issue-scoped settlement
+	IssueSlice       bool               // accumulate step/budget delta onto ParentIssue instead of charging fee
+	IssueSettle      bool               // settle ParentIssue cumulative delta against step + bank on close
+	PerfCredit       map[string]int64   // verified hardware perf wins (>=0.50ms): step count credited to <key>/bank
+	BugIssue         bool               // bug fix: skip 1% fee, enforce <= 0 growth (growth draws bank, savings credit bank)
 	Grants           []byte
 	Ticket           string
 	Approvals        []byte
@@ -47,6 +52,7 @@ type Result struct {
 	HasBand     bool    `json:"has_band,omitempty"`     // row has a non-zero noise band (best/<key> tracked)
 	Paid        string  `json:"paid,omitempty"`         // non-empty when step fee was waived by a Pareto win (#965)
 	Bank        int64   `json:"bank,omitempty"`         // banked-shrinkage delta on merge: +earn / -spend, balance at <key>/bank in values.tsv
+	IssueDelta  int64   `json:"issue_delta,omitempty"`  // delta to add to issue/<ParentIssue>/<key> in values.tsv
 	Kids        string  `json:"kids"`                   // FAIL rows: the five leaf keys under this one that grew most, then the biggest
 }
 
@@ -57,19 +63,22 @@ type Loosening struct {
 }
 
 type Report struct {
-	Verdict    string         `json:"verdict"`
-	Rows       []Result       `json:"rows"`
-	Loosenings []Loosening    `json:"loosenings"`
-	BadGrants  []string       `json:"bad_grants"`
-	States     map[string]int `json:"states"`  // file rows by state
-	Expired    []string       `json:"expired"` // floor rows judged as on this touch, each with the approval line that keeps it
+	Verdict     string         `json:"verdict"`
+	Rows        []Result       `json:"rows"`
+	Loosenings  []Loosening    `json:"loosenings"`
+	BadGrants   []string       `json:"bad_grants"`
+	States      map[string]int `json:"states"`  // file rows by state
+	Expired     []string       `json:"expired"` // floor rows judged as on this touch, each with the approval line that keeps it
+	ParentIssue string         `json:"parent_issue,omitempty"`
+	IssueSettle bool           `json:"issue_settle,omitempty"`
 }
 
 // Touches, Best, and StepPrefix are key prefixes in values.tsv.
 const (
-	Touches    = "ratchet/touches/"
-	Best       = "best/"
-	StepPrefix = "step/"
+	Touches     = "ratchet/touches/"
+	Best        = "best/"
+	StepPrefix  = "step/"
+	IssuePrefix = "issue/"
 )
 
 // HalveStep halves an adaptive step percentage; values below 0.1 snap to 0.
@@ -169,6 +178,12 @@ func (r Row) text() string {
 
 func Token(o, n string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(o+"\n"+n)))[:8] }
 
+func abs64(x int64) int64 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
 func atoi(s string) int64   { n, _ := strconv.ParseInt(s, 10, 64); return n }
 func atof(s string) float64 { f, _ := strconv.ParseFloat(s, 64); return f }
 
@@ -218,7 +233,7 @@ func Judge(in Input) (Report, error) {
 		r, ok := headBy[k[:max(0, strings.LastIndex(k, "/"))]+"/*"]
 		return r, ok
 	}
-	rep := Report{Verdict: "PASS", States: map[string]int{}}
+	rep := Report{Verdict: "PASS", States: map[string]int{}, ParentIssue: in.ParentIssue, IssueSettle: in.IssueSettle}
 	for _, r := range head {
 		rep.States[r.State]++
 	}
@@ -245,17 +260,22 @@ func Judge(in Input) (Report, error) {
 	appr := strings.ToLower(string(in.Approvals))
 	for _, m := range []map[string]int64{in.HeadVal, in.BaseVal, in.Added} {
 		for k := range m {
-			if r, ok := resolve(k); ok && !strings.HasSuffix(k, "/bank") { // bank balances are state, not rows
+			if r, ok := resolve(k); ok && !strings.HasSuffix(k, "/bank") && !strings.HasPrefix(k, IssuePrefix) { // bank & issue ledgers are state
 				jobs[k] = r
 			}
 		}
 	}
 	for k, r := range jobs {
-		if slices.ContainsFunc(in.Unchanged, func(p string) bool { return strings.HasPrefix(k, p) }) {
-			continue
-		}
 		b, a := in.BaseVal[k], in.Added[k]
 		h, hok := in.HeadVal[k]
+		if slices.ContainsFunc(in.Unchanged, func(p string) bool { return strings.HasPrefix(k, p) }) {
+			if !(in.IssueSettle && in.ParentIssue != "" && in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k] != 0) {
+				continue
+			}
+			if b > 0 {
+				h, hok = b, true
+			}
+		}
 		st := r.State
 		if n := in.BaseVal[Touches+r.Key]; st == "floor" && a > 0 && n > 0 && n%20 == 0 { // every 20th touch the floor lapses unless re-confirmed
 			tok := Token(fmt.Sprint(in.Ticket, "\ttouch", n), r.text())
@@ -292,17 +312,44 @@ func Judge(in Input) (Report, error) {
 			x.Step = eff
 			x.Backoff = hasBackoff(appr, k) || (r.Key != k && hasBackoff(appr, r.Key))
 			x.Paid = in.Paid[k]
-			if !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && a > 0 {
-				due = min(int64(math.Ceil(float64(anchor)*eff/100-1e-9)), a)
+			enf := r.Grow == "budget" && st == "on"
+			bugMode := enf && in.BugIssue && in.ParentIssue == ""
+			sliceMode := enf && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle
+			settleMode := enf && in.IssueSettle && in.ParentIssue != ""
+			effH, effA, bal := h, a, in.BaseVal[k+"/bank"]
+			if sliceMode {
+				x.IssueDelta = h - b
+			} else if settleMode {
+				cum := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k] + (h - b)
+				effH = anchor + cum
+				effA = max(a, abs64(cum))
+			}
+			stepAmt := int64(math.Ceil(float64(anchor)*eff/100 - 1e-9))
+			if !bugMode && !sliceMode && !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && (effA > 0 || settleMode) {
+				due = stepAmt
+				if !settleMode {
+					due = min(due, effA)
+				}
 			}
 			// Banked shrinkage: an enforced (on, budget) step row banks surplus past its fee, capped at
-			// two steps; a later non-growing PR short of its fee spends the bank. Growth never spends.
-			if r.Grow == "budget" && st == "on" && hok && due > 0 {
-				bal := in.BaseVal[k+"/bank"]
-				x.Bank = max(0, min(anchor-due-h, 2*due-bal))
-				if need := h - anchor + due - x.Grant - band; need > 0 && h <= b && need <= bal {
+			// two steps; a later non-growing PR short of its fee spends the bank. Bug fixes enforce <= 0.
+			if bugMode && hok && eff > 0 {
+				x.Bank = max(0, min(anchor-effH, 2*stepAmt-bal))
+				if need := effH - anchor - x.Grant - band; need > 0 && need <= bal {
 					x.Bank = -need
 				}
+			} else if enf && hok && due > 0 {
+				x.Bank = max(0, min(anchor-due-effH, 2*due-bal))
+				if need := effH - anchor + due - x.Grant - band; need > 0 && effH <= anchor && need <= bal {
+					x.Bank = -need
+				}
+			}
+			if pc := in.PerfCredit[k]; pc > 0 && enf && eff > 0 {
+				x.Bank = max(x.Bank, min(pc*stepAmt, 2*stepAmt-bal))
+			}
+			if settleMode {
+				h = effH
+				x.Head = effH
 			}
 		}
 		x.Allowed = anchor - due + x.Grant + band
@@ -321,7 +368,8 @@ func Judge(in Input) (Report, error) {
 			}
 		default:
 			x.Verdict = "PASS"
-			if h > x.Allowed && x.Bank >= 0 {
+			deferSlice := !in.BugIssue && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle && r.Rule == "step" && r.Grow == "budget" && st == "on"
+			if !deferSlice && h > x.Allowed && x.Bank >= 0 {
 				x.Verdict = "FAIL"
 				all := slices.Collect(maps.Keys(in.HeadVal))
 				kids := slices.DeleteFunc(slices.Clone(all), func(c string) bool {

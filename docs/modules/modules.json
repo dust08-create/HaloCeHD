@@ -147,6 +147,8 @@
   ],
   "recovery": [
     "src/dev/rl.c",
+    "src/dev/ep_wd.c",
+    "src/dev/ep_wd.h",
     "src/dev/crash_rec.h",
     "src/dev/crumb.c",
     "src/dev/dbg_arena.h",

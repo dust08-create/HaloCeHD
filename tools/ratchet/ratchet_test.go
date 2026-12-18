@@ -508,3 +508,54 @@ func TestBankedShrinkage(t *testing.T) {
 	report, _ := Judge(Input{Head: rep, Base: rep, HeadVal: m{bytes: 95000}, BaseVal: m{bytes: 100000}, Added: m{bytes: 100000}})
 	chk(t, get(t, report, bytes).Bank == 0, "report row banked")
 }
+
+func TestIssueLedgerAndPerfBank(t *testing.T) {
+	// Base 100000, step 1% budget on: fee 1000, bank cap 2000.
+	f := mk(row(bytes, "step", "1", "-", "budget", "on"), row("xbe/dev/region", "cap", "10485760", "-", "none", "on"))
+	// 1. Slice-mode accumulates delta without charging step fee, while hard caps still enforce.
+	s, err := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100400, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760}, Added: m{bytes: 400},
+		ParentIssue: "477", IssueSlice: true})
+	chk(t, err == nil && s.Verdict == "PASS" && get(t, s, bytes).IssueDelta == 400 && get(t, s, bytes).Bank == 0, err, s.Line())
+	c, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100000, "xbe/dev/region": 10485761},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760}, ParentIssue: "477", IssueSlice: true})
+	chk(t, c.Verdict == "FAIL" && get(t, c, "xbe/dev/region").Verdict == "FAIL", "hard cap bypassed in slice mode", c.Line())
+
+	// 2. Settlement-mode banks surplus past 1% fee on issue close.
+	st, err := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 99000, "xbe/dev/region": 10485760},
+		BaseVal:     m{bytes: 100000, "xbe/dev/region": 10485760, IssuePrefix + "477/" + bytes: -1500},
+		ParentIssue: "477", IssueSettle: true})
+	chk(t, err == nil && st.Verdict == "PASS" && get(t, st, bytes).Bank == 1500, err, st.Line(), get(t, st, bytes))
+
+	// 3. Settlement-mode draws from bank when net delta is <= 0 but short of fee.
+	dr, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100000, "xbe/dev/region": 10485760},
+		BaseVal:     m{bytes: 100000, "xbe/dev/region": 10485760, bytes + "/bank": 1500, IssuePrefix + "477/" + bytes: -200},
+		ParentIssue: "477", IssueSettle: true})
+	chk(t, dr.Verdict == "PASS" && get(t, dr, bytes).Bank == -800, dr.Line(), get(t, dr, bytes))
+
+	// 4. Perf-to-bank credits 1 step (capped at 2 steps total) even when Paid waives the fee.
+	pc, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100000, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, bytes + "/bank": 1500},
+		Added:   m{bytes: 100000}, Paid: map[string]string{bytes: "hw-cpu(-0.75ms)"}, PerfCredit: map[string]int64{bytes: 1}})
+	chk(t, pc.Verdict == "PASS" && get(t, pc, bytes).Bank == 500, pc.Line(), get(t, pc, bytes))
+
+	// 5. Bug issue skips 1% fee, enforces <= 0 growth (savings credit bank, growth draws bank).
+	bgS, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 99500, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760}, Added: m{bytes: 100000}, BugIssue: true})
+	chk(t, bgS.Verdict == "PASS" && get(t, bgS, bytes).Bank == 500, bgS.Line(), get(t, bgS, bytes))
+	bgG, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100400, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, bytes + "/bank": 500}, Added: m{bytes: 100000}, BugIssue: true})
+	chk(t, bgG.Verdict == "PASS" && get(t, bgG, bytes).Bank == -400, bgG.Line(), get(t, bgG, bytes))
+	bgF, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100600, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, bytes + "/bank": 500}, Added: m{bytes: 100000}, BugIssue: true})
+	chk(t, bgF.Verdict == "FAIL" && get(t, bgF, bytes).Bank == 0, bgF.Line(), get(t, bgF, bytes))
+
+	// 6. No-build closing PR and BugIssue+IssueSettle still settle an active parent ledger.
+	nb, _ := Judge(Input{Head: f, Base: f, BaseVal: m{bytes: 100000, IssuePrefix + "477/" + bytes: 200},
+		Unchanged: []string{"xbe/"}, ParentIssue: "477", IssueSettle: true})
+	chk(t, nb.Verdict == "FAIL", nb.Line())
+	bs, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100000, "xbe/dev/region": 10485760},
+		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, IssuePrefix + "477/" + bytes: 200},
+		Added:   m{bytes: 100000}, BugIssue: true, ParentIssue: "477", IssueSettle: true})
+	chk(t, bs.Verdict == "FAIL", bs.Line())
+}

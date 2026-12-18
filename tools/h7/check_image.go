@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -66,8 +65,8 @@ func checkCave(ctx context.Context, e *Env) ([]Finding, error) {
 				what = "the C module (occ.bin) needs"
 			}
 			out = append(out, Finding{File: "src/recipe/flavours.tsv", Rule: "cave",
-				Msg: fmt.Sprintf("%s: cave overflow by %d bytes (0x%[2]x): %s 0x%x, its room is 0x%x", fb.Name, co.used-co.room, what, co.used, co.room),
-				Fix: fmt.Sprintf("(D-arch-13) grow cave_o2 (cave_o3 for O3) of %s in src/recipe/flavours.tsv by at least that, page aligned", fb.Name)})
+				Msg: xsp("%s: cave overflow by %d bytes (0x%[2]x): %s 0x%x, its room is 0x%x", fb.Name, co.used-co.room, what, co.used, co.room),
+				Fix: xsp("(D-arch-13) grow cave_o2 (cave_o3 for O3) of %s in src/recipe/flavours.tsv by at least that, page aligned", fb.Name)})
 		case fb.Err == nil:
 			e.Note("cave", "%s", fitLine(fb.Name, fb.A.CaveRS, fb.A.CaveUsed))
 		}
@@ -102,7 +101,7 @@ func checkRelease(ctx context.Context, e *Env) ([]Finding, error) {
 		if st.Base != nil && st.Base.Err != nil {
 			why = firstLines(st.Base.Err.Error(), 6)
 		}
-		return nil, fmt.Errorf("main's release build is not available: %s", why)
+		return nil, xef("main's release build is not available: %s", why)
 	}
 	bsha := sha256hex(st.Base.A.Xbe)
 	if bsha == hsha {
@@ -113,7 +112,7 @@ func checkRelease(ctx context.Context, e *Env) ([]Finding, error) {
 	// are reported on their own, and a differing sha never reads as +0 B alone
 	da := rel.A.AsmUsed - st.Base.A.AsmUsed
 	dc := rel.A.OccSize - st.Base.A.OccSize
-	lead := fmt.Sprintf("%+d B vs main", da+dc)
+	lead := xsp("%+d B vs main", da+dc)
 	if da+dc == 0 {
 		lead = "differs from main, same size"
 	}
@@ -138,13 +137,13 @@ func checkDevCap(ctx context.Context, e *Env) ([]Finding, error) {
 			continue
 		}
 		a, sp := fb.A, fb.sp
-		want := fmt.Sprintf("DV_CAP=%d", capB)
+		want := xsp("DV_CAP=%d", capB)
 		if !slices.Contains(sp.defines, want) {
-			bad(fmt.Sprintf("%s is built without -D%s", fb.Name, want), "the -D list of a dev flavour carries DV_CAP from memory.tsv dev_region_bytes (tools/h7/info.go cDefines)")
+			bad(xsp("%s is built without -D%s", fb.Name, want), "the -D list of a dev flavour carries DV_CAP from memory.tsv dev_region_bytes (tools/h7/info.go cDefines)")
 		}
 		for _, s := range []string{"dv_img", "dv_mem", "dv_refused"} {
 			if !bytes.Contains(a.Syms, []byte("OCC_"+s+" equ ")) {
-				bad(fmt.Sprintf("%s: %s is not in the image", fb.Name, s), "src/dev/dv_mem.c owns the cap counters; they must be in every playtest and dev image")
+				bad(xsp("%s: %s is not in the image", fb.Name, s), "src/dev/dv_mem.c owns the cap counters; they must be in every playtest and dev image")
 			}
 		}
 		// the static dev image: the cave bytes the dev image adds over the release one (dv_img, stored by 10_core_hooks.asm)
@@ -153,23 +152,23 @@ func checkDevCap(ctx context.Context, e *Env) ([]Finding, error) {
 			img -= rel.sp.cave
 		}
 		if img > capB {
-			bad(fmt.Sprintf("%s: the static dev image is %d B, over the cap of %d B", fb.Name, img, capB), "shrink the dev cave, or raise dev_region_bytes with an owner line (D-arch-237)")
+			bad(xsp("%s: the static dev image is %d B, over the cap of %d B", fb.Name, img, capB), "shrink the dev cave, or raise dev_region_bytes with an owner line (D-arch-237)")
 		}
 		// measured on the built images too: the bytes this flavour's cave really uses over the release's
 		used := int64(0)
 		if rel != nil && rel.A != nil {
 			used = a.CaveUsed - rel.A.CaveUsed
 			if used > capB {
-				bad(fmt.Sprintf("%s: the dev flavour uses %d B more cave than the release, over the cap of %d B", fb.Name, used, capB), "shrink the dev code, or raise dev_region_bytes with an owner line (D-arch-237)")
+				bad(xsp("%s: the dev flavour uses %d B more cave than the release, over the cap of %d B", fb.Name, used, capB), "shrink the dev code, or raise dev_region_bytes with an owner line (D-arch-237)")
 			}
 		}
 		// the cap constant is in the image: the compare of dv_take is compiled into the dv_* code
 		found, err := capInImage(ctx, fb, capB)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %v", fb.Name, err)
+			return nil, xef("%s: %v", fb.Name, err)
 		}
 		if !found {
-			bad(fmt.Sprintf("%s: the cap %d (0x%x) is not in the dv_* code of the image", fb.Name, capB, capB), "the image does not enforce the cap the recipe says: check -DDV_CAP and dv_take in src/dev/dv_mem.c")
+			bad(xsp("%s: the cap %d (0x%x) is not in the dv_* code of the image", fb.Name, capB, capB), "the image does not enforce the cap the recipe says: check -DDV_CAP and dv_take in src/dev/dv_mem.c")
 		}
 		e.Note("dev-cap", "dev-cap %s: DV_CAP %d in the image, static dev image %d B by the recipe (cave - cave_release, what dv_img is set to), %d B measured on the images (%.1f%% of the cap)", fb.Name, capB, img, used, 100*float64(img)/float64(capB))
 	}
@@ -195,7 +194,7 @@ func capInImage(ctx context.Context, fb *flavBuild, capB int64) (bool, error) {
 		n++
 		lo := a.Raw + off + (f.VA - occVA)
 		if lo < 0 || lo+f.Size > int64(len(a.Xbe)) {
-			return false, fmt.Errorf("function %s lies outside the image", f.Name)
+			return false, xef("function %s lies outside the image", f.Name)
 		}
 		if bytes.Contains(a.Xbe[lo:lo+f.Size], needle[:]) {
 			return true, nil
@@ -228,7 +227,7 @@ func checkFolders(ctx context.Context, e *Env) ([]Finding, error) {
 		} else if (strings.HasPrefix(p, "/") || (len(p) > 2 && p[1] == ':')) && strings.Contains(strings.ToLower(p), "/src/") {
 			// an absolute path that still has /src/ in it: it was not made relative to this checkout, so the
 			// prefix test above cannot judge it
-			return nil, fmt.Errorf("dependency %s is an absolute path that contains /src/ (not relative to %s); the folders check cannot judge it", p, st.Root)
+			return nil, xef("dependency %s is an absolute path that contains /src/ (not relative to %s); the folders check cannot judge it", p, st.Root)
 		}
 		for _, d := range depOpenedDirs {
 			if strings.HasPrefix(p, d) {
@@ -239,7 +238,7 @@ func checkFolders(ctx context.Context, e *Env) ([]Finding, error) {
 		}
 	}
 	if inSrc == 0 {
-		return nil, fmt.Errorf("none of the %d dependencies of the release build is under src/; the dependency list is not what the build opened", n)
+		return nil, xef("none of the %d dependencies of the release build is under src/; the dependency list is not what the build opened", n)
 	}
 	e.Note("folders", "folders release: %d files opened (%d under src/), %d under src/dev or src/playtest", n, inSrc, len(out))
 	return out, nil

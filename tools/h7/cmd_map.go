@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -41,7 +40,7 @@ Example: h7 map t746dev4`,
 			drafts := fs.Int("drafts", 5, "draft rows to print")
 			return func(c *Ctx, pos []string) int {
 				fail := func(f string, a ...any) int {
-					fmt.Fprintf(c.Err, "h7 map: "+f+"\n", a...)
+					xfp(c.Err, "h7 map: "+f+"\n", a...)
 					return ExitRefused
 				}
 				if len(pos) > 1 {
@@ -83,24 +82,24 @@ Example: h7 map t746dev4`,
 func runMap(ctx context.Context, c *Ctx, rq mapReq, drafts int) int {
 	res, err := generateMap(ctx, rq)
 	if err != nil {
-		fmt.Fprintf(c.Err, "h7 map: %v\n", err)
+		xfp(c.Err, "h7 map: %v\n", err)
 		return ExitFail
 	}
 	for _, n := range res.Notes {
-		fmt.Fprintf(c.Err, "WARN: %s\n", n)
+		xfp(c.Err, "WARN: %s\n", n)
 	}
-	fmt.Fprintf(c.Out, "map %s: %d symbols (%d bound to an address), %d calls, %d modules, %.1f s\n", rq.Tag, res.Syms, res.Bound, res.Calls, res.Modules, res.Elapsed.Seconds())
-	fmt.Fprintf(c.Out, "source: %s; symbols: %s\n", res.Source, rq.From)
+	xfp(c.Out, "map %s: %d symbols (%d bound to an address), %d calls, %d modules, %.1f s\n", rq.Tag, res.Syms, res.Bound, res.Calls, res.Modules, res.Elapsed.Seconds())
+	xfp(c.Out, "source: %s; symbols: %s\n", res.Source, rq.From)
 	if res.Missing > 0 {
-		fmt.Fprintf(c.Out, "%d descriptions missing (never blocks); draft rows for docs/codemap/descriptions.tsv, all in %s/DRAFT_DESCRIPTIONS.tsv:\n", res.Missing, res.Dir)
+		xfp(c.Out, "%d descriptions missing (never blocks); draft rows for docs/codemap/descriptions.tsv, all in %s/DRAFT_DESCRIPTIONS.tsv:\n", res.Missing, res.Dir)
 		if raw, err := os.ReadFile(filepath.Join(filepath.FromSlash(res.Dir), "DRAFT_DESCRIPTIONS.tsv")); err == nil {
 			lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
 			for i := 1; i < len(lines) && i <= drafts; i++ {
-				fmt.Fprintf(c.Out, "  %s\n", lines[i])
+				xfp(c.Out, "  %s\n", lines[i])
 			}
 		}
 	}
-	fmt.Fprintf(c.Out, "entry: %s\n", res.Entry)
+	xfp(c.Out, "entry: %s\n", res.Entry)
 	return ExitPass
 }
 
@@ -110,7 +109,7 @@ func runMap(ctx context.Context, c *Ctx, rq mapReq, drafts int) int {
 func (sp *spec) mapAfterBuild(ctx context.Context, w io.Writer, stem string, dirty, outGiven bool) {
 	defer func() { // a map is never worth a failed build
 		if r := recover(); r != nil {
-			fmt.Fprintf(w, "WARN: code map not written: panic: %v\n", r)
+			xfp(w, "WARN: code map not written: panic: %v\n", r)
 		}
 	}()
 	if _, err := os.Stat(filepath.Join(sp.root, filepath.FromSlash(mapModulesJSON))); err != nil {
@@ -125,11 +124,11 @@ func (sp *spec) mapAfterBuild(ctx context.Context, w io.Writer, stem string, dir
 	}
 	res, err := generateMap(ctx, rq)
 	if err != nil {
-		fmt.Fprintf(w, "WARN: code map not written: %v\n", err)
+		xfp(w, "WARN: code map not written: %v\n", err)
 		return
 	}
 	for _, n := range res.Notes {
-		fmt.Fprintf(w, "WARN: code map: %s\n", n)
+		xfp(w, "WARN: code map: %s\n", n)
 	}
-	fmt.Fprintf(w, "code map %s (%.1f s)\n", res.Entry, res.Elapsed.Seconds())
+	xfp(w, "code map %s (%.1f s)\n", res.Entry, res.Elapsed.Seconds())
 }

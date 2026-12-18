@@ -110,12 +110,12 @@ func resolveFlavourSpecs(c *Ctx, a *buildArgs, r *Recipe, root, cmdName string, 
 	var specs []*spec
 	for _, f := range fls {
 		if why := r.excluded(f, a.ownerTest, a.dbgStats, a.detCtr); why != "" {
-			fmt.Fprintf(c.Err, "WARN: %s: skipped, %s\n", f.Name, why)
+			xfp(c.Err, "WARN: %s: skipped, %s\n", f.Name, why)
 			continue
 		}
 		sp, err := resolve(a, r, root, f.Name, r.flavourTag(a.tag, f, a.ownerTest, a.dbgStats, a.detCtr))
 		if err != nil {
-			fmt.Fprintf(c.Err, "%s: %s: %v\n", cmdName, f.Name, err)
+			xfp(c.Err, "%s: %s: %v\n", cmdName, f.Name, err)
 			return nil, false
 		}
 		specs = append(specs, sp)
@@ -180,11 +180,11 @@ func runBuild(c *Ctx, a *buildArgs) int {
 	code := ExitPass
 	for i, sp := range specs {
 		if len(specs) > 1 {
-			fmt.Fprintf(c.Out, "== %s\n", sp.fl.Name)
+			xfp(c.Out, "== %s\n", sp.fl.Name)
 		}
 		io.Copy(c.Out, &outs[i])
 		if shows[i] {
-			fmt.Fprintf(c.Err, "h7 build: %s: %v\n", sp.fl.Name, errs[i])
+			xfp(c.Err, "h7 build: %s: %v\n", sp.fl.Name, errs[i])
 			var rf refused
 			if errors.As(errs[i], &rf) {
 				code = max(code, ExitRefused)

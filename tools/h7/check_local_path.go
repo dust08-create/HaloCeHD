@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
-	"fmt"
 	"regexp"
 	"runtime"
 	"strings"
@@ -109,7 +108,7 @@ func checkLocalPath(ctx context.Context, e *Env) ([]Finding, error) {
 		if len(h.lines) > 0 {
 			out = append(out, Finding{
 				File: paths[i], Line: h.lines[0], Rule: "local_path",
-				Msg: fmt.Sprintf("%d line(s) hold a local user path or the owner's user name; first: %s", len(h.lines), h.kinds[0]),
+				Msg: xsp("%d line(s) hold a local user path or the owner's user name; first: %s", len(h.lines), h.kinds[0]),
 				Fix: "replace it with a placeholder such as C:/Users/USER/... (the repo is public), then rerun h7 check local_path",
 			})
 		}

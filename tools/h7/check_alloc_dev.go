@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -70,7 +69,7 @@ func parseAllocators(text string) (*allocList, error) {
 	for i, f := range t.rows {
 		kind, tok, class := f[0], f[1], f[2]
 		row := allocRow{class, f[3]}
-		bad := func(m string) error { return fmt.Errorf("%s: row %d (%s %s): %s", allocatorsFile, i+1, kind, tok, m) }
+		bad := func(m string) error { return xef("%s: row %d (%s %s): %s", allocatorsFile, i+1, kind, tok, m) }
 		switch kind {
 		case "name", "member":
 			if !slices.Contains([]string{"kernel", "wrapper", "d3d", "heap"}, class) {
@@ -110,7 +109,7 @@ func parseAllocators(text string) (*allocList, error) {
 		}
 	}
 	if l.regionRows != 1 {
-		return nil, fmt.Errorf("%s: %d region-setup rows, exactly one is allowed (D-arch-237)", allocatorsFile, l.regionRows)
+		return nil, xef("%s: %d region-setup rows, exactly one is allowed (D-arch-237)", allocatorsFile, l.regionRows)
 	}
 	return l, nil
 }
@@ -351,12 +350,12 @@ func allocScan(ctx context.Context, t *fileTree, root, cc string) ([]Finding, er
 			where = "a site only the dev flavours compile"
 		}
 		out = append(out, Finding{File: k.File, Line: k.Line, Rule: "alloc-dev",
-			Msg: fmt.Sprintf("%s `%s` (%s, class %s) in %s at %s", k.Kind, k.Tok, s.Row.What, s.Row.Class, s.Func, where),
+			Msg: xsp("%s `%s` (%s, class %s) in %s at %s", k.Kind, k.Tok, s.Row.What, s.Row.Class, s.Func, where),
 			Fix: "take the memory from the dev region: dv_pool_alloc(n) or dv_contig_alloc(n, lo, hi, align, prot) (src/helpers.h, src/dev/dv_mem.c), and dv_contig_free when it is given back; a kernel allocator is named only in " + l.regionFile + ":" + l.regionFunc})
 	}
 	if regionHeld == 0 {
 		out = append(out, Finding{File: allocatorsFile, Rule: "alloc-dev",
-			Msg: fmt.Sprintf("the region-setup function %s:%s holds no kernel allocator", l.regionFile, l.regionFunc),
+			Msg: xsp("the region-setup function %s:%s holds no kernel allocator", l.regionFile, l.regionFunc),
 			Fix: "name the function that calls ExAllocatePool / MmAllocateContiguousMemoryEx in the region-setup row, or restore the call there"})
 	}
 	return out, nil

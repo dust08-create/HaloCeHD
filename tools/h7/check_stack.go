@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -315,10 +314,10 @@ func judgeStack(sites []stackSite, baseline string) []Finding {
 		if _, ok := al.Allow[s.Path+":"+s.Func]; ok {
 			continue
 		}
-		fix := fmt.Sprintf("move the locals to a static buffer, or allowlist `%s:%s <reason>` in %s", s.Path, s.Func, stackBaseline)
-		msg := fmt.Sprintf("in %s: stack operand is not a constant (%s)", s.Func, s.Text)
+		fix := xsp("move the locals to a static buffer, or allowlist `%s:%s <reason>` in %s", s.Path, s.Func, stackBaseline)
+		msg := xsp("in %s: stack operand is not a constant (%s)", s.Func, s.Text)
 		if s.Const {
-			msg = fmt.Sprintf("in %s: stack reservation of %d bytes (%s), limit %d", s.Func, s.N, s.Text, stackMax)
+			msg = xsp("in %s: stack reservation of %d bytes (%s), limit %d", s.Func, s.N, s.Text, stackMax)
 		}
 		out = append(out, Finding{File: s.Path, Line: s.Line, Rule: "stack", Msg: msg, Fix: fix})
 	}

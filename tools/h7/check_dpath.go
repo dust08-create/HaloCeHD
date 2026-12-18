@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -89,9 +88,9 @@ func dpathRead(img []byte, i, step int) (string, bool) {
 			s.WriteByte(b)
 		} else {
 			dirty = true
-			fmt.Fprintf(&s, `\x%02x`, b)
+			xfp(&s, `\x%02x`, b)
 			if hi != 0 {
-				fmt.Fprintf(&s, `\x%02x`, hi)
+				xfp(&s, `\x%02x`, hi)
 			}
 		}
 	}
@@ -156,7 +155,7 @@ func checkDpath(ctx context.Context, e *Env) ([]Finding, error) {
 			enc = "utf16"
 		}
 		out = append(out, Finding{File: "release image", Rule: "dpath",
-			Msg: fmt.Sprintf("D: literal not on the allowlist at %#08x %s %q", h.off, enc, h.path),
+			Msg: xsp("D: literal not on the allowlist at %#08x %s %q", h.off, enc, h.path),
 			Fix: "guard the path by flavour (PLAYTEST / TELEM) in the source; the allowlist (" + strings.Join(dpathAllowed, ", ") + ") changes only with an owner line on #238"})
 	}
 	return out, nil

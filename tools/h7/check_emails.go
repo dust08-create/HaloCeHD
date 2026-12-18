@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	_ "embed"
-	"fmt"
 	"strings"
 )
 
@@ -52,13 +51,13 @@ func judgeEmails(log, allowText string) ([]Finding, error) {
 		}
 		f := strings.Split(line, "\t")
 		if len(f) != 3 {
-			return nil, fmt.Errorf("unreadable git log line %q (want sha, author email, committer email)", line)
+			return nil, xef("unreadable git log line %q (want sha, author email, committer email)", line)
 		}
 		for i, role := range []string{"author", "committer"} {
 			if !allow[emailDigest(f[i+1])] {
 				out = append(out, Finding{
 					Rule: "emails",
-					Msg:  fmt.Sprintf("commit %s %s email %q is not on the D-proc-103 allowlist", short(f[0]), role, f[i+1]),
+					Msg:  xsp("commit %s %s email %q is not on the D-proc-103 allowlist", short(f[0]), role, f[i+1]),
 					Fix:  "git config user.email agent@halo720.local, then git rebase BASE --exec \"git commit --amend --no-edit --reset-author\" (or add its hash to tools/h7/data/commit_emails.allow with the owner's OK)",
 				})
 			}

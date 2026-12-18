@@ -22,6 +22,6 @@ func printChecks(w io.Writer) {
 		if !c.Always {
 			sel = fmt.Sprint(c.Inputs)
 		}
-		fmt.Fprintf(w, "%-13s %s\n  rule %s; selected by %s\n", c.ID, c.Short, c.Rule, sel)
+		xfp(w, "%-13s %s\n  rule %s; selected by %s\n", c.ID, c.Short, c.Rule, sel)
 	}
 }

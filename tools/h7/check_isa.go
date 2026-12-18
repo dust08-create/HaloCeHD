@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"encoding/hex"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -38,10 +37,10 @@ func parseIsaTable(text string) (*isaTable, error) {
 		}
 		f := strings.Split(l, "\t")
 		if len(f) != 3 || f[0] == "" || (f[1] != "bad" && f[1] != "sse1" && f[1] != "ok" && f[1] != "mmx") {
-			return nil, fmt.Errorf("isa_mnemonics.tsv line %d: want mnemonic, bad|sse1|ok|mmx, set", n+1)
+			return nil, xef("isa_mnemonics.tsv line %d: want mnemonic, bad|sse1|ok|mmx, set", n+1)
 		}
 		if _, dup := t.rows[f[0]]; dup {
-			return nil, fmt.Errorf("isa_mnemonics.tsv line %d: %s twice", n+1, f[0])
+			return nil, xef("isa_mnemonics.tsv line %d: %s twice", n+1, f[0])
 		}
 		t.rows[f[0]] = isaRow{f[1], f[2]}
 	}
@@ -221,7 +220,7 @@ func checkIsa(ctx context.Context, e *Env) ([]Finding, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("%s: %v", fb.Name, err)
+				firstErr = xef("%s: %v", fb.Name, err)
 			}
 			out = append(out, fs...)
 			e.Note("isa", "%s", info)
@@ -240,10 +239,10 @@ const isaMaxShown = 12
 func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, string, error) {
 	a := fb.A
 	if len(a.Elf) == 0 {
-		return nil, "", fmt.Errorf("the build left no linked C module (cache entry without elf)")
+		return nil, "", xef("the build left no linked C module (cache entry without elf)")
 	}
 	if len(a.Simd) == 0 {
-		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
+		return nil, "", xef("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
 	}
 	cf, err := fb.facts(ctx)
 	if err != nil {
@@ -251,7 +250,7 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 	}
 	bin, starts, lines := isaAsmChunks(cf.Asm)
 	if len(bin) == 0 {
-		return nil, "", fmt.Errorf("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
+		return nil, "", xef("the build left no asm code lines (cache entry without them); refusing an empty asm scan")
 	}
 	dir, err := os.MkdirTemp("", "h7-isa-")
 	if err != nil {
@@ -268,18 +267,18 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 	}
 	fns := cf.funcs(".all")
 	if len(fns) == 0 {
-		return nil, "", fmt.Errorf("no C function symbols found in the linked module; refusing an empty scan")
+		return nil, "", xef("no C function symbols found in the linked module; refusing an empty scan")
 	}
 	nc, hits := tab.scanC(cf, fns)
 	na, ahits := tab.scanAsm(newFacts(nil, adis, "", "").Ins, starts, lines)
 	if na == 0 {
-		return nil, "", fmt.Errorf("the asm decode produced no instruction; refusing an empty scan")
+		return nil, "", xef("the asm decode produced no instruction; refusing an empty scan")
 	}
 	hits = append(hits, ahits...)
 	var fs []Finding
 	for i, h := range hits {
 		if i == isaMaxShown {
-			fs = append(fs, Finding{File: "src", Rule: "isa", Msg: fmt.Sprintf("%s: ... and %d more", fb.Name, len(hits)-isaMaxShown), Fix: isaFix})
+			fs = append(fs, Finding{File: "src", Rule: "isa", Msg: xsp("%s: ... and %d more", fb.Name, len(hits)-isaMaxShown), Fix: isaFix})
 			break
 		}
 		kind, where := "C module", "in "+h.where
@@ -294,11 +293,11 @@ func isaFlavour(ctx context.Context, tab *isaTable, fb *flavBuild) ([]Finding, s
 			label = "INCOMPLETE ISA SCAN"
 		}
 		fs = append(fs, Finding{File: "src", Rule: "isa",
-			Msg: fmt.Sprintf("%s (%s): %s 0x%x %s [%s] %s", fb.Name, kind, label, h.addr, h.text, h.why, where), Fix: isaFix})
+			Msg: xsp("%s (%s): %s 0x%x %s [%s] %s", fb.Name, kind, label, h.addr, h.text, h.why, where), Fix: isaFix})
 	}
 	verdict := "all Pentium III"
 	if len(hits) > 0 {
-		verdict = fmt.Sprintf("%d not Pentium III", len(hits))
+		verdict = xsp("%d not Pentium III", len(hits))
 	}
-	return fs, fmt.Sprintf("isa %s: %d C instructions in %d functions, %d asm instructions: %s", fb.Name, nc, len(fns), na, verdict), nil
+	return fs, xsp("isa %s: %d C instructions in %d functions, %d asm instructions: %s", fb.Name, nc, len(fns), na, verdict), nil
 }

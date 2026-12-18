@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"path"
 	"slices"
 )
@@ -61,7 +60,7 @@ func checkControlChar(ctx context.Context, e *Env) ([]Finding, error) {
 		if len(val) > 0 {
 			out = append(out, Finding{
 				File: paths[i], Line: line[0], Rule: "control_char",
-				Msg: fmt.Sprintf("%d control byte(s) other than tab, LF, CR; first 0x%02x at column %d", len(val), val[0], col[0]),
+				Msg: xsp("%d control byte(s) other than tab, LF, CR; first 0x%02x at column %d", len(val), val[0], col[0]),
 				Fix: "rewrite the line with the Edit or Write tool (a shell escape such as \\t or \\0 was mangled), then rerun h7 check control_char",
 			})
 		}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -114,16 +113,16 @@ func judgeMeter(sites, list map[string]int, bad []Finding) []Finding {
 		maxSites, ok := list[p]
 		switch {
 		case !ok:
-			out = append(out, Finding{File: p, Rule: "meter", Msg: fmt.Sprintf("NEW: %d rdtsc/rdpmc/wrmsr site(s), not on the exception list", n),
+			out = append(out, Finding{File: p, Rule: "meter", Msg: xsp("NEW: %d rdtsc/rdpmc/wrmsr site(s), not on the exception list", n),
 				Fix: "read the clock through the profiling module (src/pf.h: pf_now, pf_clk); the list in " + meterExceptions + " only shrinks, it does not take new files"})
 		case n > maxSites:
-			out = append(out, Finding{File: p, Rule: "meter", Msg: fmt.Sprintf("GREW: %d site(s), the list says %d", n, maxSites),
+			out = append(out, Finding{File: p, Rule: "meter", Msg: xsp("GREW: %d site(s), the list says %d", n, maxSites),
 				Fix: "remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)"})
 		}
 	}
 	for _, p := range slices.Sorted(maps.Keys(list)) {
 		if _, ok := sites[p]; !ok {
-			out = append(out, Finding{File: meterExceptions, Rule: "meter", Msg: fmt.Sprintf("STALE %s: listed with %d site(s), none left", p, list[p]),
+			out = append(out, Finding{File: meterExceptions, Rule: "meter", Msg: xsp("STALE %s: listed with %d site(s), none left", p, list[p]),
 				Fix: "delete that line from " + meterExceptions})
 		}
 	}

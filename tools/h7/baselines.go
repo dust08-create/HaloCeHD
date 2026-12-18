@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -30,14 +29,14 @@ func parseBaselines(text string) (map[string]baselineRow, error) {
 	for _, ln := range dataLines(text, strings.TrimSpace, false) {
 		f := strings.SplitN(ln.text, "\t", 3)
 		if len(f) != 3 || strings.TrimSpace(f[0]) == "" || strings.TrimSpace(f[2]) == "" {
-			return nil, fmt.Errorf("%s:%d: want `path<TAB>max rows<TAB>PM or owner line`", baselinesFile, ln.no)
+			return nil, xef("%s:%d: want `path<TAB>max rows<TAB>PM or owner line`", baselinesFile, ln.no)
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(f[1]))
 		if err != nil || n < 0 {
-			return nil, fmt.Errorf("%s:%d: max rows %q is not a number", baselinesFile, ln.no, f[1])
+			return nil, xef("%s:%d: max rows %q is not a number", baselinesFile, ln.no, f[1])
 		}
 		if _, dup := out[f[0]]; dup {
-			return nil, fmt.Errorf("%s:%d: %s is listed twice", baselinesFile, ln.no, f[0])
+			return nil, xef("%s:%d: %s is listed twice", baselinesFile, ln.no, f[0])
 		}
 		out[f[0]] = baselineRow{Max: n, Line: strings.TrimSpace(f[2])}
 	}
@@ -66,7 +65,7 @@ func judgeNewBaseline(rule, file, head, list string, listOK bool) []Finding {
 			"fix the findings instead of baselining them; a baseline the PM or owner allows is a row in "+baselinesFile+" merged in an earlier change")
 	}
 	if n := baselineRows(head); n > row.Max {
-		return mk(fmt.Sprintf("%s is created with %d rows; %s allows at most %d (%s)", file, n, baselinesFile, row.Max, row.Line),
+		return mk(xsp("%s is created with %d rows; %s allows at most %d (%s)", file, n, baselinesFile, row.Max, row.Line),
 			"fix findings until the file has at most "+strconv.Itoa(row.Max)+" rows")
 	}
 	return nil
