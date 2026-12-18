@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -28,10 +29,8 @@ func parseTSV(file, text string, want []string) (*tsv, error) {
 	if !strings.HasPrefix(lines[0], "#") {
 		return nil, ef("%s: line 1 must be the column header starting with #", file)
 	}
-	for _, c := range strings.Split(strings.TrimSpace(strings.TrimPrefix(lines[0], "#")), "\t") {
-		t.cols = append(t.cols, strings.TrimSpace(c))
-	}
-	if strings.Join(t.cols, ",") != strings.Join(want, ",") {
+	t.cols = strings.Split(strings.Trim(lines[0], "# "), "\t")
+	if !slices.Equal(t.cols, want) {
 		return nil, ef("%s: header columns %v, expected %v", file, t.cols, want)
 	}
 	for i, l := range lines[1:] {
@@ -58,10 +57,10 @@ type rowErr struct {
 	err  error
 }
 
-func (r *rowErr) num(s, what string) int64 {
+func (r *rowErr) num(s string) int64 {
 	v, err := strconv.ParseInt(s, 0, 64)
 	if err != nil && r.err == nil {
-		r.err = ef("%s: %s: %q is not a number", r.file, what, s)
+		r.err = ef("%s: %q is not a number", r.file, s)
 	}
 	return v
 }
@@ -101,86 +100,95 @@ type Source struct {
 
 // Image is image.tsv.
 type Image struct {
-	StockSHA                                              string
-	Org, HookVA                                           int64
-	HookOrig                                              []byte
-	InitFlagsOff, InitFlagsClear, TextVA, TextRaw, OccMax int64
-	SavesVA                                               int64 // #778: the stock call skipped when the flavour defines SavesDefine
-	SavesOrig, SavesNew                                   []byte
-	SavesDefine                                           string
-	Patches                                               []BytePatch // #833: image.tsv `patch` rows, applied to the stock image at build time in every flavour
+	StockSHA                                                                      string
+	Org, HookVA                                                                   int64
+	HookOrig, SavesOrig, SavesNew                                                 []byte
+	InitFlagsOff, InitFlagsClear, TextVA, TextRaw, OccMax, D3DVA, D3DRaw, D3DSize int64
+	SavesVA                                                                       int64 // #778: the stock call skipped when the flavour defines SavesDefine
+	SavesDefine                                                                   string
+	Patches                                                                       []BytePatch // #833: image.tsv `patch` rows, applied to the stock image at build time in every flavour
 }
 
-// BytePatch is one build-time patch of the stock image: Stock at VA becomes New, or a cave-relative rel32 to Sym.
+// BytePatch is one build-time patch of the stock image: Stock at VA becomes New, or a dword to Sym (rel32/d32: Sym-(VA+4); abs32: Sym).
 type BytePatch struct {
 	VA         int64
 	Stock, New []byte
 	Sym        string
+	Abs        bool
 }
 
 func le32(v uint32) []byte { return []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)} }
 
 var ef = fmt.Errorf
 
-// parsePatch reads an image.tsv patch (va:stock:new) or rel32 (va:orig_target:cave_symbol) row.
-func parsePatch(s string, rel bool) (p BytePatch, err error) {
+// parsePatch reads an image.tsv patch (va:stock:new), rel32 (va:orig_target:cave_symbol), d32 or abs32
+// (va:orig_dword:cave_symbol) row. d32 verifies the literal stock dword (not a rel32 offset) and writes
+// sym-(va+4); abs32 verifies it and writes sym. orig_dword is a number as written (0x... for hex).
+func parsePatch(s, kind string) (p BytePatch, err error) {
 	f := strings.Split(s, ":")
-	if len(f) != 3 || rel && f[2] == "" {
+	if len(f) != 3 || kind != "patch" && f[2] == "" {
 		return p, ef("image.tsv: %q is not 3 colon-separated fields", s)
 	}
 	if p.VA, err = strconv.ParseInt(f[0], 0, 64); err != nil {
 		return p, ef("image.tsv: %q: bad address", s)
 	}
-	if rel {
+	if kind != "patch" {
 		orig, e := strconv.ParseInt(f[1], 0, 64)
-		if e != nil {
-			return p, ef("image.tsv: rel32 %q: bad address", s)
+		if e != nil || kind != "rel32" && (orig < 0 || orig > 0xffffffff) {
+			return p, ef("image.tsv: %s %q: bad orig dword", kind, s)
 		}
-		return BytePatch{VA: p.VA, Stock: le32(uint32(int32(orig - (p.VA + 4)))), Sym: f[2]}, nil
+		if kind == "rel32" {
+			orig -= p.VA + 4
+		}
+		return BytePatch{p.VA, le32(uint32(orig)), nil, f[2], kind == "abs32"}, nil
 	}
 	for i, dst := range []*[]byte{&p.Stock, &p.New} {
-		for _, h := range strings.Split(f[i+1], ",") {
-			v, e := strconv.ParseUint(h, 16, 8)
-			if e != nil {
-				return p, ef("image.tsv: patch %q: %q is not a hex byte", s, h)
-			}
-			*dst = append(*dst, byte(v))
+		b, e := hex.DecodeString(strings.ReplaceAll(f[i+1], ",", ""))
+		if e != nil {
+			return p, ef("image.tsv: patch %q: not comma-separated hex bytes", s)
 		}
+		*dst = b
 	}
-	if len(p.Stock) != len(p.New) {
+	if len(p.Stock) != len(p.New) || len(p.Stock) == 0 {
 		return p, ef("image.tsv: patch %q: stock and new bytes differ in length", s)
 	}
 	return p, nil
 }
 
-// applyBytePatches checks stock bytes and cave symbols for every patch in x before writing; any mismatch or missing symbol is refused.
-// A patch VA must be unique and inside .text ([TextVA, 0x170000), where the .d3d hooks of 11_patch_table.asm start: the
-// text_va/text_raw file mapping is only valid there), so a duplicated or .d3d row in image.tsv is refused, not misapplied.
+// applyBytePatches applies every patch to a copy of x in file order and copies it back only if all succeed, so a
+// mismatch, duplicate VA, out-of-section VA or missing symbol is refused with x unchanged. In-order application
+// lets a d32/abs32 row verify the zero placeholder an earlier paired patch row wrote. A patch VA maps through
+// .text ([TextVA, 0x170000), where the .d3d hooks of 11_patch_table.asm start) via TextRaw, or through .d3d
+// ([D3DVA, D3DVA+D3DSize), when image.tsv gives the d3d_* rows) via D3DRaw; loadImage keeps .d3d after .text.
 func applyBytePatches(x []byte, im *Image, m ...nasmMap) error {
-	news := make([][]byte, len(im.Patches))
-	seen := map[int64]bool{}
-	for i, p := range im.Patches {
-		at, n := int(im.TextRaw+p.VA-im.TextVA), len(p.Stock)
-		if seen[p.VA] || p.VA < im.TextVA || p.VA > 0x170000-int64(n) || at+n > len(x) || !bytes.Equal(x[at:at+n], p.Stock) {
-			return ef("image.tsv: patch at 0x%x is duplicated, outside .text, or its stock bytes are not the expected % x", p.VA, p.Stock)
+	y, seen := slices.Clone(x), map[int64]bool{}
+	for _, p := range im.Patches {
+		va, raw, end := im.TextVA, im.TextRaw, int64(0x170000)
+		if im.D3DSize > 0 && p.VA >= im.D3DVA {
+			va, raw, end = im.D3DVA, im.D3DRaw, im.D3DVA+im.D3DSize
+		}
+		at, n := int(raw+p.VA-va), len(p.Stock)
+		if seen[p.VA] || p.VA < va || p.VA > end-int64(n) || at < 0 || at+n > len(y) || !bytes.Equal(y[at:at+n], p.Stock) {
+			return ef("image.tsv: patch at 0x%x duplicated, out of range, or stock bytes != % x", p.VA, p.Stock)
 		}
 		seen[p.VA] = true
-		news[i] = p.New
-		if p.Sym == "" {
-			continue
+		new := p.New
+		if p.Sym != "" {
+			if len(m) == 0 {
+				return ef("image.tsv: patch %s: missing map", p.Sym)
+			}
+			sym, ok := m[0].sym(p.Sym)
+			if !ok {
+				return ef("image.tsv: patch at 0x%x: symbol %q not in map", p.VA, p.Sym)
+			}
+			if !p.Abs {
+				sym -= p.VA + 4
+			}
+			new = le32(uint32(sym))
 		}
-		if len(m) == 0 {
-			return ef("image.tsv: rel32 %s: missing map", p.Sym)
-		}
-		va, ok := m[0].sym(p.Sym)
-		if !ok {
-			return ef("image.tsv: rel32 at 0x%x: symbol %q not in map", p.VA, p.Sym)
-		}
-		news[i] = le32(uint32(int32(va - (p.VA + 4))))
+		copy(y[at:], new)
 	}
-	for i, p := range im.Patches {
-		copy(x[im.TextRaw+p.VA-im.TextVA:], news[i])
-	}
+	copy(x, y)
 	return nil
 }
 
@@ -192,15 +200,14 @@ type CFlag struct {
 
 // Recipe is the whole of src/recipe.
 type Recipe struct {
-	Flavours                      []Flavour
-	Variants                      []Variant
-	Sources                       []Source
-	Image                         Image
-	CFlags                        []CFlag
-	ClangExtra, LayerDrop, Strict []string
-	IntOnlyFlag                   string
-	OptLevels                     []string
-	DevRegionBytes                int64
+	Flavours                                 []Flavour
+	Variants                                 []Variant
+	Sources                                  []Source
+	Image                                    Image
+	CFlags                                   []CFlag
+	ClangExtra, LayerDrop, Strict, OptLevels []string
+	IntOnlyFlag                              string
+	DevRegionBytes                           int64
 	// SHA is the sha256 of the files LoadRecipe read (name and bytes, in load order): the build cache key.
 	SHA  string
 	hash hash.Hash
@@ -211,8 +218,7 @@ func (r *Recipe) readTSV(dir, name string, want []string) (*tsv, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.hash.Write([]byte(name + "\n"))
-	r.hash.Write(b)
+	fmt.Fprintf(r.hash, "%s\n%s", name, b)
 	return parseTSV(name, string(b), want)
 }
 
@@ -225,10 +231,8 @@ func LoadRecipe(dir string) (*Recipe, error) {
 	}
 	re := &rowErr{file: t.file}
 	for _, f := range t.rows {
-		r.Flavours = append(r.Flavours, Flavour{
-			Name: f[0], Switch: f[1], Implies: f[2], CDefines: list(f[3]), ASMDefines: list(f[4]), OccWhen: f[5],
-			OccPrio: re.num(f[6], "occ_prio"), OccOff: re.num(f[7], "occ_off"), CaveO2: re.num(f[8], "cave_o2"), CaveO3: re.num(f[9], "cave_o3"), TagSuffix: f[10],
-		})
+		r.Flavours = append(r.Flavours, Flavour{f[0], f[1], f[2], list(f[3]), list(f[4]), f[5],
+			re.num(f[6]), re.num(f[7]), re.num(f[8]), re.num(f[9]), f[10]})
 	}
 	if re.err != nil {
 		return nil, re.err
@@ -241,7 +245,7 @@ func LoadRecipe(dir string) (*Recipe, error) {
 		return nil, err
 	}
 	for _, f := range t.rows {
-		r.Variants = append(r.Variants, Variant{Name: f[0], Switch: f[1], CDefine: f[2], ASMDefine: f[3], TagMarker: f[4], Requires: list(f[5]), Refuses: list(f[6]), Env: f[7], Values: list(f[8]), Replaces: f[9]})
+		r.Variants = append(r.Variants, Variant{f[0], f[1], f[2], f[3], f[4], list(f[5]), list(f[6]), f[7], list(f[8]), f[9]})
 	}
 	if err := r.checkVariants(); err != nil {
 		return nil, err
@@ -251,10 +255,10 @@ func LoadRecipe(dir string) (*Recipe, error) {
 		return nil, err
 	}
 	for i, f := range t.rows {
-		if f[1] != "feature" && f[1] != "hal" && f[1] != "occ" || f[2] != "0" && f[2] != "1" {
-			return nil, ef("sources.tsv row %d: role %q (feature, hal, occ) or int_only %q (0, 1) is wrong", i+1, f[1], f[2])
+		if !strings.Contains(" feature hal occ ", " "+f[1]+" ") || f[2] != "0" && f[2] != "1" {
+			return nil, ef("sources.tsv row %d: role %q or int_only %q is wrong", i+1, f[1], f[2])
 		}
-		r.Sources = append(r.Sources, Source{Path: f[0], Role: f[1], IntOnly: f[2] == "1"})
+		r.Sources = append(r.Sources, Source{f[0], f[1], f[2] == "1"})
 	}
 	if len(r.layerSources()) == 0 {
 		return nil, ef("sources.tsv: no layer source")
@@ -274,7 +278,7 @@ func LoadRecipe(dir string) (*Recipe, error) {
 	lists := map[string]*[]string{"clang-extra": &r.ClangExtra, "layer-drop": &r.LayerDrop, "strict": &r.Strict, "opt-level": &r.OptLevels}
 	for _, f := range t.rows {
 		k, v := f[0], f[1]
-		if k == "cflag" || k == "cflag-gcc-only" || k == "cflag-opt" {
+		if strings.Contains(" cflag cflag-gcc-only cflag-opt ", " "+k+" ") {
 			if k == "cflag-opt" {
 				slots++
 			}
@@ -288,7 +292,7 @@ func LoadRecipe(dir string) (*Recipe, error) {
 		}
 	}
 	if slots != 1 || r.IntOnlyFlag == "" || len(r.OptLevels) == 0 || len(r.Strict) == 0 {
-		return nil, ef("cflags.tsv: needs exactly one cflag-opt row, an int-only-flag, strict flags and opt-level rows")
+		return nil, ef("cflags.tsv: needs one cflag-opt, int-only-flag, strict and opt-level rows")
 	}
 
 	if t, err = r.readTSV(dir, "memory.tsv", []string{"key", "value"}); err != nil {
@@ -299,7 +303,7 @@ func LoadRecipe(dir string) (*Recipe, error) {
 		if f[0] != "dev_region_bytes" {
 			return nil, ef("memory.tsv: unknown key %q", f[0])
 		}
-		r.DevRegionBytes = re.num(f[1], f[0])
+		r.DevRegionBytes = re.num(f[1])
 	}
 	if re.err != nil {
 		return nil, re.err
@@ -311,18 +315,13 @@ func LoadRecipe(dir string) (*Recipe, error) {
 	return r, nil
 }
 
-// The closed sets of names the code understands (S2 review, #734): a switch or environment name outside them would be
-// read as "never on", so a typo in a tsv would silently build the wrong thing. Adding one is a code change.
-var (
-	flavourSwitches = map[string]bool{"-": true, "--playtest": true, "--dev": true}
-	variantSwitches = map[string]bool{"-": true, "--owner-test": true, "--dbg-stats": true, "--det-ctr": true}
-	variantEnvs     = map[string]bool{"-": true, "H720_RATE": true}
-)
+// The switch and environment names below are closed sets (S2 review, #734): a name outside them would be read as
+// "never on", so a typo in a tsv would silently build the wrong thing. Adding one is a code change.
 
 func (r *Recipe) checkFlavours() error {
 	seen := map[string]bool{}
 	for _, f := range r.Flavours {
-		if !flavourSwitches[f.Switch] {
+		if !strings.Contains(" - --playtest --dev ", " "+f.Switch+" ") {
 			return ef("flavours.tsv: %s: switch %q is not one of -, --playtest, --dev", f.Name, f.Switch)
 		}
 		if seen[f.Name] {
@@ -351,14 +350,14 @@ func (r *Recipe) checkVariants() error {
 			return ef("variants.tsv: %s twice or named like a flavour", v.Name)
 		}
 		names[v.Name] = true
-	}
-	for _, v := range r.Variants {
-		if !variantSwitches[v.Switch] {
-			return ef("variants.tsv: %s: switch %q is not one of -, --owner-test, --dbg-stats, --det-ctr", v.Name, v.Switch)
+		if !strings.Contains(" - --owner-test --dbg-stats --det-ctr ", " "+v.Switch+" ") {
+			return ef("variants.tsv: %s: switch %q not -, --owner-test, --dbg-stats or --det-ctr", v.Name, v.Switch)
 		}
-		if !variantEnvs[v.Env] {
+		if v.Env != "-" && v.Env != "H720_RATE" {
 			return ef("variants.tsv: %s: env %q is not one of -, H720_RATE", v.Name, v.Env)
 		}
+	}
+	for _, v := range r.Variants {
 		for _, q := range v.Requires {
 			if !names[q] {
 				return ef("variants.tsv: %s requires unknown %s", v.Name, q)
@@ -379,37 +378,38 @@ func (r *Recipe) checkVariants() error {
 
 func (r *Recipe) loadImage(t *tsv) error {
 	m := map[string]string{}
-	var patches []BytePatch
+	im := &r.Image
 	for _, f := range t.rows {
-		if f[0] == "patch" || f[0] == "rel32" {
-			p, err := parsePatch(f[1], f[0] == "rel32")
+		if strings.Contains(" patch rel32 d32 abs32 ", " "+f[0]+" ") {
+			p, err := parsePatch(f[1], f[0])
 			if err != nil {
 				return err
 			}
-			patches = append(patches, p)
+			im.Patches = append(im.Patches, p)
 			continue
 		}
-		if !strings.Contains(" stock_sha org hook_va hook_orig init_flags_off init_flags_clear text_va text_raw occ_max saves_va saves_orig saves_new saves_define stock_name ", " "+f[0]+" ") {
-			return ef("image.tsv: unknown key %q (a key this program does not know would be ignored silently: build the h7 of this checkout)", f[0])
+		if !strings.Contains(" stock_sha org hook_va hook_orig init_flags_off init_flags_clear text_va text_raw occ_max d3d_va d3d_raw d3d_size saves_va saves_orig saves_new saves_define stock_name ", " "+f[0]+" ") {
+			return ef("image.tsv: unknown key %q (build the h7 of this checkout)", f[0])
 		}
 		m[f[0]] = f[1]
 	}
 	re := &rowErr{file: t.file}
-	im := &r.Image
 	im.StockSHA = m["stock_sha"]
-	im.Patches = patches
-	im.Org, im.HookVA = re.num(m["org"], "org"), re.num(m["hook_va"], "hook_va")
-	im.InitFlagsOff, im.InitFlagsClear = re.num(m["init_flags_off"], "init_flags_off"), re.num(m["init_flags_clear"], "init_flags_clear")
-	im.TextVA, im.TextRaw, im.OccMax = re.num(m["text_va"], "text_va"), re.num(m["text_raw"], "text_raw"), re.num(m["occ_max"], "occ_max")
+	im.Org, im.HookVA = re.num(m["org"]), re.num(m["hook_va"])
+	im.InitFlagsOff, im.InitFlagsClear = re.num(m["init_flags_off"]), re.num(m["init_flags_clear"])
+	im.TextVA, im.TextRaw, im.OccMax = re.num(m["text_va"]), re.num(m["text_raw"]), re.num(m["occ_max"])
+	if m["d3d_va"] != "" {
+		im.D3DVA, im.D3DRaw, im.D3DSize = re.num(m["d3d_va"]), re.num(m["d3d_raw"]), re.num(m["d3d_size"])
+	}
 	hexBytes := func(key string) (out []byte) {
 		for _, h := range strings.Split(m[key], ",") {
-			out = append(out, byte(re.num("0x"+h, key)))
+			out = append(out, byte(re.num("0x"+h)))
 		}
 		return
 	}
 	im.HookOrig = hexBytes("hook_orig")
 	if m["saves_va"] != "" { // #778; a recipe without the rows (an older merge base) has no saves patch
-		im.SavesVA, im.SavesDefine = re.num(m["saves_va"], "saves_va"), m["saves_define"]
+		im.SavesVA, im.SavesDefine = re.num(m["saves_va"]), m["saves_define"]
 		im.SavesOrig, im.SavesNew = hexBytes("saves_orig"), hexBytes("saves_new")
 	}
 	if re.err != nil {
@@ -418,26 +418,23 @@ func (r *Recipe) loadImage(t *tsv) error {
 	if len(im.StockSHA) != 64 || len(im.HookOrig) != 5 {
 		return ef("image.tsv: stock_sha must be 64 hex digits and hook_orig five bytes")
 	}
+	if m["d3d_va"] == "" && m["d3d_raw"]+m["d3d_size"] != "" || m["d3d_va"] != "" && (im.D3DSize <= 0 || im.D3DVA < 0x170000 || im.D3DRaw < 0) {
+		return ef("image.tsv: d3d_va/d3d_raw/d3d_size together, size > 0, .d3d after .text")
+	}
 	for _, f := range r.Flavours {
 		for _, d := range f.CDefines {
 			if d == "SAVES_FOLDER" && m["saves_va"] == "" {
-				return ef("flavours.tsv: %s defines SAVES_FOLDER but image.tsv has no saves_* rows: its image would keep the stock mapping", f.Name)
+				return ef("flavours.tsv: %s defines SAVES_FOLDER but image.tsv has no saves_* rows", f.Name)
 			}
 		}
 	}
 	if m["saves_va"] != "" && (len(im.SavesOrig) != 5 || len(im.SavesNew) != 5 || im.SavesDefine == "") {
-		return ef("image.tsv: saves_orig and saves_new must be five bytes each and saves_define a name")
+		return ef("image.tsv: saves_orig/new must be five bytes each, saves_define a name")
 	}
 	return nil
 }
 
 // layerSources are the feature and hal rows in file order (LAYER_SRC).
 func (r *Recipe) layerSources() []Source {
-	var out []Source
-	for _, s := range r.Sources {
-		if s.Role != "occ" {
-			out = append(out, s)
-		}
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(r.Sources), func(s Source) bool { return s.Role == "occ" })
 }

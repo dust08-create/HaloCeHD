@@ -87,3 +87,143 @@ func TestPyInt0(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePatchKinds(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		kind, s string
+		stock   []byte
+		sym     string
+		abs     bool
+	}{
+		{"patch", "0x1000:75,08:90,90", []byte{0x75, 8}, "", false},
+		{"rel32", "0x1000:0x2000:hook", le32(0x2000 - 0x1004), "hook", false},
+		{"d32", "0x1000:0xdeadbeef:hook", le32(0xdeadbeef), "hook", false}, // literal stock dword, not a rel32 offset
+		{"d32", "0x1000:0:hook", le32(0), "hook", false},                   // zero placeholder
+		{"abs32", "0x1000:0x12345678:slot", le32(0x12345678), "slot", true},
+	} {
+		p, err := parsePatch(c.s, c.kind)
+		if err != nil || p.VA != 0x1000 || !bytes.Equal(p.Stock, c.stock) || p.Sym != c.sym || p.Abs != c.abs {
+			t.Errorf("%s %q: %+v, %v", c.kind, c.s, p, err)
+		}
+	}
+	for _, c := range [][2]string{
+		{"d32", "0x1000:0x100000000:hook"}, {"abs32", "0x1000:-1:hook"}, {"d32", "0x1000:0:"},
+		{"patch", "0x1000:7:90"}, {"patch", "0x1000::"}, {"rel32", "0x1000:zz:hook"},
+	} {
+		if _, err := parsePatch(c[1], c[0]); err == nil {
+			t.Errorf("%s %q accepted", c[0], c[1])
+		}
+	}
+}
+
+func TestApplyBytePatchesD3D(t *testing.T) {
+	t.Parallel()
+	m := nasmMap{Labels: []fSym{{Name: "hook", VA: 0x3b5000}, {Name: "slot", VA: 0x3b6000}}}
+	mk := func(kind, s string) BytePatch {
+		p, err := parsePatch(s, kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	// .text VA 0x16f100 maps to file 0x100; .d3d VA 0x170100 maps to 0x1900 (d3d_raw), not the .text formula's 0x1100.
+	im := &Image{TextVA: 0x16f000, TextRaw: 0, D3DVA: 0x170000, D3DRaw: 0x1800, D3DSize: 0x1000, Patches: []BytePatch{
+		mk("patch", "0x16f100:75,08:90,90"),
+		mk("patch", "0x16f110:01,02,03,04,05:e8,00,00,00,00"), // paired row writes the placeholder...
+		mk("d32", "0x16f111:0:hook"),                          // ...this d32 then verifies and fills it
+		mk("d32", "0x170100:0xdeadbeef:hook"),
+		mk("patch", "0x170200:75,08:90,90"),
+		mk("abs32", "0x170300:0x12345678:slot"),
+	}}
+	x := make([]byte, 0x3000)
+	copy(x[0x100:], []byte{0x75, 8})
+	copy(x[0x110:], []byte{1, 2, 3, 4, 5})
+	copy(x[0x1900:], le32(0xdeadbeef))
+	copy(x[0x1a00:], []byte{0x75, 8})
+	copy(x[0x1b00:], le32(0x12345678))
+	if err := applyBytePatches(x, im, m); err != nil {
+		t.Fatal(err)
+	}
+	for at, want := range map[int][]byte{
+		0x100: {0x90, 0x90}, 0x110: {0xe8}, 0x111: le32(0x3b5000 - 0x16f115),
+		0x1900: le32(0x3b5000 - 0x170104), 0x1a00: {0x90, 0x90}, 0x1b00: le32(0x3b6000),
+	} {
+		if !bytes.Equal(x[at:at+len(want)], want) {
+			t.Errorf("file 0x%x: % x, want % x", at, x[at:at+len(want)], want)
+		}
+	}
+
+	for name, c := range map[string]struct {
+		im      *Image
+		stockAt int
+		stock   []byte
+		noMap   bool
+	}{
+		"duplicate VA":    {&Image{Patches: []BytePatch{mk("patch", "0x16f100:75,08:90,90"), mk("patch", "0x16f100:75,08:90,90")}}, 0x100, []byte{0x75, 8}, false},
+		"below .text":     {&Image{Patches: []BytePatch{mk("patch", "0x16efff:75,08:90,90")}}, 0, nil, false},
+		"past .d3d":       {&Image{Patches: []BytePatch{mk("d32", "0x171000:0:hook")}}, 0, nil, false},
+		"straddles .d3d":  {&Image{Patches: []BytePatch{mk("d32", "0x170ffe:0:hook")}}, 0x1ffe, le32(0), false},
+		"straddles .text": {&Image{Patches: []BytePatch{mk("patch", "0x16fffe:01,02,03,04:05,06,07,08")}}, 0xffe, []byte{1, 2, 3, 4}, false},
+		"stock mismatch":  {&Image{Patches: []BytePatch{mk("d32", "0x170100:0xdeadbeef:hook")}}, 0x1900, le32(1), false},
+		"missing symbol":  {&Image{Patches: []BytePatch{mk("d32", "0x170100:0:nope")}}, 0x1900, le32(0), false},
+		"missing map":     {&Image{Patches: []BytePatch{mk("d32", "0x170100:0:hook")}}, 0x1900, le32(0), true},
+	} {
+		c.im.TextVA, c.im.D3DVA, c.im.D3DRaw, c.im.D3DSize = im.TextVA, im.D3DVA, im.D3DRaw, im.D3DSize
+		y := make([]byte, 0x3000)
+		copy(y[c.stockAt:], c.stock)
+		before := bytes.Clone(y)
+		var err error
+		if c.noMap {
+			err = applyBytePatches(y, c.im)
+		} else {
+			err = applyBytePatches(y, c.im, m)
+		}
+		if err == nil || !bytes.Equal(y, before) {
+			t.Errorf("%s: err %v, image changed %v", name, err, !bytes.Equal(y, before))
+		}
+	}
+	// Without the d3d_* rows a .d3d VA is refused, as before this change.
+	bare := &Image{TextVA: im.TextVA, Patches: []BytePatch{mk("patch", "0x170100:75,08:90,90")}}
+	if err := applyBytePatches(make([]byte, 0x3000), bare, m); err == nil {
+		t.Error(".d3d patch without d3d_* rows accepted")
+	}
+}
+
+func TestLoadImageD3D(t *testing.T) {
+	t.Parallel()
+	base := "# key\tvalue\nstock_sha\t" + strings.Repeat("a", 64) +
+		"\norg\t0x3b5000\nhook_va\t0x15cb1\nhook_orig\te8,aa,0c,04,00\ninit_flags_off\t0x124\ninit_flags_clear\t0x4\n" +
+		"text_va\t0x11000\ntext_raw\t0x1000\nocc_max\t0x24000\n"
+	load := func(extra string) (*Recipe, error) {
+		tb, err := parseTSV("image.tsv", base+extra, []string{"key", "value"})
+		if err != nil {
+			return nil, err
+		}
+		r := &Recipe{}
+		return r, r.loadImage(tb)
+	}
+	r, err := load("d3d_va\t0x170000\nd3d_raw\t0x160000\nd3d_size\t0x80000\n" +
+		"d32\t0x170100:0xdeadbeef:hook\nabs32\t0x170200:0:slot\nrel32\t0x5d3d0:0x11a3a0:hook\npatch\t0x2db8a:75,08:90,90\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Image.D3DVA != 0x170000 || r.Image.D3DRaw != 0x160000 || r.Image.D3DSize != 0x80000 || len(r.Image.Patches) != 4 ||
+		r.Image.Patches[0].Abs || !r.Image.Patches[1].Abs {
+		t.Errorf("image: %+v", r.Image)
+	}
+	if r, err = load(""); err != nil || r.Image.D3DSize != 0 { // today's image.tsv: no d3d_* rows yet
+		t.Errorf("no d3d rows: %+v, %v", r.Image, err)
+	}
+	for name, extra := range map[string]string{
+		"raw without va":  "d3d_raw\t0x160000\n",
+		"va without size": "d3d_va\t0x170000\nd3d_raw\t0x160000\n",
+		"size zero":       "d3d_va\t0x170000\nd3d_raw\t0x160000\nd3d_size\t0\n",
+		".d3d in .text":   "d3d_va\t0x160000\nd3d_raw\t0x150000\nd3d_size\t0x10000\n",
+		"unknown d3d key": "d3d_foo\t1\n",
+	} {
+		if _, err := load(extra); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

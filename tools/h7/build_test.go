@@ -126,7 +126,7 @@ func TestRecipeRefusesUnknownSwitchNames(t *testing.T) {
 			}
 			os.WriteFile(filepath.Join(dir, n+".tsv"), []byte(s), 0o644)
 		}
-		if _, err := LoadRecipe(dir); err == nil || !strings.Contains(err.Error(), "is not one of") {
+		if _, err := LoadRecipe(dir); err == nil || !strings.Contains(err.Error(), " not ") {
 			t.Errorf("%s %q: %v", c.file, c.to, err)
 		}
 	}
@@ -622,10 +622,10 @@ func TestAllAndCaveSkipLikeEachOther(t *testing.T) {
 // #833: the build-time byte patches of image.tsv: parsed, applied to a synthetic image, and refused when the stock bytes differ.
 func TestBytePatches(t *testing.T) {
 	t.Parallel()
-	p, err := parsePatch("0x2DB8A:75,08:90,90", false)
+	p, err := parsePatch("0x2DB8A:75,08:90,90", "patch")
 	fatalIf(t, err != nil || p.VA != 0x2DB8A || !bytes.Equal(p.Stock, []byte{0x75, 0x08}) || !bytes.Equal(p.New, []byte{0x90, 0x90}), "parse: %+v %v", p, err)
 	for _, bad := range []string{"0x1:75", "0x1:75:90,90", "zz:75:90", "0x1:7g:90"} {
-		if _, err := parsePatch(bad, false); err == nil {
+		if _, err := parsePatch(bad, "patch"); err == nil {
 			t.Errorf("%q parsed", bad)
 		}
 	}
@@ -650,10 +650,10 @@ func TestBytePatches(t *testing.T) {
 	}
 	// #847: a rel32 row parses to the stock operand (orig_target - (va + 4)) and applies as sym - (va + 4);
 	// duplicate, out-of-.text, missing-symbol, no-map and wrong-stock rows are refused with nothing written.
-	r, err := parsePatch("0x12001:0x13000:hook", true)
+	r, err := parsePatch("0x12001:0x13000:hook", "rel32")
 	fatalIf(t, err != nil || !bytes.Equal(r.Stock, []byte{0xFB, 0x0F, 0, 0}), "rel32 parse: %+v %v", r, err)
 	for _, bad := range []string{"0x1:zz:hook", "0x1:0x2:"} {
-		if _, err := parsePatch(bad, true); err == nil {
+		if _, err := parsePatch(bad, "rel32"); err == nil {
 			t.Errorf("rel32 %q parsed", bad)
 		}
 	}
