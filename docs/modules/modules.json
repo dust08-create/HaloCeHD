@@ -179,6 +179,7 @@
     "src/dev/boot_sec.c"
   ],
   "scheduler": [
-    "src/sched_contract.h"
+    "src/sched_contract.h",
+    "src/sched.c"
   ]
 }
