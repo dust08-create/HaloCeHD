@@ -49,6 +49,7 @@
     "src/asm/50_zoom.asm"
   ],
   "memory": [
+    "src/mem_contract.h",
     "src/fb_pool.c",
     "src/dev/dv_mem.c",
     "src/gpu_arena.c",
