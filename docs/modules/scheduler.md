@@ -6,7 +6,7 @@ Top-level L3 CPU dependency and deadline DAG, GPU N+1 command-stream slot hooks,
 
 ## Owns
 
-Matches the planned `docs/modules/modules.json` entry (to be registered by PM on integration after PR `#1044`):
+Matches `docs/modules/modules.json` (`"scheduler"`):
 - `src/sched_contract.h` — standalone header-only C11 contract types (`sched_domain_t`, `sched_pass_id_t`, `sched_stall_action_t`, `sched_slot_t`, `sched_node_t`, `sched_plan_t`) with pinned `_Static_assert` layouts and fail-closed DAG cycle/self-dependency validation (`0 B` release/playtest/dev, not yet wired into `.c`/`.asm`).
 - Planned Phase B5b implementation files: `src/sched.c`, `src/sched.h`.
 
@@ -43,5 +43,5 @@ Phase B5a establishes the standalone contract surface in `src/sched_contract.h` 
 
 ## Open questions
 
-- Phase B5b: stand up `src/sched.c` / `src/sched.h`, wire `sched_safe_point()` from `frame`, and register `"scheduler"` in `docs/modules/modules.json` and `docs/modules/entries.toml`.
+- Phase B5b: stand up `src/sched.c` / `src/sched.h`, wire `sched_safe_point()` from `frame`, and register `"scheduler"` entry points in `docs/modules/entries.toml`.
 - First N+1 offloaded pass candidate (occlusion/readback) for Phase C3 hardware verification.
