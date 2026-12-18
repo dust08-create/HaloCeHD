@@ -252,3 +252,15 @@ rel32	0x1873A9:0x187330:at_flush
 rel32	0x1846D3:0x187330:at_flush
 rel32	0x184E3C:0x187330:at_restore
 rel32	0x18544D:0x184D80:aa1x_setup_hook
+# task-186: the remaining unconditional symbolic rel32 rows of src/asm/11_patch_table.asm (operand VA = call + 1,
+# stock target and cave symbol as there). The EVT_TABLE/GDI_TABLE abs32 slots stay runtime rows: their VAs
+# (0x20903C / 0x209040 / 0x208938) are in neither the .text nor the .d3d mapping above.
+rel32	0x58DD5:0x353B0:ui_map_load_hook
+rel32	0x7EF86:0x185670:present_hook
+rel32	0xBC88D:0x185670:present_hook
+rel32	0x7E98E:0x1817F0:vp_halo_hook
+rel32	0x18546F:0x185100:aa_copy_hook
+rel32	0x18550B:0x185100:aa_copy_hook
+rel32	0x185526:0x185100:aa_copy_hook
+rel32	0xD6E34:0xE3330:hud_draw_hook
+rel32	0x7FB7B:0x184CE0:createdevice_hook
