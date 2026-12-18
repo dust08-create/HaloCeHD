@@ -27,6 +27,7 @@ backbone module contracts live in [backbone](modules/backbone.md) (dedicated top
 | [gpu](modules/gpu.md) | D3D ownership, command helpers, display modes | `gown_begin/end`, `gsurf_*`, `res_switch` |
 | [memory](modules/memory.md) | offscreen arena, frame-buffer pool, dev memory accounting | `arena_switch`, `ar_place`, `fb_pool_init` |
 | [governor](modules/governor.md) | cost judgment and amount-of-work levers | `gov_frame`, `lr_ord` |
+| [scheduler](modules/scheduler.md) | CPU DAG, GPU N+1 slots, and stall/wait reordering | `sched_contract.h` |
 | [frame](modules/frame.md) | simulation/render interpolation, tick work and pacing | `ip_*`, `nmx_*`, `fa_*`, `present_hook` |
 | [dev](modules/dev.md) | telemetry, profiler, recorder, diagnostics and shared overlays | `tl_*`, `prof_isr`, `fr_frame`, `burst_post` |
 | [playtest](modules/playtest.md) | tester snapshots and build identity | `pt_frame`, `pt_state_fmt` |

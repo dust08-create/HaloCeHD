@@ -1,0 +1,47 @@
+# scheduler
+
+## Purpose
+
+Top-level L3 CPU dependency and deadline DAG, GPU N+1 command-stream slot hooks, and serial `D-arch-162` safe-point dispatcher. Owns benchmark-surfaced CPU/GPU stalls and waits for reordering/pipelining, and runs **before** [governor](governor.md) sheds quality. See [backbone.md](backbone.md) (§2.1, §3.6, §4.1, §7) for the closed L3 contract (`#477` Phase B5a).
+
+## Owns
+
+Matches `docs/modules/modules.json` (`"scheduler"`):
+- `src/sched_contract.h` — standalone header-only C11 contract types (`sched_domain_t`, `sched_pass_id_t`, `sched_stall_action_t`, `sched_slot_t`, `sched_node_t`, `sched_plan_t`) with pinned `_Static_assert` layouts and fail-closed DAG cycle/self-dependency validation (`0 B` release/playtest/dev, not yet wired into `.c`/`.asm`).
+- Planned Phase B5b implementation files: `src/sched.c`, `src/sched.h`.
+
+## Does NOT own
+
+- Interpolation (`ip_*`), present pacing, `vsync_apply`, or window context (`fc_w`) — owned by [frame](frame.md).
+- Quality/lever reduction policy, cost/benefit EMA, or `gov_plan_t` — owned by [governor](governor.md).
+- Raw backing bytes, `fb_pool`, arenas, or GPU visibility-report-slot storage — owned by [memory](memory.md).
+- Performance counters, `rdtsc`/`rdpmc`/`wrmsr`, or `pf_tsc_us` — owned by [profiling](profiling.md).
+
+## Entry points and who calls them
+
+Planned Phase B5b public surface ([backbone.md](backbone.md) §3.6):
+- `frame` (`present_hook` / `vsync_apply`) calls `sched_safe_point()` to execute the serial `D-arch-162` chain (§4.1).
+- `sched_frame_begin(u32 frame_seq, const fc_win_t *win)` binds lifetime tags/slots (`phase_mask`) for the active window.
+- `sched_submit(pass_id, cost_hint)` submits CPU DAG nodes; `sched_hook_register(slot_id, fn, ctx)` registers typed `SCHED_SLOT_N_PLUS_1_*` GPU hook slots.
+- Consumes intra-frame pass stall/dependency timings (`pf_pass_stall_t` from `src/pf_contract.h`, [profiling](profiling.md)) and `const gov_plan_t *` ([governor](governor.md)).
+
+## Budgets
+
+Release map-linked C symbol bytes: `0 B` in Phase B5a (header-only contract types, not yet wired into release code). Per-frame GPU work: none in Phase B5a; Phase B5b targets cave-neutral or a measured GPU-starve win.
+
+## Rules
+
+- L3 layer invariant ([backbone.md](backbone.md) §2.1): consumes lower layers (`profiling` read-only views, `memory` handles/stats, `governor` plan) with zero dependency cycles.
+- Stall & wait ownership rule ([backbone.md](backbone.md) §3.6): any function or pass that introduces a CPU/GPU stall, fence wait, or readback wait surfaced in benchmarks/profiling **must** be moved into or coordinated through `scheduler` so it can be reordered or pipelined rather than stalling inline.
+- Runs **before** quality shedding (`D-arch-1`): reorder/pipeline ready CPU work to hide waits before `governor` reduces eligible quality levers.
+- OOM precedence ([backbone.md](backbone.md) §4.2): under `memory` pressure (`oom_skip_opt != 0`), `scheduler` may skip optional passes to preserve stability.
+- Fail-closed validation ([backbone.md](backbone.md) §5): plans with out-of-range fields, non-zero `reserved`, invalid `dep_mask` bits, self-dependencies, or DAG cycles are rejected by `sched_plan_valid()` with no state mutated.
+
+## Design
+
+Phase B5a establishes the standalone contract surface in `src/sched_contract.h` with zero runtime cost (`0 B` release/playtest/dev), host-tested by `tools/hosttest/sched_contract_test.go`. Bounding `SCHED_MAX_NODES` to `16` keeps predecessor dependency masks in `uint16_t` so `sched_plan_has_cycle()` performs deterministic, non-recursive, heap-free Kahn topological validation in `O(N^2)`. Typing `SCHED_MAX_SLOTS` (`4`) N+1 slots lets future offloaded occlusion/readback passes plug in without altering `frame` or `memory`.
+
+## Open questions
+
+- Phase B5b: stand up `src/sched.c` / `src/sched.h`, wire `sched_safe_point()` from `frame`, and register `"scheduler"` entry points in `docs/modules/entries.toml`.
+- First N+1 offloaded pass candidate (occlusion/readback) for Phase C3 hardware verification.

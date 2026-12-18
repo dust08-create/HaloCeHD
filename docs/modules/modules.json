@@ -175,5 +175,8 @@
     "src/kio.h",
     "src/bootsec.c",
     "src/dev/boot_sec.c"
+  ],
+  "scheduler": [
+    "src/sched_contract.h"
   ]
 }
