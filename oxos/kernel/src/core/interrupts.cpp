@@ -16,6 +16,11 @@ namespace xk::core {
 
 constexpr ULONG SWI_APC = 1u << APC_LEVEL, SWI_DISPATCH = 1u << DISPATCH_LEVEL;
 
+#if H720_WATCHDOG
+void WatchdogTick(ULONG Eip);    // #763 slice 2 (core/clock.cpp)
+void WatchdogServicePending();   // #763 slice 2: deferred DPC queue / ISR fallback after SendEoi + IRQL restore
+#endif
+
 static volatile ULONG PendingSoftwareInterrupts;
 static PKINTERRUPT InterruptObjects[16];
 volatile ULONG IrqCounts[16]; // diagnostics: interrupts taken per IRQ line (the interrupt-storm detector; a debugger reads them)
@@ -227,6 +232,10 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
     // stub saved.
     if (irq == 0)
         diagnostics::BootMarkWatchdog(((PULONG)__builtin_frame_address(0) + 3)[9], KiPcr.Irql, KiPcr.PrcbData.CurrentThread == &IdleThreadObject);
+#if H720_WATCHDOG
+    if (irq == 0)
+        WatchdogTick(((PULONG)__builtin_frame_address(0) + 3)[9]); // #763 slice 2 (core/clock.cpp): the 8-EIP ring and the heartbeat's staleness
+#endif
 #if XK_DEBUG_SERIAL
     // Sampler (serial builds): every 5 s, where the processor was interrupted, so a hang names its code.
     if (irq == 0 && KeTickCount % 5000 == 0) {
@@ -290,6 +299,10 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
 
     KiPcr.Irql = old;
     hardware::chipset::SetIrqlMask(old);
+#if H720_WATCHDOG
+    if (irq == 0)
+        WatchdogServicePending();
+#endif
     if (PendingSoftwareInterrupts)
         DeliverSoftwareInterrupts();
 }

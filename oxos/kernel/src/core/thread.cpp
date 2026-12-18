@@ -141,8 +141,10 @@ void InitializeThread(PKTHREAD Thread, PVOID KernelStack, ULONG KernelStackSize,
     Thread->State = Initialized;
 
     KIRQL old = KeRaiseIrqlToDpcLevel();
+    ULONG flags = save_flags_cli(); // protect ThreadListHead against IRQ0 WatchdogThreadSuspended walk
     InsertTailList(&Process->ThreadListHead, &Thread->ThreadListEntry);
     Process->StackCount++;
+    restore_flags(flags);
     KfLowerIrql(old);
 }
 
@@ -190,8 +192,12 @@ void TerminateThread() {
     t->Header.SignalState = 1;
     if (!IsListEmpty(&t->Header.WaitListHead))
         WaitTest(&t->Header, 0);
-    RemoveEntryList(&t->ThreadListEntry);
-    t->ApcState.Process->StackCount--;
+    {
+        ULONG flags = save_flags_cli(); // protect ThreadListHead against IRQ0 WatchdogThreadSuspended walk
+        RemoveEntryList(&t->ThreadListEntry);
+        t->ApcState.Process->StackCount--;
+        restore_flags(flags);
+    }
     NpxRelease(t);
     InsertTailList(&DeadThreadListHead, &t->ThreadListEntry);
     SwapThread();

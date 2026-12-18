@@ -417,3 +417,4 @@ ordinal  name                                 convention  arg_bytes  kind   kern
 446      oxos_disk_stats                      -           -          data   xk::hardware::ide::H720Stats
 447      oxos_kernel_id                       -           -          data   xk::titles::H720KernelId
 448      oxos_wd_rb                           -           -          data   xk::diagnostics::H720WdRb
+449      oxos_wd_hb                           -           -          data   xk::diagnostics::H720WdHb

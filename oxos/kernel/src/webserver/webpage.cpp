@@ -9,6 +9,12 @@ namespace xk::webserver {
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
+#if H720_PROBE1
+const char *FileManagerPage(ULONG *Length) {
+    *Length = 0;
+    return "";
+}
+#else
 static const char PageHtml[] = R"PAGE(<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OXOS File Manager</title>
@@ -203,5 +209,6 @@ const char *FileManagerPage(ULONG *Length) {
     *Length = sizeof(PageHtml) - 1;
     return PageHtml;
 }
+#endif
 
 } // namespace xk::webserver

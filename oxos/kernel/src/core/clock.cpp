@@ -5,6 +5,7 @@
 #include <hardware/chipset/chipset.h>
 #include <hardware/ide/disk_stats.h>
 #include <core/system_time.h>
+#include <diagnostics/diagnostics.h>
 
 // Exported variables: outside the namespace, with the names titles import.
 volatile ULONG KeTickCount;
@@ -49,6 +50,85 @@ void ClockInterrupt(KIRQL interruptedIrql) {
     CheckTimers();
     UpdateRunTime(interruptedIrql);
 }
+
+#if H720_WATCHDOG
+// --- #763 slice 2: the heartbeat watchdog (rules and the H7HB block in diagnostics/wd_rb.h). KiDispatchHardwareInterrupt calls WatchdogTick on IRQ0 with
+// interrupts still off, before the tick count moves. The game bumps H720WdHb.beat once per Present (dev and playtest builds); a beat older than the stage's
+// limit while the beating thread is not suspended latches WD_CAUSE_HANG in H7HB with the last 8 interrupted EIPs. H7RB (Slice 1, CRC-sealed) is not touched
+// by the tick. Recovery runs only when the PC set WD_HB_MODE_RECOVER: from a DPC, or from this interrupt when the DPC has not run after WD_HB_DPC_GRACE_MS
+// (a hang at or above DISPATCH_LEVEL). It goes to Slice 1's L1 handoff when that is armed (H7RB records the hang as WD_CAUSE_HANG), else to the bug check.
+// Never through the title's shutdown callbacks (D3D drain, DSOUND FIFO poll). Slice 3 replaces the bug check with the clean quiesce and the quick relaunch.
+
+// The beating thread is suspended (PauseTitle, a debugger): only a thread found in the system process's list is read, so a stale pointer is never followed.
+// Asked once when the limit runs out, with interrupts off (IRQ0); InitializeThread and TerminateThread mutate ThreadListHead under save_flags_cli() so the
+// list links cannot be torn on single-CPU OXOS.
+static int WatchdogThreadSuspended(wd_u32 Thread) {
+    ULONG count = 0;
+    for (PLIST_ENTRY e = SystemProcess.ThreadListHead.Flink; e != &SystemProcess.ThreadListHead && count < 64; e = e->Flink, count++) {
+        PKTHREAD t = CONTAINING_RECORD(e, KTHREAD, ThreadListEntry);
+        if ((ULONG)t == Thread)
+            return t->SuspendCount > 0;
+    }
+    return 0;
+}
+
+static KDPC WatchdogDpc;
+static volatile bool WatchdogDpcQueued, WatchdogDpcRan;
+static volatile bool WatchdogQueuePending, WatchdogIsrRecoverPending;
+static ULONG WatchdogLatchTick;
+
+static void WatchdogRecover(UCHAR How) {
+    auto &h = diagnostics::H720WdHb;
+    h.flags = (UCHAR)(h.flags | How);
+    wd_u32 ring[8];
+    WdHbRingOrdered(&h, ring);
+#if H720_PROBE1
+    // Slice 1's L1 handoff: H7RB records the hang (cause WD_CAUSE_HANG, code H7WD, the newest EIP, the stale time in cr2, stage and path in extra), counts
+    // the fail toward the recovery shell, and relaunches. H7HB keeps the whole ring.
+    if (diagnostics::WdIsArmed())
+        diagnostics::WdHandoff(WD_CAUSE_HANG, WD_HB_BUGCHECK, ring[7], 0, h.hang_ms, (ULONG)h.stage | (ULONG)How << 8);
+#endif
+    KeBugCheckEx(WD_HB_BUGCHECK, h.hang_ms, ring[7], h.stage, How); // the screen and CMOS last words name the hang; H7HB keeps the ring
+}
+
+static void NTAPI WatchdogRecoverDpc(PKDPC, PVOID, PVOID, PVOID) {
+    WatchdogDpcRan = true;
+    WatchdogRecover(WD_HB_F_DPC);
+}
+
+void WatchdogTick(ULONG Eip) {
+    auto &h = diagnostics::H720WdHb;
+    ULONG now = KeTickCount;
+    if (WdHbTick(&h, now, Eip, WatchdogThreadSuspended)) {
+        if (!(h.mode & WD_HB_MODE_RECOVER))
+            return; // record only (the default): the block stays latched for xbx peek and the game's next take
+        WatchdogLatchTick = now;
+        WatchdogDpcRan = false;
+        WatchdogQueuePending = true; // deferred until IRQ0 epilogue (after SendEoi + KiPcr.Irql restored): no synchronous DPC dispatch inside IRQ prologue
+        return;
+    }
+    if (WatchdogDpcQueued && !WatchdogDpcRan && now - WatchdogLatchTick >= WD_HB_DPC_GRACE_MS) {
+        WatchdogDpcQueued = false;
+        WatchdogIsrRecoverPending = true; // deferred until after SendEoi in IRQ0 epilogue
+    }
+}
+
+// Called from KiDispatchHardwareInterrupt after SendEoi, ClockInterrupt, and restoring KiPcr.Irql (interrupts disabled).
+// Safe to call KeInsertQueueDpc here because EOI is sent and KiPcr.Irql reflects the interrupted level (normal DPC epilogue).
+void WatchdogServicePending() {
+    if (WatchdogIsrRecoverPending) {
+        WatchdogIsrRecoverPending = false;
+        WatchdogRecover(WD_HB_F_ISR); // the DPC could not run (the hang holds DISPATCH_LEVEL or above): the hard path
+    }
+    if (WatchdogQueuePending) {
+        WatchdogQueuePending = false;
+        KeInitializeDpc(&WatchdogDpc, WatchdogRecoverDpc, nullptr);
+        WatchdogDpcQueued = KeInsertQueueDpc(&WatchdogDpc, nullptr, nullptr);
+        if (!WatchdogDpcQueued)
+            WatchdogRecover(WD_HB_F_ISR);
+    }
+}
+#endif
 
 XBAPI ULONGLONG NTAPI KeQueryInterruptTime() {
     return ReadSystemTime(KeInterruptTime);
