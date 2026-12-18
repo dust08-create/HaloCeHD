@@ -56,6 +56,7 @@
     "src/asm/51_fb_pool.asm"
   ],
   "governor": [
+    "src/gov_contract.h",
     "src/gov.c",
     "src/playtest/pt_rate.c",
     "src/asm/42_gov_glue_ab.asm",
