@@ -272,7 +272,9 @@ func Judge(in Input) (Report, error) {
 			if !(in.IssueSettle && in.ParentIssue != "" && in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k] != 0) {
 				continue
 			}
-			h, hok = b, true
+			if b > 0 {
+				h, hok = b, true
+			}
 		}
 		st := r.State
 		if n := in.BaseVal[Touches+r.Key]; st == "floor" && a > 0 && n > 0 && n%20 == 0 { // every 20th touch the floor lapses unless re-confirmed
