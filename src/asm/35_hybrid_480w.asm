@@ -59,11 +59,12 @@ hy_upscale:
 
 ; ---------------------------------------------------------------------------
 ; MOVED TO C (#408, slice A3a of #55; #409, A3b): hybrid_begin / hybrid_end / hybrid_ana, the cinematic overlay, the ANA viewport map, the temp (hybrid_alloc / free),
-; the render-to-temp and the upscale: src/gpu_hybrid.c. The stubs keep their labels and pass C the hy_at table (D-arch-118, D-arch-129: no asm label),
-; built on the stack by hybrid_begin.at (the entry = the one stdcall argument pushed under the stub's return; same order as struct hy_at: g_ir, g_res_W / H / physW / physH,
-; the 5 viewports, the ANA UI width 854, then res_compute, hy_gmark: the asm code C calls with EAX, every register kept, then g_pp, g_bbscale_x / y). The table pointer is the entry's one stdcall argument.
+; the render-to-temp and the upscale: src/gpu_hybrid.c. The stubs keep their labels and pass C the hy_at table (D-arch-118, D-arch-129: no asm label in C):
+; one static read-only table (every entry is const struct hy_at * in C, which writes through the pointers, never the table; same order as struct hy_at:
+; g_ir, g_res_W / H / physW / physH, the 5 viewports, the ANA UI width 854, then res_compute, hy_gmark: the asm code C calls with EAX, every register
+; kept, then g_pp, g_bbscale_x / y). The table pointer is the entry's one stdcall argument, passed by hybrid_begin.at.
 hybrid_begin:
-    cmp     dword [g_hy_active], 0        ; main: `hybrid_begin: pushad / cmp dword [g_hy_active], 0 / jne .x`: the already-on frame never builds the table
+    cmp     dword [g_hy_active], 0        ; the already-on frame never calls C
     jne     .r
     push    OCC_hybrid_begin
     call    .at
@@ -72,27 +73,14 @@ hybrid_begin:
     pushad
     cld
     mov     eax, [esp + 36]
-    push    g_bbscale_y
-    push    g_bbscale_x
-    push    g_pp
-    push    hy_gmark
-    push    res_compute
-    push    res_modes + ANA_UI_MODE*RM_SIZE + 20
-    push    viewport_sniper_numbers
-    push    viewport_sniper
-    push    viewport_loading
-    push    viewport_scaled
-    push    viewport_full
-    push    g_res_physH
-    push    g_res_physW
-    push    g_res_H
-    push    g_res_W
-    push    g_ir
-    push    esp
+    push    .tab
     call    eax
-    add     esp, 16*4
     popad
     ret     4
+ALIGN 4
+.tab:   dd g_ir, g_res_W, g_res_H, g_res_physW, g_res_physH
+        dd viewport_full, viewport_scaled, viewport_loading, viewport_sniper, viewport_sniper_numbers
+        dd res_modes + ANA_UI_MODE*RM_SIZE + 20, res_compute, hy_gmark, g_pp, g_bbscale_x, g_bbscale_y
 
 ; Once per frame from present_hook: restore the window/viewport globals saved by hybrid_begin
 hybrid_end:

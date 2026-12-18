@@ -99,11 +99,9 @@ tile1080_apply        equ OCC_tile1080_apply
 resolve_alloc:
     pushad
     push    dword [g_pp + 0x10]
-    call    OCC_resolve_alloc
+    call    OCC_resolve_alloc             ; 1 = allocated (no breadcrumb any more; the caller reads no register or flag)
     add     esp, 4
-    test    eax, eax                      ; 1 = allocated: the breadcrumb
-    jz      .x
-.x: popad
+    popad
     ret
 
 ; res_switch .ha (every switch): IR mode + MSAA -> the 1x composite surface S, else freed
