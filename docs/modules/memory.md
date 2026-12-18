@@ -14,7 +14,7 @@ Count exactly what the dev and playtest builds add over a release build (`dv_mem
 Arena targets use globals 0x2E35BC..0x2E35EC; allocation uses the stock contiguous-memory path at 0x184C00 (`ar_rt`, arena file header).
 Frame-buffer allocation sites 0x188B45/0x188C37/0x188D0F use the reserved pool (`fb_pool_alloc`, patch table). The pool is C (`src/fb_pool.c`, #397): `fb_pool_alloc` / `fb_pool_free` are stdcall and the patch table calls them directly (D-arch-121); the asm callers (`aa1x_alloc`, `resolve_alloc`, `hybrid_alloc`, `shot_gpu_copy`, the culler's `occ_collect`) reach them through `equ` aliases in `src/asm/51_fb_pool.asm` until they are ported; `gpu_surf.c` calls them as plain C.
 
-Files: `src/fb_pool.c`, `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/dv_mem.c`. (`src/kern.c` and `src/kio.h` moved to L0 [boot](boot.md) in `#477` Phase B1 per [backbone.md](backbone.md) §3.1.)
+Files: `src/mem_contract.h`, `src/fb_pool.c`, `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/dv_mem.c`. (`src/kern.c` and `src/kio.h` moved to L0 [boot](boot.md) in `#477` Phase B1 per [backbone.md](backbone.md) §3.1.)
 
 ## Does NOT own
 
@@ -69,6 +69,8 @@ Per-frame GPU work: arena window ripple regeneration is required when aliases ov
 - D-arch-225 (owner 12-09, #706): see D-arch-163 above. Measured at 1080i (#706): release peak 109.3-111.7 MiB in combat, 111.2 MiB on a normal level load, 114.2-115.2 MiB on dev fast loads (c20 -> c40); dev allocations about 6 MiB. The dev counter dv_avail_min (src/dev/dv_mem.c) is the kernel free-page low-water mark, the OOM-distance meter for dev builds. [no check yet]
 
 ## Design
+
+`src/mem_contract.h` (#477 Phase B3a) is the standalone, header-only universal contract surface from [backbone.md](backbone.md) §3.2: `mem_lifetime_t` (perm/map/frame/dev), `mem_class_t` (CPU/GPU-contig/GPU-tiled/arena), `mem_status_t` (granted/degraded/blocked/refused), `mem_oom_policy_t`, and the pinned-layout `mem_req_t` (elastic `{min, target, max}` or static `min == target == max`), `mem_handle_t`, and `mem_stats_t`, plus fail-closed `mem_req_valid()`. It has no Halo/`occ.c` dependencies, is not yet wired into release code (0 B release/playtest/dev), and is host-tested by `tools/hosttest/mem_contract_test.go`. Wiring clients onto it is later Phase B3/C2 work; the current implementation below is unchanged.
 
 Current implementation is the S2 arena, default off (`arena_on=0`), plus MEM v0 for the shadow batch. One 16-KiB-aligned contiguous block spans a video-mode lifetime; slot offsets are page aligned. Content aliases only when phase masks do not overlap (`AR_ALIGN`, `ar_place`). Header objects survive while backing contents have phase-specific validity (`ar_h`, `ar_s`). Every reader must see a write in the same valid lifetime.
 
