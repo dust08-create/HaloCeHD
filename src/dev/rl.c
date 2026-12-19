@@ -17,6 +17,8 @@
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os,no-tree-vectorize")
+#include "ep_wd_gpu.h"
+u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP pet on NV2A PFIFO stall (#763 Case 5 drill) */
 #define RL_MAGIC 0x4C523748u                    /* 'H7RL' */
 #define RL_G_APU  1u
 #define RL_G_NIC  2u
@@ -180,6 +182,12 @@ void rl_ep_wd_tick(u32 frame)
         g_h7_epwd_mb.ep_state != EPWD_ST_FIRED && !ew_ac3) {
         ew_dsp_tried = 1u;
         (void)ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, ep_wd_ac3_active, ew_now, 16u);
+    }
+    if (ep_wd_gpu_gate_en) {
+        u32 gpu_put = *(volatile u32 *)EP_WD_PFIFO_DMA_PUT;
+        u32 gpu_get = *(volatile u32 *)EP_WD_PFIFO_DMA_GET;
+        if (!ep_wd_gpu_progress_ok(gpu_put, gpu_get, ew_now, EP_WD_GPU_STALL_MS_DEFAULT))
+            return;
     }
     if (ep_wd_service_tick(&g_h7_epwd_mb, frame, RL_CRUMB_FRAME, ew_ac3, ew_now, &ew_to, &ew_rst) && ew_rst) {
         h7_crumb_push(ew_now, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, g_h7_epwd_mb.fired_seq, g_h7_epwd_mb.fired_frame);

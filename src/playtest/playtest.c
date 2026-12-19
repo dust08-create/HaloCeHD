@@ -17,12 +17,14 @@ u16 pt_ft[PT_FT_N][3];                    /* frame, CPU busy, GPU (10 us units, 
 u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT_N - 1)) */
 
 static inline u16 pt_u16(u32 us) { us /= 10u; return (u16)(us > 0xFFFFu ? 0xFFFFu : us); }
+void pt_wd_try_auto_arm(void);
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
 {
     DEV_SCOPE();
     u16 *e = pt_ft[pt_ft_n & (PT_FT_N - 1u)];
     e[0] = pt_u16(frame_us); e[1] = pt_u16(cpu_us); e[2] = pt_u16(gpu_us);
     pt_ft_n++;
+    pt_wd_try_auto_arm();
 #if defined(PLAYTEST) && !defined(TELEM)
     if (pt_ft_n >= RL_HEALTHY_FRAMES && !kern_rb_settled) kern_rb_mark_healthy();
 #endif
@@ -170,18 +172,19 @@ void wd_beat(u32 loading)
 #endif
 u32 pt_wd_auto_arm;    /* 0 = default off; set 1 (boot knob or PC poke) to arm H7RB + H7HB */
 u32 pt_wd_armed_done;  /* 1 once pt_wd_try_auto_arm() has armed live kernel blocks */
+/* Returns bitmask: bit 0 (1u) = rb armed, bit 1 (2u) = hb armed. */
 u32 pt_wd_arm(wd_rb_t *rb, volatile wd_hb_t *hb)
 {
     u32 armed = 0u;
     if (!pt_wd_auto_arm)
         return 0u;
-    if (rb) {
+    if (rb && !(pt_wd_armed_done & 1u)) {
         wd_rb_boot_enter(rb, WD_FLAG_ARMED | WD_FLAG_PLAYTEST); /* warm relaunch default; no cold opt-in */
-        armed = 1u;
+        armed |= 1u;
     }
-    if (hb && hb->magic == WD_HB_MAGIC && hb->version == WD_HB_VERSION) {
+    if (!(pt_wd_armed_done & 2u) && hb && hb->magic == WD_HB_MAGIC && hb->version == WD_HB_VERSION) {
         hb->mode = (wd_u8)(hb->mode | WD_HB_MODE_RECOVER);
-        armed = 1u;
+        armed |= 2u;
     }
     return armed;
 }
@@ -189,13 +192,14 @@ void pt_wd_try_auto_arm(void)
 {
     wd_rb_t *rb = 0;
     volatile wd_hb_t *hb = wd_blk;
-    if (!pt_wd_auto_arm || pt_wd_armed_done || !g_oxos)
+    if (!pt_wd_auto_arm || (pt_wd_armed_done & 3u) == 3u || !g_oxos)
         return;
     if (kx_has(WD_RB_ORDINAL))
         rb = (wd_rb_t *)kx_export(WD_RB_ORDINAL);
     if (!hb && kx_has(WD_HB_ORDINAL))
         hb = (volatile wd_hb_t *)kx_export(WD_HB_ORDINAL);
-    if (pt_wd_arm(rb, hb))
-        pt_wd_armed_done = 1u;
+    /* Latch done only once BOTH rb and hb are armed (avoids partial-arm latch;
+     * on legacy kernels lacking hb export, rb stays armed without latching). */
+    pt_wd_armed_done |= pt_wd_arm(rb, hb);
 }
 #pragma GCC pop_options
