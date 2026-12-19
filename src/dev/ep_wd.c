@@ -146,11 +146,15 @@ void ep_wd_pet_mb(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 now_ms)
     m->last_kick_ms = now_ms;
     ep_wd_seal(m);
     if (g_h7_epwd_stat.dsp_live_ok) {
-        /* The co-host routine polls X:$0FC1, the standalone upload X:$0001;
-         * kicking the wrong word would corrupt the stock overlay. */
-        u32 x_off = ep_wd_cohost_live
-            ? (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_HOST_SEQ) : H7_EPWD_X_HOST_SEQ;
-        ep_wd_reg_write(ep_wd_ep_base + H7_EPWD_EP_XMEM_OFF + x_off * 4u, m->seq);
+        /* Co-host routine polls writable P-RAM P:$0172 (0xFE85A5C8); standalone
+         * upload polls X:$0001. Kicking X:$0FC1 does not persist on Xbox silicon. */
+        if (ep_wd_cohost_live) {
+            ep_wd_reg_write(ep_wd_ep_base + H7_EPWD_EP_PMEM_OFF +
+                            (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_HOST_SEQ) * 4u, m->seq);
+        } else {
+            ep_wd_reg_write(ep_wd_ep_base + H7_EPWD_EP_XMEM_OFF +
+                            H7_EPWD_X_HOST_SEQ * 4u, m->seq);
+        }
     }
 }
 
@@ -359,14 +363,15 @@ u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req
  * makes the splice refuse (rc = 0, zero MMIO writes) until a listen-test
  * build flips H7_EPWD_DSP_FLAG_LIVE_OK, so no automatic live writes occur
  * on boot or on poke alone. Poll budget: the hook runs at overlay cadence,
- * not free-running, so allow many MMIO polls for X_EP_TICKS to advance;
- * calibrate on hardware at the audio gate. */
+ * not free-running, so allow many MMIO polls for P_EP_TICKS (P:$0174) to
+ * advance; calibrate on hardware (e.g. with a short KeStallExecutionProcessor
+ * window in the bring-up caller) at the audio gate. */
 static void ep_wd_cohost_service(u32 now_ms)
 {
     if (!ep_wd_cohost_req || !ep_wd_en || !ep_wd_dsp_live_en) return;
     ep_wd_cohost_req = 0u; /* one-shot: consume before attempting */
     ep_wd_cohost_rc = ep_wd_cohost_splice(&g_h7_epwd_mb, g_h7_epwd_cohost_descs, 2u,
-                                          &g_h7_epwd_cohost_prog, 0u, 100000u, now_ms);
+                                          &g_h7_epwd_cohost_prog, 0u, 250000u, now_ms);
 }
 
 /* Per-frame poll-before-pet helper (#763 PR #1082 R2): captures active timeout_ms
@@ -606,12 +611,13 @@ const struct h7_epwd_cohost_desc *ep_wd_fingerprint_overlay(
     return NULL;
 }
 
-/* Slice 2b PR C (#763): atomic co-host splice + X_EP_TICKS verify + rollback.
+/* Slice 2b PR C + task-274 (#763): atomic co-host splice + P_EP_TICKS verify + rollback.
  * Strictly gated behind ep_wd_en && ep_wd_dsp_live_en (both default 0).
- * Reads/writes EP MMIO exclusively through ep_wd_reg_read / ep_wd_reg_write.
- * Any pre-flight failure returns 0 with zero writes; stalled X_EP_TICKS rolls
- * back original hook word(s), zeroes P:$012E..$017F, releases EPRST=3, and
- * latches read-only fallback (dsp_live_ok = 0). */
+ * Mailbox + save area live in writable P-RAM P:$0171..$017F (EP_XMEM is non-writable
+ * on real Xbox silicon). Reads/writes EP MMIO exclusively through ep_wd_reg_read /
+ * ep_wd_reg_write. Any pre-flight failure returns 0 with zero writes; stalled
+ * P_EP_TICKS rolls back original hook word(s), zeroes P:$012E..$017F, releases
+ * EPRST=3, and latches read-only fallback (dsp_live_ok = 0). */
 static u32 s_epwd_cohost_pram[H7_EPWD_COHOST_PRAM_WORDS];
 
 u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
@@ -651,17 +657,21 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     for (i = 0u; i < d->orig_word_len; i++)
         orig_w[i] = s_epwd_cohost_pram[d->hook_word_off + i];
 
-    /* Atomic splice: halt -> write X mailbox + P cave + trampoline -> release. */
+    /* Ensure code + displaced orig + 2w return jmp fits before PDATA_BASE (P:$0171). */
+    if (H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len + 2u > H7_EPWD_COHOST_PCODE_WORDS)
+        return 0u;
+
+    /* Atomic splice: halt -> write P-RAM mailbox (P:$0171..$017F) + P cave + trampoline -> release. */
     ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_MAGIC) * 4u, H7_EPWD_X_MAGIC_VAL);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_HOST_SEQ) * 4u, 0u);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_LAST_SEQ) * 4u, 0u);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_EP_TICKS) * 4u, 0u);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_COUNTDOWN) * 4u, to_iters);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_TIMEOUT_ITERS) * 4u, to_iters);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_FAULT_FLAG) * 4u, 0u);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_FAULT_SEQ) * 4u, 0u);
-    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_COHOST_X_OVERLAY_OFF) * 4u, d->overlay_id);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_MAGIC) * 4u, H7_EPWD_X_MAGIC_VAL);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_HOST_SEQ) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_LAST_SEQ) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_EP_TICKS) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_COUNTDOWN) * 4u, to_iters);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_TIMEOUT_ITERS) * 4u, to_iters);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_FAULT_FLAG) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_FAULT_SEQ) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_COHOST_X_OVERLAY_OFF) * 4u, d->overlay_id);
 
     /* Write prog[0..60] to P:$012E..$016A, replay displaced orig_w[], then emit jmp >hook+orig_len. */
     ret_target = ((u32)d->hook_word_off + d->orig_word_len) & H7_EPWD_COHOST_WORD_MASK;
@@ -679,9 +689,9 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
 
     ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
 
-    /* Verify X_EP_TICKS advances; rollback cleanly if stalled. */
+    /* Verify P_EP_TICKS (P:$0174) advances; rollback cleanly if stalled. */
     for (i = 0u; i < polls; i++) {
-        ticks = ep_wd_reg_read(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_EP_TICKS) * 4u);
+        ticks = ep_wd_reg_read(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_EP_TICKS) * 4u);
         if (ticks != 0u) break;
     }
     if (ticks == 0u) {
@@ -690,8 +700,6 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
             ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (d->hook_word_off + i) * 4u, orig_w[i] & H7_EPWD_COHOST_WORD_MASK);
         for (i = 0u; i < H7_EPWD_COHOST_P_WORDS; i++)
             ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + i) * 4u, 0u);
-        for (i = 0u; i < H7_EPWD_COHOST_X_WORDS; i++)
-            ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + i) * 4u, 0u);
         ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
         ep_wd_cohost_live = 0u;
         ep_wd_disarm_mb(m);
@@ -704,7 +712,7 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     ep_wd_init(m, 0u, now_ms);
     m->ep_ticks = ticks;
     ep_wd_seal(m);
-    ep_wd_cohost_live = 1u; /* pet_mb now kicks the cave X_HOST_SEQ (X:$0FC1) */
+    ep_wd_cohost_live = 1u; /* pet_mb now kicks writable P-RAM P_HOST_SEQ (P:$0172) */
     g_h7_epwd_stat.dsp_loaded = 1u;
     g_h7_epwd_stat.dsp_live_ok = 1u;
     g_h7_epwd_stat.dsp_validated++;
