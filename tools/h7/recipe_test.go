@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,8 +128,38 @@ func TestApplyBytePatchesD3D(t *testing.T) {
 		}
 		return p
 	}
-	// .text VA 0x16f100 maps to file 0x100; .d3d VA 0x170100 maps to 0x1900 (d3d_raw), not the .text formula's 0x1100.
-	im := &Image{TextVA: 0x16f000, TextRaw: 0, D3DVA: 0x170000, D3DRaw: 0x1800, D3DSize: 0x1000, Patches: []BytePatch{
+	mkXBE := func(withD3D bool) []byte {
+		d := make([]byte, 0x3000)
+		put := func(o int, v uint32) { binary.LittleEndian.PutUint32(d[o:], v) }
+		const base = uint32(0x10000)
+		type sec struct {
+			name            string
+			va, vs, raw, rs uint32
+		}
+		secs := []sec{{".text", 0x16f000, 0x1000, 0x400, 0x1000}}
+		if withD3D {
+			secs = append(secs, sec{".d3d", 0x170000, 0x1000, 0x1800, 0x1000})
+		}
+		put(0x104, base)
+		put(0x108, 0x400)
+		put(0x11c, uint32(len(secs)))
+		put(0x120, base+0x200)
+		nameOff := 0x380
+		for i, s := range secs {
+			o := 0x200 + i*xbeSecSize
+			put(o+0x00, 7)
+			put(o+0x04, s.va)
+			put(o+0x08, s.vs)
+			put(o+0x0c, s.raw)
+			put(o+0x10, s.rs)
+			put(o+0x14, base+uint32(nameOff))
+			copy(d[nameOff:], s.name)
+			nameOff += len(s.name) + 1
+		}
+		return d
+	}
+	// .text VA 0x16f100 maps to file 0x500; .d3d VA 0x170100 maps to 0x1900 via XBE section headers.
+	im := &Image{Patches: []BytePatch{
 		mk("patch", "0x16f100:75,08:90,90"),
 		mk("patch", "0x16f110:01,02,03,04,05:e8,00,00,00,00"), // paired row writes the placeholder...
 		mk("d32", "0x16f111:0:hook"),                          // ...this d32 then verifies and fills it
@@ -136,9 +167,9 @@ func TestApplyBytePatchesD3D(t *testing.T) {
 		mk("patch", "0x170200:75,08:90,90"),
 		mk("abs32", "0x170300:0x12345678:slot"),
 	}}
-	x := make([]byte, 0x3000)
-	copy(x[0x100:], []byte{0x75, 8})
-	copy(x[0x110:], []byte{1, 2, 3, 4, 5})
+	x := mkXBE(true)
+	copy(x[0x500:], []byte{0x75, 8})
+	copy(x[0x510:], []byte{1, 2, 3, 4, 5})
 	copy(x[0x1900:], le32(0xdeadbeef))
 	copy(x[0x1a00:], []byte{0x75, 8})
 	copy(x[0x1b00:], le32(0x12345678))
@@ -146,7 +177,7 @@ func TestApplyBytePatchesD3D(t *testing.T) {
 		t.Fatal(err)
 	}
 	for at, want := range map[int][]byte{
-		0x100: {0x90, 0x90}, 0x110: {0xe8}, 0x111: le32(0x3b5000 - 0x16f115),
+		0x500: {0x90, 0x90}, 0x510: {0xe8}, 0x511: le32(0x3b5000 - 0x16f115),
 		0x1900: le32(0x3b5000 - 0x170104), 0x1a00: {0x90, 0x90}, 0x1b00: le32(0x3b6000),
 	} {
 		if !bytes.Equal(x[at:at+len(want)], want) {
@@ -160,17 +191,16 @@ func TestApplyBytePatchesD3D(t *testing.T) {
 		stock   []byte
 		noMap   bool
 	}{
-		"duplicate VA":    {&Image{Patches: []BytePatch{mk("patch", "0x16f100:75,08:90,90"), mk("patch", "0x16f100:75,08:90,90")}}, 0x100, []byte{0x75, 8}, false},
+		"duplicate VA":    {&Image{Patches: []BytePatch{mk("patch", "0x16f100:75,08:90,90"), mk("patch", "0x16f100:75,08:90,90")}}, 0x500, []byte{0x75, 8}, false},
 		"below .text":     {&Image{Patches: []BytePatch{mk("patch", "0x16efff:75,08:90,90")}}, 0, nil, false},
 		"past .d3d":       {&Image{Patches: []BytePatch{mk("d32", "0x171000:0:hook")}}, 0, nil, false},
-		"straddles .d3d":  {&Image{Patches: []BytePatch{mk("d32", "0x170ffe:0:hook")}}, 0x1ffe, le32(0), false},
-		"straddles .text": {&Image{Patches: []BytePatch{mk("patch", "0x16fffe:01,02,03,04:05,06,07,08")}}, 0xffe, []byte{1, 2, 3, 4}, false},
+		"straddles .d3d":  {&Image{Patches: []BytePatch{mk("d32", "0x170ffe:0:hook")}}, 0x27fe, le32(0), false},
+		"straddles .text": {&Image{Patches: []BytePatch{mk("patch", "0x16fffe:01,02,03,04:05,06,07,08")}}, 0x13fe, []byte{1, 2, 3, 4}, false},
 		"stock mismatch":  {&Image{Patches: []BytePatch{mk("d32", "0x170100:0xdeadbeef:hook")}}, 0x1900, le32(1), false},
 		"missing symbol":  {&Image{Patches: []BytePatch{mk("d32", "0x170100:0:nope")}}, 0x1900, le32(0), false},
 		"missing map":     {&Image{Patches: []BytePatch{mk("d32", "0x170100:0:hook")}}, 0x1900, le32(0), true},
 	} {
-		c.im.TextVA, c.im.D3DVA, c.im.D3DRaw, c.im.D3DSize = im.TextVA, im.D3DVA, im.D3DRaw, im.D3DSize
-		y := make([]byte, 0x3000)
+		y := mkXBE(true)
 		copy(y[c.stockAt:], c.stock)
 		before := bytes.Clone(y)
 		var err error
@@ -183,10 +213,10 @@ func TestApplyBytePatchesD3D(t *testing.T) {
 			t.Errorf("%s: err %v, image changed %v", name, err, !bytes.Equal(y, before))
 		}
 	}
-	// Without the d3d_* rows a .d3d VA is refused, as before this change.
-	bare := &Image{TextVA: im.TextVA, Patches: []BytePatch{mk("patch", "0x170100:75,08:90,90")}}
-	if err := applyBytePatches(make([]byte, 0x3000), bare, m); err == nil {
-		t.Error(".d3d patch without d3d_* rows accepted")
+	// Without a .d3d section in the XBE header a .d3d VA is refused.
+	bare := &Image{Patches: []BytePatch{mk("patch", "0x170100:75,08:90,90")}}
+	if err := applyBytePatches(mkXBE(false), bare, m); err == nil {
+		t.Error(".d3d patch without .d3d section accepted")
 	}
 }
 
@@ -208,22 +238,13 @@ func TestLoadImageD3D(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Image.D3DVA != 0x170000 || r.Image.D3DRaw != 0x160000 || r.Image.D3DSize != 0x80000 || len(r.Image.Patches) != 4 ||
-		r.Image.Patches[0].Abs || !r.Image.Patches[1].Abs {
+	if len(r.Image.Patches) != 4 || r.Image.Patches[0].Abs || !r.Image.Patches[1].Abs {
 		t.Errorf("image: %+v", r.Image)
 	}
-	if r, err = load(""); err != nil || r.Image.D3DSize != 0 { // today's image.tsv: no d3d_* rows yet
+	if r, err = load(""); err != nil {
 		t.Errorf("no d3d rows: %+v, %v", r.Image, err)
 	}
-	for name, extra := range map[string]string{
-		"raw without va":  "d3d_raw\t0x160000\n",
-		"va without size": "d3d_va\t0x170000\nd3d_raw\t0x160000\n",
-		"size zero":       "d3d_va\t0x170000\nd3d_raw\t0x160000\nd3d_size\t0\n",
-		".d3d in .text":   "d3d_va\t0x160000\nd3d_raw\t0x150000\nd3d_size\t0x10000\n",
-		"unknown d3d key": "d3d_foo\t1\n",
-	} {
-		if _, err := load(extra); err == nil {
-			t.Errorf("%s accepted", name)
-		}
+	if _, err := load("d3d_foo\t1\n"); err == nil {
+		t.Error("unknown d3d key accepted")
 	}
 }
