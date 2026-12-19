@@ -78,20 +78,21 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_stub = {
     g_h7_epwd_dsp_stub_words
 };
 
-/* Slice 1c minimal 24-bit DSP56300 microprogram loop skeleton:
+/* Slice 1c validate-only 24-bit DSP56300 microprogram loop skeleton:
  *   P:$0000: 0x000000  NOP           (entry alignment / pipeline settle)
  *   P:$0001: 0x000086  WAIT          (low-power wait for next EP interrupt/tick)
  *   P:$0002: 0x0C0000  JMP $0000     (12-bit short-abs loop back to entry)
  *   P:$0003: 0x000000  NOP           (delay / guard word)
  * CRC-32 (4 B LE per word): 0x1483412E.
- * Live SRAM upload stays gated behind ep_wd_dsp_live_en (default 0) until
- * hardware stereo/5.1 audio verification signs off live mailbox-poll words. */
+ * Flags == 0u (validate-only): no MCPX APU EP SRAM MMIO uploader exists in Slice 1c.
+ * Real SRAM upload + mailbox-poll DSP56300 program is deferred to Slice 1d behind
+ * the owner 5.1 AC3 audio gate. */
 static const u32 g_h7_epwd_dsp_prog_words[4] = { 0x000000u, 0x000086u, 0x0C0000u, 0x000000u };
 static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_prog = {
     H7_EPWD_DSP_MAGIC,
     H7_EPWD_DSP_VERSION,
     4u,
-    H7_EPWD_DSP_FLAG_LIVE_OK,
+    0u,
     0x1483412Eu,
     0u,
     g_h7_epwd_dsp_prog_words

@@ -224,6 +224,7 @@ u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
                        u32 ac3_active, u32 apu_busy_mask, u32 now_ms)
 {
     if (!m) return 0u;
+    if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u; /* preserve FIRED latch until boot_check */
     if (!ep_wd_dsp_check_ac3_safe(ac3_active, apu_busy_mask)) {
         ep_wd_init(m, 1u, now_ms);
         g_h7_epwd_stat.ac3_skips++;
@@ -248,18 +249,20 @@ u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
     }
     ep_wd_init(m, 0u, now_ms);
     g_h7_epwd_stat.dsp_loaded = 1u;
-    g_h7_epwd_stat.dsp_live_ok = (dsp->flags & H7_EPWD_DSP_FLAG_LIVE_OK) ? 1u : 0u;
+    g_h7_epwd_stat.dsp_live_ok = 0u; /* Slice 1c is validate-only; no APU SRAM uploader exists yet */
     ep_wd_stat_sync(m);
     return 1u;
 }
 
-/* Slice 1c: gated DSP SRAM upload path. Never writes APU SRAM unless ep_wd_en,
- * ep_wd_dsp_live_en, ac3_safe, and header validation (incl. CRC-32 + 24-bit words)
- * all succeed. Hardware MMIO write stays off until stereo/5.1 audio gate signs off. */
+/* Slice 1c: gated DSP validation skeleton (validate-only; no APU SRAM MMIO write).
+ * Real MCPX APU EP SRAM upload + mailbox-poll DSP56300 program is deferred to Slice 1d
+ * behind the owner 5.1 AC3 audio gate. Preserves EPWD_ST_FIRED latch unconditionally. */
 u32 ep_wd_dsp_try_load(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
                        u32 ac3_active, u32 apu_busy_mask, u32 now_ms)
 {
-    if (!m || !ep_wd_en || !ep_wd_dsp_live_en) return 0u;
+    if (!m) return 0u;
+    if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u; /* preserve FIRED latch until boot_check */
+    if (!ep_wd_en || !ep_wd_dsp_live_en) return 0u;
     if (!ep_wd_dsp_check_ac3_safe(ac3_active, apu_busy_mask)) {
         ep_wd_init(m, 1u, now_ms);
         g_h7_epwd_stat.ac3_skips++;
@@ -269,7 +272,7 @@ u32 ep_wd_dsp_try_load(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
         return 0u;
     }
     if (!ep_wd_arm_with_dsp(m, dsp, ac3_active, apu_busy_mask, now_ms)) return 0u;
-    g_h7_epwd_stat.dsp_loads++;
+    g_h7_epwd_stat.dsp_validated++;
     ep_wd_stat_sync(m);
     return 1u;
 }
@@ -298,6 +301,25 @@ u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req
         g_h7_epwd_stat.self_resets++;
     }
     return 1u;
+}
+
+/* Per-frame poll-before-pet helper (#763 PR #1082 R2): captures active timeout_ms
+ * from mailbox state before polling so PAUSED uses 30 s and ARMED uses 5 s.
+ * Only pets when the timeout poll did not fire. */
+u32 ep_wd_service_tick(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 ac3_active,
+                       u32 now_ms, u32 *out_timeout_ms, u32 *out_reset_req)
+{
+    u32 to_ms;
+    if (out_timeout_ms) *out_timeout_ms = 0u;
+    if (out_reset_req) *out_reset_req = 0u;
+    if (!m || !ep_wd_en) return 0u;
+    to_ms = (m->ep_state == EPWD_ST_PAUSED) ? H7_EPWD_LOAD_TIMEOUT_MS : H7_EPWD_TIMEOUT_MS;
+    if (ep_wd_poll_timeout(m, now_ms, out_reset_req)) {
+        if (out_timeout_ms) *out_timeout_ms = to_ms;
+        return 1u;
+    }
+    ep_wd_frame_tick(frame, stage, ac3_active, now_ms);
+    return 0u;
 }
 
 #endif /* TELEM */

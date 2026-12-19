@@ -33,6 +33,7 @@
 #define RL_CRUMB_L5     5u
 #define RL_CRUMB_KEXEC  6u
 #define RL_CRUMB_EPWD   7u
+#define RL_CRUMB_FRAME  8u
 #include "ep_wd.c"
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
@@ -161,20 +162,26 @@ void rl_ep_wd_map_load(u32 start)
     if (start) ep_wd_pause_load(rl_now_ms());
     else ep_wd_resume_arm(rl_now_ms());
 }
-void rl_service(void)
+/* Unconditional per-Present watchdog tick (#763 PR #1082 R2): poll BEFORE petting
+ * and preserve active timeout_ms (PAUSED -> 30 s, ARMED -> 5 s) on self-reset. */
+void rl_ep_wd_tick(u32 frame)
 {
-    u32 ew_now = rl_now_ms(), ew_rst = 0u;
-    ep_wd_frame_tick(0u, RL_CRUMB_REQ, ep_wd_ac3_active, ew_now);
-    if (ep_wd_poll_timeout(&g_h7_epwd_mb, ew_now, &ew_rst) && ew_rst) {
+    u32 ew_now, ew_to = 0u, ew_rst = 0u;
+    if (!ep_wd_en) return;
+    ew_now = rl_now_ms();
+    if (ep_wd_service_tick(&g_h7_epwd_mb, frame, RL_CRUMB_FRAME, ep_wd_ac3_active, ew_now, &ew_to, &ew_rst) && ew_rst) {
         h7_crumb_push(ew_now, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, g_h7_epwd_mb.fired_seq, g_h7_epwd_mb.fired_frame);
         rl_seal_record(RL_CRUMB_EPWD, g_h7_epwd_mb.fired_stage, rl_stk_in[1], rl_shell_mode);
         g_h7_crash_record.telem[H7_TELEM_FRAME] = g_h7_epwd_mb.fired_frame;
         g_h7_crash_record.wd_last_kick_ms = g_h7_epwd_mb.last_kick_ms;
-        g_h7_crash_record.wd_deadline_ms = g_h7_epwd_mb.last_kick_ms + H7_EPWD_TIMEOUT_MS;
-        g_h7_crash_record.wd_period_ms = H7_EPWD_TIMEOUT_MS;
+        g_h7_crash_record.wd_deadline_ms = g_h7_epwd_mb.last_kick_ms + ew_to;
+        g_h7_crash_record.wd_period_ms = ew_to;
         h7_crash_seal(&g_h7_crash_record);
         rl_kexec();
     }
+}
+void rl_service(void)
+{
     if (rl_prepare()) rl_kexec();
 }
 static void __attribute__((noreturn)) rl_kexec(void)

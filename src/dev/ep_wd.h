@@ -76,9 +76,9 @@ struct h7_epwd_status {
     u32 faults;       /* watchdog timeout fault count */
     u32 ac3_skips;    /* fail-closed AC3_SKIP count */
     u32 dsp_loaded;   /* 1 when a validated DSP header was accepted */
-    u32 dsp_live_ok;  /* 1 only when H7_EPWD_DSP_FLAG_LIVE_OK was accepted */
-    u32 dsp_loads;    /* accepted live-gated DSP load attempts */
-    u32 self_resets;  /* self-reset triggers latched after timeout */
+    u32 dsp_live_ok;   /* always 0 until Slice 1d APU SRAM uploader exists */
+    u32 dsp_validated; /* accepted validate-only DSP header checks */
+    u32 self_resets;   /* self-reset triggers latched after timeout */
 };
 
 extern struct h7_epwd_mailbox g_h7_epwd_mb;
@@ -105,6 +105,8 @@ u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
 u32 ep_wd_dsp_try_load(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
                        u32 ac3_active, u32 apu_busy_mask, u32 now_ms);
 u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req);
+u32 ep_wd_service_tick(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 ac3_active,
+                       u32 now_ms, u32 *out_timeout_ms, u32 *out_reset_req);
 
 #endif /* H7_EP_WD_H */
 #endif /* TELEM */

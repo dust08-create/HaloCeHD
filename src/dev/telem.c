@@ -747,6 +747,7 @@ void seam_frame(void);                    /* seam.c : SEAM's telem part: span re
 void dv_avail_sample(void);
 extern u32 rl_req, rl_shell_mode, rl_shell_ticks; /* src/dev/rl.c (#764, #763 L5) */
 void rl_service(void);
+void rl_ep_wd_tick(u32 frame);
 void telem_net_tick(void)
 { DEV_SCOPE();
     telem_presents++;
@@ -780,6 +781,7 @@ void telem_net_tick(void)
     gown_frame();                                 /* CHECK mode frame scan / counters */
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
+    rl_ep_wd_tick(telem_presents);                /* #763 PR #1082 R2: unconditional per-Present poll-before-pet tick */
     if (rl_req) rl_service();                     /* #764: quick relaunch / register snapshot request (rl.c; a relaunch does not return) */
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
