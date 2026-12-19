@@ -463,6 +463,97 @@ int main(void) {
                 ep_wd_dsp_live_en = 0;
         }
 
+	/* 17. Slice 2b PR A: co-host zero caves + overlay fingerprint (read-only) */
+	{
+		static u32 pram[H7_EPWD_COHOST_PRAM_WORDS];
+		static u32 xcave[H7_EPWD_COHOST_X_WORDS];
+		struct h7_epwd_cohost_desc descs[2];
+		const struct h7_epwd_cohost_desc *hit;
+		u32 i, nz = 0xFFFFu, crc0;
+		eq("co_p_base", H7_EPWD_COHOST_P_BASE, 0x012Eu);
+		eq("co_p_words", H7_EPWD_COHOST_P_WORDS, 82u);
+		eq("co_x_base", H7_EPWD_COHOST_X_BASE, 0x0FC0u);
+		eq("co_x_words", H7_EPWD_COHOST_X_WORDS, 64u);
+		eq("co_desc_sz", (u32)sizeof descs[0], 16u);
+		eq("co_live_en", ep_wd_dsp_live_en, 0u);
+		eq("co_prog_flags", g_h7_epwd_dsp_prog.flags, 0u);
+		for (i = 0u; i < H7_EPWD_COHOST_PRAM_WORDS; i++)
+			pram[i] = ((i * 0x9E37u) + 0x123u) & H7_EPWD_COHOST_WORD_MASK;
+		memset(pram + H7_EPWD_COHOST_P_BASE, 0,
+		       H7_EPWD_COHOST_P_WORDS * sizeof(u32));
+		memset(xcave, 0, sizeof xcave);
+		/* Clean caves pass; pre-written X_MAGIC passes; high bits masked. */
+		eq("co_clean", ep_wd_verify_zero_caves(pram + H7_EPWD_COHOST_P_BASE, xcave, &nz), 1u);
+		eq("co_clean_nz", nz, 0u);
+		xcave[H7_EPWD_COHOST_X_MAILBOX_OFF] = H7_EPWD_X_MAGIC_VAL;
+		eq("co_magic", ep_wd_verify_zero_caves(pram + H7_EPWD_COHOST_P_BASE, xcave, &nz), 1u);
+		eq("co_magic_nz", nz, 0u);
+		xcave[H7_EPWD_COHOST_X_MAILBOX_OFF] = 0u;
+		pram[H7_EPWD_COHOST_P_BASE] = 0xFF000000u;
+		eq("co_masked", ep_wd_verify_zero_caves(pram + H7_EPWD_COHOST_P_BASE, xcave, &nz), 1u);
+		pram[H7_EPWD_COHOST_P_BASE] = 0u;
+		/* One non-zero word in either cave fails closed with its count. */
+		pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_P_WORDS - 1u] = 1u;
+		eq("co_p_dirty", ep_wd_verify_zero_caves(pram + H7_EPWD_COHOST_P_BASE, xcave, &nz), 0u);
+		eq("co_p_dirty_nz", nz, 1u);
+		pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_P_WORDS - 1u] = 0u;
+		xcave[H7_EPWD_COHOST_X_OVERLAY_OFF] = H7_EPWD_OVERLAY_AC3_51;
+		eq("co_x_dirty", ep_wd_verify_zero_caves(pram + H7_EPWD_COHOST_P_BASE, xcave, &nz), 0u);
+		eq("co_x_dirty_nz", nz, 1u);
+		xcave[H7_EPWD_COHOST_X_OVERLAY_OFF] = 0u;
+		eq("co_null", ep_wd_verify_zero_caves(0, xcave, &nz), 0u);
+		eq("co_null_nz", nz, H7_EPWD_COHOST_P_WORDS + H7_EPWD_COHOST_X_WORDS);
+		/* CRC excludes cave + hook words, but nothing else. */
+		crc0 = ep_wd_crc32_pram_excl(pram, H7_EPWD_COHOST_P_BASE,
+			H7_EPWD_COHOST_P_WORDS, 0x200u, 1u);
+		pram[H7_EPWD_COHOST_P_BASE + 3u] ^= 0xABCDEu;
+		pram[0x200u] ^= 0x12345u;
+		eq("co_crc_excl", ep_wd_crc32_pram_excl(pram, H7_EPWD_COHOST_P_BASE,
+			H7_EPWD_COHOST_P_WORDS, 0x200u, 1u), crc0);
+		pram[H7_EPWD_COHOST_P_BASE + 3u] ^= 0xABCDEu;
+		pram[0x201u] ^= 1u;
+		eq("co_crc_outside", ep_wd_crc32_pram_excl(pram, H7_EPWD_COHOST_P_BASE,
+			H7_EPWD_COHOST_P_WORDS, 0x200u, 1u) != crc0, 1u);
+		pram[0x201u] ^= 1u;
+		eq("co_crc_null", ep_wd_crc32_pram_excl(0, 0u, 0u, 0u, 0u), 0u);
+		/* Fingerprint: Stereo image matches Stereo, not 5.1. */
+		memset(descs, 0, sizeof descs);
+		descs[0].overlay_id = H7_EPWD_OVERLAY_STEREO;
+		descs[0].hook_word_off = 0x200u;
+		descs[0].orig_word_len = 1u;
+		descs[0].crc32_expected = crc0;
+		descs[0].orig_crc32 = ep_wd_dsp_words_crc32(&pram[0x200u], 1u);
+		descs[1].overlay_id = H7_EPWD_OVERLAY_AC3_51;
+		descs[1].hook_word_off = 0x300u;
+		descs[1].orig_word_len = 2u;
+		descs[1].crc32_expected = crc0 ^ 1u; /* some other (5.1) image */
+		descs[1].orig_crc32 = ep_wd_dsp_words_crc32(&pram[0x300u], 2u);
+		ep_wd_set_mmio_hooks(fake_rd, fake_wr);
+		fake_reset();
+		hit = ep_wd_fingerprint_overlay(pram, xcave, descs, 2u);
+		eq("co_fp_stereo", hit ? hit->overlay_id : 0u, H7_EPWD_OVERLAY_STEREO);
+		eq("co_fp_no_writes", fake_mmio_writes, 0u);
+		/* Unknown overlay (one word outside cave/hook changed) -> NULL. */
+		pram[0x10u] ^= 1u;
+		eq("co_fp_unknown", ep_wd_fingerprint_overlay(pram, xcave, descs, 2u) != 0, 0u);
+		/* Same image described as the 5.1 descriptor -> 5.1 match. */
+		descs[1].crc32_expected = ep_wd_crc32_pram_excl(pram,
+			H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS, 0x300u, 2u);
+		hit = ep_wd_fingerprint_overlay(pram, xcave, descs, 2u);
+		eq("co_fp_ac3", hit ? hit->overlay_id : 0u, H7_EPWD_OVERLAY_AC3_51);
+		/* Non-zero cave fails closed even though the CRC still matches. */
+		pram[H7_EPWD_COHOST_P_BASE] = 7u;
+		eq("co_fp_dirty_cave", ep_wd_fingerprint_overlay(pram, xcave, descs, 2u) != 0, 0u);
+		pram[H7_EPWD_COHOST_P_BASE] = 0u;
+		/* Unpopulated / malformed descriptors and empty tables -> NULL. */
+		descs[1].crc32_expected = 0u;
+		eq("co_fp_unpopulated", ep_wd_fingerprint_overlay(pram, xcave, descs, 2u) != 0, 0u);
+		eq("co_fp_empty", ep_wd_fingerprint_overlay(pram, xcave, descs, 0u) != 0, 0u);
+		eq("co_fp_null", ep_wd_fingerprint_overlay(0, xcave, descs, 2u) != 0, 0u);
+		eq("co_fp_no_writes2", fake_mmio_writes, 0u);
+		ep_wd_set_mmio_hooks(0, 0);
+	}
+
 	if (!fails) printf("TEST_EP_WD OK\n");
 	return fails ? 1 : 0;
 }
