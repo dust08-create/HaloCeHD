@@ -17,7 +17,7 @@
 
 #define UI_TAGS         983u            /* tags of ui.map (UI_TAG_COUNT) */
 #define UI_SCRATCH      0x40000u        /* the scratch block (256 KB: injected tags + >=16 KB tail for sv_scan/sv_imp) */
-#define UI_HELP_POOL    16384u          /* stock-zlib pool for the help inflate: state + 4 KB window (wbits -12), bump-allocated, reset per build */
+#define UI_HELP_POOL    32768u          /* stock-zlib 1.1.3 bump pool: hufts (~11.5 KB) + 4 KB window (wbits -12) + states (>16 KB) */
 #define UI_HELP_RESERVE (((UI_HELP_LEN + 3u) & ~3u) + UI_HELP_POOL)   /* top of scratch: inflated help + pool, dead after ui_build (the tail sv_scan uses) */
 #define UI_SALT         0xF000u         /* TAG_SALT */
 #define UI_DEF          0x3ECu          /* DEF_SIZE */
