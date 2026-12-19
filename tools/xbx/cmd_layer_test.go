@@ -16,6 +16,8 @@ import (
 // Command-layer tests: the real commands (realMain: flags, seat, symbols, exit codes, output) run
 // the real client over loopback against the fake console. Nothing the tests check is stubbed.
 
+var loop = net.IPv4(127, 0, 0, 1)
+
 type cmdEnv struct {
 	t      *testing.T
 	f      *fakeXL
