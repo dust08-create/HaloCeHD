@@ -553,4 +553,106 @@ const struct h7_epwd_cohost_desc *ep_wd_fingerprint_overlay(
     return NULL;
 }
 
+/* Slice 2b PR C (#763): atomic co-host splice + X_EP_TICKS verify + rollback.
+ * Strictly gated behind ep_wd_en && ep_wd_dsp_live_en (both default 0).
+ * Reads/writes EP MMIO exclusively through ep_wd_reg_read / ep_wd_reg_write.
+ * Any pre-flight failure returns 0 with zero writes; stalled X_EP_TICKS rolls
+ * back original hook word(s), zeroes P:$012E..$017F, releases EPRST=3, and
+ * latches read-only fallback (dsp_live_ok = 0). */
+static u32 s_epwd_cohost_pram[H7_EPWD_COHOST_PRAM_WORDS];
+
+u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
+                        const struct h7_epwd_cohost_desc *descs, u32 desc_count,
+                        const struct h7_epwd_dsp_hdr *prog,
+                        u32 timeout_iters, u32 max_tick_polls, u32 now_ms)
+{
+    u32 x_cave[H7_EPWD_COHOST_X_WORDS];
+    u32 orig_w[2] = { 0u, 0u };
+    const struct h7_epwd_cohost_desc *d;
+    u32 base = ep_wd_ep_base;
+    u32 eprst, i, ticks = 0u;
+    u32 polls = max_tick_polls ? max_tick_polls : 1u;
+    u32 to_iters = timeout_iters ? timeout_iters : H7_EPWD_DEFAULT_TIMEOUT_ITERS;
+    u32 ret_target, jmp_word;
+
+    if (!m || !descs || !desc_count || !prog) return 0u;
+    if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u;
+    if (!ep_wd_en || !ep_wd_dsp_live_en) return 0u;
+    if (!ep_wd_dsp_validate_ex(prog, ep_wd_dsp_live_en) ||
+        !(prog->flags & H7_EPWD_DSP_FLAG_LIVE_OK)) return 0u;
+    if (prog->word_count != H7_EPWD_COHOST_PROG_WORDS ||
+        prog->words[H7_EPWD_COHOST_RET_JMP_OFF] != 0x0AF080u)
+        return 0u;
+
+    /* Pre-flight (read-only): require EPRST == 3 (running), zero caves, overlay match. */
+    eprst = ep_wd_reg_read(base + H7_EPWD_EP_RST_OFF);
+    if ((eprst & H7_EPWD_EPRST_RUN) != H7_EPWD_EPRST_RUN) return 0u;
+    for (i = 0u; i < H7_EPWD_COHOST_PRAM_WORDS; i++)
+        s_epwd_cohost_pram[i] = ep_wd_reg_read(base + H7_EPWD_EP_PMEM_OFF + i * 4u);
+    for (i = 0u; i < H7_EPWD_COHOST_X_WORDS; i++)
+        x_cave[i] = ep_wd_reg_read(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + i) * 4u);
+    if (!ep_wd_verify_zero_caves(s_epwd_cohost_pram + H7_EPWD_COHOST_P_BASE, x_cave, NULL))
+        return 0u;
+    d = ep_wd_fingerprint_overlay(s_epwd_cohost_pram, x_cave, descs, desc_count);
+    if (!d) return 0u;
+    for (i = 0u; i < d->orig_word_len; i++)
+        orig_w[i] = s_epwd_cohost_pram[d->hook_word_off + i];
+
+    /* Atomic splice: halt -> write X mailbox + P cave + trampoline -> release. */
+    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_MAGIC) * 4u, H7_EPWD_X_MAGIC_VAL);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_HOST_SEQ) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_LAST_SEQ) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_EP_TICKS) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_COUNTDOWN) * 4u, to_iters);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_TIMEOUT_ITERS) * 4u, to_iters);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_FAULT_FLAG) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_FAULT_SEQ) * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_COHOST_X_OVERLAY_OFF) * 4u, d->overlay_id);
+
+    ret_target = ((u32)d->hook_word_off + d->orig_word_len) & H7_EPWD_COHOST_WORD_MASK;
+    for (i = 0u; i < prog->word_count; i++) {
+        u32 w = (i == H7_EPWD_COHOST_RET_PATCH_OFF) ? ret_target : (prog->words[i] & H7_EPWD_COHOST_WORD_MASK);
+        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + i) * 4u, w);
+    }
+
+    jmp_word = 0x0C0000u | (H7_EPWD_COHOST_P_BASE & 0x0FFFu); /* 1-word jmp $012E */
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + d->hook_word_off * 4u, jmp_word);
+    if (d->orig_word_len == 2u)
+        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (d->hook_word_off + 1u) * 4u, 0x000000u); /* nop */
+
+    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
+
+    /* Verify X_EP_TICKS advances; rollback cleanly if stalled. */
+    for (i = 0u; i < polls; i++) {
+        ticks = ep_wd_reg_read(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_EP_TICKS) * 4u);
+        if (ticks != 0u) break;
+    }
+    if (ticks == 0u) {
+        ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
+        for (i = 0u; i < d->orig_word_len; i++)
+            ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (d->hook_word_off + i) * 4u, orig_w[i] & H7_EPWD_COHOST_WORD_MASK);
+        for (i = 0u; i < H7_EPWD_COHOST_P_WORDS; i++)
+            ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + i) * 4u, 0u);
+        for (i = 0u; i < H7_EPWD_COHOST_X_WORDS; i++)
+            ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + i) * 4u, 0u);
+        ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
+        ep_wd_disarm_mb(m);
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+
+    ep_wd_init(m, 0u, now_ms);
+    m->ep_ticks = ticks;
+    ep_wd_seal(m);
+    g_h7_epwd_stat.dsp_loaded = 1u;
+    g_h7_epwd_stat.dsp_live_ok = 1u;
+    g_h7_epwd_stat.dsp_validated++;
+    g_h7_epwd_stat.dsp_loads++;
+    ep_wd_stat_sync(m);
+    return 1u;
+}
+
 #endif /* TELEM */

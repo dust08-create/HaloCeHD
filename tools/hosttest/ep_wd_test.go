@@ -26,6 +26,31 @@ static int fails;
 static u32 fake_epsaddr, fake_epfaddr, fake_epofbase0, fake_epofcur0, fake_eprst;
 static u32 fake_ep_xmem[16], fake_ep_pmem[64];
 static u32 fake_mmio_writes, fake_tick_auto, fake_first_rst_wr, fake_rst_wr_seen;
+static u32 coh_pram[H7_EPWD_COHOST_PRAM_WORDS];
+static u32 coh_xram[H7_EPWD_COHOST_PRAM_WORDS];
+static u32 coh_eprst, coh_writes, coh_tick_auto;
+static u32 coh_rd(u32 addr) {
+	if (addr == H7_EPWD_EP_BASE + H7_EPWD_EP_RST_OFF) return coh_eprst;
+	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF + H7_EPWD_COHOST_PRAM_WORDS * 4u)
+		return coh_pram[(addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF)) / 4u];
+	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF + H7_EPWD_COHOST_PRAM_WORDS * 4u) {
+		u32 idx = (addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF)) / 4u;
+		if (idx == H7_EPWD_COHOST_X_BASE + H7_EPWD_X_EP_TICKS && coh_tick_auto && coh_eprst == H7_EPWD_EPRST_RUN && coh_xram[H7_EPWD_COHOST_X_BASE + H7_EPWD_X_MAGIC] == H7_EPWD_X_MAGIC_VAL)
+			coh_xram[idx]++;
+		return coh_xram[idx];
+	}
+	return 0u;
+}
+static void coh_wr(u32 addr, u32 val) {
+	coh_writes++;
+	if (addr == H7_EPWD_EP_BASE + H7_EPWD_EP_RST_OFF) { coh_eprst = val; return; }
+	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF + H7_EPWD_COHOST_PRAM_WORDS * 4u) {
+		coh_pram[(addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF)) / 4u] = val;
+		return;
+	}
+	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF + H7_EPWD_COHOST_PRAM_WORDS * 4u)
+		coh_xram[(addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF)) / 4u] = val;
+}
 static u32 fake_rd(u32 addr) {
 	if (addr == H7_EPWD_APU_BASE + H7_EPWD_REG_EPSADDR) return fake_epsaddr;
 	if (addr == H7_EPWD_APU_BASE + H7_EPWD_REG_EPFADDR) return fake_epfaddr;
@@ -667,6 +692,97 @@ int main(void) {
 				eq("coh_p2_fseq", xmem[H7_EPWD_X_FAULT_SEQ], 7u);
 			}
 		}
+	}
+
+	/* 19. Slice 2b PR C: atomic co-host splice + tick verify + rollback */
+	{
+		struct h7_epwd_cohost_desc d;
+		u32 i, hook = 0x0050u, orig0 = 0x112233u, orig1 = 0x445566u, orig_words[2];
+		struct h7_epwd_dsp_hdr coh_prog = g_h7_epwd_cohost_prog;
+		coh_prog.flags = H7_EPWD_DSP_FLAG_LIVE_OK;
+		orig_words[0] = orig0; orig_words[1] = orig1;
+		memset(coh_pram, 0, sizeof coh_pram);
+		memset(coh_xram, 0, sizeof coh_xram);
+		for (i = 0u; i < H7_EPWD_COHOST_PRAM_WORDS; i++) {
+			if (i < H7_EPWD_COHOST_P_BASE || i >= H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_P_WORDS)
+				coh_pram[i] = (0x010000u + i) & H7_EPWD_COHOST_WORD_MASK;
+		}
+		coh_pram[hook] = orig0;
+		coh_pram[hook + 1u] = orig1;
+		d.overlay_id = H7_EPWD_OVERLAY_AC3_51;
+		d.hook_word_off = (u16)hook;
+		d.orig_word_len = 2u;
+		d.crc32_expected = ep_wd_crc32_pram_excl(coh_pram, H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS, hook, 2u);
+		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 2u);
+
+		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
+		coh_eprst = H7_EPWD_EPRST_RUN;
+		coh_writes = 0u; coh_tick_auto = 1u;
+
+		/* 19a. Default gates off -> 0 writes */
+		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
+		ep_wd_init(&mb, 0u, 100u);
+		eq("prc_gated_off", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("prc_gated_w0", coh_writes, 0u);
+
+		/* 19a2. Shipped flags=0 prog refused even with live_en=1 -> 0 writes */
+		ep_wd_en = 1u; ep_wd_dsp_live_en = 1u;
+		eq("prc_flags0_fail", ep_wd_cohost_splice(&mb, &d, 1u, &g_h7_epwd_cohost_prog, 0x100u, 4u, 200u), 0u);
+		eq("prc_flags0_w0", coh_writes, 0u);
+
+		/* 19b. EPRST != 3 (halted / partial reset) -> fail closed, 0 writes */
+		coh_eprst = H7_EPWD_EPRST_HALT;
+		eq("prc_halt_fail", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("prc_halt_w0", coh_writes, 0u);
+		coh_eprst = H7_EPWD_EPRST_RST; /* partial reset */
+		eq("prc_part_fail", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("prc_part_w0", coh_writes, 0u);
+
+		/* 19c. Non-zero P cave -> fail closed, 0 writes */
+		coh_eprst = H7_EPWD_EPRST_RUN;
+		coh_pram[H7_EPWD_COHOST_P_BASE + 10u] = 0x000001u;
+		eq("prc_dirty_fail", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("prc_dirty_w0", coh_writes, 0u);
+		coh_pram[H7_EPWD_COHOST_P_BASE + 10u] = 0u;
+
+		/* 19d. Unknown overlay -> fail closed, 0 writes */
+		d.crc32_expected ^= 1u;
+		eq("prc_ovl_fail", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("prc_ovl_w0", coh_writes, 0u);
+		d.crc32_expected ^= 1u;
+
+		/* 19e. Stalled X_EP_TICKS -> rollback hook + zero P+X caves + release EPRST=3 + read-only fallback */
+		coh_tick_auto = 0u; coh_writes = 0u;
+		memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+		eq("prc_stall_ret", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x200u, 3u, 300u), 0u);
+		eq("prc_stall_eprst", coh_eprst, H7_EPWD_EPRST_RUN);
+		eq("prc_stall_hk0", coh_pram[hook], orig0);
+		eq("prc_stall_hk1", coh_pram[hook + 1u], orig1);
+		for (i = 0u; i < H7_EPWD_COHOST_P_WORDS; i++)
+			eq("prc_stall_cz", coh_pram[H7_EPWD_COHOST_P_BASE + i], 0u);
+		for (i = 0u; i < H7_EPWD_COHOST_X_WORDS; i++)
+			eq("prc_stall_xz", coh_xram[H7_EPWD_COHOST_X_BASE + i], 0u);
+		eq("prc_stall_live0", g_h7_epwd_stat.dsp_live_ok, 0u);
+		eq("prc_stall_st", mb.ep_state, EPWD_ST_IDLE);
+
+		/* 19f. Retry after rollback succeeds WITHOUT manual memset (proves clean rollback) */
+		coh_tick_auto = 1u; coh_writes = 0u;
+		memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+		eq("prc_ok_ret", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x345u, 4u, 400u), 1u);
+		eq("prc_ok_eprst", coh_eprst, H7_EPWD_EPRST_RUN);
+		eq("prc_ok_magic", coh_xram[H7_EPWD_COHOST_X_BASE + H7_EPWD_X_MAGIC], H7_EPWD_X_MAGIC_VAL);
+		eq("prc_ok_to", coh_xram[H7_EPWD_COHOST_X_BASE + H7_EPWD_X_TIMEOUT_ITERS], 0x345u);
+		eq("prc_ok_ovl", coh_xram[H7_EPWD_COHOST_X_BASE + H7_EPWD_COHOST_X_OVERLAY_OFF], H7_EPWD_OVERLAY_AC3_51);
+		eq("prc_ok_jmp", coh_pram[hook], 0x0C0000u | H7_EPWD_COHOST_P_BASE);
+		eq("prc_ok_nop", coh_pram[hook + 1u], 0x000000u);
+		eq("prc_ok_patch", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_PATCH_OFF], hook + 2u);
+		eq("prc_ok_live1", g_h7_epwd_stat.dsp_live_ok, 1u);
+		eq("prc_ok_loads", g_h7_epwd_stat.dsp_loads, 1u);
+		eq("prc_ok_ticks", mb.ep_ticks, 1u);
+
+		/* 19g. Restore defaults */
+		ep_wd_set_mmio_hooks(NULL, NULL);
+		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
 	}
 
 	if (!fails) printf("TEST_EP_WD OK\n");
