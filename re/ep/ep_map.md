@@ -307,3 +307,21 @@ Prose and summary measurements only (zero stock Dolby/Microsoft microcode bytes)
 - **Never poke `EPRST = 0` over Wi-Fi** (desyncs the 5.1 AC3 decoder and requires a cold power-cycle).
 - **Boot ROM overwrite warning (§2):** `EPRST = 0 -> 3` runs the EP boot ROM, which copies scratch words `0..0x7FF` into `P:0..0x7FF`, overwriting live-patched `P:$012E..$017F` caves and trampolines. This explains why live `EPRST = 0 -> 3` splice tests rolled back cleanly with `P_EP_TICKS == 0`.
 - **Verified 1-word hook sites:** `P:$002B` (`P7 += 1`, 187.5 Hz frame loop) and `P:$0008` (reset entry) are verified 1-word, non-branch, non-PC-relative, non-SR/stack instructions identical across Stereo and 5.1 AC3 snapshots. Lock-free single-word splice at `P:$002B` (without touching `EPRST`) is verified live on silicon (`31,254` ticks, owner 5.1 AC3 listen PASS, stall latch PASS).
+
+### GP vs EP Real-Silicon Comparison (2026-12-19, #763)
+
+Measured live on retail Xbox silicon using a non-blocking `rts`-returning trampoline at `GP P:0x0164` (immediately after `X:` SOF ack; `5,744` clean ticks, 8/8 samples locked, zero jitter, restored & wiped with zero audio break).
+
+| Property | GP (`0xFE830000`) | EP (`0xFE850000`) | Notes / Ratio |
+| --- | --- | --- | --- |
+| Confirmed clock | **133.314 MHz** | **133.31 MHz** | `frame_delta` via `X:` locked at `88,874..88,878` (median `88,876`) vs EP `711,000 / 8 = 88,875` (**8:1** lockstep to 1 cycle; disproves XboxDevWiki's 160 MHz figure for both GP and EP) |
+| Core-vs-timer self-check | `rep #2000; nop` = **`2,013` ticks** (8/8, zero jitter) | Matches `0xACDA0 = 708,000` guard | ~13 cycles overhead confirms **1:1 core-to-timer ratio** (160 MHz core vs 133 MHz timer would read `~1,678`) |
+| Audio block cadence | 32 samples / `1,500 Hz` (`666.7 µs`) | 256 samples / `187.5 Hz` (`5.33 ms`) | Fixed `48 kHz` MCPX APU hardware cadence, unrelated to video FPS (1 AC-3 frame = 6 EP frames = 1,536 samples = `32 ms`) |
+| `X:` RAM | `0x0000..0x0FFF` (**4,096w**, 16 KB) + live audio window `0x1400..0x15FF` (`0xFE835000`) | `0x0000..0x0BFF` (**3,072w**, 12 KB) | **GP +33% `X:`** |
+| `Y:` RAM | `0x0000..0x07FF` (**2,048w**, 8 KB) | `0x0000..0x00FF` (**256w**, 1 KB) | **GP 8× `Y:`** |
+| `P:` RAM | `0x0000..0x0FFF` (**4,096w**, 16 KB) | `0x0000..0x0FFF` (**4,096w**, 16 KB) | GP has a zero RW cave at `P:0x0700..0x07FF` |
+| Peripherals | `GPRST=0xFE83FFFC` = `3`, SOF `X:`, timer `X:` | `EPRST`, SOF `X:`, timer `X:` | Identical polarity and offsets |
+
+### Additional GP & Recovery-Role Safety Rules
+- **Never park the GP in an infinite loop** (blocks Halo/MCPX sync and hard-locks the console; always use a returning trampoline).
+- **EP is a witness, not a recovery actuator** (`task-280` audit): EP microcode has no SMI/NMI/reset/SMBus path; APU IRQ is line 5 (masked under `cli`).
