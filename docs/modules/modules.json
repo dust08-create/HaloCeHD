@@ -20,6 +20,7 @@
     "src/asm/52_cbsp.asm"
   ],
   "geaa": [
+    "src/refl_elastic.h",
     "src/seam*.c",
     "src/seam*.h",
     "src/dev/ea_skin.c"
