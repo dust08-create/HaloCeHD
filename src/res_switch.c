@@ -150,17 +150,6 @@ static void RES_SW_ATTR res_sw_load_pp(const struct res_sw_ctx *c)
 
 #define RES_GPU_IDLE_TSC_CAP 73300000u /* 100 ms at 733 MHz */
 
-static inline u32 RES_SW_ATTR res_rdtsc32(void)
-{
-#if defined(__i386__) || defined(__x86_64__)
-    u32 lo;
-    __asm__ volatile("rdtsc" : "=a"(lo) :: "edx");
-    return lo;
-#else
-    return 0u;
-#endif
-}
-
 /* Flush + wait until the GPU fetched everything (Put == Get), bounded to 100 ms.
  * Returns 1 when idle, 0 on timeout (caller aborts switch instead of tearing down flip chains). */
 int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
@@ -168,14 +157,14 @@ int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
     volatile u32 *dev = RES_SW_U32P(c->d3d_dev);
     u32 t0;
     c->kickoff();
-    t0 = res_rdtsc32();
+    t0 = pf_now();
     for (;;) {
         u32 put = dev[0];
         u32 regs = dev[0x2304 / 4];
         u32 get = RES_SW_U32P(regs)[0x44 / 4];
         if (((put ^ get) & 0x0FFFFFFFu) == 0)
             return 1;
-        if ((u32)(res_rdtsc32() - t0) >= RES_GPU_IDLE_TSC_CAP)
+        if ((u32)(pf_now() - t0) >= RES_GPU_IDLE_TSC_CAP)
             return 0;
         c->waitstep();
     }
