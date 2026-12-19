@@ -60,9 +60,10 @@ _Static_assert(offsetof(struct h7_epwd_mailbox, version) == 0x04, "crc start off
 _Static_assert(offsetof(struct h7_epwd_mailbox, crc32) == 0x38, "crc32 offset");
 _Static_assert(offsetof(struct h7_epwd_mailbox, reserved) == 0x3C, "reserved offset");
 
-extern u32 ep_wd_en;         /* opt-in knob (default 0) */
-extern u32 ep_wd_st;         /* mirrored enum ep_wd_state */
-extern u32 ep_wd_ac3_active; /* 1 when 5.1 AC3 output is active (fail-closed) */
+extern u32 ep_wd_en;          /* opt-in knob (default 0) */
+extern u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
+extern u32 ep_wd_st;          /* mirrored enum ep_wd_state */
+extern u32 ep_wd_ac3_active;  /* 1 when 5.1 AC3 output is active (fail-closed) */
 struct h7_epwd_status {
     u32 state;        /* enum ep_wd_state */
     u32 cmd;          /* enum ep_wd_cmd */
@@ -75,7 +76,9 @@ struct h7_epwd_status {
     u32 faults;       /* watchdog timeout fault count */
     u32 ac3_skips;    /* fail-closed AC3_SKIP count */
     u32 dsp_loaded;   /* 1 when a validated DSP header was accepted */
-    u32 dsp_live_ok;  /* 1 only when H7_EPWD_DSP_FLAG_LIVE_OK was set */
+    u32 dsp_live_ok;  /* 1 only when H7_EPWD_DSP_FLAG_LIVE_OK was accepted */
+    u32 dsp_loads;    /* accepted live-gated DSP load attempts */
+    u32 self_resets;  /* self-reset triggers latched after timeout */
 };
 
 extern struct h7_epwd_mailbox g_h7_epwd_mb;
@@ -98,6 +101,8 @@ void ep_wd_set_ac3_active(u32 ac3_active, u32 now_ms);
 void ep_wd_frame_tick(u32 frame, u32 stage, u32 ac3_active, u32 now_ms);
 void ep_wd_stat_sync(const struct h7_epwd_mailbox *m);
 u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
+                       u32 ac3_active, u32 apu_busy_mask, u32 now_ms);
+u32 ep_wd_dsp_try_load(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
                        u32 ac3_active, u32 apu_busy_mask, u32 now_ms);
 u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req);
 

@@ -3,7 +3,8 @@
 #if defined(TELEM)
 #include "ep_wd.h"
 
-u32 ep_wd_en;         /* opt-in default 0 until Slice 1b hardware probes pass */
+u32 ep_wd_en;          /* opt-in default 0 until Slice 1c hardware probes pass */
+u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
 struct h7_epwd_mailbox g_h7_epwd_mb;
@@ -85,6 +86,7 @@ void ep_wd_set_cmd(struct h7_epwd_mailbox *m, u32 cmd, u32 now_ms)
 {
     if (!m) return;
     if (m->ep_state == EPWD_ST_AC3_SKIP) return; /* fail-closed when 5.1 AC3 is active */
+    if (m->ep_state == EPWD_ST_FIRED && (cmd == EPWD_CMD_ARM || cmd == EPWD_CMD_PAUSE_LOAD)) return; /* preserve FIRED latch */
     if ((cmd == EPWD_CMD_ARM || cmd == EPWD_CMD_PAUSE_LOAD) && !ep_wd_en) return;
     m->magic = 0u;
     ep_wd_barrier();
@@ -161,6 +163,7 @@ void ep_wd_pause_load(u32 now_ms)
 
 void ep_wd_resume_arm(u32 now_ms)
 {
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
     if (ep_wd_ac3_active) {
         ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
         g_h7_epwd_stat.ac3_skips++;
@@ -178,12 +181,18 @@ void ep_wd_set_ac3_active(u32 ac3_active, u32 now_ms)
 {
     u32 norm = ac3_active ? 1u : 0u;
     ep_wd_ac3_active = norm;
-    if (norm && g_h7_epwd_mb.ep_state != EPWD_ST_AC3_SKIP) {
-        ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
-        g_h7_epwd_stat.ac3_skips++;
-        g_h7_epwd_stat.dsp_loaded = 0u;
-        g_h7_epwd_stat.dsp_live_ok = 0u;
-        ep_wd_stat_sync(&g_h7_epwd_mb);
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
+    if (norm) {
+        if (g_h7_epwd_mb.ep_state != EPWD_ST_AC3_SKIP) {
+            ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
+            g_h7_epwd_stat.ac3_skips++;
+            g_h7_epwd_stat.dsp_loaded = 0u;
+            g_h7_epwd_stat.dsp_live_ok = 0u;
+            ep_wd_stat_sync(&g_h7_epwd_mb);
+        }
+    } else if (g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP) {
+        /* PR #1082 fix: leaving 5.1 AC3 re-arms through validated arm path when enabled */
+        (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, 0u, 0u, now_ms);
     }
 }
 
@@ -230,7 +239,7 @@ u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
         ep_wd_stat_sync(m);
         return 0u;
     }
-    if (!ep_wd_dsp_validate(dsp)) {
+    if (!ep_wd_dsp_validate_ex(dsp, ep_wd_dsp_live_en)) {
         ep_wd_disarm_mb(m);
         g_h7_epwd_stat.dsp_loaded = 0u;
         g_h7_epwd_stat.dsp_live_ok = 0u;
@@ -240,6 +249,27 @@ u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
     ep_wd_init(m, 0u, now_ms);
     g_h7_epwd_stat.dsp_loaded = 1u;
     g_h7_epwd_stat.dsp_live_ok = (dsp->flags & H7_EPWD_DSP_FLAG_LIVE_OK) ? 1u : 0u;
+    ep_wd_stat_sync(m);
+    return 1u;
+}
+
+/* Slice 1c: gated DSP SRAM upload path. Never writes APU SRAM unless ep_wd_en,
+ * ep_wd_dsp_live_en, ac3_safe, and header validation (incl. CRC-32 + 24-bit words)
+ * all succeed. Hardware MMIO write stays off until stereo/5.1 audio gate signs off. */
+u32 ep_wd_dsp_try_load(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
+                       u32 ac3_active, u32 apu_busy_mask, u32 now_ms)
+{
+    if (!m || !ep_wd_en || !ep_wd_dsp_live_en) return 0u;
+    if (!ep_wd_dsp_check_ac3_safe(ac3_active, apu_busy_mask)) {
+        ep_wd_init(m, 1u, now_ms);
+        g_h7_epwd_stat.ac3_skips++;
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+    if (!ep_wd_arm_with_dsp(m, dsp, ac3_active, apu_busy_mask, now_ms)) return 0u;
+    g_h7_epwd_stat.dsp_loads++;
     ep_wd_stat_sync(m);
     return 1u;
 }
@@ -263,7 +293,10 @@ u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req
     g_h7_epwd_stat.faults++;
     ep_wd_seal(m);
     ep_wd_stat_sync(m);
-    if (out_reset_req) *out_reset_req = 1u;
+    if (out_reset_req) {
+        *out_reset_req = 1u;
+        g_h7_epwd_stat.self_resets++;
+    }
     return 1u;
 }
 

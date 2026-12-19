@@ -163,7 +163,18 @@ void rl_ep_wd_map_load(u32 start)
 }
 void rl_service(void)
 {
-    ep_wd_frame_tick(0u, RL_CRUMB_REQ, ep_wd_ac3_active, rl_now_ms());
+    u32 ew_now = rl_now_ms(), ew_rst = 0u;
+    ep_wd_frame_tick(0u, RL_CRUMB_REQ, ep_wd_ac3_active, ew_now);
+    if (ep_wd_poll_timeout(&g_h7_epwd_mb, ew_now, &ew_rst) && ew_rst) {
+        h7_crumb_push(ew_now, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, g_h7_epwd_mb.fired_seq, g_h7_epwd_mb.fired_frame);
+        rl_seal_record(RL_CRUMB_EPWD, g_h7_epwd_mb.fired_stage, rl_stk_in[1], rl_shell_mode);
+        g_h7_crash_record.telem[H7_TELEM_FRAME] = g_h7_epwd_mb.fired_frame;
+        g_h7_crash_record.wd_last_kick_ms = g_h7_epwd_mb.last_kick_ms;
+        g_h7_crash_record.wd_deadline_ms = g_h7_epwd_mb.last_kick_ms + H7_EPWD_TIMEOUT_MS;
+        g_h7_crash_record.wd_period_ms = H7_EPWD_TIMEOUT_MS;
+        h7_crash_seal(&g_h7_crash_record);
+        rl_kexec();
+    }
     if (rl_prepare()) rl_kexec();
 }
 static void __attribute__((noreturn)) rl_kexec(void)

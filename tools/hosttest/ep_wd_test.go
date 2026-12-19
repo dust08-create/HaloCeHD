@@ -223,6 +223,47 @@ int main(void) {
                 ep_wd_resume_arm(600);
                 eq("live_ac3_refuse_resume", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
                 eq("live_ac3_cnt2", g_h7_epwd_stat.ac3_skips, 2);
+                /* PR #1082 blocker #1 fix: AC3 clearing (1 -> 0) re-arms when ep_wd_en == 1 */
+                ep_wd_set_ac3_active(0, 700);
+                eq("live_ac3_clear_rearm", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                eq("live_ac3_clear_valid", ep_wd_valid(&g_h7_epwd_mb), 1);
+        }
+
+        /* 15. Slice 1c: real DSP56300 loop prog, live gate, AC3_SKIP precedence, FIRED latch protection */
+        {
+                u32 reset_req = 0;
+                memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+                ep_wd_en = 1;
+                ep_wd_dsp_live_en = 0;
+                ep_wd_ac3_active = 0;
+                eq("s1c_prog_crc", ep_wd_dsp_words_crc32(g_h7_epwd_dsp_prog.words, g_h7_epwd_dsp_prog.word_count), g_h7_epwd_dsp_prog.crc32);
+                eq("s1c_live_gate_off", ep_wd_dsp_validate_ex(&g_h7_epwd_dsp_prog, 0), 0);
+                eq("s1c_live_gate_on", ep_wd_dsp_validate_ex(&g_h7_epwd_dsp_prog, 1), 1);
+                eq("s1c_try_load_gated", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 1000), 0);
+                eq("s1c_loads_0", g_h7_epwd_stat.dsp_loads, 0);
+
+                ep_wd_dsp_live_en = 1;
+                eq("s1c_try_load_ac3", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 1, 0, 1000), 0);
+                eq("s1c_try_load_ac3_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("s1c_try_load_busy", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 1, 1000), 0);
+                eq("s1c_try_load_busy_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("s1c_try_load_ok", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 1000), 1);
+                eq("s1c_try_load_ok_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                eq("s1c_loads_1", g_h7_epwd_stat.dsp_loads, 1);
+                eq("s1c_live_ok_set", g_h7_epwd_stat.dsp_live_ok, 1);
+
+                /* PR #1082 blocker #2 fix: timeout latches FIRED and resists pause/resume/AC3 overwrite */
+                ep_wd_frame_tick(5, 3, 0, 1500);
+                eq("s1c_fire", ep_wd_poll_timeout(&g_h7_epwd_mb, 6500, &reset_req), 1);
+                eq("s1c_fire_req", reset_req, 1);
+                eq("s1c_self_resets", g_h7_epwd_stat.self_resets, 1);
+                ep_wd_pause_load(6600);
+                eq("s1c_fired_keep_pause", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
+                ep_wd_resume_arm(6700);
+                eq("s1c_fired_keep_resume", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
+                ep_wd_set_ac3_active(1, 6800);
+                eq("s1c_fired_keep_ac3", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
+                ep_wd_dsp_live_en = 0;
         }
 
 	if (!fails) printf("TEST_EP_WD OK\n");
