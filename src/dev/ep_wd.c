@@ -9,7 +9,7 @@ volatile u32 ep_wd_cohost_req; /* poke 1 to request one co-host splice attempt (
 u32 ep_wd_cohost_rc;   /* last splice attempt: 1 = spliced + ticking, 0 = refused / rolled back */
 u32 ep_wd_cohost_live; /* 1 while a spliced co-host routine is resident in the EP overlay */
 u32 ep_wd_cohost_stage; /* last ep_wd_cohost_splice() return code (0=unrun, 1..9) */
-u32 ep_wd_cohost_site;  /* index into g_h7_epwd_cohost_sites[4] (default 0) */
+u32 ep_wd_cohost_site;  /* index into g_h7_epwd_cohost_sites[5] (default 0) */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
 u32 ep_wd_ac3_probed;
