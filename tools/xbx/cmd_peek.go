@@ -23,8 +23,8 @@ unreadable (and the exit code is 1); the others still return.
 Arguments:
   --max-len N   refuse a LEN above N (default: data/timings.tsv peek_max_len)
   --full        print every byte of a long range. Without it a range over 32 bytes prints its first 32 and says so (the --json output always has all of them).
-  --hexdump     canonical dump, 16 bytes a row: ADDR: xx xx ... |ASCII| (implies --full; --json unchanged)
-  --u32         little-endian dwords, 4 a row: ADDR: 0x........ ... (implies --full; trailing 1-3 bytes shown as bytes; --json unchanged)
+  --hexdump     16 B/row ADDR: xx ... |ASCII| (implies --full)
+  --u32         4 LE dwords/row (implies --full)
 
 Our kernel's stats block (#825): a --det-ctr dev build publishes the address of H720Stats (the kernel's data export 446, the counter block) as the variable ks_stats
 (0 on a kernel without it). Read the address, then the block:
@@ -40,11 +40,11 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			maxLen := fs.Int("max-len", 0, "longest range (0 = data/timings.tsv peek_max_len)")
 			full := fs.Bool("full", false, "print every byte of a long range (the text shows the first 32 bytes; --json always has all)")
-			hexdump := fs.Bool("hexdump", false, "canonical 16-byte rows with ASCII (implies --full)")
-			u32 := fs.Bool("u32", false, "little-endian dwords, 4 a row (implies --full)")
+			hexdump := fs.Bool("hexdump", false, "16 B/row with ASCII")
+			u32 := fs.Bool("u32", false, "4 LE dwords/row")
 			return func(c *Ctx, pos xss) int {
 				if *hexdump && *u32 {
-					return c.Refuse("bad-args", "--hexdump and --u32 are alternatives: pick one (see: xbx peek --help)")
+					return c.Refuse("bad-args", "pick one of --hexdump, --u32")
 				}
 				if len(pos) == 0 {
 					return c.Refuse("no-target", "give at least one address or symbol (see: xbx peek --help)")
@@ -149,37 +149,36 @@ Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, 
 	})
 }
 
-// peekRows renders a range as address rows: hexdump (16 B/row, ASCII gutter) or, with u32,
-// 4 little-endian dwords a row (a trailing 1-3 bytes stay bytes, never padded into a dword).
-func peekRows(addr uint32, d xbs, u32 bool) string {
+// peekRows renders address rows as hexdump (16 B/row) or LE u32 (4/row).
+func peekRows(a uint32, d xbs, u32 bool) string {
 	s := ""
 	for i := 0; i < len(d); i += 16 {
-		row, asc := d[i:min(i+16, len(d))], ""
-		s += xsp("  %08x:", addr+uint32(i))
+		r, t := d[i:min(i+16, len(d))], ""
+		s += xsp("  %08x:", a+uint32(i))
 		if u32 {
-			for j := 0; j+4 <= len(row); j += 4 {
-				s += xsp(" 0x%08x", le32(row, j))
+			j := 0
+			for ; j+4 <= len(r); j += 4 {
+				s += xsp(" 0x%08x", le32(r, j))
 			}
-			for _, b := range row[len(row)/4*4:] {
+			for _, b := range r[j:] {
 				s += xsp(" %02x", b)
 			}
 		} else {
-			for j, b := range row {
+			for j, b := range r {
 				if j == 8 {
 					s += " "
 				}
 				s += xsp(" %02x", b)
-				if b >= 0x20 && b < 0x7f {
-					asc += string(b)
-				} else {
-					asc += "."
+				if b < 32 || b > 126 {
+					b = '.'
 				}
+				t += string(b)
 			}
-			pad := (16 - len(row)) * 3
-			if len(row) <= 8 {
-				pad++
+			p := (16 - len(r)) * 3
+			if len(r) <= 8 {
+				p++
 			}
-			s += xsp("%*s |%s|", pad, "", asc)
+			s += xsp("%*s |%s|", p, "", t)
 		}
 		s += "\n"
 	}
