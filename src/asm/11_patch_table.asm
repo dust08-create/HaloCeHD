@@ -196,6 +196,12 @@ static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and
 %endif
     PATCH_D32 0x17A800, 0x12AA3 - (0x17A7FF + 5), ptex_yield - (0x17A7FF + 5)
     PATCH_D32 PTEX_CALL + 1, 0x17A750 - (PTEX_CALL + 5), ptex_wrap - (PTEX_CALL + 5)
+    ; #1101 child 2 (task-248): 30 Hz refresh gate for q_hud_motion_sensor_draw
+    ; (0x000DA1E0). PATCH_D32 rel32 call-site redirects only; keeps composite
+    ; (@0x000DA45B -> 0x0006DED0) and @0x000DA1F0 / @0x000DA2FD untouched.
+    PATCH_D32 0x000DA288, 0x0006E840 - (0x000DA287 + 5), radar_render_wrap - (0x000DA287 + 5)
+    PATCH_D32 0x000DA37F, 0x000DA060 - (0x000DA37E + 5), radar_proj_wrap - (0x000DA37E + 5)
+    PATCH_D32 0x000DA41B, 0x000DA060 - (0x000DA41A + 5), radar_proj_wrap - (0x000DA41A + 5)
     dd  0                               ; end of table
 
 
