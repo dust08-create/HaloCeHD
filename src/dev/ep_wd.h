@@ -130,5 +130,13 @@ const struct h7_epwd_cohost_desc *ep_wd_fingerprint_overlay(
     const u32 *pram, const u32 *x_cave,
     const struct h7_epwd_cohost_desc *descs, u32 desc_count);
 
+/* Slice 2b PR C (#763): atomic co-host splice + X_EP_TICKS verify + rollback.
+ * Gated behind ep_wd_en && ep_wd_dsp_live_en (both default 0); zero live MMIO
+ * writes until owner Stereo + 5.1 AC3 gate passes. */
+u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
+                        const struct h7_epwd_cohost_desc *descs, u32 desc_count,
+                        const struct h7_epwd_dsp_hdr *prog,
+                        u32 timeout_iters, u32 max_tick_polls, u32 now_ms);
+
 #endif /* H7_EP_WD_H */
 #endif /* TELEM */
