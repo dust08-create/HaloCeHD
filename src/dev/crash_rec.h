@@ -1,10 +1,23 @@
-/* crash_rec.h - dev crash record + breadcrumb ring (#987 S2, TELEM only:
- * release and playtest compile this to nothing, 0 bytes).
+/* crash_rec.h - crash record, breadcrumb ring, and H7PK playtest packet
+ * (#987 S2/S3/PR1/PR2, TELEM || PLAYTEST only: release compiles this to
+ * nothing, 0 bytes).
  *
  * The includer provides u8/u16/u32/u64 first (occ.c typedefs in the dev TU;
  * stdint typedefs in tools/hosttest). Definitions are in crumb.c, included
- * by occ.c under TELEM (#987 S3); the fault caller (rl.c) fills the record
- * fields and calls h7_crash_seal last.
+ * by occ.c under TELEM || PLAYTEST (#987 PR 2); the fault caller (rl.c or
+ * playtest recovery hook) fills the record/trailer fields and calls
+ * h7_crash_seal / h7_crash_packet_seal last.
+ *
+ * Caller zero/fill contract:
+ *   - For H7CR (h7_crash_record): caller fills trigger/vector/err_code/
+ *     boot_id/uptime_ms/build_tag/regs/telem/nv2a/watchdog (and calls
+ *     h7_crash_set_stack if readable). seal zeroes pad0/reserved and writes
+ *     crumbs, telem[CRUMB_HEAD], version, size, crc32, and magic last.
+ *   - For H7PK (h7_crash_packet): caller zeroes or fills all caller-owned
+ *     ext fields (map_name, cam_*, player_*, bsp_idx, scene_flags, gov_*,
+ *     ft_last) before calling h7_crash_packet_seal(). seal mirrors
+ *     rec.build_tag -> ext.build_tag, zeroes ext_reserved, computes
+ *     ext_crc32 and report_id, and publishes ext_magic last.
  *
  * Layout is exact, little-endian, no implicit padding (explicit pad0):
  *   0x000 magic/version/size/crc32/flags   0x074 telem[8]
@@ -146,6 +159,58 @@ u32 h7_crash_ext_crc32(const struct h7_crash_ext *e);
 u32 h7_crash_report_id(const struct h7_crash_packet *p);
 void h7_crash_packet_seal(struct h7_crash_packet *p);
 int h7_crash_packet_valid(const struct h7_crash_packet *p);
+
+/* PR 2 (#987): STICKY-slack H7RB pending flag, warm-relaunch guard, FATX 8.3
+ * atomic next-boot flush (keep last 8), and minimal PR 3 TV-prompt state.
+ *
+ * H7RB (16 B in STICKY slack via kern_rb_find/kern_rb_write):
+ *   rb[0] = RL_RBMAGIC (0x42523748u)
+ *   rb[1] = consecutive crash/fail count (warm relaunch allowed while < 2)
+ *   rb[2] = cause | (stage << 16)
+ *   rb[3] = flags: bit 0 = healthy, bit 1 = H7_RB_FLAG_PKT_PEND */
+#define H7_PKT_RB_MAGIC      0x42523748u /* 'H7RB' little-endian */
+#define H7_RB_FLAG_HEALTHY   1u
+#define H7_RB_FLAG_PKT_PEND  2u
+#define H7_PKT_WARM_MAX      2u          /* warm sv_relaunch_self() if fails < 2 */
+#define H7_PKT_KEEP_MAX      8u          /* retain last 8 crash packets on FATX */
+#define H7_PKT_DIR_REL       "h720\\crash"
+
+enum {
+    H7_RECOVER_NONE = 0,
+    H7_RECOVER_WARM = 1,     /* proven sv_relaunch_self() warm reboot */
+    H7_RECOVER_COLD = 2      /* opt-in cold reboot path (never forced) */
+};
+
+struct h7_crash_ui_state {
+    u32 pending;             /* 1 while awaiting PR 3 TV prompt acknowledgement */
+    u32 report_id;           /* 32-bit report ID for "open GitHub issue with ID: XXXX" */
+    u32 flushed;             /* 1 if packet flushed atomically to h720\crash\<ID>.bin */
+    char fname[13];          /* FATX 8.3-safe "<8hex>.bin\0" */
+};
+
+/* Callback table for atomic next-boot flush (real FATX fsx.c in console build,
+ * fake/mock disk in host tests). All callbacks return 0 on success. */
+struct h7_crash_fs_ops {
+    int (*mkdir_crash)(void);
+    int (*write_atomic)(const char *fname83, const void *buf, u32 len);
+    int (*prune_keep8)(u32 keep_max);
+};
+
+extern struct h7_crash_packet g_h7_crash_packet;
+extern struct h7_crash_ui_state g_h7_crash_ui;
+
+int h7_crash_rb_is_pending(const u32 rb[4]);
+int h7_crash_rb_choose_reboot(u32 magic, u32 fails, int cold_opt_in);
+void h7_crash_rb_set_pending(volatile u32 *rb, u32 fails, u32 cause_stage);
+void h7_crash_rb_clear_pending(volatile u32 *rb);
+/* Formats FATX 8.3-safe uppercase hex name "<8hex>.bin\0" into out[13]. */
+void h7_crash_fname83(char out[13], u32 report_id);
+/* Boot-time flush: if H7RB pending and packet valid, writes h720\crash\<ID>.bin
+ * atomically via fs, prunes to keep last 8, clears pending flag, and fills
+ * g_h7_crash_ui ready for PR 3 TV prompt. Returns 1 if flushed, 0 otherwise. */
+int h7_crash_boot_flush(volatile u32 *rb, struct h7_crash_packet *p,
+                        const struct h7_crash_fs_ops *fs,
+                        struct h7_crash_ui_state *ui);
 
 #endif /* H7_CRASH_REC_H */
 #endif /* TELEM || PLAYTEST */
