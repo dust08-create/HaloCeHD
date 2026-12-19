@@ -148,9 +148,10 @@ void lsc_post_c(void)
     if ((g_popts_eff & POPT_LTRI) && g_lgt_live) lgt_volume_c();
 }
 
+static __attribute__((noinline)) u32 lsc_rdtsc(void) { return rt_tsc(); }
+
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")   /* integer-only below: callers do not save xmm */
-static inline u32 lsc_rdtsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); (void)hi; return lo; }
 /* scis_n: count rects (0 = viewport). After a multi-rect scissor the 8
  * hardware windows are rewritten (unused = the 1-px (0,0) default window) so
  * no stale window widens a later one. Integer-only: callers do not save xmm. */
