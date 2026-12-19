@@ -119,6 +119,16 @@ void ep_wd_set_mmio_hooks(ep_wd_mmio_rd_fn rd, ep_wd_mmio_wr_fn wr);
 u32 ep_wd_probe_ac3_active(void);
 u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
                                u32 ac3_override, u32 now_ms, u32 max_tick_polls);
+/* Slice 2b PR A (#763) co-host helpers: pure and read-only over caller-read
+ * word arrays (hosttest mocks / a later MMIO snapshot reader); they never
+ * touch EP MMIO. p_cave/x_cave point at H7_EPWD_COHOST_P_WORDS /
+ * H7_EPWD_COHOST_X_WORDS words; pram points at H7_EPWD_COHOST_PRAM_WORDS. */
+u32 ep_wd_verify_zero_caves(const u32 *p_cave, const u32 *x_cave, u32 *out_nonzero);
+u32 ep_wd_crc32_pram_excl(const u32 *pram, u32 cave_base, u32 cave_words,
+                          u32 hook_word_off, u32 orig_word_len);
+const struct h7_epwd_cohost_desc *ep_wd_fingerprint_overlay(
+    const u32 *pram, const u32 *x_cave,
+    const struct h7_epwd_cohost_desc *descs, u32 desc_count);
 
 #endif /* H7_EP_WD_H */
 #endif /* TELEM */

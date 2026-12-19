@@ -191,9 +191,6 @@ static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and
     ; until the PM fills it from local RE -- the in-loop yield suppression
     ; must never apply without the ptex_wrap flush.
 %define PTEX_CALL 0x17A864
-%if PTEX_CALL == 0
-%error "task-241: set PTEX_CALL to the q_predicted_resources_precache call VA for 0x17A750"
-%endif
     PATCH_D32 0x17A800, 0x12AA3 - (0x17A7FF + 5), ptex_yield - (0x17A7FF + 5)
     PATCH_D32 PTEX_CALL + 1, 0x17A750 - (PTEX_CALL + 5), ptex_wrap - (PTEX_CALL + 5)
     ; #1101 child 2 (task-248): 30 Hz refresh gate for q_hud_motion_sensor_draw

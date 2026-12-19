@@ -1369,11 +1369,7 @@ radar_render_wrap:
     xor     byte [radar_skip], 1
     je      .call_render                ; even frame (0): redraw RT4
     xor     eax, eax                    ; odd frame (1): skip RT4 redraw
-%if RADAR_RENDER_RET == 0
     ret
-%else
-    ret     RADAR_RENDER_RET
-%endif
 .call_render:
     jmp     0x0006E840                  ; motion_sensor_render
 
@@ -1383,11 +1379,7 @@ radar_proj_wrap:
     cmp     byte [radar_skip], 0
     je      .call_proj                  ; even frame (0): run trajectory draw
     xor     eax, eax                    ; odd frame (1): skip trajectory draw
-%if RADAR_PROJ_RET == 0
-    ret
-%else
     ret     RADAR_PROJ_RET
-%endif
 .call_proj:
     jmp     0x000DA060                  ; q_calculate_projectile_trajectory_da060
 

@@ -170,5 +170,54 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_prog = {
     g_h7_epwd_dsp_prog_words
 };
 
+/* Slice 2b PR A (#763): clean-room co-host caves in the live stock EP overlay.
+ * Silicon-verified 2026-12-19 (read-only, 5.1 AC3 playing): P:$012E..P:$017F
+ * (MMIO 0xFE85A4B8..0xFE85A5FC) and X:$0FC0..X:$0FFF (MMIO 0xFE853F00..
+ * 0xFE853FFF) are 82/82 and 64/64 zero and stable. PR A is read-only:
+ * zero live EP MMIO writes, ep_wd_dsp_live_en stays 0, g_h7_epwd_dsp_prog
+ * flags stay 0, and no stock microcode bytes are recorded anywhere. */
+#define H7_EPWD_COHOST_PRAM_WORDS 4096u  /* full EP P-RAM fingerprint span */
+#define H7_EPWD_COHOST_P_BASE     0x012Eu /* P:$012E (MMIO 0xFE85A4B8) */
+#define H7_EPWD_COHOST_P_WORDS    82u    /* P:$012E..P:$017F */
+#define H7_EPWD_COHOST_X_BASE     0x0FC0u /* X:$0FC0 (MMIO 0xFE853F00) */
+#define H7_EPWD_COHOST_X_WORDS    64u    /* X:$0FC0..X:$0FFF */
+#define H7_EPWD_COHOST_WORD_MASK  0x00FFFFFFu /* DSP56300 24-bit word */
+
+/* Relocated co-host X-RAM layout, word offsets from H7_EPWD_COHOST_X_BASE:
+ *   +0x00..+0x07 mailbox (X_MAGIC, X_HOST_SEQ, X_LAST_SEQ, X_EP_TICKS,
+ *                X_COUNTDOWN, X_TIMEOUT_ITERS, X_FAULT_FLAG, X_FAULT_SEQ)
+ *   +0x08..+0x0D register save area (SR, A1, A0, A2, X0, Y0; no stack use)
+ *   +0x0E        X_OVERLAY_ID (1 = Stereo, 2 = 5.1 AC3, 0 = unknown)
+ *   +0x0F..+0x3F 49 words free (future #477 DSP load counters) */
+#define H7_EPWD_COHOST_X_MAILBOX_OFF 0x00u
+#define H7_EPWD_COHOST_X_SAVE_OFF    0x08u /* SR/A1/A0/A2/X0/Y0, 6 words */
+#define H7_EPWD_COHOST_X_OVERLAY_OFF 0x0Eu
+#define H7_EPWD_COHOST_X_FREE_OFF    0x0Fu /* 49 words to X:$0FFF */
+
+enum h7_epwd_overlay_id {
+    H7_EPWD_OVERLAY_UNKNOWN = 0u,
+    H7_EPWD_OVERLAY_STEREO  = 1u,
+    H7_EPWD_OVERLAY_AC3_51  = 2u
+};
+
+/* Runtime overlay descriptor: fingerprints only, never stock microcode.
+ * crc32_expected is ep_wd_crc32_pram_excl() over the full P-RAM excluding
+ * the co-host cave and [hook_word_off, hook_word_off+orig_word_len);
+ * orig_crc32 is the same CRC byte order over just those displaced original
+ * hook words (equals ep_wd_dsp_words_crc32() on the masked words), so a
+ * later splice PR can verify/restore them. A zero crc32_expected marks an
+ * unpopulated descriptor and never matches. */
+struct h7_epwd_cohost_desc {
+    u32 overlay_id;     /* enum h7_epwd_overlay_id */
+    u32 crc32_expected; /* P-RAM CRC excluding cave + hook words */
+    u16 hook_word_off;  /* P-RAM word offset of the trampoline hook */
+    u16 orig_word_len;  /* displaced original instruction length (1 or 2) */
+    u32 orig_crc32;     /* CRC of the displaced original hook words */
+};
+
+_Static_assert(sizeof(struct h7_epwd_cohost_desc) == 16, "cohost desc must be 16 B");
+_Static_assert(offsetof(struct h7_epwd_cohost_desc, hook_word_off) == 8, "desc hook offset");
+_Static_assert(offsetof(struct h7_epwd_cohost_desc, orig_crc32) == 12, "desc orig crc offset");
+
 #endif /* H7_EP_WD_DSP_H */
 #endif /* TELEM */
