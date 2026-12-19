@@ -134,6 +134,11 @@ res_sw_apply_sites_wp:
     popfd
     ret
 
+res_sw_res_compute:
+    mov     eax, [esp + 4]                ; mode
+    call    res_compute                   ; pushad/popad inside: EAX = mode on return
+    ret
+
 ALIGN 4
 res_sw_ctx:
     dd D3D_DEV                            ; 0x000
@@ -176,7 +181,7 @@ res_sw_ctx:
     dd g_res_pitchW                       ; 0x094
     dd g_resolve_va                       ; 0x098
     dd g_resolve_surf                     ; 0x09C
-    dd res_compute                        ; 0x0A0
+    dd res_sw_res_compute                 ; 0x0A0
     dd OCC_gown_res_begin                 ; 0x0A4
     dd OCC_gown_res_end                   ; 0x0A8
     dd res_sw_is_flip_pending             ; 0x0AC

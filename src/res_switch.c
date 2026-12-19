@@ -91,7 +91,7 @@ struct res_sw_ctx {
     u32 *g_resolve_va;                     /* 0x098 */
     u32  g_resolve_surf;                   /* 0x09C: address of g_resolve_surf */
 
-    u32  (*res_compute)(void);             /* 0x0A0 */
+    u32  (*res_compute)(u32 mode);         /* 0x0A0 */
     void (*gown_res_begin)(void);          /* 0x0A4 */
     void (*gown_res_end)(u32 did_reset);   /* 0x0A8 */
     u32  (*is_flip_pending)(void);         /* 0x0AC */
@@ -265,7 +265,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
     u32 do_halo = 0;
 
     *c->g_res_switch_mode = mode;
-    eff = c->res_compute();
+    eff = c->res_compute(mode);
     *c->g_res_did_reset = 0;
 
     if (*c->g_force_reset != 0) {
@@ -344,7 +344,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
             (*c->g_res_fallbacks)++;
             *c->g_req_msaa = 0;
             *c->g_res_switch_mode = c->res_fallback_mode;
-            (void)c->res_compute();
+            (void)c->res_compute(c->res_fallback_mode);
             res_sw_load_pp(c);
             (void)c->init_fb(pp);
         }
