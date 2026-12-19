@@ -406,7 +406,6 @@ u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_d
     }
     if (!ep_wd_dsp_validate_ex(dsp, ep_wd_dsp_live_en) ||
         !(dsp->flags & H7_EPWD_DSP_FLAG_LIVE_OK)) {
-        ep_wd_disarm_mb(m);
         g_h7_epwd_stat.dsp_loaded = 0u;
         g_h7_epwd_stat.dsp_live_ok = 0u;
         ep_wd_stat_sync(m);

@@ -436,6 +436,20 @@ int main(void) {
                 ep_wd_service_tick(&g_h7_epwd_mb, 11, 8, 0, 442, &to_ms, &reset_req);
                 eq("s1d_pet_xhost_2", fake_ep_xmem[H7_EPWD_X_HOST_SEQ], 2u);
 
+                /* 16f. Shipped validate-only program (flags==0) + live_en==1 over 5 wired ticks:
+                 * validation refusal must NOT disarm mailbox; seq advances 1..5, valid stays 1, 0 MMIO writes */
+                ep_wd_init(&g_h7_epwd_mb, 0, 500);
+                g_h7_epwd_stat.dsp_live_ok = 0u;
+                fake_reset(); fake_tick_auto = 0u;
+                for (i = 1u; i <= 5u; i++) {
+                        eq("s1d_ship_up", ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 500u + i * 16u, 4), 0u);
+                        eq("s1d_ship_valid", ep_wd_valid(&g_h7_epwd_mb), 1u);
+                        eq("s1d_ship_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                        eq("s1d_ship_tick", ep_wd_service_tick(&g_h7_epwd_mb, i, 8, 0, 500u + i * 16u, &to_ms, &reset_req), 0u);
+                        eq("s1d_ship_seq", g_h7_epwd_mb.seq, i);
+                }
+                eq("s1d_ship_wr", fake_mmio_writes, 0u);
+
                 ep_wd_set_mmio_hooks(0, 0);
                 ep_wd_dsp_live_en = 0;
         }
