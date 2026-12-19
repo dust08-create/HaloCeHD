@@ -5,7 +5,6 @@
 #   clock     a plain clock (pacing, limiter, timeout, capture stamp): exempt from the meter rule, but reads pf_now() (D-arch-93 q5)
 # FAIL mode (D-proc-124): a file not listed, a file with more sites than listed, or a line with no site left fails the check. The list only shrinks (a slice lowers or deletes its lines).
 src/asm/00_header.asm	asm-only	1
-src/asm/33_dyn_res.asm	asm-only	1
 src/asm/45_occ_glue.asm	asm-only	2
 src/asm/49_gpu_markers.asm	asm-only	6
 src/dev/62_telem.asm	asm-only	7
