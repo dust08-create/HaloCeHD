@@ -15,6 +15,7 @@
 #ifndef H7_EP_WD_H
 #define H7_EP_WD_H
 #include <stddef.h>
+#include "ep_wd_dsp.h"
 
 #define H7_EPWD_MAGIC           0x57453748u /* 'H7EW' little-endian */
 #define H7_EPWD_VERSION         1u
@@ -62,7 +63,23 @@ _Static_assert(offsetof(struct h7_epwd_mailbox, reserved) == 0x3C, "reserved off
 extern u32 ep_wd_en;         /* opt-in knob (default 0) */
 extern u32 ep_wd_st;         /* mirrored enum ep_wd_state */
 extern u32 ep_wd_ac3_active; /* 1 when 5.1 AC3 output is active (fail-closed) */
+struct h7_epwd_status {
+    u32 state;        /* enum ep_wd_state */
+    u32 cmd;          /* enum ep_wd_cmd */
+    u32 seq;          /* last pet seq */
+    u32 frame;        /* last pet frame */
+    u32 stage;        /* last pet stage */
+    u32 last_kick_ms; /* last pet ms */
+    u32 timeout_ms;   /* active timeout ms */
+    u32 ep_ticks;     /* echoed EP heartbeat ticks */
+    u32 faults;       /* watchdog timeout fault count */
+    u32 ac3_skips;    /* fail-closed AC3_SKIP count */
+    u32 dsp_loaded;   /* 1 when a validated DSP header was accepted */
+    u32 dsp_live_ok;  /* 1 only when H7_EPWD_DSP_FLAG_LIVE_OK was set */
+};
+
 extern struct h7_epwd_mailbox g_h7_epwd_mb;
+extern struct h7_epwd_status g_h7_epwd_stat;
 
 u32 ep_wd_crc32(const struct h7_epwd_mailbox *m);
 void ep_wd_seal(struct h7_epwd_mailbox *m);
@@ -75,6 +92,10 @@ void ep_wd_disarm_mb(struct h7_epwd_mailbox *m);
 u32 ep_wd_boot_check(struct h7_epwd_mailbox *m, u32 ac3_active, u32 now_ms,
                      u32 *out_seq, u32 *out_frame, u32 *out_stage, u32 *out_ms);
 void ep_wd_pet(u32 frame, u32 stage, u32 now_ms);
+void ep_wd_stat_sync(const struct h7_epwd_mailbox *m);
+u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
+                       u32 ac3_active, u32 apu_busy_mask, u32 now_ms);
+u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req);
 
 #endif /* H7_EP_WD_H */
 #endif /* TELEM */

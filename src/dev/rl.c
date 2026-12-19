@@ -127,6 +127,7 @@ void rl_boot(void)
         u32 ew_kick_ms = g_h7_epwd_mb.last_kick_ms;
         u32 ew_to_ms = g_h7_epwd_mb.timeout_ms ? g_h7_epwd_mb.timeout_ms : H7_EPWD_TIMEOUT_MS;
         u32 ew_fired = ep_wd_boot_check(&g_h7_epwd_mb, ep_wd_ac3_active, rl_now_ms(), &ew_seq, &ew_frame, &ew_stage, &ew_ms);
+        ep_wd_stat_sync(&g_h7_epwd_mb);
         if (ew_fired) h7_crumb_push(ew_ms, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, ew_seq, ew_frame);
         rl_snap_take(mask, 0);
         if (rl_l5_decide(rl_stk_in[0], rl_stk_in[1], 1u, 0u) == RL_L5_SHELL) {
@@ -270,6 +271,7 @@ static u32 rl_prepare(void)
     if (l4) { rl_st = 8; rl_l4_recover(cause & 0xFFFFu, (cause >> 16) & 0xFFFFu); }                          /* never returns */
     if (rl_shell_mode) kern_rb_write(rl_rb_cell(), 0u, 0u, 1u);
     ep_wd_disarm_mb(&g_h7_epwd_mb);
+    ep_wd_stat_sync(&g_h7_epwd_mb);
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_KEXEC, (u16)rl_shell_mode, rl_count_in + 1u, rl_mask & 0x1Fu);
     rl_st = 4;
     return 1;
