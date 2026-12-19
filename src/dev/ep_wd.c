@@ -152,6 +152,52 @@ void ep_wd_pet(u32 frame, u32 stage, u32 now_ms)
     ep_wd_pet_mb(&g_h7_epwd_mb, frame, stage, now_ms);
 }
 
+void ep_wd_pause_load(u32 now_ms)
+{
+    if (!ep_wd_en) return;
+    ep_wd_set_cmd(&g_h7_epwd_mb, EPWD_CMD_PAUSE_LOAD, now_ms);
+    ep_wd_stat_sync(&g_h7_epwd_mb);
+}
+
+void ep_wd_resume_arm(u32 now_ms)
+{
+    if (ep_wd_ac3_active) {
+        ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
+        g_h7_epwd_stat.ac3_skips++;
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(&g_h7_epwd_mb);
+        return;
+    }
+    if (!ep_wd_en) return;
+    ep_wd_set_cmd(&g_h7_epwd_mb, EPWD_CMD_ARM, now_ms);
+    ep_wd_stat_sync(&g_h7_epwd_mb);
+}
+
+void ep_wd_set_ac3_active(u32 ac3_active, u32 now_ms)
+{
+    u32 norm = ac3_active ? 1u : 0u;
+    ep_wd_ac3_active = norm;
+    if (norm && g_h7_epwd_mb.ep_state != EPWD_ST_AC3_SKIP) {
+        ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
+        g_h7_epwd_stat.ac3_skips++;
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(&g_h7_epwd_mb);
+    }
+}
+
+void ep_wd_frame_tick(u32 frame, u32 stage, u32 ac3_active, u32 now_ms)
+{
+    if ((ac3_active ? 1u : 0u) != ep_wd_ac3_active)
+        ep_wd_set_ac3_active(ac3_active, now_ms);
+    if (!ep_wd_en || ep_wd_ac3_active) return;
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_IDLE)
+        (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, ep_wd_ac3_active, 0u, now_ms);
+    ep_wd_pet(frame, stage, now_ms);
+    ep_wd_stat_sync(&g_h7_epwd_mb);
+}
+
 void ep_wd_stat_sync(const struct h7_epwd_mailbox *m)
 {
     if (!m) return;

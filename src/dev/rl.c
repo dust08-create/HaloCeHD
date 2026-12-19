@@ -126,7 +126,10 @@ void rl_boot(void)
     {   u32 ew_seq = 0u, ew_frame = 0u, ew_stage = 0u, ew_ms = 0u;
         u32 ew_kick_ms = g_h7_epwd_mb.last_kick_ms;
         u32 ew_to_ms = g_h7_epwd_mb.timeout_ms ? g_h7_epwd_mb.timeout_ms : H7_EPWD_TIMEOUT_MS;
-        u32 ew_fired = ep_wd_boot_check(&g_h7_epwd_mb, ep_wd_ac3_active, rl_now_ms(), &ew_seq, &ew_frame, &ew_stage, &ew_ms);
+        u32 ew_now = rl_now_ms();
+        u32 ew_fired = ep_wd_boot_check(&g_h7_epwd_mb, ep_wd_ac3_active, ew_now, &ew_seq, &ew_frame, &ew_stage, &ew_ms);
+        if (ep_wd_en || ep_wd_ac3_active)
+            (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, ep_wd_ac3_active, 0u, ew_now);
         ep_wd_stat_sync(&g_h7_epwd_mb);
         if (ew_fired) h7_crumb_push(ew_ms, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, ew_seq, ew_frame);
         rl_snap_take(mask, 0);
@@ -152,8 +155,15 @@ static u32 rl_prepare(void);
 static void __attribute__((noreturn)) rl_kexec(void);
 static void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage);
 /* telem_net_tick, game thread, only when rl_req is set: a snapshot, or the relaunch (never returns) */
+/* Dev-only map-load transition hook (#763): pause on start, re-arm (or AC3_SKIP) on end. */
+void rl_ep_wd_map_load(u32 start)
+{
+    if (start) ep_wd_pause_load(rl_now_ms());
+    else ep_wd_resume_arm(rl_now_ms());
+}
 void rl_service(void)
 {
+    ep_wd_frame_tick(0u, RL_CRUMB_REQ, ep_wd_ac3_active, rl_now_ms());
     if (rl_prepare()) rl_kexec();
 }
 static void __attribute__((noreturn)) rl_kexec(void)
@@ -239,7 +249,7 @@ static u32 rl_prepare(void)
     if (!req) return 0;
     rl_req = 0; rl_tries++;
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_REQ, (u16)rl_shell_mode, req, rl_tries);
-    if (req == 2u) { rl_snap_take(rl_mask & 0x1Fu, 1); rl_seal_record(RL_CRUMB_SNAP, RL_CRUMB_SNAP, rl_stk_in[1], rl_shell_mode); rl_st = 5; return 0; }
+    if (req == 2u) { ep_wd_pause_load(rl_now_ms()); rl_snap_take(rl_mask & 0x1Fu, 1); rl_seal_record(RL_CRUMB_SNAP, RL_CRUMB_SNAP, rl_stk_in[1], rl_shell_mode); ep_wd_resume_arm(rl_now_ms()); rl_st = 5; return 0; }
     if (req == 4u) {                                                                                         /* write the RB into the STICKY slack (nothing if no carrier) */
         volatile u32 *r = rl_rb_cell();
         if (!r) { rl_st = 2; rl_err = 7; return 0; }

@@ -92,6 +92,10 @@ void ep_wd_disarm_mb(struct h7_epwd_mailbox *m);
 u32 ep_wd_boot_check(struct h7_epwd_mailbox *m, u32 ac3_active, u32 now_ms,
                      u32 *out_seq, u32 *out_frame, u32 *out_stage, u32 *out_ms);
 void ep_wd_pet(u32 frame, u32 stage, u32 now_ms);
+void ep_wd_pause_load(u32 now_ms);
+void ep_wd_resume_arm(u32 now_ms);
+void ep_wd_set_ac3_active(u32 ac3_active, u32 now_ms);
+void ep_wd_frame_tick(u32 frame, u32 stage, u32 ac3_active, u32 now_ms);
 void ep_wd_stat_sync(const struct h7_epwd_mailbox *m);
 u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
                        u32 ac3_active, u32 apu_busy_mask, u32 now_ms);

@@ -191,6 +191,40 @@ int main(void) {
                 eq("poll_repeat_req", reset_req, 0);
         }
 
+        /* 14. Task 218: live-caller sequence (boot -> arm -> pet -> pause_load -> resume -> AC3_SKIP) */
+        {
+                memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+                ep_wd_ac3_active = 0;
+                ep_wd_en = 1;
+                eq("live_boot", ep_wd_boot_check(&g_h7_epwd_mb, ep_wd_ac3_active, 100, &fseq, &fframe, &fstage, &fms), 0);
+                eq("live_arm", ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, ep_wd_ac3_active, 0, 100), 1);
+                eq("live_arm_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                ep_wd_frame_tick(10, 3, 0, 116);
+                eq("live_pet1_seq", g_h7_epwd_mb.seq, 1);
+                eq("live_pet1_frame", g_h7_epwd_mb.frame, 10);
+                eq("live_pet1_ms", g_h7_epwd_mb.last_kick_ms, 116);
+                eq("live_stat_seq", g_h7_epwd_stat.seq, 1);
+                ep_wd_pause_load(200);
+                eq("live_pause_st", g_h7_epwd_mb.ep_state, EPWD_ST_PAUSED);
+                eq("live_pause_cmd", g_h7_epwd_mb.cmd, EPWD_CMD_PAUSE_LOAD);
+                eq("live_pause_to", g_h7_epwd_mb.timeout_ms, H7_EPWD_LOAD_TIMEOUT_MS);
+                ep_wd_resume_arm(500);
+                eq("live_resume_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                eq("live_resume_to", g_h7_epwd_mb.timeout_ms, H7_EPWD_TIMEOUT_MS);
+                ep_wd_frame_tick(11, 3, 0, 516);
+                eq("live_pet2_seq", g_h7_epwd_mb.seq, 2);
+                /* AC3 flips live -> immediate fail-closed AC3_SKIP */
+                ep_wd_frame_tick(12, 3, 1, 532);
+                eq("live_ac3_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("live_ac3_cmd", g_h7_epwd_mb.cmd, EPWD_CMD_DISARM);
+                eq("live_ac3_seq_reset", g_h7_epwd_mb.seq, 0);
+                eq("live_ac3_cnt", g_h7_epwd_stat.ac3_skips, 1);
+                eq("live_ac3_valid", ep_wd_valid(&g_h7_epwd_mb), 1);
+                ep_wd_resume_arm(600);
+                eq("live_ac3_refuse_resume", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("live_ac3_cnt2", g_h7_epwd_stat.ac3_skips, 2);
+        }
+
 	if (!fails) printf("TEST_EP_WD OK\n");
 	return fails ? 1 : 0;
 }
