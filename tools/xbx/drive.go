@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"image"
 	"image/png"
 	"os"
@@ -80,9 +81,7 @@ func shotPath(ticket, label, name, out string) (string, error) {
 		return filepath.Join(d, name), nil
 	}
 	now := time.Now()
-	if ticket == "" {
-		ticket = "0"
-	}
+	ticket = cmp.Or(ticket, "0")
 	n := xsp("xbx_%s_%s_%03d_%02d", ticket, now.Format("20060102_150405"), now.Nanosecond()/1e6, shotSeq.Add(1)%100)
 	if label != "" {
 		n += "_" + nameBad.ReplaceAllString(label, "_")
@@ -242,9 +241,7 @@ func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, targ
 		if err := writePNG(path, int(q.GW), int(q.GH), buf); err != nil {
 			return nil, q.Presents, err
 		}
-		if size == "" {
-			size = "tiny"
-		}
+		size = cmp.Or(size, "tiny")
 		return &Shot{path, int(q.GW), int(q.GH), size, r.Frame, q.GpuUS, q.CpuUS, ms(time.Since(t0)), ms(fetch)}, q.Presents, nil
 	}
 	if waitRelease {

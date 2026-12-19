@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -203,13 +204,10 @@ func (c *Ctx) keepPath(arg, note string) int {
 		return c.FailErr(err)
 	}
 	roots := gcRoots()
-	allowed := false
-	for _, r := range rules {
-		// only the evidence folders: never the log's agent/ folder, a rotate rule, or syms
-		if keepKinds[r.Kind] && r.Mode != "rotate" && isUnder(r.Dir, src) && gcSafe(roots, r.Dir, src) {
-			allowed = true
-		}
-	}
+	// only the evidence folders: never the log's agent/ folder, a rotate rule, or syms
+	allowed := slices.ContainsFunc(rules, func(r gcRule) bool {
+		return keepKinds[r.Kind] && r.Mode != "rotate" && isUnder(r.Dir, src) && gcSafe(roots, r.Dir, src)
+	})
 	if !allowed {
 		return c.Refuse("not-an-output", "PATH must be a file or folder inside one of the cleaned output folders (see xbx gc --dry-run for the list); sources, roots, .git and anything else are never moved")
 	}

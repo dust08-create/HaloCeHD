@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 )
@@ -593,7 +592,7 @@ func counterDelta(a, b map[string]uint64) []kv {
 			out = append(out, kv{k, d})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].k < out[j].k })
+	slices.SortFunc(out, func(a, b kv) int { return strings.Compare(a.k, b.k) })
 	return out
 }
 

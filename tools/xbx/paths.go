@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 )
@@ -11,17 +10,23 @@ import (
 // directory (then from the xbx.exe folder) to the first folder that holds
 // agent/config.json and the HaloCeHD checkout. Override with XBX_ROOT.
 
+var (
+	pjoin = filepath.Join
+	xpdir = filepath.Dir
+	xenv  = os.Getenv
+)
+
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // walkUp returns start/rel or the first ancestor's rel that exists, else "".
 func walkUp(start, rel string) string {
 	dir := start
 	for {
-		p := filepath.Join(dir, rel)
+		p := pjoin(dir, rel)
 		if exists(p) {
 			return p
 		}
-		parent := filepath.Dir(dir)
+		parent := xpdir(dir)
 		if parent == dir {
 			return ""
 		}
@@ -30,42 +35,42 @@ func walkUp(start, rel string) string {
 }
 
 func projectRoot() (string, error) {
-	if r := os.Getenv("XBX_ROOT"); r != "" {
+	if r := xenv("XBX_ROOT"); r != "" {
 		return r, nil
 	}
-	var starts []string
+	var starts xss
 	if wd, err := os.Getwd(); err == nil {
 		starts = append(starts, wd)
 	}
 	if exe, err := os.Executable(); err == nil {
-		starts = append(starts, filepath.Dir(exe))
+		starts = append(starts, xpdir(exe))
 	}
 	// The project folder holds both agent/config.json and HaloCeHD (a stray wt/agent/ exists).
 	for _, s := range starts {
 		for dir := s; ; {
-			if exists(filepath.Join(dir, "agent", "config.json")) && exists(filepath.Join(dir, "HaloCeHD")) {
+			if exists(pjoin(dir, "agent", "config.json")) && exists(pjoin(dir, "HaloCeHD")) {
 				return dir, nil
 			}
-			parent := filepath.Dir(dir)
+			parent := xpdir(dir)
 			if parent == dir {
 				break
 			}
 			dir = parent
 		}
 	}
-	return "", errors.New("project folder not found (no agent/config.json above the working directory or xbx.exe); set XBX_ROOT")
+	return "", xef("project folder not found (no agent/config.json above the working directory or xbx.exe); set XBX_ROOT")
 }
 
 // agentDir is the local runtime-state folder (seat.lock, xbx.log.tsv, config.json).
 func agentDir() (string, error) {
-	if a := os.Getenv("XBX_AGENT"); a != "" {
+	if a := xenv("XBX_AGENT"); a != "" {
 		return a, nil
 	}
 	r, err := projectRoot()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(r, "agent"), nil
+	return pjoin(r, "agent"), nil
 }
 
 func agentPath(parts ...string) (string, error) {
@@ -73,7 +78,18 @@ func agentPath(parts ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(append([]string{a}, parts...)...), nil
+	return pjoin(append(xss{a}, parts...)...), nil
+}
+
+func copyFile(src, dst string) error {
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(xpdir(dst), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(dst, b, 0o644)
 }
 
 func readJSON(path string, dst any) bool {
@@ -91,7 +107,7 @@ func readAgentJSON(name string, dst any) string {
 }
 
 func writeJSON(path string, v any, indent bool) {
-	var b []byte
+	var b xbs
 	if indent {
 		b, _ = json.MarshalIndent(v, "", "  ")
 	} else {
@@ -118,23 +134,23 @@ func repoFile(rel string) (string, error) {
 		}
 	}
 	if r, err := projectRoot(); err == nil {
-		p := filepath.Join(r, "HaloCeHD", rel)
+		p := pjoin(r, "HaloCeHD", rel)
 		if exists(p) {
 			return p, nil
 		}
 	}
-	return "", errors.New(rel + " not found (looked above the working directory and in <project>/HaloCeHD)")
+	return "", xef(rel + " not found (looked above the working directory and in <project>/HaloCeHD)")
 }
 
 func dataDir() (string, error) {
-	if d := os.Getenv("XBX_DATA"); d != "" {
+	if d := xenv("XBX_DATA"); d != "" {
 		return d, nil
 	}
-	return repoFile(filepath.Join("tools", "xbx", "data"))
+	return repoFile(pjoin("tools", "xbx", "data"))
 }
 
 func buildsDir() (string, error) {
-	if d := os.Getenv("XBX_BUILDS"); d != "" {
+	if d := xenv("XBX_BUILDS"); d != "" {
 		return d, nil
 	}
 	return repoFile("builds")

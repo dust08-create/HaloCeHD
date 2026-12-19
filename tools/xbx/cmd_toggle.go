@@ -75,12 +75,9 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 						return c.RefuseErr("no-symbols", err)
 					}
 					read := func() (string, []byte, error) {
-						d, ok, err := s.X.peek1(stAddr, t.stateWidth(), s.Deadline)
+						d, err := s.X.peekMust(stAddr, t.stateWidth(), s.Deadline, xsp("the state %s (%#x) is not readable on the console: is this a dev build?", t.State, stAddr))
 						if err != nil {
 							return "", nil, err
-						}
-						if !ok {
-							return "", nil, xef("the state %s (%#x) is not readable on the console: is this a dev build?", t.State, stAddr)
 						}
 						return t.stateOf(d), d, nil
 					}

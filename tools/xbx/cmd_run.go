@@ -88,13 +88,9 @@ func runXbe(c *Ctx, local, tag string, noLink, resume bool) int {
 		c.Errorf("xbx: no build tag in %s and no --tag: cannot check the xbx link before running it\n", filepath.Base(local))
 	}
 	return c.withSession(func(s *Session) int {
-		var rotated []string
-		if rc := c.makeRoomFor(s, files, &rotated); rc != ExitOK {
+		res, rotated, rc := c.putWithRoom(s, files, resume)
+		if rc != ExitOK {
 			return rc
-		}
-		res, err := s.PutFiles(files, resume)
-		if err != nil {
-			return c.TransferFail(s, err, "put")
 		}
 		if ftag != "" && keepDeploySyms(filepath.Dir(local), ftag) {
 			noteConsoleTag("put:"+strings.ToLower(remote), ftag, ftag)

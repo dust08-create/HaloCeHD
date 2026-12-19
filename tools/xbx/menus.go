@@ -3,7 +3,6 @@ package main
 import (
 	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -57,7 +56,7 @@ func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
 		out[st.Route] = append(out[st.Route], st)
 	}
 	for k, v := range out {
-		sort.Slice(v, func(a, b int) bool { return v[a].N < v[b].N })
+		slices.SortFunc(v, func(a, b MenuStep) int { return a.N - b.N })
 		for i, s := range v {
 			if s.N != i+1 {
 				return nil, xef("data/menus.tsv route %q: steps must be numbered 1, 2, 3 ... (found %d at position %d)", k, s.N, i+1)

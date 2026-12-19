@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"io"
 	"net"
 	"sync/atomic"
@@ -66,7 +65,7 @@ func stText(s uint32) string {
 type JobError struct {
 	Status uint32
 	V0, V1 uint32
-	Data   []byte
+	Data   xbs
 }
 
 func (e *JobError) Error() string { return "the console failed the job: " + stText(e.Status) }
@@ -82,7 +81,7 @@ func jobID() uint32 {
 	for {
 		v := jobSeq.Load()
 		if v == 0 {
-			jobSeq.CompareAndSwap(0, uint32(time.Now().UnixMilli()))
+			jobSeq.CompareAndSwap(0, uint32(xnow().UnixMilli()))
 			continue
 		}
 		if n := v + 1; n != 0 && jobSeq.CompareAndSwap(v, n) {
@@ -93,25 +92,25 @@ func jobID() uint32 {
 
 // bulkCfg is data/timings.tsv for the bulk path.
 type bulkCfg struct {
-	PollEvery  time.Duration // between job polls
-	BusyEvery  time.Duration // between submits while the job slot is busy
-	Inflight   int           // at most this many get blocks asked for and not yet received (the console's transmit pool is 128 frames)
-	Refill     int           // ask for more when fewer than this are outstanding
-	ReqBlocks  int           // blocks per get request
-	WinInit    int           // window (blocks per round): start, grow, floor, ceiling
+	PollEvery  xdur // between job polls
+	BusyEvery  xdur // between submits while the job slot is busy
+	Inflight   int  // at most this many get blocks asked for and not yet received (the console's transmit pool is 128 frames)
+	Refill     int  // ask for more when fewer than this are outstanding
+	ReqBlocks  int  // blocks per get request
+	WinInit    int  // window (blocks per round): start, grow, floor, ceiling
 	WinStep    int
 	WinMin     int
 	WinMax     int
-	ShrinkPct  int           // a lossy round shrinks the window to this percent
-	Round      time.Duration // a get round waits this long for the first data
-	Quiet      time.Duration // and this long after each data block
-	NotReady   time.Duration // pause when the console has not produced the blocks yet
-	SyncWait   time.Duration // one put sync gives up after this (counted as a lossy round)
-	IdleSleep  time.Duration // pause of a put round with nothing to send
-	Stall      time.Duration // no progress for this long ends a transfer
-	RamPiece   int           // ram capture: bytes per peek datagram
-	RamInfl    int           // ram capture: peeks in flight
-	MaxReqName int           // longest job request (names) the console takes
+	ShrinkPct  int  // a lossy round shrinks the window to this percent
+	Round      xdur // a get round waits this long for the first data
+	Quiet      xdur // and this long after each data block
+	NotReady   xdur // pause when the console has not produced the blocks yet
+	SyncWait   xdur // one put sync gives up after this (counted as a lossy round)
+	IdleSleep  xdur // pause of a put round with nothing to send
+	Stall      xdur // no progress for this long ends a transfer
+	RamPiece   int  // ram capture: bytes per peek datagram
+	RamInfl    int  // ram capture: peeks in flight
+	MaxReqName int  // longest job request (names) the console takes
 }
 
 func loadBulkCfg(t Timings) (bulkCfg, error) {
@@ -124,12 +123,12 @@ func loadBulkCfg(t Timings) (bulkCfg, error) {
 	if err != nil {
 		return bulkCfg{}, err
 	}
-	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+	ms := func(n int) xdur { return xdur(n) * xms }
 	return bulkCfg{
 		PollEvery: ms(v[0]), BusyEvery: ms(v[1]), Inflight: v[2], Refill: v[3], ReqBlocks: v[4],
 		WinInit: v[5], WinStep: v[6], WinMin: v[7], WinMax: v[8], ShrinkPct: v[9],
 		Round: ms(v[10]), Quiet: ms(v[11]), NotReady: ms(v[12]), SyncWait: ms(v[13]), IdleSleep: ms(v[14]),
-		Stall: time.Duration(v[15]) * time.Second, RamPiece: v[16], RamInfl: v[17], MaxReqName: v[18],
+		Stall: xdur(v[15]) * xsec, RamPiece: v[16], RamInfl: v[17], MaxReqName: v[18],
 	}, nil
 }
 
@@ -137,8 +136,8 @@ func loadBulkCfg(t Timings) (bulkCfg, error) {
 
 type bulkPkt struct {
 	op byte
-	p  []byte // payload after the header
-	at time.Time
+	p  xbs // payload after the header
+	at xtm
 }
 
 // bulkSink takes the datagrams of a get that are not replies to a pending command: the data
@@ -161,12 +160,12 @@ func (s *bulkSink) put(p bulkPkt) {
 type JobRes struct {
 	ID, State, St, Rdy, V0, V1 uint32
 	Rxc, Comm, Ack, Prod       uint32 // the put / get cursors
-	Data                       []byte // the result bytes of a finished job (listing, df)
+	Data                       xbs    // the result bytes of a finished job (listing, df)
 }
 
 // Submit sends a job and returns when the console has queued it. A busy job slot is retried
 // (every BusyEvery) until the deadline: one job runs at a time.
-func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bulkCfg, deadline time.Time) error {
+func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names xss, cfg bulkCfg, deadline xtm) error {
 	body := appendU32(nil, uint32(cmd), id, a0, a1)
 	for i, n := range names {
 		if i > 0 {
@@ -181,7 +180,7 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 	for {
 		res, err := x.callNamed("job", body, deadline)
 		if err != nil {
-			if sawBusy && errors.Is(err, errTimeout) {
+			if sawBusy && xis(err, errTimeout) {
 				return errBusySlot
 			}
 			return err
@@ -195,10 +194,10 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 			return nil
 		case stBusy:
 			sawBusy = true
-			if !time.Now().Add(cfg.BusyEvery).Before(deadline) {
+			if !xnow().Add(cfg.BusyEvery).Before(deadline) {
 				return errBusySlot
 			}
-			time.Sleep(cfg.BusyEvery)
+			xslp(cfg.BusyEvery)
 		default:
 			return xef("submit: %s", stText(st))
 		}
@@ -206,7 +205,7 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names []string, cfg bu
 }
 
 // Poll reads the state of job id.
-func (x *XL) Poll(id uint32, deadline time.Time) (*JobRes, error) {
+func (x *XL) Poll(id uint32, deadline xtm) (*JobRes, error) {
 	_, p, err := x.callCheck("poll", appendU32(nil, id), deadline)
 	if err != nil {
 		return nil, err
@@ -217,14 +216,14 @@ func (x *XL) Poll(id uint32, deadline time.Time) (*JobRes, error) {
 	r := &JobRes{ID: id, State: le32(p, 8), St: le32(p, 12), Rdy: le32(p, 16), V0: le32(p, 20), V1: le32(p, 24),
 		Rxc: le32(p, 32), Comm: le32(p, 36), Ack: le32(p, 40), Prod: le32(p, 44)}
 	if rl := int(le32(p, 28)); rl > 0 && 48+rl <= len(p) {
-		r.Data = append([]byte(nil), p[48:48+rl]...)
+		r.Data = append(xbs(nil), p[48:48+rl]...)
 	}
 	return r, nil
 }
 
 // WaitJob polls until the job is done or failed, or (wantRdy) the console says the stream is
 // ready. A failed job comes back as the result and a *JobError.
-func (x *XL) WaitJob(id uint32, wantRdy bool, cfg bulkCfg, deadline time.Time) (*JobRes, error) {
+func (x *XL) WaitJob(id uint32, wantRdy bool, cfg bulkCfg, deadline xtm) (*JobRes, error) {
 	for {
 		r, err := x.Poll(id, deadline)
 		if err != nil {
@@ -236,15 +235,15 @@ func (x *XL) WaitJob(id uint32, wantRdy bool, cfg bulkCfg, deadline time.Time) (
 		if r.State == jobDone || (wantRdy && r.Rdy == 1) {
 			return r, nil
 		}
-		if !time.Now().Add(cfg.PollEvery).Before(deadline) {
+		if !xnow().Add(cfg.PollEvery).Before(deadline) {
 			return nil, errTimeout
 		}
-		time.Sleep(cfg.PollEvery)
+		xslp(cfg.PollEvery)
 	}
 }
 
 // RunJob submits a small job (ls, rm, df, hash, copy, rename, mkdir) under a fresh id and waits for it.
-func (x *XL) RunJob(cmd uint16, a0, a1 uint32, names []string, cfg bulkCfg, deadline time.Time) (*JobRes, error) {
+func (x *XL) RunJob(cmd uint16, a0, a1 uint32, names xss, cfg bulkCfg, deadline xtm) (*JobRes, error) {
 	id := jobID()
 	if err := x.Submit(id, cmd, a0, a1, names, cfg, deadline); err != nil {
 		return nil, err
@@ -253,7 +252,7 @@ func (x *XL) RunJob(cmd uint16, a0, a1 uint32, names []string, cfg bulkCfg, dead
 }
 
 // JobEnd aborts a running job (a .tmp file is deleted) or frees a finished one. Best effort.
-func (x *XL) JobEnd(id uint32, deadline time.Time) {
+func (x *XL) JobEnd(id uint32, deadline xtm) {
 	x.callNamed("jobend", appendU32(nil, id), deadline)
 }
 
@@ -261,15 +260,15 @@ func (x *XL) JobEnd(id uint32, deadline time.Time) {
 
 type xferStats struct {
 	Bytes                          int64
-	Dur                            time.Duration
+	Dur                            xdur
 	Sent, Resent                   int // blocks
 	Rounds, Lossy, Short, NotReady int
 	WMin, WMax, WEnd               int
-	RTTMin, RTTMax, RTTSum         time.Duration
+	RTTMin, RTTMax, RTTSum         xdur
 	RTTN                           int
 }
 
-func (s *xferStats) rtt(d time.Duration) {
+func (s *xferStats) rtt(d xdur) {
 	if s.RTTN == 0 || d < s.RTTMin {
 		s.RTTMin = d
 	}
@@ -304,9 +303,9 @@ func (s *xferStats) ResentPct() float64 {
 	return 100 * float64(s.Resent) / float64(s.Sent)
 }
 
-func (s *xferStats) rttAvg() time.Duration {
+func (s *xferStats) rttAvg() xdur {
 	if s.RTTN > 0 {
-		return s.RTTSum / time.Duration(s.RTTN)
+		return s.RTTSum / xdur(s.RTTN)
 	}
 	return 0
 }
@@ -340,7 +339,7 @@ func (c bulkCfg) nextWin(w int, lossy bool) int {
 
 // sendRaw sends one datagram that is not a command with a reply to wait for (a put block, a get
 // request): a fresh sequence, no pending entry, no resend of its own.
-func (x *XL) sendRaw(op byte, payload []byte) {
+func (x *XL) sendRaw(op byte, payload xbs) {
 	x.send(buildPkt(op, x.session, x.seq.Add(1), payload), 0, false)
 }
 
@@ -352,22 +351,31 @@ func (x *XL) sendRaw(op byte, payload []byte) {
 // missing, grow the window by WinStep after a clean round, shrink it after a lossy one (Wi-Fi loss
 // is not congestion) and not at all after a console transmit shortfall. consume gets the stream
 // bytes strictly in order.
-func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byte) error, st *xferStats, deadline time.Time) error {
-	dataOp, err := x.op("getdata")
+func (x *XL) openSink(dataName, reqName string, buf int) (*bulkSink, func(), error) {
+	dataOp, err := x.op(dataName)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	reqOp, err := x.op("getreq")
+	reqOp, err := x.op(reqName)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	sink := &bulkSink{dataOp: dataOp, reqOp: reqOp, ch: make(chan bulkPkt, 8192)}
+	sink := &bulkSink{dataOp: dataOp, reqOp: reqOp, ch: make(chan bulkPkt, buf)}
 	x.sink.Store(sink)
-	defer x.sink.Store(nil)
+	return sink, func() { x.sink.Store(nil) }, nil
+}
+
+func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) error, st *xferStats, deadline xtm) error {
+	sink, closeSink, err := x.openSink("getdata", "getreq", 8192)
+	if err != nil {
+		return err
+	}
+	defer closeSink()
+	dataOp, reqOp := sink.dataOp, sink.reqOp
 	nblk := (total + bs - 1) / bs
-	blocks := make([][]byte, cfg.WinMax)
+	blocks := make([]xbs, cfg.WinMax)
 	W, ack := cfg.WinInit, 0
-	lastProg := time.Now()
+	lastProg := xnow()
 	var txd uint32
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
@@ -392,13 +400,13 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 			if len(miss) == 0 {
 				break
 			}
-			if time.Since(lastProg) > cfg.Stall {
+			if xsince(lastProg) > cfg.Stall {
 				return xef("get stalled at block %d of %d: no progress for %v: %w", ack, nblk, cfg.Stall, errTimeout)
 			}
-			if !deadline.IsZero() && time.Now().After(deadline) {
+			if !deadline.IsZero() && xnow().After(deadline) {
 				return errTimeout
 			}
-			tReq, txdBefore := time.Now(), txd
+			tReq, txdBefore := xnow(), txd
 			next, inflight := 0, 0
 			sendMore := func() {
 				for next < len(miss) && inflight < cfg.Inflight {
@@ -419,7 +427,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 			}
 			got, first, notrdy := 0, true, false
 			var prod uint32
-			dl := time.Now().Add(cfg.Round)
+			dl := xnow().Add(cfg.Round)
 		recv:
 			for got < len(miss) {
 				var p bulkPkt
@@ -433,12 +441,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 					timer.Reset(rem)
 					select {
 					case p = <-sink.ch:
-						if !timer.Stop() {
-							select {
-							case <-timer.C:
-							default:
-							}
-						}
+						timer.Stop()
 					case <-timer.C:
 						break recv
 					case <-x.done:
@@ -463,9 +466,9 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 						if inflight <= cfg.Refill {
 							sendMore()
 						}
-						lastProg = time.Now()
+						lastProg = xnow()
 					}
-					dl = time.Now().Add(cfg.Quiet)
+					dl = xnow().Add(cfg.Quiet)
 				case p.op == reqOp && len(p.p) >= 4:
 					switch s := le32(p.p, 0); {
 					case s == stNoJob:
@@ -477,7 +480,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 						if le32(p.p, 20) != 0 {
 							short = true
 						}
-						if d := time.Now().Add(20 * time.Millisecond); d.Before(dl) {
+						if d := xnow().Add(20 * xms); d.Before(dl) {
 							dl = d
 						}
 					}
@@ -497,7 +500,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 			}
 			if notrdy && still == 0 { // the worker has not produced those blocks yet: wait, it is not a loss
 				st.NotReady++
-				time.Sleep(cfg.NotReady)
+				xslp(cfg.NotReady)
 				continue
 			}
 			if txd != txdBefore || short {
@@ -524,7 +527,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 	}
 	for i := 0; i < 3; i++ { // the final ack lets the worker finish and close its files
 		askAck(0, 0)
-		time.Sleep(5 * time.Millisecond)
+		xslp(5 * xms)
 	}
 	return nil
 }
@@ -536,7 +539,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 // contiguous prefix, comm, what the worker consumed, and a 256-block gap bitmap from rxc). A lost
 // block is therefore resent by the next round and a duplicate is ignored by the console. ring is
 // the console's ring size in blocks. A resumed job starts from the console's own cursors.
-func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulkCfg, st *xferStats, deadline time.Time) error {
+func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulkCfg, st *xferStats, deadline xtm) error {
 	dataOp, err := x.op("putdata")
 	if err != nil {
 		return err
@@ -544,10 +547,10 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 	nblk := (total + bs - 1) / bs
 	have := make([]bool, nblk)
 	rxc, comm, W := 0, 0, cfg.WinInit
-	lastProg := time.Now()
-	buf := make([]byte, 8+bs)
-	sync := func() ([]byte, error) {
-		d := time.Now().Add(cfg.SyncWait)
+	lastProg := xnow()
+	buf := make(xbs, 8+bs)
+	sync := func() (xbs, error) {
+		d := xnow().Add(cfg.SyncWait)
 		if !deadline.IsZero() && deadline.Before(d) {
 			d = deadline
 		}
@@ -560,13 +563,13 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		}
 		return p, nil
 	}
-	absorb := func(p []byte) error {
+	absorb := func(p xbs) error {
 		if le32(p, 8) == jobFailed {
 			return &JobError{Status: le32(p, 12)}
 		}
 		nrx, ncomm := int(le32(p, 20)), int(le32(p, 24))
 		if nrx > rxc || ncomm > comm {
-			lastProg = time.Now()
+			lastProg = xnow()
 		}
 		for b := 0; b < nrx && b < nblk; b++ {
 			have[b] = true
@@ -583,11 +586,11 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		if err := absorb(p); err != nil {
 			return err
 		}
-	} else if !errors.Is(err, errTimeout) {
+	} else if !xis(err, errTimeout) {
 		return err
 	}
 	stalled := func() error {
-		if time.Since(lastProg) > cfg.Stall {
+		if xsince(lastProg) > cfg.Stall {
 			return xef("put stalled at block %d of %d: no progress for %v: %w", rxc, nblk, cfg.Stall, errTimeout)
 		}
 		return nil
@@ -606,7 +609,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			lo, hi := b*bs, min((b+1)*bs, total)
 			le.PutUint32(buf, id)
 			le.PutUint32(buf[4:], uint32(b))
-			if _, err := src.ReadAt(buf[8:8+hi-lo], int64(lo)); err != nil && !(errors.Is(err, io.EOF) && hi-lo > 0) {
+			if _, err := src.ReadAt(buf[8:8+hi-lo], int64(lo)); err != nil && !(xis(err, io.EOF) && hi-lo > 0) {
 				return xef("reading block %d of the stream: %w", b, err)
 			}
 			x.sendRaw(dataOp, buf[:8+hi-lo])
@@ -615,10 +618,10 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		if faultAbort > 0 && st.Sent >= faultAbort {
 			return errFault
 		}
-		t0 := time.Now()
+		t0 := xnow()
 		p, err := sync()
 		if err != nil {
-			if !errors.Is(err, errTimeout) {
+			if !xis(err, errTimeout) {
 				return err
 			}
 			st.Lossy++
@@ -626,12 +629,12 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			if err := stalled(); err != nil {
 				return err
 			}
-			if !deadline.IsZero() && time.Now().After(deadline) {
+			if !deadline.IsZero() && xnow().After(deadline) {
 				return errTimeout
 			}
 			continue
 		}
-		st.rtt(time.Since(t0))
+		st.rtt(xsince(t0))
 		if err := absorb(p); err != nil {
 			return err
 		}
@@ -642,15 +645,13 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			}
 		}
 		if len(toSend) == 0 {
-			time.Sleep(cfg.IdleSleep) // the ring is full: the worker is writing
+			xslp(cfg.IdleSleep) // the ring is full: the worker is writing
 		}
 		if miss > 0 {
 			st.Lossy++
 			st.Resent += miss
-			W = cfg.nextWin(W, true)
-		} else {
-			W = cfg.nextWin(W, false)
 		}
+		W = cfg.nextWin(W, miss > 0)
 		if err := stalled(); err != nil {
 			return err
 		}
@@ -658,4 +659,4 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 	return nil
 }
 
-var errBusySlot = errors.New("the console's job slot stayed busy: an earlier transfer is still running (it ends after 60 s without progress; xbx put --resume continues a put)")
+var errBusySlot = xef("the console's job slot stayed busy: an earlier transfer is still running (it ends after 60 s without progress; xbx put --resume continues a put)")

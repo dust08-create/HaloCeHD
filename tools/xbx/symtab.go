@@ -329,15 +329,8 @@ func keepSymbols(bd, fileTag string, tags ...string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			return err
-		}
 		for _, ext := range have {
-			b, err := os.ReadFile(filepath.Join(bd, fileTag+ext))
-			if err != nil {
-				return err
-			}
-			if err := os.WriteFile(filepath.Join(d, tag+ext), b, 0o644); err != nil {
+			if err := copyFile(filepath.Join(bd, fileTag+ext), filepath.Join(d, tag+ext)); err != nil {
 				return err
 			}
 		}

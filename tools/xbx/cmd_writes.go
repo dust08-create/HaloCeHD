@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"flag"
 	"io"
 	"os"
@@ -46,28 +45,28 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 	if err != nil {
 		return 0, 0, err.Error(), nil
 	}
-	r, ok, err := s.X.peek1(ka, 4, s.Deadline)
-	if err != nil {
+	peek := func(a uint32, n int, why string) []byte {
+		var ok bool
+		var b []byte
+		if b, ok, err = s.X.peek1(a, n, s.Deadline); err == nil && !ok {
+			refusal = why
+		}
+		return b
+	}
+	r := peek(ka, 4, xsp("ks_stats (%#x) is not readable: not a --det-ctr dev build?", ka))
+	if err != nil || refusal != "" {
 		return
 	}
-	if !ok {
-		refusal = xsp("ks_stats (%#x) is not readable: not a --det-ctr dev build?", ka)
-		return
-	}
-	blk := binary.LittleEndian.Uint32(r)
+	blk := le32(r, 0)
 	if blk == 0 {
 		refusal = "ks_stats is 0: this kernel has no stats block (stock, Cerbios or an older OXOS), so there is no write level to set"
 		return
 	}
-	h, ok, err := s.X.peek1(blk, 8, s.Deadline)
-	if err != nil {
+	h := peek(blk, 8, xsp("the stats block at %#x is not readable", blk))
+	if err != nil || refusal != "" {
 		return
 	}
-	if !ok {
-		refusal = xsp("the stats block at %#x is not readable", blk)
-		return
-	}
-	magic, size := binary.LittleEndian.Uint32(h), binary.LittleEndian.Uint32(h[4:])
+	magic, size := le32(h, 0), le32(h, 4)
 	if magic != statsMagic {
 		refusal = xsp("ks_stats points at %#x but the header there reads %#08x, not the stats magic %#08x: refusing to write", blk, magic, uint32(statsMagic))
 		return
@@ -77,15 +76,10 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 		return
 	}
 	addr = blk + writesOnOff
-	l, ok, err := s.X.peek1(addr, 1, s.Deadline)
-	if err != nil {
-		return
+	if l := peek(addr, 1, xsp("WritesOn (%#x) is not readable", addr)); err == nil && refusal == "" {
+		level = l[0]
 	}
-	if !ok {
-		refusal = xsp("WritesOn (%#x) is not readable", addr)
-		return
-	}
-	return addr, l[0], "", nil
+	return
 }
 
 // setWriteLevel resolves, checks, writes and reads back. old/new are the levels before and after.
@@ -105,15 +99,10 @@ func setWriteLevel(s *Session, want byte) (addr uint32, old, now byte, refusal s
 	if err = s.X.poke1(addr, []byte{want}, xsp("writing WritesOn (%#x)", addr), s.Deadline); err != nil {
 		return
 	}
-	b, ok, err := s.X.peek1(addr, 1, s.Deadline)
-	if err != nil {
-		return
+	var b []byte
+	if b, err = s.X.peekMust(addr, 1, s.Deadline, xsp("WritesOn (%#x) is not readable after the write", addr)); err == nil {
+		now = b[0]
 	}
-	if !ok {
-		err = xef("WritesOn (%#x) is not readable after the write", addr)
-		return
-	}
-	now = b[0]
 	return
 }
 

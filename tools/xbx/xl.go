@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand"
@@ -22,6 +23,12 @@ var (
 	xfp    = fmt.Fprintf
 	xsplit = strings.Split
 	xcut   = strings.Cut
+	xnow   = time.Now
+	xslp   = time.Sleep
+	xms    = time.Millisecond
+	xsec   = time.Second
+	xsince = time.Since
+	xis    = errors.Is
 )
 
 type (
@@ -73,7 +80,7 @@ func loadRTOCfg(t Timings) (cfg rtoCfg, err error) {
 	if err != nil {
 		return
 	}
-	ms := func(i int) xdur { return xdur(v[i]) * time.Millisecond }
+	ms := func(i int) xdur { return xdur(v[i]) * xms }
 	return rtoCfg{ms(0), ms(1), ms(2), v[3], v[4], v[5]}, nil
 }
 
@@ -271,7 +278,7 @@ func (x *XL) Do(op byte, payload xbs, deadline xtm, bcast bool) (xlResult, error
 	x.mu.Unlock()
 	defer func() { x.mu.Lock(); delete(x.pending, seq); x.mu.Unlock() }()
 	pkt := buildPkt(op, x.session, seq, payload)
-	first := time.Now()
+	first := xnow()
 	rto := x.est.RTO()
 	for attempt := 0; ; attempt++ {
 		x.send(pkt, attempt, bcast)
@@ -295,7 +302,7 @@ func (x *XL) Do(op byte, payload xbs, deadline xtm, bcast bool) (xlResult, error
 		}
 		rto = min(rto*2, x.est.cfg.Max)
 		x.est.backoff(rto) // Karn: the next command starts from this timer until a clean exchange samples again
-		if !time.Now().Before(deadline) {
+		if !xnow().Before(deadline) {
 			return xlResult{Resends: attempt + 1}, errTimeout
 		}
 	}
@@ -360,6 +367,14 @@ func (x *XL) peek1(addr uint32, n int, deadline xtm) (xbs, bool, error) {
 		return nil, false, err
 	}
 	return r[0].Data, true, nil
+}
+
+func (x *XL) peekMust(addr uint32, n int, dl xtm, what string) (xbs, error) {
+	b, ok, err := x.peek1(addr, n, dl)
+	if err == nil && !ok {
+		err = xef("%s", what)
+	}
+	return b, err
 }
 
 func (x *XL) peekU32s(addrs xus, deadline xtm) (xus, int, error) {
@@ -764,8 +779,8 @@ func (x *XL) LaunchFile(name string, deadline xtm) error {
 		return err
 	}
 	for range 4 {
-		time.Sleep(60 * time.Millisecond)
-		d := time.Now().Add(250 * time.Millisecond)
+		xslp(60 * xms)
+		d := xnow().Add(250 * xms)
 		if d.After(deadline) {
 			d = deadline
 		}
