@@ -188,12 +188,24 @@ static volatile u32 *kern_rb_cell(void) { return kern_rb_find(0, 0); }
 
 static void kern_rb_write(volatile u32 *r, u32 fails, u32 cause_stage, u32 healthy)
 {
+#if defined(TELEM) || defined(PLAYTEST)
+    u32 pend;
+#endif
     if (!r) return;
+#if defined(TELEM) || defined(PLAYTEST)
+    /* Preserve H7_RB_FLAG_PKT_PEND (bit 1 = 2u) across warm relaunch / healthy
+     * writes until h7_crash_boot_flush() consumes and clears it (#987 PR 3). */
+    pend = (r[0] == RL_RBMAGIC) ? (r[3] & 2u) : 0u;
+#endif
     r[0] = 0u;
     __asm__ volatile("" ::: "memory");
     r[1] = fails;
     r[2] = cause_stage;
+#if defined(TELEM) || defined(PLAYTEST)
+    r[3] = healthy | pend;
+#else
     r[3] = healthy;
+#endif
     __asm__ volatile("" ::: "memory");
     r[0] = RL_RBMAGIC;
 }
@@ -204,7 +216,11 @@ static void __attribute__((unused)) kern_rb_mark_healthy(void)
     if (kern_rb_settled) return;
     kern_rb_settled = 1u;
     r = kern_rb_cell();
+#if defined(TELEM) || defined(PLAYTEST)
+    if (r && r[0] == RL_RBMAGIC && (r[1] != 0u || (r[3] & ~2u) != 1u)) kern_rb_write(r, 0u, 0u, 1u);
+#else
     if (r && r[0] == RL_RBMAGIC && (r[1] != 0u || r[3] != 1u)) kern_rb_write(r, 0u, 0u, 1u);
+#endif
 }
 
 /* L4 clean hardware quiesce (#763 Slice 3): bounded, store-only NV2A/APU/AC97/OHCI/NIC/IDE quiesce.
