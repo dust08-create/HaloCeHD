@@ -104,10 +104,10 @@ bool WdIsArmed() {
     // Read-only pre-quiesce EP fault harvest (before KiQuickRebootQuiesce halts the APU; store nothing to MMIO).
     bool haveEpFault = false;
     wd_u32 epFlag = 0, epSeq = 0, epTicks = 0;
-    if (*(const volatile wd_u32 *)WD_EP_MMIO_MAGIC == WD_EP_MAGIC_VALUE) {
-        epFlag = *(const volatile wd_u32 *)WD_EP_MMIO_FAULT_FLAG;
-        epSeq = *(const volatile wd_u32 *)WD_EP_MMIO_FAULT_SEQ;
-        epTicks = *(const volatile wd_u32 *)WD_EP_MMIO_TICKS;
+    if ((*(const volatile wd_u32 *)WD_EP_MMIO_MAGIC & 0x00FFFFFFu) == WD_EP_MAGIC_VALUE) {
+        epFlag = *(const volatile wd_u32 *)WD_EP_MMIO_FAULT_FLAG & 0x00FFFFFFu;
+        epSeq = *(const volatile wd_u32 *)WD_EP_MMIO_FAULT_SEQ & 0x00FFFFFFu;
+        epTicks = *(const volatile wd_u32 *)WD_EP_MMIO_TICKS & 0x00FFFFFFu;
         haveEpFault = true;
     }
     wd_rb_record_fault(&H720WdRb, (wd_u8)Cause, Code, Eip, Esp, Cr2, Extra);

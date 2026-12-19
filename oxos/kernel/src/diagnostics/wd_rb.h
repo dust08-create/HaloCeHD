@@ -186,7 +186,7 @@ static inline void wd_rb_record_fault(wd_rb_t *rb, wd_u8 cause, wd_u32 code,
     rb->esp = esp;
     rb->cr2 = cr2;
     rb->fault_extra = extra;
-    rb->flags &= ~WD_FLAG_HEALTHY;
+    rb->flags &= ~(WD_FLAG_HEALTHY | WD_FLAG_EP_FAULT);
     if (rb->fails < 255u) rb->fails++;
     if (rb->fails >= WD_RB_MAX_FAILS) rb->mode = (wd_u8)WD_MODE_RECOVERY_SHELL;
     wd_rb_seal(rb);
