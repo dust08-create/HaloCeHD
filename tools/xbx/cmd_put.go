@@ -53,12 +53,12 @@ Example:
   xbx --ticket 630 put --resume big/ h720dev/xbx/big
 
 Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refused (bad name or file, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			resume := fs.Bool("resume", false, "skip identical files, continue an interrupted put")
 			dry := fs.Bool("dry-run", false, "show the plan only")
 			bootOK := fs.Bool("boot-file", false, "allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe")
 			fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if err := parseFault(*fault); err != nil {
 					return c.RefuseErr("bad-fault", err)
 				}
@@ -120,14 +120,14 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					if rc, ok := c.RequireSeat(); !ok { // every console command holds the seat, also the one that sends nothing
 						return rc
 					}
-					var b strings.Builder
+					b := ""
 					var rows []M
 					for _, f := range files {
-						xfp(&b, "%s -> %s (%d bytes, crc32 %08x)\n", f.Local, f.Remote, f.Size, f.CRC)
+						b += xsp("%s -> %s (%d bytes, crc32 %08x)\n", f.Local, f.Remote, f.Size, f.CRC)
 						rows = append(rows, M{"local": f.Local, "remote": f.Remote, "size": f.Size, "crc32": xsp("%08x", f.CRC)})
 					}
-					xfp(&b, "%d files, %d bytes; nothing sent (--dry-run)\n", len(files), total)
-					c.Emit(M{"ok": true, "dry_run": true, "files": rows, "bytes": total}, b.String())
+					b += xsp("%d files, %d bytes; nothing sent (--dry-run)\n", len(files), total)
+					c.Emit(M{"ok": true, "dry_run": true, "files": rows, "bytes": total}, b)
 					return ExitOK
 				}
 				return c.withSession(func(s *Session) int {
@@ -161,8 +161,8 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 	})
 }
 
-func (c *Ctx) putWithRoom(s *Session, files []PutFile, resume bool) (*PutResult, []string, int) {
-	var rotated []string
+func (c *Ctx) putWithRoom(s *Session, files []PutFile, resume bool) (*PutResult, xss, int) {
+	var rotated xss
 	if rc := c.makeRoomFor(s, files, &rotated); rc != ExitOK {
 		return nil, nil, rc
 	}
@@ -189,7 +189,7 @@ func (c *Ctx) TransferFail(s *Session, err error, what string) int {
 	return c.FailErr(err)
 }
 
-func writeRotated(b *strings.Builder, rotated []string) {
+func writeRotated(b *strings.Builder, rotated xss) {
 	for _, k := range rotated {
 		xfp(b, "removed %s (the oldest, over the folder's cap)\n", k)
 	}
