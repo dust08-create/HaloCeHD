@@ -148,8 +148,8 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_stub = {
  *   P:$001D  0x0C0001          jmp $0001                       loop back to poll
  *
  * CRC-32 (4 B LE per word): 0xA18EC032.
- * Assembled & round-trip verified via dsp56300-asm / dsp56300-disasm -> H7_EPWD_DSP_FLAG_LIVE_OK set.
- * Runtime upload remains strictly gated behind ep_wd_en && ep_wd_dsp_live_en (both default 0). */
+ * Assembled & round-trip verified via dsp56300-asm / dsp56300-disasm; kept flags=0 (validate-only)
+ * until WAIT->NOP poll countdown is calibrated under live 5.1 AC3 + explicit APU audio gate. */
 static const u32 g_h7_epwd_dsp_prog_words[30] = {
     0x000000u, 0x448100u, 0x468200u, 0x200041u,
     0x200055u, 0x000000u, 0x0AF0AAu, 0x00000Cu,
@@ -164,7 +164,7 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_prog = {
     H7_EPWD_DSP_MAGIC,
     H7_EPWD_DSP_VERSION,
     30u,
-    H7_EPWD_DSP_FLAG_LIVE_OK,
+    0u, /* flags=0 until WAIT->NOP countdown calibrated & APU audio gate passes (PR #1094 R1) */
     0xA18EC032u,
     0u,
     g_h7_epwd_dsp_prog_words

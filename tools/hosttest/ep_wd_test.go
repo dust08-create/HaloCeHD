@@ -279,7 +279,7 @@ int main(void) {
                 ep_wd_dsp_live_en = 0;
                 ep_wd_ac3_active = 0;
                 eq("s1c_prog_crc", ep_wd_dsp_words_crc32(g_h7_epwd_dsp_prog.words, g_h7_epwd_dsp_prog.word_count), g_h7_epwd_dsp_prog.crc32);
-                eq("s1c_prog_live_ok", g_h7_epwd_dsp_prog.flags, H7_EPWD_DSP_FLAG_LIVE_OK);
+                eq("s1c_prog_live_ok", g_h7_epwd_dsp_prog.flags, 0u);
                 eq("s1c_prog_jeq", g_h7_epwd_dsp_prog.words[6], 0x0AF0AAu);
                 eq("s1c_prog_store_x0", g_h7_epwd_dsp_prog.words[8], 0x440200u);
                 eq("s1c_prog_dec_cd", g_h7_epwd_dsp_prog.words[14], 0x00000Au);
