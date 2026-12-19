@@ -405,9 +405,9 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 
 #if defined(TELEM) || defined(PLAYTEST)
 #include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module) */
+#include "dev/crumb.c"                   /* #987 S3/PR2: breadcrumb ring + crash-record/H7PK seal (0 B release; before rl.c) */
 #endif
 #ifdef TELEM
-#include "dev/crumb.c"                   /* #987 S3: breadcrumb ring + crash-record seal (before rl.c, its caller) */
 #include "dev/rl.c"                         /* #764 H0: quick relaunch, register snapshot, drill selector (recovery module, dev only) */
 #endif
 

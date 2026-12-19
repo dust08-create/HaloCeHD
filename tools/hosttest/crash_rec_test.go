@@ -10,22 +10,40 @@ import (
 	"testing"
 )
 
-// #987 S2: host test for src/dev/crash_rec.h + crumb.c, spliced verbatim
-// (crumb.c's own #include of the header is dropped) like recovery_shell_test.go.
-// Layout is alignment-safe on 64-bit too, so -m32 is preferred, not required.
+// #987 S2/PR1/PR2: host test for src/dev/crash_rec.h + crumb.c, spliced
+// verbatim (crumb.c's own #include of the header is dropped) like
+// recovery_shell_test.go. Layout is alignment-safe on 64-bit too, so -m32 is
+// preferred, not required.
 
 const crashDriver = `
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
-#define TELEM 1
 @HEADER@
 @CRUMB@
 static int fails;
 static void eq(const char *n, u32 got, u32 want) {
 	if (got != want) { printf("FAIL %s got=0x%x want=0x%x\n", n, got, want); fails++; }
 }
+static void eqs(const char *n, const char *got, const char *want) {
+        if (strcmp(got, want) != 0) { printf("FAIL %s got=%s want=%s\n", n, got, want); fails++; }
+}
+static int mock_mkdir_calls, mock_write_calls, mock_prune_calls, mock_prune_arg;
+static u32 mock_write_len;
+static char mock_write_name[13];
+static int mock_fail_write;
+static int mock_mkdir(void) { mock_mkdir_calls++; return 0; }
+static int mock_write(const char *fn, const void *buf, u32 len) {
+        (void)buf;
+        mock_write_calls++;
+        if (mock_fail_write) return -1;
+        strncpy(mock_write_name, fn, 12);
+        mock_write_name[12] = 0;
+        mock_write_len = len;
+        return 0;
+}
+static int mock_prune(u32 keep_max) { mock_prune_calls++; mock_prune_arg = (int)keep_max; return 0; }
 #define OFF(f) ((u32)offsetof(struct h7_crash_record, f))
 int main(void) {
 	struct h7_crash_record r; struct h7_crumb out[16]; u32 i, crc;
@@ -116,6 +134,15 @@ int main(void) {
 	  eq("pkt_res0_zero", pkt.ext.ext_reserved[0], 0u);
 	  eq("pkt_res71_zero", pkt.ext.ext_reserved[71], 0u);
 	  eq("pkt_report_id", pkt.ext.report_id, h7_crash_report_id(&pkt));
+          /* build_tag mirror mismatch rejected even if CRC were recomputed */
+          pkt.ext.build_tag[0] = 'x';
+          pkt.ext.ext_crc32 = h7_crash_ext_crc32(&pkt.ext);
+          pkt.ext.report_id = h7_crash_report_id(&pkt);
+          eq("pkt_tag_mismatch", (u32)h7_crash_packet_valid(&pkt), 0u);
+          pkt.ext.build_tag[0] = 'p';
+          pkt.ext.ext_crc32 = h7_crash_ext_crc32(&pkt.ext);
+          pkt.ext.report_id = h7_crash_report_id(&pkt);
+          eq("pkt_tag_restored", (u32)h7_crash_packet_valid(&pkt), 1u);
 	  ((u8 *)&pkt.ext)[0x1FF] ^= 1u; /* 1-bit flip in trailer */
 	  eq("pkt_flip_ext", (u32)h7_crash_packet_valid(&pkt), 0u);
 	  ((u8 *)&pkt.ext)[0x1FF] ^= 1u;
@@ -127,13 +154,59 @@ int main(void) {
 	  eq("report_id_null", h7_crash_report_id(0), 0u);
 	  h7_crash_packet_seal(0);
 	}
+        /* #987 PR 2: H7RB pending cell, warm-reboot guard, 8.3 name, atomic boot flush */
+        { volatile u32 rb[4] = {0, 0, 0, 0};
+          struct h7_crash_packet pkt;
+          struct h7_crash_ui_state ui;
+          struct h7_crash_fs_ops fs = { mock_mkdir, mock_write, mock_prune };
+          char fn[13], want[13];
+          static const char hx[] = "0123456789ABCDEF";
+          eq("rb_not_pend_zero", (u32)h7_crash_rb_is_pending((const u32 *)rb), 0u);
+          eq("choose_warm_0", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 0u, 0), H7_RECOVER_WARM);
+          eq("choose_warm_1", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 1u, 0), H7_RECOVER_WARM);
+          eq("choose_none_2", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 2u, 0), H7_RECOVER_NONE);
+          eq("choose_cold_optin", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 0u, 1), H7_RECOVER_COLD);
+          h7_crash_fname83(fn, 0x0A1B2C3Du);
+          eqs("fname83", fn, "0A1B2C3D.bin");
+
+          memset(&pkt, 0, sizeof pkt);
+          memset(&ui, 0, sizeof ui);
+          pkt.rec.boot_id = 42u;
+          pkt.rec.build_tag[0] = '9';
+          h7_crash_packet_seal(&pkt);
+          h7_crash_rb_set_pending(rb, 1u, 0x00020001u);
+          eq("rb_pend_set", (u32)h7_crash_rb_is_pending((const u32 *)rb), 1u);
+
+          /* Failed write must keep pending bit set so next boot can retry */
+          mock_fail_write = 1;
+          eq("flush_fail_keeps", (u32)h7_crash_boot_flush(rb, &pkt, &fs, &ui), 0u);
+          eq("rb_still_pend", (u32)h7_crash_rb_is_pending((const u32 *)rb), 1u);
+          eq("ui_not_flushed", ui.flushed, 0u);
+
+          /* Successful write flushes, prunes keep-8, clears pending, populates UI state */
+          mock_fail_write = 0;
+          eq("flush_ok", (u32)h7_crash_boot_flush(rb, &pkt, &fs, &ui), 1u);
+          eq("rb_cleared", (u32)h7_crash_rb_is_pending((const u32 *)rb), 0u);
+          eq("rb_magic_kept", rb[0], H7_PKT_RB_MAGIC);
+          eq("ui_pending", ui.pending, 1u);
+          eq("ui_flushed", ui.flushed, 1u);
+          eq("ui_report_id", ui.report_id, pkt.ext.report_id);
+          eq("mock_write_len", mock_write_len, H7_PKT_SIZE);
+          eq("mock_prune_calls", (u32)mock_prune_calls, 1u);
+          eq("mock_prune_arg", (u32)mock_prune_arg, 8u);
+          for (i = 0; i < 8u; i++) want[i] = hx[(pkt.ext.report_id >> (28u - i * 4u)) & 0xFu];
+          want[8] = '.'; want[9] = 'b'; want[10] = 'i'; want[11] = 'n'; want[12] = 0;
+          eqs("ui_fname", ui.fname, want);
+          eqs("mock_fname", mock_write_name, want);
+        }
 	if (fails) return 1;
 	puts("ok");
 	return 0;
 }
 `
 
-func TestCrashRecord(t *testing.T) {
+func runCrashDriver(t *testing.T, define string) {
+	t.Helper()
 	repo := filepath.Join("..", "..")
 	read := func(p string) string {
 		b, err := os.ReadFile(filepath.Join(repo, p))
@@ -161,19 +234,24 @@ func TestCrashRecord(t *testing.T) {
 	if _, err := exec.LookPath(cc); err != nil {
 		t.Skipf("no host C compiler (%s): %v", cc, err)
 	}
-	args := []string{"-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror", cpath, "-o", exe}
+	args := []string{"-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror", define, cpath, "-o", exe}
 	if out, err := exec.Command(cc, append([]string{"-m32"}, args...)...).CombinedOutput(); err != nil {
 		if out2, err2 := exec.Command(cc, args...).CombinedOutput(); err2 != nil {
-			t.Fatalf("host compile failed: -m32: %v\n%s\nnative: %v\n%s", err, out, err2, out2)
+			t.Fatalf("host compile failed (%s): -m32: %v\n%s\nnative: %v\n%s", define, err, out, err2, out2)
 		}
 	}
 	var out, errb bytes.Buffer
 	cmd := exec.Command(exe)
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		t.Fatalf("driver: %v\nstdout:\n%s\nstderr:\n%s", err, out.String(), errb.String())
+		t.Fatalf("driver (%s): %v\nstdout:\n%s\nstderr:\n%s", define, err, out.String(), errb.String())
 	}
 	if got := strings.TrimSpace(strings.ReplaceAll(out.String(), "\r\n", "\n")); got != "ok" {
-		t.Errorf("driver output = %q, want %q", got, "ok")
+		t.Errorf("driver (%s) output = %q, want %q", define, got, "ok")
 	}
+}
+
+func TestCrashRecord(t *testing.T) {
+	t.Run("TELEM", func(t *testing.T) { runCrashDriver(t, "-DTELEM=1") })
+	t.Run("PLAYTEST", func(t *testing.T) { runCrashDriver(t, "-DPLAYTEST=1") })
 }
