@@ -50,7 +50,7 @@
  * by the bound resource and its largest own bucket; every shed is judged on its OWN measure (lr_judge, noise band); the best reachable limit
  * (gv_reach) stops visual shedding and gives it back when the target is out of reach. The rules above still hold where 106b did not
  * replace them (resolution model, restores, give-backs, the frame-rule fallback of a step without an own measure).
- *  GEAA budget before the light radius; interpolation never shed (metered only); the light clip only
+ *  interpolation never shed (metered only); the light clip only
  * CPU-bound with GPU headroom (no resolution cut traded for its GPU fill; a step that leaves the frame GPU-bound is reverted).
  * Extending: a lever = an entry in gl[] (kind, linked phases, visual cost, max) + the asm that applies gov_lv[i];
  * GK_RES-style continuous levers with their own model get a case in gov_cont_*. */
@@ -71,15 +71,14 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
 #define GL_SHD   6                        /* governor OBJECT DETAIL 0-4 (AQ): model LOD bias (render_model's on-screen size x
                                            * gov_lod_k[lv] at the render_objects call sites: lower LODs sooner, objects under
                                            * their model's smallest cutoff dropped) + (gov_shd_en only) governor object shadow LOD */
-#define GL_SEAM  7                        /* GEAA budget lever (GK_SB). GL_SEAM holds the frame-budget cut, with costs
- * and admission handled by seam_model.c. */
+#define GL_SEAM  7                        /* Reserved GEAA slot (#1093 Phase 1: the adaptive shedding lever is gone).
+ * Keep the index for GL_N == 8 and the TL_VER 5 wire layout; never allowed, level always 0. */
 #define GL_N     8
 #define GBIT(i)  ((i) == GL_SEAM ? 0x100u : (1u << (i)))   /* gov_allow bit of a lever (bit 7 = GOV_AQ is not a lever's) */
 #define GK_CPU   1u                       /* lever kind: removes OUR CPU work (costs GPU) */
 #define GK_GPU   2u                       /* removes GPU work (visible) */
 #define GK_RES   4u                       /* governor continuous, model-driven (gov_res_*) - not in the generic loops */
 #define GK_NONE  0u                       /* reserved slot - matches no kind test, max 0: never shed / restored */
-#define GK_SB    8u                       /* the GEAA BUDGET (saves CPU + GPU, visible: AA edges): its own place in the order (gov_sb_can) */
 #define GR_CPU   1u
 #define GR_GPU   2u
 #define GW_US    500000u
@@ -107,7 +106,7 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 2000000u, 2000000u, 0, 0, 0, 0 },
     { GK_RES, GR_GPU,          2, 0, 0,                       0, 0, 0, 0, 0, 0 },           /* max = gov_res_steps */
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_OBJ_),            2000000u, 2000000u, 0, 0, 0, 0 },   /* governor object shadows draw inside render_objects (OBJ) */
-    { GK_SB,  GR_CPU | GR_GPU, 1, 6, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },     /* GL_SEAM: the GEAA lever (max = seam_sbgx) */
+    { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_SEAM: reserved (#1093) */
 };
 u32 gov_lv[GL_N];                         /* current step per lever (asm reads) */
 u32 gov_shd_en;                           /* governor shadow LOD rides on lever 6 (HW b30: level 4 = no object shadow saved ~0 GPU -> off by default; PC-pokeable) */
@@ -227,7 +226,7 @@ static u32 gr_since = GR_CONF;            /* windows closed since the last size 
 #define GE_CAPPED  4u
 u32 gov_gpu_lim, gov_gpu_why;             /* last window: 1 = GPU-limited; reason bits (GE_*) - overlay / dyn_tick / governor */
 u32 gov_pf_fr, gov_pf_cpu, gov_pf_gpu, gov_pf_gage = 255u, gov_pf_tgt, gov_pf_n;   /* r1: THIS frame's frame / CPU busy / last GPU span (its age in
-                                          * frames) / target (0 = inactive: menu, loading, a stall) / frame count: the GEAA BUDGET judges the whole frame */
+                                          * frames) / target (0 = inactive: menu, loading, a stall) / frame count */
 u32 gov_slack_us, gov_gw_us, gov_fr_us;   /* last window means: limiter+vblank slack, CPU wait on the GPU, frame (us) */
 u32 gov_gpu_med;                          /* last window: smoothed GPU estimate (median of 3, at the current size; us) */
 u32 gov_res_cut_ok;                       /* last window: gov_gpu_lim AND GR_CONF windows at this size - legacy dyn_tick's
@@ -364,7 +363,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FGL,   GL_DEC,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  {0}, PHB(GM_DC1_) | PHB(GM_DC2_) },
     { LR_FGL,   GL_RES,  LR_GPU,          0,      LV_SEEN, PQ_NONE,  {0}, 0x01FFFFFFu },                         /* every phase (pixel share) */
     { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  {0}, PHB(GM_OBJ_) },                        /* object detail (+ shadow LOD) */
-    { LR_FGL,   GL_SEAM, LR_CPU | LR_GPU | LR_MEM, 0, LV_LOD, PQ_SEAM, {0}, PHB(GM_POST_) },                     /* GEAA budget (AA span in GLOW) */
+    { LR_FGL,   GL_SEAM, LR_CPU | LR_GPU | LR_MEM, 0, LV_LOD, PQ_SEAM, {0}, PHB(GM_POST_) },                     /* GEAA: reserved slot, never steps (AA span in GLOW) */
     { LR_FCL,   CL_IP,   LR_CPU,          0,      LV_SEEN, PQ_IP,    {0}, 0 },
     { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   {0}, PHB(GM_FXP_) },
     { LR_FCL,   CL_TL,   LR_CPU,          0,      LV_LOD,  PQ_OBJ,   {0}, 0 },                                   /* tick detail: node matrices */
@@ -551,55 +550,22 @@ static u32 gov_aqf(u32 i) { return i == GL_RAD && gph_have && gw_omni && gov_omn
 static u32 gov_can_shed(u32 i) { const struct glever *L = &gl[i]; return (gov_allow & GBIT(i)) && gov_lv[i] < L->max && (L->since_up >= L->hold_up || (gov_aqf(i) && gl_nog[i] == 0)); }
 static u32 gp_aqf;                        /* the probe in flight is an AQ-first radius shed (judged leniently, chains) */
 
-/* ---- the GEAA BUDGET as a governor lever  ----------------------------------------------------------------
- * GEAA shedding (src/seam_model.c "GEAA BUDGET") is lever GL_SEAM, allowed only with ADAPTIVE QUALITY on (GOV_AQ) and the budget in lever mode
- * (seam_sbud 0; 1..999999 = the budget's own r1 per-frame controller, a tuning / test mode the governor then leaves alone). ADAPTIVE QUALITY
- * off (or the governor off): the lever is not allowed, its level is 0 and the budget sheds nothing.
- * It is stepped by the same probe machinery as every lever (gov_start: one change per 0.5 s window, judged the window after - kept only if the
- * limit fell >= 3% and beyond 2 standard errors, chained one step deeper while each step still gains, reverted with a doubled hold
- * otherwise; restored after 2 s UNDER, at the max render size, when the frame has room for the gain it bought, gl_svd). So the governor and
- * the budget never react to the same frame time twice: the budget has no trigger of its own in lever mode, it only ramps its level to the
- * band the governor granted (2 units per 2 frames up, 1 per 2 down: seam_model.c sb_frame, lever mode).
- * Extra gates (gov_sb_can): the window's mean frame > seam_sbgl % (105, the budget's 'below target' line) of the target - GEAA sheds only
- * while frames are actually late, never in the 92..105% band where the other levers work alone -; the budget ran within the last 2 frames
- * (SEAM is drawing) and reported something left to drop (gov_sb_left: objects, BSP lines, or the BSP stage able to join).
- * GEAA LEVER ORDER (where GL_SEAM sits among the levers; seam_sbgo 1 = first, memory pressure = first):
- *   CPU-bound over: (1) visible GPU levers given back (they cost CPU nothing to restore and cannot help), (2) the lossy CPU levers
- *     (ADAPTIVE QUALITY: interpolation, particles, tick detail, AI - each with a MEASURED CPU estimate and a significance test), (3) our zero-
- *     visual CPU levers (light clip), (4) GEAA, (5) a finer render size (GPU idle). GEAA is after the measured levers because release has no
- *     CPU meter for it (SEAM times itself only while an overlay is on screen): the governor learns its gain only by probing, so it goes when
- *     the levers it can predict have nothing significant left. It saves CPU (shed records: no node copy, table work, selection, lines) and
- *     GPU (lines), and in CPU-bound frames the BSP lines join only after the objects have nothing left (seam_model.c).
- *     The hybrid SEAM path (S-HYB, design docs/modules/geaa.md; seam_hyb.c) goes BEFORE all of these: no visual change (seam_hyb_pend).
- *   GPU-bound over: (1) our CPU work given back, (2) the rank walk in the owner's GPU order (GEAA, decals, particles, radius, object
- *     detail, the resolution last), each lever only when its predicted / proven step helps; gov_gpu_lever_left counts GEAA while it would help,
- *     so the size waits for it.
- *   Memory pressure (the budget: the SEAM table pool's rebuilds cost frame time while frames are late, gov_sb_memn on >= half of the window's
- *     frames) moves GEAA FIRST (after the give-backs) in both orders: shedding records is what relieves the pool.
+/* ---- GEAA: reserved lever slot + the S-HYB hook (#1093 Phase 1) -----------------------------------------------------
+ * The GEAA adaptive shedding lever (GL_SEAM / GK_SB) is removed: GL_SEAM is a GK_NONE reserved slot (max 0, never allowed,
+ * level 0), so GL_N == 8, the lever registry / plan rows and the TL_VER 5 wire layout stay intact and lr_can / lr_left /
+ * the rank walk simply never step it. The S-HYB offload hooks below are untouched.
  * Hybrid hook (item 2): with ADAPTIVE QUALITY off, a CPU-bound window over the target while SEAM draws is a window that would use the
  * S-HYB path (no visual change): gov_seam_hyw = 1 for it, gov_seam_hyf counts its frames. seam_hyb_path (seam_hyb.c) picks the path
  * every window (AQ off: CPU-bound -> S-HYB, GPU-bound -> S-CPU; AQ on: the design 4.3 minimum of max(CPU, GPU) with 10 % / 0.5 ms hysteresis;
- * two-window confirmation / dwell, ) and gov_seam_path is the path in use; while a switch is pending or converting (seam_hyb_pend) no lever steps. */
+ * two-window confirmation / dwell, ) and gov_seam_path is the path in use; while a switch is pending or converting (seam_hyb_pend) no lever steps.
+ * "SEAM draws" freshness: seam_frame_begin (seam.c) stamps gov_seam_fn = gov_pf_n each frame it runs. */
 #define SEAM_PATH_CPU 0u
 #define SEAM_PATH_HYB 1u                  /* S-HYB (seam_hyb.c) */
-extern u32 seam_sbud;                     /* seam_model.c: 0 = lever mode (above) */
 static u32 seam_hyb_path(u32 aq, u32 over, u32 under, u32 cpu, u32 gpu, u32 tgt, u32 nfr);   /* (seam_hyb.c): the SEAM path for the window */
 extern u32 seam_hyb_pend;                 /* seam_hyb.c: a path switch pending / converting: no lever steps first (no visual change before any shed) */
 static u32 gw_nlast;                      /* the frames of the window just closed */
-u32 seam_sbgl, seam_sbgo, seam_sbgx;      /* pokes (every flavour, PC xbx poke of sbgl, sbgo or sbgx): late % for a GEAA step (0 = 105),
-                                           * order (1 = GEAA first), lever steps (0 = 6, max 7) */
-#define SB_GLATE  (seam_sbgl ? seam_sbgl : 105u)
-#define GOV_SBV   4000000u               /* us after the last GEAA change before a kept step is re-verified while over */
-u32 gov_sb_left, gov_sb_fn, gov_sb_memn;  /* the budget (sb_frame) writes: something left to drop (1 objects, 2 BSP lines, 4 the BSP stage could join), gov_pf_n of its
-                                           * last frame, frames with memory pressure since the last window */
+u32 gov_seam_fn;                          /* seam.c writes: gov_pf_n of the last seam_frame_begin (SEAM drawing) */
 u32 gov_seam_hyw, gov_seam_hyf, gov_seam_path;   /* hybrid hook: this window would use S-HYB, frames counted, the path in use (SEAM_PATH_*) */
-u32 gov_sb_steps;                         /* GEAA steps the governor took (sheds, chains included; overlay / tests) */
-static __attribute__((noinline)) u32 gov_sb_can(void)
-{
-    const struct glever *L = &gl[GL_SEAM];
-    return (gov_allow & GBIT(GL_SEAM)) && gov_lv[GL_SEAM] < L->max && L->since_up >= L->hold_up && gov_sb_left &&
-           gov_pf_n - gov_sb_fn <= 2u && gov_fr_us * 100u > gov_last_target * SB_GLATE;
-}
 #define GR_PANIC 115u                     /* governor % of the target above which policy 2 decides on this frame alone (the
                                            * Resolution is always last, after the discrete levers) */
 PF_CO static u32 lr_can(u32 id, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt);
@@ -607,7 +573,7 @@ PF_CO static u32 lr_can(u32 id, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt);
 PF_CO static u32 gov_gpu_lever_left(void)
 {
     u32 i;
-    for (i = LR_GEAA; i <= LR_PTL; i += LR_PTL - LR_GEAA)   /* / GEAA, particles */
+    for (i = LR_GEAA; i <= LR_PTL; i += LR_PTL - LR_GEAA)   /* / GEAA (reserved: lr_can refuses), particles */
         if (lr_can(i, GR_GPU, gov_last_lim, gov_last_cpu, gov_last_gpu, gov_last_target)) return 1;
     for (i = 0; i < GL_N; i++) {
         u32 aq = gov_aqf(i) && !gl_nog[i];               /* (not an AQ-first radius whose last step proved no gain - as gov_can_shed) */
@@ -826,11 +792,6 @@ static void gov_start(s32 i, u32 shed, u32 rmode, u32 lim, u32 cpu, u32 gpu, u32
     if (shed) lr_start(lr_gl[i], cpu, gpu, 1);
 }
 
-static __attribute__((noinline)) void gov_sb_go(u32 lim, u32 cpu, u32 gpu)   /* a GEAA step (one probe, judged next window) */
-{
-    gov_start(GL_SEAM, 1, 0, lim, cpu, gpu, 3); gov_sb_steps++;
-}
-
 /* ---- LEVER ORDER, RESOURCE-AWARE SELECTION, REACHABILITY (docs/modules/governor.md) -----
  * ORDER: lr_ord = one row per registry lever, rank << 4 | LR id - THE table the owner ranks (writable: an xbx poke tries a ranking live;
  * rows with an id >= LR_N are skipped). Over the target and in reach, the ranks are walked in order (gv_pick); inside a rank, among the levers
@@ -841,7 +802,7 @@ static __attribute__((noinline)) void gov_sb_go(u32 lim, u32 cpu, u32 gpu)   /* 
  *   rank 0 no visual cost: the path choices (S-HYB: seam_hyb_path every window + seam_hyb_pend, which holds every shed while a switch is
  *          pending - so a path always goes before a visual step; the culler path: not wired, governor M5), the light per-draw clip (only
  *          CPU-bound with GPU headroom for the fill it adds: lr_can);
- *   rank 1 (reserved) the low-res FX / transparency layer; rank 2 GEAA budget (memory pressure / seam_sbgo 1 as before); rank 3 decal LOD;
+ *   rank 1 (reserved) the low-res FX / transparency layer; rank 2 GEAA (reserved since #1093: never steps); rank 3 decal LOD;
  *   rank 4 particles (both sides) + AI / tick detail (CPU) by the largest bucket; rank 5 light radius; rank 6 (reserved) camo / reflection
  *   resolution; rank 7 object detail; rank 8 the resolution, always last (GPU-bound, only when no other GPU lever would help: gov_gpu_lever_left).
  *   PREDICTED, THEN PROVEN: a lever steps only when its step is predicted to move the frame toward the target - the saving on the
@@ -890,7 +851,7 @@ PF_CO static __attribute__((noinline)) u32 lr_left(u32 id, u32 r, u32 gpu)   /* 
     if (G->n && (G->rsv & 3u) == r) return n * (u32)m;
     if (gl[i].kind == GK_CPU) return gov_last_met[i];
     if (gl[i].kind == GK_GPU) return r != GR_GPU ? 0u : gph_have ? gov_gpu_est(i) * n : LR_UNK;
-    return gl[i].kind == GK_SB ? lr_own(id, r, &j) / (gl[i].max + 1u) * n : 0u;
+    return 0u;   /* GK_NONE reserved slots (GL_OCC / GL_SPEC / GL_SEAM) give nothing */
 }
 PF_CO static __attribute__((noinline)) void gv_reach(u32 cpu, u32 gpu, u32 tgt, u32 over)
 {
@@ -937,10 +898,6 @@ PF_CO static u32 lr_can(u32 id, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt)
             if (bn != GR_GPU || !gov_can_shed(i)) return 0;
             gv_any = 1; e = 1000u - L->vcost;
             if (gph_have && !(e = lr_eff(gl_pred(i), bn, lim, cpu, gpu, tgt)) && !gov_aqf(i)) return 0;   /* (proven, else predicted) */
-        } else if (L->kind == GK_SB) {        /* GEAA: its gates (late frames, SEAM drawing, something left) + an own bucket to act on;
-                                               * what its steps left can give (the bucket; proven: gain per step x steps left) must help */
-            u32 p = lr_pv(id, bn);
-            if (!gov_sb_can() || !(e = lr_own(id, bn, &j)) || !lr_eff(p ? p * (L->max - gov_lv[i]) : e, bn, lim, cpu, gpu, tgt)) return 0;
         } else if (L->kind == GK_RES) return bn == GR_GPU && !gov_gpu_lever_left();   /* governor the size last */
         else return 0;
     } else return 0;                          /* path choices: their own models, before any shed (above) */
@@ -974,7 +931,7 @@ PF_CO static __attribute__((noinline)) u32 gv_go(u32 id, u32 bn, u32 lim, u32 cp
     }
     if (gl[i].kind == GK_CPU) { gov_start((s32)i, 1, 0, lim, cpu, gpu, 3); return 1; }   /* (alone - lr_can checked the GPU headroom) */
     if (gl[i].kind == GK_GPU) { gp_est0 = gph_have ? gov_gpu_est(i) : 0u; gov_start((s32)i, 1, 0, lim, cpu, gpu, 3); gp_aqf = gov_aqf(i); return 1; }
-    if (gl[i].kind == GK_SB) { gov_sb_go(lim, cpu, gpu); return 1; }
+    if (gl[i].kind != GK_RES) return 0;       /* reserved slots never step (lr_can already refused them) */
     return gr_down(gpu, cpu, bn, tgt);
 }
 /* ---- FAST LANE ("respond faster ... react based on realtime or at most frame late data"; design
@@ -1011,7 +968,7 @@ static void gf_phset(void) { u32 i; if (!gf_phn) return; for (i = 0; i < GPH_N; 
 PF_CO static void gf_wclr(void)           /* the window governor restarts with a clean window (no frames from before / during a plan) */
 {
     u32 i;
-    gw_t = gw_n = gw_cpu = gw_gpu = gw_gw = gw_gpun = gw_phn = gw_hy = gw_hyn = gw_cptl = gov_sb_memn = 0; gw_ls = gw_lq = 0.0f;
+    gw_t = gw_n = gw_cpu = gw_gpu = gw_gw = gw_gpun = gw_phn = gw_hy = gw_hyn = gw_cptl = 0; gw_ls = gw_lq = 0.0f;
     gov_zero(gw_met, GL_N);
     gov_zero(gw_ph, GPH_N);
     for (i = 0; i < 6u; i++) { tl_prev[i] = tkd_full[i] + att_full[i]; ai_prev[i] = aip_full[i]; }
@@ -1054,19 +1011,18 @@ PF_CO static u32 gf_step(u32 id, u32 gpu, u32 cpu, u32 tgt, u32 *k)
         gr_set(n, -1, gpu, GR_GPU, 21); *k = n - lv;
         return e;
     }
-    if (!(gl[i].kind & (GK_GPU | GK_SB))) return 0;
-    {   /* GEAA / a discrete GPU lever: PROVEN (lr_pv) or the AQ-first radius -> a jump of steps until the gap is covered (or the max, or a step
+    if (gl[i].kind != GK_GPU) return 0;
+    {   /* a discrete GPU lever: PROVEN (lr_pv) or the AQ-first radius -> a jump of steps until the gap is covered (or the max, or a step
          * that is not significant); NOT proven on the GPU side -> one step: the plan's judge proves or reverts it (predicted, then proven).
          * A prior step = the phase estimate x what is left of the phase after the steps before it (no double count) */
-        u32 aq = gov_aqf(i) && !gl_nog[i], lv0 = gov_lv[i], ph = gl[i].kind == GK_SB ? lr_own(id, GR_GPU, &j) : gov_phase_us(&gl[i]), r = ph, st,
+        u32 aq = gov_aqf(i) && !gl_nog[i], lv0 = gov_lv[i], ph = gov_phase_us(&gl[i]), r = ph, st,
             sig = gov_sig(gpu > cpu ? gpu : cpu, tgt);
         e = 0;
         do {
-            st = p ? p : gl[i].kind == GK_SB ? ph / (gl[i].max + 1u) : ph ? (u32)((float)gov_gpu_est(i) * (float)r / (float)ph) : 0u;
+            st = p ? p : ph ? (u32)((float)gov_gpu_est(i) * (float)r / (float)ph) : 0u;
             if (gov_lv[i] != lv0 && st < sig && !aq) break;
             gov_lv[i]++; e += st; r = gov_sub(r, st);
         } while (gov_lv[i] < gl[i].max && e < need && (p || aq));
-        if (gl[i].kind == GK_SB) gov_sb_steps += gov_lv[i] - lv0;
         *k = gov_lv[i] - lv0;
     }
     return e ? e : 1u;
@@ -1089,7 +1045,7 @@ PF_CO static __attribute__((noinline)) void gf_plan(u32 tgt)
     s32 b;
     gf_phset();
     if (!gph_have) return;
-    gov_last_cpu = cpu; gov_last_target = tgt; gov_last_bn = GR_GPU; gov_fr_us = gf_min(gf_l) > tgt ? gf_min(gf_l) : tgt;   /* (gov_sb_can: late) */
+    gov_last_cpu = cpu; gov_last_target = tgt; gov_last_bn = GR_GPU; gov_fr_us = gf_min(gf_l) > tgt ? gf_min(gf_l) : tgt;
     gov_last_lim = gov_last_gpu = gpu > cpu ? gpu : cpu;
     if (gv_pick(GR_GPU, gov_last_lim, cpu, gpu, tgt) < 0) { gf_cool = GF_COOL; return; }   /* nothing would help: no plan, the window governor's probes stay */
     gf_ne = 0; gf_adopt(); gf_mask = 0; gov_gf_n = 0; gf_g0 = gpu; gf_c0 = cpu;
@@ -1240,7 +1196,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     telem_frame(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
 #endif
     PF_GOV_SCOPE();                                                      /* the governor's own CPU (pf.c PQ_GOV) */
-    u32 i, cpu, gpu, gw, lim, bn, over, under, sbmem;
+    u32 i, cpu, gpu, gw, lim, bn, over, under;
     { u32 ui = *(volatile u16 *)STK_MAP_TYPE == 2u;                      /* D-arch-156: the menu is governed, but never shares learning with a map */
       if (ui != gov_ui_map) { gov_ui_map = ui; gov_reset(); } }
     pf_frame(frame_us, cpu_us, gpu_wait_us, active);                     /* close the frame's attribution buckets */
@@ -1254,9 +1210,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if (gov_policy != 1u && gov_policy != 2u) gov_allow &= ~(1u << GL_RES);   /* policy 0 / 3 = DYNAMIC
                           * RESOLUTION's own dyn_tick drives the size; with bit 5 left set the asm re-applied level 0 (the
                           * max) every frame after gov_frame and undid each dyn_tick step */
-    gov_allow &= ~((1u << GL_SPEC) | (1u << GL_OCC) | GBIT(GL_SEAM));   /* / governor M0: reserved slots, never allowed (level forced 0 below) */
-    if ((gov_allow & GOV_AQ) && !seam_sbud) gov_allow |= GBIT(GL_SEAM);  /* the GEAA lever = ADAPTIVE QUALITY on + the budget in lever mode */
-    gl[GL_SEAM].max = (u8)(seam_sbgx ? (seam_sbgx < 7u ? seam_sbgx : 7u) : 6u);   /* (<= 7: telem window probe bits 1-3) */
+    gov_allow &= ~((1u << GL_SPEC) | (1u << GL_OCC) | GBIT(GL_SEAM));   /* reserved slots, never allowed (level forced 0 below; GL_SEAM since #1093) */
     for (i = 0; i < GL_N; i++) if (!(gov_allow & GBIT(i))) gov_lv[i] = 0;
     gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
     gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
@@ -1318,7 +1272,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         gw_se = gov_sqrt(v > 0.0f ? v / (float)gw_n : 0.0f);
         gov_last_se = (u32)gw_se;
     }
-    sbmem = gov_sb_memn * 2u >= gw_n; gov_sb_memn = 0; gw_nlast = gw_n;                  /* memory pressure on >= half of the window's frames */
+    gw_nlast = gw_n;
     gw_t = gw_n = gw_cpu = gw_gpu = gw_gw = gw_gpun = 0; gw_ls = gw_lq = 0.0f;
     if (gw_hyn) {                          /* governor learn the upscale's fixed part */
         float m = (float)gw_hy / (float)gw_hyn, f = m - GR_HYV * gr_p(gov_lv[GL_RES]);
@@ -1369,9 +1323,9 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     gv_reach(cpu, gov_gpu_lim ? (gov_gpu_med ? gov_gpu_med : gpu) : 0u, target_us, over);   /* the best reachable limit (GPU side: only with
                                                          * GPU-limit evidence, on the median of 3), out-of-reach hysteresis */
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
-    gov_plan_sync(target_us, bn, sbmem);
+    gov_plan_sync(target_us, bn, 0);   /* (no GEAA memory-pressure shed since #1093) */
     /* hybrid hook: ADAPTIVE QUALITY off, CPU-bound and over while SEAM draws = a window for the S-HYB path (no visual change) */
-    gov_seam_hyw = gov_pf_n - gov_sb_fn <= 2u && !(gov_allow & GOV_AQ) && bn == GR_CPU && over;
+    gov_seam_hyw = gov_pf_n - gov_seam_fn <= 2u && !(gov_allow & GOV_AQ) && bn == GR_CPU && over;
     gov_seam_path = seam_hyb_path(!!(gov_allow & GOV_AQ), over, under, cpu, gpu, target_us, gw_nlast) ? SEAM_PATH_HYB : SEAM_PATH_CPU;
     if ((!gov_cs_en || !(gov_allow & GOV_AQ)) && gov_cs_lv) { for (i = 0; i < CL_N; i++) gov_cl_lv[i] = 0; gcs_apply(); }   /* governor lossy = ADAPTIVE QUALITY */
     if (gcs_judge) {                                      /* governor the window after a CPU-stage shed */
@@ -1427,7 +1381,6 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
             (L->vcost ? (lim < gp_base && lim < gw_last_lim) : lim * 100u <= gp_base * 103u) &&
             (L->kind != GK_GPU || !gph_have || gov_gpu_est((u32)gp_lever) >= gov_sig(lim, target_us))) {   /* governor */
             gw_last_lim = lim;
-            if (gp_lever == GL_SEAM) gov_sb_steps++;
             gov_chain(cpu, gpu);
             return;                                       /* keep gp_lever / gp_base / gp_start */
         }
@@ -1458,12 +1411,11 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         }
         if (ok) {
             gov_kept++;
-            if (gp_shed && L->kind == GK_SB && gp_start < GL_SVN) gl_svd[GL_SEAM][gp_start] = gov_sub(gp_base, lim);   /* its cost to restore */
             if (gp_shed) {
                 gl_nog[gp_lever] = 0;
                 L->hold_up = (L->kind == GK_CPU || gp_aqf) ? 500000u : 2000000u;   /* governor CPU levers may step again next window */
                 if (L->kind == GK_CPU && gp_cpu0 > cpu) L->cpu_sv += gp_cpu0 - cpu;   /* governor */
-            } else { L->hold_dn = 2000000u; if (gp_lever == GL_SEAM && over) { gov_wins(&L->hold_up); L->since_up = 0; } }   /* (a re-verify kept) */
+            } else L->hold_dn = 2000000u;
         } else {
             if (gp_shed) { gov_lv[gp_lever] = gp_start; gov_wins(&L->hold_up); L->since_up = 0; gl_nog[gp_lever] = vd == LJ_NONE; }
             else { gov_lv[gp_lever] = gp_start; gov_wins(&L->hold_dn); L->since_dn = 0; }
@@ -1492,22 +1444,13 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
                               * lever, the lossy CPU levers - then settle (state 20; zero-visual levers may still go in the walk below) */
         s32 b = -1;
         if (gov_lv[GL_RES]) { gr_set(gov_lv[GL_RES] - 1u, 0, gpu, bn, 19); gov_last_lr = LR_RES; gw_under = 0; return; }
-        for (i = 0; i < GL_N; i++) if ((gl[i].kind & (GK_GPU | GK_SB)) && gov_lv[i] && (b < 0 || gl[i].vcost > gl[b].vcost)) b = (s32)i;
+        for (i = 0; i < GL_N; i++) if (gl[i].kind == GK_GPU && gov_lv[i] && (b < 0 || gl[i].vcost > gl[b].vcost)) b = (s32)i;
         if (b >= 0) { gov_lv[b]--; gl[b].since_dn = 0; gov_last_state = 19; gov_last_lever = (u32)b; gov_last_lr = lr_gl[b]; gw_under = 0; return; }
         for (i = 0; i < CL_N; i++) if (gov_cl_lv[i] && (b < 0 || cl_vc[i] > cl_vc[b])) b = (s32)i;
         if (b >= 0) { gov_cl_lv[b]--; gcs_apply(); gov_cs_changes++; gov_last_state = 19; gov_last_lr = lr_cl[b]; gw_under = 0; return; }
     }
-    /* Re-verify a kept GEAA step while over budget: probe one restore GOV_SBV after
- * the last change. Keep it unless the next window is measurably worse. Scene
- * drift can mimic a small gain and otherwise ratchet the cut to maximum.
- * A worse frame re-sheds next window and doubles hold_dn; a successful restore
- * doubles hold_up so the next shed probe waits longer. */
-    if (over && !gov_unr && gov_lv[GL_SEAM] && (gov_allow & GBIT(GL_SEAM)) && gl[GL_SEAM].since_up >= GOV_SBV && gl[GL_SEAM].since_dn >= gl[GL_SEAM].hold_dn) {
-        gov_start(GL_SEAM, 0, 1, lim, cpu, gpu, 18); return;
-    }
     if (over) {
         s32 best = -1;
-        u32 sbf = !gov_unr && (seam_sbgo == 1u || sbmem) && gov_sb_can();   /* GEAA first (poke / memory pressure; "GEAA LEVER ORDER") */
         if (bn == GR_CPU) {
             /* governor visible steps never help a CPU-bound frame: give one back first */
             for (i = 0; i < GL_N; i++)
@@ -1515,7 +1458,6 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
                     (i != GL_RAD || gw_rhold >= GOV_RAD_HOLD) &&
                     (best < 0 || gl[i].vcost > gl[best].vcost)) best = (s32)i;   /* governor only while the GPU stays under the CPU */
             if (best >= 0) { gov_start(best, 0, 1, lim, cpu, gpu, 8); return; }
-            if (sbf) { gov_sb_go(lim, cpu, gpu); return; }
         } else {
             /* GPU-bound: CPU work back first while the CPU has room (it saves GPU). Independent of the
              * resolution to take the GPU load instead (the owner: the light clip never stays off while GPU-bound) */
@@ -1531,7 +1473,6 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
                 }
                 if (best >= 0) { gov_start(best, 0, 1, lim, cpu, gpu, 7); return; }
             }
-            if (sbf) { gov_sb_go(lim, cpu, gpu); return; }
             /* (the governor / spike shortcuts - > 115 %: the radius to its max, then the size, before the walk - are gone: the
              * owner's GPU order holds in a spike too, the size always last) */
         }
@@ -1551,9 +1492,8 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if (gw_under >= 2000000u) {
         s32 best = -1;
         for (i = 0; i < GL_N; i++)
-            if (gov_can_rest(i) && (!(gl[i].kind & (GK_GPU | GK_SB)) || !gr_on() || !gov_lv[GL_RES]) &&
+            if (gov_can_rest(i) && (gl[i].kind != GK_GPU || !gr_on() || !gov_lv[GL_RES]) &&
                 (gl[i].kind != GK_GPU || (gpu + gl_svd_last(i)) * 100u <= target_us * 85u) &&   /* governor fits */
-                (gl[i].kind != GK_SB || (lim + gl_svd_last(i)) * 100u <= target_us * 85u) &&   /* CPU + GPU */
                 (best < 0 || gl[i].vcost > gl[best].vcost)) best = (s32)i;
         if (best >= 0) { gov_start(best, 0, 0, lim, cpu, gpu, 5); return; }
     }
@@ -1620,7 +1560,7 @@ void gov_reset(void)
     gr_F = 0.6f; gr_since = GR_CONF; gr_hn = 0; gr_dir = 0; gov_gpu_lim = gov_gpu_why = gov_gpu_med = gov_res_cut_ok = 0; gr_lvlast = 0; gov_res_F = 600u; gov_res_changes = 0;
     for (i = 0; i < CL_N; i++) { gov_cl_lv[i] = 0; gov_cl_est[i] = 0; }
     gov_meter[GL_SEAM] = 0;
-    gov_seam_hyw = gov_seam_hyf = 0; gov_seam_path = SEAM_PATH_CPU; gov_sb_steps = 0; gov_sb_memn = 0;
+    gov_seam_hyw = gov_seam_hyf = 0; gov_seam_path = SEAM_PATH_CPU; gov_seam_fn = 0;
     cm_ptl = 0; gw_cptl = 0; for (i = 0; i < 6u; i++) { cm_tl[i] = cm_ai[i] = 0; tl_prev[i] = tkd_full[i] + att_full[i]; ai_prev[i] = aip_full[i]; }
     gov_declined = 0;
     pf_clear(); lr_cur = -1;                                             /* the attribution window restarts with the governor's */

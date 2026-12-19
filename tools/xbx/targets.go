@@ -18,7 +18,7 @@ type symLookup func(name string) (uint32, error)
 // playtest, release) leaves them off (#779, D-arch-259 / 260): a read would show zeros that look like results, so xbx names the build to use instead.
 var detCounterSyms = setOf(
 	"ocs", "ocs_ph", "t0d_ra", "t0d_sco", "t0d_scn",
-	"seam_slog", "seam_slog_n", "seam_sbs", "seam_hst", "seam_skip",
+	"seam_slog", "seam_slog_n", "seam_hst", "seam_skip",
 	"seam_rbk", "seam_hmax", "seam_skt",
 	"seam_src", "seam_flags", "seam_tcfd", "seam_nopf", "seam_mbat", "seam_mbud", "seam_vbp", "seam_pfc",
 	"seam_pmv", "seam_pmc", "seam_pmc1", "seam_hysp", "seam_pgoff",

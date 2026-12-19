@@ -287,7 +287,7 @@ u32 seam_dbg;                              /* the GEAA debug colours in playtest
 
 /* Frame source mask = configured sources & se_srcmask. seam_frame_begin sets
  * all 15 source bits except frames dropped by the canary (seam_drop).
- * The GEAA budget sheds model records by priority in seam_model.c. */
+ */
 static u32 se_srcmask = 15u;
 #define SE_SRC        (SE_SRC0 & se_srcmask)
 enum { SM_RUNS, SM_SKWIN, SM_SKSPLIT, SM_SKMSAA, SM_SKMENU, SM_SKBUSY, SM_SKBIND, SM_SKDEPTH, SM_SKNOMEM, SM_SKVS, SM_SKNOSNAP, SM_SKMAT,
@@ -368,58 +368,17 @@ static struct se_mc *se_mc;
 static struct gsurf se_sc, se_lut[2];
 static u32 se_ovl;                         /* an overlay is on screen */
 u32 se_vis;                                /* measuring (an overlay on screen): 45_occ_glue part_wrap sets it before the model recording, seam_post again (exported: OCC_se_vis) */
-static u32 se_tim;                         /* the GEAA BUDGET is on (sb_frame: seam_sbud < 1000000): sem_record runs the per-record rule (sb_obj).
-                                            * The budget judges the WHOLE frame (gov_frame's frame / CPU / GPU), so SEAM excludes
-                                            * itself for it (release: no rdtsc / span reports beyond the overlay's) */
-/* r1: the GEAA BUDGET's shared rule (seam_model.c "GEAA BUDGET" has the design; these parts are here because se_sloop, the BSP
- * line loop, uses them). Pokes (telem; release / playtest use the defaults): */
+extern u32 gov_pf_n, gov_seam_fn;         /* gov.c: the frame count; gov_pf_n of the last seam_frame_begin (the S-HYB hook's
+                                           * "SEAM is drawing" freshness, gov_seam_hyw) */
 #ifdef TELEM
-u32 seam_sbp, seam_sbw, seam_sbd, seam_sbe, seam_sbn, seam_sbb, seam_sbi, seam_sbh, seam_sbr, seam_sbt, seam_sbq, seam_sbu, seam_sbm;
-u32 seam_sbk, seam_sbgs, seam_sbgu, seam_sbgr;   /* pool cap % (artificial memory pressure), lever band / ramp up / ramp down (seam_model.c) */
-#define SB_PROT       (seam_sbp ? (seam_sbp < 250u ? seam_sbp : 250u) : 40u)   /* floor: size priority >= this (40 = 64 px screen radius) */
-#define SB_W          (seam_sbw ? seam_sbw & 15u : 2u)                         /* key weight of the 068 contrast penalty (16 = none) */
-#define SB_WD         (seam_sbd ? seam_sbd & 15u : 1u)                         /* key weight of the distance class (16 = none) */
-#define SB_ETH        (seam_sbe ? seam_sbe & 31u : 6u)                         /* eligible: pen + distance class >= this (17+ = nothing) */
-#define SB_NEAR       (seam_sbn ? seam_sbn & 15u : 4u)                         /* floor: distance^2 < 2^this world units^2 (4: < 4 units, ~12 m) */
-#define SB_BSZ        (seam_sbb ? seam_sbb : 24u)                              /* BSP base key (a size priority: 24 = a 4 px radius object); >= 255 = BSP never sheds */
-#define SB_IGAP       (seam_sbi ? seam_sbi & 31u : 4u)                         /* interior before silhouette: the interior goes at key < L + this */
-#else
-#define SB_PROT       40u
-#define SB_W          2u
-#define SB_WD         1u
-#define SB_ETH        6u
-#define SB_NEAR       4u
-#define SB_BSZ        24u
-#define SB_IGAP       4u
+u32 seam_sbk;                             /* pool cap % (artificial memory pressure, seam_model.c sem_pcap) */
 #endif
-static const u8 sb_bpen[4] = { 0, 2, 5, 8 };   /* the BSP cell classes' contrast penalty (seam_ctr.c sc_bcls: c >= 20, 13..19, 8..12, < 8 luma units) */
-/* the BSP stage of this frame (sb_frame fills it): on = latched (a raise while GPU-bound; or, CPU-bound, once the objects have nothing
- * left - then boff = the level at that join, so the lines drop only past the objects; off again when the level is back to boff / 0), lv = the
- * stage's level (the budget level - boff; 0: no per-line work), the rule's constants, the cell class grid (ok 0: no fresh grid - the contrast
- * penalty counts 0), and what the lines did (the controller's next decision) */
-static struct { u32 on, lv, near, eth, wc, wd, base, g, ok, bw, bh, left, nsh, nint, nsil, elig; s32 kmin; float fw, fh; u32 boff; } sb_b;
-#ifdef TELEM
-#define SB_BCN        (80u * 45u / 4u)          /* 2 bits per cell (QUALITY's 80 x 45 is the largest grid) */
-#else
-#define SB_BCN        (40u * 21u / 4u + 1u)     /* (CHEAP 40 x 21) */
-#endif
-#ifdef DETCTR
-#define SB_BT(x)      DEV_WORK(x)
-#else
-#define SB_BT(x)      do { } while (0)
-#endif
-static u8 sb_bcl[SB_BCN];                       /* the cell classes (seam_ctr.c sc_bcls, with hysteresis) */
-static u32 sb_bvalid, sb_bgen;                  /* the classes describe the grid of sb_b.bw x bh (0: rebuild from scratch); their generation */
-#ifdef TELEM
-static u32 sb_bcyc, sb_mhot;                     /* the class builds' TSC cycles; hot table evictions this frame (sem_evict; counters) */
-#endif
-static u32 sb_rbus;                              /* us this frame spent rebuilding / re-streaming tables the pool had evicted (sem_find; the memory signal) */
 static u32 se_hr, se_hs, se_lvs, se_lvsrows, se_rows_n, se_strm, se_glob, se_mlut, se_lutsig, se_lutreq, se_fs, se_snapf, se_fen, se_fene, se_fdrawn, se_ncand, se_logn;
 static u32 se_cnt[SE_NL], se_cnt2[SE_NL], se_lneed = 1, se_lbuilt, se_merged, se_fwt;
 static u32 se_leaks, se_stop, se_stopgen;  /* leaked sets; SEAM stopped (for map se_stopgen, or the boot at SE_LEAKMAX) */
 static u32 se_lcomp;                       /* the model path's lists are compact (a list's creases directly behind its silhouettes: sem_lpack) */
 static u32 se_mgd;                         /*  lists whose creases se_lines already moved behind the silhouettes */
-static u32 se_rbl, se_nser, se_rok, se_rser, se_rgen, se_rcap, se_rnr, se_rln, se_rf[22], *se_rrg, *se_rlg, se_logb, *se_rid, se_rnid, se_rtb, se_rk;   /* reuse record (se_rsame) */
+static u32 se_nser, se_rok, se_rser, se_rgen, se_rcap, se_rnr, se_rln, se_rf[22], *se_rrg, *se_rlg, se_logb, *se_rid, se_rnid, se_rtb, se_rk;   /* reuse record (se_rsame) */
 static u32 se_lf[22];                      /* the rows / camera / zlo of the last selecting frame (a record is taken only when they repeat) */
 static float se_rows[8][4], se_cam[3];
 static float se_nw[2];                     /* window constants of se_rows: [0] = |row0|^2, [1] = |row3|^2, set once per window 0 in seam_frame_begin (#198; sem_record's priority key reads them) */
@@ -1118,36 +1077,6 @@ static u32 se_prn, se_prw, se_sww;
 SE_NI void se_cand_probe(const struct se_set *s, const struct se_fr *f, u32 id, const float *ca, const float *cb,
                          const float *sa, const float *sb, u32 ax);
 #endif
-/* r1: the GEAA BUDGET's BSP stage (rule: seam_model.c "GEAA BUDGET"; its state sb_b above) */
-/* one BSP line past the frustum / guard (clip ends ca, cb; sil: a silhouette or an open edge): 1 = shed by the budget. Floor: near (view
- * depth^2 < 2^SB_NEAR), or not eligible (cell contrast penalty + distance class < SB_ETH). Key = SB_BSZ - SB_W pen - SB_WD dcl; a crease
- * goes at key < L + SB_IGAP, a silhouette at key < L. */
-SE_AI u32 sb_line(const float *ca, const float *cb, u32 sil)
-{
-    float w = ca[3] + cb[3];
-    union { float f; u32 u; } dd = { .f = 0.25f * w * w };
-    u32 e = dd.u >> 23, dcl, pen = 0;
-    s32 key;
-    if (e < 127u + sb_b.near || e >= 255u) return 0;                  /* (near: the floor; NaN / inf: drawn) */
-    dcl = e - 127u - sb_b.near; if (dcl > 8u) dcl = 8u;
-    if (sb_b.ok) {                                                    /* the midpoint's cell (rcpss: a cell is 32 px, 12 bits are plenty) */
-        float iw = __builtin_ia32_rcpss((se_v4){ w, 0.0f, 0.0f, 0.0f })[0], u = (0.5f + 0.5f * (ca[0] + cb[0]) * iw) * sb_b.fw,
-              v = (0.5f - 0.5f * (ca[1] + cb[1]) * iw) * sb_b.fh;
-        s32 x = (s32)u, y = (s32)v;
-        u32 k;
-        if (x < 0) x = 0; else if (x >= (s32)sb_b.bw) x = (s32)sb_b.bw - 1;
-        if (y < 0) y = 0; else if (y >= (s32)sb_b.bh) y = (s32)sb_b.bh - 1;
-        k = (u32)y * sb_b.bw + (u32)x;
-        pen = sb_bpen[sb_bcl[k >> 2] >> ((k & 3u) << 1) & 3u];
-    }
-    if (pen + dcl < sb_b.eth) return 0;                               /* (not eligible: the floor) */
-    SB_BT(sb_b.elig++);
-    key = (s32)sb_b.base - (s32)(sb_b.wc * pen + sb_b.wd * dcl);
-    if (!sil) key -= (s32)sb_b.g;                                     /* (the value the level must pass to drop this line) */
-    if (key < (s32)sb_b.lv) { sb_b.nsh++; SB_BT(if (sil) sb_b.nsil++; else sb_b.nint++); return 1; }
-    sb_b.left++; if (key < sb_b.kmin) sb_b.kmin = key;
-    return 0;
-}
 #define SE_MSET(m_, da_) do { if (mp) { float x_ = (m_) - epsb - 1e-6f * (da_);                                          \
                                          *mp = x_ > 0.0f ? (x_ < 1023.0f ? (u16)(s32)(x_ * 64.0f) : 0xFFFFu) : 0u; } } while (0)
 /* the select's candidate loop (called once per frame by se_select) */
@@ -1190,7 +1119,6 @@ SE_HOT SE_NI void se_sloop(struct se_set *s, const struct se_fr *f, u32 probe, u
             if (se_cbn >= SE_CBMAX || (SE_FLAGS & SE_FL_NOCLIP) || !se_clipl(f, SE_P(s, a), SE_P(s, b), &c4a, &c4b, pc)) { nn++; continue; }
             clp = 1;
         }
-        if (sb_b.lv && !clp && sb_line(ca, cb, isil | (fl & SE_OPEN))) continue;   /* r1: the GEAA BUDGET's BSP stage (clipped = near: the floor) */
         /* axis without a divide (both w > 0): the screen deltas times wa wb */
         dx = f->sx * (cb[0] * ca[3] - ca[0] * cb[3]); dy = f->sy * (cb[1] * ca[3] - ca[1] * cb[3]);
         ax = fabsf_(dx) < fabsf_(dy);
@@ -1229,7 +1157,6 @@ SE_NI void se_select(struct se_set *s, const struct se_fr *f, u32 probe, u32 noo
     float dd, epsb, ex[3], vl;
     for (k = 0; k < SE_NL; k++) { se_cnt[k] = 0; se_cnt2[k] = 0; }
     se_mgd = 0; se_cbn = 0;
-    if (sb_b.lv) { sb_b.left = sb_b.nsh = sb_b.nint = sb_b.nsil = sb_b.elig = 0; sb_b.kmin = 0x7FFFFFFF; }   /* (r1: a reuse frame keeps these) */
     /* the plane-side cache : pages for every edge page, the reference camera, the distance moved since (x 1.001, rounded
      * up, 1/64 units); a margin m stored at camera c is |s| - 1.001 |c - ref| - eps, so for a later camera c' with 1.001 |c' - ref|
      * < m: |s(c)| > |n| |c' - c| + both evaluations' rounding, the plane signs at c' are those at c and the edge is rejected again */
@@ -1563,7 +1490,7 @@ SE_NI u32 se_rsame(const struct se_set *s, const struct se_fr *f)
 {
     u32 i, v[22];
     const u32 *q = se_rrg;
-    if (!se_rok || se_rbl != (sb_b.lv ? sb_b.lv | sb_bgen << 8 : 0u) || se_rser != se_nser || se_rgen != s->gen || se_rcap != SE_CAPV || se_rnr != nrng || se_rln != occ_log_n || !occ_valid) return 0;
+    if (!se_rok || se_rser != se_nser || se_rgen != s->gen || se_rcap != SE_CAPV || se_rnr != nrng || se_rln != occ_log_n || !occ_valid) return 0;
     if (se_rk != (u32)SE_BSL || se_rnid != SE_SIDN || (SE_BSL >= 0 && SE_BSL < 0x3FF && se_rtb != SE_TBASE(SE_BSL))) return 0;
     se_rfv(f, v);
     if (se_ne32(v, se_rf, 22)) return 0;
@@ -1577,7 +1504,7 @@ SE_NI u32 se_rsame(const struct se_set *s, const struct se_fr *f)
 SE_NI void se_rrec(const struct se_set *s, const struct se_fr *f)
 {
     u32 i, *q = se_rrg;
-    se_rok = 0; se_rbl = sb_b.lv ? sb_b.lv | sb_bgen << 8 : 0u;    /* (r1: the budget's BSP stage + the cell classes it read) */
+    se_rok = 0;
     if (occ_log_n > SE_RLOGN || nrng > MAXR || SE_SIDN > SE_RIDN) return;
     se_rk = (u32)SE_BSL; se_rnid = SE_SIDN; se_rtb = SE_BSL >= 0 && SE_BSL < 0x3FF ? SE_TBASE(SE_BSL) : 0u;
     for (i = 0; i < se_rnid; i++) se_rid[i] = SE_SID[i];
@@ -2179,7 +2106,7 @@ void seam_frame_begin(void)
         if (occ_frame_no % (seam_drop & 255u) < dm) { se_srcmask &= ~ds; seam_dropc++; }
     }
 #endif
-    sb_frame();                                                       /* the GEAA BUDGET's level for this frame (seam_model.c) */
+    gov_seam_fn = gov_pf_n;                                           /* SEAM is drawing this frame (the S-HYB hook's freshness) */
     se_model_begin();
     memcpy(se_rows, g_vsm_win, sizeof se_rows); memcpy(se_cam, CAM_POS, 12); se_snapf = occ_frame_no + 1u;
     se_nw[0] = se_nsq(se_rows[0]); se_nw[1] = se_nsq(se_rows[3]);   /* (the window's constants |row0|^2, |row3|^2: once, not per object key) */
@@ -2488,7 +2415,6 @@ void seam_frame(void)
         memset(seam_skt, 0, sizeof seam_skt); se_zero32(sem_skt, 6u);
         DET_ONLY(memset(seam_hst, 0, sizeof seam_hst);)               /* the spike explainer */
         memset(seam_cst, 0, sizeof seam_cst); memset(seam_cgm, 0, sizeof seam_cgm); memset(seam_cfm, 0, sizeof seam_cfm);   /* the contrast service */
-        memset(seam_sbs, 0, sizeof seam_sbs);                         /* the GEAA BUDGET's counters */
         memset(se_rec, 0, sizeof se_rec);
     }
 #ifdef DETCTR

@@ -76,9 +76,6 @@ seam_pmc	fixed	-	measurement or diagnostic switch (counters, spans, tests)
 seam_pmc1	fixed	-	measurement or diagnostic switch (counters, spans, tests)
 seam_pre	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
 seam_reuse	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
-seam_sbgl	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
-seam_sbgo	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
-seam_sbgx	lever	LR_GEAA	gov_frame caps the GEAA lever max level (gl[GL_SEAM].max)
 seam_src	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
 seam_tca	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
 seam_tcfd	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
