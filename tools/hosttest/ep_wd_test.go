@@ -29,10 +29,14 @@ static u32 fake_mmio_writes, fake_tick_auto, fake_first_rst_wr, fake_rst_wr_seen
 static u32 coh_pram[H7_EPWD_COHOST_PRAM_WORDS];
 static u32 coh_xram[H7_EPWD_COHOST_PRAM_WORDS];
 static u32 coh_eprst, coh_writes, coh_xwrites, coh_tick_auto;
+static u32 coh_eprst_writes, coh_fence_before_hook, coh_rb_after_restore;
+static u32 coh_track_hook, coh_last_wr_hook, coh_fence_seen;
 static u32 coh_rd(u32 addr) {
 	if (addr == H7_EPWD_EP_BASE + H7_EPWD_EP_RST_OFF) return coh_eprst;
 	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF + H7_EPWD_COHOST_PRAM_WORDS * 4u) {
 		u32 idx = (addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF)) / 4u;
+		if (idx == H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 2u) coh_fence_seen = 1u;
+		if (coh_track_hook && coh_last_wr_hook && idx == coh_track_hook) coh_rb_after_restore = 1u;
 		if (idx == H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_EP_TICKS && coh_tick_auto && coh_eprst == H7_EPWD_EPRST_RUN && coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_MAGIC] == H7_EPWD_X_MAGIC_VAL)
 			coh_pram[idx]++;
 		return coh_pram[idx];
@@ -43,9 +47,14 @@ static u32 coh_rd(u32 addr) {
 }
 static void coh_wr(u32 addr, u32 val) {
 	coh_writes++;
-	if (addr == H7_EPWD_EP_BASE + H7_EPWD_EP_RST_OFF) { coh_eprst = val; return; }
+	if (addr == H7_EPWD_EP_BASE + H7_EPWD_EP_RST_OFF) { coh_eprst_writes++; coh_eprst = val; return; }
 	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF + H7_EPWD_COHOST_PRAM_WORDS * 4u) {
-		coh_pram[(addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF)) / 4u] = val;
+		u32 idx = (addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF)) / 4u;
+		if (coh_track_hook && idx == coh_track_hook) {
+			coh_last_wr_hook = 1u;
+			if (coh_fence_seen) coh_fence_before_hook = 1u;
+		}
+		coh_pram[idx] = val;
 		return;
 	}
 	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF + H7_EPWD_COHOST_PRAM_WORDS * 4u)
@@ -720,9 +729,9 @@ int main(void) {
 		}
 	}
 
-	/* 19. Slice 2b PR C: atomic co-host splice + tick verify + rollback */
+	/* 19. Slice 2b PR C + task-279: lock-free 1w co-host splice + fence + rollback (0 EPRST writes) */
 	{
-		struct h7_epwd_cohost_desc d;
+		struct h7_epwd_cohost_desc d, d2;
 		u32 i, hook = 0x0050u, orig0 = 0x112233u, orig1 = 0x445566u, orig_words[2];
 		struct h7_epwd_dsp_hdr coh_prog = g_h7_epwd_cohost_prog;
 		coh_prog.flags = H7_EPWD_DSP_FLAG_LIVE_OK;
@@ -737,13 +746,20 @@ int main(void) {
 		coh_pram[hook + 1u] = orig1;
 		d.overlay_id = H7_EPWD_OVERLAY_AC3_51;
 		d.hook_word_off = (u16)hook;
-		d.orig_word_len = 2u;
-		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 2u);
-		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 2u);
+		d.orig_word_len = 1u;
+		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 1u);
+		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 1u);
+		d2.overlay_id = H7_EPWD_OVERLAY_AC3_51;
+		d2.hook_word_off = (u16)hook;
+		d2.orig_word_len = 2u;
+		d2.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 2u);
+		d2.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 2u);
 
 		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
 		coh_eprst = H7_EPWD_EPRST_RUN;
 		coh_writes = 0u; coh_xwrites = 0u; coh_tick_auto = 1u;
+		coh_eprst_writes = 0u; coh_fence_before_hook = 0u; coh_rb_after_restore = 0u;
+		coh_track_hook = hook; coh_last_wr_hook = 0u; coh_fence_seen = 0u;
 
 		/* 19a. Default gates off -> 0 writes */
 		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
@@ -777,11 +793,21 @@ int main(void) {
 		eq("prc_ovl_w0", coh_writes, 0u);
 		d.crc32_expected ^= 1u;
 
-		/* 19e. Stalled X_EP_TICKS -> rollback hook + zero P+X caves + release EPRST=3 + read-only fallback */
-		coh_tick_auto = 0u; coh_writes = 0u;
+		/* 19d2. orig_word_len == 2 refused in lock-free mode -> stage=1, 0 writes */
+		coh_writes = 0u; ep_wd_cohost_stage = 0u;
+		eq("prc_2w_refuse", ep_wd_cohost_splice(&mb, &d2, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("prc_2w_stage1", ep_wd_cohost_stage, 1u);
+		eq("prc_2w_w0", coh_writes, 0u);
+
+		/* 19e. Stalled X_EP_TICKS -> lock-free rollback (0 EPRST writes, fence before hook, readback after restore) */
+		coh_tick_auto = 0u; coh_writes = 0u; coh_eprst_writes = 0u;
+		coh_fence_seen = 0u; coh_fence_before_hook = 0u; coh_last_wr_hook = 0u; coh_rb_after_restore = 0u;
 		memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
 		eq("prc_stall_ret", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x200u, 3u, 300u), 0u);
 		eq("prc_stall_eprst", coh_eprst, H7_EPWD_EPRST_RUN);
+		eq("prc_stall_eprst_w0", coh_eprst_writes, 0u);
+		eq("prc_stall_fence", coh_fence_before_hook, 1u);
+		eq("prc_stall_rb", coh_rb_after_restore, 1u);
 		eq("prc_stall_hk0", coh_pram[hook], orig0);
 		eq("prc_stall_hk1", coh_pram[hook + 1u], orig1);
 		for (i = 0u; i < H7_EPWD_COHOST_P_WORDS; i++)
@@ -791,21 +817,23 @@ int main(void) {
 		eq("prc_stall_live0", g_h7_epwd_stat.dsp_live_ok, 0u);
 		eq("prc_stall_st", mb.ep_state, EPWD_ST_IDLE);
 
-		/* 19f. Retry after rollback succeeds WITHOUT manual memset (proves clean rollback) */
-		coh_tick_auto = 1u; coh_writes = 0u;
+		/* 19f. Retry after rollback succeeds WITHOUT manual memset (0 EPRST writes, fence before hook) */
+		coh_tick_auto = 1u; coh_writes = 0u; coh_eprst_writes = 0u;
+		coh_fence_seen = 0u; coh_fence_before_hook = 0u; coh_last_wr_hook = 0u;
 		memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
 		eq("prc_ok_ret", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x345u, 4u, 400u), 1u);
 		eq("prc_ok_eprst", coh_eprst, H7_EPWD_EPRST_RUN);
+		eq("prc_ok_eprst_w0", coh_eprst_writes, 0u);
+		eq("prc_ok_fence", coh_fence_before_hook, 1u);
 		eq("prc_ok_magic", coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_MAGIC], H7_EPWD_X_MAGIC_VAL);
 		eq("prc_ok_to", coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_TIMEOUT_ITERS], 0x345u);
 		eq("prc_ok_ovl", coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_COHOST_X_OVERLAY_OFF], H7_EPWD_OVERLAY_AC3_51);
 		eq("prc_ok_xw0", coh_xwrites, 0u);
 		eq("prc_ok_jmp", coh_pram[hook], 0x0C0000u | H7_EPWD_COHOST_P_BASE);
-		eq("prc_ok_nop", coh_pram[hook + 1u], 0x000000u);
+		eq("prc_ok_hk1_untouched", coh_pram[hook + 1u], orig1);
 		eq("prc_ok_replay0", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF], orig0);
-		eq("prc_ok_replay1", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 1u], orig1);
-		eq("prc_ok_ret_jmp", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 2u], 0x0AF080u);
-		eq("prc_ok_patch", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 3u], hook + 2u);
+		eq("prc_ok_ret_jmp", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 1u], 0x0AF080u);
+		eq("prc_ok_patch", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 2u], hook + 1u);
 		eq("prc_ok_live1", g_h7_epwd_stat.dsp_live_ok, 1u);
 		eq("prc_ok_loads", g_h7_epwd_stat.dsp_loads, 1u);
 		eq("prc_ok_ticks", mb.ep_ticks, 1u);
@@ -840,7 +868,7 @@ int main(void) {
 		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
 	}
 
-	/* 21. Task-276: ep_wd_cohost_stage diagnostic + 4-site runtime hook selector */
+	/* 21. Task-276/277: ep_wd_cohost_stage diagnostic + 5-site runtime hook selector */
 	{
 		struct h7_epwd_cohost_desc d;
 		u32 i, hook = 0x0050u, orig_w[2] = { 0x112233u, 0x445566u };
@@ -857,9 +885,9 @@ int main(void) {
 		coh_pram[hook + 1u] = orig_w[1];
 		d.overlay_id = H7_EPWD_OVERLAY_STEREO;
 		d.hook_word_off = (u16)hook;
-		d.orig_word_len = 2u;
-		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 2u);
-		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_w, 2u);
+		d.orig_word_len = 1u;
+		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 1u);
+		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_w, 1u);
 
 		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
 		coh_eprst = H7_EPWD_EPRST_RUN;
@@ -870,8 +898,8 @@ int main(void) {
 		ep_wd_init(&mb, 0u, 100u);
 		ep_wd_init(&g_h7_epwd_mb, 0u, 100u);
 
-		/* 4-site table integrity */
-		eq("s276_cnt", H7_EPWD_COHOST_SITE_COUNT, 4u);
+		/* 5-site table integrity (index 4 = P:$0008 reset-entry test site) */
+		eq("s276_cnt", H7_EPWD_COHOST_SITE_COUNT, 5u);
 		eq("s276_s0_crc", g_h7_epwd_cohost_sites[0].crc32_expected, 0xA14F63ECu);
 		eq("s276_s0_off", g_h7_epwd_cohost_sites[0].hook_word_off, 0x01A7u);
 		eq("s276_s0_orig", g_h7_epwd_cohost_sites[0].orig_crc32, 0xE39D3835u);
@@ -884,11 +912,15 @@ int main(void) {
 		eq("s276_s3_crc", g_h7_epwd_cohost_sites[3].crc32_expected, 0x30C09404u);
 		eq("s276_s3_off", g_h7_epwd_cohost_sites[3].hook_word_off, 0x0030u);
 		eq("s276_s3_orig", g_h7_epwd_cohost_sites[3].orig_crc32, 0xF66C03CFu);
+		eq("s277_s4_crc", g_h7_epwd_cohost_sites[4].crc32_expected, 0x30C09404u);
+		eq("s277_s4_off", g_h7_epwd_cohost_sites[4].hook_word_off, 0x0008u);
+		eq("s277_s4_len", g_h7_epwd_cohost_sites[4].orig_word_len, 1u);
+		eq("s277_s4_orig", g_h7_epwd_cohost_sites[4].orig_crc32, 0xD0AC3EBAu);
 
 		/* Stage 1: bad args + bad site selector via service_tick */
 		eq("s276_bad_arg", ep_wd_cohost_splice(0, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
 		eq("s276_st_1", ep_wd_cohost_stage, 1u);
-		ep_wd_cohost_site = 4u;
+		ep_wd_cohost_site = 5u;
 		ep_wd_cohost_req = 1u;
 		ep_wd_cohost_rc = 7u;
 		ep_wd_cohost_stage = 0u;
@@ -966,9 +998,9 @@ int main(void) {
 		coh_pram[hook + 1u] = orig_words[1];
 		d.overlay_id = H7_EPWD_OVERLAY_AC3_51;
 		d.hook_word_off = (u16)hook;
-		d.orig_word_len = 2u;
-		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 2u);
-		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 2u);
+		d.orig_word_len = 1u;
+		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 1u);
+		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 1u);
 		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
 		coh_eprst = H7_EPWD_EPRST_RUN;
 		coh_writes = 0u; coh_xwrites = 0u; coh_tick_auto = 1u;

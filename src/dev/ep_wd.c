@@ -9,7 +9,7 @@ volatile u32 ep_wd_cohost_req; /* poke 1 to request one co-host splice attempt (
 u32 ep_wd_cohost_rc;   /* last splice attempt: 1 = spliced + ticking, 0 = refused / rolled back */
 u32 ep_wd_cohost_live; /* 1 while a spliced co-host routine is resident in the EP overlay */
 u32 ep_wd_cohost_stage; /* last ep_wd_cohost_splice() return code (0=unrun, 1..9) */
-u32 ep_wd_cohost_site;  /* index into g_h7_epwd_cohost_sites[4] (default 0) */
+u32 ep_wd_cohost_site;  /* index into g_h7_epwd_cohost_sites[5] (default 0) */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
 u32 ep_wd_ac3_probed;
@@ -619,13 +619,13 @@ const struct h7_epwd_cohost_desc *ep_wd_fingerprint_overlay(
     return NULL;
 }
 
-/* Slice 2b PR C + task-274 (#763): atomic co-host splice + P_EP_TICKS verify + rollback.
+/* Slice 2b PR C + task-274/279 (#763): lock-free atomic co-host splice + P_EP_TICKS verify + rollback.
  * Strictly gated behind ep_wd_en && ep_wd_dsp_live_en (both default 0).
- * Mailbox + save area live in writable P-RAM P:$0171..$017F (EP_XMEM is non-writable
- * on real Xbox silicon). Reads/writes EP MMIO exclusively through ep_wd_reg_read /
- * ep_wd_reg_write. Any pre-flight failure returns 0 with zero writes; stalled
- * P_EP_TICKS rolls back original hook word(s), zeroes P:$012E..$017F, releases
- * EPRST=3, and latches read-only fallback (dsp_live_ok = 0). */
+ * Per re/ep/ep_map.md, EPRST=0->3 re-runs the EP boot ROM and overwrites P:$0000..$07FF
+ * from scratch, wiping the cave and hook. Instead, write the dead zero cave while the
+ * EP runs, issue a PCI read-back flush fence, and commit a single aligned 32-bit jump
+ * word (orig_word_len == 1 only). Rollback restores orig_w[0], fences with a read-back,
+ * then zeroes P:$012E..$017F without ever touching EPRST. */
 static u32 s_epwd_cohost_pram[H7_EPWD_COHOST_PRAM_WORDS];
 
 u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
@@ -669,14 +669,20 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     for (i = 0u; i < d->orig_word_len; i++)
         orig_w[i] = s_epwd_cohost_pram[d->hook_word_off + i];
 
+    /* Lock-free path requires a single aligned 32-bit hook word (orig_word_len == 1). */
+    if (d->orig_word_len != 1u) {
+        ep_wd_cohost_stage = 1u;
+        return 0u;
+    }
+
     /* Ensure code + displaced orig + 2w return jmp fits before PDATA_BASE (P:$0171). */
     if (H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len + 2u > H7_EPWD_COHOST_PCODE_WORDS) {
         ep_wd_cohost_stage = 1u;
         return 0u;
     }
 
-    /* Atomic splice: halt -> write P-RAM mailbox (P:$0171..$017F) + P cave + trampoline -> release. */
-    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
+    /* Lock-free splice (zero EPRST toggle): write P-RAM mailbox (P:$0171..$017F) +
+     * dead zero P cave while EP is running, PCI read-back fence, then commit hook word. */
     ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_MAGIC) * 4u, H7_EPWD_X_MAGIC_VAL);
     ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_HOST_SEQ) * 4u, 0u);
     ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_LAST_SEQ) * 4u, 0u);
@@ -687,34 +693,31 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_FAULT_SEQ) * 4u, 0u);
     ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_COHOST_X_OVERLAY_OFF) * 4u, d->overlay_id);
 
-    /* Write prog[0..60] to P:$012E..$016A, replay displaced orig_w[], then emit jmp >hook+orig_len. */
+    /* Write prog[0..60] to P:$012E..$016A, replay displaced orig_w[0], then emit jmp >hook+1. */
     ret_target = ((u32)d->hook_word_off + d->orig_word_len) & H7_EPWD_COHOST_WORD_MASK;
     for (i = 0u; i < H7_EPWD_COHOST_RET_JMP_OFF; i++)
         ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + i) * 4u, prog->words[i] & H7_EPWD_COHOST_WORD_MASK);
-    for (i = 0u; i < d->orig_word_len; i++)
-        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + i) * 4u, orig_w[i] & H7_EPWD_COHOST_WORD_MASK);
-    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len) * 4u, 0x0AF080u);
-    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len + 1u) * 4u, ret_target);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF) * 4u, orig_w[0] & H7_EPWD_COHOST_WORD_MASK);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 1u) * 4u, 0x0AF080u);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 2u) * 4u, ret_target);
+
+    /* PCI flush fence: ensure cave + return-jmp writes land before exposing hook jump. */
+    (void)ep_wd_reg_read(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len + 1u) * 4u);
 
     jmp_word = 0x0C0000u | (H7_EPWD_COHOST_P_BASE & 0x0FFFu); /* 1-word jmp $012E */
     ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + d->hook_word_off * 4u, jmp_word);
-    if (d->orig_word_len == 2u)
-        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (d->hook_word_off + 1u) * 4u, 0x000000u); /* nop */
 
-    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
-
-    /* Verify P_EP_TICKS (P:$0174) advances; rollback cleanly if stalled. */
+    /* Verify P_EP_TICKS (P:$0174) advances; lock-free rollback cleanly if stalled. */
     for (i = 0u; i < polls; i++) {
         ticks = ep_wd_reg_read(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_EP_TICKS) * 4u);
         if (ticks != 0u) break;
     }
     if (ticks == 0u) {
-        ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
-        for (i = 0u; i < d->orig_word_len; i++)
-            ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (d->hook_word_off + i) * 4u, orig_w[i] & H7_EPWD_COHOST_WORD_MASK);
+        /* Restore orig_w[0] first, PCI read-back fence, then zero P:$012E..$017F (no EPRST). */
+        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + d->hook_word_off * 4u, orig_w[0] & H7_EPWD_COHOST_WORD_MASK);
+        (void)ep_wd_reg_read(base + H7_EPWD_EP_PMEM_OFF + d->hook_word_off * 4u);
         for (i = 0u; i < H7_EPWD_COHOST_P_WORDS; i++)
             ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + i) * 4u, 0u);
-        ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
         ep_wd_cohost_live = 0u;
         ep_wd_disarm_mb(m);
         g_h7_epwd_stat.dsp_loaded = 0u;

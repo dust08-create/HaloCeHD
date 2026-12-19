@@ -69,7 +69,7 @@ extern volatile u32 ep_wd_cohost_req; /* poke 1: one splice attempt next service
 extern u32 ep_wd_cohost_rc;   /* last attempt: 1 = spliced + ticking, 0 = refused/rolled back */
 extern u32 ep_wd_cohost_live; /* 1 while co-host routine resident; selects pet X target */
 extern u32 ep_wd_cohost_stage; /* last splice stage: 1=bad_args 2=fired 3=gated 4=bad_hdr 5=eprst 6=dirty_cave 7=bad_crc 8=stalled_rollback 9=ok */
-extern u32 ep_wd_cohost_site;  /* selector index into g_h7_epwd_cohost_sites[4] (default 0) */
+extern u32 ep_wd_cohost_site;  /* selector index into g_h7_epwd_cohost_sites[5] (default 0) */
 extern u32 ep_wd_st;          /* mirrored enum ep_wd_state */
 extern u32 ep_wd_ac3_active;  /* manual override ONLY: never overwritten by probe */
 extern u32 ep_wd_ac3_probed;  /* last live MMIO probe result (separate from manual override) */
