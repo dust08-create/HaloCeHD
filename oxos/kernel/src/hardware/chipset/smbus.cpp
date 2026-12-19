@@ -440,6 +440,9 @@ static void WriteSmc(UCHAR Register, ULONG Value) {
     }
 }
 
+// Cold boot only (start-up's !quick call): boot-only code, freed before the first title (spec/oxos_internal/18 §2).
+#pragma code_seg(".xkb")
+
 // Cold boot (the reference's 0x80054f2d): AV pack, events pending from before the kernel, the scratch register. HandedOver: a kernel from disk
 // (spec/oxos_internal/54 §4), whose BootFlags came with the hand-over record: the flashed kernel already took the SMC's events and scratch bits, opened the
 // tray for an eject-button power-on and wrote the scratch register.
@@ -482,6 +485,8 @@ void InitSmcColdBoot(bool HandedOver) {
         CurrentTrayState = 0x20;
     }
 }
+
+#pragma code_seg()
 
 // Final step of every SMC-driven shutdown or reset (the reference's 0x80014867 chain).
 // #790: this runs in the SMC's DPC, where no thread (the sweeper) can run, so a growing file's pending size is not published here: a power-off by the power

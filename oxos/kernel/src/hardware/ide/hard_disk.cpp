@@ -203,6 +203,11 @@ void H720InitDiskStats() {
     USHORT ids[8];
     UCHAR valid = H720Stats.IdentifyValid, state = H720Stats.LookAheadState, level = H720Stats.WritesOn, wrote = H720Stats.WroteDisk,
           proven = H720Stats.ProvenMask;
+    // The stall calibration is measured at a cold boot only and kept across quick reboots (clock.cpp): its five fields report that measurement.
+    static_assert(__builtin_offsetof(H720_DISK_STATS, CpuKhz) + sizeof(ULONG) - __builtin_offsetof(H720_DISK_STATS, StallLoopsPerUs) == 5 * sizeof(ULONG),
+                  "the five stall fields are contiguous (disk_stats.h 0x0C-0x1F)");
+    ULONG stall[5];
+    memcpy(stall, &H720Stats.StallLoopsPerUs, sizeof(stall));
 #if H720_UDMA
     UCHAR udma = H720Stats.UdmaMode;
 #endif
@@ -218,6 +223,7 @@ void H720InitDiskStats() {
         H720Stats.WritesOn = level <= WRITE_LEVEL_PROVEN ? level : (UCHAR)WRITE_LEVEL_CACHE; // what the PC set survives our own quick reboot
         H720Stats.WroteDisk = wrote;
         H720Stats.ProvenMask = proven;
+        memcpy(&H720Stats.StallLoopsPerUs, stall, sizeof(stall));
     }
     // The proof lives over our own quick restarts only: a cold start (a loader's jump, a power-on) finds whatever the memory held, and proves again from the
     // host's table (#780).

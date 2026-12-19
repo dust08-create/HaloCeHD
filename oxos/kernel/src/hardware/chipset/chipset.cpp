@@ -137,6 +137,10 @@ void IdleVideoOverlay() {
     }
 }
 
+// Cold boot only (InitHalPhase0's cold branch): boot-only sections, freed before the first title (spec/oxos_internal/18 §2).
+#pragma code_seg(".xkb")
+#pragma const_seg(".xka$y")
+
 // Every MCPX function and the GPU at entry: bus mastering off, each engine stopped or reset.
 static void QuiesceBusMasters() {
     constexpr ULONG DEVS[] = {DEV_USB0, DEV_USB1, DEV_NIC, DEV_APU, DEV_AC97, DEV_IDE};
@@ -318,5 +322,8 @@ void InitAcpiPm() {
     outw(0x8002, inw(0x8002) | 0x0001); // PM1 enable: timer
     outw(0x8028, inw(0x8028) | 0x0001);
 }
+
+#pragma const_seg()
+#pragma code_seg()
 
 } // namespace xk::hardware::chipset
