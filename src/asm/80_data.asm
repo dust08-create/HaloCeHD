@@ -191,36 +191,6 @@ constants_vec23_2x:
 %define SKIP_NTH_VALUE          8           ; 8th render call = scope text overlay
 %define PLAYER_COUNT_PTR2       0x2FAD20    ; player count for split-screen check
 
-; JMP at RENDER_GATE: count render calls and skip the SKIP_NTH_VALUE-th
-; (the scope text overlay) in split screen.
-install_render_skip_hook:
-    push    eax
-    push    edi
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Replace 8 bytes at RENDER_GATE with JMP + 3 NOPs
-    mov     edi, RENDER_GATE
-    mov     byte [edi], 0xE9
-    mov     eax, render_skip_gate
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-    mov     byte [edi + 5], 0x90
-    mov     byte [edi + 6], 0x90
-    mov     byte [edi + 7], 0x90
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
-
 render_skip_gate:
     ; Original: TEST EAX,EAX / JZ RENDER_GATE_SKIP
     test    eax, eax

@@ -63,32 +63,8 @@ kernel_init:
     call    install_cold_boot_handler
 .no_cold_trap:
 
-    ; Install Widget scaling hook
-    call    install_widget_hook
-
-    ; Install render_quad_generic hook
-    call    install_render_quad_hook
-
-    ; Install postgame text hook
-    call    install_postgame_text_hook
-
-
-
-    ; Install cinematic title hook
-    call    install_cinematic_title_hook
-
     ; split screen dividers -> resolution site table (HD modes only)
-
-    ; Suppress scope text/numbers in split-screen
-    call    install_scope_text_suppress
-
-    ; Install loading screen hooks (v139)
-    call    install_loading_hook
-
-    ; Conditional Vec2/Vec3 2x (v256): CALL 0x6C7EA baked in image.tsv (#1072 Slice 1)
-
-    ; v259: scope overlay render skip
-    call    install_render_skip_hook
+    ; #1072 Slice 1+2: widget/render_quad/postgame/cinematic_title/scope_text/loading/geom/render_skip hooks baked in image.tsv
 
     popfd
     popad
@@ -265,34 +241,7 @@ cold_boot_handler:
 
 ; (the polled SMC reset, smc_reset_polled, is C since #802: src/kern.c)
 
-; JMP widget_scale_entry at HOOK_WIDGET (0x5D8D0), the call to
-; widget_render_all in the frame: UI widgets get drawn in a 640x480
-; logical viewport scaled to the HD screen.
-install_widget_hook:
-    push    eax
-    push    edi
-    mov     edi, HOOK_WIDGET
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-    ; Write JMP to widget_scale_entry
-    mov     byte [edi], 0xE9
-    mov     eax, widget_scale_entry
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-    ; NOP the remainder of the 13-byte stock instruction span
-    mov     dword [edi + 5], 0x90909090
-    mov     dword [edi + 9], 0x90909090
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
+; (#1072 Slice 2: installer baked in image.tsv)
 
 ; ============================================================================
 ; TEXT UV FIX
@@ -369,34 +318,7 @@ text_uv_inset_hook:
 %define RENDER_QUAD_CONTINUE    0x79426     ; After 6-byte displaced instruction
 %define WIDGET_BOUNDS_RETADDR   0xD1EB9     ; Return address from widget_bounds_process
 
-; JMP render_quad_hook at render_quad_generic (0x79420).
-install_render_quad_hook:
-    push    eax
-    push    edi
-    mov     edi, RENDER_QUAD_GENERIC
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Patch render_quad_generic entry
-    ; Original: 81 EC C0 00 00 00 (sub esp, 0xC0)
-    ; New: E9 xx xx xx xx 90 (JMP render_quad_hook; NOP)
-    mov     byte [edi], 0xE9
-    mov     eax, render_quad_hook
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-    mov     byte [edi + 5], 0x90    ; NOP for alignment
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
+; (#1072 Slice 2: installer baked in image.tsv)
 
 ; render_quad_generic entry: when called from widget_bounds_process in an
 ; HD mode, scale the quad's 640x480 bounds to the real screen; otherwise run
@@ -496,33 +418,7 @@ render_quad_hook:
 %define UI_POSTGAME_STATS       0x106F20
 %define UI_POSTGAME_CONTINUE    0x106F25    ; After 5-byte displaced instruction
 
-; JMP postgame_stats_wrapper at ui_postgame_stats_render (0x106F20).
-install_postgame_text_hook:
-    push    eax
-    push    edi
-    mov     edi, UI_POSTGAME_STATS
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Patch ui_postgame_stats_render entry
-    ; Original: A1 10 91 2F 00 (mov eax, [0x2f9110])
-    ; New: E9 xx xx xx xx (JMP postgame_stats_wrapper)
-    mov     byte [edi], 0xE9
-    mov     eax, postgame_stats_wrapper
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
+; (#1072 Slice 2: installer baked in image.tsv)
 
 ; Post-game carnage report: draw inside the same scaled 640x480 viewport
 ; as the menu widgets (HD modes), stock path otherwise.
@@ -677,32 +573,7 @@ widget_scale_entry:
 ; Scales bounds from 480p to 720p coordinate space
 ; ============================================================================
 
-install_cinematic_title_hook:
-    push    eax
-    push    edi
-    mov     edi, CINEMATIC_TITLE_HOOK
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Replace 7 bytes: MOV EAX,EBP (2) + CALL (5) with JMP + NOPs
-    mov     byte [edi], 0xE9
-    mov     eax, cinematic_title_hook
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-    mov     byte [edi + 5], 0x90
-    mov     byte [edi + 6], 0x90
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
+; (#1072 Slice 2: installer baked in image.tsv)
 
 cinematic_title_hook:
     ; EBP points to bounds structure (4 shorts)
@@ -949,33 +820,7 @@ hud_vp_restore: dd viewport_full
 %define SCOPE_ALL_SKIP          0xDD747     ; skip text + indicator numbers
 %define PLAYER_COUNT_PTR        0x2FAD20
 
-; Replace the JZ at SCOPE_TEXT_JZ (0xDD597) with JMP scope_text_gate:
-; split-screen drops the sniper scope text (it overlaps the other view).
-install_scope_text_suppress:
-    push    eax
-    push    edi
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Replace 6-byte JZ at 0xDD597 with 5-byte JMP + NOP
-    mov     edi, SCOPE_TEXT_JZ
-    mov     byte [edi], 0xE9                ; JMP rel32
-    mov     eax, scope_text_gate
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-    mov     byte [edi + 5], 0x90            ; NOP (pad 6th byte)
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
+; (#1072 Slice 2: installer baked in image.tsv)
 
 scope_text_gate:
     ; Replaces: TEST AL,AL / JZ 0xDD696
@@ -1018,38 +863,7 @@ scope_text_gate:
 ;          Scale UVs to sample from pillarbox area of full backbuffer
 ; ============================================================================
 
-install_loading_hook:
-    push    eax
-    push    edi
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Patch 1: texture descriptor at 0xD4F90 -> 0x4F2CF4FF (1280x720)
-    ; V2: now applied by apply_static_patches (static_patch_table)
-
-    ; Patch 2 (CALL 0x5D30B -> loading_screen_wrapper): baked in image.tsv (#1072 Slice 1)
-
-    ; Patch 3: Hook sweep UV helper at 0xD3EE0
-    ; Original first instruction: D9 05 5C B9 21 00 (FLD [0x21B95C]) = 6 bytes
-    ; Replace with: E9 xx xx xx xx 90 (JMP sweep_uv_hook + NOP)
-    mov     edi, SWEEP_UV_HELPER
-    mov     byte [edi], 0xE9
-    mov     eax, sweep_uv_hook
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-    mov     byte [edi + 5], 0x90    ; NOP pad
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
+; (#1072 Slice 2: installer baked in image.tsv)
 
 ; ---------------------------------------------------------------------------
 ; loading_screen_wrapper
