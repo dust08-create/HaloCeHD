@@ -77,4 +77,14 @@ func TestCovBranchDiffAndBlocks(t *testing.T) {
 	if len(hit) != 2 || len(missed) != 0 || hit == nil || missed == nil {
 		t.Fatalf("no-diff covBlocks = %v, %v", hit, missed)
 	}
+	// Cover isCodeSym branches and covAddr2line empty / missing-ELF paths.
+	if !isCodeSym(Sym{Src: "nm", Kind: "T"}) || !isCodeSym(Sym{Src: "map", Kind: "label"}) || !isCodeSym(Sym{Src: "names", Kind: "func"}) || isCodeSym(Sym{Src: "other", Kind: "D"}) {
+		t.Fatal("isCodeSym mismatch")
+	}
+	if m, err := covAddr2line("", nil); err != nil || len(m) != 0 {
+		t.Fatalf("empty covAddr2line = %v %v", m, err)
+	}
+	if _, err := covAddr2line("__no_such_elf__.elf", []uint32{0x1000}); err == nil {
+		t.Fatal("expected error for missing elf")
+	}
 }

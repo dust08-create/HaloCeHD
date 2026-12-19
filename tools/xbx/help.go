@@ -12,8 +12,8 @@ import (
 const surfaceGroups = `seat (one agent drives the console at a time)|seat take,seat status,seat release
 link and status|status,wait,log
 memory and toggles|peek,poke,sym,codemap,ram,toggle,writes
-files|ls,get,put,install,rm,df,hash,launch,relaunch,reboot
-input and pictures|press,pad,shot,step,queue
+files|ls,get,put,install,rm,hash,launch,relaunch,reboot
+input and pictures|press,pad,shot,step
 scenes and maps|scene ls,scene load,scene save,map,menu
 scripts|run,replay
 crash and telemetry|crash status,crash dump,telem ls,telem pull,telem tail,bench

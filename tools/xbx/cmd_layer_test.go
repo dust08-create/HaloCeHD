@@ -193,7 +193,7 @@ func TestEveryConsoleCommandNeedsTheSeat(t *testing.T) {
 	loc := locFile(t, "f.bin", []byte("x"))
 	for _, args := range [][]string{
 		{"status"}, {"peek", "0x10000"}, {"poke", "0x10000=u8:1"}, {"wait", "frame>=1"}, {"toggle", "camo", "show"}, {"reboot"},
-		{"ls"}, {"rm", "a.bin"}, {"df"}, {"hash", "a.bin"}, {"put", loc, "a.bin"}, {"put", "--dry-run", loc, "a.bin"}, {"get", "a.bin", loc + ".o"},
+		{"ls"}, {"rm", "a.bin"}, {"hash", "a.bin"}, {"put", loc, "a.bin"}, {"put", "--dry-run", loc, "a.bin"}, {"get", "a.bin", loc + ".o"},
 		{"ram", "0x10000", "16"}, {"launch"},
 	} {
 		e.warns(2, "seat", args...)
@@ -227,7 +227,6 @@ func TestCmdFileCommandsEndToEnd(t *testing.T) {
 			t.Fatalf("downloaded %s differs", p)
 		}
 	}
-	e.prints(0, "1024.0 MiB", "df")
 	e.prints(0, "", "rm", "-r", "h720dev/xbx/xlt")
 	if len(e.f.files) != 0 {
 		t.Fatalf("rm -r: files=%d", len(e.f.files))
@@ -249,7 +248,7 @@ func TestCmdRamAndHelp(t *testing.T) {
 	}
 	e.warns(2, "", "ram", "0x10000", "0")
 	// every new command has help with usage, example and exit codes
-	for _, c := range []string{"ls", "rm", "df", "hash", "put", "get", "ram", "launch"} {
+	for _, c := range []string{"ls", "rm", "hash", "put", "get", "ram", "launch"} {
 		e.prints(0, "Usage:|Example|Exit codes", "help", c)
 	}
 }
