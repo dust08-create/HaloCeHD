@@ -24,3 +24,7 @@ Matches `docs/modules/modules.json` (all dev/playtest only, **0 B release**, no 
 
 - #987 S4 (dev-only, 0 B release / 0 B playtest): `src/dev/rl.c` pushes breadcrumbs via `h7_crumb_push` using `KeTickCount` ms (`rl_boot`, `rl_snap_take`, `rl_prepare`, `rl_l4_recover`, L5 shell arm) and zeroes + seals `g_h7_crash_record` via `h7_crash_seal` on diagnostic snapshot (`rl_req == 2`), L4 recovery, and L5 shell entry (`boot_id` = `rl_stk_in[1]`, `flags` = `rl_shell_mode`, `uptime_ms` = `KeTickCount`, `telem[WHERE]` = `RL_CRUMB_*` distinguishing `trigger`; zero caller-owned fields mean not captured on this path; BSS record is peekable live while STICKY carries recovery state across relaunch).
 - **Tier 2 opt-in probes (dev-only, 0 B baseline):** `src/dev/dbg_flight.{h,c}` (#1021), `src/dev/dbg_nv2a.{h,c}` (#1022), `src/dev/dbg_stack.{h,c}` (#1023), `src/dev/dbg_d3d.{h,c}` (#1024), `src/dev/dbg_memguard.{h,c}` (#1025).
+
+### Case 2 limitation (`cli` hard lock)
+
+On retail Xbox hardware, the MCPX EP co-host has no external NMI line to preempt the CPU, so it is witness-only for `cli` hard locks and cannot forcibly recover a wedged interrupt-disabled loop. Prevention (keeping every `cli` window bounded and free of blocking waits) is therefore the whole Case 2 recovery strategy. The only intentional unbounded `cli; hlt` tails are `kern_stop` and the `smc_reset_polled` last-resort reset path.

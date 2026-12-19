@@ -124,6 +124,16 @@ struct res_sw_ctx {
 _Static_assert(sizeof(struct res_sw_ctx) == 0x10C, "res_sw_ctx ABI size mismatch");
 #endif
 
+static u32 RES_SW_ATTR res_sw_diff(u32 *const *p, u32 n)
+{
+    while (n--) {
+        if (*p[0] != *p[1])
+            return 1;
+        p += 2;
+    }
+    return 0;
+}
+
 static void RES_SW_ATTR res_sw_load_pp(const struct res_sw_ctx *c)
 {
     u32 i;
@@ -138,17 +148,35 @@ static void RES_SW_ATTR res_sw_load_pp(const struct res_sw_ctx *c)
     pp[0x10 / 4] = *c->g_res_ms;
 }
 
-/* Flush + wait until the GPU fetched everything (Put == Get). */
-void RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
+#define RES_GPU_IDLE_TSC_CAP 73300000u /* 100 ms at 733 MHz */
+
+static inline u32 RES_SW_ATTR res_rdtsc32(void)
+{
+#if defined(__i386__) || defined(__x86_64__)
+    u32 lo;
+    __asm__ volatile("rdtsc" : "=a"(lo) :: "edx");
+    return lo;
+#else
+    return 0u;
+#endif
+}
+
+/* Flush + wait until the GPU fetched everything (Put == Get), bounded to 100 ms.
+ * Returns 1 when idle, 0 on timeout (caller aborts switch instead of tearing down flip chains). */
+int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
 {
     volatile u32 *dev = RES_SW_U32P(c->d3d_dev);
+    u32 t0;
     c->kickoff();
+    t0 = res_rdtsc32();
     for (;;) {
         u32 put = dev[0];
         u32 regs = dev[0x2304 / 4];
         u32 get = RES_SW_U32P(regs)[0x44 / 4];
         if (((put ^ get) & 0x0FFFFFFFu) == 0)
-            break;
+            return 1;
+        if ((u32)(res_rdtsc32() - t0) >= RES_GPU_IDLE_TSC_CAP)
+            return 0;
         c->waitstep();
     }
 }
@@ -219,22 +247,19 @@ void RES_SW_ATTR res_halo_apply_c(const struct res_sw_ctx *c)
             RES_SW_U32P(a + 4)[0] = RES_SW_U32P(dp + 4)[0]; /* data = depth data */
     }
 
+    /* render target 7 (scratch target of zoom blur ping-pong): copy backbuffer
+     * surface struct, point data at depth buffer, set logical dims + real pitch. */
     a = RES_SW_RT7_SURF;
     if (a != 0) {
         u32 i;
         volatile u32 *dst = RES_SW_U32P(a);
         volatile u32 *src = RES_SW_U32P(bb);
         for (i = 0; i < 6; i++)
-            dst[i] = src[i]; /* copy backbuffer surface struct */
+            dst[i] = src[i];
         if (dp != 0)
-            dst[1] = RES_SW_U32P(dp + 4)[0]; /* with depth data (as Halo does) */
+            dst[1] = RES_SW_U32P(dp + 4)[0];
+        dst[4] = *c->g_res_depth_desc;
     }
-
-    /* render target 7 (this copy) is the scratch target of the zoom blur
-     * ping-pong: logical dims + real pitch here. */
-    a = RES_SW_RT7_SURF;
-    if (a != 0)
-        RES_SW_U32P(a + 0x10)[0] = *c->g_res_depth_desc;
 
     /* quarter-size effect texture: recreate at W/2 x H/2 (unless g_halo_noq) */
     if (*c->g_halo_noq == 0) {
@@ -262,57 +287,38 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
 {
     u32 eff;
     u32 do_reset = 0;
-    u32 do_halo = 0;
+    u32 sm;
 
     *c->g_res_switch_mode = mode;
     eff = c->res_compute(mode);
     *c->g_res_did_reset = 0;
 
-    if (*c->g_force_reset != 0) {
+    if (*c->g_force_reset != 0 || res_sw_diff(&c->g_res_ms, 2u)) {
         do_reset = 1;
-    } else if (eff != *c->g_res_cur ||
-               *c->g_res_ms != *c->g_cur_ms ||
-               *c->g_res_bbcount != *c->g_cur_bbcount) {
+    } else if (eff != *c->g_res_cur) {
         /* .changed: same frame buffers? -> skip the D3D reset */
-        if (*c->g_res_physW == *c->g_cur_physW &&
-            *c->g_res_physH == *c->g_cur_physH &&
-            *c->g_res_flags == *c->g_cur_flags &&
-            *c->g_res_ms == *c->g_cur_ms &&
-            *c->g_res_bbcount == *c->g_cur_bbcount) {
-            do_halo = 1;
-        } else {
-            do_reset = 1;
-        }
-    } else {
+        do_reset = res_sw_diff(&c->g_res_physW, 3u);
+    } else if (eff == c->dyn_mode && *c->g_dyn_maxH != *c->g_cur_dynmax) {
         /* Changing dynamic-resolution bounds requires a full reset. */
-        if (eff == c->dyn_mode) {
-            if (*c->g_dyn_maxH != *c->g_cur_dynmax)
-                do_reset = 1;
-            else if (*c->g_dyn_H != *c->g_cur_dynH)
-                do_halo = 1;
-        }
-        if (!do_reset && !do_halo) {
-            /* .same: a changed arena knob applies at a same-mode request */
-            if (*c->arena_on != *c->arena_app)
-                do_halo = 1;
-            else
-                return;
-        }
+        do_reset = 1;
+    } else if (!(eff == c->dyn_mode && *c->g_dyn_H != *c->g_cur_dynH) &&
+               *c->arena_on == *c->arena_app) {
+        return;
     }
+
+    /* --- flush + wait for GPU idle (abort cleanly on 100 ms wedge timeout) */
+    if (!res_gpu_idle_c(c))
+        return;
+    c->gown_res_begin();
 
     if (do_reset) {
         u32 saved_h;
         s32 hr;
-        u32 sh;
         u32 depth;
         u32 *pp = c->g_pp;
 
         *c->g_res_did_reset = 1;
         res_sw_load_pp(c);
-
-        /* --- flush + wait for GPU idle */
-        res_gpu_idle_c(c);
-        c->gown_res_begin();
 
         /* let queued flips retire before the flip chain is torn down */
         *c->g_res_tmp = 8;
@@ -350,8 +356,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         }
 
         /* --- video mode */
-        sh = c->surfhelp();
-        c->set_video_mode(pp, sh);
+        c->set_video_mode(pp, c->surfhelp());
 
         /* --- render target = new back buffer + depth */
         depth = (RES_SW_U32P(c->d3d_dev + 0x2198)[0] != 0)
@@ -369,12 +374,8 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         *c->g_cur_bbcount = pp[0x0C / 4];
         *c->g_cur_ms = pp[0x10 / 4];
         *c->g_cur_dynmax = *c->g_dyn_maxH;
-    }
-
-    /* .halo */
-    if (*c->g_res_did_reset == 0) {
-        res_gpu_idle_c(c);
-        c->gown_res_begin();
+    } else {
+        /* .halo */
         if (*c->g_ir != 0) {
             if (*c->g_hy_va == 0)
                 c->hybrid_alloc();
@@ -386,21 +387,17 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
     c->aa1x_alloc();
     res_halo_apply_c(c);
     *c->g_cur_dynH = *c->g_dyn_H;
-    {
-        u32 sm = *c->g_res_switch_mode;
-        *c->g_res_cur = sm;
-        (*c->g_res_switches)++;
-        c->gown_res_end(*c->g_res_did_reset);
+    sm = *c->g_res_switch_mode;
+    *c->g_res_cur = sm;
+    (*c->g_res_switches)++;
+    c->gown_res_end(do_reset);
 
-        /* switching INTO 1080I sometimes leaves scan-out in a bad state;
-         * schedule one forced full reset on the next present. */
-        if (*c->g_res_did_reset != 0 && *c->g_cur_physH == 1080u) {
-            if (*c->g_force_reset == 0) {
-                *c->g_force_reset = 1;
-                *c->g_res_pending = sm;
-            } else {
-                *c->g_force_reset = 0;
-            }
-        }
+    /* switching INTO 1080I sometimes leaves scan-out in a bad state;
+     * schedule one forced full reset on the next present. */
+    if (do_reset && *c->g_cur_physH == 1080u) {
+        u32 fr = (*c->g_force_reset == 0);
+        *c->g_force_reset = fr;
+        if (fr)
+            *c->g_res_pending = sm;
     }
 }

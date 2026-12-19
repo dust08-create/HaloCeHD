@@ -113,20 +113,26 @@ void __attribute__((noreturn)) smc_reset_polled(void)
     u32 n;
     u8 s;
     __asm__ volatile("cli");
-    for (n = 0x20000; n; n--) {                         /* a transfer of the kernel's still running: wait for the host to go idle */
+    n = 0x20000;
+    do {                                                /* a transfer of the kernel's still running: wait for the host to go idle */
         u16 w;
         __asm__ volatile("inw %w1, %0" : "=a"(w) : "Nd"((u16)SMB_IO));
         if (!(w & 0x0800)) break;
-    }
+    } while (--n);
     kio_out16(SMB_IO, 0xFFFF);                          /* clear every status / error bit */
-    kio_out8(SMB_IO + 4, 0x20);                         /* SMC, write */
-    kio_out8(SMB_IO + 8, 0x02);                         /* register 2: power / reset control */
-    kio_out8(SMB_IO + 6, 0x01);                         /* 1 = reset */
-    kio_out8(SMB_IO + 2, 0x1A);                         /* start, byte-data protocol */
+    {
+        /* SMC write (0x20), reg 2 (power/reset), val 1 (reset), start byte-data (0x1A) */
+        static const u8 smb_ops[8] = { 4, 0x20, 8, 0x02, 6, 0x01, 2, 0x1A };
+        for (n = 0; n < 8; n += 2)
+            kio_out8((u16)(SMB_IO + smb_ops[n]), smb_ops[n + 1]);
+    }
     for (n = 0x100000; n; n--) {                        /* ~1 s of status reads at most */
         s = kio_in8(SMB_IO);
         if (!(s & 0x36)) continue;                      /* done (0x10) or an error bit */
-        if (!(s & 0x24)) for (n = 0x40000000; n; n--) __asm__ volatile("");   /* taken: the SMC resets the box within ms; give it ~1 s */
+        if (!(s & 0x24)) {
+            u32 t0 = rdtsc32();
+            while ((u32)(rdtsc32() - t0) < 733000000u) __asm__ volatile("");   /* taken: calibrated ~1 s deadline at 733 MHz */
+        }
         break;
     }
     kio_out8(0xCF9, 0x0E);
@@ -228,7 +234,7 @@ static void __attribute__((unused)) kern_rb_mark_healthy(void)
 static void __attribute__((unused)) rl_quiesce_hw(void)
 {
     u32 t0, i;
-    __asm__ volatile("cli" ::: "memory");
+    __asm__ volatile("cli" ::: "memory"); /* cli window closes in rl_kexec (noreturn callers only) */
     /* NV2A (0xFD000000): store-only PFIFO/PGRAPH/PVIDEO/PMC quiesce matching OXOS ShowBugCheck() */
     *(volatile u32 *)0xFD000140u = 0u;     /* PMC_INTR_EN_0: GPU IRQs off */
     *(volatile u32 *)0xFD002500u = 0u;     /* PFIFO: channel switches off */
