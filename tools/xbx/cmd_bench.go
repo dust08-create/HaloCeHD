@@ -953,7 +953,7 @@ func covAddr2line(elf string, pcs []uint32) (map[string]bool, error) {
 		xfp(&in, "%#x\n", pc)
 	}
 	var lastErr error
-	for _, prog := range []string{"addr2line", "i686-w64-mingw32-addr2line"} {
+	for _, prog := range []string{"i686-w64-mingw32-addr2line", "addr2line"} {
 		cmd := exec.Command(prog, "-a", "-f", "-i", "-e", elf)
 		cmd.Stdin = strings.NewReader(in.String())
 		out, err := cmd.Output()
@@ -963,6 +963,52 @@ func covAddr2line(elf string, pcs []uint32) (map[string]bool, error) {
 		lastErr = err
 	}
 	return nil, xef("addr2line -e %s failed: %v", elf, lastErr)
+}
+
+func isCodeSym(s Sym) bool {
+	switch s.Src {
+	case "nm":
+		return strings.ContainsAny(s.Kind, "TtWw")
+	case "map":
+		return s.Kind == "label"
+	case "names":
+		return s.Kind == "func"
+	}
+	return false
+}
+
+type XSection struct {
+	Name         string
+	VA, Size     uint32
+	Raw, RawSize uint32
+	hdrOff       int
+}
+
+func parseXBESections(d []byte) []XSection {
+	if len(d) < 0x124 || string(d[:4]) != "XBEH" {
+		return nil
+	}
+	le := binary.LittleEndian
+	base := int64(le.Uint32(d[0x104:]))
+	n := int64(le.Uint32(d[0x11C:]))
+	tab := int64(le.Uint32(d[0x120:])) - base
+	var out []XSection
+	for i := int64(0); i < n; i++ {
+		o := tab + 56*i
+		if o < 0 || o+0x38 > int64(len(d)) {
+			return out
+		}
+		no := int64(le.Uint32(d[o+20:])) - base
+		if no < 0 || no >= int64(len(d)) {
+			continue
+		}
+		end := no
+		for end < int64(len(d)) && d[end] != 0 {
+			end++
+		}
+		out = append(out, XSection{string(d[no:end]), le.Uint32(d[o+4:]), le.Uint32(d[o+8:]), le.Uint32(d[o+12:]), le.Uint32(d[o+16:]), int(o)})
+	}
+	return out
 }
 
 // covBlocks splits changed lines into hit and missed against the executed

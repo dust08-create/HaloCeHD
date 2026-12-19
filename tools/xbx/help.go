@@ -11,7 +11,7 @@ import (
 // surfaceGroups is title|cmd,cmd,... per line: the `xbx help` screen, grouped.
 const surfaceGroups = `seat (one agent drives the console at a time)|seat take,seat status,seat release
 link and status|status,wait,log
-memory and toggles|peek,poke,sym,prof,codemap,ram,toggle,writes
+memory and toggles|peek,poke,sym,codemap,ram,toggle,writes
 files|ls,get,put,install,rm,df,hash,launch,relaunch,reboot
 input and pictures|press,pad,shot,step,queue
 scenes and maps|scene ls,scene load,scene save,map,menu
