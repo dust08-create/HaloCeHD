@@ -813,6 +813,102 @@ int main(void) {
 		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
 	}
 
+	/* 20. On-demand ep_wd_cohost_req trigger + cave pet target (#763) */
+	{
+		struct h7_epwd_cohost_desc d;
+		u32 i, hook = 0x0050u, orig_words[2], to_ms = 0u, reset_req = 0u, seq_before;
+		struct h7_epwd_dsp_hdr coh_prog = g_h7_epwd_cohost_prog;
+		coh_prog.flags = H7_EPWD_DSP_FLAG_LIVE_OK; /* listen-test build flip, local copy only */
+		orig_words[0] = 0x112233u; orig_words[1] = 0x445566u;
+		memset(coh_pram, 0, sizeof coh_pram);
+		memset(coh_xram, 0, sizeof coh_xram);
+		for (i = 0u; i < H7_EPWD_COHOST_PRAM_WORDS; i++) {
+			if (i < H7_EPWD_COHOST_P_BASE || i >= H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_P_WORDS)
+				coh_pram[i] = (0x010000u + i) & H7_EPWD_COHOST_WORD_MASK;
+		}
+		coh_pram[hook] = orig_words[0];
+		coh_pram[hook + 1u] = orig_words[1];
+		d.overlay_id = H7_EPWD_OVERLAY_AC3_51;
+		d.hook_word_off = (u16)hook;
+		d.orig_word_len = 2u;
+		d.crc32_expected = ep_wd_crc32_pram_excl(coh_pram, H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS, hook, 2u);
+		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 2u);
+		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
+		coh_eprst = H7_EPWD_EPRST_RUN;
+		coh_writes = 0u; coh_tick_auto = 1u;
+		ep_wd_en = 1u; ep_wd_dsp_live_en = 1u;
+		ep_wd_cohost_req = 0u; ep_wd_cohost_live = 0u;
+		memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+		ep_wd_init(&g_h7_epwd_mb, 0u, 1000u);
+
+		/* 20a. Default req == 0: service tick attempts no splice (rc sentinel
+		 * untouched, zero MMIO writes; the ordinary pet still runs). */
+		ep_wd_cohost_rc = 7u;
+		eq("req_def_ret", ep_wd_service_tick(&g_h7_epwd_mb, 1u, 8u, 0u, 1000u, &to_ms, &reset_req), 0u);
+		eq("req_def_req", ep_wd_cohost_req, 0u);
+		eq("req_def_rc", ep_wd_cohost_rc, 7u);
+		eq("req_def_w0", coh_writes, 0u);
+		eq("req_def_live", ep_wd_cohost_live, 0u);
+
+		/* 20b. req == 1 with shipped flags == 0: splice attempted exactly
+		 * once, refused with zero MMIO writes, req cleared, rc == 0. */
+		ep_wd_cohost_req = 1u;
+		eq("req_ship_ret", ep_wd_service_tick(&g_h7_epwd_mb, 2u, 8u, 0u, 1016u, &to_ms, &reset_req), 0u);
+		eq("req_ship_req", ep_wd_cohost_req, 0u);
+		eq("req_ship_rc", ep_wd_cohost_rc, 0u);
+		eq("req_ship_w0", coh_writes, 0u);
+		eq("req_ship_live", ep_wd_cohost_live, 0u);
+		eq("req_ship_flags0", g_h7_epwd_cohost_prog.flags, 0u);
+
+		/* 20c. Poke with live gate off stays pending, no attempt. */
+		ep_wd_dsp_live_en = 0u;
+		ep_wd_cohost_req = 1u;
+		ep_wd_cohost_rc = 7u;
+		eq("req_gate_ret", ep_wd_service_tick(&g_h7_epwd_mb, 3u, 8u, 0u, 1032u, &to_ms, &reset_req), 0u);
+		eq("req_gate_req", ep_wd_cohost_req, 1u);
+		eq("req_gate_rc", ep_wd_cohost_rc, 7u);
+		eq("req_gate_w0", coh_writes, 0u);
+		ep_wd_cohost_req = 0u; /* operator withdraws the poke */
+		ep_wd_dsp_live_en = 1u;
+
+		/* 20d. Listen-test splice (flags flipped on the local prog copy)
+		 * latches cohost_live; pet_mb then kicks cave X:$0FC1 and leaves
+		 * the stock overlay word X:$0001 untouched. */
+		eq("req_splice_ret", ep_wd_cohost_splice(&g_h7_epwd_mb, &d, 1u, &coh_prog, 0x100u, 4u, 2000u), 1u);
+		eq("req_splice_live", ep_wd_cohost_live, 1u);
+		coh_xram[H7_EPWD_X_HOST_SEQ] = 0x00ABCDEFu; /* stock overlay sentinel */
+		ep_wd_pet_mb(&g_h7_epwd_mb, 4u, 8u, 2016u);
+		eq("req_pet_cave", coh_xram[H7_EPWD_COHOST_X_BASE + H7_EPWD_X_HOST_SEQ], g_h7_epwd_mb.seq);
+		eq("req_pet_stock", coh_xram[H7_EPWD_X_HOST_SEQ], 0x00ABCDEFu);
+
+		/* 20e. AC3 active + co-host live: frame tick pets instead of
+		 * AC3-skipping, keeping dsp_live_ok and the cave kick going. */
+		seq_before = g_h7_epwd_mb.seq;
+		ep_wd_frame_tick(5u, 8u, 1u, 2032u);
+		eq("req_ac3_state", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+		eq("req_ac3_live_ok", g_h7_epwd_stat.dsp_live_ok, 1u);
+		eq("req_ac3_seq", g_h7_epwd_mb.seq, seq_before + 1u);
+		eq("req_ac3_cave", coh_xram[H7_EPWD_COHOST_X_BASE + H7_EPWD_X_HOST_SEQ], g_h7_epwd_mb.seq);
+		eq("req_ac3_stock", coh_xram[H7_EPWD_X_HOST_SEQ], 0x00ABCDEFu);
+
+		/* 20f. Re-poke while live: shipped-flags splice refuses (rc == 0,
+		 * req cleared) but the resident co-host stays live and petting. */
+		ep_wd_cohost_req = 1u;
+		ep_wd_cohost_rc = 7u;
+		seq_before = g_h7_epwd_mb.seq;
+		eq("req_re_ret", ep_wd_service_tick(&g_h7_epwd_mb, 6u, 8u, 1u, 2048u, &to_ms, &reset_req), 0u);
+		eq("req_re_req", ep_wd_cohost_req, 0u);
+		eq("req_re_rc", ep_wd_cohost_rc, 0u);
+		eq("req_re_live", ep_wd_cohost_live, 1u);
+		eq("req_re_seq", g_h7_epwd_mb.seq, seq_before + 1u);
+		eq("req_re_cave", coh_xram[H7_EPWD_COHOST_X_BASE + H7_EPWD_X_HOST_SEQ], g_h7_epwd_mb.seq);
+
+		/* 20g. Restore defaults */
+		ep_wd_set_mmio_hooks(NULL, NULL);
+		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
+		ep_wd_cohost_req = 0u; ep_wd_cohost_rc = 0u; ep_wd_cohost_live = 0u;
+	}
+
 	if (!fails) printf("TEST_EP_WD OK\n");
 	return fails ? 1 : 0;
 }

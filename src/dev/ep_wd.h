@@ -65,6 +65,9 @@ typedef void (*ep_wd_mmio_wr_fn)(u32 addr, u32 val);
 
 extern u32 ep_wd_en;          /* opt-in knob (default 0) */
 extern u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
+extern volatile u32 ep_wd_cohost_req; /* poke 1: one splice attempt next service tick */
+extern u32 ep_wd_cohost_rc;   /* last attempt: 1 = spliced + ticking, 0 = refused/rolled back */
+extern u32 ep_wd_cohost_live; /* 1 while co-host routine resident; selects pet X target */
 extern u32 ep_wd_st;          /* mirrored enum ep_wd_state */
 extern u32 ep_wd_ac3_active;  /* manual override ONLY: never overwritten by probe */
 extern u32 ep_wd_ac3_probed;  /* last live MMIO probe result (separate from manual override) */
