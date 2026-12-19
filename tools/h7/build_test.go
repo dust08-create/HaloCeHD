@@ -619,9 +619,42 @@ func TestAllAndCaveSkipLikeEachOther(t *testing.T) {
 	}
 }
 
-// #833: the build-time byte patches of image.tsv: parsed, applied to a synthetic image, and refused when the stock bytes differ.
+// #833: the build-time byte patches of image.tsv: parsed, applied to a synthetic XBE via xbeSections,
+// and refused on stock mismatch, duplicate, header, BSS-tail, .cave, kernel-thunk, or missing-symbol errors.
 func TestBytePatches(t *testing.T) {
 	t.Parallel()
+	mkXBE := func(size int) []byte {
+		d := make([]byte, size)
+		put := func(o int, v uint32) { binary.LittleEndian.PutUint32(d[o:], v) }
+		const base = uint32(0x10000)
+		type sec struct {
+			name            string
+			va, vs, raw, rs uint32
+		}
+		secs := []sec{
+			{".text", 0x11000, 0x15F000, 0x1000, 0x15F000},
+			{".d3d", 0x170000, 0x20000, 0x160000, 0x18000},  // BSS tail at [0x188000, 0x190000)
+			{".kthunk", 0x1D6000, 0x1000, 0x178000, 0x1000}, // spans xbeOrigThunkVA (0x1D6620)
+			{".cave", 0x3B5000, 0x10000, 0x179000, 0x10000},
+		}
+		put(0x104, base)
+		put(0x108, 0x400)
+		put(0x11C, uint32(len(secs)))
+		put(0x120, base+0x200)
+		nameOff := 0x380
+		for i, s := range secs {
+			o := 0x200 + i*xbeSecSize
+			put(o+0x00, 7)
+			put(o+0x04, s.va)
+			put(o+0x08, s.vs)
+			put(o+0x0C, s.raw)
+			put(o+0x10, s.rs)
+			put(o+0x14, base+uint32(nameOff))
+			copy(d[nameOff:], s.name)
+			nameOff += len(s.name) + 1
+		}
+		return d
+	}
 	p, err := parsePatch("0x2DB8A:75,08:90,90", "patch")
 	fatalIf(t, err != nil || p.VA != 0x2DB8A || !bytes.Equal(p.Stock, []byte{0x75, 0x08}) || !bytes.Equal(p.New, []byte{0x90, 0x90}), "parse: %+v %v", p, err)
 	for _, bad := range []string{"0x1:75", "0x1:75:90,90", "zz:75:90", "0x1:7g:90"} {
@@ -629,19 +662,21 @@ func TestBytePatches(t *testing.T) {
 			t.Errorf("%q parsed", bad)
 		}
 	}
-	im := &Image{TextVA: 0x11000, TextRaw: 0x1000, Patches: []BytePatch{p, {VA: 0x12000, Stock: []byte{0x75}, New: []byte{0xEB}}}}
-	x := make([]byte, 0x40000)
+	d3dPatch := BytePatch{VA: 0x170100, Stock: []byte{0x75, 0x08}, New: []byte{0x90, 0x90}}
+	im := &Image{Patches: []BytePatch{p, {VA: 0x12000, Stock: []byte{0x75}, New: []byte{0xEB}}, d3dPatch}}
+	x := mkXBE(0x189000)
 	x[0x1000+0x2DB8A-0x11000], x[0x1000+0x2DB8A-0x11000+1] = 0x75, 0x08
 	x[0x1000+0x12000-0x11000] = 0x75
+	x[0x160100], x[0x160101] = 0x75, 0x08
 	if err := applyBytePatches(x, im); err != nil {
 		t.Fatal(err)
 	}
 	at := 0x1000 + 0x2DB8A - 0x11000
-	if !bytes.Equal(x[at:at+2], []byte{0x90, 0x90}) || x[0x1000+0x12000-0x11000] != 0xEB {
-		t.Errorf("not applied: % x %x", x[at:at+2], x[0x2000])
+	if !bytes.Equal(x[at:at+2], []byte{0x90, 0x90}) || x[0x2000] != 0xEB || !bytes.Equal(x[0x160100:0x160102], []byte{0x90, 0x90}) {
+		t.Errorf("not applied: % x %x % x", x[at:at+2], x[0x2000], x[0x160100:0x160102])
 	}
-	y := make([]byte, 0x40000) // stock bytes absent: refused, and nothing written
-	y[0x1000+0x12000-0x11000] = 0x75
+	y := mkXBE(0x189000) // stock bytes absent: refused, and nothing written
+	y[0x2000] = 0x75
 	if err := applyBytePatches(y, im); err == nil || y[0x2000] != 0x75 {
 		t.Errorf("a stock mismatch was not refused cleanly: %v", err)
 	}
@@ -649,7 +684,7 @@ func TestBytePatches(t *testing.T) {
 		t.Error("an address past the image was accepted")
 	}
 	// #847: a rel32 row parses to the stock operand (orig_target - (va + 4)) and applies as sym - (va + 4);
-	// duplicate, out-of-.text, missing-symbol, no-map and wrong-stock rows are refused with nothing written.
+	// duplicate, header, BSS-tail, .cave, kernel-thunk, missing-symbol, no-map and wrong-stock rows are refused with nothing written.
 	r, err := parsePatch("0x12001:0x13000:hook", "rel32")
 	fatalIf(t, err != nil || !bytes.Equal(r.Stock, []byte{0xFB, 0x0F, 0, 0}), "rel32 parse: %+v %v", r, err)
 	for _, bad := range []string{"0x1:zz:hook", "0x1:0x2:"} {
@@ -658,22 +693,25 @@ func TestBytePatches(t *testing.T) {
 		}
 	}
 	m := nasmMap{Labels: []fSym{{Name: "hook", VA: 0x3B5000}}}
-	z := make([]byte, 0x40000)
+	z := mkXBE(0x189000)
 	copy(z[0x2001:], r.Stock)
-	rim := &Image{TextVA: 0x11000, TextRaw: 0x1000, Patches: []BytePatch{r}}
+	rim := &Image{Patches: []BytePatch{r}}
 	if err := applyBytePatches(z, rim, m); err != nil || !bytes.Equal(z[0x2001:0x2005], []byte{0xFB, 0x2F, 0x3A, 0}) {
 		t.Errorf("rel32 apply: %v % x", err, z[0x2001:0x2005])
 	}
 	for name, ps := range map[string][]BytePatch{
 		"duplicate":      {r, r},
-		"below .text":    {{VA: 0x10FFF, Stock: le32(0), Sym: "hook"}},
-		"in .d3d":        {{VA: 0x187367, Stock: le32(0), Sym: "hook"}},
+		"in header":      {{VA: 0x10100, Stock: le32(0), Sym: "hook"}},
+		"bss tail":       {{VA: 0x188000, Stock: le32(0), Sym: "hook"}},
+		"straddles bss":  {{VA: 0x187FFE, Stock: le32(0), Sym: "hook"}},
+		"in .cave":       {{VA: 0x3B5010, Stock: le32(0), Sym: "hook"}},
+		"kernel thunk":   {{VA: int64(xbeOrigThunkVA), Stock: le32(0), Sym: "hook"}},
 		"missing symbol": {{VA: 0x12001, Stock: r.Stock, Sym: "nope"}},
 		"wrong stock":    {{VA: 0x12001, Stock: le32(1), Sym: "hook"}},
 	} {
-		w := make([]byte, 0x180000)
+		w := mkXBE(0x189000)
 		copy(w[0x2001:], r.Stock)
-		if err := applyBytePatches(w, &Image{TextVA: 0x11000, TextRaw: 0x1000, Patches: ps}, m); err == nil || !bytes.Equal(w[0x2001:0x2005], r.Stock) {
+		if err := applyBytePatches(w, &Image{Patches: ps}, m); err == nil || !bytes.Equal(w[0x2001:0x2005], r.Stock) {
 			t.Errorf("rel32 %s: %v % x", name, err, w[0x2001:0x2005])
 		}
 	}

@@ -156,20 +156,73 @@ func parsePatch(s, kind string) (p BytePatch, err error) {
 }
 
 // applyBytePatches applies every patch to a copy of x in file order and copies it back only if all succeed, so a
-// mismatch, duplicate VA, out-of-section VA or missing symbol is refused with x unchanged. In-order application
-// lets a d32/abs32 row verify the zero placeholder an earlier paired patch row wrote. A patch VA maps through
-// .text ([TextVA, 0x170000), where the .d3d hooks of 11_patch_table.asm start) via TextRaw, or through .d3d
-// ([D3DVA, D3DVA+D3DSize), when image.tsv gives the d3d_* rows) via D3DRaw; loadImage keeps .d3d after .text.
+// mismatch, duplicate VA, out-of-section VA, BSS-tail VA, header/.cave/kernel-thunk VA or missing symbol is refused
+// with x unchanged. In-order application lets a d32/abs32 row verify the zero placeholder an earlier paired patch row
+// wrote. Patch VAs resolve through the file-backed portion of stock XBE sections reported by xbeSections(x)
+// (excluding header bytes, .cave, H7BOOT, H7KRNL, and the stock kernel thunk table at xbeOrigThunkVA).
 func applyBytePatches(x []byte, im *Image, m ...nasmMap) error {
+	if len(im.Patches) == 0 {
+		return nil
+	}
+	base, _, secs, err := xbeSections(x)
+	if err != nil {
+		return err
+	}
+	if len(secs) == 0 {
+		return ef("image.tsv: xbe has no sections")
+	}
+	hdrSize, err := u32At(x, 0x108)
+	if err != nil {
+		return err
+	}
+	hdrEnd := base + int64(hdrSize)
+	thunkLo := int64(xbeOrigThunkVA)
+	thunkHi := thunkLo + int64(xbeOrigThunkCnt+1)*4
+
+	resolve := func(va int64, n int) (int, error) {
+		end := va + int64(n)
+		if va < hdrEnd {
+			return -1, ef("image.tsv: patch at 0x%x overlaps XBE header (end 0x%x)", va, hdrEnd)
+		}
+		if va < thunkHi && end > thunkLo {
+			return -1, ef("image.tsv: patch at 0x%x overlaps stock kernel thunk table (0x%x..0x%x)", va, thunkLo, thunkHi)
+		}
+		for _, s := range secs {
+			name := string(s.name)
+			if name == ".cave" || name == "H7BOOT" || name == "H7KRNL" {
+				sVA, sVS := int64(s.words[1]), int64(s.words[2])
+				if va < sVA+sVS && end > sVA {
+					return -1, ef("image.tsv: patch at 0x%x is inside added section %s", va, name)
+				}
+				continue
+			}
+			sVA, sVS, sRaw, sRS := int64(s.words[1]), int64(s.words[2]), int64(s.words[3]), int64(s.words[4])
+			if va >= sVA && va < sVA+sVS {
+				backed := min(sVS, sRS)
+				if end > sVA+backed {
+					return -1, ef("image.tsv: patch at 0x%x..0x%x is outside file-backed bytes of section %s (0x%x..0x%x)", va, end, name, sVA, sVA+backed)
+				}
+				at := int(sRaw + va - sVA)
+				if at < 0 || at+n > len(x) {
+					return -1, ef("image.tsv: patch at 0x%x overflows image file (%d bytes)", va, len(x))
+				}
+				return at, nil
+			}
+		}
+		return -1, ef("image.tsv: patch at 0x%x is not in any stock section", va)
+	}
+
 	y, seen := slices.Clone(x), map[int64]bool{}
 	for _, p := range im.Patches {
-		va, raw, end := im.TextVA, im.TextRaw, int64(0x170000)
-		if im.D3DSize > 0 && p.VA >= im.D3DVA {
-			va, raw, end = im.D3DVA, im.D3DRaw, im.D3DVA+im.D3DSize
+		if seen[p.VA] {
+			return ef("image.tsv: patch at 0x%x duplicated", p.VA)
 		}
-		at, n := int(raw+p.VA-va), len(p.Stock)
-		if seen[p.VA] || p.VA < va || p.VA > end-int64(n) || at < 0 || at+n > len(y) || !bytes.Equal(y[at:at+n], p.Stock) {
-			return ef("image.tsv: patch at 0x%x duplicated, out of range, or stock bytes != % x", p.VA, p.Stock)
+		at, err := resolve(p.VA, len(p.Stock))
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(y[at:at+len(p.Stock)], p.Stock) {
+			return ef("image.tsv: patch at 0x%x stock bytes != % x", p.VA, p.Stock)
 		}
 		seen[p.VA] = true
 		new := p.New
