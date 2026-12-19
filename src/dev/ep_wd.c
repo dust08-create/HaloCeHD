@@ -5,6 +5,9 @@
 
 u32 ep_wd_en;          /* opt-in default 0 until Slice 1d hardware audio gate passes */
 u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
+volatile u32 ep_wd_cohost_req; /* poke 1 to request one co-host splice attempt (default 0) */
+u32 ep_wd_cohost_rc;   /* last splice attempt: 1 = spliced + ticking, 0 = refused / rolled back */
+u32 ep_wd_cohost_live; /* 1 while a spliced co-host routine is resident in the EP overlay */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
 u32 ep_wd_ac3_probed;
@@ -142,8 +145,13 @@ void ep_wd_pet_mb(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 now_ms)
     m->stage = stage;
     m->last_kick_ms = now_ms;
     ep_wd_seal(m);
-    if (g_h7_epwd_stat.dsp_live_ok)
-        ep_wd_reg_write(ep_wd_ep_base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_HOST_SEQ * 4u, m->seq);
+    if (g_h7_epwd_stat.dsp_live_ok) {
+        /* The co-host routine polls X:$0FC1, the standalone upload X:$0001;
+         * kicking the wrong word would corrupt the stock overlay. */
+        u32 x_off = ep_wd_cohost_live
+            ? (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_HOST_SEQ) : H7_EPWD_X_HOST_SEQ;
+        ep_wd_reg_write(ep_wd_ep_base + H7_EPWD_EP_XMEM_OFF + x_off * 4u, m->seq);
+    }
 }
 
 void ep_wd_disarm_mb(struct h7_epwd_mailbox *m)
@@ -169,6 +177,7 @@ u32 ep_wd_boot_check(struct h7_epwd_mailbox *m, u32 ac3_active, u32 now_ms,
         if (out_ms) *out_ms = m->fired_ms;
         fired = 1u;
     }
+    ep_wd_cohost_live = 0u; /* fresh boot: no splice is resident yet this boot */
     ep_wd_init(m, ac3_active, now_ms); /* always fail closed to IDLE when disabled */
     return fired;
 }
@@ -188,7 +197,8 @@ void ep_wd_pause_load(u32 now_ms)
 void ep_wd_resume_arm(u32 now_ms)
 {
     if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
-    if (ep_wd_ac3_active || g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP) {
+    if (!ep_wd_cohost_live &&
+        (ep_wd_ac3_active || g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP)) {
         ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
         g_h7_epwd_stat.ac3_skips++;
         g_h7_epwd_stat.dsp_loaded = 0u;
@@ -206,7 +216,7 @@ void ep_wd_set_ac3_active(u32 ac3_active, u32 now_ms)
     u32 norm = ac3_active ? 1u : 0u;
     ep_wd_ac3_active = norm;
     if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
-    if (norm) {
+    if (norm && !ep_wd_cohost_live) { /* a live co-host coexists with 5.1 AC3 */
         if (g_h7_epwd_mb.ep_state != EPWD_ST_AC3_SKIP) {
             ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
             g_h7_epwd_stat.ac3_skips++;
@@ -214,7 +224,7 @@ void ep_wd_set_ac3_active(u32 ac3_active, u32 now_ms)
             g_h7_epwd_stat.dsp_live_ok = 0u;
             ep_wd_stat_sync(&g_h7_epwd_mb);
         }
-    } else if (g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP) {
+    } else if (!norm && g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP) {
         /* PR #1082 fix: leaving 5.1 AC3 re-arms through validated arm path when enabled */
         (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, 0u, 0u, now_ms);
     }
@@ -224,7 +234,7 @@ void ep_wd_frame_tick(u32 frame, u32 stage, u32 ac3_active, u32 now_ms)
 {
     u32 eff_ac3 = (ac3_active || ep_wd_ac3_active) ? 1u : 0u;
     if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
-    if (eff_ac3) {
+    if (eff_ac3 && !ep_wd_cohost_live) { /* co-host splice is the AC3-safe path */
         if (g_h7_epwd_mb.ep_state != EPWD_ST_AC3_SKIP) {
             ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
             g_h7_epwd_stat.ac3_skips++;
@@ -235,8 +245,12 @@ void ep_wd_frame_tick(u32 frame, u32 stage, u32 ac3_active, u32 now_ms)
         return;
     }
     if (!ep_wd_en) return;
-    if (g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP || g_h7_epwd_mb.ep_state == EPWD_ST_IDLE)
-        (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, 0u, 0u, now_ms);
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP || g_h7_epwd_mb.ep_state == EPWD_ST_IDLE) {
+        if (ep_wd_cohost_live)
+            ep_wd_init(&g_h7_epwd_mb, 0u, now_ms); /* re-arm without clearing dsp_live_ok */
+        else
+            (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, 0u, 0u, now_ms);
+    }
     ep_wd_pet(frame, stage, now_ms);
     ep_wd_stat_sync(&g_h7_epwd_mb);
 }
@@ -337,6 +351,24 @@ u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req
     return 1u;
 }
 
+/* On-demand co-host splice trigger (#763): an operator pokes
+ * ep_wd_cohost_req = 1 (debugger / dev knob); the next service tick with
+ * ep_wd_en && ep_wd_dsp_live_en consumes it exactly once and records the
+ * outcome in ep_wd_cohost_rc. With either gate off the poke stays pending
+ * and nothing is attempted. The shipped g_h7_epwd_cohost_prog.flags == 0
+ * makes the splice refuse (rc = 0, zero MMIO writes) until a listen-test
+ * build flips H7_EPWD_DSP_FLAG_LIVE_OK, so no automatic live writes occur
+ * on boot or on poke alone. Poll budget: the hook runs at overlay cadence,
+ * not free-running, so allow many MMIO polls for X_EP_TICKS to advance;
+ * calibrate on hardware at the audio gate. */
+static void ep_wd_cohost_service(u32 now_ms)
+{
+    if (!ep_wd_cohost_req || !ep_wd_en || !ep_wd_dsp_live_en) return;
+    ep_wd_cohost_req = 0u; /* one-shot: consume before attempting */
+    ep_wd_cohost_rc = ep_wd_cohost_splice(&g_h7_epwd_mb, g_h7_epwd_cohost_descs, 2u,
+                                          &g_h7_epwd_cohost_prog, 0u, 100000u, now_ms);
+}
+
 /* Per-frame poll-before-pet helper (#763 PR #1082 R2): captures active timeout_ms
  * from mailbox state before polling so PAUSED uses 30 s and ARMED uses 5 s.
  * Only pets when the timeout poll did not fire. */
@@ -347,6 +379,7 @@ u32 ep_wd_service_tick(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 ac3_
     if (out_timeout_ms) *out_timeout_ms = 0u;
     if (out_reset_req) *out_reset_req = 0u;
     if (!m || !ep_wd_en) return 0u;
+    ep_wd_cohost_service(now_ms); /* before poll/pet: splice re-inits the mailbox */
     to_ms = (m->ep_state == EPWD_ST_PAUSED) ? H7_EPWD_LOAD_TIMEOUT_MS : H7_EPWD_TIMEOUT_MS;
     if (ep_wd_poll_timeout(m, now_ms, out_reset_req)) {
         if (out_timeout_ms) *out_timeout_ms = to_ms;
@@ -411,6 +444,7 @@ u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_d
         ep_wd_stat_sync(m);
         return 0u;
     }
+    ep_wd_cohost_live = 0u; /* standalone upload replaces any co-host splice */
     /* Halt EP cleanly (active-low: 0) before writing P-RAM and X-RAM mailbox scratch. */
     ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
     for (i = 0u; i < dsp->word_count; i++)
@@ -640,6 +674,7 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
         for (i = 0u; i < H7_EPWD_COHOST_X_WORDS; i++)
             ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + i) * 4u, 0u);
         ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
+        ep_wd_cohost_live = 0u;
         ep_wd_disarm_mb(m);
         g_h7_epwd_stat.dsp_loaded = 0u;
         g_h7_epwd_stat.dsp_live_ok = 0u;
@@ -650,6 +685,7 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     ep_wd_init(m, 0u, now_ms);
     m->ep_ticks = ticks;
     ep_wd_seal(m);
+    ep_wd_cohost_live = 1u; /* pet_mb now kicks the cave X_HOST_SEQ (X:$0FC1) */
     g_h7_epwd_stat.dsp_loaded = 1u;
     g_h7_epwd_stat.dsp_live_ok = 1u;
     g_h7_epwd_stat.dsp_validated++;
