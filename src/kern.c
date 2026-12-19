@@ -126,7 +126,10 @@ void __attribute__((noreturn)) smc_reset_polled(void)
     for (n = 0x100000; n; n--) {                        /* ~1 s of status reads at most */
         s = kio_in8(SMB_IO);
         if (!(s & 0x36)) continue;                      /* done (0x10) or an error bit */
-        if (!(s & 0x24)) for (n = 0x40000000; n; n--) __asm__ volatile("");   /* taken: the SMC resets the box within ms; give it ~1 s */
+        if (!(s & 0x24)) {
+            u32 t0 = rdtsc32();
+            while ((u32)(rdtsc32() - t0) < 733000000u) __asm__ volatile("");   /* taken: calibrated ~1 s deadline at 733 MHz */
+        }
         break;
     }
     kio_out8(0xCF9, 0x0E);
@@ -228,7 +231,7 @@ static void __attribute__((unused)) kern_rb_mark_healthy(void)
 static void __attribute__((unused)) rl_quiesce_hw(void)
 {
     u32 t0, i;
-    __asm__ volatile("cli" ::: "memory");
+    __asm__ volatile("cli" ::: "memory"); /* cli window closes in rl_kexec (noreturn callers only) */
     /* NV2A (0xFD000000): store-only PFIFO/PGRAPH/PVIDEO/PMC quiesce matching OXOS ShowBugCheck() */
     *(volatile u32 *)0xFD000140u = 0u;     /* PMC_INTR_EN_0: GPU IRQs off */
     *(volatile u32 *)0xFD002500u = 0u;     /* PFIFO: channel switches off */

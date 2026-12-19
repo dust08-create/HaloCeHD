@@ -138,17 +138,35 @@ static void RES_SW_ATTR res_sw_load_pp(const struct res_sw_ctx *c)
     pp[0x10 / 4] = *c->g_res_ms;
 }
 
-/* Flush + wait until the GPU fetched everything (Put == Get). */
-void RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
+#define RES_GPU_IDLE_TSC_CAP 73300000u /* 100 ms at 733 MHz */
+
+static inline u32 RES_SW_ATTR res_rdtsc32(void)
+{
+#if defined(__i386__) || defined(__x86_64__)
+    u32 lo;
+    __asm__ volatile("rdtsc" : "=a"(lo) :: "edx");
+    return lo;
+#else
+    return 0u;
+#endif
+}
+
+/* Flush + wait until the GPU fetched everything (Put == Get), bounded to 100 ms.
+ * Returns 1 when idle, 0 on timeout (caller aborts switch instead of tearing down flip chains). */
+int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
 {
     volatile u32 *dev = RES_SW_U32P(c->d3d_dev);
+    u32 t0;
     c->kickoff();
+    t0 = res_rdtsc32();
     for (;;) {
         u32 put = dev[0];
         u32 regs = dev[0x2304 / 4];
         u32 get = RES_SW_U32P(regs)[0x44 / 4];
         if (((put ^ get) & 0x0FFFFFFFu) == 0)
-            break;
+            return 1;
+        if ((u32)(res_rdtsc32() - t0) >= RES_GPU_IDLE_TSC_CAP)
+            return 0;
         c->waitstep();
     }
 }
@@ -310,8 +328,11 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         *c->g_res_did_reset = 1;
         res_sw_load_pp(c);
 
-        /* --- flush + wait for GPU idle */
-        res_gpu_idle_c(c);
+        /* --- flush + wait for GPU idle (abort cleanly on 100 ms wedge timeout) */
+        if (!res_gpu_idle_c(c)) {
+            *c->g_res_did_reset = 0;
+            return;
+        }
         c->gown_res_begin();
 
         /* let queued flips retire before the flip chain is torn down */
@@ -373,7 +394,8 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
 
     /* .halo */
     if (*c->g_res_did_reset == 0) {
-        res_gpu_idle_c(c);
+        if (!res_gpu_idle_c(c))
+            return;
         c->gown_res_begin();
         if (*c->g_ir != 0) {
             if (*c->g_hy_va == 0)
