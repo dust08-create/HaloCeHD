@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -62,16 +63,57 @@ func (t *toolchain) firstLine(ctx context.Context, kind string, args ...string) 
 
 // cmodSpec is what one C module build needs.
 type cmodSpec struct {
-	r       *Recipe
-	tc      *toolchain
-	root    string // forward slashes
-	defines []string
-	opt     string
-	flavour string // for the overflow message
-	bootVA  int64  // #900: where the boot-only section H7BOOT sits (0: none): src/dev/boot_sec.c is compiled as a second object and linked there; .boot is cut out of occ.bin into boot.bin
+	r        *Recipe
+	tc       *toolchain
+	root     string // forward slashes
+	defines  []string
+	opt      string
+	flavour  string   // for the overflow message
+	bootVA   int64    // #900: where the boot-only section H7BOOT sits (0: none): src/dev/boot_sec.c is compiled as a second object and linked there; .boot is cut out of occ.bin into boot.bin
+	covFiles []string // #1099 slice 2a: repo-relative .c files to instrument with -fsanitize-coverage=trace-pc (dev/TELEM only; empty: no coverage object, release/playtest byte-identical)
 }
 
 func genPath(dir, name string) string { return filepath.ToSlash(filepath.Join(dir, name)) }
+
+// covBranchFlags instrument one object for #1099 slice 2a branch coverage:
+// trace-pc call sites plus -g1 line tables in occ.elf (0 B in occ.bin) so xbx
+// can addr2line the PCs dv_cov_tbl records. DEV_COV_BRANCH arms src/dev/cov_pc.c.
+var covBranchFlags = []string{"-fsanitize-coverage=trace-pc", "-g1", "-DDEV_COV_BRANCH"}
+
+// covPlan validates covFiles against the layer sources and splits it into the
+// layer paths to instrument individually and whether the occ unity TU must be
+// instrumented. A covFile that is not a layer source lives inside the unity
+// TU (src/*.c included by occ.c), so there is no per-file object to flag:
+// the whole TU is instrumented and xbx restricts reporting to the changed
+// lines. Sites self-disarm after one hit (cov_pc.c), so the runtime cost is
+// bounded; the cave-size cost is not, and the existing maxSize check in
+// build is what refuses an over-full cave. Coverage is dev-only: without
+// TELEM in defines this is an error, never a silent release change.
+func covPlan(covFiles []string, layerPaths []string, defines []string) (layerCov map[string]bool, occCov bool, err error) {
+	if len(covFiles) == 0 {
+		return nil, false, nil
+	}
+	if !slices.Contains(defines, "TELEM") {
+		return nil, false, errors.New("branch coverage (--cov-branch) is dev-only: TELEM is not defined for this flavour")
+	}
+	layers := map[string]bool{}
+	for _, p := range layerPaths {
+		layers[p] = true
+	}
+	layerCov = map[string]bool{}
+	for _, f := range covFiles {
+		f = strings.ReplaceAll(strings.TrimSpace(f), "\\", "/")
+		if f == "" || !strings.HasSuffix(f, ".c") || strings.HasPrefix(f, "/") || strings.Contains(f, "..") {
+			return nil, false, xef("branch coverage: %q is not a repo-relative .c path", f)
+		}
+		if layers[f] {
+			layerCov[f] = true
+		} else {
+			occCov = true
+		}
+	}
+	return layerCov, occCov, nil
+}
 
 // build compiles and links the C module into gdir; the returned size is its virtual (RAM) size including the
 // NOLOAD .bss, which occ.bin does not carry (the .cave loader zero-fills [RawSize, VirtualSize), #843). maxSize
@@ -90,12 +132,32 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	cflags := r.cflags(c.tc.cc, c.tc.copt, nil, c.opt)
 	cc := append([]string{c.tc.cc}, cflags...)
 	cc = append(cc, dashD(c.defines)...)
-	var bootCC, link []string
+	var layerPaths []string
+	for _, ls := range r.layerSources() {
+		layerPaths = append(layerPaths, ls.Path)
+	}
+	layerCov, occCov, err := covPlan(c.covFiles, layerPaths, c.defines)
+	if err != nil {
+		return 0, err
+	}
+	var bootCC, covCC, link []string
+	if len(c.covFiles) > 0 {
+		// The coverage sink is its own object, compiled without the sanitizer
+		// flag (it must not instrument itself) and linked only for coverage
+		// builds; no occ.c include line is needed. occ.elf already lands in
+		// gdir for addr2line; -g1 above is what gives it line tables.
+		co := genPath(gdir, "cov_pc.o")
+		covCC = append(append([]string(nil), cc...), "-DDEV_COV_BRANCH", "-c", c.root+"/src/dev/cov_pc.c", "-o", co)
+		link = append(link, co)
+	}
 	if c.bootVA != 0 {
 		bo := genPath(gdir, "boot_sec.o")
 		bootCC = append(append([]string(nil), cc...), "-I", gdir, "-c", c.root+"/src/dev/boot_sec.c", "-o", bo)
 		link = append(link, bo)
 		cc = append(cc, xsp("-DBOOT_VA=0x%x", c.bootVA))
+	}
+	if occCov {
+		cc = append(cc, covBranchFlags...)
 	}
 	cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
 
@@ -104,7 +166,10 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	if bootCC != nil {
 		extra = append(extra, bootCC)
 	}
-	lib, feats, _, err := compileLayers(ctx, r, c.tc, c.root, gdir, cflags, c.defines, true, nil, extra...)
+	if covCC != nil {
+		extra = append(extra, covCC)
+	}
+	lib, feats, _, err := compileLayersCov(ctx, r, c.tc, c.root, gdir, cflags, c.defines, true, nil, layerCov, extra...)
 	if err != nil {
 		return 0, err
 	}
@@ -179,6 +244,13 @@ func (r *Recipe) occSource() string {
 // compileLayers compiles extra commands plus every layer source concurrently, archives hal
 // objects into libhal.a, and returns (libhal, featureObjs, layerObjs, error).
 func compileLayers(ctx context.Context, r *Recipe, tc *toolchain, root, gdir string, cflags, defines []string, dep bool, sem chan struct{}, extra ...[]string) (string, []string, []string, error) {
+	return compileLayersCov(ctx, r, tc, root, gdir, cflags, defines, dep, sem, nil, extra...)
+}
+
+// compileLayersCov is compileLayers with #1099 slice 2a branch coverage:
+// layer sources named in layerCov also get covBranchFlags; every other
+// object is compiled exactly as before.
+func compileLayersCov(ctx context.Context, r *Recipe, tc *toolchain, root, gdir string, cflags, defines []string, dep bool, sem chan struct{}, layerCov map[string]bool, extra ...[]string) (string, []string, []string, error) {
 	layers := r.layerSources()
 	objs := make([]string, len(layers))
 	cmds := append([][]string(nil), extra...)
@@ -186,6 +258,9 @@ func compileLayers(ctx context.Context, r *Recipe, tc *toolchain, root, gdir str
 		stem := strings.ReplaceAll(s.Path, "/", "_")
 		objs[i] = genPath(gdir, stem[:len(stem)-2]+".o")
 		cmd := r.layerFlags(tc.cc, cflags, s, defines, root)
+		if layerCov[s.Path] {
+			cmd = append(cmd, covBranchFlags...)
+		}
 		if dep {
 			cmd = append(cmd, "-MD", "-MF", objs[i]+".d")
 		}

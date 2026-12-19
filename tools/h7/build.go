@@ -25,13 +25,13 @@ type buildArgs struct {
 	noMap           bool // a throwaway build: no code map
 	flavour         string
 	// playtest/dev are the h720-build switches, accepted as aliases of --flavour
-	all, playtest, dev, ownerTest, dbgStats, detCtr bool
-	rate, opt, dbg                                  string
-	optSet                                          bool
-	tag, out, src, caveSize                         string
-	caveSet, dirty, force, noCache                  bool
-	timeout                                         int  // seconds, 0 = none
-	noKernel                                        bool // any flavour: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
+	all, playtest, dev, ownerTest, dbgStats, detCtr, covBranch bool
+	rate, opt, dbg, covFiles                                   string
+	optSet                                                     bool
+	tag, out, src, caveSize                                    string
+	caveSet, dirty, force, noCache                             bool
+	timeout                                                    int  // seconds, 0 = none
+	noKernel                                                   bool // any flavour: no H7KRNL section and no pin in the cave (a build without the local kernel bytes)
 }
 
 // spec is one resolved build: a flavour at an optimization level with its variants, tag, cave and tools.
@@ -42,7 +42,7 @@ type spec struct {
 	fl                                    *Flavour
 	on                                    map[string]bool
 	tag, opt                              string
-	defines, dbg                          []string
+	defines, dbg, covFiles                []string
 	asm                                   string
 	cave, caveRel                         int64  // caveRel: the release cave at this level, CAVE_SIZE_REL in the asm
 	src                                   string // the asm entry, absolute, forward slashes
@@ -134,7 +134,21 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	if err != nil {
 		return nil, err
 	}
-	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, dbg: dbg, defines: append(r.cDefines(fl, on, env), dbg...), asm: r.asmDefines(fl, on, env)}
+	if (a.covBranch || a.covFiles != "") && fl.Name != "dev" {
+		return nil, ef("--cov-branch/--cov-files are dev-flavour options (--dev)")
+	}
+	var covFiles []string
+	if a.covBranch || a.covFiles != "" {
+		for _, f := range strings.Split(a.covFiles, ",") {
+			if f = strings.TrimSpace(filepath.ToSlash(f)); f != "" {
+				covFiles = append(covFiles, f)
+			}
+		}
+		if len(covFiles) == 0 {
+			return nil, ef("--cov-branch requires --cov-files a.c,b.c")
+		}
+	}
+	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, dbg: dbg, covFiles: covFiles, defines: append(r.cDefines(fl, on, env), dbg...), asm: r.asmDefines(fl, on, env)}
 	if !a.noKernel {
 		if sp.kern, err = loadKernelPin(root); err != nil {
 			return nil, err
@@ -290,7 +304,7 @@ func (sp *spec) assembleCave(ctx context.Context, tp string) (*caveOut, error) {
 	off := sp.r.occOff(sp.defines)
 	org := sp.r.Image.Org
 	flavour := sp.fl.Name
-	occMem, err := (&cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: flavour, bootVA: sp.bootVA()}).build(ctx, fp(tp, "gen"), sp.cave-off) // virtual size incl. the NOLOAD C .bss; occ.bin is only its initialized prefix
+	occMem, err := (&cmodSpec{r: sp.r, tc: sp.tc, root: sp.root, defines: sp.defines, opt: sp.opt, flavour: flavour, bootVA: sp.bootVA(), covFiles: sp.covFiles}).build(ctx, fp(tp, "gen"), sp.cave-off) // virtual size incl. the NOLOAD C .bss; occ.bin is only its initialized prefix
 	if err != nil {
 		return nil, err
 	}
@@ -675,6 +689,9 @@ func (sp *spec) manifest(a *buildArgs, g *gitState, dirty bool, tv *toolVersions
 	}
 	if len(sp.dbg) > 0 {
 		flags = append(flags, obj{{"dbg", strings.Join(sp.dbg, ",")}}...)
+	}
+	if len(sp.covFiles) > 0 {
+		flags = append(flags, obj{{"cov_files", strings.Join(sp.covFiles, ",")}}...)
 	}
 	return obj{
 		{"tag", sp.tag}, {"commit", opt(g.commit)}, {"describe", opt(g.describe)}, {"dirty", dirty},

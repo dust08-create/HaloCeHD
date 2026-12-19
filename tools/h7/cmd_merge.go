@@ -152,6 +152,12 @@ type hwReceipt struct {
 	Scenes      []hwScene
 	HitFuncs    []string `json:"hit_funcs"`
 	MissedFuncs []string `json:"missed_funcs"`
+	// #1099 slice 2a branch coverage (xbx bench --cov-branch-*): changed
+	// lines the dev build executed / did not, and dropped coverage sites.
+	HitBlocks    []string `json:"hit_blocks"`
+	MissedBlocks []string `json:"missed_blocks"`
+	CovOverflow  uint32   `json:"cov_overflow"`
+	CovTableHits int      `json:"cov_table_hits"`
 }
 
 func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
@@ -380,6 +386,21 @@ func filterCaveFuncs(funcs []string, a *artifacts) []string {
 	})
 }
 
+// covBlocksWhy is the #1099 slice 2a merge refusal for a receipt whose branch
+// coverage left changed lines unexecuted, or "" when there is nothing to
+// refuse. cov_overflow alone does not refuse: a dropped site can only hide a
+// hit, which would already surface as a missed block, so overflow with no
+// missed blocks is still complete evidence for the changed lines.
+func covBlocksWhy(r *hwReceipt) string {
+	if len(r.MissedBlocks) == 0 {
+		return ""
+	}
+	miss := slices.Clone(r.MissedBlocks)
+	slices.Sort(miss)
+	return xsp("hardware receipt missing branch coverage for [%s] (cov_overflow=%d); rerun xbx bench with --cov-branch-diff/--cov-branch-elf on a --cov-branch dev build (or owner 'hw-waive'/'cover-waive')",
+		S.Join(miss, ", "), r.CovOverflow)
+}
+
 func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) string {
 	relChanged := rep.ReleaseChanged || kernelTSVChanged(ctx, repo, rep.MergeBase, g)
 	for _, c := range rep.Checks {
@@ -418,6 +439,9 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	if len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
 		return xsp("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
 			S.Join(miss, ", "), ticket, S.Join(miss, ","), ticket)
+	}
+	if why := covBlocksWhy(&r); why != "" && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
+		return why + xsp(" on #%s", ticket)
 	}
 	return ""
 }

@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 9
-	cacheDigest    = "f18a221ff21f9256" // #1007: export _occ_bss_start for Cerbios cold-boot BSS zeroing
+	cacheDigest    = "7fa364866b114e89" // #1099 S2a: dev-only --cov-branch/--cov-files (non-cov builds byte-identical)
 )
 
 func byteProducers(t *testing.T) string {
