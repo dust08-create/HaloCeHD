@@ -11,6 +11,18 @@ static v4f pv_c0, pv_c1, pv_c2, pv_t, pv_k, pv_kq, pv_o;
 enum { B8_R0, B8_R1, B8_R2, B8_U0, B8_U1, B8_U2, B8_F0, B8_F1, B8_F2, B8_TX, B8_SX, B8_TY, B8_SY, B8_N };
 static v4f b8k[B8_N];                     /* box8's camera terms, each broadcast to 4 lanes (proj_setup, once a window) */
 static const v4f b8_0 = { 0.0f, 0.0f, 0.0f, 0.0f }, b8_1 = { 1.0f, 1.0f, 1.0f, 1.0f }, b8_zn = { ZN, ZN, ZN, ZN };
+static u16 vc_i[VC_N];
+static u32 vc_stamp[VC_N], vc_cur;
+static const u8 *vc_vb;
+static u32 vc_stride;
+static void vc_bind(const u8 *vb, u32 stride)
+{
+    if (vb != vc_vb || stride != vc_stride) {
+        vc_cur++;
+        vc_vb = vb;
+        vc_stride = stride;
+    }
+}
 static void proj_setup(void)
 {
     v4f c0 = { cR[0], cU[0], cF[0], 0.0f }, c1 = { cR[1], cU[1], cF[1], 0.0f }, c2 = { cR[2], cU[2], cF[2], 0.0f };
@@ -21,23 +33,22 @@ static void proj_setup(void)
     {   const float t_[B8_N] = { cR[0], cR[1], cR[2], cU[0], cU[1], cU[2], cF[0], cF[1], cF[2], tx0, sxk, ty1, syk };
         u32 i_;
         for (i_ = 0; i_ < B8_N; i_++) { v4f v_ = { t_[i_], t_[i_], t_[i_], t_[i_] }; b8k[i_] = v_; } }
+    vc_cur++; vc_vb = 0;
 }
-static u16 vc_i[VC_N];
-static u32 vc_stamp[VC_N], vc_cur;
 static __attribute__((noinline)) const float *vproj_miss(const u8 *vb, u32 stride, u16 ix, u32 k)
 {   /* the cache miss out of line (the hit path inlines into the callers) */
     const float *w = (const float *)(vb + (u32)ix * stride);
     v4f x = { w[0], w[0], w[0], w[0] }, y = { w[1], w[1], w[1], w[1] }, z = { w[2], w[2], w[2], w[2] };
     v4f v = pv_c0 * x + pv_c1 * y + pv_c2 * z + pv_t;          /* (vx, vy, vz, 0) */
+    v4f vs = __builtin_ia32_shufps(v, v, 0x12);            /* (vz, vx, vy, vx) */
     float *o = vc_s[k];
-    *(v4f *)(o + 4) = __builtin_ia32_shufps(v, v, 0x12);   /* (vz, vx, vy, vx) */
     if (v[2] < ZN) o[2] = -1.0f;
     else {
         float iz = 1.0f / v[2];
         v4f vi = { iz, iz, iz, iz };
         *(v4f *)o = (v * pv_k + pv_kq) * vi + pv_o;       /* (sx, sy, q, 0) */
     }
-    o[3] = o[4]; o[4] = o[5]; o[5] = o[6];                 /* -> [3] vz [4] vx [5] vy */
+    __builtin_ia32_storeups(o + 3, vs);                    /* -> [3] vz [4] vx [5] vy */
     vc_stamp[k] = vc_cur; vc_i[k] = ix;
 #ifdef DETCTR
     DEV_WORK(ocs[ocs_ph * 2]++);
@@ -103,7 +114,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 #endif
     if (ntri > 20000) ntri = 20000;
     occ_tiny_min = occ_tiny_bsp;
-    vc_cur++;                                         /* shared vertices once */
+    vc_bind(vb, stride);                              /* shared vertices across same-vb passes/ranges */
 #ifdef DETCTR
     DEV_WORK(ocs_ph = mode == 0 ? 0u : 1u);
 #endif

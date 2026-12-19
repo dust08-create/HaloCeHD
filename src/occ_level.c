@@ -264,7 +264,7 @@ static void cull_early_impl(void)
         else if (cls == 2) occ_st.rvis++;
         room = (cpos + 3u * n + 3u <= CMAX && n == rng[r].ntri) ? 1 : 0;
         cp = occ_cbuf + cpos;
-        vc_cur++;
+        vc_bind(vb, st);
         occ_st.ptris += n;
         pf = (occ_pf & 1) && cls == 0;                     /* (per range, not per triangle) */
         dcl = cls;                                         /* cls | ccls - chunk boxes exist only when cls is 0 */
