@@ -818,3 +818,92 @@ func TestBenchGodOnFailure(t *testing.T) {
 		t.Fatalf("sampled without god mode: godPokes %d, telemOn %v, scene loads %d", bf.godPokes, bf.telemOn, len(bf.fq.Scenes))
 	}
 }
+
+func TestBenchDefaultScenesIncludeC40Battle(t *testing.T) {
+	t.Parallel()
+	const want = "a10_owner1,b30_warthog,dropship_shadow,c40_battle"
+	if defaultBenchScenes != want {
+		t.Fatalf("defaultBenchScenes = %q, want %q", defaultBenchScenes, want)
+	}
+	if !strings.Contains(defaultBenchScenes, "c40_battle") {
+		t.Fatalf("defaultBenchScenes missing c40_battle: %q", defaultBenchScenes)
+	}
+}
+
+func TestBenchCheckResAndExpectRes(t *testing.T) {
+	t.Parallel()
+	u32p := func(v uint32) *uint32 { return &v }
+	w, h, err := parseExpectRes("1280x720")
+	if err != nil || w != 1280 || h != 720 {
+		t.Fatalf("parseExpectRes(1280x720) = %d,%d,%v", w, h, err)
+	}
+	if _, _, err := parseExpectRes("bad"); err == nil {
+		t.Fatal("parseExpectRes(bad) must fail")
+	}
+	if err := checkBenchRes(&BenchEnv{ResW: u32p(1280), ResH: u32p(720)}, 1280, 720); err != nil {
+		t.Fatalf("expected 1280x720 to pass: %v", err)
+	}
+	if err := checkBenchRes(&BenchEnv{ResW: u32p(854), ResH: u32p(480)}, 1280, 720); err == nil ||
+		!strings.Contains(err.Error(), "resolution mismatch: got 854x480, expected 1280x720") {
+		t.Fatalf("expected resolution mismatch error, got %v", err)
+	}
+	if err := checkBenchRes(&BenchEnv{ResW: u32p(854), ResH: u32p(480)}, 854, 480); err != nil {
+		t.Fatalf("expected override 854x480 to pass: %v", err)
+	}
+	if err := checkBenchRes(nil, 1280, 720); err != nil {
+		t.Fatalf("absent env symbols must be skipped gracefully: %v", err)
+	}
+}
+
+func TestBenchCompareSettingsAndPerfGate(t *testing.T) {
+	t.Parallel()
+	u32p := func(v uint32) *uint32 { return &v }
+	baseEnv := &BenchEnv{ResW: u32p(1280), ResH: u32p(720), MS: u32p(0), FPS: u32p(60), GovEn: u32p(1)}
+	headEnv := &BenchEnv{ResW: u32p(1280), ResH: u32p(720), MS: u32p(0), FPS: u32p(60), GovEn: u32p(1)}
+	mismatchEnv := &BenchEnv{ResW: u32p(854), ResH: u32p(480), MS: u32p(0), FPS: u32p(60), GovEn: u32p(1)}
+
+	base := &BenchBuild{
+		Tag:    "base",
+		Env:    baseEnv,
+		Scenes: []BenchScene{{Scene: "c40_battle", benchMetrics: benchMetrics{MedianMS: 16.0, CPUMedianMS: 9.0, NoiseMS: 0.20}}},
+	}
+	// 1. Settings fingerprint mismatch fails comparison.
+	extra := M{}
+	ok, note := applyBenchCompare(base, &BenchBuild{Tag: "head", Env: mismatchEnv, Scenes: base.Scenes}, extra, false)
+	if ok || !strings.Contains(note, "settings mismatch") {
+		t.Fatalf("expected settings mismatch failure, got ok=%v note=%q", ok, note)
+	}
+
+	// 2. Regression beyond max(noise_ms, 0.50 ms) fails unless noPerfFail.
+	regHead := &BenchBuild{
+		Tag:    "head",
+		Env:    headEnv,
+		Scenes: []BenchScene{{Scene: "c40_battle", benchMetrics: benchMetrics{MedianMS: 16.80, CPUMedianMS: 9.60, NoiseMS: 0.20}}},
+	}
+	extra = M{}
+	ok, note = applyBenchCompare(base, regHead, extra, false)
+	if ok || !strings.Contains(note, "perf regression") {
+		t.Fatalf("expected perf regression failure, got ok=%v note=%q", ok, note)
+	}
+	extra = M{}
+	if ok, _ = applyBenchCompare(base, regHead, extra, true); !ok {
+		t.Fatal("expected --no-perf-fail to waive perf regression exit failure")
+	}
+
+	// 3. Verified >= 0.50 ms win emits perf_credit_ms and perf_credit_steps.
+	winHead := &BenchBuild{
+		Tag:    "head",
+		Env:    headEnv,
+		Scenes: []BenchScene{{Scene: "c40_battle", benchMetrics: benchMetrics{MedianMS: 14.80, CPUMedianMS: 8.10, NoiseMS: 0.20}}},
+	}
+	extra = M{}
+	ok, note = applyBenchCompare(base, winHead, extra, false)
+	if !ok || !strings.Contains(note, "perf credit") {
+		t.Fatalf("expected pass + perf credit, got ok=%v note=%q", ok, note)
+	}
+	ms, _ := extra["perf_credit_ms"].(float64)
+	steps, _ := extra["perf_credit_steps"].(int)
+	if math.Abs(ms-1.20) > 1e-6 || steps != 2 {
+		t.Fatalf("expected perf_credit_ms=1.20 steps=2, got %.3f %d", ms, steps)
+	}
+}

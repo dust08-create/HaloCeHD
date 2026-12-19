@@ -8,10 +8,12 @@ import (
 	"errors"
 	"flag"
 	"maps"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -21,7 +23,35 @@ import (
 // cannot hide behind GPU-bound scenes) via the frame telemetry ring, and Release peak RAM via dv_avail_*
 // and dv_mem / dv_img (dv_mem.c), enforcing the hard Release RAM ceiling (default 118 MB).
 
-const defaultBenchScenes = "a30_sun,b30_battle"
+const (
+	defaultBenchScenes = "a10_owner1,b30_warthog,dropship_shadow,c40_battle"
+	defaultExpectRes   = "1280x720"
+	benchPerfMinMS     = 0.50
+)
+
+// BenchEnv records resolution and active mod settings for like-for-like comparison (#1099).
+// Absent symbols on older builds remain nil and omitted from JSON.
+type BenchEnv struct {
+	ResCur  *uint32 `json:"res_cur,omitempty"`
+	ResW    *uint32 `json:"g_res_W,omitempty"`
+	ResH    *uint32 `json:"g_res_H,omitempty"`
+	PhysW   *uint32 `json:"g_res_physW,omitempty"`
+	PhysH   *uint32 `json:"g_res_physH,omitempty"`
+	MS      *uint32 `json:"g_res_ms,omitempty"`
+	FPS     *uint32 `json:"set_fps,omitempty"`
+	AA      *uint32 `json:"set_aa,omitempty"`
+	GovEn   *uint32 `json:"g_gov_en,omitempty"`
+	PStats  *uint32 `json:"set_pstats,omitempty"`
+}
+
+// BenchSceneDelta records per-scene deltas against a baseline build or receipt.
+type BenchSceneDelta struct {
+	Scene        string  `json:"scene"`
+	DeltaMedianMS float64 `json:"delta_median_ms"`
+	DeltaCPUMS   float64 `json:"delta_cpu_ms,omitempty"`
+	NoiseMS      float64 `json:"noise_ms"`
+	Regressed    bool    `json:"regressed,omitempty"`
+}
 
 type benchMetrics struct {
 	MedianMS    float64 `json:"median_ms"`
@@ -46,6 +76,7 @@ type BenchBuild struct {
 	Tag string `json:"build_tag"`
 	benchMetrics
 	RAMOK  bool         `json:"ram_ok"`
+	Env    *BenchEnv    `json:"env,omitempty"`
 	Scenes []BenchScene `json:"scenes"`
 }
 
@@ -72,7 +103,11 @@ alternates base -> head via relaunch on each pass to cancel thermal/load drift.
 God mode is enabled after each scene load, before sampling.
 
 Arguments:
-  --scenes a,b     saved scene names (default: a30_sun,b30_battle)
+  --scenes a,b     saved scene names (default: a10_owner1,b30_warthog,dropship_shadow,c40_battle)
+  --expect-res WxH expected logical resolution g_res_W x g_res_H (default: 1280x720)
+  --allow-res      skip the expected resolution check
+  --baseline-receipt F  compare single-mode run against a saved baseline JSON receipt
+  --no-perf-fail   do not exit 1 on perf regression beyond max(noise_ms, 0.50 ms)
   --samples N      passes over the scene list (default 3)
   --frames N       frames per scene per pass (default 60)
   --ram-cap-mb F   hard Release peak RAM cap in MiB (default 118)
@@ -99,6 +134,10 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			saveReceipt := fs.Bool("save-receipt", false, "also write the JSON receipt under $H7_STATE/receipts/ (else %LOCALAPPDATA%/h7/state/receipts/)")
 			coverFuncs := fs.String("cover-funcs", "", "A/B: functions to arm in --head and report as hit or missed")
 			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
+			expectRes := fs.String("expect-res", defaultExpectRes, "expected logical resolution WxH (g_res_W x g_res_H)")
+			allowRes := fs.Bool("allow-res", false, "skip expected resolution enforcement")
+			baselineReceipt := fs.String("baseline-receipt", "", "baseline JSON receipt path for single-mode comparison")
+			noPerfFail := fs.Bool("no-perf-fail", false, "do not exit 1 on perf regression beyond noise band")
 			return func(c *Ctx, pos []string) int {
 				usage := func(msg string) int { return c.Refuse("usage", msg) }
 				switch {
@@ -108,6 +147,10 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					return usage("--samples and --frames must be >= 1, --ram-cap-mb > 0")
 				case (*baseXBE == "") != (*headXBE == ""):
 					return usage("give both --base and --head for A/B mode, or neither")
+				}
+				wantW, wantH, err := parseExpectRes(*expectRes)
+				if err != nil && !*allowRes {
+					return usage(err.Error())
 				}
 				funcs, err := hitCoverList(*coverFuncs, *coverFile)
 				if err != nil {
@@ -190,7 +233,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							keepDeploySyms(filepath.Dir(f), ftags[i]) // the originals' dir: the armed copy has no symbols beside it
 						}
 					}
-					runPass := func(acc []sceneAcc) error {
+					runPass := func(acc []sceneAcc, envOut **BenchEnv) error {
 						infos, err := s.X.Streams(s.Soon())
 						if err != nil {
 							return err
@@ -208,6 +251,9 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							if ramAddrs[i], err = tableLookup(t)(name); err != nil {
 								return err
 							}
+						}
+						if envOut != nil && *envOut == nil {
+							*envOut = s.readBenchEnv(tableLookup(t))
 						}
 						for i, tg := range targets {
 							fms, cms, peakMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
@@ -227,9 +273,10 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					}
 					var cover, baseTag, headTag string
 					ran := map[string]bool{}
-					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M) int {
+					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M, gateOK bool, gateNote string) int {
 						c.Detail = detail
-						m := M{"ok": head.RAMOK, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
+						ok := head.RAMOK && gateOK
+						m := M{"ok": ok, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
 						if *headSHA != "" {
 							m["head_sha"] = *headSHA
 						}
@@ -241,31 +288,56 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 								m["receipt_path"], note = p, "receipt saved: "+p+"\n"
 							}
 						}
-						c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap)+cover+note)
+						c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap)+gateNote+cover+note)
 						if rerr != nil {
 							c.Errorf("receipt: %v", rerr)
 						}
-						if !head.RAMOK || rerr != nil {
+						if !ok || rerr != nil {
 							return ExitFailed
 						}
 						return ExitOK
 					}
 					headAcc := make([]sceneAcc, len(targets))
+					var baseEnv, headEnv *BenchEnv
 					if !ab {
 						for range *samples {
-							if err := runPass(headAcc); err != nil {
+							if err := runPass(headAcc, &headEnv); err != nil {
 								return c.Fatal(s, err)
 							}
 						}
 						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
+						r.Env = headEnv
 						extra := M{
 							"mode": "single", "build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS,
 							"noise_ms": r.NoiseMS, "peak_ram_mb": r.PeakRAMMB, "scenes": r.Scenes,
 						}
+						if headEnv != nil {
+							extra["env"] = headEnv
+						}
 						if r.CPUMedianMS > 0 {
 							extra["cpu_ms"], extra["cpu_p95_ms"], extra["cpu_noise_ms"] = r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS
 						}
-						return emit(xsp("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra)
+						gateOK, gateNote := true, ""
+						if !*allowRes {
+							if err := checkBenchRes(headEnv, wantW, wantH); err != nil {
+								gateOK = false
+								extra["res_error"] = err.Error()
+								gateNote += err.Error() + "\n"
+							}
+						}
+						if br, bpath, berr := loadBaselineReceipt(*baselineReceipt); berr != nil {
+							gateOK = false
+							extra["baseline_error"] = berr.Error()
+							gateNote += berr.Error() + "\n"
+						} else if br != nil {
+							extra["baseline_receipt"] = bpath
+							okCmp, noteCmp := applyBenchCompare(br, &r, extra, *noPerfFail)
+							if !okCmp {
+								gateOK = false
+							}
+							gateNote += noteCmp
+						}
+						return emit(xsp("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra, gateOK, gateNote)
 					}
 					baseAcc := make([]sceneAcc, len(targets))
 					accs := [2][]sceneAcc{baseAcc, headAcc}
@@ -284,7 +356,8 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 									keepDeploySyms("", ftags[k], r.Hello.Tag)
 								}
 								*tags[k] = r.Hello.Tag
-								err = runPass(accs[k])
+								envs := [2]**BenchEnv{&baseEnv, &headEnv}
+								err = runPass(accs[k], envs[k])
 							}
 							if err == nil && arm != nil && k == 1 {
 								// Read dv_hit back after a head pass: armed names that ran join
@@ -306,11 +379,26 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					}
 					baseRes := summarizeBench(baseTag, targets, baseAcc, *ramCap)
 					headRes := summarizeBench(headTag, targets, headAcc, *ramCap)
+					baseRes.Env = baseEnv
+					headRes.Env = headEnv
 					dMS := headRes.MedianMS - baseRes.MedianMS
 					extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": headRes.PeakRAMMB - baseRes.PeakRAMMB}
 					if baseRes.CPUMedianMS > 0 && headRes.CPUMedianMS > 0 {
 						extra["delta_cpu_ms"] = headRes.CPUMedianMS - baseRes.CPUMedianMS
 					}
+					gateOK, gateNote := true, ""
+					if !*allowRes {
+						if err := checkBenchRes(headEnv, wantW, wantH); err != nil {
+							gateOK = false
+							extra["res_error"] = err.Error()
+							gateNote += err.Error() + "\n"
+						}
+					}
+					okCmp, noteCmp := applyBenchCompare(&baseRes, &headRes, extra, *noPerfFail)
+					if !okCmp {
+						gateOK = false
+					}
+					gateNote += noteCmp
 					if arm != nil {
 						hit, missed := arm.split(ran)
 						extra["hit_funcs"] = hit
@@ -324,7 +412,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						addList("missed_funcs", missed)
 						addList("unarmed_funcs", arm.Unarmed)
 					}
-					return emit(xsp("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra)
+					return emit(xsp("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra, gateOK, gateNote)
 				})
 			}
 		},
@@ -731,4 +819,194 @@ func (a *hitArm) split(ran map[string]bool) (hit, missed []string) {
 		}
 	}
 	return hit, missed
+}
+
+// parseExpectRes parses WxH (e.g. "1280x720").
+func parseExpectRes(s string) (w, h uint32, err error) {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(s)), "x")
+	if len(parts) != 2 {
+		return 0, 0, xef("bad --expect-res %q: want WxH (e.g. 1280x720)", s)
+	}
+	wv, e1 := strconv.ParseUint(parts[0], 10, 32)
+	hv, e2 := strconv.ParseUint(parts[1], 10, 32)
+	if e1 != nil || e2 != nil || wv == 0 || hv == 0 {
+		return 0, 0, xef("bad --expect-res %q: want positive WxH", s)
+	}
+	return uint32(wv), uint32(hv), nil
+}
+
+// readBenchEnv peeks resolution and active mod setting symbols if present.
+// Absent symbols are skipped gracefully so older builds remain readable.
+func (s *Session) readBenchEnv(lookup func(string) (uint32, error)) *BenchEnv {
+	env := &BenchEnv{}
+	any := false
+	peek := func(name string, n int) *uint32 {
+		addr, err := lookup(name)
+		if err != nil {
+			return nil
+		}
+		b, ok, err := s.X.peek1(addr, n, s.Soon())
+		if err != nil || !ok || len(b) < n {
+			return nil
+		}
+		var v uint32
+		if n == 1 {
+			v = uint32(b[0])
+		} else {
+			v = binary.LittleEndian.Uint32(b[:4])
+		}
+		any = true
+		return &v
+	}
+	env.ResCur = peek("OCC_g_res_cur", 4)
+	env.ResW = peek("g_res_W", 4)
+	env.ResH = peek("g_res_H", 4)
+	env.PhysW = peek("g_res_physW", 4)
+	env.PhysH = peek("g_res_physH", 4)
+	env.MS = peek("g_res_ms", 4)
+	env.FPS = peek("OCC_set_fps", 1)
+	env.AA = peek("OCC_set_aa", 1)
+	env.GovEn = peek("OCC_g_gov_en", 1)
+	env.PStats = peek("OCC_set_pstats", 1)
+	if !any {
+		return nil
+	}
+	return env
+}
+
+// checkBenchRes enforces g_res_W x g_res_H when both symbols were observed.
+func checkBenchRes(env *BenchEnv, wantW, wantH uint32) error {
+	if env == nil || env.ResW == nil || env.ResH == nil {
+		return nil
+	}
+	if *env.ResW != wantW || *env.ResH != wantH {
+		return xef("resolution mismatch: got %dx%d, expected %dx%d", *env.ResW, *env.ResH, wantW, wantH)
+	}
+	return nil
+}
+
+// diffBenchEnv compares two resolution/settings fingerprints for like-for-like gating.
+func diffBenchEnv(base, head *BenchEnv) []string {
+	if base == nil && head == nil {
+		return nil
+	}
+	var diffs []string
+	cmp := func(name string, b, h *uint32) {
+		switch {
+		case b == nil && h == nil:
+		case b == nil || h == nil:
+			diffs = append(diffs, xsp("%s presence mismatch", name))
+		case *b != *h:
+			diffs = append(diffs, xsp("%s=%d vs %d", name, *b, *h))
+		}
+	}
+	if base == nil {
+		base = &BenchEnv{}
+	}
+	if head == nil {
+		head = &BenchEnv{}
+	}
+	cmp("OCC_g_res_cur", base.ResCur, head.ResCur)
+	cmp("g_res_W", base.ResW, head.ResW)
+	cmp("g_res_H", base.ResH, head.ResH)
+	cmp("g_res_physW", base.PhysW, head.PhysW)
+	cmp("g_res_physH", base.PhysH, head.PhysH)
+	cmp("g_res_ms", base.MS, head.MS)
+	cmp("OCC_set_fps", base.FPS, head.FPS)
+	cmp("OCC_set_aa", base.AA, head.AA)
+	cmp("OCC_g_gov_en", base.GovEn, head.GovEn)
+	cmp("OCC_set_pstats", base.PStats, head.PStats)
+	return diffs
+}
+
+// loadBaselineReceipt reads --baseline-receipt or auto-loads $H7_STATE/receipts/main.json if present.
+func loadBaselineReceipt(explicit string) (*BenchBuild, string, error) {
+	path := explicit
+	if path == "" {
+		if st := os.Getenv("H7_STATE"); st != "" {
+			cand := filepath.Join(st, "receipts", "main.json")
+			if _, err := os.Stat(cand); err == nil {
+				path = cand
+			}
+		}
+	}
+	if path == "" {
+		return nil, "", nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, path, xef("baseline receipt %s: %v", path, err)
+	}
+	var bb BenchBuild
+	if err := json.Unmarshal(b, &bb); err != nil {
+		return nil, path, xef("baseline receipt %s: %v", path, err)
+	}
+	return &bb, path, nil
+}
+
+// applyBenchCompare enforces like-for-like fingerprint matching, computes per-scene deltas,
+// checks for perf regression beyond max(noise_ms, 0.50 ms), and records perf_credit_ms/steps.
+func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, string) {
+	if base == nil || head == nil {
+		return true, ""
+	}
+	ok := true
+	var note strings.Builder
+	if diffs := diffBenchEnv(base.Env, head.Env); len(diffs) > 0 {
+		msg := "settings mismatch: " + strings.Join(diffs, ", ")
+		extra["env_mismatch"] = diffs
+		extra["env_error"] = msg
+		note.WriteString(msg + "\n")
+		return false, note.String()
+	}
+	baseByName := make(map[string]BenchScene, len(base.Scenes))
+	for _, sc := range base.Scenes {
+		baseByName[sc.Scene] = sc
+	}
+	var deltas []BenchSceneDelta
+	var regressed []string
+	var bestWinMS float64
+	for _, hs := range head.Scenes {
+		bs, found := baseByName[hs.Scene]
+		if !found {
+			continue
+		}
+		dMed := hs.MedianMS - bs.MedianMS
+		noise := max(bs.NoiseMS, hs.NoiseMS)
+		thresh := max(noise, benchPerfMinMS)
+		d := BenchSceneDelta{
+			Scene:         hs.Scene,
+			DeltaMedianMS: dMed,
+			NoiseMS:       noise,
+		}
+		if bs.CPUMedianMS > 0 && hs.CPUMedianMS > 0 {
+			d.DeltaCPUMS = hs.CPUMedianMS - bs.CPUMedianMS
+		}
+		if dMed > thresh {
+			d.Regressed = true
+			regressed = append(regressed, xsp("%s %+.2fms (>%.2fms)", hs.Scene, dMed, thresh))
+		}
+		if -dMed >= benchPerfMinMS && -dMed > noise && -dMed > bestWinMS {
+			bestWinMS = -dMed
+		}
+		deltas = append(deltas, d)
+	}
+	if len(deltas) > 0 {
+		extra["scene_deltas"] = deltas
+	}
+	if bestWinMS >= benchPerfMinMS {
+		steps := int(math.Floor(bestWinMS / benchPerfMinMS))
+		extra["perf_credit_ms"] = bestWinMS
+		extra["perf_credit_steps"] = steps
+		xfp(&note, "perf credit: %.2f ms (%d step(s))\n", bestWinMS, steps)
+	}
+	if len(regressed) > 0 {
+		msg := "perf regression: " + strings.Join(regressed, ", ")
+		extra["perf_regressions"] = regressed
+		note.WriteString(msg + "\n")
+		if !noPerfFail {
+			ok = false
+		}
+	}
+	return ok, note.String()
 }
