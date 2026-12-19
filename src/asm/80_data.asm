@@ -130,32 +130,6 @@ viewport_full:
 %define ZOOM_GEOM_FUNC       0x6B490
 %define SVSC_FUNC            0x183F90
 
-; --- Installer ---
-install_geometry_wrapper:
-    push    eax
-    push    edi
-
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    mov     edi, ZOOM_GEOM_CALL_SITE
-    mov     eax, geom_conditional
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-
-    pop     edi
-    pop     eax
-    ret
-
 ; --- Wrapper ---
 geom_conditional:
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes

@@ -264,3 +264,13 @@ rel32	0x18550B:0x185100:aa_copy_hook
 rel32	0x185526:0x185100:aa_copy_hook
 rel32	0xD6E34:0xE3330:hud_draw_hook
 rel32	0x7FB7B:0x184CE0:createdevice_hook
+# #1072 Slice 1 (task-298): bake CALL-site installers + 3 unconditional radar rel32 rows.
+rel32	0x5E965:0x697C0:text_uv_inset_hook
+rel32	0xDBEA0:0xE1830:element_wrapper
+rel32	0x6C7EB:0x6B490:geom_conditional
+rel32	0xDC012:0xE1A60:meter_wrapper
+rel32	0xDC0F1:0xE1A60:meter_wrapper
+rel32	0x5D30C:0xD5120:loading_screen_wrapper
+rel32	0xDA288:0x6E840:radar_render_wrap
+rel32	0xDA37F:0xDA060:radar_proj_wrap
+rel32	0xDA41B:0xDA060:radar_proj_wrap
