@@ -274,3 +274,18 @@ rel32	0x5D30C:0xD5120:loading_screen_wrapper
 rel32	0xDA288:0x6E840:radar_render_wrap
 rel32	0xDA37F:0xDA060:radar_proj_wrap
 rel32	0xDA41B:0xDA060:radar_proj_wrap
+# #1072 Slice 2 (task-300): bake JMP-entry installers (paired patch + d32 rows; mem_handler 0x15674 stays runtime).
+patch	0x79420:81,ec,c0,00,00,00:e9,00,00,00,00,90
+d32	0x79421:0x0:render_quad_hook
+patch	0x106F20:a1,10,91,2f,00:e9,00,00,00,00
+d32	0x106F21:0x0:postgame_stats_wrapper
+patch	0xD3EE0:d9,05,5c,b9,21,00:e9,00,00,00,00,90
+d32	0xD3EE1:0x0:sweep_uv_hook
+patch	0xDD597:0f,84,f9,00,00,00:e9,00,00,00,00,90
+d32	0xDD598:0x0:scope_text_gate
+patch	0xDB145:85,c0,0f,84,da,01,00,00:e9,00,00,00,00,90,90,90
+d32	0xDB146:0x0:render_skip_gate
+patch	0x11A868:8b,c5,e8,31,42,f4,ff:e9,00,00,00,00,90,90
+d32	0x11A869:0x0:cinematic_title_hook
+patch	0x5D8D0:8b,55,14,83,c2,2c,52,57,e8,c3,5c,07,00:e9,00,00,00,00,90,90,90,90,90,90,90,90
+d32	0x5D8D1:0x0:widget_scale_entry
