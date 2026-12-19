@@ -50,6 +50,7 @@
     "src/asm/41_clear.asm",
     "src/asm/48_alpha_test.asm",
     "src/asm/49_gpu_markers.asm",
+    "src/gpu_markers.c",
     "src/asm/50_zoom.asm"
   ],
   "memory": [
