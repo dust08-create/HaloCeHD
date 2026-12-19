@@ -357,6 +357,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "shd_batch.c"                  /* arena S3 shadow batch (MEM v0 client in gpu_arena.c; knob shb_on, default 0) */
 #include "gpu_span.c"                   /* GPU span meter on registry report slots */
 #include "gpu_timing.c"                 /* GPU phase-marker logic (was 40_gpu_timing.asm; XS bracket, gm_wb, vsm/nup stamps, #55) */
+#include "dyn_res.c"                    /* dynamic resolution controller / level apply (was 33_dyn_res.asm, #55) */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
 #include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */

@@ -40,6 +40,7 @@
     "src/asm/30_res_modes.asm",
     "src/asm/32_res_switch.asm",
     "src/asm/33_dyn_res.asm",
+    "src/dyn_res.c",
     "src/asm/34_msaa_resolve.asm",
     "src/asm/35_hybrid_480w.asm",
     "src/asm/36_tex_filter.asm",
