@@ -903,7 +903,53 @@ func TestBenchCompareSettingsAndPerfGate(t *testing.T) {
 	}
 	ms, _ := extra["perf_credit_ms"].(float64)
 	steps, _ := extra["perf_credit_steps"].(int)
-	if math.Abs(ms-1.20) > 1e-6 || steps != 2 {
-		t.Fatalf("expected perf_credit_ms=1.20 steps=2, got %.3f %d", ms, steps)
+	if math.Abs(ms-1.20) > 1e-6 || steps != 1 {
+		t.Fatalf("expected perf_credit_ms=1.20 steps=1, got %.3f %d", ms, steps)
+	}
+
+	// 4. Legacy pre-#1099 baseline with no env object still compares cleanly.
+	legacyBase := &BenchBuild{
+		Tag:    "legacy",
+		Env:    nil,
+		Scenes: []BenchScene{{Scene: "c40_battle", benchMetrics: benchMetrics{MedianMS: 16.00, CPUMedianMS: 9.00, NoiseMS: 0.20}}},
+	}
+	extra = M{}
+	if ok, note = applyBenchCompare(legacyBase, winHead, extra, false); !ok {
+		t.Fatalf("expected legacy nil-env baseline to pass, got ok=%v note=%q", ok, note)
+	}
+
+	// 5. No perf credit emitted when another scene regressed.
+	mixHead := &BenchBuild{
+		Tag: "head",
+		Env: headEnv,
+		Scenes: []BenchScene{
+			{Scene: "c40_battle", benchMetrics: benchMetrics{MedianMS: 14.80, CPUMedianMS: 8.10, NoiseMS: 0.20}},
+			{Scene: "a10_owner1", benchMetrics: benchMetrics{MedianMS: 17.20, CPUMedianMS: 9.90, NoiseMS: 0.20}},
+		},
+	}
+	mixBase := &BenchBuild{
+		Tag: "base",
+		Env: baseEnv,
+		Scenes: []BenchScene{
+			{Scene: "c40_battle", benchMetrics: benchMetrics{MedianMS: 16.00, CPUMedianMS: 9.00, NoiseMS: 0.20}},
+			{Scene: "a10_owner1", benchMetrics: benchMetrics{MedianMS: 16.00, CPUMedianMS: 9.00, NoiseMS: 0.20}},
+		},
+	}
+	extra = M{}
+	if ok, _ = applyBenchCompare(mixBase, mixHead, extra, true); !ok {
+		t.Fatal("expected --no-perf-fail to allow mixed run")
+	}
+	if _, has := extra["perf_credit_steps"]; has {
+		t.Fatalf("expected no perf_credit_steps when another scene regressed, got %v", extra["perf_credit_steps"])
+	}
+
+	// 6. loadBaselineReceipt unpacks A/B-mode receipts (scenes under head).
+	tmp := filepath.Join(t.TempDir(), "ab.json")
+	if err := os.WriteFile(tmp, []byte(`{"head":{"tag":"abhead","scenes":[{"scene":"c40_battle","median_ms":15.5}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := loadBaselineReceipt(tmp)
+	if err != nil || got == nil || len(got.Scenes) != 1 || got.Scenes[0].Scene != "c40_battle" {
+		t.Fatalf("expected A/B head unpack, got=%+v err=%v", got, err)
 	}
 }

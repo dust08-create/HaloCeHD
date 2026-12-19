@@ -8,7 +8,6 @@ import (
 	"errors"
 	"flag"
 	"maps"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,25 +31,25 @@ const (
 // BenchEnv records resolution and active mod settings for like-for-like comparison (#1099).
 // Absent symbols on older builds remain nil and omitted from JSON.
 type BenchEnv struct {
-	ResCur  *uint32 `json:"res_cur,omitempty"`
-	ResW    *uint32 `json:"g_res_W,omitempty"`
-	ResH    *uint32 `json:"g_res_H,omitempty"`
-	PhysW   *uint32 `json:"g_res_physW,omitempty"`
-	PhysH   *uint32 `json:"g_res_physH,omitempty"`
-	MS      *uint32 `json:"g_res_ms,omitempty"`
-	FPS     *uint32 `json:"set_fps,omitempty"`
-	AA      *uint32 `json:"set_aa,omitempty"`
-	GovEn   *uint32 `json:"g_gov_en,omitempty"`
-	PStats  *uint32 `json:"set_pstats,omitempty"`
+	ResCur *uint32 `json:"res_cur,omitempty"`
+	ResW   *uint32 `json:"g_res_W,omitempty"`
+	ResH   *uint32 `json:"g_res_H,omitempty"`
+	PhysW  *uint32 `json:"g_res_physW,omitempty"`
+	PhysH  *uint32 `json:"g_res_physH,omitempty"`
+	MS     *uint32 `json:"g_res_ms,omitempty"`
+	FPS    *uint32 `json:"set_fps,omitempty"`
+	AA     *uint32 `json:"set_aa,omitempty"`
+	GovEn  *uint32 `json:"g_gov_en,omitempty"`
+	PStats *uint32 `json:"set_pstats,omitempty"`
 }
 
 // BenchSceneDelta records per-scene deltas against a baseline build or receipt.
 type BenchSceneDelta struct {
-	Scene        string  `json:"scene"`
+	Scene         string  `json:"scene"`
 	DeltaMedianMS float64 `json:"delta_median_ms"`
-	DeltaCPUMS   float64 `json:"delta_cpu_ms,omitempty"`
-	NoiseMS      float64 `json:"noise_ms"`
-	Regressed    bool    `json:"regressed,omitempty"`
+	DeltaCPUMS    float64 `json:"delta_cpu_ms,omitempty"`
+	NoiseMS       float64 `json:"noise_ms"`
+	Regressed     bool    `json:"regressed,omitempty"`
 }
 
 type benchMetrics struct {
@@ -865,7 +864,7 @@ func (s *Session) readBenchEnv(lookup func(string) (uint32, error)) *BenchEnv {
 	env.PhysH = peek("g_res_physH", 4)
 	env.MS = peek("g_res_ms", 4)
 	env.FPS = peek("OCC_set_fps", 1)
-	env.AA = peek("OCC_set_aa", 1)
+	env.AA = peek("OCC_set_msaa_sp", 1)
 	env.GovEn = peek("OCC_g_gov_en", 1)
 	env.PStats = peek("OCC_set_pstats", 1)
 	if !any {
@@ -892,11 +891,10 @@ func diffBenchEnv(base, head *BenchEnv) []string {
 	}
 	var diffs []string
 	cmp := func(name string, b, h *uint32) {
-		switch {
-		case b == nil && h == nil:
-		case b == nil || h == nil:
-			diffs = append(diffs, xsp("%s presence mismatch", name))
-		case *b != *h:
+		if b == nil || h == nil {
+			return // skip fields absent on older pre-#1099 receipts or unmapped symbols
+		}
+		if *b != *h {
 			diffs = append(diffs, xsp("%s=%d vs %d", name, *b, *h))
 		}
 	}
@@ -913,7 +911,7 @@ func diffBenchEnv(base, head *BenchEnv) []string {
 	cmp("g_res_physH", base.PhysH, head.PhysH)
 	cmp("g_res_ms", base.MS, head.MS)
 	cmp("OCC_set_fps", base.FPS, head.FPS)
-	cmp("OCC_set_aa", base.AA, head.AA)
+	cmp("OCC_set_msaa_sp", base.AA, head.AA)
 	cmp("OCC_g_gov_en", base.GovEn, head.GovEn)
 	cmp("OCC_set_pstats", base.PStats, head.PStats)
 	return diffs
@@ -940,6 +938,14 @@ func loadBaselineReceipt(explicit string) (*BenchBuild, string, error) {
 	var bb BenchBuild
 	if err := json.Unmarshal(b, &bb); err != nil {
 		return nil, path, xef("baseline receipt %s: %v", path, err)
+	}
+	if len(bb.Scenes) == 0 {
+		var ab struct {
+			Head *BenchBuild `json:"head"`
+		}
+		if err := json.Unmarshal(b, &ab); err == nil && ab.Head != nil && len(ab.Head.Scenes) > 0 {
+			return ab.Head, path, nil
+		}
 	}
 	return &bb, path, nil
 }
@@ -994,11 +1000,10 @@ func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, 
 	if len(deltas) > 0 {
 		extra["scene_deltas"] = deltas
 	}
-	if bestWinMS >= benchPerfMinMS {
-		steps := int(math.Floor(bestWinMS / benchPerfMinMS))
+	if bestWinMS >= benchPerfMinMS && len(regressed) == 0 {
 		extra["perf_credit_ms"] = bestWinMS
-		extra["perf_credit_steps"] = steps
-		xfp(&note, "perf credit: %.2f ms (%d step(s))\n", bestWinMS, steps)
+		extra["perf_credit_steps"] = 1
+		xfp(&note, "perf credit: %.2f ms (1 step)\n", bestWinMS)
 	}
 	if len(regressed) > 0 {
 		msg := "perf regression: " + strings.Join(regressed, ", ")
