@@ -181,6 +181,8 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_prog = {
 #define H7_EPWD_COHOST_P_WORDS    82u    /* P:$012E..P:$017F */
 #define H7_EPWD_COHOST_X_BASE     0x0FC0u /* X:$0FC0 (MMIO 0xFE853F00) */
 #define H7_EPWD_COHOST_X_WORDS    64u    /* X:$0FC0..X:$0FFF */
+#define H7_EPWD_COHOST_KERN_BASE  0x01A3u /* P:$01A3 immutable kernel span */
+#define H7_EPWD_COHOST_KERN_WORDS 0x013Du /* 317 words: P:$01A3..P:$02DF */
 #define H7_EPWD_COHOST_WORD_MASK  0x00FFFFFFu /* DSP56300 24-bit word */
 
 /* Relocated co-host X-RAM layout, word offsets from H7_EPWD_COHOST_X_BASE:
@@ -201,8 +203,9 @@ enum h7_epwd_overlay_id {
 };
 
 /* Runtime overlay descriptor: fingerprints only, never stock microcode.
- * crc32_expected is ep_wd_crc32_pram_excl() over the full P-RAM excluding
- * the co-host cave and [hook_word_off, hook_word_off+orig_word_len);
+ * crc32_expected is ep_wd_crc32_pram_span() over the immutable kernel span
+ * [H7_EPWD_COHOST_KERN_BASE, KERN_BASE+KERN_WORDS) excluding [hook_word_off,
+ * hook_word_off+orig_word_len);
  * orig_crc32 is the same CRC byte order over just those displaced original
  * hook words (equals ep_wd_dsp_words_crc32() on the masked words), so a
  * later splice PR can verify/restore them. A zero crc32_expected marks an
@@ -268,8 +271,8 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_cohost_prog = {
 
 /* Clean-room silicon-verified overlay descriptors (trace_ep_hook.py metadata only; 0 stock bytes). */
 static const struct h7_epwd_cohost_desc g_h7_epwd_cohost_descs[2] = {
-    { H7_EPWD_OVERLAY_STEREO, 0x8a9220dbu, 0x01a7u, 1u, 0xe39d3835u },
-    { H7_EPWD_OVERLAY_AC3_51, 0x07029347u, 0x01a7u, 1u, 0xe39d3835u }
+    { H7_EPWD_OVERLAY_STEREO, 0xA14F63ECu, 0x01A7u, 1u, 0xE39D3835u },
+    { H7_EPWD_OVERLAY_AC3_51, 0xA14F63ECu, 0x01A7u, 1u, 0xE39D3835u }
 };
 
 #endif /* H7_EP_WD_DSP_H */

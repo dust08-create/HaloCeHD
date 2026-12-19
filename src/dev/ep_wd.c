@@ -546,12 +546,31 @@ u32 ep_wd_crc32_pram_excl(const u32 *pram, u32 cave_base, u32 cave_words,
     return ~crc;
 }
 
+/* IEEE 802.3 CRC-32 (poly 0xEDB88320) over P-RAM span [span_base,
+ * span_base+span_words), skipping [hook_word_off, hook_word_off+orig_word_len).
+ * Clipped to H7_EPWD_COHOST_PRAM_WORDS. Same 4B-LE word order as
+ * ep_wd_crc32_pram_excl() / ep_wd_dsp_words_crc32(). */
+u32 ep_wd_crc32_pram_span(const u32 *pram, u32 span_base, u32 span_words,
+                          u32 hook_word_off, u32 orig_word_len)
+{
+    u32 crc = 0xFFFFFFFFu, i, end;
+    if (!pram || !span_words || span_base >= H7_EPWD_COHOST_PRAM_WORDS) return 0u;
+    end = H7_EPWD_COHOST_PRAM_WORDS - span_base;
+    if (span_words < end) end = span_words;
+    end += span_base;
+    for (i = span_base; i < end; i++) {
+        if (ep_wd_in_range(i, hook_word_off, orig_word_len)) continue;
+        crc = ep_wd_crc32_word(crc, pram[i]);
+    }
+    return ~crc;
+}
+
 /* Fail-closed overlay identification: returns the first descriptor whose
  * fingerprint matches, or NULL (unknown overlay, non-zero cave, malformed
  * or unpopulated descriptor, NULL input) with zero writes. A descriptor is
  * only considered when overlay_id is Stereo/5.1, crc32_expected is non-zero,
  * the 1- or 2-word hook lies inside P-RAM outside the co-host cave, the
- * P-RAM CRC excluding cave+hook matches, and the displaced original hook
+ * immutable kernel-span CRC excluding hook matches, and the displaced original hook
  * words match orig_crc32. */
 const struct h7_epwd_cohost_desc *ep_wd_fingerprint_overlay(
     const u32 *pram, const u32 *x_cave,
@@ -575,8 +594,8 @@ const struct h7_epwd_cohost_desc *ep_wd_fingerprint_overlay(
             ep_wd_in_range((u32)d->hook_word_off + d->orig_word_len - 1u,
                            H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS))
             continue; /* hook must not sit inside the cave it jumps to */
-        if (ep_wd_crc32_pram_excl(pram, H7_EPWD_COHOST_P_BASE,
-                                  H7_EPWD_COHOST_P_WORDS, d->hook_word_off,
+        if (ep_wd_crc32_pram_span(pram, H7_EPWD_COHOST_KERN_BASE,
+                                  H7_EPWD_COHOST_KERN_WORDS, d->hook_word_off,
                                   d->orig_word_len) != d->crc32_expected)
             continue;
         for (k = 0u; k < d->orig_word_len; k++)

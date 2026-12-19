@@ -129,6 +129,8 @@ u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_d
 u32 ep_wd_verify_zero_caves(const u32 *p_cave, const u32 *x_cave, u32 *out_nonzero);
 u32 ep_wd_crc32_pram_excl(const u32 *pram, u32 cave_base, u32 cave_words,
                           u32 hook_word_off, u32 orig_word_len);
+u32 ep_wd_crc32_pram_span(const u32 *pram, u32 span_base, u32 span_words,
+                          u32 hook_word_off, u32 orig_word_len);
 const struct h7_epwd_cohost_desc *ep_wd_fingerprint_overlay(
     const u32 *pram, const u32 *x_cave,
     const struct h7_epwd_cohost_desc *descs, u32 desc_count);

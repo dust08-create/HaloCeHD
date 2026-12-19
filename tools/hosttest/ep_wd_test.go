@@ -541,29 +541,53 @@ int main(void) {
 			H7_EPWD_COHOST_P_WORDS, 0x200u, 1u) != crc0, 1u);
 		pram[0x201u] ^= 1u;
 		eq("co_crc_null", ep_wd_crc32_pram_excl(0, 0u, 0u, 0u, 0u), 0u);
-		/* Fingerprint: Stereo image matches Stereo, not 5.1. */
+		/* Span CRC over immutable kernel span [0x01A3, 0x02E0) (#763 task-273). */
+		{
+			u32 scrc0 = ep_wd_crc32_pram_span(pram, H7_EPWD_COHOST_KERN_BASE,
+				H7_EPWD_COHOST_KERN_WORDS, 0x01A7u, 1u);
+			eq("co_span_null", ep_wd_crc32_pram_span(0, H7_EPWD_COHOST_KERN_BASE,
+				H7_EPWD_COHOST_KERN_WORDS, 0x01A7u, 1u), 0u);
+			eq("co_span_zero", ep_wd_crc32_pram_span(pram, H7_EPWD_COHOST_KERN_BASE,
+				0u, 0x01A7u, 1u), 0u);
+			eq("co_span_oob", ep_wd_crc32_pram_span(pram, H7_EPWD_COHOST_PRAM_WORDS,
+				4u, 0x01A7u, 1u), 0u);
+			pram[0x0100u] ^= 0x11111u; /* dynamic overlay area outside kernel span */
+			pram[0x02E0u] ^= 0x22222u; /* first word past kernel span */
+			pram[0x01A7u] ^= 0x33333u; /* excluded hook word */
+			eq("co_span_dyn_ok", ep_wd_crc32_pram_span(pram, H7_EPWD_COHOST_KERN_BASE,
+				H7_EPWD_COHOST_KERN_WORDS, 0x01A7u, 1u), scrc0);
+			pram[0x01A7u] ^= 0x33333u;
+			pram[0x0100u] ^= 0x11111u;
+			pram[0x02E0u] ^= 0x22222u;
+		}
+		/* Fingerprint: Stereo image matches Stereo via immutable kernel span, not 5.1. */
 		memset(descs, 0, sizeof descs);
 		descs[0].overlay_id = H7_EPWD_OVERLAY_STEREO;
-		descs[0].hook_word_off = 0x200u;
+		descs[0].hook_word_off = 0x01A7u;
 		descs[0].orig_word_len = 1u;
-		descs[0].crc32_expected = crc0;
-		descs[0].orig_crc32 = ep_wd_dsp_words_crc32(&pram[0x200u], 1u);
+		descs[0].crc32_expected = ep_wd_crc32_pram_span(pram,
+			H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, 0x01A7u, 1u);
+		descs[0].orig_crc32 = ep_wd_dsp_words_crc32(&pram[0x01A7u], 1u);
 		descs[1].overlay_id = H7_EPWD_OVERLAY_AC3_51;
-		descs[1].hook_word_off = 0x300u;
+		descs[1].hook_word_off = 0x0200u;
 		descs[1].orig_word_len = 2u;
-		descs[1].crc32_expected = crc0 ^ 1u; /* some other (5.1) image */
-		descs[1].orig_crc32 = ep_wd_dsp_words_crc32(&pram[0x300u], 2u);
+		descs[1].crc32_expected = descs[0].crc32_expected ^ 1u; /* some other image */
+		descs[1].orig_crc32 = ep_wd_dsp_words_crc32(&pram[0x0200u], 2u);
 		ep_wd_set_mmio_hooks(fake_rd, fake_wr);
 		fake_reset();
 		hit = ep_wd_fingerprint_overlay(pram, xcave, descs, 2u);
 		eq("co_fp_stereo", hit ? hit->overlay_id : 0u, H7_EPWD_OVERLAY_STEREO);
 		eq("co_fp_no_writes", fake_mmio_writes, 0u);
-		/* Unknown overlay (one word outside cave/hook changed) -> NULL. */
+		/* Dynamic overlay swap outside kernel span still matches Stereo. */
 		pram[0x10u] ^= 1u;
+		hit = ep_wd_fingerprint_overlay(pram, xcave, descs, 2u);
+		eq("co_fp_dyn_swap_ok", hit ? hit->overlay_id : 0u, H7_EPWD_OVERLAY_STEREO);
+		/* Unknown kernel (one word inside [0x01A3, 0x02E0) changed) -> NULL. */
+		pram[H7_EPWD_COHOST_KERN_BASE] ^= 1u;
 		eq("co_fp_unknown", ep_wd_fingerprint_overlay(pram, xcave, descs, 2u) != 0, 0u);
 		/* Same image described as the 5.1 descriptor -> 5.1 match. */
-		descs[1].crc32_expected = ep_wd_crc32_pram_excl(pram,
-			H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS, 0x300u, 2u);
+		descs[1].crc32_expected = ep_wd_crc32_pram_span(pram,
+			H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, 0x0200u, 2u);
 		hit = ep_wd_fingerprint_overlay(pram, xcave, descs, 2u);
 		eq("co_fp_ac3", hit ? hit->overlay_id : 0u, H7_EPWD_OVERLAY_AC3_51);
 		/* Non-zero cave fails closed even though the CRC still matches. */
@@ -712,7 +736,7 @@ int main(void) {
 		d.overlay_id = H7_EPWD_OVERLAY_AC3_51;
 		d.hook_word_off = (u16)hook;
 		d.orig_word_len = 2u;
-		d.crc32_expected = ep_wd_crc32_pram_excl(coh_pram, H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS, hook, 2u);
+		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 2u);
 		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 2u);
 
 		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
@@ -793,7 +817,7 @@ int main(void) {
 			d1.overlay_id = H7_EPWD_OVERLAY_STEREO;
 			d1.hook_word_off = (u16)hk1;
 			d1.orig_word_len = 1u;
-			d1.crc32_expected = ep_wd_crc32_pram_excl(coh_pram, H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS, hk1, 1u);
+			d1.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hk1, 1u);
 			d1.orig_crc32 = ep_wd_dsp_words_crc32(&w1, 1u);
 			eq("prc_1w_ret", ep_wd_cohost_splice(&mb, &d1, 1u, &coh_prog, 0x123u, 4u, 500u), 1u);
 			eq("prc_1w_jmp", coh_pram[hk1], 0x0C0000u | H7_EPWD_COHOST_P_BASE);
@@ -801,11 +825,11 @@ int main(void) {
 			eq("prc_1w_ret_jmp", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 1u], 0x0AF080u);
 			eq("prc_1w_patch", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 2u], hk1 + 1u);
 			eq("prc_descs_st_id", g_h7_epwd_cohost_descs[0].overlay_id, H7_EPWD_OVERLAY_STEREO);
-			eq("prc_descs_st_crc", g_h7_epwd_cohost_descs[0].crc32_expected, 0x8a9220dbu);
+			eq("prc_descs_st_crc", g_h7_epwd_cohost_descs[0].crc32_expected, 0xA14F63ECu);
 			eq("prc_descs_ac_id", g_h7_epwd_cohost_descs[1].overlay_id, H7_EPWD_OVERLAY_AC3_51);
-			eq("prc_descs_ac_crc", g_h7_epwd_cohost_descs[1].crc32_expected, 0x07029347u);
-			eq("prc_descs_off", g_h7_epwd_cohost_descs[0].hook_word_off, 0x01a7u);
-			eq("prc_descs_orig", g_h7_epwd_cohost_descs[0].orig_crc32, 0xe39d3835u);
+			eq("prc_descs_ac_crc", g_h7_epwd_cohost_descs[1].crc32_expected, 0xA14F63ECu);
+			eq("prc_descs_off", g_h7_epwd_cohost_descs[0].hook_word_off, 0x01A7u);
+			eq("prc_descs_orig", g_h7_epwd_cohost_descs[0].orig_crc32, 0xE39D3835u);
 		}
 
 		/* 19g. Restore defaults */
@@ -831,7 +855,7 @@ int main(void) {
 		d.overlay_id = H7_EPWD_OVERLAY_AC3_51;
 		d.hook_word_off = (u16)hook;
 		d.orig_word_len = 2u;
-		d.crc32_expected = ep_wd_crc32_pram_excl(coh_pram, H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS, hook, 2u);
+		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 2u);
 		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_words, 2u);
 		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
 		coh_eprst = H7_EPWD_EPRST_RUN;
