@@ -12,7 +12,8 @@
  * Per frame (sems_draw): every node the part uses gets its camera position in its bind space and a composed (node x world_to_clip)
  * matrix (CPU projection of the endpoints for the line guard / axis / bias class: the exact blend of the two nodes, as the GPU does);
  * per edge the face test with the dominant node's plane and a 2 deg margin (a face within 2 deg of grazing counts as both front and back:
- * false positives only blend along smooth shading); per batch the LV-S constants (its 4 node blocks in Halo's own row layout, the rank
+ * false positives only blend along smooth shading); at silhouette-only LOD (sem_lsil) a deforming edge whose faces' dominant nodes are
+ * within 5 deg of the part's first node skips the exact test and trusts those bind planes (#1067 A1, sems_bent); per batch the LV-S constants (its 4 node blocks in Halo's own row layout, the rank
  * thresholds) and the usual P1 lists / bias classes / LUT through se_lines (se_lvs selects the LV-S constant layout).
  * Memory: CPU tables in the model table pool (sem_talloc chunks, as rigid; ); per draw nothing new but the shared node copy. Nothing here is read by the
  * GPU except Halo's own VB (static tag data) and inline constants / indices. */
@@ -251,7 +252,7 @@ out:
 /* ---- per frame: selection (stage 3) and the LV-S draw (stage 4) ------------------------------------------------------------------ */
 /* per node of the drawn part: the composed clip matrix as COLUMNS (K[j] = column j of C = R x node, so a projection is 3 packed
  * multiply-adds, as se_projx; same products and sums per lane as the row form, bit for bit), the camera in bind space */
-struct sems_nd { se_v4 K[4]; float cam[3]; u32 ok; float hi, lo, pad[2]; };   /* hi / lo : the margin bounds of the node's camera, sems_draw */
+struct sems_nd { se_v4 K[4]; float cam[3]; u32 bent; float hi, lo, pad[2]; };   /* hi / lo : the margin bounds of the node's camera; bent: sems_bent (sems_draw) */
 static struct sems_nd *sems_nd;                            /* 64 entries (the block sem_lists), 16-byte aligned */
 /* the clip position of skinned vertex id: the blend of its nodes' composed rows, as LV-S blends the node rows (CPU: the line guard,
  * the axis, the bias class); the memo entry and the outcode as se_projx */
@@ -302,7 +303,7 @@ SE_NI float sems_hs(const struct se_fr *f)
  * behind in bind space with a face front in the pose, *pb1 is cleared (the crease is drawn). Out of the select's loop so the loop's
  * registers are not spent on it (it runs for most edges of a character: its vertices get projected here, memoised per part).
  * the facing is a property of the FACE (a stored face is one triangle; an edge names its two faces: ), so it is computed
- * once per face per part and frame and kept in sem_fx (1 B per face, cleared by sems_draw): 1 known | 2 front | 4 all three w > 0; an edge
+ * once per face per part and frame and kept in sem_fx (1 B per face, cleared by sems_draw): 1 known | 2 front | 4 all three w > 0 | 64 bent dom; an edge
  * whose two faces are known with all w > 0 is decided in the select's loop (sems_exv) without a call. A face
  * has three edges: two of three determinants (and their twelve memo reads) go. The first edge that asks computes the determinant with ITS
  * winding of the face (a, b, opposite: a cyclic rotation of the triangle); the other edges of the face used their own rotation before,
@@ -311,6 +312,7 @@ SE_NI float sems_hs(const struct se_fr *f)
  * back for another). The w test of the edge's two ends is implied when both faces have all w > 0; else the ends are read. */
 #define SEMS_FX_FRONT 2u
 #define SEMS_FX_POS   4u
+#define SEMS_FX_BENT  64u   /* the face's dominant node is strongly bent (sems_bent, set by sems_draw's face pass) */
 SE_AI u32 sems_fxm(se_v4 ca, se_v4 cb, se_v4 co, float hs)
 {
     return 1u | (sems_det(ca, cb, co) * hs > 0.0f ? SEMS_FX_FRONT : 0u) | (ca[3] > 0.0f && cb[3] > 0.0f && co[3] > 0.0f ? SEMS_FX_POS : 0u);
@@ -327,12 +329,26 @@ SE_AI u32 sems_exv(u32 m1, u32 m2, u32 pos, u32 w, u32 b2, u32 *pb1)
 SE_NI u32 sems_exact(const struct se_fr *f, const u8 *vd, u32 ab, u32 o, u32 w, u32 b2, u32 stamp, float hs, u32 *pb1)
 {
     S291_SCOPE(S9_FACEX);                                  /* #291 S0: inclusive of the projections it triggers */
-    se_v4 ca, cb, co; u8 *x1 = sem_fx + SEM_E_F1(w), *x2 = sem_fx + SEM_E_F2(w); u32 m1 = *x1, m2 = *x2;   /* (bits 8 / 16 / 32: the bind classes, kept) */
+    se_v4 ca, cb, co; u8 *x1 = sem_fx + SEM_E_F1(w), *x2 = sem_fx + SEM_E_F2(w); u32 m1 = *x1, m2 = *x2;   /* (bits 8 / 16 / 32 / 64: the bind classes + bent, kept) */
     sems_oc(f, vd, ab & 65535u, stamp, &ca); sems_oc(f, vd, ab >> 16, stamp, &cb);
     if (!(m1 & 1u)) { sems_oc(f, vd, o & 65535u, stamp, &co); *x1 = (u8)(m1 |= sems_fxm(ca, cb, co, hs)); SEM_SK(SK_FACEX); S291_X(S9X_FACEX); }
     if (!(m2 & 1u)) { sems_oc(f, vd, o >> 16, stamp, &co); m2 = *x2; *x2 = (u8)(m2 |= sems_fxm(cb, ca, co, hs)); SEM_SK(SK_FACEX); S291_X(S9X_FACEX); }
     return sems_exv(m1, m2, ca[3] > 0.0f && cb[3] > 0.0f, w, b2, pb1);
 }
+/* #1067 Wave 1 A1: the pose-bend check of seam_hyb.c semk_draw, per dominant node instead of per part. A node's rotation is strongly
+ * bent when it is more than 5 deg from the part's first used node: tr(Mk^T M0) < (1 + 2 cos 5 deg) sk s0, over the 9 rotation words of
+ * Halo's rows (m[12] = s). 5 deg is the deforming margin the GPU path already trusts (SEMK_KDEF, sin^2 5 deg); provisional, for console
+ * tuning with SE_LODA / SE_LODB. Fail-closed: a non-positive or NaN scale or trace counts as bent, so the exact test still runs. */
+SE_AI u32 sems_bent(const float *m, const float *m0)
+{
+    float t = 0.0f; u32 j;
+    if (!(m[12] > 0.0f && m0[12] > 0.0f)) return 1;
+    for (j = 0; j < 12u; j++) if ((j & 3u) != 3u) t += m[j] * m0[j];
+    return !(t >= 2.9923894f * m[12] * m0[12]);   /* 1 + 2 cos 5 deg */
+}
+/* the exact test is skipped only for a silhouette-only (L1 / L2, sem_lsil) edge whose two faces' dominant nodes are both unbent:
+ * close parts and strongly bent limbs keep the exact clip-space determinant, distant clean limbs trust the bind planes */
+SE_AI u32 sems_skipx(u32 ls, u32 bent1, u32 bent2) { return ls && !bent1 && !bent2; }
 /* the margin classes of a face, set once per face by sems_draw's face pass (sem_fx bits, beside the exact memo's 1 / 2 / 4):
  * SEMS_FX_F / _B = surely front / surely back by the 2 deg margin for EVERY vertex of the part, SEMS_FX_AMB = the margin depends on the
  * edge's vertex (computed per edge, as before), none = within the margin for every vertex (neither front nor back).
@@ -397,15 +413,16 @@ SE_HOT SE_NI u32 sems_select(const struct sem_part *p, const struct se_fr *f, co
         a = e->ab & 65535u; bb = e->ab >> 16;
         if (a >= nv || bb >= nv) continue;
         pa = (const float *)(vd + SEM_VSS * a);
-        if (x1 & SEMS_FX_AMB) x1 = (x1 & 7u) | sems_marg(sems_nd[F[i1].dom].cam, pa, fs[i1]);
+        if (x1 & SEMS_FX_AMB) x1 = (x1 & (7u | SEMS_FX_BENT)) | sems_marg(sems_nd[F[i1].dom].cam, pa, fs[i1]);
         B1 = x1 & SEMS_FX_B;
         if (SEM_E_OPEN(w)) { if (tr) continue; sil = 0; i2 = i1; }    /* open: always kept (not on a transparent draw) */
         else {
             i2 = SEM_E_F2(w); x2 = fx[i2];
-            if (x2 & SEMS_FX_AMB) x2 = (x2 & 7u) | sems_marg(sems_nd[F[i2].dom].cam, pa, fs[i2]);
+            if (x2 & SEMS_FX_AMB) x2 = (x2 & (7u | SEMS_FX_BENT)) | sems_marg(sems_nd[F[i2].dom].cam, pa, fs[i2]);
             B2 = x2 & SEMS_FX_B;
             sil = !(w & SEM_E_NOSIL) && !(x1 & x2 & SEMS_FX_F) && !(B1 && B2);
-            if (!sil && (w & (SEM_E_DEF | SEM_E_NOSIL)) == SEM_E_DEF) {   /* the faces' exact facing, once per face (sem_fx) */
+            if (!sil && (w & (SEM_E_DEF | SEM_E_NOSIL)) == SEM_E_DEF &&
+                !sems_skipx(ls, x1 & SEMS_FX_BENT, x2 & SEMS_FX_BENT)) {   /* the faces' exact facing, once per face (sem_fx) */
                 SEM_SK(SK_EXACTT);
                 sil = x1 & x2 & SEMS_FX_POS ? sems_exv(x1, x2, 1u, w, B2, &B1) : sems_exact(f, vd, e->ab, *opp, w, B2, stamp, hs, &B1);
             }
@@ -437,7 +454,7 @@ static const float sems_nob[4] = { 0.0f, 0.0f, 0.0f, -1.0f };   /* no bind spher
 SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const struct se_fr *f, u32 cap)
 {
     const float *mats = (const float *)(sem_frame->nodes + r->nodes); const u8 *vd, *bn;   /* (vd, the table's vertex copy) */
-    u64 m = (u64)p->nmask[0] | (u64)p->nmask[1] << 32; u32 n = 0, b, k, x, stamp, nn = 0; float hs; const float *bs;
+    u64 m = (u64)p->nmask[0] | (u64)p->nmask[1] << 32; u32 n = 0, b, k, x, stamp, nn = 0; float hs; const float *bs, *m0 = 0;
 #ifdef TELEM
     u32 cs = rdtsc32(), put0;                             /* the spike explainer's sections (5 setup, 3 select, 4 draw) */
 #endif
@@ -453,6 +470,8 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
         float C[4][4]; u32 i, j;
         if (!(m >> x & 1u)) continue;
         if (x >= r->nn || !sems_comp(f->R, f->cam, mats + SEM_NB * x, C, sems_nd[x].cam)) { SEM_SK(SK_BSKIP); return 0; }
+        if (!m0) m0 = mats + SEM_NB * x;   /* the pose-bend reference: the part's first used node, as semk_draw's palette[0] */
+        sems_nd[x].bent = sem_lsil ? sems_bent(mats + SEM_NB * x, m0) : 1u;   /* (only silhouette-only LOD can skip the exact test) */
         for (j = 0; j < 4u; j++) for (i = 0; i < 4u; i++) sems_nd[x].K[j][i] = C[i][j];   /* (the columns, for sems_projx) */
         {   /* the margin bounds of this node's camera over the part's bind sphere (no sphere: every face per edge) */
             float d[3], D, R = bs[3], lo;
@@ -476,7 +495,7 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
             if (!SE_NOPF && !(x & 1u)) __builtin_prefetch(&F[x + 12u]);   /* (the face stream) */
             s = sem_fd(&F[x], nd->cam); q = s * s;
             sem_fs[x] = s;
-            sem_fx[x] = (u8)(q > nd->hi ? (s > 0.0f ? SEMS_FX_F : SEMS_FX_B) : q > nd->lo ? SEMS_FX_AMB : 0u);
+            sem_fx[x] = (u8)((q > nd->hi ? (s > 0.0f ? SEMS_FX_F : SEMS_FX_B) : q > nd->lo ? SEMS_FX_AMB : 0u) | (nd->bent ? SEMS_FX_BENT : 0u));
         }
     }
     bn = sem_bn(p);
