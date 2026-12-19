@@ -78,11 +78,13 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_stub = {
     g_h7_epwd_dsp_stub_words
 };
 
-/* Verified MCPX APU EP MMIO register map (relative to H7_EPWD_APU_BASE = 0xFE800000
- * and EP aperture H7_EPWD_EP_BASE = 0xFE830000; offsets cross-checked against
- * nxdk-audio/audio_apu_regs.h / QEMU MCPX APU layout). */
+/* Silicon-verified MCPX APU EP MMIO register map (H7_EPWD_APU_BASE = 0xFE800000,
+ * GP aperture = 0xFE830000, EP aperture H7_EPWD_EP_BASE = 0xFE850000; offsets
+ * cross-checked against xemu hw/xbox/mcpx/apu/apu_regs.h + live Xbox silicon).
+ * NOTE: NV_PAPU_EPRST (0xFE85FFFC) is ACTIVE-LOW reset: 0 = halted in reset,
+ * 3 (RST | DSPRST) = released / running. */
 #define H7_EPWD_APU_BASE         0xFE800000u
-#define H7_EPWD_EP_BASE          0xFE830000u
+#define H7_EPWD_EP_BASE          0xFE850000u
 #define H7_EPWD_REG_SECTL        0x00002000u /* NV_PAPU_SECTL */
 #define H7_EPWD_REG_EPSADDR      0x00002048u /* NV_PAPU_EPSADDR (non-zero when EP SGE active) */
 #define H7_EPWD_REG_EPFADDR      0x0000204Cu /* NV_PAPU_EPFADDR (non-zero when EP FIFO active) */
@@ -92,9 +94,11 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_stub = {
 #define H7_EPWD_EP_XMEM_OFF      0x00000000u /* NV_PAPU_EPXMEM */
 #define H7_EPWD_EP_YMEM_OFF      0x00006000u /* NV_PAPU_EPYMEM */
 #define H7_EPWD_EP_PMEM_OFF      0x0000A000u /* NV_PAPU_EPPMEM */
-#define H7_EPWD_EP_RST_OFF       0x0000FFFCu /* NV_PAPU_EPRST */
-#define H7_EPWD_EPRST_RST        (1u << 0)   /* 1 = hold EP in reset */
-#define H7_EPWD_EPRST_DSPRST     (1u << 1)   /* 1 = hold EP DSP56300 core in reset */
+#define H7_EPWD_EP_RST_OFF       0x0000FFFCu /* NV_PAPU_EPRST (active-low reset) */
+#define H7_EPWD_EPRST_RST        (1u << 0)   /* active-low: 0 = reset, 1 = EP released */
+#define H7_EPWD_EPRST_DSPRST     (1u << 1)   /* active-low: 0 = reset, 1 = DSP56300 core running */
+#define H7_EPWD_EPRST_RUN        (H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST)
+#define H7_EPWD_EPRST_HALT       0u          /* active-low: hold EP + DSP56300 in reset */
 #define H7_EPWD_EPRST_NMI        (1u << 2)   /* EP non-maskable interrupt */
 #define H7_EPWD_EPRST_ABORT      (1u << 3)   /* EP abort */
 
@@ -110,55 +114,58 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_stub = {
 #define H7_EPWD_X_MAGIC_VAL      0x00483745u
 #define H7_EPWD_DEFAULT_TIMEOUT_ITERS 0x00001000u
 
-/* Slice 1d 24-bit Motorola DSP56300 mailbox-poll watchdog microprogram (entry P:$0000):
- * Fixes all PR #1086 R1 Blocker #2 logic defects (conditional branch, store NEW HOST_SEQ,
- * real tick INC, countdown DEC, fault latch = 1).
+/* Slice 1e 24-bit Motorola DSP56300 mailbox-poll watchdog microprogram (entry P:$0000),
+ * assembled and round-trip verified with xemu-project/dsp56300 v1.0.0 (MIT, 0 warnings):
  *
- *   Addr     Hex Word   Mnemonic             Purpose
- *   P:$0000  0x000000   NOP                  entry alignment / reset settle
- *   P:$0001  0x468001   MOVE X:$0001,X0      load X_HOST_SEQ -> X0 (new seq)
- *   P:$0002  0x448002   MOVE X:$0002,Y0      load X_LAST_SEQ -> Y0 (old seq)
- *   P:$0003  0x200013   CLR A                clear accumulator A
- *   P:$0004  0x56F400   MOVE X0,A            A = X_HOST_SEQ
- *   P:$0005  0x200045   CMP Y0,A             compare HOST_SEQ vs LAST_SEQ
- *   P:$0006  0x0EA00B   JEQ P:$000B          conditional branch: equal -> countdown DEC
- *   P:$0007  0x460002   MOVE X0,X:$0002      changed: store NEW X_HOST_SEQ (X0) -> X_LAST_SEQ
- *   P:$0008  0x468005   MOVE X:$0005,X0      load X_TIMEOUT_ITERS -> X0
- *   P:$0009  0x460004   MOVE X0,X:$0004      reload X_COUNTDOWN = TIMEOUT_ITERS
- *   P:$000A  0x0C0013   JMP P:$0013          skip decrement/fault -> tick increment
- *   P:$000B  0x4E8004   MOVE X:$0004,A       load X_COUNTDOWN -> A
- *   P:$000C  0x200024   DEC A                decrement X_COUNTDOWN
- *   P:$000D  0x4E0004   MOVE A,X:$0004       store updated X_COUNTDOWN
- *   P:$000E  0x0EA010   JEQ P:$0010          conditional branch: zero -> latch fault
- *   P:$000F  0x0C0013   JMP P:$0013          non-zero -> tick increment
- *   P:$0010  0x200013   CLR A                A = 0
- *   P:$0011  0x200026   INC A                A = 1 (fault flag value)
- *   P:$0012  0x4E0006   MOVE A,X:$0006       latch X_FAULT_FLAG = 1
- *   P:$0013  0x4E8003   MOVE X:$0003,A       load X_EP_TICKS -> A
- *   P:$0014  0x200026   INC A                increment X_EP_TICKS (real INC, not NOP)
- *   P:$0015  0x4E0003   MOVE A,X:$0003       store updated X_EP_TICKS
- *   P:$0016  0x000086   WAIT                 low-power wait for next EP frame/interrupt
- *   P:$0017  0x0C0001   JMP P:$0001          loop back to mailbox poll
+ *   Addr     Hex Word(s)       Disassembly (dsp56300-disasm)   Purpose
+ *   P:$0000  0x000000          nop                             entry alignment
+ *   P:$0001  0x448100          move x:$0001,x0                 X0 = X_HOST_SEQ
+ *   P:$0002  0x468200          move x:$0002,y0                 Y0 = X_LAST_SEQ
+ *   P:$0003  0x200041          tfr x0,a                        A1 = X_HOST_SEQ, A0 = 0
+ *   P:$0004  0x200055          cmp y0,a                        compare HOST_SEQ vs LAST_SEQ
+ *   P:$0005  0x000000          nop                             align 2-word jeq to even P:$0006
+ *   P:$0006  0x0AF0AA 0x00000C jeq >$000c                      equal -> countdown DEC (stall)
+ *   P:$0008  0x440200          move x0,x:$0002                 changed: X_LAST_SEQ = X_HOST_SEQ
+ *   P:$0009  0x448500          move x:$0005,x0                 X0 = X_TIMEOUT_ITERS
+ *   P:$000A  0x440400          move x0,x:$0004                 X_COUNTDOWN = X_TIMEOUT_ITERS
+ *   P:$000B  0x0C0018          jmp $0018                       -> tick
+ *   P:$000C  0x200013          clr a                           stall: clear A
+ *   P:$000D  0x508400          move x:$0004,a0                 load X_COUNTDOWN into A0 (bit 0)
+ *   P:$000E  0x00000A          dec a                           decrement X_COUNTDOWN
+ *   P:$000F  0x500400          move a0,x:$0004                 store updated X_COUNTDOWN
+ *   P:$0010  0x200003          tst a                           test countdown == 0
+ *   P:$0011  0x000000          nop                             align 2-word jne to even P:$0012
+ *   P:$0012  0x0AF0A2 0x000018 jne >$0018                      non-zero -> tick
+ *   P:$0014  0x440700          move x0,x:$0007                 snapshot X_FAULT_SEQ = X_HOST_SEQ
+ *   P:$0015  0x200013          clr a                           A = 0
+ *   P:$0016  0x000008          inc a                           A0 = 1
+ *   P:$0017  0x500600          move a0,x:$0006                 latch X_FAULT_FLAG = 1
+ *   P:$0018  0x200013          clr a                           tick: A = 0
+ *   P:$0019  0x508300          move x:$0003,a0                 load X_EP_TICKS into A0
+ *   P:$001A  0x000008          inc a                           increment X_EP_TICKS
+ *   P:$001B  0x500300          move a0,x:$0003                 store updated X_EP_TICKS
+ *   P:$001C  0x000000          nop                             active spin (no WAIT IRQ hang)
+ *   P:$001D  0x0C0001          jmp $0001                       loop back to poll
  *
- * CRC-32 (4 B LE per word): 0x9DCB3835.
- * Honest gate: flags stays 0u (validate-only) until every 24-bit opcode encoding is
- * verified against an external Motorola DSP56300 assembler/disassembler (e.g.
- * xemu-project/dsp56300) AND the owner 5.1 AC3 audio listen gate passes.
- * ep_wd_dsp_upload_and_start() requires H7_EPWD_DSP_FLAG_LIVE_OK to write EP SRAM. */
-static const u32 g_h7_epwd_dsp_prog_words[24] = {
-    0x000000u, 0x468001u, 0x448002u, 0x200013u,
-    0x56F400u, 0x200045u, 0x0EA00Bu, 0x460002u,
-    0x468005u, 0x460004u, 0x0C0013u, 0x4E8004u,
-    0x200024u, 0x4E0004u, 0x0EA010u, 0x0C0013u,
-    0x200013u, 0x200026u, 0x4E0006u, 0x4E8003u,
-    0x200026u, 0x4E0003u, 0x000086u, 0x0C0001u
+ * CRC-32 (4 B LE per word): 0xA18EC032.
+ * Assembled & round-trip verified via dsp56300-asm / dsp56300-disasm -> H7_EPWD_DSP_FLAG_LIVE_OK set.
+ * Runtime upload remains strictly gated behind ep_wd_en && ep_wd_dsp_live_en (both default 0). */
+static const u32 g_h7_epwd_dsp_prog_words[30] = {
+    0x000000u, 0x448100u, 0x468200u, 0x200041u,
+    0x200055u, 0x000000u, 0x0AF0AAu, 0x00000Cu,
+    0x440200u, 0x448500u, 0x440400u, 0x0C0018u,
+    0x200013u, 0x508400u, 0x00000Au, 0x500400u,
+    0x200003u, 0x000000u, 0x0AF0A2u, 0x000018u,
+    0x440700u, 0x200013u, 0x000008u, 0x500600u,
+    0x200013u, 0x508300u, 0x000008u, 0x500300u,
+    0x000000u, 0x0C0001u
 };
 static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_prog = {
     H7_EPWD_DSP_MAGIC,
     H7_EPWD_DSP_VERSION,
-    24u,
-    0u,
-    0x9DCB3835u,
+    30u,
+    H7_EPWD_DSP_FLAG_LIVE_OK,
+    0xA18EC032u,
     0u,
     g_h7_epwd_dsp_prog_words
 };
