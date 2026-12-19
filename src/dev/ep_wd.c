@@ -8,6 +8,8 @@ u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
 volatile u32 ep_wd_cohost_req; /* poke 1 to request one co-host splice attempt (default 0) */
 u32 ep_wd_cohost_rc;   /* last splice attempt: 1 = spliced + ticking, 0 = refused / rolled back */
 u32 ep_wd_cohost_live; /* 1 while a spliced co-host routine is resident in the EP overlay */
+u32 ep_wd_cohost_stage; /* last ep_wd_cohost_splice() return code (0=unrun, 1..9) */
+u32 ep_wd_cohost_site;  /* index into g_h7_epwd_cohost_sites[4] (default 0) */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
 u32 ep_wd_ac3_probed;
@@ -370,7 +372,13 @@ static void ep_wd_cohost_service(u32 now_ms)
 {
     if (!ep_wd_cohost_req || !ep_wd_en || !ep_wd_dsp_live_en) return;
     ep_wd_cohost_req = 0u; /* one-shot: consume before attempting */
-    ep_wd_cohost_rc = ep_wd_cohost_splice(&g_h7_epwd_mb, g_h7_epwd_cohost_descs, 2u,
+    if (ep_wd_cohost_site >= H7_EPWD_COHOST_SITE_COUNT) {
+        ep_wd_cohost_stage = 1u; /* bad_args: site index out of range */
+        ep_wd_cohost_rc = 0u;
+        return;
+    }
+    ep_wd_cohost_rc = ep_wd_cohost_splice(&g_h7_epwd_mb,
+                                          &g_h7_epwd_cohost_sites[ep_wd_cohost_site], 1u,
                                           &g_h7_epwd_cohost_prog, 0u, 250000u, now_ms);
 }
 
@@ -634,32 +642,38 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     u32 to_iters = timeout_iters ? timeout_iters : H7_EPWD_DEFAULT_TIMEOUT_ITERS;
     u32 ret_target, jmp_word;
 
-    if (!m || !descs || !desc_count || !prog) return 0u;
-    if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u;
-    if (!ep_wd_en || !ep_wd_dsp_live_en) return 0u;
+    if (!m || !descs || !desc_count || !prog) { ep_wd_cohost_stage = 1u; return 0u; }
+    if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) { ep_wd_cohost_stage = 2u; return 0u; }
+    if (!ep_wd_en || !ep_wd_dsp_live_en) { ep_wd_cohost_stage = 3u; return 0u; }
     if (!ep_wd_dsp_validate_ex(prog, ep_wd_dsp_live_en) ||
-        !(prog->flags & H7_EPWD_DSP_FLAG_LIVE_OK)) return 0u;
+        !(prog->flags & H7_EPWD_DSP_FLAG_LIVE_OK)) { ep_wd_cohost_stage = 4u; return 0u; }
     if (prog->word_count != H7_EPWD_COHOST_PROG_WORDS ||
-        prog->words[H7_EPWD_COHOST_RET_JMP_OFF] != 0x0AF080u)
+        prog->words[H7_EPWD_COHOST_RET_JMP_OFF] != 0x0AF080u) {
+        ep_wd_cohost_stage = 4u;
         return 0u;
+    }
 
     /* Pre-flight (read-only): require EPRST == 3 (running), zero caves, overlay match. */
     eprst = ep_wd_reg_read(base + H7_EPWD_EP_RST_OFF);
-    if ((eprst & H7_EPWD_EPRST_RUN) != H7_EPWD_EPRST_RUN) return 0u;
+    if ((eprst & H7_EPWD_EPRST_RUN) != H7_EPWD_EPRST_RUN) { ep_wd_cohost_stage = 5u; return 0u; }
     for (i = 0u; i < H7_EPWD_COHOST_PRAM_WORDS; i++)
         s_epwd_cohost_pram[i] = ep_wd_reg_read(base + H7_EPWD_EP_PMEM_OFF + i * 4u);
     for (i = 0u; i < H7_EPWD_COHOST_X_WORDS; i++)
         x_cave[i] = ep_wd_reg_read(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + i) * 4u);
-    if (!ep_wd_verify_zero_caves(s_epwd_cohost_pram + H7_EPWD_COHOST_P_BASE, x_cave, NULL))
+    if (!ep_wd_verify_zero_caves(s_epwd_cohost_pram + H7_EPWD_COHOST_P_BASE, x_cave, NULL)) {
+        ep_wd_cohost_stage = 6u;
         return 0u;
+    }
     d = ep_wd_fingerprint_overlay(s_epwd_cohost_pram, x_cave, descs, desc_count);
-    if (!d) return 0u;
+    if (!d) { ep_wd_cohost_stage = 7u; return 0u; }
     for (i = 0u; i < d->orig_word_len; i++)
         orig_w[i] = s_epwd_cohost_pram[d->hook_word_off + i];
 
     /* Ensure code + displaced orig + 2w return jmp fits before PDATA_BASE (P:$0171). */
-    if (H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len + 2u > H7_EPWD_COHOST_PCODE_WORDS)
+    if (H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len + 2u > H7_EPWD_COHOST_PCODE_WORDS) {
+        ep_wd_cohost_stage = 1u;
         return 0u;
+    }
 
     /* Atomic splice: halt -> write P-RAM mailbox (P:$0171..$017F) + P cave + trampoline -> release. */
     ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
@@ -706,6 +720,7 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
         g_h7_epwd_stat.dsp_loaded = 0u;
         g_h7_epwd_stat.dsp_live_ok = 0u;
         ep_wd_stat_sync(m);
+        ep_wd_cohost_stage = 8u; /* stalled_rollback */
         return 0u;
     }
 
@@ -718,6 +733,7 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     g_h7_epwd_stat.dsp_validated++;
     g_h7_epwd_stat.dsp_loads++;
     ep_wd_stat_sync(m);
+    ep_wd_cohost_stage = 9u; /* ok */
     return 1u;
 }
 

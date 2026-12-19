@@ -281,5 +281,15 @@ static const struct h7_epwd_cohost_desc g_h7_epwd_cohost_descs[2] = {
     { H7_EPWD_OVERLAY_AC3_51, 0xA14F63ECu, 0x01A7u, 1u, 0xE39D3835u }
 };
 
+/* Task-276 (#763): 4-site clean-room runtime hook selector table (all verified 1w,
+ * non-PC-rel, non-SR/stack, immutable across 5.1 AC3 + 2 Stereo boots; 0 stock bytes). */
+#define H7_EPWD_COHOST_SITE_COUNT 4u
+static const struct h7_epwd_cohost_desc g_h7_epwd_cohost_sites[H7_EPWD_COHOST_SITE_COUNT] = {
+    { H7_EPWD_OVERLAY_STEREO, 0xA14F63ECu, 0x01A7u, 1u, 0xE39D3835u },
+    { H7_EPWD_OVERLAY_STEREO, 0x30C09404u, 0x0182u, 1u, 0x5D5FF7D9u },
+    { H7_EPWD_OVERLAY_STEREO, 0x30C09404u, 0x002Bu, 1u, 0xA45EBF91u },
+    { H7_EPWD_OVERLAY_STEREO, 0x30C09404u, 0x0030u, 1u, 0xF66C03CFu }
+};
+
 #endif /* H7_EP_WD_DSP_H */
 #endif /* TELEM */

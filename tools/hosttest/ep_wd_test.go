@@ -840,6 +840,115 @@ int main(void) {
 		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
 	}
 
+	/* 21. Task-276: ep_wd_cohost_stage diagnostic + 4-site runtime hook selector */
+	{
+		struct h7_epwd_cohost_desc d;
+		u32 i, hook = 0x0050u, orig_w[2] = { 0x112233u, 0x445566u };
+		u32 to_ms = 0u, reset_req = 0u;
+		struct h7_epwd_dsp_hdr coh_prog = g_h7_epwd_cohost_prog;
+		coh_prog.flags = H7_EPWD_DSP_FLAG_LIVE_OK;
+		memset(coh_pram, 0, sizeof coh_pram);
+		memset(coh_xram, 0, sizeof coh_xram);
+		for (i = 0u; i < H7_EPWD_COHOST_PRAM_WORDS; i++) {
+			if (i < H7_EPWD_COHOST_P_BASE || i >= H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_P_WORDS)
+				coh_pram[i] = (0x010000u + i) & H7_EPWD_COHOST_WORD_MASK;
+		}
+		coh_pram[hook] = orig_w[0];
+		coh_pram[hook + 1u] = orig_w[1];
+		d.overlay_id = H7_EPWD_OVERLAY_STEREO;
+		d.hook_word_off = (u16)hook;
+		d.orig_word_len = 2u;
+		d.crc32_expected = ep_wd_crc32_pram_span(coh_pram, H7_EPWD_COHOST_KERN_BASE, H7_EPWD_COHOST_KERN_WORDS, hook, 2u);
+		d.orig_crc32 = ep_wd_dsp_words_crc32(orig_w, 2u);
+
+		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
+		coh_eprst = H7_EPWD_EPRST_RUN;
+		coh_writes = 0u; coh_xwrites = 0u; coh_tick_auto = 1u;
+		ep_wd_cohost_site = 0u; ep_wd_cohost_stage = 0u; ep_wd_cohost_live = 0u;
+		memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+		ep_wd_en = 1u; ep_wd_dsp_live_en = 1u;
+		ep_wd_init(&mb, 0u, 100u);
+		ep_wd_init(&g_h7_epwd_mb, 0u, 100u);
+
+		/* 4-site table integrity */
+		eq("s276_cnt", H7_EPWD_COHOST_SITE_COUNT, 4u);
+		eq("s276_s0_crc", g_h7_epwd_cohost_sites[0].crc32_expected, 0xA14F63ECu);
+		eq("s276_s0_off", g_h7_epwd_cohost_sites[0].hook_word_off, 0x01A7u);
+		eq("s276_s0_orig", g_h7_epwd_cohost_sites[0].orig_crc32, 0xE39D3835u);
+		eq("s276_s1_crc", g_h7_epwd_cohost_sites[1].crc32_expected, 0x30C09404u);
+		eq("s276_s1_off", g_h7_epwd_cohost_sites[1].hook_word_off, 0x0182u);
+		eq("s276_s1_orig", g_h7_epwd_cohost_sites[1].orig_crc32, 0x5D5FF7D9u);
+		eq("s276_s2_crc", g_h7_epwd_cohost_sites[2].crc32_expected, 0x30C09404u);
+		eq("s276_s2_off", g_h7_epwd_cohost_sites[2].hook_word_off, 0x002Bu);
+		eq("s276_s2_orig", g_h7_epwd_cohost_sites[2].orig_crc32, 0xA45EBF91u);
+		eq("s276_s3_crc", g_h7_epwd_cohost_sites[3].crc32_expected, 0x30C09404u);
+		eq("s276_s3_off", g_h7_epwd_cohost_sites[3].hook_word_off, 0x0030u);
+		eq("s276_s3_orig", g_h7_epwd_cohost_sites[3].orig_crc32, 0xF66C03CFu);
+
+		/* Stage 1: bad args + bad site selector via service_tick */
+		eq("s276_bad_arg", ep_wd_cohost_splice(0, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("s276_st_1", ep_wd_cohost_stage, 1u);
+		ep_wd_cohost_site = 4u;
+		ep_wd_cohost_req = 1u;
+		ep_wd_cohost_rc = 7u;
+		ep_wd_cohost_stage = 0u;
+		eq("s276_bad_site_tick", ep_wd_service_tick(&g_h7_epwd_mb, 1u, 8u, 0u, 200u, &to_ms, &reset_req), 0u);
+		eq("s276_bad_site_rc", ep_wd_cohost_rc, 0u);
+		eq("s276_bad_site_st", ep_wd_cohost_stage, 1u);
+		eq("s276_bad_site_w0", coh_writes, 0u);
+		ep_wd_cohost_site = 0u;
+
+		/* Stage 2: fired */
+		mb.ep_state = EPWD_ST_FIRED;
+		eq("s276_fired", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("s276_st_2", ep_wd_cohost_stage, 2u);
+		ep_wd_init(&mb, 0u, 100u);
+
+		/* Stage 3: gated */
+		ep_wd_dsp_live_en = 0u;
+		eq("s276_gated", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("s276_st_3", ep_wd_cohost_stage, 3u);
+		ep_wd_dsp_live_en = 1u;
+
+		/* Stage 4: bad hdr (flags==0) */
+		eq("s276_hdr", ep_wd_cohost_splice(&mb, &d, 1u, &g_h7_epwd_cohost_prog, 0x100u, 4u, 200u), 0u);
+		eq("s276_st_4", ep_wd_cohost_stage, 4u);
+
+		/* Stage 5: eprst != 3 */
+		coh_eprst = H7_EPWD_EPRST_HALT;
+		eq("s276_eprst", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("s276_st_5", ep_wd_cohost_stage, 5u);
+		coh_eprst = H7_EPWD_EPRST_RUN;
+
+		/* Stage 6: dirty cave */
+		coh_pram[H7_EPWD_COHOST_P_BASE] = 1u;
+		eq("s276_dirty", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("s276_st_6", ep_wd_cohost_stage, 6u);
+		coh_pram[H7_EPWD_COHOST_P_BASE] = 0u;
+
+		/* Stage 7: bad crc */
+		d.crc32_expected ^= 1u;
+		eq("s276_crc", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
+		eq("s276_st_7", ep_wd_cohost_stage, 7u);
+		d.crc32_expected ^= 1u;
+
+		/* Stage 8: stalled rollback */
+		coh_tick_auto = 0u;
+		eq("s276_stall", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 3u, 200u), 0u);
+		eq("s276_st_8", ep_wd_cohost_stage, 8u);
+
+		/* Stage 9: ok */
+		coh_tick_auto = 1u;
+		eq("s276_ok", ep_wd_cohost_splice(&mb, &d, 1u, &coh_prog, 0x100u, 3u, 200u), 1u);
+		eq("s276_st_9", ep_wd_cohost_stage, 9u);
+
+		/* Restore defaults */
+		ep_wd_set_mmio_hooks(NULL, NULL);
+		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
+		ep_wd_cohost_req = 0u; ep_wd_cohost_rc = 0u; ep_wd_cohost_live = 0u;
+		ep_wd_cohost_stage = 0u; ep_wd_cohost_site = 0u;
+	}
+
 	/* 20. On-demand ep_wd_cohost_req trigger + cave pet target (#763) */
 	{
 		struct h7_epwd_cohost_desc d;
