@@ -26,6 +26,8 @@
     "src/dev/ea_skin.c"
   ],
   "gpu": [
+    "src/texfilter_modes.h",
+    "src/d3d_rs_shadow.h",
     "src/gpu_ctx.c",
     "src/gpu_own.c",
     "src/dev/gpu_pass.c",
