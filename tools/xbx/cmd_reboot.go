@@ -20,11 +20,11 @@ dies early, before the boot guard can act, is not recovered by itself: the drill
 console silent) and needs a power cycle; dev.xbe boots again after it. A reboot is refused while a
 put or get holds the console's job slot (one job at a time).
 The console replies before it goes down; the command exits 0 on that reply. It does not wait for
-the boot (8-15 s): follow it with 'xbx wait' on a fresh hello, or 'xbx link hello' once it is up
+the boot (8-15 s): follow it with 'xbx wait' on a fresh hello, or 'xbx status' once it is up
 (a new boot has a new boot id). Nothing in xbx reboots by itself, and a seat release never does.
 "Console down" (exit 3) is ambiguous: it means no reply to the request, which can be a console that
 never heard it (it did not reboot) or one that rebooted before its reply got out. Check with
-'xbx link hello': a new boot id says it did reboot.
+'xbx status': a new boot id says it did reboot.
 
 Example:
   xbx --ticket 628 reboot

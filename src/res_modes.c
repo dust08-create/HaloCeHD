@@ -161,10 +161,7 @@ static RM_NO_SSE float rm_inset(float s) {
     if (s > 1.01f) {
         return 0.5f - (0.15f / s);
     }
-    if (s >= 0.99f) {
-        return 0.0f;
-    }
-    return 0.45f;
+    return 0.0f;
 }
 
 RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {

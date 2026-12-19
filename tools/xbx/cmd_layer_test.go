@@ -16,6 +16,8 @@ import (
 // Command-layer tests: the real commands (realMain: flags, seat, symbols, exit codes, output) run
 // the real client over loopback against the fake console. Nothing the tests check is stubbed.
 
+var loop = net.IPv4(127, 0, 0, 1)
+
 type cmdEnv struct {
 	t      *testing.T
 	f      *fakeXL
@@ -192,7 +194,7 @@ func TestEveryConsoleCommandNeedsTheSeat(t *testing.T) {
 	for _, args := range [][]string{
 		{"status"}, {"peek", "0x10000"}, {"poke", "0x10000=u8:1"}, {"wait", "frame>=1"}, {"toggle", "camo", "show"}, {"reboot"},
 		{"ls"}, {"rm", "a.bin"}, {"df"}, {"hash", "a.bin"}, {"put", loc, "a.bin"}, {"put", "--dry-run", loc, "a.bin"}, {"get", "a.bin", loc + ".o"},
-		{"ram", "0x10000", "16"}, {"launch"}, {"link", "hello"},
+		{"ram", "0x10000", "16"}, {"launch"},
 	} {
 		e.warns(2, "seat", args...)
 	}
