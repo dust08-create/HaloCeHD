@@ -11,13 +11,10 @@ struct sem_rec { const u8 *part; u32 vb, data, stride, nn, nodes; struct sem_par
 #define SEM_FL_FP     1u                      /* a first-person draw (weapon or arms model): drawn with its own rows (/ 059) */
 #define SEM_FL_ARMS   2u                      /* the arms submission (else the weapon) */
 #define SEM_FL_TR     4u                      /* a transparent draw (shader types 5..10): silhouettes only */
-#define SEM_FL_SIL    8u                      /* the GEAA BUDGET's interior shed: silhouettes and open edges only (sem_lod's crease rule forced) */
 /* , the GEAA DEBUG COLOURS (telem / playtest; release: SDB 0, compiled out): seam_dbg bit 2 (telem `seam set dbg 4`, playtest ini
- * geaa_debug=1) = MAGENTA the records the GEAA budget may shed (eligible: contrast / distance), ORANGE what it sheds (whole records - recorded
- * only to be drawn - and the creases of the interior shed), CYAN a box around a record whose data is not resident (no table / edge VB yet:
- * building, streaming, evicted); bit 3 (dbg 8, geaa_debug=2) = the path tint: GREEN lines drawn by S-HYB, WHITE by S-CPU (BSP: S-CPU). */
-#define SEM_FL_ELIG   0x10000u                /* (debug) the GEAA budget may shed this record */
-#define SEM_FL_DSHED  0x20000u                /* (debug) shed by the budget: recorded only to be drawn ORANGE */
+ * geaa_debug=1) = CYAN a box around a record whose data is not resident (no table / edge VB yet: building, streaming, evicted);
+ * bit 3 (dbg 8, geaa_debug=2) = the path tint: GREEN lines drawn by S-HYB, WHITE by S-CPU (BSP: S-CPU). (#1093: the budget's
+ * MAGENTA/ORANGE shed colours are gone with the shedding.) */
 #define SEM_FL_NORES  0x40000u                /* (debug) its part's data is not resident: the CYAN box */
 #if defined(TELEM) || defined(PLAYTEST)
 #define SDB           (SE_DBG & 12u)
@@ -47,8 +44,8 @@ u32 g_nup[4], seam_mcoff;
 static u32 sem_nseq0, sem_cseq;               /* the upload sequence at this frame's se_model_begin; the previous record's captured upload (0: none) */
 /* the record's priority base is a function of its sphere, the FP / TR bits and the frame's window rows only: the parts of one
  * object (same sphere) compute it once. sem_pk = the last key (sphere words, FP | TR; [4] ~0: none this frame), sem_pbp = its priority
- * | 256 (the weighted branch: contrast + budget follow) | 512 (sem_bsmall), sem_pdd its squared distance (|row 0|^2 and |row 3|^2 of the window rows come from se_nw, set once per window in seam_frame_begin) */
-static u32 sem_pk[5], sem_pbp; static float sem_pdd;
+ * | 256 (the weighted branch: the contrast penalty follows) | 512 (sem_bsmall) (|row 0|^2 and |row 3|^2 of the window rows come from se_nw, set once per window in seam_frame_begin) */
+static u32 sem_pk[5], sem_pbp;
 SE_NI void sems_rows(const float *m, float *o);
 static u32 sem_slot, sem_frame_no, sem_lists;
 u32 seam_rigid_us, seam_rigid_n;
@@ -377,8 +374,7 @@ SE_NI u32 sem_hash(const struct sem_rec *r, u32 *out);
 SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r);
 SE_AI u32 sem_any(void) { return sem_dpool.nblk | sem_nblk; }
 /* the table pool's byte cap: the telem poke seam_pkb (KB), else 1.5 MB when the arena is 6 MB or more, 512 KB on the 2 MB stock arena */
-/* telem seam_sbk 1..99 = ARTIFICIAL MEMORY PRESSURE: the cap is that % of the normal one (the pool trims down to it, sem_trim; the
- * GEAA BUDGET's memory signal / pool eviction counters then show what the pressure costs) */
+/* telem seam_sbk 1..99 = ARTIFICIAL MEMORY PRESSURE: the cap is that % of the normal one (the pool trims down to it, sem_trim) */
 #ifdef TELEM
 SE_NI u32 sem_pcap(void) { u32 c = SE_PKB ? SE_PKB << 10 : se_budget() >= (6u << 20) ? SEM_PBIG : SEM_PSMALL; return seam_sbk && seam_sbk < 100u ? (c / 100u * seam_sbk + 4095u) & ~4095u : c; }
 #else
@@ -551,7 +547,6 @@ SE_NI u32 sem_evict_age(u32 minage)
     if (!q) return 0;
     if (qh) { semh_drop(q); seam_hyc[SH_EVICT]++; seam_rst[SR_EVICT]++; return 1; }
     SC_T(if (q->pri >> 24 & 15u) seam_cst[SC_EVC]++);
-    SB_BT(if (occ_frame_no - q->last < 30u) sb_mhot++);                     /* r1: a table used within 30 frames (telem report; 078c: the trigger is the rebuild cost, sb_rbus) */
     SEM_T(if (q->arb & 2u) { seam_pfc[PF_WASTE]++; q->arb &= 1u; });   /* prefetched, evicted before it was drawn */
     sem_tfree(&q->tab); q->had = 1; q->rfr = occ_frame_no; q->pri = 0;
     q->state = q->disk ? 4u : 0u;
@@ -1150,7 +1145,6 @@ SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)
     want = work && !p->state; aged = want && !sem_pfm && sem_aged(p) && sem_agefr != occ_frame_no;
     if (work && !final && sem_bqdefer && !aged) { sem_bqoffer(p, r); work = 0; }   /* a backlog: the queue decides at the end of recording */
     if (work) {
-        u32 rb0 = sem_buildus;                              /* what rebuilding an EVICTED table costs this frame (the budget's memory signal) */
         if (p->state == 4u) RK(RK_STREAM, sem_stream(p));
         u32 byage = 0;
         if (!p->state && (sem_bok(r, final) || (byage = aged))) {   /* completed synchronously or not started */
@@ -1177,7 +1171,6 @@ SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)
         }
 nobuild:
         if (!final && (p->state == 4u || !p->state) && (s32)(occ_frame_no - p->rfr) >= 0) sem_bqoffer(p, r);   /* (the frame's budget: queued) */
-        if (p->had == 1u) sb_rbus += sem_buildus - rb0;
     }
     if (sem_pfm) { if (work) sem_pfres = p->state == 1u || p->state == 5u ? 1u : 2u; SEM_T(if (sem_pfres == 1u) p->arb |= 2u); }   /* not drawn: no wait */
     else if (want && !p->state) { sem_wmark(p); sem_wn++; }      /* wanted a build, has none: waiting (counted - conversions wait) */
@@ -1327,289 +1320,12 @@ SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)
 #else
 #define SEM_SLOG(w) do { } while (0)
 #endif
-/* ---- the GEAA (SEAM) BUDGET, r1  -------------------------------------------------------------------
- * SEAM is its own adaptive path (it replaced SEAM ADAPTIVE, / the AA menu entry 10 and the governor lever GL_SEAM are gone).
- * r1 : judge the TOTAL frame, not SEAM's own ms - the CPU runs ahead of the GPU, so most SEAM CPU overlaps; shed ONLY while the
- * frame is BELOW the framerate target, and only down to a perceived-quality FLOOR.
- * TRIGGER (sb_frame, seam_frame_begin = before the frame's models are recorded; inputs = gov_frame's numbers of the last frame, gov_pf_*:
- * frame us, CPU busy us, the last GPU span (age <= 32 frames) and the target = the mode's FRAME RATE, 33333 / 16667 us; 0 while
- * inactive: loading / a > 250 ms stall -> the level holds). work = max(CPU busy, GPU span), as the governor's 'limit'.
- *   BELOW TARGET = this frame AND the fast average (1/4) of the frame time > SB_LATE (105%) of the target (the governor's GE_LATE line),
- *   AND the work > SB_WORK (92%, the governor's 'over') - a late frame from pacing alone (vblank quantisation, a hitch) does not shed.
- *   Then, the raise hold (6 frames: the GPU span is 2 late) over and something eligible left: L jumps to the smallest 'next drop' of the
- *   last frame if below it, then + SB_STEP (2). Nothing eligible left = the FLOOR (counted). 078c: memory pressure that costs frame time
- *   (MEMORY PRESSURE below) raises too.
- *   RESTORE: the slow work average (rises 1/4, falls 1/16) < SB_LO (80%, the governor's 'under') of the target: L - 1 every SB_RH (20) frames
- *   x the back-off; nothing affected last frame (a stale level): L = 0 at once; 80..105%: hold. Back-off: a raise within 90 frames of a
- *   restore doubles the restore hold (x 8 max); 300 frames without a raise reset it.
- *   The governor sheds its own levers from 92% (0.5 s windows, before the frame is late); the budget acts only once frames ARE late.
- * WHAT MAY DROP (eligibility; the rest is the FLOOR, never shed): a model record that is not first person, eye-inside or of unknown size,
- *   smaller than SB_PROT (40 = 64 px screen radius), at least 2^(SB_NEAR / 2) = 4 world units (~12 m) away, AND whose contrast penalty
- *   (0..8) + distance class (dcl = log2(distance^2) - SB_NEAR, 0..8: + 1 per x 1.41 of distance) >= SB_ETH (6): a flat-region object
- *   may drop from 4 units, a mid-contrast one (pen 3) from ~11, a high-contrast one (pen 0) only from ~45 units (~140 m).
- *   BSP lines (seam.c sb_line): the same rule with the line midpoint's view depth and the contrast class of its cell (seam_ctr.c sc_bcls).
- * ORDER (likely perceived aliasing, lowest first): key = size priority (16 + 4 log2 px radius; BSP: SB_BSZ 24) - SB_W (2) x pen - SB_WD (1)
- *   x dcl: low contrast, then small, then distant first; per item INTERIOR before SILHOUETTE: the interior (creases) goes at key < L +
- *   SB_IGAP (4), the silhouettes + open edges at key < L (a model record: SHED = not recorded at all - no node copy, table build / stream,
- *   selection or lines; INTERIOR = silhouettes only, SEM_FL_SIL).
- * BSP STAGE: shedding a BSP line saves GPU time only (it is already selected) and its check costs CPU (~25 instructions per line past the
- *   near floor), so the stage joins at a raise while the frame is GPU-bound (fast GPU > CPU average) and stays latched until L is 0 again
- *   (no BSP pop when the bottleneck wobbles). Off: one compare per line.
- * STABILITY (per object, in the 068 instance's spare byte: state 2 bits | hold 6 bits; r10's hold idea): leaving a state needs the key SB_HYS
- *   (1) past the threshold; any change holds the object SB_OH (15) frames (<= 2 changes / s per object); a record that leaves the eligible
- *   set is drawn at once (the floor wins) and held. A new instance starts drawn; without one (no contrast block yet) the rule is stateless.
- *   the changes also draw on a shared change budget (sb_tq: ~0.15 changes per object-second on average, bursts of 24 - see sb_obj).
- *   BSP lines have no state: the level moves at most 2 units per 6 frames / 1 per 20, the cell classes have hysteresis, the stage is latched.
- * Pokes: seam_sbud (EVERY flavour): 0 = on, judged against the governor's target; 1..999999 = on, judged against this target (us: a tuning /
- * test lever, e.g. 25000 at 30 fps makes the budget act); >= 1000000 = OFF. Telem: sbp sbw sbd sbe sbn sbb sbi (seam.c), sbh (object hold),
- * sbr (restore hold), sbt (late %), sbq (work %), sbu (restore %), sbm (memory: rebuild share %, >= 100 off), 078c: sbk (pool cap %), sbgs / sbgu
- * / sbgr (lever band / ramp), gov.c: sbgl (lever late %), sbgo (1 = GEAA first), sbgx (lever steps). Counters seam_sbs[SBS_*] (seam status ->
- * budget). Memory: none new for objects (the instance table); BSP: 2-bit cell classes, 211 B (telem 900 B), bss. */
-/*  MODES (seam_sbud, every flavour): 0 = LEVER MODE (default): the budget is the governor's lever GL_SEAM
- *   (src/gov.c "GEAA BUDGET as a governor lever": order, gates, the probe / judge). Allowed only with ADAPTIVE QUALITY on; off -> level 0 at
- *   once, se_tim 0 (no per-record work), nothing shed. The governor steps gov_lv[GL_SEAM]; each step = one BAND: the target level becomes
- *   max(level, the smallest next drop) + SB_GSTEP (4; telem sbgs) and the level ramps there by SB_STEP per SB_GUPH (2; sbgu) frames; a step
- *   back (a restore, a reverted probe) returns the target to the band's start, the level falls 1 per SB_GRH (2; sbgr) frames. No trigger of
- *   its own: the governor alone judges the frame time (no fight). The per-object rule / floor / hysteresis below are unchanged.
- *   1..999999 = STANDALONE (the r1 per-frame controller above, judged against this target in us; a tuning / test mode: e.g. the owner's
- *   playthrough 'sbud 25000' forces shedding everywhere; the governor's lever is not allowed meanwhile; inactive frames hold). >= 1000000 = OFF.
- * BSP ON CPU-BOUND FRAMES : the stage also joins while CPU-bound, but only once the objects have nothing left to drop (no
- *   eligible record drawn or interior-only last frame): sb_b.boff = the level at the join, the lines see level - boff, so they drop strictly
- *   after the object edges (the lowest BSP keys first: flat, distant creases). The GPU-bound join is unchanged (boff 0: interleaved by key).
- *   Latched like before; off when the level is back to boff. 'Something left' counts a stage that could still join (the floor = none of the three).
- * MEMORY PRESSURE (every flavour): rb = the us the last frame spent rebuilding / re-streaming tables the pool had EVICTED (sem_find,
- *   p->had 1); its share the frame waited for = min(rb, CPU - GPU) (GPU-bound: hidden behind the GPU, 0); smoothed (1/4). Pressure COSTS frame
- *   time = the frame is below the target (this frame and the fast average > SB_LATE) AND that smoothed share >= SB_MPCT (10%; telem sbm:
- *   1..99 %, >= 100 off) of the target. Standalone: a raise even with the work under SB_WORK; lever mode: the frame is counted (gov_sb_memn) and
- *   the governor moves GEAA first in its order. Pressure that does not cost frame time sheds nothing (telem counts it). Telem seam_sbk 1..99
- *   shrinks the pool to that % of its cap (sem_pcap): the artificial-pressure test.
- * Hybrid path : seam_hyb.c seam_hyb_path, called by the governor every window. */
-#define SB_STEP       2u
-#define SB_UPH        6u
-#define SB_HYS        1u
-#define SB_LMAX       64u                     /* the level's cap (the largest key: SB_PROT - 1 or SB_BSZ, + SB_IGAP) */
-u32 seam_sbud;                                /* every flavour (above): a word like seam_tcoff, so tests and the PM can switch it; xbx sets it by symbol */
-#ifdef TELEM
-#define SB_OH         (seam_sbh ? (seam_sbh < 63u ? seam_sbh : 63u) : 15u)
-#define SB_RH         (seam_sbr ? seam_sbr : 20u)
-#define SB_LATE       (seam_sbt ? seam_sbt : 105u)
-#define SB_WORK       (seam_sbq ? seam_sbq : 92u)
-#define SB_LO         (seam_sbu ? seam_sbu : 80u)
-#define SB_MPCT       (seam_sbm ? seam_sbm : 10u)
-#define SB_GSTEP      (seam_sbgs ? (seam_sbgs < 32u ? seam_sbgs : 32u) : 4u)
-#define SB_GUPH       (seam_sbgu ? seam_sbgu : 2u)
-#define SB_GRH        (seam_sbgr ? seam_sbgr : 2u)
-/* counters (the PC reader's list, same order): level now / max, the target, last frame / work us, the fast frame / slow work / fast CPU / fast GPU
- * averages, frames judged, frames below target (late), frames over by memory, floor hits (below target, nothing eligible left), raises,
- * raises by frame time / by memory, restores, the back-off, frames shedding, why (this frame: 1 below target, 2 memory, 4 floor, 8 BSP
- * stage on, 16 GPU-bound, 32 lever mode, 64 the BSP stage joined CPU-bound) and why at the last raise, then per frame + sum: eligible records,
- * floor records, records shed, records interior-shed, BSP eligible lines, BSP crease lines shed, BSP silhouette lines shed; record evaluations,
- * object state changes, evaluations without an instance, hot table evictions (sum), the logic's own cycles (sb_frame / sb_obj / the cell class
- * builds, TSC) and the sb_frame max, last frame's smallest next drop (+ 1000; ~0 = none);
- * 078c: rebuild us last frame / its share the frame waited for (attributable) / that share smoothed / summed / max, pool evictions last frame /
- * summed, frames with pressure that did not cost frame time (no shed), the mode (0 off, 1 lever, 2 standalone; + 16 the lever allowed), the
- * governor's lever level seen, the band target, governor steps seen, the BSP join offset, CPU-bound BSP joins */
-enum { SBS_LV, SBS_LVMAX, SBS_TGT, SBS_FR, SBS_WK, SBS_EF, SBS_ES, SBS_EC, SBS_EG, SBS_FRAMES, SBS_LATEF, SBS_MEMF, SBS_FLOOR, SBS_UP,
-       SBS_UPLATE, SBS_UPMEM, SBS_DN, SBS_BACK, SBS_SHEDF, SBS_WHY, SBS_WHYUP, SBS_ELIG, SBS_ELIGSUM, SBS_FLREC, SBS_FLRECSUM, SBS_OSHED,
-       SBS_OSHEDSUM, SBS_OINT, SBS_OINTSUM, SBS_BELIG, SBS_BELIGSUM, SBS_BINT, SBS_BINTSUM, SBS_BSIL, SBS_BSILSUM, SBS_OBJ, SBS_OCH,
-       SBS_NOINST, SBS_MHOT, SBS_CYF, SBS_CYO, SBS_CYB, SBS_CYFMAX, SBS_KMIN,
-       SBS_RB, SBS_RBA, SBS_RBE, SBS_RBSUM, SBS_RBMAX, SBS_EVF, SBS_EVSUM, SBS_MEMOK, SBS_MODE, SBS_GLV, SBS_GT, SBS_GSTEPS, SBS_BOFF, SBS_BCPU, SBS_N };
-u32 seam_sbs[SBS_N];
-static u32 sb_ecur, sb_flcur, sb_mlast, sb_mev, sb_evl;
-#define SB_T(x)       DET_WORK(x)
-#else
-#define SB_OH         15u
-#define SB_RH         20u
-#define SB_LATE       105u
-#define SB_WORK       92u
-#define SB_LO         80u
-#define SB_MPCT       10u
-#define SB_GSTEP      4u
-#define SB_GUPH       2u
-#define SB_GRH        2u
-#define SB_T(x)       do { } while (0)
-#endif
-u32 seam_sbl;                                 /* the level (every flavour; 61_stats: 'GEAA B<level>' while > 0) */
-static u32 sb_pfn, sb_ef, sb_es, sb_ec, sb_eg, sb_hold, sb_under, sb_back = 1u, sb_since = 999u, sb_quiet, sb_acur, sb_fcur, sb_scur;
-static u32 sb_rbe, sb_gl, sb_gt, sb_glv[16];  /* 078c: rebuild share (smoothed); lever mode: the governor's level seen, the band target, each band's start */
-static s32 sb_kcur = 0x7FFFFFFF;
-/* the distance class of a squared distance (world units^2): 0..8, 255 = near (the floor) */
-SE_AI u32 sb_dcl(float dd)
-{
-    union { float f; u32 u; } q = { .f = dd };
-    u32 e = q.u >> 23;
-    if (e < 127u + SB_NEAR || e >= 255u) return 255u;
-    e -= 127u + SB_NEAR;
-    return e < 8u ? e : 8u;
-}
-/* THE HYBRID PATH HOOK. The governor calls it every window: want = 1 when ADAPTIVE QUALITY is off, the window is CPU-bound and over
- * the target, and SEAM draws - a window the S-HYB path (per-edge test on the GPU, docs/modules/geaa.md) would take with no
- * visual change. S-HYB is not built (only P2 probe, telem): returns 0 = stay on the CPU path. When it exists: switch per part as its
- * edge VB is resident, return 1 while the hybrid path is in use (gov_seam_path = SEAM_PATH_HYB). */
-/* the BSP stage joins (bn: 1 = GPU-bound - interleaved by key; 0 = CPU-bound - only after the objects, at the level lv) */
-SE_NI void sb_bjoin(u32 gpub, u32 oav, u32 lv)
-{
-    if (sb_b.on || SB_BSZ >= 255u) return;
-    if (gpub) { sb_b.on = 1u; sb_b.boff = 0; }
-    else if (!oav) { sb_b.on = 1u; sb_b.boff = lv; SB_T(seam_sbs[SBS_BCPU]++); }
-}
-SE_NI u32 sb_ema4(u32 a, u32 x) { return x > a ? a + (((x - a) + 3u) >> 2) : a - (((a - x) + 3u) >> 2); }   /* rounded away from the average: it reaches x */
-SE_NI void sb_frame(void)
-{
-    u32 T, fr, wk, gpu, cpu, lv = seam_sbl, late, mem = 0, oav = sb_acur, avail, aff = sb_fcur + sb_b.nsh, why = 0, rb = sb_rbus, rba;
-    s32 kb = sb_b.on && sb_b.kmin != 0x7FFFFFFF ? sb_b.kmin + (s32)sb_b.boff : 0x7FFFFFFF, km = sb_kcur < kb ? sb_kcur : kb;
-#ifdef TELEM
-    u32 t0 = rdtsc32(), *c = seam_sbs;
-    { DEV_SCOPE(); u32 ev = seam_rst[SR_EVICT] - sb_evl;
-    sb_evl = seam_rst[SR_EVICT];
-    c[SBS_ELIG] = sb_ecur; c[SBS_ELIGSUM] += sb_ecur; c[SBS_FLREC] = sb_flcur; c[SBS_FLRECSUM] += sb_flcur;
-    c[SBS_OSHED] = sb_scur; c[SBS_OSHEDSUM] += sb_scur; c[SBS_OINT] = sb_fcur - sb_scur; c[SBS_OINTSUM] += sb_fcur - sb_scur;
-    c[SBS_BELIG] = sb_b.lv ? sb_b.elig : 0u; c[SBS_BELIGSUM] += c[SBS_BELIG];
-    c[SBS_BINT] = sb_b.lv ? sb_b.nint : 0u; c[SBS_BINTSUM] += c[SBS_BINT]; c[SBS_BSIL] = sb_b.lv ? sb_b.nsil : 0u; c[SBS_BSILSUM] += c[SBS_BSIL];
-    c[SBS_KMIN] = km == 0x7FFFFFFF ? ~0u : (u32)(km + 1000); c[SBS_MHOT] += sb_mhot; c[SBS_CYB] += sb_bcyc; sb_bcyc = 0;
-    c[SBS_EVF] = ev; c[SBS_EVSUM] += ev; c[SBS_RB] = rb;
-    if (aff) c[SBS_SHEDF]++;
-    sb_mev = sb_mev + (sb_mhot << 4) - ((sb_mev + 7u) >> 3); sb_mlast = sb_mhot; sb_mhot = 0;   /* (x 16 / 8 = 2 x the per-frame rate, smoothed) */
-    sb_ecur = sb_flcur = 0;
-    }
-#endif
-    sb_rbus = 0;
-    sb_kcur = 0x7FFFFFFF; sb_acur = sb_fcur = sb_scur = 0;
-    avail = oav + sb_b.left + (!sb_b.on && SB_BSZ < 255u ? 1u : 0u);      /* (078c: a BSP stage that could still join is something left) */
-    if (!sb_b.lv) { sb_b.left = sb_b.nsh = 0; sb_b.kmin = 0x7FFFFFFF; }
-    se_tim = seam_sbud < 1000000u;
-    if (!se_tim) { seam_sbl = 0; sb_b.on = sb_b.lv = sb_b.boff = 0; sb_ef = sb_es = sb_ec = sb_eg = sb_hold = sb_under = sb_rbe = sb_gl = sb_gt = 0; sb_back = 1u; SB_T(c[SBS_MODE] = 0); goto exp; }   /* (off: every record drawn) */
-    if (!seam_sbud && !(gov_allow & GBIT(GL_SEAM))) {                 /* lever mode, the lever not allowed (ADAPTIVE QUALITY off): nothing shed, no per-record work */
-        lv = 0; sb_gl = sb_gt = 0; sb_b.on = 0; se_tim = 0; sb_hold = sb_under = 0;
-        SB_T(c[SBS_MODE] = 1);
-        goto set;
-    }
-    if (sb_pfn == gov_pf_n) goto out;         /* (no new frame judged: hold) */
-    sb_pfn = gov_pf_n;
-    T = gov_pf_tgt;
-    if (!T) goto out;                         /* (loading / a stall: hold - the standalone target override too) */
-    if (seam_sbud) T = seam_sbud;
-    fr = gov_pf_fr < 1000000u ? gov_pf_fr : 1000000u; cpu = gov_pf_cpu < 1000000u ? gov_pf_cpu : 1000000u;
-    gpu = gov_pf_gage <= 32u && gov_pf_gpu < 1000000u ? gov_pf_gpu : 0u;
-    wk = cpu > gpu ? cpu : gpu;
-    sb_ef = sb_ema4(sb_ef, fr); sb_ec = sb_ema4(sb_ec, cpu); sb_eg = sb_ema4(sb_eg, gpu);
-    sb_es = wk > sb_es ? sb_es + ((wk - sb_es + 3u) >> 2) : sb_es - ((sb_es - wk + 15u) >> 4);
-    rba = cpu > gpu ? cpu - gpu : 0u; if (rba > rb) rba = rb;               /* (078c: the rebuild time the frame waited for) */
-    sb_rbe = sb_ema4(sb_rbe, rba);
-    if (sb_hold) sb_hold--;
-    if (sb_since < 999u) sb_since++;
-    if (++sb_quiet > 300u) sb_back = 1u;
-    late = fr * 100u > T * SB_LATE && sb_ef * 100u > T * SB_LATE;
-    mem = late && SB_MPCT < 100u && sb_rbe * 100u >= T * SB_MPCT;          /* (078c: pool pressure that COSTS frame time) */
-    SB_T(c[SBS_RBA] = rba; c[SBS_RBE] = sb_rbe; c[SBS_RBSUM] += rba; if (rba > c[SBS_RBMAX]) c[SBS_RBMAX] = rba;
-         if (!late && SB_MPCT < 100u && sb_rbe * 100u >= T * SB_MPCT) c[SBS_MEMOK]++);
-    late = late && wk * 100u > T * SB_WORK;
-    why = (late ? 1u : 0u) | (mem ? 2u : 0u) | (sb_eg > sb_ec ? 16u : 0u);
-    if (!seam_sbud) {                                                 /* ---- lever mode: the governor's band, ramped ---- */
-        u32 g = gov_lv[GL_SEAM] < 15u ? gov_lv[GL_SEAM] : 15u;
-        why |= 32u;
-        if (mem) { gov_sb_memn++; SB_T(seam_sbs[SBS_MEMF]++); }
-        if (late) SB_T(seam_sbs[SBS_LATEF]++);
-        while (sb_gl < g) {                                           /* a governor step: the next band */
-            u32 b = sb_gt > lv ? sb_gt : lv;
-            if (km != 0x7FFFFFFF && km > (s32)b) b = (u32)km;
-            sb_glv[sb_gl++] = sb_gt;
-            sb_bjoin(gov_last_bn == GR_GPU, oav, b);
-            sb_gt = b + SB_GSTEP; if (sb_gt > SB_LMAX) sb_gt = SB_LMAX;
-            SB_T(seam_sbs[SBS_GSTEPS]++; seam_sbs[SBS_UP]++; if (mem) seam_sbs[SBS_UPMEM]++; else seam_sbs[SBS_UPLATE]++; seam_sbs[SBS_WHYUP] = why | (sb_b.on ? 8u : 0u));
-        }
-        if (sb_gl > g) { sb_gl = g; sb_gt = sb_glv[g]; SB_T(seam_sbs[SBS_DN]++); }   /* (a restore / a reverted probe: back to the band's start) */
-        if (lv < sb_gt) {
-            if (km != 0x7FFFFFFF && km > (s32)lv && km < (s32)sb_gt) lv = (u32)km;    /* (free: nothing drops before the next drop) */
-            if (!sb_hold) { lv += SB_STEP; if (lv > sb_gt) lv = sb_gt; sb_hold = SB_GUPH; }
-            sb_under = 0;
-        } else if (lv > sb_gt) { if (++sb_under >= SB_GRH) { lv--; sb_under = 0; } }
-        else sb_under = 0;
-        if (late && !avail) { why |= 4u; SB_T(seam_sbs[SBS_FLOOR]++); }
-        SB_T(c[SBS_MODE] = 17);
-    } else {                                                          /* ---- standalone (the r1 controller; tuning / tests) ---- */
-        if (late || mem) {
-            sb_under = 0;
-            SB_T(if (late) seam_sbs[SBS_LATEF]++; if (mem) seam_sbs[SBS_MEMF]++);
-            if (!avail) { why |= 4u; SB_T(seam_sbs[SBS_FLOOR]++); }                      /* (the floor: nothing eligible left to shed) */
-            else if (!sb_hold) {
-                if (km < 0) km = 0;
-                if (km != 0x7FFFFFFF && lv < (u32)km) lv = (u32)km;
-                sb_bjoin(sb_eg > sb_ec, oav, lv);                                         /* (GPU-bound: the BSP stage joins; CPU-bound: after the objects) */
-                lv += SB_STEP; if (lv > SB_LMAX) lv = SB_LMAX;
-                sb_hold = SB_UPH; sb_quiet = 0;
-                if (sb_since < 90u) { if (sb_back < 8u) sb_back <<= 1; sb_since = 999u; }   /* (once per restore that came back) */
-                SB_T(seam_sbs[SBS_UP]++; if (late) seam_sbs[SBS_UPLATE]++; else seam_sbs[SBS_UPMEM]++; seam_sbs[SBS_WHYUP] = why | (sb_b.on ? 8u : 0u) | (sb_b.boff ? 64u : 0u));
-            }
-        } else if (sb_es * 100u < T * SB_LO && lv) {
-            if (!aff) { lv = 0; sb_under = 0; SB_T(seam_sbs[SBS_DN]++); }                 /* (nothing at the cut: a stale level) */
-            else if (++sb_under >= SB_RH * sb_back) { lv--; sb_under = 0; sb_since = 0; SB_T(seam_sbs[SBS_DN]++); }
-        } else sb_under = 0;
-        SB_T(c[SBS_MODE] = 2);
-    }
-    DET_WORK(c[SBS_TGT] = T; c[SBS_FR] = fr; c[SBS_WK] = wk; c[SBS_FRAMES]++);
-set:
-    seam_sbl = lv;
-out:
-    if (!seam_sbl || seam_sbl < sb_b.boff) sb_b.on = sb_b.boff = 0;  /* (the stage's own level back below 0: off; a CPU-bound join starts at 0) */
-    sb_b.lv = sb_b.on ? seam_sbl - sb_b.boff : 0u;
-    sb_b.near = SB_NEAR; sb_b.eth = SB_ETH; sb_b.wc = SB_W; sb_b.wd = SB_WD; sb_b.base = SB_BSZ; sb_b.g = SB_IGAP;
-    sb_b.ok = sb_bvalid && sc_ok && occ_frame_no - sc_rdf <= SC_STALE;
-#ifdef TELEM
-    { DEV_SCOPE();
-    c[SBS_LV] = seam_sbl; if (seam_sbl > c[SBS_LVMAX]) c[SBS_LVMAX] = seam_sbl;
-    c[SBS_EF] = sb_ef; c[SBS_ES] = sb_es; c[SBS_EC] = sb_ec; c[SBS_EG] = sb_eg; c[SBS_BACK] = sb_back; c[SBS_WHY] = why | (sb_b.on ? 8u : 0u) | (sb_b.boff ? 64u : 0u);
-    c[SBS_GLV] = sb_gl; c[SBS_GT] = sb_gt; c[SBS_BOFF] = sb_b.boff;
-    t0 = rdtsc32() - t0; c[SBS_CYF] += t0; if (t0 > c[SBS_CYFMAX]) c[SBS_CYFMAX] = t0;
-    }
-#endif
-exp:
-    gov_sb_fn = gov_pf_n;                                             /* (078c: what the governor's lever reads) */
-    gov_sb_left = (oav ? 1u : 0u) | (sb_b.lv && sb_b.left ? 2u : 0u) | (!sb_b.on && SB_BSZ < 255u ? 4u : 0u);
-}
-/* one weighted record (sem_record): sz = its size priority (before the contrast), pen = its contrast penalty, dcl = its distance class
- * (sb_dcl; 255 near); the 068 instance in sc_li. Returns 0 draw, 1 silhouettes only, 2 shed. */
-static u32 sb_elg;                            /* (debug colours): the last sb_obj record was eligible (not the floor) */
-/* (HW 120 battle1, AQ on: 0.651 state changes per object-second vs the 068 target 0.2; the 15-frame hold alone allows 2 / s): a
- * CHANGE BUDGET shared by the objects - a token bucket of state changes (x 1024), + SB_TQE per eligible evaluation (0.0049 changes = <= 0.15 per
- * object-second at 30 evaluations / s), at most SB_TCAP changes banked: a governor band step still sheds its objects at once (the budget's
- * response), only a level that keeps moving (probes / reverts, keys drifting across the cut on a pan) runs dry and the states hold. Never
- * blocked: the floor (an object that came near / rose in contrast is drawn at once) and the level back at 0 (everything drawn again). */
-#define SB_TQE        5u
-#define SB_TCAP       (24u << 10)
-static s32 sb_tq = (s32)SB_TCAP;               /* (a floor change may take it below 0: it pays back before the next budget change) */
-SE_NI u32 sb_obj(u32 sz, u32 pen, u32 dcl)
-{
-    struct sc_in *e = sc_li;
-    u32 lv = seam_sbl, g = SB_IGAP, key, st = e ? e->spare & 3u : 0u, h = e ? e->spare >> 2 : 0u, t;
-    s32 nx;
-#ifdef TELEM
-    u32 t0 = rdtsc32();
-#endif
-    if (h) h--;
-    sb_elg = 0;
-    if (sz >= SB_PROT || dcl > 8u || pen + dcl < SB_ETH) {            /* the FLOOR: never shed (near, large on screen, or not eligible) */
-        SB_T(sb_flcur++);
-        if (e) { if (st) { h = SB_OH; sb_tq -= 1024; SB_T(seam_sbs[SBS_OCH]++); } e->spare = (u8)(h << 2); }   /* (it was shed: drawn at once, then held) */
-        t = 0; goto done;
-    }
-    SB_T(sb_ecur++); sb_elg = 1;
-    t = SB_W * pen + SB_WD * dcl; key = sz > t ? sz - t : 0u;
-    if (!lv) t = 0;
-    else if (st == 2u) t = key < lv + SB_HYS ? 2u : key < lv + g + SB_HYS ? 1u : 0u;
-    else if (st == 1u) t = key < lv ? 2u : key < lv + g + SB_HYS ? 1u : 0u;
-    else t = key < lv ? 2u : key < lv + g ? 1u : 0u;
-    if (e) {
-        if ((sb_tq += (s32)SB_TQE) > (s32)SB_TCAP) sb_tq = (s32)SB_TCAP;   /* (the change budget refills per eligible evaluation) */
-        if (t != st) { if (h || (lv && sb_tq < 1024)) t = st; else { h = SB_OH; sb_tq -= 1024; SB_T(seam_sbs[SBS_OCH]++); } }   /* (the change budget) */
-        e->spare = (u8)(t | h << 2);
-    } else SB_T(seam_sbs[SBS_NOINST]++);
-    if (t < 2u) { sb_acur++; nx = (s32)key - (t ? 0 : (s32)g); if (nx < sb_kcur) sb_kcur = nx; }   /* (something left: the level its next drop needs) */
-    if (t) { sb_fcur++; if (t == 2u) sb_scur++; }
-done:
-    SB_T(seam_sbs[SBS_OBJ]++; seam_sbs[SBS_CYO] += rdtsc32() - t0);
-    return t;
-}
+/* #1093 Phase 1: the legacy GEAA adaptive shedding (the GEAA BUDGET: sb_frame / sb_obj / seam_sbl / seam_sbud / seam_sbs and
+ * the governor lever GL_SEAM's GK_SB kind) is removed. GEAA records and BSP lines are no longer shed by a budget level; the
+ * contrast-weighted priority (sc_pen -> sem_bpri, seam_ctr.c) stays for the model budget order / build queue / eviction, and
+ * the S-HYB offload hooks (seam_hyb_path / seam_hyb_pend / gov_seam_*, gov.c + seam_hyb.c) are untouched. GL_SEAM remains a
+ * GK_NONE reserved slot (max 0) so GL_N == 8 and the TL_VER 5 wire layout stay intact. Phase 2 (seam_ctr.c contrast removal)
+ * is a separate PR. */
 /* a record's shader rule (shared by sem_record and the prefetch, seam_pf.c): 0 = recorded, *am = the build's base map (0 none,
  * ~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident */
 SE_NI u32 sem_shk(const u8 *shader, u32 fl, u32 *am)
@@ -1659,7 +1375,7 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
     se_cpy32((u32 *)r->sph, ctx + 0xACu / 4u, 4u);
     sem_bamap = am; sem_bsh = shader; sem_bctx = (const float *)ctx + 0xBCu / 4u; sem_bfail = 0;   /* the build's alpha filter */
     {   /* the build priority: screen radius ~ r / distance x cot(half fov) x half the width (640: the size class only) */
-        u32 sz, sb, pk4 = fl & (SEM_FL_FP | SEM_FL_TR);
+        u32 pk4 = fl & (SEM_FL_FP | SEM_FL_TR);
         if (sem_pk[4] != pk4 || sem_pk[0] != ctx[0xACu / 4u] || sem_pk[1] != ctx[0xB0u / 4u] || sem_pk[2] != ctx[0xB4u / 4u] || sem_pk[3] != ctx[0xB8u / 4u]) {
             float d[3], dd, rr = r->sph[3], k = SE_LODA * (1.0f / 640.0f), n0 = se_nw[0], n3 = se_nw[1]; u32 bp;   /* (computed once per sphere and FP / TR - the object's parts reuse it) */
             d[0] = r->sph[0] - se_cam[0]; d[1] = r->sph[1] - se_cam[1]; d[2] = r->sph[2] - se_cam[2]; dd = se_dot3(d, d);
@@ -1674,24 +1390,17 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
                 bp |= 256u;                                    /* (weighted: the contrast penalty and the budget below) */
             }
             if (!(fl & SEM_FL_FP) && rr > 0.0f && dd > rr * rr && rr * rr * n0 < k * k * dd * n3) bp |= 512u;   /* (sem_bsmall) */
-            sem_pbp = bp; sem_pdd = dd; se_cpy32(sem_pk, ctx + 0xACu / 4u, 4u); sem_pk[4] = pk4;
+            sem_pbp = bp; se_cpy32(sem_pk, ctx + 0xACu / 4u, 4u); sem_pk[4] = pk4;
         }
         sem_bsmall = sem_pbp >> 9; sem_bpri = sem_pbp & 255u;
         sem_bpen = 0;
         if (sem_pbp & 256u) {
-            sz = sem_bpri;
             sem_bpen = sc_pen(r->sph, part, ctx[0], sem_bpri);   /* the contrast weight (seam_ctr.c; the instance = part + the object's node array) */
             sem_bpri = sem_bpri > sem_bpen ? sem_bpri - sem_bpen : 1u;
             r->fl |= sem_bpen << 4;
-            if (se_tim && (sb = sb_obj(sz, sem_bpen, sb_dcl(sem_pdd))) != 0u) {   /* the GEAA BUDGET (above): shed = not recorded (no copy, build or lines) */
-                if (sb == 2u) { if (!SDB_CLS) return; r->fl |= SEM_FL_DSHED; }   /* (debug: recorded, drawn ORANGE) */
-                else r->fl |= SEM_FL_SIL;
-            }
-            if (SDB_CLS && se_tim && sb_elg) r->fl |= SEM_FL_ELIG;
         }
         r->stride |= sem_bpri << 8 | (fl & SEM_FL_FP ? 0xFFu : (((u32)g_sem_datum >> 2) * 0x9E3779B1u) >> 24) << 16;   /* (first person: no object - a constant, else the stale datum of whatever was drawn last changed its lists' key every frame) */   /* (+ a hash of the object: the test-list cache's instances) */
     }
-    DEV_SCOPE_IF(SDB_CLS && (r->fl & SEM_FL_DSHED));  /* extra records release would have shed */
     r->model = sem_find(r, 0);
 #if defined(DETCTR) || (!defined(TELEM) && !defined(PLAYTEST))   /* (#796: the CYAN box round a record without data is a --det-ctr build's; release keeps this line, compiled out by SDB 0, so its bytes stay as they were) */
     if (SDB_CLS && !r->model && sem_lastp && (!sem_lastp->state || sem_lastp->state >= 4u)) r->fl |= SEM_FL_NORES;   /* (debug: CYAN) */
@@ -1864,13 +1573,13 @@ SE_AI u32 sem_oc(const struct se_fr *f, const u8 *vd, u32 id, u32 stamp, se_v4 *
  * skipped; S-CPU skinned: the batches' interior tails skipped); L2 (< LODB) + the length cut x 2; L3 (< LODD) nothing (sem_lnone: the caller
  * skips the part / node). Every cut is a skipped range or a prefix. HYSTERESIS +-10 %: a part keeps its last level (p->lvl, keyed by the
  * object hash ^ node, p->lvk) until px leaves the band (coarser under 0.9 x a threshold, finer from 1.1 x); another key: no hysteresis. */
-static float sem_ppu; static u32 sem_lsil, sem_lq, sem_fsil, sem_lnone;   /* sem_fsil : the record is the budget's interior shed (SEM_FL_SIL) */
+static float sem_ppu; static u32 sem_lsil, sem_lq, sem_lnone;
 SE_NI u32 sem_lvl(float px) { return (px < SE_LODA) + (px < SE_LODB) + (px < SE_LODD); }
 SE_NI void sem_lod(const struct sem_part *cp, float r, u32 key)
 {
     struct sem_part *p = (struct sem_part *)cp;           /* (the level memory is runtime state of the part) */
     float px = r * sem_ppu, q; u32 L, P = p->lvl;
-    sem_lsil = sem_fsil; sem_lq = 0; sem_lnone = 0;
+    sem_lsil = 0; sem_lq = 0; sem_lnone = 0;
     if (!(sem_ppu > 0.0f) || !(r > 0.0f)) return;
     L = sem_lvl(px); key &= 255u;
     if ((P ^ 0x80u) < 4u && p->lvk == key && L != (P & 3u))   /* (another level than last time: only once px left the +-10 % band; thresholds
@@ -2238,7 +1947,7 @@ SE_NI void seh_end(u32 us, u32 uk, u32 tus)
     seh_f[SW_FRAME] = occ_frame_no; seh_f[SW_US] = tot; seh_f[SW_RIG] = us; seh_f[SW_SKN] = uk; seh_f[SW_REC] = pf_rec_cyc() / tus;
     seh_f[SW_BQ] /= tus; seh_f[SW_FIT] /= tus; seh_f[SW_KSET] /= tus; seh_f[SW_SEGUS] /= tus;
     seh_f[SW_RSEL] = sem_cys / tus; seh_f[SW_RDRAW] = sem_cyd / tus; seh_f[SW_KSEL] = sems_cys / tus; seh_f[SW_KDRAW] = sems_cyd / tus;
-    seh_f[SW_BUILD] = sem_buildus; seh_f[SW_NREC] = sem_frame ? sem_frame->n : 0u; seh_f[SW_STEP] = seam_sbl | se_srcmask << 8; seh_f[SW_SLACK] = gov_slack_us;
+    seh_f[SW_BUILD] = sem_buildus; seh_f[SW_NREC] = sem_frame ? sem_frame->n : 0u; seh_f[SW_STEP] = se_srcmask << 8;   /* (SW_STEP layout kept: the low byte was the budget level, now 0) */ seh_f[SW_SLACK] = gov_slack_us;
     if (tot >= SEH_SPIKE) {
         seam_hst[SEH_SPK]++; q = seam_hst + SEH_RING + 8u * (seam_hst[SEH_RW]++ & 7u);
         q[0] = seh_f[SW_FRAME]; q[1] = us; q[2] = uk; q[3] = seh_f[SW_SEGUS];
@@ -2424,7 +2133,6 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
         if (n >= cap) { if (lim > 255u) lim = pi; if (i > lim) continue; }   /* (the cap cuts Halo's order where it did: deferred records before it still draw) */
         pi = i;
         const struct sem_rec *r = &sem_frame->rec[i]; const struct sem_part *p = r->model; const struct se_fr *w = world;
-        DEV_SCOPE_IF(SDB_CLS && (r->fl & SEM_FL_DSHED));
         u32 fp = r->fl & SEM_FL_FP;
         if (bud && ii && se_tsc() - tb > bud) {       /* the budget ran out: the rest (the smallest on screen) is not drawn this frame */
             for (; ii < sem_frame->n; ii++) { p = sem_frame->rec[ord[ii]].model; if (p && p->state == 1u && p->tab) seam_rst[SR_SHED]++; SEM_T(seam_skip++); }
@@ -2451,12 +2159,10 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             continue;
         }
         sem_tr = r->fl & SEM_FL_TR;                   /* silhouettes only (sem_select / sems_select) */
-        sem_fsil = (r->fl & SEM_FL_SIL) ? 1u : 0u;    /* the budget's interior shed (sem_lod) */
 #if defined(TELEM) || defined(PLAYTEST)
         if (SDB) { DEV_SCOPE();                                    /* the record's debug colour (ORANGE shed > MAGENTA eligible > the path tint) */
-            u32 col = (r->fl & SEM_FL_DSHED) ? SDB_ORANGE : (r->fl & SEM_FL_ELIG) ? SDB_MAGENTA : SDB_TINT ? (hy ? SDB_GREEN : SDB_WHITE) : 1u;
+            u32 col = SDB_TINT ? (hy ? SDB_GREEN : SDB_WHITE) : 1u;
             sc_dcol(col); se_dc1 = col; se_dc2 = 0; sdb_hcr = 0;
-            if (SDB_CLS && sem_fsil) { if (hy) sdb_hcr = 1; else { sem_fsil = 0; se_dc2 = SDB_ORANGE; } }   /* (the interior shed: its creases ORANGE) */
         }
 #endif
 #ifdef DETCTR
@@ -2525,7 +2231,6 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
             if (hy) {                                 /* S-HYB: one constant upload + <= 4 draws */
                 semh_fc[4]++; semh_fc[5] += semh_node(p, &f, node, &vs, 0);
 #if defined(TELEM) || defined(PLAYTEST)
-                if (SDB && sdb_hcr) { DEV_SCOPE(); sc_dcol(SDB_ORANGE); semh_node(p, &f, node, &vs, 1); sc_dcol(se_dc1); }   /* (debug: the interior shed's creases) */
 #endif
                 continue;
             }

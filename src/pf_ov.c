@@ -175,7 +175,6 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         if (!g_seam_menu) d = pf_put(d, "NO AA");           /* 1 sample (or 0 = none) */
         else {                                              /* GEAA on (the menu's, also at lever step 7); SKIP = it did not draw since the last refresh */
             d = pf_put(d, adv ? "GEAA" : "GEAA SKIP");
-            if (seam_sbl) d = ov_sl(d, " B", seam_sbl);     /* GEAA budget cut: 'GEAA B<level>' */
             if (adv && seam_part) d = pf_put(d, " PARTIAL");   /* the live set is an incremental (fallback) one, not the BSP precompute */
 #ifdef OV_DETAIL
             ov_gg_us = (adv && seam_gpu_n) ? seam_gpu_us / seam_gpu_n : 0xFFFFFFFFu;

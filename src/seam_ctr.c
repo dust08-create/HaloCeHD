@@ -1,8 +1,8 @@
 /* seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
  * seam_model.c, every flavour).
  *
- * Why: when SEAM must drop model edges (the table pool's eviction, the build / stream queue, the optional model CPU budget, the
- * GEAA BUDGET's shed order - ; until then the governor's SEAM ADAPTIVE screen-size cuts) it dropped the smallest on screen first. A jaggy is visible only where there is luma
+ * Why: when SEAM must drop model edges (the table pool's eviction, the build / stream queue, the optional model CPU budget)
+ * it dropped the smallest on screen first. A jaggy is visible only where there is luma
  * contrast across the edge, so the size priority is now weighted by the local contrast around the object.
  *
  * Default : HIER in every flavour, including release. Its coarse grid is CHEAP: one quad into a
@@ -32,9 +32,7 @@
  * (= two halvings of the screen radius: a flat-region object ranks like one 4 x smaller; never below 1). pri -= pen. So:
  *   - the model budget order (sem_draw, SEM_OKEY), the build / stream queue (sem_bqoffer) and the eviction age (sem_evict: p->pri) see
  *     the weighted priority; p->pri keeps pen in bits 24..27 (sem_evict masks them; counted: evictions of penalised tables);
- *   - GEAA BUDGET (seam_model.c sb_obj; r1): the pen + the distance class decide whether a record may be shed at all, the key
- *     = the size priority - 2 x pen - the distance class orders it (counter SC_GOV stays 0). Its BSP
- *     stage reads the L0 grid through 2-bit cell classes (sc_bcls).
+ *   (#1093 Phase 1 removed the GEAA BUDGET shedding that also read pen / the L0 cell classes; Phase 2 removes this service.)
  * Bound: a weight never raises a priority and lowers it by at most PMAX steps; a first-person record is never weighted.
  *
  * Telem: seam_ctr bits 24..26 select CHEAP (0), QUALITY (1, also legacy bit 3), MEDIUM (2), QUALITY4 (4), HIER (5, default),
@@ -352,33 +350,6 @@ SE_NI void sc_copy(u32 n)
     u32 e = sc_min(sc_row + n, sc_gh);
     while (sc_row < e) sc_copy1(sc_min(e - sc_row, sc_rpf));
 }
-/* r1: the class of a cell's L0 contrast for the GEAA BUDGET's BSP stage (seam.c sb_line: penalty sb_bpen = 0 / 2 / 5 / 8, close to
- * sc_pen's quadratic curve at the class middles) */
-SE_AI u32 sc_bc(u32 c) { return c >= 20u ? 0u : c >= 13u ? 1u : c >= 8u ? 2u : 3u; }
-/* the classes of the whole L0 grid (2 bits per cell), with hysteresis: a cell moves to another class only when its contrast is 2 units past
- * the boundary (a cell hovering on a boundary keeps its class: no BSP line flicker from grid noise); a new grid size starts fresh */
-SE_NI void sc_bcls(void)
-{
-    const u8 *c0 = (const u8 *)sc_cb;
-    u32 k, n = sc_gw * sc_gh, re = !sb_bvalid || sb_b.bw != sc_gw || sb_b.bh != sc_gh, o, t, c;
-#ifdef TELEM
-    u32 t0 = rdtsc32();
-#endif
-    if (n > 4u * SB_BCN) { sb_bvalid = 0; return; }
-    for (k = 0; k < n; k++) {
-        u8 *b = sb_bcl + (k >> 2); u32 sh = (k & 3u) << 1;
-        c = c0[k]; t = sc_bc(c);
-        if (!re) {
-            o = *b >> sh & 3u;
-            if (t != o && sc_bc(t > o ? c + 2u : c > 2u ? c - 2u : 0u) == o) t = o;   /* (lower contrast = a higher class: test 2 units back toward the old one) */
-        }
-        *b = (u8)((*b & ~(3u << sh)) | t << sh);
-    }
-    sb_b.bw = sc_gw; sb_b.bh = sc_gh; sb_b.fw = (float)sc_gw; sb_b.fh = (float)sc_gh; sb_bvalid = 1; sb_bgen++;
-#ifdef TELEM
-    sb_bcyc += rdtsc32() - t0;
-#endif
-}
 /* the levels from L0 (MMX for L1; L2 / L3 scalar): mean / max of 2 x 2 (an odd last row / column repeats); mean = avg(avg(column 0),
  * avg(column 1)), avg(p, q) = (p + q + 1) >> 1 */
 SE_HOT SE_NI void sc_build(void)
@@ -419,7 +390,6 @@ SE_HOT SE_NI void sc_build(void)
     sc_srcf = sc_isf; se_cp3(sc_gpos, sc_ipos);
 #endif
     se_cpy32((u32 *)sc_grow, (const u32 *)sc_irow, 12u); sc_grn[0] = sc_irn[0]; sc_grn[1] = sc_irn[1];   /* (the grid's frame) */
-    if (sb_b.on) sc_bcls(); else sb_bvalid = 0;                       /* r1: the GEAA BUDGET's BSP cell classes (only while its BSP stage runs) */
 }
 /* the whole target at once (exported for the tests; nothing pending afterwards) */
 /* the tests: set the mode's dims without the GPU (m 0 / 1). No caller in any flavour (#796: kept as it is: release holds this 1-byte stub; part 3 survey) */
@@ -855,7 +825,7 @@ SE_NI struct sc_in *sc_inst(u32 key, u32 *fresh)
     for (k = 1; k < 14u; k++) { struct sc_in *e = b + k; if (o->key && (!e->key || (u16)(occ_frame_no - e->fr) > (u16)(occ_frame_no - o->fr))) o = e; }   /* (an empty entry, else the oldest: only on a miss) */
     SC_T(if (o->key) { seam_cst[SC_IEVC]++; if ((u16)(occ_frame_no - o->fr) <= 1u) seam_cst[SC_ITHR]++; });
     *fresh = 1u;
-    o->key = key; o->ema = 255u; o->pen = 0; o->hold = 0; o->fhold = 0; o->refw = 0; o->lastc = 255u; o->peak = 255u; o->rfr = (u16)(occ_frame_no - 1000u); o->spare = 0;   /* (keep lines; the budget's state = drawn, no hold) */
+    o->key = key; o->ema = 255u; o->pen = 0; o->hold = 0; o->fhold = 0; o->refw = 0; o->lastc = 255u; o->peak = 255u; o->rfr = (u16)(occ_frame_no - 1000u); o->spare = 0;
     o->fr = (u16)occ_frame_no;
     return o;
 }
@@ -944,8 +914,6 @@ SE_NI void sc_fsave(struct sc_in *e, const float *s, u32 w, u32 pen, u32 pmax, u
 }
 
 #endif
-static struct sc_in *sc_li;                  /* the instance sc_pen used last (0: none - weighting / the service off, no block yet): the
-                                              * GEAA BUDGET keeps its per-object shed state in the instance's spare byte (seam_model.c sb_obj) */
 SE_NI u32 sc_pen(const float *s, const u8 *part, u32 objn, u32 pri)
 {
     float c[3], iw, hu, hv, cu, cv;
@@ -956,10 +924,9 @@ SE_NI u32 sc_pen(const float *s, const u8 *part, u32 objn, u32 pri)
 #endif
     u32 key = (u32)part ^ objn * 0x9E3779B1u;
     SC_T(sc_flip = 0);
-    sc_li = 0;
     if (!sc_cb) return 0;
-    if (SC_CTR & 3u) { if (se_tim) sc_li = sc_inst(key, &fresh); return 0; }   /* (weighting / service off - the budget still needs the instance) */
-    e = sc_li = sc_inst(key, &fresh); old = e->pen;
+    if (SC_CTR & 3u) return 0;                /* (weighting / service off) */
+    e = sc_inst(key, &fresh); old = e->pen;
     if (fresh > 1u) return old;                                       /* (one reading per instance and frame) */
 #ifdef DETCTR
     seam_cfresh[CF_RECN]++;
