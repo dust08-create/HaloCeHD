@@ -124,16 +124,9 @@ popts_update:
 ; live A/B slots (2 since ): BACK+RIGHT, BACK+LEFT -> (on/off byte, overlay name). Point them at the
 ; feature under test in each build (0 = unused). The FPS line shows 'R:name ON/OFF L:name ON/OFF'.
 ALIGN 4
-%ifdef DETCTR                                 ; (#796: the contrast mode switch is a --det-ctr build's; a normal dev build has the playtest slots)
-ab_slots:     dd OCC_seam_ctr_rb, OCC_seam_ctr_lbl ; BACK+RIGHT  cycle the SEAM contrast mode (C resets the byte; the name is C's)
-              dd OCC_seam_ctr_lb, s_ab_outl   ; BACK+LEFT   magenta outlines on SEAM objects ranked down by contrast (PC sets OCC_telem_play_on / _rec_on by symbol)
-%else
-ab_slots:     dd 0, 0                       ; BACK+RIGHT unused
+ab_slots:     dd 0, 0                       ; BACK+RIGHT unused (#1093 Phase 2: the contrast mode switch is gone)
               dd g_gov_en, s_ab_gov           ; BACK+LEFT   governor on / off (every lever at 0)
-%endif                                        ; (no BACK+L3 TELEM toggle, no slots 3 / 4: the PC starts / stops capture with its commands, telem_on by symbol)
-%ifdef DETCTR
-s_ab_outl:    db 'OUTLINE', 0                 ; (--det-ctr only: release asm unchanged)
-%endif
+                                              ; (no BACK+L3 TELEM toggle, no slots 3 / 4: the PC starts / stops capture with its commands, telem_on by symbol)
 s_ab_gov:     db 'GOV', 0
 POPT_ALL    equ 0xFE                          ; every PERF OPT (LSC, SKY, AT, CONE, LTRI, GOV; 0x01 CLR gone with #592, 0x20 unused since )
 POPT_ALWAYS equ 0x5E                          ; governor LSC SKY AT CONE LTRI (no visual change; SHD 0x20 gone)

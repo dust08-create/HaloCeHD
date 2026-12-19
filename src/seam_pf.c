@@ -74,7 +74,7 @@ PF_CO u32 sem_pfpart(const u8 *part, const u8 *sh, u32 cl, const float *sc)
         !(vb = *(const u32 *)(part + 0x64)) || !se_readable(vb, 12u)) return 0;
     r.part = part; r.vb = vb; r.data = *(const u32 *)(vb + 4u) & 0x7FFFFFFFu;
     if (!r.data || r.data >= 0x8000000u) return 0;
-    sem_bamap = am; sem_bsh = sh; sem_bctx = sc; sem_bfail = 0; sem_bsmall = 0; sem_bpri = cl; sem_bpen = 0;
+    sem_bamap = am; sem_bsh = sh; sem_bctx = sc; sem_bfail = 0; sem_bsmall = 0; sem_bpri = cl;
     sem_pfres = 0; sem_pfm = cl; p = sem_find(&r, 1); sem_pfm = 0;
     SEM_T(if (p && sem_pfres == 1u) seam_pfc[p->state == 5u ? PF_STREAM : PF_BUILD]++);
     return p ? sem_pfres : 0u;

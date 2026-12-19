@@ -66,7 +66,7 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x600..0x62F  GSPAN governor spans   GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;   0x630..0x63F  free
 ;   0x640..0x66F  GSPAN AA1 spans     GSPAN_AA1_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
-;                 (ids 0..4 SEAM src/seam.c: id 4 the whole pass, metered while a stats overlay is on, ; 5 / 6 burst.c; 7 the SEAM contrast downsample, telem, )
+;                 (ids 0..4 SEAM src/seam.c: id 4 the whole pass, metered while a stats overlay is on, ; 5 / 6 burst.c; 7 reserved (was the SEAM contrast downsample), )
 ;   0x670..0x675  T0D2 end-of-frame fence probes (telem, , src/dev/t0d.c): 0x670 + set*2 + k, set = frame mod 3,
 ;                 k 0 = gm_post, 1 = right after Present
 ;   0x676..0x67F  free
@@ -85,9 +85,7 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0xFEF         SEAM fence (every flavour, , src/seam.c se_rep): a report behind SEAM's draws before a set is freed / the
 ;                 LUT rewritten (plan §2.4 rule 1)
 ;   0xFF0..0xFF3  SEAM clip ring fences (every flavour, , src/seam.c se_carm): one per ring slice
-;   0xFF4         SEAM frame-contrast service (every flavour, , src/seam_ctr.c sc_post): a report behind the 80 x 45
-;                 luma downsample; the CPU reads the target only after it came back
-;   0xFF5         SEAM contrast HIER refine (every flavour, round 8, src/seam_ctr.c sc_hpost)
+;   0xFF4..0xFF5  reserved (#1093 Phase 2: was the SEAM frame-contrast service sc_post / sc_hpost; do not renumber)
 ;   0xFF6..0xFFF  free (a slot >= 0x1000 overwrites dev+0x4CC: never)
 ; emu_perf "report slots " checks the marker / sky blocks stay out of 0x000..0x3FF;
 ; emu_gpu "span meter" checks the GSPAN blocks (inside their blocks, never 0x000..0x3FF, clear of the others).
