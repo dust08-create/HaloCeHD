@@ -740,4 +740,16 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     return 1u;
 }
 
+u32 ep_wd_harvest_fault(u32 *out_flag, u32 *out_seq, u32 *out_ticks)
+{
+    u32 base = ep_wd_ep_base + H7_EPWD_EP_PMEM_OFF + H7_EPWD_COHOST_PDATA_BASE * 4u;
+    if (!ep_wd_cohost_live) return 0u;
+    if ((ep_wd_reg_read(base + H7_EPWD_X_MAGIC * 4u) & H7_EPWD_COHOST_WORD_MASK) != H7_EPWD_X_MAGIC_VAL)
+        return 0u;
+    if (out_flag) *out_flag = ep_wd_reg_read(base + H7_EPWD_X_FAULT_FLAG * 4u) & H7_EPWD_COHOST_WORD_MASK;
+    if (out_seq) *out_seq = ep_wd_reg_read(base + H7_EPWD_X_FAULT_SEQ * 4u) & H7_EPWD_COHOST_WORD_MASK;
+    if (out_ticks) *out_ticks = ep_wd_reg_read(base + H7_EPWD_X_EP_TICKS * 4u) & H7_EPWD_COHOST_WORD_MASK;
+    return 1u;
+}
+
 #endif /* TELEM */

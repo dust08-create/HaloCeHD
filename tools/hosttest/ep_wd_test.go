@@ -623,7 +623,7 @@ int main(void) {
 		const u32 ret_va = 0x000456u;
 		int pass;
 
-		eq("coh_words", g_h7_epwd_cohost_prog.word_count, 63u);
+		eq("coh_words", g_h7_epwd_cohost_prog.word_count, 64u);
 		eq("coh_fit_max", g_h7_epwd_cohost_prog.word_count <= H7_EPWD_DSP_MAX_WORDS, 1u);
 		eq("coh_fit_pcode", g_h7_epwd_cohost_prog.word_count + 2u <= H7_EPWD_COHOST_PCODE_WORDS, 1u);
 		eq("coh_pdata_end", H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_COHOST_PDATA_WORDS, H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_P_WORDS);
@@ -632,7 +632,7 @@ int main(void) {
 		eq("coh_live0", ep_wd_dsp_live_en, 0u);
 		eq("coh_valid", ep_wd_dsp_validate(&g_h7_epwd_cohost_prog), 1u);
 		eq("coh_valid_live", ep_wd_dsp_validate_ex(&g_h7_epwd_cohost_prog, 1u), 1u);
-		eq("coh_crc", g_h7_epwd_cohost_prog.crc32, 0xD1B833E2u);
+		eq("coh_crc", g_h7_epwd_cohost_prog.crc32, 0x3D09743Fu);
 		eq("coh_ret_op", g_h7_epwd_cohost_prog_words[H7_EPWD_COHOST_RET_JMP_OFF], 0x0AF080u);
 		eq("coh_ret_zero", g_h7_epwd_cohost_prog_words[H7_EPWD_COHOST_RET_PATCH_OFF], 0x000000u);
 		for (i = 0u; i < H7_EPWD_COHOST_PROG_WORDS; i++) {
@@ -693,6 +693,7 @@ int main(void) {
 				else if (op == 0x00000Au) {
 					uint64_t v = (((uint64_t)a2 << 48) | ((uint64_t)a1 << 24) | a0) - 1ull;
 					a2 = (u32)((v >> 48) & 0xFFu); a1 = (u32)((v >> 24) & 0xFFFFFFu); a0 = (u32)(v & 0xFFFFFFu);
+					sr = (a2 == 0u && a1 == 0u && a0 == 0u) ? (sr | 4u) : (sr & ~4u);
 					pc += 1u;
 				} else if (op == 0x000008u) {
 					uint64_t v = (((uint64_t)a2 << 48) | ((uint64_t)a1 << 24) | a0) + 1ull;
@@ -726,6 +727,54 @@ int main(void) {
 				eq("coh_p2_flt", pdata[H7_EPWD_X_FAULT_FLAG], 1u);
 				eq("coh_p2_fseq", pdata[H7_EPWD_X_FAULT_SEQ], 7u);
 			}
+		}
+		/* Task-283: 20 post-latch ticks keep P_COUNTDOWN==0, FAULT_FLAG==1, FAULT_SEQ==7, ticks climbing */
+		for (pass = 0; pass < 20; pass++) {
+			sr = init_sr; a2 = init_a2; a1 = init_a1; a0 = init_a0;
+			x0 = init_x0; y0 = init_y0; sp = 0u;
+			pc = H7_EPWD_COHOST_P_BASE;
+			for (steps = 0u; steps < 64u && pc != ret_va; steps++) {
+				u32 idx = pc - H7_EPWD_COHOST_P_BASE;
+				u32 op = prog[idx];
+				u32 ea = (idx + 1u < H7_EPWD_COHOST_PROG_WORDS) ? prog[idx + 1u] : 0u;
+				u32 off = ea - H7_EPWD_COHOST_PDATA_BASE;
+				if (op == 0x0770B9u) { pdata[off] = sr & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x07F0B9u) { sr = pdata[off] & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x07708Cu) { pdata[off] = a1 & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x077088u) { pdata[off] = a0 & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x07708Au) { pdata[off] = a2 & 0xFFu; pc += 2u; }
+				else if (op == 0x077084u) { pdata[off] = x0 & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x077086u) { pdata[off] = y0 & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x07F08Cu) { a1 = pdata[off] & 0xFFFFFFu; a0 = 0u; a2 = (a1 & 0x800000u) ? 0xFFu : 0x00u; pc += 2u; }
+				else if (op == 0x07F088u) { a0 = pdata[off] & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x07F08Au) { a2 = pdata[off] & 0xFFu; pc += 2u; }
+				else if (op == 0x07F084u) { x0 = pdata[off] & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x07F086u) { y0 = pdata[off] & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x200041u) { a1 = x0 & 0xFFFFFFu; a0 = 0u; a2 = (a1 & 0x800000u) ? 0xFFu : 0x00u; pc += 1u; }
+				else if (op == 0x200055u) { sr = (a1 == y0 && a0 == 0u) ? (sr | 4u) : (sr & ~4u); pc += 1u; }
+				else if (op == 0x200013u) { a2 = a1 = a0 = 0u; pc += 1u; }
+				else if (op == 0x200003u) { sr = (a2 == 0u && a1 == 0u && a0 == 0u) ? (sr | 4u) : (sr & ~4u); pc += 1u; }
+				else if (op == 0x00000Au) {
+					uint64_t v = (((uint64_t)a2 << 48) | ((uint64_t)a1 << 24) | a0) - 1ull;
+					a2 = (u32)((v >> 48) & 0xFFu); a1 = (u32)((v >> 24) & 0xFFFFFFu); a0 = (u32)(v & 0xFFFFFFu);
+					sr = (a2 == 0u && a1 == 0u && a0 == 0u) ? (sr | 4u) : (sr & ~4u);
+					pc += 1u;
+				} else if (op == 0x000008u) {
+					uint64_t v = (((uint64_t)a2 << 48) | ((uint64_t)a1 << 24) | a0) + 1ull;
+					a2 = (u32)((v >> 48) & 0xFFu); a1 = (u32)((v >> 24) & 0xFFFFFFu); a0 = (u32)(v & 0xFFFFFFu);
+					pc += 1u;
+				} else if (op == 0x0AF080u) { pc = ea; }
+				else if (op == 0x0AF0AAu) { pc = (sr & 4u) ? ea : (pc + 2u); }
+				else if (op == 0x0AF0A2u) { pc = (sr & 4u) ? (pc + 2u) : ea; }
+				else { eq("coh_bad_op2", op, 0u); break; }
+			}
+			eq("coh_pl_ret", pc, ret_va);
+			eq("coh_pl_sp", sp, 0u);
+			eq("coh_pl_sr", sr, init_sr);
+			eq("coh_pl_cd0", pdata[H7_EPWD_X_COUNTDOWN], 0u);
+			eq("coh_pl_flt1", pdata[H7_EPWD_X_FAULT_FLAG], 1u);
+			eq("coh_pl_fseq", pdata[H7_EPWD_X_FAULT_SEQ], 7u);
+			eq("coh_pl_tick", pdata[H7_EPWD_X_EP_TICKS], (u32)(14 + pass));
 		}
 	}
 
@@ -1079,6 +1128,38 @@ int main(void) {
 		ep_wd_cohost_req = 0u; ep_wd_cohost_rc = 0u; ep_wd_cohost_live = 0u;
 	}
 
+	/* Task-283 (#763 Recovery PR 1): ep_wd_harvest_fault() read-only 3-word helper */
+	{
+		u32 hf = 99u, hs = 99u, ht = 99u, wr_before;
+		memset(coh_pram, 0, sizeof coh_pram);
+		coh_xwrites = 0u; coh_tick_auto = 0u;
+		ep_wd_set_mmio_hooks(coh_rd, coh_wr);
+		/* not live -> 0 */
+		ep_wd_cohost_live = 0u;
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_MAGIC] = H7_EPWD_X_MAGIC_VAL;
+		eq("harv_not_live", ep_wd_harvest_fault(&hf, &hs, &ht), 0u);
+		/* live + bad magic -> 0 */
+		ep_wd_cohost_live = 1u;
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_MAGIC] = 0x123456u;
+		eq("harv_bad_magic", ep_wd_harvest_fault(&hf, &hs, &ht), 0u);
+		/* live + healthy -> 1 (flag=0) */
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_MAGIC] = H7_EPWD_X_MAGIC_VAL;
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_FAULT_FLAG] = 0u;
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_FAULT_SEQ] = 0u;
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_EP_TICKS] = 123u;
+		wr_before = coh_xwrites;
+		eq("harv_healthy", ep_wd_harvest_fault(&hf, &hs, &ht), 1u);
+		eq("harv_h_flag", hf, 0u); eq("harv_h_seq", hs, 0u); eq("harv_h_ticks", ht, 123u);
+		eq("harv_h_nowr", coh_xwrites, wr_before);
+		/* live + faulted -> 1 (flag=1, seq=0x42, ticks=456) */
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_FAULT_FLAG] = 1u;
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_FAULT_SEQ] = 0x42u;
+		coh_pram[H7_EPWD_COHOST_PDATA_BASE + H7_EPWD_X_EP_TICKS] = 456u;
+		eq("harv_faulted", ep_wd_harvest_fault(&hf, &hs, &ht), 1u);
+		eq("harv_f_flag", hf, 1u); eq("harv_f_seq", hs, 0x42u); eq("harv_f_ticks", ht, 456u);
+		eq("harv_f_nowr", coh_xwrites, wr_before);
+		ep_wd_cohost_live = 0u;
+	}
 	if (!fails) printf("TEST_EP_WD OK\n");
 	return fails ? 1 : 0;
 }
