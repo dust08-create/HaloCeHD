@@ -840,7 +840,7 @@ int main(void) {
 		ep_wd_en = 0u; ep_wd_dsp_live_en = 0u;
 	}
 
-	/* 21. Task-276: ep_wd_cohost_stage diagnostic + 4-site runtime hook selector */
+	/* 21. Task-276/277: ep_wd_cohost_stage diagnostic + 5-site runtime hook selector */
 	{
 		struct h7_epwd_cohost_desc d;
 		u32 i, hook = 0x0050u, orig_w[2] = { 0x112233u, 0x445566u };
@@ -870,8 +870,8 @@ int main(void) {
 		ep_wd_init(&mb, 0u, 100u);
 		ep_wd_init(&g_h7_epwd_mb, 0u, 100u);
 
-		/* 4-site table integrity */
-		eq("s276_cnt", H7_EPWD_COHOST_SITE_COUNT, 4u);
+		/* 5-site table integrity (index 4 = P:$0008 reset-entry test site) */
+		eq("s276_cnt", H7_EPWD_COHOST_SITE_COUNT, 5u);
 		eq("s276_s0_crc", g_h7_epwd_cohost_sites[0].crc32_expected, 0xA14F63ECu);
 		eq("s276_s0_off", g_h7_epwd_cohost_sites[0].hook_word_off, 0x01A7u);
 		eq("s276_s0_orig", g_h7_epwd_cohost_sites[0].orig_crc32, 0xE39D3835u);
@@ -884,11 +884,15 @@ int main(void) {
 		eq("s276_s3_crc", g_h7_epwd_cohost_sites[3].crc32_expected, 0x30C09404u);
 		eq("s276_s3_off", g_h7_epwd_cohost_sites[3].hook_word_off, 0x0030u);
 		eq("s276_s3_orig", g_h7_epwd_cohost_sites[3].orig_crc32, 0xF66C03CFu);
+		eq("s277_s4_crc", g_h7_epwd_cohost_sites[4].crc32_expected, 0x30C09404u);
+		eq("s277_s4_off", g_h7_epwd_cohost_sites[4].hook_word_off, 0x0008u);
+		eq("s277_s4_len", g_h7_epwd_cohost_sites[4].orig_word_len, 1u);
+		eq("s277_s4_orig", g_h7_epwd_cohost_sites[4].orig_crc32, 0xD0AC3EBAu);
 
 		/* Stage 1: bad args + bad site selector via service_tick */
 		eq("s276_bad_arg", ep_wd_cohost_splice(0, &d, 1u, &coh_prog, 0x100u, 4u, 200u), 0u);
 		eq("s276_st_1", ep_wd_cohost_stage, 1u);
-		ep_wd_cohost_site = 4u;
+		ep_wd_cohost_site = 5u;
 		ep_wd_cohost_req = 1u;
 		ep_wd_cohost_rc = 7u;
 		ep_wd_cohost_stage = 0u;
