@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"slices"
 	"testing"
@@ -86,5 +87,33 @@ func TestCovBranchDiffAndBlocks(t *testing.T) {
 	}
 	if _, err := covAddr2line("__no_such_elf__.elf", []uint32{0x1000}); err == nil {
 		t.Fatal("expected error for missing elf")
+	}
+	// Cover normalizeCovPath, parseXBESections short/non-XBEH, and CLI validation errors.
+	if got := normalizeCovPath(`C:\repo\src\foo.c`); got != "src/foo.c" {
+		t.Fatalf("normalizeCovPath = %q", got)
+	}
+	if got := normalizeCovPath("plain.c"); got != "plain.c" {
+		t.Fatalf("normalizeCovPath plain = %q", got)
+	}
+	if secs := parseXBESections([]byte("NOPE")); len(secs) != 0 {
+		t.Fatalf("bad magic secs = %v", secs)
+	}
+	if rc := realMain([]string{"bench", "--cov-branch-diff", "x.diff"}, &bytes.Buffer{}, &bytes.Buffer{}); rc != ExitRefused {
+		t.Fatalf("diff without elf rc = %d", rc)
+	}
+	if rc := realMain([]string{"bench", "--cov-branch-elf", "a.elf", "--cov-branch-diff", "__missing__.diff"}, &bytes.Buffer{}, &bytes.Buffer{}); rc != ExitRefused {
+		t.Fatalf("missing diff rc = %d", rc)
+	}
+	if rc := realMain([]string{"bench", "--samples", "0"}, &bytes.Buffer{}, &bytes.Buffer{}); rc != ExitRefused {
+		t.Fatalf("samples=0 rc = %d", rc)
+	}
+	if rc := realMain([]string{"bench", "--base", "a.xbe"}, &bytes.Buffer{}, &bytes.Buffer{}); rc != ExitRefused {
+		t.Fatalf("half ab rc = %d", rc)
+	}
+	if rc := realMain([]string{"bench", "--cover-funcs", "foo"}, &bytes.Buffer{}, &bytes.Buffer{}); rc != ExitRefused {
+		t.Fatalf("cover without ab rc = %d", rc)
+	}
+	if rc := realMain([]string{"bench", "extra"}, &bytes.Buffer{}, &bytes.Buffer{}); rc != ExitRefused {
+		t.Fatalf("pos arg rc = %d", rc)
 	}
 }
