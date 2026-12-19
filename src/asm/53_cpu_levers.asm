@@ -1,50 +1,34 @@
 ; ---------------------------------------------------------------------------
-; governor CPU STAGE levers (gov.c gov_cs_*): PARTICLE THINNING. Both particle_new (0x10E8B0, EDI = create params,
-; one particle; callers ignore the result) call sites go through ptl_new_wrap; at gov_cs_ptl 1..4 a deterministic
-; pattern keeps 3/4, 1/2, 1/3, 1/4 of the new particles (skipped = as if the particle array were full: EAX = -1).
+; Governor CPU-lever hook stubs (#55): the logic is C (src/gov_waits.c, with tick.c /
+; occ_pbj.c / gov.c); this file keeps only what must stay asm: register-preserving
+; entry/exit stubs, the x87 LOD scale (its arguments live in EAX/ECX/EDX), and the
+; MMX index-copy loop.
 ; ---------------------------------------------------------------------------
+; governor CPU STAGE levers (gov.c gov_cs_*): PARTICLE THINNING. Both particle_new (0x10E8B0, EDI = create params,
+; one particle; callers ignore the result) call sites go through ptl_new_wrap; ptl_keep_c decides (gov_cs_ptl
+; 1..4 keeps 3/4, 1/2, 1/3, 1/4; skipped = as if the particle array were full: EAX = -1). EDI and the
+; caller's EAX/ECX/EDX survive the decision call.
 ptl_new_wrap:
-    cmp     dword [OCC_gov_cs_ptl], 0
-    je 0x10E8B0
+    push    eax
+    push    ecx
     push    edx
-    inc     dword [ptl_ctr]
-    mov     edx, [ptl_ctr]
-    cmp     dword [OCC_gov_cs_ptl], 2
-    jb      .l1
-    je      .l2
-    cmp     dword [OCC_gov_cs_ptl], 3
-    je      .l3
-    test    edx, 3                            ; 4: 1 in 4
-    jz      .keep
-    jmp     .skip
-.l1:and     edx, 3                            ; 1: 3 in 4
-    cmp     edx, 3
-    jne     .keep
-    jmp     .skip
-.l2:test    edx, 1                            ; 2: 1 in 2
-    jz      .keep
-    jmp     .skip
-.l3:inc     dword [ptl_c3]                    ; 3: 1 in 3
-    cmp     dword [ptl_c3], 3
-    jb      .skip
-    mov     dword [ptl_c3], 0
-.keep:
+    call    OCC_ptl_keep_c
+    test    eax, eax
     pop     edx
+    pop     ecx
+    pop     eax
+    jz      .skip
     jmp     0x10E8B0
 .skip:
-    pop     edx
-    inc     dword [ptl_skipped]
     or      eax, -1
     ret
-ptl_ctr:        dd 0
-ptl_c3:         dd 0
-ptl_skipped:    dd 0
+ptl_skipped     equ OCC_ptl_skipped
 ; ---------------------------------------------------------------------------
 ; governor OBJECT DETAIL (governor lever 6, ADAPTIVE QUALITY): both render_model (0xA26B0) calls of the object draw
 ; (0x5B3AC, 0x5B420) pass the object's on-screen size (arg 1) through x gov_lod_k (1 / .8 / .64 / .5 / .4): render_model
 ; picks the model's LOD from that size against the model's cutoffs (lower LODs sooner) and skips an object under its
 ; smallest cutoff unless forced (flag 2 at the 2nd site). First person, sky, menu models: other call sites, untouched.
-; EAX / ECX / EDX are arguments here: only the x87 stack is used (one slot, balanced).
+; EAX / ECX / EDX are arguments here: only the x87 stack is used (one slot, balanced), so this stays asm.
 ; ---------------------------------------------------------------------------
 rm_lod_wrap:
     cmp     dword [OCC_gov_lod_k], 0x3F800000
@@ -54,109 +38,29 @@ rm_lod_wrap:
     fstp    dword [esp + 4]
     jmp     0x0A26B0
 ; ---------------------------------------------------------------------------
-; governor PUSH-BUFFER INDEX CACHE (JUMP replay; occ.c): DrawIndexedVertices (0x1842D0, stdcall type, count, indices)
-; entry. OCC_pbj_pick returns a JUMP dword to a free recorded copy of the draw's index stream (static tag data) or 0
-; (stock copy). Hit: the stock draw minus the index copy - PrepareForDraw, dirty bit 0x800, BEGIN(type) / JUMP copy /
-; END, push pointer, then OCC_pbj_commit points the copy's end JUMP at the END (the return point), the kick-off
-; check, dirty bits cleared - the stock prologue / epilogue around its copy loop. Mode 5 (staged GPU test): JUMP to an
-; empty copy (its end JUMP comes straight back), then the stock draw.
+; governor PUSH-BUFFER INDEX CACHE (JUMP replay; occ_pbj.c + gov_waits.c div_try_c):
+; DrawIndexedVertices (0x1842D0, stdcall type, count, indices) entry. div_try_c returns 1
+; when it emitted BEGIN / JUMP copy / END itself; 0 runs the stock draw below (displaced
+; prologue). pushad/popad keeps every register for the stock path, as the old alloc /
+; pick paths did. Mode 5 (staged GPU test) emits its empty-copy JUMP in C, then stock.
 ; ---------------------------------------------------------------------------
 div_hook:
-    cmp     dword [OCC_pbc_on], 0
-    je      .stock
-    cmp     dword [OCC_pbc_pool], 0
-    jne     .look
-    cmp     byte [pbc_alloc_failed], 0
-    jne     .stock
     pushad
-    push    0x404                             ; PAGE_READWRITE | PAGE_WRITECOMBINE (the GPU reads it like the push buffer)
-    push    0x1000
-    push    0x03FFAFFF                        ; BELOW 64 MB - the push-buffer DMA object is 64 MB (KickOff masks PUT
-                                              ; with 0x3FFFFFF); pool landed at 0x85135000 (phys 81 MB on this
-                                              ; 128 MB box) -> a jump beyond the DMA limit = hard lock
-    push    0
-    push    PBC_POOL_BYTES
-    call [ptr_MmAllocateContiguous]
-    mov     [OCC_pbc_pool], eax
-    mov     dword [OCC_pbc_pool_sz], PBC_POOL_BYTES
+    push    dword [esp + 44]                    ; indices, then count, then type (stdcall 3)
+    push    dword [esp + 44]
+    push    dword [esp + 44]
+    call    OCC_div_try_c
+    add     esp, 12
     test    eax, eax
-    jnz     .al
-    mov     byte [pbc_alloc_failed], 1
-.al:popad
-    cmp     dword [OCC_pbc_pool], 0
-    je      .stock
-.look:
-    pushad                                    ; (pbj_pick is general-regs-only C: no x87 / MMX / SSE state to save -
-                                              ;  HW occ_xsave + xrest were 1.1% of all CPU work here)
-    push    dword [esp + 32 + 12]             ; indices
-    push    dword [esp + 32 + 4 + 8]          ; count
-    call    OCC_pbj_pick
-    add     esp, 8
-    mov     [pbc_call], eax
-    popad
-    cmp     dword [pbc_call], 0
-    je      .stock
-    cmp     dword [OCC_pbc_on], 5
-    je      .t5
-    push    ebp
-    mov     ebp, esp
-    push    ebx
-    push    esi
-    push    edi
-    mov     esi, [0x192390]                   ; device
-    mov     eax, [esi + 0x478]
-    push    eax
-    mov     ecx, esi
-    call    0x1873A0                          ; PrepareForDraw (ret 4)
-    or      dword [esi + 0xC], 0x800
-    push    8
-    push    esi
-    call    0x188680                          ; MakeSpace(device, 8 dwords) -> EAX = write pointer
-    mov     ecx, [ebp + 8]                    ; primitive type
-    mov     dword [eax], 0x417FC              ; BEGIN
-    mov     [eax + 4], ecx
-    mov     ecx, [pbc_call]
-    mov     [eax + 8], ecx                    ; JUMP to the recorded indices (their end JUMP comes back to +12)
-    mov     dword [eax + 12], 0x417FC         ; END
-    mov     dword [eax + 16], 0
-    lea     ecx, [eax + 12]
-    add     eax, 20
-    mov     [esi], eax
-    push    ecx
-    call    OCC_pbj_commit                    ; (integer C: EAX / ECX / EDX)
-    add     esp, 4
-    test    byte [esi + 0xD], 0x10            ; (stock: dirty 0x1000 -> 0x188230(1))
-    jz      .nk
-    push    1
-    call    0x188230
-.nk:and     dword [esi + 0xC], 0xFFFFE7FF
-    pop     edi
-    pop     esi
-    pop     ebx
-    mov     esp, ebp
-    pop     ebp
-    ret     12
-.t5:pushad
-    mov     esi, [0x192390]
-    push    1
-    push    esi
-    call    0x188680                          ; MakeSpace(device, 1)
-    mov     ecx, [pbc_call]
-    mov     [eax], ecx                        ; JUMP to an empty copy (-> straight back)
-    add     eax, 4
-    mov     [esi], eax
-    push    eax
-    call    OCC_pbj_commit
-    add     esp, 4
-    popad
-.stock:
-    push    ebp                               ; displaced: push ebp; mov ebp, esp; sub esp, 8
+    popad                                       ; flags survive popad
+    jnz     .done
+    push    ebp                                 ; displaced: push ebp; mov ebp, esp; sub esp, 8
     mov     ebp, esp
     sub     esp, 8
     jmp     0x1842D6
-PBC_POOL_BYTES  equ 0x100000                  ; 1 MB of recorded copies per map (HW b30: 125 streams = 104 KB per copy)
-pbc_call:           dd 0
-pbc_alloc_failed:   db 0
+.done:
+    ret     12
+PBC_POOL_BYTES  equ 0x100000                    ; 1 MB of recorded copies per map (gov_waits.c WL_PBC_BYTES)
 ; D3D's 'GPU read position' when GET is outside the ring (stock: NV_PFIFO_CACHE1_DMA_SUBROUTINE 0x324C & ~1) at
 ; 0x18804A / 0x18807B / 0x18847F / 0x188539 (20 bytes each -> CALL + NOPs): EAX = ring VA, other registers kept.
 pbj_getfix:
@@ -174,6 +78,7 @@ pbj_getfix:
 ; on the movq loads; ~200 MB/s) - the stock prefetch is one iteration (two 32-byte lines) ahead. Same loop with the
 ; prefetch g_pf_dist bytes ahead (default 0x180 = 6 iterations; 0x40 = stock). EAX is free in the loop (recomputed
 ; at 0x184477); ESI / EDI / ECX as stock; exits to 0x184471 like the stock back-edge falling through.
+; The MMX loop itself stays asm; g_pf_dist is C-owned (gov_waits.c).
 ; ---------------------------------------------------------------------------
 pf_loop:
     mov     eax, [g_pf_dist]
@@ -200,48 +105,24 @@ pf_loop:
     dec     ecx
     jnz     .l
     jmp     0x184471
-g_pf_dist:      dd 0x40                           ; (HW A/B 0x40 / 0x180 / 0x300: no difference - not latency-bound; kept stock)
+g_pf_dist       equ OCC_g_pf_dist               ; (HW A/B 0x40 / 0x180 / 0x300: no difference - not latency-bound; kept stock)
 ; ---------------------------------------------------------------------------
 ; governor NODE-MATRIX SKIP (tick.c): object_update's CALL 0x8DDF0 (stdcall object handle) @0x8FC07 -> nmx_wrap.
-; OCC_nmx_pre says whether the call would rewrite the same bits (an object without animation whose inputs and
-; outputs are unchanged since its last computation); OCC_nmx_post records the result's checksum. Both are
-; general-regs-only C (EAX / ECX / EDX only, no FPU state) - the caller expects those clobbered by the call anyway.
+; The whole wrap is C (gov_waits.c nmx_wrap_c, stdcall like the stock call): OCC_nmx_pre says whether the call
+; would rewrite the same bits; OCC_nmx_post records the result's checksum. EAX / ECX / EDX are the callee's
+; to clobber, as at the call site.
 ; ---------------------------------------------------------------------------
 nmx_wrap:
-    push    dword [esp + 4]
-    call    OCC_nmx_pre
-    add     esp, 4
-    test    eax, eax
-    jnz     .skip
-    RT_RDTSC
-    mov     [nmx_t0], eax
-    push    dword [esp + 4]
-    call    0x8DDF0
-    RT_RDTSC
-    sub     eax, [nmx_t0]
-    push    eax                               ; cycles of the real computation (tick-detail meter)
-    push    dword [esp + 8]
-    call    OCC_nmx_post
-    add     esp, 8
-.skip:
-    ret     4
-nmx_t0: dd 0
-; governor particle update meter - CALL 0x10E7A0 (particles_update, stdcall dt) @0x108FFC -> ptl_upd_wrap: cycles to
-; OCC_gov_cyc_ptl (the governor's estimate of the particle-thinning lever). EAX / EDX are dead here (the callee
-; sets them before use), the caller keeps its dt in EDI.
+    jmp     OCC_nmx_wrap_c
+; governor particle update meter - CALL 0x10E7A0 (particles_update, stdcall dt) @0x108FFC -> ptl_upd_wrap:
+; cycles to OCC_gov_cyc_ptl in C (ptl_upd_c, stdcall). EAX / EDX are dead here, the caller keeps dt in EDI
+; (callee-saved, so the C wrap keeps it).
 ptl_upd_wrap:
-    RT_RDTSC
-    mov     [ptlu_t], eax
-    push    dword [esp + 4]
-    call    0x10E7A0
-    RT_RDTSC
-    sub     eax, [ptlu_t]
-    add     [OCC_gov_cyc_ptl], eax
-    ret     4
-ptlu_t: dd 0
+    jmp     OCC_ptl_upd_c
 ; governor AI PERCEPTION DETAIL (tick.c aip_*): the actor update's CALL 0x156770 (perception, stdcall actor handle)
 ; @0x14E1D7 -> aip_wrap. OCC_aip_pre: 1 = skip this tick's perception (unseen / far actor at the lever's rate);
-; OCC_aip_post: its cycles (the governor's estimate). xmm / x87 saved around the C (it uses SSE floats).
+; the meter stamp / post booking is C (aip_begin_c / aip_end_c). xmm / x87 saved around the pre-check C
+; (it uses SSE floats); the stock call keeps its own register contract.
 aip_wrap:
     pushad
     call    occ_xsave
@@ -253,23 +134,18 @@ aip_wrap:
     popad
     cmp     dword [aip_skip], 0
     jne     .skip
-    RT_RDTSC
-    mov     [aip_t0], eax
+    call    OCC_aip_begin_c
     push    dword [esp + 4]
     call    0x156770
     pushad
-    RT_RDTSC
-    sub     eax, [aip_t0]
-    push    eax
-    call    OCC_aip_post                      ; (integer only)
-    add     esp, 4
+    call    OCC_aip_end_c
     popad
 .skip:
     ret     4
-aip_t0:   dd 0
-aip_skip: dd 0
+aip_skip        equ OCC_aip_skip
 ; governor TICK DETAIL attachments (tick.c att_*): object_update's CALL 0x8D760 (EAX object, stdcall 2) @0x8FC46 ->
-; att_wrap (dev builds: via nm_rwrap). OCC_att_pre (SSE floats: xmm / x87 saved) 1 = skip this tick's update.
+; att_wrap (dev builds: via nm_rwrap). OCC_att_pre (SSE floats: xmm / x87 saved) 1 = skip this tick's update;
+; the meter stamp / post booking is C (att_begin_c / att_end_c).
 att_wrap:
     mov     [att_h], eax
     pushad
@@ -282,41 +158,25 @@ att_wrap:
     popad
     cmp     dword [att_skip], 0
     jne     .skip
-    RT_RDTSC
-    mov     [att_t0], eax
+    call    OCC_att_begin_c
     mov     eax, [att_h]
     push    dword [esp + 8]
     push    dword [esp + 8]
     call    0x8D760
     pushad
-    RT_RDTSC
-    sub     eax, [att_t0]
-    push    eax
-    call    OCC_att_post                      ; (integer only)
-    add     esp, 4
+    call    OCC_att_end_c
     popad
 .skip:
     ret     8
-att_h:    dd 0
-att_t0:   dd 0
-att_skip: dd 0
+att_h           equ OCC_att_h
+att_skip        equ OCC_att_skip
 ; governor INERT OBJECTS (tick.c obi_pre): the objects loop's CALL object_update 0x8FB70 (ECX handle) @0x90294 ->
-; obi_wrap; 1 = nothing in this object's update would change anything: skip it whole. EAX / EDX are dead at the
-; site (the loop reloads EBP), xmm / x87 free (object_update clobbers xmm itself, no x87 state in the loop).
+; obi_wrap; the wrap is C (obi_wrap_c): 1 = skip the update whole, 2 = run it then verify, 0 = run it.
+; EAX / EDX are dead at the site; ECX (the handle) is kept around the C call.
 obi_wrap:
     push    ecx
     push    ecx
-    call    OCC_obi_pre
+    call    OCC_obi_wrap_c
     add     esp, 4
     pop     ecx
-    test    eax, eax
-    jz      .run
-    cmp     eax, 2
-    je      .verify
-    ret
-.run:
-    jmp     0x8FB70
-.verify:                                      ; obi_on 3: run it, then compare (OCC_obi_post)
-    call    0x8FB70
-    call    OCC_obi_post
     ret

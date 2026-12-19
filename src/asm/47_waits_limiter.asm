@@ -1,232 +1,156 @@
-; LOAD stats: CPU time spent blocked per frame, by cause.
+; LOAD stats: CPU time spent blocked per frame, by cause. The booking logic is C
+; (src/gov_waits.c wl_begin / wl_end / ld_frame_c, #55); this file keeps only the
+; register-preserving entry/exit stubs: displaced instructions, tail jumps, and the
+; addresses of the asm-owned wait counters the C booking adds to.
 ;   D3D_BlockOnTime 0x1882D0 (stdcall 2): every CPU wait for the GPU (push
 ;     buffer full via MakeSpace, flip/resource waits, KickOffAndWaitForIdle)
 ;   D3DDevice_BlockUntilVerticalBlank 0x181170 (stdcall 0): vsync waits
 ;   Sleep 0x12EBB (stdcall 1): Halo's frame limiter when not in vblank mode
 ; CPU % = 1 - (these waits + Halo's flare-result spin + the overlay's own CPU) / frame time.
-; GPU EST % = the governor's GPU busy ESTIMATE (g_gt_span; the measured span is g_gt_msp) / GPU frame period.
-; Every wait here also joins g_wait_run , which the phase CPU subtracts. Entry JMPs; the displaced
-; instructions run in .o.
+; Every wait also joins g_wait_run, which the phase CPU subtracts. Entry JMPs; the displaced
+; instructions run in .o. Wait kinds match the WL_* enum in gov_waits.c.
 ; ---------------------------------------------------------------------------
+%define WL_GW 0
+%define WL_W3 1
+%define WL_W10 2
+%define WL_VBL 3
+%define WL_LIM 4
+%define WL_PACE 5
+%macro WL_BEGIN 1
+    push    byte %1
+    call    OCC_wl_begin
+    add     esp, 4
+%endmacro
+%macro WL_END 2                                 ; kind, extra counter (g_gw_gpu / g_pw_wait)
+    push    %2
+    push    g_wait_run
+    push    g_wait_all
+    push    byte %1
+    call    OCC_wl_end
+    add     esp, 16
+%endmacro
+
+g_ld_gpu     equ OCC_g_ld_gpu                   ; TSC sums over the stats period (gov_waits.c)
+g_ld_frame   equ OCC_g_ld_frame
+g_ld_n       equ OCC_g_ld_n
+g_gw_w3      equ OCC_g_gw_w3                    ; cumulative TSC in the W3 / W10 spins (never reset)
+g_gw_w10     equ OCC_g_gw_w10
+g_lm_us      equ OCC_g_lm_us                    ; GPU us idle in the limiter (49_gpu_markers)
+%ifdef DEVFLAV
+ld_dev_prev  equ OCC_ld_dev_prev                ; stats page source table (61_stats)
+%endif
+
 ld_bot:
-    DEV_WAIT_BEGIN ld_bot_devwait
-    rdtsc
-    push    eax                               ; [esp] t0, +4 ret, +8 a1, +12 a2
-    push    dword [esp + 12]
-    push    dword [esp + 12]
+    WL_BEGIN WL_GW
+    push    dword [esp + 8]                     ; a2, then a1 (stdcall 2)
+    push    dword [esp + 8]
     call    .o
-    push    eax
+    push    eax                                 ; the stock return survives the booking
     push    edx
-    rdtsc
-    sub     eax, [esp + 8]
-    DEV_WAIT_END ld_bot_devwait
-    call    gw_book
+    WL_END  WL_GW, g_gw_gpu
     pop     edx
     pop     eax
-    add     esp, 4
     ret     8
-.o: push    ebp                               ; displaced: push ebp; push esi;
-    push    esi                               ;            mov esi,[esp+0xc]
+.o: push    ebp                                 ; displaced: push ebp; push esi;
+    push    esi                                 ;            mov esi,[esp+0xc]
     mov     esi, [esp + 0xC]
     jmp     0x1882D6
 
-; gw_book (EAX = TSC): a CPU wait on the GPU -> WAIT GPU (LOAD line), the governor's gw / cpu_us, 106a (g_wait_all)
-gw_book:
-    add     [g_ld_gpu], eax
-    add     [g_gw_gpu], eax                   ; governor CPU waiting on the GPU (never reset)
-    add     [g_wait_run], eax                 ; per-phase CPU minus waits
-    add     [g_wait_all], eax                 ;
-    ret
-
 ; (153 F2): the two CPU-waits-on-GPU inside D3D that no meter saw (booked as CPU busy = REST, so the governor
-; overstated CPU exactly when GPU-bound). Both now go through gw_book; g_gw_w3 / g_gw_w10 are their own cumulative TSC
-; (append-only, never reset: PC tools (xbx peek) and tests take deltas).
+; overstated CPU exactly when GPU-bound). Both book as WL_GW plus their own cumulative TSC (g_gw_w3 / g_gw_w10,
+; append-only, never reset: PC tools (xbx peek) and tests take deltas).
 ; W3: JMP from D3D Present 0x185694 (ESI = device): 'at most two frames in flight' - presents issued dev+0x2B60 minus
 ; flips completed dev+0x2518 (the vblank DPC 0x18A270 / flip software method 0x18A430 increment it) >= 2. Stock loop body.
+; ECX is live in Present here, so the stub keeps it around the C calls; EAX / EDX are dead at the exit jump.
 w3_spin:
-    DEV_WAIT_BEGIN w3_devwait
-    rdtsc
-    mov     [w3_t0], eax
-.l: call    D3D_WAITSTEP                      ; 0x187F50: 400-iteration delay, no yield
+    push    ecx
+    WL_BEGIN WL_W3
+    pop     ecx
+.l: call    D3D_WAITSTEP                        ; 0x187F50: 400-iteration delay, no yield
     mov     edx, [esi + 0x2518]
     mov     eax, [esi + 0x2B60]
     sub     eax, edx
     cmp     eax, 2
     jae     .l
-    rdtsc
-    sub     eax, [w3_t0]
-    DEV_WAIT_END w3_devwait
-    add     [g_gw_w3], eax
-    call    gw_book
-    jmp     0x1856AC                          ; inc dword [esi+0x2B60] (EAX / EDX / flags are dead there)
+    push    ecx
+    WL_END  WL_W3, g_gw_gpu
+    pop     ecx
+    jmp     0x1856AC                            ; inc dword [esi+0x2B60] (EAX / EDX / flags are dead there)
 ; W10: MakeRequestedSpace 0x1883C0's no-fence branch spins on the GPU's GET (push ring full). JMP at its start 0x188506
 ; (replaces mov ecx,0x190; EAX / EDX are reloaded in the loop) and at the shared exit 0x188559 (mov ecx,esi; call
-; 0x188030), which the fence path (BlockOnFence = ld_bot, already booked) reaches too: w10_on tells them apart.
+; 0x188030), which the fence path (BlockOnFence = ld_bot, already booked) reaches too: wl_w10_on in C tells them apart.
 w10_spin:
-    DEV_WAIT_BEGIN w10_devwait
-    rdtsc
-    mov     [w10_t0], eax
-    mov     byte [w10_on], 1
+    WL_BEGIN WL_W10
     mov     ecx, 0x190
     jmp     0x188510
 w10_end:
-    cmp     byte [w10_on], 0
-    je      .o
-    mov     byte [w10_on], 0
     push    eax
     push    edx
-    rdtsc
-    sub     eax, [w10_t0]
-    DEV_WAIT_END w10_devwait
-    add     [g_gw_w10], eax
-    call    gw_book
+    WL_END  WL_W10, g_gw_gpu                    ; books nothing when the fence path got here
     pop     edx
     pop     eax
-.o:
-    mov     ecx, esi                          ; displaced
+    mov     ecx, esi                            ; displaced
     call    0x188030
     jmp     0x188560
-ALIGN 4
-g_gw_w3:     dd 0                             ; TSC in Present's frames-in-flight spin (cumulative)
-g_gw_w10:    dd 0                             ; TSC in MakeRequestedSpace's push-buffer-full GET spin (cumulative)
-w3_t0:       dd 0
-w10_t0:      dd 0
-w10_on:      db 0
-ALIGN 4
 
 ld_vbl:
-    DEV_WAIT_BEGIN ld_vbl_devwait
     push    eax
     push    edx
-    rdtsc
-    mov     [ld_vbl_t0], eax
+    WL_BEGIN WL_VBL
     pop     edx
     pop     eax
     call    .o
     push    eax
     push    edx
-    rdtsc
-    sub     eax, [ld_vbl_t0]
-    DEV_WAIT_END ld_vbl_devwait
-    add     [g_pw_wait], eax                  ; telemetry: limiter / vblank waits
-    add     [OCC_pf_s_vbl], eax               ; VBL_WAIT period sum (the profiling module row, was g_ld_vbl; pf_frame derives the frame value)
-    add     [g_wait_all], eax                 ;
-    add     [g_wait_run], eax                 ; a vsync wait is not phase CPU (it sat in HUD)
+    WL_END  WL_VBL, g_pw_wait
     pop     edx
     pop     eax
     ret
-.o: mov     eax, [0x192390]                   ; displaced: mov eax,[g_pDevice]
+.o: mov     eax, [0x192390]                     ; displaced: mov eax,[g_pDevice]
     jmp     0x181175
 
 ; LIMIT: Halo's frame limiter 0xBB060 (vblank mode: spins on the vblank
 ; counter 0x1F8C80 until the frame's target vblank, opt. Sleep(1)); CALL sites ->
-; lim_wrap; its time joins the SLEEP / LIMIT wait (Sleep inside not counted twice).
+; lim_wrap; its time joins the SLEEP / LIMIT wait (Sleep inside not counted twice, in C).
 lim_wrap:
-    pushad                                    ; governor hand the GPU everything queued (HUD / post) BEFORE the
-    cmp     dword [D3D_DEV_PTR], 0            ; CPU waits here - it sat in the push buffer until Present
-    je      .nk                               ; (HW: GPU HUD phase = the limiter wait, GPU span inflated)
-    call    lm_gmark                          ; GPU timestamp at the end of the frame's work (busy model)
+    pushad                                      ; governor hand the GPU everything queued (HUD / post) BEFORE the
+    cmp     dword [D3D_DEV_PTR], 0              ; CPU waits here - it sat in the push buffer until Present
+    je      .nk                                 ; (HW: GPU HUD phase = the limiter wait, GPU span inflated)
+    call    lm_gmark                            ; GPU timestamp at the end of the frame's work (busy model)
     mov     ecx, D3D_DEV
     call    D3D_KICKOFF
 .nk:popad
 %ifdef TELEM
-    call    telem_burn                        ; CPU slow-down emulation (62_telem.asm)
+    call    telem_burn                          ; CPU slow-down emulation (62_telem.asm)
 %endif
     push    eax
     push    edx
-    rdtsc
-    mov     [lim_t0], eax
-    DEV_WAIT_BEGIN lim_devwait
-    mov     eax, [OCC_pf_c_pace]
-    mov     [lim_s0], eax
+    WL_BEGIN WL_LIM
     pop     edx
     pop     eax
     call    0x0BB060
     push    eax
     push    edx
-    rdtsc
-    sub     eax, [lim_t0]
-    DEV_WAIT_END lim_devwait
-    add     [g_pw_wait], eax                  ; telemetry: whole limiter wait
-    mov     edx, [OCC_pf_c_pace]
-    sub     edx, [lim_s0]                     ; Sleep(1)s already counted
-    sub     eax, edx
-    jb      .z
-    add     [OCC_pf_c_pace], eax              ; PACE_WAIT (the profiling module)
-    add     [g_wait_all], eax
-    add     [g_wait_run], eax                 ; Limiter wait is excluded from phase CPU
-.z: pop     edx
+    WL_END  WL_LIM, g_pw_wait
+    pop     edx
     pop     eax
     ret
-; g_lm_us: GPU idle at the limiter (IDLE column) = GM_PRESENT stamp - limiter stamp (lm_gmark, 49_gpu_markers; slot LM_SLOT0 0x44E)
-ALIGN 4
-g_lm_us: dd 0                                 ; GPU us idle in the limiter, frame-2 (gpu_frame)
-lim_t0: dd 0
-lim_s0: dd 0
+
 ld_slp:
-    DEV_WAIT_BEGIN ld_slp_devwait
-    rdtsc
-    push    eax                               ; [esp] t0, +4 ret, +8 a1
-    push    dword [esp + 8]
+    WL_BEGIN WL_PACE
+    push    dword [esp + 4]                     ; the Sleep argument (stdcall 1)
     call    .o
     push    eax
     push    edx
-    rdtsc
-    sub     eax, [esp + 8]
-    DEV_WAIT_END ld_slp_devwait
-    add     [OCC_pf_c_pace], eax              ; PACE_WAIT (the profiling module)
-    add     [g_wait_all], eax                 ;
-    add     [g_wait_run], eax                 ; Sleep is a wait (lim_wrap adds only what is not Sleep)
+    WL_END  WL_PACE, g_pw_wait                  ; extra unused for WL_PACE
     pop     edx
     pop     eax
-    add     esp, 4
     ret     4
-.o: push    0                                 ; displaced: push 0; push [esp+8]
+.o: push    0                                   ; displaced: push 0; push [esp+8]
     push    dword [esp + 8]
     jmp     0x12EC1
 
-; ld_frame: from gpu_frame (after every Present): frame time (TSC)
+; ld_frame: from gpu_frame (after every Present): frame time (TSC), in C. gpu_frame
+; pushad's around the call, so the C function's register clobbers are already covered.
 ld_frame:
-    mov     al, [st_lv]
-    or      al, [set_pstats]
-    jnz     .on
-    xor     eax, eax                          ; overlays off: keep the sums empty
-    mov     [OCC_pf_s_ovl], eax               ; (the CPU % subtracts it)
-    mov     [g_ld_gpu], eax
-    mov     [OCC_pf_s_vbl], eax
-    mov     [OCC_pf_s_pace], eax
-    mov     [ld_prev], eax
-%ifdef DEVFLAV
-    mov     eax, [OCC_dev_total]             ; stats off: do not charge earlier off-screen dev work to the next readout
-    mov     [ld_dev_prev], eax
-%endif
-    ret
-.on:mov     eax, [g_tsc_per_us]
-    imul    eax, eax, 1000000
-    mov     [ld_cap], eax
-    rdtsc
-    mov     edx, eax
-    xchg    edx, [ld_prev]
-    test    edx, edx
-    jz      .x
-    sub     eax, edx
-    cmp     eax, [ld_cap]                     ; > ~1 s (load, pause): drop the period
-    ja      .x
-    add     [g_ld_frame], eax
-    inc     dword [g_ld_n]
-.x: ret
-
-
-ALIGN 4
-ld_prev:     dd 0
-ld_vbl_t0:   dd 0
-ld_cap:      dd 0x7FFFFFFF                    ; set from the TSC rate (1 s)
-g_ld_gpu:    dd 0                             ; TSC sums over the stats period
-g_ld_frame:  dd 0
-g_ld_n:      dd 0
-ALIGN 4
-
-; ---------------------------------------------------------------------------
-%ifdef DEVFLAV
-ld_dev_prev: dd 0
-%endif
+    jmp     OCC_ld_frame_c
