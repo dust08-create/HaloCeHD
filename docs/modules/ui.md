@@ -51,6 +51,8 @@ Per-frame GPU work: none.
 
 C owns the data as `const` tables and string literals (`u"..."`), so the strings and tables cost the same bytes as the asm did, minus the alignment padding and the dead data. Only symbols the asm names are exported; the strings are static and stay reachable through the tables. No loops, no hot paths: SIMD rejected.
 
+Help text is the exception (#55 pay-for): the 68 `h_*` strings are one raw-DEFLATE blob (`ui_help_z` in `src/ui_opts.c`, canonical text in `tools/hosttest/ui_help_test.go`), inflated once per `ui_build` by the stock zlib 1.1.3 inflate (the `ui_bake.c` ABI) into a reserve at the top of `g_ui_scratch` that is dead tail again after the build. Help tables, page link help and action help hold `u16` offsets into the inflated blob, so the 20 B `mod_options` and 36 B `mod_pages` rows are unchanged; a failed inflate fails the build (status 5) before any tag is written.
+
 ## Open questions
 
 `20_menu.asm` (now stubs, aliases and the map-load hook) joins this module when the remaining slices of #55 let the stubs go.

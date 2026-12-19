@@ -17,6 +17,8 @@
 
 #define UI_TAGS         983u            /* tags of ui.map (UI_TAG_COUNT) */
 #define UI_SCRATCH      0x40000u        /* the scratch block (256 KB: injected tags + >=16 KB tail for sv_scan/sv_imp) */
+#define UI_HELP_POOL    16384u          /* stock-zlib pool for the help inflate: state + 4 KB window (wbits -12), bump-allocated, reset per build */
+#define UI_HELP_RESERVE (((UI_HELP_LEN + 3u) & ~3u) + UI_HELP_POOL)   /* top of scratch: inflated help + pool, dead after ui_build (the tail sv_scan uses) */
 #define UI_SALT         0xF000u         /* TAG_SALT */
 #define UI_DEF          0x3ECu          /* DEF_SIZE */
 #define UI_CHILD        80u             /* CHILD_SIZE */
@@ -88,12 +90,82 @@ static u32 ui_tagid(u32 k) { return ((UI_SALT + k) << 16) | (UI_TAGS + k); }   /
 static u32 ui_salloc(u32 n)                  /* zeroed, 4-aligned; 0 on overflow */
 {
     u32 p = g_ui_bump, e = (p + n + 3u) & ~3u;
-    if (e > g_ui_scratch + UI_SCRATCH) return 0;
+    if (e > g_ui_scratch + UI_SCRATCH - UI_HELP_RESERVE) return 0;   /* the top reserve holds the inflated help text during the build */
     g_ui_bump = e;
     ui_zero(p, n);
     return p;
 }
 static u32 ui_clone(u32 s, u32 n) { u32 p = ui_salloc(n); if (p) ui_cp(p, s, n); return p; }
+
+
+/* ---- help text inflate (#55 pay-for): ui_opts.c packs the 68 help strings as one raw-DEFLATE blob (ui_help_z); inflate it once per
+ * ui_build with Halo's statically linked zlib 1.1.3, the same register ABI src/dev/ui_bake.c proves at boot (re/names.tsv rows
+ * 0x00173A40 inflateInit2_ / 0x00173610 inflate / 0x00173A00 inflateEnd, 56 B z_stream, fastcall zalloc/zfree). The output and the
+ * zalloc pool live in the UI_HELP_RESERVE at the top of g_ui_scratch, so every bump allocation below keeps its old address and the
+ * reserve is dead tail again once the build returns (sv_scan/sv_imp reuse it). Help tables hold u16 offsets into g_help. A failed
+ * inflate fails the build (status 5) before any tag is written. Integer-only, once per ui.map load. SIMD: rejected (cold path). */
+static const char *g_help;                  /* inflated help blob, valid during ui_build */
+struct ui_zstream {
+    const u8 *next_in; u32 avail_in, total_in;
+    u8 *next_out; u32 avail_out, total_out;
+    const char *msg; void *state;
+    void *(__attribute__((fastcall)) *zalloc)(void *, u32, u32);
+    void (__attribute__((fastcall)) *zfree)(void *, void *);
+    void *opaque; s32 data_type; u32 adler, reserved;
+};
+_Static_assert(sizeof(struct ui_zstream) == 56, "zlib 1.1.3 z_stream is 56 bytes (ui_bake.c)");
+struct ui_zpool { u8 *p, *end; };
+static void *__attribute__((fastcall)) ui_zalloc(void *opaque, u32 items, u32 size)
+{
+    struct ui_zpool *pool = (struct ui_zpool *)opaque;
+    u32 n = (items * size + 7u) & ~7u, i;
+    u8 *p = pool->p;
+    if (!items || (size && items > 0xFFFFFFF0u / size) || p + n > pool->end || p + n < p) return 0;
+    pool->p = p + n;
+    for (i = 0; i < n; i++) p[i] = 0;
+    return p;
+}
+static void __attribute__((fastcall)) ui_zfree(void *opaque, void *ptr) { (void)opaque; (void)ptr; }   /* bump pool: reset per build */
+static s32 ui_zinit(struct ui_zstream *strm, s32 wbits, const char *ver)
+{
+    u32 eax_v = (u32)ver, ecx_v = (u32)wbits, esi_v = (u32)strm;
+    __asm__ volatile("pushl $56\n\tmovl $0x00173A40, %%edx\n\tcall *%%edx"
+                     : "+a"(eax_v), "+c"(ecx_v), "+S"(esi_v) :: "edx", "memory", "cc");
+    return (s32)eax_v;
+}
+static s32 ui_zinflate(struct ui_zstream *strm)
+{
+    u32 eax_v = (u32)strm, edx_v = 0;       /* flush = Z_NO_FLUSH */
+    __asm__ volatile("movl $0x00173610, %%ecx\n\tcall *%%ecx"
+                     : "+a"(eax_v), "+d"(edx_v) :: "ecx", "memory", "cc");
+    return (s32)eax_v;
+}
+static s32 ui_zend(struct ui_zstream *strm)
+{
+    u32 eax_v = (u32)strm;
+    __asm__ volatile("movl $0x00173A00, %%ecx\n\tcall *%%ecx"
+                     : "+a"(eax_v) :: "ecx", "edx", "memory", "cc");
+    return (s32)eax_v;
+}
+static u32 ui_help_inflate(void)
+{
+    static const char ver[] = "1.1.3";
+    struct ui_zpool pool;
+    struct ui_zstream s;
+    u8 *out = (u8 *)(g_ui_scratch + UI_SCRATCH - UI_HELP_RESERVE), *b = (u8 *)&s;
+    u32 i, ok;
+    pool.p = out + ((UI_HELP_LEN + 3u) & ~3u);
+    pool.end = out + UI_HELP_RESERVE;
+    for (i = 0; i < sizeof s; i++) b[i] = 0;
+    s.zalloc = ui_zalloc; s.zfree = ui_zfree; s.opaque = &pool;
+    s.next_in = ui_help_z; s.avail_in = sizeof ui_help_z;
+    s.next_out = out; s.avail_out = UI_HELP_LEN;
+    if (ui_zinit(&s, -12, ver)) return 0;
+    ok = ui_zinflate(&s) == 1 && s.total_out == UI_HELP_LEN && !s.avail_out && !s.avail_in;   /* 1 = Z_STREAM_END */
+    if (ui_zend(&s)) ok = 0;
+    if (ok) g_help = (const char *)out;
+    return ok;
+}
 
 static u32 ui_wbytes(const u16 *s) { u32 n = 2; while (*s++) n += 2; return n; }   /* bytes incl. the terminator */
 
@@ -170,14 +242,14 @@ static u32 ui_page(u32 pg)
     for (i = t = 0; i < n; i++) {
         u32 v = page->row[i];
         g_help_base[pg * UI_PAGE_MAXR + i] = (u16)t;
-        if (v & 0x8000u) { *s++ = (u32)mod_pages[v & 0xFFu].link_help; t++; }
-        else if (v & 0x4000u) { *s++ = (u32)mod_acts[v & 0xFFu].help; t++; }
+        if (v & 0x8000u) { *s++ = (u32)(g_help + mod_pages[v & 0xFFu].link_help); t++; }
+        else if (v & 0x4000u) { *s++ = (u32)(g_help + mod_acts[v & 0xFFu].help); t++; }
         else {
             const struct ui_opt *o = &mod_options[v];
             u32 cnt = mod_lists[o->list][0];
             if (v == O_DISK) cnt = UD_HELP_N;                      /* DISK SPEED: one string per value, then one per state (diskmode.h) */
             else if (v == O_SVIMP_DRV) cnt = 2u;                   /* SAVE IMPORT: two ping-pong refs pointing at mutable g_sv_status_buf */
-            for (j = 0; j < cnt; j++) *s++ = v == O_SVIMP_DRV ? (u32)g_sv_status_buf : (u32)o->help[j];
+            for (j = 0; j < cnt; j++) *s++ = v == O_SVIMP_DRV ? (u32)g_sv_status_buf : (u32)(g_help + o->help[j]);
             t += cnt;
         }
     }
@@ -283,8 +355,9 @@ static u32 ui_build(u32 orig)
     svs_ptr = 0;                             /* the scanner's block (sv_scan.c) is overwritten from here: xbx must not read it as a result */
 #endif
     g_ui_inject_status = 5;
+    if (!ui_help_inflate()) return 0;       /* no help text: leave the tag array as it was (status 5, like out of scratch) */
     if (!(g_sv_status_buf = (u16 *)ui_salloc(128u * 2u))) return 0;
-    for (i = 0; h_sv_init[i] && i < 127u; i++) g_sv_status_buf[i] = (u16)(u8)h_sv_init[i];
+    for (i = 0; g_help[H_SV_INIT + i] && i < 127u; i++) g_sv_status_buf[i] = (u16)(u8)g_help[H_SV_INIT + i];
     g_sv_status_buf[i] = 0;
     if (!(g_sv_ui = (struct sv_ui_state *)ui_salloc(sizeof *g_sv_ui))) return 0;
     g_sv_ui->prev = 0xFFu;
