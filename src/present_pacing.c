@@ -215,11 +215,12 @@ void pp_resolve_latch_c(void)             /* stats: resolves / hybrid this frame
     g_resolve_last_n = g_resolve_frame_n;
     g_resolve_frame_n = 0;
 }
-u32 pp_res_take_c(u32 boot_pp0)           /* a pending mode switch: take it (1 = the stub calls res_switch) */
+s32 pp_res_take_c(u32 boot_pp0)           /* a pending mode switch: return mode (>= 0), or -1 if none / no boot_pp */
 {
-    if (g_res_pending == 0xFFFFFFFFu) return 0;
+    u32 m = g_res_pending;
+    if (m == 0xFFFFFFFFu) return -1;
     g_res_pending = 0xFFFFFFFFu;
-    return boot_pp0 != 0;                 /* never captured -> can't reset */
+    return boot_pp0 ? (s32)m : -1;        /* never captured -> can't reset */
 }
 #ifdef PLAYTEST
 u32 pp_wd_beat_arg_c(void)                /* #763 S2 heartbeat: a loading screen or a Bink movie = the long limit */

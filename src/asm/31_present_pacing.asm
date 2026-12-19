@@ -138,7 +138,7 @@ present_hook:
     call    OCC_pp_res_take_c
     add     esp, 4
     test    eax, eax
-    jz      .x
+    js      .x
     call    res_switch
 .x: call    tsc_calibrate                 ; CPU clock measured from boot on
     call    dyn_tick                      ; dynamic resolution controller
