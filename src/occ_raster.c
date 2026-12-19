@@ -334,13 +334,10 @@ static int box_hidden(float fx0, float fy0, float fx1, float fy1, float qn)
     rec(rtype, (u32)h, fx0, fy0, fx1, fy1, qn);
     return h;
 }
-/* lane masks for a tile row of 8 texels: lanes >= c (left) / <= c (right) */
+/* lane masks for a tile row of 8 texels: lanes >= c (left); right <= c is ~bh_lmask[c+1] */
 #define L8(c) { (0 >= c) ? 0xFFFF : 0, (1 >= c) ? 0xFFFF : 0, (2 >= c) ? 0xFFFF : 0, (3 >= c) ? 0xFFFF : 0, \
                 (4 >= c) ? 0xFFFF : 0, (5 >= c) ? 0xFFFF : 0, (6 >= c) ? 0xFFFF : 0, (7 >= c) ? 0xFFFF : 0 }
-#define R8(c) { (0 <= c) ? 0xFFFF : 0, (1 <= c) ? 0xFFFF : 0, (2 <= c) ? 0xFFFF : 0, (3 <= c) ? 0xFFFF : 0, \
-                (4 <= c) ? 0xFFFF : 0, (5 <= c) ? 0xFFFF : 0, (6 <= c) ? 0xFFFF : 0, (7 <= c) ? 0xFFFF : 0 }
-static const u16 bh_lmask[8][8] __attribute__((aligned(8))) = { L8(0), L8(1), L8(2), L8(3), L8(4), L8(5), L8(6), L8(7) };
-static const u16 bh_rmask[8][8] __attribute__((aligned(8))) = { R8(0), R8(1), R8(2), R8(3), R8(4), R8(5), R8(6), R8(7) };
+static const u16 bh_lmask[9][8] __attribute__((aligned(8))) = { L8(0), L8(1), L8(2), L8(3), L8(4), L8(5), L8(6), L8(7), L8(8) };
 static const u16 bh_k7fff[4] __attribute__((aligned(8))) = { 0x7FFF, 0x7FFF, 0x7FFF, 0x7FFF };
 static const u16 bh_k8000[4] __attribute__((aligned(8))) = { 0x8000, 0x8000, 0x8000, 0x8000 };
 static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
@@ -385,14 +382,14 @@ static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
                 r = occ_zb + ay * OW + tx * TS;
                 nrow = by - ay + 1;
                 __asm__ volatile(
-                    "movq   (%[lm]), %%mm6\n\t"           /* keep lanes 0-3 */
-                    "movq   8(%[lm]), %%mm7\n\t"          /* keep lanes 4-7 */
-                    "pand   (%[rm]), %%mm6\n\t"
-                    "pand   8(%[rm]), %%mm7\n\t"
-                    "movq   %%mm6, %%mm4\n\t"
-                    "movq   %%mm7, %%mm5\n\t"
-                    "pandn  %[k7], %%mm4\n\t"           /* excluded lanes: 0x7FFF */
-                    "pandn  %[k7], %%mm5\n\t"
+                    "movq   (%[rm]), %%mm4\n\t"           /* right complement lanes 0-3 */
+                    "movq   8(%[rm]), %%mm5\n\t"          /* right complement lanes 4-7 */
+                    "pandn  (%[lm]), %%mm4\n\t"           /* keep = ~rm & lm (lanes 0-3) */
+                    "pandn  8(%[lm]), %%mm5\n\t"          /* keep = ~rm & lm (lanes 4-7) */
+                    "movq   %%mm4, %%mm6\n\t"
+                    "movq   %%mm5, %%mm7\n\t"
+                    "pandn  %[k7], %%mm6\n\t"           /* excluded lanes: 0x7FFF */
+                    "pandn  %[k7], %%mm7\n\t"
                     "movq   %[k7], %%mm0\n\t"           /* running min (flipped) = +max */
                     "movq   %%mm0, %%mm1\n\t"
                     "1:\n\t"
@@ -400,10 +397,10 @@ static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
                     "movq   8(%[r]), %%mm3\n\t"
                     "pxor   %[k8], %%mm2\n\t"
                     "pxor   %[k8], %%mm3\n\t"
-                    "pand   %%mm6, %%mm2\n\t"
-                    "pand   %%mm7, %%mm3\n\t"
-                    "por    %%mm4, %%mm2\n\t"
-                    "por    %%mm5, %%mm3\n\t"
+                    "pand   %%mm4, %%mm2\n\t"
+                    "pand   %%mm5, %%mm3\n\t"
+                    "por    %%mm6, %%mm2\n\t"
+                    "por    %%mm7, %%mm3\n\t"
                     "pminsw %%mm2, %%mm0\n\t"
                     "pminsw %%mm3, %%mm1\n\t"
                     "add    $512, %[r]\n\t"               /* (OW * 2) */
@@ -417,7 +414,7 @@ static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
                     "movq   %%mm0, %[o]\n\t"
                     "emms\n\t"
                     : [r] "+r"(r), [n] "+r"(nrow), [o] "=m"(*(unsigned long long *)mn)   /* (n is decremented -> "+r"; k7 / k8 / o as */
-                    : [lm] "r"(bh_lmask[ax - tx * TS]), [rm] "r"(bh_rmask[bx - tx * TS]),           /* memory operands: 4 GPRs, builds at -Os / -O3) */
+                    : [lm] "r"(bh_lmask[ax - tx * TS]), [rm] "r"(bh_lmask[bx - tx * TS + 1]),           /* memory operands: 4 GPRs, builds at -Os / -O3) */
                       [k7] "m"(*(const unsigned long long *)bh_k7fff), [k8] "m"(*(const unsigned long long *)bh_k8000)
                     : "memory", "cc");
                 if ((short)mn[0] <= (short)nf) return 0;   /* a texel in the box not nearer than need */
