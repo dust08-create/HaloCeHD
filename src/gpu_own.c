@@ -51,7 +51,7 @@
 #define GOR_RESOLVE  16u                  /* 34_msaa_resolve.asm msaa_resolve (D3D's AA-copy protocol mid-frame) */
 #define GOR_HYUP     17u                  /* gpu_hybrid.c hy_upscale (passes 1 + 2) */
 #define GOR_HYRT     19u                  /* render-target hand-backs: hy_rtt_end, aa1x_begin, aa1x_present */
-#define GOR_SCPOST   20u                  /* seam_ctr.c sc_post (inside SEAM's gpu_ctx bracket) */
+#define GOR_SCPOST   20u                  /* reserved (#1093 Phase 2: was seam_ctr.c sc_post; do not renumber) */
 #define GOR_SHOT     21u                  /* 60_debug_tools.asm shot_gpu_copy */
 #define GOR_SKY      22u                  /* 46_sky.asm sky_probe (Halo's flare state + D3D quads + visibility tests) */
 #define GOR_HYB      24u                  /* (TELEM, occ_hyb.c): culler hybrid depth pass (head / slot bracket) and the D-STALL bind */

@@ -44,7 +44,7 @@ u32 g_nup[4], seam_mcoff;
 static u32 sem_nseq0, sem_cseq;               /* the upload sequence at this frame's se_model_begin; the previous record's captured upload (0: none) */
 /* the record's priority base is a function of its sphere, the FP / TR bits and the frame's window rows only: the parts of one
  * object (same sphere) compute it once. sem_pk = the last key (sphere words, FP | TR; [4] ~0: none this frame), sem_pbp = its priority
- * | 256 (the weighted branch: the contrast penalty follows) | 512 (sem_bsmall) (|row 0|^2 and |row 3|^2 of the window rows come from se_nw, set once per window in seam_frame_begin) */
+ * | 256 (the weighted size-class branch) | 512 (sem_bsmall) (|row 0|^2 and |row 3|^2 of the window rows come from se_nw, set once per window in seam_frame_begin) */
 static u32 sem_pk[5], sem_pbp;
 SE_NI void sems_rows(const float *m, float *o);
 static u32 sem_slot, sem_frame_no, sem_lists;
@@ -536,7 +536,7 @@ SE_NI u32 sem_evict_age(u32 minage)
         if (age < (hk ? SEMH_AGE : 2u) || age < minage || age > 0x7FFFFFFFu) continue; /* raw age before priority weighting; a VB: GPU fence */
         if ((p->pri & 255u) < SEM_PRI_BIG) {                                  /* last seen small on screen: ages twice as fast per halving
                                                                                * of its screen radius under ~256 px (at most 32 x); the
-                                                                               * priority is contrast-weighted (low contrast: ages faster) */
+                                                                               * priority is size-weighted (small: ages faster) */
             u32 sh = (SEM_PRI_BIG - (p->pri & 255u)) >> 2; if (sh > 5u) sh = 5u;
             age = age >> (31u - sh) ? 0x7FFFFFFFu : age << sh;
         }
@@ -546,7 +546,6 @@ SE_NI u32 sem_evict_age(u32 minage)
     }
     if (!q) return 0;
     if (qh) { semh_drop(q); seam_hyc[SH_EVICT]++; seam_rst[SR_EVICT]++; return 1; }
-    SC_T(if (q->pri >> 24 & 15u) seam_cst[SC_EVC]++);
     SEM_T(if (q->arb & 2u) { seam_pfc[PF_WASTE]++; q->arb &= 1u; });   /* prefetched, evicted before it was drawn */
     sem_tfree(&q->tab); q->had = 1; q->rfr = occ_frame_no; q->pri = 0;
     q->state = q->disk ? 4u : 0u;
@@ -706,7 +705,7 @@ static const float *sem_bctx;                 /* the model's base map scale (2 f
 #define SEM_BQN       8u
 struct sem_bq { struct sem_rec r; struct sem_part *p; const u8 *sh; u32 am, pri, idx; float sc[2]; };
 static struct sem_bq sem_bq[SEM_BQN];
-static u32 sem_bpri, sem_bpen, sem_bqn, sem_bqoff, sem_bqdefer;   /* (sem_bpen = the contrast penalty in sem_bpri) */   /* queue entries, offers of the frame, backlog mode (the last frame left offers unserved) */
+static u32 sem_bpri, sem_bqn, sem_bqoff, sem_bqdefer;   /* queue entries, offers of the frame, backlog mode (the last frame left offers unserved) */
 
 /* the base map of a type-4 shader when its alpha can be sampled on the CPU (2D, power-of-two, DXT1 / 3 / 5 or a swizzled alpha format), else 0 */
 SE_NI const u8 *sem_amel(const u8 *sh)
@@ -1187,7 +1186,7 @@ nobuild:
     {   /* in the record ring: not evicted this or the next frame (only the kind it draws with - the other one ages, the LRU drops it) */
         u32 hl = semh_hv(p) && !(p->h.hbytes & SEMH_DEAD);
         if (p->state == 1u && !(semh_want && hl)) p->last = occ_frame_no;
-        if (p->state == 1u || hl) p->pri = sem_bpri | sem_bpen << 24;   /* (+ the contrast penalty, bits 24..27) */
+        if (p->state == 1u || hl) p->pri = sem_bpri;
     }
     sem_lastp = p;
     return semh_find(p) ? p : 0;                            /* a table, or a live edge VB (conversions under the build budget) */
@@ -1202,7 +1201,7 @@ SE_NI void sem_bqrun(void)
         struct sem_bq *q = &sem_bq[k]; struct sem_part *p; struct sem_rec *r;
         if (sem_buildus >= sem_bcap()) break;                    /* The budget applies to the first part too */
         sem_bamap = q->am; sem_bsh = q->sh; sem_bctx = q->sc;
-        sem_bfail = 0; sem_bsmall = 0; sem_bpri = q->pri; sem_bpen = 0;
+        sem_bfail = 0; sem_bsmall = 0; sem_bpri = q->pri;
         p = sem_find(&q->r, 1);
         if (q->p->state != 4u && q->p->state) done++;       /* (Built, streamed, or permanently refused: finished waiting) */
         if (!p) continue;
@@ -1322,10 +1321,10 @@ SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)
 #endif
 /* #1093 Phase 1: the legacy GEAA adaptive shedding (the GEAA BUDGET: sb_frame / sb_obj / seam_sbl / seam_sbud / seam_sbs and
  * the governor lever GL_SEAM's GK_SB kind) is removed. GEAA records and BSP lines are no longer shed by a budget level; the
- * contrast-weighted priority (sc_pen -> sem_bpri, seam_ctr.c) stays for the model budget order / build queue / eviction, and
+ * contrast-weighted priority stayed for the model budget order / build queue / eviction until Phase 2, and
  * the S-HYB offload hooks (seam_hyb_path / seam_hyb_pend / gov_seam_*, gov.c + seam_hyb.c) are untouched. GL_SEAM remains a
- * GK_NONE reserved slot (max 0) so GL_N == 8 and the TL_VER 5 wire layout stay intact. Phase 2 (seam_ctr.c contrast removal)
- * is a separate PR. */
+ * GK_NONE reserved slot (max 0) so GL_N == 8 and the TL_VER 5 wire layout stay intact. Phase 2 removed seam_ctr.c
+ * (the frame-contrast service): sem_bpri is now purely the screen-space radius priority. */
 /* a record's shader rule (shared by sem_record and the prefetch, seam_pf.c): 0 = recorded, *am = the build's base map (0 none,
  * ~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident */
 SE_NI u32 sem_shk(const u8 *shader, u32 fl, u32 *am)
@@ -1387,18 +1386,12 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
                 u32 b = q > 0.0f ? se_u(q) >> 22 : 0u;         /* 2 log2(px^2), floored to halves, + 254 */
                 bp = b <= 239u ? 1u : b >= 428u ? 190u : b - 238u;
                 if ((fl & SEM_FL_TR) && bp > 4u) bp -= 4u;
-                bp |= 256u;                                    /* (weighted: the contrast penalty and the budget below) */
+                bp |= 256u;                                    /* (weighted size class; bit kept in the cached sem_pbp) */
             }
             if (!(fl & SEM_FL_FP) && rr > 0.0f && dd > rr * rr && rr * rr * n0 < k * k * dd * n3) bp |= 512u;   /* (sem_bsmall) */
             sem_pbp = bp; se_cpy32(sem_pk, ctx + 0xACu / 4u, 4u); sem_pk[4] = pk4;
         }
         sem_bsmall = sem_pbp >> 9; sem_bpri = sem_pbp & 255u;
-        sem_bpen = 0;
-        if (sem_pbp & 256u) {
-            sem_bpen = sc_pen(r->sph, part, ctx[0], sem_bpri);   /* the contrast weight (seam_ctr.c; the instance = part + the object's node array) */
-            sem_bpri = sem_bpri > sem_bpen ? sem_bpri - sem_bpen : 1u;
-            r->fl |= sem_bpen << 4;
-        }
         r->stride |= sem_bpri << 8 | (fl & SEM_FL_FP ? 0xFFu : (((u32)g_sem_datum >> 2) * 0x9E3779B1u) >> 24) << 16;   /* (first person: no object - a constant, else the stale datum of whatever was drawn last changed its lists' key every frame) */   /* (+ a hash of the object: the test-list cache's instances) */
     }
     r->model = sem_find(r, 0);
@@ -2078,9 +2071,6 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
 #if defined(TELEM) || defined(PLAYTEST)
     const u32 sdb_f_ = SE_DBG & 12u;
 #endif
-#ifdef DETCTR
-    const u32 scl_f_ = (SC_CTR & 32u) || seam_ctr_lb;
-#endif
     if (!(SE_SRC & 14u) || !sem_frame) return 0;
     DET_ONLY(sem_wcs = sem_wcd = sems_wcs = sems_wcd = 0);
     sem_cys = sem_cyd = sems_cys = sems_cyd = 0; seam_hyc[SH_LEFT] = seam_hyc[SH_KLEFT] = 0;
@@ -2163,13 +2153,6 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
         if (SDB) { DEV_SCOPE();                                    /* the record's debug colour (ORANGE shed > MAGENTA eligible > the path tint) */
             u32 col = SDB_TINT ? (hy ? SDB_GREEN : SDB_WHITE) : 1u;
             sc_dcol(col); se_dc1 = col; se_dc2 = 0; sdb_hcr = 0;
-        }
-#endif
-#ifdef DETCTR
-        if (!SDB && scl_f_) sc_lines(r->fl, r->stride >> 8);   /* debug (BACK + LEFT / ctr bit 5): ranked-down records' lines magenta */
-        { DEV_SCOPE(); /* round 10: per kind (0 rigid, 1 skinned) the drawn records, those with a penalty, those drawn magenta */
-            u32 kk = p->kind ? 1u : 0u, pn = r->fl >> 4 & 15u;
-            seam_cst[SC_KREC0 + kk]++; if (pn) { seam_cst[SC_KPEN0 + kk]++; if ((SC_CTR & 32u) || seam_ctr_lb) seam_cst[SC_KMAG0 + kk]++; }
         }
 #endif
         if (*(const u32 *)(r->part + 0x64) != r->vb || (*(const u32 *)(r->vb + 4u) & 0x7FFFFFFFu) != r->data || *(const u32 *)(r->part + 0x58) != p->nv) { se_inc(&seam_rst[SR_MOVED]); continue; }

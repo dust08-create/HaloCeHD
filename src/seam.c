@@ -1782,7 +1782,20 @@ SE_NI u32 se_sum(u32 sum, const u32 *p, u32 n)
     for (n >>= 2; n--; p++) sum = (sum << 5 | sum >> 27) ^ *p;
     return sum;
 }
-#include "seam_ctr.c"                   /* the frame-contrast service (luma 80 x 45, contrast of a screen rect) */
+#if defined(TELEM) || defined(PLAYTEST)
+/* the line colour of the draws that follow (the debug mask PS, stage 0's c0 = col; 1 = the normal SEAM line PS). Shared by
+ * the GEAA debug colours (seam_model.c SDB_*). sc_lcol: the colour now (0 = unknown: reset per frame by sem_draw).
+ * (#1093 Phase 2: kept from the removed seam_ctr.c; 0 B in release.) */
+static u32 sc_lcol;
+SE_NI void sc_dcol(u32 col)
+{ DEV_SCOPE();
+    if (col == sc_lcol) return;
+    sc_lcol = col;
+    if (col == 1u) { gpu_ps_program(se_ps_p1); return; }
+    se_ps_mask[10] = col;
+    gpu_ps_program(se_ps_mask);
+}
+#endif
 #include "seam_model.c"                 /* CPU tables, per-draw node copies, P1 rigid lines */
 #ifdef DETCTR
 #ifdef DETCTR
@@ -2110,7 +2123,6 @@ void seam_frame_begin(void)
     se_model_begin();
     memcpy(se_rows, g_vsm_win, sizeof se_rows); memcpy(se_cam, CAM_POS, 12); se_snapf = occ_frame_no + 1u;
     se_nw[0] = se_nsq(se_rows[0]); se_nw[1] = se_nsq(se_rows[3]);   /* (the window's constants |row0|^2, |row3|^2: once, not per object key) */
-    sc_begin();                                                      /* the contrast grid of the last downsample, if back */
 }
 
 #ifdef TELEM
@@ -2318,14 +2330,6 @@ rigid_only:
     if (probe) { seam_cmd &= ~2u; if (se_prn) se_probe(s, &f); }
     if (sweep) { seam_cmd &= ~4u; se_sweep(s, &f); }
 #endif
-    if (SE_SRC & 14u) {                                               /* the frame-contrast downsample (its consumer: the model priority) */
-        gown_end(GOR_SEAM, GO_RS | GO_PS | GO_VS | GO_TEX | GO_HOLD); /* sc_post is its own region inside the gpu_ctx bracket (HOLD:
-                                                                       * the resumed SEAM judges KEEPRT against this one's RT, not sc_dst) */
-        gown_begin(GOR_SCPOST);
-        RK(RK_CTR, sc_post(W, H, rt));
-        gown_end(GOR_SCPOST, GO_RS | GO_PS | GO_VS | GO_TEX | GO_REPORT);
-        gown_begin(GOR_SEAM);                                         /* (the restore: SEAM's words again) */
-    }
     gpu_ctx_restore(&tf_ctx);
     gown_end(GOR_SEAM, GO_RS | GO_PS | GO_VS | GO_TEX | GO_KEEPRT);   /* (gpu_ctx_restore re-set every state it changed) */
     se_carm();                                                        /* the report behind this frame's clipped lines */
@@ -2414,7 +2418,6 @@ void seam_frame(void)
         memset(seam_culler, 0, sizeof seam_culler);
         memset(seam_skt, 0, sizeof seam_skt); se_zero32(sem_skt, 6u);
         DET_ONLY(memset(seam_hst, 0, sizeof seam_hst);)               /* the spike explainer */
-        memset(seam_cst, 0, sizeof seam_cst); memset(seam_cgm, 0, sizeof seam_cgm); memset(seam_cfm, 0, sizeof seam_cfm);   /* the contrast service */
         memset(se_rec, 0, sizeof se_rec);
     }
 #ifdef DETCTR
@@ -2451,13 +2454,6 @@ void seam_frame(void)
             seam_fcr[256u + (seam_fcn[1]++ & 255u)] = (u16)(us < 65535u ? us : 65535u);   /* the per-frame cost ring (GPU) */
             if (se_ovl) { seam_gpu_us += us; seam_gpu_n++; }          /* the stats' GPU ms (non-telem: seam_post) */
         }
-    }
-    if ((k >> 7 & 1u) && (gspan_valid >> GSPAN_AA1(7) & 1u) && (us = gspan_us[GSPAN_AA1(7)]) != 0xFFFFFFFFu && us < 1000000u) {
-        seam_cst[SC_GN]++; seam_cst[SC_GUS] += us; if (us > seam_cst[SC_GMAX]) seam_cst[SC_GMAX] = us;
-        { u32 *gm = seam_cgm[sc_spm[gs_set] < 8u ? sc_spm[gs_set] : 0u]; gm[0]++; gm[1] += us; if (us > gm[2]) gm[2] = us; }   /* (round 6: per grid mode) */
-    }
-    if ((k >> 6 & 1u) && (gspan_valid >> GSPAN_AA1(6) & 1u) && (us = gspan_us[GSPAN_AA1(6)]) != 0xFFFFFFFFu && us < 1000000u) {   /* round 8: HIER's refine */
-        u32 *gm = seam_cgm[5]; gm[0]++; gm[1] += us; if (us > gm[2]) gm[2] = us;
     }
     se_rec[gs_set] = 0;
 #ifdef DETCTR
