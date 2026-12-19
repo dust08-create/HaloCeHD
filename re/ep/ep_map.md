@@ -287,3 +287,23 @@ instruction; the stock stereo path stays untouched.
 - The AC-3 overlays (0..3) and the encoder parameter words; the LFE routing in AC-3 mode.
 - The meaning of bit 10 of C5 (polled by the loader's wait) and of table word 15.
 - Whether the EP reaches main RAM through DMA while the CPU is wedged on an NV2A read (S0 / S7 in #604 test this).
+
+## 13. Real-silicon DSP2420 measurements & safety rules (2026-12-19, #763)
+
+Prose and summary measurements only (zero stock Dolby/Microsoft microcode bytes).
+
+| Property | Real-silicon value | Basis / Notes |
+| --- | --- | --- |
+| EP core identity | Parthus MediaStream `DSP2420` ("Mozart") | DSP56300-compatible 24-bit core |
+| Confirmed EP clock | **133.31 MHz** | 9/11 live reads of `P:0x0004`/`0x0005`/`0x0007` locked at `711,000.0 ± 0.4` cycles/frame × `187.5 Hz` (matches `0xACDA0 = 708,000` overrun guard in §5; corrects XboxDevWiki's 160 MHz figure) |
+| Live 5.1 AC3 total EP load | `~609,000 / 711,000` cycles/frame (**`~85.6%`**) | Owner-confirmed 5.1 AC3: stock mixing/effects + Dolby Digital 5.1 AC3 encoder combined; leaves **`~102,000` cycles/frame (`~14.4%` spare headroom)** |
+| Co-host watchdog overhead | `~70` cycles/frame (**`0.0098%`**) | Runs once per `5.33 ms` EP frame (>1,400× margin against spare headroom); Stereo baseline delta TBD |
+| `P:` memory | 4,096w RW SRAM (`0xFE85A000..0xFE85DFFC`) | `P:$012E..$017F` = 82w zero RW cave (`0xFE85A4B8..0xFE85A5FC`); `P:$0171..$017F` = writable P-RAM mailbox/save via `movem`; `P:$01A3..$02DF` = 317w immutable kernel span (excl. hook CRC-32 `0xA14F63EC`) |
+| `X:` memory | 3,072w max `0xBFF` | `X:$0FC0..$0FFF` **does not exist / is non-writable** on silicon (co-host mailbox relocated to `P:$0171..$017F` via `movem`) |
+| `Y:` memory | 256w | Unchanged |
+
+### Verified Hook & Reset Safety Rules
+- **Never assert AC'97 codec cold reset** on a running codec (causes a freeze requiring physical cold power-cycle).
+- **Never poke `EPRST = 0` over Wi-Fi** (desyncs the 5.1 AC3 decoder and requires a cold power-cycle).
+- **Boot ROM overwrite warning (§2):** `EPRST = 0 -> 3` runs the EP boot ROM, which copies scratch words `0..0x7FF` into `P:0..0x7FF`, overwriting live-patched `P:$012E..$017F` caves and trampolines. This explains why live `EPRST = 0 -> 3` splice tests rolled back cleanly with `P_EP_TICKS == 0`.
+- **Verified 1-word hook sites:** `P:$002B` (`P7 += 1`, 187.5 Hz frame loop) and `P:$0008` (reset entry) are verified 1-word, non-branch, non-PC-relative, non-SR/stack instructions identical across Stereo and 5.1 AC3 snapshots. Lock-free single-word splice at `P:$002B` (without touching `EPRST`) is verified live on silicon (`31,254` ticks, owner 5.1 AC3 listen PASS, stall latch PASS).
