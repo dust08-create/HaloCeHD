@@ -152,6 +152,11 @@ func (c *Ctx) Down(s *Session, what string) int {
 	return c.downResult(s.Timeout, s.Plan.Conf.ConsoleIP, what, s.Port)
 }
 
+func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string, port int) int {
+	msg := xsp("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP %d", timeout, consoleIP, dest, port)
+	return c.errOut(ExitDown, M{"ok": false, "console_down": true, "message": msg}, msg)
+}
+
 // Fatal turns a client error into an exit code: no reply 3, anything else 1.
 func (c *Ctx) Fatal(s *Session, err error) int {
 	if errors.Is(err, errTimeout) {
