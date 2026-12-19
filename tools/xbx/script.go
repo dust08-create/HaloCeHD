@@ -22,13 +22,13 @@ import (
 
 // ScriptLine is one command of a script.
 type ScriptLine struct {
-	N    int      // line number in the file
-	Text string   // as written
-	Args []string // the words
+	N    int    // line number in the file
+	Text string // as written
+	Args xss    // the words
 }
 
-func tokenize(s string) ([]string, error) {
-	var out []string
+func tokenize(s string) (xss, error) {
+	var out xss
 	var cur strings.Builder
 	in := false
 	var q rune
@@ -64,7 +64,7 @@ func tokenize(s string) ([]string, error) {
 // parseScript reads the lines. A # starts a comment when it begins a word.
 func parseScript(src string) ([]ScriptLine, error) {
 	var out []ScriptLine
-	for i, ln := range strings.Split(src, "\n") {
+	for i, ln := range xsplit(src, "\n") {
 		ln = strings.TrimRight(ln, "\r")
 		if t := strings.TrimSpace(ln); t == "" || strings.HasPrefix(t, "#") {
 			continue
@@ -105,7 +105,7 @@ type RunSummary struct {
 	OK      bool      `json:"ok"`
 	Script  string    `json:"script"`
 	Steps   []StepLog `json:"steps"`
-	Looks   []string  `json:"looks"`
+	Looks   xss       `json:"looks"`
 	WallS   float64   `json:"wall_s"`
 	Failed  int       `json:"failed_step,omitempty"`
 	Crashed bool      `json:"crashed,omitempty"`
@@ -147,8 +147,8 @@ type runOpts struct {
 }
 
 // sub runs one xbx command line in this process and parses its --json answer.
-func (c *Ctx) sub(args []string) (code int, res M, errText string) {
-	pre := []string{"--json"}
+func (c *Ctx) sub(args xss) (code int, res M, errText string) {
+	pre := xss{"--json"}
 	if c.Ticket != "" {
 		pre = append(pre, "--ticket", c.Ticket)
 	}
@@ -177,7 +177,7 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 		size = "tiny"
 	}
 	name := xsp("%s_s%02d", run, step)
-	code, res, et := c.sub([]string{"shot", "--size", size, "--name", name})
+	code, res, et := c.sub(xss{"shot", "--size", size, "--name", name})
 	if code != 0 {
 		return "", 0, code, et
 	}
@@ -200,9 +200,9 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 
 // runScript executes the lines in order; the first failing line stops the run unless KeepGoing.
 func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
-	t0 := time.Now()
+	t0 := xnow()
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	run := xsp("run_%s_%s", nameBad.ReplaceAllString(base, "_"), time.Now().Format("150405"))
+	run := xsp("run_%s_%s", nameBad.ReplaceAllString(base, "_"), xnow().Format("150405"))
 	sum := RunSummary{OK: true, Script: path}
 	step := 0
 	fail := func(sl StepLog) {
@@ -217,7 +217,7 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 	for _, ln := range lines {
 		step++
 		sl := StepLog{Step: step, Line: ln.N, Text: ln.Text}
-		t1 := time.Now()
+		t1 := xnow()
 		a := ln.Args
 		switch a[0] {
 		case "look":
@@ -251,7 +251,7 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 				sl.Code, sl.Detail = ExitRefused, "sleep DURATION: for example 500ms or 2s (at most 1m)"
 				break
 			}
-			time.Sleep(d)
+			xslp(d)
 		case "expect":
 			sl.Code, sl.Detail = c.expect(a[1:])
 		default:
@@ -266,7 +266,7 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 				}
 			}
 		}
-		sl.MS = ms(time.Since(t1))
+		sl.MS = ms(xsince(t1))
 		sum.Steps = append(sum.Steps, sl)
 		if sl.Code != 0 {
 			fail(sl)
@@ -292,16 +292,16 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 			o.Progress(sl)
 		}
 	}
-	sum.WallS = time.Since(t0).Seconds()
+	sum.WallS = xsince(t0).Seconds()
 	return sum
 }
 
 // expect checks the console's map or screen id against the script's claim.
-func (c *Ctx) expect(a []string) (int, string) {
+func (c *Ctx) expect(a xss) (int, string) {
 	if len(a) != 2 || (a[0] != "map" && a[0] != "screen") {
 		return ExitRefused, "expect map LEVEL  or  expect screen ID"
 	}
-	args := []string{"status"}
+	args := xss{"status"}
 	if a[0] == "screen" {
 		args = append(args, "--screen")
 	}
@@ -327,10 +327,10 @@ func (c *Ctx) expect(a []string) (int, string) {
 // the console until the counter has advanced by N, so a slow or stalled console waits longer and
 // the count is the console's, not the PC clock's. A console that stops ticking fails the wait.
 // waitFramesSlack is added to twice the nominal time of N frames to give the wait's timeout; tests shorten it so a frozen console fails fast.
-var waitFramesSlack = 20 * time.Second
+var waitFramesSlack = 20 * xsec
 
 func (c *Ctx) waitFrames(n int) (code int, et string) {
-	code, res, et := c.sub([]string{"status"})
+	code, res, et := c.sub(xss{"status"})
 	if code != 0 {
 		return code, et
 	}
@@ -340,9 +340,9 @@ func (c *Ctx) waitFrames(n int) (code int, et string) {
 		return ExitFailed, "wait N: the status reply has no presents counter"
 	}
 	cc := *c
-	if need := time.Duration(n)*time.Second/60*2 + waitFramesSlack; cc.Timeout < need {
+	if need := xdur(n)*xsec/60*2 + waitFramesSlack; cc.Timeout < need {
 		cc.Timeout = need
 	}
-	code, _, et = cc.sub([]string{"wait", xsp("presents>=%d", uint32(p)+uint32(n))})
+	code, _, et = cc.sub(xss{"wait", xsp("presents>=%d", uint32(p)+uint32(n))})
 	return code, et
 }

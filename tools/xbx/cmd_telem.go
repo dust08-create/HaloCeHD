@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -24,7 +23,7 @@ func findStream(infos []StreamInfo, name string) (StreamInfo, bool) {
 }
 
 func streamNames(infos []StreamInfo) string {
-	n := make([]string, len(infos))
+	n := make(xss, len(infos))
 	for i, s := range infos {
 		n[i] = s.Name
 	}
@@ -57,12 +56,12 @@ func (s *Session) counters(infos []StreamInfo) (map[string]uint64, StreamInfo, e
 	return m, ci, nil
 }
 
-func (s *Session) telemCfg() (time.Duration, int, error) {
+func (s *Session) telemCfg() (xdur, int, error) {
 	in, err := s.Timings.Ints("telem_poll_ms", "telem_maxb")
 	if err != nil {
 		return 0, 0, err
 	}
-	return time.Duration(in[0]) * time.Millisecond, in[1], nil
+	return xdur(in[0]) * xms, in[1], nil
 }
 
 // setCapture writes telem_on and waits until the game thread has applied it (telem.on_last).
@@ -86,8 +85,8 @@ func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 	if err != nil {
 		return err
 	}
-	wait, poll := time.Duration(in[0])*time.Millisecond, time.Duration(in[1])*time.Millisecond
-	end := time.Now().Add(wait)
+	wait, poll := xdur(in[0])*xms, xdur(in[1])*xms
+	end := xnow().Add(wait)
 	for {
 		m, _, err := s.counters(infos)
 		if err != nil {
@@ -96,20 +95,20 @@ func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 		if cur, ok := m["telem.on_last"]; ok && (cur != 0) == on {
 			return nil
 		}
-		if time.Now().After(end) {
+		if xnow().After(end) {
 			return xef("the console did not apply telem_on=%d within %v (no Present? a menu or a load holds the game thread)", v, wait)
 		}
-		time.Sleep(poll / 5)
+		xslp(poll / 5)
 	}
 }
 
-func writeTSV(path string, header []string, rows [][]string) error {
+func writeTSV(path string, header xss, rows []xss) error {
 	var b strings.Builder
 	b.WriteString(strings.Join(header, "\t") + "\n")
 	for _, r := range rows {
 		b.WriteString(strings.Join(r, "\t") + "\n")
 	}
-	return os.WriteFile(path, []byte(b.String()), 0o644)
+	return os.WriteFile(path, xbs(b.String()), 0o644)
 }
 
 func (c *Ctx) withStreams(fn func(*Session, []StreamInfo) int) int {
@@ -150,7 +149,7 @@ Example:
   xbx --ticket 633 telem ls frame
 
 Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console down.`,
-		Run: func(c *Ctx, pos []string) int {
+		Run: func(c *Ctx, pos xss) int {
 			if len(pos) > 1 {
 				return c.Refuse("usage", "telem ls takes at most one STREAM (see: xbx telem ls --help)")
 			}
@@ -226,10 +225,10 @@ Example:
   xbx --ticket 633 telem pull --json ctr pf
 
 Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (no such stream, bad length, no seat, no symbols); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			capture := fs.Duration("capture", 0, "capture length")
 			out := fs.String("out", "", "output folder")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if *capture < 0 || *capture > 10*time.Minute {
 					return c.Refuse("bad-capture", "--capture: want a length between 1s and 10m")
 				}
@@ -251,7 +250,7 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 					}
 					dir, err := *out, error(nil)
 					if dir == "" {
-						dir, err = agentPath("telem", s.Hello.Tag+"_"+time.Now().Format("20060102_150405"))
+						dir, err = agentPath("telem", s.Hello.Tag+"_"+xnow().Format("20060102_150405"))
 					}
 					if err != nil {
 						return c.FailErr(err)
@@ -290,12 +289,12 @@ Example:
   xbx --ticket 633 telem tail ctr --diff --seconds 30
 
 Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, no symbols); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			secs := fs.Int("seconds", 10, "how long")
 			fields := fs.String("fields", "", "columns")
 			capture := fs.Bool("capture", false, "switch the capture on")
 			diff := fs.Bool("diff", false, "only changed values")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) > 1 || *secs < 1 || *secs > 3600 {
 					return c.Refuse("usage", "want at most one STREAM and --seconds 1..3600 (see: xbx telem tail --help)")
 				}
@@ -322,16 +321,16 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 					if err != nil {
 						return c.FailErr(err)
 					}
-					put := func(s []string) { fmt.Fprintln(c.Out, strings.Join(s, "\t")) }
+					put := func(s xss) { fmt.Fprintln(c.Out, strings.Join(s, "\t")) }
 					put(colNames(cols))
-					end := time.Now().Add(time.Duration(*secs) * time.Second)
+					end := xnow().Add(xdur(*secs) * xsec)
 					n := 0
 					if si.Kind == xkRing {
 						cur, err := s.ringCursor(si, true)
 						if err != nil {
 							return c.Fatal(s, err)
 						}
-						for time.Now().Before(end) {
+						for xnow().Before(end) {
 							rp, err := s.X.PullRing(si, cur, maxb, s.Soon())
 							if err != nil {
 								return c.Fatal(s, err)
@@ -344,11 +343,11 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 							if rp.Lost > 0 {
 								xfp(c.Out, "# %d batches lost to ring wrap\n", rp.Lost)
 							}
-							time.Sleep(poll)
+							xslp(poll)
 						}
 					} else {
-						var last []string
-						for time.Now().Before(end) {
+						var last xss
+						for xnow().Before(end) {
 							r, err := s.X.Pull(si, 0, 0, s.Soon())
 							if err != nil {
 								return c.Fatal(s, err)
@@ -356,7 +355,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 							if r.Count == 1 {
 								row := rowOf(si, cols, r.Recs)
 								if *diff {
-									var ch []string
+									var ch xss
 									for i, v := range row {
 										if last == nil || last[i] != v {
 											ch = append(ch, cols[i].Name+"="+v)
@@ -372,7 +371,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 								}
 								last = row
 							}
-							time.Sleep(poll)
+							xslp(poll)
 						}
 					}
 					c.Detail = xsp("%s %d lines", name, n)
@@ -383,16 +382,16 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 	})
 }
 
-func colNames(f []StreamField) []string {
-	out := make([]string, len(f))
+func colNames(f []StreamField) xss {
+	out := make(xss, len(f))
 	for i, x := range f {
 		out[i] = x.Name
 	}
 	return out
 }
 
-func rowOf(si StreamInfo, cols []StreamField, rec []byte) []string {
-	out := make([]string, len(cols))
+func rowOf(si StreamInfo, cols []StreamField, rec xbs) xss {
+	out := make(xss, len(cols))
 	for i, f := range cols {
 		out[i] = FormatValue(si.Decode(f, rec))
 	}
@@ -410,7 +409,7 @@ func tailColumns(si StreamInfo, list string) ([]StreamField, error) {
 		}
 		return cols, nil
 	}
-	for _, n := range strings.Split(list, ",") {
+	for _, n := range xsplit(list, ",") {
 		f, ok := si.Field(strings.TrimSpace(n))
 		if !ok {
 			return nil, xef("stream %q has no field %q (telem ls %s lists them)", si.Name, n, si.Name)
@@ -461,7 +460,7 @@ func (s *Session) beginCapture(infos []StreamInfo, want bool) (ctr0 map[string]u
 }
 
 // telemPull is the pull command's body: optional capture, the pulls, the files, the summary.
-func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, capture time.Duration, dir string) (*pullOut, int) {
+func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, capture xdur, dir string) (*pullOut, int) {
 	fail := func(err error) (*pullOut, int) { return nil, c.FailErr(err) }
 	fatal := func(err error) (*pullOut, int) { return nil, c.Fatal(s, err) }
 	poll, maxb, err := s.telemCfg()
@@ -482,7 +481,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	// the start cursor of every ring stream: the console's head now (a capture just started) or the oldest batch it holds
 	cur := map[string]uint32{}
 	lost := map[string]uint32{}
-	recs := map[string][][]byte{}
+	recs := map[string][]xbs{}
 	for _, rs := range rings {
 		c0, err := s.ringCursor(rs, capture > 0)
 		if err != nil {
@@ -502,13 +501,13 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 		}
 		return nil
 	}
-	t0 := time.Now()
+	t0 := xnow()
 	if capture > 0 {
-		for time.Since(t0) < capture {
+		for xsince(t0) < capture {
 			if err := pullAll(); err != nil {
 				return fatal(err)
 			}
-			time.Sleep(poll)
+			xslp(poll)
 		}
 		if err := stopCap(); err != nil {
 			return fail(err)
@@ -517,7 +516,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	if err := pullAll(); err != nil {
 		return fatal(err)
 	}
-	took := time.Since(t0)
+	took := xsince(t0)
 	ctr1, _, err := s.counters(infos)
 	if err != nil {
 		return fatal(err)
@@ -529,7 +528,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	var b strings.Builder
 	files := map[string]string{}
 	for _, w := range want {
-		var rows [][]string
+		var rows []xss
 		switch w.Kind {
 		case xkRing:
 			for _, r := range recs[w.Name] {
@@ -544,7 +543,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 				rows = append(rows, w.Row(r.Recs))
 			}
 		}
-		p := filepath.Join(dir, w.Name+".tsv")
+		p := pjoin(dir, w.Name+".tsv")
 		if err := writeTSV(p, w.Header(), rows); err != nil {
 			return fail(err)
 		}
@@ -598,7 +597,7 @@ func counterDelta(a, b map[string]uint64) []kv {
 
 // summarizeFrames prints the frame-time picture of a capture (fields the console named
 // frame_us, cpu_us, gpu_us, gpu_wait_us, wait_us; a missing one is skipped) and returns it.
-func summarizeFrames(fr StreamInfo, recs [][]byte, b *strings.Builder) M {
+func summarizeFrames(fr StreamInfo, recs []xbs, b *strings.Builder) M {
 	res := M{"n": len(recs)}
 	if len(recs) == 0 {
 		xfp(b, "frame: no records (is a capture running? use --capture)\n")

@@ -6,11 +6,9 @@ import (
 	"image"
 	"image/png"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync/atomic"
-	"time"
 )
 
 // Live driving: press, hold, shot and step on an open session. One step is one queue datagram
@@ -19,11 +17,11 @@ import (
 
 // driveCfg is data/timings.tsv.
 type driveCfg struct {
-	PressHold int           // Presents a press is held (a menu needs the game to read it at least once)
-	StepWait  int           // Presents between the release and the shot of a step
-	Poll      time.Duration // result poll
+	PressHold int  // Presents a press is held (a menu needs the game to read it at least once)
+	StepWait  int  // Presents between the release and the shot of a step
+	Poll      xdur // result poll
 	Grab      grabCfg
-	HoldSlack time.Duration // extra wait for a hold to finish, over its length at 60 Hz
+	HoldSlack xdur // extra wait for a hold to finish, over its length at 60 Hz
 	PresentHz int
 }
 
@@ -33,20 +31,20 @@ func loadDriveCfg(t Timings) (driveCfg, error) {
 	if err != nil {
 		return driveCfg{}, err
 	}
-	return driveCfg{in[0], in[1], time.Duration(in[2]) * time.Millisecond,
-		grabCfg{Inflight: in[5], Resend: time.Duration(in[6]) * time.Millisecond, Total: time.Duration(in[7]) * time.Second, Run: in[8]},
-		time.Duration(in[3]) * time.Millisecond, in[4]}, nil
+	return driveCfg{in[0], in[1], xdur(in[2]) * xms,
+		grabCfg{Inflight: in[5], Resend: xdur(in[6]) * xms, Total: xdur(in[7]) * xsec, Run: in[8]},
+		xdur(in[3]) * xms, in[4]}, nil
 }
 
 // shotsDir is where the PNGs go: XBX_SHOTS, else <project>/HaloCeHD/screenshots (local only).
 func shotsDir() (string, error) {
-	d := os.Getenv("XBX_SHOTS")
+	d := xenv("XBX_SHOTS")
 	if d == "" {
 		r, err := projectRoot()
 		if err != nil {
 			return "", err
 		}
-		d = filepath.Join(r, "HaloCeHD", "screenshots")
+		d = pjoin(r, "HaloCeHD", "screenshots")
 	}
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		return "", err
@@ -64,7 +62,7 @@ func shotPath(ticket, label, name, out string) (string, error) {
 		if fi, err := os.Stat(out); err == nil && fi.IsDir() {
 			return "", xef("%s is a directory: want a file path", out)
 		}
-		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		if err := os.MkdirAll(xpdir(out), 0o755); err != nil {
 			return "", err
 		}
 		return out, nil
@@ -78,19 +76,19 @@ func shotPath(ticket, label, name, out string) (string, error) {
 		if !strings.HasSuffix(strings.ToLower(name), ".png") {
 			name += ".png"
 		}
-		return filepath.Join(d, name), nil
+		return pjoin(d, name), nil
 	}
-	now := time.Now()
+	now := xnow()
 	ticket = cmp.Or(ticket, "0")
 	n := xsp("xbx_%s_%s_%03d_%02d", ticket, now.Format("20060102_150405"), now.Nanosecond()/1e6, shotSeq.Add(1)%100)
 	if label != "" {
 		n += "_" + nameBad.ReplaceAllString(label, "_")
 	}
-	return filepath.Join(d, n+".png"), nil
+	return pjoin(d, n+".png"), nil
 }
 
 // writePNG saves RGB bytes (rows top down) as a PNG.
-func writePNG(path string, w, h int, rgb []byte) error {
+func writePNG(path string, w, h int, rgb xbs) error {
 	if len(rgb) < w*h*3 {
 		return xef("picture of %d bytes is short for %dx%d", len(rgb), w, h)
 	}
@@ -156,7 +154,7 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 	if err != nil {
 		return nil, err
 	}
-	t0 := time.Now()
+	t0 := xnow()
 	var es []qEntry
 	var padID, shotID uint32
 	if o.Pad != nil {
@@ -196,7 +194,7 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 		last = shotID
 	}
 	// a shot waits for the hold and the wait at 60 Hz: allow for it on top of the command deadline
-	span := time.Duration(o.Hold+o.Wait) * time.Second / time.Duration(cfg.PresentHz)
+	span := xdur(o.Hold+o.Wait) * xsec / xdur(cfg.PresentHz)
 	if shotID != 0 || o.Done {
 		dl = dl.Add(span + cfg.HoldSlack)
 	}
@@ -219,21 +217,21 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &StepRes{padFrame, presents, shot, ms(time.Since(t0))}, nil
+	return &StepRes{padFrame, presents, shot, ms(xsince(t0))}, nil
 }
 
 // finishDrive fetches the shot (when hasShot) or waits until the console's Present counter reaches target.
-func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, target uint32, waitRelease bool, size, label, name, out, ticket string, t0, dl time.Time) (*Shot, uint32, error) {
+func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, target uint32, waitRelease bool, size, label, name, out, ticket string, t0, dl xtm) (*Shot, uint32, error) {
 	if hasShot {
 		if q.GID != r.Val || q.GBytes == 0 {
 			return nil, q.Presents, xef("the grab the console describes (id %d) is not this shot's (id %d)", q.GID, r.Val)
 		}
-		tf := time.Now()
+		tf := xnow()
 		buf, err := s.X.FetchGrab(q.GID, int(q.GBytes), s.Hello.BulkBS, cfg.Grab)
 		if err != nil {
 			return nil, q.Presents, err
 		}
-		fetch := time.Since(tf)
+		fetch := xsince(tf)
 		path, err := shotPath(ticket, label, name, out)
 		if err != nil {
 			return nil, q.Presents, err
@@ -242,12 +240,12 @@ func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, targ
 			return nil, q.Presents, err
 		}
 		size = cmp.Or(size, "tiny")
-		return &Shot{path, int(q.GW), int(q.GH), size, r.Frame, q.GpuUS, q.CpuUS, ms(time.Since(t0)), ms(fetch)}, q.Presents, nil
+		return &Shot{path, int(q.GW), int(q.GH), size, r.Frame, q.GpuUS, q.CpuUS, ms(xsince(t0)), ms(fetch)}, q.Presents, nil
 	}
 	if waitRelease {
 		var err error
 		for int32(q.Presents-target) < 0 {
-			time.Sleep(cfg.Poll * 2)
+			xslp(cfg.Poll * 2)
 			if q, err = s.X.Qstat(0, dl); err != nil {
 				return nil, 0, err
 			}

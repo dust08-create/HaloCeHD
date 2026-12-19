@@ -2,10 +2,8 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"net"
 	"sort"
-	"time"
 )
 
 // What every console command shares: the seat check, the socket, the hello, the symbol table
@@ -42,10 +40,10 @@ func (c *Ctx) RequireSeat() (code int, ok bool) {
 // Session is an open xl link for one command.
 type Session struct {
 	X        *XL
-	Deadline time.Time // the command's deadline (--timeout)
-	Timeout  time.Duration
+	Deadline xtm // the command's deadline (--timeout)
+	Timeout  xdur
 	Hello    HelloInfo
-	HelloRTT time.Duration
+	HelloRTT xdur
 	Plan     linkPlan
 	Timings  Timings
 	Bulk     bulkCfg
@@ -82,18 +80,18 @@ func dialXL(bind string, waitBusy bool) (t Timings, plan linkPlan, port int, x *
 			return
 		}
 		conn, err = bindUDP(plan.Link.Local, port)
-		if waitBusy && errors.Is(err, errPortBusy) {
+		if waitBusy && xis(err, errPortBusy) {
 			in, ierr := t.Ints("port_busy_retries", "port_busy_ms")
 			if ierr != nil {
 				err = ierr
 				return
 			}
 			// The previous xbx command may still be closing its socket (seen on hardware, back to back): ask again.
-			for i := 0; i < in[0] && errors.Is(err, errPortBusy); i++ {
-				time.Sleep(time.Duration(in[1]) * time.Millisecond)
+			for i := 0; i < in[0] && xis(err, errPortBusy); i++ {
+				xslp(xdur(in[1]) * xms)
 				conn, err = bindUDP(plan.Link.Local, port)
 			}
-			if errors.Is(err, errPortBusy) {
+			if xis(err, errPortBusy) {
 				refusal, err = "port-busy", xef("UDP %d is in use: another xbx command is running (one at a time)", port)
 				return
 			}
@@ -125,9 +123,9 @@ func (c *Ctx) open2(bind string) (*Session, int) {
 		x.Close()
 		return nil, c.FailErr(err)
 	}
-	s := &Session{X: x, Timeout: timeout, Deadline: time.Now().Add(timeout), Plan: plan, Timings: t, Bulk: bc, Port: port}
+	s := &Session{X: x, Timeout: timeout, Deadline: xnow().Add(timeout), Plan: plan, Timings: t, Bulk: bc, Port: port}
 	s.Hello, s.HelloRTT, err = x.Hello(s.Deadline)
-	if errors.Is(err, errTimeout) {
+	if xis(err, errTimeout) {
 		x.Close()
 		if v := x.foreignVer.Load(); v != 0 {
 			return nil, c.Fail(xsp("the console answers with xl protocol version %d, this xbx speaks %d: deploy a matching dev image", v, xlVer))
@@ -154,12 +152,12 @@ func (c *Ctx) Down(s *Session, what string) int {
 	return c.downResult(s.Timeout, s.Plan.Conf.ConsoleIP, what, s.Port)
 }
 
-func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string, port int) int {
+func (c *Ctx) downResult(timeout xdur, consoleIP, dest string, port int) int {
 	msg := xsp("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP %d", timeout, consoleIP, dest, port)
 	return c.errOut(ExitDown, M{"ok": false, "console_down": true, "message": msg}, msg)
 }
 
-func ms(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+func ms(d xdur) float64 { return float64(d) / float64(xms) }
 
 func pct(sorted []float64, p float64) float64 {
 	if len(sorted) == 0 {
@@ -181,7 +179,7 @@ func sampleStats(vals []float64) (mn, avg, p50, p90, p99, mx float64) {
 	return s[0], sum / float64(len(s)), pct(s, 50), pct(s, 90), pct(s, 99), s[len(s)-1]
 }
 
-func cstr(b []byte) string {
+func cstr(b xbs) string {
 	if i := bytes.IndexByte(b, 0); i >= 0 {
 		b = b[:i]
 	}
@@ -190,7 +188,7 @@ func cstr(b []byte) string {
 
 // Fatal turns a client error into an exit code: no reply 3, anything else 1.
 func (c *Ctx) Fatal(s *Session, err error) int {
-	if errors.Is(err, errTimeout) {
+	if xis(err, errTimeout) {
 		return c.Down(s, "unicast "+s.Plan.Conf.ConsoleIP)
 	}
 	return c.FailErr(err)
@@ -201,7 +199,7 @@ func (c *Ctx) Fatal(s *Session, err error) int {
 // here refuses symbol use.
 func (s *Session) Symbols() (*SymTab, error) {
 	if s.Hello.Tag == "" {
-		return nil, errors.New("the console reported no build tag: symbols cannot be matched")
+		return nil, xef("the console reported no build tag: symbols cannot be matched")
 	}
 	t, err := loadSymTab(s.Hello.Tag)
 	if err != nil {
@@ -217,10 +215,10 @@ var linkOverride func(port int) (conn net.PacketConn, plan linkPlan, uni, bc *ne
 
 // Soon is a fresh deadline of one --timeout from now: each step of a longer command (a chain of
 // jobs, a transfer's closing wait) gets its own, instead of sharing the one set at open.
-func (s *Session) Soon() time.Time { return time.Now().Add(s.Timeout) }
+func (s *Session) Soon() xtm { return xnow().Add(s.Timeout) }
 
 // errorsIsDown: the error is "no reply" (the console is down), not a refusal by the console.
-func errorsIsDown(err error) bool { return errors.Is(err, errTimeout) }
+func errorsIsDown(err error) bool { return xis(err, errTimeout) }
 
 // Open checks the seat (and renews it: each command refreshes the lock, a long one keeps doing so
 // until Close), binds UDP 7721 on the console's adapter and says hello. A non-zero code means the

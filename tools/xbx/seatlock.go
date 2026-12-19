@@ -3,10 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -52,16 +50,16 @@ func (l *Lock) ID() string { return xsp("%d-%s", l.Taken, l.Holder) }
 // seatEnv carries the folder, a clock and a process check, so tests can fake them.
 type seatEnv struct {
 	Dir     string
-	Now     func() time.Time
+	Now     func() xtm
 	Alive   func(pid int) bool
-	JunkAge time.Duration // an empty/unparsable lock older than this is stale
+	JunkAge xdur // an empty/unparsable lock older than this is stale
 	// IdleAfter and Silent: a holder with no command for IdleAfter is stale early when Silent(lock)
 	// says the console does not answer. 0 / nil: off.
-	IdleAfter time.Duration
+	IdleAfter xdur
 	Silent    func(l *Lock) bool
 }
 
-func (e seatEnv) path() string { return filepath.Join(e.Dir, seatFile) }
+func (e seatEnv) path() string { return pjoin(e.Dir, seatFile) }
 
 // idleStale is "" or why a lock that is live by StaleReason is released early: the holder has done
 // nothing for IdleAfter and the console is silent (a dead console, not the holder's thinking or drill).
@@ -69,11 +67,11 @@ func (e seatEnv) idleStale(l *Lock) string {
 	if e.IdleAfter <= 0 || e.Silent == nil {
 		return ""
 	}
-	idle := time.Duration(e.Now().Unix()-l.LastActive()) * time.Second
+	idle := xdur(e.Now().Unix()-l.LastActive()) * xsec
 	if idle < e.IdleAfter || !e.Silent(l) {
 		return ""
 	}
-	return xsp("holder idle %s and the console is silent", idle.Round(time.Second))
+	return xsp("holder idle %s and the console is silent", idle.Round(xsec))
 }
 
 // StaleReason is "" while the lock is live, else why it is stale.
@@ -94,12 +92,12 @@ func (e seatEnv) HeldSeconds(l *Lock) int64 {
 	return max(0, min(e.Now().Unix(), l.Expires)-l.Taken)
 }
 
-var errNoLock = errors.New("no seat lock")
+var errNoLock = xef("no seat lock")
 
-func (e seatEnv) read() (*Lock, []byte, error) {
+func (e seatEnv) read() (*Lock, xbs, error) {
 	for i := 0; i < 3; i++ { // a taker may be mid-write
 		b, err := os.ReadFile(e.path())
-		if errors.Is(err, fs.ErrNotExist) {
+		if xis(err, fs.ErrNotExist) {
 			return nil, nil, errNoLock
 		}
 		if err != nil {
@@ -112,15 +110,15 @@ func (e seatEnv) read() (*Lock, []byte, error) {
 		if st, err := os.Stat(e.path()); err == nil && e.Now().Sub(st.ModTime()) >= e.JunkAge {
 			return &Lock{Holder: junkHolder}, b, nil // stale: nobody finished writing it
 		}
-		time.Sleep(50 * time.Millisecond)
+		xslp(50 * xms)
 	}
-	return nil, nil, errors.New("seat.lock is empty or unparsable but young: someone is writing it; try again in a few seconds")
+	return nil, nil, xef("seat.lock is empty or unparsable but young: someone is writing it; try again in a few seconds")
 }
 
 // Read returns the current lock or nil when the seat is free.
 func (e seatEnv) Read() (*Lock, error) {
 	l, _, err := e.read()
-	if errors.Is(err, errNoLock) {
+	if xis(err, errNoLock) {
 		return nil, nil
 	}
 	return l, err
@@ -128,10 +126,10 @@ func (e seatEnv) Read() (*Lock, error) {
 
 // claim moves the lock file (which must still hold raw) out of the way. ok=false: someone
 // else changed or removed it first; nothing of theirs is lost.
-func (e seatEnv) claim(raw []byte) (tmp string, ok bool, err error) {
-	tmp = xsp("%s.claim.%d.%d", e.path(), os.Getpid(), time.Now().UnixNano())
+func (e seatEnv) claim(raw xbs) (tmp string, ok bool, err error) {
+	tmp = xsp("%s.claim.%d.%d", e.path(), os.Getpid(), xnow().UnixNano())
 	if err := os.Rename(e.path(), tmp); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
+		if xis(err, fs.ErrNotExist) {
 			return "", false, nil
 		}
 		return "", false, err
@@ -206,11 +204,11 @@ func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, erro
 			res.Lock = want
 			return res, err
 		}
-		if !errors.Is(err, fs.ErrExist) {
+		if !xis(err, fs.ErrExist) {
 			return res, err
 		}
 		cur, raw, rerr := e.read()
-		if errors.Is(rerr, errNoLock) {
+		if xis(rerr, errNoLock) {
 			continue // released between our attempts
 		}
 		if rerr != nil {
@@ -248,12 +246,12 @@ func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, erro
 		os.Remove(tmp)
 		res.Evicted, res.Reason = cur, why
 	}
-	return res, errors.New("seat.lock keeps changing under us: try again")
+	return res, xef("seat.lock keeps changing under us: try again")
 }
 
 // rewrite replaces the lock with l by writing a temp file and renaming it over.
 func (e seatEnv) rewrite(l Lock) error {
-	tmp := xsp("%s.new.%d.%d", e.path(), os.Getpid(), time.Now().UnixNano())
+	tmp := xsp("%s.new.%d.%d", e.path(), os.Getpid(), xnow().UnixNano())
 	b, _ := json.Marshal(l)
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
@@ -269,7 +267,7 @@ func (e seatEnv) rewrite(l Lock) error {
 // before the lock goes; if booking fails the lock stays and the error comes back.
 func (e seatEnv) Release(holder, ticket string, force bool, book BookFunc) (released *Lock, held *Lock, err error) {
 	cur, raw, rerr := e.read()
-	if errors.Is(rerr, errNoLock) {
+	if xis(rerr, errNoLock) {
 		return nil, nil, nil
 	}
 	if rerr != nil {
@@ -283,7 +281,7 @@ func (e seatEnv) Release(holder, ticket string, force bool, book BookFunc) (rele
 		return nil, nil, err
 	}
 	if !won {
-		return nil, nil, errors.New("seat.lock changed while releasing: look at `xbx seat status` and try again")
+		return nil, nil, xef("seat.lock changed while releasing: look at `xbx seat status` and try again")
 	}
 	why := "release"
 	if r := e.StaleReason(cur); r != "" {
@@ -345,7 +343,7 @@ func realSeatEnv() (env seatEnv, err error) {
 	if err != nil {
 		return
 	}
-	return seatEnv{Dir: d, Now: time.Now, Alive: pidAlive, JunkAge: time.Duration(in[0]) * time.Second, IdleAfter: time.Duration(in[1]) * time.Minute, Silent: consoleSilent}, nil
+	return seatEnv{Dir: d, Now: xnow, Alive: pidAlive, JunkAge: xdur(in[0]) * xsec, IdleAfter: xdur(in[1]) * time.Minute, Silent: consoleSilent}, nil
 }
 
 // bookSeat writes the hold time of l to the log (error if the log cannot be written).
@@ -359,13 +357,13 @@ func (e seatEnv) bookSeat(l *Lock, why string) error {
 }
 
 // seatTTL is the renew length: data/timings.tsv seat_ttl_min.
-func seatTTL() (time.Duration, error) {
+func seatTTL() (xdur, error) {
 	t, err := loadTimings()
 	if err != nil {
 		return 0, err
 	}
 	m, err := t.Int("seat_ttl_min")
-	return time.Duration(m) * time.Minute, err
+	return xdur(m) * time.Minute, err
 }
 
 // Renew pushes the expiry of the live lock of ticket to now + ttl (never earlier than it was).
@@ -375,9 +373,9 @@ func seatTTL() (time.Duration, error) {
 // the rename the lock is read again; if it is no longer the bytes we renewed, the newer lock
 // stands. (The window between that check and the rename is a few microseconds; a release in
 // it is undone by the renew, which the holder, who is working, would do anyway.)
-func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
+func (e seatEnv) Renew(ticket string, ttl xdur) error {
 	cur, raw, err := e.read()
-	if errors.Is(err, errNoLock) {
+	if xis(err, errNoLock) {
 		return nil
 	}
 	if err != nil || cur.Ticket != ticket || e.StaleReason(cur) != "" {
@@ -391,10 +389,10 @@ func (e seatEnv) Renew(ticket string, ttl time.Duration) error {
 	}
 	var werr error
 	for try := 0; try < 5; try++ {
-		if werr = e.rewrite(n); werr == nil || !errors.Is(werr, fs.ErrPermission) {
+		if werr = e.rewrite(n); werr == nil || !xis(werr, fs.ErrPermission) {
 			break
 		}
-		time.Sleep(20 * time.Millisecond) // Windows: a reader holds the lock file for a moment
+		xslp(20 * xms) // Windows: a reader holds the lock file for a moment
 	}
 	return werr
 }
@@ -414,7 +412,7 @@ func (c *Ctx) keepSeat() (stop func()) {
 var seatTick func()
 
 // keep renews now and then every `every` until stop. every <= 0 renews once and starts no ticker.
-func (e seatEnv) keep(ticket string, ttl, every time.Duration) (stop func()) {
+func (e seatEnv) keep(ticket string, ttl, every xdur) (stop func()) {
 	e.Renew(ticket, ttl)
 	if every <= 0 {
 		return func() {}
