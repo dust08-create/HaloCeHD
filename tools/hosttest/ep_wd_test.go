@@ -191,6 +191,114 @@ int main(void) {
                 eq("poll_repeat_req", reset_req, 0);
         }
 
+        /* 14. Task 218: live-caller sequence (boot -> arm -> pet -> pause_load -> resume -> AC3_SKIP) */
+        {
+                memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+                ep_wd_ac3_active = 0;
+                ep_wd_en = 1;
+                eq("live_boot", ep_wd_boot_check(&g_h7_epwd_mb, ep_wd_ac3_active, 100, &fseq, &fframe, &fstage, &fms), 0);
+                eq("live_arm", ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, ep_wd_ac3_active, 0, 100), 1);
+                eq("live_arm_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                ep_wd_frame_tick(10, 3, 0, 116);
+                eq("live_pet1_seq", g_h7_epwd_mb.seq, 1);
+                eq("live_pet1_frame", g_h7_epwd_mb.frame, 10);
+                eq("live_pet1_ms", g_h7_epwd_mb.last_kick_ms, 116);
+                eq("live_stat_seq", g_h7_epwd_stat.seq, 1);
+                ep_wd_pause_load(200);
+                eq("live_pause_st", g_h7_epwd_mb.ep_state, EPWD_ST_PAUSED);
+                eq("live_pause_cmd", g_h7_epwd_mb.cmd, EPWD_CMD_PAUSE_LOAD);
+                eq("live_pause_to", g_h7_epwd_mb.timeout_ms, H7_EPWD_LOAD_TIMEOUT_MS);
+                ep_wd_resume_arm(500);
+                eq("live_resume_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                eq("live_resume_to", g_h7_epwd_mb.timeout_ms, H7_EPWD_TIMEOUT_MS);
+                ep_wd_frame_tick(11, 3, 0, 516);
+                eq("live_pet2_seq", g_h7_epwd_mb.seq, 2);
+                /* AC3 flips live -> immediate fail-closed AC3_SKIP */
+                ep_wd_frame_tick(12, 3, 1, 532);
+                eq("live_ac3_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("live_ac3_cmd", g_h7_epwd_mb.cmd, EPWD_CMD_DISARM);
+                eq("live_ac3_seq_reset", g_h7_epwd_mb.seq, 0);
+                eq("live_ac3_cnt", g_h7_epwd_stat.ac3_skips, 1);
+                eq("live_ac3_valid", ep_wd_valid(&g_h7_epwd_mb), 1);
+                ep_wd_resume_arm(600);
+                eq("live_ac3_refuse_resume", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("live_ac3_cnt2", g_h7_epwd_stat.ac3_skips, 2);
+                /* PR #1082 blocker #1 fix: AC3 clearing (1 -> 0) re-arms when ep_wd_en == 1 */
+                ep_wd_set_ac3_active(0, 700);
+                eq("live_ac3_clear_rearm", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                eq("live_ac3_clear_valid", ep_wd_valid(&g_h7_epwd_mb), 1);
+        }
+
+        /* 15. Slice 1c (PR #1082 R2): validate-only DSP56300 skeleton, AC3_SKIP, FIRED latch, poll-before-pet */
+        {
+                u32 reset_req = 0, to_ms = 0;
+                u32 prev_fseq, prev_fms;
+                struct h7_epwd_dsp_hdr live_hdr = g_h7_epwd_dsp_prog;
+                live_hdr.flags = H7_EPWD_DSP_FLAG_LIVE_OK;
+
+                memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+                ep_wd_en = 1;
+                ep_wd_dsp_live_en = 0;
+                ep_wd_ac3_active = 0;
+                eq("s1c_prog_crc", ep_wd_dsp_words_crc32(g_h7_epwd_dsp_prog.words, g_h7_epwd_dsp_prog.word_count), g_h7_epwd_dsp_prog.crc32);
+                eq("s1c_prog_not_live", g_h7_epwd_dsp_prog.flags & H7_EPWD_DSP_FLAG_LIVE_OK, 0);
+                eq("s1c_live_gate_off", ep_wd_dsp_validate_ex(&live_hdr, 0), 0);
+                eq("s1c_live_gate_on", ep_wd_dsp_validate_ex(&live_hdr, 1), 1);
+                eq("s1c_try_load_gated", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 1000), 0);
+                eq("s1c_validated_0", g_h7_epwd_stat.dsp_validated, 0);
+
+                ep_wd_dsp_live_en = 1;
+                eq("s1c_try_load_ac3", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 1, 0, 1000), 0);
+                eq("s1c_try_load_ac3_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("s1c_try_load_busy", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 1, 1000), 0);
+                eq("s1c_try_load_busy_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("s1c_try_load_ok", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 1000), 1);
+                eq("s1c_try_load_ok_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                eq("s1c_validated_1", g_h7_epwd_stat.dsp_validated, 1);
+                eq("s1c_live_ok_0", g_h7_epwd_stat.dsp_live_ok, 0);
+
+                /* R2 Blocker 1a: normal cadence pets without firing */
+                eq("s1c_svc_pet", ep_wd_service_tick(&g_h7_epwd_mb, 5, 8, 0, 1500, &to_ms, &reset_req), 0);
+                eq("s1c_svc_pet_req", reset_req, 0);
+                eq("s1c_svc_pet_seq", g_h7_epwd_mb.seq, 1);
+                eq("s1c_svc_pet_frame", g_h7_epwd_mb.frame, 5);
+
+                /* R2 Blocker 1b: stale ARMED deadline (>5 s) fires on poll before pet */
+                eq("s1c_svc_arm_fire", ep_wd_service_tick(&g_h7_epwd_mb, 6, 8, 0, 6500, &to_ms, &reset_req), 1);
+                eq("s1c_svc_arm_req", reset_req, 1);
+                eq("s1c_svc_arm_to", to_ms, H7_EPWD_TIMEOUT_MS);
+                eq("s1c_svc_arm_frame", g_h7_epwd_mb.fired_frame, 5);
+                eq("s1c_self_resets", g_h7_epwd_stat.self_resets, 1);
+                prev_fseq = g_h7_epwd_mb.fired_seq;
+                prev_fms = g_h7_epwd_mb.fired_ms;
+
+                /* R2 Blocker 2: FIRED resists pause/resume/AC3 AND arm_with_dsp/try_load (ac3=0/1) */
+                ep_wd_pause_load(6600);
+                eq("s1c_fired_keep_pause", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
+                ep_wd_resume_arm(6700);
+                eq("s1c_fired_keep_resume", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
+                ep_wd_set_ac3_active(1, 6800);
+                eq("s1c_fired_keep_ac3", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
+                eq("s1c_fired_refuse_try0", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 6900), 0);
+                eq("s1c_fired_keep_try0_st", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
+                eq("s1c_fired_refuse_try1", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 1, 0, 6950), 0);
+                eq("s1c_fired_keep_try1_st", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
+                eq("s1c_fired_refuse_arm", ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 6960), 0);
+                eq("s1c_fired_keep_seq", g_h7_epwd_mb.fired_seq, prev_fseq);
+                eq("s1c_fired_keep_ms", g_h7_epwd_mb.fired_ms, prev_fms);
+
+                /* R2 Blocker 1c: stale PAUSED deadline (>30 s) fires with LOAD_TIMEOUT_MS */
+                ep_wd_ac3_active = 0;
+                eq("s1c_p_boot", ep_wd_boot_check(&g_h7_epwd_mb, 0, 10000, &fseq, &fframe, &fstage, &fms), 1);
+                ep_wd_pause_load(10000);
+                eq("s1c_p_st", g_h7_epwd_mb.ep_state, EPWD_ST_PAUSED);
+                eq("s1c_p_early", ep_wd_service_tick(&g_h7_epwd_mb, 10, 8, 0, 39999, &to_ms, &reset_req), 0);
+                eq("s1c_p_fire", ep_wd_service_tick(&g_h7_epwd_mb, 11, 8, 0, 70000, &to_ms, &reset_req), 1);
+                eq("s1c_p_fire_req", reset_req, 1);
+                eq("s1c_p_fire_to", to_ms, H7_EPWD_LOAD_TIMEOUT_MS);
+                ep_wd_dsp_live_en = 0;
+        }
+
 	if (!fails) printf("TEST_EP_WD OK\n");
 	return fails ? 1 : 0;
 }

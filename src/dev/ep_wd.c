@@ -3,7 +3,8 @@
 #if defined(TELEM)
 #include "ep_wd.h"
 
-u32 ep_wd_en;         /* opt-in default 0 until Slice 1b hardware probes pass */
+u32 ep_wd_en;          /* opt-in default 0 until Slice 1c hardware probes pass */
+u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
 struct h7_epwd_mailbox g_h7_epwd_mb;
@@ -85,6 +86,7 @@ void ep_wd_set_cmd(struct h7_epwd_mailbox *m, u32 cmd, u32 now_ms)
 {
     if (!m) return;
     if (m->ep_state == EPWD_ST_AC3_SKIP) return; /* fail-closed when 5.1 AC3 is active */
+    if (m->ep_state == EPWD_ST_FIRED && (cmd == EPWD_CMD_ARM || cmd == EPWD_CMD_PAUSE_LOAD)) return; /* preserve FIRED latch */
     if ((cmd == EPWD_CMD_ARM || cmd == EPWD_CMD_PAUSE_LOAD) && !ep_wd_en) return;
     m->magic = 0u;
     ep_wd_barrier();
@@ -152,6 +154,59 @@ void ep_wd_pet(u32 frame, u32 stage, u32 now_ms)
     ep_wd_pet_mb(&g_h7_epwd_mb, frame, stage, now_ms);
 }
 
+void ep_wd_pause_load(u32 now_ms)
+{
+    if (!ep_wd_en) return;
+    ep_wd_set_cmd(&g_h7_epwd_mb, EPWD_CMD_PAUSE_LOAD, now_ms);
+    ep_wd_stat_sync(&g_h7_epwd_mb);
+}
+
+void ep_wd_resume_arm(u32 now_ms)
+{
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
+    if (ep_wd_ac3_active) {
+        ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
+        g_h7_epwd_stat.ac3_skips++;
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(&g_h7_epwd_mb);
+        return;
+    }
+    if (!ep_wd_en) return;
+    ep_wd_set_cmd(&g_h7_epwd_mb, EPWD_CMD_ARM, now_ms);
+    ep_wd_stat_sync(&g_h7_epwd_mb);
+}
+
+void ep_wd_set_ac3_active(u32 ac3_active, u32 now_ms)
+{
+    u32 norm = ac3_active ? 1u : 0u;
+    ep_wd_ac3_active = norm;
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
+    if (norm) {
+        if (g_h7_epwd_mb.ep_state != EPWD_ST_AC3_SKIP) {
+            ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
+            g_h7_epwd_stat.ac3_skips++;
+            g_h7_epwd_stat.dsp_loaded = 0u;
+            g_h7_epwd_stat.dsp_live_ok = 0u;
+            ep_wd_stat_sync(&g_h7_epwd_mb);
+        }
+    } else if (g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP) {
+        /* PR #1082 fix: leaving 5.1 AC3 re-arms through validated arm path when enabled */
+        (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, 0u, 0u, now_ms);
+    }
+}
+
+void ep_wd_frame_tick(u32 frame, u32 stage, u32 ac3_active, u32 now_ms)
+{
+    if ((ac3_active ? 1u : 0u) != ep_wd_ac3_active)
+        ep_wd_set_ac3_active(ac3_active, now_ms);
+    if (!ep_wd_en || ep_wd_ac3_active) return;
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_IDLE)
+        (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, ep_wd_ac3_active, 0u, now_ms);
+    ep_wd_pet(frame, stage, now_ms);
+    ep_wd_stat_sync(&g_h7_epwd_mb);
+}
+
 void ep_wd_stat_sync(const struct h7_epwd_mailbox *m)
 {
     if (!m) return;
@@ -169,6 +224,7 @@ u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
                        u32 ac3_active, u32 apu_busy_mask, u32 now_ms)
 {
     if (!m) return 0u;
+    if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u; /* preserve FIRED latch until boot_check */
     if (!ep_wd_dsp_check_ac3_safe(ac3_active, apu_busy_mask)) {
         ep_wd_init(m, 1u, now_ms);
         g_h7_epwd_stat.ac3_skips++;
@@ -184,7 +240,7 @@ u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
         ep_wd_stat_sync(m);
         return 0u;
     }
-    if (!ep_wd_dsp_validate(dsp)) {
+    if (!ep_wd_dsp_validate_ex(dsp, ep_wd_dsp_live_en)) {
         ep_wd_disarm_mb(m);
         g_h7_epwd_stat.dsp_loaded = 0u;
         g_h7_epwd_stat.dsp_live_ok = 0u;
@@ -193,7 +249,30 @@ u32 ep_wd_arm_with_dsp(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *
     }
     ep_wd_init(m, 0u, now_ms);
     g_h7_epwd_stat.dsp_loaded = 1u;
-    g_h7_epwd_stat.dsp_live_ok = (dsp->flags & H7_EPWD_DSP_FLAG_LIVE_OK) ? 1u : 0u;
+    g_h7_epwd_stat.dsp_live_ok = 0u; /* Slice 1c is validate-only; no APU SRAM uploader exists yet */
+    ep_wd_stat_sync(m);
+    return 1u;
+}
+
+/* Slice 1c: gated DSP validation skeleton (validate-only; no APU SRAM MMIO write).
+ * Real MCPX APU EP SRAM upload + mailbox-poll DSP56300 program is deferred to Slice 1d
+ * behind the owner 5.1 AC3 audio gate. Preserves EPWD_ST_FIRED latch unconditionally. */
+u32 ep_wd_dsp_try_load(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
+                       u32 ac3_active, u32 apu_busy_mask, u32 now_ms)
+{
+    if (!m) return 0u;
+    if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u; /* preserve FIRED latch until boot_check */
+    if (!ep_wd_en || !ep_wd_dsp_live_en) return 0u;
+    if (!ep_wd_dsp_check_ac3_safe(ac3_active, apu_busy_mask)) {
+        ep_wd_init(m, 1u, now_ms);
+        g_h7_epwd_stat.ac3_skips++;
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+    if (!ep_wd_arm_with_dsp(m, dsp, ac3_active, apu_busy_mask, now_ms)) return 0u;
+    g_h7_epwd_stat.dsp_validated++;
     ep_wd_stat_sync(m);
     return 1u;
 }
@@ -217,8 +296,30 @@ u32 ep_wd_poll_timeout(struct h7_epwd_mailbox *m, u32 now_ms, u32 *out_reset_req
     g_h7_epwd_stat.faults++;
     ep_wd_seal(m);
     ep_wd_stat_sync(m);
-    if (out_reset_req) *out_reset_req = 1u;
+    if (out_reset_req) {
+        *out_reset_req = 1u;
+        g_h7_epwd_stat.self_resets++;
+    }
     return 1u;
+}
+
+/* Per-frame poll-before-pet helper (#763 PR #1082 R2): captures active timeout_ms
+ * from mailbox state before polling so PAUSED uses 30 s and ARMED uses 5 s.
+ * Only pets when the timeout poll did not fire. */
+u32 ep_wd_service_tick(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 ac3_active,
+                       u32 now_ms, u32 *out_timeout_ms, u32 *out_reset_req)
+{
+    u32 to_ms;
+    if (out_timeout_ms) *out_timeout_ms = 0u;
+    if (out_reset_req) *out_reset_req = 0u;
+    if (!m || !ep_wd_en) return 0u;
+    to_ms = (m->ep_state == EPWD_ST_PAUSED) ? H7_EPWD_LOAD_TIMEOUT_MS : H7_EPWD_TIMEOUT_MS;
+    if (ep_wd_poll_timeout(m, now_ms, out_reset_req)) {
+        if (out_timeout_ms) *out_timeout_ms = to_ms;
+        return 1u;
+    }
+    ep_wd_frame_tick(frame, stage, ac3_active, now_ms);
+    return 0u;
 }
 
 #endif /* TELEM */
