@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"net"
+	"sort"
 	"time"
 )
 
@@ -150,6 +152,40 @@ func (s *Session) Close() {
 func (c *Ctx) Down(s *Session, what string) int {
 	c.Detail = "no reply"
 	return c.downResult(s.Timeout, s.Plan.Conf.ConsoleIP, what, s.Port)
+}
+
+func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string, port int) int {
+	msg := xsp("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP %d", timeout, consoleIP, dest, port)
+	return c.errOut(ExitDown, M{"ok": false, "console_down": true, "message": msg}, msg)
+}
+
+func ms(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+
+func pct(sorted []float64, p float64) float64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	return sorted[int(float64(len(sorted)-1)*p/100+0.5)]
+}
+
+func sampleStats(vals []float64) (mn, avg, p50, p90, p99, mx float64) {
+	if len(vals) == 0 {
+		return
+	}
+	s := append([]float64(nil), vals...)
+	sort.Float64s(s)
+	sum := 0.0
+	for _, v := range s {
+		sum += v
+	}
+	return s[0], sum / float64(len(s)), pct(s, 50), pct(s, 90), pct(s, 99), s[len(s)-1]
+}
+
+func cstr(b []byte) string {
+	if i := bytes.IndexByte(b, 0); i >= 0 {
+		b = b[:i]
+	}
+	return string(b)
 }
 
 // Fatal turns a client error into an exit code: no reply 3, anything else 1.
