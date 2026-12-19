@@ -45,12 +45,12 @@ Example:
   xbx codemap --tag t746dev4       a build you name, console not asked
 
 Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refused (no tag, no h7, no such module, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			tagF := fs.String("tag", "", "build tag (skips the console)")
 			show := fs.Bool("print", false, "also print the page")
 			noMake := fs.Bool("no-make", false, "do not run h7 map")
 			root := fs.String("root", "", "the checkout h7 map runs in")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) > 1 {
 					return c.Refuse("usage", "want: codemap [MODULE]")
 				}
@@ -91,11 +91,11 @@ Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refus
 					}
 					dir, made = d, true
 				}
-				p := filepath.Join(dir, filepath.FromSlash(page))
+				p := pjoin(dir, filepath.FromSlash(page))
 				if !exists(p) {
 					return c.Refuse("no-module", xsp("no page %s in %s; the modules are: %s", page, dir, strings.Join(modulePages(dir), " ")), M{"tag": tag, "dir": filepath.ToSlash(dir)})
 				}
-				entry := filepath.ToSlash(filepath.Join(dir, "index.md"))
+				entry := filepath.ToSlash(pjoin(dir, "index.md"))
 				who := "the build named by --tag"
 				if fromConsole {
 					who = "the build the console runs"
@@ -125,7 +125,7 @@ func mapMeta(dir string) (commit, source string) {
 		Commit string `json:"commit"`
 		Source string `json:"source"`
 	}
-	readJSON(filepath.Join(dir, "map.json"), &m)
+	readJSON(pjoin(dir, "map.json"), &m)
 	return m.Commit, m.Source
 }
 
@@ -133,16 +133,16 @@ func mapMeta(dir string) (commit, source string) {
 // checkout, in the project's HaloCeHD checkout, then in any worktree wt/*/. When agent/ftp/default.json names the tag
 // the map must have been made from that build's commit (else "": make it again); otherwise the newest map wins.
 func findCodemapDir(tag string) string {
-	rel := filepath.Join("builds", "codemap", tag)
-	var cands []string
+	rel := pjoin("builds", "codemap", tag)
+	var cands xss
 	if wd, err := os.Getwd(); err == nil {
 		if p := walkUp(wd, rel); p != "" {
 			cands = append(cands, p)
 		}
 	}
 	if r, err := projectRoot(); err == nil {
-		cands = append(cands, filepath.Join(r, "HaloCeHD", rel))
-		if ws, _ := filepath.Glob(filepath.Join(r, "wt", "*", rel)); len(ws) > 0 {
+		cands = append(cands, pjoin(r, "HaloCeHD", rel))
+		if ws, _ := filepath.Glob(pjoin(r, "wt", "*", rel)); len(ws) > 0 {
 			cands = append(cands, ws...)
 		}
 	}
@@ -150,7 +150,7 @@ func findCodemapDir(tag string) string {
 	var best string
 	var bestT int64
 	for _, d := range cands {
-		st, err := os.Stat(filepath.Join(d, "index.md"))
+		st, err := os.Stat(pjoin(d, "index.md"))
 		if err != nil {
 			continue
 		}
@@ -173,9 +173,9 @@ func mapNote(dir string) string {
 	return "commit " + c[:min(12, len(c))] + ", source " + s
 }
 
-func modulePages(dir string) []string {
-	ms, _ := filepath.Glob(filepath.Join(dir, "modules", "*.md"))
-	var out []string
+func modulePages(dir string) xss {
+	ms, _ := filepath.Glob(pjoin(dir, "modules", "*.md"))
+	var out xss
 	for _, m := range ms {
 		out = append(out, strings.TrimSuffix(filepath.Base(m), ".md"))
 	}
@@ -199,8 +199,8 @@ func makeCodemap(tag, root string) (dir, out string, code int) {
 	if err := cmd.Run(); err != nil {
 		return "", strings.TrimSpace(b.String()), ExitFailed
 	}
-	d := filepath.Join(root, "builds", "codemap", tag)
-	if !exists(filepath.Join(d, "index.md")) {
+	d := pjoin(root, "builds", "codemap", tag)
+	if !exists(pjoin(d, "index.md")) {
 		return "", "h7 map reported success but " + d + " has no index.md: " + strings.TrimSpace(b.String()), ExitFailed
 	}
 	return d, "", ExitOK
@@ -208,8 +208,8 @@ func makeCodemap(tag, root string) (dir, out string, code int) {
 
 // checkoutRoot is the checkout h7 map should run in: the one holding the working directory, else HaloCeHD.
 func checkoutRoot() string {
-	if p, err := repoFile(filepath.Join("docs", "modules", "modules.json")); err == nil {
-		return filepath.Dir(filepath.Dir(filepath.Dir(p)))
+	if p, err := repoFile(pjoin("docs", "modules", "modules.json")); err == nil {
+		return xpdir(xpdir(xpdir(p)))
 	}
 	return ""
 }
@@ -218,7 +218,7 @@ func checkoutRoot() string {
 func findH7() (string, error) {
 	if r, err := projectRoot(); err == nil {
 		for _, n := range []string{"h7.exe", "h7"} {
-			if p := filepath.Join(r, "toolchain", "bin", n); exists(p) {
+			if p := pjoin(r, "toolchain", "bin", n); exists(p) {
 				return p, nil
 			}
 		}

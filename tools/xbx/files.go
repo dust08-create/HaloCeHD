@@ -37,11 +37,11 @@ func filetimeText(ft uint64) string {
 }
 
 // Ls lists one folder (every page). An empty path is the root.
-func (s *Session) Ls(path string, deadline time.Time) ([]LsEntry, error) {
+func (s *Session) Ls(path string, deadline xtm) ([]LsEntry, error) {
 	var out []LsEntry
 	skip := uint32(0)
 	for {
-		r, err := s.X.RunJob(jobLs, skip, 0, []string{path}, s.Bulk, deadline)
+		r, err := s.X.RunJob(jobLs, skip, 0, xss{path}, s.Bulk, deadline)
 		if err != nil {
 			return nil, err
 		}
@@ -70,7 +70,7 @@ func (s *Session) Ls(path string, deadline time.Time) ([]LsEntry, error) {
 }
 
 // Walk lists path and everything under it (folders first, then their contents, sorted).
-func (s *Session) Walk(path string, deadline time.Time) ([]LsEntry, error) {
+func (s *Session) Walk(path string, deadline xtm) ([]LsEntry, error) {
 	top, err := s.Ls(path, deadline)
 	if err != nil {
 		return nil, err
@@ -91,7 +91,7 @@ func (s *Session) Walk(path string, deadline time.Time) ([]LsEntry, error) {
 }
 
 // IsDir: path lists as a folder on the console (a file or a missing name does not).
-func (s *Session) IsDir(path string, deadline time.Time) (bool, error) {
+func (s *Session) IsDir(path string, deadline xtm) (bool, error) {
 	_, err := s.Ls(path, deadline)
 	var je *JobError
 	if errors.As(err, &je) {
@@ -101,8 +101,8 @@ func (s *Session) IsDir(path string, deadline time.Time) (bool, error) {
 }
 
 // Hash gives the crc32 and size of a console file.
-func (s *Session) Hash(path string, deadline time.Time) (crc, size uint32, err error) {
-	r, err := s.X.RunJob(jobHash, 0, 0, []string{path}, s.Bulk, deadline)
+func (s *Session) Hash(path string, deadline xtm) (crc, size uint32, err error) {
+	r, err := s.X.RunJob(jobHash, 0, 0, xss{path}, s.Bulk, deadline)
 	if err != nil {
 		return
 	}
@@ -110,7 +110,7 @@ func (s *Session) Hash(path string, deadline time.Time) (crc, size uint32, err e
 }
 
 // HashIf is Hash, but a file that is not there is (0, 0, false, nil).
-func (s *Session) HashIf(path string, deadline time.Time) (crc, size uint32, ok bool, err error) {
+func (s *Session) HashIf(path string, deadline xtm) (crc, size uint32, ok bool, err error) {
 	crc, size, err = s.Hash(path, deadline)
 	var je *JobError
 	if errors.As(err, &je) && je.notFound() {
@@ -120,19 +120,19 @@ func (s *Session) HashIf(path string, deadline time.Time) (crc, size uint32, ok 
 }
 
 // Df gives free and total bytes of the console's disk.
-func (s *Session) Df(deadline time.Time) (free, total uint64, err error) {
+func (s *Session) Df(deadline xtm) (free, total uint64, err error) {
 	r, err := s.X.RunJob(jobDf, 0, 0, nil, s.Bulk, deadline)
 	if err != nil {
 		return
 	}
 	if len(r.Data) < 8 {
-		return 0, 0, errors.New("df result is too short")
+		return 0, 0, xef("df result is too short")
 	}
 	return uint64(r.V1)<<32 | uint64(r.V0), uint64(le32(r.Data, 4))<<32 | uint64(le32(r.Data, 0)), nil
 }
 
 // Rm deletes a file or an empty folder.
-func (s *Session) Rm(path string, dir bool, deadline time.Time) error {
+func (s *Session) Rm(path string, dir bool, deadline xtm) error {
 	if err := s.savesGuard(path); err != nil { // #778: the one place every delete goes through (rm, sweep, put caps, wipes)
 		return err
 	}
@@ -140,13 +140,13 @@ func (s *Session) Rm(path string, dir bool, deadline time.Time) error {
 	if dir {
 		a0 = 1
 	}
-	_, err := s.X.RunJob(jobRm, a0, 0, []string{path}, s.Bulk, deadline)
+	_, err := s.X.RunJob(jobRm, a0, 0, xss{path}, s.Bulk, deadline)
 	return err
 }
 
 // Copy copies a console file to another console name (checked by the console's crc).
-func (s *Session) Copy(from, to string, deadline time.Time) (crc, size uint32, err error) {
-	r, err := s.X.RunJob(jobCopy, 0, 0, []string{from, to}, s.Bulk, deadline)
+func (s *Session) Copy(from, to string, deadline xtm) (crc, size uint32, err error) {
+	r, err := s.X.RunJob(jobCopy, 0, 0, xss{from, to}, s.Bulk, deadline)
 	if err != nil {
 		return
 	}
@@ -197,7 +197,7 @@ func savePutState(st *putState) {
 // PutResult is what a put did.
 type PutResult struct {
 	Files    int       // sent
-	Skipped  []string  // already identical on the console (resume)
+	Skipped  xss       // already identical on the console (resume)
 	Resumed  bool      // picked up a job the console still held
 	Stats    xferStats // of the data transfer
 	Total    int64     // stream bytes
@@ -258,7 +258,7 @@ func (s *Session) PutFiles(files []PutFile, resume bool) (*PutResult, error) {
 	id := jobID()
 	// the record first, then the submit: a death between them leaves a record of a job the console
 	// never saw, which the next run finds dead and ignores; the other order could lose a live job
-	st := &putState{Full: full, ID: id, Total: src.total, Taken: time.Now().Unix(), Files: files}
+	st := &putState{Full: full, ID: id, Total: src.total, Taken: xnow().Unix(), Files: files}
 	savePutState(st)
 	if err := s.X.Submit(id, jobPut, uint32(src.total), uint32(len(files)), nil, s.Bulk, s.Soon()); err != nil {
 		savePutState(nil)
@@ -313,23 +313,23 @@ func (s *Session) ResumeHeld() (*PutResult, error) {
 // runPut sends the stream of job id and waits for the console to commit it.
 func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResult) error {
 	res.Total, res.StartedF, res.JobID = src.total, len(sent), id
-	t0 := time.Now()
-	err := s.X.putStream(id, src, int(src.total), s.Hello.BulkBS, s.Hello.BulkRB, s.Bulk, &res.Stats, time.Time{})
+	t0 := xnow()
+	err := s.X.putStream(id, src, int(src.total), s.Hello.BulkBS, s.Hello.BulkRB, s.Bulk, &res.Stats, xtm{})
 	if err != nil {
 		var je *JobError
 		switch {
 		case errors.As(err, &je):
 			savePutState(nil)
-		case errors.Is(err, errTimeout), errors.Is(err, errFault):
+		case xis(err, errTimeout), xis(err, errFault):
 			// the console may come back: keep the state, a rerun picks the job up
 		default:
-			s.X.JobEnd(id, time.Now().Add(2*time.Second))
+			s.X.JobEnd(id, xnow().Add(2*xsec))
 			savePutState(nil)
 		}
 		return err
 	}
 	r, err := s.X.WaitJob(id, false, s.Bulk, s.Soon())
-	res.Stats.Dur = time.Since(t0)
+	res.Stats.Dur = xsince(t0)
 	if err != nil {
 		var je *JobError
 		if errors.As(err, &je) {
@@ -350,7 +350,7 @@ func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResu
 
 // putAlive: the console still holds put job id (queued or running).
 func (s *Session) putAlive(id uint32) bool {
-	r, err := s.X.callNamed("putsync", appendU32(nil, id), time.Now().Add(s.Bulk.SyncWait))
+	r, err := s.X.callNamed("putsync", appendU32(nil, id), xnow().Add(s.Bulk.SyncWait))
 	if err != nil {
 		return false
 	}
@@ -363,7 +363,7 @@ func (s *Session) putAlive(id uint32) bool {
 // GetFiles fetches remote files (names relative to D:\) into local paths given by dest. It
 // batches the names into jobs that fit one request. With resume, a file whose local copy already
 // has the console's size and crc is skipped.
-func (s *Session) GetFiles(remotes []string, dest map[string]string, resume bool) (*GetResult, error) {
+func (s *Session) GetFiles(remotes xss, dest map[string]string, resume bool) (*GetResult, error) {
 	res := &GetResult{}
 	todo := remotes
 	if resume {
@@ -402,13 +402,13 @@ func (s *Session) GetFiles(remotes []string, dest map[string]string, resume bool
 
 // GetResult is what a get did.
 type GetResult struct {
-	Files   []string // local paths written
-	Skipped []string
+	Files   xss // local paths written
+	Skipped xss
 	Stats   xferStats
 }
 
-func (s *Session) getBatch(names []string, dest map[string]string, res *GetResult) error {
-	t0 := time.Now()
+func (s *Session) getBatch(names xss, dest map[string]string, res *GetResult) error {
+	t0 := xnow()
 	id := jobID()
 	if err := s.X.Submit(id, jobGet, uint32(len(names)), 0, names, s.Bulk, s.Soon()); err != nil {
 		return err
@@ -431,18 +431,18 @@ func (s *Session) getBatch(names []string, dest map[string]string, res *GetResul
 	}
 	sink := newBundleSink(func(remote string) (string, bool) { p, ok := want[remote]; return p, ok })
 	var st xferStats
-	if err := s.X.getStream(id, total, s.Hello.BulkBS, s.Bulk, sink.Write, &st, time.Time{}); err != nil {
+	if err := s.X.getStream(id, total, s.Hello.BulkBS, s.Bulk, sink.Write, &st, xtm{}); err != nil {
 		sink.Abort()
-		if !errors.Is(err, errTimeout) {
-			s.X.JobEnd(id, time.Now().Add(2*time.Second))
+		if !xis(err, errTimeout) {
+			s.X.JobEnd(id, xnow().Add(2*xsec))
 		}
 		return err
 	}
 	if !sink.Done() {
 		sink.Abort()
-		return errors.New("the stream ended without its END record")
+		return xef("the stream ended without its END record")
 	}
-	st.Dur = time.Since(t0)
+	st.Dur = xsince(t0)
 	if _, err := s.X.WaitJob(id, false, s.Bulk, s.Soon()); err != nil {
 		return err
 	}
@@ -520,16 +520,16 @@ func localFiles(local, remote string, isDir bool) ([]PutFile, error) {
 	return out, err
 }
 
-func (s *Session) rename(from, to string, isDir uint32, deadline time.Time) error {
+func (s *Session) rename(from, to string, isDir uint32, deadline xtm) error {
 	if err := s.savesGuard(from, to); err != nil {
 		return err
 	}
-	_, err := s.X.RunJob(jobRename, isDir, 0, []string{from, to}, s.Bulk, deadline)
+	_, err := s.X.RunJob(jobRename, isDir, 0, xss{from, to}, s.Bulk, deadline)
 	return err
 }
 
 // Rename moves a console file over another name (the console renames over an existing target,
 // keeping the old one aside until the new one has the name).
-func (s *Session) Rename(from, to string, deadline time.Time) error {
+func (s *Session) Rename(from, to string, deadline xtm) error {
 	return s.rename(from, to, 0, deadline)
 }

@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // xbx bench: noise-proof console benchmark runner for #936. Measures per-scene frame time (median,
@@ -93,7 +92,7 @@ Example:
   xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
 
 Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			scenesFlag := fs.String("scenes", defaultBenchScenes, "comma-separated saved scene names")
 			samples := fs.Int("samples", 3, "passes over the scene list")
 			frames := fs.Int("frames", 60, "frames sampled per scene per pass")
@@ -106,7 +105,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
 			covElf := fs.String("cov-branch-elf", "", "dev occ.elf from a --cov-branch build: report branch coverage blocks")
 			covDiff := fs.String("cov-branch-diff", "", "git diff -U0 file: changed lines for missed_blocks (needs --cov-branch-elf)")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				usage := func(msg string) int { return c.Refuse("usage", msg) }
 				switch {
 				case len(pos) > 0:
@@ -143,7 +142,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					return c.FailErr(err)
 				}
 				var targets []benchTarget
-				for _, raw := range strings.Split(*scenesFlag, ",") {
+				for _, raw := range xsplit(*scenesFlag, ",") {
 					name := strings.TrimSpace(raw)
 					if name == "" {
 						continue
@@ -185,7 +184,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							if arm, err = armHits(local, strings.TrimSuffix(local, ".xbe")+".nm", funcs); err != nil {
 								return c.RefuseErr("bad-file", err)
 							}
-							defer os.RemoveAll(filepath.Dir(arm.Path))
+							defer os.RemoveAll(xpdir(arm.Path))
 							local = arm.Path
 						}
 						fl, err := localFiles(local, rems[i], false)
@@ -201,7 +200,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							return rc
 						}
 						for i, f := range srcs {
-							keepDeploySyms(filepath.Dir(f), ftags[i]) // the originals' dir: the armed copy has no symbols beside it
+							keepDeploySyms(xpdir(f), ftags[i]) // the originals' dir: the armed copy has no symbols beside it
 						}
 					}
 					// #1099 slice 2a branch coverage: union of dv_cov_tbl PCs over
@@ -258,7 +257,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							return err
 						}
 						var ramAddrs [5]uint32
-						for i, name := range strings.Split("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img", ",") {
+						for i, name := range xsplit("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img", ",") {
 							if ramAddrs[i], err = tableLookup(t)(name); err != nil {
 								return err
 							}
@@ -394,7 +393,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						hit, missed := arm.split(ran)
 						extra["hit_funcs"] = hit
 						cover = xsp("coverage: %d hit, %d missed, %d unarmed\n", len(hit), len(missed), len(arm.Unarmed))
-						addList := func(k string, l []string) {
+						addList := func(k string, l xss) {
 							if len(l) > 0 {
 								extra[k] = l
 								cover += k + ": " + strings.Join(l, ",") + "\n"
@@ -415,7 +414,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 
 func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int, ramAddrs [5]uint32) (us, cpu []float64, mb float64, err error) {
 	// Reset dv_avail_min before loading so peak RAM captures both load and steady-state.
-	err = s.X.poke1(ramAddrs[1], []byte("\xff\xff\xff\xff"), "dv_avail_min reset", s.Soon())
+	err = s.X.poke1(ramAddrs[1], xbs("\xff\xff\xff\xff"), "dv_avail_min reset", s.Soon())
 	if err == nil {
 		_, err = s.EnsureMenu(pm, ticket)
 	}
@@ -444,9 +443,9 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	if err != nil {
 		return
 	}
-	var recs [][]byte
-	end := time.Now().Add(max(s.Timeout, time.Duration(wantFrames)*100*time.Millisecond))
-	for len(recs) < wantFrames && time.Now().Before(end) {
+	var recs []xbs
+	end := xnow().Add(max(s.Timeout, xdur(wantFrames)*100*xms))
+	for len(recs) < wantFrames && xnow().Before(end) {
 		rp, err := s.X.PullRing(fr, cur, maxb, s.Soon())
 		if err != nil {
 			return nil, nil, 0, err
@@ -454,7 +453,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		cur = rp.Next
 		recs = append(recs, rp.Recs...)
 		if len(recs) < wantFrames {
-			time.Sleep(poll)
+			xslp(poll)
 		}
 	}
 	if err = stopCap(); err != nil {
@@ -555,12 +554,12 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 	if sha == "" || sha == "." || sha == ".." || strings.ContainsAny(sha, "/\\:\x00 \t\r\n\v\f") {
 		return "", xef("head_sha %q is not a file name", sha)
 	}
-	dir, la := os.Getenv("H7_STATE"), os.Getenv("LOCALAPPDATA")
+	dir, la := xenv("H7_STATE"), xenv("LOCALAPPDATA")
 	switch {
 	case dir != "":
-		dir = filepath.Join(dir, "receipts")
+		dir = pjoin(dir, "receipts")
 	case la != "":
-		dir = filepath.Join(la, "h7", "state", "receipts")
+		dir = pjoin(la, "h7", "state", "receipts")
 	default:
 		return "", xef("no $H7_STATE or %%LOCALAPPDATA%% to save the receipt under")
 	}
@@ -581,7 +580,7 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return "", err
 	}
-	p := filepath.Join(dir, sha+".json")
+	p := pjoin(dir, sha+".json")
 	return p, os.Rename(f.Name(), p)
 }
 
@@ -634,32 +633,32 @@ type hitArm struct {
 	Path           string   // armed copy (same base name as the input, in a temp dir)
 	TableVA        uint32   // dv_hit
 	VAs            []uint32 // dv_hit.e[i].va
-	Names, Unarmed []string // requested name behind each slot; requested but not armed (unknown, too short, outside .cave, or over DV_HIT_N)
+	Names, Unarmed xss      // requested name behind each slot; requested but not armed (unknown, too short, outside .cave, or over DV_HIT_N)
 }
 
 // hitCoverList reads --cover-funcs (a,b,c) and --cover-file: a JSON list, a JSON object with
 // "changed_funcs", or plain text with one name per line ('#' starts a comment).
-func hitCoverList(funcs, file string) ([]string, error) {
-	var l, res []string
+func hitCoverList(funcs, file string) (xss, error) {
+	var l, res xss
 	if file != "" {
 		b, err := os.ReadFile(file)
 		if err != nil {
 			return nil, err
 		}
 		var o struct {
-			ChangedFuncs []string `json:"changed_funcs"`
+			ChangedFuncs xss `json:"changed_funcs"`
 		}
 		switch {
 		case json.Unmarshal(b, &l) == nil:
 		case json.Unmarshal(b, &o) == nil:
 			l = o.ChangedFuncs
 		default:
-			for _, ln := range strings.Split(string(b), "\n") {
+			for _, ln := range xsplit(string(b), "\n") {
 				l = append(l, strings.SplitN(ln, "#", 2)[0])
 			}
 		}
 	}
-	for _, n := range append(strings.Split(funcs, ","), l...) {
+	for _, n := range append(xsplit(funcs, ","), l...) {
 		if n = strings.TrimSpace(n); n != "" && !slices.Contains(res, n) {
 			res = append(res, n)
 		}
@@ -669,21 +668,21 @@ func hitCoverList(funcs, file string) ([]string, error) {
 
 // hitStrip drops GCC clone suffixes: foo.constprop.0, foo.isra.1, foo.part.2 all match foo.
 func hitStrip(sym string) string {
-	for _, s := range strings.Split(".constprop.,.isra.,.part.", ",") {
-		sym, _, _ = strings.Cut(sym, s)
+	for _, s := range xsplit(".constprop.,.isra.,.part.", ",") {
+		sym, _, _ = xcut(sym, s)
 	}
 	return sym
 }
 
 // hitDigest is the XBE section digest: SHA-1 over the raw size (u32 LE), then the raw bytes.
-func hitDigest(raw []byte) [20]byte {
+func hitDigest(raw xbs) [20]byte {
 	return sha1.Sum(append(appendU32(nil, uint32(len(raw))), raw...))
 }
 
 // armHits writes an armed copy of xbe: each function in funcs starts with `call dv_hit_stub`
 // (E8 rel32) and dv_hit holds its va and original 5 bytes. The input file is never written.
 // If the .cave header holds the valid digest of its section, the copy's digest is recomputed.
-func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
+func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 	img, err := os.ReadFile(xbe)
 	if err != nil {
 		return nil, err
@@ -770,7 +769,7 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.Path = filepath.Join(dir, filepath.Base(xbe))
+	a.Path = pjoin(dir, filepath.Base(xbe))
 	if err := os.WriteFile(a.Path, img, 0o644); err != nil {
 		os.RemoveAll(dir)
 		return nil, err
@@ -780,7 +779,7 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 
 // mark records, from a dv_hit read-back (at least 4+n*12 bytes), which armed names ran.
 // A name armed at several VAs (clones) counts as run if any of them ran.
-func (a *hitArm) mark(tbl []byte, ran map[string]bool) error {
+func (a *hitArm) mark(tbl xbs, ran map[string]bool) error {
 	if n := len(a.VAs); len(tbl) < 4+n*hitEnt || le.Uint32(tbl) != uint32(n) {
 		return xef("dv_hit does not hold the armed table (running build not the armed copy?)")
 	}
@@ -797,8 +796,8 @@ func (a *hitArm) mark(tbl []byte, ran map[string]bool) error {
 }
 
 // split lists the armed names that ran and those that did not, in arming order.
-func (a *hitArm) split(ran map[string]bool) (hit, missed []string) {
-	hit = []string{}
+func (a *hitArm) split(ran map[string]bool) (hit, missed xss) {
+	hit = xss{}
 	for _, n := range slices.Compact(slices.Clone(a.Names)) {
 		if ran[n] {
 			hit = append(hit, n)
@@ -814,7 +813,7 @@ func (a *hitArm) split(ran map[string]bool) (hit, missed []string) {
 const covN = 4096 // DV_COV_N
 
 // parseCovTable decodes a dv_cov_tbl read-back: n, overflow, then n PCs.
-func parseCovTable(tbl []byte) (pcs []uint32, overflow uint32, err error) {
+func parseCovTable(tbl xbs) (pcs []uint32, overflow uint32, err error) {
 	if len(tbl) < 8 {
 		return nil, 0, xef("dv_cov_tbl read-back is %d bytes, want at least 8", len(tbl))
 	}
@@ -841,7 +840,7 @@ var covHunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 func parseCovDiff(diff string) map[string]bool {
 	changed := map[string]bool{}
 	path, line := "", 0
-	for _, l := range strings.Split(strings.ReplaceAll(diff, "\r\n", "\n"), "\n") {
+	for _, l := range xsplit(strings.ReplaceAll(diff, "\r\n", "\n"), "\n") {
 		switch {
 		case strings.HasPrefix(l, "+++ "):
 			path = strings.TrimSpace(strings.TrimPrefix(l, "+++ "))
@@ -907,7 +906,7 @@ var covLineRe = regexp.MustCompile(`^(.+):(\d+)(?: \(discriminator \d+\))?$`)
 // inlined frames, which is how a changed line in an inlined helper counts).
 func parseAddr2line(out string) map[string]bool {
 	lines := map[string]bool{}
-	for _, l := range strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
+	for _, l := range xsplit(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
 		l = strings.TrimSpace(l)
 		m := covLineRe.FindStringSubmatch(l)
 		if m == nil || m[1] == "??" {
@@ -960,7 +959,7 @@ type XSection struct {
 	hdrOff       int
 }
 
-func parseXBESections(d []byte) []XSection {
+func parseXBESections(d xbs) []XSection {
 	if len(d) < 0x124 || string(d[:4]) != "XBEH" {
 		return nil
 	}
@@ -989,8 +988,8 @@ func parseXBESections(d []byte) []XSection {
 // covBlocks splits changed lines into hit and missed against the executed
 // line set. With no diff (changed nil) every executed line is a hit block
 // and nothing is missed. Both lists are non-nil and sorted.
-func covBlocks(changed, hitLines map[string]bool) (hit, missed []string) {
-	hit, missed = []string{}, []string{}
+func covBlocks(changed, hitLines map[string]bool) (hit, missed xss) {
+	hit, missed = xss{}, xss{}
 	if changed == nil {
 		hit = slices.AppendSeq(hit, maps.Keys(hitLines))
 	} else {

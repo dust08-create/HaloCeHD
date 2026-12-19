@@ -41,12 +41,12 @@ Example:
   xbx --ticket 628 status --soak 10m --json
 
 Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refused (no seat, port busy, no adapter); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			soak := fs.Duration("soak", 0, "poll for this long")
 			hz := fs.Int("hz", 0, "polls per second")
 			slow := fs.Duration("slow", 0, "slow poll threshold")
 			withScreen := fs.Bool("screen", false, "also read the screen id (the top UI widget: which menu page is up)")
-			return func(c *Ctx, _ []string) int {
+			return func(c *Ctx, _ xss) int {
 				return c.withSession(func(s *Session) int {
 					if *soak <= 0 {
 						st, res, err := s.X.Status(s.Deadline)
@@ -58,7 +58,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 						txt := statusText(s.Hello.Tag, st, res.RTT)
 						out := M{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
 						if d := findCodemapDir(s.Hello.Tag); d != "" { // #753: where the map of the running build is
-							cm := filepath.ToSlash(filepath.Join(d, "index.md"))
+							cm := filepath.ToSlash(pjoin(d, "index.md"))
 							out["codemap"] = cm
 							txt += "code map: " + cm + " (" + mapNote(d) + ")\n"
 						} else if s.Hello.Tag != "" {
@@ -84,7 +84,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 							*hz = in[0]
 						}
 						if *slow <= 0 {
-							*slow = time.Duration(in[1]) * time.Millisecond
+							*slow = xdur(in[1]) * xms
 						}
 					}
 					var progress func(string)
@@ -107,7 +107,7 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 	})
 }
 
-func statusText(tag string, st StatusInfo, rtt time.Duration) string {
+func statusText(tag string, st StatusInfo, rtt xdur) string {
 	return xsp("console build %q, boot id %08x, map %q (RTT %.1f ms)\npresents %d, ticks %d, frame %d, net up %d\nlink: rx %d tx %d replayed %d badsum %d badreq %d txdrop %d arps %d hellos %d broadcasts %d nosession %d\n",
 		tag, st.Boot, st.Map, ms(rtt), st.Presents, st.Ticks, st.Frame, st.NetUp,
 		st.Rx, st.Tx, st.Replay, st.BadSum, st.BadReq, st.TxDrop, st.Arps, st.Hellos, st.BC, st.NoSess)
@@ -144,32 +144,32 @@ func (r SoakReport) text() string {
 }
 
 // runSoak polls status at hz for dur. Every poll runs in its own goroutine with its own deadline.
-func runSoak(x *XL, hz int, dur, cmdDeadline, slow time.Duration, progress func(string)) SoakReport {
+func runSoak(x *XL, hz int, dur, cmdDeadline, slow xdur, progress func(string)) SoakReport {
 	rep := SoakReport{Hz: hz, SlowMS: ms(slow)}
-	period := time.Second / time.Duration(hz)
+	period := xsec / xdur(hz)
 	var mu sync.Mutex
 	var lat, first []float64
-	var replies []time.Time
+	var replies []xtm
 	var wg sync.WaitGroup
 	var lastSt *StatusInfo
-	t0 := time.Now()
+	t0 := xnow()
 	sent0 := x.Sent.Load()
 	lastNote := t0
 	for i := 0; ; i++ {
-		at := t0.Add(time.Duration(i) * period)
+		at := t0.Add(xdur(i) * period)
 		if at.Sub(t0) >= dur {
 			break
 		}
 		if d := time.Until(at); d > 0 {
-			time.Sleep(d)
+			xslp(d)
 		}
 		rep.Sent++
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			start := time.Now()
+			start := xnow()
 			st, res, err := x.Status(start.Add(cmdDeadline))
-			end := time.Now()
+			end := xnow()
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -187,15 +187,15 @@ func runSoak(x *XL, hz int, dur, cmdDeadline, slow time.Duration, progress func(
 			}
 			lastSt = &st
 		}()
-		if progress != nil && time.Since(lastNote) >= time.Minute {
-			lastNote = time.Now()
+		if progress != nil && xsince(lastNote) >= time.Minute {
+			lastNote = xnow()
 			mu.Lock()
-			progress(xsp("soak %s: %d polls, %d answered, %d lost", time.Since(t0).Round(time.Second), rep.Sent, rep.Answered, rep.Lost))
+			progress(xsp("soak %s: %d polls, %d answered, %d lost", xsince(t0).Round(xsec), rep.Sent, rep.Answered, rep.Lost))
 			mu.Unlock()
 		}
 	}
 	wg.Wait()
-	rep.DurationS = time.Since(t0).Seconds()
+	rep.DurationS = xsince(t0).Seconds()
 	rep.Datagrams = x.Sent.Load() - sent0
 	rep.RTOms = ms(x.RTO())
 	rep.Last = lastSt
@@ -217,7 +217,7 @@ func runSoak(x *XL, hz int, dur, cmdDeadline, slow time.Duration, progress func(
 		}
 		prev = r
 	}
-	if g := t0.Add(time.Duration(rep.DurationS * float64(time.Second))).Sub(prev).Seconds(); g > rep.LongestGap && len(replies) > 0 {
+	if g := t0.Add(xdur(rep.DurationS * float64(xsec))).Sub(prev).Seconds(); g > rep.LongestGap && len(replies) > 0 {
 		rep.LongestGap = g
 	}
 	return rep

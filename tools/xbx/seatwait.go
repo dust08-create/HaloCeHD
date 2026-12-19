@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // The seat queue: `seat take --wait N` leaves a file agent/seat.wait.<request-nanos>.<ticket>.<pid>
@@ -23,9 +22,9 @@ const seatWaitPrefix = "seat.wait."
 const seatWaitMax = 240
 
 var (
-	waitStale = 20 * time.Second // an untouched waiter file is dead after this
-	waitPoll  = 2 * time.Second
-	waitNote  = 30 * time.Second // how often the waiting message repeats
+	waitStale = 20 * xsec // an untouched waiter file is dead after this
+	waitPoll  = 2 * xsec
+	waitNote  = 30 * xsec // how often the waiting message repeats
 )
 
 type waiter struct {
@@ -35,10 +34,10 @@ type waiter struct {
 	Path   string
 }
 
-func (e seatEnv) waitGlob() string { return filepath.Join(e.Dir, seatWaitPrefix+"*") }
+func (e seatEnv) waitGlob() string { return pjoin(e.Dir, seatWaitPrefix+"*") }
 
 func (e seatEnv) waitPath(req int64, ticket string, pid int) string {
-	return filepath.Join(e.Dir, xsp("%s%019d.%s.%d", seatWaitPrefix, req, ticket, pid))
+	return pjoin(e.Dir, xsp("%s%019d.%s.%d", seatWaitPrefix, req, ticket, pid))
 }
 
 // waiters lists the live waiters oldest first, deleting dead ones (untouched, or process gone).
@@ -46,7 +45,7 @@ func (e seatEnv) waiters() []waiter {
 	names, _ := filepath.Glob(e.waitGlob())
 	var out []waiter
 	for _, p := range names {
-		parts := strings.Split(strings.TrimPrefix(filepath.Base(p), seatWaitPrefix), ".")
+		parts := xsplit(strings.TrimPrefix(filepath.Base(p), seatWaitPrefix), ".")
 		if len(parts) != 3 {
 			continue
 		}
@@ -59,7 +58,7 @@ func (e seatEnv) waiters() []waiter {
 		if err != nil {
 			continue
 		}
-		if time.Since(st.ModTime()) > waitStale || (pid > 0 && !e.Alive(pid)) {
+		if xsince(st.ModTime()) > waitStale || (pid > 0 && !e.Alive(pid)) {
 			os.Remove(p)
 			continue
 		}
@@ -92,7 +91,7 @@ func (e seatEnv) enqueue(ticket string) (waiter, error) {
 		write = true
 	}
 	if write {
-		if err := os.WriteFile(p, []byte(ticket+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(p, xbs(ticket+"\n"), 0o644); err != nil {
 			return waiter{}, err
 		}
 	}
@@ -103,7 +102,7 @@ func (e seatEnv) enqueue(ticket string) (waiter, error) {
 }
 
 func touchWaiter(w waiter) {
-	now := time.Now()
+	now := xnow()
 	os.Chtimes(w.Path, now, now)
 }
 
@@ -122,15 +121,15 @@ func (e seatEnv) position(w waiter) int {
 // TakeWait takes the seat, waiting up to wait for it in FIFO order. progress is called at start and
 // every waitNote with a one-line reason. res.Held or res.Queue set means the wait ran out; res.Pos
 // is then the place in the queue.
-func (e seatEnv) TakeWait(want Lock, book BookFunc, wait time.Duration, progress func(msg string)) (takeResult, error) {
+func (e seatEnv) TakeWait(want Lock, book BookFunc, wait xdur, progress func(msg string)) (takeResult, error) {
 	w, err := e.enqueue(want.Ticket)
 	if err != nil {
 		return takeResult{}, err
 	}
 	defer func() { os.Remove(w.Path) }()
 	life := want.Expires - want.Taken
-	deadline := time.Now().Add(wait)
-	lastNote := time.Time{}
+	deadline := xnow().Add(wait)
+	lastNote := xtm{}
 	busy := 0
 	for {
 		touchWaiter(w)
@@ -138,34 +137,34 @@ func (e seatEnv) TakeWait(want Lock, book BookFunc, wait time.Duration, progress
 		cand.Taken = e.Now().Unix()
 		cand.Expires = cand.Taken + life
 		res, err := e.takeAs(cand, book, w.Path)
-		if err != nil && isBusyErr(err) && busy < 20 && time.Now().Before(deadline) {
+		if err != nil && isBusyErr(err) && busy < 20 && xnow().Before(deadline) {
 			// a persistent denial (ACL, not a passing handle) gives up after 20 polls and is reported
 			busy++
 			// the holder's release (or another waiter) has the file open this very moment: poll again (#860)
-			time.Sleep(waitPoll)
+			xslp(waitPoll)
 			continue
 		}
 		if err != nil || (res.Held == nil && res.Queue == nil) {
 			return res, err
 		}
-		if !time.Now().Before(deadline) {
+		if !xnow().Before(deadline) {
 			res.Pos = e.position(w)
 			return res, nil
 		}
-		if time.Since(lastNote) >= waitNote {
-			lastNote = time.Now()
+		if xsince(lastNote) >= waitNote {
+			lastNote = xnow()
 			progress(e.waitMsg(res, w))
 		}
-		time.Sleep(waitPoll)
+		xslp(waitPoll)
 	}
 }
 
 // ETA says how long the holder may still keep the seat: the time it has been idle and when the
 // lease runs out if it stays idle.
 func (e seatEnv) ETA(l *Lock) string {
-	idle := time.Duration(e.Now().Unix()-l.LastActive()) * time.Second
-	left := time.Duration(l.Expires-e.Now().Unix()) * time.Second
-	return xsp("holder idle %s, lease ends in %s if it stays idle (any command of the holder extends it)", idle.Round(time.Second), left.Round(time.Second))
+	idle := xdur(e.Now().Unix()-l.LastActive()) * xsec
+	left := xdur(l.Expires-e.Now().Unix()) * xsec
+	return xsp("holder idle %s, lease ends in %s if it stays idle (any command of the holder extends it)", idle.Round(xsec), left.Round(xsec))
 }
 
 func (e seatEnv) waitMsg(res takeResult, w waiter) string {
@@ -179,6 +178,6 @@ func (e seatEnv) waitMsg(res takeResult, w waiter) string {
 }
 
 // waitCap is the wait of `seat take --wait SECS`: SECS seconds, at most seatWaitMax.
-func waitCap(secs int) time.Duration {
-	return time.Duration(min(secs, seatWaitMax)) * time.Second
+func waitCap(secs int) xdur {
+	return xdur(min(secs, seatWaitMax)) * xsec
 }

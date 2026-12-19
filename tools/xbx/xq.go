@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"math/rand"
 	"sync/atomic"
 	"time"
@@ -46,7 +45,7 @@ type qEntry struct {
 	Kind, Fl  uint8
 	A         uint16
 	B         uint32
-	D         []byte
+	D         xbs
 }
 
 var qIDSeq atomic.Uint32
@@ -57,11 +56,11 @@ func init() { qIDSeq.Store(rand.Uint32() & 0x3FFFFFFF) }
 // while it waits.
 func nextQID() uint32 { return qIDSeq.Add(1) }
 
-func encodeQueue(es []qEntry) []byte {
-	p := make([]byte, 4, 4+len(es)*(18+8))
+func encodeQueue(es []qEntry) xbs {
+	p := make(xbs, 4, 4+len(es)*(18+8))
 	le.PutUint16(p, uint16(len(es)))
 	for _, e := range es {
-		h := make([]byte, 18)
+		h := make(xbs, 18)
 		le.PutUint32(h, e.Frame)
 		le.PutUint32(h[4:], e.ID)
 		h[8], h[9] = e.Kind, e.Fl
@@ -82,7 +81,7 @@ type QueueAck struct {
 }
 
 // Queue puts up to 16 entries into the console's table. The console refuses a full table whole.
-func (x *XL) Queue(es []qEntry, deadline time.Time) (QueueAck, error) {
+func (x *XL) Queue(es []qEntry, deadline xtm) (QueueAck, error) {
 	var a QueueAck
 	if len(es) == 0 || len(es) > 16 {
 		return a, xef("queue: %d entries (1 to 16 per datagram)", len(es))
@@ -92,7 +91,7 @@ func (x *XL) Queue(es []qEntry, deadline time.Time) (QueueAck, error) {
 		return a, err
 	}
 	if len(res.Payload) >= 4 && le32(res.Payload, 0) == qeFull {
-		return a, errors.New("the console's frame queue is full (64 entries waiting): wait, or flush it")
+		return a, xef("the console's frame queue is full (64 entries waiting): wait, or flush it")
 	}
 	p, err := check(res.Op, res)
 	if err != nil {
@@ -118,7 +117,7 @@ type QInfo struct {
 	Res                            []QRes
 }
 
-func parseQstat(p []byte) (*QInfo, error) {
+func parseQstat(p xbs) (*QInfo, error) {
 	if len(p) < 72 {
 		return nil, xef("qstat reply of %d bytes is too short (want 72)", len(p))
 	}
@@ -134,7 +133,7 @@ func parseQstat(p []byte) (*QInfo, error) {
 }
 
 // Qstat reads the queue state and the results after cursor (0 = the recent ones).
-func (x *XL) Qstat(cursor uint32, deadline time.Time) (*QInfo, error) {
+func (x *XL) Qstat(cursor uint32, deadline xtm) (*QInfo, error) {
 	_, p, err := x.callCheck("qstat", appendU32(nil, cursor), deadline)
 	if err != nil {
 		return nil, err
@@ -144,12 +143,12 @@ func (x *XL) Qstat(cursor uint32, deadline time.Time) (*QInfo, error) {
 
 // qWait is how a result wait polls: every poll ms, until the deadline.
 type qWait struct {
-	Poll time.Duration
+	Poll xdur
 }
 
 // WaitResult polls qstat until the entry id has a result. The info of that poll comes back with it
 // (the grab description is in it). errTimeout = the console never produced the result in time.
-func (x *XL) WaitResult(id uint32, w qWait, deadline time.Time) (QRes, *QInfo, error) {
+func (x *XL) WaitResult(id uint32, w qWait, deadline xtm) (QRes, *QInfo, error) {
 	// The reply lists the results after the cursor, oldest first, and holds about 24 of them: with
 	// cursor 0 the newest are cut off once more than 24 results exist (HW 12-08). After the first
 	// poll the cursor is the console's result count minus a window, so the newest always come.
@@ -167,10 +166,10 @@ func (x *XL) WaitResult(id uint32, w qWait, deadline time.Time) (QRes, *QInfo, e
 		if q.Rn > 16 {
 			cursor = q.Rn - 16
 		}
-		if !time.Now().Before(deadline) {
+		if !xnow().Before(deadline) {
 			return QRes{}, q, xef("the console gave no result for entry %d before the deadline", id)
 		}
-		time.Sleep(w.Poll)
+		xslp(w.Poll)
 	}
 }
 
@@ -206,15 +205,15 @@ func qResultText(kind uint8, st uint32) string {
 
 // grabCfg is the fetch's tunables (data/timings.tsv).
 type grabCfg struct {
-	Inflight int           // blocks asked for and not yet received
-	Resend   time.Duration // ask again for a block that did not come in this time
-	Total    time.Duration // give up after this long
-	Run      int           // blocks per request datagram
+	Inflight int  // blocks asked for and not yet received
+	Resend   xdur // ask again for a block that did not come in this time
+	Total    xdur // give up after this long
+	Run      int  // blocks per request datagram
 }
 
 // FetchGrab pulls grab gid (total bytes in blocks of bs) with op gblk and collects the gdata
 // datagrams: asks in runs, at most Inflight blocks out, asks again for what is missing.
-func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
+func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) (xbs, error) {
 	if bs <= 0 {
 		bs = 1280
 	}
@@ -225,18 +224,18 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 	defer closeSink()
 	dataOp, reqOp := sink.dataOp, sink.reqOp
 	nb := (total + bs - 1) / bs
-	buf := make([]byte, total)
+	buf := make(xbs, total)
 	got := make([]bool, nb)
-	asked := make([]time.Time, nb)
+	asked := make([]xtm, nb)
 	ngot := 0
-	end := time.Now().Add(cfg.Total)
+	end := xnow().Add(cfg.Total)
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for ngot < nb {
-		if time.Now().After(end) {
+		if xnow().After(end) {
 			return nil, xef("picture fetch: %d of %d blocks after %v", ngot, nb, cfg.Total)
 		}
-		now := time.Now()
+		now := xnow()
 		resendable := func(i int) bool { return !got[i] && (asked[i].IsZero() || now.Sub(asked[i]) >= cfg.Resend) }
 		infl := 0
 		for i := 0; i < nb; i++ {
@@ -260,7 +259,7 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 				asked[first+cnt] = now
 				cnt++
 			}
-			pl := make([]byte, 12)
+			pl := make(xbs, 12)
 			le.PutUint32(pl, gid)
 			le.PutUint32(pl[4:], uint32(first))
 			le.PutUint16(pl[8:], uint16(cnt))
@@ -268,7 +267,7 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 			infl += cnt
 		}
 		// collect for a short slice, then look again
-		timer.Reset(20 * time.Millisecond)
+		timer.Reset(20 * xms)
 		select {
 		case p := <-sink.ch:
 			timer.Stop()
@@ -285,17 +284,17 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 			}
 		case <-timer.C:
 		case <-x.done:
-			return nil, errors.New("closed")
+			return nil, xef("closed")
 		}
 	}
 	return buf, nil
 }
 
-func (x *XL) takeBlock(p bulkPkt, dataOp byte, gid uint32, bs, total int, buf []byte, got []bool, ngot *int) error {
+func (x *XL) takeBlock(p bulkPkt, dataOp byte, gid uint32, bs, total int, buf xbs, got []bool, ngot *int) error {
 	if p.op != dataOp {
 		if len(p.p) >= 4 && le32(p.p, 0) != 0 { // a refused gblk
 			if st := le32(p.p, 0); st == qeNoGrab {
-				return errors.New("the console's picture was replaced by a newer one before it was fetched")
+				return xef("the console's picture was replaced by a newer one before it was fetched")
 			}
 			return xef("the console refused the picture fetch: status %#x", le32(p.p, 0))
 		}
