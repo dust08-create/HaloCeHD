@@ -67,13 +67,14 @@ NMX_GR static inline u32 nmx_cheap(const u8 *o) { return nmx_sum((const u32 *)(o
 /* the inputs (object words + the parent's node matrix) -> two 32-bit hashes; 0 = parent not resolvable */
 NMX_GR static int nmx_fp(const u8 *o, u32 hdr, u32 *f1, u32 *f2)
 {
+    static const u8 offs[14] = {
+        1, 3, 4, 5, 9, 10, 11, 12, 13, 14,
+        0x60 / 4, 0x7C / 4, 0x80 / 4, 0x84 / 4
+    };
     const u32 *w = (const u32 *)o;
-    u32 fp[NMX_FP], ph, i, a = 0x811C9DC5u, b = 0x9E3779B9u;
-    fp[0] = w[1]; fp[1] = w[3]; fp[2] = w[4]; fp[3] = w[5];
-    fp[4] = w[9]; fp[5] = w[10]; fp[6] = w[11]; fp[7] = w[12]; fp[8] = w[13]; fp[9] = w[14];
-    fp[10] = w[0x60 / 4]; fp[11] = w[0x7C / 4]; fp[12] = w[0x80 / 4]; fp[13] = w[0x84 / 4];
-    fp[14] = ph = w[0xCC / 4]; fp[15] = o[0xD0]; fp[16] = 0;
-    if (fp[11] != 0xFFFFFFFFu) return 0;              /* animated: never skipped */
+    u32 ph, pck = 0, i, a = 0x811C9DC5u, b = 0x9E3779B9u;
+    if (w[0x7C / 4] != 0xFFFFFFFFu) return 0;        /* animated: never skipped */
+    ph = w[0xCC / 4];
     if (ph != 0xFFFFFFFFu) {                         /* attached: the parent's node matrix is an input too */
         const u8 *hh = (const u8 *)(hdr + (ph & 0xFFFF) * 12), *p;
         s32 off;
@@ -82,13 +83,14 @@ NMX_GR static int nmx_fp(const u8 *o, u32 hdr, u32 *f1, u32 *f2)
         if (!p) return 0;
         off = *(const s16 *)(p + 0x1A2);
         if (off < 0x1A4 || off > 0x4000) return 0;
-        fp[16] = nmx_sum((const u32 *)(p + off + (s32)(signed char)o[0xD0] * 0x34), 13, 7u);
+        pck = nmx_sum((const u32 *)(p + off + (s32)(signed char)o[0xD0] * 0x34), 13, 7u);
     }
-    for (i = 0; i < NMX_FP; i++) {                  /* FNV-1a style + a multiply-rotate mix: 64 bits together */
-        a = (a ^ fp[i]) * 0x01000193u;
-        b = ((b + fp[i]) * 0x85EBCA6Bu); b = (b << 13) | (b >> 19);
-    }
-    *f1 = a; *f2 = b | 1u;
+#define NMX_MX(v) do { u32 _x = (v); a = ((a << 5) | (a >> 27)) ^ _x; b = ((b << 11) | (b >> 21)) ^ _x; } while (0)
+    for (i = 0; i < 14u; i++) NMX_MX(w[offs[i]]);
+    NMX_MX(ph); NMX_MX(o[0xD0]); NMX_MX(pck);
+#undef NMX_MX
+    *f1 = a * 0x01000193u;
+    *f2 = (b * 0x85EBCA6Bu) | 1u;
     return 1;
 }
 /* ---- TICK DETAIL (lossy, governor lever, gov_tl_lv 0-4; gov.c decides) ----
