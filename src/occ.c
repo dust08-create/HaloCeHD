@@ -336,6 +336,7 @@ void occ_publish(void)
 u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE node test in the collision BSP vector recursion */
 #include "interp.c"
 #include "tick.c"                       /* governor tick work (node-matrix skip) */
+#include "present_pacing.c"             /* present pacing / Present-time frame logic (was 31_present_pacing.asm, #55) */
 #include "pf.c"                         /* the profiling module's frame core (#327: quantities, thunks, frame close, windows, GPU idle split; was fa.c) */
 #include "gov.c"
 #include "sched.c"                       /* top-level L3 scheduler DAG, N+1 slots, stall selector (#477 Phase B5b) */
