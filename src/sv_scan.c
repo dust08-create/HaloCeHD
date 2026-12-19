@@ -15,7 +15,7 @@
  * SIGNATURES ARE NOT CHECKED (D-arch-316: players run our kernel, which holds no keys; #833 patched the game's own compares to always pass; S3 proves its copies by
  * read-back). The scanner calls none of the game's XCalculateSignature routines and reads no key. A save is valid by STRUCTURE: a 12 hex digit folder, SaveMeta.xbx
  * read, blam.sav or blam.lst of exactly 512 bytes read; anything else in a hex-named folder is damaged.
- * PC: svs_ptr = the address of the block (0 = none), svs_state (SVS_S_*), svs_free; `xbx saves` reads and prints them (tools/xbx/cmd_saves.go); the layout is sv_scan.h.
+ * PC: svs_ptr = the address of the block (0 = none), svs_state (SVS_S_*), svs_free; read with `xbx peek` (cmd_saves.go retired in #1105); the layout is sv_scan.h.
  * Time per frame outside the menu: 0 (one compare). SIMD: rejected: cold code, a few file calls per slice. */
 #ifdef SAVES_FOLDER
 #include "sv_scan.h"

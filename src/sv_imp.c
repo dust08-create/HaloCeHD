@@ -4,7 +4,7 @@
  *   svi_boot_run   from sv_boot (sv.c), at the start of the game after the saves folder and U: exist and BEFORE Halo opens a save: finishes a committed import (swap) or
  *                  removes one that never committed. Runs every boot; with nothing waiting it costs two failed opens.
  *   svi_tick       once per Present from telem_net_tick: the import, in slices, main menu only.
- * TRIGGER (dev, until S4's page): xbx poke svs_imp_drv=<drive index of `xbx saves`: E: 0, C: 1, F: 2 .. N: 10>, then xbx poke svs_imp_req=1. It imports every valid save of that
+ * TRIGGER (dev, until S4's page): xbx poke svs_imp_drv=<E: 0, C: 1, F: 2 .. N: 10>, then xbx poke svs_imp_req=1. It imports every valid save of that
  * drive (the scanner's records, not TDATA) into <game folder>\saves\in. Progress: svi_state (5 done = the marker is on disk, restart to swap; 6 failed), svi_err
  * (sv_imp.h SVI_E_*), svi_bytes / svi_total. Then `xbx relaunch` (or any restart) swaps them in before Halo opens a save.
  * WRITES only inside <game folder>\saves (saves\in, saves\old and, at the swap, saves\UDATA); the source partition is opened for read only (access 0x80100000, disposition

@@ -21,7 +21,7 @@ console silent until a power cycle) and needs a power cycle; dev.xbe boots again
 A launch or reboot is refused while a put or get holds the console's job slot (one job at a time).
 Needs the game thread to be alive: a hung game thread does not reboot (power cycle needed).
 "Console down" is ambiguous here: exit 3 after the request means the console went down and did not
-come back in time (a crash loop, a slow boot, a lost link: check the screen, then try link hello);
+come back in time (a crash loop, a slow boot, a lost link: check the screen, then try xbx status);
 exit 3 before any reply means the request itself was never answered, and the console may not have
 rebooted.
 Nothing in xbx launches or reboots by itself; a seat release never does.
