@@ -266,5 +266,11 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_cohost_prog = {
     g_h7_epwd_cohost_prog_words
 };
 
+/* Clean-room silicon-verified overlay descriptors (trace_ep_hook.py metadata only; 0 stock bytes). */
+static const struct h7_epwd_cohost_desc g_h7_epwd_cohost_descs[2] = {
+    { H7_EPWD_OVERLAY_STEREO, 0x8a9220dbu, 0x01a7u, 1u, 0xe39d3835u },
+    { H7_EPWD_OVERLAY_AC3_51, 0x07029347u, 0x01a7u, 1u, 0xe39d3835u }
+};
+
 #endif /* H7_EP_WD_DSP_H */
 #endif /* TELEM */
