@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"io"
 	"net"
 	"sync/atomic"
@@ -129,7 +128,7 @@ func loadBulkCfg(t Timings) (bulkCfg, error) {
 		PollEvery: ms(v[0]), BusyEvery: ms(v[1]), Inflight: v[2], Refill: v[3], ReqBlocks: v[4],
 		WinInit: v[5], WinStep: v[6], WinMin: v[7], WinMax: v[8], ShrinkPct: v[9],
 		Round: ms(v[10]), Quiet: ms(v[11]), NotReady: ms(v[12]), SyncWait: ms(v[13]), IdleSleep: ms(v[14]),
-		Stall: xdur(v[15]) * time.Second, RamPiece: v[16], RamInfl: v[17], MaxReqName: v[18],
+		Stall: xdur(v[15]) * xsec, RamPiece: v[16], RamInfl: v[17], MaxReqName: v[18],
 	}, nil
 }
 
@@ -181,7 +180,7 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names xss, cfg bulkCfg
 	for {
 		res, err := x.callNamed("job", body, deadline)
 		if err != nil {
-			if sawBusy && errors.Is(err, errTimeout) {
+			if sawBusy && xis(err, errTimeout) {
 				return errBusySlot
 			}
 			return err
@@ -401,7 +400,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 			if len(miss) == 0 {
 				break
 			}
-			if time.Since(lastProg) > cfg.Stall {
+			if xsince(lastProg) > cfg.Stall {
 				return xef("get stalled at block %d of %d: no progress for %v: %w", ack, nblk, cfg.Stall, errTimeout)
 			}
 			if !deadline.IsZero() && xnow().After(deadline) {
@@ -587,11 +586,11 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		if err := absorb(p); err != nil {
 			return err
 		}
-	} else if !errors.Is(err, errTimeout) {
+	} else if !xis(err, errTimeout) {
 		return err
 	}
 	stalled := func() error {
-		if time.Since(lastProg) > cfg.Stall {
+		if xsince(lastProg) > cfg.Stall {
 			return xef("put stalled at block %d of %d: no progress for %v: %w", rxc, nblk, cfg.Stall, errTimeout)
 		}
 		return nil
@@ -610,7 +609,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			lo, hi := b*bs, min((b+1)*bs, total)
 			le.PutUint32(buf, id)
 			le.PutUint32(buf[4:], uint32(b))
-			if _, err := src.ReadAt(buf[8:8+hi-lo], int64(lo)); err != nil && !(errors.Is(err, io.EOF) && hi-lo > 0) {
+			if _, err := src.ReadAt(buf[8:8+hi-lo], int64(lo)); err != nil && !(xis(err, io.EOF) && hi-lo > 0) {
 				return xef("reading block %d of the stream: %w", b, err)
 			}
 			x.sendRaw(dataOp, buf[:8+hi-lo])
@@ -622,7 +621,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		t0 := xnow()
 		p, err := sync()
 		if err != nil {
-			if !errors.Is(err, errTimeout) {
+			if !xis(err, errTimeout) {
 				return err
 			}
 			st.Lossy++
@@ -635,7 +634,7 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			}
 			continue
 		}
-		st.rtt(time.Since(t0))
+		st.rtt(xsince(t0))
 		if err := absorb(p); err != nil {
 			return err
 		}

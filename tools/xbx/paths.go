@@ -10,7 +10,11 @@ import (
 // directory (then from the xbx.exe folder) to the first folder that holds
 // agent/config.json and the HaloCeHD checkout. Override with XBX_ROOT.
 
-var pjoin = filepath.Join
+var (
+	pjoin = filepath.Join
+	xpdir = filepath.Dir
+	xenv  = os.Getenv
+)
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
@@ -22,7 +26,7 @@ func walkUp(start, rel string) string {
 		if exists(p) {
 			return p
 		}
-		parent := filepath.Dir(dir)
+		parent := xpdir(dir)
 		if parent == dir {
 			return ""
 		}
@@ -31,7 +35,7 @@ func walkUp(start, rel string) string {
 }
 
 func projectRoot() (string, error) {
-	if r := os.Getenv("XBX_ROOT"); r != "" {
+	if r := xenv("XBX_ROOT"); r != "" {
 		return r, nil
 	}
 	var starts xss
@@ -39,7 +43,7 @@ func projectRoot() (string, error) {
 		starts = append(starts, wd)
 	}
 	if exe, err := os.Executable(); err == nil {
-		starts = append(starts, filepath.Dir(exe))
+		starts = append(starts, xpdir(exe))
 	}
 	// The project folder holds both agent/config.json and HaloCeHD (a stray wt/agent/ exists).
 	for _, s := range starts {
@@ -47,7 +51,7 @@ func projectRoot() (string, error) {
 			if exists(pjoin(dir, "agent", "config.json")) && exists(pjoin(dir, "HaloCeHD")) {
 				return dir, nil
 			}
-			parent := filepath.Dir(dir)
+			parent := xpdir(dir)
 			if parent == dir {
 				break
 			}
@@ -59,7 +63,7 @@ func projectRoot() (string, error) {
 
 // agentDir is the local runtime-state folder (seat.lock, xbx.log.tsv, config.json).
 func agentDir() (string, error) {
-	if a := os.Getenv("XBX_AGENT"); a != "" {
+	if a := xenv("XBX_AGENT"); a != "" {
 		return a, nil
 	}
 	r, err := projectRoot()
@@ -82,7 +86,7 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(xpdir(dst), 0o755); err != nil {
 		return err
 	}
 	return os.WriteFile(dst, b, 0o644)
@@ -139,14 +143,14 @@ func repoFile(rel string) (string, error) {
 }
 
 func dataDir() (string, error) {
-	if d := os.Getenv("XBX_DATA"); d != "" {
+	if d := xenv("XBX_DATA"); d != "" {
 		return d, nil
 	}
 	return repoFile(pjoin("tools", "xbx", "data"))
 }
 
 func buildsDir() (string, error) {
-	if d := os.Getenv("XBX_BUILDS"); d != "" {
+	if d := xenv("XBX_BUILDS"); d != "" {
 		return d, nil
 	}
 	return repoFile("builds")

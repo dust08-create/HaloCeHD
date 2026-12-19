@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand"
@@ -25,6 +26,9 @@ var (
 	xnow   = time.Now
 	xslp   = time.Sleep
 	xms    = time.Millisecond
+	xsec   = time.Second
+	xsince = time.Since
+	xis    = errors.Is
 )
 
 type (

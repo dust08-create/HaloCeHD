@@ -1,12 +1,9 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
-	"time"
 )
 
 // Relaunch, boot wait, health hold and the record of builds that ran healthy.
@@ -14,8 +11,8 @@ import (
 // BootResult is a console that came back with a new boot.
 type BootResult struct {
 	Hello  HelloInfo
-	Took   time.Duration // from the request to the hello of the new boot id
-	Frames time.Duration // from the request to the first proof of frames (Present counter advancing); 0 = not measured (launch)
+	Took   xdur // from the request to the hello of the new boot id
+	Frames xdur // from the request to the first proof of frames (Present counter advancing); 0 = not measured (launch)
 }
 
 // Launch asks for the cold boot (file "": xl reboot, mode 0: the game thread's SMC reset; the modchip
@@ -30,7 +27,7 @@ func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 		rememberLevel(st.Map)
 	}
 	old := s.Hello.Boot
-	t0 := time.Now()
+	t0 := xnow()
 	var rerr error
 	if file == "" {
 		rerr = s.X.Reboot(s.Soon())
@@ -43,8 +40,8 @@ func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
 	return s.waitBoot(old, wantTag, t0, nil)
 }
 
-func stepDeadline(end time.Time) time.Time {
-	if try := time.Now().Add(2 * time.Second); try.Before(end) {
+func stepDeadline(end xtm) xtm {
+	if try := xnow().Add(2 * xsec); try.Before(end) {
 		return try
 	}
 	return end
@@ -53,15 +50,15 @@ func stepDeadline(end time.Time) time.Time {
 // waitBoot polls the hello until a boot id other than old answers (up to deploy_boot_s). stuck, when
 // given, runs about every 2 s while the old boot is still answering after the request: a non-nil error ends the
 // wait (the console refused the request and will not go down).
-func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func() error) (*BootResult, error) {
+func (s *Session) waitBoot(old uint32, wantTag string, t0 xtm, stuck func() error) (*BootResult, error) {
 	in, err := s.Timings.Ints("deploy_boot_s", "deploy_hello_ms")
 	if err != nil {
 		return nil, err
 	}
-	limit, pause := time.Duration(in[0])*time.Second, time.Duration(in[1])*time.Millisecond
-	end := time.Now().Add(limit)
+	limit, pause := xdur(in[0])*xsec, xdur(in[1])*xms
+	end := xnow().Add(limit)
 	nextCheck := t0.Add(stuckEvery)
-	for time.Now().Before(end) {
+	for xnow().Before(end) {
 		h, _, err := s.X.Hello(stepDeadline(end))
 		if err == nil && h.Boot != old {
 			if wantTag != "" && h.Tag != wantTag {
@@ -69,18 +66,18 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func(
 			}
 			s.Hello = h
 			writeBootLast(h.Boot)
-			return &BootResult{Hello: h, Took: time.Since(t0)}, nil
+			return &BootResult{Hello: h, Took: xsince(t0)}, nil
 		}
-		if err == nil && stuck != nil && time.Now().After(nextCheck) {
-			nextCheck = time.Now().Add(stuckEvery) // asked again about every 2 s until the new boot or the limit
+		if err == nil && stuck != nil && xnow().After(nextCheck) {
+			nextCheck = xnow().Add(stuckEvery) // asked again about every 2 s until the new boot or the limit
 			if serr := stuck(); serr != nil {
 				return nil, serr
 			}
 		}
-		if err != nil && !errors.Is(err, errTimeout) {
+		if err != nil && !xis(err, errTimeout) {
 			return nil, err
 		}
-		time.Sleep(pause)
+		xslp(pause)
 	}
 	return nil, xef("the console did not say hello within %v after the request: %s: %w", limit, noHelloHint, errTimeout)
 }
@@ -107,32 +104,33 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 	}
 	sym := tableLookup(t)
 	var addr [5]uint32
-	for i, n := range []string{"rl_name", "rl_mask", "rl_drill", "rl_req", "rl_st"} {
+	rlSyms := xss{"rl_name", "rl_mask", "rl_drill", "rl_req", "rl_st"}
+	for i, n := range rlSyms {
 		if addr[i], err = sym(n); err != nil {
 			return nil, xef("%w (relaunch needs the dev build with src/dev/rl.c)", err)
 		}
 	}
-	name := make([]byte, relaunchNameMax)
+	name := make(xbs, relaunchNameMax)
 	copy(name, xbe)
-	reqs := []PokeReq{
+	reqs := xpw{
 		{Addr: addr[0], Data: name},
 		{Addr: addr[1], Data: appendU32(nil, mask)},
 		{Addr: addr[2], Data: appendU32(nil, drill)},
 		{Addr: addr[3], Data: appendU32(nil, 1)},
 	}
 	old := s.Hello.Boot
-	t0 := time.Now()
+	t0 := xnow()
 	sts, err := s.X.Poke(reqs, s.Soon())
 	if err != nil {
 		return nil, err
 	}
 	for i, st := range sts {
 		if st != 0 {
-			return nil, xef("the console refused the poke of %s: %s", []string{"rl_name", "rl_mask", "rl_drill", "rl_req"}[i], pokeStatusText(st))
+			return nil, xef("the console refused the poke of %s: %s", rlSyms[i], pokeStatusText(st))
 		}
 	}
 	stuck := func() error {
-		res, err := s.X.Peek([]PeekReq{{Addr: addr[4], Len: 4}, {Addr: addr[4] + 4, Len: 4}}, s.Soon())
+		res, err := s.X.Peek(xpr{{Addr: addr[4], Len: 4}, {Addr: addr[4] + 4, Len: 4}}, s.Soon())
 		if err != nil || len(res) != 2 || len(res[0].Data) < 4 || len(res[1].Data) < 4 {
 			return nil
 		}
@@ -143,19 +141,16 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 		return nil
 	}
 	res, err := s.waitBoot(old, wantTag, t0, stuck)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		err = s.waitFrames(res, t0)
 	}
-	if err := s.waitFrames(res, t0); err != nil {
-		return nil, err
-	}
-	return res, nil
+	return res, err
 }
 
 // waitFrames: the new boot only counts as back when its Present counter advances (two status reads,
 // presents increasing): a hello alone says the network is up, not that the game draws (the owner saw
 // video re-sync after the hello). res.Frames is the time from the request to that proof.
-func (s *Session) waitFrames(res *BootResult, t0 time.Time) error {
+func (s *Session) waitFrames(res *BootResult, t0 xtm) error {
 	limit, err := s.Timings.Seconds("deploy_boot_s")
 	if err != nil {
 		return err
@@ -163,10 +158,10 @@ func (s *Session) waitFrames(res *BootResult, t0 time.Time) error {
 	if framesLimit > 0 {
 		limit = framesLimit
 	}
-	end := time.Now().Add(limit)
+	end := xnow().Add(limit)
 	var p0 uint32
 	have := false
-	for time.Now().Before(end) {
+	for xnow().Before(end) {
 		st, _, err := s.X.Status(stepDeadline(end))
 		if err == nil {
 			if st.Boot != res.Hello.Boot {
@@ -175,13 +170,13 @@ func (s *Session) waitFrames(res *BootResult, t0 time.Time) error {
 			if !have {
 				p0, have = st.Presents, true
 			} else if int32(st.Presents-p0) > 0 {
-				res.Frames = time.Since(t0)
+				res.Frames = xsince(t0)
 				return nil
 			}
-		} else if !errors.Is(err, errTimeout) {
+		} else if !xis(err, errTimeout) {
 			return err
 		}
-		time.Sleep(framesPoll)
+		xslp(framesPoll)
 	}
 	return xef("boot id %08x said hello %.1f s after the request but its Present counter did not advance within %v: the game is not drawing (hung while loading?): %w", res.Hello.Boot, res.Took.Seconds(), limit, errTimeout)
 }
@@ -189,12 +184,12 @@ func (s *Session) waitFrames(res *BootResult, t0 time.Time) error {
 const relaunchNameMax = 48
 
 // framesLimit, when set (tests), replaces deploy_boot_s as the wait for the Present counter to advance.
-var framesLimit time.Duration
+var framesLimit xdur
 
 // framesPoll is the pause between the status reads that prove the Present counter advances; tests shorten it.
-var framesPoll = 250 * time.Millisecond
+var framesPoll = 250 * xms
 
-var relaunchErrs = []string{
+var relaunchErrs = xss{
 	1:  "bad request value",
 	2:  "HalReturnToFirmware's stock bytes were not saved",
 	3:  "the profiler's IDT hook is in: poke prof_req=u32:2 first",
@@ -219,21 +214,18 @@ func relaunchErrText(e uint32) string {
 // get in flight would be cut off, a half-written .tmp left). It asks with a harmless df job: busy
 // after a short wait is a refusal; a console without the job op is not checked.
 // stuckEvery is how often a waiting relaunch asks the console whether it refused; tests shorten it.
-var stuckEvery = 2 * time.Second
+var stuckEvery = 2 * xsec
 
 // slotProbeWait is how long the df probe waits for a busy slot; tests shorten it.
-var slotProbeWait = 2 * time.Second
+var slotProbeWait = 2 * xsec
 
 func (s *Session) requireSlotFree() error {
 	op, err := s.X.op("job")
 	if err != nil || op == 0 {
 		return nil
 	}
-	cfg := s.Bulk
-	if _, err := s.X.RunJob(jobDf, 0, 0, nil, cfg, time.Now().Add(slotProbeWait)); err != nil {
-		if errors.Is(err, errBusySlot) {
-			return xef("an xw job (put, get, ...) holds the console's job slot; a reboot or launch would cut it off: wait for it (it ends after 60 s without progress) or finish it with the same command and --resume")
-		}
+	if _, err := s.X.RunJob(jobDf, 0, 0, nil, s.Bulk, xnow().Add(slotProbeWait)); xis(err, errBusySlot) {
+		return xef("an xw job (put, get, ...) holds the console's job slot; a reboot or launch would cut it off: wait for it (it ends after 60 s without progress) or finish it with the same command and --resume")
 	}
 	return nil
 }
@@ -241,7 +233,7 @@ func (s *Session) requireSlotFree() error {
 const noHelloHint = "the console may be locked (the owner resets it) or sitting at the dashboard (the xbe did not load: the owner launches it)"
 
 // relaunchLocalDirs are the folders searched for a local build of the same file name (builds/ of the repo).
-var relaunchLocalDirs = []string{"builds"}
+var relaunchLocalDirs = xss{"builds"}
 
 // checkRelaunchTarget refuses a relaunch before anything is poked when the xbe is not on the console (a missing file lands the console
 // on the dashboard), or when its size or crc32 differs from a local build of the same name (a stale upload). A name starting with a
@@ -259,7 +251,7 @@ func (s *Session) checkRelaunchTarget(xbe string) error {
 		return xef("%s is not on the console (relative to the game root, D:\\): xbx put it first; nothing was sent", remote)
 	}
 	for _, dir := range relaunchLocalDirs {
-		local := filepath.Join(dir, path.Base(remote))
+		local := pjoin(dir, path.Base(remote))
 		if _, serr := os.Stat(local); serr != nil {
 			continue
 		}

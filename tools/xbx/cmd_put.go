@@ -149,7 +149,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 						xfp(&b, "put %d files, %d bytes: %s\n", res.Files, res.Stats.Bytes, res.Stats.String())
 					}
 					for _, f := range files { // #823: the symbols of a build on the console stay under agent/syms/<tag>/
-						if t := xbeTag(f.Remote); t != "" && keepDeploySyms(filepath.Dir(f.Local), t) {
+						if t := xbeTag(f.Remote); t != "" && keepDeploySyms(xpdir(f.Local), t) {
 							noteConsoleTag("put:"+strings.ToLower(f.Remote), t, t)
 							xfp(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
 						}
