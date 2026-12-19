@@ -37,6 +37,7 @@
 #ifndef H7_CRASH_REC_H
 #define H7_CRASH_REC_H
 #include <stddef.h>
+#include "../../oxos/kernel/src/diagnostics/wd_rb.h"
 
 #define H7_CRASH_MAGIC   0x52433748u     /* 'H7CR' little-endian */
 #define H7_CRASH_VERSION 1u
@@ -214,6 +215,13 @@ u32 h7_crash_ui_format(char *buf, u32 cap);
 int h7_crash_boot_flush(volatile u32 *rb, struct h7_crash_packet *p,
                         const struct h7_crash_fs_ops *fs,
                         struct h7_crash_ui_state *ui);
+/* #763 / #987 bridge: synthesize a sealed 1,536 B H7PK packet from a valid,
+ * faulted 64 B OXOS H7RB (including harvested EP fault words in eip_ring[1..3]
+ * when WD_FLAG_EP_FAULT is set), optionally arming H7_RB_FLAG_PKT_PEND in
+ * pend_rb for immediate h7_crash_boot_flush(). Returns 1 if synthesized,
+ * 0 if rb is null, invalid, healthy, or has WD_CAUSE_NONE. */
+int h7_crash_synthesize_from_rb(const wd_rb_t *rb, struct h7_crash_packet *out,
+                                volatile u32 *pend_rb);
 
 #endif /* H7_CRASH_REC_H */
 #endif /* TELEM || PLAYTEST */

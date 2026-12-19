@@ -251,4 +251,37 @@ int h7_crash_boot_flush(volatile u32 *rb, struct h7_crash_packet *p,
         ui->fname[i] = fname[i];
     return 1;
 }
+int h7_crash_synthesize_from_rb(const wd_rb_t *rb, struct h7_crash_packet *out,
+                                volatile u32 *pend_rb)
+{
+    u8 *b;
+    u32 i;
+    if (!rb || !out || !wd_rb_valid(rb))
+        return 0;
+    if ((rb->flags & WD_FLAG_HEALTHY) != 0u || rb->cause == WD_CAUSE_NONE)
+        return 0;
+    b = (u8 *)out;
+    for (i = 0u; i < H7_PKT_SIZE; i++)
+        b[i] = 0u;
+    out->rec.flags = rb->flags;
+    out->rec.trigger = (u32)rb->cause;
+    out->rec.vector = rb->code;
+    out->rec.err_code = rb->fault_extra;
+    out->rec.boot_id = rb->boot_id;
+    out->rec.eip = rb->eip;
+    out->rec.esp = rb->esp;
+    out->rec.cr2 = rb->cr2;
+    out->rec.telem[H7_TELEM_FRAME] = rb->frame;
+    out->rec.telem[H7_TELEM_WHERE] = (u32)rb->stage;
+    out->rec.telem[H7_TELEM_SEQ] = (u32)rb->fails;
+    for (i = 0u; i < 4u; i++)
+        out->rec.nv2a[i] = rb->eip_ring[i];
+    out->ext.bsp_idx = (u32)rb->stage;
+    out->ext.scene_flags = rb->flags;
+    h7_crash_packet_seal(out);
+    if (pend_rb)
+        h7_crash_rb_set_pending(pend_rb, (u32)rb->fails,
+                                (u32)rb->cause | ((u32)rb->stage << 16));
+    return 1;
+}
 #endif /* TELEM || PLAYTEST */
