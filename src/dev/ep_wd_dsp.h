@@ -219,5 +219,52 @@ _Static_assert(sizeof(struct h7_epwd_cohost_desc) == 16, "cohost desc must be 16
 _Static_assert(offsetof(struct h7_epwd_cohost_desc, hook_word_off) == 8, "desc hook offset");
 _Static_assert(offsetof(struct h7_epwd_cohost_desc, orig_crc32) == 12, "desc orig crc offset");
 
+/* Slice 2b PR B (#763): register-preserving DSP56300 co-host watchdog routine
+ * assembled at ORG P:$012E (63 words: 19w spare in 82w P-RAM cave, 1w spare in
+ * H7_EPWD_DSP_MAX_WORDS=64u -> zero struct/contract change).
+ * Assembled & round-trip verified with xemu-project/dsp56300 v1.0.0 (MIT, 0 warnings):
+ *
+ *   P:$012E..$0139  Save SR, A1, A0, A2, X0, Y0 -> X:$0FC8..$0FCD (0 stack use)
+ *   P:$013A..$0141  Compare X_HOST_SEQ ($0FC1) vs X_LAST_SEQ ($0FC2); jeq stall
+ *   P:$0142..$0149  Reload: X_LAST_SEQ=X_HOST_SEQ, X_COUNTDOWN=X_TIMEOUT_ITERS; jmp tick
+ *   P:$014A..$0158  Stall: dec X_COUNTDOWN; if 0 latch X_FAULT_SEQ/X_FAULT_FLAG=1
+ *   P:$0159..$015E  Tick: inc X_EP_TICKS ($0FC3)
+ *   P:$015F..$016A  Restore Y0, X0, A1, A0, A2, SR <- X:$0FC8..$0FCD (a1 before a0/a2; SR last)
+ *   P:$016B..$016C  2-word jmp >$0000 return placeholder (PR C patches word 62)
+ *
+ * Clean-room & safety: zero stack (SSH/SSL/SP), zero OMR, zero WAIT (0x000086),
+ * zero IRQ-mask writes, zero stock microcode bytes. CRC-32 (4 B LE): 0x20C0F0A1.
+ * Kept flags = 0u (validate-only) until PR C + owner stereo/5.1 audio gate pass. */
+#define H7_EPWD_COHOST_PROG_WORDS   63u
+#define H7_EPWD_COHOST_RET_JMP_OFF  61u /* opcode 0x0AF080 (jmp >addr) */
+#define H7_EPWD_COHOST_RET_PATCH_OFF 62u /* target P-RAM word patched by PR C */
+static const u32 g_h7_epwd_cohost_prog_words[H7_EPWD_COHOST_PROG_WORDS] = {
+    0x057039u, 0x000FC8u, 0x547000u, 0x000FC9u,
+    0x507000u, 0x000FCAu, 0x527000u, 0x000FCBu,
+    0x447000u, 0x000FCCu, 0x467000u, 0x000FCDu,
+    0x44F000u, 0x000FC1u, 0x46F000u, 0x000FC2u,
+    0x200041u, 0x200055u, 0x0AF0AAu, 0x00014Au,
+    0x447000u, 0x000FC2u, 0x44F000u, 0x000FC5u,
+    0x447000u, 0x000FC4u, 0x0AF080u, 0x000159u,
+    0x200013u, 0x50F000u, 0x000FC4u, 0x00000Au,
+    0x507000u, 0x000FC4u, 0x200003u, 0x0AF0A2u,
+    0x000159u, 0x447000u, 0x000FC7u, 0x200013u,
+    0x000008u, 0x507000u, 0x000FC6u, 0x200013u,
+    0x50F000u, 0x000FC3u, 0x000008u, 0x507000u,
+    0x000FC3u, 0x46F000u, 0x000FCDu, 0x44F000u,
+    0x000FCCu, 0x54F000u, 0x000FC9u, 0x50F000u,
+    0x000FCAu, 0x52F000u, 0x000FCBu, 0x05F039u,
+    0x000FC8u, 0x0AF080u, 0x000000u
+};
+static const struct h7_epwd_dsp_hdr g_h7_epwd_cohost_prog = {
+    H7_EPWD_DSP_MAGIC,
+    H7_EPWD_DSP_VERSION,
+    H7_EPWD_COHOST_PROG_WORDS,
+    0u, /* flags=0 until PR C atomic splice + owner Stereo/5.1 audio gate pass */
+    0x20C0F0A1u,
+    0u,
+    g_h7_epwd_cohost_prog_words
+};
+
 #endif /* H7_EP_WD_DSP_H */
 #endif /* TELEM */
