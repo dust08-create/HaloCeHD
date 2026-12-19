@@ -198,6 +198,28 @@ void h7_crash_fname83(char out[13], u32 report_id)
     out[12] = '\0';
 }
 
+u32 h7_crash_ui_format(char *buf, u32 cap)
+{
+    static const char prefix[] = "Crash recovered - open GitHub issue with crash report ID: ";
+    static const char hex[] = "0123456789ABCDEF";
+    char id_buf[8];
+    u32 i, n = 0u, plen = sizeof(prefix) - 1u;
+    if (!buf || cap == 0u)
+        return 0u;
+    if (!g_h7_crash_ui.pending) {
+        buf[0] = '\0';
+        return 0u;
+    }
+    for (i = 0u; i < 8u; i++)
+        id_buf[i] = hex[(g_h7_crash_ui.report_id >> (28u - i * 4u)) & 0xFu];
+    for (i = 0u; i < plen && n + 1u < cap; i++)
+        buf[n++] = prefix[i];
+    for (i = 0u; i < 8u && n + 1u < cap; i++)
+        buf[n++] = id_buf[i];
+    buf[n] = '\0';
+    return n;
+}
+
 int h7_crash_boot_flush(volatile u32 *rb, struct h7_crash_packet *p,
                         const struct h7_crash_fs_ops *fs,
                         struct h7_crash_ui_state *ui)

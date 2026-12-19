@@ -163,4 +163,39 @@ void wd_beat(u32 loading)
     __asm__ volatile("movl %%fs:0x28, %0" : "=r"(t));
     WdHbBeat(h, t, loading ? WD_HB_STAGE_LOAD : WD_HB_STAGE_GAME);
 }
+
+/* ---- #763 Recovery PR 3: opt-in boot/poke arming helper (default off) ---- */
+#ifndef WD_RB_ORDINAL
+#define WD_RB_ORDINAL 448u /* oxos_wd_rb data export */
+#endif
+u32 pt_wd_auto_arm;    /* 0 = default off; set 1 (boot knob or PC poke) to arm H7RB + H7HB */
+u32 pt_wd_armed_done;  /* 1 once pt_wd_try_auto_arm() has armed live kernel blocks */
+u32 pt_wd_arm(wd_rb_t *rb, volatile wd_hb_t *hb)
+{
+    u32 armed = 0u;
+    if (!pt_wd_auto_arm)
+        return 0u;
+    if (rb) {
+        wd_rb_boot_enter(rb, WD_FLAG_ARMED | WD_FLAG_PLAYTEST); /* warm relaunch default; no cold opt-in */
+        armed = 1u;
+    }
+    if (hb && hb->magic == WD_HB_MAGIC && hb->version == WD_HB_VERSION) {
+        hb->mode = (wd_u8)(hb->mode | WD_HB_MODE_RECOVER);
+        armed = 1u;
+    }
+    return armed;
+}
+void pt_wd_try_auto_arm(void)
+{
+    wd_rb_t *rb = 0;
+    volatile wd_hb_t *hb = wd_blk;
+    if (!pt_wd_auto_arm || pt_wd_armed_done || !g_oxos)
+        return;
+    if (kx_has(WD_RB_ORDINAL))
+        rb = (wd_rb_t *)kx_export(WD_RB_ORDINAL);
+    if (!hb && kx_has(WD_HB_ORDINAL))
+        hb = (volatile wd_hb_t *)kx_export(WD_HB_ORDINAL);
+    if (pt_wd_arm(rb, hb))
+        pt_wd_armed_done = 1u;
+}
 #pragma GCC pop_options

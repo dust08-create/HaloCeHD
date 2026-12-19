@@ -205,6 +205,9 @@ void h7_crash_rb_set_pending(volatile u32 *rb, u32 fails, u32 cause_stage);
 void h7_crash_rb_clear_pending(volatile u32 *rb);
 /* Formats FATX 8.3-safe uppercase hex name "<8hex>.bin\0" into out[13]. */
 void h7_crash_fname83(char out[13], u32 report_id);
+/* Format ASCII-safe TV recovery prompt from g_h7_crash_ui into buf[cap].
+ * Returns chars written (excluding NUL), or 0 when inactive/invalid. */
+u32 h7_crash_ui_format(char *buf, u32 cap);
 /* Boot-time flush: if H7RB pending and packet valid, writes h720\crash\<ID>.bin
  * atomically via fs, prunes to keep last 8, clears pending flag, and fills
  * g_h7_crash_ui ready for PR 3 TV prompt. Returns 1 if flushed, 0 otherwise. */
