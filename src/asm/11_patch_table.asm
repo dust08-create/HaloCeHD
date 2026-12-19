@@ -196,6 +196,15 @@ static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and
 %endif
     PATCH_D32 0x17A800, 0x12AA3 - (0x17A7FF + 5), ptex_yield - (0x17A7FF + 5)
     PATCH_D32 PTEX_CALL + 1, 0x17A750 - (PTEX_CALL + 5), ptex_wrap - (PTEX_CALL + 5)
+    ; #1101 child 2 (task-247): patch the 6 hot per-material call sites in
+    ; rasterizer_pixel_shader_apply (0x0007E5D0) to rs_shadow_hook (safe
+    ; PATCH_D32 rel32 redirects; leaves d3d_reset_default_states untouched!).
+    PATCH_D32 0x07E6DC, 0x1820F0 - (0x07E6DB + 5), rs_shadow_hook - (0x07E6DB + 5)
+    PATCH_D32 0x07E6E9, 0x1820F0 - (0x07E6E8 + 5), rs_shadow_hook - (0x07E6E8 + 5)
+    PATCH_D32 0x07E6F2, 0x1820F0 - (0x07E6F1 + 5), rs_shadow_hook - (0x07E6F1 + 5)
+    PATCH_D32 0x07E6FF, 0x1820F0 - (0x07E6FE + 5), rs_shadow_hook - (0x07E6FE + 5)
+    PATCH_D32 0x07E715, 0x1820F0 - (0x07E714 + 5), rs_shadow_hook - (0x07E714 + 5)
+    PATCH_D32 0x07E72F, 0x1820F0 - (0x07E72E + 5), rs_shadow_hook - (0x07E72E + 5)
     dd  0                               ; end of table
 
 

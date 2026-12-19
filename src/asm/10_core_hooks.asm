@@ -1341,4 +1341,35 @@ ptex_wrap:
 
 ptex_need: db 0
 
+
+; ---------------------------------------------------------------------------
+; #1101 child 2 (task-247): D3DDevice_SetRenderStateNotInline (0x001820F0)
+; shadow early-out (__stdcall (u32 idx, u32 val), 90 B, 7 callers).
+; For idx < 0x52 stock pushes via 0x1820A0 unconditionally; for 0x52..0x73 it
+; ORs dirty bit into [0x18F808] unconditionally; both write [idx*4+0x18F380].
+; idx >= 0x74 dispatches handler table [idx*4+0x18DE10] (never skipped).
+; Only EAX, ECX, and EFLAGS are touched (all __stdcall caller-saved).
+; Default g_rs_early_out = 0 so cold-boot uninitialized shadow slots never
+; suppress a required push; enable via xbx poke for A/B or after verifying
+; d3d_reset_default_states seeds 0x18F380[0..0x73].
+; Displaced prologue bytes from 0x1820F0 are not in the clean-room bundle:
+; PM to set RS_PROLOG_LEN and RS_ORIG_BYTES in 11_patch_table.asm and paste
+; the exact displaced instructions at .miss before assembling.
+; ---------------------------------------------------------------------------
+
+rs_shadow_hook:
+    cmp     dword [g_rs_early_out], 0   ; 7 B (runtime pokeable toggle)
+    je      .miss                       ; 2 B
+    mov     eax, [esp + 4]              ; 4 B: u32 idx
+    cmp     eax, 0x74                   ; 3 B: >= 0x74 -> handler table
+    jae     .miss                       ; 2 B
+    mov     ecx, [esp + 8]              ; 4 B: u32 val
+    cmp     ecx, [eax*4 + 0x18F380]     ; 7 B: matches shadow table?
+    jne     .miss                       ; 2 B
+    ret     8                           ; 3 B: skip redundant push / dirty-OR
+.miss:
+    jmp     0x001820F0                  ; 5 B: tail-call stock D3DDevice_SetRenderStateNotInline
+
+g_rs_early_out: dd 0                    ; 4 B (0 = off/safe, 1 = early-out on)
+
 ; ============================================================================
